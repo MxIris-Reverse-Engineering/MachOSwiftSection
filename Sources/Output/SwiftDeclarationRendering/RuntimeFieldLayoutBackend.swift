@@ -706,6 +706,7 @@ struct RuntimeFieldLayoutBackend {
         let payloadSize = try enumPayloadSize(enumValue.descriptor, in: machOImage)
         let numberOfPayloadCases = enumValue.numberOfPayloadCases
         let numberOfEmptyCases = enumValue.numberOfEmptyCases
+        guard EnumLayoutCalculator.canProjectCases(numPayloadCases: Int(numberOfPayloadCases), numEmptyCases: Int(numberOfEmptyCases)) else { return nil }
         var layoutResult: EnumLayoutCalculator.LayoutResult
         if enumValue.isMultiPayload {
             let node = try SymbolicDemangler.demangleContext(for: .type(.enum(enumValue.descriptor)), in: machOImage.context)

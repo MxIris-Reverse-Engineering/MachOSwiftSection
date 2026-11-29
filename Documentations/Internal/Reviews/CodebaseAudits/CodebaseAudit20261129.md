@@ -304,6 +304,26 @@ ObjC 属性 getter / setter selector 推导两份、ObjC 协议要求的打印�
 | `OSLogEventHandler` 直接用 `Logger(subsystem:category:)`（`SwiftIndexEventsHandlers.swift:11`） | subsystem 与 category 是宿主运行时传入的参数，`@Loggable` 只接受字面量；`PrintFailureEventTests` 的 `configurableSinks` 有意放行 | FrameworkToolbox 的宏支持运行时 subsystem |
 | `SpareBitAnalyzer.printAnalysis` 用 `print` 写 stdout（`Sources/Analysis/SwiftInspection/SpareBitAnalyzer.swift:153-175`） | 公开的调试接口，产物就是打出来的表，库内没有调用方，只有 IntegrationTests 用；已在 `PrintFailureEventTests.swift:177` 只减不增的名单上 | 库代码开始调用它，或它输出诊断信息 |
 
+## 修复（2026-11-29 同日）
+
+体检报告写完后，用户批准修 1–10，以及 11–14 中能写出变红测试的。分支 `fix/codebase-audit-2026-11-29`。每条都先在只加了新测试的 `next` 上跑红（第 6、8、9、10、11、13 条是子进程崩溃：SIGBUS 栈溢出、SIGSEGV 读未映射内存、SIGTRAP 算术溢出；其余是断言失败），修复后转绿。
+
+- **第 1 条**：`SwiftLayout` 新增 `LayoutTypeNaming`，类型、协议、builtin 记录、assocty witness 的键与查询都保留 private discriminator（`NodeTypeNaming.nominalQualifiedName(of:distinguishesPrivateDeclarations:)`，默认仍不保留）；同一镜像里仍重名的键记进 `ImageReference.ambiguousQualifiedTypeNames`，查询报新的失败原因 `.ambiguousTypeName`。按 ObjC 运行时名建的 `instanceStart` 表不变（运行时名总带判别符，剥过符号的描述符不一定带）。测试 `SameNamedPrivateTypeLayoutTests`。
+- **第 2 条**：`ObjCInstanceVariableSwiftType.ambiguity` 记下 ObjC 一侧分不开的两种声明，interface 与 dump 照旧印常见的读法，后面注明 `or unowned(unsafe) …`；只读桥接类只在 ivar 占一个指针时才算有歧义；有访问器符号时按类型是否 `Optional` 在 `weak` 与 `unowned(unsafe)` 之间选。探针确认：`@implementation` 能对上头文件声明的只有 `unowned(unsafe)`，写 `unowned` 编译器报类型不符。fixture 加 `unretainedObserver`、`unretainedOwner`；测试在 `ObjCImplementationClassRecognitionTests`、`ObjCInstanceVariableSwiftTypeTests`。提案 0112 的决策日志补了更正。
+- **第 3 条**：调用点与「按形态认」的 helper 都认导入符号形式的 `swift_getTypeByMangledName…`（`SwiftRuntimeFunctions.nameRegister(ofTypeByMangledNameEntryNamed:)`）。测试 `StrippedStandaloneInstantiationTests`。
+- **第 4 条**：槽值在 `__TEXT` 里、不是类型描述符也不在函数里时报 `.unrecognized(address:)`；值类型元数据经与扫描共用的 `SwiftTypeIndex.descriptorLocation(ofValueMetadataAt:in:typeIndex:)` 报成它的类型。测试 `SlotSymbolicationTests` 的两条（GOT 槽里是另一个库 `__TEXT,__const` 里的常量；`Int` 的元数据）。
+- **第 5 条**：`SymbolicateRequest` 对同名的每个镜像都试，取映射着地址的那个。测试 `CrossReferenceRequestTests.symbolicateReadsAnAddressInTheSameNamedImageThatMapsIt`。
+- **第 6 条**：ABI 层新增 `ContextDescriptorParentChain.maximumLength`（256）与 `MachOSwiftSectionError.parentChainTooLong`；`GenericContext`、`moduleContextDescriptor`、`GenericParameterDepthLayout` 的两处、`ExportStatus`、索引器的两处父链循环都按它截断；`GenericContext` 读父级时只读父级自己的参数，不再为每个父级重走整条链。测试 `ParentChainCycleTests`。
+- **第 7 条**：`EnumLayoutCalculator.maximumProjectedCaseCount`（65,536）与 `canProjectCases(numPayloadCases:numEmptyCases:)`，三个调用方先问；同类实例 `getEnumTagCounts` 照 C++ 用回绕加法。测试在 `MalformedBinaryLayoutTests`。
+- **第 8 条**：`BasicLayout.compute` 与字段循环的加法带溢出检查，单个定长数组不超过 `BasicLayout.maximumValueSize`（2⁴⁸），超出报新的 `.sizeOverflow`。测试在 `MalformedBinaryLayoutTests`。
+- **第 9 条**：解析器按「镜像 + 描述符偏移」记下正在计算的类，父类链绕回报 `.cyclicLayout`；父类名重名时报 `.ambiguousTypeName`。测试在 `MalformedBinaryLayoutTests`。
+- **第 10 条**：关联类型 witness 的递归限 64 层。测试在 `MalformedBinaryLayoutTests`（把 `Circle` 的 witness 改成手写进镜像的 `Circle.Element`）。
+- **第 11 条**：protocol 引用读名字前确认 `value + 8` 已映射；C 字符串只读到映射的尽头、最多 4,096 字节，没有终止符不当字符串。测试 `SlotSymbolicationTests.aProtocolReferenceToNothingMappedReadsAsUnrecognized`（C 库里一个值为 `0x10` 的 `__objc_protorefs` 槽；没有 `__objc_imageinfo`，libobjc 不碰它）。
+- **第 13 条**：`ObjCTypeEncodingParser.maximumNestingDepth`（64），嵌套更深的编码读不出类型。测试 `ObjCTypeEncodingNestingTests`。
+- **没修的**：第 12 条（新同步入口持锁 demangle）只有持锁的线程在跳到大栈，其余线程只是等锁，造不出确定的卡死，也观察不到入口内的跳转；第 14 条（锁内派发事件）要一个 `Class(descriptor:)` 失败、索引器却仍保留的类，再配一个回调 provider 的宿主 handler，没能在合理代价内构造。两条按约定不修，仍是待确认。
+- **测试支持**：`SwiftSectionFixtureSupport` 新增 `CompiledFixtureCopies`（剥符号的拷贝、改写字节的拷贝），每份拷贝换一个新 `LC_UUID`——库的按镜像缓存按 UUID 认文件，拷贝与原库同 UUID 时，全量里并行的两个测试串用了对方的类型索引。
+- **验证**：JHs-Mac-Studio-Ultra（macOS 27.2，Xcode 27.2，本地兄弟依赖：`next` 用到 MachOObjCSection 与 MachOKitExtensions 还没发版的接口）。这台机器上已没有 Xcode 26.6，fixture 只能用 27.2 编。新测试在只加了测试的 `next` 上全部变红、修复后全部转绿。全量 `swift test --skip IntegrationTests`：修复分支 3,052 个测试，只有 `MachOSwiftSectionTests` 一个测试包失败（195 处偏移不符，即用非 26.6 编 fixture 的已知漂移），同一份 fixture 下的 `next` 也是这 195 处，没有修复分支独有的失败。第一轮全量曾暴露两处测试自身的问题，已在本批修掉：拷贝与原库同 UUID 导致并行测试串用缓存（见上一条），以及缩写扫描抓到的 `lhs` / `rhs`。CI 的 Xcode 26.6 结果要等推送后看。
+
 ## 下一轮
 
 - **轮转候选**（从未整模块深审，按行数与近期改动排）：`MachOSwiftSection`（8,957，两轮都只看了改动集）、`SwiftDeclaration`（6,671）、`SwiftThunkAnalysis`（3,382）、`SwiftIndexing`（2,525），合计约 2.2 万行。之后是 `SwiftPrinting`（8,713）与 `SwiftDeclarationRendering`（7,360），它们这两轮的改动集已覆盖相当一部分。

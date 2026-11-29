@@ -172,6 +172,28 @@ struct CrossReferenceRequestTests {
         #expect(lines[0].hasPrefix(String(format: "0x%llx  AppKit  __TEXT,__text  ", reference.instructionAddress)))
     }
 
+    /// A file name two images of the cache answer to — a framework's macOS
+    /// and Mac Catalyst variants — names whichever maps the address. The
+    /// first was taken, and an address of the second read as unmapped
+    /// there (2026-11-29 codebase audit, finding 5).
+    @Test func symbolicateReadsAnAddressInTheSameNamedImageThatMapsIt() async throws {
+        let cache = try #require(FullDyldCache.cachedHost)
+        let analyzer = try CrossReferenceAnalyzer(dyldCache: cache)
+        let imageIndicesByName = Dictionary(grouping: analyzer.imagePaths.indices) { (analyzer.imagePaths[$0] as NSString).lastPathComponent }
+        let (name, imageIndices) = try #require(
+            imageIndicesByName.filter { $0.value.count > 1 }.sorted { $0.key < $1.key }.first { !analyzer.functions(inImageAt: $0.value.sorted()[1]).isEmpty },
+            "no two images of the cache share a file name"
+        )
+        let laterImageIndex = imageIndices.sorted()[1]
+        let function = try #require(analyzer.functions(inImageAt: laterImageIndex).first)
+
+        let symbolications = try await SymbolicateRequest(input: .systemDyldSharedCache, addresses: [function.location.address], imageName: name).run(output: RecordingOutput())
+
+        let symbolication = try #require(symbolications.first)
+        #expect(symbolication.imagePath == analyzer.imagePaths[laterImageIndex], "\(name): \(symbolication)")
+        #expect(symbolication.meaning.functionStart == function.location.address, "\(name): \(symbolication.meaning)")
+    }
+
     @Test func symbolicateJSONUsesHexadecimalStringAddresses() async throws {
         let output = RecordingOutput()
         try await SymbolicateRequest(input: .systemDyldSharedCache, addresses: [0x10], format: .json).run(output: output)

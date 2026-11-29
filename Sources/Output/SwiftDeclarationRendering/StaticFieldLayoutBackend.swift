@@ -154,6 +154,8 @@ struct StaticFieldLayoutBackend {
             return "unsupported type kind \(nodeKindName)"
         case .typeDescriptorNotFound(let qualifiedTypeName):
             return "type descriptor not found for \(qualifiedTypeName)"
+        case .ambiguousTypeName(let qualifiedTypeName):
+            return "\(qualifiedTypeName) names more than one type"
         case .genericParameterUnsubstituted:
             return "generic parameter not substituted"
         case .cyclicLayout:
@@ -164,6 +166,8 @@ struct StaticFieldLayoutBackend {
             return "preceding field unresolved"
         case .foreignTypeFieldOffsetsUnavailable:
             return "C-imported type; field offsets not derivable from reflection"
+        case .sizeOverflow:
+            return "size exceeds what any value can take"
         }
     }
 

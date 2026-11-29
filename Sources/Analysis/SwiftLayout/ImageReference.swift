@@ -23,7 +23,7 @@ public final class ImageReference<MachO: MachOSwiftSectionRepresentableWithCache
     public let machO: MachO
 
     private let builtinLayoutIndexSlot = LazilyBuiltIndex<BuiltinTypeLayoutIndex>()
-    private let typeDescriptorsSlot = LazilyBuiltIndex<[String: TypeContextDescriptorWrapper]>()
+    private let typeDescriptorsSlot = LazilyBuiltIndex<TypeDescriptorIndex>()
     private let protocolClassConstraintsSlot = LazilyBuiltIndex<[String: ProtocolClassConstraint]>()
     private let objCClassInstanceSizesSlot = LazilyBuiltIndex<[String: (instanceSize: Int, alignmentMask: Int)]>()
     private let associatedTypeWitnessRecordsSlot = LazilyBuiltIndex<[String: AssociatedTypeRecord]>()
@@ -71,18 +71,53 @@ public final class ImageReference<MachO: MachOSwiftSectionRepresentableWithCache
     /// demangleable type reference). A dependency image with no Swift type
     /// section (a pure-ObjC/C dylib) contributes no types rather than failing
     /// the whole closure.
+    ///
+    /// A name two of the image's descriptors share is left out, and listed
+    /// in ``ambiguousQualifiedTypeNames``.
     var typeDescriptorsByQualifiedName: [String: TypeContextDescriptorWrapper] {
+        typeDescriptorIndex.descriptorsByQualifiedName
+    }
+
+    /// The names more than one of the image's type descriptors demangle to:
+    /// same-named private types of different files whose discriminators the
+    /// image no longer carries — a stripped image drops the symbols naming
+    /// the anonymous contexts that hold them. Taking either descriptor for
+    /// the name laid one type out as the other, and printed the wrong
+    /// offsets as computed ones.
+    var ambiguousQualifiedTypeNames: Set<String> {
+        typeDescriptorIndex.ambiguousQualifiedNames
+    }
+
+    private var typeDescriptorIndex: TypeDescriptorIndex {
         typeDescriptorsSlot.index {
-            var typeIndex: [String: TypeContextDescriptorWrapper] = [:]
+            var typeIndex = TypeDescriptorIndex()
             for contextDescriptor in (try? Self.contextDescriptorsOrEmpty(in: machO)) ?? [] {
                 guard
                     let typeDescriptor = contextDescriptor.typeContextDescriptorWrapper,
                     let contextNode = try? SymbolicDemangler.demangleContext(for: contextDescriptor, in: machO.context),
-                    let qualifiedTypeName = NodeTypeNaming.nominalQualifiedName(of: contextNode)
+                    let qualifiedTypeName = LayoutTypeNaming.nominalQualifiedName(of: contextNode)
                 else { continue }
-                typeIndex[qualifiedTypeName] = typeDescriptor
+                typeIndex.insert(typeDescriptor, named: qualifiedTypeName)
             }
             return typeIndex
+        }
+    }
+
+    /// The image's type descriptors by name, and the names that do not tell
+    /// two of them apart.
+    private struct TypeDescriptorIndex {
+        var descriptorsByQualifiedName: [String: TypeContextDescriptorWrapper] = [:]
+        var ambiguousQualifiedNames: Set<String> = []
+
+        mutating func insert(_ descriptor: TypeContextDescriptorWrapper, named qualifiedTypeName: String) {
+            guard !ambiguousQualifiedNames.contains(qualifiedTypeName) else { return }
+            if let existing = descriptorsByQualifiedName[qualifiedTypeName] {
+                guard existing.asContextDescriptorWrapper.contextDescriptor.offset != descriptor.asContextDescriptorWrapper.contextDescriptor.offset else { return }
+                descriptorsByQualifiedName[qualifiedTypeName] = nil
+                ambiguousQualifiedNames.insert(qualifiedTypeName)
+            } else {
+                descriptorsByQualifiedName[qualifiedTypeName] = descriptor
+            }
         }
     }
 
@@ -100,7 +135,7 @@ public final class ImageReference<MachO: MachOSwiftSectionRepresentableWithCache
                 guard
                     let classConstraint = protocolDescriptor.flags.kindSpecificFlags?.protocolFlags?.classConstraint,
                     let contextNode = try? SymbolicDemangler.demangleContext(for: .protocol(protocolDescriptor), in: machO.context),
-                    let qualifiedTypeName = NodeTypeNaming.declaredQualifiedName(of: contextNode)
+                    let qualifiedTypeName = LayoutTypeNaming.declaredQualifiedName(of: contextNode)
                 else { continue }
                 protocolIndex[qualifiedTypeName] = classConstraint
             }
@@ -141,9 +176,9 @@ public final class ImageReference<MachO: MachOSwiftSectionRepresentableWithCache
             for descriptor in (try? Self.associatedTypeDescriptorsOrEmpty(in: machO)) ?? [] {
                 guard
                     let conformingNode = try? SymbolicDemangler.demangleType(for: descriptor.conformingTypeName(in: machO.context), in: machO.context),
-                    let conformingName = NodeTypeNaming.nominalQualifiedName(of: conformingNode),
+                    let conformingName = LayoutTypeNaming.nominalQualifiedName(of: conformingNode),
                     let protocolNode = try? SymbolicDemangler.demangleType(for: descriptor.protocolTypeName(in: machO.context), in: machO.context),
-                    let protocolName = NodeTypeNaming.protocolQualifiedName(of: protocolNode),
+                    let protocolName = LayoutTypeNaming.protocolQualifiedName(of: protocolNode),
                     let records = try? descriptor.associatedTypeRecords(in: machO.context)
                 else { continue }
                 for record in records {

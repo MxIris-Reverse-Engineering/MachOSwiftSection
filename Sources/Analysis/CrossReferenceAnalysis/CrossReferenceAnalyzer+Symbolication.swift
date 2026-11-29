@@ -131,14 +131,26 @@ extension CrossReferenceAnalyzer {
             case .selectorReference:
                 if let selector = cString(atRuntimeAddress: value) { return .selector(selector) }
             case .protocolReference:
-                // `protocol_t`: `isa`, then the name.
-                if let nameAddress = memory.pointer(at: value &+ 8), let name = cString(atRuntimeAddress: nameAddress) { return .cString(name) }
+                // `protocol_t`: `isa`, then the name. A slot of a malformed
+                // or half-initialized image may hold anything, and a read the
+                // process cannot make takes it down.
+                if isMapped(runtimeAddress: value &+ 8, length: 8),
+                   let nameAddress = memory.pointer(at: value &+ 8),
+                   let name = cString(atRuntimeAddress: nameAddress) {
+                    return .cString(name)
+                }
             default:
                 break
             }
             if let location = imageSet.location(ofRuntimeAddress: value) {
                 if swiftTypeIndex(ofImageAt: location.imageIndex).describesType(descriptorAt: value) { return .swiftType(descriptor: location) }
-                return .function(location)
+                // `__TEXT` holds more than code: a protocol or method
+                // descriptor, a constant, a string — no function.
+                if function(containing: location) != nil { return .function(location) }
+                return .unrecognized(address: location.address)
+            }
+            if let descriptor = SwiftTypeIndex.descriptorLocation(ofValueMetadataAt: value, in: imageSet, typeIndex: swiftTypeIndex(ofImageAt:)) {
+                return .swiftType(descriptor: descriptor)
             }
             if let imageIndex = imageSet.imageIndex(containingDataAddress: value),
                let classObject = objectiveCClassIndex(ofImageAt: imageIndex).classObject(atRuntimeAddress: value) {
@@ -155,8 +167,47 @@ extension CrossReferenceAnalyzer {
         ExportedFunctionNames.of(functionTable(ofImageAt: location.imageIndex)).namesByAddress[location.address] ?? []
     }
 
+    /// The longest C string symbolication reads: a selector, a protocol's
+    /// name, a string literal's first characters. A longer run of non-zero
+    /// bytes is read up to here.
+    static let maximumCStringLength = 4096
+
+    /// The C string at the runtime `address`, read only as far as the
+    /// mapping holding it goes — at most `maximumCStringLength` bytes — and
+    /// `nil` when no terminator comes before that: a value of a malformed
+    /// slot is no string, and reading past what is mapped faults.
     private func cString(atRuntimeAddress address: UInt) -> String? {
-        guard address != 0, isMapped(runtimeAddress: address, length: 1), let characters = memory.typedPointer(to: CChar.self, at: address, length: 1) else { return nil }
+        guard address != 0, isMapped(runtimeAddress: address, length: 1) else { return nil }
+        let readableLength = mappedLength(fromRuntimeAddress: address, upTo: UInt(Self.maximumCStringLength))
+        guard let characters = memory.typedPointer(to: CChar.self, at: address, length: Int(readableLength)) else { return nil }
+        guard strnlen(characters, Int(readableLength)) < Int(readableLength) else { return nil }
         return String(cString: characters)
+    }
+
+    /// How many bytes from the runtime `address` on are mapped, up to
+    /// `maximumLength`; at least the one byte the caller confirmed.
+    private func mappedLength(fromRuntimeAddress address: UInt, upTo maximumLength: UInt) -> UInt {
+        var mappedLength: UInt = 1
+        var unmappedLength: UInt?
+        while mappedLength < maximumLength {
+            let candidateLength = min(mappedLength * 2, maximumLength)
+            guard isMapped(runtimeAddress: address, length: candidateLength) else {
+                unmappedLength = candidateLength
+                break
+            }
+            mappedLength = candidateLength
+        }
+        // The mapping ends between the two: find where.
+        if var upperLength = unmappedLength {
+            while upperLength - mappedLength > 1 {
+                let middleLength = mappedLength + (upperLength - mappedLength) / 2
+                if isMapped(runtimeAddress: address, length: middleLength) {
+                    mappedLength = middleLength
+                } else {
+                    upperLength = middleLength
+                }
+            }
+        }
+        return mappedLength
     }
 }

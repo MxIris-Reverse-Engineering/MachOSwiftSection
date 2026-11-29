@@ -54,11 +54,16 @@ public enum BasicLayout {
     /// rounded up to the field's alignment, the accumulator then advances by
     /// the field's **size** (not stride), and trailing padding lands only in
     /// `stride`, never in `size`.
+    ///
+    /// Throws ``LayoutSizeOverflow`` when an offset or the size does not fit
+    /// an `Int`: no binary holds such a type, but a malformed one can name
+    /// it (`InlineArray<9223372036854775807, Int8>` followed by a field),
+    /// and the arithmetic trapped (2026-11-29 codebase audit, finding 8).
     public static func compute(
         startOffset: Int,
         startAlignmentMask: Int,
         fieldLayouts: [StaticTypeLayout]
-    ) -> AggregateLayout {
+    ) throws(LayoutSizeOverflow) -> AggregateLayout {
         var offsetAccumulator = startOffset
         var alignmentMask = startAlignmentMask
         var isBitwiseTakable = true
@@ -70,9 +75,9 @@ public enum BasicLayout {
 
         for fieldLayout in fieldLayouts {
             let fieldAlignmentMask = fieldLayout.alignmentMask
-            let alignedOffset = (offsetAccumulator + fieldAlignmentMask) & ~fieldAlignmentMask
+            let alignedOffset = try alignedUp(offsetAccumulator, toAlignmentMask: fieldAlignmentMask)
             fieldOffsets.append(alignedOffset)
-            offsetAccumulator = alignedOffset + fieldLayout.size
+            offsetAccumulator = try adding(alignedOffset, fieldLayout.size)
             alignmentMask = max(alignmentMask, fieldAlignmentMask)
             isBitwiseTakable = isBitwiseTakable && fieldLayout.isBitwiseTakable
             isBitwiseBorrowable = isBitwiseBorrowable && fieldLayout.isBitwiseBorrowable
@@ -83,7 +88,7 @@ public enum BasicLayout {
         }
 
         let size = offsetAccumulator
-        let stride = max(1, (size + alignmentMask) & ~alignmentMask)
+        let stride = max(1, try alignedUp(size, toAlignmentMask: alignmentMask))
 
         return AggregateLayout(
             fieldOffsets: fieldOffsets,
@@ -95,5 +100,31 @@ public enum BasicLayout {
             isAddressableForDependencies: isAddressableForDependencies,
             extraInhabitantCount: extraInhabitantCount
         )
+    }
+}
+
+/// An offset or a size of a layout that does not fit an `Int`: a type no
+/// binary can hold, which only a malformed one names.
+public struct LayoutSizeOverflow: Error, Sendable, Hashable {
+    public init() {}
+}
+
+extension BasicLayout {
+    /// The most bytes one value may take: what a 48-bit address space holds.
+    /// A layout past it is a malformed binary's, and kept below it, the
+    /// sums of a few of them stay far from `Int.max`.
+    public static let maximumValueSize = 1 << 48
+
+    /// `augend + addend`, or ``LayoutSizeOverflow`` when it does not fit.
+    static func adding(_ augend: Int, _ addend: Int) throws(LayoutSizeOverflow) -> Int {
+        let (sum, didOverflow) = augend.addingReportingOverflow(addend)
+        guard !didOverflow else { throw LayoutSizeOverflow() }
+        return sum
+    }
+
+    /// `offset` rounded up to a multiple of `alignmentMask + 1`, or
+    /// ``LayoutSizeOverflow`` when that does not fit.
+    static func alignedUp(_ offset: Int, toAlignmentMask alignmentMask: Int) throws(LayoutSizeOverflow) -> Int {
+        try adding(offset, alignmentMask) & ~alignmentMask
     }
 }

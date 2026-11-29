@@ -34,8 +34,35 @@ package struct ObjCInstanceVariableSwiftType {
     package let encodedType: ObjCEncodedType
     /// The Objective-C property offers no setter.
     package let isReadOnly: Bool
-    /// The Objective-C property is `weak`.
+    /// The Objective-C property is `weak` — or `unowned(unsafe)`: the
+    /// compiler marks both `W` (`ambiguity`).
     package let isWeak: Bool
+    /// What the Objective-C side leaves open, and nothing else in the binary
+    /// settles: the declaration prints the common reading, and says what
+    /// else it may be.
+    package let ambiguity: Ambiguity?
+
+    /// Two declarations the compiler gives the same Objective-C property and
+    /// ivar (`GenClass.cpp`, 2026-11-29 codebase audit, finding 2).
+    ///
+    /// The other reading is `unowned(unsafe)`: what a header's
+    /// `unsafe_unretained` (or `assign`) class property imports as, and so
+    /// the one an `@implementation` body must declare. A plain `unowned` does
+    /// not match any header property.
+    package enum Ambiguity: Sendable, Hashable {
+        /// `W` marks a `weak` and an `unowned(unsafe)` property alike, and
+        /// both store their class under a `?` ivar. Read as the common
+        /// `weak`, an `unowned(unsafe) var label: NSString` printed as `weak
+        /// var label: NSString?`.
+        case weakOrUnownedUnsafe
+        /// A `?` ivar under a read-only class property: a bridged value
+        /// (`let label: String`), or the class held `unowned(unsafe)` — its
+        /// storage is marked `?` too, and a read-only property carries no
+        /// `W`. Read as the common bridging, an `unowned(unsafe) let label:
+        /// NSString` printed as `let label: String!`. `className` is the
+        /// class, `nil` for `id`.
+        case bridgedValueOrUnownedUnsafeClass(className: String?)
+    }
 
     /// The type of `instanceVariable`, given the Objective-C property
     /// synthesized on it (`ObjCImplementationClassFacts.objcProperty(storedIn:swiftPropertyName:)`);
@@ -73,5 +100,38 @@ package struct ObjCInstanceVariableSwiftType {
         self.encodedType = encodedType
         self.isReadOnly = objcProperty?.isReadOnly ?? false
         self.isWeak = isWeak
+        if isWeak {
+            self.ambiguity = .weakOrUnownedUnsafe
+        } else if source == .objcProperty, isReadOnly, instanceVariable.size == MemoryLayout<UnsafeRawPointer>.size,
+                  case .object(let className, let protocolNames) = encodedType, protocolNames.isEmpty {
+            // `unowned(unsafe)` storage is one pointer: a bridged value that
+            // takes more (`String`, `Any`) is no such property.
+            self.ambiguity = .bridgedValueOrUnownedUnsafeClass(className: className)
+        } else {
+            self.ambiguity = nil
+        }
+    }
+
+    /// What a comment beside the declaration printed for the property `name`
+    /// says the Objective-C side reads the same as — `or unowned(unsafe) var
+    /// label: NSObject: …` — so that dump and interface word it alike. `nil`
+    /// when nothing is left open.
+    package func alternativeDeclarationNote(named name: String) -> String? {
+        let alternativeDeclaration: String
+        switch ambiguity {
+        case .weakOrUnownedUnsafe:
+            alternativeDeclaration = "unowned(unsafe) var \(name): \(Self.className(of: encodedType))"
+        case .bridgedValueOrUnownedUnsafeClass(let className):
+            alternativeDeclaration = "unowned(unsafe) let \(name): \(className ?? "AnyObject")"
+        case nil:
+            return nil
+        }
+        return "or \(alternativeDeclaration): the Objective-C property reads the same for both"
+    }
+
+    /// The class an object encoding names, `AnyObject` for `id`.
+    private static func className(of encodedType: ObjCEncodedType) -> String {
+        guard case .object(let className?, _) = encodedType else { return "AnyObject" }
+        return className
     }
 }

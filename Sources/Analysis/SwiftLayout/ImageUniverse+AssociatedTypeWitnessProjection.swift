@@ -44,8 +44,8 @@ extension ImageUniverse {
         guard associatedTypeReference.kind == .dependentAssociatedTypeRef,
               let associatedTypeName = associatedTypeReference.firstChild?.text,
               let protocolReferenceNode = associatedTypeReference.children.at(1),
-              let protocolQualifiedName = NodeTypeNaming.protocolQualifiedName(of: protocolReferenceNode),
-              let conformingQualifiedName = NodeTypeNaming.nominalQualifiedName(of: baseTypeNode)
+              let protocolQualifiedName = LayoutTypeNaming.protocolQualifiedName(of: protocolReferenceNode),
+              let conformingQualifiedName = LayoutTypeNaming.nominalQualifiedName(of: baseTypeNode)
         else { return nil }
 
         guard let witness = resolveAssociatedTypeWitness(

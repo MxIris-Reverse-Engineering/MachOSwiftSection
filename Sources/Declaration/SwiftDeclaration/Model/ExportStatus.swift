@@ -242,7 +242,11 @@ extension ExportStatus {
         in machO: some MachOSwiftSectionRepresentableWithCache
     ) -> Bool {
         var parent = try? descriptor.parent(in: machO.context)
+        var walkedParentCount = 0
         while let parentDescriptor = parent?.resolved {
+            // A chain no compiler emits leads back into itself.
+            walkedParentCount += 1
+            guard walkedParentCount <= ContextDescriptorParentChain.maximumLength else { return false }
             if parentDescriptor.isAnonymous {
                 return true
             }

@@ -3706,6 +3706,21 @@
 - **后续**：有 Swift 的镜像里分开 ObjC 代码写的 category 遵循，要逐个协议看实现其要求的方法是不是 Swift 的（符号或 thunk）。
 - **对应版本**：未发布。
 
+## 2026-11-29 代码库体检的十二条修复
+
+- **时间段**：2026-11-29，`fix/codebase-audit-2026-11-29`。在 JHs-Mac-Studio-Ultra 上写、编译、测试。体检报告 [CodebaseAudit20261129](Reviews/CodebaseAudits/CodebaseAudit20261129.md)。
+- **动机**：第二轮体检（改动集加轮转深审 `SwiftInspection`、`SwiftSpecialization`、`SwiftLayout`）确认十条严重 bug、四条待确认。用户批准全修，待确认的四条先写复现测试、能变红的才修。
+- **关键决策**：
+  - 第 1 条（同名 private 类型布局撞键）只在 `SwiftLayout` 内带上 private discriminator（`LayoutTypeNaming`），不改全局的 `NodeTypeNaming.nominalQualifiedName`：ObjC 运行时名总带判别符，剥过符号的描述符不一定带，全局换会让 ObjC 一侧的查找反而落空。恢复不出判别符时同一镜像里重名的键标为歧义（新失败原因 `.ambiguousTypeName`），不任取一个。
+  - 第 2 条（`unowned` 印成 `weak`）：编译器对 `weak` 与 `unowned(unsafe)` 都写 `W`、存储都写 `?`，二进制里分不开，照实标注另一种读法；有访问器符号、知道类型时按是否 `Optional` 分。顺带更正提案 0112 的一条前提。
+  - 第 6–10 条（畸形二进制）在底层统一设上限：ABI 层的 `ContextDescriptorParentChain.maximumLength`（256）给六处父链循环共用，`GenericContext` 读父级时只读父级自己的参数；布局的加法带溢出检查（新失败原因 `.sizeOverflow`）；类的父类链按描述符防环；关联类型 witness 递归限 64 层；enum 逐 case 投影限 65,536 个；`getEnumTagCounts` 照 C++ 的无符号回绕。
+  - 第 12 条（新同步入口持锁 demangle）与第 14 条（锁内派发事件）造不出能变红的测试，按约定不修。
+  - 测试支持新增 `CompiledFixtureCopies`（剥符号的拷贝、改写字节的拷贝），每份拷贝换一个新 `LC_UUID`：库的按镜像缓存按 UUID 认文件，拷贝与原库同 UUID 时并行测试会串用对方的索引（全量里实测撞上过）。
+- **落地模块**：`MachOSwiftSection`（`ContextDescriptorParentChain`、`MachOSwiftSectionError.parentChainTooLong`、`GenericContext`、`getEnumTagCounts`）、`SwiftInspection`（`NodeTypeNaming` 的判别符选项、`GenericParameterDepthLayout`、`EnumLayoutCalculator.maximumProjectedCaseCount`）、`SwiftLayout`（`LayoutTypeNaming`、`ImageReference` 的歧义名、`ImageUniverse`、`BasicLayout` 的溢出检查、解析器的两处防环）、`SwiftObjCInterop`（`ObjCInstanceVariableSwiftType.ambiguity`、`ObjCTypeEncodingParser.maximumNestingDepth`）、`CrossReferenceAnalysis`（文件模式认导入的运行时入口、槽目标、protocol 引用与 C 字符串的映射检查）、`SwiftSectionKit`（`symbolicate --in-image`）、`SwiftPrinting` 与 `SwiftDump`（ivar 的歧义注释、`unowned(unsafe)`）、`SwiftDeclaration` 与 `SwiftIndexing`（父链上限）、测试支持。
+- **文档**：[Modules/SwiftLayout.md](Modules/SwiftLayout.md)、[Modules/CrossReferenceAnalysis.md](Modules/CrossReferenceAnalysis.md)、[Modules/SwiftObjCInterop.md](Modules/SwiftObjCInterop.md)、提案 [0112](../Evolutions/0112-objc-ivar-type-recovery.md) 的决策日志、体检报告的「修复」一节。CLI 的参数与输出格式没变，skill 不用改；没有新术语。
+- **验证**（JHs-Mac-Studio-Ultra，macOS 27.2，Xcode 27.2，本地兄弟依赖）：每条修复都先在只加了新测试的 `next` 上跑红（崩溃的六条是子进程 SIGBUS / SIGSEGV / SIGTRAP，其余是断言失败），修复后转绿。全量测试的对比见体检报告。这台机器上已没有 Xcode 26.6，fixture 与全量都用 Xcode 27.2 编，`MachOSwiftSectionTests` 的 195 处偏移不符在 `next` 上同样出现；CI 的 Xcode 26.6 结果要等推送后看。
+- **对应版本**：未发布。
+
 ## 维护约定
 
 1. **每个非平凡批次结束时必须在本文追加/更新一节**（新工作弧新增一节；延续既有弧则在该节

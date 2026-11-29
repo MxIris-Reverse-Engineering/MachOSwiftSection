@@ -10,7 +10,7 @@ import Demangling
 /// `__swift5_builtin` whole-type descriptor is available.
 extension StaticTypeLayoutResolver {
     func enumLayout(forNode node: Node, in originImage: ImageReference<MachO>) throws -> StaticTypeLayout {
-        guard let qualifiedTypeName = NodeTypeNaming.nominalQualifiedName(of: node) else {
+        guard let qualifiedTypeName = LayoutTypeNaming.nominalQualifiedName(of: node) else {
             throw LayoutResolutionError.unknown(.demangleFailure)
         }
         // `Optional<T>` is a single-payload enum whose descriptor lives in the
@@ -49,7 +49,7 @@ extension StaticTypeLayoutResolver {
         }
         let compute: () throws -> StaticTypeLayout = {
             guard let resolved = self.imageUniverse.resolveType(byQualifiedTypeName: qualifiedTypeName) else {
-                throw LayoutResolutionError.unknown(.typeDescriptorNotFound(qualifiedTypeName: qualifiedTypeName))
+                throw LayoutResolutionError.unknown(self.imageUniverse.unresolvedTypeReason(forQualifiedTypeName: qualifiedTypeName))
             }
             guard let enumDescriptor = resolved.descriptor.enum else {
                 throw LayoutResolutionError.unknown(.unsupportedTypeKind(nodeKindName: "non-enum:\(qualifiedTypeName)"))
@@ -124,6 +124,10 @@ extension StaticTypeLayoutResolver {
     ) throws -> StaticTypeLayout {
         let payloadCaseCount = descriptor.numberOfPayloadCases
         let emptyCaseCount = descriptor.numberOfEmptyCases
+        // The size comes from a projection of every case.
+        guard EnumLayoutCalculator.canProjectCases(numPayloadCases: payloadCaseCount, numEmptyCases: emptyCaseCount) else {
+            throw LayoutResolutionError.unknown(.unsupportedTypeKind(nodeKindName: "enum declaring \(payloadCaseCount) payload and \(emptyCaseCount) empty cases"))
+        }
         let payloadArea = try multiPayloadArea(of: descriptor, in: image, environment: environment)
         let payloadSize = payloadArea.size
         let payloadAlignmentMask = payloadArea.alignmentMask
@@ -131,7 +135,7 @@ extension StaticTypeLayoutResolver {
         let isBitwiseBorrowable = payloadArea.isBitwiseBorrowable
         let isAddressableForDependencies = payloadArea.isAddressableForDependencies
 
-        let qualifiedTypeName = NodeTypeNaming.nominalQualifiedName(of: node)
+        let qualifiedTypeName = LayoutTypeNaming.nominalQualifiedName(of: node)
         let result: EnumLayoutCalculator.LayoutResult
         if
             // Spare bits apply exactly when the compiler recorded a spare-bit
@@ -237,7 +241,7 @@ extension StaticTypeLayoutResolver {
             guard
                 let mangledTypeName = try? descriptor.mangledTypeName(in: image.machO.context),
                 let node = try? SymbolicDemangler.demangleType(for: mangledTypeName, in: image.machO.context),
-                NodeTypeNaming.nominalQualifiedName(of: node) == qualifiedTypeName
+                LayoutTypeNaming.nominalQualifiedName(of: node) == qualifiedTypeName
             else { continue }
             return descriptor
         }
@@ -318,7 +322,7 @@ extension StaticTypeLayoutResolver {
         )
         let payloadCaseCount = descriptor.numberOfPayloadCases
         let emptyCaseCount = descriptor.numberOfEmptyCases
-        guard payloadCaseCount > 0 else { return nil }
+        guard payloadCaseCount > 0, EnumLayoutCalculator.canProjectCases(numPayloadCases: payloadCaseCount, numEmptyCases: emptyCaseCount) else { return nil }
 
         let node = try SymbolicDemangler.demangleContext(for: .type(.enum(descriptor)), in: image.machO.context)
         let layoutResult: EnumLayoutCalculator.LayoutResult
@@ -336,7 +340,7 @@ extension StaticTypeLayoutResolver {
                 // `__swift5_mpenum` mask exists exactly for statically-fixed
                 // enums (argument-independent when generic), so record
                 // presence — not genericity — picks the strategy.
-                let qualifiedTypeName = NodeTypeNaming.nominalQualifiedName(of: node),
+                let qualifiedTypeName = LayoutTypeNaming.nominalQualifiedName(of: node),
                 let multiPayloadDescriptor = multiPayloadEnumDescriptor(forQualifiedTypeName: qualifiedTypeName, in: image),
                 multiPayloadDescriptor.usesPayloadSpareBits
             {

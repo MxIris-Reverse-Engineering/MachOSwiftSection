@@ -66,6 +66,23 @@ final class SwiftTypeIndex: @unchecked Sendable {
         descriptorsByRuntimeAddress[address] != nil
     }
 
+    /// The descriptor of the type whose metadata lies at the runtime
+    /// `address`: a struct, an enum, an optional or an imported type, whose
+    /// metadata holds its kind first and its descriptor next. A Swift
+    /// class's metadata is its Objective-C class object, which the
+    /// Objective-C layer recognizes. `typeIndex` gives the index of the image
+    /// the descriptor lies in. The scan and the symbolication read a slot
+    /// holding metadata alike.
+    static func descriptorLocation(ofValueMetadataAt address: UInt, in images: CodeImageSet, typeIndex: (Int) -> SwiftTypeIndex) -> CodeLocation? {
+        guard address != 0, images.isMapped(runtimeAddress: address, length: 16), let kind = images.memory.load(UInt64.self, at: address) else { return nil }
+        // MetadataKind: struct 0x200, enum 0x201, optional 0x202, foreign
+        // class 0x203, foreign reference type 0x204.
+        guard kind >= 0x200, kind <= 0x204, let descriptor = images.memory.pointer(at: address &+ 8) else { return nil }
+        guard let imageIndex = images.imageIndex(containingRuntimeAddress: descriptor) else { return nil }
+        let index = typeIndex(imageIndex)
+        return index.describesType(descriptorAt: descriptor) ? index.location(ofRuntimeAddress: descriptor) : nil
+    }
+
     /// The runtime address of the metadata accessor of the type whose
     /// descriptor lies at the runtime `descriptor`.
     func accessorAddress(ofDescriptorAt descriptor: UInt) -> UInt? {

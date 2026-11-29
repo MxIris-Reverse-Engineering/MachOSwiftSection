@@ -19,8 +19,8 @@ struct ObjCInstanceVariableSwiftTypeTests {
         return try #require(MachOImage(named: .AppKit))
     }
 
-    private static func instanceVariable(encoding: String) -> ObjCImplementationClassFacts.InstanceVariable {
-        ObjCImplementationClassFacts.InstanceVariable(name: "storage", offset: 8, size: 8, alignment: 8, typeEncoding: encoding, swiftFieldOffsetSymbolName: nil, swiftPropertyName: nil, swiftTypeNode: nil)
+    private static func instanceVariable(encoding: String, size: Int = 8) -> ObjCImplementationClassFacts.InstanceVariable {
+        ObjCImplementationClassFacts.InstanceVariable(name: "storage", offset: 8, size: size, alignment: 8, typeEncoding: encoding, swiftFieldOffsetSymbolName: nil, swiftPropertyName: nil, swiftTypeNode: nil)
     }
 
     /// The printed type recovered from an ivar with `encoding`, or `nil`.
@@ -120,5 +120,31 @@ struct ObjCInstanceVariableSwiftTypeTests {
         let weak = try #require(ObjCInstanceVariableSwiftType(instanceVariable: Self.instanceVariable(encoding: "?"), objcProperty: .init(name: "storage", attributes: "T@\"NSObject\",W,N,Vstorage"), in: appKit))
         #expect(weak.isWeak)
         #expect(!weak.isReadOnly)
+    }
+
+    /// The compiler gives a `weak` and an `unowned(unsafe)` property the same
+    /// `?` ivar and `W` attribute, and a read-only one bridged to a value the
+    /// same `R` as a read-only `unowned(unsafe)` class — told apart only by
+    /// the storage, one pointer for `unowned(unsafe)` (2026-11-29 codebase
+    /// audit, finding 2).
+    @Test func objCPropertiesTwoDeclarationsShareSayWhatElseTheyMayBe() throws {
+        let appKit = try Self.appKit()
+        func recovered(_ attributes: String, size: Int = 8) throws -> ObjCInstanceVariableSwiftType {
+            try #require(ObjCInstanceVariableSwiftType(instanceVariable: Self.instanceVariable(encoding: "?", size: size), objcProperty: .init(name: "storage", attributes: attributes), in: appKit))
+        }
+        let weakOrUnownedUnsafe = try recovered("T@\"NSObject\",W,N,Vstorage")
+        #expect(weakOrUnownedUnsafe.ambiguity == .weakOrUnownedUnsafe)
+        #expect(weakOrUnownedUnsafe.alternativeDeclarationNote(named: "storage") == "or unowned(unsafe) var storage: NSObject: the Objective-C property reads the same for both")
+
+        let readOnlyClass = try recovered("T@\"NSArray\",R,N,Vstorage")
+        #expect(readOnlyClass.ambiguity == .bridgedValueOrUnownedUnsafeClass(className: "NSArray"))
+        #expect(readOnlyClass.alternativeDeclarationNote(named: "storage") == "or unowned(unsafe) let storage: NSArray: the Objective-C property reads the same for both")
+        #expect(try recovered("T@,R,N,Vstorage").ambiguity == .bridgedValueOrUnownedUnsafeClass(className: nil))
+
+        // Two words of storage hold a `String`, never one class reference.
+        #expect(try recovered("T@\"NSString\",R,N,Vstorage", size: 16).ambiguity == nil)
+        // A settable bridged property is `C`; no `unowned(unsafe)` one is.
+        #expect(try recovered("T@\"NSString\",C,N,Vstorage").ambiguity == nil)
+        #expect(try recovered("T@\"NSString\",C,N,Vstorage").alternativeDeclarationNote(named: "storage") == nil)
     }
 }

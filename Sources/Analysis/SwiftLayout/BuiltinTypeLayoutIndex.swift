@@ -75,7 +75,7 @@ public struct BuiltinTypeLayoutIndex: Sendable {
             // generic-argument-free name the resolver looks types up by.
             if let demangledNode, Self.isConcreteBoundGenericReference(demangledNode) { continue }
             let typeName: String
-            if let demangledNode, let nominalQualifiedName = NodeTypeNaming.nominalQualifiedName(of: demangledNode) {
+            if let demangledNode, let nominalQualifiedName = LayoutTypeNaming.nominalQualifiedName(of: demangledNode) {
                 typeName = nominalQualifiedName
             } else if let demangledNode, let builtinTypeName = Self.builtinTypeName(of: demangledNode) {
                 typeName = builtinTypeName

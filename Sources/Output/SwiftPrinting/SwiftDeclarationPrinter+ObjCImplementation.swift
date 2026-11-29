@@ -51,13 +51,29 @@ extension SwiftDeclarationPrinter {
         try await printUnderObjCVerdicts(of: variable.resolvedObjCMemberFacts(trustingSelectorNameEvidence:)) { objcFacts in
             objcAttributes(objcFacts)
             let isLazy = storage.lazyPropertyName != nil
+            // A lazy var renders as a Swift type's own lazy field does: the
+            // getter's caller-facing type, not its storage's `Optional`.
+            let declaredTypeNode = WrappedPropertyRecovery.declaredTypeNode(of: variable)
+            let typeNode = isLazy
+                ? declaredTypeNode ?? storage.swiftTypeNode?.materialize()
+                : storage.swiftTypeNode?.materialize() ?? declaredTypeNode
             if isLazy {
                 Keyword(.lazy)
                 Space()
                 Keyword(.var)
             } else if objcProperty?.isWeak == true {
-                // A `weak` property is a `var`, settable or not.
-                Keyword(.weak)
+                // `W` marks a `weak` and an `unowned(unsafe)` property alike
+                // — the header's `weak` and `unsafe_unretained` — and the
+                // type tells them apart: `weak` holds only an `Optional`.
+                // Either is a `var`, settable or not.
+                if typeNode.map(Self.isOptionalType) == false {
+                    Keyword(.unowned)
+                    Standard("(")
+                    Keyword(.unsafe)
+                    Standard(")")
+                } else {
+                    Keyword(.weak)
+                }
                 Space()
                 Keyword(.var)
             } else {
@@ -70,17 +86,24 @@ extension SwiftDeclarationPrinter {
             MemberDeclaration(variable.name)
             Standard(":")
             Space()
-            // A `lazy var` renders as a Swift type's own lazy field does: the
-            // getter's caller-facing type, not its storage's `Optional`.
-            let declaredTypeNode = WrappedPropertyRecovery.declaredTypeNode(of: variable)
-            let typeNode = isLazy
-                ? declaredTypeNode ?? storage.swiftTypeNode?.materialize()
-                : storage.swiftTypeNode?.materialize() ?? declaredTypeNode
             if let typeNode {
                 try await printThrowingType(typeNode, isProtocol: false, level: level)
             } else {
                 comment(.inlineNote("type not recoverable"), as: .note)
             }
+        }
+    }
+
+    /// Whether `typeNode` is an `Optional`, sugared or not.
+    static func isOptionalType(_ typeNode: Node) -> Bool {
+        let node = typeNode.kind == .type ? (typeNode.firstChild ?? typeNode) : typeNode
+        switch node.kind {
+        case .sugaredOptional:
+            return true
+        case .boundGenericEnum:
+            return node.firstChild.flatMap { NodeTypeNaming.nominalQualifiedName(of: $0) } == "Swift.Optional"
+        default:
+            return false
         }
     }
 
@@ -174,6 +197,13 @@ extension SwiftDeclarationPrinter {
             TypeName(kind: .other, replacement)
         } else {
             await printType(recoveredType.typeNode, isProtocol: false, level: level)
+        }
+        // `weak` and `unowned(unsafe)`, or a bridged value and an
+        // `unowned(unsafe)` class, read the same on the Objective-C side:
+        // say what else it may be.
+        if let alternativeNote = recoveredType.alternativeDeclarationNote(named: name) {
+            Space()
+            comment(.inlineNote(alternativeNote), as: .note)
         }
     }
 

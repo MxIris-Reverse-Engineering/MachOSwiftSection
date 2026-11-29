@@ -19,6 +19,27 @@ final class StaticTypeLayoutResolver<MachO: MachOSwiftSectionRepresentableWithCa
     let imageUniverse: ImageUniverse<MachO>
     private var memoizationCache: [String: StaticTypeLayout] = [:]
     private var inProgressKeys: Set<String> = []
+    /// The classes whose layouts are being computed, each by the image and
+    /// offset of its descriptor: a class's layout is no memoized value
+    /// layout, so the value guard above never saw it, and a superclass chain
+    /// leading back into itself — a malformed binary's — recursed until the
+    /// stack ran out (2026-11-29 codebase audit, finding 9).
+    private var inProgressClassDescriptors: Set<ClassDescriptorIdentity> = []
+
+    private struct ClassDescriptorIdentity: Hashable {
+        let image: ObjectIdentifier
+        let descriptorOffset: Int
+    }
+
+    /// How many associated-type witnesses deep the layout being computed is
+    /// (`dependentMemberTypeLayout(forNode:in:)`). A witness naming another
+    /// conformance's associated type goes one deeper; one naming itself — a
+    /// malformed `__swift5_assocty` record's `S.Element` — went on until the
+    /// stack ran out (2026-11-29 codebase audit, finding 10).
+    var dependentMemberTypeDepth = 0
+
+    /// Deeper than any chain of witnesses a compiler emits.
+    static var maximumDependentMemberTypeDepth: Int { 64 }
 
     init(imageUniverse: ImageUniverse<MachO>) {
         self.imageUniverse = imageUniverse
@@ -181,7 +202,7 @@ final class StaticTypeLayoutResolver<MachO: MachOSwiftSectionRepresentableWithCa
     /// C value type is first looked up in the image's `__swift5_builtin`
     /// whole-type records, exactly like a `.structure` node.
     private func cImportedTypeAliasLayout(forNode node: Node, in originImage: ImageReference<MachO>) throws -> StaticTypeLayout {
-        guard let qualifiedTypeName = NodeTypeNaming.nominalQualifiedName(of: node) else {
+        guard let qualifiedTypeName = LayoutTypeNaming.nominalQualifiedName(of: node) else {
             throw LayoutResolutionError.unknown(.demangleFailure)
         }
         if let builtinLayout = originImage.builtinLayoutIndex.layout(forTypeName: qualifiedTypeName) {
@@ -202,11 +223,11 @@ final class StaticTypeLayoutResolver<MachO: MachOSwiftSectionRepresentableWithCa
     /// through the universe. Throws `typeDescriptorNotFound` when no image in
     /// scope declares it.
     private func cImportedTypeAliasDescriptor(forNode node: Node) throws -> (image: ImageReference<MachO>, descriptor: TypeContextDescriptorWrapper) {
-        guard let qualifiedTypeName = NodeTypeNaming.nominalQualifiedName(of: node) else {
+        guard let qualifiedTypeName = LayoutTypeNaming.nominalQualifiedName(of: node) else {
             throw LayoutResolutionError.unknown(.demangleFailure)
         }
         guard let resolved = imageUniverse.resolveType(byQualifiedTypeName: qualifiedTypeName) else {
-            throw LayoutResolutionError.unknown(.typeDescriptorNotFound(qualifiedTypeName: qualifiedTypeName))
+            throw LayoutResolutionError.unknown(imageUniverse.unresolvedTypeReason(forQualifiedTypeName: qualifiedTypeName))
         }
         return resolved
     }
@@ -314,7 +335,7 @@ final class StaticTypeLayoutResolver<MachO: MachOSwiftSectionRepresentableWithCa
         let referent = unwrappedType(child)
         guard
             referent.kind == .boundGenericEnum,
-            NodeTypeNaming.nominalQualifiedName(of: referent) == "Swift.Optional",
+            LayoutTypeNaming.nominalQualifiedName(of: referent) == "Swift.Optional",
             let typeList = referent.first(of: .typeList),
             let payloadType = typeList.first(of: .type)
         else {
@@ -441,6 +462,11 @@ final class StaticTypeLayoutResolver<MachO: MachOSwiftSectionRepresentableWithCa
             guard !didOverflow else {
                 throw LayoutResolutionError.unknown(.unsupportedTypeKind(nodeKindName: "fixedArrayCount(overflow)"))
             }
+            // More than an address space holds is a malformed count, and
+            // left in, the next field's offset overflowed.
+            guard byteCount <= BasicLayout.maximumValueSize else {
+                throw LayoutResolutionError.unknown(.sizeOverflow)
+            }
             // A fixed array is addressable-for-dependencies regardless of its
             // element (IRGen's `FixedArrayTypeInfo`; the Swift 6.4 runtime sets
             // the same flag in `FixedArrayCacheEntry::tryInitialize`), so a
@@ -501,7 +527,7 @@ final class StaticTypeLayoutResolver<MachO: MachOSwiftSectionRepresentableWithCa
     // MARK: - Structure
 
     private func structureLayout(forNode node: Node, in originImage: ImageReference<MachO>) throws -> StaticTypeLayout {
-        guard let qualifiedTypeName = NodeTypeNaming.nominalQualifiedName(of: node) else {
+        guard let qualifiedTypeName = LayoutTypeNaming.nominalQualifiedName(of: node) else {
             throw LayoutResolutionError.unknown(.demangleFailure)
         }
         // A frozen stdlib type whose layout is argument-independent (Array,
@@ -545,7 +571,7 @@ final class StaticTypeLayoutResolver<MachO: MachOSwiftSectionRepresentableWithCa
         }
         let compute: () throws -> StaticTypeLayout = {
             guard let resolved = self.imageUniverse.resolveType(byQualifiedTypeName: qualifiedTypeName) else {
-                throw LayoutResolutionError.unknown(.typeDescriptorNotFound(qualifiedTypeName: qualifiedTypeName))
+                throw LayoutResolutionError.unknown(self.imageUniverse.unresolvedTypeReason(forQualifiedTypeName: qualifiedTypeName))
             }
             guard let structDescriptor = resolved.descriptor.struct else {
                 throw LayoutResolutionError.unknown(.unsupportedTypeKind(nodeKindName: "non-struct:\(qualifiedTypeName)"))
@@ -647,7 +673,7 @@ final class StaticTypeLayoutResolver<MachO: MachOSwiftSectionRepresentableWithCa
             withRequirementFacts: ClassBoundGenericParameterAnalysis.layoutFacts(of: descriptor, in: image, imageUniverse: imageUniverse)
         )
         let fieldLayouts = try fieldLayouts(ofFieldDescriptorOwner: descriptor, in: image, environment: environment)
-        return BasicLayout.compute(startOffset: 0, startAlignmentMask: 0, fieldLayouts: fieldLayouts)
+        return try BasicLayout.computeOrUnknown(startOffset: 0, startAlignmentMask: 0, fieldLayouts: fieldLayouts)
     }
 
     // MARK: - Class
@@ -660,6 +686,12 @@ final class StaticTypeLayoutResolver<MachO: MachOSwiftSectionRepresentableWithCa
         in image: ImageReference<MachO>,
         environment: GenericArgumentEnvironment = .empty
     ) throws -> AggregateLayout {
+        let classIdentity = ClassDescriptorIdentity(image: ObjectIdentifier(image), descriptorOffset: descriptor.offset)
+        guard !inProgressClassDescriptors.contains(classIdentity) else {
+            throw LayoutResolutionError.unknown(.cyclicLayout)
+        }
+        inProgressClassDescriptors.insert(classIdentity)
+        defer { inProgressClassDescriptors.remove(classIdentity) }
         // Class-bound parameters lay out as one object reference even without
         // a substitution — applied before the superclass computation so
         // `class Sub<Element: AnyObject>: Base<Element>` resolves its start.
@@ -674,7 +706,7 @@ final class StaticTypeLayoutResolver<MachO: MachOSwiftSectionRepresentableWithCa
             superclassInstanceSize: start.instanceSize,
             ownFieldAlignmentMask: fieldLayouts.map(\.alignmentMask).max() ?? 0
         )
-        return BasicLayout.compute(
+        return try BasicLayout.computeOrUnknown(
             startOffset: startOffset,
             startAlignmentMask: start.alignmentMask,
             fieldLayouts: fieldLayouts
@@ -763,10 +795,15 @@ final class StaticTypeLayoutResolver<MachO: MachOSwiftSectionRepresentableWithCa
             return objCStartLayout
         }
         guard
-            let qualifiedTypeName = NodeTypeNaming.nominalQualifiedName(of: superclassNode),
+            let qualifiedTypeName = LayoutTypeNaming.nominalQualifiedName(of: superclassNode),
             let resolved = imageUniverse.resolveType(byQualifiedTypeName: qualifiedTypeName),
             let superclassDescriptor = resolved.descriptor.class
         else {
+            // Two of the image's classes the name does not tell apart.
+            if let qualifiedTypeName = LayoutTypeNaming.nominalQualifiedName(of: superclassNode),
+               case .ambiguousTypeName = imageUniverse.unresolvedTypeReason(forQualifiedTypeName: qualifiedTypeName) {
+                throw LayoutResolutionError.unknown(.ambiguousTypeName(qualifiedTypeName: qualifiedTypeName))
+            }
             // A cross-module resilient Swift superclass not reachable in the
             // current scope (resolved by the dependency closure).
             throw LayoutResolutionError.unknown(.resilientFieldUnresolved)
@@ -798,7 +835,7 @@ final class StaticTypeLayoutResolver<MachO: MachOSwiftSectionRepresentableWithCa
         // (runtime `swift_getTupleTypeMetadata`), which `BasicLayout.compute`
         // now derives for every value aggregate; size/stride/alignment fold
         // through `performBasicLayout` as usual.
-        return BasicLayout.compute(startOffset: 0, startAlignmentMask: 0, fieldLayouts: elementLayouts)
+        return try BasicLayout.computeOrUnknown(startOffset: 0, startAlignmentMask: 0, fieldLayouts: elementLayouts)
             .asStaticTypeLayout()
     }
 

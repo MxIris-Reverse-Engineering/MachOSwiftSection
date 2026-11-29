@@ -41,6 +41,9 @@ struct ObjCImplementationInstanceVariableFactsTests {
             "names": "?",
             "payload": "?",
             "transitionAnimations": "",
+            // `unowned(unsafe)` storage, like `weak`, says `?`.
+            "unretainedObserver": "?",
+            "unretainedOwner": "?",
         ])
         for instanceVariable in facts.instanceVariables where instanceVariable.isObjCVisible {
             #expect(facts.objcProperty(storedIn: instanceVariable, swiftPropertyName: instanceVariable.name) != nil, "\(instanceVariable.name) finds no Objective-C property")

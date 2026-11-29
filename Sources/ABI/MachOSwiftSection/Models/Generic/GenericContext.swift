@@ -120,6 +120,14 @@ public struct TargetGenericContext<Header: GenericContextDescriptorHeaderProtoco
     }
 
     public init(contextDescriptor: some ContextDescriptorProtocol, in context: some ReadingContext) throws {
+        try self.init(contextDescriptor: contextDescriptor, readingParents: true, in: context)
+    }
+
+    /// `readingParents`: whether to read the generic contexts of the
+    /// descriptor's parents too. A parent's own are read without theirs —
+    /// all that is taken from it is what it declares — so a chain is walked
+    /// once, not once per generic parent.
+    private init(contextDescriptor: some ContextDescriptorProtocol, readingParents: Bool, in context: some ReadingContext) throws {
         var currentOffset = contextDescriptor.offset + contextDescriptor.layoutSize
         let genericContextOffset = currentOffset
         self.offset = genericContextOffset
@@ -132,13 +140,25 @@ public struct TargetGenericContext<Header: GenericContextDescriptorHeaderProtoco
         try initializeWithContext(contextDescriptor: contextDescriptor, currentOffset: &currentOffset, in: context)
 
         var depth = 0
-        var parent = try contextDescriptor.parent(in: context)?.resolved
+        var parent = readingParents ? try contextDescriptor.parent(in: context)?.resolved : nil
         var parentParameters: [[GenericParamDescriptor]] = []
         var parentRequirements: [[GenericRequirementDescriptor]] = []
         var parentTypePacks: [[GenericPackShapeDescriptor]] = []
         var parentValues: [[GenericValueDescriptor]] = []
+        var walkedParentCount = 0
         while let currentParent = parent {
-            if let genericContext = try currentParent.validParentGenericContextDescriptor?.genericContext(in: context) {
+            walkedParentCount += 1
+            guard walkedParentCount <= ContextDescriptorParentChain.maximumLength else {
+                throw MachOSwiftSectionError.parentChainTooLong(contextDescriptorOffset: contextDescriptor.offset)
+            }
+            if let parentDescriptor = currentParent.validParentGenericContextDescriptor, parentDescriptor.layout.flags.isGeneric {
+                // A type's generic context has a header of its own, as
+                // `TypeContextDescriptorProtocol.genericContext(in:)` reads it.
+                let genericContext: GenericContext = if let typeDescriptor = parentDescriptor as? any TypeContextDescriptorProtocol {
+                    try TypeGenericContext(contextDescriptor: typeDescriptor, readingParents: false, in: context).asGenericContext()
+                } else {
+                    try GenericContext(contextDescriptor: parentDescriptor, readingParents: false, in: context)
+                }
                 parentParameters.append(genericContext.parameters)
                 parentRequirements.append(genericContext.requirements)
                 parentTypePacks.append(genericContext.typePacks)

@@ -8,10 +8,10 @@
 
 | 模块 | 路径 | 源码行数 | 最近深审 | 深审时的提交 | 未结的严重问题 |
 |------|------|---------|---------|-------------|---------------|
-| CrossReferenceAnalysis | `Sources/Analysis/CrossReferenceAnalysis/` | 2,967 | 2026-11-16（2026-11-29 又审了改动集） | `1ba927ad` | 3（1 待确认） |
-| SwiftObjCInterop | `Sources/Analysis/SwiftObjCInterop/` | 7,574 | 2026-11-16（2026-11-29 又审了改动集） | `1ba927ad` | 2（1 待确认） |
-| SwiftInspection | `Sources/Analysis/SwiftInspection/` | 6,256 | 2026-11-29 | `947d5321` | 2 |
-| SwiftLayout | `Sources/Analysis/SwiftLayout/` | 4,717 | 2026-11-29 | `947d5321` | 4 |
+| CrossReferenceAnalysis | `Sources/Analysis/CrossReferenceAnalysis/` | 2,967 | 2026-11-16（2026-11-29 又审了改动集） | `1ba927ad` | 0 |
+| SwiftObjCInterop | `Sources/Analysis/SwiftObjCInterop/` | 7,574 | 2026-11-16（2026-11-29 又审了改动集） | `1ba927ad` | 0 |
+| SwiftInspection | `Sources/Analysis/SwiftInspection/` | 6,256 | 2026-11-29 | `947d5321` | 0 |
+| SwiftLayout | `Sources/Analysis/SwiftLayout/` | 4,717 | 2026-11-29 | `947d5321` | 0 |
 | SwiftSpecialization | `Sources/Declaration/SwiftSpecialization/` | 4,886 | 2026-11-29 | `947d5321` | 1（待确认） |
 | SwiftThunkAnalysis | `Sources/Analysis/SwiftThunkAnalysis/` | 3,382 | 从未（改动集审过 2026-11-16、2026-11-29） | — | 0 |
 | SwiftDeclaration | `Sources/Declaration/SwiftDeclaration/` | 6,671 | 从未（改动集审过 2026-11-16、2026-11-29） | — | 0 |
@@ -25,7 +25,7 @@
 | SwiftDiffing | `Sources/Output/SwiftDiffing/` | 3,701 | 从未（改动集审过 2026-11-16） | — | 0 |
 | SwiftOutputTransformer | `Sources/Output/SwiftOutputTransformer/` | 1,527 | 从未 | — | — |
 | SwiftTypeNameResolution | `Sources/Output/SwiftTypeNameResolution/` | 465 | 从未（改动集审过 2026-11-29，当时整个模块都是新增） | — | 0 |
-| SwiftSectionKit | `Sources/Commands/SwiftSectionKit/` | 4,311 | 从未（改动集审过 2026-11-16、2026-11-29） | — | 1 |
+| SwiftSectionKit | `Sources/Commands/SwiftSectionKit/` | 4,311 | 从未（改动集审过 2026-11-16、2026-11-29） | — | 0 |
 | swift-section | `Sources/Executables/swift-section/` | 2,551 | 从未（改动集审过 2026-11-16、2026-11-29） | — | 0 |
 | reader-benchmark | `Sources/Executables/reader-benchmark/` | 286 | 从未（改动集审过 2026-11-16） | — | 0 |
 | baseline-generator | `Sources/Executables/baseline-generator/` | 33 | 从未 | — | — |
@@ -87,4 +87,4 @@
 | 日期 | 分支 | 提交 | 范围 | 严重 bug | 结构类 | 报告 |
 |------|------|------|------|---------|--------|------|
 | 2026-11-16 | `next` | `1ba927ad` | 首次体检：改动集（自 `42cbf5d4`，2026-10-17 起 443 个文件）；改动集已覆盖大半模块，未轮转 | 9（2 待确认）；同日全部修掉；验证修复时另发现 1 条（卡死），随后也修掉 | 13 | [CodebaseAudit20261116.md](CodebaseAudit20261116.md) |
-| 2026-11-29 | `next` | `947d5321` | 改动集（自 `1ba927ad` 起 265 个提交，`Sources` 与 `Plugins` 新增约 8,000 行）+ 轮转 SwiftInspection、SwiftSpecialization、SwiftLayout | 14（4 待确认；6–10 五条只在畸形二进制上触发） | 19 条新的（规则 3、异味 4、重复 4、死代码 8），上轮 11 条仍未处理 | [CodebaseAudit20261129.md](CodebaseAudit20261129.md) |
+| 2026-11-29 | `next` | `947d5321` | 改动集（自 `1ba927ad` 起 265 个提交，`Sources` 与 `Plugins` 新增约 8,000 行）+ 轮转 SwiftInspection、SwiftSpecialization、SwiftLayout | 14（4 待确认；6–10 五条只在畸形二进制上触发）；同日修掉 12 条，第 12、14 条造不出复现、未修 | 19 条新的（规则 3、异味 4、重复 4、死代码 8），上轮 11 条仍未处理 | [CodebaseAudit20261129.md](CodebaseAudit20261129.md) |

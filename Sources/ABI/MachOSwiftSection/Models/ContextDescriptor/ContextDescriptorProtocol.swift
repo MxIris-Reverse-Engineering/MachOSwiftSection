@@ -34,7 +34,12 @@ extension ContextDescriptorProtocol {
             return module
         } else {
             var parent: SymbolOrElement<ContextDescriptorWrapper>? = try parent(in: context)
+            var walkedParentCount = 0
             while let currentParent = parent {
+                walkedParentCount += 1
+                guard walkedParentCount <= ContextDescriptorParentChain.maximumLength else {
+                    throw MachOSwiftSectionError.parentChainTooLong(contextDescriptorOffset: offset)
+                }
                 if let module = currentParent.resolved?.contextDescriptor as? (any ModuleContextDescriptorProtocol) {
                     return module
                 }
