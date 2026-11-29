@@ -177,7 +177,7 @@ enum ClassBoundGenericParameterAnalysis {
             guard
                 let symbolNode = try? SymbolicDemangler.demangleType(for: symbol, in: image.machO.context),
                 let protocolNode = symbolNode.kind == .protocol ? symbolNode : symbolNode.first(of: .protocol),
-                let qualifiedProtocolName = NodeTypeNaming.protocolQualifiedName(of: protocolNode)
+                let qualifiedProtocolName = LayoutTypeNaming.protocolQualifiedName(of: protocolNode)
             else { return false }
             switch imageUniverse.resolveProtocol(byQualifiedTypeName: qualifiedProtocolName) {
             case .swift(let classConstraint):

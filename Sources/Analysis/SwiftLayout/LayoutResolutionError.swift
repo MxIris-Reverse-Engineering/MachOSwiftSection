@@ -20,6 +20,10 @@ public enum LayoutUnknownReason: Sendable, Hashable {
     /// The demangled type resolved to a fully-qualified name that has no
     /// descriptor in the current image scope.
     case typeDescriptorNotFound(qualifiedTypeName: String)
+    /// Two type descriptors of one image demangle to this name, and nothing
+    /// tells which one a field means: same-named private types of two files
+    /// whose discriminators the image no longer carries.
+    case ambiguousTypeName(qualifiedTypeName: String)
     /// A generic parameter was encountered with no substitution available
     /// (generic substitution is a later phase).
     case genericParameterUnsubstituted
@@ -36,6 +40,34 @@ public enum LayoutUnknownReason: Sendable, Hashable {
     /// per-field offset is derivable; only the builtin whole-type layout is
     /// authoritative.
     case foreignTypeFieldOffsetsUnavailable
+    /// An offset or the size does not fit an `Int`, or a value takes more
+    /// than an address space holds (`BasicLayout.maximumValueSize`): only a
+    /// malformed binary names such a type.
+    case sizeOverflow
+}
+
+extension LayoutResolutionError {
+    /// The overflow as the per-field reason every layout path reports.
+    init(_ overflow: LayoutSizeOverflow) {
+        self = .unknown(.sizeOverflow)
+    }
+}
+
+extension BasicLayout {
+    /// ``compute(startOffset:startAlignmentMask:fieldLayouts:)``, an
+    /// overflow reported as the unknown layout the resolver's callers
+    /// degrade a field to.
+    static func computeOrUnknown(
+        startOffset: Int,
+        startAlignmentMask: Int,
+        fieldLayouts: [StaticTypeLayout]
+    ) throws(LayoutResolutionError) -> AggregateLayout {
+        do {
+            return try compute(startOffset: startOffset, startAlignmentMask: startAlignmentMask, fieldLayouts: fieldLayouts)
+        } catch {
+            throw LayoutResolutionError(error)
+        }
+    }
 }
 
 /// Internal error thrown while resolving a layout; caught at the aggregate

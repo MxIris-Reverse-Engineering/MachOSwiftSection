@@ -81,6 +81,12 @@ public final class ImageUniverse<MachO: MachOSwiftSectionRepresentableWithCache>
     /// so the root and earlier dependencies shadow later ones.
     private var typeIndex: [String: (image: ImageReference<MachO>, descriptor: TypeContextDescriptorWrapper)] = [:]
 
+    /// The names an image folded so far gives two of its type descriptors
+    /// (`ImageReference.ambiguousQualifiedTypeNames`) and no earlier image
+    /// defines: a lookup of one resolves to neither, and reads no further
+    /// image for it — the types are private to the image that has both.
+    private var ambiguousTypeNames: Set<String> = []
+
     /// Closure-wide protocol class-constraint index, grown with the same
     /// root-first / first-writer-wins policy as `typeIndex`.
     private var protocolIndex: [String: (image: ImageReference<MachO>, constraint: ProtocolClassConstraint)] = [:]
@@ -143,8 +149,17 @@ public final class ImageUniverse<MachO: MachOSwiftSectionRepresentableWithCache>
         byQualifiedTypeName qualifiedTypeName: String
     ) -> (image: ImageReference<MachO>, descriptor: TypeContextDescriptorWrapper)? {
         if let resolved = typeIndex[qualifiedTypeName] { return resolved }
-        while typeIndex[qualifiedTypeName] == nil, foldNextImage(into: .types) {}
+        while typeIndex[qualifiedTypeName] == nil, !ambiguousTypeNames.contains(qualifiedTypeName), foldNextImage(into: .types) {}
         return typeIndex[qualifiedTypeName]
+    }
+
+    /// Why ``resolveType(byQualifiedTypeName:)`` resolved `qualifiedTypeName`
+    /// to nothing: no image in the closure defines it, or one image defines
+    /// two types the name does not tell apart.
+    func unresolvedTypeReason(forQualifiedTypeName qualifiedTypeName: String) -> LayoutUnknownReason {
+        ambiguousTypeNames.contains(qualifiedTypeName)
+            ? .ambiguousTypeName(qualifiedTypeName: qualifiedTypeName)
+            : .typeDescriptorNotFound(qualifiedTypeName: qualifiedTypeName)
     }
 
     /// What a protocol name resolves to: a Swift protocol descriptor, or only
@@ -243,8 +258,11 @@ public final class ImageUniverse<MachO: MachOSwiftSectionRepresentableWithCache>
         guard let image = image(atResolutionPosition: foldedImageCount) else { return true }
         switch kind {
         case .types:
-            for (qualifiedTypeName, descriptor) in image.typeDescriptorsByQualifiedName where typeIndex[qualifiedTypeName] == nil {
+            for (qualifiedTypeName, descriptor) in image.typeDescriptorsByQualifiedName where typeIndex[qualifiedTypeName] == nil && !ambiguousTypeNames.contains(qualifiedTypeName) {
                 typeIndex[qualifiedTypeName] = (image, descriptor)
+            }
+            for qualifiedTypeName in image.ambiguousQualifiedTypeNames where typeIndex[qualifiedTypeName] == nil {
+                ambiguousTypeNames.insert(qualifiedTypeName)
             }
         case .protocols:
             for (qualifiedTypeName, classConstraint) in image.protocolClassConstraintsByQualifiedName where protocolIndex[qualifiedTypeName] == nil {

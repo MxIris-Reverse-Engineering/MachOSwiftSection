@@ -77,6 +77,8 @@ libswiftCore 的 builtin 段还多一类记录：编译器 builtin 叶子类型�
 - **降级是产品的一部分，不是失败**。`FieldResolution.unknown(<原因>)` 带着可判读的原因枚举，渲染层会把它印成 `Field offset: unknown (<reason>)`。新增一种解不出来的情形时，加原因枚举，不要让它退化成静默的 0 或跳过。
 - **实参永远赢过推断**。签名挖出来的 same-type 约束、类约束参数都只是无实参时的兜底；一旦有真实实参，用实参。
 - **官方离线实现不是标准答案**。RemoteInspection 的 `TypeLowering.cpp` 在几处比本模块保守或直接错（spare bits 的 XI 不结构化推导、`unowned` 的 XI 声称继承引用的计数、packs 直接拒绝）。跟运行时对不上时以**活的 value witness table** 为准，不是以那份 C++ 为准。
+- **索引的键带 private discriminator**。类型、协议、builtin 记录、assocty witness 的键与查询一律经 `LayoutTypeNaming` 取名，它让 private 声明保留 mangling 里的判别符（`(Storage in _0F2B…)`）：两边都从描述符 demangle（字段类型经 symbolic reference 指向描述符），要么都带要么都不带。不带时两个文件里同名的 private 类型共用一个键，后建的覆盖先建的，一个字段被按另一个类型布局，错的偏移还标成已计算（2026-11-29 代码库体检第 1 条）。剥过符号的镜像恢复不出判别符，同一镜像里仍重名的键记进 `ImageReference.ambiguousQualifiedTypeNames`，查询报 `.ambiguousTypeName`，不再任取一个。唯一的例外是按 ObjC 运行时名建的 `swiftClassInstanceStartsByQualifiedName`：运行时名总带判别符而剥过符号的描述符不一定带，那张表照旧用不带判别符的名字。
+- **畸形二进制只降级，不崩溃**。引擎读不可信的输入：字段偏移与 size 的加法带溢出检查、单个值不超过 `BasicLayout.maximumValueSize`（48 位地址空间），超出报 `.sizeOverflow`；类的父类链按描述符记录正在计算的类，关联类型 witness 递归不超过 64 层，绕回自己报 `.cyclicLayout`；enum 的逐 case 投影不超过 `EnumLayoutCalculator.maximumProjectedCaseCount`（65,536）个 case（2026-11-29 代码库体检第 7–10 条）。
 - **跨模块偏移按「这一次具体部署」算**。resilient 类的字段偏移是拿依赖的那个实际二进制算出来的，不是抽象的 ABI 契约。
 - **嵌套展开树的类型名有两份，本模块只给事实**。`NestedFieldOffset.typeName` 是 `.default` 拼写，同时是防环的键和 dump 印的文字；`typeNode` 是替换过泛型实参的节点，interface 的打印器用自己的拼写印它（C 导入类型的 Swift 名、模块选择器、`any`、语法糖），和字段声明一致（提案 [0109-consistent-c-imported-type-spelling](../Evolutions/0109-consistent-c-imported-type-spelling.md)）。本模块在打印层之下，拿不到打印器，所以不要在这里换 `typeName` 的拼写。
 

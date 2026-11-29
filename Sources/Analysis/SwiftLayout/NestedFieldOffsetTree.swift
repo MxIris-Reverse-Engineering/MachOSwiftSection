@@ -152,7 +152,7 @@ extension StaticLayoutCalculator {
     private func cImportedTypeAliasCategory(of node: Node) -> NodeTypeNaming.NominalCategory? {
         guard
             node.kind == .typeAlias,
-            let qualifiedTypeName = NodeTypeNaming.nominalQualifiedName(of: node),
+            let qualifiedTypeName = LayoutTypeNaming.nominalQualifiedName(of: node),
             let resolved = imageUniverse.resolveType(byQualifiedTypeName: qualifiedTypeName)
         else { return nil }
         switch resolved.descriptor {
@@ -171,7 +171,7 @@ extension StaticLayoutCalculator {
         hasUnconditionalStorage: Bool
     ) -> [NestedFieldOffset] {
         guard
-            let qualifiedTypeName = NodeTypeNaming.nominalQualifiedName(of: node),
+            let qualifiedTypeName = LayoutTypeNaming.nominalQualifiedName(of: node),
             let resolved = imageUniverse.resolveType(byQualifiedTypeName: qualifiedTypeName),
             let structDescriptor = resolved.descriptor.struct
         else { return [] }
@@ -214,7 +214,7 @@ extension StaticLayoutCalculator {
         enclosingTypeNames: Set<String>
     ) -> [NestedFieldOffset] {
         guard
-            let qualifiedTypeName = NodeTypeNaming.nominalQualifiedName(of: node),
+            let qualifiedTypeName = LayoutTypeNaming.nominalQualifiedName(of: node),
             let resolved = imageUniverse.resolveType(byQualifiedTypeName: qualifiedTypeName),
             let enumDescriptor = resolved.descriptor.enum,
             enumDescriptor.hasPayloadCases,

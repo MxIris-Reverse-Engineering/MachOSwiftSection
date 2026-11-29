@@ -53,6 +53,23 @@ public enum EnumLayoutCalculator {
     /// every extra-inhabitant count saturates to.
     public static let maximumExtraInhabitantCount = 0x7FFF_FFFF
 
+    /// The most cases a layout is projected for, one ``EnumCaseProjection``
+    /// each: far more than any Swift enum declares. A descriptor claiming
+    /// more is malformed — 4,294,967,295 empty cases had every one built and
+    /// kept, until the process ran out of memory (2026-11-29 codebase audit,
+    /// finding 7). Ask ``canProjectCases(numPayloadCases:numEmptyCases:)``
+    /// before calculating.
+    public static let maximumProjectedCaseCount = 1 << 16
+
+    /// Whether an enum of `numPayloadCases` payload and `numEmptyCases`
+    /// empty cases is one a layout is projected for: neither count negative,
+    /// and together at most ``maximumProjectedCaseCount``.
+    public static func canProjectCases(numPayloadCases: Int, numEmptyCases: Int) -> Bool {
+        numPayloadCases >= 0 && numEmptyCases >= 0
+            && numPayloadCases <= maximumProjectedCaseCount
+            && numEmptyCases <= maximumProjectedCaseCount - numPayloadCases
+    }
+
     /// The extra-inhabitant count of a native heap-object reference
     /// (`Builtin.NativeObject` — what an `indirect` enum case stores) on
     /// 64-bit Darwin: `swift_getHeapObjectExtraInhabitantCount()` returns
