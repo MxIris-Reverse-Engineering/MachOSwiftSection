@@ -196,7 +196,36 @@ struct ObjCImplementationClassRecognitionTests {
 
     @Test func weakObjCPropertyRecoversAsAWeakOptionalOfItsClass() async throws {
         let widget = try await adaptiveTransitionWidget(of: .strippedLocals)
-        #expect(widget.contains("    weak var observer: __C.NSObject?\n"), "\(widget)")
+        // An `unowned(unsafe)` property reads the same on the Objective-C
+        // side, and the comment says so.
+        #expect(widget.contains("    weak var observer: __C.NSObject? /* or unowned(unsafe) var observer: NSObject: the Objective-C property reads the same for both */\n"), "\(widget)")
+    }
+
+    /// The header's `unsafe_unretained` imports as `unowned(unsafe)`, whose
+    /// storage the compiler marks `?` and whose property `W`, as for `weak`
+    /// — or, read-only, `R` alone, as for a bridged `let`. Read off the
+    /// Objective-C side alone, it printed as `weak var …: NSObject?` and as
+    /// `let …: String!`, stated as facts (2026-11-29 codebase audit,
+    /// finding 2): the common reading still prints, and says what else it
+    /// may be.
+    @Test func unownedUnsafeObjCPropertiesSayWhatElseTheyMayBe() async throws {
+        let widget = try await adaptiveTransitionWidget(of: .strippedLocals)
+        #expect(widget.contains("    weak var unretainedObserver: __C.NSObject? /* or unowned(unsafe) var unretainedObserver: NSObject: the Objective-C property reads the same for both */\n"), "\(widget)")
+        #expect(widget.contains("    let unretainedOwner: Swift.String! /* or unowned(unsafe) let unretainedOwner: NSString: the Objective-C property reads the same for both */\n"), "\(widget)")
+        // A `String` takes two words where `unowned(unsafe)` storage takes
+        // one, and a settable bridged property carries `C`: nothing is left
+        // open for either.
+        #expect(widget.contains("    let identifier: Swift.String!\n"), "\(widget)")
+        #expect(widget.contains("    var payload: Any!\n"), "\(widget)")
+    }
+
+    /// With its symbols, the property's type settles it: `weak` holds only
+    /// an `Optional`.
+    @Test func unownedUnsafePropertyWithItsTypeIsDeclaredUnownedUnsafe() async throws {
+        let widget = try await adaptiveTransitionWidget(of: .full)
+        #expect(widget.contains("unowned(unsafe) var unretainedObserver: __C.NSObject\n"), "\(widget)")
+        #expect(!widget.contains("weak var unretainedObserver"), "\(widget)")
+        #expect(widget.contains("weak var observer: __C.NSObject?\n"), "\(widget)")
     }
 
     @Test func cTypeReplacementsSpellARecoveredPrimitiveType() async throws {

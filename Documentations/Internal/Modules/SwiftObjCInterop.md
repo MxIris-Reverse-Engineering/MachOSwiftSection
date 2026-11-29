@@ -60,7 +60,7 @@ SE-0436 的 `@objc @implementation` 类编出来是纯 ObjC class object，没�
 
 ### 5：命名规则与类型编码
 
-`ObjCImporterNaming`（词表在 `ObjCImporterVerbs`）移植自 Swift 仓库 `lib/Basic/StringExtras.cpp` 的 `omitNeedlessWords` 与 `lib/ClangImporter/ImportName.cpp`；`ObjCTypeEncoding` 解析 ObjC 协议记录里方法与属性的类型编码，包括 Swift 发出的扩展编码（`@"NSString"`、`@"<NSCopying>"`、block 签名）。这三个文件不读 Mach-O。导入命名按 selector 的冒号数与编码的参数一一配对，所以编码必须先过 `ObjCTypeEncodingParser.methodType(from:matchingArgumentsOf:)`：参数个数对不上的编码不导入，类成员与协议要求两条路径都走它（体检第 2 条：协议要求那条路径曾漏掉这一步，个数对不上时越界崩溃）。
+`ObjCImporterNaming`（词表在 `ObjCImporterVerbs`）移植自 Swift 仓库 `lib/Basic/StringExtras.cpp` 的 `omitNeedlessWords` 与 `lib/ClangImporter/ImportName.cpp`；`ObjCTypeEncoding` 解析 ObjC 协议记录里方法与属性的类型编码，包括 Swift 发出的扩展编码（`@"NSString"`、`@"<NSCopying>"`、block 签名）。这三个文件不读 Mach-O。导入命名按 selector 的冒号数与编码的参数一一配对，所以编码必须先过 `ObjCTypeEncodingParser.methodType(from:matchingArgumentsOf:)`：参数个数对不上的编码不导入，类成员与协议要求两条路径都走它（体检第 2 条：协议要求那条路径曾漏掉这一步，个数对不上时越界崩溃）。一个类型嵌在另一个里（指针的指向、数组的元素、block 的返回与参数）不超过 `ObjCTypeEncodingParser.maximumNestingDepth`（64）层，更深的编码读不出类型：解析与之后对结果的每次遍历都按层递归，一万个 `^` 曾让 512 KB 的线程栈溢出（2026-11-29 代码库体检第 13 条）。
 
 为类与 category 的成员，`ObjCImporterNaming` 还有三条只在那里用到的规则：返回对象的类方法、selector 开头与类名末尾对得上时按工厂方法导入成初始化器（`ImportedName.Kind.factoryInitializer`，传 `factoryInitializerClassName`）；属性名经 `importedPropertyName`，`BOOL` 属性取 getter 名，开头的缩写词改小写，再按属性的规则删减（不删本类型名）；error 约定只认 selector 里名为 `error` 的那一段。
 
@@ -73,7 +73,7 @@ SE-0436 的 `@objc @implementation` 类编出来是纯 ObjC class object，没�
 - `ObjCImportedMemberNodes`：方法、属性、subscript 的 demangle 树，0079 的协议要求也经它建。
 - `ObjCSwiftTypeCompatibility`：按名字把 ObjC 成员配给 Swift 成员时的类型核对（提案 [0096](../../Evolutions/0096-swift-first-imported-declarations.md)）。只认明显对不上的两种：对象（`@`）对实现它的模块自己定义的 struct / enum，标量对类或 existential；别的模块的值类型可能桥接（`String`、`Data`、`UTType`），不判。它也是「同名的 Swift 属性是另一个声明」的证据——头文件标了 `NS_REFINED_FOR_SWIFT` 的属性，Swift 里叫 `__name`，原名留给一个纯 Swift 的属性。`ObjCMemberShape.removingRefinedForSwiftPrefix` 去掉这个 `__`（属性名、方法基名、初始化器第一个标签）再比 selector。
 - `ObjCImplementationClassFacts.objcProperty(storedIn:swiftPropertyName:)`：存储属性对应的 ObjC 属性（`V<ivar 名>`）。`-O` 下 setter 常被内联进 thunk、不留符号，可写与否、是否 `weak` 要看它的特性串，interface 不再把这样的属性打成 `let`。
-- `ObjCImportedTypes`：编码里的类型换成 Swift 的类型树（对象是 `T!`，`NSString` 这类桥接成值类型；另有两个入口给 `@objc @implementation` 的存储属性用——`triviallyRepresentedTypeNode` 按「原样表示」读完整的 ivar encoding，不桥接、`id` 是 `AnyObject`，`bridgedTypeNode` 按导入规则读 `?` 的 ivar 对应的 ObjC 属性类型，两者对 block、指向结构体的指针、位域等给不出确定类型的返回 `nil`；`r*` 即 `const char *` 是 `UnsafePointer<Int8>`，`*` 是 `UnsafeMutablePointer<Int8>`；C 数组照 ClangImporter 导入成元组，单元素的是元素本身，超过 4,096 个元素的导入不了、指针指向它时是 `OpaquePointer`，嵌套数组展开超过 65,536 个元素也按导入不了处理）；`ObjCBridgedStructures` 记哪些类导入成值类型，`@NSCopying` 据此判断。
+- `ObjCImportedTypes`：编码里的类型换成 Swift 的类型树（对象是 `T!`，`NSString` 这类桥接成值类型；另有两个入口给 `@objc @implementation` 的存储属性用——`triviallyRepresentedTypeNode` 按「原样表示」读完整的 ivar encoding，不桥接、`id` 是 `AnyObject`，`bridgedTypeNode` 按导入规则读 `?` 的 ivar 对应的 ObjC 属性类型，两者对 block、指向结构体的指针、位域等给不出确定类型的返回 `nil`；`ObjCInstanceVariableSwiftType.ambiguity` 记下 ObjC 一侧分不开的两种声明——编译器对 `weak` 与 `unowned(unsafe)` 都写 `W`、存储都写 `?`，只读的桥接值与只读的 `unowned(unsafe)` 类（ivar 只占一个指针时）也一样——打印端照旧印常见的读法，后面用注释写出另一种（2026-11-29 代码库体检第 2 条，更正提案 0112 的一条前提）；`r*` 即 `const char *` 是 `UnsafePointer<Int8>`，`*` 是 `UnsafeMutablePointer<Int8>`；C 数组照 ClangImporter 导入成元组，单元素的是元素本身，超过 4,096 个元素的导入不了、指针指向它时是 `OpaquePointer`，嵌套数组展开超过 65,536 个元素也按导入不了处理）；`ObjCBridgedStructures` 记哪些类导入成值类型，`@NSCopying` 据此判断。
 
 ## 关键契约
 

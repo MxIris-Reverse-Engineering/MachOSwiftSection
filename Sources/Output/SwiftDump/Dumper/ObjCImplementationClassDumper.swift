@@ -205,6 +205,9 @@ package struct ObjCImplementationClassDumper<MachO: MachOFieldLayoutRenderable>:
             case .instanceVariableEncoding: parts.append("Swift type from the ObjC type encoding")
             case .objcProperty: parts.append("Swift type from the ObjC property")
             }
+            if let alternativeNote = recoveredType.alternativeDeclarationNote(named: instanceVariable.name) {
+                parts.append(alternativeNote)
+            }
         } else {
             parts.append("Swift type not recoverable")
         }

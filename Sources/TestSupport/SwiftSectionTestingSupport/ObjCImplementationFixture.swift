@@ -161,6 +161,8 @@ package enum ObjCImplementationFixture {
     @property (nonatomic) NSRange selectedRange;
     @property (nonatomic, copy) NSArray<NSString *> *names;
     @property (nonatomic, strong) id payload;
+    @property (nonatomic, unsafe_unretained) NSObject *unretainedObserver;
+    @property (nonatomic, readonly, unsafe_unretained) NSString *unretainedOwner;
     - (void)begin;
     @end
 
@@ -380,6 +382,10 @@ package enum ObjCImplementationFixture {
     // `readonly` property, and a Swift-only one with no encoding at all.
     final class StandInAdaptiveLayout: NSObject, AdaptiveLayout {}
 
+    // What the `unowned(unsafe)` properties point at, kept alive.
+    let adaptiveTransitionSharedObserver = NSObject()
+    let adaptiveTransitionSharedOwner = NSString(string: "owner")
+
     @objc @implementation extension AdaptiveTransitionWidget {
         var containerView: NSObject = NSObject()
         var buffer: NSMutableString = NSMutableString()
@@ -395,6 +401,13 @@ package enum ObjCImplementationFixture {
         var names: [String] = []
         var payload: Any = NSNull()
         final var transitionAnimations: [() -> Void] = []
+        // The header's `unsafe_unretained` imports as `unowned(unsafe)`,
+        // the only `unowned` an `@implementation` body may declare. The
+        // compiler marks its storage `?` and its property `W` — as for
+        // `weak` — or, read-only, nothing but `R`, as for a bridged `let`
+        // (2026-11-29 codebase audit, finding 2).
+        unowned(unsafe) var unretainedObserver: NSObject = adaptiveTransitionSharedObserver
+        unowned(unsafe) let unretainedOwner: NSString = adaptiveTransitionSharedOwner
 
         func begin() {
             isAnimated = true
