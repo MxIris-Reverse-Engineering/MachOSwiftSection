@@ -43,6 +43,8 @@
 
 `symbolication(of:)` 回答「这个未滑动地址是什么」（第 6 步）：在哪个镜像、段与节，以及在那里的意思——函数体里（起点、名字、偏移；名字的来源与 `functions(inImageAt:)` 相同，含 ObjC 方法表与 Swift 元数据的后备名）、桩或跳板（经过的每一跳与最终目标）、指针槽（种类与里面装的东西）、字符串、最近的符号加偏移、映射着但什么都不是（`.data`），或没有映射。核心层的 `AddressPlace`（MachOKitExtensions 的 `MachOCodeReferences/Symbolication/`）判断结构：先找镜像（按各镜像用到的 slide 逐一试，cache 优先），再看节——`__text` 是函数，`S_SYMBOL_STUBS` 是本镜像的桩（经 `CallTargetResolver` 解目标），镜像之间的可执行映射是跳板链（逐跳读 `ARM64Trampoline`），GOT、懒指针与语言层报上来的引用节是槽（经读取层解槽），C 字符串节与 `__cfstring` 是字符串，其余给最近的符号。门面再补语言层知道的：`__objc_stubs` 的 selector、槽里的类与 Swift 类型、selector 引用的 selector、protocol 引用的名字、`__objc_ivar` 的 ivar。一组独立文件各留自己的地址，两个文件都有的地址取第一个，`symbolication(of:inImageAt:)` 指定镜像。符号化用留存的函数表：地址很少只问一个。
 
+槽里的东西照扫描的读法说（2026-11-29 代码库体检第 4、11 条）：值落在某镜像的 `__TEXT` 里时，是类型描述符就是 `.swiftType`，落在函数里才是 `.function`，其余（protocol 描述符、方法描述符、常量）是 `.unrecognized(address:)`，不再一律说成函数；值是 struct、enum 等值类型的元数据时，与扫描的 `recordSlotReference` 共用 `SwiftTypeIndex.descriptorLocation(ofValueMetadataAt:in:typeIndex:)`，说成它的类型。protocol 引用读 `protocol_t` 的名字前先确认 `value + 8` 已映射，C 字符串只读到映射的尽头、最多 `maximumCStringLength`（4096）字节，没有终止符就不当字符串——进程内的读取不做边界检查，畸形或半初始化镜像的一个槽就能让宿主崩溃。`swift-section symbolicate --in-image` 给的名字对应多个镜像（cache 里框架的 macOS 版与 Mac Catalyst 版）时，取映射着这个地址的那个，都没有才取第一个。
+
 ## 子系统
 
 | 子系统 | 文件 | 分工 |
@@ -159,7 +161,7 @@ SwiftThunkAnalysis 自己的 Capstone 解码器原先也把字面量 `ldr` 当�
 
 1. **调用类型的元数据访问器。** 调用照常报一条，另加一条目标为 `.swiftType(descriptor:)` 的引用。访问器靠各镜像 `__swift5_types` 列出的描述符认（描述符 +12 处是访问器的相对指针），`Scanning/SwiftTypeIndex` 按需给每个镜像建一份。
 2. **取访问器或元数据的地址。** `adrp` / `add` 出、或从 GOT 槽载入访问器地址，或结构体、枚举、`Optional`、导入类型的元数据——元数据首字是种类（0x200–0x204），次字是描述符。Swift 类的元数据就是它的 ObjC 类对象，按类引用报（见上一节）。
-3. **按 mangled 名字实例化。** 调用本镜像的 `__swift_instantiateConcreteTypeFromMangledName…` 辅助函数，或运行时的 `swift_getTypeByMangledName…`。macOS 27.2 上几乎都是 V2：`x1` 指向 `{到名字的 int32 偏移, int32 长度}` 记录；旧形态的名字在 `x0` 的缓存变量里，类型一经实例化缓存里就只剩元数据，名字读不到，不报。没有符号的辅助函数按形态认：不超过 0x90 字节、调用运行时那几个入口；读 `[x1]` 的是 V2。目标是 `.swiftTypeName(.mangledName(location:length:))`：名字里可能夹着符号引用，解开一个要几十微秒，扫描不解开，表也不按类型归档它。没有描述符的访问器——泛型实例（`$sSay7SwiftUI4TextVGMa`）、存在类型、导入类型——按符号名认，报 `.swiftTypeName(.accessorSymbol(…))`。
+3. **按 mangled 名字实例化。** 调用本镜像的 `__swift_instantiateConcreteTypeFromMangledName…` 辅助函数，或运行时的 `swift_getTypeByMangledName…`。macOS 27.2 上几乎都是 V2：`x1` 指向 `{到名字的 int32 偏移, int32 长度}` 记录；旧形态的名字在 `x0` 的缓存变量里，类型一经实例化缓存里就只剩元数据，名字读不到，不报。没有符号的辅助函数按形态认：不超过 0x90 字节、调用运行时那几个入口；读 `[x1]` 的是 V2。目标是 `.swiftTypeName(.mangledName(location:length:))`：名字里可能夹着符号引用，解开一个要几十微秒，扫描不解开，表也不按类型归档它。没有描述符的访问器——泛型实例（`$sSay7SwiftUI4TextVGMa`）、存在类型、导入类型——按符号名认，报 `.swiftTypeName(.accessorSymbol(…))`。一组独立文件里没有 libswiftCore，运行时入口只能经桩解析成导入符号：调用点与「按形态认」都同时认导入符号的名字（`SwiftRuntimeFunctions.nameRegister(ofTypeByMangledNameEntryNamed:)`），否则剥过符号的 app 里所有经 mangled 名字的实例化都漏报（2026-11-29 代码库体检第 3 条）。
 
 **表按描述符位置归档**（`CodeReferenceTable.Key.swiftTypeDescriptor`），不按类型的 key。key 是名义类型的 mangling（`7SwiftUI4TextV`、`Sa`），取自描述符的 `…Mn` 符号（demangle 再 mangle，与名字、符号里的拼法一致）；没有符号时才 demangle 描述符的上下文，而那样拼出的 key 会偏：受约束扩展里的嵌套类型带上扩展的要求（SwiftUICore 有 58 处访问器调用拼法不同），其他模块类型的扩展里的 private 类型干脆丢了自己（Foundation 的 `Mutex<…>.LockResult` 成了 `15Synchronization5MutexV`）。位置没有这些问题，扫描时也不必解开任何东西。从名字取 key 时，泛型实参各算一个类型，嵌套在泛型类型（或它的受约束扩展）里的类型去掉父类型的实参：`Regex<AnyRegexOutput>.Match` 是 `17_StringProcessing5RegexV5MatchV` 加上 `AnyRegexOutput`。
 

@@ -26,9 +26,18 @@ struct SwiftRuntimeFunctions: Sendable {
     mutating func consider(_ name: UnsafePointer<CChar>, at location: CodeLocation) {
         if Self.returnsItsClassArgument(name) {
             classReturningFunctions.insert(location)
-        } else if strncmp(name, "_swift_getTypeByMangledNameIn", 29) == 0 {
-            typeByMangledNameEntries[location] = strstr(name, "InMetadataState") == nil ? 0 : 1
+        } else if let nameRegister = Self.nameRegister(ofTypeByMangledNameEntryNamed: name) {
+            typeByMangledNameEntries[location] = nameRegister
         }
+    }
+
+    /// The register the runtime entry point `name` takes a mangled name in,
+    /// when it is one that instantiates a type from it; `nil` for any other
+    /// name. A standalone file's set holds no libswiftCore, and reaches the
+    /// entry points as imported symbols by these names.
+    static func nameRegister(ofTypeByMangledNameEntryNamed name: UnsafePointer<CChar>) -> Int? {
+        guard strncmp(name, "_swift_getTypeByMangledNameIn", 29) == 0 else { return nil }
+        return strstr(name, "InMetadataState") == nil ? 0 : 1
     }
 
     static func returnsItsClassArgument(_ name: UnsafePointer<CChar>) -> Bool {
@@ -167,7 +176,13 @@ final class SwiftCodeReferenceRecognitionSession: CodeReferenceRecognitionSessio
             if findsTypeReferences { plan.typeFunction = typeFunction(at: location) }
         case .importedSymbol(let name):
             plan.returnsItsClassArgument = SwiftRuntimeFunctions.returnsItsClassArgument(name)
-            if findsTypeReferences, let accessorSymbol = Self.accessorSymbol(name) { plan.typeFunction = .accessorSymbol(accessorSymbol) }
+            if findsTypeReferences {
+                if let accessorSymbol = Self.accessorSymbol(name) {
+                    plan.typeFunction = .accessorSymbol(accessorSymbol)
+                } else if let nameRegister = SwiftRuntimeFunctions.nameRegister(ofTypeByMangledNameEntryNamed: name) {
+                    plan.typeFunction = .runtimeEntry(nameRegister: nameRegister)
+                }
+            }
         case .registerSettingTrampoline, .unrecognized:
             return nil
         }
@@ -243,10 +258,17 @@ final class SwiftCodeReferenceRecognitionSession: CodeReferenceRecognitionSessio
             if let load = ARM64InstructionWord.load(word), load.base == 1, load.displacement == 0 {
                 readsRecord = true
             } else if let callee = ARM64InstructionWord.callTarget(word, at: instructionAddress) ?? ARM64InstructionWord.branchTarget(word, at: instructionAddress),
-                      callee < start || callee >= end,
-                      case .function(let calleeLocation) = resolver.resolve(callee),
-                      recognizer.runtimeFunctions.typeByMangledNameEntries[calleeLocation] != nil {
-                callsRuntime = true
+                      callee < start || callee >= end {
+                // The runtime's function, or — in a set of standalone files,
+                // which holds no libswiftCore — the symbol its stub imports.
+                switch resolver.resolve(callee) {
+                case .function(let calleeLocation) where recognizer.runtimeFunctions.typeByMangledNameEntries[calleeLocation] != nil:
+                    callsRuntime = true
+                case .importedSymbol(let name) where SwiftRuntimeFunctions.nameRegister(ofTypeByMangledNameEntryNamed: name) != nil:
+                    callsRuntime = true
+                default:
+                    break
+                }
             }
         }
         return callsRuntime ? .instantiationHelper(takesRecord: readsRecord) : nil
@@ -304,13 +326,7 @@ final class SwiftCodeReferenceRecognitionSession: CodeReferenceRecognitionSessio
     /// metadata is its Objective-C class object, which the Objective-C layer
     /// recognizes first.
     private func valueMetadataDescriptor(atRuntimeAddress address: UInt) -> CodeLocation? {
-        guard address != 0, images.isMapped(runtimeAddress: address, length: 16), let kind = images.memory.load(UInt64.self, at: address) else { return nil }
-        // MetadataKind: struct 0x200, enum 0x201, optional 0x202, foreign
-        // class 0x203, foreign reference type 0x204.
-        guard kind >= 0x200, kind <= 0x204, let descriptor = images.memory.pointer(at: address &+ 8) else { return nil }
-        guard let imageIndex = images.imageIndex(containingRuntimeAddress: descriptor) else { return nil }
-        let index = typeIndex(ofImageAt: imageIndex)
-        return index.describesType(descriptorAt: descriptor) ? index.location(ofRuntimeAddress: descriptor) : nil
+        SwiftTypeIndex.descriptorLocation(ofValueMetadataAt: address, in: images, typeIndex: typeIndex(ofImageAt:))
     }
 
     /// The type indexes this scan asked for, kept here so that a lookup does
