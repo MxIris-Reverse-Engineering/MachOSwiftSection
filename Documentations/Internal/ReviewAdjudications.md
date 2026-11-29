@@ -1106,3 +1106,68 @@
 - **既往修复**：无。
 - **代码锚点**：`DeclarationRenderConfiguration.fieldLayoutTypeName(printedName:typeNode:)`、`NestedFieldOffsetLevel.StructField.typeNode`。
 - **复审条件**：有宿主实测到这部分耗时或内存成为瓶颈（RuntimeViewer 建搜索语料时会把镜像的全部类型都展开一遍）。
+
+---
+
+## A92 — `@objc @implementation` 类的第 3 层成员配对在打印期现算，不记在定义上（2026-11-29 代码库体检，结构类，**有意设计**）
+
+- **裁决**：不修（2026-11-29，用户确认）。
+- **发现**：Swift 成员与 ObjC 成员只按名字配对的第 3 层（连同 `ObjCSwiftTypeCompatibility` 的类型比对与 `NS_REFINED_FOR_SWIFT` 判断）在 `ObjCImplementingSwiftMembers` 里打印时现算，五个打印入口各建一次（`SwiftDeclarationPrinter+ObjCImportedDefinitions.swift:64/81/116/141/260`），结果不回写定义；前两层由索引产出并记为 `evidence`。dump 与宿主因此拿不到这层配对。
+- **复现 / 是否误报**：结构属实，没有错误输出。
+- **与 main 基线对比**：`d7fc39b8`（2026-11-17）引入，已随 0.26.0 发布。
+- **为什么不修**：提案 [0096-swift-first-imported-declarations](../Evolutions/0096-swift-first-imported-declarations.md) 有意在打印时做：这层配对只服务于 ObjC 侧的 imported 声明，dump 与 Swift 侧的 interface 不受影响。它和「源码级事实在索引里算、新识别能力默认同时接 dump」的做法相左，下次动这块时值得重议，眼下没有消费者需要它。
+- **既往修复**：无。
+- **代码锚点**：`Sources/Output/SwiftPrinting/ObjCImplementingSwiftMembers.swift`；体检报告 [CodebaseAudit20261129](Reviews/CodebaseAudits/CodebaseAudit20261129.md)。
+- **复审条件**：dump 需要显示这层配对，或宿主要从声明模型读它。
+
+---
+
+## A93 — 交叉引用扫描在原始内存上手写 context descriptor 的 kind 掩码与名字指针（2026-11-29 代码库体检，结构类，**有意如此**）
+
+- **裁决**：不修（2026-11-29，用户确认）。
+- **发现**：`Sources/Analysis/CrossReferenceAnalysis/Scanning/SwiftTypeIndex.swift:240-251` 读 `flags & 0x1F` 判断 kind 是否在 16…31，再在 +8 处手算相对指针取名字，是 ABI 层之外的又一份布局知识；`ContextDescriptorFlags` 或名字指针的位置变了，这里不会跟着变。
+- **复现 / 是否误报**：写法属实，没有错误输出。
+- **与 main 基线对比**：`f1e9fcce`（2026-11-19）引入，已随 0.26.0 发布。
+- **为什么不修**：这是扫描热路径，读取必须经 `CrossReferenceMemory`（文件模式与进程内共用一套读取），ABI 模型的读取 API 走的是 `ReadingContext`，接不上；这两项布局自 Swift 5 起没变过。
+- **既往修复**：无。
+- **代码锚点**：`SwiftTypeIndex.swift` 的描述符识别；体检报告 [CodebaseAudit20261129](Reviews/CodebaseAudits/CodebaseAudit20261129.md)。
+- **复审条件**：`ContextDescriptorFlags` 的布局变化，或 ABI 层提供能经 `CrossReferenceMemory` 读的轻量入口。
+
+---
+
+## A94 — ObjC 协议记录与 `@objc @implementation` 类索引为 `MachOFile`、`MachOImage` 各写一份（2026-11-29 代码库体检，重复，**受上游 API 所迫**）
+
+- **裁决**：不修（2026-11-29，用户确认）。
+- **发现**：`Sources/Analysis/SwiftObjCInterop/ObjCProtocolRecord.swift:162-192` 与 `:202-232`、`ObjCImplementationClassIndex.swift:510-545` 与 `:675-710` 各约 30 行同形代码，一份给 `MachOFile`，一份给 `MachOImage`。
+- **复现 / 是否误报**：重复属实。
+- **与 main 基线对比**：main 上也有。
+- **为什么不修**：MachOObjCSection 的 `methods(in:)` 等读取 API 按具体读取器类型重载，返回值一边是可选值一边不是，方法实现一边是 offset、一边要 `resolveOffset(at:)`；本仓库单方面合并只能靠类型判断，正是 `CLAUDE.md` 禁止的强转。
+- **既往修复**：无。
+- **代码锚点**：上述两个文件；体检报告 [CodebaseAudit20261129](Reviews/CodebaseAudits/CodebaseAudit20261129.md)。
+- **复审条件**：MachOObjCSection 提供对两种读取器统一的泛型读取 API。
+
+---
+
+## A95 — `OSLogEventHandler` 直接用 `Logger(subsystem:category:)`（2026-11-29 代码库体检，规则类，**有意如此**）
+
+- **裁决**：不修（2026-11-29，用户确认）。
+- **发现**：全局指令与 `CLAUDE.md` 要求日志一律经 `@Loggable` + `#log`；`Sources/Declaration/SwiftIndexing/SwiftIndexEventsHandlers.swift:11` 直接构造 `Logger`。
+- **复现 / 是否误报**：写法属实，但规则管的是库自己打的日志，这里是给宿主用的事件 sink。
+- **与 main 基线对比**：main 上也有。
+- **为什么不修**：`OSLogEventHandler` 的 subsystem 与 category 是宿主运行时传进来的参数，`@Loggable` 只接受字面量，表达不了；`PrintFailureEventTests` 的 `configurableSinks` 有意放行它。
+- **既往修复**：无。
+- **代码锚点**：`SwiftIndexEventsHandlers.swift` 的 `OSLogEventHandler`；体检报告 [CodebaseAudit20261129](Reviews/CodebaseAudits/CodebaseAudit20261129.md)。
+- **复审条件**：FrameworkToolbox 的宏支持运行时 subsystem 与 category。
+
+---
+
+## A96 — `SpareBitAnalyzer.printAnalysis` 用 `print` 写 stdout（2026-11-29 代码库体检，规则类，**有意如此**）
+
+- **裁决**：不修（2026-11-29，用户确认）。
+- **发现**：`Sources/Analysis/SwiftInspection/SpareBitAnalyzer.swift:153-175` 是一个公开函数，用 `print` 往 stdout 打一张 spare bit 表。
+- **复现 / 是否误报**：写法属实，但它是调试接口，产物就是打出来的表，不是日志。
+- **与 main 基线对比**：`ae2d3a8d`（2026-02-02）引入，main 上也有。
+- **为什么不修**：库内没有调用方，只有 `Tests/IntegrationTests/SwiftInspection/MultiPayloadEnumTests.swift` 用它做手工检查；它已在 `PrintFailureEventTests.swift` 只减不增的名单上，新的 `print` 进不来。
+- **既往修复**：无。
+- **代码锚点**：`SpareBitAnalyzer.printAnalysis`；体检报告 [CodebaseAudit20261129](Reviews/CodebaseAudits/CodebaseAudit20261129.md)。
+- **复审条件**：库代码开始调用它，或它开始输出诊断信息。
