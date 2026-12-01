@@ -190,7 +190,12 @@ extension Package.Dependency {
             // loads (proposal split-symbol-language).
             // 3.2.0 ships the test support this package builds on: the
             // `MachOFixtureSupport` and `MachOTestingSupport` products.
-            from: "3.2.0",
+            // 3.4.0 reads a reference slot whose address is built as that
+            // slot, records the functions whose address code takes, and tells
+            // a recognition session where each function ends, which the
+            // cross-reference analysis builds on (proposal
+            // cross-reference-recall-gaps).
+            from: "3.4.0",
         ),
     )
 
@@ -242,7 +247,12 @@ extension Package.Dependency {
             // `SwiftTypeNameResolution` hands dependency images through
             // (proposal swift-type-indexing-package), and prints `NS_SWIFT_NAME`
             // and `NS_REFINED_FOR_SWIFT` as macros.
-            "0.8.209" ..< "0.9.0",
+            // 0.10.101 merges upstream 0.10.0 and records the selectors code
+            // loads from `__objc_selrefs` but sends nothing with (proposal
+            // cross-reference-recall-gaps). The fork's releases above an
+            // upstream version start at its patch 100, so the range starts
+            // there and leaves out upstream's own 0.10.0 tag.
+            "0.10.101" ..< "0.11.0",
         ),
     )
 }

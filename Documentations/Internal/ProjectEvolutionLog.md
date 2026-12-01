@@ -3436,7 +3436,7 @@
 - **落地模块**：`TuistScript.sh`、`Tuist.swift`、`Workspace.swift`、`mise.toml`、`Tuist/`、`Package.swift` 末尾、`.gitignore`、原生 workspace 补齐三个成员；三个上游库的 `Package.swift`；RuntimeViewer 的 `TuistScript.sh`。
 - **文档**：提案 [0099-tuist-workspace](../Evolutions/0099-tuist-workspace.md)；使用指南 [TuistDevelopment.md](TuistDevelopment.md)；`AGENTS.md` 构建一节；术语表两条。
 - **验证**：Ultra，Xcode 27.2。远程模式的测试 scheme 与原生 `swift test --skip IntegrationTests` 逐 bundle 对照全部通过；本地模式全量 2,943 个通过；Tuist 编的 `swift-section` 与原生编的对 SymbolTestsCore 的 `dump`、`interface` 逐字节相同；清空 DerivedData 编 CLI 不走缓存 63 秒、走缓存 46 秒。四个清单在 Xcode 26.6 下也能解析。
-- **对应版本**：未发布（0.26.0 之后）；只影响开发，不进发版产物。
+- **对应版本**：0.28.0；只影响开发，不进发版产物。
 
 ## 144. 静态链接也带上符号语言注册
 
@@ -3449,7 +3449,7 @@
   - `SwiftSymbolLanguageRegistrationTests` 4 个通过，含新的 `languageFileRefersToTheRegistrationAnchor`：它钉住引用的两端，因为 SwiftPM 整块链接，单元测试看不到静态归档漏掉成员。MachOObjCSection 的 `ObjectiveCSymbolLanguageTests` 5 个通过。两个库的改动用 Xcode 26.6 也编得过。
   - 静态归档链接：用 `swift build` 编出的 11 个 SwiftSymbols 目标文件打成归档，只带 `-ObjC` 链接。注册文件带锚点时 constructor 被拉进来；换回改动前的注册文件，其余不变，constructor 不在。
   - RuntimeViewer 的 Tuist workspace 改动前没有这两个 constructor，它先在清单里对 15 个链到本库的 target 加了 `-force_load`。改后 App、插件、两个注入载荷、`runtime-viewer-cli` 与 10 个测试 bundle 里都有，见它 0053 的决策日志；它跟上本库与 MachOObjCSection 的 `next` 之后，那些 `-force_load` 可以去掉。
-- **对应版本**：未发布（0.26.0 之后）。
+- **对应版本**：0.28.0。
 
 ## 145. 夹具套件开头由 `@FixtureSuite` 宏生成
 
@@ -3467,7 +3467,7 @@
   - 宏的 6 个展开测试与扫描器的 9 个测试通过。
   - `swift test --skip IntegrationTests` 里覆盖率不变式通过；另有 150 组失败，在同一台机器、同一份夹具上切到 `next` 跑同一批逐条相同，是那台机器的环境（夹具按 CI 的 ad-hoc 签名重编、与 baseline 的产物不一致，没装 iOS 26.5 模拟器运行时），不是本次引入的。
   - 合并后的构建与全量测试在与 Swift 6 那一支合并后的结果上统一跑，结果见第 146 节。
-- **对应版本**：未发布（0.26.0 之后）；只影响测试，不进发版产物。
+- **对应版本**：0.28.0；只影响测试，不进发版产物。
 
 ## 146. MachO 系列库统一 Swift 6 语言模式并开启三项 upcoming feature
 
@@ -3484,7 +3484,7 @@
   - 六个包用 Xcode 27.2 与 26.6 都编过，含全部测试目标。MachOKit 的 fork CI 在 Xcode 16.2 与 Linux Swift 6.0.3 上通过。
   - 测试：swift-semantic-string、swift-demangling、MachOKitExtensions 全过；MachOKit（跳过 `AotCachePrintTests`）只剩基线上同样失败的 5 个环境用例；MachOObjCSection 跳过读用户本机文件的 `MachOObjCSectionTests` 类后全过，那个类在基线上同样崩溃。
   - 本库：与第 145 节合并后，Xcode 26.6 下 `swift test --skip IntegrationTests` 555 个 suite、2,915 个测试全过。渲染 A/B（三条腿，基线 `next`）84 对逐字节一致，是在合并宏之前做的；宏只改测试，没有重跑。Tuist 工作区 `warm` 与 `build` 成功。
-- **对应版本**：未发布（0.26.0 之后）；各仓库随下一次正常发版带出。
+- **对应版本**：0.28.0；各仓库随下一次正常发版带出。
 
 ## 147. 交叉引用索引存得下 `__text` 之前的函数
 
@@ -3499,7 +3499,7 @@
   - 新测试 `FunctionStartOutsideTextTests.anIndexKeepsTheReferencesOfAFunctionBelowText`：编一个可执行文件，在 `__text` 前的填充区写一条 `bl`。修复前触发同一条断言，进程 SIGTRAP 退出；修复后通过，索引与整表逐键相同。
   - `CrossReferenceAnalysisTests` 整个目标 124 个测试，只有 3 个失败，原因是新 worktree 里没有 `SymbolTestsCore` 夹具；链上夹具后重跑这两个套件（5 个测试）通过。
   - 没跑全量，也没做渲染 A/B：只改了交叉引用索引存偏移的起点，不碰 demangle、打印、索引器与读取层。
-- **对应版本**：未发布（0.26.0 之后）。
+- **对应版本**：0.28.0。
 
 ## 148. 长类型按括号拆成多行（`MultilineTypeFormatting`）
 
@@ -3517,7 +3517,7 @@
   - 没跑全量：机器负载高，两次开跑都停掉了，用户决定以定向测试交付。`swift test` 没法把进程限制在指定核数——`SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH` 只限同时跑几个测试，测试内部建索引照样铺满全部核。功能默认关闭、打印器未改，关闭时的输出由构造保证不变；渲染 A/B 不适用。
   - 对系统 SwiftUI 实测（debug 构建的 CLI）：`dump --sections types` 23.0 秒对 23.3 秒，65,207 行变 77,333 行；`interface` 124,716 行变 145,625 行，CPU 时间多约 4 秒（这一组与别的测试同时跑，墙钟不作数）。实测时发现并修掉了 dump 泛型签名被误拆的问题。
   - `swift-section` 实跑：`--multiline-types --maximum-line-width 60` 拆开 fixture 的长字段；只给宽度时退出码 64。`claude plugin validate` 两项通过；Codex 的 `validate_plugin.py` 本机没有，未跑。
-- **对应版本**：未发布（0.26.0 之后）。RuntimeViewer 的开关与调用是它自己的后续改动。
+- **对应版本**：0.28.0。RuntimeViewer 的开关与调用是它自己的后续改动。
 
 ## 149. 跨引用测试的整份 cache 扫描限并发，Tuist 里扫描模块在 Debug 下开优化
 
@@ -3533,7 +3533,7 @@
   - `-only-testing:CrossReferenceAnalysisTests`：841 秒降到约 91–93 秒，xctest 累计 CPU 约 14 030 秒降到约 829–843 秒（约 17 倍）。
   - `MachOSwiftSection Tests` 整个 scheme：3005 个通过、0 失败、7 个跳过，634 秒。`next` 上 `SwiftSectionTestingMacrosTests` 因 `Unable to resolve module dependency: 'SwiftSectionTestingMacros'` 编不过，测量与全量时临时套用了 `feature/shared-macho-testing-support` 里 `Package.swift` 的两行修复，没有提交。
   - 不涉及打印与读取层，渲染 A/B 不适用。
-- **对应版本**：未发布（0.26.0 之后）；只改测试与开发 workspace，不影响库的发布内容。
+- **对应版本**：0.28.0；只改测试与开发 workspace，不影响库的发布内容。
 
 ## 150. 测试支持的通用部分迁入 MachOKitExtensions
 
@@ -3549,7 +3549,7 @@
 - **落地模块**：`Package.swift`、`Sources/TestSupport/`、`Tests/` 下约 180 个测试文件、`TuistScript.sh`、`Workspace.swift`、`.github/workflows/macOS.yml`。
 - **文档**：提案 [0104-shared-macho-testing-support](../Evolutions/0104-shared-macho-testing-support.md)；[FixtureTestingAndContinuousIntegration.md](FixtureTestingAndContinuousIntegration.md)「测试支持的通用部分在 MachOKitExtensions」；[TuistDevelopment.md](TuistDevelopment.md)；`AGENTS.md` 的测试一节与 `Sources/` 一节。没有新术语。
 - **验证**：Ultra，Xcode 27.2。`swift test --skip IntegrationTests` 每一部分后都是 2,914 个通过、退出码 0（改动前 2,916：删 4 个随代码搬走的测试，加 2 个）；所有测试 target 与可执行文件都编过；`./TuistScript.sh test` 远程模式 `TEST SUCCEEDED`（2,953 个测试），编过 MachOKitExtensions 的 `MachOTestingSupport`；MachOKitExtensions 一侧全量测试与 TSTables、Espresso 普查通过。合进 `next` 前在合并了第 149 节的结果上重跑：`swift test --skip IntegrationTests` 2,971 个通过，`./TuistScript.sh test` 远程模式 3,003 个通过、0 失败、7 个跳过，退出码都是 0。
-- **对应版本**：未发布（0.26.0 之后）；依赖 MachOKitExtensions 3.2.0。
+- **对应版本**：0.28.0；依赖 MachOKitExtensions 3.2.0。
 
 ## 151. 类型索引独立成 swift-type-indexing 包，并接入 MachOObjCSection 与 RuntimeViewer
 
@@ -3563,7 +3563,7 @@
 - **落地模块**：`Package.swift`（删 `TypeIndexing` target 与其测试，加 swift-type-indexing）、`Sources/Output/SwiftTypeNameResolution/`、`Sources/Executables/swift-section/`（`interface` 与 `objc interface` 的开关）、`Sources/Commands/SwiftSectionKit/`。
 - **文档**：提案 [0105-swift-type-indexing-package](../Evolutions/0105-swift-type-indexing-package.md)；实现说明搬到 swift-type-indexing 的 `Documentations/Internal/TypeIndexingPipeline.md`；[SupplementaryTypeMappings.md](../SupplementaryTypeMappings.md)；术语表新增「type index（类型索引）」。
 - **验证**：实现时本仓库的相关测试与夹具测试通过，RuntimeViewer Core 与应用层整套测试在 Ultra 上跑过（红的都是已知基线或满载超时，单独重跑通过）。落地验证见提案决策日志最后一行。
-- **对应版本**：未发布（0.26.0 之后）；依赖 swift-type-indexing 0.1.1、MachOObjCSection 0.8.209、swift-semantic-string 0.7.0。
+- **对应版本**：0.28.0；依赖 swift-type-indexing 0.1.1、MachOObjCSection 0.8.209、swift-semantic-string 0.7.0。
 
 ## 152. C 导入类型的名字统一成 Swift 名，并能切换回 C 名
 
@@ -3577,7 +3577,7 @@
 - **落地模块**：`Sources/Output/SwiftPrinting/`（`CImportedTypeNameSpelling`、`CImportedTypeSwiftNameTable`、`AnnotationRegionKind+CImportedTypeName`、`SwiftDeclarationPrinter+Headers` 等）、`Sources/Executables/swift-section/`（`--c-imported-type-name-spelling`）、`Sources/Commands/SwiftSectionKit/`、`Tests/SwiftInterfaceTests/CImportedTypeNameSpellingTests.swift`（现场编译的桥接头 dylib）。
 - **文档**：提案 [0106-c-imported-type-name-spelling](../Evolutions/0106-c-imported-type-name-spelling.md)；README 与 swift-section 插件 skill；术语表新增「C-imported type name spelling（C 导入类型名拼写）」，可信规则写在那里，不另写实现说明。
 - **验证**：相关测试 43 条全过；全量 22 个目标中只有 `IntegrationTests` 报读不到本机没有的文件（`Xcode-26.3.0.app`、iOS 18.5 模拟器运行时），与基线同类。落地验证见提案决策日志最后一行。
-- **对应版本**：未发布（0.26.0 之后）。
+- **对应版本**：0.28.0。
 
 ## 153. 被 SDK 搬过家的 Swift 类型，按现在声明它的模块打印
 
@@ -3591,7 +3591,7 @@
 - **落地模块**：swift-type-indexing 的 `MovedTypeIndex`、`TypeDatabase.declaringModuleName(ofMovedTypeNamed:originallyDefinedIn:builtAgainst:)`；本仓库 `Sources/Output/SwiftPrinting/`（`MovedTypeModuleResolving`、`NodePrintable`、`TypeNodePrintable`、`SwiftDeclarationPrinter+Headers`）、`Sources/Output/SwiftTypeNameResolution/`（`TypeDatabaseMovedTypeModuleResolver`、`SDKTypeNameResolutions`）、`Sources/Commands/SwiftSectionKit/Swift/InterfaceRequest.swift`、`Sources/Executables/swift-section/Commands/InterfaceCommand.swift`。
 - **文档**：提案 [0107-moved-swift-type-modules](../Evolutions/0107-moved-swift-type-modules.md)；术语表新增「moved type」；swift-type-indexing 的 `TypeIndexingPipeline.md` 新增「搬家记录」一节；插件 skill 与 `Modules/SwiftInterface.md`。
 - **验证**：Ultra（Xcode 26.6）全量 `swift test --skip IntegrationTests` 2969 个测试全过；TipKit 与 DeveloperToolsSupport 在 macOS 27.2 与 14.6 cache 上的前后对比见提案决策日志。
-- **对应版本**：未发布；依赖 swift-type-indexing 0.2.0（2026-11-25 发版）。
+- **对应版本**：0.28.0；依赖 swift-type-indexing 0.2.0（2026-11-25 发版）。
 
 ## 154. 私有 CF 类型按导出 `GetTypeID` 的镜像解析所属模块
 
@@ -3605,7 +3605,7 @@
 - **落地模块**：`Sources/Output/SwiftTypeNameResolution/`（`CFDeclaredTypeNames`、`ImageDeclaredTypeNames`、`SwiftInterfaceBuilderTypeNameProvider.declaredTypeNameSources(root:dependencies:)` 与 `cfTypedefNames(referencedBy:)`）、`Sources/Executables/swift-section/Commands/InterfaceCommand.swift` 的帮助文字。
 - **文档**：提案 [0108-private-cf-type-modules](../Evolutions/0108-private-cf-type-modules.md)；插件 skill 第 8 节；`AGENTS.md` 的 SwiftTypeNameResolution 一条。没有新术语，不另写使用指南或实现说明。
 - **验证**：Ultra（Xcode 26.6）全量 `swift test --skip IntegrationTests` 2978 个测试全过；两条回归测试（去重、foreign 描述符闸门）都先红后绿。macOS 27.2 系统镜像前后对照：SwiftUICore 300 行、AppKit 16 行、RealityIO 976 行变化，全是私有 CF 类型带上了模块，耗时测不出变化。
-- **对应版本**：未发布。RuntimeViewer 发版后接入（把 `ObjCDeclaredTypeNames` 换成 `ImageDeclaredTypeNames`）。
+- **对应版本**：0.28.0。RuntimeViewer 发版后接入（把 `ObjCDeclaredTypeNames` 换成 `ImageDeclaredTypeNames`）。
 
 ## 155. C 导入类型的拼写补齐：同名类型去掉 `__C`，布局注释跟着打印器的拼写
 
@@ -3619,7 +3619,7 @@
 - **文档**：提案 [0109-consistent-c-imported-type-spelling](../Evolutions/0109-consistent-c-imported-type-spelling.md)；术语表「C-imported type name spelling」；插件 skill 第 8 节；SwiftLayout 模块文档的关键契约、[FieldLayoutRendererReaderSpecialization.md](FieldLayoutRendererReaderSpecialization.md)。
 - **顺带发现**：符号索引的建索引死锁（同一镜像 15 个以上并发建索引时占满大栈线程池），`next` 上就有，记在提案后续项，没在本分支修。
 - **验证**：Ultra（Xcode 26.6）全量 `swift test --skip IntegrationTests` 2997 个测试，只有已知的负载偶发 `BoundedConcurrentMapTests` 一条超时，单独重跑全过；每步的行为测试先红后绿。macOS 27.2 的 AttributeGraph 前后对照 `__C` 从 73 处降到 60 处；SwiftUICore 打开展开字段偏移的 interface 慢 4%（7.10 → 7.39 秒），进程内缓存多占约 2.1 MB（[ReviewAdjudications](ReviewAdjudications.md) A91）。
-- **对应版本**：未发布。
+- **对应版本**：0.28.0。
 
 ## 156. IntegrationTests 的演进套件合并：Swift 与 ObjC 共用一套版本轴
 
@@ -3633,7 +3633,7 @@
 - **落地模块**：`Tests/IntegrationTests/Evolution/`（`EvolutionAxis.swift`、`EvolutionDumpTests.swift`、`EvolutionTests.swift`）与 `SwiftInterfaceTestSupport.swift` 的 `write(_:forImageGroup:)`；删去 `SwiftDiffing/ABIEvolutionTests.swift`、`SwiftInterface/SwiftEvolutionInterfaceBuilderTests.swift`、`ObjCDiffing/ObjCAPIEvolutionTests.swift`。
 - **文档**：提案 [0110-unify-evolution-integration-suites](../Evolutions/0110-unify-evolution-integration-suites.md)；[ABIEvolutionDesign.md](ABIEvolutionDesign.md) 的集成套件一段。没有新术语，不另写使用指南或实现说明。
 - **验证**：只编译、没运行（IntegrationTests 不让 agent 跑）：Ultra 上 Xcode 26.6 与 27.2 的 `swift build --build-tests` 都通过。改前改后的输出是否逐字一致，待维护者挑一条轴比对。
-- **对应版本**：未发布（只改测试目标）。
+- **对应版本**：0.28.0（只改测试目标）。
 
 ## 157. IntegrationTests 的 diff 与接口套件合并：三类手检输出共用一套骨架
 
@@ -3647,7 +3647,7 @@
 - **落地模块**：`Tests/IntegrationTests/InspectionDumps/`（`InspectionDumpTests.swift`、`VersionAxis.swift`、`InterfaceDumpTests.swift`、`InterfaceTests.swift`、`DiffDumpTests.swift`、`DiffTests.swift`，以及从 `Evolution/` 移来的 `EvolutionDumpTests.swift`、`EvolutionTests.swift`）；`Package.swift` 给 IntegrationTests 加 `ObjCDeclarationRendering`。删去 `SwiftInterface/SwiftInterfaceBuilderTests.swift`、`SwiftInterface/SwiftDiffableInterfaceBuilderTests.swift`，`SwiftInterface/SwiftInterfaceTestSupport.swift` 移成 `InspectionDumpTests.swift`。
 - **文档**：提案 [0111-unify-diff-and-interface-integration-suites](../Evolutions/0111-unify-diff-and-interface-integration-suites.md)；[ABIEvolutionDesign.md](ABIEvolutionDesign.md) 的集成套件一段改了目录。没有新术语，不另写使用指南或实现说明。
 - **验证**：只编译、没运行（IntegrationTests 不让 agent 跑）：Ultra 上 Xcode 26.6 与 27.2 的 `swift build --build-tests` 都通过，新文件没有警告。diff 的 cache 对改为整份打开，输出可能与改前不同；改前改后的比对待维护者做。维护者在接口套件里未提交的实验（读 AttributeGraph、显示 C 导入类型、类型名解析）落地前先单独提交，合并时按新结构处理，只留在历史里。
-- **对应版本**：未发布（只改测试目标）。
+- **对应版本**：0.28.0（只改测试目标）。
 
 ## 158. `@objc @implementation` 只剩 ivar 的存储属性按 ObjC 类型还原 Swift 类型
 
@@ -3660,7 +3660,7 @@
 - **落地模块**：`SwiftObjCInterop`（新增 `ObjCInstanceVariableSwiftType`，`ObjCImportedTypes` 加 `triviallyRepresentedTypeNode` / `bridgedTypeNode` / `Position.weakStorage`）、`SwiftPrinting`（还原的声明、`cTypeReplacements`，新依赖 `ObjCOutputTransformer`）、`SwiftDump`（ivar 行与来源注释）；夹具 `ObjCImplementationFixture` 加 `AdaptiveTransitionWidget`。
 - **文档**：提案 [0112-objc-ivar-type-recovery](../Evolutions/0112-objc-ivar-type-recovery.md)；[ObjCImplementationClassRecognition.md](ObjCImplementationClassRecognition.md) 与 [Modules/SwiftObjCInterop.md](Modules/SwiftObjCInterop.md) 补了还原规则。没有新术语，不另写使用指南。
 - **验证**：Ultra 上相关的五个套件全过；整套测试的失败全是构建槽位检出里缺 `SymbolTestsCore` fixture，没有别的原因。
-- **对应版本**：未发布。RuntimeViewer 抬依赖并把 ObjC 的 C 类型替换交给 Swift 打印之后，App 里才看得到 `CGFloat` 一类的替换。
+- **对应版本**：0.28.0。RuntimeViewer 抬依赖并把 ObjC 的 C 类型替换交给 Swift 打印之后，App 里才看得到 `CGFloat` 一类的替换。
 
 ## 159. IntegrationTests 手检套件按来源分，框架交给具名配置
 
@@ -3674,7 +3674,7 @@
 - **落地模块**：`Tests/IntegrationTests/InspectionDumps/`：`InterfaceTests.swift`、`DiffTests.swift`、`EvolutionTests.swift`；原来的 `VersionAxis.swift` 按职责拆成五个文件——`VersionAxis.swift`（轴的值类型）、`VersionAxisDumpTests.swift`（协议与共享的 ObjC 快照）、`MultiVersionDyldCacheImageTests.swift`、`CrossVersionMachOFileTests.swift`、`CrossVersionXcodeFrameworkTests.swift`（每个轴基类与它的配置类型一个文件）。
 - **文档**：[ABIEvolutionDesign.md](ABIEvolutionDesign.md) 的集成套件一段改用新的套件与配置名。没有新术语，不另写使用指南或实现说明；提案 0111 是落地时的快照，不改。
 - **验证**：只编译、没运行（IntegrationTests 不让 agent 跑）：Ultra 上 Xcode 26.6 与 27.2 的 `swift build --build-tests`。
-- **对应版本**：未发布（只改测试目标）。
+- **对应版本**：0.28.0（只改测试目标）。
 
 ## 160. 交叉引用召回补漏：按 Swift 类型查询、GOT 槽地址、selector 引用、ivar 读法与取函数地址
 
@@ -3690,7 +3690,7 @@
 - **落地模块**：MachOKitExtensions 的 `MachOCodeReferences`（`ReferenceScanner`、`RegisterFile`、`CodeReferenceRecognition`）；MachOObjCSection 的 `ObjCCodeReferences`；本仓库的 `CrossReferenceAnalysis`（`CodeReferenceTarget.selector`、`ReferenceCollector`、`CodeReferenceIndex`、符号化）、`SwiftSectionKit`（`CrossReferenceSubject.swiftType`）、`swift-section refs`；RuntimeViewer 的 `CrossReferenceQuery`（三处 switch，暂不显示 selector 引用）。
 - **文档**：[Modules/CrossReferenceAnalysis.md](Modules/CrossReferenceAnalysis.md)（引用种类、类引用、吞吐、测试锚点）、MachOKitExtensions 的 `MachOCodeReferences.md`、MachOObjCSection 的 `ObjCCodeReferences.md`、CLI 的 skill 与 README、愿景的复测段；术语表登记「selector 引用」。不另写使用指南或实现说明。
 - **验证**：同一组样本 514/527（97.5%），多报 0；吞吐（release，与三个仓库的 `next` 交替）整表慢 1.9%，两条调用者查询慢 1.9% 与 2.4%；三个库的全量测试与 RuntimeViewer 交叉引用模块，失败的几条在 `next` 上同样失败；本仓库合并时带进了 0112，在合并结果上重跑全量测试（跳过 IntegrationTests）全部通过。
-- **对应版本**：未发布。下游远程构建（含 CI）要等 MachOKitExtensions 与 MachOObjCSection 发版、本仓库与 MachOObjCSection 抬依赖下限。
+- **对应版本**：0.28.0（依赖 MachOKitExtensions 3.4.0、MachOObjCSection 0.10.101）。
 
 ## 2026-11-27 没有 Swift 的镜像不再把 category 打成遵循
 
@@ -3704,7 +3704,7 @@
 - **文档**：[SwiftDeclaredObjCProtocols.md](SwiftDeclaredObjCProtocols.md)（数据来源、已知局限、验证）、[Modules/SwiftObjCInterop.md](Modules/SwiftObjCInterop.md)、CLI skill 的输出说明。
 - **验证**（JHs-Mac-Studio-Ultra，macOS 27.2.1，Xcode 27.2，本地依赖）：`ObjCWrittenCategoryConformanceTests` 修复前没有 Swift 的镜像两条红（文件与进程内）、混编镜像两条绿，修复后四条全绿。全量 `swift test --skip IntegrationTests` 没有进程崩溃，1258 处失败全部是构建槽位里没有 SymbolTestsCore / SymbolTestsHelper 夹具（已知环境缺口）；现编夹具的 ObjC 相关套件（`ObjCProtocolDefinitionIndexingTests`、`SwiftDeclaredObjCProtocol*`、`CustomObjCClassName*`、`ClassesWithoutClassObjects*`、`ObjCMemberDumpTests`）都通过。`interface` 修复前后对比（同机系统缓存，基线是只含测试提交的同一分支）：BaseBoard、ViewBridge、FuseBoard、RunningBoardServices、FrontBoardServices 的 9、7、4、3、2 个空 `extension __C.X: P {}` 全部消失，别无差异；AppKit 与 SwiftUICore 输出逐字节相同。
 - **后续**：有 Swift 的镜像里分开 ObjC 代码写的 category 遵循，要逐个协议看实现其要求的方法是不是 Swift 的（符号或 thunk）。
-- **对应版本**：未发布。
+- **对应版本**：0.28.0。
 
 ## 2026-11-29 代码库体检的十二条修复
 
@@ -3719,7 +3719,7 @@
 - **落地模块**：`MachOSwiftSection`（`ContextDescriptorParentChain`、`MachOSwiftSectionError.parentChainTooLong`、`GenericContext`、`getEnumTagCounts`）、`SwiftInspection`（`NodeTypeNaming` 的判别符选项、`GenericParameterDepthLayout`、`EnumLayoutCalculator.maximumProjectedCaseCount`）、`SwiftLayout`（`LayoutTypeNaming`、`ImageReference` 的歧义名、`ImageUniverse`、`BasicLayout` 的溢出检查、解析器的两处防环）、`SwiftObjCInterop`（`ObjCInstanceVariableSwiftType.ambiguity`、`ObjCTypeEncodingParser.maximumNestingDepth`）、`CrossReferenceAnalysis`（文件模式认导入的运行时入口、槽目标、protocol 引用与 C 字符串的映射检查）、`SwiftSectionKit`（`symbolicate --in-image`）、`SwiftPrinting` 与 `SwiftDump`（ivar 的歧义注释、`unowned(unsafe)`）、`SwiftDeclaration` 与 `SwiftIndexing`（父链上限）、测试支持。
 - **文档**：[Modules/SwiftLayout.md](Modules/SwiftLayout.md)、[Modules/CrossReferenceAnalysis.md](Modules/CrossReferenceAnalysis.md)、[Modules/SwiftObjCInterop.md](Modules/SwiftObjCInterop.md)、提案 [0112](../Evolutions/0112-objc-ivar-type-recovery.md) 的决策日志、体检报告的「修复」一节。CLI 的参数与输出格式没变，skill 不用改；没有新术语。
 - **验证**（JHs-Mac-Studio-Ultra，macOS 27.2，Xcode 27.2，本地兄弟依赖）：每条修复都先在只加了新测试的 `next` 上跑红（崩溃的六条是子进程 SIGBUS / SIGSEGV / SIGTRAP，其余是断言失败），修复后转绿。全量测试的对比见体检报告。这台机器上已没有 Xcode 26.6，fixture 与全量都用 Xcode 27.2 编，`MachOSwiftSectionTests` 的 195 处偏移不符在 `next` 上同样出现；CI 的 Xcode 26.6 结果要等推送后看。
-- **对应版本**：未发布。
+- **对应版本**：0.28.0。
 
 ## 维护约定
 
