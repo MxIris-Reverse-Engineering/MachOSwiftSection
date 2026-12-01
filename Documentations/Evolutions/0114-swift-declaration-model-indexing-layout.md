@@ -1,10 +1,11 @@
-# Draft - SwiftDeclaration 的目录分成公开模型与索引代码两块
+# 0114 - SwiftDeclaration 的目录分成公开模型与索引代码两块
 
-- **状态**: In Progress
+- **状态**: Implemented
 - **创建日期**: 2026-11-06
-- **最后更新**: 2026-11-06
-- **关联提案**: [0042-swift-declaration-file-layout](0042-swift-declaration-file-layout.md)（上一次整理这个模块的文件；本提案沿用它「`Members/` 是模型、`Building/` 是索引期机器」的分界，把这条分界推到整个模块）
-- **实现分支 / PR**: `refactor/swift-declaration-layout`
+- **最后更新**: 2026-12-01
+- **关联提案**: [0042-swift-declaration-file-layout](0042-swift-declaration-file-layout.md)（上一次整理这个模块的文件；本提案沿用它「`Members/` 是模型、`Building/` 是索引期机器」的分界，把这条分界推到整个模块）、[0115-swift-declaration-type-naming](0115-swift-declaration-type-naming.md)（同一批整理的下一步：理顺名字）
+- **实现分支 / PR**: `refactor/swift-declaration-layout`，2026-11-06 合入 `next`，随 0.25.0 发布
+- **配套文档**: 模块说明 [SwiftDeclaration.md](../Internal/Modules/SwiftDeclaration.md)（文件对照表与归位判据）
 
 ## 摘要
 
@@ -58,3 +59,4 @@ Sources/Declaration/SwiftDeclaration/
 | 2026-11-06 | 按轻量档写精简提案；状态 Draft → Accepted → In Progress | 用户批准方案；提案随功能分支落盘，不先单独提交进 `next`：`next` 的检出里有别处未提交的改动 |
 | 2026-11-06 | 实现完成，待用户看过后收尾 | 52 个文件按方案搬完，三处剪切照方案；从空 scratch 编译库与全部测试 target，原始退出码 0。文档：模块参考的两张对照表重写，术语表与四份实现说明改路径，演进账本加一节；不另写实现说明或使用指南，布局与判据写在模块参考里；没有新术语 |
 | 2026-11-06 | `AGENTS.md` 的 SwiftDeclaration 条目加一句归位规则 | 用户同意：0042 的布局就是被随手放进 `Definitions/` 的新文件冲乱的，agent 加新的索引步骤时默认会放在 `TypeDefinition.swift` 旁边 |
+| 2026-12-01 | 补记落地：取号 0114，状态 In Progress → Implemented | 实现 2026-11-06 已合入 `next` 并随 0.25.0 发布，当时漏了取号与改状态。编号取自补记当天各共享分支的最大号加一，所以排在 0113 之后，不按合入顺序；同批的类型名整理取 0115。配套文档就是模块说明，不另写使用指南或实现说明；没有新术语 |

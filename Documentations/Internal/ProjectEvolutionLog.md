@@ -1271,7 +1271,7 @@
   [TaskReports/2026-09-03-self-contained-abi-layer.md](TaskReports/2026-09-03-self-contained-abi-layer.md)。
 - **对应版本**：0.19.0（破坏性 API 变更，见 Changelog；0.18.0 写好后未发布，内容并入 0.19.0）。
 
-## 2026-09-03 大栈任务执行器接入与跨版本并行（提案 large-stack-executor-and-cross-version-parallelism；节号落地时取）
+## 2026-09-03 大栈任务执行器接入与跨版本并行（提案 0019 large-stack-executor-and-cross-version-parallelism）
 
 - **时间段**：2026-09-03。
 - **动机**：用户问「整个库都使用 async 环境是否可行」。调研结论：这个库的 async 是签名上的 async，
@@ -1294,7 +1294,7 @@
 
 ---
 
-## 2026-09-06 vtable 槽归属改用 method descriptor 符号（提案 vtable-slot-attribution-via-method-descriptor-symbols；节号落地时取）
+## 2026-09-06 vtable 槽归属改用 method descriptor 符号（提案 0020 vtable-slot-attribution-via-method-descriptor-symbols）
 
 - **时间段**：2026-09-06。
 - **动机**：用户在 Hopper 里看 `SwiftUI.GraphHost`（iOS 18.5 simruntime 的 SwiftUICore）的 vtable，
@@ -3063,9 +3063,9 @@
 - **验证**：在 JHs-Mac-Studio-Ultra 上用 Xcode 26.6 跑，依赖走远端版本，fixture 照 CI 的参数编。全量 `swift test --skip IntegrationTests`：合并前 2,793 个测试、531 个套件全过；与远端 `next`（第 124、125 节）合并后重跑，2,796 个测试、532 个套件全过，原始退出码都是 0（多出的是第 124 节的测试，本次没有新增）；`MachOSwiftSectionCoverageInvariantTests` 在内，`__Baseline__/` 与 allowlist 零改动，宏没有发出「成员已手写」的 warning。没跑渲染 A/B：生成的存储成员与改前逐字相同，只多了遵循。
 - **对应版本**：0.25.0。发版说明不必写：宏只在本库内部使用，生成的存储成员不变；三个类型多出的 `Resolvable` 遵循是增量变化。
 
-## 2026-11-06 SwiftDeclaration 的目录分成公开模型与索引代码两块（节号落地时取）
+## 2026-11-06 SwiftDeclaration 的目录分成公开模型与索引代码两块（提案 0114 swift-declaration-model-indexing-layout）
 
-- **时间段**：2026-11-06，分支 `refactor/swift-declaration-layout`（worktree `.worktrees/MachOSwiftSection-SwiftDeclarationLayout`，基于 `next` d5368156）。提案 [draft-swift-declaration-model-indexing-layout](../Evolutions/draft-swift-declaration-model-indexing-layout.md)（轻量档）。
+- **时间段**：2026-11-06，分支 `refactor/swift-declaration-layout`（worktree `.worktrees/MachOSwiftSection-SwiftDeclarationLayout`，基于 `next` d5368156）。提案 [0114-swift-declaration-model-indexing-layout](../Evolutions/0114-swift-declaration-model-indexing-layout.md)（轻量档）。
 - **动机**：0042 整理过这个模块之后，新增的 ObjC 相关文件都放进了 `Components/Definitions/`，那里攒到 25 个文件，声明本体、成员定义、索引扩展混在一起；`Components/` 这一层不区分任何东西；三个类型藏在别人的文件里。用户要求重新整理。
 - **关键决策**：
   - **按可见性分两棵树**（用户在三个布局里选定）：`Model/` 放公开模型，`Indexing/` 放全是 `package` / `internal` 的索引代码。沿用 0042 「`Members/` 是模型、`Building/` 是索引期机器」的分界，推到整个模块；九个 `TypeDefinition+…` 与三个 `ExtensionDefinition+…` 各进一个子目录。
@@ -3074,9 +3074,9 @@
 - **验证**：在 JHs-Mac-Studio 上用默认工具链（Xcode 27.2）从空 scratch 编译库与全部测试 target（`swift build --build-tests`，本地兄弟依赖），原始退出码 0，SwiftDeclaration 没有新增警告。没跑测试和渲染 A/B：没有一行代码改变，源码扫描类测试按模块名取文件、不看目录层级。
 - **对应版本**：0.25.0。发版说明不必写：模块的公开 API 与输出都不变。
 
-## 2026-11-06 SwiftDeclaration 的类型名按角色统一后缀（节号落地时取）
+## 2026-11-06 SwiftDeclaration 的类型名按角色统一后缀（提案 0115 swift-declaration-type-naming）
 
-- **时间段**：2026-11-06，接着上一节在同一分支 `refactor/swift-declaration-layout` 上做。提案 [draft-swift-declaration-type-naming](../Evolutions/draft-swift-declaration-type-naming.md)（轻量档）。
+- **时间段**：2026-11-06，接着上一节在同一分支 `refactor/swift-declaration-layout` 上做。提案 [0115-swift-declaration-type-naming](../Evolutions/0115-swift-declaration-type-naming.md)（轻量档）。
 - **动机**：目录整理之后，用户指出这个模块的类型名不成套：`Indexing/Building/` 的六个命名空间用了四种起名法，`OverrideSymbolMatcher.swift` 里没有这个类型，「声明从哪来」一个叫 `Origin` 一个叫 `Source`，`AssociatedTypeWitnessProjection` 的「Projection」只此一处。
 - **关键决策**：
   - **命名空间按角色取后缀**（用户选定）：造新东西的叫 `…Builder`（`MemberDefinitionBuilder`、`StandInMemberSymbolBuilder`、`ObjCProtocolNameBuilder`），拿二进制里另一处的证据对到已建好的成员上的叫 `…Matcher`（`ThunkAttributeMatcher`、`ObjCMemberMatcher`、`OverrideSymbolMatcher`），补回丢掉的事实的叫 `…Recovery`（`WrappedPropertyRecovery`）。

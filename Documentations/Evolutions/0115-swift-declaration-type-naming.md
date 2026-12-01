@@ -1,10 +1,11 @@
-# Draft - SwiftDeclaration 的类型名按角色统一后缀
+# 0115 - SwiftDeclaration 的类型名按角色统一后缀
 
-- **状态**: In Progress
+- **状态**: Implemented
 - **创建日期**: 2026-11-06
-- **最后更新**: 2026-11-06
-- **关联提案**: [draft-swift-declaration-model-indexing-layout](draft-swift-declaration-model-indexing-layout.md)（同一批整理的上一步：先把文件分成 `Model/` 与 `Indexing/`，本提案再理顺名字）
-- **实现分支 / PR**: `refactor/swift-declaration-layout`
+- **最后更新**: 2026-12-01
+- **关联提案**: [0114-swift-declaration-model-indexing-layout](0114-swift-declaration-model-indexing-layout.md)（同一批整理的上一步：先把文件分成 `Model/` 与 `Indexing/`，本提案再理顺名字）
+- **实现分支 / PR**: `refactor/swift-declaration-layout`，2026-11-06 合入 `next`，随 0.25.0 发布
+- **配套文档**: 模块说明 [SwiftDeclaration.md](../Internal/Modules/SwiftDeclaration.md)（命名空间的后缀规则）
 
 ## 摘要
 
@@ -46,3 +47,4 @@
 | 2026-11-06 | 第二类用 `…Matcher`，不用 `…Application` | 用户指出 `Application` 会被读成「应用程序」；`…Matcher` 与模块里已有的 `OverrideSymbolMatcher` 同类，用户选定。`…Applier` 读着别扭，`…Join` 不像名词，`…Annotator` 会和输出里的 annotation 撞词 |
 | 2026-11-06 | 按轻量档写精简提案；状态 Draft → Accepted → In Progress | 用户批准方案；接着在目录整理的分支上做 |
 | 2026-11-06 | 实现完成，待用户看过后收尾 | 按方案改完；`OverrideSymbolMatcher.swift` 原来两段文档注释叠在 `memberJoinKey` 上，收进 enum 时各归各位；SwiftIndexing 里私有的 `resolvedWitnessProjections` 一并改成 `resolvedAssociatedTypeWitnesses`。增量编译库与全部测试 target，原始退出码 0。文档：模块参考写上后缀规则，术语表与十份现行文档换成新名，演进账本加一节；不另写实现说明或使用指南；没有新术语 |
+| 2026-12-01 | 补记落地：取号 0115，状态 In Progress → Implemented | 实现 2026-11-06 已合入 `next` 并随 0.25.0 发布，当时漏了取号与改状态；编号取法同 0114。方案里「废弃别名与 0057 的转发一起在 0.25.0 删除」没有照做：改名本身就随 0.25.0 发布，同一版里不能既废弃又删除，所以 `AssociatedTypeWitnessProjection`、`ConditionalWitnessCandidate`、`ObjCProtocolRequirementDefinition.Source` / `source` 的别名至今仍在，留到以后某个版本再删。配套文档就是模块说明，不另写使用指南或实现说明；没有新术语 |

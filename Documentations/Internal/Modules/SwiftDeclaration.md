@@ -13,7 +13,7 @@ SwiftDeclaration 是**共享声明模型**：`SwiftIndexing` 往里填，`SwiftP
 
 ## 文件 → 子系统对照
 
-模块分成两棵树，判据是可见性（提案 [draft-swift-declaration-model-indexing-layout](../../Evolutions/draft-swift-declaration-model-indexing-layout.md)）：`Model/` 是下游读的公开模型，索引结束后还留着；`Indexing/` 是把模型填满的代码，里面每个声明都是 `package` 或 `internal`，只在 `index(in:)` 与 `SwiftDeclarationIndexer.prepare()` 期间有人调用。新文件按这条判据归位：类型是 `public` 的、会出现在公开 API 的返回值里，进 `Model/`；只在索引期活着，进 `Indexing/`。将来要把索引代码整体挪到 `SwiftIndexing`，边界已经画好了。
+模块分成两棵树，判据是可见性（提案 [0114-swift-declaration-model-indexing-layout](../../Evolutions/0114-swift-declaration-model-indexing-layout.md)）：`Model/` 是下游读的公开模型，索引结束后还留着；`Indexing/` 是把模型填满的代码，里面每个声明都是 `package` 或 `internal`，只在 `index(in:)` 与 `SwiftDeclarationIndexer.prepare()` 期间有人调用。新文件按这条判据归位：类型是 `public` 的、会出现在公开 API 的返回值里，进 `Model/`；只在索引期活着，进 `Indexing/`。将来要把索引代码整体挪到 `SwiftIndexing`，边界已经画好了。
 
 | 子系统 | 文件 |
 |---|---|
@@ -23,7 +23,7 @@ SwiftDeclaration 是**共享声明模型**：`SwiftIndexing` 往里填，`SwiftP
 | 4. 种类枚举 | `Model/Kinds/` |
 | 5. 挂在声明上的独立概念 | `Model/` 根下的 `ExportStatus`、`SwiftAttribute`、`SwiftAttachedMacro`、`ResolvedAssociatedTypeWitness`、`ObjCCategoryConformance` |
 | 6. 各声明的索引 | `Indexing/`：`DefinitionIndexing`（每个定义只索引一次，见下文）、`TypeDefinition/` 下的十个扩展（见下表）、`ExtensionDefinition/` 下的 `+Indexing` / `+ObjCMembers` / `+ThunkAttributes`、`ProtocolDefinition+Indexing`、`ObjCProtocolDefinition+Indexing`、`ObjCImportedDefinitions+Indexing`（三种 ObjC 导入定义） |
-| 7. 构建期机器 | `Indexing/Building/`（`MemberDefinitionBuilder`、`MemberSymbolBucketing`、`OverrideSymbolMatcher`、`ClassDispatchLookups`、`StandInMemberSymbolBuilder`、`AnnotatedSymbol`、`WrappedPropertyRecovery`、`ObservableMacroExpansionRecovery`、`ThunkAttributeMatcher`、`ObjCMemberMatcher`、`ObjCProtocolNameBuilder`）——各声明的索引扩展调用的构件；`TypeDefinition+ThunkAttributes` 与 `ExtensionDefinition+ThunkAttributes` 共用 `ThunkAttributeMatcher`，两个 `+ObjCMembers` 共用 `ObjCMemberMatcher`。命名空间按角色取后缀（提案 [draft-swift-declaration-type-naming](../../Evolutions/draft-swift-declaration-type-naming.md)）：造出新东西的叫 `…Builder`，拿二进制里另一处的证据（thunk 符号、ObjC 方法表、override 描述符）对到已建好的成员上的叫 `…Matcher`，补回二进制丢掉的事实的叫 `…Recovery`；不用 `…Application`，它会被读成「应用程序」 |
+| 7. 构建期机器 | `Indexing/Building/`（`MemberDefinitionBuilder`、`MemberSymbolBucketing`、`OverrideSymbolMatcher`、`ClassDispatchLookups`、`StandInMemberSymbolBuilder`、`AnnotatedSymbol`、`WrappedPropertyRecovery`、`ObservableMacroExpansionRecovery`、`ThunkAttributeMatcher`、`ObjCMemberMatcher`、`ObjCProtocolNameBuilder`）——各声明的索引扩展调用的构件；`TypeDefinition+ThunkAttributes` 与 `ExtensionDefinition+ThunkAttributes` 共用 `ThunkAttributeMatcher`，两个 `+ObjCMembers` 共用 `ObjCMemberMatcher`。命名空间按角色取后缀（提案 [0115-swift-declaration-type-naming](../../Evolutions/0115-swift-declaration-type-naming.md)）：造出新东西的叫 `…Builder`，拿二进制里另一处的证据（thunk 符号、ObjC 方法表、override 描述符）对到已建好的成员上的叫 `…Matcher`，补回二进制丢掉的事实的叫 `…Recovery`；不用 `…Application`，它会被读成「应用程序」 |
 | 8. 对上游类型的扩展 | `Extensions/`（按被扩展的类型分文件：`ProtocolConformance+Names`、`TypeContext+Names`、`FieldRecord+DemangledType`、`Node+TypeKind`、`DemanglingNode+StoredVariable`……） |
 | 9. 事件 | `Events/SwiftIndexEvents` |
 
