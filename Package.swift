@@ -251,8 +251,10 @@ extension Package.Dependency {
             // loads from `__objc_selrefs` but sends nothing with (proposal
             // cross-reference-recall-gaps). The fork's releases above an
             // upstream version start at its patch 100, so the range starts
-            // there and leaves out upstream's own 0.10.0 tag.
-            "0.10.101" ..< "0.11.0",
+            // there and leaves out upstream's own 0.10.0 tag. 0.10.102
+            // requires MachOKitExtensions 3.4.0, without which those selector
+            // references go missing.
+            "0.10.102" ..< "0.11.0",
         ),
     )
 }

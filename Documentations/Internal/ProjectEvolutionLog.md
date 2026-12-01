@@ -3690,7 +3690,7 @@
 - **落地模块**：MachOKitExtensions 的 `MachOCodeReferences`（`ReferenceScanner`、`RegisterFile`、`CodeReferenceRecognition`）；MachOObjCSection 的 `ObjCCodeReferences`；本仓库的 `CrossReferenceAnalysis`（`CodeReferenceTarget.selector`、`ReferenceCollector`、`CodeReferenceIndex`、符号化）、`SwiftSectionKit`（`CrossReferenceSubject.swiftType`）、`swift-section refs`；RuntimeViewer 的 `CrossReferenceQuery`（三处 switch，暂不显示 selector 引用）。
 - **文档**：[Modules/CrossReferenceAnalysis.md](Modules/CrossReferenceAnalysis.md)（引用种类、类引用、吞吐、测试锚点）、MachOKitExtensions 的 `MachOCodeReferences.md`、MachOObjCSection 的 `ObjCCodeReferences.md`、CLI 的 skill 与 README、愿景的复测段；术语表登记「selector 引用」。不另写使用指南或实现说明。
 - **验证**：同一组样本 514/527（97.5%），多报 0；吞吐（release，与三个仓库的 `next` 交替）整表慢 1.9%，两条调用者查询慢 1.9% 与 2.4%；三个库的全量测试与 RuntimeViewer 交叉引用模块，失败的几条在 `next` 上同样失败；本仓库合并时带进了 0112，在合并结果上重跑全量测试（跳过 IntegrationTests）全部通过。
-- **对应版本**：0.28.0（依赖 MachOKitExtensions 3.4.0、MachOObjCSection 0.10.101）。
+- **对应版本**：0.28.0（依赖 MachOKitExtensions 3.4.0、MachOObjCSection 0.10.102）。
 
 ## 2026-11-27 没有 Swift 的镜像不再把 category 打成遵循
 
@@ -3719,6 +3719,20 @@
 - **落地模块**：`MachOSwiftSection`（`ContextDescriptorParentChain`、`MachOSwiftSectionError.parentChainTooLong`、`GenericContext`、`getEnumTagCounts`）、`SwiftInspection`（`NodeTypeNaming` 的判别符选项、`GenericParameterDepthLayout`、`EnumLayoutCalculator.maximumProjectedCaseCount`）、`SwiftLayout`（`LayoutTypeNaming`、`ImageReference` 的歧义名、`ImageUniverse`、`BasicLayout` 的溢出检查、解析器的两处防环）、`SwiftObjCInterop`（`ObjCInstanceVariableSwiftType.ambiguity`、`ObjCTypeEncodingParser.maximumNestingDepth`）、`CrossReferenceAnalysis`（文件模式认导入的运行时入口、槽目标、protocol 引用与 C 字符串的映射检查）、`SwiftSectionKit`（`symbolicate --in-image`）、`SwiftPrinting` 与 `SwiftDump`（ivar 的歧义注释、`unowned(unsafe)`）、`SwiftDeclaration` 与 `SwiftIndexing`（父链上限）、测试支持。
 - **文档**：[Modules/SwiftLayout.md](Modules/SwiftLayout.md)、[Modules/CrossReferenceAnalysis.md](Modules/CrossReferenceAnalysis.md)、[Modules/SwiftObjCInterop.md](Modules/SwiftObjCInterop.md)、提案 [0112](../Evolutions/0112-objc-ivar-type-recovery.md) 的决策日志、体检报告的「修复」一节。CLI 的参数与输出格式没变，skill 不用改；没有新术语。
 - **验证**（JHs-Mac-Studio-Ultra，macOS 27.2，Xcode 27.2，本地兄弟依赖）：每条修复都先在只加了新测试的 `next` 上跑红（崩溃的六条是子进程 SIGBUS / SIGSEGV / SIGTRAP，其余是断言失败），修复后转绿。全量测试的对比见体检报告。这台机器上已没有 Xcode 26.6，fixture 与全量都用 Xcode 27.2 编，`MachOSwiftSectionTests` 的 195 处偏移不符在 `next` 上同样出现；CI 的 Xcode 26.6 结果要等推送后看。
+- **对应版本**：0.28.0。
+
+## 161. 0.28.0 发版
+
+- **时间段**：2026-12-01。在 JHs-Mac-Studio 上改、提交与发版，在 JHs-Mac-Studio-Ultra 上测试。
+- **动机**：0.26.0 之后攒下第 143–160 节与 11-27、11-29 两批修复；其中 0113 用到 MachOKitExtensions 与 MachOObjCSection 还没发版的接口，`next` 只能带本地兄弟依赖编译，下游的远程构建与 CI 都编不过。
+- **关键决策**：
+  - **① 发版顺序**：MachOKitExtensions 3.4.0 → MachOObjCSection 0.10.102 → 本库 0.28.0。MachOObjCSection 的 0.10.101 在 11-26 已打好 tag；把它的 `main` 快进过去后 `ci.yml` 红了六条 selector 引用测试。原因是那个仓库提交了 `Package.resolved`，钉着 MachOKitExtensions 3.3.0，而 manifest 的下限只写 3.0.0：这批识别要 3.4.0 才生效，配 3.3.0 编得过、只是悄悄认不出。在 Ultra 上对照证实（同一份代码配 3.3.0 红六处，配 3.4.0 全过）。用户决定把它的下限抬到 3.4.0、重新生成锁文件，发 0.10.102，本库的下限跟着到 0.10.102。
+  - **② 版本号跳过 0.27.0**：插件版本在 `next` 上已经两次升到 0.28.0，`version-check.yml` 要求 CLI 与插件同号，插件版本又不能回退（已安装的用户只在版本号变大时更新）。
+  - **③ MachOObjCSection 的范围改为 `"0.10.102" ..< "0.11.0"`**：fork 合入上游 0.10.0 之后从 0.10.100 起编号，原来的 `"0.8.209" ..< "0.9.0"` 会把新版本排除在外；下限在 0.10.100 之上，上游自己的 0.10.0 tag 也落在范围外。
+  - **④ 发版前的检查用 Xcode 27.2**：三台机器里只有公司那台还装着 Xcode 26.6，而 MachOKitExtensions 这类大工程不在那台编；用户决定在 Ultra 上用 27.2 跑完全量即可，26.6 的结果看 MachOObjCSection 与本库的 CI。
+  - **⑤ 提案取号**：11-06 落地、一直没编号的两份提案在发版前补为 0114、0115。
+- **落地模块**：`Package.swift`（两个依赖的下限）、`Sources/Executables/swift-section/Version.swift`、`Changelogs/0.28.0.md`、`README.md` 的安装示例、本账本各节的「对应版本」。两个 `plugin.json` 已是 0.28.0，不用改。
+- **验证**（JHs-Mac-Studio-Ultra，macOS 27.2，Xcode 27.2，只走远端依赖、新 scratch）：MachOKitExtensions 待发版的提交跑全量，只红 `ImagePointerSlotsTests` 一条（JavaScriptCore 的 35,667 个指针槽里有 4 个对不上），3.3.0 上同样红，是这台系统的环境问题。MachOObjCSection 0.10.102 的 `ci.yml`（Xcode 26.6）通过。本库在 0.10.101 上跑全量（跳过 IntegrationTests；0.10.102 只改了 manifest 与锁文件），只有 `MachOSwiftSectionTests` 一个测试包红，195 处偏移不符，即用 Xcode 27.2 编 fixture 的已知漂移；Xcode 26.6 的结果看发版 PR 的 CI。
 - **对应版本**：0.28.0。
 
 ## 维护约定
