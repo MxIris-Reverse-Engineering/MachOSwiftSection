@@ -61,6 +61,12 @@ extension EvolutionDumpTests {
     /// Runs one pipeline over this suite's axis for the pipeline's language,
     /// then prints the text, or writes the text — and a report's JSON —
     /// named after the newest version's images.
+    ///
+    /// Left unoptimized for the same Swift 6.3 optimizer crash as
+    /// `DiffDumpTests.dump(_:to:)`: Xcode 26.6's CopyPropagation pass crashes
+    /// on this function's specialization for a conforming suite in a release
+    /// build.
+    @_optimize(none)
     func dump(_ kind: EvolutionDumpKind, to destination: DumpDestination) async throws {
         let axis = versionAxis(for: kind.language)
         let output: DumpOutput

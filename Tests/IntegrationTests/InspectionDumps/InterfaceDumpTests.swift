@@ -80,6 +80,12 @@ extension InterfaceDumpTests {
 
     /// Runs one pipeline over `machO`, then prints the result, or writes it
     /// named after the image and the reader that read it.
+    ///
+    /// Left unoptimized, like `DiffDumpTests.dump(_:to:)` and
+    /// `EvolutionDumpTests.dump(_:to:)`, whose specializations crash the
+    /// CopyPropagation pass of Xcode 26.6's Swift 6.3 optimizer in a release
+    /// build: this one has the same shape.
+    @_optimize(none)
     func dump<MachO: MachOFieldLayoutRenderable & ObjCMetadataSource>(
         _ kind: InterfaceDumpKind,
         of machO: MachO,
