@@ -7,6 +7,7 @@ import MachOResolving
 @_spi(Internals) @testable import SwiftSymbols
 @testable import SwiftSectionTestingSupport
 import SwiftSectionFixtureSupport
+import OrderedCollections
 
 /// Pins when a symbol index demangles its names (evolution proposal
 /// `machofile-performance`): the storage's first stage — the symbol table,
@@ -139,13 +140,7 @@ final class SymbolIndexDemangledIndexTests: MachOFileTests, @unchecked Sendable 
             }.start()
             let machOFile: MachOFile
             do {
-                switch try loadFromFile(named: .SymbolTestsCore) {
-                case .machO(let machO):
-                    machOFile = machO
-                case .fat(let fatFile):
-                    guard let machO = try fatFile.machOFiles().first(where: { $0.header.cpuType == .arm64 }) else { exit(EXIT_FAILURE) }
-                    machOFile = machO
-                }
+                machOFile = try HostSlice.machOFile(in: try loadFromFile(named: .SymbolTestsCore))
             } catch {
                 exit(EXIT_FAILURE)
             }

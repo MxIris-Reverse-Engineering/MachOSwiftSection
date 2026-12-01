@@ -4,6 +4,8 @@ import Demangling
 import Semantic
 @_spi(Internals) import SwiftInspection
 import SwiftObjCInterop
+import OutputTransformer
+import ObjCOutputTransformer
 
 // The interface-side rendering of an `@objc @implementation` class's stored
 // properties (evolution proposal `objc-implementation-class-recognition`).
@@ -49,13 +51,29 @@ extension SwiftDeclarationPrinter {
         try await printUnderObjCVerdicts(of: variable.resolvedObjCMemberFacts(trustingSelectorNameEvidence:)) { objcFacts in
             objcAttributes(objcFacts)
             let isLazy = storage.lazyPropertyName != nil
+            // A lazy var renders as a Swift type's own lazy field does: the
+            // getter's caller-facing type, not its storage's `Optional`.
+            let declaredTypeNode = WrappedPropertyRecovery.declaredTypeNode(of: variable)
+            let typeNode = isLazy
+                ? declaredTypeNode ?? storage.swiftTypeNode?.materialize()
+                : storage.swiftTypeNode?.materialize() ?? declaredTypeNode
             if isLazy {
                 Keyword(.lazy)
                 Space()
                 Keyword(.var)
             } else if objcProperty?.isWeak == true {
-                // A `weak` property is a `var`, settable or not.
-                Keyword(.weak)
+                // `W` marks a `weak` and an `unowned(unsafe)` property alike
+                // — the header's `weak` and `unsafe_unretained` — and the
+                // type tells them apart: `weak` holds only an `Optional`.
+                // Either is a `var`, settable or not.
+                if typeNode.map(Self.isOptionalType) == false {
+                    Keyword(.unowned)
+                    Standard("(")
+                    Keyword(.unsafe)
+                    Standard(")")
+                } else {
+                    Keyword(.weak)
+                }
                 Space()
                 Keyword(.var)
             } else {
@@ -68,12 +86,6 @@ extension SwiftDeclarationPrinter {
             MemberDeclaration(variable.name)
             Standard(":")
             Space()
-            // A `lazy var` renders as a Swift type's own lazy field does: the
-            // getter's caller-facing type, not its storage's `Optional`.
-            let declaredTypeNode = WrappedPropertyRecovery.declaredTypeNode(of: variable)
-            let typeNode = isLazy
-                ? declaredTypeNode ?? storage.swiftTypeNode?.materialize()
-                : storage.swiftTypeNode?.materialize() ?? declaredTypeNode
             if let typeNode {
                 try await printThrowingType(typeNode, isProtocol: false, level: level)
             } else {
@@ -82,11 +94,30 @@ extension SwiftDeclarationPrinter {
         }
     }
 
+    /// Whether `typeNode` is an `Optional`, sugared or not.
+    static func isOptionalType(_ typeNode: Node) -> Bool {
+        let node = typeNode.kind == .type ? (typeNode.firstChild ?? typeNode) : typeNode
+        switch node.kind {
+        case .sugaredOptional:
+            return true
+        case .boundGenericEnum:
+            return node.firstChild.flatMap { NodeTypeNaming.nominalQualifiedName(of: $0) } == "Swift.Optional"
+        default:
+            return false
+        }
+    }
+
     /// The ivars no member definition accounts for — their accessor symbols
     /// were stripped, or they never had any. One with a field-offset symbol
     /// still renders as a declaration (the symbol carries name and type); one
     /// without renders as an honest comment naming what the binary does say
     /// (ObjC name, offset, size, encoding) rather than a fabricated type.
+    ///
+    /// Before falling back to the comment, the Objective-C side is asked for
+    /// the Swift type: a complete ivar encoding is the Swift type itself, and
+    /// a `?` one the bridged form of the Objective-C property synthesized on
+    /// the ivar (`ObjCInstanceVariableSwiftType`, evolution proposal
+    /// `objc-ivar-type-recovery`).
     ///
     /// `standIns` replace that comment with a declaration the Objective-C side
     /// gives, keyed by the ivar's identity: the Generated Interface prints the
@@ -126,6 +157,9 @@ extension SwiftDeclarationPrinter {
                                 Space()
                             }
                             await printType(typeNode.materialize(), isProtocol: false, level: level)
+                        } else if let recoveredType = recoveredSwiftType(of: instanceVariable, in: extensionDefinition) {
+                            // One row: `Rows` puts each component on a line of its own.
+                            await recoveredStoredPropertyDeclaration(named: instanceVariable.name, type: recoveredType, level: level)
                         } else {
                             comment(.note(Self.unrecoverableStoredPropertyComment(for: instanceVariable)), as: .note)
                         }
@@ -133,6 +167,68 @@ extension SwiftDeclarationPrinter {
                 }
             }
         }
+    }
+
+    /// The Swift type the Objective-C side gives `instanceVariable`, or `nil`
+    /// when it gives none. An unnamed ivar names no property to declare.
+    private func recoveredSwiftType(of instanceVariable: ObjCImplementationClassFacts.InstanceVariable, in extensionDefinition: ExtensionDefinition) -> ObjCInstanceVariableSwiftType? {
+        guard !instanceVariable.name.isEmpty, let facts = extensionDefinition.objcImplementation else { return nil }
+        let objcProperty = facts.objcProperty(storedIn: instanceVariable, swiftPropertyName: instanceVariable.swiftPropertyName ?? instanceVariable.name)
+        return ObjCInstanceVariableSwiftType(instanceVariable: instanceVariable, objcProperty: objcProperty, in: machO)
+    }
+
+    /// `[weak] var|let name: Type` for a stored property whose type the
+    /// Objective-C side gave. With an Objective-C property, `readonly` makes
+    /// it a `let`; with none, nothing says it cannot be set.
+    @SemanticStringBuilder
+    private func recoveredStoredPropertyDeclaration(named name: String, type recoveredType: ObjCInstanceVariableSwiftType, level: Int) async -> SemanticString {
+        if recoveredType.isWeak {
+            Keyword(.weak)
+            Space()
+            Keyword(.var)
+        } else {
+            Keyword(recoveredType.isReadOnly ? .let : .var)
+        }
+        Space()
+        MemberDeclaration(name)
+        Standard(":")
+        Space()
+        if let replacement = cTypeReplacement(for: recoveredType.encodedType) {
+            TypeName(kind: .other, replacement)
+        } else {
+            await printType(recoveredType.typeNode, isProtocol: false, level: level)
+        }
+        // `weak` and `unowned(unsafe)`, or a bridged value and an
+        // `unowned(unsafe)` class, read the same on the Objective-C side:
+        // say what else it may be.
+        if let alternativeNote = recoveredType.alternativeDeclarationNote(named: name) {
+            Space()
+            comment(.inlineNote(alternativeNote), as: .note)
+        }
+    }
+
+    /// The configuration's spelling for `type` when it is a C primitive one
+    /// of its C type replacements names (`double` → `CGFloat`), as an
+    /// Objective-C header spells it with the same replacements.
+    private func cTypeReplacement(for type: ObjCEncodedType) -> String? {
+        let pattern: Transformer.CType.Pattern? = switch type {
+        case .character: .char
+        case .unsignedCharacter: .uchar
+        case .short: .short
+        case .unsignedShort: .ushort
+        case .int: .int
+        case .unsignedInt: .uint
+        case .long: .long
+        case .unsignedLong: .ulong
+        case .longLong: .longLong
+        case .unsignedLongLong: .ulongLong
+        case .float: .float
+        case .double: .double
+        case .longDouble: .longDouble
+        default: nil
+        }
+        guard let pattern, let replacement = configuration.cTypeReplacements[pattern], !replacement.isEmpty else { return nil }
+        return replacement
     }
 
     static func unrecoverableStoredPropertyComment(for instanceVariable: ObjCImplementationClassFacts.InstanceVariable) -> String {

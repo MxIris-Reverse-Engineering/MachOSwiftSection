@@ -183,7 +183,7 @@ public final class SwiftDeclarationIndexer<MachO: MachOSwiftSectionRepresentable
     @Mutex
     private var isPrepared: Bool = false
 
-    public init(configuration: SwiftDeclarationIndexConfiguration = .init(), eventHandlers: [SwiftIndexEvents.Handler] = [], in machO: MachO) {
+    public init(configuration: SwiftDeclarationIndexConfiguration = .init(), eventHandlers: [any SwiftIndexEvents.Handler] = [], in machO: MachO) {
         self.machO = machO
         self.configuration = configuration
         eventDispatcher.addHandlers(eventHandlers)
@@ -545,8 +545,13 @@ public final class SwiftDeclarationIndexer<MachO: MachOSwiftSectionRepresentable
 
             var resolvedParentName: String?
             var parentContext = try ContextWrapper.type(type).parent(in: machO.context)
+            var walkedParentCount = 0
 
             parentLoop: while let currentContextOrSymbol = parentContext {
+                // A chain no compiler emits leads back into itself: the
+                // type stays a root.
+                walkedParentCount += 1
+                guard walkedParentCount <= ContextDescriptorParentChain.maximumLength else { break parentLoop }
                 switch currentContextOrSymbol {
                 case .symbol(let symbol):
                     unlinkedParentContextsByTypeName[typeName] = .symbol(symbol)
@@ -655,7 +660,12 @@ public final class SwiftDeclarationIndexer<MachO: MachOSwiftSectionRepresentable
                 if let protocolName {
                     var parentContext = try ContextWrapper.protocol(proto).parent(in: machO.context)?.resolved
                     var isRoot = true
+                    var walkedParentCount = 0
                     while let currentContext = parentContext {
+                        // A chain no compiler emits leads back into itself:
+                        // the protocol stays a root.
+                        walkedParentCount += 1
+                        guard walkedParentCount <= ContextDescriptorParentChain.maximumLength else { break }
                         if case .type(let typeContext) = currentContext, let parentTypeName = try? typeContext.typeName(in: machO.context) {
                             if let parentDefinition = currentStorage.allTypeDefinitions[parentTypeName] {
                                 protocolDefinition.parent = parentDefinition

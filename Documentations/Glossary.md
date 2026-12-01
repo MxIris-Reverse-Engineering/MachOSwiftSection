@@ -75,6 +75,13 @@
 - **主要出现在**：`Sources/Symbols/SwiftSymbols/SwiftSymbolIndexStore.swift`、MachOKitExtensions `Sources/MachOSymbols/SymbolRowBucket.swift`
 - **延伸阅读**：[提案 0003](Evolutions/0003-symbol-row-bucket-flattening.md)
 
+### C-imported type name spelling（C 导入类型名拼写，`CImportedTypeNameSpelling`）
+
+C 导入类型（mangling 放在 `__C` / `__C_Synthesized` 里的 C 结构体、枚举、typedef、CF 类型与 ObjC 类）在打印里写哪个名字。它有两个名字：描述符记着 Swift 代码用的（`AnyWeakAttribute`），每处 mangled 引用记着 C 声明自己的（`__C.AGWeakAttribute`）。`.swiftName`（默认）让声明、成员类型、扩展头与 interface 的展开字段偏移注释都写 Swift 名：解析器找得到模块就带模块；本镜像有描述符、且描述符的名字已知就是 Swift 名的写裸名——改过名的（`AnyWeakAttribute`），以及没有 ABI 名、即 Swift 名就是 C 名的（`AGDescriptionOption`，编译器只在两个名字不同时才写 ABI 名）；其余保留 mangled 拼写（本镜像没有它的描述符，或描述符的名字可能只是成员导入的叶子）。`.cName` 一律照 mangling 写 C 名，不问解析器。改过名的描述符名字只在**可信**时采用：ABI 名以描述符名字结尾的不信——导入成成员的类型（`NSAttributedStringKey` 的描述符只存 `Key`，父路径不在二进制里）由此退回 C 名，代价是 `NSDecimal` → `Decimal` 这类顶层改名也退回。`marksCImportedTypeNames` 打开时，打印器在每个这样的名字上标出另一种写法，宿主（RuntimeViewer 的行尾标签）据此显示与切换；`swift-section interface` 的开关是 `--c-imported-type-name-spelling`。
+
+- **主要出现在**：`Sources/Output/SwiftPrinting/CImportedTypeNameSpelling.swift`、`CImportedTypeSwiftNameTable.swift`（`knownSwiftName(ofDescriptorNamed:importInfo:isDirectlyInImportedModule:)`、`trustsUserFacingName(_:importInfo:)`）、`AnnotationRegionKind+CImportedTypeName.swift`、`SwiftDeclarationPrintConfiguration`；展开字段偏移注释经 `DeclarationRenderConfiguration.fieldLayoutTypeName(printedName:typeNode:)`
+- **延伸阅读**：[提案 0106](Evolutions/0106-c-imported-type-name-spelling.md)、[提案 0109](Evolutions/0109-consistent-c-imported-type-spelling.md)、[TypeImportInfo](#typeimportinfoc-导入类型身份)
+
 ### cache scope（缓存范围，`ReadingContextCacheScope`）
 
 一个 `ReadingContext` 声明的「按它读出来的东西，memo 缓存该存到哪一层」：`.image(identifier:)` 按镜像存（键就是 reader 的 `identifier`，与其它按镜像缓存同一个键，随镜像一起驱逐），`.process` 存进全进程共享的一层（地址是绝对地址，两个镜像不会撞），`.uncached` 不缓存。`MachOContext` 声明 `.image`，`InProcessContext` 声明 `.process`，其余实现默认 `.uncached`——以文件偏移为地址的第三方 context 如果落进全进程那层，两个镜像的偏移会互相串结果。反混淆 memo（`SymbolicDemanglerCache`）与节点驻留池（`InternedNodeReferenceCache`）按它选层。
@@ -102,6 +109,14 @@ macOS 27 与 iOS 27 的 dyld shared cache 不再给每个镜像留自己的 `__o
 
 - **主要出现在**：`Sources/Analysis/SwiftObjCInterop/ObjCImportedContainerIndex.swift`、`ObjCImplementationClassIndex.swift` 的 `importedMethods(of:)`
 - **延伸阅读**：[0090-objc-imported-declarations](Evolutions/0090-objc-imported-declarations.md)
+
+### claim record（占用记录，Tuist 开发 workspace）
+
+本库与 RuntimeViewer 的 `TuistScript.sh` 共用的互斥记录：往一个检出里生成工程之前先「占用」它。被占检出的 git 目录里写 `tuist-generated-project-owner`（占用者检出的路径、在占用者那里释放它的命令、生成进来的工程名），占用者在自己的 `Tuist/.claimed-checkouts` 里列着它才算有效，否则是陈旧记录、直接接管。另一个检出占着时命令失败，并给出那边的释放命令。
+
+- **不要混淆**：与按镜像缓存的 claim（`SharedCacheRegistry`，见「eviction group、claim、live owner」）无关。
+- **主要出现在**：`TuistScript.sh`（`claim_checkout`、`release_checkout`）、RuntimeViewer 的 `TuistScript.sh`
+- **延伸阅读**：[TuistDevelopment.md](Internal/TuistDevelopment.md)「与 RuntimeViewer 共用的占用记录」、[提案 0099](Evolutions/0099-tuist-workspace.md)
 
 ### class without a class object（没有 class object 的类，`SwiftClassWithoutClassObject`）
 
@@ -244,6 +259,15 @@ sweep 覆盖范围之外的名字走的旁路：demangle 后 intern 进 `Storage
 - **主要出现在**：`Sources/Output/SwiftInterface/EvolutionMarking.swift`、`EvolutionAnnotationIndex.swift`
 - **延伸阅读**：[提案 0013](Evolutions/0013-swift-evolution-interface-builder.md)、[提案 0060](Evolutions/0060-evolution-interface-available-annotations.md)（`@available` 属性）
 
+### long type（长类型）与 multiline type formatting（长类型拆行，`MultilineTypeFormatting`）
+
+**long type** 指一行里放不下的类型：一个不在其它泛型参数列表里面的泛型参数列表（类型的最外层 `<…>`），它的闭括号 `>` 落在第 `maximumLineWidth` 列之后。列号从这一行的缩进之后数起，所以同一个声明嵌得多深都算得一样。只有泛型参数列表会让一个类型成为 long type：行之所以长是因为参数多或行尾注释时，这一行不算。
+
+**multiline type formatting** 是把打印好的源码里每个 long type 按括号结构拆成多行的那一步：long type 内部，有两个及以上参数的泛型参数列表每个参数一行；任何列表（单参数泛型、元组、函数类型与声明的参数列表、`[…]`）在某个元素已是多行时才拆。它在打印完成之后、交出产物之前做一次，只加换行和缩进，打印器本身不知道它的存在。规则借自 TypeAliasFormatter，加了行宽这道闸门。
+
+- **主要出现在**：`Sources/Output/SwiftDeclarationRendering/MultilineTypeFormatting*.swift`；`InterfaceRequest` / `DumpRequest` 的 `multilineTypeFormatting`；CLI `--multiline-types` / `--maximum-line-width`
+- **延伸阅读**：[提案 0102](Evolutions/0102-multiline-type-formatting.md)
+
 ### macro folding（宏展开的折叠，folded form / expanded form）
 
 interface 把一个 attached macro 生成的东西收回成源码里的写法：`@Observable` 展开的类印成 `@Observation.Observable` 加普通的 `var x: T`，这是**折叠形态**；`expandsMacros` 打开时照二进制原样印出 registrar、存储 `_x`、computed `x`、生成的方法与 conformance，这是**展开形态**。二进制不记宏本身，只记它生成的东西，所以「这个类用了宏」是从生成物推断出来的（`TypeDefinition.attachedMacros`）。折叠只发生在单版本 interface；模型、dump、diff、evolution 始终是展开形态，dump 另在类头上写出宏的名字。
@@ -263,6 +287,13 @@ interface 把一个 attached macro 生成的东西收回成源码里的写法：
 从轻量引用（表行号、descriptor、`NodeReference`）按需构造出完整值（`String`、wrapper、`Node` 树）的动作，与「驻留」相对。本项目的内存优化主线就是「驻留只留定位信息，重内容用时物化、用完即弃」：0001 物化符号名，0002 物化 wrapper。物化纪律：每处理一个对象至多物化一次、局部贯穿，不做 per-access。
 
 - **延伸阅读**：[提案 0001](Evolutions/0001-symbol-name-offsetization.md)、[提案 0002](Evolutions/0002-declaration-model-descriptor-slimming.md)
+
+### moved type（搬家的类型，`@_originallyDefinedIn`）
+
+被 SDK 从一个模块搬进另一个模块的 Swift 类型：声明上带 `@_originallyDefinedIn(module: "旧模块", 平台 版本)`，编译器在每个部署目标上都继续按旧模块做 mangling，嵌套在它里面的类型也一样，所以二进制只写得出 `CoreGraphics.CGFloat`、`SwiftUI.View`，而 SDK 的接口写的是 `CoreFoundation::CGFloat`、`SwiftUICore.View`。swift-type-indexing 从 SDK 的文本 `.swiftinterface` 读出这些记录；打印器经 `MovedTypeModuleResolving` 角色按最外层类型的名字提问，`interface --resolve-moved-type-modules` 打开。是否改写看二进制编译所用的 SDK 版本（`LC_BUILD_VERSION` 的 `sdk`）是否不早于搬家版本，所以 macOS 14 的 SwiftUI 仍印 `SwiftUI.View`。只改显示：diff、snapshot、evolution 与一切查找键照旧用 mangling 的模块。
+
+- **主要出现在**：`Sources/Output/SwiftPrinting/NodePrintables/TypeNameResolving.swift`（`MovedTypeModuleResolving`）、`NodePrintable.resolvedModuleName(of:siblingIdentifier:)`、`SwiftDeclarationPrinter+Headers.swift`（扩展头）、`Sources/Output/SwiftTypeNameResolution/TypeDatabaseMovedTypeModuleResolver.swift`、swift-type-indexing 的 `MovedTypeIndex`
+- **延伸阅读**：[提案 0107-moved-swift-type-modules](Evolutions/0107-moved-swift-type-modules.md)、swift-type-indexing 的 `Documentations/Internal/TypeIndexingPipeline.md`「搬家记录」一节
 
 ### 名字兜底（name fallback）
 
@@ -315,7 +346,7 @@ opaque 尖括号参数归属的第三条规则：协议无任何 anchor 命中�
 
 ### recognizer（识别器，`CodeReferenceRecognitionSession`）
 
-交叉引用扫描里认某一种语言的那一层。核心层只认与语言无关的东西（调用、桩、槽、寄存器跟踪、字符串），在五个时机问各语言层的识别会话：进入函数、遇到只有它认得的调用目标、调用点、算出一个地址、读一个槽。ObjC 层认发送、类与 ivar，Swift 层认类型元数据与 mangled name。核心不 import 任何语言层，新语言加识别器即可，不改核心。
+交叉引用扫描里认某一种语言的那一层。核心层只认与语言无关的东西（调用、桩、槽、寄存器跟踪、字符串），在五个时机问各语言层的识别会话：进入函数、遇到只有它认得的调用目标、调用点、算出一个地址、读一个槽，扫完函数时再告诉它一声。ObjC 层认发送、类与 ivar，Swift 层认类型元数据与 mangled name。核心不 import 任何语言层，新语言加识别器即可，不改核心。
 
 - **主要出现在**：MachOKitExtensions 的 `Sources/MachOCodeReferences/Recognition/`、MachOObjCSection 的 `ObjCCodeReferences`、`CrossReferenceAnalysis/Scanning/SwiftCodeReferenceRecognizer.swift`
 - **延伸阅读**：[0097-offline-cross-references-and-symbolication](Evolutions/0097-offline-cross-references-and-symbolication.md)、MachOKitExtensions 的 [MachOCodeReferences.md](https://github.com/MxIris-Reverse-Engineering/MachOKitExtensions/blob/main/Documentations/Internal/MachOCodeReferences.md)
@@ -403,6 +434,13 @@ opaque 尖括号参数归属的第三条规则：协议无任何 anchor 命中�
 
 - **主要出现在**：MachOKitExtensions `Sources/MachOSymbols/SymbolTable.swift`
 
+### selector reference（selector 引用，`CodeReferenceTarget.selector`）
+
+代码从 `__objc_selrefs` 载入了一个 selector，却没有用它发送消息：交给 `respondsToSelector:` 或 `performSelector:`、作为返回值、设成控件的 action。与这个 selector 的发送归在同一个表键下，`refs --selector` 两者都列。发送自己载入的 selector（经典的 `objc_msgSend` 在 `x1` 里用的那个）不算；dyld cache 的构建器把 selref 载入改写成取字符串地址，所以 cache 里的镜像没有。
+
+- **主要出现在**：`CodeReferenceTarget.selector`、`ObjCCodeReferenceRecording.recordSelectorReference(selector:at:)`、`swift-section refs` 的 `selector <名字>` 行
+- **延伸阅读**：[0113-cross-reference-recall-gaps](Evolutions/0113-cross-reference-recall-gaps.md)、[Modules/CrossReferenceAnalysis.md](Internal/Modules/CrossReferenceAnalysis.md)「引用种类与路线」
+
 ### stand-in member symbol（替身成员符号）
 
 为镜像里没有实现符号的成员造的成员符号，照它顶替的那个实现符号的样子造：mangled 名与成员树都与实现符号相同，偏移是镜像里留下的那个入口。下游按名字推导的东西（导出判定、ObjC 方法表联结、`@objc` 标记）和按树推导的东西（vtable 联结、ABI 身份）因此都把它当成实现符号来读，不用分支。来源有三种：vtable 槽的 `Tq`（descriptor-only member）、`@objc` thunk（thunk-only member）、只剩 initializing entry point 的 initializer（`…fc` 改写成 allocator 的形状）。只补真实符号没有声明的成员，按成员实体节点结构相等判断。
@@ -425,10 +463,10 @@ dyld shared cache 在子缓存之间放的跳板：`bl` 只能跳 ±128 MB，跨
 
 ### supplementary APINotes（补充映射）
 
-TypeIndexing 的外部知识入口：标准 `.apinotes` 格式的**用户自备**类型映射文件，为 **SDK 里没有模块的私有框架**（AttributeGraph 等）提供 `__C` 类型的归属与改名——这类框架的 `swift_name` 改名在二进制里只剩类型记录里的最后一截（`Graph`），所属模块与嵌套关系都不记录，完整名字只能靠外部知识。库自身不内置任何映射（首版的内置 SPM resource bundle 因 `Bundle.module` 分发即崩问题在 review 后移除）；宿主经 provider 的 `supplementaryAPINotesURLs:`、CLI 经 `--supplementary-apinotes` 传入，覆盖顺序 SDK APINotes → 用户文件按传入序，后写覆盖同名。CF-bridged 类型须登记两个 C 拼写（typedef 名进 Typedefs、storage tag 名进 Tags）。描述符按 import info 里的 ABI name 打印（提案 0023），不会再出现 Swift spelling 的 `__C.Graph`；SwiftName spelling 仍会登进归属表，让改名条目所在的模块胜过只做标注的其它模块（`NSObject` 归 ObjectiveC，不归同样列出它的 Foundation）。
+类型索引（swift-type-indexing 的 `TypeIndexing`，原是本仓库的同名 target）的外部知识入口：标准 `.apinotes` 格式的**用户自备**类型映射文件，为 **SDK 里没有模块的私有框架**（AttributeGraph 等）提供 `__C` 类型的归属与改名——这类框架的 `swift_name` 改名在二进制里只剩类型记录里的最后一截（`Graph`），所属模块与嵌套关系都不记录，完整名字只能靠外部知识。库自身不内置任何映射（首版的内置 SPM resource bundle 因 `Bundle.module` 分发即崩问题在 review 后移除）；宿主经 provider 的 `supplementaryAPINotesURLs:`、CLI 经 `--supplementary-apinotes` 传入，覆盖顺序 SDK APINotes → 用户文件按传入序，后写覆盖同名。CF-bridged 类型须登记两个 C 拼写（typedef 名进 Typedefs、storage tag 名进 Tags）。描述符按 import info 里的 ABI name 打印（提案 0023），不会再出现 Swift spelling 的 `__C.Graph`；SwiftName spelling 仍会登进归属表，让改名条目所在的模块胜过只做标注的其它模块（`NSObject` 归 ObjectiveC，不归同样列出它的 Foundation）。
 
-- **主要出现在**：`Sources/Declaration/TypeIndexing/SupplementaryAPINotes.swift`
-- **延伸阅读**：[提案 0010](Evolutions/0010-community-type-mapping-bundles.md)、[SupplementaryTypeMappings.md](SupplementaryTypeMappings.md)（公开使用指引）、[TypeIndexingPipeline.md](Internal/TypeIndexingPipeline.md)
+- **主要出现在**：swift-type-indexing 的 `Sources/TypeIndexing/SupplementaryAPINotes.swift`
+- **延伸阅读**：[提案 0010](Evolutions/0010-community-type-mapping-bundles.md)、[SupplementaryTypeMappings.md](SupplementaryTypeMappings.md)（公开使用指引）、[TypeIndexingPipeline.md](https://github.com/MxIris-Reverse-Engineering/swift-type-indexing/blob/main/Documentations/Internal/TypeIndexingPipeline.md)
 
 ### sweep（构建扫描）
 
@@ -488,6 +526,21 @@ Swift runtime 的 descriptor 布局惯例：固定头之后按 flags 跟着可�
 - **为什么要有**：不在 cache 里的二进制（第三方 app、老模拟器框架）调别的镜像里的 metadata accessor 时只有一个 bind 名，得先找到那个镜像才能查它的 accessor 索引。`DependencySearchPath.inferred(forRoot:)` 从根文件的磁盘位置推断出 cache 或 system root。
 - **不要混淆**：`.machOFile(path:)` 是显式指定一个文件；system root 是按 install name 在目录树里现找。
 - **延伸阅读**：MachOKitExtensions 的 [DependencyResolution.md](https://github.com/MxIris-Reverse-Engineering/MachOKitExtensions/blob/main/Documentations/Internal/DependencyResolution.md)、[提案 standalone-file-thunk-resolution](Evolutions/0030-standalone-file-thunk-resolution.md)
+
+### Tuist development workspace（Tuist 开发 workspace）
+
+`./TuistScript.sh` 用 Tuist 生成的 `MachOSwiftSection-Tuist.xcworkspace`，原生 `MachOSwiftSection.xcworkspace` 之外只供日常开发的第二条路：第三方依赖预编进本机的 Tuist 二进制缓存，本库与五个上游库从源码编，上游库可用 `--local-dependencies` 切到本地检出。发版、CI、`swift build` / `swift test` 都不走它。
+
+- **不要混淆**：「原生 workspace」指 `MachOSwiftSection.xcworkspace`（SwiftPM 包直接放进 Xcode），与它无关。
+- **主要出现在**：`TuistScript.sh`、`Tuist/`、`Workspace.swift`、`Tuist.swift`
+- **延伸阅读**：[TuistDevelopment.md](Internal/TuistDevelopment.md)、[提案 0099](Evolutions/0099-tuist-workspace.md)
+
+### type index（类型索引）
+
+swift-type-indexing 的 `TypeIndexing`（原是本仓库的同名 target）从 SDK 建的索引：每个平台的模块接口与 API notes，回答一个 `__C` 类型属于哪个模块、Swift 里叫什么（`__C.UICellConfigurationState` → `UIKit.__UICellConfigurationState`），按 SDK 版本缓存在盘上；另外从各模块的文本 `.swiftinterface` 读出被 SDK 搬过家的 Swift 类型现在由哪个模块声明（见 moved type）。本仓库只留适配层 `SwiftTypeNameResolution`，`swift-section interface --resolve-c-module-names` 经它解析；MachOObjCSection 的 `ObjCTypeIndexing` 是 ObjC 一侧的接入。
+
+- **主要出现在**：`Sources/Output/SwiftTypeNameResolution/`；swift-type-indexing 的 `Sources/TypeIndexing/`
+- **延伸阅读**：[提案 0105](Evolutions/0105-swift-type-indexing-package.md)、[TypeIndexingPipeline.md](https://github.com/MxIris-Reverse-Engineering/swift-type-indexing/blob/main/Documentations/Internal/TypeIndexingPipeline.md)
 
 ### type-construction evaluation（类型构造求值）
 

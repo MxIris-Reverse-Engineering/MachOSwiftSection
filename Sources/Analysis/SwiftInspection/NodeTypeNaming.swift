@@ -49,10 +49,22 @@ package enum NodeTypeNaming {
     }
 
     /// The fully-qualified name of a (possibly wrapped) nominal type node, or
-    /// `nil` if the node is not nominal.
+    /// `nil` if the node is not nominal. A private declaration is named by
+    /// its local name alone.
     package static func nominalQualifiedName(of node: Node) -> String? {
+        nominalQualifiedName(of: node, distinguishesPrivateDeclarations: false)
+    }
+
+    /// `nominalQualifiedName(of:)`, keeping — when
+    /// `distinguishesPrivateDeclarations` — the discriminator a private
+    /// declaration's mangling carries (`(Storage in _0F2B…)`), so that two
+    /// files' same-named private types get two names. Turn it on only where
+    /// both sides of a lookup demangle descriptors: a class's runtime name
+    /// spells the discriminator where a stripped image's descriptor no
+    /// longer can.
+    package static func nominalQualifiedName(of node: Node, distinguishesPrivateDeclarations: Bool) -> String? {
         guard let nominal = unwrappedNominal(of: node) else { return nil }
-        return qualifiedName(ofNominal: nominal)
+        return qualifiedName(ofNominal: nominal, distinguishesPrivateDeclarations: distinguishesPrivateDeclarations)
     }
 
     /// The fully-qualified name of a protocol reference node (`.protocol`),
@@ -61,15 +73,28 @@ package enum NodeTypeNaming {
     /// protocol up from an existential's component list, sharing the same
     /// `qualifiedName(ofNominal:)` formatting as the type side so the two agree.
     package static func protocolQualifiedName(of node: Node) -> String? {
+        protocolQualifiedName(of: node, distinguishesPrivateDeclarations: false)
+    }
+
+    /// `protocolQualifiedName(of:)`, keeping a private protocol's
+    /// discriminator when `distinguishesPrivateDeclarations`.
+    package static func protocolQualifiedName(of node: Node, distinguishesPrivateDeclarations: Bool) -> String? {
         let unwrapped = (node.kind == .type ? node.firstChild : node) ?? node
         guard unwrapped.kind == .protocol else { return nil }
-        return qualifiedName(ofNominal: unwrapped)
+        return qualifiedName(ofNominal: unwrapped, distinguishesPrivateDeclarations: distinguishesPrivateDeclarations)
     }
 
     /// The fully-qualified name of a declared nominal-or-protocol node. Lets the
     /// per-image index treat a protocol context the same way as a type context.
     package static func declaredQualifiedName(of node: Node) -> String? {
-        nominalQualifiedName(of: node) ?? protocolQualifiedName(of: node)
+        declaredQualifiedName(of: node, distinguishesPrivateDeclarations: false)
+    }
+
+    /// `declaredQualifiedName(of:)`, keeping a private declaration's
+    /// discriminator when `distinguishesPrivateDeclarations`.
+    package static func declaredQualifiedName(of node: Node, distinguishesPrivateDeclarations: Bool) -> String? {
+        nominalQualifiedName(of: node, distinguishesPrivateDeclarations: distinguishesPrivateDeclarations)
+            ?? protocolQualifiedName(of: node, distinguishesPrivateDeclarations: distinguishesPrivateDeclarations)
     }
 
     /// The bare name of an Objective-C class node (a `.class` whose module is
@@ -152,8 +177,8 @@ package enum NodeTypeNaming {
         return (try? demangleAsNodeTransient(String(mangledName)))?.first(of: .class)
     }
 
-    private static func qualifiedName(ofNominal node: Node) -> String? {
-        guard let identifier = declaredName(of: node) else { return nil }
+    private static func qualifiedName(ofNominal node: Node, distinguishesPrivateDeclarations: Bool) -> String? {
+        guard let identifier = declaredName(of: node, distinguishesPrivateDeclarations: distinguishesPrivateDeclarations) else { return nil }
         guard let context = node.firstChild else { return identifier }
         if node.children.at(1)?.kind == .localDeclName {
             // A type declared in a function or closure body, keyed under that
@@ -163,7 +188,7 @@ package enum NodeTypeNaming {
             // (evolution proposal `local-type-context-names`).
             return context.print(using: .interfaceTypeBuilderOnly) + "." + identifier
         }
-        if let contextName = contextQualifiedName(of: context) {
+        if let contextName = contextQualifiedName(of: context, distinguishesPrivateDeclarations: distinguishesPrivateDeclarations) {
             return contextName + "." + identifier
         }
         return identifier
@@ -175,7 +200,7 @@ package enum NodeTypeNaming {
     /// back to the first identifier it finds in the tree, which for a
     /// `relatedEntityDeclName` is the entity tag — and every synthesized
     /// error struct shares the tag `e`, so keying on it would collide.
-    private static func declaredName(of node: Node) -> String? {
+    private static func declaredName(of node: Node, distinguishesPrivateDeclarations: Bool) -> String? {
         if let nameNode = node.children.at(1), nameNode.kind == .relatedEntityDeclName {
             guard let entityTag = nameNode.children.first?.text, let entityName = nameNode.children.at(1)?.text else { return nil }
             return "related decl '\(entityTag)' for \(entityName)"
@@ -193,19 +218,24 @@ package enum NodeTypeNaming {
             // its address is what keeps it apart from the others of its name.
             return "(\(localName) in \(discriminator))"
         }
+        if distinguishesPrivateDeclarations, let nameNode = node.children.at(1), nameNode.kind == .privateDeclName,
+           let discriminator = nameNode.children.first?.text,
+           let localName = nameNode.children.at(1)?.text {
+            return "(\(localName) in \(discriminator))"
+        }
         return node.identifier
     }
 
-    private static func contextQualifiedName(of node: Node) -> String? {
+    private static func contextQualifiedName(of node: Node, distinguishesPrivateDeclarations: Bool) -> String? {
         switch node.kind {
         case .module:
             return node.text
         case .structure, .enum, .class, .typeAlias:
-            return qualifiedName(ofNominal: node)
+            return qualifiedName(ofNominal: node, distinguishesPrivateDeclarations: distinguishesPrivateDeclarations)
         case .type:
             // A `.type`-wrapped context (as appears inside a bound-generic
             // parent's first child): unwrap and recurse.
-            return node.firstChild.flatMap(contextQualifiedName)
+            return node.firstChild.flatMap { contextQualifiedName(of: $0, distinguishesPrivateDeclarations: distinguishesPrivateDeclarations) }
         case .boundGenericStructure, .boundGenericEnum, .boundGenericClass:
             // A nested type whose enclosing type is a *specialized* generic
             // (e.g. the `Environment<Bool>` in `Environment<Bool>.Content`)
@@ -214,11 +244,11 @@ package enum NodeTypeNaming {
             // names the nested type's own descriptor — by unwrapping to the
             // underlying nominal. Without this the parent chain is lost and the
             // nested type degrades to a bare, unresolvable identifier.
-            return unwrappedNominal(of: node).flatMap(contextQualifiedName)
+            return unwrappedNominal(of: node).flatMap { contextQualifiedName(of: $0, distinguishesPrivateDeclarations: distinguishesPrivateDeclarations) }
         case .extension:
             // `.extension` children are [module, extendedType, ...]; the
             // nesting context is the extended type.
-            return node.children.at(1).flatMap(contextQualifiedName)
+            return node.children.at(1).flatMap { contextQualifiedName(of: $0, distinguishesPrivateDeclarations: distinguishesPrivateDeclarations) }
         default:
             return node.text
         }

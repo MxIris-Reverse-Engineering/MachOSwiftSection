@@ -13,9 +13,11 @@ struct CrossReferenceRequestTests {
     static let archivedCachePath = "/Volumes/DyldSharedCaches/macOS/27.2/dyld_shared_cache_arm64e"
     static let selector = "makeKeyAndOrderFront:"
 
-    private static func isSend(_ target: CodeReferenceTarget, of selector: String) -> Bool {
+    /// A send of `selector`, or another use of it — an argument, a returned
+    /// selector (evolution proposal `cross-reference-recall-gaps`).
+    private static func isUse(_ target: CodeReferenceTarget, of selector: String) -> Bool {
         switch target {
-        case .messageSend(selector, _), .superMessageSend(selector, _): true
+        case .messageSend(selector, _), .superMessageSend(selector, _), .selector(selector): true
         default: false
         }
     }
@@ -26,7 +28,7 @@ struct CrossReferenceRequestTests {
         let result = try await ReferencesRequest(input: .dyldSharedCache(path: Self.archivedCachePath), subject: .selector(Self.selector)).run(output: output)
         #expect(result.rows.count > 100)
         #expect(!result.isTruncated)
-        #expect(result.rows.allSatisfy { Self.isSend($0.reference.target, of: Self.selector) })
+        #expect(result.rows.allSatisfy { Self.isUse($0.reference.target, of: Self.selector) })
         #expect(result.rows.contains { $0.imagePath.hasSuffix("/AppKit.framework/Versions/C/AppKit") })
         let lines = output.printedProduct.split(separator: "\n")
         #expect(lines.count == result.rows.count)
@@ -54,10 +56,13 @@ struct CrossReferenceRequestTests {
             let function = try #require(reference["function"] as? [String: Any])
             #expect((function["address"] as? String)?.hasPrefix("0x") == true)
             #expect((reference["image"] as? String)?.hasSuffix("/AppKit") == true)
-            #expect(["call", "tailCall"].contains(reference["kind"] as? String))
+            #expect(["call", "tailCall", "reference"].contains(reference["kind"] as? String))
             let target = try #require(reference["target"] as? [String: Any])
-            let send = (target["messageSend"] ?? target["superMessageSend"]) as? [String: Any]
-            #expect(send?["selector"] as? String == Self.selector)
+            if let send = (target["messageSend"] ?? target["superMessageSend"]) as? [String: Any] {
+                #expect(send["selector"] as? String == Self.selector)
+            } else {
+                #expect(target["selector"] as? String == Self.selector)
+            }
         }
     }
 
@@ -141,7 +146,7 @@ struct CrossReferenceRequestTests {
         let result = try await ReferencesRequest(input: .files(paths: [path], architecture: .arm64e), subject: .selector("init")).run(output: RecordingOutput())
         #expect(!result.rows.isEmpty)
         #expect(result.scannedImageCount == 1)
-        #expect(result.rows.allSatisfy { $0.imagePath == path && Self.isSend($0.reference.target, of: "init") })
+        #expect(result.rows.allSatisfy { $0.imagePath == path && Self.isUse($0.reference.target, of: "init") })
         await #expect(performing: {
             try await ReferencesRequest(input: .files(paths: [path], architecture: nil), subject: .selector("init")).run(output: RecordingOutput())
         }, throws: { error in
@@ -165,6 +170,28 @@ struct CrossReferenceRequestTests {
         #expect(lines.count == 3)
         #expect(lines[2] == "0x10  -  -  unmapped")
         #expect(lines[0].hasPrefix(String(format: "0x%llx  AppKit  __TEXT,__text  ", reference.instructionAddress)))
+    }
+
+    /// A file name two images of the cache answer to — a framework's macOS
+    /// and Mac Catalyst variants — names whichever maps the address. The
+    /// first was taken, and an address of the second read as unmapped
+    /// there (2026-11-29 codebase audit, finding 5).
+    @Test func symbolicateReadsAnAddressInTheSameNamedImageThatMapsIt() async throws {
+        let cache = try #require(FullDyldCache.cachedHost)
+        let analyzer = try CrossReferenceAnalyzer(dyldCache: cache)
+        let imageIndicesByName = Dictionary(grouping: analyzer.imagePaths.indices) { (analyzer.imagePaths[$0] as NSString).lastPathComponent }
+        let (name, imageIndices) = try #require(
+            imageIndicesByName.filter { $0.value.count > 1 }.sorted { $0.key < $1.key }.first { !analyzer.functions(inImageAt: $0.value.sorted()[1]).isEmpty },
+            "no two images of the cache share a file name"
+        )
+        let laterImageIndex = imageIndices.sorted()[1]
+        let function = try #require(analyzer.functions(inImageAt: laterImageIndex).first)
+
+        let symbolications = try await SymbolicateRequest(input: .systemDyldSharedCache, addresses: [function.location.address], imageName: name).run(output: RecordingOutput())
+
+        let symbolication = try #require(symbolications.first)
+        #expect(symbolication.imagePath == analyzer.imagePaths[laterImageIndex], "\(name): \(symbolication)")
+        #expect(symbolication.meaning.functionStart == function.location.address, "\(name): \(symbolication.meaning)")
     }
 
     @Test func symbolicateJSONUsesHexadecimalStringAddresses() async throws {

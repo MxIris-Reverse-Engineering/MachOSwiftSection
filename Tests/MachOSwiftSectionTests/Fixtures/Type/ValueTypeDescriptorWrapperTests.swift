@@ -15,12 +15,8 @@ import SwiftSectionFixtureSupport
 ///
 /// Picker: `Structs.StructTest`'s descriptor wrapped in `.struct(...)`.
 @Suite
-final class ValueTypeDescriptorWrapperTests: MachOSwiftSectionFixtureTests, FixtureSuite, @unchecked Sendable {
-    static let testedTypeName = "ValueTypeDescriptorWrapper"
-    static var registeredTestMethodNames: Set<String> {
-        ValueTypeDescriptorWrapperBaseline.registeredTestMethodNames
-    }
-
+@FixtureSuite
+final class ValueTypeDescriptorWrapperTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
     private func loadStructTestWrappers() throws -> (file: ValueTypeDescriptorWrapper, image: ValueTypeDescriptorWrapper) {
         let file = try BaselineFixturePicker.struct_StructTest(in: machOFile)
         let image = try BaselineFixturePicker.struct_StructTest(in: machOImage)
@@ -31,47 +27,34 @@ final class ValueTypeDescriptorWrapperTests: MachOSwiftSectionFixtureTests, Fixt
 
     @Test func contextDescriptor() async throws {
         let wrappers = try loadStructTestWrappers()
-        let result = try acrossAllReaders(
-            file: { wrappers.file.contextDescriptor.offset },
-            image: { wrappers.image.contextDescriptor.offset }
-        )
+        let result = try acrossAllReaders(wrappers.file, wrappers.image) { $0.contextDescriptor.offset }
         #expect(result == ValueTypeDescriptorWrapperBaseline.structTest.descriptorOffset)
     }
 
     @Test func namedContextDescriptor() async throws {
         let wrappers = try loadStructTestWrappers()
-        let result = try acrossAllReaders(
-            file: { wrappers.file.namedContextDescriptor.offset },
-            image: { wrappers.image.namedContextDescriptor.offset }
-        )
+        let result = try acrossAllReaders(wrappers.file, wrappers.image) { $0.namedContextDescriptor.offset }
         #expect(result == ValueTypeDescriptorWrapperBaseline.structTest.descriptorOffset)
     }
 
     @Test func typeContextDescriptor() async throws {
         let wrappers = try loadStructTestWrappers()
-        let result = try acrossAllReaders(
-            file: { wrappers.file.typeContextDescriptor.offset },
-            image: { wrappers.image.typeContextDescriptor.offset }
-        )
+        let result = try acrossAllReaders(wrappers.file, wrappers.image) { $0.typeContextDescriptor.offset }
         #expect(result == ValueTypeDescriptorWrapperBaseline.structTest.descriptorOffset)
     }
 
     @Test func asTypeContextDescriptorWrapper() async throws {
         let wrappers = try loadStructTestWrappers()
         // Lifting to `TypeContextDescriptorWrapper` should preserve kind.
-        let result = try acrossAllReaders(
-            file: { wrappers.file.asTypeContextDescriptorWrapper.isStruct },
-            image: { wrappers.image.asTypeContextDescriptorWrapper.isStruct }
-        )
+        let result = try acrossAllReaders(wrappers.file, wrappers.image) { $0.asTypeContextDescriptorWrapper.isStruct }
         #expect(result == true)
     }
 
     @Test func asContextDescriptorWrapper() async throws {
         let wrappers = try loadStructTestWrappers()
-        let result = try acrossAllReaders(
-            file: { wrappers.file.asContextDescriptorWrapper.contextDescriptor.offset },
-            image: { wrappers.image.asContextDescriptorWrapper.contextDescriptor.offset }
-        )
+        let result = try acrossAllReaders(wrappers.file, wrappers.image) { wrapper in
+            wrapper.asContextDescriptorWrapper.contextDescriptor.offset
+        }
         #expect(result == ValueTypeDescriptorWrapperBaseline.structTest.descriptorOffset)
     }
 
@@ -79,19 +62,17 @@ final class ValueTypeDescriptorWrapperTests: MachOSwiftSectionFixtureTests, Fixt
 
     @Test func parent() async throws {
         let wrappers = try loadStructTestWrappers()
-        let presence = try acrossAllContexts(
-            file: { (try wrappers.file.parent(in: fileContext)) != nil },
-            image: { (try wrappers.image.parent(in: imageContext)) != nil }
-        )
+        let presence = try acrossAllContexts(wrappers.file, wrappers.image) { wrapper, context in
+            (try wrapper.parent(in: context)) != nil
+        }
         #expect(presence == ValueTypeDescriptorWrapperBaseline.structTest.hasParent)
     }
 
     @Test func genericContext() async throws {
         let wrappers = try loadStructTestWrappers()
-        let presence = try acrossAllContexts(
-            file: { (try wrappers.file.genericContext(in: fileContext)) != nil },
-            image: { (try wrappers.image.genericContext(in: imageContext)) != nil }
-        )
+        let presence = try acrossAllContexts(wrappers.file, wrappers.image) { wrapper, context in
+            (try wrapper.genericContext(in: context)) != nil
+        }
         #expect(presence == ValueTypeDescriptorWrapperBaseline.structTest.hasGenericContext)
     }
 

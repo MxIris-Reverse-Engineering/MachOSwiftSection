@@ -13,12 +13,8 @@ import SwiftSectionFixtureSupport
 /// descriptor and assert the `rawValue` and the derived `hasMangledName`
 /// match the baseline; we also verify the `init(rawValue:)` round-trip.
 @Suite
-final class AnonymousContextDescriptorFlagsTests: MachOSwiftSectionFixtureTests, FixtureSuite, @unchecked Sendable {
-    static let testedTypeName = "AnonymousContextDescriptorFlags"
-    static var registeredTestMethodNames: Set<String> {
-        AnonymousContextDescriptorFlagsBaseline.registeredTestMethodNames
-    }
-
+@FixtureSuite
+final class AnonymousContextDescriptorFlagsTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
     /// Helper: extract the `AnonymousContextDescriptorFlags` from the
     /// fixture's first anonymous descriptor against both readers.
     private func loadFirstFlags() throws -> (file: AnonymousContextDescriptorFlags, image: AnonymousContextDescriptorFlags) {
@@ -31,10 +27,7 @@ final class AnonymousContextDescriptorFlagsTests: MachOSwiftSectionFixtureTests,
 
     @Test func rawValue() async throws {
         let flags = try loadFirstFlags()
-        let result = try acrossAllReaders(
-            file: { flags.file.rawValue },
-            image: { flags.image.rawValue }
-        )
+        let result = try acrossAllReaders(flags.file, flags.image) { $0.rawValue }
         #expect(result == AnonymousContextDescriptorFlagsBaseline.firstAnonymous.rawValue)
     }
 
@@ -51,10 +44,7 @@ final class AnonymousContextDescriptorFlagsTests: MachOSwiftSectionFixtureTests,
 
     @Test func hasMangledName() async throws {
         let flags = try loadFirstFlags()
-        let result = try acrossAllReaders(
-            file: { flags.file.hasMangledName },
-            image: { flags.image.hasMangledName }
-        )
+        let result = try acrossAllReaders(flags.file, flags.image) { $0.hasMangledName }
         #expect(result == AnonymousContextDescriptorFlagsBaseline.firstAnonymous.hasMangledName)
     }
 }

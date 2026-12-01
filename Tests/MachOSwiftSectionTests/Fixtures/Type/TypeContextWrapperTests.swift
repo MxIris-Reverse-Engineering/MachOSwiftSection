@@ -16,12 +16,8 @@ import SwiftSectionFixtureSupport
 /// `TypeContextWrapper.forTypeContextDescriptorWrapper` to materialize a
 /// `.struct(...)` wrapper.
 @Suite
-final class TypeContextWrapperTests: MachOSwiftSectionFixtureTests, FixtureSuite, @unchecked Sendable {
-    static let testedTypeName = "TypeContextWrapper"
-    static var registeredTestMethodNames: Set<String> {
-        TypeContextWrapperBaseline.registeredTestMethodNames
-    }
-
+@FixtureSuite
+final class TypeContextWrapperTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
     private func loadStructTestWrappers() throws -> (file: TypeContextWrapper, image: TypeContextWrapper) {
         let fileDescriptor = try BaselineFixturePicker.struct_StructTest(in: machOFile)
         let imageDescriptor = try BaselineFixturePicker.struct_StructTest(in: machOImage)
@@ -34,19 +30,15 @@ final class TypeContextWrapperTests: MachOSwiftSectionFixtureTests, FixtureSuite
 
     @Test func contextDescriptorWrapper() async throws {
         let wrappers = try loadStructTestWrappers()
-        let result = try acrossAllReaders(
-            file: { wrappers.file.contextDescriptorWrapper.contextDescriptor.offset },
-            image: { wrappers.image.contextDescriptorWrapper.contextDescriptor.offset }
-        )
+        let result = try acrossAllReaders(wrappers.file, wrappers.image) { $0.contextDescriptorWrapper.contextDescriptor.offset }
         #expect(result == TypeContextWrapperBaseline.structTest.descriptorOffset)
     }
 
     @Test func typeContextDescriptorWrapper() async throws {
         let wrappers = try loadStructTestWrappers()
-        let result = try acrossAllReaders(
-            file: { wrappers.file.typeContextDescriptorWrapper.contextDescriptor.offset },
-            image: { wrappers.image.typeContextDescriptorWrapper.contextDescriptor.offset }
-        )
+        let result = try acrossAllReaders(wrappers.file, wrappers.image) { wrapper in
+            wrapper.typeContextDescriptorWrapper.contextDescriptor.offset
+        }
         #expect(result == TypeContextWrapperBaseline.structTest.descriptorOffset)
     }
 

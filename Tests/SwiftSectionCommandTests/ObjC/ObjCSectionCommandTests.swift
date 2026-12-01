@@ -4,6 +4,7 @@ import Foundation
 import ObjCDeclarationRendering
 import ObjCOutputTransformer
 @testable import swift_section
+import SwiftSectionKit
 
 /// Option parsing is the CLI's contract with its users: a flag that silently
 /// stops reaching the library, or one that lands on the wrong switch, produces
@@ -255,6 +256,17 @@ struct ObjCSectionCommandTests {
         let swiftView = try ObjCInterfaceCommand.parse(["NSColor", "/tmp/Sample", "--swift"])
         #expect(swiftView.printsSwiftImport)
         #expect(try swiftView.makeRequest().printsSwiftImport)
+    }
+
+    @Test("The interface subcommand marks the SDK's Swift names only with --mark-sdk-swift-names, and the request knows")
+    func markSDKSwiftNamesFlagMapsToRequest() throws {
+        let plain = try ObjCInterfaceCommand.parse(["PKDrawing", "/tmp/Sample"])
+        #expect(!plain.marksSDKSwiftNames)
+        #expect(try !plain.makeRequest().marksSDKSwiftNames)
+
+        let marked = try ObjCInterfaceCommand.parse(["PKDrawing", "/tmp/Sample", "--mark-sdk-swift-names"])
+        #expect(marked.marksSDKSwiftNames)
+        #expect(try marked.makeRequest().marksSDKSwiftNames)
     }
 
     // MARK: - Command Tree

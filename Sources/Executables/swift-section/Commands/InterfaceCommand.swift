@@ -1,6 +1,7 @@
 import Foundation
 import ArgumentParser
 import SwiftSectionKit
+import SwiftPrinting
 
 struct InterfaceCommand: AsyncParsableCommand {
     static let configuration: CommandConfiguration = .init(
@@ -17,6 +18,9 @@ struct InterfaceCommand: AsyncParsableCommand {
     @OptionGroup(title: "Comment Templates")
     var transformerOptions: TransformerOptionGroup
 
+    @OptionGroup(title: "Long Types")
+    var multilineTypeOptions: MultilineTypeOptionGroup
+
     @Option(name: .shortAndLong, help: "The output path for the dump. If not specified, the output will be printed to the console.", completion: .file())
     var outputPath: String?
 
@@ -26,8 +30,14 @@ struct InterfaceCommand: AsyncParsableCommand {
     @Flag(help: "Parse opaque return value, this option is an experimental feature and may result in parsing errors for complex return types.")
     var parseOpaqueReturnType: Bool = false
 
-    @Flag(help: "Resolve __C/__ObjC type module names to their real modules (__C.NSString -> Foundation.NSString) by indexing the SDK modules the binary links, its APINotes, and its dependencies' ObjC metadata. Requires Xcode; the first run per SDK generates module interfaces through sourcekitd and caches the extraction.")
+    @Flag(help: "Resolve __C/__ObjC type module names to their real modules (__C.NSString -> Foundation.NSString) by indexing the SDK modules the binary links, its APINotes, its dependencies' ObjC metadata, and, for a CF class the binary's own metadata names, the image among the binary and its dependencies that exports its GetTypeID function (a private CF type: __C.CGSVGDocumentRef -> CoreSVG.CGSVGDocument). Requires Xcode; the first run per SDK generates module interfaces through sourcekitd and caches the extraction.")
     var resolveCModuleNames: Bool = false
+
+    @Flag(help: "Print a Swift type the SDK moved to another module (@_originallyDefinedIn) under the module that declares it now (CoreGraphics.CGFloat -> CoreFoundation.CGFloat, SwiftUI.View -> SwiftUICore.View), when the binary was built against an SDK that had already moved it. Reads the SDK's .swiftinterface files: needs Xcode or the Command Line Tools, not sourcekitd. macOS only.")
+    var resolveMovedTypeModules: Bool = false
+
+    @Option(name: .customLong("c-imported-type-name-spelling"), help: "How imported C and Objective-C types are spelled. swift-name (the default) prints the name Swift code uses: a type the binary's own descriptors name prints under that name, renamed (__C.AGWeakAttribute -> AnyWeakAttribute) or imported under its C name (__C.AGDescriptionOption -> AGDescriptionOption), under its module when --resolve-c-module-names finds it. Any other keeps __C: a type the binary has no descriptor for, or one whose descriptor may name only the leaf of a member import (__C.NSAttributedStringKey). c-name prints every one as the binary mangles it (__C.AGWeakAttribute), declarations included, and resolves nothing. The expanded field-offset comments follow the same spelling.")
+    var cImportedTypeNameSpelling: CImportedTypeNameSpelling = .swiftName
 
     @Option(name: .customLong("supplementary-apinotes"), help: "A supplementary .apinotes file (or a directory of them) of user-provided type mappings for frameworks with no SDK module (e.g. AttributeGraph), loaded on top of the SDK's own APINotes. Repeatable; later paths override earlier ones. Only used with --resolve-c-module-names.", completion: .file())
     var supplementaryAPINotesPaths: [String] = []
@@ -88,6 +98,7 @@ struct InterfaceCommand: AsyncParsableCommand {
             showsCImportedTypes: showCImportedTypes,
             parsesOpaqueReturnTypes: parseOpaqueReturnType,
             cModuleNameResolution: resolveCModuleNames ? .enabled(supplementaryAPINotesPaths: supplementaryAPINotesPaths) : .disabled,
+            resolvesMovedTypeModules: resolveMovedTypeModules,
             fieldOffsetComments: emitExpandedFieldOffsets ? .expanded : (emitOffsetComments ? .flat : .none),
             emitsMemberAddresses: emitMemberAddresses,
             emitsVTableOffsets: emitVtableOffsets,
@@ -100,9 +111,11 @@ struct InterfaceCommand: AsyncParsableCommand {
             infersObjCOverridesFromSelectorNames: objcMemberOptions.infersOverridesFromSelectorNames,
             usesModuleSelectors: moduleSelectors,
             usesExistentialAny: existentialAny,
+            cImportedTypeNameSpelling: cImportedTypeNameSpelling,
             expandsMacros: expandMacros,
             protocolRequirementPlacement: requirementsOnAssociatedTypes ? .associatedTypes : .protocolWhereClause,
             emitsHeader: emitHeader,
+            multilineTypeFormatting: multilineTypeOptions.multilineTypeFormatting,
             commentTransformers: try transformerOptions.buildTransformerConfiguration(),
             destination: outputPath.map { .file(path: $0) } ?? .output
         )
@@ -113,6 +126,9 @@ struct InterfaceCommand: AsyncParsableCommand {
         // Progress lines have always gone to stdout here, mixed into the
         // product unless `-o` is given.
         let output = StandardStreamOutput(colorScheme: colorScheme, standardOutputSeverities: [.progress])
+        if resolveCModuleNames, cImportedTypeNameSpelling == .cName {
+            output.report(SwiftSectionDiagnostic(severity: .warning, message: "warning: --resolve-c-module-names has no effect with --c-imported-type-name-spelling c-name"))
+        }
         if !resolveCModuleNames, !supplementaryAPINotesPaths.isEmpty {
             output.report(SwiftSectionDiagnostic(severity: .warning, message: "warning: --supplementary-apinotes has no effect without --resolve-c-module-names"))
         }

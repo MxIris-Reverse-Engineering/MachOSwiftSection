@@ -22,12 +22,8 @@ import SwiftSectionFixtureSupport
 /// header at its offset gives us `structDescriptor()` non-nil and the
 /// other two kind-projections nil.
 @Suite
-final class TypeContextDescriptorTests: MachOSwiftSectionFixtureTests, FixtureSuite, @unchecked Sendable {
-    static let testedTypeName = "TypeContextDescriptor"
-    static var registeredTestMethodNames: Set<String> {
-        TypeContextDescriptorBaseline.registeredTestMethodNames
-    }
-
+@FixtureSuite
+final class TypeContextDescriptorTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
     /// Helper: read the bare `TypeContextDescriptor` header at the
     /// `Structs.StructTest` offset against both readers.
     private func loadStructTestDescriptors() throws -> (file: TypeContextDescriptor, image: TypeContextDescriptor) {
@@ -40,10 +36,7 @@ final class TypeContextDescriptorTests: MachOSwiftSectionFixtureTests, FixtureSu
 
     @Test func offset() async throws {
         let descriptors = try loadStructTestDescriptors()
-        let result = try acrossAllReaders(
-            file: { descriptors.file.offset },
-            image: { descriptors.image.offset }
-        )
+        let result = try acrossAllReaders(descriptors.file, descriptors.image) { $0.offset }
         #expect(result == TypeContextDescriptorBaseline.structTest.offset)
     }
 
@@ -52,10 +45,7 @@ final class TypeContextDescriptorTests: MachOSwiftSectionFixtureTests, FixtureSu
         // Cross-reader equality on the only stable scalar field
         // (`flags.rawValue`); other layout fields are relative pointers
         // whose value varies by reader.
-        let flagsRaw = try acrossAllReaders(
-            file: { descriptors.file.layout.flags.rawValue },
-            image: { descriptors.image.layout.flags.rawValue }
-        )
+        let flagsRaw = try acrossAllReaders(descriptors.file, descriptors.image) { $0.layout.flags.rawValue }
         #expect(flagsRaw == TypeContextDescriptorBaseline.structTest.layoutFlagsRawValue)
     }
 
@@ -64,10 +54,9 @@ final class TypeContextDescriptorTests: MachOSwiftSectionFixtureTests, FixtureSu
     /// is exercised end-to-end via the Type/Enum Suites.
     @Test func enumDescriptor() async throws {
         let descriptors = try loadStructTestDescriptors()
-        let presence = try acrossAllContexts(
-            file: { (try descriptors.file.enumDescriptor(in: fileContext)) != nil },
-            image: { (try descriptors.image.enumDescriptor(in: imageContext)) != nil }
-        )
+        let presence = try acrossAllContexts(descriptors.file, descriptors.image) { descriptor, context in
+            (try descriptor.enumDescriptor(in: context)) != nil
+        }
         #expect(presence == TypeContextDescriptorBaseline.structTest.hasEnumDescriptor)
     }
 
@@ -75,10 +64,9 @@ final class TypeContextDescriptorTests: MachOSwiftSectionFixtureTests, FixtureSu
     /// for our struct fixture. Witnesses the true branch.
     @Test func structDescriptor() async throws {
         let descriptors = try loadStructTestDescriptors()
-        let presence = try acrossAllContexts(
-            file: { (try descriptors.file.structDescriptor(in: fileContext)) != nil },
-            image: { (try descriptors.image.structDescriptor(in: imageContext)) != nil }
-        )
+        let presence = try acrossAllContexts(descriptors.file, descriptors.image) { descriptor, context in
+            (try descriptor.structDescriptor(in: context)) != nil
+        }
         #expect(presence == TypeContextDescriptorBaseline.structTest.hasStructDescriptor)
     }
 
@@ -87,10 +75,9 @@ final class TypeContextDescriptorTests: MachOSwiftSectionFixtureTests, FixtureSu
     /// is exercised end-to-end via the Type/Class Suites.
     @Test func classDescriptor() async throws {
         let descriptors = try loadStructTestDescriptors()
-        let presence = try acrossAllContexts(
-            file: { (try descriptors.file.classDescriptor(in: fileContext)) != nil },
-            image: { (try descriptors.image.classDescriptor(in: imageContext)) != nil }
-        )
+        let presence = try acrossAllContexts(descriptors.file, descriptors.image) { descriptor, context in
+            (try descriptor.classDescriptor(in: context)) != nil
+        }
         #expect(presence == TypeContextDescriptorBaseline.structTest.hasClassDescriptor)
     }
 }

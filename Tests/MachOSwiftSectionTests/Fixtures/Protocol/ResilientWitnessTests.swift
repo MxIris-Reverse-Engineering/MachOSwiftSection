@@ -16,12 +16,8 @@ import SwiftSectionFixtureSupport
 /// MachO-only debug formatter `implementationAddressString(in:)` must
 /// produce a non-empty hex string.
 @Suite
-final class ResilientWitnessTests: MachOSwiftSectionFixtureTests, FixtureSuite, @unchecked Sendable {
-    static let testedTypeName = "ResilientWitness"
-    static var registeredTestMethodNames: Set<String> {
-        ResilientWitnessBaseline.registeredTestMethodNames
-    }
-
+@FixtureSuite
+final class ResilientWitnessTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
     private func loadFirstWitnesses() throws -> (file: ResilientWitness, image: ResilientWitness) {
         let fileConformance = try BaselineFixturePicker.protocolConformance_resilientWitnessFirst(in: machOFile)
         let imageConformance = try BaselineFixturePicker.protocolConformance_resilientWitnessFirst(in: machOImage)
@@ -32,10 +28,7 @@ final class ResilientWitnessTests: MachOSwiftSectionFixtureTests, FixtureSuite, 
 
     @Test func offset() async throws {
         let (file, image) = try loadFirstWitnesses()
-        let result = try acrossAllReaders(
-            file: { file.offset },
-            image: { image.offset }
-        )
+        let result = try acrossAllReaders(file, image) { $0.offset }
         #expect(result == ResilientWitnessBaseline.firstWitness.offset)
     }
 
@@ -50,19 +43,13 @@ final class ResilientWitnessTests: MachOSwiftSectionFixtureTests, FixtureSuite, 
 
     @Test func requirement() async throws {
         let (file, image) = try loadFirstWitnesses()
-        let result = try acrossAllContexts(
-            file: { (try file.requirement(in: fileContext)) != nil },
-            image: { (try image.requirement(in: imageContext)) != nil }
-        )
+        let result = try acrossAllContexts(file, image) { witness, context in (try witness.requirement(in: context)) != nil }
         #expect(result == ResilientWitnessBaseline.firstWitness.hasRequirement)
     }
 
     @Test func implementationOffset() async throws {
         let (file, image) = try loadFirstWitnesses()
-        let result = try acrossAllReaders(
-            file: { file.implementationOffset },
-            image: { image.implementationOffset }
-        )
+        let result = try acrossAllReaders(file, image) { $0.implementationOffset }
         #expect(result == ResilientWitnessBaseline.firstWitness.implementationOffset)
     }
 

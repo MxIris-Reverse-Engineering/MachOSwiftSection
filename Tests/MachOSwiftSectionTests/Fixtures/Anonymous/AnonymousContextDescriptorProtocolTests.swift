@@ -12,22 +12,15 @@ import SwiftSectionFixtureSupport
 /// The MangledName payload is a deep ABI tree we don't embed as a literal;
 /// instead we verify cross-reader-consistent results at runtime.
 @Suite
-final class AnonymousContextDescriptorProtocolTests: MachOSwiftSectionFixtureTests, FixtureSuite, @unchecked Sendable {
-    static let testedTypeName = "AnonymousContextDescriptorProtocol"
-    static var registeredTestMethodNames: Set<String> {
-        AnonymousContextDescriptorProtocolBaseline.registeredTestMethodNames
-    }
-
+@FixtureSuite
+final class AnonymousContextDescriptorProtocolTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
     @Test func hasMangledName() async throws {
         let fileDescriptor = try BaselineFixturePicker.anonymous_first(in: machOFile)
         let imageDescriptor = try BaselineFixturePicker.anonymous_first(in: machOImage)
 
         // `hasMangledName` is a pure-derivation getter on the protocol;
         // every reader must agree.
-        let result = try acrossAllReaders(
-            file: { fileDescriptor.hasMangledName },
-            image: { imageDescriptor.hasMangledName }
-        )
+        let result = try acrossAllReaders(fileDescriptor, imageDescriptor) { $0.hasMangledName }
         // The presence flag's value is recorded against the same picker
         // (`anonymous_first`) on this Suite's own baseline.
         #expect(result == AnonymousContextDescriptorProtocolBaseline.firstAnonymous.hasMangledName)

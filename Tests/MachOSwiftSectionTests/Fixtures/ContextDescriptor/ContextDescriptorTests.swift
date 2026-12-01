@@ -18,12 +18,8 @@ import SwiftSectionFixtureSupport
 /// offset of `Structs.StructTest` (the same path `ContextDescriptorWrapper.resolve`
 /// uses to dispatch on the `kind` byte).
 @Suite
-final class ContextDescriptorTests: MachOSwiftSectionFixtureTests, FixtureSuite, @unchecked Sendable {
-    static let testedTypeName = "ContextDescriptor"
-    static var registeredTestMethodNames: Set<String> {
-        ContextDescriptorBaseline.registeredTestMethodNames
-    }
-
+@FixtureSuite
+final class ContextDescriptorTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
     /// Helper: read the bare `ContextDescriptor` header at the
     /// `Structs.StructTest` offset against both readers.
     private func loadStructTestContextDescriptors() throws -> (file: ContextDescriptor, image: ContextDescriptor) {
@@ -36,10 +32,7 @@ final class ContextDescriptorTests: MachOSwiftSectionFixtureTests, FixtureSuite,
 
     @Test func offset() async throws {
         let descriptors = try loadStructTestContextDescriptors()
-        let result = try acrossAllReaders(
-            file: { descriptors.file.offset },
-            image: { descriptors.image.offset }
-        )
+        let result = try acrossAllReaders(descriptors.file, descriptors.image) { $0.offset }
         #expect(result == ContextDescriptorBaseline.structTest.offset)
     }
 
@@ -48,10 +41,7 @@ final class ContextDescriptorTests: MachOSwiftSectionFixtureTests, FixtureSuite,
         // Cross-reader equality on the only stable scalar field
         // (`flags.rawValue`); `parent` is a relative pointer whose value
         // varies by reader.
-        let flagsRaw = try acrossAllReaders(
-            file: { descriptors.file.layout.flags.rawValue },
-            image: { descriptors.image.layout.flags.rawValue }
-        )
+        let flagsRaw = try acrossAllReaders(descriptors.file, descriptors.image) { $0.layout.flags.rawValue }
         #expect(flagsRaw == ContextDescriptorBaseline.structTest.layoutFlagsRawValue)
     }
 }

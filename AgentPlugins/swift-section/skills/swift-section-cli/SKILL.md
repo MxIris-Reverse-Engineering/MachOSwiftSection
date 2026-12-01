@@ -50,7 +50,10 @@ Flags added comparatively late, and therefore worth checking: `--emit-header`,
 `interface --requirements-on-associated-types` and `--emit-private-source-files`, and from
 0.25.0 `objc evolution --interface` / `--emit-available` / `--platform`,
 `objc interface --swift`, `interface --no-existential-any` / `dump --disable-existential-any`,
-`interface --expand-macros` and the `refs` and `symbolicate` subcommands.
+`interface --expand-macros` and the `refs` and `symbolicate` subcommands, and after 0.26.0
+`--multiline-types` / `--maximum-line-width` on `dump` and `interface`,
+`objc interface --mark-sdk-swift-names`, and `refs --type` / `--type-image` (with `refs`
+listing selector references and function address references).
 When one is
 missing, say so rather than silently producing a weaker answer — the alternative is usually
 "upgrade (`brew upgrade swift-section`), or do without that annotation".
@@ -66,7 +69,7 @@ missing, say so rather than silently producing a weaker answer — the alternati
 | How did this API evolve across N OS versions? | `evolution` |
 | Reformat the memory-layout comments the two above emit | `transformer` |
 | Objective-C headers, IMP addresses, or an Objective-C API diff (0.20.0+, formerly the separate `objc-section` executable) | `objc` — read `references/objc.md` first |
-| Who calls this selector / symbol / function, who references this class, ivar or string — across a whole dyld shared cache or an app's files | `refs` — read `references/cross-references.md` first |
+| Who calls this selector / symbol / function, who references this class, ivar, string or Swift type — across a whole dyld shared cache or an app's files | `refs` — read `references/cross-references.md` first |
 | What is this address: which function and how far into it, a stub and where it leads, a slot and what it holds | `symbolicate` — same reference |
 
 `dump` is the default subcommand: `swift-section <path>` is `swift-section dump <path>`.
@@ -152,7 +155,20 @@ The single most common mistake. Same underlying comment, different name:
 Spelled the same on both: `--emit-type-layout`, `--emit-enum-layout`, `--emit-member-addresses`,
 `--emit-vtable-offsets`, `--emit-expanded-field-offsets` (implies the field-offset flag),
 `--emit-header`, `--emit-export-status`, `--emit-private-source-files`, `--color-scheme`,
-`--output-path`, `--dependency-search-path` (§2).
+`--output-path`, `--dependency-search-path` (§2), `--multiline-types`, `--maximum-line-width`.
+
+`--multiline-types` breaks a long type over several lines at its brackets — a SwiftUI view's
+`typealias Body = SwiftUI.ModifiedContent<…>` otherwise prints as one line thousands of
+characters long. A type whose closing `>` lies past `--maximum-line-width` (default 100; a
+line's indentation does not count) puts each argument of every generic with two or more
+arguments on a line of its own; a single-argument generic, a tuple, a parameter list or
+`[…]` sugar breaks only when something inside it breaks, so a signature's parameter list opens
+up around a broken parameter type. A type that fits stays on one line, and so does a line that
+is long for any other reason (many parameters, a trailing comment). Off by default. With it on,
+a declaration no longer sits on one line: grep for a short name, not a whole one-line type
+spelling, and do not feed the output to anything that expects one declaration per line.
+`--maximum-line-width` without `--multiline-types` is a usage error. `diff`, `evolution` and
+`snapshot` do not take these flags.
 
 `--emit-private-source-files` puts a comment above each declaration whose name carries a
 private discriminator, naming the source file the discriminator was derived from:
@@ -200,8 +216,9 @@ switches).
 
 Only `interface` has: `--exported-only`, `--sort-members-by-offset`,
 `--parse-opaque-return-type`, `--show-c-imported-types`, `--resolve-c-module-names`,
-`--supplementary-apinotes`, `--infer-objc-overrides`, `--requirements-on-associated-types`,
-`--expand-macros`.
+`--resolve-moved-type-modules`, `--supplementary-apinotes`, `--c-imported-type-name-spelling`,
+`--infer-objc-overrides`,
+`--requirements-on-associated-types`, `--expand-macros`.
 
 `--requirements-on-associated-types` changes where a protocol's requirements print, never which:
 `associatedtype Body: SwiftUI.View` instead of `protocol View where Self.Body: SwiftUI.View`,
@@ -335,15 +352,53 @@ swift-section evolution 17.0.json 18.0.json /path/Foo --labels 17.0,18.0,26.0
   one as changed. Formats 8 through 12 only ever existed on the development branch, between those
   changes.
 
-## 8. `--resolve-c-module-names` (interface, macOS only)
+## 8. `--resolve-c-module-names` and `--resolve-moved-type-modules` (interface, macOS only)
 
-Turns `__C.NSString` into `Foundation.NSString`. Needs macOS 13+ and an Xcode installation, and
-the first run per SDK generates module interfaces through sourcekitd — slow once, cached after.
-Attribution against a non-macOS binary is limited (it warns and degrades rather than failing).
-`--supplementary-apinotes` only does anything alongside it.
+Turns `__C.NSString` into `Foundation.NSString`, and applies the SDK's Swift renames: a
+`SwiftPrivate` type prints with `__` (`UIKit.__UICellConfigurationState`), a `SwiftName` one under
+that name (`PencilKit.PKDrawingReference`). Needs macOS 13+ and the binary's SDK in the active
+developer directory — Xcode, or the Command Line Tools for macOS and Mac Catalyst binaries. The
+first run per SDK generates module interfaces through sourcekitd — slow once (UIKit takes about two
+minutes), cached after in `~/Library/Application Support/swift-type-indexing`. Without sourcekitd only
+API notes, Objective-C metadata and exported `GetTypeID` functions attribute names. A binary whose SDK
+is not installed warns and prints `__C.` unresolved. `--supplementary-apinotes` only does anything
+alongside it.
+
+**A private CF type is attributed to the image exporting its `GetTypeID`.** No SDK header declares
+`CGSVGDocumentRef`, but CoreSVG exports `CGSVGDocumentGetTypeID`, so SwiftUICore's reference prints
+as `CoreSVG.CGSVGDocument`. Only the binary itself and its direct dependencies are read: a type whose
+function lives in a re-exported sub-framework (LaunchServices under CoreServices) or a transitive
+dependency keeps the bare Swift name. The export only says where a type lives: a name is attributed
+this way only when the binary's own metadata shows it is a CF class (a C-imported class descriptor
+promoted from a typedef), so a reference with no such descriptor stays `__C.CGSVGDocumentRef`, and a
+bridged type nobody exports a `GetTypeID` for keeps its bare name.
+
+**Swift names come first, with or without the SDK.** A C type has two names: its descriptor carries the one Swift code uses, every mangled reference the C one. `interface` prints the Swift one everywhere — declaration, member types, extension headers — when the binary's own descriptor gives it (`AnyWeakAttribute` for `AGWeakAttribute`, `CGColor` for `CGColorRef`), with no module when nothing resolves it and under its module when this flag does. A descriptor with no separate C name says the two names are one, so such a type prints bare too (`AGDescriptionOption`, not `__C.AGDescriptionOption`). `__C.` stays in two cases. The binary has no descriptor for the type, because it passes the type around but never needs its metadata (`__C.AGValueOptions`): nothing in the binary says what Swift calls it, and the image that does carry its descriptor may be one that links this binary, not one it links. Or the descriptor's name may be only the leaf of a member import (`__C.AGTreeValue`, whose descriptor says `TreeValue`; see section 9). `--c-imported-type-name-spelling c-name` prints every C-imported type as the binary mangles it (`struct AGWeakAttribute`, `__C.AGWeakAttribute`) and makes this flag do nothing.
+
+**`interface`'s expanded field-offset comments spell their types the way the declarations do**: the rows under `var base: AnyWeakAttribute` read `identifier (AnyAttribute)`, follow `--c-imported-type-name-spelling`, `--module-selectors` (`Swift::UInt32`) and `--existential-any`, use `?` / `[…]` sugar, and print a private type without its discriminator, as its declaration does. `dump`'s rows keep the plain demangled spelling (`__C.AGAttribute`, `Swift.UInt32`, `(Foo in _ABC…)`), so the two commands' comments differ for the same field. A row whose type comes from a dependency image is spelled with the root binary's descriptors only, so it can keep `__C.` where that dependency's own interface prints a bare name.
+
+**`--resolve-moved-type-modules` is the Swift-type counterpart, and independent of it.** When the
+SDK moves a Swift type to another module it marks the declaration `@_originallyDefinedIn`, and the
+compiler keeps mangling the type — and every type nested in it — under the old module, so the binary
+only ever says `CoreGraphics.CGFloat` and `SwiftUI.View`. This flag prints them as the SDK declares
+them, `CoreFoundation.CGFloat` and `SwiftUICore.View`, references, module selectors and extension
+headers alike. It reads the SDK's textual `.swiftinterface` files (about two seconds, no sourcekitd),
+and only rewrites a type the binary's own SDK (`LC_BUILD_VERSION`'s `sdk`) already had moved: the
+macOS 14 SwiftUI keeps `SwiftUI.View`, since `View` moved in macOS 15. Off by default, because the
+result depends on the SDK installed on the machine. Both spellings compile — the old module
+re-exports the new one — so the `import` lines are left as they are.
+
+`objc interface --mark-sdk-swift-names` reads the same SDK's API notes for an Objective-C header:
+the class's or protocol's `NS_SWIFT_NAME(...)` / `NS_REFINED_FOR_SWIFT` on a line above
+`@interface`, a member's before its `;`. API notes only, about two seconds, no sourcekitd.
 
 ## 9. Reading the output: things that look like bugs and are not
 
+- **A C type imported as a member keeps its C name** (`struct NSAttributedStringKey`,
+  `__C.NSAttributedStringKey`) unless `--resolve-c-module-names` spells it
+  (`Foundation.NSAttributedString.Key`): its descriptor stores only the leaf (`Key`), and nothing
+  in the binary names the type it belongs to. A top-level rename shaped the same way
+  (`NSDecimal` → `Decimal`) keeps its C name too.
 - **`// not exported`** is an export-trie fact, not an access-level claim. A missing entry
   means "not statically callable from outside this image", which is not the same as `internal`.
 - **`… is declared in Enabled.swift of module SwiftUICore`** above a SwiftUI declaration is not a
@@ -414,7 +469,12 @@ Attribution against a non-macOS binary is limited (it warns and degrades rather 
   protocol has no Swift conformance record. An extension in the class's own module is folded
   into the class there, so its conformances show in the header too, while
   `extension __C.NSView: M.P {}` is an extension of another module's class (its category).
-  Neither shows in `diff`, `evolution` or a snapshot.
+  Neither shows in `diff`, `evolution` or a snapshot. An image no Swift code went into (its
+  `objc_image_info` carries no Swift version, as in every framework from before Swift) prints
+  no such extension. In an image with Swift, the categories its Objective-C code declares
+  print the same way: the linker merges the categories of one class, so
+  `extension __C.NSString: __C.NSPasteboardWriting, …` from AppKit can list protocols the
+  Objective-C headers adopt. Check a header before reading one as Swift's.
 - **`@objc(Name)` above a class** is the name the Objective-C runtime knows it by, and matters
   even when it equals the Swift name (`@objc(NSScrollPocket) class NSScrollPocket`): without it
   the runtime name would be the `_TtC…` mangling. That is also the class name `objc` headers

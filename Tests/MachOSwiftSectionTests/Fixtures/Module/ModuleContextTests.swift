@@ -11,12 +11,8 @@ import SwiftSectionFixtureSupport
 /// `ModuleContext` only carries `descriptor` and `name`; `name` is a
 /// stable string literal we embed in the baseline.
 @Suite
-final class ModuleContextTests: MachOSwiftSectionFixtureTests, FixtureSuite, @unchecked Sendable {
-    static let testedTypeName = "ModuleContext"
-    static var registeredTestMethodNames: Set<String> {
-        ModuleContextBaseline.registeredTestMethodNames
-    }
-
+@FixtureSuite
+final class ModuleContextTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
     /// Helper: instantiate the `ModuleContext` wrapper for the
     /// `SymbolTestsCore` module against both readers.
     private func loadSymbolTestsCoreContexts() throws -> (file: ModuleContext, image: ModuleContext) {
@@ -54,19 +50,13 @@ final class ModuleContextTests: MachOSwiftSectionFixtureTests, FixtureSuite, @un
 
     @Test func descriptor() async throws {
         let contexts = try loadSymbolTestsCoreContexts()
-        let descriptorOffsets = try acrossAllReaders(
-            file: { contexts.file.descriptor.offset },
-            image: { contexts.image.descriptor.offset }
-        )
+        let descriptorOffsets = try acrossAllReaders(contexts.file, contexts.image) { $0.descriptor.offset }
         #expect(descriptorOffsets == ModuleContextBaseline.symbolTestsCore.descriptorOffset)
     }
 
     @Test func name() async throws {
         let contexts = try loadSymbolTestsCoreContexts()
-        let result = try acrossAllReaders(
-            file: { contexts.file.name },
-            image: { contexts.image.name }
-        )
+        let result = try acrossAllReaders(contexts.file, contexts.image) { $0.name }
         #expect(result == ModuleContextBaseline.symbolTestsCore.name)
     }
 }

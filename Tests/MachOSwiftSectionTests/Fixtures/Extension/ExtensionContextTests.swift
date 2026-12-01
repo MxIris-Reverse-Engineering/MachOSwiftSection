@@ -13,12 +13,8 @@ import SwiftSectionFixtureSupport
 /// `__swift5_types`/`__swift5_types2` records. The optional `genericContext`
 /// and `extendedContextMangledName` ivars use the presence-flag pattern.
 @Suite
-final class ExtensionContextTests: MachOSwiftSectionFixtureTests, FixtureSuite, @unchecked Sendable {
-    static let testedTypeName = "ExtensionContext"
-    static var registeredTestMethodNames: Set<String> {
-        ExtensionContextBaseline.registeredTestMethodNames
-    }
-
+@FixtureSuite
+final class ExtensionContextTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
     /// Helper: instantiate the `ExtensionContext` wrapper for the
     /// fixture's first extension descriptor against both readers.
     private func loadFirstExtensionContexts() throws -> (file: ExtensionContext, image: ExtensionContext) {
@@ -54,28 +50,19 @@ final class ExtensionContextTests: MachOSwiftSectionFixtureTests, FixtureSuite, 
 
     @Test func descriptor() async throws {
         let contexts = try loadFirstExtensionContexts()
-        let descriptorOffsets = try acrossAllReaders(
-            file: { contexts.file.descriptor.offset },
-            image: { contexts.image.descriptor.offset }
-        )
+        let descriptorOffsets = try acrossAllReaders(contexts.file, contexts.image) { $0.descriptor.offset }
         #expect(descriptorOffsets == ExtensionContextBaseline.firstExtension.descriptorOffset)
     }
 
     @Test func genericContext() async throws {
         let contexts = try loadFirstExtensionContexts()
-        let presence = try acrossAllReaders(
-            file: { contexts.file.genericContext != nil },
-            image: { contexts.image.genericContext != nil }
-        )
+        let presence = try acrossAllReaders(contexts.file, contexts.image) { $0.genericContext != nil }
         #expect(presence == ExtensionContextBaseline.firstExtension.hasGenericContext)
     }
 
     @Test func extendedContextMangledName() async throws {
         let contexts = try loadFirstExtensionContexts()
-        let presence = try acrossAllReaders(
-            file: { contexts.file.extendedContextMangledName != nil },
-            image: { contexts.image.extendedContextMangledName != nil }
-        )
+        let presence = try acrossAllReaders(contexts.file, contexts.image) { $0.extendedContextMangledName != nil }
         #expect(presence == ExtensionContextBaseline.firstExtension.hasExtendedContextMangledName)
     }
 }

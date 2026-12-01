@@ -33,7 +33,7 @@ Add the package to your `Package.swift`:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/MxIris-Reverse-Engineering/MachOSwiftSection", from: "0.25.0"),
+    .package(url: "https://github.com/MxIris-Reverse-Engineering/MachOSwiftSection", from: "0.28.0"),
 ],
 targets: [
     .target(
@@ -73,7 +73,7 @@ Since 0.25.0 the Mach-O layer underneath — `MachOBase`, `MachOFoundation`, `Ma
 | `SwiftThunkAnalysis` | Reads a type stored behind a metadata accessor thunk (availability-conditional opaque types, noncopyable fields) by evaluating its ARM64 code instead of running it, and ties a class's ObjC method table to its Swift members. |
 | `CrossReferenceAnalysis` | What each function of a loaded arm64 image calls and references — functions, Objective-C classes, Swift types — read from its machine code. `MachOImage` only. |
 | `SwiftSpecialization` | Runtime specialization of generic types (`GenericSpecializer`). |
-| `TypeIndexing` | Attributes `__C` types to their real module (`__C.NSString` → `Foundation.NSString`) through SDK module interfaces and APINotes. macOS only. |
+| `SwiftTypeNameResolution` | Resolves `__C` types to their real module and Swift name (`__C.NSString` → `Foundation.NSString`, `__C.UICellConfigurationState` → `UIKit.__UICellConfigurationState`) through [swift-type-indexing](https://github.com/MxIris-Reverse-Engineering/swift-type-indexing), which reads the SDK's module interfaces and API notes. macOS only. |
 
 **Declarations and output**
 
@@ -450,6 +450,17 @@ swift-section interface --resolve-c-module-names /path/to/binary
 # Frameworks with no SDK module (AttributeGraph, …) take user-provided APINotes
 swift-section interface --resolve-c-module-names --supplementary-apinotes AttributeGraph.apinotes /path/to/binary
 
+# A Swift type the SDK moved to another module (@_originallyDefinedIn) mangles under its old one;
+# print it as the SDK declares it (`CoreGraphics.CGFloat` → `CoreFoundation.CGFloat`, and for a
+# binary built with the macOS 15 SDK or later `SwiftUI.View` → `SwiftUICore.View`).
+# macOS only; reads the SDK's .swiftinterface files, no sourcekitd.
+swift-section interface --resolve-moved-type-modules /path/to/binary
+
+# A C type the binary's own descriptors rename prints under its Swift name everywhere —
+# declaration, member types, extension headers (`AnyWeakAttribute`, not `__C.AGWeakAttribute`).
+# c-name prints every C-imported type as the binary mangles it instead.
+swift-section interface --c-imported-type-name-spelling c-name /path/to/binary
+
 # Experimental: spell opaque result types (`some View`) from their opaque type
 # descriptors; complex return types may fail to parse
 swift-section interface --parse-opaque-return-type /path/to/binary
@@ -742,7 +753,7 @@ superclass chain, why pure-Swift classes' ivar records do not line up, and the r
 
 #### refs - Find Cross References
 
-Who sends a selector, calls a function, or references a class, an instance variable or a string — across every image of a dyld shared cache (an archived one, another device's, or the running system's, read from its files) or across a set of Mach-O files read together, such as an app's executable and its frameworks. No disassembler and no process: the code is read from the files, through image stubs, the stub islands between a cache's images, and the selector and GOT stubs macOS 27 shares across a cache. Only the images that can reference the subject are scanned — the ones whose selector references, imports or linkage allow it.
+Who sends a selector, calls a function or takes its address, or references a class, an instance variable, a string or a Swift type — across every image of a dyld shared cache (an archived one, another device's, or the running system's, read from its files) or across a set of Mach-O files read together, such as an app's executable and its frameworks. No disassembler and no process: the code is read from the files, through image stubs, the stub islands between a cache's images, and the selector and GOT stubs macOS 27 shares across a cache. Only the images that can reference the subject are scanned — the ones whose selector references, imports or linkage allow it.
 
 ```bash
 # Every send of a selector across a whole cache
@@ -758,6 +769,10 @@ swift-section refs --symbol _objc_autoreleasePoolPush --uses-system-dyld-shared-
 
 # What one function references, in instruction order
 swift-section refs --function 0x18a403858 --callees --uses-system-dyld-shared-cache
+
+# Every reference to a Swift type, by its mangling or a $s…Mn / $s…Ma / $s…N symbol of it;
+# --type-image names the image of a type no image of a cache exports
+swift-section refs --type 7SwiftUI4TextV --uses-system-dyld-shared-cache --in-image SwiftUICore
 
 # An app's files; a fat file needs --architecture, as everywhere
 swift-section refs --string NSWindowDidBecomeKeyNotification \

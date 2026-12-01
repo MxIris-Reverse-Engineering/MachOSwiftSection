@@ -29,8 +29,10 @@ CI 上可复现性是唯一判据：
 ## 路径锚定——fixture 二进制怎么被找到（易踩坑）
 
 `MachOFileName.SymbolTestsCore` 存的是相对路径
-`../../Tests/Projects/SymbolTests/DerivedData/...`，**不是**对 CWD 解析，而是对
-`Sources/TestSupport/SwiftSectionFixtureSupport/Extensions.swift` 的 `#filePath` 解析——`../../` 爬回仓库根再下行。
+`../../../Tests/Projects/SymbolTests/DerivedData/...`，**不是**对 CWD 解析，而是对
+`Sources/TestSupport/SwiftSectionFixtureSupport/MachOFileName+SymbolTests.swift` 的 `#filePath` 解析——`../../../` 爬回仓库根再下行。
+`MachOFileName` 本身自 2026-11-21 起是 MachOKitExtensions 的类型（`MachOFixtureSupport`），它不知道别的包的源码在哪，
+所以锚点由本包在 extension 里传进去（`MachOFileName(path:relativeTo:)`）。
 而构建端 `xcodebuild -derivedDataPath Tests/Projects/SymbolTests/DerivedData` 是对
 `xcodebuild` 自己的 CWD 解析。两者对齐**当且仅当**构建从仓库根发起——任何从子目录跑
 `xcodebuild` 的 CI 步骤都会悄悄打破对齐。CI 还遇到过第三种形态：runner 上 `xcodebuild`
@@ -71,6 +73,17 @@ workflow 里的 "Normalize SymbolTestsCore fixture path" 步骤用符号链接�
 后续 2026-05-05 批又为 sentinel 消化加了 default-override table、resilient class、
 ObjC class wrapper、canonical specialized metadata、foreign types、value generics 等形态
 （见下文 ABI 覆盖层）。
+
+### 测试支持的通用部分在 MachOKitExtensions（2026-11-21）
+
+与 Swift 无关的测试支持搬到了 MachOKitExtensions 3.2.0 的两个 product，本包的 `SwiftSectionFixtureSupport` / `SwiftSectionTestingSupport` re-export 它们（提案 [0104-shared-macho-testing-support](../Evolutions/0104-shared-macho-testing-support.md)，契约见 MachOKitExtensions 的 `Documentations/Internal/TestingSupport.md`）：
+
+- **夹具基类**：`MachOSwiftSectionFixtureTests` 是 MachOKitExtensions `MachOFixtureTests` 的子类，只说明夹具是 SymbolTestsCore（`fixtureFileName` / `fixtureImageName`），读取器、上下文和跨读取器写法都来自基类；读不到夹具时仍抛带重编说明的 `FixtureLoadError`。
+- **跨读取器写法**：两边只差被测对象时用成对传入、单个闭包的重载（`acrossAllReaders(file, image) { … }`、`acrossAllContexts(file, image) { subject, context in … }`）；带 `inProcess:` 或两边确有不同时才写三个闭包。
+- **现场编译**：用 `FixtureCompiler`（同一份请求每个进程只编一次，产物放在进程退出时删掉的临时目录，install name 是 `@rpath/lib<名字>.dylib`），保留原来的源文件名——private 判别符由文件名哈希得出。产物是共享缓存，要改写（`CompiledFixture.load` 的 `rewrite`）就先复制一份。还有约 25 处要的能力它没有（模块名与产物名不同、`-emit-module` 等额外输出、编完再 strip），仍手写，列在提案的后续项里。
+- **选 slice**：`HostSlice` 按本进程的 CPU 挑，故意读别的架构的测试照旧手写。
+- **本机 cache**：只读的测试经 `FullDyldCache.cachedHost` 共用一份打开，要新实例的写明原因。
+- **静默输出**：`.print()` 改由运行时环境变量 `MACHO_TESTING_SILENT=1` 控制；CI 与 Tuist 的测试 scheme 都设了它，`SILENT_TEST` 编译条件仍留给本包自己的 target。
 
 ### 现场编译的 fixture 为什么都带一个 class（2026-08-26 至 2026-09-26）
 
@@ -116,6 +129,18 @@ fixture.framework (SymbolTestsCore)
 - **重载合并**：同名方法的 `(in: MachO)` / `(in: Context)` / `()` InProcess 三家重载共享一个
   `MethodKey`，在单个 `@Test` 内一并验证；覆盖守护按 `(typeName, memberName)` 比对不区分重载。
 - baseline 头部记录 toolchain 版本 + 生成日期；`--suite <Name>` 支持局部重生成以缩小 review 面。
+
+### 套件头由 `@FixtureSuite` 生成（2026-11-20）
+
+夹具套件开头原本要手抄三样东西：遵循 `FixtureSuite`、`static let testedTypeName = "X"`、返回
+`XBaseline.registeredTestMethodNames` 的 `registeredTestMethodNames`。171 个套件里 170 个照这个形状写，
+被测类型名抄错一个字母，覆盖率守护就静默地对不上源码里的类型。现在由 attached 宏 `@FixtureSuite`
+（声明在 `SwiftSectionTestingSupport`，实现在只给测试用的宏 target `SwiftSectionTestingMacros`）生成：
+被测类型名默认取类名去掉 `Tests`，baseline 默认取同一个词干加 `Baseline`，不同时用字面量写明
+（`OpaqueTypeFixtureTests`、`EnumFunctionsTests`、`TupleTypeMetadataElementTests`、`GenericContextTests`、
+`GenericRequirementContentTests` 五处）。`SuiteBehaviorScanner` 按源码读被测类型名，所以同时认宏的参数与
+类名词干。`CoroFunctionPointerTests` 自己编夹具、没有 baseline，注册名单是字面量，保持手写。
+提案：[0100-fixture-suite-macro](../Evolutions/0100-fixture-suite-macro.md)。
 
 ### 信任危机与 sentinel 收紧（2026-05-05）
 
@@ -188,6 +213,19 @@ GitHub 的 `macos-26` runner 是 3 核、7 GB 内存。Swift Concurrency 的 coo
 - **job 级 `timeout-minutes: 45`**：健康的 job 是 8–26 分钟。以前没有设，卡住的 run 要挂满 GitHub 默认的 360 分钟。
 
 **排查这类卡住的办法**：`swift test` 的控制台输出是分块缓冲后才进日志的，只看日志分不清是哪个测试卡住。当时用的诊断 workflow 在 PR #128 的提交 `e473b89d` 里，可以照搬：测试放后台跑并打开 `--event-stream-output-path`（每个事件单独写一行），超过 12 分钟就列出「已开始但没结束」的测试、内存状态，并对 `swiftpm-testing-helper` 做 `sample`（它带 `get-task-allow`，不需要 sudo）。
+
+## 整份 cache 扫描共用一份并发名额（2026-11-21）
+
+`CrossReferenceAnalysisTests` 里有几处测试要把整份 dyld shared cache 的上千个镜像各扫一遍：调用者、Swift 类型、ObjC 类三种预筛的抽样复查，以及找 `__text` 之外的函数起点。它们原先各自用 `DispatchQueue.concurrentPerform` 按镜像数开满并发。Debug 构建下扫一遍要好几分钟，测试期间整台机器被占满：2026-11-21 在 28 核的 Ultra 上，xctest 持续占 2300% 以上的 CPU，这一个 target 跑了 14 分钟。
+
+**规则**：这个 target 里并行扫描很多镜像，一律走 `ImageScanConcurrency.concurrentPerform(iterations:execute:)`，不直接调 `DispatchQueue.concurrentPerform`。
+
+- **名额是 `max(2, 核心数 / 2)`，全进程共用**：Swift Testing 会并行跑几个套件，每次调用各自限宽的话加起来又是满核。`ImageScanConcurrencyTests.twoCallsAtOnceShareTheBudget` 钉住这一点：只按调用限宽、不共用名额的实现会让它失败。
+- **每次调用最多起「名额」个工作者**，各自从共享游标领下一个下标、扫之前取一个名额。只靠信号量的话，`concurrentPerform` 仍按核心数起线程，多出来的线程全阻塞在等名额上。
+- **不会卡住 cooperative thread**：名额只在扫一个镜像期间持有，扫描是同步的 CPU 工作、不等任何线程池，所以调用线程是 cooperative thread 也总能等到名额，不违反上一节的规则。**闭包里不能再调它**：嵌套调用在外层占着名额时再去等名额，名额全被这样占住就再也放不出来。
+- **`ParallelScanSourceTests` 拦下新的直接调用**：扫这个 target 的源码，名额之外出现 `DispatchQueue.concurrentPerform(` 就失败。例外只有 `ScanThroughputBenchmarkTests`：它要设 `CROSS_REFERENCE_BENCHMARK_OUTPUT` 才跑，量的就是全核吞吐。
+
+Debug 下扫描本身为什么慢、Tuist workspace 怎么处理，见 [TuistDevelopment.md](TuistDevelopment.md) 的「扫描模块在 Debug 下也开优化」一节；设计来历与测量数据见提案 [0103-cross-reference-test-scan-load](../Evolutions/0103-cross-reference-test-scan-load.md)。
 
 ## 相关文档
 

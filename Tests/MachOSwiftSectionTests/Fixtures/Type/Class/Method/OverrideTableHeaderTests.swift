@@ -10,12 +10,8 @@ import SwiftSectionFixtureSupport
 /// The Suite picks the override-table header from `Classes.SubclassTest`
 /// and asserts cross-reader equality on `offset` and `numEntries`.
 @Suite
-final class OverrideTableHeaderTests: MachOSwiftSectionFixtureTests, FixtureSuite, @unchecked Sendable {
-    static let testedTypeName = "OverrideTableHeader"
-    static var registeredTestMethodNames: Set<String> {
-        OverrideTableHeaderBaseline.registeredTestMethodNames
-    }
-
+@FixtureSuite
+final class OverrideTableHeaderTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
     private func loadSubclassOverrideHeaders() throws -> (file: OverrideTableHeader, image: OverrideTableHeader) {
         let fileDescriptor = try BaselineFixturePicker.class_SubclassTest(in: machOFile)
         let imageDescriptor = try BaselineFixturePicker.class_SubclassTest(in: machOImage)
@@ -28,19 +24,13 @@ final class OverrideTableHeaderTests: MachOSwiftSectionFixtureTests, FixtureSuit
 
     @Test func offset() async throws {
         let headers = try loadSubclassOverrideHeaders()
-        let result = try acrossAllReaders(
-            file: { headers.file.offset },
-            image: { headers.image.offset }
-        )
+        let result = try acrossAllReaders(headers.file, headers.image) { $0.offset }
         #expect(result == OverrideTableHeaderBaseline.subclassTest.offset)
     }
 
     @Test func layout() async throws {
         let headers = try loadSubclassOverrideHeaders()
-        let numEntries = try acrossAllReaders(
-            file: { headers.file.layout.numEntries },
-            image: { headers.image.layout.numEntries }
-        )
+        let numEntries = try acrossAllReaders(headers.file, headers.image) { $0.layout.numEntries }
         #expect(numEntries == OverrideTableHeaderBaseline.subclassTest.layoutNumEntries)
     }
 }

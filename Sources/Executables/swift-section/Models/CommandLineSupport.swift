@@ -1,6 +1,7 @@
 import ArgumentParser
 import Foundation
 import SwiftSectionKit
+import SwiftPrinting
 
 // The library's enums, spelled on the command line by their raw values. The
 // library is in this package, so the conformances are not retroactive.
@@ -8,6 +9,29 @@ extension Architecture: ExpressibleByArgument {}
 extension DumpSection: ExpressibleByArgument {}
 extension TransformerModule: ExpressibleByArgument {}
 extension ObjCDeclarationKind: ExpressibleByArgument {}
+
+// Spelled in the command line's kebab case rather than by its raw value.
+extension CImportedTypeNameSpelling: ExpressibleByArgument {
+    public init?(argument: String) {
+        guard let spelling = Self.allCases.first(where: { $0.argumentValue == argument }) else { return nil }
+        self = spelling
+    }
+
+    public var defaultValueDescription: String {
+        argumentValue
+    }
+
+    public static var allValueStrings: [String] {
+        allCases.map(\.argumentValue)
+    }
+
+    private var argumentValue: String {
+        switch self {
+        case .swiftName: "swift-name"
+        case .cName: "c-name"
+        }
+    }
+}
 
 extension SwiftSectionEnvironment {
     /// What the command line stamps into headers and provenance.
@@ -100,6 +124,8 @@ enum CommandLineErrorTranslation {
             }
         case CrossReferenceRequestError.imageNotFound(let name):
             return ValidationError("No analyzed image is named '\(name)'; --in-image and --function-image take an image's path or its file name.")
+        case CrossReferenceRequestError.swiftTypeNeedsImage(let mangling):
+            return ValidationError("No image of the dyld shared cache exports a descriptor of '\(mangling)': name the image that defines it with --type-image.")
         case CrossReferenceRequestError.ambiguousFunction(let address, let imagePaths):
             return ValidationError("Several files hold a function at 0x\(String(address, radix: 16)): \(imagePaths.joined(separator: ", ")). Name its image with --function-image.")
         case SnapshotSourceError.binaryRequired(let snapshotPath):

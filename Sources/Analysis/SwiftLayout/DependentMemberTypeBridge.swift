@@ -31,7 +31,7 @@ extension StaticTypeLayoutResolver {
         if unwrappedBase.kind == .dependentGenericParamType || unwrappedBase.kind == .dependentMemberType {
             throw LayoutResolutionError.unknown(.genericParameterUnsubstituted)
         }
-        guard let conformingName = NodeTypeNaming.nominalQualifiedName(of: baseTypeNode) else {
+        guard let conformingName = LayoutTypeNaming.nominalQualifiedName(of: baseTypeNode) else {
             throw LayoutResolutionError.unknown(.demangleFailure)
         }
 
@@ -40,7 +40,7 @@ extension StaticTypeLayoutResolver {
         guard
             let associatedTypeName = associatedTypeReference.firstChild?.text,
             let protocolReferenceNode = associatedTypeReference.children.at(1),
-            let protocolName = NodeTypeNaming.protocolQualifiedName(of: protocolReferenceNode)
+            let protocolName = LayoutTypeNaming.protocolQualifiedName(of: protocolReferenceNode)
         else {
             throw LayoutResolutionError.unknown(.demangleFailure)
         }
@@ -68,6 +68,11 @@ extension StaticTypeLayoutResolver {
         // from the concrete base instantiation before resolving.
         let baseEnvironment = GenericArgumentEnvironment.make(forInstantiatedTypeNode: baseTypeNode)
         let substitutedWitnessNode = baseEnvironment.substituting(in: witnessNode)
+        guard dependentMemberTypeDepth < Self.maximumDependentMemberTypeDepth else {
+            throw LayoutResolutionError.unknown(.cyclicLayout)
+        }
+        dependentMemberTypeDepth += 1
+        defer { dependentMemberTypeDepth -= 1 }
         return try layout(forTypeNode: substitutedWitnessNode, in: witness.image)
     }
 }

@@ -5,8 +5,11 @@ import MachOFoundation
 import MachOSwiftSection
 import SwiftDeclarationRendering
 import SwiftDump
+import SwiftSectionFixtureSupport
 @_spi(Internals) import SwiftInspection
 import SwiftThunkAnalysis
+import Demangling
+import Semantic
 
 /// What the dump adds on top of the interface's spelling for an
 /// associated-type witness built from another module's opaque archetype
@@ -28,7 +31,7 @@ struct OpaqueWitnessDumpAnnotationTests {
         }()
     }
 
-    private struct FixtureCompilationError: Error, CustomStringConvertible {
+    private struct FixtureCompilationError: Swift.Error, CustomStringConvertible {
         let diagnostics: String
         var description: String { "opaque witness dump fixture compilation failed:\n\(diagnostics)" }
     }
@@ -38,7 +41,7 @@ struct OpaqueWitnessDumpAnnotationTests {
         let clientLibraryURL: URL
     }
 
-    private static let fixtureCompilationResult: Result<CompiledFixture, Error> = {
+    private static let fixtureCompilationResult: Result<CompiledFixture, any Swift.Error> = {
         Result {
             let workingDirectory = FileManager.default.temporaryDirectory
                 .appendingPathComponent("OpaqueWitnessDumpFixture-\(UUID().uuidString)")
@@ -127,12 +130,7 @@ struct OpaqueWitnessDumpAnnotationTests {
 
     private func loadClient() throws -> (client: MachOFile, corePath: String) {
         let fixture = try Self.fixtureCompilationResult.get()
-        switch try File.loadFromFile(url: fixture.clientLibraryURL) {
-        case .machO(let machOFile):
-            return (machOFile, fixture.coreLibraryURL.path)
-        case .fat(let fatFile):
-            return (try #require(try fatFile.machOFiles().first { $0.header.cpuType == .arm64 }), fixture.coreLibraryURL.path)
-        }
+        return (try HostSlice.machOFile(at: fixture.clientLibraryURL), fixture.coreLibraryURL.path)
     }
 
     /// The dump of every conformance in the client, keyed by

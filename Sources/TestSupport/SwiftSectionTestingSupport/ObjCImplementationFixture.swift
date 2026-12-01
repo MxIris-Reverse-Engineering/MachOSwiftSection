@@ -43,6 +43,10 @@ import Testing
 /// recognition's first version accepted only the `identifier` shape and left
 /// both untyped even with every symbol present.
 ///
+/// `AdaptiveTransitionWidget` (evolution proposal `objc-ivar-type-recovery`)
+/// has one stored property per ivar encoding shape, all internal, so the
+/// stripped variants keep only the Objective-C side of each.
+///
 /// Five link/strip variants exercise the evidence tiers and the bind formats:
 /// - `.full`: every symbol present — accessor, field-offset globals, `To`
 ///   thunks at the class's own IMPs.
@@ -135,6 +139,31 @@ package enum ObjCImplementationFixture {
     @property (nonatomic, strong) PresentationSettings *settings NS_REFINED_FOR_SWIFT;
     - (BOOL)isHostingSceneLayer:(FXSceneLayer *)sceneLayer NS_SWIFT_NAME(isHosting(sceneLayer:));
     - (void)activate;
+    @end
+
+    // Shaped after UIKitCore's `_UISplitViewControllerAdaptiveLayoutTransition`
+    // on macOS 27.2 (evolution proposal `objc-ivar-type-recovery`): with its
+    // field-offset symbols stripped, only the ivar encodings and the
+    // Objective-C properties say what its stored properties' types are.
+    @protocol AdaptiveLayout <NSObject>
+    @end
+
+    @interface AdaptiveTransitionWidget : NSObject
+    @property (nonatomic, strong) NSObject *containerView;
+    @property (nonatomic, strong) NSMutableString *buffer;
+    @property (nonatomic, strong) id<AdaptiveLayout> previousLayout;
+    @property (nonatomic, readonly) NSString *identifier;
+    @property (nonatomic, weak, nullable) NSObject *observer;
+    @property (nonatomic) BOOL isAnimated;
+    @property (nonatomic) CGFloat interactiveProgress;
+    @property (nonatomic) NSInteger stepCount;
+    @property (nonatomic, readonly) NSInteger revision;
+    @property (nonatomic) NSRange selectedRange;
+    @property (nonatomic, copy) NSArray<NSString *> *names;
+    @property (nonatomic, strong) id payload;
+    @property (nonatomic, unsafe_unretained) NSObject *unretainedObserver;
+    @property (nonatomic, readonly, unsafe_unretained) NSString *unretainedOwner;
+    - (void)begin;
     @end
 
     NS_ASSUME_NONNULL_END
@@ -343,6 +372,49 @@ package enum ObjCImplementationFixture {
             priority += 1
         }
     }
+
+    // Shaped after UIKitCore's `_UISplitViewControllerAdaptiveLayoutTransition`
+    // (evolution proposal `objc-ivar-type-recovery`). Internal members, so
+    // `strip -x` takes every field-offset symbol and accessor: one ivar per
+    // encoding shape — a class, a class Swift does not bridge, a protocol
+    // existential, `B`, `d`, `q`, a structure — the bridged ones the ivar
+    // marks `?` (`String`, `[String]`, `Any`), a `weak` one, a `let` behind a
+    // `readonly` property, and a Swift-only one with no encoding at all.
+    final class StandInAdaptiveLayout: NSObject, AdaptiveLayout {}
+
+    // What the `unowned(unsafe)` properties point at, kept alive.
+    let adaptiveTransitionSharedObserver = NSObject()
+    let adaptiveTransitionSharedOwner = NSString(string: "owner")
+
+    @objc @implementation extension AdaptiveTransitionWidget {
+        var containerView: NSObject = NSObject()
+        var buffer: NSMutableString = NSMutableString()
+        var previousLayout: any AdaptiveLayout = StandInAdaptiveLayout()
+        let identifier: String = "transition"
+        weak var observer: NSObject?
+        var isAnimated: Bool = false
+        // The header's `CGFloat` imports as `Double` into this fixture.
+        var interactiveProgress: Double = 0
+        var stepCount: Int = 0
+        let revision: Int = 1
+        var selectedRange: NSRange = NSRange(location: 0, length: 0)
+        var names: [String] = []
+        var payload: Any = NSNull()
+        final var transitionAnimations: [() -> Void] = []
+        // The header's `unsafe_unretained` imports as `unowned(unsafe)`,
+        // the only `unowned` an `@implementation` body may declare. The
+        // compiler marks its storage `?` and its property `W` — as for
+        // `weak` — or, read-only, nothing but `R`, as for a bridged `let`
+        // (2026-11-29 codebase audit, finding 2).
+        unowned(unsafe) var unretainedObserver: NSObject = adaptiveTransitionSharedObserver
+        unowned(unsafe) let unretainedOwner: NSString = adaptiveTransitionSharedOwner
+
+        func begin() {
+            isAnimated = true
+            stepCount += names.count
+            transitionAnimations.append {}
+        }
+    }
     """
 
     package struct CompilationError: Swift.Error, CustomStringConvertible {
@@ -369,7 +441,7 @@ package enum ObjCImplementationFixture {
     }
 
     /// Compiled once per process; every variant shares one working directory.
-    private static let compilationResult: Result<CompiledLibraries, Swift.Error> = {
+    private static let compilationResult: Result<CompiledLibraries, any Swift.Error> = {
         Result {
             let workingDirectory = FileManager.default.temporaryDirectory
                 .appendingPathComponent("\(moduleName)-\(UUID().uuidString)")
@@ -440,7 +512,7 @@ package enum ObjCImplementationFixture {
         let standardErrorPipe = Pipe()
         process.standardError = standardErrorPipe
         try process.run()
-        // Drain BEFORE waitUntilExit — see LegacyDyldInfoBindTests.
+        // Drain BEFORE waitUntilExit, or a long diagnostic deadlocks both sides.
         let diagnosticsData = standardErrorPipe.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
         guard process.terminationStatus == 0 else {
@@ -470,12 +542,6 @@ package enum ObjCImplementationFixture {
 
     package static func machOFile(_ variant: Variant) throws -> MachOFile {
         let libraryURL = try libraryURL(variant)
-        switch try MachOKit.loadFromFile(url: libraryURL) {
-        case .machO(let machOFile):
-            return machOFile
-        case .fat(let fatFile):
-            let machOFile = try fatFile.machOFiles().first { $0.header.cpuType == .arm64 }
-            return try #require(machOFile, "fixture unexpectedly missing an arm64 slice")
-        }
+        return try HostSlice.machOFile(at: libraryURL)
     }
 }

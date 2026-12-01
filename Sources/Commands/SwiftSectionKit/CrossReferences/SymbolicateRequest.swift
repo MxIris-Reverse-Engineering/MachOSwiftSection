@@ -25,12 +25,20 @@ public struct SymbolicateRequest: Sendable, Equatable {
     @discardableResult
     public func run(output: some SwiftSectionOutput) async throws -> [AddressSymbolication] {
         let analyzer = try input.makeAnalyzer()
-        let imageIndex = try imageName.map { name -> Int in
-            // A name two images answer to — the macOS and the Mac Catalyst
-            // variant — means the first; their addresses are apart.
-            try analyzer.imageIndices(named: [name])[0]
+        // A name two images answer to — the macOS and the Mac Catalyst
+        // variant of a cache's framework — means whichever maps the address:
+        // their addresses are apart. Only when none does is it the first's.
+        let imageIndices = try imageName.map { try analyzer.imageIndices(named: [$0]) }
+        let symbolications = addresses.map { address -> AddressSymbolication in
+            guard let imageIndices else { return analyzer.symbolication(of: address, inImageAt: nil) }
+            var firstSymbolication: AddressSymbolication?
+            for imageIndex in imageIndices {
+                let symbolication = analyzer.symbolication(of: address, inImageAt: imageIndex)
+                if symbolication.meaning != .unmapped { return symbolication }
+                firstSymbolication = firstSymbolication ?? symbolication
+            }
+            return firstSymbolication ?? analyzer.symbolication(of: address, inImageAt: nil)
         }
-        let symbolications = addresses.map { analyzer.symbolication(of: $0, inImageAt: imageIndex) }
         let naming = CrossReferenceTargetNaming(analyzer: analyzer)
         switch format {
         case .text:

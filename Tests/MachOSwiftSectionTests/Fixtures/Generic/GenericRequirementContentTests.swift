@@ -21,12 +21,8 @@ import SwiftSectionFixtureSupport
 /// `InvertibleProtocolRequirementTest<Element: ~Copyable>: ~Copyable`
 /// generic struct, which surfaces a `.invertedProtocols` requirement.
 @Suite
-final class GenericRequirementContentTests: MachOSwiftSectionFixtureTests, FixtureSuite, @unchecked Sendable {
-    static let testedTypeName = "InvertedProtocols"
-    static var registeredTestMethodNames: Set<String> {
-        GenericRequirementContentBaseline.registeredTestMethodNames
-    }
-
+@FixtureSuite(testedTypeName: "InvertedProtocols")
+final class GenericRequirementContentTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
     private func loadInvertedProtocols() throws -> (file: GenericRequirementContent.InvertedProtocols, image: GenericRequirementContent.InvertedProtocols) {
         let fileDescriptor = try BaselineFixturePicker.struct_InvertibleProtocolRequirementTest(in: machOFile)
         let imageDescriptor = try BaselineFixturePicker.struct_InvertibleProtocolRequirementTest(in: machOImage)
@@ -51,19 +47,13 @@ final class GenericRequirementContentTests: MachOSwiftSectionFixtureTests, Fixtu
 
     @Test func genericParamIndex() async throws {
         let payloads = try loadInvertedProtocols()
-        let result = try acrossAllReaders(
-            file: { payloads.file.genericParamIndex },
-            image: { payloads.image.genericParamIndex }
-        )
+        let result = try acrossAllReaders(payloads.file, payloads.image) { $0.genericParamIndex }
         #expect(result == GenericRequirementContentBaseline.invertibleProtocolRequirement.genericParamIndex)
     }
 
     @Test func protocols() async throws {
         let payloads = try loadInvertedProtocols()
-        let result = try acrossAllReaders(
-            file: { payloads.file.protocols.rawValue },
-            image: { payloads.image.protocols.rawValue }
-        )
+        let result = try acrossAllReaders(payloads.file, payloads.image) { $0.protocols.rawValue }
         #expect(result == GenericRequirementContentBaseline.invertibleProtocolRequirement.protocolsRawValue)
     }
 }

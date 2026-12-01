@@ -3,6 +3,8 @@ import MemberwiseInit
 import Semantic
 import SwiftDeclarationRendering
 import MachOSwiftSection
+import OutputTransformer
+import ObjCOutputTransformer
 
 public enum SwiftDeclarationMemberSortOrder: Hashable, Codable, Sendable, CaseIterable {
     /// Group members by category: allocators, variables, functions, subscripts, then static members.
@@ -127,6 +129,26 @@ public struct SwiftDeclarationPrintConfiguration: Equatable, Sendable {
     /// `Swift.Collection` for `any Collection`, which the compiler warns must
     /// be written `any Collection`.
     public var usesExistentialAny: Bool = true
+
+    /// How the types a mangling places in `__C` / `__C_Synthesized` are
+    /// spelled — declarations, member types and extension headers alike
+    /// (evolution proposal `c-imported-type-name-spelling`).
+    ///
+    /// `.swiftName` by default: a type the image's own descriptors rename
+    /// prints under its Swift name (`AnyWeakAttribute`), under the module a
+    /// registered resolver finds for it when one does. `.cName` prints every
+    /// one as the mangling spells it (`__C.AGWeakAttribute`) and asks no
+    /// resolver.
+    public var cImportedTypeNameSpelling: CImportedTypeNameSpelling = .swiftName
+
+    /// Mark the declared name of every C-imported type whose Swift and C names
+    /// differ with a ``AnnotationRegion/Kind/cImportedTypeName(_:)`` region
+    /// carrying both, so a host can say what the type's other name is.
+    ///
+    /// `FrozenSemanticString.separatingAnnotationRegions()` of the frozen
+    /// print gives exactly the string printed with this off. Off by default,
+    /// and off the output is unchanged byte for byte.
+    public var marksCImportedTypeNames: Bool = false
 
     /// Print what an attached macro the type was declared with generated, as
     /// the binary has it, instead of the macro attribute and the
@@ -276,6 +298,18 @@ public struct SwiftDeclarationPrintConfiguration: Equatable, Sendable {
     public var typeLayoutTransformer: TypeLayoutTransformer? = nil
     public var enumLayoutTransformer: EnumLayoutTransformer? = nil
     public var enumLayoutCaseTransformer: EnumLayoutCaseTransformer? = nil
+
+    /// Spellings for the C primitive types an Objective-C type encoding names
+    /// (`.double: "CGFloat"`), used where the interface prints a type it read
+    /// off the Objective-C side: an `@objc @implementation` stored property
+    /// recovered from its ivar (evolution proposal `objc-ivar-type-recovery`).
+    /// A replacement stands in for the whole type, as `Transformer.CType` does
+    /// in an Objective-C header, but only for the property's type itself, not
+    /// for a pointee or an element; it prints as written, so give the name
+    /// Swift code writes (`CGFloat`), no module. An empty spelling is no
+    /// replacement. Empty by default, which prints the type the importer
+    /// gives (`Swift.Double`).
+    public var cTypeReplacements: [Transformer.CType.Pattern: String] = [:]
 }
 
 // MARK: - Visibility Options

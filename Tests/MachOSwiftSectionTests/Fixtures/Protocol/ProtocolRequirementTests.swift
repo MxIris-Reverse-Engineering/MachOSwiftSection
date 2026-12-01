@@ -18,12 +18,8 @@ import SwiftSectionFixtureSupport
 /// `ProtocolBaseRequirement` (the second struct in the same file) gets
 /// its own Suite (`ProtocolBaseRequirementTests`).
 @Suite
-final class ProtocolRequirementTests: MachOSwiftSectionFixtureTests, FixtureSuite, @unchecked Sendable {
-    static let testedTypeName = "ProtocolRequirement"
-    static var registeredTestMethodNames: Set<String> {
-        ProtocolRequirementBaseline.registeredTestMethodNames
-    }
-
+@FixtureSuite
+final class ProtocolRequirementTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
     private func loadFirstRequirements() throws -> (file: ProtocolRequirement, image: ProtocolRequirement) {
         let fileDescriptor = try BaselineFixturePicker.protocol_ProtocolWitnessTableTest(in: machOFile)
         let imageDescriptor = try BaselineFixturePicker.protocol_ProtocolWitnessTableTest(in: machOImage)
@@ -46,19 +42,13 @@ final class ProtocolRequirementTests: MachOSwiftSectionFixtureTests, FixtureSuit
 
     @Test func offset() async throws {
         let (file, image) = try loadFirstRequirements()
-        let result = try acrossAllReaders(
-            file: { file.offset },
-            image: { image.offset }
-        )
+        let result = try acrossAllReaders(file, image) { $0.offset }
         #expect(result == ProtocolRequirementBaseline.firstRequirement.offset)
     }
 
     @Test func layout() async throws {
         let (file, image) = try loadFirstRequirements()
-        let result = try acrossAllReaders(
-            file: { file.layout.flags.rawValue },
-            image: { image.layout.flags.rawValue }
-        )
+        let result = try acrossAllReaders(file, image) { $0.layout.flags.rawValue }
         #expect(result == ProtocolRequirementBaseline.firstRequirement.layoutFlagsRawValue)
     }
 
@@ -67,18 +57,12 @@ final class ProtocolRequirementTests: MachOSwiftSectionFixtureTests, FixtureSuit
     /// real offset for a defaulted one — and identical across readers.
     @Test func defaultImplementationOffset() async throws {
         let (file, image) = try loadFirstRequirements()
-        let result = try acrossAllReaders(
-            file: { file.defaultImplementationOffset },
-            image: { image.defaultImplementationOffset }
-        )
+        let result = try acrossAllReaders(file, image) { $0.defaultImplementationOffset }
         #expect(result == nil)
         #expect(result == ProtocolRequirementBaseline.firstRequirement.defaultImplementationOffset)
 
         let (defaultedFile, defaultedImage) = try loadFirstDefaultedRequirements()
-        let defaultedResult = try acrossAllReaders(
-            file: { defaultedFile.defaultImplementationOffset },
-            image: { defaultedImage.defaultImplementationOffset }
-        )
+        let defaultedResult = try acrossAllReaders(defaultedFile, defaultedImage) { $0.defaultImplementationOffset }
         #expect(defaultedResult != nil)
         #expect(defaultedResult == ProtocolRequirementBaseline.firstDefaultedRequirement.defaultImplementationOffset)
         // The literal is the resolved target, never the pointer field's own

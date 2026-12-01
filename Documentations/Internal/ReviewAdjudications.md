@@ -1028,3 +1028,146 @@
 - **既往修复**：无。
 - **代码锚点**：`Sources/Executables/reader-benchmark/ReaderBenchmark.swift`；体检报告 [CodebaseAudit20261116](Reviews/CodebaseAudits/CodebaseAudit20261116.md)。
 - **复审条件**：它被并进 `swift-section`，或开始输出诊断与进度信息。
+
+---
+
+## A86 — C 导入类型的名字表在锁内 demangle（提案 `consistent-c-imported-type-spelling` 的审查，归入 A61 第一处）
+
+- **裁决**：锁不改（2026-11-26）。本分支只把被 import info 排除的条目挪到 demangle 之前判定。
+- **发现**：`SwiftDeclarationPrinter.cImportedTypeSwiftNames()`（`Sources/Output/SwiftPrinting/SwiftDeclarationPrinter.swift:129`）第一次用到时在 `@Mutex` 里建 `CImportedTypeSwiftNameTable`，每个收进表的描述符要 `SymbolicDemangler.demangleContext` 一次。本提案让没有 ABI 名的描述符也进表，持锁 demangle 的次数随之变多。
+- **复现 / 是否误报**：写法属实。结果不会错，只有「调用方在 512 KB 栈上、且另有线程在等这把锁」时多等；复现不出输出层面的问题。
+- **与 main 基线对比**：建表与锁来自提案 0106（`1e490500`，2026-11-24），main 上没有；本分支增加的是进表的条目数。
+- **为什么不修**：与 A61 第一处（打印器的另外两次一次性建表）同一种写法、同一个理由：建表只发生在打印入口里，入口已包 `LargeStackTaskExecution.run`，持锁期间不切线程。被相关实体、不可信改名排除的描述符现在先判定、不 demangle，持锁的工作只多出真正进表的那些。
+- **既往修复**：无。
+- **代码锚点**：`Sources/Output/SwiftPrinting/CImportedTypeSwiftNameTable.swift` 的 `init(typeContextDescriptors:in:)`。
+- **复审条件**：与 A61 相同；另外，有宿主在没包执行器的同步入口上第一次打印 C 导入类型。
+
+---
+
+## A87 — 同名 C 类型写裸名，会不会和同名的 Swift 类型混淆（提案 `consistent-c-imported-type-spelling` 的自审，**误报**）
+
+- **裁决**：不修（2026-11-26）。
+- **发现**：本镜像有描述符、Swift 名就是 C 名的 C 导入类型（`CMTime`、`CGRect`、`std` 这类 C++ 命名空间）现在写裸名；镜像里若另有同名的 Swift 类型，审查担心两者在声明、扩展头与布局注释里无法区分。
+- **复现 / 是否误报**：误报。Swift 类型的引用与扩展头一律带模块（`M.CMTime`、`M::CMTime`），C 类型现在是裸的 `CMTime`，两者照样分得开；声明行本来就不带模块，C 导入类型的声明在 0106 之前就是裸名。改了名的 C 类型（`AnyWeakAttribute`）从 0106 起就是这种写法。
+- **与 main 基线对比**：同名类型写裸名是本分支引入的；改名类型的同样写法来自 0106，main 上没有。
+- **为什么不修**：见上，没有实际的歧义。
+- **既往修复**：无。
+- **代码锚点**：`CImportedTypeSwiftNameTable.knownSwiftName(ofDescriptorNamed:importInfo:isDirectlyInImportedModule:)`。
+- **复审条件**：引用或扩展头里出现不带模块的 Swift 类型。
+
+---
+
+## A88 — interface 的布局注释行不带私有判别符、局部类型只写名字（提案 `consistent-c-imported-type-spelling` 的审查与自审，**有意设计**）
+
+- **裁决**：不修（2026-11-26）。
+- **发现**：展开字段偏移树的行改用 interface 打印器的拼写后，`M.(Foo in _ABC…)` 变成 `M.Foo`，局部类型只写自己的名字；同一个类型里两个字段分别是两个文件里同名的私有 `Foo` 时，注释行分不出哪棵子树属于哪个。
+- **复现 / 是否误报**：属实。
+- **与 main 基线对比**：本分支引入；main 上注释行按 `.default` 打印，带判别符。
+- **为什么不修**：这正是要的一致：这些行描述的字段声明（`let element: M.Foo`）本身也不带判别符，注释与声明写法相同才是这次改动的目的。要区分同名私有类型，看声明上方 `--emit-private-source-files` 印的源文件注释；dump 的注释行照旧带判别符。`SpecializedRuntimeTypeNameTests` 的期望随之改写，它要证明的「保留模块」不变。
+- **既往修复**：无。
+- **代码锚点**：`DeclarationRenderConfiguration.fieldLayoutTypeName(printedName:typeNode:)`。
+- **复审条件**：interface 的字段声明开始带判别符，或有宿主依赖注释行区分同名私有类型。
+
+---
+
+## A89 — 布局注释行的拼写失败时静默退回 `.default`（提案 `consistent-c-imported-type-spelling` 的自审，**不修**）
+
+- **裁决**：不修（2026-11-26）。
+- **发现**：`fieldLayoutTypeName(printedName:typeNode:)` 用 `try?` 调解析器，抛错或得到空串时退回 `.default` 拼写，不发事件、不打日志；那一行会是 `__C.AGAttribute`，旁边的行是 `AnyAttribute`。
+- **复现 / 是否误报**：机制属实，没有构造出会抛错的节点：interface 打印器的 `typeDemangleResolver` 只在打印器已释放时什么都不印。
+- **与 main 基线对比**：本分支引入。
+- **为什么不修**：退回的仍是正确的类型名，只是拼写不同；同一个类型在字段声明处由打印器自己印，出错会走它自己的报告路径。逐行打日志会在大框架上刷出几万行。
+- **既往修复**：无。
+- **代码锚点**：`Sources/Output/SwiftDeclarationRendering/DeclarationRenderConfiguration.swift` 的 `fieldLayoutTypeName(printedName:typeNode:)`。
+- **复审条件**：发现某类节点会让 interface 打印器抛错。
+
+---
+
+## A90 — 布局注释里来自依赖镜像的 C 类型按根镜像的名字表拼（提案 `consistent-c-imported-type-spelling` 的自审，**已知限制**）
+
+- **裁决**：不修，文档写明（2026-11-26）。
+- **发现**：展开树里某一行的类型来自依赖镜像时，打印器只认根镜像自己的描述符；依赖镜像带着那个 C 类型的描述符、根镜像没有时，这一行写 `__C.Bar`，而依赖镜像自己的 interface 写 `Bar`。
+- **复现 / 是否误报**：属实，按机制推断，没有专门造 fixture。
+- **与 main 基线对比**：main 上这一行永远是 `__C.Bar`，本分支没有让它变坏。
+- **为什么不修**：要从别的镜像的描述符取名字，正是另开提案的跨镜像查找（`AGSubgraphRef` 在 SwiftUICore 里记作 `Subgraph` 那条）要解决的事；插件 skill 第 8 节写明了这个限制。
+- **既往修复**：无。
+- **代码锚点**：`SwiftDeclarationPrinter.cImportedTypeSwiftNames()`。
+- **复审条件**：跨镜像查找的提案落地。
+
+---
+
+## A91 — 布局注释每行一次异步打印，进程内缓存每行多存一个节点（提案 `consistent-c-imported-type-spelling` 的自审，**实测后不修**）
+
+- **裁决**：不修（2026-11-26）。
+- **发现**：interface 的每一行展开字段偏移注释都经打印器的 `typeDemangleResolver` 印一次，没有跨行的结果缓存；进程内全进程缓存 `NestedFieldOffsetLevel` 的每一行多存一棵节点树，只有 `RuntimeFieldLayoutMemo.removeAll()` 能释放。
+- **复现 / 是否误报**：成本属实，实测都很小（JHs-Mac-Studio-Ultra，Xcode 26.6，release CLI 交替各跑 3 次）：`swift-section interface --uses-system-dyld-shared-cache --cache-image-name SwiftUICore --module-selectors --emit-expanded-field-offsets` 从 7.10 秒到 7.39 秒（+4%，42,559 行注释，约每行 7 微秒）；进程内把 SwiftUICore 每个非泛型类型的字段都展开一遍（34,755 行），渲染后的内存增量从 6.72 MB 到 8.85 MB（+2.1 MB）。
+- **与 main 基线对比**：本分支引入。
+- **为什么不修**：按 `.default` 文字做跨行缓存能省掉一部分打印，但收益只有那 4%；节点在建层时本来就算出来了，存下来避免渲染时重新 demangle（提案 0067 去掉的正是这部分成本）。
+- **既往修复**：无。
+- **代码锚点**：`DeclarationRenderConfiguration.fieldLayoutTypeName(printedName:typeNode:)`、`NestedFieldOffsetLevel.StructField.typeNode`。
+- **复审条件**：有宿主实测到这部分耗时或内存成为瓶颈（RuntimeViewer 建搜索语料时会把镜像的全部类型都展开一遍）。
+
+---
+
+## A92 — `@objc @implementation` 类的第 3 层成员配对在打印期现算，不记在定义上（2026-11-29 代码库体检，结构类，**有意设计**）
+
+- **裁决**：不修（2026-11-29，用户确认）。
+- **发现**：Swift 成员与 ObjC 成员只按名字配对的第 3 层（连同 `ObjCSwiftTypeCompatibility` 的类型比对与 `NS_REFINED_FOR_SWIFT` 判断）在 `ObjCImplementingSwiftMembers` 里打印时现算，五个打印入口各建一次（`SwiftDeclarationPrinter+ObjCImportedDefinitions.swift:64/81/116/141/260`），结果不回写定义；前两层由索引产出并记为 `evidence`。dump 与宿主因此拿不到这层配对。
+- **复现 / 是否误报**：结构属实，没有错误输出。
+- **与 main 基线对比**：`d7fc39b8`（2026-11-17）引入，已随 0.26.0 发布。
+- **为什么不修**：提案 [0096-swift-first-imported-declarations](../Evolutions/0096-swift-first-imported-declarations.md) 有意在打印时做：这层配对只服务于 ObjC 侧的 imported 声明，dump 与 Swift 侧的 interface 不受影响。它和「源码级事实在索引里算、新识别能力默认同时接 dump」的做法相左，下次动这块时值得重议，眼下没有消费者需要它。
+- **既往修复**：无。
+- **代码锚点**：`Sources/Output/SwiftPrinting/ObjCImplementingSwiftMembers.swift`；体检报告 [CodebaseAudit20261129](Reviews/CodebaseAudits/CodebaseAudit20261129.md)。
+- **复审条件**：dump 需要显示这层配对，或宿主要从声明模型读它。
+
+---
+
+## A93 — 交叉引用扫描在原始内存上手写 context descriptor 的 kind 掩码与名字指针（2026-11-29 代码库体检，结构类，**有意如此**）
+
+- **裁决**：不修（2026-11-29，用户确认）。
+- **发现**：`Sources/Analysis/CrossReferenceAnalysis/Scanning/SwiftTypeIndex.swift:240-251` 读 `flags & 0x1F` 判断 kind 是否在 16…31，再在 +8 处手算相对指针取名字，是 ABI 层之外的又一份布局知识；`ContextDescriptorFlags` 或名字指针的位置变了，这里不会跟着变。
+- **复现 / 是否误报**：写法属实，没有错误输出。
+- **与 main 基线对比**：`f1e9fcce`（2026-11-19）引入，已随 0.26.0 发布。
+- **为什么不修**：这是扫描热路径，读取必须经 `CrossReferenceMemory`（文件模式与进程内共用一套读取），ABI 模型的读取 API 走的是 `ReadingContext`，接不上；这两项布局自 Swift 5 起没变过。
+- **既往修复**：无。
+- **代码锚点**：`SwiftTypeIndex.swift` 的描述符识别；体检报告 [CodebaseAudit20261129](Reviews/CodebaseAudits/CodebaseAudit20261129.md)。
+- **复审条件**：`ContextDescriptorFlags` 的布局变化，或 ABI 层提供能经 `CrossReferenceMemory` 读的轻量入口。
+
+---
+
+## A94 — ObjC 协议记录与 `@objc @implementation` 类索引为 `MachOFile`、`MachOImage` 各写一份（2026-11-29 代码库体检，重复，**受上游 API 所迫**）
+
+- **裁决**：不修（2026-11-29，用户确认）。
+- **发现**：`Sources/Analysis/SwiftObjCInterop/ObjCProtocolRecord.swift:162-192` 与 `:202-232`、`ObjCImplementationClassIndex.swift:510-545` 与 `:675-710` 各约 30 行同形代码，一份给 `MachOFile`，一份给 `MachOImage`。
+- **复现 / 是否误报**：重复属实。
+- **与 main 基线对比**：main 上也有。
+- **为什么不修**：MachOObjCSection 的 `methods(in:)` 等读取 API 按具体读取器类型重载，返回值一边是可选值一边不是，方法实现一边是 offset、一边要 `resolveOffset(at:)`；本仓库单方面合并只能靠类型判断，正是 `CLAUDE.md` 禁止的强转。
+- **既往修复**：无。
+- **代码锚点**：上述两个文件；体检报告 [CodebaseAudit20261129](Reviews/CodebaseAudits/CodebaseAudit20261129.md)。
+- **复审条件**：MachOObjCSection 提供对两种读取器统一的泛型读取 API。
+
+---
+
+## A95 — `OSLogEventHandler` 直接用 `Logger(subsystem:category:)`（2026-11-29 代码库体检，规则类，**有意如此**）
+
+- **裁决**：不修（2026-11-29，用户确认）。
+- **发现**：全局指令与 `CLAUDE.md` 要求日志一律经 `@Loggable` + `#log`；`Sources/Declaration/SwiftIndexing/SwiftIndexEventsHandlers.swift:11` 直接构造 `Logger`。
+- **复现 / 是否误报**：写法属实，但规则管的是库自己打的日志，这里是给宿主用的事件 sink。
+- **与 main 基线对比**：main 上也有。
+- **为什么不修**：`OSLogEventHandler` 的 subsystem 与 category 是宿主运行时传进来的参数，`@Loggable` 只接受字面量，表达不了；`PrintFailureEventTests` 的 `configurableSinks` 有意放行它。
+- **既往修复**：无。
+- **代码锚点**：`SwiftIndexEventsHandlers.swift` 的 `OSLogEventHandler`；体检报告 [CodebaseAudit20261129](Reviews/CodebaseAudits/CodebaseAudit20261129.md)。
+- **复审条件**：FrameworkToolbox 的宏支持运行时 subsystem 与 category。
+
+---
+
+## A96 — `SpareBitAnalyzer.printAnalysis` 用 `print` 写 stdout（2026-11-29 代码库体检，规则类，**有意如此**）
+
+- **裁决**：不修（2026-11-29，用户确认）。
+- **发现**：`Sources/Analysis/SwiftInspection/SpareBitAnalyzer.swift:153-175` 是一个公开函数，用 `print` 往 stdout 打一张 spare bit 表。
+- **复现 / 是否误报**：写法属实，但它是调试接口，产物就是打出来的表，不是日志。
+- **与 main 基线对比**：`ae2d3a8d`（2026-02-02）引入，main 上也有。
+- **为什么不修**：库内没有调用方，只有 `Tests/IntegrationTests/SwiftInspection/MultiPayloadEnumTests.swift` 用它做手工检查；它已在 `PrintFailureEventTests.swift` 只减不增的名单上，新的 `print` 进不来。
+- **既往修复**：无。
+- **代码锚点**：`SpareBitAnalyzer.printAnalysis`；体检报告 [CodebaseAudit20261129](Reviews/CodebaseAudits/CodebaseAudit20261129.md)。
+- **复审条件**：库代码开始调用它，或它开始输出诊断信息。

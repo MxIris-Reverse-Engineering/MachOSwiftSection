@@ -38,6 +38,7 @@ public final class SwiftDeclarationPrinter<MachO: MachOFieldLayoutRenderable>: S
     private struct TypeNameResolverRegistry: Sendable {
         var moduleNameResolvers: [any ModuleNameResolving] = []
         var cImportedNameResolvers: [any CImportedNameResolving] = []
+        var movedTypeModuleResolvers: [any MovedTypeModuleResolving] = []
         var opaqueTypeResolvers: [any OpaqueTypeResolving] = []
     }
 
@@ -119,6 +120,27 @@ public final class SwiftDeclarationPrinter<MachO: MachOFieldLayoutRenderable>: S
         case computed([SwiftDeclaration.TypeName: RawLayoutBuiltinStorage])
     }
 
+    /// The Swift names this image's own C-imported type descriptors give
+    /// (`CImportedTypeSwiftNameTable`), built once on first use. It depends
+    /// on the image alone, so no configuration change rebuilds it.
+    @Mutex
+    private var memoizedCImportedTypeSwiftNames: CImportedTypeSwiftNameTable? = nil
+
+    func cImportedTypeSwiftNames() -> CImportedTypeSwiftNameTable {
+        if let table = memoizedCImportedTypeSwiftNames {
+            return table
+        }
+        return _memoizedCImportedTypeSwiftNames.withLock { memoizedTable in
+            if let table = memoizedTable {
+                return table
+            }
+            let typeContextDescriptors = (try? machO.swift.typeContextDescriptors) ?? []
+            let table = CImportedTypeSwiftNameTable(typeContextDescriptors: typeContextDescriptors, in: machO.context)
+            memoizedTable = table
+            return table
+        }
+    }
+
     func rawLayoutBuiltinStorageByTypeName() -> [SwiftDeclaration.TypeName: RawLayoutBuiltinStorage] {
         if case .computed(let storage) = memoizedRawLayoutBuiltinStorage {
             return storage
@@ -166,7 +188,7 @@ public final class SwiftDeclarationPrinter<MachO: MachOFieldLayoutRenderable>: S
         }
     }
 
-    public init(configuration: SwiftDeclarationPrintConfiguration = .init(), eventHandlers: [SwiftIndexEvents.Handler] = [], in machO: MachO) {
+    public init(configuration: SwiftDeclarationPrintConfiguration = .init(), eventHandlers: [any SwiftIndexEvents.Handler] = [], in machO: MachO) {
         self.machO = machO
         // Before `configuration`: that property is `@Mutex`-wrapped with a
         // default, so assigning it counts as using `self`, which is only legal
@@ -225,6 +247,10 @@ public final class SwiftDeclarationPrinter<MachO: MachOFieldLayoutRenderable>: S
             }
             if let cImportedNameResolver = resolver as? any CImportedNameResolving {
                 registry.cImportedNameResolvers.append(cImportedNameResolver)
+                matchedAnyRole = true
+            }
+            if let movedTypeModuleResolver = resolver as? any MovedTypeModuleResolving {
+                registry.movedTypeModuleResolvers.append(movedTypeModuleResolver)
                 matchedAnyRole = true
             }
             if let opaqueTypeResolver = resolver as? any OpaqueTypeResolving {
@@ -685,7 +711,7 @@ public final class SwiftDeclarationPrinter<MachO: MachOFieldLayoutRenderable>: S
         }
         Keyword(.extension)
         Space()
-        renderExtendedTypeName(extensionDefinition.extensionName)
+        await renderExtendedTypeName(extensionDefinition.extensionName)
 
         // This print operation's single conformance materialization
         // (proposal 0002). Propagates on failure: a public entry must not
@@ -778,7 +804,7 @@ public final class SwiftDeclarationPrinter<MachO: MachOFieldLayoutRenderable>: S
 
     @SemanticStringBuilder
     private func printDefinitionContents(_ definition: some Definition, level: Int, refinedForSwiftCommentsByVariableKey: [String: [StructuredComment]] = [:]) async throws -> SemanticString {
-        if let mutableDefinition = definition as? MutableDefinition {
+        if let mutableDefinition = definition as? (any MutableDefinition) {
             try mutableDefinition.index(in: machO)
         }
 
@@ -1281,6 +1307,10 @@ extension SwiftDeclarationPrinter: NodePrintableDelegate {
         await typeNameResolverRegistry.cImportedNameResolvers.asyncFirstNonNil { await $0.swiftName(forCName: cName, category: category) }
     }
 
+    public func declaringModuleName(ofMovedTypeNamed typeName: String, originallyDefinedIn originalModuleName: String) async -> String? {
+        await typeNameResolverRegistry.movedTypeModuleResolvers.asyncFirstNonNil { await $0.declaringModuleName(ofMovedTypeNamed: typeName, originallyDefinedIn: originalModuleName) }
+    }
+
     public func opaqueType(forNode node: Node, index: Int?) async -> String? {
         await opaqueType(forNode: node, index: index, spellingOptions: configuration.spellingOptions)
     }
@@ -1304,5 +1334,13 @@ extension SwiftDeclarationPrinter: NodePrintableDelegate {
 
     var usesExistentialAny: Bool {
         configuration.usesExistentialAny
+    }
+
+    var cImportedTypeNameSpelling: CImportedTypeNameSpelling {
+        configuration.cImportedTypeNameSpelling
+    }
+
+    func cImportedTypeSwiftName(forIdentity identity: Node) -> String? {
+        cImportedTypeSwiftNames().swiftName(forIdentity: identity)
     }
 }

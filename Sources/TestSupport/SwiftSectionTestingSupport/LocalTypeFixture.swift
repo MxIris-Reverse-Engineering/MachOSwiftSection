@@ -351,7 +351,7 @@ package enum LocalTypeFixture {
     }
 
     /// Compiled once per process; every variant shares one working directory.
-    private static let compilationResult: Result<[Variant: URL], Swift.Error> = {
+    private static let compilationResult: Result<[Variant: URL], any Swift.Error> = {
         Result {
             let workingDirectory = FileManager.default.temporaryDirectory
                 .appendingPathComponent("LocalTypeFixture-\(UUID().uuidString)")
@@ -472,13 +472,7 @@ package enum LocalTypeFixture {
 
     package static func machOFile(_ variant: Variant) throws -> MachOFile {
         let libraryURL = try libraryURL(variant)
-        switch try MachOKit.loadFromFile(url: libraryURL) {
-        case .machO(let machOFile):
-            return machOFile
-        case .fat(let fatFile):
-            let machOFile = try fatFile.machOFiles().first { $0.header.cpuType == .arm64 }
-            return try #require(machOFile, "fixture unexpectedly missing an arm64 slice")
-        }
+        return try HostSlice.machOFile(at: libraryURL)
     }
 
     /// The variant loaded into the test process.

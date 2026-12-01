@@ -15,12 +15,8 @@ import SwiftSectionFixtureSupport
 /// (Phase B7) and asserts cross-reader equality on `offset`,
 /// `layout.type`, and `type.rawValue`.
 @Suite
-final class GenericValueDescriptorTests: MachOSwiftSectionFixtureTests, FixtureSuite, @unchecked Sendable {
-    static let testedTypeName = "GenericValueDescriptor"
-    static var registeredTestMethodNames: Set<String> {
-        GenericValueDescriptorBaseline.registeredTestMethodNames
-    }
-
+@FixtureSuite
+final class GenericValueDescriptorTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
     /// Helper: extract the first `GenericValueDescriptor` from
     /// `FixedSizeArray`'s generic context against both readers.
     private func loadFirstValue() throws -> (file: GenericValueDescriptor, image: GenericValueDescriptor) {
@@ -35,28 +31,19 @@ final class GenericValueDescriptorTests: MachOSwiftSectionFixtureTests, FixtureS
 
     @Test func offset() async throws {
         let values = try loadFirstValue()
-        let result = try acrossAllReaders(
-            file: { values.file.offset },
-            image: { values.image.offset }
-        )
+        let result = try acrossAllReaders(values.file, values.image) { $0.offset }
         #expect(result == GenericValueDescriptorBaseline.fixedSizeArrayFirstValue.offset)
     }
 
     @Test func layout() async throws {
         let values = try loadFirstValue()
-        let layoutType = try acrossAllReaders(
-            file: { values.file.layout.type },
-            image: { values.image.layout.type }
-        )
+        let layoutType = try acrossAllReaders(values.file, values.image) { $0.layout.type }
         #expect(layoutType == GenericValueDescriptorBaseline.fixedSizeArrayFirstValue.layoutType)
     }
 
     @Test func type() async throws {
         let values = try loadFirstValue()
-        let typeRaw = try acrossAllReaders(
-            file: { values.file.type.rawValue },
-            image: { values.image.type.rawValue }
-        )
+        let typeRaw = try acrossAllReaders(values.file, values.image) { $0.type.rawValue }
         #expect(typeRaw == GenericValueDescriptorBaseline.fixedSizeArrayFirstValue.typeRawValue)
     }
 }

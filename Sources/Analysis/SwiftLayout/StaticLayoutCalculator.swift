@@ -70,11 +70,11 @@ public struct StaticLayoutCalculator<MachO: MachOSwiftSectionRepresentableWithCa
             throw LayoutResolutionError.unknown(.demangleFailure)
         }
         let node = typeNode.kind == .type ? (typeNode.firstChild ?? typeNode) : typeNode
-        guard let qualifiedTypeName = NodeTypeNaming.nominalQualifiedName(of: node) else {
+        guard let qualifiedTypeName = LayoutTypeNaming.nominalQualifiedName(of: node) else {
             throw LayoutResolutionError.unknown(.demangleFailure)
         }
         guard let resolved = imageUniverse.resolveType(byQualifiedTypeName: qualifiedTypeName) else {
-            throw LayoutResolutionError.unknown(.typeDescriptorNotFound(qualifiedTypeName: qualifiedTypeName))
+            throw LayoutResolutionError.unknown(imageUniverse.unresolvedTypeReason(forQualifiedTypeName: qualifiedTypeName))
         }
         let environment = GenericArgumentEnvironment.make(forInstantiatedTypeNode: node)
         return try fieldLayout(of: resolved.descriptor, in: resolved.image, environment: environment)
@@ -335,7 +335,7 @@ public struct StaticLayoutCalculator<MachO: MachOSwiftSectionRepresentableWithCa
                 for: TypeContextDescriptorWrapper.struct(descriptor).asContextDescriptorWrapper,
                 in: image.machO.context
             ),
-            let qualifiedTypeName = NodeTypeNaming.nominalQualifiedName(of: node)
+            let qualifiedTypeName = LayoutTypeNaming.nominalQualifiedName(of: node)
         else { return nil }
         return image.builtinLayoutIndex.layout(forTypeName: qualifiedTypeName)
     }
@@ -444,7 +444,16 @@ public struct StaticLayoutCalculator<MachO: MachOSwiftSectionRepresentableWithCa
                     ? StaticTypeLayoutResolver<MachO>.rawLayoutStorage(likeTypeLayout: resolvedLayout)
                     : resolvedLayout
                 let fieldAlignmentMask = fieldLayout.alignmentMask
-                let alignedOffset = (offsetAccumulator + fieldAlignmentMask) & ~fieldAlignmentMask
+                // An offset past `Int.max` is a malformed binary's: the field
+                // reads as unknown instead of trapping.
+                let alignedOffset: Int
+                let nextOffset: Int
+                do {
+                    alignedOffset = try BasicLayout.alignedUp(offsetAccumulator, toAlignmentMask: fieldAlignmentMask)
+                    nextOffset = try BasicLayout.adding(alignedOffset, fieldLayout.size)
+                } catch {
+                    throw LayoutResolutionError(error)
+                }
                 // A zero-sized field occupies no storage, and the
                 // compiler-emitted field-offset vector reports 0 for it (IRGen
                 // `ElementLayout::completeEmpty` zeroes the reported
@@ -461,7 +470,7 @@ public struct StaticLayoutCalculator<MachO: MachOSwiftSectionRepresentableWithCa
                     layout: fieldLayout,
                     resolution: .computed
                 ))
-                offsetAccumulator = alignedOffset + fieldLayout.size
+                offsetAccumulator = nextOffset
                 alignmentMask = max(alignmentMask, fieldAlignmentMask)
                 isBitwiseTakable = isBitwiseTakable && fieldLayout.isBitwiseTakable
                 // Value-aggregate rule: extra inhabitants come from the field
@@ -480,7 +489,9 @@ public struct StaticLayoutCalculator<MachO: MachOSwiftSectionRepresentableWithCa
         }
 
         let size = offsetAccumulator
-        let stride = max(1, (size + alignmentMask) & ~alignmentMask)
+        // Every field's offset fit an `Int`; only the trailing padding of one
+        // ending within an alignment of `Int.max` may not.
+        let stride = max(1, (try? BasicLayout.alignedUp(size, toAlignmentMask: alignmentMask)) ?? size)
         return AggregateFieldLayout(
             fields: entries,
             size: size,

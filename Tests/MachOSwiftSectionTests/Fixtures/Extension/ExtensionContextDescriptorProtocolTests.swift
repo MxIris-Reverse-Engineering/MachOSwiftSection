@@ -13,12 +13,8 @@ import SwiftSectionFixtureSupport
 /// consistent results at runtime against the presence flag in the
 /// baseline.
 @Suite
-final class ExtensionContextDescriptorProtocolTests: MachOSwiftSectionFixtureTests, FixtureSuite, @unchecked Sendable {
-    static let testedTypeName = "ExtensionContextDescriptorProtocol"
-    static var registeredTestMethodNames: Set<String> {
-        ExtensionContextDescriptorProtocolBaseline.registeredTestMethodNames
-    }
-
+@FixtureSuite
+final class ExtensionContextDescriptorProtocolTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
     @Test func extendedContext() async throws {
         let fileSubject = try BaselineFixturePicker.extension_first(in: machOFile)
         let imageSubject = try BaselineFixturePicker.extension_first(in: machOImage)
@@ -27,10 +23,9 @@ final class ExtensionContextDescriptorProtocolTests: MachOSwiftSectionFixtureTes
         // mangled name. The MangledName tree itself is Hashable but we
         // record presence-only in the baseline for parity with the
         // wrapper Suite.
-        let presence = try acrossAllContexts(
-            file: { (try fileSubject.extendedContext(in: fileContext)) != nil },
-            image: { (try imageSubject.extendedContext(in: imageContext)) != nil }
-        )
+        let presence = try acrossAllContexts(fileSubject, imageSubject) { descriptor, context in
+            (try descriptor.extendedContext(in: context)) != nil
+        }
         #expect(presence == ExtensionContextDescriptorProtocolBaseline.firstExtension.hasExtendedContext)
     }
 }

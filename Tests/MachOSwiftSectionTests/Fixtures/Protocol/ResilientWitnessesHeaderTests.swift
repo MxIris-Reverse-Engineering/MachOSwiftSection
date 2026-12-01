@@ -10,12 +10,8 @@ import SwiftSectionFixtureSupport
 /// Picker: the first `ProtocolConformance` from the fixture with a
 /// non-empty `resilientWitnesses` array (so the header materializes).
 @Suite
-final class ResilientWitnessesHeaderTests: MachOSwiftSectionFixtureTests, FixtureSuite, @unchecked Sendable {
-    static let testedTypeName = "ResilientWitnessesHeader"
-    static var registeredTestMethodNames: Set<String> {
-        ResilientWitnessesHeaderBaseline.registeredTestMethodNames
-    }
-
+@FixtureSuite
+final class ResilientWitnessesHeaderTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
     private func loadFirstHeaders() throws -> (file: ResilientWitnessesHeader, image: ResilientWitnessesHeader) {
         let fileConformance = try BaselineFixturePicker.protocolConformance_resilientWitnessFirst(in: machOFile)
         let imageConformance = try BaselineFixturePicker.protocolConformance_resilientWitnessFirst(in: machOImage)
@@ -26,19 +22,13 @@ final class ResilientWitnessesHeaderTests: MachOSwiftSectionFixtureTests, Fixtur
 
     @Test func offset() async throws {
         let (file, image) = try loadFirstHeaders()
-        let result = try acrossAllReaders(
-            file: { file.offset },
-            image: { image.offset }
-        )
+        let result = try acrossAllReaders(file, image) { $0.offset }
         #expect(result == ResilientWitnessesHeaderBaseline.firstHeader.offset)
     }
 
     @Test func layout() async throws {
         let (file, image) = try loadFirstHeaders()
-        let result = try acrossAllReaders(
-            file: { file.layout.numWitnesses },
-            image: { image.layout.numWitnesses }
-        )
+        let result = try acrossAllReaders(file, image) { $0.layout.numWitnesses }
         #expect(result == ResilientWitnessesHeaderBaseline.firstHeader.layoutNumWitnesses)
     }
 }

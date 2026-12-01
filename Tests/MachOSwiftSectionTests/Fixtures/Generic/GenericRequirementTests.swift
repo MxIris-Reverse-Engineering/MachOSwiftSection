@@ -15,12 +15,8 @@ import SwiftSectionFixtureSupport
 /// baseClass / sameType) and asserts cross-reader equality of the
 /// resolved content discriminant against the baseline.
 @Suite
-final class GenericRequirementTests: MachOSwiftSectionFixtureTests, FixtureSuite, @unchecked Sendable {
-    static let testedTypeName = "GenericRequirement"
-    static var registeredTestMethodNames: Set<String> {
-        GenericRequirementBaseline.registeredTestMethodNames
-    }
-
+@FixtureSuite
+final class GenericRequirementTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
     // MARK: - Helpers
 
     private func loadFirstRequirement(
@@ -108,10 +104,7 @@ final class GenericRequirementTests: MachOSwiftSectionFixtureTests, FixtureSuite
 
     @Test func descriptor() async throws {
         let layout = try layoutRequirements()
-        let result = try acrossAllReaders(
-            file: { layout.file.descriptor.offset },
-            image: { layout.image.descriptor.offset }
-        )
+        let result = try acrossAllReaders(layout.file, layout.image) { $0.descriptor.offset }
         #expect(result == GenericRequirementBaseline.layoutRequirement.descriptorOffset)
     }
 

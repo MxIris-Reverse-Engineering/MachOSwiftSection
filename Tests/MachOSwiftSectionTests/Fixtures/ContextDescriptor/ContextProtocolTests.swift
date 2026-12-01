@@ -15,22 +15,17 @@ import SwiftSectionFixtureSupport
 /// We exercise the protocol-extension method through a `Struct` context
 /// built off `Structs.StructTest`'s descriptor.
 @Suite
-final class ContextProtocolTests: MachOSwiftSectionFixtureTests, FixtureSuite, @unchecked Sendable {
-    static let testedTypeName = "ContextProtocol"
-    static var registeredTestMethodNames: Set<String> {
-        ContextProtocolBaseline.registeredTestMethodNames
-    }
-
+@FixtureSuite
+final class ContextProtocolTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
     @Test func parent() async throws {
         let fileDescriptor = try BaselineFixturePicker.struct_StructTest(in: machOFile)
         let imageDescriptor = try BaselineFixturePicker.struct_StructTest(in: machOImage)
         let fileContextWrapper = try Struct(descriptor: fileDescriptor, in: fileContext)
         let imageContextWrapper = try Struct(descriptor: imageDescriptor, in: imageContext)
 
-        let presence = try acrossAllContexts(
-            file: { (try fileContextWrapper.parent(in: fileContext)) != nil },
-            image: { (try imageContextWrapper.parent(in: imageContext)) != nil }
-        )
+        let presence = try acrossAllContexts(fileContextWrapper, imageContextWrapper) { contextWrapper, context in
+            (try contextWrapper.parent(in: context)) != nil
+        }
         #expect(presence == ContextProtocolBaseline.structTest.hasParent)
     }
 }

@@ -35,11 +35,15 @@
 - **ivar**：`.objectiveCInstanceVariable(className:name:)`。代码经 `adrp; ldrsw`（或 ld64 改写出的字面量 `ldrsw`、Swift 的 64 位 `ldr`）读 `__objc_ivar` 里的偏移变量；ObjC 会话把这个节作为「观察的槽」，核心在 32 位与 64 位载入时都问它。名字先取 `_OBJC_IVAR_$_<类>.<变量>` 符号，没有符号再从类的 ivar 列表反查（列表项的第一个字段指向偏移变量，第二个是名字），在 ObjC 层的附件 `ObjCInstanceVariableNames` 里，第一次碰到时读。父类是 `NSObject` 的类，clang 直接用常量偏移，不经偏移变量；Swift 类经 ObjC ivar 列表登记的偏移变量是 `__data` 里的 Swift 字段偏移全局量，不在 `__objc_ivar`，眼下不收。
 - **字符串**：`.cString(String)`（`adrp; add` 或 `adr` 落进 C 字符串节——`__cstring`、`__objc_methname`、`__oslogstring` 等 `S_CSTRING_LITERALS` 节）与 `.constantString(String)`（落进 `__cfstring`，按 `{ isa, flags, characters, length }` 读，`flags & 0x10` 是 UTF-16）。核心层认，默认不记：分析器用 `recordingStringReferences: true` 打开（`recordsStringReferences`），查询里含 `.cString` / `.constantString` 键时那次扫描也会找。减法算出的地址从不当作字符串：Swift 的大字符串字面量是 `adrp; add; sub #0x20`，`add` 已经指到字符串起点，`sub` 之后的地址会落进前一个字符串中间。
 - **对导入符号的数据引用**：从引用槽（GOT 等）读到一个 bind，而它绑到的符号不在分析器覆盖的镜像里——只给一个 app 时读 `_OBJC_CLASS_$_CALayer`、ivar、全局量都是这样——记成 `.importedSymbol(name:)`、`kind == .reference`。进程内槽里都是地址，不会出现。查一个类的全部引用时，调用方还要查 `_OBJC_CLASS_$_<类>` 这个导入名。
+- **selector 引用**（提案 [cross-reference-recall-gaps](../../Evolutions/0113-cross-reference-recall-gaps.md)）：`.selector(String)`、`kind == .reference`——从 `__objc_selrefs` 载入、却没有用来发送的 selector：`respondsToSelector:` 与 `performSelector:` 的参数、返回的 selector、控件的 action。ObjC 会话把载入先记为待定，经典发送与 `super` 发送用 `x1` 里的它发送时消掉，离开函数时把剩下的记下（实现见 MachOObjCSection 的 `ObjCCodeReferences.md`）。归在与发送相同的 `.selector` 键下，`--selector` 和 RuntimeViewer 的 selector 查询都取得到（RuntimeViewer 暂不显示）。收集器把它按指令地址插回所在函数的引用之间，被调仍按指令顺序。dyld cache 的构建器把 selref 载入改写成取 selector 字符串的地址，所以只在独立文件里有；符号化把 selref 槽说成 `.selector`，不再说成一次发送。
+- **取函数地址**（同一提案）：`adrp; add` 或 `adr` 算出本镜像某个函数的起点，记一条 `kind == .reference`、路线 `addressMaterialization`、目标 `.function(location)` 的引用，归 `.function` 键：`--function` 与调用层级因此列出建栈上 block、把回调交给 `dispatch_async_f`、返回闭包的函数。只在查询含函数键或建整表时找（`ReferenceCollector.findsFunctionAddressReferences`）。指向函数的数据（方法表的 IMP、vtable）仍不算。
 - **路线**：`CodeReference.route`（`CodeReferenceRoute`，核心层定义）说明这条引用是怎么到达目标的，不说明目标是什么。`direct`（`bl` / `b` 直达）、`imageStub`（本镜像的 `__stubs`、`__auth_stubs`、`__objc_stubs`）、`stubIsland`（cache 镜像之间的 stub island，可多跳）、`cacheSharedStub`（macOS / iOS 27 整个 cache 共用的 selector 桩与 GOT 桩）、`pointerSlot`（经指针槽载入：GOT、ObjC 引用节、ivar 偏移变量）、`addressMaterialization`（`adrp; add` 或 `adr` 算地址）、`literalLoad`（字面量 `ldr`）、`indirect`（经寄存器的调用与跳转，认证与否看证据）。调用的路线由 `CallTargetResolver.resolveWithRoute(_:)` 给出，经多跳时取第一种跳板；会话认领的目标按地址落在哪定（本镜像代码直达、本镜像其他节经本镜像桩、镜像之外经 cache 共用桩）。常驻索引把路线存在每条记录 `flags` 的第 5–7 位。
 
 ## 地址符号化
 
 `symbolication(of:)` 回答「这个未滑动地址是什么」（第 6 步）：在哪个镜像、段与节，以及在那里的意思——函数体里（起点、名字、偏移；名字的来源与 `functions(inImageAt:)` 相同，含 ObjC 方法表与 Swift 元数据的后备名）、桩或跳板（经过的每一跳与最终目标）、指针槽（种类与里面装的东西）、字符串、最近的符号加偏移、映射着但什么都不是（`.data`），或没有映射。核心层的 `AddressPlace`（MachOKitExtensions 的 `MachOCodeReferences/Symbolication/`）判断结构：先找镜像（按各镜像用到的 slide 逐一试，cache 优先），再看节——`__text` 是函数，`S_SYMBOL_STUBS` 是本镜像的桩（经 `CallTargetResolver` 解目标），镜像之间的可执行映射是跳板链（逐跳读 `ARM64Trampoline`），GOT、懒指针与语言层报上来的引用节是槽（经读取层解槽），C 字符串节与 `__cfstring` 是字符串，其余给最近的符号。门面再补语言层知道的：`__objc_stubs` 的 selector、槽里的类与 Swift 类型、selector 引用的 selector、protocol 引用的名字、`__objc_ivar` 的 ivar。一组独立文件各留自己的地址，两个文件都有的地址取第一个，`symbolication(of:inImageAt:)` 指定镜像。符号化用留存的函数表：地址很少只问一个。
+
+槽里的东西照扫描的读法说（2026-11-29 代码库体检第 4、11 条）：值落在某镜像的 `__TEXT` 里时，是类型描述符就是 `.swiftType`，落在函数里才是 `.function`，其余（protocol 描述符、方法描述符、常量）是 `.unrecognized(address:)`，不再一律说成函数；值是 struct、enum 等值类型的元数据时，与扫描的 `recordSlotReference` 共用 `SwiftTypeIndex.descriptorLocation(ofValueMetadataAt:in:typeIndex:)`，说成它的类型。protocol 引用读 `protocol_t` 的名字前先确认 `value + 8` 已映射，C 字符串只读到映射的尽头、最多 `maximumCStringLength`（4096）字节，没有终止符就不当字符串——进程内的读取不做边界检查，畸形或半初始化镜像的一个槽就能让宿主崩溃。`swift-section symbolicate --in-image` 给的名字对应多个镜像（cache 里框架的 macOS 版与 Mac Catalyst 版）时，取映射着这个地址的那个，都没有才取第一个。
 
 ## 子系统
 
@@ -147,6 +151,8 @@ SwiftThunkAnalysis 自己的 Capstone 解码器原先也把字面量 `ldr` 当�
 
 按字符串取类（`objc_getClass("NSFoo")`，AppKit 183 处）不算类引用。
 
+**取到类的 GOT 槽地址也是类引用**（提案 [cross-reference-recall-gaps](../../Evolutions/0113-cross-reference-recall-gaps.md)）。优化过的 Swift 代码取 ObjC 类的元数据时，先 `adrp x2; add x2, <类的 GOT 槽>`，再调合并后的访问器（`$sSo22NSAppleEventDescriptorCMaTm` 这类），由它载入槽、`objc_opt_self`、`swift_getObjCClassMetadata`；ControlCenter 26.7 有 554 处这种调用，2026-11-26 以前全部漏掉。核心层把落在引用槽上的地址当作在这条 `add` 上读槽，之后经同一寄存器的零位移载入不再重记（MachOKitExtensions 的 `MachOCodeReferences.md`）。
+
 **代价**（release，28 核，与只有分支跟踪的那次提交交替跑三轮取最好）：全缓存整表 2.03 → 2.40 秒（引用多了 326 万条，+17%），查 `init` 的调用者 1.54 → 1.70 秒，`makeKeyAndOrderFront:` 0.29 → 0.33 秒。扫描器自己缓存类索引，查类不抢分析器的锁；地址落在本镜像 `__TEXT`、或载入的槽是本镜像的非类槽时，在任何查表之前就排除。
 
 ### Swift 类型引用（第二批）
@@ -155,7 +161,7 @@ SwiftThunkAnalysis 自己的 Capstone 解码器原先也把字面量 `ldr` 当�
 
 1. **调用类型的元数据访问器。** 调用照常报一条，另加一条目标为 `.swiftType(descriptor:)` 的引用。访问器靠各镜像 `__swift5_types` 列出的描述符认（描述符 +12 处是访问器的相对指针），`Scanning/SwiftTypeIndex` 按需给每个镜像建一份。
 2. **取访问器或元数据的地址。** `adrp` / `add` 出、或从 GOT 槽载入访问器地址，或结构体、枚举、`Optional`、导入类型的元数据——元数据首字是种类（0x200–0x204），次字是描述符。Swift 类的元数据就是它的 ObjC 类对象，按类引用报（见上一节）。
-3. **按 mangled 名字实例化。** 调用本镜像的 `__swift_instantiateConcreteTypeFromMangledName…` 辅助函数，或运行时的 `swift_getTypeByMangledName…`。macOS 27.2 上几乎都是 V2：`x1` 指向 `{到名字的 int32 偏移, int32 长度}` 记录；旧形态的名字在 `x0` 的缓存变量里，类型一经实例化缓存里就只剩元数据，名字读不到，不报。没有符号的辅助函数按形态认：不超过 0x90 字节、调用运行时那几个入口；读 `[x1]` 的是 V2。目标是 `.swiftTypeName(.mangledName(location:length:))`：名字里可能夹着符号引用，解开一个要几十微秒，扫描不解开，表也不按类型归档它。没有描述符的访问器——泛型实例（`$sSay7SwiftUI4TextVGMa`）、存在类型、导入类型——按符号名认，报 `.swiftTypeName(.accessorSymbol(…))`。
+3. **按 mangled 名字实例化。** 调用本镜像的 `__swift_instantiateConcreteTypeFromMangledName…` 辅助函数，或运行时的 `swift_getTypeByMangledName…`。macOS 27.2 上几乎都是 V2：`x1` 指向 `{到名字的 int32 偏移, int32 长度}` 记录；旧形态的名字在 `x0` 的缓存变量里，类型一经实例化缓存里就只剩元数据，名字读不到，不报。没有符号的辅助函数按形态认：不超过 0x90 字节、调用运行时那几个入口；读 `[x1]` 的是 V2。目标是 `.swiftTypeName(.mangledName(location:length:))`：名字里可能夹着符号引用，解开一个要几十微秒，扫描不解开，表也不按类型归档它。没有描述符的访问器——泛型实例（`$sSay7SwiftUI4TextVGMa`）、存在类型、导入类型——按符号名认，报 `.swiftTypeName(.accessorSymbol(…))`。一组独立文件里没有 libswiftCore，运行时入口只能经桩解析成导入符号：调用点与「按形态认」都同时认导入符号的名字（`SwiftRuntimeFunctions.nameRegister(ofTypeByMangledNameEntryNamed:)`），否则剥过符号的 app 里所有经 mangled 名字的实例化都漏报（2026-11-29 代码库体检第 3 条）。
 
 **表按描述符位置归档**（`CodeReferenceTable.Key.swiftTypeDescriptor`），不按类型的 key。key 是名义类型的 mangling（`7SwiftUI4TextV`、`Sa`），取自描述符的 `…Mn` 符号（demangle 再 mangle，与名字、符号里的拼法一致）；没有符号时才 demangle 描述符的上下文，而那样拼出的 key 会偏：受约束扩展里的嵌套类型带上扩展的要求（SwiftUICore 有 58 处访问器调用拼法不同），其他模块类型的扩展里的 private 类型干脆丢了自己（Foundation 的 `Mutex<…>.LockResult` 成了 `15Synchronization5MutexV`）。位置没有这些问题，扫描时也不必解开任何东西。从名字取 key 时，泛型实参各算一个类型，嵌套在泛型类型（或它的受约束扩展）里的类型去掉父类型的实参：`Regex<AnyRegexOutput>.Match` 是 `17_StringProcessing5RegexV5MatchV` 加上 `AnyRegexOutput`。
 
@@ -214,7 +220,7 @@ Swift 符号改按链接关系预筛（`imageIndices(linkingImageAt:among:)`，`
 
 `CodeReferenceTable` 是值，宿主想留多久就留多久，按 `approximateByteCount` 计预算（不含字符串的堆存储；同一次扫描里重复的名字共用一份）。大镜像的整表很大（GeoServices 约 121 MiB，全缓存合计约 9 GB），28 个线程同时建整表时峰值约 1.5 GB，分配器之后还留着 1.2 GB 脏页不还。**查调用者用 `references(to:inImageAt:)`**：扫描时只留命中的引用，同样扫完全缓存后常驻约 170 MB（4 线程约 106 MB）。
 
-**要为少数几个镜像常驻、反复查，用 `CodeReferenceIndex`**（`referenceIndex(ofImageAt:)`，2026-10-18 为 RuntimeViewer 的预先准备新增）。它按目标分组存放：选择子、导入名、类名每个只存一份，引用所在的函数与指令存成相对 `__text` 起点的 32 位偏移（一条 16 字节），只留查调用者与查类型引用会读的引用，间接调用与落在镜像外的跳转不留。macOS 27.2 实测（`approximateByteCount`，含名字的堆存储）：AppKit 21 MiB（整表 67 MiB，87.5 万条引用里留 85.6 万条），Foundation 9 MiB（34），SwiftUICore 9 MiB（35），libswiftCore 1 MiB（7）。`index.references(to:)` 与 `references(toSwiftType:in:)` 回答的和过滤扫描完全相同，顺序也相同（按指令地址，同一条指令的调用排在它顺带的类型引用前面）。建索引会**留住**镜像的函数表——给结果起名要用；名字本身还要第一次起名时读，宿主要连这一步也提前，再调 `prepareNames(inImageAt:)`（见上文「名字从哪来」）。分析器被换掉后，索引照样能读（它不持有分析器），宿主用 `keepFunctionTable(ofImageAt:)` 让新分析器重新留住。`referenceIndex(ofImageAt:reportingProgress:)` 每扫 2,048 个函数报一次进度，回答「停」就不建了。Debug 构建建 AppKit 的索引约 6 秒。
+**要为少数几个镜像常驻、反复查，用 `CodeReferenceIndex`**（`referenceIndex(ofImageAt:)`，2026-10-18 为 RuntimeViewer 的预先准备新增）。它按目标分组存放：选择子、导入名、类名每个只存一份，引用所在的函数与指令存成 32 位偏移（一条 16 字节），从镜像最低的函数起点算起。这个起点通常就是 `__text` 的起点，但主可执行文件的符号表把 `__mh_execute_header`（Mach header 本身）记在 `__text` 下，扫描把 header 连同 load commands 当成 `__text` 之前的一个函数来读。2026-11-20 之前偏移从 `__text` 起点算，那里扫出的引用存不下：Debug 构建触发断言，Release 构建存进截断的偏移、还原出的函数地址差 4 GiB（RuntimeViewer 在 iOS 27 上给 `Preferences` 建索引时撞上）。只留查调用者与查类型引用会读的引用，间接调用与落在镜像外的跳转不留。macOS 27.2 实测（`approximateByteCount`，含名字的堆存储）：AppKit 21 MiB（整表 67 MiB，87.5 万条引用里留 85.6 万条），Foundation 9 MiB（34），SwiftUICore 9 MiB（35），libswiftCore 1 MiB（7）。`index.references(to:)` 与 `references(toSwiftType:in:)` 回答的和过滤扫描完全相同，顺序也相同（按指令地址，同一条指令的调用排在它顺带的类型引用前面）。建索引会**留住**镜像的函数表——给结果起名要用；名字本身还要第一次起名时读，宿主要连这一步也提前，再调 `prepareNames(inImageAt:)`（见上文「名字从哪来」）。分析器被换掉后，索引照样能读（它不持有分析器），宿主用 `keepFunctionTable(ofImageAt:)` 让新分析器重新留住。`referenceIndex(ofImageAt:reportingProgress:)` 每扫 2,048 个函数报一次进度，回答「停」就不建了。Debug 构建建 AppKit 的索引约 6 秒。
 
 分析器是一个快照：之后才加载的镜像需要新的分析器。
 
@@ -256,6 +262,17 @@ Swift 符号改按链接关系预筛（`imageIndices(linkingImageAt:among:)`，`
 
 **搬家之后**（2026-11-19，同一台 Ultra，Xcode 26.6，release；提案 [0098 move-cross-reference-layers](../../Evolutions/0098-move-cross-reference-layers.md)）：核心层与 ObjC 层跨包、接口改成 SPI 之后没有变慢，各项比 `next` 快 1% 到 11%（整 cache 建表进程内 2.67 → 2.53 秒、归档 27.2 cache 文件 2.75 → 2.51 秒），引用逐条一致。逐项数字记在 MachOKitExtensions 的 `Documentations/Internal/MachOCodeReferences.md`「吞吐」一节。
 
+**召回补漏的代价**（提案 [cross-reference-recall-gaps](../../Evolutions/0113-cross-reference-recall-gaps.md)，2026-11-26，JHs-Mac-Studio-Ultra，macOS 27.2，Xcode 27.2，release，`ScanThroughputBenchmarkTests`；基线是三个仓库的 `next`，与候选交替各两轮、取最好，计时期间机器上没有别的构建）：
+
+| 操作 | 基线 | 候选 |
+|---|---|---|
+| 建分析器 | 0.054 秒 | 0.055 秒 |
+| 每个镜像都建整表 | 2.419 秒（129,592,499 条） | 2.464 秒（133,847,503 条） |
+| `init` 的调用者（2,880 个镜像） | 0.034 + 1.516 秒（336,063 条） | 0.034 + 1.545 秒（336,075 条） |
+| `makeKeyAndOrderFront:` 的调用者（105 个镜像） | 0.059 + 0.292 秒（439 条） | 0.058 + 0.299 秒（442 条） |
+
+整表慢 1.9%、多 425 万条引用（取函数地址为主）；两条调用者查询慢 1.9% 与 2.4%，多出的几条是进程里 cache 外镜像的 selector 引用。都在提案定的 5% 以内。
+
 ## 测试锚点
 
 - `ARM64InstructionWordTests` / `ARM64TrampolineTests`：手写编码器造指令字；`capstoneAgreesWithTheEncoders` 让 Capstone 反汇编同一批字，编码器写错也藏不住。`linkerRewrittenAddressesAndLoads` 与 `linkerRewrittenSlotStub` 核对 ld64 改写出的 `adr`、字面量 `ldr` 与桩。
@@ -266,6 +283,7 @@ Swift 符号改按链接关系预筛（`imageIndices(linkingImageAt:among:)`，`
 - `ObjectiveCClassReferenceTests`：AppKit 里三种取法都有（取本镜像类的地址、载入本镜像的类、载入别的镜像的类，`NSString` 在其中）；`+[NSThread currentThread]` 发给类字面量 `NSNotificationCenter`；`_BenchmarkHost._started(test:)` 经 `objc_opt_self` 发给 `NSApplication`；分类方法与类方法的 super 类；Block 里的 super 发送按 `__objc_superrefs` 得到所在方法的类（Block 的符号不是方法名，只有槽位能给出类；分类方法那个测试里槽位与符号给出的类相同，分辨不出）；Matter 里没有符号的方法，super 类与方法表一致；两个 SwiftUI 的同名类各自指向自己；类预筛（`NSWindow`、`NSUUID`、`__NSStackBlock__`、`OS_xpc_dictionary`）丢掉的镜像里抽样一处引用也没有。其中三个在去掉对应做法时变红过：经 `objc_opt_self` 不保留 `x0`、不读 `__objc_superrefs`、预筛只认 `_OBJC_CLASS_$_`。
 - `SwiftTypeReferenceTests`：SwiftUICore 里访问器调用报出的类型与访问器符号全部一致（一万处以上）；紧邻的 `adrp` / `add` 取出的地址上若有符号，报出的类型与符号一致；Foundation 的名字取自 `x1` 的记录、落在 `__swift5_typeref`、能解开；Foundation 与 SwiftData 里，查询保留的名字恰是解开后提到该类型的名字（40 个最常被符号引用的类型；另四个标准库类型，查询退回的正是同一套解开，所以它们只守着符号引用不指错描述符）；两个 SwiftUI 的同名类型按位置分开；类型预筛（Foundation 的 `URL` 与 `JSONEncoder`、SwiftUICore 的 `Text`）丢掉的镜像里抽样一处引用也没有——按导入符号预筛时三者都漏；Foundation 与 AppKit 的每一个类型，按名字先筛再比 key 的查找与比每个类型的 key 结果相同（`typeLookupsCompareSameNamedTypesOnly`），按名字查导出表与读整个导出表判断导出与否相同（`exportLookupsAgreeWithTheWholeTrie`）；查导入类型时不从不透明类型的描述符读名字，子进程里拿一页末尾的假描述符核对（`importedTypeQueriesReadNoNameWhereNoTypeDescriptorIs`，修复前子进程 SIGBUS）。
 - `FallbackNamingTests`：导出表给的名字落在导出的地址上（SiriAppIntents）；AppKit 里方法表给的名字与 `-[C sel]` 符号一致（去掉分类名后 99.9% 以上）；SwiftUICore 里从元数据重建的名字与真实的 `…Ma`、`…Mr`、方法符号一致（99% 以上）；Matter 的方法在没有符号时由方法表起名；SiriAppIntents 几乎每个类型的访问器都有名字，重建的名字 demangle 出来是元数据访问器。
+- 召回补漏（提案 [cross-reference-recall-gaps](../../Evolutions/0113-cross-reference-recall-gaps.md)）：`SelectorReferenceTests`（经典发送的 ObjC 库里，`copy`、`name` 与 `respondsToSelector:` 的参数是 selector 引用、发送不重复、常驻索引存得下、被调按指令顺序、selref 槽符号化成 selector）、`SlotAddressReferenceTests`（`-O` 编的 Swift 库里，`Timer.self` 在 `add x2` 上引用 `_OBJC_CLASS_$_NSTimer`）、`FunctionAddressReferenceTests`（`dispatch_async_f` 的回调与栈上 block 的 invoke 函数被取地址处引用、整表也有）；SwiftSectionKit 的 `ReferencesRequestSwiftTypeTests`（`--type` 的三种符号写法与 mangling 结果相同、cache 里没导出的类型要给镜像、独立文件里去掉符号的类型逐个文件找）。召回的数字与测量办法在愿景《[不依赖 IDA 的逆向](../../Visions/ReverseEngineeringWithoutIDA.md)》「我们选的方向」第 1 条，脚本在 `Scripts/CrossReferenceRecall/`。
 - `StandaloneImageTests`：SymbolTestsCore fixture 经自己的桩调用 libswiftCore，没有一条停在只有名字的导入上；它的路径是加载路径而不是 `@rpath/…`，安装名也能查回它；测试包（`MH_BUNDLE`，没有安装名）的路径等于 `dladdr` 给的；测试包算作主程序的依赖方。
 - `RegisterFileTests`：48 条汇编器编出的指令，每条写的寄存器都被作废，Capstone 的寄存器访问表独立核对这张表；普通读写只作废目标寄存器。
 - `RenamedReexportTests`：AppKit 按 `_strlen`、`_CGSMainConnectionID` 调用 `__platform_strlen`、`_SLSMainConnectionID`，CharacterPicker 按 `NSEmojiImageAsset` 引用 CoreText 的类，三者的预筛都留住了它们；别名经伞形框架的那一种（`_xkMDConfigErase`）。
@@ -275,7 +293,7 @@ Swift 符号改按链接关系预筛（`imageIndices(linkingImageAt:among:)`，`
 - `CodeReferenceIndexTests`：Foundation 整表的每一个键，索引给出的引用与整表逐条相同、顺序相同，条数等于整表里有键的加上 Swift 类型名；AppKit 里一次查几个键（selector、libswiftCore 的函数、`NSWindow`）与过滤扫描逐条相同；Foundation 里 `URL`、`JSONEncoder`（类，经类对象）与标准库的 `Sa`（名字里拼出来，要解开）从索引查与按类型扫描逐条相同；索引不到整表的一半大；建索引留住函数表；进度从 0 报到函数总数，回答「停」就不建。
 - 层的边界：下层搬走之后 SwiftPM 本身就不让它们 import 本库的模块，原来的 import 白名单测试删了。核心层源码里没有 `objc_` / `swift_` 开头的字面量、只有 `InProcessCrossReferenceMemory` 把地址变成指针、不写地址掩码常量，由 MachOKitExtensions 的 `SourceScanTests` 守着；ObjC 层只经 `CrossReferenceMemory` 读内存、不写 `swift_` 字面量，由 MachOObjCSection 的 `SourceScanTests` 守着；本库的 `MemoryAccessScanTests` 只扫 `CrossReferenceAnalysis`。核心层不装任何语言层也能扫，见 MachOKitExtensions 的 `CoreOnlyScanTests`。
 - `RecognizerExtensionPointTests`：测试里定义的会话（代替一切调用 libobjc 的调用）接进核心的扫描，核心不改就生效；只查 selector 时 Swift 会话不建任何镜像的类型索引。`PublicNameTests`：只 `import CrossReferenceAnalysis` 也看得到下移的 `CodeLocation`、`CodeReference.Kind`、`ReceiverClassHint`、`IndirectCallEvidence`。
-- `FunctionStartOutsideTextTests`：符号表把函数起点放在 `__text` 起点之下的镜像照常扫描（第 1 步曾因此下溢陷入）。
+- `FunctionStartOutsideTextTests`：符号表把函数起点放在 `__text` 起点之下的镜像照常扫描（第 1 步曾因此下溢陷入）；这样的函数里扫出的引用，索引照样存得下：编一个可执行文件，在 `__text` 前的填充区写一条 `bl`，从 `__mh_execute_header` 这个函数里调用，索引与整表逐键相同。
 - 两个按环境变量启用的 A/B 套件，库里没有可存的基线：`ReferenceTableDigestTests`（AppKit、SwiftUICore、Foundation 的整表摘要，在基线检出上生成、在候选上比对，也能整表导出逐行比较）与 `ScanThroughputBenchmarkTests`（上面「读取层与拆层的代价」那张表，release 下跑）。用法写在各自的文档注释里。
 - `FileModeTests`（文件模式，提案第 4 步）：运行中的 cache 从文件读与进程内读，AppKit、SwiftUICore、Foundation 的整张引用表逐行一致，函数名、ObjC 方法表与 Swift 元数据给的名字、selector 预筛也一致；cache 的每个指针槽（v5 与没有 slide info 的模拟器 cache）解出的与 MachOKit 一致；归档 27.0、27.2 里 `UINSPasteboardWritingItemProvider` 的两个经 GOT 的调用者；iOS 26.3.1 设备 cache 里经 stub island 的发送；现编的独立文件——`-interposable` 的 dylib（self-bind 落到自己的函数、`puts` 是导入名）、Objective-C 可执行文件（`__TEXT` 在 0x100000000 时 rebase 与 objc 桩都解对）、C++ 的 `retab` 之后的异常清理代码。归档卷不在时相应用例跳过。
 - `StandaloneFileReferenceDumpTests`：按环境变量启用，把一个独立文件（universal 取 arm64e 切片）的全部引用按函数导出成文本，供与反汇编器对照。第 4 步拿它与 IDA 抽样核对过 ControlCenter 26.7。

@@ -13,12 +13,8 @@ import SwiftSectionFixtureSupport
 /// for the `kind = .method` branch and synthetic raw values for the
 /// remaining branches.
 @Suite
-final class ProtocolRequirementFlagsTests: MachOSwiftSectionFixtureTests, FixtureSuite, @unchecked Sendable {
-    static let testedTypeName = "ProtocolRequirementFlags"
-    static var registeredTestMethodNames: Set<String> {
-        ProtocolRequirementFlagsBaseline.registeredTestMethodNames
-    }
-
+@FixtureSuite
+final class ProtocolRequirementFlagsTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
     private func loadFirstRequirementFlags() throws -> (file: ProtocolRequirementFlags, image: ProtocolRequirementFlags) {
         let fileDescriptor = try BaselineFixturePicker.protocol_ProtocolWitnessTableTest(in: machOFile)
         let imageDescriptor = try BaselineFixturePicker.protocol_ProtocolWitnessTableTest(in: machOImage)
@@ -36,28 +32,19 @@ final class ProtocolRequirementFlagsTests: MachOSwiftSectionFixtureTests, Fixtur
 
     @Test func rawValue() async throws {
         let (file, image) = try loadFirstRequirementFlags()
-        let result = try acrossAllReaders(
-            file: { file.rawValue },
-            image: { image.rawValue }
-        )
+        let result = try acrossAllReaders(file, image) { $0.rawValue }
         #expect(result == ProtocolRequirementFlagsBaseline.witnessTableMethod.rawValue)
     }
 
     @Test func kind() async throws {
         let (file, image) = try loadFirstRequirementFlags()
-        let result = try acrossAllReaders(
-            file: { file.kind?.rawValue },
-            image: { image.kind?.rawValue }
-        )
+        let result = try acrossAllReaders(file, image) { $0.kind?.rawValue }
         #expect(result == ProtocolRequirementFlagsBaseline.witnessTableMethod.kindRawValue)
     }
 
     @Test func isCoroutine() async throws {
         let (file, image) = try loadFirstRequirementFlags()
-        let result = try acrossAllReaders(
-            file: { file.isCoroutine },
-            image: { image.isCoroutine }
-        )
+        let result = try acrossAllReaders(file, image) { $0.isCoroutine }
         #expect(result == ProtocolRequirementFlagsBaseline.witnessTableMethod.isCoroutine)
 
         // Synthetic: read coroutine kind sets isCoroutine.
@@ -67,10 +54,7 @@ final class ProtocolRequirementFlagsTests: MachOSwiftSectionFixtureTests, Fixtur
 
     @Test func isAsync() async throws {
         let (file, image) = try loadFirstRequirementFlags()
-        let result = try acrossAllReaders(
-            file: { file.isAsync },
-            image: { image.isAsync }
-        )
+        let result = try acrossAllReaders(file, image) { $0.isAsync }
         #expect(result == ProtocolRequirementFlagsBaseline.witnessTableMethod.isAsync)
 
         // Synthetic: method + maybeAsync sets isAsync.
@@ -80,10 +64,7 @@ final class ProtocolRequirementFlagsTests: MachOSwiftSectionFixtureTests, Fixtur
 
     @Test func isInstance() async throws {
         let (file, image) = try loadFirstRequirementFlags()
-        let result = try acrossAllReaders(
-            file: { file.isInstance },
-            image: { image.isInstance }
-        )
+        let result = try acrossAllReaders(file, image) { $0.isInstance }
         #expect(result == ProtocolRequirementFlagsBaseline.witnessTableMethod.isInstance)
     }
 

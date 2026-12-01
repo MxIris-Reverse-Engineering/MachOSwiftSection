@@ -12,12 +12,8 @@ import SwiftSectionFixtureSupport
 /// implementation offset, and presence-flags for the resolved class/method
 /// pointers.
 @Suite
-final class MethodOverrideDescriptorTests: MachOSwiftSectionFixtureTests, FixtureSuite, @unchecked Sendable {
-    static let testedTypeName = "MethodOverrideDescriptor"
-    static var registeredTestMethodNames: Set<String> {
-        MethodOverrideDescriptorBaseline.registeredTestMethodNames
-    }
-
+@FixtureSuite
+final class MethodOverrideDescriptorTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
     /// Helper: load the first override entry of `Classes.SubclassTest`
     /// from each reader.
     private func loadFirstOverrides() throws -> (file: MethodOverrideDescriptor, image: MethodOverrideDescriptor) {
@@ -32,10 +28,7 @@ final class MethodOverrideDescriptorTests: MachOSwiftSectionFixtureTests, Fixtur
 
     @Test func offset() async throws {
         let overrides = try loadFirstOverrides()
-        let result = try acrossAllReaders(
-            file: { overrides.file.offset },
-            image: { overrides.image.offset }
-        )
+        let result = try acrossAllReaders(overrides.file, overrides.image) { $0.offset }
         #expect(result == MethodOverrideDescriptorBaseline.firstSubclassOverride.offset)
     }
 
@@ -55,10 +48,9 @@ final class MethodOverrideDescriptorTests: MachOSwiftSectionFixtureTests, Fixtur
     /// ancestor depending on layout). Verify cross-reader presence.
     @Test func classDescriptor() async throws {
         let overrides = try loadFirstOverrides()
-        let presence = try acrossAllContexts(
-            file: { (try overrides.file.classDescriptor(in: fileContext)) != nil },
-            image: { (try overrides.image.classDescriptor(in: imageContext)) != nil }
-        )
+        let presence = try acrossAllContexts(overrides.file, overrides.image) { descriptor, context in
+            (try descriptor.classDescriptor(in: context)) != nil
+        }
         #expect(presence == true)
     }
 
@@ -66,10 +58,9 @@ final class MethodOverrideDescriptorTests: MachOSwiftSectionFixtureTests, Fixtur
     /// Exercise the ReadingContext overload across both readers.
     @Test func methodDescriptor() async throws {
         let overrides = try loadFirstOverrides()
-        let presence = try acrossAllContexts(
-            file: { (try overrides.file.methodDescriptor(in: fileContext)) != nil },
-            image: { (try overrides.image.methodDescriptor(in: imageContext)) != nil }
-        )
+        let presence = try acrossAllContexts(overrides.file, overrides.image) { descriptor, context in
+            (try descriptor.methodDescriptor(in: context)) != nil
+        }
         #expect(presence == true)
     }
 
@@ -78,10 +69,7 @@ final class MethodOverrideDescriptorTests: MachOSwiftSectionFixtureTests, Fixtur
     /// and identical across readers.
     @Test func implementationOffset() async throws {
         let overrides = try loadFirstOverrides()
-        let result = try acrossAllReaders(
-            file: { overrides.file.implementationOffset },
-            image: { overrides.image.implementationOffset }
-        )
+        let result = try acrossAllReaders(overrides.file, overrides.image) { $0.implementationOffset }
         #expect(result != nil)
         #expect(result == MethodOverrideDescriptorBaseline.firstSubclassOverride.implementationOffset)
     }

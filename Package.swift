@@ -102,10 +102,23 @@ var dependencies: [Package.Dependency] = [
 
     .package(url: "https://github.com/pointfreeco/swift-dependencies", from: "1.9.4"),
 
-    // TypeIndexing (all its sources are `#if os(macOS)`; both products carry
-    // a macOS-only platform condition on the target dependency)
-    .package(url: "https://github.com/Mx-Iris/SourceKitD", from: "0.1.0"),
-    .package(url: "https://github.com/MxIris-DeveloperTool/swift-apinotes", from: "0.1.0"),
+    // The SDK index `SwiftTypeNameResolution` resolves `__C` types with, moved
+    // out of this package (proposal swift-type-indexing-package). Its sources
+    // are all `#if os(macOS)`, so targets depend on it with a macOS-only
+    // condition. 0.1.1 closes each module interface it generates once read:
+    // with 0.1.0, `--resolve-c-module-names` grew SourceKitService to tens of GB.
+    // 0.2.0 answers which module declares a Swift type the SDK moved
+    // (`@_originallyDefinedIn`), for `--resolve-moved-type-modules`.
+    .package(
+        local: .package(
+            path: "../swift-type-indexing",
+            isRelative: true,
+        ),
+        remote: .package(
+            url: "https://github.com/MxIris-Reverse-Engineering/swift-type-indexing",
+            from: "0.2.0",
+        ),
+    ),
 
     // CLI
     .package(url: "https://github.com/onevcat/Rainbow", from: "4.0.0"),
@@ -175,7 +188,14 @@ extension Package.Dependency {
             // 3.0.0 leaves Swift symbol names to this package: `SwiftSymbols`
             // defines `SymbolLanguage.swift` and registers it when the image
             // loads (proposal split-symbol-language).
-            from: "3.0.0",
+            // 3.2.0 ships the test support this package builds on: the
+            // `MachOFixtureSupport` and `MachOTestingSupport` products.
+            // 3.4.0 reads a reference slot whose address is built as that
+            // slot, records the functions whose address code takes, and tells
+            // a recognition session where each function ends, which the
+            // cross-reference analysis builds on (proposal
+            // cross-reference-recall-gaps).
+            from: "3.4.0",
         ),
     )
 
@@ -223,7 +243,18 @@ extension Package.Dependency {
             // 0.8.208 defines `SymbolLanguage.objectiveC` and registers it when
             // its image loads, and takes MachOKitExtensions 3.0.0, which this
             // package requires (proposal split-symbol-language).
-            "0.8.208" ..< "0.9.0",
+            // 0.8.209 adds `ObjCTypeIndexing`, the bridge to swift-type-indexing
+            // `SwiftTypeNameResolution` hands dependency images through
+            // (proposal swift-type-indexing-package), and prints `NS_SWIFT_NAME`
+            // and `NS_REFINED_FOR_SWIFT` as macros.
+            // 0.10.101 merges upstream 0.10.0 and records the selectors code
+            // loads from `__objc_selrefs` but sends nothing with (proposal
+            // cross-reference-recall-gaps). The fork's releases above an
+            // upstream version start at its patch 100, so the range starts
+            // there and leaves out upstream's own 0.10.0 tag. 0.10.102
+            // requires MachOKitExtensions 3.4.0, without which those selector
+            // references go missing.
+            "0.10.102" ..< "0.11.0",
         ),
     )
 }
@@ -262,8 +293,10 @@ extension Package.Dependency {
             url: "https://github.com/MxIris-Reverse-Engineering/swift-semantic-string",
             // 0.6.0 adds the annotation regions `marksCommentStructure` marks
             // every comment with; 0.5.0 added the definition regions
-            // `marksNestedDefinitions` wraps each nested definition in.
-            from: "0.6.0",
+            // `marksNestedDefinitions` wraps each nested definition in. 0.7.0
+            // adds `SemanticType.macro`, which MachOObjCSection 0.8.209 prints
+            // two macros with (proposal swift-type-indexing-package).
+            from: "0.7.0",
         ),
     )
 
@@ -361,6 +394,19 @@ extension Target.Dependency {
         name: "MachOFoundation",
         package: "MachOKitExtensions",
     )
+    // The Swift-free half of the test support, shared with
+    // MachOKitExtensions' own tests since its 3.2.0: fixture names, opening
+    // caches and images, slice picking, the fixture compiler
+    // (`MachOFixtureSupport`, no Testing), and the trait and base classes on
+    // top of it (`MachOTestingSupport`).
+    static let MachOFixtureSupport = Target.Dependency.product(
+        name: "MachOFixtureSupport",
+        package: "MachOKitExtensions",
+    )
+    static let MachOTestingSupport = Target.Dependency.product(
+        name: "MachOTestingSupport",
+        package: "MachOKitExtensions",
+    )
     static let MachOKitMain = Target.Dependency.product(
         name: "MachOKit",
         package: "MachOKit",
@@ -407,6 +453,14 @@ extension Target.Dependency {
     )
     static let SwiftSyntaxBuilder = Target.Dependency.product(
         name: "SwiftSyntaxBuilder",
+        package: "swift-syntax",
+    )
+    static let SwiftSyntaxMacroExpansion = Target.Dependency.product(
+        name: "SwiftSyntaxMacroExpansion",
+        package: "swift-syntax",
+    )
+    static let SwiftSyntaxMacrosGenericTestSupport = Target.Dependency.product(
+        name: "SwiftSyntaxMacrosGenericTestSupport",
         package: "swift-syntax",
     )
     static let SwiftTUI = Target.Dependency.product(
@@ -804,6 +858,10 @@ extension Target {
             .target(.SwiftDeclarationRendering),
             .target(.SwiftDeclaration),
             .target(.SwiftAttributeInference),
+            // `Transformer.CType.Pattern`, the keys of
+            // `SwiftDeclarationPrintConfiguration.cTypeReplacements`.
+            .product(.OutputTransformer),
+            .product(name: "ObjCOutputTransformer", package: "MachOObjCSection"),
         ],
         path: "Sources/Output/SwiftPrinting",
     )
@@ -860,23 +918,26 @@ extension Target {
         path: "Sources/Output/SwiftInterface",
     )
 
-    /// Module-attribution index for `__C` types (evolution proposal 0009):
-    /// resolves `__C.NSString` to `Foundation.NSString` via SourceKit-generated
-    /// module interfaces (substructure, no SwiftSyntax), APINotes renames, and
-    /// a lazy ObjC-metadata index over the binary's dependencies. Every source
-    /// file is `#if os(macOS)`.
-    static let TypeIndexing = Target.target(
-        name: "TypeIndexing",
+    /// The printer's side of swift-type-indexing (proposal
+    /// swift-type-indexing-package): `TypeDatabaseTypeNameResolver` answers the
+    /// printer's `ModuleNameResolving` and `CImportedNameResolving` from a
+    /// `TypeDatabase`, so `__C.UICellConfigurationState` prints as
+    /// `UIKit.__UICellConfigurationState`; `SwiftInterfaceBuilderTypeNameProvider`
+    /// attaches one to a `SwiftInterfaceBuilder` for a binary and its
+    /// dependencies. Every source file is `#if os(macOS)`.
+    static let SwiftTypeNameResolution = Target.target(
+        name: "SwiftTypeNameResolution",
         dependencies: [
             .target(.SwiftInterface),
+            .target(.SwiftPrinting),
+            .target(.MachOSwiftSection),
             .product(.MachOKit),
-            .product(name: "ObjCIndexing", package: "MachOObjCSection"),
+            .product(.MachOKitExtensions),
             .product(name: "ObjCMetadataSource", package: "MachOObjCSection"),
-            .product(name: "FoundationToolbox", package: "FrameworkToolbox"),
-            .product(name: "SourceKitD", package: "SourceKitD", condition: .when(platforms: [.macOS])),
-            .product(name: "APINotes", package: "swift-apinotes", condition: .when(platforms: [.macOS])),
+            .product(name: "ObjCTypeIndexing", package: "MachOObjCSection", condition: .when(platforms: [.macOS])),
+            .product(name: "TypeIndexing", package: "swift-type-indexing", condition: .when(platforms: [.macOS])),
         ],
-        path: "Sources/Declaration/TypeIndexing",
+        path: "Sources/Output/SwiftTypeNameResolution",
     )
 
     // MARK: - Commands
@@ -903,7 +964,11 @@ extension Target {
             .target(.SwiftDiffing),
             .target(.SwiftInterface),
             .target(.SwiftPrivateDiscriminators),
-            .target(.TypeIndexing),
+            .target(.SwiftTypeNameResolution),
+            // `APINotesFile`, which checks `--supplementary-apinotes` paths.
+            .product(name: "TypeIndexing", package: "swift-type-indexing", condition: .when(platforms: [.macOS])),
+            // `objc interface --mark-sdk-swift-names`.
+            .product(name: "ObjCTypeIndexing", package: "MachOObjCSection", condition: .when(platforms: [.macOS])),
             .target(.Utilities),
             // `refs` and `symbolicate`.
             .target(.CrossReferenceAnalysis),
@@ -932,13 +997,15 @@ extension Target {
             .target(.SwiftSectionKit),
             // What the wrapper names itself while mapping its flags onto the
             // library's requests: `DependencySearchPath`, `DemangleOptions`,
-            // `Transformer.SwiftConfiguration`, `ConsoleEventHandler`, the
-            // ObjC generation options and C type presets.
+            // `Transformer.SwiftConfiguration`, `ConsoleEventHandler`,
+            // `MultilineTypeFormatting`, the ObjC generation options and C
+            // type presets.
             .product(.MachOFoundation),
             .target(.SwiftSymbols),
             .target(.SwiftDump),
             .target(.SwiftOutputTransformer),
             .target(.SwiftDeclaration),
+            .target(.SwiftDeclarationRendering),
             .target(.SwiftIndexing),
             .product(.Semantic),
             .product(.OutputTransformer),
@@ -1015,16 +1082,33 @@ extension Target {
         path: "Sources/Support/SwiftSectionMacros",
     )
 
+    /// The test support's macros: `@FixtureSuite`. Kept apart from
+    /// `SwiftSectionMacros`, so the plugin the production targets load
+    /// carries no test-only macro.
+    static let SwiftSectionTestingMacros = Target.macro(
+        name: "SwiftSectionTestingMacros",
+        dependencies: [
+            .product(.SwiftSyntax),
+            .product(.SwiftSyntaxMacros),
+            .product(.SwiftCompilerPlugin),
+            .product(.SwiftSyntaxBuilder),
+        ],
+        path: "Sources/TestSupport/SwiftSectionTestingMacros",
+    )
+
     // MARK: - Testing
 
     /// Fixture-loading helpers, baseline generators, coverage scanners, and
     /// non-Testing-dependent code. Importable from non-test targets (e.g.
     /// `baseline-generator`) without dragging in `Testing.framework`.
+    /// Re-exports MachOKitExtensions' `MachOFixtureSupport`, which it adds
+    /// this package's fixture names and named caches to.
     static let SwiftSectionFixtureSupport = Target.target(
         name: "SwiftSectionFixtureSupport",
         dependencies: [
             .product(.MachOKit),
             .product(.MachOFoundation),
+            .product(.MachOFixtureSupport),
             .target(.SwiftSymbols),
             .product(.MachOReading),
             .product(.MachOResolving),
@@ -1044,8 +1128,11 @@ extension Target {
         swiftSettings: testSettings,
     )
 
-    /// `swift-testing` base classes (`MachOFileTests`, `MachOImageTests`,
-    /// `DyldCacheTests`, `XcodeMachOFileTests`, `MachOSwiftSectionFixtureTests`).
+    /// `swift-testing` support: `MachOSwiftSectionFixtureTests` and the Swift
+    /// fixtures, on top of MachOKitExtensions' `MachOTestingSupport` (the
+    /// `MachOFileTests`, `MachOImageTests`, `DyldCacheTests`,
+    /// `XcodeMachOFileTests` and `MachOFixtureTests` base classes and
+    /// `ExclusiveImageAccess`), which it re-exports.
     /// Splitting this out from `SwiftSectionFixtureSupport` keeps `Testing.framework`
     /// out of the link line for non-test targets.
     static let SwiftSectionTestingSupport = Target.target(
@@ -1058,12 +1145,14 @@ extension Target {
             .product(.MachOReading),
             .product(.MachOResolving),
             .target(.SwiftSectionFixtureSupport),
+            .product(.MachOTestingSupport),
             .target(.MachOSwiftSection),
             .target(.SwiftDeclaration),
             .target(.SwiftIndexing),
             .target(.SwiftPrinting),
             .target(.SwiftSpecialization),
             .target(.SwiftInterface),
+            .target(.SwiftSectionTestingMacros),
             .product(.Semantic),
         ],
         path: "Sources/TestSupport/SwiftSectionTestingSupport",
@@ -1175,10 +1264,17 @@ extension Target {
         swiftSettings: testSettings,
     )
 
-    static let TypeIndexingTests = Target.testTarget(
-        name: "TypeIndexingTests",
+    static let SwiftTypeNameResolutionTests = Target.testTarget(
+        name: "SwiftTypeNameResolutionTests",
         dependencies: [
-            .target(.TypeIndexing),
+            .target(.SwiftTypeNameResolution),
+            .target(.SwiftPrinting),
+            // The provider's tests build a small library to read
+            // (proposal moved-swift-type-modules).
+            .target(.SwiftInterface),
+            .target(.SwiftSectionFixtureSupport),
+            .product(.MachOKit),
+            .product(name: "TypeIndexing", package: "swift-type-indexing", condition: .when(platforms: [.macOS])),
         ],
         swiftSettings: testSettings,
     )
@@ -1197,6 +1293,10 @@ extension Target {
             .target(.SwiftInterface),
             // The nested-definition contract with source-file comments on.
             .target(.SwiftPrivateDiscriminators),
+            // `Transformer.CType`, the C type replacements of a recovered
+            // `@objc @implementation` stored property's type.
+            .product(.OutputTransformer),
+            .product(name: "ObjCOutputTransformer", package: "MachOObjCSection"),
             .product(.MachOKitExtensions),
             .target(.SwiftSectionTestingSupport),
             .target(.SwiftSectionFixtureSupport),
@@ -1325,6 +1425,9 @@ extension Target {
         name: "SwiftSectionKitTests",
         dependencies: [
             .target(.SwiftSectionKit),
+            // `FixtureCompiler`, for a library that names a moved Swift type
+            // (proposal moved-swift-type-modules).
+            .target(.SwiftSectionFixtureSupport),
             .product(.MachOFoundation),
             .target(.SwiftSymbols),
             // `LocalTypeFixture` and `ExclusiveImageAccess`, for the source
@@ -1333,6 +1436,9 @@ extension Target {
             .target(.SwiftDeclaration),
             .target(.SwiftDiffing),
             .target(.SwiftOutputTransformer),
+            // `MultilineTypeFormatting`, which the `dump` and `interface`
+            // requests take.
+            .target(.SwiftDeclarationRendering),
             // What `refs` and `symbolicate` return.
             .target(.CrossReferenceAnalysis),
             .product(.Semantic),
@@ -1389,6 +1495,19 @@ extension Target {
         swiftSettings: testSettings,
     )
 
+    static let SwiftSectionTestingMacrosTests = Target.testTarget(
+        name: "SwiftSectionTestingMacrosTests",
+        dependencies: [
+            .target(.SwiftSectionTestingMacros),
+            .product(.SwiftSyntax),
+            .product(.SwiftSyntaxBuilder),
+            .product(.SwiftSyntaxMacros),
+            .product(.SwiftSyntaxMacroExpansion),
+            .product(.SwiftSyntaxMacrosGenericTestSupport),
+        ],
+        swiftSettings: testSettings,
+    )
+
     static let SwiftSectionTestingSupportTests = Target.testTarget(
         name: "SwiftSectionTestingSupportTests",
         dependencies: [
@@ -1423,13 +1542,16 @@ extension Target {
             .target(.SwiftPrinting),
             .target(.SwiftInterface),
             .target(.SwiftDiffing),
-            .target(.TypeIndexing),
+            .target(.SwiftTypeNameResolution),
+            .product(name: "TypeIndexing", package: "swift-type-indexing", condition: .when(platforms: [.macOS])),
             .target(.SwiftSectionTestingSupport),
             .target(.SwiftSectionFixtureSupport),
             .product(.MachOKit),
             .product(.MachOObjCSection),
-            // The ObjC API evolution dumps run the `swift-section objc
-            // evolution` pipeline on MachOObjCSection's own modules.
+            // The Objective-C inspection dumps run the `swift-section objc
+            // dump`, `objc diff` and `objc evolution` pipelines on
+            // MachOObjCSection's own modules.
+            .product(name: "ObjCDeclarationRendering", package: "MachOObjCSection"),
             .product(name: "ObjCDiffing", package: "MachOObjCSection"),
             .product(name: "ObjCIndexing", package: "MachOObjCSection"),
             .product(name: "ObjCInterface", package: "MachOObjCSection"),
@@ -1469,7 +1591,7 @@ let package = Package(
         .library(.SwiftPrinting),
         .library(.SwiftSpecialization),
         .library(.SwiftInterface),
-        .library(.TypeIndexing),
+        .library(.SwiftTypeNameResolution),
         .library(.SwiftSectionKit),
         .executable(.swift_section),
     ],
@@ -1497,9 +1619,10 @@ let package = Package(
         .SwiftPrinting,
         .SwiftSpecialization,
         .SwiftInterface,
-        .TypeIndexing,
+        .SwiftTypeNameResolution,
         .SwiftSectionKit,
         .SwiftSectionMacros,
+        .SwiftSectionTestingMacros,
         .SwiftSectionFixtureSupport,
         .SwiftSectionTestingSupport,
         .SwiftSectionTestingSupportC,
@@ -1520,7 +1643,7 @@ let package = Package(
         .SwiftOutputTransformerTests,
         .SwiftLayoutTests,
         .SwiftDumpTests,
-        .TypeIndexingTests,
+        .SwiftTypeNameResolutionTests,
         .SwiftPrintingTests,
         .SwiftDeclarationRenderingTests,
         .SwiftThunkAnalysisTests,
@@ -1533,6 +1656,7 @@ let package = Package(
         .SwiftPrivateDiscriminatorsTests,
         .SwiftSpecializationTests,
         .SwiftInterfaceTests,
+        .SwiftSectionTestingMacrosTests,
         .SwiftSectionTestingSupportTests,
         .IntegrationTests,
     ],
@@ -1545,4 +1669,52 @@ extension SwiftSetting {
     static let inferIsolatedConformances: Self = .enableUpcomingFeature("InferIsolatedConformances") // SE-0470, Swift 6.2,  SwiftPM 6.2+
     static let nonisolatedNonsendingByDefault: Self = .enableUpcomingFeature("NonisolatedNonsendingByDefault") // SE-0461, Swift 6.2,  SwiftPM 6.2+
     static let immutableWeakCaptures: Self = .enableUpcomingFeature("ImmutableWeakCaptures") // SE-0481, Swift 6.2,  SwiftPM 6.2+
+}
+
+// MARK: - Upcoming features
+
+// Every Swift target adopts three upcoming features that Swift 7 turns on
+// (proposal swift6-mode-and-upcoming-features, shared with the other MachO
+// packages). The loop runs before the Tuist block so a target Tuist reshapes
+// already carries them. The other three settings above stay unused: they
+// change run-time behavior or every import, and were measured and declined.
+let upcomingFeatureSettings: [SwiftSetting] = [
+    .existentialAny,
+    .memberImportVisibility,
+    .inferIsolatedConformances,
+]
+
+for target in package.targets where target.type != .system && target.type != .binary && target.type != .plugin {
+    target.swiftSettings = (target.swiftSettings ?? []) + upcomingFeatureSettings
+}
+
+// MARK: - Tuist development workspace
+
+// MachOSwiftSection's Tuist development workspace (its Documentations/Internal/TuistDevelopment.md)
+// maps this package's tests with Tuist, which rejects shapes SwiftPM accepts: a test that depends on
+// an executable target or on a macro target (Tuist builds a macro as a plugin, so `@testable import`
+// of it finds no module), and a test that depends on a target no product contains. Only while Tuist
+// resolves the packages, with TUIST_MAPS_LOCAL_PACKAGE_TESTS=1, the first kinds are left out — the
+// macro expansion tests then run under `swift test` only — and the last kind gets a library product
+// of its own. Nothing changes without the variable.
+if Context.environment["TUIST_MAPS_LOCAL_PACKAGE_TESTS"] == "1" {
+    let executableOrMacroTargetNames = Set(package.targets.filter { $0.type == .executable || $0.type == .macro }.map(\.name))
+    func dependencyName(_ dependency: Target.Dependency) -> String? {
+        switch dependency {
+        case .targetItem(let name, _), .byNameItem(let name, _):
+            return name
+        default:
+            return nil
+        }
+    }
+    package.targets.removeAll { target in
+        target.type == .test && target.dependencies.contains { dependency in
+            dependencyName(dependency).map(executableOrMacroTargetNames.contains) ?? false
+        }
+    }
+    let productTargetNames = Set(package.products.flatMap { product in (product as? Product.Library)?.targets ?? [] })
+    let testDependencyNames = Set(package.targets.filter { $0.type == .test }.flatMap { $0.dependencies.compactMap(dependencyName) })
+    package.products += package.targets
+        .filter { target in target.type == .regular && testDependencyNames.contains(target.name) && !productTargetNames.contains(target.name) }
+        .map { target in Product.library(name: target.name, targets: [target.name]) }
 }

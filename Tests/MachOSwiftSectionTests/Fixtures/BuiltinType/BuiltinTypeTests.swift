@@ -12,12 +12,8 @@ import SwiftSectionFixtureSupport
 /// `__swift5_builtin` section (matches `BuiltinTypeDescriptorBaseline`'s
 /// carrier).
 @Suite
-final class BuiltinTypeTests: MachOSwiftSectionFixtureTests, FixtureSuite, @unchecked Sendable {
-    static let testedTypeName = "BuiltinType"
-    static var registeredTestMethodNames: Set<String> {
-        BuiltinTypeBaseline.registeredTestMethodNames
-    }
-
+@FixtureSuite
+final class BuiltinTypeTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
     private func loadBuiltins() throws -> (file: BuiltinType, image: BuiltinType) {
         let fileDescriptor = try BaselineFixturePicker.builtinTypeDescriptor_first(in: machOFile)
         let imageDescriptor = try BaselineFixturePicker.builtinTypeDescriptor_first(in: machOImage)
@@ -50,19 +46,13 @@ final class BuiltinTypeTests: MachOSwiftSectionFixtureTests, FixtureSuite, @unch
 
     @Test func descriptor() async throws {
         let builtins = try loadBuiltins()
-        let result = try acrossAllReaders(
-            file: { builtins.file.descriptor.offset },
-            image: { builtins.image.descriptor.offset }
-        )
+        let result = try acrossAllReaders(builtins.file, builtins.image) { $0.descriptor.offset }
         #expect(result == BuiltinTypeBaseline.firstBuiltin.descriptorOffset)
     }
 
     @Test func typeName() async throws {
         let builtins = try loadBuiltins()
-        let presence = try acrossAllReaders(
-            file: { builtins.file.typeName != nil },
-            image: { builtins.image.typeName != nil }
-        )
+        let presence = try acrossAllReaders(builtins.file, builtins.image) { $0.typeName != nil }
         #expect(presence == BuiltinTypeBaseline.firstBuiltin.hasTypeName)
     }
 }

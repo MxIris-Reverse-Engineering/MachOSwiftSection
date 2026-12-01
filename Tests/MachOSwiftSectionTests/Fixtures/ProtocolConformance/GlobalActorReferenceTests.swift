@@ -19,12 +19,8 @@ import SwiftSectionFixtureSupport
 /// collapses to a single MethodKey under PublicMemberScanner's name-based
 /// deduplication; the Suite exercises both reader paths.
 @Suite
-final class GlobalActorReferenceTests: MachOSwiftSectionFixtureTests, FixtureSuite, @unchecked Sendable {
-    static let testedTypeName = "GlobalActorReference"
-    static var registeredTestMethodNames: Set<String> {
-        GlobalActorReferenceBaseline.registeredTestMethodNames
-    }
-
+@FixtureSuite
+final class GlobalActorReferenceTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
     private func loadFirstReferences() throws -> (file: GlobalActorReference, image: GlobalActorReference) {
         let fileConformance = try BaselineFixturePicker.protocolConformance_globalActorFirst(in: machOFile)
         let imageConformance = try BaselineFixturePicker.protocolConformance_globalActorFirst(in: machOImage)
@@ -35,10 +31,7 @@ final class GlobalActorReferenceTests: MachOSwiftSectionFixtureTests, FixtureSui
 
     @Test func offset() async throws {
         let (file, image) = try loadFirstReferences()
-        let result = try acrossAllReaders(
-            file: { file.offset },
-            image: { image.offset }
-        )
+        let result = try acrossAllReaders(file, image) { $0.offset }
         #expect(result == GlobalActorReferenceBaseline.firstReference.offset)
     }
 
@@ -57,10 +50,7 @@ final class GlobalActorReferenceTests: MachOSwiftSectionFixtureTests, FixtureSui
     /// overload over both readers here.
     @Test func typeName() async throws {
         let (file, image) = try loadFirstReferences()
-        let result = try acrossAllContexts(
-            file: { try file.typeName(in: fileContext).symbolString },
-            image: { try image.typeName(in: imageContext).symbolString }
-        )
+        let result = try acrossAllContexts(file, image) { reference, context in try reference.typeName(in: context).symbolString }
         #expect(result == GlobalActorReferenceBaseline.firstReference.typeNameSymbolString)
     }
 }

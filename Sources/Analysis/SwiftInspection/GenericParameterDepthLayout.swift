@@ -148,7 +148,12 @@ extension GenericParameterDepthLayout {
     private static func genericAncestorsOutermostFirst(of descriptor: some ContextDescriptorProtocol, in context: some ReadingContext) -> [ContextDescriptorWrapper] {
         var ancestorsInnermostFirst: [ContextDescriptorWrapper] = []
         var parent = (try? descriptor.parent(in: context))?.flatMap(\.resolved)
+        var walkedParentCount = 0
         while let currentParent = parent {
+            walkedParentCount += 1
+            // A chain no compiler emits leads back into itself: no ancestors,
+            // so every level counts as one depth.
+            guard walkedParentCount <= ContextDescriptorParentChain.maximumLength else { return [] }
             switch currentParent {
             case .type, .extension:
                 if currentParent.contextDescriptor.layout.flags.isGeneric {
@@ -259,7 +264,8 @@ extension GenericParameterDepthLayout {
         do {
             var parentReference = try descriptor.parent(in: context)
             while let currentReference = parentReference {
-                guard let parent = currentReference.resolved else { return nil }
+                // A chain no compiler emits leads back into itself.
+                guard ancestors.count < ContextDescriptorParentChain.maximumLength, let parent = currentReference.resolved else { return nil }
                 ancestors.append(parent)
                 parentReference = try parent.parent(in: context)
             }

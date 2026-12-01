@@ -13,20 +13,13 @@ import SwiftSectionFixtureSupport
 /// surface is exercised through the wrapper Suite (`ModuleContextTests`)
 /// to avoid duplicating coverage here.
 @Suite
-final class ModuleContextDescriptorTests: MachOSwiftSectionFixtureTests, FixtureSuite, @unchecked Sendable {
-    static let testedTypeName = "ModuleContextDescriptor"
-    static var registeredTestMethodNames: Set<String> {
-        ModuleContextDescriptorBaseline.registeredTestMethodNames
-    }
-
+@FixtureSuite
+final class ModuleContextDescriptorTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
     @Test func offset() async throws {
         let fileSubject = try BaselineFixturePicker.module_SymbolTestsCore(in: machOFile)
         let imageSubject = try BaselineFixturePicker.module_SymbolTestsCore(in: machOImage)
 
-        let result = try acrossAllReaders(
-            file: { fileSubject.offset },
-            image: { imageSubject.offset }
-        )
+        let result = try acrossAllReaders(fileSubject, imageSubject) { $0.offset }
         #expect(result == ModuleContextDescriptorBaseline.symbolTestsCore.offset)
     }
 
@@ -34,10 +27,7 @@ final class ModuleContextDescriptorTests: MachOSwiftSectionFixtureTests, Fixture
         let fileSubject = try BaselineFixturePicker.module_SymbolTestsCore(in: machOFile)
         let imageSubject = try BaselineFixturePicker.module_SymbolTestsCore(in: machOImage)
 
-        let flagsRaw = try acrossAllReaders(
-            file: { fileSubject.layout.flags.rawValue },
-            image: { imageSubject.layout.flags.rawValue }
-        )
+        let flagsRaw = try acrossAllReaders(fileSubject, imageSubject) { $0.layout.flags.rawValue }
         #expect(flagsRaw == ModuleContextDescriptorBaseline.symbolTestsCore.layoutFlagsRawValue)
     }
 }

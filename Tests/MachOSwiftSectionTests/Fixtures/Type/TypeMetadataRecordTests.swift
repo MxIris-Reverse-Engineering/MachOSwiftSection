@@ -13,12 +13,8 @@ import SwiftSectionFixtureSupport
 /// We materialize a representative record by walking the section and
 /// finding the entry that resolves to `Structs.StructTest`.
 @Suite
-final class TypeMetadataRecordTests: MachOSwiftSectionFixtureTests, FixtureSuite, @unchecked Sendable {
-    static let testedTypeName = "TypeMetadataRecord"
-    static var registeredTestMethodNames: Set<String> {
-        TypeMetadataRecordBaseline.registeredTestMethodNames
-    }
-
+@FixtureSuite
+final class TypeMetadataRecordTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
     /// Walks `__swift5_types`/`__swift5_types2` and returns the
     /// `TypeMetadataRecord` whose resolved descriptor lives at
     /// `targetOffset`. Two specializations follow because the `section(for:)`
@@ -94,10 +90,7 @@ final class TypeMetadataRecordTests: MachOSwiftSectionFixtureTests, FixtureSuite
 
     @Test func offset() async throws {
         let (fileRecord, imageRecord) = try loadStructTestRecords()
-        let result = try acrossAllReaders(
-            file: { fileRecord.offset },
-            image: { imageRecord.offset }
-        )
+        let result = try acrossAllReaders(fileRecord, imageRecord) { $0.offset }
         #expect(result == TypeMetadataRecordBaseline.structTestRecord.offset)
     }
 
@@ -105,19 +98,13 @@ final class TypeMetadataRecordTests: MachOSwiftSectionFixtureTests, FixtureSuite
         let (fileRecord, imageRecord) = try loadStructTestRecords()
         // The `relativeOffset` field is stable across readers (it's a raw
         // value stored in the record).
-        let result = try acrossAllReaders(
-            file: { fileRecord.layout.nominalTypeDescriptor.relativeOffset },
-            image: { imageRecord.layout.nominalTypeDescriptor.relativeOffset }
-        )
+        let result = try acrossAllReaders(fileRecord, imageRecord) { $0.layout.nominalTypeDescriptor.relativeOffset }
         #expect(result == TypeMetadataRecordBaseline.structTestRecord.layoutRelativeOffset)
     }
 
     @Test func typeKind() async throws {
         let (fileRecord, imageRecord) = try loadStructTestRecords()
-        let result = try acrossAllReaders(
-            file: { fileRecord.typeKind.rawValue },
-            image: { imageRecord.typeKind.rawValue }
-        )
+        let result = try acrossAllReaders(fileRecord, imageRecord) { $0.typeKind.rawValue }
         #expect(result == TypeMetadataRecordBaseline.structTestRecord.typeKindRawValue)
     }
 
@@ -125,10 +112,9 @@ final class TypeMetadataRecordTests: MachOSwiftSectionFixtureTests, FixtureSuite
         let (fileRecord, imageRecord) = try loadStructTestRecords()
         // `contextDescriptor(in:)` resolves to the wrapped descriptor; cross-
         // reader equality on the resolved descriptor's offset.
-        let result = try acrossAllContexts(
-            file: { try required(fileRecord.contextDescriptor(in: fileContext)).contextDescriptor.offset },
-            image: { try required(imageRecord.contextDescriptor(in: imageContext)).contextDescriptor.offset }
-        )
+        let result = try acrossAllContexts(fileRecord, imageRecord) { record, context in
+            try required(record.contextDescriptor(in: context)).contextDescriptor.offset
+        }
         #expect(result == TypeMetadataRecordBaseline.structTestRecord.contextDescriptorOffset)
     }
 }

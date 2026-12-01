@@ -8,6 +8,9 @@ import MachOKit
 @testable import MachOSwiftSection
 import SwiftSectionTestingSupport
 import SwiftDeclarationRendering
+import MachODependencies
+import Semantic
+import OrderedCollections
 
 /// An archived iOS simulator cache: the dependency closure an iOS simulator
 /// binary is printed against here. Machine-specific, hence the suite's
@@ -55,7 +58,7 @@ struct OfflineProjectionDependencyResolutionTests {
     }
     """
 
-    private static let fixtureCompilationResult: Result<URL, Swift.Error> = {
+    private static let fixtureCompilationResult: Result<URL, any Swift.Error> = {
         Result {
             let workingDirectory = FileManager.default.temporaryDirectory
                 .appendingPathComponent("\(moduleName)-\(UUID().uuidString)")
@@ -89,14 +92,7 @@ struct OfflineProjectionDependencyResolutionTests {
     }()
 
     private func loadFixtureMachOFile() throws -> MachOFile {
-        let libraryURL = try Self.fixtureCompilationResult.get()
-        switch try MachOKit.loadFromFile(url: libraryURL) {
-        case .machO(let machOFile):
-            return machOFile
-        case .fat(let fatFile):
-            let machOFile = try fatFile.machOFiles().first { $0.header.cpuType == .arm64 }
-            return try #require(machOFile, "fixture unexpectedly missing an arm64 slice")
-        }
+        try HostSlice.machOFile(at: Self.fixtureCompilationResult.get())
     }
 
     @Test("a field's projected member and its layout are read from the same images")

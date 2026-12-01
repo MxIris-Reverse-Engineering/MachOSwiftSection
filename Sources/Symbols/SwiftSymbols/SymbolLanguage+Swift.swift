@@ -1,4 +1,5 @@
 import MachOSymbols
+import SwiftSymbolsRegistration
 
 extension SymbolLanguage {
     /// A Swift-mangled name (`$s`, `_$s`, `$S`, `_$S`, `$e`, `_$e`, `_T0`,
@@ -49,7 +50,20 @@ enum SwiftSymbolNameRecognition {
 
 /// Registers ``SymbolLanguage/swift``. `SwiftSymbolsRegistration`'s
 /// constructor calls it once, when the image loads.
+///
+/// Public, behind an SPI nobody imports, only so that its C symbol keeps
+/// external linkage. Internal, the symbol is hidden, and Xcode links each
+/// package target into a single relocatable object (`ld -r`) first, which
+/// turns a hidden symbol local: the constructor, in another target, then
+/// fails to link in a Release build ("Undefined symbols:
+/// _swift_symbols_register_symbol_language").
+@_spi(SymbolLanguageRegistration)
 @c(swift_symbols_register_symbol_language)
-func registerSwiftSymbolLanguage() {
+public func registerSwiftSymbolLanguage() {
     SymbolLanguageRegistry.shared.register(.swift, where: SwiftSymbolNameRecognition.recognizes)
+    // Does nothing at run time. The reference is what counts: a static link
+    // that loads this file (any use of the Swift symbol index, any link with
+    // -ObjC) loads SwiftSymbolsRegistration.c and its constructor with it,
+    // which nothing else refers to. See that file.
+    swift_symbols_registration_anchor()
 }

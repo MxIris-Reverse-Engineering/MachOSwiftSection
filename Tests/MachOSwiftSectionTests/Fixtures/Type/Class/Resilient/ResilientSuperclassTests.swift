@@ -15,12 +15,8 @@ import SwiftSectionFixtureSupport
 /// child's class context descriptor carries the trailing record) and
 /// asserts cross-reader agreement on the discovered scalar offset.
 @Suite
-final class ResilientSuperclassTests: MachOSwiftSectionFixtureTests, FixtureSuite, @unchecked Sendable {
-    static let testedTypeName = "ResilientSuperclass"
-    static var registeredTestMethodNames: Set<String> {
-        ResilientSuperclassBaseline.registeredTestMethodNames
-    }
-
+@FixtureSuite
+final class ResilientSuperclassTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
     /// Helper: load the `ResilientSuperclass` record from
     /// `ResilientClassFixtures.ResilientChild` (whose parent
     /// `SymbolTestsHelper.ResilientBase` is cross-module — only that
@@ -36,10 +32,7 @@ final class ResilientSuperclassTests: MachOSwiftSectionFixtureTests, FixtureSuit
     @Test func offset() async throws {
         let fileSubject = try loadResilientChildSuperclass(in: machOFile)
         let imageSubject = try loadResilientChildSuperclass(in: machOImage)
-        let result = try acrossAllReaders(
-            file: { fileSubject.offset },
-            image: { imageSubject.offset }
-        )
+        let result = try acrossAllReaders(fileSubject, imageSubject) { $0.offset }
         #expect(result == ResilientSuperclassBaseline.resilientChild.offset)
     }
 
@@ -48,10 +41,7 @@ final class ResilientSuperclassTests: MachOSwiftSectionFixtureTests, FixtureSuit
         let imageSubject = try loadResilientChildSuperclass(in: machOImage)
         // The relative raw pointer's relativeOffset scalar must agree
         // across readers (it's a stable file/image-relative displacement).
-        let result = try acrossAllReaders(
-            file: { fileSubject.layout.superclass.relativeOffset },
-            image: { imageSubject.layout.superclass.relativeOffset }
-        )
+        let result = try acrossAllReaders(fileSubject, imageSubject) { $0.layout.superclass.relativeOffset }
         #expect(result == ResilientSuperclassBaseline.resilientChild.layoutSuperclassRelativeOffset)
     }
 }

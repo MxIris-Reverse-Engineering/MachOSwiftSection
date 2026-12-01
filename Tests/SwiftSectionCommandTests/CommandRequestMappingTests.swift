@@ -4,6 +4,9 @@ import ArgumentParser
 import MachOFoundation
 import SwiftSectionKit
 @testable import swift_section
+import SwiftOutputTransformer
+import Demangling
+import SwiftPrinting
 
 /// The wrapper's one job besides wording and streams: turning flags into the
 /// library request. A flag that stops reaching its field produces a
@@ -150,6 +153,23 @@ struct CommandRequestMappingTests {
         #expect(request.expandsMacros)
     }
 
+    @Test("interface resolves moved Swift types' modules only with --resolve-moved-type-modules")
+    func resolveMovedTypeModulesFlagMapsOntoTheRequest() throws {
+        let defaultRequest = try InterfaceCommand.parse(["/tmp/Sample"]).makeRequest()
+        #expect(defaultRequest.resolvesMovedTypeModules == false)
+        #expect(InterfaceRequest(source: defaultRequest.source).resolvesMovedTypeModules == false)
+        let request = try InterfaceCommand.parse(["/tmp/Sample", "--resolve-moved-type-modules"]).makeRequest()
+        #expect(request.resolvesMovedTypeModules)
+        #expect(request.cModuleNameResolution == .disabled)
+    }
+
+    @Test("--resolve-c-module-names and --resolve-moved-type-modules combine")
+    func bothResolutionFlagsCombine() throws {
+        let request = try InterfaceCommand.parse(["/tmp/Sample", "--resolve-c-module-names", "--resolve-moved-type-modules"]).makeRequest()
+        #expect(request.resolvesMovedTypeModules)
+        #expect(request.cModuleNameResolution == .enabled(supplementaryAPINotesPaths: []))
+    }
+
     @Test("interface prints without module selectors unless asked")
     func interfaceModuleSelectorsDefaultOff() throws {
         #expect(try InterfaceCommand.parse(["/tmp/Sample"]).makeRequest().usesModuleSelectors == false)
@@ -161,6 +181,16 @@ struct CommandRequestMappingTests {
         #expect(defaultRequest.usesExistentialAny)
         #expect(InterfaceRequest(source: defaultRequest.source).usesExistentialAny)
         #expect(try InterfaceCommand.parse(["/tmp/Sample", "--no-existential-any"]).makeRequest().usesExistentialAny == false)
+    }
+
+    @Test("interface spells C-imported types by their Swift names unless --c-imported-type-name-spelling c-name")
+    func interfaceCImportedTypeNameSpelling() throws {
+        let defaultRequest = try InterfaceCommand.parse(["/tmp/Sample"]).makeRequest()
+        #expect(defaultRequest.cImportedTypeNameSpelling == .swiftName)
+        #expect(InterfaceRequest(source: defaultRequest.source).cImportedTypeNameSpelling == .swiftName)
+        #expect(try InterfaceCommand.parse(["/tmp/Sample", "--c-imported-type-name-spelling", "c-name"]).makeRequest().cImportedTypeNameSpelling == .cName)
+        #expect(try InterfaceCommand.parse(["/tmp/Sample", "--c-imported-type-name-spelling", "swift-name"]).makeRequest().cImportedTypeNameSpelling == .swiftName)
+        #expect(throws: (any Error).self) { try InterfaceCommand.parse(["/tmp/Sample", "--c-imported-type-name-spelling", "cName"]) }
     }
 
     @Test("interface folds what an attached macro generated unless --expand-macros")

@@ -13,12 +13,8 @@ import SwiftSectionFixtureSupport
 /// relative-pointer arithmetic off the body's own location, so both readers
 /// must agree, and the values are pinned as literals.
 @Suite
-final class KeyPathComputedPropertyBodyTests: MachOSwiftSectionFixtureTests, FixtureSuite, @unchecked Sendable {
-    static let testedTypeName = "KeyPathComputedPropertyBody"
-    static var registeredTestMethodNames: Set<String> {
-        KeyPathComputedPropertyBodyBaseline.registeredTestMethodNames
-    }
-
+@FixtureSuite
+final class KeyPathComputedPropertyBodyTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
     private var expected: KeyPathComputedPropertyBodyBaseline.Entry {
         KeyPathComputedPropertyBodyBaseline.codableClassIdentifier
     }
@@ -38,11 +34,7 @@ final class KeyPathComputedPropertyBodyTests: MachOSwiftSectionFixtureTests, Fix
         sourceLocation: SourceLocation = #_sourceLocation
     ) throws {
         let bodies = try loadBodies()
-        let result = try acrossAllReaders(
-            file: { accessor(bodies.file) },
-            image: { accessor(bodies.image) },
-            sourceLocation: sourceLocation
-        )
+        let result = try acrossAllReaders(bodies.file, bodies.image, sourceLocation: sourceLocation) { accessor($0) }
         #expect(result == expectation, sourceLocation: sourceLocation)
     }
 

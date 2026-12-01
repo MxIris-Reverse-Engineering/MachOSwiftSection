@@ -14,12 +14,8 @@ import SwiftSectionFixtureSupport
 /// The kind value is sampled off `Structs.StructTest`'s descriptor — a
 /// `.struct` kind whose `description == "struct"` and `mangledType == "V"`.
 @Suite
-final class ContextDescriptorKindTests: MachOSwiftSectionFixtureTests, FixtureSuite, @unchecked Sendable {
-    static let testedTypeName = "ContextDescriptorKind"
-    static var registeredTestMethodNames: Set<String> {
-        ContextDescriptorKindBaseline.registeredTestMethodNames
-    }
-
+@FixtureSuite
+final class ContextDescriptorKindTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
     /// Helper: extract the `ContextDescriptorKind` from
     /// `Structs.StructTest`'s descriptor against both readers.
     private func loadStructTestKinds() throws -> (file: ContextDescriptorKind, image: ContextDescriptorKind) {
@@ -30,19 +26,13 @@ final class ContextDescriptorKindTests: MachOSwiftSectionFixtureTests, FixtureSu
 
     @Test func description() async throws {
         let kinds = try loadStructTestKinds()
-        let result = try acrossAllReaders(
-            file: { kinds.file.description },
-            image: { kinds.image.description }
-        )
+        let result = try acrossAllReaders(kinds.file, kinds.image) { $0.description }
         #expect(result == ContextDescriptorKindBaseline.structTest.description)
     }
 
     @Test func mangledType() async throws {
         let kinds = try loadStructTestKinds()
-        let result = try acrossAllReaders(
-            file: { kinds.file.mangledType },
-            image: { kinds.image.mangledType }
-        )
+        let result = try acrossAllReaders(kinds.file, kinds.image) { $0.mangledType }
         #expect(result == ContextDescriptorKindBaseline.structTest.mangledType)
     }
 }

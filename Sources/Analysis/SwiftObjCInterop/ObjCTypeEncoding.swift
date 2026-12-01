@@ -130,9 +130,18 @@ package enum ObjCTypeEncodingParser {
         return type
     }
 
+    /// How deep one type nests in another — a pointer's pointee, an array's
+    /// element, a block's result and parameters — before the encoding reads
+    /// as none. Far deeper than any declaration spells; an encoding nesting
+    /// further is a malformed binary's, and each level is a frame of the
+    /// reader and of every reading of its result: ten thousand `^`s ran a
+    /// 512 KB thread out of stack (2026-11-29 codebase audit, finding 13).
+    package static let maximumNestingDepth = 64
+
     private struct Reader {
         private let characters: [Character]
         private var position = 0
+        private var nestingDepth = 0
 
         init(_ text: String) {
             self.characters = Array(text)
@@ -207,12 +216,12 @@ package enum ObjCTypeEncodingParser {
             case "?": return .unknown
             case "@": return readObject()
             case "^":
-                guard let pointee = readType() else { return nil }
+                guard let pointee = readNestedType() else { return nil }
                 return .pointer(pointee, isConst: isConst)
             case "{": return readAggregate(closing: "}").map { .structure(name: $0) }
             case "(": return readAggregate(closing: ")").map { .union(name: $0) }
             case "[":
-                guard let count = readNumber(), let element = readType(), peek == "]" else { return nil }
+                guard let count = readNumber(), let element = readNestedType(), peek == "]" else { return nil }
                 position += 1
                 return .array(count: count, element: element)
             case "b":
@@ -223,6 +232,15 @@ package enum ObjCTypeEncodingParser {
             }
         }
 
+        /// A type nested in the one being read, or `nil` past
+        /// ``ObjCTypeEncodingParser/maximumNestingDepth``.
+        private mutating func readNestedType() -> ObjCEncodedType? {
+            guard nestingDepth < ObjCTypeEncodingParser.maximumNestingDepth else { return nil }
+            nestingDepth += 1
+            defer { nestingDepth -= 1 }
+            return readType()
+        }
+
         private mutating func readObject() -> ObjCEncodedType? {
             if peek == "?" {
                 position += 1
@@ -231,13 +249,13 @@ package enum ObjCTypeEncodingParser {
                 // The block's own encoding: its result, the block literal,
                 // then its parameters. The compilers write no offsets here;
                 // any are skipped all the same.
-                guard let returnType = readType() else { return nil }
+                guard let returnType = readNestedType() else { return nil }
                 skipOffset()
-                guard readType() != nil else { return nil }
+                guard readNestedType() != nil else { return nil }
                 skipOffset()
                 var parameterTypes: [ObjCEncodedType] = []
                 while let character = peek, character != ">" {
-                    guard let parameterType = readType() else { return nil }
+                    guard let parameterType = readNestedType() else { return nil }
                     skipOffset()
                     parameterTypes.append(parameterType)
                 }

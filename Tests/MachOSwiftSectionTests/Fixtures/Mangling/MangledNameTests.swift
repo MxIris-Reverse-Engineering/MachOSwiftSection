@@ -13,12 +13,8 @@ import SwiftSectionFixtureSupport
 /// element-array isn't deep-compared because it carries reader-
 /// specific offset values).
 @Suite
-final class MangledNameTests: MachOSwiftSectionFixtureTests, FixtureSuite, @unchecked Sendable {
-    static let testedTypeName = "MangledName"
-    static var registeredTestMethodNames: Set<String> {
-        MangledNameBaseline.registeredTestMethodNames
-    }
-
+@FixtureSuite
+final class MangledNameTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
     private func loadMangledNames() throws -> (file: MangledName, image: MangledName) {
         let fileDescriptor = try BaselineFixturePicker.multiPayloadEnumDescriptor_MultiPayloadEnumTest(in: machOFile)
         let imageDescriptor = try BaselineFixturePicker.multiPayloadEnumDescriptor_MultiPayloadEnumTest(in: machOImage)
@@ -29,19 +25,13 @@ final class MangledNameTests: MachOSwiftSectionFixtureTests, FixtureSuite, @unch
 
     @Test func isEmpty() async throws {
         let names = try loadMangledNames()
-        let result = try acrossAllReaders(
-            file: { names.file.isEmpty },
-            image: { names.image.isEmpty }
-        )
+        let result = try acrossAllReaders(names.file, names.image) { $0.isEmpty }
         #expect(result == MangledNameBaseline.multiPayloadEnumName.isEmpty)
     }
 
     @Test func rawString() async throws {
         let names = try loadMangledNames()
-        let result = try acrossAllReaders(
-            file: { names.file.rawString },
-            image: { names.image.rawString }
-        )
+        let result = try acrossAllReaders(names.file, names.image) { $0.rawString }
         #expect(result == MangledNameBaseline.multiPayloadEnumName.rawString)
     }
 
@@ -49,20 +39,14 @@ final class MangledNameTests: MachOSwiftSectionFixtureTests, FixtureSuite, @unch
         let names = try loadMangledNames()
         // symbolString applies prefix-insertion if the raw string isn't
         // already a Swift symbol; the result is reader-independent.
-        let result = try acrossAllReaders(
-            file: { names.file.symbolString },
-            image: { names.image.symbolString }
-        )
+        let result = try acrossAllReaders(names.file, names.image) { $0.symbolString }
         #expect(!result.isEmpty)
     }
 
     @Test func typeString() async throws {
         let names = try loadMangledNames()
         // typeString strips the prefix if present; reader-independent.
-        let result = try acrossAllReaders(
-            file: { names.file.typeString },
-            image: { names.image.typeString }
-        )
+        let result = try acrossAllReaders(names.file, names.image) { $0.typeString }
         #expect(!result.isEmpty)
     }
 

@@ -108,7 +108,7 @@ extension StaticTypeLayoutResolver {
         // `Error` appearing inside a composition is an ordinary witness table.
         if !structurallyClassBound,
            protocolNodes.count == 1,
-           NodeTypeNaming.protocolQualifiedName(of: protocolNodes[0]) == errorProtocolName {
+           LayoutTypeNaming.protocolQualifiedName(of: protocolNodes[0]) == errorProtocolName {
             return ExistentialComposition(witnessTableCount: 0, isClassBound: false, isError: true)
         }
 
@@ -123,7 +123,7 @@ extension StaticTypeLayoutResolver {
                 isClassBound = true
                 continue
             }
-            guard let qualifiedName = NodeTypeNaming.protocolQualifiedName(of: protocolNode) else {
+            guard let qualifiedName = LayoutTypeNaming.protocolQualifiedName(of: protocolNode) else {
                 throw LayoutResolutionError.unknown(.demangleFailure)
             }
             switch imageUniverse.resolveProtocol(byQualifiedTypeName: qualifiedName) {

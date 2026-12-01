@@ -14,12 +14,8 @@ import SwiftSectionFixtureSupport
 /// exists to make, so both are asserted here. The two remaining cases have no
 /// fixture carrier and are constructed directly.
 @Suite
-final class KeyPathStoredFieldOffsetTests: MachOSwiftSectionFixtureTests, FixtureSuite, @unchecked Sendable {
-    static let testedTypeName = "KeyPathStoredFieldOffset"
-    static var registeredTestMethodNames: Set<String> {
-        KeyPathStoredFieldOffsetBaseline.registeredTestMethodNames
-    }
-
+@FixtureSuite
+final class KeyPathStoredFieldOffsetTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
     private struct Shape {
         let label: String
         let file: KeyPathStoredFieldOffset
@@ -63,11 +59,7 @@ final class KeyPathStoredFieldOffsetTests: MachOSwiftSectionFixtureTests, Fixtur
         sourceLocation: SourceLocation = #_sourceLocation
     ) throws {
         for shape in try liveShapes() {
-            let result = try acrossAllReaders(
-                file: { accessor(shape.file) },
-                image: { accessor(shape.image) },
-                sourceLocation: sourceLocation
-            )
+            let result = try acrossAllReaders(shape.file, shape.image, sourceLocation: sourceLocation) { accessor($0) }
             #expect(result == expectation(shape.expected), "\(shape.label)", sourceLocation: sourceLocation)
         }
         for shape in synthesizedShapes() {

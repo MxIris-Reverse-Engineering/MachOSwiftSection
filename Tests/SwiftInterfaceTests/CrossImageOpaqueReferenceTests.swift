@@ -7,6 +7,8 @@ import Demangling
 @_spi(Internals) import SwiftInspection
 import SwiftDeclarationRendering
 @_spi(Support) @testable import SwiftInterface
+import Semantic
+import SwiftSectionTestingSupport
 
 /// An associated-type witness built from a `some` result that lives in
 /// ANOTHER image — the shape SwiftUI's `SidebarListBody.CollectionViewBody.Body`
@@ -38,7 +40,7 @@ struct CrossImageOpaqueReferenceTests {
         }()
     }
 
-    private struct FixtureCompilationError: Error, CustomStringConvertible {
+    private struct FixtureCompilationError: Swift.Error, CustomStringConvertible {
         let diagnostics: String
         var description: String { "cross-image opaque fixture compilation failed:\n\(diagnostics)" }
     }
@@ -48,7 +50,7 @@ struct CrossImageOpaqueReferenceTests {
         let clientLibraryURL: URL
     }
 
-    private static let fixtureCompilationResult: Result<CompiledFixture, Error> = {
+    private static let fixtureCompilationResult: Result<CompiledFixture, any Swift.Error> = {
         Result {
             let workingDirectory = FileManager.default.temporaryDirectory
                 .appendingPathComponent("CrossImageOpaqueFixture-\(UUID().uuidString)")
@@ -134,12 +136,7 @@ struct CrossImageOpaqueReferenceTests {
 
     private func loadClient() throws -> (client: MachOFile, corePath: String) {
         let fixture = try Self.fixtureCompilationResult.get()
-        switch try File.loadFromFile(url: fixture.clientLibraryURL) {
-        case .machO(let machOFile):
-            return (machOFile, fixture.coreLibraryURL.path)
-        case .fat(let fatFile):
-            return (try #require(try fatFile.machOFiles().first { $0.header.cpuType == .arm64 }), fixture.coreLibraryURL.path)
-        }
+        return (try HostSlice.machOFile(at: fixture.clientLibraryURL), fixture.coreLibraryURL.path)
     }
 
     /// How the two unexpandable witnesses must be spelled: the attribute the

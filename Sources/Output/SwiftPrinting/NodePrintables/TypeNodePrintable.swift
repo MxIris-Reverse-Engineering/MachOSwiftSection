@@ -3,6 +3,7 @@ import SwiftDeclarationRendering
 import SwiftInspection
 import Demangling
 import Semantic
+import SwiftStdlibToolbox
 
 /// The slice of printer state the type layer reads.
 protocol TypeNodePrintableContext: NodePrintableContext {
@@ -183,6 +184,14 @@ extension TypeNodePrintable {
 
         var resolvedCImportedModule = false
         var resolvedCImportedModuleName: String?
+        // The Swift name the image's own descriptor gives a C-imported type
+        // (`AnyWeakAttribute` for `__C.AGWeakAttribute`, `AGDescriptionOption`
+        // for `__C.AGDescriptionOption`; evolution proposals
+        // `c-imported-type-name-spelling`, `consistent-c-imported-type-spelling`):
+        // what the identifier prints when no resolver spells it, with no
+        // module at all when none finds the module either — the name the
+        // type's declaration prints.
+        let descriptorSwiftName = swiftNameFromDescriptor(ofCImportedType: name)
         if shouldPrintContext(), !isLocalType {
             let writtenUnitCountBeforeContext = target.writtenUnitCount
             if contextNode.kind == .module {
@@ -192,7 +201,9 @@ extension TypeNodePrintable {
                 if resolvedCImportedModule {
                     resolvedCImportedModuleName = moduleName.text
                 }
-                target.write(moduleName.text, context: .context(for: contextNode, state: .printModule))
+                if resolvedCImportedModule || descriptorSwiftName == nil {
+                    target.write(moduleName.text, context: .context(for: contextNode, state: .printModule))
+                }
                 // The module→type separator stays inside this leaf's scope so
                 // a fully-qualified top-level name (`AppKit.MenuItem`)
                 // selects as one span.
@@ -253,6 +264,8 @@ extension TypeNodePrintable {
                         } else {
                             target.write(swiftSpelling, context: .context(for: declarationName, parentKind: name.kind, state: .printIdentifier))
                         }
+                    } else if let descriptorSwiftName {
+                        target.write(descriptorSwiftName, context: .context(for: declarationName, parentKind: name.kind, state: .printIdentifier))
                     } else {
                         await printIdentifier(declarationName, parentKind: name.kind)
                     }
@@ -264,6 +277,21 @@ extension TypeNodePrintable {
                 await printPrivateDeclName(privateDeclName, parentKind: name.kind)
             }
         }
+    }
+
+    /// The Swift name the image's own descriptor gives the C-imported type
+    /// `name` refers to, when this printer spells Swift names and the type
+    /// sits directly in `__C` / `__C_Synthesized`; nil otherwise. A type
+    /// nested in a C type keeps its own name, and its parent prints through
+    /// this same rule when its reference is printed.
+    func swiftNameFromDescriptor(ofCImportedType name: Node) -> String? {
+        guard context.cImportedTypeNameSpelling == .swiftName,
+              let delegate,
+              let contextNode = name.children.first,
+              contextNode.kind == .module,
+              contextNode.text == objcModule || contextNode.text == cModule
+        else { return nil }
+        return delegate.cImportedTypeSwiftName(forIdentity: name)
     }
 
     /// Writes the module selector a nested type's own name carries — the
@@ -280,8 +308,16 @@ extension TypeNodePrintable {
     /// scopes, so the compiler writes none either), nor for a C-imported
     /// module spelling that does not resolve to a real module.
     mutating func printModuleSelector(ofNestedType name: Node) async {
-        guard context.usesModuleSelectors, let module = name.declaringModuleForModuleSelector else { return }
-        let moduleName = await resolvedModuleName(of: module, siblingIdentifier: name.children.at(1)?.text)
+        guard context.usesModuleSelectors, let (module, outermostTypeName) = name.declaringModuleForModuleSelector else { return }
+        // A C-imported module resolves by the nested type's own name; a Swift
+        // module by the outermost type's, the only name a move
+        // (`@_originallyDefinedIn`) is recorded under — a nested type moves
+        // with it (evolution proposal `moved-swift-type-modules`). An
+        // extension's module has no such name and is not asked about.
+        let moduleText = module.text ?? ""
+        let isCImportedModule = moduleText == objcModule || moduleText == cModule
+        let siblingIdentifier = isCImportedModule ? name.children.at(1)?.text : outermostTypeName
+        let moduleName = await resolvedModuleName(of: module, siblingIdentifier: siblingIdentifier)
         guard !moduleName.text.isEmpty, moduleName.text != objcModule, moduleName.text != cModule else { return }
         target.write(moduleName.text, context: .context(for: module, state: .printModule))
         target.write("::")
@@ -604,9 +640,13 @@ extension Node {
     /// of its own. The same rule as the `useModuleSelectors` option of
     /// swift-demangling's `NodePrinter`.
     ///
+    /// With the module at the root comes the name of the outermost type, the
+    /// one the module node is the context of; with an extension's module,
+    /// `nil`.
+    ///
     /// Iterative: the chain is as long as the nesting, and this walk sits
     /// outside the depth-checked `printName` recursion.
-    fileprivate var declaringModuleForModuleSelector: Node? {
+    fileprivate var declaringModuleForModuleSelector: (module: Node, outermostTypeName: String?)? {
         switch kind {
         case .class, .structure, .enum, .protocol, .otherNominalType, .typeAlias:
             break
@@ -614,18 +654,20 @@ extension Node {
             return nil
         }
         var context = children.first
+        var contextOwner: Node = self
         while let current = context {
             switch current.kind {
             case .module:
-                return current
+                return (current, contextOwner.children.at(1)?.text)
             case .extension:
                 guard let extensionModule = current.children.first, extensionModule.kind == .module else { return nil }
-                return extensionModule
+                return (extensionModule, nil)
             case .type,
                  .class, .structure, .enum, .protocol, .otherNominalType, .typeAlias,
                  .boundGenericClass, .boundGenericStructure, .boundGenericEnum, .boundGenericProtocol, .boundGenericOtherNominalType, .boundGenericTypeAlias:
                 // A type's first child is the type it wraps; a nominal's is its
                 // own context; a bound generic's is its unbound type.
+                contextOwner = current
                 context = current.children.first
             default:
                 return nil

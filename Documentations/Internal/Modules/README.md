@@ -34,7 +34,7 @@
 | SwiftObjCInterop | [SwiftObjCInterop.md](SwiftObjCInterop.md) | ✅ 已写（拆分来历：[0089-swift-objc-interop-module](../../Evolutions/0089-swift-objc-interop-module.md)） |
 | SwiftLayout | [SwiftLayout.md](SwiftLayout.md) | ✅ 已写（专题：[StaticLayoutEngine.md](../StaticLayoutEngine.md)、[StaticLayoutDependencyClosure.md](../StaticLayoutDependencyClosure.md)） |
 | SwiftDiffing | — | 待写（专题：[ABIDiffDesignAndLimitations.md](../ABIDiffDesignAndLimitations.md)、[ABIEvolutionDesign.md](../ABIEvolutionDesign.md)） |
-| TypeIndexing | — | 待写（专题：[TypeIndexingPipeline.md](../TypeIndexingPipeline.md)） |
+| SwiftTypeNameResolution | — | 适配层，打印器与 swift-type-indexing 之间（索引本身的说明在 [swift-type-indexing 的 TypeIndexingPipeline.md](https://github.com/MxIris-Reverse-Engineering/swift-type-indexing/blob/main/Documentations/Internal/TypeIndexingPipeline.md)） |
 | SwiftOutputTransformer | — | 待写（专题：[OutputTransformerMigration.md](../OutputTransformerMigration.md)） |
 | MachOSwiftSection | — | 待写 |
 | MachOFoundation | — | 由 MachOKitExtensions 提供（2.0.0 起，同名 product）：再导出 `MachOBase`、`MachOSymbols`、`MachODependencies` |
@@ -48,6 +48,6 @@
 | MachOSwiftSectionC | — | 待写 |
 | SwiftSectionMacros | — | 待写 |
 | Utilities | — | 待写 |
-| SwiftSectionFixtureSupport / SwiftSectionTestingSupport(C) / baseline-generator | — | 待写（测试基础设施，可合并成一篇） |
+| SwiftSectionFixtureSupport / SwiftSectionTestingSupport(C) / baseline-generator | — | 待写（测试基础设施，可合并成一篇）；通用部分建在 MachOKitExtensions 的 `MachOFixtureSupport` / `MachOTestingSupport` 上，见 [FixtureTestingAndContinuousIntegration.md](../FixtureTestingAndContinuousIntegration.md)「测试支持的通用部分在 MachOKitExtensions」 |
 
 （`Demangling` / `Semantic` 来自上游包 swift-demangling / swift-semantic-string，`MachOKitExtensions` / `MachOObjCSection` 是 sibling 外部包，文档归各自仓库——上表标「由 MachOKitExtensions 提供」的模块也一样。）

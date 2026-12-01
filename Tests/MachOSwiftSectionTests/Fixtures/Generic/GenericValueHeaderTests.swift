@@ -15,12 +15,8 @@ import SwiftSectionFixtureSupport
 /// (Phase B7) and asserts cross-reader equality on `offset` and
 /// `layout.numValues`.
 @Suite
-final class GenericValueHeaderTests: MachOSwiftSectionFixtureTests, FixtureSuite, @unchecked Sendable {
-    static let testedTypeName = "GenericValueHeader"
-    static var registeredTestMethodNames: Set<String> {
-        GenericValueHeaderBaseline.registeredTestMethodNames
-    }
-
+@FixtureSuite
+final class GenericValueHeaderTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
     /// Helper: extract the `GenericValueHeader` from `FixedSizeArray`'s
     /// generic context against both readers.
     private func loadValueHeaders() throws -> (file: GenericValueHeader, image: GenericValueHeader) {
@@ -35,19 +31,13 @@ final class GenericValueHeaderTests: MachOSwiftSectionFixtureTests, FixtureSuite
 
     @Test func offset() async throws {
         let headers = try loadValueHeaders()
-        let result = try acrossAllReaders(
-            file: { headers.file.offset },
-            image: { headers.image.offset }
-        )
+        let result = try acrossAllReaders(headers.file, headers.image) { $0.offset }
         #expect(result == GenericValueHeaderBaseline.fixedSizeArrayHeader.offset)
     }
 
     @Test func layout() async throws {
         let headers = try loadValueHeaders()
-        let numValues = try acrossAllReaders(
-            file: { headers.file.layout.numValues },
-            image: { headers.image.layout.numValues }
-        )
+        let numValues = try acrossAllReaders(headers.file, headers.image) { $0.layout.numValues }
         #expect(numValues == GenericValueHeaderBaseline.fixedSizeArrayHeader.layoutNumValues)
     }
 }

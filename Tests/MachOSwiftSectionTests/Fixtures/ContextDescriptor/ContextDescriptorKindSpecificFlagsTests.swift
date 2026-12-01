@@ -14,12 +14,8 @@ import SwiftSectionFixtureSupport
 /// other two `nil`). PublicMemberScanner does NOT emit MethodKey entries
 /// for enum cases.
 @Suite
-final class ContextDescriptorKindSpecificFlagsTests: MachOSwiftSectionFixtureTests, FixtureSuite, @unchecked Sendable {
-    static let testedTypeName = "ContextDescriptorKindSpecificFlags"
-    static var registeredTestMethodNames: Set<String> {
-        ContextDescriptorKindSpecificFlagsBaseline.registeredTestMethodNames
-    }
-
+@FixtureSuite
+final class ContextDescriptorKindSpecificFlagsTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
     /// Helper: extract the `ContextDescriptorKindSpecificFlags` from
     /// `Structs.StructTest`'s descriptor against both readers.
     private func loadStructTestKindSpecificFlags() throws -> (file: ContextDescriptorKindSpecificFlags, image: ContextDescriptorKindSpecificFlags) {
@@ -32,28 +28,19 @@ final class ContextDescriptorKindSpecificFlagsTests: MachOSwiftSectionFixtureTes
 
     @Test func protocolFlags() async throws {
         let flags = try loadStructTestKindSpecificFlags()
-        let presence = try acrossAllReaders(
-            file: { flags.file.protocolFlags != nil },
-            image: { flags.image.protocolFlags != nil }
-        )
+        let presence = try acrossAllReaders(flags.file, flags.image) { $0.protocolFlags != nil }
         #expect(presence == ContextDescriptorKindSpecificFlagsBaseline.structTest.hasProtocolFlags)
     }
 
     @Test func typeFlags() async throws {
         let flags = try loadStructTestKindSpecificFlags()
-        let presence = try acrossAllReaders(
-            file: { flags.file.typeFlags != nil },
-            image: { flags.image.typeFlags != nil }
-        )
+        let presence = try acrossAllReaders(flags.file, flags.image) { $0.typeFlags != nil }
         #expect(presence == ContextDescriptorKindSpecificFlagsBaseline.structTest.hasTypeFlags)
     }
 
     @Test func anonymousFlags() async throws {
         let flags = try loadStructTestKindSpecificFlags()
-        let presence = try acrossAllReaders(
-            file: { flags.file.anonymousFlags != nil },
-            image: { flags.image.anonymousFlags != nil }
-        )
+        let presence = try acrossAllReaders(flags.file, flags.image) { $0.anonymousFlags != nil }
         #expect(presence == ContextDescriptorKindSpecificFlagsBaseline.structTest.hasAnonymousFlags)
     }
 }

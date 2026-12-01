@@ -14,12 +14,8 @@ import SwiftSectionFixtureSupport
 /// `TypeContextDescriptorProtocol` and are exercised in Task 9 under
 /// `TypeContextDescriptorProtocolTests`.
 @Suite
-final class StructDescriptorTests: MachOSwiftSectionFixtureTests, FixtureSuite, @unchecked Sendable {
-    static let testedTypeName = "StructDescriptor"
-    static var registeredTestMethodNames: Set<String> {
-        StructDescriptorBaseline.registeredTestMethodNames
-    }
-
+@FixtureSuite
+final class StructDescriptorTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
     /// `StructDescriptor.offset` is the file/image position of the descriptor
     /// record. Cross-reader equality holds: both `MachOFile` and `MachOImage`
     /// resolve the same offset (in-process pointer arithmetic relative to the
@@ -28,10 +24,7 @@ final class StructDescriptorTests: MachOSwiftSectionFixtureTests, FixtureSuite, 
         let fileSubject = try BaselineFixturePicker.struct_StructTest(in: machOFile)
         let imageSubject = try BaselineFixturePicker.struct_StructTest(in: machOImage)
 
-        let result = try acrossAllReaders(
-            file: { fileSubject.offset },
-            image: { imageSubject.offset }
-        )
+        let result = try acrossAllReaders(fileSubject, imageSubject) { $0.offset }
 
         #expect(result == StructDescriptorBaseline.structTest.offset)
     }
@@ -46,18 +39,9 @@ final class StructDescriptorTests: MachOSwiftSectionFixtureTests, FixtureSuite, 
         let imageSubject = try BaselineFixturePicker.struct_StructTest(in: machOImage)
 
         // Cross-reader equality on the metadata-relevant scalar fields.
-        let numFields = try acrossAllReaders(
-            file: { fileSubject.layout.numFields },
-            image: { imageSubject.layout.numFields }
-        )
-        let fieldOffsetVector = try acrossAllReaders(
-            file: { fileSubject.layout.fieldOffsetVector },
-            image: { imageSubject.layout.fieldOffsetVector }
-        )
-        let flagsRaw = try acrossAllReaders(
-            file: { fileSubject.layout.flags.rawValue },
-            image: { imageSubject.layout.flags.rawValue }
-        )
+        let numFields = try acrossAllReaders(fileSubject, imageSubject) { $0.layout.numFields }
+        let fieldOffsetVector = try acrossAllReaders(fileSubject, imageSubject) { $0.layout.fieldOffsetVector }
+        let flagsRaw = try acrossAllReaders(fileSubject, imageSubject) { $0.layout.flags.rawValue }
 
         // Baseline literal equality.
         #expect(Int(numFields) == StructDescriptorBaseline.structTest.layoutNumFields)

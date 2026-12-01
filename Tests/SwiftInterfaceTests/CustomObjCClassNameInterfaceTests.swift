@@ -10,6 +10,10 @@ import SwiftThunkAnalysis
 @_spi(Internals) import SwiftInspection
 @_spi(Internals) import SwiftObjCInterop
 @testable import SwiftSectionTestingSupport
+import SwiftIndexing
+import Semantic
+import SwiftPrinting
+import SwiftSectionFixtureSupport
 
 /// Classes a source renamed for the Objective-C runtime on the interface
 /// path (evolution proposal `objc-custom-class-name`): the attribute the
@@ -178,7 +182,7 @@ struct SystemFrameworkCustomObjCClassNameTests {
     }
 
     private static func appKitFileInSystemCache() throws -> MachOFile {
-        let cache = try DyldCache(path: .current)
+        let cache = try #require(FullDyldCache.cachedHost, "no host dyld shared cache").mainCache
         return try #require(cache.machOFile(named: .AppKit), "the running system's cache has no AppKit")
     }
 

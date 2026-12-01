@@ -5,7 +5,9 @@ import Foundation
 /// One image's references, filed by what they reference and stored small
 /// enough for a host to keep for every image it has open: a name is stored
 /// once however many references carry it, and the referencing function and
-/// instruction as 32-bit offsets into the image's `__text`.
+/// instruction as 32-bit offsets from the image's lowest function start —
+/// the start of `__text`, or below it where the symbol table puts a function
+/// there, as a main executable's does with `__mh_execute_header`.
 ///
 /// It holds what a query for callers or for a type's references reads —
 /// calls and tail calls, sends, imported names, class, instance variable and
@@ -41,6 +43,7 @@ public struct CodeReferenceIndex: Sendable {
         case importedSymbol(name: String)
         case messageSend(selector: String)
         case superMessageSend(selector: String)
+        case selector(String)
         case objectiveCClass(name: String, location: CodeLocation)
         case swiftType(descriptor: CodeLocation)
         case swiftTypeName(SwiftTypeName)
@@ -63,7 +66,8 @@ public struct CodeReferenceIndex: Sendable {
     /// names included.
     public let approximateByteCount: Int
 
-    /// Where the offsets count from: the start of the image's `__text`.
+    /// Where the offsets count from: the image's lowest function start, which
+    /// is the start of its `__text` unless a function lies below it.
     private let codeStart: UInt64
     /// Every group's entries, one group after another, each in scan order.
     private let entries: [Entry]
@@ -158,6 +162,8 @@ public struct CodeReferenceIndex: Sendable {
             return .messageSend(selector: selector, receiver: receiver)
         case .superMessageSend(let selector):
             return .superMessageSend(selector: selector, className: className)
+        case .selector(let selector):
+            return .selector(selector)
         case .objectiveCClass(let name, let location):
             return .objectiveCClass(name: name, location: location)
         case .swiftType(let descriptor):
@@ -225,6 +231,8 @@ public struct CodeReferenceIndex: Sendable {
             case .superMessageSend(let selector, let superclassName):
                 target = .superMessageSend(selector: selector)
                 className = superclassName
+            case .selector(let selector):
+                target = .selector(selector)
             case .objectiveCClass(let name, let location):
                 target = .objectiveCClass(name: name, location: location)
             case .swiftType(let descriptor):
@@ -249,7 +257,7 @@ public struct CodeReferenceIndex: Sendable {
             }
             assert(
                 reference.function.address >= codeStart && reference.instructionAddress >= codeStart && reference.instructionAddress - codeStart <= UInt64(UInt32.max),
-                "a reference outside the image's __text"
+                "a reference below the image's lowest function start, or 4 GiB beyond it"
             )
             var classNamePosition: UInt32 = 0
             if let className {
@@ -284,7 +292,7 @@ public struct CodeReferenceIndex: Sendable {
                     keyedTargets[.function(location), default: []].append(target)
                 case .importedSymbol(let name):
                     keyedTargets[.importedSymbol(name), default: []].append(target)
-                case .messageSend(let selector), .superMessageSend(let selector):
+                case .messageSend(let selector), .superMessageSend(let selector), .selector(let selector):
                     keyedTargets[.selector(selector), default: []].append(target)
                 case .objectiveCClass(let name, _):
                     keyedTargets[.objectiveCClass(name), default: []].append(target)
@@ -357,7 +365,7 @@ public struct CodeReferenceIndex: Sendable {
 
         private static func heapByteCount(of target: Target) -> Int {
             switch target {
-            case .importedSymbol(let name), .messageSend(let name), .superMessageSend(let name), .objectiveCClass(let name, _), .cString(let name), .constantString(let name):
+            case .importedSymbol(let name), .messageSend(let name), .superMessageSend(let name), .selector(let name), .objectiveCClass(let name, _), .cString(let name), .constantString(let name):
                 return heapByteCount(of: name)
             case .objectiveCInstanceVariable(let className, let name):
                 return heapByteCount(of: className) + heapByteCount(of: name)
