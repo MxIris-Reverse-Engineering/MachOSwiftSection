@@ -21,12 +21,19 @@ swift-section refs --function 0x1880a1000 --callees --uses-system-dyld-shared-ca
 # Every reference to a Swift type, by its mangling or a $s…Mn / $s…Ma / $s…N symbol of it
 swift-section refs --type 7SwiftUI4TextV --uses-system-dyld-shared-cache --in-image SwiftUICore
 
+# Every load of an Objective-C instance variable's offset, named <class>.<ivar>
+swift-section refs --ivar NSWindow._frame --uses-system-dyld-shared-cache --in-image AppKit
+
 # An app's executable and its frameworks, read together; a fat file needs -a
 swift-section refs --symbol _objc_msgSend Foo.app/Contents/MacOS/Foo \
   Foo.app/Contents/Frameworks/Bar.framework/Bar -a arm64e
 
 # What these addresses are
 swift-section symbolicate 0x19012345 0x1e1226590 --uses-system-dyld-shared-cache
+
+# The same in standalone files: symbolicate's arguments are the addresses, so files go in --file
+swift-section symbolicate 0x100004a10 --file Foo.app/Contents/MacOS/Foo \
+  --file Foo.app/Contents/Frameworks/Bar.framework/Bar -a arm64e
 ```
 
 ## What a `refs` line says
@@ -60,6 +67,11 @@ were scanned.
   images share one address space; **standalone files each have their own**, and two dylibs
   linked at 0 overlap. `--function` names the file with `--function-image` when the address is
   ambiguous (the command says so), and `symbolicate` takes `--in-image` for the same reason.
+- **`refs` takes its files as arguments, `symbolicate` takes them with `--file`**: `symbolicate`'s
+  arguments are the addresses. `--file` repeats, once per file, and the files are read together
+  as dyld would load them; a path given as an argument is parsed as an address and rejected.
+- **`--ivar` takes `<class>.<ivar>`** (`NSWindow._frame`) and lists every load of the ivar's
+  offset variable. `--symbol _OBJC_IVAR_$_NSWindow._frame` names the same variable by its symbol.
 - **A fat file needs `-a`**, as everywhere in this tool. Only arm64 / arm64e slices can be
   analyzed; anything else fails with "holds no arm64 code".
 - **`--in-image` narrows where to look, not where the subject is.** `refs --symbol _foo
