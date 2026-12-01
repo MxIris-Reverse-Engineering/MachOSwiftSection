@@ -54,6 +54,12 @@ extension DiffDumpTests {
     /// it named after the new version's image. An axis left with fewer than
     /// two versions carrying the metadata has nothing to compare: the dump
     /// says so and writes nothing.
+    ///
+    /// Left unoptimized: the Swift 6.3 optimizer of Xcode 26.6 crashes in its
+    /// CopyPropagation pass on this function's specialization for a
+    /// conforming suite in a release build, and a maintainer's inspection
+    /// dump gains nothing from being optimized.
+    @_optimize(none)
     func dump(_ kind: DiffDumpKind, to destination: DumpDestination) async throws {
         let axis = versionAxis(for: kind.language)
         guard axis.versions.count >= 2, let oldVersion = axis.versions.first, let newVersion = axis.versions.last else {

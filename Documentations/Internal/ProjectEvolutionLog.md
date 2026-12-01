@@ -3731,6 +3731,7 @@
   - **③ MachOObjCSection 的范围改为 `"0.10.102" ..< "0.11.0"`**：fork 合入上游 0.10.0 之后从 0.10.100 起编号，原来的 `"0.8.209" ..< "0.9.0"` 会把新版本排除在外；下限在 0.10.100 之上，上游自己的 0.10.0 tag 也落在范围外。
   - **④ 发版前的检查用 Xcode 27.2**：三台机器里只有公司那台还装着 Xcode 26.6，而 MachOKitExtensions 这类大工程不在那台编；用户决定在 Ultra 上用 27.2 跑完全量即可，26.6 的结果看 MachOObjCSection 与本库的 CI。
   - **⑤ 提案取号**：11-06 落地、一直没编号的两份提案在发版前补为 0114、0115。
+  - **⑥ 绕开 Swift 6.3 的优化器崩溃**：发版 PR 的 release CI（Xcode 26.6）在 IntegrationTests 里崩溃——优化器的 CopyPropagation 处理 `DiffDumpTests.dump(_:to:)` 为 `Diff.SimulatorFiles` 生成的特化版本时 signal 6。这段是 0111 在 11-26 加的，之后没人用 26.6 做过 release 编译。用户选择给它标 `@_optimize(none)`、靠 CI 验证，不在本机用 26.6 复现：它只是维护者的手检输出，不优化没有损失。同一轮 debug 任务红的是已知的构建顺序竞争（`no such module 'swift_section'`），重跑即过。
 - **落地模块**：`Package.swift`（两个依赖的下限）、`Sources/Executables/swift-section/Version.swift`、`Changelogs/0.28.0.md`、`README.md` 的安装示例、本账本各节的「对应版本」。两个 `plugin.json` 已是 0.28.0，不用改。
 - **验证**（JHs-Mac-Studio-Ultra，macOS 27.2，Xcode 27.2，只走远端依赖、新 scratch）：MachOKitExtensions 待发版的提交跑全量，只红 `ImagePointerSlotsTests` 一条（JavaScriptCore 的 35,667 个指针槽里有 4 个对不上），3.3.0 上同样红，是这台系统的环境问题。MachOObjCSection 0.10.102 的 `ci.yml`（Xcode 26.6）通过。本库在 0.10.101 上跑全量（跳过 IntegrationTests；0.10.102 只改了 manifest 与锁文件），只有 `MachOSwiftSectionTests` 一个测试包红，195 处偏移不符，即用 Xcode 27.2 编 fixture 的已知漂移；Xcode 26.6 的结果看发版 PR 的 CI。
 - **对应版本**：0.28.0。
