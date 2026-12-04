@@ -63,8 +63,13 @@ struct CrossReferenceWitnessImplementations: WitnessImplementationProviding {
         // tail call; only an unnamed implementation is read further.
         var resolvedEntries: [(entryAddress: UInt64, implementation: CodeFunction, references: [CodeReference])] = []
         for entryAddress in entryAddresses {
-            let entryLocation = CodeLocation(imageIndex: imageIndex, address: entryAddress)
-            guard let entryFunction = analyzer.function(containing: entryLocation), entryFunction.location == entryLocation else { continue }
+            // Looked up in the image holding it: a cache image's slot holds
+            // the address itself, and a witness the optimizer removed leads
+            // into libswiftCore's `swift_deletedMethodError` (2026-12-04
+            // codebase audit, finding 1).
+            guard let entryLocation = analyzer.location(ofAddress: entryAddress, readInImageAt: imageIndex),
+                  let entryFunction = analyzer.function(containing: entryLocation), entryFunction.location == entryLocation
+            else { continue }
             let implementationFunction = tailCallTarget(ofFunctionAt: entryFunction, analyzer: analyzer) ?? entryFunction
             let references = implementationFunction.name == nil
                 ? analyzer.references(madeBy: implementationFunction).filter { !$0.isRuntimeHelperCall }
