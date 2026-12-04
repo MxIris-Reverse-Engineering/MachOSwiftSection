@@ -14,10 +14,10 @@ import SwiftInspection
 /// stripped image), the two still share a name; the type index marks it
 /// ambiguous rather than pick one (`ImageReference.ambiguousQualifiedTypeNames`).
 ///
-/// The one index not keyed here is the Objective-C class list's
-/// (`ImageReference.swiftClassInstanceStartsByQualifiedName`): a class's
-/// runtime name always spells its discriminator, so it keys on the plain
-/// name the descriptor side can always produce.
+/// The Objective-C class list's index (`SwiftClassInstanceStartIndex`) is
+/// keyed here too, and also by the plain name: a class's runtime name
+/// always spells its discriminator, while a stripped image's descriptor may
+/// not — so a plain name finds a class only while no other shares it.
 enum LayoutTypeNaming {
     static func nominalQualifiedName(of node: Node) -> String? {
         NodeTypeNaming.nominalQualifiedName(of: node, distinguishesPrivateDeclarations: true)
