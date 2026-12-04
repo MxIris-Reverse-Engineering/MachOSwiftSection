@@ -270,7 +270,11 @@ package enum MetadataNaming {
     private static func typeNodeFromMetadataRecord(atOffset offset: Int, in machO: MachOFile) -> Node? {
         do {
             let kind: StoredPointer = try machO.readElement(offset: offset)
-            guard let metadataKind = MetadataKind(rawValue: numericCast(kind)),
+            // A word wider than a kind — any pointer, so any address that is
+            // no value metadata — is no metadata record; narrowing it with
+            // `numericCast` trapped (2026-12-04 codebase audit, finding 11).
+            guard let kindValue = UInt32(exactly: kind),
+                  let metadataKind = MetadataKind(rawValue: kindValue),
                   metadataKind == .struct || metadataKind == .enum || metadataKind == .optional
             else {
                 // A class's descriptor sits at a different offset and a
