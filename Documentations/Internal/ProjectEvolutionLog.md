@@ -3756,7 +3756,7 @@
 - **时间段**：2026-12-04，`fix/codebase-audit-2026-12-04`。在 JHs-Mac-Studio-Ultra 上写、编译、测试。体检报告 [CodebaseAudit20261204](Reviews/CodebaseAudits/CodebaseAudit20261204.md)。
 - **动机**：第三轮体检（改动集加轮转深审 `MachOSwiftSection`、`SwiftDeclaration`、`SwiftIndexing`、`SwiftThunkAnalysis`）确认十二条严重 bug、两条待确认。用户批准修第 1–13 条，第 14 条（事件派发持锁调用 handler）与 `Node+TypeKind` 整树搜索登记为不修（A97、A98）。
 - **关键决策**：
-  - 第 5 条（代码折叠让 `@objc(selector)` 归错）写复现时改判为疑似误报：默认工具链（`-O`、`-Osize`）从不折叠 `To` thunk——它们的地址被 ObjC 方法表取用——IMP 上出现两个 `To` 符号的前提不成立。没修，等用户确认是否登记为误报。
+  - 第 5 条（代码折叠让 `@objc(selector)` 归错）写复现时改判为疑似误报：默认工具链（`-O`、`-Osize`）从不折叠 `To` thunk——它们的地址被 ObjC 方法表取用——IMP 上出现两个 `To` 符号的前提不成立。没修，用户确认后登记为误报 A99。
   - 第 9 条按 `CLAUDE.md` 的规则把读不懂的 kind 读成 `nil`：五个公开属性改为可选（`FieldDescriptor.kind`、`GenericPackShapeDescriptor.kind`、`GenericValueDescriptor.type`、`GenericRequirementDescriptor.content`、`ProtocolConformanceDescriptor.typeReference`），需要解析的入口改抛新错误。提案 0085 决策日志里「另开一次改动」的那两处 `preconditionFailure` 就此去掉。
   - 第 2 条修正了上轮第 1 条修复的一个前提：ObjC 运行时名确实带判别符，但建表时转成的限定名把它丢了；`instanceStart` 表改为精确名加「唯一的普通名」两级。
   - 第 3 条的「`==` 两个参数都是本类型」逐层比较声明、不看泛型实参：第一版只比结构，认不出 `Outer<A>.Inner`，被接口快照抓到。
