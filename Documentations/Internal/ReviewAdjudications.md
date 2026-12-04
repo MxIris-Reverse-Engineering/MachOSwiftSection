@@ -1171,3 +1171,29 @@
 - **既往修复**：无。
 - **代码锚点**：`SpareBitAnalyzer.printAnalysis`；体检报告 [CodebaseAudit20261129](Reviews/CodebaseAudits/CodebaseAudit20261129.md)。
 - **复审条件**：库代码开始调用它，或它开始输出诊断信息。
+
+---
+
+## A97 — 事件派发持着进程级锁同步调用宿主 handler（2026-12-04 代码库体检第 14 条，**不修，改为写明约束**）
+
+- **裁决**：不改派发机制（2026-12-04，用户确认），在 `SwiftIndexEvents.Handler` 的文档注释与 [EventBasedDegradationReporting](EventBasedDegradationReporting.md) 里写明 handler 不得阻塞、不得回调库。
+- **发现**：`Sources/Declaration/SwiftDeclaration/Events/SwiftIndexEvents.swift` 的 `Dispatcher.dispatch` 持着进程级 `NSRecursiveLock`（`deliveryLock`）同步调用每个 handler；有的派发点自己还持着锁（`SwiftDeclarationIndexer` 依赖闭包的构建闭包、`ConformanceProvider` 建类层级时）。宿主的 handler 若同步等主线程，而主线程正在调同步打印入口并派发事件，两边互等；handler 一阻塞，所有并行索引都卡在这把锁上。
+- **复现 / 是否误报**：机制属实，复核判 PLAUSIBLE。现有 handler（CLI 的 `ConsoleEventHandler`、`OSLogEventHandler`，RuntimeViewer 的 `ProgressEventHandler`）都只记录、不阻塞，造不出卡死。
+- **与 main 基线对比**：`94a3d1c1`（2026-09-04，有意把事件派发串行化），main 上也有。
+- **为什么不修**：串行派发是为了让同一个 handler 实例在多个版本并行准备时保持单线程、控制台的行不被交错；换成异步投递会丢掉「派发返回时 handler 已看到事件」与单个派发器内的顺序，而真正的风险只在宿主写出阻塞的 handler 时出现，约束写清楚即可。
+- **既往修复**：无。同一族问题还有 2026-11-29 体检第 14 条（`ConformanceProvider` 锁内派发），仍待确认。
+- **代码锚点**：`SwiftIndexEvents.Dispatcher.dispatch`、`SwiftIndexEvents.Handler`；体检报告 [CodebaseAudit20261204](Reviews/CodebaseAudits/CodebaseAudit20261204.md)。
+- **复审条件**：出现会同步等待或回调库的宿主 handler，或某个宿主报告卡在 `deliveryLock` 上。
+
+---
+
+## A98 — `Node+TypeKind` 在整棵树里搜 `.enum` / `.structure` / `.class`（2026-12-04 代码库体检，**不修**）
+
+- **裁决**：不修（2026-12-04，用户确认）。
+- **发现**：`Sources/Declaration/SwiftDeclaration/Extensions/Node+TypeKind.swift:15-19` 的 `typeKind` 是整树搜索，命中的是第一个外层上下文的种类：`enum Namespace { struct X }` 里 X 读成 `.enum`，`Foo<Optional<Int>>` 因 `boundGenericEnum` 读成 `.enum`。违反 `CLAUDE.md`「On a member's tree it rarely is [the intent]」。
+- **复现 / 是否误报**：复核确认 kind 会算错。
+- **与 main 基线对比**：main 上也有。
+- **为什么不修**：`TypeName` / `ExtensionName` 的相等性不含 kind，dump 与 interface 打印时 kind 只进 `TypeDeclaration(kind:)` 的语义着色，纯文本不变；读 kind 做判断的 ObjC 成员恢复用的是另一个准确的 `typeInfo.kind.typeKind`；`ABIDiffer` 拿它拼 extension 桶键，两边算法一致，不产生假差异。剩下的后果只在宿主的分组与着色上。
+- **既往修复**：无。
+- **代码锚点**：`Node.typeKind`，用在 `ProtocolConformance+Names.swift:20`、`SwiftDeclarationIndexer.swift:612/645/688`、`AssociatedType+Names.swift:9`；体检报告 [CodebaseAudit20261204](Reviews/CodebaseAudits/CodebaseAudit20261204.md)。
+- **复审条件**：有消费者开始按这个 kind 做判断，或宿主报告分组、着色错误。

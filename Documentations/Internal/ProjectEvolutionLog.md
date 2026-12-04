@@ -3751,6 +3751,22 @@
 - **后续**：交叉引用分析不报「直接按地址取非泛型类的元数据」（`swift_allocObject` 之前的 `adrp`/`add`），见提案的后续项。
 - **对应版本**：未发版。
 
+## 2026-12-04 代码库体检的十二条修复
+
+- **时间段**：2026-12-04，`fix/codebase-audit-2026-12-04`。在 JHs-Mac-Studio-Ultra 上写、编译、测试。体检报告 [CodebaseAudit20261204](Reviews/CodebaseAudits/CodebaseAudit20261204.md)。
+- **动机**：第三轮体检（改动集加轮转深审 `MachOSwiftSection`、`SwiftDeclaration`、`SwiftIndexing`、`SwiftThunkAnalysis`）确认十二条严重 bug、两条待确认。用户批准修第 1–13 条，第 14 条（事件派发持锁调用 handler）与 `Node+TypeKind` 整树搜索登记为不修（A97、A98）。
+- **关键决策**：
+  - 第 5 条（代码折叠让 `@objc(selector)` 归错）写复现时改判为疑似误报：默认工具链（`-O`、`-Osize`）从不折叠 `To` thunk——它们的地址被 ObjC 方法表取用——IMP 上出现两个 `To` 符号的前提不成立。没修，等用户确认是否登记为误报。
+  - 第 9 条按 `CLAUDE.md` 的规则把读不懂的 kind 读成 `nil`：五个公开属性改为可选（`FieldDescriptor.kind`、`GenericPackShapeDescriptor.kind`、`GenericValueDescriptor.type`、`GenericRequirementDescriptor.content`、`ProtocolConformanceDescriptor.typeReference`），需要解析的入口改抛新错误。提案 0085 决策日志里「另开一次改动」的那两处 `preconditionFailure` 就此去掉。
+  - 第 2 条修正了上轮第 1 条修复的一个前提：ObjC 运行时名确实带判别符，但建表时转成的限定名把它丢了；`instanceStart` 表改为精确名加「唯一的普通名」两级。
+  - 第 3 条的「`==` 两个参数都是本类型」逐层比较声明、不看泛型实参：第一版只比结构，认不出 `Outer<A>.Inner`，被接口快照抓到。
+  - 第 12 条的总步数预算（16 × 1024）跨跟进共享，单次运行的 1024 步上限不变。
+  - 第 14 条只写明约束（handler 不得阻塞、不得回调库），不改派发机制。
+- **落地模块**：`MachOSwiftSection`（五个 kind 属性、`MachOSwiftSectionError` 的四个新错误、`AssociatedTypeDescriptor.actualSize`、`MangledName`、`MultiPayloadEnumDescriptor`）、`SwiftInspection`（`SymbolicDemangler.buildGenericSignature` 接受未知要求）、`SwiftObjCInterop`（`SwiftDeclaredObjCProtocolIndex.moduleName(of:)`）、`SwiftLayout`（`SwiftClassInstanceStartIndex`）、`SwiftDeclaration`（合成成员去重、`MemberDefinitionBuilder.VariableIdentity`、`SwiftIndexEvents.Handler` 的文档注释）、`SwiftThunkAnalysis`（`AccessorThunkOwnerLayout.packShapeClassCount`、accessor 参数槽、`ThunkTypeEvaluator` 总预算、`MetadataNaming`、`ObjCMethodThunkReferences`）、`SwiftDeclarationRendering`（`ConformanceWitnessSites`、未知值参数类型）、`CrossReferenceAnalysis`（`location(ofAddress:readInImageAt:)`）、`SwiftSectionKit`（witness provider）。
+- **文档**：[Modules/SwiftLayout.md](Modules/SwiftLayout.md)、[EventBasedDegradationReporting.md](EventBasedDegradationReporting.md)、[ReviewAdjudications](ReviewAdjudications.md) 的 A97、A98、体检报告的「修复」一节与账本。CLI 的参数与输出格式没变，skill 不用改；没有新术语。
+- **验证**（JHs-Mac-Studio-Ultra，macOS 27.2，Xcode 27.2，按远端版本解析依赖）：新增 20 条测试，每条修复都先在只加了测试的代码上跑红（子进程 SIGTRAP、看门狗或计数上限的退出码、断言失败），修复后转绿。全量测试与修复前的 `next` 对照，两边都只有 `MachOSwiftSectionTests` 用 27.2 编 fixture 带来的 195 处偏移不符。CI 的 Xcode 26.6 结果要等推送后看。
+- **对应版本**：未发版。公开 API 有类型变化（见第 9 条），发版说明要写进去。
+
 ## 维护约定
 
 1. **每个非平凡批次结束时必须在本文追加/更新一节**（新工作弧新增一节；延续既有弧则在该节
