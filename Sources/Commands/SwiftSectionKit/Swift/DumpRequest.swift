@@ -10,6 +10,7 @@ import OutputTransformer
 import SwiftOutputTransformer
 import SwiftDeclarationRendering
 import SwiftPrinting
+import CrossReferenceAnalysis
 @_spi(Support) import SwiftIndexing
 import Semantic
 
@@ -94,6 +95,15 @@ public struct DumpRequest: Sendable, Equatable {
     /// every discriminator it declares once, before the first declaration
     /// prints: seconds to minutes for a framework the size of SwiftUI.
     public var emitsPrivateDeclarationSourceFiles: Bool
+    /// Under every function-kind protocol witness, where its witness table
+    /// slot or resilient record leads: the entry, the function it runs
+    /// through a leading tail call, and — when nothing names that function —
+    /// the functions, types, selectors and strings it references (evolution
+    /// proposal `witness-implementation-references`). Reads arm64 code
+    /// through the cross-reference analysis, built for the whole cache or
+    /// the file before the first declaration prints; an input without arm64
+    /// code gets a warning and the dump without these lines.
+    public var emitsWitnessImplementations: Bool
     /// A leading header comment: generator, image path, UUID, architecture,
     /// library-evolution detection, unrecoverable-facts notes.
     public var emitsHeader: Bool
@@ -120,6 +130,7 @@ public struct DumpRequest: Sendable, Equatable {
         emitsEnumLayout: Bool = false,
         emitsExportStatus: Bool = false,
         emitsPrivateDeclarationSourceFiles: Bool = false,
+        emitsWitnessImplementations: Bool = false,
         emitsHeader: Bool = false,
         multilineTypeFormatting: MultilineTypeFormatting? = nil,
         commentTransformers: Transformer.SwiftConfiguration? = nil,
@@ -138,6 +149,7 @@ public struct DumpRequest: Sendable, Equatable {
         self.emitsEnumLayout = emitsEnumLayout
         self.emitsExportStatus = emitsExportStatus
         self.emitsPrivateDeclarationSourceFiles = emitsPrivateDeclarationSourceFiles
+        self.emitsWitnessImplementations = emitsWitnessImplementations
         self.emitsHeader = emitsHeader
         self.multilineTypeFormatting = multilineTypeFormatting
         self.commentTransformers = commentTransformers
@@ -209,6 +221,18 @@ public struct DumpRequest: Sendable, Equatable {
             privateDeclarationIndexer = indexer
         }
         defer { withExtendedLifetime(privateDeclarationIndexer) {} }
+
+        if emitsWitnessImplementations {
+            session.output.reportProgress("Reading the code of every protocol witness...")
+            do {
+                let (analyzer, imageIndex) = try source.witnessImplementationAnalyzer(for: machOFile)
+                configuration.witnessImplementationProvider = CrossReferenceWitnessImplementations.index(ofEveryWitnessIn: machOFile, imageIndex: imageIndex, analyzer: analyzer)
+            } catch let error as CrossReferenceAnalyzer.FileAnalysisError where error.code == .unsupportedArchitecture {
+                session.output.reportWarning("warning: --emit-witness-implementations reads arm64 code only; \(error.path) has none, so the dump prints no witness lines")
+            } catch {
+                session.output.reportWarning("warning: --emit-witness-implementations could not read the image's code (\(error)); the dump prints no witness lines")
+            }
+        }
 
         if emitsHeader {
             let headerInfo = InterfaceHeaderInfo(
