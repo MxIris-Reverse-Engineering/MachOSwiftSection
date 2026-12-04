@@ -92,12 +92,17 @@ struct WitnessImplementationRequestTests {
         #expect(!output.printedProduct.contains("// Witness:"))
     }
 
-    /// Nothing calls `neverCalled()`: whole-module optimization removes its
-    /// witness and IRGen binds the slot to `swift_deletedMethodError`.
+    /// Nothing calls `neverCalled()`, the second requirement of its internal
+    /// protocol: whole-module optimization removes its witness and IRGen
+    /// binds the slot to `swift_deletedMethodError`. The protocol is not
+    /// resilient, so no `…Tq` symbol names its requirements: the witness is
+    /// told by its position.
     @Test func neverCalledRequirementOfAnInternalProtocolIsReportedAsRemoved() async throws {
-        let lines = commentLines(of: try await dump(.symbols).printedProduct)
-        let removedIndices = lines.indices.filter { lines[$0].hasPrefix("// Witness: swift_deletedMethodError (") }
-        let neverCalledIndex = try #require(lines.firstIndex { !$0.hasPrefix("//") && $0.contains("neverCalled") }, "\(lines)")
-        #expect(removedIndices.contains { $0 < neverCalledIndex && !lines[($0 + 1) ..< neverCalledIndex].contains { !$0.hasPrefix("//") } }, "\(lines)")
+        let lines = commentLines(of: try await dump(.wholeModule).printedProduct)
+        let blockStart = try #require(lines.firstIndex { $0.contains("WitnessFixturePartlyUsedConformer: ") && $0.hasSuffix("{") }, "\(lines)")
+        let block = Array(lines[blockStart...].prefix { $0 != "}" })
+        let witnessLines = block.filter { $0.hasPrefix("// Witness:") }
+        #expect(witnessLines.count == 2, "\(block)")
+        #expect(witnessLines.last?.hasPrefix("// Witness: swift_deletedMethodError (") == true, "\(block)")
     }
 }

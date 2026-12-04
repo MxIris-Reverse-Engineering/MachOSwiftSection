@@ -19,12 +19,17 @@ package enum StrippedWitnessFixture {
         case stripped
         /// `-O` for x86_64: no arm64 code to read.
         case intel
+        /// `-O -wmo`, every symbol kept: whole-module optimization is what
+        /// lets dead function elimination remove an internal protocol's
+        /// witness nothing calls.
+        case wholeModule
 
         package var moduleName: String {
             switch self {
             case .symbols: "WitnessFixtureKeep"
             case .stripped: "WitnessFixtureDrop"
             case .intel: "WitnessFixtureIntel"
+            case .wholeModule: "WitnessFixtureWhole"
             }
         }
 
@@ -33,6 +38,7 @@ package enum StrippedWitnessFixture {
             case .symbols: ["-O"]
             case .stripped: ["-O", "-Xlinker", "-x"]
             case .intel: ["-O", "-target", "x86_64-apple-macosx14.0"]
+            case .wholeModule: ["-O", "-wmo"]
             }
         }
     }
@@ -41,12 +47,15 @@ package enum StrippedWitnessFixture {
     /// the optimizer may not inline: a static method on a struct and an
     /// instance method of an empty struct, whose thunks need no conversion
     /// and so only tail-call. Both are called through an existential the
-    /// optimizer cannot see into, which keeps their witnesses alive. The static one calls the public
-    /// `witnessFixtureLog`, a name the stripped build keeps; the instance one
-    /// makes a `WitnessFixtureTarget`.
+    /// optimizer cannot see into, which keeps their witnesses alive. The
+    /// static one calls the public `witnessFixtureLog`, a name the stripped
+    /// build keeps; the instance one makes a `WitnessFixtureTarget` and lets
+    /// it escape, so the allocation — and the reference to the class — is
+    /// not optimized away.
     ///
-    /// Nothing calls `WitnessFixturePartlyUsed.neverCalled()`, so dead
-    /// function elimination removes its witness and the slot binds to
+    /// Nothing calls `WitnessFixturePartlyUsed.neverCalled()`, the second of
+    /// its protocol's requirements: built with `-wmo`, dead function
+    /// elimination removes its witness and the slot binds to
     /// `swift_deletedMethodError`. The class gives the library the `__DATA`
     /// segment every on-the-fly fixture here carries.
     package static let source = """
@@ -59,6 +68,8 @@ package enum StrippedWitnessFixture {
     public func witnessFixtureLog(_ message: String) {
         print(message)
     }
+
+    public var witnessFixtureKept: [AnyObject] = []
 
     protocol WitnessFixtureUpdating {
         static func update(_ target: WitnessFixtureTarget, by amount: Int)
@@ -75,7 +86,9 @@ package enum StrippedWitnessFixture {
         @inline(never)
         func describe(_ target: WitnessFixtureTarget) -> Int {
             let fresh = WitnessFixtureTarget()
-            return target.count + fresh.count
+            fresh.count = target.count
+            witnessFixtureKept.append(fresh)
+            return fresh.count
         }
     }
 
