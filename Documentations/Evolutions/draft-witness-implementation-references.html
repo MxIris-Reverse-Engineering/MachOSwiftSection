@@ -163,7 +163,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <p class="eyebrow"><span class="crumb">MachOSwiftSection</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
   <h1><span class="proposal-number">Draft</span> dump 沿 witness 找到实现，列出它引用的函数与类型</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-accepted">Accepted</span></dd></div>
+    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
     <div><dt>最后更新</dt><dd>2026-12-04</dd></div>
     <div><dt>项目类型</dt><dd>库</dd></div>
     <div><dt>所属愿景</dt><dd>不依赖 IDA 的逆向</dd></div>
@@ -324,10 +324,11 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
       <tr><td><code>Tests/SwiftDumpTests/WitnessImplementationDumpTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>用替身跑 <code>SymbolTestsCore</code> 的 conformance</td><td>第 1 步的行为</td><td class="numeric">1</td></tr>
       <tr><td><code>SwiftSectionKit/Swift/CrossReferenceWitnessImplementations.swift</code></td><td><span class="tag tag-added">新增</span></td><td>用分析器与 <code>SlotResolver</code> 实现 provider；打印前一次算好整个镜像，引用目标批量命名</td><td>真正读代码的那一半</td><td class="numeric">2</td></tr>
       <tr><td><code>SwiftSectionKit/Swift/DumpRequest.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>加 <code>emitsWitnessImplementations</code>；按 <code>MachOSource</code> 建分析器；非 arm64 报 warning 后继续</td><td>请求是功能的归宿</td><td class="numeric">2</td></tr>
-      <tr><td><code>SwiftSectionTestingSupport/StrippedWitnessFixture.swift</code></td><td><span class="tag tag-added">新增</span></td><td>测试时编译带 internal 协议的小库：<code>-O</code>，留一份未剥副本取符号地址，另一份 <code>strip -x</code></td><td>系统框架那样的输入，又有地面真值</td><td class="numeric">2</td></tr>
+      <tr><td><code>Package.swift</code> · <code>SwiftSectionKit</code></td><td><span class="tag tag-changed">修改</span></td><td>依赖加上 <code>MachOAddressResolution</code> 产品</td><td><code>SlotResolver</code> 在那里</td><td class="numeric">2</td></tr>
+      <tr><td><code>SwiftSectionTestingSupport/StrippedWitnessFixture.swift</code></td><td><span class="tag tag-added">新增</span></td><td>经 <code>FixtureCompiler</code> 编四份：<code>-O</code> 留符号、<code>-O -Xlinker -x</code>（模块名等长、代码地址相同）、x86_64、<code>-O -wmo</code></td><td>系统框架那样的输入，又有地面真值；<code>-wmo</code> 才会删掉没人调用的 witness</td><td class="numeric">2</td></tr>
       <tr><td><code>Tests/SwiftSectionKitTests/WitnessImplementationRequestTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>剥符号 fixture 上跑 <code>DumpRequest</code>，对照未剥副本</td><td>第 2 步的行为</td><td class="numeric">2</td></tr>
       <tr><td><code>swift-section/Commands/DumpCommand.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>加 <code>--emit-witness-implementations</code></td><td>CLI 入口</td><td class="numeric">3</td></tr>
-      <tr><td><code>Tests/SwiftSectionCommandTests/…</code></td><td><span class="tag tag-changed">修改</span></td><td>新开关映射到请求字段</td><td>每个新开关两侧各一个测试</td><td class="numeric">3</td></tr>
+      <tr><td><code>Tests/SwiftSectionCommandTests/CommandRequestMappingTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>「dump flags reach their fields」里加上新开关</td><td>每个新开关两侧各一个测试</td><td class="numeric">3</td></tr>
       <tr><td><code>AgentPlugins/swift-section/skills/swift-section-cli/SKILL.md</code></td><td><span class="tag tag-changed">修改</span></td><td>dump 专有开关里加上它</td><td>CLI 改动同批更新插件 skill</td><td class="numeric">3</td></tr>
       <tr><td><code>README.md</code></td><td><span class="tag tag-changed">修改</span></td><td>CLI 一节加示例</td><td>对外文档</td><td class="numeric">3</td></tr>
       <tr><td><code>Internal/Modules/SwiftSectionKit.md</code>、<code>CrossReferenceAnalysis.md</code></td><td><span class="tag tag-changed">修改</span></td><td>provider 位置与成本数字；分析器多了一个使用方</td><td>模块参考</td><td class="numeric">4</td></tr>
@@ -346,7 +347,9 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <span class="token-keyword">public enum</span> <span class="token-type">Reference</span>: <span class="token-type">Hashable</span>, <span class="token-type">Sendable</span> {
         <span class="token-keyword">case</span> namedFunction(<span class="token-type">String</span>)
         <span class="token-keyword">case</span> unnamedFunction(address: <span class="token-type">UInt64</span>)
-        <span class="token-keyword">case</span> type(<span class="token-type">String</span>)
+        <span class="token-keyword">case</span> swiftType(mangledName: <span class="token-type">String</span>)
+        <span class="token-keyword">case</span> objectiveCClass(name: <span class="token-type">String</span>)
+        <span class="token-keyword">case</span> objectiveCInstanceVariable(className: <span class="token-type">String</span>, name: <span class="token-type">String</span>)
         <span class="token-keyword">case</span> selector(<span class="token-type">String</span>)
         <span class="token-keyword">case</span> string(<span class="token-type">String</span>)
     }
@@ -355,6 +358,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <span class="token-keyword">public var</span> name: <span class="token-type">String</span>?
     <span class="token-keyword">public var</span> foldedSymbolNames: [<span class="token-type">String</span>]
     <span class="token-keyword">public var</span> references: [<span class="token-type">Reference</span>]
+    <span class="token-keyword">public var</span> isReachedThroughTailCall: <span class="token-type">Bool</span> { <span class="token-keyword">get</span> }
 }
 
 <span class="token-keyword">public enum</span> <span class="token-type">WitnessTableSlotContent</span>: <span class="token-type">Hashable</span>, <span class="token-type">Sendable</span> {
@@ -494,17 +498,24 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="steps">
   <h2>落地步骤</h2>
   <ol>
-    <li><strong>渲染层 API 与 dumper 排版，用替身验证</strong>：<code>withoutProviderTheConformanceDumpIsByteIdentical</code>、<code>tailCallThunkPrintsEntryAndImplementation</code>、<code>unnamedImplementationListsReferencesInFirstUseOrder</code>、<code>deletedMethodSlotExplainsTheRemovedWitness</code>、<code>asyncRequirementFollowsTheAsyncFunctionPointer</code> 等九条。</li>
-    <li><strong>SwiftSectionKit 的 provider 与请求字段，用剥符号的 fixture 验证</strong>：<code>strippedLibraryWitnessReachesTheImplementationAddressOfTheUnstrippedSymbol</code>、<code>strippedImplementationListsItsNamedCallee</code>、<code>nonArm64InputReportsAWarningAndDumpsWithoutWitnessLines</code> 等。</li>
-    <li><strong>CLI 开关与对外文档</strong>：<code>emitWitnessImplementationsFlagSetsTheRequestField</code>；插件 skill 里的每个开关都还存在。</li>
+    <li>✅ <strong>渲染层 API 与 dumper 排版，用替身验证</strong>（<code>WitnessImplementationDumpTests</code>，11 条）：<code>withoutProviderNoWitnessLineIsPrinted</code>、<code>onlyFunctionRequirementsAreAsked</code>、<code>tailCallThunkPrintsEntryAndImplementation</code>、<code>asyncRequirementFollowsTheAsyncFunctionPointer</code>、<code>unknownRecordKindFallsBackToTheFunctionPointerRecord</code>、<code>resilientWitnessWithoutSymbolPrintsWitnessLines</code>、<code>deletedMethodSlotExplainsTheRemovedWitness</code> 等。</li>
+    <li>✅ <strong>SwiftSectionKit 的 provider 与请求字段，用剥符号的 fixture 验证</strong>（<code>WitnessImplementationRequestTests</code>，7 条）：<code>strippedLibraryWitnessReachesTheImplementationAddressOfTheUnstrippedSymbol</code>、<code>strippedImplementationListsItsNamedCallee</code>、<code>strippedImplementationListsTheTypeItReferences</code>、<code>nonArm64InputReportsAWarningAndDumpsWithoutWitnessLines</code>、<code>neverCalledRequirementOfAnInternalProtocolIsReportedAsRemoved</code> 等。</li>
+    <li>✅ <strong>CLI 开关与对外文档</strong>：<code>CommandRequestMappingTests</code> 的「dump flags reach their fields」；插件 skill 与 README 写上新开关。</li>
     <li><strong>在真实框架上量成本并收尾文档</strong>：UIKitCore 的四个 witness 打出调研表里的地址；UIKitCore 与 SwiftUI 各量一次耗时与峰值内存。</li>
   </ol>
+  <div class="callout callout-note">
+    <p class="callout-title">后续项（实现中发现，不在本提案范围内）</p>
+    <ul>
+      <li>交叉引用分析不报「直接取非泛型类元数据地址」（<code>swift_allocObject</code> 之前的 <code>adrp</code>/<code>add</code>）；经访问函数或 mangled name 取元数据的类型照常报出。</li>
+      <li>不是 library evolution 的模块里，internal 协议不生成 <code>Tq</code> 符号，没剥符号也打不出要求名。</li>
+    </ul>
+  </div>
 </section>
 
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>2 条，最近一条：自定的初始取舍</summary>
+    <summary>11 条，最近一条：CLI 测试并进现有用例</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -512,6 +523,15 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
         <tbody>
           <tr><td class="numeric">2026-12-04</td><td>Created as Draft</td><td>iOS 27.2 模拟器 UIKitCore 的 internal 协议 <code>Arrangement_Internal</code> 上，要求名、thunk 与实现的名字都被剥掉，旧版模拟器单文件也不留 Swift 本地符号；经 IDA 手工追到实现后，被调函数足以说明要求的用途。用户选定让 dump 同时打出实现地址与被调函数。</td></tr>
           <tr><td class="numeric">2026-12-04</td><td>自定的初始取舍</td><td>新开开关；引用只给没名字的实现列；不进 interface；去掉运行时辅助调用；打印前一次算好；非 arm64 报 warning 后照常 dump。用户可推翻。</td></tr>
+          <tr><td class="numeric">2026-12-04</td><td>Accepted</td><td>用户批准，开始实现。</td></tr>
+          <tr><td class="numeric">2026-12-04</td><td>In Progress</td><td>在 <code>feature/witness-implementation-references</code> 上实现；开工提交时漏改状态，第 2 步后补上。</td></tr>
+          <tr><td class="numeric">2026-12-04</td><td>引用种类拆细</td><td><code>type(String)</code> 拆成 <code>swiftType(mangledName:)</code> 与 <code>objectiveCClass(name:)</code>，另加 <code>objectiveCInstanceVariable(className:name:)</code> 与 <code>isReachedThroughTailCall</code>。</td></tr>
+          <tr><td class="numeric">2026-12-04</td><td>求入口的代码放在渲染层</td><td><code>WitnessRecordKind</code>、<code>WitnessSite</code>、<code>ConformanceWitnessSites</code> 放进 <code>SwiftDeclarationRendering</code> 的 package 级 helper，dumper 与 provider 共用。</td></tr>
+          <tr><td class="numeric">2026-12-04</td><td>别的镜像的要求按 <code>.unknown</code> 处理</td><td>按描述符符号是否 method descriptor 决定问不问，先当代码、再当函数指针记录；负偏移视为「不是函数」（测试撞出的 trap）。</td></tr>
+          <tr><td class="numeric">2026-12-04</td><td>被调方分配的 coroutine 的认法</td><td>coroutine 种类且带 async 位，照 Swift 运行时的 <code>isCalleeAllocatedCoroutine</code>。</td></tr>
+          <tr><td class="numeric">2026-12-04</td><td><code>SwiftSectionKit</code> 依赖 <code>MachOAddressResolution</code></td><td>读槽位用 <code>SlotResolver</code>；Tuist 工程按 <code>Package.swift</code> 映射，不用另改。</td></tr>
+          <tr><td class="numeric">2026-12-04</td><td>fixture 的做法</td><td><code>FixtureCompiler</code> 加 <code>-Xlinker -x</code>；加 <code>-O -wmo</code> 变体；类型引用改用泛型类（见后续项）。</td></tr>
+          <tr><td class="numeric">2026-12-04</td><td>CLI 测试并进现有用例</td><td>新开关加进「dump flags reach their fields」，不单开一条。</td></tr>
         </tbody>
       </table>
       </div>

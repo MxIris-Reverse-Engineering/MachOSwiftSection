@@ -1,6 +1,6 @@
 # Draft - dump 沿 witness 找到实现，列出它引用的函数与类型
 
-- **状态**: Accepted
+- **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2026-12-04
 - **最后更新**: 2026-12-04
@@ -146,10 +146,11 @@ extension UIKit.UIOverlayArrangement: (extension in UIKit):__C.UIArrangementView
 | `Tests/SwiftDumpTests/WitnessImplementationDumpTests.swift` | 新增 | 用替身跑 `SymbolTestsCore` 的 conformance，断言各种情况的输出 | 第 1 步的行为 | 1 |
 | `Sources/Commands/SwiftSectionKit/Swift/CrossReferenceWitnessImplementations.swift` · `CrossReferenceWitnessImplementations` | 新增 | 用 `CrossReferenceAnalyzer` + `SlotResolver` 实现 provider；打印前一次算好整个镜像，引用目标批量命名 | 真正读代码的那一半 | 2 |
 | `Sources/Commands/SwiftSectionKit/Swift/DumpRequest.swift` · `DumpRequest` | 修改 | 加 `emitsWitnessImplementations: Bool = false`；按 `MachOSource` 建分析器（文件 / 指定 cache / 本机 cache），非 arm64 报 warning 后继续 | 请求是功能的归宿，CLI 只是包装 | 2 |
-| `Sources/TestSupport/SwiftSectionTestingSupport/StrippedWitnessFixture.swift` · `StrippedWitnessFixture` | 新增 | 测试时编译一个带 internal 协议、两个遵循者的小库：`-O` 编译，保留一份未剥的副本取符号地址，另一份 `strip -x` | 系统框架那样的输入，又有地面真值 | 2 |
+| `Package.swift` · `SwiftSectionKit` | 修改 | 依赖加上 `MachOAddressResolution` 产品 | `SlotResolver` 在那里 | 2 |
+| `Sources/TestSupport/SwiftSectionTestingSupport/StrippedWitnessFixture.swift` · `StrippedWitnessFixture` | 新增 | 测试时经 `FixtureCompiler` 编一个带两个 internal 协议的小库，四份：`-O` 留符号、`-O` 加 `-Xlinker -x`（模块名等长，代码地址相同）、x86_64、`-O -wmo` | 系统框架那样的输入，又有地面真值；`-wmo` 才会删掉没人调用的 witness | 2 |
 | `Tests/SwiftSectionKitTests/WitnessImplementationRequestTests.swift` | 新增 | 剥符号的 fixture 上跑 `DumpRequest`，与未剥副本的符号地址对照 | 第 2 步的行为 | 2 |
 | `Sources/Executables/swift-section/Commands/DumpCommand.swift` · `DumpCommand` | 修改 | 加 `--emit-witness-implementations`，在 `makeRequest()` 里映射 | CLI 入口 | 3 |
-| `Tests/SwiftSectionCommandTests/…`（现有 dump 参数映射测试所在文件） | 修改 | 新开关映射到请求字段 | 每个新开关两侧各一个测试（AGENTS.md） | 3 |
+| `Tests/SwiftSectionCommandTests/CommandRequestMappingTests.swift` | 修改 | 「dump flags reach their fields」里加上新开关 | 每个新开关两侧各一个测试（AGENTS.md） | 3 |
 | `AgentPlugins/swift-section/skills/swift-section-cli/SKILL.md` | 修改 | §4 的 dump 专有开关里加上它，说明只认 arm64、只在实现没名字时列引用 | CLI 改动同批更新插件 skill | 3 |
 | `README.md`（swift-section CLI Tool 一节） | 修改 | 加一个示例 | 对外文档 | 3 |
 | `Documentations/Internal/Modules/SwiftSectionKit.md`、`Documentations/Internal/Modules/CrossReferenceAnalysis.md` | 修改 | 记 provider 的位置与成本数字；分析器多了一个使用方 | 模块参考 | 4 |
@@ -219,14 +220,20 @@ public struct WitnessImplementation: Hashable, Sendable {
         /// an Objective-C method list or the Swift metadata: a mangled Swift
         /// name, a C name, or `-[Class selector]`.
         case namedFunction(String)
-        /// A function it calls that nothing names.
+        /// A function it calls or tail-calls that nothing names, by its
+        /// unslid address.
         case unnamedFunction(address: UInt64)
-        /// A Swift type or an Objective-C class: a mangled Swift type name or
-        /// a class name.
-        case type(String)
+        /// A Swift type it references, by the type's mangling (`7SwiftUI4ViewP`,
+        /// without the `$s` prefix).
+        case swiftType(mangledName: String)
+        /// An Objective-C class it references, by the class's runtime name.
+        case objectiveCClass(name: String)
+        /// An Objective-C instance variable whose offset it loads: the
+        /// declaring class, by its runtime name, and the variable's name.
+        case objectiveCInstanceVariable(className: String, name: String)
         /// A selector it sends.
         case selector(String)
-        /// A C string or constant string it loads.
+        /// A C string or a constant string it loads.
         case string(String)
     }
 
@@ -246,6 +253,10 @@ public struct WitnessImplementation: Hashable, Sendable {
     public var references: [Reference]
 
     public init(entryAddress: UInt64, address: UInt64, name: String?, foldedSymbolNames: [String] = [], references: [Reference] = [])
+
+    /// Whether the implementation tail-calls through from a thunk rather
+    /// than being the entry itself.
+    public var isReachedThroughTailCall: Bool { get }
 }
 
 /// What a witness table slot holds.
@@ -296,7 +307,9 @@ public var witnessImplementationProvider: (any WitnessImplementationProviding)? 
 - **函数类要求**：`ProtocolRequirementKind` 的 `.method`、`.init`、`.getter`、`.setter`、`.readCoroutine`、`.modifyCoroutine`。`.baseProtocol`、`.associatedTypeAccessFunction`、`.associatedConformanceAccessFunction` 的槽位不是代码，不问。
 - **非 resilient**：槽位偏移照旧是 `witnessTablePattern.offset + 8 × (requirementIndex + 1)`，换成未滑动地址用 `machO.address(forOffset:)`，再问 `content(ofWitnessTableSlotAt:)`。不在 dumper 里读绝对指针，避开 cache 镜像上偏移体系的坑。
 - **resilient**：入口是 `ResilientWitness` 的相对指针目标（今天的 `implementationOffset`），同样换成地址。
-- **async 要求**（`isAsync`）与被调方分配的 coroutine：上一步拿到的是记录的地址，按 `AsyncFunctionPointer` / `CoroFunctionPointer` 读出它的 `function` 相对指针，才是入口。实现时确认被调方分配的 coroutine 要求在 flags 里怎么认。
+- **async 要求**（`isAsync`）与被调方分配的 coroutine：上一步拿到的是记录的地址，按 `AsyncFunctionPointer` / `CoroFunctionPointer` 读出它的 `function` 相对指针，才是入口。被调方分配的 coroutine 照 `swift::ProtocolRequirementFlags::isCalleeAllocatedCoroutine` 认：coroutine 种类且带 async 位（`swift/include/swift/ABI/MetadataValues.h`）。两种记录的第一个字段都是指向函数的相对指针，按同一个读法读。
+- **要求在别的镜像**（resilient witness 的要求描述符是 bind 来的符号）：flags 读不到，只能看描述符符号 demangle 出来是不是 method descriptor（`…Tq`），是就记成 `.unknown`：先把地址当代码问，问不到再当函数指针记录解一层再问。当代码的地方被当成记录解时，那四个字节可能指向镜像之前，偏移为负——这种直接当作「不是函数」，不能转成地址（转了会 trap，第 1 步的测试就是这样撞出来的）。
+- 求入口的这几样（`WitnessRecordKind`、`WitnessSite`、`ConformanceWitnessSites`）放在 `SwiftDeclarationRendering` 的 package 级 helper 里（`WitnessImplementations.swift`），dumper 与 provider 共用，两边对同一个 conformance 读的是同一组地方。
 - **`.boundSymbol(name:)`**：不问实现，直接打绑定的名字；名字是 `_swift_deletedMethodError`（或 cache 里解析成名为 `swift_deletedMethodError` 的函数）时打那句说明。
 
 ### provider 怎么算（`CrossReferenceWitnessImplementations`）
@@ -318,7 +331,7 @@ struct CrossReferenceWitnessImplementations: WitnessImplementationProviding {
 }
 ```
 
-- 预先遍历 `machOFile.swift.protocolConformances`，每个函数类要求按上面的规则求入口（这里需要和 dumper 用同一套求入口的代码，放进 SwiftDump 或 SwiftDeclarationRendering 的 package 级 helper，两边共用，实现时定位置）。
+- 预先遍历 `machOFile.swift.protocolConformances`，用 `ConformanceWitnessSites.sites(of:in:)` 求出每个函数类 witness 的读取位置和每个候选入口，与 dumper 是同一套代码。
 - 跟 thunk：`analyzer.function(containing: CodeLocation(imageIndex:address: entry))` 的起点必须等于入口；`references(madeBy:)` 的第一条若 `instructionAddress == entry`、`kind == .tailCall`、目标是函数，实现就是那个目标。
 - 实现的名字用 `CodeFunction.name?.spelling` 与 `foldedSymbolNames`；没名字才扫它的引用。
 - 引用目标的命名：所有实现的引用目标位置收集起来，一次 `functions(containing:)`（每个被碰到的镜像建一次函数表、用完即丢）；导入符号直接用名字；Swift 类型用 `swiftTypeIdentity(ofDescriptorAt:)` 与 `swiftTypeKeys(in:)` 拿到的键；字符串要求分析器以 `recordingStringReferences: true` 构造。
@@ -371,29 +384,37 @@ struct CrossReferenceWitnessImplementations: WitnessImplementationProviding {
 
 ## 落地步骤
 
-1. **渲染层 API 与 dumper 排版，用替身验证** —— 改动地图第 1–6 行
-   - 行为：`withoutProviderTheConformanceDumpIsByteIdentical`
-   - 行为：`nonResilientConformanceListsRequirementsWhenProviderIsSet`
+1. ✅ **渲染层 API 与 dumper 排版，用替身验证** —— 改动地图第 1–6 行（`WitnessImplementationDumpTests`，11 条）
+   - 行为：`withoutProviderNoWitnessLineIsPrinted`
+   - 行为：`providerListsRequirementsWithoutSlotAddresses`
+   - 行为：`onlyFunctionRequirementsAreAsked`
    - 行为：`tailCallThunkPrintsEntryAndImplementation`
+   - 行为：`asyncRequirementFollowsTheAsyncFunctionPointer`
+   - 行为：`unknownRecordKindFallsBackToTheFunctionPointerRecord`
+   - 行为：`resilientWitnessWithoutSymbolPrintsWitnessLines`
    - 行为：`unnamedImplementationListsReferencesInFirstUseOrder`
    - 行为：`namedImplementationPrintsNameAndFoldedNamesWithoutReferences`
    - 行为：`deletedMethodSlotExplainsTheRemovedWitness`
-   - 行为：`resilientWitnessWithoutSymbolPrintsWitnessLines`
-   - 行为：`asyncRequirementFollowsTheAsyncFunctionPointer`
-   - 行为：`nonFunctionRequirementsAreNotAsked`
-2. **SwiftSectionKit 的 provider 与请求字段，用剥符号的 fixture 验证** —— 第 7–10 行
+   - 行为：`unreadableWitnessesSayWhy`
+2. ✅ **SwiftSectionKit 的 provider 与请求字段，用剥符号的 fixture 验证** —— 第 7–11 行（`WitnessImplementationRequestTests`，7 条）
    - 行为：`strippedLibraryWitnessReachesTheImplementationAddressOfTheUnstrippedSymbol`
    - 行为：`strippedImplementationListsItsNamedCallee`
    - 行为：`strippedImplementationListsTheTypeItReferences`
    - 行为：`runtimeHelperCallsAreLeftOut`
+   - 行为：`namedImplementationsListNoReferences`
    - 行为：`nonArm64InputReportsAWarningAndDumpsWithoutWitnessLines`
-   - 行为：`neverCalledRequirementOfAnInternalProtocolIsReportedAsRemoved`（整模块 `-O` 下编译器确实产出 `swift_deletedMethodError` 时保留；产不出就删掉这条并在决策日志记原因）
-3. **CLI 开关与对外文档** —— 第 11–14 行
-   - 行为：`emitWitnessImplementationsFlagSetsTheRequestField`
+   - 行为：`neverCalledRequirementOfAnInternalProtocolIsReportedAsRemoved`（`-O -wmo` 的那份里确实产出了 `swift_deletedMethodError`）
+3. ✅ **CLI 开关与对外文档** —— 第 12–15 行
+   - 行为：`CommandRequestMappingTests` 的「dump flags reach their fields」
    - 行为：插件 skill 里出现的每个开关都还存在（`grep -ohE -- '--[a-z][a-z0-9-]+'` 对照 `dump --help`）
-4. **在真实框架上量成本并收尾文档** —— 第 15–16 行
+4. **在真实框架上量成本并收尾文档** —— 第 16–17 行
    - 行为：iOS 27.2 模拟器 cache 的 UIKitCore 上，`Arrangement_Internal` 的四个 witness 打出本提案「前期调研」表里的入口与实现地址，引用列表含 `overlayArrangementZIndex` 与 `splitArrangementAxis` 的 getter
    - 行为：UIKitCore 与 SwiftUI 各量一次开与不开的耗时、峰值内存，数字写进本提案与 `Modules/SwiftSectionKit.md`
+
+**后续项**（不在本提案范围内，实现中发现的）：
+
+- 交叉引用分析不报「直接取非泛型类元数据地址」：`-O` 编的 `describe()` 里 `swift_allocObject` 之前那次取 `WitnessFixtureTarget` 元数据的 `adrp`/`add`，`refs --callees` 列出的 12 条引用里没有它（2026-12-04 实测）。经访问函数或 mangled name 取元数据的类型照常报出。补上要改交叉引用的扫描，属于交叉引用召回的工作。
+- 不是 library evolution 的模块里，internal 协议根本不生成 `Tq` 符号，所以哪怕没剥符号，这类协议的要求名也打不出来；fixture 里的协议就是这样，测试按 witness 的位置认。
 
 **收尾时必须判断两件事**（判断结果写进决策日志，不允许沉默跳过）：
 
@@ -407,3 +428,11 @@ struct CrossReferenceWitnessImplementations: WitnessImplementationProviding {
 | 2026-12-04 | Created as Draft | 在 iOS 27.2 模拟器 UIKitCore 的 internal 协议 `Arrangement_Internal` 上，要求名、witness thunk 与实现的名字都被剥掉，旧版模拟器的单文件同样不留 Swift 本地符号；经 IDA 手工追到实现后，看到被调函数足以说明要求的用途。用户选定让 dump 同时打出实现地址与被调函数。 |
 | 2026-12-04 | 自定的初始取舍 | 新开 `--emit-witness-implementations`，不并进 `--emit-pwt-addresses`（要构造交叉引用分析器，有成本）；引用只给没名字的实现列；不进 interface；去掉运行时辅助调用；打印前一次算好整个镜像；非 arm64 输入报 warning 后照常 dump。用户可推翻。 |
 | 2026-12-04 | Accepted | 用户批准，开始实现。 |
+| 2026-12-04 | In Progress | 在 `feature/witness-implementation-references` 上实现；开工提交时漏改状态，第 2 步后补上。 |
+| 2026-12-04 | 引用种类拆细 | 详细设计里的 `type(String)` 拆成 `swiftType(mangledName:)` 与 `objectiveCClass(name:)`，另加 `objectiveCInstanceVariable(className:name:)`：交叉引用分析分别报这几种，拆开后排版能各写前缀（`type` / `class` / `ivar`），宿主也不必再猜一个字符串是哪种。另加 `WitnessImplementation.isReachedThroughTailCall`。 |
+| 2026-12-04 | 求入口的代码放在渲染层 | `WitnessRecordKind`、`WitnessSite`、`ConformanceWitnessSites` 放进 `SwiftDeclarationRendering` 的 package 级 helper，dumper 与 SwiftSectionKit 的 provider 共用。 |
+| 2026-12-04 | 别的镜像的要求按 `.unknown` 处理 | resilient witness 的要求描述符是 bind 来的符号时读不到 flags：按描述符符号是否 method descriptor 决定问不问，问时先当代码、再当函数指针记录。第 1 步的测试撞出一个 trap：把代码当记录解出的负偏移被转成地址；改为负偏移直接视为「不是函数」。 |
+| 2026-12-04 | 被调方分配的 coroutine 的认法 | 照 Swift 运行时的 `isCalleeAllocatedCoroutine`：coroutine 种类且带 async 位。 |
+| 2026-12-04 | `SwiftSectionKit` 依赖 `MachOAddressResolution` | 读 witness table 槽位用 `SlotResolver`，它在 MachOKitExtensions 的这个产品里；Tuist 工程按 `Package.swift` 映射，不用另改。 |
+| 2026-12-04 | fixture 的做法 | 用 `FixtureCompiler` 加 `-Xlinker -x` 在链接时去掉本地符号，代替另跑 `strip -x`；两份 arm64 构建的模块名等长，代码地址一致，留符号的那份当地面真值。加 `-O -wmo` 变体：单文件 `-O` 不是整模块优化，没人调用的 witness 不会被删。类型引用的测试改用泛型类，因为非泛型类的元数据按地址取、交叉引用不报（见「后续项」）。 |
+| 2026-12-04 | CLI 测试并进现有用例 | 新开关加进 `CommandRequestMappingTests` 的「dump flags reach their fields」，不单开一条。 |
