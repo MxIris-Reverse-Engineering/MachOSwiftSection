@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Draft - dump 沿 witness 找到实现，列出它引用的函数与类型</title>
+<title>0116 - dump 沿 witness 找到实现，列出它引用的函数与类型</title>
 <style>
 /* Evolution proposal page, shared style (style A, "Apple documentation").
    Copy this whole <style> block verbatim. Page-specific rules, if any, go only
@@ -160,14 +160,14 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <div class="page">
 
 <header class="doc-header">
-  <p class="eyebrow"><span class="crumb">MachOSwiftSection</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
-  <h1><span class="proposal-number">Draft</span> dump 沿 witness 找到实现，列出它引用的函数与类型</h1>
+  <p class="eyebrow"><span class="crumb">MachOSwiftSection</span><span class="crumb">Evolutions</span><span class="crumb">0116</span></p>
+  <h1><span class="proposal-number">0116</span> dump 沿 witness 找到实现，列出它引用的函数与类型</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
+    <div><dt>状态</dt><dd><span class="status status-implemented">Implemented</span></dd></div>
     <div><dt>最后更新</dt><dd>2026-12-04</dd></div>
     <div><dt>项目类型</dt><dd>库</dd></div>
     <div><dt>所属愿景</dt><dd>不依赖 IDA 的逆向</dd></div>
-    <div><dt>原文</dt><dd><code>draft-witness-implementation-references.md</code></dd></div>
+    <div><dt>原文</dt><dd><code>0116-witness-implementation-references.md</code></dd></div>
   </dl>
 </header>
 
@@ -532,7 +532,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>13 条，最近一条：实现完成，待用户看过后收尾</summary>
+    <summary>14 条，最近一条：Implemented，取号 0116</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -551,6 +551,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
           <tr><td class="numeric">2026-12-04</td><td>CLI 测试并进现有用例</td><td>新开关加进「dump flags reach their fields」，不单开一条。</td></tr>
           <tr><td class="numeric">2026-12-04</td><td>折叠进来的符号只给个数</td><td>SwiftUI 上逐个列出相同代码折叠的符号让遵循一节从 3.8 秒涨到 394 秒、输出 2 GB；改为在 witness 行末注明个数。</td></tr>
           <tr><td class="numeric">2026-12-04</td><td>实现完成，待用户看过后收尾</td><td>四步做完；全量测试与 <code>next</code> 基线的失败清单相同。模块文档已记下 provider 与成本，不另写实现说明；没有新术语。</td></tr>
+          <tr><td class="numeric">2026-12-04</td><td>Implemented，取号 0116</td><td>用户看过后正式收尾，合入 <code>next</code> 并推送；演进账本第 162 节。</td></tr>
         </tbody>
       </table>
       </div>

@@ -1,13 +1,13 @@
-# Draft - dump 沿 witness 找到实现，列出它引用的函数与类型
+# 0116 - dump 沿 witness 找到实现，列出它引用的函数与类型
 
-- **状态**: In Progress
+- **状态**: Implemented
 - **作者**: JH
 - **创建日期**: 2026-12-04
 - **最后更新**: 2026-12-04
 - **所属愿景**: [不依赖 IDA 的逆向](../Visions/ReverseEngineeringWithoutIDA.md)
 - **关联提案**: [0097-offline-cross-references-and-symbolication](0097-offline-cross-references-and-symbolication.md)（本提案用到的离线交叉引用与 `refs --callees`）、[0113-cross-reference-recall-gaps](0113-cross-reference-recall-gaps.md)（交叉引用的召回率）
 - **实现分支 / PR**: `feature/witness-implementation-references`
-- **配套文档**: 待定 —— 落地时判断是否需要实现说明或使用指南
+- **配套文档**: [Modules/SwiftSectionKit.md](../Internal/Modules/SwiftSectionKit.md)（provider 的位置、契约与成本）、[Modules/CrossReferenceAnalysis.md](../Internal/Modules/CrossReferenceAnalysis.md)（新使用方与发现的缺口）
 - **网页版**: 同目录同名的 `.html`
 
 ## 摘要
@@ -165,7 +165,7 @@ extension UIKit.UIOverlayArrangement: (extension in UIKit):__C.UIArrangementView
 | `AgentPlugins/swift-section/skills/swift-section-cli/SKILL.md` | 修改 | §4 的 dump 专有开关里加上它，说明只认 arm64、只在实现没名字时列引用 | CLI 改动同批更新插件 skill | 3 |
 | `README.md`（swift-section CLI Tool 一节） | 修改 | 加一个示例 | 对外文档 | 3 |
 | `Documentations/Internal/Modules/SwiftSectionKit.md`、`Documentations/Internal/Modules/CrossReferenceAnalysis.md` | 修改 | 记 provider 的位置与成本数字；分析器多了一个使用方 | 模块参考 | 4 |
-| `Documentations/Evolutions/draft-witness-implementation-references.md` | 修改 | 第 4 步实测的耗时与内存写进「前期调研」 | 成本留档 | 4 |
+| `Documentations/Evolutions/0116-witness-implementation-references.md` | 修改 | 第 4 步实测的耗时与内存写进「前期调研」 | 成本留档 | 4 |
 
 ## 架构图
 
@@ -449,3 +449,4 @@ struct CrossReferenceWitnessImplementations: WitnessImplementationProviding {
 | 2026-12-04 | CLI 测试并进现有用例 | 新开关加进 `CommandRequestMappingTests` 的「dump flags reach their fields」，不单开一条。 |
 | 2026-12-04 | 折叠进来的符号只给个数 | 第 4 步量 iOS 27.2 模拟器 SwiftUI 时，只 dump 遵循一节从 3.8 秒涨到 394 秒、峰值内存 5.5 GB、输出 2 GB：相同代码折叠在一个 witness 地址上放了上千个符号，每个都 demangle 后打成一行 `also named`。改为在 witness 行末注明折叠进来的符号个数（`foldedSymbolsAreCountedNotListed` 守住）；这个个数同时提醒读者那个名字可能是借来的。`WitnessImplementation.foldedSymbolNames` 仍完整保留给宿主。 |
 | 2026-12-04 | 实现完成，待用户看过后收尾 | 四个落地步骤做完。完整验证在 Ultra（Xcode 27.2，ad-hoc 签名的 27.2 fixture）上跑全量（跳过 IntegrationTests），与同一份 fixture 下 `next` 基线的失败清单逐行相同，本次新增的三个套件全绿。配套文档：`Modules/SwiftSectionKit.md` 与 `Modules/CrossReferenceAnalysis.md` 的条目已写清 provider 的位置、契约与成本，不另写实现说明。新术语：没有——「witness 入口」只在本提案和模块文档里用，按字面就能懂，不登记术语表。 |
+| 2026-12-04 | Implemented，取号 0116 | 用户看过后正式收尾：合入 `next` 并推送，编号取远端 `main` 与 `next` 的最大号 0115 加一；演进账本记为第 162 节。收尾前的验证沿用实现时的结果（全量与基线失败清单相同；之后只改了 witness 排版一处，相关两个套件重跑全绿、全部测试目标编过）。 |

@@ -3736,6 +3736,21 @@
 - **验证**（JHs-Mac-Studio-Ultra，macOS 27.2，Xcode 27.2，只走远端依赖、新 scratch）：MachOKitExtensions 待发版的提交跑全量，只红 `ImagePointerSlotsTests` 一条（JavaScriptCore 的 35,667 个指针槽里有 4 个对不上），3.3.0 上同样红，是这台系统的环境问题。MachOObjCSection 0.10.102 的 `ci.yml`（Xcode 26.6）通过。本库在 0.10.101 上跑全量（跳过 IntegrationTests；0.10.102 只改了 manifest 与锁文件），只有 `MachOSwiftSectionTests` 一个测试包红，195 处偏移不符，即用 Xcode 27.2 编 fixture 的已知漂移；Xcode 26.6 的结果看发版 PR 的 CI。
 - **对应版本**：0.28.0。
 
+## 162. dump 沿 witness 找到实现，列出它引用的函数与类型
+
+- **时间段**：2026-12-04，`feature/witness-implementation-references`。在 JHs-Mac-Studio 上写，在 JHs-Mac-Studio-Ultra 上编译、测试与测量。提案 [0116-witness-implementation-references](../Evolutions/0116-witness-implementation-references.md)，属于愿景《[不依赖 IDA 的逆向](../Visions/ReverseEngineeringWithoutIDA.md)》。
+- **动机**：Apple 的系统框架剥掉全部 Swift 本地符号，internal 协议（例如 iOS 27.2 UIKitCore 的 `Arrangement_Internal`）在 dump 里只剩每条要求的种类：要求名（`Tq`）、witness thunk（`TW`）和实现都没有名字，旧版模拟器的单文件同样不留。手工经 IDA 追到实现后发现，实现调用的有名函数足以说明要求的用途，于是让 dump 自己读出来。
+- **关键决策**：
+  - `dump --emit-witness-implementations`：每个函数类 witness 打出「入口 → 实现」，入口第一条指令是尾调用时跟过去一次；实现没有名字时列出它引用的函数（无名的打 `sub_…`）、Swift 类型、ObjC 类与 ivar、selector、字符串，去掉 retain / release 一类运行时辅助调用。
+  - 读代码交给 `CrossReferenceAnalysis`，由 SwiftSectionKit 的 `CrossReferenceWitnessImplementations` 实现渲染层的新协议 `WitnessImplementationProviding`，打印前把整个镜像一次算好；`SwiftDump` 不新增依赖，进程内宿主可以换自己的实现。
+  - 求 witness 入口的规则放在 `SwiftDeclarationRendering`（`ConformanceWitnessSites`），dumper 与 provider 共用：非 resilient 的读槽位（`SlotResolver`），resilient 的读记录，async 与被调方分配的 coroutine 再解一层函数指针记录；要求在别的镜像、flags 读不到时先当代码再当记录，解出负偏移的视为不是函数。
+  - 相同代码折叠放在同一地址的符号只打个数：逐个列出时 SwiftUI 的遵循一节从 3.8 秒涨到 394 秒、输出 2 GB。
+- **落地模块**：`SwiftDeclarationRendering`（`WitnessImplementations.swift`、`DeclarationRenderConfiguration.witnessImplementationProvider`）、`SwiftDump`（`ProtocolConformanceDumper`、`WitnessImplementationLines`）、`SwiftSectionKit`（`CrossReferenceWitnessImplementations`、`DumpRequest.emitsWitnessImplementations`，依赖加上 `MachOAddressResolution`）、`swift-section`（`--emit-witness-implementations`）、`SwiftSectionTestingSupport`（`WitnessImplementationProviderDouble`、`StrippedWitnessFixture`）。
+- **文档**：[Modules/SwiftSectionKit.md](Modules/SwiftSectionKit.md)、[Modules/CrossReferenceAnalysis.md](Modules/CrossReferenceAnalysis.md)、插件 skill 与 README 的 CLI 说明。
+- **验证**（JHs-Mac-Studio-Ultra，macOS 27.2，Xcode 27.2，27.2 编的 fixture）：新增 `WitnessImplementationDumpTests`（12 条）、`WitnessImplementationRequestTests`（7 条），映射测试加上新开关。全量 `swift test --skip IntegrationTests` 与同一份 fixture 下的 `next` 基线失败清单逐行相同。UIKitCore 上四个 witness 的地址与被调函数和手工用 IDA 追的一致；成本（release，只 dump 遵循一节）：UIKitCore 0.63 → 1.21 秒，SwiftUI 3.81 → 5.85 秒、峰值 RSS 283 → 442 MB。
+- **后续**：交叉引用分析不报「直接按地址取非泛型类的元数据」（`swift_allocObject` 之前的 `adrp`/`add`），见提案的后续项。
+- **对应版本**：未发版。
+
 ## 维护约定
 
 1. **每个非平凡批次结束时必须在本文追加/更新一节**（新工作弧新增一节；延续既有弧则在该节
