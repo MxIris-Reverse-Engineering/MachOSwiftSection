@@ -562,7 +562,7 @@
 - **与 main 基线对比**：基线既有，0.19.0 的 dump 已经这样调用。
 - **为什么本批不修**：根在另一个包。正确的修法是让 `address(forOffset:)` 对任何 offset 都给出结果（按位回绕相加），或者返回可失败的值，都要发 MachOKitExtensions 的新版本再抬下限；在本库二十处调用点逐个加判断只是绕开它。输入必须是畸形二进制才会触发。
 - **既往修复**：同一类问题修过：PR #103 review M3（`00d81c69`，符号名的几何超出预算时跳过而不是 trap）；本批的 `5d44a0e0`。
-- **复审条件**：MachOKitExtensions 下一次发版时一起修，并在本库加一条链接畸形二进制的回归测试（`MalformedSymbolValueTests` 的 fixture 可以复用）。**追记（2026-09-27）**：MachOKitExtensions 0.1.2 只修了 A51，用户决定这次不带 A50，顺延到 0.1.2 之后的下一个版本。
+- **复审条件**：MachOKitExtensions 下一次发版时一起修，并在本库加一条链接畸形二进制的回归测试（`MalformedSymbolValueTests` 的 fixture 可以复用）。**追记（2026-09-27）**：MachOKitExtensions 0.1.2 只修了 A51，用户决定这次不带 A50，顺延到 0.1.2 之后的下一个版本。**追记（2026-12-04）**：已在 MachOKitExtensions 修掉（它 2026-12-04 代码库体检第 9 条）：`address(forOffset:)` 改为按位相加，任何偏移都有答案，负偏移落在镜像起点之前；回归测试是那边的 `NegativeOffsetTests`。本库这边的调用点不用改，随依赖的下一个版本生效。
 
 ---
 
