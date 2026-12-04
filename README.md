@@ -318,6 +318,11 @@ swift-section dump --emit-vtable-offsets /path/to/binary
 # The protocol witness table (PWT) address of each conformance
 swift-section dump --emit-pwt-addresses /path/to/binary
 
+# Where each protocol witness leads, and what an unnamed implementation
+# references (arm64 only) — the clue left when a framework strips its
+# internal protocols' requirement and witness names
+swift-section dump --emit-witness-implementations /path/to/binary
+
 # Types and protocols in the order the binary stores them, instead of by kind
 swift-section dump --preferred-binary-order /path/to/binary
 ```

@@ -27,6 +27,7 @@
 - **`FileCrossReferenceMemory`**：字节取自 MachOKit 打开文件时的映射（`fileBytes`）。cache 的槽按 mapping 预取的 slide info 解，v5（macOS 14 / iOS 17 起的 arm64e cache）在读取层里直接解，没有 slide info 的（模拟器 cache）与其余版本交给 MachOKit。独立文件的槽经 `SlotResolver`：bind 落到所覆盖文件导出的同名符号上（self-bind 即落到自己），没有就是导入名；链式 fixup 的 rebase 是「`__TEXT` 地址 + 偏移」；没有链式 fixup、靠 opcode rebase 的旧文件，槽里本来就是地址。按名字查，不分 bind 指名的是哪个库。
 - **读取层是值，不持有存储**：经 `any CrossReferenceMemory` 的每次读都复制一次读取层，类或持有引用的值每次复制都要计一次数——第一版这样写，整 cache 建表比进程内慢 6 倍以上。现在它以 `unowned(unsafe)` 引用存储，存储由镜像集持有，读取层只在镜像集活着时有效。
 - **只给一个 app 时的缺口**：经 GOT 槽读别的镜像的类、ivar 或数据，槽里是 bind，眼下不记任何引用（进程内会记成类引用），补在第 5 步；调用照常记成导入符号，`_objc_msgSend` / `_objc_msgSendSuper2` 按名字认成发送。一个 app 连同系统 cache 一起分析还不支持。
+- **另一个使用方：`dump --emit-witness-implementations`**（提案 [witness-implementation-references](../../Evolutions/draft-witness-implementation-references.md)）：SwiftSectionKit 的 `CrossReferenceWitnessImplementations` 对每个 witness 入口问 `function(containing:)` 与 `references(madeBy:)`，入口第一条引用是落在函数起点的尾调用时跟过去一次，再用一次 `functions(containing:)` 给所有被引用的函数起名。实测发现的缺口：`-O` 代码里直接取非泛型类元数据地址（`swift_allocObject` 之前的 `adrp`/`add`）不记成 Swift 类型引用，经访问函数或 mangled name 取的照常记。
 
 ## 引用种类与路线
 

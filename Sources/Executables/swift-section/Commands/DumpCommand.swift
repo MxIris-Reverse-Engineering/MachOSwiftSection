@@ -62,6 +62,9 @@ struct DumpCommand: AsyncParsableCommand, Sendable {
     @Flag(help: "Comment each declaration whose name carries a private discriminator with the source file the discriminator was derived from (recovered by hashing candidate file names), or say it could not be recovered. Indexes the image and searches every discriminator once before the first declaration prints, which takes a while for a framework the size of SwiftUI")
     var emitPrivateSourceFiles: Bool = false
 
+    @Flag(help: "Under each protocol witness, print where its witness table slot or resilient record leads: the entry, the function it runs through a leading tail call, and, when no symbol names that function, the functions, types, selectors and strings it references. Reads arm64 code through the cross-reference analysis of the whole dyld shared cache or the file, built before the first declaration prints")
+    var emitWitnessImplementations: Bool = false
+
     /// The library request these flags describe.
     func makeRequest() throws -> DumpRequest {
         DumpRequest(
@@ -78,6 +81,7 @@ struct DumpCommand: AsyncParsableCommand, Sendable {
             emitsEnumLayout: emitEnumLayout,
             emitsExportStatus: emitExportStatus,
             emitsPrivateDeclarationSourceFiles: emitPrivateSourceFiles,
+            emitsWitnessImplementations: emitWitnessImplementations,
             emitsHeader: emitHeader,
             multilineTypeFormatting: multilineTypeOptions.multilineTypeFormatting,
             commentTransformers: try transformerOptions.buildTransformerConfiguration(),

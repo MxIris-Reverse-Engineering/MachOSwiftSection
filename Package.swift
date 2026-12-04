@@ -972,6 +972,9 @@ extension Target {
             .target(.Utilities),
             // `refs` and `symbolicate`.
             .target(.CrossReferenceAnalysis),
+            // `SlotResolver`, which decodes the witness table slots behind
+            // `dump --emit-witness-implementations`.
+            .product(.MachOAddressResolution),
             .product(.MachOKit),
             .product(.MachOKitExtensions),
             .product(.Semantic),
