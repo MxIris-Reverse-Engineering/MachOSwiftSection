@@ -68,6 +68,17 @@ extension UIKit.UIOverlayArrangement: (extension in UIKit):__C.UIArrangementView
 
 实现调用的有名字的函数（节选，来自导出符号与 metadata accessor）：`SwiftUI.EnvironmentValues.overlayArrangementZIndex.getter`、`SwiftUI.EnvironmentValues.splitArrangementAxis.getter`、`Observation.ObservationRegistrar.withMutation<A, B, C>(of:keyPath:_:)`、`swift_getKeyPath`、`SwiftUI.ArrangementView.init(primary:secondary:)`、`SwiftUI.OverlayArrangementViewStyle.axes(_:)`、`SwiftUI.View.arrangementViewStyle(_:)`、`SwiftUI.AnyView.init<A>(_:)`；没名字的有协调器两个属性的 getter（`0x1C53EBAD4`、`0x1C53EB97C`）和视图构造辅助函数（`0x1C50C3360`）。thunk 只有一条 `B`，说明它不做任何转换，实现的签名就是要求的签名。
 
+**实现后的成本**（2026-12-04，`JHs-Mac-Studio-Ultra`，release 版 CLI，iOS 27.2 模拟器 cache，`dump --sections protocolConformances`；机器上没有别的构建）：
+
+| 镜像 | 开关 | 耗时 | 峰值 RSS | 输出 | witness 行 | 其中无名字 |
+|---|---|---|---|---|---|---|
+| UIKitCore | 关 | 0.63 秒 | 111 MB | 331 KB | — | — |
+| UIKitCore | 开 | 1.21 秒 | 264 MB | 1,421 KB | 6,437 | 5,240 |
+| SwiftUI | 关 | 3.81 秒 | 283 MB | 4,073 KB | — | — |
+| SwiftUI | 开 | 5.85 秒 | 442 MB | 12,241 KB | 25,600 | 1,486 |
+
+UIKitCore 的 witness 八成多没有名字，SwiftUI 的多数有：SwiftUI 留着本地符号，UIKitCore 没有（见上一节）。第一版把相同代码折叠进来的符号逐个列出，SwiftUI 那一行是 394 秒、5.5 GB、输出 2 GB，见决策日志。
+
 **现状代码**：
 
 - `Sources/Output/SwiftDump/Dumper/ProtocolConformanceDumper.swift:78–106`：conformance 没有 resilient witness 时，只在 `printConformancePWTAddress` 打开时逐条打要求的槽位地址、种类和要求名（要求名来自 `Tq` 符号），从不读槽里的内容；关着时只打 `{}`。
@@ -123,7 +134,7 @@ extension UIKit.UIOverlayArrangement: (extension in UIKit):__C.UIArrangementView
 
 上面是示意：地址与被调函数来自这次手工追踪，demangle 出来的具体拼写以实现为准。
 
-其余几种情况的写法：实现有名字时 `// Witness: 0x… tail-calls 0x… <demangled name>`，相同代码折叠留下的其他名字另起一行 `// also named: …`；thunk 自己就是实现时 `// Witness: 0x… (no symbol)`；槽位绑定或指向 `swift_deletedMethodError` 时 `// Witness: swift_deletedMethodError — the optimizer removed this requirement's witness because nothing calls it; calling it traps`；入口不在任何函数起点时 `// Witness: 0x… (not the start of a function)`。
+其余几种情况的写法：实现有名字时 `// Witness: 0x… tail-calls 0x… <demangled name>`；相同代码折叠在同一地址上还放了别的符号时，行末加 `(identical code folding put N other symbols at this address)`，只给个数、不逐个列出（那个名字因此可能是别的函数的）；thunk 自己就是实现时 `// Witness: 0x… (no symbol)`；槽位绑定或指向 `swift_deletedMethodError` 时 `// Witness: swift_deletedMethodError (the optimizer removed this requirement's witness because nothing calls it; calling it traps)`；入口不在任何函数起点时 `// Witness: 0x… (not the start of a function)`。
 
 ### 非目标
 
@@ -407,9 +418,9 @@ struct CrossReferenceWitnessImplementations: WitnessImplementationProviding {
 3. ✅ **CLI 开关与对外文档** —— 第 12–15 行
    - 行为：`CommandRequestMappingTests` 的「dump flags reach their fields」
    - 行为：插件 skill 里出现的每个开关都还存在（`grep -ohE -- '--[a-z][a-z0-9-]+'` 对照 `dump --help`）
-4. **在真实框架上量成本并收尾文档** —— 第 16–17 行
-   - 行为：iOS 27.2 模拟器 cache 的 UIKitCore 上，`Arrangement_Internal` 的四个 witness 打出本提案「前期调研」表里的入口与实现地址，引用列表含 `overlayArrangementZIndex` 与 `splitArrangementAxis` 的 getter
-   - 行为：UIKitCore 与 SwiftUI 各量一次开与不开的耗时、峰值内存，数字写进本提案与 `Modules/SwiftSectionKit.md`
+4. ✅ **在真实框架上量成本并收尾文档** —— 第 16–17 行
+   - 行为：iOS 27.2 模拟器 cache 的 UIKitCore 上，`Arrangement_Internal` 的四个 witness 打出本提案「前期调研」表里的入口与实现地址，引用列表含 `overlayArrangementZIndex` 与 `splitArrangementAxis` 的 getter（实测一致）
+   - 行为：UIKitCore 与 SwiftUI 各量一次开与不开的耗时、峰值内存，数字写进本提案（「前期调研」的「实现后的成本」）与 `Modules/SwiftSectionKit.md`
 
 **后续项**（不在本提案范围内，实现中发现的）：
 
@@ -436,3 +447,5 @@ struct CrossReferenceWitnessImplementations: WitnessImplementationProviding {
 | 2026-12-04 | `SwiftSectionKit` 依赖 `MachOAddressResolution` | 读 witness table 槽位用 `SlotResolver`，它在 MachOKitExtensions 的这个产品里；Tuist 工程按 `Package.swift` 映射，不用另改。 |
 | 2026-12-04 | fixture 的做法 | 用 `FixtureCompiler` 加 `-Xlinker -x` 在链接时去掉本地符号，代替另跑 `strip -x`；两份 arm64 构建的模块名等长，代码地址一致，留符号的那份当地面真值。加 `-O -wmo` 变体：单文件 `-O` 不是整模块优化，没人调用的 witness 不会被删。类型引用的测试改用泛型类，因为非泛型类的元数据按地址取、交叉引用不报（见「后续项」）。 |
 | 2026-12-04 | CLI 测试并进现有用例 | 新开关加进 `CommandRequestMappingTests` 的「dump flags reach their fields」，不单开一条。 |
+| 2026-12-04 | 折叠进来的符号只给个数 | 第 4 步量 iOS 27.2 模拟器 SwiftUI 时，只 dump 遵循一节从 3.8 秒涨到 394 秒、峰值内存 5.5 GB、输出 2 GB：相同代码折叠在一个 witness 地址上放了上千个符号，每个都 demangle 后打成一行 `also named`。改为在 witness 行末注明折叠进来的符号个数（`foldedSymbolsAreCountedNotListed` 守住）；这个个数同时提醒读者那个名字可能是借来的。`WitnessImplementation.foldedSymbolNames` 仍完整保留给宿主。 |
+| 2026-12-04 | 实现完成，待用户看过后收尾 | 四个落地步骤做完。完整验证在 Ultra（Xcode 27.2，ad-hoc 签名的 27.2 fixture）上跑全量（跳过 IntegrationTests），与同一份 fixture 下 `next` 基线的失败清单逐行相同，本次新增的三个套件全绿。配套文档：`Modules/SwiftSectionKit.md` 与 `Modules/CrossReferenceAnalysis.md` 的条目已写清 provider 的位置、契约与成本，不另写实现说明。新术语：没有——「witness 入口」只在本提案和模块文档里用，按字面就能懂，不登记术语表。 |

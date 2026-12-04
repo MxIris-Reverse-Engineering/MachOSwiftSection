@@ -229,7 +229,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <div class="callout callout-note">
     <p class="callout-title">其余几种情况</p>
     <ul>
-      <li>实现有名字：<code>// Witness: 0x… tail-calls 0x… &lt;demangled name&gt;</code>，相同代码折叠留下的其他名字另起一行 <code>// also named: …</code>。</li>
+      <li>实现有名字：<code>// Witness: 0x… tail-calls 0x… &lt;demangled name&gt;</code>，相同代码折叠在同一地址上还放了别的符号时，行末注明个数 <code>(identical code folding put N other symbols at this address)</code>，不逐个列出。</li>
       <li>thunk 自己就是实现：<code>// Witness: 0x… (no symbol)</code>。</li>
       <li>槽位指向 <code>swift_deletedMethodError</code>：说明优化器删掉了这个从没被调用的要求的 witness，调用会 trap。</li>
       <li>入口不在任何函数起点：<code>// Witness: 0x… (not the start of a function)</code>。</li>
@@ -453,6 +453,23 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
       <p>实现调用的有名函数包括 <code>EnvironmentValues.overlayArrangementZIndex</code> / <code>splitArrangementAxis</code> 的 getter、<code>ObservationRegistrar.withMutation</code>、<code>ArrangementView.init(primary:secondary:)</code>、<code>View.arrangementViewStyle(_:)</code>、<code>AnyView.init</code>，已足以说明两个要求的用途。</p>
     </div>
   </details>
+  <details open>
+    <summary>实现后的成本（release，iOS 27.2 模拟器 cache，只 dump 遵循一节）</summary>
+    <div class="details-body">
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>镜像</th><th>开关</th><th>耗时</th><th>峰值 RSS</th><th>输出</th><th>witness 行</th><th>其中无名字</th></tr></thead>
+        <tbody>
+          <tr><td>UIKitCore</td><td>关</td><td class="numeric">0.63 秒</td><td class="numeric">111 MB</td><td class="numeric">331 KB</td><td class="numeric">—</td><td class="numeric">—</td></tr>
+          <tr><td>UIKitCore</td><td>开</td><td class="numeric">1.21 秒</td><td class="numeric">264 MB</td><td class="numeric">1,421 KB</td><td class="numeric">6,437</td><td class="numeric">5,240</td></tr>
+          <tr><td>SwiftUI</td><td>关</td><td class="numeric">3.81 秒</td><td class="numeric">283 MB</td><td class="numeric">4,073 KB</td><td class="numeric">—</td><td class="numeric">—</td></tr>
+          <tr><td>SwiftUI</td><td>开</td><td class="numeric">5.85 秒</td><td class="numeric">442 MB</td><td class="numeric">12,241 KB</td><td class="numeric">25,600</td><td class="numeric">1,486</td></tr>
+        </tbody>
+      </table>
+      </div>
+      <p>第一版逐个列出相同代码折叠进来的符号，SwiftUI 那一行是 394 秒、5.5 GB、输出 2 GB。</p>
+    </div>
+  </details>
   <details>
     <summary>已有的能力与先例</summary>
     <div class="details-body">
@@ -501,7 +518,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <li>✅ <strong>渲染层 API 与 dumper 排版，用替身验证</strong>（<code>WitnessImplementationDumpTests</code>，11 条）：<code>withoutProviderNoWitnessLineIsPrinted</code>、<code>onlyFunctionRequirementsAreAsked</code>、<code>tailCallThunkPrintsEntryAndImplementation</code>、<code>asyncRequirementFollowsTheAsyncFunctionPointer</code>、<code>unknownRecordKindFallsBackToTheFunctionPointerRecord</code>、<code>resilientWitnessWithoutSymbolPrintsWitnessLines</code>、<code>deletedMethodSlotExplainsTheRemovedWitness</code> 等。</li>
     <li>✅ <strong>SwiftSectionKit 的 provider 与请求字段，用剥符号的 fixture 验证</strong>（<code>WitnessImplementationRequestTests</code>，7 条）：<code>strippedLibraryWitnessReachesTheImplementationAddressOfTheUnstrippedSymbol</code>、<code>strippedImplementationListsItsNamedCallee</code>、<code>strippedImplementationListsTheTypeItReferences</code>、<code>nonArm64InputReportsAWarningAndDumpsWithoutWitnessLines</code>、<code>neverCalledRequirementOfAnInternalProtocolIsReportedAsRemoved</code> 等。</li>
     <li>✅ <strong>CLI 开关与对外文档</strong>：<code>CommandRequestMappingTests</code> 的「dump flags reach their fields」；插件 skill 与 README 写上新开关。</li>
-    <li><strong>在真实框架上量成本并收尾文档</strong>：UIKitCore 的四个 witness 打出调研表里的地址；UIKitCore 与 SwiftUI 各量一次耗时与峰值内存。</li>
+    <li>✅ <strong>在真实框架上量成本并收尾文档</strong>：UIKitCore 的四个 witness 打出调研表里的地址（实测一致）；UIKitCore 与 SwiftUI 各量一次耗时与峰值内存（见「调研」里的「实现后的成本」）。</li>
   </ol>
   <div class="callout callout-note">
     <p class="callout-title">后续项（实现中发现，不在本提案范围内）</p>
@@ -515,7 +532,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>11 条，最近一条：CLI 测试并进现有用例</summary>
+    <summary>13 条，最近一条：实现完成，待用户看过后收尾</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -532,6 +549,8 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
           <tr><td class="numeric">2026-12-04</td><td><code>SwiftSectionKit</code> 依赖 <code>MachOAddressResolution</code></td><td>读槽位用 <code>SlotResolver</code>；Tuist 工程按 <code>Package.swift</code> 映射，不用另改。</td></tr>
           <tr><td class="numeric">2026-12-04</td><td>fixture 的做法</td><td><code>FixtureCompiler</code> 加 <code>-Xlinker -x</code>；加 <code>-O -wmo</code> 变体；类型引用改用泛型类（见后续项）。</td></tr>
           <tr><td class="numeric">2026-12-04</td><td>CLI 测试并进现有用例</td><td>新开关加进「dump flags reach their fields」，不单开一条。</td></tr>
+          <tr><td class="numeric">2026-12-04</td><td>折叠进来的符号只给个数</td><td>SwiftUI 上逐个列出相同代码折叠的符号让遵循一节从 3.8 秒涨到 394 秒、输出 2 GB；改为在 witness 行末注明个数。</td></tr>
+          <tr><td class="numeric">2026-12-04</td><td>实现完成，待用户看过后收尾</td><td>四步做完；全量测试与 <code>next</code> 基线的失败清单相同。模块文档已记下 provider 与成本，不另写实现说明；没有新术语。</td></tr>
         </tbody>
       </table>
       </div>
