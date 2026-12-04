@@ -17,7 +17,7 @@ extension OpaqueType {
         let currentRequirements = genericContext.uniqueCurrentRequirements(in: machO.context)
         var results: [GenericRequirementDescriptor] = []
         for currentRequirement in currentRequirements {
-            if currentRequirement.content.isType {
+            if currentRequirement.content?.isType == true {
                 guard let node = try SymbolicDemangler.buildGenericSignature(for: currentRequirement, in: machO.context) else { continue }
                 if let sameTypeRequirementNode = node.first(of: .dependentGenericSameTypeRequirement) {
                     let sameTypeRequirementCopy: Node
@@ -40,7 +40,7 @@ extension OpaqueType {
                     // class at all.
                     results.append(currentRequirement)
                 }
-            } else if currentRequirement.content.isProtocol {
+            } else if currentRequirement.content?.isProtocol == true {
                 if let node = try SymbolicDemangler.buildGenericSignature(for: currentRequirement, in: machO.context), let conformanceRequirementNode = node.first(of: .dependentGenericConformanceRequirement), !usedRequirements.contains(conformanceRequirementNode) {
                     results.append(currentRequirement)
                 }

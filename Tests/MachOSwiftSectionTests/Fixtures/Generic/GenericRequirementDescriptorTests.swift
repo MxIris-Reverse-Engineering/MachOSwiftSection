@@ -172,13 +172,14 @@ final class GenericRequirementDescriptorTests: MachOSwiftSectionFixtureTests, @u
 
     // MARK: - Private helpers
 
-    private func describeContentKind(_ content: GenericRequirementContent) -> String {
+    private func describeContentKind(_ content: GenericRequirementContent?) -> String {
         switch content {
         case .type: return "type"
         case .protocol: return "protocol"
         case .layout: return "layout"
         case .conformance: return "conformance"
         case .invertedProtocols: return "invertedProtocols"
+        case nil: return "unknown"
         }
     }
 

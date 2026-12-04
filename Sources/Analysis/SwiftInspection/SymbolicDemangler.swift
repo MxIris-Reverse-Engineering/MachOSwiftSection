@@ -401,6 +401,9 @@ extension SymbolicDemangler {
                 }
             case .conformance:
                 break
+            case nil:
+                // A requirement of a kind this reader does not know.
+                failed = true
             case .invertedProtocols(let invertedProtocols):
                 if invertedProtocols.protocols.hasCopyable {
                     requirementNodes.append(Node.createTransient(kind: .dependentGenericInverseConformanceRequirement, children: [

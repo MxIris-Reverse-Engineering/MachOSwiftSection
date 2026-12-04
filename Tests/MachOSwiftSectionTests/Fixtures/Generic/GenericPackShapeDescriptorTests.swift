@@ -45,7 +45,7 @@ final class GenericPackShapeDescriptorTests: MachOSwiftSectionFixtureTests, @unc
 
     @Test func kind() async throws {
         let packs = try loadFirstPack()
-        let result = try acrossAllReaders(packs.file, packs.image) { $0.kind.rawValue }
+        let result = try acrossAllReaders(packs.file, packs.image) { $0.kind?.rawValue }
         #expect(result == GenericPackShapeDescriptorBaseline.parameterPackFirstShape.kindRawValue)
     }
 }

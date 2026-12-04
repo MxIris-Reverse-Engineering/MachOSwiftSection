@@ -43,7 +43,7 @@ final class GenericValueDescriptorTests: MachOSwiftSectionFixtureTests, @uncheck
 
     @Test func type() async throws {
         let values = try loadFirstValue()
-        let typeRaw = try acrossAllReaders(values.file, values.image) { $0.type.rawValue }
+        let typeRaw = try acrossAllReaders(values.file, values.image) { $0.type?.rawValue }
         #expect(typeRaw == GenericValueDescriptorBaseline.fixedSizeArrayFirstValue.typeRawValue)
     }
 }

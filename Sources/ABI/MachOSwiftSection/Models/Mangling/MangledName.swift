@@ -149,7 +149,12 @@ extension MangledName: Resolvable {
                     currentString = ""
                 }
                 let reference: Int32 = try context.readElement(at: context.advanceAddress(currentAddress, by: 1))
-                elements.append(.lookup(.init(offset: startOffset + distanceFromStart, reference: .relative(.init(kind: value, relativeOffset: reference + 1)))))
+                // Measured from the tag byte, one before the field: an offset
+                // of `Int32.max` has no 32-bit value there, and adding one
+                // trapped (2026-12-04 codebase audit, finding 10).
+                let (relativeOffset, overflowed) = reference.addingReportingOverflow(1)
+                guard !overflowed else { throw MachOSwiftSectionError.symbolicReferenceOutOfRange(mangledNameOffset: startOffset) }
+                elements.append(.lookup(.init(offset: startOffset + distanceFromStart, reference: .relative(.init(kind: value, relativeOffset: relativeOffset)))))
                 distanceFromStart.offset(of: Int32.self)
             } else if value >= 0x18, value <= 0x1F {
                 if !currentString.isEmpty {

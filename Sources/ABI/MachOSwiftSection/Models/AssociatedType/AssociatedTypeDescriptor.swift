@@ -13,7 +13,9 @@ public struct AssociatedTypeDescriptor {
 }
 
 extension AssociatedTypeDescriptor: TopLevelDescriptor {
-    public var actualSize: Int { layoutSize + (layout.numAssociatedTypes * layout.associatedTypeRecordSize).cast() }
+    /// Multiplied as `Int`s: two 32-bit counts from the binary overflowed a
+    /// 32-bit product (2026-12-04 codebase audit, finding 10).
+    public var actualSize: Int { layoutSize + Int(layout.numAssociatedTypes) * Int(layout.associatedTypeRecordSize) }
 }
 
 // MARK: - ReadingContext Support
