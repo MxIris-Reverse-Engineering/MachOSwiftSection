@@ -72,14 +72,16 @@ package enum WitnessImplementationLines {
             } else {
                 nameText = "(no symbol)"
             }
+            // Identical code folding can put over a thousand symbols on one
+            // witness address in a framework the size of SwiftUI: listing
+            // them printed millions of lines. The count says the name may be
+            // another function's.
+            let foldingNote = foldingNote(otherSymbolCount: implementation.foldedSymbolNames.count)
             var texts: [String] = []
             if implementation.isReachedThroughTailCall {
-                texts.append("Witness: \(hexadecimal(implementation.entryAddress)) tail-calls \(hexadecimal(implementation.address)) \(nameText)")
+                texts.append("Witness: \(hexadecimal(implementation.entryAddress)) tail-calls \(hexadecimal(implementation.address)) \(nameText)\(foldingNote)")
             } else {
-                texts.append("Witness: \(hexadecimal(implementation.entryAddress)) \(nameText)")
-            }
-            for foldedSymbolName in implementation.foldedSymbolNames {
-                texts.append("also named \(await displayName(ofFunction: foldedSymbolName, demangleResolver: demangleResolver))")
+                texts.append("Witness: \(hexadecimal(implementation.entryAddress)) \(nameText)\(foldingNote)")
             }
             if implementation.name == nil, !implementation.references.isEmpty {
                 texts.append("\(hexadecimal(implementation.address)) references:")
@@ -108,6 +110,14 @@ package enum WitnessImplementationLines {
 
     private static func isDeletedMethodError(_ name: String) -> Bool {
         name == "_swift_deletedMethodError" || name == "swift_deletedMethodError"
+    }
+
+    private static func foldingNote(otherSymbolCount: Int) -> String {
+        switch otherSymbolCount {
+        case 0: ""
+        case 1: " (identical code folding put 1 other symbol at this address)"
+        default: " (identical code folding put \(otherSymbolCount) other symbols at this address)"
+        }
     }
 
     private static func hexadecimal(_ address: UInt64) -> String {

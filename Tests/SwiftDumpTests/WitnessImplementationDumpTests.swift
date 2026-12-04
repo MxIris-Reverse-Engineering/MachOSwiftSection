@@ -247,9 +247,23 @@ struct WitnessImplementationDumpTests {
             references: [.selector("ignored")]
         )
         let texts = await WitnessImplementationLines.commentTexts(for: .implementation(implementation), demangleResolver: .options(.default))
-        #expect(texts.count == 2)
+        #expect(texts.count == 1)
         #expect(texts[0].hasPrefix("Witness: 0x10 ") && texts[0].contains("+"))
-        #expect(texts[1] == "also named folded_helper")
+        #expect(texts[0].hasSuffix(" (identical code folding put 1 other symbol at this address)"))
+    }
+
+    /// Identical code folding put over a thousand symbols on one SwiftUI
+    /// witness address; listing every one made a 2 GB dump of the image's
+    /// conformances. Only their number is printed.
+    @Test func foldedSymbolsAreCountedNotListed() async {
+        let implementation = WitnessImplementation(
+            entryAddress: 0x10,
+            address: 0x20,
+            name: "_first_name",
+            foldedSymbolNames: (0 ..< 1500).map { "_folded_\($0)" }
+        )
+        let texts = await WitnessImplementationLines.commentTexts(for: .implementation(implementation), demangleResolver: .options(.default))
+        #expect(texts == ["Witness: 0x10 tail-calls 0x20 first_name (identical code folding put 1500 other symbols at this address)"])
     }
 
     @Test func deletedMethodSlotExplainsTheRemovedWitness() async {
