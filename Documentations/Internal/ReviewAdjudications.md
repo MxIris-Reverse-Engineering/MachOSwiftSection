@@ -1197,3 +1197,16 @@
 - **既往修复**：无。
 - **代码锚点**：`Node.typeKind`，用在 `ProtocolConformance+Names.swift:20`、`SwiftDeclarationIndexer.swift:612/645/688`、`AssociatedType+Names.swift:9`；体检报告 [CodebaseAudit20261204](Reviews/CodebaseAudits/CodebaseAudit20261204.md)。
 - **复审条件**：有消费者开始按这个 kind 做判断，或宿主报告分组、着色错误。
+
+---
+
+## A99 — 代码折叠把两个改名成员的 `To` thunk 叠到一处，`@objc(selector)` 归错（2026-12-04 代码库体检第 5 条，**误报**）
+
+- **裁决**：误报（2026-12-04，用户确认），不修。
+- **发现**：`Sources/Analysis/SwiftThunkAnalysis/ObjCMembers/ObjCMembers.swift:121-125` 在 IMP 上没有任何符号与 selector 一致时，把这个地址上的全部符号都归给这个方法、后写覆盖先写。若两个改名的 `@objc` getter 的 `To` thunk 被折叠到同一地址，两个成员会记成同一个 selector。
+- **复现 / 是否误报**：机制读码成立，但前提不成立。用 Xcode 27.2 的 `swiftc` 以 `-O` 与 `-Osize` 编译两个同体的改名 getter、两个空的 `@objc` 方法，四个 `To` thunk 各占一个地址；被合并到同一地址的是两个 Swift getter 本体。`To` thunk 的地址被 ObjC 方法表取用，编译器与链接器的去重都不合并取过地址的函数，所以 IMP 上不会出现两个 `To` 符号。代码注释「identical code folding can put several members' thunks at one address」也找不到实测出处。
+- **与 main 基线对比**：`c031f6f2`（2026-09-21）引入，main 上也有。
+- **为什么不修**：默认工具链下走不到；为一个造不出来的情形写防御，测试只能手工改写二进制字节。
+- **既往修复**：无。
+- **代码锚点**：`ObjCMembers.table(for:ownerQualifiedName:in:)` 的第一层；体检报告 [CodebaseAudit20261204](Reviews/CodebaseAudits/CodebaseAudit20261204.md) 第 5 条。
+- **复审条件**：见到一个真实二进制里两个 `To` 符号落在同一地址（例如换了链接器、开了更激进的折叠选项）。

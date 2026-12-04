@@ -62,7 +62,7 @@
 - **新的还是旧的**: 旧的。`c031f6f2`（2026-09-21，tie every ObjC method-table entry to its Swift member），`main` 与已发版本都有。
 - **值不值得修**: 修。`ObjCMemberShape.isConsistent` 的文档承诺改名成员「宁可漏、不可错」，这个回退违背了它。修法：多个符号折到一处时不做归属，或只归给 selector 与改名后的名字对得上的那个。
 - **以前修过吗**: 没有。
-- **修复时改判为疑似误报**: 写复现测试时，用 Xcode 27.2 的 `swiftc` 以 `-O` 与 `-Osize` 编译两个同体的改名 getter、两个空方法，四个 `To` thunk 各占一个地址，没有折叠（被合并的是两个 Swift getter 本体）。`To` thunk 的地址被 ObjC 方法表取用，编译器与链接器都不会把它和别的函数合并，所以 IMP 上出现两个 `To` 符号的前提在默认工具链下不成立；代码注释里「identical code folding 会把几个成员的 thunk 叠在一起」也找不到实测出处。没有修，测试也没留下，是否登记为误报待用户确认。
+- **修复时改判为疑似误报**: 写复现测试时，用 Xcode 27.2 的 `swiftc` 以 `-O` 与 `-Osize` 编译两个同体的改名 getter、两个空方法，四个 `To` thunk 各占一个地址，没有折叠（被合并的是两个 Swift getter 本体）。`To` thunk 的地址被 ObjC 方法表取用，编译器与链接器都不会把它和别的函数合并，所以 IMP 上出现两个 `To` 符号的前提在默认工具链下不成立；代码注释里「identical code folding 会把几个成员的 thunk 叠在一起」也找不到实测出处。没有修，测试也没留下；用户确认后登记为误报 A99。
 
 ### 6. thunk 分析没算 parameter pack 的长度字，泛型参数错位
 
@@ -257,7 +257,7 @@ enum tag 数公式三份（本轮复核确认另两份是 64 位 `Int` 运算，
 - **第 2 条**：新增 `SwiftClassInstanceStartIndex`：每个类按带判别符的名字登记一次，再按不带判别符的名字登记一次、只在没有别的类同名时作答；解析器按 `LayoutTypeNaming` 的名字查，描述符那侧的名字在类型索引里已判歧义时不查。测试 `SameNamedPrivateTypeLayoutTests.eachSameNamedPrivateClassStartsItsFieldsAtItsOwnInstanceStart`。`LayoutTypeNaming` 的注释与 `Modules/SwiftLayout.md` 里「`instanceStart` 表照旧不带判别符」的说法一并改掉。
 - **第 3 条**：只认 `Swift.` 模块的协议；`==` 要两个参数都是声明它的类型（逐层比较声明、不看泛型实参，`Outer<A>.Inner` 也认得），`hash(into:)` / `encode(to:)` / `init(from:)` / `_rawHashValue(seed:)` 要唯一的参数是 `Swift.Hasher` / `Encoder` / `Decoder` / `Int`。测试 `MemberIdentityRecoveryTests.aHandWrittenOverloadOfASynthesizedMemberStaysInTheBody`；第一版只比结构、认不出泛型外层里的嵌套 `CodingKeys`，被 `SymbolTestsCoreInterfaceSnapshotTests` 抓到，已改。
 - **第 4 条**：变量按「名字 + private 判别符」分组（`MemberDefinitionBuilder.VariableIdentity`）。测试 `MemberIdentityRecoveryTests.sameNamedPrivateGlobalsOfTwoFilesStayTwoVariables`。
-- **第 5 条**：没修，改判为疑似误报（见第 5 条末尾），待用户确认。
+- **第 5 条**：没修，改判为疑似误报（见第 5 条末尾），用户确认后登记为误报 A99。
 - **第 6 条**：accessor 的参数前缀按 `numShapeClasses` 计；`AccessorThunkOwnerLayout` 新增 `packShapeClassCount`，查询先跳过 pack 长度字。测试 `ParameterPackThunkLayoutTests`（两条）。为测试把 `MachOThunkEnvironment.accessorArgumentSlots` 从 `private` 放到 `internal`。
 - **第 7 条**：先比较再相减，`Int(exactly:)` 转换。测试 `ConformanceWitnessSitesTests.aRecordAddressPastTheSignedRangeLeadsToNoFunction`。
 - **第 8 条**：`moduleName(of:)` 改用 ABI 层带上限的 `moduleContextDescriptor(in:)`。测试 `ObjCProtocolModuleNameCycleTests`。

@@ -13,7 +13,7 @@
 | SwiftInspection | `Sources/Analysis/SwiftInspection/` | 6,309 | 2026-11-29 | `947d5321` | 0 |
 | SwiftLayout | `Sources/Analysis/SwiftLayout/` | 4,923 | 2026-11-29（2026-12-04 又审了改动集） | `947d5321` | 0 |
 | SwiftSpecialization | `Sources/Declaration/SwiftSpecialization/` | 4,886 | 2026-11-29 | `947d5321` | 1（待确认，2026-11-29 第 14 条） |
-| SwiftThunkAnalysis | `Sources/Analysis/SwiftThunkAnalysis/` | 3,382 | 2026-12-04 | `4fe7a596` | 1（第 5 条，改判为疑似误报，待用户确认） |
+| SwiftThunkAnalysis | `Sources/Analysis/SwiftThunkAnalysis/` | 3,382 | 2026-12-04 | `4fe7a596` | 0 |
 | SwiftDeclaration | `Sources/Declaration/SwiftDeclaration/` | 6,675 | 2026-12-04 | `4fe7a596` | 0 |
 | SwiftIndexing | `Sources/Declaration/SwiftIndexing/` | 2,535 | 2026-12-04 | `4fe7a596` | 0 |
 | SwiftPrivateDiscriminators | `Sources/Declaration/SwiftPrivateDiscriminators/` | 829（不含生成文件） | 从未（改动集审过 2026-11-16、2026-11-29） | — | 0 |
@@ -88,4 +88,4 @@
 |------|------|------|------|---------|--------|------|
 | 2026-11-16 | `next` | `1ba927ad` | 首次体检：改动集（自 `42cbf5d4`，2026-10-17 起 443 个文件）；改动集已覆盖大半模块，未轮转 | 9（2 待确认）；同日全部修掉；验证修复时另发现 1 条（卡死），随后也修掉 | 13 | [CodebaseAudit20261116.md](CodebaseAudit20261116.md) |
 | 2026-11-29 | `next` | `947d5321` | 改动集（自 `1ba927ad` 起 265 个提交，`Sources` 与 `Plugins` 新增约 8,000 行）+ 轮转 SwiftInspection、SwiftSpecialization、SwiftLayout | 14（4 待确认；6–10 五条只在畸形二进制上触发）；同日修掉 12 条，第 12、14 条造不出复现、未修 | 19 条新的（规则 3、异味 4、重复 4、死代码 8），上轮 11 条仍未处理 | [CodebaseAudit20261129.md](CodebaseAudit20261129.md) |
-| 2026-12-04 | `next` | `4fe7a596` | 改动集（自 `947d5321` 起 26 个提交，新增 1,647 行：提案 0116 的 `--emit-witness-implementations` 与上轮修复）+ 轮转 MachOSwiftSection（含 MachOSwiftSectionC）、SwiftDeclaration、SwiftIndexing、SwiftThunkAnalysis | 14（2 待确认；7–12 六条只在畸形二进制上触发；第 1、7 条是新功能带来的）；同日修掉 12 条，第 5 条修复时改判为疑似误报，第 14 条登记不修（A97） | 9 条新的（异味 2、重复 2、死代码 5），另识别 17 处老代码的判断类规则违规只计数；上轮 27 条仍未处理 | [CodebaseAudit20261204.md](CodebaseAudit20261204.md) |
+| 2026-12-04 | `next` | `4fe7a596` | 改动集（自 `947d5321` 起 26 个提交，新增 1,647 行：提案 0116 的 `--emit-witness-implementations` 与上轮修复）+ 轮转 MachOSwiftSection（含 MachOSwiftSectionC）、SwiftDeclaration、SwiftIndexing、SwiftThunkAnalysis | 14（2 待确认；7–12 六条只在畸形二进制上触发；第 1、7 条是新功能带来的）；同日修掉 12 条，第 5 条修复时改判为误报（A99），第 14 条登记不修（A97） | 9 条新的（异味 2、重复 2、死代码 5），另识别 17 处老代码的判断类规则违规只计数；上轮 27 条仍未处理 | [CodebaseAudit20261204.md](CodebaseAudit20261204.md) |
