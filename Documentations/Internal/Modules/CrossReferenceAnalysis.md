@@ -15,7 +15,7 @@
 
 **识别器怎么接进扫描。** 核心层定义 `CodeReferenceRecognitionSession` 与 `CodeReferenceRecording` 两个 SPI 协议（`MachOCodeReferences` 的 `Recognition/CodeReferenceRecognition.swift`）。门面每次扫描为 ObjC 层、Swift 层各建一个会话，排成一列交给核心的 `ReferenceScanner`，核心只在五个时机问它们：进入函数（ObjC 会话在 `x0` 打「方法接收者」标记，`RegisterFile` 的标记位是通用的）、解析只有会话认得的调用目标（`__objc_stubs`）、调用点、算出地址、读槽。为了不拖慢扫描：每个不同的调用目标只问一次各会话的角色（`role(of:)`，结果记在扫描器的调用计划里），没有角色的调用——绝大多数——不经过任何会话；地址与槽按地址记住是哪个会话认领的，没人认领的下次直接跳过。会话产出的引用不经核心转手，记到各层的记录协议上，门面里的 `ReferenceCollector` 实现全部三个，造出公开的 `CodeReference` 并按查询的键过滤。
 
-**按镜像的缓存挂在函数表上。** 各层按镜像读的东西作为函数表的「附件」（`ImageFunctionTable.attachment(_:makingIt:)`）：核心层的导出表名字 `ExportedFunctionNames`、ObjC 层的节范围 `ObjCImageSections` 与方法名 `ObjCMethodNames`、Swift 层的元数据名字 `SwiftMetadataNames`，随表一起留下或释放，`approximateByteCount` 把它们算进表里。类索引与 Swift 类型索引仍由各层的识别器按镜像记住。
+**按镜像的缓存挂在函数表上。** 各层按镜像读的东西作为函数表的「附件」（`ImageFunctionTable.attachment(_:makingIt:)`）：核心层的导出表名字 `ExportedFunctionNames`、ObjC 层的节范围 `ObjCImageSections` 与方法名 `ObjCMethodNames`、Swift 层的元数据名字 `SwiftMetadataNames`，随表一起留下或释放，`approximateByteCount` 把它们算进表里。表强持有附件，所以附件只能 `unowned` 地持有表：`SwiftMetadataNames` 原来强持有，两者互相拉住，宿主释放的函数表一张都没被回收（MachOKitExtensions 2026-12-04 代码库体检第 1 条，`PreparedImageDataTests.releasedFunctionTableIsFreedOnceItsSwiftNamesWereRead`）。类索引与 Swift 类型索引仍由各层的识别器按镜像记住。
 
 ## 文件模式
 

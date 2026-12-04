@@ -35,6 +35,25 @@ struct PreparedImageDataTests {
         #expect(analyzer.functions(inImageAt: foundation) == lazilyNamed)
     }
 
+    /// A released function table is freed, names and all. The Swift names are
+    /// an attachment the table holds, and they read through the table; holding
+    /// it strongly made the two keep each other alive, so every release a host
+    /// made to stay within its memory budget leaked the table it released.
+    @Test func releasedFunctionTableIsFreedOnceItsSwiftNamesWereRead() throws {
+        let analyzer = try #require(CrossReferenceAnalyzer())
+        let foundation = try Self.imageIndex(endingWith: "/Foundation.framework/Versions/C/Foundation", in: analyzer)
+        weak var releasedTable: ImageFunctionTable?
+        do {
+            let table = analyzer.functionTable(ofImageAt: foundation)
+            _ = SwiftMetadataNames.of(table)
+            releasedTable = table
+        }
+        #expect(releasedTable != nil)
+
+        analyzer.releaseImageData(exceptForImagesAt: [])
+        #expect(releasedTable == nil)
+    }
+
     /// The estimate follows what is kept: the function table alone, then the
     /// names read for it; nothing once released.
     @Test func estimateFollowsWhatIsKept() throws {
