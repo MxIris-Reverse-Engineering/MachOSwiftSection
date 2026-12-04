@@ -13,25 +13,35 @@ extension TypeDefinition {
     /// body-side copy.
     ///
     /// Detection is gated on the type actually conforming to the relevant
-    /// protocol (via `conformingProtocolNames`), and on the member matching
-    /// the canonical synthesized shape (name + label list). A user-written
-    /// override with a compatible signature will also be dropped from the
-    /// body, but the equivalent entry remains visible in the conformance
-    /// extension, so nothing is hidden — the output is just no longer
-    /// duplicated. See roadmap P1-10.
+    /// standard library protocol (via `conformingProtocolNames`, by its full
+    /// `Swift.` name), and on the member matching the canonical synthesized
+    /// shape: name, label list and — for a function — parameter types. A
+    /// user-written member with the witness's signature will also be dropped
+    /// from the body, but the equivalent entry remains visible in the
+    /// conformance extension, so nothing is hidden — the output is just no
+    /// longer duplicated. An overload of another signature is no witness and
+    /// appears in no extension: matched by name and labels alone, `init(from:
+    /// Payload)` beside a synthesized `init(from: Decoder)` was dropped and
+    /// printed nowhere, and so were the members of a type conforming to
+    /// another module's protocol named `Hashable` (2026-12-04 codebase audit,
+    /// finding 3). See roadmap P1-10.
     func deduplicateSynthesizedProtocolMembers() {
-        // Precompute the short (unqualified) names of every protocol this
-        // type conforms to, so downstream checks can ignore module qualifiers.
-        var shortProtocolNames: Set<String> = []
-        for protocolName in conformingProtocolNames {
-            if let dotIndex = protocolName.lastIndex(of: ".") {
-                shortProtocolNames.insert(String(protocolName[protocolName.index(after: dotIndex)...]))
-            } else {
-                shortProtocolNames.insert(protocolName)
-            }
+        // The standard library protocols this type conforms to, by their
+        // unqualified names; another module's protocol of the same name
+        // synthesizes nothing.
+        var standardLibraryProtocolNames: Set<String> = []
+        for protocolName in conformingProtocolNames where protocolName.hasPrefix("Swift.") {
+            standardLibraryProtocolNames.insert(String(protocolName.dropFirst("Swift.".count)))
         }
 
-        if shortProtocolNames.isEmpty { return }
+        if standardLibraryProtocolNames.isEmpty { return }
+
+        // The member's OWN declaration — a function, allocator or
+        // constructor — the outermost one in the tree: a whole-tree search
+        // visits the declaration before its context, whose first child it is.
+        func declarationNode(of node: NodeReference) -> NodeReference? {
+            node.first(of: .function, .allocator, .constructor)
+        }
 
         // Returns the argument label list of a member as an array of strings,
         // with "_" for unnamed parameters. Works on function / constructor /
@@ -47,7 +57,7 @@ extension TypeDefinition {
         // and the synthesized member stayed in the body (evolution proposal
         // `local-type-context-names`).
         func labels(of node: NodeReference) -> [String] {
-            guard let declarationNode = node.first(of: .function, .allocator, .constructor),
+            guard let declarationNode = declarationNode(of: node),
                   let list = declarationNode.children.first(of: .labelList)
             else { return [] }
             return list.children.map { child in
@@ -56,37 +66,127 @@ extension TypeDefinition {
             }
         }
 
-        // Hashable implies Equatable, but Swift still emits both conformances,
-        // so we check them independently.
-        //
-        // `==` is the Swift operator name and is uniquely reserved for
-        // Equatable-shaped comparison at source level, so matching on name
-        // alone is safe. The argument labels of `==` are always unnamed
-        // (`_`, `_`) and the demangler elides the labelList in that case,
-        // which is why we cannot gate on a `[_, _]` label shape here.
-        if shortProtocolNames.contains("Equatable") || shortProtocolNames.contains("Hashable") {
-            staticFunctions.removeAll { function in
-                function.name == "=="
+        // The parameter types of a member's own declaration, read from its
+        // function type's argument tuple; `nil` when the type does not read
+        // as a function type.
+        func parameterTypes(of node: NodeReference) -> [NodeReference]? {
+            guard let declarationNode = declarationNode(of: node),
+                  var typeNode = declarationNode.children.last(where: { $0.kind == .type })?.children.first
+            else { return nil }
+            if typeNode.kind == .dependentGenericType {
+                guard let genericType = typeNode.children.last(where: { $0.kind == .type })?.children.first else { return nil }
+                typeNode = genericType
+            }
+            guard typeNode.kind == .functionType,
+                  let argumentType = typeNode.children.first(where: { $0.kind == .argumentTuple })?.children.first?.children.first
+            else { return nil }
+            // Several parameters, or none, are a tuple; one is its own type.
+            guard argumentType.kind == .tuple else { return [argumentType] }
+            let types = argumentType.children.compactMap { element in
+                element.children.last(where: { $0.kind == .type })
+            }
+            return types.count == argumentType.children.count ? types : nil
+        }
+
+        // Whether `typeNode` is the standard library's protocol or structure
+        // `name` — a protocol as its existential, either behind `inout`.
+        func isStandardLibraryType(_ typeNode: NodeReference, named name: String) -> Bool {
+            var node = typeNode
+            while true {
+                switch node.kind {
+                case .type, .inOut, .protocolList, .typeList:
+                    guard node.children.count == 1, let child = node.children.first else { return false }
+                    node = child
+                case .protocol, .structure:
+                    guard let module = node.children.first, let identifier = node.children.dropFirst().first else { return false }
+                    return module.kind == .module && module.text == "Swift" && identifier.text == name
+                default:
+                    return false
+                }
             }
         }
 
-        if shortProtocolNames.contains("Hashable") {
+        // Whether the member takes exactly one parameter, of the standard
+        // library type `name`.
+        func takesOnlyStandardLibraryType(named name: String, _ node: NodeReference) -> Bool {
+            guard let types = parameterTypes(of: node), types.count == 1 else { return false }
+            return isStandardLibraryType(types[0], named: name)
+        }
+
+        // A type node without its `.type` wrapper and its generic arguments:
+        // the declaration it names.
+        func unboundNode(of typeNode: NodeReference) -> NodeReference {
+            var node = typeNode
+            while true {
+                switch node.kind {
+                case .type, .boundGenericStructure, .boundGenericEnum, .boundGenericClass:
+                    guard let child = node.children.first else { return node }
+                    node = child
+                default:
+                    return node
+                }
+            }
+        }
+
+        // Whether two type nodes name one declaration, whatever generic
+        // arguments either binds at any level: a parameter of a type nested
+        // in a generic one is spelled `Outer<A>.Inner`, while the member's
+        // context is the unbound `Outer.Inner`.
+        func namesSameDeclaration(_ left: NodeReference, _ right: NodeReference) -> Bool {
+            let left = unboundNode(of: left)
+            let right = unboundNode(of: right)
+            switch (left.kind, right.kind) {
+            case (.structure, .structure), (.enum, .enum), (.class, .class):
+                guard let leftContext = left.children.first, let rightContext = right.children.first,
+                      let leftName = left.children.dropFirst().first, let rightName = right.children.dropFirst().first
+                else { return false }
+                return leftName.structurallyEquals(rightName) && namesSameDeclaration(leftContext, rightContext)
+            default:
+                return left.structurallyEquals(right)
+            }
+        }
+
+        // Whether both parameters of an operator are the type declaring it —
+        // `==`'s witness shape; the context of an extension is its extended type.
+        func comparesOwnType(_ node: NodeReference) -> Bool {
+            guard let declarationNode = declarationNode(of: node),
+                  let context = declarationNode.children.first,
+                  let types = parameterTypes(of: node), types.count == 2
+            else { return false }
+            let ownTypeNode = context.kind == .extension ? context.children.dropFirst().first : context
+            guard let ownTypeNode else { return false }
+            return types.allSatisfy { namesSameDeclaration($0, ownTypeNode) }
+        }
+
+        // Hashable implies Equatable, but Swift still emits both conformances,
+        // so we check them independently.
+        //
+        // The argument labels of `==` are always unnamed (`_`, `_`) and the
+        // demangler elides the labelList in that case, which is why its shape
+        // is told by its parameter types instead.
+        if standardLibraryProtocolNames.contains("Equatable") || standardLibraryProtocolNames.contains("Hashable") {
+            staticFunctions.removeAll { function in
+                function.name == "==" && comparesOwnType(function.node)
+            }
+        }
+
+        if standardLibraryProtocolNames.contains("Hashable") {
             functions.removeAll { function in
-                (function.name == "hash" && labels(of: function.node) == ["into"])
-                    || (function.name == "_rawHashValue" && labels(of: function.node) == ["seed"])
+                (function.name == "hash" && labels(of: function.node) == ["into"] && takesOnlyStandardLibraryType(named: "Hasher", function.node))
+                    || (function.name == "_rawHashValue" && labels(of: function.node) == ["seed"] && takesOnlyStandardLibraryType(named: "Int", function.node))
             }
             variables.removeAll { variable in
                 variable.name == "hashValue"
             }
         }
 
-        if shortProtocolNames.contains("CaseIterable") {
+        if standardLibraryProtocolNames.contains("CaseIterable") {
             staticVariables.removeAll { variable in
                 variable.name == "allCases"
             }
         }
 
-        if shortProtocolNames.contains("RawRepresentable") {
+        if standardLibraryProtocolNames.contains("RawRepresentable") {
             variables.removeAll { variable in
                 variable.name == "rawValue"
             }
@@ -100,22 +200,22 @@ extension TypeDefinition {
             }
         }
 
-        if shortProtocolNames.contains("Encodable") || shortProtocolNames.contains("Codable") {
+        if standardLibraryProtocolNames.contains("Encodable") {
             functions.removeAll { function in
-                function.name == "encode" && labels(of: function.node) == ["to"]
+                function.name == "encode" && labels(of: function.node) == ["to"] && takesOnlyStandardLibraryType(named: "Encoder", function.node)
             }
         }
 
-        if shortProtocolNames.contains("Decodable") || shortProtocolNames.contains("Codable") {
+        if standardLibraryProtocolNames.contains("Decodable") {
             allocators.removeAll { function in
-                labels(of: function.node) == ["from"]
+                labels(of: function.node) == ["from"] && takesOnlyStandardLibraryType(named: "Decoder", function.node)
             }
             constructors.removeAll { function in
-                labels(of: function.node) == ["from"]
+                labels(of: function.node) == ["from"] && takesOnlyStandardLibraryType(named: "Decoder", function.node)
             }
         }
 
-        if shortProtocolNames.contains("CodingKey") {
+        if standardLibraryProtocolNames.contains("CodingKey") {
             variables.removeAll { variable in
                 variable.name == "stringValue" || variable.name == "intValue"
             }
