@@ -26,7 +26,11 @@ final class SwiftMetadataNames: ImageFunctionTableAttachment, @unchecked Sendabl
         case method(descriptorAddress: UInt64)
     }
 
-    private let table: ImageFunctionTable
+    /// `unowned`: the table holds this attachment, so a strong reference back
+    /// made the two keep each other alive, and a function table a host
+    /// released was never freed. The attachment cannot outlive the table that
+    /// holds it; every caller asks for it through a table it holds.
+    private unowned let table: ImageFunctionTable
     private let lock = NSLock()
     private var sourcesStorage: [UInt64: Source]?
     /// The `Mn` / `Tq` symbol at each descriptor the sources name.
