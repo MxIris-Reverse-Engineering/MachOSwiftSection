@@ -414,12 +414,15 @@ package final class MachOThunkEnvironment: ThunkEvaluationEnvironment, MachOThun
     }
 
     /// The accessor's key arguments, in generic-argument-layout order.
-    private func accessorArgumentSlots(ofDescriptorAt descriptorOffset: Int, in image: MachOFile) -> [ThunkArgumentSlot]? {
+    func accessorArgumentSlots(ofDescriptorAt descriptorOffset: Int, in image: MachOFile) -> [ThunkArgumentSlot]? {
         do {
             let descriptor: ContextDescriptorWrapper = try ContextDescriptorWrapper.resolve(at: descriptorOffset, in: image.context)
             guard let genericContext = try descriptor.genericContext(in: image.context) else { return [] }
             var slots: [ThunkArgumentSlot] = []
-            slots.append(contentsOf: repeatElement(.other, count: genericContext.typePacks.count))
+            // One length word per pack shape class leads — not one per pack:
+            // `each T: P` is a pack of metadata and a pack of witness tables
+            // of one shape (2026-12-04 codebase audit, finding 6).
+            slots.append(contentsOf: repeatElement(.other, count: Int(genericContext.typePackHeader?.layout.numShapeClasses ?? 0)))
             for parameter in genericContext.parameters where parameter.hasKeyArgument {
                 slots.append(parameter.kind == .type ? .type : .other)
             }

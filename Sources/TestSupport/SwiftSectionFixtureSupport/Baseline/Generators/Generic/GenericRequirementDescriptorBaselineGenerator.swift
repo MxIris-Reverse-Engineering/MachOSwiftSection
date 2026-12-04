@@ -131,13 +131,14 @@ package enum GenericRequirementDescriptorBaselineGenerator {
     /// Stable string label for the `GenericRequirementContent` discriminant.
     /// We don't embed the resolved payload (relative pointers, mangled
     /// names) — runtime cross-reader equality covers those.
-    private static func describeContentKind(_ content: GenericRequirementContent) -> String {
+    private static func describeContentKind(_ content: GenericRequirementContent?) -> String {
         switch content {
         case .type: return "type"
         case .protocol: return "protocol"
         case .layout: return "layout"
         case .conformance: return "conformance"
         case .invertedProtocols: return "invertedProtocols"
+        case nil: return "unknown"
         }
     }
 }

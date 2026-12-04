@@ -1,5 +1,7 @@
 import Foundation
 import Testing
+import MachOKit
+import MachOKitExtensions
 import SwiftSectionKit
 @testable import SwiftSectionTestingSupport
 
@@ -104,5 +106,43 @@ struct WitnessImplementationRequestTests {
         let witnessLines = block.filter { $0.hasPrefix("// Witness:") }
         #expect(witnessLines.count == 2, "\(block)")
         #expect(witnessLines.last?.hasPrefix("// Witness: swift_deletedMethodError (") == true, "\(block)")
+    }
+
+    /// In a dyld shared cache a witness table slot is rebased, not bound: a
+    /// slot whose witness the optimizer removed holds the address of
+    /// libswiftCore's `swift_deletedMethodError`, outside the conformer's
+    /// image. The witness lines looked that address up among the
+    /// conformer's own functions and called it "not the start of a
+    /// function" (2026-12-04 codebase audit, finding 1). SwiftData of macOS
+    /// 27.2 has 27 such slots.
+    @Test func aSlotLeadingIntoAnotherCacheImageIsReadInThatImage() async throws {
+        let imageName = "SwiftData"
+        let fullCache = try #require(FullDyldCache.cachedHost, "no host dyld shared cache")
+        let machOFile = try #require(fullCache.machOFile(by: .name(imageName)), "the host cache has no \(imageName)")
+        let textSegment = try #require(machOFile.segments.first { $0.segmentName == "__TEXT" })
+        let textStart = UInt64(textSegment.virtualMemoryAddress)
+        let textRange = textStart ..< textStart + UInt64(textSegment.virtualMemorySize)
+
+        let output = RecordingOutput()
+        try await DumpRequest(
+            source: .systemDyldSharedCache(image: .name(imageName)),
+            sections: .only([.protocolConformances]),
+            emitsWitnessImplementations: true
+        ).run(output: output, environment: .testing)
+        let lines = commentLines(of: output.printedProduct)
+
+        let notAFunctionSuffix = " (not the start of a function)"
+        let addressesOutsideTheImage = lines.compactMap { line -> String? in
+            guard line.hasPrefix("// Witness: 0x"), line.hasSuffix(notAFunctionSuffix) else { return nil }
+            let addressText = String(line.dropFirst("// Witness: ".count).dropLast(notAFunctionSuffix.count))
+            guard let address = UInt64(addressText.dropFirst(2), radix: 16) else { return addressText }
+            return textRange.contains(address) ? nil : addressText
+        }
+        #expect(addressesOutsideTheImage.isEmpty, "addresses in another image read as no function: \(Set(addressesOutsideTheImage).sorted())")
+        if !lines.contains(where: { $0.hasPrefix("// Witness: swift_deletedMethodError (") }) {
+            withKnownIssue("this build of \(imageName) has no witness the optimizer removed") {
+                Issue.record("nothing leads into another image")
+            }
+        }
     }
 }

@@ -70,7 +70,9 @@ package enum GenericPackShapeDescriptorBaselineGenerator {
         let layoutIndex = pack.layout.index
         let layoutShapeClass = pack.layout.shapeClass
         let layoutUnused = pack.layout.unused
-        let kindRawValue = pack.kind.rawValue
+        // A kind this reader does not know reads as `nil`; the baseline
+        // keeps the raw value either way.
+        let kindRawValue = pack.kind?.rawValue ?? layoutKind
 
         let expr: ExprSyntax = """
         Entry(

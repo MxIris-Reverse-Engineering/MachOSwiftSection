@@ -64,7 +64,9 @@ package enum GenericValueDescriptorBaselineGenerator {
     private static func emitEntryExpr(for value: GenericValueDescriptor) -> String {
         let offset = value.offset
         let layoutType = value.layout.type
-        let typeRawValue = value.type.rawValue
+        // A type this reader does not know reads as `nil`; the baseline
+        // keeps the raw value either way.
+        let typeRawValue = value.type?.rawValue ?? layoutType
 
         let expr: ExprSyntax = """
         Entry(

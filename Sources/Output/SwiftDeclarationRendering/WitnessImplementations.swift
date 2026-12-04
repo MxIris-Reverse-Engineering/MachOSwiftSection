@@ -240,8 +240,11 @@ package enum ConformanceWitnessSites {
     /// `address` points at. Both records start with the same relative pointer
     /// to the function.
     private static func functionAddress(ofFunctionPointerRecordAt address: UInt64, in machO: some MachOSwiftSectionRepresentableWithCache) -> UInt64? {
-        let recordOffset = Int(address) - Int(machO.address(forOffset: 0))
-        guard recordOffset >= 0 else { return nil }
+        // Subtracted as unsigned numbers: a slot's or record's eight bytes
+        // can make any address, and one past 2^63 trapped on its way to an
+        // `Int` (2026-12-04 codebase audit, finding 7).
+        let imageStart = machO.address(forOffset: 0)
+        guard address >= imageStart, let recordOffset = Int(exactly: address - imageStart) else { return nil }
         do {
             let record: AsyncFunctionPointer = try AsyncFunctionPointer.resolve(at: recordOffset, in: machO.context)
             // An `.unknown` witness is decoded as a record even where it is

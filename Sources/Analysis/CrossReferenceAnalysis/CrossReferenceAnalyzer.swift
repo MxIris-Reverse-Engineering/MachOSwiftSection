@@ -138,6 +138,15 @@ public final class CrossReferenceAnalyzer: @unchecked Sendable {
         imageSet.location(ofRuntimeAddress: address)
     }
 
+    /// Where an unslid address read out of the image at `imageIndex` leads,
+    /// in whichever image holds it: that image, or another of a dyld shared
+    /// cache, whose images share one address space — a cache image's
+    /// pointer slot is rebased, not bound, and holds the other image's
+    /// address itself.
+    package func location(ofAddress address: UInt64, readInImageAt imageIndex: Int) -> CodeLocation? {
+        location(ofRuntimeAddress: imageSet.runtimeAddress(of: CodeLocation(imageIndex: imageIndex, address: address)))
+    }
+
     /// Every function of the image, sorted by address.
     public func functions(inImageAt imageIndex: Int) -> [CodeFunction] {
         let table = functionTable(ofImageAt: imageIndex)

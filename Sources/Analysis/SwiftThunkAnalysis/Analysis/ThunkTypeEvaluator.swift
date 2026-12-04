@@ -143,6 +143,13 @@ public struct ThunkTypeEvaluator {
     /// policy cannot escape ends instead of hanging.
     private static let maximumStepCount = 1024
 
+    /// How many steps one top-level run takes in all, the functions it
+    /// follows into included. The per-run bound alone let followed loops
+    /// multiply: three levels of functions each looping round a call to the
+    /// next ran about 512³ × 1024 steps (2026-12-04 codebase audit,
+    /// finding 12). A thunk the compiler emits takes a few hundred.
+    private static let maximumTotalStepCount = 16 * maximumStepCount
+
     /// How many functions deep a call is followed. A merged accessor is one
     /// level; two is a merged accessor reached through a local wrapper.
     private static let maximumFollowDepth = 3
@@ -161,6 +168,9 @@ public struct ThunkTypeEvaluator {
     private var lastComparison: (register: ThunkRegister, value: Int64)?
     private var callSites: [CallSite] = []
     private var limitations: [ThunkAnalysisLimitation] = []
+    /// What is left of `maximumTotalStepCount`, handed to each followed
+    /// callee and taken back from it.
+    private var remainingStepCount = ThunkTypeEvaluator.maximumTotalStepCount
     /// What `x0` held when the last run left the function, when it left
     /// with a meaningful `x0`: after `ret`, or after a tail call whose
     /// callee was applied. A tail call to an unknown callee leaves nothing.
@@ -207,8 +217,12 @@ public struct ThunkTypeEvaluator {
         callSites = []
         limitations = []
         valueOnLeaving = nil
-        while index < instructions.count, steps < Self.maximumStepCount {
+        if followedFunctions.isEmpty {
+            remainingStepCount = Self.maximumTotalStepCount
+        }
+        while index < instructions.count, steps < Self.maximumStepCount, remainingStepCount > 0 {
             steps += 1
+            remainingStepCount -= 1
             let instruction = instructions[index]
             index += 1
             let instructionIndex = index - 1
@@ -511,12 +525,14 @@ public struct ThunkTypeEvaluator {
         else { return nil }
         var callee = followedEvaluator(instructions: calleeInstructions, entry: target)
         var outcome = callee.run(policy: policy)
+        remainingStepCount = callee.remainingStepCount
         // A callee that had to decide a conditional and answered nothing
         // took the arm that returns something unnameable (a cache probe's
         // warm path); the other arm is the one that builds the type.
         if outcome.result == nil, outcome.decidedInstructionIndex != nil {
             var otherWay = followedEvaluator(instructions: calleeInstructions, entry: target)
             let otherOutcome = otherWay.run(policy: policy.opposite)
+            remainingStepCount = otherWay.remainingStepCount
             if otherOutcome.result != nil {
                 callee = otherWay
                 outcome = otherOutcome
@@ -536,6 +552,7 @@ public struct ThunkTypeEvaluator {
         )
         followed.valuesByRegister = valuesByRegister
         followed.valuesByStackOffset = valuesByStackOffset
+        followed.remainingStepCount = remainingStepCount
         return followed
     }
 

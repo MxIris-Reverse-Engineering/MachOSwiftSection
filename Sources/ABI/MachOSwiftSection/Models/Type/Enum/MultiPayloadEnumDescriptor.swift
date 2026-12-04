@@ -68,7 +68,7 @@ extension MultiPayloadEnumDescriptor {
 
     public func payloadSpareBitMaskByteOffset(in context: some ReadingContext) throws -> UInt32 {
         if usesPayloadSpareBits {
-            return try contents(in: context)[payloadSpareBitMaskByteCountIndex] >> 16
+            return try payloadSpareBitMaskHeader(in: context) >> 16
         } else {
             return 0
         }
@@ -76,9 +76,20 @@ extension MultiPayloadEnumDescriptor {
 
     public func payloadSpareBitMaskByteCount(in context: some ReadingContext) throws -> UInt32 {
         if usesPayloadSpareBits {
-            return try contents(in: context)[payloadSpareBitMaskByteCountIndex] & 0xFFFF
+            return try payloadSpareBitMaskHeader(in: context) & 0xFFFF
         } else {
             return 0
         }
+    }
+
+    /// The word after the size and flags, which a descriptor using spare
+    /// bits carries; a contents size leaving it out is an error, not a read
+    /// past the array (2026-12-04 codebase audit, finding 10).
+    private func payloadSpareBitMaskHeader(in context: some ReadingContext) throws -> UInt32 {
+        let contents = try contents(in: context)
+        guard payloadSpareBitMaskByteCountIndex < contents.count else {
+            throw MachOSwiftSectionError.multiPayloadEnumContentsTooShort(descriptorOffset: offset)
+        }
+        return contents[payloadSpareBitMaskByteCountIndex]
     }
 }

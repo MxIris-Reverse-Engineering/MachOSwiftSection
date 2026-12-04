@@ -90,7 +90,7 @@ final class FieldDescriptorTests: MachOSwiftSectionFixtureTests, @unchecked Send
 
     @Test func kind() async throws {
         let descriptors = try loadGenericStructFieldDescriptors()
-        let result = try acrossAllReaders(descriptors.file, descriptors.image) { $0.kind.rawValue }
+        let result = try acrossAllReaders(descriptors.file, descriptors.image) { $0.kind?.rawValue }
         #expect(result == FieldDescriptorBaseline.genericStructNonRequirement.kindRawValue)
     }
 

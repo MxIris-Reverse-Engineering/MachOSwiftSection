@@ -99,6 +99,9 @@ extension TargetGenericContext {
                     switch value.type {
                     case .int:
                         TypeName(kind: .other, "Int")
+                    case nil:
+                        // A value type this reader does not know.
+                        Standard("_")
                     }
                 }
                 valueIndex += 1
