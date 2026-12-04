@@ -53,7 +53,8 @@ Flags added comparatively late, and therefore worth checking: `--emit-header`,
 `interface --expand-macros` and the `refs` and `symbolicate` subcommands, and after 0.26.0
 `--multiline-types` / `--maximum-line-width` on `dump` and `interface`,
 `objc interface --mark-sdk-swift-names`, and `refs --type` / `--type-image` (with `refs`
-listing selector references and function address references).
+listing selector references and function address references), and after 0.28.0
+`dump --emit-witness-implementations`.
 When one is
 missing, say so rather than silently producing a weaker answer — the alternative is usually
 "upgrade (`brew upgrade swift-section`), or do without that annotation".
@@ -210,9 +211,21 @@ image names `y` or gives `_y` an initial value or accessors of its own, an
 `@Model` classes are not folded. `dump` keeps every generated member and adds
 `@Observation.Observable` to the class's header line.
 
-Only `dump` has: `--sections`, `--preferred-binary-order`, and the demangler option group
-(`--demangle-options default|simplified|interface` plus ~22 `--enable-…` / `--disable-…`
-switches).
+Only `dump` has: `--sections`, `--preferred-binary-order`, `--emit-witness-implementations`,
+and the demangler option group (`--demangle-options default|simplified|interface` plus ~22
+`--enable-…` / `--disable-…` switches).
+
+`--emit-witness-implementations` is the flag for an OS framework's internal protocols, whose
+requirement names and witness thunks are stripped: the conformance otherwise prints only each
+requirement's kind. Under every function-kind witness it prints `// Witness: <entry>` — the
+address the witness table slot or resilient record leads to — and `tail-calls <address>` when
+that entry is a thunk that only forwards; when no symbol names the implementation, a
+`// <address> references:` list follows with the functions (`sub_…` when unnamed), types,
+selectors and strings its code references. Those references are usually the best remaining
+clue to what an unnamed requirement does. It reads arm64 code only (any other input gets a
+warning and the plain dump) and builds the cross-reference analysis for the whole dyld cache
+or file before printing, so it costs noticeably more than a plain `dump`. A slot that reads
+`swift_deletedMethodError` is real: the optimizer removed a requirement nothing calls.
 
 Only `interface` has: `--exported-only`, `--sort-members-by-offset`,
 `--parse-opaque-return-type`, `--show-c-imported-types`, `--resolve-c-module-names`,
