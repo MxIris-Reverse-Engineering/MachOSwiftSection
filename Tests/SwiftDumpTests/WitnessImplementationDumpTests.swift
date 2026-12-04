@@ -220,11 +220,12 @@ struct WitnessImplementationDumpTests {
             .namedFunction("_$sSi1poiyS2i_SitFZ"),
             .swiftType(mangledName: "Si"),
             .objectiveCClass(name: "NSObject"),
+            .objectiveCInstanceVariable(className: "NSView", name: "_frame"),
             .selector("init"),
             .string("line\none"),
         ])
         let texts = await WitnessImplementationLines.commentTexts(for: .implementation(implementation), demangleResolver: .options(.default))
-        #expect(texts.count == 9)
+        #expect(texts.count == 10)
         #expect(texts[0] == "Witness: 0x10 tail-calls 0x20 (no symbol)")
         #expect(texts[1] == "0x20 references:")
         #expect(texts[2] == "  sub_1C53EBAD4")
@@ -232,8 +233,9 @@ struct WitnessImplementationDumpTests {
         #expect(texts[4].contains("+") && texts[4].contains("Int"))
         #expect(texts[5].hasPrefix("  type ") && texts[5].contains("Int"))
         #expect(texts[6] == "  class NSObject")
-        #expect(texts[7] == "  selector init")
-        #expect(texts[8] == "  \"line\\none\"")
+        #expect(texts[7] == "  ivar NSView._frame")
+        #expect(texts[8] == "  selector init")
+        #expect(texts[9] == "  \"line\\none\"")
     }
 
     @Test func namedImplementationPrintsNameAndFoldedNamesWithoutReferences() async {

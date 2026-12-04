@@ -28,6 +28,9 @@ public struct WitnessImplementation: Hashable, Sendable {
         case swiftType(mangledName: String)
         /// An Objective-C class it references, by the class's runtime name.
         case objectiveCClass(name: String)
+        /// An Objective-C instance variable whose offset it loads: the
+        /// declaring class, by its runtime name, and the variable's name.
+        case objectiveCInstanceVariable(className: String, name: String)
         /// A selector it sends.
         case selector(String)
         /// A C string or a constant string it loads.
@@ -241,7 +244,11 @@ package enum ConformanceWitnessSites {
         guard recordOffset >= 0 else { return nil }
         do {
             let record: AsyncFunctionPointer = try AsyncFunctionPointer.resolve(at: recordOffset, in: machO.context)
-            guard let functionOffset = record.resolvedDirectOffset(from: \.function) else { return nil }
+            // An `.unknown` witness is decoded as a record even where it is
+            // code, so the pointer may be any four bytes: one that leads
+            // before the image is no function of it, and an offset that
+            // negative cannot become an address.
+            guard let functionOffset = record.resolvedDirectOffset(from: \.function), functionOffset >= 0 else { return nil }
             return machO.address(forOffset: functionOffset)
         } catch {
             return nil

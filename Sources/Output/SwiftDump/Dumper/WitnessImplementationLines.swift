@@ -149,6 +149,8 @@ package enum WitnessImplementationLines {
             return "type \(mangledName)"
         case .objectiveCClass(let name):
             return "class \(name)"
+        case .objectiveCInstanceVariable(let className, let name):
+            return "ivar \(className).\(name)"
         case .selector(let selector):
             return "selector \(selector)"
         case .string(let string):
