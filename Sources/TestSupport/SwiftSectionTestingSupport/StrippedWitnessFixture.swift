@@ -49,9 +49,12 @@ package enum StrippedWitnessFixture {
     /// and so only tail-call. Both are called through an existential the
     /// optimizer cannot see into, which keeps their witnesses alive. The
     /// static one calls the public `witnessFixtureLog`, a name the stripped
-    /// build keeps; the instance one makes a `WitnessFixtureTarget` and lets
-    /// it escape, so the allocation — and the reference to the class — is
-    /// not optimized away.
+    /// build keeps; the instance one makes a generic `WitnessFixtureBox` and
+    /// lets it escape, so the allocation is not optimized away and the
+    /// box's metadata is reached through the runtime, which the
+    /// cross-reference analysis reports as a Swift type reference. (A
+    /// non-generic class's metadata is loaded by its address, which the
+    /// analysis does not report.)
     ///
     /// Nothing calls `WitnessFixturePartlyUsed.neverCalled()`, the second of
     /// its protocol's requirements: built with `-wmo`, dead function
@@ -71,6 +74,13 @@ package enum StrippedWitnessFixture {
 
     public var witnessFixtureKept: [AnyObject] = []
 
+    public final class WitnessFixtureBox<Value> {
+        public var value: Value
+        public init(_ value: Value) {
+            self.value = value
+        }
+    }
+
     protocol WitnessFixtureUpdating {
         static func update(_ target: WitnessFixtureTarget, by amount: Int)
         func describe(_ target: WitnessFixtureTarget) -> Int
@@ -85,10 +95,9 @@ package enum StrippedWitnessFixture {
 
         @inline(never)
         func describe(_ target: WitnessFixtureTarget) -> Int {
-            let fresh = WitnessFixtureTarget()
-            fresh.count = target.count
-            witnessFixtureKept.append(fresh)
-            return fresh.count
+            let box = WitnessFixtureBox(target.count)
+            witnessFixtureKept.append(box)
+            return box.value
         }
     }
 

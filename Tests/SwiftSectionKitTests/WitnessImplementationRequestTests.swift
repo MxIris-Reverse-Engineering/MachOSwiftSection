@@ -69,7 +69,7 @@ struct WitnessImplementationRequestTests {
         let describeWitness = try #require(named.first { $0.name.contains("describe") })
 
         let strippedReferences = references(of: describeWitness.implementation, in: commentLines(of: try await dump(.stripped).printedProduct))
-        #expect(strippedReferences.contains { $0.hasPrefix("type ") && $0.contains("WitnessFixtureTarget") }, "\(strippedReferences)")
+        #expect(strippedReferences.contains { $0.hasPrefix("type ") && $0.contains("WitnessFixtureBox") }, "\(strippedReferences)")
     }
 
     @Test func runtimeHelperCallsAreLeftOut() async throws {
