@@ -1,8 +1,8 @@
 # 愿景：不依赖 IDA 的逆向
 
 - **状态**: Active
-- **最后更新**: 2026-11-26
-- **相关提案**: [0097-offline-cross-references-and-symbolication](../Evolutions/0097-offline-cross-references-and-symbolication.md)、[0113-cross-reference-recall-gaps](../Evolutions/0113-cross-reference-recall-gaps.md)（召回补漏）
+- **最后更新**: 2026-12-04
+- **相关提案**: [0097-offline-cross-references-and-symbolication](../Evolutions/0097-offline-cross-references-and-symbolication.md)、[0113-cross-reference-recall-gaps](../Evolutions/0113-cross-reference-recall-gaps.md)（召回补漏）、[draft-witness-implementation-references](../Evolutions/draft-witness-implementation-references.md)（dump 沿 witness 槽位找到实现并列出它的引用）
 
 愿景**不做具体决定**，它划定一个方向的边界与取舍原则，让后续每个提案不必重新论证一遍。
 具体怎么做写在各自的提案里。

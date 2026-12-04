@@ -128,3 +128,4 @@
 | [0113](0113-cross-reference-recall-gaps.md) | 交叉引用补漏：按 Swift 类型查询、GOT 槽地址、selector 引用与 ivar 读法（所属愿景：[不依赖 IDA 的逆向](../Visions/ReverseEngineeringWithoutIDA.md)） | Implemented |
 | [0114](0114-swift-declaration-model-indexing-layout.md) | SwiftDeclaration 的目录分成公开模型与索引代码两块（2026-11-06 落地，2026-12-01 补记编号） | Implemented |
 | [0115](0115-swift-declaration-type-naming.md) | SwiftDeclaration 的类型名按角色统一后缀（2026-11-06 落地，2026-12-01 补记编号） | Implemented |
+| draft | [dump 沿 witness 找到实现，列出它引用的函数与类型](draft-witness-implementation-references.md)（所属愿景：[不依赖 IDA 的逆向](../Visions/ReverseEngineeringWithoutIDA.md)） | Accepted |
