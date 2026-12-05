@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Draft - fixture 测试改为遍历快照与测试时现编</title>
+<style>
+/* Evolution proposal page, shared style (style A, "Apple documentation").
+   Copy this whole <style> block verbatim. Page-specific rules, if any, go only
+   in the marked block at the end. Must render in WebKit (Safari, Xcode preview,
+   Quick Look): no JavaScript, no external resources. */
+:root {
+  --background: #ffffff; --foreground: #1d1d1f; --secondary: #6e6e73; --separator: #d2d2d7;
+  --panel: #f5f5f7; --code-background: #f2f2f4; --accent: #0071e3;
+  --added: #1f8a4c; --added-fill: #e3f5ea;
+  --changed: #b26a00; --changed-fill: #fdf0db;
+  --removed: #c62828; --removed-fill: #fbe4e4;
+  --moved: #0066cc; --moved-fill: #e5f0fc;
+  --kept: #6e6e73; --kept-fill: #ececef;
+  --token-keyword: #ad3da4; --token-type: #3900a0; --token-string: #c41a16; --token-number: #1c00cf;
+  --token-comment: #707f8c; --token-macro: #643820;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #1c1c1e; --foreground: #f2f2f7; --secondary: #a1a1a6; --separator: #3a3a3c;
+    --panel: #2c2c2e; --code-background: #2a2a2d; --accent: #4ea1ff;
+    --added: #4cd281; --added-fill: #183826;
+    --changed: #ffb340; --changed-fill: #3d2c10;
+    --removed: #ff6b6b; --removed-fill: #3d1a1a;
+    --moved: #5aa9ff; --moved-fill: #142b45;
+    --kept: #b0b0b5; --kept-fill: #333336;
+    --token-keyword: #fc5fa3; --token-type: #d0a8ff; --token-string: #fc6a5d; --token-number: #d0bf69;
+    --token-comment: #7f8c98; --token-macro: #fd8f3f;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--background); color: var(--foreground);
+  font: 15px/1.65 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased; }
+.page { max-width: 1080px; margin: 0 auto; padding: 28px 24px 72px; }
+.svg-definitions { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* Header */
+.eyebrow { margin: 0 0 6px; font-size: 13px; color: var(--secondary); }
+.crumb + .crumb::before { content: " / "; }
+h1 { font-size: 28px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 12px; }
+h1 code { font-size: 0.8em; }
+.proposal-number { color: var(--secondary); margin-right: 4px; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0; font-size: 13px; color: var(--secondary); }
+.meta div { display: flex; gap: 6px; align-items: baseline; }
+.meta dd { margin: 0; color: var(--foreground); }
+.meta dd code { font-size: 12px; }
+.status { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.status-accepted { color: var(--moved); background: var(--moved-fill); }
+.status-in-progress { color: var(--changed); background: var(--changed-fill); }
+.status-implemented { color: var(--added); background: var(--added-fill); }
+.status-rejected, .status-withdrawn { color: var(--removed); background: var(--removed-fill); }
+
+/* Table of contents */
+.toc { margin: 22px 0 8px; padding: 8px 10px; background: var(--panel); border-radius: 12px; }
+.toc ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 4px; }
+.toc li { margin: 0; }
+.toc a { display: inline-block; padding: 3px 11px; border-radius: 999px; color: var(--accent); text-decoration: none; font-size: 14px; }
+.toc a:hover { background: var(--background); }
+
+/* Text */
+section { scroll-margin-top: 16px; }
+h2 { font-size: 21px; margin: 40px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--separator); }
+h3 { font-size: 16px; margin: 22px 0 8px; }
+h4 { font-size: 15px; margin: 18px 0 6px; }
+p { margin: 10px 0; }
+a { color: var(--accent); }
+ul, ol { padding-left: 22px; }
+li { margin: 4px 0; }
+blockquote { margin: 12px 0; padding: 2px 14px; border-left: 3px solid var(--separator); color: var(--secondary); }
+hr { border: none; border-top: 1px solid var(--separator); margin: 24px 0; }
+
+/* Code */
+code { font: 0.86em/1.4 ui-monospace, "SF Mono", Menlo, monospace; background: var(--code-background); padding: 1px 5px; border-radius: 5px; }
+pre { background: var(--code-background); border-radius: 10px; padding: 14px 16px; overflow-x: auto; -webkit-overflow-scrolling: touch; font: 12.5px/1.6 ui-monospace, "SF Mono", Menlo, monospace; }
+pre code { font: inherit; background: none; padding: 0; border-radius: 0; }
+.token-keyword { color: var(--token-keyword); font-weight: 600; }
+.token-type { color: var(--token-type); }
+.token-string { color: var(--token-string); }
+.token-number { color: var(--token-number); }
+.token-comment { color: var(--token-comment); }
+.token-macro { color: var(--token-macro); }
+
+/* Callouts */
+.callout { background: var(--panel); border-left: 4px solid var(--accent); border-radius: 10px; padding: 12px 16px; margin: 14px 0; }
+.callout-note { border-left-color: var(--secondary); }
+.callout-warning { border-left-color: var(--changed); }
+.callout-title { margin: 0 0 6px; font-weight: 600; }
+.callout > :last-child { margin-bottom: 0; }
+.callout ol, .callout ul { margin: 6px 0 0; }
+
+/* Diagrams */
+.legend { list-style: none; padding: 0; margin: 8px 0 12px; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--secondary); }
+.legend li { margin: 0; }
+.swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid; vertical-align: -2px; margin-right: 6px; }
+.swatch-added { background: var(--added-fill); border-color: var(--added); }
+.swatch-changed { background: var(--changed-fill); border-color: var(--changed); }
+.swatch-removed { background: var(--removed-fill); border-color: var(--removed); border-style: dashed; }
+.swatch-moved { background: var(--moved-fill); border-color: var(--moved); }
+.swatch-kept { background: var(--kept-fill); border-color: var(--kept); }
+.figure { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 12px; margin: 12px 0; }
+.figure svg { display: block; width: 100%; min-width: 760px; height: auto; }
+.figure-narrow svg { min-width: 0; max-width: 640px; margin: 0 auto; }
+.figure-caption { font-size: 13px; color: var(--secondary); margin-top: 8px; }
+svg text { font: 12px ui-monospace, "SF Mono", Menlo, monospace; fill: var(--foreground); }
+svg .group-label { font-size: 13px; font-weight: 700; }
+svg .caption { font-size: 10.5px; fill: var(--secondary); }
+svg .strike { text-decoration: line-through; }
+svg .group { fill: none; stroke: var(--separator); stroke-width: 1.5; stroke-dasharray: 5 4; }
+svg .box-added { fill: var(--added-fill); stroke: var(--added); stroke-width: 1.5; }
+svg .box-changed { fill: var(--changed-fill); stroke: var(--changed); stroke-width: 1.5; }
+svg .box-removed { fill: var(--removed-fill); stroke: var(--removed); stroke-width: 1.5; stroke-dasharray: 4 3; }
+svg .box-moved { fill: var(--moved-fill); stroke: var(--moved); stroke-width: 1.5; }
+svg .box-kept { fill: var(--kept-fill); stroke: var(--kept); stroke-width: 1.2; }
+svg .arrow { fill: none; stroke: var(--secondary); stroke-width: 1.4; marker-end: url(#arrowhead); }
+svg .arrow-weak { stroke-dasharray: 4 3; }
+svg .arrow-removed { stroke: var(--removed); stroke-dasharray: 4 3; }
+svg .arrowhead { fill: var(--secondary); }
+
+/* Tables */
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 10px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { border: 1px solid var(--separator); padding: 7px 9px; text-align: left; vertical-align: top; }
+th { background: var(--panel); font-weight: 600; }
+.numeric { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tag { display: inline-block; white-space: nowrap; padding: 0 7px; border-radius: 5px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.tag-added { color: var(--added); background: var(--added-fill); }
+.tag-changed { color: var(--changed); background: var(--changed-fill); }
+.tag-removed { color: var(--removed); background: var(--removed-fill); }
+.tag-moved { color: var(--moved); background: var(--moved-fill); }
+
+/* Collapsible sections */
+details { border: 1px solid var(--separator); border-radius: 12px; margin: 12px 0; overflow: hidden; }
+summary { cursor: pointer; list-style: none; padding: 11px 16px; font-weight: 600; background: var(--panel); }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: "›"; display: inline-block; width: 1em; color: var(--secondary); -webkit-transition: -webkit-transform 0.15s; transition: transform 0.15s; }
+details[open] > summary::before { -webkit-transform: rotate(90deg); transform: rotate(90deg); }
+details[open] > summary { border-bottom: 1px solid var(--separator); }
+.details-body { padding: 4px 16px 12px; }
+
+@media (max-width: 640px) {
+  .page { padding: 20px 16px 56px; }
+  h1 { font-size: 23px; }
+}
+
+/* ===== Page-specific styles (only for elements the shared style lacks, e.g. UI mockups) ===== */
+</style>
+</head>
+<body>
+<svg class="svg-definitions" aria-hidden="true" focusable="false">
+  <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M 0 0 L 10 5 L 0 10 z"/></marker></defs>
+</svg>
+<div class="page">
+
+<header class="doc-header">
+  <p class="eyebrow"><span class="crumb">MachOSwiftSection</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
+  <h1><span class="proposal-number">Draft</span> fixture 测试改为遍历快照与测试时现编</h1>
+  <dl class="meta">
+    <div><dt>状态</dt><dd><span class="status status-accepted">Accepted</span></dd></div>
+    <div><dt>最后更新</dt><dd>2026-12-05</dd></div>
+    <div><dt>项目类型</dt><dd>库</dd></div>
+    <div><dt>原文</dt><dd><code>draft-fixture-walk-snapshots.md</code></dd></div>
+  </dl>
+</header>
+
+<nav class="toc" aria-label="目录">
+  <ol>
+    <li><a href="#summary">摘要</a></li>
+    <li><a href="#decide">要你定</a></li>
+    <li><a href="#architecture">架构图</a></li>
+    <li><a href="#map">改动地图</a></li>
+    <li><a href="#proposal">方案</a></li>
+    <li><a href="#design">详细设计</a></li>
+    <li><a href="#research">动机与调研</a></li>
+    <li><a href="#alternatives">替代方案</a></li>
+    <li><a href="#impact">影响</a></li>
+    <li><a href="#steps">落地步骤</a></li>
+    <li><a href="#log">决策日志</a></li>
+  </ol>
+</nav>
+
+<main class="content">
+
+<section id="summary">
+  <h2>摘要</h2>
+  <p>把 <code>MachOSwiftSectionTests/Fixtures/</code> 那套「每个 ABI 模型类型一个手写生成器、一份生成的基线、一个测试套件」的结构，换成一个遍历器：它把 SymbolTestsCore 里 ABI 层能读到的每条记录写成文本，三种读取方式（读文件、读加载后的镜像、读进程内存）各写一份互相比对，再与入库的快照比对。记录里的位置不再写成十六进制数字，而写成编译器自己起的符号名加偏移（<code>$s…VMn + 0x1c</code>），没有符号的段写成「段内第几条」。「每个公开成员都要有测试」的覆盖检查改为扫描遍历器的源码。之后 fixture 不再由 Xcode 工程预先编好放在不进 git 的 DerivedData 里，而由测试支持在测试运行时用 <code>swiftc</code> 现编，按源码与编译器版本缓存、跨进程共用。</p>
+  <p>整个改动删除约 3.2 万行测试基建，本机用 Xcode 27.2 编 fixture 时必红的 195 处消失，fixture 也可以随便加类型而不牵动全部基线。</p>
+</section>
+
+<section id="decide">
+  <h2>要你定</h2>
+  <div class="callout">
+    <p class="callout-title">两轮澄清提问已定下全部方向，剩下的只有一件事</p>
+    <ol>
+      <li>批准这份提案（状态改为 Accepted）后开始实现。</li>
+    </ol>
+  </div>
+</section>
+
+<section id="architecture">
+  <h2>架构图</h2>
+  <ul class="legend">
+    <li><i class="swatch swatch-added"></i>新增</li>
+    <li><i class="swatch swatch-changed"></i>修改</li>
+    <li><i class="swatch swatch-removed"></i>删除</li>
+    <li><i class="swatch swatch-kept"></i>不变</li>
+  </ul>
+  <div class="figure">
+  <svg viewBox="0 0 1000 480" role="img" aria-label="Before and after">
+    <rect class="group" x="10" y="10" width="480" height="460" rx="10"/>
+    <text class="group-label" x="22" y="32">BEFORE</text>
+    <rect class="box-removed" x="25" y="45" width="450" height="38" rx="6"/><text class="strike" x="35" y="63">SymbolTests.xcodeproj</text><text class="caption" x="35" y="77">xcodebuild by hand / CI step</text>
+    <rect class="box-removed" x="25" y="98" width="450" height="38" rx="6"/><text class="strike" x="35" y="116">DerivedData/…/SymbolTestsCore.framework</text><text class="caption" x="35" y="130">gitignored, one per machine</text>
+    <rect class="box-removed" x="25" y="151" width="450" height="38" rx="6"/><text class="strike" x="35" y="169">regen-baselines plugin → baseline-generator</text><text class="caption" x="35" y="183">BaselineGenerator dispatch</text>
+    <rect class="box-removed" x="25" y="204" width="450" height="38" rx="6"/><text class="strike" x="35" y="222">170 × &lt;Type&gt;BaselineGenerator</text><text class="caption" x="35" y="236">BaselineFixturePicker · BaselineEmitter.hex</text>
+    <rect class="box-removed" x="25" y="257" width="450" height="38" rx="6"/><text class="strike" x="35" y="275">__Baseline__/ 171 files</text><text class="caption" x="35" y="289">hex positions pinned to one compiler</text>
+    <rect class="box-removed" x="25" y="310" width="450" height="38" rx="6"/><text class="strike" x="35" y="328">Fixtures/ 170 @FixtureSuite suites</text><text class="caption" x="35" y="342">#expect(value == Baseline.entry.field)</text>
+    <rect class="box-kept" x="25" y="363" width="450" height="38" rx="6"/><text x="35" y="381">PublicMemberScanner · MethodKey · allowlist</text><text class="caption" x="35" y="395">expected set of public members</text>
+    <rect class="box-removed" x="25" y="416" width="450" height="38" rx="6"/><text class="strike" x="35" y="434">SuiteBehaviorScanner · FixtureSuite · @FixtureSuite</text><text class="caption" x="35" y="448">registered set from hand-written lists</text>
+    <path class="arrow" d="M 250 83 L 250 98"/>
+    <path class="arrow" d="M 250 189 L 250 204"/>
+    <path class="arrow" d="M 250 242 L 250 257"/>
+    <path class="arrow" d="M 250 295 L 250 310"/>
+
+    <rect class="group" x="510" y="10" width="480" height="460" rx="10"/>
+    <text class="group-label" x="522" y="32">AFTER</text>
+    <rect class="box-kept" x="525" y="45" width="450" height="38" rx="6"/><text x="535" y="63">SymbolTestsCore/ · SymbolTestsHelper/ sources</text><text class="caption" x="535" y="77">unchanged</text>
+    <rect class="box-added" x="525" y="98" width="450" height="38" rx="6"/><text x="535" y="116">SymbolTestsFixtureBuild</text><text class="caption" x="535" y="130">xcrun swiftc · SHA-256 key · flock · atomic rename</text>
+    <rect class="box-added" x="525" y="151" width="450" height="38" rx="6"/><text x="535" y="169">.build/&lt;key&gt;/SymbolTestsCore.framework</text><text class="caption" x="535" y="183">same layout and install names as today</text>
+    <rect class="box-added" x="525" y="204" width="450" height="38" rx="6"/><text x="535" y="222">ABIRecordWalker · describe(_:) per model type</text><text class="caption" x="535" y="236">[ABIRecord] per reader, equal across readers</text>
+    <rect class="box-added" x="525" y="257" width="450" height="38" rx="6"/><text x="535" y="275">FixturePositionSymbolizer · ABIRecordRenderer</text><text class="caption" x="535" y="289">positions as symbol + delta or section[index]</text>
+    <rect class="box-added" x="525" y="310" width="450" height="38" rx="6"/><text x="535" y="328">__Snapshots__/&lt;family&gt;.txt</text><text class="caption" x="535" y="342">+ .swift-X.Y overrides of differing records only</text>
+    <rect class="box-changed" x="525" y="363" width="450" height="38" rx="6"/><text x="535" y="381">Semantics/ 4 topic files · 16 runtime suites</text><text class="caption" x="535" y="395">hand-written relations, flags, predicates</text>
+    <rect class="box-added" x="525" y="416" width="450" height="38" rx="6"/><text x="535" y="434">WalkerCoverageScanner ∪ HandWrittenCoverage</text><text class="caption" x="535" y="448">covered set, vs the kept PublicMemberScanner</text>
+    <path class="arrow" d="M 750 83 L 750 98"/>
+    <path class="arrow" d="M 750 136 L 750 151"/>
+    <path class="arrow" d="M 750 189 L 750 204"/>
+    <path class="arrow" d="M 750 242 L 750 257"/>
+    <path class="arrow" d="M 750 295 L 750 310"/>
+  </svg>
+  </div>
+  <p class="figure-caption">左：今天的三件套与预先编好的 fixture；右：现编的 fixture、遍历器、符号化的快照与改换来源的覆盖检查。</p>
+
+  <div class="figure">
+  <svg viewBox="0 0 1000 250" role="img" aria-label="Snapshot test data flow">
+    <rect class="box-added" x="15" y="20" width="230" height="44" rx="6"/><text x="25" y="38">ABIModelSnapshotTests</text><text class="caption" x="25" y="55">family(.protocols)</text>
+    <rect class="box-changed" x="290" y="20" width="250" height="44" rx="6"/><text x="300" y="38">MachOFileName.SymbolTestsCore</text><text class="caption" x="300" y="55">url from the fixture build</text>
+    <rect class="box-added" x="585" y="20" width="400" height="44" rx="6"/><text x="595" y="38">SymbolTestsFixtureBuild.products()</text><text class="caption" x="595" y="55">key exists ? reuse : lock → swiftc × 2 → rename</text>
+    <rect class="box-added" x="15" y="100" width="300" height="44" rx="6"/><text x="25" y="118">ABIRecordWalker(machOFile)</text><text class="caption" x="25" y="135">walk(.protocols)</text>
+    <rect class="box-added" x="15" y="180" width="300" height="44" rx="6"/><text x="25" y="198">ABIRecordWalker(machOImage)</text><text class="caption" x="25" y="215">walk(.protocols)</text>
+    <rect class="box-kept" x="360" y="140" width="170" height="44" rx="6"/><text x="370" y="158">#expect(equal)</text><text class="caption" x="370" y="175">records across readers</text>
+    <rect class="box-added" x="360" y="80" width="300" height="44" rx="6"/><text x="370" y="98">ABIRecordRenderer + Symbolizer</text><text class="caption" x="370" y="115">text with symbol positions</text>
+    <rect class="box-added" x="705" y="80" width="280" height="44" rx="6"/><text x="715" y="98">ToolchainSnapshotOverrides</text><text class="caption" x="715" y="115">expected(for:compilerVersion:)</text>
+    <rect class="box-kept" x="705" y="160" width="280" height="44" rx="6"/><text x="715" y="178">assert text == expected</text><text class="caption" x="715" y="195">record mode: base or differing records</text>
+    <path class="arrow" d="M 245 42 L 290 42"/>
+    <path class="arrow" d="M 540 42 L 585 42"/>
+    <path class="arrow" d="M 130 64 L 130 100"/>
+    <path class="arrow" d="M 315 122 L 360 150"/>
+    <path class="arrow" d="M 315 202 L 360 175"/>
+    <path class="arrow" d="M 315 112 L 360 102"/>
+    <path class="arrow" d="M 660 102 L 705 102"/>
+    <path class="arrow" d="M 845 124 L 845 160"/>
+  </svg>
+  </div>
+  <p class="figure-caption">一次快照测试：取 fixture（必要时现编）→ 两种读取器各遍历一次并比对 → 文件读取器的结果渲染成文本 → 套用工具链覆盖后与快照比对。</p>
+</section>
+
+<section id="map">
+  <h2>改动地图</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>文件 / 类型</th><th>动作</th><th>改什么</th><th>为什么</th><th>步骤</th></tr></thead>
+    <tbody>
+      <tr><td><code>SwiftSectionFixtureSupport/ABIRecordWalk/FixturePosition.swift</code></td><td><span class="tag tag-added">新增</span></td><td><code>.symbol</code> / <code>.sectionRecord</code> / <code>.none</code> 与文本写法</td><td>位置的符号写法</td><td class="numeric">1</td></tr>
+      <tr><td><code>…/FixturePositionSymbolizer.swift</code></td><td><span class="tag tag-added">新增</span></td><td>按「同段、包含它的记录」把位置转成 <code>FixturePosition</code></td><td>位置不随编译器挪动</td><td class="numeric">1</td></tr>
+      <tr><td><code>…/ABIRecord.swift</code></td><td><span class="tag tag-added">新增</span></td><td>记录模型、值的种类与记录族</td><td>跨读取器比较的单位</td><td class="numeric">1</td></tr>
+      <tr><td><code>…/ABIRecordRenderer.swift</code></td><td><span class="tag tag-added">新增</span></td><td>稳定排序的文本渲染</td><td>快照的文本形式</td><td class="numeric">1</td></tr>
+      <tr><td><code>…/ABIRecordWalker.swift</code></td><td><span class="tag tag-added">新增</span></td><td>按记录族取全部记录、分派 <code>describe</code>、记下每段记录起点</td><td>取代生成器与挑样本</td><td class="numeric">1</td></tr>
+      <tr><td><code>…/Describers/*.swift</code></td><td><span class="tag tag-added">新增</span></td><td>每个 <code>Models/</code> 子目录一个文件、每个模型类型一个 <code>describe</code></td><td>覆盖检查扫描的对象</td><td class="numeric">1–2</td></tr>
+      <tr><td><code>…/ToolchainSnapshotOverrides.swift</code></td><td><span class="tag tag-added">新增</span></td><td>套用 <code>&lt;族&gt;.swift-&lt;主&gt;.&lt;次&gt;.txt</code>，录制时只写差异记录</td><td>各版本共用一套快照</td><td class="numeric">2</td></tr>
+      <tr><td><code>Tests/MachOSwiftSectionTests/ABIModelSnapshots/ABIModelSnapshotTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>每个记录族一个参数化 <code>@Test</code></td><td>新的主测试</td><td class="numeric">1–2</td></tr>
+      <tr><td><code>…/ABIModelSnapshots/__Snapshots__/…/*.txt</code></td><td><span class="tag tag-added">新增</span></td><td>每个记录族一份文本快照</td><td>取代 <code>__Baseline__</code></td><td class="numeric">1–2</td></tr>
+      <tr><td><code>…/ABIModelSnapshots/FixturePositionSymbolizerTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>符号化规则的单元测试</td><td>符号写法本身要可信</td><td class="numeric">1</td></tr>
+      <tr><td><code>…/Coverage/WalkerCoverageScanner.swift</code></td><td><span class="tag tag-added">新增</span></td><td>扫描 <code>describe</code> 收集成员访问</td><td>覆盖检查的新来源</td><td class="numeric">2</td></tr>
+      <tr><td><code>…/Coverage/HandWrittenCoverage.swift</code></td><td><span class="tag tag-added">新增</span></td><td>手写套件声明被测类型与成员</td><td>手写套件仍计入覆盖</td><td class="numeric">2</td></tr>
+      <tr><td><code>…/Coverage/SuiteBehaviorScanner.swift</code> · <code>FixtureSuite.swift</code></td><td><span class="tag tag-removed">删除</span></td><td>被上面两项取代</td><td>—</td><td class="numeric">3</td></tr>
+      <tr><td><code>…/Coverage/PublicMemberScanner.swift</code>、<code>MethodKey.swift</code>、<code>CoverageAllowlist.swift</code></td><td><span class="tag">保留</span></td><td>原样沿用</td><td>—</td><td class="numeric">—</td></tr>
+      <tr><td><code>MachOSwiftSectionCoverageInvariantTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>注册集合改为遍历器 ∪ 手写声明；失败改为 missing、extra、手写声明与文件不符</td><td>新的覆盖来源</td><td class="numeric">2</td></tr>
+      <tr><td><code>CoverageAllowlistEntries.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>删去不再存在的 sentinel 条目</td><td>白名单随之收缩</td><td class="numeric">3</td></tr>
+      <tr><td><code>Tests/SwiftSectionTestingSupportTests/Coverage/*</code></td><td><span class="tag tag-changed">修改</span></td><td>删 <code>SuiteBehaviorScannerTests</code> 与样本，加 <code>WalkerCoverageScannerTests</code></td><td>扫描器换了</td><td class="numeric">2–3</td></tr>
+      <tr><td><code>Semantics/RecordLayoutRelationTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>迁入结构关系断言</td><td>保留真有语义的检查</td><td class="numeric">3</td></tr>
+      <tr><td><code>Semantics/ImplementationAddressTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>迁入实现地址与偏移的关系</td><td>同上</td><td class="numeric">3</td></tr>
+      <tr><td><code>Semantics/FlagDecodingTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>合并 23 个 flag 解码套件与各处 flag / kind 常量</td><td>同上；不再生成</td><td class="numeric">3</td></tr>
+      <tr><td><code>Semantics/MetadataPredicateTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>迁入名字、kind、谓词断言</td><td>同上</td><td class="numeric">3</td></tr>
+      <tr><td>16 个运行时 metadata 套件</td><td><span class="tag tag-changed">修改</span></td><td>改遵循 <code>HandWrittenCoverage</code>，基线字面量改手写常量</td><td>遍历器拿不到运行时专有类型</td><td class="numeric">3</td></tr>
+      <tr><td><code>CoroFunctionPointerTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>改遵循 <code>HandWrittenCoverage</code></td><td>自编夹具，保留</td><td class="numeric">3</td></tr>
+      <tr><td><code>Fixtures/**</code> 其余约 150 个套件</td><td><span class="tag tag-removed">删除</span></td><td>被快照或语义测试取代</td><td>—</td><td class="numeric">3</td></tr>
+      <tr><td><code>Fixtures/__Baseline__/</code>（171 个文件）</td><td><span class="tag tag-removed">删除</span></td><td>被快照取代</td><td>—</td><td class="numeric">3</td></tr>
+      <tr><td><code>SwiftSectionFixtureSupport/Baseline/</code></td><td><span class="tag tag-removed">删除</span></td><td>生成器、<code>BaselineGenerator</code>、<code>BaselineFixturePicker</code>、<code>BaselineEmitter</code></td><td>被遍历器取代</td><td class="numeric">3</td></tr>
+      <tr><td><code>Sources/Executables/baseline-generator/</code>、<code>Plugins/RegenerateBaselinesPlugin/</code></td><td><span class="tag tag-removed">删除</span></td><td>快照由测试自己录</td><td>—</td><td class="numeric">3</td></tr>
+      <tr><td><code>SwiftSectionTestingMacros/</code>、<code>FixtureSuiteMacro.swift</code>、<code>SwiftSectionTestingMacrosTests/</code></td><td><span class="tag tag-removed">删除</span></td><td><code>@FixtureSuite</code> 只服务于基线套件</td><td>—</td><td class="numeric">3</td></tr>
+      <tr><td><code>Package.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>删四个 target 及引用；<code>MachOSwiftSectionTests</code> 加 <code>SnapshotTesting</code> 与快照目录 <code>exclude</code></td><td>目标增删</td><td class="numeric">3</td></tr>
+      <tr><td><code>.github/workflows/macOS.yml</code></td><td><span class="tag tag-changed">修改</span></td><td>第 3 步改 <code>--filter</code>；第 4 步删 fixture 的构建、缓存、补链接与日志上传</td><td>CI 跟随</td><td class="numeric">3、4</td></tr>
+      <tr><td><code>SwiftSectionFixtureSupport/SymbolTestsFixtureBuild.swift</code></td><td><span class="tag tag-added">新增</span></td><td>缓存键、加锁、两次 swiftc、framework 布局、原子改名、失败报告</td><td>fixture 现编</td><td class="numeric">4</td></tr>
+      <tr><td><code>MachOFileName+SymbolTests.swift</code>、<code>MachOImageName+SymbolTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>指向现编产物；删 <code>.SymbolTests</code></td><td>唯一的位置来源</td><td class="numeric">4</td></tr>
+      <tr><td><code>FixtureLoadError.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>带出编译器输出</td><td>失败原因变了</td><td class="numeric">4</td></tr>
+      <tr><td><code>FixtureFiles.swift</code>、<code>StandaloneImageTests.swift</code>、<code>DependencyClosureTests.swift</code>、<code>DependencyClosureLayoutTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>手拼路径改用 <code>MachOFileName</code></td><td>路径只定义一处</td><td class="numeric">4</td></tr>
+      <tr><td><code>ExclusiveImageAccessKeyTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>不再用 <code>.SymbolTests</code></td><td>那个 framework 删除</td><td class="numeric">4</td></tr>
+      <tr><td><code>SymbolTestsFixtureBuildTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>缓存键、复用、并发、失败报告</td><td>现编器要可信</td><td class="numeric">4</td></tr>
+      <tr><td><code>SymbolTests.xcodeproj</code>、<code>Tests/Projects/SymbolTests/SymbolTests/</code></td><td><span class="tag tag-removed">删除</span></td><td>编译参数只定义一份</td><td>—</td><td class="numeric">4</td></tr>
+      <tr><td><code>SymbolTestsCore/*.swift</code>、<code>SymbolTestsHelper/*.swift</code></td><td><span class="tag">保留</span></td><td>源码不动</td><td>—</td><td class="numeric">—</td></tr>
+      <tr><td><code>Scripts/build-test-fixtures.sh</code></td><td><span class="tag tag-removed">删除</span></td><td>不再需要手动编</td><td>—</td><td class="numeric">4</td></tr>
+      <tr><td><code>.gitignore</code></td><td><span class="tag tag-changed">修改</span></td><td>加 <code>Tests/Projects/SymbolTests/.build/</code>，删两行旧条目</td><td>新缓存位置</td><td class="numeric">4</td></tr>
+      <tr><td>dump / interface 的 <code>__Snapshots__/</code></td><td><span class="tag tag-changed">可能修改</span></td><td>现编若改变成员顺序则重录一次</td><td>编译方式不同（推测）</td><td class="numeric">4</td></tr>
+      <tr><td><code>AGENTS.md</code></td><td><span class="tag tag-changed">修改</span></td><td>构建命令块、快照变红的排查、加公开方法的流程、CoroutineAccessors 的理由、<code>SYMBOL_TESTS_FIXTURE_CACHE</code></td><td>agent 默认会做错的地方变了</td><td class="numeric">3、4</td></tr>
+      <tr><td><code>FixtureTestingAndContinuousIntegration.md</code></td><td><span class="tag tag-changed">修改</span></td><td>重写「ABI 覆盖层」「路径锚定」，「信任危机」加后记，CI 同步</td><td>实现说明</td><td class="numeric">3、4</td></tr>
+      <tr><td><code>ProjectMap.md</code>、<code>Modules/README.md</code>、<code>Documentations/README.md</code></td><td><span class="tag tag-changed">修改</span></td><td>去掉旧入口，登记本提案</td><td>索引同步</td><td class="numeric">3、4</td></tr>
+      <tr><td><code>Glossary.md</code></td><td><span class="tag tag-changed">修改</span></td><td>登记「ABI 记录遍历」「符号位置」</td><td>新术语</td><td class="numeric">3</td></tr>
+      <tr><td><code>ProjectEvolutionLog.md</code></td><td><span class="tag tag-changed">修改</span></td><td>落地时加一节</td><td>账本</td><td class="numeric">4</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="proposal">
+  <h2>方案</h2>
+  <ol>
+    <li><strong>位置写成符号。</strong><code>FixturePositionSymbolizer</code> 把位置写成 <code>&lt;symbol&gt; + 0x&lt;delta&gt;</code>（符号是包含它的那条记录的符号时），或 <code>&lt;section&gt;[&lt;index&gt;] + 0x&lt;delta&gt;</code>（段里的记录本身没有符号时），0 与空指针写 <code>none</code>。快照里不出现裸十六进制位置。</li>
+    <li><strong>遍历器取代生成器、基线和挑样本的代码。</strong><code>ABIRecordWalker</code> 按记录族取出全部记录，每个模型类型一个 <code>describe(_:)</code> 读遍公开成员；抛错记成 <code>.failure</code>、不中断。文件与镜像读取器各遍历一次并逐字段比对，能在进程内读的族再加进程内；文件读取器的结果渲染后比快照。运行时 metadata 族只由镜像读取器经 metadata accessor 取得，只写 fixture 决定的值。</li>
+    <li><strong>各 Swift 版本共用一套快照。</strong>基准在 CI 的工具链上录；某工具链确有不同时，只为差异记录写 <code>&lt;族&gt;.swift-&lt;主&gt;.&lt;次&gt;.txt</code>。</li>
+    <li><strong>覆盖检查改为扫描遍历器。</strong>已覆盖 = <code>WalkerCoverageScanner</code> ∪ <code>HandWrittenCoverage</code>；白名单只留确实没法测的成员；19 个空测试删除，23 个 flag 解码测试改普通单元测试，16 个运行时 metadata 套件保留并改用手写常量，手写语义断言按主题合并。</li>
+    <li><strong>删除旧体系</strong>，CI 名单去掉 5 个旧套件、加上快照测试、覆盖检查与语义测试。</li>
+    <li><strong>fixture 在测试时现编。</strong><code>SymbolTestsFixtureBuild</code> 按源码、参数、<code>swiftc --version</code>、SDK 版本算缓存键，照现在 Xcode 的参数先编 Helper 再编 Core，拼成与今天相同的 framework 布局；进程内锁加进程间 <code>flock</code>，exit test 子进程也复用。缓存默认在 <code>Tests/Projects/SymbolTests/.build/</code>，<code>SYMBOL_TESTS_FIXTURE_CACHE</code> 可改，agent 用它把产物放进自己的目录。删掉 Xcode 工程、脚本与 CI 的 fixture 步骤。</li>
+  </ol>
+  <h3>非目标</h3>
+  <ul>
+    <li>不把 24 个现编小 fixture 并回 SymbolTestsCore。</li>
+    <li>不改 dump 与 interface 快照测试本身，必要时只重录。</li>
+    <li>不改 MachOKitExtensions，也不扩展 <code>FixtureCompiler</code>。</li>
+    <li>不改 <code>Models/</code> 的公开 API。</li>
+    <li>不追求以 Swift 运行时为所有值的标准答案。</li>
+    <li>不支持 arm64 以外的架构。</li>
+  </ul>
+</section>
+
+<section id="design">
+  <h2>详细设计</h2>
+  <details>
+    <summary>位置：FixturePosition 与 FixturePositionSymbolizer</summary>
+    <div class="details-body">
+<pre><code><span class="token-keyword">package enum</span> <span class="token-type">FixturePosition</span>: <span class="token-type">Hashable</span>, <span class="token-type">Sendable</span>, <span class="token-type">CustomStringConvertible</span> {
+    <span class="token-keyword">case</span> symbol(name: <span class="token-type">String</span>, delta: <span class="token-type">Int</span>)
+    <span class="token-keyword">case</span> sectionRecord(section: <span class="token-type">String</span>, index: <span class="token-type">Int</span>, delta: <span class="token-type">Int</span>)
+    <span class="token-keyword">case</span> none
+}
+
+<span class="token-keyword">package struct</span> <span class="token-type">FixturePositionSymbolizer</span>: <span class="token-type">Sendable</span> {
+    <span class="token-keyword">package init</span>(machOFile: <span class="token-type">MachOFile</span>, recordStarts: [<span class="token-type">String</span>: [<span class="token-type">Int</span>]]) <span class="token-keyword">throws</span>
+    <span class="token-keyword">package func</span> position(ofOffset offset: <span class="token-type">Int</span>) -&gt; <span class="token-type">FixturePosition</span>
+}</code></pre>
+      <p>规则：取位置所在的段，在同段里找不在它之后的最近符号（<code>$s</code> 名字优先于 <code>l_</code>、<code>ltmp</code>、<code>___unnamed</code> 这类局部标号）；该符号不早于包含该位置的记录的起点时写 <code>.symbol</code>，否则写 <code>.sectionRecord</code>，<code>index</code> 取 <code>recordStarts</code> 里不大于位置的最后一个起点的序号。符号表一律取文件读取器的；dylib 的 <code>__TEXT</code> 在 0，文件与镜像的偏移一致。</p>
+    </div>
+  </details>
+  <details>
+    <summary>记录与遍历：ABIRecord 与 ABIRecordWalker</summary>
+    <div class="details-body">
+<pre><code><span class="token-keyword">package enum</span> <span class="token-type">ABIRecordFamily</span>: <span class="token-type">String</span>, <span class="token-type">CaseIterable</span>, <span class="token-type">Sendable</span> {
+    <span class="token-keyword">case</span> contextDescriptors, protocols, protocolConformances, associatedTypes, builtinTypes,
+         fieldDescriptors, captureDescriptors, multiPayloadEnums, accessibleFunctions, runtimeMetadata
+}
+
+<span class="token-keyword">package struct</span> <span class="token-type">ABIRecord</span>: <span class="token-type">Equatable</span>, <span class="token-type">Sendable</span> {
+    <span class="token-keyword">package var</span> identity: <span class="token-type">String</span>
+    <span class="token-keyword">package var</span> fields: [<span class="token-type">ABIRecordField</span>]
+    <span class="token-keyword">package var</span> children: [<span class="token-type">ABIRecord</span>]
+}
+
+<span class="token-keyword">package enum</span> <span class="token-type">ABIRecordValue</span>: <span class="token-type">Equatable</span>, <span class="token-type">Sendable</span> {
+    <span class="token-keyword">case</span> position(<span class="token-type">Int</span>), signed(<span class="token-type">Int64</span>), unsigned(<span class="token-type">UInt64</span>), boolean(<span class="token-type">Bool</span>), text(<span class="token-type">String</span>), failure(<span class="token-type">String</span>)
+}
+
+<span class="token-keyword">package struct</span> <span class="token-type">ABIRecordWalker</span>&lt;<span class="token-type">MachO</span>: <span class="token-type">MachOSwiftSectionRepresentableWithCache</span>&gt; {
+    <span class="token-keyword">package init</span>(machO: <span class="token-type">MachO</span>)
+    <span class="token-keyword">package func</span> walk(<span class="token-keyword">_</span> family: <span class="token-type">ABIRecordFamily</span>) -&gt; [<span class="token-type">ABIRecord</span>]
+    <span class="token-keyword">package var</span> recordStarts: [<span class="token-type">String</span>: [<span class="token-type">Int</span>]] { <span class="token-keyword">get</span> }
+}</code></pre>
+      <p>每个模型类型一个 <code>describe</code>，把每个公开成员读成一个字段；重载按 <code>MethodKey</code> 规则算一个成员，需要上下文的走 <code>in: context</code>。记录按 <code>identity</code> 排序后渲染，与遍历顺序和编译器排布无关。运行时 metadata 族只写 kind、flags、大小、步长、对齐、字段偏移，指向系统库的指针写 <code>external</code>。</p>
+    </div>
+  </details>
+  <details>
+    <summary>快照与工具链覆盖</summary>
+    <div class="details-body">
+      <p>快照路径沿用 swift-snapshot-testing 的约定（<code>__Snapshots__/ABIModelSnapshotTests/&lt;族&gt;.txt</code>），缺失即录，<code>SNAPSHOT_TESTING_RECORD=all</code> 全部重录。<code>ToolchainSnapshotOverrides</code> 比对前读取 <code>&lt;族&gt;.swift-&lt;主&gt;.&lt;次&gt;.txt</code>（版本取自编出 fixture 的编译器：第 4 步之后是 <code>SymbolTestsFixtureBuild.Products.compilerVersion</code>，之前是测试进程的 <code>#if compiler</code>），按 <code>identity</code> 替换同名记录；在非基准工具链上录制只写差异记录。基准工具链是 CI 的 Xcode（目前 26.6）。</p>
+    </div>
+  </details>
+  <details>
+    <summary>覆盖检查：WalkerCoverageScanner 与 HandWrittenCoverage</summary>
+    <div class="details-body">
+<pre><code><span class="token-keyword">package protocol</span> <span class="token-type">HandWrittenCoverage</span> {
+    <span class="token-keyword">static var</span> testedTypeName: <span class="token-type">String</span> { <span class="token-keyword">get</span> }
+    <span class="token-keyword">static var</span> coveredMemberNames: <span class="token-type">Set</span>&lt;<span class="token-type">String</span>&gt; { <span class="token-keyword">get</span> }
+}
+
+<span class="token-keyword">package struct</span> <span class="token-type">WalkerCoverageScanner</span> {
+    <span class="token-keyword">package init</span>(walkerSourceRoot: <span class="token-type">URL</span>)
+    <span class="token-keyword">package func</span> coveredKeys() <span class="token-keyword">throws</span> -&gt; <span class="token-type">Set</span>&lt;<span class="token-type">MethodKey</span>&gt;
+}</code></pre>
+      <p><code>expected = PublicMemberScanner(Models) − allowlist</code>，<code>covered = 遍历器 ∪ 手写声明</code>。失败三种：missing、extra（遍历器或手写声明里出现了已不存在的成员）、<code>handWrittenDeclarationMismatch</code>（声明的成员在那个文件里没有被访问）。手写声明由扫描器读源码字面量取得。</p>
+    </div>
+  </details>
+  <details>
+    <summary>fixture 现编：SymbolTestsFixtureBuild</summary>
+    <div class="details-body">
+<pre><code><span class="token-keyword">package enum</span> <span class="token-type">SymbolTestsFixtureBuild</span> {
+    <span class="token-keyword">package struct</span> <span class="token-type">Products</span>: <span class="token-type">Sendable</span> {
+        <span class="token-keyword">package let</span> coreBinary: <span class="token-type">URL</span>
+        <span class="token-keyword">package let</span> helperBinary: <span class="token-type">URL</span>
+        <span class="token-keyword">package let</span> compilerVersion: <span class="token-type">String</span>
+    }
+    <span class="token-keyword">package static func</span> products() <span class="token-keyword">throws</span> -&gt; <span class="token-type">Products</span>
+}</code></pre>
+      <ul>
+        <li><strong>缓存键</strong>：SHA-256，输入是两个源码目录按相对路径排序的路径与内容、参数表、<code>xcrun swiftc --version</code>、<code>xcrun --show-sdk-version</code>。</li>
+        <li><strong>参数</strong>：<code>-O -whole-module-optimization -enable-library-evolution -swift-version 5 -target arm64-apple-macos26.0 -g -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro</code>、六个 upcoming feature、<code>-disable-cmo</code>；Helper 输出模块，Core 以 <code>-I</code> 引用并链接 Helper；两者 install name 为 <code>@rpath/&lt;P&gt;.framework/Versions/A/&lt;P&gt;</code>、加 <code>-Xlinker -reproducible</code>，Core 另加 <code>@loader_path/Frameworks</code> rpath 与 <code>-fobjc-link-runtime</code>；链接器默认 ad-hoc 签名。</li>
+        <li><strong>布局</strong>：与今天相同的 framework 结构，Core 的 <code>Versions/A/Frameworks/</code> 嵌 Helper，另放一份顶层 Helper 供直接读文件的测试用。</li>
+        <li><strong>并发</strong>：进程内 <code>Mutex</code>，进程间对 <code>&lt;key&gt;.lock</code> 取 <code>flock</code>，编到 <code>&lt;key&gt;.partial-&lt;pid&gt;</code> 后 <code>rename</code>，拿到锁后先看是否已被别的进程编好。</li>
+        <li><strong>失败</strong>：编译器输出写进 <code>&lt;key&gt;.failure.log</code>，<code>FixtureLoadError</code> 把它带出来。</li>
+        <li><strong>位置</strong>：默认 <code>Tests/Projects/SymbolTests/.build/</code>，<code>SYMBOL_TESTS_FIXTURE_CACHE</code> 可改；不自动清理旧键。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="research">
+  <h2>动机与调研</h2>
+  <details>
+    <summary>动机：位置写死、只能查「变了」、三件套臃肿、fixture 每机一份</summary>
+    <div class="details-body">
+      <ul>
+        <li>用 Xcode 27.2 编的 fixture 上，<code>MachOSwiftSectionTests</code> 记下 195 个 issue，全部是位置字段（<code>descriptorOffset</code> 54、<code>offset</code> 43、<code>resolvedDescriptorOffset</code> 6、<code>implementationOffset</code> 5 等）；约 1,000 个非位置值全对，dump 与 interface 快照全过。</li>
+        <li>基线由库自己读 fixture 生成，库在生成时就读错的值会被写进基线、永远通过。</li>
+        <li>套件 174 个文件 13,256 行、基线 171 个文件 4,782 行、生成器 174 个文件 13,180 行，另有分发器 912 行、picker 1,099 行、覆盖扫描 572 行、宏与宏测试 401 行；加一个公开方法要走六步。</li>
+        <li>170 个套件里只有 88 个真拿 fixture 读出的值比基线；19 个空测试、23 个合成值测试主要为满足覆盖检查而存在。</li>
+        <li>fixture 是不进 git、每台机器各编一份的产物，AGENTS.md 用一整节讲它的三种漂移；主检出里那份是 8 月 27 日编的，之后有四个源文件改过。</li>
+        <li>改 fixture 会挪动所有位置，于是新测试都改用现编小 fixture：已有 24 个、5,676 行。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>实测：符号覆盖、swiftc 现编耗时、非位置值跨工具链稳定</summary>
+    <div class="details-body">
+      <ul>
+        <li>与基线对得上的 fixture 上，基线里 122 个非零位置：70 个正好落在符号上，28 个在同段内包含它的记录的符号之后（<code>…VMn + 0x1c</code>、<code>…VMF + 0x10</code>、<code>…MV + 0x4</code>、<code>…MA + 0x10</code>），13 个落在本身没有符号的段里（<code>__swift5_capture</code> 8、<code>__swift5_acfuncs</code> 2、<code>__swift5_mpenum</code>、<code>__swift5_protos</code>、<code>__swift5_types</code> 各 1）。</li>
+        <li>fixture 保留 6,607 个 local 符号：383 个 <code>Mn</code>、485 个 <code>MV</code>、436 个 <code>MF</code>、180 个 <code>Mc</code>、51 个 <code>Mp</code>、332 个 <code>Tq</code> 等。</li>
+        <li>Ultra 上用 Swift 6.4.2 按 Xcode 的参数直接 swiftc 编：Helper 与 Core 都编过，Core 5.2 秒。</li>
+        <li>MachOKitExtensions 的 <code>FixtureCompiler</code> 只出单个 dylib、模块名等于产物名、install name 固定、缓存只在进程内；0104 提案把 SymbolTestsCore 专用需求排除在外。</li>
+        <li>未验证（推测）：现编产物的 dump 与 interface 快照是否逐字节不变，留到第 4 步实测。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="alternatives">
+  <h2>替代方案</h2>
+  <details>
+    <summary>10 条被否的路径</summary>
+    <div class="details-body">
+      <ul>
+        <li><strong>只改基线里的位置写法</strong>：要动约 75 个生成器和 69 个套件且随后整批删除，三件套与凑数测试都还在；用户选择并进遍历器。</li>
+        <li><strong>每个 Swift 版本一套快照</strong>：每加一个工具链多录多审一整套；实测非位置值全同。</li>
+        <li><strong>只在 CI 的工具链上比快照</strong>：本机全量失去对快照的检查。</li>
+        <li><strong>改用代码覆盖率</strong>：执行不等于断言，CI 还要多一步；扫描遍历器同时保证两者。</li>
+        <li><strong>取消覆盖检查</strong>：2026-05-05 的教训是没有机械检查时覆盖会悄悄失真。</li>
+        <li><strong>扩展 MachOKitExtensions 的 <code>FixtureCompiler</code></strong>：要四项新能力并先发版，0104 也排除了这类需求。</li>
+        <li><strong>把 fixture 做成 SwiftPM target</strong>：会静态链进测试进程、debug 下是 <code>-Onone</code>、library evolution 要 <code>unsafeFlags</code>、平台下限不符、Tuist 会补 product。</li>
+        <li><strong>保留 Xcode 工程</strong>：编译参数两份定义、各自漂移。</li>
+        <li><strong>把 SymbolTestsCore 拆成多个 fixture</strong>：根源是位置写死；整模块快照也需要一个大 fixture。</li>
+        <li><strong>以 Swift 运行时为所有值的标准答案</strong>：描述符层面的值运行时不暴露，留作以后在运行时 metadata 族里加强。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="impact">
+  <h2>影响</h2>
+  <ul>
+    <li><strong>源码兼容性</strong>：内部改动，改的都是不发布为 product 的测试支持、测试 target 与 CI；公开 API 不变。</li>
+    <li><strong>ABI 兼容性</strong>：不适用，本库以 SPM 源码分发。</li>
+    <li><strong>本仓库</strong>：<code>MachOSwiftSectionTests</code> 大幅重组；扫描器测试换新；宏测试删除；其余读 fixture 的测试只改路径来源；dump 与 interface 快照可能重录一次。</li>
+    <li><strong>维护流程</strong>：不再用 Xcode 编 fixture；加公开方法改为「在 <code>describe</code> 里加一行、重录快照」；fixture 源码一改，下次测试自动重编；agent 设 <code>SYMBOL_TESTS_FIXTURE_CACHE</code>。</li>
+    <li><strong>CI</strong>：去掉 fixture 的构建、缓存与补链接，每次多花约十几秒现编；快照测试与覆盖检查进入合并闸门。</li>
+    <li><strong>风险</strong>：运行时 metadata 族依赖宿主 OS 的 Swift 运行时，换 OS 大版本时可能有差异，按工具链覆盖的办法处理；现编与 Xcode 产物的差异只影响位置，而位置已不再写死。</li>
+    <li><strong>跨仓库</strong>：无。</li>
+    <li><strong>文档</strong>：AGENTS.md 四处与测试一节；<code>FixtureTestingAndContinuousIntegration.md</code> 两节重写；三处索引；术语表两个术语。</li>
+    <li><strong>API 演进</strong>：不适用，删除的都是 package 内部代码，不留废弃期、不跃迁版本。</li>
+  </ul>
+</section>
+
+<section id="steps">
+  <h2>落地步骤</h2>
+  <ol>
+    <li><strong>骨架：符号化、记录模型与第一个记录族</strong>（旧体系并行保留）
+      <ul>
+        <li><code>aRecordWithItsOwnSymbolReadsAsThatSymbol</code></li>
+        <li><code>aTrailingRecordReadsAsItsOwnersSymbolPlusDelta</code></li>
+        <li><code>aRecordOfASectionWithoutSymbolsReadsAsItsIndex</code></li>
+        <li><code>aZeroOffsetReadsAsNone</code></li>
+        <li><code>theFileAndImageReadersProduceTheSameContextDescriptorRecords</code></li>
+        <li><code>contextDescriptorsMatchTheirSnapshot</code></li>
+        <li><code>aThrowingMemberIsRecordedAsAFailureAndTheWalkGoesOn</code></li>
+      </ul>
+    </li>
+    <li><strong>遍历器覆盖全部记录族，覆盖检查换来源</strong>（新旧检查同时运行）
+      <ul>
+        <li><code>everyFamilyMatchesItsSnapshot</code></li>
+        <li><code>theReadersAgreeOnEveryFamilyTheyCanRead</code></li>
+        <li><code>runtimeMetadataOfTheFixtureTypesMatchesItsSnapshot</code></li>
+        <li><code>aToolchainOverrideReplacesOnlyTheRecordsItNames</code></li>
+        <li><code>recordingOnAnotherToolchainWritesOnlyTheDifferingRecords</code></li>
+        <li><code>everyPublicMemberIsDescribedOrHandWritten</code></li>
+        <li><code>aDescriberReadingAMemberThatNoLongerExistsFailsAsExtra</code></li>
+        <li><code>aHandWrittenDeclarationNamingAnUnreadMemberFails</code></li>
+      </ul>
+    </li>
+    <li><strong>迁移手写语义测试，删除旧体系</strong>
+      <ul>
+        <li><code>consecutiveCaptureDescriptorsAreSpacedByTheirSize</code>（及其余迁入的结构关系）</li>
+        <li><code>aMethodsImplementationAddressIsItsImplementationOffset</code>（及其余地址关系）</li>
+        <li>flag 解码与 kind 常量的原有断言全部在 <code>FlagDecodingTests</code> 里通过</li>
+        <li><code>continuousIntegrationFilterNamesOnlyExistingSuites</code>（现有测试）</li>
+        <li>全量测试在 Xcode 26.6 与 27.2 编的 fixture 上都没有位置类失败</li>
+      </ul>
+    </li>
+    <li><strong>fixture 测试时现编</strong>
+      <ul>
+        <li><code>theFixtureIsBuiltOnceForOneSourceAndCompiler</code></li>
+        <li><code>aChangedSourceFileBuildsUnderANewKey</code></li>
+        <li><code>twoProcessesBuildingAtOnceShareOneProduct</code></li>
+        <li><code>theHelperIsEmbeddedInTheCoreFramework</code></li>
+        <li><code>theInstallNamesMatchTheFrameworkLayout</code></li>
+        <li><code>aCompileErrorReachesTheFixtureLoadError</code></li>
+        <li><code>anExitTestChildReusesTheCachedFixture</code></li>
+        <li><code>theCacheDirectoryFollowsTheEnvironmentVariable</code></li>
+        <li>全量测试在一个从未编过 fixture 的新 worktree 里直接通过</li>
+      </ul>
+    </li>
+  </ol>
+  <div class="callout callout-note">
+    <p class="callout-title">收尾时要判断的两件事</p>
+    <ul>
+      <li>配套文档：预计重写 <code>FixtureTestingAndContinuousIntegration.md</code> 的相关两节作为实现说明。</li>
+      <li>新术语：预计登记「ABI 记录遍历」与「符号位置」。</li>
+    </ul>
+  </div>
+</section>
+
+<section id="log">
+  <h2>决策日志</h2>
+  <details>
+    <summary>7 条，最近一条：快照测试与覆盖检查加入 CI 名单</summary>
+    <div class="details-body">
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>日期</th><th>变更</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td class="numeric">2026-12-05</td><td>Created as Draft</td><td>基线把描述符的位置写成固定数字，换编译器即整片变红（Xcode 27.2 下 195 处），三件套约 3.2 万行，fixture 又是每台机器各编一份的产物；用户要求三步都做</td></tr>
+          <tr><td class="numeric">2026-12-05</td><td>位置写法并进遍历器</td><td>单独先改要动约 75 个生成器和 69 个套件、随后又整批删除；接受 195 处红要到遍历器落地才消失</td></tr>
+          <tr><td class="numeric">2026-12-05</td><td>覆盖检查保留，改为扫描遍历器</td><td>否决代码覆盖率与取消检查；19 个空测试删除，23 个 flag 解码测试改普通单元测试，运行时专有类型继续走白名单</td></tr>
+          <tr><td class="numeric">2026-12-05</td><td>各 Swift 版本共用一套快照</td><td>否决每版本一套与只在 CI 版本上比；依据是两个工具链的非位置值全同</td></tr>
+          <tr><td class="numeric">2026-12-05</td><td>现编器放在本仓库测试支持</td><td>否决扩展 MachOKitExtensions 的 <code>FixtureCompiler</code></td></tr>
+          <tr><td class="numeric">2026-12-05</td><td>删除 SymbolTests 的 Xcode 工程</td><td>编译参数只在现编器里定义一份；<code>SymbolTests</code> framework 没有测试加载</td></tr>
+          <tr><td class="numeric">2026-12-05</td><td>快照测试与覆盖检查加入 CI 名单</td><td>快照不再随编译器版本漂移，适合作合并闸门</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </div>
+  </details>
+</section>
+
+</main>
+</div>
+</body>
+</html>
