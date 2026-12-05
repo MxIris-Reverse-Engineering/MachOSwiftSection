@@ -354,14 +354,13 @@ xxd -s $((0x42fa8)) -l 288 <binary>
 改一行看一次全量输出，别靠跑测试套件迭代：
 
 ```bash
-# fixture 变了先重建（DerivedData 是 per-checkout 的 gitignored 产物）
-xcodebuild -project Tests/Projects/SymbolTests/SymbolTests.xcodeproj \
-  -scheme SymbolTestsCore -configuration Release build \
-  -derivedDataPath Tests/Projects/SymbolTests/DerivedData/SymbolTests 2>&1 | xcsift
+# fixture 变了先跑任一个读 fixture 的测试，让它现编（2026-12 起不再有 Xcode 工程；
+# 最近一次的产物链接在 Tests/Projects/SymbolTests/.build/latest/）
+swift test --filter FixturePositionSymbolizerTests --skip IntegrationTests
 
 # CLI 直出 + grep，秒级看到指定函数的 opaque 输出
 swift run --scratch-path <scratch> swift-section interface --parse-opaque-return-type \
-  Tests/Projects/SymbolTests/DerivedData/.../SymbolTestsCore.framework/SymbolTestsCore \
+  Tests/Projects/SymbolTests/.build/latest/SymbolTestsCore.framework/SymbolTestsCore \
   2>/dev/null | grep "functionNested"
 ```
 

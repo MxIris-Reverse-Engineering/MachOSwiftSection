@@ -27,8 +27,10 @@ import SwiftSectionFixtureSupport
 ///
 /// `init(layout:offset:)` is filtered as memberwise-synthesized.
 @Suite
-@FixtureSuite
-final class ForeignClassMetadataTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
+final class ForeignClassMetadataTests: MachOSwiftSectionFixtureTests, HandWrittenCoverage, @unchecked Sendable {
+    static let testedTypeName = "ForeignClassMetadata"
+    static let coveredMemberNames: Set<String> = ["classDescriptor", "layout", "offset"]
+
     @Test func layout() async throws {
         let kindRaw = try usingInProcessOnly { context in
             let metadata = try ForeignClassMetadata.resolve(
@@ -39,7 +41,7 @@ final class ForeignClassMetadataTests: MachOSwiftSectionFixtureTests, @unchecked
         }
         // The runtime-allocated ForeignClassMetadata for CFString
         // carries kind 0x203 (`MetadataKind.foreignClass`).
-        #expect(kindRaw == ForeignClassMetadataBaseline.coreFoundationCFString.kindRawValue)
+        #expect(kindRaw == 0x203)
     }
 
     @Test func offset() async throws {

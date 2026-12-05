@@ -2,10 +2,11 @@ import Foundation
 @testable import SwiftSectionTestingSupport
 import SwiftSectionFixtureSupport
 
-/// Public members of `Sources/ABI/MachOSwiftSection/Models/` that are intentionally
-/// not under cross-reader fixture coverage. Each entry MUST carry either a
-/// legacy exemption reason or a typed `SentinelReason`. The Coverage Invariant
-/// Test treats listed entries as if they had been tested.
+/// Public members of `Sources/ABI/MachOSwiftSection/Models/` that neither the
+/// ABI record walk nor a `HandWrittenCoverage` suite covers, each with the
+/// reason. Each entry MUST carry either a legacy exemption reason or a typed
+/// `SentinelReason`. `ABIModelCoverageTests` leaves listed entries out of the
+/// members it expects to be covered.
 ///
 /// Categories:
 ///
@@ -84,7 +85,7 @@ enum CoverageAllowlistEntries {
         CoverageAllowlistHelpers.sentinelGroup(
             typeName: "SingletonMetadataPointer",
             members: ["init", "pointer", "metadata", "layout", "offset"],
-            reason: .runtimeOnly(detail: "trailing payload appended only to descriptors carrying the `hasSingletonMetadataPointer` bit (cross-module canonical metadata caching); SymbolTestsCore declares no descriptor that fires this bit, so no live entry exists. Phase C5 considered conversion and kept sentinel.")
+            reason: .needsFixtureExtension(detail: "trailing payload appended only to descriptors carrying the `hasSingletonMetadataPointer` bit (cross-module canonical metadata caching); SymbolTestsCore declares no descriptor that fires this bit, so no live entry exists. The ABI record walk describes it, but the fixture gives it nothing to read.")
         ),
         CoverageAllowlistHelpers.sentinelGroup(
             typeName: "MetadataBounds",
@@ -137,9 +138,8 @@ enum CoverageAllowlistEntries {
             members: ["init", "kind", "superclass", "flags", "instanceAddressPoint", "instanceSize", "instanceAlignMask", "classSize", "classAddressPoint", "description", "iVarDestroyer"],
             reason: .runtimeOnly(detail: "live class metadata; covered via InProcess in Phase C")
         ),
-        // ClassMetadataObjCInterop is covered as a real cross-reader test
-        // in `ClassMetadataObjCInteropTests` (uses MachOImage's metadata
-        // accessor for `Classes.ClassTest`); Phase B3 removed the sentinel
+        // ClassMetadataObjCInterop is read through MachOImage's metadata
+        // accessor for `Classes.ClassTest`; Phase B3 removed the sentinel
         // entry. The synthetic protocol-extension members
         // (`isaPointer`/`cacheData0`/etc.) are scanner-attributed to the
         // marker protocol `AnyClassMetadataObjCInteropProtocol`, which
@@ -149,10 +149,9 @@ enum CoverageAllowlistEntries {
             members: ["init", "kind", "isaPointer", "superclass"],
             reason: .runtimeOnly(detail: "any-class metadata; covered via InProcess in Phase C")
         ),
-        // AnyClassMetadataObjCInterop is covered as a real cross-reader
-        // test in `AnyClassMetadataObjCInteropTests` (chases the
-        // superclass chain on `Classes.ClassTest`'s ObjC-interop
-        // metadata); Phase B3 removed the sentinel entry.
+        // AnyClassMetadataObjCInterop is read by chasing the superclass
+        // chain on `Classes.ClassTest`'s ObjC-interop metadata; Phase B3
+        // removed the sentinel entry.
         CoverageAllowlistHelpers.sentinelGroup(
             typeName: "AnyClassMetadataProtocol",
             members: ["isaPointer", "superclass"],
@@ -286,13 +285,13 @@ enum CoverageAllowlistEntries {
         ),
         CoverageAllowlistHelpers.sentinelGroup(
             typeName: "TypeLayout",
-            members: ["init", "size", "stride", "flags", "extraInhabitantCount", "description", "debugDescription"],
+            members: ["init"],
             reason: .runtimeOnly(detail: "value-witness-table layout slice; covered via InProcess")
         ),
         // Foreign metadata initialization
         CoverageAllowlistHelpers.sentinelGroup(
             typeName: "ForeignMetadataInitialization",
-            members: ["init", "completionFunction", "layout", "offset"],
+            members: ["init", "completionFunction"],
             reason: .runtimeOnly(detail: "foreign-metadata callback installed by runtime")
         ),
     ].flatMap { $0 }
@@ -323,9 +322,8 @@ enum CoverageAllowlistEntries {
         // Phase B3 against `Foundation.NSObject.self` (the canonical
         // carrier — the Swift runtime allocates kind 0x305 wrapper
         // metadata for plain ObjC classes). The SymbolTestsCore fixture's
-        // `ObjCClassWrapperFixtures.ObjCBridge` (NSObject-derived) is
-        // available via the `class_ObjCBridge` picker for Suites that
-        // need an Mn descriptor for an NSObject-derived class.
+        // `ObjCClassWrapperFixtures.ObjCBridge` is the NSObject-derived
+        // class that carries an Mn descriptor.
         // ObjCResilientClassStubInfo is covered as a real cross-reader test
         // in Phase B4 against `ObjCResilientStubFixtures.ResilientObjCStubChild`
         // (parent `SymbolTestsHelper.Object`, cross-module, forcing the
@@ -392,19 +390,9 @@ enum CoverageAllowlistEntries {
             reason: .needsFixtureExtension(detail: "ForeignReferenceTypeMetadata represents the Swift 5.7 \"foreign reference type\" import for C++ types annotated with `SWIFT_SHARED_REFERENCE`. SymbolTestsCore does not enable C++ interop (no `cxx-interoperability-mode` Swift setting and no `.hpp` headers imported), so no live carrier exists. Defer until a C++-interop fixture is added or the parser is extended. Phase B6.")
         ),
         CoverageAllowlistHelpers.sentinelGroup(
-            typeName: "OpaqueType",
-            members: ["descriptor", "genericContext", "invertedProtocols", "underlyingTypeArgumentMangledNames"],
-            reason: .needsFixtureExtension(detail: "opaque-type descriptors in SymbolTestsCore aren't reachable through swift.contextDescriptors on current toolchain")
-        ),
-        CoverageAllowlistHelpers.sentinelGroup(
-            typeName: "OpaqueTypeDescriptor",
-            members: ["layout", "offset"],
-            reason: .needsFixtureExtension(detail: "opaque-type descriptor not reachable from SymbolTestsCore section walks; suite uses synthetic memberwise instance")
-        ),
-        CoverageAllowlistHelpers.sentinelGroup(
             typeName: "OpaqueTypeDescriptorProtocol",
-            members: ["numUnderlyingTypeArguments", "numUnderlyingTypeArugments"],
-            reason: .needsFixtureExtension(detail: "opaque-type descriptor not reachable; protocol extension exercised on synthetic descriptor")
+            members: ["numUnderlyingTypeArugments"],
+            reason: .pureDataUtility(detail: "misspelled alias of numUnderlyingTypeArguments, which the ABI record walk reads on every opaque type descriptor")
         ),
     ].flatMap { $0 }
 
@@ -419,7 +407,7 @@ enum CoverageAllowlistEntries {
         CoverageAllowlistHelpers.sentinelGroup(
             typeName: "TypeImportInfo",
             members: ["abiName", "symbolNamespace", "relatedEntityName", "isCTypedef", "isRelatedEntity", "cTypedefSymbolNamespace"],
-            reason: .pureDataUtility(detail: "pure-data record of the descriptor name's trailing import-info components; the reading path is pinned by TypeContextDescriptorProtocolTests.typeImportInfo and the parsing by SwiftInspectionTests.CImportedTypeIdentityRuleTests")
+            reason: .pureDataUtility(detail: "pure-data record of the descriptor name's trailing import-info components; the reading path is pinned by MetadataPredicateTests.importedDecimalIsACTypedefNamedNSDecimal and the parsing by SwiftInspectionTests.CImportedTypeIdentityRuleTests")
         ),
         CoverageAllowlistHelpers.sentinelGroup(
             typeName: "ContextDescriptorKindSpecificFlags",
@@ -443,7 +431,7 @@ enum CoverageAllowlistEntries {
         ),
         CoverageAllowlistHelpers.sentinelGroup(
             typeName: "ExtraClassDescriptorFlags",
-            members: ["init", "rawValue", "hasObjCResilientClassStub"],
+            members: ["init"],
             reason: .pureDataUtility(detail: "raw bitfield over extra class descriptor flags")
         ),
         CoverageAllowlistHelpers.sentinelGroup(
@@ -478,17 +466,17 @@ enum CoverageAllowlistEntries {
         ),
         CoverageAllowlistHelpers.sentinelGroup(
             typeName: "GenericContextDescriptorFlags",
-            members: ["init", "rawValue", "hasTypePacks", "hasConditionalInvertedRequirements", "hasConditionalInvertedProtocols", "hasValues"],
+            members: ["init", "hasConditionalInvertedRequirements"],
             reason: .pureDataUtility(detail: "raw bitfield over generic context flags")
         ),
         CoverageAllowlistHelpers.sentinelGroup(
             typeName: "GenericRequirementFlags",
-            members: ["init", "rawValue", "hasKeyArgument", "isPackRequirement", "isValueRequirement", "kind"],
+            members: ["init"],
             reason: .pureDataUtility(detail: "raw bitfield over generic requirement flags")
         ),
         CoverageAllowlistHelpers.sentinelGroup(
             typeName: "GenericEnvironmentFlags",
-            members: ["init", "rawValue", "numGenericParameterLevels", "numberOfGenericParameterLevels", "numberOfGenericRequirements"],
+            members: ["init", "numGenericParameterLevels"],
             reason: .pureDataUtility(detail: "raw bitfield over generic environment flags")
         ),
         CoverageAllowlistHelpers.sentinelGroup(
@@ -504,7 +492,7 @@ enum CoverageAllowlistEntries {
         CoverageAllowlistHelpers.sentinelGroup(
             typeName: "GenericMetadataPatternFlags",
             members: ["init(rawValue:)", "rawValue", "hasExtraDataPattern", "hasTrailingFlags", "classHasImmediateMembersPattern", "valueMetadataKind", "valueMetadataKindRawValue"],
-            reason: .pureDataUtility(detail: "raw bitfield over generic metadata pattern flags; the two pattern Suites assert the decoded bits on real patterns")
+            reason: .pureDataUtility(detail: "raw bitfield over generic metadata pattern flags; RecordLayoutRelationTests asserts the decoded bits on real patterns")
         ),
         CoverageAllowlistHelpers.sentinelGroup(
             typeName: "AccessibleFunctionFlags",
@@ -513,12 +501,12 @@ enum CoverageAllowlistEntries {
         ),
         CoverageAllowlistHelpers.sentinelGroup(
             typeName: "FieldRecordFlags",
-            members: ["init", "rawValue", "isVar", "isArtificial", "isIndirectCase", "isVariadic"],
+            members: ["init", "isVar"],
             reason: .pureDataUtility(detail: "raw bitfield over field record flags")
         ),
         CoverageAllowlistHelpers.sentinelGroup(
             typeName: "ProtocolConformanceFlags",
-            members: ["init", "rawValue", "kind", "isRetroactive", "isSynthesizedNonUnique", "numConditionalRequirements", "numConditionalPackShapeDescriptors", "hasResilientWitnesses", "hasGenericWitnessTable", "isGlobalActorIsolated", "hasGlobalActorIsolation", "hasNonDefaultSerialExecutorIsIsolatingCurrentContext", "isConformanceOfProtocol", "typeReferenceKind"],
+            members: ["init", "kind", "isGlobalActorIsolated"],
             reason: .pureDataUtility(detail: "raw bitfield over protocol conformance flags")
         ),
         // ExistentialTypeFlags + ExtendedExistentialTypeShapeFlags are
@@ -531,23 +519,18 @@ enum CoverageAllowlistEntries {
         ),
         CoverageAllowlistHelpers.sentinelGroup(
             typeName: "ValueWitnessFlags",
-            members: ["init", "rawValue", "alignmentMask", "isNonPOD", "isNonInline", "hasExtraInhabitants", "hasSpareBits", "isNonBitwiseTakable", "isIncomplete", "alignment", "hasEnumWitnesses", "inComplete", "isBitwiseBorrowable", "isBitwiseTakable", "isCopyable", "isInlineStorage", "isNonBitwiseBorrowable", "isNonCopyable", "isPOD", "maxNumExtraInhabitants", "isAddressableForDependencies"],
+            members: ["init", "hasExtraInhabitants"],
             reason: .pureDataUtility(detail: "raw bitfield over value witness flags")
         ),
         CoverageAllowlistHelpers.sentinelGroup(
             typeName: "ContextDescriptorKind",
-            members: ["init", "rawValue"],
+            members: ["init"],
             reason: .pureDataUtility(detail: "context descriptor kind enum")
-        ),
-        CoverageAllowlistHelpers.sentinelGroup(
-            typeName: "EnumFunctions",
-            members: ["destroy", "initializeWithCopy", "destructiveInjectEnumTag", "destructiveProjectEnumValue", "getEnumTag"],
-            reason: .pureDataUtility(detail: "enum-specific value witness function group; covered via VWT InProcess test")
         ),
         CoverageAllowlistHelpers.sentinelGroup(
             typeName: "EnumTagCounts",
             members: ["numTags", "numTagBytes"],
-            reason: .pureDataUtility(detail: "result struct of pure function getEnumTagCounts; covered via literal-baseline assertions")
+            reason: .pureDataUtility(detail: "result struct of pure function getEnumTagCounts; decoded in FlagDecodingTests.EnumFunctionsDecoding")
         ),
         CoverageAllowlistHelpers.sentinelGroup(
             typeName: "InvertibleProtocolSet",
@@ -556,7 +539,7 @@ enum CoverageAllowlistEntries {
         ),
         CoverageAllowlistHelpers.sentinelGroup(
             typeName: "InvertibleProtocolsRequirementCount",
-            members: ["init", "rawValue"],
+            members: ["init"],
             reason: .pureDataUtility(detail: "encoded count of invertible protocol requirements")
         ),
         CoverageAllowlistHelpers.sentinelGroup(
@@ -567,13 +550,4 @@ enum CoverageAllowlistEntries {
     ].flatMap { $0 }
 
     static var keys: Set<MethodKey> { Set(entries.map(\.key)) }
-
-    /// Subset of `keys` whose entry kind is `.sentinel(...)`. Used by the
-    /// Coverage Invariant Test for `liarSentinel` and `unmarkedSentinel`
-    /// assertions.
-    static var sentinelKeys: Set<MethodKey> {
-        Set(entries.compactMap { entry in
-            if case .sentinel = entry.kind { return entry.key } else { return nil }
-        })
-    }
 }

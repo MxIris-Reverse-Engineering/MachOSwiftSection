@@ -165,14 +165,13 @@ extension InProcessMetadataPicker {
     /// The fixture binary is loaded into the current process on first
     /// call (idempotent). In the test process, `MachOSwiftSectionFixtureTests`
     /// has already loaded it; this function's `dlopen` is then a no-op.
-    /// In the standalone `baseline-generator` process, this function's
-    /// load is the one that brings the framework's symbols into scope.
+    /// Anywhere else, this function's load is the one that brings the
+    /// framework's symbols into scope.
     package static func fixtureMetadata(symbol: String) throws -> UnsafeRawPointer {
         // Ensure the SymbolTestsCore fixture binary is dlopen'd into the
         // current process. In the test process, MachOSwiftSectionFixtureTests
-        // already does this; calling here is a no-op the second time. In the
-        // standalone baseline-generator process, this is the only path that
-        // loads the framework.
+        // already does this; calling here is a no-op the second time.
+        // Anywhere else, this is the only path that loads the framework.
         try ensureFixtureLoaded()
         guard let handle = dlopen(nil, RTLD_NOW) else {
             throw FixtureLoadError.imageNotFoundAfterDlopen(path: "<self>", dlerror: nil)
@@ -223,8 +222,7 @@ extension InProcessMetadataPicker {
     /// Idempotently dlopens `SymbolTestsCore.framework` so that subsequent
     /// `dlsym(RTLD_NOW, ...)` calls can locate fixture-binary symbols.
     /// Loads the file `MachOFileName.SymbolTestsCore` names, the one
-    /// `MachOSwiftSectionFixtureTests` loads, so the test process and the
-    /// standalone `baseline-generator` process behave identically.
+    /// `MachOSwiftSectionFixtureTests` loads.
     private static func ensureFixtureLoaded() throws {
         _ = dlopenOnce
     }

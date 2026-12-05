@@ -865,42 +865,26 @@ then `claude plugin update swift-section@machoswiftsection` for Claude Code,
 
 ## Running Tests
 
-The snapshot and baseline tests rely on a fixture framework (`SymbolTestsCore`) built from an Xcode project in `Tests/Projects/SymbolTests/`. The framework binary is not checked in — build it once after cloning, and again whenever the fixture's sources change:
+The snapshot tests read a fixture framework (`SymbolTestsCore`) compiled from the sources in `Tests/Projects/SymbolTests/`. Nothing needs building by hand: the first test that reads it compiles it with the toolchain `xcrun swiftc` resolves to — the one running the tests, unless `DEVELOPER_DIR` or `TOOLCHAINS` says otherwise — and caches it under `Tests/Projects/SymbolTests/.build/` (or wherever `SYMBOL_TESTS_FIXTURE_CACHE` points), again whenever a fixture source or the toolchain changes. The last build is linked at `Tests/Projects/SymbolTests/.build/latest/`, for running `swift-section` on it by hand.
 
-```bash
-xcodebuild -project Tests/Projects/SymbolTests/SymbolTests.xcodeproj \
-    -scheme SymbolTestsCore -configuration Release \
-    -destination 'generic/platform=macOS' \
-    -derivedDataPath Tests/Projects/SymbolTests/DerivedData/SymbolTests \
-    CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO \
-    build
-```
-
-Build it ad-hoc signed, as above and as CI does. The ABI baselines pin absolute implementation offsets, and an unsigned build (`CODE_SIGNING_ALLOWED=NO`) shifts every one of them, turning several suites red with no code change.
-
-Then run the tests, skipping `IntegrationTests` — a manual-inspection target that prints results without asserting anything:
+Run the tests, skipping `IntegrationTests` — a manual-inspection target that prints results without asserting anything:
 
 ```bash
 swift test --skip IntegrationTests
 ```
 
-Without the fixture, every fixture-bound test fails within milliseconds with `The file 'SymbolTestsCore' doesn't exist`.
+If the fixture cannot be compiled, every fixture-bound test fails with the compiler's output.
 
-To regenerate the output snapshots after a legitimate Swift-compiler / metadata change:
+To record the snapshots again after a legitimate Swift-compiler or metadata change — the dump and interface snapshots, and the ABI model snapshots that walk every record of the fixture:
 
 ```bash
 SNAPSHOT_TESTING_RECORD=all swift test \
     --filter SymbolTestsCoreDumpSnapshotTests \
-    --filter SymbolTestsCoreInterfaceSnapshotTests
+    --filter SymbolTestsCoreInterfaceSnapshotTests \
+    --filter ABIModelSnapshotTests
 ```
 
-To regenerate the ABI baselines under `Tests/MachOSwiftSectionTests/Fixtures/__Baseline__/` after a fixture rebuild or a toolchain upgrade (run it from the package directory):
-
-```bash
-swift package --allow-writing-to-package-directory regen-baselines
-```
-
-Review the diff, then commit the updated `__Snapshots__/` and `__Baseline__/` files alongside the change that prompted the regeneration.
+The ABI model snapshots are recorded on the toolchain CI uses; on another toolchain, recording writes only the records that differ into an override file of that toolchain (`<family>.swift-<major>.<minor>.txt`). Review the diff, then commit the updated `__Snapshots__/` files alongside the change that prompted the recording.
 
 ## Acknowledgements
 

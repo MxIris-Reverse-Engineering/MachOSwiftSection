@@ -455,14 +455,6 @@ extension Target.Dependency {
         name: "SwiftSyntaxBuilder",
         package: "swift-syntax",
     )
-    static let SwiftSyntaxMacroExpansion = Target.Dependency.product(
-        name: "SwiftSyntaxMacroExpansion",
-        package: "swift-syntax",
-    )
-    static let SwiftSyntaxMacrosGenericTestSupport = Target.Dependency.product(
-        name: "SwiftSyntaxMacrosGenericTestSupport",
-        package: "swift-syntax",
-    )
     static let SwiftTUI = Target.Dependency.product(
         name: "SwiftTUI",
         package: "SwiftTUI",
@@ -1039,39 +1031,6 @@ extension Target {
         path: "Sources/Executables/reader-benchmark",
     )
 
-    static let baseline_generator = Target.executableTarget(
-        name: "baseline-generator",
-        dependencies: [
-            .target(.SwiftSectionFixtureSupport),
-            .product(name: "ArgumentParser", package: "swift-argument-parser"),
-        ],
-        path: "Sources/Executables/baseline-generator",
-        swiftSettings: testSettings,
-    )
-
-    // MARK: - Plugins
-
-    /// `swift package regen-baselines` — regenerates the auto-generated
-    /// `__Baseline__/<File>Baseline.swift` files consumed by the fixture-based
-    /// test coverage suites. Replaces the legacy `Scripts/regen-baselines.sh`.
-    static let RegenerateBaselinesPlugin = Target.plugin(
-        name: "RegenerateBaselinesPlugin",
-        capability: .command(
-            intent: .custom(
-                verb: "regen-baselines",
-                description: "Regenerate MachOSwiftSection fixture-test ABI baselines.",
-            ),
-            permissions: [
-                .writeToPackageDirectory(
-                    reason: "Writes regenerated baselines under Tests/MachOSwiftSectionTests/Fixtures/__Baseline__/.",
-                ),
-            ],
-        ),
-        dependencies: [
-            .target(.baseline_generator),
-        ],
-    )
-
     // MARK: - Macros
 
     static let SwiftSectionMacros = Target.macro(
@@ -1085,25 +1044,11 @@ extension Target {
         path: "Sources/Support/SwiftSectionMacros",
     )
 
-    /// The test support's macros: `@FixtureSuite`. Kept apart from
-    /// `SwiftSectionMacros`, so the plugin the production targets load
-    /// carries no test-only macro.
-    static let SwiftSectionTestingMacros = Target.macro(
-        name: "SwiftSectionTestingMacros",
-        dependencies: [
-            .product(.SwiftSyntax),
-            .product(.SwiftSyntaxMacros),
-            .product(.SwiftCompilerPlugin),
-            .product(.SwiftSyntaxBuilder),
-        ],
-        path: "Sources/TestSupport/SwiftSectionTestingMacros",
-    )
-
     // MARK: - Testing
 
-    /// Fixture-loading helpers, baseline generators, coverage scanners, and
-    /// non-Testing-dependent code. Importable from non-test targets (e.g.
-    /// `baseline-generator`) without dragging in `Testing.framework`.
+    /// Fixture-loading helpers, the ABI record walk, coverage scanners, and
+    /// other non-Testing-dependent code. Importable without dragging in
+    /// `Testing.framework`.
     /// Re-exports MachOKitExtensions' `MachOFixtureSupport`, which it adds
     /// this package's fixture names and named caches to.
     static let SwiftSectionFixtureSupport = Target.target(
@@ -1155,7 +1100,6 @@ extension Target {
             .target(.SwiftPrinting),
             .target(.SwiftSpecialization),
             .target(.SwiftInterface),
-            .target(.SwiftSectionTestingMacros),
             .product(.Semantic),
         ],
         path: "Sources/TestSupport/SwiftSectionTestingSupport",
@@ -1194,6 +1138,7 @@ extension Target {
             .target(.SwiftSymbols),
             .product(.Demangling),
         ],
+        exclude: ["ABIModelSnapshots/__Snapshots__"],
         swiftSettings: testSettings,
     )
 
@@ -1498,19 +1443,6 @@ extension Target {
         swiftSettings: testSettings,
     )
 
-    static let SwiftSectionTestingMacrosTests = Target.testTarget(
-        name: "SwiftSectionTestingMacrosTests",
-        dependencies: [
-            .target(.SwiftSectionTestingMacros),
-            .product(.SwiftSyntax),
-            .product(.SwiftSyntaxBuilder),
-            .product(.SwiftSyntaxMacros),
-            .product(.SwiftSyntaxMacroExpansion),
-            .product(.SwiftSyntaxMacrosGenericTestSupport),
-        ],
-        swiftSettings: testSettings,
-    )
-
     static let SwiftSectionTestingSupportTests = Target.testTarget(
         name: "SwiftSectionTestingSupportTests",
         dependencies: [
@@ -1521,7 +1453,6 @@ extension Target {
         ],
         exclude: [
             "Coverage/Fixtures/SampleSource.swift.txt",
-            "Coverage/Fixtures/SuiteSampleSource.swift.txt",
         ],
         swiftSettings: testSettings,
     )
@@ -1625,7 +1556,6 @@ let package = Package(
         .SwiftTypeNameResolution,
         .SwiftSectionKit,
         .SwiftSectionMacros,
-        .SwiftSectionTestingMacros,
         .SwiftSectionFixtureSupport,
         .SwiftSectionTestingSupport,
         .SwiftSectionTestingSupportC,
@@ -1633,10 +1563,6 @@ let package = Package(
         // Executable
         .swift_section,
         .reader_benchmark,
-        .baseline_generator,
-
-        // Plugins
-        .RegenerateBaselinesPlugin,
 
         // Testing
         .SwiftSymbolsTests,
@@ -1659,7 +1585,6 @@ let package = Package(
         .SwiftPrivateDiscriminatorsTests,
         .SwiftSpecializationTests,
         .SwiftInterfaceTests,
-        .SwiftSectionTestingMacrosTests,
         .SwiftSectionTestingSupportTests,
         .IntegrationTests,
     ],

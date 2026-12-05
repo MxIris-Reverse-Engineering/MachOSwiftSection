@@ -26,8 +26,8 @@ import Testing
 ///
 /// Only a Swift 6.4 compiler builds this: 6.3 rejects the accessors as an
 /// experimental feature it cannot enable in a production compiler. CI builds
-/// with Xcode 26.6 and `SymbolTestsCore` must not change (it would move every
-/// offset the ABI baselines pin), so the fixture is compiled here with the
+/// with Xcode 26.6 and `SymbolTestsCore` must not change (it would change the
+/// records the ABI model snapshots hold), so the fixture is compiled here with the
 /// first Swift 6.4 or newer toolchain found — the selected one, then any other
 /// Xcode in `/Applications` — and a suite using it is enabled only when there
 /// is one (`isAvailable`).
