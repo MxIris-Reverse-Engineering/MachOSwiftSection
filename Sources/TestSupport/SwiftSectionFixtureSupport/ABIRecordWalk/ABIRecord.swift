@@ -30,7 +30,9 @@ package struct ABIRecord: Equatable, Sendable {
     /// The model type the record was read as (`StructDescriptor`).
     package var kind: String
     /// Where the record lies; the renderer spells it as a ``FixturePosition``.
-    /// `nil` for a record that is not read from the image — runtime metadata.
+    /// A record not read from the image — a type's runtime metadata — takes
+    /// the position of what it describes (the type's descriptor), so that
+    /// every top-level heading is unique; `nil` when there is none.
     package var position: Int?
     /// Names the record when `position` cannot: the runtime metadata of a
     /// fixture type is named after the type.

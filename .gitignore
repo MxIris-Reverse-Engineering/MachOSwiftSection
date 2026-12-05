@@ -6,7 +6,6 @@ DerivedData/
 .netrc
 Products
 .vscode
-Tests/Projects/SymbolTests/SymbolTests.xcodeproj/project.xcworkspace
 .gemini/
 gha-creds-*.json
 *.resolved
@@ -19,7 +18,6 @@ Tests/__Snapshots__
 PrecompiledLibraries/swift-syntax/.swiftpm/xcode/package.xcworkspace/contents.xcworkspacedata
 .derived-data-log-*
 .package.env
-Tests/Projects/SymbolTests/DerivedData
 .omc
 .swiftpm/xcode/xcshareddata/xcschemes
 __pycache__/
@@ -39,3 +37,4 @@ __pycache__/
 /Tuist/.local-dependencies
 /Tuist/.claimed-checkouts
 Tests/Projects/SymbolTests/.build/
+Tests/MachOSwiftSectionTests/ABIModelSnapshots/__Snapshots__/**/*.actual.txt

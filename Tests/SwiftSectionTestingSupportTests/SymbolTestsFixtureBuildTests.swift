@@ -74,6 +74,16 @@ struct SymbolTestsFixtureBuildTests {
         #expect(FileManager.default.fileExists(atPath: first.products.coreBinary.path))
     }
 
+    @Test func theLatestLinkLeadsToTheLastBuild() throws {
+        let build = try makeProbe()
+        defer { removeProbe(build) }
+
+        let products = try build.products().products
+
+        let latest = build.cacheRoot.appendingPathComponent("latest")
+        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: latest.path) == products.directory.lastPathComponent)
+    }
+
     @Test func aChangedSourceFileBuildsUnderANewKey() throws {
         let build = try makeProbe()
         defer { removeProbe(build) }

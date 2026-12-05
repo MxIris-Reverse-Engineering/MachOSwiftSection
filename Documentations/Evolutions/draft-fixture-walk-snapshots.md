@@ -387,7 +387,7 @@ AGENTS.md 四处（构建命令块、快照变红的排查、给 `Models/` 加�
    - 行为：flag 解码与 kind 常量的原有断言全部在 `FlagDecodingTests` 里通过
    - 行为：`continuousIntegrationFilterNamesOnlyExistingSuites`（现有测试，CI 名单改完仍通过）
    - 行为：全量测试在 Xcode 26.6 与 27.2 编的 fixture 上都没有位置类失败
-4. **fixture 测试时现编** —— `SymbolTestsFixtureBuild`、`SymbolTestsFixtureBuildTests`、`MachOFileName` / `MachOImageName` 扩展、`FixtureLoadError`、四处手拼路径、`ExclusiveImageAccessKeyTests`、删除 Xcode 工程与脚本、`.gitignore`、CI 去掉 fixture 步骤、按需重录 dump / interface 快照、AGENTS.md 漂移一节与测试一节、`FixtureTestingAndContinuousIntegration.md`、演进账本。
+4. **fixture 测试时现编**（2026-12-05 完成：现编产物与 Xcode 27.2 编的同一份源码逐符号一致；全量测试剩下的红与 `next` 用同一工具链编的 fixture 一一相同，见决策日志）—— `SymbolTestsFixtureBuild`、`SymbolTestsFixtureBuildTests`、`MachOFileName` / `MachOImageName` 扩展、`FixtureLoadError`、四处手拼路径、`ExclusiveImageAccessKeyTests`、删除 Xcode 工程与脚本、`.gitignore`、CI 去掉 fixture 步骤、按需重录 dump / interface 快照、AGENTS.md 漂移一节与测试一节、`FixtureTestingAndContinuousIntegration.md`、演进账本。
    - 行为：`theFixtureIsBuiltOnceForOneSourceAndCompiler`
    - 行为：`aChangedSourceFileBuildsUnderANewKey`
    - 行为：`twoProcessesBuildingAtOnceShareOneProduct`
@@ -404,6 +404,7 @@ AGENTS.md 四处（构建命令块、快照变红的排查、给 `Models/` 加�
 
 - `ProtocolConformanceDescriptor.witnessTablePattern(in:)` 没有把空的相对指针读成 nil：191 条遵循里有 152 条在描述符自己的字段处（`…Mc + 0x8`）读出一张「见证表」；在镜像上沿这张表的第一个字继续解析会解引用空指针、整个测试进程 SIGSEGV（遍历器因此不读它的内容）。
 - `FinalClassMetadataProtocol.fieldOffsets(for:in:)` 对父类 resilient 的类读出空数组（`ResilientClassFixtures.ResilientChild`、`ObjCResilientStubFixtures.ResilientObjCStubChild`），疑为 `fieldOffsetVectorOffset` 相对父类 metadata 边界、值为 0 时直接返回空。
+- 本库的 demangler 读不了 Swift 6.4 的一些新写法（`nonisolated(nonsending)` 函数类型里多出的 `N`，如 `…IeNgHgILrzo_`），抛 `.unexpected(at: 0)`。fixture 改由本机工具链现编以后，用 Xcode 27.2 跑全量会有约 56 处 interface、evolution 与 ABI request 测试因此变红；`next` 用同一工具链编的 fixture 一模一样，与本提案无关，要在 swift-demangling 里补。
 
 **收尾时必须判断两件事**（判断结果写进决策日志，不允许沉默跳过）：
 
@@ -434,3 +435,10 @@ AGENTS.md 四处（构建命令块、快照变红的排查、给 `Models/` 加�
 | 2026-12-05 | 几处只能间接覆盖的成员 | 静态工厂与 `init(rawValue:)` 以「往返后相等」的字段覆盖；`RelativeObjCProtocolPrefix` 在汇编局部标号下、没有符号可写位置，以「在原偏移重读得到同名」覆盖；`ProtocolDescriptorFlags.init(rawValue:)` 在 fixture 里没有实例，由 `FlagDecodingTests` 的嵌套套件经 `HandWrittenCoverage` 声明（扫描器因此改为也看嵌套套件）。kind 0x09 的 accessor function 引用指向没有符号的函数，位置写成 `…VMa + 0x44` 这类函数内偏移，会随代码生成变动；暂且接受，哪个工具链上变了就按记录记覆盖 |
 | 2026-12-05 | 快照的规模 | 11 个记录族约 16 万行、7.4 MB（旧基线 171 个文件、4,782 行）：遍历的是全部记录，不再是每个类型挑一两个样本；代码则净删约 3 万行 |
 | 2026-12-05 | 第 2、3 步完成 | 迁移留下 17 个 `HandWrittenCoverage` 手写套件（16 个运行时 metadata 加 `CoroFunctionPointerTests`）、`Semantics/` 五个文件共 182 个测试；删去只比基线字面量、只比跨读取器、钉死位置与只判非零的检查。遍历时发现的两处疑似库问题记入「后续项」 |
+| 2026-12-05 | 现编参数加 `-num-threads`、源文件不区分大小写排序 | 第一次全量对照时 dump 快照大片变化，是同一地址的多个符号选中了另一个：Xcode 传 `-num-threads 28`，整模块优化按源文件拆成多个目标文件，函数合并与符号顺序都跟着拆分走；Xcode 还按不区分大小写的顺序传源文件。两处对齐后，与 Xcode 27.2 编的同一份源码符号表与顺序完全一致，只差 Xcode 生成的两个版本号 C 符号 |
+| 2026-12-05 | 现编器报告缓存目录里记下的编译器版本 | `compiler-version.txt` 平时就是当前编译器（键里哈希了编译器），但手放进键目录的另一工具链的构建可以借此被当作那个工具链：本机已没有 Xcode 26.6，基准快照用 8 月 27 日 Xcode 26.6 编的旧 fixture（之后 fixture 源码只改过注释）这样重录，10 个记录族逐字未变 |
+| 2026-12-05 | 运行时 metadata 记录的标题带类型描述符的位置；渲染排序加次序键 | 两个文件里各有一个同名私有类型 `PrivateDoppelganger`，只用类型名作标题会撞，覆盖文件按标题替换时分不清；标题相同的记录再按全文排序，保证顺序确定 |
+| 2026-12-05 | 记录 Swift 6.4 的覆盖 | 用本机 Xcode 27.2 现编的 fixture，3 个记录族共 35 条记录与基准不同（`nonisolated(nonsending)` 函数类型的新写法、相同代码折叠后同址符号的选择），写进 `.swift-6.4.txt`；6.3 的旧 fixture 与 6.4 的现编 fixture 各验一遍都通过 |
+| 2026-12-05 | 快照对不上时留下读到的文本，CI 失败时上传 | 两台 Mac 都已没有 CI 的工具链，本机录制只会写 6.4 的覆盖；不分工具链的变化要进基准，就从 CI 失败时上传的 `abi-model-snapshot-actual-*` 产物取。`<族>.swift-<版本>.actual.txt` 不进 git |
+| 2026-12-05 | 其余第 4 步细节 | `MachOImageName` 不加 `SymbolTestsHelper`：`ExclusiveImageAccess(.SymbolTestsHelper)` 会因文件名与镜像名同名而歧义；`.build/latest` 链到最近一次用到的构建，供手动跑 CLI；公开 README 与 `OpaqueReturnTypeResolution.md` 里手动编 fixture 的说明一并改掉；CI 名单加 `SymbolTestsFixtureBuildTests` |
+| 2026-12-05 | 第 4 步完成，验证结果 | 全量测试（跳过 IntegrationTests）剩下的失败，与 `next` 用 Xcode 27.2 编当前源码的 fixture 跑同一批套件的失败逐个相同（工具链所致，见后续项）；CI 用的 Xcode 26.6 本机没有，基准工具链上的全量要看 CI |

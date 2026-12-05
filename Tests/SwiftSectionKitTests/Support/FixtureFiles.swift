@@ -1,5 +1,6 @@
 import Foundation
 import MachO
+import SwiftSectionFixtureSupport
 
 /// Paths the request tests hand to `MachOSource` / `SnapshotSource`, which take
 /// paths rather than loaded images.
@@ -10,11 +11,9 @@ enum FixtureFiles {
         .deletingLastPathComponent() // Tests
         .deletingLastPathComponent() // package root
 
-    /// The SymbolTestsCore fixture framework binary (thin arm64). A gitignored
-    /// per-machine build product; see FixtureTestingAndContinuousIntegration.md.
-    static let symbolTestsCore = packageRoot
-        .appendingPathComponent("Tests/Projects/SymbolTests/DerivedData/SymbolTests/Build/Products/Release/SymbolTestsCore.framework/Versions/A/SymbolTestsCore")
-        .path
+    /// The SymbolTestsCore fixture framework binary (thin arm64), built at
+    /// test time; see FixtureTestingAndContinuousIntegration.md.
+    static let symbolTestsCore = MachOFileName.SymbolTestsCore.path
 
     /// A fresh directory for one test's files.
     static func makeTemporaryDirectory() throws -> URL {

@@ -1,0 +1,79 @@
+CaptureDescriptor @ __swift5_capture[16]
+  offset: __swift5_capture[16]
+  layout.numberOfCaptureTypes: 1
+  layout.numberOfMetadataSources: 0
+  layout.numberOfBindings: 0
+  actualSize: 16
+  captureTypeRecordsOffset: __swift5_capture[16] + 0xc
+  metadataSourceRecordsOffset: __swift5_capture[17]
+  CaptureTypeRecord @ __swift5_capture[16] + 0xc
+    offset: __swift5_capture[16] + 0xc
+    mangledTypeName:
+      MangledName
+        elements: ["BASi", [0x2, "symbol _$ss5ErrorMp"], "_pIeNgHgILrzo_"]
+        isEmpty: false
+        rawString: "BASi\u{2}_pIeNgHgILrzo_"
+        symbolString: "_$sBASi\u{2}_pIeNgHgILrzo_"
+        typeString: "BASi\u{2}_pIeNgHgILrzo_"
+        descriptionLineCount: 5
+        resolvesAgainAtItsStart: true
+
+CaptureDescriptor @ __swift5_capture[17]
+  offset: __swift5_capture[17]
+  layout.numberOfCaptureTypes: 1
+  layout.numberOfMetadataSources: 0
+  layout.numberOfBindings: 0
+  actualSize: 16
+  captureTypeRecordsOffset: __swift5_capture[17] + 0xc
+  metadataSourceRecordsOffset: __swift5_capture[18]
+  CaptureTypeRecord @ __swift5_capture[17] + 0xc
+    offset: __swift5_capture[17] + 0xc
+    mangledTypeName:
+      MangledName
+        elements: ["BASi", [0x2, "symbol _$ss5ErrorMp"], "_pIeNgHgILdzo_"]
+        isEmpty: false
+        rawString: "BASi\u{2}_pIeNgHgILdzo_"
+        symbolString: "_$sBASi\u{2}_pIeNgHgILdzo_"
+        typeString: "BASi\u{2}_pIeNgHgILdzo_"
+        descriptionLineCount: 5
+        resolvesAgainAtItsStart: true
+
+CaptureDescriptor @ __swift5_capture[18]
+  offset: __swift5_capture[18]
+  layout.numberOfCaptureTypes: 1
+  layout.numberOfMetadataSources: 0
+  layout.numberOfBindings: 0
+  actualSize: 16
+  captureTypeRecordsOffset: __swift5_capture[18] + 0xc
+  metadataSourceRecordsOffset: __swift5_capture[19]
+  CaptureTypeRecord @ __swift5_capture[18] + 0xc
+    offset: __swift5_capture[18] + 0xc
+    mangledTypeName:
+      MangledName
+        elements: ["BASSIeNgHgILr_"]
+        isEmpty: false
+        rawString: "BASSIeNgHgILr_"
+        symbolString: "_$sBASSIeNgHgILr_"
+        typeString: "BASSIeNgHgILr_"
+        descriptionLineCount: 3
+        resolvesAgainAtItsStart: true
+
+CaptureDescriptor @ __swift5_capture[19]
+  offset: __swift5_capture[19]
+  layout.numberOfCaptureTypes: 1
+  layout.numberOfMetadataSources: 0
+  layout.numberOfBindings: 0
+  actualSize: 16
+  captureTypeRecordsOffset: __swift5_capture[19] + 0xc
+  metadataSourceRecordsOffset: __swift5_capture[20]
+  CaptureTypeRecord @ __swift5_capture[19] + 0xc
+    offset: __swift5_capture[19] + 0xc
+    mangledTypeName:
+      MangledName
+        elements: ["BASSIeNgHgILo_"]
+        isEmpty: false
+        rawString: "BASSIeNgHgILo_"
+        symbolString: "_$sBASSIeNgHgILo_"
+        typeString: "BASSIeNgHgILo_"
+        descriptionLineCount: 3
+        resolvesAgainAtItsStart: true

@@ -865,20 +865,9 @@ then `claude plugin update swift-section@machoswiftsection` for Claude Code,
 
 ## Running Tests
 
-The snapshot and baseline tests rely on a fixture framework (`SymbolTestsCore`) built from an Xcode project in `Tests/Projects/SymbolTests/`. The framework binary is not checked in — build it once after cloning, and again whenever the fixture's sources change:
+The snapshot tests read a fixture framework (`SymbolTestsCore`) compiled from the sources in `Tests/Projects/SymbolTests/`. Nothing needs building by hand: the first test that reads it compiles it with the toolchain running the tests and caches it under `Tests/Projects/SymbolTests/.build/` (or wherever `SYMBOL_TESTS_FIXTURE_CACHE` points), again whenever a fixture source or the toolchain changes. The last build is linked at `Tests/Projects/SymbolTests/.build/latest/`, for running `swift-section` on it by hand.
 
-```bash
-xcodebuild -project Tests/Projects/SymbolTests/SymbolTests.xcodeproj \
-    -scheme SymbolTestsCore -configuration Release \
-    -destination 'generic/platform=macOS' \
-    -derivedDataPath Tests/Projects/SymbolTests/DerivedData/SymbolTests \
-    CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO \
-    build
-```
-
-Build it ad-hoc signed, as above and as CI does. The ABI baselines pin absolute implementation offsets, and an unsigned build (`CODE_SIGNING_ALLOWED=NO`) shifts every one of them, turning several suites red with no code change.
-
-Then run the tests, skipping `IntegrationTests` — a manual-inspection target that prints results without asserting anything:
+Run the tests, skipping `IntegrationTests` — a manual-inspection target that prints results without asserting anything:
 
 ```bash
 swift test --skip IntegrationTests

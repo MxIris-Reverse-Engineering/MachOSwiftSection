@@ -10,9 +10,9 @@
 
 1. **快照层**（2026-03）：`SwiftDumpTests` / `SwiftInterfaceTests` 对 fixture 输出做逐字节快照；
 2. **集成/E2E 层**（2026-04）：对解析出的 `TypeDefinition` 模型与 `SwiftInterfaceBuilder` 输出做结构化断言；
-3. **ABI 覆盖层**（2026-05）：`MachOSwiftSectionTests/Fixtures/` 对 `Models/` 每个 public 方法做跨 reader 一致性 + baseline 字面量断言，配覆盖不变量守护。
+3. **ABI 覆盖层**（2026-05 起是每个类型一个基线套件，2026-12 改为遍历快照）：`ABIModelSnapshotTests` 把 fixture 里 ABI 层读得到的每条记录写成文本快照，两种读取方式互相比对；`ABIModelCoverageTests` 保证 `Models/` 的每个公开成员都被遍历器读到、被手写套件声明，或在白名单里写明原因。
 
-三层共用同一个 fixture：`Tests/Projects/SymbolTests` 编出的 `SymbolTestsCore.framework`。
+三层共用同一个 fixture：`Tests/Projects/SymbolTests` 下的源码编出的 `SymbolTestsCore.framework`（嵌着 `SymbolTestsHelper.framework`），2026-12 起由测试在运行时现编。
 
 ## 为什么 fixture 只用 SymbolTestsCore
 
@@ -22,30 +22,29 @@ CI 上可复现性是唯一判据：
 |---|---|---|
 | 系统 dyld cache | 否——随每个 macOS 补丁变 | macOS 版本、cache 布局、框架更新 |
 | Xcode 自带框架 | 否——随每个 Xcode 发布变 | Xcode / swiftlang 版本 |
-| `SymbolTestsCore`（检入源码编译） | **是**——pinned 源码 + pinned Xcode | 仅 pinned 工具链版本 |
+| `SymbolTestsCore`（检入源码编译） | **是**——检入的源码 + 跑测试的那个工具链 | 仅工具链版本（差异按记录记进工具链覆盖文件） |
 
 坍缩到单一确定性来源后：快照直接进 git、无外部 fixtures 包、无自动重录 workflow，快照 diff 就是「本库对某 Swift 构造发出的元数据变了」的直接信号。系统 cache / Xcode 框架的旧快照套件在快照层落地时删除，那些二进制仅供本地手动探查。
 
-## 路径锚定——fixture 二进制怎么被找到（易踩坑）
+## fixture 怎么编、怎么找（2026-12 起测试时现编）
 
-`MachOFileName.SymbolTestsCore` 存的是相对路径
-`../../../Tests/Projects/SymbolTests/DerivedData/...`，**不是**对 CWD 解析，而是对
-`Sources/TestSupport/SwiftSectionFixtureSupport/MachOFileName+SymbolTests.swift` 的 `#filePath` 解析——`../../../` 爬回仓库根再下行。
-`MachOFileName` 本身自 2026-11-21 起是 MachOKitExtensions 的类型（`MachOFixtureSupport`），它不知道别的包的源码在哪，
-所以锚点由本包在 extension 里传进去（`MachOFileName(path:relativeTo:)`）。
-而构建端 `xcodebuild -derivedDataPath Tests/Projects/SymbolTests/DerivedData` 是对
-`xcodebuild` 自己的 CWD 解析。两者对齐**当且仅当**构建从仓库根发起——任何从子目录跑
-`xcodebuild` 的 CI 步骤都会悄悄打破对齐。CI 还遇到过第三种形态：runner 上 `xcodebuild`
-把产物放在 `DerivedData/Build/Products/...`（本地是 `DerivedData/SymbolTests/Build/Products/...`），
-workflow 里的 "Normalize SymbolTestsCore fixture path" 步骤用符号链接补齐。
+`SymbolTestsFixtureBuild`（`Sources/TestSupport/SwiftSectionFixtureSupport/SymbolTestsFixtureBuild.swift`）在第一个读 fixture 的测试里用 `xcrun swiftc` 先编 `SymbolTestsHelper`、再编链接它的 `SymbolTestsCore`，拼成与原来 Xcode 产物相同的 framework 布局：Core 的 `Versions/A/Frameworks/` 里嵌着 Helper，install name 都是 `@rpath/<P>.framework/Versions/A/<P>`，Core 带 `@loader_path/Frameworks` 的 rpath，所以 dlopen Core 时 dyld 找到的是嵌入的那份 Helper；另在旁边放一份顶层的 Helper，供直接读 Helper 文件的测试用。编译参数照搬原 Xcode 工程的构建日志：`-O`、整模块、library evolution、Swift 5 模式加 `SWIFT_APPROACHABLE_CONCURRENCY` 展开的六个 upcoming feature、macOS 26、`-g`。`-g` 不能去：它带来的 STABS 条目决定 dump 快照里成员的顺序。
 
-本地一键构建入口是 `Scripts/build-test-fixtures.sh`。
+产物按「两个源码目录的全部文件内容 + 编译参数 + `xcrun swiftc --version` + SDK 版本」的 SHA-256 缓存，默认在 `Tests/Projects/SymbolTests/.build/<key>/`（不进 git），环境变量 `SYMBOL_TESTS_FIXTURE_CACHE` 可以改到别处，agent 用它把产物放进自己的构建目录。源码一改、换一个工具链，键就变，下次读 fixture 时自动重编；所以过去「fixture 过期」「新 worktree 里没有 fixture」「编译设置和生成基线时不同」三种漂移都不再存在。一次构建先拿进程内锁，再对 `<key>.lock` 取 `flock`，编到 `<key>.partial-<pid>-<uuid>` 后整目录改名；拿到锁后先看别的进程是否已经编好，所以并行的测试进程与 exit test 的子进程都复用同一份。编不过时编译器输出写进 `<key>.failure.log`，`FixtureLoadError` 把它带出来。在 Ultra 上用 Swift 6.4 编一次约 6 秒。
+
+**编出来要和 Xcode 逐符号相同**，dump 快照才不变：同一地址上挂着多个符号（相同代码折叠）时，dump 写哪一个取决于符号顺序。两处必须照 Xcode 的做法：`-num-threads`（Xcode 传的是核数）让整模块优化按源文件拆成多个目标文件，函数合并（`…Tm`）与符号顺序都跟着这个拆分走，数值只决定并行度、不影响产物；源文件按**不区分大小写**的顺序传入（`Generics.swift` 在 `GenericValueParameters.swift` 之前），目标文件按这个顺序链接。2026-12-05 用 Xcode 27.2 编同一份源码对照：两处都对齐以后，符号表与 `nm -n` 的顺序完全一致，只差 Xcode 自动生成的 `_SymbolTestsCoreVersionNumber` / `_SymbolTestsCoreVersionString` 两个 C 符号。
+
+`MachOFileName.SymbolTestsCore` / `.SymbolTestsHelper` 都指向现编产物，任何测试都不该自己拼 fixture 的路径；手动跑 `swift-section` 时用 `Tests/Projects/SymbolTests/.build/latest/`，它链到最近一次用到的构建。
+
+**本机没有 CI 的工具链时**（2026-12 两台 Mac 都只有 Xcode 27.2）：在别的工具链上录快照，只会把与基准不同的记录写进那个工具链的覆盖文件，基准不动。所以一个不分工具链的变化——往 fixture 里加类型、改描述函数——在本机录完以后，新内容会落进 `.swift-6.4.txt`，CI 上的基准比对就红。办法是用 CI 的产物：快照对不上时，测试把读到的文本留在快照旁边的 `<族>.swift-<版本>.actual.txt`（不进 git），CI 失败时作为 `abi-model-snapshot-actual-*` 产物上传；拿它替换基准，再在本机录一遍，覆盖文件就缩回只剩工具链特有的记录。另一个办法是手里有一份基准工具链编的 fixture 时，把它放在 `SYMBOL_TESTS_FIXTURE_CACHE` 指向的目录下当前键名的子目录里，`compiler-version.txt` 写 `6.3`：现编器以这个文件为准报告编译器版本，录制就写进基准。2026-12-05 改运行时 metadata 的标题时就是这样，用 8 月 27 日 Xcode 26.6 编的那份 fixture（之后 fixture 源码只改过注释）重录了基准。
+
+在此之前（2026-03 至 2026-12）fixture 由 `Tests/Projects/SymbolTests/SymbolTests.xcodeproj` 编进不进 git 的 `DerivedData`，路径相对 `#filePath` 锚定、和 `xcodebuild` 的 CWD 对齐才找得到，CI 另有补符号链接的步骤；那套机制随 Xcode 工程一起删除，经过见提案 [draft-fixture-walk-snapshots](../Evolutions/draft-fixture-walk-snapshots.md)。
 
 ## Fixture 源码约定
 
 - 每个 `.swift` 文件 = 一个语言/ABI 特性类目，以 `public enum <文件名> { … }` 做命名空间，
   内部全 `public`（保证 descriptor 落进二进制）。快照测试按「根命名空间 == 文件名」过滤归属。
-- 项目用 `PBXFileSystemSynchronizedRootGroup`——新文件放进目录即入编译，无需改 `project.pbxproj`。
+- 现编器编目录里的全部 `.swift` 文件——新文件放进目录即入编译。
 - 偏差与边界（约定的例外要么改写成约定、要么在此登记）：
   - `AsyncSequence.swift` / `Codable.swift` / `StringInterpolation.swift` 的 enum 名与文件名不同
     （`AsyncSequenceTests` / `CodableTests` / `StringInterpolations`），为避开 stdlib 同名类型；
@@ -106,64 +105,27 @@ ObjC class wrapper、canonical specialized metadata、foreign types、value gene
 同批为 attribute 推断加了专用 fixture 类型（`PropertyWrapperStruct` / `ResultBuilderStruct` /
 `DynamicMemberLookupStruct` / `DynamicCallableStruct` / `ObjCAttributeClass`）。
 
-## ABI 覆盖层（2026-05-03 设计 + 2026-05-05 收紧）
+## ABI 覆盖层：遍历快照（2026-12 起）
 
-### 四支柱架构
+`ABIRecordWalker`（`Sources/TestSupport/SwiftSectionFixtureSupport/ABIRecordWalk/`）按记录族把 fixture 里 ABI 层读得到的**全部**记录读成 `ABIRecord`：每个记录族从 `machO.swift` 的一个全镜像列表出发（上下文描述符、协议、遵循、关联类型、builtin 类型、字段描述符、捕获描述符、多 payload 枚举、可访问函数），只能经符号找到的记录（`…MV` 属性描述符、`…Tu` async 函数指针）单列一族，运行时 metadata 一族经 fixture 类型的 metadata accessor 读镜像。每个 ABI 模型类型一个 `describe…(_:)`，把这个类型的每个公开成员读成一个字段；抛错的成员记成 `<error: …>`，遍历照常往下走，所以「某种读法开始抛错」表现为快照差异，而不是整族中断。
 
-```
-fixture.framework (SymbolTestsCore)
-    ├─[disk]──── MachOFile ──┐
-    ├─[dlopen]── MachOImage ─┼─→ 3 个 ReadingContext ─→ Fixtures/ 各 Suite
-    └─[ptr]───── InProcess ──┘        │
-                                      ├─→ ① 跨 reader 一致性 #expect
-                                      └─→ ② ABI baseline 字面量 #expect ←─ baseline-generator 生成
-                          MachOSwiftSectionCoverageInvariantTests 守护（源码静态扫描 vs 注册名单）
-```
+`ABIModelSnapshotTests` 对每个记录族：文件与镜像两种读取器各遍历一次，渲染后要求逐字相同，再与 `Tests/MachOSwiftSectionTests/ABIModelSnapshots/__Snapshots__/ABIModelSnapshotTests/<族>.txt` 比对。运行时 metadata 只能由镜像读取，测试里遍历两次、要求两次相同，挡住会变的值。
 
-关键设计决策：
+**位置写成符号**：快照里不出现裸的十六进制位置。`FixturePositionSymbolizer` 把一个位置写成包含它的那条记录的符号加偏移（`_$s15SymbolTestsCore7StructsO10StructTestVMn + 0x1c`）；所在段的记录没有自己的符号（`__swift5_capture`、`__swift5_acfuncs`、`__swift5_types` 等）时写成「段名[第几条] + 偏移」，记录起点由遍历器边读边记。旧基线的 195 处红全是位置，改写法以后换编译器、往 fixture 里加类型，都只影响真正变了的记录。值的种类也按旧约定分开：计数、大小用十进制（`.signed` / `.unsigned`），flag 字与原始值用十六进制（`.bits`）；`layout` 经 `Mirror` 读出全部标量字段，相对指针与绝对指针字段跳过——它们指向哪里，由描述函数调模型的解析成员去读。
 
-- **generator 只走 MachOFile 单一路径生成 baseline**（单路径易审计）；MachOImage / InProcess 的
-  正确性由跨 reader 一致性独立验证，不依赖 baseline——两道防线互为兜底（三家同错一个 bug 时
-  baseline 字面量兜住；generator 自身出错时一致性断言兜住）。
-- **数值进制约定**：offset / size / flags 用 hex（便于和反汇编工具对照），count / index 用十进制。
-- **重载合并**：同名方法的 `(in: MachO)` / `(in: Context)` / `()` InProcess 三家重载共享一个
-  `MethodKey`，在单个 `@Test` 内一并验证；覆盖守护按 `(typeName, memberName)` 比对不区分重载。
-- baseline 头部记录 toolchain 版本 + 生成日期；`--suite <Name>` 支持局部重生成以缩小 review 面。
+**工具链覆盖**：基准快照在 CI 的工具链（Xcode 26.6，Swift 6.3）上录。另一个工具链确实编出了不同的元数据时，只为那几条记录写一份 `<族>.swift-<主>.<次>.txt`：比对前按记录标题用它替换基准里的同名记录，正文只有 `  <absent>` 的表示这个工具链上没有这条记录。在非基准工具链上设 `SNAPSHOT_TESTING_RECORD=all`，只会写出与基准不同的记录。实测 Xcode 27.2 与 26.6 编出的 fixture 除位置外完全相同，所以目前没有覆盖文件。
 
-### 套件头由 `@FixtureSuite` 生成（2026-11-20）
+**录制**：快照比对是自己实现的（工具链覆盖要按记录替换，swift-snapshot-testing 只能整文件比），但沿用它的变量：`SNAPSHOT_TESTING_RECORD=all` 全部重录，否则只补录缺失的。录完必须人工 review diff，再不带变量跑一遍。
 
-夹具套件开头原本要手抄三样东西：遵循 `FixtureSuite`、`static let testedTypeName = "X"`、返回
-`XBaseline.registeredTestMethodNames` 的 `registeredTestMethodNames`。171 个套件里 170 个照这个形状写，
-被测类型名抄错一个字母，覆盖率守护就静默地对不上源码里的类型。现在由 attached 宏 `@FixtureSuite`
-（声明在 `SwiftSectionTestingSupport`，实现在只给测试用的宏 target `SwiftSectionTestingMacros`）生成：
-被测类型名默认取类名去掉 `Tests`，baseline 默认取同一个词干加 `Baseline`，不同时用字面量写明
-（`OpaqueTypeFixtureTests`、`EnumFunctionsTests`、`TupleTypeMetadataElementTests`、`GenericContextTests`、
-`GenericRequirementContentTests` 五处）。`SuiteBehaviorScanner` 按源码读被测类型名，所以同时认宏的参数与
-类名词干。`CoroFunctionPointerTests` 自己编夹具、没有 baseline，注册名单是字面量，保持手写。
-提案：[0100-fixture-suite-macro](../Evolutions/0100-fixture-suite-macro.md)。
+**覆盖检查**（`ABIModelCoverageTests`）：期望集合仍由 `PublicMemberScanner` 扫 `Models/` 得出（重载按 `MethodKey` 合并）；「已覆盖」是两个来源的并集——`WalkerCoverageScanner` 读遍历器源码，收集每个 `describe…(_ value: T)` 函数体里在参数上读到的成员（`value.member`、`T.staticMember`、`T(label:)`、`value[…]`），以及手写套件经 `HandWrittenCoverage` 用字面量声明的成员（扫描器核对每个声明的成员确实在那个文件里被读到）。期望减去白名单、减去已覆盖，必须为空。遍历器读一个已不存在的成员时编译就失败，所以只对手写声明再查一遍「名字是否仍存在」。白名单 `CoverageAllowlistEntries` 的条目现在只表示「没有任何测试能覆盖它」，仍带 `SentinelReason`。
 
-### 信任危机与 sentinel 收紧（2026-05-05）
+**留下来的手写测试**：运行时才有、fixture 产生不了的 metadata（tuple、function、existential、metatype 等 16 个类型）仍是手写套件，遵循 `HandWrittenCoverage`；`CoroFunctionPointerTests` 自己编夹具，同样手写。快照表达不了的关系——记录的大小、实现地址等于实现偏移、从合成 raw value 解码 flag、名字与 kind 的谓词——按主题放在 `Tests/MachOSwiftSectionTests/Semantics/`；进程内（指针形式的 `InProcessContext`）读取与文件读取一致的几处检查也在那里，遍历器只比文件与镜像两种读法。
 
-原始落地被 review 发现**系统性失真**：157 个 suite 里 88 个（56%）从不调用
-`acrossAllReaders`/`acrossAllContexts`，687 个声明覆盖的方法里 277 个（40%）只是挂在
-baseline 字符串集合里的 sentinel——`registeredTestMethodNames` 是手工名单，
-「registered == expected」的不变量对这些 suite 是空挡。原设计要求「没有合适样本就进
-allowlist 并填 reason」，实施时被偷换成永远通过的 sentinel 测试，绕开了 reason 强制。
+### 来历：2026-05 的四支柱与它为什么被换掉
 
-修复沿三条路径（机制细节现录于 AGENTS.md）：
+2026-05-03 落地的 ABI 覆盖层是「四支柱」：每个模型类型一个手写的 SwiftSyntax 生成器（`baseline-generator` 可执行 target，`regen-baselines` 插件驱动）只走 MachOFile 读 fixture，把值写成 `__Baseline__/<Type>Baseline.swift` 字面量；每个类型一个 `@FixtureSuite` 套件跨读取器比对、再与字面量比；`BaselineFixturePicker` 给两边挑同一批样本；`MachOSwiftSectionCoverageInvariantTests` 拿生成器里手写的注册名单对照公开成员，`SuiteBehaviorScanner` 按测试函数体里的调用痕迹判定行为。2026-05-05 review 发现 157 个套件里 88 个从不跨读取器读、687 个「已覆盖」方法里 277 个只是挂在名单里的 sentinel，于是把 sentinel 类型化（`SentinelReason`）、加了 liarSentinel / unmarkedSentinel 两道检查、扩 fixture、把运行时 metadata 改为进程内真测；2026-11-20 又用 `@FixtureSuite` 宏生成套件头（提案 [0100](../Evolutions/0100-fixture-suite-macro.md)）。
 
-- **A — sentinel 一等公民化**：`SentinelReason` 类型化三档（`runtimeOnly` / `needsFixtureExtension`
-  / `pureDataUtility`），`SuiteBehaviorScanner` 用 SwiftSyntax 按 `@Test` 函数体内的调用痕迹判定
-  实际行为，新增两段不变量——**liarSentinel**（标了 sentinel 但实际在真测 → 标签过期）与
-  **unmarkedSentinel**（行为是 sentinel 但没登记 → 堵住 silent sentinel）。行为事实最难撒谎，
-  故选全自动扫描而非手工 marker。
-- **B — 扩 fixture 消化 `needsFixtureExtension`**：每种缺失的 metadata 形态一个新 fixture 文件
-  一个 commit（重编 fixture 会引发整片 baseline 漂移，故批间先做 baseline 对齐 commit）。
-- **C — runtime-only 转 InProcess 真测**：运行时现场分配的 metadata（metatype / tuple / function /
-  existential …）在其他 reader 上拿不到数据，强求跨 reader 是另一种 sentinel——所以走
-  `usingInProcessOnly` 单 reader + baseline 字面量。样本来源分流：stdlib 类型直接
-  `unsafeBitCast(T.self, …)`，fixture nominal 类型取其 metadata 指针，header/bounds 类从既有
-  metadata 指针偏移读取。无法稳定构造的（`swift_allocBox` 产物等）保留 `runtimeOnly` 永久 sentinel。
+到 2026-12 它暴露出三个结构性问题：基线里的位置是固定数字，换编译器就整片变红（Xcode 27.2 编的 fixture 上 195 处，全是位置，约 1,000 个非位置值一个没错），本机全量从此带着已知红；基线由库自己读出、只能发现「变了」；生成器、基线、套件三件套约 3.2 万行，加一个公开方法要走六步，170 个套件里还有 42 个只为满足覆盖检查而存在。动 fixture 又要重生成全部基线，新测试于是纷纷改用现编的小 fixture。遍历快照把这三处一起解决，经过与取舍见提案 [draft-fixture-walk-snapshots](../Evolutions/draft-fixture-walk-snapshots.md)。
 
 ## CI（2026-04-18 设计 + 落地反馈）
 
@@ -183,6 +145,8 @@ allowlist 并填 reason」，实施时被偷换成永远通过的 sentinel 测�
 | Xcode 26.2（Swift 6.2.3）发出的 `.swiftinterface` 含 `nonisolated(nonsending)` 后自己拒绝验证（编译器 bug） | 跳到 Xcode 26.4（Swift 6.3 修复）——这就是当年 pin 26.4 而非需求档案里 26.2 的原因 |
 | 远端依赖 pin 版本缺新 API | 升 `Package.swift` pin |
 | runner 上 fixture 产物路径与本地布局不同 | "Normalize SymbolTestsCore fixture path" 符号链接步骤 |
+
+- **2026-12 起 CI 不再单独编 fixture**：测试自己用 runner 上的工具链现编（3 核 runner 上多花十几秒），构建、缓存、补符号链接与失败时上传 xcodebuild 日志的四个步骤一起删除；上表的证书、`ARCHS` 与产物路径三行随之成为历史。快照测试 `ABIModelSnapshotTests` 与覆盖检查 `ABIModelCoverageTests` 进入 CI 名单，成为合并闸门——它们不再随编译器版本漂移。
 
 - **无自动重录 workflow**：快照漂移永远由开发者本地重录、人工 review 后与触发变更同 PR 提交。
   重录要删掉旧的快照文件再跑，让 `record: .missing` 补写：两个快照套件都带 suite trait

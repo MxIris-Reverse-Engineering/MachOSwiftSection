@@ -1,0 +1,121 @@
+MetadataAccessorFunction @ _$s15SymbolTestsCore6ActorsO25GlobalActorAnnotatedClassCMn "Actors.GlobalActorAnnotatedClass"
+  descriptor: _$s15SymbolTestsCore6ActorsO25GlobalActorAnnotatedClassCMn
+  answersTheSameMetadataAgain: true
+  MetadataResponse
+    state: "complete"
+    value: _$s15SymbolTestsCore6ActorsO25GlobalActorAnnotatedClassCN
+    MetadataWrapper
+      case: "class"
+      anyMetadata.offset: _$s15SymbolTestsCore6ActorsO25GlobalActorAnnotatedClassCN
+      anyMetadata.kind: "class"
+      valueWitnessTable: "outside the fixture image"
+      resolvedAgain: "class"
+      ClassMetadataObjCInterop
+        offset: _$s15SymbolTestsCore6ActorsO25GlobalActorAnnotatedClassCN
+        runtimeName: "_TtCO15SymbolTestsCore6Actors25GlobalActorAnnotatedClass"
+        descriptorOffset: 64
+        layout.kind: _$s15SymbolTestsCore6ActorsO25GlobalActorAnnotatedClassCMm
+        layout.superclass: "outside the fixture image"
+        layout.data.swiftBits: 0x2
+        layout.flags: 0x2
+        layout.instanceAddressPoint: 0
+        layout.instanceSize: 24
+        layout.instanceAlignmentMask: 7
+        layout.reserved: 0
+        layout.classSize: 152
+        layout.classAddressPoint: 24
+        layout.descriptor: _$s15SymbolTestsCore6ActorsO25GlobalActorAnnotatedClassCMn
+        layout.iVarDestroyer: nil
+        AnyClassMetadataObjCInteropProtocol
+          isPureObjC: false
+          isTypeMetadata: true
+          asFinalClassMetadata.offset: _$s15SymbolTestsCore6ActorsO25GlobalActorAnnotatedClassCN
+          Superclass
+            offset: "outside the fixture image"
+            runtimeName: "_TtCs12_SwiftObject"
+            isTypeMetadata: false
+            descriptor: nil
+        FinalClassMetadataProtocol
+          descriptor: _$s15SymbolTestsCore6ActorsO25GlobalActorAnnotatedClassCMn
+          fieldOffsets: [16]
+        AnyClassMetadataObjCInterop
+          offset: _$s15SymbolTestsCore6ActorsO25GlobalActorAnnotatedClassCN
+          layout.kind: _$s15SymbolTestsCore6ActorsO25GlobalActorAnnotatedClassCMm
+          layout.superclass: "outside the fixture image"
+          layout.data.swiftBits: 0x2
+        ClassMetadata
+          offset: _$s15SymbolTestsCore6ActorsO25GlobalActorAnnotatedClassCN
+          descriptorOffset: 40
+          layout.kind: _$s15SymbolTestsCore6ActorsO25GlobalActorAnnotatedClassCMm
+          layout.superclass: "outside the fixture image"
+          AnyClassMetadataProtocol
+            asFinalClassMetadata.offset: _$s15SymbolTestsCore6ActorsO25GlobalActorAnnotatedClassCN
+        AnyClassMetadata
+          offset: _$s15SymbolTestsCore6ActorsO25GlobalActorAnnotatedClassCN
+          layout.kind: _$s15SymbolTestsCore6ActorsO25GlobalActorAnnotatedClassCMm
+          layout.superclass: "outside the fixture image"
+          AnyClassMetadataProtocol
+            asFinalClassMetadata.offset: _$s15SymbolTestsCore6ActorsO25GlobalActorAnnotatedClassCN
+        HeapMetadataHeader
+          offset: _$s15SymbolTestsCore6ActorsO25GlobalActorAnnotatedClassCMf
+          layout.layoutString: nil
+          layout.destroy: _$s15SymbolTestsCore6ActorsO25GlobalActorAnnotatedClassCfD
+          layout.valueWitnesses: "outside the fixture image"
+        HeapMetadataHeaderPrefix
+          offset: _$s15SymbolTestsCore6ActorsO25GlobalActorAnnotatedClassCMf + 0x8
+          layout.destroy: _$s15SymbolTestsCore6ActorsO25GlobalActorAnnotatedClassCfD
+        MetadataProtocol
+          kind: "class"
+          isAnyExistentialType: false
+          asMetadataWrapper: "class"
+          typeContextDescriptorWrapper: _$s15SymbolTestsCore6ActorsO25GlobalActorAnnotatedClassCMn
+          typeLayout: "TypeLayout(size: 8, stride: 8, alignment: 8, extraInhabitantCount: 2147483647, isPOD: false, isInlineStorage: true, isBitwiseTakable: true, isBitwiseBorrowable: true, isCopyable: true, hasEnumWitnesses: false, isIncomplete: false)"
+          Metadata
+            offset: _$s15SymbolTestsCore6ActorsO25GlobalActorAnnotatedClassCN
+            layout.kind: "class"
+          FullMetadata
+            offset: _$s15SymbolTestsCore6ActorsO25GlobalActorAnnotatedClassCMf
+            layout.header.valueWitnesses: "outside the fixture image"
+            layout.metadata.kind: "class"
+          ValueWitnessTable
+            offset: "outside the fixture image"
+            layout.initializeBufferWithCopyOfBuffer: "outside the fixture image"
+            layout.destroy: "outside the fixture image"
+            layout.initializeWithCopy: "outside the fixture image"
+            layout.assignWithCopy: "outside the fixture image"
+            layout.initializeWithTake: "outside the fixture image"
+            layout.assignWithTake: "outside the fixture image"
+            layout.getEnumTagSinglePayload: "outside the fixture image"
+            layout.storeEnumTagSinglePayload: "outside the fixture image"
+            layout.size: 8
+            layout.stride: 8
+            layout.numExtraInhabitants: 2147483647
+            ValueWitnessFlags
+              rawValue: 0x10007
+              alignmentMask: 7
+              alignment: 8
+              isPOD: false
+              isInlineStorage: true
+              isBitwiseTakable: true
+              isBitwiseBorrowable: true
+              isCopyable: true
+              isAddressableForDependencies: false
+              hasEnumWitnesses: false
+              isIncomplete: false
+              contains: ["isNonPOD"]
+              alignmentMaskFromTheStaticMask: 7
+              extraInhabitantLimit: 2147483647
+              rebuiltFromItsRawValue: true
+            TypeLayout
+              size: 8
+              stride: 8
+              flags: 0x10007
+              extraInhabitantCount: 2147483647
+              alignment: 8
+              description: "TypeLayout(size: 8, stride: 8, alignment: 8, extraInhabitantCount: 2147483647)"
+              debugDescription: "TypeLayout(size: 8, stride: 8, alignment: 8, extraInhabitantCount: 2147483647, isPOD: false, isInlineStorage: true, isBitwiseTakable: true, isBitwiseBorrowable: true, isCopyable: true, hasEnumWitnesses: false, isIncomplete: false)"
+          MetadataProtocol.createIn
+            kind: "class"
+            asMetatypeIsTheSameType: true
+            createInMachO: _$s15SymbolTestsCore6ActorsO25GlobalActorAnnotatedClassCN
+            createInProcessReadsTheSameMetadata: true

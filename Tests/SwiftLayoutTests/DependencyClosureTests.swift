@@ -19,17 +19,10 @@ import MachODependencies
 /// touches the image, not only the ones asserting on its caches.
 @Suite(ExclusiveImageAccess(.SymbolTestsHelper))
 final class DependencyClosureTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
-    /// On-disk path of the helper framework binary, derived from this file's
-    /// location: a `MachOFile`'s `imagePath` is its install name
-    /// (`@rpath/…`), so the explicit search path cannot come from the root.
-    private static let symbolTestsHelperOnDiskPath: String = {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent() // Tests/MachODependenciesTests
-            .deletingLastPathComponent() // Tests
-            .deletingLastPathComponent() // repository root
-            .appendingPathComponent("Tests/Projects/SymbolTests/DerivedData/SymbolTests/Build/Products/Release/SymbolTestsHelper.framework/Versions/A/SymbolTestsHelper")
-            .standardizedFileURL.path
-    }()
+    /// On-disk path of the helper framework binary: a `MachOFile`'s
+    /// `imagePath` is its install name (`@rpath/…`), so the explicit search
+    /// path cannot come from the root.
+    private static let symbolTestsHelperOnDiskPath = MachOFileName.SymbolTestsHelper.url.standardizedFileURL.path
 
     private static let symbolTestsHelperLoadName = "@rpath/SymbolTestsHelper.framework/Versions/A/SymbolTestsHelper"
     private static let swiftCoreLoadName = "/usr/lib/swift/libswiftCore.dylib"

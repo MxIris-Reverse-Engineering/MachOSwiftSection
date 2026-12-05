@@ -34,20 +34,12 @@ import SwiftSectionFixtureSupport
 @Suite(ExclusiveImageAccess(.SymbolTestsHelper))
 final class DependencyClosureLayoutTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
 
-    /// The on-disk path to the `SymbolTestsHelper` framework binary, derived
-    /// from this test file's location (a sibling of `SymbolTestsCore` under the
-    /// fixture's DerivedData). A `MachOFile`'s `imagePath` is its install name
-    /// (`@rpath/…`), not a filesystem path, so the explicit search path must be
-    /// computed here rather than from the loaded root.
-    private static let symbolTestsHelperOnDiskPath: String = {
-        let repositoryRoot = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent() // Tests/SwiftLayoutTests
-            .deletingLastPathComponent() // Tests
-            .deletingLastPathComponent() // repository root
-        return repositoryRoot
-            .appendingPathComponent("Tests/Projects/SymbolTests/DerivedData/SymbolTests/Build/Products/Release/SymbolTestsHelper.framework/Versions/A/SymbolTestsHelper")
-            .standardizedFileURL.path
-    }()
+    /// The on-disk path to the `SymbolTestsHelper` framework binary (a
+    /// sibling of `SymbolTestsCore` in the fixture build). A `MachOFile`'s
+    /// `imagePath` is its install name (`@rpath/…`), not a filesystem path, so
+    /// the explicit search path must be named here rather than from the
+    /// loaded root.
+    private static let symbolTestsHelperOnDiskPath = MachOFileName.SymbolTestsHelper.url.standardizedFileURL.path
 
     private static let distributedActorTestName = "SymbolTestsCore.DistributedActors.DistributedActorTest"
     private static let resilientChildName = "SymbolTestsCore.ResilientClassFixtures.ResilientChild"

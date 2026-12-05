@@ -81,8 +81,14 @@ package struct SymbolTestsFixtureBuild: Sendable {
     /// evolution, Swift 5 mode with the upcoming features of
     /// `SWIFT_APPROACHABLE_CONCURRENCY`, macOS 26, and `-g` — the STABS
     /// entries keep members in source order in the dump snapshots.
+    ///
+    /// `-num-threads` makes whole-module optimization emit one object per
+    /// source file, as Xcode does: function merging and symbol order follow
+    /// the per-file split, and the dump snapshots read which of several
+    /// symbols at one address comes first. The count only sets parallelism,
+    /// not the split, so any positive value builds the same binary.
     package static let compilerArguments: [String] = [
-        "-O", "-whole-module-optimization", "-enable-library-evolution", "-disable-cmo",
+        "-O", "-whole-module-optimization", "-num-threads", "8", "-enable-library-evolution", "-disable-cmo",
         "-swift-version", "5", "-target", "arm64-apple-macos26.0", "-g",
         "-enable-bare-slash-regex",
         "-enable-experimental-feature", "DebugDescriptionMacro",
@@ -143,7 +149,8 @@ package struct SymbolTestsFixtureBuild: Sendable {
 
         Self.inProcessLock.lock()
         defer { Self.inProcessLock.unlock() }
-        if Self.isComplete(directory) { return (products, false) }
+        defer { if Self.isComplete(directory) { linkLatest(to: directory) } }
+        if Self.isComplete(directory) { return (Self.reportingRecordedCompiler(of: products), false) }
 
         try FileManager.default.createDirectory(at: cacheRoot, withIntermediateDirectories: true)
         let lockDescriptor = open(cacheRoot.appendingPathComponent("\(key).lock").path, O_CREAT | O_RDWR, 0o644)
@@ -151,7 +158,7 @@ package struct SymbolTestsFixtureBuild: Sendable {
         defer { close(lockDescriptor) }
         flock(lockDescriptor, LOCK_EX)
         defer { flock(lockDescriptor, LOCK_UN) }
-        if Self.isComplete(directory) { return (products, false) }
+        if Self.isComplete(directory) { return (Self.reportingRecordedCompiler(of: products), false) }
 
         let scratch = cacheRoot.appendingPathComponent("\(key).partial-\(getpid())-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: scratch) }
@@ -228,6 +235,30 @@ package struct SymbolTestsFixtureBuild: Sendable {
         try FileManager.default.createSymbolicLink(atPath: framework.appendingPathComponent(moduleName).path, withDestinationPath: "Versions/Current/\(moduleName)")
     }
 
+    /// `<cache>/latest → <key>`: the build a person runs `swift-section` on
+    /// by hand. Replaced atomically; a reader that raced another toolchain's
+    /// build may find the other one there, which is all the link promises.
+    private func linkLatest(to directory: URL) {
+        let latest = cacheRoot.appendingPathComponent("latest")
+        let temporaryLink = cacheRoot.appendingPathComponent("latest.\(getpid()).\(UUID().uuidString)")
+        guard (try? FileManager.default.createSymbolicLink(atPath: temporaryLink.path, withDestinationPath: directory.lastPathComponent)) != nil else { return }
+        if rename(temporaryLink.path, latest.path) != 0 {
+            try? FileManager.default.removeItem(at: temporaryLink)
+        }
+    }
+
+    /// The products of a build already on disk, reporting the compiler its
+    /// `compiler-version.txt` records. That is the running compiler's in
+    /// every build this type makes — the key hashes the compiler — but a
+    /// build placed under a key by hand (a fixture built by another
+    /// toolchain, to record that toolchain's snapshots) says which it is.
+    private static func reportingRecordedCompiler(of products: Products) -> Products {
+        let recorded = try? String(contentsOf: products.directory.appendingPathComponent("compiler-version.txt"), encoding: .utf8)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let recorded, !recorded.isEmpty else { return products }
+        return Products(coreBinary: products.coreBinary, helperBinary: products.helperBinary, compilerVersion: recorded, directory: products.directory)
+    }
+
     private static func isComplete(_ directory: URL) -> Bool {
         FileManager.default.fileExists(atPath: directory.appendingPathComponent("compiler-version.txt").path)
     }
@@ -243,7 +274,9 @@ package struct SymbolTestsFixtureBuild: Sendable {
         while let url = enumerator.nextObject() as? URL {
             if url.pathExtension == "swift" { files.append(url) }
         }
-        return files.sorted { $0.path < $1.path }
+        // Case-insensitively, the order Xcode passed them in: the objects
+        // link in this order, which decides symbol order.
+        return files.sorted { $0.path.lowercased() < $1.path.lowercased() }
     }
 
     private static func key(sources: [URL], relativeTo root: URL, facts: [String]) throws -> String {

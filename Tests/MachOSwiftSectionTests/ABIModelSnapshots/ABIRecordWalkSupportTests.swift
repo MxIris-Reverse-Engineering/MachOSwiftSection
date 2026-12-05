@@ -79,11 +79,24 @@ struct ABIRecordWalkSupportTests {
         #expect(try store.check(actual, family: .protocols, compilerVersion: Self.otherCompilerVersion, environment: [:]) == .matched)
     }
 
+    @Test func aMismatchLeavesWhatWasReadBesideTheSnapshotUntilItMatches() throws {
+        let store = try makeStore()
+        defer { try? FileManager.default.removeItem(at: store.directory) }
+        let changed = Self.base.replacingOccurrences(of: "value: 2", with: "value: 5")
+        let actualURL = store.actualURL(for: .protocols, compilerVersion: ABIModelSnapshotStore.baseCompilerVersion)
+
+        _ = try store.check(changed, family: .protocols, compilerVersion: ABIModelSnapshotStore.baseCompilerVersion, environment: [:])
+        #expect(try String(contentsOf: actualURL, encoding: .utf8) == changed)
+
+        _ = try store.check(Self.base, family: .protocols, compilerVersion: ABIModelSnapshotStore.baseCompilerVersion, environment: [:])
+        #expect(!FileManager.default.fileExists(atPath: actualURL.path))
+    }
+
     @Test func aChangedRecordIsReportedWithItsFirstDifferingLine() throws {
         let store = try makeStore()
         defer { try? FileManager.default.removeItem(at: store.directory) }
 
-        let outcome = try store.check(Self.base.replacingOccurrences(of: "value: 2", with: "value: 5"), family: .protocols, environment: [:])
+        let outcome = try store.check(Self.base.replacingOccurrences(of: "value: 2", with: "value: 5"), family: .protocols, compilerVersion: ABIModelSnapshotStore.baseCompilerVersion, environment: [:])
 
         guard case .mismatched(_, let firstDifference) = outcome else {
             Issue.record("expected a mismatch, got \(outcome)")

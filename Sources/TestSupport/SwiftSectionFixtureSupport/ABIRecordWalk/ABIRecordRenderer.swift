@@ -20,10 +20,15 @@ package struct ABIRecordRenderer {
     }
 
     package func render(_ records: [ABIRecord]) -> String {
+        // Sorted by heading, then by the whole text, so that records sharing
+        // a heading still render in one order.
         let blocks = records
-            .map { record in (heading: heading(of: record), record: record) }
-            .sorted { $0.heading < $1.heading }
-            .map { entry in renderedLines(of: entry.record, heading: entry.heading, depth: 0).joined(separator: "\n") }
+            .map { record in
+                let heading = heading(of: record)
+                return (heading: heading, text: renderedLines(of: record, heading: heading, depth: 0).joined(separator: "\n"))
+            }
+            .sorted { ($0.heading, $0.text) < ($1.heading, $1.text) }
+            .map(\.text)
         return blocks.joined(separator: "\n\n") + "\n"
     }
 

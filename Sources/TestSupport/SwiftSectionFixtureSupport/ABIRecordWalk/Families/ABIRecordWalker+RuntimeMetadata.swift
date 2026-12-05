@@ -38,18 +38,23 @@ extension ABIRecordWalker {
         do {
             accessor = try wrapper.typeContextDescriptor.metadataAccessorFunction(in: context)
         } catch {
-            return makeRecord("MetadataAccessorFunction", at: nil, label: typeName) { record in
+            return makeRecord("MetadataAccessorFunction", at: descriptorOffset, label: typeName) { record in
                 record.position("descriptor") { descriptorOffset }
                 record.field("accessor") { .failure(String(describing: error)) }
             }
         }
         guard let accessor else {
-            return makeRecord("MetadataAccessorFunction", at: nil, label: typeName) { record in
+            return makeRecord("MetadataAccessorFunction", at: descriptorOffset, label: typeName) { record in
                 record.position("descriptor") { descriptorOffset }
                 record.field("accessor") { .absent }
             }
         }
-        return describe(accessor, typeName: typeName, descriptorOffset: descriptorOffset)
+        // The heading names the type's descriptor too: two same-named
+        // private types of different files would otherwise share a heading,
+        // which an override file could not tell apart.
+        var record = describe(accessor, typeName: typeName, descriptorOffset: descriptorOffset)
+        record.position = descriptorOffset
+        return record
     }
 
     private func isGeneric(_ wrapper: TypeContextDescriptorWrapper) -> Bool {

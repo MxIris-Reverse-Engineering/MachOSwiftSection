@@ -3,6 +3,7 @@ import Testing
 import MachOKit
 @testable import CrossReferenceAnalysis
 @_spi(Internals) import MachOCodeReferences
+import SwiftSectionFixtureSupport
 @_spi(Internals) import ObjCCodeReferences
 
 /// An image outside the shared cache — a third-party app's own binary, here
@@ -12,17 +13,10 @@ import MachOKit
 @Suite(.enabled(if: SharedAnalyzer.analyzer != nil, "needs an arm64 process with a dyld shared cache"))
 struct StandaloneImageTests {
     private static var fixturePath: String {
-        URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .appendingPathComponent("Tests/Projects/SymbolTests/DerivedData/SymbolTests/Build/Products/Release/SymbolTestsCore.framework/Versions/A/SymbolTestsCore")
-            .path
+        MachOFileName.SymbolTestsCore.path
     }
 
     @Test func callsThroughTheImagesOwnStubsReachTheirTargets() throws {
-        // A fresh worktree has no fixture: build it, or link the main
-        // checkout's DerivedData (AGENTS.md, "a snapshot or baseline test just went red").
         _ = try #require(dlopen(Self.fixturePath, RTLD_NOW), "cannot load the SymbolTestsCore fixture at \(Self.fixturePath)")
         // An analyzer is a snapshot; this one is made after the fixture loaded.
         let analyzer = try #require(CrossReferenceAnalyzer())

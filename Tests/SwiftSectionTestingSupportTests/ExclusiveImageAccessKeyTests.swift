@@ -10,8 +10,7 @@ import SwiftSectionTestingSupport
 @Suite
 struct ExclusiveImageAccessKeyTests {
     @Test("A SymbolTests fixture keys the exclusion the same by its file and by its image", arguments: [
-        (MachOFileName.SymbolTests, MachOImageName.SymbolTests),
-        (.SymbolTestsCore, .SymbolTestsCore),
+        (MachOFileName.SymbolTestsCore, MachOImageName.SymbolTestsCore),
     ])
     func fileAndImageOfOneFixtureShareTheKey(fileName: MachOFileName, imageName: MachOImageName) {
         #expect(fileName.exclusiveAccessKey == imageName.exclusiveAccessKey)
@@ -21,10 +20,9 @@ struct ExclusiveImageAccessKeyTests {
     @Test("Different SymbolTests fixtures key the exclusion differently")
     func differentFixturesHaveDifferentKeys() {
         let keys: Set = [
-            MachOFileName.SymbolTests.exclusiveAccessKey,
             MachOFileName.SymbolTestsCore.exclusiveAccessKey,
             MachOFileName.SymbolTestsHelper.exclusiveAccessKey,
         ]
-        #expect(keys.count == 3)
+        #expect(keys.count == 2)
     }
 }

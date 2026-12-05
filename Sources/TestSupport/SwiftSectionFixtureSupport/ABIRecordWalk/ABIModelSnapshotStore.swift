@@ -18,10 +18,11 @@ package struct ABIModelSnapshotStore {
     /// The toolchain the base snapshots are recorded on: CI's Xcode 26.6.
     package static let baseCompilerVersion = "6.3"
 
-    /// The toolchain that built the fixture being read. Until the fixture is
-    /// built at test time it is the Xcode-built one, which the project
-    /// requires to come from the base toolchain.
-    package static var fixtureCompilerVersion: String { baseCompilerVersion }
+    /// The toolchain that built the fixture being read — the one
+    /// `SymbolTestsFixtureBuild` compiled it with.
+    package static var fixtureCompilerVersion: String {
+        (try? SymbolTestsFixtureBuild.standardProducts.get().compilerVersion) ?? baseCompilerVersion
+    }
 
     package enum Outcome: Equatable {
         case matched
@@ -43,6 +44,11 @@ package struct ABIModelSnapshotStore {
 
     package func overrideURL(for family: ABIRecordFamily, compilerVersion: String) -> URL {
         directory.appendingPathComponent("\(family.rawValue).swift-\(compilerVersion).txt")
+    }
+
+    /// Where a mismatching walk's text is left: `<family>.swift-<version>.actual.txt`.
+    package func actualURL(for family: ABIRecordFamily, compilerVersion: String) -> URL {
+        directory.appendingPathComponent("\(family.rawValue).swift-\(compilerVersion).actual.txt")
     }
 
     /// Compares `actual` with the stored snapshot of `family`, recording it
@@ -86,7 +92,14 @@ package struct ABIModelSnapshotStore {
            let overrideText = try? String(contentsOf: overrideURL(for: family, compilerVersion: compilerVersion), encoding: .utf8) {
             expected = Self.applying(overrideText, to: baseText)
         }
-        if expected == actual { return .matched }
+        if expected == actual {
+            try? FileManager.default.removeItem(at: actualURL(for: family, compilerVersion: compilerVersion))
+            return .matched
+        }
+        // What this toolchain read, beside the snapshot (not checked in): on
+        // a machine without the base toolchain, CI uploads its copy, which is
+        // the base to take over.
+        try? write(actual, to: actualURL(for: family, compilerVersion: compilerVersion))
         return .mismatched(expected: expected, firstDifference: Self.firstDifference(between: expected, and: actual))
     }
 
