@@ -100,7 +100,32 @@ package struct SymbolTestsFixtureBuild: Sendable {
         "-enable-upcoming-feature", "NonisolatedNonsendingByDefault",
     ]
 
-    private static let inProcessLock = NSLock()
+    /// Bumped whenever the build's steps change in a way `compilerArguments`
+    /// does not show — the link arguments, the framework layout, what is
+    /// embedded — so that no build of the old recipe is reused.
+    package static let recipeVersion = 2
+
+    /// Everything about a build the key must change with besides the
+    /// sources, the compiler arguments, the compiler and the SDK.
+    private static func recipeFacts(coreModuleName: String, helperModuleName: String) -> [String] {
+        ["recipe \(recipeVersion)", coreModuleName, helperModuleName]
+            + installNameArguments(for: helperModuleName)
+            + installNameArguments(for: coreModuleName)
+            + coreOnlyLinkArguments
+    }
+
+    /// One in-process lock per cache directory: builds into different
+    /// caches never wait for each other, so the only thing a build of one
+    /// cache waits on besides its own process is the key's `flock`.
+    private static let inProcessLocks = InProcessLockTable()
+
+    private static func inProcessLock(for cacheRoot: URL) -> NSLock {
+        inProcessLocks.lock(for: cacheRoot.standardizedFileURL.path)
+    }
+
+    /// The Core's link arguments beyond the install name: it finds the
+    /// Helper embedded in its own framework.
+    private static let coreOnlyLinkArguments = ["-Xlinker", "-rpath", "-Xlinker", "@loader_path/Frameworks"]
 
     /// What one build depends on: the sources, and the key they hash to with
     /// the compiler and SDK.
@@ -119,7 +144,7 @@ package struct SymbolTestsFixtureBuild: Sendable {
         let key = try Self.key(
             sources: helperSources + coreSources,
             relativeTo: sourceRoot,
-            facts: Self.compilerArguments + [coreModuleName, helperModuleName, compilerDescription, sdkVersion]
+            facts: Self.compilerArguments + Self.recipeFacts(coreModuleName: coreModuleName, helperModuleName: helperModuleName) + [compilerDescription, sdkVersion]
         )
         return Inputs(helperSources: helperSources, coreSources: coreSources, key: key, compilerVersion: Self.majorMinorVersion(in: compilerDescription))
     }
@@ -147,8 +172,9 @@ package struct SymbolTestsFixtureBuild: Sendable {
             directory: directory
         )
 
-        Self.inProcessLock.lock()
-        defer { Self.inProcessLock.unlock() }
+        let inProcessLock = Self.inProcessLock(for: cacheRoot)
+        inProcessLock.lock()
+        defer { inProcessLock.unlock() }
         defer { if Self.isComplete(directory) { linkLatest(to: directory) } }
         if Self.isComplete(directory) { return (Self.reportingRecordedCompiler(of: products), false) }
 
@@ -162,6 +188,12 @@ package struct SymbolTestsFixtureBuild: Sendable {
         defer { flock(lockDescriptor, LOCK_UN) }
         if Self.isComplete(directory) { return (Self.reportingRecordedCompiler(of: products), false) }
 
+        // Holding the key's lock, no other build of this key is running: a
+        // scratch directory of it is what a killed build left behind.
+        let leftoverPrefix = "\(key).partial-"
+        for leftover in (try? FileManager.default.contentsOfDirectory(atPath: cacheRoot.path)) ?? [] where leftover.hasPrefix(leftoverPrefix) {
+            try? FileManager.default.removeItem(at: cacheRoot.appendingPathComponent(leftover))
+        }
         let scratch = cacheRoot.appendingPathComponent("\(key).partial-\(getpid())-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: scratch) }
         try build(into: scratch, helperSources: helperSources, coreSources: coreSources, failureLog: cacheRoot.appendingPathComponent("\(key).failure.log"))
@@ -206,7 +238,7 @@ package struct SymbolTestsFixtureBuild: Sendable {
                 + coreSources.map(\.path)
                 + [helperBinary.path, "-o", coreBinary.path]
                 + Self.installNameArguments(for: coreModuleName)
-                + ["-Xlinker", "-rpath", "-Xlinker", "@loader_path/Frameworks"],
+                + Self.coreOnlyLinkArguments,
             failureLog: failureLog
         )
 
@@ -335,5 +367,21 @@ package struct SymbolTestsFixtureBuild: Sendable {
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
         return (process.terminationStatus, String(decoding: data, as: UTF8.self))
+    }
+}
+
+/// The in-process locks of `SymbolTestsFixtureBuild`, one per cache
+/// directory, created on first use.
+private final class InProcessLockTable: @unchecked Sendable {
+    private let tableLock = NSLock()
+    private var locks: [String: NSLock] = [:]
+
+    func lock(for cachePath: String) -> NSLock {
+        tableLock.lock()
+        defer { tableLock.unlock() }
+        if let lock = locks[cachePath] { return lock }
+        let lock = NSLock()
+        locks[cachePath] = lock
+        return lock
     }
 }

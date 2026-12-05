@@ -6,10 +6,11 @@ import SwiftSectionFixtureSupport
 /// compiler, shared across processes, laid out as the frameworks the tests
 /// have always read. Most tests build two one-file probe modules shaped like
 /// the fixture (a Core linking and embedding a Helper), which compile in a
-/// second or two; the exit test reads the real fixture. Serialized, so that
-/// the waiting build in `twoProcessesBuildingAtOnceShareOneProduct` can only
-/// be held up by the `flock` the test holds, never by the in-process lock
-/// another test's build holds.
+/// second or two; the exit test reads the real fixture. Each probe builds
+/// into its own cache, and in-process locks are per cache, so the waiting
+/// build in `twoProcessesBuildingAtOnceShareOneProduct` can only be held up
+/// by the `flock` the test holds; serialized all the same, to keep the
+/// probes' compiles from competing.
 @Suite(.serialized)
 struct SymbolTestsFixtureBuildTests {
     private static let coreModuleName = "FixtureBuildProbeCore"
@@ -128,6 +129,18 @@ struct SymbolTestsFixtureBuildTests {
 
         #expect(finished.wait(timeout: .now() + 60) == .success)
         #expect(try outcome.value?.get() == false, "the waiting build reuses the product instead of building again")
+    }
+
+    @Test func aScratchDirectoryAKilledBuildLeftIsRemoved() throws {
+        let build = try makeProbe()
+        defer { removeProbe(build) }
+        let key = try build.cacheLocation().lockFile.deletingPathExtension().lastPathComponent
+        let leftover = build.cacheRoot.appendingPathComponent("\(key).partial-99999-left-by-a-killed-build", isDirectory: true)
+        try FileManager.default.createDirectory(at: leftover, withIntermediateDirectories: true)
+
+        _ = try build.products()
+
+        #expect(!FileManager.default.fileExists(atPath: leftover.path))
     }
 
     @Test func anIncompleteDirectoryOfTheKeyIsBuiltOver() throws {

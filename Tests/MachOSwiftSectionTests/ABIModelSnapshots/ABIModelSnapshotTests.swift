@@ -47,10 +47,22 @@ final class ABIModelSnapshotTests: MachOSwiftSectionFixtureTests, @unchecked Sen
         let secondText = renderer.render(ABIRecordWalker(machO: machOImage).walk(.runtimeMetadata))
 
         #expect(firstText == secondText, "Two walks of the runtime metadata differ, \(Self.firstDifference(firstText, secondText))")
-        try expectSnapshot(firstText, family: .runtimeMetadata)
+
+        // The values come from this process's Swift runtime, so they belong
+        // to the macOS the snapshot was recorded on; on another major
+        // version (CI runs an older one) only the checks above and the
+        // well-formedness checks run.
+        let hostVersionURL = Self.store.directory.appendingPathComponent("runtimeMetadata.host-macos.txt")
+        let hostVersion = String(ProcessInfo.processInfo.operatingSystemVersion.majorVersion)
+        let recordsEverything = ProcessInfo.processInfo.environment["SNAPSHOT_TESTING_RECORD"] == "all"
+        if recordsEverything {
+            try hostVersion.write(to: hostVersionURL, atomically: true, encoding: .utf8)
+        }
+        let recordedHostVersion = try? String(contentsOf: hostVersionURL, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
+        try expectSnapshot(firstText, family: .runtimeMetadata, comparesWithSnapshot: recordedHostVersion == nil || recordedHostVersion == hostVersion)
     }
 
-    private func expectSnapshot(_ text: String, family: ABIRecordFamily, sourceLocation: SourceLocation = #_sourceLocation) throws {
+    private func expectSnapshot(_ text: String, family: ABIRecordFamily, comparesWithSnapshot: Bool = true, sourceLocation: SourceLocation = #_sourceLocation) throws {
         // A member that throws is recorded so the walk goes on, but a
         // snapshot must never hold one: recording it again would accept a
         // reader that started failing.
@@ -61,6 +73,7 @@ final class ABIModelSnapshotTests: MachOSwiftSectionFixtureTests, @unchecked Sen
         let headings = text.components(separatedBy: "\n").filter { !$0.isEmpty && !$0.hasPrefix(" ") }
         let repeatedHeadings = Dictionary(grouping: headings, by: { $0 }).filter { $0.value.count > 1 }.keys.sorted()
         #expect(repeatedHeadings.isEmpty, "the \(family.rawValue) walk has records sharing a heading:\n\(repeatedHeadings.prefix(10).joined(separator: "\n"))", sourceLocation: sourceLocation)
+        guard comparesWithSnapshot else { return }
 
         switch try Self.store.check(text, family: family) {
         case .matched:

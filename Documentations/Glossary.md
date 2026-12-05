@@ -214,7 +214,7 @@ diff / evolution 两条对比渲染路共享结构遍历核心（`InterfaceUnion
 
 ### fixture position（符号位置，`FixturePosition`）
 
-ABI 记录快照里位置的写法：不写裸偏移，而写包含它的那条记录的符号加偏移（`_$s15SymbolTestsCore7StructsO10StructTestVMn + 0x1c`）；所在段的记录没有自己的符号时写「段名[第几条] + 偏移」（`__swift5_capture[3] + 0x4`）。裸偏移只对一次构建有效——前面任何一条记录变了、换一个编译器，后面的全都挪动，旧基线因此每次升级工具链都整片变红；符号写法只在那条记录本身变了时才变。
+ABI 记录快照里位置的写法：不写裸偏移，而写包含它的那条记录的符号加偏移（`_$s15SymbolTestsCore7StructsO10StructTestVMn + 0x1c`）；所在段的记录没有自己的符号时写「段名[第几条] + 偏移」（`__swift5_capture[3] + 0x4`）。裸偏移只对一次构建有效——前面任何一条记录变了、换一个编译器，后面的全都挪动，旧基线因此每次升级工具链都整片变红。写成符号的位置只在那条记录本身变了时才变；写成段内序号的，在同一段前面增删一条记录时会整体平移。
 
 - **主要出现在**：`Sources/TestSupport/SwiftSectionFixtureSupport/ABIRecordWalk/FixturePosition.swift`、`FixturePositionSymbolizer.swift`
 - **延伸阅读**：[提案 fixture-walk-snapshots](Evolutions/draft-fixture-walk-snapshots.md)、[FixtureTestingAndContinuousIntegration.md](Internal/FixtureTestingAndContinuousIntegration.md)

@@ -125,7 +125,7 @@
 | `Sources/Executables/baseline-generator/`、`Plugins/RegenerateBaselinesPlugin/` | 删除 | 快照由测试自己录 | — | 3 |
 | `Sources/TestSupport/SwiftSectionTestingMacros/`、`…/SwiftSectionTestingSupport/FixtureSuiteMacro.swift`、`Tests/SwiftSectionTestingMacrosTests/` | 删除 | `@FixtureSuite` 只服务于基线套件 | — | 3 |
 | `Package.swift` | 修改 | 删 `baseline-generator`、`RegenerateBaselinesPlugin`、`SwiftSectionTestingMacros`、`SwiftSectionTestingMacrosTests` 及引用；`MachOSwiftSectionTests` 加 `SnapshotTesting` 依赖与快照目录 `exclude` | 目标增删 | 3 |
-| `.github/workflows/macOS.yml` | 修改 | 第 3 步：`--filter` 去掉 5 个旧套件，加 `ABIModelSnapshotTests`、`MachOSwiftSectionCoverageInvariantTests` 与新语义套件；第 4 步：删 fixture 的构建、缓存、补链接与日志上传步骤 | CI 跟随 | 3、4 |
+| `.github/workflows/macOS.yml` | 修改 | 第 3 步：`--filter` 去掉 5 个旧套件，加 `ABIModelSnapshotTests`、`ABIModelCoverageTests`、`SymbolTestsFixtureBuildTests` 与五个语义套件；第 4 步：删 fixture 的构建、缓存、补链接与日志上传步骤 | CI 跟随 | 3、4 |
 | `Sources/TestSupport/SwiftSectionFixtureSupport/SymbolTestsFixtureBuild.swift` · `SymbolTestsFixtureBuild` | 新增 | 算缓存键、加锁、两次 swiftc、拼 framework 布局、原子改名、报告失败 | fixture 现编 | 4 |
 | `…/MachOFileName+SymbolTests.swift`、`…/MachOImageName+SymbolTests.swift` | 修改 | 指向 `SymbolTestsFixtureBuild` 的产物；删 `.SymbolTests` | 唯一的 fixture 位置来源 | 4 |
 | `…/FixtureLoadError.swift` | 修改 | 提示改为带出编译器输出，不再教人跑 xcodebuild | 失败原因变了 | 4 |
@@ -185,7 +185,7 @@ ABIModelSnapshotTests.family(.protocols)
   │                                                        │
   └─ ABIRecordRenderer.render(fileRecords,
          symbolizer: FixturePositionSymbolizer(machOFile, recordStarts: walker.recordStarts))
-        └─ ToolchainSnapshotOverrides.expected(for: .protocols, compilerVersion:)
+        └─ ABIModelSnapshotStore.check(text, family: .protocols, compilerVersion:)
               └─ assert text == expected   (record mode writes base, or only differing records)
 ```
 
@@ -219,13 +219,18 @@ package struct FixturePositionSymbolizer: Sendable {
 ```swift
 package enum ABIRecordFamily: String, CaseIterable, Sendable {
     case contextDescriptors, protocols, protocolConformances, associatedTypes, builtinTypes,
-         fieldDescriptors, captureDescriptors, multiPayloadEnums, accessibleFunctions, runtimeMetadata
+         fieldDescriptors, captureDescriptors, multiPayloadEnums, accessibleFunctions,
+         symbolNamedRecords, runtimeMetadata
 }
 
 package struct ABIRecord: Equatable, Sendable {
-    /// Stable key across readers and toolchains: the record's kind and the
-    /// fixture entity it belongs to, e.g. `StructDescriptor Structs.StructTest`.
-    package var identity: String
+    /// The model type the record was read as (`StructDescriptor`).
+    package var kind: String
+    /// Where it lies — for a runtime-metadata record, where the type's
+    /// descriptor lies; the renderer spells it as a `FixturePosition`.
+    package var position: Int?
+    /// Names a record further: the type a runtime-metadata record is of.
+    package var label: String?
     package var fields: [ABIRecordField]
     package var children: [ABIRecord]
 }
@@ -235,13 +240,16 @@ package struct ABIRecordField: Equatable, Sendable {
     package var value: ABIRecordValue
 }
 
-package enum ABIRecordValue: Equatable, Sendable {
+package indirect enum ABIRecordValue: Equatable, Sendable {
     case position(Int)
-    case signed(Int64)
-    case unsigned(UInt64)         // rendered in hex: flags and raw words
+    case signed(Int64), unsigned(UInt64)   // counts and sizes, in decimal
+    case bits(UInt64)                      // flag words and raw values, in hex
     case boolean(Bool)
     case text(String)
-    case failure(String)          // the read threw; the walk goes on
+    case list([ABIRecordValue])
+    case record(ABIRecord)
+    case absent
+    case failure(String)                   // the read threw; the walk goes on
 }
 
 package struct ABIRecordWalker<MachO: MachOSwiftSectionRepresentableWithCache> {
@@ -257,32 +265,39 @@ package struct ABIRecordWalker<MachO: MachOSwiftSectionRepresentableWithCache> {
 ```swift
 extension ABIRecordWalker {
     func describe(_ descriptor: StructDescriptor) -> ABIRecord {
-        record("StructDescriptor", identity: descriptor) {
-            field("offset", .position(descriptor.offset))
-            field("layout.numFields", .signed(Int64(descriptor.layout.numFields)))
-            field("layout.fieldOffsetVector", .signed(Int64(descriptor.layout.fieldOffsetVector)))
-            field("layout.flags", .unsigned(UInt64(descriptor.layout.flags.rawValue)))
+        makeRecord("StructDescriptor", at: descriptor.offset) { record in
+            record.position("offset") { descriptor.offset }
+            record.layout { descriptor.layout }        // every scalar field; pointers left out
+            record.value("numberOfFields") { descriptor.numberOfFields }
         }
     }
 }
 ```
 
-同一个成员的 `(in: machO)`、`(in: context)`、无参等重载按 `MethodKey` 规则算一个成员，`describe` 里调到任一个即算覆盖；需要上下文的成员一律走 `in: context`，三个读取器传各自的上下文。一个成员抛错时记 `.failure(String(describing: error))`，所以「某个读取方式开始抛错」会作为快照差异出现，而不是让整个族的测试中断。记录与子记录按 `identity` 排序后渲染，保证文本顺序与遍历顺序、编译器排布无关。
+同一个成员的 `(in: machO)`、`(in: context)`、无参等重载按 `MethodKey` 规则算一个成员，`describe` 里调到任一个即算覆盖；需要上下文的成员一律走 `in: context`，三个读取器传各自的上下文。一个成员抛错时记 `.failure(String(describing: error))`，所以「某个读取方式开始抛错」会作为快照差异出现，而不是让整个族的测试中断；但快照里不许有这样的行（`ABIModelSnapshotTests` 断言），免得重录时把开始抛错的读法接受下来。顶层记录按标题（种类、符号写法的位置、标签）排序、标题相同再按全文排序，保证文本顺序与遍历顺序、编译器排布无关；子记录保持遍历顺序，它本身有含义。顶层标题必须唯一（同样由测试断言），工具链覆盖按它替换记录。
 
-`runtimeMetadata` 族只在镜像读取器上遍历：对 fixture 里每个非泛型的类型调它的 metadata accessor，描述 metadata、value witness table 与类的 metadata；只写 fixture 决定的值，指向系统库的指针写成 `external`。这一族与宿主 OS 的 Swift 运行时有关，若将来出现 OS 版本差异，按工具链覆盖同样的办法记录（风险见「影响」）。
+`runtimeMetadata` 族只在镜像读取器上遍历：对 fixture 里每个非泛型的类型调它的 metadata accessor，描述 metadata、value witness table 与类的 metadata；只写 fixture 决定的值，指向 fixture 之外的指针写成「outside the fixture image」。这一族读的是宿主进程里的 Swift 运行时：快照旁记下录制时的 macOS 大版本（`runtimeMetadata.host-macos.txt`），宿主大版本不同时（CI 跑的是旧一版）不比快照，只检查两次遍历相同、没有失败的读取、标题唯一。
 
 ### 快照与工具链覆盖
 
 ```swift
-@Suite(.snapshots(record: .missing))
+@Suite
 final class ABIModelSnapshotTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
-    @Test(arguments: ABIRecordFamily.allCases.filter { $0 != .runtimeMetadata })
+    @Test(arguments: ABIRecordFamily.readableFromEveryReader)
     func family(_ family: ABIRecordFamily) throws
     @Test func runtimeMetadata() throws
 }
+
+package struct ABIModelSnapshotStore {
+    package static let baseCompilerVersion = "6.3"
+    package static var fixtureCompilerVersion: String { get }   // what built the fixture
+    package func check(_ actual: String, family: ABIRecordFamily,
+                       compilerVersion: String = fixtureCompilerVersion,
+                       environment: [String: String] = ProcessInfo.processInfo.environment) throws -> Outcome
+}
 ```
 
-基准快照路径沿用 swift-snapshot-testing 的约定（`__Snapshots__/ABIModelSnapshotTests/<族>.txt`），录制照 dump 快照的做法（缺失即录，`SNAPSHOT_TESTING_RECORD=all` 全部重录）。`ToolchainSnapshotOverrides` 在比对前读取 `<族>.swift-<主>.<次>.txt`（版本取自编出 fixture 的编译器：第 4 步之后是 `SymbolTestsFixtureBuild.Products.compilerVersion`，之前是测试进程自己的 `#if compiler`），按 `identity` 用覆盖文件里的记录替换基准里的同名记录。在非基准工具链上录制时只写与基准不同的记录。基准工具链 = CI 的 Xcode（目前 26.6）。
+快照路径沿用 swift-snapshot-testing 的约定（`__Snapshots__/ABIModelSnapshotTests/<族>.txt`），比对自己实现（工具链覆盖要按记录替换），录制沿用它的变量（缺失即录，`SNAPSHOT_TESTING_RECORD=all` 全部重录）。`ABIModelSnapshotStore` 在比对前读取 `<族>.swift-<主>.<次>.txt`（版本取自编出 fixture 的编译器，即 `SymbolTestsFixtureBuild.Products.compilerVersion`），按顶层标题用覆盖文件里的记录替换基准里的同名记录，正文只有 `  <absent>` 的表示这个工具链上没有这条记录。在非基准工具链上录制时只写与基准不同的记录。对不上时把读到的文本留在 `<族>.swift-<版本>.actual.txt`（不进 git），CI 失败时上传。基准工具链 = CI 的 Xcode（目前 26.6）。
 
 ### 覆盖检查
 
@@ -372,7 +387,7 @@ AGENTS.md 四处（构建命令块、快照变红的排查、给 `Models/` 加�
    - 行为：`theFileAndImageReadersProduceTheSameContextDescriptorRecords`
    - 行为：`contextDescriptorsMatchTheirSnapshot`
    - 行为：`aThrowingMemberIsRecordedAsAFailureAndTheWalkGoesOn`
-2. **遍历器覆盖全部记录族，覆盖检查换来源**（2026-12-05 完成：11 个记录族的快照与 `ABIModelCoverageTests` 通过，快照里没有 `<error:` 行）—— 其余 `describe`、`runtimeMetadata` 族、`ToolchainSnapshotOverrides`、`WalkerCoverageScanner`、`HandWrittenCoverage`、改写后的 `MachOSwiftSectionCoverageInvariantTests`、`WalkerCoverageScannerTests`。旧套件仍在，新覆盖检查与旧检查同时运行。
+2. **遍历器覆盖全部记录族，覆盖检查换来源**（2026-12-05 完成：11 个记录族的快照与 `ABIModelCoverageTests` 通过，快照里没有 `<error:` 行）—— 其余 `describe`、`runtimeMetadata` 族、`ABIModelSnapshotStore` 的工具链覆盖、`WalkerCoverageScanner`、`HandWrittenCoverage`、`ABIModelCoverageTests`（取代 `MachOSwiftSectionCoverageInvariantTests`）、`WalkerCoverageScannerTests`。旧套件仍在，新覆盖检查与旧检查同时运行。
    - 行为：`everyFamilyMatchesItsSnapshot`
    - 行为：`theReadersAgreeOnEveryFamilyTheyCanRead`
    - 行为：`runtimeMetadataOfTheFixtureTypesMatchesItsSnapshot`

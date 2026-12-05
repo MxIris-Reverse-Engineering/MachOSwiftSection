@@ -1226,13 +1226,13 @@
 
 ---
 
-## A101 — `runtimeMetadata` 快照随宿主 OS 变化，覆盖文件只按编译器版本区分（2026-12-05 fixture-walk-snapshots 自审第 1 轮，**不修**）
+## A101 — `runtimeMetadata` 快照随宿主 OS 变化，覆盖文件只按编译器版本区分（2026-12-05 fixture-walk-snapshots 自审第 1 轮，**第 2 轮改判：已修**）
 
-- **裁决**：不修（2026-12-05）。
+- **裁决**：第 1 轮判不修；第 2 轮审查指出 CI 跑在 `macos-26` 上、快照却录在 macOS 27.2，「两台 Mac 都是 27.2」的理由不成立，改判已修（2026-12-05）：快照旁记下录制时的 macOS 大版本（`runtimeMetadata.host-macos.txt`），宿主大版本不同时只检查两次遍历相同、没有失败的读取、标题唯一，不比快照。
 - **发现**：`runtimeMetadata` 族经 metadata accessor 读宿主进程里的 Swift 运行时，换宿主 OS 大版本时值可能不同，而 `ABIModelSnapshotStore` 的覆盖文件只按 fixture 的编译器版本命名。
 - **复现 / 是否误报**：两台 Mac 都是 macOS 27.2，目前没有出现；属潜在问题。
 - **与基线对比**：新引入（旧体系的运行时 metadata 套件同样依赖宿主运行时，只是样本更少）。
-- **为什么不修**：这一族只写 fixture 决定的值（kind、flags、大小、步长、对齐、字段偏移），宿主相关的指针与 ObjC 运行时改写的字已经剔除；真出现 OS 差异时，AGENTS.md 已写明按工具链覆盖的同样办法记录或把对应值移出快照。为一个还没出现的差异先加按 OS 区分的覆盖维度不划算。
+- **怎么修的**：这一族只写 fixture 决定的值（kind、flags、大小、步长、对齐、字段偏移），宿主相关的指针与 ObjC 运行时改写的字已经剔除；但运行时算出的值仍可能随 OS 变，而本机录不了 CI 的 OS，所以在别的 macOS 大版本上不比快照，只做不依赖宿主的检查（`ABIModelSnapshotTests.runtimeMetadata()`）。
 - **既往修复**：无。
 - **代码锚点**：`Families/ABIRecordWalker+RuntimeMetadata.swift`、`ABIModelSnapshotStore.swift`；AGENTS.md「a snapshot test just went red」第 1 条。
 - **复审条件**：CI 或本机换了宿主 OS 大版本后 `runtimeMetadata()` 变红。

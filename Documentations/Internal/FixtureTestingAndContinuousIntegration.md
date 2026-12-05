@@ -36,7 +36,7 @@ CI 上可复现性是唯一判据：
 
 `MachOFileName.SymbolTestsCore` / `.SymbolTestsHelper` 都指向现编产物，任何测试都不该自己拼 fixture 的路径；手动跑 `swift-section` 时用 `Tests/Projects/SymbolTests/.build/latest/`，它链到最近一次用到的构建。
 
-**本机没有 CI 的工具链时**（2026-12 两台 Mac 都只有 Xcode 27.2）：在别的工具链上录快照，只会把与基准不同的记录写进那个工具链的覆盖文件，基准不动。所以一个不分工具链的变化——往 fixture 里加类型、改描述函数——在本机录完以后，新内容会落进 `.swift-6.4.txt`，CI 上的基准比对就红。办法是用 CI 的产物：快照对不上时，测试把读到的文本留在快照旁边的 `<族>.swift-<版本>.actual.txt`（不进 git），CI 失败时作为 `abi-model-snapshot-actual-*` 产物上传；拿它替换基准，再在本机录一遍，覆盖文件就缩回只剩工具链特有的记录。另一个办法是手里有一份基准工具链编的 fixture 时，把它放在 `SYMBOL_TESTS_FIXTURE_CACHE` 指向的目录下当前键名的子目录里，`compiler-version.txt` 写 `6.3`：现编器以这个文件为准报告编译器版本，录制就写进基准。2026-12-05 改运行时 metadata 的标题时就是这样，用 8 月 27 日 Xcode 26.6 编的那份 fixture（之后 fixture 源码只改过注释）重录了基准。
+**本机没有 CI 的工具链时**（2026-12 两台 Mac 都只有 Xcode 27.2）：在别的工具链上录快照，只会把与基准不同的记录写进那个工具链的覆盖文件，基准不动。所以一个不分工具链的变化——往 fixture 里加类型、改描述函数——在本机录完以后，新内容会落进 `.swift-6.4.txt`，CI 上的基准比对就红。办法是用 CI 的产物：快照对不上时，测试把读到的文本留在快照旁边的 `<族>.swift-<版本>.actual.txt`（不进 git），CI 失败时作为 `abi-model-snapshot-actual-*` 产物上传；拿它替换基准，再在本机录一遍，覆盖文件就缩回只剩工具链特有的记录。另一个办法是手里有一份基准工具链编的 fixture 时，另建一个只为这次录制用的缓存目录，把它放在当前键名的子目录里、`compiler-version.txt` 写 `6.3`，用 `SYMBOL_TESTS_FIXTURE_CACHE` 指过去录制：现编器以这个文件为准报告编译器版本，录制就写进基准。录完删掉这个目录——放在平时用的缓存里，之后所有读 fixture 的测试都会悄悄读这份旧二进制，6.4 的覆盖就再没人验证。2026-12-05 改运行时 metadata 的标题时就是这样，用 8 月 27 日 Xcode 26.6 编的那份 fixture（之后 fixture 源码只改过注释）重录了基准。
 
 在此之前（2026-03 至 2026-12）fixture 由 `Tests/Projects/SymbolTests/SymbolTests.xcodeproj` 编进不进 git 的 `DerivedData`，路径相对 `#filePath` 锚定、和 `xcodebuild` 的 CWD 对齐才找得到，CI 另有补符号链接的步骤；那套机制随 Xcode 工程一起删除，经过见提案 [draft-fixture-walk-snapshots](../Evolutions/draft-fixture-walk-snapshots.md)。
 
@@ -77,7 +77,7 @@ ObjC class wrapper、canonical specialized metadata、foreign types、value gene
 
 与 Swift 无关的测试支持搬到了 MachOKitExtensions 3.2.0 的两个 product，本包的 `SwiftSectionFixtureSupport` / `SwiftSectionTestingSupport` re-export 它们（提案 [0104-shared-macho-testing-support](../Evolutions/0104-shared-macho-testing-support.md)，契约见 MachOKitExtensions 的 `Documentations/Internal/TestingSupport.md`）：
 
-- **夹具基类**：`MachOSwiftSectionFixtureTests` 是 MachOKitExtensions `MachOFixtureTests` 的子类，只说明夹具是 SymbolTestsCore（`fixtureFileName` / `fixtureImageName`），读取器、上下文和跨读取器写法都来自基类；读不到夹具时仍抛带重编说明的 `FixtureLoadError`。
+- **夹具基类**：`MachOSwiftSectionFixtureTests` 是 MachOKitExtensions `MachOFixtureTests` 的子类，只说明夹具是 SymbolTestsCore（`fixtureFileName` / `fixtureImageName`），读取器、上下文和跨读取器写法都来自基类；编不出夹具时，`FixtureLoadError` 带出编译器的输出。
 - **跨读取器写法**：两边只差被测对象时用成对传入、单个闭包的重载（`acrossAllReaders(file, image) { … }`、`acrossAllContexts(file, image) { subject, context in … }`）；带 `inProcess:` 或两边确有不同时才写三个闭包。
 - **现场编译**：用 `FixtureCompiler`（同一份请求每个进程只编一次，产物放在进程退出时删掉的临时目录，install name 是 `@rpath/lib<名字>.dylib`），保留原来的源文件名——private 判别符由文件名哈希得出。产物是共享缓存，要改写（`CompiledFixture.load` 的 `rewrite`）就先复制一份。还有约 25 处要的能力它没有（模块名与产物名不同、`-emit-module` 等额外输出、编完再 strip），仍手写，列在提案的后续项里。
 - **选 slice**：`HostSlice` 按本进程的 CPU 挑，故意读别的架构的测试照旧手写。
