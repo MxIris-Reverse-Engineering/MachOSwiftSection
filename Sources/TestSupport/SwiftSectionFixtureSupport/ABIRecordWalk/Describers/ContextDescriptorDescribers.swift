@@ -23,6 +23,10 @@ extension ABIRecordWalker {
             record.value("hasGenericContext") { try wrapper.genericContext(in: context) != nil }
             record.value("hasNamedContextDescriptor") { wrapper.namedContextDescriptor != nil }
             record.value("hasTypeContextDescriptor") { wrapper.typeContextDescriptor != nil }
+            record.value("resolvesAgainAtItsOffset") {
+                let resolvedAgain: ContextDescriptorWrapper = try ContextDescriptorWrapper.resolve(at: context.addressFromOffset(wrapper.contextDescriptor.offset), in: context)
+                return resolvedAgain.contextDescriptor.offset == wrapper.contextDescriptor.offset
+            }
             record.child { describeContextDescriptorProtocol(wrapper.contextDescriptor) }
             record.child {
                 if let typeContextDescriptorWrapper = wrapper.typeContextDescriptorWrapper {

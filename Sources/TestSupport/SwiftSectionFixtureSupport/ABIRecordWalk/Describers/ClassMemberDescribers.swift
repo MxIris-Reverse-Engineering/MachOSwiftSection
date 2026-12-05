@@ -85,10 +85,10 @@ extension ABIRecordWalker {
             record.position("offset") { descriptor.offset }
             record.layout { descriptor.layout }
             record.field("classDescriptor") {
-                referenceValueAcrossImages(try descriptor.classDescriptor(in: context)) { $0.contextDescriptor.offset }
+                referenceValue(try descriptor.classDescriptor(in: context)) { $0.contextDescriptor.offset }
             }
             record.field("methodDescriptor") {
-                referenceValueAcrossImages(try descriptor.methodDescriptor(in: context)) { $0.offset }
+                referenceValue(try descriptor.methodDescriptor(in: context)) { $0.offset }
             }
             record.position("implementationOffset") { descriptor.implementationOffset }
             record.position("implementationAddress") { try descriptor.implementationAddress(in: context) }
@@ -107,10 +107,10 @@ extension ABIRecordWalker {
             record.position("offset") { descriptor.offset }
             record.layout { descriptor.layout }
             record.field("originalMethodDescriptor") {
-                referenceValueAcrossImages(try descriptor.originalMethodDescriptor(in: context)) { $0.offset }
+                referenceValue(try descriptor.originalMethodDescriptor(in: context)) { $0.offset }
             }
             record.field("replacementMethodDescriptor") {
-                referenceValueAcrossImages(try descriptor.replacementMethodDescriptor(in: context)) { $0.offset }
+                referenceValue(try descriptor.replacementMethodDescriptor(in: context)) { $0.offset }
             }
             record.position("implementationOffset") { descriptor.implementationOffset }
             record.position("implementationAddress") { try descriptor.implementationAddress(in: context) }
@@ -164,22 +164,6 @@ extension ABIRecordWalker {
             record.value("init(rawValue:) round-trips") { ExtraClassDescriptorFlags(rawValue: flags.rawValue) == flags }
             record.value("hasObjCResilientClassStub") { flags.hasObjCResilientClassStub }
         }
-    }
-
-    /// ``referenceValue(_:position:)``, except that a reference the loaded
-    /// image followed into another image is named by the symbol there, the
-    /// way the file names the bind it cannot follow. The two readers then
-    /// read a reference to another image's descriptor alike.
-    func referenceValueAcrossImages<Element>(
-        _ reference: SymbolOrElement<Element>?,
-        position: (Element) -> Int
-    ) -> ABIRecordValue {
-        if case .element(let element) = reference,
-           let image = machO.asMachOImage,
-           let symbolName = Self.symbolNameInAnotherImage(at: image.ptr.advanced(by: position(element)), than: image) {
-            return .text("symbol _" + symbolName)
-        }
-        return referenceValue(reference, position: position)
     }
 
     /// The name of the symbol exactly at `address` when `address` lies in

@@ -44,7 +44,7 @@ extension ABIRecordWalker {
                     do {
                         let slotPointer = RelativeIndirectSymbolOrElementPointer<ContextDescriptorWrapper?>(relativeOffset: reference.relativeOffset)
                         let resolved = try slotPointer.resolve(at: context.addressFromOffset(lookup.offset), in: context).asOptional
-                        return .list([.bits(UInt64(reference.kind)), referenceValueNamingOtherImages(resolved) { $0.contextDescriptor.offset }])
+                        return .list([.bits(UInt64(reference.kind)), referenceValue(resolved) { $0.contextDescriptor.offset }])
                     } catch {
                         return .list([.bits(UInt64(reference.kind)), .failure(String(describing: error))])
                     }
@@ -75,28 +75,4 @@ extension ABIRecordWalker {
     /// has no symbol to spell its position by, so it is spelled by the
     /// protocol's mangled name.
     private static var objectiveCProtocolReferenceKind: UInt8 { 0x0C }
-
-    /// ``referenceValue(_:position:)``, except that a record of another
-    /// image is spelled by its symbol for both readers.
-    ///
-    /// The file names a slot bound to another image by the symbol it binds;
-    /// the loaded image reads through the slot into the other image's
-    /// memory, where the record has no position of this image. The symbol
-    /// the dynamic loader finds at that address is the one the file names.
-    func referenceValueNamingOtherImages<Element>(
-        _ reference: SymbolOrElement<Element>?,
-        position: (Element) -> Int
-    ) -> ABIRecordValue {
-        if case .element(let element)? = reference, let machOImage = machO.asMachOImage {
-            let address = machOImage.ptr.advanced(by: position(element))
-            var information = Dl_info()
-            if dladdr(address, &information) != 0, UnsafeRawPointer(information.dli_fbase) != machOImage.ptr {
-                guard let symbolName = information.dli_sname, UnsafeRawPointer(information.dli_saddr) == address else {
-                    return .text("unnamed record of another image")
-                }
-                return .text("symbol _\(String(cString: symbolName))")
-            }
-        }
-        return referenceValue(reference, position: position)
-    }
 }

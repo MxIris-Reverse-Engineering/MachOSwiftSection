@@ -195,7 +195,7 @@ extension ABIRecordWalker {
                     return .failure(String(describing: error))
                 }
             }
-            return referenceValueNamingOtherImages(protocolReference) { protocolDescriptor in
+            return referenceValue(protocolReference) { protocolDescriptor in
                 switch protocolDescriptor {
                 case .swift(let swiftProtocolDescriptor):
                     return swiftProtocolDescriptor.offset

@@ -57,11 +57,11 @@ extension ABIRecordWalker {
                 case .directTypeDescriptor(let descriptor):
                     return descriptor.map { .position($0.contextDescriptor.offset) } ?? .absent
                 case .indirectTypeDescriptor(let descriptor):
-                    return referenceValueAcrossImages(descriptor) { $0.contextDescriptor.offset }
+                    return referenceValue(descriptor) { $0.contextDescriptor.offset }
                 case .directObjCClassName(let name):
                     return name.abiRecordValue
                 case .indirectObjCClass(let classMetadata):
-                    return referenceValueAcrossImages(classMetadata) { $0.offset }
+                    return referenceValue(classMetadata) { $0.offset }
                 }
             }
         }

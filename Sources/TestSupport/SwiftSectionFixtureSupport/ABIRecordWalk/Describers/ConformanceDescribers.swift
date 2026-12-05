@@ -13,7 +13,7 @@ extension ABIRecordWalker {
             // the image's layout; the resolved type reference stands for it.
             record.bits("layout.flags") { descriptor.layout.flags.rawValue }
             record.field("protocolDescriptor") {
-                crossImageReferenceValue(try descriptor.protocolDescriptor(in: context)) { $0.offset }
+                referenceValue(try descriptor.protocolDescriptor(in: context)) { $0.offset }
             }
             record.value("typeReference") { descriptor.typeReference.map(typeReferenceKindName) }
             record.field("resolvedTypeReference") {
@@ -31,11 +31,11 @@ extension ABIRecordWalker {
         makeRecord("ProtocolConformance", at: conformance.descriptor.offset) { record in
             record.position("descriptor") { conformance.descriptor.offset }
             record.bits("flags") { conformance.flags.rawValue }
-            record.field("protocol") { crossImageReferenceValue(conformance.protocol) { $0.offset } }
+            record.field("protocol") { referenceValue(conformance.protocol) { $0.offset } }
             record.field("typeReference") { resolvedTypeReferenceValue(conformance.typeReference) }
             record.position("witnessTablePattern") { conformance.witnessTablePattern?.offset }
             record.field("retroactiveContextDescriptor") {
-                crossImageReferenceValue(conformance.retroactiveContextDescriptor) { $0.contextDescriptor.offset }
+                referenceValue(conformance.retroactiveContextDescriptor) { $0.contextDescriptor.offset }
             }
             record.value("readsTheSameFromItsDescriptor") {
                 let reread = try ProtocolConformance(descriptor: conformance.descriptor, in: context)
@@ -109,7 +109,7 @@ extension ABIRecordWalker {
         makeRecord("ResilientWitness", at: witness.offset) { record in
             record.position("offset") { witness.offset }
             record.layout { witness.layout }
-            record.field("requirement") { crossImageReferenceValue(try witness.requirement(in: context)) { $0.offset } }
+            record.field("requirement") { referenceValue(try witness.requirement(in: context)) { $0.offset } }
             record.position("implementationOffset") { witness.implementationOffset }
             record.position("implementationAddress") { try witness.implementationAddress(in: context) }
             // The address spelled in hex; read back as a position so the
@@ -164,11 +164,11 @@ extension ABIRecordWalker {
         case .directTypeDescriptor(let wrapper):
             return .list([.text("directTypeDescriptor"), wrapper.map { .position($0.contextDescriptor.offset) } ?? .absent])
         case .indirectTypeDescriptor(let reference):
-            return .list([.text("indirectTypeDescriptor"), crossImageReferenceValue(reference) { $0.contextDescriptor.offset }])
+            return .list([.text("indirectTypeDescriptor"), referenceValue(reference) { $0.contextDescriptor.offset }])
         case .directObjCClassName(let name):
             return .list([.text("directObjCClassName"), name.map { .text($0) } ?? .absent])
         case .indirectObjCClass(let reference):
-            return .list([.text("indirectObjCClass"), crossImageReferenceValue(reference) { $0.offset }])
+            return .list([.text("indirectObjCClass"), referenceValue(reference) { $0.offset }])
         }
     }
 }
