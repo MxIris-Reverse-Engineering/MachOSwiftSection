@@ -36,6 +36,20 @@ final class ABIModelSnapshotTests: MachOSwiftSectionFixtureTests, @unchecked Sen
         try expectSnapshot(fileText, family: family)
     }
 
+    /// The runtime metadata of every non-generic fixture type, which only the
+    /// loaded image can ask its accessor for. Walked twice: a value that
+    /// differs between two walks of one process — an address that leaked
+    /// into the record — fails here before it reaches the snapshot.
+    @Test func runtimeMetadata() throws {
+        let symbolizer = try FixturePositionSymbolizer(machOFile: machOFile, recordStarts: [:])
+        let renderer = ABIRecordRenderer(symbolizer: symbolizer)
+        let firstText = renderer.render(ABIRecordWalker(machO: machOImage).walk(.runtimeMetadata))
+        let secondText = renderer.render(ABIRecordWalker(machO: machOImage).walk(.runtimeMetadata))
+
+        #expect(firstText == secondText, "Two walks of the runtime metadata differ, \(Self.firstDifference(firstText, secondText))")
+        try expectSnapshot(firstText, family: .runtimeMetadata)
+    }
+
     private func expectSnapshot(_ text: String, family: ABIRecordFamily, sourceLocation: SourceLocation = #_sourceLocation) throws {
         switch try Self.store.check(text, family: family) {
         case .matched:
