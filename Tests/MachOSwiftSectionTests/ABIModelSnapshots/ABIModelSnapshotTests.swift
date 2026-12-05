@@ -1,0 +1,62 @@
+import Foundation
+import Testing
+import MachOKit
+import MachOFoundation
+@testable import MachOSwiftSection
+@testable import SwiftSectionTestingSupport
+import SwiftSectionFixtureSupport
+
+/// Every record of the SymbolTestsCore fixture the ABI layer reads, walked
+/// through the file and through the loaded image, compared with each other
+/// and with the checked-in snapshot of its family.
+///
+/// A difference between the two readers is a reader bug. A difference from
+/// the snapshot is a change in what the ABI layer reads: review it, then
+/// record with `SNAPSHOT_TESTING_RECORD=all` (see `ABIModelSnapshotStore`).
+@Suite
+final class ABIModelSnapshotTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
+    private static let store = ABIModelSnapshotStore(
+        directory: URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .appendingPathComponent("__Snapshots__/ABIModelSnapshotTests")
+    )
+
+    @Test(arguments: ABIRecordFamily.readableFromEveryReader)
+    func family(_ family: ABIRecordFamily) throws {
+        let fileWalker = ABIRecordWalker(machO: machOFile)
+        let fileRecords = fileWalker.walk(family)
+        let imageRecords = ABIRecordWalker(machO: machOImage).walk(family)
+
+        let symbolizer = try FixturePositionSymbolizer(machOFile: machOFile, recordStarts: fileWalker.recordStarts)
+        let renderer = ABIRecordRenderer(symbolizer: symbolizer)
+        let fileText = renderer.render(fileRecords)
+        let imageText = renderer.render(imageRecords)
+
+        #expect(fileText == imageText, "MachOFile and MachOImage read \(family.rawValue) differently, \(Self.firstDifference(fileText, imageText))")
+        try expectSnapshot(fileText, family: family)
+    }
+
+    private func expectSnapshot(_ text: String, family: ABIRecordFamily, sourceLocation: SourceLocation = #_sourceLocation) throws {
+        switch try Self.store.check(text, family: family) {
+        case .matched:
+            break
+        case .recorded(let url):
+            Issue.record("Recorded the \(family.rawValue) snapshot at \(url.path); review it and run again.", sourceLocation: sourceLocation)
+        case .mismatched(_, let firstDifference):
+            Issue.record("The \(family.rawValue) walk differs from its snapshot, \(firstDifference)", sourceLocation: sourceLocation)
+        }
+    }
+
+    private static func firstDifference(_ left: String, _ right: String) -> String {
+        let leftLines = left.components(separatedBy: "\n")
+        let rightLines = right.components(separatedBy: "\n")
+        for index in 0 ..< max(leftLines.count, rightLines.count) {
+            let leftLine = index < leftLines.count ? leftLines[index] : "<end>"
+            let rightLine = index < rightLines.count ? rightLines[index] : "<end>"
+            if leftLine != rightLine {
+                return "first at line \(index + 1):\n  file:  \(leftLine)\n  image: \(rightLine)"
+            }
+        }
+        return "only in line endings"
+    }
+}

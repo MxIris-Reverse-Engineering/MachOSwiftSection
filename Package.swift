@@ -1194,6 +1194,7 @@ extension Target {
             .target(.SwiftSymbols),
             .product(.Demangling),
         ],
+        exclude: ["ABIModelSnapshots/__Snapshots__"],
         swiftSettings: testSettings,
     )
 

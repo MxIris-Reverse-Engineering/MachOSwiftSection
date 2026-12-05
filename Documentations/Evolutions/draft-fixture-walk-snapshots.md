@@ -1,6 +1,6 @@
 # Draft - fixture 测试改为遍历快照与测试时现编
 
-- **状态**: Accepted
+- **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2026-12-05
 - **最后更新**: 2026-12-05
@@ -364,7 +364,7 @@ AGENTS.md 四处（构建命令块、快照变红的排查、给 `Models/` 加�
 
 ## 落地步骤
 
-1. **骨架：符号化、记录模型与第一个记录族** —— 改动地图里 `FixturePosition`、`FixturePositionSymbolizer`、`ABIRecord*`、`ABIRecordRenderer`、`ABIRecordWalker`、`contextDescriptors` 族的 `describe`、`ABIModelSnapshotTests`、`FixturePositionSymbolizerTests`。旧体系原样保留、并行运行。
+1. **骨架：符号化、记录模型与第一个记录族**（2026-12-05 完成：`ABIModelSnapshotTests`、`FixturePositionSymbolizerTests`、`ABIRecordWalkSupportTests` 11 个测试通过；第一个记录族只描述了 `ContextDescriptorWrapper` 与 `StructDescriptor`，其余描述函数随第 2 步补齐）—— 改动地图里 `FixturePosition`、`FixturePositionSymbolizer`、`ABIRecord*`、`ABIRecordRenderer`、`ABIRecordWalker`、`contextDescriptors` 族的 `describe`、`ABIModelSnapshotTests`、`FixturePositionSymbolizerTests`。旧体系原样保留、并行运行。
    - 行为：`aRecordWithItsOwnSymbolReadsAsThatSymbol`
    - 行为：`aTrailingRecordReadsAsItsOwnersSymbolPlusDelta`
    - 行为：`aRecordOfASectionWithoutSymbolsReadsAsItsIndex`
@@ -415,3 +415,8 @@ AGENTS.md 四处（构建命令块、快照变红的排查、给 `Models/` 加�
 | 2026-12-05 | 删除 SymbolTests 的 Xcode 工程 | 编译参数只在现编器里定义一份；`SymbolTests` framework 没有测试加载 |
 | 2026-12-05 | 快照测试与覆盖检查加入 CI 名单 | 快照不再随编译器版本漂移，适合作合并闸门 |
 | 2026-12-05 | Accepted | 用户批准，开始实现；功能分支 `feature/fixture-walk-snapshots` |
+| 2026-12-05 | In Progress；第 1 步的实现细节 | `FixturePosition` 比方案多两种写法：`.section(name:delta:)`（段里既没有在它之前的符号、也没有遍历器记下的记录起点）与 `.outsideSections(offset:)`；记录族多一个 `symbolNamedRecords`，放只能经符号找到的记录（属性描述符，对应旧 `BaselineFixturePicker.propertyDescriptor(forSymbolNamed:)`）；值的种类把计数（`.signed` / `.unsigned`，十进制）和 flag 字（`.bits`，十六进制）分开，沿用旧基线「计数十进制、flags 十六进制」的约定，`layout` 经 `Mirror` 读出时 flag 类型（`RawRepresentable`）一律按 `.bits`，相对指针与绝对指针字段跳过 |
+| 2026-12-05 | 遍历器只比文件与镜像两种读取方式 | 进程内（指针形式的 `InProcessContext`）一路不并入遍历器：现有套件里只有 4 个用过，且指针形式的位置是绝对地址，要另做归一；那 4 处检查在第 3 步迁入手写测试 |
+| 2026-12-05 | 覆盖检查的 extra 只查手写声明 | 遍历器读一个已不存在的成员时编译就失败，不必再查；只有 `HandWrittenCoverage` 里的成员名是字符串，要查是否仍存在 |
+| 2026-12-05 | 快照比对自己实现，不用 swift-snapshot-testing | 工具链覆盖要按记录替换，swift-snapshot-testing 只能整文件比对；录制仍认它的 `SNAPSHOT_TESTING_RECORD` 变量（`all` 全部重录，否则只录缺失的），`MachOSwiftSectionTests` 因此不新增依赖，只在 `Package.swift` 里排除快照目录 |
+| 2026-12-05 | 第 1–3 步的 fixture 编译器版本取基准值 | fixture 二进制只记链接器版本、不记 Swift 编译器版本；第 4 步之前 fixture 仍由 Xcode 编、项目规定用基准工具链（Xcode 26.6），所以 `ABIModelSnapshotStore.fixtureCompilerVersion` 暂取基准值 6.3，第 4 步改为现编器报告的版本 |
