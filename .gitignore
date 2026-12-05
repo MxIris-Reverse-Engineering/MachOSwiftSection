@@ -38,3 +38,4 @@ __pycache__/
 /Tuist/CommandLine/Derived/
 /Tuist/.local-dependencies
 /Tuist/.claimed-checkouts
+Tests/Projects/SymbolTests/.build/
