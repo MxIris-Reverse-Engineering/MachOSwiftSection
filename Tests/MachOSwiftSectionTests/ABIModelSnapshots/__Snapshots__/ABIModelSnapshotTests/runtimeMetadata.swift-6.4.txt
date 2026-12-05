@@ -58,7 +58,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore6ActorsO25GlobalActorAnnotatedCla
             asFinalClassMetadata.offset: _$s15SymbolTestsCore6ActorsO25GlobalActorAnnotatedClassCN
         HeapMetadataHeader
           offset: _$s15SymbolTestsCore6ActorsO25GlobalActorAnnotatedClassCMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.destroy: _$s15SymbolTestsCore6ActorsO25GlobalActorAnnotatedClassCfD
           layout.valueWitnesses: "outside the fixture image"
         HeapMetadataHeaderPrefix

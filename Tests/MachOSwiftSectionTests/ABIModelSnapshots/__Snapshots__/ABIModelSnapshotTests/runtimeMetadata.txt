@@ -24,7 +24,7 @@ MetadataAccessorFunction @ _$s11SymbolTests0B6ValuesVMn "TestsValues"
             descriptor: _$s11SymbolTests0B6ValuesVMn
         TypeMetadataHeader
           offset: _$s11SymbolTests0B6ValuesVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s11SymbolTests0B6ValuesVWV
         MetadataProtocol
           kind: "struct"
@@ -108,7 +108,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore013AsyncSequenceB0O08ThrowingdE4T
             descriptor: _$s15SymbolTestsCore013AsyncSequenceB0O08ThrowingdE4TestV0D8IteratorVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore013AsyncSequenceB0O08ThrowingdE4TestV0D8IteratorVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore013AsyncSequenceB0O08ThrowingdE4TestV0D8IteratorVWV
         MetadataProtocol
           kind: "struct"
@@ -192,7 +192,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore013AsyncSequenceB0O08ThrowingdE4T
             descriptor: _$s15SymbolTestsCore013AsyncSequenceB0O08ThrowingdE4TestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore013AsyncSequenceB0O08ThrowingdE4TestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore013AsyncSequenceB0O08ThrowingdE4TestVWV
         MetadataProtocol
           kind: "struct"
@@ -276,7 +276,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore013AsyncSequenceB0O0dE4TestV0D8It
             descriptor: _$s15SymbolTestsCore013AsyncSequenceB0O0dE4TestV0D8IteratorVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore013AsyncSequenceB0O0dE4TestV0D8IteratorVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore013AsyncSequenceB0O0dE4TestV0D8IteratorVWV
         MetadataProtocol
           kind: "struct"
@@ -360,7 +360,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore013AsyncSequenceB0O0dE4TestVMn "A
             descriptor: _$s15SymbolTestsCore013AsyncSequenceB0O0dE4TestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore013AsyncSequenceB0O0dE4TestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore013AsyncSequenceB0O0dE4TestVWV
         MetadataProtocol
           kind: "struct"
@@ -443,7 +443,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore013AsyncSequenceB0OMn "AsyncSeque
             descriptor: _$s15SymbolTestsCore013AsyncSequenceB0OMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore013AsyncSequenceB0OMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore013AsyncSequenceB0OWV
         MetadataProtocol
           kind: "enum"
@@ -526,7 +526,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore07CodableB0O011SynthesizedD4TestV
             descriptor: _$s15SymbolTestsCore07CodableB0O011SynthesizedD4TestV10CodingKeys33_B89E435DF71E951D297EEE1ADCD6DDD8LLOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore07CodableB0O011SynthesizedD4TestV10CodingKeys33_B89E435DF71E951D297EEE1ADCD6DDD8LLOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore07CodableB0O011SynthesizedD4TestV10CodingKeys33_B89E435DF71E951D297EEE1ADCD6DDD8LLOWV
         MetadataProtocol
           kind: "enum"
@@ -610,7 +610,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore07CodableB0O011SynthesizedD4TestV
             descriptor: _$s15SymbolTestsCore07CodableB0O011SynthesizedD4TestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore07CodableB0O011SynthesizedD4TestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore07CodableB0O011SynthesizedD4TestVWV
         MetadataProtocol
           kind: "struct"
@@ -693,7 +693,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore07CodableB0O06CustomD4TestV10Codi
             descriptor: _$s15SymbolTestsCore07CodableB0O06CustomD4TestV10CodingKeys33_B89E435DF71E951D297EEE1ADCD6DDD8LLOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore07CodableB0O06CustomD4TestV10CodingKeys33_B89E435DF71E951D297EEE1ADCD6DDD8LLOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore07CodableB0O06CustomD4TestV10CodingKeys33_B89E435DF71E951D297EEE1ADCD6DDD8LLOWV
         MetadataProtocol
           kind: "enum"
@@ -777,7 +777,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore07CodableB0O06CustomD4TestVMn "Co
             descriptor: _$s15SymbolTestsCore07CodableB0O06CustomD4TestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore07CodableB0O06CustomD4TestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore07CodableB0O06CustomD4TestVWV
         MetadataProtocol
           kind: "struct"
@@ -860,7 +860,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore07CodableB0O0D8EnumTestO10CodingK
             descriptor: _$s15SymbolTestsCore07CodableB0O0D8EnumTestO10CodingKeys33_B89E435DF71E951D297EEE1ADCD6DDD8LLOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore07CodableB0O0D8EnumTestO10CodingKeys33_B89E435DF71E951D297EEE1ADCD6DDD8LLOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore07CodableB0O0D8EnumTestO10CodingKeys33_B89E435DF71E951D297EEE1ADCD6DDD8LLOWV
         MetadataProtocol
           kind: "enum"
@@ -943,7 +943,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore07CodableB0O0D8EnumTestO15EmptyCo
             descriptor: _$s15SymbolTestsCore07CodableB0O0D8EnumTestO15EmptyCodingKeys33_B89E435DF71E951D297EEE1ADCD6DDD8LLOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore07CodableB0O0D8EnumTestO15EmptyCodingKeys33_B89E435DF71E951D297EEE1ADCD6DDD8LLOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: "outside the fixture image"
         MetadataProtocol
           kind: "enum"
@@ -1026,7 +1026,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore07CodableB0O0D8EnumTestO18WithPai
             descriptor: _$s15SymbolTestsCore07CodableB0O0D8EnumTestO18WithPairCodingKeys33_B89E435DF71E951D297EEE1ADCD6DDD8LLOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore07CodableB0O0D8EnumTestO18WithPairCodingKeys33_B89E435DF71E951D297EEE1ADCD6DDD8LLOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore07CodableB0O0D8EnumTestO18WithPairCodingKeys33_B89E435DF71E951D297EEE1ADCD6DDD8LLOWV
         MetadataProtocol
           kind: "enum"
@@ -1109,7 +1109,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore07CodableB0O0D8EnumTestO19WithVal
             descriptor: _$s15SymbolTestsCore07CodableB0O0D8EnumTestO19WithValueCodingKeys33_B89E435DF71E951D297EEE1ADCD6DDD8LLOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore07CodableB0O0D8EnumTestO19WithValueCodingKeys33_B89E435DF71E951D297EEE1ADCD6DDD8LLOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore07CodableB0O0D8EnumTestO19WithValueCodingKeys33_B89E435DF71E951D297EEE1ADCD6DDD8LLOWV
         MetadataProtocol
           kind: "enum"
@@ -1192,7 +1192,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore07CodableB0O0D8EnumTestOMn "Codab
             descriptor: _$s15SymbolTestsCore07CodableB0O0D8EnumTestOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore07CodableB0O0D8EnumTestOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore07CodableB0O0D8EnumTestOWV
         MetadataProtocol
           kind: "enum"
@@ -1275,7 +1275,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore07CodableB0O0D9ClassTestC10Coding
             descriptor: _$s15SymbolTestsCore07CodableB0O0D9ClassTestC10CodingKeys33_B89E435DF71E951D297EEE1ADCD6DDD8LLOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore07CodableB0O0D9ClassTestC10CodingKeys33_B89E435DF71E951D297EEE1ADCD6DDD8LLOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore07CodableB0O0D9ClassTestC10CodingKeys33_B89E435DF71E951D297EEE1ADCD6DDD8LLOWV
         MetadataProtocol
           kind: "enum"
@@ -1393,7 +1393,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore07CodableB0O0D9ClassTestCMn "Coda
             asFinalClassMetadata.offset: _$s15SymbolTestsCore07CodableB0O0D9ClassTestCN
         HeapMetadataHeader
           offset: _$s15SymbolTestsCore07CodableB0O0D9ClassTestCMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.destroy: _$s15SymbolTestsCore07CodableB0O0D9ClassTestCfD
           layout.valueWitnesses: "outside the fixture image"
         HeapMetadataHeaderPrefix
@@ -1480,7 +1480,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore07CodableB0OMn "CodableTests"
             descriptor: _$s15SymbolTestsCore07CodableB0OMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore07CodableB0OMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore07CodableB0OWV
         MetadataProtocol
           kind: "enum"
@@ -1598,7 +1598,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore10AttributesO18ObjCAttributeClass
             asFinalClassMetadata.offset: _$s15SymbolTestsCore10AttributesO18ObjCAttributeClassCN
         HeapMetadataHeader
           offset: _$s15SymbolTestsCore10AttributesO18ObjCAttributeClassCMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.destroy: _$s15SymbolTestsCore10AttributesO18ObjCAttributeClassCfD
           layout.valueWitnesses: "outside the fixture image"
         HeapMetadataHeaderPrefix
@@ -1686,7 +1686,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore10AttributesO21DynamicCallableStr
             descriptor: _$s15SymbolTestsCore10AttributesO21DynamicCallableStructVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore10AttributesO21DynamicCallableStructVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore10AttributesO21DynamicCallableStructVWV
         MetadataProtocol
           kind: "struct"
@@ -1770,7 +1770,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore10AttributesO25DynamicMemberLooku
             descriptor: _$s15SymbolTestsCore10AttributesO25DynamicMemberLookupStructVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore10AttributesO25DynamicMemberLookupStructVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore10AttributesO25DynamicMemberLookupStructVWV
         MetadataProtocol
           kind: "struct"
@@ -1853,7 +1853,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore10AttributesOMn "Attributes"
             descriptor: _$s15SymbolTestsCore10AttributesOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore10AttributesOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore10AttributesOWV
         MetadataProtocol
           kind: "enum"
@@ -1971,7 +1971,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore10BasicTypesO0B7ObjectsCMn "Basic
             asFinalClassMetadata.offset: _$s15SymbolTestsCore10BasicTypesO0B7ObjectsCN
         HeapMetadataHeader
           offset: _$s15SymbolTestsCore10BasicTypesO0B7ObjectsCMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.destroy: _$s15SymbolTestsCore10BasicTypesO0B7ObjectsCfD
           layout.valueWitnesses: "outside the fixture image"
         HeapMetadataHeaderPrefix
@@ -2058,7 +2058,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore10BasicTypesOMn "BasicTypes"
             descriptor: _$s15SymbolTestsCore10BasicTypesOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore10BasicTypesOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore10BasicTypesOWV
         MetadataProtocol
           kind: "enum"
@@ -2141,7 +2141,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore10ErrorTypesO015AssociatedValueD4
             descriptor: _$s15SymbolTestsCore10ErrorTypesO015AssociatedValueD4TestOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore10ErrorTypesO015AssociatedValueD4TestOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore10ErrorTypesO015AssociatedValueD4TestOWV
         MetadataProtocol
           kind: "enum"
@@ -2224,7 +2224,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore10ErrorTypesO06SimpleD4TestOMn "E
             descriptor: _$s15SymbolTestsCore10ErrorTypesO06SimpleD4TestOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore10ErrorTypesO06SimpleD4TestOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore10ErrorTypesO06SimpleD4TestOWV
         MetadataProtocol
           kind: "enum"
@@ -2308,7 +2308,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore10ErrorTypesO08SendableD4TestVMn 
             descriptor: _$s15SymbolTestsCore10ErrorTypesO08SendableD4TestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore10ErrorTypesO08SendableD4TestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore10ErrorTypesO08SendableD4TestVWV
         MetadataProtocol
           kind: "struct"
@@ -2392,7 +2392,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore10ErrorTypesO09LocalizedD4TestVMn
             descriptor: _$s15SymbolTestsCore10ErrorTypesO09LocalizedD4TestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore10ErrorTypesO09LocalizedD4TestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore10ErrorTypesO09LocalizedD4TestVWV
         MetadataProtocol
           kind: "struct"
@@ -2476,7 +2476,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore10ErrorTypesO17CustomNSErrorTestV
             descriptor: _$s15SymbolTestsCore10ErrorTypesO17CustomNSErrorTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore10ErrorTypesO17CustomNSErrorTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore10ErrorTypesO17CustomNSErrorTestVWV
         MetadataProtocol
           kind: "struct"
@@ -2559,7 +2559,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore10ErrorTypesOMn "ErrorTypes"
             descriptor: _$s15SymbolTestsCore10ErrorTypesOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore10ErrorTypesOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore10ErrorTypesOWV
         MetadataProtocol
           kind: "enum"
@@ -2642,7 +2642,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore10ExtensionsOMn "Extensions"
             descriptor: _$s15SymbolTestsCore10ExtensionsOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore10ExtensionsOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore10ExtensionsOWV
         MetadataProtocol
           kind: "enum"
@@ -2760,7 +2760,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore10SubscriptsO18ClassSubscriptTest
             asFinalClassMetadata.offset: _$s15SymbolTestsCore10SubscriptsO18ClassSubscriptTestCN
         HeapMetadataHeader
           offset: _$s15SymbolTestsCore10SubscriptsO18ClassSubscriptTestCMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.destroy: _$s15SymbolTestsCore10SubscriptsO18ClassSubscriptTestCfD
           layout.valueWitnesses: "outside the fixture image"
         HeapMetadataHeaderPrefix
@@ -2848,7 +2848,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore10SubscriptsO19SubscriptGetSetTes
             descriptor: _$s15SymbolTestsCore10SubscriptsO19SubscriptGetSetTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore10SubscriptsO19SubscriptGetSetTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore10SubscriptsO19SubscriptGetSetTestVWV
         MetadataProtocol
           kind: "struct"
@@ -2932,7 +2932,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore10SubscriptsO19SubscriptStaticTes
             descriptor: _$s15SymbolTestsCore10SubscriptsO19SubscriptStaticTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore10SubscriptsO19SubscriptStaticTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore10SubscriptsO19SubscriptStaticTestVWV
         MetadataProtocol
           kind: "struct"
@@ -3016,7 +3016,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore10SubscriptsO22SubscriptStringKey
             descriptor: _$s15SymbolTestsCore10SubscriptsO22SubscriptStringKeyTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore10SubscriptsO22SubscriptStringKeyTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore10SubscriptsO22SubscriptStringKeyTestVWV
         MetadataProtocol
           kind: "struct"
@@ -3100,7 +3100,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore10SubscriptsO23SubscriptMultiPara
             descriptor: _$s15SymbolTestsCore10SubscriptsO23SubscriptMultiParamTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore10SubscriptsO23SubscriptMultiParamTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore10SubscriptsO23SubscriptMultiParamTestVWV
         MetadataProtocol
           kind: "struct"
@@ -3183,7 +3183,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore10SubscriptsOMn "Subscripts"
             descriptor: _$s15SymbolTestsCore10SubscriptsOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore10SubscriptsOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore10SubscriptsOWV
         MetadataProtocol
           kind: "enum"
@@ -3267,7 +3267,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore11ConcurrencyO12SendableTestVMn "
             descriptor: _$s15SymbolTestsCore11ConcurrencyO12SendableTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore11ConcurrencyO12SendableTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore11ConcurrencyO12SendableTestVWV
         MetadataProtocol
           kind: "struct"
@@ -3351,7 +3351,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore11ConcurrencyO17AsyncFunctionTest
             descriptor: _$s15SymbolTestsCore11ConcurrencyO17AsyncFunctionTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore11ConcurrencyO17AsyncFunctionTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore11ConcurrencyO17AsyncFunctionTestVWV
         MetadataProtocol
           kind: "struct"
@@ -3435,7 +3435,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore11ConcurrencyO19SendableClosureTe
             descriptor: _$s15SymbolTestsCore11ConcurrencyO19SendableClosureTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore11ConcurrencyO19SendableClosureTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore11ConcurrencyO19SendableClosureTestVWV
         MetadataProtocol
           kind: "struct"
@@ -3519,7 +3519,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore11ConcurrencyO20TypedThrowsErrorT
             descriptor: _$s15SymbolTestsCore11ConcurrencyO20TypedThrowsErrorTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore11ConcurrencyO20TypedThrowsErrorTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore11ConcurrencyO20TypedThrowsErrorTestVWV
         MetadataProtocol
           kind: "struct"
@@ -3603,7 +3603,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore11ConcurrencyO23TypedThrowsFuncti
             descriptor: _$s15SymbolTestsCore11ConcurrencyO23TypedThrowsFunctionTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore11ConcurrencyO23TypedThrowsFunctionTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore11ConcurrencyO23TypedThrowsFunctionTestVWV
         MetadataProtocol
           kind: "struct"
@@ -3686,7 +3686,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore11ConcurrencyOMn "Concurrency"
             descriptor: _$s15SymbolTestsCore11ConcurrencyOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore11ConcurrencyOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore11ConcurrencyOWV
         MetadataProtocol
           kind: "enum"
@@ -3770,7 +3770,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore11NoncopyableO0D4TestVMn "Noncopy
             descriptor: _$s15SymbolTestsCore11NoncopyableO0D4TestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore11NoncopyableO0D4TestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore11NoncopyableO0D4TestVWV
         MetadataProtocol
           kind: "struct"
@@ -3853,7 +3853,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore11NoncopyableO0D8EnumTestOMn "Non
             descriptor: _$s15SymbolTestsCore11NoncopyableO0D8EnumTestOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore11NoncopyableO0D8EnumTestOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore11NoncopyableO0D8EnumTestOWV
         MetadataProtocol
           kind: "enum"
@@ -3936,7 +3936,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore11NoncopyableOMn "Noncopyable"
             descriptor: _$s15SymbolTestsCore11NoncopyableOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore11NoncopyableOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore11NoncopyableOWV
         MetadataProtocol
           kind: "enum"
@@ -4020,7 +4020,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore12InitializersO22CustomInitialize
             descriptor: _$s15SymbolTestsCore12InitializersO22CustomInitializerErrorVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore12InitializersO22CustomInitializerErrorVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore12InitializersO22CustomInitializerErrorVWV
         MetadataProtocol
           kind: "struct"
@@ -4104,7 +4104,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore12InitializersO23FailableInitiali
             descriptor: _$s15SymbolTestsCore12InitializersO23FailableInitializerTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore12InitializersO23FailableInitializerTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore12InitializersO23FailableInitializerTestVWV
         MetadataProtocol
           kind: "struct"
@@ -4222,7 +4222,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore12InitializersO23RequiredInitiali
             asFinalClassMetadata.offset: _$s15SymbolTestsCore12InitializersO23RequiredInitializerTestCN
         HeapMetadataHeader
           offset: _$s15SymbolTestsCore12InitializersO23RequiredInitializerTestCMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.destroy: _$s15SymbolTestsCore5EnumsO21SinglePayloadBoxClassCfD
           layout.valueWitnesses: "outside the fixture image"
         HeapMetadataHeaderPrefix
@@ -4344,7 +4344,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore12InitializersO25AsyncInitializer
             asFinalClassMetadata.offset: _$s15SymbolTestsCore12InitializersO25AsyncInitializerActorTestCN
         HeapMetadataHeader
           offset: _$s15SymbolTestsCore12InitializersO25AsyncInitializerActorTestCMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.destroy: _$s15SymbolTestsCore6ActorsO17CustomGlobalActorCfD
           layout.valueWitnesses: "outside the fixture image"
         HeapMetadataHeaderPrefix
@@ -4466,7 +4466,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore12InitializersO26ConvenienceIniti
             asFinalClassMetadata.offset: _$s15SymbolTestsCore12InitializersO26ConvenienceInitializerTestCN
         HeapMetadataHeader
           offset: _$s15SymbolTestsCore12InitializersO26ConvenienceInitializerTestCMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.destroy: _$s15SymbolTestsCore07CodableB0O0D9ClassTestCfD
           layout.valueWitnesses: "outside the fixture image"
         HeapMetadataHeaderPrefix
@@ -4588,7 +4588,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore12InitializersO27RequiredInitiali
             asFinalClassMetadata.offset: _$s15SymbolTestsCore12InitializersO27RequiredInitializerSubclassCN
         HeapMetadataHeader
           offset: _$s15SymbolTestsCore12InitializersO27RequiredInitializerSubclassCMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.destroy: _$s15SymbolTestsCore12InitializersO27RequiredInitializerSubclassCfD
           layout.valueWitnesses: "outside the fixture image"
         HeapMetadataHeaderPrefix
@@ -4676,7 +4676,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore12InitializersO28TypedThrowingIni
             descriptor: _$s15SymbolTestsCore12InitializersO28TypedThrowingInitializerTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore12InitializersO28TypedThrowingInitializerTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore12InitializersO28TypedThrowingInitializerTestVWV
         MetadataProtocol
           kind: "struct"
@@ -4759,7 +4759,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore12InitializersOMn "Initializers"
             descriptor: _$s15SymbolTestsCore12InitializersOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore12InitializersOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore12InitializersOWV
         MetadataProtocol
           kind: "enum"
@@ -4843,7 +4843,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore13FunctionTypesO011HigherOrderD4T
             descriptor: _$s15SymbolTestsCore13FunctionTypesO011HigherOrderD4TestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore13FunctionTypesO011HigherOrderD4TestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore13FunctionTypesO011HigherOrderD4TestVWV
         MetadataProtocol
           kind: "struct"
@@ -4927,7 +4927,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore13FunctionTypesO08OptionalD9Field
             descriptor: _$s15SymbolTestsCore13FunctionTypesO08OptionalD9FieldTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore13FunctionTypesO08OptionalD9FieldTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore13FunctionTypesO08OptionalD9FieldTestVWV
         MetadataProtocol
           kind: "struct"
@@ -5011,7 +5011,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore13FunctionTypesO0D13TypealiasTest
             descriptor: _$s15SymbolTestsCore13FunctionTypesO0D13TypealiasTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore13FunctionTypesO0D13TypealiasTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore13FunctionTypesO0D13TypealiasTestVWV
         MetadataProtocol
           kind: "struct"
@@ -5095,7 +5095,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore13FunctionTypesO0D9FieldTestVMn "
             descriptor: _$s15SymbolTestsCore13FunctionTypesO0D9FieldTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore13FunctionTypesO0D9FieldTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore13FunctionTypesO0D9FieldTestVWV
         MetadataProtocol
           kind: "struct"
@@ -5178,7 +5178,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore13FunctionTypesOMn "FunctionTypes
             descriptor: _$s15SymbolTestsCore13FunctionTypesOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore13FunctionTypesOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore13FunctionTypesOWV
         MetadataProtocol
           kind: "enum"
@@ -5262,7 +5262,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore13MetatypeUsageO0D12FunctionTestV
             descriptor: _$s15SymbolTestsCore13MetatypeUsageO0D12FunctionTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore13MetatypeUsageO0D12FunctionTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore13MetatypeUsageO0D12FunctionTestVWV
         MetadataProtocol
           kind: "struct"
@@ -5346,7 +5346,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore13MetatypeUsageO0D9FieldTestVMn "
             descriptor: _$s15SymbolTestsCore13MetatypeUsageO0D9FieldTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore13MetatypeUsageO0D9FieldTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore13MetatypeUsageO0D9FieldTestVWV
         MetadataProtocol
           kind: "struct"
@@ -5429,7 +5429,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore13MetatypeUsageOMn "MetatypeUsage
             descriptor: _$s15SymbolTestsCore13MetatypeUsageOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore13MetatypeUsageOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore13MetatypeUsageOWV
         MetadataProtocol
           kind: "enum"
@@ -5547,7 +5547,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore13StaticMembersO0D15MemberClassTe
             asFinalClassMetadata.offset: _$s15SymbolTestsCore13StaticMembersO0D15MemberClassTestCN
         HeapMetadataHeader
           offset: _$s15SymbolTestsCore13StaticMembersO0D15MemberClassTestCMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.destroy: _$s15SymbolTestsCore10BasicTypesO0B7ObjectsCfD
           layout.valueWitnesses: "outside the fixture image"
         HeapMetadataHeaderPrefix
@@ -5635,7 +5635,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore13StaticMembersO0D16MemberStructT
             descriptor: _$s15SymbolTestsCore13StaticMembersO0D16MemberStructTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore13StaticMembersO0D16MemberStructTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore13StaticMembersO0D16MemberStructTestVWV
         MetadataProtocol
           kind: "struct"
@@ -5753,7 +5753,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore13StaticMembersO0D18MemberSubclas
             asFinalClassMetadata.offset: _$s15SymbolTestsCore13StaticMembersO0D18MemberSubclassTestCN
         HeapMetadataHeader
           offset: _$s15SymbolTestsCore13StaticMembersO0D18MemberSubclassTestCMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.destroy: _$s15SymbolTestsCore7ClassesO9ClassTestCfD
           layout.valueWitnesses: "outside the fixture image"
         HeapMetadataHeaderPrefix
@@ -5840,7 +5840,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore13StaticMembersOMn "StaticMembers
             descriptor: _$s15SymbolTestsCore13StaticMembersOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore13StaticMembersOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore13StaticMembersOWV
         MetadataProtocol
           kind: "enum"
@@ -5924,7 +5924,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore14CustomLiteralsO14NilLiteralTest
             descriptor: _$s15SymbolTestsCore14CustomLiteralsO14NilLiteralTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore14CustomLiteralsO14NilLiteralTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore14CustomLiteralsO14NilLiteralTestVWV
         MetadataProtocol
           kind: "struct"
@@ -6008,7 +6008,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore14CustomLiteralsO16ArrayLiteralTe
             descriptor: _$s15SymbolTestsCore14CustomLiteralsO16ArrayLiteralTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore14CustomLiteralsO16ArrayLiteralTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore14CustomLiteralsO16ArrayLiteralTestVWV
         MetadataProtocol
           kind: "struct"
@@ -6092,7 +6092,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore14CustomLiteralsO16FloatLiteralTe
             descriptor: _$s15SymbolTestsCore14CustomLiteralsO16FloatLiteralTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore14CustomLiteralsO16FloatLiteralTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore14CustomLiteralsO16FloatLiteralTestVWV
         MetadataProtocol
           kind: "struct"
@@ -6176,7 +6176,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore14CustomLiteralsO17StringLiteralT
             descriptor: _$s15SymbolTestsCore14CustomLiteralsO17StringLiteralTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore14CustomLiteralsO17StringLiteralTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore14CustomLiteralsO17StringLiteralTestVWV
         MetadataProtocol
           kind: "struct"
@@ -6260,7 +6260,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore14CustomLiteralsO18BooleanLiteral
             descriptor: _$s15SymbolTestsCore14CustomLiteralsO18BooleanLiteralTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore14CustomLiteralsO18BooleanLiteralTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore14CustomLiteralsO18BooleanLiteralTestVWV
         MetadataProtocol
           kind: "struct"
@@ -6344,7 +6344,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore14CustomLiteralsO18IntegerLiteral
             descriptor: _$s15SymbolTestsCore14CustomLiteralsO18IntegerLiteralTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore14CustomLiteralsO18IntegerLiteralTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore14CustomLiteralsO18IntegerLiteralTestVWV
         MetadataProtocol
           kind: "struct"
@@ -6428,7 +6428,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore14CustomLiteralsO21DictionaryLite
             descriptor: _$s15SymbolTestsCore14CustomLiteralsO21DictionaryLiteralTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore14CustomLiteralsO21DictionaryLiteralTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore14CustomLiteralsO21DictionaryLiteralTestVWV
         MetadataProtocol
           kind: "struct"
@@ -6511,7 +6511,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore14CustomLiteralsOMn "CustomLitera
             descriptor: _$s15SymbolTestsCore14CustomLiteralsOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore14CustomLiteralsOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore14CustomLiteralsOWV
         MetadataProtocol
           kind: "enum"
@@ -6629,7 +6629,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore14DeinitVariantsO05ActorD4TestCMn
             asFinalClassMetadata.offset: _$s15SymbolTestsCore14DeinitVariantsO05ActorD4TestCN
         HeapMetadataHeader
           offset: _$s15SymbolTestsCore14DeinitVariantsO05ActorD4TestCMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.destroy: _$s15SymbolTestsCore6ActorsO17CustomGlobalActorCfD
           layout.valueWitnesses: "outside the fixture image"
         HeapMetadataHeaderPrefix
@@ -6751,7 +6751,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore14DeinitVariantsO06SimpleD4TestCM
             asFinalClassMetadata.offset: _$s15SymbolTestsCore14DeinitVariantsO06SimpleD4TestCN
         HeapMetadataHeader
           offset: _$s15SymbolTestsCore14DeinitVariantsO06SimpleD4TestCMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.destroy: _$s15SymbolTestsCore5EnumsO21SinglePayloadBoxClassCfD
           layout.valueWitnesses: "outside the fixture image"
         HeapMetadataHeaderPrefix
@@ -6873,7 +6873,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore14DeinitVariantsO0D12WithWorkTest
             asFinalClassMetadata.offset: _$s15SymbolTestsCore14DeinitVariantsO0D12WithWorkTestCN
         HeapMetadataHeader
           offset: _$s15SymbolTestsCore14DeinitVariantsO0D12WithWorkTestCMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.destroy: _$s15SymbolTestsCore14DeinitVariantsO0D12WithWorkTestCfD
           layout.valueWitnesses: "outside the fixture image"
         HeapMetadataHeaderPrefix
@@ -6960,7 +6960,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore14DeinitVariantsOMn "DeinitVarian
             descriptor: _$s15SymbolTestsCore14DeinitVariantsOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore14DeinitVariantsOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore14DeinitVariantsOWV
         MetadataProtocol
           kind: "enum"
@@ -7044,7 +7044,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore14ExistentialAnyO0D14ClassBoundTe
             descriptor: _$s15SymbolTestsCore14ExistentialAnyO0D14ClassBoundTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore14ExistentialAnyO0D14ClassBoundTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore14ExistentialAnyO0D14ClassBoundTestVWV
         MetadataProtocol
           kind: "struct"
@@ -7128,7 +7128,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore14ExistentialAnyO0D9FieldTestVMn 
             descriptor: _$s15SymbolTestsCore14ExistentialAnyO0D9FieldTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore14ExistentialAnyO0D9FieldTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore14ExistentialAnyO0D9FieldTestVWV
         MetadataProtocol
           kind: "struct"
@@ -7211,7 +7211,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore14ExistentialAnyOMn "ExistentialA
             descriptor: _$s15SymbolTestsCore14ExistentialAnyOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore14ExistentialAnyOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore14ExistentialAnyOWV
         MetadataProtocol
           kind: "enum"
@@ -7294,7 +7294,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore14NestedGenericsOMn "NestedGeneri
             descriptor: _$s15SymbolTestsCore14NestedGenericsOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore14NestedGenericsOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore14NestedGenericsOWV
         MetadataProtocol
           kind: "enum"
@@ -7377,7 +7377,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore14UnsafePointersO08EnumOverD14Raw
             descriptor: _$s15SymbolTestsCore14UnsafePointersO08EnumOverD14RawPointerTestOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore14UnsafePointersO08EnumOverD14RawPointerTestOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore14UnsafePointersO08EnumOverD14RawPointerTestOWV
         MetadataProtocol
           kind: "enum"
@@ -7461,7 +7461,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore14UnsafePointersO08EnumOverD19Raw
             descriptor: _$s15SymbolTestsCore14UnsafePointersO08EnumOverD19RawPointerFieldTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore14UnsafePointersO08EnumOverD19RawPointerFieldTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore14UnsafePointersO08EnumOverD19RawPointerFieldTestVWV
         MetadataProtocol
           kind: "struct"
@@ -7545,7 +7545,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore14UnsafePointersO0D16PointerField
             descriptor: _$s15SymbolTestsCore14UnsafePointersO0D16PointerFieldTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore14UnsafePointersO0D16PointerFieldTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore14UnsafePointersO0D16PointerFieldTestVWV
         MetadataProtocol
           kind: "struct"
@@ -7629,7 +7629,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore14UnsafePointersO18UnmanagedField
             descriptor: _$s15SymbolTestsCore14UnsafePointersO18UnmanagedFieldTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore14UnsafePointersO18UnmanagedFieldTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore14UnsafePointersO18UnmanagedFieldTestVWV
         MetadataProtocol
           kind: "struct"
@@ -7713,7 +7713,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore14UnsafePointersO29AutoreleasingP
             descriptor: _$s15SymbolTestsCore14UnsafePointersO29AutoreleasingPointerFieldTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore14UnsafePointersO29AutoreleasingPointerFieldTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore14UnsafePointersO29AutoreleasingPointerFieldTestVWV
         MetadataProtocol
           kind: "struct"
@@ -7796,7 +7796,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore14UnsafePointersOMn "UnsafePointe
             descriptor: _$s15SymbolTestsCore14UnsafePointersOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore14UnsafePointersOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore14UnsafePointersOWV
         MetadataProtocol
           kind: "enum"
@@ -7879,7 +7879,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore15MarkerProtocolsO0D18ConformingE
             descriptor: _$s15SymbolTestsCore15MarkerProtocolsO0D18ConformingEnumTestOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore15MarkerProtocolsO0D18ConformingEnumTestOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore15MarkerProtocolsO0D18ConformingEnumTestOWV
         MetadataProtocol
           kind: "enum"
@@ -7997,7 +7997,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore15MarkerProtocolsO0D19ConformingC
             asFinalClassMetadata.offset: _$s15SymbolTestsCore15MarkerProtocolsO0D19ConformingClassTestCN
         HeapMetadataHeader
           offset: _$s15SymbolTestsCore15MarkerProtocolsO0D19ConformingClassTestCMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.destroy: _$s15SymbolTestsCore15MarkerProtocolsO0D19ConformingClassTestCfD
           layout.valueWitnesses: "outside the fixture image"
         HeapMetadataHeaderPrefix
@@ -8085,7 +8085,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore15MarkerProtocolsO0D20ConformingS
             descriptor: _$s15SymbolTestsCore15MarkerProtocolsO0D20ConformingStructTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore15MarkerProtocolsO0D20ConformingStructTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore15MarkerProtocolsO0D20ConformingStructTestVWV
         MetadataProtocol
           kind: "struct"
@@ -8168,7 +8168,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore15MarkerProtocolsOMn "MarkerProto
             descriptor: _$s15SymbolTestsCore15MarkerProtocolsOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore15MarkerProtocolsOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore15MarkerProtocolsOWV
         MetadataProtocol
           kind: "enum"
@@ -8286,7 +8286,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore15NestedFunctionsO0D18FunctionHol
             asFinalClassMetadata.offset: _$s15SymbolTestsCore15NestedFunctionsO0D18FunctionHolderTestV19outerWithLocalClassSSyF0kL0L_CN
         HeapMetadataHeader
           offset: _$s15SymbolTestsCore15NestedFunctionsO0D18FunctionHolderTestV19outerWithLocalClassSSyF0kL0L_CMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.destroy: _$s15SymbolTestsCore15MarkerProtocolsO0D19ConformingClassTestCfD
           layout.valueWitnesses: "outside the fixture image"
         HeapMetadataHeaderPrefix
@@ -8374,7 +8374,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore15NestedFunctionsO0D18FunctionHol
             descriptor: _$s15SymbolTestsCore15NestedFunctionsO0D18FunctionHolderTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore15NestedFunctionsO0D18FunctionHolderTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore15NestedFunctionsO0D18FunctionHolderTestVWV
         MetadataProtocol
           kind: "struct"
@@ -8457,7 +8457,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore15NestedFunctionsOMn "NestedFunct
             descriptor: _$s15SymbolTestsCore15NestedFunctionsOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore15NestedFunctionsOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore15NestedFunctionsOWV
         MetadataProtocol
           kind: "enum"
@@ -8541,7 +8541,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore16FunctionFeaturesO010ConventionD
             descriptor: _$s15SymbolTestsCore16FunctionFeaturesO010ConventionD4TestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore16FunctionFeaturesO010ConventionD4TestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore16FunctionFeaturesO010ConventionD4TestVWV
         MetadataProtocol
           kind: "struct"
@@ -8625,7 +8625,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore16FunctionFeaturesO016DefaultPara
             descriptor: _$s15SymbolTestsCore16FunctionFeaturesO016DefaultParameterD4TestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore16FunctionFeaturesO016DefaultParameterD4TestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore16FunctionFeaturesO016DefaultParameterD4TestVWV
         MetadataProtocol
           kind: "struct"
@@ -8709,7 +8709,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore16FunctionFeaturesO05InoutD4TestV
             descriptor: _$s15SymbolTestsCore16FunctionFeaturesO05InoutD4TestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore16FunctionFeaturesO05InoutD4TestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore16FunctionFeaturesO05InoutD4TestVWV
         MetadataProtocol
           kind: "struct"
@@ -8793,7 +8793,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore16FunctionFeaturesO08VariadicD4Te
             descriptor: _$s15SymbolTestsCore16FunctionFeaturesO08VariadicD4TestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore16FunctionFeaturesO08VariadicD4TestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore16FunctionFeaturesO08VariadicD4TestVWV
         MetadataProtocol
           kind: "struct"
@@ -8877,7 +8877,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore16FunctionFeaturesO16FailableInit
             descriptor: _$s15SymbolTestsCore16FunctionFeaturesO16FailableInitTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore16FunctionFeaturesO16FailableInitTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore16FunctionFeaturesO16FailableInitTestVWV
         MetadataProtocol
           kind: "struct"
@@ -8995,7 +8995,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore16FunctionFeaturesO20ClosureParam
             asFinalClassMetadata.offset: _$s15SymbolTestsCore16FunctionFeaturesO20ClosureParameterTestCN
         HeapMetadataHeader
           offset: _$s15SymbolTestsCore16FunctionFeaturesO20ClosureParameterTestCMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.destroy: _$s15SymbolTestsCore10SubscriptsO18ClassSubscriptTestCfD
           layout.valueWitnesses: "outside the fixture image"
         HeapMetadataHeaderPrefix
@@ -9083,7 +9083,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore16FunctionFeaturesO20MainActorClo
             descriptor: _$s15SymbolTestsCore16FunctionFeaturesO20MainActorClosureTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore16FunctionFeaturesO20MainActorClosureTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore16FunctionFeaturesO20MainActorClosureTestVWV
         MetadataProtocol
           kind: "struct"
@@ -9201,7 +9201,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore16FunctionFeaturesO22OwnershipPar
             asFinalClassMetadata.offset: _$s15SymbolTestsCore16FunctionFeaturesO22OwnershipParameterTestV3BoxCN
         HeapMetadataHeader
           offset: _$s15SymbolTestsCore16FunctionFeaturesO22OwnershipParameterTestV3BoxCMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.destroy: _$s15SymbolTestsCore5EnumsO21SinglePayloadBoxClassCfD
           layout.valueWitnesses: "outside the fixture image"
         HeapMetadataHeaderPrefix
@@ -9289,7 +9289,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore16FunctionFeaturesO22OwnershipPar
             descriptor: _$s15SymbolTestsCore16FunctionFeaturesO22OwnershipParameterTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore16FunctionFeaturesO22OwnershipParameterTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore16FunctionFeaturesO22OwnershipParameterTestVWV
         MetadataProtocol
           kind: "struct"
@@ -9373,7 +9373,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore16FunctionFeaturesO26ExistentialA
             descriptor: _$s15SymbolTestsCore16FunctionFeaturesO26ExistentialAndMetatypeTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore16FunctionFeaturesO26ExistentialAndMetatypeTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore16FunctionFeaturesO26ExistentialAndMetatypeTestVWV
         MetadataProtocol
           kind: "struct"
@@ -9456,7 +9456,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore16FunctionFeaturesOMn "FunctionFe
             descriptor: _$s15SymbolTestsCore16FunctionFeaturesOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore16FunctionFeaturesOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore16FunctionFeaturesOWV
         MetadataProtocol
           kind: "enum"
@@ -9540,7 +9540,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore16ResultBuilderDSLO04FulldE4TestV
             descriptor: _$s15SymbolTestsCore16ResultBuilderDSLO04FulldE4TestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore16ResultBuilderDSLO04FulldE4TestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore16ResultBuilderDSLO04FulldE4TestVWV
         MetadataProtocol
           kind: "struct"
@@ -9623,7 +9623,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore16ResultBuilderDSLOMn "ResultBuil
             descriptor: _$s15SymbolTestsCore16ResultBuilderDSLOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore16ResultBuilderDSLOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore16ResultBuilderDSLOWV
         MetadataProtocol
           kind: "enum"
@@ -9707,7 +9707,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore17BuiltinTypeFieldsO05TupleD4Test
             descriptor: _$s15SymbolTestsCore17BuiltinTypeFieldsO05TupleD4TestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore17BuiltinTypeFieldsO05TupleD4TestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore17BuiltinTypeFieldsO05TupleD4TestVWV
         MetadataProtocol
           kind: "struct"
@@ -9791,7 +9791,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore17BuiltinTypeFieldsO16IntegerType
             descriptor: _$s15SymbolTestsCore17BuiltinTypeFieldsO16IntegerTypesTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore17BuiltinTypeFieldsO16IntegerTypesTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore17BuiltinTypeFieldsO16IntegerTypesTestVWV
         MetadataProtocol
           kind: "struct"
@@ -9875,7 +9875,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore17BuiltinTypeFieldsO17FloatingTyp
             descriptor: _$s15SymbolTestsCore17BuiltinTypeFieldsO17FloatingTypesTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore17BuiltinTypeFieldsO17FloatingTypesTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore17BuiltinTypeFieldsO17FloatingTypesTestVWV
         MetadataProtocol
           kind: "struct"
@@ -9959,7 +9959,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore17BuiltinTypeFieldsO18PrimitiveTy
             descriptor: _$s15SymbolTestsCore17BuiltinTypeFieldsO18PrimitiveTypesTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore17BuiltinTypeFieldsO18PrimitiveTypesTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore17BuiltinTypeFieldsO18PrimitiveTypesTestVWV
         MetadataProtocol
           kind: "struct"
@@ -10042,7 +10042,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore17BuiltinTypeFieldsOMn "BuiltinTy
             descriptor: _$s15SymbolTestsCore17BuiltinTypeFieldsOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore17BuiltinTypeFieldsOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore17BuiltinTypeFieldsOWV
         MetadataProtocol
           kind: "enum"
@@ -10160,7 +10160,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore17DistributedActorsO0D9ActorTestC
             asFinalClassMetadata.offset: _$s15SymbolTestsCore17DistributedActorsO0D9ActorTestCN
         HeapMetadataHeader
           offset: _$s15SymbolTestsCore17DistributedActorsO0D9ActorTestCMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.destroy: _$s15SymbolTestsCore17DistributedActorsO0D9ActorTestCfD
           layout.valueWitnesses: "outside the fixture image"
         HeapMetadataHeaderPrefix
@@ -10247,7 +10247,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore17DistributedActorsOMn "Distribut
             descriptor: _$s15SymbolTestsCore17DistributedActorsOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore17DistributedActorsOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore17DistributedActorsOWV
         MetadataProtocol
           kind: "enum"
@@ -10331,7 +10331,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore17OpaqueReturnTypesO0d21PrimaryAs
             descriptor: _$s15SymbolTestsCore17OpaqueReturnTypesO0d21PrimaryAssociatedTypeeI4TestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore17OpaqueReturnTypesO0d21PrimaryAssociatedTypeeI4TestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore17OpaqueReturnTypesO0d21PrimaryAssociatedTypeeI4TestVWV
         MetadataProtocol
           kind: "struct"
@@ -10415,7 +10415,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore17OpaqueReturnTypesO0dE8TypeTestV
             descriptor: _$s15SymbolTestsCore17OpaqueReturnTypesO0dE8TypeTestV26ModuleRefineClosureWitnessVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore17OpaqueReturnTypesO0dE8TypeTestV26ModuleRefineClosureWitnessVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore17OpaqueReturnTypesO0dE8TypeTestV26ModuleRefineClosureWitnessVWV
         MetadataProtocol
           kind: "struct"
@@ -10499,7 +10499,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore17OpaqueReturnTypesO0dE8TypeTestV
             descriptor: _$s15SymbolTestsCore17OpaqueReturnTypesO0dE8TypeTestV30CrossImageRefineClosureWitnessVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore17OpaqueReturnTypesO0dE8TypeTestV30CrossImageRefineClosureWitnessVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore17OpaqueReturnTypesO0dE8TypeTestV30CrossImageRefineClosureWitnessVWV
         MetadataProtocol
           kind: "struct"
@@ -10583,7 +10583,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore17OpaqueReturnTypesO0dE8TypeTestV
             descriptor: _$s15SymbolTestsCore17OpaqueReturnTypesO0dE8TypeTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore17OpaqueReturnTypesO0dE8TypeTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore17OpaqueReturnTypesO0dE8TypeTestVWV
         MetadataProtocol
           kind: "struct"
@@ -10666,7 +10666,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore17OpaqueReturnTypesO34ProtocolPri
             descriptor: _$s15SymbolTestsCore17OpaqueReturnTypesO34ProtocolPrimaryAssociatedTypeFirstOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore17OpaqueReturnTypesO34ProtocolPrimaryAssociatedTypeFirstOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore17OpaqueReturnTypesO34ProtocolPrimaryAssociatedTypeFirstOWV
         MetadataProtocol
           kind: "enum"
@@ -10749,7 +10749,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore17OpaqueReturnTypesO35ProtocolPri
             descriptor: _$s15SymbolTestsCore17OpaqueReturnTypesO35ProtocolPrimaryAssociatedTypeSecondOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore17OpaqueReturnTypesO35ProtocolPrimaryAssociatedTypeSecondOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore17OpaqueReturnTypesO35ProtocolPrimaryAssociatedTypeSecondOWV
         MetadataProtocol
           kind: "enum"
@@ -10832,7 +10832,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore17OpaqueReturnTypesOMn "OpaqueRet
             descriptor: _$s15SymbolTestsCore17OpaqueReturnTypesOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore17OpaqueReturnTypesOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore17OpaqueReturnTypesOWV
         MetadataProtocol
           kind: "enum"
@@ -10916,7 +10916,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore17OverloadedMembersO0D10MethodTes
             descriptor: _$s15SymbolTestsCore17OverloadedMembersO0D10MethodTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore17OverloadedMembersO0D10MethodTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore17OverloadedMembersO0D10MethodTestVWV
         MetadataProtocol
           kind: "struct"
@@ -11000,7 +11000,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore17OverloadedMembersO0D15Initializ
             descriptor: _$s15SymbolTestsCore17OverloadedMembersO0D15InitializerTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore17OverloadedMembersO0D15InitializerTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore17OverloadedMembersO0D15InitializerTestVWV
         MetadataProtocol
           kind: "struct"
@@ -11083,7 +11083,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore17OverloadedMembersOMn "Overloade
             descriptor: _$s15SymbolTestsCore17OverloadedMembersOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore17OverloadedMembersOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore17OverloadedMembersOWV
         MetadataProtocol
           kind: "enum"
@@ -11167,7 +11167,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore18ClassBoundGenericsO0dE12Functio
             descriptor: _$s15SymbolTestsCore18ClassBoundGenericsO0dE12FunctionTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore18ClassBoundGenericsO0dE12FunctionTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore18ClassBoundGenericsO0dE12FunctionTestVWV
         MetadataProtocol
           kind: "struct"
@@ -11250,7 +11250,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore18ClassBoundGenericsOMn "ClassBou
             descriptor: _$s15SymbolTestsCore18ClassBoundGenericsOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore18ClassBoundGenericsOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore18ClassBoundGenericsOWV
         MetadataProtocol
           kind: "enum"
@@ -11334,7 +11334,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore18DiamondInheritanceO0D18Implemen
             descriptor: _$s15SymbolTestsCore18DiamondInheritanceO0D18ImplementationTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore18DiamondInheritanceO0D18ImplementationTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore18DiamondInheritanceO0D18ImplementationTestVWV
         MetadataProtocol
           kind: "struct"
@@ -11417,7 +11417,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore18DiamondInheritanceOMn "DiamondI
             descriptor: _$s15SymbolTestsCore18DiamondInheritanceOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore18DiamondInheritanceOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore18DiamondInheritanceOWV
         MetadataProtocol
           kind: "enum"
@@ -11501,7 +11501,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore18GenericFieldLayoutO012MultiPayl
             descriptor: _$s15SymbolTestsCore18GenericFieldLayoutO012MultiPayloadd4EnumE6HolderVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore18GenericFieldLayoutO012MultiPayloadd4EnumE6HolderVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore18GenericFieldLayoutO012MultiPayloadd4EnumE6HolderVWV
         MetadataProtocol
           kind: "struct"
@@ -11585,7 +11585,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore18GenericFieldLayoutO013PackExpan
             descriptor: _$s15SymbolTestsCore18GenericFieldLayoutO013PackExpansionE6HolderVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore18GenericFieldLayoutO013PackExpansionE6HolderVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore18GenericFieldLayoutO013PackExpansionE6HolderVWV
         MetadataProtocol
           kind: "struct"
@@ -11669,7 +11669,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore18GenericFieldLayoutO013SinglePay
             descriptor: _$s15SymbolTestsCore18GenericFieldLayoutO013SinglePayloadd4EnumE6HolderVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore18GenericFieldLayoutO013SinglePayloadd4EnumE6HolderVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore18GenericFieldLayoutO013SinglePayloadd4EnumE6HolderVWV
         MetadataProtocol
           kind: "struct"
@@ -11753,7 +11753,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore18GenericFieldLayoutO014Associate
             descriptor: _$s15SymbolTestsCore18GenericFieldLayoutO014AssociatedTypeE6HolderVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore18GenericFieldLayoutO014AssociatedTypeE6HolderVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore18GenericFieldLayoutO014AssociatedTypeE6HolderVWV
         MetadataProtocol
           kind: "struct"
@@ -11837,7 +11837,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore18GenericFieldLayoutO014ClassRefe
             descriptor: _$s15SymbolTestsCore18GenericFieldLayoutO014ClassReferencedE6HolderVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore18GenericFieldLayoutO014ClassReferencedE6HolderVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore18GenericFieldLayoutO014ClassReferencedE6HolderVWV
         MetadataProtocol
           kind: "struct"
@@ -11921,7 +11921,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore18GenericFieldLayoutO014PackForwa
             descriptor: _$s15SymbolTestsCore18GenericFieldLayoutO014PackForwardingE6HolderVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore18GenericFieldLayoutO014PackForwardingE6HolderVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore18GenericFieldLayoutO014PackForwardingE6HolderVWV
         MetadataProtocol
           kind: "struct"
@@ -12005,7 +12005,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore18GenericFieldLayoutO016ConcreteM
             descriptor: _$s15SymbolTestsCore18GenericFieldLayoutO016ConcreteMetatypeE6StructVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore18GenericFieldLayoutO016ConcreteMetatypeE6StructVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore18GenericFieldLayoutO016ConcreteMetatypeE6StructVWV
         MetadataProtocol
           kind: "struct"
@@ -12089,7 +12089,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore18GenericFieldLayoutO016MultiLeve
             descriptor: _$s15SymbolTestsCore18GenericFieldLayoutO016MultiLevelNestedE6HolderVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore18GenericFieldLayoutO016MultiLevelNestedE6HolderVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore18GenericFieldLayoutO016MultiLevelNestedE6HolderVWV
         MetadataProtocol
           kind: "struct"
@@ -12173,7 +12173,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore18GenericFieldLayoutO020NestedPar
             descriptor: _$s15SymbolTestsCore18GenericFieldLayoutO020NestedParentArgumentE6HolderVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore18GenericFieldLayoutO020NestedParentArgumentE6HolderVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore18GenericFieldLayoutO020NestedParentArgumentE6HolderVWV
         MetadataProtocol
           kind: "struct"
@@ -12257,7 +12257,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore18GenericFieldLayoutO020SpareBits
             descriptor: _$s15SymbolTestsCore18GenericFieldLayoutO020SpareBitsVariantEnumE6HolderVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore18GenericFieldLayoutO020SpareBitsVariantEnumE6HolderVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore18GenericFieldLayoutO020SpareBitsVariantEnumE6HolderVWV
         MetadataProtocol
           kind: "struct"
@@ -12341,7 +12341,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore18GenericFieldLayoutO020TupleExtr
             descriptor: _$s15SymbolTestsCore18GenericFieldLayoutO020TupleExtraInhabitantE6HolderVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore18GenericFieldLayoutO020TupleExtraInhabitantE6HolderVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore18GenericFieldLayoutO020TupleExtraInhabitantE6HolderVWV
         MetadataProtocol
           kind: "struct"
@@ -12425,7 +12425,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore18GenericFieldLayoutO021FixedArra
             descriptor: _$s15SymbolTestsCore18GenericFieldLayoutO021FixedArrayPayloadEnumE6HolderVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore18GenericFieldLayoutO021FixedArrayPayloadEnumE6HolderVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore18GenericFieldLayoutO021FixedArrayPayloadEnumE6HolderVWV
         MetadataProtocol
           kind: "struct"
@@ -12509,7 +12509,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore18GenericFieldLayoutO022Constrain
             descriptor: _$s15SymbolTestsCore18GenericFieldLayoutO022ConstrainedExistentialE6HolderVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore18GenericFieldLayoutO022ConstrainedExistentialE6HolderVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore18GenericFieldLayoutO022ConstrainedExistentialE6HolderVWV
         MetadataProtocol
           kind: "struct"
@@ -12593,7 +12593,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore18GenericFieldLayoutO023ObjCProto
             descriptor: _$s15SymbolTestsCore18GenericFieldLayoutO023ObjCProtocolExistentialE6HolderVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore18GenericFieldLayoutO023ObjCProtocolExistentialE6HolderVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore18GenericFieldLayoutO023ObjCProtocolExistentialE6HolderVWV
         MetadataProtocol
           kind: "struct"
@@ -12677,7 +12677,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore18GenericFieldLayoutO025NestedInS
             descriptor: _$s15SymbolTestsCore18GenericFieldLayoutO025NestedInSpecializedParentE6HolderVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore18GenericFieldLayoutO025NestedInSpecializedParentE6HolderVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore18GenericFieldLayoutO025NestedInSpecializedParentE6HolderVWV
         MetadataProtocol
           kind: "struct"
@@ -12761,7 +12761,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore18GenericFieldLayoutO05TupledE6Ho
             descriptor: _$s15SymbolTestsCore18GenericFieldLayoutO05TupledE6HolderVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore18GenericFieldLayoutO05TupledE6HolderVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore18GenericFieldLayoutO05TupledE6HolderVWV
         MetadataProtocol
           kind: "struct"
@@ -12845,7 +12845,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore18GenericFieldLayoutO05ValuedE6Ho
             descriptor: _$s15SymbolTestsCore18GenericFieldLayoutO05ValuedE6HolderVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore18GenericFieldLayoutO05ValuedE6HolderVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore18GenericFieldLayoutO05ValuedE6HolderVWV
         MetadataProtocol
           kind: "struct"
@@ -12929,7 +12929,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore18GenericFieldLayoutO06FrozendE6H
             descriptor: _$s15SymbolTestsCore18GenericFieldLayoutO06FrozendE6HolderVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore18GenericFieldLayoutO06FrozendE6HolderVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore18GenericFieldLayoutO06FrozendE6HolderVWV
         MetadataProtocol
           kind: "struct"
@@ -13013,7 +13013,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore18GenericFieldLayoutO06NesteddE6H
             descriptor: _$s15SymbolTestsCore18GenericFieldLayoutO06NesteddE6HolderVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore18GenericFieldLayoutO06NesteddE6HolderVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore18GenericFieldLayoutO06NesteddE6HolderVWV
         MetadataProtocol
           kind: "struct"
@@ -13131,7 +13131,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore18GenericFieldLayoutO08ConcreteD1
             asFinalClassMetadata.offset: _$s15SymbolTestsCore18GenericFieldLayoutO08ConcreteD18SuperclassSubclassCN
         HeapMetadataHeader
           offset: _$s15SymbolTestsCore18GenericFieldLayoutO08ConcreteD18SuperclassSubclassCMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.destroy: _$s15SymbolTestsCore18GenericFieldLayoutO08ConcreteD18SuperclassSubclassCfD
           layout.valueWitnesses: "outside the fixture image"
         HeapMetadataHeaderPrefix
@@ -13219,7 +13219,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore18GenericFieldLayoutO08Concreted6
             descriptor: _$s15SymbolTestsCore18GenericFieldLayoutO08Concreted6StructE6HolderVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore18GenericFieldLayoutO08Concreted6StructE6HolderVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore18GenericFieldLayoutO08Concreted6StructE6HolderVWV
         MetadataProtocol
           kind: "struct"
@@ -13303,7 +13303,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore18GenericFieldLayoutO08OptionaldE
             descriptor: _$s15SymbolTestsCore18GenericFieldLayoutO08OptionaldE6HolderVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore18GenericFieldLayoutO08OptionaldE6HolderVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore18GenericFieldLayoutO08OptionaldE6HolderVWV
         MetadataProtocol
           kind: "struct"
@@ -13387,7 +13387,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore18GenericFieldLayoutO09MixedPackE
             descriptor: _$s15SymbolTestsCore18GenericFieldLayoutO09MixedPackE6HolderVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore18GenericFieldLayoutO09MixedPackE6HolderVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore18GenericFieldLayoutO09MixedPackE6HolderVWV
         MetadataProtocol
           kind: "struct"
@@ -13505,7 +13505,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore18GenericFieldLayoutO0F13Ancestor
             asFinalClassMetadata.offset: _$s15SymbolTestsCore18GenericFieldLayoutO0F13AncestorClassCN
         HeapMetadataHeader
           offset: _$s15SymbolTestsCore18GenericFieldLayoutO0F13AncestorClassCMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.destroy: _$s15SymbolTestsCore5EnumsO21SinglePayloadBoxClassCfD
           layout.valueWitnesses: "outside the fixture image"
         HeapMetadataHeaderPrefix
@@ -13592,7 +13592,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore18GenericFieldLayoutOMn "GenericF
             descriptor: _$s15SymbolTestsCore18GenericFieldLayoutOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore18GenericFieldLayoutOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore18GenericFieldLayoutOWV
         MetadataProtocol
           kind: "enum"
@@ -13676,7 +13676,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore19BetaProtocolWitness33_1282F137F
             descriptor: _$s15SymbolTestsCore19BetaProtocolWitness33_1282F137F8790A6AF4B7E2738A640142LLVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore19BetaProtocolWitness33_1282F137F8790A6AF4B7E2738A640142LLVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: "outside the fixture image"
         MetadataProtocol
           kind: "struct"
@@ -13760,7 +13760,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore19DependentTypeAccessO0D12Functio
             descriptor: _$s15SymbolTestsCore19DependentTypeAccessO0D12FunctionTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore19DependentTypeAccessO0D12FunctionTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore19DependentTypeAccessO0D12FunctionTestVWV
         MetadataProtocol
           kind: "struct"
@@ -13843,7 +13843,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore19DependentTypeAccessOMn "Depende
             descriptor: _$s15SymbolTestsCore19DependentTypeAccessOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore19DependentTypeAccessOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore19DependentTypeAccessOWV
         MetadataProtocol
           kind: "enum"
@@ -13926,7 +13926,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore19ForeignTypeFixturesOMn "Foreign
             descriptor: _$s15SymbolTestsCore19ForeignTypeFixturesOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore19ForeignTypeFixturesOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore19ForeignTypeFixturesOWV
         MetadataProtocol
           kind: "enum"
@@ -14010,7 +14010,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore19PrivateDoppelganger33_1282F137F
             descriptor: _$s15SymbolTestsCore19PrivateDoppelganger33_1282F137F8790A6AF4B7E2738A640142LLVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore19PrivateDoppelganger33_1282F137F8790A6AF4B7E2738A640142LLVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: "outside the fixture image"
         MetadataProtocol
           kind: "struct"
@@ -14094,7 +14094,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore19PrivateDoppelganger33_82F1A700C
             descriptor: _$s15SymbolTestsCore19PrivateDoppelganger33_82F1A700CE81FEBE6E5E3FC5D7722250LLVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore19PrivateDoppelganger33_82F1A700CE81FEBE6E5E3FC5D7722250LLVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: "outside the fixture image"
         MetadataProtocol
           kind: "struct"
@@ -14178,7 +14178,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore19ProtocolCompositionO0dE12Functi
             descriptor: _$s15SymbolTestsCore19ProtocolCompositionO0dE12FunctionTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore19ProtocolCompositionO0dE12FunctionTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore19ProtocolCompositionO0dE12FunctionTestVWV
         MetadataProtocol
           kind: "struct"
@@ -14262,7 +14262,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore19ProtocolCompositionO0dE9FieldTe
             descriptor: _$s15SymbolTestsCore19ProtocolCompositionO0dE9FieldTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore19ProtocolCompositionO0dE9FieldTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore19ProtocolCompositionO0dE9FieldTestVWV
         MetadataProtocol
           kind: "struct"
@@ -14345,7 +14345,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore19ProtocolCompositionOMn "Protoco
             descriptor: _$s15SymbolTestsCore19ProtocolCompositionOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore19ProtocolCompositionOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore19ProtocolCompositionOWV
         MetadataProtocol
           kind: "enum"
@@ -14463,7 +14463,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore19VTableEntryVariantsO0D12Overrid
             asFinalClassMetadata.offset: _$s15SymbolTestsCore19VTableEntryVariantsO0D12OverrideTestCN
         HeapMetadataHeader
           offset: _$s15SymbolTestsCore19VTableEntryVariantsO0D12OverrideTestCMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.destroy: _$s15SymbolTestsCore10BasicTypesO0B7ObjectsCfD
           layout.valueWitnesses: "outside the fixture image"
         HeapMetadataHeaderPrefix
@@ -14585,7 +14585,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore19VTableEntryVariantsO0D16DeepOve
             asFinalClassMetadata.offset: _$s15SymbolTestsCore19VTableEntryVariantsO0D16DeepOverrideTestCN
         HeapMetadataHeader
           offset: _$s15SymbolTestsCore19VTableEntryVariantsO0D16DeepOverrideTestCMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.destroy: _$s15SymbolTestsCore7ClassesO9ClassTestCfD
           layout.valueWitnesses: "outside the fixture image"
         HeapMetadataHeaderPrefix
@@ -14707,7 +14707,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore19VTableEntryVariantsO0D17FinalOv
             asFinalClassMetadata.offset: _$s15SymbolTestsCore19VTableEntryVariantsO0D17FinalOverrideTestCN
         HeapMetadataHeader
           offset: _$s15SymbolTestsCore19VTableEntryVariantsO0D17FinalOverrideTestCMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.destroy: _$s15SymbolTestsCore7ClassesO9ClassTestCfD
           layout.valueWitnesses: "outside the fixture image"
         HeapMetadataHeaderPrefix
@@ -14829,7 +14829,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore19VTableEntryVariantsO0D8BaseTest
             asFinalClassMetadata.offset: _$s15SymbolTestsCore19VTableEntryVariantsO0D8BaseTestCN
         HeapMetadataHeader
           offset: _$s15SymbolTestsCore19VTableEntryVariantsO0D8BaseTestCMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.destroy: _$s15SymbolTestsCore7ClassesO9ClassTestCfD
           layout.valueWitnesses: "outside the fixture image"
         HeapMetadataHeaderPrefix
@@ -14951,7 +14951,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore19VTableEntryVariantsO16FinalMemb
             asFinalClassMetadata.offset: _$s15SymbolTestsCore19VTableEntryVariantsO16FinalMembersTestCN
         HeapMetadataHeader
           offset: _$s15SymbolTestsCore19VTableEntryVariantsO16FinalMembersTestCMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.destroy: _$s15SymbolTestsCore19VTableEntryVariantsO16FinalMembersTestCfD
           layout.valueWitnesses: "outside the fixture image"
         HeapMetadataHeaderPrefix
@@ -15038,7 +15038,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore19VTableEntryVariantsOMn "VTableE
             descriptor: _$s15SymbolTestsCore19VTableEntryVariantsOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore19VTableEntryVariantsOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore19VTableEntryVariantsOWV
         MetadataProtocol
           kind: "enum"
@@ -15122,7 +15122,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore20AlphaProtocolWitness33_82F1A700
             descriptor: _$s15SymbolTestsCore20AlphaProtocolWitness33_82F1A700CE81FEBE6E5E3FC5D7722250LLVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore20AlphaProtocolWitness33_82F1A700CE81FEBE6E5E3FC5D7722250LLVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: "outside the fixture image"
         MetadataProtocol
           kind: "struct"
@@ -15205,7 +15205,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore20GenericValueFixturesOMn "Generi
             descriptor: _$s15SymbolTestsCore20GenericValueFixturesOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore20GenericValueFixturesOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore20GenericValueFixturesOWV
         MetadataProtocol
           kind: "enum"
@@ -15288,7 +15288,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore20SameTypeRequirementsOMn "SameTy
             descriptor: _$s15SymbolTestsCore20SameTypeRequirementsOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore20SameTypeRequirementsOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore20SameTypeRequirementsOWV
         MetadataProtocol
           kind: "enum"
@@ -15372,7 +15372,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore20StringInterpolationsO06CustomD1
             descriptor: _$s15SymbolTestsCore20StringInterpolationsO06CustomD17InterpolationTestV0dG0VMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore20StringInterpolationsO06CustomD17InterpolationTestV0dG0VMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore20StringInterpolationsO06CustomD17InterpolationTestV0dG0VWV
         MetadataProtocol
           kind: "struct"
@@ -15456,7 +15456,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore20StringInterpolationsO06CustomD1
             descriptor: _$s15SymbolTestsCore20StringInterpolationsO06CustomD17InterpolationTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore20StringInterpolationsO06CustomD17InterpolationTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore20StringInterpolationsO06CustomD17InterpolationTestVWV
         MetadataProtocol
           kind: "struct"
@@ -15539,7 +15539,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore20StringInterpolationsOMn "String
             descriptor: _$s15SymbolTestsCore20StringInterpolationsOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore20StringInterpolationsOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore20StringInterpolationsOWV
         MetadataProtocol
           kind: "enum"
@@ -15622,7 +15622,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore21WeakUnownedReferencesO08EnumOve
             descriptor: _$s15SymbolTestsCore21WeakUnownedReferencesO08EnumOverD19ReferenceStructTestOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore21WeakUnownedReferencesO08EnumOverD19ReferenceStructTestOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore21WeakUnownedReferencesO08EnumOverD19ReferenceStructTestOWV
         MetadataProtocol
           kind: "enum"
@@ -15705,7 +15705,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore21WeakUnownedReferencesO08EnumOve
             descriptor: _$s15SymbolTestsCore21WeakUnownedReferencesO08EnumOverE19ReferenceStructTestOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore21WeakUnownedReferencesO08EnumOverE19ReferenceStructTestOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore21WeakUnownedReferencesO08EnumOverE19ReferenceStructTestOWV
         MetadataProtocol
           kind: "enum"
@@ -15789,7 +15789,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore21WeakUnownedReferencesO0D19AnyOb
             descriptor: _$s15SymbolTestsCore21WeakUnownedReferencesO0D19AnyObjectStructTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore21WeakUnownedReferencesO0D19AnyObjectStructTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore21WeakUnownedReferencesO0D19AnyObjectStructTestVWV
         MetadataProtocol
           kind: "struct"
@@ -15907,7 +15907,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore21WeakUnownedReferencesO0D19Refer
             asFinalClassMetadata.offset: _$s15SymbolTestsCore21WeakUnownedReferencesO0D19ReferenceHolderTestCN
         HeapMetadataHeader
           offset: _$s15SymbolTestsCore21WeakUnownedReferencesO0D19ReferenceHolderTestCMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.destroy: _$s15SymbolTestsCore21WeakUnownedReferencesO0D19ReferenceHolderTestCfD
           layout.valueWitnesses: "outside the fixture image"
         HeapMetadataHeaderPrefix
@@ -15995,7 +15995,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore21WeakUnownedReferencesO0D19Refer
             descriptor: _$s15SymbolTestsCore21WeakUnownedReferencesO0D19ReferenceStructTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore21WeakUnownedReferencesO0D19ReferenceStructTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore21WeakUnownedReferencesO0D19ReferenceStructTestVWV
         MetadataProtocol
           kind: "struct"
@@ -16113,7 +16113,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore21WeakUnownedReferencesO0D21Exist
             asFinalClassMetadata.offset: _$s15SymbolTestsCore21WeakUnownedReferencesO0D21ExistentialHolderTestCN
         HeapMetadataHeader
           offset: _$s15SymbolTestsCore21WeakUnownedReferencesO0D21ExistentialHolderTestCMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.destroy: _$s15SymbolTestsCore21WeakUnownedReferencesO0D21ExistentialHolderTestCfD
           layout.valueWitnesses: "outside the fixture image"
         HeapMetadataHeaderPrefix
@@ -16201,7 +16201,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore21WeakUnownedReferencesO0D21Exist
             descriptor: _$s15SymbolTestsCore21WeakUnownedReferencesO0D21ExistentialStructTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore21WeakUnownedReferencesO0D21ExistentialStructTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore21WeakUnownedReferencesO0D21ExistentialStructTestVWV
         MetadataProtocol
           kind: "struct"
@@ -16319,7 +16319,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore21WeakUnownedReferencesO0D23Exist
             asFinalClassMetadata.offset: _$s15SymbolTestsCore21WeakUnownedReferencesO0D23ExistentialSubclassTestCN
         HeapMetadataHeader
           offset: _$s15SymbolTestsCore21WeakUnownedReferencesO0D23ExistentialSubclassTestCMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.destroy: _$s15SymbolTestsCore21WeakUnownedReferencesO0D23ExistentialSubclassTestCfD
           layout.valueWitnesses: "outside the fixture image"
         HeapMetadataHeaderPrefix
@@ -16407,7 +16407,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore21WeakUnownedReferencesO0D25ObjCE
             descriptor: _$s15SymbolTestsCore21WeakUnownedReferencesO0D25ObjCExistentialStructTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore21WeakUnownedReferencesO0D25ObjCExistentialStructTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore21WeakUnownedReferencesO0D25ObjCExistentialStructTestVWV
         MetadataProtocol
           kind: "struct"
@@ -16491,7 +16491,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore21WeakUnownedReferencesO0D32Compo
             descriptor: _$s15SymbolTestsCore21WeakUnownedReferencesO0D32CompositionExistentialStructTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore21WeakUnownedReferencesO0D32CompositionExistentialStructTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore21WeakUnownedReferencesO0D32CompositionExistentialStructTestVWV
         MetadataProtocol
           kind: "struct"
@@ -16609,7 +16609,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore21WeakUnownedReferencesO0E19Refer
             asFinalClassMetadata.offset: _$s15SymbolTestsCore21WeakUnownedReferencesO0E19ReferenceHolderTestCN
         HeapMetadataHeader
           offset: _$s15SymbolTestsCore21WeakUnownedReferencesO0E19ReferenceHolderTestCMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.destroy: _$s15SymbolTestsCore21WeakUnownedReferencesO0E19ReferenceHolderTestCfD
           layout.valueWitnesses: "outside the fixture image"
         HeapMetadataHeaderPrefix
@@ -16697,7 +16697,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore21WeakUnownedReferencesO0E19Refer
             descriptor: _$s15SymbolTestsCore21WeakUnownedReferencesO0E19ReferenceStructTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore21WeakUnownedReferencesO0E19ReferenceStructTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore21WeakUnownedReferencesO0E19ReferenceStructTestVWV
         MetadataProtocol
           kind: "struct"
@@ -16781,7 +16781,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore21WeakUnownedReferencesO0E21Exist
             descriptor: _$s15SymbolTestsCore21WeakUnownedReferencesO0E21ExistentialStructTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore21WeakUnownedReferencesO0E21ExistentialStructTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore21WeakUnownedReferencesO0E21ExistentialStructTestVWV
         MetadataProtocol
           kind: "struct"
@@ -16865,7 +16865,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore21WeakUnownedReferencesO0E25ObjCE
             descriptor: _$s15SymbolTestsCore21WeakUnownedReferencesO0E25ObjCExistentialStructTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore21WeakUnownedReferencesO0E25ObjCExistentialStructTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore21WeakUnownedReferencesO0E25ObjCExistentialStructTestVWV
         MetadataProtocol
           kind: "struct"
@@ -16983,7 +16983,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore21WeakUnownedReferencesO19Referen
             asFinalClassMetadata.offset: _$s15SymbolTestsCore21WeakUnownedReferencesO19ReferenceTargetTestCN
         HeapMetadataHeader
           offset: _$s15SymbolTestsCore21WeakUnownedReferencesO19ReferenceTargetTestCMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.destroy: _$s15SymbolTestsCore5EnumsO21SinglePayloadBoxClassCfD
           layout.valueWitnesses: "outside the fixture image"
         HeapMetadataHeaderPrefix
@@ -17105,7 +17105,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore21WeakUnownedReferencesO24MixedRe
             asFinalClassMetadata.offset: _$s15SymbolTestsCore21WeakUnownedReferencesO24MixedReferenceHolderTestCN
         HeapMetadataHeader
           offset: _$s15SymbolTestsCore21WeakUnownedReferencesO24MixedReferenceHolderTestCMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.destroy: _$s15SymbolTestsCore21WeakUnownedReferencesO24MixedReferenceHolderTestCfD
           layout.valueWitnesses: "outside the fixture image"
         HeapMetadataHeaderPrefix
@@ -17193,7 +17193,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore21WeakUnownedReferencesO30Unmanag
             descriptor: _$s15SymbolTestsCore21WeakUnownedReferencesO30UnmanagedExistentialStructTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore21WeakUnownedReferencesO30UnmanagedExistentialStructTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore21WeakUnownedReferencesO30UnmanagedExistentialStructTestVWV
         MetadataProtocol
           kind: "struct"
@@ -17276,7 +17276,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore21WeakUnownedReferencesOMn "WeakU
             descriptor: _$s15SymbolTestsCore21WeakUnownedReferencesOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore21WeakUnownedReferencesOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore21WeakUnownedReferencesOWV
         MetadataProtocol
           kind: "enum"
@@ -17360,7 +17360,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore22CollectionConformancesO018Custo
             descriptor: _$s15SymbolTestsCore22CollectionConformancesO018CustomRandomAccessD4TestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore22CollectionConformancesO018CustomRandomAccessD4TestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore22CollectionConformancesO018CustomRandomAccessD4TestVWV
         MetadataProtocol
           kind: "struct"
@@ -17444,7 +17444,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore22CollectionConformancesO019Custo
             descriptor: _$s15SymbolTestsCore22CollectionConformancesO019CustomBidirectionalD4TestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore22CollectionConformancesO019CustomBidirectionalD4TestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore22CollectionConformancesO019CustomBidirectionalD4TestVWV
         MetadataProtocol
           kind: "struct"
@@ -17528,7 +17528,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore22CollectionConformancesO06Custom
             descriptor: _$s15SymbolTestsCore22CollectionConformancesO06CustomD4TestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore22CollectionConformancesO06CustomD4TestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore22CollectionConformancesO06CustomD4TestVWV
         MetadataProtocol
           kind: "struct"
@@ -17612,7 +17612,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore22CollectionConformancesO18Custom
             descriptor: _$s15SymbolTestsCore22CollectionConformancesO18CustomSequenceTestV8IteratorVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore22CollectionConformancesO18CustomSequenceTestV8IteratorVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore22CollectionConformancesO18CustomSequenceTestV8IteratorVWV
         MetadataProtocol
           kind: "struct"
@@ -17696,7 +17696,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore22CollectionConformancesO18Custom
             descriptor: _$s15SymbolTestsCore22CollectionConformancesO18CustomSequenceTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore22CollectionConformancesO18CustomSequenceTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore22CollectionConformancesO18CustomSequenceTestVWV
         MetadataProtocol
           kind: "struct"
@@ -17779,7 +17779,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore22CollectionConformancesOMn "Coll
             descriptor: _$s15SymbolTestsCore22CollectionConformancesOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore22CollectionConformancesOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore22CollectionConformancesOWV
         MetadataProtocol
           kind: "enum"
@@ -17897,7 +17897,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore22ResilientClassFixturesO0D5Child
             asFinalClassMetadata.offset: "outside the fixture image"
         HeapMetadataHeader
           offset: "outside the fixture image"
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.destroy: _$s15SymbolTestsCore22ResilientClassFixturesO0D5ChildCfD
           layout.valueWitnesses: "outside the fixture image"
         HeapMetadataHeaderPrefix
@@ -17984,7 +17984,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore22ResilientClassFixturesOMn "Resi
             descriptor: _$s15SymbolTestsCore22ResilientClassFixturesOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore22ResilientClassFixturesOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore22ResilientClassFixturesOWV
         MetadataProtocol
           kind: "enum"
@@ -18068,7 +18068,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore23FieldDescriptorVariantsO06VarLe
             descriptor: _$s15SymbolTestsCore23FieldDescriptorVariantsO06VarLetD4TestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore23FieldDescriptorVariantsO06VarLetD4TestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore23FieldDescriptorVariantsO06VarLetD4TestVWV
         MetadataProtocol
           kind: "struct"
@@ -18186,7 +18186,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore23FieldDescriptorVariantsO09Refer
             asFinalClassMetadata.offset: _$s15SymbolTestsCore23FieldDescriptorVariantsO09ReferenceD4TestCN
         HeapMetadataHeader
           offset: _$s15SymbolTestsCore23FieldDescriptorVariantsO09ReferenceD4TestCMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.destroy: _$s15SymbolTestsCore23FieldDescriptorVariantsO09ReferenceD4TestCfD
           layout.valueWitnesses: "outside the fixture image"
         HeapMetadataHeaderPrefix
@@ -18273,7 +18273,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore23FieldDescriptorVariantsOMn "Fie
             descriptor: _$s15SymbolTestsCore23FieldDescriptorVariantsOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore23FieldDescriptorVariantsOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore23FieldDescriptorVariantsOWV
         MetadataProtocol
           kind: "enum"
@@ -18357,7 +18357,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore23PropertyWrapperVariantsO020Defa
             descriptor: _$s15SymbolTestsCore23PropertyWrapperVariantsO020DefaultInitializableE4TestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore23PropertyWrapperVariantsO020DefaultInitializableE4TestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore23PropertyWrapperVariantsO020DefaultInitializableE4TestVWV
         MetadataProtocol
           kind: "struct"
@@ -18440,7 +18440,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore23PropertyWrapperVariantsOMn "Pro
             descriptor: _$s15SymbolTestsCore23PropertyWrapperVariantsOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore23PropertyWrapperVariantsOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore23PropertyWrapperVariantsOWV
         MetadataProtocol
           kind: "enum"
@@ -18558,7 +18558,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore24ObjCClassWrapperFixturesO0D16CB
             asFinalClassMetadata.offset: _$s15SymbolTestsCore24ObjCClassWrapperFixturesO0D16CBridgeWithProtoCN
         HeapMetadataHeader
           offset: _$s15SymbolTestsCore24ObjCClassWrapperFixturesO0D16CBridgeWithProtoCMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.destroy: _$s15SymbolTestsCore24ObjCClassWrapperFixturesO0D16CBridgeWithProtoCfD
           layout.valueWitnesses: "outside the fixture image"
         HeapMetadataHeaderPrefix
@@ -18680,7 +18680,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore24ObjCClassWrapperFixturesO0D7CBr
             asFinalClassMetadata.offset: _$s15SymbolTestsCore24ObjCClassWrapperFixturesO0D7CBridgeCN
         HeapMetadataHeader
           offset: _$s15SymbolTestsCore24ObjCClassWrapperFixturesO0D7CBridgeCMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.destroy: _$s15SymbolTestsCore24ObjCClassWrapperFixturesO0D7CBridgeCfD
           layout.valueWitnesses: "outside the fixture image"
         HeapMetadataHeaderPrefix
@@ -18767,7 +18767,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore24ObjCClassWrapperFixturesOMn "Ob
             descriptor: _$s15SymbolTestsCore24ObjCClassWrapperFixturesOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore24ObjCClassWrapperFixturesOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore24ObjCClassWrapperFixturesOWV
         MetadataProtocol
           kind: "enum"
@@ -18885,7 +18885,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore24PrivateDoppelgangerClass33_1282
             asFinalClassMetadata.offset: _$s15SymbolTestsCore24PrivateDoppelgangerClass33_1282F137F8790A6AF4B7E2738A640142LLCN
         HeapMetadataHeader
           offset: _$s15SymbolTestsCore24PrivateDoppelgangerClass33_1282F137F8790A6AF4B7E2738A640142LLCMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.destroy: _$s15SymbolTestsCore5EnumsO21SinglePayloadBoxClassCfD
           layout.valueWitnesses: "outside the fixture image"
         HeapMetadataHeaderPrefix
@@ -19007,7 +19007,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore24PrivateDoppelgangerClass33_82F1
             asFinalClassMetadata.offset: _$s15SymbolTestsCore24PrivateDoppelgangerClass33_82F1A700CE81FEBE6E5E3FC5D7722250LLCN
         HeapMetadataHeader
           offset: _$s15SymbolTestsCore24PrivateDoppelgangerClass33_82F1A700CE81FEBE6E5E3FC5D7722250LLCMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.destroy: _$s15SymbolTestsCore5EnumsO21SinglePayloadBoxClassCfD
           layout.valueWitnesses: "outside the fixture image"
         HeapMetadataHeaderPrefix
@@ -19129,7 +19129,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore25ObjCResilientStubFixturesO09Res
             asFinalClassMetadata.offset: "outside the fixture image"
         HeapMetadataHeader
           offset: "outside the fixture image"
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.destroy: _$s15SymbolTestsCore25ObjCResilientStubFixturesO09ResilientD10CStubChildCfD
           layout.valueWitnesses: "outside the fixture image"
         HeapMetadataHeaderPrefix
@@ -19216,7 +19216,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore25ObjCResilientStubFixturesOMn "O
             descriptor: _$s15SymbolTestsCore25ObjCResilientStubFixturesOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore25ObjCResilientStubFixturesOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore25ObjCResilientStubFixturesOWV
         MetadataProtocol
           kind: "enum"
@@ -19300,7 +19300,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore26AccessorFunctionReferencesO23No
             descriptor: _$s15SymbolTestsCore26AccessorFunctionReferencesO23NoncopyableResourceTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore26AccessorFunctionReferencesO23NoncopyableResourceTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore26AccessorFunctionReferencesO23NoncopyableResourceTestVWV
         MetadataProtocol
           kind: "struct"
@@ -19384,7 +19384,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore26AccessorFunctionReferencesO26No
             descriptor: _$s15SymbolTestsCore26AccessorFunctionReferencesO26NoncopyableFieldHolderTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore26AccessorFunctionReferencesO26NoncopyableFieldHolderTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore26AccessorFunctionReferencesO26NoncopyableFieldHolderTestVWV
         MetadataProtocol
           kind: "struct"
@@ -19467,7 +19467,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore26AccessorFunctionReferencesO26No
             descriptor: _$s15SymbolTestsCore26AccessorFunctionReferencesO26NoncopyablePayloadEnumTestOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore26AccessorFunctionReferencesO26NoncopyablePayloadEnumTestOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore26AccessorFunctionReferencesO26NoncopyablePayloadEnumTestOWV
         MetadataProtocol
           kind: "enum"
@@ -19550,7 +19550,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore26AccessorFunctionReferencesOMn "
             descriptor: _$s15SymbolTestsCore26AccessorFunctionReferencesOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore26AccessorFunctionReferencesOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore26AccessorFunctionReferencesOWV
         MetadataProtocol
           kind: "enum"
@@ -19634,7 +19634,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore26ForeignPackedTimeContainerVMn "
             descriptor: _$s15SymbolTestsCore26ForeignPackedTimeContainerVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore26ForeignPackedTimeContainerVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore26ForeignPackedTimeContainerVWV
         MetadataProtocol
           kind: "struct"
@@ -19752,7 +19752,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore26GenericRequirementVariantsO0d12
             asFinalClassMetadata.offset: _$s15SymbolTestsCore26GenericRequirementVariantsO0d12BaseClassForE4TestCN
         HeapMetadataHeader
           offset: _$s15SymbolTestsCore26GenericRequirementVariantsO0d12BaseClassForE4TestCMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.destroy: _$s15SymbolTestsCore5EnumsO21SinglePayloadBoxClassCfD
           layout.valueWitnesses: "outside the fixture image"
         HeapMetadataHeaderPrefix
@@ -19839,7 +19839,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore26GenericRequirementVariantsOMn "
             descriptor: _$s15SymbolTestsCore26GenericRequirementVariantsOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore26GenericRequirementVariantsOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore26GenericRequirementVariantsOWV
         MetadataProtocol
           kind: "enum"
@@ -19923,7 +19923,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore28OptionSetAndRawRepresentableO03
             descriptor: _$s15SymbolTestsCore28OptionSetAndRawRepresentableO03IntgH4TestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore28OptionSetAndRawRepresentableO03IntgH4TestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore28OptionSetAndRawRepresentableO03IntgH4TestVWV
         MetadataProtocol
           kind: "struct"
@@ -20007,7 +20007,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore28OptionSetAndRawRepresentableO06
             descriptor: _$s15SymbolTestsCore28OptionSetAndRawRepresentableO06StringgH4TestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore28OptionSetAndRawRepresentableO06StringgH4TestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore28OptionSetAndRawRepresentableO06StringgH4TestVWV
         MetadataProtocol
           kind: "struct"
@@ -20091,7 +20091,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore28OptionSetAndRawRepresentableO0d
             descriptor: _$s15SymbolTestsCore28OptionSetAndRawRepresentableO0dE4TestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore28OptionSetAndRawRepresentableO0dE4TestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore28OptionSetAndRawRepresentableO0dE4TestVWV
         MetadataProtocol
           kind: "struct"
@@ -20174,7 +20174,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore28OptionSetAndRawRepresentableOMn
             descriptor: _$s15SymbolTestsCore28OptionSetAndRawRepresentableOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore28OptionSetAndRawRepresentableOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore28OptionSetAndRawRepresentableOWV
         MetadataProtocol
           kind: "enum"
@@ -20258,7 +20258,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore28RecursiveIndirectFieldLayoutO13
             descriptor: _$s15SymbolTestsCore28RecursiveIndirectFieldLayoutO13ReferenceSpecVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore28RecursiveIndirectFieldLayoutO13ReferenceSpecVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore28RecursiveIndirectFieldLayoutO13ReferenceSpecVWV
         MetadataProtocol
           kind: "struct"
@@ -20342,7 +20342,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore28RecursiveIndirectFieldLayoutO14
             descriptor: _$s15SymbolTestsCore28RecursiveIndirectFieldLayoutO14AcyclicNestingV5InnerV9InnermostVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore28RecursiveIndirectFieldLayoutO14AcyclicNestingV5InnerV9InnermostVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore28RecursiveIndirectFieldLayoutO14AcyclicNestingV5InnerV9InnermostVWV
         MetadataProtocol
           kind: "struct"
@@ -20426,7 +20426,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore28RecursiveIndirectFieldLayoutO14
             descriptor: _$s15SymbolTestsCore28RecursiveIndirectFieldLayoutO14AcyclicNestingV5InnerVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore28RecursiveIndirectFieldLayoutO14AcyclicNestingV5InnerVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore28RecursiveIndirectFieldLayoutO14AcyclicNestingV5InnerVWV
         MetadataProtocol
           kind: "struct"
@@ -20510,7 +20510,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore28RecursiveIndirectFieldLayoutO14
             descriptor: _$s15SymbolTestsCore28RecursiveIndirectFieldLayoutO14AcyclicNestingVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore28RecursiveIndirectFieldLayoutO14AcyclicNestingVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore28RecursiveIndirectFieldLayoutO14AcyclicNestingVWV
         MetadataProtocol
           kind: "struct"
@@ -20593,7 +20593,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore28RecursiveIndirectFieldLayoutO9B
             descriptor: _$s15SymbolTestsCore28RecursiveIndirectFieldLayoutO9BoxedNodeOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore28RecursiveIndirectFieldLayoutO9BoxedNodeOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore28RecursiveIndirectFieldLayoutO9BoxedNodeOWV
         MetadataProtocol
           kind: "enum"
@@ -20676,7 +20676,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore28RecursiveIndirectFieldLayoutOMn
             descriptor: _$s15SymbolTestsCore28RecursiveIndirectFieldLayoutOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore28RecursiveIndirectFieldLayoutOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore28RecursiveIndirectFieldLayoutOWV
         MetadataProtocol
           kind: "enum"
@@ -20760,7 +20760,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore29AssociatedTypeWitnessPatternsO0
             descriptor: _$s15SymbolTestsCore29AssociatedTypeWitnessPatternsO06NestedF4TestV0H5FirstVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore29AssociatedTypeWitnessPatternsO06NestedF4TestV0H5FirstVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore29AssociatedTypeWitnessPatternsO06NestedF4TestV0H5FirstVWV
         MetadataProtocol
           kind: "struct"
@@ -20844,7 +20844,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore29AssociatedTypeWitnessPatternsO0
             descriptor: _$s15SymbolTestsCore29AssociatedTypeWitnessPatternsO06NestedF4TestV0H5ThirdVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore29AssociatedTypeWitnessPatternsO06NestedF4TestV0H5ThirdVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore29AssociatedTypeWitnessPatternsO06NestedF4TestV0H5ThirdVWV
         MetadataProtocol
           kind: "struct"
@@ -20928,7 +20928,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore29AssociatedTypeWitnessPatternsO0
             descriptor: _$s15SymbolTestsCore29AssociatedTypeWitnessPatternsO06NestedF4TestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore29AssociatedTypeWitnessPatternsO06NestedF4TestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore29AssociatedTypeWitnessPatternsO06NestedF4TestVWV
         MetadataProtocol
           kind: "struct"
@@ -21012,7 +21012,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore29AssociatedTypeWitnessPatternsO0
             descriptor: _$s15SymbolTestsCore29AssociatedTypeWitnessPatternsO08ConcreteF4TestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore29AssociatedTypeWitnessPatternsO08ConcreteF4TestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore29AssociatedTypeWitnessPatternsO08ConcreteF4TestVWV
         MetadataProtocol
           kind: "struct"
@@ -21096,7 +21096,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore29AssociatedTypeWitnessPatternsO0
             descriptor: _$s15SymbolTestsCore29AssociatedTypeWitnessPatternsO09RecursiveF4TestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore29AssociatedTypeWitnessPatternsO09RecursiveF4TestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore29AssociatedTypeWitnessPatternsO09RecursiveF4TestVWV
         MetadataProtocol
           kind: "struct"
@@ -21179,7 +21179,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore29AssociatedTypeWitnessPatternsOM
             descriptor: _$s15SymbolTestsCore29AssociatedTypeWitnessPatternsOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore29AssociatedTypeWitnessPatternsOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore29AssociatedTypeWitnessPatternsOWV
         MetadataProtocol
           kind: "enum"
@@ -21262,7 +21262,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore29DefaultImplementationVariantsOM
             descriptor: _$s15SymbolTestsCore29DefaultImplementationVariantsOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore29DefaultImplementationVariantsOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore29DefaultImplementationVariantsOWV
         MetadataProtocol
           kind: "enum"
@@ -21345,7 +21345,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore30ConditionalConformanceVariantsO
             descriptor: _$s15SymbolTestsCore30ConditionalConformanceVariantsOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore30ConditionalConformanceVariantsOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore30ConditionalConformanceVariantsOWV
         MetadataProtocol
           kind: "enum"
@@ -21428,7 +21428,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore35PrivateDoppelgangerFirstFileAnc
             descriptor: _$s15SymbolTestsCore35PrivateDoppelgangerFirstFileAnchorsOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore35PrivateDoppelgangerFirstFileAnchorsOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore35PrivateDoppelgangerFirstFileAnchorsOWV
         MetadataProtocol
           kind: "enum"
@@ -21511,7 +21511,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore36PrivateDoppelgangerSecondFileAn
             descriptor: _$s15SymbolTestsCore36PrivateDoppelgangerSecondFileAnchorsOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore36PrivateDoppelgangerSecondFileAnchorsOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore36PrivateDoppelgangerSecondFileAnchorsOWV
         MetadataProtocol
           kind: "enum"
@@ -21594,7 +21594,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore5EnumsO016MultiPayloadEnumB0OMn "
             descriptor: _$s15SymbolTestsCore5EnumsO016MultiPayloadEnumB0OMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore5EnumsO016MultiPayloadEnumB0OMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore5EnumsO016MultiPayloadEnumB0OWV
         MetadataProtocol
           kind: "enum"
@@ -21677,7 +21677,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore5EnumsO12ObjCEnumTestOMn "Enums.O
             descriptor: _$s15SymbolTestsCore5EnumsO12ObjCEnumTestOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore5EnumsO12ObjCEnumTestOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: "outside the fixture image"
         MetadataProtocol
           kind: "enum"
@@ -21760,7 +21760,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore5EnumsO16IndirectEnumTestOMn "Enu
             descriptor: _$s15SymbolTestsCore5EnumsO16IndirectEnumTestOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore5EnumsO16IndirectEnumTestOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore5EnumsO16IndirectEnumTestOWV
         MetadataProtocol
           kind: "enum"
@@ -21843,7 +21843,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore5EnumsO16RawValueEnumTestOMn "Enu
             descriptor: _$s15SymbolTestsCore5EnumsO16RawValueEnumTestOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore5EnumsO16RawValueEnumTestOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore5EnumsO16RawValueEnumTestOWV
         MetadataProtocol
           kind: "enum"
@@ -21926,7 +21926,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore5EnumsO17NoPayloadEnumTestOMn "En
             descriptor: _$s15SymbolTestsCore5EnumsO17NoPayloadEnumTestOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore5EnumsO17NoPayloadEnumTestOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore5EnumsO17NoPayloadEnumTestOWV
         MetadataProtocol
           kind: "enum"
@@ -22009,7 +22009,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore5EnumsO19LargeFrozenEnumTestOMn "
             descriptor: _$s15SymbolTestsCore5EnumsO19LargeFrozenEnumTestOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore5EnumsO19LargeFrozenEnumTestOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore5EnumsO19LargeFrozenEnumTestOWV
         MetadataProtocol
           kind: "enum"
@@ -22092,7 +22092,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore5EnumsO19VoidPayloadEnumTestOMn "
             descriptor: _$s15SymbolTestsCore5EnumsO19VoidPayloadEnumTestOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore5EnumsO19VoidPayloadEnumTestOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore5EnumsO19VoidPayloadEnumTestOWV
         MetadataProtocol
           kind: "enum"
@@ -22175,7 +22175,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore5EnumsO20CaseIterableEnumTestOMn 
             descriptor: _$s15SymbolTestsCore5EnumsO20CaseIterableEnumTestOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore5EnumsO20CaseIterableEnumTestOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore5EnumsO20CaseIterableEnumTestOWV
         MetadataProtocol
           kind: "enum"
@@ -22293,7 +22293,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore5EnumsO21SinglePayloadBoxClassCMn
             asFinalClassMetadata.offset: _$s15SymbolTestsCore5EnumsO21SinglePayloadBoxClassCN
         HeapMetadataHeader
           offset: _$s15SymbolTestsCore5EnumsO21SinglePayloadBoxClassCMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.destroy: _$s15SymbolTestsCore5EnumsO21SinglePayloadBoxClassCfD
           layout.valueWitnesses: "outside the fixture image"
         HeapMetadataHeaderPrefix
@@ -22380,7 +22380,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore5EnumsO21SinglePayloadEnumTestOMn
             descriptor: _$s15SymbolTestsCore5EnumsO21SinglePayloadEnumTestOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore5EnumsO21SinglePayloadEnumTestOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore5EnumsO21SinglePayloadEnumTestOWV
         MetadataProtocol
           kind: "enum"
@@ -22463,7 +22463,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore5EnumsO22MultiPayloadEnumTests1OM
             descriptor: _$s15SymbolTestsCore5EnumsO22MultiPayloadEnumTests1OMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore5EnumsO22MultiPayloadEnumTests1OMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore5EnumsO22MultiPayloadEnumTests1OWV
         MetadataProtocol
           kind: "enum"
@@ -22546,7 +22546,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore5EnumsO22MultiPayloadEnumTests2OM
             descriptor: _$s15SymbolTestsCore5EnumsO22MultiPayloadEnumTests2OMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore5EnumsO22MultiPayloadEnumTests2OMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore5EnumsO22MultiPayloadEnumTests2OWV
         MetadataProtocol
           kind: "enum"
@@ -22630,7 +22630,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore5EnumsO22SinglePayloadBoxStructVM
             descriptor: _$s15SymbolTestsCore5EnumsO22SinglePayloadBoxStructVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore5EnumsO22SinglePayloadBoxStructVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore5EnumsO22SinglePayloadBoxStructVWV
         MetadataProtocol
           kind: "struct"
@@ -22713,7 +22713,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore5EnumsO22StringRawValueEnumTestOM
             descriptor: _$s15SymbolTestsCore5EnumsO22StringRawValueEnumTestOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore5EnumsO22StringRawValueEnumTestOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore5EnumsO22StringRawValueEnumTestOWV
         MetadataProtocol
           kind: "enum"
@@ -22796,7 +22796,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore5EnumsO23PartialIndirectEnumTestO
             descriptor: _$s15SymbolTestsCore5EnumsO23PartialIndirectEnumTestOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore5EnumsO23PartialIndirectEnumTestOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore5EnumsO23PartialIndirectEnumTestOWV
         MetadataProtocol
           kind: "enum"
@@ -22879,7 +22879,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore5EnumsO25FunctionReferenceCaseTes
             descriptor: _$s15SymbolTestsCore5EnumsO25FunctionReferenceCaseTestOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore5EnumsO25FunctionReferenceCaseTestOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore5EnumsO25FunctionReferenceCaseTestOWV
         MetadataProtocol
           kind: "enum"
@@ -22962,7 +22962,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore5EnumsO27SinglePayloadOverStructT
             descriptor: _$s15SymbolTestsCore5EnumsO27SinglePayloadOverStructTestOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore5EnumsO27SinglePayloadOverStructTestOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore5EnumsO27SinglePayloadOverStructTestOWV
         MetadataProtocol
           kind: "enum"
@@ -23045,7 +23045,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore5EnumsO29IndirectSinglePayloadEnu
             descriptor: _$s15SymbolTestsCore5EnumsO29IndirectSinglePayloadEnumTestOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore5EnumsO29IndirectSinglePayloadEnumTestOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore5EnumsO29IndirectSinglePayloadEnumTestOWV
         MetadataProtocol
           kind: "enum"
@@ -23128,7 +23128,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore5EnumsOMn "Enums"
             descriptor: _$s15SymbolTestsCore5EnumsOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore5EnumsOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore5EnumsOWV
         MetadataProtocol
           kind: "enum"
@@ -23246,7 +23246,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore6ActorsO17CustomGlobalActorCMn "A
             asFinalClassMetadata.offset: _$s15SymbolTestsCore6ActorsO17CustomGlobalActorCN
         HeapMetadataHeader
           offset: _$s15SymbolTestsCore6ActorsO17CustomGlobalActorCMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.destroy: _$s15SymbolTestsCore6ActorsO17CustomGlobalActorCfD
           layout.valueWitnesses: "outside the fixture image"
         HeapMetadataHeaderPrefix
@@ -23368,7 +23368,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore6ActorsO22MainActorAnnotatedTestC
             asFinalClassMetadata.offset: _$s15SymbolTestsCore6ActorsO22MainActorAnnotatedTestCN
         HeapMetadataHeader
           offset: _$s15SymbolTestsCore6ActorsO22MainActorAnnotatedTestCMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.destroy: _$s15SymbolTestsCore5EnumsO21SinglePayloadBoxClassCfD
           layout.valueWitnesses: "outside the fixture image"
         HeapMetadataHeaderPrefix
@@ -23490,7 +23490,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore6ActorsO25GlobalActorAnnotatedCla
             asFinalClassMetadata.offset: _$s15SymbolTestsCore6ActorsO25GlobalActorAnnotatedClassCN
         HeapMetadataHeader
           offset: _$s15SymbolTestsCore6ActorsO25GlobalActorAnnotatedClassCMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.destroy: _$s15SymbolTestsCore14DeinitVariantsO0D12WithWorkTestCfD
           layout.valueWitnesses: "outside the fixture image"
         HeapMetadataHeaderPrefix
@@ -23612,7 +23612,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore6ActorsO34GlobalActorIsolatedConf
             asFinalClassMetadata.offset: _$s15SymbolTestsCore6ActorsO34GlobalActorIsolatedConformanceTestCN
         HeapMetadataHeader
           offset: _$s15SymbolTestsCore6ActorsO34GlobalActorIsolatedConformanceTestCMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.destroy: _$s15SymbolTestsCore10BasicTypesO0B7ObjectsCfD
           layout.valueWitnesses: "outside the fixture image"
         HeapMetadataHeaderPrefix
@@ -23734,7 +23734,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore6ActorsO9ActorTestCMn "Actors.Act
             asFinalClassMetadata.offset: _$s15SymbolTestsCore6ActorsO9ActorTestCN
         HeapMetadataHeader
           offset: _$s15SymbolTestsCore6ActorsO9ActorTestCMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.destroy: _$s15SymbolTestsCore6ActorsO9ActorTestCfD
           layout.valueWitnesses: "outside the fixture image"
         HeapMetadataHeaderPrefix
@@ -23821,7 +23821,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore6ActorsOMn "Actors"
             descriptor: _$s15SymbolTestsCore6ActorsOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore6ActorsOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore6ActorsOWV
         MetadataProtocol
           kind: "enum"
@@ -23905,7 +23905,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore6TuplesO14TupleFieldTestVMn "Tupl
             descriptor: _$s15SymbolTestsCore6TuplesO14TupleFieldTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore6TuplesO14TupleFieldTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore6TuplesO14TupleFieldTestVWV
         MetadataProtocol
           kind: "struct"
@@ -23989,7 +23989,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore6TuplesO17TupleFunctionTestVMn "T
             descriptor: _$s15SymbolTestsCore6TuplesO17TupleFunctionTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore6TuplesO17TupleFunctionTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore6TuplesO17TupleFunctionTestVWV
         MetadataProtocol
           kind: "struct"
@@ -24072,7 +24072,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore6TuplesOMn "Tuples"
             descriptor: _$s15SymbolTestsCore6TuplesOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore6TuplesOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore6TuplesOWV
         MetadataProtocol
           kind: "enum"
@@ -24190,7 +24190,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore7ClassesO12SubclassTestCMn "Class
             asFinalClassMetadata.offset: _$s15SymbolTestsCore7ClassesO12SubclassTestCN
         HeapMetadataHeader
           offset: _$s15SymbolTestsCore7ClassesO12SubclassTestCMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.destroy: _$s15SymbolTestsCore10BasicTypesO0B7ObjectsCfD
           layout.valueWitnesses: "outside the fixture image"
         HeapMetadataHeaderPrefix
@@ -24312,7 +24312,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore7ClassesO14FinalClassTestCMn "Cla
             asFinalClassMetadata.offset: _$s15SymbolTestsCore7ClassesO14FinalClassTestCN
         HeapMetadataHeader
           offset: _$s15SymbolTestsCore7ClassesO14FinalClassTestCMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.destroy: _$s15SymbolTestsCore7ClassesO9ClassTestCfD
           layout.valueWitnesses: "outside the fixture image"
         HeapMetadataHeaderPrefix
@@ -24434,7 +24434,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore7ClassesO14OpenAccessTestCMn "Cla
             asFinalClassMetadata.offset: _$s15SymbolTestsCore7ClassesO14OpenAccessTestCN
         HeapMetadataHeader
           offset: _$s15SymbolTestsCore7ClassesO14OpenAccessTestCMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.destroy: _$s15SymbolTestsCore7ClassesO9ClassTestCfD
           layout.valueWitnesses: "outside the fixture image"
         HeapMetadataHeaderPrefix
@@ -24556,7 +24556,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore7ClassesO15ObjCMembersTestCMn "Cl
             asFinalClassMetadata.offset: _$s15SymbolTestsCore7ClassesO15ObjCMembersTestCN
         HeapMetadataHeader
           offset: _$s15SymbolTestsCore7ClassesO15ObjCMembersTestCMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.destroy: _$s15SymbolTestsCore7ClassesO15ObjCMembersTestCfD
           layout.valueWitnesses: "outside the fixture image"
         HeapMetadataHeaderPrefix
@@ -24678,7 +24678,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore7ClassesO17OpenAccessSubTestCMn "
             asFinalClassMetadata.offset: _$s15SymbolTestsCore7ClassesO17OpenAccessSubTestCN
         HeapMetadataHeader
           offset: _$s15SymbolTestsCore7ClassesO17OpenAccessSubTestCMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.destroy: _$s15SymbolTestsCore7ClassesO9ClassTestCfD
           layout.valueWitnesses: "outside the fixture image"
         HeapMetadataHeaderPrefix
@@ -24800,7 +24800,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore7ClassesO20StoredPropertiesTestCM
             asFinalClassMetadata.offset: _$s15SymbolTestsCore7ClassesO20StoredPropertiesTestCN
         HeapMetadataHeader
           offset: _$s15SymbolTestsCore7ClassesO20StoredPropertiesTestCMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.destroy: _$s15SymbolTestsCore7ClassesO20StoredPropertiesTestCfD
           layout.valueWitnesses: "outside the fixture image"
         HeapMetadataHeaderPrefix
@@ -24922,7 +24922,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore7ClassesO21RequiredInitClassTestC
             asFinalClassMetadata.offset: _$s15SymbolTestsCore7ClassesO21RequiredInitClassTestCN
         HeapMetadataHeader
           offset: _$s15SymbolTestsCore7ClassesO21RequiredInitClassTestCMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.destroy: _$s15SymbolTestsCore5EnumsO21SinglePayloadBoxClassCfD
           layout.valueWitnesses: "outside the fixture image"
         HeapMetadataHeaderPrefix
@@ -25044,7 +25044,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore7ClassesO24ExternalObjCSubclassTe
             asFinalClassMetadata.offset: _$s15SymbolTestsCore7ClassesO24ExternalObjCSubclassTestCN
         HeapMetadataHeader
           offset: _$s15SymbolTestsCore7ClassesO24ExternalObjCSubclassTestCMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.destroy: _$s15SymbolTestsCore7ClassesO24ExternalObjCSubclassTestCfD
           layout.valueWitnesses: "outside the fixture image"
         HeapMetadataHeaderPrefix
@@ -25166,7 +25166,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore7ClassesO25DefaultParameterClassT
             asFinalClassMetadata.offset: _$s15SymbolTestsCore7ClassesO25DefaultParameterClassTestCN
         HeapMetadataHeader
           offset: _$s15SymbolTestsCore7ClassesO25DefaultParameterClassTestCMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.destroy: _$s15SymbolTestsCore7ClassesO9ClassTestCfD
           layout.valueWitnesses: "outside the fixture image"
         HeapMetadataHeaderPrefix
@@ -25288,7 +25288,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore7ClassesO25ExternalSwiftSubclassT
             asFinalClassMetadata.offset: "outside the fixture image"
         HeapMetadataHeader
           offset: "outside the fixture image"
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.destroy: _$s15SymbolTestsCore7ClassesO25ExternalSwiftSubclassTestCfD
           layout.valueWitnesses: "outside the fixture image"
         HeapMetadataHeaderPrefix
@@ -25410,7 +25410,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore7ClassesO9ClassTestCMn "Classes.C
             asFinalClassMetadata.offset: _$s15SymbolTestsCore7ClassesO9ClassTestCN
         HeapMetadataHeader
           offset: _$s15SymbolTestsCore7ClassesO9ClassTestCMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.destroy: _$s15SymbolTestsCore7ClassesO9ClassTestCfD
           layout.valueWitnesses: "outside the fixture image"
         HeapMetadataHeaderPrefix
@@ -25497,7 +25497,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore7ClassesOMn "Classes"
             descriptor: _$s15SymbolTestsCore7ClassesOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore7ClassesOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore7ClassesOWV
         MetadataProtocol
           kind: "enum"
@@ -25581,7 +25581,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore7StructsO10StructTestVMn "Structs
             descriptor: _$s15SymbolTestsCore7StructsO10StructTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore7StructsO10StructTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore7StructsO10StructTestVWV
         MetadataProtocol
           kind: "struct"
@@ -25664,7 +25664,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore7StructsO19PrivateProtocolTest33_
             descriptor: _$s15SymbolTestsCore7StructsO19PrivateProtocolTest33_930E68B58AC9D850D1A6B7A3A1786E37LLOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore7StructsO19PrivateProtocolTest33_930E68B58AC9D850D1A6B7A3A1786E37LLOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore7StructsO19PrivateProtocolTest33_930E68B58AC9D850D1A6B7A3A1786E37LLOWV
         MetadataProtocol
           kind: "enum"
@@ -25747,7 +25747,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore7StructsOMn "Structs"
             descriptor: _$s15SymbolTestsCore7StructsOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore7StructsOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore7StructsOWV
         MetadataProtocol
           kind: "enum"
@@ -25830,7 +25830,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore8GenericsOMn "Generics"
             descriptor: _$s15SymbolTestsCore8GenericsOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore8GenericsOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore8GenericsOWV
         MetadataProtocol
           kind: "enum"
@@ -25914,7 +25914,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore8KeyPathsO0D14PathHolderTestVMn "
             descriptor: _$s15SymbolTestsCore8KeyPathsO0D14PathHolderTestVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore8KeyPathsO0D14PathHolderTestVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore8KeyPathsO0D14PathHolderTestVWV
         MetadataProtocol
           kind: "struct"
@@ -26032,7 +26032,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore8KeyPathsO0D17PathReferenceTestCM
             asFinalClassMetadata.offset: _$s15SymbolTestsCore8KeyPathsO0D17PathReferenceTestCN
         HeapMetadataHeader
           offset: _$s15SymbolTestsCore8KeyPathsO0D17PathReferenceTestCMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.destroy: _$s15SymbolTestsCore8KeyPathsO0D17PathReferenceTestCfD
           layout.valueWitnesses: "outside the fixture image"
         HeapMetadataHeaderPrefix
@@ -26119,7 +26119,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore8KeyPathsOMn "KeyPaths"
             descriptor: _$s15SymbolTestsCore8KeyPathsOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore8KeyPathsOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore8KeyPathsOWV
         MetadataProtocol
           kind: "enum"
@@ -26203,7 +26203,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore9OperatorsO16OperatorTestTypeVMn 
             descriptor: _$s15SymbolTestsCore9OperatorsO16OperatorTestTypeVMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore9OperatorsO16OperatorTestTypeVMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore9OperatorsO16OperatorTestTypeVWV
         MetadataProtocol
           kind: "struct"
@@ -26286,7 +26286,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore9OperatorsOMn "Operators"
             descriptor: _$s15SymbolTestsCore9OperatorsOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore9OperatorsOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore9OperatorsOWV
         MetadataProtocol
           kind: "enum"
@@ -26369,7 +26369,7 @@ MetadataAccessorFunction @ _$s15SymbolTestsCore9ProtocolsOMn "Protocols"
             descriptor: _$s15SymbolTestsCore9ProtocolsOMn
         TypeMetadataHeader
           offset: _$s15SymbolTestsCore9ProtocolsOMf
-          layout.layoutString: nil
+          layout.layoutString: "none in the fixture image"
           layout.valueWitnesses: _$s15SymbolTestsCore9ProtocolsOWV
         MetadataProtocol
           kind: "enum"

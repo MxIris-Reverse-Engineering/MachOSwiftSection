@@ -124,12 +124,21 @@ extension ABIRecordWalker {
         }
     }
 
+
+    /// A layout string the fixture image holds, or none: the runtime
+    /// instantiates a layout string for a type on demand, so whether one
+    /// exists outside the image depends on what the process did before.
+    static func fixtureLayoutString(_ place: ABIRecordValue) -> ABIRecordValue {
+        if case .position = place { return place }
+        return .text("none in the fixture image")
+    }
+
     // MARK: - Headers
 
     func describe(_ header: TypeMetadataHeader) -> ABIRecord {
         makeRecord("TypeMetadataHeader", at: nil) { record in
             record.field("offset") { runtimePlace(ofOffset: header.offset) }
-            record.field("layout.layoutString") { runtimePlace(ofAddress: header.layout.layoutString.address) }
+            record.field("layout.layoutString") { Self.fixtureLayoutString(runtimePlace(ofAddress: header.layout.layoutString.address)) }
             record.field("layout.valueWitnesses") { runtimePlace(ofAddress: header.layout.valueWitnesses.address) }
         }
     }
@@ -137,7 +146,7 @@ extension ABIRecordWalker {
     func describe(_ header: HeapMetadataHeader) -> ABIRecord {
         makeRecord("HeapMetadataHeader", at: nil) { record in
             record.field("offset") { runtimePlace(ofOffset: header.offset) }
-            record.field("layout.layoutString") { runtimePlace(ofAddress: header.layout.layoutString.address) }
+            record.field("layout.layoutString") { Self.fixtureLayoutString(runtimePlace(ofAddress: header.layout.layoutString.address)) }
             record.field("layout.destroy") { runtimePlace(ofAddress: header.layout.destroy.address) }
             record.field("layout.valueWitnesses") { runtimePlace(ofAddress: header.layout.valueWitnesses.address) }
         }
