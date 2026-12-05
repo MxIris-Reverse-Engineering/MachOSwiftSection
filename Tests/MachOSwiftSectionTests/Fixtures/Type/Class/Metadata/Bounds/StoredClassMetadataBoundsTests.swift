@@ -26,8 +26,10 @@ import BinaryParseSupport
 /// successfully and is the canonical path the Swift runtime takes.
 /// Phase B2 settled on InProcess-only coverage for this Suite.
 @Suite
-@FixtureSuite
-final class StoredClassMetadataBoundsTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
+final class StoredClassMetadataBoundsTests: MachOSwiftSectionFixtureTests, HandWrittenCoverage, @unchecked Sendable {
+    static let testedTypeName = "StoredClassMetadataBounds"
+    static let coveredMemberNames: Set<String> = ["layout", "offset"]
+
     /// Mangled symbol of the nominal type descriptor for
     /// `SymbolTestsCore.ResilientClassFixtures.ResilientChild`. Used by
     /// `fixtureSymbol(_:)` to obtain the descriptor pointer directly.

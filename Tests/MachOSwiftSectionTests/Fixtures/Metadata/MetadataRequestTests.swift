@@ -14,8 +14,10 @@ import SwiftSectionFixtureSupport
 /// (rather than `.sentinel`). The `InProcessContext` is unused; the
 /// assertions exercise the flag-set bit-packing accessors directly.
 @Suite
-@FixtureSuite
-final class MetadataRequestTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
+final class MetadataRequestTests: MachOSwiftSectionFixtureTests, HandWrittenCoverage, @unchecked Sendable {
+    static let testedTypeName = "MetadataRequest"
+    static let coveredMemberNames: Set<String> = ["completeAndBlocking", "init", "init(rawValue:)", "init(state:isBlocking:)", "isBlocking", "rawValue", "state"]
+
     /// Default `init()` produces a zero-valued request (`.complete` state,
     /// non-blocking).
     @Test("init") func defaultInitializer() async throws {
@@ -32,7 +34,7 @@ final class MetadataRequestTests: MachOSwiftSectionFixtureTests, @unchecked Send
     /// `isBlocking` decode from the bit fields.
     @Test("init(rawValue:)") func initializerWithRawValue() async throws {
         _ = try usingInProcessOnly { _ in
-            let raw = MetadataRequestBaseline.layoutCompleteRawValue
+            let raw = 0x3F
             let request = MetadataRequest(rawValue: raw)
             #expect(request.rawValue == raw)
             #expect(request.state == .layoutComplete)
@@ -47,7 +49,7 @@ final class MetadataRequestTests: MachOSwiftSectionFixtureTests, @unchecked Send
             let request = MetadataRequest(state: .complete, isBlocking: true)
             #expect(request.state == .complete)
             #expect(request.isBlocking == true)
-            #expect(request.rawValue == MetadataRequestBaseline.completeAndBlockingExpectedRawValue)
+            #expect(request.rawValue == 0x100)
             return request.rawValue
         }
     }
@@ -58,7 +60,7 @@ final class MetadataRequestTests: MachOSwiftSectionFixtureTests, @unchecked Send
             let request = MetadataRequest.completeAndBlocking
             #expect(request.state == .complete)
             #expect(request.isBlocking == true)
-            #expect(request.rawValue == MetadataRequestBaseline.completeAndBlockingExpectedRawValue)
+            #expect(request.rawValue == 0x100)
             return request.rawValue
         }
     }
@@ -69,7 +71,7 @@ final class MetadataRequestTests: MachOSwiftSectionFixtureTests, @unchecked Send
             var request = MetadataRequest()
             request.state = .abstract
             #expect(request.state == .abstract)
-            #expect(request.rawValue == MetadataRequestBaseline.abstractRawValue)
+            #expect(request.rawValue == 0xFF)
             return request.rawValue
         }
     }

@@ -1,1 +1,287 @@
+MultiPayloadEnumDescriptor @ __swift5_mpenum[0]
+  offset: __swift5_mpenum[0]
+  layout.sizeFlags: 0x10000
+  contentsSizeInWord: 1
+  flags: 0x0
+  usesPayloadSpareBits: false
+  sizeFlagsIndex: 0
+  payloadSpareBitMaskByteCountIndex: 1
+  payloadSpareBitsIndex: 1
+  actualSize: 8
+  mangledTypeName:
+    MangledName
+      elements: [[0x1, _$s15SymbolTestsCore26AccessorFunctionReferencesO26NoncopyablePayloadEnumTestOMn]]
+      isEmpty: false
+      rawString: "\u{1}"
+      symbolString: "_$s\u{1}"
+      typeString: "\u{1}"
+      descriptionLineCount: 3
+      resolvesAgainAtItsStart: true
+  contents: [0x10000]
+  payloadSpareBitMaskByteOffset: 0
+  payloadSpareBitMaskByteCount: 0
+  payloadSpareBits: []
 
+MultiPayloadEnumDescriptor @ __swift5_mpenum[10]
+  offset: __swift5_mpenum[10]
+  layout.sizeFlags: 0x40001
+  contentsSizeInWord: 4
+  flags: 0x1
+  usesPayloadSpareBits: true
+  sizeFlagsIndex: 0
+  payloadSpareBitMaskByteCountIndex: 1
+  payloadSpareBitsIndex: 2
+  actualSize: 20
+  mangledTypeName:
+    MangledName
+      elements: [[0x1, _$s15SymbolTestsCore18GenericFieldLayoutO20SpareBitsVariantEnumOMn]]
+      isEmpty: false
+      rawString: "\u{1}"
+      symbolString: "_$s\u{1}"
+      typeString: "\u{1}"
+      descriptionLineCount: 3
+      resolvesAgainAtItsStart: true
+  contents: [0x40001, 0x8, 0x7, 0xf0000000]
+  payloadSpareBitMaskByteOffset: 0
+  payloadSpareBitMaskByteCount: 8
+  payloadSpareBits: [0x7, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0xf0]
+
+MultiPayloadEnumDescriptor @ __swift5_mpenum[11]
+  offset: __swift5_mpenum[11]
+  layout.sizeFlags: 0x40001
+  contentsSizeInWord: 4
+  flags: 0x1
+  usesPayloadSpareBits: true
+  sizeFlagsIndex: 0
+  payloadSpareBitMaskByteCountIndex: 1
+  payloadSpareBitsIndex: 2
+  actualSize: 20
+  mangledTypeName:
+    MangledName
+      elements: [[0x1, _$s15SymbolTestsCore28RecursiveIndirectFieldLayoutO9BoxedNodeOMn]]
+      isEmpty: false
+      rawString: "\u{1}"
+      symbolString: "_$s\u{1}"
+      typeString: "\u{1}"
+      descriptionLineCount: 3
+      resolvesAgainAtItsStart: true
+  contents: [0x40001, 0x8, 0x7, 0xf0000000]
+  payloadSpareBitMaskByteOffset: 0
+  payloadSpareBitMaskByteCount: 8
+  payloadSpareBits: [0x7, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0xf0]
+
+MultiPayloadEnumDescriptor @ __swift5_mpenum[1]
+  offset: __swift5_mpenum[1]
+  layout.sizeFlags: 0x10000
+  contentsSizeInWord: 1
+  flags: 0x0
+  usesPayloadSpareBits: false
+  sizeFlagsIndex: 0
+  payloadSpareBitMaskByteCountIndex: 1
+  payloadSpareBitsIndex: 1
+  actualSize: 8
+  mangledTypeName:
+    MangledName
+      elements: [[0x1, _$s15SymbolTestsCore07CodableB0O0D8EnumTestOMn]]
+      isEmpty: false
+      rawString: "\u{1}"
+      symbolString: "_$s\u{1}"
+      typeString: "\u{1}"
+      descriptionLineCount: 3
+      resolvesAgainAtItsStart: true
+  contents: [0x10000]
+  payloadSpareBitMaskByteOffset: 0
+  payloadSpareBitMaskByteCount: 0
+  payloadSpareBits: []
+
+MultiPayloadEnumDescriptor @ __swift5_mpenum[2]
+  offset: __swift5_mpenum[2]
+  layout.sizeFlags: 0x10000
+  contentsSizeInWord: 1
+  flags: 0x0
+  usesPayloadSpareBits: false
+  sizeFlagsIndex: 0
+  payloadSpareBitMaskByteCountIndex: 1
+  payloadSpareBitsIndex: 1
+  actualSize: 8
+  mangledTypeName:
+    MangledName
+      elements: [[0x1, _$s15SymbolTestsCore5EnumsO016MultiPayloadEnumB0OMn]]
+      isEmpty: false
+      rawString: "\u{1}"
+      symbolString: "_$s\u{1}"
+      typeString: "\u{1}"
+      descriptionLineCount: 3
+      resolvesAgainAtItsStart: true
+  contents: [0x10000]
+  payloadSpareBitMaskByteOffset: 0
+  payloadSpareBitMaskByteCount: 0
+  payloadSpareBits: []
+
+MultiPayloadEnumDescriptor @ __swift5_mpenum[3]
+  offset: __swift5_mpenum[3]
+  layout.sizeFlags: 0x10000
+  contentsSizeInWord: 1
+  flags: 0x0
+  usesPayloadSpareBits: false
+  sizeFlagsIndex: 0
+  payloadSpareBitMaskByteCountIndex: 1
+  payloadSpareBitsIndex: 1
+  actualSize: 8
+  mangledTypeName:
+    MangledName
+      elements: [[0x1, _$s15SymbolTestsCore5EnumsO22MultiPayloadEnumTests2OMn]]
+      isEmpty: false
+      rawString: "\u{1}"
+      symbolString: "_$s\u{1}"
+      typeString: "\u{1}"
+      descriptionLineCount: 3
+      resolvesAgainAtItsStart: true
+  contents: [0x10000]
+  payloadSpareBitMaskByteOffset: 0
+  payloadSpareBitMaskByteCount: 0
+  payloadSpareBits: []
+
+MultiPayloadEnumDescriptor @ __swift5_mpenum[4]
+  offset: __swift5_mpenum[4]
+  layout.sizeFlags: 0x40001
+  contentsSizeInWord: 4
+  flags: 0x1
+  usesPayloadSpareBits: true
+  sizeFlagsIndex: 0
+  payloadSpareBitMaskByteCountIndex: 1
+  payloadSpareBitsIndex: 2
+  actualSize: 20
+  mangledTypeName:
+    MangledName
+      elements: [[0x1, _$s15SymbolTestsCore5EnumsO16IndirectEnumTestOMn]]
+      isEmpty: false
+      rawString: "\u{1}"
+      symbolString: "_$s\u{1}"
+      typeString: "\u{1}"
+      descriptionLineCount: 3
+      resolvesAgainAtItsStart: true
+  contents: [0x40001, 0x8, 0x7, 0xf0000000]
+  payloadSpareBitMaskByteOffset: 0
+  payloadSpareBitMaskByteCount: 8
+  payloadSpareBits: [0x7, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0xf0]
+
+MultiPayloadEnumDescriptor @ __swift5_mpenum[5]
+  offset: __swift5_mpenum[5]
+  layout.sizeFlags: 0x10000
+  contentsSizeInWord: 1
+  flags: 0x0
+  usesPayloadSpareBits: false
+  sizeFlagsIndex: 0
+  payloadSpareBitMaskByteCountIndex: 1
+  payloadSpareBitsIndex: 1
+  actualSize: 8
+  mangledTypeName:
+    MangledName
+      elements: [[0x1, _$s15SymbolTestsCore5EnumsO23PartialIndirectEnumTestOMn]]
+      isEmpty: false
+      rawString: "\u{1}"
+      symbolString: "_$s\u{1}"
+      typeString: "\u{1}"
+      descriptionLineCount: 3
+      resolvesAgainAtItsStart: true
+  contents: [0x10000]
+  payloadSpareBitMaskByteOffset: 0
+  payloadSpareBitMaskByteCount: 0
+  payloadSpareBits: []
+
+MultiPayloadEnumDescriptor @ __swift5_mpenum[6]
+  offset: __swift5_mpenum[6]
+  layout.sizeFlags: 0x10000
+  contentsSizeInWord: 1
+  flags: 0x0
+  usesPayloadSpareBits: false
+  sizeFlagsIndex: 0
+  payloadSpareBitMaskByteCountIndex: 1
+  payloadSpareBitsIndex: 1
+  actualSize: 8
+  mangledTypeName:
+    MangledName
+      elements: [[0x1, _$s15SymbolTestsCore5EnumsO25FunctionReferenceCaseTestOMn]]
+      isEmpty: false
+      rawString: "\u{1}"
+      symbolString: "_$s\u{1}"
+      typeString: "\u{1}"
+      descriptionLineCount: 3
+      resolvesAgainAtItsStart: true
+  contents: [0x10000]
+  payloadSpareBitMaskByteOffset: 0
+  payloadSpareBitMaskByteCount: 0
+  payloadSpareBits: []
+
+MultiPayloadEnumDescriptor @ __swift5_mpenum[7]
+  offset: __swift5_mpenum[7]
+  layout.sizeFlags: 0x10000
+  contentsSizeInWord: 1
+  flags: 0x0
+  usesPayloadSpareBits: false
+  sizeFlagsIndex: 0
+  payloadSpareBitMaskByteCountIndex: 1
+  payloadSpareBitsIndex: 1
+  actualSize: 8
+  mangledTypeName:
+    MangledName
+      elements: [[0x1, _$s15SymbolTestsCore5EnumsO19VoidPayloadEnumTestOMn]]
+      isEmpty: false
+      rawString: "\u{1}"
+      symbolString: "_$s\u{1}"
+      typeString: "\u{1}"
+      descriptionLineCount: 3
+      resolvesAgainAtItsStart: true
+  contents: [0x10000]
+  payloadSpareBitMaskByteOffset: 0
+  payloadSpareBitMaskByteCount: 0
+  payloadSpareBits: []
+
+MultiPayloadEnumDescriptor @ __swift5_mpenum[8]
+  offset: __swift5_mpenum[8]
+  layout.sizeFlags: 0x10000
+  contentsSizeInWord: 1
+  flags: 0x0
+  usesPayloadSpareBits: false
+  sizeFlagsIndex: 0
+  payloadSpareBitMaskByteCountIndex: 1
+  payloadSpareBitsIndex: 1
+  actualSize: 8
+  mangledTypeName:
+    MangledName
+      elements: [[0x1, _$s15SymbolTestsCore10ErrorTypesO015AssociatedValueD4TestOMn]]
+      isEmpty: false
+      rawString: "\u{1}"
+      symbolString: "_$s\u{1}"
+      typeString: "\u{1}"
+      descriptionLineCount: 3
+      resolvesAgainAtItsStart: true
+  contents: [0x10000]
+  payloadSpareBitMaskByteOffset: 0
+  payloadSpareBitMaskByteCount: 0
+  payloadSpareBits: []
+
+MultiPayloadEnumDescriptor @ __swift5_mpenum[9]
+  offset: __swift5_mpenum[9]
+  layout.sizeFlags: 0x10000
+  contentsSizeInWord: 1
+  flags: 0x0
+  usesPayloadSpareBits: false
+  sizeFlagsIndex: 0
+  payloadSpareBitMaskByteCountIndex: 1
+  payloadSpareBitsIndex: 1
+  actualSize: 8
+  mangledTypeName:
+    MangledName
+      elements: [[0x1, _$s15SymbolTestsCore18GenericFieldLayoutO17ClassBoundContentOMn]]
+      isEmpty: false
+      rawString: "\u{1}"
+      symbolString: "_$s\u{1}"
+      typeString: "\u{1}"
+      descriptionLineCount: 3
+      resolvesAgainAtItsStart: true
+  contents: [0x10000]
+  payloadSpareBitMaskByteOffset: 0
+  payloadSpareBitMaskByteCount: 0
+  payloadSpareBits: []

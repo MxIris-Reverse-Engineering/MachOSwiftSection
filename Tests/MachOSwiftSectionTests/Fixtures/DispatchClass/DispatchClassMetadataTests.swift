@@ -26,8 +26,10 @@ import SwiftSectionFixtureSupport
 ///
 /// `init(layout:offset:)` is filtered as memberwise-synthesized.
 @Suite
-@FixtureSuite
-final class DispatchClassMetadataTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
+final class DispatchClassMetadataTests: MachOSwiftSectionFixtureTests, HandWrittenCoverage, @unchecked Sendable {
+    static let testedTypeName = "DispatchClassMetadata"
+    static let coveredMemberNames: Set<String> = ["layout", "offset"]
+
     /// Mangled symbol of the metadata accessor for
     /// `SymbolTestsCore.Classes.ClassTest`. Used by `fixtureMetadata(symbol:)`
     /// to obtain the runtime-allocated class metadata pointer.

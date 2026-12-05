@@ -12,8 +12,7 @@ import SwiftSectionFixtureSupport
 /// record only exists for a `yield_once_2` coroutine, which needs the
 /// CoroutineAccessors feature, and `SymbolTestsCore` is not built with it —
 /// nor can it be: turning the flag on would change the fixture's layout and
-/// move every implementation offset the checked-in ABI baselines pin (AGENTS.md
-/// records the same class of accident for `CODE_SIGNING_ALLOWED=NO`).
+/// the records the ABI model snapshots hold.
 ///
 /// Consequently the assertions are structural rather than literal: the
 /// concrete offsets depend on the toolchain that ran the compile, so what is
@@ -21,12 +20,12 @@ import SwiftSectionFixtureSupport
 /// 16 bytes, a function pointer that resolves into `__TEXT,__text` and is
 /// never the record's own address, and a non-zero frame size.
 @Suite
-final class CoroFunctionPointerTests: FixtureSuite, @unchecked Sendable {
+final class CoroFunctionPointerTests: HandWrittenCoverage, @unchecked Sendable {
     static let testedTypeName = "CoroFunctionPointer"
 
-    /// Declared as a literal rather than read from a baseline: this Suite
-    /// pins no baseline, for the reason in the Suite comment.
-    static let registeredTestMethodNames: Set<String> = [
+    /// The walk cannot read this type: `SymbolTestsCore` has no `…Twc`
+    /// record, for the reason in the Suite comment.
+    static let coveredMemberNames: Set<String> = [
         "functionAddress",
         "layout",
         "offset",

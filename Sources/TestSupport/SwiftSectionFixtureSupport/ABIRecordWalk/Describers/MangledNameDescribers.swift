@@ -53,7 +53,7 @@ extension ABIRecordWalker {
                     do {
                         let prefixPointer = RelativeDirectPointer<RelativeObjCProtocolPrefix>(relativeOffset: reference.relativeOffset)
                         let prefix = try prefixPointer.resolve(at: context.addressFromOffset(lookup.offset), in: context)
-                        return .list([.bits(UInt64(reference.kind)), .text("objc protocol \(try prefix.mangledName(in: context).rawString)")])
+                        return .list([.bits(UInt64(reference.kind)), .record(describe(prefix))])
                     } catch {
                         return .list([.bits(UInt64(reference.kind)), .failure(String(describing: error))])
                     }
@@ -63,6 +63,21 @@ extension ABIRecordWalker {
                 // An absolute reference holds an address of the running
                 // process; only its kind is stable.
                 return .list([.bits(UInt64(reference.kind)), .text("absolute")])
+            }
+        }
+    }
+
+    /// The prefix an Objective-C protocol reference leads to: the protocol's
+    /// name, and the layout's scalar fields. The prefix lies under an
+    /// assembler-local label, so it has no symbol to spell its position by;
+    /// it is checked by reading it again at its own offset instead.
+    func describe(_ prefix: RelativeObjCProtocolPrefix) -> ABIRecord {
+        makeRecord("RelativeObjCProtocolPrefix", at: nil) { record in
+            record.layout { prefix.layout }
+            record.value("mangledName") { try prefix.mangledName(in: context).rawString }
+            record.value("resolvesAgainAtItsOffset") {
+                let resolvedAgain = try RelativeObjCProtocolPrefix.resolve(at: context.addressFromOffset(prefix.offset), in: context)
+                return try resolvedAgain.mangledName(in: context) == prefix.mangledName(in: context)
             }
         }
     }

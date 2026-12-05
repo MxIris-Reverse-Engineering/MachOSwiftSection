@@ -1,1 +1,3727 @@
+ProtocolDescriptor @ _$s15SymbolTestsCore10ExtensionsO17ExtensionProtocolMp
+  offset: _$s15SymbolTestsCore10ExtensionsO17ExtensionProtocolMp
+  layout.flags: 0x30043
+  layout.numRequirementsInSignature: 0
+  layout.numRequirements: 2
+  name: "ExtensionProtocol"
+  associatedTypes: ["Item"]
+  ProtocolContextDescriptorFlags
+    rawValue: 0x3
+    isResilient: true
+    classConstraint: "any"
+    specialProtocolKind: "none"
+    rebuildsFromRawValue: true
+  Protocol @ _$s15SymbolTestsCore10ExtensionsO17ExtensionProtocolMp
+    descriptor: _$s15SymbolTestsCore10ExtensionsO17ExtensionProtocolMp
+    name: "ExtensionProtocol"
+    protocolFlags: 0x3
+    numberOfRequirementsInSignature: 0
+    numberOfRequirements: 2
+    readsTheSameFromItsDescriptor: true
+    requirementInSignatures: []
+    ProtocolBaseRequirement @ _$s15SymbolTestsCore10ExtensionsO17ExtensionProtocolTL
+      offset: _$s15SymbolTestsCore10ExtensionsO17ExtensionProtocolTL
+      layout: "Layout()"
+    ProtocolRequirement @ _$s4Item15SymbolTestsCore10ExtensionsO17ExtensionProtocolPTl
+      offset: _$s4Item15SymbolTestsCore10ExtensionsO17ExtensionProtocolPTl
+      layout.flags: 0x7
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x7
+        kind: "AssociatedTypeAccessFunction"
+        isInstance: false
+        containsIsInstance: false
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+    ProtocolRequirement @ _$s15SymbolTestsCore10ExtensionsO17ExtensionProtocolP4item4ItemQzvgTq
+      offset: _$s15SymbolTestsCore10ExtensionsO17ExtensionProtocolP4item4ItemQzvgTq
+      layout.flags: 0x13
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x13
+        kind: "Getter"
+        isInstance: true
+        containsIsInstance: true
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+  ProtocolDescriptorRef
+    isObjC: false
+    dispatchStrategy: "swift"
+    name: "ExtensionProtocol"
+    swiftProtocol: _$s15SymbolTestsCore10ExtensionsO17ExtensionProtocolMp
+    rebuildsFromStorage: true
+  ProtocolRecord @ __swift5_protos[23]
+    offset: __swift5_protos[23]
+    protocolDescriptor: _$s15SymbolTestsCore10ExtensionsO17ExtensionProtocolMp
 
+ProtocolDescriptor @ _$s15SymbolTestsCore15MarkerProtocolsO010ClassBoundD8ProtocolMp
+  offset: _$s15SymbolTestsCore15MarkerProtocolsO010ClassBoundD8ProtocolMp
+  layout.flags: 0x20043
+  layout.numRequirementsInSignature: 1
+  layout.numRequirements: 0
+  name: "ClassBoundMarkerProtocol"
+  associatedTypes: []
+  ProtocolContextDescriptorFlags
+    rawValue: 0x2
+    isResilient: true
+    classConstraint: "class"
+    specialProtocolKind: "none"
+    rebuildsFromRawValue: true
+  Protocol @ _$s15SymbolTestsCore15MarkerProtocolsO010ClassBoundD8ProtocolMp
+    descriptor: _$s15SymbolTestsCore15MarkerProtocolsO010ClassBoundD8ProtocolMp
+    name: "ClassBoundMarkerProtocol"
+    protocolFlags: 0x2
+    numberOfRequirementsInSignature: 1
+    numberOfRequirements: 0
+    readsTheSameFromItsDescriptor: true
+    requirementInSignatures: [1]
+      GenericRequirement @ _$s15SymbolTestsCore15MarkerProtocolsO010ClassBoundD8ProtocolMp + 0x18
+        flags: 0x1f
+        param:
+          MangledName
+            elements: ["x"]
+            isEmpty: false
+            rawString: "x"
+            symbolString: "_$sx"
+            typeString: "x"
+            descriptionLineCount: 3
+            resolvesAgainAtItsStart: true
+        content: "layout class"
+  ProtocolDescriptorRef
+    isObjC: false
+    dispatchStrategy: "swift"
+    name: "ClassBoundMarkerProtocol"
+    swiftProtocol: _$s15SymbolTestsCore15MarkerProtocolsO010ClassBoundD8ProtocolMp
+    rebuildsFromStorage: true
+  ProtocolRecord @ __swift5_protos[29]
+    offset: __swift5_protos[29]
+    protocolDescriptor: _$s15SymbolTestsCore15MarkerProtocolsO010ClassBoundD8ProtocolMp
+
+ProtocolDescriptor @ _$s15SymbolTestsCore15MarkerProtocolsO010InheritingD8ProtocolMp
+  offset: _$s15SymbolTestsCore15MarkerProtocolsO010InheritingD8ProtocolMp
+  layout.flags: 0x30043
+  layout.numRequirementsInSignature: 1
+  layout.numRequirements: 1
+  name: "InheritingMarkerProtocol"
+  associatedTypes: []
+  ProtocolContextDescriptorFlags
+    rawValue: 0x3
+    isResilient: true
+    classConstraint: "any"
+    specialProtocolKind: "none"
+    rebuildsFromRawValue: true
+  Protocol @ _$s15SymbolTestsCore15MarkerProtocolsO010InheritingD8ProtocolMp
+    descriptor: _$s15SymbolTestsCore15MarkerProtocolsO010InheritingD8ProtocolMp
+    name: "InheritingMarkerProtocol"
+    protocolFlags: 0x3
+    numberOfRequirementsInSignature: 1
+    numberOfRequirements: 1
+    readsTheSameFromItsDescriptor: true
+    requirementInSignatures: [1]
+      GenericRequirement @ _$s15SymbolTestsCore15MarkerProtocolsO010InheritingD8ProtocolMp + 0x18
+        flags: 0x80
+        param:
+          MangledName
+            elements: ["x"]
+            isEmpty: false
+            rawString: "x"
+            symbolString: "_$sx"
+            typeString: "x"
+            descriptionLineCount: 3
+            resolvesAgainAtItsStart: true
+        content: ["swift protocol", _$s15SymbolTestsCore15MarkerProtocolsO0D12ProtocolTestMp]
+    ProtocolBaseRequirement @ _$s15SymbolTestsCore15MarkerProtocolsO010InheritingD8ProtocolTL
+      offset: _$s15SymbolTestsCore15MarkerProtocolsO010InheritingD8ProtocolTL
+      layout: "Layout()"
+    ProtocolRequirement @ _$s15SymbolTestsCore15MarkerProtocolsO010InheritingD8ProtocolPAC0dG4TestTb
+      offset: _$s15SymbolTestsCore15MarkerProtocolsO010InheritingD8ProtocolPAC0dG4TestTb
+      layout.flags: 0x0
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x0
+        kind: "BaseProtocol"
+        isInstance: false
+        containsIsInstance: false
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+  ProtocolDescriptorRef
+    isObjC: false
+    dispatchStrategy: "swift"
+    name: "InheritingMarkerProtocol"
+    swiftProtocol: _$s15SymbolTestsCore15MarkerProtocolsO010InheritingD8ProtocolMp
+    rebuildsFromStorage: true
+  ProtocolRecord @ __swift5_protos[30]
+    offset: __swift5_protos[30]
+    protocolDescriptor: _$s15SymbolTestsCore15MarkerProtocolsO010InheritingD8ProtocolMp
+
+ProtocolDescriptor @ _$s15SymbolTestsCore15MarkerProtocolsO05EmptyD12ProtocolTestMp
+  offset: _$s15SymbolTestsCore15MarkerProtocolsO05EmptyD12ProtocolTestMp
+  layout.flags: 0x30043
+  layout.numRequirementsInSignature: 0
+  layout.numRequirements: 0
+  name: "EmptyMarkerProtocolTest"
+  associatedTypes: []
+  ProtocolContextDescriptorFlags
+    rawValue: 0x3
+    isResilient: true
+    classConstraint: "any"
+    specialProtocolKind: "none"
+    rebuildsFromRawValue: true
+  Protocol @ _$s15SymbolTestsCore15MarkerProtocolsO05EmptyD12ProtocolTestMp
+    descriptor: _$s15SymbolTestsCore15MarkerProtocolsO05EmptyD12ProtocolTestMp
+    name: "EmptyMarkerProtocolTest"
+    protocolFlags: 0x3
+    numberOfRequirementsInSignature: 0
+    numberOfRequirements: 0
+    readsTheSameFromItsDescriptor: true
+    requirementInSignatures: []
+  ProtocolDescriptorRef
+    isObjC: false
+    dispatchStrategy: "swift"
+    name: "EmptyMarkerProtocolTest"
+    swiftProtocol: _$s15SymbolTestsCore15MarkerProtocolsO05EmptyD12ProtocolTestMp
+    rebuildsFromStorage: true
+  ProtocolRecord @ __swift5_protos[28]
+    offset: __swift5_protos[28]
+    protocolDescriptor: _$s15SymbolTestsCore15MarkerProtocolsO05EmptyD12ProtocolTestMp
+
+ProtocolDescriptor @ _$s15SymbolTestsCore15MarkerProtocolsO0D12ProtocolTestMp
+  offset: _$s15SymbolTestsCore15MarkerProtocolsO0D12ProtocolTestMp
+  layout.flags: 0x30043
+  layout.numRequirementsInSignature: 0
+  layout.numRequirements: 0
+  name: "MarkerProtocolTest"
+  associatedTypes: []
+  ProtocolContextDescriptorFlags
+    rawValue: 0x3
+    isResilient: true
+    classConstraint: "any"
+    specialProtocolKind: "none"
+    rebuildsFromRawValue: true
+  Protocol @ _$s15SymbolTestsCore15MarkerProtocolsO0D12ProtocolTestMp
+    descriptor: _$s15SymbolTestsCore15MarkerProtocolsO0D12ProtocolTestMp
+    name: "MarkerProtocolTest"
+    protocolFlags: 0x3
+    numberOfRequirementsInSignature: 0
+    numberOfRequirements: 0
+    readsTheSameFromItsDescriptor: true
+    requirementInSignatures: []
+  ProtocolDescriptorRef
+    isObjC: false
+    dispatchStrategy: "swift"
+    name: "MarkerProtocolTest"
+    swiftProtocol: _$s15SymbolTestsCore15MarkerProtocolsO0D12ProtocolTestMp
+    rebuildsFromStorage: true
+  ProtocolRecord @ __swift5_protos[27]
+    offset: __swift5_protos[27]
+    protocolDescriptor: _$s15SymbolTestsCore15MarkerProtocolsO0D12ProtocolTestMp
+
+ProtocolDescriptor @ _$s15SymbolTestsCore17OpaqueReturnTypesO33ProtocolPrimaryAssociatedTypeTestMp
+  offset: _$s15SymbolTestsCore17OpaqueReturnTypesO33ProtocolPrimaryAssociatedTypeTestMp
+  layout.flags: 0x30043
+  layout.numRequirementsInSignature: 3
+  layout.numRequirements: 4
+  name: "ProtocolPrimaryAssociatedTypeTest"
+  associatedTypes: ["First", "Second"]
+  ProtocolContextDescriptorFlags
+    rawValue: 0x3
+    isResilient: true
+    classConstraint: "any"
+    specialProtocolKind: "none"
+    rebuildsFromRawValue: true
+  Protocol @ _$s15SymbolTestsCore17OpaqueReturnTypesO33ProtocolPrimaryAssociatedTypeTestMp
+    descriptor: _$s15SymbolTestsCore17OpaqueReturnTypesO33ProtocolPrimaryAssociatedTypeTestMp
+    name: "ProtocolPrimaryAssociatedTypeTest"
+    protocolFlags: 0x3
+    numberOfRequirementsInSignature: 3
+    numberOfRequirements: 4
+    readsTheSameFromItsDescriptor: true
+    requirementInSignatures: [3]
+      GenericRequirement @ _$s15SymbolTestsCore17OpaqueReturnTypesO33ProtocolPrimaryAssociatedTypeTestMp + 0x18
+        flags: 0x80
+        param:
+          MangledName
+            elements: ["5First", [0x1, _$s15SymbolTestsCore17OpaqueReturnTypesO33ProtocolPrimaryAssociatedTypeTestMp], "Qz"]
+            isEmpty: false
+            rawString: "5First\u{1}Qz"
+            symbolString: "_$s5First\u{1}Qz"
+            typeString: "5First\u{1}Qz"
+            descriptionLineCount: 5
+            resolvesAgainAtItsStart: true
+        content: ["swift protocol", _$s15SymbolTestsCore9ProtocolsO12ProtocolTestMp]
+      GenericRequirement @ _$s15SymbolTestsCore17OpaqueReturnTypesO33ProtocolPrimaryAssociatedTypeTestMp + 0x24
+        flags: 0x80
+        param:
+          MangledName
+            elements: ["6Second", [0x1, _$s15SymbolTestsCore17OpaqueReturnTypesO33ProtocolPrimaryAssociatedTypeTestMp], "Qz"]
+            isEmpty: false
+            rawString: "6Second\u{1}Qz"
+            symbolString: "_$s6Second\u{1}Qz"
+            typeString: "6Second\u{1}Qz"
+            descriptionLineCount: 5
+            resolvesAgainAtItsStart: true
+        content: ["swift protocol", _$s15SymbolTestsCore9ProtocolsO12ProtocolTestMp]
+      GenericRequirement @ _$s15SymbolTestsCore17OpaqueReturnTypesO33ProtocolPrimaryAssociatedTypeTestMp + 0x30
+        flags: 0x1
+        param:
+          MangledName
+            elements: ["5First", [0x1, _$s15SymbolTestsCore17OpaqueReturnTypesO33ProtocolPrimaryAssociatedTypeTestMp], "_4Body", [0x2, _$s15SymbolTestsCore9ProtocolsO12ProtocolTestMp], "AcdcdcdcdcDQZ"]
+            isEmpty: false
+            rawString: "5First\u{1}_4Body\u{2}AcdcdcdcdcDQZ"
+            symbolString: "_$s5First\u{1}_4Body\u{2}AcdcdcdcdcDQZ"
+            typeString: "5First\u{1}_4Body\u{2}AcdcdcdcdcDQZ"
+            descriptionLineCount: 7
+            resolvesAgainAtItsStart: true
+        content:
+          MangledName
+            elements: ["6Second", [0x1, _$s15SymbolTestsCore17OpaqueReturnTypesO33ProtocolPrimaryAssociatedTypeTestMp], "_4Body", [0x2, _$s15SymbolTestsCore9ProtocolsO12ProtocolTestMp], "AcdcdcdcdcDQZ"]
+            isEmpty: false
+            rawString: "6Second\u{1}_4Body\u{2}AcdcdcdcdcDQZ"
+            symbolString: "_$s6Second\u{1}_4Body\u{2}AcdcdcdcdcDQZ"
+            typeString: "6Second\u{1}_4Body\u{2}AcdcdcdcdcDQZ"
+            descriptionLineCount: 7
+            resolvesAgainAtItsStart: true
+    ProtocolBaseRequirement @ _$s15SymbolTestsCore17OpaqueReturnTypesO33ProtocolPrimaryAssociatedTypeTestTL
+      offset: _$s15SymbolTestsCore17OpaqueReturnTypesO33ProtocolPrimaryAssociatedTypeTestTL
+      layout: "Layout()"
+    ProtocolRequirement @ _$s15SymbolTestsCore17OpaqueReturnTypesO33ProtocolPrimaryAssociatedTypeTestP5FirstAE_AA9ProtocolsO0gK0Tn
+      offset: _$s15SymbolTestsCore17OpaqueReturnTypesO33ProtocolPrimaryAssociatedTypeTestP5FirstAE_AA9ProtocolsO0gK0Tn
+      layout.flags: 0x8
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x8
+        kind: "AssociatedConformanceAccessFunction"
+        isInstance: false
+        containsIsInstance: false
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+    ProtocolRequirement @ _$s15SymbolTestsCore17OpaqueReturnTypesO33ProtocolPrimaryAssociatedTypeTestP6SecondAE_AA9ProtocolsO0gK0Tn
+      offset: _$s15SymbolTestsCore17OpaqueReturnTypesO33ProtocolPrimaryAssociatedTypeTestP6SecondAE_AA9ProtocolsO0gK0Tn
+      layout.flags: 0x8
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x8
+        kind: "AssociatedConformanceAccessFunction"
+        isInstance: false
+        containsIsInstance: false
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+    ProtocolRequirement @ _$s5First15SymbolTestsCore17OpaqueReturnTypesO33ProtocolPrimaryAssociatedTypeTestPTl
+      offset: _$s5First15SymbolTestsCore17OpaqueReturnTypesO33ProtocolPrimaryAssociatedTypeTestPTl
+      layout.flags: 0x7
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x7
+        kind: "AssociatedTypeAccessFunction"
+        isInstance: false
+        containsIsInstance: false
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+    ProtocolRequirement @ _$s6Second15SymbolTestsCore17OpaqueReturnTypesO33ProtocolPrimaryAssociatedTypeTestPTl
+      offset: _$s6Second15SymbolTestsCore17OpaqueReturnTypesO33ProtocolPrimaryAssociatedTypeTestPTl
+      layout.flags: 0x7
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x7
+        kind: "AssociatedTypeAccessFunction"
+        isInstance: false
+        containsIsInstance: false
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+  ProtocolDescriptorRef
+    isObjC: false
+    dispatchStrategy: "swift"
+    name: "ProtocolPrimaryAssociatedTypeTest"
+    swiftProtocol: _$s15SymbolTestsCore17OpaqueReturnTypesO33ProtocolPrimaryAssociatedTypeTestMp
+    rebuildsFromStorage: true
+  ProtocolRecord @ __swift5_protos[31]
+    offset: __swift5_protos[31]
+    protocolDescriptor: _$s15SymbolTestsCore17OpaqueReturnTypesO33ProtocolPrimaryAssociatedTypeTestMp
+
+ProtocolDescriptor @ _$s15SymbolTestsCore18ClassBoundGenericsO0dE15GenericProtocolMp
+  offset: _$s15SymbolTestsCore18ClassBoundGenericsO0dE15GenericProtocolMp
+  layout.flags: 0x20043
+  layout.numRequirementsInSignature: 2
+  layout.numRequirements: 2
+  name: "ClassBoundGenericProtocol"
+  associatedTypes: ["Item"]
+  ProtocolContextDescriptorFlags
+    rawValue: 0x2
+    isResilient: true
+    classConstraint: "class"
+    specialProtocolKind: "none"
+    rebuildsFromRawValue: true
+  Protocol @ _$s15SymbolTestsCore18ClassBoundGenericsO0dE15GenericProtocolMp
+    descriptor: _$s15SymbolTestsCore18ClassBoundGenericsO0dE15GenericProtocolMp
+    name: "ClassBoundGenericProtocol"
+    protocolFlags: 0x2
+    numberOfRequirementsInSignature: 2
+    numberOfRequirements: 2
+    readsTheSameFromItsDescriptor: true
+    requirementInSignatures: [2]
+      GenericRequirement @ _$s15SymbolTestsCore18ClassBoundGenericsO0dE15GenericProtocolMp + 0x18
+        flags: 0x1f
+        param:
+          MangledName
+            elements: ["x"]
+            isEmpty: false
+            rawString: "x"
+            symbolString: "_$sx"
+            typeString: "x"
+            descriptionLineCount: 3
+            resolvesAgainAtItsStart: true
+        content: "layout class"
+      GenericRequirement @ _$s15SymbolTestsCore18ClassBoundGenericsO0dE15GenericProtocolMp + 0x24
+        flags: 0x1f
+        param:
+          MangledName
+            elements: ["4Item", [0x1, _$s15SymbolTestsCore18ClassBoundGenericsO0dE15GenericProtocolMp], "Qz"]
+            isEmpty: false
+            rawString: "4Item\u{1}Qz"
+            symbolString: "_$s4Item\u{1}Qz"
+            typeString: "4Item\u{1}Qz"
+            descriptionLineCount: 5
+            resolvesAgainAtItsStart: true
+        content: "layout class"
+    ProtocolBaseRequirement @ _$s15SymbolTestsCore18ClassBoundGenericsO0dE15GenericProtocolTL
+      offset: _$s15SymbolTestsCore18ClassBoundGenericsO0dE15GenericProtocolTL
+      layout: "Layout()"
+    ProtocolRequirement @ _$s4Item15SymbolTestsCore18ClassBoundGenericsO0eF15GenericProtocolPTl
+      offset: _$s4Item15SymbolTestsCore18ClassBoundGenericsO0eF15GenericProtocolPTl
+      layout.flags: 0x7
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x7
+        kind: "AssociatedTypeAccessFunction"
+        isInstance: false
+        containsIsInstance: false
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+    ProtocolRequirement @ _$s15SymbolTestsCore18ClassBoundGenericsO0dE15GenericProtocolP4item4ItemQzvgTq
+      offset: _$s15SymbolTestsCore18ClassBoundGenericsO0dE15GenericProtocolP4item4ItemQzvgTq
+      layout.flags: 0x13
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x13
+        kind: "Getter"
+        isInstance: true
+        containsIsInstance: true
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+  ProtocolDescriptorRef
+    isObjC: false
+    dispatchStrategy: "swift"
+    name: "ClassBoundGenericProtocol"
+    swiftProtocol: _$s15SymbolTestsCore18ClassBoundGenericsO0dE15GenericProtocolMp
+    rebuildsFromStorage: true
+  ProtocolRecord @ __swift5_protos[3]
+    offset: __swift5_protos[3]
+    protocolDescriptor: _$s15SymbolTestsCore18ClassBoundGenericsO0dE15GenericProtocolMp
+
+ProtocolDescriptor @ _$s15SymbolTestsCore18DiamondInheritanceO03TriD12LeafProtocolMp
+  offset: _$s15SymbolTestsCore18DiamondInheritanceO03TriD12LeafProtocolMp
+  layout.flags: 0x30043
+  layout.numRequirementsInSignature: 3
+  layout.numRequirements: 4
+  name: "TriDiamondLeafProtocol"
+  associatedTypes: []
+  ProtocolContextDescriptorFlags
+    rawValue: 0x3
+    isResilient: true
+    classConstraint: "any"
+    specialProtocolKind: "none"
+    rebuildsFromRawValue: true
+  Protocol @ _$s15SymbolTestsCore18DiamondInheritanceO03TriD12LeafProtocolMp
+    descriptor: _$s15SymbolTestsCore18DiamondInheritanceO03TriD12LeafProtocolMp
+    name: "TriDiamondLeafProtocol"
+    protocolFlags: 0x3
+    numberOfRequirementsInSignature: 3
+    numberOfRequirements: 4
+    readsTheSameFromItsDescriptor: true
+    requirementInSignatures: [3]
+      GenericRequirement @ _$s15SymbolTestsCore18DiamondInheritanceO03TriD12LeafProtocolMp + 0x18
+        flags: 0x80
+        param:
+          MangledName
+            elements: ["x"]
+            isEmpty: false
+            rawString: "x"
+            symbolString: "_$sx"
+            typeString: "x"
+            descriptionLineCount: 3
+            resolvesAgainAtItsStart: true
+        content: ["swift protocol", _$s15SymbolTestsCore18DiamondInheritanceO03TriD13FirstProtocolMp]
+      GenericRequirement @ _$s15SymbolTestsCore18DiamondInheritanceO03TriD12LeafProtocolMp + 0x24
+        flags: 0x80
+        param:
+          MangledName
+            elements: ["x"]
+            isEmpty: false
+            rawString: "x"
+            symbolString: "_$sx"
+            typeString: "x"
+            descriptionLineCount: 3
+            resolvesAgainAtItsStart: true
+        content: ["swift protocol", _$s15SymbolTestsCore18DiamondInheritanceO03TriD14SecondProtocolMp]
+      GenericRequirement @ _$s15SymbolTestsCore18DiamondInheritanceO03TriD12LeafProtocolMp + 0x30
+        flags: 0x80
+        param:
+          MangledName
+            elements: ["x"]
+            isEmpty: false
+            rawString: "x"
+            symbolString: "_$sx"
+            typeString: "x"
+            descriptionLineCount: 3
+            resolvesAgainAtItsStart: true
+        content: ["swift protocol", _$s15SymbolTestsCore18DiamondInheritanceO03TriD13ThirdProtocolMp]
+    ProtocolBaseRequirement @ _$s15SymbolTestsCore18DiamondInheritanceO03TriD12LeafProtocolTL
+      offset: _$s15SymbolTestsCore18DiamondInheritanceO03TriD12LeafProtocolTL
+      layout: "Layout()"
+    ProtocolRequirement @ _$s15SymbolTestsCore18DiamondInheritanceO03TriD12LeafProtocolPAC0fd5FirstH0Tb
+      offset: _$s15SymbolTestsCore18DiamondInheritanceO03TriD12LeafProtocolPAC0fd5FirstH0Tb
+      layout.flags: 0x0
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x0
+        kind: "BaseProtocol"
+        isInstance: false
+        containsIsInstance: false
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+    ProtocolRequirement @ _$s15SymbolTestsCore18DiamondInheritanceO03TriD12LeafProtocolPAC0fd6SecondH0Tb
+      offset: _$s15SymbolTestsCore18DiamondInheritanceO03TriD12LeafProtocolPAC0fd6SecondH0Tb
+      layout.flags: 0x0
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x0
+        kind: "BaseProtocol"
+        isInstance: false
+        containsIsInstance: false
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+    ProtocolRequirement @ _$s15SymbolTestsCore18DiamondInheritanceO03TriD12LeafProtocolPAC0fd5ThirdH0Tb
+      offset: _$s15SymbolTestsCore18DiamondInheritanceO03TriD12LeafProtocolPAC0fd5ThirdH0Tb
+      layout.flags: 0x0
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x0
+        kind: "BaseProtocol"
+        isInstance: false
+        containsIsInstance: false
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+    ProtocolRequirement @ _$s15SymbolTestsCore18DiamondInheritanceO03TriD12LeafProtocolP4leafSiyFTq
+      offset: _$s15SymbolTestsCore18DiamondInheritanceO03TriD12LeafProtocolP4leafSiyFTq
+      layout.flags: 0x11
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x11
+        kind: "Method"
+        isInstance: true
+        containsIsInstance: true
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+  ProtocolDescriptorRef
+    isObjC: false
+    dispatchStrategy: "swift"
+    name: "TriDiamondLeafProtocol"
+    swiftProtocol: _$s15SymbolTestsCore18DiamondInheritanceO03TriD12LeafProtocolMp
+    rebuildsFromStorage: true
+  ProtocolRecord @ __swift5_protos[22]
+    offset: __swift5_protos[22]
+    protocolDescriptor: _$s15SymbolTestsCore18DiamondInheritanceO03TriD12LeafProtocolMp
+
+ProtocolDescriptor @ _$s15SymbolTestsCore18DiamondInheritanceO03TriD12RootProtocolMp
+  offset: _$s15SymbolTestsCore18DiamondInheritanceO03TriD12RootProtocolMp
+  layout.flags: 0x30043
+  layout.numRequirementsInSignature: 0
+  layout.numRequirements: 1
+  name: "TriDiamondRootProtocol"
+  associatedTypes: []
+  ProtocolContextDescriptorFlags
+    rawValue: 0x3
+    isResilient: true
+    classConstraint: "any"
+    specialProtocolKind: "none"
+    rebuildsFromRawValue: true
+  Protocol @ _$s15SymbolTestsCore18DiamondInheritanceO03TriD12RootProtocolMp
+    descriptor: _$s15SymbolTestsCore18DiamondInheritanceO03TriD12RootProtocolMp
+    name: "TriDiamondRootProtocol"
+    protocolFlags: 0x3
+    numberOfRequirementsInSignature: 0
+    numberOfRequirements: 1
+    readsTheSameFromItsDescriptor: true
+    requirementInSignatures: []
+    ProtocolBaseRequirement @ _$s15SymbolTestsCore18DiamondInheritanceO03TriD12RootProtocolTL
+      offset: _$s15SymbolTestsCore18DiamondInheritanceO03TriD12RootProtocolTL
+      layout: "Layout()"
+    ProtocolRequirement @ _$s15SymbolTestsCore18DiamondInheritanceO03TriD12RootProtocolP4rootSSyFTq
+      offset: _$s15SymbolTestsCore18DiamondInheritanceO03TriD12RootProtocolP4rootSSyFTq
+      layout.flags: 0x11
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x11
+        kind: "Method"
+        isInstance: true
+        containsIsInstance: true
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+  ProtocolDescriptorRef
+    isObjC: false
+    dispatchStrategy: "swift"
+    name: "TriDiamondRootProtocol"
+    swiftProtocol: _$s15SymbolTestsCore18DiamondInheritanceO03TriD12RootProtocolMp
+    rebuildsFromStorage: true
+  ProtocolRecord @ __swift5_protos[18]
+    offset: __swift5_protos[18]
+    protocolDescriptor: _$s15SymbolTestsCore18DiamondInheritanceO03TriD12RootProtocolMp
+
+ProtocolDescriptor @ _$s15SymbolTestsCore18DiamondInheritanceO03TriD13FirstProtocolMp
+  offset: _$s15SymbolTestsCore18DiamondInheritanceO03TriD13FirstProtocolMp
+  layout.flags: 0x30043
+  layout.numRequirementsInSignature: 1
+  layout.numRequirements: 2
+  name: "TriDiamondFirstProtocol"
+  associatedTypes: []
+  ProtocolContextDescriptorFlags
+    rawValue: 0x3
+    isResilient: true
+    classConstraint: "any"
+    specialProtocolKind: "none"
+    rebuildsFromRawValue: true
+  Protocol @ _$s15SymbolTestsCore18DiamondInheritanceO03TriD13FirstProtocolMp
+    descriptor: _$s15SymbolTestsCore18DiamondInheritanceO03TriD13FirstProtocolMp
+    name: "TriDiamondFirstProtocol"
+    protocolFlags: 0x3
+    numberOfRequirementsInSignature: 1
+    numberOfRequirements: 2
+    readsTheSameFromItsDescriptor: true
+    requirementInSignatures: [1]
+      GenericRequirement @ _$s15SymbolTestsCore18DiamondInheritanceO03TriD13FirstProtocolMp + 0x18
+        flags: 0x80
+        param:
+          MangledName
+            elements: ["x"]
+            isEmpty: false
+            rawString: "x"
+            symbolString: "_$sx"
+            typeString: "x"
+            descriptionLineCount: 3
+            resolvesAgainAtItsStart: true
+        content: ["swift protocol", _$s15SymbolTestsCore18DiamondInheritanceO03TriD12RootProtocolMp]
+    ProtocolBaseRequirement @ _$s15SymbolTestsCore18DiamondInheritanceO03TriD13FirstProtocolTL
+      offset: _$s15SymbolTestsCore18DiamondInheritanceO03TriD13FirstProtocolTL
+      layout: "Layout()"
+    ProtocolRequirement @ _$s15SymbolTestsCore18DiamondInheritanceO03TriD13FirstProtocolPAC0fd4RootH0Tb
+      offset: _$s15SymbolTestsCore18DiamondInheritanceO03TriD13FirstProtocolPAC0fd4RootH0Tb
+      layout.flags: 0x0
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x0
+        kind: "BaseProtocol"
+        isInstance: false
+        containsIsInstance: false
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+    ProtocolRequirement @ _$s15SymbolTestsCore18DiamondInheritanceO03TriD13FirstProtocolP5firstSiyFTq
+      offset: _$s15SymbolTestsCore18DiamondInheritanceO03TriD13FirstProtocolP5firstSiyFTq
+      layout.flags: 0x11
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x11
+        kind: "Method"
+        isInstance: true
+        containsIsInstance: true
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+  ProtocolDescriptorRef
+    isObjC: false
+    dispatchStrategy: "swift"
+    name: "TriDiamondFirstProtocol"
+    swiftProtocol: _$s15SymbolTestsCore18DiamondInheritanceO03TriD13FirstProtocolMp
+    rebuildsFromStorage: true
+  ProtocolRecord @ __swift5_protos[19]
+    offset: __swift5_protos[19]
+    protocolDescriptor: _$s15SymbolTestsCore18DiamondInheritanceO03TriD13FirstProtocolMp
+
+ProtocolDescriptor @ _$s15SymbolTestsCore18DiamondInheritanceO03TriD13ThirdProtocolMp
+  offset: _$s15SymbolTestsCore18DiamondInheritanceO03TriD13ThirdProtocolMp
+  layout.flags: 0x30043
+  layout.numRequirementsInSignature: 1
+  layout.numRequirements: 2
+  name: "TriDiamondThirdProtocol"
+  associatedTypes: []
+  ProtocolContextDescriptorFlags
+    rawValue: 0x3
+    isResilient: true
+    classConstraint: "any"
+    specialProtocolKind: "none"
+    rebuildsFromRawValue: true
+  Protocol @ _$s15SymbolTestsCore18DiamondInheritanceO03TriD13ThirdProtocolMp
+    descriptor: _$s15SymbolTestsCore18DiamondInheritanceO03TriD13ThirdProtocolMp
+    name: "TriDiamondThirdProtocol"
+    protocolFlags: 0x3
+    numberOfRequirementsInSignature: 1
+    numberOfRequirements: 2
+    readsTheSameFromItsDescriptor: true
+    requirementInSignatures: [1]
+      GenericRequirement @ _$s15SymbolTestsCore18DiamondInheritanceO03TriD13ThirdProtocolMp + 0x18
+        flags: 0x80
+        param:
+          MangledName
+            elements: ["x"]
+            isEmpty: false
+            rawString: "x"
+            symbolString: "_$sx"
+            typeString: "x"
+            descriptionLineCount: 3
+            resolvesAgainAtItsStart: true
+        content: ["swift protocol", _$s15SymbolTestsCore18DiamondInheritanceO03TriD12RootProtocolMp]
+    ProtocolBaseRequirement @ _$s15SymbolTestsCore18DiamondInheritanceO03TriD13ThirdProtocolTL
+      offset: _$s15SymbolTestsCore18DiamondInheritanceO03TriD13ThirdProtocolTL
+      layout: "Layout()"
+    ProtocolRequirement @ _$s15SymbolTestsCore18DiamondInheritanceO03TriD13ThirdProtocolPAC0fd4RootH0Tb
+      offset: _$s15SymbolTestsCore18DiamondInheritanceO03TriD13ThirdProtocolPAC0fd4RootH0Tb
+      layout.flags: 0x0
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x0
+        kind: "BaseProtocol"
+        isInstance: false
+        containsIsInstance: false
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+    ProtocolRequirement @ _$s15SymbolTestsCore18DiamondInheritanceO03TriD13ThirdProtocolP5thirdSiyFTq
+      offset: _$s15SymbolTestsCore18DiamondInheritanceO03TriD13ThirdProtocolP5thirdSiyFTq
+      layout.flags: 0x11
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x11
+        kind: "Method"
+        isInstance: true
+        containsIsInstance: true
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+  ProtocolDescriptorRef
+    isObjC: false
+    dispatchStrategy: "swift"
+    name: "TriDiamondThirdProtocol"
+    swiftProtocol: _$s15SymbolTestsCore18DiamondInheritanceO03TriD13ThirdProtocolMp
+    rebuildsFromStorage: true
+  ProtocolRecord @ __swift5_protos[21]
+    offset: __swift5_protos[21]
+    protocolDescriptor: _$s15SymbolTestsCore18DiamondInheritanceO03TriD13ThirdProtocolMp
+
+ProtocolDescriptor @ _$s15SymbolTestsCore18DiamondInheritanceO03TriD14SecondProtocolMp
+  offset: _$s15SymbolTestsCore18DiamondInheritanceO03TriD14SecondProtocolMp
+  layout.flags: 0x30043
+  layout.numRequirementsInSignature: 1
+  layout.numRequirements: 2
+  name: "TriDiamondSecondProtocol"
+  associatedTypes: []
+  ProtocolContextDescriptorFlags
+    rawValue: 0x3
+    isResilient: true
+    classConstraint: "any"
+    specialProtocolKind: "none"
+    rebuildsFromRawValue: true
+  Protocol @ _$s15SymbolTestsCore18DiamondInheritanceO03TriD14SecondProtocolMp
+    descriptor: _$s15SymbolTestsCore18DiamondInheritanceO03TriD14SecondProtocolMp
+    name: "TriDiamondSecondProtocol"
+    protocolFlags: 0x3
+    numberOfRequirementsInSignature: 1
+    numberOfRequirements: 2
+    readsTheSameFromItsDescriptor: true
+    requirementInSignatures: [1]
+      GenericRequirement @ _$s15SymbolTestsCore18DiamondInheritanceO03TriD14SecondProtocolMp + 0x18
+        flags: 0x80
+        param:
+          MangledName
+            elements: ["x"]
+            isEmpty: false
+            rawString: "x"
+            symbolString: "_$sx"
+            typeString: "x"
+            descriptionLineCount: 3
+            resolvesAgainAtItsStart: true
+        content: ["swift protocol", _$s15SymbolTestsCore18DiamondInheritanceO03TriD12RootProtocolMp]
+    ProtocolBaseRequirement @ _$s15SymbolTestsCore18DiamondInheritanceO03TriD14SecondProtocolTL
+      offset: _$s15SymbolTestsCore18DiamondInheritanceO03TriD14SecondProtocolTL
+      layout: "Layout()"
+    ProtocolRequirement @ _$s15SymbolTestsCore18DiamondInheritanceO03TriD14SecondProtocolPAC0fd4RootH0Tb
+      offset: _$s15SymbolTestsCore18DiamondInheritanceO03TriD14SecondProtocolPAC0fd4RootH0Tb
+      layout.flags: 0x0
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x0
+        kind: "BaseProtocol"
+        isInstance: false
+        containsIsInstance: false
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+    ProtocolRequirement @ _$s15SymbolTestsCore18DiamondInheritanceO03TriD14SecondProtocolP6secondSiyFTq
+      offset: _$s15SymbolTestsCore18DiamondInheritanceO03TriD14SecondProtocolP6secondSiyFTq
+      layout.flags: 0x11
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x11
+        kind: "Method"
+        isInstance: true
+        containsIsInstance: true
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+  ProtocolDescriptorRef
+    isObjC: false
+    dispatchStrategy: "swift"
+    name: "TriDiamondSecondProtocol"
+    swiftProtocol: _$s15SymbolTestsCore18DiamondInheritanceO03TriD14SecondProtocolMp
+    rebuildsFromStorage: true
+  ProtocolRecord @ __swift5_protos[20]
+    offset: __swift5_protos[20]
+    protocolDescriptor: _$s15SymbolTestsCore18DiamondInheritanceO03TriD14SecondProtocolMp
+
+ProtocolDescriptor @ _$s15SymbolTestsCore18DiamondInheritanceO0D12BaseProtocolMp
+  offset: _$s15SymbolTestsCore18DiamondInheritanceO0D12BaseProtocolMp
+  layout.flags: 0x30043
+  layout.numRequirementsInSignature: 0
+  layout.numRequirements: 1
+  name: "DiamondBaseProtocol"
+  associatedTypes: []
+  ProtocolContextDescriptorFlags
+    rawValue: 0x3
+    isResilient: true
+    classConstraint: "any"
+    specialProtocolKind: "none"
+    rebuildsFromRawValue: true
+  Protocol @ _$s15SymbolTestsCore18DiamondInheritanceO0D12BaseProtocolMp
+    descriptor: _$s15SymbolTestsCore18DiamondInheritanceO0D12BaseProtocolMp
+    name: "DiamondBaseProtocol"
+    protocolFlags: 0x3
+    numberOfRequirementsInSignature: 0
+    numberOfRequirements: 1
+    readsTheSameFromItsDescriptor: true
+    requirementInSignatures: []
+    ProtocolBaseRequirement @ _$s15SymbolTestsCore18DiamondInheritanceO0D12BaseProtocolTL
+      offset: _$s15SymbolTestsCore18DiamondInheritanceO0D12BaseProtocolTL
+      layout: "Layout()"
+    ProtocolRequirement @ _$s15SymbolTestsCore18DiamondInheritanceO0D12BaseProtocolP10baseMethodSSyFTq
+      offset: _$s15SymbolTestsCore18DiamondInheritanceO0D12BaseProtocolP10baseMethodSSyFTq
+      layout.flags: 0x11
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x11
+        kind: "Method"
+        isInstance: true
+        containsIsInstance: true
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+  ProtocolDescriptorRef
+    isObjC: false
+    dispatchStrategy: "swift"
+    name: "DiamondBaseProtocol"
+    swiftProtocol: _$s15SymbolTestsCore18DiamondInheritanceO0D12BaseProtocolMp
+    rebuildsFromStorage: true
+  ProtocolRecord @ __swift5_protos[14]
+    offset: __swift5_protos[14]
+    protocolDescriptor: _$s15SymbolTestsCore18DiamondInheritanceO0D12BaseProtocolMp
+
+ProtocolDescriptor @ _$s15SymbolTestsCore18DiamondInheritanceO0D12LeftProtocolMp
+  offset: _$s15SymbolTestsCore18DiamondInheritanceO0D12LeftProtocolMp
+  layout.flags: 0x30043
+  layout.numRequirementsInSignature: 1
+  layout.numRequirements: 2
+  name: "DiamondLeftProtocol"
+  associatedTypes: []
+  ProtocolContextDescriptorFlags
+    rawValue: 0x3
+    isResilient: true
+    classConstraint: "any"
+    specialProtocolKind: "none"
+    rebuildsFromRawValue: true
+  Protocol @ _$s15SymbolTestsCore18DiamondInheritanceO0D12LeftProtocolMp
+    descriptor: _$s15SymbolTestsCore18DiamondInheritanceO0D12LeftProtocolMp
+    name: "DiamondLeftProtocol"
+    protocolFlags: 0x3
+    numberOfRequirementsInSignature: 1
+    numberOfRequirements: 2
+    readsTheSameFromItsDescriptor: true
+    requirementInSignatures: [1]
+      GenericRequirement @ _$s15SymbolTestsCore18DiamondInheritanceO0D12LeftProtocolMp + 0x18
+        flags: 0x80
+        param:
+          MangledName
+            elements: ["x"]
+            isEmpty: false
+            rawString: "x"
+            symbolString: "_$sx"
+            typeString: "x"
+            descriptionLineCount: 3
+            resolvesAgainAtItsStart: true
+        content: ["swift protocol", _$s15SymbolTestsCore18DiamondInheritanceO0D12BaseProtocolMp]
+    ProtocolBaseRequirement @ _$s15SymbolTestsCore18DiamondInheritanceO0D12LeftProtocolTL
+      offset: _$s15SymbolTestsCore18DiamondInheritanceO0D12LeftProtocolTL
+      layout: "Layout()"
+    ProtocolRequirement @ _$s15SymbolTestsCore18DiamondInheritanceO0D12LeftProtocolPAC0d4BaseG0Tb
+      offset: _$s15SymbolTestsCore18DiamondInheritanceO0D12LeftProtocolPAC0d4BaseG0Tb
+      layout.flags: 0x0
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x0
+        kind: "BaseProtocol"
+        isInstance: false
+        containsIsInstance: false
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+    ProtocolRequirement @ _$s15SymbolTestsCore18DiamondInheritanceO0D12LeftProtocolP10leftMethodSiyFTq
+      offset: _$s15SymbolTestsCore18DiamondInheritanceO0D12LeftProtocolP10leftMethodSiyFTq
+      layout.flags: 0x11
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x11
+        kind: "Method"
+        isInstance: true
+        containsIsInstance: true
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+  ProtocolDescriptorRef
+    isObjC: false
+    dispatchStrategy: "swift"
+    name: "DiamondLeftProtocol"
+    swiftProtocol: _$s15SymbolTestsCore18DiamondInheritanceO0D12LeftProtocolMp
+    rebuildsFromStorage: true
+  ProtocolRecord @ __swift5_protos[15]
+    offset: __swift5_protos[15]
+    protocolDescriptor: _$s15SymbolTestsCore18DiamondInheritanceO0D12LeftProtocolMp
+
+ProtocolDescriptor @ _$s15SymbolTestsCore18DiamondInheritanceO0D13RightProtocolMp
+  offset: _$s15SymbolTestsCore18DiamondInheritanceO0D13RightProtocolMp
+  layout.flags: 0x30043
+  layout.numRequirementsInSignature: 1
+  layout.numRequirements: 2
+  name: "DiamondRightProtocol"
+  associatedTypes: []
+  ProtocolContextDescriptorFlags
+    rawValue: 0x3
+    isResilient: true
+    classConstraint: "any"
+    specialProtocolKind: "none"
+    rebuildsFromRawValue: true
+  Protocol @ _$s15SymbolTestsCore18DiamondInheritanceO0D13RightProtocolMp
+    descriptor: _$s15SymbolTestsCore18DiamondInheritanceO0D13RightProtocolMp
+    name: "DiamondRightProtocol"
+    protocolFlags: 0x3
+    numberOfRequirementsInSignature: 1
+    numberOfRequirements: 2
+    readsTheSameFromItsDescriptor: true
+    requirementInSignatures: [1]
+      GenericRequirement @ _$s15SymbolTestsCore18DiamondInheritanceO0D13RightProtocolMp + 0x18
+        flags: 0x80
+        param:
+          MangledName
+            elements: ["x"]
+            isEmpty: false
+            rawString: "x"
+            symbolString: "_$sx"
+            typeString: "x"
+            descriptionLineCount: 3
+            resolvesAgainAtItsStart: true
+        content: ["swift protocol", _$s15SymbolTestsCore18DiamondInheritanceO0D12BaseProtocolMp]
+    ProtocolBaseRequirement @ _$s15SymbolTestsCore18DiamondInheritanceO0D13RightProtocolTL
+      offset: _$s15SymbolTestsCore18DiamondInheritanceO0D13RightProtocolTL
+      layout: "Layout()"
+    ProtocolRequirement @ _$s15SymbolTestsCore18DiamondInheritanceO0D13RightProtocolPAC0d4BaseG0Tb
+      offset: _$s15SymbolTestsCore18DiamondInheritanceO0D13RightProtocolPAC0d4BaseG0Tb
+      layout.flags: 0x0
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x0
+        kind: "BaseProtocol"
+        isInstance: false
+        containsIsInstance: false
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+    ProtocolRequirement @ _$s15SymbolTestsCore18DiamondInheritanceO0D13RightProtocolP11rightMethodSdyFTq
+      offset: _$s15SymbolTestsCore18DiamondInheritanceO0D13RightProtocolP11rightMethodSdyFTq
+      layout.flags: 0x11
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x11
+        kind: "Method"
+        isInstance: true
+        containsIsInstance: true
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+  ProtocolDescriptorRef
+    isObjC: false
+    dispatchStrategy: "swift"
+    name: "DiamondRightProtocol"
+    swiftProtocol: _$s15SymbolTestsCore18DiamondInheritanceO0D13RightProtocolMp
+    rebuildsFromStorage: true
+  ProtocolRecord @ __swift5_protos[16]
+    offset: __swift5_protos[16]
+    protocolDescriptor: _$s15SymbolTestsCore18DiamondInheritanceO0D13RightProtocolMp
+
+ProtocolDescriptor @ _$s15SymbolTestsCore18DiamondInheritanceO0D14BottomProtocolMp
+  offset: _$s15SymbolTestsCore18DiamondInheritanceO0D14BottomProtocolMp
+  layout.flags: 0x30043
+  layout.numRequirementsInSignature: 2
+  layout.numRequirements: 3
+  name: "DiamondBottomProtocol"
+  associatedTypes: []
+  ProtocolContextDescriptorFlags
+    rawValue: 0x3
+    isResilient: true
+    classConstraint: "any"
+    specialProtocolKind: "none"
+    rebuildsFromRawValue: true
+  Protocol @ _$s15SymbolTestsCore18DiamondInheritanceO0D14BottomProtocolMp
+    descriptor: _$s15SymbolTestsCore18DiamondInheritanceO0D14BottomProtocolMp
+    name: "DiamondBottomProtocol"
+    protocolFlags: 0x3
+    numberOfRequirementsInSignature: 2
+    numberOfRequirements: 3
+    readsTheSameFromItsDescriptor: true
+    requirementInSignatures: [2]
+      GenericRequirement @ _$s15SymbolTestsCore18DiamondInheritanceO0D14BottomProtocolMp + 0x18
+        flags: 0x80
+        param:
+          MangledName
+            elements: ["x"]
+            isEmpty: false
+            rawString: "x"
+            symbolString: "_$sx"
+            typeString: "x"
+            descriptionLineCount: 3
+            resolvesAgainAtItsStart: true
+        content: ["swift protocol", _$s15SymbolTestsCore18DiamondInheritanceO0D12LeftProtocolMp]
+      GenericRequirement @ _$s15SymbolTestsCore18DiamondInheritanceO0D14BottomProtocolMp + 0x24
+        flags: 0x80
+        param:
+          MangledName
+            elements: ["x"]
+            isEmpty: false
+            rawString: "x"
+            symbolString: "_$sx"
+            typeString: "x"
+            descriptionLineCount: 3
+            resolvesAgainAtItsStart: true
+        content: ["swift protocol", _$s15SymbolTestsCore18DiamondInheritanceO0D13RightProtocolMp]
+    ProtocolBaseRequirement @ _$s15SymbolTestsCore18DiamondInheritanceO0D14BottomProtocolTL
+      offset: _$s15SymbolTestsCore18DiamondInheritanceO0D14BottomProtocolTL
+      layout: "Layout()"
+    ProtocolRequirement @ _$s15SymbolTestsCore18DiamondInheritanceO0D14BottomProtocolPAC0d4LeftG0Tb
+      offset: _$s15SymbolTestsCore18DiamondInheritanceO0D14BottomProtocolPAC0d4LeftG0Tb
+      layout.flags: 0x0
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x0
+        kind: "BaseProtocol"
+        isInstance: false
+        containsIsInstance: false
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+    ProtocolRequirement @ _$s15SymbolTestsCore18DiamondInheritanceO0D14BottomProtocolPAC0d5RightG0Tb
+      offset: _$s15SymbolTestsCore18DiamondInheritanceO0D14BottomProtocolPAC0d5RightG0Tb
+      layout.flags: 0x0
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x0
+        kind: "BaseProtocol"
+        isInstance: false
+        containsIsInstance: false
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+    ProtocolRequirement @ _$s15SymbolTestsCore18DiamondInheritanceO0D14BottomProtocolP12bottomMethodSbyFTq
+      offset: _$s15SymbolTestsCore18DiamondInheritanceO0D14BottomProtocolP12bottomMethodSbyFTq
+      layout.flags: 0x11
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x11
+        kind: "Method"
+        isInstance: true
+        containsIsInstance: true
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+  ProtocolDescriptorRef
+    isObjC: false
+    dispatchStrategy: "swift"
+    name: "DiamondBottomProtocol"
+    swiftProtocol: _$s15SymbolTestsCore18DiamondInheritanceO0D14BottomProtocolMp
+    rebuildsFromStorage: true
+  ProtocolRecord @ __swift5_protos[17]
+    offset: __swift5_protos[17]
+    protocolDescriptor: _$s15SymbolTestsCore18DiamondInheritanceO0D14BottomProtocolMp
+
+ProtocolDescriptor @ _$s15SymbolTestsCore18GenericFieldLayoutO25ClassBoundElementProtocolMp
+  offset: _$s15SymbolTestsCore18GenericFieldLayoutO25ClassBoundElementProtocolMp
+  layout.flags: 0x20043
+  layout.numRequirementsInSignature: 1
+  layout.numRequirements: 1
+  name: "ClassBoundElementProtocol"
+  associatedTypes: []
+  ProtocolContextDescriptorFlags
+    rawValue: 0x2
+    isResilient: true
+    classConstraint: "class"
+    specialProtocolKind: "none"
+    rebuildsFromRawValue: true
+  Protocol @ _$s15SymbolTestsCore18GenericFieldLayoutO25ClassBoundElementProtocolMp
+    descriptor: _$s15SymbolTestsCore18GenericFieldLayoutO25ClassBoundElementProtocolMp
+    name: "ClassBoundElementProtocol"
+    protocolFlags: 0x2
+    numberOfRequirementsInSignature: 1
+    numberOfRequirements: 1
+    readsTheSameFromItsDescriptor: true
+    requirementInSignatures: [1]
+      GenericRequirement @ _$s15SymbolTestsCore18GenericFieldLayoutO25ClassBoundElementProtocolMp + 0x18
+        flags: 0x1f
+        param:
+          MangledName
+            elements: ["x"]
+            isEmpty: false
+            rawString: "x"
+            symbolString: "_$sx"
+            typeString: "x"
+            descriptionLineCount: 3
+            resolvesAgainAtItsStart: true
+        content: "layout class"
+    ProtocolBaseRequirement @ _$s15SymbolTestsCore18GenericFieldLayoutO25ClassBoundElementProtocolTL
+      offset: _$s15SymbolTestsCore18GenericFieldLayoutO25ClassBoundElementProtocolTL
+      layout: "Layout()"
+    ProtocolRequirement @ _$s15SymbolTestsCore18GenericFieldLayoutO25ClassBoundElementProtocolP05classH8IdentitySiyFTq
+      offset: _$s15SymbolTestsCore18GenericFieldLayoutO25ClassBoundElementProtocolP05classH8IdentitySiyFTq
+      layout.flags: 0x11
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x11
+        kind: "Method"
+        isInstance: true
+        containsIsInstance: true
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+  ProtocolDescriptorRef
+    isObjC: false
+    dispatchStrategy: "swift"
+    name: "ClassBoundElementProtocol"
+    swiftProtocol: _$s15SymbolTestsCore18GenericFieldLayoutO25ClassBoundElementProtocolMp
+    rebuildsFromStorage: true
+  ProtocolRecord @ __swift5_protos[25]
+    offset: __swift5_protos[25]
+    protocolDescriptor: _$s15SymbolTestsCore18GenericFieldLayoutO25ClassBoundElementProtocolMp
+
+ProtocolDescriptor @ _$s15SymbolTestsCore18GenericFieldLayoutO5BoxedMp
+  offset: _$s15SymbolTestsCore18GenericFieldLayoutO5BoxedMp
+  layout.flags: 0x30043
+  layout.numRequirementsInSignature: 0
+  layout.numRequirements: 2
+  name: "Boxed"
+  associatedTypes: ["Wrapped"]
+  ProtocolContextDescriptorFlags
+    rawValue: 0x3
+    isResilient: true
+    classConstraint: "any"
+    specialProtocolKind: "none"
+    rebuildsFromRawValue: true
+  Protocol @ _$s15SymbolTestsCore18GenericFieldLayoutO5BoxedMp
+    descriptor: _$s15SymbolTestsCore18GenericFieldLayoutO5BoxedMp
+    name: "Boxed"
+    protocolFlags: 0x3
+    numberOfRequirementsInSignature: 0
+    numberOfRequirements: 2
+    readsTheSameFromItsDescriptor: true
+    requirementInSignatures: []
+    ProtocolBaseRequirement @ _$s15SymbolTestsCore18GenericFieldLayoutO5BoxedTL
+      offset: _$s15SymbolTestsCore18GenericFieldLayoutO5BoxedTL
+      layout: "Layout()"
+    ProtocolRequirement @ _$s7Wrapped15SymbolTestsCore18GenericFieldLayoutO5BoxedPTl
+      offset: _$s7Wrapped15SymbolTestsCore18GenericFieldLayoutO5BoxedPTl
+      layout.flags: 0x7
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x7
+        kind: "AssociatedTypeAccessFunction"
+        isInstance: false
+        containsIsInstance: false
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+    ProtocolRequirement @ _$s15SymbolTestsCore18GenericFieldLayoutO5BoxedP7wrapped7WrappedQzvgTq
+      offset: _$s15SymbolTestsCore18GenericFieldLayoutO5BoxedP7wrapped7WrappedQzvgTq
+      layout.flags: 0x13
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x13
+        kind: "Getter"
+        isInstance: true
+        containsIsInstance: true
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+  ProtocolDescriptorRef
+    isObjC: false
+    dispatchStrategy: "swift"
+    name: "Boxed"
+    swiftProtocol: _$s15SymbolTestsCore18GenericFieldLayoutO5BoxedMp
+    rebuildsFromStorage: true
+  ProtocolRecord @ __swift5_protos[24]
+    offset: __swift5_protos[24]
+    protocolDescriptor: _$s15SymbolTestsCore18GenericFieldLayoutO5BoxedMp
+
+ProtocolDescriptor @ _$s15SymbolTestsCore19DependentTypeAccessO0D8ProtocolMp
+  offset: _$s15SymbolTestsCore19DependentTypeAccessO0D8ProtocolMp
+  layout.flags: 0x30043
+  layout.numRequirementsInSignature: 2
+  layout.numRequirements: 3
+  name: "DependentProtocol"
+  associatedTypes: ["First", "Second"]
+  ProtocolContextDescriptorFlags
+    rawValue: 0x3
+    isResilient: true
+    classConstraint: "any"
+    specialProtocolKind: "none"
+    rebuildsFromRawValue: true
+  Protocol @ _$s15SymbolTestsCore19DependentTypeAccessO0D8ProtocolMp
+    descriptor: _$s15SymbolTestsCore19DependentTypeAccessO0D8ProtocolMp
+    name: "DependentProtocol"
+    protocolFlags: 0x3
+    numberOfRequirementsInSignature: 2
+    numberOfRequirements: 3
+    readsTheSameFromItsDescriptor: true
+    requirementInSignatures: [2]
+      GenericRequirement @ _$s15SymbolTestsCore19DependentTypeAccessO0D8ProtocolMp + 0x18
+        flags: 0x1
+        param:
+          MangledName
+            elements: ["5First", [0x1, _$s15SymbolTestsCore19DependentTypeAccessO0D8ProtocolMp], "Qz"]
+            isEmpty: false
+            rawString: "5First\u{1}Qz"
+            symbolString: "_$s5First\u{1}Qz"
+            typeString: "5First\u{1}Qz"
+            descriptionLineCount: 5
+            resolvesAgainAtItsStart: true
+        content:
+          MangledName
+            elements: ["6Second", [0x1, _$s15SymbolTestsCore19DependentTypeAccessO0D8ProtocolMp], "_4Leaf", [0x1, _$s15SymbolTestsCore19DependentTypeAccessO14MiddleProtocolMp], "QZ"]
+            isEmpty: false
+            rawString: "6Second\u{1}_4Leaf\u{1}QZ"
+            symbolString: "_$s6Second\u{1}_4Leaf\u{1}QZ"
+            typeString: "6Second\u{1}_4Leaf\u{1}QZ"
+            descriptionLineCount: 7
+            resolvesAgainAtItsStart: true
+      GenericRequirement @ _$s15SymbolTestsCore19DependentTypeAccessO0D8ProtocolMp + 0x24
+        flags: 0x80
+        param:
+          MangledName
+            elements: ["6Second", [0x1, _$s15SymbolTestsCore19DependentTypeAccessO0D8ProtocolMp], "Qz"]
+            isEmpty: false
+            rawString: "6Second\u{1}Qz"
+            symbolString: "_$s6Second\u{1}Qz"
+            typeString: "6Second\u{1}Qz"
+            descriptionLineCount: 5
+            resolvesAgainAtItsStart: true
+        content: ["swift protocol", _$s15SymbolTestsCore19DependentTypeAccessO14MiddleProtocolMp]
+    ProtocolBaseRequirement @ _$s15SymbolTestsCore19DependentTypeAccessO0D8ProtocolTL
+      offset: _$s15SymbolTestsCore19DependentTypeAccessO0D8ProtocolTL
+      layout: "Layout()"
+    ProtocolRequirement @ _$s15SymbolTestsCore19DependentTypeAccessO0D8ProtocolP6SecondAE_AC06MiddleG0Tn
+      offset: _$s15SymbolTestsCore19DependentTypeAccessO0D8ProtocolP6SecondAE_AC06MiddleG0Tn
+      layout.flags: 0x8
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x8
+        kind: "AssociatedConformanceAccessFunction"
+        isInstance: false
+        containsIsInstance: false
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+    ProtocolRequirement @ _$s5First15SymbolTestsCore19DependentTypeAccessO0E8ProtocolPTl
+      offset: _$s5First15SymbolTestsCore19DependentTypeAccessO0E8ProtocolPTl
+      layout.flags: 0x7
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x7
+        kind: "AssociatedTypeAccessFunction"
+        isInstance: false
+        containsIsInstance: false
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+    ProtocolRequirement @ _$s6Second15SymbolTestsCore19DependentTypeAccessO0E8ProtocolPTl
+      offset: _$s6Second15SymbolTestsCore19DependentTypeAccessO0E8ProtocolPTl
+      layout.flags: 0x7
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x7
+        kind: "AssociatedTypeAccessFunction"
+        isInstance: false
+        containsIsInstance: false
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+  ProtocolDescriptorRef
+    isObjC: false
+    dispatchStrategy: "swift"
+    name: "DependentProtocol"
+    swiftProtocol: _$s15SymbolTestsCore19DependentTypeAccessO0D8ProtocolMp
+    rebuildsFromStorage: true
+  ProtocolRecord @ __swift5_protos[13]
+    offset: __swift5_protos[13]
+    protocolDescriptor: _$s15SymbolTestsCore19DependentTypeAccessO0D8ProtocolMp
+
+ProtocolDescriptor @ _$s15SymbolTestsCore19DependentTypeAccessO13InnerProtocolMp
+  offset: _$s15SymbolTestsCore19DependentTypeAccessO13InnerProtocolMp
+  layout.flags: 0x30043
+  layout.numRequirementsInSignature: 0
+  layout.numRequirements: 1
+  name: "InnerProtocol"
+  associatedTypes: ["Value"]
+  ProtocolContextDescriptorFlags
+    rawValue: 0x3
+    isResilient: true
+    classConstraint: "any"
+    specialProtocolKind: "none"
+    rebuildsFromRawValue: true
+  Protocol @ _$s15SymbolTestsCore19DependentTypeAccessO13InnerProtocolMp
+    descriptor: _$s15SymbolTestsCore19DependentTypeAccessO13InnerProtocolMp
+    name: "InnerProtocol"
+    protocolFlags: 0x3
+    numberOfRequirementsInSignature: 0
+    numberOfRequirements: 1
+    readsTheSameFromItsDescriptor: true
+    requirementInSignatures: []
+    ProtocolBaseRequirement @ _$s15SymbolTestsCore19DependentTypeAccessO13InnerProtocolTL
+      offset: _$s15SymbolTestsCore19DependentTypeAccessO13InnerProtocolTL
+      layout: "Layout()"
+    ProtocolRequirement @ _$s5Value15SymbolTestsCore19DependentTypeAccessO13InnerProtocolPTl
+      offset: _$s5Value15SymbolTestsCore19DependentTypeAccessO13InnerProtocolPTl
+      layout.flags: 0x7
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x7
+        kind: "AssociatedTypeAccessFunction"
+        isInstance: false
+        containsIsInstance: false
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+  ProtocolDescriptorRef
+    isObjC: false
+    dispatchStrategy: "swift"
+    name: "InnerProtocol"
+    swiftProtocol: _$s15SymbolTestsCore19DependentTypeAccessO13InnerProtocolMp
+    rebuildsFromStorage: true
+  ProtocolRecord @ __swift5_protos[12]
+    offset: __swift5_protos[12]
+    protocolDescriptor: _$s15SymbolTestsCore19DependentTypeAccessO13InnerProtocolMp
+
+ProtocolDescriptor @ _$s15SymbolTestsCore19DependentTypeAccessO13OuterProtocolMp
+  offset: _$s15SymbolTestsCore19DependentTypeAccessO13OuterProtocolMp
+  layout.flags: 0x30043
+  layout.numRequirementsInSignature: 2
+  layout.numRequirements: 4
+  name: "OuterProtocol"
+  associatedTypes: ["Middle", "Inner"]
+  ProtocolContextDescriptorFlags
+    rawValue: 0x3
+    isResilient: true
+    classConstraint: "any"
+    specialProtocolKind: "none"
+    rebuildsFromRawValue: true
+  Protocol @ _$s15SymbolTestsCore19DependentTypeAccessO13OuterProtocolMp
+    descriptor: _$s15SymbolTestsCore19DependentTypeAccessO13OuterProtocolMp
+    name: "OuterProtocol"
+    protocolFlags: 0x3
+    numberOfRequirementsInSignature: 2
+    numberOfRequirements: 4
+    readsTheSameFromItsDescriptor: true
+    requirementInSignatures: [2]
+      GenericRequirement @ _$s15SymbolTestsCore19DependentTypeAccessO13OuterProtocolMp + 0x18
+        flags: 0x80
+        param:
+          MangledName
+            elements: ["5Inner", [0x1, _$s15SymbolTestsCore19DependentTypeAccessO13OuterProtocolMp], "Qz"]
+            isEmpty: false
+            rawString: "5Inner\u{1}Qz"
+            symbolString: "_$s5Inner\u{1}Qz"
+            typeString: "5Inner\u{1}Qz"
+            descriptionLineCount: 5
+            resolvesAgainAtItsStart: true
+        content: ["swift protocol", _$s15SymbolTestsCore19DependentTypeAccessO13InnerProtocolMp]
+      GenericRequirement @ _$s15SymbolTestsCore19DependentTypeAccessO13OuterProtocolMp + 0x24
+        flags: 0x80
+        param:
+          MangledName
+            elements: ["6Middle", [0x1, _$s15SymbolTestsCore19DependentTypeAccessO13OuterProtocolMp], "Qz"]
+            isEmpty: false
+            rawString: "6Middle\u{1}Qz"
+            symbolString: "_$s6Middle\u{1}Qz"
+            typeString: "6Middle\u{1}Qz"
+            descriptionLineCount: 5
+            resolvesAgainAtItsStart: true
+        content: ["swift protocol", _$s15SymbolTestsCore19DependentTypeAccessO14MiddleProtocolMp]
+    ProtocolBaseRequirement @ _$s15SymbolTestsCore19DependentTypeAccessO13OuterProtocolTL
+      offset: _$s15SymbolTestsCore19DependentTypeAccessO13OuterProtocolTL
+      layout: "Layout()"
+    ProtocolRequirement @ _$s15SymbolTestsCore19DependentTypeAccessO13OuterProtocolP5InnerAE_AC0iH0Tn
+      offset: _$s15SymbolTestsCore19DependentTypeAccessO13OuterProtocolP5InnerAE_AC0iH0Tn
+      layout.flags: 0x8
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x8
+        kind: "AssociatedConformanceAccessFunction"
+        isInstance: false
+        containsIsInstance: false
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+    ProtocolRequirement @ _$s15SymbolTestsCore19DependentTypeAccessO13OuterProtocolP6MiddleAE_AC0iH0Tn
+      offset: _$s15SymbolTestsCore19DependentTypeAccessO13OuterProtocolP6MiddleAE_AC0iH0Tn
+      layout.flags: 0x8
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x8
+        kind: "AssociatedConformanceAccessFunction"
+        isInstance: false
+        containsIsInstance: false
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+    ProtocolRequirement @ _$s6Middle15SymbolTestsCore19DependentTypeAccessO13OuterProtocolPTl
+      offset: _$s6Middle15SymbolTestsCore19DependentTypeAccessO13OuterProtocolPTl
+      layout.flags: 0x7
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x7
+        kind: "AssociatedTypeAccessFunction"
+        isInstance: false
+        containsIsInstance: false
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+    ProtocolRequirement @ _$s5Inner15SymbolTestsCore19DependentTypeAccessO13OuterProtocolPTl
+      offset: _$s5Inner15SymbolTestsCore19DependentTypeAccessO13OuterProtocolPTl
+      layout.flags: 0x7
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x7
+        kind: "AssociatedTypeAccessFunction"
+        isInstance: false
+        containsIsInstance: false
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+  ProtocolDescriptorRef
+    isObjC: false
+    dispatchStrategy: "swift"
+    name: "OuterProtocol"
+    swiftProtocol: _$s15SymbolTestsCore19DependentTypeAccessO13OuterProtocolMp
+    rebuildsFromStorage: true
+  ProtocolRecord @ __swift5_protos[9]
+    offset: __swift5_protos[9]
+    protocolDescriptor: _$s15SymbolTestsCore19DependentTypeAccessO13OuterProtocolMp
+
+ProtocolDescriptor @ _$s15SymbolTestsCore19DependentTypeAccessO14BranchProtocolMp
+  offset: _$s15SymbolTestsCore19DependentTypeAccessO14BranchProtocolMp
+  layout.flags: 0x30043
+  layout.numRequirementsInSignature: 0
+  layout.numRequirements: 1
+  name: "BranchProtocol"
+  associatedTypes: ["Final"]
+  ProtocolContextDescriptorFlags
+    rawValue: 0x3
+    isResilient: true
+    classConstraint: "any"
+    specialProtocolKind: "none"
+    rebuildsFromRawValue: true
+  Protocol @ _$s15SymbolTestsCore19DependentTypeAccessO14BranchProtocolMp
+    descriptor: _$s15SymbolTestsCore19DependentTypeAccessO14BranchProtocolMp
+    name: "BranchProtocol"
+    protocolFlags: 0x3
+    numberOfRequirementsInSignature: 0
+    numberOfRequirements: 1
+    readsTheSameFromItsDescriptor: true
+    requirementInSignatures: []
+    ProtocolBaseRequirement @ _$s15SymbolTestsCore19DependentTypeAccessO14BranchProtocolTL
+      offset: _$s15SymbolTestsCore19DependentTypeAccessO14BranchProtocolTL
+      layout: "Layout()"
+    ProtocolRequirement @ _$s5Final15SymbolTestsCore19DependentTypeAccessO14BranchProtocolPTl
+      offset: _$s5Final15SymbolTestsCore19DependentTypeAccessO14BranchProtocolPTl
+      layout.flags: 0x7
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x7
+        kind: "AssociatedTypeAccessFunction"
+        isInstance: false
+        containsIsInstance: false
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+  ProtocolDescriptorRef
+    isObjC: false
+    dispatchStrategy: "swift"
+    name: "BranchProtocol"
+    swiftProtocol: _$s15SymbolTestsCore19DependentTypeAccessO14BranchProtocolMp
+    rebuildsFromStorage: true
+  ProtocolRecord @ __swift5_protos[11]
+    offset: __swift5_protos[11]
+    protocolDescriptor: _$s15SymbolTestsCore19DependentTypeAccessO14BranchProtocolMp
+
+ProtocolDescriptor @ _$s15SymbolTestsCore19DependentTypeAccessO14MiddleProtocolMp
+  offset: _$s15SymbolTestsCore19DependentTypeAccessO14MiddleProtocolMp
+  layout.flags: 0x30043
+  layout.numRequirementsInSignature: 1
+  layout.numRequirements: 3
+  name: "MiddleProtocol"
+  associatedTypes: ["Leaf", "Branch"]
+  ProtocolContextDescriptorFlags
+    rawValue: 0x3
+    isResilient: true
+    classConstraint: "any"
+    specialProtocolKind: "none"
+    rebuildsFromRawValue: true
+  Protocol @ _$s15SymbolTestsCore19DependentTypeAccessO14MiddleProtocolMp
+    descriptor: _$s15SymbolTestsCore19DependentTypeAccessO14MiddleProtocolMp
+    name: "MiddleProtocol"
+    protocolFlags: 0x3
+    numberOfRequirementsInSignature: 1
+    numberOfRequirements: 3
+    readsTheSameFromItsDescriptor: true
+    requirementInSignatures: [1]
+      GenericRequirement @ _$s15SymbolTestsCore19DependentTypeAccessO14MiddleProtocolMp + 0x18
+        flags: 0x80
+        param:
+          MangledName
+            elements: ["6Branch", [0x1, _$s15SymbolTestsCore19DependentTypeAccessO14MiddleProtocolMp], "Qz"]
+            isEmpty: false
+            rawString: "6Branch\u{1}Qz"
+            symbolString: "_$s6Branch\u{1}Qz"
+            typeString: "6Branch\u{1}Qz"
+            descriptionLineCount: 5
+            resolvesAgainAtItsStart: true
+        content: ["swift protocol", _$s15SymbolTestsCore19DependentTypeAccessO14BranchProtocolMp]
+    ProtocolBaseRequirement @ _$s15SymbolTestsCore19DependentTypeAccessO14MiddleProtocolTL
+      offset: _$s15SymbolTestsCore19DependentTypeAccessO14MiddleProtocolTL
+      layout: "Layout()"
+    ProtocolRequirement @ _$s15SymbolTestsCore19DependentTypeAccessO14MiddleProtocolP6BranchAE_AC0iH0Tn
+      offset: _$s15SymbolTestsCore19DependentTypeAccessO14MiddleProtocolP6BranchAE_AC0iH0Tn
+      layout.flags: 0x8
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x8
+        kind: "AssociatedConformanceAccessFunction"
+        isInstance: false
+        containsIsInstance: false
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+    ProtocolRequirement @ _$s4Leaf15SymbolTestsCore19DependentTypeAccessO14MiddleProtocolPTl
+      offset: _$s4Leaf15SymbolTestsCore19DependentTypeAccessO14MiddleProtocolPTl
+      layout.flags: 0x7
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x7
+        kind: "AssociatedTypeAccessFunction"
+        isInstance: false
+        containsIsInstance: false
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+    ProtocolRequirement @ _$s6Branch15SymbolTestsCore19DependentTypeAccessO14MiddleProtocolPTl
+      offset: _$s6Branch15SymbolTestsCore19DependentTypeAccessO14MiddleProtocolPTl
+      layout.flags: 0x7
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x7
+        kind: "AssociatedTypeAccessFunction"
+        isInstance: false
+        containsIsInstance: false
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+  ProtocolDescriptorRef
+    isObjC: false
+    dispatchStrategy: "swift"
+    name: "MiddleProtocol"
+    swiftProtocol: _$s15SymbolTestsCore19DependentTypeAccessO14MiddleProtocolMp
+    rebuildsFromStorage: true
+  ProtocolRecord @ __swift5_protos[10]
+    offset: __swift5_protos[10]
+    protocolDescriptor: _$s15SymbolTestsCore19DependentTypeAccessO14MiddleProtocolMp
+
+ProtocolDescriptor @ _$s15SymbolTestsCore19ProtocolCompositionO012ComposeFirstD0Mp
+  offset: _$s15SymbolTestsCore19ProtocolCompositionO012ComposeFirstD0Mp
+  layout.flags: 0x30043
+  layout.numRequirementsInSignature: 0
+  layout.numRequirements: 1
+  name: "ComposeFirstProtocol"
+  associatedTypes: []
+  ProtocolContextDescriptorFlags
+    rawValue: 0x3
+    isResilient: true
+    classConstraint: "any"
+    specialProtocolKind: "none"
+    rebuildsFromRawValue: true
+  Protocol @ _$s15SymbolTestsCore19ProtocolCompositionO012ComposeFirstD0Mp
+    descriptor: _$s15SymbolTestsCore19ProtocolCompositionO012ComposeFirstD0Mp
+    name: "ComposeFirstProtocol"
+    protocolFlags: 0x3
+    numberOfRequirementsInSignature: 0
+    numberOfRequirements: 1
+    readsTheSameFromItsDescriptor: true
+    requirementInSignatures: []
+    ProtocolBaseRequirement @ _$s15SymbolTestsCore19ProtocolCompositionO012ComposeFirstD0TL
+      offset: _$s15SymbolTestsCore19ProtocolCompositionO012ComposeFirstD0TL
+      layout: "Layout()"
+    ProtocolRequirement @ _$s15SymbolTestsCore19ProtocolCompositionO012ComposeFirstD0P5firstSiyFTq
+      offset: _$s15SymbolTestsCore19ProtocolCompositionO012ComposeFirstD0P5firstSiyFTq
+      layout.flags: 0x11
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x11
+        kind: "Method"
+        isInstance: true
+        containsIsInstance: true
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+  ProtocolDescriptorRef
+    isObjC: false
+    dispatchStrategy: "swift"
+    name: "ComposeFirstProtocol"
+    swiftProtocol: _$s15SymbolTestsCore19ProtocolCompositionO012ComposeFirstD0Mp
+    rebuildsFromStorage: true
+  ProtocolRecord @ __swift5_protos[34]
+    offset: __swift5_protos[34]
+    protocolDescriptor: _$s15SymbolTestsCore19ProtocolCompositionO012ComposeFirstD0Mp
+
+ProtocolDescriptor @ _$s15SymbolTestsCore19ProtocolCompositionO012ComposeThirdD0Mp
+  offset: _$s15SymbolTestsCore19ProtocolCompositionO012ComposeThirdD0Mp
+  layout.flags: 0x30043
+  layout.numRequirementsInSignature: 0
+  layout.numRequirements: 1
+  name: "ComposeThirdProtocol"
+  associatedTypes: []
+  ProtocolContextDescriptorFlags
+    rawValue: 0x3
+    isResilient: true
+    classConstraint: "any"
+    specialProtocolKind: "none"
+    rebuildsFromRawValue: true
+  Protocol @ _$s15SymbolTestsCore19ProtocolCompositionO012ComposeThirdD0Mp
+    descriptor: _$s15SymbolTestsCore19ProtocolCompositionO012ComposeThirdD0Mp
+    name: "ComposeThirdProtocol"
+    protocolFlags: 0x3
+    numberOfRequirementsInSignature: 0
+    numberOfRequirements: 1
+    readsTheSameFromItsDescriptor: true
+    requirementInSignatures: []
+    ProtocolBaseRequirement @ _$s15SymbolTestsCore19ProtocolCompositionO012ComposeThirdD0TL
+      offset: _$s15SymbolTestsCore19ProtocolCompositionO012ComposeThirdD0TL
+      layout: "Layout()"
+    ProtocolRequirement @ _$s15SymbolTestsCore19ProtocolCompositionO012ComposeThirdD0P5thirdSdyFTq
+      offset: _$s15SymbolTestsCore19ProtocolCompositionO012ComposeThirdD0P5thirdSdyFTq
+      layout.flags: 0x11
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x11
+        kind: "Method"
+        isInstance: true
+        containsIsInstance: true
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+  ProtocolDescriptorRef
+    isObjC: false
+    dispatchStrategy: "swift"
+    name: "ComposeThirdProtocol"
+    swiftProtocol: _$s15SymbolTestsCore19ProtocolCompositionO012ComposeThirdD0Mp
+    rebuildsFromStorage: true
+  ProtocolRecord @ __swift5_protos[36]
+    offset: __swift5_protos[36]
+    protocolDescriptor: _$s15SymbolTestsCore19ProtocolCompositionO012ComposeThirdD0Mp
+
+ProtocolDescriptor @ _$s15SymbolTestsCore19ProtocolCompositionO013ComposeSecondD0Mp
+  offset: _$s15SymbolTestsCore19ProtocolCompositionO013ComposeSecondD0Mp
+  layout.flags: 0x30043
+  layout.numRequirementsInSignature: 0
+  layout.numRequirements: 1
+  name: "ComposeSecondProtocol"
+  associatedTypes: []
+  ProtocolContextDescriptorFlags
+    rawValue: 0x3
+    isResilient: true
+    classConstraint: "any"
+    specialProtocolKind: "none"
+    rebuildsFromRawValue: true
+  Protocol @ _$s15SymbolTestsCore19ProtocolCompositionO013ComposeSecondD0Mp
+    descriptor: _$s15SymbolTestsCore19ProtocolCompositionO013ComposeSecondD0Mp
+    name: "ComposeSecondProtocol"
+    protocolFlags: 0x3
+    numberOfRequirementsInSignature: 0
+    numberOfRequirements: 1
+    readsTheSameFromItsDescriptor: true
+    requirementInSignatures: []
+    ProtocolBaseRequirement @ _$s15SymbolTestsCore19ProtocolCompositionO013ComposeSecondD0TL
+      offset: _$s15SymbolTestsCore19ProtocolCompositionO013ComposeSecondD0TL
+      layout: "Layout()"
+    ProtocolRequirement @ _$s15SymbolTestsCore19ProtocolCompositionO013ComposeSecondD0P6secondSSyFTq
+      offset: _$s15SymbolTestsCore19ProtocolCompositionO013ComposeSecondD0P6secondSSyFTq
+      layout.flags: 0x11
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x11
+        kind: "Method"
+        isInstance: true
+        containsIsInstance: true
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+  ProtocolDescriptorRef
+    isObjC: false
+    dispatchStrategy: "swift"
+    name: "ComposeSecondProtocol"
+    swiftProtocol: _$s15SymbolTestsCore19ProtocolCompositionO013ComposeSecondD0Mp
+    rebuildsFromStorage: true
+  ProtocolRecord @ __swift5_protos[35]
+    offset: __swift5_protos[35]
+    protocolDescriptor: _$s15SymbolTestsCore19ProtocolCompositionO013ComposeSecondD0Mp
+
+ProtocolDescriptor @ _$s15SymbolTestsCore21WeakUnownedReferencesO21ReferenceDelegateTestMp
+  offset: _$s15SymbolTestsCore21WeakUnownedReferencesO21ReferenceDelegateTestMp
+  layout.flags: 0x20043
+  layout.numRequirementsInSignature: 1
+  layout.numRequirements: 1
+  name: "ReferenceDelegateTest"
+  associatedTypes: []
+  ProtocolContextDescriptorFlags
+    rawValue: 0x2
+    isResilient: true
+    classConstraint: "class"
+    specialProtocolKind: "none"
+    rebuildsFromRawValue: true
+  Protocol @ _$s15SymbolTestsCore21WeakUnownedReferencesO21ReferenceDelegateTestMp
+    descriptor: _$s15SymbolTestsCore21WeakUnownedReferencesO21ReferenceDelegateTestMp
+    name: "ReferenceDelegateTest"
+    protocolFlags: 0x2
+    numberOfRequirementsInSignature: 1
+    numberOfRequirements: 1
+    readsTheSameFromItsDescriptor: true
+    requirementInSignatures: [1]
+      GenericRequirement @ _$s15SymbolTestsCore21WeakUnownedReferencesO21ReferenceDelegateTestMp + 0x18
+        flags: 0x1f
+        param:
+          MangledName
+            elements: ["x"]
+            isEmpty: false
+            rawString: "x"
+            symbolString: "_$sx"
+            typeString: "x"
+            descriptionLineCount: 3
+            resolvesAgainAtItsStart: true
+        content: "layout class"
+    ProtocolBaseRequirement @ _$s15SymbolTestsCore21WeakUnownedReferencesO21ReferenceDelegateTestTL
+      offset: _$s15SymbolTestsCore21WeakUnownedReferencesO21ReferenceDelegateTestTL
+      layout: "Layout()"
+    ProtocolRequirement @ _$s15SymbolTestsCore21WeakUnownedReferencesO21ReferenceDelegateTestP6notifyyyFTq
+      offset: _$s15SymbolTestsCore21WeakUnownedReferencesO21ReferenceDelegateTestP6notifyyyFTq
+      layout.flags: 0x11
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x11
+        kind: "Method"
+        isInstance: true
+        containsIsInstance: true
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+  ProtocolDescriptorRef
+    isObjC: false
+    dispatchStrategy: "swift"
+    name: "ReferenceDelegateTest"
+    swiftProtocol: _$s15SymbolTestsCore21WeakUnownedReferencesO21ReferenceDelegateTestMp
+    rebuildsFromStorage: true
+  ProtocolRecord @ __swift5_protos[54]
+    offset: __swift5_protos[54]
+    protocolDescriptor: _$s15SymbolTestsCore21WeakUnownedReferencesO21ReferenceDelegateTestMp
+
+ProtocolDescriptor @ _$s15SymbolTestsCore21WeakUnownedReferencesO21SecondaryDelegateTestMp
+  offset: _$s15SymbolTestsCore21WeakUnownedReferencesO21SecondaryDelegateTestMp
+  layout.flags: 0x20043
+  layout.numRequirementsInSignature: 1
+  layout.numRequirements: 1
+  name: "SecondaryDelegateTest"
+  associatedTypes: []
+  ProtocolContextDescriptorFlags
+    rawValue: 0x2
+    isResilient: true
+    classConstraint: "class"
+    specialProtocolKind: "none"
+    rebuildsFromRawValue: true
+  Protocol @ _$s15SymbolTestsCore21WeakUnownedReferencesO21SecondaryDelegateTestMp
+    descriptor: _$s15SymbolTestsCore21WeakUnownedReferencesO21SecondaryDelegateTestMp
+    name: "SecondaryDelegateTest"
+    protocolFlags: 0x2
+    numberOfRequirementsInSignature: 1
+    numberOfRequirements: 1
+    readsTheSameFromItsDescriptor: true
+    requirementInSignatures: [1]
+      GenericRequirement @ _$s15SymbolTestsCore21WeakUnownedReferencesO21SecondaryDelegateTestMp + 0x18
+        flags: 0x1f
+        param:
+          MangledName
+            elements: ["x"]
+            isEmpty: false
+            rawString: "x"
+            symbolString: "_$sx"
+            typeString: "x"
+            descriptionLineCount: 3
+            resolvesAgainAtItsStart: true
+        content: "layout class"
+    ProtocolBaseRequirement @ _$s15SymbolTestsCore21WeakUnownedReferencesO21SecondaryDelegateTestTL
+      offset: _$s15SymbolTestsCore21WeakUnownedReferencesO21SecondaryDelegateTestTL
+      layout: "Layout()"
+    ProtocolRequirement @ _$s15SymbolTestsCore21WeakUnownedReferencesO21SecondaryDelegateTestP7isReadySbvgTq
+      offset: _$s15SymbolTestsCore21WeakUnownedReferencesO21SecondaryDelegateTestP7isReadySbvgTq
+      layout.flags: 0x13
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x13
+        kind: "Getter"
+        isInstance: true
+        containsIsInstance: true
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+  ProtocolDescriptorRef
+    isObjC: false
+    dispatchStrategy: "swift"
+    name: "SecondaryDelegateTest"
+    swiftProtocol: _$s15SymbolTestsCore21WeakUnownedReferencesO21SecondaryDelegateTestMp
+    rebuildsFromStorage: true
+  ProtocolRecord @ __swift5_protos[55]
+    offset: __swift5_protos[55]
+    protocolDescriptor: _$s15SymbolTestsCore21WeakUnownedReferencesO21SecondaryDelegateTestMp
+
+ProtocolDescriptor @ _$s15SymbolTestsCore27PrivateDoppelgangerProtocol33_1282F137F8790A6AF4B7E2738A640142LLMp
+  offset: _$s15SymbolTestsCore27PrivateDoppelgangerProtocol33_1282F137F8790A6AF4B7E2738A640142LLMp
+  layout.flags: 0x10043
+  layout.numRequirementsInSignature: 0
+  layout.numRequirements: 1
+  name: "PrivateDoppelgangerProtocol"
+  associatedTypes: []
+  ProtocolContextDescriptorFlags
+    rawValue: 0x1
+    isResilient: false
+    classConstraint: "any"
+    specialProtocolKind: "none"
+    rebuildsFromRawValue: true
+  Protocol @ _$s15SymbolTestsCore27PrivateDoppelgangerProtocol33_1282F137F8790A6AF4B7E2738A640142LLMp
+    descriptor: _$s15SymbolTestsCore27PrivateDoppelgangerProtocol33_1282F137F8790A6AF4B7E2738A640142LLMp
+    name: "PrivateDoppelgangerProtocol"
+    protocolFlags: 0x1
+    numberOfRequirementsInSignature: 0
+    numberOfRequirements: 1
+    readsTheSameFromItsDescriptor: true
+    requirementInSignatures: []
+    ProtocolBaseRequirement @ _$s15SymbolTestsCore27PrivateDoppelgangerProtocol33_1282F137F8790A6AF4B7E2738A640142LLMp + 0x10
+      offset: _$s15SymbolTestsCore27PrivateDoppelgangerProtocol33_1282F137F8790A6AF4B7E2738A640142LLMp + 0x10
+      layout: "Layout()"
+    ProtocolRequirement @ _$s15SymbolTestsCore27PrivateDoppelgangerProtocol33_1282F137F8790A6AF4B7E2738A640142LLMp + 0x18
+      offset: _$s15SymbolTestsCore27PrivateDoppelgangerProtocol33_1282F137F8790A6AF4B7E2738A640142LLMp + 0x18
+      layout.flags: 0x13
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x13
+        kind: "Getter"
+        isInstance: true
+        containsIsInstance: true
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+  ProtocolDescriptorRef
+    isObjC: false
+    dispatchStrategy: "swift"
+    name: "PrivateDoppelgangerProtocol"
+    swiftProtocol: _$s15SymbolTestsCore27PrivateDoppelgangerProtocol33_1282F137F8790A6AF4B7E2738A640142LLMp
+    rebuildsFromStorage: true
+  ProtocolRecord @ __swift5_protos[33]
+    offset: __swift5_protos[33]
+    protocolDescriptor: _$s15SymbolTestsCore27PrivateDoppelgangerProtocol33_1282F137F8790A6AF4B7E2738A640142LLMp
+
+ProtocolDescriptor @ _$s15SymbolTestsCore27PrivateDoppelgangerProtocol33_82F1A700CE81FEBE6E5E3FC5D7722250LLMp
+  offset: _$s15SymbolTestsCore27PrivateDoppelgangerProtocol33_82F1A700CE81FEBE6E5E3FC5D7722250LLMp
+  layout.flags: 0x10043
+  layout.numRequirementsInSignature: 0
+  layout.numRequirements: 1
+  name: "PrivateDoppelgangerProtocol"
+  associatedTypes: []
+  ProtocolContextDescriptorFlags
+    rawValue: 0x1
+    isResilient: false
+    classConstraint: "any"
+    specialProtocolKind: "none"
+    rebuildsFromRawValue: true
+  Protocol @ _$s15SymbolTestsCore27PrivateDoppelgangerProtocol33_82F1A700CE81FEBE6E5E3FC5D7722250LLMp
+    descriptor: _$s15SymbolTestsCore27PrivateDoppelgangerProtocol33_82F1A700CE81FEBE6E5E3FC5D7722250LLMp
+    name: "PrivateDoppelgangerProtocol"
+    protocolFlags: 0x1
+    numberOfRequirementsInSignature: 0
+    numberOfRequirements: 1
+    readsTheSameFromItsDescriptor: true
+    requirementInSignatures: []
+    ProtocolBaseRequirement @ _$s15SymbolTestsCore27PrivateDoppelgangerProtocol33_82F1A700CE81FEBE6E5E3FC5D7722250LLMp + 0x10
+      offset: _$s15SymbolTestsCore27PrivateDoppelgangerProtocol33_82F1A700CE81FEBE6E5E3FC5D7722250LLMp + 0x10
+      layout: "Layout()"
+    ProtocolRequirement @ _$s15SymbolTestsCore27PrivateDoppelgangerProtocol33_82F1A700CE81FEBE6E5E3FC5D7722250LLMp + 0x18
+      offset: _$s15SymbolTestsCore27PrivateDoppelgangerProtocol33_82F1A700CE81FEBE6E5E3FC5D7722250LLMp + 0x18
+      layout.flags: 0x13
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x13
+        kind: "Getter"
+        isInstance: true
+        containsIsInstance: true
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+  ProtocolDescriptorRef
+    isObjC: false
+    dispatchStrategy: "swift"
+    name: "PrivateDoppelgangerProtocol"
+    swiftProtocol: _$s15SymbolTestsCore27PrivateDoppelgangerProtocol33_82F1A700CE81FEBE6E5E3FC5D7722250LLMp
+    rebuildsFromStorage: true
+  ProtocolRecord @ __swift5_protos[32]
+    offset: __swift5_protos[32]
+    protocolDescriptor: _$s15SymbolTestsCore27PrivateDoppelgangerProtocol33_82F1A700CE81FEBE6E5E3FC5D7722250LLMp
+
+ProtocolDescriptor @ _$s15SymbolTestsCore29AssociatedTypeWitnessPatternsO0D15PatternProtocolMp
+  offset: _$s15SymbolTestsCore29AssociatedTypeWitnessPatternsO0D15PatternProtocolMp
+  layout.flags: 0x30043
+  layout.numRequirementsInSignature: 1
+  layout.numRequirements: 6
+  name: "AssociatedPatternProtocol"
+  associatedTypes: ["First", "Second", "Third", "Fourth", "Fifth"]
+  ProtocolContextDescriptorFlags
+    rawValue: 0x3
+    isResilient: true
+    classConstraint: "any"
+    specialProtocolKind: "none"
+    rebuildsFromRawValue: true
+  Protocol @ _$s15SymbolTestsCore29AssociatedTypeWitnessPatternsO0D15PatternProtocolMp
+    descriptor: _$s15SymbolTestsCore29AssociatedTypeWitnessPatternsO0D15PatternProtocolMp
+    name: "AssociatedPatternProtocol"
+    protocolFlags: 0x3
+    numberOfRequirementsInSignature: 1
+    numberOfRequirements: 6
+    readsTheSameFromItsDescriptor: true
+    requirementInSignatures: [1]
+      GenericRequirement @ _$s15SymbolTestsCore29AssociatedTypeWitnessPatternsO0D15PatternProtocolMp + 0x18
+        flags: 0x80
+        param:
+          MangledName
+            elements: ["6Second", [0x1, _$s15SymbolTestsCore29AssociatedTypeWitnessPatternsO0D15PatternProtocolMp], "Qz"]
+            isEmpty: false
+            rawString: "6Second\u{1}Qz"
+            symbolString: "_$s6Second\u{1}Qz"
+            typeString: "6Second\u{1}Qz"
+            descriptionLineCount: 5
+            resolvesAgainAtItsStart: true
+        content: "protocol symbol _$sSlMp"
+    ProtocolBaseRequirement @ _$s15SymbolTestsCore29AssociatedTypeWitnessPatternsO0D15PatternProtocolTL
+      offset: _$s15SymbolTestsCore29AssociatedTypeWitnessPatternsO0D15PatternProtocolTL
+      layout: "Layout()"
+    ProtocolRequirement @ _$s15SymbolTestsCore29AssociatedTypeWitnessPatternsO0D15PatternProtocolP6SecondAE_SlTn
+      offset: _$s15SymbolTestsCore29AssociatedTypeWitnessPatternsO0D15PatternProtocolP6SecondAE_SlTn
+      layout.flags: 0x8
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x8
+        kind: "AssociatedConformanceAccessFunction"
+        isInstance: false
+        containsIsInstance: false
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+    ProtocolRequirement @ _$s5First15SymbolTestsCore29AssociatedTypeWitnessPatternsO0E15PatternProtocolPTl
+      offset: _$s5First15SymbolTestsCore29AssociatedTypeWitnessPatternsO0E15PatternProtocolPTl
+      layout.flags: 0x7
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x7
+        kind: "AssociatedTypeAccessFunction"
+        isInstance: false
+        containsIsInstance: false
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+    ProtocolRequirement @ _$s6Second15SymbolTestsCore29AssociatedTypeWitnessPatternsO0E15PatternProtocolPTl
+      offset: _$s6Second15SymbolTestsCore29AssociatedTypeWitnessPatternsO0E15PatternProtocolPTl
+      layout.flags: 0x7
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x7
+        kind: "AssociatedTypeAccessFunction"
+        isInstance: false
+        containsIsInstance: false
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+    ProtocolRequirement @ _$s5Third15SymbolTestsCore29AssociatedTypeWitnessPatternsO0E15PatternProtocolPTl
+      offset: _$s5Third15SymbolTestsCore29AssociatedTypeWitnessPatternsO0E15PatternProtocolPTl
+      layout.flags: 0x7
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x7
+        kind: "AssociatedTypeAccessFunction"
+        isInstance: false
+        containsIsInstance: false
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+    ProtocolRequirement @ _$s6Fourth15SymbolTestsCore29AssociatedTypeWitnessPatternsO0E15PatternProtocolPTl
+      offset: _$s6Fourth15SymbolTestsCore29AssociatedTypeWitnessPatternsO0E15PatternProtocolPTl
+      layout.flags: 0x7
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x7
+        kind: "AssociatedTypeAccessFunction"
+        isInstance: false
+        containsIsInstance: false
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+    ProtocolRequirement @ _$s5Fifth15SymbolTestsCore29AssociatedTypeWitnessPatternsO0E15PatternProtocolPTl
+      offset: _$s5Fifth15SymbolTestsCore29AssociatedTypeWitnessPatternsO0E15PatternProtocolPTl
+      layout.flags: 0x7
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x7
+        kind: "AssociatedTypeAccessFunction"
+        isInstance: false
+        containsIsInstance: false
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+  ProtocolDescriptorRef
+    isObjC: false
+    dispatchStrategy: "swift"
+    name: "AssociatedPatternProtocol"
+    swiftProtocol: _$s15SymbolTestsCore29AssociatedTypeWitnessPatternsO0D15PatternProtocolMp
+    rebuildsFromStorage: true
+  ProtocolRecord @ __swift5_protos[2]
+    offset: __swift5_protos[2]
+    protocolDescriptor: _$s15SymbolTestsCore29AssociatedTypeWitnessPatternsO0D15PatternProtocolMp
+
+ProtocolDescriptor @ _$s15SymbolTestsCore29DefaultImplementationVariantsO011ConstrainedD8ProtocolMp
+  offset: _$s15SymbolTestsCore29DefaultImplementationVariantsO011ConstrainedD8ProtocolMp
+  layout.flags: 0x30043
+  layout.numRequirementsInSignature: 0
+  layout.numRequirements: 2
+  name: "ConstrainedDefaultProtocol"
+  associatedTypes: ["Element"]
+  ProtocolContextDescriptorFlags
+    rawValue: 0x3
+    isResilient: true
+    classConstraint: "any"
+    specialProtocolKind: "none"
+    rebuildsFromRawValue: true
+  Protocol @ _$s15SymbolTestsCore29DefaultImplementationVariantsO011ConstrainedD8ProtocolMp
+    descriptor: _$s15SymbolTestsCore29DefaultImplementationVariantsO011ConstrainedD8ProtocolMp
+    name: "ConstrainedDefaultProtocol"
+    protocolFlags: 0x3
+    numberOfRequirementsInSignature: 0
+    numberOfRequirements: 2
+    readsTheSameFromItsDescriptor: true
+    requirementInSignatures: []
+    ProtocolBaseRequirement @ _$s15SymbolTestsCore29DefaultImplementationVariantsO011ConstrainedD8ProtocolTL
+      offset: _$s15SymbolTestsCore29DefaultImplementationVariantsO011ConstrainedD8ProtocolTL
+      layout: "Layout()"
+    ProtocolRequirement @ _$s7Element15SymbolTestsCore29DefaultImplementationVariantsO011ConstrainedE8ProtocolPTl
+      offset: _$s7Element15SymbolTestsCore29DefaultImplementationVariantsO011ConstrainedE8ProtocolPTl
+      layout.flags: 0x7
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x7
+        kind: "AssociatedTypeAccessFunction"
+        isInstance: false
+        containsIsInstance: false
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+    ProtocolRequirement @ _$s15SymbolTestsCore29DefaultImplementationVariantsO011ConstrainedD8ProtocolP7element7ElementQzvgTq
+      offset: _$s15SymbolTestsCore29DefaultImplementationVariantsO011ConstrainedD8ProtocolP7element7ElementQzvgTq
+      layout.flags: 0x13
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x13
+        kind: "Getter"
+        isInstance: true
+        containsIsInstance: true
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+  ProtocolDescriptorRef
+    isObjC: false
+    dispatchStrategy: "swift"
+    name: "ConstrainedDefaultProtocol"
+    swiftProtocol: _$s15SymbolTestsCore29DefaultImplementationVariantsO011ConstrainedD8ProtocolMp
+    rebuildsFromStorage: true
+  ProtocolRecord @ __swift5_protos[8]
+    offset: __swift5_protos[8]
+    protocolDescriptor: _$s15SymbolTestsCore29DefaultImplementationVariantsO011ConstrainedD8ProtocolMp
+
+ProtocolDescriptor @ _$s15SymbolTestsCore29DefaultImplementationVariantsO05BasicD8ProtocolMp
+  offset: _$s15SymbolTestsCore29DefaultImplementationVariantsO05BasicD8ProtocolMp
+  layout.flags: 0x30043
+  layout.numRequirementsInSignature: 0
+  layout.numRequirements: 3
+  name: "BasicDefaultProtocol"
+  associatedTypes: []
+  ProtocolContextDescriptorFlags
+    rawValue: 0x3
+    isResilient: true
+    classConstraint: "any"
+    specialProtocolKind: "none"
+    rebuildsFromRawValue: true
+  Protocol @ _$s15SymbolTestsCore29DefaultImplementationVariantsO05BasicD8ProtocolMp
+    descriptor: _$s15SymbolTestsCore29DefaultImplementationVariantsO05BasicD8ProtocolMp
+    name: "BasicDefaultProtocol"
+    protocolFlags: 0x3
+    numberOfRequirementsInSignature: 0
+    numberOfRequirements: 3
+    readsTheSameFromItsDescriptor: true
+    requirementInSignatures: []
+    ProtocolBaseRequirement @ _$s15SymbolTestsCore29DefaultImplementationVariantsO05BasicD8ProtocolTL
+      offset: _$s15SymbolTestsCore29DefaultImplementationVariantsO05BasicD8ProtocolTL
+      layout: "Layout()"
+    ProtocolRequirement @ _$s15SymbolTestsCore29DefaultImplementationVariantsO05BasicD8ProtocolP8requiredSiyFTq
+      offset: _$s15SymbolTestsCore29DefaultImplementationVariantsO05BasicD8ProtocolP8requiredSiyFTq
+      layout.flags: 0x11
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x11
+        kind: "Method"
+        isInstance: true
+        containsIsInstance: true
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+    ProtocolRequirement @ _$s15SymbolTestsCore29DefaultImplementationVariantsO05BasicD8ProtocolP04withD0SSyFTq
+      offset: _$s15SymbolTestsCore29DefaultImplementationVariantsO05BasicD8ProtocolP04withD0SSyFTq
+      layout.flags: 0x11
+      defaultImplementationOffset: _$s15SymbolTestsCore29DefaultImplementationVariantsO05BasicD8ProtocolP04withD0SSyF
+      defaultImplementationAddress: _$s15SymbolTestsCore29DefaultImplementationVariantsO05BasicD8ProtocolP04withD0SSyF
+      ProtocolRequirementFlags
+        rawValue: 0x11
+        kind: "Method"
+        isInstance: true
+        containsIsInstance: true
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+    ProtocolRequirement @ _$s15SymbolTestsCore29DefaultImplementationVariantsO05BasicD8ProtocolP04withD10AndGenericyqd__qd__lFTq
+      offset: _$s15SymbolTestsCore29DefaultImplementationVariantsO05BasicD8ProtocolP04withD10AndGenericyqd__qd__lFTq
+      layout.flags: 0x11
+      defaultImplementationOffset: _$s15SymbolTestsCore29DefaultImplementationVariantsO05BasicD8ProtocolP04withD10AndGenericyqd__qd__lF
+      defaultImplementationAddress: _$s15SymbolTestsCore29DefaultImplementationVariantsO05BasicD8ProtocolP04withD10AndGenericyqd__qd__lF
+      ProtocolRequirementFlags
+        rawValue: 0x11
+        kind: "Method"
+        isInstance: true
+        containsIsInstance: true
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+  ProtocolDescriptorRef
+    isObjC: false
+    dispatchStrategy: "swift"
+    name: "BasicDefaultProtocol"
+    swiftProtocol: _$s15SymbolTestsCore29DefaultImplementationVariantsO05BasicD8ProtocolMp
+    rebuildsFromStorage: true
+  ProtocolRecord @ __swift5_protos[7]
+    offset: __swift5_protos[7]
+    protocolDescriptor: _$s15SymbolTestsCore29DefaultImplementationVariantsO05BasicD8ProtocolMp
+
+ProtocolDescriptor @ _$s15SymbolTestsCore29DescriptorBackedSwiftProtocolMp
+  offset: _$s15SymbolTestsCore29DescriptorBackedSwiftProtocolMp
+  layout.flags: 0x30043
+  layout.numRequirementsInSignature: 0
+  layout.numRequirements: 1
+  name: "DescriptorBackedSwiftProtocol"
+  associatedTypes: []
+  ProtocolContextDescriptorFlags
+    rawValue: 0x3
+    isResilient: true
+    classConstraint: "any"
+    specialProtocolKind: "none"
+    rebuildsFromRawValue: true
+  Protocol @ _$s15SymbolTestsCore29DescriptorBackedSwiftProtocolMp
+    descriptor: _$s15SymbolTestsCore29DescriptorBackedSwiftProtocolMp
+    name: "DescriptorBackedSwiftProtocol"
+    protocolFlags: 0x3
+    numberOfRequirementsInSignature: 0
+    numberOfRequirements: 1
+    readsTheSameFromItsDescriptor: true
+    requirementInSignatures: []
+    ProtocolBaseRequirement @ _$s15SymbolTestsCore29DescriptorBackedSwiftProtocolTL
+      offset: _$s15SymbolTestsCore29DescriptorBackedSwiftProtocolTL
+      layout: "Layout()"
+    ProtocolRequirement @ _$s15SymbolTestsCore29DescriptorBackedSwiftProtocolP8describeSiyFTq
+      offset: _$s15SymbolTestsCore29DescriptorBackedSwiftProtocolP8describeSiyFTq
+      layout.flags: 0x11
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x11
+        kind: "Method"
+        isInstance: true
+        containsIsInstance: true
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+  ProtocolDescriptorRef
+    isObjC: false
+    dispatchStrategy: "swift"
+    name: "DescriptorBackedSwiftProtocol"
+    swiftProtocol: _$s15SymbolTestsCore29DescriptorBackedSwiftProtocolMp
+    rebuildsFromStorage: true
+  ProtocolRecord @ __swift5_protos[26]
+    offset: __swift5_protos[26]
+    protocolDescriptor: _$s15SymbolTestsCore29DescriptorBackedSwiftProtocolMp
+
+ProtocolDescriptor @ _$s15SymbolTestsCore30ConditionalConformanceVariantsO0D13FirstProtocolMp
+  offset: _$s15SymbolTestsCore30ConditionalConformanceVariantsO0D13FirstProtocolMp
+  layout.flags: 0x30043
+  layout.numRequirementsInSignature: 0
+  layout.numRequirements: 0
+  name: "ConditionalFirstProtocol"
+  associatedTypes: []
+  ProtocolContextDescriptorFlags
+    rawValue: 0x3
+    isResilient: true
+    classConstraint: "any"
+    specialProtocolKind: "none"
+    rebuildsFromRawValue: true
+  Protocol @ _$s15SymbolTestsCore30ConditionalConformanceVariantsO0D13FirstProtocolMp
+    descriptor: _$s15SymbolTestsCore30ConditionalConformanceVariantsO0D13FirstProtocolMp
+    name: "ConditionalFirstProtocol"
+    protocolFlags: 0x3
+    numberOfRequirementsInSignature: 0
+    numberOfRequirements: 0
+    readsTheSameFromItsDescriptor: true
+    requirementInSignatures: []
+  ProtocolDescriptorRef
+    isObjC: false
+    dispatchStrategy: "swift"
+    name: "ConditionalFirstProtocol"
+    swiftProtocol: _$s15SymbolTestsCore30ConditionalConformanceVariantsO0D13FirstProtocolMp
+    rebuildsFromStorage: true
+  ProtocolRecord @ __swift5_protos[4]
+    offset: __swift5_protos[4]
+    protocolDescriptor: _$s15SymbolTestsCore30ConditionalConformanceVariantsO0D13FirstProtocolMp
+
+ProtocolDescriptor @ _$s15SymbolTestsCore30ConditionalConformanceVariantsO0D13ThirdProtocolMp
+  offset: _$s15SymbolTestsCore30ConditionalConformanceVariantsO0D13ThirdProtocolMp
+  layout.flags: 0x30043
+  layout.numRequirementsInSignature: 0
+  layout.numRequirements: 0
+  name: "ConditionalThirdProtocol"
+  associatedTypes: []
+  ProtocolContextDescriptorFlags
+    rawValue: 0x3
+    isResilient: true
+    classConstraint: "any"
+    specialProtocolKind: "none"
+    rebuildsFromRawValue: true
+  Protocol @ _$s15SymbolTestsCore30ConditionalConformanceVariantsO0D13ThirdProtocolMp
+    descriptor: _$s15SymbolTestsCore30ConditionalConformanceVariantsO0D13ThirdProtocolMp
+    name: "ConditionalThirdProtocol"
+    protocolFlags: 0x3
+    numberOfRequirementsInSignature: 0
+    numberOfRequirements: 0
+    readsTheSameFromItsDescriptor: true
+    requirementInSignatures: []
+  ProtocolDescriptorRef
+    isObjC: false
+    dispatchStrategy: "swift"
+    name: "ConditionalThirdProtocol"
+    swiftProtocol: _$s15SymbolTestsCore30ConditionalConformanceVariantsO0D13ThirdProtocolMp
+    rebuildsFromStorage: true
+  ProtocolRecord @ __swift5_protos[6]
+    offset: __swift5_protos[6]
+    protocolDescriptor: _$s15SymbolTestsCore30ConditionalConformanceVariantsO0D13ThirdProtocolMp
+
+ProtocolDescriptor @ _$s15SymbolTestsCore30ConditionalConformanceVariantsO0D14SecondProtocolMp
+  offset: _$s15SymbolTestsCore30ConditionalConformanceVariantsO0D14SecondProtocolMp
+  layout.flags: 0x30043
+  layout.numRequirementsInSignature: 0
+  layout.numRequirements: 0
+  name: "ConditionalSecondProtocol"
+  associatedTypes: []
+  ProtocolContextDescriptorFlags
+    rawValue: 0x3
+    isResilient: true
+    classConstraint: "any"
+    specialProtocolKind: "none"
+    rebuildsFromRawValue: true
+  Protocol @ _$s15SymbolTestsCore30ConditionalConformanceVariantsO0D14SecondProtocolMp
+    descriptor: _$s15SymbolTestsCore30ConditionalConformanceVariantsO0D14SecondProtocolMp
+    name: "ConditionalSecondProtocol"
+    protocolFlags: 0x3
+    numberOfRequirementsInSignature: 0
+    numberOfRequirements: 0
+    readsTheSameFromItsDescriptor: true
+    requirementInSignatures: []
+  ProtocolDescriptorRef
+    isObjC: false
+    dispatchStrategy: "swift"
+    name: "ConditionalSecondProtocol"
+    swiftProtocol: _$s15SymbolTestsCore30ConditionalConformanceVariantsO0D14SecondProtocolMp
+    rebuildsFromStorage: true
+  ProtocolRecord @ __swift5_protos[5]
+    offset: __swift5_protos[5]
+    protocolDescriptor: _$s15SymbolTestsCore30ConditionalConformanceVariantsO0D14SecondProtocolMp
+
+ProtocolDescriptor @ _$s15SymbolTestsCore6ActorsO31GlobalActorIsolatedProtocolTestMp
+  offset: _$s15SymbolTestsCore6ActorsO31GlobalActorIsolatedProtocolTestMp
+  layout.flags: 0x30043
+  layout.numRequirementsInSignature: 0
+  layout.numRequirements: 1
+  name: "GlobalActorIsolatedProtocolTest"
+  associatedTypes: []
+  ProtocolContextDescriptorFlags
+    rawValue: 0x3
+    isResilient: true
+    classConstraint: "any"
+    specialProtocolKind: "none"
+    rebuildsFromRawValue: true
+  Protocol @ _$s15SymbolTestsCore6ActorsO31GlobalActorIsolatedProtocolTestMp
+    descriptor: _$s15SymbolTestsCore6ActorsO31GlobalActorIsolatedProtocolTestMp
+    name: "GlobalActorIsolatedProtocolTest"
+    protocolFlags: 0x3
+    numberOfRequirementsInSignature: 0
+    numberOfRequirements: 1
+    readsTheSameFromItsDescriptor: true
+    requirementInSignatures: []
+    ProtocolBaseRequirement @ _$s15SymbolTestsCore6ActorsO31GlobalActorIsolatedProtocolTestTL
+      offset: _$s15SymbolTestsCore6ActorsO31GlobalActorIsolatedProtocolTestTL
+      layout: "Layout()"
+    ProtocolRequirement @ _$s15SymbolTestsCore6ActorsO31GlobalActorIsolatedProtocolTestP19isolatedRequirementyyFTq
+      offset: _$s15SymbolTestsCore6ActorsO31GlobalActorIsolatedProtocolTestP19isolatedRequirementyyFTq
+      layout.flags: 0x11
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x11
+        kind: "Method"
+        isInstance: true
+        containsIsInstance: true
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+  ProtocolDescriptorRef
+    isObjC: false
+    dispatchStrategy: "swift"
+    name: "GlobalActorIsolatedProtocolTest"
+    swiftProtocol: _$s15SymbolTestsCore6ActorsO31GlobalActorIsolatedProtocolTestMp
+    rebuildsFromStorage: true
+  ProtocolRecord @ __swift5_protos[0]
+    offset: __swift5_protos[0]
+    protocolDescriptor: _$s15SymbolTestsCore6ActorsO31GlobalActorIsolatedProtocolTestMp
+
+ProtocolDescriptor @ _$s15SymbolTestsCore6ActorsO37CustomGlobalActorIsolatedProtocolTestMp
+  offset: _$s15SymbolTestsCore6ActorsO37CustomGlobalActorIsolatedProtocolTestMp
+  layout.flags: 0x30043
+  layout.numRequirementsInSignature: 0
+  layout.numRequirements: 1
+  name: "CustomGlobalActorIsolatedProtocolTest"
+  associatedTypes: []
+  ProtocolContextDescriptorFlags
+    rawValue: 0x3
+    isResilient: true
+    classConstraint: "any"
+    specialProtocolKind: "none"
+    rebuildsFromRawValue: true
+  Protocol @ _$s15SymbolTestsCore6ActorsO37CustomGlobalActorIsolatedProtocolTestMp
+    descriptor: _$s15SymbolTestsCore6ActorsO37CustomGlobalActorIsolatedProtocolTestMp
+    name: "CustomGlobalActorIsolatedProtocolTest"
+    protocolFlags: 0x3
+    numberOfRequirementsInSignature: 0
+    numberOfRequirements: 1
+    readsTheSameFromItsDescriptor: true
+    requirementInSignatures: []
+    ProtocolBaseRequirement @ _$s15SymbolTestsCore6ActorsO37CustomGlobalActorIsolatedProtocolTestTL
+      offset: _$s15SymbolTestsCore6ActorsO37CustomGlobalActorIsolatedProtocolTestTL
+      layout: "Layout()"
+    ProtocolRequirement @ _$s15SymbolTestsCore6ActorsO37CustomGlobalActorIsolatedProtocolTestP06customH11RequirementyyFTq
+      offset: _$s15SymbolTestsCore6ActorsO37CustomGlobalActorIsolatedProtocolTestP06customH11RequirementyyFTq
+      layout.flags: 0x11
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x11
+        kind: "Method"
+        isInstance: true
+        containsIsInstance: true
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+  ProtocolDescriptorRef
+    isObjC: false
+    dispatchStrategy: "swift"
+    name: "CustomGlobalActorIsolatedProtocolTest"
+    swiftProtocol: _$s15SymbolTestsCore6ActorsO37CustomGlobalActorIsolatedProtocolTestMp
+    rebuildsFromStorage: true
+  ProtocolRecord @ __swift5_protos[1]
+    offset: __swift5_protos[1]
+    protocolDescriptor: _$s15SymbolTestsCore6ActorsO37CustomGlobalActorIsolatedProtocolTestMp
+
+ProtocolDescriptor @ _$s15SymbolTestsCore9ProtocolsO12ProtocolTestMp
+  offset: _$s15SymbolTestsCore9ProtocolsO12ProtocolTestMp
+  layout.flags: 0x30043
+  layout.numRequirementsInSignature: 1
+  layout.numRequirements: 4
+  name: "ProtocolTest"
+  associatedTypes: ["Body"]
+  ProtocolContextDescriptorFlags
+    rawValue: 0x3
+    isResilient: true
+    classConstraint: "any"
+    specialProtocolKind: "none"
+    rebuildsFromRawValue: true
+  Protocol @ _$s15SymbolTestsCore9ProtocolsO12ProtocolTestMp
+    descriptor: _$s15SymbolTestsCore9ProtocolsO12ProtocolTestMp
+    name: "ProtocolTest"
+    protocolFlags: 0x3
+    numberOfRequirementsInSignature: 1
+    numberOfRequirements: 4
+    readsTheSameFromItsDescriptor: true
+    requirementInSignatures: [1]
+      GenericRequirement @ _$s15SymbolTestsCore9ProtocolsO12ProtocolTestMp + 0x18
+        flags: 0x80
+        param:
+          MangledName
+            elements: ["4Body", [0x2, _$s15SymbolTestsCore9ProtocolsO12ProtocolTestMp], "Qz"]
+            isEmpty: false
+            rawString: "4Body\u{2}Qz"
+            symbolString: "_$s4Body\u{2}Qz"
+            typeString: "4Body\u{2}Qz"
+            descriptionLineCount: 5
+            resolvesAgainAtItsStart: true
+        content: ["swift protocol", _$s15SymbolTestsCore9ProtocolsO12ProtocolTestMp]
+    ProtocolBaseRequirement @ _$s15SymbolTestsCore9ProtocolsO12ProtocolTestTL
+      offset: _$s15SymbolTestsCore9ProtocolsO12ProtocolTestTL
+      layout: "Layout()"
+    ProtocolRequirement @ _$s15SymbolTestsCore9ProtocolsO12ProtocolTestP4BodyAE_AcDTn
+      offset: _$s15SymbolTestsCore9ProtocolsO12ProtocolTestP4BodyAE_AcDTn
+      layout.flags: 0x8
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x8
+        kind: "AssociatedConformanceAccessFunction"
+        isInstance: false
+        containsIsInstance: false
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+    ProtocolRequirement @ _$s4Body15SymbolTestsCore9ProtocolsO12ProtocolTestPTl
+      offset: _$s4Body15SymbolTestsCore9ProtocolsO12ProtocolTestPTl
+      layout.flags: 0x7
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x7
+        kind: "AssociatedTypeAccessFunction"
+        isInstance: false
+        containsIsInstance: false
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+    ProtocolRequirement @ _$s15SymbolTestsCore9ProtocolsO12ProtocolTestP4body4BodyQzvgTq
+      offset: _$s15SymbolTestsCore9ProtocolsO12ProtocolTestP4body4BodyQzvgTq
+      layout.flags: 0x13
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x13
+        kind: "Getter"
+        isInstance: true
+        containsIsInstance: true
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+    ProtocolRequirement @ _$s15SymbolTestsCore9ProtocolsO12ProtocolTestP4body4BodyQzSgvgZTq
+      offset: _$s15SymbolTestsCore9ProtocolsO12ProtocolTestP4body4BodyQzSgvgZTq
+      layout.flags: 0x3
+      defaultImplementationOffset: _$s15SymbolTestsCore9ProtocolsO12ProtocolTestP4body4BodyQzSgvgZ
+      defaultImplementationAddress: _$s15SymbolTestsCore9ProtocolsO12ProtocolTestP4body4BodyQzSgvgZ
+      ProtocolRequirementFlags
+        rawValue: 0x3
+        kind: "Getter"
+        isInstance: false
+        containsIsInstance: false
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+  ProtocolDescriptorRef
+    isObjC: false
+    dispatchStrategy: "swift"
+    name: "ProtocolTest"
+    swiftProtocol: _$s15SymbolTestsCore9ProtocolsO12ProtocolTestMp
+    rebuildsFromStorage: true
+  ProtocolRecord @ __swift5_protos[37]
+    offset: __swift5_protos[37]
+    protocolDescriptor: _$s15SymbolTestsCore9ProtocolsO12ProtocolTestMp
+
+ProtocolDescriptor @ _$s15SymbolTestsCore9ProtocolsO14TestCollectionMp
+  offset: _$s15SymbolTestsCore9ProtocolsO14TestCollectionMp
+  layout.flags: 0x30043
+  layout.numRequirementsInSignature: 0
+  layout.numRequirements: 1
+  name: "TestCollection"
+  associatedTypes: ["Element"]
+  ProtocolContextDescriptorFlags
+    rawValue: 0x3
+    isResilient: true
+    classConstraint: "any"
+    specialProtocolKind: "none"
+    rebuildsFromRawValue: true
+  Protocol @ _$s15SymbolTestsCore9ProtocolsO14TestCollectionMp
+    descriptor: _$s15SymbolTestsCore9ProtocolsO14TestCollectionMp
+    name: "TestCollection"
+    protocolFlags: 0x3
+    numberOfRequirementsInSignature: 0
+    numberOfRequirements: 1
+    readsTheSameFromItsDescriptor: true
+    requirementInSignatures: []
+    ProtocolBaseRequirement @ _$s15SymbolTestsCore9ProtocolsO14TestCollectionTL
+      offset: _$s15SymbolTestsCore9ProtocolsO14TestCollectionTL
+      layout: "Layout()"
+    ProtocolRequirement @ _$s7Element15SymbolTestsCore9ProtocolsO14TestCollectionPTl
+      offset: _$s7Element15SymbolTestsCore9ProtocolsO14TestCollectionPTl
+      layout.flags: 0x7
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x7
+        kind: "AssociatedTypeAccessFunction"
+        isInstance: false
+        containsIsInstance: false
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+  ProtocolDescriptorRef
+    isObjC: false
+    dispatchStrategy: "swift"
+    name: "TestCollection"
+    swiftProtocol: _$s15SymbolTestsCore9ProtocolsO14TestCollectionMp
+    rebuildsFromStorage: true
+  ProtocolRecord @ __swift5_protos[39]
+    offset: __swift5_protos[39]
+    protocolDescriptor: _$s15SymbolTestsCore9ProtocolsO14TestCollectionMp
+
+ProtocolDescriptor @ _$s15SymbolTestsCore9ProtocolsO16BaseProtocolTestMp
+  offset: _$s15SymbolTestsCore9ProtocolsO16BaseProtocolTestMp
+  layout.flags: 0x30043
+  layout.numRequirementsInSignature: 0
+  layout.numRequirements: 1
+  name: "BaseProtocolTest"
+  associatedTypes: []
+  ProtocolContextDescriptorFlags
+    rawValue: 0x3
+    isResilient: true
+    classConstraint: "any"
+    specialProtocolKind: "none"
+    rebuildsFromRawValue: true
+  Protocol @ _$s15SymbolTestsCore9ProtocolsO16BaseProtocolTestMp
+    descriptor: _$s15SymbolTestsCore9ProtocolsO16BaseProtocolTestMp
+    name: "BaseProtocolTest"
+    protocolFlags: 0x3
+    numberOfRequirementsInSignature: 0
+    numberOfRequirements: 1
+    readsTheSameFromItsDescriptor: true
+    requirementInSignatures: []
+    ProtocolBaseRequirement @ _$s15SymbolTestsCore9ProtocolsO16BaseProtocolTestTL
+      offset: _$s15SymbolTestsCore9ProtocolsO16BaseProtocolTestTL
+      layout: "Layout()"
+    ProtocolRequirement @ _$s15SymbolTestsCore9ProtocolsO16BaseProtocolTestP10baseMethodSSyFTq
+      offset: _$s15SymbolTestsCore9ProtocolsO16BaseProtocolTestP10baseMethodSSyFTq
+      layout.flags: 0x11
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x11
+        kind: "Method"
+        isInstance: true
+        containsIsInstance: true
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+  ProtocolDescriptorRef
+    isObjC: false
+    dispatchStrategy: "swift"
+    name: "BaseProtocolTest"
+    swiftProtocol: _$s15SymbolTestsCore9ProtocolsO16BaseProtocolTestMp
+    rebuildsFromStorage: true
+  ProtocolRecord @ __swift5_protos[43]
+    offset: __swift5_protos[43]
+    protocolDescriptor: _$s15SymbolTestsCore9ProtocolsO16BaseProtocolTestMp
+
+ProtocolDescriptor @ _$s15SymbolTestsCore9ProtocolsO18ModuleBaseProtocolMp
+  offset: _$s15SymbolTestsCore9ProtocolsO18ModuleBaseProtocolMp
+  layout.flags: 0x30043
+  layout.numRequirementsInSignature: 0
+  layout.numRequirements: 1
+  name: "ModuleBaseProtocol"
+  associatedTypes: ["Item"]
+  ProtocolContextDescriptorFlags
+    rawValue: 0x3
+    isResilient: true
+    classConstraint: "any"
+    specialProtocolKind: "none"
+    rebuildsFromRawValue: true
+  Protocol @ _$s15SymbolTestsCore9ProtocolsO18ModuleBaseProtocolMp
+    descriptor: _$s15SymbolTestsCore9ProtocolsO18ModuleBaseProtocolMp
+    name: "ModuleBaseProtocol"
+    protocolFlags: 0x3
+    numberOfRequirementsInSignature: 0
+    numberOfRequirements: 1
+    readsTheSameFromItsDescriptor: true
+    requirementInSignatures: []
+    ProtocolBaseRequirement @ _$s15SymbolTestsCore9ProtocolsO18ModuleBaseProtocolTL
+      offset: _$s15SymbolTestsCore9ProtocolsO18ModuleBaseProtocolTL
+      layout: "Layout()"
+    ProtocolRequirement @ _$s4Item15SymbolTestsCore9ProtocolsO18ModuleBaseProtocolPTl
+      offset: _$s4Item15SymbolTestsCore9ProtocolsO18ModuleBaseProtocolPTl
+      layout.flags: 0x7
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x7
+        kind: "AssociatedTypeAccessFunction"
+        isInstance: false
+        containsIsInstance: false
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+  ProtocolDescriptorRef
+    isObjC: false
+    dispatchStrategy: "swift"
+    name: "ModuleBaseProtocol"
+    swiftProtocol: _$s15SymbolTestsCore9ProtocolsO18ModuleBaseProtocolMp
+    rebuildsFromStorage: true
+  ProtocolRecord @ __swift5_protos[41]
+    offset: __swift5_protos[41]
+    protocolDescriptor: _$s15SymbolTestsCore9ProtocolsO18ModuleBaseProtocolMp
+
+ProtocolDescriptor @ _$s15SymbolTestsCore9ProtocolsO19DerivedProtocolTestMp
+  offset: _$s15SymbolTestsCore9ProtocolsO19DerivedProtocolTestMp
+  layout.flags: 0x30043
+  layout.numRequirementsInSignature: 1
+  layout.numRequirements: 2
+  name: "DerivedProtocolTest"
+  associatedTypes: []
+  ProtocolContextDescriptorFlags
+    rawValue: 0x3
+    isResilient: true
+    classConstraint: "any"
+    specialProtocolKind: "none"
+    rebuildsFromRawValue: true
+  Protocol @ _$s15SymbolTestsCore9ProtocolsO19DerivedProtocolTestMp
+    descriptor: _$s15SymbolTestsCore9ProtocolsO19DerivedProtocolTestMp
+    name: "DerivedProtocolTest"
+    protocolFlags: 0x3
+    numberOfRequirementsInSignature: 1
+    numberOfRequirements: 2
+    readsTheSameFromItsDescriptor: true
+    requirementInSignatures: [1]
+      GenericRequirement @ _$s15SymbolTestsCore9ProtocolsO19DerivedProtocolTestMp + 0x18
+        flags: 0x80
+        param:
+          MangledName
+            elements: ["x"]
+            isEmpty: false
+            rawString: "x"
+            symbolString: "_$sx"
+            typeString: "x"
+            descriptionLineCount: 3
+            resolvesAgainAtItsStart: true
+        content: ["swift protocol", _$s15SymbolTestsCore9ProtocolsO16BaseProtocolTestMp]
+    ProtocolBaseRequirement @ _$s15SymbolTestsCore9ProtocolsO19DerivedProtocolTestTL
+      offset: _$s15SymbolTestsCore9ProtocolsO19DerivedProtocolTestTL
+      layout: "Layout()"
+    ProtocolRequirement @ _$s15SymbolTestsCore9ProtocolsO19DerivedProtocolTestPAC04BasefG0Tb
+      offset: _$s15SymbolTestsCore9ProtocolsO19DerivedProtocolTestPAC04BasefG0Tb
+      layout.flags: 0x0
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x0
+        kind: "BaseProtocol"
+        isInstance: false
+        containsIsInstance: false
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+    ProtocolRequirement @ _$s15SymbolTestsCore9ProtocolsO19DerivedProtocolTestP13derivedMethodSiyFTq
+      offset: _$s15SymbolTestsCore9ProtocolsO19DerivedProtocolTestP13derivedMethodSiyFTq
+      layout.flags: 0x11
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x11
+        kind: "Method"
+        isInstance: true
+        containsIsInstance: true
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+  ProtocolDescriptorRef
+    isObjC: false
+    dispatchStrategy: "swift"
+    name: "DerivedProtocolTest"
+    swiftProtocol: _$s15SymbolTestsCore9ProtocolsO19DerivedProtocolTestMp
+    rebuildsFromStorage: true
+  ProtocolRecord @ __swift5_protos[44]
+    offset: __swift5_protos[44]
+    protocolDescriptor: _$s15SymbolTestsCore9ProtocolsO19DerivedProtocolTestMp
+
+ProtocolDescriptor @ _$s15SymbolTestsCore9ProtocolsO20ProtocolWithInitTestMp
+  offset: _$s15SymbolTestsCore9ProtocolsO20ProtocolWithInitTestMp
+  layout.flags: 0x30043
+  layout.numRequirementsInSignature: 0
+  layout.numRequirements: 2
+  name: "ProtocolWithInitTest"
+  associatedTypes: []
+  ProtocolContextDescriptorFlags
+    rawValue: 0x3
+    isResilient: true
+    classConstraint: "any"
+    specialProtocolKind: "none"
+    rebuildsFromRawValue: true
+  Protocol @ _$s15SymbolTestsCore9ProtocolsO20ProtocolWithInitTestMp
+    descriptor: _$s15SymbolTestsCore9ProtocolsO20ProtocolWithInitTestMp
+    name: "ProtocolWithInitTest"
+    protocolFlags: 0x3
+    numberOfRequirementsInSignature: 0
+    numberOfRequirements: 2
+    readsTheSameFromItsDescriptor: true
+    requirementInSignatures: []
+    ProtocolBaseRequirement @ _$s15SymbolTestsCore9ProtocolsO20ProtocolWithInitTestTL
+      offset: _$s15SymbolTestsCore9ProtocolsO20ProtocolWithInitTestTL
+      layout: "Layout()"
+    ProtocolRequirement @ _$s15SymbolTestsCore9ProtocolsO20ProtocolWithInitTestPxycfCTq
+      offset: _$s15SymbolTestsCore9ProtocolsO20ProtocolWithInitTestPxycfCTq
+      layout.flags: 0x2
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x2
+        kind: "Init"
+        isInstance: false
+        containsIsInstance: false
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+    ProtocolRequirement @ _$s15SymbolTestsCore9ProtocolsO20ProtocolWithInitTestP5valuexSi_tcfCTq
+      offset: _$s15SymbolTestsCore9ProtocolsO20ProtocolWithInitTestP5valuexSi_tcfCTq
+      layout.flags: 0x2
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x2
+        kind: "Init"
+        isInstance: false
+        containsIsInstance: false
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+  ProtocolDescriptorRef
+    isObjC: false
+    dispatchStrategy: "swift"
+    name: "ProtocolWithInitTest"
+    swiftProtocol: _$s15SymbolTestsCore9ProtocolsO20ProtocolWithInitTestMp
+    rebuildsFromStorage: true
+  ProtocolRecord @ __swift5_protos[48]
+    offset: __swift5_protos[48]
+    protocolDescriptor: _$s15SymbolTestsCore9ProtocolsO20ProtocolWithInitTestMp
+
+ProtocolDescriptor @ _$s15SymbolTestsCore9ProtocolsO21ModuleRefinedProtocolMp
+  offset: _$s15SymbolTestsCore9ProtocolsO21ModuleRefinedProtocolMp
+  layout.flags: 0x30043
+  layout.numRequirementsInSignature: 1
+  layout.numRequirements: 1
+  name: "ModuleRefinedProtocol"
+  associatedTypes: []
+  ProtocolContextDescriptorFlags
+    rawValue: 0x3
+    isResilient: true
+    classConstraint: "any"
+    specialProtocolKind: "none"
+    rebuildsFromRawValue: true
+  Protocol @ _$s15SymbolTestsCore9ProtocolsO21ModuleRefinedProtocolMp
+    descriptor: _$s15SymbolTestsCore9ProtocolsO21ModuleRefinedProtocolMp
+    name: "ModuleRefinedProtocol"
+    protocolFlags: 0x3
+    numberOfRequirementsInSignature: 1
+    numberOfRequirements: 1
+    readsTheSameFromItsDescriptor: true
+    requirementInSignatures: [1]
+      GenericRequirement @ _$s15SymbolTestsCore9ProtocolsO21ModuleRefinedProtocolMp + 0x18
+        flags: 0x80
+        param:
+          MangledName
+            elements: ["x"]
+            isEmpty: false
+            rawString: "x"
+            symbolString: "_$sx"
+            typeString: "x"
+            descriptionLineCount: 3
+            resolvesAgainAtItsStart: true
+        content: ["swift protocol", _$s15SymbolTestsCore9ProtocolsO18ModuleBaseProtocolMp]
+    ProtocolBaseRequirement @ _$s15SymbolTestsCore9ProtocolsO21ModuleRefinedProtocolTL
+      offset: _$s15SymbolTestsCore9ProtocolsO21ModuleRefinedProtocolTL
+      layout: "Layout()"
+    ProtocolRequirement @ _$s15SymbolTestsCore9ProtocolsO21ModuleRefinedProtocolPAC0e4BaseG0Tb
+      offset: _$s15SymbolTestsCore9ProtocolsO21ModuleRefinedProtocolPAC0e4BaseG0Tb
+      layout.flags: 0x0
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x0
+        kind: "BaseProtocol"
+        isInstance: false
+        containsIsInstance: false
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+  ProtocolDescriptorRef
+    isObjC: false
+    dispatchStrategy: "swift"
+    name: "ModuleRefinedProtocol"
+    swiftProtocol: _$s15SymbolTestsCore9ProtocolsO21ModuleRefinedProtocolMp
+    rebuildsFromStorage: true
+  ProtocolRecord @ __swift5_protos[42]
+    offset: __swift5_protos[42]
+    protocolDescriptor: _$s15SymbolTestsCore9ProtocolsO21ModuleRefinedProtocolMp
+
+ProtocolDescriptor @ _$s15SymbolTestsCore9ProtocolsO22ClassBoundProtocolTestMp
+  offset: _$s15SymbolTestsCore9ProtocolsO22ClassBoundProtocolTestMp
+  layout.flags: 0x20043
+  layout.numRequirementsInSignature: 1
+  layout.numRequirements: 4
+  name: "ClassBoundProtocolTest"
+  associatedTypes: []
+  ProtocolContextDescriptorFlags
+    rawValue: 0x2
+    isResilient: true
+    classConstraint: "class"
+    specialProtocolKind: "none"
+    rebuildsFromRawValue: true
+  Protocol @ _$s15SymbolTestsCore9ProtocolsO22ClassBoundProtocolTestMp
+    descriptor: _$s15SymbolTestsCore9ProtocolsO22ClassBoundProtocolTestMp
+    name: "ClassBoundProtocolTest"
+    protocolFlags: 0x2
+    numberOfRequirementsInSignature: 1
+    numberOfRequirements: 4
+    readsTheSameFromItsDescriptor: true
+    requirementInSignatures: [1]
+      GenericRequirement @ _$s15SymbolTestsCore9ProtocolsO22ClassBoundProtocolTestMp + 0x18
+        flags: 0x1f
+        param:
+          MangledName
+            elements: ["x"]
+            isEmpty: false
+            rawString: "x"
+            symbolString: "_$sx"
+            typeString: "x"
+            descriptionLineCount: 3
+            resolvesAgainAtItsStart: true
+        content: "layout class"
+    ProtocolBaseRequirement @ _$s15SymbolTestsCore9ProtocolsO22ClassBoundProtocolTestTL
+      offset: _$s15SymbolTestsCore9ProtocolsO22ClassBoundProtocolTestTL
+      layout: "Layout()"
+    ProtocolRequirement @ _$s15SymbolTestsCore9ProtocolsO22ClassBoundProtocolTestP13classPropertySivgTq
+      offset: _$s15SymbolTestsCore9ProtocolsO22ClassBoundProtocolTestP13classPropertySivgTq
+      layout.flags: 0x13
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x13
+        kind: "Getter"
+        isInstance: true
+        containsIsInstance: true
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+    ProtocolRequirement @ _$s15SymbolTestsCore9ProtocolsO22ClassBoundProtocolTestP13classPropertySivsTq
+      offset: _$s15SymbolTestsCore9ProtocolsO22ClassBoundProtocolTestP13classPropertySivsTq
+      layout.flags: 0x14
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x14
+        kind: "Setter"
+        isInstance: true
+        containsIsInstance: true
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+    ProtocolRequirement @ _$s15SymbolTestsCore9ProtocolsO22ClassBoundProtocolTestP13classPropertySivMTq
+      offset: _$s15SymbolTestsCore9ProtocolsO22ClassBoundProtocolTestP13classPropertySivMTq
+      layout.flags: 0x16
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x16
+        kind: "ModifyCoroutine"
+        isInstance: true
+        containsIsInstance: true
+        containsMaybeAsync: false
+        isCoroutine: true
+        isAsync: false
+        rebuildsFromRawValue: true
+    ProtocolRequirement @ _$s15SymbolTestsCore9ProtocolsO22ClassBoundProtocolTestP11classMethodyyFTq
+      offset: _$s15SymbolTestsCore9ProtocolsO22ClassBoundProtocolTestP11classMethodyyFTq
+      layout.flags: 0x11
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x11
+        kind: "Method"
+        isInstance: true
+        containsIsInstance: true
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+  ProtocolDescriptorRef
+    isObjC: false
+    dispatchStrategy: "swift"
+    name: "ClassBoundProtocolTest"
+    swiftProtocol: _$s15SymbolTestsCore9ProtocolsO22ClassBoundProtocolTestMp
+    rebuildsFromStorage: true
+  ProtocolRecord @ __swift5_protos[45]
+    offset: __swift5_protos[45]
+    protocolDescriptor: _$s15SymbolTestsCore9ProtocolsO22ClassBoundProtocolTestMp
+
+ProtocolDescriptor @ _$s15SymbolTestsCore9ProtocolsO22ProtocolWithStaticTestMp
+  offset: _$s15SymbolTestsCore9ProtocolsO22ProtocolWithStaticTestMp
+  layout.flags: 0x30043
+  layout.numRequirementsInSignature: 0
+  layout.numRequirements: 2
+  name: "ProtocolWithStaticTest"
+  associatedTypes: []
+  ProtocolContextDescriptorFlags
+    rawValue: 0x3
+    isResilient: true
+    classConstraint: "any"
+    specialProtocolKind: "none"
+    rebuildsFromRawValue: true
+  Protocol @ _$s15SymbolTestsCore9ProtocolsO22ProtocolWithStaticTestMp
+    descriptor: _$s15SymbolTestsCore9ProtocolsO22ProtocolWithStaticTestMp
+    name: "ProtocolWithStaticTest"
+    protocolFlags: 0x3
+    numberOfRequirementsInSignature: 0
+    numberOfRequirements: 2
+    readsTheSameFromItsDescriptor: true
+    requirementInSignatures: []
+    ProtocolBaseRequirement @ _$s15SymbolTestsCore9ProtocolsO22ProtocolWithStaticTestTL
+      offset: _$s15SymbolTestsCore9ProtocolsO22ProtocolWithStaticTestTL
+      layout: "Layout()"
+    ProtocolRequirement @ _$s15SymbolTestsCore9ProtocolsO22ProtocolWithStaticTestP14staticPropertySivgZTq
+      offset: _$s15SymbolTestsCore9ProtocolsO22ProtocolWithStaticTestP14staticPropertySivgZTq
+      layout.flags: 0x3
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x3
+        kind: "Getter"
+        isInstance: false
+        containsIsInstance: false
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+    ProtocolRequirement @ _$s15SymbolTestsCore9ProtocolsO22ProtocolWithStaticTestP12staticMethodxyFZTq
+      offset: _$s15SymbolTestsCore9ProtocolsO22ProtocolWithStaticTestP12staticMethodxyFZTq
+      layout.flags: 0x1
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x1
+        kind: "Method"
+        isInstance: false
+        containsIsInstance: false
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+  ProtocolDescriptorRef
+    isObjC: false
+    dispatchStrategy: "swift"
+    name: "ProtocolWithStaticTest"
+    swiftProtocol: _$s15SymbolTestsCore9ProtocolsO22ProtocolWithStaticTestMp
+    rebuildsFromStorage: true
+  ProtocolRecord @ __swift5_protos[51]
+    offset: __swift5_protos[51]
+    protocolDescriptor: _$s15SymbolTestsCore9ProtocolsO22ProtocolWithStaticTestMp
+
+ProtocolDescriptor @ _$s15SymbolTestsCore9ProtocolsO23UnpinnedElementProtocolMp
+  offset: _$s15SymbolTestsCore9ProtocolsO23UnpinnedElementProtocolMp
+  layout.flags: 0x30043
+  layout.numRequirementsInSignature: 0
+  layout.numRequirements: 1
+  name: "UnpinnedElementProtocol"
+  associatedTypes: ["Element"]
+  ProtocolContextDescriptorFlags
+    rawValue: 0x3
+    isResilient: true
+    classConstraint: "any"
+    specialProtocolKind: "none"
+    rebuildsFromRawValue: true
+  Protocol @ _$s15SymbolTestsCore9ProtocolsO23UnpinnedElementProtocolMp
+    descriptor: _$s15SymbolTestsCore9ProtocolsO23UnpinnedElementProtocolMp
+    name: "UnpinnedElementProtocol"
+    protocolFlags: 0x3
+    numberOfRequirementsInSignature: 0
+    numberOfRequirements: 1
+    readsTheSameFromItsDescriptor: true
+    requirementInSignatures: []
+    ProtocolBaseRequirement @ _$s15SymbolTestsCore9ProtocolsO23UnpinnedElementProtocolTL
+      offset: _$s15SymbolTestsCore9ProtocolsO23UnpinnedElementProtocolTL
+      layout: "Layout()"
+    ProtocolRequirement @ _$s7Element15SymbolTestsCore9ProtocolsO08UnpinnedA8ProtocolPTl
+      offset: _$s7Element15SymbolTestsCore9ProtocolsO08UnpinnedA8ProtocolPTl
+      layout.flags: 0x7
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x7
+        kind: "AssociatedTypeAccessFunction"
+        isInstance: false
+        containsIsInstance: false
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+  ProtocolDescriptorRef
+    isObjC: false
+    dispatchStrategy: "swift"
+    name: "UnpinnedElementProtocol"
+    swiftProtocol: _$s15SymbolTestsCore9ProtocolsO23UnpinnedElementProtocolMp
+    rebuildsFromStorage: true
+  ProtocolRecord @ __swift5_protos[40]
+    offset: __swift5_protos[40]
+    protocolDescriptor: _$s15SymbolTestsCore9ProtocolsO23UnpinnedElementProtocolMp
+
+ProtocolDescriptor @ _$s15SymbolTestsCore9ProtocolsO24ProtocolWitnessTableTestMp
+  offset: _$s15SymbolTestsCore9ProtocolsO24ProtocolWitnessTableTestMp
+  layout.flags: 0x30043
+  layout.numRequirementsInSignature: 0
+  layout.numRequirements: 5
+  name: "ProtocolWitnessTableTest"
+  associatedTypes: []
+  ProtocolContextDescriptorFlags
+    rawValue: 0x3
+    isResilient: true
+    classConstraint: "any"
+    specialProtocolKind: "none"
+    rebuildsFromRawValue: true
+  Protocol @ _$s15SymbolTestsCore9ProtocolsO24ProtocolWitnessTableTestMp
+    descriptor: _$s15SymbolTestsCore9ProtocolsO24ProtocolWitnessTableTestMp
+    name: "ProtocolWitnessTableTest"
+    protocolFlags: 0x3
+    numberOfRequirementsInSignature: 0
+    numberOfRequirements: 5
+    readsTheSameFromItsDescriptor: true
+    requirementInSignatures: []
+    ProtocolBaseRequirement @ _$s15SymbolTestsCore9ProtocolsO24ProtocolWitnessTableTestTL
+      offset: _$s15SymbolTestsCore9ProtocolsO24ProtocolWitnessTableTestTL
+      layout: "Layout()"
+    ProtocolRequirement @ _$s15SymbolTestsCore9ProtocolsO24ProtocolWitnessTableTestP1ayyFTq
+      offset: _$s15SymbolTestsCore9ProtocolsO24ProtocolWitnessTableTestP1ayyFTq
+      layout.flags: 0x11
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x11
+        kind: "Method"
+        isInstance: true
+        containsIsInstance: true
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+    ProtocolRequirement @ _$s15SymbolTestsCore9ProtocolsO24ProtocolWitnessTableTestP1byyFTq
+      offset: _$s15SymbolTestsCore9ProtocolsO24ProtocolWitnessTableTestP1byyFTq
+      layout.flags: 0x11
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x11
+        kind: "Method"
+        isInstance: true
+        containsIsInstance: true
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+    ProtocolRequirement @ _$s15SymbolTestsCore9ProtocolsO24ProtocolWitnessTableTestP1cyyFTq
+      offset: _$s15SymbolTestsCore9ProtocolsO24ProtocolWitnessTableTestP1cyyFTq
+      layout.flags: 0x11
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x11
+        kind: "Method"
+        isInstance: true
+        containsIsInstance: true
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+    ProtocolRequirement @ _$s15SymbolTestsCore9ProtocolsO24ProtocolWitnessTableTestP1dyyFTq
+      offset: _$s15SymbolTestsCore9ProtocolsO24ProtocolWitnessTableTestP1dyyFTq
+      layout.flags: 0x11
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x11
+        kind: "Method"
+        isInstance: true
+        containsIsInstance: true
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+    ProtocolRequirement @ _$s15SymbolTestsCore9ProtocolsO24ProtocolWitnessTableTestP1eyyFTq
+      offset: _$s15SymbolTestsCore9ProtocolsO24ProtocolWitnessTableTestP1eyyFTq
+      layout.flags: 0x11
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x11
+        kind: "Method"
+        isInstance: true
+        containsIsInstance: true
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+  ProtocolDescriptorRef
+    isObjC: false
+    dispatchStrategy: "swift"
+    name: "ProtocolWitnessTableTest"
+    swiftProtocol: _$s15SymbolTestsCore9ProtocolsO24ProtocolWitnessTableTestMp
+    rebuildsFromStorage: true
+  ProtocolRecord @ __swift5_protos[38]
+    offset: __swift5_protos[38]
+    protocolDescriptor: _$s15SymbolTestsCore9ProtocolsO24ProtocolWitnessTableTestMp
+
+ProtocolDescriptor @ _$s15SymbolTestsCore9ProtocolsO25ProtocolWithSubscriptTestMp
+  offset: _$s15SymbolTestsCore9ProtocolsO25ProtocolWithSubscriptTestMp
+  layout.flags: 0x30043
+  layout.numRequirementsInSignature: 0
+  layout.numRequirements: 1
+  name: "ProtocolWithSubscriptTest"
+  associatedTypes: []
+  ProtocolContextDescriptorFlags
+    rawValue: 0x3
+    isResilient: true
+    classConstraint: "any"
+    specialProtocolKind: "none"
+    rebuildsFromRawValue: true
+  Protocol @ _$s15SymbolTestsCore9ProtocolsO25ProtocolWithSubscriptTestMp
+    descriptor: _$s15SymbolTestsCore9ProtocolsO25ProtocolWithSubscriptTestMp
+    name: "ProtocolWithSubscriptTest"
+    protocolFlags: 0x3
+    numberOfRequirementsInSignature: 0
+    numberOfRequirements: 1
+    readsTheSameFromItsDescriptor: true
+    requirementInSignatures: []
+    ProtocolBaseRequirement @ _$s15SymbolTestsCore9ProtocolsO25ProtocolWithSubscriptTestTL
+      offset: _$s15SymbolTestsCore9ProtocolsO25ProtocolWithSubscriptTestTL
+      layout: "Layout()"
+    ProtocolRequirement @ _$s15SymbolTestsCore9ProtocolsO25ProtocolWithSubscriptTestPySSSicigTq
+      offset: _$s15SymbolTestsCore9ProtocolsO25ProtocolWithSubscriptTestPySSSicigTq
+      layout.flags: 0x13
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x13
+        kind: "Getter"
+        isInstance: true
+        containsIsInstance: true
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+  ProtocolDescriptorRef
+    isObjC: false
+    dispatchStrategy: "swift"
+    name: "ProtocolWithSubscriptTest"
+    swiftProtocol: _$s15SymbolTestsCore9ProtocolsO25ProtocolWithSubscriptTestMp
+    rebuildsFromStorage: true
+  ProtocolRecord @ __swift5_protos[49]
+    offset: __swift5_protos[49]
+    protocolDescriptor: _$s15SymbolTestsCore9ProtocolsO25ProtocolWithSubscriptTestMp
+
+ProtocolDescriptor @ _$s15SymbolTestsCore9ProtocolsO26ObjCInheritingProtocolTestMp
+  offset: _$s15SymbolTestsCore9ProtocolsO26ObjCInheritingProtocolTestMp
+  layout.flags: 0x20043
+  layout.numRequirementsInSignature: 1
+  layout.numRequirements: 1
+  name: "ObjCInheritingProtocolTest"
+  associatedTypes: []
+  ProtocolContextDescriptorFlags
+    rawValue: 0x2
+    isResilient: true
+    classConstraint: "class"
+    specialProtocolKind: "none"
+    rebuildsFromRawValue: true
+  Protocol @ _$s15SymbolTestsCore9ProtocolsO26ObjCInheritingProtocolTestMp
+    descriptor: _$s15SymbolTestsCore9ProtocolsO26ObjCInheritingProtocolTestMp
+    name: "ObjCInheritingProtocolTest"
+    protocolFlags: 0x2
+    numberOfRequirementsInSignature: 1
+    numberOfRequirements: 1
+    readsTheSameFromItsDescriptor: true
+    requirementInSignatures: [1]
+      GenericRequirement @ _$s15SymbolTestsCore9ProtocolsO26ObjCInheritingProtocolTestMp + 0x18
+        flags: 0x0
+        param:
+          MangledName
+            elements: ["x"]
+            isEmpty: false
+            rawString: "x"
+            symbolString: "_$sx"
+            typeString: "x"
+            descriptionLineCount: 3
+            resolvesAgainAtItsStart: true
+        content:
+          ObjCProtocolPrefix
+            name: "NSObject"
+            mangledName:
+              MangledName
+                elements: ["NSObject"]
+                isEmpty: false
+                rawString: "NSObject"
+                symbolString: "_$sNSObject"
+                typeString: "NSObject"
+                descriptionLineCount: 3
+                resolvesAgainAtItsStart: true
+            readsTheSameAtItsOffset: true
+            ProtocolDescriptorRef
+              isObjC: true
+              dispatchStrategy: "objc"
+              name: "NSObject"
+              objcProtocol: "NSObject"
+              rebuildsFromStorage: true
+    ProtocolBaseRequirement @ _$s15SymbolTestsCore9ProtocolsO26ObjCInheritingProtocolTestTL
+      offset: _$s15SymbolTestsCore9ProtocolsO26ObjCInheritingProtocolTestTL
+      layout: "Layout()"
+    ProtocolRequirement @ _$s15SymbolTestsCore9ProtocolsO26ObjCInheritingProtocolTestP11swiftMethodSSyFTq
+      offset: _$s15SymbolTestsCore9ProtocolsO26ObjCInheritingProtocolTestP11swiftMethodSSyFTq
+      layout.flags: 0x11
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x11
+        kind: "Method"
+        isInstance: true
+        containsIsInstance: true
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+  ProtocolDescriptorRef
+    isObjC: false
+    dispatchStrategy: "swift"
+    name: "ObjCInheritingProtocolTest"
+    swiftProtocol: _$s15SymbolTestsCore9ProtocolsO26ObjCInheritingProtocolTestMp
+    rebuildsFromStorage: true
+  ProtocolRecord @ __swift5_protos[46]
+    offset: __swift5_protos[46]
+    protocolDescriptor: _$s15SymbolTestsCore9ProtocolsO26ObjCInheritingProtocolTestMp
+
+ProtocolDescriptor @ _$s15SymbolTestsCore9ProtocolsO26SelfConstraintProtocolTestMp
+  offset: _$s15SymbolTestsCore9ProtocolsO26SelfConstraintProtocolTestMp
+  layout.flags: 0x20043
+  layout.numRequirementsInSignature: 1
+  layout.numRequirements: 1
+  name: "SelfConstraintProtocolTest"
+  associatedTypes: []
+  ProtocolContextDescriptorFlags
+    rawValue: 0x2
+    isResilient: true
+    classConstraint: "class"
+    specialProtocolKind: "none"
+    rebuildsFromRawValue: true
+  Protocol @ _$s15SymbolTestsCore9ProtocolsO26SelfConstraintProtocolTestMp
+    descriptor: _$s15SymbolTestsCore9ProtocolsO26SelfConstraintProtocolTestMp
+    name: "SelfConstraintProtocolTest"
+    protocolFlags: 0x2
+    numberOfRequirementsInSignature: 1
+    numberOfRequirements: 1
+    readsTheSameFromItsDescriptor: true
+    requirementInSignatures: [1]
+      GenericRequirement @ _$s15SymbolTestsCore9ProtocolsO26SelfConstraintProtocolTestMp + 0x18
+        flags: 0x1f
+        param:
+          MangledName
+            elements: ["x"]
+            isEmpty: false
+            rawString: "x"
+            symbolString: "_$sx"
+            typeString: "x"
+            descriptionLineCount: 3
+            resolvesAgainAtItsStart: true
+        content: "layout class"
+    ProtocolBaseRequirement @ _$s15SymbolTestsCore9ProtocolsO26SelfConstraintProtocolTestTL
+      offset: _$s15SymbolTestsCore9ProtocolsO26SelfConstraintProtocolTestTL
+      layout: "Layout()"
+    ProtocolRequirement @ _$s15SymbolTestsCore9ProtocolsO26SelfConstraintProtocolTestP6methodxyFTq
+      offset: _$s15SymbolTestsCore9ProtocolsO26SelfConstraintProtocolTestP6methodxyFTq
+      layout.flags: 0x11
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x11
+        kind: "Method"
+        isInstance: true
+        containsIsInstance: true
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+  ProtocolDescriptorRef
+    isObjC: false
+    dispatchStrategy: "swift"
+    name: "SelfConstraintProtocolTest"
+    swiftProtocol: _$s15SymbolTestsCore9ProtocolsO26SelfConstraintProtocolTestMp
+    rebuildsFromStorage: true
+  ProtocolRecord @ __swift5_protos[52]
+    offset: __swift5_protos[52]
+    protocolDescriptor: _$s15SymbolTestsCore9ProtocolsO26SelfConstraintProtocolTestMp
+
+ProtocolDescriptor @ _$s15SymbolTestsCore9ProtocolsO28MultiInheritanceProtocolTestMp
+  offset: _$s15SymbolTestsCore9ProtocolsO28MultiInheritanceProtocolTestMp
+  layout.flags: 0x30043
+  layout.numRequirementsInSignature: 2
+  layout.numRequirements: 3
+  name: "MultiInheritanceProtocolTest"
+  associatedTypes: []
+  ProtocolContextDescriptorFlags
+    rawValue: 0x3
+    isResilient: true
+    classConstraint: "any"
+    specialProtocolKind: "none"
+    rebuildsFromRawValue: true
+  Protocol @ _$s15SymbolTestsCore9ProtocolsO28MultiInheritanceProtocolTestMp
+    descriptor: _$s15SymbolTestsCore9ProtocolsO28MultiInheritanceProtocolTestMp
+    name: "MultiInheritanceProtocolTest"
+    protocolFlags: 0x3
+    numberOfRequirementsInSignature: 2
+    numberOfRequirements: 3
+    readsTheSameFromItsDescriptor: true
+    requirementInSignatures: [2]
+      GenericRequirement @ _$s15SymbolTestsCore9ProtocolsO28MultiInheritanceProtocolTestMp + 0x18
+        flags: 0x80
+        param:
+          MangledName
+            elements: ["x"]
+            isEmpty: false
+            rawString: "x"
+            symbolString: "_$sx"
+            typeString: "x"
+            descriptionLineCount: 3
+            resolvesAgainAtItsStart: true
+        content: ["swift protocol", _$s15SymbolTestsCore9ProtocolsO16BaseProtocolTestMp]
+      GenericRequirement @ _$s15SymbolTestsCore9ProtocolsO28MultiInheritanceProtocolTestMp + 0x24
+        flags: 0x80
+        param:
+          MangledName
+            elements: ["x"]
+            isEmpty: false
+            rawString: "x"
+            symbolString: "_$sx"
+            typeString: "x"
+            descriptionLineCount: 3
+            resolvesAgainAtItsStart: true
+        content: ["swift protocol", _$s15SymbolTestsCore9ProtocolsO12ProtocolTestMp]
+    ProtocolBaseRequirement @ _$s15SymbolTestsCore9ProtocolsO28MultiInheritanceProtocolTestTL
+      offset: _$s15SymbolTestsCore9ProtocolsO28MultiInheritanceProtocolTestTL
+      layout: "Layout()"
+    ProtocolRequirement @ _$s15SymbolTestsCore9ProtocolsO28MultiInheritanceProtocolTestPAC04BasegH0Tb
+      offset: _$s15SymbolTestsCore9ProtocolsO28MultiInheritanceProtocolTestPAC04BasegH0Tb
+      layout.flags: 0x0
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x0
+        kind: "BaseProtocol"
+        isInstance: false
+        containsIsInstance: false
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+    ProtocolRequirement @ _$s15SymbolTestsCore9ProtocolsO28MultiInheritanceProtocolTestPAC0gH0Tb
+      offset: _$s15SymbolTestsCore9ProtocolsO28MultiInheritanceProtocolTestPAC0gH0Tb
+      layout.flags: 0x0
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x0
+        kind: "BaseProtocol"
+        isInstance: false
+        containsIsInstance: false
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+    ProtocolRequirement @ _$s15SymbolTestsCore9ProtocolsO28MultiInheritanceProtocolTestP11multiMethodyyFTq
+      offset: _$s15SymbolTestsCore9ProtocolsO28MultiInheritanceProtocolTestP11multiMethodyyFTq
+      layout.flags: 0x11
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x11
+        kind: "Method"
+        isInstance: true
+        containsIsInstance: true
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+  ProtocolDescriptorRef
+    isObjC: false
+    dispatchStrategy: "swift"
+    name: "MultiInheritanceProtocolTest"
+    swiftProtocol: _$s15SymbolTestsCore9ProtocolsO28MultiInheritanceProtocolTestMp
+    rebuildsFromStorage: true
+  ProtocolRecord @ __swift5_protos[47]
+    offset: __swift5_protos[47]
+    protocolDescriptor: _$s15SymbolTestsCore9ProtocolsO28MultiInheritanceProtocolTestMp
+
+ProtocolDescriptor @ _$s15SymbolTestsCore9ProtocolsO30MultiPrimaryAssociatedTypeTestMp
+  offset: _$s15SymbolTestsCore9ProtocolsO30MultiPrimaryAssociatedTypeTestMp
+  layout.flags: 0x30043
+  layout.numRequirementsInSignature: 0
+  layout.numRequirements: 3
+  name: "MultiPrimaryAssociatedTypeTest"
+  associatedTypes: ["First", "Second", "Third"]
+  ProtocolContextDescriptorFlags
+    rawValue: 0x3
+    isResilient: true
+    classConstraint: "any"
+    specialProtocolKind: "none"
+    rebuildsFromRawValue: true
+  Protocol @ _$s15SymbolTestsCore9ProtocolsO30MultiPrimaryAssociatedTypeTestMp
+    descriptor: _$s15SymbolTestsCore9ProtocolsO30MultiPrimaryAssociatedTypeTestMp
+    name: "MultiPrimaryAssociatedTypeTest"
+    protocolFlags: 0x3
+    numberOfRequirementsInSignature: 0
+    numberOfRequirements: 3
+    readsTheSameFromItsDescriptor: true
+    requirementInSignatures: []
+    ProtocolBaseRequirement @ _$s15SymbolTestsCore9ProtocolsO30MultiPrimaryAssociatedTypeTestTL
+      offset: _$s15SymbolTestsCore9ProtocolsO30MultiPrimaryAssociatedTypeTestTL
+      layout: "Layout()"
+    ProtocolRequirement @ _$s5First15SymbolTestsCore9ProtocolsO30MultiPrimaryAssociatedTypeTestPTl
+      offset: _$s5First15SymbolTestsCore9ProtocolsO30MultiPrimaryAssociatedTypeTestPTl
+      layout.flags: 0x7
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x7
+        kind: "AssociatedTypeAccessFunction"
+        isInstance: false
+        containsIsInstance: false
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+    ProtocolRequirement @ _$s6Second15SymbolTestsCore9ProtocolsO30MultiPrimaryAssociatedTypeTestPTl
+      offset: _$s6Second15SymbolTestsCore9ProtocolsO30MultiPrimaryAssociatedTypeTestPTl
+      layout.flags: 0x7
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x7
+        kind: "AssociatedTypeAccessFunction"
+        isInstance: false
+        containsIsInstance: false
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+    ProtocolRequirement @ _$s5Third15SymbolTestsCore9ProtocolsO30MultiPrimaryAssociatedTypeTestPTl
+      offset: _$s5Third15SymbolTestsCore9ProtocolsO30MultiPrimaryAssociatedTypeTestPTl
+      layout.flags: 0x7
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x7
+        kind: "AssociatedTypeAccessFunction"
+        isInstance: false
+        containsIsInstance: false
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+  ProtocolDescriptorRef
+    isObjC: false
+    dispatchStrategy: "swift"
+    name: "MultiPrimaryAssociatedTypeTest"
+    swiftProtocol: _$s15SymbolTestsCore9ProtocolsO30MultiPrimaryAssociatedTypeTestMp
+    rebuildsFromStorage: true
+  ProtocolRecord @ __swift5_protos[53]
+    offset: __swift5_protos[53]
+    protocolDescriptor: _$s15SymbolTestsCore9ProtocolsO30MultiPrimaryAssociatedTypeTestMp
+
+ProtocolDescriptor @ _$s15SymbolTestsCore9ProtocolsO34ProtocolWithReadWriteSubscriptTestMp
+  offset: _$s15SymbolTestsCore9ProtocolsO34ProtocolWithReadWriteSubscriptTestMp
+  layout.flags: 0x30043
+  layout.numRequirementsInSignature: 0
+  layout.numRequirements: 3
+  name: "ProtocolWithReadWriteSubscriptTest"
+  associatedTypes: []
+  ProtocolContextDescriptorFlags
+    rawValue: 0x3
+    isResilient: true
+    classConstraint: "any"
+    specialProtocolKind: "none"
+    rebuildsFromRawValue: true
+  Protocol @ _$s15SymbolTestsCore9ProtocolsO34ProtocolWithReadWriteSubscriptTestMp
+    descriptor: _$s15SymbolTestsCore9ProtocolsO34ProtocolWithReadWriteSubscriptTestMp
+    name: "ProtocolWithReadWriteSubscriptTest"
+    protocolFlags: 0x3
+    numberOfRequirementsInSignature: 0
+    numberOfRequirements: 3
+    readsTheSameFromItsDescriptor: true
+    requirementInSignatures: []
+    ProtocolBaseRequirement @ _$s15SymbolTestsCore9ProtocolsO34ProtocolWithReadWriteSubscriptTestTL
+      offset: _$s15SymbolTestsCore9ProtocolsO34ProtocolWithReadWriteSubscriptTestTL
+      layout: "Layout()"
+    ProtocolRequirement @ _$s15SymbolTestsCore9ProtocolsO34ProtocolWithReadWriteSubscriptTestPySiSScigTq
+      offset: _$s15SymbolTestsCore9ProtocolsO34ProtocolWithReadWriteSubscriptTestPySiSScigTq
+      layout.flags: 0x13
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x13
+        kind: "Getter"
+        isInstance: true
+        containsIsInstance: true
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+    ProtocolRequirement @ _$s15SymbolTestsCore9ProtocolsO34ProtocolWithReadWriteSubscriptTestPySiSScisTq
+      offset: _$s15SymbolTestsCore9ProtocolsO34ProtocolWithReadWriteSubscriptTestPySiSScisTq
+      layout.flags: 0x14
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x14
+        kind: "Setter"
+        isInstance: true
+        containsIsInstance: true
+        containsMaybeAsync: false
+        isCoroutine: false
+        isAsync: false
+        rebuildsFromRawValue: true
+    ProtocolRequirement @ _$s15SymbolTestsCore9ProtocolsO34ProtocolWithReadWriteSubscriptTestPySiSSciMTq
+      offset: _$s15SymbolTestsCore9ProtocolsO34ProtocolWithReadWriteSubscriptTestPySiSSciMTq
+      layout.flags: 0x16
+      defaultImplementationOffset: nil
+      defaultImplementationAddress: nil
+      ProtocolRequirementFlags
+        rawValue: 0x16
+        kind: "ModifyCoroutine"
+        isInstance: true
+        containsIsInstance: true
+        containsMaybeAsync: false
+        isCoroutine: true
+        isAsync: false
+        rebuildsFromRawValue: true
+  ProtocolDescriptorRef
+    isObjC: false
+    dispatchStrategy: "swift"
+    name: "ProtocolWithReadWriteSubscriptTest"
+    swiftProtocol: _$s15SymbolTestsCore9ProtocolsO34ProtocolWithReadWriteSubscriptTestMp
+    rebuildsFromStorage: true
+  ProtocolRecord @ __swift5_protos[50]
+    offset: __swift5_protos[50]
+    protocolDescriptor: _$s15SymbolTestsCore9ProtocolsO34ProtocolWithReadWriteSubscriptTestMp

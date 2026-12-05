@@ -372,7 +372,7 @@ AGENTS.md 四处（构建命令块、快照变红的排查、给 `Models/` 加�
    - 行为：`theFileAndImageReadersProduceTheSameContextDescriptorRecords`
    - 行为：`contextDescriptorsMatchTheirSnapshot`
    - 行为：`aThrowingMemberIsRecordedAsAFailureAndTheWalkGoesOn`
-2. **遍历器覆盖全部记录族，覆盖检查换来源** —— 其余 `describe`、`runtimeMetadata` 族、`ToolchainSnapshotOverrides`、`WalkerCoverageScanner`、`HandWrittenCoverage`、改写后的 `MachOSwiftSectionCoverageInvariantTests`、`WalkerCoverageScannerTests`。旧套件仍在，新覆盖检查与旧检查同时运行。
+2. **遍历器覆盖全部记录族，覆盖检查换来源**（2026-12-05 完成：11 个记录族的快照与 `ABIModelCoverageTests` 通过，快照里没有 `<error:` 行）—— 其余 `describe`、`runtimeMetadata` 族、`ToolchainSnapshotOverrides`、`WalkerCoverageScanner`、`HandWrittenCoverage`、改写后的 `MachOSwiftSectionCoverageInvariantTests`、`WalkerCoverageScannerTests`。旧套件仍在，新覆盖检查与旧检查同时运行。
    - 行为：`everyFamilyMatchesItsSnapshot`
    - 行为：`theReadersAgreeOnEveryFamilyTheyCanRead`
    - 行为：`runtimeMetadataOfTheFixtureTypesMatchesItsSnapshot`
@@ -381,7 +381,7 @@ AGENTS.md 四处（构建命令块、快照变红的排查、给 `Models/` 加�
    - 行为：`everyPublicMemberIsDescribedOrHandWritten`
    - 行为：`aDescriberReadingAMemberThatNoLongerExistsFailsAsExtra`
    - 行为：`aHandWrittenDeclarationNamingAnUnreadMemberFails`
-3. **迁移手写语义测试，删除旧体系** —— `Semantics/` 四个文件、16 个运行时 metadata 套件与 `CoroFunctionPointerTests` 改遵循 `HandWrittenCoverage`、删除生成器 / 基线 / picker / emitter / 可执行 target / 插件 / 宏 / `SuiteBehaviorScanner` / 约 150 个套件、收缩白名单、`Package.swift`、CI 名单、AGENTS.md 与文档、术语表。
+3. **迁移手写语义测试，删除旧体系**（2026-12-05 完成：`MachOSwiftSectionTests` 与 `SwiftSectionTestingSupportTests` 共 316 个测试通过；`Semantics/` 实为五个文件，另有 `InProcessContextReadingTests`；`AGENTS.md` 与文档随第 4 步一起提交）—— `Semantics/` 四个文件、16 个运行时 metadata 套件与 `CoroFunctionPointerTests` 改遵循 `HandWrittenCoverage`、删除生成器 / 基线 / picker / emitter / 可执行 target / 插件 / 宏 / `SuiteBehaviorScanner` / 约 150 个套件、收缩白名单、`Package.swift`、CI 名单、AGENTS.md 与文档、术语表。
    - 行为：`consecutiveCaptureDescriptorsAreSpacedByTheirSize`（及其余迁入的结构关系，名字沿用原测试）
    - 行为：`aMethodsImplementationAddressIsItsImplementationOffset`（及其余地址关系）
    - 行为：flag 解码与 kind 常量的原有断言全部在 `FlagDecodingTests` 里通过
@@ -397,6 +397,13 @@ AGENTS.md 四处（构建命令块、快照变红的排查、给 `Models/` 加�
    - 行为：`anExitTestChildReusesTheCachedFixture`
    - 行为：`theCacheDirectoryFollowsTheEnvironmentVariable`
    - 行为：全量测试在一个从未编过 fixture 的新 worktree 里直接通过
+
+### 后续项（不在本分支修）
+
+遍历全部记录时读到的两处疑似库的问题，记录在快照里的是库现在的读法；核实与修复另起分支，修好后重录受影响的快照：
+
+- `ProtocolConformanceDescriptor.witnessTablePattern(in:)` 没有把空的相对指针读成 nil：191 条遵循里有 152 条在描述符自己的字段处（`…Mc + 0x8`）读出一张「见证表」；在镜像上沿这张表的第一个字继续解析会解引用空指针、整个测试进程 SIGSEGV（遍历器因此不读它的内容）。
+- `FinalClassMetadataProtocol.fieldOffsets(for:in:)` 对父类 resilient 的类读出空数组（`ResilientClassFixtures.ResilientChild`、`ObjCResilientStubFixtures.ResilientObjCStubChild`），疑为 `fieldOffsetVectorOffset` 相对父类 metadata 边界、值为 0 时直接返回空。
 
 **收尾时必须判断两件事**（判断结果写进决策日志，不允许沉默跳过）：
 
@@ -420,3 +427,10 @@ AGENTS.md 四处（构建命令块、快照变红的排查、给 `Models/` 加�
 | 2026-12-05 | 覆盖检查的 extra 只查手写声明 | 遍历器读一个已不存在的成员时编译就失败，不必再查；只有 `HandWrittenCoverage` 里的成员名是字符串，要查是否仍存在 |
 | 2026-12-05 | 快照比对自己实现，不用 swift-snapshot-testing | 工具链覆盖要按记录替换，swift-snapshot-testing 只能整文件比对；录制仍认它的 `SNAPSHOT_TESTING_RECORD` 变量（`all` 全部重录，否则只录缺失的），`MachOSwiftSectionTests` 因此不新增依赖，只在 `Package.swift` 里排除快照目录 |
 | 2026-12-05 | 第 1–3 步的 fixture 编译器版本取基准值 | fixture 二进制只记链接器版本、不记 Swift 编译器版本；第 4 步之前 fixture 仍由 Xcode 编、项目规定用基准工具链（Xcode 26.6），所以 `ABIModelSnapshotStore.fixtureCompilerVersion` 暂取基准值 6.3，第 4 步改为现编器报告的版本 |
+| 2026-12-05 | 描述函数分四组并行写 | 按记录族分给四个 subagent，各在自己的 worktree 里只改自己的文件，共用的描述函数先放空壳；第 3 步的迁移同时由第五个 subagent 做，各分支按提交拣回（迁移压成一个提交，保证每个提交都能编译） |
+| 2026-12-05 | 跨镜像引用统一由 `referenceValue` 处理 | 指针槽绑定到别的镜像时，读文件得到被绑定的符号名，读镜像会跟进那个镜像、得到本镜像之外的偏移；`referenceValue` 在镜像一侧用 `dladdr` 取回该处的符号名，两边都写成 `symbol _$s…`，顺带核对指针确实指向绑定所说的符号。三组各写过一份，合并为一份 |
+| 2026-12-05 | 上下文描述符族补读未列出的上下文 | `__swift5_types` 只列类型；module、extension、匿名上下文与 opaque type 从已列出的描述符的父级与引用找到（3 个 module、4 个 extension、23 个匿名上下文、13 个 opaque type），追加在后 |
+| 2026-12-05 | 快照里去掉的会变的值 | ObjC 类 metadata 的 `cache` / `vtable` 字（ObjC 运行时随消息发送改写）；fixture 导入的 C 类型（`CMTime`、`CMTimeFlags`、`NSDecimal`）的运行时 metadata（同一进程只留一份，归哪个镜像取决于谁先请求）；带 resilient 父类的类描述符里兼作相对指针的字段、resilient 父类的 GOT 槽（写成它绑定的符号名）、没有 partial pattern 时的 `partialPatternsOffset`。指向 fixture 之外的指针只写「outside the fixture image」 |
+| 2026-12-05 | 几处只能间接覆盖的成员 | 静态工厂与 `init(rawValue:)` 以「往返后相等」的字段覆盖；`RelativeObjCProtocolPrefix` 在汇编局部标号下、没有符号可写位置，以「在原偏移重读得到同名」覆盖；`ProtocolDescriptorFlags.init(rawValue:)` 在 fixture 里没有实例，由 `FlagDecodingTests` 的嵌套套件经 `HandWrittenCoverage` 声明（扫描器因此改为也看嵌套套件）。kind 0x09 的 accessor function 引用指向没有符号的函数，位置写成 `…VMa + 0x44` 这类函数内偏移，会随代码生成变动；暂且接受，哪个工具链上变了就按记录记覆盖 |
+| 2026-12-05 | 快照的规模 | 11 个记录族约 16 万行、7.4 MB（旧基线 171 个文件、4,782 行）：遍历的是全部记录，不再是每个类型挑一两个样本；代码则净删约 3 万行 |
+| 2026-12-05 | 第 2、3 步完成 | 迁移留下 17 个 `HandWrittenCoverage` 手写套件（16 个运行时 metadata 加 `CoroFunctionPointerTests`）、`Semantics/` 五个文件共 182 个测试；删去只比基线字面量、只比跨读取器、钉死位置与只判非零的检查。遍历时发现的两处疑似库问题记入「后续项」 |

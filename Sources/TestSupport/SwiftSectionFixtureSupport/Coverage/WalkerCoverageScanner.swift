@@ -189,12 +189,12 @@ private final class HandWrittenCoverageVisitor: SyntaxVisitor {
 
     override func visit(_ node: ClassDeclSyntax) -> SyntaxVisitorContinueKind {
         record(name: node.name.text, inheritance: node.inheritanceClause, members: node.memberBlock)
-        return .skipChildren
+        return .visitChildren
     }
 
     override func visit(_ node: StructDeclSyntax) -> SyntaxVisitorContinueKind {
         record(name: node.name.text, inheritance: node.inheritanceClause, members: node.memberBlock)
-        return .skipChildren
+        return .visitChildren
     }
 
     private func record(name: String, inheritance: InheritanceClauseSyntax?, members: MemberBlockSyntax) {

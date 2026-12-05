@@ -1,1 +1,367 @@
+BuiltinTypeDescriptor @ _$s15SymbolTestsCore07CodableB0O0D8EnumTestOMB
+  offset: _$s15SymbolTestsCore07CodableB0O0D8EnumTestOMB
+  layout.size: 25
+  layout.alignmentAndFlags: 0x10008
+  layout.stride: 32
+  layout.numExtraInhabitants: 253
+  alignment: 8
+  isBitwiseTakable: true
+  hasMangledName: true
+  typeName:
+    MangledName
+      elements: [[0x1, _$s15SymbolTestsCore07CodableB0O0D8EnumTestOMn]]
+      isEmpty: false
+      rawString: "\u{1}"
+      symbolString: "_$s\u{1}"
+      typeString: "\u{1}"
+      descriptionLineCount: 3
+      resolvesAgainAtItsStart: true
+  BuiltinType @ _$s15SymbolTestsCore07CodableB0O0D8EnumTestOMB
+    descriptor: _$s15SymbolTestsCore07CodableB0O0D8EnumTestOMB
+    typeNameIsTheDescriptors: true
+    initializedAgainIsEqual: true
 
+BuiltinTypeDescriptor @ _$s15SymbolTestsCore10ErrorTypesO015AssociatedValueD4TestOMB
+  offset: _$s15SymbolTestsCore10ErrorTypesO015AssociatedValueD4TestOMB
+  layout.size: 33
+  layout.alignmentAndFlags: 0x10008
+  layout.stride: 40
+  layout.numExtraInhabitants: 253
+  alignment: 8
+  isBitwiseTakable: true
+  hasMangledName: true
+  typeName:
+    MangledName
+      elements: [[0x1, _$s15SymbolTestsCore10ErrorTypesO015AssociatedValueD4TestOMn]]
+      isEmpty: false
+      rawString: "\u{1}"
+      symbolString: "_$s\u{1}"
+      typeString: "\u{1}"
+      descriptionLineCount: 3
+      resolvesAgainAtItsStart: true
+  BuiltinType @ _$s15SymbolTestsCore10ErrorTypesO015AssociatedValueD4TestOMB
+    descriptor: _$s15SymbolTestsCore10ErrorTypesO015AssociatedValueD4TestOMB
+    typeNameIsTheDescriptors: true
+    initializedAgainIsEqual: true
+
+BuiltinTypeDescriptor @ _$s15SymbolTestsCore18GenericFieldLayoutO17ClassBoundContentOMB
+  offset: _$s15SymbolTestsCore18GenericFieldLayoutO17ClassBoundContentOMB
+  layout.size: 13
+  layout.alignmentAndFlags: 0x10008
+  layout.stride: 16
+  layout.numExtraInhabitants: 253
+  alignment: 8
+  isBitwiseTakable: true
+  hasMangledName: true
+  typeName:
+    MangledName
+      elements: [[0x1, _$s15SymbolTestsCore18GenericFieldLayoutO17ClassBoundContentOMn]]
+      isEmpty: false
+      rawString: "\u{1}"
+      symbolString: "_$s\u{1}"
+      typeString: "\u{1}"
+      descriptionLineCount: 3
+      resolvesAgainAtItsStart: true
+  BuiltinType @ _$s15SymbolTestsCore18GenericFieldLayoutO17ClassBoundContentOMB
+    descriptor: _$s15SymbolTestsCore18GenericFieldLayoutO17ClassBoundContentOMB
+    typeNameIsTheDescriptors: true
+    initializedAgainIsEqual: true
+
+BuiltinTypeDescriptor @ _$s15SymbolTestsCore18GenericFieldLayoutO20SpareBitsVariantEnumOMB
+  offset: _$s15SymbolTestsCore18GenericFieldLayoutO20SpareBitsVariantEnumOMB
+  layout.size: 24
+  layout.alignmentAndFlags: 0x10008
+  layout.stride: 24
+  layout.numExtraInhabitants: 125
+  alignment: 8
+  isBitwiseTakable: true
+  hasMangledName: true
+  typeName:
+    MangledName
+      elements: [[0x1, _$s15SymbolTestsCore18GenericFieldLayoutO20SpareBitsVariantEnumOMn]]
+      isEmpty: false
+      rawString: "\u{1}"
+      symbolString: "_$s\u{1}"
+      typeString: "\u{1}"
+      descriptionLineCount: 3
+      resolvesAgainAtItsStart: true
+  BuiltinType @ _$s15SymbolTestsCore18GenericFieldLayoutO20SpareBitsVariantEnumOMB
+    descriptor: _$s15SymbolTestsCore18GenericFieldLayoutO20SpareBitsVariantEnumOMB
+    typeNameIsTheDescriptors: true
+    initializedAgainIsEqual: true
+
+BuiltinTypeDescriptor @ _$s15SymbolTestsCore26AccessorFunctionReferencesO26NoncopyablePayloadEnumTestOMB
+  offset: _$s15SymbolTestsCore26AccessorFunctionReferencesO26NoncopyablePayloadEnumTestOMB
+  layout.size: 9
+  layout.alignmentAndFlags: 0x10008
+  layout.stride: 16
+  layout.numExtraInhabitants: 253
+  alignment: 8
+  isBitwiseTakable: true
+  hasMangledName: true
+  typeName:
+    MangledName
+      elements: [[0x1, _$s15SymbolTestsCore26AccessorFunctionReferencesO26NoncopyablePayloadEnumTestOMn]]
+      isEmpty: false
+      rawString: "\u{1}"
+      symbolString: "_$s\u{1}"
+      typeString: "\u{1}"
+      descriptionLineCount: 3
+      resolvesAgainAtItsStart: true
+  BuiltinType @ _$s15SymbolTestsCore26AccessorFunctionReferencesO26NoncopyablePayloadEnumTestOMB
+    descriptor: _$s15SymbolTestsCore26AccessorFunctionReferencesO26NoncopyablePayloadEnumTestOMB
+    typeNameIsTheDescriptors: true
+    initializedAgainIsEqual: true
+
+BuiltinTypeDescriptor @ _$s15SymbolTestsCore28RecursiveIndirectFieldLayoutO9BoxedNodeOMB
+  offset: _$s15SymbolTestsCore28RecursiveIndirectFieldLayoutO9BoxedNodeOMB
+  layout.size: 8
+  layout.alignmentAndFlags: 0x10008
+  layout.stride: 8
+  layout.numExtraInhabitants: 126
+  alignment: 8
+  isBitwiseTakable: true
+  hasMangledName: true
+  typeName:
+    MangledName
+      elements: [[0x1, _$s15SymbolTestsCore28RecursiveIndirectFieldLayoutO9BoxedNodeOMn]]
+      isEmpty: false
+      rawString: "\u{1}"
+      symbolString: "_$s\u{1}"
+      typeString: "\u{1}"
+      descriptionLineCount: 3
+      resolvesAgainAtItsStart: true
+  BuiltinType @ _$s15SymbolTestsCore28RecursiveIndirectFieldLayoutO9BoxedNodeOMB
+    descriptor: _$s15SymbolTestsCore28RecursiveIndirectFieldLayoutO9BoxedNodeOMB
+    typeNameIsTheDescriptors: true
+    initializedAgainIsEqual: true
+
+BuiltinTypeDescriptor @ _$s15SymbolTestsCore5EnumsO016MultiPayloadEnumB0OMB
+  offset: _$s15SymbolTestsCore5EnumsO016MultiPayloadEnumB0OMB
+  layout.size: 17
+  layout.alignmentAndFlags: 0x10008
+  layout.stride: 24
+  layout.numExtraInhabitants: 252
+  alignment: 8
+  isBitwiseTakable: true
+  hasMangledName: true
+  typeName:
+    MangledName
+      elements: [[0x1, _$s15SymbolTestsCore5EnumsO016MultiPayloadEnumB0OMn]]
+      isEmpty: false
+      rawString: "\u{1}"
+      symbolString: "_$s\u{1}"
+      typeString: "\u{1}"
+      descriptionLineCount: 3
+      resolvesAgainAtItsStart: true
+  BuiltinType @ _$s15SymbolTestsCore5EnumsO016MultiPayloadEnumB0OMB
+    descriptor: _$s15SymbolTestsCore5EnumsO016MultiPayloadEnumB0OMB
+    typeNameIsTheDescriptors: true
+    initializedAgainIsEqual: true
+
+BuiltinTypeDescriptor @ _$s15SymbolTestsCore5EnumsO12ObjCEnumTestOMB
+  offset: _$s15SymbolTestsCore5EnumsO12ObjCEnumTestOMB
+  layout.size: 8
+  layout.alignmentAndFlags: 0x10008
+  layout.stride: 8
+  layout.numExtraInhabitants: 0
+  alignment: 8
+  isBitwiseTakable: true
+  hasMangledName: true
+  typeName:
+    MangledName
+      elements: [[0x1, _$s15SymbolTestsCore5EnumsO12ObjCEnumTestOMn]]
+      isEmpty: false
+      rawString: "\u{1}"
+      symbolString: "_$s\u{1}"
+      typeString: "\u{1}"
+      descriptionLineCount: 3
+      resolvesAgainAtItsStart: true
+  BuiltinType @ _$s15SymbolTestsCore5EnumsO12ObjCEnumTestOMB
+    descriptor: _$s15SymbolTestsCore5EnumsO12ObjCEnumTestOMB
+    typeNameIsTheDescriptors: true
+    initializedAgainIsEqual: true
+
+BuiltinTypeDescriptor @ _$s15SymbolTestsCore5EnumsO16IndirectEnumTestOMB
+  offset: _$s15SymbolTestsCore5EnumsO16IndirectEnumTestOMB
+  layout.size: 8
+  layout.alignmentAndFlags: 0x10008
+  layout.stride: 8
+  layout.numExtraInhabitants: 126
+  alignment: 8
+  isBitwiseTakable: true
+  hasMangledName: true
+  typeName:
+    MangledName
+      elements: [[0x1, _$s15SymbolTestsCore5EnumsO16IndirectEnumTestOMn]]
+      isEmpty: false
+      rawString: "\u{1}"
+      symbolString: "_$s\u{1}"
+      typeString: "\u{1}"
+      descriptionLineCount: 3
+      resolvesAgainAtItsStart: true
+  BuiltinType @ _$s15SymbolTestsCore5EnumsO16IndirectEnumTestOMB
+    descriptor: _$s15SymbolTestsCore5EnumsO16IndirectEnumTestOMB
+    typeNameIsTheDescriptors: true
+    initializedAgainIsEqual: true
+
+BuiltinTypeDescriptor @ _$s15SymbolTestsCore5EnumsO19VoidPayloadEnumTestOMB
+  offset: _$s15SymbolTestsCore5EnumsO19VoidPayloadEnumTestOMB
+  layout.size: 9
+  layout.alignmentAndFlags: 0x10008
+  layout.stride: 16
+  layout.numExtraInhabitants: 253
+  alignment: 8
+  isBitwiseTakable: true
+  hasMangledName: true
+  typeName:
+    MangledName
+      elements: [[0x1, _$s15SymbolTestsCore5EnumsO19VoidPayloadEnumTestOMn]]
+      isEmpty: false
+      rawString: "\u{1}"
+      symbolString: "_$s\u{1}"
+      typeString: "\u{1}"
+      descriptionLineCount: 3
+      resolvesAgainAtItsStart: true
+  BuiltinType @ _$s15SymbolTestsCore5EnumsO19VoidPayloadEnumTestOMB
+    descriptor: _$s15SymbolTestsCore5EnumsO19VoidPayloadEnumTestOMB
+    typeNameIsTheDescriptors: true
+    initializedAgainIsEqual: true
+
+BuiltinTypeDescriptor @ _$s15SymbolTestsCore5EnumsO22MultiPayloadEnumTests2OMB
+  offset: _$s15SymbolTestsCore5EnumsO22MultiPayloadEnumTests2OMB
+  layout.size: 17
+  layout.alignmentAndFlags: 0x10008
+  layout.stride: 24
+  layout.numExtraInhabitants: 248
+  alignment: 8
+  isBitwiseTakable: true
+  hasMangledName: true
+  typeName:
+    MangledName
+      elements: [[0x1, _$s15SymbolTestsCore5EnumsO22MultiPayloadEnumTests2OMn]]
+      isEmpty: false
+      rawString: "\u{1}"
+      symbolString: "_$s\u{1}"
+      typeString: "\u{1}"
+      descriptionLineCount: 3
+      resolvesAgainAtItsStart: true
+  BuiltinType @ _$s15SymbolTestsCore5EnumsO22MultiPayloadEnumTests2OMB
+    descriptor: _$s15SymbolTestsCore5EnumsO22MultiPayloadEnumTests2OMB
+    typeNameIsTheDescriptors: true
+    initializedAgainIsEqual: true
+
+BuiltinTypeDescriptor @ _$s15SymbolTestsCore5EnumsO23PartialIndirectEnumTestOMB
+  offset: _$s15SymbolTestsCore5EnumsO23PartialIndirectEnumTestOMB
+  layout.size: 9
+  layout.alignmentAndFlags: 0x10008
+  layout.stride: 16
+  layout.numExtraInhabitants: 253
+  alignment: 8
+  isBitwiseTakable: true
+  hasMangledName: true
+  typeName:
+    MangledName
+      elements: [[0x1, _$s15SymbolTestsCore5EnumsO23PartialIndirectEnumTestOMn]]
+      isEmpty: false
+      rawString: "\u{1}"
+      symbolString: "_$s\u{1}"
+      typeString: "\u{1}"
+      descriptionLineCount: 3
+      resolvesAgainAtItsStart: true
+  BuiltinType @ _$s15SymbolTestsCore5EnumsO23PartialIndirectEnumTestOMB
+    descriptor: _$s15SymbolTestsCore5EnumsO23PartialIndirectEnumTestOMB
+    typeNameIsTheDescriptors: true
+    initializedAgainIsEqual: true
+
+BuiltinTypeDescriptor @ _$s15SymbolTestsCore5EnumsO25FunctionReferenceCaseTestOMB
+  offset: _$s15SymbolTestsCore5EnumsO25FunctionReferenceCaseTestOMB
+  layout.size: 17
+  layout.alignmentAndFlags: 0x10008
+  layout.stride: 24
+  layout.numExtraInhabitants: 254
+  alignment: 8
+  isBitwiseTakable: true
+  hasMangledName: true
+  typeName:
+    MangledName
+      elements: [[0x1, _$s15SymbolTestsCore5EnumsO25FunctionReferenceCaseTestOMn]]
+      isEmpty: false
+      rawString: "\u{1}"
+      symbolString: "_$s\u{1}"
+      typeString: "\u{1}"
+      descriptionLineCount: 3
+      resolvesAgainAtItsStart: true
+  BuiltinType @ _$s15SymbolTestsCore5EnumsO25FunctionReferenceCaseTestOMB
+    descriptor: _$s15SymbolTestsCore5EnumsO25FunctionReferenceCaseTestOMB
+    typeNameIsTheDescriptors: true
+    initializedAgainIsEqual: true
+
+BuiltinTypeDescriptor @ _$sSo11CMTimeFlagsVMB
+  offset: _$sSo11CMTimeFlagsVMB
+  layout.size: 4
+  layout.alignmentAndFlags: 0x10004
+  layout.stride: 4
+  layout.numExtraInhabitants: 0
+  alignment: 4
+  isBitwiseTakable: true
+  hasMangledName: true
+  typeName:
+    MangledName
+      elements: [[0x1, _$sSo11CMTimeFlagsVMn]]
+      isEmpty: false
+      rawString: "\u{1}"
+      symbolString: "_$s\u{1}"
+      typeString: "\u{1}"
+      descriptionLineCount: 3
+      resolvesAgainAtItsStart: true
+  BuiltinType @ _$sSo11CMTimeFlagsVMB
+    descriptor: _$sSo11CMTimeFlagsVMB
+    typeNameIsTheDescriptors: true
+    initializedAgainIsEqual: true
+
+BuiltinTypeDescriptor @ _$sSo6CMTimeaMB
+  offset: _$sSo6CMTimeaMB
+  layout.size: 24
+  layout.alignmentAndFlags: 0x10004
+  layout.stride: 24
+  layout.numExtraInhabitants: 0
+  alignment: 4
+  isBitwiseTakable: true
+  hasMangledName: true
+  typeName:
+    MangledName
+      elements: [[0x1, _$sSo6CMTimeaMn]]
+      isEmpty: false
+      rawString: "\u{1}"
+      symbolString: "_$s\u{1}"
+      typeString: "\u{1}"
+      descriptionLineCount: 3
+      resolvesAgainAtItsStart: true
+  BuiltinType @ _$sSo6CMTimeaMB
+    descriptor: _$sSo6CMTimeaMB
+    typeNameIsTheDescriptors: true
+    initializedAgainIsEqual: true
+
+BuiltinTypeDescriptor @ _$sSo9NSDecimalaMB
+  offset: _$sSo9NSDecimalaMB
+  layout.size: 20
+  layout.alignmentAndFlags: 0x10004
+  layout.stride: 20
+  layout.numExtraInhabitants: 0
+  alignment: 4
+  isBitwiseTakable: true
+  hasMangledName: true
+  typeName:
+    MangledName
+      elements: [[0x1, _$sSo9NSDecimalaMn]]
+      isEmpty: false
+      rawString: "\u{1}"
+      symbolString: "_$s\u{1}"
+      typeString: "\u{1}"
+      descriptionLineCount: 3
+      resolvesAgainAtItsStart: true
+  BuiltinType @ _$sSo9NSDecimalaMB
+    descriptor: _$sSo9NSDecimalaMB
+    typeNameIsTheDescriptors: true
+    initializedAgainIsEqual: true

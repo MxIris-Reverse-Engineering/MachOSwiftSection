@@ -2,10 +2,11 @@ import Foundation
 @testable import SwiftSectionTestingSupport
 import SwiftSectionFixtureSupport
 
-/// Public members of `Sources/ABI/MachOSwiftSection/Models/` that are intentionally
-/// not under cross-reader fixture coverage. Each entry MUST carry either a
-/// legacy exemption reason or a typed `SentinelReason`. The Coverage Invariant
-/// Test treats listed entries as if they had been tested.
+/// Public members of `Sources/ABI/MachOSwiftSection/Models/` that neither the
+/// ABI record walk nor a `HandWrittenCoverage` suite covers, each with the
+/// reason. Each entry MUST carry either a legacy exemption reason or a typed
+/// `SentinelReason`. `ABIModelCoverageTests` leaves listed entries out of the
+/// members it expects to be covered.
 ///
 /// Categories:
 ///
@@ -137,9 +138,8 @@ enum CoverageAllowlistEntries {
             members: ["init", "kind", "superclass", "flags", "instanceAddressPoint", "instanceSize", "instanceAlignMask", "classSize", "classAddressPoint", "description", "iVarDestroyer"],
             reason: .runtimeOnly(detail: "live class metadata; covered via InProcess in Phase C")
         ),
-        // ClassMetadataObjCInterop is covered as a real cross-reader test
-        // in `ClassMetadataObjCInteropTests` (uses MachOImage's metadata
-        // accessor for `Classes.ClassTest`); Phase B3 removed the sentinel
+        // ClassMetadataObjCInterop is read through MachOImage's metadata
+        // accessor for `Classes.ClassTest`; Phase B3 removed the sentinel
         // entry. The synthetic protocol-extension members
         // (`isaPointer`/`cacheData0`/etc.) are scanner-attributed to the
         // marker protocol `AnyClassMetadataObjCInteropProtocol`, which
@@ -149,10 +149,9 @@ enum CoverageAllowlistEntries {
             members: ["init", "kind", "isaPointer", "superclass"],
             reason: .runtimeOnly(detail: "any-class metadata; covered via InProcess in Phase C")
         ),
-        // AnyClassMetadataObjCInterop is covered as a real cross-reader
-        // test in `AnyClassMetadataObjCInteropTests` (chases the
-        // superclass chain on `Classes.ClassTest`'s ObjC-interop
-        // metadata); Phase B3 removed the sentinel entry.
+        // AnyClassMetadataObjCInterop is read by chasing the superclass
+        // chain on `Classes.ClassTest`'s ObjC-interop metadata; Phase B3
+        // removed the sentinel entry.
         CoverageAllowlistHelpers.sentinelGroup(
             typeName: "AnyClassMetadataProtocol",
             members: ["isaPointer", "superclass"],
@@ -323,9 +322,8 @@ enum CoverageAllowlistEntries {
         // Phase B3 against `Foundation.NSObject.self` (the canonical
         // carrier — the Swift runtime allocates kind 0x305 wrapper
         // metadata for plain ObjC classes). The SymbolTestsCore fixture's
-        // `ObjCClassWrapperFixtures.ObjCBridge` (NSObject-derived) is
-        // available via the `class_ObjCBridge` picker for Suites that
-        // need an Mn descriptor for an NSObject-derived class.
+        // `ObjCClassWrapperFixtures.ObjCBridge` is the NSObject-derived
+        // class that carries an Mn descriptor.
         // ObjCResilientClassStubInfo is covered as a real cross-reader test
         // in Phase B4 against `ObjCResilientStubFixtures.ResilientObjCStubChild`
         // (parent `SymbolTestsHelper.Object`, cross-module, forcing the
@@ -419,7 +417,7 @@ enum CoverageAllowlistEntries {
         CoverageAllowlistHelpers.sentinelGroup(
             typeName: "TypeImportInfo",
             members: ["abiName", "symbolNamespace", "relatedEntityName", "isCTypedef", "isRelatedEntity", "cTypedefSymbolNamespace"],
-            reason: .pureDataUtility(detail: "pure-data record of the descriptor name's trailing import-info components; the reading path is pinned by TypeContextDescriptorProtocolTests.typeImportInfo and the parsing by SwiftInspectionTests.CImportedTypeIdentityRuleTests")
+            reason: .pureDataUtility(detail: "pure-data record of the descriptor name's trailing import-info components; the reading path is pinned by MetadataPredicateTests.importedDecimalIsACTypedefNamedNSDecimal and the parsing by SwiftInspectionTests.CImportedTypeIdentityRuleTests")
         ),
         CoverageAllowlistHelpers.sentinelGroup(
             typeName: "ContextDescriptorKindSpecificFlags",
@@ -504,7 +502,7 @@ enum CoverageAllowlistEntries {
         CoverageAllowlistHelpers.sentinelGroup(
             typeName: "GenericMetadataPatternFlags",
             members: ["init(rawValue:)", "rawValue", "hasExtraDataPattern", "hasTrailingFlags", "classHasImmediateMembersPattern", "valueMetadataKind", "valueMetadataKindRawValue"],
-            reason: .pureDataUtility(detail: "raw bitfield over generic metadata pattern flags; the two pattern Suites assert the decoded bits on real patterns")
+            reason: .pureDataUtility(detail: "raw bitfield over generic metadata pattern flags; RecordLayoutRelationTests asserts the decoded bits on real patterns")
         ),
         CoverageAllowlistHelpers.sentinelGroup(
             typeName: "AccessibleFunctionFlags",
@@ -540,14 +538,9 @@ enum CoverageAllowlistEntries {
             reason: .pureDataUtility(detail: "context descriptor kind enum")
         ),
         CoverageAllowlistHelpers.sentinelGroup(
-            typeName: "EnumFunctions",
-            members: ["destroy", "initializeWithCopy", "destructiveInjectEnumTag", "destructiveProjectEnumValue", "getEnumTag"],
-            reason: .pureDataUtility(detail: "enum-specific value witness function group; covered via VWT InProcess test")
-        ),
-        CoverageAllowlistHelpers.sentinelGroup(
             typeName: "EnumTagCounts",
             members: ["numTags", "numTagBytes"],
-            reason: .pureDataUtility(detail: "result struct of pure function getEnumTagCounts; covered via literal-baseline assertions")
+            reason: .pureDataUtility(detail: "result struct of pure function getEnumTagCounts; decoded in FlagDecodingTests.EnumFunctionsDecoding")
         ),
         CoverageAllowlistHelpers.sentinelGroup(
             typeName: "InvertibleProtocolSet",
@@ -567,13 +560,4 @@ enum CoverageAllowlistEntries {
     ].flatMap { $0 }
 
     static var keys: Set<MethodKey> { Set(entries.map(\.key)) }
-
-    /// Subset of `keys` whose entry kind is `.sentinel(...)`. Used by the
-    /// Coverage Invariant Test for `liarSentinel` and `unmarkedSentinel`
-    /// assertions.
-    static var sentinelKeys: Set<MethodKey> {
-        Set(entries.compactMap { entry in
-            if case .sentinel = entry.kind { return entry.key } else { return nil }
-        })
-    }
 }
