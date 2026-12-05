@@ -51,6 +51,17 @@ final class ABIModelSnapshotTests: MachOSwiftSectionFixtureTests, @unchecked Sen
     }
 
     private func expectSnapshot(_ text: String, family: ABIRecordFamily, sourceLocation: SourceLocation = #_sourceLocation) throws {
+        // A member that throws is recorded so the walk goes on, but a
+        // snapshot must never hold one: recording it again would accept a
+        // reader that started failing.
+        let failures = text.components(separatedBy: "\n").filter { $0.contains("<error:") }
+        #expect(failures.isEmpty, "the \(family.rawValue) walk read members that threw:\n\(failures.prefix(10).joined(separator: "\n"))", sourceLocation: sourceLocation)
+        // A toolchain override replaces records by heading, so two records
+        // sharing one could not be told apart.
+        let headings = text.components(separatedBy: "\n").filter { !$0.isEmpty && !$0.hasPrefix(" ") }
+        let repeatedHeadings = Dictionary(grouping: headings, by: { $0 }).filter { $0.value.count > 1 }.keys.sorted()
+        #expect(repeatedHeadings.isEmpty, "the \(family.rawValue) walk has records sharing a heading:\n\(repeatedHeadings.prefix(10).joined(separator: "\n"))", sourceLocation: sourceLocation)
+
         switch try Self.store.check(text, family: family) {
         case .matched:
             break

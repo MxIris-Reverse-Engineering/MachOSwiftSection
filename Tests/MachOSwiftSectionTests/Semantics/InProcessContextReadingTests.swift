@@ -166,4 +166,56 @@ final class InProcessContextReadingTests: MachOSwiftSectionFixtureTests, @unchec
         #expect(try metadata.enumDescriptor(in: inProcessContext).name(in: inProcessContext) == "NoPayloadEnumTest")
         #expect(try metadata.payloadSize(in: inProcessContext) == metadata.payloadSize(in: imageContext))
     }
+
+    // MARK: - Protocols, conformances and modules
+
+    /// RuntimeViewer builds these wrappers from the pointer form of a loaded
+    /// image's descriptors; every one must read as the file's does.
+    @Test func everyProtocolReadInProcessHasTheFilesName() throws {
+        let fileDescriptors = try machOFile.swift.protocolDescriptors
+        let imageDescriptors = try machOImage.swift.protocolDescriptors
+        #expect(fileDescriptors.count == imageDescriptors.count)
+        for (fileDescriptor, imageDescriptor) in zip(fileDescriptors, imageDescriptors) {
+            let fileProtocol = try MachOSwiftSection.`Protocol`(descriptor: fileDescriptor, in: fileContext)
+            let inProcessProtocol = try MachOSwiftSection.`Protocol`(descriptor: imageDescriptor.asPointerWrapper(in: machOImage), in: inProcessContext)
+            #expect(inProcessProtocol.name == fileProtocol.name)
+            #expect(inProcessProtocol.numberOfRequirements == fileProtocol.numberOfRequirements, "\(fileProtocol.name)")
+        }
+    }
+
+    @Test func everyConformanceReadInProcessHasTheFilesFlagsAndProtocol() throws {
+        let fileDescriptors = try machOFile.swift.protocolConformanceDescriptors
+        let imageDescriptors = try machOImage.swift.protocolConformanceDescriptors
+        #expect(fileDescriptors.count == imageDescriptors.count)
+        for (fileDescriptor, imageDescriptor) in zip(fileDescriptors, imageDescriptors) {
+            let fileConformance = try ProtocolConformance(descriptor: fileDescriptor, in: fileContext)
+            let inProcessConformance = try ProtocolConformance(descriptor: imageDescriptor.asPointerWrapper(in: machOImage), in: inProcessContext)
+            #expect(inProcessConformance.flags.rawValue == fileConformance.flags.rawValue)
+            #expect((inProcessConformance.protocol == nil) == (fileConformance.protocol == nil))
+            #expect(inProcessConformance.resilientWitnesses.count == fileConformance.resilientWitnesses.count)
+        }
+    }
+
+    @Test func theModuleReadInProcessHasTheFilesName() throws {
+        let fileModule = try moduleDescriptor(in: machOFile)
+        let imageModule = try moduleDescriptor(in: machOImage)
+
+        let fileContextName = try ModuleContext(descriptor: fileModule, in: fileContext).name
+        let inProcessName = try ModuleContext(descriptor: imageModule.asPointerWrapper(in: machOImage), in: inProcessContext).name
+
+        #expect(fileContextName == "SymbolTestsCore")
+        #expect(inProcessName == fileContextName)
+    }
+
+    /// The module a listed type's parent chain ends in.
+    private func moduleDescriptor(in machO: some MachOSwiftSectionRepresentableWithCache) throws -> ModuleContextDescriptor {
+        var current = try #require(machO.swift.contextDescriptors.first { $0.isType })
+        while case .element(let parent)? = try current.parent(in: machO.context) {
+            if let module = parent.moduleContextDescriptor { return module }
+            current = parent
+        }
+        throw ModuleNotFound()
+    }
+
+    private struct ModuleNotFound: Error {}
 }

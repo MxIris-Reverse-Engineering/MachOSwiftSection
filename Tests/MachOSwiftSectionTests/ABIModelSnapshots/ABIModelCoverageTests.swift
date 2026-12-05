@@ -46,6 +46,25 @@ struct ABIModelCoverageTests {
             """
         )
 
+        // An allowlist entry says nothing tests the member; once a describer
+        // reads it or a hand-written suite declares it, the entry is stale
+        // and would hide the member's coverage being lost again. An entry
+        // saying the fixture lacks the record stays even when a describer is
+        // written for it: the walk finds nothing to read until the fixture
+        // grows one.
+        let fixtureLacksRecord = Set(CoverageAllowlistEntries.entries.compactMap { entry -> MethodKey? in
+            if case .sentinel(.needsFixtureExtension) = entry.kind { return entry.key }
+            return nil
+        })
+        let staleAllowlistEntries = allowlist.subtracting(fixtureLacksRecord).intersection(described.union(handWritten))
+        #expect(
+            staleAllowlistEntries.isEmpty,
+            """
+            These CoverageAllowlistEntries are covered after all — remove them:
+            \(staleAllowlistEntries.sorted().map { "  \($0)" }.joined(separator: "\n"))
+            """
+        )
+
         // A describer reading a member that no longer exists does not compile;
         // a hand-written declaration naming one is only a string.
         let allModelKeys = try PublicMemberScanner(sourceRoot: Self.modelsRoot).scan()

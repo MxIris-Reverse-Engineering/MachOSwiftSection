@@ -6,8 +6,11 @@ import SwiftSectionFixtureSupport
 /// compiler, shared across processes, laid out as the frameworks the tests
 /// have always read. Most tests build two one-file probe modules shaped like
 /// the fixture (a Core linking and embedding a Helper), which compile in a
-/// second or two; the exit test reads the real fixture.
-@Suite
+/// second or two; the exit test reads the real fixture. Serialized, so that
+/// the waiting build in `twoProcessesBuildingAtOnceShareOneProduct` can only
+/// be held up by the `flock` the test holds, never by the in-process lock
+/// another test's build holds.
+@Suite(.serialized)
 struct SymbolTestsFixtureBuildTests {
     private static let coreModuleName = "FixtureBuildProbeCore"
     private static let helperModuleName = "FixtureBuildProbeHelper"
@@ -125,6 +128,22 @@ struct SymbolTestsFixtureBuildTests {
 
         #expect(finished.wait(timeout: .now() + 60) == .success)
         #expect(try outcome.value?.get() == false, "the waiting build reuses the product instead of building again")
+    }
+
+    @Test func anIncompleteDirectoryOfTheKeyIsBuiltOver() throws {
+        let build = try makeProbe()
+        defer { removeProbe(build) }
+        let location = try build.cacheLocation()
+        // A copy interrupted half way: the key's directory, without the
+        // `compiler-version.txt` a completed build writes last.
+        try FileManager.default.createDirectory(at: location.directory, withIntermediateDirectories: true)
+        try "partial".write(to: location.directory.appendingPathComponent("leftover"), atomically: true, encoding: .utf8)
+
+        let outcome = try build.products()
+
+        #expect(outcome.didBuild)
+        #expect(FileManager.default.fileExists(atPath: outcome.products.coreBinary.path))
+        #expect(!FileManager.default.fileExists(atPath: location.directory.appendingPathComponent("leftover").path))
     }
 
     @Test func theHelperIsEmbeddedInTheCoreFramework() throws {

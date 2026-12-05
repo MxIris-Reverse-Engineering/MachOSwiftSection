@@ -156,7 +156,9 @@ package struct SymbolTestsFixtureBuild: Sendable {
         let lockDescriptor = open(cacheRoot.appendingPathComponent("\(key).lock").path, O_CREAT | O_RDWR, 0o644)
         guard lockDescriptor >= 0 else { throw BuildError.toolFailed(command: "open lock file", output: String(cString: strerror(errno))) }
         defer { close(lockDescriptor) }
-        flock(lockDescriptor, LOCK_EX)
+        guard flock(lockDescriptor, LOCK_EX) == 0 else {
+            throw BuildError.toolFailed(command: "flock \(key).lock", output: String(cString: strerror(errno)))
+        }
         defer { flock(lockDescriptor, LOCK_UN) }
         if Self.isComplete(directory) { return (Self.reportingRecordedCompiler(of: products), false) }
 
@@ -164,6 +166,12 @@ package struct SymbolTestsFixtureBuild: Sendable {
         defer { try? FileManager.default.removeItem(at: scratch) }
         try build(into: scratch, helperSources: helperSources, coreSources: coreSources, failureLog: cacheRoot.appendingPathComponent("\(key).failure.log"))
         try compilerVersion.write(to: scratch.appendingPathComponent("compiler-version.txt"), atomically: true, encoding: .utf8)
+        // A directory of this key without `compiler-version.txt` is not one
+        // this type completed — a copy interrupted half way, say — and would
+        // make the move fail on every run until removed.
+        if FileManager.default.fileExists(atPath: directory.path) {
+            try FileManager.default.removeItem(at: directory)
+        }
         try FileManager.default.moveItem(at: scratch, to: directory)
         return (products, true)
     }

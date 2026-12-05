@@ -1429,4 +1429,15 @@ struct FlagDecodingTests {
             #expect(descriptor.layout.flags.contains(.hasInvertibleProtocols) == false)
         }
     }
+
+    @Suite struct MetadataKindDecoding {
+        /// `Builtin.Borrow` metadata (Swift 6.4) carries kind 0x309; a
+        /// `MetadataWrapper` reads it as `.borrow` only if the kind does.
+        @Test func aBorrowKindReadsAsBorrow() {
+            #expect(MetadataKind(rawValue: 0x309) == .borrow)
+            let metadata = BorrowTypeMetadata(layout: .init(kind: 0x309, referent: .init(address: 0x42)), offset: 0)
+            #expect(metadata.kind == .borrow)
+            #expect(metadata.layout.referent.address == 0x42)
+        }
+    }
 }

@@ -102,7 +102,7 @@
 | `…/ABIRecordWalk/ABIRecordRenderer.swift` · `ABIRecordRenderer` | 新增 | 把 `[ABIRecord]` 用符号写法渲染成稳定排序的文本 | 快照的文本形式 | 1 |
 | `…/ABIRecordWalk/ABIRecordWalker.swift` · `ABIRecordWalker` | 新增 | 按记录族取出全部记录并分派给 `describe(_:)`；记下每段的记录起点供符号化 | 取代生成器与挑样本 | 1 |
 | `…/ABIRecordWalk/Describers/*.swift` | 新增 | 每个 `Models/` 子目录一个文件，每个模型类型一个 `describe(_:)` | 覆盖检查扫描的对象 | 1–2 |
-| `…/ABIRecordWalk/ToolchainSnapshotOverrides.swift` | 新增 | 读取并套用 `<族>.swift-<主>.<次>.txt`，录制时只写差异记录 | 各版本共用一套快照 | 2 |
+| `…/ABIRecordWalk/ABIModelSnapshotStore.swift` · `ABIModelSnapshotStore` | 新增 | 读取基准快照并套用 `<族>.swift-<主>.<次>.txt` 覆盖，录制时在非基准工具链上只写差异记录；对不上时把读到的文本留在 `<族>.swift-<版本>.actual.txt`（实现时并进了快照存储，没有单独的 `ToolchainSnapshotOverrides`） | 各版本共用一套快照 | 1–2、4 |
 | `Tests/MachOSwiftSectionTests/ABIModelSnapshots/ABIModelSnapshotTests.swift` | 新增 | 每个记录族一个参数化 `@Test`：跨读取器相等 + 比快照 | 新的主测试 | 1–2 |
 | `Tests/MachOSwiftSectionTests/ABIModelSnapshots/__Snapshots__/ABIModelSnapshotTests/*.txt` | 新增 | 每个记录族一份文本快照 | 取代 `__Baseline__` | 1–2 |
 | `Tests/MachOSwiftSectionTests/ABIModelSnapshots/FixturePositionSymbolizerTests.swift` | 新增 | 符号化规则的单元测试 | 符号写法本身要可信 | 1 |
@@ -110,7 +110,7 @@
 | `…/Coverage/HandWrittenCoverage.swift` · `HandWrittenCoverage` | 新增 | 手写套件声明 `testedTypeName` 与 `coveredMemberNames` 的协议 | 运行时 metadata 等手写套件仍计入覆盖 | 2 |
 | `…/Coverage/SuiteBehaviorScanner.swift` · `FixtureSuite.swift` | 删除 | 被上面两项取代 | — | 3 |
 | `…/Coverage/PublicMemberScanner.swift`、`MethodKey.swift`、`CoverageAllowlist.swift` | 保留 | 期望集合与白名单原样沿用 | — | — |
-| `Tests/MachOSwiftSectionTests/Fixtures/MachOSwiftSectionCoverageInvariantTests.swift` | 修改 | 注册集合改为 `WalkerCoverageScanner ∪ HandWrittenCoverage`；四种失败改为 missing、extra、手写声明与文件不符 | 新的覆盖来源 | 2 |
+| `Tests/MachOSwiftSectionTests/Fixtures/MachOSwiftSectionCoverageInvariantTests.swift` → `Tests/MachOSwiftSectionTests/ABIModelSnapshots/ABIModelCoverageTests.swift` | 删除 / 新增 | 旧检查删除，新检查的已覆盖集合为 `WalkerCoverageScanner ∪ HandWrittenCoverage`；失败四种：missing、白名单条目已被覆盖（标着「要扩 fixture」的除外）、手写声明的成员已不存在、手写声明的成员文件里没读 | 新的覆盖来源 | 2、3 |
 | `Tests/MachOSwiftSectionTests/Fixtures/CoverageAllowlistEntries.swift` | 修改 | 删去不再存在的 sentinel 条目，只留确实没法测的成员 | 19 个空测试删除后白名单随之收缩 | 3 |
 | `Tests/SwiftSectionTestingSupportTests/Coverage/*` | 修改 | 删 `SuiteBehaviorScannerTests` 与样本，加 `WalkerCoverageScannerTests` | 扫描器换了 | 2–3 |
 | `Tests/MachOSwiftSectionTests/Semantics/RecordLayoutRelationTests.swift` | 新增 | 迁入结构关系断言（捕获、字段、可访问函数、属性 body、函数类型参数、async 函数指针、`MemoryLayout` 等式） | 保留真有语义的检查 | 3 |

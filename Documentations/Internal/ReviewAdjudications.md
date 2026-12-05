@@ -1210,3 +1210,42 @@
 - **既往修复**：无。
 - **代码锚点**：`ObjCMembers.table(for:ownerQualifiedName:in:)` 的第一层；体检报告 [CodebaseAudit20261204](Reviews/CodebaseAudits/CodebaseAudit20261204.md) 第 5 条。
 - **复审条件**：见到一个真实二进制里两个 `To` 符号落在同一地址（例如换了链接器、开了更激进的折叠选项）。
+
+---
+
+## A100 — 覆盖扫描把只以真假值进快照的读取也算作覆盖（2026-12-05 fixture-walk-snapshots 自审第 1 轮，**不修**）
+
+- **裁决**：不修（2026-12-05）。
+- **发现**：`WalkerCoverageScanner` 把 `describe…(_:)` 函数体里在参数上的任何读取都算作覆盖，包括只写出 `true` / `false` 的往返比较与 guard 条件；`ExtensionContext.extendedContextMangledName`、`AnonymousContext.mangledName`、`MetadataProtocol.createInProcess` / `asMetatype` 就只以布尔值进快照（`ContextKindDescribers.swift`、`RuntimeMetadataDescribers.swift`）。
+- **复现 / 是否误报**：属实。
+- **与基线对比**：新引入（旧的 `SuiteBehaviorScanner` 按测试函数体里出现的调用痕迹判定，同样不看值是否被断言）。
+- **为什么不修**：这些成员要么返回同一份数据的另一种形式（前两项的值由描述符那条记录完整打印），要么是只在进程内有意义的工厂；往返比较能抓到它们读错或抛错，把整个值再写一遍只会让快照更大。要求「值必须进快照」需要类型推断，扫描器读源码做不到。
+- **既往修复**：无。
+- **代码锚点**：`Sources/TestSupport/SwiftSectionFixtureSupport/Coverage/WalkerCoverageScanner.swift`；提案 [fixture-walk-snapshots](../Evolutions/draft-fixture-walk-snapshots.md)。
+- **复审条件**：发现某个只以布尔值覆盖的成员读错了值却没被抓到。
+
+---
+
+## A101 — `runtimeMetadata` 快照随宿主 OS 变化，覆盖文件只按编译器版本区分（2026-12-05 fixture-walk-snapshots 自审第 1 轮，**不修**）
+
+- **裁决**：不修（2026-12-05）。
+- **发现**：`runtimeMetadata` 族经 metadata accessor 读宿主进程里的 Swift 运行时，换宿主 OS 大版本时值可能不同，而 `ABIModelSnapshotStore` 的覆盖文件只按 fixture 的编译器版本命名。
+- **复现 / 是否误报**：两台 Mac 都是 macOS 27.2，目前没有出现；属潜在问题。
+- **与基线对比**：新引入（旧体系的运行时 metadata 套件同样依赖宿主运行时，只是样本更少）。
+- **为什么不修**：这一族只写 fixture 决定的值（kind、flags、大小、步长、对齐、字段偏移），宿主相关的指针与 ObjC 运行时改写的字已经剔除；真出现 OS 差异时，AGENTS.md 已写明按工具链覆盖的同样办法记录或把对应值移出快照。为一个还没出现的差异先加按 OS 区分的覆盖维度不划算。
+- **既往修复**：无。
+- **代码锚点**：`Families/ABIRecordWalker+RuntimeMetadata.swift`、`ABIModelSnapshotStore.swift`；AGENTS.md「a snapshot test just went red」第 1 条。
+- **复审条件**：CI 或本机换了宿主 OS 大版本后 `runtimeMetadata()` 变红。
+
+---
+
+## A102 — CI 名单里的 `MultiPayloadEnumTests` 只匹配到 IntegrationTests 里的同名套件（2026-12-05 fixture-walk-snapshots 自审第 1 轮，**不在本分支修**）
+
+- **裁决**：基线上早已存在，不在本分支修（2026-12-05）。
+- **发现**：`.github/workflows/macOS.yml` 的 `--filter` 列着 `MultiPayloadEnumTests`，而带断言的测试目标里没有这个名字的套件，它只匹配到 `Tests/IntegrationTests/` 的手检套件；`ContinuousIntegrationTestFilterTests` 只查「名字存在」，不查「存在于会断言的目标里」。
+- **复现 / 是否误报**：属实（审查者核对，未在 CI 上实跑）。
+- **与基线对比**：`next` 上本来就有，与本分支无关。
+- **为什么不在本分支修**：与 fixture 测试的重构无关；要么从名单里删掉，要么改名指向真正的套件，另起改动处理。
+- **既往修复**：无。
+- **代码锚点**：`.github/workflows/macOS.yml` 的 `--filter`；`Tests/SwiftSectionTestingSupportTests/ContinuousIntegrationTestFilterTests.swift`。
+- **复审条件**：下一次调整 CI 名单时。

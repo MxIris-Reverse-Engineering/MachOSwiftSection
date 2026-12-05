@@ -113,7 +113,7 @@ ObjC class wrapper、canonical specialized metadata、foreign types、value gene
 
 **位置写成符号**：快照里不出现裸的十六进制位置。`FixturePositionSymbolizer` 把一个位置写成包含它的那条记录的符号加偏移（`_$s15SymbolTestsCore7StructsO10StructTestVMn + 0x1c`）；所在段的记录没有自己的符号（`__swift5_capture`、`__swift5_acfuncs`、`__swift5_types` 等）时写成「段名[第几条] + 偏移」，记录起点由遍历器边读边记。旧基线的 195 处红全是位置，改写法以后换编译器、往 fixture 里加类型，都只影响真正变了的记录。值的种类也按旧约定分开：计数、大小用十进制（`.signed` / `.unsigned`），flag 字与原始值用十六进制（`.bits`）；`layout` 经 `Mirror` 读出全部标量字段，相对指针与绝对指针字段跳过——它们指向哪里，由描述函数调模型的解析成员去读。
 
-**工具链覆盖**：基准快照在 CI 的工具链（Xcode 26.6，Swift 6.3）上录。另一个工具链确实编出了不同的元数据时，只为那几条记录写一份 `<族>.swift-<主>.<次>.txt`：比对前按记录标题用它替换基准里的同名记录，正文只有 `  <absent>` 的表示这个工具链上没有这条记录。在非基准工具链上设 `SNAPSHOT_TESTING_RECORD=all`，只会写出与基准不同的记录。实测 Xcode 27.2 与 26.6 编出的 fixture 除位置外完全相同，所以目前没有覆盖文件。
+**工具链覆盖**：基准快照在 CI 的工具链（Xcode 26.6，Swift 6.3）上录。另一个工具链确实编出了不同的元数据时，只为那几条记录写一份 `<族>.swift-<主>.<次>.txt`：比对前按记录标题用它替换基准里的同名记录，正文只有 `  <absent>` 的表示这个工具链上没有这条记录。在非基准工具链上设 `SNAPSHOT_TESTING_RECORD=all`，只会写出与基准不同的记录。2026-12-05 用 Xcode 27.2（Swift 6.4）现编的 fixture，3 个记录族共 35 条记录与基准不同（`nonisolated(nonsending)` 函数类型的新写法、相同代码折叠后同址符号的选择），记在 `.swift-6.4.txt` 里。
 
 **录制**：快照比对是自己实现的（工具链覆盖要按记录替换，swift-snapshot-testing 只能整文件比），但沿用它的变量：`SNAPSHOT_TESTING_RECORD=all` 全部重录，否则只补录缺失的。录完必须人工 review diff，再不带变量跑一遍。
 
@@ -193,7 +193,7 @@ Debug 下扫描本身为什么慢、Tuist workspace 怎么处理，见 [TuistDev
 
 ## 相关文档
 
-- [AGENTS.md](../../AGENTS.md) —— 覆盖体系的现行操作规程（invariants、regen-baselines、环境漂移排查）
+- [AGENTS.md](../../AGENTS.md) —— 覆盖体系的现行操作规程（给 `Models/` 加公开成员的流程、快照录制、快照变红时的排查）
 - [Reviews/2026-05-06-generic-specializer-bug-review.md](Reviews/2026-05-06-generic-specializer-bug-review.md) —— 同期 GenericSpecializer 审查（复现测试纪律的样板）
 - [ProjectEvolutionLog.md](ProjectEvolutionLog.md) §6–§7 —— 这两个工作弧在演进账本里的条目
 - 原始四份 spec 与逐步执行 plan 的完整原文：git 历史中的 `docs/superpowers/`（2026-09-01 移除）
