@@ -77,7 +77,7 @@
 一个改动、四个落地步骤（第 1–3 步合起来是遍历器与快照，第 4 步是现编）：
 
 1. **位置写成符号。** 新增 `FixturePositionSymbolizer`：对 fixture 里的一个位置，先找同段内不在它之后的最近符号，且该符号是包含这个位置的那条记录的符号时，写成 `<symbol> + 0x<delta>`（delta 为 0 时省略）；所在段的记录本身没有符号时，写成 `<section>[<index>] + 0x<delta>`，`index` 是遍历器在那个段里数到的第几条记录；位置为 0 或指针为空写成 `none`。快照里只出现这种写法，不出现裸十六进制位置。
-2. **遍历器取代生成器、基线和挑样本的代码。** 新增 `ABIRecordWalker`：按记录族（类型与上下文描述符、协议、遵循、关联类型、builtin 类型、字段描述符、捕获描述符、多 payload 枚举、可访问函数、运行时 metadata）从 fixture 取出**全部**记录，每个 ABI 模型类型一个 `describe(_:)` 函数，把这个类型的每个公开成员读一遍，结果记成 `ABIRecord`（字段名加值；位置值单独标成 `.position`，抛错记成 `.failure`，不中断遍历）。快照测试 `ABIModelSnapshotTests` 对每个记录族：文件、镜像两种读取器各遍历一次，断言两份 `[ABIRecord]` 逐字段相等；能在进程内读的族再加进程内读取；然后把文件读取器的结果用符号写法渲染成文本，与入库快照比对。运行时 metadata 族只能由镜像读取器经 fixture 类型的 metadata accessor 拿到，单独成一份快照，只写 fixture 决定的值（kind、flags、大小、步长、对齐、字段偏移），不写指向系统库的指针。
+2. **遍历器取代生成器、基线和挑样本的代码。** 新增 `ABIRecordWalker`：按记录族（类型与上下文描述符、协议、遵循、关联类型、builtin 类型、字段描述符、捕获描述符、多 payload 枚举、可访问函数、运行时 metadata）从 fixture 取出**全部**记录，每个 ABI 模型类型一个 `describe(_:)` 函数，把这个类型的每个公开成员读一遍，结果记成 `ABIRecord`（字段名加值；位置值单独标成 `.position`，抛错记成 `.failure`，不中断遍历）。快照测试 `ABIModelSnapshotTests` 对每个记录族：文件、镜像两种读取器各遍历一次，两份结果用符号写法渲染成文本后要求逐字相同，再把文件读取器的文本与入库快照比对（进程内指针形式的读取不在遍历器里，另由 `Semantics/InProcessContextReadingTests` 比对，见决策日志）。运行时 metadata 族只能由镜像读取器经 fixture 类型的 metadata accessor 拿到，单独成一份快照，只写 fixture 决定的值（kind、flags、大小、步长、对齐、字段偏移），不写指向系统库的指针。
 3. **各 Swift 版本共用一套快照。** 基准快照在 CI 的工具链上录。某个工具链确实编出了不同的元数据时，只为不同的那几条记录写一份覆盖文件（`<族>.swift-<主>.<次>.txt`，只含差异记录），比对时先按记录身份用覆盖替换再比；录制模式在非基准工具链上只写差异记录。
 4. **覆盖检查改为扫描遍历器。** 期望集合仍由 `PublicMemberScanner` 给出；「已覆盖」改为两个来源的并集：`WalkerCoverageScanner` 从遍历器源码里每个 `describe(_ value: T…)` 的函数体收集 `value.<成员>` 访问，以及保留下来的手写套件经 `HandWrittenCoverage` 声明的成员（扫描器核对每个声明的成员确实在那个文件里被访问）。白名单与 `SentinelReason` 保留，只用于确实没法测的成员。19 个空测试删除；23 个 flag 解码测试改成普通单元测试（手写常量，不再生成）；16 个运行时 metadata 套件保留，基线字面量就地改成手写常量；前期调研列出的手写语义断言按主题合并成少数几个文件。
 5. **删除旧体系。** 删 170 个生成器、171 个基线文件、`BaselineGenerator`、`BaselineFixturePicker`、`BaselineEmitter`、`baseline-generator` 可执行 target、`regen-baselines` 插件、`SuiteBehaviorScanner`、`FixtureSuite` 协议、`@FixtureSuite` 宏及其 target 与测试，以及被遍历器取代的套件。CI 名单去掉 5 个旧套件，加上快照测试、覆盖检查和新的语义测试。
@@ -165,7 +165,7 @@ AFTER
 + ABIRecordWalker ─▶ describe(_:) per model type ─▶ [ABIRecord] per reader (file, image, in-process)
 +     ├─ #expect(fileRecords == imageRecords [== inProcessRecords])
 +     └─ ABIRecordRenderer + FixturePositionSymbolizer ─▶ text ─▶ __Snapshots__/<family>.txt (+ .swift-X.Y overrides)
-+ Semantics/ 4 topic files (hand-written relations, flag constants, predicates)
++ Semantics/ 5 topic files (hand-written relations, flag constants, predicates, in-process reads)
   16 runtime-metadata suites (hand-written constants, HandWrittenCoverage)
   coverage: PublicMemberScanner  vs  + WalkerCoverageScanner ∪ HandWrittenCoverage + allowlist
 - baseline-generator, regen-baselines, BaselineGenerator, 170 generators, BaselineFixturePicker,
@@ -331,11 +331,12 @@ package enum SymbolTestsFixtureBuild {
 }
 ```
 
-- 缓存键：SHA-256，输入依次是两个源码目录里按相对路径排序的文件路径与内容、下面的参数表、`xcrun swiftc --version` 的输出、`xcrun --show-sdk-version`。
-- 参数（与现在的 Xcode 构建一致）：`-O -whole-module-optimization -enable-library-evolution -swift-version 5 -target arm64-apple-macos26.0 -g -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro`，六个 upcoming feature，`-disable-cmo`；Helper 加 `-emit-module -emit-module-path <modules>/SymbolTestsHelper.swiftmodule`；Core 加 `-I <modules>`、链接 Helper 的二进制；两者都 `-emit-library`、`-Xlinker -install_name -Xlinker @rpath/<P>.framework/Versions/A/<P>`、`-Xlinker -reproducible`，Core 再加 `-Xlinker -rpath -Xlinker @loader_path/Frameworks` 与 `-fobjc-link-runtime`。签名用链接器默认的 ad-hoc 签名。
-- 布局：`<key>/SymbolTestsCore.framework/Versions/{A,Current→A}`、顶层 `SymbolTestsCore → Versions/Current/SymbolTestsCore`、`Versions/A/Frameworks/SymbolTestsHelper.framework/…`；另在 `<key>/SymbolTestsHelper.framework/` 放一份顶层副本，供直接读 Helper 文件的测试用。install name 与今天相同，写死 install name 的两处测试不用改。
-- 并发：进程内一个 `Mutex`；进程间对 `<cache>/<key>.lock` 取 `flock`；编到 `<cache>/<key>.partial-<pid>`，成功后 `rename` 成 `<key>`；拿到锁后先检查 `<key>` 是否已被别的进程编好。
-- 失败：编译器输出存到 `<cache>/<key>.failure.log`；`MachOFileName.SymbolTestsCore` 仍指向（不存在的）产物路径，`FixtureLoadError` 读到失败日志时把它带出来。
+- 缓存键：SHA-256，输入依次是两个源码目录里按相对路径排序的文件路径与内容、编译参数表、构建配方（`recipeVersion`、两个模块名、install name 与 Core 的 rpath 等链接参数）、`xcrun swiftc --version` 的输出、`xcrun --show-sdk-version`。改了构建步骤而编译参数表看不出来时，调高 `recipeVersion`。
+- 编译参数（与原 Xcode 构建一致）：`-O -whole-module-optimization -num-threads 8 -enable-library-evolution -disable-cmo -swift-version 5 -target arm64-apple-macos26.0 -g -enable-bare-slash-regex -enable-experimental-feature DebugDescriptionMacro` 与六个 upcoming feature；源文件按不区分大小写的顺序传入。`-num-threads` 与源文件顺序让产物与 Xcode 的逐符号一致（见决策日志）。Helper 加 `-emit-module -emit-module-path <modules>/SymbolTestsHelper.swiftmodule`；Core 加 `-I <modules>`、链接 Helper 的二进制；两者都 `-emit-library`、`-Xlinker -install_name -Xlinker @rpath/<P>.framework/Versions/A/<P>`、`-Xlinker -reproducible`，Core 再加 `-Xlinker -rpath -Xlinker @loader_path/Frameworks`。签名用链接器默认的 ad-hoc 签名。
+- 布局：`<key>/SymbolTestsCore.framework/Versions/{A,Current→A}`、顶层 `SymbolTestsCore → Versions/Current/SymbolTestsCore`、`Versions/A/Frameworks/SymbolTestsHelper.framework/…`；另在 `<key>/SymbolTestsHelper.framework/` 放一份顶层副本，供直接读 Helper 文件的测试用。install name 与原来相同，写死 install name 的两处测试不用改。`<cache>/latest` 链到最近一次用到的构建，供手动跑 CLI。
+- 并发：每个缓存目录一把进程内锁；进程间对 `<cache>/<key>.lock` 取 `flock`；拿到锁后先看 `<key>` 是否已被别的进程编好，再删掉同键被中断的构建留下的 `<key>.partial-*`，编到 `<key>.partial-<pid>-<uuid>`，成功后整目录改名（同名的不完整目录先删）。
+- 编译器版本：报告 `<key>/compiler-version.txt` 记下的版本；平时就是当前编译器，手放进键目录的另一工具链的构建借此被当作那个工具链（录基准用，见实现说明）。
+- 失败：编译器输出写进 `<cache>/<key>.failure.log`；进程内记住这次失败（`standardProducts`），`MachOFileName.SymbolTestsCore` 指向一个不存在的路径，`FixtureLoadError` 从记住的失败里带出编译器输出。
 - 位置：`SYMBOL_TESTS_FIXTURE_CACHE` 未设置时用 `<package root>/Tests/Projects/SymbolTests/.build/`；不清理旧键（几 MB 一份），由人手动删。
 
 ## 替代方案考量
@@ -457,3 +458,5 @@ AGENTS.md 四处（构建命令块、快照变红的排查、给 `Models/` 加�
 | 2026-12-05 | 快照对不上时留下读到的文本，CI 失败时上传 | 两台 Mac 都已没有 CI 的工具链，本机录制只会写 6.4 的覆盖；不分工具链的变化要进基准，就从 CI 失败时上传的 `abi-model-snapshot-actual-*` 产物取。`<族>.swift-<版本>.actual.txt` 不进 git |
 | 2026-12-05 | 其余第 4 步细节 | `MachOImageName` 不加 `SymbolTestsHelper`：`ExclusiveImageAccess(.SymbolTestsHelper)` 会因文件名与镜像名同名而歧义；`.build/latest` 链到最近一次用到的构建，供手动跑 CLI；公开 README 与 `OpaqueReturnTypeResolution.md` 里手动编 fixture 的说明一并改掉；CI 名单加 `SymbolTestsFixtureBuildTests` |
 | 2026-12-05 | 第 4 步完成，验证结果 | 全量测试（跳过 IntegrationTests）剩下的失败，与 `next` 用 Xcode 27.2 编当前源码的 fixture 跑同一批套件的失败逐个相同（工具链所致，见后续项）；CI 用的 Xcode 26.6 本机没有，基准工具链上的全量要看 CI |
+| 2026-12-05 | 自审三轮 | 每轮换一个新的审查 subagent。第 1 轮 9 条：补回进程内构造协议、遵循与 module 上下文的检查和 `.borrow` 的 kind 解码，覆盖检查加「白名单条目已被覆盖」（删 76 条），快照不许有失败的读取与重复标题，补 `WalkerCoverageScannerTests`，现编器查 `flock`、覆盖不完整的键目录，文档；不修的记为 A100–A102。第 2 轮 7 条：`runtimeMetadata` 只在录制时的 macOS 大版本上比快照（A101 改判已修），缓存键加构建配方，进程内锁按缓存目录，清掉被中断的构建留下的目录，文档。第 3 轮没有必须先改代码的问题：只在基准工具链上改写宿主版本文件，几处文档与注释；「记录末尾之后的位置写成下一条记录」记为 A103。第 3 轮的这几处修改没有再复审 |
+| 2026-12-05 | 实现完成，待用户看过后收尾 | 文档判断：重写了 `FixtureTestingAndContinuousIntegration.md`（实现说明）的相关几节，`AGENTS.md` 四处、README、术语表两个新术语、三处索引、提案 0100 的决策日志一并更新；不另写使用指南（调用方只有本仓库的测试） |

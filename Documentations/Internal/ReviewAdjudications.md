@@ -1230,12 +1230,12 @@
 
 - **裁决**：第 1 轮判不修；第 2 轮审查指出 CI 跑在 `macos-26` 上、快照却录在 macOS 27.2，「两台 Mac 都是 27.2」的理由不成立，改判已修（2026-12-05）：快照旁记下录制时的 macOS 大版本（`runtimeMetadata.host-macos.txt`），宿主大版本不同时只检查两次遍历相同、没有失败的读取、标题唯一，不比快照。
 - **发现**：`runtimeMetadata` 族经 metadata accessor 读宿主进程里的 Swift 运行时，换宿主 OS 大版本时值可能不同，而 `ABIModelSnapshotStore` 的覆盖文件只按 fixture 的编译器版本命名。
-- **复现 / 是否误报**：两台 Mac 都是 macOS 27.2，目前没有出现；属潜在问题。
+- **复现 / 是否误报**：属实——CI 跑在 `macos-26` 上，快照录在 macOS 27.2；第 1 轮误以为录制与比对都在 27.2 上。
 - **与基线对比**：新引入（旧体系的运行时 metadata 套件同样依赖宿主运行时，只是样本更少）。
 - **怎么修的**：这一族只写 fixture 决定的值（kind、flags、大小、步长、对齐、字段偏移），宿主相关的指针与 ObjC 运行时改写的字已经剔除；但运行时算出的值仍可能随 OS 变，而本机录不了 CI 的 OS，所以在别的 macOS 大版本上不比快照，只做不依赖宿主的检查（`ABIModelSnapshotTests.runtimeMetadata()`）。
 - **既往修复**：无。
 - **代码锚点**：`Families/ABIRecordWalker+RuntimeMetadata.swift`、`ABIModelSnapshotStore.swift`；AGENTS.md「a snapshot test just went red」第 1 条。
-- **复审条件**：CI 或本机换了宿主 OS 大版本后 `runtimeMetadata()` 变红。
+- **复审条件**：想在 CI 上也比对 `runtimeMetadata` 快照时（需要在 CI 的 macOS 上录一份），或宿主大版本闸门挡掉了真实的回归。
 
 ---
 
@@ -1249,3 +1249,16 @@
 - **既往修复**：无。
 - **代码锚点**：`.github/workflows/macOS.yml` 的 `--filter`；`Tests/SwiftSectionTestingSupportTests/ContinuousIntegrationTestFilterTests.swift`。
 - **复审条件**：下一次调整 CI 名单时。
+
+---
+
+## A103 — 指向一条记录末尾之后的位置写成下一条记录（2026-12-05 fixture-walk-snapshots 自审第 3 轮，**不修**）
+
+- **裁决**：不修（2026-12-05）。
+- **发现**：`FixturePositionSymbolizer` 只看位置落在哪条记录里；一个空的尾随列表的起点（例如没有 metadata source 的捕获描述符的 `metadataSourceRecordsOffset`）正好在本记录末尾，于是写成紧跟着的下一条记录（`__swift5_capture[N+1]`，段里最后一条时写成下一个段，如 `__swift5_acfuncs`）。
+- **复现 / 是否误报**：属实（`captureDescriptors.txt`）。
+- **与基线对比**：新引入（旧基线写的是裸偏移，更不稳定）。
+- **为什么不修**：符号化只拿到一个偏移，分不出「下一条的开头」与「这一条的末尾之后」；要分清得让描述函数把这类位置写成「本记录 + 尺寸」，逐个改描述函数而收益只是在相邻记录增删时少变几行。术语表已写明这一限制。
+- **既往修复**：无。
+- **代码锚点**：`Sources/TestSupport/SwiftSectionFixtureSupport/ABIRecordWalk/FixturePositionSymbolizer.swift`；`Documentations/Glossary.md`「fixture position」。
+- **复审条件**：这类位置让工具链覆盖文件明显变大，或成为快照噪声的主要来源。

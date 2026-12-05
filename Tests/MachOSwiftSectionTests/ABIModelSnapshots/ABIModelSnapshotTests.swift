@@ -55,7 +55,7 @@ final class ABIModelSnapshotTests: MachOSwiftSectionFixtureTests, @unchecked Sen
         let hostVersionURL = Self.store.directory.appendingPathComponent("runtimeMetadata.host-macos.txt")
         let hostVersion = String(ProcessInfo.processInfo.operatingSystemVersion.majorVersion)
         let recordsEverything = ProcessInfo.processInfo.environment["SNAPSHOT_TESTING_RECORD"] == "all"
-        if recordsEverything {
+        if recordsEverything, ABIModelSnapshotStore.fixtureCompilerVersion == ABIModelSnapshotStore.baseCompilerVersion {
             try hostVersion.write(to: hostVersionURL, atomically: true, encoding: .utf8)
         }
         let recordedHostVersion = try? String(contentsOf: hostVersionURL, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)

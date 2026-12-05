@@ -109,7 +109,7 @@ ObjC class wrapper、canonical specialized metadata、foreign types、value gene
 
 `ABIRecordWalker`（`Sources/TestSupport/SwiftSectionFixtureSupport/ABIRecordWalk/`）按记录族把 fixture 里 ABI 层读得到的**全部**记录读成 `ABIRecord`：每个记录族从 `machO.swift` 的一个全镜像列表出发（上下文描述符、协议、遵循、关联类型、builtin 类型、字段描述符、捕获描述符、多 payload 枚举、可访问函数），只能经符号找到的记录（`…MV` 属性描述符、`…Tu` async 函数指针）单列一族，运行时 metadata 一族经 fixture 类型的 metadata accessor 读镜像。每个 ABI 模型类型一个 `describe…(_:)`，把这个类型的每个公开成员读成一个字段；抛错的成员记成 `<error: …>`，遍历照常往下走，所以「某种读法开始抛错」表现为快照差异，而不是整族中断。
 
-`ABIModelSnapshotTests` 对每个记录族：文件与镜像两种读取器各遍历一次，渲染后要求逐字相同，再与 `Tests/MachOSwiftSectionTests/ABIModelSnapshots/__Snapshots__/ABIModelSnapshotTests/<族>.txt` 比对。运行时 metadata 只能由镜像读取，测试里遍历两次、要求两次相同，挡住会变的值。
+`ABIModelSnapshotTests` 对每个记录族：文件与镜像两种读取器各遍历一次，渲染后要求逐字相同，再与 `Tests/MachOSwiftSectionTests/ABIModelSnapshots/__Snapshots__/ABIModelSnapshotTests/<族>.txt` 比对。运行时 metadata 只能由镜像读取，测试里遍历两次、要求两次相同，挡住会变的值；它读的是宿主进程里的 Swift 运行时，所以只在快照旁 `runtimeMetadata.host-macos.txt` 记下的 macOS 大版本上与快照比对，在别的大版本上（CI 跑的是旧一版）只做稳定、无失败读取、标题唯一这几项检查，而且只在基准工具链上录制时才改写这个版本号。
 
 **位置写成符号**：快照里不出现裸的十六进制位置。`FixturePositionSymbolizer` 把一个位置写成包含它的那条记录的符号加偏移（`_$s15SymbolTestsCore7StructsO10StructTestVMn + 0x1c`）；所在段的记录没有自己的符号（`__swift5_capture`、`__swift5_acfuncs`、`__swift5_types` 等）时写成「段名[第几条] + 偏移」，记录起点由遍历器边读边记。旧基线的 195 处红全是位置，改写法以后换编译器、往 fixture 里加类型，都只影响真正变了的记录。值的种类也按旧约定分开：计数、大小用十进制（`.signed` / `.unsigned`），flag 字与原始值用十六进制（`.bits`）；`layout` 经 `Mirror` 读出全部标量字段，相对指针与绝对指针字段跳过——它们指向哪里，由描述函数调模型的解析成员去读。
 

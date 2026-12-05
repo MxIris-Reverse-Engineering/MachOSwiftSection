@@ -28,7 +28,6 @@
 | SwiftSectionKit | `Sources/Commands/SwiftSectionKit/` | 4,539 | 从未（改动集审过 2026-11-16、2026-11-29、2026-12-04） | — | 0 |
 | swift-section | `Sources/Executables/swift-section/` | 2,555 | 从未（改动集审过 2026-11-16、2026-11-29、2026-12-04） | — | 0 |
 | reader-benchmark | `Sources/Executables/reader-benchmark/` | 286 | 从未（改动集审过 2026-11-16） | — | 0 |
-| baseline-generator | `Sources/Executables/baseline-generator/` | 33 | 从未 | — | — |
 | MachOSwiftSection | `Sources/ABI/MachOSwiftSection/` | 9,004 | 2026-12-04 | `4fe7a596` | 0 |
 | MachOSwiftSectionC | `Sources/ABI/MachOSwiftSectionC/` | 610 | 2026-12-04（随 MachOSwiftSection） | `4fe7a596` | 0 |
 | SwiftSymbols | `Sources/Symbols/SwiftSymbols/` | 2,519 | 从未（改动集审过 2026-11-29；前身 `MachOSymbols` 的改动集审过 2026-11-16） | — | 0 |
@@ -37,9 +36,7 @@
 | SwiftSectionMacros | `Sources/Support/SwiftSectionMacros/` | 452 | 从未（前身 `MachOMacros` 的改动集审过 2026-11-16） | — | 0 |
 | SwiftSectionFixtureSupport | `Sources/TestSupport/SwiftSectionFixtureSupport/` | 16,993 | 从未（改动集只做过结构与冗余审查 2026-11-29、2026-12-04） | — | — |
 | SwiftSectionTestingSupport | `Sources/TestSupport/SwiftSectionTestingSupport/` | 5,676 | 从未（改动集只做过结构与冗余审查 2026-11-16、2026-11-29、2026-12-04） | — | — |
-| SwiftSectionTestingMacros | `Sources/TestSupport/SwiftSectionTestingMacros/` | 185 | 从未（改动集只做过结构与冗余审查 2026-11-29） | — | — |
 | SwiftSectionTestingSupportC | `Sources/TestSupport/SwiftSectionTestingSupportC/` | 18 | 从未（2026-11-29 判为死代码，建议删） | — | — |
-| RegenerateBaselinesPlugin | `Plugins/RegenerateBaselinesPlugin/` | 81 | 从未 | — | — |
 
 **已搬出仓库，不再轮转**（2026-11-16 到 11-29 之间）：`MachOSymbols` 的 C / C++ 一半、`MachODependencies`、`MachOReading`、`MachOResolving`、`MachOPointers`、`MachOCaches`、`MachOBase`、`MachOFoundation`、`ARM64InstructionDecoding`，以及交叉引用的下两层，都去了 MachOKitExtensions（`ObjCCodeReferences` 去了 MachOObjCSection）；`TypeIndexing` 去了 swift-type-indexing。它们的体检归各自的仓库。`MachOSymbols` 的 Swift 一半留下成了 `SwiftSymbols`；`MachOMacros`、`MachOFixtureSupport`、`MachOTestingSupport`、`MachOTestingSupportC` 改名为 `SwiftSection…`。
 
