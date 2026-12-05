@@ -4,7 +4,8 @@ import MachOFoundation
 
 extension ABIRecordWalker {
     /// A context descriptor as the image lists it: what kind it is, its
-    /// parent, and the record of its own kind as a child.
+    /// parent, the members every context descriptor shares, and the record
+    /// of its own kind as a child.
     func describe(_ wrapper: ContextDescriptorWrapper) -> ABIRecord {
         makeRecord("ContextDescriptorWrapper", at: wrapper.contextDescriptor.offset) { record in
             record.value("isType") { wrapper.isType }
@@ -20,14 +21,29 @@ extension ABIRecordWalker {
                 referenceValue(try wrapper.parent(in: context)) { $0.contextDescriptor.offset }
             }
             record.value("hasGenericContext") { try wrapper.genericContext(in: context) != nil }
+            record.value("hasNamedContextDescriptor") { wrapper.namedContextDescriptor != nil }
+            record.value("hasTypeContextDescriptor") { wrapper.typeContextDescriptor != nil }
+            record.child { describeContextDescriptorProtocol(wrapper.contextDescriptor) }
             record.child {
-                guard let typeContextDescriptorWrapper = wrapper.typeContextDescriptorWrapper else { return nil }
-                switch typeContextDescriptorWrapper {
-                case .struct(let descriptor):
-                    return describe(descriptor)
-                default:
-                    return nil
+                if let typeContextDescriptorWrapper = wrapper.typeContextDescriptorWrapper {
+                    return describe(typeContextDescriptorWrapper)
                 }
+                if let protocolDescriptor = wrapper.protocolDescriptor {
+                    return describe(protocolDescriptor)
+                }
+                if let extensionContextDescriptor = wrapper.extensionContextDescriptor {
+                    return describe(extensionContextDescriptor)
+                }
+                if let moduleContextDescriptor = wrapper.moduleContextDescriptor {
+                    return describe(moduleContextDescriptor)
+                }
+                if let anonymousContextDescriptor = wrapper.anonymousContextDescriptor {
+                    return describe(anonymousContextDescriptor)
+                }
+                if let opaqueTypeDescriptor = wrapper.opaqueTypeDescriptor {
+                    return describe(opaqueTypeDescriptor)
+                }
+                return nil
             }
         }
     }
