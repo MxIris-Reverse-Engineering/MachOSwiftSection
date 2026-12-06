@@ -51,3 +51,17 @@ final class DisplayNameSpeller {
         return displayName
     }
 }
+
+extension CodeFunction.Name {
+    /// The name as the annotated text, an unnamed function's context and
+    /// `swift-section functions` print it: a Swift name — a mangled symbol,
+    /// or one rebuilt from metadata — demangled with its module, unless
+    /// `spelling` asks for the mangled form or it does not demangle; an
+    /// Objective-C method as `±[Class selector]`; any other name as the
+    /// symbol table spells it.
+    ///
+    /// Demangling runs on the calling thread.
+    public func displayName(swiftSymbols spelling: SwiftSymbolSpelling = .demangled) -> String {
+        DisplayNameSpeller(spelling: spelling).displayName(of: self)
+    }
+}

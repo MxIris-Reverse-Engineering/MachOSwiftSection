@@ -1009,6 +1009,8 @@ extension Target {
             .target(.SwiftDeclaration),
             .target(.SwiftDeclarationRendering),
             .target(.SwiftIndexing),
+            // `SwiftSymbolSpelling`, which `functions --mangled-names` sets.
+            .target(.CrossReferenceAnalysis),
             .product(.Semantic),
             .product(.OutputTransformer),
             .product(name: "ObjCDeclarationRendering", package: "MachOObjCSection"),
@@ -1367,6 +1369,8 @@ extension Target {
             .target(.SwiftOutputTransformer),
             .target(.SwiftDeclarationRendering),
             .target(.SwiftPrinting),
+            // `SwiftSymbolSpelling`, in the `functions` mapping tests.
+            .target(.CrossReferenceAnalysis),
             // For the `objc` subcommand tests under `ObjC/`.
             .product(name: "ObjCDeclarationRendering", package: "MachOObjCSection"),
             .product(name: "ObjCOutputTransformer", package: "MachOObjCSection"),

@@ -404,7 +404,7 @@ for function in analyzer.functions(inImageAt: imageIndex) where function.name ==
 - `OperandAddress.function` 只在 `.branchTarget`、`.callTarget`、`.materialized` 三种角色、且地址落在某个函数体内时有值；经桩到达的最终目标留在 `symbolication` 里。`DisassembledInstruction` 不公开 `isData`，数据字靠助记符 `.long` 区分。三个模型都有 `public init`，与 `CodeFunction`、`AddressSymbolication` 一致。
 - 符号化复用同一套转换：`symbolication(of:inImageAt:)` 的内部拆出 `symbolication(of:at: AddressPlace)`，反汇编直接用 `MachODisassembly` 算好的落点；槽节名复用 `objectiveCSlotSectionNames`。
 - `UnnamedFunctionContext` 存带名字的 `CodeFunction`，不依赖分析器就能印；每个无名函数都有条目，什么都没找到的是空上下文（摘要印 `no caller found`），有名函数没有条目。计算用一张临时函数表，只留指向无名函数的 `.function` 键（与 `references(to:inImageAt:)` 同一种做法），不建整镜像的引用表，也不让函数表留在分析器里。摘要：恰好一个调用者、没人取地址时 `only called from X`；也有人取地址时去掉 `only`，两部分用 `; ` 连接；多于 3 个只列前 3 个加 `, …`；没有名字的调用者印十六进制地址。显示名规则在内部类型 `DisplayNameSpeller` 里，文本与摘要共用。`disassembly(of:)` 不算上下文（要扫整个镜像），由调用方算好传给 `annotatedText(swiftSymbols:context:)`。
-- `annotatedText` 是同步的。demangle 在调用者的线程上跑；`swift-section` 的请求本来就在 `LargeStackTaskExecution.run` 里，RuntimeViewer 的引擎命令照它现有的交叉引用命令处理。
+- `annotatedText` 是同步的。demangle 在调用者的线程上跑；`FunctionsRequest` / `DisassembleRequest` 把请求体包进 `LargeStackTaskExecution.run`（`ReferencesRequest` 原来并没有包，提案起初写错了），RuntimeViewer 的引擎命令照它现有的交叉引用命令处理。
 
 ### 混合式文本
 
@@ -470,7 +470,7 @@ for function in analyzer.functions(inImageAt: imageIndex) where function.name ==
 0x18a2b3c2b8     44  -        (address taken in -[NSOperation start])
 ```
 
-- 列：地址、字节数、名字来源（`symbol` / `export` / `objc` / `swift` / `-`）、显示名或上下文。上下文只在要印无名函数时才算（要扫一遍整个镜像的引用）。
+- 列：地址、字节数、名字来源（`symbol` / `objc` / `swift` / `-`；门面的 `CodeFunction.Name` 分不出符号表与导出表，都写 `symbol`）、显示名或上下文；列出的镜像多于一个时，地址后加一列镜像文件名。显示名的公开入口是 `CodeFunction.Name.displayName(swiftSymbols:)`。请求的属性：`displayNameSubstring`（`--matching`，区分大小写，匹配实际印出的拼写，无名函数永远不匹配）、`listsOnlyUnnamedFunctions`（`--unnamed-only`）、`swiftSymbolSpelling`（`--mangled-names`）。JSON 顶层是 `query`、`input`、`isTruncated`、`functions`，每个函数是 `image`、`address`、`size`、`name`、`nameSource`、`displayName`、`context`（`summary`、`callers`、`addressTakers`，后两者的元素是 `{address, name}`）。上下文只在要印无名函数时才算（要扫一遍整个镜像的引用）。
 - `--matching` 按显示名做子串匹配；`--unnamed-only` 只列无名函数；`--limit` 截断时在诊断通道写一行 note，与 `refs` 一致。
 - dyld shared cache 输入必须给 `--in-image`，否则报 `imageRequired`（几千个镜像的清单没有意义）；独立文件输入可以不给，列出全部文件。
 
@@ -577,7 +577,7 @@ C1. **检查点：门面在三种读法上都能用** —— 依赖：步骤 4�
    - 依赖：步骤 6
    - 行为：`FunctionsRequestTests.listsAnImageInAddressOrder`；`.unnamedOnlyPrintsContexts`；`.matchingFiltersByDisplayName`；`.cacheInputWithoutImageIsRejected`；`.jsonAddressesAreHexStrings`；`DisassemblyCommandTests.functionsFlagsMapOntoTheRequest`
    - 验收：`swift test --filter SwiftSectionKitTests --skip IntegrationTests` 与 `--filter SwiftSectionCommandTests` 退出码 0；`swift run swift-section functions --uses-system-dyld-shared-cache --in-image Foundation --unnamed-only --limit 20` 输出 20 行，每行带上下文或注明没有调用者
-   - 证据：
+   - 证据（已完成，2026-12-06，Ultra）：`SwiftSectionKitTests` → 退出码 0，`129 tests in 17 suites passed`；`SwiftSectionCommandTests` → 退出码 0，`137 tests in 16 suites passed`（实现者跑）；主会话复跑 `--filter 'FunctionsRequestTests|DisassemblyCommandTests|UnnamedFunctionContextTests'` → 退出码 0（9、4、11 条）。CLI：`QUEUED_BUILD_NO_SLOT=1 queued-build swift run --scratch-path … swift-section functions --uses-system-dyld-shared-cache --in-image Foundation --unnamed-only --limit 20` → 退出码 0，20 行都带上下文（如 `0x180bcf260     76  -        (address taken in ___NSMapTableCallback)`），诊断通道 `2279 functions in 1 of 1 image, the first 20 of 2279 reported`；去掉 `--in-image` → 退出码 64。实现前新测试红（`FunctionsRequestTests` 19 个问题）
 8. **`DisassembleRequest` 与 `swift-section disassemble`** —— `DisassembleRequest.swift`、`FunctionSelector`、`DisassembleCommand.swift`、两处测试
    - 依赖：步骤 5
    - 行为：`DisassembleRequestTests.anAddressInsideAFunctionSelectsIt`；`.aNameSelectsByExactOrDemangledSpelling`；`.anAmbiguousNameListsTheCandidates`；`.severalFunctionsPrintInOrder`；`.jsonCarriesInstructionsAndReferences`；`DisassemblyCommandTests.disassembleFlagsMapOntoTheRequest`
@@ -619,6 +619,7 @@ C2. **检查点：`swift-section` 端到端** —— 依赖：步骤 7、8、9
 
 - **Capstone 丢掉 PAuth_LR 指令的 label 操作数**（第 1 步对拍发现，2026-12-06）：`arm64e.x1` 切片上的 `autiasppc` / `autibsppc` / `retaasppc` / `retabsppc` 带一个指向配对 `pac…sppc` 指令的负偏移，Capstone 一律印成 `#0`，detail 里的 `imm` 也是 0（例：`0xf3a002bf`，otool 印 `autibsppc #-0x54`）。根因在 capstone fork 的 `arch/AArch64/AArch64Disassembler.c` 的 `DecodePCRelLabel16`：LLVM 原版取反后 `addOperand(createImm(ImmVal))`，移植时连同注释掉的符号化调用一起删了。Finder x1 有 35,177 条、ControlCenter x1 24,450 条、Calculator x1 2,932 条。修好后对拍报告里会冒出「Capstone 印绝对地址、otool 印偏移」的差异，要再加一条规整规则。
 - **`symbolicate` 的 `(imported)` 后缀**（步骤 6A 发现）：cache 里按地址认出的数据符号也印成 `___stack_chk_guard (imported)`，不算错，措辞不太贴切。
+- **泛型特化函数的显示名分不开**（第 7 步发现）：`.simplified` 把 Foundation 里几个 specialized 泛型函数都印成 `specialized SetAlgebra.init<A>(_:)`，看不出特化的是哪个类型。
 - **swift-capstone 测试里的尾逗号**：swiftlint 对已有测试报 11 条 `trailing_comma`，与该仓库 `AGENTS.md`「优先写尾逗号」的要求相矛盾，没有动。
 
 ## 决策日志
@@ -647,3 +648,4 @@ C2. **检查点：`swift-section` 端到端** —— 依赖：步骤 7、8、9
 | 2026-12-06 | 第 6 步的细节 | `UnnamedFunctionContext` 改存带名字的 `CodeFunction`（提案原写 `[CodeLocation]`），并提供共用的 `summary(swiftSymbols:)`；`annotatedText` 加可选参数 `context`；计算只留指向无名函数的引用，不建整镜像引用表；DVTFoundation 的测量写成门控测试 `ColdFunctionCallerMeasurementTests`（`CROSS_REFERENCE_COLD_CALLER_INPUT`） |
 | 2026-12-06 | 步骤 6A 的根因与做法 | macOS 27 的 cache 把所有 ObjC 字符串（selector、类名、方法类型、property 属性）收进 libobjc 的 `__OBJC_RO` 段，这个段一个节都没有，核心层只好报另一个段里最近的符号。核心层的最近符号改为不跨节；门面层不给公开的 `AddressSymbolication.Meaning` 加 case（RuntimeViewer 对它穷举 `switch`），只在地址是字符串起点、且长得像 selector（可打印、无空格、最长 1024）时报 `.cString`，其余报 `.data`；「是不是 selector」收在内部的 `liesAmongSelectorStrings`。槽里的数据符号记成 `.importedSymbol(name:)`，与独立文件按名字 bind 的结果一致；`SlotSymbolicationTests` 一条期望随之从 `.unrecognized` 改成 `.importedSymbol` |
 | 2026-12-06 | C1 的验收写成按环境变量开关的测试并提交 | 提案原写「临时脚本、不提交」；写成测试（`CROSS_REFERENCE_DISASSEMBLY_CHECKPOINT=1`）后以后改反汇编或符号化可以复跑，默认不跑，不拖慢全量测试 |
+| 2026-12-06 | 第 7 步的细节 | 显示名的公开入口放在 `CodeFunction.Name.displayName(swiftSymbols:)`；名字来源列只有四种；多镜像时加镜像列；note 每次都写、截断时补一段；`swift-section` 与 `SwiftSectionCommandTests` 新依赖 `CrossReferenceAnalysis`（开了 `MemberImportVisibility`），`Tuist/CommandLine/Project.swift` 同步；更正提案里「请求本来就在 `LargeStackTaskExecution.run` 里」的说法 |

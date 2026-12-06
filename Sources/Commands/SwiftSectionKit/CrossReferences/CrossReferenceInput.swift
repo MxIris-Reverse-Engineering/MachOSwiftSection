@@ -46,6 +46,9 @@ public enum CrossReferenceRequestError: Error, LocalizedError, Sendable, Equatab
     case ambiguousFunction(address: UInt64, imagePaths: [String])
     /// Only a function's callees can be listed.
     case calleesRequireFunction
+    /// A dyld shared cache input naming no image: a list of its thousands
+    /// of images' functions is no answer to anything.
+    case imageRequired
     /// A file or cache that holds no arm64 code.
     case unsupportedArchitecture(path: String)
 
@@ -71,6 +74,8 @@ public enum CrossReferenceRequestError: Error, LocalizedError, Sendable, Equatab
             "Several images hold a function at \(CrossReferenceFormatting.hexadecimal(address)): \(imagePaths.joined(separator: ", "))."
         case .calleesRequireFunction:
             "Only a function's callees can be listed."
+        case .imageRequired:
+            "A dyld shared cache holds thousands of images; name the image to look in."
         case .unsupportedArchitecture(let path):
             "\(path) holds no arm64 code; cross references are read from arm64 code only."
         }

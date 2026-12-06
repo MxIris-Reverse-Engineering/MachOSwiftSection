@@ -152,4 +152,16 @@ struct UnnamedFunctionContextTests {
         #expect(context.summary() == "called from 2 functions: Calculator.Engine.reset(), 0x4abc")
         #expect(context.summary(swiftSymbols: .mangled) == "called from 2 functions: $s10Calculator6EngineC5resetyyF, 0x4abc")
     }
+
+    /// The one public spelling of a name, which `swift-section functions`
+    /// prints: the rule the summary and the annotated text follow.
+    @Test func aNameIsSpelledLikeTheAnnotatedText() {
+        let reset = CodeFunction.Name.symbol("$s10Calculator6EngineC5resetyyF")
+        #expect(reset.displayName() == "Calculator.Engine.reset()")
+        #expect(reset.displayName(swiftSymbols: .mangled) == "$s10Calculator6EngineC5resetyyF")
+        #expect(CodeFunction.Name.swiftMetadata(mangledName: "$s10Calculator6EngineCMa").displayName() == "type metadata accessor for Calculator.Engine")
+        #expect(CodeFunction.Name.objectiveCMethod(className: "NSCache", selector: "initWithName:", isClassMethod: false).displayName() == "-[NSCache initWithName:]")
+        #expect(CodeFunction.Name.symbol("_CFCacheCreate").displayName() == "_CFCacheCreate")
+        #expect(CodeFunction.Name.symbol("_$sNotAMangling").displayName() == "_$sNotAMangling")
+    }
 }

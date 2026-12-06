@@ -18,6 +18,7 @@ let commandLineDependencies: [TargetDependency] = [
     .external(name: "SwiftDeclaration"),
     .external(name: "SwiftDeclarationRendering"),
     .external(name: "SwiftIndexing"),
+    .external(name: "CrossReferenceAnalysis"),
     .external(name: "Semantic"),
     .external(name: "OutputTransformer"),
     .external(name: "ObjCDeclarationRendering"),

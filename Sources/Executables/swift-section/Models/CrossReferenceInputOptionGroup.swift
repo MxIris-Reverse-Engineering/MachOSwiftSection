@@ -2,7 +2,7 @@ import ArgumentParser
 import Foundation
 import SwiftSectionKit
 
-/// The input of `refs` and `symbolicate`: a whole dyld shared cache, or a set
+/// The input of `refs`, `symbolicate` and `functions`: a whole dyld shared cache, or a set
 /// of files read together. Unlike the other subcommands' option groups it
 /// names no single image — the cache is read whole — so the cache path is the
 /// option's own value.
