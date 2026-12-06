@@ -124,6 +124,30 @@ struct AnnotatedDisassemblyTextTests {
         """)
     }
 
+    /// Given its context, an unnamed function's header says who calls it;
+    /// a named function's header ignores a context.
+    @Test func anUnnamedFunctionsHeaderCarriesItsContext() {
+        let unnamed = Self.function(at: 0x1000, size: 4, name: nil)
+        let caller = Self.function(at: 0x3000, size: 8, name: .objectiveCMethod(className: "NSCache", selector: "initWithName:", isClassMethod: false))
+        let context = UnnamedFunctionContext(callers: [caller], addressTakers: [])
+        let instructions = [Self.instruction(0x1000, "ret")]
+        #expect(FunctionDisassembly(function: unnamed, imagePath: Self.imagePath, instructions: instructions).annotatedText(context: context) == """
+        0x1000  Foundation  4 bytes  (no name; only called from -[NSCache initWithName:])
+        0x1000  ret
+
+        """)
+        #expect(FunctionDisassembly(function: unnamed, imagePath: Self.imagePath, instructions: instructions).annotatedText(context: UnnamedFunctionContext(callers: [], addressTakers: [])) == """
+        0x1000  Foundation  4 bytes  (no name; no caller found)
+        0x1000  ret
+
+        """)
+        #expect(FunctionDisassembly(function: Self.callee, imagePath: Self.imagePath, instructions: [Self.instruction(0x2000, "ret")]).annotatedText(context: context) == """
+        _callee  Foundation  0x2000  64 bytes  (symbol)
+        0x2000  ret
+
+        """)
+    }
+
     /// A call through a stub, a stub island or a cache's shared stub prints
     /// where the chain ends: the function, the imported name as imported, a
     /// selector stub as the `objc_msgSend$` stub the linker names it. A

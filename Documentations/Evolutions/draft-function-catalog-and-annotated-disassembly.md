@@ -151,6 +151,7 @@
 | `Tests/CrossReferenceAnalysisTests/DisassemblyScanAgreementTests.swift` | 新增 | 抽样函数：每条引用落在一条解码出的指令上；直接调用的目标两边相同 | 两个解码器的对拍（愿景第 2 条） | 4 |
 | `Tests/CrossReferenceAnalysisTests/AnnotatedDisassemblyTextTests.swift` | 新增 | 文本形状：调用目标换名、本函数内偏移、注释内容、`--mangled-names` | 验收 | 5 |
 | `Tests/CrossReferenceAnalysisTests/UnnamedFunctionContextTests.swift` | 新增 | 剥了符号的 fixture：只有一个调用者的静态函数、被取地址的回调与 block | 验收 | 6 |
+| `MachOKitExtensions:Sources/Analysis/MachOCodeReferences/Symbolication/`、本库 `Sources/Analysis/CrossReferenceAnalysis/CrossReferenceAnalyzer+Symbolication.swift`（视调查结果） | 修改 | cache 改写过的 selector 字符串认成 selector；最近符号不跨节；槽里的数据符号带名字 | 第 5 步发现这三处注释会误导读者；它们也是 `symbolicate` 的基线问题 | 6A |
 | `Sources/Commands/SwiftSectionKit/CrossReferences/FunctionsRequest.swift` · `FunctionsRequest`、`FunctionsResult` | 新增 | 列函数、过滤、上下文、文本与 JSON | 子命令的逻辑放在请求里（本库约定） | 7 |
 | `Sources/Commands/SwiftSectionKit/CrossReferences/DisassembleRequest.swift` · `DisassembleRequest`、`DisassembleResult`、`FunctionSelector` | 新增 | 按地址或名字找函数，反汇编，文本与 JSON | 同上 | 8 |
 | `Sources/Commands/SwiftSectionKit/CrossReferences/CrossReferenceFormatting.swift` | 修改 | 函数名的显示（demangle）与新 JSON 形状的共用部分 | 复用现有 JSON 约定 | 7、8 |
@@ -359,14 +360,20 @@ public enum SwiftSymbolSpelling: Sendable, Hashable {
 }
 
 extension FunctionDisassembly {
-    public func annotatedText(swiftSymbols: SwiftSymbolSpelling = .demangled) -> String
+    /// An unnamed function's header carries `context`'s summary: `(no name; only called from …)`.
+    public func annotatedText(swiftSymbols: SwiftSymbolSpelling = .demangled, context: UnnamedFunctionContext? = nil) -> String
 }
 
 public struct UnnamedFunctionContext: Sendable, Hashable {
-    /// The functions that call or tail-call it, by start, in address order.
-    public let callers: [CodeLocation]
-    /// The functions that build its address, by start, in address order.
-    public let addressTakers: [CodeLocation]
+    /// The functions that call or tail-call it, named, in address order.
+    public let callers: [CodeFunction]
+    /// The functions that build its address, named, in address order.
+    public let addressTakers: [CodeFunction]
+
+    /// `only called from -[NSCache initWithName:]`, `address taken in -[NSOperation start]`,
+    /// `called from 3 functions: A, B, C`, `no caller found` — the phrase the function
+    /// list, a disassembly's header and RuntimeViewer print.
+    public func summary(swiftSymbols: SwiftSymbolSpelling = .demangled) -> String
 }
 
 extension CrossReferenceAnalyzer {
@@ -396,6 +403,7 @@ for function in analyzer.functions(inImageAt: imageIndex) where function.name ==
 - `disassembly(of:)` 抛 `CrossReferenceAnalyzer.DisassemblyError`，照 `FileAnalysisError` 的写法：可扩展的 `Code` 结构体（`noFunctionStart`、`unreadableInstructions`、`decoderUnavailable`），带出错的函数与描述。只在函数不是函数表里的起点、或读不到它的字节时抛；Capstone 解不出的字不抛错，印 `.long`。
 - `OperandAddress.function` 只在 `.branchTarget`、`.callTarget`、`.materialized` 三种角色、且地址落在某个函数体内时有值；经桩到达的最终目标留在 `symbolication` 里。`DisassembledInstruction` 不公开 `isData`，数据字靠助记符 `.long` 区分。三个模型都有 `public init`，与 `CodeFunction`、`AddressSymbolication` 一致。
 - 符号化复用同一套转换：`symbolication(of:inImageAt:)` 的内部拆出 `symbolication(of:at: AddressPlace)`，反汇编直接用 `MachODisassembly` 算好的落点；槽节名复用 `objectiveCSlotSectionNames`。
+- `UnnamedFunctionContext` 存带名字的 `CodeFunction`，不依赖分析器就能印；每个无名函数都有条目，什么都没找到的是空上下文（摘要印 `no caller found`），有名函数没有条目。计算用一张临时函数表，只留指向无名函数的 `.function` 键（与 `references(to:inImageAt:)` 同一种做法），不建整镜像的引用表，也不让函数表留在分析器里。摘要：恰好一个调用者、没人取地址时 `only called from X`；也有人取地址时去掉 `only`，两部分用 `; ` 连接；多于 3 个只列前 3 个加 `, …`；没有名字的调用者印十六进制地址。显示名规则在内部类型 `DisplayNameSpeller` 里，文本与摘要共用。`disassembly(of:)` 不算上下文（要扫整个镜像），由调用方算好传给 `annotatedText(swiftSymbols:context:)`。
 - `annotatedText` 是同步的。demangle 在调用者的线程上跑；`swift-section` 的请求本来就在 `LargeStackTaskExecution.run` 里，RuntimeViewer 的引擎命令照它现有的交叉引用命令处理。
 
 ### 混合式文本
@@ -554,9 +562,15 @@ for function in analyzer.functions(inImageAt: imageIndex) where function.name ==
    - 依赖：步骤 4
    - 行为：`UnnamedFunctionContextTests.aStaticFunctionWithOneCallerNamesIt`（剥了符号的 C fixture，`-O`、`noinline`）；`.aCallbackNamesTheFunctionTakingItsAddress`；`.aStackBlockInvokeNamesTheFunctionBuildingTheBlock`；`.namedFunctionsAreLeftOut`
    - 验收：同上命令退出码 0；对 Xcode 的 `DVTFoundation` 先剥符号再查，`.cold` 函数里「唯一调用者等于名字前缀」的比例与小实验的 94% 相差不超过 2 个百分点
+   - 证据（已完成，2026-12-06，Ultra，主会话复跑）：`--filter 'UnnamedFunctionContextTests|AnnotatedDisassemblyTextTests|DisassemblyTests'` → 退出码 0，`Test run with 24 tests in 3 suites passed`；`CROSS_REFERENCE_COLD_CALLER_INPUT=…/DVTFoundation … --filter ColdFunctionCallerMeasurementTests` → 退出码 0，`DVTFoundation: 2656 of 2807 .cold functions (94.6%) have exactly one caller, the function their name was split from; 13062 unnamed functions in the stripped copy`（剥符号用 `CompiledFixtureCopies.strippedCopy`，即 `strip -x`）；全目标 `--filter CrossReferenceAnalysisTests` → 退出码 0，`Test run with 170 tests in 41 suites passed after 786.781 seconds`（实现者跑）。实现前新测试全红（21 条里 16 个问题）
+
+6A. **cache 里 selector 字符串与数据槽的符号化**（2026-12-06 插入）—— 改动地图「6A」行
+   - 依赖：步骤 5
+   - 行为：`SymbolicationTests.aSelectorStringACacheLoadWasRewrittenIntoIsASelector`（本机 cache：Foundation `-[NSOperation start]` 里给 `_NSMethodExceptionProem` 传 `_cmd` 的那条 `add x1` 的地址，符号化成 selector 字符串，不再是远处符号加大偏移）；`.aNearestSymbolOutsideTheAddressesSectionIsNotUsed`（最近的符号与地址不在同一个节时，不报 `symbol+offset`）；`.aSlotHoldingADataSymbolNamesIt`（GOT 槽里是 `___stack_chk_guard` 这类数据符号时，槽的目标带上名字）；`AnnotatedDisassemblyTextTests` 对这三种情况的期望
+   - 验收：相关套件退出码 0；在本机 cache 上反汇编 `-[NSOperation start]`，`_cmd` 那一行注释是 `selector "start"`、读 `___stack_chk_guard` 槽的一行注释是 `slot -> ___stack_chk_guard`
    - 证据：
 
-C1. **检查点：门面在三种读法上都能用** —— 依赖：步骤 4、5、6
+C1. **检查点：门面在三种读法上都能用** —— 依赖：步骤 4、5、6、6A
    - 验收：一个临时可执行脚本（不提交）分别用进程内、归档 cache 文件（`/Volumes/DyldSharedCaches/macOS/27.2`）、独立文件（ControlCenter）各反汇编 20 个函数 → 每个函数里，`refs --callees` 报出的每个调用目标都在注释或替换后的名字里出现（100%）；三种读法对同一 cache 镜像的同一函数，文本逐字相同
    - 证据：
 7. **`FunctionsRequest` 与 `swift-section functions`** —— `FunctionsRequest.swift`、`CrossReferenceFormatting.swift`、`CrossReferenceRequestError`、`FunctionsCommand.swift`、`SwiftSectionCommand.swift`、两处测试
@@ -629,3 +643,4 @@ C2. **检查点：`swift-section` 端到端** —— 依赖：步骤 7、8、9
 | 2026-12-06 | 第 5 步的细节 | `FunctionDisassembly` 加两个公开字段 `referencedFunctions`、`referencedSwiftTypeKeys`（init 默认空），让纯函数的 `annotatedText` 印得出桩、槽、引用后面的函数名与 Swift 类型名；选择子桩印 `_objc_msgSend$<selector>`；头一行的名字来源不分符号表与导出表 |
 | 2026-12-06 | Swift 显示名带模块名 | 第 5 步交回后主会话追加：用户认可的预览与提案示例都带模块（`Calculator.Engine.reset()`），跨框架时能区分同名类型；`.simplified` 本身不带模块名，加 `.displayModuleNames`、减 `.displayStdlibModule` |
 | 2026-12-06 | 加一步修 cache 里 selector 字符串的符号化 | 第 5 步实现者发现：本机 cache 里 selref 载入被改写成取 selector 字符串的地址，符号化没认出它是字符串，注成「很远的符号加巨大偏移」（Foundation `-[NSOperation start]` 里 `add x1, x8, #0x7d0 ; __ZL14protoPrototype.2+0x62e2280`）；GOT 槽里是数据符号时印成 `slot -> 0x…`。注解汇编的主要用途就是读 cache，这两处直接误导读者，在第 6 步之后插入步骤 6A 修 |
+| 2026-12-06 | 第 6 步的细节 | `UnnamedFunctionContext` 改存带名字的 `CodeFunction`（提案原写 `[CodeLocation]`），并提供共用的 `summary(swiftSymbols:)`；`annotatedText` 加可选参数 `context`；计算只留指向无名函数的引用，不建整镜像引用表；DVTFoundation 的测量写成门控测试 `ColdFunctionCallerMeasurementTests`（`CROSS_REFERENCE_COLD_CALLER_INPUT`） |

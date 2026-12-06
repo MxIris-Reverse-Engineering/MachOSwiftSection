@@ -1,5 +1,4 @@
 import Foundation
-import Demangling
 @_spi(Internals) import MachOCodeReferences
 @_spi(Internals) import ObjCCodeReferences
 
@@ -30,9 +29,16 @@ extension FunctionDisassembly {
     /// where the operand text ends with its immediate; otherwise the text is
     /// left as Capstone printed it and the name goes into the comment.
     ///
+    /// The header of a function nothing names says so; given `context` —
+    /// what ``CrossReferenceAnalyzer/unnamedFunctionContexts(inImageAt:)``
+    /// found for it — it also says who calls it and where its address is
+    /// taken, as ``UnnamedFunctionContext/summary(swiftSymbols:)`` spells it.
+    /// Finding that takes a scan of the whole image, so the disassembly does
+    /// not carry it.
+    ///
     /// Demangling runs on the calling thread.
-    public func annotatedText(swiftSymbols spelling: SwiftSymbolSpelling = .demangled) -> String {
-        let renderer = AnnotatedDisassemblyRenderer(disassembly: self, spelling: spelling)
+    public func annotatedText(swiftSymbols spelling: SwiftSymbolSpelling = .demangled, context: UnnamedFunctionContext? = nil) -> String {
+        let renderer = AnnotatedDisassemblyRenderer(disassembly: self, spelling: spelling, context: context)
         return renderer.text()
     }
 }
@@ -47,21 +53,16 @@ private final class AnnotatedDisassemblyRenderer {
     /// How many characters of a string a comment quotes before cutting it.
     private static let maximumQuotedCharacterCount = 80
 
-    /// `DemangleOptions.simplified` with module names: a call into
-    /// another framework names the framework, and two frameworks' types of
-    /// one name read apart. The standard library's names go without
-    /// `Swift.`: `.simplified` keeps `.displayStdlibModule` from the default
-    /// options, which shows nothing until module names are shown, and then
-    /// would spell `Swift.Int`.
-    private static let demangleOptions = DemangleOptions.simplified.union(.displayModuleNames).subtracting(.displayStdlibModule)
-
     private let disassembly: FunctionDisassembly
     private let spelling: SwiftSymbolSpelling
-    private var displayNamesBySymbol: [String: String] = [:]
+    private let context: UnnamedFunctionContext?
+    private let speller: DisplayNameSpeller
 
-    init(disassembly: FunctionDisassembly, spelling: SwiftSymbolSpelling) {
+    init(disassembly: FunctionDisassembly, spelling: SwiftSymbolSpelling, context: UnnamedFunctionContext?) {
         self.disassembly = disassembly
         self.spelling = spelling
+        self.context = context
+        self.speller = DisplayNameSpeller(spelling: spelling)
     }
 
     func text() -> String {
@@ -80,7 +81,8 @@ private final class AnnotatedDisassemblyRenderer {
         let start = Self.hexadecimal(function.location.address)
         let size = "\(function.size) bytes"
         guard let name = function.name else {
-            return "\(start)  \(imageName)  \(size)  (no name)"
+            let summary = context.map { "; " + $0.summary(spelledBy: speller) } ?? ""
+            return "\(start)  \(imageName)  \(size)  (no name\(summary))"
         }
         let source = switch name {
         case .symbol: "symbol"
@@ -337,22 +339,11 @@ private final class AnnotatedDisassemblyRenderer {
     // MARK: - Names
 
     private func displayName(of name: CodeFunction.Name) -> String {
-        switch name {
-        case .symbol(let symbol): displaySymbolName(symbol)
-        case .objectiveCMethod: name.spelling
-        case .swiftMetadata(let mangledName): displaySymbolName(mangledName)
-        }
+        speller.displayName(of: name)
     }
 
-    /// A symbol as the text spells it: a Swift name demangled — unless the
-    /// mangled spelling was asked for, or it does not demangle — and any
-    /// other name as it is.
     private func displaySymbolName(_ symbol: String) -> String {
-        guard spelling == .demangled, symbol.hasPrefix("$s") || symbol.hasPrefix("_$s") else { return symbol }
-        if let displayName = displayNamesBySymbol[symbol] { return displayName }
-        let displayName = (try? demangleAsNodeTransient(symbol))?.print(using: Self.demangleOptions) ?? symbol
-        displayNamesBySymbol[symbol] = displayName
-        return displayName
+        speller.displayName(ofSymbol: symbol)
     }
 
     /// The types a Swift type target names, demangled or as their nominal
