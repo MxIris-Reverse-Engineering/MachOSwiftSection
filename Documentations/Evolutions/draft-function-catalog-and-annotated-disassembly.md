@@ -7,7 +7,7 @@
 - **所属愿景**: [不依赖 IDA 的逆向](../Visions/ReverseEngineeringWithoutIDA.md)（第 2 阶段）
 - **关联提案**: [0097-offline-cross-references-and-symbolication](0097-offline-cross-references-and-symbolication.md)（离线交叉引用与符号化，本提案的地基）、[0098 move-cross-reference-layers](0098-move-cross-reference-layers.md)（核心层与 ObjC 层的归属）、[0113-cross-reference-recall-gaps](0113-cross-reference-recall-gaps.md)（召回补漏，取函数地址记成引用）、[0116-witness-implementation-references](0116-witness-implementation-references.md)（另一个按函数读引用的使用方）
 - **实现分支 / PR**: `feature/function-catalog-and-annotated-disassembly`（本库、MachOKitExtensions、swift-capstone、RuntimeViewer 同名分支；worktree 分别是各仓库 `.worktrees/<仓库名>-FunctionCatalogAndAnnotatedDisassembly`）
-- **配套文档**: 待定 —— 落地时登记实现说明 / 使用指南的链接
+- **配套文档**: 实现说明——本库 [Modules/CrossReferenceAnalysis.md](../Internal/Modules/CrossReferenceAnalysis.md)（反汇编与无名函数上下文一节）、MachOKitExtensions 的 `Documentations/Internal/MachODisassembly.md`、swift-capstone 的 `Documentations/Internal/OtoolAgreement.md`；使用指南——agent 插件的 `AgentPlugins/swift-section/skills/swift-section-cli/references/disassembly.md`
 - **网页版**: 同目录同名的 `.html`
 
 ## 摘要
@@ -101,8 +101,8 @@
 2. **MachOKitExtensions：新模块 `MachODisassembly`。** 依赖 `MachOCodeReferences` 和 swift-capstone。`FunctionDisassembler` 用 Capstone 解码一个函数的字节，`LC_DATA_IN_CODE` 范围里的字印成 `.long`；再用 `RegisterFile` 走一遍同样的指令，给每条指令算出它的**地址操作数**——分支或调用的目标、`adrp` 配 `add` / `ldr` / `ldrsw` 补全的地址、字面量 `ldr` 的地址、从槽里读值时槽的地址——并问 `CodeImageSet.place(ofUnslid:)` 这个地址是什么。不认识任何语言：不拼 `objc_` / `swift_` 的名字，与核心层同受 `SourceScanTests` 约束。接口是 `@_spi(Internals) public`，与 `MachOCodeReferences` 一致。
 3. **本库 `CrossReferenceAnalysis`：公开的门面。**
    - `disassembly(of: CodeFunction) throws -> FunctionDisassembly`：拿 `MachODisassembly` 的结果，按指令地址贴上 `references(madeBy:)` 的引用（消息发送、selector、ObjC 类、Swift 类型、ivar），地址操作数换成 `AddressSymbolication`，目标函数用四源命名链起名。
-   - `FunctionDisassembly.annotatedText(swiftSymbols:)`：按混合式印成文本，Swift 名默认 demangle（`.simplified`）。文本渲染放在门面而不是 SwiftSectionKit，是为了让 `swift-section` 和 RuntimeViewer 印出同一种文本。
-   - `unnamedFunctionContexts(inImageAt:)`：从整镜像的引用表里，给每个无名函数找出调用它的函数和取它地址的函数。无名函数不会被导出，调用者只可能在同一个镜像里，扫一个镜像就够。
+   - `FunctionDisassembly.annotatedText(swiftSymbols:)`：按混合式印成文本，Swift 名默认 demangle（带模块名、标准库省掉 `Swift.`，见详细设计「显示名」）。文本渲染放在门面而不是 SwiftSectionKit，是为了让 `swift-section` 和 RuntimeViewer 印出同一种文本。
+   - `unnamedFunctionContexts(inImageAt:)`：扫描本镜像（用一张临时函数表、只留指向无名函数的引用，不建整镜像引用表），给每个无名函数找出调用它的函数和取它地址的函数，不含它自己。无名函数不会被导出，调用者只可能在同一个镜像里，扫一个镜像就够。
 4. **本库 SwiftSectionKit 与 `swift-section`：两个子命令。**
    - `swift-section functions <输入> --in-image <镜像> [--matching <文本>] [--unnamed-only] [--limit N] [--mangled-names] [--json]`
    - `swift-section disassemble <输入> (--function <地址> | --name <名字>)… [--in-image <镜像>] [--mangled-names] [--json]`
@@ -136,7 +136,7 @@
 | `capstone`（MxIris fork）`arch/AArch64/*` | 修改（视对拍结果） | 只修影响地址操作数的解码错误，每处带上游风格的 MC 测试 | 地址操作数错了，注解就全错 | 1 |
 | `MachOKitExtensions:Package.swift` | 修改 | 新增依赖 swift-capstone（本地兄弟目录 / 远端 `from: "7.0.0"`，只开 `AARCH64` trait）；新增 product 与 target `MachODisassembly`、测试 target `MachODisassemblyTests` | 愿景第 6 条：不依赖 Swift 元数据的新代码直接进 MachOKitExtensions | 2 |
 | `MachOKitExtensions:Sources/Analysis/MachODisassembly/FunctionDisassembler.swift` · `FunctionDisassembler` | 新增 | `@_spi(Internals) public struct`：从 `ImageFunctionTable.instructionPointer(at:count:)` 取字，用 `Disassembler<AArch64>(mode: .appleProprietary, skipData: true)` 解码；data-in-code 与解不出的字印成 `.long` | 解码只此一处 | 2 |
-| `MachOKitExtensions:Sources/Analysis/MachODisassembly/DecodedInstruction.swift` · `DecodedInstruction`、`OperandAddress` | 新增 | 一条指令：地址、原始字、助记符、操作数原文、是否数据；`OperandAddress`：地址、角色（`.branchTarget` / `.callTarget` / `.materialized` / `.load` / `.literalLoad`）、`AddressPlace` | 与语言无关的结果值 | 2、3 |
+| `MachOKitExtensions:Sources/Analysis/MachODisassembly/DecodedInstruction.swift` · `DecodedInstruction`、`OperandAddress` | 新增 | 一条指令：地址、原始字、助记符、操作数原文、是否数据；`OperandAddress`：地址、角色（`.branchTarget` / `.callTarget` / `.materialized` / `.load` / `.store` / `.literalLoad`）、`AddressPlace` | 与语言无关的结果值 | 2、3 |
 | `MachOKitExtensions:Sources/Analysis/MachODisassembly/OperandAddressTracking.swift` · `OperandAddressTracking` | 新增 | 用 `RegisterFile` 按扫描器的同一套规则走一遍：`adrp` 记页，`add` / `ldr` / `ldrsw` / `ldp` 补全地址，字面量 `ldr`、`adr`、分支目标直接取；调用后作废调用者保存的寄存器 | `adrp` + `add` 的配对要寄存器追踪；与扫描器同规则，两边结果才对得上 | 3 |
 | `MachOKitExtensions:Sources/Analysis/MachOCodeReferences/Scanning/RegisterFile.swift` | 可能修改 | 追踪需要、但目前不是 `@_spi(Internals)` 的成员改成 SPI | 跨模块使用 | 3 |
 | `MachOKitExtensions:Tests/MachODisassemblyTests/*` | 新增 | 编译期 fixture（C 与汇编，都带符号；剥符号的情形由本库 `UnnamedFunctionContextTests` 覆盖）上的解码与地址操作数测试；本机 cache 门控的用例 | 每步的验收 | 2、3 |
@@ -146,16 +146,16 @@
 | `Sources/Analysis/CrossReferenceAnalysis/Disassembly/FunctionDisassembly.swift` · `FunctionDisassembly`、`DisassembledInstruction`、`OperandAddress` | 新增 | 公开的结果模型：一条指令带操作数原文、地址操作数及其 `AddressSymbolication`、本条指令上的 `CodeReference` | 门面的公开面 | 4 |
 | `Sources/Analysis/CrossReferenceAnalysis/CrossReferenceAnalyzer+Disassembly.swift` · `disassembly(of:)` | 新增 | 调 `FunctionDisassembler`，贴引用，起名 | 入口 | 4 |
 | `Sources/Analysis/CrossReferenceAnalysis/Disassembly/AnnotatedDisassemblyText.swift` · `annotatedText(swiftSymbols:)`、`SwiftSymbolSpelling` | 新增 | 混合式文本渲染与名字的显示规则（Swift 名 demangle） | `swift-section` 与 RuntimeViewer 共用一种文本 | 5 |
-| `Sources/Analysis/CrossReferenceAnalysis/CrossReferenceAnalyzer+FunctionContexts.swift` · `UnnamedFunctionContext`、`unnamedFunctionContexts(inImageAt:)` | 新增 | 从 `referenceTable(ofImageAt:)` 收集每个无名函数的调用者与取地址者 | 函数清单里无名函数的上下文 | 6 |
+| `Sources/Analysis/CrossReferenceAnalysis/CrossReferenceAnalyzer+FunctionContexts.swift` · `UnnamedFunctionContext`、`unnamedFunctionContexts(inImageAt:)` | 新增 | 用一张临时函数表扫描本镜像、只留指向无名函数的 `.function` 引用，收集每个无名函数的调用者与取地址者（不建整镜像引用表） | 函数清单里无名函数的上下文 | 6 |
 | `Tests/CrossReferenceAnalysisTests/DisassemblyTests.swift` | 新增 | 编译 fixture 上的门面行为 | 验收 | 4 |
 | `Tests/CrossReferenceAnalysisTests/DisassemblyScanAgreementTests.swift` | 新增 | 抽样函数：每条引用落在一条解码出的指令上；直接调用的目标两边相同 | 两个解码器的对拍（愿景第 2 条） | 4 |
 | `Tests/CrossReferenceAnalysisTests/AnnotatedDisassemblyTextTests.swift` | 新增 | 文本形状：调用目标换名、本函数内偏移、注释内容、`--mangled-names` | 验收 | 5 |
 | `Tests/CrossReferenceAnalysisTests/UnnamedFunctionContextTests.swift` | 新增 | 剥了符号的 fixture：只有一个调用者的静态函数、被取地址的回调与 block | 验收 | 6 |
-| `MachOKitExtensions:Sources/Analysis/MachOCodeReferences/Symbolication/AddressPlace.swift`（`nearestSymbol(toUnslid:inImageAt:)`、新 SPI `symbol(atRuntimeAddress:)`）；本库 `CrossReferenceAnalyzer+Symbolication.swift`、`Symbolication/AddressSymbolication.swift`、`Disassembly/AnnotatedDisassemblyText.swift`、`Documentations/Internal/Modules/CrossReferenceAnalysis.md` | 修改 | 最近符号只取地址所在节里的、地址不在任何节里时不给；libobjc `__OBJC_RO` 里像 selector 的字符串起点报 `.cString`，渲染注 `selector`；槽里的数据符号记成 `.importedSymbol(name:)` | 第 5 步发现这三处注释会误导读者；它们也是 `symbolicate` 的基线问题 | 6A |
+| `MachOKitExtensions:Sources/Analysis/MachOCodeReferences/Symbolication/AddressPlace.swift`（`nearestSymbol(toUnslid:inImageAt:)`、新 SPI `symbol(atRuntimeAddress:)`）；本库 `CrossReferenceAnalyzer+Symbolication.swift`、`Symbolication/AddressSymbolication.swift`、`Disassembly/AnnotatedDisassemblyText.swift`、`Documentations/Internal/Modules/CrossReferenceAnalysis.md` | 修改 | 最近符号只取地址所在节里的（符号表条目按 `n_sect` 判断所属的节），地址不在任何节里时只认正好从这里开始的符号（`__mh_execute_header`，自审第 3 轮补）；libobjc `__OBJC_RO` 里像 selector 的字符串起点报 `.cString`，渲染注 `selector`；槽里的数据符号记成 `.importedSymbol(name:)` | 第 5 步发现这三处注释会误导读者；它们也是 `symbolicate` 的基线问题 | 6A |
 | `Sources/Commands/SwiftSectionKit/CrossReferences/FunctionsRequest.swift` · `FunctionsRequest`、`FunctionsResult` | 新增 | 列函数、过滤、上下文、文本与 JSON | 子命令的逻辑放在请求里（本库约定） | 7 |
 | `Sources/Commands/SwiftSectionKit/CrossReferences/DisassembleRequest.swift` · `DisassembleRequest`、`DisassembleResult`、`FunctionSelector` | 新增 | 按地址或名字找函数，反汇编，文本与 JSON | 同上 | 8 |
 | `Sources/Commands/SwiftSectionKit/CrossReferences/CrossReferenceFormatting.swift` | 修改 | 函数名的显示（demangle）与新 JSON 形状的共用部分 | 复用现有 JSON 约定 | 7、8 |
-| `Sources/Commands/SwiftSectionKit/CrossReferences/CrossReferenceInput.swift` · `CrossReferenceRequestError` | 修改 | 新增 `functionNameNotFound`、`ambiguousFunctionName`、`imageRequired`；地址不在任何函数里沿用已有的 `noFunction(address:)`，几个文件同一地址沿用 `ambiguousFunction` | 两个请求的失败 | 7、8 |
+| `Sources/Commands/SwiftSectionKit/CrossReferences/CrossReferenceInput.swift` · `CrossReferenceRequestError` | 修改 | 新增 `functionNameNotFound`、`ambiguousFunctionName`、`imageRequired`、`limitNotPositive`、`noFunctionSelected` 与公开的候选类型 `FunctionCandidate`；地址不在任何函数里沿用已有的 `noFunction(address:)`，几个文件同一地址沿用 `ambiguousFunction` | 两个请求的失败 | 7、8 |
 | `Sources/Executables/swift-section/Models/CommandLineSupport.swift` · `CommandLineErrorTranslation` | 修改 | 新 case 中属于用法错误的（`imageRequired`、`ambiguousFunctionName`）译成 `ValidationError`，退出码 64 | 用法错误保持 `ValidationError`（本库约定） | 7、8 |
 | `Sources/Executables/swift-section/Commands/FunctionsCommand.swift`、`DisassembleCommand.swift` | 新增 | flag、`validate()`、`makeRequest()` | CLI 只是包装 | 7、8 |
 | `Sources/Executables/swift-section/SwiftSectionCommand.swift` | 修改 | 注册两个子命令 | — | 7、8 |
@@ -238,7 +238,7 @@ swift-section functions --dyld-shared-cache <cache> --in-image Foundation --unna
 └─ FunctionsRequest.run(output:)
    ├─ analyzer.functions(inImageAt:)                 -> [CodeFunction] (names from 4 sources)
    ├─ analyzer.unnamedFunctionContexts(inImageAt:)   (only when an unnamed function is printed)
-   │    └─ referenceTable(ofImageAt:) -> .function(location) keys -> callers, address takers
+   │    └─ scan with a temporary function table, keeping .function(location) keys of unnamed functions -> callers, address takers
    └─ rows: address, size, name source, name or context
 ```
 
@@ -353,7 +353,7 @@ public struct OperandAddress: Sendable {
 }
 
 public enum SwiftSymbolSpelling: Sendable, Hashable {
-    /// `Calculator.Engine.reset()`: demangled with `DemangleOptions.simplified`.
+    /// `Calculator.Engine.reset()`: demangled with `DemangleOptions.simplified`, module names shown, `Swift.` left out.
     case demangled
     /// `$s10Calculator6EngineC5resetyyF`, as the symbol table spells it.
     case mangled
@@ -514,7 +514,7 @@ for function in analyzer.functions(inImageAt: imageIndex) where function.name ==
 
 ### 下游影响
 
-- **本仓库**：`CrossReferenceAnalysis` 多依赖 `MachODisassembly`，因而间接链接 Capstone；`SwiftThunkAnalysis` 已经链接它，`swift-section` 的体积与构建时间基本不变。Tuist 工作区（`Tuist/Package.swift` 已为 Capstone 设好编译条件）要确认新 product 映射得上，步骤 9 用 `TuistScript.sh build` 验证。
+- **本仓库**：`CrossReferenceAnalysis` 多依赖 `MachODisassembly`，因而间接链接 Capstone；`SwiftThunkAnalysis` 已经链接它，`swift-section` 的体积与构建时间基本不变。Tuist 工作区（`Tuist/Package.swift` 已为 Capstone 设好编译条件）要确认新 product 映射得上，第 12 步用 `TuistScript.sh build` 验证（原定第 9 步，见决策日志）。
 - **MachOKitExtensions 的所有使用方**（MachOObjCSection、MachOKitUI、RuntimeViewer、本库）：解析依赖图时多出 swift-capstone 与 capstone 两个包，只有用到 `MachODisassembly` 的才会编译它们。MachOObjCSection 的 `Package.resolved` 会多两项。
 - **RuntimeViewer**：新增两个引擎命令、两个 CLI 子命令、两个 MCP 工具；线协议版本预计升到 4；钉住新的 MachOSwiftSection 版本。
 
@@ -665,3 +665,4 @@ C2. **检查点：`swift-section` 端到端** —— 依赖：步骤 7、8、9
 | 2026-12-07 | 自审第 1 轮 | 三个审查者并行（本库；MachOKitExtensions 与 swift-capstone；RuntimeViewer），一般级 3 条、建议级 13 条，全部修复并配回归测试：对拍补上经寄存器算出的地址（原来名不副实）、起点低于 `__text` 的函数能反汇编、独立文件不再跨文件查落点、无名函数不算自己的调用者、手工构造的模型不再溢出、非正的 `limit` 报用法错误、反汇编把引用到的镜像计入函数表预算、空 `--image` 报错、对拍报告不可比较与 Capstone 判非法的计数、缺样本时跳过，以及几处文档。基线上的同类问题记进后续项 |
 | 2026-12-07 | 自审第 2 轮 | 复核：第 1 轮 16 条全部确认修好。新发现一般级 3 条、建议级 10 条，修了 11 条：默认 demangle 时导入的 Swift 符号也 demangle（`importedSwiftNamesAreDemangledToo`）、JSON 里调用者与取地址者同时带 `name` 与 `displayName`、`DisassembleRequest` 选不中函数报 `noFunctionSelected`、旧式与嵌入式 mangling（`_T0`、`$S`、`$e`）也 demangle（改用 demangler 的 `isSwiftSymbol`）、最近符号按 `n_sect` 判断所属的节、拒绝别的镜像集的函数表（`functionTableOfAnotherImageSet`）、MachOKitExtensions 对外 README 补上新模块、RuntimeViewer 失败的选取也计入函数表预算（`failedSelectionCountsItsImage`）、MCP `Functions` 不给 `limit` 时最多返回 200 条（只有 MCP 有默认上限）、RuntimeViewer skill 写清空结果时与 `swift-section` 的差别、提案落点一段。两条不修：`bl` 之后保留 x0（A104）、演进账本的节（A105，落地时写） |
 | 2026-12-07 | 自审第 3 轮（最后一轮） | 复核：第 2 轮全部确认修好或拒绝成立。新发现一般级 6 条、建议级 10 条；按规则修完不再开第 4 轮，这批修复没有复审。修：同一请求里同一函数的 mangled 名与 demangle 名都给时第二个报找不到；6A 让不在任何节里的精确命中（`__mh_execute_header`、`___dso_handle`）丢了名字；`disassembly(of:)` 遇到别的分析器的函数 trap；提案与两处注释、一处模块文档没跟上；一条测试没核对桩的去向。不修：RuntimeViewer 按短名解析镜像的老规则与旧版 payload 不认识新命令（都是基线，记进后续项）；Tuist 清单留给第 12 步 |
+| 2026-12-07 | 实现完成，待用户看过后收尾 | 第 1–11 步、6A 与 C1、C2 都已完成并有证据；第 12 步（发版、钉版本、Tuist 验证）与第 13 步（测量，脚本要先给用户看）待用户授权。第 3 轮的修复（同一函数两种拼写、越界下标抛错、`__mh_execute_header` 的精确命中、两处注释与模块文档）没有再复审；修完后全量 `swift test --skip IntegrationTests` 退出码 0（21 个测试包、2,673 条、0 失败）、C1 检查点 100%。文档判断：实现说明与使用指南都已同批写好并登记在头部「配套文档」；新术语三个已登记术语表；演进账本的一节留到落地取号时写（A105）。没有在本地合进常驻检出：上游 MachOKitExtensions 的常驻检出是它的主检出，按项目约定不改动，只合下游会让本地依赖模式编不过 |
