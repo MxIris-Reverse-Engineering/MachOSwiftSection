@@ -592,7 +592,7 @@ C1. **检查点：门面在三种读法上都能用** —— 依赖：步骤 4�
 
 C2. **检查点：`swift-section` 端到端** —— 依赖：步骤 7、8、9
    - 验收：release 构建的 CLI 在三种输入上各跑一次 `functions` 和 `disassemble`（独立文件 ControlCenter、归档 cache macOS 27.2、宿主 cache）→ 退出码都是 0；`disassemble` 单次查询的耗时中位不超过同一函数 `refs --callees` 的两倍；全量 `swift test --skip IntegrationTests` 没有新的红（已知红见项目记忆 `next-full-suite-known-reds`）
-   - 证据：
+   - 证据（已通过，2026-12-06，Ultra，主会话跑）：`swift build -c release --product swift-section` → 退出码 0。三种输入上 `functions` 与 `disassemble` 退出码都是 0：ControlCenter（`-a arm64e`，无名函数 `0x1000049c0  128  -  (only called from 0x100006e50)`，反汇编 33 行）、归档 27.2 cache 的 AppKit（`--matching 'setFrameSize:'` 列出 `-[NSView setFrameSize:]` 等；`-[NSView setFrameSize:]` 491 行，`bl _objc_msgSend$boundsOrigin ; -[NSView boundsOrigin]`）、宿主 cache 的 Foundation（`-[NSOperation start]` 337 行）。耗时（各 5 次取中位，当时负载 5.8）：宿主 Foundation `-[NSOperation start]` 的 `disassemble` 0.177 秒、`refs --function … --callees` 0.139 秒，比值 1.27；归档 AppKit `-[NSView setFrameSize:]` 0.178 秒对 0.145 秒，比值 1.23。全量 `QUEUED_BUILD_NO_SLOT=1 queued-build swift test --scratch-path … --skip IntegrationTests` → 退出码 0，21 个测试包、2,659 条测试全部通过，没有一条红（记忆里本地 `next` 基线是 2,593 条）
 10. **RuntimeViewer：引擎命令与 CLI** —— RuntimeViewer 的引擎、CLI 各行与测试
     - 依赖：步骤 4、5、6
     - 行为：`CrossReferenceWireFormatTests` 覆盖两个新命令；`CrossReferenceCommandTests.functionsAndDisassembleParse`；`ProtocolCodingTests` 覆盖新版本号
