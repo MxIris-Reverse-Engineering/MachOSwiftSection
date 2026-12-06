@@ -195,7 +195,7 @@ extension Package.Dependency {
             // a recognition session where each function ends, which the
             // cross-reference analysis builds on (proposal
             // cross-reference-recall-gaps).
-            from: "3.4.0",
+            branch: "ci-trial/xcode-27",
         ),
     )
 
