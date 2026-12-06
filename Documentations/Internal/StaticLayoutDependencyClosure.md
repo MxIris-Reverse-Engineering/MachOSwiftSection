@@ -23,8 +23,8 @@
 | Fixture 类型 | 卡点 | 归属 | 阶段 3 后可验证？ |
 |---|---|---|---|
 | `DistributedActorTest` | 跨模块字段 `Distributed.LocalTestingActorID`（struct） | **阶段 3** | ✅ runtime vector 非空 `[16,112,128]`，经现有 harness 验证 |
-| `ResilientChild` | 跨模块 resilient 父类 `ResilientBase`（SymbolTestsHelper） | **阶段 3** | ⚠️ runtime field-offset vector 为空 → 需改用 field-offset global 作真值（见下） |
-| `ResilientObjCStubChild` | 跨模块 Swift 父类 `Object`（SymbolTestsHelper） | **阶段 3** | ⚠️ 同上（resilient，vector 为空） |
+| `ResilientChild` | 跨模块 resilient 父类 `ResilientBase`（SwiftFixtureDependency） | **阶段 3** | ⚠️ runtime field-offset vector 为空 → 需改用 field-offset global 作真值（见下） |
+| `ResilientObjCStubChild` | 跨模块 Swift 父类 `Object`（SwiftFixtureDependency） | **阶段 3** | ⚠️ 同上（resilient，vector 为空） |
 | `ObjCMembersTest` | ObjC 祖先 `NSObject`（无 Swift descriptor） | **阶段 4** | ✅（阶段 4 已做）经 ObjC `class_ro_t.instanceSize` 起算，runtime vector `[8]` 自动校验 |
 | `ObjCBridge` | ObjC 祖先 | **阶段 4** | ✅（阶段 4 已做）同上，runtime vector `[8]` |
 
@@ -84,7 +84,7 @@ extension ImageUniverse {
 - **install-name 去重 / 防环**：以 install-name 集合作 visited-set，避免框架互相依赖时无限递归。
 - **@rpath / @loader_path / @executable_path**：代码库**无**现成展开器。MVP 策略：
   - dyld cache 按 **bare name** 匹配（`DyldCache+.swift:52-59` 去路径去扩展名）——覆盖 stdlib / Distributed / Foundation 等系统框架（正好是 fixture 的 `DistributedActorTest` 场景）；
-  - 非 cache 依赖（如本地 `SymbolTestsHelper`）经显式 `searchPaths` 或在进程内经 `MachOImage(name:)`；
+  - 非 cache 依赖（如本地 `SwiftFixtureDependency`）经显式 `searchPaths` 或在进程内经 `MachOImage(name:)`；
   - 完整 `@rpath` 展开（读 `LC_RPATH` + 相对 root 位置）**列为后续增强**，MVP 文档化「调用方可预先展开为绝对路径」。
 - **求解器层防环**：`inProgressKeys` 用 `qualifiedTypeName`（`StaticTypeLayoutResolver.swift:168`）。限定名是模块限定的（如 `Distributed.LocalTestingActorID`），跨镜像撞名概率极低；**保持现状**，仅记风险。
 
@@ -138,7 +138,7 @@ ObjC 祖先（`ObjCMembersTest` / `ObjCBridge`）：接 MachOObjCSection 读 `cl
 
 实现完成后，与计划相比的关键调整与发现：
 
-1. **全局索引改为惰性，而非 eager 合并。** 计划设想构建时把 root + 所有依赖合并成一张全局表。实测 `SymbolTestsCore` 传递闭包达 **551 个镜像**，eager 索引（逐镜像 demangle 全部 descriptor）约 **13 秒**。改为：root 立即索引，依赖按 BFS 顺序仅在某次 `resolveType`/`resolveProtocolClassConstraint` 全 miss 时增量索引下一个、命中即停。闭包构建（仅收集 551 镜像，不索引）降到约 0.8 秒。「真 miss」会触发整列表索引一遍，之后全 O(1)。`ImageUniverse` 因此持 `dependencyMachOs: [MachO]`（原始镜像）+ 惰性 `typeIndex`/`protocolIndex`，而非计划里的 `dependencyImages: [ImageReference]`。
+1. **全局索引改为惰性，而非 eager 合并。** 计划设想构建时把 root + 所有依赖合并成一张全局表。实测 `SwiftFixture` 传递闭包达 **551 个镜像**，eager 索引（逐镜像 demangle 全部 descriptor）约 **13 秒**。改为：root 立即索引，依赖按 BFS 顺序仅在某次 `resolveType`/`resolveProtocolClassConstraint` 全 miss 时增量索引下一个、命中即停。闭包构建（仅收集 551 镜像，不索引）降到约 0.8 秒。「真 miss」会触发整列表索引一遍，之后全 O(1)。`ImageUniverse` 因此持 `dependencyMachOs: [MachO]`（原始镜像）+ 惰性 `typeIndex`/`protocolIndex`，而非计划里的 `dependencyImages: [ImageReference]`。
 
 2. **依赖收集用 BFS，不用 DFS。** 惰性索引下顺序至关重要：DFS 会在抵达 `libswiftDistributed` 前先把 Foundation 整棵子树排前面。BFS 让 root 的直接 Swift 依赖（多数字段类型所在）最先被索引。
 

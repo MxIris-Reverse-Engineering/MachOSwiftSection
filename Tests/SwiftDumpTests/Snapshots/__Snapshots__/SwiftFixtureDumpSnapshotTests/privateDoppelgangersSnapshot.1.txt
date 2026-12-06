@@ -1,0 +1,20 @@
+// MARK: - Types
+
+struct SwiftFixture.PrivateDoppelganger {
+    var alphaStorage: Swift.Int64
+
+    /* Allocator */
+    SwiftFixture.PrivateDoppelganger.init(alphaSeed: Swift.Int64) -> SwiftFixture.PrivateDoppelganger
+
+    /* Function */
+    SwiftFixture.PrivateDoppelganger.alphaOnlyMethod() -> Swift.Int64
+}
+struct SwiftFixture.PrivateDoppelganger {
+    var betaStorage: Swift.Int64
+
+    /* Allocator */
+    SwiftFixture.PrivateDoppelganger.init(betaSeed: Swift.Int64) -> SwiftFixture.PrivateDoppelganger
+
+    /* Function */
+    SwiftFixture.PrivateDoppelganger.betaOnlyMethod() -> Swift.Int64
+}

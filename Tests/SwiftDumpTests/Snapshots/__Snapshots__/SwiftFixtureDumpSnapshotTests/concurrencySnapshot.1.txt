@@ -1,0 +1,52 @@
+// MARK: - Types
+
+enum SwiftFixture.Concurrency {}
+struct SwiftFixture.Concurrency.AsyncFunctionTest {
+    /* Function */
+    SwiftFixture.Concurrency.AsyncFunctionTest.asyncFunction() async -> Swift.Int
+    SwiftFixture.Concurrency.AsyncFunctionTest.asyncThrowsFunction() async throws -> Swift.Int
+    SwiftFixture.Concurrency.AsyncFunctionTest.throwsFunction() throws -> Swift.Int
+}
+struct SwiftFixture.Concurrency.TypedThrowsErrorTest {
+    var message: Swift.String
+
+    /* Variable */
+    SwiftFixture.Concurrency.TypedThrowsErrorTest.message.getter : Swift.String
+    SwiftFixture.Concurrency.TypedThrowsErrorTest.message.setter : Swift.String
+}
+struct SwiftFixture.Concurrency.TypedThrowsFunctionTest {
+    /* Function */
+    SwiftFixture.Concurrency.TypedThrowsFunctionTest.asyncTypedThrowsFunction() async throws(SwiftFixture.Concurrency.TypedThrowsErrorTest) -> Swift.Int
+    SwiftFixture.Concurrency.TypedThrowsFunctionTest.typedThrowsFunction() throws(SwiftFixture.Concurrency.TypedThrowsErrorTest) -> Swift.Int
+}
+struct SwiftFixture.Concurrency.SendableClosureTest {
+    var sendableClosure: @Sendable () -> ()
+
+    /* Variable */
+    SwiftFixture.Concurrency.SendableClosureTest.sendableClosure.getter : @Sendable () -> ()
+    SwiftFixture.Concurrency.SendableClosureTest.sendableClosure.setter : @Sendable () -> ()
+
+    /* Function */
+    SwiftFixture.Concurrency.SendableClosureTest.acceptSendable(@Sendable () -> ()) -> ()
+    SwiftFixture.Concurrency.SendableClosureTest.acceptSendableAsync(nonisolated(nonsending) @Sendable () async -> ()) -> ()
+    SwiftFixture.Concurrency.SendableClosureTest.acceptSendableThrows(@Sendable () throws -> ()) -> ()
+}
+struct SwiftFixture.Concurrency.SendableTest {
+    var value: Swift.Int
+    var name: Swift.String
+
+    /* Variable */
+    SwiftFixture.Concurrency.SendableTest.name.getter : Swift.String
+    SwiftFixture.Concurrency.SendableTest.name.setter : Swift.String
+    SwiftFixture.Concurrency.SendableTest.value.getter : Swift.Int
+    SwiftFixture.Concurrency.SendableTest.value.setter : Swift.Int
+}
+
+// MARK: - Protocol Conformances
+
+extension SwiftFixture.Concurrency.TypedThrowsErrorTest: Swift.Error {
+    protocol witness for Swift.Error._domain.getter : Swift.String in conformance SwiftFixture.Concurrency.TypedThrowsErrorTest : Swift.Error in SwiftFixture
+    protocol witness for Swift.Error._code.getter : Swift.Int in conformance SwiftFixture.Concurrency.TypedThrowsErrorTest : Swift.Error in SwiftFixture
+    protocol witness for Swift.Error._userInfo.getter : Swift.AnyObject? in conformance SwiftFixture.Concurrency.TypedThrowsErrorTest : Swift.Error in SwiftFixture
+    protocol witness for Swift.Error._getEmbeddedNSError() -> Swift.AnyObject? in conformance SwiftFixture.Concurrency.TypedThrowsErrorTest : Swift.Error in SwiftFixture
+}

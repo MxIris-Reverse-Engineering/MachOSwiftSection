@@ -15,12 +15,12 @@ import SwiftSectionFixtureSupport
 /// so `removeCache(for:)` still drops them — and a context that declares no
 /// identity is never memoized at all.
 ///
-/// Holds `ExclusiveImageAccess(.SymbolTestsHelper)` because it asserts on
+/// Holds `ExclusiveImageAccess(.SwiftFixtureDependency)` because it asserts on
 /// that image's demangle memo, whole-process state that
 /// `PerImageCacheEvictionTests` clears and rebuilds as well.
-@Suite(.serialized, ExclusiveImageAccess(.SymbolTestsHelper))
+@Suite(.serialized, ExclusiveImageAccess(.SwiftFixtureDependency))
 final class ReadingContextCacheScopeTests: MachOFileTests, @unchecked Sendable {
-    override class var fileName: MachOFileName { .SymbolTestsHelper }
+    override class var fileName: MachOFileName { .SwiftFixtureDependency }
 
     private func someTypeDescriptor() throws -> TypeContextDescriptorWrapper {
         try #require(machOFile.swift.typeContextDescriptors.first)

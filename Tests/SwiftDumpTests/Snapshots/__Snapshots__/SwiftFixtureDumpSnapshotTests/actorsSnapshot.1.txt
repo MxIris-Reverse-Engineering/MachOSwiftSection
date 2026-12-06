@@ -1,0 +1,185 @@
+// MARK: - Types
+
+enum SwiftFixture.Actors {}
+actor SwiftFixture.Actors.ActorTest {
+    var $defaultActor: Builtin.DefaultActorStorage
+    var state: Swift.Int
+
+    /* [Getter] */ SwiftFixture.Actors.ActorTest.state.getter : Swift.Int
+    /* [Setter] */ SwiftFixture.Actors.ActorTest.state.setter : Swift.Int
+    /* [Modify] */ SwiftFixture.Actors.ActorTest.state.modify : Swift.Int
+    /* [Method] */ func SwiftFixture.Actors.ActorTest.mutateState() -> ()
+    /* [Method] */ func SwiftFixture.Actors.ActorTest.readState() -> Swift.Int
+    /* [Method] */ func SwiftFixture.Actors.ActorTest.nonisolatedMethod() -> Swift.String
+    // No implementation in this image (deleted method — slot retained for ABI)
+    /* [ Init ] */ SwiftFixture.Actors.ActorTest.__allocating_init() -> SwiftFixture.Actors.ActorTest
+
+    /* Deallocator */
+    SwiftFixture.Actors.ActorTest.__deallocating_deinit
+
+    /* Destructor */
+    SwiftFixture.Actors.ActorTest.deinit
+
+    /* Variable */
+    SwiftFixture.Actors.ActorTest.state.getter : Swift.Int
+    SwiftFixture.Actors.ActorTest.state.setter : Swift.Int
+    SwiftFixture.Actors.ActorTest.unownedExecutor.getter : Swift.UnownedSerialExecutor
+
+    /* Function */
+    SwiftFixture.Actors.ActorTest.mutateState() -> ()
+    SwiftFixture.Actors.ActorTest.nonisolatedMethod() -> Swift.String
+    SwiftFixture.Actors.ActorTest.readState() -> Swift.Int
+
+    /* [Method] Allocator */
+    method descriptor for SwiftFixture.Actors.ActorTest.__allocating_init() -> SwiftFixture.Actors.ActorTest
+
+    /* [Method] Variable */
+    method descriptor for SwiftFixture.Actors.ActorTest.state.getter : Swift.Int
+    method descriptor for SwiftFixture.Actors.ActorTest.state.setter : Swift.Int
+
+    /* [Method] Function */
+    method descriptor for SwiftFixture.Actors.ActorTest.mutateState() -> ()
+    method descriptor for SwiftFixture.Actors.ActorTest.readState() -> Swift.Int
+    method descriptor for SwiftFixture.Actors.ActorTest.nonisolatedMethod() -> Swift.String
+}
+actor SwiftFixture.Actors.CustomGlobalActor {
+    var $defaultActor: Builtin.DefaultActorStorage
+
+    // No implementation in this image (deleted method — slot retained for ABI)
+    /* [ Init ] */ SwiftFixture.Actors.CustomGlobalActor.__allocating_init() -> SwiftFixture.Actors.CustomGlobalActor
+
+    /* Deallocator */
+    SwiftFixture.Actors.CustomGlobalActor.__deallocating_deinit
+
+    /* Destructor */
+    SwiftFixture.Actors.CustomGlobalActor.deinit
+
+    /* Variable */
+    SwiftFixture.Actors.CustomGlobalActor.unownedExecutor.getter : Swift.UnownedSerialExecutor
+
+    /* Static Variable */
+    static SwiftFixture.Actors.CustomGlobalActor.shared.getter : SwiftFixture.Actors.CustomGlobalActor
+
+    /* Static Stored Variable */
+    static SwiftFixture.Actors.CustomGlobalActor.shared : SwiftFixture.Actors.CustomGlobalActor
+
+    /* [Method] Allocator */
+    method descriptor for SwiftFixture.Actors.CustomGlobalActor.__allocating_init() -> SwiftFixture.Actors.CustomGlobalActor
+}
+class SwiftFixture.Actors.GlobalActorAnnotatedClass {
+    var value: Swift.Int
+
+    /* [Getter] */ SwiftFixture.Actors.GlobalActorAnnotatedClass.value.getter : Swift.Int
+    /* [Setter] */ SwiftFixture.Actors.GlobalActorAnnotatedClass.value.setter : Swift.Int
+    /* [Modify] */ SwiftFixture.Actors.GlobalActorAnnotatedClass.value.modify : Swift.Int
+    /* [Method] */ func SwiftFixture.Actors.GlobalActorAnnotatedClass.method() -> Swift.Int
+    // No implementation in this image (deleted method — slot retained for ABI)
+    /* [ Init ] */ SwiftFixture.Actors.GlobalActorAnnotatedClass.__allocating_init() -> SwiftFixture.Actors.GlobalActorAnnotatedClass
+
+    /* Deallocator */
+    SwiftFixture.Actors.GlobalActorAnnotatedClass.__deallocating_deinit
+
+    /* Destructor */
+    SwiftFixture.Actors.GlobalActorAnnotatedClass.deinit
+
+    /* Variable */
+    SwiftFixture.Actors.GlobalActorAnnotatedClass.value.getter : Swift.Int
+    SwiftFixture.Actors.GlobalActorAnnotatedClass.value.setter : Swift.Int
+
+    /* Function */
+    SwiftFixture.Actors.GlobalActorAnnotatedClass.method() -> Swift.Int
+
+    /* [Method] Allocator */
+    method descriptor for SwiftFixture.Actors.GlobalActorAnnotatedClass.__allocating_init() -> SwiftFixture.Actors.GlobalActorAnnotatedClass
+
+    /* [Method] Variable */
+    method descriptor for SwiftFixture.Actors.GlobalActorAnnotatedClass.value.getter : Swift.Int
+    method descriptor for SwiftFixture.Actors.GlobalActorAnnotatedClass.value.setter : Swift.Int
+
+    /* [Method] Function */
+    method descriptor for SwiftFixture.Actors.GlobalActorAnnotatedClass.method() -> Swift.Int
+}
+class SwiftFixture.Actors.MainActorAnnotatedTest {
+    var value: Swift.Int
+
+    /* [Getter] */ SwiftFixture.Actors.MainActorAnnotatedTest.value.getter : Swift.Int
+    /* [Setter] */ SwiftFixture.Actors.MainActorAnnotatedTest.value.setter : Swift.Int
+    /* [Modify] */ SwiftFixture.Actors.MainActorAnnotatedTest.value.modify : Swift.Int
+    /* [Method] */ func SwiftFixture.Actors.MainActorAnnotatedTest.method() -> Swift.Int
+    /* [Method] */ func SwiftFixture.Actors.MainActorAnnotatedTest.nonisolatedMethod() -> Swift.String
+    // No implementation in this image (deleted method — slot retained for ABI)
+    /* [ Init ] */ SwiftFixture.Actors.MainActorAnnotatedTest.__allocating_init() -> SwiftFixture.Actors.MainActorAnnotatedTest
+
+    /* Deallocator */
+    SwiftFixture.Actors.MainActorAnnotatedTest.__deallocating_deinit
+
+    /* Destructor */
+    SwiftFixture.Actors.MainActorAnnotatedTest.deinit
+
+    /* Variable */
+    SwiftFixture.Actors.MainActorAnnotatedTest.value.getter : Swift.Int
+    SwiftFixture.Actors.MainActorAnnotatedTest.value.setter : Swift.Int
+
+    /* Function */
+    SwiftFixture.Actors.MainActorAnnotatedTest.nonisolatedMethod() -> Swift.String
+    SwiftFixture.Actors.MainActorAnnotatedTest.method() -> Swift.Int
+
+    /* [Method] Allocator */
+    method descriptor for SwiftFixture.Actors.MainActorAnnotatedTest.__allocating_init() -> SwiftFixture.Actors.MainActorAnnotatedTest
+
+    /* [Method] Variable */
+    method descriptor for SwiftFixture.Actors.MainActorAnnotatedTest.value.getter : Swift.Int
+    method descriptor for SwiftFixture.Actors.MainActorAnnotatedTest.value.setter : Swift.Int
+
+    /* [Method] Function */
+    method descriptor for SwiftFixture.Actors.MainActorAnnotatedTest.method() -> Swift.Int
+    method descriptor for SwiftFixture.Actors.MainActorAnnotatedTest.nonisolatedMethod() -> Swift.String
+}
+class SwiftFixture.Actors.GlobalActorIsolatedConformanceTest {
+    /* [ Init ] */ SwiftFixture.Actors.GlobalActorIsolatedConformanceTest.__allocating_init() -> SwiftFixture.Actors.GlobalActorIsolatedConformanceTest
+
+    /* Allocator */
+    SwiftFixture.Actors.GlobalActorIsolatedConformanceTest.__allocating_init() -> SwiftFixture.Actors.GlobalActorIsolatedConformanceTest
+
+    /* Deallocator */
+    SwiftFixture.Actors.GlobalActorIsolatedConformanceTest.__deallocating_deinit
+
+    /* Constructor */
+    SwiftFixture.Actors.GlobalActorIsolatedConformanceTest.init() -> SwiftFixture.Actors.GlobalActorIsolatedConformanceTest
+
+    /* Destructor */
+    SwiftFixture.Actors.GlobalActorIsolatedConformanceTest.deinit
+
+    /* Function */
+    SwiftFixture.Actors.GlobalActorIsolatedConformanceTest.customIsolatedRequirement() -> ()
+    SwiftFixture.Actors.GlobalActorIsolatedConformanceTest.isolatedRequirement() -> ()
+
+    /* [Method] Allocator */
+    method descriptor for SwiftFixture.Actors.GlobalActorIsolatedConformanceTest.__allocating_init() -> SwiftFixture.Actors.GlobalActorIsolatedConformanceTest
+}
+
+// MARK: - Protocols
+
+protocol SwiftFixture.Actors.GlobalActorIsolatedProtocolTest {
+    method descriptor for SwiftFixture.Actors.GlobalActorIsolatedProtocolTest.isolatedRequirement() -> ()
+}
+protocol SwiftFixture.Actors.CustomGlobalActorIsolatedProtocolTest {
+    method descriptor for SwiftFixture.Actors.CustomGlobalActorIsolatedProtocolTest.customIsolatedRequirement() -> ()
+}
+
+// MARK: - Protocol Conformances
+
+extension SwiftFixture.Actors.ActorTest: Swift.Actor {
+    protocol witness for Swift.Actor.unownedExecutor.getter : Swift.UnownedSerialExecutor in conformance SwiftFixture.Actors.ActorTest : Swift.Actor in SwiftFixture
+}
+extension SwiftFixture.Actors.CustomGlobalActor: Swift.Actor {
+    protocol witness for Swift.Actor.unownedExecutor.getter : Swift.UnownedSerialExecutor in conformance SwiftFixture.Actors.CustomGlobalActor : Swift.Actor in SwiftFixture
+}
+extension SwiftFixture.Actors.CustomGlobalActor: Swift.GlobalActor {
+    associated conformance descriptor for Swift.GlobalActor.Swift.GlobalActor.ActorType: Swift.Actor
+    associated type descriptor for Swift.GlobalActor.ActorType
+    protocol witness for static Swift.GlobalActor.shared.getter : A.ActorType in conformance SwiftFixture.Actors.CustomGlobalActor : Swift.GlobalActor in SwiftFixture
+    protocol witness for static Swift.GlobalActor.sharedUnownedExecutor.getter : Swift.UnownedSerialExecutor in conformance SwiftFixture.Actors.CustomGlobalActor : Swift.GlobalActor in SwiftFixture
+}
+extension SwiftFixture.Actors.GlobalActorIsolatedConformanceTest: SwiftFixture.Actors.GlobalActorIsolatedProtocolTest {}
+extension SwiftFixture.Actors.GlobalActorIsolatedConformanceTest: SwiftFixture.Actors.CustomGlobalActorIsolatedProtocolTest {}

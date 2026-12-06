@@ -13,7 +13,7 @@ import SwiftSectionFixtureSupport
 /// while the per-image scope stays independently evictable.
 @Suite(.serialized)
 final class InternedNodeReferenceCacheTests: MachOFileTests, @unchecked Sendable {
-    override class var fileName: MachOFileName { .SymbolTestsCore }
+    override class var fileName: MachOFileName { .SwiftFixture }
 
     /// Two structurally equal trees (distinct `Node` instances) interned in
     /// one image scope share one store: the second call returns the first

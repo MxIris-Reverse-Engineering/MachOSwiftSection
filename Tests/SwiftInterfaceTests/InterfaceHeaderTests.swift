@@ -15,7 +15,7 @@ import SwiftIndexing
 /// absence by default).
 @Suite(.serialized)
 final class InterfaceHeaderTests: MachOFileTests, @unchecked Sendable {
-    override class var fileName: MachOFileName { .SymbolTestsCore }
+    override class var fileName: MachOFileName { .SwiftFixture }
 
     private func render(_ info: InterfaceHeaderInfo) -> SemanticString {
         renderComponents(InterfaceHeaderBlock(info))
@@ -88,7 +88,7 @@ final class InterfaceHeaderTests: MachOFileTests, @unchecked Sendable {
     @Test func factoryReadsMachOFacts() throws {
         let unsafeMachOFile = machOFile
         let info = InterfaceHeaderInfo(machO: unsafeMachOFile, generatorName: "swift-section", generatorVersion: "0.0.0")
-        #expect(info.imagePath?.hasSuffix("SymbolTestsCore") == true)
+        #expect(info.imagePath?.hasSuffix("SwiftFixture") == true)
         #expect(info.uuid != nil)
         #expect(info.cpuDescription == "arm64")
         #expect(info.fileTypeDescription == "dylib")

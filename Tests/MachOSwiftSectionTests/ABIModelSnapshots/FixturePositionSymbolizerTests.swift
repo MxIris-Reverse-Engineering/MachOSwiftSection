@@ -8,7 +8,7 @@ import SwiftSectionFixtureSupport
 /// How a position in the fixture is spelled in the walk's snapshots.
 @Suite
 final class FixturePositionSymbolizerTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
-    private static let structTestDescriptorSymbol = "_$s15SymbolTestsCore7StructsO10StructTestVMn"
+    private static let structTestDescriptorSymbol = "_$s12SwiftFixture7StructsO10StructTestVMn"
 
     private func symbolOffset(named name: String) throws -> Int {
         try #require(machOFile.symbols.first { $0.name == name && $0.nlist.flags?.stab == nil }).offset

@@ -1,7 +1,7 @@
 import Foundation
 import MachOKit
 
-/// Spells a position in the SymbolTestsCore fixture as a ``FixturePosition``.
+/// Spells a position in the SwiftFixture fixture as a ``FixturePosition``.
 ///
 /// The rule, for a position inside a section:
 ///

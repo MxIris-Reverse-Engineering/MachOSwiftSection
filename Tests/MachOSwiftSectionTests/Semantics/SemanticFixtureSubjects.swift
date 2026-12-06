@@ -3,11 +3,11 @@ import MachOKit
 import MachOFoundation
 @testable import MachOSwiftSection
 
-/// The SymbolTestsCore records the semantic tests read, found by name.
+/// The SwiftFixture records the semantic tests read, found by name.
 ///
 /// Every lookup works on either reader, so a test can take the same subject
 /// from the file and from the loaded image. The names are source names from
-/// `Tests/Projects/SymbolTests/SymbolTestsCore`; each is unique within the
+/// `Tests/Projects/SwiftFixture/SwiftFixture`; each is unique within the
 /// fixture.
 enum SemanticFixtureSubjects {
     // MARK: - Type descriptors
@@ -165,10 +165,10 @@ enum SemanticFixtureSubjects {
             func descriptor(_ symbolName: String) throws -> PropertyDescriptor {
                 try PropertyDescriptor.resolve(at: SemanticFixtureSubjects.offset(forSymbolNamed: symbolName, in: machO), in: machO.context)
             }
-            trivial = try descriptor("$s15SymbolTestsCore13StaticMembersO0D16MemberStructTestV14storedConstantSivpZMV")
-            inlineStoredOffset = try descriptor("$s15SymbolTestsCore15MarkerProtocolsO0D20ConformingStructTestV5valueSivpMV")
-            unresolvedFieldOffset = try descriptor("$s15SymbolTestsCore10AttributesO21PropertyWrapperStructV12wrappedValuexvpMV")
-            computedSettable = try descriptor("$s15SymbolTestsCore07CodableB0O0D9ClassTestC10identifierSivpMV")
+            trivial = try descriptor("$s12SwiftFixture13StaticMembersO0C16MemberStructTestV14storedConstantSivpZMV")
+            inlineStoredOffset = try descriptor("$s12SwiftFixture15MarkerProtocolsO0C20ConformingStructTestV5valueSivpMV")
+            unresolvedFieldOffset = try descriptor("$s12SwiftFixture10AttributesO21PropertyWrapperStructV12wrappedValuexvpMV")
+            computedSettable = try descriptor("$s12SwiftFixture12CodableTestsO0C9ClassTestC10identifierSivpMV")
         }
     }
 
@@ -192,9 +192,9 @@ enum SemanticFixtureSubjects {
             func record(_ symbolName: String) throws -> AsyncFunctionPointer {
                 try AsyncFunctionPointer.resolve(at: SemanticFixtureSubjects.offset(forSymbolNamed: symbolName, in: machO), in: machO.context)
             }
-            globalFunction = try record("$s15SymbolTestsCore19globalAsyncFunctionSiyYaFTu")
-            vtableMethod = try record("$s15SymbolTestsCore19VTableEntryVariantsO0D8BaseTestC11asyncMethodSiyYaFTu")
-            distributedThunk = try record("$s15SymbolTestsCore17DistributedActorsO0D9ActorTestC19parameterizedMethod5label5countS2S_SitYaKFTETu")
+            globalFunction = try record("$s12SwiftFixture19globalAsyncFunctionSiyYaFTu")
+            vtableMethod = try record("$s12SwiftFixture19VTableEntryVariantsO0C8BaseTestC11asyncMethodSiyYaFTu")
+            distributedThunk = try record("$s12SwiftFixture17DistributedActorsO0C9ActorTestC19parameterizedMethod5label5countS2S_SitYaKFTETu")
         }
     }
 

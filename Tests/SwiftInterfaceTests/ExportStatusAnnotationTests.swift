@@ -11,7 +11,7 @@ import Semantic
 import SwiftIndexing
 
 /// End-to-end coverage for the `// not exported` annotation (evolution
-/// proposal 0008) on the `SymbolTestsCore` fixture — a library-evolution
+/// proposal 0008) on the `SwiftFixture` fixture — a library-evolution
 /// Release build, which is exactly the shape where the naive
 /// implementation went wrong three separate ways, each pinned here:
 ///
@@ -24,7 +24,7 @@ import SwiftIndexing
 ///   symbol, so it must be exempt too.
 @Suite(.serialized)
 final class ExportStatusAnnotationTests: MachOFileTests, @unchecked Sendable {
-    override class var fileName: MachOFileName { .SymbolTestsCore }
+    override class var fileName: MachOFileName { .SwiftFixture }
 
     private func buildOutput(printExportStatus: Bool) async throws -> String {
         var printConfiguration = SwiftDeclarationPrintConfiguration()
@@ -56,7 +56,7 @@ final class ExportStatusAnnotationTests: MachOFileTests, @unchecked Sendable {
     /// coincidentally exported).
     @Test func publicThunkExportedMemberIsNotAnnotated() async throws {
         let unsafeMachOFile = machOFile
-        let implementationName = "_$s15SymbolTestsCore6ActorsO9ActorTestC11mutateStateyyF"
+        let implementationName = "_$s12SwiftFixture6ActorsO9ActorTestC11mutateStateyyF"
         #expect(SwiftSymbolIndexStore.shared.isExported(name: implementationName, in: unsafeMachOFile) == false)
         #expect(SwiftSymbolIndexStore.shared.isExportedIncludingDerivedSymbols(name: implementationName, in: unsafeMachOFile) == true)
 
@@ -71,7 +71,7 @@ final class ExportStatusAnnotationTests: MachOFileTests, @unchecked Sendable {
     /// necessarily the exemption's doing rather than fixture luck.
     @Test func objcMemberIsExempt() async throws {
         let unsafeMachOFile = machOFile
-        let implementationName = "_$s15SymbolTestsCore10AttributesO18ObjCAttributeClassC17objcDynamicMethodyyF"
+        let implementationName = "_$s12SwiftFixture10AttributesO18ObjCAttributeClassC17objcDynamicMethodyyF"
         #expect(SwiftSymbolIndexStore.shared.isExportedIncludingDerivedSymbols(name: implementationName, in: unsafeMachOFile) == false)
 
         let output = try await buildOutput(printExportStatus: true)
@@ -83,7 +83,7 @@ final class ExportStatusAnnotationTests: MachOFileTests, @unchecked Sendable {
     /// Same premise discipline as the `@objc` test above.
     @Test func overrideMemberIsExempt() async throws {
         let unsafeMachOFile = machOFile
-        let implementationName = "_$s15SymbolTestsCore7ClassesO25ExternalSwiftSubclassTestC14instanceMethodSSyF"
+        let implementationName = "_$s12SwiftFixture7ClassesO08ExternalA12SubclassTestC14instanceMethodSSyF"
         #expect(SwiftSymbolIndexStore.shared.isExportedIncludingDerivedSymbols(name: implementationName, in: unsafeMachOFile) == false)
 
         let output = try await buildOutput(printExportStatus: true)

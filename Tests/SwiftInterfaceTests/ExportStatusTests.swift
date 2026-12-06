@@ -22,7 +22,7 @@ import MachOSwiftSection
 /// pins the fact itself.
 @Suite(.serialized)
 final class ExportStatusTests: MachOFileTests, @unchecked Sendable {
-    override class var fileName: MachOFileName { .SymbolTestsCore }
+    override class var fileName: MachOFileName { .SwiftFixture }
 
     private func preparedIndexer() async throws -> SwiftDeclarationIndexer<MachOFile> {
         let indexer = SwiftDeclarationIndexer(
@@ -111,15 +111,15 @@ final class ExportStatusTests: MachOFileTests, @unchecked Sendable {
             )
         }
 
-        let privateType = try typeDefinition(withDescriptorSymbolNamed: "_$s15SymbolTestsCore19PrivateDoppelganger33_1282F137F8790A6AF4B7E2738A640142LLVMn")
+        let privateType = try typeDefinition(withDescriptorSymbolNamed: "_$s12SwiftFixture19PrivateDoppelganger33_3904CDF7BDA99662322B2B662591CC42LLVMn")
         #expect(privateType.exportStatus == .notExported)
         #expect(privateType.exportStatus.isDefinitelyNotExported)
 
-        let exportedNestedType = try typeDefinition(withDescriptorSymbolNamed: "_$s15SymbolTestsCore8GenericsO22GenericRequirementTestVAASYRzrlE28RawRepresentableNestedStructVMn")
+        let exportedNestedType = try typeDefinition(withDescriptorSymbolNamed: "_$s12SwiftFixture8GenericsO22GenericRequirementTestVAASYRzrlE28RawRepresentableNestedStructVMn")
         #expect(exportedNestedType.exportStatus == .exported)
         #expect(!exportedNestedType.exportStatus.isDefinitelyNotExported)
 
-        let privateProtocolDescriptorName = "_$s15SymbolTestsCore27PrivateDoppelgangerProtocol33_1282F137F8790A6AF4B7E2738A640142LLMp"
+        let privateProtocolDescriptorName = "_$s12SwiftFixture27PrivateDoppelgangerProtocol33_3904CDF7BDA99662322B2B662591CC42LLMp"
         let privateProtocol = try #require(
             indexer.allProtocolDefinitions.values.first { protocolDefinition in
                 SwiftSymbolIndexStore.shared.symbols(for: protocolDefinition.protocolDescriptor.offset, in: unsafeMachOFile)?
@@ -158,7 +158,7 @@ final class ExportStatusTests: MachOFileTests, @unchecked Sendable {
     @Test func remanglingRefusesAConstrainedExtensionContext() async throws {
         let unsafeMachOFile = machOFile
         let indexer = try await preparedIndexer()
-        let descriptorSymbolName = "_$s15SymbolTestsCore8GenericsO22GenericRequirementTestVAASYRzrlE28RawRepresentableNestedStructVMn"
+        let descriptorSymbolName = "_$s12SwiftFixture8GenericsO22GenericRequirementTestVAASYRzrlE28RawRepresentableNestedStructVMn"
         let nestedType = try #require(
             indexer.allTypeDefinitions.values.first { typeDefinition in
                 let offset = typeDefinition.typeContextDescriptorWrapper.typeContextDescriptor.offset

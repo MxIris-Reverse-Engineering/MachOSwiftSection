@@ -1,0 +1,68 @@
+// MARK: - Types
+
+enum SwiftFixture.ClassBoundGenerics {}
+struct SwiftFixture.ClassBoundGenerics.AnyObjectBoundTest<A> where A: AnyObject {
+    var element: A
+
+    /* Allocator */
+    SwiftFixture.ClassBoundGenerics.AnyObjectBoundTest.init(element: A) -> SwiftFixture.ClassBoundGenerics.AnyObjectBoundTest<A>
+
+    /* Variable */
+    SwiftFixture.ClassBoundGenerics.AnyObjectBoundTest.element.setter : A
+    SwiftFixture.ClassBoundGenerics.AnyObjectBoundTest.element.getter : A
+}
+struct SwiftFixture.ClassBoundGenerics.AnyObjectAndProtocolBoundTest<A> where A: AnyObject, A: SwiftFixture.Protocols.ProtocolTest {
+    var element: A
+
+    /* Allocator */
+    SwiftFixture.ClassBoundGenerics.AnyObjectAndProtocolBoundTest.init(element: A) -> SwiftFixture.ClassBoundGenerics.AnyObjectAndProtocolBoundTest<A>
+
+    /* Variable */
+    SwiftFixture.ClassBoundGenerics.AnyObjectAndProtocolBoundTest.element.getter : A
+    SwiftFixture.ClassBoundGenerics.AnyObjectAndProtocolBoundTest.element.setter : A
+}
+class SwiftFixture.ClassBoundGenerics.ClassBoundGenericClassTest<A> where A: AnyObject {
+    var element: A
+
+    /* [Getter] */ SwiftFixture.ClassBoundGenerics.ClassBoundGenericClassTest.element.getter : A
+    /* [Setter] */ SwiftFixture.ClassBoundGenerics.ClassBoundGenericClassTest.element.setter : A
+    /* [Modify] */ SwiftFixture.ClassBoundGenerics.ClassBoundGenericClassTest.element.modify : A
+    /* [ Init ] */ SwiftFixture.ClassBoundGenerics.ClassBoundGenericClassTest.__allocating_init(element: A) -> SwiftFixture.ClassBoundGenerics.ClassBoundGenericClassTest<A>
+
+    /* Allocator */
+    SwiftFixture.ClassBoundGenerics.ClassBoundGenericClassTest.__allocating_init(element: A) -> SwiftFixture.ClassBoundGenerics.ClassBoundGenericClassTest<A>
+
+    /* Deallocator */
+    SwiftFixture.ClassBoundGenerics.ClassBoundGenericClassTest.__deallocating_deinit
+
+    /* Constructor */
+    SwiftFixture.ClassBoundGenerics.ClassBoundGenericClassTest.init(element: A) -> SwiftFixture.ClassBoundGenerics.ClassBoundGenericClassTest<A>
+
+    /* Destructor */
+    SwiftFixture.ClassBoundGenerics.ClassBoundGenericClassTest.deinit
+
+    /* Variable */
+    SwiftFixture.ClassBoundGenerics.ClassBoundGenericClassTest.element.getter : A
+    SwiftFixture.ClassBoundGenerics.ClassBoundGenericClassTest.element.setter : A
+
+    /* [Method] Allocator */
+    method descriptor for SwiftFixture.ClassBoundGenerics.ClassBoundGenericClassTest.__allocating_init(element: A) -> SwiftFixture.ClassBoundGenerics.ClassBoundGenericClassTest<A>
+
+    /* [Method] Variable */
+    method descriptor for SwiftFixture.ClassBoundGenerics.ClassBoundGenericClassTest.element.getter : A
+    method descriptor for SwiftFixture.ClassBoundGenerics.ClassBoundGenericClassTest.element.setter : A
+}
+struct SwiftFixture.ClassBoundGenerics.ClassBoundFunctionTest {
+    /* Function */
+    SwiftFixture.ClassBoundGenerics.ClassBoundFunctionTest.acceptClassBound<A>(A) -> A
+    SwiftFixture.ClassBoundGenerics.ClassBoundFunctionTest.acceptClassAndProtocol<A>(A) -> A
+}
+
+// MARK: - Protocols
+
+protocol SwiftFixture.ClassBoundGenerics.ClassBoundGenericProtocol: AnyObject where Self.Item: AnyObject {
+    associatedtype Item
+
+    associated type descriptor for SwiftFixture.ClassBoundGenerics.ClassBoundGenericProtocol.Item
+    method descriptor for SwiftFixture.ClassBoundGenerics.ClassBoundGenericProtocol.item.getter : A.Item
+}

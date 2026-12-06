@@ -27,7 +27,7 @@ import Semantic
 /// nothing reaches stdout.
 @Suite(.serialized)
 final class PrintFailureEventTests: MachOFileTests, @unchecked Sendable {
-    override class var fileName: MachOFileName { .SymbolTestsCore }
+    override class var fileName: MachOFileName { .SwiftFixture }
 
     /// Collects every dispatched event so a test can assert on the stream.
     private final class EventCollector: SwiftIndexEvents.Handler, @unchecked Sendable {

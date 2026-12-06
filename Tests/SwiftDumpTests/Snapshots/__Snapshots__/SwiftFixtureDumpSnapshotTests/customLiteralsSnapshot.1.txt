@@ -1,0 +1,110 @@
+// MARK: - Types
+
+enum SwiftFixture.CustomLiterals {}
+struct SwiftFixture.CustomLiterals.IntegerLiteralTest {
+    let value: Swift.Int64
+
+    /* Allocator */
+    SwiftFixture.CustomLiterals.IntegerLiteralTest.init(integerLiteral: Swift.Int64) -> SwiftFixture.CustomLiterals.IntegerLiteralTest
+
+    /* Variable */
+    SwiftFixture.CustomLiterals.IntegerLiteralTest.value.getter : Swift.Int64
+}
+struct SwiftFixture.CustomLiterals.StringLiteralTest {
+    let value: Swift.String
+
+    /* Allocator */
+    SwiftFixture.CustomLiterals.StringLiteralTest.init(unicodeScalarLiteral: Swift.String) -> SwiftFixture.CustomLiterals.StringLiteralTest
+    SwiftFixture.CustomLiterals.StringLiteralTest.init(stringLiteral: Swift.String) -> SwiftFixture.CustomLiterals.StringLiteralTest
+    SwiftFixture.CustomLiterals.StringLiteralTest.init(extendedGraphemeClusterLiteral: Swift.String) -> SwiftFixture.CustomLiterals.StringLiteralTest
+
+    /* Variable */
+    SwiftFixture.CustomLiterals.StringLiteralTest.value.getter : Swift.String
+}
+struct SwiftFixture.CustomLiterals.ArrayLiteralTest {
+    let elements: [Swift.Int]
+
+    /* Allocator */
+    SwiftFixture.CustomLiterals.ArrayLiteralTest.init(arrayLiteral: Swift.Int...) -> SwiftFixture.CustomLiterals.ArrayLiteralTest
+
+    /* Variable */
+    SwiftFixture.CustomLiterals.ArrayLiteralTest.elements.getter : [Swift.Int]
+}
+struct SwiftFixture.CustomLiterals.DictionaryLiteralTest {
+    let elements: [Swift.String : Swift.Int]
+
+    /* Allocator */
+    SwiftFixture.CustomLiterals.DictionaryLiteralTest.init(dictionaryLiteral: (Swift.String, Swift.Int)...) -> SwiftFixture.CustomLiterals.DictionaryLiteralTest
+
+    /* Variable */
+    SwiftFixture.CustomLiterals.DictionaryLiteralTest.elements.getter : [Swift.String : Swift.Int]
+}
+struct SwiftFixture.CustomLiterals.BooleanLiteralTest {
+    let value: Swift.Bool
+
+    /* Allocator */
+    SwiftFixture.CustomLiterals.BooleanLiteralTest.init(booleanLiteral: Swift.Bool) -> SwiftFixture.CustomLiterals.BooleanLiteralTest
+
+    /* Variable */
+    SwiftFixture.CustomLiterals.BooleanLiteralTest.value.getter : Swift.Bool
+}
+struct SwiftFixture.CustomLiterals.FloatLiteralTest {
+    let value: Swift.Double
+
+    /* Allocator */
+    SwiftFixture.CustomLiterals.FloatLiteralTest.init(floatLiteral: Swift.Double) -> SwiftFixture.CustomLiterals.FloatLiteralTest
+
+    /* Variable */
+    SwiftFixture.CustomLiterals.FloatLiteralTest.value.getter : Swift.Double
+}
+struct SwiftFixture.CustomLiterals.NilLiteralTest {
+    /* Allocator */
+    SwiftFixture.CustomLiterals.NilLiteralTest.init(nilLiteral: ()) -> SwiftFixture.CustomLiterals.NilLiteralTest
+}
+
+// MARK: - Protocol Conformances
+
+extension SwiftFixture.CustomLiterals.IntegerLiteralTest: Swift.ExpressibleByIntegerLiteral {
+    associated conformance descriptor for Swift.ExpressibleByIntegerLiteral.Swift.ExpressibleByIntegerLiteral.IntegerLiteralType: Swift._ExpressibleByBuiltinIntegerLiteral
+    associated type descriptor for Swift.ExpressibleByIntegerLiteral.IntegerLiteralType
+    protocol witness for Swift.ExpressibleByIntegerLiteral.init(integerLiteral: A.IntegerLiteralType) -> A in conformance SwiftFixture.CustomLiterals.IntegerLiteralTest : Swift.ExpressibleByIntegerLiteral in SwiftFixture
+}
+extension SwiftFixture.CustomLiterals.StringLiteralTest: Swift.ExpressibleByStringLiteral {
+    base conformance descriptor for Swift.ExpressibleByStringLiteral: Swift.ExpressibleByExtendedGraphemeClusterLiteral
+    associated conformance descriptor for Swift.ExpressibleByStringLiteral.Swift.ExpressibleByStringLiteral.StringLiteralType: Swift._ExpressibleByBuiltinStringLiteral
+    associated type descriptor for Swift.ExpressibleByStringLiteral.StringLiteralType
+    protocol witness for Swift.ExpressibleByStringLiteral.init(stringLiteral: A.StringLiteralType) -> A in conformance SwiftFixture.CustomLiterals.StringLiteralTest : Swift.ExpressibleByStringLiteral in SwiftFixture
+}
+extension SwiftFixture.CustomLiterals.StringLiteralTest: Swift.ExpressibleByUnicodeScalarLiteral {
+    associated conformance descriptor for Swift.ExpressibleByUnicodeScalarLiteral.Swift.ExpressibleByUnicodeScalarLiteral.UnicodeScalarLiteralType: Swift._ExpressibleByBuiltinUnicodeScalarLiteral
+    associated type descriptor for Swift.ExpressibleByUnicodeScalarLiteral.UnicodeScalarLiteralType
+    protocol witness for Swift.ExpressibleByStringLiteral.init(stringLiteral: A.StringLiteralType) -> A in conformance SwiftFixture.CustomLiterals.StringLiteralTest : Swift.ExpressibleByStringLiteral in SwiftFixture
+}
+extension SwiftFixture.CustomLiterals.StringLiteralTest: Swift.ExpressibleByExtendedGraphemeClusterLiteral {
+    base conformance descriptor for Swift.ExpressibleByExtendedGraphemeClusterLiteral: Swift.ExpressibleByUnicodeScalarLiteral
+    associated conformance descriptor for Swift.ExpressibleByExtendedGraphemeClusterLiteral.Swift.ExpressibleByExtendedGraphemeClusterLiteral.ExtendedGraphemeClusterLiteralType: Swift._ExpressibleByBuiltinExtendedGraphemeClusterLiteral
+    associated type descriptor for Swift.ExpressibleByExtendedGraphemeClusterLiteral.ExtendedGraphemeClusterLiteralType
+    protocol witness for Swift.ExpressibleByStringLiteral.init(stringLiteral: A.StringLiteralType) -> A in conformance SwiftFixture.CustomLiterals.StringLiteralTest : Swift.ExpressibleByStringLiteral in SwiftFixture
+}
+extension SwiftFixture.CustomLiterals.ArrayLiteralTest: Swift.ExpressibleByArrayLiteral {
+    associated type descriptor for Swift.ExpressibleByArrayLiteral.ArrayLiteralElement
+    protocol witness for Swift.ExpressibleByArrayLiteral.init(arrayLiteral: A.ArrayLiteralElement...) -> A in conformance SwiftFixture.CustomLiterals.ArrayLiteralTest : Swift.ExpressibleByArrayLiteral in SwiftFixture
+}
+extension SwiftFixture.CustomLiterals.DictionaryLiteralTest: Swift.ExpressibleByDictionaryLiteral {
+    associated type descriptor for Swift.ExpressibleByDictionaryLiteral.Key
+    associated type descriptor for Swift.ExpressibleByDictionaryLiteral.Value
+    protocol witness for Swift.ExpressibleByDictionaryLiteral.init(dictionaryLiteral: (A.Key, A.Value)...) -> A in conformance SwiftFixture.CustomLiterals.DictionaryLiteralTest : Swift.ExpressibleByDictionaryLiteral in SwiftFixture
+}
+extension SwiftFixture.CustomLiterals.BooleanLiteralTest: Swift.ExpressibleByBooleanLiteral {
+    associated conformance descriptor for Swift.ExpressibleByBooleanLiteral.Swift.ExpressibleByBooleanLiteral.BooleanLiteralType: Swift._ExpressibleByBuiltinBooleanLiteral
+    associated type descriptor for Swift.ExpressibleByBooleanLiteral.BooleanLiteralType
+    protocol witness for Swift.ExpressibleByBooleanLiteral.init(booleanLiteral: A.BooleanLiteralType) -> A in conformance SwiftFixture.CustomLiterals.BooleanLiteralTest : Swift.ExpressibleByBooleanLiteral in SwiftFixture
+}
+extension SwiftFixture.CustomLiterals.FloatLiteralTest: Swift.ExpressibleByFloatLiteral {
+    associated conformance descriptor for Swift.ExpressibleByFloatLiteral.Swift.ExpressibleByFloatLiteral.FloatLiteralType: Swift._ExpressibleByBuiltinFloatLiteral
+    associated type descriptor for Swift.ExpressibleByFloatLiteral.FloatLiteralType
+    protocol witness for Swift.ExpressibleByFloatLiteral.init(floatLiteral: A.FloatLiteralType) -> A in conformance SwiftFixture.CustomLiterals.FloatLiteralTest : Swift.ExpressibleByFloatLiteral in SwiftFixture
+}
+extension SwiftFixture.CustomLiterals.NilLiteralTest: Swift.ExpressibleByNilLiteral {
+    protocol witness for Swift.ExpressibleByNilLiteral.init(nilLiteral: ()) -> A in conformance SwiftFixture.CustomLiterals.NilLiteralTest : Swift.ExpressibleByNilLiteral in SwiftFixture
+}

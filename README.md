@@ -9,8 +9,8 @@ On top of that model it generates complete Swift interfaces, diffs a module's AB
 
 ## Requirements
 
-- Swift 6.3+
-- Xcode 26.4+
+- Swift 6.4+
+- Xcode 27+
 - macOS 10.15+ / iOS 13+ / tvOS 13+ / watchOS 6+ / visionOS 1+
 
 ## MachOSwiftSection Library
@@ -216,7 +216,7 @@ You can get the swift-section CLI tool in three ways:
 
 - **GitHub Releases**: Download from [GitHub releases](https://github.com/MxIris-Reverse-Engineering/MachOSwiftSection/releases)
 - **Homebrew**: Install via `brew install swift-section`
-- **Build from Source**: Build with `./build-executable-product.sh` (requires Xcode 26.4 / Swift 6.3+ toolchain), or build and install in one step with `./install.sh [install-directory]` (defaults to `/usr/local/bin`, using `sudo` only when that directory is not writable)
+- **Build from Source**: Build with `./build-executable-product.sh` (requires Xcode 27 / Swift 6.4+ toolchain), or build and install in one step with `./install.sh [install-directory]` (defaults to `/usr/local/bin`, using `sudo` only when that directory is not writable)
 
 ### Usage
 
@@ -865,7 +865,7 @@ then `claude plugin update swift-section@machoswiftsection` for Claude Code,
 
 ## Running Tests
 
-The snapshot tests read a fixture framework (`SymbolTestsCore`) compiled from the sources in `Tests/Projects/SymbolTests/`. Nothing needs building by hand: the first test that reads it compiles it with the toolchain `xcrun swiftc` resolves to — the one running the tests, unless `DEVELOPER_DIR` or `TOOLCHAINS` says otherwise — and caches it under `Tests/Projects/SymbolTests/.build/` (or wherever `SYMBOL_TESTS_FIXTURE_CACHE` points), again whenever a fixture source or the toolchain changes. The last build is linked at `Tests/Projects/SymbolTests/.build/latest/`, for running `swift-section` on it by hand.
+The snapshot tests read a fixture framework (`SwiftFixture`) compiled from the sources in `Tests/Projects/SwiftFixture/`. Nothing needs building by hand: the first test that reads it compiles it with the toolchain `xcrun swiftc` resolves to — the one running the tests, unless `DEVELOPER_DIR` or `TOOLCHAINS` says otherwise — and caches it under `Tests/Projects/SwiftFixture/.build/` (or wherever `SWIFT_FIXTURE_CACHE` points), again whenever a fixture source or the toolchain changes. The last build is linked at `Tests/Projects/SwiftFixture/.build/latest/`, for running `swift-section` on it by hand.
 
 Run the tests, skipping `IntegrationTests` — a manual-inspection target that prints results without asserting anything:
 
@@ -875,16 +875,19 @@ swift test --skip IntegrationTests
 
 If the fixture cannot be compiled, every fixture-bound test fails with the compiler's output.
 
-To record the snapshots again after a legitimate Swift-compiler or metadata change — the dump and interface snapshots, and the ABI model snapshots that walk every record of the fixture:
+To record the snapshots again after a legitimate Swift-compiler or metadata change: the dump and interface snapshot suites record only the snapshots that are missing, so delete their files first; the ABI model snapshots, which walk every record of the fixture, record on `SNAPSHOT_TESTING_RECORD=all`:
 
 ```bash
+rm Tests/SwiftDumpTests/Snapshots/__Snapshots__/SwiftFixtureDumpSnapshotTests/*.txt \
+   Tests/SwiftInterfaceTests/Snapshots/__Snapshots__/SwiftFixtureInterfaceSnapshotTests/*.txt
 SNAPSHOT_TESTING_RECORD=all swift test \
-    --filter SymbolTestsCoreDumpSnapshotTests \
-    --filter SymbolTestsCoreInterfaceSnapshotTests \
-    --filter ABIModelSnapshotTests
+    --filter SwiftFixtureDumpSnapshotTests \
+    --filter SwiftFixtureInterfaceSnapshotTests \
+    --filter ABIModelSnapshotTests \
+    --skip IntegrationTests
 ```
 
-The ABI model snapshots are recorded on the toolchain CI uses; on another toolchain, recording writes only the records that differ into an override file of that toolchain (`<family>.swift-<major>.<minor>.txt`). Review the diff, then commit the updated `__Snapshots__/` files alongside the change that prompted the recording.
+The snapshots are recorded with Xcode 27.2 (Swift 6.4), the toolchain CI uses; on another toolchain, recording the ABI model snapshots writes only the records that differ into an override file of that toolchain (`<family>.swift-<major>.<minor>.txt`). Review the diff, then commit the updated `__Snapshots__/` files alongside the change that prompted the recording.
 
 ## Acknowledgements
 

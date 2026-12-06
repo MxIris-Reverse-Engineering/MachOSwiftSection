@@ -23,14 +23,14 @@ import OrderedCollections
 /// signature was a linked protocol type name.
 @Suite(.serialized)
 final class ConformanceProtocolNameSemanticsTests: MachOFileTests, @unchecked Sendable {
-    override class var fileName: MachOFileName { .SymbolTestsCore }
+    override class var fileName: MachOFileName { .SwiftFixture }
 
     @Test func privateProtocolInConformanceClauseIsAProtocolTypeReference() async throws {
         let unsafeMachOFile = machOFile
         let builder = try SwiftInterfaceBuilder(configuration: .init(), eventHandlers: [], in: unsafeMachOFile)
         try await builder.prepare()
 
-        let conformanceHeader = "extension SymbolTestsCore.AlphaProtocolWitness: SymbolTestsCore.PrivateDoppelgangerProtocol {}"
+        let conformanceHeader = "extension SwiftFixture.AlphaProtocolWitness: SwiftFixture.PrivateDoppelgangerProtocol {}"
         var renderedConformance: SemanticString?
         for extensionDefinition in builder.indexer.conformanceExtensionDefinitions.values.joined() where extensionDefinition.extensionName.name.hasSuffix("AlphaProtocolWitness") {
             let rendered = try await builder.printer.printExtensionDefinition(extensionDefinition)

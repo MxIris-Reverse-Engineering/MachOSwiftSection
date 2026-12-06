@@ -52,7 +52,7 @@
 - `SwiftClassWithoutClassObjectIndexTests`（SwiftObjCInteropTests）：文件、剥过的文件、进程内三条路径读出的种类、名字、父类、stub、方法表；方法表经泛型父类续到 `NSObject`，文件与进程内都是。
 - `ClassesWithoutClassObjectsInterfaceTests`（SwiftInterfaceTests）与 `ClassesWithoutClassObjectsRequestTests`（SwiftSectionKitTests）：interface 里的 `@objc override`，`objc dump` 列出这些类。这两组与改过的 `ThunkOnlyObjCMemberTests` / `ThunkOnlyObjCMemberDumpTests` 在不含本改动的代码上都失败。
 - `PerImageCacheEvictionTests`：索引随 indexer 一起驱逐。
-- SymbolTestsCore 的快照随之变化：三个继承 `NSObject` 的泛型类，编译器合成的 `init()` 在 interface 里成了 `@objc override init()`，dump 里多了祖先链与覆写注释，与非泛型类一直以来的输出一致。
+- SwiftFixture 的快照随之变化：三个继承 `NSObject` 的泛型类，编译器合成的 `init()` 在 interface 里成了 `@objc override init()`，dump 里多了祖先链与覆写注释，与非泛型类一直以来的输出一致。
 - `Xcode Service`（Xcode 27.2）：`objc dump` 列出 `Xcode_Service.MenuBarPanelWindow<A> : NSPanel`（9 个方法，与 MachOObjCSection 那边的测试一致）与 `_TtC13Xcode_Service23MenuBarLabelHostingView : SwiftUI.NSHostingView<Xcode_Service.MenuBarLabel>`；interface 里 `MenuBarPanelWindow` 的 8 个 ObjC 成员（`canBecomeKey`、`setFrame(_:display:)`、`init(contentRect:styleMask:backing:defer:)` 等）都是 `@objc override`。
 - 渲染 A/B（2026-10-27，JHs-Mac-Studio-Ultra，基线 `next` d68e6c10）：96 对里 66 对一致、30 对不同，都在 SwiftUI 与 SwiftUICore，各条腿都有。逐行归类：
   - interface 只多出关键字：1576 处 `override`；14 处 `static` 改成 `override class`（`layerClass`、`cellClass`、`requiresConstraintBasedLayout` 这类 UIKit / AppKit 类成员的覆写）；iOS 16.4 / 17.5 模拟器腿上剥过符号的 4 + 4 处 `@objc`；12 处新的显式 selector。没有删掉的声明，也没有类型变化。

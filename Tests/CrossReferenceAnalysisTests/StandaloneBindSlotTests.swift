@@ -7,15 +7,15 @@ import SwiftSectionFixtureSupport
 @_spi(Internals) import MachOAddressResolution
 
 /// MachOKitExtensions' `SlotResolver` on a standalone file, the one of its
-/// tests that needs this package's SymbolTestsCore fixture; the rest live
+/// tests that needs this package's SwiftFixture fixture; the rest live
 /// with it (`MachOAddressResolutionTests`).
 @Suite
 struct StandaloneBindSlotTests {
     /// A standalone file's GOT binds by name: the fixture links the Swift
     /// runtime and Foundation.
     @Test func slotResolverResolvesStandaloneBinds() throws {
-        guard case .machO(let machO) = try loadFromFile(named: .SymbolTestsCore) else {
-            Issue.record("the SymbolTestsCore fixture is no thin Mach-O")
+        guard case .machO(let machO) = try loadFromFile(named: .SwiftFixture) else {
+            Issue.record("the SwiftFixture fixture is no thin Mach-O")
             return
         }
         let resolver = SlotResolver(machO: machO)

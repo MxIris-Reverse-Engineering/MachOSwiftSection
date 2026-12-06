@@ -1860,7 +1860,7 @@ struct GenericSpecializationTests {
         // `.sameTypeRequirementResolutionSkipped` warning. The other two
         // branches (GP-vs-GP, GP-vs-concrete) live behind the diagnostic
         // wall; they are reachable from binaries built in Swift-5 mode
-        // (e.g. SymbolTestsCore's `SameTypeRequirementTest`) but cannot
+        // (e.g. SwiftFixture's `SameTypeRequirementTest`) but cannot
         // be constructed inline in this test file's Swift-6 source.
 
         @Test func sameTypeRequirementSurfacesInRequest() async throws {

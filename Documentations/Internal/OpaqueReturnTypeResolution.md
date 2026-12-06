@@ -10,7 +10,7 @@
 > 是实现说明（最终代码结构、与提案的差异）。本文不重复它们，聚焦原理与方法。
 > 官方对这套机制的概念说明（opaque 结果泛型签名、opaque archetype、`@_opaqueReturnTypeOf`、descriptor 的运行时角色）见
 > [References/SwiftGenericsOpaqueResultTypes.md](References/SwiftGenericsOpaqueResultTypes.md)（《Compiling Swift Generics》对应章节的中译）。
-> 文中所有字节级素材取自 fixture `SymbolTestsCore` 的真实取证（2026-08-24 会话）。
+> 文中所有字节级素材取自 fixture `SwiftFixture` 的真实取证（2026-08-24 会话）。
 
 ---
 
@@ -355,12 +355,12 @@ xxd -s $((0x42fa8)) -l 288 <binary>
 
 ```bash
 # fixture 变了先跑任一个读 fixture 的测试，让它现编（2026-12 起不再有 Xcode 工程；
-# 最近一次的产物链接在 Tests/Projects/SymbolTests/.build/latest/）
+# 最近一次的产物链接在 Tests/Projects/SwiftFixture/.build/latest/）
 swift test --filter FixturePositionSymbolizerTests --skip IntegrationTests
 
 # CLI 直出 + grep，秒级看到指定函数的 opaque 输出
 swift run --scratch-path <scratch> swift-section interface --parse-opaque-return-type \
-  Tests/Projects/SymbolTests/.build/latest/SymbolTestsCore.framework/SymbolTestsCore \
+  Tests/Projects/SwiftFixture/.build/latest/SwiftFixture.framework/SwiftFixture \
   2>/dev/null | grep "functionNested"
 ```
 

@@ -2,7 +2,7 @@ import Foundation
 import MachOFoundation
 @testable import MachOSwiftSection
 
-/// Reads every record of the SymbolTestsCore fixture the ABI layer offers,
+/// Reads every record of the SwiftFixture fixture the ABI layer offers,
 /// as ``ABIRecord``s, through one reader.
 ///
 /// Each family starts from one of the image-wide lists of `machO.swift`; a

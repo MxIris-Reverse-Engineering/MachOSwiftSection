@@ -84,7 +84,7 @@ cache 镜像与进程内镜像顺着父类指针就能跨镜像走到根；磁�
 6. **平台守卫**（MachODependencies）：iOS 二进制的 `/System/Library/Frameworks/UIKit.framework/UIKit` 在 macOS cache 里没有精确匹配，裸名排序会落到 `/System/iOSSupport` 的 Catalyst 版——同名类、不同平台、祖先 selector 集合不同，`override` 会错标。`FileDependencyLocator` 一次性建 cache 索引时按 `DependencyPlatforms.platforms(of:)`（全部 `LC_BUILD_VERSION` 的平台，没有则按 `LC_VERSION_MIN_*` 推；空集合放行）过滤与根不相交的镜像，精确路径与裸名两步一起受约束；显式文件与 system root 不过滤。被拒的 load name 落进 `unresolvedLoadNames`。布局引擎与 `__C` 归属走同一个定位器，一并受益——也意味着 iOS 二进制在 macOS 宿主上不带搜索路径时它们不再拿到 Catalyst 镜像。
 7. **渲染 A/B**：模拟器腿对两侧都传 `--dependency-search-path <RuntimeRoot>`（≤ iOS 26 的运行时把框架当文件放在那棵树里，system root 语义正好）；两侧输入一致，差异只剩解析器本身。
 
-结果：fixture 的文件腿经宿主 cache 走到 libobjc 的 `NSObject`，`override var description` 与 `@objc(pokeUsingForce:)` 在文件上也标；链走完后编译器合成的 `init` 成了 `-[NSObject init]` 的覆写（与 cache 腿一直以来的行为一致）。`SymbolTestsCore` 快照里 `ExternalObjCSubclassTest.isKind(of:)` 从 `@objc func` 变成 `override func`——上一提案任务报告里「断链错判的最小样本」，现在按事实标。
+结果：fixture 的文件腿经宿主 cache 走到 libobjc 的 `NSObject`，`override var description` 与 `@objc(pokeUsingForce:)` 在文件上也标；链走完后编译器合成的 `init` 成了 `-[NSObject init]` 的覆写（与 cache 腿一直以来的行为一致）。`SwiftFixture` 快照里 `ExternalObjCSubclassTest.isKind(of:)` 从 `@objc func` 变成 `override func`——上一提案任务报告里「断链错判的最小样本」，现在按事实标。
 
 ## 验证
 

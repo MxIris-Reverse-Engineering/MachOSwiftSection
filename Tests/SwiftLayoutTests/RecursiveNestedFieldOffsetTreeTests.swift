@@ -48,7 +48,7 @@ final class RecursiveNestedFieldOffsetTreeTests: MachOSwiftSectionFixtureTests, 
                 depthLimit: 16
             )
         }
-        Issue.record("fixture struct \(qualifiedTypeName) not found — rebuild SymbolTestsCore")
+        Issue.record("fixture struct \(qualifiedTypeName) not found — rebuild SwiftFixture")
         return []
     }
 
@@ -68,7 +68,7 @@ final class RecursiveNestedFieldOffsetTreeTests: MachOSwiftSectionFixtureTests, 
 
     @Test func cyclicFieldGraphBuildsABoundedTree() throws {
         let tree = try nestedTree(
-            forStructNamed: "SymbolTestsCore.RecursiveIndirectFieldLayout.ReferenceSpec",
+            forStructNamed: "SwiftFixture.RecursiveIndirectFieldLayout.ReferenceSpec",
             fieldNamed: "direct"
         )
         let allNodes = flattened(tree)
@@ -79,7 +79,7 @@ final class RecursiveNestedFieldOffsetTreeTests: MachOSwiftSectionFixtureTests, 
 
     @Test func noTypeRepeatsAlongASinglePath() throws {
         let tree = try nestedTree(
-            forStructNamed: "SymbolTestsCore.RecursiveIndirectFieldLayout.ReferenceSpec",
+            forStructNamed: "SwiftFixture.RecursiveIndirectFieldLayout.ReferenceSpec",
             fieldNamed: "direct"
         )
 
@@ -97,7 +97,7 @@ final class RecursiveNestedFieldOffsetTreeTests: MachOSwiftSectionFixtureTests, 
     /// at offsets where the box pointer actually lives.
     @Test func indirectEnumCaseIsALeaf() throws {
         let tree = try nestedTree(
-            forStructNamed: "SymbolTestsCore.RecursiveIndirectFieldLayout.ReferenceSpec",
+            forStructNamed: "SwiftFixture.RecursiveIndirectFieldLayout.ReferenceSpec",
             fieldNamed: "direct"
         )
 
@@ -114,7 +114,7 @@ final class RecursiveNestedFieldOffsetTreeTests: MachOSwiftSectionFixtureTests, 
     /// The guards must not clip an ordinary deep-but-acyclic type.
     @Test func acyclicNestingStillFullyExpands() throws {
         let tree = try nestedTree(
-            forStructNamed: "SymbolTestsCore.RecursiveIndirectFieldLayout.AcyclicNesting",
+            forStructNamed: "SwiftFixture.RecursiveIndirectFieldLayout.AcyclicNesting",
             fieldNamed: "inner"
         )
         let fieldNames = flattened(tree).map(\.fieldName)

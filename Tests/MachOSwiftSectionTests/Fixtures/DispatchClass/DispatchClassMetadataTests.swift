@@ -9,12 +9,12 @@ import SwiftSectionFixtureSupport
 ///
 /// Phase C4: real InProcess test against `Classes.ClassTest.self`'s
 /// runtime metadata pointer (resolved via the dlsym'd
-/// `$s15SymbolTestsCore7ClassesO9ClassTestCMa` accessor).
+/// `$s12SwiftFixture7ClassesO9ClassTestCMa` accessor).
 ///
 /// `DispatchClassMetadata` mirrors libdispatch's runtime class layout
 /// (`OS_object`'s `class_t` shape — first machine word `kind`, then
 /// opaque pointer slots, then a vtable pair). It's not a Swift type
-/// descriptor and SymbolTestsCore declares no `dispatch_*` carrier, so
+/// descriptor and SwiftFixture declares no `dispatch_*` carrier, so
 /// instead we re-interpret an arbitrary Swift class metadata's bytes
 /// through the dispatch shape. The goal is to exercise the wrapper's
 /// declared accessors (`layout`, `offset`) against real runtime metadata
@@ -31,9 +31,9 @@ final class DispatchClassMetadataTests: MachOSwiftSectionFixtureTests, HandWritt
     static let coveredMemberNames: Set<String> = ["layout", "offset"]
 
     /// Mangled symbol of the metadata accessor for
-    /// `SymbolTestsCore.Classes.ClassTest`. Used by `fixtureMetadata(symbol:)`
+    /// `SwiftFixture.Classes.ClassTest`. Used by `fixtureMetadata(symbol:)`
     /// to obtain the runtime-allocated class metadata pointer.
-    static let classTestMetadataSymbol = "$s15SymbolTestsCore7ClassesO9ClassTestCMa"
+    static let classTestMetadataSymbol = "$s12SwiftFixture7ClassesO9ClassTestCMa"
 
     @Test func layout() async throws {
         let kindRaw = try usingInProcessOnly { context in

@@ -1,0 +1,138 @@
+// MARK: - Types
+
+enum SwiftFixture.FunctionFeatures {}
+struct SwiftFixture.FunctionFeatures.InoutFunctionTest {
+    var value: Swift.Int
+
+    /* Variable */
+    SwiftFixture.FunctionFeatures.InoutFunctionTest.value.getter : Swift.Int
+    SwiftFixture.FunctionFeatures.InoutFunctionTest.value.setter : Swift.Int
+
+    /* Function */
+    SwiftFixture.FunctionFeatures.InoutFunctionTest.increment() -> ()
+
+    /* Static Function */
+    static SwiftFixture.FunctionFeatures.InoutFunctionTest.swap(inout Swift.Int, inout Swift.Int) -> ()
+    static SwiftFixture.FunctionFeatures.InoutFunctionTest.modify(_: inout Swift.Int, by: Swift.Int) -> ()
+}
+class SwiftFixture.FunctionFeatures.ClosureParameterTest {
+    var storedCallbacks: [() -> ()]
+
+    /* [Getter] */ SwiftFixture.FunctionFeatures.ClosureParameterTest.storedCallbacks.getter : [() -> ()]
+    /* [Setter] */ SwiftFixture.FunctionFeatures.ClosureParameterTest.storedCallbacks.setter : [() -> ()]
+    /* [Modify] */ SwiftFixture.FunctionFeatures.ClosureParameterTest.storedCallbacks.modify : [() -> ()]
+    /* [Method] */ func SwiftFixture.FunctionFeatures.ClosureParameterTest.acceptEscaping(() -> ()) -> ()
+    /* [Method] */ func SwiftFixture.FunctionFeatures.ClosureParameterTest.acceptAutoclosure(@autoclosure () -> Swift.Bool) -> Swift.Bool
+    /* [Method] */ func SwiftFixture.FunctionFeatures.ClosureParameterTest.acceptEscapingAutoclosure(@autoclosure () -> Swift.Bool) -> ()
+    // No implementation in this image (deleted method — slot retained for ABI)
+    /* [ Init ] */ SwiftFixture.FunctionFeatures.ClosureParameterTest.__allocating_init() -> SwiftFixture.FunctionFeatures.ClosureParameterTest
+
+    /* Deallocator */
+    SwiftFixture.FunctionFeatures.ClosureParameterTest.__deallocating_deinit
+
+    /* Destructor */
+    SwiftFixture.FunctionFeatures.ClosureParameterTest.deinit
+
+    /* Variable */
+    SwiftFixture.FunctionFeatures.ClosureParameterTest.storedCallbacks.getter : [() -> ()]
+    SwiftFixture.FunctionFeatures.ClosureParameterTest.storedCallbacks.setter : [() -> ()]
+
+    /* Function */
+    SwiftFixture.FunctionFeatures.ClosureParameterTest.acceptEscaping(() -> ()) -> ()
+    SwiftFixture.FunctionFeatures.ClosureParameterTest.acceptAutoclosure(@autoclosure () -> Swift.Bool) -> Swift.Bool
+    SwiftFixture.FunctionFeatures.ClosureParameterTest.acceptEscapingAutoclosure(@autoclosure () -> Swift.Bool) -> ()
+    merged SwiftFixture.FunctionFeatures.ClosureParameterTest.acceptEscaping(() -> ()) -> ()
+
+    /* [Method] Allocator */
+    method descriptor for SwiftFixture.FunctionFeatures.ClosureParameterTest.__allocating_init() -> SwiftFixture.FunctionFeatures.ClosureParameterTest
+
+    /* [Method] Variable */
+    method descriptor for SwiftFixture.FunctionFeatures.ClosureParameterTest.storedCallbacks.getter : [() -> ()]
+    method descriptor for SwiftFixture.FunctionFeatures.ClosureParameterTest.storedCallbacks.setter : [() -> ()]
+
+    /* [Method] Function */
+    method descriptor for SwiftFixture.FunctionFeatures.ClosureParameterTest.acceptEscaping(() -> ()) -> ()
+    method descriptor for SwiftFixture.FunctionFeatures.ClosureParameterTest.acceptAutoclosure(@autoclosure () -> Swift.Bool) -> Swift.Bool
+    method descriptor for SwiftFixture.FunctionFeatures.ClosureParameterTest.acceptEscapingAutoclosure(@autoclosure () -> Swift.Bool) -> ()
+}
+struct SwiftFixture.FunctionFeatures.OwnershipParameterTest {
+    /* Function */
+    SwiftFixture.FunctionFeatures.OwnershipParameterTest.consumeBox(__owned SwiftFixture.FunctionFeatures.OwnershipParameterTest.Box) -> ()
+    SwiftFixture.FunctionFeatures.OwnershipParameterTest.twoConsuming(__owned SwiftFixture.FunctionFeatures.OwnershipParameterTest.Box, __owned SwiftFixture.FunctionFeatures.OwnershipParameterTest.Box) -> ()
+    SwiftFixture.FunctionFeatures.OwnershipParameterTest.consumeWithLabel(_: __owned SwiftFixture.FunctionFeatures.OwnershipParameterTest.Box, label: Swift.Int) -> ()
+
+    /* Static Function */
+    static SwiftFixture.FunctionFeatures.OwnershipParameterTest.staticConsume(__owned SwiftFixture.FunctionFeatures.OwnershipParameterTest.Box) -> ()
+}
+class SwiftFixture.FunctionFeatures.OwnershipParameterTest.Box {
+    var value: Swift.Int
+
+    /* [Getter] */ SwiftFixture.FunctionFeatures.OwnershipParameterTest.Box.value.getter : Swift.Int
+    /* [Setter] */ SwiftFixture.FunctionFeatures.OwnershipParameterTest.Box.value.setter : Swift.Int
+    /* [Modify] */ SwiftFixture.FunctionFeatures.OwnershipParameterTest.Box.value.modify : Swift.Int
+    /* [ Init ] */ SwiftFixture.FunctionFeatures.OwnershipParameterTest.Box.__allocating_init(Swift.Int) -> SwiftFixture.FunctionFeatures.OwnershipParameterTest.Box
+
+    /* Allocator */
+    SwiftFixture.FunctionFeatures.OwnershipParameterTest.Box.__allocating_init(Swift.Int) -> SwiftFixture.FunctionFeatures.OwnershipParameterTest.Box
+
+    /* Deallocator */
+    SwiftFixture.FunctionFeatures.OwnershipParameterTest.Box.__deallocating_deinit
+
+    /* Constructor */
+    SwiftFixture.FunctionFeatures.OwnershipParameterTest.Box.init(Swift.Int) -> SwiftFixture.FunctionFeatures.OwnershipParameterTest.Box
+
+    /* Destructor */
+    SwiftFixture.FunctionFeatures.OwnershipParameterTest.Box.deinit
+
+    /* Variable */
+    SwiftFixture.FunctionFeatures.OwnershipParameterTest.Box.value.getter : Swift.Int
+    SwiftFixture.FunctionFeatures.OwnershipParameterTest.Box.value.setter : Swift.Int
+
+    /* [Method] Allocator */
+    method descriptor for SwiftFixture.FunctionFeatures.OwnershipParameterTest.Box.__allocating_init(Swift.Int) -> SwiftFixture.FunctionFeatures.OwnershipParameterTest.Box
+
+    /* [Method] Variable */
+    method descriptor for SwiftFixture.FunctionFeatures.OwnershipParameterTest.Box.value.getter : Swift.Int
+    method descriptor for SwiftFixture.FunctionFeatures.OwnershipParameterTest.Box.value.setter : Swift.Int
+}
+struct SwiftFixture.FunctionFeatures.VariadicFunctionTest {
+    /* Function */
+    SwiftFixture.FunctionFeatures.VariadicFunctionTest.format(Swift.String, any Swift.CVarArg...) -> Swift.String
+    SwiftFixture.FunctionFeatures.VariadicFunctionTest.sum(Swift.Int...) -> Swift.Int
+}
+struct SwiftFixture.FunctionFeatures.ConventionFunctionTest {
+    /* Function */
+    SwiftFixture.FunctionFeatures.ConventionFunctionTest.acceptCFunction(@convention(c) (Swift.Int32, Swift.Int32) -> Swift.Int32) -> Swift.Int32
+    SwiftFixture.FunctionFeatures.ConventionFunctionTest.acceptBlockFunction(@convention(block) (Swift.Int32) -> Swift.Int32) -> Swift.Int32
+}
+struct SwiftFixture.FunctionFeatures.ExistentialAndMetatypeTest {
+    /* Function */
+    SwiftFixture.FunctionFeatures.ExistentialAndMetatypeTest.returnExistential() -> any Swift.Sendable & SwiftFixture.Protocols.ProtocolTest
+    SwiftFixture.FunctionFeatures.ExistentialAndMetatypeTest.acceptMetatype(any Any.Type) -> Swift.String
+    SwiftFixture.FunctionFeatures.ExistentialAndMetatypeTest.acceptExistentialCollection([any SwiftFixture.Protocols.ProtocolTest]) -> Swift.Int
+    SwiftFixture.FunctionFeatures.ExistentialAndMetatypeTest.acceptProtocolMetatype((any SwiftFixture.Protocols.ProtocolTest).Type) -> Swift.Bool
+    SwiftFixture.FunctionFeatures.ExistentialAndMetatypeTest.acceptExistential(any SwiftFixture.Protocols.ProtocolTest) -> ()
+    SwiftFixture.FunctionFeatures.ExistentialAndMetatypeTest.acceptComposition(any Swift.Sendable & SwiftFixture.Protocols.ProtocolTest) -> ()
+}
+struct SwiftFixture.FunctionFeatures.FailableInitTest {
+    let value: Swift.Int
+
+    /* Allocator */
+    SwiftFixture.FunctionFeatures.FailableInitTest.init(value: Swift.Int) -> SwiftFixture.FunctionFeatures.FailableInitTest?
+    SwiftFixture.FunctionFeatures.FailableInitTest.init(unsafeValue: Swift.Int) -> SwiftFixture.FunctionFeatures.FailableInitTest?
+
+    /* Variable */
+    SwiftFixture.FunctionFeatures.FailableInitTest.value.getter : Swift.Int
+}
+struct SwiftFixture.FunctionFeatures.MainActorClosureTest {
+    /* Function */
+    SwiftFixture.FunctionFeatures.MainActorClosureTest.acceptMainActorAsync(@Swift.MainActor @Sendable () async -> ()) -> ()
+    SwiftFixture.FunctionFeatures.MainActorClosureTest.acceptMainActorClosure(@Swift.MainActor @Sendable () -> ()) -> ()
+}
+struct SwiftFixture.FunctionFeatures.DefaultParameterFunctionTest {
+    /* Function */
+    SwiftFixture.FunctionFeatures.DefaultParameterFunctionTest.defaultMethod(value: Swift.Int, label: Swift.String, flag: Swift.Bool) -> Swift.String
+
+    /* Static Function */
+    static SwiftFixture.FunctionFeatures.DefaultParameterFunctionTest.staticDefault(first: Swift.Int, second: Swift.Int) -> Swift.Int
+}

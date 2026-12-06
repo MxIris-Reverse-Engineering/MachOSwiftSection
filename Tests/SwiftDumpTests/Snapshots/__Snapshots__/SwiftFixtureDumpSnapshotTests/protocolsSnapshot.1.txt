@@ -1,0 +1,91 @@
+// MARK: - Types
+
+enum SwiftFixture.Protocols {}
+
+// MARK: - Protocols
+
+protocol SwiftFixture.Protocols.ProtocolTest where Self.Body: SwiftFixture.Protocols.ProtocolTest {
+    associatedtype Body
+
+    associated conformance descriptor for SwiftFixture.Protocols.ProtocolTest.SwiftFixture.Protocols.ProtocolTest.Body: SwiftFixture.Protocols.ProtocolTest
+    associated type descriptor for SwiftFixture.Protocols.ProtocolTest.Body
+    method descriptor for SwiftFixture.Protocols.ProtocolTest.body.getter : A.Body
+    method descriptor for static SwiftFixture.Protocols.ProtocolTest.body.getter : A.Body?
+
+    /* [Default Implementation] */
+    protocol witness for static SwiftFixture.Protocols.ProtocolTest.body.getter : A.Body? in conformance SwiftFixture.Generics.GenericPackTest<A, Pack{repeat B}, C> : SwiftFixture.Protocols.ProtocolTest in SwiftFixture
+}
+protocol SwiftFixture.Protocols.ProtocolWitnessTableTest {
+    method descriptor for SwiftFixture.Protocols.ProtocolWitnessTableTest.a() -> ()
+    method descriptor for SwiftFixture.Protocols.ProtocolWitnessTableTest.b() -> ()
+    method descriptor for SwiftFixture.Protocols.ProtocolWitnessTableTest.c() -> ()
+    method descriptor for SwiftFixture.Protocols.ProtocolWitnessTableTest.d() -> ()
+    method descriptor for SwiftFixture.Protocols.ProtocolWitnessTableTest.e() -> ()
+}
+protocol SwiftFixture.Protocols.TestCollection {
+    associatedtype Element
+
+    associated type descriptor for SwiftFixture.Protocols.TestCollection.Element
+}
+protocol SwiftFixture.Protocols.UnpinnedElementProtocol {
+    associatedtype Element
+
+    associated type descriptor for SwiftFixture.Protocols.UnpinnedElementProtocol.Element
+}
+protocol SwiftFixture.Protocols.ModuleBaseProtocol {
+    associatedtype Item
+
+    associated type descriptor for SwiftFixture.Protocols.ModuleBaseProtocol.Item
+}
+protocol SwiftFixture.Protocols.ModuleRefinedProtocol: SwiftFixture.Protocols.ModuleBaseProtocol {
+    base conformance descriptor for SwiftFixture.Protocols.ModuleRefinedProtocol: SwiftFixture.Protocols.ModuleBaseProtocol
+}
+protocol SwiftFixture.Protocols.BaseProtocolTest {
+    method descriptor for SwiftFixture.Protocols.BaseProtocolTest.baseMethod() -> Swift.String
+}
+protocol SwiftFixture.Protocols.DerivedProtocolTest: SwiftFixture.Protocols.BaseProtocolTest {
+    base conformance descriptor for SwiftFixture.Protocols.DerivedProtocolTest: SwiftFixture.Protocols.BaseProtocolTest
+    method descriptor for SwiftFixture.Protocols.DerivedProtocolTest.derivedMethod() -> Swift.Int
+}
+protocol SwiftFixture.Protocols.ClassBoundProtocolTest: AnyObject {
+    method descriptor for SwiftFixture.Protocols.ClassBoundProtocolTest.classProperty.getter : Swift.Int
+    method descriptor for SwiftFixture.Protocols.ClassBoundProtocolTest.classProperty.setter : Swift.Int
+    method descriptor for SwiftFixture.Protocols.ClassBoundProtocolTest.classProperty.modify : Swift.Int
+    method descriptor for SwiftFixture.Protocols.ClassBoundProtocolTest.classMethod() -> ()
+}
+protocol SwiftFixture.Protocols.ObjCInheritingProtocolTest: NSObject {
+    method descriptor for SwiftFixture.Protocols.ObjCInheritingProtocolTest.swiftMethod() -> Swift.String
+}
+protocol SwiftFixture.Protocols.MultiInheritanceProtocolTest: SwiftFixture.Protocols.BaseProtocolTest, SwiftFixture.Protocols.ProtocolTest {
+    base conformance descriptor for SwiftFixture.Protocols.MultiInheritanceProtocolTest: SwiftFixture.Protocols.BaseProtocolTest
+    base conformance descriptor for SwiftFixture.Protocols.MultiInheritanceProtocolTest: SwiftFixture.Protocols.ProtocolTest
+    method descriptor for SwiftFixture.Protocols.MultiInheritanceProtocolTest.multiMethod() -> ()
+}
+protocol SwiftFixture.Protocols.ProtocolWithInitTest {
+    method descriptor for SwiftFixture.Protocols.ProtocolWithInitTest.init() -> A
+    method descriptor for SwiftFixture.Protocols.ProtocolWithInitTest.init(value: Swift.Int) -> A
+}
+protocol SwiftFixture.Protocols.ProtocolWithSubscriptTest {
+    method descriptor for SwiftFixture.Protocols.ProtocolWithSubscriptTest.subscript.getter : (Swift.Int) -> Swift.String
+}
+protocol SwiftFixture.Protocols.ProtocolWithReadWriteSubscriptTest {
+    method descriptor for SwiftFixture.Protocols.ProtocolWithReadWriteSubscriptTest.subscript.getter : (Swift.String) -> Swift.Int
+    method descriptor for SwiftFixture.Protocols.ProtocolWithReadWriteSubscriptTest.subscript.setter : (Swift.String) -> Swift.Int
+    method descriptor for SwiftFixture.Protocols.ProtocolWithReadWriteSubscriptTest.subscript.modify : (Swift.String) -> Swift.Int
+}
+protocol SwiftFixture.Protocols.ProtocolWithStaticTest {
+    method descriptor for static SwiftFixture.Protocols.ProtocolWithStaticTest.staticProperty.getter : Swift.Int
+    method descriptor for static SwiftFixture.Protocols.ProtocolWithStaticTest.staticMethod() -> A
+}
+protocol SwiftFixture.Protocols.SelfConstraintProtocolTest: AnyObject {
+    method descriptor for SwiftFixture.Protocols.SelfConstraintProtocolTest.method() -> A
+}
+protocol SwiftFixture.Protocols.MultiPrimaryAssociatedTypeTest {
+    associatedtype First
+    associatedtype Second
+    associatedtype Third
+
+    associated type descriptor for SwiftFixture.Protocols.MultiPrimaryAssociatedTypeTest.First
+    associated type descriptor for SwiftFixture.Protocols.MultiPrimaryAssociatedTypeTest.Second
+    associated type descriptor for SwiftFixture.Protocols.MultiPrimaryAssociatedTypeTest.Third
+}

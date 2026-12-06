@@ -1,0 +1,47 @@
+// MARK: - Types
+
+enum SwiftFixture.AccessorFunctionReferences {}
+struct SwiftFixture.AccessorFunctionReferences.NoncopyableResourceTest: ~Swift.Copyable {
+    var fileDescriptor: Swift.Int
+
+    /* Allocator */
+    SwiftFixture.AccessorFunctionReferences.NoncopyableResourceTest.init(fileDescriptor: Swift.Int) -> SwiftFixture.AccessorFunctionReferences.NoncopyableResourceTest
+
+    /* Deallocator */
+    SwiftFixture.AccessorFunctionReferences.NoncopyableResourceTest.deinit
+
+    /* Variable */
+    SwiftFixture.AccessorFunctionReferences.NoncopyableResourceTest.fileDescriptor.getter : Swift.Int
+    SwiftFixture.AccessorFunctionReferences.NoncopyableResourceTest.fileDescriptor.setter : Swift.Int
+}
+struct SwiftFixture.AccessorFunctionReferences.NoncopyableGenericBoxTest<A>: ~Swift.Copyable where A: ~Swift.Copyable {
+    var wrapped: A
+
+    /* Allocator (In Extension) */
+    SwiftFixture.AccessorFunctionReferences.NoncopyableGenericBoxTest<>.init(wrapped: A) -> SwiftFixture.AccessorFunctionReferences.NoncopyableGenericBoxTest<A>
+
+    /* Variable (In Extension) */
+    SwiftFixture.AccessorFunctionReferences.NoncopyableGenericBoxTest<>.wrapped.setter : A
+}
+struct SwiftFixture.AccessorFunctionReferences.NoncopyableFieldHolderTest: ~Swift.Copyable {
+    var resource: SwiftFixture.AccessorFunctionReferences.NoncopyableResourceTest
+    var boxedInteger: SwiftFixture.AccessorFunctionReferences.NoncopyableGenericBoxTest<Swift.Int>
+    var trailingOrdinaryField: Swift.Int
+
+    /* Allocator */
+    SwiftFixture.AccessorFunctionReferences.NoncopyableFieldHolderTest.init(resource: SwiftFixture.AccessorFunctionReferences.NoncopyableResourceTest, boxedInteger: SwiftFixture.AccessorFunctionReferences.NoncopyableGenericBoxTest<Swift.Int>, trailingOrdinaryField: Swift.Int) -> SwiftFixture.AccessorFunctionReferences.NoncopyableFieldHolderTest
+
+    /* Variable */
+    SwiftFixture.AccessorFunctionReferences.NoncopyableFieldHolderTest.resource.setter : SwiftFixture.AccessorFunctionReferences.NoncopyableResourceTest
+    SwiftFixture.AccessorFunctionReferences.NoncopyableFieldHolderTest.boxedInteger.setter : SwiftFixture.AccessorFunctionReferences.NoncopyableGenericBoxTest<Swift.Int>
+    SwiftFixture.AccessorFunctionReferences.NoncopyableFieldHolderTest.trailingOrdinaryField.getter : Swift.Int
+    SwiftFixture.AccessorFunctionReferences.NoncopyableFieldHolderTest.trailingOrdinaryField.setter : Swift.Int
+}
+enum SwiftFixture.AccessorFunctionReferences.NoncopyablePayloadEnumTest: ~Swift.Copyable {
+    case holding(SwiftFixture.AccessorFunctionReferences.NoncopyableResourceTest)
+    case boxed(SwiftFixture.AccessorFunctionReferences.NoncopyableGenericBoxTest<Swift.Int>)
+    case empty
+
+    /* Function */
+    SwiftFixture.AccessorFunctionReferences.NoncopyablePayloadEnumTest.consumeFileDescriptor() -> Swift.Int
+}

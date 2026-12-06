@@ -18,7 +18,7 @@ import SwiftSectionFixtureSupport
 ///     Covered via `InProcessMetadataPicker` + single-reader assertions in
 ///     Phase C; suite is allowed to skip cross-reader assertions.
 ///
-///   - `.sentinel(.needsFixtureExtension(...))`: SymbolTestsCore lacks a
+///   - `.sentinel(.needsFixtureExtension(...))`: SwiftFixture lacks a
 ///     sample that surfaces this metadata shape. Should be eliminated by
 ///     Phase B; entries removed when each fixture file lands.
 ///
@@ -85,7 +85,7 @@ enum CoverageAllowlistEntries {
         CoverageAllowlistHelpers.sentinelGroup(
             typeName: "SingletonMetadataPointer",
             members: ["init", "pointer", "metadata", "layout", "offset"],
-            reason: .needsFixtureExtension(detail: "trailing payload appended only to descriptors carrying the `hasSingletonMetadataPointer` bit (cross-module canonical metadata caching); SymbolTestsCore declares no descriptor that fires this bit, so no live entry exists. The ABI record walk describes it, but the fixture gives it nothing to read.")
+            reason: .needsFixtureExtension(detail: "trailing payload appended only to descriptors carrying the `hasSingletonMetadataPointer` bit (cross-module canonical metadata caching); SwiftFixture declares no descriptor that fires this bit, so no live entry exists. The ABI record walk describes it, but the fixture gives it nothing to read.")
         ),
         CoverageAllowlistHelpers.sentinelGroup(
             typeName: "MetadataBounds",
@@ -316,17 +316,17 @@ enum CoverageAllowlistEntries {
         ),
         // ResilientSuperclass is covered as a real cross-reader test in
         // Phase B2 against `ResilientClassFixtures.ResilientChild` (parent
-        // `SymbolTestsHelper.ResilientBase`, cross-module). No sentinel
+        // `SwiftFixtureDependency.ResilientBase`, cross-module). No sentinel
         // entry remains.
         // ObjCClassWrapperMetadata is covered as a real InProcess test in
         // Phase B3 against `Foundation.NSObject.self` (the canonical
         // carrier — the Swift runtime allocates kind 0x305 wrapper
-        // metadata for plain ObjC classes). The SymbolTestsCore fixture's
+        // metadata for plain ObjC classes). The SwiftFixture fixture's
         // `ObjCClassWrapperFixtures.ObjCBridge` is the NSObject-derived
         // class that carries an Mn descriptor.
         // ObjCResilientClassStubInfo is covered as a real cross-reader test
         // in Phase B4 against `ObjCResilientStubFixtures.ResilientObjCStubChild`
-        // (parent `SymbolTestsHelper.Object`, cross-module, forcing the
+        // (parent `SwiftFixtureDependency.Object`, cross-module, forcing the
         // resilient metadata strategy that triggers the stub trailing
         // record). No sentinel entry remains.
         CoverageAllowlistHelpers.sentinelGroup(
@@ -337,7 +337,7 @@ enum CoverageAllowlistEntries {
         CoverageAllowlistHelpers.sentinelGroup(
             typeName: "ObjCProtocolPrefix",
             members: ["init", "rawValue"],
-            reason: .needsFixtureExtension(detail: "no ObjC-prefix protocol references in SymbolTestsCore — Phase B3")
+            reason: .needsFixtureExtension(detail: "no ObjC-prefix protocol references in SwiftFixture — Phase B3")
         ),
         // Canonical-specialized-metadata records are emitted only when the
         // Swift frontend is invoked with `-prespecialize-generic-metadata`
@@ -381,13 +381,13 @@ enum CoverageAllowlistEntries {
         // compiler emits kind 0x203 foreign-class metadata for
         // CoreFoundation types imported into Swift, and the metadata
         // (including a real `descriptor` pointer) is reachable via
-        // `unsafeBitCast(CFString.self, ...)`. SymbolTestsCore's
+        // `unsafeBitCast(CFString.self, ...)`. SwiftFixture's
         // `ForeignTypeFixtures` references CFString/CFArray to surface
         // the bridging usage. No sentinel entry remains.
         CoverageAllowlistHelpers.sentinelGroup(
             typeName: "ForeignReferenceTypeMetadata",
             members: ["init", "kind", "name", "classDescriptor", "layout", "offset"],
-            reason: .needsFixtureExtension(detail: "ForeignReferenceTypeMetadata represents the Swift 5.7 \"foreign reference type\" import for C++ types annotated with `SWIFT_SHARED_REFERENCE`. SymbolTestsCore does not enable C++ interop (no `cxx-interoperability-mode` Swift setting and no `.hpp` headers imported), so no live carrier exists. Defer until a C++-interop fixture is added or the parser is extended. Phase B6.")
+            reason: .needsFixtureExtension(detail: "ForeignReferenceTypeMetadata represents the Swift 5.7 \"foreign reference type\" import for C++ types annotated with `SWIFT_SHARED_REFERENCE`. SwiftFixture does not enable C++ interop (no `cxx-interoperability-mode` Swift setting and no `.hpp` headers imported), so no live carrier exists. Defer until a C++-interop fixture is added or the parser is extended. Phase B6.")
         ),
         CoverageAllowlistHelpers.sentinelGroup(
             typeName: "OpaqueTypeDescriptorProtocol",

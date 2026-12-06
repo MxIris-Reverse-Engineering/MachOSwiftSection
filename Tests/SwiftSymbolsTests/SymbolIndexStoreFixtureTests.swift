@@ -10,7 +10,7 @@ import SwiftSectionFixtureSupport
 import OrderedCollections
 
 /// Fixture-based unit coverage for `SwiftSymbolIndexStore` against the
-/// `SymbolTestsCore` framework (self-built fixture, no external Xcode
+/// `SwiftFixture` framework (self-built fixture, no external Xcode
 /// dependency). Complements the heavyweight integration/baseline tests:
 /// these assert the NodeStore-backed pipeline's invariants — cache-free
 /// building, byte-identical printing versus the `Node` pipeline, the
@@ -20,7 +20,7 @@ import OrderedCollections
 /// Serialized: several tests share the cached per-file storage.
 @Suite(.serialized)
 final class SymbolIndexStoreFixtureTests: MachOFileTests, @unchecked Sendable {
-    override class var fileName: MachOFileName { .SymbolTestsCore }
+    override class var fileName: MachOFileName { .SwiftFixture }
 
     private var storage: SwiftSymbolIndexStore.Storage {
         get throws {

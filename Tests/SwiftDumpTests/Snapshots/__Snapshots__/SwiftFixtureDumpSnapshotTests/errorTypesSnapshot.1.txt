@@ -1,0 +1,117 @@
+// MARK: - Types
+
+enum SwiftFixture.ErrorTypes {}
+enum SwiftFixture.ErrorTypes.SimpleErrorTest {
+    case notFound
+    case invalid
+    case unknown
+
+    /* Variable */
+    SwiftFixture.ErrorTypes.SimpleErrorTest.hashValue.getter : Swift.Int
+
+    /* Function */
+    SwiftFixture.ErrorTypes.SimpleErrorTest.hash(into: inout Swift.Hasher) -> ()
+
+    /* Static Function */
+    static SwiftFixture.ErrorTypes.SimpleErrorTest.== infix(SwiftFixture.ErrorTypes.SimpleErrorTest, SwiftFixture.ErrorTypes.SimpleErrorTest) -> Swift.Bool
+}
+enum SwiftFixture.ErrorTypes.AssociatedValueErrorTest {
+    case withMessage(Swift.String)
+    case withCode(Swift.Int)
+    case withContext(message: Swift.String, code: Swift.Int, underlying: (any Swift.Error)?)
+}
+struct SwiftFixture.ErrorTypes.LocalizedErrorTest {
+    let errorDescription: Swift.String?
+    let failureReason: Swift.String?
+    let recoverySuggestion: Swift.String?
+    let helpAnchor: Swift.String?
+
+    /* Allocator */
+    SwiftFixture.ErrorTypes.LocalizedErrorTest.init(description: Swift.String, reason: Swift.String, suggestion: Swift.String, helpAnchor: Swift.String) -> SwiftFixture.ErrorTypes.LocalizedErrorTest
+
+    /* Variable */
+    SwiftFixture.ErrorTypes.LocalizedErrorTest.recoverySuggestion.getter : Swift.String?
+    SwiftFixture.ErrorTypes.LocalizedErrorTest.helpAnchor.getter : Swift.String?
+    SwiftFixture.ErrorTypes.LocalizedErrorTest.failureReason.getter : Swift.String?
+    SwiftFixture.ErrorTypes.LocalizedErrorTest.errorDescription.getter : Swift.String?
+}
+struct SwiftFixture.ErrorTypes.CustomNSErrorTest {
+    let errorCode: Swift.Int
+    let errorUserInfo: [Swift.String : Any]
+
+    /* Allocator */
+    SwiftFixture.ErrorTypes.CustomNSErrorTest.init(errorCode: Swift.Int, errorUserInfo: [Swift.String : Any]) -> SwiftFixture.ErrorTypes.CustomNSErrorTest
+
+    /* Variable */
+    SwiftFixture.ErrorTypes.CustomNSErrorTest.errorUserInfo.getter : [Swift.String : Any]
+    SwiftFixture.ErrorTypes.CustomNSErrorTest.errorCode.getter : Swift.Int
+
+    /* Static Variable */
+    static SwiftFixture.ErrorTypes.CustomNSErrorTest.errorDomain.getter : Swift.String
+}
+struct SwiftFixture.ErrorTypes.SendableErrorTest {
+    let identifier: Swift.Int
+    let descriptionText: Swift.String
+
+    /* Allocator */
+    SwiftFixture.ErrorTypes.SendableErrorTest.init(identifier: Swift.Int, descriptionText: Swift.String) -> SwiftFixture.ErrorTypes.SendableErrorTest
+
+    /* Variable */
+    SwiftFixture.ErrorTypes.SendableErrorTest.identifier.getter : Swift.Int
+    SwiftFixture.ErrorTypes.SendableErrorTest.descriptionText.getter : Swift.String
+}
+
+// MARK: - Protocol Conformances
+
+extension SwiftFixture.ErrorTypes.SimpleErrorTest: Swift.Equatable {
+    protocol witness for static Swift.Equatable.== infix(A, A) -> Swift.Bool in conformance SwiftFixture.ErrorTypes.SimpleErrorTest : Swift.Equatable in SwiftFixture
+}
+extension SwiftFixture.ErrorTypes.SimpleErrorTest: Swift.Hashable {
+    base conformance descriptor for Swift.Hashable: Swift.Equatable
+    protocol witness for Swift.Hashable.hashValue.getter : Swift.Int in conformance SwiftFixture.ErrorTypes.SimpleErrorTest : Swift.Hashable in SwiftFixture
+    protocol witness for Swift.Hashable.hash(into: inout Swift.Hasher) -> () in conformance SwiftFixture.ErrorTypes.SimpleErrorTest : Swift.Hashable in SwiftFixture
+    protocol witness for Swift.Hashable._rawHashValue(seed: Swift.Int) -> Swift.Int in conformance SwiftFixture.ErrorTypes.SimpleErrorTest : Swift.Hashable in SwiftFixture
+}
+extension SwiftFixture.ErrorTypes.SimpleErrorTest: Swift.Error {
+    protocol witness for Swift.Error._domain.getter : Swift.String in conformance SwiftFixture.ErrorTypes.SimpleErrorTest : Swift.Error in SwiftFixture
+    protocol witness for Swift.Error._code.getter : Swift.Int in conformance SwiftFixture.ErrorTypes.SimpleErrorTest : Swift.Error in SwiftFixture
+    protocol witness for Swift.Error._userInfo.getter : Swift.AnyObject? in conformance SwiftFixture.ErrorTypes.SimpleErrorTest : Swift.Error in SwiftFixture
+    protocol witness for Swift.Error._getEmbeddedNSError() -> Swift.AnyObject? in conformance SwiftFixture.ErrorTypes.SimpleErrorTest : Swift.Error in SwiftFixture
+}
+extension SwiftFixture.ErrorTypes.AssociatedValueErrorTest: Swift.Error {
+    protocol witness for Swift.Error._domain.getter : Swift.String in conformance SwiftFixture.ErrorTypes.AssociatedValueErrorTest : Swift.Error in SwiftFixture
+    protocol witness for Swift.Error._code.getter : Swift.Int in conformance SwiftFixture.ErrorTypes.AssociatedValueErrorTest : Swift.Error in SwiftFixture
+    protocol witness for Swift.Error._userInfo.getter : Swift.AnyObject? in conformance SwiftFixture.ErrorTypes.AssociatedValueErrorTest : Swift.Error in SwiftFixture
+    protocol witness for Swift.Error._getEmbeddedNSError() -> Swift.AnyObject? in conformance SwiftFixture.ErrorTypes.AssociatedValueErrorTest : Swift.Error in SwiftFixture
+}
+extension SwiftFixture.ErrorTypes.LocalizedErrorTest: Foundation.LocalizedError {
+    base conformance descriptor for Foundation.LocalizedError: Swift.Error
+    protocol witness for Foundation.LocalizedError.errorDescription.getter : Swift.String? in conformance SwiftFixture.ErrorTypes.LocalizedErrorTest : Foundation.LocalizedError in SwiftFixture
+    protocol witness for Foundation.LocalizedError.failureReason.getter : Swift.String? in conformance SwiftFixture.ErrorTypes.LocalizedErrorTest : Foundation.LocalizedError in SwiftFixture
+    protocol witness for Foundation.LocalizedError.recoverySuggestion.getter : Swift.String? in conformance SwiftFixture.ErrorTypes.LocalizedErrorTest : Foundation.LocalizedError in SwiftFixture
+    protocol witness for Foundation.LocalizedError.helpAnchor.getter : Swift.String? in conformance SwiftFixture.ErrorTypes.LocalizedErrorTest : Foundation.LocalizedError in SwiftFixture
+}
+extension SwiftFixture.ErrorTypes.LocalizedErrorTest: Swift.Error {
+    protocol witness for Swift.Error._domain.getter : Swift.String in conformance SwiftFixture.ErrorTypes.LocalizedErrorTest : Swift.Error in SwiftFixture
+    protocol witness for Swift.Error._code.getter : Swift.Int in conformance SwiftFixture.ErrorTypes.LocalizedErrorTest : Swift.Error in SwiftFixture
+    protocol witness for Swift.Error._userInfo.getter : Swift.AnyObject? in conformance SwiftFixture.ErrorTypes.LocalizedErrorTest : Swift.Error in SwiftFixture
+    protocol witness for Swift.Error._getEmbeddedNSError() -> Swift.AnyObject? in conformance SwiftFixture.ErrorTypes.LocalizedErrorTest : Swift.Error in SwiftFixture
+}
+extension SwiftFixture.ErrorTypes.CustomNSErrorTest: Foundation.CustomNSError {
+    base conformance descriptor for Foundation.CustomNSError: Swift.Error
+    protocol witness for static Foundation.CustomNSError.errorDomain.getter : Swift.String in conformance SwiftFixture.ErrorTypes.CustomNSErrorTest : Foundation.CustomNSError in SwiftFixture
+    protocol witness for Foundation.CustomNSError.errorCode.getter : Swift.Int in conformance SwiftFixture.ErrorTypes.CustomNSErrorTest : Foundation.CustomNSError in SwiftFixture
+    protocol witness for Foundation.CustomNSError.errorUserInfo.getter : [Swift.String : Any] in conformance SwiftFixture.ErrorTypes.CustomNSErrorTest : Foundation.CustomNSError in SwiftFixture
+}
+extension SwiftFixture.ErrorTypes.CustomNSErrorTest: Swift.Error {
+    protocol witness for Swift.Error._domain.getter : Swift.String in conformance SwiftFixture.ErrorTypes.CustomNSErrorTest : Swift.Error in SwiftFixture
+    protocol witness for Swift.Error._code.getter : Swift.Int in conformance SwiftFixture.ErrorTypes.CustomNSErrorTest : Swift.Error in SwiftFixture
+    protocol witness for Swift.Error._userInfo.getter : Swift.AnyObject? in conformance SwiftFixture.ErrorTypes.CustomNSErrorTest : Swift.Error in SwiftFixture
+    protocol witness for Swift.Error._getEmbeddedNSError() -> Swift.AnyObject? in conformance SwiftFixture.ErrorTypes.CustomNSErrorTest : Swift.Error in SwiftFixture
+}
+extension SwiftFixture.ErrorTypes.SendableErrorTest: Swift.Error {
+    protocol witness for Swift.Error._domain.getter : Swift.String in conformance SwiftFixture.ErrorTypes.SendableErrorTest : Swift.Error in SwiftFixture
+    protocol witness for Swift.Error._code.getter : Swift.Int in conformance SwiftFixture.ErrorTypes.SendableErrorTest : Swift.Error in SwiftFixture
+    protocol witness for Swift.Error._userInfo.getter : Swift.AnyObject? in conformance SwiftFixture.ErrorTypes.SendableErrorTest : Swift.Error in SwiftFixture
+    protocol witness for Swift.Error._getEmbeddedNSError() -> Swift.AnyObject? in conformance SwiftFixture.ErrorTypes.SendableErrorTest : Swift.Error in SwiftFixture
+}

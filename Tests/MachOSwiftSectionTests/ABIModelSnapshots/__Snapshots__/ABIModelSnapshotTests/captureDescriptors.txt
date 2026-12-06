@@ -150,11 +150,11 @@ CaptureDescriptor @ __swift5_capture[16]
     offset: __swift5_capture[16] + 0xc
     mangledTypeName:
       MangledName
-        elements: ["BASi", [0x2, "symbol _$ss5ErrorMp"], "_pIegHgILrzo_"]
+        elements: ["BASi", [0x2, "symbol _$ss5ErrorMp"], "_pIeNgHgILrzo_"]
         isEmpty: false
-        rawString: "BASi\u{2}_pIegHgILrzo_"
-        symbolString: "_$sBASi\u{2}_pIegHgILrzo_"
-        typeString: "BASi\u{2}_pIegHgILrzo_"
+        rawString: "BASi\u{2}_pIeNgHgILrzo_"
+        symbolString: "_$sBASi\u{2}_pIeNgHgILrzo_"
+        typeString: "BASi\u{2}_pIeNgHgILrzo_"
         descriptionLineCount: 5
         resolvesAgainAtItsStart: true
 
@@ -170,11 +170,11 @@ CaptureDescriptor @ __swift5_capture[17]
     offset: __swift5_capture[17] + 0xc
     mangledTypeName:
       MangledName
-        elements: ["BASi", [0x2, "symbol _$ss5ErrorMp"], "_pIegHgILdzo_"]
+        elements: ["BASi", [0x2, "symbol _$ss5ErrorMp"], "_pIeNgHgILdzo_"]
         isEmpty: false
-        rawString: "BASi\u{2}_pIegHgILdzo_"
-        symbolString: "_$sBASi\u{2}_pIegHgILdzo_"
-        typeString: "BASi\u{2}_pIegHgILdzo_"
+        rawString: "BASi\u{2}_pIeNgHgILdzo_"
+        symbolString: "_$sBASi\u{2}_pIeNgHgILdzo_"
+        typeString: "BASi\u{2}_pIeNgHgILdzo_"
         descriptionLineCount: 5
         resolvesAgainAtItsStart: true
 
@@ -190,11 +190,11 @@ CaptureDescriptor @ __swift5_capture[18]
     offset: __swift5_capture[18] + 0xc
     mangledTypeName:
       MangledName
-        elements: ["BASSIegHgILr_"]
+        elements: ["BASSIeNgHgILr_"]
         isEmpty: false
-        rawString: "BASSIegHgILr_"
-        symbolString: "_$sBASSIegHgILr_"
-        typeString: "BASSIegHgILr_"
+        rawString: "BASSIeNgHgILr_"
+        symbolString: "_$sBASSIeNgHgILr_"
+        typeString: "BASSIeNgHgILr_"
         descriptionLineCount: 3
         resolvesAgainAtItsStart: true
 
@@ -210,11 +210,11 @@ CaptureDescriptor @ __swift5_capture[19]
     offset: __swift5_capture[19] + 0xc
     mangledTypeName:
       MangledName
-        elements: ["BASSIegHgILo_"]
+        elements: ["BASSIeNgHgILo_"]
         isEmpty: false
-        rawString: "BASSIegHgILo_"
-        symbolString: "_$sBASSIegHgILo_"
-        typeString: "BASSIegHgILo_"
+        rawString: "BASSIeNgHgILo_"
+        symbolString: "_$sBASSIeNgHgILo_"
+        typeString: "BASSIeNgHgILo_"
         descriptionLineCount: 3
         resolvesAgainAtItsStart: true
 
@@ -570,7 +570,7 @@ CaptureDescriptor @ __swift5_capture[2]
     offset: __swift5_capture[2] + 0xc
     mangledTypeName:
       MangledName
-        elements: [[0x2, _$s15SymbolTestsCore9ProtocolsO12ProtocolTestMp], "_pytIegnr_"]
+        elements: [[0x2, _$s12SwiftFixture9ProtocolsO12ProtocolTestMp], "_pytIegnr_"]
         isEmpty: false
         rawString: "\u{2}_pytIegnr_"
         symbolString: "_$s\u{2}_pytIegnr_"
@@ -590,7 +590,7 @@ CaptureDescriptor @ __swift5_capture[30]
     offset: __swift5_capture[30] + 0xc
     mangledTypeName:
       MangledName
-        elements: [[0x1, _$s15SymbolTestsCore28RecursiveIndirectFieldLayoutO9ValueSpecOMn], "y_SSG_ABt"]
+        elements: [[0x1, _$s12SwiftFixture28RecursiveIndirectFieldLayoutO9ValueSpecOMn], "y_SSG_ABt"]
         isEmpty: false
         rawString: "\u{1}y_SSG_ABt"
         symbolString: "_$s\u{1}y_SSG_ABt"
@@ -610,7 +610,7 @@ CaptureDescriptor @ __swift5_capture[31]
     offset: __swift5_capture[31] + 0xc
     mangledTypeName:
       MangledName
-        elements: [[0x1, _$s15SymbolTestsCore28RecursiveIndirectFieldLayoutO13ReferenceSpecVMn]]
+        elements: [[0x1, _$s12SwiftFixture28RecursiveIndirectFieldLayoutO13ReferenceSpecVMn]]
         isEmpty: false
         rawString: "\u{1}"
         symbolString: "_$s\u{1}"
@@ -630,7 +630,7 @@ CaptureDescriptor @ __swift5_capture[32]
     offset: __swift5_capture[32] + 0xc
     mangledTypeName:
       MangledName
-        elements: [[0x1, _$s15SymbolTestsCore28RecursiveIndirectFieldLayoutO9BoxedNodeOMn], "_AAt"]
+        elements: [[0x1, _$s12SwiftFixture28RecursiveIndirectFieldLayoutO9BoxedNodeOMn], "_AAt"]
         isEmpty: false
         rawString: "\u{1}_AAt"
         symbolString: "_$s\u{1}_AAt"
@@ -690,7 +690,7 @@ CaptureDescriptor @ __swift5_capture[3]
     offset: __swift5_capture[3] + 0xc
     mangledTypeName:
       MangledName
-        elements: [[0x2, _$s15SymbolTestsCore9ProtocolsO12ProtocolTestMp], "_pIegn_"]
+        elements: [[0x2, _$s12SwiftFixture9ProtocolsO12ProtocolTestMp], "_pIegn_"]
         isEmpty: false
         rawString: "\u{2}_pIegn_"
         symbolString: "_$s\u{2}_pIegn_"

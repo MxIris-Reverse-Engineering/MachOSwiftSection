@@ -49,8 +49,8 @@ final class FieldRecordThunkResolutionTests: MachOSwiftSectionFixtureTests, @unc
         #expect(!fields.isEmpty, "the fixture's AccessorFunctionReferences namespace is expected to carry kind-9 field records")
 
         func text(of name: String) -> String? { fields.first { $0.name == name }?.text }
-        #expect(text(of: "resource") == "SymbolTestsCore.AccessorFunctionReferences.NoncopyableResourceTest")
-        #expect(text(of: "boxedInteger") == "SymbolTestsCore.AccessorFunctionReferences.NoncopyableGenericBoxTest<Swift.Int>")
+        #expect(text(of: "resource") == "SwiftFixture.AccessorFunctionReferences.NoncopyableResourceTest")
+        #expect(text(of: "boxedInteger") == "SwiftFixture.AccessorFunctionReferences.NoncopyableGenericBoxTest<Swift.Int>")
         #expect(fields.allSatisfy { !$0.text.contains("accessor function at") }, "some field is still an unread reference")
     }
 

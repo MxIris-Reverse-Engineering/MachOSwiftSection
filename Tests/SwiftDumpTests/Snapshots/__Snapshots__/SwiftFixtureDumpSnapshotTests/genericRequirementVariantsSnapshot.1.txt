@@ -1,0 +1,108 @@
+// MARK: - Types
+
+enum SwiftFixture.GenericRequirementVariants {}
+struct SwiftFixture.GenericRequirementVariants.ProtocolRequirementTest<A> where A: SwiftFixture.Protocols.ProtocolTest {
+    var element: A
+
+    /* Allocator */
+    SwiftFixture.GenericRequirementVariants.ProtocolRequirementTest.init(element: A) -> SwiftFixture.GenericRequirementVariants.ProtocolRequirementTest<A>
+
+    /* Variable */
+    SwiftFixture.GenericRequirementVariants.ProtocolRequirementTest.element.getter : A
+    SwiftFixture.GenericRequirementVariants.ProtocolRequirementTest.element.setter : A
+}
+struct SwiftFixture.GenericRequirementVariants.SameTypeRequirementTest<A, B> where A == B {
+    var first: A
+    var second: A
+
+    /* Allocator */
+    SwiftFixture.GenericRequirementVariants.SameTypeRequirementTest.init(first: A, second: A) -> SwiftFixture.GenericRequirementVariants.SameTypeRequirementTest<A, A>
+
+    /* Variable */
+    SwiftFixture.GenericRequirementVariants.SameTypeRequirementTest.first.getter : A
+    SwiftFixture.GenericRequirementVariants.SameTypeRequirementTest.first.setter : A
+    SwiftFixture.GenericRequirementVariants.SameTypeRequirementTest.second.getter : A
+    SwiftFixture.GenericRequirementVariants.SameTypeRequirementTest.second.setter : A
+}
+class SwiftFixture.GenericRequirementVariants.GenericBaseClassForRequirementTest {
+    var baseField: Swift.Int
+
+    /* [Getter] */ SwiftFixture.GenericRequirementVariants.GenericBaseClassForRequirementTest.baseField.getter : Swift.Int
+    /* [Setter] */ SwiftFixture.GenericRequirementVariants.GenericBaseClassForRequirementTest.baseField.setter : Swift.Int
+    /* [Modify] */ SwiftFixture.GenericRequirementVariants.GenericBaseClassForRequirementTest.baseField.modify : Swift.Int
+    /* [ Init ] */ SwiftFixture.GenericRequirementVariants.GenericBaseClassForRequirementTest.__allocating_init() -> SwiftFixture.GenericRequirementVariants.GenericBaseClassForRequirementTest
+
+    /* Allocator */
+    SwiftFixture.GenericRequirementVariants.GenericBaseClassForRequirementTest.__allocating_init() -> SwiftFixture.GenericRequirementVariants.GenericBaseClassForRequirementTest
+
+    /* Deallocator */
+    SwiftFixture.GenericRequirementVariants.GenericBaseClassForRequirementTest.__deallocating_deinit
+
+    /* Constructor */
+    SwiftFixture.GenericRequirementVariants.GenericBaseClassForRequirementTest.init() -> SwiftFixture.GenericRequirementVariants.GenericBaseClassForRequirementTest
+
+    /* Destructor */
+    SwiftFixture.GenericRequirementVariants.GenericBaseClassForRequirementTest.deinit
+
+    /* Variable */
+    SwiftFixture.GenericRequirementVariants.GenericBaseClassForRequirementTest.baseField.getter : Swift.Int
+    SwiftFixture.GenericRequirementVariants.GenericBaseClassForRequirementTest.baseField.setter : Swift.Int
+
+    /* [Method] Allocator */
+    method descriptor for SwiftFixture.GenericRequirementVariants.GenericBaseClassForRequirementTest.__allocating_init() -> SwiftFixture.GenericRequirementVariants.GenericBaseClassForRequirementTest
+
+    /* [Method] Variable */
+    method descriptor for SwiftFixture.GenericRequirementVariants.GenericBaseClassForRequirementTest.baseField.getter : Swift.Int
+    method descriptor for SwiftFixture.GenericRequirementVariants.GenericBaseClassForRequirementTest.baseField.setter : Swift.Int
+}
+struct SwiftFixture.GenericRequirementVariants.BaseClassRequirementTest<A> where A: SwiftFixture.GenericRequirementVariants.GenericBaseClassForRequirementTest {
+    var element: A
+
+    /* Allocator */
+    SwiftFixture.GenericRequirementVariants.BaseClassRequirementTest.init(element: A) -> SwiftFixture.GenericRequirementVariants.BaseClassRequirementTest<A>
+
+    /* Variable */
+    SwiftFixture.GenericRequirementVariants.BaseClassRequirementTest.element.getter : A
+    SwiftFixture.GenericRequirementVariants.BaseClassRequirementTest.element.setter : A
+}
+struct SwiftFixture.GenericRequirementVariants.LayoutAnyObjectRequirementTest<A> where A: AnyObject {
+    var element: A
+
+    /* Allocator */
+    SwiftFixture.GenericRequirementVariants.LayoutAnyObjectRequirementTest.init(element: A) -> SwiftFixture.GenericRequirementVariants.LayoutAnyObjectRequirementTest<A>
+
+    /* Variable */
+    SwiftFixture.GenericRequirementVariants.LayoutAnyObjectRequirementTest.element.getter : A
+    SwiftFixture.GenericRequirementVariants.LayoutAnyObjectRequirementTest.element.setter : A
+}
+struct SwiftFixture.GenericRequirementVariants.ParameterPackRequirementTest<each A> {
+    var elements: (repeat A)
+
+    /* Allocator */
+    SwiftFixture.GenericRequirementVariants.ParameterPackRequirementTest.init(elements: (repeat A)) -> SwiftFixture.GenericRequirementVariants.ParameterPackRequirementTest<Pack{repeat A}>
+
+    /* Variable */
+    merged SwiftFixture.GenericRequirementVariants.ParameterPackRequirementTest.elements.getter : (repeat A)
+    merged SwiftFixture.GenericRequirementVariants.ParameterPackRequirementTest.elements.setter : (repeat A)
+    SwiftFixture.GenericRequirementVariants.ParameterPackRequirementTest.elements.getter : (repeat A)
+    SwiftFixture.GenericRequirementVariants.ParameterPackRequirementTest.elements.setter : (repeat A)
+}
+struct SwiftFixture.GenericRequirementVariants.ConstrainedParameterPackTest<each A> where repeat each A: SwiftFixture.Protocols.ProtocolTest {
+    var elements: (repeat A)
+
+    /* Allocator */
+    SwiftFixture.GenericRequirementVariants.ConstrainedParameterPackTest.init(elements: (repeat A)) -> SwiftFixture.GenericRequirementVariants.ConstrainedParameterPackTest<Pack{repeat A}>
+
+    /* Variable */
+    SwiftFixture.GenericRequirementVariants.ConstrainedParameterPackTest.elements.getter : (repeat A)
+    SwiftFixture.GenericRequirementVariants.ConstrainedParameterPackTest.elements.setter : (repeat A)
+}
+struct SwiftFixture.GenericRequirementVariants.InvertibleProtocolRequirementTest<A>: ~Swift.Copyable where A: ~Swift.Copyable {
+    var element: A
+
+    /* Allocator (In Extension) */
+    SwiftFixture.GenericRequirementVariants.InvertibleProtocolRequirementTest<>.init(element: A) -> SwiftFixture.GenericRequirementVariants.InvertibleProtocolRequirementTest<A>
+
+    /* Variable (In Extension) */
+    SwiftFixture.GenericRequirementVariants.InvertibleProtocolRequirementTest<>.element.setter : A
+}

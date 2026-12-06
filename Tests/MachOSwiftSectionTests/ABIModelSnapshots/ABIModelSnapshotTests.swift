@@ -6,7 +6,7 @@ import MachOFoundation
 @testable import SwiftSectionTestingSupport
 import SwiftSectionFixtureSupport
 
-/// Every record of the SymbolTestsCore fixture the ABI layer reads, walked
+/// Every record of the SwiftFixture fixture the ABI layer reads, walked
 /// through the file and through the loaded image, compared with each other
 /// and with the checked-in snapshot of its family.
 ///
@@ -48,12 +48,14 @@ final class ABIModelSnapshotTests: MachOSwiftSectionFixtureTests, @unchecked Sen
 
         #expect(firstText == secondText, "Two walks of the runtime metadata differ, \(Self.firstDifference(firstText, secondText))")
 
-        // The values come from this process's Swift runtime, so they belong
-        // to the macOS the snapshot was recorded on; on another major
-        // version (CI runs an older one) only the checks above and the
-        // well-formedness checks run.
+        // The values come from this process's Swift runtime, which ships with
+        // the OS, so they belong to the macOS release the snapshot was
+        // recorded on; on another major or minor version (CI's image may run
+        // an older one) only the checks above and the well-formedness checks
+        // run.
         let hostVersionURL = Self.store.directory.appendingPathComponent("runtimeMetadata.host-macos.txt")
-        let hostVersion = String(ProcessInfo.processInfo.operatingSystemVersion.majorVersion)
+        let operatingSystemVersion = ProcessInfo.processInfo.operatingSystemVersion
+        let hostVersion = "\(operatingSystemVersion.majorVersion).\(operatingSystemVersion.minorVersion)"
         let recordsEverything = ProcessInfo.processInfo.environment["SNAPSHOT_TESTING_RECORD"] == "all"
         if recordsEverything, ABIModelSnapshotStore.fixtureCompilerVersion == ABIModelSnapshotStore.baseCompilerVersion {
             try hostVersion.write(to: hostVersionURL, atomically: true, encoding: .utf8)

@@ -37,7 +37,7 @@ final class AssociatedTypeAndConstrainedExistentialLayoutTests: MachOSwiftSectio
         let fileCalculator = StaticLayoutCalculator(imageUniverse: fileUniverse)
 
         for shortName in Self.fullyResolvingHolders {
-            let qualifiedTypeName = "SymbolTestsCore.GenericFieldLayout.\(shortName)"
+            let qualifiedTypeName = "SwiftFixture.GenericFieldLayout.\(shortName)"
             let runtimeOffsets = try #require(
                 try runtimeFieldOffsets(ofQualifiedTypeName: qualifiedTypeName, in: machO),
                 "no runtime field-offset vector for \(qualifiedTypeName)"

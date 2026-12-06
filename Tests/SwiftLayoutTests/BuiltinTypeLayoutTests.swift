@@ -18,11 +18,11 @@ final class BuiltinTypeLayoutTests: MachOSwiftSectionFixtureTests, @unchecked Se
     /// Multi-payload (and indirect / raw `@objc`) enums the fixture defines;
     /// these have a builtin descriptor and are degraded by the structural path.
     private static let multiPayloadEnumNames = [
-        "SymbolTestsCore.Enums.MultiPayloadEnumTests",
-        "SymbolTestsCore.Enums.MultiPayloadEnumTests2",
-        "SymbolTestsCore.Enums.FunctionReferenceCaseTest",
-        "SymbolTestsCore.ErrorTypes.AssociatedValueErrorTest",
-        "SymbolTestsCore.CodableTests.CodableEnumTest",
+        "SwiftFixture.Enums.MultiPayloadEnumTests",
+        "SwiftFixture.Enums.MultiPayloadEnumTests2",
+        "SwiftFixture.Enums.FunctionReferenceCaseTest",
+        "SwiftFixture.ErrorTypes.AssociatedValueErrorTest",
+        "SwiftFixture.CodableTests.CodableEnumTest",
     ]
 
     /// The builtin index now keys by the demangled qualified name (the raw
@@ -65,7 +65,7 @@ final class BuiltinTypeLayoutTests: MachOSwiftSectionFixtureTests, @unchecked Se
         let machO = machOImage
         let universe = try ImageUniverse.singleImage(machO)
         let resolver = StaticTypeLayoutResolver(imageUniverse: universe)
-        let targetName = "SymbolTestsCore.Enums.MultiPayloadEnumTests"
+        let targetName = "SwiftFixture.Enums.MultiPayloadEnumTests"
 
         var resolved: StaticTypeLayout?
         for contextDescriptor in try machO.swift.contextDescriptors {

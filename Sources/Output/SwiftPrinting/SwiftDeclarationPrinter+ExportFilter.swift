@@ -120,7 +120,7 @@ extension SwiftDeclarationPrinter {
     /// target when no scope is installed — keep the extension.
     ///
     /// The fixture survey behind this rule: every non-exported conformance
-    /// descriptor (`…Mc`) in `SymbolTestsCore` involves a private type or
+    /// descriptor (`…Mc`) in `SwiftFixture` involves a private type or
     /// protocol, so the conformance descriptor itself needs no separate
     /// query — a conformance of an exported type to an exported (or
     /// external) protocol is as exported as its parties.

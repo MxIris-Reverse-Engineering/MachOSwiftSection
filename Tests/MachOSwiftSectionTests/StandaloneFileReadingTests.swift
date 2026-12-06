@@ -29,11 +29,11 @@ struct StandaloneFileReadingTests {
         try FileManager.default.createDirectory(at: temporaryDirectory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: temporaryDirectory) }
 
-        guard case .machO(let fixture) = try loadFromFile(named: .SymbolTestsCore) else {
+        guard case .machO(let fixture) = try loadFromFile(named: .SwiftFixture) else {
             Issue.record("the fixture is expected to be a thin file")
             return
         }
-        let copyURL = temporaryDirectory.appendingPathComponent("SymbolTestsCore")
+        let copyURL = temporaryDirectory.appendingPathComponent("SwiftFixture")
         try FileManager.default.copyItem(at: fixture.url, to: copyURL)
         guard case .machO(let machOFile) = try MachOKit.loadFromFile(url: copyURL) else {
             Issue.record("the copy is expected to be a thin file")

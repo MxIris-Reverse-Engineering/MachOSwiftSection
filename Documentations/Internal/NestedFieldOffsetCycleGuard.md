@@ -108,7 +108,7 @@ struct 持有 `Optional<GeneratedIconPrimitiveValueSpec<String>>`，而这个 en
 
 ## 回归测试
 
-fixture 新增 `Tests/Projects/SymbolTests/SymbolTestsCore/RecursiveIndirectFieldLayout.swift`，
+fixture 新增 `Tests/Projects/SwiftFixture/SwiftFixture/RecursiveIndirectFieldLayout.swift`，
 复刻 `DVTIconKit` 的形状：struct `ReferenceSpec` ↔ 逐 case `indirect` 的泛型 enum
 `ValueSpec<Value>`，外加一个无环但三层深的 `AcyclicNesting` 作为对照。
 

@@ -7,7 +7,7 @@ package enum SentinelReason: Hashable {
     /// `InProcessMetadataPicker` + single-reader assertions instead.
     case runtimeOnly(detail: String)
 
-    /// SymbolTestsCore currently lacks a sample that surfaces this metadata
+    /// SwiftFixture currently lacks a sample that surfaces this metadata
     /// shape. Should be eliminated by extending the fixture (Phase B).
     case needsFixtureExtension(detail: String)
 

@@ -1,0 +1,38 @@
+// MARK: - Types
+
+enum SwiftFixture.Tuples {}
+struct SwiftFixture.Tuples.TupleFieldTest {
+    var namedTuple: (first: Swift.Int, second: Swift.String)
+    var unnamedTuple: (Swift.Int, Swift.Double, Swift.Bool)
+    var nestedTuple: ((Swift.Int, Swift.Int), (Swift.String, Swift.String))
+
+    /* Allocator */
+    SwiftFixture.Tuples.TupleFieldTest.init(namedTuple: (first: Swift.Int, second: Swift.String), unnamedTuple: (Swift.Int, Swift.Double, Swift.Bool), nestedTuple: ((Swift.Int, Swift.Int), (Swift.String, Swift.String))) -> SwiftFixture.Tuples.TupleFieldTest
+
+    /* Variable */
+    SwiftFixture.Tuples.TupleFieldTest.namedTuple.getter : (first: Swift.Int, second: Swift.String)
+    SwiftFixture.Tuples.TupleFieldTest.namedTuple.setter : (first: Swift.Int, second: Swift.String)
+    SwiftFixture.Tuples.TupleFieldTest.unnamedTuple.getter : (Swift.Int, Swift.Double, Swift.Bool)
+    SwiftFixture.Tuples.TupleFieldTest.unnamedTuple.setter : (Swift.Int, Swift.Double, Swift.Bool)
+    SwiftFixture.Tuples.TupleFieldTest.nestedTuple.getter : ((Swift.Int, Swift.Int), (Swift.String, Swift.String))
+    SwiftFixture.Tuples.TupleFieldTest.nestedTuple.setter : ((Swift.Int, Swift.Int), (Swift.String, Swift.String))
+}
+struct SwiftFixture.Tuples.TupleFunctionTest {
+    /* Function */
+    SwiftFixture.Tuples.TupleFunctionTest.acceptTuple((Swift.Int, Swift.String)) -> (Swift.Bool, Swift.Double)
+    SwiftFixture.Tuples.TupleFunctionTest.returnLargeTuple() -> (Swift.Int, Swift.Double, Swift.String, Swift.Bool, Swift.Int, Swift.Double)
+    SwiftFixture.Tuples.TupleFunctionTest.acceptNamedTuple((identifier: Swift.Int, label: Swift.String)) -> (result: Swift.Bool, score: Swift.Double)
+}
+struct SwiftFixture.Tuples.GenericTupleTest<A, B> {
+    var pair: (A, B)
+    var labeled: (left: A, right: B)
+
+    /* Allocator */
+    SwiftFixture.Tuples.GenericTupleTest.init(pair: (A, B), labeled: (left: A, right: B)) -> SwiftFixture.Tuples.GenericTupleTest<A, B>
+
+    /* Variable */
+    SwiftFixture.Tuples.GenericTupleTest.pair.getter : (A, B)
+    SwiftFixture.Tuples.GenericTupleTest.pair.setter : (A, B)
+    SwiftFixture.Tuples.GenericTupleTest.labeled.getter : (left: A, right: B)
+    SwiftFixture.Tuples.GenericTupleTest.labeled.setter : (left: A, right: B)
+}

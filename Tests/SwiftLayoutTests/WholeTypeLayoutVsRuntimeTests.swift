@@ -88,7 +88,7 @@ final class WholeTypeLayoutVsRuntimeTests: MachOSwiftSectionFixtureTests, @unche
             guard
                 let qualifiedTypeName = (try? SymbolicDemangler.demangleContext(for: contextDescriptor, in: imageContext))
                     .flatMap(NodeTypeNaming.nominalQualifiedName(of:)),
-                qualifiedTypeName.hasPrefix("SymbolTests")
+                qualifiedTypeName.hasPrefix("SwiftFixture")
             else { continue }
 
             // Ground truth: the runtime value-witness table.
@@ -150,7 +150,7 @@ final class WholeTypeLayoutVsRuntimeTests: MachOSwiftSectionFixtureTests, @unche
             else { continue }
             return descriptor
         }
-        Issue.record("fixture type \(qualifiedTypeName) not found — rebuild SymbolTestsCore")
+        Issue.record("fixture type \(qualifiedTypeName) not found — rebuild SwiftFixture")
         return nil
     }
 
@@ -180,7 +180,7 @@ final class WholeTypeLayoutVsRuntimeTests: MachOSwiftSectionFixtureTests, @unche
     /// offsets. Pinned explicitly so the guarantee survives a fixture reshuffle.
     @MainActor
     @Test func singlePayloadEnumOverStructWrappingClassStaysPointerSized() async throws {
-        guard let descriptor = try fixtureTypeDescriptor(named: "SymbolTestsCore.Enums.SinglePayloadOverStructTest") else { return }
+        guard let descriptor = try fixtureTypeDescriptor(named: "SwiftFixture.Enums.SinglePayloadOverStructTest") else { return }
         let calculator = try StaticLayoutCalculator(machO: machOImage)
         let staticLayout = try calculator.typeLayout(forDescriptor: descriptor)
         #expect(staticLayout.size == 8, "enum over struct-wrapping-class must be 8 bytes, got \(staticLayout.size)")
@@ -195,7 +195,7 @@ final class WholeTypeLayoutVsRuntimeTests: MachOSwiftSectionFixtureTests, @unche
     /// mis-sized this enum to 8.
     @MainActor
     @Test func enumOverUnsafeRawPointerGrowsTagByte() async throws {
-        guard let descriptor = try fixtureTypeDescriptor(named: "SymbolTestsCore.UnsafePointers.EnumOverUnsafeRawPointerTest") else { return }
+        guard let descriptor = try fixtureTypeDescriptor(named: "SwiftFixture.UnsafePointers.EnumOverUnsafeRawPointerTest") else { return }
         let calculator = try StaticLayoutCalculator(machO: machOImage)
         let staticLayout = try calculator.typeLayout(forDescriptor: descriptor)
         #expect(staticLayout.size == 9, "one of two empty cases must spill past the pointer's single extra inhabitant, got size \(staticLayout.size)")
@@ -210,7 +210,7 @@ final class WholeTypeLayoutVsRuntimeTests: MachOSwiftSectionFixtureTests, @unche
     /// function's extra inhabitants were modelled as zero.
     @MainActor
     @Test func optionalThickFunctionKeepsTrailingFieldAtSixteen() async throws {
-        guard let descriptor = try fixtureTypeDescriptor(named: "SymbolTestsCore.FunctionTypes.OptionalFunctionFieldTest") else { return }
+        guard let descriptor = try fixtureTypeDescriptor(named: "SwiftFixture.FunctionTypes.OptionalFunctionFieldTest") else { return }
         let calculator = try StaticLayoutCalculator(machO: machOImage)
         let staticLayout = try calculator.typeLayout(forDescriptor: descriptor)
         #expect(staticLayout.size == 17, "optional thick function (16) + trailing Int8 at 16, got size \(staticLayout.size)")
@@ -226,14 +226,14 @@ final class WholeTypeLayoutVsRuntimeTests: MachOSwiftSectionFixtureTests, @unche
     @MainActor
     @Test func weakReferenceStructHasNoExtraInhabitantsAndIsNotBitwiseTakable() async throws {
         let calculator = try StaticLayoutCalculator(machO: machOImage)
-        guard let structDescriptor = try fixtureTypeDescriptor(named: "SymbolTestsCore.WeakUnownedReferences.WeakReferenceStructTest") else { return }
+        guard let structDescriptor = try fixtureTypeDescriptor(named: "SwiftFixture.WeakUnownedReferences.WeakReferenceStructTest") else { return }
         let structLayout = try calculator.typeLayout(forDescriptor: structDescriptor)
         #expect(structLayout.size == 8)
         #expect(structLayout.extraInhabitantCount == 0, "weak storage must expose no extra inhabitants, got \(structLayout.extraInhabitantCount)")
         #expect(structLayout.isBitwiseTakable == false)
         try expectRuntimeAgreement(structLayout, for: structDescriptor)
 
-        guard let enumDescriptor = try fixtureTypeDescriptor(named: "SymbolTestsCore.WeakUnownedReferences.EnumOverWeakReferenceStructTest") else { return }
+        guard let enumDescriptor = try fixtureTypeDescriptor(named: "SwiftFixture.WeakUnownedReferences.EnumOverWeakReferenceStructTest") else { return }
         let enumLayout = try calculator.typeLayout(forDescriptor: enumDescriptor)
         #expect(enumLayout.size == 9, "both empty cases must spill over a zero-extra-inhabitant payload, got size \(enumLayout.size)")
         try expectRuntimeAgreement(enumLayout, for: enumDescriptor)
@@ -247,13 +247,13 @@ final class WholeTypeLayoutVsRuntimeTests: MachOSwiftSectionFixtureTests, @unche
     @MainActor
     @Test func unownedReferenceStructHasExactlyOneExtraInhabitant() async throws {
         let calculator = try StaticLayoutCalculator(machO: machOImage)
-        guard let structDescriptor = try fixtureTypeDescriptor(named: "SymbolTestsCore.WeakUnownedReferences.UnownedReferenceStructTest") else { return }
+        guard let structDescriptor = try fixtureTypeDescriptor(named: "SwiftFixture.WeakUnownedReferences.UnownedReferenceStructTest") else { return }
         let structLayout = try calculator.typeLayout(forDescriptor: structDescriptor)
         #expect(structLayout.size == 8)
         #expect(structLayout.extraInhabitantCount == 1, "unowned storage must expose exactly one extra inhabitant, got \(structLayout.extraInhabitantCount)")
         try expectRuntimeAgreement(structLayout, for: structDescriptor)
 
-        guard let enumDescriptor = try fixtureTypeDescriptor(named: "SymbolTestsCore.WeakUnownedReferences.EnumOverUnownedReferenceStructTest") else { return }
+        guard let enumDescriptor = try fixtureTypeDescriptor(named: "SwiftFixture.WeakUnownedReferences.EnumOverUnownedReferenceStructTest") else { return }
         let enumLayout = try calculator.typeLayout(forDescriptor: enumDescriptor)
         #expect(enumLayout.size == 9, "the second empty case must spill past the single extra inhabitant, got size \(enumLayout.size)")
         try expectRuntimeAgreement(enumLayout, for: enumDescriptor)
@@ -283,7 +283,7 @@ final class WholeTypeLayoutVsRuntimeTests: MachOSwiftSectionFixtureTests, @unche
         typeName: String,
         expectedSize: Int
     ) async throws {
-        guard let descriptor = try fixtureTypeDescriptor(named: "SymbolTestsCore.WeakUnownedReferences.\(typeName)") else { return }
+        guard let descriptor = try fixtureTypeDescriptor(named: "SwiftFixture.WeakUnownedReferences.\(typeName)") else { return }
         let calculator = try StaticLayoutCalculator(machO: machOImage)
         let staticLayout = try calculator.typeLayout(forDescriptor: descriptor)
         #expect(
@@ -299,7 +299,7 @@ final class WholeTypeLayoutVsRuntimeTests: MachOSwiftSectionFixtureTests, @unche
     @MainActor
     @Test func weakExistentialFieldShiftsFollowingClassFieldsAndSubclass() async throws {
         let calculator = try StaticLayoutCalculator(machO: machOImage)
-        guard let holderDescriptor = try fixtureTypeDescriptor(named: "SymbolTestsCore.WeakUnownedReferences.WeakExistentialHolderTest") else { return }
+        guard let holderDescriptor = try fixtureTypeDescriptor(named: "SwiftFixture.WeakUnownedReferences.WeakExistentialHolderTest") else { return }
         // Root class header is 16 bytes: the two-word weak existential occupies
         // 0x10..0x20, the single-word weak reference 0x20, the Int 0x28.
         let holderFields = try calculator.fieldLayout(of: holderDescriptor)
@@ -308,7 +308,7 @@ final class WholeTypeLayoutVsRuntimeTests: MachOSwiftSectionFixtureTests, @unche
             "expected [16, 32, 40], got \(holderFields.fields.map(\.offset))"
         )
 
-        guard let subclassDescriptor = try fixtureTypeDescriptor(named: "SymbolTestsCore.WeakUnownedReferences.WeakExistentialSubclassTest") else { return }
+        guard let subclassDescriptor = try fixtureTypeDescriptor(named: "SwiftFixture.WeakUnownedReferences.WeakExistentialSubclassTest") else { return }
         let subclassFields = try calculator.fieldLayout(of: subclassDescriptor)
         #expect(
             subclassFields.fields.map(\.offset) == [48],

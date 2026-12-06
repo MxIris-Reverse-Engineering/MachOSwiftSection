@@ -1,0 +1,29 @@
+// MARK: - Types
+
+enum SwiftFixture.MetatypeUsage {}
+struct SwiftFixture.MetatypeUsage.MetatypeFieldTest {
+    var concreteMetatype: Swift.Int.Type
+    var anyMetatype: any Any.Type
+    var protocolMetatype: any SwiftFixture.Protocols.ProtocolTest.Type
+    var anyObjectMetatype: any Swift.AnyObject.Type
+
+    /* Allocator */
+    SwiftFixture.MetatypeUsage.MetatypeFieldTest.init(concreteMetatype: Swift.Int.Type, anyMetatype: any Any.Type, protocolMetatype: any SwiftFixture.Protocols.ProtocolTest.Type, anyObjectMetatype: any Swift.AnyObject.Type) -> SwiftFixture.MetatypeUsage.MetatypeFieldTest
+
+    /* Variable */
+    SwiftFixture.MetatypeUsage.MetatypeFieldTest.anyMetatype.getter : any Any.Type
+    SwiftFixture.MetatypeUsage.MetatypeFieldTest.anyMetatype.setter : any Any.Type
+    SwiftFixture.MetatypeUsage.MetatypeFieldTest.concreteMetatype.getter : Swift.Int.Type
+    SwiftFixture.MetatypeUsage.MetatypeFieldTest.concreteMetatype.setter : Swift.Int.Type
+    SwiftFixture.MetatypeUsage.MetatypeFieldTest.protocolMetatype.getter : any SwiftFixture.Protocols.ProtocolTest.Type
+    SwiftFixture.MetatypeUsage.MetatypeFieldTest.protocolMetatype.setter : any SwiftFixture.Protocols.ProtocolTest.Type
+    SwiftFixture.MetatypeUsage.MetatypeFieldTest.anyObjectMetatype.getter : any Swift.AnyObject.Type
+    SwiftFixture.MetatypeUsage.MetatypeFieldTest.anyObjectMetatype.setter : any Swift.AnyObject.Type
+}
+struct SwiftFixture.MetatypeUsage.MetatypeFunctionTest {
+    /* Function */
+    SwiftFixture.MetatypeUsage.MetatypeFunctionTest.acceptProtocolMetatype(any SwiftFixture.Protocols.ProtocolTest.Type) -> Swift.String
+    SwiftFixture.MetatypeUsage.MetatypeFunctionTest.dynamicType<A>(of: A) -> A.Type
+    SwiftFixture.MetatypeUsage.MetatypeFunctionTest.acceptMetatype<A>(A.Type) -> A.Type
+    SwiftFixture.MetatypeUsage.MetatypeFunctionTest.returnMetatype() -> SwiftFixture.MetatypeUsage.MetatypeFunctionTest.Type
+}

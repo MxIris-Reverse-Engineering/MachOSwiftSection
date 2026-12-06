@@ -86,8 +86,8 @@ Swift 源码声明的 `@objc` 协议没有 protocol descriptor，类对任何 Ob
 - `ObjCProtocolDefinitionIndexingTests`（SwiftIndexingTests）：文件、进程内、strip 后的文件三条路径的模型——要求的来源（selector 或实现者）、strip 后经 thunk 代码联结、继承的协议、默认实现、类与 category 的协议、跨镜像找回的改名协议、隐含协议的剔除。
 - `SwiftDeclaredObjCProtocolInterfaceTests`（SwiftInterfaceTests）、`SwiftDeclaredObjCProtocolDumpTests`（SwiftDumpTests）、`SwiftDeclaredObjCProtocolRequestTests`（SwiftSectionKitTests）：两种输出、两种 dump 排序、进程内与文件的 interface 一致。
 - `SwiftDeclaredObjCProtocolExistentialLayoutTests`（SwiftLayoutTests）：存在类型的静态布局对照运行时的字段偏移，进程内与文件两条路径。
-- SymbolTestsCore 的快照：interface 多了三个 `@objc` 协议的声明（`ObjCProto` 嵌在 enum 里，打进 `extension`），`ObjCBridgeWithProto` 的头部带上 `ObjCProto`；dump 里这个类多一行 `// ObjC protocols:`。
-- 全量 `swift test --skip IntegrationTests`（JHs-Mac-Studio-Ultra，Xcode 26.6，远端依赖）：510 个套件、2648 个测试全部通过。已有测试里只动了两处：SymbolTestsCore 的两份快照（重录，见上一条），以及 `ExportStatusTests` 里对 `ExportStatus` 的穷举 `switch` 补上新 case。
+- SwiftFixture 的快照：interface 多了三个 `@objc` 协议的声明（`ObjCProto` 嵌在 enum 里，打进 `extension`），`ObjCBridgeWithProto` 的头部带上 `ObjCProto`；dump 里这个类多一行 `// ObjC protocols:`。
+- 全量 `swift test --skip IntegrationTests`（JHs-Mac-Studio-Ultra，Xcode 26.6，远端依赖）：510 个套件、2648 个测试全部通过。已有测试里只动了两处：SwiftFixture 的两份快照（重录，见上一条），以及 `ExportStatusTests` 里对 `ExportStatus` 的穷举 `switch` 补上新 case。
 - 渲染 A/B（2026-10-28，JHs-Mac-Studio-Ultra，基线是 `next` 5f09ca46 的 `git archive`，两侧同一份 `Package.resolved`、Xcode 26.6）：96 对里 32 对一致（Combine 与 SwiftData 的各条腿），64 对不同（SwiftUI、SwiftUICore、WidgetKit、ActivityKit 的各条腿）。逐行归类，没有一行说不清：
   - 删掉的行只有两种：769 处类头部，每处都换成只多了 ObjC 协议的新头部（`class FetchController<A, B, C>: __C.NSObject, __C.NSFetchedResultsControllerDelegate where …`，泛型的 `NSHostingView<A>` 也带上了 `SwiftUI.XcodeViewDebugDataProvider`）；35 行挪了位置，全是 Swift 声明的 `@objc` 协议的 protocol extension（`extension WidgetKit.WidgetExtensionSession`、iOS 15.5 模拟器的 `extension SwiftUI.PlatformAccessibilityElement`），连同成员与地址注释挪到了协议声明后面。没有任何已有的声明或成员被删掉或改动。
   - 新增的 1979 行都属于预期的几类：协议声明及其要求、三种说明注释、dump 的 `// ObjC protocols:` 行与协议段的事实注释、category 的 `extension`（SwiftUICore 的 `extension __C.NSObject: SwiftUI.PlatformAccessibilityElementProtocol {}`，它的要求因此取自 `__C.NSObject`）。

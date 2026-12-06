@@ -7,7 +7,7 @@ import SwiftSectionFixtureSupport
 import BinaryParseSupport
 
 final class ProtocolRequirementSignatureTests: MachOFileTests, @unchecked Sendable {
-    override class var fileName: MachOFileName { .SymbolTestsCore }
+    override class var fileName: MachOFileName { .SwiftFixture }
 
     @Test func protocols() async throws {
         let machO = machOFile

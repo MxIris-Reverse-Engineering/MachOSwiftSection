@@ -51,6 +51,6 @@ same-type 约束 subject 的 mangling 带着声明协议：`7ElementSTQyd__` = `
 
 ## 验证
 
-- E2E（`Tests/SwiftInterfaceTests/SymbolTestsCoreE2ETests.swift`，MachOFile）：`functionNested` 三个 opaque 的精确串、名字兜底防捏造、模块内 refine 闭包、跨镜像离线降级、多 primary 顺序。
+- E2E（`Tests/SwiftInterfaceTests/SwiftFixtureEndToEndTests.swift`，MachOFile）：`functionNested` 三个 opaque 的精确串、名字兜底防捏造、模块内 refine 闭包、跨镜像离线降级、多 primary 顺序。
 - MachOImage 侧（`OpaqueAttributionImageE2ETests.swift`）：跨镜像 refine 闭包挂 `<Swift.Int>`；无需跨镜像事实的场景与离线输出逐字一致。
-- fixture 场景与 witness 见 `Tests/Projects/SymbolTests/SymbolTestsCore/OpaqueReturnTypes.swift`（`functionNameFallbackGuard` / `functionModuleRefineClosure` / `functionCrossImageRefineClosure`）与 `SymbolTestsHelper`（`HelperBaseProtocol` / `HelperRefinedProtocol`）。
+- fixture 场景与 witness 见 `Tests/Projects/SwiftFixture/SwiftFixture/OpaqueReturnTypes.swift`（`functionNameFallbackGuard` / `functionModuleRefineClosure` / `functionCrossImageRefineClosure`）与 `SwiftFixtureDependency`（`HelperBaseProtocol` / `HelperRefinedProtocol`）。
