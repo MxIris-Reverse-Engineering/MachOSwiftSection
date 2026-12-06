@@ -250,7 +250,7 @@ swift-section functions --dyld-shared-cache <cache> --in-image Foundation --unna
 internal import Capstone
 
 @_spi(Internals)
-public struct DecodedInstruction: Sendable, Hashable {
+public struct DecodedInstruction: Sendable {
     public let address: UInt64
     public let word: UInt32
     /// Capstone's mnemonic, or `.long` for a word in a data-in-code range or one Capstone cannot decode.
@@ -262,7 +262,7 @@ public struct DecodedInstruction: Sendable, Hashable {
 }
 
 @_spi(Internals)
-public struct OperandAddress: Sendable, Hashable {
+public struct OperandAddress: Sendable {
     public enum Role: Sendable, Hashable {
         /// `b`, `b.cond`, `cbz`, `cbnz`, `tbz`, `tbnz`.
         case branchTarget
@@ -295,7 +295,9 @@ public struct FunctionDisassembler {
 ```
 
 - **解码选项**：`Disassembler<AArch64>(mode: .appleProprietary, details: true, skipData: true)`，每次调用新建（它是 `~Copyable`、非 `Sendable`）。地址传未滑动的虚拟地址，`adrp` / `bl` 的操作数按它算（`CapstoneThunkDecoder.swift:107-109` 的同一约定）。
-- **数据**：`table.isInDataInCode(_:)` 为真的字直接印 `.long 0x…`，不交给 Capstone；Capstone 认不出的字（`isIllegal` 或被 `skipData` 跳过）也印 `.long`，`isData = true`。cache 镜像的 `LC_DATA_IN_CODE` 是空的，这一点照旧（`Documentations/Internal/Modules/CrossReferenceAnalysis.md:119`）。
+- **数据**：`table.isInDataInCode(_:)` 为真的字直接印 `.long 0x…`（`DecodedInstruction.dataMnemonic`，操作数是八位小写十六进制，与 `otool` 一致），不交给 Capstone；Capstone 认不出的字（`isIllegal` 或被 `skipData` 跳过）也印 `.long`，`isData = true`——`otool` 会把 `isIllegal` 的字印成指令，这一点与它不同。data-in-code 范围之外的连续字一次解完；Capstone 中途停下时，剩下的字补成 `.long`。cache 镜像的 `LC_DATA_IN_CODE` 是空的，这一点照旧（`Documentations/Internal/Modules/CrossReferenceAnalysis.md:119`）。
+- **失败**：`FunctionDisassemblyError`（`@_spi(Internals)`）有三种：起点不是函数起点（`noFunctionStart`）、读不到函数的字（`unreadableInstructions`）、Capstone 构造失败（`decoderUnavailable`，Capstone 的错误只转成文字，不把它的类型露在接口上）。
+- **`Sendable`，不是 `Hashable`**：`DecodedInstruction` 与 `OperandAddress` 带着 `AddressPlace`，后者含元组，做不成 `Hashable`。
 - **地址操作数的规则**与 `ReferenceScanner` 一致：`adrp` 只记页、不出 `OperandAddress`；`add xD, xN, #imm` 在 `xN` 是已知页时补全为 `.materialized`；`ldr` / `ldrsw` / `ldp` 的基址是已知地址时出 `.load`（地址是基址加位移）；字面量 `ldr` 出 `.literalLoad`；`adr` 直接 `.materialized`；分支与调用取 Capstone 算好的目标。`bl` 之后按 `RegisterFile.clobberCallerSavedRegisters` 作废，向前分支的快照与汇合规则沿用 `RegisterFile`。**`adrp` 那一行不带地址操作数**，补全它的那一行才带，与扫描器把引用记在 `add` 上一致。
 - **为什么不复用扫描器的回调**：扫描器在热路径上，只认少数指令、会提前丢掉没人认领的地址（`ReferenceScanner.swift:383-394`）；反汇编每条指令都要一个结果，而且一次只解一个函数，单独走一遍更简单，也不拖慢整 cache 扫描。两边规则一致由步骤 4 的对拍守住。
 
@@ -517,7 +519,7 @@ for function in analyzer.functions(inImageAt: imageIndex) where function.name ==
    - 依赖：无（与步骤 1 可并行）
    - 行为：`FunctionDisassemblerTests.decodesEveryInstructionOfAFixtureFunction`；`.dataInCodeWordsPrintAsLong`；`.undecodableWordsPrintAsLongAndDecodingContinues`；`.appleProprietaryInstructionsDecode`；`SourceScanTests` 覆盖新模块
    - 验收：MachOKitExtensions 里 `swift test --filter MachODisassemblyTests` 退出码 0；对编译 fixture 的一个函数，助记符序列与 `otool -tv` 逐条相同
-   - 证据：
+   - 证据（已完成，2026-12-06，Ultra，主会话复跑）：`queued-build swift test --scratch-path /Volumes/DerivedData/Agents.noindex/claude/SwiftPM/MachOKitExtensions-FunctionCatalog --filter MachODisassemblyTests` → 退出码 0，`Test run with 5 tests in 1 suite passed`；`--filter MachOCodeReferencesTests`（含扫到新模块的 `SourceScanTests`）→ 退出码 0，`Test run with 24 tests in 9 suites passed`。实现者先放返回空数组的桩，5 条全红，再换真实实现。fixture 函数 `_compiledFunction` 的 25 条助记符（`stp stp stp add cmp b.lt … ldp ldp ldp ret`）与 `otool -tv` 逐条相等。另加 `anAddressThatStartsNoFunctionIsRefused`。AMX 编码只验了 Capstone 一侧：Xcode 27.2 的 `otool` 与 `llvm-objdump`（`apple-m1`、`apple-m4`）都印成 `.long` / `<unknown>`
 3. **地址操作数与地址落点** —— `OperandAddressTracking`、`OperandAddress`、`RegisterFile`（如需）、测试
    - 依赖：步骤 2
    - 行为：`OperandAddressTrackingTests.adrpCompletedByAddIsMaterialized`；`.adrpCompletedByLoadIsALoadFromTheSlot`；`.literalLoadsCarryTheirAddress`；`.callsAndBranchesCarryCapstonesTarget`；`.callsClobberCallerSavedRegisters`；`.everyAddressHasAPlace`（函数、桩及去向、槽、字符串、数据）
@@ -605,3 +607,4 @@ C2. **检查点：`swift-section` 端到端** —— 依赖：步骤 7、8、9
 | 2026-12-06 | 构建按远端发布的依赖，MachOKitExtensions 经 `swift package edit` 指到功能 worktree | SwiftPM 按真实目录名认本地包，功能 worktree 的目录名不是 `MachOKitExtensions`，接不进 `USING_LOCAL_DEPENDENCIES` 的兄弟链接；改共享链接又会影响用户的集成 worktree。本库的构建因此写 `QUEUED_BUILD_NO_SLOT=1`、用专用 scratch 原地编，edit 状态留在那个 scratch 里 |
 | 2026-12-06 | 对拍样本加 `/usr/lib/dyld`，用 `otool -tVj` 与 `nm` | 提案列的七个切片里一条字面量 load 都没有；这版 otool 的 `-tv` 与 `-tV` 输出逐字节相同，都把有符号的分支目标印成名字，所以用 `nm --defined-only` 把名字查回地址再比 |
 | 2026-12-06 | Capstone 丢 PAuth_LR label 操作数的问题不在本提案修 | 它不在第 1 步规定比较的三类地址里，只影响 x1 切片上四种指令的文本；修要动 capstone fork 并连带 capstone → swift-capstone 的发版链。登记为后续项 |
+| 2026-12-06 | 第 2 步的细节 | `DecodedInstruction` / `OperandAddress` 只遵循 `Sendable`（`AddressPlace` 含元组）；新增 `FunctionDisassemblyError`；`.long` 的操作数写八位小写十六进制；`isIllegal` 的字照提案印 `.long`，与 `otool` 不同；Capstone 7.0.0 没有「是否开 details」的开关，沿用默认。造 data-in-code 的汇编 fixture 必须写 `.subsections_via_symbols`，否则 ld-prime 写出的 `LC_DATA_IN_CODE` 是空的 |
