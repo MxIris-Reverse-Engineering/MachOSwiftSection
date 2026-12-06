@@ -1,0 +1,111 @@
+@_spi(Internals) import MachOCodeReferences
+@_spi(Internals) import ObjCCodeReferences
+@_spi(Internals) import MachODisassembly
+
+extension CrossReferenceAnalyzer {
+    /// Why a function could not be disassembled.
+    public struct DisassemblyError: Error, Hashable, Sendable, CustomStringConvertible {
+        /// What went wrong. More codes may come.
+        public struct Code: Hashable, Sendable {
+            private let name: String
+
+            /// No function of the image starts where the function asked
+            /// about does: it was not one of the analyzer's functions.
+            public static let noFunctionStart = Code(name: "noFunctionStart")
+            /// The function's machine code is not mapped where the image
+            /// says it lies.
+            public static let unreadableInstructions = Code(name: "unreadableInstructions")
+            /// The disassembler could not be created.
+            public static let decoderUnavailable = Code(name: "decoderUnavailable")
+        }
+
+        public let code: Code
+        /// The first instruction of the function asked about.
+        public let function: CodeLocation
+        public let description: String
+    }
+
+    /// `function`'s machine code, decoded instruction by instruction with
+    /// Capstone: each instruction with the address its operands make — a
+    /// call's or a branch's target, an address built by `adr` or `adrp`, the
+    /// address a load reads or a store writes — symbolicated, the function
+    /// it lands in named from the four sources ``functions(inImageAt:)``
+    /// names functions from, and what ``references(madeBy:)`` recorded at
+    /// the instruction.
+    ///
+    /// A word Capstone cannot decode, or one of a data-in-code range, is a
+    /// `.long`, not an error. Throws ``DisassemblyError`` when `function`
+    /// is none of the analyzer's functions or its code cannot be read.
+    public func disassembly(of function: CodeFunction) throws -> FunctionDisassembly {
+        let table = functionTable(ofImageAt: function.location.imageIndex)
+        // The slot sections symbolication names to the core, so that an
+        // address in `__objc_selrefs` lies on the same slot either way.
+        let disassembler = FunctionDisassembler(images: imageSet, slotSectionNames: Self.objectiveCSlotSectionNames)
+        let decodedInstructions: [DecodedInstruction]
+        do {
+            decodedInstructions = try disassembler.instructions(ofFunctionAt: function.location.address, in: table)
+        } catch let error as FunctionDisassemblyError {
+            throw DisassemblyError(error, function: function.location)
+        }
+
+        let referencesByInstruction = Dictionary(grouping: references(madeBy: function), by: \.instructionAddress)
+        // Several instructions often make one address: a loop's branches,
+        // calls to one function.
+        var symbolicationsByAddress: [UInt64: (symbolication: AddressSymbolication, function: CodeFunction?)] = [:]
+        let instructions = decodedInstructions.map { decodedInstruction in
+            DisassembledInstruction(
+                address: decodedInstruction.address,
+                word: decodedInstruction.word,
+                mnemonic: decodedInstruction.mnemonic,
+                operandText: decodedInstruction.operandText,
+                operandAddress: decodedInstruction.operandAddress.map { decodedAddress in
+                    let symbolicated = symbolicationsByAddress[decodedAddress.address] ?? symbolication(of: decodedAddress.address, at: decodedAddress.place)
+                    symbolicationsByAddress[decodedAddress.address] = symbolicated
+                    let role = OperandAddress.Role(decodedAddress.role)
+                    return OperandAddress(
+                        address: decodedAddress.address,
+                        role: role,
+                        symbolication: symbolicated.symbolication,
+                        function: role.landsInAFunction ? symbolicated.function : nil
+                    )
+                },
+                references: referencesByInstruction[decodedInstruction.address] ?? []
+            )
+        }
+        return FunctionDisassembly(function: function, imagePath: imagePaths[function.location.imageIndex], instructions: instructions)
+    }
+}
+
+extension CrossReferenceAnalyzer.DisassemblyError {
+    init(_ error: FunctionDisassemblyError, function: CodeLocation) {
+        let code: Code = switch error {
+        case .noFunctionStart: .noFunctionStart
+        case .unreadableInstructions: .unreadableInstructions
+        case .decoderUnavailable: .decoderUnavailable
+        }
+        self.init(code: code, function: function, description: error.description)
+    }
+}
+
+extension OperandAddress.Role {
+    init(_ role: MachODisassembly.OperandAddress.Role) {
+        self = switch role {
+        case .branchTarget: .branchTarget
+        case .callTarget: .callTarget
+        case .materialized: .materialized
+        case .load: .load
+        case .store: .store
+        case .literalLoad: .literalLoad
+        }
+    }
+
+    /// Whether the address is code the instruction goes to or takes the
+    /// address of — what ``OperandAddress/function`` names — rather than
+    /// memory it reads or writes.
+    var landsInAFunction: Bool {
+        switch self {
+        case .branchTarget, .callTarget, .materialized: true
+        case .load, .store, .literalLoad: false
+        }
+    }
+}

@@ -18,16 +18,25 @@ extension CrossReferenceAnalyzer {
 
     /// What the unslid `address` of the image at `imageIndex` is.
     public func symbolication(of address: UInt64, inImageAt imageIndex: Int?) -> AddressSymbolication {
-        // The language-free structure from the core; what the Objective-C
-        // and Swift layers know — a selector, a class, an instance variable,
-        // a type, a function's name — added here.
         let place = imageSet.place(ofUnslid: address, inImageAt: imageIndex, slotSectionNames: Self.objectiveCSlotSectionNames)
+        return symbolication(of: address, at: place).symbolication
+    }
+
+    /// What the unslid `address`, lying at `place`, is — and the function
+    /// whose body holds it, when one does. The core says where the address
+    /// lies (`CodeImageSet.place(ofUnslid:inImageAt:slotSectionNames:)`,
+    /// asked with ``objectiveCSlotSectionNames``); what the Objective-C and
+    /// Swift layers know — a selector, a class, an instance variable, a
+    /// type, a function's name — is added here.
+    func symbolication(of address: UInt64, at place: AddressPlace) -> (symbolication: AddressSymbolication, function: CodeFunction?) {
         let meaning: AddressSymbolication.Meaning
+        var containingFunction: CodeFunction?
         switch place.content {
         case .function(let index):
             let placeImageIndex = place.imageIndex!
             let table = functionTable(ofImageAt: placeImageIndex)
             let function = codeFunction(at: index, in: table)
+            containingFunction = function
             meaning = .function(start: function.location, name: function.name.map(Self.spelling(of:)), offset: address - function.location.address)
         case .trampoline(let hops, let target):
             meaning = .stub(hops: hops, target: publicTarget(of: target, lastHop: hops.last ?? address))
@@ -49,13 +58,14 @@ extension CrossReferenceAnalyzer {
         case .unmapped:
             meaning = .unmapped
         }
-        return AddressSymbolication(
+        let symbolication = AddressSymbolication(
             address: address,
             imagePath: place.imageIndex.map { imagePaths[$0] },
             segmentName: place.segmentName,
             sectionName: place.sectionName,
             meaning: meaning
         )
+        return (symbolication, containingFunction)
     }
 
     /// The Objective-C sections whose words are pointer slots: the core

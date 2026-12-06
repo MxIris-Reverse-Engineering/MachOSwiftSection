@@ -388,7 +388,9 @@ for function in analyzer.functions(inImageAt: imageIndex) where function.name ==
 ```
 
 - 名字按角色：`disassembly(of:)` 是无副作用的名词短语（`distance(to:)` 的形状）；`annotatedText(swiftSymbols:)` 同理。`OperandAddress` 在两层同名：MachOKitExtensions 那个是 `@_spi(Internals)`，门面这个是公开的，带语言层的名字；门面不再导出前者。
-- `disassembly(of:)` 抛错只在读不到函数字节时（未映射、越界）；Capstone 解不出的字不抛错，印 `.long`。
+- `disassembly(of:)` 抛 `CrossReferenceAnalyzer.DisassemblyError`，照 `FileAnalysisError` 的写法：可扩展的 `Code` 结构体（`noFunctionStart`、`unreadableInstructions`、`decoderUnavailable`），带出错的函数与描述。只在函数不是函数表里的起点、或读不到它的字节时抛；Capstone 解不出的字不抛错，印 `.long`。
+- `OperandAddress.function` 只在 `.branchTarget`、`.callTarget`、`.materialized` 三种角色、且地址落在某个函数体内时有值；经桩到达的最终目标留在 `symbolication` 里。`DisassembledInstruction` 不公开 `isData`，数据字靠助记符 `.long` 区分。三个模型都有 `public init`，与 `CodeFunction`、`AddressSymbolication` 一致。
+- 符号化复用同一套转换：`symbolication(of:inImageAt:)` 的内部拆出 `symbolication(of:at: AddressPlace)`，反汇编直接用 `MachODisassembly` 算好的落点；槽节名复用 `objectiveCSlotSectionNames`。
 - `annotatedText` 是同步的。demangle 在调用者的线程上跑；`swift-section` 的请求本来就在 `LargeStackTaskExecution.run` 里，RuntimeViewer 的引擎命令照它现有的交叉引用命令处理。
 
 ### 混合式文本
@@ -537,7 +539,7 @@ for function in analyzer.functions(inImageAt: imageIndex) where function.name ==
    - 依赖：步骤 3
    - 行为：`DisassemblyTests.referencesAreAttachedToTheirInstructions`；`.targetFunctionsAreNamedFromFourSources`；`.unmappedFunctionThrows`；`DisassemblyScanAgreementTests.everyReferenceLiesOnADecodedInstruction`；`.directCallTargetsAgreeWithTheScan`
    - 验收：`USING_LOCAL_DEPENDENCIES=1 swift test --filter CrossReferenceAnalysisTests --skip IntegrationTests` 退出码 0；对拍用例在本机 cache 的 AppKit 抽 400 个函数，两项都是 100%
-   - 证据：
+   - 证据（已完成，2026-12-06，Ultra）：实际命令按决策日志改为远端依赖加 edit：`QUEUED_BUILD_NO_SLOT=1 queued-build swift test --scratch-path /Volumes/DerivedData/Agents.noindex/claude/SwiftPM/MachOSwiftSection-FunctionCatalog --filter CrossReferenceAnalysisTests --skip IntegrationTests` → 退出码 0，`Test run with 148 tests in 38 suites passed after 814.666 seconds`（实现者跑）；主会话复跑两个新套件 `--filter 'DisassemblyTests|DisassemblyScanAgreementTests'` → 退出码 0，`Test run with 5 tests in 2 suites passed after 23.203 seconds`。实现前 5 条全红（`failed … with 10 issues`）。对拍在本机 AppKit 抽约 400 个函数，两项反例都是 0；其中直接调用 356 条，目标全部一致。四个命名来源都在实测里出现（例如 Matter 的 `-[MTRDelegateManager initWithOwner:]`、SiriAppIntents 的 Swift 元数据访问器）
 5. **混合式文本** —— `AnnotatedDisassemblyText.swift`、`AnnotatedDisassemblyTextTests`
    - 依赖：步骤 4
    - 行为：`AnnotatedDisassemblyTextTests.callTargetsAreReplacedByNames`；`.branchesInsideTheFunctionPrintAsOffsets`；`.unnamedTargetsKeepTheirAddress`；`.stubsPrintTheirFinalTarget`；`.messageSendsAreCommentedWithTheMethod`；`.stringsAreQuotedAndTruncated`；`.swiftNamesAreDemangledUnlessMangledIsAsked`；`.operandTextThatDoesNotEndWithTheTargetIsLeftAlone`
@@ -618,3 +620,4 @@ C2. **检查点：`swift-section` 端到端** —— 依赖：步骤 7、8、9
 | 2026-12-06 | 第 2 步的细节 | `DecodedInstruction` / `OperandAddress` 只遵循 `Sendable`（`AddressPlace` 含元组）；新增 `FunctionDisassemblyError`；`.long` 的操作数写八位小写十六进制；`isIllegal` 的字照提案印 `.long`，与 `otool` 不同；Capstone 7.0.0 没有「是否开 details」的开关，沿用默认。造 data-in-code 的汇编 fixture 必须写 `.subsections_via_symbols`，否则 ld-prime 写出的 `LC_DATA_IN_CODE` 是空的 |
 | 2026-12-06 | `OperandAddress.Role` 加 `.store` | 第 3 步交回后主会话追加：读注解汇编要能看出函数写了哪个全局变量，`adrp` 加 `str` 原来两行都没地址。发布前加，不算破坏性；门面的 `Role` 同步 |
 | 2026-12-06 | 第 3 步的细节 | `FunctionDisassembler.init` 多一个 `slotSectionNames`（默认空），由门面传入语言层的槽节名；`RegisterFile` 没改；分支状态规则从扫描器复制、靠第 4 步对拍守住一致；载入范围比扫描器宽（凡白名单里的载入、基址已知且无 index 都带地址）；`MachODisassembly` 依赖 `ARM64InstructionDecoding` |
+| 2026-12-06 | 第 4 步的细节 | 新增公开错误类型 `CrossReferenceAnalyzer.DisassemblyError`（提案原来只写「抛错」）；`OperandAddress.function` 只对分支、调用、取地址三种角色给出；`isData` 不公开；`unreadableInstructions` 在 fixture 上造不出来，没有测试覆盖。验收命令按「远端依赖加 edit」的构建方式改写 |

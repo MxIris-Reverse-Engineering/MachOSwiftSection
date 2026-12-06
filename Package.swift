@@ -386,6 +386,10 @@ extension Target.Dependency {
         name: "MachOCodeReferences",
         package: "MachOKitExtensions",
     )
+    static let MachODisassembly = Target.Dependency.product(
+        name: "MachODisassembly",
+        package: "MachOKitExtensions",
+    )
     static let MachOBase = Target.Dependency.product(
         name: "MachOBase",
         package: "MachOKitExtensions",
@@ -695,6 +699,9 @@ extension Target {
             .target(.SwiftInspection),
             .product(.MachOCodeReferences),
             .product(.ObjCCodeReferences),
+            // `disassembly(of:)`: one function decoded with Capstone, each
+            // operand address placed.
+            .product(.MachODisassembly),
         ],
         path: "Sources/Analysis/CrossReferenceAnalysis",
     )
