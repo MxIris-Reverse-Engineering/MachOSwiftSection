@@ -23,7 +23,9 @@ public enum FunctionSelector: Sendable, Hashable {
 /// of files where several hold a function at that address.
 public struct DisassembleRequest: Sendable, Equatable {
     public var input: CrossReferenceInput
-    /// The functions to disassemble, each printed in this order.
+    /// The functions to disassemble, each printed in this order; at least
+    /// one, or the request throws
+    /// ``CrossReferenceRequestError/noFunctionSelected``.
     public var functions: [FunctionSelector]
     /// The images to look in, by path or file name; empty for every image of
     /// a set of files. A dyld shared cache input must name at least one when
@@ -53,6 +55,8 @@ public struct DisassembleRequest: Sendable, Equatable {
     /// address is taken, which takes a scan of its whole image's code.
     @discardableResult
     public func run(output: some SwiftSectionOutput) async throws -> DisassembleResult {
+        // A usage mistake, told before the input is opened.
+        guard !functions.isEmpty else { throw CrossReferenceRequestError.noFunctionSelected }
         switch input {
         case .dyldSharedCache, .systemDyldSharedCache:
             // Checked before the cache is opened, which takes seconds.

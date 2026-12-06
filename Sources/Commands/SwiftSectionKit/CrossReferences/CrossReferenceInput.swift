@@ -73,6 +73,8 @@ public enum CrossReferenceRequestError: Error, LocalizedError, Sendable, Equatab
     case ambiguousFunctionName(name: String, candidates: [FunctionCandidate])
     /// A limit on the functions reported below 1, which would report none.
     case limitNotPositive(limit: Int)
+    /// A disassembly request picking no function, which would print none.
+    case noFunctionSelected
 
     public var errorDescription: String? {
         switch self {
@@ -106,6 +108,8 @@ public enum CrossReferenceRequestError: Error, LocalizedError, Sendable, Equatab
             "Several functions are named '\(name)': \(CrossReferenceFormatting.candidateList(candidates)); pick one by its address."
         case .limitNotPositive(let limit):
             "A limit of \(limit) reports nothing; the limit must be at least 1."
+        case .noFunctionSelected:
+            "No function to disassemble was named; pick at least one by its address or its name."
         }
     }
 }

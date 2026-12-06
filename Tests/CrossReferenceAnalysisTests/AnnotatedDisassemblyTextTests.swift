@@ -309,6 +309,65 @@ struct AnnotatedDisassemblyTextTests {
         """)
     }
 
+    /// Every mangling prefix the demangler reads is a Swift name: Swift
+    /// 4.0's `_T0`, Swift 4.2's `$S`, embedded Swift's `$e`, each with or
+    /// without the leading underscore — not only today's `$s`.
+    @Test(arguments: [
+        ("_T08mangling14varargsVsArrayySi3arrd_SS1ntF", "mangling.varargsVsArray(arr:n:)"),
+        ("$S8mangling14varargsVsArray3arr1nySid_SStF", "mangling.varargsVsArray(arr:n:)"),
+        ("_$S8mangling14varargsVsArray3arr1nySid_SStF", "mangling.varargsVsArray(arr:n:)"),
+        ("$e4main8MyStructV3fooyyF", "main.MyStruct.foo()"),
+        ("_$e4main8MyStructV3fooyyF", "main.MyStruct.foo()"),
+    ])
+    func olderAndEmbeddedManglingsAreDemangled(symbol: String, displayName: String) {
+        #expect(CodeFunction.Name.symbol(symbol).displayName() == displayName)
+        #expect(CodeFunction.Name.symbol(symbol).displayName(swiftSymbols: .mangled) == symbol)
+    }
+
+    /// A Swift name another image exports reads as any other Swift name:
+    /// demangled where a stub's chain ends, after a call through a
+    /// register, behind `slot ->`, `stub ->` and `&` — mangled only when
+    /// asked for. A C import prints as it is either way.
+    @Test func importedSwiftNamesAreDemangledToo() {
+        let caller = Self.function(at: 0x1000, size: 24, name: .symbol("_caller"))
+        let printName = "_$ss5print_9separator10terminatoryypd_S2StF"
+        let printStub = Self.operandAddress(0x6000, .callTarget, .stub(hops: [0x6000], target: .importedSymbol(name: printName)))
+        let disassembly = FunctionDisassembly(function: caller, imagePath: Self.imagePath, instructions: [
+            Self.instruction(0x1000, "bl", "#0x6000", operandAddress: printStub),
+            Self.instruction(0x1004, "ldr", "x8, [x8, #0x10]", operandAddress: Self.operandAddress(0x7010, .load, .pointerSlot(.globalOffsetTable, target: .importedSymbol(name: printName))), references: [
+                Self.reference(at: 0x1004, in: caller, .reference, .importedSymbol(name: printName), route: .pointerSlot),
+            ]),
+            Self.instruction(0x1008, "blr", "x8", references: [
+                Self.reference(at: 0x1008, in: caller, .call, .importedSymbol(name: printName), route: .pointerSlot),
+            ]),
+            Self.instruction(0x100C, "add", "x0, x0, #0x10", operandAddress: Self.operandAddress(0x7810, .materialized, .symbol(name: "_puts", offset: 0)), references: [
+                Self.reference(at: 0x100C, in: caller, .reference, .importedSymbol(name: printName), route: .addressMaterialization),
+            ]),
+            Self.instruction(0x1010, "add", "x1, x1, #0x0", operandAddress: Self.operandAddress(0x6000, .materialized, .stub(hops: [0x6000], target: .importedSymbol(name: printName)))),
+            Self.instruction(0x1014, "bl", "#0x6010", operandAddress: Self.operandAddress(0x6010, .callTarget, .stub(hops: [0x6010], target: .importedSymbol(name: "_puts")))),
+        ])
+        #expect(disassembly.annotatedText() == """
+        _caller  Foundation  0x1000  24 bytes  (symbol)
+        0x1000  bl    print(_:separator:terminator:)
+        0x1004  ldr   x8, [x8, #0x10]           ; slot -> print(_:separator:terminator:)
+        0x1008  blr   x8                        ; print(_:separator:terminator:)
+        0x100c  add   x0, x0, #0x10             ; &print(_:separator:terminator:)
+        0x1010  add   x1, x1, #0x0              ; stub -> print(_:separator:terminator:)
+        0x1014  bl    _puts
+
+        """)
+        #expect(disassembly.annotatedText(swiftSymbols: .mangled) == """
+        _caller  Foundation  0x1000  24 bytes  (symbol)
+        0x1000  bl    \(printName)
+        0x1004  ldr   x8, [x8, #0x10]           ; slot -> \(printName)
+        0x1008  blr   x8                        ; \(printName)
+        0x100c  add   x0, x0, #0x10             ; &\(printName)
+        0x1010  add   x1, x1, #0x0              ; stub -> \(printName)
+        0x1014  bl    _puts
+
+        """)
+    }
+
     /// Only an operand text that ends with the target's immediate has the
     /// target replaced; any other keeps Capstone's text, and the name goes
     /// into a comment — a replacement must never print a wrong operand.

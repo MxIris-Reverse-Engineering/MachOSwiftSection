@@ -57,6 +57,13 @@ struct DisassemblyCommandTests {
         #expect((translated as? ValidationError)?.message == "--limit takes a positive number.")
     }
 
+    /// A library caller's request picking no function reads as the flags'
+    /// own check does: exit code 64, in `validate()`'s words.
+    @Test func noFunctionSelectedBecomesAValidationError() throws {
+        let translated = CommandLineErrorTranslation.translated(CrossReferenceRequestError.noFunctionSelected)
+        #expect((translated as? ValidationError)?.message == "Name the functions to disassemble with --function <address> or --name <name>.")
+    }
+
     // MARK: - disassemble
 
     /// Every `--function` comes before every `--name`, each kind in the

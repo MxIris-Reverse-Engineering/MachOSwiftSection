@@ -165,7 +165,7 @@ private final class AnnotatedDisassemblyRenderer {
         case .stub(_, .function(let location)):
             return functionName(at: location)
         case .stub(_, .importedSymbol(let name)):
-            return name
+            return displaySymbolName(name)
         case .stub(_, .messageSend(let selector, _)):
             // A selector stub, named as the linker names it.
             return "_objc_msgSend$" + selector
@@ -194,7 +194,7 @@ private final class AnnotatedDisassemblyRenderer {
         case .function(let location):
             return comment(forReferenceNamed: functionName(at: location), reference: reference, namesTarget: namesTarget)
         case .importedSymbol(let name):
-            return comment(forReferenceNamed: name, reference: reference, namesTarget: namesTarget)
+            return comment(forReferenceNamed: displaySymbolName(name), reference: reference, namesTarget: namesTarget)
         case .messageSend(let selector, let receiver):
             switch receiver {
             case .classLiteral(let className):
@@ -240,7 +240,7 @@ private final class AnnotatedDisassemblyRenderer {
         case .function(let location):
             return functionName(at: location)
         case .importedSymbol(let name):
-            return name
+            return displaySymbolName(name)
         case .messageSend(let selector, _):
             return "-[? \(selector)]"
         case .superMessageSend(let selector, let className):

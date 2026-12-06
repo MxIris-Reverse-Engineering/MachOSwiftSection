@@ -130,6 +130,9 @@ extension CrossReferenceAnalyzer.DisassemblyError {
     init(_ error: FunctionDisassemblyError, function: CodeLocation) {
         let code: Code = switch error {
         case .noFunctionStart: .noFunctionStart
+        // The analyzer hands the disassembler a table of its own image set,
+        // so this names a function that is none of the analyzer's.
+        case .functionTableOfAnotherImageSet: .noFunctionStart
         case .unreadableInstructions: .unreadableInstructions
         case .decoderUnavailable: .decoderUnavailable
         }

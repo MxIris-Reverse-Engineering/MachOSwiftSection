@@ -33,6 +33,13 @@ struct FunctionsRequestTests {
     @inline(never) public func startEngine() { Engine().reset() }
     """
 
+    /// `scaled` is private: stripped of its local symbols, it is unnamed,
+    /// and its one caller is a Swift function.
+    private static let swiftContextSource = """
+    @inline(never) private func scaled(_ value: Int) -> Int { value &* 3 }
+    @inline(never) public func callScaled(_ value: Int) -> Int { scaled(value) &+ 1 }
+    """
+
     /// The C fixture as compiled, and its copy stripped of local symbols.
     private static func cFixture() throws -> (named: URL, stripped: URL) {
         let library = try FixtureCompiler.shared.dynamicLibrary(
@@ -257,6 +264,31 @@ struct FunctionsRequestTests {
         #expect(callers.count == 1)
         #expect(callers.first?["address"] as? String == "0x" + String(callHelperAddress, radix: 16))
         #expect(callers.first?["name"] as? String == "_callHelper")
+        #expect(callers.first?["displayName"] as? String == "_callHelper")
         #expect((context["addressTakers"] as? [Any])?.isEmpty == true)
+    }
+
+    /// A caller or an address taker in a context reads as a function row
+    /// does: `name` as the image spells it, `displayName` as printed — a
+    /// Swift caller's mangled symbol and its demangled name.
+    @Test func jsonContextFunctionsCarryBothSpellings() async throws {
+        let library = try FixtureCompiler.shared.dynamicLibrary(
+            named: "FunctionsRequestSwiftContextFixture",
+            language: .swift,
+            sourceFiles: [FixtureSourceFile(name: "FunctionsRequestSwiftContextFixture.swift", contents: Self.swiftContextSource)]
+        )
+        let stripped = try CompiledFixtureCopies.strippedCopy(of: library)
+        let callerName = "_$s35FunctionsRequestSwiftContextFixture10callScaledyS2iF"
+        let output = RecordingOutput()
+        try await FunctionsRequest(input: Self.filesInput(stripped), format: .json).run(output: output)
+        guard case .data(let data)? = output.products.first, output.products.count == 1 else {
+            Issue.record("expected one JSON document, got \(output.products.count) pieces")
+            return
+        }
+        let document = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let functions = try #require(document["functions"] as? [[String: Any]])
+        let callers = functions.compactMap { ($0["context"] as? [String: Any])?["callers"] as? [[String: Any]] }.flatMap { $0 }
+        let caller = try #require(callers.first { $0["name"] as? String == callerName }, "no context names \(callerName) as a caller")
+        #expect(caller["displayName"] as? String == "FunctionsRequestSwiftContextFixture.callScaled(_:)")
     }
 }

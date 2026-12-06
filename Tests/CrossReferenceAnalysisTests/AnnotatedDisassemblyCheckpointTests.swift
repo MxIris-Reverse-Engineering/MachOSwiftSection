@@ -296,8 +296,8 @@ enum CheckpointMeasurements {
     }
 
     /// The name a call's line must carry: a function's display name — its
-    /// address when nothing names it — an imported symbol's name, a sent
-    /// selector. `nil` for a target the check does not count.
+    /// address when nothing names it — an imported symbol's display name, a
+    /// sent selector. `nil` for a target the check does not count.
     private static func expectedName(of target: CodeReferenceTarget, in analyzer: CrossReferenceAnalyzer, speller: DisplayNameSpeller) -> String? {
         switch target {
         case .function(let location):
@@ -306,7 +306,7 @@ enum CheckpointMeasurements {
             }
             return speller.displayName(of: name)
         case .importedSymbol(let name):
-            return name
+            return speller.displayName(ofSymbol: name)
         case .messageSend(let selector, _), .superMessageSend(let selector, _):
             return selector
         default:

@@ -180,6 +180,20 @@ struct DisassembleRequestTests {
         }
     }
 
+    /// A request picking no function is a usage mistake, not an empty
+    /// answer — the CLI says so in `validate()`, and a library caller is
+    /// told the same. Checked before the input is opened.
+    @Test func aRequestPickingNoFunctionIsRejected() async throws {
+        let fixture = try Self.cFixture()
+        let inputs: [CrossReferenceInput] = [Self.filesInput(fixture.named), .dyldSharedCache(path: "/nonexistent/dyld_shared_cache_arm64e")]
+        for input in inputs {
+            let error = await #expect(throws: CrossReferenceRequestError.self) {
+                try await DisassembleRequest(input: input, functions: []).run(output: RecordingOutput())
+            }
+            #expect(error.map { "\($0)" } == "noFunctionSelected")
+        }
+    }
+
     // MARK: - Several functions
 
     @Test func severalFunctionsPrintInOrder() async throws {
@@ -279,6 +293,9 @@ struct DisassembleRequestTests {
         #expect(function["name"] is NSNull)
         let context = try #require(function["context"] as? [String: Any])
         #expect(context["summary"] as? String == "only called from _callHelper")
+        let caller = try #require((context["callers"] as? [[String: Any]])?.first)
+        #expect(caller["name"] as? String == "_callHelper")
+        #expect(caller["displayName"] as? String == "_callHelper")
     }
 
     // MARK: - The system cache

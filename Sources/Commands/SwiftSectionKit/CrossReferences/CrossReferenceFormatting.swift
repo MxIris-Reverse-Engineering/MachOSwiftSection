@@ -132,11 +132,14 @@ enum CrossReferenceFormatting {
         ])
     }
 
-    /// A caller or an address taker: where it starts and what names it.
+    /// A caller or an address taker: where it starts, and its name as the
+    /// image spells it and as printed — as a function row has them, both
+    /// `null` for a function nothing names.
     private static func functionReferenceJSON(_ function: CodeFunction, swiftSymbols spelling: SwiftSymbolSpelling) -> CrossReferenceJSONValue {
         .object([
             "address": .address(function.location.address),
-            "name": .optionalString(function.name?.displayName(swiftSymbols: spelling)),
+            "name": .optionalString(function.name?.spelling),
+            "displayName": .optionalString(function.name?.displayName(swiftSymbols: spelling)),
         ])
     }
 

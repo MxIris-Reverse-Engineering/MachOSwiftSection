@@ -104,7 +104,7 @@ read like IDA, every other address stays in Capstone's text and is explained in 
 | inside this function | `+0x468`, the offset from the function's start |
 | at another named function's start | its display name (`__NSMethodExceptionProem`, `Foundation.BundleCache.State.main()`) |
 | inside another named function | `name+0x10` |
-| on a stub, a stub island, a cache-shared stub | where the chain ends: the function's name, the imported symbol (`_objc_retain`), or `_objc_msgSend$<selector>` for a selector stub, as the linker names it |
+| on a stub, a stub island, a cache-shared stub | where the chain ends: the function's name, the imported symbol by its display name (`_objc_retain`, `print(_:separator:terminator:)`), or `_objc_msgSend$<selector>` for a selector stub, as the linker names it |
 | in a function nothing names | its hexadecimal address — hand it to `functions`, `refs --function` or `disassemble --function` |
 | nowhere mapped | left as the address, with the comment `unmapped` |
 
@@ -140,7 +140,10 @@ data-in-code range of the image, or a word Capstone cannot decode (`otool` print
 instructions). Decoding goes on after it.
 
 `--mangled-names` prints every Swift name, in the header, the operands and the comments, as the
-symbol table spells it (`_$s10Foundation11BundleCacheV…`). C and Objective-C names do not change.
+symbol table spells it (`_$s10Foundation11BundleCacheV…`); without it a Swift name another image
+exports is demangled too, wherever it appears (`bl    print(_:separator:terminator:)`, `slot ->
+…`). A name counts as Swift by its mangling prefix — `$s`, `$S`, `$e` (embedded Swift), each with
+or without the leading underscore, and `_T0`. C and Objective-C names do not change.
 
 ## JSON
 
@@ -169,7 +172,9 @@ Field names are a contract; every address is a hexadecimal string, never a numbe
 
 `name` is the raw spelling and `displayName` the printed one; both are `null` for a function
 nothing names, and `nameSource` is `null` too. `context` is `null` for a named function and
-otherwise `{"summary", "callers", "addressTakers"}`, each list of `{"address", "name"}`.
+otherwise `{"summary", "callers", "addressTakers"}`, each list of `{"address", "name",
+"displayName"}` — `name` and `displayName` as in a row, so a Swift caller has its mangled symbol
+in `name` and its demangled name in `displayName`.
 
 `disassemble --json` always has the same top level, one function or many:
 `{"query", "input", "functions": [{"function", "instructions"}]}`. `function` has the shape of a

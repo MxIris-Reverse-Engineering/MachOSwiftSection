@@ -44,7 +44,10 @@ final class DisplayNameSpeller {
     /// mangled spelling was asked for, or it does not demangle — and any
     /// other name as it is.
     func displayName(ofSymbol symbol: String) -> String {
-        guard spelling == .demangled, symbol.hasPrefix("$s") || symbol.hasPrefix("_$s") else { return symbol }
+        // Every prefix the demangler reads (`isSwiftSymbol`): `$s`, Swift
+        // 4.2's `$S` and embedded Swift's `$e`, each with or without the
+        // leading underscore, and Swift 4.0's `_T0`.
+        guard spelling == .demangled, symbol.isSwiftSymbol else { return symbol }
         if let displayName = displayNamesBySymbol[symbol] { return displayName }
         let displayName = (try? demangleAsNodeTransient(symbol))?.print(using: Self.demangleOptions) ?? symbol
         displayNamesBySymbol[symbol] = displayName
