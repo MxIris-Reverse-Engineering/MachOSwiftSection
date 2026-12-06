@@ -157,6 +157,23 @@ struct DisassembleRequestTests {
         #expect(callHelper.entries.first?.disassembly.function.name == .symbol("_callHelper"))
     }
 
+    /// One request naming a function both ways finds it under each name —
+    /// a match on the spelling must not keep the demangled name from being
+    /// recorded too — and neither name reads as ambiguous.
+    @Test func oneRequestSelectsAFunctionByBothSpellings() async throws {
+        let library = try Self.swiftFixture()
+        let analyzer = try CrossReferenceAnalyzer(machOFiles: [MachOFile(url: library)])
+        let reset = try #require(analyzer.functions(inImageAt: 0).first { $0.name?.spelling.hasSuffix("6EngineV5resetyyF") == true })
+        let mangledName = try #require(reset.name?.spelling)
+        let displayName = "DisassembleRequestSwiftFixture.Engine.reset()"
+
+        for selectors in [[FunctionSelector.name(mangledName), .name(displayName)], [.name(displayName), .name(mangledName)]] {
+            let result = try await DisassembleRequest(input: Self.filesInput(library), functions: selectors).run(output: RecordingOutput())
+            #expect(result.entries.map(\.selector) == selectors)
+            #expect(result.entries.map(\.disassembly.function.location) == [reset.location, reset.location])
+        }
+    }
+
     @Test func anAmbiguousNameListsTheCandidates() async throws {
         let fixture = try Self.cFixture()
         let twins = try Self.functions(named: "_twin", in: fixture.named)

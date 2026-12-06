@@ -139,9 +139,11 @@ public struct DisassembleRequest: Sendable, Equatable {
             for function in analyzer.functions(inImageAt: imageIndex) {
                 guard let name = function.name else { continue }
                 let spelling = name.spelling
+                // One request may name a function both ways, so a match on
+                // the spelling does not end the search: each name records
+                // the function once.
                 if names.contains(spelling) {
                     functionsByName[spelling, default: []].append(function)
-                    continue
                 }
                 guard looksForDemangledNames else { continue }
                 let displayName = name.displayName(swiftSymbols: .demangled)

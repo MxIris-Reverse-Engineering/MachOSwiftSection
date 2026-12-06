@@ -37,6 +37,15 @@ extension CrossReferenceAnalyzer {
     /// `.long`, not an error. Throws ``DisassemblyError`` when `function`
     /// is none of the analyzer's functions or its code cannot be read.
     public func disassembly(of function: CodeFunction) throws -> FunctionDisassembly {
+        // A function of an image the analyzer does not have is none of its
+        // functions either; its table would be read out of bounds.
+        guard imageSet.images.indices.contains(function.location.imageIndex) else {
+            throw DisassemblyError(
+                code: .noFunctionStart,
+                function: function.location,
+                description: "image \(function.location.imageIndex) is not one of the analyzer's \(imageCount) images"
+            )
+        }
         let table = functionTable(ofImageAt: function.location.imageIndex)
         // The slot sections symbolication names to the core, so that an
         // address in `__objc_selrefs` lies on the same slot either way.

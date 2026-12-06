@@ -100,8 +100,11 @@ public struct OperandAddress: Sendable {
     public let address: UInt64
     public let role: Role
     /// What the address is, as ``CrossReferenceAnalyzer/symbolication(of:inImageAt:)``
-    /// tells it: read in the instruction's own image first, and wherever
-    /// the analyzer's images map it when that image does not.
+    /// tells it: read in the instruction's own image first. Only when that
+    /// image lies in a dyld shared cache, whose images share one address
+    /// space, is an address it does not map looked for in the analyzer's
+    /// other images; in a standalone file, or an image of the process
+    /// outside the cache, it is `.unmapped`.
     public let symbolication: AddressSymbolication
     /// The function a branch, a call or a materialized address lands in,
     /// named the way ``CrossReferenceAnalyzer/functions(inImageAt:)`` names

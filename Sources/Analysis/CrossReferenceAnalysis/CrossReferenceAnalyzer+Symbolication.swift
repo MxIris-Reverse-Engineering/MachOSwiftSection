@@ -34,6 +34,9 @@ extension CrossReferenceAnalyzer {
         switch place.content {
         case .function(let index):
             let placeImageIndex = place.imageIndex!
+            // Builds and keeps the table of the image the address lies in,
+            // which need not be the image asked about or disassembled: a
+            // `bl` straight into another cache image keeps that image's.
             let table = functionTable(ofImageAt: placeImageIndex)
             let function = codeFunction(at: index, in: table)
             containingFunction = function

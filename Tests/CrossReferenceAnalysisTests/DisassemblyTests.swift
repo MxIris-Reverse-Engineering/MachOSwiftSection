@@ -28,6 +28,10 @@ struct DisassemblyTests {
     """
 
     private func fixtureAnalyzer() throws -> CrossReferenceAnalyzer {
+        try Self.fixtureAnalyzer()
+    }
+
+    private static func fixtureAnalyzer() throws -> CrossReferenceAnalyzer {
         let library = try FixtureCompiler.shared.dynamicLibrary(
             named: "Disassembly",
             language: .c,
@@ -99,6 +103,25 @@ struct DisassemblyTests {
             }
             #expect(error.code == .noFunctionStart)
             #expect(error.function == function.location)
+        }
+    }
+
+    /// A function of an image the analyzer does not have is refused like
+    /// any other function that is not its own, not read out of bounds. Run
+    /// in a child process: the out-of-bounds read it guards against traps.
+    @Test func aFunctionOfAnotherImageThrows() async {
+        await #expect(processExitsWith: .success) {
+            do {
+                let analyzer = try Self.fixtureAnalyzer()
+                let location = CodeLocation(imageIndex: analyzer.imageCount, address: 0x4000)
+                let foreign = CodeFunction(location: location, size: 4, name: nil, foldedSymbolNames: [], isRuntimeHelper: false)
+                _ = try analyzer.disassembly(of: foreign)
+                exit(2)
+            } catch let error as CrossReferenceAnalyzer.DisassemblyError {
+                exit(error.code == .noFunctionStart && error.function == CodeLocation(imageIndex: 1, address: 0x4000) ? EXIT_SUCCESS : 3)
+            } catch {
+                exit(EXIT_FAILURE)
+            }
         }
     }
 

@@ -14,7 +14,10 @@ import MachOKitExtensions
 ///
 /// An analyzer remembers the function table of every image it was asked to
 /// name functions in (``functions(inImageAt:)``, ``function(containing:)``,
-/// ``references(madeBy:)``) for its own lifetime; a whole-image scan builds
+/// ``references(madeBy:)``, ``disassembly(of:)``) — and of every image an
+/// address symbolicated lands in a function of, which a disassembly's
+/// operand addresses can reach in images it was not asked about — for its
+/// own lifetime; a whole-image scan builds
 /// its table and drops it. It keeps no reference results either:
 /// ``referenceTable(ofImageAt:)`` returns a value the host holds for as long
 /// as it wants. Drop the analyzer to release the function tables.
