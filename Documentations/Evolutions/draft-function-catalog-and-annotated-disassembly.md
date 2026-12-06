@@ -530,7 +530,7 @@ for function in analyzer.functions(inImageAt: imageIndex) where function.name ==
 - 没有被替代的旧 API。
 - 发布前要想清楚的不可逆项：`OperandAddress.Role` 与 `SwiftSymbolSpelling` 是公开 enum，加 case 会破坏下游的穷举 `switch`。`Role` 列全了反汇编里会算出地址的全部形态（第 3 步补上了写入 `.store`），`SwiftSymbolSpelling` 只有两种拼写，判断为封闭集合；将来若要加，按破坏性变更处理。
 - JSON 字段名是契约，定下后改名按破坏性变更处理（与 0097 相同）。
-- 版本号：本库新增功能，随下一个 minor 发布；MachOKitExtensions 升 minor（3.5.0）；swift-capstone 只加测试时不发版，修了 capstone fork 时按它的版本规则发补丁。
+- 版本号：本库新增功能，随下一个 minor 发布；MachOKitExtensions 升 minor（3.5.0 已经被别的改动用掉，发版时取下一个 minor）；swift-capstone 只加测试时不发版，修了 capstone fork 时按它的版本规则发补丁。
 
 ## 落地步骤
 
@@ -588,7 +588,7 @@ C1. **检查点：门面在三种读法上都能用** —— 依赖：步骤 4�
    - 依赖：步骤 7、8
    - 行为：skill 的五处（触发词、版本门槛、选择表、索引、reference）都有两个新子命令；skill 里提到的每个 flag 都存在
    - 验收：`grep -ohE -- '--[a-z][a-z0-9-]+'` 扫 skill，与两个子命令的 `--help` 对照，没有多出的 flag；`claude-isolated plugin validate AgentPlugins/swift-section` 通过；`TuistScript.sh build` 经 `queued-build` 退出码 0
-   - 证据：
+   - 证据（已完成，2026-12-06，Ultra，主会话复跑）：`references/disassembly.md` 里的 flag 对照 `functions`、`disassemble`、`refs`、`symbolicate` 四个 `--help` → 没有多出的；`SKILL.md` 对照全部 17 个子命令的 `--help` 只多出正文里的前缀写法 `--enable-` / `--disable-` / `--emit-`（实现者跑）；`claude-isolated plugin validate AgentPlugins/swift-section` → `✔ Validation passed`，`claude-isolated plugin validate .claude-plugin/marketplace.json --strict` → `✔ Validation passed`（只有原有的 `ICON_MISSING` 警告）。Codex 的 `validate_plugin.py` 本机没有，没跑。`TuistScript.sh build` 挪到第 12 步（见决策日志）。同批改了根目录 `README.md` 的 CLI 章节（子命令数九个改十一个）、`Documentations/SwiftSectionKit.md` 与 `_zh.md` 的请求表、MachOKitExtensions 的 `MachODisassembly.md`（新）、`MachOCodeReferences.md`、`ARM64InstructionDecoding.md`，swift-capstone 的 `AGENTS.md`
 
 C2. **检查点：`swift-section` 端到端** —— 依赖：步骤 7、8、9
    - 验收：release 构建的 CLI 在三种输入上各跑一次 `functions` 和 `disassemble`（独立文件 ControlCenter、归档 cache macOS 27.2、宿主 cache）→ 退出码都是 0；`disassemble` 单次查询的耗时中位不超过同一函数 `refs --callees` 的两倍；全量 `swift test --skip IntegrationTests` 没有新的红（已知红见项目记忆 `next-full-suite-known-reds`）
@@ -605,7 +605,7 @@ C2. **检查点：`swift-section` 端到端** —— 依赖：步骤 7、8、9
     - 证据：
 12. **按顺序发版与钉版本** —— 改动地图里各仓库 `Package.swift` 的下限
     - 依赖：步骤 1–11
-    - 行为：capstone fork（若改过）→ swift-capstone（若改过）→ MachOKitExtensions 3.5.0 → 本库功能分支合进 `next` 并抬下限 → RuntimeViewer 钉新的 MachOSwiftSection
+    - 行为：capstone fork（若改过）→ swift-capstone（若改过）→ MachOKitExtensions 的下一个 minor（3.5.0 已被用掉）→ 本库功能分支合进 `next` 并抬下限 → RuntimeViewer 钉新的 MachOSwiftSection
     - 验收：每个下游在全新 scratch、不设 `USING_LOCAL_DEPENDENCIES` 时编译通过（只用远端发布的版本）
     - 证据：
 13. **测量：注解汇编对比 Hex-Rays 伪代码** —— `Scripts/AnnotatedDisassemblyMeasurement/`、愿景
@@ -654,3 +654,5 @@ C2. **检查点：`swift-section` 端到端** —— 依赖：步骤 7、8、9
 | 2026-12-06 | C1 的验收写成按环境变量开关的测试并提交 | 提案原写「临时脚本、不提交」；写成测试（`CROSS_REFERENCE_DISASSEMBLY_CHECKPOINT=1`）后以后改反汇编或符号化可以复跑，默认不跑，不拖慢全量测试 |
 | 2026-12-06 | 第 7 步的细节 | 显示名的公开入口放在 `CodeFunction.Name.displayName(swiftSymbols:)`；名字来源列只有四种；多镜像时加镜像列；note 每次都写、截断时补一段；`swift-section` 与 `SwiftSectionCommandTests` 新依赖 `CrossReferenceAnalysis`（开了 `MemberImportVisibility`），`Tuist/CommandLine/Project.swift` 同步；更正提案里「请求本来就在 `LargeStackTaskExecution.run` 里」的说法 |
 | 2026-12-06 | 第 8 步的细节 | 验收函数换成 `-[NSOperation start]`（Foundation 里没有 `-[NSCache init]`）；`--function` 先于 `--name` 输出；`--name` 按 `.unconditionalSingleValue` 解析；地址选函数时 `--in-image` 可以给多个，`refs` 的 `--function-image` 包成一个元素的数组，行为不变；JSON 片段抽进 `CrossReferenceFormatting` 供四个请求共用 |
+| 2026-12-06 | `TuistScript.sh build` 挪到第 12 步 | Tuist 的本地模式按真实目录名认包，接不上 MachOKitExtensions 的功能 worktree；远端模式要等 MachOKitExtensions 发出带 `MachODisassembly` 的版本 |
+| 2026-12-06 | 第 9 步的细节 | 照本库约定同批改了根目录 `README.md` 的 CLI 章节与 `SwiftSectionKit.md`（中文版原来连 `refs` / `symbolicate` 都缺，一起补上）；skill 的 description 删掉一个重复触发词，控制在 1024 字符以内；MachOKitExtensions 3.5.0 已经打过 tag，提案里的版本号改为「下一个 minor」 |

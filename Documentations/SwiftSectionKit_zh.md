@@ -59,6 +59,10 @@ if outcome.hasBreakingChange == true {
 | `ObjCDumpRequest` | `swift-section objc dump` | `ObjCDumpRequest.Outcome`（找到了什么） |
 | `ObjCInterfaceRequest` | `swift-section objc interface` | — |
 | `ObjCAPISnapshotRequest`、`ObjCAPIDiffRequest`、`ObjCAPIEvolutionRequest` | `swift-section objc snapshot / diff / evolution` | 文档 / outcome |
+| `ReferencesRequest` | `swift-section refs` | `ReferencesResult`（引用本身、扫了多少镜像、`limit` 是否截断） |
+| `SymbolicateRequest` | `swift-section symbolicate` | `[AddressSymbolication]`，一个地址一项，按给出的顺序 |
+| `FunctionsRequest` | `swift-section functions` | `FunctionsResult`（一个函数一行：`CodeFunction`、所在镜像、印出的名字，无名函数另带 `UnnamedFunctionContext`；`limit` 是否截断） |
+| `DisassembleRequest` | `swift-section disassemble` | `DisassembleResult`（一个函数一项：选中它的 `FunctionSelector`、`FunctionDisassembly`，无名函数另带上下文） |
 
 互斥的选项是一个 enum 而不是几个开关：`ABIDiffRequest.Report` 只能是 change list、summary、JSON、annotated interface 之一，不会同时是两个。命令行上一个 flag 隐含另一个的（`--emit-expanded-field-offsets` 隐含字段偏移），请求里是一个值同时表达两者（`FieldOffsetComments.expanded`）。
 
@@ -73,7 +77,7 @@ let interface = formatting.format(try await printer.printTypeDefinition(definiti
 
 格式化只加换行和缩进；文字、semantic type、identifier 以及各种 visibility / definition / annotation region 都和打印时一样，从格式化过的父定义里取出的嵌套定义，等于这个定义单独打印再格式化。
 
-二进制用 `MachOSource` 指明：瘦或胖的文件、dyld shared cache 文件里的一个镜像、或运行系统 cache 里的一个镜像。`snapshot`、`diff`、`evolution` 收 `SnapshotSource.path`，它可以指向二进制，也可以指向 snapshot 文档；和命令行一样，按文件第一个非空白字节区分。
+二进制用 `MachOSource` 指明：瘦或胖的文件、dyld shared cache 文件里的一个镜像、或运行系统 cache 里的一个镜像。`refs`、`symbolicate`、`functions`、`disassemble` 读的是许多镜像的机器码，所以改收 `CrossReferenceInput`：一组一起读的文件、整个 cache 文件、或经文件读的整个运行系统 cache。它们的结果带 `CrossReferenceAnalysis` 的类型（`CodeReference`、`AddressSymbolication`、`CodeFunction`、`FunctionDisassembly`），要细看就 import 那个模块。cache 输入时，`FunctionsRequest` 与按名字选函数的 `DisassembleRequest` 必须给 `imageNames`，否则在打开 cache 之前就抛 `CrossReferenceRequestError.imageRequired`。`snapshot`、`diff`、`evolution` 收 `SnapshotSource.path`，它可以指向二进制，也可以指向 snapshot 文档；和命令行一样，按文件第一个非空白字节区分。
 
 ## 输出端契约
 

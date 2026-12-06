@@ -61,6 +61,8 @@ if outcome.hasBreakingChange == true {
 | `ObjCAPISnapshotRequest`, `ObjCAPIDiffRequest`, `ObjCAPIEvolutionRequest` | `swift-section objc snapshot / diff / evolution` | the document / an outcome |
 | `ReferencesRequest` | `swift-section refs` | `ReferencesResult` (the references, how many images were scanned, whether `limit` cut them short) |
 | `SymbolicateRequest` | `swift-section symbolicate` | `[AddressSymbolication]`, one an address, in order |
+| `FunctionsRequest` | `swift-section functions` | `FunctionsResult` (one row a function: its `CodeFunction`, image, printed name, and for a function nothing names its `UnnamedFunctionContext`; whether `limit` cut them short) |
+| `DisassembleRequest` | `swift-section disassemble` | `DisassembleResult` (one entry a function: the `FunctionSelector` that picked it, its `FunctionDisassembly`, and the context of an unnamed one) |
 
 Options that exclude each other are one enum rather than several flags: an `ABIDiffRequest.Report` is a change list, a summary, JSON or an annotated interface, never two at once. Where the command line has a flag that implies another (`--emit-expanded-field-offsets` implies field offsets), the request has one value covering both (`FieldOffsetComments.expanded`).
 
@@ -75,7 +77,7 @@ let interface = formatting.format(try await printer.printTypeDefinition(definiti
 
 Formatting only adds line breaks and indentation; text, semantic types, identifiers and every visibility, definition and annotation region stay as printed, and a nested definition taken out of a formatted parent reads as that definition printed and formatted on its own.
 
-A binary is named by a `MachOSource` — a thin or fat file, an image inside a dyld shared cache file, or an image of the running system's cache. `refs` and `symbolicate` read machine code across many images, so they take a `CrossReferenceInput` instead: a set of files read together, a whole cache file, or the whole running system's cache, read from its files. Their results carry `CrossReferenceAnalysis` types (`CodeReference`, `AddressSymbolication`); import that module to inspect them. `snapshot`, `diff` and `evolution` take `SnapshotSource.path`, which may name a binary or a snapshot document; the file's first non-whitespace byte tells them apart, as on the command line.
+A binary is named by a `MachOSource` — a thin or fat file, an image inside a dyld shared cache file, or an image of the running system's cache. `refs`, `symbolicate`, `functions` and `disassemble` read machine code across many images, so they take a `CrossReferenceInput` instead: a set of files read together, a whole cache file, or the whole running system's cache, read from its files. Their results carry `CrossReferenceAnalysis` types (`CodeReference`, `AddressSymbolication`, `CodeFunction`, `FunctionDisassembly`); import that module to inspect them. A cache input must name its images (`imageNames`) for a `FunctionsRequest` and for a `DisassembleRequest` that picks a function by name, or the request throws `CrossReferenceRequestError.imageRequired` before opening the cache. `snapshot`, `diff` and `evolution` take `SnapshotSource.path`, which may name a binary or a snapshot document; the file's first non-whitespace byte tells them apart, as on the command line.
 
 ## The output contract
 

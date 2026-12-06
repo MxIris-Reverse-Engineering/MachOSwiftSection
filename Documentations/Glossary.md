@@ -68,6 +68,13 @@ ABI 层的测试方式：把 SwiftFixture fixture 里 ABI 层读得到的**每�
 - **主要出现在**：`Sources/Output/SwiftInterface/OpaqueSameTypeConstraint.swift`、`SwiftInterfaceBuilderOpaqueTypeProvider`
 - **延伸阅读**：[提案 0011](Evolutions/0011-opaque-primary-associated-type-attribution.md)、[OpaqueReturnTypeResolution.md](Internal/OpaqueReturnTypeResolution.md) §2.2
 
+### annotated disassembly（注解反汇编）
+
+一个函数的反汇编文本，地址都换成或注上它指向的东西：调用与跳转的目标、消息发送的方法、selector、类、Swift 类型、ivar、字符串、槽里装的东西。指令与操作数原文来自 Capstone（开 Apple 专有指令），地址操作数按交叉引用扫描的寄存器规则算出，名字来自交叉引用与地址符号化。写法见「混合式注解」。它没有控制流恢复：不展开跳转表，不分基本块。与 IDA 的 `disasm` 相比不用先建库，cache 里任何镜像都能直接读。
+
+- **主要出现在**：`CrossReferenceAnalyzer.disassembly(of:)`、`FunctionDisassembly.annotatedText(swiftSymbols:context:)`、`swift-section disassemble`；语言无关的解码在 MachOKitExtensions 的 `MachODisassembly`
+- **延伸阅读**：[提案 function-catalog-and-annotated-disassembly](Evolutions/draft-function-catalog-and-annotated-disassembly.md)、[Modules/CrossReferenceAnalysis.md](Internal/Modules/CrossReferenceAnalysis.md)「注解反汇编与无名函数上下文」
+
 ### bare image name（裸镜像名）
 
 一个 dylib load name（`@rpath/Foo.framework/Versions/A/Foo`、`/usr/lib/libobjc.A.dylib`）归约成的镜像名：末段路径去**第一个**扩展名（`Foo`、`libobjc`）。这是与 MachOKit 的契约——`MachOImage(name:)` 对进程内每个镜像的路径做同一归约再比较，把未归约的 load name 喂给它永远匹配不到。它也是所有依赖集合的去重键：同一个库会被不同镜像以不同拼写链接，只有裸名跨拼写稳定。
@@ -301,6 +308,13 @@ interface 把一个 attached macro 生成的东西收回成源码里的写法：
 从轻量引用（表行号、descriptor、`NodeReference`）按需构造出完整值（`String`、wrapper、`Node` 树）的动作，与「驻留」相对。本项目的内存优化主线就是「驻留只留定位信息，重内容用时物化、用完即弃」：0001 物化符号名，0002 物化 wrapper。物化纪律：每处理一个对象至多物化一次、局部贯穿，不做 per-access。
 
 - **延伸阅读**：[提案 0001](Evolutions/0001-symbol-name-offsetization.md)、[提案 0002](Evolutions/0002-declaration-model-descriptor-slimming.md)
+
+### mixed annotation（混合式注解）
+
+注解反汇编摆放名字的方式，介于 IDA 与 `otool -tV` 之间：分支与调用的目标直接在操作数里换掉（像 IDA）——本函数内换成相对函数起点的偏移 `+0x48`，别的函数换成它的显示名，桩跟到最终目标，无名函数留十六进制地址；其余地址（槽、类、selector、字符串、写入的变量）不改 Capstone 的原文，写在行尾 `;` 注释里（像 `otool`）。只在操作数原文以目标立即数结尾时才替换，否则改写成注释，保证不会印错操作数。另外两种写法被否决：全注释式（篇幅最大）与全替换式（要重写内存操作数文本，脱离 Capstone 原文）。
+
+- **主要出现在**：`Sources/Analysis/CrossReferenceAnalysis/Disassembly/AnnotatedDisassemblyText.swift`
+- **延伸阅读**：[提案 function-catalog-and-annotated-disassembly](Evolutions/draft-function-catalog-and-annotated-disassembly.md)「混合式文本」，agent skill 的 `references/disassembly.md`
 
 ### moved type（搬家的类型，`@_originallyDefinedIn`）
 
@@ -585,6 +599,13 @@ ObjC 一侧的同一种视图是 `objc evolution --interface` 输出的合并头
 
 - **主要出现在**：`Sources/Output/SwiftInterface/SwiftEvolutionInterfaceRenderer.swift`（`matchAcrossVersions`）；ObjC 一侧在 MachOObjCSection 的 `ObjCInterface` 模块，本库经 `ObjCAPIEvolutionRequest` 的 `annotatedInterface` 调用
 - **延伸阅读**：[提案 0013](Evolutions/0013-swift-evolution-interface-builder.md)；ObjC 一侧见 [提案 0080](Evolutions/0080-objc-evolution-interface.md)
+
+### unnamed function context（无名函数上下文，`UnnamedFunctionContext`）
+
+一个没有任何名字来源（符号表、导出表、ObjC 方法表、Swift 元数据）的函数，在同一镜像里有哪些函数调用它、哪些函数取了它的地址，摘要成一句：`only called from X`、`address taken in Y`、`called from 4 functions: …`、`no caller found`。它只报事实，不下结论：去掉符号的 `.cold.N` 片段读起来是「只被一个函数调用」，栈上 block 的 invoke 函数是「在造 block 的函数里被取了地址」，但工具不声称它们是 `.cold` 或 block。无名函数不导出，调用者只可能在同一镜像里，所以扫一遍那个镜像就够。
+
+- **主要出现在**：`CrossReferenceAnalyzer.unnamedFunctionContexts(inImageAt:)`、`swift-section functions` 的无名函数行与 `disassemble` 的头一行
+- **延伸阅读**：[提案 function-catalog-and-annotated-disassembly](Evolutions/draft-function-catalog-and-annotated-disassembly.md)「验证过什么」
 
 ### unobservable（看不见，`LineagePresenceState`）
 

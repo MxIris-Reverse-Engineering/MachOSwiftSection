@@ -1,9 +1,9 @@
 # CrossReferenceAnalysis
 
-从 arm64 机器码里读出一个镜像的函数表，以及每个函数引用了什么：直接调用与尾调用、ObjC 消息发送、`super` 发送、经桩的跨库调用、间接调用、ObjC 类引用、Swift 类型引用。读进程里加载的 `MachOImage`，也读磁盘上的 dyld shared cache 文件与独立 Mach-O 文件（「文件模式」一节），只支持 arm64 / arm64e。RuntimeViewer 的交叉引用功能（调用者、被调、类型引用）建在它上面。
+从 arm64 机器码里读出一个镜像的函数表，以及每个函数引用了什么：直接调用与尾调用、ObjC 消息发送、`super` 发送、经桩的跨库调用、间接调用、ObjC 类引用、Swift 类型引用。读进程里加载的 `MachOImage`，也读磁盘上的 dyld shared cache 文件与独立 Mach-O 文件（「文件模式」一节），只支持 arm64 / arm64e。它还给出一个函数带名字的反汇编，以及无名函数的调用者与取地址者（「注解反汇编与无名函数上下文」一节）。RuntimeViewer 的交叉引用功能（调用者、被调、类型引用）建在它上面。
 
-- 提案：[0072-cross-reference-analysis](../../Evolutions/0072-cross-reference-analysis.md)（本库这一层）、[0076-objc-runtime-send-entry-points](../../Evolutions/0076-objc-runtime-send-entry-points.md)（libobjc 的发送入口）；整体设计、实测数据在 RuntimeViewer 的 [0056-cross-references](https://github.com/MxIris-Reverse-Engineering/RuntimeViewer/blob/next/Documentations/Evolutions/0056-cross-references.md)。
-- 依赖：MachOKit、MachOKitExtensions 的 `ARM64InstructionDecoding` 与 `MachOCodeReferences`（核心层）、MachOObjCSection 的 `ObjCCodeReferences`（ObjC 层）；第二批起还有 `MachOObjCSection`（方法表、类的只读数据）、`MachOSwiftSection` 与 `SwiftInspection`（Swift 元数据与 `SymbolicDemangler`）、`Demangling`——给符号表没有名字的函数起名，以及认出扫描碰到的类与类型（类列表、类型描述符、mangled 名字）。不依赖 Capstone。
+- 提案：[0072-cross-reference-analysis](../../Evolutions/0072-cross-reference-analysis.md)（本库这一层）、[0076-objc-runtime-send-entry-points](../../Evolutions/0076-objc-runtime-send-entry-points.md)（libobjc 的发送入口）、[function-catalog-and-annotated-disassembly](../../Evolutions/draft-function-catalog-and-annotated-disassembly.md)（函数清单与注解反汇编）；整体设计、实测数据在 RuntimeViewer 的 [0056-cross-references](https://github.com/MxIris-Reverse-Engineering/RuntimeViewer/blob/next/Documentations/Evolutions/0056-cross-references.md)。
+- 依赖：MachOKit、MachOKitExtensions 的 `ARM64InstructionDecoding` 与 `MachOCodeReferences`（核心层）、MachOObjCSection 的 `ObjCCodeReferences`（ObjC 层）；第二批起还有 `MachOObjCSection`（方法表、类的只读数据）、`MachOSwiftSection` 与 `SwiftInspection`（Swift 元数据与 `SymbolicDemangler`）、`Demangling`——给符号表没有名字的函数起名，以及认出扫描碰到的类与类型（类列表、类型描述符、mangled 名字）。反汇编另依赖 MachOKitExtensions 的 `MachODisassembly`，经它间接链接 Capstone；扫描本身仍只用手写解码器，不经 Capstone。
 
 ## 三层与识别器
 
@@ -46,6 +46,30 @@
 
 槽里的东西照扫描的读法说（2026-11-29 代码库体检第 4、11 条）：值落在某镜像的 `__TEXT` 里时，是类型描述符就是 `.swiftType`，落在函数里才是 `.function`，其余（protocol 描述符、方法描述符、常量）是 `.unrecognized(address:)`，不再一律说成函数；值是 struct、enum 等值类型的元数据时，与扫描的 `recordSlotReference` 共用 `SwiftTypeIndex.descriptorLocation(ofValueMetadataAt:in:typeIndex:)`，说成它的类型。protocol 引用读 `protocol_t` 的名字前先确认 `value + 8` 已映射，C 字符串只读到映射的尽头、最多 `maximumCStringLength`（4096）字节，没有终止符就不当字符串——进程内的读取不做边界检查，畸形或半初始化镜像的一个槽就能让宿主崩溃。`swift-section symbolicate --in-image` 给的名字对应多个镜像（cache 里框架的 macOS 版与 Mac Catalyst 版）时，取映射着这个地址的那个，都没有才取第一个。
 
+## 注解反汇编与无名函数上下文
+
+提案 [function-catalog-and-annotated-disassembly](../../Evolutions/draft-function-catalog-and-annotated-disassembly.md) 加了两个入口，`swift-section functions` / `disassemble` 与 RuntimeViewer 的同名命令都建在它们上面：
+
+- **`disassembly(of: CodeFunction) throws -> FunctionDisassembly`**：一个函数逐条解码的结果。每条指令（`DisassembledInstruction`）带 Capstone 的助记符与操作数原文、原始字、它的地址操作数（`OperandAddress`：地址、角色、`AddressSymbolication`，以及分支、调用、取地址三种角色落进的函数），和扫描在这条指令上记下的 `CodeReference`。`FunctionDisassembly` 另带 `referencedFunctions`（桩、槽、引用通向的函数，已起名）与 `referencedSwiftTypeKeys`（Swift 类型目标的 nominal mangling），让纯函数的文本渲染不必再问分析器。只在函数不是函数表里的起点、或读不到它的字节时抛 `DisassemblyError`（可扩展的 `Code` 结构体，照 `FileAnalysisError` 的写法）；解不出的字印 `.long`，不抛错。
+- **`unnamedFunctionContexts(inImageAt:) -> [CodeLocation: UnnamedFunctionContext]`**：镜像里每个无名函数的调用者（调用与尾调用）和取地址者，都存成带名字的 `CodeFunction`，按地址排序、各列一次。无名函数不导出，调用者只可能在同一个镜像里，扫一遍这个镜像就够；扫描用临时函数表，只留指向无名函数的 `.function` 引用，不建整镜像的引用表（与 `references(to:inImageAt:)` 同一种做法）。每个无名函数都有条目，什么都没找到的是空上下文，有名函数没有条目。`disassembly(of:)` 不算它，由调用方算好传给 `annotatedText(swiftSymbols:context:)`。
+
+**分工。** 与语言无关的部分在 MachOKitExtensions 的 `MachODisassembly`（[实现说明](https://github.com/MxIris-Reverse-Engineering/MachOKitExtensions/blob/main/Documentations/Internal/MachODisassembly.md)）：用 Capstone 解码、`.long` 的规则、按扫描器的寄存器规则算每条指令的地址操作数、问 `CodeImageSet.place(ofUnslid:)` 地址落在哪。门面这一层做三件事：把核心层的落点经 `symbolication(of:at:)` 换成 `AddressSymbolication`（与 `symbolication(of:inImageAt:)` 同一套转换，槽节名同为 `objectiveCSlotSectionNames`），按指令地址贴上 `references(madeBy:)` 的引用，再用四源命名链给落点函数起名。门面公开的 `OperandAddress` 与 `MachODisassembly` 那个同名，后者是 `@_spi(Internals)`，门面不再导出它。`disassembly(of:)` 经 `functionTable(ofImageAt:)` 取表，所以反汇编过的镜像的函数表会留在分析器里，与 `references(madeBy:)` 相同。
+
+**文本渲染**（`FunctionDisassembly.annotatedText(swiftSymbols:context:)`，`Disassembly/AnnotatedDisassemblyText.swift`）放在门面而不是 SwiftSectionKit，是为了让 `swift-section` 与 RuntimeViewer 印出同一种文本。写法是用户选定的「混合式注解」：分支与调用的目标在 Capstone 的操作数原文里换掉——本函数内换成相对起点的偏移，别的函数换成显示名（中间加 `+0x…`），桩跟到底，无名函数留十六进制地址；只在原文以这个立即数结尾时才换，否则改写成注释，保证不会印错操作数。其余地址写在第 32 列起的行尾注释里：先写扫描在这条指令上记下的引用（它知道语言：消息发送的方法、selector、类、Swift 类型、ivar、字符串），没有引用才写符号化的结果；`adrp` 那行不带注释，补全它的那行才带。逐条的对照表在 agent skill 的 `references/disassembly.md`。
+
+**显示名**只有一套规则，在内部类型 `DisplayNameSpeller`，文本、上下文摘要与 `CodeFunction.Name.displayName(swiftSymbols:)` 共用：Swift 名（`$s` / `_$s` 开头的符号与 Swift 元数据给的名字）用 `DemangleOptions.simplified.union(.displayModuleNames).subtracting(.displayStdlibModule)` demangle——带模块名，标准库省掉 `Swift.`，不带参数类型——解不开就原样；ObjC 方法印 `±[类 selector]`；C 符号原样，带前导下划线。`.mangled` 时 Swift 名一律原样。demangle 在调用者的线程上跑，SwiftSectionKit 的两个请求因此包在 `LargeStackTaskExecution.run` 里。
+
+**上下文摘要**（`UnnamedFunctionContext.summary(swiftSymbols:)`）：恰好一个调用者、没人取地址时 `only called from X`；也有人取地址时去掉 `only`（持有地址的也可能调用它），两部分用 `; ` 连接；多于 3 个只列前 3 个加 `…`；什么都没有是 `no caller found`；没有名字的调用者印地址。函数清单、反汇编的头一行与 RuntimeViewer 印的都是这一句。不声称「这是 `.cold`」或「这是 block」：去掉符号后 `.cold` 与只有一个调用者的普通函数在代码上分不开，全局 block 的 invoke 指针在数据段里（提案「验证过什么」的两个小实验）。
+
+**已知局限**（提案「后续项」有详情）：
+
+- 函数的结束地址仍是下一个起点，函数之间的填充印在前一个函数末尾。
+- cache 镜像的 `LC_DATA_IN_CODE` 是空的，`__text` 里的数据表会被当成函数、解出一串 `udf`（macOS 27.2 Foundation 的 `0x180bcf260`）。识别要看控制流，留给愿景第 4 阶段。
+- `br xN` 经跳转表的目标不展开，没有基本块。
+- `.simplified` 把几个特化的泛型函数印成同一个名字（`specialized SetAlgebra.init<A>(_:)`），按名字选函数时会报重名。
+- cache 里的 selector 字符串在公开模型里是 `.cString`，「是不是 selector」只在内部的 `liesAmongSelectorStrings` 里，文本据此注 `selector "…"`，JSON 的 `meaning` 看不出来。
+- Capstone 把 `arm64e.x1` 切片上 `autiasppc` 等四种指令的 label 操作数印成 `#0`（swift-capstone 的对拍发现，capstone fork 的 `DecodePCRelLabel16`），不影响地址操作数。
+
 ## 子系统
 
 | 子系统 | 文件 | 分工 |
@@ -61,6 +85,7 @@
 | 5. 结果 | `Models/*`（`CodeLocation`、`CodeReferenceKind`、`IndirectCallEvidence` 在核心层，`ReceiverClassHint` 在 ObjC 层） | `CodeLocation`、`CodeFunction`、`CodeReference`、`CodeReferenceTarget`、按目标分组的 `CodeReferenceTable`，以及给宿主常驻用的紧凑版 `CodeReferenceIndex` |
 | 6. 预筛与过滤 | Core `Images/CodeImageSet+Linkage`、`Scanning/RenamedReexportIndex`；ObjC `ObjCCodeReferenceRecognizer+Prefiltering`；门面 `CrossReferenceAnalyzer+Prefiltering`、`+Linkage`、`references(to:inImageAt:)` | 按未定义符号（只对 C 与 ObjC 符号，连同别的镜像改名再导出的名字）、链接关系（Swift 符号）、`__objc_selrefs`、类对象上的符号筛出可能引用某个符号、selector 或类的镜像；扫描时只留命中的引用；`preparePrefilters()` 让宿主在后台单线程预先读好链接关系与改名再导出表 |
 | 7. 类型查询 | `CrossReferenceAnalyzer+SwiftTypes` | Swift 类型的身份、预筛与按类型的扫描；`SwiftTypeQuery` 比对描述符位置与名字里的符号引用 |
+| 8. 反汇编 | MachOKitExtensions 的 `MachODisassembly`；门面 `CrossReferenceAnalyzer+Disassembly`、`+FunctionContexts`、`Disassembly/*` | Capstone 解码与地址操作数（`MachODisassembly`）；贴引用、符号化、起名（`disassembly(of:)`）；混合式文本与显示名（`AnnotatedDisassemblyText`、`DisplayNameSpeller`）；无名函数的调用者与取地址者（`unnamedFunctionContexts(inImageAt:)`） |
 
 ## 关键契约
 
@@ -300,4 +325,5 @@ Swift 符号改按链接关系预筛（`imageIndices(linkingImageAt:among:)`，`
 - `StandaloneFileReferenceDumpTests`：按环境变量启用，把一个独立文件（universal 取 arm64e 切片）的全部引用按函数导出成文本，供与反汇编器对照。第 4 步拿它与 IDA 抽样核对过 ControlCenter 26.7。
 - `ReferenceKindAndRouteTests`（第 5 步）：现编的 ObjC 库里，读 ivar 的两个方法各有一条 ivar 引用（带符号与剥了符号两种）；字符串只在打开时或查字符串键时记；8 位与 UTF-16 的 `CFString` 常量带字符；Swift 大字符串只在 `add` 处记一条；调用、经本镜像桩的调用与发送、字符串的路线；常驻索引与整表对新种类与路线一致；运行中的 cache 里 AppKit 的路线覆盖直达、经槽、算地址、间接与桩；cache 里有一个恰好页对齐的类对象由 `adrp; add #0` 引用。`ARM64InstructionWordTests.decoderDecodesThirtyTwoBitLoadAndLoadSignedWord` 核对 32 位载入的解码，Capstone 对拍。
 - `SymbolicationTests`（第 6 步）：26.7 SwiftUICore 的全部 `__auth_stubs` 都解到函数或导入名，其中 5 个经 `ipsw` 独立核对、间接符号表给错名的桩解对；macOS 27 AppKit 经 cache 共用桩的发送，桩要么是 selector 桩（selector 与发送一致），要么是通向 libobjc 入口的 GOT 桩；现编库的 GOT 槽给出导入名与 self-bind 的函数；Matter 里只有方法表起名的函数，地址落在函数体里；cache 文件里 0x10 与 0x7FFF00000000 没有映射；现编库的 C 字符串、`CFString` 与 ivar 偏移变量；本机 cache 里 Foundation `-[NSOperation start]` 传给 `_NSMethodExceptionProem` 的 `_cmd`（改写成取 `__OBJC_RO` 里的 `"start"`）是 C 字符串而不是远处的符号，`__OBJC_RO` 开头的表头是 `.data`，读 `___stack_chk_guard` 的 GOT 槽给出它的名字（提案 function-catalog-and-annotated-disassembly 步骤 6A）。
+- 注解反汇编（提案 function-catalog-and-annotated-disassembly）：`DisassemblyTests`（引用贴在它所在的指令上、落点函数由四个来源起名、不是函数起点时抛错）；`DisassemblyScanAgreementTests`（本机 AppKit 抽约 400 个函数，扫描的每条引用都落在一条解码出的指令上、直接调用的目标两边相同——守住 `MachODisassembly` 从扫描器复制的分支规则，改扫描器的这几条规则时它会变红）；`AnnotatedDisassemblyTextTests`（现编 fixture 上一个函数的整段文本逐字相等，换名、函数内偏移、无名目标、桩、发送、字符串截断、demangle 与 `.mangled`、不以目标结尾的原文不动，以及注释表其余各行）；`UnnamedFunctionContextTests`（剥了符号的 C fixture：只有一个调用者的静态函数、被取地址的回调与栈上 block、有名函数不进结果）。两个按环境变量开关的套件：`AnnotatedDisassemblyCheckpointTests`（`CROSS_REFERENCE_DISASSEMBLY_CHECKPOINT=1`，进程内、归档 cache、独立文件三种读法各 20 个函数，每个调用目标都在那一行被点名，进程内与 cache 文件的文本逐字相同）与 `ColdFunctionCallerMeasurementTests`（`CROSS_REFERENCE_COLD_CALLER_INPUT=<带符号的二进制>`，剥符号后数 `.cold` 函数的唯一调用者是否就是它被拆出的函数，DVTFoundation 为 94.6%）。
 - 键集合不共享存储（第 7 步）：`ReferenceCollector` 把调用方的键集合拷一份自己的，检查时不经闭包捕获。并发扫描共用一个键集合时，每条引用一次 retain/release 曾让整 cache 的调用者查询慢 15 到 70 倍；`ScanThroughputBenchmarkTests` 的 `callersOf` 一行按共用一个集合量，回归会直接反映在数字上。
