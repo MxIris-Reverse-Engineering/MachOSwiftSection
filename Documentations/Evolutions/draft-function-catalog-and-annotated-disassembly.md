@@ -572,7 +572,7 @@ for function in analyzer.functions(inImageAt: imageIndex) where function.name ==
 
 C1. **检查点：门面在三种读法上都能用** —— 依赖：步骤 4、5、6、6A
    - 验收：一个临时可执行脚本（不提交）分别用进程内、归档 cache 文件（`/Volumes/DyldSharedCaches/macOS/27.2`）、独立文件（ControlCenter）各反汇编 20 个函数 → 每个函数里，`refs --callees` 报出的每个调用目标都在注释或替换后的名字里出现（100%）；三种读法对同一 cache 镜像的同一函数，文本逐字相同
-   - 证据：
+   - 证据（已通过，2026-12-06，Ultra，主会话复跑）：验收写成按环境变量开关的测试 `AnnotatedDisassemblyCheckpointTests`（随分支提交，可复跑）：`CROSS_REFERENCE_DISASSEMBLY_CHECKPOINT=1 QUEUED_BUILD_NO_SLOT=1 queued-build swift test --scratch-path /Volumes/DerivedData/Agents.noindex/claude/SwiftPM/MachOSwiftSection-FunctionCatalog --filter AnnotatedDisassemblyCheckpointTests --skip IntegrationTests` → 退出码 0，`Test run with 3 tests in 1 suite passed after 5.217 seconds`。进程内 Foundation：20 个函数、176 次调用、176 次在该行被点名（8 次间接或其他不计入）；归档 27.2 cache 的 AppKit：20、141、141（1 次不计入）；独立文件 ControlCenter：20、141、141（19 次不计入）；Foundation 的 20 个函数（含 `-[NSOperation start]`）进程内与本机 cache 文件文本 20/20 逐字相同。「引用的目标在那一行被点名」与「`refs --callees` 报出的目标出现在文本里」等价，直接对门面的 `references(madeBy:)` 检查
 7. **`FunctionsRequest` 与 `swift-section functions`** —— `FunctionsRequest.swift`、`CrossReferenceFormatting.swift`、`CrossReferenceRequestError`、`FunctionsCommand.swift`、`SwiftSectionCommand.swift`、两处测试
    - 依赖：步骤 6
    - 行为：`FunctionsRequestTests.listsAnImageInAddressOrder`；`.unnamedOnlyPrintsContexts`；`.matchingFiltersByDisplayName`；`.cacheInputWithoutImageIsRejected`；`.jsonAddressesAreHexStrings`；`DisassemblyCommandTests.functionsFlagsMapOntoTheRequest`
@@ -646,3 +646,4 @@ C2. **检查点：`swift-section` 端到端** —— 依赖：步骤 7、8、9
 | 2026-12-06 | 加一步修 cache 里 selector 字符串的符号化 | 第 5 步实现者发现：本机 cache 里 selref 载入被改写成取 selector 字符串的地址，符号化没认出它是字符串，注成「很远的符号加巨大偏移」（Foundation `-[NSOperation start]` 里 `add x1, x8, #0x7d0 ; __ZL14protoPrototype.2+0x62e2280`）；GOT 槽里是数据符号时印成 `slot -> 0x…`。注解汇编的主要用途就是读 cache，这两处直接误导读者，在第 6 步之后插入步骤 6A 修 |
 | 2026-12-06 | 第 6 步的细节 | `UnnamedFunctionContext` 改存带名字的 `CodeFunction`（提案原写 `[CodeLocation]`），并提供共用的 `summary(swiftSymbols:)`；`annotatedText` 加可选参数 `context`；计算只留指向无名函数的引用，不建整镜像引用表；DVTFoundation 的测量写成门控测试 `ColdFunctionCallerMeasurementTests`（`CROSS_REFERENCE_COLD_CALLER_INPUT`） |
 | 2026-12-06 | 步骤 6A 的根因与做法 | macOS 27 的 cache 把所有 ObjC 字符串（selector、类名、方法类型、property 属性）收进 libobjc 的 `__OBJC_RO` 段，这个段一个节都没有，核心层只好报另一个段里最近的符号。核心层的最近符号改为不跨节；门面层不给公开的 `AddressSymbolication.Meaning` 加 case（RuntimeViewer 对它穷举 `switch`），只在地址是字符串起点、且长得像 selector（可打印、无空格、最长 1024）时报 `.cString`，其余报 `.data`；「是不是 selector」收在内部的 `liesAmongSelectorStrings`。槽里的数据符号记成 `.importedSymbol(name:)`，与独立文件按名字 bind 的结果一致；`SlotSymbolicationTests` 一条期望随之从 `.unrecognized` 改成 `.importedSymbol` |
+| 2026-12-06 | C1 的验收写成按环境变量开关的测试并提交 | 提案原写「临时脚本、不提交」；写成测试（`CROSS_REFERENCE_DISASSEMBLY_CHECKPOINT=1`）后以后改反汇编或符号化可以复跑，默认不跑，不拖慢全量测试 |
