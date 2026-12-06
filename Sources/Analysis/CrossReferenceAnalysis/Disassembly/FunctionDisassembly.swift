@@ -13,11 +13,31 @@ public struct FunctionDisassembly: Sendable {
     /// word printed as data (`.long`) — a word of a data-in-code range, or
     /// one Capstone cannot decode.
     public let instructions: [DisassembledInstruction]
+    /// The functions the instructions name by location alone — a reference
+    /// to a function, the function a stub or a pointer slot leads to — keyed
+    /// by that location: the function holding it, by which
+    /// ``annotatedText(swiftSymbols:)`` names it. A location in no function
+    /// is left out.
+    public let referencedFunctions: [CodeLocation: CodeFunction]
+    /// The Swift types each ``CodeReferenceTarget/swiftType(descriptor:)``
+    /// and ``CodeReferenceTarget/swiftTypeName(_:)`` target of the
+    /// instructions names, as nominal manglings (``SwiftTypeIdentity/key``)
+    /// in the order the name mentions them. A target whose types are not
+    /// known is left out.
+    public let referencedSwiftTypeKeys: [CodeReferenceTarget: [String]]
 
-    public init(function: CodeFunction, imagePath: String, instructions: [DisassembledInstruction]) {
+    public init(
+        function: CodeFunction,
+        imagePath: String,
+        instructions: [DisassembledInstruction],
+        referencedFunctions: [CodeLocation: CodeFunction] = [:],
+        referencedSwiftTypeKeys: [CodeReferenceTarget: [String]] = [:]
+    ) {
         self.function = function
         self.imagePath = imagePath
         self.instructions = instructions
+        self.referencedFunctions = referencedFunctions
+        self.referencedSwiftTypeKeys = referencedSwiftTypeKeys
     }
 }
 

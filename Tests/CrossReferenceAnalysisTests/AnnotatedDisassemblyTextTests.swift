@@ -1,0 +1,412 @@
+import Foundation
+import Testing
+import MachOKit
+import SwiftSectionFixtureSupport
+@testable import CrossReferenceAnalysis
+
+/// The mixed text of a disassembled function: branch and call targets
+/// replaced by names or by offsets into the function, every other address
+/// explained in a comment at the end of its line (evolution proposal
+/// `function-catalog-and-annotated-disassembly`, step 5).
+///
+/// The disassemblies are built by hand: the text is a function of the
+/// model alone, and each test names the one rule it pins.
+@Suite
+struct AnnotatedDisassemblyTextTests {
+    private static let imagePath = "/System/Library/Frameworks/Foundation.framework/Versions/C/Foundation"
+
+    private static func location(_ address: UInt64, imageIndex: Int = 0) -> CodeLocation {
+        CodeLocation(imageIndex: imageIndex, address: address)
+    }
+
+    private static func function(at address: UInt64, size: Int, name: CodeFunction.Name?, imageIndex: Int = 0) -> CodeFunction {
+        CodeFunction(location: location(address, imageIndex: imageIndex), size: size, name: name, foldedSymbolNames: [], isRuntimeHelper: false)
+    }
+
+    private static func instruction(
+        _ address: UInt64,
+        _ mnemonic: String,
+        _ operandText: String = "",
+        operandAddress: OperandAddress? = nil,
+        references: [CodeReference] = []
+    ) -> DisassembledInstruction {
+        DisassembledInstruction(address: address, word: 0, mnemonic: mnemonic, operandText: operandText, operandAddress: operandAddress, references: references)
+    }
+
+    private static func operandAddress(
+        _ address: UInt64,
+        _ role: OperandAddress.Role,
+        _ meaning: AddressSymbolication.Meaning,
+        function: CodeFunction? = nil,
+        sectionName: String? = nil
+    ) -> OperandAddress {
+        OperandAddress(
+            address: address,
+            role: role,
+            symbolication: AddressSymbolication(address: address, imagePath: imagePath, segmentName: "__TEXT", sectionName: sectionName, meaning: meaning),
+            function: function
+        )
+    }
+
+    private static func reference(
+        at instructionAddress: UInt64,
+        in function: CodeFunction,
+        _ kind: CodeReferenceKind,
+        _ target: CodeReferenceTarget,
+        route: CodeReferenceRoute = .direct
+    ) -> CodeReference {
+        CodeReference(function: function.location, instructionAddress: instructionAddress, kind: kind, target: target, route: route, isRuntimeHelperCall: false)
+    }
+
+    private static func functionMeaning(_ function: CodeFunction, at address: UInt64) -> AddressSymbolication.Meaning {
+        .function(start: function.location, name: function.name?.spelling, offset: address - function.location.address)
+    }
+
+    private static let callee = function(at: 0x2000, size: 0x40, name: .symbol("_callee"))
+
+    /// A call or a branch to another function prints the function's name,
+    /// with the offset into it when the target is not its first
+    /// instruction — whichever source named it.
+    @Test func callTargetsAreReplacedByNames() {
+        let caller = Self.function(at: 0x1000, size: 16, name: .symbol("_caller"))
+        let method = Self.function(at: 0x3000, size: 8, name: .objectiveCMethod(className: "NSCache", selector: "init", isClassMethod: false))
+        let disassembly = FunctionDisassembly(function: caller, imagePath: Self.imagePath, instructions: [
+            Self.instruction(0x1000, "bl", "#0x2000", operandAddress: Self.operandAddress(0x2000, .callTarget, Self.functionMeaning(Self.callee, at: 0x2000), function: Self.callee)),
+            Self.instruction(0x1004, "bl", "#0x2010", operandAddress: Self.operandAddress(0x2010, .callTarget, Self.functionMeaning(Self.callee, at: 0x2010), function: Self.callee)),
+            Self.instruction(0x1008, "b", "#0x3000", operandAddress: Self.operandAddress(0x3000, .branchTarget, Self.functionMeaning(method, at: 0x3000), function: method)),
+            Self.instruction(0x100C, "ret"),
+        ])
+        #expect(disassembly.annotatedText() == """
+        _caller  Foundation  0x1000  16 bytes  (symbol)
+        0x1000  bl    _callee
+        0x1004  bl    _callee+0x10
+        0x1008  b     -[NSCache init]
+        0x100c  ret
+
+        """)
+    }
+
+    /// A branch that stays in the function prints how far into the function
+    /// it lands, wherever the operand text puts the target.
+    @Test func branchesInsideTheFunctionPrintAsOffsets() {
+        let loop = Self.function(at: 0x1000, size: 16, name: .symbol("_loop"))
+        let disassembly = FunctionDisassembly(function: loop, imagePath: Self.imagePath, instructions: [
+            Self.instruction(0x1000, "cbz", "x0, #0x100c", operandAddress: Self.operandAddress(0x100C, .branchTarget, Self.functionMeaning(loop, at: 0x100C), function: loop)),
+            Self.instruction(0x1004, "tbnz", "w1, #3, #0x1000", operandAddress: Self.operandAddress(0x1000, .branchTarget, Self.functionMeaning(loop, at: 0x1000), function: loop)),
+            Self.instruction(0x1008, "b.ne", "#0x1004", operandAddress: Self.operandAddress(0x1004, .branchTarget, Self.functionMeaning(loop, at: 0x1004), function: loop)),
+            Self.instruction(0x100C, "ret"),
+        ])
+        #expect(disassembly.annotatedText() == """
+        _loop  Foundation  0x1000  16 bytes  (symbol)
+        0x1000  cbz   x0, +0xc
+        0x1004  tbnz  w1, #3, +0x0
+        0x1008  b.ne  +0x4
+        0x100c  ret
+
+        """)
+    }
+
+    /// A target in a function nothing names keeps its address — one
+    /// `functions` and `refs --function` take — and an unnamed function's
+    /// header leads with its address.
+    @Test func unnamedTargetsKeepTheirAddress() {
+        let unnamedCaller = Self.function(at: 0x1000, size: 8, name: nil)
+        let unnamedCallee = Self.function(at: 0x5000, size: 0x20, name: nil)
+        let disassembly = FunctionDisassembly(function: unnamedCaller, imagePath: Self.imagePath, instructions: [
+            Self.instruction(0x1000, "bl", "#0x5000", operandAddress: Self.operandAddress(0x5000, .callTarget, Self.functionMeaning(unnamedCallee, at: 0x5000), function: unnamedCallee)),
+            Self.instruction(0x1004, "b", "#0x5008", operandAddress: Self.operandAddress(0x5008, .branchTarget, Self.functionMeaning(unnamedCallee, at: 0x5008), function: unnamedCallee)),
+        ])
+        #expect(disassembly.annotatedText() == """
+        0x1000  Foundation  8 bytes  (no name)
+        0x1000  bl    0x5000
+        0x1004  b     0x5008
+
+        """)
+    }
+
+    /// A call through a stub, a stub island or a cache's shared stub prints
+    /// where the chain ends: the function, the imported name as imported, a
+    /// selector stub as the `objc_msgSend$` stub the linker names it. A
+    /// target no image maps keeps its address and says so.
+    @Test func stubsPrintTheirFinalTarget() {
+        let caller = Self.function(at: 0x1000, size: 20, name: .symbol("_caller"))
+        let release = Self.function(at: 0x9000, size: 0x10, name: .symbol("_CFRelease"), imageIndex: 1)
+        let disassembly = FunctionDisassembly(
+            function: caller,
+            imagePath: Self.imagePath,
+            instructions: [
+                Self.instruction(0x1000, "bl", "#0x6000", operandAddress: Self.operandAddress(0x6000, .callTarget, .stub(hops: [0x6000], target: .function(Self.callee.location)))),
+                Self.instruction(0x1004, "bl", "#0x6010", operandAddress: Self.operandAddress(0x6010, .callTarget, .stub(hops: [0x6010], target: .importedSymbol(name: "_puts")))),
+                Self.instruction(0x1008, "b", "#0x6020", operandAddress: Self.operandAddress(0x6020, .branchTarget, .stub(hops: [0x6020, 0x6030], target: .function(release.location)))),
+                Self.instruction(0x100C, "bl", "#0x6040", operandAddress: Self.operandAddress(0x6040, .callTarget, .stub(hops: [0x6040], target: .messageSend(selector: "count", receiver: .unknown)))),
+                Self.instruction(0x1010, "bl", "#0x7ff00000", operandAddress: Self.operandAddress(0x7FF0_0000, .callTarget, .unmapped)),
+            ],
+            referencedFunctions: [Self.callee.location: Self.callee, release.location: release]
+        )
+        #expect(disassembly.annotatedText() == """
+        _caller  Foundation  0x1000  20 bytes  (symbol)
+        0x1000  bl    _callee
+        0x1004  bl    _puts
+        0x1008  b     _CFRelease
+        0x100c  bl    _objc_msgSend$count
+        0x1010  bl    #0x7ff00000               ; unmapped
+
+        """)
+    }
+
+    /// A send names the method it reaches as far as the receiver is known:
+    /// a class literal's class method, the sending method's own class for
+    /// its receiver, `?` otherwise; a send to `super` names the class the
+    /// lookup starts above.
+    @Test func messageSendsAreCommentedWithTheMethod() {
+        let method = Self.function(at: 0x1000, size: 16, name: .objectiveCMethod(className: "NSCache", selector: "initWithName:", isClassMethod: false))
+        let messageSend = Self.operandAddress(0x6000, .callTarget, .stub(hops: [0x6000], target: .importedSymbol(name: "_objc_msgSend")))
+        let allocInit = Self.operandAddress(0x6010, .callTarget, .stub(hops: [0x6010], target: .importedSymbol(name: "_objc_alloc_init")))
+        let superSend = Self.operandAddress(0x6020, .callTarget, .stub(hops: [0x6020], target: .importedSymbol(name: "_objc_msgSendSuper2")))
+        let disassembly = FunctionDisassembly(function: method, imagePath: Self.imagePath, instructions: [
+            Self.instruction(0x1000, "bl", "#0x6000", operandAddress: messageSend, references: [
+                Self.reference(at: 0x1000, in: method, .call, .messageSend(selector: "initWithName:", receiver: .unknown), route: .imageStub),
+            ]),
+            Self.instruction(0x1004, "bl", "#0x6010", operandAddress: allocInit, references: [
+                Self.reference(at: 0x1004, in: method, .call, .messageSend(selector: "alloc", receiver: .classLiteral("NSCache")), route: .imageStub),
+                Self.reference(at: 0x1004, in: method, .call, .messageSend(selector: "init", receiver: .unknown), route: .imageStub),
+            ]),
+            Self.instruction(0x1008, "bl", "#0x6000", operandAddress: messageSend, references: [
+                Self.reference(at: 0x1008, in: method, .call, .messageSend(selector: "description", receiver: .methodReceiver), route: .imageStub),
+            ]),
+            Self.instruction(0x100C, "bl", "#0x6020", operandAddress: superSend, references: [
+                Self.reference(at: 0x100C, in: method, .call, .superMessageSend(selector: "init", className: "NSObject"), route: .imageStub),
+            ]),
+        ])
+        #expect(disassembly.annotatedText() == """
+        -[NSCache initWithName:]  Foundation  0x1000  16 bytes  (ObjC method table)
+        0x1000  bl    _objc_msgSend             ; -[? initWithName:]
+        0x1004  bl    _objc_alloc_init          ; +[NSCache alloc]; -[? init]
+        0x1008  bl    _objc_msgSend             ; -[NSCache description]
+        0x100c  bl    _objc_msgSendSuper2       ; -[super init] above NSObject
+
+        """)
+    }
+
+    /// A string prints quoted, its control characters and quotes escaped,
+    /// cut after 80 characters; a constant string with `@`, a selector's
+    /// characters as a selector.
+    @Test func stringsAreQuotedAndTruncated() {
+        let function = Self.function(at: 0x1000, size: 16, name: .symbol("_strings"))
+        let characters = "line one\n\"quoted\"\ttab"
+        let longCharacters = String(repeating: "a", count: 100)
+        let disassembly = FunctionDisassembly(function: function, imagePath: Self.imagePath, instructions: [
+            Self.instruction(0x1000, "add", "x0, x0, #0x1a0", operandAddress: Self.operandAddress(0x41A0, .materialized, .cString(characters), sectionName: "__cstring"), references: [
+                Self.reference(at: 0x1000, in: function, .reference, .cString(characters), route: .addressMaterialization),
+            ]),
+            Self.instruction(0x1004, "add", "x2, x2, #0x1c0", operandAddress: Self.operandAddress(0x51C0, .materialized, .constantString(longCharacters), sectionName: "__cfstring")),
+            Self.instruction(0x1008, "add", "x1, x1, #0x10", operandAddress: Self.operandAddress(0x6010, .materialized, .cString("initWithName:"), sectionName: "__objc_methname")),
+            Self.instruction(0x100C, "add", "x1, x1, #0x20", operandAddress: Self.operandAddress(0x6020, .materialized, .cString("count"), sectionName: "__objc_methname"), references: [
+                Self.reference(at: 0x100C, in: function, .reference, .selector("count"), route: .addressMaterialization),
+            ]),
+        ])
+        let truncated = String(repeating: "a", count: 80) + "…"
+        #expect(disassembly.annotatedText() == """
+        _strings  Foundation  0x1000  16 bytes  (symbol)
+        0x1000  add   x0, x0, #0x1a0            ; "line one\\n\\"quoted\\"\\ttab"
+        0x1004  add   x2, x2, #0x1c0            ; @"\(truncated)"
+        0x1008  add   x1, x1, #0x10             ; selector "initWithName:"
+        0x100c  add   x1, x1, #0x20             ; selector "count"
+
+        """)
+    }
+
+    /// Swift names — a symbol, a name rebuilt from metadata, a type a
+    /// reference names — print demangled, simplified but with their module,
+    /// which tells two frameworks' types of one name apart; the standard
+    /// library's go without `Swift.`. Asked for, mangled, as the binary
+    /// spells them. A C name prints as it is either way, and so does a
+    /// Swift-looking name that does not demangle.
+    @Test func swiftNamesAreDemangledUnlessMangledIsAsked() {
+        let method = Self.function(at: 0x1000, size: 20, name: .symbol("_$s4Main6EngineC5resetyyF"))
+        let accessor = Self.function(at: 0x2000, size: 0x20, name: .swiftMetadata(mangledName: "$s4Main6EngineCMa"))
+        let typeTarget = CodeReferenceTarget.swiftType(descriptor: Self.location(0x8000))
+        let disassembly = FunctionDisassembly(
+            function: method,
+            imagePath: Self.imagePath,
+            instructions: [
+                Self.instruction(0x1000, "bl", "#0x2000", operandAddress: Self.operandAddress(0x2000, .callTarget, Self.functionMeaning(accessor, at: 0x2000), function: accessor), references: [
+                    Self.reference(at: 0x1000, in: method, .reference, typeTarget),
+                ]),
+                Self.instruction(0x1004, "ldr", "x0, [x8, #0x8]", operandAddress: Self.operandAddress(0x9008, .load, .symbol(name: "_kCFAllocatorDefault", offset: 8))),
+                Self.instruction(0x1008, "ldr", "x1, [x8, #0x10]", operandAddress: Self.operandAddress(0x9010, .load, .symbol(name: "_$sGarbage", offset: 0))),
+                Self.instruction(0x100C, "bl", "#0x3000", operandAddress: Self.operandAddress(0x3000, .callTarget, .symbol(name: "_$sSa6appendyyxnF", offset: 0))),
+                Self.instruction(0x1010, "ret"),
+            ],
+            referencedSwiftTypeKeys: [typeTarget: ["4Main6EngineC", "Si"]]
+        )
+        #expect(disassembly.annotatedText() == """
+        Main.Engine.reset()  Foundation  0x1000  20 bytes  (symbol)
+        0x1000  bl    type metadata accessor for Main.Engine ; type Main.Engine, Int
+        0x1004  ldr   x0, [x8, #0x8]            ; _kCFAllocatorDefault+0x8
+        0x1008  ldr   x1, [x8, #0x10]           ; _$sGarbage
+        0x100c  bl    Array.append(_:)
+        0x1010  ret
+
+        """)
+        #expect(disassembly.annotatedText(swiftSymbols: .mangled) == """
+        _$s4Main6EngineC5resetyyF  Foundation  0x1000  20 bytes  (symbol)
+        0x1000  bl    $s4Main6EngineCMa         ; type 4Main6EngineC, Si
+        0x1004  ldr   x0, [x8, #0x8]            ; _kCFAllocatorDefault+0x8
+        0x1008  ldr   x1, [x8, #0x10]           ; _$sGarbage
+        0x100c  bl    _$sSa6appendyyxnF
+        0x1010  ret
+
+        """)
+    }
+
+    /// Only an operand text that ends with the target's immediate has the
+    /// target replaced; any other keeps Capstone's text, and the name goes
+    /// into a comment — a replacement must never print a wrong operand.
+    @Test func operandTextThatDoesNotEndWithTheTargetIsLeftAlone() {
+        let function = Self.function(at: 0x1000, size: 12, name: .symbol("_function"))
+        let disassembly = FunctionDisassembly(function: function, imagePath: Self.imagePath, instructions: [
+            Self.instruction(0x1000, "bl", "#0x9999", operandAddress: Self.operandAddress(0x2000, .callTarget, Self.functionMeaning(Self.callee, at: 0x2000), function: Self.callee)),
+            Self.instruction(0x1004, "bl", "#0x12000", operandAddress: Self.operandAddress(0x2000, .callTarget, Self.functionMeaning(Self.callee, at: 0x2000), function: Self.callee)),
+            Self.instruction(0x1008, "cbz", "x0, #0x1008", operandAddress: Self.operandAddress(0x100C, .branchTarget, Self.functionMeaning(function, at: 0x100C), function: function)),
+        ])
+        #expect(disassembly.annotatedText() == """
+        _function  Foundation  0x1000  12 bytes  (symbol)
+        0x1000  bl    #0x9999                   ; _callee
+        0x1004  bl    #0x12000                  ; _callee
+        0x1008  cbz   x0, #0x1008               ; +0xc
+
+        """)
+    }
+
+    /// The other rows of the comment table: a class read through a GOT
+    /// slot, a selector reference, an instance variable, a function's
+    /// address, a slot and what it holds, the nearest symbol, a store, an
+    /// indirect call — and nothing for data no symbol names.
+    @Test func otherAddressesAreCommented() {
+        let function = Self.function(at: 0x1000, size: 48, name: .symbol("_function"))
+        let release = Self.function(at: 0x9000, size: 0x10, name: .symbol("_CFRelease"), imageIndex: 1)
+        let classLocation = Self.location(0xA000, imageIndex: 1)
+        let disassembly = FunctionDisassembly(
+            function: function,
+            imagePath: Self.imagePath,
+            instructions: [
+                Self.instruction(0x1000, "ldr", "x0, [x8, #0x868]", operandAddress: Self.operandAddress(0x7868, .load, .pointerSlot(.globalOffsetTable, target: .objectiveCClass(name: "NSCache", location: classLocation))), references: [
+                    Self.reference(at: 0x1000, in: function, .reference, .objectiveCClass(name: "NSCache", location: classLocation), route: .pointerSlot),
+                ]),
+                Self.instruction(0x1004, "ldr", "x1, [x1, #0x2f0]", operandAddress: Self.operandAddress(0x82F0, .load, .pointerSlot(.selectorReference, target: .selector("initWithName:")))),
+                Self.instruction(0x1008, "ldr", "w8, [x8, #0x10]", operandAddress: Self.operandAddress(0x8410, .load, .pointerSlot(.instanceVariableOffset, target: .objectiveCInstanceVariable(className: "NSCache", name: "_name"))), references: [
+                    Self.reference(at: 0x1008, in: function, .reference, .objectiveCInstanceVariable(className: "NSCache", name: "_name"), route: .pointerSlot),
+                ]),
+                Self.instruction(0x100C, "adr", "x0, #0x2000", operandAddress: Self.operandAddress(0x2000, .materialized, Self.functionMeaning(Self.callee, at: 0x2000), function: Self.callee), references: [
+                    Self.reference(at: 0x100C, in: function, .reference, .function(Self.callee.location), route: .addressMaterialization),
+                ]),
+                Self.instruction(0x1010, "ldr", "x16, [x16, #0x8]", operandAddress: Self.operandAddress(0x7008, .load, .pointerSlot(.globalOffsetTable, target: .function(release.location)))),
+                Self.instruction(0x1014, "ldr", "x16, [x16, #0x10]", operandAddress: Self.operandAddress(0x7010, .load, .pointerSlot(.globalOffsetTable, target: .importedSymbol(name: "_free")))),
+                Self.instruction(0x1018, "str", "w9, [x8, #0x18]", operandAddress: Self.operandAddress(0x9018, .store, .symbol(name: "_gCounter", offset: 8))),
+                Self.instruction(0x101C, "str", "x9, [x8]", operandAddress: Self.operandAddress(0x9100, .store, .data)),
+                Self.instruction(0x1020, "blr", "x8", references: [
+                    Self.reference(at: 0x1020, in: function, .call, .indirect(IndirectCallEvidence(tableOffset: 0x18, pointerAuthenticationConstant: 0x1234, isAddressBlended: true)), route: .indirect),
+                ]),
+                Self.instruction(0x1024, "blr", "x9", references: [
+                    Self.reference(at: 0x1024, in: function, .call, .indirect(IndirectCallEvidence(tableOffset: nil, pointerAuthenticationConstant: nil, isAddressBlended: false)), route: .indirect),
+                ]),
+                Self.instruction(0x1028, "ldr", "q0, #0x3000", operandAddress: Self.operandAddress(0x3000, .literalLoad, .data)),
+                Self.instruction(0x102C, ".long", "0x00201220"),
+            ],
+            referencedFunctions: [Self.callee.location: Self.callee, release.location: release]
+        )
+        #expect(disassembly.annotatedText() == """
+        _function  Foundation  0x1000  48 bytes  (symbol)
+        0x1000  ldr   x0, [x8, #0x868]          ; class NSCache (GOT slot)
+        0x1004  ldr   x1, [x1, #0x2f0]          ; selector "initWithName:"
+        0x1008  ldr   w8, [x8, #0x10]           ; ivar NSCache._name
+        0x100c  adr   x0, #0x2000               ; &_callee
+        0x1010  ldr   x16, [x16, #0x8]          ; slot -> _CFRelease
+        0x1014  ldr   x16, [x16, #0x10]         ; slot -> _free
+        0x1018  str   w9, [x8, #0x18]           ; store _gCounter+0x8
+        0x101c  str   x9, [x8]                  ; store 0x9100
+        0x1020  blr   x8                        ; indirect: offset 0x18, discriminator 0x1234, address-blended
+        0x1024  blr   x9                        ; indirect
+        0x1028  ldr   q0, #0x3000
+        0x102c  .long 0x00201220
+
+        """)
+    }
+
+    /// A C and Objective-C function compiled into a library: a call to a
+    /// function of the library, a call through a stub to `puts` with the
+    /// string it prints, a message sent through a selector stub, and
+    /// branches inside the function.
+    private static let fixtureSource = """
+    #import <Foundation/Foundation.h>
+    #include <stdio.h>
+    __attribute__((noinline)) int annotatedCallee(int value) { return value * 3; }
+    int annotatedCaller(id object, int value) {
+        puts("annotated characters");
+        if (value > 2) [object removeAllObjects];
+        return annotatedCallee(value) + 1;
+    }
+    """
+
+    /// The whole text of a compiled function, character for character —
+    /// the addresses taken from the library's symbol table and its
+    /// `__cstring` section, not from the analysis.
+    @Test func aCompiledFunctionPrintsAsExpected() throws {
+        let library = try FixtureCompiler.shared.dynamicLibrary(
+            named: "AnnotatedDisassembly",
+            language: .c,
+            sourceFiles: [FixtureSourceFile(name: "AnnotatedDisassembly.m", contents: Self.fixtureSource)],
+            arguments: ["-arch", "arm64", "-O1", "-fobjc-arc", "-framework", "Foundation"]
+        )
+        let machO = try MachOFile(url: library)
+        let analyzer = try CrossReferenceAnalyzer(machOFiles: [machO], recordingStringReferences: true)
+        let caller = try #require(analyzer.functions(inImageAt: 0).first { $0.name == .symbol("_annotatedCaller") })
+        let text = try analyzer.disassembly(of: caller).annotatedText()
+
+        func symbolAddress(_ name: String) throws -> UInt64 {
+            try #require(machO.symbols.first { $0.name == name }.map { UInt64($0.offset) }, "no symbol \(name)")
+        }
+        let callerStart = try symbolAddress("_annotatedCaller")
+        let cStrings = try #require(machO.sections64.first { $0.sectionName == "__cstring" })
+        let fileBytes = try Data(contentsOf: library)
+        let sectionBytes = fileBytes[cStrings.offset..<(cStrings.offset + cStrings.size)]
+        let stringRange = try #require(sectionBytes.range(of: Data("annotated characters\0".utf8)))
+        let stringAddress = UInt64(cStrings.address + (stringRange.lowerBound - cStrings.offset))
+
+        func address(_ offset: UInt64) -> String { "0x" + String(callerStart + offset, radix: 16) }
+        // Capstone prints the page `adrp` builds as an address, zero as `0`,
+        // and an immediate up to 9 in decimal.
+        let page = stringAddress & ~0xFFF
+        let pageText = page == 0 ? "0" : "0x" + String(page, radix: 16)
+        let pageOffset = stringAddress & 0xFFF
+        let pageOffsetText = pageOffset <= 9 ? "#\(pageOffset)" : "#0x" + String(pageOffset, radix: 16)
+        let stringLine = "add   x0, x0, \(pageOffsetText)".padding(toLength: 32, withPad: " ", startingAt: 0) + "; \"annotated characters\""
+        #expect(text == """
+        _annotatedCaller  libAnnotatedDisassembly.dylib  \(address(0))  88 bytes  (symbol)
+        \(address(0x00))  stp   x20, x19, [sp, #-0x20]!
+        \(address(0x04))  stp   x29, x30, [sp, #0x10]
+        \(address(0x08))  add   x29, sp, #0x10
+        \(address(0x0C))  mov   x19, x1
+        \(address(0x10))  bl    _objc_retain
+        \(address(0x14))  mov   x20, x0
+        \(address(0x18))  adrp  x0, \(pageText)
+        \(address(0x1C))  \(stringLine)
+        \(address(0x20))  bl    _puts
+        \(address(0x24))  cmp   w19, #3
+        \(address(0x28))  b.lt  +0x34
+        \(address(0x2C))  mov   x0, x20
+        \(address(0x30))  bl    _objc_msgSend$removeAllObjects ; -[? removeAllObjects]
+        \(address(0x34))  mov   x0, x19
+        \(address(0x38))  bl    _annotatedCallee
+        \(address(0x3C))  mov   x19, x0
+        \(address(0x40))  mov   x0, x20
+        \(address(0x44))  bl    _objc_release
+        \(address(0x48))  add   w0, w19, #1
+        \(address(0x4C))  ldp   x29, x30, [sp, #0x10]
+        \(address(0x50))  ldp   x20, x19, [sp], #0x20
+        \(address(0x54))  ret
+
+        """)
+    }
+}

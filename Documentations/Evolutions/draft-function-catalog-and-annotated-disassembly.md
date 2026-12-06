@@ -314,6 +314,11 @@ public struct FunctionDisassembly: Sendable {
     public let function: CodeFunction
     public let imagePath: String
     public let instructions: [DisassembledInstruction]
+    /// Every function a stub, a slot or a `.function` reference of this function leads to,
+    /// named the way ``CrossReferenceAnalyzer/functions(inImageAt:)`` names it.
+    public let referencedFunctions: [CodeLocation: CodeFunction]
+    /// The type keys of every Swift type this function references, for printing them.
+    public let referencedSwiftTypeKeys: [CodeReferenceTarget: [String]]
 }
 
 public struct DisassembledInstruction: Sendable {
@@ -413,7 +418,7 @@ for function in analyzer.functions(inImageAt: imageIndex) where function.name ==
 0x18a2b3c034  b     Foundation.CacheEngine.reset()
 ```
 
-无名函数的头一行：`0x18a2b3c134  Foundation  388 bytes  (no name; only called from -[NSCache initWithName:])`，或 `(no name; address taken in -[NSOperation start])`。
+头一行是「显示名、镜像文件名、起点、`N bytes`、名字来源（`symbol` / `ObjC method table` / `Swift metadata`）」；模型分不出符号表与导出表，统一写 `symbol`。助记符补到 6 列，注释从第 32 列起，超长时只隔一格，多项用 `; ` 连接并去重。选择子桩（`__objc_stubs`、cache 共用的选择子桩）换成 `_objc_msgSend$<selector>`，与 `otool` 和链接器的叫法一致。无名函数的头一行：`0x18a2b3c134  Foundation  388 bytes  (no name; only called from -[NSCache initWithName:])`，或 `(no name; address taken in -[NSOperation start])`。
 
 **跳转与调用目标怎么换**（`operandAddress.role` 是 `.branchTarget` 或 `.callTarget` 时，把操作数原文里最后那个目标立即数换掉；原文不以这个立即数结尾时不换，改为加注释，保证不会印错）：
 
@@ -426,7 +431,7 @@ for function in analyzer.functions(inImageAt: imageIndex) where function.name ==
 | 无名函数 | 十六进制地址（可以直接交给 `functions` / `refs --function`） |
 | 映射之外 | 不换，注释 `unmapped` |
 
-**显示名**：`.symbol` 是 Swift 的 mangled 名（`$s` / `_$s` 开头）时用 `.simplified` demangle，失败就用原样；`.swiftMetadata` 同样 demangle；`.objectiveCMethod` 印 `±[类 selector]`；C 符号原样（带前导下划线，与 `otool` 一致）。`--mangled-names` / `.mangled` 时一律原样。
+**显示名**：`.symbol` 是 Swift 的 mangled 名（`$s` / `_$s` 开头）时用 `DemangleOptions.simplified.union(.displayModuleNames).subtracting(.displayStdlibModule)` demangle——带模块名（`Calculator.Engine.reset()`），标准库省掉 `Swift.`（`Array.append(_:)`、`type Int`；`.simplified` 本身就带 `.displayStdlibModule`，只是关着模块名才看不出来），失败就用原样；`.swiftMetadata` 同样 demangle；`.objectiveCMethod` 印 `±[类 selector]`；C 符号原样（带前导下划线，与 `otool` 一致）。`--mangled-names` / `.mangled` 时一律原样。
 
 **行尾注释**（一条指令可以有多项，用 `; ` 隔开；引用优先于符号化，因为引用知道语言）：
 
@@ -544,7 +549,7 @@ for function in analyzer.functions(inImageAt: imageIndex) where function.name ==
    - 依赖：步骤 4
    - 行为：`AnnotatedDisassemblyTextTests.callTargetsAreReplacedByNames`；`.branchesInsideTheFunctionPrintAsOffsets`；`.unnamedTargetsKeepTheirAddress`；`.stubsPrintTheirFinalTarget`；`.messageSendsAreCommentedWithTheMethod`；`.stringsAreQuotedAndTruncated`；`.swiftNamesAreDemangledUnlessMangledIsAsked`；`.operandTextThatDoesNotEndWithTheTargetIsLeftAlone`
    - 验收：同上命令退出码 0；编译 fixture 上一个已知函数的完整文本与期望逐字相同
-   - 证据：
+   - 证据（已完成，2026-12-06，Ultra）：`QUEUED_BUILD_NO_SLOT=1 queued-build swift test --scratch-path /Volumes/DerivedData/Agents.noindex/claude/SwiftPM/MachOSwiftSection-FunctionCatalog --filter AnnotatedDisassemblyTextTests --skip IntegrationTests` → 退出码 0，`Test run with 10 tests in 1 suite passed`（主会话复跑）；实现前 9 条全红（`failed … with 10 issues`）；全目标 `--filter CrossReferenceAnalysisTests` → 退出码 0，`Test run with 158 tests in 39 suites passed after 771.309 seconds`（实现者跑，含源码守卫）。fixture 函数 `_annotatedCaller` 的整段文本逐字相等，实现者另用 `otool -tV -p _annotatedCaller` 核对过指令与 `b.lt` 落在 `+0x34`。另加 `otherAddressesAreCommented` 覆盖注释表其余各行
 6. **无名函数的上下文** —— `CrossReferenceAnalyzer+FunctionContexts.swift`、`UnnamedFunctionContextTests`
    - 依赖：步骤 4
    - 行为：`UnnamedFunctionContextTests.aStaticFunctionWithOneCallerNamesIt`（剥了符号的 C fixture，`-O`、`noinline`）；`.aCallbackNamesTheFunctionTakingItsAddress`；`.aStackBlockInvokeNamesTheFunctionBuildingTheBlock`；`.namedFunctionsAreLeftOut`
@@ -621,3 +626,6 @@ C2. **检查点：`swift-section` 端到端** —— 依赖：步骤 7、8、9
 | 2026-12-06 | `OperandAddress.Role` 加 `.store` | 第 3 步交回后主会话追加：读注解汇编要能看出函数写了哪个全局变量，`adrp` 加 `str` 原来两行都没地址。发布前加，不算破坏性；门面的 `Role` 同步 |
 | 2026-12-06 | 第 3 步的细节 | `FunctionDisassembler.init` 多一个 `slotSectionNames`（默认空），由门面传入语言层的槽节名；`RegisterFile` 没改；分支状态规则从扫描器复制、靠第 4 步对拍守住一致；载入范围比扫描器宽（凡白名单里的载入、基址已知且无 index 都带地址）；`MachODisassembly` 依赖 `ARM64InstructionDecoding` |
 | 2026-12-06 | 第 4 步的细节 | 新增公开错误类型 `CrossReferenceAnalyzer.DisassemblyError`（提案原来只写「抛错」）；`OperandAddress.function` 只对分支、调用、取地址三种角色给出；`isData` 不公开；`unreadableInstructions` 在 fixture 上造不出来，没有测试覆盖。验收命令按「远端依赖加 edit」的构建方式改写 |
+| 2026-12-06 | 第 5 步的细节 | `FunctionDisassembly` 加两个公开字段 `referencedFunctions`、`referencedSwiftTypeKeys`（init 默认空），让纯函数的 `annotatedText` 印得出桩、槽、引用后面的函数名与 Swift 类型名；选择子桩印 `_objc_msgSend$<selector>`；头一行的名字来源不分符号表与导出表 |
+| 2026-12-06 | Swift 显示名带模块名 | 第 5 步交回后主会话追加：用户认可的预览与提案示例都带模块（`Calculator.Engine.reset()`），跨框架时能区分同名类型；`.simplified` 本身不带模块名，加 `.displayModuleNames`、减 `.displayStdlibModule` |
+| 2026-12-06 | 加一步修 cache 里 selector 字符串的符号化 | 第 5 步实现者发现：本机 cache 里 selref 载入被改写成取 selector 字符串的地址，符号化没认出它是字符串，注成「很远的符号加巨大偏移」（Foundation `-[NSOperation start]` 里 `add x1, x8, #0x7d0 ; __ZL14protoPrototype.2+0x62e2280`）；GOT 槽里是数据符号时印成 `slot -> 0x…`。注解汇编的主要用途就是读 cache，这两处直接误导读者，在第 6 步之后插入步骤 6A 修 |

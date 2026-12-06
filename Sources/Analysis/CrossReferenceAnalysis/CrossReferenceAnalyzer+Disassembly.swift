@@ -72,7 +72,57 @@ extension CrossReferenceAnalyzer {
                 references: referencesByInstruction[decodedInstruction.address] ?? []
             )
         }
-        return FunctionDisassembly(function: function, imagePath: imagePaths[function.location.imageIndex], instructions: instructions)
+        return FunctionDisassembly(
+            function: function,
+            imagePath: imagePaths[function.location.imageIndex],
+            instructions: instructions,
+            referencedFunctions: functions(containing: Self.functionLocations(namedBy: instructions)),
+            referencedSwiftTypeKeys: swiftTypeKeys(of: Self.swiftTypeTargets(namedBy: instructions))
+        )
+    }
+
+    /// The targets the instructions' references name, and the targets of
+    /// the stubs and pointer slots their operand addresses lie on.
+    private static func targets(namedBy instructions: [DisassembledInstruction]) -> [CodeReferenceTarget] {
+        instructions.flatMap { instruction in
+            var targets = instruction.references.map(\.target)
+            switch instruction.operandAddress?.symbolication.meaning {
+            case .stub(_, let target)?, .pointerSlot(_, let target)?:
+                targets.append(target)
+            default:
+                break
+            }
+            return targets
+        }
+    }
+
+    private static func functionLocations(namedBy instructions: [DisassembledInstruction]) -> Set<CodeLocation> {
+        Set(targets(namedBy: instructions).compactMap { target in
+            if case .function(let location) = target { location } else { nil }
+        })
+    }
+
+    private static func swiftTypeTargets(namedBy instructions: [DisassembledInstruction]) -> Set<CodeReferenceTarget> {
+        Set(targets(namedBy: instructions).filter { target in
+            switch target {
+            case .swiftType, .swiftTypeName: true
+            default: false
+            }
+        })
+    }
+
+    /// The nominal manglings of the types each Swift type target names.
+    private func swiftTypeKeys(of targets: Set<CodeReferenceTarget>) -> [CodeReferenceTarget: [String]] {
+        var keysByTarget: [CodeReferenceTarget: [String]] = [:]
+        for target in targets {
+            let keys: [String] = switch target {
+            case .swiftType(let descriptor): swiftTypeIdentity(ofDescriptorAt: descriptor).map { [$0.key] } ?? []
+            case .swiftTypeName(let name): swiftTypeKeys(in: name)
+            default: []
+            }
+            if !keys.isEmpty { keysByTarget[target] = keys }
+        }
+        return keysByTarget
     }
 }
 
