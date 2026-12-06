@@ -151,7 +151,7 @@
 | `Tests/CrossReferenceAnalysisTests/DisassemblyScanAgreementTests.swift` | 新增 | 抽样函数：每条引用落在一条解码出的指令上；直接调用的目标两边相同 | 两个解码器的对拍（愿景第 2 条） | 4 |
 | `Tests/CrossReferenceAnalysisTests/AnnotatedDisassemblyTextTests.swift` | 新增 | 文本形状：调用目标换名、本函数内偏移、注释内容、`--mangled-names` | 验收 | 5 |
 | `Tests/CrossReferenceAnalysisTests/UnnamedFunctionContextTests.swift` | 新增 | 剥了符号的 fixture：只有一个调用者的静态函数、被取地址的回调与 block | 验收 | 6 |
-| `MachOKitExtensions:Sources/Analysis/MachOCodeReferences/Symbolication/`、本库 `Sources/Analysis/CrossReferenceAnalysis/CrossReferenceAnalyzer+Symbolication.swift`（视调查结果） | 修改 | cache 改写过的 selector 字符串认成 selector；最近符号不跨节；槽里的数据符号带名字 | 第 5 步发现这三处注释会误导读者；它们也是 `symbolicate` 的基线问题 | 6A |
+| `MachOKitExtensions:Sources/Analysis/MachOCodeReferences/Symbolication/AddressPlace.swift`（`nearestSymbol(toUnslid:inImageAt:)`、新 SPI `symbol(atRuntimeAddress:)`）；本库 `CrossReferenceAnalyzer+Symbolication.swift`、`Symbolication/AddressSymbolication.swift`、`Disassembly/AnnotatedDisassemblyText.swift`、`Documentations/Internal/Modules/CrossReferenceAnalysis.md` | 修改 | 最近符号只取地址所在节里的、地址不在任何节里时不给；libobjc `__OBJC_RO` 里像 selector 的字符串起点报 `.cString`，渲染注 `selector`；槽里的数据符号记成 `.importedSymbol(name:)` | 第 5 步发现这三处注释会误导读者；它们也是 `symbolicate` 的基线问题 | 6A |
 | `Sources/Commands/SwiftSectionKit/CrossReferences/FunctionsRequest.swift` · `FunctionsRequest`、`FunctionsResult` | 新增 | 列函数、过滤、上下文、文本与 JSON | 子命令的逻辑放在请求里（本库约定） | 7 |
 | `Sources/Commands/SwiftSectionKit/CrossReferences/DisassembleRequest.swift` · `DisassembleRequest`、`DisassembleResult`、`FunctionSelector` | 新增 | 按地址或名字找函数，反汇编，文本与 JSON | 同上 | 8 |
 | `Sources/Commands/SwiftSectionKit/CrossReferences/CrossReferenceFormatting.swift` | 修改 | 函数名的显示（demangle）与新 JSON 形状的共用部分 | 复用现有 JSON 约定 | 7、8 |
@@ -568,7 +568,7 @@ for function in analyzer.functions(inImageAt: imageIndex) where function.name ==
    - 依赖：步骤 5
    - 行为：`SymbolicationTests.aSelectorStringACacheLoadWasRewrittenIntoIsASelector`（本机 cache：Foundation `-[NSOperation start]` 里给 `_NSMethodExceptionProem` 传 `_cmd` 的那条 `add x1` 的地址，符号化成 selector 字符串，不再是远处符号加大偏移）；`.aNearestSymbolOutsideTheAddressesSectionIsNotUsed`（最近的符号与地址不在同一个节时，不报 `symbol+offset`）；`.aSlotHoldingADataSymbolNamesIt`（GOT 槽里是 `___stack_chk_guard` 这类数据符号时，槽的目标带上名字）；`AnnotatedDisassemblyTextTests` 对这三种情况的期望
    - 验收：相关套件退出码 0；在本机 cache 上反汇编 `-[NSOperation start]`，`_cmd` 那一行注释是 `selector "start"`、读 `___stack_chk_guard` 槽的一行注释是 `slot -> ___stack_chk_guard`
-   - 证据：
+   - 证据（已完成，2026-12-06，Ultra，主会话复跑）：MachOKitExtensions `--filter 'MachOCodeReferencesTests|MachODisassemblyTests'` → 退出码 0（`28 tests in 10 suites`、`15 tests in 3 suites`）；本库 `--filter 'SymbolicationTests|AnnotatedDisassemblyTextTests|CrossReferenceRequestTests'` → 退出码 0（`25 tests in 3 suites`、`11 tests in 1 suite`）；全目标 `CrossReferenceAnalysisTests` → 退出码 0，`175 tests in 41 suites passed after 796.545 seconds`（实现者跑）。本机 cache 的 `-[NSOperation start]`，进程内与 cache 文件两种读法文本逐字相同：`ldr x8, [x8, #0x7f0] ; slot -> ___stack_chk_guard`、`add x1, x8, #0x7d0 ; selector "start"`、`bl __NSMethodExceptionProem`；`swift-section symbolicate --uses-system-dyld-shared-cache 0x1f4d8e7d0` 给出 `libobjc.A.dylib  __OBJC_RO  C string "start"`（修前是 `__ZL14protoPrototype.2+0x62e2280`）。实现前新测试红（核心层 4 条里 3 条，门面层 5 条里 4 条）
 
 C1. **检查点：门面在三种读法上都能用** —— 依赖：步骤 4、5、6、6A
    - 验收：一个临时可执行脚本（不提交）分别用进程内、归档 cache 文件（`/Volumes/DyldSharedCaches/macOS/27.2`）、独立文件（ControlCenter）各反汇编 20 个函数 → 每个函数里，`refs --callees` 报出的每个调用目标都在注释或替换后的名字里出现（100%）；三种读法对同一 cache 镜像的同一函数，文本逐字相同
@@ -618,6 +618,7 @@ C2. **检查点：`swift-section` 端到端** —— 依赖：步骤 7、8、9
 ## 后续项
 
 - **Capstone 丢掉 PAuth_LR 指令的 label 操作数**（第 1 步对拍发现，2026-12-06）：`arm64e.x1` 切片上的 `autiasppc` / `autibsppc` / `retaasppc` / `retabsppc` 带一个指向配对 `pac…sppc` 指令的负偏移，Capstone 一律印成 `#0`，detail 里的 `imm` 也是 0（例：`0xf3a002bf`，otool 印 `autibsppc #-0x54`）。根因在 capstone fork 的 `arch/AArch64/AArch64Disassembler.c` 的 `DecodePCRelLabel16`：LLVM 原版取反后 `addOperand(createImm(ImmVal))`，移植时连同注释掉的符号化调用一起删了。Finder x1 有 35,177 条、ControlCenter x1 24,450 条、Calculator x1 2,932 条。修好后对拍报告里会冒出「Capstone 印绝对地址、otool 印偏移」的差异，要再加一条规整规则。
+- **`symbolicate` 的 `(imported)` 后缀**（步骤 6A 发现）：cache 里按地址认出的数据符号也印成 `___stack_chk_guard (imported)`，不算错，措辞不太贴切。
 - **swift-capstone 测试里的尾逗号**：swiftlint 对已有测试报 11 条 `trailing_comma`，与该仓库 `AGENTS.md`「优先写尾逗号」的要求相矛盾，没有动。
 
 ## 决策日志
@@ -644,3 +645,4 @@ C2. **检查点：`swift-section` 端到端** —— 依赖：步骤 7、8、9
 | 2026-12-06 | Swift 显示名带模块名 | 第 5 步交回后主会话追加：用户认可的预览与提案示例都带模块（`Calculator.Engine.reset()`），跨框架时能区分同名类型；`.simplified` 本身不带模块名，加 `.displayModuleNames`、减 `.displayStdlibModule` |
 | 2026-12-06 | 加一步修 cache 里 selector 字符串的符号化 | 第 5 步实现者发现：本机 cache 里 selref 载入被改写成取 selector 字符串的地址，符号化没认出它是字符串，注成「很远的符号加巨大偏移」（Foundation `-[NSOperation start]` 里 `add x1, x8, #0x7d0 ; __ZL14protoPrototype.2+0x62e2280`）；GOT 槽里是数据符号时印成 `slot -> 0x…`。注解汇编的主要用途就是读 cache，这两处直接误导读者，在第 6 步之后插入步骤 6A 修 |
 | 2026-12-06 | 第 6 步的细节 | `UnnamedFunctionContext` 改存带名字的 `CodeFunction`（提案原写 `[CodeLocation]`），并提供共用的 `summary(swiftSymbols:)`；`annotatedText` 加可选参数 `context`；计算只留指向无名函数的引用，不建整镜像引用表；DVTFoundation 的测量写成门控测试 `ColdFunctionCallerMeasurementTests`（`CROSS_REFERENCE_COLD_CALLER_INPUT`） |
+| 2026-12-06 | 步骤 6A 的根因与做法 | macOS 27 的 cache 把所有 ObjC 字符串（selector、类名、方法类型、property 属性）收进 libobjc 的 `__OBJC_RO` 段，这个段一个节都没有，核心层只好报另一个段里最近的符号。核心层的最近符号改为不跨节；门面层不给公开的 `AddressSymbolication.Meaning` 加 case（RuntimeViewer 对它穷举 `switch`），只在地址是字符串起点、且长得像 selector（可打印、无空格、最长 1024）时报 `.cString`，其余报 `.data`；「是不是 selector」收在内部的 `liesAmongSelectorStrings`。槽里的数据符号记成 `.importedSymbol(name:)`，与独立文件按名字 bind 的结果一致；`SlotSymbolicationTests` 一条期望随之从 `.unrecognized` 改成 `.importedSymbol` |

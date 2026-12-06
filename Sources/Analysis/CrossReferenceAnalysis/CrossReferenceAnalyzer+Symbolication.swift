@@ -54,7 +54,15 @@ extension CrossReferenceAnalyzer {
         case .string(.constantString(let characters)):
             meaning = .constantString(characters)
         case .data(let nearestSymbol):
-            meaning = nearestSymbol.map { .symbol(name: $0.name, offset: $0.offset) } ?? .data
+            if let nearestSymbol {
+                meaning = .symbol(name: nearestSymbol.name, offset: nearestSymbol.offset)
+            } else if place.sectionName == nil, place.segmentName == AddressSymbolication.sharedCacheObjectiveCStringSegmentName,
+                      let imageIndex = place.imageIndex,
+                      let characters = sharedCacheObjectiveCString(at: address, inImageAt: imageIndex) {
+                meaning = .cString(characters)
+            } else {
+                meaning = .data
+            }
         case .unmapped:
             meaning = .unmapped
         }
@@ -120,6 +128,31 @@ extension CrossReferenceAnalyzer {
         return .data
     }
 
+    /// The string starting at the unslid `address` among the Objective-C
+    /// strings a shared cache keeps in libobjc's `__OBJC_RO`: selectors,
+    /// class names, method types, property attributes. The segment also
+    /// holds the tables that find them, so a string is taken only where one
+    /// starts — after a terminator — and only shaped as those are, printable
+    /// and without a space, as the Objective-C layer reads a selector a
+    /// rewritten load builds.
+    private func sharedCacheObjectiveCString(at address: UInt64, inImageAt imageIndex: Int) -> String? {
+        let image = imageSet.images[imageIndex]
+        let runtimeAddress = image.runtimeAddress(ofUnslid: address)
+        let segmentStart = image.reader.segments64.first { $0.segmentName == AddressSymbolication.sharedCacheObjectiveCStringSegmentName }.map { UInt64($0.layout.vmaddr) }
+        if address != segmentStart {
+            guard isMapped(runtimeAddress: runtimeAddress &- 1, length: 1), memory.load(UInt8.self, at: runtimeAddress &- 1) == 0 else { return nil }
+        }
+        guard let characters = cString(atRuntimeAddress: runtimeAddress),
+              !characters.isEmpty, characters.utf8.count <= Self.maximumSelectorLength,
+              characters.utf8.allSatisfy({ $0 > 0x20 && $0 < 0x7F })
+        else { return nil }
+        return characters
+    }
+
+    /// The longest string read as a selector: the Objective-C layer's bound
+    /// for a selector a rewritten load builds.
+    private static let maximumSelectorLength = 1024
+
     private func instanceVariableOffsetMeaning(at address: UInt64, inImageAt imageIndex: Int) -> AddressSymbolication.Meaning {
         let table = functionTable(ofImageAt: imageIndex)
         let slot = address & ~UInt64(3)
@@ -157,6 +190,7 @@ extension CrossReferenceAnalyzer {
                 // `__TEXT` holds more than code: a protocol or method
                 // descriptor, a constant, a string — no function.
                 if function(containing: location) != nil { return .function(location) }
+                if let symbol = imageSet.symbol(atRuntimeAddress: value) { return .importedSymbol(name: symbol.name) }
                 return .unrecognized(address: location.address)
             }
             if let descriptor = SwiftTypeIndex.descriptorLocation(ofValueMetadataAt: value, in: imageSet, typeIndex: swiftTypeIndex(ofImageAt:)) {
@@ -166,6 +200,9 @@ extension CrossReferenceAnalyzer {
                let classObject = objectiveCClassIndex(ofImageAt: imageIndex).classObject(atRuntimeAddress: value) {
                 return .objectiveCClass(name: classObject.name, location: classObject.location)
             }
+            // A data symbol's address, which the cache builder bound the slot
+            // to: named as a standalone file's slot binding by name is.
+            if let symbol = imageSet.symbol(atRuntimeAddress: value) { return .importedSymbol(name: symbol.name) }
             return .unrecognized(address: imageSet.imageIndex(containingDataAddress: value).map { imageSet.images[$0].unslidAddress(ofRuntime: value) } ?? UInt64(value))
         case nil:
             return .unrecognized(address: 0)

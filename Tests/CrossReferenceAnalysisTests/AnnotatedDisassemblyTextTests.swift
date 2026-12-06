@@ -38,12 +38,13 @@ struct AnnotatedDisassemblyTextTests {
         _ role: OperandAddress.Role,
         _ meaning: AddressSymbolication.Meaning,
         function: CodeFunction? = nil,
+        segmentName: String = "__TEXT",
         sectionName: String? = nil
     ) -> OperandAddress {
         OperandAddress(
             address: address,
             role: role,
-            symbolication: AddressSymbolication(address: address, imagePath: imagePath, segmentName: "__TEXT", sectionName: sectionName, meaning: meaning),
+            symbolication: AddressSymbolication(address: address, imagePath: imagePath, segmentName: segmentName, sectionName: sectionName, meaning: meaning),
             function: function
         )
     }
@@ -432,5 +433,43 @@ struct AnnotatedDisassemblyTextTests {
         \(address(0x54))  ret
 
         """)
+    }
+
+    /// What a shared cache rewrote or resolved: the string an `add` builds in
+    /// libobjc's `__OBJC_RO`, where the cache keeps every selector, is the
+    /// selector the rewritten load read; a C string elsewhere stays a
+    /// string; a GOT slot holding a data symbol's address names the symbol
+    /// (step 6A).
+    @Test func whatACacheRewroteOrResolvedIsCommentedByName() {
+        let function = Self.function(at: 0x1000, size: 12, name: .symbol("_function"))
+        let disassembly = FunctionDisassembly(function: function, imagePath: Self.imagePath, instructions: [
+            Self.instruction(0x1000, "add", "x1, x8, #0x7d0", operandAddress: Self.operandAddress(0x1F4D_8E7D0, .materialized, .cString("start"), segmentName: "__OBJC_RO")),
+            Self.instruction(0x1004, "add", "x0, x0, #0x10", operandAddress: Self.operandAddress(0x5010, .materialized, .cString("start"), sectionName: "__cstring")),
+            Self.instruction(0x1008, "ldr", "x8, [x8, #0x7f0]", operandAddress: Self.operandAddress(0x1E01_CC7F0, .load, .pointerSlot(.globalOffsetTable, target: .importedSymbol(name: "___stack_chk_guard")))),
+        ])
+        #expect(disassembly.annotatedText() == """
+        _function  Foundation  0x1000  12 bytes  (symbol)
+        0x1000  add   x1, x8, #0x7d0            ; selector "start"
+        0x1004  add   x0, x0, #0x10             ; "start"
+        0x1008  ldr   x8, [x8, #0x7f0]          ; slot -> ___stack_chk_guard
+
+        """)
+    }
+
+    /// The same, read from this Mac's shared cache: Foundation's
+    /// `-[NSOperation start]` hands its `_cmd` to `_NSMethodExceptionProem`
+    /// and checks its stack guard, in the process and from the cache file.
+    @Test(.enabled(if: SharedAnalyzer.analyzer != nil, "needs an arm64 process with a dyld shared cache"))
+    func aCacheMethodNamesItsSelectorAndItsStackGuard() throws {
+        for analyzer in [SharedAnalyzer.analyzer, RunningCacheFileAnalyzer.analyzer].compactMap({ $0 }) {
+            let disassembly = try SymbolicationTests.operationStart(in: analyzer)
+            let selectorAddress = try SymbolicationTests.selectorArgumentAddress(in: disassembly)
+            let lines = disassembly.annotatedText().split(separator: "\n").map(String.init)
+            let selectorInstruction = try #require(disassembly.instructions.first { $0.operandAddress?.address == selectorAddress })
+            let selectorLine = try #require(lines.first { $0.hasPrefix("0x" + String(selectorInstruction.address, radix: 16) + " ") })
+            #expect(selectorLine.hasSuffix("; selector \"start\""), "\(selectorLine)")
+            #expect(lines.contains { $0.hasPrefix("0x") && $0.contains(" ldr ") && $0.hasSuffix("; slot -> ___stack_chk_guard") }, "\(lines.prefix(16).joined(separator: "\n"))")
+            #expect(!lines.contains { $0.contains("protoPrototype") })
+        }
     }
 }

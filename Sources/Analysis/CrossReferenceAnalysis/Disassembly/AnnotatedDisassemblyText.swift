@@ -286,7 +286,7 @@ private final class AnnotatedDisassemblyRenderer {
                 comment = self.comment(for: target, slotKind: kind)
             }
         case .cString(let characters):
-            comment = operandAddress.symbolication.sectionName == "__objc_methname" ? "selector " + Self.quoted(characters) : Self.quoted(characters)
+            comment = operandAddress.symbolication.liesAmongSelectorStrings ? "selector " + Self.quoted(characters) : Self.quoted(characters)
         case .constantString(let characters):
             comment = "@" + Self.quoted(characters)
         case .symbol(let name, let offset):

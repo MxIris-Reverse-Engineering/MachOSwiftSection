@@ -47,7 +47,9 @@ struct SlotSymbolicationTests {
     /// `__TEXT` holds more than code — a protocol or method descriptor, a
     /// constant — and a slot holding the address of any of it was said to
     /// lead to a function. Here a constant one library exports, which the
-    /// other reads through its GOT.
+    /// other reads through its GOT: the slot names the constant's symbol, as
+    /// a slot of any data symbol does (step 6A of
+    /// `function-catalog-and-annotated-disassembly`).
     @Test func aSlotHoldingDataInTextLeadsToNoFunction() throws {
         let provider = try FixtureCompiler.shared.dynamicLibrary(
             named: "SlotSymbolicationProvider",
@@ -67,9 +69,9 @@ struct SlotSymbolicationTests {
         )
         let (analyzer, imageIndex) = try Self.analyzer(afterLoading: reader)
         let constant = try Self.runtimeAddress(ofSymbolNamed: "slotProvidedConstant")
-        let constantLocation = try #require(analyzer.location(ofRuntimeAddress: constant), "the constant lies in no image's __TEXT")
+        try #require(analyzer.location(ofRuntimeAddress: constant) != nil, "the constant lies in no image's __TEXT")
         let slot = try #require(Self.globalOffsetTableSlot(holding: constant, inImageAt: imageIndex, of: analyzer), "no GOT slot holds the constant")
-        #expect(analyzer.symbolication(of: slot, inImageAt: imageIndex).meaning == .pointerSlot(.globalOffsetTable, target: .unrecognized(address: constantLocation.address)))
+        #expect(analyzer.symbolication(of: slot, inImageAt: imageIndex).meaning == .pointerSlot(.globalOffsetTable, target: .importedSymbol(name: "_slotProvidedConstant")))
     }
 
     /// A struct's metadata is the type, as the scan reads it.
