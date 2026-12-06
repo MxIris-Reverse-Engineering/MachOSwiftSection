@@ -53,7 +53,7 @@ private discriminator 是编译器给 private / fileprivate 声明的名字加�
   - 名字读完放掉索引器；
   - 整镜像批量求只搜一次，之后每个都是查表；provider 答的就是搜到的，还原不出的答 `nil`、不再搜。
 - 注释的写法与该标哪些：`Tests/SwiftDeclarationRenderingTests/PrivateDeclarationSourceFileCommentsTests.swift`（模块名不同、合成文件、还原不出、没有名字的私有声明、一个名字两个 discriminator、外层已有的不标）。
-- 两条输出端到端：`Tests/SwiftSectionKitTests/PrivateDeclarationSourceFileRequestTests.swift`，SymbolTestsCore 上两个同名 `PrivateDoppelganger`（第二个文件 `PrivateDoppelgangersSecondFile.swift` 拼不出，正好测还原不出的写法），加 `LocalTypeFixture` 里公开类型 `Holder` 的私有方法 `hiddenValues()`。
+- 两条输出端到端：`Tests/SwiftSectionKitTests/PrivateDeclarationSourceFileRequestTests.swift`，SwiftFixture 上两个同名 `PrivateDoppelganger`（第二个文件 `PrivateDoppelgangersSecondFile.swift` 拼不出，正好测还原不出的写法），加 `LocalTypeFixture` 里公开类型 `Holder` 的私有方法 `hiddenValues()`。
 - `Tests/SwiftPrivateDiscriminatorsTests/PrivateDiscriminatorSourceFileSystemImageTests.swift`，读运行中系统的 dyld shared cache，不进 CI，因为它的 discriminator 是 macOS 27.2 上取的：
   - Foundation 的 `__JSONEncoder` → `JSONEncoder.swift`；
   - SwiftUICore 的 `EnabledKey` → SwiftUICore 的 `Enabled.swift`，钉住模块名取镜像文件名。

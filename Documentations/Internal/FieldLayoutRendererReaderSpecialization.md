@@ -122,7 +122,7 @@ configuration/isGeneric/staticAggregateFieldLayout，不含 `Self`）传递 rend
   Type Layout / Enum Layout 注释如期渲染。**不在该 target 内重做进程内 metadata 物化**（对部分类型会触发
   不可捕获的 trap，且已被 `StaticLayoutVsRuntimeTests` 覆盖）。
 - 端到端：`swift-section interface --emit-offset-comments <file>` 现对离线文件产出 200 条 `// Field offset:`
-  （此前为零）；`SymbolTestsCoreInterfaceSnapshotTests` 快照纯新增 431 行 offset/type-layout 注释（已重录）。
+  （此前为零）；`SwiftFixtureInterfaceSnapshotTests` 快照纯新增 431 行 offset/type-layout 注释（已重录）。
 - 回归全绿：SwiftLayoutTests 37、SwiftPrintingTests 18、SwiftDumpTests 65、SwiftInterfaceTests 52、
   新增 4、CoverageInvariant 1。
 

@@ -80,7 +80,7 @@ dlopen 目标镜像 → 对每个 type descriptor 走 dump 路径（全注释开
 interface 路径（plain），两个 checkout 各构建一份（`.package(path:)` 指向对应
 worktree），同一二进制跑两遍 diff。
 
-语料：SymbolTestsCore fixture（366 类型；旧提交在 noncopyable/~Copyable 元数据上有
+语料：SwiftFixture fixture（366 类型；旧提交在 noncopyable/~Copyable 元数据上有
 当时未修的 SIGSEGV，`--skip` 跳过 3 类）+ 专门构造的 `EdgeCaseFixture.dylib`
 （Void payload、spare-bits/tagged 多 payload、indirect、引用存储等 13 类型）。
 

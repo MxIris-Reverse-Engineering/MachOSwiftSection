@@ -1,6 +1,6 @@
 # 系统框架渲染 A/B 验证（大重构必跑）
 
-对 demangling / 打印 / 索引 / reader 栈做**任何大重构**后，都必须用真实系统框架跑一遍本流程：同一批输入、两个检出（基线 + 重构分支）、release CLI，逐字节比对 dump 与 interface 输出。fixture（SymbolTestsCore）覆盖的是构造出来的形态，真实 OS 框架才覆盖规模（10 万行级输出）、历史 metadata 格式（iOS 15 时代）与三种 reader 路径的全量组合。
+对 demangling / 打印 / 索引 / reader 栈做**任何大重构**后，都必须用真实系统框架跑一遍本流程：同一批输入、两个检出（基线 + 重构分支）、release CLI，逐字节比对 dump 与 interface 输出。fixture（SwiftFixture）覆盖的是构造出来的形态，真实 OS 框架才覆盖规模（10 万行级输出）、历史 metadata 格式（iOS 15 时代）与三种 reader 路径的全量组合。
 
 **入口脚本**：[`Scripts/run-rendering-ab-verification.py`](../../Scripts/run-rendering-ab-verification.py)
 
@@ -80,7 +80,7 @@ interface 默认折叠 `@Observable` 展开之后（提案 [0093-observable-macr
 
 ## 基线运行记录（2026-08-03，main ↔ feature/node-store-migration）
 
-- 附带 smoke：fixture（SymbolTestsCore）dump 6031 行、interface 3636 行，双侧一致（interface 仅时间戳日志行差异，归一化后一致）。
+- 附带 smoke：fixture（SwiftFixture）dump 6031 行、interface 3636 行，双侧一致（interface 仅时间戳日志行差异，归一化后一致）。
 - DyldCache：macOS 26.5.2_25F84 + 15.5_24F74 × 6 框架 × dump+interface，**24 对全部逐字节一致**（最大 SwiftUI dump 109,387 行）。
 - MachOFile：iOS 15.5（3 框架）/ 18.5 / 26.5（各 6 框架）模拟器 × dump+interface，**30 对全部逐字节一致**。
 - MachOImage：当前系统（macOS 26.5，arm64e cache），六框架 in-process + 当前 cache 文件双路，全选项（除 `expandedFieldOffsets`），**24 对全部逐字节一致**（最大 interface-SwiftUI-file 7.2 MB；harness 单侧耗时 ~14–16 分钟）。

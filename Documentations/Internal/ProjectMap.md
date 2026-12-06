@@ -13,8 +13,8 @@
 |---|---|---|
 | 21 个库 product | `Package.swift:1344` | 每层一个，下游按需挑；`SwiftSectionKit` 是「CLI 能做的全部事情」那一个 |
 | `swift-section` | `Sources/Executables/swift-section/SwiftSectionCommand.swift:3` | CLI 包装层：只做 flag 映射、错误措辞、输出流路由和退出码，逻辑都在 `SwiftSectionKit` 的 request 里 |
-| `SymbolTestsFixtureBuild`、`ABIRecordWalker` | `Sources/TestSupport/SwiftSectionFixtureSupport/SymbolTestsFixtureBuild.swift`、`Sources/TestSupport/SwiftSectionFixtureSupport/ABIRecordWalk/ABIRecordWalker.swift` | 测试时现编 SymbolTests fixture；把 fixture 的全部 ABI 记录写成快照（`SNAPSHOT_TESTING_RECORD=all` 重录） |
-| SymbolTests fixture | `Tests/Projects/SymbolTests/{SymbolTestsHelper,SymbolTestsCore}/`、`SymbolTestsFixtureBuild` | 测试时用 `swiftc` 现编、按源码与编译器缓存在 `Tests/Projects/SymbolTests/.build/`；最近一次产物链接在 `.build/latest/` |
+| `SwiftFixtureBuild`、`ABIRecordWalker` | `Sources/TestSupport/SwiftSectionFixtureSupport/SwiftFixtureBuild.swift`、`Sources/TestSupport/SwiftSectionFixtureSupport/ABIRecordWalk/ABIRecordWalker.swift` | 测试时现编 SwiftFixture fixture；把 fixture 的全部 ABI 记录写成快照（`SNAPSHOT_TESTING_RECORD=all` 重录） |
+| SwiftFixture fixture | `Tests/Projects/SwiftFixture/{SwiftFixtureDependency,SwiftFixture}/`、`SwiftFixtureBuild` | 测试时用 `swiftc` 现编、按源码与编译器缓存在 `Tests/Projects/SwiftFixture/.build/`；最近一次产物链接在 `.build/latest/` |
 | agent 插件 | `AgentPlugins/swift-section/` | 装进 Claude Code 和 Codex，教 agent 用这个 CLI |
 | `swift-section-mcp` | `MCP/Sources/swift-section-mcp/` | 独立子包；2026-06-10 之后没动过，现在还能不能编过未核对 |
 
