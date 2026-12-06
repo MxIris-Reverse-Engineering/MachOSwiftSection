@@ -624,6 +624,7 @@ C2. **检查点：`swift-section` 端到端** —— 依赖：步骤 7、8、9
 - **`__text` 里的数据被当成函数**（第 8 步发现）：本机 cache 的 Foundation 里 `0x180bcf260`（`functions` 报 `address taken in ___NSMapTableCallback`）解出来全是 `udf`，是放在 `__text` 里的数据表；cache 镜像的 `LC_DATA_IN_CODE` 是空的，函数表把它当成了起点。识别要看控制流，留给第 4 阶段。
 - **按 Swift 显示名查找要把镜像里的 Swift 名全 demangle 一遍**（第 8 步发现）：Foundation 在 debug 构建下约 5 秒，ObjC 名约 1 秒；要不要做预筛以后再定。
 - **`--mangled-names` 下有一处接收者没认出**（第 8 步发现）：`-[NSOperation start]` 里一行注释是 `-[? setTotalUnitCount:]`，是已有的接收者推断行为。
+- **基线上的同类问题**（自审第 1 轮横向排查发现，本分支没修）：本库 `ReferencesRequest` 的负数 `limit` 也会让 `prefix` 触发前置条件崩溃；RuntimeViewer 的 `CrossReferenceQuery.symbolicate` 建出的函数表从不计入释放预算、MCP 的 `callers` / `callees` / `typeReferences` 不校验 `limit`、CLI 的 `crossReferenceImagePath` 收到空 `--image` 会取第一个已加载镜像。
 - **swift-capstone 测试里的尾逗号**：swiftlint 对已有测试报 11 条 `trailing_comma`，与该仓库 `AGENTS.md`「优先写尾逗号」的要求相矛盾，没有动。
 
 ## 决策日志
@@ -659,3 +660,4 @@ C2. **检查点：`swift-section` 端到端** —— 依赖：步骤 7、8、9
 | 2026-12-06 | 修正错误提示里的 flag 名 | 第 9 步发现：`disassemble` 遇到几个文件同一地址都有函数时，提示用 `--function-image`，那是 `refs` 才有的 flag。横向排查又找到 `imageNotFound` 对所有交叉引用子命令都提 `--function-image`（`symbolicate` 在本分支之前就有这个问题）。`CommandLineErrorTranslation.translated` 加可选参数 `functionImageOption`，只有 `refs` 传它；先写的两条测试修前红、修后绿 |
 | 2026-12-07 | RuntimeViewer 在沙盒里编 | 沙盒 `/Volumes/DerivedData/Agents.noindex/claude/Sandboxes/FunctionCatalog/` 放本库与 MachOKitExtensions 功能分支的 `git archive` 导出（真实目录、名字与包名相同）、从功能 worktree 同步来的 RuntimeViewer，以及 `swift-helper-service` / `swift-injection-peer` 的链接，带 `USING_LOCAL_DEPENDENCIES=1` 编；改动只写在功能 worktree 里 |
 | 2026-12-07 | 第 10 步的细节 | 引擎命令 `RuntimeEngine.functions(inImageAt:options:)`、`disassembly(of:inImageAt:)`，由镜像的所有者回答；行模型 `RuntimeFunctionRow`（扁平、地址是十六进制字符串），`RuntimeFunctionDisassembly` 只有 `{function, text}`、不带逐条指令；名字一律用门面的拼写，C 符号保留前导下划线（与 RuntimeViewer 现有 callers / callees 去掉下划线的写法不同，指南与 skill 写明）；CLI 照 RuntimeViewer 自己的风格用 `--image`、`--address`、`--name`，一次一个函数，不加 `--mangled-names`；`--name` 只取一个值，用 ArgumentParser 单值选项的 `.unconditional`（本库的 `--name` 可重复，用数组选项的 `.unconditionalSingleValue`，两者各对各的）；线协议升到 4；上下文与反汇编放在会话的扫描队列上跑；插件版本 1.4.2 → 1.5.0 |
+| 2026-12-07 | 自审第 1 轮 | 三个审查者并行（本库；MachOKitExtensions 与 swift-capstone；RuntimeViewer），一般级 3 条、建议级 13 条，全部修复并配回归测试：对拍补上经寄存器算出的地址（原来名不副实）、起点低于 `__text` 的函数能反汇编、独立文件不再跨文件查落点、无名函数不算自己的调用者、手工构造的模型不再溢出、非正的 `limit` 报用法错误、反汇编把引用到的镜像计入函数表预算、空 `--image` 报错、对拍报告不可比较与 Capstone 判非法的计数、缺样本时跳过，以及几处文档。基线上的同类问题记进后续项 |
