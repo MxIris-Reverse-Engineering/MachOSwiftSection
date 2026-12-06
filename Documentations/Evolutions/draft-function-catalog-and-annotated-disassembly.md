@@ -272,6 +272,8 @@ public struct OperandAddress: Sendable {
         case materialized
         /// A load from an address `adrp` built: the slot or variable read.
         case load
+        /// A store to an address `adrp` built: the variable written.
+        case store
         /// `ldr` (literal).
         case literalLoad
     }
@@ -283,7 +285,9 @@ public struct OperandAddress: Sendable {
 
 @_spi(Internals)
 public struct FunctionDisassembler {
-    public init(images: CodeImageSet)
+    /// `slotSectionNames` is handed to `CodeImageSet.place(ofUnslid:inImageAt:slotSectionNames:)`:
+    /// the language layers' slot sections (`__objc_classrefs`, …) the core does not name.
+    public init(images: CodeImageSet, slotSectionNames: Set<String> = [])
 
     /// The instructions of the function that starts at `start`, through the
     /// table's end of that function.
@@ -298,7 +302,9 @@ public struct FunctionDisassembler {
 - **数据**：`table.isInDataInCode(_:)` 为真的字直接印 `.long 0x…`（`DecodedInstruction.dataMnemonic`，操作数是八位小写十六进制，与 `otool` 一致），不交给 Capstone；Capstone 认不出的字（`isIllegal` 或被 `skipData` 跳过）也印 `.long`，`isData = true`——`otool` 会把 `isIllegal` 的字印成指令，这一点与它不同。data-in-code 范围之外的连续字一次解完；Capstone 中途停下时，剩下的字补成 `.long`。cache 镜像的 `LC_DATA_IN_CODE` 是空的，这一点照旧（`Documentations/Internal/Modules/CrossReferenceAnalysis.md:119`）。
 - **失败**：`FunctionDisassemblyError`（`@_spi(Internals)`）有三种：起点不是函数起点（`noFunctionStart`）、读不到函数的字（`unreadableInstructions`）、Capstone 构造失败（`decoderUnavailable`，Capstone 的错误只转成文字，不把它的类型露在接口上）。
 - **`Sendable`，不是 `Hashable`**：`DecodedInstruction` 与 `OperandAddress` 带着 `AddressPlace`，后者含元组，做不成 `Hashable`。
-- **地址操作数的规则**与 `ReferenceScanner` 一致：`adrp` 只记页、不出 `OperandAddress`；`add xD, xN, #imm` 在 `xN` 是已知页时补全为 `.materialized`；`ldr` / `ldrsw` / `ldp` 的基址是已知地址时出 `.load`（地址是基址加位移）；字面量 `ldr` 出 `.literalLoad`；`adr` 直接 `.materialized`；分支与调用取 Capstone 算好的目标。`bl` 之后按 `RegisterFile.clobberCallerSavedRegisters` 作废，向前分支的快照与汇合规则沿用 `RegisterFile`。**`adrp` 那一行不带地址操作数**，补全它的那一行才带，与扫描器把引用记在 `add` 上一致。
+- **地址操作数的规则**与 `ReferenceScanner` 一致：`adrp` 只记页、不出 `OperandAddress`；`add xD, xN, #imm` 在 `xN` 是已知页时补全为 `.materialized`；载入（`ldr*` / `ldur*` / `ldp` / `ldpsw` / `ldnp` / `ldraa` / `ldrab` 与 acquire、exclusive 系列）的基址是已知地址、没有 index 时出 `.load`，写入（`str*` / `stur*` / `stp` / `stnp` / `stlr*` / `stlur*` 与 exclusive 系列）同样出 `.store`——地址是基址加位移，post-index 用基址本身，SVE 排除，既读又写的原子指令（`ldadd`、`swp`、`cas`）两者都不算；没有 base 的 `mem` 操作数（字面量 `ldr`）出 `.literalLoad`；`adr` 直接 `.materialized`；分支与调用取 Capstone 算好的目标。`bl` 之后按 `RegisterFile.clobberCallerSavedRegisters` 作废，向前分支的快照与汇合规则沿用 `RegisterFile`。**`adrp` 那一行不带地址操作数**，补全它的那一行才带，与扫描器把引用记在 `add` 上一致。
+- **落点**：先在本镜像里查（`inImageAt:` 本镜像），是 `.unmapped` 再在全集里查——独立文件各有各的地址空间，cache 镜像要能落到别的镜像和镜像之间的 trampoline；同一次调用内按地址缓存。
+- **分支状态的规则是从扫描器复制来的**：向前分支的快照与汇合、循环头、无条件转移之后作废，在 `ReferenceScanner` 里是 `private` 的。`OperandAddressTracking` 照原样复制一份（注释注明出处），没有动扫描器的热路径；两份的一致由第 4 步的 `DisassemblyScanAgreementTests` 守住，改扫描器的这几条规则时要同步改它。
 - **为什么不复用扫描器的回调**：扫描器在热路径上，只认少数指令、会提前丢掉没人认领的地址（`ReferenceScanner.swift:383-394`）；反汇编每条指令都要一个结果，而且一次只解一个函数，单独走一遍更简单，也不拖慢整 cache 扫描。两边规则一致由步骤 4 的对拍守住。
 
 ### 本库：门面的公开面
@@ -328,6 +334,7 @@ public struct OperandAddress: Sendable {
         case callTarget
         case materialized
         case load
+        case store
         case literalLoad
     }
 
@@ -434,6 +441,7 @@ for function in analyzer.functions(inImageAt: imageIndex) where function.name ==
 | `.function`（取地址） | `&-[NSOperation start]` |
 | `.pointerSlot(kind, target:)` | `slot -> 目标` |
 | `.symbol(name:offset:)` | `_kCFAllocatorDefault+0x8` |
+| `.store` 角色的地址 | `store _gCounter+0x8`（写入的目标，符号化规则同上） |
 | `.indirect(evidence)` | `indirect: <证据>` |
 
 **JSON**（`--json`）：`{"function": {...}, "instructions": [{"address", "word", "mnemonic", "operands", "text", "operandAddress": {"address", "role", "meaning"}, "references": [...]}]}`，地址一律十六进制字符串、键排序，`references` 的形状与 `refs --json` 相同。字段名定下即是契约（0097 的约定）。
@@ -504,7 +512,7 @@ for function in analyzer.functions(inImageAt: imageIndex) where function.name ==
 ## API 演进与废弃策略
 
 - 没有被替代的旧 API。
-- 发布前要想清楚的不可逆项：`OperandAddress.Role` 与 `SwiftSymbolSpelling` 是公开 enum，加 case 会破坏下游的穷举 `switch`。`Role` 列全了反汇编里会算出地址的全部形态，`SwiftSymbolSpelling` 只有两种拼写，判断为封闭集合；将来若要加，按破坏性变更处理。
+- 发布前要想清楚的不可逆项：`OperandAddress.Role` 与 `SwiftSymbolSpelling` 是公开 enum，加 case 会破坏下游的穷举 `switch`。`Role` 列全了反汇编里会算出地址的全部形态（第 3 步补上了写入 `.store`），`SwiftSymbolSpelling` 只有两种拼写，判断为封闭集合；将来若要加，按破坏性变更处理。
 - JSON 字段名是契约，定下后改名按破坏性变更处理（与 0097 相同）。
 - 版本号：本库新增功能，随下一个 minor 发布；MachOKitExtensions 升 minor（3.5.0）；swift-capstone 只加测试时不发版，修了 capstone fork 时按它的版本规则发补丁。
 
@@ -524,7 +532,7 @@ for function in analyzer.functions(inImageAt: imageIndex) where function.name ==
    - 依赖：步骤 2
    - 行为：`OperandAddressTrackingTests.adrpCompletedByAddIsMaterialized`；`.adrpCompletedByLoadIsALoadFromTheSlot`；`.literalLoadsCarryTheirAddress`；`.callsAndBranchesCarryCapstonesTarget`；`.callsClobberCallerSavedRegisters`；`.everyAddressHasAPlace`（函数、桩及去向、槽、字符串、数据）
    - 验收：同上命令退出码 0；本机 cache 门控用例：在 `CoreFoundation` 里抽 100 个函数，每条 `bl` 的地址操作数都有 `place`，且不是 `.unmapped`
-   - 证据：
+   - 证据（已完成，2026-12-06，Ultra，主会话复跑）：`queued-build swift test --scratch-path /Volumes/DerivedData/Agents.noindex/claude/SwiftPM/MachOKitExtensions-FunctionCatalog --filter MachODisassemblyTests` → 退出码 0，`Test run with 15 tests in 3 suites passed`（含本机 cache 门控的 `OperandAddressCacheTests.everyCallInASampleOfCoreFoundationLandsSomewhereMapped`：从函数表起每隔 count/100 个取一个，每条 `bl` 都是 `.callTarget`、落点都不是 `.unmapped`）；`--filter MachOCodeReferencesTests` → 退出码 0，`Test run with 24 tests in 9 suites passed`。实现前 9 条新测试全红（`failed … with 16 issues`）；追加的 `.store` 实现前 `storesThroughAKnownAddressCarryIt` 单独红。另加 `aMergePointKeepsOnlyWhatEveryPathAgreesOn`、`aLanguageLayersSlotSectionsReadAsSlots`、`storesThroughAKnownAddressCarryIt`
 4. **门面 `disassembly(of:)`** —— 本库 `Package.swift`、`FunctionDisassembly.swift`、`CrossReferenceAnalyzer+Disassembly.swift`、`DisassemblyTests`、`DisassemblyScanAgreementTests`
    - 依赖：步骤 3
    - 行为：`DisassemblyTests.referencesAreAttachedToTheirInstructions`；`.targetFunctionsAreNamedFromFourSources`；`.unmappedFunctionThrows`；`DisassemblyScanAgreementTests.everyReferenceLiesOnADecodedInstruction`；`.directCallTargetsAgreeWithTheScan`
@@ -608,3 +616,5 @@ C2. **检查点：`swift-section` 端到端** —— 依赖：步骤 7、8、9
 | 2026-12-06 | 对拍样本加 `/usr/lib/dyld`，用 `otool -tVj` 与 `nm` | 提案列的七个切片里一条字面量 load 都没有；这版 otool 的 `-tv` 与 `-tV` 输出逐字节相同，都把有符号的分支目标印成名字，所以用 `nm --defined-only` 把名字查回地址再比 |
 | 2026-12-06 | Capstone 丢 PAuth_LR label 操作数的问题不在本提案修 | 它不在第 1 步规定比较的三类地址里，只影响 x1 切片上四种指令的文本；修要动 capstone fork 并连带 capstone → swift-capstone 的发版链。登记为后续项 |
 | 2026-12-06 | 第 2 步的细节 | `DecodedInstruction` / `OperandAddress` 只遵循 `Sendable`（`AddressPlace` 含元组）；新增 `FunctionDisassemblyError`；`.long` 的操作数写八位小写十六进制；`isIllegal` 的字照提案印 `.long`，与 `otool` 不同；Capstone 7.0.0 没有「是否开 details」的开关，沿用默认。造 data-in-code 的汇编 fixture 必须写 `.subsections_via_symbols`，否则 ld-prime 写出的 `LC_DATA_IN_CODE` 是空的 |
+| 2026-12-06 | `OperandAddress.Role` 加 `.store` | 第 3 步交回后主会话追加：读注解汇编要能看出函数写了哪个全局变量，`adrp` 加 `str` 原来两行都没地址。发布前加，不算破坏性；门面的 `Role` 同步 |
+| 2026-12-06 | 第 3 步的细节 | `FunctionDisassembler.init` 多一个 `slotSectionNames`（默认空），由门面传入语言层的槽节名；`RegisterFile` 没改；分支状态规则从扫描器复制、靠第 4 步对拍守住一致；载入范围比扫描器宽（凡白名单里的载入、基址已知且无 index 都带地址）；`MachODisassembly` 依赖 `ARM64InstructionDecoding` |
