@@ -234,17 +234,7 @@ public struct ReferencesRequest: Sendable, Equatable {
             "input": .object(inputMembers),
             "scannedImageCount": .integer(result.scannedImageCount),
             "isTruncated": .bool(result.isTruncated),
-            "references": .array(result.rows.map { row in
-                .object([
-                    "image": .string(row.imagePath),
-                    "function": .object(["address": .address(row.reference.function.address), "name": .optionalString(row.functionName)]),
-                    "site": .address(row.reference.instructionAddress),
-                    "kind": .string(CrossReferenceFormatting.name(of: row.reference.kind)),
-                    "route": .string(CrossReferenceFormatting.name(of: row.reference.route)),
-                    "target": naming.json(row.reference.target),
-                    "isRuntimeHelperCall": .bool(row.reference.isRuntimeHelperCall),
-                ])
-            }),
+            "references": .array(result.rows.map { row in naming.json(of: row.reference, functionName: row.functionName) }),
         ])
     }
 }
@@ -292,7 +282,7 @@ private struct ResolvedQuery {
     init(subject: CrossReferenceSubject, direction: CrossReferenceDirection, input: CrossReferenceInput, scope: [Int], analyzer: CrossReferenceAnalyzer) throws {
         if direction == .callees {
             guard case .function(let address, let imageName) = subject else { throw CrossReferenceRequestError.calleesRequireFunction }
-            let function = try Self.function(at: address, imageName: imageName, input: input, analyzer: analyzer)
+            let function = try analyzer.function(holding: address, inImagesNamed: imageName.map { [$0] } ?? [], input: input)
             search = .callees(function)
             jsonDescription = ["function": Self.functionJSON(function, analyzer: analyzer), "direction": .string("callees")]
             return
@@ -337,7 +327,7 @@ private struct ResolvedQuery {
         case .objectiveCClass(let name):
             self = try Self.objectiveCClass(name, scope: scope, analyzer: analyzer)
         case .function(let address, let imageName):
-            let function = try Self.function(at: address, imageName: imageName, input: input, analyzer: analyzer)
+            let function = try analyzer.function(holding: address, inImagesNamed: imageName.map { [$0] } ?? [], input: input)
             let names = Self.symbolNames(of: function, adding: nil)
             var keys: Set<CodeReferenceTable.Key> = [.function(function.location)]
             keys.formUnion(names.map { .importedSymbol($0) })
@@ -464,32 +454,6 @@ private struct ResolvedQuery {
             acceptsReference: { _ in true },
             jsonDescription: ["instanceVariable": .object(["class": .string(className), "name": .string(name)])]
         )
-    }
-
-    /// The function holding `address`. A shared cache's images share one
-    /// address space; a set of files each have their own, so every file
-    /// holding a function there is a candidate, and two are ambiguous.
-    private static func function(at address: UInt64, imageName: String?, input: CrossReferenceInput, analyzer: CrossReferenceAnalyzer) throws -> CodeFunction {
-        let imageIndices: [Int?]
-        if let imageName {
-            imageIndices = try analyzer.imageIndices(named: [imageName])
-        } else if case .files = input {
-            imageIndices = Array(0 ..< analyzer.imageCount)
-        } else {
-            imageIndices = [nil]
-        }
-        var functions: [CodeFunction] = []
-        for imageIndex in imageIndices {
-            guard case .function(let start, _, _) = analyzer.symbolication(of: address, inImageAt: imageIndex).meaning,
-                  let function = analyzer.function(containing: start)
-            else { continue }
-            functions.append(function)
-        }
-        guard let function = functions.first else { throw CrossReferenceRequestError.noFunction(address: address) }
-        guard functions.count == 1 else {
-            throw CrossReferenceRequestError.ambiguousFunction(address: address, imagePaths: functions.map { analyzer.imagePaths[$0.location.imageIndex] })
-        }
-        return function
     }
 
     private static func functionJSON(_ function: CodeFunction, analyzer: CrossReferenceAnalyzer) -> CrossReferenceJSONValue {

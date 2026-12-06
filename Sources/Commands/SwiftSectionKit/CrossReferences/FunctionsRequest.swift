@@ -124,17 +124,6 @@ public struct FunctionsRequest: Sendable, Equatable {
 
     // MARK: - Output
 
-    /// What the name column says a name came from. The function model does
-    /// not tell the symbol table from the export trie: both are `symbol`.
-    static func nameSource(of name: CodeFunction.Name?) -> String? {
-        switch name {
-        case .symbol: "symbol"
-        case .objectiveCMethod: "objc"
-        case .swiftMetadata: "swift"
-        case nil: nil
-        }
-    }
-
     /// The columns of the text rows: the address, the image's file name
     /// when several images are listed, the size, where the name came from,
     /// and the display name — or, for a function nothing names, its context
@@ -162,7 +151,7 @@ public struct FunctionsRequest: Sendable, Equatable {
             }
             let size = String(row.function.size)
             columns.append(String(repeating: " ", count: max(0, sizeWidth - size.count)) + size)
-            columns.append(Self.leftAligned(FunctionsRequest.nameSource(of: row.function.name) ?? "-", width: Self.nameSourceWidth))
+            columns.append(Self.leftAligned(CrossReferenceFormatting.nameSource(of: row.function.name) ?? "-", width: Self.nameSourceWidth))
             if let displayName = row.displayName {
                 columns.append(displayName)
             } else {
@@ -190,30 +179,14 @@ public struct FunctionsRequest: Sendable, Equatable {
             "input": .object(inputMembers),
             "isTruncated": .bool(result.isTruncated),
             "functions": .array(result.rows.map { row in
-                .object([
-                    "image": .string(row.imagePath),
-                    "address": .address(row.function.location.address),
-                    "size": .integer(row.function.size),
-                    "name": .optionalString(row.function.name?.spelling),
-                    "nameSource": .optionalString(Self.nameSource(of: row.function.name)),
-                    "displayName": .optionalString(row.displayName),
-                    "context": row.context.map { context in
-                        .object([
-                            "summary": .string(context.summary(swiftSymbols: swiftSymbolSpelling)),
-                            "callers": .array(context.callers.map(functionJSON)),
-                            "addressTakers": .array(context.addressTakers.map(functionJSON)),
-                        ])
-                    } ?? .null,
-                ])
+                CrossReferenceFormatting.functionJSON(
+                    row.function,
+                    imagePath: row.imagePath,
+                    displayName: row.displayName,
+                    context: row.context,
+                    swiftSymbols: swiftSymbolSpelling
+                )
             }),
-        ])
-    }
-
-    /// A caller or an address taker: where it starts and what names it.
-    private func functionJSON(_ function: CodeFunction) -> CrossReferenceJSONValue {
-        .object([
-            "address": .address(function.location.address),
-            "name": .optionalString(function.name?.displayName(swiftSymbols: swiftSymbolSpelling)),
         ])
     }
 }

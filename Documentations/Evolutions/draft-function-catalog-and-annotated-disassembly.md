@@ -478,7 +478,8 @@ for function in analyzer.functions(inImageAt: imageIndex) where function.name ==
 
 - `--function <地址>`：任一落在函数内的地址都行，解析成所在函数（复用 `ReferencesRequest.function(at:imageName:)` 的逻辑，`ReferencesRequest.swift:472-492`）。
 - `--name <名字>`：与函数的原样拼写或 demangle 后的显示名**完全相等**；cache 输入必须给 `--in-image`。一个名字对上多个函数时报 `ambiguousFunctionName` 并列出候选地址。
-- 两个 flag 都可重复，按给出的顺序逐个输出，函数之间空一行。
+- 两个 flag 都可重复，先输出全部 `--function`、再输出全部 `--name`（ArgumentParser 不保留两个 option 之间的相对顺序，`--help` 里写明），函数之间空一行。`--name` 用 `.unconditionalSingleValue` 解析，`-[NSOperation start]` 这种以 `-` 开头的值才不会被当成 option。名字匹配不比较折叠进来的同址名字；查的名字都以 `-[` / `+[` 开头时跳过 demangle。`ambiguousFunctionName` 的候选是 `{address, imagePath}`，一组文件里候选可能地址相同、文件不同。
+- JSON 顶层固定为 `{query, input, functions: [{function, instructions}]}`，只有一个函数时也一样；`function` 的形状与 `functions` 子命令每一行相同；`word` 是八位十六进制字符串；`operands` 是 Capstone 原文，`text` 是文本输出里对应的那一行。共用的 JSON 片段收在 `CrossReferenceFormatting`（`nameSource`、`functionJSON`、`candidateList`，以及 `refs` 的引用 JSON 与 `symbolicate` 的 meaning），`refs`、`symbolicate`、`functions` 改用它们，输出不变。
 
 ### 测量（步骤 13）
 
@@ -582,7 +583,7 @@ C1. **检查点：门面在三种读法上都能用** —— 依赖：步骤 4�
    - 依赖：步骤 5
    - 行为：`DisassembleRequestTests.anAddressInsideAFunctionSelectsIt`；`.aNameSelectsByExactOrDemangledSpelling`；`.anAmbiguousNameListsTheCandidates`；`.severalFunctionsPrintInOrder`；`.jsonCarriesInstructionsAndReferences`；`DisassemblyCommandTests.disassembleFlagsMapOntoTheRequest`
    - 验收：同上两条命令退出码 0；`swift run swift-section disassemble --uses-system-dyld-shared-cache --in-image Foundation --name '-[NSCache init]'` 印出混合式文本，调用行是名字而不是地址
-   - 证据：
+   - 证据（已完成，2026-12-06，Ultra）：`SwiftSectionKitTests` → 退出码 0，`139 tests in 18 suites passed`；`SwiftSectionCommandTests` → 退出码 0，`142 tests in 16 suites passed`（实现者跑）；主会话复跑 `--filter 'DisassembleRequestTests|DisassemblyCommandTests|FunctionsRequestTests|CrossReferenceRequestTests'` → 退出码 0（30 条、9 条）。Foundation 里没有 `-[NSCache init]`，验收改用 `-[NSOperation start]`：`swift-section disassemble --uses-system-dyld-shared-cache --in-image Foundation --name '-[NSOperation start]'` → 退出码 0，337 行，头一行 `-[NSOperation start]  Foundation  0x180bff334  1344 bytes  (symbol)`，调用行如 `bl    _objc_msgSend$isReady     ; -[NSOperation isReady]`、`bl    __NSMethodExceptionProem`，`add x1, x8, #0x7d0 ; selector "start"`、`ldr x8, [x8, #0x7f0] ; slot -> ___stack_chk_guard`。`--function` 落在函数中间、无名函数（头一行 `(no name; only called from Foundation.BundleCache.State.bundle(at:mode:options:filteredInfoKeyPaths:))`）、`--json` 都退出码 0；`--name` 不给 `--in-image` → 64；名字找不到 → 1。实现前 `DisassembleRequestTests` 10 条里 9 条红
 9. **文档与 agent skill** —— `SKILL.md`、`references/disassembly.md`、模块文档、`AGENTS.md`、索引、术语表、MachOKitExtensions 与 swift-capstone 的说明
    - 依赖：步骤 7、8
    - 行为：skill 的五处（触发词、版本门槛、选择表、索引、reference）都有两个新子命令；skill 里提到的每个 flag 都存在
@@ -620,6 +621,9 @@ C2. **检查点：`swift-section` 端到端** —— 依赖：步骤 7、8、9
 - **Capstone 丢掉 PAuth_LR 指令的 label 操作数**（第 1 步对拍发现，2026-12-06）：`arm64e.x1` 切片上的 `autiasppc` / `autibsppc` / `retaasppc` / `retabsppc` 带一个指向配对 `pac…sppc` 指令的负偏移，Capstone 一律印成 `#0`，detail 里的 `imm` 也是 0（例：`0xf3a002bf`，otool 印 `autibsppc #-0x54`）。根因在 capstone fork 的 `arch/AArch64/AArch64Disassembler.c` 的 `DecodePCRelLabel16`：LLVM 原版取反后 `addOperand(createImm(ImmVal))`，移植时连同注释掉的符号化调用一起删了。Finder x1 有 35,177 条、ControlCenter x1 24,450 条、Calculator x1 2,932 条。修好后对拍报告里会冒出「Capstone 印绝对地址、otool 印偏移」的差异，要再加一条规整规则。
 - **`symbolicate` 的 `(imported)` 后缀**（步骤 6A 发现）：cache 里按地址认出的数据符号也印成 `___stack_chk_guard (imported)`，不算错，措辞不太贴切。
 - **泛型特化函数的显示名分不开**（第 7 步发现）：`.simplified` 把 Foundation 里几个 specialized 泛型函数都印成 `specialized SetAlgebra.init<A>(_:)`，看不出特化的是哪个类型。
+- **`__text` 里的数据被当成函数**（第 8 步发现）：本机 cache 的 Foundation 里 `0x180bcf260`（`functions` 报 `address taken in ___NSMapTableCallback`）解出来全是 `udf`，是放在 `__text` 里的数据表；cache 镜像的 `LC_DATA_IN_CODE` 是空的，函数表把它当成了起点。识别要看控制流，留给第 4 阶段。
+- **按 Swift 显示名查找要把镜像里的 Swift 名全 demangle 一遍**（第 8 步发现）：Foundation 在 debug 构建下约 5 秒，ObjC 名约 1 秒；要不要做预筛以后再定。
+- **`--mangled-names` 下有一处接收者没认出**（第 8 步发现）：`-[NSOperation start]` 里一行注释是 `-[? setTotalUnitCount:]`，是已有的接收者推断行为。
 - **swift-capstone 测试里的尾逗号**：swiftlint 对已有测试报 11 条 `trailing_comma`，与该仓库 `AGENTS.md`「优先写尾逗号」的要求相矛盾，没有动。
 
 ## 决策日志
@@ -649,3 +653,4 @@ C2. **检查点：`swift-section` 端到端** —— 依赖：步骤 7、8、9
 | 2026-12-06 | 步骤 6A 的根因与做法 | macOS 27 的 cache 把所有 ObjC 字符串（selector、类名、方法类型、property 属性）收进 libobjc 的 `__OBJC_RO` 段，这个段一个节都没有，核心层只好报另一个段里最近的符号。核心层的最近符号改为不跨节；门面层不给公开的 `AddressSymbolication.Meaning` 加 case（RuntimeViewer 对它穷举 `switch`），只在地址是字符串起点、且长得像 selector（可打印、无空格、最长 1024）时报 `.cString`，其余报 `.data`；「是不是 selector」收在内部的 `liesAmongSelectorStrings`。槽里的数据符号记成 `.importedSymbol(name:)`，与独立文件按名字 bind 的结果一致；`SlotSymbolicationTests` 一条期望随之从 `.unrecognized` 改成 `.importedSymbol` |
 | 2026-12-06 | C1 的验收写成按环境变量开关的测试并提交 | 提案原写「临时脚本、不提交」；写成测试（`CROSS_REFERENCE_DISASSEMBLY_CHECKPOINT=1`）后以后改反汇编或符号化可以复跑，默认不跑，不拖慢全量测试 |
 | 2026-12-06 | 第 7 步的细节 | 显示名的公开入口放在 `CodeFunction.Name.displayName(swiftSymbols:)`；名字来源列只有四种；多镜像时加镜像列；note 每次都写、截断时补一段；`swift-section` 与 `SwiftSectionCommandTests` 新依赖 `CrossReferenceAnalysis`（开了 `MemberImportVisibility`），`Tuist/CommandLine/Project.swift` 同步；更正提案里「请求本来就在 `LargeStackTaskExecution.run` 里」的说法 |
+| 2026-12-06 | 第 8 步的细节 | 验收函数换成 `-[NSOperation start]`（Foundation 里没有 `-[NSCache init]`）；`--function` 先于 `--name` 输出；`--name` 按 `.unconditionalSingleValue` 解析；地址选函数时 `--in-image` 可以给多个，`refs` 的 `--function-image` 包成一个元素的数组，行为不变；JSON 片段抽进 `CrossReferenceFormatting` 供四个请求共用 |

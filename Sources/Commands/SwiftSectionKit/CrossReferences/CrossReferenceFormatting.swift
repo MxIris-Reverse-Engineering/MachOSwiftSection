@@ -86,6 +86,60 @@ enum CrossReferenceFormatting {
         }
     }
 
+    /// What a name came from, as `functions` and `disassemble` say it. The
+    /// function model does not tell the symbol table from the export trie:
+    /// both are `symbol`.
+    static func nameSource(of name: CodeFunction.Name?) -> String? {
+        switch name {
+        case .symbol: "symbol"
+        case .objectiveCMethod: "objc"
+        case .swiftMetadata: "swift"
+        case nil: nil
+        }
+    }
+
+    /// `0x3f00 (libA.dylib), 0x3f80 (libA.dylib)`: the functions a name did
+    /// not pick alone.
+    static func candidateList(_ candidates: [CrossReferenceRequestError.FunctionCandidate]) -> String {
+        candidates.map { "\(hexadecimal($0.address)) (\(imageName(ofPath: $0.imagePath)))" }.joined(separator: ", ")
+    }
+
+    /// A function as `functions` lists it and `disassemble` heads it: where
+    /// it is, its size, its name as the image spells it and as printed,
+    /// where the name came from, and — for a function nothing names — its
+    /// context, `null` for a named one.
+    static func functionJSON(
+        _ function: CodeFunction,
+        imagePath: String,
+        displayName: String?,
+        context: UnnamedFunctionContext?,
+        swiftSymbols spelling: SwiftSymbolSpelling
+    ) -> CrossReferenceJSONValue {
+        .object([
+            "image": .string(imagePath),
+            "address": .address(function.location.address),
+            "size": .integer(function.size),
+            "name": .optionalString(function.name?.spelling),
+            "nameSource": .optionalString(nameSource(of: function.name)),
+            "displayName": .optionalString(displayName),
+            "context": context.map { context in
+                .object([
+                    "summary": .string(context.summary(swiftSymbols: spelling)),
+                    "callers": .array(context.callers.map { functionReferenceJSON($0, swiftSymbols: spelling) }),
+                    "addressTakers": .array(context.addressTakers.map { functionReferenceJSON($0, swiftSymbols: spelling) }),
+                ])
+            } ?? .null,
+        ])
+    }
+
+    /// A caller or an address taker: where it starts and what names it.
+    private static func functionReferenceJSON(_ function: CodeFunction, swiftSymbols spelling: SwiftSymbolSpelling) -> CrossReferenceJSONValue {
+        .object([
+            "address": .address(function.location.address),
+            "name": .optionalString(function.name?.displayName(swiftSymbols: spelling)),
+        ])
+    }
+
     /// `characters` in double quotes, with the characters that would break a
     /// line escaped.
     static func quoted(_ characters: String) -> String {
@@ -204,6 +258,45 @@ final class CrossReferenceTargetNaming {
             ])])
         case .unrecognized(let address):
             return .object(["unrecognized": .address(address)])
+        }
+    }
+
+    /// A reference as `refs --json` reports it, and `disassemble --json`
+    /// for each instruction: the referencing function — `functionName` as
+    /// the image spells it — the instruction, the kind and route, and the
+    /// target.
+    func json(of reference: CodeReference, functionName: String?) -> CrossReferenceJSONValue {
+        .object([
+            "image": .string(imagePath(of: reference.function)),
+            "function": .object(["address": .address(reference.function.address), "name": .optionalString(functionName)]),
+            "site": .address(reference.instructionAddress),
+            "kind": .string(CrossReferenceFormatting.name(of: reference.kind)),
+            "route": .string(CrossReferenceFormatting.name(of: reference.route)),
+            "target": json(reference.target),
+            "isRuntimeHelperCall": .bool(reference.isRuntimeHelperCall),
+        ])
+    }
+
+    /// What an address is, as `symbolicate --json` reports it, and
+    /// `disassemble --json` for an operand address.
+    func json(_ meaning: AddressSymbolication.Meaning) -> CrossReferenceJSONValue {
+        switch meaning {
+        case .function(let start, let name, let offset):
+            return .object(["function": .object(["start": .address(start.address), "name": .optionalString(name), "offset": .address(offset)])])
+        case .stub(let hops, let target):
+            return .object(["stub": .object(["hops": .array(hops.map { .address($0) }), "target": json(target)])])
+        case .pointerSlot(let kind, let target):
+            return .object(["pointerSlot": .object(["kind": .string(CrossReferenceFormatting.name(of: kind)), "target": json(target)])])
+        case .cString(let characters):
+            return .object(["cString": .string(characters)])
+        case .constantString(let characters):
+            return .object(["constantString": .string(characters)])
+        case .symbol(let name, let offset):
+            return .object(["symbol": .object(["name": .string(name), "offset": .address(offset)])])
+        case .data:
+            return .object(["data": .object([:])])
+        case .unmapped:
+            return .object(["unmapped": .object([:])])
         }
     }
 

@@ -16,6 +16,7 @@ struct SwiftSectionCommand: AsyncParsableCommand {
             ReferencesCommand.self,
             SymbolicateCommand.self,
             FunctionsCommand.self,
+            DisassembleCommand.self,
         ],
         defaultSubcommand: DumpCommand.self
     )
