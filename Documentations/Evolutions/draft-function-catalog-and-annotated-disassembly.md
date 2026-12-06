@@ -1,6 +1,6 @@
 # Draft - 函数清单与带注解的反汇编
 
-- **状态**: Accepted
+- **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2026-12-06
 - **最后更新**: 2026-12-06
@@ -512,7 +512,7 @@ for function in analyzer.functions(inImageAt: imageIndex) where function.name ==
    - 依赖：无
    - 行为：`OtoolAgreementTests.decodesEverySampleLikeOtool`（样本：Finder、ControlCenter、Calculator 的 `arm64e` 与 `arm64e.x1` 切片，Xcode 的 `DVTFoundation` arm64 切片）；`OtoolAgreementTests.addressOperandsAgreeEverywhere`（分支目标、`adrp` / `adr` 的页、字面量地址逐条相等）；差异按类别汇总（助记符不同、操作数不同、Capstone 解不出、`otool` 解不出）
    - 验收：`CAPSTONE_OTOOL_AGREEMENT=1 swift test --filter OtoolAgreementTests` 退出码 0 → 报告里地址操作数差异为 0，其余差异有类别与计数；修了 fork 的，每处有对应的 MC 测试
-   - 证据：
+   - 证据（已完成，2026-12-06，Ultra，主会话复跑）：`CAPSTONE_OTOOL_AGREEMENT=1 queued-build swift test --scratch-path /Volumes/DerivedData/Agents.noindex/claude/SwiftPM/swift-capstone-FunctionCatalog --filter OtoolAgreementTests` → 退出码 0，`Test run with 2 tests in 1 suite passed after 55.377 seconds`；八个样本（Finder、ControlCenter、Calculator 的 `arm64e` 与 `arm64e.x1`，`DVTFoundation` arm64，`/usr/lib/dyld` arm64e）共 9,304,376 个字、2,481,810 个地址操作数，每个样本 `Address differences: 0`、`Unexplained: 0`，`capstoneCouldNotDecode` 为 0；不设变量的全量 `swift test` 退出码 0，对拍套件 skipped。没有改 capstone fork。规整规则 8 条与差异类别写在 swift-capstone 的 `Documentations/Internal/OtoolAgreement.md`
 2. **`MachODisassembly` 骨架：解码一个函数** —— MachOKitExtensions 的 `Package.swift`、`FunctionDisassembler`、`DecodedInstruction`、测试、`SourceScanTests`
    - 依赖：无（与步骤 1 可并行）
    - 行为：`FunctionDisassemblerTests.decodesEveryInstructionOfAFixtureFunction`；`.dataInCodeWordsPrintAsLong`；`.undecodableWordsPrintAsLongAndDecodingContinues`；`.appleProprietaryInstructionsDecode`；`SourceScanTests` 覆盖新模块
@@ -584,6 +584,11 @@ C2. **检查点：`swift-section` 端到端** —— 依赖：步骤 7、8、9
 
 **收尾时必须判断两件事**（判断结果写进决策日志）：要不要配套专题文章（预计：MachOKitExtensions 的 `MachODisassembly.md` 是实现说明；agent skill 的 `references/disassembly.md` 是使用指南）；有没有引入新术语（预计三个，见「文档与示例」）。
 
+## 后续项
+
+- **Capstone 丢掉 PAuth_LR 指令的 label 操作数**（第 1 步对拍发现，2026-12-06）：`arm64e.x1` 切片上的 `autiasppc` / `autibsppc` / `retaasppc` / `retabsppc` 带一个指向配对 `pac…sppc` 指令的负偏移，Capstone 一律印成 `#0`，detail 里的 `imm` 也是 0（例：`0xf3a002bf`，otool 印 `autibsppc #-0x54`）。根因在 capstone fork 的 `arch/AArch64/AArch64Disassembler.c` 的 `DecodePCRelLabel16`：LLVM 原版取反后 `addOperand(createImm(ImmVal))`，移植时连同注释掉的符号化调用一起删了。Finder x1 有 35,177 条、ControlCenter x1 24,450 条、Calculator x1 2,932 条。修好后对拍报告里会冒出「Capstone 印绝对地址、otool 印偏移」的差异，要再加一条规整规则。
+- **swift-capstone 测试里的尾逗号**：swiftlint 对已有测试报 11 条 `trailing_comma`，与该仓库 `AGENTS.md`「优先写尾逗号」的要求相矛盾，没有动。
+
 ## 决策日志
 
 | 日期 | 变更 | 说明 |
@@ -598,3 +603,5 @@ C2. **检查点：`swift-section` 端到端** —— 依赖：步骤 7、8、9
 | 2026-12-06 | 每步交给 subagent 实现 | 用户选定。13 步加 2 个检查点、横跨四个仓库，在一个会话里做预计要压缩三次以上；主会话只调度、核对证据 |
 | 2026-12-06 | 本库的功能分支叠在本地 `next` 上 | 本地 `next` 比远端多 37 个提交（fixture 遍历快照、代码体检修复、函数表附件循环修复三项在本地合进来、等用户看效果），提案提交也只落本地 `next`、没有推送；功能分支从它切 |
 | 2026-12-06 | 构建按远端发布的依赖，MachOKitExtensions 经 `swift package edit` 指到功能 worktree | SwiftPM 按真实目录名认本地包，功能 worktree 的目录名不是 `MachOKitExtensions`，接不进 `USING_LOCAL_DEPENDENCIES` 的兄弟链接；改共享链接又会影响用户的集成 worktree。本库的构建因此写 `QUEUED_BUILD_NO_SLOT=1`、用专用 scratch 原地编，edit 状态留在那个 scratch 里 |
+| 2026-12-06 | 对拍样本加 `/usr/lib/dyld`，用 `otool -tVj` 与 `nm` | 提案列的七个切片里一条字面量 load 都没有；这版 otool 的 `-tv` 与 `-tV` 输出逐字节相同，都把有符号的分支目标印成名字，所以用 `nm --defined-only` 把名字查回地址再比 |
+| 2026-12-06 | Capstone 丢 PAuth_LR label 操作数的问题不在本提案修 | 它不在第 1 步规定比较的三类地址里，只影响 x1 切片上四种指令的文本；修要动 capstone fork 并连带 capstone → swift-capstone 的发版链。登记为后续项 |
