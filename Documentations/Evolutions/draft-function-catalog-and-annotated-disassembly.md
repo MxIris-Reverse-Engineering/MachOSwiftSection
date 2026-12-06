@@ -602,7 +602,7 @@ C2. **检查点：`swift-section` 端到端** —— 依赖：步骤 7、8、9
     - 依赖：步骤 10
     - 行为：`MCPCrossReferenceToolTests.functionsToolListsAnImage`；`.disassembleToolReturnsAnnotatedText`；`MCPBridgeProtocolCodableTests` 覆盖两个响应
     - 验收：RuntimeViewer 的 MCP 测试退出码 0；经 MCP 调 `Disassemble` 拿到的 `text` 与步骤 10 的 CLI 输出相同
-    - 证据：
+    - 证据（已完成，2026-12-07，Ultra，主会话复跑）：沙盒里 `RuntimeViewerMCP` 整包 `USING_LOCAL_DEPENDENCIES=1 queued-build swift test --scratch-path /Volumes/DerivedData/Agents.noindex/claude/SwiftPM/RuntimeViewer-FunctionCatalog/RuntimeViewerMCP` → 退出码 0，`99 tests in 15 suites passed`；其中 `Disassemble returns MachOSwiftSection's annotated text for a function picked by name or by an address inside it, word for word` 通过（Foundation 的 `-[NSOperation start]`，按 `imageName` 加名字、按 `imagePath` 加起点 +8 的地址各选一次，`text` 与进程内 `annotatedText()` 逐字相同；第 10 步已证明 CLI 输出就是这段文本）。实现前 `MCPCrossReferenceToolTests` 红（`7 tests in 1 suite failed … with 4 issues`）。要你看：起本分支构建的 App，经 MCP 调 `Disassemble`（`imageName` 为 Foundation，`name` 为 `-[NSOperation start]`）。响应类型 `MCPFunctionsResponse`（`functions`、`matchedCount`、`isComplete`、`note`、`error`）与 `MCPDisassembleResponse`（`function`、`text`、`error`）；没套 30 秒超时——这两条引擎命令没有进度回报，超时只能空手返回
 12. **按顺序发版与钉版本** —— 改动地图里各仓库 `Package.swift` 的下限
     - 依赖：步骤 1–11
     - 行为：capstone fork（若改过）→ swift-capstone（若改过）→ MachOKitExtensions 的下一个 minor（3.5.0 已被用掉）→ 本库功能分支合进 `next` 并抬下限 → RuntimeViewer 钉新的 MachOSwiftSection
