@@ -113,4 +113,23 @@ struct DisassemblyCommandTests {
         #expect(!(translated is ValidationError))
         #expect(translated as? CrossReferenceRequestError == error)
     }
+
+    /// Several files holding a function at the address: `disassemble` names
+    /// the image with `--in-image`, having no `--function-image` (that is
+    /// `refs`'s).
+    @Test func ambiguousFunctionNamesTheImageOptionDisassembleHas() throws {
+        let translated = CommandLineErrorTranslation.translated(CrossReferenceRequestError.ambiguousFunction(address: 0x10, imagePaths: ["/tmp/A", "/tmp/B"]))
+        let message = try #require((translated as? ValidationError)?.message)
+        #expect(message.contains("--in-image"))
+        #expect(!message.contains("--function-image"))
+    }
+
+    /// An image nothing is named: `functions`, `symbolicate` and
+    /// `disassemble` take only `--in-image`.
+    @Test func imageNotFoundNamesOnlyTheImageOptionTheCommandHas() throws {
+        let translated = CommandLineErrorTranslation.translated(CrossReferenceRequestError.imageNotFound(name: "Nowhere"))
+        let message = try #require((translated as? ValidationError)?.message)
+        #expect(message.contains("--in-image"))
+        #expect(!message.contains("--function-image"))
+    }
 }

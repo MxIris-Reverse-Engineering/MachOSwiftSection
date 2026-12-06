@@ -100,11 +100,12 @@ struct CrossReferenceCommandTests {
     }
 
     /// Naming a missing image is a usage mistake: exit code 64, the flags
-    /// named.
+    /// named — `refs`'s own: it names a function's image with
+    /// `--function-image`, as `ReferencesCommand` tells the translation.
     @Test func crossReferenceUsageErrorsBecomeValidationErrors() {
-        let missingImage = CommandLineErrorTranslation.translated(CrossReferenceRequestError.imageNotFound(name: "Nowhere"))
-        #expect((missingImage as? ValidationError)?.message.contains("--in-image") == true)
-        let ambiguous = CommandLineErrorTranslation.translated(CrossReferenceRequestError.ambiguousFunction(address: 0x10, imagePaths: ["/tmp/A", "/tmp/B"]))
+        let missingImage = CommandLineErrorTranslation.translated(CrossReferenceRequestError.imageNotFound(name: "Nowhere"), functionImageOption: "--function-image")
+        #expect((missingImage as? ValidationError)?.message.contains("--in-image and --function-image") == true)
+        let ambiguous = CommandLineErrorTranslation.translated(CrossReferenceRequestError.ambiguousFunction(address: 0x10, imagePaths: ["/tmp/A", "/tmp/B"]), functionImageOption: "--function-image")
         #expect((ambiguous as? ValidationError)?.message.contains("--function-image") == true)
         #expect(CommandLineErrorTranslation.translated(CrossReferenceRequestError.noFunction(address: 0x10)) is CrossReferenceRequestError)
         let unexportedType = CommandLineErrorTranslation.translated(CrossReferenceRequestError.swiftTypeNeedsImage(mangling: "7SwiftUI13PinnedBarViewC"))
