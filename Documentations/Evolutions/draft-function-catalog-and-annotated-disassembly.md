@@ -3,7 +3,7 @@
 - **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2026-12-06
-- **最后更新**: 2026-12-06
+- **最后更新**: 2026-12-07
 - **所属愿景**: [不依赖 IDA 的逆向](../Visions/ReverseEngineeringWithoutIDA.md)（第 2 阶段）
 - **关联提案**: [0097-offline-cross-references-and-symbolication](0097-offline-cross-references-and-symbolication.md)（离线交叉引用与符号化，本提案的地基）、[0098 move-cross-reference-layers](0098-move-cross-reference-layers.md)（核心层与 ObjC 层的归属）、[0113-cross-reference-recall-gaps](0113-cross-reference-recall-gaps.md)（召回补漏，取函数地址记成引用）、[0116-witness-implementation-references](0116-witness-implementation-references.md)（另一个按函数读引用的使用方）
 - **实现分支 / PR**: `feature/function-catalog-and-annotated-disassembly`（本库、MachOKitExtensions、swift-capstone、RuntimeViewer 同名分支；worktree 分别是各仓库 `.worktrees/<仓库名>-FunctionCatalogAndAnnotatedDisassembly`）
@@ -139,7 +139,7 @@
 | `MachOKitExtensions:Sources/Analysis/MachODisassembly/DecodedInstruction.swift` · `DecodedInstruction`、`OperandAddress` | 新增 | 一条指令：地址、原始字、助记符、操作数原文、是否数据；`OperandAddress`：地址、角色（`.branchTarget` / `.callTarget` / `.materialized` / `.load` / `.literalLoad`）、`AddressPlace` | 与语言无关的结果值 | 2、3 |
 | `MachOKitExtensions:Sources/Analysis/MachODisassembly/OperandAddressTracking.swift` · `OperandAddressTracking` | 新增 | 用 `RegisterFile` 按扫描器的同一套规则走一遍：`adrp` 记页，`add` / `ldr` / `ldrsw` / `ldp` 补全地址，字面量 `ldr`、`adr`、分支目标直接取；调用后作废调用者保存的寄存器 | `adrp` + `add` 的配对要寄存器追踪；与扫描器同规则，两边结果才对得上 | 3 |
 | `MachOKitExtensions:Sources/Analysis/MachOCodeReferences/Scanning/RegisterFile.swift` | 可能修改 | 追踪需要、但目前不是 `@_spi(Internals)` 的成员改成 SPI | 跨模块使用 | 3 |
-| `MachOKitExtensions:Tests/MachODisassemblyTests/*` | 新增 | 编译期 fixture（C，带与不带符号）上的解码与地址操作数测试；本机 cache 门控的用例 | 每步的验收 | 2、3 |
+| `MachOKitExtensions:Tests/MachODisassemblyTests/*` | 新增 | 编译期 fixture（C 与汇编，都带符号；剥符号的情形由本库 `UnnamedFunctionContextTests` 覆盖）上的解码与地址操作数测试；本机 cache 门控的用例 | 每步的验收 | 2、3 |
 | `MachOKitExtensions:Tests/…/SourceScanTests.swift` | 修改 | 把 `MachODisassembly` 加进「不拼语言名字」的扫描 | 守住分层 | 2 |
 | `MachOKitExtensions:Documentations/Internal/MachODisassembly.md`、`Documentations/README.md` | 新增 / 修改 | 模块的实现说明与索引 | 文档与代码同批 | 9 |
 | `Package.swift` | 修改 | `CrossReferenceAnalysis` 依赖 `MachODisassembly`；发版时抬 MachOKitExtensions 的下限 | 门面要用它 | 4、12 |
@@ -301,7 +301,7 @@ public struct FunctionDisassembler {
 
 - **解码选项**：`Disassembler<AArch64>(mode: .appleProprietary, details: true, skipData: true)`，每次调用新建（它是 `~Copyable`、非 `Sendable`）。地址传未滑动的虚拟地址，`adrp` / `bl` 的操作数按它算（`CapstoneThunkDecoder.swift:107-109` 的同一约定）。
 - **数据**：`table.isInDataInCode(_:)` 为真的字直接印 `.long 0x…`（`DecodedInstruction.dataMnemonic`，操作数是八位小写十六进制，与 `otool` 一致），不交给 Capstone；Capstone 认不出的字（`isIllegal` 或被 `skipData` 跳过）也印 `.long`，`isData = true`——`otool` 会把 `isIllegal` 的字印成指令，这一点与它不同。data-in-code 范围之外的连续字一次解完；Capstone 中途停下时，剩下的字补成 `.long`。cache 镜像的 `LC_DATA_IN_CODE` 是空的，这一点照旧（`Documentations/Internal/Modules/CrossReferenceAnalysis.md:119`）。
-- **失败**：`FunctionDisassemblyError`（`@_spi(Internals)`）有三种：起点不是函数起点（`noFunctionStart`）、读不到函数的字（`unreadableInstructions`）、Capstone 构造失败（`decoderUnavailable`，Capstone 的错误只转成文字，不把它的类型露在接口上）。
+- **失败**：`FunctionDisassemblyError`（`@_spi(Internals)`）有四种：起点不是函数起点（`noFunctionStart`）、读不到函数的字（`unreadableInstructions`）、Capstone 构造失败（`decoderUnavailable`，Capstone 的错误只转成文字，不把它的类型露在接口上）、函数表不出自本镜像集（`functionTableOfAnotherImageSet`，按路径、header 地址与 slide 核对，自审第 2 轮加；门面把它映射成 `noFunctionStart`）。起点在函数表的 `starts` 上二分查找，起点低于 `__text` 的（可执行文件的 `__mh_execute_header`）照样解码，`__text` 末尾之后的起点解出空数组（自审第 1 轮改定）。
 - **`Sendable`，不是 `Hashable`**：`DecodedInstruction` 与 `OperandAddress` 带着 `AddressPlace`，后者含元组，做不成 `Hashable`。
 - **地址操作数的规则**与 `ReferenceScanner` 一致：`adrp` 只记页、不出 `OperandAddress`；`add xD, xN, #imm` 在 `xN` 是已知页时补全为 `.materialized`；载入（`ldr*` / `ldur*` / `ldp` / `ldpsw` / `ldnp` / `ldraa` / `ldrab` 与 acquire、exclusive 系列）的基址是已知地址、没有 index 时出 `.load`，写入（`str*` / `stur*` / `stp` / `stnp` / `stlr*` / `stlur*` 与 exclusive 系列）同样出 `.store`——地址是基址加位移，post-index 用基址本身，SVE 排除，既读又写的原子指令（`ldadd`、`swp`、`cas`）两者都不算；没有 base 的 `mem` 操作数（字面量 `ldr`）出 `.literalLoad`；`adr` 直接 `.materialized`；分支与调用取 Capstone 算好的目标。`bl` 之后按 `RegisterFile.clobberCallerSavedRegisters` 作废，向前分支的快照与汇合规则沿用 `RegisterFile`。**`adrp` 那一行不带地址操作数**，补全它的那一行才带，与扫描器把引用记在 `add` 上一致。
 - **落点**：先在本镜像里查（`inImageAt:` 本镜像）；是 `.unmapped`、且函数所在镜像属于 dyld shared cache 时，再在全集里查——cache 镜像要能落到别的镜像和镜像之间的 trampoline。独立文件（以及进程里不在 cache 中的镜像）各有各的未滑动地址空间、互相重叠，不回退（自审第 1 轮改定）。同一次调用内按地址缓存。
@@ -470,7 +470,7 @@ for function in analyzer.functions(inImageAt: imageIndex) where function.name ==
 0x18a2b3c2b8     44  -        (address taken in -[NSOperation start])
 ```
 
-- 列：地址、字节数、名字来源（`symbol` / `objc` / `swift` / `-`；门面的 `CodeFunction.Name` 分不出符号表与导出表，都写 `symbol`）、显示名或上下文；列出的镜像多于一个时，地址后加一列镜像文件名。显示名的公开入口是 `CodeFunction.Name.displayName(swiftSymbols:)`。请求的属性：`displayNameSubstring`（`--matching`，区分大小写，匹配实际印出的拼写，无名函数永远不匹配）、`listsOnlyUnnamedFunctions`（`--unnamed-only`）、`swiftSymbolSpelling`（`--mangled-names`）。JSON 顶层是 `query`、`input`、`isTruncated`、`functions`，每个函数是 `image`、`address`、`size`、`name`、`nameSource`、`displayName`、`context`（`summary`、`callers`、`addressTakers`，后两者的元素是 `{address, name}`）。上下文只在要印无名函数时才算（要扫一遍整个镜像的引用）。
+- 列：地址、字节数、名字来源（`symbol` / `objc` / `swift` / `-`；门面的 `CodeFunction.Name` 分不出符号表与导出表，都写 `symbol`）、显示名或上下文；列出的镜像多于一个时，地址后加一列镜像文件名。显示名的公开入口是 `CodeFunction.Name.displayName(swiftSymbols:)`。请求的属性：`displayNameSubstring`（`--matching`，区分大小写，匹配实际印出的拼写，无名函数永远不匹配）、`listsOnlyUnnamedFunctions`（`--unnamed-only`）、`swiftSymbolSpelling`（`--mangled-names`）。JSON 顶层是 `query`、`input`、`isTruncated`、`functions`，每个函数是 `image`、`address`、`size`、`name`、`nameSource`、`displayName`、`context`（`summary`、`callers`、`addressTakers`，后两者的元素是 `{address, name, displayName}`，`name` 是原样拼写、`displayName` 是显示名，无名时都为 null——自审第 2 轮统一）。上下文只在要印无名函数时才算（要扫一遍整个镜像的引用）。
 - `--matching` 按显示名做子串匹配；`--unnamed-only` 只列无名函数；`--limit` 截断时在诊断通道写一行 note，与 `refs` 一致。
 - dyld shared cache 输入必须给 `--in-image`，否则报 `imageRequired`（几千个镜像的清单没有意义）；独立文件输入可以不给，列出全部文件。
 
@@ -504,9 +504,9 @@ for function in analyzer.functions(inImageAt: imageIndex) where function.name ==
 
 ### 源码兼容性（source compatibility）
 
-**纯新增。** 本库新增公开类型与方法（`FunctionDisassembly`、`DisassembledInstruction`、`OperandAddress`、`SwiftSymbolSpelling`、`UnnamedFunctionContext`、`CrossReferenceAnalyzer.disassembly(of:)`、`unnamedFunctionContexts(inImageAt:)`、`FunctionsRequest`、`DisassembleRequest`）和两个子命令，不改任何现有签名与输出。MachOKitExtensions 新增一个 product，现有 product 不变。
+**纯新增。** 本库新增公开类型与方法（`FunctionDisassembly`、`DisassembledInstruction`、`OperandAddress`、`SwiftSymbolSpelling`、`UnnamedFunctionContext`、`CrossReferenceAnalyzer.disassembly(of:)`、`unnamedFunctionContexts(inImageAt:)`、`FunctionsRequest`、`DisassembleRequest`）和两个子命令，不改任何现有签名。现有输出有三处变化，都是修正：`symbolicate`（以及 RuntimeViewer 的 symbolicate）对 cache 里 libobjc `__OBJC_RO` 中的 selector 字符串报 C 字符串，不再报远处符号加巨大偏移；槽里的数据符号报 `.importedSymbol(name:)`，不再是 `.unrecognized`；`symbolicate`、`functions`、`disassemble` 的镜像找不到时，错误提示不再提它们没有的 `--function-image`。MachOKitExtensions 新增一个 product，现有 product 不变；`nearestSymbol(toUnslid:inImageAt:)` 改为只取地址所在节里的符号（符号表条目按 `n_sect` 判断所属的节）。
 
-`CrossReferenceRequestError` 新增三个 case：它是公开的 enum，下游若对它做了不带 `default` 的穷举 `switch` 会编不过。本库唯一的使用点 `CommandLineErrorTranslation`（`Sources/Executables/swift-section/Models/CommandLineSupport.swift:125-130`）是按个别 case 匹配的，不受影响；RuntimeViewer 的代码不 import SwiftSectionKit（只在 `Tuist.swift` 的产品清单里列出）。
+`CrossReferenceRequestError` 新增五个 case（`functionNameNotFound`、`ambiguousFunctionName`、`imageRequired`、`limitNotPositive`、`noFunctionSelected`），另有公开的候选类型 `FunctionCandidate`：它是公开的 enum，下游若对它做了不带 `default` 的穷举 `switch` 会编不过。本库唯一的使用点 `CommandLineErrorTranslation`（`Sources/Executables/swift-section/Models/CommandLineSupport.swift:125-130`）是按个别 case 匹配的，不受影响；RuntimeViewer 的代码不 import SwiftSectionKit（只在 `Tuist.swift` 的产品清单里列出）。
 
 ### ABI 兼容性（条件项）
 
@@ -606,7 +606,7 @@ C2. **检查点：`swift-section` 端到端** —— 依赖：步骤 7、8、9
 12. **按顺序发版与钉版本** —— 改动地图里各仓库 `Package.swift` 的下限
     - 依赖：步骤 1–11
     - 行为：capstone fork（若改过）→ swift-capstone（若改过）→ MachOKitExtensions 的下一个 minor（3.5.0 已被用掉）→ 本库功能分支合进 `next` 并抬下限 → RuntimeViewer 钉新的 MachOSwiftSection
-    - 验收：每个下游在全新 scratch、不设 `USING_LOCAL_DEPENDENCIES` 时编译通过（只用远端发布的版本）
+    - 验收：每个下游在全新 scratch、不设 `USING_LOCAL_DEPENDENCIES` 时编译通过（只用远端发布的版本）；本库 `TuistScript.sh build` 经 `queued-build` 退出码 0（从第 9 步挪来）；RuntimeViewer 移动依赖版本时同批更新 `Tuist.swift` 的 `sourceDependencyTargetNames`（加 `MachODisassembly`）与三个工作区的 `Package.resolved`（新增 swift-capstone、capstone），`./TuistScript.sh check` 通过（自审第 3 轮提醒）
     - 证据：
 13. **测量：注解汇编对比 Hex-Rays 伪代码** —— `Scripts/AnnotatedDisassemblyMeasurement/`、愿景
     - 依赖：步骤 8、12
@@ -625,6 +625,8 @@ C2. **检查点：`swift-section` 端到端** —— 依赖：步骤 7、8、9
 - **按 Swift 显示名查找要把镜像里的 Swift 名全 demangle 一遍**（第 8 步发现）：Foundation 在 debug 构建下约 5 秒，ObjC 名约 1 秒；要不要做预筛以后再定。
 - **`--mangled-names` 下有一处接收者没认出**（第 8 步发现）：`-[NSOperation start]` 里一行注释是 `-[? setTotalUnitCount:]`，是已有的接收者推断行为。
 - **基线上的同类问题**（自审第 1 轮横向排查发现，本分支没修）：本库 `ReferencesRequest` 的负数 `limit` 也会让 `prefix` 触发前置条件崩溃；RuntimeViewer 的 `CrossReferenceQuery.symbolicate` 建出的函数表从不计入释放预算、MCP 的 `callers` / `callees` / `typeReferences` 不校验 `limit`、CLI 的 `crossReferenceImagePath` 收到空 `--image` 会取第一个已加载镜像。
+- **RuntimeViewer 按短名解析镜像的老规则**（自审第 3 轮发现，基线）：两个新工具沿用基线的 `crossReferenceImagePath` / `ImageResolver.match`，已加载镜像的子串匹配优先于映射镜像的精确匹配、多个匹配时静默取第一个——`Network` 可能解析成 `libnetwork.dylib`。
+- **旧版 payload 不认识新命令**（自审第 3 轮发现，推测，基线上 `symbolicate` 同样）：作为来源的进程注入的是旧版 payload 时，两条新引擎命令可能断开连接或一直等不到回复，MCP 工具又没有超时。
 - **swift-capstone 测试里的尾逗号**：swiftlint 对已有测试报 11 条 `trailing_comma`，与该仓库 `AGENTS.md`「优先写尾逗号」的要求相矛盾，没有动。
 
 ## 决策日志
@@ -661,3 +663,5 @@ C2. **检查点：`swift-section` 端到端** —— 依赖：步骤 7、8、9
 | 2026-12-07 | RuntimeViewer 在沙盒里编 | 沙盒 `/Volumes/DerivedData/Agents.noindex/claude/Sandboxes/FunctionCatalog/` 放本库与 MachOKitExtensions 功能分支的 `git archive` 导出（真实目录、名字与包名相同）、从功能 worktree 同步来的 RuntimeViewer，以及 `swift-helper-service` / `swift-injection-peer` 的链接，带 `USING_LOCAL_DEPENDENCIES=1` 编；改动只写在功能 worktree 里 |
 | 2026-12-07 | 第 10 步的细节 | 引擎命令 `RuntimeEngine.functions(inImageAt:options:)`、`disassembly(of:inImageAt:)`，由镜像的所有者回答；行模型 `RuntimeFunctionRow`（扁平、地址是十六进制字符串），`RuntimeFunctionDisassembly` 只有 `{function, text}`、不带逐条指令；名字一律用门面的拼写，C 符号保留前导下划线（与 RuntimeViewer 现有 callers / callees 去掉下划线的写法不同，指南与 skill 写明）；CLI 照 RuntimeViewer 自己的风格用 `--image`、`--address`、`--name`，一次一个函数，不加 `--mangled-names`；`--name` 只取一个值，用 ArgumentParser 单值选项的 `.unconditional`（本库的 `--name` 可重复，用数组选项的 `.unconditionalSingleValue`，两者各对各的）；线协议升到 4；上下文与反汇编放在会话的扫描队列上跑；插件版本 1.4.2 → 1.5.0 |
 | 2026-12-07 | 自审第 1 轮 | 三个审查者并行（本库；MachOKitExtensions 与 swift-capstone；RuntimeViewer），一般级 3 条、建议级 13 条，全部修复并配回归测试：对拍补上经寄存器算出的地址（原来名不副实）、起点低于 `__text` 的函数能反汇编、独立文件不再跨文件查落点、无名函数不算自己的调用者、手工构造的模型不再溢出、非正的 `limit` 报用法错误、反汇编把引用到的镜像计入函数表预算、空 `--image` 报错、对拍报告不可比较与 Capstone 判非法的计数、缺样本时跳过，以及几处文档。基线上的同类问题记进后续项 |
+| 2026-12-07 | 自审第 2 轮 | 复核：第 1 轮 16 条全部确认修好。新发现一般级 3 条、建议级 10 条，修了 11 条：默认 demangle 时导入的 Swift 符号也 demangle（`importedSwiftNamesAreDemangledToo`）、JSON 里调用者与取地址者同时带 `name` 与 `displayName`、`DisassembleRequest` 选不中函数报 `noFunctionSelected`、旧式与嵌入式 mangling（`_T0`、`$S`、`$e`）也 demangle（改用 demangler 的 `isSwiftSymbol`）、最近符号按 `n_sect` 判断所属的节、拒绝别的镜像集的函数表（`functionTableOfAnotherImageSet`）、MachOKitExtensions 对外 README 补上新模块、RuntimeViewer 失败的选取也计入函数表预算（`failedSelectionCountsItsImage`）、MCP `Functions` 不给 `limit` 时最多返回 200 条（只有 MCP 有默认上限）、RuntimeViewer skill 写清空结果时与 `swift-section` 的差别、提案落点一段。两条不修：`bl` 之后保留 x0（A104）、演进账本的节（A105，落地时写） |
+| 2026-12-07 | 自审第 3 轮（最后一轮） | 复核：第 2 轮全部确认修好或拒绝成立。新发现一般级 6 条、建议级 10 条；按规则修完不再开第 4 轮，这批修复没有复审。修：同一请求里同一函数的 mangled 名与 demangle 名都给时第二个报找不到；6A 让不在任何节里的精确命中（`__mh_execute_header`、`___dso_handle`）丢了名字；`disassembly(of:)` 遇到别的分析器的函数 trap；提案与两处注释、一处模块文档没跟上；一条测试没核对桩的去向。不修：RuntimeViewer 按短名解析镜像的老规则与旧版 payload 不认识新命令（都是基线，记进后续项）；Tuist 清单留给第 12 步 |
