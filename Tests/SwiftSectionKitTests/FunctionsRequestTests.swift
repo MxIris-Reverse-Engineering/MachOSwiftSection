@@ -100,6 +100,21 @@ struct FunctionsRequestTests {
         #expect(output.messages(of: .note).first?.contains("the first 2 of \(whole.rows.count)") == true)
     }
 
+    /// A limit below 1 reports nothing and is a usage mistake — the CLI
+    /// says so in `validate()`, and a library caller is told the same
+    /// rather than stopping the process. Checked before the input is
+    /// opened.
+    @Test(arguments: [0, -1])
+    func nonPositiveLimitIsRejected(limit: Int) async throws {
+        let fixture = try Self.cFixture()
+        await #expect(throws: CrossReferenceRequestError.limitNotPositive(limit: limit)) {
+            try await FunctionsRequest(input: Self.filesInput(fixture.named), limit: limit).run(output: RecordingOutput())
+        }
+        await #expect(throws: CrossReferenceRequestError.limitNotPositive(limit: limit)) {
+            try await FunctionsRequest(input: .dyldSharedCache(path: "/nonexistent/dyld_shared_cache_arm64e"), imageNames: ["Foundation"], limit: limit).run(output: RecordingOutput())
+        }
+    }
+
     // MARK: - Unnamed functions
 
     @Test func unnamedOnlyPrintsContexts() async throws {

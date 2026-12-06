@@ -22,7 +22,8 @@ public struct FunctionsRequest: Sendable, Equatable {
     public var listsOnlyUnnamedFunctions: Bool
     /// At most this many functions are reported, the first in image and
     /// address order; ``FunctionsResult/isTruncated`` says whether there
-    /// were more.
+    /// were more. Below 1 it is a usage mistake:
+    /// ``CrossReferenceRequestError/limitNotPositive(limit:)``.
     public var limit: Int?
     /// How a Swift name prints, and so what ``displayNameSubstring`` is
     /// matched against.
@@ -54,6 +55,7 @@ public struct FunctionsRequest: Sendable, Equatable {
     /// of the whole image's code.
     @discardableResult
     public func run(output: some SwiftSectionOutput) async throws -> FunctionsResult {
+        if let limit, limit < 1 { throw CrossReferenceRequestError.limitNotPositive(limit: limit) }
         switch input {
         case .dyldSharedCache, .systemDyldSharedCache:
             // Checked before the cache is opened, which takes seconds.

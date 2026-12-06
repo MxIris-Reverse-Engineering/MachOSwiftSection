@@ -2,7 +2,7 @@ import Foundation
 @_spi(Internals) import MachOCodeReferences
 @_spi(Internals) import ObjCCodeReferences
 
-/// How ``FunctionDisassembly/annotatedText(swiftSymbols:)`` spells a Swift
+/// How ``FunctionDisassembly/annotatedText(swiftSymbols:context:)`` spells a Swift
 /// name.
 public enum SwiftSymbolSpelling: Sendable, Hashable {
     /// `Calculator.Engine.reset()`: demangled with `DemangleOptions.simplified`
@@ -149,7 +149,9 @@ private final class AnnotatedDisassemblyRenderer {
     /// address says nothing a name would: a target no image maps, a selector
     /// stub's send, a trampoline nobody recognized.
     private func targetReplacement(for operandAddress: OperandAddress) -> String? {
-        if let target = operandAddress.function {
+        // A model built by hand may name a function starting past the
+        // target: the target is in no function then.
+        if let target = operandAddress.function, operandAddress.address >= target.location.address {
             let offset = operandAddress.address - target.location.address
             if target.location == disassembly.function.location {
                 return "+" + Self.hexadecimal(offset)
@@ -177,7 +179,7 @@ private final class AnnotatedDisassemblyRenderer {
     /// The name of the function holding `location`, with the offset into
     /// it; the address when nothing names it.
     private func functionName(at location: CodeLocation) -> String {
-        guard let function = disassembly.referencedFunctions[location], let name = function.name else {
+        guard let function = disassembly.referencedFunctions[location], let name = function.name, location.address >= function.location.address else {
             return Self.hexadecimal(location.address)
         }
         return displayName(of: name) + Self.offsetSuffix(location.address - function.location.address)

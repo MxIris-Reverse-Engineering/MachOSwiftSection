@@ -11,11 +11,12 @@
 /// reads like any static function with one caller — only the callers and
 /// the address takers are reported.
 public struct UnnamedFunctionContext: Sendable, Hashable {
-    /// The functions that call or tail-call it, in address order, each once.
+    /// The functions that call or tail-call it, in address order, each once;
+    /// never the function itself.
     public let callers: [CodeFunction]
     /// The functions that build its address or read it from a slot, in
-    /// address order, each once. A function that also calls it is in both
-    /// lists.
+    /// address order, each once; never the function itself. A function
+    /// that also calls it is in both lists.
     public let addressTakers: [CodeFunction]
 
     public init(callers: [CodeFunction], addressTakers: [CodeFunction]) {
@@ -95,6 +96,9 @@ extension CrossReferenceAnalyzer {
         var addressTakerStartsByFunction: [CodeLocation: Set<UInt64>] = [:]
         for reference in references {
             guard case .function(let location) = reference.target, unnamedKeys.contains(.function(location)) else { continue }
+            // A recursive function's call to itself, or a reference to its
+            // own address, says nothing about who else reaches it.
+            guard reference.function != location else { continue }
             switch reference.kind {
             case .call, .tailCall:
                 callerStartsByFunction[location, default: []].insert(reference.function.address)

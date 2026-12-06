@@ -71,6 +71,8 @@ public enum CrossReferenceRequestError: Error, LocalizedError, Sendable, Equatab
     /// Several functions have this name: a function must be picked by its
     /// address.
     case ambiguousFunctionName(name: String, candidates: [FunctionCandidate])
+    /// A limit on the functions reported below 1, which would report none.
+    case limitNotPositive(limit: Int)
 
     public var errorDescription: String? {
         switch self {
@@ -102,6 +104,8 @@ public enum CrossReferenceRequestError: Error, LocalizedError, Sendable, Equatab
             "No function of the images looked in is named '\(name)'."
         case .ambiguousFunctionName(let name, let candidates):
             "Several functions are named '\(name)': \(CrossReferenceFormatting.candidateList(candidates)); pick one by its address."
+        case .limitNotPositive(let limit):
+            "A limit of \(limit) reports nothing; the limit must be at least 1."
         }
     }
 }

@@ -125,6 +125,30 @@ struct AnnotatedDisassemblyTextTests {
         """)
     }
 
+    /// A model a host builds by hand may say a target lands in a function
+    /// that starts after it, or name a stub's target by a function starting
+    /// after the target: such a target is in no function, and prints as its
+    /// address — the call's as its symbolication has it, the stub's target
+    /// as a bare address — rather than as an offset into one.
+    @Test func aTargetBeforeItsFunctionsStartPrintsAsItsAddress() {
+        let caller = Self.function(at: 0x1000, size: 8, name: .symbol("_caller"))
+        let disassembly = FunctionDisassembly(
+            function: caller,
+            imagePath: Self.imagePath,
+            instructions: [
+                Self.instruction(0x1000, "bl", "#0x1ff0", operandAddress: Self.operandAddress(0x1FF0, .callTarget, .unmapped, function: Self.callee)),
+                Self.instruction(0x1004, "bl", "#0x6000", operandAddress: Self.operandAddress(0x6000, .callTarget, .stub(hops: [0x6000], target: .function(Self.location(0x1FF0))))),
+            ],
+            referencedFunctions: [Self.location(0x1FF0): Self.callee]
+        )
+        #expect(disassembly.annotatedText() == """
+        _caller  Foundation  0x1000  8 bytes  (symbol)
+        0x1000  bl    #0x1ff0                   ; unmapped
+        0x1004  bl    0x1ff0
+
+        """)
+    }
+
     /// Given its context, an unnamed function's header says who calls it;
     /// a named function's header ignores a context.
     @Test func anUnnamedFunctionsHeaderCarriesItsContext() {

@@ -16,11 +16,15 @@ struct UnnamedFunctionContextTests {
     /// `helper` has one caller and `callback` none — its address goes to
     /// `dispatch_async_f`. The block captures `value`, so it is built on the
     /// stack in `scheduleBlock`, which takes its invoke function's address.
+    /// `recurse` calls itself twice, which no optimization turns into a
+    /// loop, and is called from `callRecurse` alone.
     private static let source = """
     #include <dispatch/dispatch.h>
     extern void consume(int value);
     static __attribute__((noinline)) int helper(int value) { consume(value); return value * 3; }
     int callHelper(int value) { return helper(value) + 1; }
+    static __attribute__((noinline)) int recurse(int value) { if (value < 2) { consume(value); return value; } return recurse(value - 1) * value + recurse(value - 2); }
+    int callRecurse(int value) { return recurse(value) + 1; }
     static __attribute__((noinline)) void callback(void *context) { consume((int)(long)context); }
     void scheduleCallback(void) { dispatch_async_f(dispatch_get_main_queue(), 0, callback); }
     void scheduleBlock(int value) { dispatch_async(dispatch_get_main_queue(), ^{ consume(value); }); }
@@ -72,6 +76,22 @@ struct UnnamedFunctionContextTests {
         #expect(context.callers == [callHelper])
         #expect(context.addressTakers.isEmpty)
         #expect(context.summary() == "only called from _callHelper")
+    }
+
+    /// A function calling itself is not its own caller: a recursive static
+    /// function called from one other function is called from that one
+    /// alone.
+    @Test func aRecursiveFunctionIsNotItsOwnCaller() throws {
+        let fixture = try Self.fixture()
+        let recurse = try fixture.strippedFunction(named: "_recurse")
+        try #require(recurse.name == nil)
+        // The scan does read the recursion as a call to the function itself.
+        #expect(fixture.stripped.references(madeBy: recurse).contains { $0.target == .function(recurse.location) && $0.kind != .reference })
+        let callRecurse = try fixture.strippedFunction(named: "_callRecurse")
+        let context = try #require(fixture.contexts[recurse.location])
+        #expect(context.callers == [callRecurse])
+        #expect(context.addressTakers.isEmpty)
+        #expect(context.summary() == "only called from _callRecurse")
     }
 
     @Test func aCallbackNamesTheFunctionTakingItsAddress() throws {

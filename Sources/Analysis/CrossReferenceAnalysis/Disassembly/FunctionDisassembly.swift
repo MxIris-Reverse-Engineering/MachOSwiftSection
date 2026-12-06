@@ -16,7 +16,7 @@ public struct FunctionDisassembly: Sendable {
     /// The functions the instructions name by location alone — a reference
     /// to a function, the function a stub or a pointer slot leads to — keyed
     /// by that location: the function holding it, by which
-    /// ``annotatedText(swiftSymbols:)`` names it. A location in no function
+    /// ``annotatedText(swiftSymbols:context:)`` names it. A location in no function
     /// is left out.
     public let referencedFunctions: [CodeLocation: CodeFunction]
     /// The Swift types each ``CodeReferenceTarget/swiftType(descriptor:)``

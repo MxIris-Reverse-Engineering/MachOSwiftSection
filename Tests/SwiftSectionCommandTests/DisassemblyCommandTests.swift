@@ -50,6 +50,13 @@ struct DisassemblyCommandTests {
         #expect((translated as? ValidationError)?.message.contains("--in-image") == true)
     }
 
+    /// A library caller's limit below 1 reads as the flag's own check
+    /// does: exit code 64, `--limit` named.
+    @Test func nonPositiveLimitBecomesAValidationError() {
+        let translated = CommandLineErrorTranslation.translated(CrossReferenceRequestError.limitNotPositive(limit: 0))
+        #expect((translated as? ValidationError)?.message == "--limit takes a positive number.")
+    }
+
     // MARK: - disassemble
 
     /// Every `--function` comes before every `--name`, each kind in the
