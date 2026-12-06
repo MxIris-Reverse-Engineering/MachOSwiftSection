@@ -3767,9 +3767,9 @@
 - **验证**（JHs-Mac-Studio-Ultra，macOS 27.2，Xcode 27.2，按远端版本解析依赖）：新增 20 条测试，每条修复都先在只加了测试的代码上跑红（子进程 SIGTRAP、看门狗或计数上限的退出码、断言失败），修复后转绿。全量测试与修复前的 `next` 对照，两边都只有 `MachOSwiftSectionTests` 用 27.2 编 fixture 带来的 195 处偏移不符。CI 的 Xcode 26.6 结果要等推送后看。
 - **对应版本**：未发版。公开 API 有类型变化（见第 9 条），发版说明要写进去。
 
-## 2026-12-06 fixture 测试改为遍历快照与现编，fixture 改名 SwiftFixture，基准换 Xcode 27.2
+## 163. fixture 测试改为遍历快照与现编，fixture 改名 SwiftFixture，基准换 Xcode 27.2
 
-- **时间段**：2026-12-05 至 12-06，`feature/fixture-walk-snapshots`。在 JHs-Mac-Studio-Ultra 上写、编译、测试。提案 [draft-fixture-walk-snapshots](../Evolutions/draft-fixture-walk-snapshots.md)。
+- **时间段**：2026-12-05 至 12-06，`feature/fixture-walk-snapshots`。在 JHs-Mac-Studio-Ultra 上写、编译、测试。提案 [0117-fixture-walk-snapshots](../Evolutions/0117-fixture-walk-snapshots.md)，Implemented。
 - **动机**：ABI 模型的基线把描述符位置写成固定数字，换编译器就整片变红（Xcode 27.2 编的 fixture 上 195 处，全是位置）；生成器、基线、套件三件套约 3.2 万行，基线由库自己读出、只能发现「变了」；fixture 由 Xcode 工程编进每台机器各一份、不进 git 的 `DerivedData`。fixture 的旧名 SymbolTests 也早已说明不了它的用途。
 - **关键决策**：
   - 一个遍历器（`ABIRecordWalker`）把 fixture 的全部 ABI 记录读成文本快照，文件与镜像两种读取方式要求逐字相同；位置写成符号加偏移，没有符号的段写成段内序号。覆盖检查改为扫描遍历器源码，运行时才有的 metadata 留在 17 个手写套件，结构关系集中到 `Semantics/`。
@@ -3778,7 +3778,7 @@
   - fixture 改名 `SwiftFixture` / `SwiftFixtureDependency`；快照基准、CI 与 release 换成 Xcode 27.2，包的最低要求升到 Swift 6.4；运行时 metadata 快照按 macOS 大版本与小版本比对。
 - **落地模块**：测试支持（`SwiftSectionFixtureSupport` 的 `ABIRecordWalk/`、`Coverage/`、`SwiftFixtureBuild`）、`MachOSwiftSectionTests`、`SwiftDeclaration`（`FieldRecord.demangledTypeNode(in:)`）；删除 `baseline-generator`、`regen-baselines` 插件、`SwiftSectionTestingMacros`、约 150 个基线套件与 fixture 的 Xcode 工程。
 - **文档**：[FixtureTestingAndContinuousIntegration.md](FixtureTestingAndContinuousIntegration.md) 重写相关各节，AGENTS.md、README、术语表（「ABI 记录遍历」「符号位置」「SwiftFixture」）、其余现行实现说明里的 fixture 名字；已裁决清单 A100–A103。
-- **验证**（JHs-Mac-Studio-Ultra，macOS 27.2，Xcode 27.2）：见提案落地步骤里每一步的实测；dump 与 interface 快照在 Swift 6.4 上除改名外与 6.3 时逐字相同。CI 改到 `xcode-27` runner 后还没跑过。
+- **验证**（JHs-Mac-Studio-Ultra，macOS 27.2，Xcode 27.2）：见提案落地步骤里每一步的实测；dump 与 interface 快照在 Swift 6.4 上除改名外与 6.3 时逐字相同。CI 改到 `xcode-27` runner 后还没跑过；`main` 的 ruleset 已把两项必需检查改成 `(xcode-27, 27.2, debug)` 与 `release`。
 - **对应版本**：未发版。下次发版要求 Swift 6.4 / Xcode 27；swift-demangling 的那批改动要按 0.8.0 发（0.28.0 接受 `..< 0.8.0`）。
 
 ## 维护约定

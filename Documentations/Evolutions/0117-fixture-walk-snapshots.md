@@ -1,13 +1,13 @@
-# Draft - fixture 测试改为遍历快照与测试时现编
+# 0117 - fixture 测试改为遍历快照与测试时现编
 
-- **状态**: In Progress
+- **状态**: Implemented
 - **作者**: JH
 - **创建日期**: 2026-12-05
 - **最后更新**: 2026-12-06
 - **所属愿景**: 无
 - **关联提案**: [0100-fixture-suite-macro](0100-fixture-suite-macro.md)（本提案删除它引入的 `@FixtureSuite` 宏）、[0104-shared-macho-testing-support](0104-shared-macho-testing-support.md)（它把 SymbolTestsCore 专用的东西排除在 MachOKitExtensions 之外，本提案的现编器因此留在本仓库）、[0018-self-contained-abi-layer](0018-self-contained-abi-layer.md)（ABI 覆盖层的来历）
-- **实现分支 / PR**: `feature/fixture-walk-snapshots`
-- **配套文档**: 待定 —— 落地时重写 [FixtureTestingAndContinuousIntegration.md](../Internal/FixtureTestingAndContinuousIntegration.md) 的「ABI 覆盖层」与「路径锚定」两节
+- **实现分支 / PR**: `feature/fixture-walk-snapshots`（本地合进 `next`，2026-12-06）
+- **配套文档**: [FixtureTestingAndContinuousIntegration.md](../Internal/FixtureTestingAndContinuousIntegration.md)（实现说明：ABI 记录遍历、快照的录制与工具链覆盖、fixture 现编、快照变红时的排查）
 - **网页版**: 同目录同名的 `.html`
 
 ## 摘要
@@ -423,7 +423,7 @@ AGENTS.md 四处（构建命令块、快照变红的排查、给 `Models/` 加�
    - 行为：`anExitTestChildReusesTheCachedFixture`
    - 行为：`theCacheDirectoryFollowsTheEnvironmentVariable`
    - 行为：全量测试在一个从未编过 fixture 的新 worktree 里直接通过
-5. **修空类型名、改名 SwiftFixture、基准换 Xcode 27.2**（2026-12-06）—— 改动地图里步骤为 5 的各行。
+5. **修空类型名、改名 SwiftFixture、基准换 Xcode 27.2**（2026-12-06 完成）—— 改动地图里步骤为 5 的各行。
    - 行为：`aPayloadlessCaseIndexesAsAnEmptySuffix`（修复前因 `.unexpected(at: 0)` 失败）
    - 行为：`aPayloadlessCaseKeepsThePayloadKeyPersistedSnapshotsCarry`（修复前同样失败；期望值与已发布的 0.24.0 CLI 写出的 `snapshot` 一致）
    - 行为：`aTupleWhoseElementOffsetOverflowsReadsAsUnknown`、`theOverflowingTupleCarriesTheOverflowingCount`
@@ -438,7 +438,7 @@ AGENTS.md 四处（构建命令块、快照变红的排查、给 `Models/` 加�
 - `FinalClassMetadataProtocol.fieldOffsets(for:in:)` 对父类 resilient 的类读出空数组（`ResilientClassFixtures.ResilientChild`、`ObjCResilientStubFixtures.ResilientObjCStubChild`），疑为 `fieldOffsetVectorOffset` 相对父类 metadata 边界、值为 0 时直接返回空。
 - swift-demangling 的 `next` 按上游规则拒绝空的类型 mangling 与超过 `Int32.max` 的数字（2026-12-05 体检）。本仓库已按第 5 步适配，但已发布的 0.28.0 接受 swift-demangling `..< 0.8.0`：那批改动要按 0.8.0 发，否则 0.28.0 的用户一升级就丢掉所有带无关联值 case 的枚举。
 - RuntimeViewer 的 release 工作流还在 macOS 26 runner 与 Xcode 26.4 上；本仓库下次发版要求 Swift 6.4 以后，它要跟着换到 Xcode 27。
-- `main` 的 ruleset（12611062）按名字要求 `Execute tests on macOS (macos-26, 26.6, debug)` 与 `release` 两项检查；矩阵改成 `xcode-27` / `27.2` 后检查名变成 `(xcode-27, 27.2, …)`。含本改动的发版 PR 开出之前，要把 ruleset 的这两项改成新名字。
+- ~~`main` 的 ruleset（12611062）按名字要求 `Execute tests on macOS (macos-26, 26.6, debug)` 与 `release` 两项检查；矩阵改成 `xcode-27` / `27.2` 后检查名变成 `(xcode-27, 27.2, …)`。~~ 收尾时（2026-12-06）已改成新名字。CI 在 `xcode-27` runner 上还没跑过，第一次是下一个进 `main` 的 PR。
 
 **收尾时必须判断两件事**（判断结果写进决策日志，不允许沉默跳过）：
 
@@ -485,3 +485,4 @@ AGENTS.md 四处（构建命令块、快照变红的排查、给 `Models/` 加�
 | 2026-12-06 | 运行时 metadata 按 macOS 大版本与小版本比对 | `xcode-27` 镜像是 macOS 27.0.1，本机 27.2.1；Swift 运行时随系统小版本更新，只比大版本的话 CI 可能因运行时差异误报。代价是 CI 在 27.0 上只做稳定性检查 |
 | 2026-12-06 | fixture 改名 SwiftFixture | 用户要求，取推荐的 `SwiftFixture` / `SwiftFixtureDependency`；构建器里的 core / helper、两个缩写套件名（`STCoreTests`、`STCoreE2ETests`）一并改；`@_originallyDefinedIn` 的原模块名改为 `OriginalModule`。历史文档（任务报告、已落地的提案、路线图、演进账本的旧节、已裁决清单）不改；MachOKitExtensions 测试支持里的几处注释留着旧名 |
 | 2026-12-06 | 第 5 步完成 | 改名前修复后的全量（Xcode 27.2）只剩一处红并已修；dump 与 interface 快照在 6.4 上除改名外与 6.3 时逐字相同，ABI 快照每族的顶层记录数与种类不变。文档：AGENTS.md、README、`FixtureTestingAndContinuousIntegration.md`、术语表加「SwiftFixture」一条、其余 30 篇现行实现说明的名字随之更新 |
+| 2026-12-06 | Implemented，编号 0117 | 合进 `next`。偏离方案之处都记在上面各行：`Semantics/` 是五个文件，遍历器只比文件与镜像，`FixturePosition` 多两种写法，第 5 步改了名字和基准工具链。没做的见「后续项」：两处疑似库问题，swift-demangling 按 0.8.0 发版，RuntimeViewer 的 release 工作流。收尾时把 `main` ruleset 的两项必需检查改成了 `(xcode-27, 27.2, debug)` / `(xcode-27, 27.2, release)`。文档判断：配套文档是重写过的实现说明 `FixtureTestingAndContinuousIntegration.md`；不另写使用指南，因为调用方只有本仓库的测试；新术语「ABI 记录遍历」「符号位置」「SwiftFixture」已进术语表 |

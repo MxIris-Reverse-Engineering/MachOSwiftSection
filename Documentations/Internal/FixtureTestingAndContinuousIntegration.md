@@ -38,7 +38,7 @@ CI 上可复现性是唯一判据：
 
 **基准工具链是 Xcode 27.2（Swift 6.4）**，CI 与两台开发机都用它（2026-12-06 起；之前是 CI 的 Xcode 26.6，而两台 Mac 那时已只剩 27.2，基准只能借 CI 的产物或一份旧 fixture 重录）。在别的工具链上录快照，只会把与基准不同的记录写进那个工具链的覆盖文件，基准不动。所以一个不分工具链的变化——往 fixture 里加类型、改描述函数——要在基准工具链上录。手边没有基准工具链时有两个办法：一是用 CI 的产物——快照对不上时，测试把读到的文本留在快照旁边的 `<族>.swift-<版本>.actual.txt`（不进 git），CI 失败时作为 `abi-model-snapshot-actual-*` 产物上传，拿它替换基准，再在本机录一遍，覆盖文件就缩回只剩工具链特有的记录；二是手里有一份基准工具链编的 fixture 时，另建一个只为这次录制用的缓存目录，把它放在当前键名的子目录里、`compiler-version.txt` 写基准版本，用 `SWIFT_FIXTURE_CACHE` 指过去录制：现编器以这个文件为准报告编译器版本，录制就写进基准。录完删掉这个目录——放在平时用的缓存里，之后所有读 fixture 的测试都会悄悄读这份旧二进制。
 
-在此之前（2026-03 至 2026-12）fixture 由 `Tests/Projects/SymbolTests/SymbolTests.xcodeproj` 编进不进 git 的 `DerivedData`，路径相对 `#filePath` 锚定、和 `xcodebuild` 的 CWD 对齐才找得到，CI 另有补符号链接的步骤；那套机制随 Xcode 工程一起删除，经过见提案 [draft-fixture-walk-snapshots](../Evolutions/draft-fixture-walk-snapshots.md)。
+在此之前（2026-03 至 2026-12）fixture 由 `Tests/Projects/SymbolTests/SymbolTests.xcodeproj` 编进不进 git 的 `DerivedData`，路径相对 `#filePath` 锚定、和 `xcodebuild` 的 CWD 对齐才找得到，CI 另有补符号链接的步骤；那套机制随 Xcode 工程一起删除，经过见提案 [0117-fixture-walk-snapshots](../Evolutions/0117-fixture-walk-snapshots.md)。
 
 ## Fixture 源码约定
 
@@ -125,7 +125,7 @@ ObjC class wrapper、canonical specialized metadata、foreign types、value gene
 
 2026-05-03 落地的 ABI 覆盖层是「四支柱」：每个模型类型一个手写的 SwiftSyntax 生成器（`baseline-generator` 可执行 target，`regen-baselines` 插件驱动）只走 MachOFile 读 fixture，把值写成 `__Baseline__/<Type>Baseline.swift` 字面量；每个类型一个 `@FixtureSuite` 套件跨读取器比对、再与字面量比；`BaselineFixturePicker` 给两边挑同一批样本；`MachOSwiftSectionCoverageInvariantTests` 拿生成器里手写的注册名单对照公开成员，`SuiteBehaviorScanner` 按测试函数体里的调用痕迹判定行为。2026-05-05 review 发现 157 个套件里 88 个从不跨读取器读、687 个「已覆盖」方法里 277 个只是挂在名单里的 sentinel，于是把 sentinel 类型化（`SentinelReason`）、加了 liarSentinel / unmarkedSentinel 两道检查、扩 fixture、把运行时 metadata 改为进程内真测；2026-11-20 又用 `@FixtureSuite` 宏生成套件头（提案 [0100](../Evolutions/0100-fixture-suite-macro.md)）。
 
-到 2026-12 它暴露出三个结构性问题：基线里的位置是固定数字，换编译器就整片变红（Xcode 27.2 编的 fixture 上 195 处，全是位置，约 1,000 个非位置值一个没错），本机全量从此带着已知红；基线由库自己读出、只能发现「变了」；生成器、基线、套件三件套约 3.2 万行，加一个公开方法要走六步，170 个套件里还有 42 个只为满足覆盖检查而存在。动 fixture 又要重生成全部基线，新测试于是纷纷改用现编的小 fixture。遍历快照把这三处一起解决，经过与取舍见提案 [draft-fixture-walk-snapshots](../Evolutions/draft-fixture-walk-snapshots.md)。
+到 2026-12 它暴露出三个结构性问题：基线里的位置是固定数字，换编译器就整片变红（Xcode 27.2 编的 fixture 上 195 处，全是位置，约 1,000 个非位置值一个没错），本机全量从此带着已知红；基线由库自己读出、只能发现「变了」；生成器、基线、套件三件套约 3.2 万行，加一个公开方法要走六步，170 个套件里还有 42 个只为满足覆盖检查而存在。动 fixture 又要重生成全部基线，新测试于是纷纷改用现编的小 fixture。遍历快照把这三处一起解决，经过与取舍见提案 [0117-fixture-walk-snapshots](../Evolutions/0117-fixture-walk-snapshots.md)。
 
 ## CI（2026-04-18 设计 + 落地反馈）
 
@@ -157,7 +157,7 @@ ObjC class wrapper、canonical specialized metadata、foreign types、value gene
 
 ### runner 只有 3 核：测试不能拿不设超时的等待占住 cooperative thread（2026-09-29）
 
-GitHub 的 `macos-26` runner 是 3 核、7 GB 内存。Swift Concurrency 的 cooperative pool 按核心数开线程，所以 CI 上同一时刻只有 3 个 cooperative thread；本机 10 核就有 10 个。Swift Testing 把所有测试（同步测试也一样）都放在这个 pool 上跑。
+GitHub 的 `macos-26` runner 是 3 核、7 GB 内存（CI 现在用的 `xcode-27` 同属标准 arm64 runner，核数等第一次运行时确认）。Swift Concurrency 的 cooperative pool 按核心数开线程，所以 CI 上同一时刻只有 3 个 cooperative thread；本机 10 核就有 10 个。Swift Testing 把所有测试（同步测试也一样）都放在这个 pool 上跑。
 
 0.21.0 的发版 PR 上，debug 和 release 两个 job 都在测试开始几秒后整体停住，一直挂到手动取消（约 70 分钟）。诊断 run 用看门狗抓到的现场：所有测试同时开始、一个都没结束，进程 CPU 0%，没有 swap；3 个 cooperative thread 全部停在 `semaphore_wait_trap`，分别来自 `SharedCacheTests.swift` 里的三个测试：
 

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Draft - fixture 测试改为遍历快照与测试时现编</title>
+<title>0117 - fixture 测试改为遍历快照与测试时现编</title>
 <style>
 /* Evolution proposal page, shared style (style A, "Apple documentation").
    Copy this whole <style> block verbatim. Page-specific rules, if any, go only
@@ -160,13 +160,13 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <div class="page">
 
 <header class="doc-header">
-  <p class="eyebrow"><span class="crumb">MachOSwiftSection</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
-  <h1><span class="proposal-number">Draft</span> fixture 测试改为遍历快照与测试时现编</h1>
+  <p class="eyebrow"><span class="crumb">MachOSwiftSection</span><span class="crumb">Evolutions</span><span class="crumb">0117</span></p>
+  <h1><span class="proposal-number">0117</span> fixture 测试改为遍历快照与测试时现编</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-accepted">Accepted</span></dd></div>
-    <div><dt>最后更新</dt><dd>2026-12-05</dd></div>
+    <div><dt>状态</dt><dd><span class="status status-implemented">Implemented</span></dd></div>
+    <div><dt>最后更新</dt><dd>2026-12-06</dd></div>
     <div><dt>项目类型</dt><dd>库</dd></div>
-    <div><dt>原文</dt><dd><code>draft-fixture-walk-snapshots.md</code></dd></div>
+    <div><dt>原文</dt><dd><code>0117-fixture-walk-snapshots.md</code></dd></div>
   </dl>
 </header>
 
@@ -192,15 +192,17 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <h2>摘要</h2>
   <p>把 <code>MachOSwiftSectionTests/Fixtures/</code> 那套「每个 ABI 模型类型一个手写生成器、一份生成的基线、一个测试套件」的结构，换成一个遍历器：它把 SymbolTestsCore 里 ABI 层能读到的每条记录写成文本，三种读取方式（读文件、读加载后的镜像、读进程内存）各写一份互相比对，再与入库的快照比对。记录里的位置不再写成十六进制数字，而写成编译器自己起的符号名加偏移（<code>$s…VMn + 0x1c</code>），没有符号的段写成「段内第几条」。「每个公开成员都要有测试」的覆盖检查改为扫描遍历器的源码。之后 fixture 不再由 Xcode 工程预先编好放在不进 git 的 DerivedData 里，而由测试支持在测试运行时用 <code>swiftc</code> 现编，按源码与编译器版本缓存、跨进程共用。</p>
   <p>整个改动删除约 3.2 万行测试基建，本机用 Xcode 27.2 编 fixture 时必红的 195 处消失，fixture 也可以随便加类型而不牵动全部基线。</p>
+  <div class="callout callout-note">
+    <p class="callout-title">第 5 步（2026-12-06）改了名字和基准工具链</p>
+    <p>fixture 改名为 SwiftFixture——模块 <code>SymbolTestsCore</code> / <code>SymbolTestsHelper</code> 改为 <code>SwiftFixture</code> / <code>SwiftFixtureDependency</code>，目录 <code>Tests/Projects/SwiftFixture/</code>，现编器 <code>SwiftFixtureBuild</code>，环境变量 <code>SWIFT_FIXTURE_CACHE</code>；快照基准、CI 与 release 换成 Xcode 27.2（Swift 6.4），包的最低要求随之升到 Swift 6.4。前四步的调研、设计与决策沿用当时的旧名，没有改写。</p>
+  </div>
 </section>
 
 <section id="decide">
   <h2>要你定</h2>
   <div class="callout">
-    <p class="callout-title">两轮澄清提问已定下全部方向，剩下的只有一件事</p>
-    <ol>
-      <li>批准这份提案（状态改为 Accepted）后开始实现。</li>
-    </ol>
+    <p class="callout-title">没有待定的事</p>
+    <p>已实现并合进 <code>next</code>（2026-12-06）。没做的几项见「落地步骤」末尾的后续项。</p>
   </div>
 </section>
 
@@ -324,6 +326,14 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
       <tr><td><code>ProjectMap.md</code>、<code>Modules/README.md</code>、<code>Documentations/README.md</code></td><td><span class="tag tag-changed">修改</span></td><td>去掉旧入口，登记本提案</td><td>索引同步</td><td class="numeric">3、4</td></tr>
       <tr><td><code>Glossary.md</code></td><td><span class="tag tag-changed">修改</span></td><td>登记「ABI 记录遍历」「符号位置」</td><td>新术语</td><td class="numeric">3</td></tr>
       <tr><td><code>ProjectEvolutionLog.md</code></td><td><span class="tag tag-changed">修改</span></td><td>落地时加一节</td><td>账本</td><td class="numeric">4</td></tr>
+      <tr><td><code>SwiftDeclaration/Extensions/FieldRecord+DemangledType.swift</code> · <code>demangledTypeNode(in:)</code></td><td><span class="tag tag-changed">修改</span></td><td>空的类型名（没有关联值的枚举 case）不再交给 demangler，直接给出空文本的 <code>.suffix</code></td><td>swift-demangling 按上游规则拒绝空的类型 mangling 后，带这种 case 的枚举整个索引失败</td><td class="numeric">5</td></tr>
+      <tr><td><code>Tests/SwiftInterfaceTests/PayloadlessEnumCaseTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>索引结果与 ABI 快照里 case 的 payload key</td><td>上面修复的回归测试</td><td class="numeric">5</td></tr>
+      <tr><td><code>Tests/SwiftLayoutTests/MalformedBinaryLayoutTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>溢出的 <code>InlineArray</code> 计数改为 demangle 后再换进去</td><td>demangler 不再读超过 <code>Int32.max</code> 的数字</td><td class="numeric">5</td></tr>
+      <tr><td><code>Tests/Projects/SymbolTests/</code> → <code>Tests/Projects/SwiftFixture/</code>（<code>SymbolTestsCore/</code> → <code>SwiftFixture/</code>，<code>SymbolTestsHelper/</code> → <code>SwiftFixtureDependency/</code>）</td><td><span class="tag tag-moved">改名</span></td><td>目录与模块名；<code>@_originallyDefinedIn</code> 的原模块名改为 <code>OriginalModule</code></td><td>旧名说明不了 fixture 如今的用途</td><td class="numeric">5</td></tr>
+      <tr><td><code>SymbolTestsFixtureBuild</code> → <code>SwiftFixtureBuild</code>、<code>MachOFileName</code> / <code>MachOImageName</code> 的成员、四个以 fixture 命名的套件、CI 名单、<code>SYMBOL_TESTS_FIXTURE_CACHE</code> → <code>SWIFT_FIXTURE_CACHE</code></td><td><span class="tag tag-moved">改名</span></td><td>构建器里的 core / helper 一并改为 fixture / dependency；测试里手写的 mangling 按新 fixture 的符号表重新对出（模块名的词变了，词替换跟着变），4 个私有 discriminator 按新模块名重算</td><td>同上</td><td class="numeric">5</td></tr>
+      <tr><td><code>Package.swift</code>、<code>.github/workflows/macOS.yml</code>、<code>release.yml</code>、<code>README.md</code>、<code>AGENTS.md</code></td><td><span class="tag tag-changed">修改</span></td><td><code>swift-tools-version: 6.4</code>；CI 与 release 改用 <code>xcode-27</code> runner 与 Xcode 27.2；最低要求 Swift 6.4 / Xcode 27</td><td>两台开发机与 CI 用同一个工具链，基准可以在本机录</td><td class="numeric">5</td></tr>
+      <tr><td><code>ABIModelSnapshotStore.baseCompilerVersion</code>、<code>ABIModelSnapshotTests.runtimeMetadata()</code></td><td><span class="tag tag-changed">修改</span></td><td>基准改为 6.4，<code>.swift-6.4.txt</code> 三份覆盖并进基准后删除；运行时 metadata 按 macOS 大版本与小版本比对</td><td>CI 的镜像是 macOS 27.0，本机 27.2，Swift 运行时随系统小版本变</td><td class="numeric">5</td></tr>
+      <tr><td>全部快照</td><td><span class="tag tag-changed">重录</span></td><td>ABI 记录、dump、interface 快照在 Xcode 27.2 上重录</td><td>模块名变了</td><td class="numeric">5</td></tr>
     </tbody>
   </table>
   </div>
@@ -506,7 +516,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="steps">
   <h2>落地步骤</h2>
   <ol>
-    <li><strong>骨架：符号化、记录模型与第一个记录族</strong>（旧体系并行保留）
+    <li><strong>骨架：符号化、记录模型与第一个记录族</strong>（2026-12-05 完成：11 个测试通过；第一个记录族只描述了 <code>ContextDescriptorWrapper</code> 与 <code>StructDescriptor</code>，其余随第 2 步补齐。旧体系并行保留）
       <ul>
         <li><code>aRecordWithItsOwnSymbolReadsAsThatSymbol</code></li>
         <li><code>aTrailingRecordReadsAsItsOwnersSymbolPlusDelta</code></li>
@@ -517,7 +527,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
         <li><code>aThrowingMemberIsRecordedAsAFailureAndTheWalkGoesOn</code></li>
       </ul>
     </li>
-    <li><strong>遍历器覆盖全部记录族，覆盖检查换来源</strong>（新旧检查同时运行）
+    <li><strong>遍历器覆盖全部记录族，覆盖检查换来源</strong>（2026-12-05 完成：11 个记录族的快照与 <code>ABIModelCoverageTests</code> 通过，快照里没有失败的读取。新旧检查同时运行）
       <ul>
         <li><code>everyFamilyMatchesItsSnapshot</code></li>
         <li><code>theReadersAgreeOnEveryFamilyTheyCanRead</code></li>
@@ -529,7 +539,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
         <li><code>aHandWrittenDeclarationNamingAnUnreadMemberFails</code></li>
       </ul>
     </li>
-    <li><strong>迁移手写语义测试，删除旧体系</strong>
+    <li><strong>迁移手写语义测试，删除旧体系</strong>（2026-12-05 完成：<code>MachOSwiftSectionTests</code> 与 <code>SwiftSectionTestingSupportTests</code> 共 316 个测试通过；<code>Semantics/</code> 实为五个文件，另有 <code>InProcessContextReadingTests</code>）
       <ul>
         <li><code>consecutiveCaptureDescriptorsAreSpacedByTheirSize</code>（及其余迁入的结构关系）</li>
         <li><code>aMethodsImplementationAddressIsItsImplementationOffset</code>（及其余地址关系）</li>
@@ -538,7 +548,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
         <li>全量测试在 Xcode 26.6 与 27.2 编的 fixture 上都没有位置类失败</li>
       </ul>
     </li>
-    <li><strong>fixture 测试时现编</strong>
+    <li><strong>fixture 测试时现编</strong>（2026-12-05 完成：现编产物与 Xcode 27.2 编的同一份源码逐符号一致；全量剩下的红与 <code>next</code> 用同一工具链编的 fixture 一一相同）
       <ul>
         <li><code>theFixtureIsBuiltOnceForOneSourceAndCompiler</code></li>
         <li><code>aChangedSourceFileBuildsUnderANewKey</code></li>
@@ -551,12 +561,30 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
         <li>全量测试在一个从未编过 fixture 的新 worktree 里直接通过</li>
       </ul>
     </li>
+    <li><strong>修空类型名、改名 SwiftFixture、基准换 Xcode 27.2</strong>（2026-12-06 完成）—— 改动地图里步骤为 5 的各行
+      <ul>
+        <li><code>aPayloadlessCaseIndexesAsAnEmptySuffix</code>（修复前因 <code>.unexpected(at: 0)</code> 失败）</li>
+        <li><code>aPayloadlessCaseKeepsThePayloadKeyPersistedSnapshotsCarry</code>（修复前同样失败；期望值与已发布的 0.24.0 CLI 写出的 <code>snapshot</code> 一致）</li>
+        <li><code>aTupleWhoseElementOffsetOverflowsReadsAsUnknown</code>、<code>theOverflowingTupleCarriesTheOverflowingCount</code></li>
+        <li>修复后、改名前，Xcode 27.2 下的全量只剩 <code>aTupleWhoseElementOffsetOverflowsReadsAsUnknown</code> 一处红（原来约 56 处），修好后为零</li>
+        <li>dump 与 interface 快照除改名外与 6.3 时逐字相同；ABI 快照每个记录族的顶层记录数与种类不变</li>
+      </ul>
+    </li>
   </ol>
+  <h3>后续项（不在本分支修）</h3>
+  <p>遍历全部记录时读到的两处疑似库的问题，快照里记的是库现在的读法；核实与修复另起分支，修好后重录受影响的快照：</p>
+  <ul>
+    <li><code>ProtocolConformanceDescriptor.witnessTablePattern(in:)</code> 没有把空的相对指针读成 nil：191 条遵循里有 152 条在描述符自己的字段处（<code>…Mc + 0x8</code>）读出一张「见证表」；在镜像上沿这张表的第一个字继续解析会解引用空指针、整个测试进程 SIGSEGV（遍历器因此不读它的内容）。</li>
+    <li><code>FinalClassMetadataProtocol.fieldOffsets(for:in:)</code> 对父类 resilient 的类读出空数组（<code>ResilientClassFixtures.ResilientChild</code>、<code>ObjCResilientStubFixtures.ResilientObjCStubChild</code>），疑为 <code>fieldOffsetVectorOffset</code> 相对父类 metadata 边界、值为 0 时直接返回空。</li>
+    <li>swift-demangling 的 <code>next</code> 按上游规则拒绝空的类型 mangling 与超过 <code>Int32.max</code> 的数字（2026-12-05 体检）。本仓库已按第 5 步适配，但已发布的 0.28.0 接受 swift-demangling <code>..&lt; 0.8.0</code>：那批改动要按 0.8.0 发，否则 0.28.0 的用户一升级就丢掉所有带无关联值 case 的枚举。</li>
+    <li>RuntimeViewer 的 release 工作流还在 macOS 26 runner 与 Xcode 26.4 上；本仓库下次发版要求 Swift 6.4 以后，它要跟着换到 Xcode 27。</li>
+    <li><del><code>main</code> 的 ruleset（12611062）按名字要求 <code>Execute tests on macOS (macos-26, 26.6, debug)</code> 与 <code>release</code> 两项检查；矩阵改成 <code>xcode-27</code> / <code>27.2</code> 后检查名变成 <code>(xcode-27, 27.2, …)</code>。</del> 收尾时（2026-12-06）已改成新名字。CI 在 <code>xcode-27</code> runner 上还没跑过，第一次是下一个进 <code>main</code> 的 PR。</li>
+  </ul>
   <div class="callout callout-note">
-    <p class="callout-title">收尾时要判断的两件事</p>
+    <p class="callout-title">收尾时判断的两件事</p>
     <ul>
-      <li>配套文档：预计重写 <code>FixtureTestingAndContinuousIntegration.md</code> 的相关两节作为实现说明。</li>
-      <li>新术语：预计登记「ABI 记录遍历」与「符号位置」。</li>
+      <li>配套文档：重写了实现说明 <code>FixtureTestingAndContinuousIntegration.md</code> 的相关各节；不另写使用指南，调用方只有本仓库的测试。</li>
+      <li>新术语：术语表登记了「ABI 记录遍历」「符号位置」「SwiftFixture」。</li>
     </ul>
   </div>
 </section>
@@ -564,7 +592,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>7 条，最近一条：快照测试与覆盖检查加入 CI 名单</summary>
+    <summary>37 条，最近一条：Implemented，编号 0117</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -577,6 +605,36 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
           <tr><td class="numeric">2026-12-05</td><td>现编器放在本仓库测试支持</td><td>否决扩展 MachOKitExtensions 的 <code>FixtureCompiler</code></td></tr>
           <tr><td class="numeric">2026-12-05</td><td>删除 SymbolTests 的 Xcode 工程</td><td>编译参数只在现编器里定义一份；<code>SymbolTests</code> framework 没有测试加载</td></tr>
           <tr><td class="numeric">2026-12-05</td><td>快照测试与覆盖检查加入 CI 名单</td><td>快照不再随编译器版本漂移，适合作合并闸门</td></tr>
+          <tr><td class="numeric">2026-12-05</td><td>Accepted</td><td>用户批准，开始实现；功能分支 <code>feature/fixture-walk-snapshots</code></td></tr>
+          <tr><td class="numeric">2026-12-05</td><td>In Progress；第 1 步的实现细节</td><td><code>FixturePosition</code> 多两种写法：<code>.section(name:delta:)</code> 与 <code>.outsideSections(offset:)</code>；记录族多一个 <code>symbolNamedRecords</code>（只能经符号找到的属性描述符）；计数（<code>.signed</code> / <code>.unsigned</code>，十进制）和 flag 字（<code>.bits</code>，十六进制）分开，沿用旧基线的约定；<code>layout</code> 经 <code>Mirror</code> 读出时 flag 类型一律按 <code>.bits</code>，相对与绝对指针字段跳过</td></tr>
+          <tr><td class="numeric">2026-12-05</td><td>遍历器只比文件与镜像两种读取方式</td><td>进程内（指针形式的 <code>InProcessContext</code>）不并入：现有套件里只有 4 个用过，且位置是绝对地址、要另做归一；那 4 处检查在第 3 步迁入手写测试</td></tr>
+          <tr><td class="numeric">2026-12-05</td><td>覆盖检查的 extra 只查手写声明</td><td>遍历器读一个已不存在的成员时编译就失败；只有 <code>HandWrittenCoverage</code> 里的成员名是字符串，要查是否仍存在</td></tr>
+          <tr><td class="numeric">2026-12-05</td><td>快照比对自己实现，不用 swift-snapshot-testing</td><td>工具链覆盖要按记录替换，swift-snapshot-testing 只能整文件比对；录制仍认 <code>SNAPSHOT_TESTING_RECORD</code>（<code>all</code> 全部重录，否则只录缺失的），<code>MachOSwiftSectionTests</code> 因此不新增依赖</td></tr>
+          <tr><td class="numeric">2026-12-05</td><td>第 1–3 步的 fixture 编译器版本取基准值</td><td>fixture 二进制只记链接器版本、不记 Swift 编译器版本；第 4 步之前 fixture 仍由 Xcode 26.6 编，<code>fixtureCompilerVersion</code> 暂取 6.3，第 4 步改为现编器报告的版本</td></tr>
+          <tr><td class="numeric">2026-12-05</td><td>描述函数分四组并行写</td><td>按记录族分给四个 subagent，各在自己的 worktree 里只改自己的文件；第 3 步的迁移同时由第五个 subagent 做，各分支按提交拣回（迁移压成一个提交，保证每个提交都能编译）</td></tr>
+          <tr><td class="numeric">2026-12-05</td><td>跨镜像引用统一由 <code>referenceValue</code> 处理</td><td>指针槽绑定到别的镜像时，文件一侧得到绑定的符号名，镜像一侧用 <code>dladdr</code> 取回符号名，两边都写成 <code>symbol _$s…</code>，顺带核对指针确实指向绑定所说的符号；三组各写过一份，合并为一份</td></tr>
+          <tr><td class="numeric">2026-12-05</td><td>上下文描述符族补读未列出的上下文</td><td><code>__swift5_types</code> 只列类型；module、extension、匿名上下文与 opaque type 从已列出描述符的父级与引用找到（3、4、23、13 个），追加在后</td></tr>
+          <tr><td class="numeric">2026-12-05</td><td>快照里去掉的会变的值</td><td>ObjC 类 metadata 的 <code>cache</code> / <code>vtable</code> 字；fixture 导入的 C 类型的运行时 metadata；带 resilient 父类的类描述符里兼作相对指针的字段、resilient 父类的 GOT 槽（写成绑定的符号名）、没有 partial pattern 时的 <code>partialPatternsOffset</code>。指向 fixture 之外的指针只写「outside the fixture image」</td></tr>
+          <tr><td class="numeric">2026-12-05</td><td>几处只能间接覆盖的成员</td><td>静态工厂与 <code>init(rawValue:)</code> 以「往返后相等」覆盖；<code>RelativeObjCProtocolPrefix</code> 以「在原偏移重读得到同名」覆盖；<code>ProtocolDescriptorFlags.init(rawValue:)</code> 由 <code>FlagDecodingTests</code> 的嵌套套件声明。kind 0x09 的 accessor function 引用写成 <code>…VMa + 0x44</code> 这类函数内偏移，会随代码生成变动，暂且接受</td></tr>
+          <tr><td class="numeric">2026-12-05</td><td>快照的规模</td><td>11 个记录族约 16 万行、7.4 MB（旧基线 171 个文件、4,782 行）：遍历的是全部记录；代码净删约 3 万行</td></tr>
+          <tr><td class="numeric">2026-12-05</td><td>第 2、3 步完成</td><td>留下 17 个 <code>HandWrittenCoverage</code> 手写套件、<code>Semantics/</code> 五个文件共 182 个测试；删去只比基线字面量、只比跨读取器、钉死位置与只判非零的检查。两处疑似库问题记入后续项</td></tr>
+          <tr><td class="numeric">2026-12-05</td><td>现编参数加 <code>-num-threads</code>、源文件不区分大小写排序</td><td>第一次全量对照时 dump 快照大片变化：Xcode 传 <code>-num-threads 28</code>，整模块优化按源文件拆成多个目标文件，函数合并与符号顺序跟着拆分走；Xcode 还按不区分大小写的顺序传源文件。对齐后与 Xcode 27.2 编的符号表与顺序完全一致</td></tr>
+          <tr><td class="numeric">2026-12-05</td><td>现编器报告缓存目录里记下的编译器版本</td><td>手放进键目录的另一工具链的构建可以借此被当作那个工具链：本机已没有 Xcode 26.6，基准快照用 8 月 27 日 26.6 编的旧 fixture 这样重录，10 个记录族逐字未变</td></tr>
+          <tr><td class="numeric">2026-12-05</td><td>运行时 metadata 记录的标题带类型描述符的位置；渲染排序加次序键</td><td>两个文件里各有一个同名私有类型 <code>PrivateDoppelganger</code>，只用类型名作标题会撞；标题相同的记录再按全文排序</td></tr>
+          <tr><td class="numeric">2026-12-05</td><td>记录 Swift 6.4 的覆盖</td><td>本机 Xcode 27.2 现编的 fixture 有 3 个记录族共 35 条记录与基准不同，写进 <code>.swift-6.4.txt</code></td></tr>
+          <tr><td class="numeric">2026-12-05</td><td>快照对不上时留下读到的文本，CI 失败时上传</td><td>不分工具链的变化要进基准，就从 CI 上传的 <code>abi-model-snapshot-actual-*</code> 取；<code>&lt;族&gt;.swift-&lt;版本&gt;.actual.txt</code> 不进 git</td></tr>
+          <tr><td class="numeric">2026-12-05</td><td>其余第 4 步细节</td><td><code>MachOImageName</code> 不加 Helper（文件名与镜像名同名会歧义）；<code>.build/latest</code> 供手动跑 CLI；README 与 <code>OpaqueReturnTypeResolution.md</code> 里手动编 fixture 的说明一并改掉；CI 名单加现编器测试</td></tr>
+          <tr><td class="numeric">2026-12-05</td><td>第 4 步完成，验证结果</td><td>全量剩下的失败与 <code>next</code> 用 Xcode 27.2 编当前源码的 fixture 跑同一批套件的失败逐个相同；基准工具链上的全量要看 CI</td></tr>
+          <tr><td class="numeric">2026-12-05</td><td>自审三轮</td><td>每轮换一个新的审查 subagent。第 1 轮 9 条（补回几处进程内检查、白名单条目已被覆盖时报错、快照不许有失败与重复标题等），不修的记为 A100–A102；第 2 轮 7 条（<code>runtimeMetadata</code> 只在录制时的 macOS 大版本上比、缓存键加构建配方等）；第 3 轮没有必须先改代码的问题，A103 记为不修</td></tr>
+          <tr><td class="numeric">2026-12-05</td><td>实现完成，待用户看过后收尾</td><td>重写了 <code>FixtureTestingAndContinuousIntegration.md</code> 的相关几节，<code>AGENTS.md</code> 四处、README、术语表两个新术语、三处索引、提案 0100 的决策日志一并更新；不另写使用指南</td></tr>
+          <tr><td class="numeric">2026-12-05</td><td>运行时 metadata 不记运行时后来生成的 layout string</td><td>它取决于进程之前做过什么：全量里别的测试先让运行时生成了一份。只记 fixture 镜像里自带的那份</td></tr>
+          <tr><td class="numeric">2026-12-06</td><td>更正：约 56 处红不是工具链所致</td><td>之前归因为 demangler 读不了 Swift 6.4 的 <code>…IeNg…</code>，是错的：swift-demangling 0.7.0 就认得那个 <code>N</code>，6.3 的旧 fixture 在本机同样报错。真正原因是本地 swift-demangling <code>next</code> 改为与上游一致，拒绝空的类型 mangling 与超过 <code>Int32.max</code> 的数字，而本库把无关联值枚举 case 的空类型名交给了 demangler，一个测试也手写了超过 <code>Int32.max</code> 的计数；CI 用已发布的 0.7.4，所以不红</td></tr>
+          <tr><td class="numeric">2026-12-06</td><td>空类型名给出空文本的 <code>.suffix</code></td><td>与 demangler 以前的返回值一样，因为 ABI 快照从这个节点拼出 payload key（<code>tag:0| with unmangled suffix ""</code>），用户存下的基线里就是这个写法；lldb 追踪确认没有别处再把空名交给 demangler</td></tr>
+          <tr><td class="numeric">2026-12-06</td><td>基准、CI 与 release 换成 Xcode 27.2，最低要求升到 Swift 6.4</td><td>用户决定：两台开发机都只有 Xcode 27.2，基准留在 26.6 就只能借 CI 的产物录</td></tr>
+          <tr><td class="numeric">2026-12-06</td><td>运行时 metadata 按 macOS 大版本与小版本比对</td><td><code>xcode-27</code> 镜像是 macOS 27.0.1，本机 27.2.1；Swift 运行时随系统小版本更新。代价是 CI 在 27.0 上只做稳定性检查</td></tr>
+          <tr><td class="numeric">2026-12-06</td><td>fixture 改名 SwiftFixture</td><td>用户要求，取 <code>SwiftFixture</code> / <code>SwiftFixtureDependency</code>；构建器里的 core / helper、两个缩写套件名一并改；<code>@_originallyDefinedIn</code> 的原模块名改为 <code>OriginalModule</code>。历史文档不改</td></tr>
+          <tr><td class="numeric">2026-12-06</td><td>第 5 步完成</td><td>改名前修复后的全量（Xcode 27.2）只剩一处红并已修；dump 与 interface 快照在 6.4 上除改名外与 6.3 时逐字相同。文档与 30 篇现行实现说明的名字随之更新</td></tr>
+          <tr><td class="numeric">2026-12-06</td><td>Implemented，编号 0117</td><td>合进 <code>next</code>。没做的见后续项。收尾时把 <code>main</code> ruleset 的两项必需检查改成 <code>(xcode-27, 27.2, debug)</code> / <code>release</code>。配套文档是实现说明 <code>FixtureTestingAndContinuousIntegration.md</code>，不另写使用指南；新术语「ABI 记录遍历」「符号位置」「SwiftFixture」已进术语表</td></tr>
         </tbody>
       </table>
       </div>

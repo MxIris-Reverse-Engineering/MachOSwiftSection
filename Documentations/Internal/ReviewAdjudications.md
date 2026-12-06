@@ -1221,7 +1221,7 @@
 - **与基线对比**：新引入（旧的 `SuiteBehaviorScanner` 按测试函数体里出现的调用痕迹判定，同样不看值是否被断言）。
 - **为什么不修**：这些成员要么返回同一份数据的另一种形式（前两项的值由描述符那条记录完整打印），要么是只在进程内有意义的工厂；往返比较能抓到它们读错或抛错，把整个值再写一遍只会让快照更大。要求「值必须进快照」需要类型推断，扫描器读源码做不到。
 - **既往修复**：无。
-- **代码锚点**：`Sources/TestSupport/SwiftSectionFixtureSupport/Coverage/WalkerCoverageScanner.swift`；提案 [fixture-walk-snapshots](../Evolutions/draft-fixture-walk-snapshots.md)。
+- **代码锚点**：`Sources/TestSupport/SwiftSectionFixtureSupport/Coverage/WalkerCoverageScanner.swift`；提案 [0117-fixture-walk-snapshots](../Evolutions/0117-fixture-walk-snapshots.md)。
 - **复审条件**：发现某个只以布尔值覆盖的成员读错了值却没被抓到。
 
 ---
