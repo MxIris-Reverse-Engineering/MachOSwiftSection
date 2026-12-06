@@ -15,13 +15,14 @@ import Foundation
 /// a family only when its base snapshot is missing. On a toolchain other than
 /// the base, recording writes only the records that differ from the base.
 package struct ABIModelSnapshotStore {
-    /// The toolchain the base snapshots are recorded on: CI's Xcode 26.6.
-    package static let baseCompilerVersion = "6.3"
+    /// The toolchain the base snapshots are recorded on: Xcode 27.2, CI's
+    /// and the development machines'.
+    package static let baseCompilerVersion = "6.4"
 
     /// The toolchain that built the fixture being read — the one
-    /// `SymbolTestsFixtureBuild` compiled it with.
+    /// `SwiftFixtureBuild` compiled it with.
     package static var fixtureCompilerVersion: String {
-        (try? SymbolTestsFixtureBuild.standardProducts.get().compilerVersion) ?? baseCompilerVersion
+        (try? SwiftFixtureBuild.standardProducts.get().compilerVersion) ?? baseCompilerVersion
     }
 
     package enum Outcome: Equatable {

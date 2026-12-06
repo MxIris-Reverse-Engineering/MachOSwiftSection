@@ -24,7 +24,7 @@ import SwiftSectionFixtureSupport
 ///   `getSelfInterfaceType()`: a bare nominal, or `Array<A>` (bound generic)
 ///   for a generic type, or the `Self` parameter for a protocol extension.
 ///
-/// The extension leg is already pinned by the `SymbolTestsCore` interface
+/// The extension leg is already pinned by the `SwiftFixture` interface
 /// snapshot (`extension Generics.GenericRequirementTest.RawRepresentableNestedStruct`
 /// nests a struct, so its descriptor demangles through the bound-generic
 /// shape). The ObjC-protocol leg had NO fixture coverage: the checked-in

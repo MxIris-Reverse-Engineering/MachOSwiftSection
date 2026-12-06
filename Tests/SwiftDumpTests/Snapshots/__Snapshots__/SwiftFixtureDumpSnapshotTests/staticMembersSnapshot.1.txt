@@ -1,0 +1,83 @@
+// MARK: - Types
+
+enum SwiftFixture.StaticMembers {}
+struct SwiftFixture.StaticMembers.StaticMemberStructTest {
+    /* Static Subscript */
+    static SwiftFixture.StaticMembers.StaticMemberStructTest.subscript.getter : (Swift.Int) -> Swift.String
+
+    /* Static Variable */
+    static SwiftFixture.StaticMembers.StaticMemberStructTest.storedMutable.getter : Swift.String
+    static SwiftFixture.StaticMembers.StaticMemberStructTest.storedMutable.setter : Swift.String
+    static SwiftFixture.StaticMembers.StaticMemberStructTest.storedConstant.getter : Swift.Int
+    static SwiftFixture.StaticMembers.StaticMemberStructTest.computedProperty.getter : Swift.Int
+    static SwiftFixture.StaticMembers.StaticMemberStructTest.computedProperty.setter : Swift.Int
+
+    /* Static Stored Variable */
+    static SwiftFixture.StaticMembers.StaticMemberStructTest.storedMutable : Swift.String
+
+    /* Static Function */
+    static SwiftFixture.StaticMembers.StaticMemberStructTest.staticMethod() -> Swift.Int
+    static SwiftFixture.StaticMembers.StaticMemberStructTest.staticGenericMethod<A>(A) -> A
+}
+class SwiftFixture.StaticMembers.StaticMemberClassTest {
+    /* [Getter] */ class static SwiftFixture.StaticMembers.StaticMemberClassTest.classComputed.getter : Swift.Int
+    /* [Method] */ class func static SwiftFixture.StaticMembers.StaticMemberClassTest.classMethod() -> Swift.Int
+    /* [ Init ] */ SwiftFixture.StaticMembers.StaticMemberClassTest.__allocating_init() -> SwiftFixture.StaticMembers.StaticMemberClassTest
+
+    /* Allocator */
+    SwiftFixture.StaticMembers.StaticMemberClassTest.__allocating_init() -> SwiftFixture.StaticMembers.StaticMemberClassTest
+
+    /* Deallocator */
+    SwiftFixture.StaticMembers.StaticMemberClassTest.__deallocating_deinit
+
+    /* Constructor */
+    SwiftFixture.StaticMembers.StaticMemberClassTest.init() -> SwiftFixture.StaticMembers.StaticMemberClassTest
+
+    /* Destructor */
+    SwiftFixture.StaticMembers.StaticMemberClassTest.deinit
+
+    /* Static Variable */
+    static SwiftFixture.StaticMembers.StaticMemberClassTest.classComputed.getter : Swift.Int
+    static SwiftFixture.StaticMembers.StaticMemberClassTest.storedMutable.getter : Swift.String
+    static SwiftFixture.StaticMembers.StaticMemberClassTest.storedMutable.setter : Swift.String
+    static SwiftFixture.StaticMembers.StaticMemberClassTest.storedConstant.getter : Swift.Int
+
+    /* Static Stored Variable */
+    static SwiftFixture.StaticMembers.StaticMemberClassTest.storedMutable : Swift.String
+
+    /* Static Function */
+    static SwiftFixture.StaticMembers.StaticMemberClassTest.classMethod() -> Swift.Int
+    static SwiftFixture.StaticMembers.StaticMemberClassTest.staticMethod() -> Swift.Int
+
+    /* [Method] Allocator */
+    method descriptor for SwiftFixture.StaticMembers.StaticMemberClassTest.__allocating_init() -> SwiftFixture.StaticMembers.StaticMemberClassTest
+
+    /* [Method] Static Variable */
+    method descriptor for static SwiftFixture.StaticMembers.StaticMemberClassTest.classComputed.getter : Swift.Int
+
+    /* [Method] Static Function */
+    method descriptor for static SwiftFixture.StaticMembers.StaticMemberClassTest.classMethod() -> Swift.Int
+}
+class SwiftFixture.StaticMembers.StaticMemberSubclassTest: SwiftFixture.StaticMembers.StaticMemberClassTest {
+    /* [Getter] */ override static SwiftFixture.StaticMembers.StaticMemberSubclassTest.classComputed.getter : Swift.Int
+    /* [Method] */ override static SwiftFixture.StaticMembers.StaticMemberSubclassTest.classMethod() -> Swift.Int
+    /* [ Init ] */ override SwiftFixture.StaticMembers.StaticMemberSubclassTest.__allocating_init() -> SwiftFixture.StaticMembers.StaticMemberSubclassTest
+
+    /* Allocator */
+    SwiftFixture.StaticMembers.StaticMemberSubclassTest.__allocating_init() -> SwiftFixture.StaticMembers.StaticMemberSubclassTest
+
+    /* Deallocator */
+    SwiftFixture.StaticMembers.StaticMemberSubclassTest.__deallocating_deinit
+
+    /* Constructor */
+    SwiftFixture.StaticMembers.StaticMemberSubclassTest.init() -> SwiftFixture.StaticMembers.StaticMemberSubclassTest
+
+    /* Destructor */
+    SwiftFixture.StaticMembers.StaticMemberSubclassTest.deinit
+
+    /* Static Variable */
+    static SwiftFixture.StaticMembers.StaticMemberSubclassTest.classComputed.getter : Swift.Int
+
+    /* Static Function */
+    static SwiftFixture.StaticMembers.StaticMemberSubclassTest.classMethod() -> Swift.Int
+}

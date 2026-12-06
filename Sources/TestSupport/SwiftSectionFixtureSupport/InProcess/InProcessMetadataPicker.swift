@@ -155,12 +155,12 @@ package enum InProcessMetadataPicker {
 }
 
 extension InProcessMetadataPicker {
-    /// Returns a metadata pointer for SymbolTestsCore's nominal type by
+    /// Returns a metadata pointer for SwiftFixture's nominal type by
     /// dlsym'ing the type's metadata accessor function and invoking it.
     ///
     /// `symbol` is the Swift mangled C symbol of the metadata accessor
     /// (no leading underscore — `dlsym` adds it), e.g.
-    /// `$s15SymbolTestsCore7ClassesO9ClassTestCMa`.
+    /// `$s12SwiftFixture7ClassesO9ClassTestCMa`.
     ///
     /// The fixture binary is loaded into the current process on first
     /// call (idempotent). In the test process, `MachOSwiftSectionFixtureTests`
@@ -168,7 +168,7 @@ extension InProcessMetadataPicker {
     /// Anywhere else, this function's load is the one that brings the
     /// framework's symbols into scope.
     package static func fixtureMetadata(symbol: String) throws -> UnsafeRawPointer {
-        // Ensure the SymbolTestsCore fixture binary is dlopen'd into the
+        // Ensure the SwiftFixture fixture binary is dlopen'd into the
         // current process. In the test process, MachOSwiftSectionFixtureTests
         // already does this; calling here is a no-op the second time.
         // Anywhere else, this is the only path that loads the framework.
@@ -219,15 +219,15 @@ extension InProcessMetadataPicker {
         return UnsafeRawPointer(address)
     }
 
-    /// Idempotently dlopens `SymbolTestsCore.framework` so that subsequent
+    /// Idempotently dlopens `SwiftFixture.framework` so that subsequent
     /// `dlsym(RTLD_NOW, ...)` calls can locate fixture-binary symbols.
-    /// Loads the file `MachOFileName.SymbolTestsCore` names, the one
+    /// Loads the file `MachOFileName.SwiftFixture` names, the one
     /// `MachOSwiftSectionFixtureTests` loads.
     private static func ensureFixtureLoaded() throws {
         _ = dlopenOnce
     }
 
     private static let dlopenOnce: Void = {
-        _ = MachOFileName.SymbolTestsCore.path.withCString { dlopen($0, RTLD_LAZY) }
+        _ = MachOFileName.SwiftFixture.path.withCString { dlopen($0, RTLD_LAZY) }
     }()
 }

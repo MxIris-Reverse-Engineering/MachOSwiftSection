@@ -111,11 +111,11 @@ final class SwiftClassObjectIndexFixtureTests: MachOSwiftSectionFixtureTests, @u
             guard ["ObjCBridge", "ObjCBridgeWithProto", "ObjCAttributeClass"].contains(name) else { continue }
             namesByClassName[name] = SwiftClassObjectIndex.shared.customObjCClassName(forClassDescriptorOffset: classDescriptor.offset, in: machO)
         }
-        #expect(namesByClassName["ObjCBridge"] == CustomObjCClassName(name: "SymbolTestsCoreObjCBridgeClass", attribute: .objc))
-        #expect(namesByClassName["ObjCBridgeWithProto"] == CustomObjCClassName(name: "SymbolTestsCoreObjCBridgeWithProto", attribute: .objc))
+        #expect(namesByClassName["ObjCBridge"] == CustomObjCClassName(name: "SwiftFixtureObjCBridgeClass", attribute: .objc))
+        #expect(namesByClassName["ObjCBridgeWithProto"] == CustomObjCClassName(name: "SwiftFixtureObjCBridgeWithProto", attribute: .objc))
         // An `NSObject` subclass the source did not rename.
         #expect(namesByClassName["ObjCAttributeClass"] == .some(nil))
-        #expect(SwiftClassObjectIndex.shared.customRuntimeNames(forSwiftClassQualifiedName: "SymbolTestsCore.ObjCClassWrapperFixtures.ObjCBridge", in: machO) == ["SymbolTestsCoreObjCBridgeClass"])
+        #expect(SwiftClassObjectIndex.shared.customRuntimeNames(forSwiftClassQualifiedName: "SwiftFixture.ObjCClassWrapperFixtures.ObjCBridge", in: machO) == ["SwiftFixtureObjCBridgeClass"])
     }
 
     @MainActor

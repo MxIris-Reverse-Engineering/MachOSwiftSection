@@ -1,0 +1,68 @@
+// MARK: - Types
+
+enum SwiftFixture.DependentTypeAccess {}
+struct SwiftFixture.DependentTypeAccess.DependentAccessTest<A> where A: SwiftFixture.DependentTypeAccess.OuterProtocol {
+    var middleLeaf: A.OuterProtocol.Middle.MiddleProtocol.Leaf?
+    var innerValue: A.OuterProtocol.Inner.InnerProtocol.Value?
+
+    /* Allocator */
+    SwiftFixture.DependentTypeAccess.DependentAccessTest.init(middleLeaf: A.Middle.Leaf?, innerValue: A.Inner.Value?) -> SwiftFixture.DependentTypeAccess.DependentAccessTest<A>
+
+    /* Variable */
+    SwiftFixture.DependentTypeAccess.DependentAccessTest.middleLeaf.getter : A.Middle.Leaf?
+    SwiftFixture.DependentTypeAccess.DependentAccessTest.middleLeaf.setter : A.Middle.Leaf?
+    SwiftFixture.DependentTypeAccess.DependentAccessTest.innerValue.getter : A.Inner.Value?
+    SwiftFixture.DependentTypeAccess.DependentAccessTest.innerValue.setter : A.Inner.Value?
+}
+struct SwiftFixture.DependentTypeAccess.DeepDependentAccessTest<A> where A: SwiftFixture.DependentTypeAccess.OuterProtocol {
+    var branchFinal: A.OuterProtocol.Middle.MiddleProtocol.Branch.BranchProtocol.Final?
+
+    /* Allocator */
+    SwiftFixture.DependentTypeAccess.DeepDependentAccessTest.init(branchFinal: A.Middle.Branch.Final?) -> SwiftFixture.DependentTypeAccess.DeepDependentAccessTest<A>
+
+    /* Variable */
+    SwiftFixture.DependentTypeAccess.DeepDependentAccessTest.branchFinal.getter : A.Middle.Branch.Final?
+    SwiftFixture.DependentTypeAccess.DeepDependentAccessTest.branchFinal.setter : A.Middle.Branch.Final?
+}
+struct SwiftFixture.DependentTypeAccess.DependentFunctionTest {
+    /* Function */
+    SwiftFixture.DependentTypeAccess.DependentFunctionTest.acceptDependent<A>(_: A, middleLeaf: A.Middle.Leaf, innerValue: A.Inner.Value) -> A.Middle.Branch.Final?
+}
+
+// MARK: - Protocols
+
+protocol SwiftFixture.DependentTypeAccess.OuterProtocol where Self.Inner: SwiftFixture.DependentTypeAccess.InnerProtocol, Self.Middle: SwiftFixture.DependentTypeAccess.MiddleProtocol {
+    associatedtype Middle
+    associatedtype Inner
+
+    associated conformance descriptor for SwiftFixture.DependentTypeAccess.OuterProtocol.SwiftFixture.DependentTypeAccess.OuterProtocol.Inner: SwiftFixture.DependentTypeAccess.InnerProtocol
+    associated conformance descriptor for SwiftFixture.DependentTypeAccess.OuterProtocol.SwiftFixture.DependentTypeAccess.OuterProtocol.Middle: SwiftFixture.DependentTypeAccess.MiddleProtocol
+    associated type descriptor for SwiftFixture.DependentTypeAccess.OuterProtocol.Middle
+    associated type descriptor for SwiftFixture.DependentTypeAccess.OuterProtocol.Inner
+}
+protocol SwiftFixture.DependentTypeAccess.MiddleProtocol where Self.Branch: SwiftFixture.DependentTypeAccess.BranchProtocol {
+    associatedtype Leaf
+    associatedtype Branch
+
+    associated conformance descriptor for SwiftFixture.DependentTypeAccess.MiddleProtocol.SwiftFixture.DependentTypeAccess.MiddleProtocol.Branch: SwiftFixture.DependentTypeAccess.BranchProtocol
+    associated type descriptor for SwiftFixture.DependentTypeAccess.MiddleProtocol.Leaf
+    associated type descriptor for SwiftFixture.DependentTypeAccess.MiddleProtocol.Branch
+}
+protocol SwiftFixture.DependentTypeAccess.BranchProtocol {
+    associatedtype Final
+
+    associated type descriptor for SwiftFixture.DependentTypeAccess.BranchProtocol.Final
+}
+protocol SwiftFixture.DependentTypeAccess.InnerProtocol {
+    associatedtype Value
+
+    associated type descriptor for SwiftFixture.DependentTypeAccess.InnerProtocol.Value
+}
+protocol SwiftFixture.DependentTypeAccess.DependentProtocol where Self.First == Self.Second.Leaf, Self.Second: SwiftFixture.DependentTypeAccess.MiddleProtocol {
+    associatedtype First
+    associatedtype Second
+
+    associated conformance descriptor for SwiftFixture.DependentTypeAccess.DependentProtocol.SwiftFixture.DependentTypeAccess.DependentProtocol.Second: SwiftFixture.DependentTypeAccess.MiddleProtocol
+    associated type descriptor for SwiftFixture.DependentTypeAccess.DependentProtocol.First
+    associated type descriptor for SwiftFixture.DependentTypeAccess.DependentProtocol.Second
+}

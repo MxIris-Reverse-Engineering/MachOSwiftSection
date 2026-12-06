@@ -17,7 +17,7 @@ import Testing
 /// regression cannot pass by coincidence.
 @Suite
 struct AnnotatedSymbolTests {
-    private static let symbolName = "_$s15SymbolTestsCore3FooC3baryyF"
+    private static let symbolName = "_$s12SwiftFixture3FooC3baryyF"
     private static let symbolOffset = 0x4321
     private static let witnessTableOffset = 0x18
 

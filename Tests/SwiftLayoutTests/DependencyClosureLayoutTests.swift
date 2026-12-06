@@ -26,24 +26,24 @@ import SwiftSectionFixtureSupport
 ///     `Int` → instance size 24, so `ResilientChild.extraField` is at 24;
 ///     `Object` is an empty Swift root class → instance size 16, so
 ///     `ResilientObjCStubChild.stubField` is at 16.
-/// Declares `SymbolTestsHelper` even though it never names the fixture case:
+/// Declares `SwiftFixtureDependency` even though it never names the fixture case:
 /// the dependency closure below reaches that binary by a hand-built path, which
 /// is precisely why its sharing with `SwiftIndexingTests.PerImageCacheEvictionTests`
 /// went unnoticed. That suite asserts on the per-image caches this one populates,
 /// so both must declare the exclusion — one-sided is no exclusion at all.
-@Suite(ExclusiveImageAccess(.SymbolTestsHelper))
+@Suite(ExclusiveImageAccess(.SwiftFixtureDependency))
 final class DependencyClosureLayoutTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
 
-    /// The on-disk path to the `SymbolTestsHelper` framework binary (a
-    /// sibling of `SymbolTestsCore` in the fixture build). A `MachOFile`'s
+    /// The on-disk path to the `SwiftFixtureDependency` framework binary (a
+    /// sibling of `SwiftFixture` in the fixture build). A `MachOFile`'s
     /// `imagePath` is its install name (`@rpath/…`), not a filesystem path, so
     /// the explicit search path must be named here rather than from the
     /// loaded root.
-    private static let symbolTestsHelperOnDiskPath = MachOFileName.SymbolTestsHelper.url.standardizedFileURL.path
+    private static let swiftFixtureDependencyOnDiskPath = MachOFileName.SwiftFixtureDependency.url.standardizedFileURL.path
 
-    private static let distributedActorTestName = "SymbolTestsCore.DistributedActors.DistributedActorTest"
-    private static let resilientChildName = "SymbolTestsCore.ResilientClassFixtures.ResilientChild"
-    private static let resilientObjCStubChildName = "SymbolTestsCore.ObjCResilientStubFixtures.ResilientObjCStubChild"
+    private static let distributedActorTestName = "SwiftFixture.DistributedActors.DistributedActorTest"
+    private static let resilientChildName = "SwiftFixture.ResilientClassFixtures.ResilientChild"
+    private static let resilientObjCStubChildName = "SwiftFixture.ObjCResilientStubFixtures.ResilientObjCStubChild"
 
     /// The complete, fully-computed field-offset vectors every cross-module type
     /// must produce once the closure resolves its out-of-image dependencies.
@@ -58,12 +58,12 @@ final class DependencyClosureLayoutTests: MachOSwiftSectionFixtureTests, @unchec
     /// The low-level `dependencyClosure(root:dependencyImages:)` factory, fed
     /// exactly one dependency image, resolves a cross-module superclass —
     /// without scanning the whole transitive OS closure. Targets the two
-    /// resilient subclasses whose parents live in `SymbolTestsHelper`.
+    /// resilient subclasses whose parents live in `SwiftFixtureDependency`.
     @MainActor
     @Test func lowLevelClosureResolvesCrossModuleSuperclass() async throws {
         let machO = machOImage
-        guard let helperImage = MachOImage(name: "SymbolTestsHelper") else {
-            Issue.record("SymbolTestsHelper must be loaded in-process for the fixture")
+        guard let helperImage = MachOImage(name: "SwiftFixtureDependency") else {
+            Issue.record("SwiftFixtureDependency must be loaded in-process for the fixture")
             return
         }
         let universe = try ImageUniverse.dependencyClosure(root: machO, dependencyImages: [helperImage])
@@ -121,7 +121,7 @@ final class DependencyClosureLayoutTests: MachOSwiftSectionFixtureTests, @unchec
 
     /// The offline `MachOFile` convenience factory resolves cross-module types
     /// with no running process: the two resilient subclasses through an explicit
-    /// on-disk `SymbolTestsHelper` path, and the distributed actor's struct
+    /// on-disk `SwiftFixtureDependency` path, and the distributed actor's struct
     /// field through the system dyld shared cache (`Distributed`). The resilient
     /// classes are pinned to the same literals; `DistributedActorTest` is pinned
     /// to the vector verified against the runtime in
@@ -131,7 +131,7 @@ final class DependencyClosureLayoutTests: MachOSwiftSectionFixtureTests, @unchec
         let rootFile = machOFile
         let universe = try ImageUniverse.dependencyClosure(
             root: rootFile,
-            searchPaths: [.machOFile(path: Self.symbolTestsHelperOnDiskPath), .systemDyldSharedCache]
+            searchPaths: [.machOFile(path: Self.swiftFixtureDependencyOnDiskPath), .systemDyldSharedCache]
         )
         let calculator = StaticLayoutCalculator(imageUniverse: universe)
 

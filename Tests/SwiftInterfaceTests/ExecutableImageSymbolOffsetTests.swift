@@ -255,7 +255,7 @@ struct ExecutableImageSymbolOffsetTests {
     /// a name, every symbol listed before its debug-map entry — the local
     /// ones — took the value 0 (`memberAddressesAreTheSymbolAddresses` shows
     /// the printed result). The entry may still open its name's row, which
-    /// keeps members in the debug map's (source) order; the SymbolTestsCore
+    /// keeps members in the debug map's (source) order; the SwiftFixture
     /// snapshot suites pin that order.
     @Test(arguments: ExecutableImageFixture.Variant.allCases)
     func debuggingEntriesNeverDecideAnOffset(variant: ExecutableImageFixture.Variant) throws {

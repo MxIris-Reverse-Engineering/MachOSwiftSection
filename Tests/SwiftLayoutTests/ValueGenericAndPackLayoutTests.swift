@@ -19,7 +19,7 @@ import Demangling
 final class ValueGenericAndPackLayoutTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
 
     /// Holders whose every field the static engine must fully compute, keyed
-    /// by short name under `SymbolTestsCore.GenericFieldLayout`.
+    /// by short name under `SwiftFixture.GenericFieldLayout`.
     private static let fullyResolvingHolders = [
         "PackExpansionFieldHolder",
         "MixedPackFieldHolder",
@@ -36,7 +36,7 @@ final class ValueGenericAndPackLayoutTests: MachOSwiftSectionFixtureTests, @unch
         let fileCalculator = try StaticLayoutCalculator(machO: machOFile)
 
         for shortName in Self.fullyResolvingHolders {
-            let qualifiedTypeName = "SymbolTestsCore.GenericFieldLayout.\(shortName)"
+            let qualifiedTypeName = "SwiftFixture.GenericFieldLayout.\(shortName)"
             let aggregate = try fieldLayout(ofQualifiedTypeName: qualifiedTypeName, with: calculator, in: machO)
             let runtimeOffsets = try #require(
                 try runtimeFieldOffsets(ofQualifiedTypeName: qualifiedTypeName, in: machO),
@@ -64,7 +64,7 @@ final class ValueGenericAndPackLayoutTests: MachOSwiftSectionFixtureTests, @unch
 
         let valueArgument = Node.create(kind: .type, child: Node.create(kind: .integer, index: 5))
         let aggregate = try fieldLayout(
-            ofGenericQualifiedTypeName: "SymbolTestsCore.GenericFieldLayout.ValueGenericBuffer",
+            ofGenericQualifiedTypeName: "SwiftFixture.GenericFieldLayout.ValueGenericBuffer",
             genericArguments: [valueArgument],
             with: calculator,
             in: machO
@@ -89,7 +89,7 @@ final class ValueGenericAndPackLayoutTests: MachOSwiftSectionFixtureTests, @unch
             swiftStructureType(named: "Int64"),
         ]))
         let aggregate = try fieldLayout(
-            ofGenericQualifiedTypeName: "SymbolTestsCore.GenericFieldLayout.VariadicPack",
+            ofGenericQualifiedTypeName: "SwiftFixture.GenericFieldLayout.VariadicPack",
             genericArguments: [packArgument],
             with: calculator,
             in: machO
@@ -107,7 +107,7 @@ final class ValueGenericAndPackLayoutTests: MachOSwiftSectionFixtureTests, @unch
         let calculator = try StaticLayoutCalculator(machO: machO)
 
         let aggregate = try fieldLayout(
-            ofQualifiedTypeName: "SymbolTestsCore.GenericFieldLayout.VariadicPack",
+            ofQualifiedTypeName: "SwiftFixture.GenericFieldLayout.VariadicPack",
             with: calculator,
             in: machO
         )

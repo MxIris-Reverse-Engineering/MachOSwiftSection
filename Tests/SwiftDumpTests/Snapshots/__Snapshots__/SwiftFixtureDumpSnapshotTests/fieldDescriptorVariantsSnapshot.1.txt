@@ -1,0 +1,109 @@
+// MARK: - Types
+
+enum SwiftFixture.FieldDescriptorVariants {}
+struct SwiftFixture.FieldDescriptorVariants.VarLetFieldTest {
+    var mutableField: Swift.Int
+    let immutableField: Swift.String
+    var mutableOptional: Swift.Double?
+    let immutableOptional: Swift.Int?
+
+    /* Allocator */
+    SwiftFixture.FieldDescriptorVariants.VarLetFieldTest.init(mutableField: Swift.Int, immutableField: Swift.String, mutableOptional: Swift.Double?, immutableOptional: Swift.Int?) -> SwiftFixture.FieldDescriptorVariants.VarLetFieldTest
+
+    /* Variable */
+    SwiftFixture.FieldDescriptorVariants.VarLetFieldTest.immutableOptional.getter : Swift.Int?
+    SwiftFixture.FieldDescriptorVariants.VarLetFieldTest.mutableField.getter : Swift.Int
+    SwiftFixture.FieldDescriptorVariants.VarLetFieldTest.mutableField.setter : Swift.Int
+    SwiftFixture.FieldDescriptorVariants.VarLetFieldTest.immutableField.getter : Swift.String
+    SwiftFixture.FieldDescriptorVariants.VarLetFieldTest.mutableOptional.getter : Swift.Double?
+    SwiftFixture.FieldDescriptorVariants.VarLetFieldTest.mutableOptional.setter : Swift.Double?
+}
+class SwiftFixture.FieldDescriptorVariants.ReferenceFieldTest {
+    weak var weakVarField: Swift.AnyObject?
+    weak let weakLetField: Swift.AnyObject?
+    unowned var unownedVarField: Swift.AnyObject
+    unowned let unownedLetField: Swift.AnyObject
+    unowned(unsafe) var unownedUnsafeVarField: Swift.AnyObject
+    unowned(unsafe) let unownedUnsafeLetField: Swift.AnyObject
+    var strongVarField: Swift.AnyObject
+    let strongLetField: Swift.AnyObject
+
+    /* [Getter] */ SwiftFixture.FieldDescriptorVariants.ReferenceFieldTest.weakVarField.getter : Swift.AnyObject?
+    /* [Setter] */ SwiftFixture.FieldDescriptorVariants.ReferenceFieldTest.weakVarField.setter : Swift.AnyObject?
+    /* [Modify] */ SwiftFixture.FieldDescriptorVariants.ReferenceFieldTest.weakVarField.modify : Swift.AnyObject?
+    /* [Getter] */ SwiftFixture.FieldDescriptorVariants.ReferenceFieldTest.unownedVarField.getter : Swift.AnyObject
+    /* [Setter] */ SwiftFixture.FieldDescriptorVariants.ReferenceFieldTest.unownedVarField.setter : Swift.AnyObject
+    /* [Modify] */ SwiftFixture.FieldDescriptorVariants.ReferenceFieldTest.unownedVarField.modify : Swift.AnyObject
+    /* [Getter] */ SwiftFixture.FieldDescriptorVariants.ReferenceFieldTest.unownedUnsafeVarField.getter : Swift.AnyObject
+    /* [Setter] */ SwiftFixture.FieldDescriptorVariants.ReferenceFieldTest.unownedUnsafeVarField.setter : Swift.AnyObject
+    /* [Modify] */ SwiftFixture.FieldDescriptorVariants.ReferenceFieldTest.unownedUnsafeVarField.modify : Swift.AnyObject
+    /* [Getter] */ SwiftFixture.FieldDescriptorVariants.ReferenceFieldTest.strongVarField.getter : Swift.AnyObject
+    /* [Setter] */ SwiftFixture.FieldDescriptorVariants.ReferenceFieldTest.strongVarField.setter : Swift.AnyObject
+    /* [Modify] */ SwiftFixture.FieldDescriptorVariants.ReferenceFieldTest.strongVarField.modify : Swift.AnyObject
+    // No implementation in this image (deleted method — slot retained for ABI)
+    /* [ Init ] */ SwiftFixture.FieldDescriptorVariants.ReferenceFieldTest.__allocating_init(reference: Swift.AnyObject) -> SwiftFixture.FieldDescriptorVariants.ReferenceFieldTest
+
+    /* Deallocator */
+    SwiftFixture.FieldDescriptorVariants.ReferenceFieldTest.__deallocating_deinit
+
+    /* Destructor */
+    SwiftFixture.FieldDescriptorVariants.ReferenceFieldTest.deinit
+
+    /* Variable */
+    SwiftFixture.FieldDescriptorVariants.ReferenceFieldTest.weakVarField.getter : Swift.AnyObject?
+    SwiftFixture.FieldDescriptorVariants.ReferenceFieldTest.weakVarField.setter : Swift.AnyObject?
+    SwiftFixture.FieldDescriptorVariants.ReferenceFieldTest.unownedVarField.getter : Swift.AnyObject
+    SwiftFixture.FieldDescriptorVariants.ReferenceFieldTest.unownedVarField.setter : Swift.AnyObject
+    SwiftFixture.FieldDescriptorVariants.ReferenceFieldTest.unownedUnsafeVarField.getter : Swift.AnyObject
+    SwiftFixture.FieldDescriptorVariants.ReferenceFieldTest.unownedUnsafeVarField.setter : Swift.AnyObject
+    SwiftFixture.FieldDescriptorVariants.ReferenceFieldTest.strongVarField.getter : Swift.AnyObject
+    SwiftFixture.FieldDescriptorVariants.ReferenceFieldTest.strongVarField.setter : Swift.AnyObject
+    SwiftFixture.FieldDescriptorVariants.ReferenceFieldTest.weakLetField.getter : Swift.AnyObject?
+    SwiftFixture.FieldDescriptorVariants.ReferenceFieldTest.unownedLetField.getter : Swift.AnyObject
+    SwiftFixture.FieldDescriptorVariants.ReferenceFieldTest.unownedUnsafeLetField.getter : Swift.AnyObject
+    SwiftFixture.FieldDescriptorVariants.ReferenceFieldTest.strongLetField.getter : Swift.AnyObject
+
+    /* [Method] Allocator */
+    method descriptor for SwiftFixture.FieldDescriptorVariants.ReferenceFieldTest.__allocating_init(reference: Swift.AnyObject) -> SwiftFixture.FieldDescriptorVariants.ReferenceFieldTest
+
+    /* [Method] Variable */
+    method descriptor for SwiftFixture.FieldDescriptorVariants.ReferenceFieldTest.weakVarField.getter : Swift.AnyObject?
+    method descriptor for SwiftFixture.FieldDescriptorVariants.ReferenceFieldTest.weakVarField.setter : Swift.AnyObject?
+    method descriptor for SwiftFixture.FieldDescriptorVariants.ReferenceFieldTest.unownedVarField.getter : Swift.AnyObject
+    method descriptor for SwiftFixture.FieldDescriptorVariants.ReferenceFieldTest.unownedVarField.setter : Swift.AnyObject
+    method descriptor for SwiftFixture.FieldDescriptorVariants.ReferenceFieldTest.unownedUnsafeVarField.getter : Swift.AnyObject
+    method descriptor for SwiftFixture.FieldDescriptorVariants.ReferenceFieldTest.unownedUnsafeVarField.setter : Swift.AnyObject
+    method descriptor for SwiftFixture.FieldDescriptorVariants.ReferenceFieldTest.strongVarField.getter : Swift.AnyObject
+    method descriptor for SwiftFixture.FieldDescriptorVariants.ReferenceFieldTest.strongVarField.setter : Swift.AnyObject
+}
+struct SwiftFixture.FieldDescriptorVariants.MangledNameVariantsTest<A> {
+    var concreteInt: Swift.Int
+    var concreteString: Swift.String
+    var genericElement: A
+    var arrayOfElement: [A]
+    var dictionaryOfElement: [Swift.String : A]
+    var optionalElement: A?
+    var tupleField: (Swift.Int, A)
+    var functionField: (A) -> Swift.Int
+
+    /* Allocator */
+    SwiftFixture.FieldDescriptorVariants.MangledNameVariantsTest.init(concreteInt: Swift.Int, concreteString: Swift.String, genericElement: A, arrayOfElement: [A], dictionaryOfElement: [Swift.String : A], optionalElement: A?, tupleField: (Swift.Int, A), functionField: (A) -> Swift.Int) -> SwiftFixture.FieldDescriptorVariants.MangledNameVariantsTest<A>
+
+    /* Variable */
+    SwiftFixture.FieldDescriptorVariants.MangledNameVariantsTest.genericElement.getter : A
+    SwiftFixture.FieldDescriptorVariants.MangledNameVariantsTest.genericElement.setter : A
+    SwiftFixture.FieldDescriptorVariants.MangledNameVariantsTest.arrayOfElement.getter : [A]
+    SwiftFixture.FieldDescriptorVariants.MangledNameVariantsTest.arrayOfElement.setter : [A]
+    SwiftFixture.FieldDescriptorVariants.MangledNameVariantsTest.dictionaryOfElement.getter : [Swift.String : A]
+    SwiftFixture.FieldDescriptorVariants.MangledNameVariantsTest.dictionaryOfElement.setter : [Swift.String : A]
+    SwiftFixture.FieldDescriptorVariants.MangledNameVariantsTest.optionalElement.getter : A?
+    SwiftFixture.FieldDescriptorVariants.MangledNameVariantsTest.optionalElement.setter : A?
+    SwiftFixture.FieldDescriptorVariants.MangledNameVariantsTest.tupleField.getter : (Swift.Int, A)
+    SwiftFixture.FieldDescriptorVariants.MangledNameVariantsTest.tupleField.setter : (Swift.Int, A)
+    SwiftFixture.FieldDescriptorVariants.MangledNameVariantsTest.functionField.getter : (A) -> Swift.Int
+    SwiftFixture.FieldDescriptorVariants.MangledNameVariantsTest.functionField.setter : (A) -> Swift.Int
+    SwiftFixture.FieldDescriptorVariants.MangledNameVariantsTest.concreteInt.getter : Swift.Int
+    SwiftFixture.FieldDescriptorVariants.MangledNameVariantsTest.concreteInt.setter : Swift.Int
+    SwiftFixture.FieldDescriptorVariants.MangledNameVariantsTest.concreteString.getter : Swift.String
+    SwiftFixture.FieldDescriptorVariants.MangledNameVariantsTest.concreteString.setter : Swift.String
+}

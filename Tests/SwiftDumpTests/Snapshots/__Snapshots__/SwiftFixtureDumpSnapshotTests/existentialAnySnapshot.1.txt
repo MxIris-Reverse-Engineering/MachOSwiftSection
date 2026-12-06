@@ -1,0 +1,41 @@
+// MARK: - Types
+
+enum SwiftFixture.ExistentialAny {}
+struct SwiftFixture.ExistentialAny.ExistentialFieldTest {
+    var simpleExistential: any SwiftFixture.Protocols.ProtocolTest
+    var compositionExistential: any SwiftFixture.Protocols.ProtocolTest
+    var optionalExistential: (any SwiftFixture.Protocols.ProtocolTest)?
+    var existentialArray: [any SwiftFixture.Protocols.ProtocolTest]
+    var existentialDictionary: [Swift.String : any SwiftFixture.Protocols.ProtocolTest]
+    var existentialFunction: (any SwiftFixture.Protocols.ProtocolTest) -> ()
+
+    /* Allocator */
+    SwiftFixture.ExistentialAny.ExistentialFieldTest.init(simpleExistential: any SwiftFixture.Protocols.ProtocolTest, compositionExistential: any Swift.Sendable & SwiftFixture.Protocols.ProtocolTest, optionalExistential: (any SwiftFixture.Protocols.ProtocolTest)?, existentialArray: [any SwiftFixture.Protocols.ProtocolTest], existentialDictionary: [Swift.String : any SwiftFixture.Protocols.ProtocolTest], existentialFunction: (any SwiftFixture.Protocols.ProtocolTest) -> ()) -> SwiftFixture.ExistentialAny.ExistentialFieldTest
+
+    /* Variable */
+    SwiftFixture.ExistentialAny.ExistentialFieldTest.simpleExistential.getter : any SwiftFixture.Protocols.ProtocolTest
+    SwiftFixture.ExistentialAny.ExistentialFieldTest.simpleExistential.setter : any SwiftFixture.Protocols.ProtocolTest
+    SwiftFixture.ExistentialAny.ExistentialFieldTest.compositionExistential.getter : any Swift.Sendable & SwiftFixture.Protocols.ProtocolTest
+    SwiftFixture.ExistentialAny.ExistentialFieldTest.compositionExistential.setter : any Swift.Sendable & SwiftFixture.Protocols.ProtocolTest
+    SwiftFixture.ExistentialAny.ExistentialFieldTest.optionalExistential.getter : (any SwiftFixture.Protocols.ProtocolTest)?
+    SwiftFixture.ExistentialAny.ExistentialFieldTest.optionalExistential.setter : (any SwiftFixture.Protocols.ProtocolTest)?
+    SwiftFixture.ExistentialAny.ExistentialFieldTest.existentialArray.getter : [any SwiftFixture.Protocols.ProtocolTest]
+    SwiftFixture.ExistentialAny.ExistentialFieldTest.existentialArray.setter : [any SwiftFixture.Protocols.ProtocolTest]
+    SwiftFixture.ExistentialAny.ExistentialFieldTest.existentialDictionary.getter : [Swift.String : any SwiftFixture.Protocols.ProtocolTest]
+    SwiftFixture.ExistentialAny.ExistentialFieldTest.existentialDictionary.setter : [Swift.String : any SwiftFixture.Protocols.ProtocolTest]
+    SwiftFixture.ExistentialAny.ExistentialFieldTest.existentialFunction.getter : (any SwiftFixture.Protocols.ProtocolTest) -> ()
+    SwiftFixture.ExistentialAny.ExistentialFieldTest.existentialFunction.setter : (any SwiftFixture.Protocols.ProtocolTest) -> ()
+}
+struct SwiftFixture.ExistentialAny.ExistentialClassBoundTest {
+    var classBound: any SwiftFixture.Protocols.ClassBoundProtocolTest
+    var anyObjectReference: Swift.AnyObject
+
+    /* Allocator */
+    SwiftFixture.ExistentialAny.ExistentialClassBoundTest.init(classBound: any SwiftFixture.Protocols.ClassBoundProtocolTest, anyObjectReference: Swift.AnyObject) -> SwiftFixture.ExistentialAny.ExistentialClassBoundTest
+
+    /* Variable */
+    SwiftFixture.ExistentialAny.ExistentialClassBoundTest.classBound.getter : any SwiftFixture.Protocols.ClassBoundProtocolTest
+    SwiftFixture.ExistentialAny.ExistentialClassBoundTest.classBound.setter : any SwiftFixture.Protocols.ClassBoundProtocolTest
+    SwiftFixture.ExistentialAny.ExistentialClassBoundTest.anyObjectReference.getter : Swift.AnyObject
+    SwiftFixture.ExistentialAny.ExistentialClassBoundTest.anyObjectReference.setter : Swift.AnyObject
+}

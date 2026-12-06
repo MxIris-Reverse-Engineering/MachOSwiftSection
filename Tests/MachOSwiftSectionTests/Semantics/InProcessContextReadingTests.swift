@@ -203,7 +203,7 @@ final class InProcessContextReadingTests: MachOSwiftSectionFixtureTests, @unchec
         let fileContextName = try ModuleContext(descriptor: fileModule, in: fileContext).name
         let inProcessName = try ModuleContext(descriptor: imageModule.asPointerWrapper(in: machOImage), in: inProcessContext).name
 
-        #expect(fileContextName == "SymbolTestsCore")
+        #expect(fileContextName == "SwiftFixture")
         #expect(inProcessName == fileContextName)
     }
 

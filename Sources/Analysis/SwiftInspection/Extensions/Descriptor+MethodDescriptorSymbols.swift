@@ -60,7 +60,7 @@ extension MethodDescriptor {
 // overriding class's own implementation symbol, and `TypeDefinition.index`
 // joins on the subclass's member symbols, so a parent-shaped node matches
 // nothing and the `override` keyword disappears from the output entirely
-// (caught by `SymbolTestsCoreE2ETests.outputContainsOverrideKeyword`).
+// (caught by `SwiftFixtureEndToEndTests.outputContainsOverrideKeyword`).
 // Override slots keep the implementation-address route, which is correct for
 // them modulo the same folding ambiguity; their slot NUMBERS come from
 // `ParentClassVTableCache` and never depended on symbol attribution.

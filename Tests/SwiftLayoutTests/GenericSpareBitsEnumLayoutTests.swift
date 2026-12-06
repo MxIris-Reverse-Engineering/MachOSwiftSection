@@ -38,7 +38,7 @@ final class GenericSpareBitsEnumLayoutTests: MachOSwiftSectionFixtureTests, @unc
     /// trailing field from 32 to 33.
     @MainActor
     @Test func spareBitsGenericEnumInstantiationMatchesRuntime() async throws {
-        let holderName = "SymbolTestsCore.GenericFieldLayout.SpareBitsVariantEnumFieldHolder"
+        let holderName = "SwiftFixture.GenericFieldLayout.SpareBitsVariantEnumFieldHolder"
         guard let holderDescriptor = try fixtureTypeDescriptor(named: holderName) else { return }
 
         let calculator = try StaticLayoutCalculator(machO: machOImage)
@@ -81,7 +81,7 @@ final class GenericSpareBitsEnumLayoutTests: MachOSwiftSectionFixtureTests, @unc
     @Test func builtinRecordPresenceDiscriminatesFixedFromDependent() async throws {
         let index = try BuiltinTypeLayoutIndex(machO: machOImage)
 
-        let fixedRecord = index.layout(forTypeName: "SymbolTestsCore.GenericFieldLayout.SpareBitsVariantEnum")
+        let fixedRecord = index.layout(forTypeName: "SwiftFixture.GenericFieldLayout.SpareBitsVariantEnum")
         #expect(fixedRecord != nil, "the argument-independent generic MPE must carry a builtin whole-type record")
         #expect(fixedRecord?.size == 24, "got \(String(describing: fixedRecord?.size))")
         #expect(fixedRecord?.stride == 24)
@@ -89,7 +89,7 @@ final class GenericSpareBitsEnumLayoutTests: MachOSwiftSectionFixtureTests, @unc
 
         // Payloads are bare parameters → layout is argument-dependent → the
         // compiler emits no record and the runtime tagged formula is correct.
-        let dependentRecord = index.layout(forTypeName: "SymbolTestsCore.GenericFieldLayout.TwoPayloadGenericEnum")
+        let dependentRecord = index.layout(forTypeName: "SwiftFixture.GenericFieldLayout.TwoPayloadGenericEnum")
         #expect(dependentRecord == nil, "an argument-dependent generic MPE must not carry a builtin record")
     }
 
@@ -163,7 +163,7 @@ final class GenericSpareBitsEnumLayoutTests: MachOSwiftSectionFixtureTests, @unc
             else { continue }
             return descriptor
         }
-        Issue.record("fixture type \(qualifiedTypeName) not found — rebuild SymbolTestsCore")
+        Issue.record("fixture type \(qualifiedTypeName) not found — rebuild SwiftFixture")
         return nil
     }
 

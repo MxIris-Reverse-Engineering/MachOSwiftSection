@@ -1,0 +1,108 @@
+// MARK: - Types
+
+enum SwiftFixture.OptionSetAndRawRepresentable {}
+struct SwiftFixture.OptionSetAndRawRepresentable.OptionSetTest {
+    let rawValue: Swift.UInt
+
+    /* Allocator */
+    SwiftFixture.OptionSetAndRawRepresentable.OptionSetTest.init(rawValue: Swift.UInt) -> SwiftFixture.OptionSetAndRawRepresentable.OptionSetTest
+
+    /* Variable */
+    SwiftFixture.OptionSetAndRawRepresentable.OptionSetTest.rawValue.getter : Swift.UInt
+
+    /* Static Variable */
+    static SwiftFixture.OptionSetAndRawRepresentable.OptionSetTest.first.getter : SwiftFixture.OptionSetAndRawRepresentable.OptionSetTest
+    static SwiftFixture.OptionSetAndRawRepresentable.OptionSetTest.second.getter : SwiftFixture.OptionSetAndRawRepresentable.OptionSetTest
+    static SwiftFixture.OptionSetAndRawRepresentable.OptionSetTest.third.getter : SwiftFixture.OptionSetAndRawRepresentable.OptionSetTest
+    static SwiftFixture.OptionSetAndRawRepresentable.OptionSetTest.all.getter : SwiftFixture.OptionSetAndRawRepresentable.OptionSetTest
+
+    /* Static Stored Variable */
+    static SwiftFixture.OptionSetAndRawRepresentable.OptionSetTest.all : SwiftFixture.OptionSetAndRawRepresentable.OptionSetTest
+}
+struct SwiftFixture.OptionSetAndRawRepresentable.StringRawRepresentableTest {
+    let rawValue: Swift.String
+
+    /* Allocator */
+    SwiftFixture.OptionSetAndRawRepresentable.StringRawRepresentableTest.init(rawValue: Swift.String) -> SwiftFixture.OptionSetAndRawRepresentable.StringRawRepresentableTest?
+
+    /* Variable */
+    SwiftFixture.OptionSetAndRawRepresentable.StringRawRepresentableTest.rawValue.getter : Swift.String
+}
+struct SwiftFixture.OptionSetAndRawRepresentable.IntRawRepresentableTest {
+    var rawValue: Swift.Int
+
+    /* Allocator */
+    SwiftFixture.OptionSetAndRawRepresentable.IntRawRepresentableTest.init(rawValue: Swift.Int) -> SwiftFixture.OptionSetAndRawRepresentable.IntRawRepresentableTest
+
+    /* Variable */
+    SwiftFixture.OptionSetAndRawRepresentable.IntRawRepresentableTest.rawValue.getter : Swift.Int
+    SwiftFixture.OptionSetAndRawRepresentable.IntRawRepresentableTest.rawValue.setter : Swift.Int
+}
+struct SwiftFixture.OptionSetAndRawRepresentable.GenericRawRepresentableTest<A> where A: Swift.Hashable {
+    var rawValue: A
+
+    /* Allocator */
+    SwiftFixture.OptionSetAndRawRepresentable.GenericRawRepresentableTest.init(rawValue: A) -> SwiftFixture.OptionSetAndRawRepresentable.GenericRawRepresentableTest<A>
+
+    /* Variable */
+    SwiftFixture.OptionSetAndRawRepresentable.GenericRawRepresentableTest.rawValue.getter : A
+    SwiftFixture.OptionSetAndRawRepresentable.GenericRawRepresentableTest.rawValue.setter : A
+}
+
+// MARK: - Protocol Conformances
+
+extension SwiftFixture.OptionSetAndRawRepresentable.OptionSetTest: Swift.OptionSet {
+    base conformance descriptor for Swift.OptionSet: Swift.RawRepresentable
+    base conformance descriptor for Swift.OptionSet: Swift.SetAlgebra
+    protocol witness for Swift.OptionSet.init(rawValue: A.RawValue) -> A in conformance SwiftFixture.OptionSetAndRawRepresentable.OptionSetTest : Swift.OptionSet in SwiftFixture
+}
+extension SwiftFixture.OptionSetAndRawRepresentable.OptionSetTest: Swift.RawRepresentable {
+    associated type descriptor for Swift.RawRepresentable.RawValue
+    protocol witness for Swift.RawRepresentable.init(rawValue: A.RawValue) -> A? in conformance SwiftFixture.OptionSetAndRawRepresentable.OptionSetTest : Swift.RawRepresentable in SwiftFixture
+    protocol witness for Swift.RawRepresentable.rawValue.getter : A.RawValue in conformance SwiftFixture.OptionSetAndRawRepresentable.OptionSetTest : Swift.RawRepresentable in SwiftFixture
+}
+extension SwiftFixture.OptionSetAndRawRepresentable.OptionSetTest: Swift.SetAlgebra {
+    base conformance descriptor for Swift.SetAlgebra: Swift.Equatable
+    base conformance descriptor for Swift.SetAlgebra: Swift.ExpressibleByArrayLiteral
+    associated type descriptor for Swift.SetAlgebra.Element
+    protocol witness for Swift.SetAlgebra.init() -> A in conformance SwiftFixture.OptionSetAndRawRepresentable.OptionSetTest : Swift.SetAlgebra in SwiftFixture
+    protocol witness for Swift.SetAlgebra.isSuperset(of: A) -> Swift.Bool in conformance SwiftFixture.OptionSetAndRawRepresentable.OptionSetTest : Swift.SetAlgebra in SwiftFixture
+    protocol witness for Swift.SetAlgebra.union(__owned A) -> A in conformance SwiftFixture.OptionSetAndRawRepresentable.OptionSetTest : Swift.SetAlgebra in SwiftFixture
+    protocol witness for Swift.SetAlgebra.intersection(A) -> A in conformance SwiftFixture.OptionSetAndRawRepresentable.OptionSetTest : Swift.SetAlgebra in SwiftFixture
+    protocol witness for Swift.SetAlgebra.symmetricDifference(__owned A) -> A in conformance SwiftFixture.OptionSetAndRawRepresentable.OptionSetTest : Swift.SetAlgebra in SwiftFixture
+    protocol witness for Swift.SetAlgebra.insert(__owned A.Element) -> (inserted: Swift.Bool, memberAfterInsert: A.Element) in conformance SwiftFixture.OptionSetAndRawRepresentable.OptionSetTest : Swift.SetAlgebra in SwiftFixture
+    protocol witness for Swift.SetAlgebra.remove(A.Element) -> A.Element? in conformance SwiftFixture.OptionSetAndRawRepresentable.OptionSetTest : Swift.SetAlgebra in SwiftFixture
+    protocol witness for Swift.SetAlgebra.update(with: __owned A.Element) -> A.Element? in conformance SwiftFixture.OptionSetAndRawRepresentable.OptionSetTest : Swift.SetAlgebra in SwiftFixture
+    protocol witness for Swift.SetAlgebra.formUnion(__owned A) -> () in conformance SwiftFixture.OptionSetAndRawRepresentable.OptionSetTest : Swift.SetAlgebra in SwiftFixture
+    protocol witness for Swift.SetAlgebra.formIntersection(A) -> () in conformance SwiftFixture.OptionSetAndRawRepresentable.OptionSetTest : Swift.SetAlgebra in SwiftFixture
+    protocol witness for Swift.SetAlgebra.formSymmetricDifference(__owned A) -> () in conformance SwiftFixture.OptionSetAndRawRepresentable.OptionSetTest : Swift.SetAlgebra in SwiftFixture
+    protocol witness for Swift.SetAlgebra.subtracting(A) -> A in conformance SwiftFixture.OptionSetAndRawRepresentable.OptionSetTest : Swift.SetAlgebra in SwiftFixture
+    protocol witness for Swift.SetAlgebra.isSubset(of: A) -> Swift.Bool in conformance SwiftFixture.OptionSetAndRawRepresentable.OptionSetTest : Swift.SetAlgebra in SwiftFixture
+    protocol witness for Swift.SetAlgebra.isDisjoint(with: A) -> Swift.Bool in conformance SwiftFixture.OptionSetAndRawRepresentable.OptionSetTest : Swift.SetAlgebra in SwiftFixture
+    protocol witness for Swift.SetAlgebra.contains(A.Element) -> Swift.Bool in conformance SwiftFixture.OptionSetAndRawRepresentable.OptionSetTest : Swift.SetAlgebra in SwiftFixture
+    protocol witness for Swift.SetAlgebra.isEmpty.getter : Swift.Bool in conformance SwiftFixture.OptionSetAndRawRepresentable.OptionSetTest : Swift.SetAlgebra in SwiftFixture
+    protocol witness for Swift.SetAlgebra.init<A>(__owned A1) -> A in conformance SwiftFixture.OptionSetAndRawRepresentable.OptionSetTest : Swift.SetAlgebra in SwiftFixture
+    protocol witness for Swift.SetAlgebra.subtract(A) -> () in conformance SwiftFixture.OptionSetAndRawRepresentable.OptionSetTest : Swift.SetAlgebra in SwiftFixture
+}
+extension SwiftFixture.OptionSetAndRawRepresentable.OptionSetTest: Swift.Equatable {
+    protocol witness for static Swift.Equatable.== infix(A, A) -> Swift.Bool in conformance SwiftFixture.OptionSetAndRawRepresentable.OptionSetTest : Swift.Equatable in SwiftFixture
+}
+extension SwiftFixture.OptionSetAndRawRepresentable.OptionSetTest: Swift.ExpressibleByArrayLiteral {
+    associated type descriptor for Swift.ExpressibleByArrayLiteral.ArrayLiteralElement
+    protocol witness for Swift.ExpressibleByArrayLiteral.init(arrayLiteral: A.ArrayLiteralElement...) -> A in conformance SwiftFixture.OptionSetAndRawRepresentable.OptionSetTest : Swift.ExpressibleByArrayLiteral in SwiftFixture
+}
+extension SwiftFixture.OptionSetAndRawRepresentable.StringRawRepresentableTest: Swift.RawRepresentable {
+    associated type descriptor for Swift.RawRepresentable.RawValue
+    protocol witness for Swift.RawRepresentable.init(rawValue: A.RawValue) -> A? in conformance SwiftFixture.OptionSetAndRawRepresentable.StringRawRepresentableTest : Swift.RawRepresentable in SwiftFixture
+    protocol witness for Swift.RawRepresentable.rawValue.getter : A.RawValue in conformance SwiftFixture.OptionSetAndRawRepresentable.StringRawRepresentableTest : Swift.RawRepresentable in SwiftFixture
+}
+extension SwiftFixture.OptionSetAndRawRepresentable.IntRawRepresentableTest: Swift.RawRepresentable {
+    associated type descriptor for Swift.RawRepresentable.RawValue
+    protocol witness for Swift.RawRepresentable.init(rawValue: A.RawValue) -> A? in conformance SwiftFixture.OptionSetAndRawRepresentable.IntRawRepresentableTest : Swift.RawRepresentable in SwiftFixture
+    protocol witness for Swift.RawRepresentable.rawValue.getter : A.RawValue in conformance SwiftFixture.OptionSetAndRawRepresentable.IntRawRepresentableTest : Swift.RawRepresentable in SwiftFixture
+}
+extension SwiftFixture.OptionSetAndRawRepresentable.GenericRawRepresentableTest: Swift.RawRepresentable {
+    associated type descriptor for Swift.RawRepresentable.RawValue
+    protocol witness for Swift.RawRepresentable.init(rawValue: A.RawValue) -> A? in conformance SwiftFixture.OptionSetAndRawRepresentable.GenericRawRepresentableTest<A> : Swift.RawRepresentable in SwiftFixture
+    protocol witness for Swift.RawRepresentable.rawValue.getter : A.RawValue in conformance SwiftFixture.OptionSetAndRawRepresentable.GenericRawRepresentableTest<A> : Swift.RawRepresentable in SwiftFixture
+}

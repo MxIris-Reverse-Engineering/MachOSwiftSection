@@ -20,7 +20,7 @@ import Demangling
 final class GenericInstantiationLayoutTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
 
     /// Holders whose every field the static engine must now fully compute,
-    /// keyed by short name under `SymbolTestsCore.GenericFieldLayout`.
+    /// keyed by short name under `SwiftFixture.GenericFieldLayout`.
     private static let fullyResolvingHolders = [
         "ConcreteGenericStructFieldHolder",
         "NestedGenericFieldHolder",
@@ -39,7 +39,7 @@ final class GenericInstantiationLayoutTests: MachOSwiftSectionFixtureTests, @unc
         let calculator = try StaticLayoutCalculator(machO: machO)
 
         for shortName in Self.fullyResolvingHolders {
-            let qualifiedTypeName = "SymbolTestsCore.GenericFieldLayout.\(shortName)"
+            let qualifiedTypeName = "SwiftFixture.GenericFieldLayout.\(shortName)"
             let aggregate = try fieldLayout(ofQualifiedTypeName: qualifiedTypeName, with: calculator, in: machO)
             let runtimeOffsets = try #require(
                 try runtimeFieldOffsets(ofQualifiedTypeName: qualifiedTypeName, in: machO),

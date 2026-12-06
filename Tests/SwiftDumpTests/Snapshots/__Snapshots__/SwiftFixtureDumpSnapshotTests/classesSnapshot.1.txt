@@ -1,0 +1,330 @@
+// MARK: - Types
+
+enum SwiftFixture.Classes {}
+class SwiftFixture.Classes.ExternalSwiftSubclassTest: SwiftFixtureDependency.Object {
+    override SwiftFixture.Classes.ExternalSwiftSubclassTest.instanceMethod() -> Swift.String
+    override SwiftFixture.Classes.ExternalSwiftSubclassTest.__allocating_init() -> SwiftFixture.Classes.ExternalSwiftSubclassTest
+
+    /* Allocator */
+    SwiftFixture.Classes.ExternalSwiftSubclassTest.__allocating_init() -> SwiftFixture.Classes.ExternalSwiftSubclassTest
+
+    /* Deallocator */
+    SwiftFixture.Classes.ExternalSwiftSubclassTest.__deallocating_deinit
+
+    /* Constructor */
+    SwiftFixture.Classes.ExternalSwiftSubclassTest.init() -> SwiftFixture.Classes.ExternalSwiftSubclassTest
+
+    /* Destructor */
+    SwiftFixture.Classes.ExternalSwiftSubclassTest.deinit
+
+    /* Function */
+    SwiftFixture.Classes.ExternalSwiftSubclassTest.instanceMethod() -> Swift.String
+}
+class SwiftFixture.Classes.ExternalObjCSubclassTest: NSObject {
+    // ObjC ancestor chain: NSObject
+
+    /* Allocator */
+    SwiftFixture.Classes.ExternalObjCSubclassTest.__allocating_init() -> SwiftFixture.Classes.ExternalObjCSubclassTest // overrides -[NSObject init] (To thunk symbol at the IMP)
+
+    /* Deallocator */
+    merged SwiftFixture.Classes.ExternalObjCSubclassTest.__deallocating_deinit
+    SwiftFixture.Classes.ExternalObjCSubclassTest.__deallocating_deinit
+
+    /* Constructor */
+    SwiftFixture.Classes.ExternalObjCSubclassTest.init() -> SwiftFixture.Classes.ExternalObjCSubclassTest // overrides -[NSObject init] (To thunk symbol at the IMP)
+
+    /* Function */
+    SwiftFixture.Classes.ExternalObjCSubclassTest.isKind(of: any Swift.AnyObject.Type) -> Swift.Bool // overrides -[NSObject isKindOfClass:] (To thunk symbol at the IMP)
+}
+class SwiftFixture.Classes.ClassTest {
+    /* [Getter] */ SwiftFixture.Classes.ClassTest.instanceVariable.getter : Swift.Bool
+    /* [Setter] */ SwiftFixture.Classes.ClassTest.instanceVariable.setter : Swift.Bool
+    /* [Modify] */ SwiftFixture.Classes.ClassTest.instanceVariable.modify : Swift.Bool
+    /* [Method] */ func SwiftFixture.Classes.ClassTest.instanceMethod() -> Self
+    /* [Getter] */ SwiftFixture.Classes.ClassTest.dynamicVariable.getter : Swift.Bool
+    /* [Setter] */ SwiftFixture.Classes.ClassTest.dynamicVariable.setter : Swift.Bool
+    /* [Modify] */ SwiftFixture.Classes.ClassTest.dynamicVariable.modify : Swift.Bool
+    /* [Method] */ func SwiftFixture.Classes.ClassTest.dynamicMethod() -> ()
+    // No implementation in this image (deleted method — slot retained for ABI)
+    /* [ Init ] */ SwiftFixture.Classes.ClassTest.__allocating_init() -> SwiftFixture.Classes.ClassTest
+
+    /* Deallocator */
+    SwiftFixture.Classes.ClassTest.__deallocating_deinit
+
+    /* Destructor */
+    SwiftFixture.Classes.ClassTest.deinit
+
+    /* Variable */
+    SwiftFixture.Classes.ClassTest.instanceVariable.setter : Swift.Bool
+    SwiftFixture.Classes.ClassTest.instanceVariable.getter : Swift.Bool
+    SwiftFixture.Classes.ClassTest.dynamicVariable.setter : Swift.Bool
+    SwiftFixture.Classes.ClassTest.dynamicVariable.getter : Swift.Bool
+
+    /* Function */
+    SwiftFixture.Classes.ClassTest.dynamicMethod() -> ()
+    SwiftFixture.Classes.ClassTest.instanceMethod() -> Self
+
+    /* [Method] Allocator */
+    method descriptor for SwiftFixture.Classes.ClassTest.__allocating_init() -> SwiftFixture.Classes.ClassTest
+
+    /* [Method] Variable */
+    method descriptor for SwiftFixture.Classes.ClassTest.instanceVariable.getter : Swift.Bool
+    method descriptor for SwiftFixture.Classes.ClassTest.instanceVariable.setter : Swift.Bool
+    method descriptor for SwiftFixture.Classes.ClassTest.dynamicVariable.getter : Swift.Bool
+    method descriptor for SwiftFixture.Classes.ClassTest.dynamicVariable.setter : Swift.Bool
+
+    /* [Method] Function */
+    method descriptor for SwiftFixture.Classes.ClassTest.instanceMethod() -> Self
+    method descriptor for SwiftFixture.Classes.ClassTest.dynamicMethod() -> ()
+}
+class SwiftFixture.Classes.SubclassTest: SwiftFixture.Classes.ClassTest {
+    /* [Getter] */ override SwiftFixture.Classes.SubclassTest.dynamicVariable.getter : Swift.Bool
+    /* [Setter] */ override SwiftFixture.Classes.SubclassTest.instanceVariable.modify : Swift.Bool
+    /* [Modify] */ override SwiftFixture.Classes.SubclassTest.dynamicVariable.modify : Swift.Bool
+    /* [Method] */ override SwiftFixture.Classes.SubclassTest.instanceMethod() -> Self
+    /* [Getter] */ override SwiftFixture.Classes.SubclassTest.instanceVariable.getter : Swift.Bool
+    /* [Setter] */ override SwiftFixture.Classes.SubclassTest.dynamicVariable.setter : Swift.Bool
+    /* [Modify] */ override SwiftFixture.Classes.SubclassTest.instanceVariable.modify : Swift.Bool
+    /* [Method] */ override SwiftFixture.Classes.SubclassTest.dynamicVariable.modify : Swift.Bool
+    /* [ Init ] */ override <unnamed vtable slot>
+
+    /* Deallocator */
+    SwiftFixture.Classes.SubclassTest.__deallocating_deinit
+
+    /* Destructor */
+    SwiftFixture.Classes.SubclassTest.deinit
+
+    /* Variable */
+    SwiftFixture.Classes.SubclassTest.dynamicVariable.setter : Swift.Bool
+    SwiftFixture.Classes.SubclassTest.dynamicVariable.getter : Swift.Bool
+    SwiftFixture.Classes.SubclassTest.instanceVariable.getter : Swift.Bool
+    SwiftFixture.Classes.SubclassTest.instanceVariable.setter : Swift.Bool
+
+    /* Function */
+    SwiftFixture.Classes.SubclassTest.dynamicMethod() -> ()
+    SwiftFixture.Classes.SubclassTest.instanceMethod() -> Self
+}
+class SwiftFixture.Classes.FinalClassTest: SwiftFixture.Classes.SubclassTest {
+    /* [Method] */ override SwiftFixture.Classes.FinalClassTest.instanceMethod() -> Self
+    /* [Getter] */ override SwiftFixture.Classes.FinalClassTest.dynamicVariable.getter : Swift.Bool
+    /* [Setter] */ override SwiftFixture.Classes.FinalClassTest.dynamicVariable.modify : Swift.Bool
+    /* [Modify] */ override SwiftFixture.Classes.FinalClassTest.dynamicVariable.modify : Swift.Bool
+    /* [Method] */ override SwiftFixture.Classes.FinalClassTest.dynamicMethod() -> ()
+    /* [ Init ] */ override <unnamed vtable slot>
+
+    /* Deallocator */
+    SwiftFixture.Classes.FinalClassTest.__deallocating_deinit
+
+    /* Destructor */
+    SwiftFixture.Classes.FinalClassTest.deinit
+
+    /* Variable */
+    SwiftFixture.Classes.FinalClassTest.dynamicVariable.getter : Swift.Bool
+    SwiftFixture.Classes.FinalClassTest.dynamicVariable.setter : Swift.Bool
+
+    /* Function */
+    SwiftFixture.Classes.FinalClassTest.dynamicMethod() -> ()
+    SwiftFixture.Classes.FinalClassTest.instanceMethod() -> Self
+}
+class SwiftFixture.Classes.StoredPropertiesTest {
+    let constantProperty: Swift.String
+    var variableProperty: Swift.Int
+    weak var weakDelegate: Swift.AnyObject?
+    lazy var lazyProperty: Swift.String?
+
+    /* [Getter] */ SwiftFixture.Classes.StoredPropertiesTest.variableProperty.getter : Swift.Int
+    /* [Setter] */ SwiftFixture.Classes.StoredPropertiesTest.variableProperty.setter : Swift.Int
+    /* [Modify] */ SwiftFixture.Classes.StoredPropertiesTest.variableProperty.modify : Swift.Int
+    /* [Getter] */ SwiftFixture.Classes.StoredPropertiesTest.weakDelegate.getter : Swift.AnyObject?
+    /* [Setter] */ SwiftFixture.Classes.StoredPropertiesTest.weakDelegate.setter : Swift.AnyObject?
+    /* [Modify] */ SwiftFixture.Classes.StoredPropertiesTest.weakDelegate.modify : Swift.AnyObject?
+    /* [Getter] */ SwiftFixture.Classes.StoredPropertiesTest.lazyProperty.getter : Swift.String
+    /* [Setter] */ SwiftFixture.Classes.StoredPropertiesTest.lazyProperty.setter : Swift.String
+    /* [Modify] */ SwiftFixture.Classes.StoredPropertiesTest.lazyProperty.modify : Swift.String
+    /* [ Init ] */ SwiftFixture.Classes.StoredPropertiesTest.__allocating_init(constantProperty: Swift.String, variableProperty: Swift.Int) -> SwiftFixture.Classes.StoredPropertiesTest
+
+    /* Allocator */
+    SwiftFixture.Classes.StoredPropertiesTest.__allocating_init(constantProperty: Swift.String, variableProperty: Swift.Int) -> SwiftFixture.Classes.StoredPropertiesTest
+
+    /* Deallocator */
+    SwiftFixture.Classes.StoredPropertiesTest.__deallocating_deinit
+
+    /* Constructor */
+    SwiftFixture.Classes.StoredPropertiesTest.init(constantProperty: Swift.String, variableProperty: Swift.Int) -> SwiftFixture.Classes.StoredPropertiesTest
+
+    /* Destructor */
+    SwiftFixture.Classes.StoredPropertiesTest.deinit
+
+    /* Variable */
+    SwiftFixture.Classes.StoredPropertiesTest.variableProperty.getter : Swift.Int
+    SwiftFixture.Classes.StoredPropertiesTest.variableProperty.setter : Swift.Int
+    SwiftFixture.Classes.StoredPropertiesTest.weakDelegate.getter : Swift.AnyObject?
+    SwiftFixture.Classes.StoredPropertiesTest.weakDelegate.setter : Swift.AnyObject?
+    SwiftFixture.Classes.StoredPropertiesTest.lazyProperty.getter : Swift.String
+    SwiftFixture.Classes.StoredPropertiesTest.lazyProperty.setter : Swift.String
+    SwiftFixture.Classes.StoredPropertiesTest.constantProperty.getter : Swift.String
+
+    /* [Method] Allocator */
+    method descriptor for SwiftFixture.Classes.StoredPropertiesTest.__allocating_init(constantProperty: Swift.String, variableProperty: Swift.Int) -> SwiftFixture.Classes.StoredPropertiesTest
+
+    /* [Method] Variable */
+    method descriptor for SwiftFixture.Classes.StoredPropertiesTest.variableProperty.getter : Swift.Int
+    method descriptor for SwiftFixture.Classes.StoredPropertiesTest.variableProperty.setter : Swift.Int
+    method descriptor for SwiftFixture.Classes.StoredPropertiesTest.weakDelegate.getter : Swift.AnyObject?
+    method descriptor for SwiftFixture.Classes.StoredPropertiesTest.weakDelegate.setter : Swift.AnyObject?
+    method descriptor for SwiftFixture.Classes.StoredPropertiesTest.lazyProperty.getter : Swift.String
+    method descriptor for SwiftFixture.Classes.StoredPropertiesTest.lazyProperty.setter : Swift.String
+}
+class SwiftFixture.Classes.OpenAccessTest {
+    /* [Getter] */ SwiftFixture.Classes.OpenAccessTest.openProperty.getter : Swift.Int
+    /* [Setter] */ SwiftFixture.Classes.OpenAccessTest.openProperty.setter : Swift.Int
+    /* [Modify] */ SwiftFixture.Classes.OpenAccessTest.openProperty.modify : Swift.Int
+    /* [Method] */ func SwiftFixture.Classes.OpenAccessTest.openMethod() -> Swift.String
+    /* [Method] */ func SwiftFixture.Classes.OpenAccessTest.publicMethod() -> Swift.Int
+    /* [ Init ] */ SwiftFixture.Classes.OpenAccessTest.__allocating_init() -> SwiftFixture.Classes.OpenAccessTest
+
+    /* Allocator */
+    SwiftFixture.Classes.OpenAccessTest.__allocating_init() -> SwiftFixture.Classes.OpenAccessTest
+
+    /* Deallocator */
+    SwiftFixture.Classes.OpenAccessTest.__deallocating_deinit
+
+    /* Constructor */
+    SwiftFixture.Classes.OpenAccessTest.init() -> SwiftFixture.Classes.OpenAccessTest
+
+    /* Destructor */
+    SwiftFixture.Classes.OpenAccessTest.deinit
+
+    /* Variable */
+    SwiftFixture.Classes.OpenAccessTest.openProperty.setter : Swift.Int
+    SwiftFixture.Classes.OpenAccessTest.openProperty.getter : Swift.Int
+
+    /* Function */
+    SwiftFixture.Classes.OpenAccessTest.openMethod() -> Swift.String
+    SwiftFixture.Classes.OpenAccessTest.publicMethod() -> Swift.Int
+
+    /* [Method] Allocator */
+    method descriptor for SwiftFixture.Classes.OpenAccessTest.__allocating_init() -> SwiftFixture.Classes.OpenAccessTest
+
+    /* [Method] Variable */
+    method descriptor for SwiftFixture.Classes.OpenAccessTest.openProperty.getter : Swift.Int
+    method descriptor for SwiftFixture.Classes.OpenAccessTest.openProperty.setter : Swift.Int
+
+    /* [Method] Function */
+    method descriptor for SwiftFixture.Classes.OpenAccessTest.openMethod() -> Swift.String
+    method descriptor for SwiftFixture.Classes.OpenAccessTest.publicMethod() -> Swift.Int
+}
+class SwiftFixture.Classes.OpenAccessSubTest: SwiftFixture.Classes.OpenAccessTest {
+    /* [Getter] */ override SwiftFixture.Classes.OpenAccessSubTest.openProperty.getter : Swift.Int
+    /* [Setter] */ override SwiftFixture.Classes.OpenAccessSubTest.openProperty.setter : Swift.Int
+    /* [Modify] */ override SwiftFixture.Classes.OpenAccessSubTest.openProperty.modify : Swift.Int
+    /* [Method] */ override SwiftFixture.Classes.OpenAccessSubTest.openMethod() -> Swift.String
+    /* [ Init ] */ override SwiftFixture.Classes.OpenAccessSubTest.__allocating_init() -> SwiftFixture.Classes.OpenAccessSubTest
+
+    /* Allocator */
+    SwiftFixture.Classes.OpenAccessSubTest.__allocating_init() -> SwiftFixture.Classes.OpenAccessSubTest
+
+    /* Deallocator */
+    SwiftFixture.Classes.OpenAccessSubTest.__deallocating_deinit
+
+    /* Constructor */
+    SwiftFixture.Classes.OpenAccessSubTest.init() -> SwiftFixture.Classes.OpenAccessSubTest
+
+    /* Destructor */
+    SwiftFixture.Classes.OpenAccessSubTest.deinit
+
+    /* Variable */
+    SwiftFixture.Classes.OpenAccessSubTest.openProperty.setter : Swift.Int
+    SwiftFixture.Classes.OpenAccessSubTest.openProperty.getter : Swift.Int
+
+    /* Function */
+    SwiftFixture.Classes.OpenAccessSubTest.openMethod() -> Swift.String
+}
+class SwiftFixture.Classes.ObjCMembersTest: NSObject {
+    // ObjC ancestor chain: NSObject
+
+    var property: Swift.Int
+
+    /* [Getter] */ SwiftFixture.Classes.ObjCMembersTest.property.getter : Swift.Int
+    /* [Setter] */ SwiftFixture.Classes.ObjCMembersTest.property.setter : Swift.Int
+    /* [Modify] */ SwiftFixture.Classes.ObjCMembersTest.property.modify : Swift.Int
+    /* [Method] */ func SwiftFixture.Classes.ObjCMembersTest.method() -> Swift.Int
+
+    /* Allocator */
+    SwiftFixture.Classes.ObjCMembersTest.__allocating_init() -> SwiftFixture.Classes.ObjCMembersTest // overrides -[NSObject init] (To thunk symbol at the IMP)
+
+    /* Deallocator */
+    SwiftFixture.Classes.ObjCMembersTest.__deallocating_deinit
+
+    /* Constructor */
+    SwiftFixture.Classes.ObjCMembersTest.init() -> SwiftFixture.Classes.ObjCMembersTest // overrides -[NSObject init] (To thunk symbol at the IMP)
+
+    /* Variable */
+    SwiftFixture.Classes.ObjCMembersTest.property.setter : Swift.Int // @objc -[SwiftFixture.Classes.ObjCMembersTest setProperty:] (To thunk symbol at the IMP)
+    SwiftFixture.Classes.ObjCMembersTest.property.getter : Swift.Int // @objc -[SwiftFixture.Classes.ObjCMembersTest property] (To thunk symbol at the IMP)
+
+    /* Function */
+    SwiftFixture.Classes.ObjCMembersTest.method() -> Swift.Int // @objc -[SwiftFixture.Classes.ObjCMembersTest method] (To thunk symbol at the IMP)
+
+    /* [Method] Variable */
+    method descriptor for SwiftFixture.Classes.ObjCMembersTest.property.getter : Swift.Int
+    method descriptor for SwiftFixture.Classes.ObjCMembersTest.property.setter : Swift.Int
+
+    /* [Method] Function */
+    method descriptor for SwiftFixture.Classes.ObjCMembersTest.method() -> Swift.Int
+}
+class SwiftFixture.Classes.RequiredInitClassTest {
+    let identifier: Swift.Int
+
+    /* [ Init ] */ SwiftFixture.Classes.RequiredInitClassTest.__allocating_init(identifier: Swift.Int) -> SwiftFixture.Classes.RequiredInitClassTest
+
+    /* Allocator */
+    SwiftFixture.Classes.RequiredInitClassTest.__allocating_init(identifier: Swift.Int) -> SwiftFixture.Classes.RequiredInitClassTest
+
+    /* Deallocator */
+    SwiftFixture.Classes.RequiredInitClassTest.__deallocating_deinit
+
+    /* Constructor */
+    SwiftFixture.Classes.RequiredInitClassTest.init(identifier: Swift.Int) -> SwiftFixture.Classes.RequiredInitClassTest
+
+    /* Destructor */
+    SwiftFixture.Classes.RequiredInitClassTest.deinit
+
+    /* Variable */
+    SwiftFixture.Classes.RequiredInitClassTest.identifier.getter : Swift.Int
+
+    /* [Method] Allocator */
+    method descriptor for SwiftFixture.Classes.RequiredInitClassTest.__allocating_init(identifier: Swift.Int) -> SwiftFixture.Classes.RequiredInitClassTest
+}
+class SwiftFixture.Classes.DefaultParameterClassTest {
+    /* [Method] */ func SwiftFixture.Classes.DefaultParameterClassTest.method(first: Swift.Int, second: Swift.String) -> Swift.Int
+    /* [Method] */ class func static SwiftFixture.Classes.DefaultParameterClassTest.classMethod(value: Swift.Int) -> Swift.Int
+    /* [ Init ] */ SwiftFixture.Classes.DefaultParameterClassTest.__allocating_init() -> SwiftFixture.Classes.DefaultParameterClassTest
+
+    /* Allocator */
+    SwiftFixture.Classes.DefaultParameterClassTest.__allocating_init() -> SwiftFixture.Classes.DefaultParameterClassTest
+
+    /* Deallocator */
+    SwiftFixture.Classes.DefaultParameterClassTest.__deallocating_deinit
+
+    /* Constructor */
+    SwiftFixture.Classes.DefaultParameterClassTest.init() -> SwiftFixture.Classes.DefaultParameterClassTest
+
+    /* Destructor */
+    SwiftFixture.Classes.DefaultParameterClassTest.deinit
+
+    /* Function */
+    SwiftFixture.Classes.DefaultParameterClassTest.method(first: Swift.Int, second: Swift.String) -> Swift.Int
+
+    /* Static Function */
+    static SwiftFixture.Classes.DefaultParameterClassTest.classMethod(value: Swift.Int) -> Swift.Int
+
+    /* [Method] Allocator */
+    method descriptor for SwiftFixture.Classes.DefaultParameterClassTest.__allocating_init() -> SwiftFixture.Classes.DefaultParameterClassTest
+
+    /* [Method] Function */
+    method descriptor for SwiftFixture.Classes.DefaultParameterClassTest.method(first: Swift.Int, second: Swift.String) -> Swift.Int
+
+    /* [Method] Static Function */
+    method descriptor for static SwiftFixture.Classes.DefaultParameterClassTest.classMethod(value: Swift.Int) -> Swift.Int
+}

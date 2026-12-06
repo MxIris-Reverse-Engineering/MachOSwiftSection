@@ -10,7 +10,7 @@ MultiPayloadEnumDescriptor @ __swift5_mpenum[0]
   actualSize: 8
   mangledTypeName:
     MangledName
-      elements: [[0x1, _$s15SymbolTestsCore26AccessorFunctionReferencesO26NoncopyablePayloadEnumTestOMn]]
+      elements: [[0x1, _$s12SwiftFixture26AccessorFunctionReferencesO26NoncopyablePayloadEnumTestOMn]]
       isEmpty: false
       rawString: "\u{1}"
       symbolString: "_$s\u{1}"
@@ -34,7 +34,7 @@ MultiPayloadEnumDescriptor @ __swift5_mpenum[10]
   actualSize: 20
   mangledTypeName:
     MangledName
-      elements: [[0x1, _$s15SymbolTestsCore18GenericFieldLayoutO20SpareBitsVariantEnumOMn]]
+      elements: [[0x1, _$s12SwiftFixture18GenericFieldLayoutO20SpareBitsVariantEnumOMn]]
       isEmpty: false
       rawString: "\u{1}"
       symbolString: "_$s\u{1}"
@@ -58,7 +58,7 @@ MultiPayloadEnumDescriptor @ __swift5_mpenum[11]
   actualSize: 20
   mangledTypeName:
     MangledName
-      elements: [[0x1, _$s15SymbolTestsCore28RecursiveIndirectFieldLayoutO9BoxedNodeOMn]]
+      elements: [[0x1, _$s12SwiftFixture28RecursiveIndirectFieldLayoutO9BoxedNodeOMn]]
       isEmpty: false
       rawString: "\u{1}"
       symbolString: "_$s\u{1}"
@@ -82,7 +82,7 @@ MultiPayloadEnumDescriptor @ __swift5_mpenum[1]
   actualSize: 8
   mangledTypeName:
     MangledName
-      elements: [[0x1, _$s15SymbolTestsCore07CodableB0O0D8EnumTestOMn]]
+      elements: [[0x1, _$s12SwiftFixture12CodableTestsO0C8EnumTestOMn]]
       isEmpty: false
       rawString: "\u{1}"
       symbolString: "_$s\u{1}"
@@ -106,7 +106,7 @@ MultiPayloadEnumDescriptor @ __swift5_mpenum[2]
   actualSize: 8
   mangledTypeName:
     MangledName
-      elements: [[0x1, _$s15SymbolTestsCore5EnumsO016MultiPayloadEnumB0OMn]]
+      elements: [[0x1, _$s12SwiftFixture5EnumsO21MultiPayloadEnumTestsOMn]]
       isEmpty: false
       rawString: "\u{1}"
       symbolString: "_$s\u{1}"
@@ -130,7 +130,7 @@ MultiPayloadEnumDescriptor @ __swift5_mpenum[3]
   actualSize: 8
   mangledTypeName:
     MangledName
-      elements: [[0x1, _$s15SymbolTestsCore5EnumsO22MultiPayloadEnumTests2OMn]]
+      elements: [[0x1, _$s12SwiftFixture5EnumsO22MultiPayloadEnumTests2OMn]]
       isEmpty: false
       rawString: "\u{1}"
       symbolString: "_$s\u{1}"
@@ -154,7 +154,7 @@ MultiPayloadEnumDescriptor @ __swift5_mpenum[4]
   actualSize: 20
   mangledTypeName:
     MangledName
-      elements: [[0x1, _$s15SymbolTestsCore5EnumsO16IndirectEnumTestOMn]]
+      elements: [[0x1, _$s12SwiftFixture5EnumsO16IndirectEnumTestOMn]]
       isEmpty: false
       rawString: "\u{1}"
       symbolString: "_$s\u{1}"
@@ -178,7 +178,7 @@ MultiPayloadEnumDescriptor @ __swift5_mpenum[5]
   actualSize: 8
   mangledTypeName:
     MangledName
-      elements: [[0x1, _$s15SymbolTestsCore5EnumsO23PartialIndirectEnumTestOMn]]
+      elements: [[0x1, _$s12SwiftFixture5EnumsO23PartialIndirectEnumTestOMn]]
       isEmpty: false
       rawString: "\u{1}"
       symbolString: "_$s\u{1}"
@@ -202,7 +202,7 @@ MultiPayloadEnumDescriptor @ __swift5_mpenum[6]
   actualSize: 8
   mangledTypeName:
     MangledName
-      elements: [[0x1, _$s15SymbolTestsCore5EnumsO25FunctionReferenceCaseTestOMn]]
+      elements: [[0x1, _$s12SwiftFixture5EnumsO25FunctionReferenceCaseTestOMn]]
       isEmpty: false
       rawString: "\u{1}"
       symbolString: "_$s\u{1}"
@@ -226,7 +226,7 @@ MultiPayloadEnumDescriptor @ __swift5_mpenum[7]
   actualSize: 8
   mangledTypeName:
     MangledName
-      elements: [[0x1, _$s15SymbolTestsCore5EnumsO19VoidPayloadEnumTestOMn]]
+      elements: [[0x1, _$s12SwiftFixture5EnumsO19VoidPayloadEnumTestOMn]]
       isEmpty: false
       rawString: "\u{1}"
       symbolString: "_$s\u{1}"
@@ -250,7 +250,7 @@ MultiPayloadEnumDescriptor @ __swift5_mpenum[8]
   actualSize: 8
   mangledTypeName:
     MangledName
-      elements: [[0x1, _$s15SymbolTestsCore10ErrorTypesO015AssociatedValueD4TestOMn]]
+      elements: [[0x1, _$s12SwiftFixture10ErrorTypesO015AssociatedValueC4TestOMn]]
       isEmpty: false
       rawString: "\u{1}"
       symbolString: "_$s\u{1}"
@@ -274,7 +274,7 @@ MultiPayloadEnumDescriptor @ __swift5_mpenum[9]
   actualSize: 8
   mangledTypeName:
     MangledName
-      elements: [[0x1, _$s15SymbolTestsCore18GenericFieldLayoutO17ClassBoundContentOMn]]
+      elements: [[0x1, _$s12SwiftFixture18GenericFieldLayoutO17ClassBoundContentOMn]]
       isEmpty: false
       rawString: "\u{1}"
       symbolString: "_$s\u{1}"

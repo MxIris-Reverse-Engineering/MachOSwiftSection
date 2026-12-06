@@ -21,9 +21,9 @@ import SwiftSectionFixtureSupport
 /// persisted baseline carries that spelling.
 @Suite
 final class PayloadlessEnumCaseTests: MachOFileTests, @unchecked Sendable {
-    override class var fileName: MachOFileName { .SymbolTestsCore }
+    override class var fileName: MachOFileName { .SwiftFixture }
 
-    private static let enumName = "SymbolTestsCore.Enums.NoPayloadEnumTest"
+    private static let enumName = "SwiftFixture.Enums.NoPayloadEnumTest"
 
     @Test func aPayloadlessCaseIndexesAsAnEmptySuffix() async throws {
         let indexer = SwiftDeclarationIndexer(in: machOFile)

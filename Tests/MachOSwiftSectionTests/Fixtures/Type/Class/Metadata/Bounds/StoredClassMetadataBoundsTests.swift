@@ -13,14 +13,14 @@ import BinaryParseSupport
 /// parent's metadata is resilient (i.e., layout unknown across module
 /// boundaries). Phase B2 introduced
 /// `ResilientClassFixtures.ResilientChild` (subclass of the cross-module
-/// `SymbolTestsHelper.ResilientBase`) so this Suite has a stable carrier.
+/// `SwiftFixtureDependency.ResilientBase`) so this Suite has a stable carrier.
 ///
 /// **Reader divergence:** the
 /// `RelativeDirectPointer<StoredClassMetadataBounds>` inside the class
 /// descriptor's `metadataNegativeSizeInWordsOrResilientMetadataBounds`
 /// slot points into the resilient *superclass*'s defining image
-/// (`SymbolTestsHelper`). The `MachOFile`/`MachOImage` readers only
-/// know about `SymbolTestsCore`, so following the relative pointer
+/// (`SwiftFixtureDependency`). The `MachOFile`/`MachOImage` readers only
+/// know about `SwiftFixture`, so following the relative pointer
 /// across the boundary is unreliable. Reading at runtime through the
 /// in-process address space chases pointers across loaded images
 /// successfully and is the canonical path the Swift runtime takes.
@@ -31,18 +31,18 @@ final class StoredClassMetadataBoundsTests: MachOSwiftSectionFixtureTests, HandW
     static let coveredMemberNames: Set<String> = ["layout", "offset"]
 
     /// Mangled symbol of the nominal type descriptor for
-    /// `SymbolTestsCore.ResilientClassFixtures.ResilientChild`. Used by
+    /// `SwiftFixture.ResilientClassFixtures.ResilientChild`. Used by
     /// `fixtureSymbol(_:)` to obtain the descriptor pointer directly.
     static let resilientChildDescriptorSymbol =
-        "$s15SymbolTestsCore22ResilientClassFixturesO0D5ChildCMn"
+        "$s12SwiftFixture22ResilientClassFixturesO0C5ChildCMn"
 
     /// Mangled symbol of the metadata accessor for
-    /// `SymbolTestsCore.ResilientClassFixtures.ResilientChild`. Calling
+    /// `SwiftFixture.ResilientClassFixtures.ResilientChild`. Calling
     /// this forces the Swift runtime to realise the class's metadata,
     /// which is the moment at which it populates the
     /// `StoredClassMetadataBounds` slot in the descriptor.
     static let resilientChildMetadataSymbol =
-        "$s15SymbolTestsCore22ResilientClassFixturesO0D5ChildCMa"
+        "$s12SwiftFixture22ResilientClassFixturesO0C5ChildCMa"
 
     /// Helper: dlsym the descriptor symbol, materialise the
     /// `ClassDescriptor` wrapper, and chase the resilient-metadata-bounds

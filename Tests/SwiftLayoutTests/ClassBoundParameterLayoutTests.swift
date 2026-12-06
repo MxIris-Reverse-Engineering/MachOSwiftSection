@@ -50,7 +50,7 @@ final class ClassBoundParameterLayoutTests: MachOSwiftSectionFixtureTests, @unch
         let fileCalculator = try StaticLayoutCalculator(machO: machOFile)
 
         for shortName in Self.accessorValidatedTypeShortNames {
-            let qualifiedTypeName = "SymbolTestsCore.GenericFieldLayout.\(shortName)"
+            let qualifiedTypeName = "SwiftFixture.GenericFieldLayout.\(shortName)"
             let runtimeOffsets = try #require(
                 try runtimeFieldOffsets(
                     ofGenericQualifiedTypeName: qualifiedTypeName,
@@ -79,7 +79,7 @@ final class ClassBoundParameterLayoutTests: MachOSwiftSectionFixtureTests, @unch
         let machO = machOImage
         let calculator = try StaticLayoutCalculator(machO: machO)
 
-        let referenceQualifiedTypeName = "SymbolTestsCore.GenericFieldLayout.GenericStructLayoutRequirement"
+        let referenceQualifiedTypeName = "SwiftFixture.GenericFieldLayout.GenericStructLayoutRequirement"
         let referenceOffsets = try #require(
             try runtimeFieldOffsets(
                 ofGenericQualifiedTypeName: referenceQualifiedTypeName,
@@ -87,7 +87,7 @@ final class ClassBoundParameterLayoutTests: MachOSwiftSectionFixtureTests, @unch
                 in: machO
             )
         )
-        let protocolConstrainedQualifiedTypeName = "SymbolTestsCore.GenericFieldLayout.GenericStructClassBoundSwiftProtocolRequirement"
+        let protocolConstrainedQualifiedTypeName = "SwiftFixture.GenericFieldLayout.GenericStructClassBoundSwiftProtocolRequirement"
         let aggregate = try fieldLayout(ofQualifiedTypeName: protocolConstrainedQualifiedTypeName, with: calculator, in: machO)
         assertFullyComputed(aggregate, equals: referenceOffsets, typeName: protocolConstrainedQualifiedTypeName)
 
@@ -103,7 +103,7 @@ final class ClassBoundParameterLayoutTests: MachOSwiftSectionFixtureTests, @unch
     @MainActor
     @Test func nestedGenericContextBindsClassBoundParametersAtBothDepths() async throws {
         let machO = machOImage
-        let qualifiedTypeName = "SymbolTestsCore.GenericFieldLayout.ClassBoundOuter.ClassBoundInner"
+        let qualifiedTypeName = "SwiftFixture.GenericFieldLayout.ClassBoundOuter.ClassBoundInner"
         let runtimeOffsets = try #require(
             try Self.runtimeFieldOffsetsOfTwoParameterType(
                 ofQualifiedTypeName: qualifiedTypeName,
@@ -129,7 +129,7 @@ final class ClassBoundParameterLayoutTests: MachOSwiftSectionFixtureTests, @unch
     @MainActor
     @Test func classBoundParameterResolvesOnObjCAncestorClass() async throws {
         let machO = machOImage
-        let qualifiedTypeName = "SymbolTestsCore.GenericFieldLayout.ClassBoundGenericNSObjectSubclass"
+        let qualifiedTypeName = "SwiftFixture.GenericFieldLayout.ClassBoundGenericNSObjectSubclass"
         let runtimeOffsets = try #require(
             try runtimeFieldOffsets(
                 ofGenericQualifiedTypeName: qualifiedTypeName,
@@ -157,7 +157,7 @@ final class ClassBoundParameterLayoutTests: MachOSwiftSectionFixtureTests, @unch
         // `GenericStructNonRequirement<A>`: field1 (Double) resolves at 0, the
         // bare `A` degrades, field3 follows it into the unknown.
         let unconstrained = try fieldLayout(
-            ofQualifiedTypeName: "SymbolTestsCore.GenericFieldLayout.GenericStructNonRequirement",
+            ofQualifiedTypeName: "SwiftFixture.GenericFieldLayout.GenericStructNonRequirement",
             with: calculator,
             in: machO
         )
@@ -169,7 +169,7 @@ final class ClassBoundParameterLayoutTests: MachOSwiftSectionFixtureTests, @unch
 
         // `Equatable` is not class-bound: identical degradation.
         let swiftProtocolConstrained = try fieldLayout(
-            ofQualifiedTypeName: "SymbolTestsCore.GenericFieldLayout.GenericStructSwiftProtocolRequirement",
+            ofQualifiedTypeName: "SwiftFixture.GenericFieldLayout.GenericStructSwiftProtocolRequirement",
             with: calculator,
             in: machO
         )
@@ -182,7 +182,7 @@ final class ClassBoundParameterLayoutTests: MachOSwiftSectionFixtureTests, @unch
         // Mixed: the class-bound `Reference` fields resolve until the
         // unconstrained `Value` field blocks the accumulator.
         let partiallyClassBound = try fieldLayout(
-            ofQualifiedTypeName: "SymbolTestsCore.GenericFieldLayout.PartiallyClassBoundGenericStruct",
+            ofQualifiedTypeName: "SwiftFixture.GenericFieldLayout.PartiallyClassBoundGenericStruct",
             with: calculator,
             in: machO
         )

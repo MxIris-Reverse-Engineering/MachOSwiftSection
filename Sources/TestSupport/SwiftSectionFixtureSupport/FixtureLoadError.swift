@@ -7,15 +7,15 @@ package enum FixtureLoadError: Error, CustomStringConvertible {
     package var description: String {
         switch self {
         case .fixtureFileMissing(let path):
-            if case .failure(let error) = SymbolTestsFixtureBuild.standardProducts {
+            if case .failure(let error) = SwiftFixtureBuild.standardProducts {
                 return """
-                The SymbolTests fixture could not be built, so \(path) does not exist:
+                The SwiftFixture fixture could not be built, so \(path) does not exist:
                 \(error)
                 """
             }
             return """
-            Fixture binary not found at \(path). The SymbolTests fixtures are \
-            built at test time by SymbolTestsFixtureBuild; a path outside its \
+            Fixture binary not found at \(path). The SwiftFixture fixtures are \
+            built at test time by SwiftFixtureBuild; a path outside its \
             cache was not produced by it.
             """
         case .imageNotFoundAfterDlopen(let path, let dlerror):

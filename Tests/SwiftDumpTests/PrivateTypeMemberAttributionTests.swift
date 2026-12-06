@@ -18,7 +18,7 @@ import Semantic
 /// disjoint (`alpha*` vs `beta*`), so a merge is directly observable.
 @Suite
 final class PrivateTypeMemberAttributionTests: MachOFileTests, @unchecked Sendable {
-    override class var fileName: MachOFileName { .SymbolTestsCore }
+    override class var fileName: MachOFileName { .SwiftFixture }
 
     @Test func sameNamedPrivateTypesKeepTheirOwnMembers() async throws {
         var dumpsByFieldMarker: [String: String] = [:]

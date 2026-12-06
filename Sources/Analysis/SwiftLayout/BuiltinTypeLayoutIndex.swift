@@ -4,7 +4,7 @@ import Demangling
 
 /// A per-image index of the `__swift5_builtin` section's `BuiltinTypeDescriptor`
 /// records, keyed by the type's fully-qualified name (e.g. `"__C.CGRect"`,
-/// `"SymbolTestsCore.Enums.MultiPayloadEnumTests"`) — or, for a builtin leaf
+/// `"SwiftFixture.Enums.MultiPayloadEnumTests"`) — or, for a builtin leaf
 /// type, by the builtin's own name (`"Builtin.Int1"`) — each carrying the
 /// statically embedded `(size, stride, alignment, extra inhabitants)`.
 ///

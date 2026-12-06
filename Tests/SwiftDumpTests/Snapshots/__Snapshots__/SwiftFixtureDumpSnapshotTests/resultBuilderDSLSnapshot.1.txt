@@ -1,0 +1,22 @@
+// MARK: - Types
+
+enum SwiftFixture.ResultBuilderDSL {}
+struct SwiftFixture.ResultBuilderDSL.FullResultBuilderTest {
+    /* Static Function */
+    merged static SwiftFixture.ResultBuilderDSL.FullResultBuilderTest.buildBlock([Swift.Int]...) -> [Swift.Int]
+    static SwiftFixture.ResultBuilderDSL.FullResultBuilderTest.buildExpression(Swift.Int) -> [Swift.Int]
+    static SwiftFixture.ResultBuilderDSL.FullResultBuilderTest.buildOptional([Swift.Int]?) -> [Swift.Int]
+    static SwiftFixture.ResultBuilderDSL.FullResultBuilderTest.buildArray([[Swift.Int]]) -> [Swift.Int]
+    static SwiftFixture.ResultBuilderDSL.FullResultBuilderTest.buildExpression([Swift.Int]) -> [Swift.Int]
+    static SwiftFixture.ResultBuilderDSL.FullResultBuilderTest.buildBlock([Swift.Int]...) -> [Swift.Int]
+    static SwiftFixture.ResultBuilderDSL.FullResultBuilderTest.buildFinalResult([Swift.Int]) -> [Swift.Int]
+    static SwiftFixture.ResultBuilderDSL.FullResultBuilderTest.buildEither(first: [Swift.Int]) -> [Swift.Int]
+    static SwiftFixture.ResultBuilderDSL.FullResultBuilderTest.buildEither(second: [Swift.Int]) -> [Swift.Int]
+    static SwiftFixture.ResultBuilderDSL.FullResultBuilderTest.buildLimitedAvailability([Swift.Int]) -> [Swift.Int]
+}
+struct SwiftFixture.ResultBuilderDSL.GenericResultBuilderTest<A> {
+    /* Static Function */
+    static SwiftFixture.ResultBuilderDSL.GenericResultBuilderTest.buildBlock([A]...) -> [A]
+    static SwiftFixture.ResultBuilderDSL.GenericResultBuilderTest.buildExpression(A) -> [A]
+    static SwiftFixture.ResultBuilderDSL.GenericResultBuilderTest.buildOptional([A]?) -> [A]
+}

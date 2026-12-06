@@ -104,10 +104,10 @@ struct PrivateDeclarationsWholeTreeTests {
         #expect(coverage.comparedNames > 0)
     }
 
-    /// SymbolTestsCore declares private types (`PrivateDoppelgangers.swift`,
+    /// SwiftFixture declares private types (`PrivateDoppelgangers.swift`,
     /// `Structs.swift`), so here the names compared do read some.
-    @Test func symbolTestsCore() async throws {
-        let machOFile = try HostSlice.machOFile(in: loadFromFile(named: .SymbolTestsCore))
+    @Test func swiftFixture() async throws {
+        let machOFile = try HostSlice.machOFile(in: loadFromFile(named: .SwiftFixture))
         let indexer = SwiftDeclarationIndexer(configuration: .init(), eventHandlers: [], in: machOFile)
         try await indexer.prepare()
 

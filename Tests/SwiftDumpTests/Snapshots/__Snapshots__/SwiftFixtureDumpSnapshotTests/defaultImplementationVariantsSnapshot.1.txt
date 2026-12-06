@@ -1,0 +1,21 @@
+// MARK: - Types
+
+enum SwiftFixture.DefaultImplementationVariants {}
+
+// MARK: - Protocols
+
+protocol SwiftFixture.DefaultImplementationVariants.BasicDefaultProtocol {
+    method descriptor for SwiftFixture.DefaultImplementationVariants.BasicDefaultProtocol.required() -> Swift.Int
+    method descriptor for SwiftFixture.DefaultImplementationVariants.BasicDefaultProtocol.withDefault() -> Swift.String
+    method descriptor for SwiftFixture.DefaultImplementationVariants.BasicDefaultProtocol.withDefaultAndGeneric<A>(A1) -> A1
+
+    /* [Default Implementation] */
+    SwiftFixture.DefaultImplementationVariants.BasicDefaultProtocol.withDefault() -> Swift.String
+    SwiftFixture.DefaultImplementationVariants.BasicDefaultProtocol.withDefaultAndGeneric<A>(A1) -> A1
+}
+protocol SwiftFixture.DefaultImplementationVariants.ConstrainedDefaultProtocol {
+    associatedtype Element
+
+    associated type descriptor for SwiftFixture.DefaultImplementationVariants.ConstrainedDefaultProtocol.Element
+    method descriptor for SwiftFixture.DefaultImplementationVariants.ConstrainedDefaultProtocol.element.getter : A.Element
+}

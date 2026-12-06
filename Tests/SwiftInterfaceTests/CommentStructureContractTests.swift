@@ -16,7 +16,7 @@ import SwiftSectionFixtureSupport
 import OrderedCollections
 
 /// With `SwiftDeclarationPrintConfiguration.marksCommentStructure`, every
-/// definition of the SymbolTestsCore fixture separates to exactly its print
+/// definition of the SwiftFixture fixture separates to exactly its print
 /// without the marks — text, spans, identifiers — and every comment in it
 /// lies in an annotation region (evolution proposal `comment-structure`).
 /// Checked in process and from the file: with every comment option on, with
@@ -184,7 +184,7 @@ final class CommentStructureContractTests: MachOSwiftSectionFixtureTests, @unche
                     interfaceHeaderInfo: InterfaceHeaderInfo(
                         generatorName: "swift-section",
                         generatorVersion: "test",
-                        imagePath: "/SymbolTestsCore",
+                        imagePath: "/SwiftFixture",
                         cpuDescription: "arm64",
                         fileTypeDescription: "dylib",
                         dispatchThunkCount: 3

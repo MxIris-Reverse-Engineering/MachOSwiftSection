@@ -1,0 +1,16 @@
+// MARK: - Types
+
+enum SwiftFixture.BasicTypes {}
+class SwiftFixture.BasicTypes.TestsObjects {
+    // No implementation in this image (deleted method — slot retained for ABI)
+    /* [ Init ] */ SwiftFixture.BasicTypes.TestsObjects.__allocating_init() -> SwiftFixture.BasicTypes.TestsObjects
+
+    /* Deallocator */
+    SwiftFixture.BasicTypes.TestsObjects.__deallocating_deinit
+
+    /* Destructor */
+    SwiftFixture.BasicTypes.TestsObjects.deinit
+
+    /* [Method] Allocator */
+    method descriptor for SwiftFixture.BasicTypes.TestsObjects.__allocating_init() -> SwiftFixture.BasicTypes.TestsObjects
+}

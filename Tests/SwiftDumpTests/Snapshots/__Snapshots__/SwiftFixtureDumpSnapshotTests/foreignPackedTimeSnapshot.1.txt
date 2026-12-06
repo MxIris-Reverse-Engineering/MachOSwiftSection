@@ -1,0 +1,15 @@
+// MARK: - Types
+
+struct SwiftFixture.ForeignPackedTimeContainer {
+    var startTime: CMTime
+    var elapsedSeconds: Swift.Double
+
+    /* Allocator */
+    SwiftFixture.ForeignPackedTimeContainer.init(startTime: CMTime, elapsedSeconds: Swift.Double) -> SwiftFixture.ForeignPackedTimeContainer
+
+    /* Variable */
+    SwiftFixture.ForeignPackedTimeContainer.startTime.getter : CMTime
+    SwiftFixture.ForeignPackedTimeContainer.startTime.setter : CMTime
+    SwiftFixture.ForeignPackedTimeContainer.elapsedSeconds.getter : Swift.Double
+    SwiftFixture.ForeignPackedTimeContainer.elapsedSeconds.setter : Swift.Double
+}

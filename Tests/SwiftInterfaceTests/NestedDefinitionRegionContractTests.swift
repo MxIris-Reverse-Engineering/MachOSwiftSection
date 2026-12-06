@@ -22,7 +22,7 @@ import OrderedCollections
 /// `removingIndentation(levels: depth + 1)` — is exactly the definition
 /// printed on its own: text, spans, identifiers, and the tables its
 /// visibility and definition separations produce. Checked for every root
-/// type and every extension of the SymbolTestsCore fixture that has nested
+/// type and every extension of the SwiftFixture fixture that has nested
 /// definitions — nearly every type there sits in a namespace enum — in
 /// process and from the file, plainly, marked (`marksOptionalContent`), and
 /// with every option on and the `Transformer` templates installed.

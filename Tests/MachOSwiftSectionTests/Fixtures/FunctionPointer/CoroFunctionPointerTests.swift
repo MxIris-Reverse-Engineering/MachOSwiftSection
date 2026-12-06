@@ -10,7 +10,7 @@ import SwiftSectionFixtureSupport
 ///
 /// Unlike every other Suite here this one compiles its own fixture. A `…Twc`
 /// record only exists for a `yield_once_2` coroutine, which needs the
-/// CoroutineAccessors feature, and `SymbolTestsCore` is not built with it —
+/// CoroutineAccessors feature, and `SwiftFixture` is not built with it —
 /// nor can it be: turning the flag on would change the fixture's layout and
 /// the records the ABI model snapshots hold.
 ///
@@ -23,7 +23,7 @@ import SwiftSectionFixtureSupport
 final class CoroFunctionPointerTests: HandWrittenCoverage, @unchecked Sendable {
     static let testedTypeName = "CoroFunctionPointer"
 
-    /// The walk cannot read this type: `SymbolTestsCore` has no `…Twc`
+    /// The walk cannot read this type: `SwiftFixture` has no `…Twc`
     /// record, for the reason in the Suite comment.
     static let coveredMemberNames: Set<String> = [
         "functionAddress",

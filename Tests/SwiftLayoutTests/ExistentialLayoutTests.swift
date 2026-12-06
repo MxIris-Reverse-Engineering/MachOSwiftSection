@@ -23,21 +23,21 @@ final class ExistentialLayoutTests: MachOSwiftSectionFixtureTests, @unchecked Se
     private static let expectedFieldOffsets: [String: [Int]] = [
         // Opaque existentials (40 = 32 + 8·1), `Optional<any P>` (still 40),
         // `Array`/`Dictionary` of existential (one pointer), existential closure.
-        "SymbolTestsCore.ExistentialAny.ExistentialFieldTest": [0, 40, 80, 120, 128, 136],
+        "SwiftFixture.ExistentialAny.ExistentialFieldTest": [0, 40, 80, 120, 128, 136],
         // Class-bound existential (16 = 8·(1 + 1)) then `AnyObject` (8 = 8·1).
-        "SymbolTestsCore.ExistentialAny.ExistentialClassBoundTest": [0, 16],
+        "SwiftFixture.ExistentialAny.ExistentialClassBoundTest": [0, 16],
         // 2-protocol opaque (48), 3-protocol opaque (56), class-bound (16),
         // `& Sendable` (marker stripped → opaque 40).
-        "SymbolTestsCore.ProtocolComposition.ProtocolCompositionFieldTest": [0, 48, 104, 120],
+        "SwiftFixture.ProtocolComposition.ProtocolCompositionFieldTest": [0, 48, 104, 120],
         // Thin concrete metatype (0), `Any.Type` (8), `P.Type` (16), `AnyObject.Type` (8).
-        "SymbolTestsCore.MetatypeUsage.MetatypeFieldTest": [0, 0, 8, 24],
+        "SwiftFixture.MetatypeUsage.MetatypeFieldTest": [0, 0, 8, 24],
         // Reference-storage fields ending in two `AnyObject` (class-bound, 8 each).
-        "SymbolTestsCore.FieldDescriptorVariants.ReferenceFieldTest": [16, 24, 32, 40, 48, 56, 64, 72],
+        "SwiftFixture.FieldDescriptorVariants.ReferenceFieldTest": [16, 24, 32, 40, 48, 56, 64, 72],
         // Default-actor storage (96 bytes, 16-aligned at offset 16) + a stored Int.
-        "SymbolTestsCore.Actors.ActorTest": [16, 112],
-        "SymbolTestsCore.Actors.CustomGlobalActor": [16],
-        "SymbolTestsCore.DeinitVariants.ActorDeinitTest": [16, 112],
-        "SymbolTestsCore.Initializers.AsyncInitializerActorTest": [16, 112],
+        "SwiftFixture.Actors.ActorTest": [16, 112],
+        "SwiftFixture.Actors.CustomGlobalActor": [16],
+        "SwiftFixture.DeinitVariants.ActorDeinitTest": [16, 112],
+        "SwiftFixture.Initializers.AsyncInitializerActorTest": [16, 112],
     ]
 
     @MainActor

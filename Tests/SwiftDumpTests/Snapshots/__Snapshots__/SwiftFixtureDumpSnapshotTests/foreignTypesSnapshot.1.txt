@@ -1,0 +1,7 @@
+// MARK: - Types
+
+enum SwiftFixture.ForeignTypeFixtures {
+    /* Static Function */
+    static SwiftFixture.ForeignTypeFixtures.foreignClassReference() -> CFStringRef
+    static SwiftFixture.ForeignTypeFixtures.foreignArrayReference() -> CFArrayRef
+}

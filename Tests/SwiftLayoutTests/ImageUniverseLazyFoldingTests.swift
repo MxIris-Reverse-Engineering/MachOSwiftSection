@@ -21,7 +21,7 @@ import SwiftSectionFixtureSupport
 /// indexes.
 @Suite
 final class ImageUniverseLazyFoldingTests: MachOFileTests, @unchecked Sendable {
-    override class var fileName: MachOFileName { .SymbolTestsCore }
+    override class var fileName: MachOFileName { .SwiftFixture }
 
     /// A type defined nowhere folds every image into the type index and
     /// nothing into the others.

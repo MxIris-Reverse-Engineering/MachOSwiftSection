@@ -68,7 +68,7 @@ package enum NodeTypeNaming {
     }
 
     /// The fully-qualified name of a protocol reference node (`.protocol`),
-    /// stripping any `.type` wrapper — e.g. `"SymbolTestsCore.Protocols.Foo"`.
+    /// stripping any `.type` wrapper — e.g. `"SwiftFixture.Protocols.Foo"`.
     /// Used to key the per-image protocol class-constraint index and to look a
     /// protocol up from an existential's component list, sharing the same
     /// `qualifiedName(ofNominal:)` formatting as the type side so the two agree.

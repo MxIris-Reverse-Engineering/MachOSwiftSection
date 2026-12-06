@@ -30,7 +30,7 @@ final class SameTypePinnedParameterLayoutTests: MachOSwiftSectionFixtureTests, @
     @MainActor
     @Test func scalarPinnedParameterResolvesSingleImage() async throws {
         let machO = machOImage
-        let qualifiedTypeName = "SymbolTestsCore.GenericFieldLayout.SameTypePinnedOuter.ScalarPinnedInner"
+        let qualifiedTypeName = "SwiftFixture.GenericFieldLayout.SameTypePinnedOuter.ScalarPinnedInner"
         let runtimeOffsets = try #require(
             try runtimeFieldOffsets(ofQualifiedTypeName: qualifiedTypeName, in: machO),
             "no runtime field-offset vector for \(qualifiedTypeName)"
@@ -54,7 +54,7 @@ final class SameTypePinnedParameterLayoutTests: MachOSwiftSectionFixtureTests, @
     @MainActor
     @Test func boundGenericPinnedParameterResolvesThroughClosure() async throws {
         let machO = machOImage
-        let qualifiedTypeName = "SymbolTestsCore.GenericFieldLayout.SameTypePinnedOuter.RangePinnedInner"
+        let qualifiedTypeName = "SwiftFixture.GenericFieldLayout.SameTypePinnedOuter.RangePinnedInner"
         let runtimeOffsets = try #require(
             try runtimeFieldOffsets(ofQualifiedTypeName: qualifiedTypeName, in: machO),
             "no runtime field-offset vector for \(qualifiedTypeName)"
@@ -75,7 +75,7 @@ final class SameTypePinnedParameterLayoutTests: MachOSwiftSectionFixtureTests, @
     @MainActor
     @Test func valuePinnedParameterResolvesSingleImage() async throws {
         let machO = machOImage
-        let qualifiedTypeName = "SymbolTestsCore.GenericFieldLayout.ValueGenericBuffer.ValuePinnedInner"
+        let qualifiedTypeName = "SwiftFixture.GenericFieldLayout.ValueGenericBuffer.ValuePinnedInner"
         let runtimeOffsets = try #require(
             try runtimeFieldOffsets(ofQualifiedTypeName: qualifiedTypeName, in: machO),
             "no runtime field-offset vector for \(qualifiedTypeName)"
@@ -102,7 +102,7 @@ final class SameTypePinnedParameterLayoutTests: MachOSwiftSectionFixtureTests, @
         // `SameTypePinnedOuter<Value>` itself: `anchor: Value` is unconstrained
         // at the top level → degrades.
         let aggregate = try fieldLayout(
-            ofQualifiedTypeName: "SymbolTestsCore.GenericFieldLayout.SameTypePinnedOuter",
+            ofQualifiedTypeName: "SwiftFixture.GenericFieldLayout.SameTypePinnedOuter",
             with: calculator,
             in: machO
         )

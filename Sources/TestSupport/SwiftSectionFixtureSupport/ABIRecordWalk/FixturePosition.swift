@@ -1,6 +1,6 @@
 import Foundation
 
-/// Where a position in the SymbolTestsCore fixture lies, spelled so that it
+/// Where a position in the SwiftFixture fixture lies, spelled so that it
 /// does not move when another compiler lays the image out differently.
 ///
 /// A raw offset is pinned to one build: every descriptor after a changed one
@@ -11,7 +11,7 @@ import Foundation
 /// all are told apart by their place in the section.
 package enum FixturePosition: Hashable, Sendable, CustomStringConvertible {
     /// At or after the symbol of the record that holds it:
-    /// `$s15SymbolTestsCore7StructsO10StructTestVMn + 0x1c`.
+    /// `$s12SwiftFixture7StructsO10StructTestVMn + 0x1c`.
     case symbol(name: String, delta: Int)
     /// A record of a section whose records carry no symbol:
     /// `__swift5_capture[3] + 0x4`.

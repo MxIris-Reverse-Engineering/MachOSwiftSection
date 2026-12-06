@@ -1,0 +1,7 @@
+// MARK: - Types
+
+enum SwiftFixture.GenericValueFixtures {}
+struct SwiftFixture.GenericValueFixtures.FixedSizeArray<let a: Int, B> {
+    /* Allocator */
+    SwiftFixture.GenericValueFixtures.FixedSizeArray.init() -> SwiftFixture.GenericValueFixtures.FixedSizeArray<A, B>
+}

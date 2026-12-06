@@ -7,20 +7,20 @@ import SwiftSectionFixtureSupport
 @_spi(Internals) import ObjCCodeReferences
 
 /// An image outside the shared cache — a third-party app's own binary, here
-/// the SymbolTestsCore fixture — calls other images through its own
+/// the SwiftFixture fixture — calls other images through its own
 /// `__stubs` / `__auth_stubs`, whose GOT slots dyld bound when it loaded the
 /// image.
 @Suite(.enabled(if: SharedAnalyzer.analyzer != nil, "needs an arm64 process with a dyld shared cache"))
 struct StandaloneImageTests {
     private static var fixturePath: String {
-        MachOFileName.SymbolTestsCore.path
+        MachOFileName.SwiftFixture.path
     }
 
     @Test func callsThroughTheImagesOwnStubsReachTheirTargets() throws {
-        _ = try #require(dlopen(Self.fixturePath, RTLD_NOW), "cannot load the SymbolTestsCore fixture at \(Self.fixturePath)")
+        _ = try #require(dlopen(Self.fixturePath, RTLD_NOW), "cannot load the SwiftFixture fixture at \(Self.fixturePath)")
         // An analyzer is a snapshot; this one is made after the fixture loaded.
         let analyzer = try #require(CrossReferenceAnalyzer())
-        let fixture = try #require(analyzer.imagePaths.firstIndex { $0.hasSuffix("SymbolTestsCore.framework/Versions/A/SymbolTestsCore") })
+        let fixture = try #require(analyzer.imagePaths.firstIndex { $0.hasSuffix("SwiftFixture.framework/Versions/A/SwiftFixture") })
         #expect(!analyzer.images[fixture].header.isInDyldCache)
 
         let swiftCore = try #require(analyzer.imagePaths.firstIndex { $0.hasSuffix("/libswiftCore.dylib") })
@@ -45,15 +45,15 @@ struct StandaloneImageTests {
     /// install name is `@rpath/…`, which names no file, and a host that knows
     /// the image by its path has to find it by that path.
     @Test func aFrameworkOutsideTheCacheGoesByItsLoadedPath() throws {
-        _ = try #require(dlopen(Self.fixturePath, RTLD_NOW), "cannot load the SymbolTestsCore fixture at \(Self.fixturePath)")
+        _ = try #require(dlopen(Self.fixturePath, RTLD_NOW), "cannot load the SwiftFixture fixture at \(Self.fixturePath)")
         let analyzer = try #require(CrossReferenceAnalyzer())
-        let fixture = try #require(analyzer.imagePaths.firstIndex { $0.hasSuffix("SymbolTestsCore.framework/Versions/A/SymbolTestsCore") })
+        let fixture = try #require(analyzer.imagePaths.firstIndex { $0.hasSuffix("SwiftFixture.framework/Versions/A/SwiftFixture") })
         let path = analyzer.imagePaths[fixture]
         #expect(path.hasPrefix("/"), "\(path)")
         #expect(URL(fileURLWithPath: path).resolvingSymlinksInPath() == URL(fileURLWithPath: Self.fixturePath).resolvingSymlinksInPath())
         #expect(analyzer.imageIndex(forPath: path) == fixture)
         // The install name still finds it: load commands link by it.
-        #expect(analyzer.imageIndex(forPath: "@rpath/SymbolTestsCore.framework/Versions/A/SymbolTestsCore") == fixture)
+        #expect(analyzer.imageIndex(forPath: "@rpath/SwiftFixture.framework/Versions/A/SwiftFixture") == fixture)
     }
 
     /// The bundle the tests run in has no install name at all.

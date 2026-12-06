@@ -6,11 +6,11 @@ import Foundation
 /// not depend on the order the sections list them in; a record's children
 /// and list values keep their order, which is part of what they mean.
 ///
-///     StructDescriptor @ $s15SymbolTestsCore7StructsO10StructTestVMn
-///       offset: $s15SymbolTestsCore7StructsO10StructTestVMn
+///     StructDescriptor @ $s12SwiftFixture7StructsO10StructTestVMn
+///       offset: $s12SwiftFixture7StructsO10StructTestVMn
 ///       layout.numFields: 0
 ///       name: "StructTest"
-///       GenericContext @ $s15SymbolTestsCore7StructsO10StructTestVMn + 0x1c
+///       GenericContext @ $s12SwiftFixture7StructsO10StructTestVMn + 0x1c
 ///         …
 package struct ABIRecordRenderer {
     private let symbolizer: FixturePositionSymbolizer

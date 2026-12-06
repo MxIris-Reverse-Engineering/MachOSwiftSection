@@ -10,7 +10,7 @@ import SwiftPrinting
 
 /// MachOImage-side counterpart of the opaque-attribution tests: the
 /// in-process reader resolves cross-image protocol descriptors (the third
-/// layer of the facts-resolution chain), so the SymbolTestsHelper refine fact
+/// layer of the facts-resolution chain), so the SwiftFixtureDependency refine fact
 /// that a MachOFile reader cannot reach attaches here.
 @Suite(.serialized)
 final class OpaqueAttributionImageE2ETests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
@@ -31,11 +31,11 @@ final class OpaqueAttributionImageE2ETests: MachOSwiftSectionFixtureTests, @unch
         let output = try await buildOutput()
         // functionCrossImageRefineClosure: `HelperRefinedProtocol` refines
         // `HelperBaseProtocol` (the constraint's anchor) inside
-        // SymbolTestsHelper. In-process the requirement's indirect pointer
+        // SwiftFixtureDependency. In-process the requirement's indirect pointer
         // dereferences straight into that image's descriptor, so the refine
         // closure resolves and `<Swift.Int>` attaches — the offline
-        // counterpart in SymbolTestsCoreE2ETests degrades to no parameter.
-        #expect(output.contains("some Swift.Equatable & SymbolTestsHelper.HelperRefinedProtocol<Swift.Int>"))
+        // counterpart in SwiftFixtureEndToEndTests degrades to no parameter.
+        #expect(output.contains("some Swift.Equatable & SwiftFixtureDependency.HelperRefinedProtocol<Swift.Int>"))
     }
 
     @Test func opaqueAnchorAttributionMatchesOfflineReader() async throws {
@@ -44,8 +44,8 @@ final class OpaqueAttributionImageE2ETests: MachOSwiftSectionFixtureTests, @unch
         // the MachOFile reader does (accepted reader divergence is only ever
         // additive on the in-process side).
         #expect(output.contains("some Swift.Equatable & Swift.Sequence<[A]>"))
-        #expect(output.contains("some Swift.Collection<[A]> & Swift.Equatable & SymbolTestsCore.Protocols.TestCollection<[A]>"))
-        #expect(output.contains("some Swift.Equatable & SymbolTestsCore.Protocols.TestCollection<[A]> & SymbolTestsCore.Protocols.UnpinnedElementProtocol"))
+        #expect(output.contains("some Swift.Collection<[A]> & Swift.Equatable & SwiftFixture.Protocols.TestCollection<[A]>"))
+        #expect(output.contains("some Swift.Equatable & SwiftFixture.Protocols.TestCollection<[A]> & SwiftFixture.Protocols.UnpinnedElementProtocol"))
         #expect(!output.contains("UnpinnedElementProtocol<"))
         #expect(!output.contains("Swift.Equatable<"))
     }

@@ -18,7 +18,7 @@ import Semantic
 /// re-preparation idempotence the bucket reset provides.
 @Suite(.serialized)
 final class ExtensionContainerUnificationTests: MachOFileTests, @unchecked Sendable {
-    override class var fileName: MachOFileName { .SymbolTestsCore }
+    override class var fileName: MachOFileName { .SwiftFixture }
 
     private func makeBuilder() throws -> SwiftInterfaceBuilder<MachOFile> {
         try SwiftInterfaceBuilder(configuration: .init(indexConfiguration: .init(showCImportedTypes: false)), eventHandlers: [], in: machOFile)
@@ -89,7 +89,7 @@ final class ExtensionContainerUnificationTests: MachOFileTests, @unchecked Senda
         try await builder.prepare()
         let output = try await builder.printRoot().string
 
-        let extensionHeader = "extension SymbolTestsCore.DefaultImplementationVariants.BasicDefaultProtocol {"
+        let extensionHeader = "extension SwiftFixture.DefaultImplementationVariants.BasicDefaultProtocol {"
         #expect(output.components(separatedBy: extensionHeader).count - 1 == 1)
 
         // Trailing placement: the block renders after the protocol
@@ -126,7 +126,7 @@ final class ExtensionContainerUnificationTests: MachOFileTests, @unchecked Senda
         let output = try await builder.printRoot().string
 
         let protocolHeader = "protocol PrivateDoppelgangerProtocol {"
-        let extensionHeader = "extension SymbolTestsCore.PrivateDoppelgangerProtocol {"
+        let extensionHeader = "extension SwiftFixture.PrivateDoppelgangerProtocol {"
 
         // Both declarations are present, and each one has a block of its own.
         #expect(output.components(separatedBy: protocolHeader).count - 1 == 2)

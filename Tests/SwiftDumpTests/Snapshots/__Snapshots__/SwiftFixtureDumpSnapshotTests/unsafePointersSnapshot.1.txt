@@ -1,0 +1,72 @@
+// MARK: - Types
+
+enum SwiftFixture.UnsafePointers {}
+struct SwiftFixture.UnsafePointers.UnsafePointerFieldTest {
+    var readPointer: Swift.UnsafePointer<Swift.Int>
+    var mutablePointer: Swift.UnsafeMutablePointer<Swift.Int>
+    var rawPointer: Swift.UnsafeRawPointer
+    var mutableRawPointer: Swift.UnsafeMutableRawPointer
+    var bufferPointer: Swift.UnsafeBufferPointer<Swift.Int>
+    var mutableBufferPointer: Swift.UnsafeMutableBufferPointer<Swift.Int>
+    var rawBufferPointer: Swift.UnsafeRawBufferPointer
+    var opaquePointer: Swift.OpaquePointer
+
+    /* Allocator */
+    SwiftFixture.UnsafePointers.UnsafePointerFieldTest.init(readPointer: Swift.UnsafePointer<Swift.Int>, mutablePointer: Swift.UnsafeMutablePointer<Swift.Int>, rawPointer: Swift.UnsafeRawPointer, mutableRawPointer: Swift.UnsafeMutableRawPointer, bufferPointer: Swift.UnsafeBufferPointer<Swift.Int>, mutableBufferPointer: Swift.UnsafeMutableBufferPointer<Swift.Int>, rawBufferPointer: Swift.UnsafeRawBufferPointer, opaquePointer: Swift.OpaquePointer) -> SwiftFixture.UnsafePointers.UnsafePointerFieldTest
+
+    /* Variable */
+    SwiftFixture.UnsafePointers.UnsafePointerFieldTest.bufferPointer.getter : Swift.UnsafeBufferPointer<Swift.Int>
+    SwiftFixture.UnsafePointers.UnsafePointerFieldTest.bufferPointer.setter : Swift.UnsafeBufferPointer<Swift.Int>
+    SwiftFixture.UnsafePointers.UnsafePointerFieldTest.mutableBufferPointer.getter : Swift.UnsafeMutableBufferPointer<Swift.Int>
+    SwiftFixture.UnsafePointers.UnsafePointerFieldTest.mutableBufferPointer.setter : Swift.UnsafeMutableBufferPointer<Swift.Int>
+    SwiftFixture.UnsafePointers.UnsafePointerFieldTest.rawBufferPointer.getter : Swift.UnsafeRawBufferPointer
+    SwiftFixture.UnsafePointers.UnsafePointerFieldTest.rawBufferPointer.setter : Swift.UnsafeRawBufferPointer
+    SwiftFixture.UnsafePointers.UnsafePointerFieldTest.opaquePointer.getter : Swift.OpaquePointer
+    SwiftFixture.UnsafePointers.UnsafePointerFieldTest.opaquePointer.setter : Swift.OpaquePointer
+    SwiftFixture.UnsafePointers.UnsafePointerFieldTest.mutableRawPointer.getter : Swift.UnsafeMutableRawPointer
+    SwiftFixture.UnsafePointers.UnsafePointerFieldTest.mutableRawPointer.setter : Swift.UnsafeMutableRawPointer
+    SwiftFixture.UnsafePointers.UnsafePointerFieldTest.rawPointer.getter : Swift.UnsafeRawPointer
+    SwiftFixture.UnsafePointers.UnsafePointerFieldTest.rawPointer.setter : Swift.UnsafeRawPointer
+    SwiftFixture.UnsafePointers.UnsafePointerFieldTest.readPointer.getter : Swift.UnsafePointer<Swift.Int>
+    SwiftFixture.UnsafePointers.UnsafePointerFieldTest.readPointer.setter : Swift.UnsafePointer<Swift.Int>
+    SwiftFixture.UnsafePointers.UnsafePointerFieldTest.mutablePointer.getter : Swift.UnsafeMutablePointer<Swift.Int>
+    SwiftFixture.UnsafePointers.UnsafePointerFieldTest.mutablePointer.setter : Swift.UnsafeMutablePointer<Swift.Int>
+}
+struct SwiftFixture.UnsafePointers.UnmanagedFieldTest {
+    var unmanagedReference: Swift.Unmanaged<Swift.AnyObject>
+
+    /* Allocator */
+    SwiftFixture.UnsafePointers.UnmanagedFieldTest.init(unmanagedReference: Swift.Unmanaged<Swift.AnyObject>) -> SwiftFixture.UnsafePointers.UnmanagedFieldTest
+
+    /* Variable */
+    SwiftFixture.UnsafePointers.UnmanagedFieldTest.unmanagedReference.getter : Swift.Unmanaged<Swift.AnyObject>
+    SwiftFixture.UnsafePointers.UnmanagedFieldTest.unmanagedReference.setter : Swift.Unmanaged<Swift.AnyObject>
+}
+struct SwiftFixture.UnsafePointers.AutoreleasingPointerFieldTest {
+    var autoreleasing: Swift.AutoreleasingUnsafeMutablePointer<Swift.AnyObject?>
+
+    /* Allocator */
+    SwiftFixture.UnsafePointers.AutoreleasingPointerFieldTest.init(autoreleasing: Swift.AutoreleasingUnsafeMutablePointer<Swift.AnyObject?>) -> SwiftFixture.UnsafePointers.AutoreleasingPointerFieldTest
+
+    /* Variable */
+    SwiftFixture.UnsafePointers.AutoreleasingPointerFieldTest.autoreleasing.getter : Swift.AutoreleasingUnsafeMutablePointer<Swift.AnyObject?>
+    SwiftFixture.UnsafePointers.AutoreleasingPointerFieldTest.autoreleasing.setter : Swift.AutoreleasingUnsafeMutablePointer<Swift.AnyObject?>
+}
+enum SwiftFixture.UnsafePointers.EnumOverUnsafeRawPointerTest {
+    case pointer(Swift.UnsafeRawPointer)
+    case first
+    case second
+}
+struct SwiftFixture.UnsafePointers.EnumOverUnsafeRawPointerFieldTest {
+    var pointerEnum: SwiftFixture.UnsafePointers.EnumOverUnsafeRawPointerTest
+    var trailingMarker: Swift.Int8
+
+    /* Allocator */
+    SwiftFixture.UnsafePointers.EnumOverUnsafeRawPointerFieldTest.init(pointerEnum: SwiftFixture.UnsafePointers.EnumOverUnsafeRawPointerTest, trailingMarker: Swift.Int8) -> SwiftFixture.UnsafePointers.EnumOverUnsafeRawPointerFieldTest
+
+    /* Variable */
+    SwiftFixture.UnsafePointers.EnumOverUnsafeRawPointerFieldTest.trailingMarker.getter : Swift.Int8
+    SwiftFixture.UnsafePointers.EnumOverUnsafeRawPointerFieldTest.trailingMarker.setter : Swift.Int8
+    SwiftFixture.UnsafePointers.EnumOverUnsafeRawPointerFieldTest.pointerEnum.getter : SwiftFixture.UnsafePointers.EnumOverUnsafeRawPointerTest
+    SwiftFixture.UnsafePointers.EnumOverUnsafeRawPointerFieldTest.pointerEnum.setter : SwiftFixture.UnsafePointers.EnumOverUnsafeRawPointerTest
+}

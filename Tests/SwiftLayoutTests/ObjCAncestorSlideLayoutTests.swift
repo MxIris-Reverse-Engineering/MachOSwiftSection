@@ -30,7 +30,7 @@ final class ObjCAncestorSlideLayoutTests: MachOSwiftSectionFixtureTests, @unchec
     @MainActor
     @Test func fixtureClassInstanceStartsIndexed() async throws {
         let index = ObjCClassIndex.swiftClassInstanceStartsByQualifiedName(in: machOImage)
-        #expect(index["SymbolTestsCore.Classes.ObjCMembersTest"] == 8)
+        #expect(index["SwiftFixture.Classes.ObjCMembersTest"] == 8)
     }
 
     /// Real-drift end-to-end against the OS: SwiftUI classes over AppKit

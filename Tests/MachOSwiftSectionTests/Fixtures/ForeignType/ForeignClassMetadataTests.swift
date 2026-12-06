@@ -15,8 +15,8 @@ import SwiftSectionFixtureSupport
 /// the metadata pointer at runtime.
 ///
 /// **Reader asymmetry:** the metadata source originates from
-/// CoreFoundation, not the SymbolTestsCore Mach-O. `MachOFile` /
-/// `MachOImage` cannot reach it through SymbolTestsCore's section
+/// CoreFoundation, not the SwiftFixture Mach-O. `MachOFile` /
+/// `MachOImage` cannot reach it through SwiftFixture's section
 /// walks. The Suite therefore uses `usingInProcessOnly` and asserts
 /// against runtime-resolved metadata.
 ///

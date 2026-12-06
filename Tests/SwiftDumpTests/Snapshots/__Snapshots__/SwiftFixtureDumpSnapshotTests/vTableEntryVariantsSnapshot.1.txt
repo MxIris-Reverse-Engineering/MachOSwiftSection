@@ -1,0 +1,204 @@
+// MARK: - Types
+
+enum SwiftFixture.VTableEntryVariants {}
+class SwiftFixture.VTableEntryVariants.VTableBaseTest {
+    /* [Method] */ func SwiftFixture.VTableEntryVariants.VTableBaseTest.normalMethod() -> ()
+    /* [Method] */ func SwiftFixture.VTableEntryVariants.VTableBaseTest.overridableMethod() -> Swift.Int
+    /* [Method] */ func SwiftFixture.VTableEntryVariants.VTableBaseTest.asyncMethod() async -> Swift.Int
+    /* [Method] */ func SwiftFixture.VTableEntryVariants.VTableBaseTest.throwingMethod() throws -> Swift.Int
+    /* [Method] */ func SwiftFixture.VTableEntryVariants.VTableBaseTest.asyncThrowingMethod() async throws -> Swift.Int
+    /* [Getter] */ SwiftFixture.VTableEntryVariants.VTableBaseTest.normalProperty.getter : Swift.Int
+    /* [Setter] */ SwiftFixture.VTableEntryVariants.VTableBaseTest.normalProperty.setter : Swift.Int
+    /* [Modify] */ SwiftFixture.VTableEntryVariants.VTableBaseTest.normalProperty.modify : Swift.Int
+    /* [Getter] */ SwiftFixture.VTableEntryVariants.VTableBaseTest.asyncProperty.getter : Swift.Int
+    /* [Getter] */ SwiftFixture.VTableEntryVariants.VTableBaseTest.throwingProperty.getter : Swift.Int
+    /* [ Init ] */ SwiftFixture.VTableEntryVariants.VTableBaseTest.__allocating_init() -> SwiftFixture.VTableEntryVariants.VTableBaseTest
+
+    /* Allocator */
+    SwiftFixture.VTableEntryVariants.VTableBaseTest.__allocating_init() -> SwiftFixture.VTableEntryVariants.VTableBaseTest
+
+    /* Deallocator */
+    SwiftFixture.VTableEntryVariants.VTableBaseTest.__deallocating_deinit
+
+    /* Constructor */
+    SwiftFixture.VTableEntryVariants.VTableBaseTest.init() -> SwiftFixture.VTableEntryVariants.VTableBaseTest
+
+    /* Destructor */
+    SwiftFixture.VTableEntryVariants.VTableBaseTest.deinit
+
+    /* Variable */
+    SwiftFixture.VTableEntryVariants.VTableBaseTest.normalProperty.setter : Swift.Int
+    SwiftFixture.VTableEntryVariants.VTableBaseTest.normalProperty.getter : Swift.Int
+    SwiftFixture.VTableEntryVariants.VTableBaseTest.throwingProperty.getter : Swift.Int
+    SwiftFixture.VTableEntryVariants.VTableBaseTest.asyncProperty.getter : Swift.Int
+
+    /* Function */
+    SwiftFixture.VTableEntryVariants.VTableBaseTest.normalMethod() -> ()
+    SwiftFixture.VTableEntryVariants.VTableBaseTest.overridableMethod() -> Swift.Int
+    SwiftFixture.VTableEntryVariants.VTableBaseTest.throwingMethod() throws -> Swift.Int
+    SwiftFixture.VTableEntryVariants.VTableBaseTest.asyncMethod() async -> Swift.Int
+    SwiftFixture.VTableEntryVariants.VTableBaseTest.asyncThrowingMethod() async throws -> Swift.Int
+    SwiftFixture.VTableEntryVariants.VTableBaseTest.finalMethod() -> ()
+
+    /* [Method] Allocator */
+    method descriptor for SwiftFixture.VTableEntryVariants.VTableBaseTest.__allocating_init() -> SwiftFixture.VTableEntryVariants.VTableBaseTest
+
+    /* [Method] Variable */
+    method descriptor for SwiftFixture.VTableEntryVariants.VTableBaseTest.normalProperty.getter : Swift.Int
+    method descriptor for SwiftFixture.VTableEntryVariants.VTableBaseTest.normalProperty.setter : Swift.Int
+    method descriptor for SwiftFixture.VTableEntryVariants.VTableBaseTest.asyncProperty.getter : Swift.Int
+    method descriptor for SwiftFixture.VTableEntryVariants.VTableBaseTest.throwingProperty.getter : Swift.Int
+
+    /* [Method] Function */
+    method descriptor for SwiftFixture.VTableEntryVariants.VTableBaseTest.normalMethod() -> ()
+    method descriptor for SwiftFixture.VTableEntryVariants.VTableBaseTest.overridableMethod() -> Swift.Int
+    method descriptor for SwiftFixture.VTableEntryVariants.VTableBaseTest.asyncMethod() async -> Swift.Int
+    method descriptor for SwiftFixture.VTableEntryVariants.VTableBaseTest.throwingMethod() throws -> Swift.Int
+    method descriptor for SwiftFixture.VTableEntryVariants.VTableBaseTest.asyncThrowingMethod() async throws -> Swift.Int
+}
+class SwiftFixture.VTableEntryVariants.VTableOverrideTest: SwiftFixture.VTableEntryVariants.VTableBaseTest {
+    /* [Method] */ override SwiftFixture.VTableEntryVariants.VTableOverrideTest.overridableMethod() -> Swift.Int
+    /* [Method] */ override async function pointer to SwiftFixture.VTableEntryVariants.VTableOverrideTest.asyncMethod() async -> Swift.Int
+    /* [Method] */ override SwiftFixture.VTableEntryVariants.VTableOverrideTest.throwingMethod() throws -> Swift.Int
+    /* [ Init ] */ override SwiftFixture.VTableEntryVariants.VTableOverrideTest.__allocating_init() -> SwiftFixture.VTableEntryVariants.VTableOverrideTest
+
+    /* Allocator */
+    SwiftFixture.VTableEntryVariants.VTableOverrideTest.__allocating_init() -> SwiftFixture.VTableEntryVariants.VTableOverrideTest
+
+    /* Deallocator */
+    SwiftFixture.VTableEntryVariants.VTableOverrideTest.__deallocating_deinit
+
+    /* Constructor */
+    SwiftFixture.VTableEntryVariants.VTableOverrideTest.init() -> SwiftFixture.VTableEntryVariants.VTableOverrideTest
+
+    /* Destructor */
+    SwiftFixture.VTableEntryVariants.VTableOverrideTest.deinit
+
+    /* Function */
+    SwiftFixture.VTableEntryVariants.VTableOverrideTest.overridableMethod() -> Swift.Int
+    SwiftFixture.VTableEntryVariants.VTableOverrideTest.throwingMethod() throws -> Swift.Int
+    SwiftFixture.VTableEntryVariants.VTableOverrideTest.asyncMethod() async -> Swift.Int
+}
+class SwiftFixture.VTableEntryVariants.VTableFinalOverrideTest: SwiftFixture.VTableEntryVariants.VTableBaseTest {
+    /* [Method] */ override SwiftFixture.VTableEntryVariants.VTableFinalOverrideTest.overridableMethod() -> Swift.Int
+    /* [ Init ] */ override SwiftFixture.VTableEntryVariants.VTableFinalOverrideTest.__allocating_init() -> SwiftFixture.VTableEntryVariants.VTableFinalOverrideTest
+
+    /* Allocator */
+    SwiftFixture.VTableEntryVariants.VTableFinalOverrideTest.__allocating_init() -> SwiftFixture.VTableEntryVariants.VTableFinalOverrideTest
+
+    /* Deallocator */
+    SwiftFixture.VTableEntryVariants.VTableFinalOverrideTest.__deallocating_deinit
+
+    /* Constructor */
+    SwiftFixture.VTableEntryVariants.VTableFinalOverrideTest.init() -> SwiftFixture.VTableEntryVariants.VTableFinalOverrideTest
+
+    /* Destructor */
+    SwiftFixture.VTableEntryVariants.VTableFinalOverrideTest.deinit
+
+    /* Function */
+    SwiftFixture.VTableEntryVariants.VTableFinalOverrideTest.overridableMethod() -> Swift.Int
+}
+class SwiftFixture.VTableEntryVariants.VTableDeepOverrideTest: SwiftFixture.VTableEntryVariants.VTableOverrideTest {
+    /* [Method] */ override SwiftFixture.VTableEntryVariants.VTableDeepOverrideTest.overridableMethod() -> Swift.Int
+    /* [Method] */ override async function pointer to SwiftFixture.VTableEntryVariants.VTableDeepOverrideTest.asyncMethod() async -> Swift.Int
+    /* [ Init ] */ override SwiftFixture.VTableEntryVariants.VTableDeepOverrideTest.__allocating_init() -> SwiftFixture.VTableEntryVariants.VTableDeepOverrideTest
+
+    /* Allocator */
+    SwiftFixture.VTableEntryVariants.VTableDeepOverrideTest.__allocating_init() -> SwiftFixture.VTableEntryVariants.VTableDeepOverrideTest
+
+    /* Deallocator */
+    SwiftFixture.VTableEntryVariants.VTableDeepOverrideTest.__deallocating_deinit
+
+    /* Constructor */
+    SwiftFixture.VTableEntryVariants.VTableDeepOverrideTest.init() -> SwiftFixture.VTableEntryVariants.VTableDeepOverrideTest
+
+    /* Destructor */
+    SwiftFixture.VTableEntryVariants.VTableDeepOverrideTest.deinit
+
+    /* Function */
+    SwiftFixture.VTableEntryVariants.VTableDeepOverrideTest.overridableMethod() -> Swift.Int
+    SwiftFixture.VTableEntryVariants.VTableDeepOverrideTest.asyncMethod() async -> Swift.Int
+}
+class SwiftFixture.VTableEntryVariants.FinalMembersTest {
+    final var finalStoredProperty: Swift.Int
+    var plainStoredProperty: Swift.Int
+    let constantStoredProperty: Swift.Int
+    final lazy var finalLazyProperty: Swift.String?
+    lazy var plainLazyProperty: Swift.String?
+
+    /* [Getter] */ SwiftFixture.VTableEntryVariants.FinalMembersTest.plainStoredProperty.getter : Swift.Int
+    /* [Setter] */ SwiftFixture.VTableEntryVariants.FinalMembersTest.plainStoredProperty.setter : Swift.Int
+    /* [Modify] */ SwiftFixture.VTableEntryVariants.FinalMembersTest.plainStoredProperty.modify : Swift.Int
+    /* [Getter] */ SwiftFixture.VTableEntryVariants.FinalMembersTest.plainLazyProperty.getter : Swift.String
+    /* [Setter] */ SwiftFixture.VTableEntryVariants.FinalMembersTest.plainLazyProperty.setter : Swift.String
+    /* [Modify] */ SwiftFixture.VTableEntryVariants.FinalMembersTest.plainLazyProperty.modify : Swift.String
+    /* [Getter] */ SwiftFixture.VTableEntryVariants.FinalMembersTest.plainComputedProperty.getter : Swift.Int
+    /* [Setter] */ SwiftFixture.VTableEntryVariants.FinalMembersTest.plainComputedProperty.setter : Swift.Int
+    /* [Modify] */ SwiftFixture.VTableEntryVariants.FinalMembersTest.plainComputedProperty.modify : Swift.Int
+    /* [Method] */ func SwiftFixture.VTableEntryVariants.FinalMembersTest.plainMethod() -> ()
+    /* [Getter] */ SwiftFixture.VTableEntryVariants.FinalMembersTest.subscript.getter : (plainIndex: Swift.Int) -> Swift.Int
+    /* [Setter] */ SwiftFixture.VTableEntryVariants.FinalMembersTest.subscript.setter : (plainIndex: Swift.Int) -> Swift.Int
+    /* [Modify] */ SwiftFixture.VTableEntryVariants.FinalMembersTest.subscript.modify : (plainIndex: Swift.Int) -> Swift.Int
+    /* [Method] */ class func static SwiftFixture.VTableEntryVariants.FinalMembersTest.classMethod() -> ()
+    /* [ Init ] */ SwiftFixture.VTableEntryVariants.FinalMembersTest.__allocating_init() -> SwiftFixture.VTableEntryVariants.FinalMembersTest
+
+    /* Allocator */
+    SwiftFixture.VTableEntryVariants.FinalMembersTest.__allocating_init() -> SwiftFixture.VTableEntryVariants.FinalMembersTest
+
+    /* Deallocator */
+    SwiftFixture.VTableEntryVariants.FinalMembersTest.__deallocating_deinit
+
+    /* Constructor */
+    SwiftFixture.VTableEntryVariants.FinalMembersTest.init() -> SwiftFixture.VTableEntryVariants.FinalMembersTest
+
+    /* Destructor */
+    SwiftFixture.VTableEntryVariants.FinalMembersTest.deinit
+
+    /* Subscript */
+    SwiftFixture.VTableEntryVariants.FinalMembersTest.subscript.setter : (plainIndex: Swift.Int) -> Swift.Int
+    SwiftFixture.VTableEntryVariants.FinalMembersTest.subscript.getter : (plainIndex: Swift.Int) -> Swift.Int
+    SwiftFixture.VTableEntryVariants.FinalMembersTest.subscript.getter : (finalIndex: Swift.Int) -> Swift.Int
+
+    /* Variable */
+    SwiftFixture.VTableEntryVariants.FinalMembersTest.plainComputedProperty.setter : Swift.Int
+    SwiftFixture.VTableEntryVariants.FinalMembersTest.plainComputedProperty.getter : Swift.Int
+    SwiftFixture.VTableEntryVariants.FinalMembersTest.plainStoredProperty.getter : Swift.Int
+    SwiftFixture.VTableEntryVariants.FinalMembersTest.plainStoredProperty.setter : Swift.Int
+    SwiftFixture.VTableEntryVariants.FinalMembersTest.plainLazyProperty.getter : Swift.String
+    SwiftFixture.VTableEntryVariants.FinalMembersTest.plainLazyProperty.setter : Swift.String
+    SwiftFixture.VTableEntryVariants.FinalMembersTest.finalLazyProperty.getter : Swift.String
+    SwiftFixture.VTableEntryVariants.FinalMembersTest.finalLazyProperty.setter : Swift.String
+    SwiftFixture.VTableEntryVariants.FinalMembersTest.finalStoredProperty.getter : Swift.Int
+    SwiftFixture.VTableEntryVariants.FinalMembersTest.finalStoredProperty.setter : Swift.Int
+    SwiftFixture.VTableEntryVariants.FinalMembersTest.finalComputedProperty.getter : Swift.Int
+    SwiftFixture.VTableEntryVariants.FinalMembersTest.constantStoredProperty.getter : Swift.Int
+
+    /* Function */
+    SwiftFixture.VTableEntryVariants.FinalMembersTest.plainMethod() -> ()
+    SwiftFixture.VTableEntryVariants.FinalMembersTest.finalMethod() -> ()
+
+    /* Static Function */
+    static SwiftFixture.VTableEntryVariants.FinalMembersTest.classMethod() -> ()
+    static SwiftFixture.VTableEntryVariants.FinalMembersTest.staticMethod() -> ()
+
+    /* [Method] Allocator */
+    method descriptor for SwiftFixture.VTableEntryVariants.FinalMembersTest.__allocating_init() -> SwiftFixture.VTableEntryVariants.FinalMembersTest
+
+    /* [Method] Subscript */
+    method descriptor for SwiftFixture.VTableEntryVariants.FinalMembersTest.subscript.getter : (plainIndex: Swift.Int) -> Swift.Int
+    method descriptor for SwiftFixture.VTableEntryVariants.FinalMembersTest.subscript.setter : (plainIndex: Swift.Int) -> Swift.Int
+
+    /* [Method] Variable */
+    method descriptor for SwiftFixture.VTableEntryVariants.FinalMembersTest.plainStoredProperty.getter : Swift.Int
+    method descriptor for SwiftFixture.VTableEntryVariants.FinalMembersTest.plainStoredProperty.setter : Swift.Int
+    method descriptor for SwiftFixture.VTableEntryVariants.FinalMembersTest.plainLazyProperty.getter : Swift.String
+    method descriptor for SwiftFixture.VTableEntryVariants.FinalMembersTest.plainLazyProperty.setter : Swift.String
+    method descriptor for SwiftFixture.VTableEntryVariants.FinalMembersTest.plainComputedProperty.getter : Swift.Int
+    method descriptor for SwiftFixture.VTableEntryVariants.FinalMembersTest.plainComputedProperty.setter : Swift.Int
+
+    /* [Method] Function */
+    method descriptor for SwiftFixture.VTableEntryVariants.FinalMembersTest.plainMethod() -> ()
+
+    /* [Method] Static Function */
+    method descriptor for static SwiftFixture.VTableEntryVariants.FinalMembersTest.classMethod() -> ()
+}

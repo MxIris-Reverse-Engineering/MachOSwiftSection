@@ -217,7 +217,7 @@ struct StructuredCommentTests {
 
     // MARK: - Comments built from other values
 
-    /// The output of a tagged multi-payload enum in SymbolTestsCore.
+    /// The output of a tagged multi-payload enum in SwiftFixture.
     @Test("an enum layout summary is its strategy and the facts of summaryDescription")
     func enumLayoutSummary() {
         let layoutResult = EnumLayoutCalculator.LayoutResult(
@@ -263,13 +263,13 @@ struct StructuredCommentTests {
     @Test("an unrecovered source file is said so, with its discriminator as a value")
     func unrecoveredPrivateDeclarationSourceSegments() {
         let body = PrivateDeclarationSourceFileComments.lineBody(
-            for: PrivateDeclaration(name: nil, discriminator: "_1282F137F8790A6AF4B7E2738A640142"),
+            for: PrivateDeclaration(name: nil, discriminator: "_3904CDF7BDA99662322B2B662591CC42"),
             sourceFile: nil,
-            printedModuleName: "SymbolTestsCore"
+            printedModuleName: "SwiftFixture"
         )
         #expect(body == [
             .text("Declared in a source file whose name could not be recovered"), .separator(" ("),
-            .key("private discriminator"), .separator(" "), .value("_1282F137F8790A6AF4B7E2738A640142"), .separator(")"),
+            .key("private discriminator"), .separator(" "), .value("_3904CDF7BDA99662322B2B662591CC42"), .separator(")"),
         ])
     }
 

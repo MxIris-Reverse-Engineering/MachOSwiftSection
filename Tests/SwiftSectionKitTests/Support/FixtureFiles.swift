@@ -11,9 +11,9 @@ enum FixtureFiles {
         .deletingLastPathComponent() // Tests
         .deletingLastPathComponent() // package root
 
-    /// The SymbolTestsCore fixture framework binary (thin arm64), built at
+    /// The SwiftFixture fixture framework binary (thin arm64), built at
     /// test time; see FixtureTestingAndContinuousIntegration.md.
-    static let symbolTestsCore = MachOFileName.SymbolTestsCore.path
+    static let swiftFixture = MachOFileName.SwiftFixture.path
 
     /// A fresh directory for one test's files.
     static func makeTemporaryDirectory() throws -> URL {
@@ -66,7 +66,7 @@ enum FixtureFiles {
                 withUnsafeBytes(of: UInt32(buildPlatform).littleEndian) { platformBytes in
                     bytes.replaceSubrange(platformOffset ..< platformOffset + platformBytes.count, with: platformBytes)
                 }
-                let copyURL = directoryURL.appendingPathComponent("SymbolTestsCore-platform-\(buildPlatform)")
+                let copyURL = directoryURL.appendingPathComponent("SwiftFixture-platform-\(buildPlatform)")
                 try bytes.write(to: copyURL)
                 return copyURL.path
             }

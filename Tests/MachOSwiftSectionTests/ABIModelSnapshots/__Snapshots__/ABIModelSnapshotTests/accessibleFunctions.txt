@@ -2,65 +2,65 @@ AccessibleFunctionRecord @ __swift5_acfuncs[0]
   offset: __swift5_acfuncs[0]
   layout.flags: 0x1
   isDistributed: true
-  name: "$s15SymbolTestsCore17DistributedActorsO0D9ActorTestC12remoteMethod5valueS2i_tYaKFTE"
+  name: "$s12SwiftFixture17DistributedActorsO0C9ActorTestC12remoteMethod5valueS2i_tYaKFTE"
   functionType:
     MangledName
-      elements: ["Si", [0x1, _$s15SymbolTestsCore17DistributedActorsO0D9ActorTestCMn], "Si", [0x2, "symbol _$ss5ErrorMp"], "_pIetMHyTgdzo_"]
+      elements: ["Si", [0x1, _$s12SwiftFixture17DistributedActorsO0C9ActorTestCMn], "Si", [0x2, "symbol _$ss5ErrorMp"], "_pIetMHyTgdzo_"]
       isEmpty: false
       rawString: "Si\u{1}Si\u{2}_pIetMHyTgdzo_"
       symbolString: "_$sSi\u{1}Si\u{2}_pIetMHyTgdzo_"
       typeString: "Si\u{1}Si\u{2}_pIetMHyTgdzo_"
       descriptionLineCount: 7
       resolvesAgainAtItsStart: true
-  functionAddress: _$s15SymbolTestsCore17DistributedActorsO0D9ActorTestC12remoteMethod5valueS2i_tYaKFTETFTu
+  functionAddress: _$s12SwiftFixture17DistributedActorsO0C9ActorTestC12remoteMethod5valueS2i_tYaKFTETFTu
 
 AccessibleFunctionRecord @ __swift5_acfuncs[1]
   offset: __swift5_acfuncs[1]
   layout.flags: 0x1
   isDistributed: true
-  name: "$s15SymbolTestsCore17DistributedActorsO0D9ActorTestC20remoteThrowingMethodSSyYaKFTE"
+  name: "$s12SwiftFixture17DistributedActorsO0C9ActorTestC20remoteThrowingMethodSSyYaKFTE"
   functionType:
     MangledName
-      elements: [[0x1, _$s15SymbolTestsCore17DistributedActorsO0D9ActorTestCMn], "SS", [0x2, "symbol _$ss5ErrorMp"], "_pIetMHgozo_"]
+      elements: [[0x1, _$s12SwiftFixture17DistributedActorsO0C9ActorTestCMn], "SS", [0x2, "symbol _$ss5ErrorMp"], "_pIetMHgozo_"]
       isEmpty: false
       rawString: "\u{1}SS\u{2}_pIetMHgozo_"
       symbolString: "_$s\u{1}SS\u{2}_pIetMHgozo_"
       typeString: "\u{1}SS\u{2}_pIetMHgozo_"
       descriptionLineCount: 6
       resolvesAgainAtItsStart: true
-  functionAddress: _$s15SymbolTestsCore17DistributedActorsO0D9ActorTestC20remoteThrowingMethodSSyYaKFTETFTu
+  functionAddress: _$s12SwiftFixture17DistributedActorsO0C9ActorTestC20remoteThrowingMethodSSyYaKFTETFTu
 
 AccessibleFunctionRecord @ __swift5_acfuncs[2]
   offset: __swift5_acfuncs[2]
   layout.flags: 0x1
   isDistributed: true
-  name: "$s15SymbolTestsCore17DistributedActorsO0D9ActorTestC19parameterizedMethod5label5countS2S_SitYaKFTE"
+  name: "$s12SwiftFixture17DistributedActorsO0C9ActorTestC19parameterizedMethod5label5countS2S_SitYaKFTE"
   functionType:
     MangledName
-      elements: ["SSSi", [0x1, _$s15SymbolTestsCore17DistributedActorsO0D9ActorTestCMn], "SS", [0x2, "symbol _$ss5ErrorMp"], "_pIetMHgTyTgozo_"]
+      elements: ["SSSi", [0x1, _$s12SwiftFixture17DistributedActorsO0C9ActorTestCMn], "SS", [0x2, "symbol _$ss5ErrorMp"], "_pIetMHgTyTgozo_"]
       isEmpty: false
       rawString: "SSSi\u{1}SS\u{2}_pIetMHgTyTgozo_"
       symbolString: "_$sSSSi\u{1}SS\u{2}_pIetMHgTyTgozo_"
       typeString: "SSSi\u{1}SS\u{2}_pIetMHgTyTgozo_"
       descriptionLineCount: 7
       resolvesAgainAtItsStart: true
-  functionAddress: _$s15SymbolTestsCore17DistributedActorsO0D9ActorTestC19parameterizedMethod5label5countS2S_SitYaKFTETFTu
+  functionAddress: _$s12SwiftFixture17DistributedActorsO0C9ActorTestC19parameterizedMethod5label5countS2S_SitYaKFTETFTu
 
 AccessibleFunctionRecord @ __swift5_acfuncs[3]
   offset: __swift5_acfuncs[3]
   layout.flags: 0x1
   isDistributed: true
-  name: "$s15SymbolTestsCore17DistributedActorsO07GenericD9ActorTestC7process7elementxx_tYaKFTE"
+  name: "$s12SwiftFixture17DistributedActorsO07GenericC9ActorTestC7process7elementxx_tYaKFTE"
   functionType:
     MangledName
-      elements: ["x", [0x1, _$s15SymbolTestsCore17DistributedActorsO07GenericD9ActorTestCMn], "y_xGx", [0x2, "symbol _$ss5ErrorMp"], "_pSeRzSERzlIetMHnTgrzo_"]
+      elements: ["x", [0x1, _$s12SwiftFixture17DistributedActorsO07GenericC9ActorTestCMn], "y_xGx", [0x2, "symbol _$ss5ErrorMp"], "_pSeRzSERzlIetMHnTgrzo_"]
       isEmpty: false
       rawString: "x\u{1}y_xGx\u{2}_pSeRzSERzlIetMHnTgrzo_"
       symbolString: "_$sx\u{1}y_xGx\u{2}_pSeRzSERzlIetMHnTgrzo_"
       typeString: "x\u{1}y_xGx\u{2}_pSeRzSERzlIetMHnTgrzo_"
       descriptionLineCount: 7
       resolvesAgainAtItsStart: true
-  functionAddress: _$s15SymbolTestsCore17DistributedActorsO07GenericD9ActorTestC7process7elementxx_tYaKFTETFTu
+  functionAddress: _$s12SwiftFixture17DistributedActorsO07GenericC9ActorTestC7process7elementxx_tYaKFTETFTu
   GenericEnvironment @ _generic environment SeRzSERzl
     offset: _generic environment SeRzSERzl
     layout.flags: 0x2001

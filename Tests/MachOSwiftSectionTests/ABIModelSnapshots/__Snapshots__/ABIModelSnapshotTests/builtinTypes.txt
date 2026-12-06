@@ -1,28 +1,5 @@
-BuiltinTypeDescriptor @ _$s15SymbolTestsCore07CodableB0O0D8EnumTestOMB
-  offset: _$s15SymbolTestsCore07CodableB0O0D8EnumTestOMB
-  layout.size: 25
-  layout.alignmentAndFlags: 0x10008
-  layout.stride: 32
-  layout.numExtraInhabitants: 253
-  alignment: 8
-  isBitwiseTakable: true
-  hasMangledName: true
-  typeName:
-    MangledName
-      elements: [[0x1, _$s15SymbolTestsCore07CodableB0O0D8EnumTestOMn]]
-      isEmpty: false
-      rawString: "\u{1}"
-      symbolString: "_$s\u{1}"
-      typeString: "\u{1}"
-      descriptionLineCount: 3
-      resolvesAgainAtItsStart: true
-  BuiltinType @ _$s15SymbolTestsCore07CodableB0O0D8EnumTestOMB
-    descriptor: _$s15SymbolTestsCore07CodableB0O0D8EnumTestOMB
-    typeNameIsTheDescriptors: true
-    initializedAgainIsEqual: true
-
-BuiltinTypeDescriptor @ _$s15SymbolTestsCore10ErrorTypesO015AssociatedValueD4TestOMB
-  offset: _$s15SymbolTestsCore10ErrorTypesO015AssociatedValueD4TestOMB
+BuiltinTypeDescriptor @ _$s12SwiftFixture10ErrorTypesO015AssociatedValueC4TestOMB
+  offset: _$s12SwiftFixture10ErrorTypesO015AssociatedValueC4TestOMB
   layout.size: 33
   layout.alignmentAndFlags: 0x10008
   layout.stride: 40
@@ -32,20 +9,43 @@ BuiltinTypeDescriptor @ _$s15SymbolTestsCore10ErrorTypesO015AssociatedValueD4Tes
   hasMangledName: true
   typeName:
     MangledName
-      elements: [[0x1, _$s15SymbolTestsCore10ErrorTypesO015AssociatedValueD4TestOMn]]
+      elements: [[0x1, _$s12SwiftFixture10ErrorTypesO015AssociatedValueC4TestOMn]]
       isEmpty: false
       rawString: "\u{1}"
       symbolString: "_$s\u{1}"
       typeString: "\u{1}"
       descriptionLineCount: 3
       resolvesAgainAtItsStart: true
-  BuiltinType @ _$s15SymbolTestsCore10ErrorTypesO015AssociatedValueD4TestOMB
-    descriptor: _$s15SymbolTestsCore10ErrorTypesO015AssociatedValueD4TestOMB
+  BuiltinType @ _$s12SwiftFixture10ErrorTypesO015AssociatedValueC4TestOMB
+    descriptor: _$s12SwiftFixture10ErrorTypesO015AssociatedValueC4TestOMB
     typeNameIsTheDescriptors: true
     initializedAgainIsEqual: true
 
-BuiltinTypeDescriptor @ _$s15SymbolTestsCore18GenericFieldLayoutO17ClassBoundContentOMB
-  offset: _$s15SymbolTestsCore18GenericFieldLayoutO17ClassBoundContentOMB
+BuiltinTypeDescriptor @ _$s12SwiftFixture12CodableTestsO0C8EnumTestOMB
+  offset: _$s12SwiftFixture12CodableTestsO0C8EnumTestOMB
+  layout.size: 25
+  layout.alignmentAndFlags: 0x10008
+  layout.stride: 32
+  layout.numExtraInhabitants: 253
+  alignment: 8
+  isBitwiseTakable: true
+  hasMangledName: true
+  typeName:
+    MangledName
+      elements: [[0x1, _$s12SwiftFixture12CodableTestsO0C8EnumTestOMn]]
+      isEmpty: false
+      rawString: "\u{1}"
+      symbolString: "_$s\u{1}"
+      typeString: "\u{1}"
+      descriptionLineCount: 3
+      resolvesAgainAtItsStart: true
+  BuiltinType @ _$s12SwiftFixture12CodableTestsO0C8EnumTestOMB
+    descriptor: _$s12SwiftFixture12CodableTestsO0C8EnumTestOMB
+    typeNameIsTheDescriptors: true
+    initializedAgainIsEqual: true
+
+BuiltinTypeDescriptor @ _$s12SwiftFixture18GenericFieldLayoutO17ClassBoundContentOMB
+  offset: _$s12SwiftFixture18GenericFieldLayoutO17ClassBoundContentOMB
   layout.size: 13
   layout.alignmentAndFlags: 0x10008
   layout.stride: 16
@@ -55,20 +55,20 @@ BuiltinTypeDescriptor @ _$s15SymbolTestsCore18GenericFieldLayoutO17ClassBoundCon
   hasMangledName: true
   typeName:
     MangledName
-      elements: [[0x1, _$s15SymbolTestsCore18GenericFieldLayoutO17ClassBoundContentOMn]]
+      elements: [[0x1, _$s12SwiftFixture18GenericFieldLayoutO17ClassBoundContentOMn]]
       isEmpty: false
       rawString: "\u{1}"
       symbolString: "_$s\u{1}"
       typeString: "\u{1}"
       descriptionLineCount: 3
       resolvesAgainAtItsStart: true
-  BuiltinType @ _$s15SymbolTestsCore18GenericFieldLayoutO17ClassBoundContentOMB
-    descriptor: _$s15SymbolTestsCore18GenericFieldLayoutO17ClassBoundContentOMB
+  BuiltinType @ _$s12SwiftFixture18GenericFieldLayoutO17ClassBoundContentOMB
+    descriptor: _$s12SwiftFixture18GenericFieldLayoutO17ClassBoundContentOMB
     typeNameIsTheDescriptors: true
     initializedAgainIsEqual: true
 
-BuiltinTypeDescriptor @ _$s15SymbolTestsCore18GenericFieldLayoutO20SpareBitsVariantEnumOMB
-  offset: _$s15SymbolTestsCore18GenericFieldLayoutO20SpareBitsVariantEnumOMB
+BuiltinTypeDescriptor @ _$s12SwiftFixture18GenericFieldLayoutO20SpareBitsVariantEnumOMB
+  offset: _$s12SwiftFixture18GenericFieldLayoutO20SpareBitsVariantEnumOMB
   layout.size: 24
   layout.alignmentAndFlags: 0x10008
   layout.stride: 24
@@ -78,20 +78,20 @@ BuiltinTypeDescriptor @ _$s15SymbolTestsCore18GenericFieldLayoutO20SpareBitsVari
   hasMangledName: true
   typeName:
     MangledName
-      elements: [[0x1, _$s15SymbolTestsCore18GenericFieldLayoutO20SpareBitsVariantEnumOMn]]
+      elements: [[0x1, _$s12SwiftFixture18GenericFieldLayoutO20SpareBitsVariantEnumOMn]]
       isEmpty: false
       rawString: "\u{1}"
       symbolString: "_$s\u{1}"
       typeString: "\u{1}"
       descriptionLineCount: 3
       resolvesAgainAtItsStart: true
-  BuiltinType @ _$s15SymbolTestsCore18GenericFieldLayoutO20SpareBitsVariantEnumOMB
-    descriptor: _$s15SymbolTestsCore18GenericFieldLayoutO20SpareBitsVariantEnumOMB
+  BuiltinType @ _$s12SwiftFixture18GenericFieldLayoutO20SpareBitsVariantEnumOMB
+    descriptor: _$s12SwiftFixture18GenericFieldLayoutO20SpareBitsVariantEnumOMB
     typeNameIsTheDescriptors: true
     initializedAgainIsEqual: true
 
-BuiltinTypeDescriptor @ _$s15SymbolTestsCore26AccessorFunctionReferencesO26NoncopyablePayloadEnumTestOMB
-  offset: _$s15SymbolTestsCore26AccessorFunctionReferencesO26NoncopyablePayloadEnumTestOMB
+BuiltinTypeDescriptor @ _$s12SwiftFixture26AccessorFunctionReferencesO26NoncopyablePayloadEnumTestOMB
+  offset: _$s12SwiftFixture26AccessorFunctionReferencesO26NoncopyablePayloadEnumTestOMB
   layout.size: 9
   layout.alignmentAndFlags: 0x10008
   layout.stride: 16
@@ -101,20 +101,20 @@ BuiltinTypeDescriptor @ _$s15SymbolTestsCore26AccessorFunctionReferencesO26Nonco
   hasMangledName: true
   typeName:
     MangledName
-      elements: [[0x1, _$s15SymbolTestsCore26AccessorFunctionReferencesO26NoncopyablePayloadEnumTestOMn]]
+      elements: [[0x1, _$s12SwiftFixture26AccessorFunctionReferencesO26NoncopyablePayloadEnumTestOMn]]
       isEmpty: false
       rawString: "\u{1}"
       symbolString: "_$s\u{1}"
       typeString: "\u{1}"
       descriptionLineCount: 3
       resolvesAgainAtItsStart: true
-  BuiltinType @ _$s15SymbolTestsCore26AccessorFunctionReferencesO26NoncopyablePayloadEnumTestOMB
-    descriptor: _$s15SymbolTestsCore26AccessorFunctionReferencesO26NoncopyablePayloadEnumTestOMB
+  BuiltinType @ _$s12SwiftFixture26AccessorFunctionReferencesO26NoncopyablePayloadEnumTestOMB
+    descriptor: _$s12SwiftFixture26AccessorFunctionReferencesO26NoncopyablePayloadEnumTestOMB
     typeNameIsTheDescriptors: true
     initializedAgainIsEqual: true
 
-BuiltinTypeDescriptor @ _$s15SymbolTestsCore28RecursiveIndirectFieldLayoutO9BoxedNodeOMB
-  offset: _$s15SymbolTestsCore28RecursiveIndirectFieldLayoutO9BoxedNodeOMB
+BuiltinTypeDescriptor @ _$s12SwiftFixture28RecursiveIndirectFieldLayoutO9BoxedNodeOMB
+  offset: _$s12SwiftFixture28RecursiveIndirectFieldLayoutO9BoxedNodeOMB
   layout.size: 8
   layout.alignmentAndFlags: 0x10008
   layout.stride: 8
@@ -124,43 +124,20 @@ BuiltinTypeDescriptor @ _$s15SymbolTestsCore28RecursiveIndirectFieldLayoutO9Boxe
   hasMangledName: true
   typeName:
     MangledName
-      elements: [[0x1, _$s15SymbolTestsCore28RecursiveIndirectFieldLayoutO9BoxedNodeOMn]]
+      elements: [[0x1, _$s12SwiftFixture28RecursiveIndirectFieldLayoutO9BoxedNodeOMn]]
       isEmpty: false
       rawString: "\u{1}"
       symbolString: "_$s\u{1}"
       typeString: "\u{1}"
       descriptionLineCount: 3
       resolvesAgainAtItsStart: true
-  BuiltinType @ _$s15SymbolTestsCore28RecursiveIndirectFieldLayoutO9BoxedNodeOMB
-    descriptor: _$s15SymbolTestsCore28RecursiveIndirectFieldLayoutO9BoxedNodeOMB
+  BuiltinType @ _$s12SwiftFixture28RecursiveIndirectFieldLayoutO9BoxedNodeOMB
+    descriptor: _$s12SwiftFixture28RecursiveIndirectFieldLayoutO9BoxedNodeOMB
     typeNameIsTheDescriptors: true
     initializedAgainIsEqual: true
 
-BuiltinTypeDescriptor @ _$s15SymbolTestsCore5EnumsO016MultiPayloadEnumB0OMB
-  offset: _$s15SymbolTestsCore5EnumsO016MultiPayloadEnumB0OMB
-  layout.size: 17
-  layout.alignmentAndFlags: 0x10008
-  layout.stride: 24
-  layout.numExtraInhabitants: 252
-  alignment: 8
-  isBitwiseTakable: true
-  hasMangledName: true
-  typeName:
-    MangledName
-      elements: [[0x1, _$s15SymbolTestsCore5EnumsO016MultiPayloadEnumB0OMn]]
-      isEmpty: false
-      rawString: "\u{1}"
-      symbolString: "_$s\u{1}"
-      typeString: "\u{1}"
-      descriptionLineCount: 3
-      resolvesAgainAtItsStart: true
-  BuiltinType @ _$s15SymbolTestsCore5EnumsO016MultiPayloadEnumB0OMB
-    descriptor: _$s15SymbolTestsCore5EnumsO016MultiPayloadEnumB0OMB
-    typeNameIsTheDescriptors: true
-    initializedAgainIsEqual: true
-
-BuiltinTypeDescriptor @ _$s15SymbolTestsCore5EnumsO12ObjCEnumTestOMB
-  offset: _$s15SymbolTestsCore5EnumsO12ObjCEnumTestOMB
+BuiltinTypeDescriptor @ _$s12SwiftFixture5EnumsO12ObjCEnumTestOMB
+  offset: _$s12SwiftFixture5EnumsO12ObjCEnumTestOMB
   layout.size: 8
   layout.alignmentAndFlags: 0x10008
   layout.stride: 8
@@ -170,20 +147,20 @@ BuiltinTypeDescriptor @ _$s15SymbolTestsCore5EnumsO12ObjCEnumTestOMB
   hasMangledName: true
   typeName:
     MangledName
-      elements: [[0x1, _$s15SymbolTestsCore5EnumsO12ObjCEnumTestOMn]]
+      elements: [[0x1, _$s12SwiftFixture5EnumsO12ObjCEnumTestOMn]]
       isEmpty: false
       rawString: "\u{1}"
       symbolString: "_$s\u{1}"
       typeString: "\u{1}"
       descriptionLineCount: 3
       resolvesAgainAtItsStart: true
-  BuiltinType @ _$s15SymbolTestsCore5EnumsO12ObjCEnumTestOMB
-    descriptor: _$s15SymbolTestsCore5EnumsO12ObjCEnumTestOMB
+  BuiltinType @ _$s12SwiftFixture5EnumsO12ObjCEnumTestOMB
+    descriptor: _$s12SwiftFixture5EnumsO12ObjCEnumTestOMB
     typeNameIsTheDescriptors: true
     initializedAgainIsEqual: true
 
-BuiltinTypeDescriptor @ _$s15SymbolTestsCore5EnumsO16IndirectEnumTestOMB
-  offset: _$s15SymbolTestsCore5EnumsO16IndirectEnumTestOMB
+BuiltinTypeDescriptor @ _$s12SwiftFixture5EnumsO16IndirectEnumTestOMB
+  offset: _$s12SwiftFixture5EnumsO16IndirectEnumTestOMB
   layout.size: 8
   layout.alignmentAndFlags: 0x10008
   layout.stride: 8
@@ -193,20 +170,20 @@ BuiltinTypeDescriptor @ _$s15SymbolTestsCore5EnumsO16IndirectEnumTestOMB
   hasMangledName: true
   typeName:
     MangledName
-      elements: [[0x1, _$s15SymbolTestsCore5EnumsO16IndirectEnumTestOMn]]
+      elements: [[0x1, _$s12SwiftFixture5EnumsO16IndirectEnumTestOMn]]
       isEmpty: false
       rawString: "\u{1}"
       symbolString: "_$s\u{1}"
       typeString: "\u{1}"
       descriptionLineCount: 3
       resolvesAgainAtItsStart: true
-  BuiltinType @ _$s15SymbolTestsCore5EnumsO16IndirectEnumTestOMB
-    descriptor: _$s15SymbolTestsCore5EnumsO16IndirectEnumTestOMB
+  BuiltinType @ _$s12SwiftFixture5EnumsO16IndirectEnumTestOMB
+    descriptor: _$s12SwiftFixture5EnumsO16IndirectEnumTestOMB
     typeNameIsTheDescriptors: true
     initializedAgainIsEqual: true
 
-BuiltinTypeDescriptor @ _$s15SymbolTestsCore5EnumsO19VoidPayloadEnumTestOMB
-  offset: _$s15SymbolTestsCore5EnumsO19VoidPayloadEnumTestOMB
+BuiltinTypeDescriptor @ _$s12SwiftFixture5EnumsO19VoidPayloadEnumTestOMB
+  offset: _$s12SwiftFixture5EnumsO19VoidPayloadEnumTestOMB
   layout.size: 9
   layout.alignmentAndFlags: 0x10008
   layout.stride: 16
@@ -216,20 +193,43 @@ BuiltinTypeDescriptor @ _$s15SymbolTestsCore5EnumsO19VoidPayloadEnumTestOMB
   hasMangledName: true
   typeName:
     MangledName
-      elements: [[0x1, _$s15SymbolTestsCore5EnumsO19VoidPayloadEnumTestOMn]]
+      elements: [[0x1, _$s12SwiftFixture5EnumsO19VoidPayloadEnumTestOMn]]
       isEmpty: false
       rawString: "\u{1}"
       symbolString: "_$s\u{1}"
       typeString: "\u{1}"
       descriptionLineCount: 3
       resolvesAgainAtItsStart: true
-  BuiltinType @ _$s15SymbolTestsCore5EnumsO19VoidPayloadEnumTestOMB
-    descriptor: _$s15SymbolTestsCore5EnumsO19VoidPayloadEnumTestOMB
+  BuiltinType @ _$s12SwiftFixture5EnumsO19VoidPayloadEnumTestOMB
+    descriptor: _$s12SwiftFixture5EnumsO19VoidPayloadEnumTestOMB
     typeNameIsTheDescriptors: true
     initializedAgainIsEqual: true
 
-BuiltinTypeDescriptor @ _$s15SymbolTestsCore5EnumsO22MultiPayloadEnumTests2OMB
-  offset: _$s15SymbolTestsCore5EnumsO22MultiPayloadEnumTests2OMB
+BuiltinTypeDescriptor @ _$s12SwiftFixture5EnumsO21MultiPayloadEnumTestsOMB
+  offset: _$s12SwiftFixture5EnumsO21MultiPayloadEnumTestsOMB
+  layout.size: 17
+  layout.alignmentAndFlags: 0x10008
+  layout.stride: 24
+  layout.numExtraInhabitants: 252
+  alignment: 8
+  isBitwiseTakable: true
+  hasMangledName: true
+  typeName:
+    MangledName
+      elements: [[0x1, _$s12SwiftFixture5EnumsO21MultiPayloadEnumTestsOMn]]
+      isEmpty: false
+      rawString: "\u{1}"
+      symbolString: "_$s\u{1}"
+      typeString: "\u{1}"
+      descriptionLineCount: 3
+      resolvesAgainAtItsStart: true
+  BuiltinType @ _$s12SwiftFixture5EnumsO21MultiPayloadEnumTestsOMB
+    descriptor: _$s12SwiftFixture5EnumsO21MultiPayloadEnumTestsOMB
+    typeNameIsTheDescriptors: true
+    initializedAgainIsEqual: true
+
+BuiltinTypeDescriptor @ _$s12SwiftFixture5EnumsO22MultiPayloadEnumTests2OMB
+  offset: _$s12SwiftFixture5EnumsO22MultiPayloadEnumTests2OMB
   layout.size: 17
   layout.alignmentAndFlags: 0x10008
   layout.stride: 24
@@ -239,20 +239,20 @@ BuiltinTypeDescriptor @ _$s15SymbolTestsCore5EnumsO22MultiPayloadEnumTests2OMB
   hasMangledName: true
   typeName:
     MangledName
-      elements: [[0x1, _$s15SymbolTestsCore5EnumsO22MultiPayloadEnumTests2OMn]]
+      elements: [[0x1, _$s12SwiftFixture5EnumsO22MultiPayloadEnumTests2OMn]]
       isEmpty: false
       rawString: "\u{1}"
       symbolString: "_$s\u{1}"
       typeString: "\u{1}"
       descriptionLineCount: 3
       resolvesAgainAtItsStart: true
-  BuiltinType @ _$s15SymbolTestsCore5EnumsO22MultiPayloadEnumTests2OMB
-    descriptor: _$s15SymbolTestsCore5EnumsO22MultiPayloadEnumTests2OMB
+  BuiltinType @ _$s12SwiftFixture5EnumsO22MultiPayloadEnumTests2OMB
+    descriptor: _$s12SwiftFixture5EnumsO22MultiPayloadEnumTests2OMB
     typeNameIsTheDescriptors: true
     initializedAgainIsEqual: true
 
-BuiltinTypeDescriptor @ _$s15SymbolTestsCore5EnumsO23PartialIndirectEnumTestOMB
-  offset: _$s15SymbolTestsCore5EnumsO23PartialIndirectEnumTestOMB
+BuiltinTypeDescriptor @ _$s12SwiftFixture5EnumsO23PartialIndirectEnumTestOMB
+  offset: _$s12SwiftFixture5EnumsO23PartialIndirectEnumTestOMB
   layout.size: 9
   layout.alignmentAndFlags: 0x10008
   layout.stride: 16
@@ -262,20 +262,20 @@ BuiltinTypeDescriptor @ _$s15SymbolTestsCore5EnumsO23PartialIndirectEnumTestOMB
   hasMangledName: true
   typeName:
     MangledName
-      elements: [[0x1, _$s15SymbolTestsCore5EnumsO23PartialIndirectEnumTestOMn]]
+      elements: [[0x1, _$s12SwiftFixture5EnumsO23PartialIndirectEnumTestOMn]]
       isEmpty: false
       rawString: "\u{1}"
       symbolString: "_$s\u{1}"
       typeString: "\u{1}"
       descriptionLineCount: 3
       resolvesAgainAtItsStart: true
-  BuiltinType @ _$s15SymbolTestsCore5EnumsO23PartialIndirectEnumTestOMB
-    descriptor: _$s15SymbolTestsCore5EnumsO23PartialIndirectEnumTestOMB
+  BuiltinType @ _$s12SwiftFixture5EnumsO23PartialIndirectEnumTestOMB
+    descriptor: _$s12SwiftFixture5EnumsO23PartialIndirectEnumTestOMB
     typeNameIsTheDescriptors: true
     initializedAgainIsEqual: true
 
-BuiltinTypeDescriptor @ _$s15SymbolTestsCore5EnumsO25FunctionReferenceCaseTestOMB
-  offset: _$s15SymbolTestsCore5EnumsO25FunctionReferenceCaseTestOMB
+BuiltinTypeDescriptor @ _$s12SwiftFixture5EnumsO25FunctionReferenceCaseTestOMB
+  offset: _$s12SwiftFixture5EnumsO25FunctionReferenceCaseTestOMB
   layout.size: 17
   layout.alignmentAndFlags: 0x10008
   layout.stride: 24
@@ -285,15 +285,15 @@ BuiltinTypeDescriptor @ _$s15SymbolTestsCore5EnumsO25FunctionReferenceCaseTestOM
   hasMangledName: true
   typeName:
     MangledName
-      elements: [[0x1, _$s15SymbolTestsCore5EnumsO25FunctionReferenceCaseTestOMn]]
+      elements: [[0x1, _$s12SwiftFixture5EnumsO25FunctionReferenceCaseTestOMn]]
       isEmpty: false
       rawString: "\u{1}"
       symbolString: "_$s\u{1}"
       typeString: "\u{1}"
       descriptionLineCount: 3
       resolvesAgainAtItsStart: true
-  BuiltinType @ _$s15SymbolTestsCore5EnumsO25FunctionReferenceCaseTestOMB
-    descriptor: _$s15SymbolTestsCore5EnumsO25FunctionReferenceCaseTestOMB
+  BuiltinType @ _$s12SwiftFixture5EnumsO25FunctionReferenceCaseTestOMB
+    descriptor: _$s12SwiftFixture5EnumsO25FunctionReferenceCaseTestOMB
     typeNameIsTheDescriptors: true
     initializedAgainIsEqual: true
 

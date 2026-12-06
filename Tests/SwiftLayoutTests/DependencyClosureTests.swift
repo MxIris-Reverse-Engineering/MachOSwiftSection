@@ -7,24 +7,24 @@ import MachODependencies
 @testable import SwiftSectionTestingSupport
 
 /// Covers the traversal contract of `DependencyClosure` on the
-/// `SymbolTestsCore` fixture, whose load commands mix every shape the
-/// locators must handle: an `@rpath` sibling framework (`SymbolTestsHelper`,
+/// `SwiftFixture` fixture, whose load commands mix every shape the
+/// locators must handle: an `@rpath` sibling framework (`SwiftFixtureDependency`,
 /// resolvable in-process and through an explicit file, never through the
 /// cache), absolute system frameworks (`Foundation`), and absolute Swift
 /// runtime dylibs, some weakly linked and not necessarily mapped in the test
 /// process.
 ///
-/// Declares `SymbolTestsHelper` because the offline closure reaches that
+/// Declares `SwiftFixtureDependency` because the offline closure reaches that
 /// binary by a hand-built path — the sharing rule is about every suite that
 /// touches the image, not only the ones asserting on its caches.
-@Suite(ExclusiveImageAccess(.SymbolTestsHelper))
+@Suite(ExclusiveImageAccess(.SwiftFixtureDependency))
 final class DependencyClosureTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
     /// On-disk path of the helper framework binary: a `MachOFile`'s
     /// `imagePath` is its install name (`@rpath/…`), so the explicit search
     /// path cannot come from the root.
-    private static let symbolTestsHelperOnDiskPath = MachOFileName.SymbolTestsHelper.url.standardizedFileURL.path
+    private static let swiftFixtureDependencyOnDiskPath = MachOFileName.SwiftFixtureDependency.url.standardizedFileURL.path
 
-    private static let symbolTestsHelperLoadName = "@rpath/SymbolTestsHelper.framework/Versions/A/SymbolTestsHelper"
+    private static let swiftFixtureDependencyLoadName = "@rpath/SwiftFixtureDependency.framework/Versions/A/SwiftFixtureDependency"
     private static let swiftCoreLoadName = "/usr/lib/swift/libswiftCore.dylib"
 
     private func bareImageNames<MachO: MachORepresentableWithCache>(of images: [MachO]) -> [String] {
@@ -47,7 +47,7 @@ final class DependencyClosureTests: MachOSwiftSectionFixtureTests, @unchecked Se
         let closure = DependencyClosure(root: root, traversal: .direct)
 
         let resolvedBareImageNames = bareImageNames(of: closure.images)
-        #expect(resolvedBareImageNames.contains("SymbolTestsHelper"), "the @rpath sibling is mapped by the fixture's dlopen")
+        #expect(resolvedBareImageNames.contains("SwiftFixtureDependency"), "the @rpath sibling is mapped by the fixture's dlopen")
         #expect(resolvedBareImageNames.contains("libswiftCore"), "an absolute load path must resolve after bare-name normalization")
         #expect(resolvedBareImageNames.contains("Foundation"))
 
@@ -55,7 +55,7 @@ final class DependencyClosureTests: MachOSwiftSectionFixtureTests, @unchecked Se
         #expect(Set(resolvedBareImageNames).isSubset(of: directBareImageNames), "a direct traversal never follows a dependency's own load commands")
         #expect(Set(closure.unresolvedLoadNames.map(DependencyLoadName.bareImageName(of:))).isDisjoint(with: resolvedBareImageNames))
         #expect(resolvedBareImageNames.count + closure.unresolvedLoadNames.count == directBareImageNames.count, "every direct load name is either resolved or reported, exactly once")
-        #expect(!resolvedBareImageNames.contains("SymbolTestsCore"), "the root is never its own dependency")
+        #expect(!resolvedBareImageNames.contains("SwiftFixture"), "the root is never its own dependency")
         #expect(closure.searchPathLoadFailures.isEmpty, "the in-process locator has no search paths to fail")
     }
 
@@ -73,7 +73,7 @@ final class DependencyClosureTests: MachOSwiftSectionFixtureTests, @unchecked Se
         #expect(Array(transitiveBareImageNames.prefix(directBareImageNames.count)) == directBareImageNames)
         #expect(transitiveBareImageNames.count > directBareImageNames.count, "Foundation alone pulls in images the fixture does not link directly")
         #expect(Set(transitiveBareImageNames).count == transitiveBareImageNames.count, "deduplicated by bare image name")
-        #expect(!transitiveBareImageNames.contains("SymbolTestsCore"))
+        #expect(!transitiveBareImageNames.contains("SwiftFixture"))
     }
 
     // MARK: - Offline
@@ -87,16 +87,16 @@ final class DependencyClosureTests: MachOSwiftSectionFixtureTests, @unchecked Se
         let root = machOFile
         let closure = DependencyClosure(
             root: root,
-            searchPaths: [.machOFile(path: Self.symbolTestsHelperOnDiskPath), .systemDyldSharedCache],
+            searchPaths: [.machOFile(path: Self.swiftFixtureDependencyOnDiskPath), .systemDyldSharedCache],
             traversal: .direct
         )
 
         #expect(closure.searchPathLoadFailures.isEmpty)
-        let helper = try #require(closure.images.first { DependencyLoadName.bareImageName(of: $0.imagePath) == "SymbolTestsHelper" })
-        #expect(helper.imagePath == Self.symbolTestsHelperLoadName, "the explicit file is the one the @rpath load name names")
+        let helper = try #require(closure.images.first { DependencyLoadName.bareImageName(of: $0.imagePath) == "SwiftFixtureDependency" })
+        #expect(helper.imagePath == Self.swiftFixtureDependencyLoadName, "the explicit file is the one the @rpath load name names")
         let swiftCore = try #require(closure.images.first { DependencyLoadName.bareImageName(of: $0.imagePath) == "libswiftCore" })
         #expect(swiftCore.imagePath == Self.swiftCoreLoadName, "a cache image resolves by its exact install path")
-        #expect(!closure.unresolvedLoadNames.contains(Self.symbolTestsHelperLoadName))
+        #expect(!closure.unresolvedLoadNames.contains(Self.swiftFixtureDependencyLoadName))
     }
 
     /// Without the explicit file the `@rpath` sibling is exactly the kind of
@@ -108,8 +108,8 @@ final class DependencyClosureTests: MachOSwiftSectionFixtureTests, @unchecked Se
             return
         }
         let closure = DependencyClosure(root: machOFile, searchPaths: [.systemDyldSharedCache], traversal: .direct)
-        #expect(closure.unresolvedLoadNames.contains(Self.symbolTestsHelperLoadName))
-        #expect(!bareImageNames(of: closure.images).contains("SymbolTestsHelper"))
+        #expect(closure.unresolvedLoadNames.contains(Self.swiftFixtureDependencyLoadName))
+        #expect(!bareImageNames(of: closure.images).contains("SwiftFixtureDependency"))
     }
 
     @MainActor
@@ -158,27 +158,27 @@ final class DependencyClosureTests: MachOSwiftSectionFixtureTests, @unchecked Se
     @MainActor
     @Test func sameImageReachedUnderTwoLoadNamesIsCollectedOnce() throws {
         let root = machOFile
-        let helperFile = try HostSlice.machOFile(at: URL(fileURLWithPath: Self.symbolTestsHelperOnDiskPath))
+        let helperFile = try HostSlice.machOFile(at: URL(fileURLWithPath: Self.swiftFixtureDependencyOnDiskPath))
         // Two of the root's direct load names, both answered by the same file.
-        let locator = RecordingLocator(imagesByBareImageName: ["SymbolTestsHelper": helperFile, "libswiftCore": helperFile])
+        let locator = RecordingLocator(imagesByBareImageName: ["SwiftFixtureDependency": helperFile, "libswiftCore": helperFile])
 
         let closure = DependencyClosure(root: root, traversal: .direct, locator: locator)
 
         #expect(closure.images.count == 1, "the same image must not be collected under a second load name")
         #expect(closure.images.first?.imagePath == helperFile.imagePath)
-        #expect(!closure.unresolvedLoadNames.contains(Self.symbolTestsHelperLoadName))
+        #expect(!closure.unresolvedLoadNames.contains(Self.swiftFixtureDependencyLoadName))
         #expect(!closure.unresolvedLoadNames.contains(Self.swiftCoreLoadName), "a load name answered by an already-collected image is resolved, not reported")
     }
 
     @MainActor
     @Test func customLocatorReceivesRawLoadNamesAndSuppliesTheImages() throws {
         let root = machOFile
-        let helperFile = try HostSlice.machOFile(at: URL(fileURLWithPath: Self.symbolTestsHelperOnDiskPath))
-        let locator = RecordingLocator(imagesByBareImageName: ["SymbolTestsHelper": helperFile])
+        let helperFile = try HostSlice.machOFile(at: URL(fileURLWithPath: Self.swiftFixtureDependencyOnDiskPath))
+        let locator = RecordingLocator(imagesByBareImageName: ["SwiftFixtureDependency": helperFile])
 
         let closure = DependencyClosure(root: root, traversal: .direct, locator: locator)
 
-        #expect(locator.receivedLoadNames.contains(Self.symbolTestsHelperLoadName), "the locator sees the @rpath spelling, not a pre-normalized name")
+        #expect(locator.receivedLoadNames.contains(Self.swiftFixtureDependencyLoadName), "the locator sees the @rpath spelling, not a pre-normalized name")
         #expect(locator.receivedLoadNames == directLoadNameBareImageNames(of: root).map { bareImageName in root.dependencies.first { DependencyLoadName.bareImageName(of: $0.dylib.name) == bareImageName }!.dylib.name })
         #expect(closure.images.count == 1)
         #expect(closure.images.first?.imagePath == helperFile.imagePath)
