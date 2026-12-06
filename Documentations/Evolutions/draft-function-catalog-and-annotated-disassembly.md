@@ -304,7 +304,7 @@ public struct FunctionDisassembler {
 - **失败**：`FunctionDisassemblyError`（`@_spi(Internals)`）有三种：起点不是函数起点（`noFunctionStart`）、读不到函数的字（`unreadableInstructions`）、Capstone 构造失败（`decoderUnavailable`，Capstone 的错误只转成文字，不把它的类型露在接口上）。
 - **`Sendable`，不是 `Hashable`**：`DecodedInstruction` 与 `OperandAddress` 带着 `AddressPlace`，后者含元组，做不成 `Hashable`。
 - **地址操作数的规则**与 `ReferenceScanner` 一致：`adrp` 只记页、不出 `OperandAddress`；`add xD, xN, #imm` 在 `xN` 是已知页时补全为 `.materialized`；载入（`ldr*` / `ldur*` / `ldp` / `ldpsw` / `ldnp` / `ldraa` / `ldrab` 与 acquire、exclusive 系列）的基址是已知地址、没有 index 时出 `.load`，写入（`str*` / `stur*` / `stp` / `stnp` / `stlr*` / `stlur*` 与 exclusive 系列）同样出 `.store`——地址是基址加位移，post-index 用基址本身，SVE 排除，既读又写的原子指令（`ldadd`、`swp`、`cas`）两者都不算；没有 base 的 `mem` 操作数（字面量 `ldr`）出 `.literalLoad`；`adr` 直接 `.materialized`；分支与调用取 Capstone 算好的目标。`bl` 之后按 `RegisterFile.clobberCallerSavedRegisters` 作废，向前分支的快照与汇合规则沿用 `RegisterFile`。**`adrp` 那一行不带地址操作数**，补全它的那一行才带，与扫描器把引用记在 `add` 上一致。
-- **落点**：先在本镜像里查（`inImageAt:` 本镜像），是 `.unmapped` 再在全集里查——独立文件各有各的地址空间，cache 镜像要能落到别的镜像和镜像之间的 trampoline；同一次调用内按地址缓存。
+- **落点**：先在本镜像里查（`inImageAt:` 本镜像）；是 `.unmapped`、且函数所在镜像属于 dyld shared cache 时，再在全集里查——cache 镜像要能落到别的镜像和镜像之间的 trampoline。独立文件（以及进程里不在 cache 中的镜像）各有各的未滑动地址空间、互相重叠，不回退（自审第 1 轮改定）。同一次调用内按地址缓存。
 - **分支状态的规则是从扫描器复制来的**：向前分支的快照与汇合、循环头、无条件转移之后作废，在 `ReferenceScanner` 里是 `private` 的。`OperandAddressTracking` 照原样复制一份（注释注明出处），没有动扫描器的热路径；两份的一致由第 4 步的 `DisassemblyScanAgreementTests` 守住，改扫描器的这几条规则时要同步改它。
 - **为什么不复用扫描器的回调**：扫描器在热路径上，只认少数指令、会提前丢掉没人认领的地址（`ReferenceScanner.swift:383-394`）；反汇编每条指令都要一个结果，而且一次只解一个函数，单独走一遍更简单，也不拖慢整 cache 扫描。两边规则一致由步骤 4 的对拍守住。
 
