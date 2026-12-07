@@ -198,7 +198,10 @@ extension Package.Dependency {
             // 3.5.0 adds `CompiledFixtureCopies` to `MachOFixtureSupport`,
             // which the tests reading stripped and byte-rewritten copies of a
             // compiled fixture take.
-            from: "3.5.0",
+            // 3.6.0 adds `MachODisassembly`, which the cross-reference
+            // analysis decodes one function with (proposal
+            // function-catalog-and-annotated-disassembly).
+            from: "3.6.0",
         ),
     )
 
