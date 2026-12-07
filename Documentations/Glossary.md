@@ -70,7 +70,7 @@ ABI 层的测试方式：把 SwiftFixture fixture 里 ABI 层读得到的**每�
 
 ### annotated disassembly（注解反汇编）
 
-一个函数的反汇编文本，地址都换成或注上它指向的东西：调用与跳转的目标、消息发送的方法、selector、类、Swift 类型、ivar、字符串、槽里装的东西。指令与操作数原文来自 Capstone（开 Apple 专有指令），地址操作数按交叉引用扫描的寄存器规则算出，名字来自交叉引用与地址符号化。写法见「混合式注解」。它没有控制流恢复：不展开跳转表，不分基本块。与 IDA 的 `disasm` 相比不用先建库，cache 里任何镜像都能直接读。
+一个函数的反汇编文本，每个地址都在行尾注上它指向的东西：调用与跳转的目标、消息发送的方法、selector、类、Swift 类型、ivar、字符串、槽里装的东西。指令与操作数原文来自 Capstone（开 Apple 专有指令），原样印出；地址操作数按交叉引用扫描的寄存器规则算出，名字来自交叉引用与地址符号化。写法见「注释式注解」。它没有控制流恢复：不展开跳转表，不分基本块。与 IDA 的 `disasm` 相比不用先建库，cache 里任何镜像都能直接读。
 
 - **主要出现在**：`CrossReferenceAnalyzer.disassembly(of:)`、`FunctionDisassembly.annotatedText(swiftSymbols:context:)`、`swift-section disassemble`；语言无关的解码在 MachOKitExtensions 的 `MachODisassembly`
 - **延伸阅读**：[提案 function-catalog-and-annotated-disassembly](Evolutions/draft-function-catalog-and-annotated-disassembly.md)、[Modules/CrossReferenceAnalysis.md](Internal/Modules/CrossReferenceAnalysis.md)「注解反汇编与无名函数上下文」
@@ -138,6 +138,13 @@ macOS 27 与 iOS 27 的 dyld shared cache 不再给每个镜像留自己的 `__o
 
 - **主要出现在**：`Sources/Analysis/SwiftObjCInterop/SwiftClassWithoutClassObjectIndex.swift`、`Sources/Declaration/SwiftIndexing/ObjCSuppliedClass+SwiftClassesWithoutClassObjects.swift`
 - **延伸阅读**：[ClassesWithoutClassObjects.md](Internal/ClassesWithoutClassObjects.md)、[0078-objc-classes-without-class-objects](Evolutions/0078-objc-classes-without-class-objects.md)
+
+### comment-only annotation（注释式注解）
+
+注解反汇编摆放名字的方式，与 `otool -tV` 一样：Capstone 印的操作数一字不改，分支与调用的目标也留着地址；名字全写在行尾 `;` 注释里——先是分支或调用到达的函数（跨桩跟到最终目标，落在函数中间写 `名字+0x10`），再是其余地址（槽、类、selector、字符串、写入的变量）与交叉引用扫描认出的东西（消息发送的方法、Swift 类型）。落在本函数内或无名函数里的目标不加注释，操作数里的地址就是要用的。2026-12-07 用户改定；此前用的是「混合式」：目标直接在操作数里换成名字或函数内偏移 `+0x48`。全替换式（连内存操作数也改写）更早就否决了，它要脱离 Capstone 的原文。
+
+- **主要出现在**：`Sources/Analysis/CrossReferenceAnalysis/Disassembly/AnnotatedDisassemblyText.swift`
+- **延伸阅读**：[提案 function-catalog-and-annotated-disassembly](Evolutions/draft-function-catalog-and-annotated-disassembly.md)「注释式文本」，agent skill 的 `references/disassembly.md`
 
 ### context form / Mach-O form / pointer form（读取接口的三种形式）
 
@@ -308,13 +315,6 @@ interface 把一个 attached macro 生成的东西收回成源码里的写法：
 从轻量引用（表行号、descriptor、`NodeReference`）按需构造出完整值（`String`、wrapper、`Node` 树）的动作，与「驻留」相对。本项目的内存优化主线就是「驻留只留定位信息，重内容用时物化、用完即弃」：0001 物化符号名，0002 物化 wrapper。物化纪律：每处理一个对象至多物化一次、局部贯穿，不做 per-access。
 
 - **延伸阅读**：[提案 0001](Evolutions/0001-symbol-name-offsetization.md)、[提案 0002](Evolutions/0002-declaration-model-descriptor-slimming.md)
-
-### mixed annotation（混合式注解）
-
-注解反汇编摆放名字的方式，介于 IDA 与 `otool -tV` 之间：分支与调用的目标直接在操作数里换掉（像 IDA）——本函数内换成相对函数起点的偏移 `+0x48`，别的函数换成它的显示名，桩跟到最终目标，无名函数留十六进制地址；其余地址（槽、类、selector、字符串、写入的变量）不改 Capstone 的原文，写在行尾 `;` 注释里（像 `otool`）。只在操作数原文以目标立即数结尾时才替换，否则改写成注释，保证不会印错操作数。另外两种写法被否决：全注释式（篇幅最大）与全替换式（要重写内存操作数文本，脱离 Capstone 原文）。
-
-- **主要出现在**：`Sources/Analysis/CrossReferenceAnalysis/Disassembly/AnnotatedDisassemblyText.swift`
-- **延伸阅读**：[提案 function-catalog-and-annotated-disassembly](Evolutions/draft-function-catalog-and-annotated-disassembly.md)「混合式文本」，agent skill 的 `references/disassembly.md`
 
 ### moved type（搬家的类型，`@_originallyDefinedIn`）
 

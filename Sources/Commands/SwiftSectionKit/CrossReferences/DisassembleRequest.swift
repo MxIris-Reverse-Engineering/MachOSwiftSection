@@ -14,9 +14,9 @@ public enum FunctionSelector: Sendable, Hashable {
 }
 
 /// `swift-section disassemble`: functions decoded instruction by instruction,
-/// with names where they read best — a call's or a branch's target replaced
-/// by the name of what it reaches, every other address an instruction makes
-/// explained at the end of its line.
+/// with names in a comment at the end of each line — what a call or a
+/// branch reaches, and every other address an instruction makes — and the
+/// operands as Capstone prints them.
 ///
 /// A dyld shared cache's images must be named for a function picked by
 /// name; a function picked by address needs no image named, except in a set

@@ -80,11 +80,11 @@ reported when `--limit` cut the list.
 0x180bff334  pacibsp
 0x180bff358  adrp  x8, 0x1e01cc000
 0x180bff35c  ldr   x8, [x8, #0x7f0]          ; slot -> ___stack_chk_guard
-0x180bff374  b.eq  +0x468
-0x180bff39c  bl    _objc_msgSend$isReady     ; -[NSOperation isReady]
+0x180bff374  b.eq  0x180bff79c
+0x180bff39c  bl    0x18800edd0               ; _objc_msgSend$isReady; -[NSOperation isReady]
 0x180bff3b0  ldr   x20, [x8, #0x9f8]         ; class NSString (GOT slot)
 0x180bff3b8  add   x1, x8, #0x7d0            ; selector "start"
-0x180bff3c0  bl    __NSMethodExceptionProem
+0x180bff3c0  bl    0x180d82f80               ; __NSMethodExceptionProem
 0x180bff3cc  add   x2, x2, #0x2e0            ; @"%@: receiver is not yet ready to execute"
 0x180bff438  add   x16, x16, #0xe08          ; &___iop_start_block_invoke
 ```
@@ -95,22 +95,21 @@ A function nothing names is headed `0x180bcf260  Foundation  76 bytes  (no name;
 in ___NSMapTableCallback)` — the same context phrase `functions` prints. Then one line an
 instruction: its address, Capstone's mnemonic and operand text, and a comment after `;`.
 
-**A branch's or a call's target is replaced in the operand text** — the "mixed" style: targets
-read like IDA, every other address stays in Capstone's text and is explained in a comment like
-`otool -tV`.
+**The operand text is Capstone's, never rewritten** — a branch's or a call's target stays the
+address Capstone prints (`bl    0x18800edd0`, `b.eq  0x180bff79c`), like `otool -tV`. The comment
+names it first:
 
-| The target lands | The operand prints |
+| The target lands | The comment starts with |
 |---|---|
-| inside this function | `+0x468`, the offset from the function's start |
+| inside this function | nothing — the line it lands on starts with that address |
 | at another named function's start | its display name (`__NSMethodExceptionProem`, `Foundation.BundleCache.State.main()`) |
 | inside another named function | `name+0x10` |
 | on a stub, a stub island, a cache-shared stub | where the chain ends: the function's name, the imported symbol by its display name (`_objc_retain`, `print(_:separator:terminator:)`), or `_objc_msgSend$<selector>` for a selector stub, as the linker names it |
-| in a function nothing names | its hexadecimal address — hand it to `functions`, `refs --function` or `disassemble --function` |
-| nowhere mapped | left as the address, with the comment `unmapped` |
+| in a function nothing names | nothing — the address in the operands is the one to hand to `functions`, `refs --function` or `disassemble --function` |
+| nowhere mapped | `unmapped` |
 
-Only an operand text that ends with the target is rewritten; otherwise the text stays as Capstone
-printed it and the name goes into the comment. A `cbz x8, +0x40` therefore never hides a wrong
-register.
+A call to a Swift type's metadata accessor reads `type metadata accessor for Foundation.URL`;
+the `type Foundation.URL` the scan recorded there is not said again.
 
 **The comment says what every other address is.** What the cross-reference scan recorded at
 that instruction comes first (it knows the language), then, if it recorded nothing, what the
@@ -139,10 +138,13 @@ address itself is. Several facts are joined with `; `, duplicates dropped.
 data-in-code range of the image, or a word Capstone cannot decode (`otool` prints some of those as
 instructions). Decoding goes on after it.
 
-`--mangled-names` prints every Swift name, in the header, the operands and the comments, as the
-symbol table spells it (`_$s10Foundation11BundleCacheV…`); without it a Swift name another image
-exports is demangled too, wherever it appears (`bl    print(_:separator:terminator:)`, `slot ->
-…`). A name counts as Swift by its mangling prefix — `$s`, `$S`, `$e` (embedded Swift), each with
+`--mangled-names` prints every Swift name, in the header and the comments, as the symbol table
+spells it (`_$s10Foundation11BundleCacheV…`); without it a Swift name another image exports is
+demangled too, wherever it appears (`bl    0x… ; print(_:separator:terminator:)`, `slot -> …`).
+Demangled names are simplified, except that an async function's partial functions say which they
+are — `(1) suspend resume partial function for __C.NSURLSession.data(from:delegate:)`, `(2) await
+resume partial function for …` — so the parts of one async function read apart in `functions` and
+in a comment taking one's address. A name counts as Swift by its mangling prefix — `$s`, `$S`, `$e` (embedded Swift), each with
 or without the leading underscore, and `_T0`. C and Objective-C names do not change.
 
 ## JSON
@@ -191,13 +193,13 @@ in `name` and its demangled name in `displayName`.
   },
   "operands" : "0x18800edd0",
   "references" : [ { "kind" : "call", "route" : "cacheSharedStub", "site" : "0x180bff39c", "target" : { "messageSend" : { "receiver" : "methodReceiver", "selector" : "isReady" } }, "…" : "…" } ],
-  "text" : "0x180bff39c  bl    _objc_msgSend$isReady     ; -[NSOperation isReady]",
+  "text" : "0x180bff39c  bl    0x18800edd0               ; _objc_msgSend$isReady; -[NSOperation isReady]",
   "word" : "0x95d03e8d"
 }
 ```
 
-- `operands` is Capstone's text unchanged; `text` is the line the text output prints, names
-  substituted. Read names from `text`, registers and immediates from `operands`.
+- `operands` is Capstone's text unchanged; `text` is the line the text output prints, the same
+  operands followed by the comment. Read names from `text`, registers and immediates from either.
 - `word` is the instruction word as eight hexadecimal digits.
 - `operandAddress` is `null` when the instruction makes no address. `role` is `branchTarget`,
   `callTarget`, `materialized` (`adr`, or `adrp` completed by `add`), `load`, `store` or

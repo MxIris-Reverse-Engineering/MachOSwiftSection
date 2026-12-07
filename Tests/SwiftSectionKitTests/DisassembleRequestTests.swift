@@ -96,8 +96,8 @@ struct DisassembleRequestTests {
         #expect(lines.first?.hasPrefix("_callHelper  libDisassembleRequestFixture.dylib  \(Self.hexadecimal(callHelperAddress))  ") == true)
         // Header, one line an instruction, and the newline after the last.
         #expect(lines.count == entry.disassembly.instructions.count + 2)
-        // The call to `helper` names it rather than printing its address.
-        #expect(lines.contains { $0.contains("  bl    _helper") })
+        // The call to `helper` keeps its address and names it in the comment.
+        #expect(lines.contains { $0.contains("  bl    0x") && $0.hasSuffix("; _helper") })
     }
 
     @Test func anAddressInNoFunctionIsRejected() async throws {

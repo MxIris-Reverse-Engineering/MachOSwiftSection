@@ -16,8 +16,11 @@ final class DisplayNameSpeller {
     /// one name read apart. The standard library's names go without
     /// `Swift.`: `.simplified` keeps `.displayStdlibModule` from the default
     /// options, which shows nothing until module names are shown, and then
-    /// would spell `Swift.Int`.
-    private static let demangleOptions = DemangleOptions.simplified.union(.displayModuleNames).subtracting(.displayStdlibModule)
+    /// would spell `Swift.Int`. An async function's partial functions —
+    /// where it resumes after each suspension point — keep what they are,
+    /// `(1) suspend resume partial function for …`, which `.simplified`
+    /// drops: without it every part of the function reads as the function.
+    private static let demangleOptions = DemangleOptions.simplified.union([.displayModuleNames, .showAsyncResumePartial]).subtracting(.displayStdlibModule)
 
     let spelling: SwiftSymbolSpelling
     private var displayNamesBySymbol: [String: String] = [:]

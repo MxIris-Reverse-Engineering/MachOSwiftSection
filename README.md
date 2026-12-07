@@ -854,15 +854,15 @@ swift-section disassemble --uses-system-dyld-shared-cache --in-image Foundation 
 0x180bff334  pacibsp
 …
 0x180bff35c  ldr   x8, [x8, #0x7f0]          ; slot -> ___stack_chk_guard
-0x180bff374  b.eq  +0x468
-0x180bff39c  bl    _objc_msgSend$isReady     ; -[NSOperation isReady]
+0x180bff374  b.eq  0x180bff79c
+0x180bff39c  bl    0x18800edd0               ; _objc_msgSend$isReady; -[NSOperation isReady]
 0x180bff3b0  ldr   x20, [x8, #0x9f8]         ; class NSString (GOT slot)
-0x180bff3b8  add   x1, x8, #0x7d0            ; selector "start"
-0x180bff3c0  bl    __NSMethodExceptionProem
+0x180bff3b8  add   x1, x8, #0x7a0            ; selector "start"
+0x180bff3c0  bl    0x180d82f80               ; __NSMethodExceptionProem
 0x180bff3cc  add   x2, x2, #0x2e0            ; @"%@: receiver is not yet ready to execute"
 ```
 
-The instructions are Capstone's, decoded with Apple's proprietary instructions enabled. A branch's or a call's target is replaced by what it reaches — an offset into the function (`+0x468`), the name of the function it lands in, followed through any stub, or the address of a function nothing names — and every other address an instruction makes is explained after `;`: a message send and the method it reaches, a selector, a class, a Swift type, an instance variable, a string, a slot and what it holds, a variable written. `--function <address>` picks the function holding an address; `--name <name>` one whose name, as the image spells it or demangled, equals the text. Both repeat; every `--function` prints before every `--name`. `--json` adds each instruction's word, Capstone's operand text, the address it makes with its role and meaning, and the references `refs` records there.
+The instructions are Capstone's, decoded with Apple's proprietary instructions enabled, and their operands stay as Capstone prints them, addresses included. Names go after `;`: first the function a branch or a call reaches, followed through any stub (a branch inside the function, or into a function nothing names, needs no comment), then whatever else an instruction makes: a message send and the method it reaches, a selector, a class, a Swift type, an instance variable, a string, a slot and what it holds, a variable written. `--function <address>` picks the function holding an address; `--name <name>` one whose name, as the image spells it or demangled, equals the text. Both repeat; every `--function` prints before every `--name`. `--json` adds each instruction's word, Capstone's operand text, the address it makes with its role and meaning, and the references `refs` records there.
 
 ## Agent Plugin
 
