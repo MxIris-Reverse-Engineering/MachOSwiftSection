@@ -3781,6 +3781,22 @@
 - **验证**（JHs-Mac-Studio-Ultra，macOS 27.2，Xcode 27.2）：见提案落地步骤里每一步的实测；dump 与 interface 快照在 Swift 6.4 上除改名外与 6.3 时逐字相同。CI 改到 `xcode-27` runner 后还没跑过；`main` 的 ruleset 已把两项必需检查改成 `(xcode-27, 27.2, debug)` 与 `release`。
 - **对应版本**：未发版。下次发版要求 Swift 6.4 / Xcode 27；swift-demangling 的那批改动要按 0.8.0 发（0.28.0 接受 `..< 0.8.0`）。
 
+## 164. 函数清单与带注解的反汇编
+
+- **时间段**：2026-12-06 至 12-07，`feature/function-catalog-and-annotated-disassembly`（本库、MachOKitExtensions、swift-capstone、RuntimeViewer 同名分支）。12-06 在 JHs-Mac-Studio-Ultra 上写，12-07 转到 JHs-Mac-Studio 继续；编译与测试都在 Ultra 上。提案 [0118-function-catalog-and-annotated-disassembly](../Evolutions/0118-function-catalog-and-annotated-disassembly.md)，属于愿景《[不依赖 IDA 的逆向](../Visions/ReverseEngineeringWithoutIDA.md)》第 2 阶段。
+- **动机**：第 1 阶段只给出引用列表，看不到指令流，agent 读一段代码仍要进 IDA 调 `disasm` / `decompile`。现成的工具各缺一块：`otool -tV` 读不了 cache 里的镜像，对剥了符号的文件也不分函数；`dyld_info -disassemble` 给 cache 桩起的名字是错的。愿景第 7 阶段的测量也要先有注解汇编。
+- **关键决策**：
+  - 函数清单：边界只取 `LC_FUNCTION_STARTS` 与符号表（实测 unwind info 不多出起点）；名字来自符号表、导出表、ObjC 方法表与 Swift 元数据；没有名字的函数报唯一调用者与取了它地址的函数，不声称它是 `.cold` 或 block。
+  - 注解反汇编用 swift-capstone 解码（打开 Apple 专有指令，数据与解不出的字印成 `.long`），名字按注释式摆放：操作数照 Capstone 原样，跳转与调用的目标也留着地址，函数名、类、槽、selector、字符串、数据写进行尾注释。12-06 先定混合式（调用目标换成名字），12-07 用户看过 Swift 函数后改定。swift-capstone 因此不加符号化接口，愿景第 2 条照此改写。
+  - 与语言无关的解码、地址操作数与落点放进 MachOKitExtensions 的新模块 `MachODisassembly`（`@_spi(Internals)`），MachOKitExtensions 因此依赖 swift-capstone；Swift 与 ObjC 的名字由本库 `CrossReferenceAnalysis` 补上。
+  - swift-capstone 与 `otool -tV` 整镜像对拍：八个样本共 930 万个字、248 万个地址操作数，地址差异为 0；PAuth_LR 指令丢 label 操作数的问题记为后续项。
+  - 最近符号不再跨节，正好命中符号起点的地址（`__mh_execute_header`）仍报那个符号；Swift 把大字符串常量存成「地址减 32」，减法算出的地址不起字符串名。
+- **落地模块**：MachOKitExtensions（新模块 `MachODisassembly`，`MachOCodeReferences` 的最近符号与落点，3.6.0）、swift-capstone（`OtoolAgreementTests`，只加测试）、`CrossReferenceAnalysis`（`disassembly(of:)`、`FunctionDisassembly.annotatedText`、无名函数上下文、`DisplayNameSpeller`）、`SwiftSectionKit`（`FunctionsRequest`、`DisassembleRequest`）、`swift-section`（`functions`、`disassemble`）；RuntimeViewer 的两条引擎命令、CLI 子命令与 MCP 工具。
+- **文档**：[Modules/CrossReferenceAnalysis.md](Modules/CrossReferenceAnalysis.md)、[Modules/SwiftSectionKit.md](Modules/SwiftSectionKit.md)、agent 插件 skill 的 `references/disassembly.md`、README 的 CLI 章节、术语表（「注解反汇编」「注释式注解」「无名函数上下文」）、已裁决清单 A104、A105；MachOKitExtensions 的 `MachODisassembly.md`、swift-capstone 的 `OtoolAgreement.md`；愿景的第 2 条与第 2 阶段。
+- **验证**：（JHs-Mac-Studio-Ultra，macOS 27.2，Xcode 27.2）每一步的实测见提案落地步骤。落地时合进 `next` 的结果按远端发布版依赖（MachOKitExtensions 3.6.0）、全新 scratch 跑 `swift test --skip IntegrationTests`：21 个测试包 2,675 条全过；MachOKitExtensions 发版前的全量只有已知的环境红 `ImagePointerSlotsTests`；swift-capstone 与 `otool -tV` 的对拍地址差异为 0。RuntimeViewer 的构建与测试见提案第 12 步。
+- **后续**：注解汇编对比 Hex-Rays 伪代码的测量（提案第 13 步）没做；经 vtable 与 witness table 的间接调用只印偏移等其余各项见提案的后续项。
+- **对应版本**：未发版。本库 `next` 要求 MachOKitExtensions `from: "3.6.0"`（已发布）。
+
 ## 维护约定
 
 1. **每个非平凡批次结束时必须在本文追加/更新一节**（新工作弧新增一节；延续既有弧则在该节

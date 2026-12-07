@@ -1,8 +1,8 @@
 # 愿景：不依赖 IDA 的逆向
 
 - **状态**: Active
-- **最后更新**: 2026-12-06
-- **相关提案**: [0097-offline-cross-references-and-symbolication](../Evolutions/0097-offline-cross-references-and-symbolication.md)、[0113-cross-reference-recall-gaps](../Evolutions/0113-cross-reference-recall-gaps.md)（召回补漏）、[0116-witness-implementation-references](../Evolutions/0116-witness-implementation-references.md)（dump 沿 witness 槽位找到实现并列出它的引用）、[函数清单与带注解的反汇编](../Evolutions/draft-function-catalog-and-annotated-disassembly.md)（第 2 阶段，草案）
+- **最后更新**: 2026-12-07
+- **相关提案**: [0097-offline-cross-references-and-symbolication](../Evolutions/0097-offline-cross-references-and-symbolication.md)、[0113-cross-reference-recall-gaps](../Evolutions/0113-cross-reference-recall-gaps.md)（召回补漏）、[0116-witness-implementation-references](../Evolutions/0116-witness-implementation-references.md)（dump 沿 witness 槽位找到实现并列出它的引用）、[0118-function-catalog-and-annotated-disassembly](../Evolutions/0118-function-catalog-and-annotated-disassembly.md)（第 2 阶段：函数清单与带注解的反汇编）
 
 愿景**不做具体决定**，它划定一个方向的边界与取舍原则，让后续每个提案不必重新论证一遍。
 具体怎么做写在各自的提案里。
@@ -159,7 +159,8 @@
 2. **两个解码器分工。** 扫描整个 cache 的热路径用手写的 `ARM64InstructionDecoding`；给人和 agent 读的反汇编
    文本、需要完整操作数语义的地方（跳转表、寄存器追踪）用 swift-capstone。两者之间用对拍测试保持一致：
    同一批函数两边解码，结果逐条比。swift-capstone 因此要加大维护——拿 `otool -tV` 整镜像对拍正确性（重点是
-   arm64e 的 PAC 指令、LSE 原子指令和 Apple 专有指令），并提供把地址操作数换成名字的符号化接口。
+   arm64e 的 PAC 指令、LSE 原子指令和 Apple 专有指令）。地址操作数换成名字不在 swift-capstone 里做：
+   第 2 阶段落地时（2026-12-07，提案 0118）定为名字写进行尾注释、Capstone 原文一字不改，由本库的注解文本负责。
    - **放弃**：只维护一套解码器的简单。
 3. **不建完整的中间表示，只做函数内的轻量常量追踪。** 在 `RegisterFile` 的基础上扩展：基本块内向前追踪
    `adrp` / `add` / `ldr` / `mov` 产生的常量，遇到调用清掉调用者保存的寄存器；跨基本块只在单前驱、或多个
@@ -184,7 +185,9 @@
    提案 [0097-offline-cross-references-and-symbolication](../Evolutions/0097-offline-cross-references-and-symbolication.md)。
 2. **函数清单与带注解的反汇编**——边界来自 `LC_FUNCTION_STARTS`、符号表、ObjC 方法表的 IMP 与 unwind 信息，
    包括 block 和 `.cold`；用 swift-capstone 出文本，每个调用、地址生成、槽读取都经第 1 步的符号化器标名。
-   swift-capstone 的对拍与符号化接口在这一步做。
+   swift-capstone 的对拍在这一步做。已由提案 0118 落地：边界只取 `LC_FUNCTION_STARTS` 与符号表（实测 unwind
+   信息不多出起点），block 与 `.cold` 没有符号时只报唯一调用者和取了地址的函数；名字写进行尾注释，
+   swift-capstone 不加符号化接口。
 3. **数据解码与数据引用**——`read --as cfstring | objc-literal | keypath | swift-string | relative-pointer |
    fixup-pointer`；方法表条目指向 IMP、CFString 指向字符串这类「数据 → 地址」的引用进交叉引用。
 4. **控制流与常量追踪**——跳转表恢复、基本块、跨块常量传递；顺带做调用点常量参数普查（例如
@@ -220,7 +223,7 @@
 | [0098 move-cross-reference-layers](../Evolutions/0098-move-cross-reference-layers.md) | Implemented | 「我们选的方向」第 6 条：把 0097 拆出的核心层与地址解析、ARM64 解码搬进 MachOKitExtensions，ObjC 层搬进 MachOObjCSection，随本库 0.25.0 落地 |
 | [0113-cross-reference-recall-gaps](../Evolutions/0113-cross-reference-recall-gaps.md) | Implemented | 第 1 阶段的补漏：按「我们选的方向」第 1 条的复测（2026-11-26，90.3% 对 IDA 97.0%）补上四处缺口——CLI 按 Swift 类型查询、取 GOT 槽地址的类引用、selector 引用、一种 ivar 读法，并把取函数地址记成对函数的引用；测量脚本进仓库作为第 7 条「标准答案」的验收工具 |
 | [0116-witness-implementation-references](../Evolutions/0116-witness-implementation-references.md) | Implemented | 第 1 阶段的又一个使用方：`dump --emit-witness-implementations` 沿 witness 槽位找到实现，实现没名字时列出它引用的函数、类型、selector 与字符串，替代手工进 IDA 看系统框架里被剥了名字的 internal 协议实现 |
-| [函数清单与带注解的反汇编](../Evolutions/draft-function-catalog-and-annotated-disassembly.md) | In Progress | 第 2 阶段：`swift-section functions` / `disassemble`、MachOKitExtensions 的 `MachODisassembly`、swift-capstone 与 `otool -tV` 的对拍、RuntimeViewer 的 CLI 与 MCP，以及「我们选的方向」第 1 条要求的注解汇编对比伪代码的测量 |
+| [0118-function-catalog-and-annotated-disassembly](../Evolutions/0118-function-catalog-and-annotated-disassembly.md) | Implemented | 第 2 阶段：`swift-section functions` / `disassemble`、MachOKitExtensions 的 `MachODisassembly`（3.6.0）、swift-capstone 与 `otool -tV` 的对拍、RuntimeViewer 的 CLI 与 MCP。「我们选的方向」第 1 条要求的注解汇编对比伪代码的测量没在这次做，记为提案的后续项，「待确认」里那一项仍然挂着 |
 
 ---
 

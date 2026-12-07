@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Draft - 函数清单与带注解的反汇编</title>
+<title>0118 - 函数清单与带注解的反汇编</title>
 <style>
 /* Evolution proposal page, shared style (style A, "Apple documentation").
    Copy this whole <style> block verbatim. Page-specific rules, if any, go only
@@ -162,16 +162,16 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <div class="page">
 
 <header class="doc-header">
-  <p class="eyebrow"><span class="crumb">MachOSwiftSection</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
-  <h1><span class="proposal-number">Draft</span> 函数清单与带注解的反汇编</h1>
+  <p class="eyebrow"><span class="crumb">MachOSwiftSection</span><span class="crumb">Evolutions</span><span class="crumb">0118</span></p>
+  <h1><span class="proposal-number">0118</span> 函数清单与带注解的反汇编</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
+    <div><dt>状态</dt><dd><span class="status status-implemented">Implemented</span></dd></div>
     <div><dt>最后更新</dt><dd>2026-12-07</dd></div>
     <div><dt>创建日期</dt><dd>2026-12-06</dd></div>
     <div><dt>项目类型</dt><dd>库（源码分发）</dd></div>
     <div><dt>所属愿景</dt><dd><a href="../Visions/ReverseEngineeringWithoutIDA.md">不依赖 IDA 的逆向</a>（第 2 阶段）</dd></div>
-    <div><dt>实现分支</dt><dd><code>feature/function-catalog-and-annotated-disassembly</code></dd></div>
-    <div><dt>原文</dt><dd><code>draft-function-catalog-and-annotated-disassembly.md</code></dd></div>
+    <div><dt>实现分支</dt><dd><code>feature/function-catalog-and-annotated-disassembly</code>；2026-12-07 落地进 swift-capstone <code>next</code>、MachOKitExtensions <code>main</code>（3.6.0）、本库 <code>next</code>、RuntimeViewer <code>next</code></dd></div>
+    <div><dt>原文</dt><dd><code>0118-function-catalog-and-annotated-disassembly.md</code></dd></div>
     <div><dt>配套文档</dt><dd>实现说明——本库 <a href="../Internal/Modules/CrossReferenceAnalysis.md">Modules/CrossReferenceAnalysis.md</a>（反汇编与无名函数上下文一节）、MachOKitExtensions 的 <code>Documentations/Internal/MachODisassembly.md</code>、swift-capstone 的 <code>Documentations/Internal/OtoolAgreement.md</code>；使用指南——agent 插件的 <code>AgentPlugins/swift-section/skills/swift-section-cli/references/disassembly.md</code></dd></div>
   </dl>
 </header>
@@ -229,12 +229,11 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 
 <section id="progress">
   <h2>进度</h2>
-  <div class="callout callout-warning">
-    <p class="callout-title">步骤 1–11 与检查点 C1、C2 已完成；步骤 12、13 还没有证据</p>
+  <div class="callout callout-note">
+    <p class="callout-title">2026-12-07 落地：步骤 1–12 与检查点 C1、C2 已完成；第 13 步没做，转为后续项</p>
     <ul>
-      <li>第 12 步：按顺序发版与钉版本（MachOKitExtensions 取 3.5.0 之后的下一个 minor），以及从第 9 步挪来的 <code>TuistScript.sh build</code>。</li>
-      <li>第 13 步：注解汇编对比 Hex-Rays 伪代码的测量，脚本写完先给用户看再跑；是否进入第 7 阶段由用户看结果再定。</li>
-      <li>步骤 10、11 留了两处要你看：起本分支构建的 RuntimeViewer App，分别经 CLI 与 MCP 反汇编 Foundation 的 <code>-[NSOperation start]</code>，确认 App 当 host 时输出也一样。</li>
+      <li>第 12 步：MachOKitExtensions 发 3.6.0，本库 <code>next</code> 的下限抬到 3.6.0，RuntimeViewer 的锁文件、下限与 <code>Tuist.swift</code> 跟上。</li>
+      <li>第 13 步：注解汇编对比 Hex-Rays 伪代码的测量，脚本要先给用户看再跑，收尾时没有写；愿景「待确认」里那一项仍然挂着。</li>
     </ul>
   </div>
 </section>
@@ -817,7 +816,7 @@ print(disassembly.annotatedText(swiftSymbols: .mangled))
     <li>没有被替代的旧 API。</li>
     <li>发布前要想清楚的不可逆项：<code>OperandAddress.Role</code> 与 <code>SwiftSymbolSpelling</code> 是公开 enum，加 case 会破坏下游的穷举 <code>switch</code>。<code>Role</code> 列全了反汇编里会算出地址的全部形态（第 3 步补上了写入 <code>.store</code>），<code>SwiftSymbolSpelling</code> 只有两种拼写，判断为封闭集合；将来若要加，按破坏性变更处理。</li>
     <li>JSON 字段名是契约，定下后改名按破坏性变更处理（与 0097 相同）。</li>
-    <li>版本号：本库新增功能，随下一个 minor 发布；MachOKitExtensions 升 minor（3.5.0 已经被别的改动用掉，发版时取下一个 minor）；swift-capstone 只加测试时不发版，修了 capstone fork 时按它的版本规则发补丁。</li>
+    <li>版本号：本库新增功能，随下一个 minor 发布；MachOKitExtensions 升 minor（3.5.0 已经被别的改动用掉，落地时发的是 3.6.0）；swift-capstone 只加测试时不发版，修了 capstone fork 时按它的版本规则发补丁。</li>
   </ul>
 </section>
 
@@ -1012,27 +1011,27 @@ print(disassembly.annotatedText(swiftSymbols: .mangled))
   </details>
 
   <details open>
-    <summary>12. 按顺序发版与钉版本 —— 未完成</summary>
+    <summary>12. 按顺序发版与钉版本 —— 已完成</summary>
     <div class="details-body">
       <ul>
         <li>范围：改动地图里各仓库 <code>Package.swift</code> 的下限</li>
         <li>依赖：步骤 1–11</li>
-        <li>行为：capstone fork（若改过）→ swift-capstone（若改过）→ MachOKitExtensions 的下一个 minor（3.5.0 已被用掉）→ 本库功能分支合进 <code>next</code> 并抬下限 → RuntimeViewer 钉新的 MachOSwiftSection</li>
+        <li>行为：capstone fork（若改过）→ swift-capstone（若改过）→ MachOKitExtensions 的下一个 minor（3.5.0 已被用掉，落地时是 3.6.0）→ 本库功能分支合进 <code>next</code> 并抬下限 → RuntimeViewer 钉新的 MachOSwiftSection</li>
         <li>验收：每个下游在全新 scratch、不设 <code>USING_LOCAL_DEPENDENCIES</code> 时编译通过（只用远端发布的版本）；本库 <code>TuistScript.sh build</code> 经 <code>queued-build</code> 退出码 0（从第 9 步挪来）；RuntimeViewer 移动依赖版本时同批更新 <code>Tuist.swift</code> 的 <code>sourceDependencyTargetNames</code>（加 <code>MachODisassembly</code>）与三个工作区的 <code>Package.resolved</code>（新增 swift-capstone、capstone），<code>./TuistScript.sh check</code> 通过（自审第 3 轮提醒）</li>
-        <li>证据：（空）</li>
+        <li>证据（2026-12-07 落地时，Ultra，macOS 27.2，Xcode 27.2）：capstone fork 与 swift-capstone 的库代码都没改，不发版，swift-capstone 的对拍测试快进进 <code>next</code>（本机全量 <code>swift test</code> 退出码 0，62 + 6 条）。MachOKitExtensions：合进 <code>main</code> 的提交用 <code>git archive</code> 导出、按远端依赖跑全量 <code>swift test</code>，11 个测试包里只有已知的环境红 <code>ImagePointerSlotsTests.cacheSlotsMatchTheProcessForEveryDataPointerOfJavaScriptCore</code>（3.3.0 起在 Ultra 上就红），其余全过，随后发 3.6.0。本库：合进 <code>next</code> 并把下限抬到 <code>from: "3.6.0"</code> 的提交用 <code>git archive</code> 导出、不设 <code>USING_LOCAL_DEPENDENCIES</code>、全新 scratch，解析到的都是发布版（MachOKitExtensions 3.6.0、swift-capstone 7.0.0、MachOKit 0.55.103、MachOObjCSection 0.10.102、swift-demangling 0.7.4），<code>swift test --skip IntegrationTests</code> 退出码 0，21 个测试包 2,675 条全过；同一份导出上 <code>TuistScript.sh warm</code> 与 <code>build</code> 经 <code>queued-build</code> 退出码 0（生成时 <code>SwiftSectionCommandTests</code> 重复依赖 <code>SwiftDeclarationRendering</code> 的警告 11-20 建 Tuist 工作区时就有）。RuntimeViewer：钉版本要等本库 <code>next</code> 推送之后做，结果随后补在这里</li>
       </ul>
     </div>
   </details>
 
   <details open>
-    <summary>13. 测量：注解汇编对比 Hex-Rays 伪代码 —— 未完成</summary>
+    <summary>13. 测量：注解汇编对比 Hex-Rays 伪代码 —— 没做，转为后续项</summary>
     <div class="details-body">
       <ul>
         <li>范围：<code>Scripts/AnnotatedDisassemblyMeasurement/</code>、愿景</li>
         <li>依赖：步骤 8、12</li>
         <li>行为：样本、标准答案、计数都可由脚本复跑（脚本写完先给用户看再跑）；愿景「我们选的方向」第 1 条有数字，「待确认」划掉这一项</li>
         <li>验收：脚本跑完给出两列数字（篇幅、事实的正确 / 错误 / 缺失）和 Hex-Rays 的结构性错误清单 → 写进愿景；是否进入第 7 阶段交用户定</li>
-        <li>证据：（空）</li>
+        <li>证据：没做（2026-12-07 落地时）。脚本要先给用户看再跑，收尾时没有写，转为后续项；愿景「待确认」里那一项仍然挂着</li>
       </ul>
     </div>
   </details>
@@ -1049,6 +1048,7 @@ print(disassembly.annotatedText(swiftSymbols: .mangled))
 <section id="followups">
   <h2>后续项</h2>
   <ul>
+    <li><strong>第 13 步：注解汇编对比 Hex-Rays 伪代码的测量</strong>（落地时没做）：样本、标准答案与计数照「详细设计」的「测量（步骤 13）」与落地步骤第 13 步；脚本写完先给用户看再跑，结果写进愿景「我们选的方向」第 1 条并划掉「待确认」那一项，是否进入第 7 阶段由用户看结果再定。</li>
     <li><strong>Capstone 丢掉 PAuth_LR 指令的 label 操作数</strong>（第 1 步对拍发现，2026-12-06）：<code>arm64e.x1</code> 切片上的 <code>autiasppc</code> / <code>autibsppc</code> / <code>retaasppc</code> / <code>retabsppc</code> 带一个指向配对 <code>pac…sppc</code> 指令的负偏移，Capstone 一律印成 <code>#0</code>，detail 里的 <code>imm</code> 也是 0（例：<code>0xf3a002bf</code>，otool 印 <code>autibsppc #-0x54</code>）。根因在 capstone fork 的 <code>arch/AArch64/AArch64Disassembler.c</code> 的 <code>DecodePCRelLabel16</code>：LLVM 原版取反后 <code>addOperand(createImm(ImmVal))</code>，移植时连同注释掉的符号化调用一起删了。Finder x1 有 35,177 条、ControlCenter x1 24,450 条、Calculator x1 2,932 条。修好后对拍报告里会冒出「Capstone 印绝对地址、otool 印偏移」的差异，要再加一条规整规则。</li>
     <li><strong><code>symbolicate</code> 的 <code>(imported)</code> 后缀</strong>（步骤 6A 发现）：cache 里按地址认出的数据符号也印成 <code>___stack_chk_guard (imported)</code>，不算错，措辞不太贴切。</li>
     <li><strong>泛型特化函数的显示名分不开</strong>（第 7 步发现）：<code>.simplified</code> 把 Foundation 里几个 specialized 泛型函数都印成 <code>specialized SetAlgebra.init&lt;A&gt;(_:)</code>，看不出特化的是哪个类型。</li>
@@ -1109,6 +1109,8 @@ print(disassembly.annotatedText(swiftSymbols: .mangled))
           <tr><td class="numeric">2026-12-07</td><td>实现完成，待用户看过后收尾</td><td>第 1–11 步、6A 与 C1、C2 都已完成并有证据；第 12 步（发版、钉版本、Tuist 验证）与第 13 步（测量，脚本要先给用户看）待用户授权。第 3 轮的修复（同一函数两种拼写、越界下标抛错、<code>__mh_execute_header</code> 的精确命中、两处注释与模块文档）没有再复审；修完后全量 <code>swift test --skip IntegrationTests</code> 退出码 0（21 个测试包、2,673 条、0 失败）、C1 检查点 100%。文档判断：实现说明与使用指南都已同批写好并登记在头部「配套文档」；新术语三个已登记术语表；演进账本的一节留到落地取号时写（A105）。没有在本地合进常驻检出：上游 MachOKitExtensions 的常驻检出是它的主检出，按项目约定不改动，只合下游会让本地依赖模式编不过</td></tr>
           <tr><td class="numeric">2026-12-07</td><td>转到公司那台；修了 Swift 字符串常量的注释</td><td>工作转到公司那台的会话继续，四个仓库在那边各建了同名功能 worktree。用户用本分支编的 swift-section 看 Foundation 的 <code>JSONDecoder.decode&lt;A&gt;(_:from:)</code>，<code>sub x28, x8, #0x20</code> 被注成另一个字符串的尾巴（<code>"as not valid JSON."</code>）：Swift 把大字符串常量存成「地址减 32」，扫描器从来不给减法算出的地址起字符串名，反汇编的地址跟踪照搬寄存器规则时漏了这一条。MachOKitExtensions 补上（<code>4b548ca</code>、<code>0231054</code>、<code>9c93a57</code>）：减法算出的地址照常带出，落在字符串节里时按没有最近符号的数据读（只按数据读会注成节里的本地符号 <code>doubleStrengths+0x2cd5</code>），落点缓存按「地址 + 能否命名字符串」分开存。回归测试 <code>aSubtractedAddressNamesNoString</code>（汇编样本照 Swift 的方式取字符串，第一个字符串挂本地符号）对着修复前的落点代码失败、修复后通过；Ultra 上本库全量 <code>swift test --skip IntegrationTests</code> 退出码 0；MachOKitExtensions 全量只有 <code>cacheSlotsMatchTheProcessForEveryDataPointerOfJavaScriptCore</code> 失败，它测的 C++ 指针槽模块本分支没有改过，按环境问题记下、没动。本机重编后这个函数只有那两行的注释消失，<code>-[NSOperation start]</code> 的输出前后一字不差。同时把试用中看到的两处局限记进后续项</td></tr>
           <tr><td class="numeric">2026-12-07</td><td>注释式取代混合式；async 分段与访问器那行</td><td>用户看了几个 Swift 函数后改定：<code>bl</code>、<code>b</code> 及其余跳转照 <code>otool</code> 留着地址，目标的名字写进行尾注释，操作数一律不改写（本函数内与无名函数的目标不加注释）。同批修两处：显示名加回 <code>.showAsyncResumePartial</code>，async 函数拆出的各段不再全都印成函数本身的名字（Foundation 的 <code>NSURLSession.data(from:delegate:)</code> 有 6 段）；调用的正是某个类型的元数据访问器时，不再重复 <code>type &lt;类型&gt;</code>。值见证函数按 ABI 固定鉴别码认名字仍是后续项。RuntimeViewer 的 <code>CrossReferenceNaming</code>（11 月就有的基线代码）有同样的 async 分段问题，记进后续项</td></tr>
+          <tr><td class="numeric">2026-12-07</td><td>落地，Implemented</td><td>用户批准收尾时一并发版（第 12 步）。swift-capstone 的对拍测试快进进 <code>next</code>；MachOKitExtensions 合进 <code>main</code> 并发 3.6.0；本库合进 <code>next</code>，MachOKitExtensions 的下限抬到 3.6.0；RuntimeViewer 合进 <code>next</code>，<code>RuntimeViewerCore</code> 的下限、<code>AGENTS.md</code>、<code>Tuist.swift</code> 与六份锁文件跟上。第 13 步的测量没做（脚本要先给用户看），转为后续项。收尾没有新的偏离，此前的偏离都记在上面各行</td></tr>
+          <tr><td class="numeric">2026-12-07</td><td>收尾的两项判断</td><td>配套文档：实现说明（本库 <code>Modules/CrossReferenceAnalysis.md</code> 的反汇编一节、MachOKitExtensions 的 <code>MachODisassembly.md</code>、swift-capstone 的 <code>OtoolAgreement.md</code>）与使用指南（agent skill 的 <code>references/disassembly.md</code>）都已随实现写好、登记在头部；新术语三个（「注解反汇编」「注释式注解」「无名函数上下文」）已登记术语表，收尾没有新增。演进账本记为第 164 节。愿景的第 2 条与第 2 阶段按「替代方案」里的决定写回：swift-capstone 不加符号化接口，名字写进行尾注释</td></tr>
         </tbody>
       </table>
       </div>
