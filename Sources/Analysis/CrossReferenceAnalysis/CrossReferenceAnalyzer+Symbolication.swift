@@ -18,16 +18,28 @@ extension CrossReferenceAnalyzer {
 
     /// What the unslid `address` of the image at `imageIndex` is.
     public func symbolication(of address: UInt64, inImageAt imageIndex: Int?) -> AddressSymbolication {
-        // The language-free structure from the core; what the Objective-C
-        // and Swift layers know — a selector, a class, an instance variable,
-        // a type, a function's name — added here.
         let place = imageSet.place(ofUnslid: address, inImageAt: imageIndex, slotSectionNames: Self.objectiveCSlotSectionNames)
+        return symbolication(of: address, at: place).symbolication
+    }
+
+    /// What the unslid `address`, lying at `place`, is — and the function
+    /// whose body holds it, when one does. The core says where the address
+    /// lies (`CodeImageSet.place(ofUnslid:inImageAt:slotSectionNames:)`,
+    /// asked with ``objectiveCSlotSectionNames``); what the Objective-C and
+    /// Swift layers know — a selector, a class, an instance variable, a
+    /// type, a function's name — is added here.
+    func symbolication(of address: UInt64, at place: AddressPlace) -> (symbolication: AddressSymbolication, function: CodeFunction?) {
         let meaning: AddressSymbolication.Meaning
+        var containingFunction: CodeFunction?
         switch place.content {
         case .function(let index):
             let placeImageIndex = place.imageIndex!
+            // Builds and keeps the table of the image the address lies in,
+            // which need not be the image asked about or disassembled: a
+            // `bl` straight into another cache image keeps that image's.
             let table = functionTable(ofImageAt: placeImageIndex)
             let function = codeFunction(at: index, in: table)
+            containingFunction = function
             meaning = .function(start: function.location, name: function.name.map(Self.spelling(of:)), offset: address - function.location.address)
         case .trampoline(let hops, let target):
             meaning = .stub(hops: hops, target: publicTarget(of: target, lastHop: hops.last ?? address))
@@ -45,17 +57,26 @@ extension CrossReferenceAnalyzer {
         case .string(.constantString(let characters)):
             meaning = .constantString(characters)
         case .data(let nearestSymbol):
-            meaning = nearestSymbol.map { .symbol(name: $0.name, offset: $0.offset) } ?? .data
+            if let nearestSymbol {
+                meaning = .symbol(name: nearestSymbol.name, offset: nearestSymbol.offset)
+            } else if place.sectionName == nil, place.segmentName == AddressSymbolication.sharedCacheObjectiveCStringSegmentName,
+                      let imageIndex = place.imageIndex,
+                      let characters = sharedCacheObjectiveCString(at: address, inImageAt: imageIndex) {
+                meaning = .cString(characters)
+            } else {
+                meaning = .data
+            }
         case .unmapped:
             meaning = .unmapped
         }
-        return AddressSymbolication(
+        let symbolication = AddressSymbolication(
             address: address,
             imagePath: place.imageIndex.map { imagePaths[$0] },
             segmentName: place.segmentName,
             sectionName: place.sectionName,
             meaning: meaning
         )
+        return (symbolication, containingFunction)
     }
 
     /// The Objective-C sections whose words are pointer slots: the core
@@ -110,6 +131,31 @@ extension CrossReferenceAnalyzer {
         return .data
     }
 
+    /// The string starting at the unslid `address` among the Objective-C
+    /// strings a shared cache keeps in libobjc's `__OBJC_RO`: selectors,
+    /// class names, method types, property attributes. The segment also
+    /// holds the tables that find them, so a string is taken only where one
+    /// starts — after a terminator — and only shaped as those are, printable
+    /// and without a space, as the Objective-C layer reads a selector a
+    /// rewritten load builds.
+    private func sharedCacheObjectiveCString(at address: UInt64, inImageAt imageIndex: Int) -> String? {
+        let image = imageSet.images[imageIndex]
+        let runtimeAddress = image.runtimeAddress(ofUnslid: address)
+        let segmentStart = image.reader.segments64.first { $0.segmentName == AddressSymbolication.sharedCacheObjectiveCStringSegmentName }.map { UInt64($0.layout.vmaddr) }
+        if address != segmentStart {
+            guard isMapped(runtimeAddress: runtimeAddress &- 1, length: 1), memory.load(UInt8.self, at: runtimeAddress &- 1) == 0 else { return nil }
+        }
+        guard let characters = cString(atRuntimeAddress: runtimeAddress),
+              !characters.isEmpty, characters.utf8.count <= Self.maximumSelectorLength,
+              characters.utf8.allSatisfy({ $0 > 0x20 && $0 < 0x7F })
+        else { return nil }
+        return characters
+    }
+
+    /// The longest string read as a selector: the Objective-C layer's bound
+    /// for a selector a rewritten load builds.
+    private static let maximumSelectorLength = 1024
+
     private func instanceVariableOffsetMeaning(at address: UInt64, inImageAt imageIndex: Int) -> AddressSymbolication.Meaning {
         let table = functionTable(ofImageAt: imageIndex)
         let slot = address & ~UInt64(3)
@@ -147,6 +193,7 @@ extension CrossReferenceAnalyzer {
                 // `__TEXT` holds more than code: a protocol or method
                 // descriptor, a constant, a string — no function.
                 if function(containing: location) != nil { return .function(location) }
+                if let symbol = imageSet.symbol(atRuntimeAddress: value) { return .importedSymbol(name: symbol.name) }
                 return .unrecognized(address: location.address)
             }
             if let descriptor = SwiftTypeIndex.descriptorLocation(ofValueMetadataAt: value, in: imageSet, typeIndex: swiftTypeIndex(ofImageAt:)) {
@@ -156,6 +203,9 @@ extension CrossReferenceAnalyzer {
                let classObject = objectiveCClassIndex(ofImageAt: imageIndex).classObject(atRuntimeAddress: value) {
                 return .objectiveCClass(name: classObject.name, location: classObject.location)
             }
+            // A data symbol's address, which the cache builder bound the slot
+            // to: named as a standalone file's slot binding by name is.
+            if let symbol = imageSet.symbol(atRuntimeAddress: value) { return .importedSymbol(name: symbol.name) }
             return .unrecognized(address: imageSet.imageIndex(containingDataAddress: value).map { imageSet.images[$0].unslidAddress(ofRuntime: value) } ?? UInt64(value))
         case nil:
             return .unrecognized(address: 0)

@@ -106,7 +106,7 @@ struct ReferencesCommand: AsyncParsableCommand {
         do {
             try await request.run(output: StandardStreamOutput())
         } catch {
-            throw CommandLineErrorTranslation.translated(error)
+            throw CommandLineErrorTranslation.translated(error, functionImageOption: "--function-image")
         }
     }
 }

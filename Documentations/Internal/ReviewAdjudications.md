@@ -1262,3 +1262,30 @@
 - **既往修复**：无。
 - **代码锚点**：`Sources/TestSupport/SwiftSectionFixtureSupport/ABIRecordWalk/FixturePositionSymbolizer.swift`；`Documentations/Glossary.md`「fixture position」。
 - **复审条件**：这类位置让工具链覆盖文件明显变大，或成为快照噪声的主要来源。
+
+---
+
+## A104 — `bl` 之后反汇编作废全部调用者保存的寄存器，扫描器按会话掩码可保留 x0（2026-12-07 function-catalog-and-annotated-disassembly 自审第 2 轮，**不修**）
+
+- **裁决**：不修（2026-12-07），记为提案后续项。
+- **发现**：MachOKitExtensions 的 `OperandAddressTracking` 在 `bl` 之后调 `clobberCallerSavedRegisters` 作废 x0–x18；扫描器 `ReferenceScanner` 按识别会话 `noteCallMade` 返回的掩码保留一部分，本库 `SwiftCodeReferenceRecognizer` 对「返回类参数」的调用（`objc_opt_self` 一类）返回 1，保留 x0。`DisassemblyScanAgreementTests` 的探针会话固定返回 0，测不到这条差异。
+- **复现 / 是否误报**：规则差异属实（读代码）；没有找到真实镜像里「调用之后从 x0 再取地址」的实例，审查者标为推测。
+- **与基线对比**：本分支新引入（`MachODisassembly` 是新模块）。
+- **为什么不修**：受影响的只有「类返回之后又从 x0 经 `add` / 载入算出地址」的指令，它的地址操作数会缺失；这类调用之后 x0 多半作为消息接收者用，名字来自扫描器的引用（`references(madeBy:)`），不靠反汇编的地址操作数。补上要让核心层向语言层要调用后的保留掩码，等于在 `MachODisassembly` 里再接一套识别会话，代价与收益不相称。
+- **既往修复**：无。
+- **代码锚点**：MachOKitExtensions `Sources/Analysis/MachODisassembly/OperandAddressTracking.swift`（`bl` 一支）；本库 `Tests/CrossReferenceAnalysisTests/DisassemblyScanAgreementTests.swift`（探针会话）。
+- **复审条件**：注解汇编里出现成片「调用之后经 x0 的取址没有注释」的反例，或语言层另有需要把保留掩码交给反汇编。
+
+---
+
+## A105 — 本分支没有追加演进账本的一节（2026-12-07 function-catalog-and-annotated-disassembly 自审第 2 轮，**误报**）
+
+- **裁决**：误报（2026-12-07）。
+- **发现**：审查者引用 `AGENTS.md`「ProjectEvolutionLog.md — the chronological ledger; append or update a section every non-trivial batch」，指出功能分支没有改 `Documentations/Internal/ProjectEvolutionLog.md`。
+- **复现 / 是否误报**：分支确实没改账本，但这不违反规则：`Documentations/Evolutions/README.md` 规定「演进账本 ProjectEvolutionLog 的节号同规则落地时取」，账本的一节在功能合进共享分支、取提案编号的那次一起写，由收尾流程（`finish-feature`）负责。审查者自己也注明「如果计划在收尾时补，可以不算违反」。
+- **与基线对比**：不适用。
+- **为什么不修**：现在写就得预留节号，正是编号规则要避免的。
+- **既往修复**：无。
+- **代码锚点**：`Documentations/Evolutions/README.md` 的编号规则段。
+- **复审条件**：功能合进 `next` 时账本仍没有对应的一节。
+

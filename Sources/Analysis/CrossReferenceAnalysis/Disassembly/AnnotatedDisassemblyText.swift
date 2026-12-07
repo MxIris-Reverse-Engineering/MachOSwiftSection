@@ -1,0 +1,462 @@
+import Foundation
+@_spi(Internals) import MachOCodeReferences
+@_spi(Internals) import ObjCCodeReferences
+
+/// How ``FunctionDisassembly/annotatedText(swiftSymbols:context:)`` spells a Swift
+/// name.
+public enum SwiftSymbolSpelling: Sendable, Hashable {
+    /// `Calculator.Engine.reset()`: demangled with `DemangleOptions.simplified`
+    /// plus module names — but not the standard library's, so `Int`, not
+    /// `Swift.Int`. Argument types are left out; an async function's
+    /// partial functions say which they are.
+    case demangled
+    /// `$s10Calculator6EngineC5resetyyF`, as the symbol table spells it.
+    case mangled
+}
+
+extension FunctionDisassembly {
+    /// The function as text an agent or a person reads: a header naming the
+    /// function, its image, start and size, then one line per instruction.
+    ///
+    /// Capstone's operand text is printed as it is, every address in it
+    /// included; names go into a comment at the end of the line. A branch's
+    /// or a call's target is named first: the function it lands in
+    /// (`name+0x10` past its first instruction), or where a stub's chain
+    /// ends. A target in this function, or in a function nothing names, has
+    /// nothing to add to its address. Every other address an instruction
+    /// makes — a class, a slot, a selector, a string, a variable — is
+    /// explained in the comment too, and so is what the cross-reference scan
+    /// recorded there, which knows the language: a message send names its
+    /// method.
+    ///
+    /// The header of a function nothing names says so; given `context` —
+    /// what ``CrossReferenceAnalyzer/unnamedFunctionContexts(inImageAt:)``
+    /// found for it — it also says who calls it and where its address is
+    /// taken, as ``UnnamedFunctionContext/summary(swiftSymbols:)`` spells it.
+    /// Finding that takes a scan of the whole image, so the disassembly does
+    /// not carry it.
+    ///
+    /// Demangling runs on the calling thread.
+    public func annotatedText(swiftSymbols spelling: SwiftSymbolSpelling = .demangled, context: UnnamedFunctionContext? = nil) -> String {
+        let renderer = AnnotatedDisassemblyRenderer(disassembly: self, spelling: spelling, context: context)
+        return renderer.text()
+    }
+}
+
+/// Renders one ``FunctionDisassembly`` as annotated text, remembering the
+/// names it demangled.
+private final class AnnotatedDisassemblyRenderer {
+    /// Where a line's comment starts, counted from its mnemonic.
+    private static let commentColumn = 32
+    /// Where a line's operands start, counted from its mnemonic.
+    private static let operandColumn = 6
+    /// How many characters of a string a comment quotes before cutting it.
+    private static let maximumQuotedCharacterCount = 80
+
+    private let disassembly: FunctionDisassembly
+    private let spelling: SwiftSymbolSpelling
+    private let context: UnnamedFunctionContext?
+    private let speller: DisplayNameSpeller
+
+    init(disassembly: FunctionDisassembly, spelling: SwiftSymbolSpelling, context: UnnamedFunctionContext?) {
+        self.disassembly = disassembly
+        self.spelling = spelling
+        self.context = context
+        self.speller = DisplayNameSpeller(spelling: spelling)
+    }
+
+    func text() -> String {
+        var text = headerLine() + "\n"
+        for instruction in disassembly.instructions {
+            text += line(for: instruction) + "\n"
+        }
+        return text
+    }
+
+    // MARK: - Lines
+
+    private func headerLine() -> String {
+        let function = disassembly.function
+        let imageName = (disassembly.imagePath as NSString).lastPathComponent
+        let start = Self.hexadecimal(function.location.address)
+        let size = "\(function.size) bytes"
+        guard let name = function.name else {
+            let summary = context.map { "; " + $0.summary(spelledBy: speller) } ?? ""
+            return "\(start)  \(imageName)  \(size)  (no name\(summary))"
+        }
+        let source = switch name {
+        case .symbol: "symbol"
+        case .objectiveCMethod: "ObjC method table"
+        case .swiftMetadata: "Swift metadata"
+        }
+        return "\(displayName(of: name))  \(imageName)  \(start)  \(size)  (\(source))"
+    }
+
+    private func line(for instruction: DisassembledInstruction) -> String {
+        let operandText = instruction.operandText
+        var comments: [String] = []
+        // Whether the line already says where the branch or call goes — its
+        // address in the operand text, its name in a comment — so that a
+        // reference saying the same is left out.
+        var namesTarget = false
+
+        if let operandAddress = instruction.operandAddress, operandAddress.role.goesToTarget {
+            switch targetNaming(for: operandAddress) {
+            case .shownByAddress:
+                namesTarget = true
+            case .named(let name):
+                comments.append(name)
+                namesTarget = true
+            case .unexplained:
+                break
+            }
+        }
+
+        let referenceComments = instruction.references.compactMap { comment(for: $0, on: instruction, namesTarget: namesTarget) }
+        comments += referenceComments
+        if referenceComments.isEmpty, !namesTarget, let operandAddress = instruction.operandAddress,
+           let comment = symbolicationComment(for: operandAddress) {
+            comments.append(comment)
+        }
+
+        var instructionText = instruction.mnemonic
+        if !operandText.isEmpty {
+            instructionText = instructionText.padding(toLength: max(Self.operandColumn, instructionText.count + 1), withPad: " ", startingAt: 0) + operandText
+        }
+        var uniqueComments: [String] = []
+        for comment in comments where !uniqueComments.contains(comment) {
+            uniqueComments.append(comment)
+        }
+        if !uniqueComments.isEmpty {
+            instructionText = instructionText.padding(toLength: max(Self.commentColumn, instructionText.count + 1), withPad: " ", startingAt: 0)
+                + "; " + uniqueComments.joined(separator: "; ")
+        }
+        return Self.hexadecimal(instruction.address) + "  " + instructionText
+    }
+
+    // MARK: - Targets
+
+    /// What a branch's or a call's line says of its target, besides the
+    /// address the operand text prints.
+    private enum TargetNaming {
+        /// The address is all there is to say: a target in this function, or
+        /// in a function nothing names — an address `functions` and
+        /// `refs --function` take.
+        case shownByAddress
+        /// The name the comment gives the target.
+        case named(String)
+        /// Nothing names it: a target no image maps, a trampoline nobody
+        /// recognized. What the address is goes into the comment, as for any
+        /// other address.
+        case unexplained
+    }
+
+    /// The comment naming a branch's or a call's target: the function it
+    /// lands in (`name+0x10` past its first instruction), or where a stub's
+    /// chain ends.
+    private func targetNaming(for operandAddress: OperandAddress) -> TargetNaming {
+        // A model built by hand may name a function starting past the
+        // target: the target is in no function then.
+        if let target = operandAddress.function, operandAddress.address >= target.location.address {
+            guard target.location != disassembly.function.location, let name = target.name else { return .shownByAddress }
+            return .named(displayName(of: name) + Self.offsetSuffix(operandAddress.address - target.location.address))
+        }
+        switch operandAddress.symbolication.meaning {
+        case .function(_, let name, let offset):
+            return name.map { .named(displaySymbolName($0) + Self.offsetSuffix(offset)) } ?? .shownByAddress
+        case .stub(_, .function(let location)):
+            // A stub's address is in the operand text; where it leads is not,
+            // named or not.
+            return .named(functionName(at: location))
+        case .stub(_, .importedSymbol(let name)):
+            return .named(displaySymbolName(name))
+        case .stub(_, .messageSend(let selector, _)):
+            // A selector stub, named as the linker names it.
+            return .named("_objc_msgSend$" + selector)
+        case .symbol(let name, let offset):
+            return .named(displaySymbolName(name) + Self.offsetSuffix(offset))
+        default:
+            return .unexplained
+        }
+    }
+
+    /// The name of the function holding `location`, with the offset into
+    /// it; the address when nothing names it.
+    private func functionName(at location: CodeLocation) -> String {
+        guard let function = disassembly.referencedFunctions[location], let name = function.name, location.address >= function.location.address else {
+            return Self.hexadecimal(location.address)
+        }
+        return displayName(of: name) + Self.offsetSuffix(location.address - function.location.address)
+    }
+
+    // MARK: - Comments
+
+    /// A reference's comment; `nil` for one that adds nothing — a call the
+    /// operand text already names, a target nothing recognized.
+    private func comment(for reference: CodeReference, on instruction: DisassembledInstruction, namesTarget: Bool) -> String? {
+        switch reference.target {
+        case .function(let location):
+            return comment(forReferenceNamed: functionName(at: location), reference: reference, namesTarget: namesTarget)
+        case .importedSymbol(let name):
+            return comment(forReferenceNamed: displaySymbolName(name), reference: reference, namesTarget: namesTarget)
+        case .messageSend(let selector, let receiver):
+            switch receiver {
+            case .classLiteral(let className):
+                return "+[\(className) \(selector)]"
+            case .methodReceiver:
+                if let method = sendingMethod() {
+                    return "\(method.isClassMethod ? "+" : "-")[\(method.className) \(selector)]"
+                }
+                return "-[? \(selector)]"
+            case .unknown:
+                return "-[? \(selector)]"
+            }
+        case .superMessageSend(let selector, let className):
+            let sign = sendingMethod()?.isClassMethod == true ? "+" : "-"
+            return "\(sign)[super \(selector)]" + (className.map { " above \($0)" } ?? "")
+        case .indirect(let evidence):
+            return Self.comment(for: evidence)
+        case .unrecognized:
+            return nil
+        default:
+            if namesTarget, callsMetadataAccessor(ofTheOneTypeOf: reference.target, on: instruction) { return nil }
+            return comment(for: reference.target, slotKind: slotKind(of: instruction.operandAddress))
+        }
+    }
+
+    /// Whether the instruction calls the metadata accessor of the one Swift
+    /// type `target` names — `$s<type>Ma`, which the line already names as
+    /// `type metadata accessor for <type>`. A reference naming more than
+    /// that type still adds something, as does one at a call to the runtime
+    /// (`swift_getTypeByMangledNameInContext`).
+    private func callsMetadataAccessor(ofTheOneTypeOf target: CodeReferenceTarget, on instruction: DisassembledInstruction) -> Bool {
+        guard let keys = disassembly.referencedSwiftTypeKeys[target], keys.count == 1,
+              let operandAddress = instruction.operandAddress,
+              let calleeSymbol = calleeSymbol(of: operandAddress)
+        else { return false }
+        let accessorSymbol = "$s" + keys[0] + "Ma"
+        return calleeSymbol == accessorSymbol || calleeSymbol == "_" + accessorSymbol
+    }
+
+    /// The symbol a call lands on, as the binary spells it: the function
+    /// starting at the target, or where a stub's chain ends.
+    private func calleeSymbol(of operandAddress: OperandAddress) -> String? {
+        func symbol(of name: CodeFunction.Name?) -> String? {
+            switch name {
+            case .symbol(let symbol)?: symbol
+            case .swiftMetadata(let mangledName)?: mangledName
+            default: nil
+            }
+        }
+        if let target = operandAddress.function {
+            return operandAddress.address == target.location.address ? symbol(of: target.name) : nil
+        }
+        switch operandAddress.symbolication.meaning {
+        case .function(_, let name, let offset) where offset == 0:
+            return name
+        case .stub(_, .function(let location)):
+            guard let function = disassembly.referencedFunctions[location], function.location == location else { return nil }
+            return symbol(of: function.name)
+        case .stub(_, .importedSymbol(let name)):
+            return name
+        case .symbol(let name, let offset) where offset == 0:
+            return name
+        default:
+            return nil
+        }
+    }
+
+    /// A reference to a function or an imported symbol: nothing for a call
+    /// the operand text names, the name for one it does not — a call
+    /// through a register — and the name of what is held for a slot read,
+    /// `&` and the name for an address taken.
+    private func comment(forReferenceNamed name: String, reference: CodeReference, namesTarget: Bool) -> String? {
+        switch reference.kind {
+        case .call, .tailCall:
+            return namesTarget ? nil : name
+        case .reference:
+            return reference.route == .pointerSlot ? "slot -> " + name : "&" + name
+        }
+    }
+
+    /// The comment for what a target is, where the target itself says it:
+    /// a selector, a class, an instance variable, a Swift type, a string.
+    /// `slotKind` is the kind of slot the instruction read it from, if any.
+    private func comment(for target: CodeReferenceTarget, slotKind: AddressSymbolication.PointerSlotKind?) -> String? {
+        switch target {
+        case .function(let location):
+            return functionName(at: location)
+        case .importedSymbol(let name):
+            return displaySymbolName(name)
+        case .messageSend(let selector, _):
+            return "-[? \(selector)]"
+        case .superMessageSend(let selector, let className):
+            return "-[super \(selector)]" + (className.map { " above \($0)" } ?? "")
+        case .selector(let selector):
+            return "selector " + Self.quoted(selector)
+        case .objectiveCClass(let name, _):
+            return "class \(name)" + (slotKind == .globalOffsetTable ? " (GOT slot)" : "")
+        case .objectiveCInstanceVariable(let className, let name):
+            return "ivar \(className).\(name)"
+        case .swiftType, .swiftTypeName:
+            return "type " + swiftTypeNames(of: target)
+        case .cString(let characters):
+            return Self.quoted(characters)
+        case .constantString(let characters):
+            return "@" + Self.quoted(characters)
+        case .indirect(let evidence):
+            return Self.comment(for: evidence)
+        case .unrecognized:
+            return nil
+        }
+    }
+
+    /// The comment an operand address earns from its symbolication alone,
+    /// when no reference explained it.
+    private func symbolicationComment(for operandAddress: OperandAddress) -> String? {
+        let comment: String?
+        switch operandAddress.symbolication.meaning {
+        case .function(let start, let name, let offset):
+            let functionName = operandAddress.function?.name.map { displayName(of: $0) + Self.offsetSuffix(offset) }
+                ?? name.map { displaySymbolName($0) + Self.offsetSuffix(offset) }
+                ?? Self.hexadecimal(start.address + offset)
+            comment = operandAddress.role == .materialized ? "&" + functionName : functionName
+        case .stub(_, let target):
+            comment = self.comment(for: target, slotKind: nil).map { "stub -> " + $0 }
+        case .pointerSlot(let kind, let target):
+            switch target {
+            case .function, .importedSymbol:
+                comment = self.comment(for: target, slotKind: kind).map { "slot -> " + $0 }
+            case .cString(let name) where kind == .protocolReference:
+                comment = "protocol " + name
+            case .unrecognized(let address):
+                comment = "slot -> " + Self.hexadecimal(address)
+            default:
+                comment = self.comment(for: target, slotKind: kind)
+            }
+        case .cString(let characters):
+            comment = operandAddress.symbolication.liesAmongSelectorStrings ? "selector " + Self.quoted(characters) : Self.quoted(characters)
+        case .constantString(let characters):
+            comment = "@" + Self.quoted(characters)
+        case .symbol(let name, let offset):
+            comment = displaySymbolName(name) + Self.offsetSuffix(offset)
+        case .data:
+            comment = nil
+        case .unmapped:
+            comment = "unmapped"
+        }
+        guard operandAddress.role == .store else { return comment }
+        return "store " + (comment ?? Self.hexadecimal(operandAddress.address))
+    }
+
+    private func slotKind(of operandAddress: OperandAddress?) -> AddressSymbolication.PointerSlotKind? {
+        if case .pointerSlot(let kind, _)? = operandAddress?.symbolication.meaning { kind } else { nil }
+    }
+
+    private static func comment(for evidence: IndirectCallEvidence) -> String {
+        var facts: [String] = []
+        if let tableOffset = evidence.tableOffset {
+            facts.append("offset " + (tableOffset < 0 ? "-" + hexadecimal(tableOffset.magnitude) : hexadecimal(UInt64(tableOffset))))
+        }
+        if let constant = evidence.pointerAuthenticationConstant {
+            facts.append("discriminator " + hexadecimal(UInt64(constant)))
+        }
+        if evidence.isAddressBlended {
+            facts.append("address-blended")
+        }
+        return facts.isEmpty ? "indirect" : "indirect: " + facts.joined(separator: ", ")
+    }
+
+    /// The Objective-C method this function is — by its method-list name or
+    /// its symbol — for naming what a send to its own receiver reaches.
+    private func sendingMethod() -> (className: String, isClassMethod: Bool)? {
+        switch disassembly.function.name {
+        case .objectiveCMethod(let className, _, let isClassMethod)?:
+            return (className, isClassMethod)
+        case .symbol(let symbol)?:
+            guard let sign = symbol.first, sign == "-" || sign == "+",
+                  symbol.dropFirst().first == "[",
+                  let classEnd = symbol.firstIndex(where: { $0 == " " || $0 == "(" })
+            else { return nil }
+            let className = symbol[symbol.index(symbol.startIndex, offsetBy: 2)..<classEnd]
+            return className.isEmpty ? nil : (String(className), sign == "+")
+        default:
+            return nil
+        }
+    }
+
+    // MARK: - Names
+
+    private func displayName(of name: CodeFunction.Name) -> String {
+        speller.displayName(of: name)
+    }
+
+    private func displaySymbolName(_ symbol: String) -> String {
+        speller.displayName(ofSymbol: symbol)
+    }
+
+    /// The types a Swift type target names, demangled or as their nominal
+    /// manglings; where the target is when they are not known.
+    private func swiftTypeNames(of target: CodeReferenceTarget) -> String {
+        if let keys = disassembly.referencedSwiftTypeKeys[target] {
+            return keys.map { key in
+                guard spelling == .demangled else { return key }
+                let displayName = displaySymbolName("$s" + key + "D")
+                return displayName == "$s" + key + "D" ? key : displayName
+            }.joined(separator: ", ")
+        }
+        switch target {
+        case .swiftType(let descriptor):
+            return "at " + Self.hexadecimal(descriptor.address)
+        case .swiftTypeName(.mangledName(let location, _)):
+            return "name at " + Self.hexadecimal(location.address)
+        case .swiftTypeName(.accessorSymbol(let symbol)):
+            return displaySymbolName(symbol)
+        default:
+            return "?"
+        }
+    }
+
+    // MARK: - Spelling
+
+    private static func hexadecimal(_ value: UInt64) -> String {
+        "0x" + String(value, radix: 16)
+    }
+
+    private static func offsetSuffix(_ offset: UInt64) -> String {
+        offset == 0 ? "" : "+" + hexadecimal(offset)
+    }
+
+    /// `characters` in double quotes, the quotes, backslashes and control
+    /// characters in them escaped, cut after the first
+    /// ``maximumQuotedCharacterCount`` characters with `…`.
+    private static func quoted(_ characters: String) -> String {
+        let isCut = characters.count > maximumQuotedCharacterCount
+        var quoted = "\""
+        for character in characters.prefix(maximumQuotedCharacterCount).unicodeScalars {
+            switch character {
+            case "\"": quoted += "\\\""
+            case "\\": quoted += "\\\\"
+            case "\n": quoted += "\\n"
+            case "\r": quoted += "\\r"
+            case "\t": quoted += "\\t"
+            case _ where character.properties.generalCategory == .control:
+                quoted += "\\u{" + String(character.value, radix: 16) + "}"
+            default:
+                quoted.unicodeScalars.append(character)
+            }
+        }
+        return quoted + (isCut ? "…" : "") + "\""
+    }
+}
+
+extension OperandAddress.Role {
+    /// Whether the instruction goes to the address — a branch or a call —
+    /// rather than reading, writing or building it.
+    fileprivate var goesToTarget: Bool {
+        switch self {
+        case .branchTarget, .callTarget: true
+        case .materialized, .load, .store, .literalLoad: false
+        }
+    }
+}

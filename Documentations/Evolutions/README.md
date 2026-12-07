@@ -130,4 +130,4 @@
 | [0115](0115-swift-declaration-type-naming.md) | SwiftDeclaration 的类型名按角色统一后缀（2026-11-06 落地，2026-12-01 补记编号） | Implemented |
 | [0116](0116-witness-implementation-references.md) | dump 沿 witness 找到实现，列出它引用的函数与类型（所属愿景：[不依赖 IDA 的逆向](../Visions/ReverseEngineeringWithoutIDA.md)） | Implemented |
 | [0117](0117-fixture-walk-snapshots.md) | fixture 测试改为遍历快照与测试时现编，fixture 改名 SwiftFixture，基准换 Xcode 27.2 | Implemented |
-| draft | [函数清单与带注解的反汇编](draft-function-catalog-and-annotated-disassembly.md)（所属愿景：[不依赖 IDA 的逆向](../Visions/ReverseEngineeringWithoutIDA.md)，第 2 阶段） | Accepted |
+| draft | [函数清单与带注解的反汇编](draft-function-catalog-and-annotated-disassembly.md)（所属愿景：[不依赖 IDA 的逆向](../Visions/ReverseEngineeringWithoutIDA.md)，第 2 阶段） | In Progress |

@@ -151,6 +151,8 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 }
 
 /* ===== Page-specific styles (only for elements the shared style lacks, e.g. UI mockups) ===== */
+/* The long "配套文档" value must not squeeze its label into a vertical column. */
+.meta dt { white-space: nowrap; -webkit-flex-shrink: 0; flex-shrink: 0; }
 </style>
 </head>
 <body>
@@ -163,11 +165,14 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <p class="eyebrow"><span class="crumb">MachOSwiftSection</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
   <h1><span class="proposal-number">Draft</span> 函数清单与带注解的反汇编</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-accepted">Accepted</span></dd></div>
-    <div><dt>最后更新</dt><dd>2026-12-06</dd></div>
+    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
+    <div><dt>最后更新</dt><dd>2026-12-07</dd></div>
+    <div><dt>创建日期</dt><dd>2026-12-06</dd></div>
     <div><dt>项目类型</dt><dd>库（源码分发）</dd></div>
     <div><dt>所属愿景</dt><dd><a href="../Visions/ReverseEngineeringWithoutIDA.md">不依赖 IDA 的逆向</a>（第 2 阶段）</dd></div>
+    <div><dt>实现分支</dt><dd><code>feature/function-catalog-and-annotated-disassembly</code></dd></div>
     <div><dt>原文</dt><dd><code>draft-function-catalog-and-annotated-disassembly.md</code></dd></div>
+    <div><dt>配套文档</dt><dd>实现说明——本库 <a href="../Internal/Modules/CrossReferenceAnalysis.md">Modules/CrossReferenceAnalysis.md</a>（反汇编与无名函数上下文一节）、MachOKitExtensions 的 <code>Documentations/Internal/MachODisassembly.md</code>、swift-capstone 的 <code>Documentations/Internal/OtoolAgreement.md</code>；使用指南——agent 插件的 <code>AgentPlugins/swift-section/skills/swift-section-cli/references/disassembly.md</code></dd></div>
   </dl>
 </header>
 
@@ -175,6 +180,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <ol>
     <li><a href="#summary">摘要</a></li>
     <li><a href="#decide">已定的事</a></li>
+    <li><a href="#progress">进度</a></li>
     <li><a href="#architecture">架构图</a></li>
     <li><a href="#map">改动地图</a></li>
     <li><a href="#proposal">方案与非目标</a></li>
@@ -183,6 +189,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <li><a href="#alternatives">替代方案</a></li>
     <li><a href="#impact">影响</a></li>
     <li><a href="#steps">落地步骤</a></li>
+    <li><a href="#followups">后续项</a></li>
     <li><a href="#log">决策日志</a></li>
   </ol>
 </nav>
@@ -191,25 +198,43 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 
 <section id="summary">
   <h2>摘要</h2>
-  <p>给 arm64 / arm64e 的 Mach-O 加两类查询：<strong>函数清单</strong>和<strong>带注解的反汇编</strong>。函数清单列出一个镜像的每个函数：起点、大小、名字，以及名字从哪来（符号表、导出表、ObjC 方法表、Swift 元数据）；没有名字的函数，注明它唯一的调用者是谁、哪些函数取了它的地址。带注解的反汇编用 swift-capstone 解码一个函数，名字按<strong>混合式</strong>摆放：跳转和调用的目标直接换成名字，本函数内的跳转换成相对函数起点的偏移；类、槽、selector、字符串、数据这些地址写在行尾注释里。</p>
+  <p>给 arm64 / arm64e 的 Mach-O 加两类查询：<strong>函数清单</strong>和<strong>带注解的反汇编</strong>。函数清单列出一个镜像的每个函数：起点、大小、名字，以及名字从哪来（符号表、导出表、ObjC 方法表、Swift 元数据）；没有名字的函数，注明它唯一的调用者是谁、哪些函数取了它的地址。带注解的反汇编用 swift-capstone 解码一个函数，名字按<strong>注释式</strong>摆放（2026-12-07 从混合式改定）：操作数照 Capstone 原样印，跳转和调用的目标也留着地址；到达的函数名，以及类、槽、selector、字符串、数据这些地址，都写在行尾注释里。</p>
   <p>两类查询都能用在独立文件、dyld shared cache 文件（包括归档的旧版本）和进程内镜像上，入口是 <code>swift-section functions</code> / <code>swift-section disassemble</code>、SwiftSectionKit 的两个请求，以及 RuntimeViewer 的 CLI 与 MCP 各两个工具。不认识任何语言的那部分——解码、地址操作数的计算、地址落在哪——放进 MachOKitExtensions 的新模块 <code>MachODisassembly</code>，MachOKitExtensions 因此新依赖 swift-capstone；Swift 与 ObjC 的名字由本库的 <code>CrossReferenceAnalysis</code> 补上。swift-capstone 加一套与 <code>otool -tV</code> 整镜像对拍的测试。最后一步拿几十个函数比较注解汇编和 Hex-Rays 伪代码，结果写进愿景，作为第 7 阶段（改 skill 的默认流程）的依据。</p>
 </section>
 
 <section id="decide">
   <h2>已定的事</h2>
+  <p>提案里没有待定的问题。下面是决策日志里已经定下的主要几条。</p>
   <div class="callout">
     <p class="callout-title">用户定的（2026-12-06）</p>
     <ol>
-      <li>名字用混合式：跳转与调用的目标换成名字或函数内偏移，其余地址写行尾注释。</li>
-      <li>RuntimeViewer 的 CLI 与 MCP 接入并入本提案。</li>
+      <li>名字用混合式：跳转与调用的目标换成名字或函数内偏移，其余地址写行尾注释。全注释式篇幅最大，全替换式要自己重写内存操作数、脱离 Capstone 原文。</li>
+      <li>RuntimeViewer 的 CLI 与 MCP 接入并入本提案，与第 1 阶段一样一次接上。</li>
+      <li>2026-12-07 改定：名字改用注释式——操作数一律不改写，跳转与调用的目标也留着地址，名字写进行尾注释。</li>
     </ol>
   </div>
   <div class="callout callout-note">
-    <p class="callout-title">调研后自行定的（可推翻）</p>
+    <p class="callout-title">调研与实现中自行定的（主要几条）</p>
     <ul>
       <li>不读 unwind info、不标 <code>.cold</code> 与 block，改为报「唯一调用者」与「取地址者」——依据三个小实验。</li>
       <li>swift-capstone 不加符号化接口：C 层没有回调，混合式只需在 Swift 层换掉分支操作数末尾的立即数。与愿景第 2 条原文不同，落地时写回愿景。</li>
       <li>反汇编层照愿景第 6 条放进 MachOKitExtensions，代价是它新依赖 swift-capstone。</li>
+      <li><code>OperandAddress.Role</code> 加 <code>.store</code>：读注解汇编要能看出函数写了哪个全局变量。</li>
+      <li>Swift 显示名带模块名（<code>Calculator.Engine.reset()</code>），标准库省掉 <code>Swift.</code>。</li>
+      <li>插入步骤 6A：修 cache 里 selector 字符串与数据槽的符号化，否则注释会直接误导读者。</li>
+      <li>Capstone 丢 PAuth_LR label 操作数的问题不在本提案修，登记为后续项。</li>
+    </ul>
+  </div>
+</section>
+
+<section id="progress">
+  <h2>进度</h2>
+  <div class="callout callout-warning">
+    <p class="callout-title">步骤 1–11 与检查点 C1、C2 已完成；步骤 12、13 还没有证据</p>
+    <ul>
+      <li>第 12 步：按顺序发版与钉版本（MachOKitExtensions 取 3.5.0 之后的下一个 minor），以及从第 9 步挪来的 <code>TuistScript.sh build</code>。</li>
+      <li>第 13 步：注解汇编对比 Hex-Rays 伪代码的测量，脚本写完先给用户看再跑；是否进入第 7 阶段由用户看结果再定。</li>
+      <li>步骤 10、11 留了两处要你看：起本分支构建的 RuntimeViewer App，分别经 CLI 与 MCP 反汇编 Foundation 的 <code>-[NSOperation start]</code>，确认 App 当 host 时输出也一样。</li>
     </ul>
   </div>
 </section>
@@ -261,7 +286,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <path class="arrow" d="M 875 358 L 875 342 L 480 342 L 480 355"/>
   </svg>
   </div>
-  <p class="figure-caption">箭头从使用方指向依赖。新增的依赖：<code>MachODisassembly</code> → <code>MachOCodeReferences</code> 与 Capstone；<code>CrossReferenceAnalysis</code> → <code>MachODisassembly</code>。<code>CrossReferenceAnalysis</code> 原有的对 <code>MachOCodeReferences</code>、<code>ObjCCodeReferences</code> 的依赖不变，图里略去。</p>
+  <p class="figure-caption">与提案「架构图」一节的模块图一致。箭头从使用方指向依赖。新增的依赖：<code>MachODisassembly</code> → <code>MachOCodeReferences</code> 与 Capstone；<code>CrossReferenceAnalysis</code> → <code>MachODisassembly</code>。<code>CrossReferenceAnalysis</code> 原有的对 <code>MachOCodeReferences</code>、<code>ObjCCodeReferences</code> 的依赖不变，图里略去。</p>
 
   <h3>一次 <code>disassemble</code> 的调用链</h3>
 <pre><code>swift-section disassemble --name '-[NSCache init]' --dyld-shared-cache &lt;cache&gt; --in-image Foundation
@@ -285,7 +310,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 └─ FunctionsRequest.run(output:)
    ├─ analyzer.functions(inImageAt:)                 -&gt; [CodeFunction] (names from 4 sources)
    ├─ analyzer.unnamedFunctionContexts(inImageAt:)   (only when an unnamed function is printed)
-   │    └─ referenceTable(ofImageAt:) -&gt; .function(location) keys -&gt; callers, address takers
+   │    └─ scan with a temporary function table, keeping .function(location) keys of unnamed functions -&gt; callers, address takers
    └─ rows: address, size, name source, name or context</code></pre>
 </section>
 
@@ -302,25 +327,26 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
       <tr><td><code>capstone</code>（MxIris fork）<code>arch/AArch64/*</code></td><td><span class="tag tag-changed">修改（视对拍结果）</span></td><td>只修影响地址操作数的解码错误，每处带上游风格的 MC 测试</td><td>地址操作数错了，注解就全错</td><td class="numeric">1</td></tr>
       <tr><td><code>MachOKitExtensions:Package.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>新增依赖 swift-capstone（本地兄弟目录 / 远端 <code>from: "7.0.0"</code>，只开 <code>AARCH64</code> trait）；新增 product 与 target <code>MachODisassembly</code>、测试 target <code>MachODisassemblyTests</code></td><td>愿景第 6 条：不依赖 Swift 元数据的新代码直接进 MachOKitExtensions</td><td class="numeric">2</td></tr>
       <tr><td><code>MachOKitExtensions:Sources/Analysis/MachODisassembly/FunctionDisassembler.swift</code> · <code>FunctionDisassembler</code></td><td><span class="tag tag-added">新增</span></td><td><code>@_spi(Internals) public struct</code>：从 <code>ImageFunctionTable.instructionPointer(at:count:)</code> 取字，用 <code>Disassembler&lt;AArch64&gt;(mode: .appleProprietary, skipData: true)</code> 解码；data-in-code 与解不出的字印成 <code>.long</code></td><td>解码只此一处</td><td class="numeric">2</td></tr>
-      <tr><td><code>MachOKitExtensions:Sources/Analysis/MachODisassembly/DecodedInstruction.swift</code> · <code>DecodedInstruction</code>、<code>OperandAddress</code></td><td><span class="tag tag-added">新增</span></td><td>一条指令：地址、原始字、助记符、操作数原文、是否数据；<code>OperandAddress</code>：地址、角色（<code>.branchTarget</code> / <code>.callTarget</code> / <code>.materialized</code> / <code>.load</code> / <code>.literalLoad</code>）、<code>AddressPlace</code></td><td>与语言无关的结果值</td><td class="numeric">2、3</td></tr>
+      <tr><td><code>MachOKitExtensions:Sources/Analysis/MachODisassembly/DecodedInstruction.swift</code> · <code>DecodedInstruction</code>、<code>OperandAddress</code></td><td><span class="tag tag-added">新增</span></td><td>一条指令：地址、原始字、助记符、操作数原文、是否数据；<code>OperandAddress</code>：地址、角色（<code>.branchTarget</code> / <code>.callTarget</code> / <code>.materialized</code> / <code>.load</code> / <code>.store</code> / <code>.literalLoad</code>）、<code>AddressPlace</code></td><td>与语言无关的结果值</td><td class="numeric">2、3</td></tr>
       <tr><td><code>MachOKitExtensions:Sources/Analysis/MachODisassembly/OperandAddressTracking.swift</code> · <code>OperandAddressTracking</code></td><td><span class="tag tag-added">新增</span></td><td>用 <code>RegisterFile</code> 按扫描器的同一套规则走一遍：<code>adrp</code> 记页，<code>add</code> / <code>ldr</code> / <code>ldrsw</code> / <code>ldp</code> 补全地址，字面量 <code>ldr</code>、<code>adr</code>、分支目标直接取；调用后作废调用者保存的寄存器</td><td><code>adrp</code> + <code>add</code> 的配对要寄存器追踪；与扫描器同规则，两边结果才对得上</td><td class="numeric">3</td></tr>
       <tr><td><code>MachOKitExtensions:Sources/Analysis/MachOCodeReferences/Scanning/RegisterFile.swift</code></td><td><span class="tag tag-changed">可能修改</span></td><td>追踪需要、但目前不是 <code>@_spi(Internals)</code> 的成员改成 SPI</td><td>跨模块使用</td><td class="numeric">3</td></tr>
-      <tr><td><code>MachOKitExtensions:Tests/MachODisassemblyTests/*</code></td><td><span class="tag tag-added">新增</span></td><td>编译期 fixture（C，带与不带符号）上的解码与地址操作数测试；本机 cache 门控的用例</td><td>每步的验收</td><td class="numeric">2、3</td></tr>
+      <tr><td><code>MachOKitExtensions:Tests/MachODisassemblyTests/*</code></td><td><span class="tag tag-added">新增</span></td><td>编译期 fixture（C 与汇编，都带符号；剥符号的情形由本库 <code>UnnamedFunctionContextTests</code> 覆盖）上的解码与地址操作数测试；本机 cache 门控的用例</td><td>每步的验收</td><td class="numeric">2、3</td></tr>
       <tr><td><code>MachOKitExtensions:Tests/…/SourceScanTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>把 <code>MachODisassembly</code> 加进「不拼语言名字」的扫描</td><td>守住分层</td><td class="numeric">2</td></tr>
       <tr><td><code>MachOKitExtensions:Documentations/Internal/MachODisassembly.md</code>、<code>Documentations/README.md</code></td><td><span class="tag tag-added">新增</span> / <span class="tag tag-changed">修改</span></td><td>模块的实现说明与索引</td><td>文档与代码同批</td><td class="numeric">9</td></tr>
       <tr><td><code>Package.swift</code></td><td><span class="tag tag-changed">修改</span></td><td><code>CrossReferenceAnalysis</code> 依赖 <code>MachODisassembly</code>；发版时抬 MachOKitExtensions 的下限</td><td>门面要用它</td><td class="numeric">4、12</td></tr>
       <tr><td><code>Sources/Analysis/CrossReferenceAnalysis/Disassembly/FunctionDisassembly.swift</code> · <code>FunctionDisassembly</code>、<code>DisassembledInstruction</code>、<code>OperandAddress</code></td><td><span class="tag tag-added">新增</span></td><td>公开的结果模型：一条指令带操作数原文、地址操作数及其 <code>AddressSymbolication</code>、本条指令上的 <code>CodeReference</code></td><td>门面的公开面</td><td class="numeric">4</td></tr>
       <tr><td><code>Sources/Analysis/CrossReferenceAnalysis/CrossReferenceAnalyzer+Disassembly.swift</code> · <code>disassembly(of:)</code></td><td><span class="tag tag-added">新增</span></td><td>调 <code>FunctionDisassembler</code>，贴引用，起名</td><td>入口</td><td class="numeric">4</td></tr>
-      <tr><td><code>Sources/Analysis/CrossReferenceAnalysis/Disassembly/AnnotatedDisassemblyText.swift</code> · <code>annotatedText(swiftSymbols:)</code>、<code>SwiftSymbolSpelling</code></td><td><span class="tag tag-added">新增</span></td><td>混合式文本渲染与名字的显示规则（Swift 名 demangle）</td><td><code>swift-section</code> 与 RuntimeViewer 共用一种文本</td><td class="numeric">5</td></tr>
-      <tr><td><code>Sources/Analysis/CrossReferenceAnalysis/CrossReferenceAnalyzer+FunctionContexts.swift</code> · <code>UnnamedFunctionContext</code>、<code>unnamedFunctionContexts(inImageAt:)</code></td><td><span class="tag tag-added">新增</span></td><td>从 <code>referenceTable(ofImageAt:)</code> 收集每个无名函数的调用者与取地址者</td><td>函数清单里无名函数的上下文</td><td class="numeric">6</td></tr>
+      <tr><td><code>Sources/Analysis/CrossReferenceAnalysis/Disassembly/AnnotatedDisassemblyText.swift</code> · <code>annotatedText(swiftSymbols:)</code>、<code>SwiftSymbolSpelling</code></td><td><span class="tag tag-added">新增</span></td><td>注释式文本渲染与名字的显示规则（Swift 名 demangle）</td><td><code>swift-section</code> 与 RuntimeViewer 共用一种文本</td><td class="numeric">5</td></tr>
+      <tr><td><code>Sources/Analysis/CrossReferenceAnalysis/CrossReferenceAnalyzer+FunctionContexts.swift</code> · <code>UnnamedFunctionContext</code>、<code>unnamedFunctionContexts(inImageAt:)</code></td><td><span class="tag tag-added">新增</span></td><td>用一张临时函数表扫描本镜像、只留指向无名函数的 <code>.function</code> 引用，收集每个无名函数的调用者与取地址者（不建整镜像引用表）</td><td>函数清单里无名函数的上下文</td><td class="numeric">6</td></tr>
       <tr><td><code>Tests/CrossReferenceAnalysisTests/DisassemblyTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>编译 fixture 上的门面行为</td><td>验收</td><td class="numeric">4</td></tr>
       <tr><td><code>Tests/CrossReferenceAnalysisTests/DisassemblyScanAgreementTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>抽样函数：每条引用落在一条解码出的指令上；直接调用的目标两边相同</td><td>两个解码器的对拍（愿景第 2 条）</td><td class="numeric">4</td></tr>
       <tr><td><code>Tests/CrossReferenceAnalysisTests/AnnotatedDisassemblyTextTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>文本形状：调用目标换名、本函数内偏移、注释内容、<code>--mangled-names</code></td><td>验收</td><td class="numeric">5</td></tr>
       <tr><td><code>Tests/CrossReferenceAnalysisTests/UnnamedFunctionContextTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>剥了符号的 fixture：只有一个调用者的静态函数、被取地址的回调与 block</td><td>验收</td><td class="numeric">6</td></tr>
+      <tr><td><code>MachOKitExtensions:Sources/Analysis/MachOCodeReferences/Symbolication/AddressPlace.swift</code>（<code>nearestSymbol(toUnslid:inImageAt:)</code>、新 SPI <code>symbol(atRuntimeAddress:)</code>）；本库 <code>CrossReferenceAnalyzer+Symbolication.swift</code>、<code>Symbolication/AddressSymbolication.swift</code>、<code>Disassembly/AnnotatedDisassemblyText.swift</code>、<code>Documentations/Internal/Modules/CrossReferenceAnalysis.md</code></td><td><span class="tag tag-changed">修改</span></td><td>最近符号只取地址所在节里的（符号表条目按 <code>n_sect</code> 判断所属的节），地址不在任何节里时只认正好从这里开始的符号（<code>__mh_execute_header</code>，自审第 3 轮补）；libobjc <code>__OBJC_RO</code> 里像 selector 的字符串起点报 <code>.cString</code>，渲染注 <code>selector</code>；槽里的数据符号记成 <code>.importedSymbol(name:)</code></td><td>第 5 步发现这三处注释会误导读者；它们也是 <code>symbolicate</code> 的基线问题</td><td class="numeric">6A</td></tr>
       <tr><td><code>Sources/Commands/SwiftSectionKit/CrossReferences/FunctionsRequest.swift</code> · <code>FunctionsRequest</code>、<code>FunctionsResult</code></td><td><span class="tag tag-added">新增</span></td><td>列函数、过滤、上下文、文本与 JSON</td><td>子命令的逻辑放在请求里（本库约定）</td><td class="numeric">7</td></tr>
       <tr><td><code>Sources/Commands/SwiftSectionKit/CrossReferences/DisassembleRequest.swift</code> · <code>DisassembleRequest</code>、<code>DisassembleResult</code>、<code>FunctionSelector</code></td><td><span class="tag tag-added">新增</span></td><td>按地址或名字找函数，反汇编，文本与 JSON</td><td>同上</td><td class="numeric">8</td></tr>
       <tr><td><code>Sources/Commands/SwiftSectionKit/CrossReferences/CrossReferenceFormatting.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>函数名的显示（demangle）与新 JSON 形状的共用部分</td><td>复用现有 JSON 约定</td><td class="numeric">7、8</td></tr>
-      <tr><td><code>Sources/Commands/SwiftSectionKit/CrossReferences/CrossReferenceInput.swift</code> · <code>CrossReferenceRequestError</code></td><td><span class="tag tag-changed">修改</span></td><td>新增 <code>functionNameNotFound</code>、<code>ambiguousFunctionName</code>、<code>imageRequired</code>；地址不在任何函数里沿用已有的 <code>noFunction(address:)</code>，几个文件同一地址沿用 <code>ambiguousFunction</code></td><td>两个请求的失败</td><td class="numeric">7、8</td></tr>
+      <tr><td><code>Sources/Commands/SwiftSectionKit/CrossReferences/CrossReferenceInput.swift</code> · <code>CrossReferenceRequestError</code></td><td><span class="tag tag-changed">修改</span></td><td>新增 <code>functionNameNotFound</code>、<code>ambiguousFunctionName</code>、<code>imageRequired</code>、<code>limitNotPositive</code>、<code>noFunctionSelected</code> 与公开的候选类型 <code>FunctionCandidate</code>；地址不在任何函数里沿用已有的 <code>noFunction(address:)</code>，几个文件同一地址沿用 <code>ambiguousFunction</code></td><td>两个请求的失败</td><td class="numeric">7、8</td></tr>
       <tr><td><code>Sources/Executables/swift-section/Models/CommandLineSupport.swift</code> · <code>CommandLineErrorTranslation</code></td><td><span class="tag tag-changed">修改</span></td><td>新 case 中属于用法错误的（<code>imageRequired</code>、<code>ambiguousFunctionName</code>）译成 <code>ValidationError</code>，退出码 64</td><td>用法错误保持 <code>ValidationError</code>（本库约定）</td><td class="numeric">7、8</td></tr>
       <tr><td><code>Sources/Executables/swift-section/Commands/FunctionsCommand.swift</code>、<code>DisassembleCommand.swift</code></td><td><span class="tag tag-added">新增</span></td><td>flag、<code>validate()</code>、<code>makeRequest()</code></td><td>CLI 只是包装</td><td class="numeric">7、8</td></tr>
       <tr><td><code>Sources/Executables/swift-section/SwiftSectionCommand.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>注册两个子命令</td><td>—</td><td class="numeric">7、8</td></tr>
@@ -350,8 +376,8 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <li><strong>本库 <code>CrossReferenceAnalysis</code>：公开的门面。</strong>
       <ul>
         <li><code>disassembly(of: CodeFunction) throws -&gt; FunctionDisassembly</code>：拿 <code>MachODisassembly</code> 的结果，按指令地址贴上 <code>references(madeBy:)</code> 的引用（消息发送、selector、ObjC 类、Swift 类型、ivar），地址操作数换成 <code>AddressSymbolication</code>，目标函数用四源命名链起名。</li>
-        <li><code>FunctionDisassembly.annotatedText(swiftSymbols:)</code>：按混合式印成文本，Swift 名默认 demangle（<code>.simplified</code>）。文本渲染放在门面而不是 SwiftSectionKit，是为了让 <code>swift-section</code> 和 RuntimeViewer 印出同一种文本。</li>
-        <li><code>unnamedFunctionContexts(inImageAt:)</code>：从整镜像的引用表里，给每个无名函数找出调用它的函数和取它地址的函数。无名函数不会被导出，调用者只可能在同一个镜像里，扫一个镜像就够。</li>
+        <li><code>FunctionDisassembly.annotatedText(swiftSymbols:)</code>：按注释式印成文本（2026-12-07 前是混合式），Swift 名默认 demangle（带模块名、标准库省掉 <code>Swift.</code>，见详细设计「显示名」）。文本渲染放在门面而不是 SwiftSectionKit，是为了让 <code>swift-section</code> 和 RuntimeViewer 印出同一种文本。</li>
+        <li><code>unnamedFunctionContexts(inImageAt:)</code>：扫描本镜像（用一张临时函数表、只留指向无名函数的引用，不建整镜像引用表），给每个无名函数找出调用它的函数和取它地址的函数，不含它自己。无名函数不会被导出，调用者只可能在同一个镜像里，扫一个镜像就够。</li>
       </ul>
     </li>
     <li><strong>本库 SwiftSectionKit 与 <code>swift-section</code>：两个子命令。</strong>
@@ -383,7 +409,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="design">
   <h2>详细设计</h2>
   <details open>
-    <summary>混合式文本：形状、换名规则与注释</summary>
+    <summary>注释式文本：形状、目标怎么注与注释</summary>
     <div class="details-body">
       <p>形状（示意，地址与名字不是实测值）：</p>
 <pre><code>-[NSCache initWithName:]  Foundation  0x18a2b3c000  212 bytes  (ObjC method table)
@@ -391,30 +417,31 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 0x18a2b3c004  stp   x29, x30, [sp, #-0x10]!
 0x18a2b3c010  adrp  x8, 0x1e5a10000
 0x18a2b3c014  ldr   x0, [x8, #0x868]          <span class="token-comment">; class NSCache (GOT slot)</span>
-0x18a2b3c018  bl    _objc_allocWithZone
+0x18a2b3c018  bl    0x1c3f80a40               <span class="token-comment">; _objc_allocWithZone</span>
 0x18a2b3c01c  adrp  x1, 0x1e5a51000
 0x18a2b3c020  ldr   x1, [x1, #0x2f0]          <span class="token-comment">; selector "initWithName:"</span>
-0x18a2b3c024  bl    _objc_msgSend             <span class="token-comment">; -[NSCache initWithName:]</span>
-0x18a2b3c028  cbz   x0, +0x48
+0x18a2b3c024  bl    0x1c3f80a60               <span class="token-comment">; _objc_msgSend; -[NSCache initWithName:]</span>
+0x18a2b3c028  cbz   x0, 0x18a2b3c070
 0x18a2b3c02c  adrp  x2, 0x1c3f80000
 0x18a2b3c030  add   x2, x2, #0x1a0            <span class="token-comment">; @"com.apple.cache"</span>
-0x18a2b3c034  b     Foundation.CacheEngine.reset()</code></pre>
-      <p>无名函数的头一行：<code>0x18a2b3c134  Foundation  388 bytes  (no name; only called from -[NSCache initWithName:])</code>，或 <code>(no name; address taken in -[NSOperation start])</code>。</p>
-      <p><strong>跳转与调用目标怎么换</strong>（<code>operandAddress.role</code> 是 <code>.branchTarget</code> 或 <code>.callTarget</code> 时，把操作数原文里最后那个目标立即数换掉；原文不以这个立即数结尾时不换，改为加注释，保证不会印错）：</p>
+0x18a2b3c034  b     0x18a2b3d200              <span class="token-comment">; Foundation.CacheEngine.reset()</span></code></pre>
+      <p>头一行是「显示名、镜像文件名、起点、<code>N bytes</code>、名字来源（<code>symbol</code> / <code>ObjC method table</code> / <code>Swift metadata</code>）」；模型分不出符号表与导出表，统一写 <code>symbol</code>。助记符补到 6 列，注释从第 32 列起，超长时只隔一格，多项用 <code>; </code> 连接并去重。选择子桩（<code>__objc_stubs</code>、cache 共用的选择子桩）在注释里写成 <code>_objc_msgSend$&lt;selector&gt;</code>，与 <code>otool</code> 和链接器的叫法一致。无名函数的头一行：<code>0x18a2b3c134  Foundation  388 bytes  (no name; only called from -[NSCache initWithName:])</code>，或 <code>(no name; address taken in -[NSOperation start])</code>。</p>
+      <p><strong>跳转与调用的目标怎么注</strong>（<code>operandAddress.role</code> 是 <code>.branchTarget</code> 或 <code>.callTarget</code> 时，操作数原文不动——Capstone 把目标印成不带 <code>#</code> 的地址——注释第一项写目标）：</p>
       <div class="table-wrap">
       <table>
-        <thead><tr><th>目标落在</th><th>换成</th></tr></thead>
+        <thead><tr><th>目标落在</th><th>注释</th></tr></thead>
         <tbody>
-          <tr><td>本函数内</td><td><code>+0x48</code>（相对函数起点）</td></tr>
+          <tr><td>本函数内</td><td>不注：它落到的那一行就以这个地址开头</td></tr>
           <tr><td>另一个有名函数的起点</td><td>它的显示名</td></tr>
           <tr><td>另一个有名函数的中间</td><td><code>显示名+0x10</code></td></tr>
           <tr><td>桩、stub island、cache 共用桩</td><td>跟到底以后的目标的显示名；导入名照原样</td></tr>
-          <tr><td>无名函数</td><td>十六进制地址（可以直接交给 <code>functions</code> / <code>refs --function</code>）</td></tr>
-          <tr><td>映射之外</td><td>不换，注释 <code>unmapped</code></td></tr>
+          <tr><td>无名函数</td><td>不注：操作数里的地址可以直接交给 <code>functions</code> / <code>refs --function</code></td></tr>
+          <tr><td>映射之外</td><td><code>unmapped</code></td></tr>
         </tbody>
       </table>
       </div>
-      <p><strong>显示名</strong>：<code>.symbol</code> 是 Swift 的 mangled 名（<code>$s</code> / <code>_$s</code> 开头）时用 <code>.simplified</code> demangle，失败就用原样；<code>.swiftMetadata</code> 同样 demangle；<code>.objectiveCMethod</code> 印 <code>±[类 selector]</code>；C 符号原样（带前导下划线，与 <code>otool</code> 一致）。<code>--mangled-names</code> / <code>.mangled</code> 时一律原样。</p>
+      <p>调用的正是某个 Swift 类型的元数据访问器（<code>$s&lt;类型&gt;Ma</code>）、扫描在那里只记了这一个类型时，<code>type &lt;类型&gt;</code> 不再重复——<code>type metadata accessor for &lt;类型&gt;</code> 已经说了；记了不止一个类型，或者调用的是运行时函数（<code>___swift_instantiateConcreteTypeFromMangledNameV2</code>）时照写。</p>
+      <p><strong>显示名</strong>：<code>.symbol</code> 是 Swift 的 mangled 名（<code>$s</code> / <code>_$s</code> 开头）时用 <code>DemangleOptions.simplified.union([.displayModuleNames, .showAsyncResumePartial]).subtracting(.displayStdlibModule)</code> demangle——带模块名（<code>Calculator.Engine.reset()</code>），标准库省掉 <code>Swift.</code>（<code>Array.append(_:)</code>、<code>type Int</code>；<code>.simplified</code> 本身就带 <code>.displayStdlibModule</code>，只是关着模块名才看不出来），async 函数拆出的各段保留它是哪一段（<code>(1) suspend resume partial function for …</code>、<code>(2) await resume partial function for …</code>；<code>.simplified</code> 会去掉，各段就都印成函数本身的名字），失败就用原样；<code>.swiftMetadata</code> 同样 demangle；<code>.objectiveCMethod</code> 印 <code>±[类 selector]</code>；C 符号原样（带前导下划线，与 <code>otool</code> 一致）。<code>--mangled-names</code> / <code>.mangled</code> 时一律原样。</p>
       <p><strong>行尾注释</strong>（一条指令可以有多项，用 <code>; </code> 隔开；引用优先于符号化，因为引用知道语言）：</p>
       <div class="table-wrap">
       <table>
@@ -431,6 +458,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
           <tr><td><code>.function</code>（取地址）</td><td><code>&amp;-[NSOperation start]</code></td></tr>
           <tr><td><code>.pointerSlot(kind, target:)</code></td><td><code>slot -&gt; 目标</code></td></tr>
           <tr><td><code>.symbol(name:offset:)</code></td><td><code>_kCFAllocatorDefault+0x8</code></td></tr>
+          <tr><td><code>.store</code> 角色的地址</td><td><code>store _gCounter+0x8</code>（写入的目标，符号化规则同上）</td></tr>
           <tr><td><code>.indirect(evidence)</code></td><td><code>indirect: &lt;证据&gt;</code></td></tr>
         </tbody>
       </table>
@@ -446,7 +474,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <span class="token-keyword">internal import</span> Capstone
 
 <span class="token-macro">@_spi</span>(Internals)
-<span class="token-keyword">public struct</span> <span class="token-type">DecodedInstruction</span>: <span class="token-type">Sendable</span>, <span class="token-type">Hashable</span> {
+<span class="token-keyword">public struct</span> <span class="token-type">DecodedInstruction</span>: <span class="token-type">Sendable</span> {
     <span class="token-keyword">public let</span> address: <span class="token-type">UInt64</span>
     <span class="token-keyword">public let</span> word: <span class="token-type">UInt32</span>
     <span class="token-comment">/// Capstone's mnemonic, or `.long` for a word in a data-in-code range or one Capstone cannot decode.</span>
@@ -458,7 +486,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 }
 
 <span class="token-macro">@_spi</span>(Internals)
-<span class="token-keyword">public struct</span> <span class="token-type">OperandAddress</span>: <span class="token-type">Sendable</span>, <span class="token-type">Hashable</span> {
+<span class="token-keyword">public struct</span> <span class="token-type">OperandAddress</span>: <span class="token-type">Sendable</span> {
     <span class="token-keyword">public enum</span> <span class="token-type">Role</span>: <span class="token-type">Sendable</span>, <span class="token-type">Hashable</span> {
         <span class="token-comment">/// `b`, `b.cond`, `cbz`, `cbnz`, `tbz`, `tbnz`.</span>
         <span class="token-keyword">case</span> branchTarget
@@ -468,6 +496,8 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
         <span class="token-keyword">case</span> materialized
         <span class="token-comment">/// A load from an address `adrp` built: the slot or variable read.</span>
         <span class="token-keyword">case</span> load
+        <span class="token-comment">/// A store to an address `adrp` built: the variable written.</span>
+        <span class="token-keyword">case</span> store
         <span class="token-comment">/// `ldr` (literal).</span>
         <span class="token-keyword">case</span> literalLoad
     }
@@ -479,7 +509,9 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 
 <span class="token-macro">@_spi</span>(Internals)
 <span class="token-keyword">public struct</span> <span class="token-type">FunctionDisassembler</span> {
-    <span class="token-keyword">public init</span>(images: <span class="token-type">CodeImageSet</span>)
+    <span class="token-comment">/// `slotSectionNames` is handed to `CodeImageSet.place(ofUnslid:inImageAt:slotSectionNames:)`:</span>
+    <span class="token-comment">/// the language layers' slot sections (`__objc_classrefs`, …) the core does not name.</span>
+    <span class="token-keyword">public init</span>(images: <span class="token-type">CodeImageSet</span>, slotSectionNames: <span class="token-type">Set</span>&lt;<span class="token-type">String</span>&gt; = [])
 
     <span class="token-comment">/// The instructions of the function that starts at `start`, through the</span>
     <span class="token-comment">/// table's end of that function.</span>
@@ -490,8 +522,12 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 }</code></pre>
       <ul>
         <li><strong>解码选项</strong>：<code>Disassembler&lt;AArch64&gt;(mode: .appleProprietary, details: true, skipData: true)</code>，每次调用新建（它是 <code>~Copyable</code>、非 <code>Sendable</code>）。地址传未滑动的虚拟地址，<code>adrp</code> / <code>bl</code> 的操作数按它算（<code>CapstoneThunkDecoder.swift:107-109</code> 的同一约定）。</li>
-        <li><strong>数据</strong>：<code>table.isInDataInCode(_:)</code> 为真的字直接印 <code>.long 0x…</code>，不交给 Capstone；Capstone 认不出的字（<code>isIllegal</code> 或被 <code>skipData</code> 跳过）也印 <code>.long</code>，<code>isData = true</code>。cache 镜像的 <code>LC_DATA_IN_CODE</code> 是空的，这一点照旧。</li>
-        <li><strong>地址操作数的规则</strong>与 <code>ReferenceScanner</code> 一致：<code>adrp</code> 只记页、不出 <code>OperandAddress</code>；<code>add xD, xN, #imm</code> 在 <code>xN</code> 是已知页时补全为 <code>.materialized</code>；<code>ldr</code> / <code>ldrsw</code> / <code>ldp</code> 的基址是已知地址时出 <code>.load</code>（地址是基址加位移）；字面量 <code>ldr</code> 出 <code>.literalLoad</code>；<code>adr</code> 直接 <code>.materialized</code>；分支与调用取 Capstone 算好的目标。<code>bl</code> 之后按 <code>RegisterFile.clobberCallerSavedRegisters</code> 作废，向前分支的快照与汇合规则沿用 <code>RegisterFile</code>。<strong><code>adrp</code> 那一行不带地址操作数</strong>，补全它的那一行才带，与扫描器把引用记在 <code>add</code> 上一致。</li>
+        <li><strong>数据</strong>：<code>table.isInDataInCode(_:)</code> 为真的字直接印 <code>.long 0x…</code>（<code>DecodedInstruction.dataMnemonic</code>，操作数是八位小写十六进制，与 <code>otool</code> 一致），不交给 Capstone；Capstone 认不出的字（<code>isIllegal</code> 或被 <code>skipData</code> 跳过）也印 <code>.long</code>，<code>isData = true</code>——<code>otool</code> 会把 <code>isIllegal</code> 的字印成指令，这一点与它不同。data-in-code 范围之外的连续字一次解完；Capstone 中途停下时，剩下的字补成 <code>.long</code>。cache 镜像的 <code>LC_DATA_IN_CODE</code> 是空的，这一点照旧（<code>Documentations/Internal/Modules/CrossReferenceAnalysis.md:119</code>）。</li>
+        <li><strong>失败</strong>：<code>FunctionDisassemblyError</code>（<code>@_spi(Internals)</code>）有四种：起点不是函数起点（<code>noFunctionStart</code>）、读不到函数的字（<code>unreadableInstructions</code>）、Capstone 构造失败（<code>decoderUnavailable</code>，Capstone 的错误只转成文字，不把它的类型露在接口上）、函数表不出自本镜像集（<code>functionTableOfAnotherImageSet</code>，按路径、header 地址与 slide 核对，自审第 2 轮加；门面把它映射成 <code>noFunctionStart</code>）。起点在函数表的 <code>starts</code> 上二分查找，起点低于 <code>__text</code> 的（可执行文件的 <code>__mh_execute_header</code>）照样解码，<code>__text</code> 末尾之后的起点解出空数组（自审第 1 轮改定）。</li>
+        <li><strong><code>Sendable</code>，不是 <code>Hashable</code></strong>：<code>DecodedInstruction</code> 与 <code>OperandAddress</code> 带着 <code>AddressPlace</code>，后者含元组，做不成 <code>Hashable</code>。</li>
+        <li><strong>地址操作数的规则</strong>与 <code>ReferenceScanner</code> 一致：<code>adrp</code> 只记页、不出 <code>OperandAddress</code>；<code>add xD, xN, #imm</code> 在 <code>xN</code> 是已知页时补全为 <code>.materialized</code>；载入（<code>ldr*</code> / <code>ldur*</code> / <code>ldp</code> / <code>ldpsw</code> / <code>ldnp</code> / <code>ldraa</code> / <code>ldrab</code> 与 acquire、exclusive 系列）的基址是已知地址、没有 index 时出 <code>.load</code>，写入（<code>str*</code> / <code>stur*</code> / <code>stp</code> / <code>stnp</code> / <code>stlr*</code> / <code>stlur*</code> 与 exclusive 系列）同样出 <code>.store</code>——地址是基址加位移，post-index 用基址本身，SVE 排除，既读又写的原子指令（<code>ldadd</code>、<code>swp</code>、<code>cas</code>）两者都不算；没有 base 的 <code>mem</code> 操作数（字面量 <code>ldr</code>）出 <code>.literalLoad</code>；<code>adr</code> 直接 <code>.materialized</code>；分支与调用取 Capstone 算好的目标。<code>bl</code> 之后按 <code>RegisterFile.clobberCallerSavedRegisters</code> 作废，向前分支的快照与汇合规则沿用 <code>RegisterFile</code>。<strong><code>adrp</code> 那一行不带地址操作数</strong>，补全它的那一行才带，与扫描器把引用记在 <code>add</code> 上一致。</li>
+        <li><strong>落点</strong>：先在本镜像里查（<code>inImageAt:</code> 本镜像）；是 <code>.unmapped</code>、且函数所在镜像属于 dyld shared cache 时，再在全集里查——cache 镜像要能落到别的镜像和镜像之间的 trampoline。独立文件（以及进程里不在 cache 中的镜像）各有各的未滑动地址空间、互相重叠，不回退（自审第 1 轮改定）。同一次调用内按地址缓存。</li>
+        <li><strong>分支状态的规则是从扫描器复制来的</strong>：向前分支的快照与汇合、循环头、无条件转移之后作废，在 <code>ReferenceScanner</code> 里是 <code>private</code> 的。<code>OperandAddressTracking</code> 照原样复制一份（注释注明出处），没有动扫描器的热路径；两份的一致由第 4 步的 <code>DisassemblyScanAgreementTests</code> 守住，改扫描器的这几条规则时要同步改它。</li>
         <li><strong>为什么不复用扫描器的回调</strong>：扫描器在热路径上，只认少数指令、会提前丢掉没人认领的地址（<code>ReferenceScanner.swift:383-394</code>）；反汇编每条指令都要一个结果，而且一次只解一个函数，单独走一遍更简单，也不拖慢整 cache 扫描。两边规则一致由步骤 4 的对拍守住。</li>
       </ul>
     </div>
@@ -504,6 +540,11 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <span class="token-keyword">public let</span> function: <span class="token-type">CodeFunction</span>
     <span class="token-keyword">public let</span> imagePath: <span class="token-type">String</span>
     <span class="token-keyword">public let</span> instructions: [<span class="token-type">DisassembledInstruction</span>]
+    <span class="token-comment">/// Every function a stub, a slot or a `.function` reference of this function leads to,</span>
+    <span class="token-comment">/// named the way ``CrossReferenceAnalyzer/functions(inImageAt:)`` names it.</span>
+    <span class="token-keyword">public let</span> referencedFunctions: [<span class="token-type">CodeLocation</span>: <span class="token-type">CodeFunction</span>]
+    <span class="token-comment">/// The type keys of every Swift type this function references, for printing them.</span>
+    <span class="token-keyword">public let</span> referencedSwiftTypeKeys: [<span class="token-type">CodeReferenceTarget</span>: [<span class="token-type">String</span>]]
 }
 
 <span class="token-keyword">public struct</span> <span class="token-type">DisassembledInstruction</span>: <span class="token-type">Sendable</span> {
@@ -524,6 +565,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
         <span class="token-keyword">case</span> callTarget
         <span class="token-keyword">case</span> materialized
         <span class="token-keyword">case</span> load
+        <span class="token-keyword">case</span> store
         <span class="token-keyword">case</span> literalLoad
     }
 
@@ -536,21 +578,27 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 }
 
 <span class="token-keyword">public enum</span> <span class="token-type">SwiftSymbolSpelling</span>: <span class="token-type">Sendable</span>, <span class="token-type">Hashable</span> {
-    <span class="token-comment">/// `Calculator.Engine.reset()`: demangled with `DemangleOptions.simplified`.</span>
+    <span class="token-comment">/// `Calculator.Engine.reset()`: demangled with `DemangleOptions.simplified`, module names shown, `Swift.` left out.</span>
     <span class="token-keyword">case</span> demangled
     <span class="token-comment">/// `$s10Calculator6EngineC5resetyyF`, as the symbol table spells it.</span>
     <span class="token-keyword">case</span> mangled
 }
 
 <span class="token-keyword">extension</span> <span class="token-type">FunctionDisassembly</span> {
-    <span class="token-keyword">public func</span> annotatedText(swiftSymbols: <span class="token-type">SwiftSymbolSpelling</span> = .demangled) -&gt; <span class="token-type">String</span>
+    <span class="token-comment">/// An unnamed function's header carries `context`'s summary: `(no name; only called from …)`.</span>
+    <span class="token-keyword">public func</span> annotatedText(swiftSymbols: <span class="token-type">SwiftSymbolSpelling</span> = .demangled, context: <span class="token-type">UnnamedFunctionContext</span>? = <span class="token-keyword">nil</span>) -&gt; <span class="token-type">String</span>
 }
 
 <span class="token-keyword">public struct</span> <span class="token-type">UnnamedFunctionContext</span>: <span class="token-type">Sendable</span>, <span class="token-type">Hashable</span> {
-    <span class="token-comment">/// The functions that call or tail-call it, by start, in address order.</span>
-    <span class="token-keyword">public let</span> callers: [<span class="token-type">CodeLocation</span>]
-    <span class="token-comment">/// The functions that build its address, by start, in address order.</span>
-    <span class="token-keyword">public let</span> addressTakers: [<span class="token-type">CodeLocation</span>]
+    <span class="token-comment">/// The functions that call or tail-call it, named, in address order.</span>
+    <span class="token-keyword">public let</span> callers: [<span class="token-type">CodeFunction</span>]
+    <span class="token-comment">/// The functions that build its address, named, in address order.</span>
+    <span class="token-keyword">public let</span> addressTakers: [<span class="token-type">CodeFunction</span>]
+
+    <span class="token-comment">/// `only called from -[NSCache initWithName:]`, `address taken in -[NSOperation start]`,</span>
+    <span class="token-comment">/// `called from 3 functions: A, B, C`, `no caller found` — the phrase the function</span>
+    <span class="token-comment">/// list, a disassembly's header and RuntimeViewer print.</span>
+    <span class="token-keyword">public func</span> summary(swiftSymbols: <span class="token-type">SwiftSymbolSpelling</span> = .demangled) -&gt; <span class="token-type">String</span>
 }
 
 <span class="token-keyword">extension</span> <span class="token-type">CrossReferenceAnalyzer</span> {
@@ -572,8 +620,11 @@ print(disassembly.annotatedText(swiftSymbols: .mangled))
 }</code></pre>
       <ul>
         <li>名字按角色：<code>disassembly(of:)</code> 是无副作用的名词短语（<code>distance(to:)</code> 的形状）；<code>annotatedText(swiftSymbols:)</code> 同理。<code>OperandAddress</code> 在两层同名：MachOKitExtensions 那个是 <code>@_spi(Internals)</code>，门面这个是公开的，带语言层的名字；门面不再导出前者。</li>
-        <li><code>disassembly(of:)</code> 抛错只在读不到函数字节时（未映射、越界）；Capstone 解不出的字不抛错，印 <code>.long</code>。</li>
-        <li><code>annotatedText</code> 是同步的。demangle 在调用者的线程上跑；<code>swift-section</code> 的请求本来就在 <code>LargeStackTaskExecution.run</code> 里，RuntimeViewer 的引擎命令照它现有的交叉引用命令处理。</li>
+        <li><code>disassembly(of:)</code> 抛 <code>CrossReferenceAnalyzer.DisassemblyError</code>，照 <code>FileAnalysisError</code> 的写法：可扩展的 <code>Code</code> 结构体（<code>noFunctionStart</code>、<code>unreadableInstructions</code>、<code>decoderUnavailable</code>），带出错的函数与描述。只在函数不是函数表里的起点、或读不到它的字节时抛；Capstone 解不出的字不抛错，印 <code>.long</code>。</li>
+        <li><code>OperandAddress.function</code> 只在 <code>.branchTarget</code>、<code>.callTarget</code>、<code>.materialized</code> 三种角色、且地址落在某个函数体内时有值；经桩到达的最终目标留在 <code>symbolication</code> 里。<code>DisassembledInstruction</code> 不公开 <code>isData</code>，数据字靠助记符 <code>.long</code> 区分。三个模型都有 <code>public init</code>，与 <code>CodeFunction</code>、<code>AddressSymbolication</code> 一致。</li>
+        <li>符号化复用同一套转换：<code>symbolication(of:inImageAt:)</code> 的内部拆出 <code>symbolication(of:at: AddressPlace)</code>，反汇编直接用 <code>MachODisassembly</code> 算好的落点；槽节名复用 <code>objectiveCSlotSectionNames</code>。</li>
+        <li><code>UnnamedFunctionContext</code> 存带名字的 <code>CodeFunction</code>，不依赖分析器就能印；每个无名函数都有条目，什么都没找到的是空上下文（摘要印 <code>no caller found</code>），有名函数没有条目。计算用一张临时函数表，只留指向无名函数的 <code>.function</code> 键（与 <code>references(to:inImageAt:)</code> 同一种做法），不建整镜像的引用表，也不让函数表留在分析器里。摘要：恰好一个调用者、没人取地址时 <code>only called from X</code>；也有人取地址时去掉 <code>only</code>，两部分用 <code>; </code> 连接；多于 3 个只列前 3 个加 <code>, …</code>；没有名字的调用者印十六进制地址。显示名规则在内部类型 <code>DisplayNameSpeller</code> 里，文本与摘要共用。<code>disassembly(of:)</code> 不算上下文（要扫整个镜像），由调用方算好传给 <code>annotatedText(swiftSymbols:context:)</code>。</li>
+        <li><code>annotatedText</code> 是同步的。demangle 在调用者的线程上跑；<code>FunctionsRequest</code> / <code>DisassembleRequest</code> 把请求体包进 <code>LargeStackTaskExecution.run</code>（<code>ReferencesRequest</code> 原来并没有包，提案起初写错了），RuntimeViewer 的引擎命令照它现有的交叉引用命令处理。</li>
       </ul>
     </div>
   </details>
@@ -586,7 +637,9 @@ print(disassembly.annotatedText(swiftSymbols: .mangled))
 0x18a2b3c134    388  -        (only called from -[NSCache initWithName:])
 0x18a2b3c2b8     44  -        (address taken in -[NSOperation start])</code></pre>
       <ul>
-        <li>列：地址、字节数、名字来源（<code>symbol</code> / <code>export</code> / <code>objc</code> / <code>swift</code> / <code>-</code>）、显示名或上下文。上下文只在要印无名函数时才算（要扫一遍整个镜像的引用）。</li>
+        <li>列：地址、字节数、名字来源（<code>symbol</code> / <code>objc</code> / <code>swift</code> / <code>-</code>；门面的 <code>CodeFunction.Name</code> 分不出符号表与导出表，都写 <code>symbol</code>）、显示名或上下文；列出的镜像多于一个时，地址后加一列镜像文件名。显示名的公开入口是 <code>CodeFunction.Name.displayName(swiftSymbols:)</code>。</li>
+        <li>请求的属性：<code>displayNameSubstring</code>（<code>--matching</code>，区分大小写，匹配实际印出的拼写，无名函数永远不匹配）、<code>listsOnlyUnnamedFunctions</code>（<code>--unnamed-only</code>）、<code>swiftSymbolSpelling</code>（<code>--mangled-names</code>）。</li>
+        <li>JSON 顶层是 <code>query</code>、<code>input</code>、<code>isTruncated</code>、<code>functions</code>，每个函数是 <code>image</code>、<code>address</code>、<code>size</code>、<code>name</code>、<code>nameSource</code>、<code>displayName</code>、<code>context</code>（<code>summary</code>、<code>callers</code>、<code>addressTakers</code>，后两者的元素是 <code>{address, name, displayName}</code>，<code>name</code> 是原样拼写、<code>displayName</code> 是显示名，无名时都为 null——自审第 2 轮统一）。上下文只在要印无名函数时才算（要扫一遍整个镜像的引用）。</li>
         <li><code>--matching</code> 按显示名做子串匹配；<code>--unnamed-only</code> 只列无名函数；<code>--limit</code> 截断时在诊断通道写一行 note，与 <code>refs</code> 一致。</li>
         <li>dyld shared cache 输入必须给 <code>--in-image</code>，否则报 <code>imageRequired</code>（几千个镜像的清单没有意义）；独立文件输入可以不给，列出全部文件。</li>
       </ul>
@@ -594,7 +647,8 @@ print(disassembly.annotatedText(swiftSymbols: .mangled))
       <ul>
         <li><code>--function &lt;地址&gt;</code>：任一落在函数内的地址都行，解析成所在函数（复用 <code>ReferencesRequest.function(at:imageName:)</code> 的逻辑，<code>ReferencesRequest.swift:472-492</code>）。</li>
         <li><code>--name &lt;名字&gt;</code>：与函数的原样拼写或 demangle 后的显示名<strong>完全相等</strong>；cache 输入必须给 <code>--in-image</code>。一个名字对上多个函数时报 <code>ambiguousFunctionName</code> 并列出候选地址。</li>
-        <li>两个 flag 都可重复，按给出的顺序逐个输出，函数之间空一行。</li>
+        <li>两个 flag 都可重复，先输出全部 <code>--function</code>、再输出全部 <code>--name</code>（ArgumentParser 不保留两个 option 之间的相对顺序，<code>--help</code> 里写明），函数之间空一行。<code>--name</code> 用 <code>.unconditionalSingleValue</code> 解析，<code>-[NSOperation start]</code> 这种以 <code>-</code> 开头的值才不会被当成 option。名字匹配不比较折叠进来的同址名字；查的名字都以 <code>-[</code> / <code>+[</code> 开头时跳过 demangle。<code>ambiguousFunctionName</code> 的候选是 <code>{address, imagePath}</code>，一组文件里候选可能地址相同、文件不同。</li>
+        <li>JSON 顶层固定为 <code>{query, input, functions: [{function, instructions}]}</code>，只有一个函数时也一样；<code>function</code> 的形状与 <code>functions</code> 子命令每一行相同；<code>word</code> 是八位十六进制字符串；<code>operands</code> 是 Capstone 原文，<code>text</code> 是文本输出里对应的那一行。共用的 JSON 片段收在 <code>CrossReferenceFormatting</code>（<code>nameSource</code>、<code>functionJSON</code>、<code>candidateList</code>，以及 <code>refs</code> 的引用 JSON 与 <code>symbolicate</code> 的 meaning），<code>refs</code>、<code>symbolicate</code>、<code>functions</code> 改用它们，输出不变。</li>
       </ul>
     </div>
   </details>
@@ -705,6 +759,7 @@ print(disassembly.annotatedText(swiftSymbols: .mangled))
         <li><strong>前人：<code>otool -tV</code></strong> 保留反汇编器的原文，名字一律写在行尾 <code>;</code> 注释里（<code>; symbol stub for: _objc_allocWithZone</code>、<code>; literal pool for: "…"</code>、<code>; Objc message: _objc_msgSendSuper2</code>）。</li>
         <li><strong>前人：IDA</strong> 把地址操作数整体换成名字（<code>BL _objc_msgSend</code>、<code>ADRP X8, _OBJC_CLASS_$_NSCache@PAGE</code>），本函数内的目标叫 <code>loc_XXXX</code>。agent 在 IDA 里调 <code>disasm</code> 读到的就是这种写法。</li>
         <li><strong>用户选定的写法（2026-12-06）</strong>是两者的混合：跳转与调用的目标换成名字（像 IDA，省掉一串地址），其余地址写行尾注释（像 otool，不改写 capstone 的内存操作数文本）。</li>
+        <li><strong>2026-12-07 用户改定为注释式</strong>：跳转与调用也照 <code>otool</code> 留着地址，目标的名字写进注释；操作数一律不改写。上文「注释式文本」是现行写法。</li>
       </ul>
     </div>
   </details>
@@ -716,9 +771,9 @@ print(disassembly.annotatedText(swiftSymbols: .mangled))
     <summary>9 条，均已否决</summary>
     <div class="details-body">
       <ul>
-        <li><strong>全注释式（像 <code>otool -tV</code>，Capstone 原文一字不改）</strong>：与 <code>otool</code> 最好对拍，但每条调用都多一串地址，篇幅最大。用户选了混合式（2026-12-06）。</li>
+        <li><strong>全注释式（像 <code>otool -tV</code>，Capstone 原文一字不改）</strong>：与 <code>otool</code> 最好对拍，但每条调用都多一串地址，篇幅最大。用户先选了混合式（2026-12-06），看过 Swift 函数后改选这一种（2026-12-07），即现行的「注释式文本」。</li>
         <li><strong>全替换式（像 IDA，<code>@PAGE</code> / <code>@PAGEOFF</code>）</strong>：最短、最像 agent 熟悉的 IDA，但要自己重写内存操作数的文本，脱离了 Capstone 的原文，对拍也就失去意义。否。</li>
-        <li><strong>给 Capstone 的 C 层加符号化回调（fork 上改）</strong>：AArch64 的 <code>tryAddingSymbolicOperand</code> 在上游就被注释掉了，fork 上恢复它要长期背着与上游的差异；而混合式只需要换掉分支操作数末尾的一个立即数，在 Swift 层做就够。否。愿景第 2 条写的「提供把地址操作数换成名字的符号化接口」因此不在 swift-capstone 里做，改由 <code>annotatedText</code> 承担，落地时把这一点写回愿景。</li>
+        <li><strong>给 Capstone 的 C 层加符号化回调（fork 上改）</strong>：AArch64 的 <code>tryAddingSymbolicOperand</code> 在上游就被注释掉了，fork 上恢复它要长期背着与上游的差异；而混合式只需要换掉分支操作数末尾的一个立即数，在 Swift 层做就够；改定的注释式连这一步也不要。否。愿景第 2 条写的「提供把地址操作数换成名字的符号化接口」因此不在 swift-capstone 里做，改由 <code>annotatedText</code> 承担，落地时把这一点写回愿景。</li>
         <li><strong>把反汇编层先放在本库，量过再搬</strong>（0097 的做法）：愿景第 6 条后来定下「不依赖 Swift 元数据的新通用代码直接写进 MachOKitExtensions」，先放本库只会多一次搬家。代价是 MachOKitExtensions 新依赖 swift-capstone（见「影响」）。否。</li>
         <li><strong>用手写解码器出文本</strong>：它只认交叉引用用得到的十几种指令形态，出不了完整文本；愿景第 2 条定了文本用 Capstone。否。</li>
         <li><strong>读 unwind info 补边界</strong>：实测没有多出任何函数起点。否。</li>
@@ -733,19 +788,26 @@ print(disassembly.annotatedText(swiftSymbols: .mangled))
 <section id="impact">
   <h2>影响</h2>
   <h3>源码兼容性</h3>
-  <p><strong>纯新增。</strong>本库新增公开类型与方法（<code>FunctionDisassembly</code>、<code>DisassembledInstruction</code>、<code>OperandAddress</code>、<code>SwiftSymbolSpelling</code>、<code>UnnamedFunctionContext</code>、<code>CrossReferenceAnalyzer.disassembly(of:)</code>、<code>unnamedFunctionContexts(inImageAt:)</code>、<code>FunctionsRequest</code>、<code>DisassembleRequest</code>）和两个子命令，不改任何现有签名与输出。MachOKitExtensions 新增一个 product，现有 product 不变。</p>
-  <p><code>CrossReferenceRequestError</code> 新增三个 case：它是公开的 enum，下游若对它做了不带 <code>default</code> 的穷举 <code>switch</code> 会编不过。本库唯一的使用点 <code>CommandLineErrorTranslation</code>（<code>Sources/Executables/swift-section/Models/CommandLineSupport.swift:125-130</code>）是按个别 case 匹配的，不受影响；RuntimeViewer 的代码不 import SwiftSectionKit（只在 <code>Tuist.swift</code> 的产品清单里列出）。</p>
+  <p><strong>纯新增。</strong>本库新增公开类型与方法（<code>FunctionDisassembly</code>、<code>DisassembledInstruction</code>、<code>OperandAddress</code>、<code>SwiftSymbolSpelling</code>、<code>UnnamedFunctionContext</code>、<code>CrossReferenceAnalyzer.disassembly(of:)</code>、<code>unnamedFunctionContexts(inImageAt:)</code>、<code>FunctionsRequest</code>、<code>DisassembleRequest</code>）和两个子命令，不改任何现有签名。</p>
+  <p>现有输出有三处变化，都是修正：</p>
+  <ul>
+    <li><code>symbolicate</code>（以及 RuntimeViewer 的 symbolicate）对 cache 里 libobjc <code>__OBJC_RO</code> 中的 selector 字符串报 C 字符串，不再报远处符号加巨大偏移。</li>
+    <li>槽里的数据符号报 <code>.importedSymbol(name:)</code>，不再是 <code>.unrecognized</code>。</li>
+    <li><code>symbolicate</code>、<code>functions</code>、<code>disassemble</code> 的镜像找不到时，错误提示不再提它们没有的 <code>--function-image</code>。</li>
+  </ul>
+  <p>MachOKitExtensions 新增一个 product，现有 product 不变；<code>nearestSymbol(toUnslid:inImageAt:)</code> 改为只取地址所在节里的符号（符号表条目按 <code>n_sect</code> 判断所属的节）。</p>
+  <p><code>CrossReferenceRequestError</code> 新增五个 case（<code>functionNameNotFound</code>、<code>ambiguousFunctionName</code>、<code>imageRequired</code>、<code>limitNotPositive</code>、<code>noFunctionSelected</code>），另有公开的候选类型 <code>FunctionCandidate</code>：它是公开的 enum，下游若对它做了不带 <code>default</code> 的穷举 <code>switch</code> 会编不过。本库唯一的使用点 <code>CommandLineErrorTranslation</code>（<code>Sources/Executables/swift-section/Models/CommandLineSupport.swift:125-130</code>）是按个别 case 匹配的，不受影响；RuntimeViewer 的代码不 import SwiftSectionKit（只在 <code>Tuist.swift</code> 的产品清单里列出）。</p>
   <h3>ABI 兼容性</h3>
   <p>不适用 —— 本库以 SPM 源码分发，使用方每次重新编译。</p>
   <h3>下游影响</h3>
   <ul>
-    <li><strong>本仓库</strong>：<code>CrossReferenceAnalysis</code> 多依赖 <code>MachODisassembly</code>，因而间接链接 Capstone；<code>SwiftThunkAnalysis</code> 已经链接它，<code>swift-section</code> 的体积与构建时间基本不变。Tuist 工作区（<code>Tuist/Package.swift</code> 已为 Capstone 设好编译条件）要确认新 product 映射得上，步骤 9 用 <code>TuistScript.sh build</code> 验证。</li>
+    <li><strong>本仓库</strong>：<code>CrossReferenceAnalysis</code> 多依赖 <code>MachODisassembly</code>，因而间接链接 Capstone；<code>SwiftThunkAnalysis</code> 已经链接它，<code>swift-section</code> 的体积与构建时间基本不变。Tuist 工作区（<code>Tuist/Package.swift</code> 已为 Capstone 设好编译条件）要确认新 product 映射得上，第 12 步用 <code>TuistScript.sh build</code> 验证（原定第 9 步，见决策日志）。</li>
     <li><strong>MachOKitExtensions 的所有使用方</strong>（MachOObjCSection、MachOKitUI、RuntimeViewer、本库）：解析依赖图时多出 swift-capstone 与 capstone 两个包，只有用到 <code>MachODisassembly</code> 的才会编译它们。MachOObjCSection 的 <code>Package.resolved</code> 会多两项。</li>
     <li><strong>RuntimeViewer</strong>：新增两个引擎命令、两个 CLI 子命令、两个 MCP 工具；线协议版本预计升到 4；钉住新的 MachOSwiftSection 版本。</li>
   </ul>
   <h3>文档与示例</h3>
   <ul>
-    <li>本库：<code>Documentations/Internal/Modules/CrossReferenceAnalysis.md</code>（反汇编与无名函数上下文一节、已知局限）、<code>Modules/SwiftSectionKit.md</code>（两个请求）、<code>AGENTS.md</code>（<code>CrossReferenceAnalysis</code> 一条提到反汇编；Mach-O 基础设施一节加 <code>MachODisassembly</code>）、<code>Documentations/README.md</code>、<code>Documentations/Glossary.md</code>（「注解反汇编」「混合式注解」「无名函数上下文」）、agent 插件 skill、愿景。</li>
+    <li>本库：<code>Documentations/Internal/Modules/CrossReferenceAnalysis.md</code>（反汇编与无名函数上下文一节、已知局限）、<code>Modules/SwiftSectionKit.md</code>（两个请求）、<code>AGENTS.md</code>（<code>CrossReferenceAnalysis</code> 一条提到反汇编；Mach-O 基础设施一节加 <code>MachODisassembly</code>）、<code>Documentations/README.md</code>、<code>Documentations/Glossary.md</code>（「注解反汇编」「注释式注解」「无名函数上下文」）、agent 插件 skill、愿景。</li>
     <li>MachOKitExtensions：<code>Documentations/Internal/MachODisassembly.md</code>。</li>
     <li>swift-capstone：<code>Documentations/Internal/OtoolAgreement.md</code>。</li>
     <li>RuntimeViewer：<code>Documentations/Guides/CommandLineInterface.md</code>、<code>runtime-viewer-cli</code> skill。</li>
@@ -753,125 +815,260 @@ print(disassembly.annotatedText(swiftSymbols: .mangled))
   <h3>API 演进与废弃策略</h3>
   <ul>
     <li>没有被替代的旧 API。</li>
-    <li>发布前要想清楚的不可逆项：<code>OperandAddress.Role</code> 与 <code>SwiftSymbolSpelling</code> 是公开 enum，加 case 会破坏下游的穷举 <code>switch</code>。<code>Role</code> 列全了反汇编里会算出地址的全部形态，<code>SwiftSymbolSpelling</code> 只有两种拼写，判断为封闭集合；将来若要加，按破坏性变更处理。</li>
+    <li>发布前要想清楚的不可逆项：<code>OperandAddress.Role</code> 与 <code>SwiftSymbolSpelling</code> 是公开 enum，加 case 会破坏下游的穷举 <code>switch</code>。<code>Role</code> 列全了反汇编里会算出地址的全部形态（第 3 步补上了写入 <code>.store</code>），<code>SwiftSymbolSpelling</code> 只有两种拼写，判断为封闭集合；将来若要加，按破坏性变更处理。</li>
     <li>JSON 字段名是契约，定下后改名按破坏性变更处理（与 0097 相同）。</li>
-    <li>版本号：本库新增功能，随下一个 minor 发布；MachOKitExtensions 升 minor（3.5.0）；swift-capstone 只加测试时不发版，修了 capstone fork 时按它的版本规则发补丁。</li>
+    <li>版本号：本库新增功能，随下一个 minor 发布；MachOKitExtensions 升 minor（3.5.0 已经被别的改动用掉，发版时取下一个 minor）；swift-capstone 只加测试时不发版，修了 capstone fork 时按它的版本规则发补丁。</li>
   </ul>
 </section>
 
 <section id="steps">
   <h2>落地步骤</h2>
-  <details open>
-    <summary>13 步加 2 个检查点</summary>
+  <p>13 步加步骤 6A 与 2 个检查点。已完成的步骤折叠，展开可看行为、验收与实测证据；未完成的两步默认展开。</p>
+
+  <details>
+    <summary>1. swift-capstone 与 <code>otool -tV</code> 整镜像对拍 —— 已完成</summary>
     <div class="details-body">
-      <ol>
-        <li><strong>swift-capstone 与 <code>otool -tV</code> 整镜像对拍</strong> —— 改动地图 swift-capstone 三行、capstone fork 一行
-          <ul>
-            <li>依赖：无</li>
-            <li>行为：<code>OtoolAgreementTests.decodesEverySampleLikeOtool</code>（样本：Finder、ControlCenter、Calculator 的 <code>arm64e</code> 与 <code>arm64e.x1</code> 切片，Xcode 的 <code>DVTFoundation</code> arm64 切片）；<code>OtoolAgreementTests.addressOperandsAgreeEverywhere</code>（分支目标、<code>adrp</code> / <code>adr</code> 的页、字面量地址逐条相等）；差异按类别汇总（助记符不同、操作数不同、Capstone 解不出、<code>otool</code> 解不出）</li>
-            <li>验收：<code>CAPSTONE_OTOOL_AGREEMENT=1 swift test --filter OtoolAgreementTests</code> 退出码 0 → 报告里地址操作数差异为 0，其余差异有类别与计数；修了 fork 的，每处有对应的 MC 测试</li>
-          </ul>
-        </li>
-        <li><strong><code>MachODisassembly</code> 骨架：解码一个函数</strong> —— MachOKitExtensions 的 <code>Package.swift</code>、<code>FunctionDisassembler</code>、<code>DecodedInstruction</code>、测试、<code>SourceScanTests</code>
-          <ul>
-            <li>依赖：无（与步骤 1 可并行）</li>
-            <li>行为：<code>FunctionDisassemblerTests.decodesEveryInstructionOfAFixtureFunction</code>；<code>.dataInCodeWordsPrintAsLong</code>；<code>.undecodableWordsPrintAsLongAndDecodingContinues</code>；<code>.appleProprietaryInstructionsDecode</code>；<code>SourceScanTests</code> 覆盖新模块</li>
-            <li>验收：MachOKitExtensions 里 <code>swift test --filter MachODisassemblyTests</code> 退出码 0；对编译 fixture 的一个函数，助记符序列与 <code>otool -tv</code> 逐条相同</li>
-          </ul>
-        </li>
-        <li><strong>地址操作数与地址落点</strong> —— <code>OperandAddressTracking</code>、<code>OperandAddress</code>、<code>RegisterFile</code>（如需）、测试
-          <ul>
-            <li>依赖：步骤 2</li>
-            <li>行为：<code>OperandAddressTrackingTests.adrpCompletedByAddIsMaterialized</code>；<code>.adrpCompletedByLoadIsALoadFromTheSlot</code>；<code>.literalLoadsCarryTheirAddress</code>；<code>.callsAndBranchesCarryCapstonesTarget</code>；<code>.callsClobberCallerSavedRegisters</code>；<code>.everyAddressHasAPlace</code>（函数、桩及去向、槽、字符串、数据）</li>
-            <li>验收：同上命令退出码 0；本机 cache 门控用例：在 <code>CoreFoundation</code> 里抽 100 个函数，每条 <code>bl</code> 的地址操作数都有 <code>place</code>，且不是 <code>.unmapped</code></li>
-          </ul>
-        </li>
-        <li><strong>门面 <code>disassembly(of:)</code></strong> —— 本库 <code>Package.swift</code>、<code>FunctionDisassembly.swift</code>、<code>CrossReferenceAnalyzer+Disassembly.swift</code>、<code>DisassemblyTests</code>、<code>DisassemblyScanAgreementTests</code>
-          <ul>
-            <li>依赖：步骤 3</li>
-            <li>行为：<code>DisassemblyTests.referencesAreAttachedToTheirInstructions</code>；<code>.targetFunctionsAreNamedFromFourSources</code>；<code>.unmappedFunctionThrows</code>；<code>DisassemblyScanAgreementTests.everyReferenceLiesOnADecodedInstruction</code>；<code>.directCallTargetsAgreeWithTheScan</code></li>
-            <li>验收：<code>USING_LOCAL_DEPENDENCIES=1 swift test --filter CrossReferenceAnalysisTests --skip IntegrationTests</code> 退出码 0；对拍用例在本机 cache 的 AppKit 抽 400 个函数，两项都是 100%</li>
-          </ul>
-        </li>
-        <li><strong>混合式文本</strong> —— <code>AnnotatedDisassemblyText.swift</code>、<code>AnnotatedDisassemblyTextTests</code>
-          <ul>
-            <li>依赖：步骤 4</li>
-            <li>行为：<code>AnnotatedDisassemblyTextTests.callTargetsAreReplacedByNames</code>；<code>.branchesInsideTheFunctionPrintAsOffsets</code>；<code>.unnamedTargetsKeepTheirAddress</code>；<code>.stubsPrintTheirFinalTarget</code>；<code>.messageSendsAreCommentedWithTheMethod</code>；<code>.stringsAreQuotedAndTruncated</code>；<code>.swiftNamesAreDemangledUnlessMangledIsAsked</code>；<code>.operandTextThatDoesNotEndWithTheTargetIsLeftAlone</code></li>
-            <li>验收：同上命令退出码 0；编译 fixture 上一个已知函数的完整文本与期望逐字相同</li>
-          </ul>
-        </li>
-        <li><strong>无名函数的上下文</strong> —— <code>CrossReferenceAnalyzer+FunctionContexts.swift</code>、<code>UnnamedFunctionContextTests</code>
-          <ul>
-            <li>依赖：步骤 4</li>
-            <li>行为：<code>UnnamedFunctionContextTests.aStaticFunctionWithOneCallerNamesIt</code>（剥了符号的 C fixture，<code>-O</code>、<code>noinline</code>）；<code>.aCallbackNamesTheFunctionTakingItsAddress</code>；<code>.aStackBlockInvokeNamesTheFunctionBuildingTheBlock</code>；<code>.namedFunctionsAreLeftOut</code></li>
-            <li>验收：同上命令退出码 0；对 Xcode 的 <code>DVTFoundation</code> 先剥符号再查，<code>.cold</code> 函数里「唯一调用者等于名字前缀」的比例与小实验的 94% 相差不超过 2 个百分点</li>
-          </ul>
-        </li>
-      </ol>
-      <p><strong>C1. 检查点：门面在三种读法上都能用</strong> —— 依赖：步骤 4、5、6。验收：一个临时可执行脚本（不提交）分别用进程内、归档 cache 文件（<code>/Volumes/DyldSharedCaches/macOS/27.2</code>）、独立文件（ControlCenter）各反汇编 20 个函数 → 每个函数里，<code>refs --callees</code> 报出的每个调用目标都在注释或替换后的名字里出现（100%）；三种读法对同一 cache 镜像的同一函数，文本逐字相同。</p>
-      <ol start="7">
-        <li><strong><code>FunctionsRequest</code> 与 <code>swift-section functions</code></strong> —— <code>FunctionsRequest.swift</code>、<code>CrossReferenceFormatting.swift</code>、<code>CrossReferenceRequestError</code>、<code>FunctionsCommand.swift</code>、<code>SwiftSectionCommand.swift</code>、两处测试
-          <ul>
-            <li>依赖：步骤 6</li>
-            <li>行为：<code>FunctionsRequestTests.listsAnImageInAddressOrder</code>；<code>.unnamedOnlyPrintsContexts</code>；<code>.matchingFiltersByDisplayName</code>；<code>.cacheInputWithoutImageIsRejected</code>；<code>.jsonAddressesAreHexStrings</code>；<code>DisassemblyCommandTests.functionsFlagsMapOntoTheRequest</code></li>
-            <li>验收：<code>swift test --filter SwiftSectionKitTests --skip IntegrationTests</code> 与 <code>--filter SwiftSectionCommandTests</code> 退出码 0；<code>swift run swift-section functions --uses-system-dyld-shared-cache --in-image Foundation --unnamed-only --limit 20</code> 输出 20 行，每行带上下文或注明没有调用者</li>
-          </ul>
-        </li>
-        <li><strong><code>DisassembleRequest</code> 与 <code>swift-section disassemble</code></strong> —— <code>DisassembleRequest.swift</code>、<code>FunctionSelector</code>、<code>DisassembleCommand.swift</code>、两处测试
-          <ul>
-            <li>依赖：步骤 5</li>
-            <li>行为：<code>DisassembleRequestTests.anAddressInsideAFunctionSelectsIt</code>；<code>.aNameSelectsByExactOrDemangledSpelling</code>；<code>.anAmbiguousNameListsTheCandidates</code>；<code>.severalFunctionsPrintInOrder</code>；<code>.jsonCarriesInstructionsAndReferences</code>；<code>DisassemblyCommandTests.disassembleFlagsMapOntoTheRequest</code></li>
-            <li>验收：同上两条命令退出码 0；<code>swift run swift-section disassemble --uses-system-dyld-shared-cache --in-image Foundation --name '-[NSCache init]'</code> 印出混合式文本，调用行是名字而不是地址</li>
-          </ul>
-        </li>
-        <li><strong>文档与 agent skill</strong> —— <code>SKILL.md</code>、<code>references/disassembly.md</code>、模块文档、<code>AGENTS.md</code>、索引、术语表、MachOKitExtensions 与 swift-capstone 的说明
-          <ul>
-            <li>依赖：步骤 7、8</li>
-            <li>行为：skill 的五处（触发词、版本门槛、选择表、索引、reference）都有两个新子命令；skill 里提到的每个 flag 都存在</li>
-            <li>验收：<code>grep -ohE -- '--[a-z][a-z0-9-]+'</code> 扫 skill，与两个子命令的 <code>--help</code> 对照，没有多出的 flag；<code>claude-isolated plugin validate AgentPlugins/swift-section</code> 通过；<code>TuistScript.sh build</code> 经 <code>queued-build</code> 退出码 0</li>
-          </ul>
-        </li>
-      </ol>
-      <p><strong>C2. 检查点：<code>swift-section</code> 端到端</strong> —— 依赖：步骤 7、8、9。验收：release 构建的 CLI 在三种输入上各跑一次 <code>functions</code> 和 <code>disassemble</code>（独立文件 ControlCenter、归档 cache macOS 27.2、宿主 cache）→ 退出码都是 0；<code>disassemble</code> 单次查询的耗时中位不超过同一函数 <code>refs --callees</code> 的两倍；全量 <code>swift test --skip IntegrationTests</code> 没有新的红（已知红见项目记忆 <code>next-full-suite-known-reds</code>）。</p>
-      <ol start="10">
-        <li><strong>RuntimeViewer：引擎命令与 CLI</strong> —— RuntimeViewer 的引擎、CLI 各行与测试
-          <ul>
-            <li>依赖：步骤 4、5、6</li>
-            <li>行为：<code>CrossReferenceWireFormatTests</code> 覆盖两个新命令；<code>CrossReferenceCommandTests.functionsAndDisassembleParse</code>；<code>ProtocolCodingTests</code> 覆盖新版本号</li>
-            <li>验收：RuntimeViewer 的相关测试退出码 0；在 Ultra 上起 RuntimeViewer 后台进程，<code>runtime-viewer-cli disassemble --image Foundation --name '-[NSCache init]'</code> 的输出与 <code>swift-section</code> 对宿主 cache 的输出逐字相同</li>
-          </ul>
-        </li>
-        <li><strong>RuntimeViewer：MCP 工具</strong> —— <code>MCPBridgeServer.swift</code>、<code>MCPBridgeProtocol.swift</code>、MCP 测试、文档
-          <ul>
-            <li>依赖：步骤 10</li>
-            <li>行为：<code>MCPCrossReferenceToolTests.functionsToolListsAnImage</code>；<code>.disassembleToolReturnsAnnotatedText</code>；<code>MCPBridgeProtocolCodableTests</code> 覆盖两个响应</li>
-            <li>验收：RuntimeViewer 的 MCP 测试退出码 0；经 MCP 调 <code>Disassemble</code> 拿到的 <code>text</code> 与步骤 10 的 CLI 输出相同</li>
-          </ul>
-        </li>
-        <li><strong>按顺序发版与钉版本</strong> —— 改动地图里各仓库 <code>Package.swift</code> 的下限
-          <ul>
-            <li>依赖：步骤 1–11</li>
-            <li>行为：capstone fork（若改过）→ swift-capstone（若改过）→ MachOKitExtensions 3.5.0 → 本库功能分支合进 <code>next</code> 并抬下限 → RuntimeViewer 钉新的 MachOSwiftSection</li>
-            <li>验收：每个下游在全新 scratch、不设 <code>USING_LOCAL_DEPENDENCIES</code> 时编译通过（只用远端发布的版本）</li>
-          </ul>
-        </li>
-        <li><strong>测量：注解汇编对比 Hex-Rays 伪代码</strong> —— <code>Scripts/AnnotatedDisassemblyMeasurement/</code>、愿景
-          <ul>
-            <li>依赖：步骤 8、12</li>
-            <li>行为：样本、标准答案、计数都可由脚本复跑（脚本写完先给用户看再跑）；愿景「我们选的方向」第 1 条有数字，「待确认」划掉这一项</li>
-            <li>验收：脚本跑完给出两列数字（篇幅、事实的正确 / 错误 / 缺失）和 Hex-Rays 的结构性错误清单 → 写进愿景；是否进入第 7 阶段交用户定</li>
-          </ul>
-        </li>
-      </ol>
-      <p><strong>收尾时必须判断两件事</strong>（判断结果写进决策日志）：要不要配套专题文章（预计：MachOKitExtensions 的 <code>MachODisassembly.md</code> 是实现说明；agent skill 的 <code>references/disassembly.md</code> 是使用指南）；有没有引入新术语（预计三个，见「影响 → 文档与示例」）。</p>
+      <ul>
+        <li>范围：改动地图 swift-capstone 三行、capstone fork 一行</li>
+        <li>依赖：无</li>
+        <li>行为：<code>OtoolAgreementTests.decodesEverySampleLikeOtool</code>（样本：Finder、ControlCenter、Calculator 的 <code>arm64e</code> 与 <code>arm64e.x1</code> 切片，Xcode 的 <code>DVTFoundation</code> arm64 切片）；<code>OtoolAgreementTests.addressOperandsAgreeEverywhere</code>（分支目标、<code>adrp</code> / <code>adr</code> 的页、字面量地址逐条相等）；差异按类别汇总（助记符不同、操作数不同、Capstone 解不出、<code>otool</code> 解不出）</li>
+        <li>验收：<code>CAPSTONE_OTOOL_AGREEMENT=1 swift test --filter OtoolAgreementTests</code> 退出码 0 → 报告里地址操作数差异为 0，其余差异有类别与计数；修了 fork 的，每处有对应的 MC 测试</li>
+        <li>证据（2026-12-06，Ultra，主会话复跑）：<code>CAPSTONE_OTOOL_AGREEMENT=1 queued-build swift test --scratch-path /Volumes/DerivedData/Agents.noindex/claude/SwiftPM/swift-capstone-FunctionCatalog --filter OtoolAgreementTests</code> → 退出码 0，<code>Test run with 2 tests in 1 suite passed after 55.377 seconds</code>；八个样本（Finder、ControlCenter、Calculator 的 <code>arm64e</code> 与 <code>arm64e.x1</code>，<code>DVTFoundation</code> arm64，<code>/usr/lib/dyld</code> arm64e）共 9,304,376 个字、2,481,810 个地址操作数，每个样本 <code>Address differences: 0</code>、<code>Unexplained: 0</code>，<code>capstoneCouldNotDecode</code> 为 0；不设变量的全量 <code>swift test</code> 退出码 0，对拍套件 skipped。没有改 capstone fork。规整规则 8 条与差异类别写在 swift-capstone 的 <code>Documentations/Internal/OtoolAgreement.md</code></li>
+      </ul>
     </div>
   </details>
+
+  <details>
+    <summary>2. <code>MachODisassembly</code> 骨架：解码一个函数 —— 已完成</summary>
+    <div class="details-body">
+      <ul>
+        <li>范围：MachOKitExtensions 的 <code>Package.swift</code>、<code>FunctionDisassembler</code>、<code>DecodedInstruction</code>、测试、<code>SourceScanTests</code></li>
+        <li>依赖：无（与步骤 1 可并行）</li>
+        <li>行为：<code>FunctionDisassemblerTests.decodesEveryInstructionOfAFixtureFunction</code>；<code>.dataInCodeWordsPrintAsLong</code>；<code>.undecodableWordsPrintAsLongAndDecodingContinues</code>；<code>.appleProprietaryInstructionsDecode</code>；<code>SourceScanTests</code> 覆盖新模块</li>
+        <li>验收：MachOKitExtensions 里 <code>swift test --filter MachODisassemblyTests</code> 退出码 0；对编译 fixture 的一个函数，助记符序列与 <code>otool -tv</code> 逐条相同</li>
+        <li>证据（2026-12-06，Ultra，主会话复跑）：<code>queued-build swift test --scratch-path /Volumes/DerivedData/Agents.noindex/claude/SwiftPM/MachOKitExtensions-FunctionCatalog --filter MachODisassemblyTests</code> → 退出码 0，<code>Test run with 5 tests in 1 suite passed</code>；<code>--filter MachOCodeReferencesTests</code>（含扫到新模块的 <code>SourceScanTests</code>）→ 退出码 0，<code>Test run with 24 tests in 9 suites passed</code>。实现者先放返回空数组的桩，5 条全红，再换真实实现。fixture 函数 <code>_compiledFunction</code> 的 25 条助记符（<code>stp stp stp add cmp b.lt … ldp ldp ldp ret</code>）与 <code>otool -tv</code> 逐条相等。另加 <code>anAddressThatStartsNoFunctionIsRefused</code>。AMX 编码只验了 Capstone 一侧：Xcode 27.2 的 <code>otool</code> 与 <code>llvm-objdump</code>（<code>apple-m1</code>、<code>apple-m4</code>）都印成 <code>.long</code> / <code>&lt;unknown&gt;</code></li>
+      </ul>
+    </div>
+  </details>
+
+  <details>
+    <summary>3. 地址操作数与地址落点 —— 已完成</summary>
+    <div class="details-body">
+      <ul>
+        <li>范围：<code>OperandAddressTracking</code>、<code>OperandAddress</code>、<code>RegisterFile</code>（如需）、测试</li>
+        <li>依赖：步骤 2</li>
+        <li>行为：<code>OperandAddressTrackingTests.adrpCompletedByAddIsMaterialized</code>；<code>.adrpCompletedByLoadIsALoadFromTheSlot</code>；<code>.literalLoadsCarryTheirAddress</code>；<code>.callsAndBranchesCarryCapstonesTarget</code>；<code>.callsClobberCallerSavedRegisters</code>；<code>.everyAddressHasAPlace</code>（函数、桩及去向、槽、字符串、数据）</li>
+        <li>验收：同上命令退出码 0；本机 cache 门控用例：在 <code>CoreFoundation</code> 里抽 100 个函数，每条 <code>bl</code> 的地址操作数都有 <code>place</code>，且不是 <code>.unmapped</code></li>
+        <li>证据（2026-12-06，Ultra，主会话复跑）：<code>queued-build swift test --scratch-path /Volumes/DerivedData/Agents.noindex/claude/SwiftPM/MachOKitExtensions-FunctionCatalog --filter MachODisassemblyTests</code> → 退出码 0，<code>Test run with 15 tests in 3 suites passed</code>（含本机 cache 门控的 <code>OperandAddressCacheTests.everyCallInASampleOfCoreFoundationLandsSomewhereMapped</code>：从函数表起每隔 count/100 个取一个，每条 <code>bl</code> 都是 <code>.callTarget</code>、落点都不是 <code>.unmapped</code>）；<code>--filter MachOCodeReferencesTests</code> → 退出码 0，<code>Test run with 24 tests in 9 suites passed</code>。实现前 9 条新测试全红（<code>failed … with 16 issues</code>）；追加的 <code>.store</code> 实现前 <code>storesThroughAKnownAddressCarryIt</code> 单独红。另加 <code>aMergePointKeepsOnlyWhatEveryPathAgreesOn</code>、<code>aLanguageLayersSlotSectionsReadAsSlots</code>、<code>storesThroughAKnownAddressCarryIt</code></li>
+      </ul>
+    </div>
+  </details>
+
+  <details>
+    <summary>4. 门面 <code>disassembly(of:)</code> —— 已完成</summary>
+    <div class="details-body">
+      <ul>
+        <li>范围：本库 <code>Package.swift</code>、<code>FunctionDisassembly.swift</code>、<code>CrossReferenceAnalyzer+Disassembly.swift</code>、<code>DisassemblyTests</code>、<code>DisassemblyScanAgreementTests</code></li>
+        <li>依赖：步骤 3</li>
+        <li>行为：<code>DisassemblyTests.referencesAreAttachedToTheirInstructions</code>；<code>.targetFunctionsAreNamedFromFourSources</code>；<code>.unmappedFunctionThrows</code>；<code>DisassemblyScanAgreementTests.everyReferenceLiesOnADecodedInstruction</code>；<code>.directCallTargetsAgreeWithTheScan</code></li>
+        <li>验收：<code>USING_LOCAL_DEPENDENCIES=1 swift test --filter CrossReferenceAnalysisTests --skip IntegrationTests</code> 退出码 0；对拍用例在本机 cache 的 AppKit 抽 400 个函数，两项都是 100%</li>
+        <li>证据（2026-12-06，Ultra）：实际命令按决策日志改为远端依赖加 edit：<code>QUEUED_BUILD_NO_SLOT=1 queued-build swift test --scratch-path /Volumes/DerivedData/Agents.noindex/claude/SwiftPM/MachOSwiftSection-FunctionCatalog --filter CrossReferenceAnalysisTests --skip IntegrationTests</code> → 退出码 0，<code>Test run with 148 tests in 38 suites passed after 814.666 seconds</code>（实现者跑）；主会话复跑两个新套件 <code>--filter 'DisassemblyTests|DisassemblyScanAgreementTests'</code> → 退出码 0，<code>Test run with 5 tests in 2 suites passed after 23.203 seconds</code>。实现前 5 条全红（<code>failed … with 10 issues</code>）。对拍在本机 AppKit 抽约 400 个函数，两项反例都是 0；其中直接调用 356 条，目标全部一致。四个命名来源都在实测里出现（例如 Matter 的 <code>-[MTRDelegateManager initWithOwner:]</code>、SiriAppIntents 的 Swift 元数据访问器）</li>
+      </ul>
+    </div>
+  </details>
+
+  <details>
+    <summary>5. 混合式文本 —— 已完成（2026-12-07 改为注释式，见决策日志）</summary>
+    <div class="details-body">
+      <ul>
+        <li>范围：<code>AnnotatedDisassemblyText.swift</code>、<code>AnnotatedDisassemblyTextTests</code></li>
+        <li>依赖：步骤 4</li>
+        <li>行为：<code>AnnotatedDisassemblyTextTests.callTargetsAreReplacedByNames</code>；<code>.branchesInsideTheFunctionPrintAsOffsets</code>；<code>.unnamedTargetsKeepTheirAddress</code>；<code>.stubsPrintTheirFinalTarget</code>；<code>.messageSendsAreCommentedWithTheMethod</code>；<code>.stringsAreQuotedAndTruncated</code>；<code>.swiftNamesAreDemangledUnlessMangledIsAsked</code>；<code>.operandTextThatDoesNotEndWithTheTargetIsLeftAlone</code></li>
+        <li>验收：同上命令退出码 0；编译 fixture 上一个已知函数的完整文本与期望逐字相同</li>
+        <li>证据（2026-12-06，Ultra）：<code>QUEUED_BUILD_NO_SLOT=1 queued-build swift test --scratch-path /Volumes/DerivedData/Agents.noindex/claude/SwiftPM/MachOSwiftSection-FunctionCatalog --filter AnnotatedDisassemblyTextTests --skip IntegrationTests</code> → 退出码 0，<code>Test run with 10 tests in 1 suite passed</code>（主会话复跑）；实现前 9 条全红（<code>failed … with 10 issues</code>）；全目标 <code>--filter CrossReferenceAnalysisTests</code> → 退出码 0，<code>Test run with 158 tests in 39 suites passed after 771.309 seconds</code>（实现者跑，含源码守卫）。fixture 函数 <code>_annotatedCaller</code> 的整段文本逐字相等，实现者另用 <code>otool -tV -p _annotatedCaller</code> 核对过指令与 <code>b.lt</code> 落在 <code>+0x34</code>。另加 <code>otherAddressesAreCommented</code> 覆盖注释表其余各行</li>
+      </ul>
+    </div>
+  </details>
+
+  <details>
+    <summary>6. 无名函数的上下文 —— 已完成</summary>
+    <div class="details-body">
+      <ul>
+        <li>范围：<code>CrossReferenceAnalyzer+FunctionContexts.swift</code>、<code>UnnamedFunctionContextTests</code></li>
+        <li>依赖：步骤 4</li>
+        <li>行为：<code>UnnamedFunctionContextTests.aStaticFunctionWithOneCallerNamesIt</code>（剥了符号的 C fixture，<code>-O</code>、<code>noinline</code>）；<code>.aCallbackNamesTheFunctionTakingItsAddress</code>；<code>.aStackBlockInvokeNamesTheFunctionBuildingTheBlock</code>；<code>.namedFunctionsAreLeftOut</code></li>
+        <li>验收：同上命令退出码 0；对 Xcode 的 <code>DVTFoundation</code> 先剥符号再查，<code>.cold</code> 函数里「唯一调用者等于名字前缀」的比例与小实验的 94% 相差不超过 2 个百分点</li>
+        <li>证据（2026-12-06，Ultra，主会话复跑）：<code>--filter 'UnnamedFunctionContextTests|AnnotatedDisassemblyTextTests|DisassemblyTests'</code> → 退出码 0，<code>Test run with 24 tests in 3 suites passed</code>；<code>CROSS_REFERENCE_COLD_CALLER_INPUT=…/DVTFoundation … --filter ColdFunctionCallerMeasurementTests</code> → 退出码 0，<code>DVTFoundation: 2656 of 2807 .cold functions (94.6%) have exactly one caller, the function their name was split from; 13062 unnamed functions in the stripped copy</code>（剥符号用 <code>CompiledFixtureCopies.strippedCopy</code>，即 <code>strip -x</code>）；全目标 <code>--filter CrossReferenceAnalysisTests</code> → 退出码 0，<code>Test run with 170 tests in 41 suites passed after 786.781 seconds</code>（实现者跑）。实现前新测试全红（21 条里 16 个问题）</li>
+      </ul>
+    </div>
+  </details>
+
+  <details>
+    <summary>6A. cache 里 selector 字符串与数据槽的符号化（2026-12-06 插入）—— 已完成</summary>
+    <div class="details-body">
+      <ul>
+        <li>范围：改动地图「6A」行</li>
+        <li>依赖：步骤 5</li>
+        <li>行为：<code>SymbolicationTests.aSelectorStringACacheLoadWasRewrittenIntoIsASelector</code>（本机 cache：Foundation <code>-[NSOperation start]</code> 里给 <code>_NSMethodExceptionProem</code> 传 <code>_cmd</code> 的那条 <code>add x1</code> 的地址，符号化成 selector 字符串，不再是远处符号加大偏移）；<code>.aNearestSymbolOutsideTheAddressesSectionIsNotUsed</code>（最近的符号与地址不在同一个节时，不报 <code>symbol+offset</code>）；<code>.aSlotHoldingADataSymbolNamesIt</code>（GOT 槽里是 <code>___stack_chk_guard</code> 这类数据符号时，槽的目标带上名字）；<code>AnnotatedDisassemblyTextTests</code> 对这三种情况的期望</li>
+        <li>验收：相关套件退出码 0；在本机 cache 上反汇编 <code>-[NSOperation start]</code>，<code>_cmd</code> 那一行注释是 <code>selector "start"</code>、读 <code>___stack_chk_guard</code> 槽的一行注释是 <code>slot -&gt; ___stack_chk_guard</code></li>
+        <li>证据（2026-12-06，Ultra，主会话复跑）：MachOKitExtensions <code>--filter 'MachOCodeReferencesTests|MachODisassemblyTests'</code> → 退出码 0（<code>28 tests in 10 suites</code>、<code>15 tests in 3 suites</code>）；本库 <code>--filter 'SymbolicationTests|AnnotatedDisassemblyTextTests|CrossReferenceRequestTests'</code> → 退出码 0（<code>25 tests in 3 suites</code>、<code>11 tests in 1 suite</code>）；全目标 <code>CrossReferenceAnalysisTests</code> → 退出码 0，<code>175 tests in 41 suites passed after 796.545 seconds</code>（实现者跑）。本机 cache 的 <code>-[NSOperation start]</code>，进程内与 cache 文件两种读法文本逐字相同：<code>ldr x8, [x8, #0x7f0] ; slot -&gt; ___stack_chk_guard</code>、<code>add x1, x8, #0x7d0 ; selector "start"</code>、<code>bl __NSMethodExceptionProem</code>；<code>swift-section symbolicate --uses-system-dyld-shared-cache 0x1f4d8e7d0</code> 给出 <code>libobjc.A.dylib  __OBJC_RO  C string "start"</code>（修前是 <code>__ZL14protoPrototype.2+0x62e2280</code>）。实现前新测试红（核心层 4 条里 3 条，门面层 5 条里 4 条）</li>
+      </ul>
+    </div>
+  </details>
+
+  <details>
+    <summary>C1. 检查点：门面在三种读法上都能用 —— 已通过</summary>
+    <div class="details-body">
+      <ul>
+        <li>依赖：步骤 4、5、6、6A</li>
+        <li>验收：一个临时可执行脚本（不提交）分别用进程内、归档 cache 文件（<code>/Volumes/DyldSharedCaches/macOS/27.2</code>）、独立文件（ControlCenter）各反汇编 20 个函数 → 每个函数里，<code>refs --callees</code> 报出的每个调用目标都在注释或替换后的名字里出现（100%）；三种读法对同一 cache 镜像的同一函数，文本逐字相同</li>
+        <li>证据（2026-12-06，Ultra，主会话复跑）：验收写成按环境变量开关的测试 <code>AnnotatedDisassemblyCheckpointTests</code>（随分支提交，可复跑）：<code>CROSS_REFERENCE_DISASSEMBLY_CHECKPOINT=1 QUEUED_BUILD_NO_SLOT=1 queued-build swift test --scratch-path /Volumes/DerivedData/Agents.noindex/claude/SwiftPM/MachOSwiftSection-FunctionCatalog --filter AnnotatedDisassemblyCheckpointTests --skip IntegrationTests</code> → 退出码 0，<code>Test run with 3 tests in 1 suite passed after 5.217 seconds</code>。进程内 Foundation：20 个函数、176 次调用、176 次在该行被点名（8 次间接或其他不计入）；归档 27.2 cache 的 AppKit：20、141、141（1 次不计入）；独立文件 ControlCenter：20、141、141（19 次不计入）；Foundation 的 20 个函数（含 <code>-[NSOperation start]</code>）进程内与本机 cache 文件文本 20/20 逐字相同。「引用的目标在那一行被点名」与「<code>refs --callees</code> 报出的目标出现在文本里」等价，直接对门面的 <code>references(madeBy:)</code> 检查</li>
+      </ul>
+    </div>
+  </details>
+
+  <details>
+    <summary>7. <code>FunctionsRequest</code> 与 <code>swift-section functions</code> —— 已完成</summary>
+    <div class="details-body">
+      <ul>
+        <li>范围：<code>FunctionsRequest.swift</code>、<code>CrossReferenceFormatting.swift</code>、<code>CrossReferenceRequestError</code>、<code>FunctionsCommand.swift</code>、<code>SwiftSectionCommand.swift</code>、两处测试</li>
+        <li>依赖：步骤 6</li>
+        <li>行为：<code>FunctionsRequestTests.listsAnImageInAddressOrder</code>；<code>.unnamedOnlyPrintsContexts</code>；<code>.matchingFiltersByDisplayName</code>；<code>.cacheInputWithoutImageIsRejected</code>；<code>.jsonAddressesAreHexStrings</code>；<code>DisassemblyCommandTests.functionsFlagsMapOntoTheRequest</code></li>
+        <li>验收：<code>swift test --filter SwiftSectionKitTests --skip IntegrationTests</code> 与 <code>--filter SwiftSectionCommandTests</code> 退出码 0；<code>swift run swift-section functions --uses-system-dyld-shared-cache --in-image Foundation --unnamed-only --limit 20</code> 输出 20 行，每行带上下文或注明没有调用者</li>
+        <li>证据（2026-12-06，Ultra）：<code>SwiftSectionKitTests</code> → 退出码 0，<code>129 tests in 17 suites passed</code>；<code>SwiftSectionCommandTests</code> → 退出码 0，<code>137 tests in 16 suites passed</code>（实现者跑）；主会话复跑 <code>--filter 'FunctionsRequestTests|DisassemblyCommandTests|UnnamedFunctionContextTests'</code> → 退出码 0（9、4、11 条）。CLI：<code>QUEUED_BUILD_NO_SLOT=1 queued-build swift run --scratch-path … swift-section functions --uses-system-dyld-shared-cache --in-image Foundation --unnamed-only --limit 20</code> → 退出码 0，20 行都带上下文（如 <code>0x180bcf260     76  -        (address taken in ___NSMapTableCallback)</code>），诊断通道 <code>2279 functions in 1 of 1 image, the first 20 of 2279 reported</code>；去掉 <code>--in-image</code> → 退出码 64。实现前新测试红（<code>FunctionsRequestTests</code> 19 个问题）</li>
+      </ul>
+    </div>
+  </details>
+
+  <details>
+    <summary>8. <code>DisassembleRequest</code> 与 <code>swift-section disassemble</code> —— 已完成</summary>
+    <div class="details-body">
+      <ul>
+        <li>范围：<code>DisassembleRequest.swift</code>、<code>FunctionSelector</code>、<code>DisassembleCommand.swift</code>、两处测试</li>
+        <li>依赖：步骤 5</li>
+        <li>行为：<code>DisassembleRequestTests.anAddressInsideAFunctionSelectsIt</code>；<code>.aNameSelectsByExactOrDemangledSpelling</code>；<code>.anAmbiguousNameListsTheCandidates</code>；<code>.severalFunctionsPrintInOrder</code>；<code>.jsonCarriesInstructionsAndReferences</code>；<code>DisassemblyCommandTests.disassembleFlagsMapOntoTheRequest</code></li>
+        <li>验收：同上两条命令退出码 0；<code>swift run swift-section disassemble --uses-system-dyld-shared-cache --in-image Foundation --name '-[NSCache init]'</code> 印出混合式文本，调用行是名字而不是地址</li>
+        <li>证据（2026-12-06，Ultra）：<code>SwiftSectionKitTests</code> → 退出码 0，<code>139 tests in 18 suites passed</code>；<code>SwiftSectionCommandTests</code> → 退出码 0，<code>142 tests in 16 suites passed</code>（实现者跑）；主会话复跑 <code>--filter 'DisassembleRequestTests|DisassemblyCommandTests|FunctionsRequestTests|CrossReferenceRequestTests'</code> → 退出码 0（30 条、9 条）。Foundation 里没有 <code>-[NSCache init]</code>，验收改用 <code>-[NSOperation start]</code>：<code>swift-section disassemble --uses-system-dyld-shared-cache --in-image Foundation --name '-[NSOperation start]'</code> → 退出码 0，337 行，头一行 <code>-[NSOperation start]  Foundation  0x180bff334  1344 bytes  (symbol)</code>，调用行如 <code>bl    _objc_msgSend$isReady     ; -[NSOperation isReady]</code>、<code>bl    __NSMethodExceptionProem</code>，<code>add x1, x8, #0x7d0 ; selector "start"</code>、<code>ldr x8, [x8, #0x7f0] ; slot -&gt; ___stack_chk_guard</code>。<code>--function</code> 落在函数中间、无名函数（头一行 <code>(no name; only called from Foundation.BundleCache.State.bundle(at:mode:options:filteredInfoKeyPaths:))</code>）、<code>--json</code> 都退出码 0；<code>--name</code> 不给 <code>--in-image</code> → 64；名字找不到 → 1。实现前 <code>DisassembleRequestTests</code> 10 条里 9 条红</li>
+      </ul>
+    </div>
+  </details>
+
+  <details>
+    <summary>9. 文档与 agent skill —— 已完成</summary>
+    <div class="details-body">
+      <ul>
+        <li>范围：<code>SKILL.md</code>、<code>references/disassembly.md</code>、模块文档、<code>AGENTS.md</code>、索引、术语表、MachOKitExtensions 与 swift-capstone 的说明</li>
+        <li>依赖：步骤 7、8</li>
+        <li>行为：skill 的五处（触发词、版本门槛、选择表、索引、reference）都有两个新子命令；skill 里提到的每个 flag 都存在</li>
+        <li>验收：<code>grep -ohE -- '--[a-z][a-z0-9-]+'</code> 扫 skill，与两个子命令的 <code>--help</code> 对照，没有多出的 flag；<code>claude-isolated plugin validate AgentPlugins/swift-section</code> 通过；<code>TuistScript.sh build</code> 经 <code>queued-build</code> 退出码 0</li>
+        <li>证据（2026-12-06，Ultra，主会话复跑）：<code>references/disassembly.md</code> 里的 flag 对照 <code>functions</code>、<code>disassemble</code>、<code>refs</code>、<code>symbolicate</code> 四个 <code>--help</code> → 没有多出的；<code>SKILL.md</code> 对照全部 17 个子命令的 <code>--help</code> 只多出正文里的前缀写法 <code>--enable-</code> / <code>--disable-</code> / <code>--emit-</code>（实现者跑）；<code>claude-isolated plugin validate AgentPlugins/swift-section</code> → <code>✔ Validation passed</code>，<code>claude-isolated plugin validate .claude-plugin/marketplace.json --strict</code> → <code>✔ Validation passed</code>（只有原有的 <code>ICON_MISSING</code> 警告）。Codex 的 <code>validate_plugin.py</code> 本机没有，没跑。<code>TuistScript.sh build</code> 挪到第 12 步（见决策日志）。同批改了根目录 <code>README.md</code> 的 CLI 章节（子命令数九个改十一个）、<code>Documentations/SwiftSectionKit.md</code> 与 <code>_zh.md</code> 的请求表、MachOKitExtensions 的 <code>MachODisassembly.md</code>（新）、<code>MachOCodeReferences.md</code>、<code>ARM64InstructionDecoding.md</code>，swift-capstone 的 <code>AGENTS.md</code></li>
+      </ul>
+    </div>
+  </details>
+
+  <details>
+    <summary>C2. 检查点：<code>swift-section</code> 端到端 —— 已通过</summary>
+    <div class="details-body">
+      <ul>
+        <li>依赖：步骤 7、8、9</li>
+        <li>验收：release 构建的 CLI 在三种输入上各跑一次 <code>functions</code> 和 <code>disassemble</code>（独立文件 ControlCenter、归档 cache macOS 27.2、宿主 cache）→ 退出码都是 0；<code>disassemble</code> 单次查询的耗时中位不超过同一函数 <code>refs --callees</code> 的两倍；全量 <code>swift test --skip IntegrationTests</code> 没有新的红（已知红见项目记忆 <code>next-full-suite-known-reds</code>）</li>
+        <li>证据（2026-12-06，Ultra，主会话跑）：<code>swift build -c release --product swift-section</code> → 退出码 0。三种输入上 <code>functions</code> 与 <code>disassemble</code> 退出码都是 0：ControlCenter（<code>-a arm64e</code>，无名函数 <code>0x1000049c0  128  -  (only called from 0x100006e50)</code>，反汇编 33 行）、归档 27.2 cache 的 AppKit（<code>--matching 'setFrameSize:'</code> 列出 <code>-[NSView setFrameSize:]</code> 等；<code>-[NSView setFrameSize:]</code> 491 行，<code>bl _objc_msgSend$boundsOrigin ; -[NSView boundsOrigin]</code>）、宿主 cache 的 Foundation（<code>-[NSOperation start]</code> 337 行）。耗时（各 5 次取中位，当时负载 5.8）：宿主 Foundation <code>-[NSOperation start]</code> 的 <code>disassemble</code> 0.177 秒、<code>refs --function … --callees</code> 0.139 秒，比值 1.27；归档 AppKit <code>-[NSView setFrameSize:]</code> 0.178 秒对 0.145 秒，比值 1.23。全量 <code>QUEUED_BUILD_NO_SLOT=1 queued-build swift test --scratch-path … --skip IntegrationTests</code> → 退出码 0，21 个测试包、2,659 条测试全部通过，没有一条红（记忆里本地 <code>next</code> 基线是 2,593 条）</li>
+      </ul>
+    </div>
+  </details>
+
+  <details>
+    <summary>10. RuntimeViewer：引擎命令与 CLI —— 已完成（留一处要你看）</summary>
+    <div class="details-body">
+      <ul>
+        <li>范围：RuntimeViewer 的引擎、CLI 各行与测试</li>
+        <li>依赖：步骤 4、5、6</li>
+        <li>行为：<code>CrossReferenceWireFormatTests</code> 覆盖两个新命令；<code>CrossReferenceCommandTests.functionsAndDisassembleParse</code>；<code>ProtocolCodingTests</code> 覆盖新版本号</li>
+        <li>验收：RuntimeViewer 的相关测试退出码 0；在 Ultra 上起 RuntimeViewer 后台进程，<code>runtime-viewer-cli disassemble --image Foundation --name '-[NSCache init]'</code> 的输出与 <code>swift-section</code> 对宿主 cache 的输出逐字相同</li>
+        <li>证据（2026-12-07，Ultra）：RuntimeViewer 对着本库与 MachOKitExtensions 的功能分支在沙盒里编（见决策日志）。主会话复跑：<code>RuntimeViewerCommandLine</code> 全部测试 → 退出码 0，<code>134 tests in 19 suites passed</code>；<code>RuntimeViewerCore</code> 的 <code>CrossReferenceFunctionCatalogTests|CrossReferenceWireFormatTests|CrossReferenceSharedCacheRoutingTests|RuntimeCrossReferencesInstallationTests</code> → 退出码 0，<code>26 tests in 4 suites passed</code>；实现者跑的 <code>RuntimeViewerCrossReferencesTests</code> 全目标 → 退出码 0，<code>93 tests in 9 suites passed … with 1 known issue</code>。实机对比：沙盒编出的 <code>runtime-viewer-cli</code>（<code>RUNTIME_VIEWER_CLI_HOST_DIRECTORY</code> 指向独立目录，自己拉起本地 host、不经 App）的 <code>disassemble --image Foundation --name '-[NSOperation start]'</code>（337 行）、<code>--address 0x180bcf260</code>（无名函数，头一行带上下文）、<code>--address 0x180bff400</code>（落在函数中间）与 <code>functions --image Foundation --unnamed-only --limit 20</code>，和 release 版 <code>swift-section</code> 对宿主 cache 的输出 <code>cmp</code> 全部相同。Core 一侧先用桩跑红（<code>26 tests in 4 suites failed … with 17 issues</code>）；CLI 一侧的测试是实现之后写的，没有先演示变红</li>
+      </ul>
+      <div class="callout callout-warning">
+        <p class="callout-title">要你看</p>
+        <p>起本分支构建的 App 后跑 <code>runtime-viewer-cli disassemble --image Foundation --name '-[NSOperation start]'</code>，确认 App 当 host 时也一样。</p>
+      </div>
+    </div>
+  </details>
+
+  <details>
+    <summary>11. RuntimeViewer：MCP 工具 —— 已完成（留一处要你看）</summary>
+    <div class="details-body">
+      <ul>
+        <li>范围：<code>MCPBridgeServer.swift</code>、<code>MCPBridgeProtocol.swift</code>、MCP 测试、文档</li>
+        <li>依赖：步骤 10</li>
+        <li>行为：<code>MCPCrossReferenceToolTests.functionsToolListsAnImage</code>；<code>.disassembleToolReturnsAnnotatedText</code>；<code>MCPBridgeProtocolCodableTests</code> 覆盖两个响应</li>
+        <li>验收：RuntimeViewer 的 MCP 测试退出码 0；经 MCP 调 <code>Disassemble</code> 拿到的 <code>text</code> 与步骤 10 的 CLI 输出相同</li>
+        <li>证据（2026-12-07，Ultra，主会话复跑）：沙盒里 <code>RuntimeViewerMCP</code> 整包 <code>USING_LOCAL_DEPENDENCIES=1 queued-build swift test --scratch-path /Volumes/DerivedData/Agents.noindex/claude/SwiftPM/RuntimeViewer-FunctionCatalog/RuntimeViewerMCP</code> → 退出码 0，<code>99 tests in 15 suites passed</code>；其中 <code>Disassemble returns MachOSwiftSection's annotated text for a function picked by name or by an address inside it, word for word</code> 通过（Foundation 的 <code>-[NSOperation start]</code>，按 <code>imageName</code> 加名字、按 <code>imagePath</code> 加起点 +8 的地址各选一次，<code>text</code> 与进程内 <code>annotatedText()</code> 逐字相同；第 10 步已证明 CLI 输出就是这段文本）。实现前 <code>MCPCrossReferenceToolTests</code> 红（<code>7 tests in 1 suite failed … with 4 issues</code>）。响应类型 <code>MCPFunctionsResponse</code>（<code>functions</code>、<code>matchedCount</code>、<code>isComplete</code>、<code>note</code>、<code>error</code>）与 <code>MCPDisassembleResponse</code>（<code>function</code>、<code>text</code>、<code>error</code>）；没套 30 秒超时——这两条引擎命令没有进度回报，超时只能空手返回</li>
+      </ul>
+      <div class="callout callout-warning">
+        <p class="callout-title">要你看</p>
+        <p>起本分支构建的 App，经 MCP 调 <code>Disassemble</code>（<code>imageName</code> 为 Foundation，<code>name</code> 为 <code>-[NSOperation start]</code>）。</p>
+      </div>
+    </div>
+  </details>
+
+  <details open>
+    <summary>12. 按顺序发版与钉版本 —— 未完成</summary>
+    <div class="details-body">
+      <ul>
+        <li>范围：改动地图里各仓库 <code>Package.swift</code> 的下限</li>
+        <li>依赖：步骤 1–11</li>
+        <li>行为：capstone fork（若改过）→ swift-capstone（若改过）→ MachOKitExtensions 的下一个 minor（3.5.0 已被用掉）→ 本库功能分支合进 <code>next</code> 并抬下限 → RuntimeViewer 钉新的 MachOSwiftSection</li>
+        <li>验收：每个下游在全新 scratch、不设 <code>USING_LOCAL_DEPENDENCIES</code> 时编译通过（只用远端发布的版本）；本库 <code>TuistScript.sh build</code> 经 <code>queued-build</code> 退出码 0（从第 9 步挪来）；RuntimeViewer 移动依赖版本时同批更新 <code>Tuist.swift</code> 的 <code>sourceDependencyTargetNames</code>（加 <code>MachODisassembly</code>）与三个工作区的 <code>Package.resolved</code>（新增 swift-capstone、capstone），<code>./TuistScript.sh check</code> 通过（自审第 3 轮提醒）</li>
+        <li>证据：（空）</li>
+      </ul>
+    </div>
+  </details>
+
+  <details open>
+    <summary>13. 测量：注解汇编对比 Hex-Rays 伪代码 —— 未完成</summary>
+    <div class="details-body">
+      <ul>
+        <li>范围：<code>Scripts/AnnotatedDisassemblyMeasurement/</code>、愿景</li>
+        <li>依赖：步骤 8、12</li>
+        <li>行为：样本、标准答案、计数都可由脚本复跑（脚本写完先给用户看再跑）；愿景「我们选的方向」第 1 条有数字，「待确认」划掉这一项</li>
+        <li>验收：脚本跑完给出两列数字（篇幅、事实的正确 / 错误 / 缺失）和 Hex-Rays 的结构性错误清单 → 写进愿景；是否进入第 7 阶段交用户定</li>
+        <li>证据：（空）</li>
+      </ul>
+    </div>
+  </details>
+
+  <div class="callout callout-note">
+    <p class="callout-title">收尾时必须判断两件事（判断结果写进决策日志）</p>
+    <ul>
+      <li>要不要配套专题文章（预计：MachOKitExtensions 的 <code>MachODisassembly.md</code> 是实现说明；agent skill 的 <code>references/disassembly.md</code> 是使用指南）。</li>
+      <li>有没有引入新术语（预计三个，见「文档与示例」）。</li>
+    </ul>
+  </div>
+</section>
+
+<section id="followups">
+  <h2>后续项</h2>
+  <ul>
+    <li><strong>Capstone 丢掉 PAuth_LR 指令的 label 操作数</strong>（第 1 步对拍发现，2026-12-06）：<code>arm64e.x1</code> 切片上的 <code>autiasppc</code> / <code>autibsppc</code> / <code>retaasppc</code> / <code>retabsppc</code> 带一个指向配对 <code>pac…sppc</code> 指令的负偏移，Capstone 一律印成 <code>#0</code>，detail 里的 <code>imm</code> 也是 0（例：<code>0xf3a002bf</code>，otool 印 <code>autibsppc #-0x54</code>）。根因在 capstone fork 的 <code>arch/AArch64/AArch64Disassembler.c</code> 的 <code>DecodePCRelLabel16</code>：LLVM 原版取反后 <code>addOperand(createImm(ImmVal))</code>，移植时连同注释掉的符号化调用一起删了。Finder x1 有 35,177 条、ControlCenter x1 24,450 条、Calculator x1 2,932 条。修好后对拍报告里会冒出「Capstone 印绝对地址、otool 印偏移」的差异，要再加一条规整规则。</li>
+    <li><strong><code>symbolicate</code> 的 <code>(imported)</code> 后缀</strong>（步骤 6A 发现）：cache 里按地址认出的数据符号也印成 <code>___stack_chk_guard (imported)</code>，不算错，措辞不太贴切。</li>
+    <li><strong>泛型特化函数的显示名分不开</strong>（第 7 步发现）：<code>.simplified</code> 把 Foundation 里几个 specialized 泛型函数都印成 <code>specialized SetAlgebra.init&lt;A&gt;(_:)</code>，看不出特化的是哪个类型。</li>
+    <li><strong><code>__text</code> 里的数据被当成函数</strong>（第 8 步发现）：本机 cache 的 Foundation 里 <code>0x180bcf260</code>（<code>functions</code> 报 <code>address taken in ___NSMapTableCallback</code>）解出来全是 <code>udf</code>，是放在 <code>__text</code> 里的数据表；cache 镜像的 <code>LC_DATA_IN_CODE</code> 是空的，函数表把它当成了起点。识别要看控制流，留给第 4 阶段。</li>
+    <li><strong>按 Swift 显示名查找要把镜像里的 Swift 名全 demangle 一遍</strong>（第 8 步发现）：Foundation 在 debug 构建下约 5 秒，ObjC 名约 1 秒；要不要做预筛以后再定。</li>
+    <li><strong><code>--mangled-names</code> 下有一处接收者没认出</strong>（第 8 步发现）：<code>-[NSOperation start]</code> 里一行注释是 <code>-[? setTotalUnitCount:]</code>，是已有的接收者推断行为。</li>
+    <li><strong>基线上的同类问题</strong>（自审第 1 轮横向排查发现，本分支没修）：本库 <code>ReferencesRequest</code> 的负数 <code>limit</code> 也会让 <code>prefix</code> 触发前置条件崩溃；RuntimeViewer 的 <code>CrossReferenceQuery.symbolicate</code> 建出的函数表从不计入释放预算、MCP 的 <code>callers</code> / <code>callees</code> / <code>typeReferences</code> 不校验 <code>limit</code>、CLI 的 <code>crossReferenceImagePath</code> 收到空 <code>--image</code> 会取第一个已加载镜像。</li>
+    <li><strong>RuntimeViewer 按短名解析镜像的老规则</strong>（自审第 3 轮发现，基线）：两个新工具沿用基线的 <code>crossReferenceImagePath</code> / <code>ImageResolver.match</code>，已加载镜像的子串匹配优先于映射镜像的精确匹配、多个匹配时静默取第一个——<code>Network</code> 可能解析成 <code>libnetwork.dylib</code>。</li>
+    <li><strong>旧版 payload 不认识新命令</strong>（自审第 3 轮发现，推测，基线上 <code>symbolicate</code> 同样）：作为来源的进程注入的是旧版 payload 时，两条新引擎命令可能断开连接或一直等不到回复，MCP 工具又没有超时。</li>
+    <li><strong>swift-capstone 测试里的尾逗号</strong>：swiftlint 对已有测试报 11 条 <code>trailing_comma</code>，与该仓库 <code>AGENTS.md</code>「优先写尾逗号」的要求相矛盾，没有动。</li>
+    <li><strong>经方法表与见证表的间接调用只印偏移</strong>（2026-12-07 用户试用时看到）：Swift 经类的 vtable 或协议 witness table 调用时，注释只有 <code>indirect: offset 0x148, discriminator 0x4fc9, address-blended</code>，没说调的是哪个方法（例：Foundation 的 <code>JSONDecoder.decode&lt;A, B&gt;(_:from:configuration:)</code> 里 <code>0x1812573bc</code>，<code>self</code> 的 isa 加 <code>0x148</code>）。偏移加上 isa 或 witness table 的来源，能查到对应的方法描述符；要先知道寄存器里装的是哪个类的元数据或哪张 witness table。其中值见证函数（复制、搬移、销毁等）最好办：它们的指针鉴别码是 ABI 定死的（<code>swift/ABI/MetadataValues.h</code> 的 <code>SpecialPointerAuthDiscriminators</code>：<code>Destroy = 0x04f8</code>、<code>InitializeWithCopy = 0xe3ba</code>、<code>InitializeWithTake = 0x48d8</code>……，读 value witness table 本身用 <code>0x2e3f</code>），只凭鉴别码就能认名字，例：SwiftUICore 的 <code>Text.init(_:)</code> 里 <code>0x1909bef2c</code> 是 <code>initializeWithTake</code>。2026-12-07 用户定为先记后续项。</li>
+    <li><strong>RuntimeViewer 的交叉引用命名也把 async 分段印成同名</strong>（2026-12-07 横向排查发现，基线）：<code>RuntimeViewerCrossReferences</code> 的 <code>CrossReferenceNaming.swiftDisplayOptions</code> 用 <code>.simplified.union(.displayModuleNames)</code>，调用者、被调用者列表里 async 函数拆出的各段都印成函数本身的名字；本分支的 <code>functions</code> / <code>disassemble</code> 走 <code>DisplayNameSpeller</code>，已加回 <code>.showAsyncResumePartial</code>。</li>
+    <li><strong>Swift 类型注释只列具名类型</strong>（2026-12-07 用户试用时问到，按设计）：<code>___swift_instantiateConcreteTypeFromMangledNameV2 ; type _DictionaryStorage, String</code> 列的是 mangled name 里提到的具名类型（<code>referencedSwiftTypeKeys</code>），<code>Any</code> 这类非具名类型不列，也不拼回完整的泛型类型 <code>_DictionaryStorage&lt;String, Any&gt;</code>。要拼完整类型，改为 demangle 整个 mangled name。</li>
+  </ul>
 </section>
 
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>6 条，最近一条：反汇编层放 MachOKitExtensions</summary>
+    <summary>35 条，最近一条：注释式取代混合式；async 分段与访问器那行</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -883,6 +1080,35 @@ print(disassembly.annotatedText(swiftSymbols: .mangled))
           <tr><td class="numeric">2026-12-06</td><td>不读 unwind info、不标 <code>.cold</code> 与 block</td><td>小实验：unwind 在 Finder、ControlCenter 上没有多出任何函数起点；<code>.cold</code> 全经 <code>bl</code> 进入，去掉符号后与只有一个调用者的函数分不开；72% 的 block invoke 能靠「在哪里被取了地址」认出。改为报调用者与取地址者</td></tr>
           <tr><td class="numeric">2026-12-06</td><td>swift-capstone 不加符号化接口</td><td>C 层没有回调；混合式只需在 Swift 层换掉分支操作数末尾的立即数。与愿景第 2 条的原文不同，落地时写回愿景</td></tr>
           <tr><td class="numeric">2026-12-06</td><td>反汇编层放 MachOKitExtensions</td><td>照愿景第 6 条；代价是 MachOKitExtensions 新依赖 swift-capstone</td></tr>
+          <tr><td class="numeric">2026-12-06</td><td>用户批准，开始实现</td><td>状态改 Accepted</td></tr>
+          <tr><td class="numeric">2026-12-06</td><td>每步交给 subagent 实现</td><td>用户选定。13 步加 2 个检查点、横跨四个仓库，在一个会话里做预计要压缩三次以上；主会话只调度、核对证据</td></tr>
+          <tr><td class="numeric">2026-12-06</td><td>本库的功能分支叠在本地 <code>next</code> 上</td><td>本地 <code>next</code> 比远端多 37 个提交（fixture 遍历快照、代码体检修复、函数表附件循环修复三项在本地合进来、等用户看效果），提案提交也只落本地 <code>next</code>、没有推送；功能分支从它切</td></tr>
+          <tr><td class="numeric">2026-12-06</td><td>构建按远端发布的依赖，MachOKitExtensions 经 <code>swift package edit</code> 指到功能 worktree</td><td>SwiftPM 按真实目录名认本地包，功能 worktree 的目录名不是 <code>MachOKitExtensions</code>，接不进 <code>USING_LOCAL_DEPENDENCIES</code> 的兄弟链接；改共享链接又会影响用户的集成 worktree。本库的构建因此写 <code>QUEUED_BUILD_NO_SLOT=1</code>、用专用 scratch 原地编，edit 状态留在那个 scratch 里</td></tr>
+          <tr><td class="numeric">2026-12-06</td><td>对拍样本加 <code>/usr/lib/dyld</code>，用 <code>otool -tVj</code> 与 <code>nm</code></td><td>提案列的七个切片里一条字面量 load 都没有；这版 otool 的 <code>-tv</code> 与 <code>-tV</code> 输出逐字节相同，都把有符号的分支目标印成名字，所以用 <code>nm --defined-only</code> 把名字查回地址再比</td></tr>
+          <tr><td class="numeric">2026-12-06</td><td>Capstone 丢 PAuth_LR label 操作数的问题不在本提案修</td><td>它不在第 1 步规定比较的三类地址里，只影响 x1 切片上四种指令的文本；修要动 capstone fork 并连带 capstone → swift-capstone 的发版链。登记为后续项</td></tr>
+          <tr><td class="numeric">2026-12-06</td><td>第 2 步的细节</td><td><code>DecodedInstruction</code> / <code>OperandAddress</code> 只遵循 <code>Sendable</code>（<code>AddressPlace</code> 含元组）；新增 <code>FunctionDisassemblyError</code>；<code>.long</code> 的操作数写八位小写十六进制；<code>isIllegal</code> 的字照提案印 <code>.long</code>，与 <code>otool</code> 不同；Capstone 7.0.0 没有「是否开 details」的开关，沿用默认。造 data-in-code 的汇编 fixture 必须写 <code>.subsections_via_symbols</code>，否则 ld-prime 写出的 <code>LC_DATA_IN_CODE</code> 是空的</td></tr>
+          <tr><td class="numeric">2026-12-06</td><td><code>OperandAddress.Role</code> 加 <code>.store</code></td><td>第 3 步交回后主会话追加：读注解汇编要能看出函数写了哪个全局变量，<code>adrp</code> 加 <code>str</code> 原来两行都没地址。发布前加，不算破坏性；门面的 <code>Role</code> 同步</td></tr>
+          <tr><td class="numeric">2026-12-06</td><td>第 3 步的细节</td><td><code>FunctionDisassembler.init</code> 多一个 <code>slotSectionNames</code>（默认空），由门面传入语言层的槽节名；<code>RegisterFile</code> 没改；分支状态规则从扫描器复制、靠第 4 步对拍守住一致；载入范围比扫描器宽（凡白名单里的载入、基址已知且无 index 都带地址）；<code>MachODisassembly</code> 依赖 <code>ARM64InstructionDecoding</code></td></tr>
+          <tr><td class="numeric">2026-12-06</td><td>第 4 步的细节</td><td>新增公开错误类型 <code>CrossReferenceAnalyzer.DisassemblyError</code>（提案原来只写「抛错」）；<code>OperandAddress.function</code> 只对分支、调用、取地址三种角色给出；<code>isData</code> 不公开；<code>unreadableInstructions</code> 在 fixture 上造不出来，没有测试覆盖。验收命令按「远端依赖加 edit」的构建方式改写</td></tr>
+          <tr><td class="numeric">2026-12-06</td><td>第 5 步的细节</td><td><code>FunctionDisassembly</code> 加两个公开字段 <code>referencedFunctions</code>、<code>referencedSwiftTypeKeys</code>（init 默认空），让纯函数的 <code>annotatedText</code> 印得出桩、槽、引用后面的函数名与 Swift 类型名；选择子桩印 <code>_objc_msgSend$&lt;selector&gt;</code>；头一行的名字来源不分符号表与导出表</td></tr>
+          <tr><td class="numeric">2026-12-06</td><td>Swift 显示名带模块名</td><td>第 5 步交回后主会话追加：用户认可的预览与提案示例都带模块（<code>Calculator.Engine.reset()</code>），跨框架时能区分同名类型；<code>.simplified</code> 本身不带模块名，加 <code>.displayModuleNames</code>、减 <code>.displayStdlibModule</code></td></tr>
+          <tr><td class="numeric">2026-12-06</td><td>加一步修 cache 里 selector 字符串的符号化</td><td>第 5 步实现者发现：本机 cache 里 selref 载入被改写成取 selector 字符串的地址，符号化没认出它是字符串，注成「很远的符号加巨大偏移」（Foundation <code>-[NSOperation start]</code> 里 <code>add x1, x8, #0x7d0 ; __ZL14protoPrototype.2+0x62e2280</code>）；GOT 槽里是数据符号时印成 <code>slot -&gt; 0x…</code>。注解汇编的主要用途就是读 cache，这两处直接误导读者，在第 6 步之后插入步骤 6A 修</td></tr>
+          <tr><td class="numeric">2026-12-06</td><td>第 6 步的细节</td><td><code>UnnamedFunctionContext</code> 改存带名字的 <code>CodeFunction</code>（提案原写 <code>[CodeLocation]</code>），并提供共用的 <code>summary(swiftSymbols:)</code>；<code>annotatedText</code> 加可选参数 <code>context</code>；计算只留指向无名函数的引用，不建整镜像引用表；DVTFoundation 的测量写成门控测试 <code>ColdFunctionCallerMeasurementTests</code>（<code>CROSS_REFERENCE_COLD_CALLER_INPUT</code>）</td></tr>
+          <tr><td class="numeric">2026-12-06</td><td>步骤 6A 的根因与做法</td><td>macOS 27 的 cache 把所有 ObjC 字符串（selector、类名、方法类型、property 属性）收进 libobjc 的 <code>__OBJC_RO</code> 段，这个段一个节都没有，核心层只好报另一个段里最近的符号。核心层的最近符号改为不跨节；门面层不给公开的 <code>AddressSymbolication.Meaning</code> 加 case（RuntimeViewer 对它穷举 <code>switch</code>），只在地址是字符串起点、且长得像 selector（可打印、无空格、最长 1024）时报 <code>.cString</code>，其余报 <code>.data</code>；「是不是 selector」收在内部的 <code>liesAmongSelectorStrings</code>。槽里的数据符号记成 <code>.importedSymbol(name:)</code>，与独立文件按名字 bind 的结果一致；<code>SlotSymbolicationTests</code> 一条期望随之从 <code>.unrecognized</code> 改成 <code>.importedSymbol</code></td></tr>
+          <tr><td class="numeric">2026-12-06</td><td>C1 的验收写成按环境变量开关的测试并提交</td><td>提案原写「临时脚本、不提交」；写成测试（<code>CROSS_REFERENCE_DISASSEMBLY_CHECKPOINT=1</code>）后以后改反汇编或符号化可以复跑，默认不跑，不拖慢全量测试</td></tr>
+          <tr><td class="numeric">2026-12-06</td><td>第 7 步的细节</td><td>显示名的公开入口放在 <code>CodeFunction.Name.displayName(swiftSymbols:)</code>；名字来源列只有四种；多镜像时加镜像列；note 每次都写、截断时补一段；<code>swift-section</code> 与 <code>SwiftSectionCommandTests</code> 新依赖 <code>CrossReferenceAnalysis</code>（开了 <code>MemberImportVisibility</code>），<code>Tuist/CommandLine/Project.swift</code> 同步；更正提案里「请求本来就在 <code>LargeStackTaskExecution.run</code> 里」的说法</td></tr>
+          <tr><td class="numeric">2026-12-06</td><td>第 8 步的细节</td><td>验收函数换成 <code>-[NSOperation start]</code>（Foundation 里没有 <code>-[NSCache init]</code>）；<code>--function</code> 先于 <code>--name</code> 输出；<code>--name</code> 按 <code>.unconditionalSingleValue</code> 解析；地址选函数时 <code>--in-image</code> 可以给多个，<code>refs</code> 的 <code>--function-image</code> 包成一个元素的数组，行为不变；JSON 片段抽进 <code>CrossReferenceFormatting</code> 供四个请求共用</td></tr>
+          <tr><td class="numeric">2026-12-06</td><td><code>TuistScript.sh build</code> 挪到第 12 步</td><td>Tuist 的本地模式按真实目录名认包，接不上 MachOKitExtensions 的功能 worktree；远端模式要等 MachOKitExtensions 发出带 <code>MachODisassembly</code> 的版本</td></tr>
+          <tr><td class="numeric">2026-12-06</td><td>第 9 步的细节</td><td>照本库约定同批改了根目录 <code>README.md</code> 的 CLI 章节与 <code>SwiftSectionKit.md</code>（中文版原来连 <code>refs</code> / <code>symbolicate</code> 都缺，一起补上）；skill 的 description 删掉一个重复触发词，控制在 1024 字符以内；MachOKitExtensions 3.5.0 已经打过 tag，提案里的版本号改为「下一个 minor」</td></tr>
+          <tr><td class="numeric">2026-12-06</td><td>修正错误提示里的 flag 名</td><td>第 9 步发现：<code>disassemble</code> 遇到几个文件同一地址都有函数时，提示用 <code>--function-image</code>，那是 <code>refs</code> 才有的 flag。横向排查又找到 <code>imageNotFound</code> 对所有交叉引用子命令都提 <code>--function-image</code>（<code>symbolicate</code> 在本分支之前就有这个问题）。<code>CommandLineErrorTranslation.translated</code> 加可选参数 <code>functionImageOption</code>，只有 <code>refs</code> 传它；先写的两条测试修前红、修后绿</td></tr>
+          <tr><td class="numeric">2026-12-07</td><td>RuntimeViewer 在沙盒里编</td><td>沙盒 <code>/Volumes/DerivedData/Agents.noindex/claude/Sandboxes/FunctionCatalog/</code> 放本库与 MachOKitExtensions 功能分支的 <code>git archive</code> 导出（真实目录、名字与包名相同）、从功能 worktree 同步来的 RuntimeViewer，以及 <code>swift-helper-service</code> / <code>swift-injection-peer</code> 的链接，带 <code>USING_LOCAL_DEPENDENCIES=1</code> 编；改动只写在功能 worktree 里</td></tr>
+          <tr><td class="numeric">2026-12-07</td><td>第 10 步的细节</td><td>引擎命令 <code>RuntimeEngine.functions(inImageAt:options:)</code>、<code>disassembly(of:inImageAt:)</code>，由镜像的所有者回答；行模型 <code>RuntimeFunctionRow</code>（扁平、地址是十六进制字符串），<code>RuntimeFunctionDisassembly</code> 只有 <code>{function, text}</code>、不带逐条指令；名字一律用门面的拼写，C 符号保留前导下划线（与 RuntimeViewer 现有 callers / callees 去掉下划线的写法不同，指南与 skill 写明）；CLI 照 RuntimeViewer 自己的风格用 <code>--image</code>、<code>--address</code>、<code>--name</code>，一次一个函数，不加 <code>--mangled-names</code>；<code>--name</code> 只取一个值，用 ArgumentParser 单值选项的 <code>.unconditional</code>（本库的 <code>--name</code> 可重复，用数组选项的 <code>.unconditionalSingleValue</code>，两者各对各的）；线协议升到 4；上下文与反汇编放在会话的扫描队列上跑；插件版本 1.4.2 → 1.5.0</td></tr>
+          <tr><td class="numeric">2026-12-07</td><td>自审第 1 轮</td><td>三个审查者并行（本库；MachOKitExtensions 与 swift-capstone；RuntimeViewer），一般级 3 条、建议级 13 条，全部修复并配回归测试：对拍补上经寄存器算出的地址（原来名不副实）、起点低于 <code>__text</code> 的函数能反汇编、独立文件不再跨文件查落点、无名函数不算自己的调用者、手工构造的模型不再溢出、非正的 <code>limit</code> 报用法错误、反汇编把引用到的镜像计入函数表预算、空 <code>--image</code> 报错、对拍报告不可比较与 Capstone 判非法的计数、缺样本时跳过，以及几处文档。基线上的同类问题记进后续项</td></tr>
+          <tr><td class="numeric">2026-12-07</td><td>自审第 2 轮</td><td>复核：第 1 轮 16 条全部确认修好。新发现一般级 3 条、建议级 10 条，修了 11 条：默认 demangle 时导入的 Swift 符号也 demangle（<code>importedSwiftNamesAreDemangledToo</code>）、JSON 里调用者与取地址者同时带 <code>name</code> 与 <code>displayName</code>、<code>DisassembleRequest</code> 选不中函数报 <code>noFunctionSelected</code>、旧式与嵌入式 mangling（<code>_T0</code>、<code>$S</code>、<code>$e</code>）也 demangle（改用 demangler 的 <code>isSwiftSymbol</code>）、最近符号按 <code>n_sect</code> 判断所属的节、拒绝别的镜像集的函数表（<code>functionTableOfAnotherImageSet</code>）、MachOKitExtensions 对外 README 补上新模块、RuntimeViewer 失败的选取也计入函数表预算（<code>failedSelectionCountsItsImage</code>）、MCP <code>Functions</code> 不给 <code>limit</code> 时最多返回 200 条（只有 MCP 有默认上限）、RuntimeViewer skill 写清空结果时与 <code>swift-section</code> 的差别、提案落点一段。两条不修：<code>bl</code> 之后保留 x0（A104）、演进账本的节（A105，落地时写）</td></tr>
+          <tr><td class="numeric">2026-12-07</td><td>自审第 3 轮（最后一轮）</td><td>复核：第 2 轮全部确认修好或拒绝成立。新发现一般级 6 条、建议级 10 条；按规则修完不再开第 4 轮，这批修复没有复审。修：同一请求里同一函数的 mangled 名与 demangle 名都给时第二个报找不到；6A 让不在任何节里的精确命中（<code>__mh_execute_header</code>、<code>___dso_handle</code>）丢了名字；<code>disassembly(of:)</code> 遇到别的分析器的函数 trap；提案与两处注释、一处模块文档没跟上；一条测试没核对桩的去向。不修：RuntimeViewer 按短名解析镜像的老规则与旧版 payload 不认识新命令（都是基线，记进后续项）；Tuist 清单留给第 12 步</td></tr>
+          <tr><td class="numeric">2026-12-07</td><td>实现完成，待用户看过后收尾</td><td>第 1–11 步、6A 与 C1、C2 都已完成并有证据；第 12 步（发版、钉版本、Tuist 验证）与第 13 步（测量，脚本要先给用户看）待用户授权。第 3 轮的修复（同一函数两种拼写、越界下标抛错、<code>__mh_execute_header</code> 的精确命中、两处注释与模块文档）没有再复审；修完后全量 <code>swift test --skip IntegrationTests</code> 退出码 0（21 个测试包、2,673 条、0 失败）、C1 检查点 100%。文档判断：实现说明与使用指南都已同批写好并登记在头部「配套文档」；新术语三个已登记术语表；演进账本的一节留到落地取号时写（A105）。没有在本地合进常驻检出：上游 MachOKitExtensions 的常驻检出是它的主检出，按项目约定不改动，只合下游会让本地依赖模式编不过</td></tr>
+          <tr><td class="numeric">2026-12-07</td><td>转到公司那台；修了 Swift 字符串常量的注释</td><td>工作转到公司那台的会话继续，四个仓库在那边各建了同名功能 worktree。用户用本分支编的 swift-section 看 Foundation 的 <code>JSONDecoder.decode&lt;A&gt;(_:from:)</code>，<code>sub x28, x8, #0x20</code> 被注成另一个字符串的尾巴（<code>"as not valid JSON."</code>）：Swift 把大字符串常量存成「地址减 32」，扫描器从来不给减法算出的地址起字符串名，反汇编的地址跟踪照搬寄存器规则时漏了这一条。MachOKitExtensions 补上（<code>4b548ca</code>、<code>0231054</code>、<code>9c93a57</code>）：减法算出的地址照常带出，落在字符串节里时按没有最近符号的数据读（只按数据读会注成节里的本地符号 <code>doubleStrengths+0x2cd5</code>），落点缓存按「地址 + 能否命名字符串」分开存。回归测试 <code>aSubtractedAddressNamesNoString</code>（汇编样本照 Swift 的方式取字符串，第一个字符串挂本地符号）对着修复前的落点代码失败、修复后通过；Ultra 上本库全量 <code>swift test --skip IntegrationTests</code> 退出码 0；MachOKitExtensions 全量只有 <code>cacheSlotsMatchTheProcessForEveryDataPointerOfJavaScriptCore</code> 失败，它测的 C++ 指针槽模块本分支没有改过，按环境问题记下、没动。本机重编后这个函数只有那两行的注释消失，<code>-[NSOperation start]</code> 的输出前后一字不差。同时把试用中看到的两处局限记进后续项</td></tr>
+          <tr><td class="numeric">2026-12-07</td><td>注释式取代混合式；async 分段与访问器那行</td><td>用户看了几个 Swift 函数后改定：<code>bl</code>、<code>b</code> 及其余跳转照 <code>otool</code> 留着地址，目标的名字写进行尾注释，操作数一律不改写（本函数内与无名函数的目标不加注释）。同批修两处：显示名加回 <code>.showAsyncResumePartial</code>，async 函数拆出的各段不再全都印成函数本身的名字（Foundation 的 <code>NSURLSession.data(from:delegate:)</code> 有 6 段）；调用的正是某个类型的元数据访问器时，不再重复 <code>type &lt;类型&gt;</code>。值见证函数按 ABI 固定鉴别码认名字仍是后续项。RuntimeViewer 的 <code>CrossReferenceNaming</code>（11 月就有的基线代码）有同样的 async 分段问题，记进后续项</td></tr>
         </tbody>
       </table>
       </div>

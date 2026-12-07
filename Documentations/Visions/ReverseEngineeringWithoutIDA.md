@@ -220,7 +220,7 @@
 | [0098 move-cross-reference-layers](../Evolutions/0098-move-cross-reference-layers.md) | Implemented | 「我们选的方向」第 6 条：把 0097 拆出的核心层与地址解析、ARM64 解码搬进 MachOKitExtensions，ObjC 层搬进 MachOObjCSection，随本库 0.25.0 落地 |
 | [0113-cross-reference-recall-gaps](../Evolutions/0113-cross-reference-recall-gaps.md) | Implemented | 第 1 阶段的补漏：按「我们选的方向」第 1 条的复测（2026-11-26，90.3% 对 IDA 97.0%）补上四处缺口——CLI 按 Swift 类型查询、取 GOT 槽地址的类引用、selector 引用、一种 ivar 读法，并把取函数地址记成对函数的引用；测量脚本进仓库作为第 7 条「标准答案」的验收工具 |
 | [0116-witness-implementation-references](../Evolutions/0116-witness-implementation-references.md) | Implemented | 第 1 阶段的又一个使用方：`dump --emit-witness-implementations` 沿 witness 槽位找到实现，实现没名字时列出它引用的函数、类型、selector 与字符串，替代手工进 IDA 看系统框架里被剥了名字的 internal 协议实现 |
-| [函数清单与带注解的反汇编](../Evolutions/draft-function-catalog-and-annotated-disassembly.md) | Accepted | 第 2 阶段：`swift-section functions` / `disassemble`、MachOKitExtensions 的 `MachODisassembly`、swift-capstone 与 `otool -tV` 的对拍、RuntimeViewer 的 CLI 与 MCP，以及「我们选的方向」第 1 条要求的注解汇编对比伪代码的测量 |
+| [函数清单与带注解的反汇编](../Evolutions/draft-function-catalog-and-annotated-disassembly.md) | In Progress | 第 2 阶段：`swift-section functions` / `disassemble`、MachOKitExtensions 的 `MachODisassembly`、swift-capstone 与 `otool -tV` 的对拍、RuntimeViewer 的 CLI 与 MCP，以及「我们选的方向」第 1 条要求的注解汇编对比伪代码的测量 |
 
 ---
 

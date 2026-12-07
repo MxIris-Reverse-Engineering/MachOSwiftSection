@@ -63,3 +63,19 @@ public struct AddressSymbolication: Hashable, Sendable {
         case instanceVariableOffset
     }
 }
+
+extension AddressSymbolication {
+    /// The segment a shared cache gives libobjc for the Objective-C strings
+    /// of every image in it — selectors, class names, method types, property
+    /// attributes — and the tables that find them. It has no section.
+    static let sharedCacheObjectiveCStringSegmentName = "__OBJC_RO"
+
+    /// Whether the address lies where selectors are kept: an image's
+    /// `__objc_methname`, or the strings a shared cache gathered into
+    /// libobjc's `__OBJC_RO`. The cache builder rewrites a selector
+    /// reference's load into an `adrp` / `add` of the selector there, and
+    /// code reaches the segment's other strings no other way.
+    var liesAmongSelectorStrings: Bool {
+        sectionName == "__objc_methname" || (sectionName == nil && segmentName == Self.sharedCacheObjectiveCStringSegmentName)
+    }
+}

@@ -92,28 +92,7 @@ public struct SymbolicateRequest: Sendable, Equatable {
             "image": .optionalString(symbolication.imagePath),
             "segment": .optionalString(symbolication.segmentName),
             "section": .optionalString(symbolication.sectionName),
-            "meaning": meaningJSON(symbolication.meaning, naming: naming),
+            "meaning": naming.json(symbolication.meaning),
         ])
-    }
-
-    private static func meaningJSON(_ meaning: AddressSymbolication.Meaning, naming: CrossReferenceTargetNaming) -> CrossReferenceJSONValue {
-        switch meaning {
-        case .function(let start, let name, let offset):
-            return .object(["function": .object(["start": .address(start.address), "name": .optionalString(name), "offset": .address(offset)])])
-        case .stub(let hops, let target):
-            return .object(["stub": .object(["hops": .array(hops.map { .address($0) }), "target": naming.json(target)])])
-        case .pointerSlot(let kind, let target):
-            return .object(["pointerSlot": .object(["kind": .string(CrossReferenceFormatting.name(of: kind)), "target": naming.json(target)])])
-        case .cString(let characters):
-            return .object(["cString": .string(characters)])
-        case .constantString(let characters):
-            return .object(["constantString": .string(characters)])
-        case .symbol(let name, let offset):
-            return .object(["symbol": .object(["name": .string(name), "offset": .address(offset)])])
-        case .data:
-            return .object(["data": .object([:])])
-        case .unmapped:
-            return .object(["unmapped": .object([:])])
-        }
     }
 }

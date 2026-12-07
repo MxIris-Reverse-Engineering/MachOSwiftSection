@@ -220,7 +220,7 @@ You can get the swift-section CLI tool in three ways:
 
 ### Usage
 
-The swift-section CLI tool provides nine subcommands: `dump`, `interface`, `diff`, `snapshot`, `evolution`, `transformer`, `objc` — the Objective-C side, with five subcommands of its own — and `refs` and `symbolicate`, which read arm64 machine code across a whole dyld shared cache or a set of files.
+The swift-section CLI tool provides eleven subcommands: `dump`, `interface`, `diff`, `snapshot`, `evolution`, `transformer`, `objc` — the Objective-C side, with five subcommands of its own — and `refs`, `symbolicate`, `functions` and `disassemble`, which read arm64 machine code across a whole dyld shared cache or a set of files.
 
 > [!IMPORTANT]
 > As of 0.10.0, when the input is a fat / universal binary you must pass `--architecture <arch>`. The tool no longer picks a default slice silently.
@@ -828,6 +828,41 @@ swift-section symbolicate 0x18a403a08 0x10 --uses-system-dyld-shared-cache
 ```
 
 Each address is read as a function and the offset into it, a stub or a chain of stub islands and where it leads, a pointer slot (GOT, selector, class, superclass or protocol reference, an instance variable's offset) and what it holds, a C string or `CFString`, or the nearest symbol. Files take `--file <path>`, repeatable; each file keeps its own addresses, so `--in-image` names the one they belong to. `--json` prints `{"symbolications": [ … ]}`.
+
+#### functions - List an Image's Functions
+
+```bash
+swift-section functions --uses-system-dyld-shared-cache --in-image Foundation --unnamed-only --limit 3
+```
+
+```
+0x180bcf260     76  -        (address taken in ___NSMapTableCallback)
+0x180bd1c60     60  -        (address taken in __decodeObject)
+0x180c1dad0    512  -        (address taken in __qfqp2_performParsing)
+```
+
+Each line is a function: its start, its size, where its name came from (`symbol` for the symbol table or the export trie, `objc` for an Objective-C method list, `swift` for Swift metadata, `-` for nothing), and its name, a Swift name demangled. A function nothing names shows who calls it and which functions take its address instead (`only called from …`, `address taken in …`, `no caller found`), which takes a scan of the whole image. `--matching <text>` keeps the names containing the text, `--unnamed-only` the functions nothing names, `--mangled-names` prints Swift names as the symbol table spells them, and `--json` prints one document. A dyld shared cache needs `--in-image`; a set of files is listed whole without it.
+
+#### disassemble - Disassemble a Function with Names
+
+```bash
+swift-section disassemble --uses-system-dyld-shared-cache --in-image Foundation --name '-[NSOperation start]'
+```
+
+```
+-[NSOperation start]  Foundation  0x180bff334  1344 bytes  (symbol)
+0x180bff334  pacibsp
+…
+0x180bff35c  ldr   x8, [x8, #0x7f0]          ; slot -> ___stack_chk_guard
+0x180bff374  b.eq  0x180bff79c
+0x180bff39c  bl    0x18800edd0               ; _objc_msgSend$isReady; -[NSOperation isReady]
+0x180bff3b0  ldr   x20, [x8, #0x9f8]         ; class NSString (GOT slot)
+0x180bff3b8  add   x1, x8, #0x7a0            ; selector "start"
+0x180bff3c0  bl    0x180d82f80               ; __NSMethodExceptionProem
+0x180bff3cc  add   x2, x2, #0x2e0            ; @"%@: receiver is not yet ready to execute"
+```
+
+The instructions are Capstone's, decoded with Apple's proprietary instructions enabled, and their operands stay as Capstone prints them, addresses included. Names go after `;`: first the function a branch or a call reaches, followed through any stub (a branch inside the function, or into a function nothing names, needs no comment), then whatever else an instruction makes: a message send and the method it reaches, a selector, a class, a Swift type, an instance variable, a string, a slot and what it holds, a variable written. `--function <address>` picks the function holding an address; `--name <name>` one whose name, as the image spells it or demangled, equals the text. Both repeat; every `--function` prints before every `--name`. `--json` adds each instruction's word, Capstone's operand text, the address it makes with its role and meaning, and the references `refs` records there.
 
 ## Agent Plugin
 

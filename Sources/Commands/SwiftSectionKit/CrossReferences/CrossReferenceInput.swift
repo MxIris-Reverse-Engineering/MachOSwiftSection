@@ -21,6 +21,20 @@ public enum CrossReferenceInput: Sendable, Hashable {
 
 /// Why a cross-reference request could not run.
 public enum CrossReferenceRequestError: Error, LocalizedError, Sendable, Equatable {
+    /// A function a name was looked up for, which the name did not pick
+    /// alone.
+    public struct FunctionCandidate: Sendable, Hashable {
+        /// The unslid address of the function's first instruction.
+        public let address: UInt64
+        /// The path of the image holding it.
+        public let imagePath: String
+
+        public init(address: UInt64, imagePath: String) {
+            self.address = address
+            self.imagePath = imagePath
+        }
+    }
+
     /// A ``CrossReferenceInput/files(paths:architecture:)`` input naming no
     /// file.
     case noFile
@@ -46,8 +60,21 @@ public enum CrossReferenceRequestError: Error, LocalizedError, Sendable, Equatab
     case ambiguousFunction(address: UInt64, imagePaths: [String])
     /// Only a function's callees can be listed.
     case calleesRequireFunction
+    /// A dyld shared cache input naming no image: a list of its thousands
+    /// of images' functions is no answer to anything.
+    case imageRequired
     /// A file or cache that holds no arm64 code.
     case unsupportedArchitecture(path: String)
+    /// No function of the images looked in has this name, as the image
+    /// spells it or demangled.
+    case functionNameNotFound(name: String)
+    /// Several functions have this name: a function must be picked by its
+    /// address.
+    case ambiguousFunctionName(name: String, candidates: [FunctionCandidate])
+    /// A limit on the functions reported below 1, which would report none.
+    case limitNotPositive(limit: Int)
+    /// A disassembly request picking no function, which would print none.
+    case noFunctionSelected
 
     public var errorDescription: String? {
         switch self {
@@ -71,8 +98,18 @@ public enum CrossReferenceRequestError: Error, LocalizedError, Sendable, Equatab
             "Several images hold a function at \(CrossReferenceFormatting.hexadecimal(address)): \(imagePaths.joined(separator: ", "))."
         case .calleesRequireFunction:
             "Only a function's callees can be listed."
+        case .imageRequired:
+            "A dyld shared cache holds thousands of images; name the image to look in."
         case .unsupportedArchitecture(let path):
             "\(path) holds no arm64 code; cross references are read from arm64 code only."
+        case .functionNameNotFound(let name):
+            "No function of the images looked in is named '\(name)'."
+        case .ambiguousFunctionName(let name, let candidates):
+            "Several functions are named '\(name)': \(CrossReferenceFormatting.candidateList(candidates)); pick one by its address."
+        case .limitNotPositive(let limit):
+            "A limit of \(limit) reports nothing; the limit must be at least 1."
+        case .noFunctionSelected:
+            "No function to disassemble was named; pick at least one by its address or its name."
         }
     }
 }
@@ -128,5 +165,33 @@ extension CrossReferenceAnalyzer {
             imageIndices.formUnion(matches)
         }
         return imageIndices.sorted()
+    }
+
+    /// The function holding `address`, in the images `imageNames` names. A
+    /// shared cache's images share one address space, so none need be
+    /// named; a set of files each have their own, so every file holding a
+    /// function there is a candidate when none is named, and two are
+    /// ambiguous.
+    func function(holding address: UInt64, inImagesNamed imageNames: [String], input: CrossReferenceInput) throws -> CodeFunction {
+        let imageIndices: [Int?]
+        if !imageNames.isEmpty {
+            imageIndices = try self.imageIndices(named: imageNames)
+        } else if case .files = input {
+            imageIndices = Array(0 ..< imageCount)
+        } else {
+            imageIndices = [nil]
+        }
+        var functions: [CodeFunction] = []
+        for imageIndex in imageIndices {
+            guard case .function(let start, _, _) = symbolication(of: address, inImageAt: imageIndex).meaning,
+                  let function = self.function(containing: start)
+            else { continue }
+            functions.append(function)
+        }
+        guard let function = functions.first else { throw CrossReferenceRequestError.noFunction(address: address) }
+        guard functions.count == 1 else {
+            throw CrossReferenceRequestError.ambiguousFunction(address: address, imagePaths: functions.map { imagePaths[$0.location.imageIndex] })
+        }
+        return function
     }
 }

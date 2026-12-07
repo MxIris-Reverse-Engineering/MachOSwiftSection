@@ -106,9 +106,15 @@ enum CommandLineErrorTranslation {
     /// `annotatedInterfaceRequiresBinaries` words the `--interface` mistake of
     /// handing a snapshot document to `diff` or `evolution`; the two have
     /// always worded it differently.
+    ///
+    /// `functionImageOption` is the option naming the image of a function
+    /// picked by address, when the command has one besides `--in-image`:
+    /// `refs`'s `--function-image`. The cross-reference commands share the
+    /// errors that mention it, and only `refs` has it.
     static func translated(
         _ error: any Swift.Error,
-        annotatedInterfaceRequiresBinaries: ((_ snapshotPath: String) -> String)? = nil
+        annotatedInterfaceRequiresBinaries: ((_ snapshotPath: String) -> String)? = nil,
+        functionImageOption: String? = nil
     ) -> any Swift.Error {
         switch error {
         case let machOSourceError as MachOSourceError:
@@ -123,11 +129,21 @@ enum CommandLineErrorTranslation {
                 return SwiftSectionCommandError.unsupportedSystemVersionForDyldSharedCache
             }
         case CrossReferenceRequestError.imageNotFound(let name):
-            return ValidationError("No analyzed image is named '\(name)'; --in-image and --function-image take an image's path or its file name.")
+            let imageOptions = functionImageOption.map { "--in-image and \($0) take" } ?? "--in-image takes"
+            return ValidationError("No analyzed image is named '\(name)'; \(imageOptions) an image's path or its file name.")
         case CrossReferenceRequestError.swiftTypeNeedsImage(let mangling):
             return ValidationError("No image of the dyld shared cache exports a descriptor of '\(mangling)': name the image that defines it with --type-image.")
+        case CrossReferenceRequestError.imageRequired:
+            return ValidationError("A dyld shared cache holds thousands of images: name the one to look in with --in-image, by its path or its file name (Foundation, libobjc.A.dylib).")
+        case CrossReferenceRequestError.ambiguousFunctionName(let name, let candidates):
+            let candidateList = candidates.map { "0x\(String($0.address, radix: 16)) (\(($0.imagePath as NSString).lastPathComponent))" }.joined(separator: ", ")
+            return ValidationError("Several functions are named '\(name)': \(candidateList). Pick one with --function <address>.")
+        case CrossReferenceRequestError.limitNotPositive:
+            return ValidationError("--limit takes a positive number.")
+        case CrossReferenceRequestError.noFunctionSelected:
+            return ValidationError("Name the functions to disassemble with --function <address> or --name <name>.")
         case CrossReferenceRequestError.ambiguousFunction(let address, let imagePaths):
-            return ValidationError("Several files hold a function at 0x\(String(address, radix: 16)): \(imagePaths.joined(separator: ", ")). Name its image with --function-image.")
+            return ValidationError("Several files hold a function at 0x\(String(address, radix: 16)): \(imagePaths.joined(separator: ", ")). Name its image with \(functionImageOption ?? "--in-image").")
         case SnapshotSourceError.binaryRequired(let snapshotPath):
             guard let annotatedInterfaceRequiresBinaries else { return error }
             return ValidationError(annotatedInterfaceRequiresBinaries(snapshotPath))
