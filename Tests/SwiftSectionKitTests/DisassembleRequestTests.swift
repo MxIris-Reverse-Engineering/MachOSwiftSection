@@ -325,9 +325,10 @@ struct DisassembleRequestTests {
         #expect(entry.disassembly.imagePath.hasSuffix("/Foundation"))
         let lines = output.printedProduct.split(separator: "\n").map(String.init)
         #expect(lines.first?.hasPrefix("-[NSOperation start]  Foundation  0x") == true)
-        // Calls are named, not addressed.
+        // Calls keep the address Capstone prints and are named in the comment.
         let calls = lines.filter { $0.contains("  bl    ") }
         #expect(!calls.isEmpty)
-        #expect(calls.contains { !($0.components(separatedBy: "  bl    ").last ?? "").hasPrefix("0x") })
+        #expect(calls.allSatisfy { ($0.components(separatedBy: "  bl    ").last ?? "").hasPrefix("0x") })
+        #expect(calls.contains { $0.contains(" ; ") })
     }
 }
