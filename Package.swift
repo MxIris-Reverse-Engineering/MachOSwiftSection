@@ -259,8 +259,12 @@ extension Package.Dependency {
             // upstream version start at its patch 100, so the range starts
             // there and leaves out upstream's own 0.10.0 tag. 0.10.102
             // requires MachOKitExtensions 3.4.0, without which those selector
-            // references go missing.
-            "0.10.102" ..< "0.11.0",
+            // references go missing. 0.10.103 annotates each named field of a
+            // struct or union ivar in the header `objc evolution --interface`
+            // prints, rather than the whole struct on one line (its proposal
+            // 0019), and reads a damaged binary as less instead of trapping or
+            // hanging on it.
+            "0.10.103" ..< "0.11.0",
         ),
     )
 }

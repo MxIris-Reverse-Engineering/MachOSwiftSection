@@ -3797,6 +3797,20 @@
 - **后续**：注解汇编对比 Hex-Rays 伪代码的测量（提案第 13 步）没做；经 vtable 与 witness table 的间接调用只印偏移等其余各项见提案的后续项。
 - **对应版本**：未发版。本库 `next` 要求 MachOKitExtensions `from: "3.6.0"`（已发布）。
 
+## 165. ObjC 合并头文件把 struct ivar 的变化标在各字段上（MachOObjCSection 0.10.103）
+
+- **时间段**：2026-12-06 至 12-07，MachOObjCSection 的 `feature/objc-evolution-ivar-field-annotations`；本库只抬依赖下限、同步文档。在 JHs-Mac-Studio-Ultra 上写、编译、测试。提案在 MachOObjCSection：[0019-objc-evolution-ivar-field-annotations](https://github.com/MxIris-Reverse-Engineering/MachOObjCSection/blob/next/Documentations/Evolutions/0019-objc-evolution-ivar-field-annotations.md)，Implemented。
+- **动机**：`objc evolution --interface` 合并出的头文件里，类型是内联展开的 struct 或 union 的 ivar（典型是位域标志字）一变，整个 struct 就被压成一行写进注释，动辄几百上千个字符，看不出是哪个位域变了。
+- **关键决策**：
+  - 变化下放到每个有名字的字段：字段按名字跨版本对应，各有自己的位图，删掉的字段留在它最后出现的位置；字段有名字的嵌套 struct 递归处理。
+  - ivar 那一行保留不带两边的 `modified in …`，守住「每条 lineage 恰好一条标注」。struct 的第一行或最后一行本身变了（多是 macOS 12 的类型编码去掉了 struct 标签名），才在 ivar 行写出这两行的新旧两边，字段照常逐个比较。
+  - 字段全无名字、或某一版没有展开的 struct 仍整体标注。字段的标注不是 lineage，文本报告、JSON 与快照都不变。
+  - 0.10.103 同时带出 MachOObjCSection 12-05 体检的修复：读损坏的二进制不再 trap 或卡死，dyld cache 文件查过镜像后能够释放，`unsigned char` ivar 与带多个协议的类型名照实渲染。其中 cache 查找表那条有一个局部常量与同名方法撞名，Swift 6.3（MachOObjCSection CI 用的 Xcode 26.6）编不过，发版前改名修好。
+- **落地模块**：本库只改 `Package.swift`（MachOObjCSection 下限 0.10.103）；代码都在 MachOObjCSection 的 `ObjCInterface`。
+- **文档**：[ObjCCommandLine.md](../ObjCCommandLine.md) 与中文版「带标注的头文件」一节、agent 插件 skill 的 `references/objc.md` 各补一条；没有新术语（MachOObjCSection 的术语表已注明字段标注不是 lineage）。
+- **验证**（JHs-Mac-Studio-Ultra，macOS 27.2）：MachOObjCSection 发版前对导出的 `next` 按远端依赖跑它 CI 那组测试，Xcode 26.6 与 27.2 各 403 条全过；它 `main` 上的 CI 两次排不到运行器，第三次通过后才打 tag。本库在 `next`（含第 164 节）加上新下限的导出副本上，按远端发布版依赖（MachOObjCSection 0.10.103、MachOKitExtensions 3.6.0）、Xcode 27.2 跑 `swift test --skip IntegrationTests`：21 个测试包 2,675 条全过，原始退出码 0。
+- **对应版本**：未发版。发版说明要写：`objc evolution --interface` 把 struct / union ivar 的变化标在各字段上，并且读损坏的二进制不再中止。
+
 ## 维护约定
 
 1. **每个非平凡批次结束时必须在本文追加/更新一节**（新工作弧新增一节；延续既有弧则在该节
