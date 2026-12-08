@@ -91,9 +91,9 @@ struct OpaqueTypeNodeBuilderTests {
 
     /// Type arguments the builder names without reading the probe: a type
     /// metadata accessor's symbol names its type.
-    private static let textArgument = ThunkTypeExpression.namedByAccessorSymbol("$s7SwiftUI4TextVMa")
-    private static let colorArgument = ThunkTypeExpression.namedByAccessorSymbol("$s7SwiftUI5ColorVMa")
-    private static let intArgument = ThunkTypeExpression.namedByAccessorSymbol("$sSiMa")
+    private static let textArgument = ThunkTypeExpression.namedByAccessorSymbol(symbolName: "$s7SwiftUI4TextVMa")
+    private static let colorArgument = ThunkTypeExpression.namedByAccessorSymbol(symbolName: "$s7SwiftUI5ColorVMa")
+    private static let intArgument = ThunkTypeExpression.namedByAccessorSymbol(symbolName: "$sSiMa")
 
     private struct Probe {
         let machOFile: MachOFile
