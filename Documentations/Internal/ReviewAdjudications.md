@@ -1289,3 +1289,29 @@
 - **代码锚点**：`Documentations/Evolutions/README.md` 的编号规则段。
 - **复审条件**：功能合进 `next` 时账本仍没有对应的一节。
 
+
+---
+
+## A106 — `.boundSymbol` 在条件判断里一律当作非零（2026-12-08 outlined-accessor-thunks 自审第 1 轮，**不修**）
+
+- **裁决**：不修（2026-12-08）。
+- **发现**：`ThunkTypeEvaluator.loaded(fromSlotAt:)` 对按名 bind、又不是可分类函数的 GOT 槽返回 `.boundSymbol`，`isZero` / `isEqual` 对它答「非零」。weak import 的数据符号运行时可能是 0，原本由策略两边都走的 `cbz` / `cmp` 会被当成已经决定，另一支不再被探索。
+- **复现 / 是否误报**：规则属实（读代码）；没有找到对 bind 槽本身判空的 kind-9 thunk，审查者标为推测。
+- **与基线对比**：本分支新引入（`.boundSymbol` 是新值）；改动前这种槽读成未知。
+- **为什么不修**：`.boundSymbol` 只作为 `swift_getOpaqueTypeMetadata2` 的描述符实参被用到；按名 bind 的 opaque 描述符只在版本检查守住的那一支里读，编译器不在它前面判空——版本检查已经保证符号存在。已有的 `.functionReference`（按名 bind 的函数）也按非零处理，这是同一个约定。
+- **既往修复**：无。
+- **代码锚点**：`Sources/Analysis/SwiftThunkAnalysis/Analysis/ThunkTypeEvaluator.swift` 的 `loaded(fromSlotAt:)`、`isZero(_:)`。
+- **复审条件**：出现对 bind 槽本身做 `cbz` / `cmp` 的 thunk 样本。
+
+---
+
+## A107 — 经 outlined helper 认版本检查时不校验平台与版本号的取值（2026-12-08 outlined-accessor-thunks 自审第 1 轮，**不修**）
+
+- **裁决**：不修（2026-12-08）。
+- **发现**：`AccessorThunkAnalyzer` 解码 thunk 里每个没有名字的 `bl` 目标，helper 以「四个依次写 `w0`–`w3` 的立即数加一条 `b X`」结尾就认作版本检查，不检查 platform、major 是否合理。识别面比只看 thunk 自身的指令大，误判会印出错误的版本条件注释。
+- **复现 / 是否误报**：没有找到误判样本，审查者标为推测。
+- **与基线对比**：本分支新引入。
+- **为什么不修**：与原有的内联规则暴露面相同——原规则同样只看四个立即数的写入顺序，理由写在 `indexOfAvailabilityCheckCall` 的注释里。此外认出的调用之后，第一个由策略决定的条件还必须是对它结果的 `cbz` / `cbnz` / `csel`，否则整段按 `selectionNotRecognized` 放弃。加平台取值范围就要在不依赖 MachOKit 的分析层里另抄一份平台表，收益没有证据支撑。
+- **既往修复**：无。
+- **代码锚点**：`Sources/Analysis/SwiftThunkAnalysis/Analysis/AccessorThunkAnalyzer.swift` 的 `availabilityCallSite(in:environment:)` 一带。
+- **复审条件**：出现一个被误认成版本检查的 helper 样本。
