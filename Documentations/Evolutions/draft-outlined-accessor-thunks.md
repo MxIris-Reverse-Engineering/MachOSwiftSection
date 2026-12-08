@@ -347,11 +347,11 @@ extension ThunkEvaluationEnvironment {
    - 行为：`boundAccessorInAReexportedLibraryIsLocated`；`byNameOpaqueReferenceInAReexportedLibraryExpands`
    - 验收：用 `swift package edit MachOKitExtensions --path <功能 worktree>` 的 scratch 编 release CLI，在 Ultra 上对小实验的 `-O` 探针跑 `interface` → `TaskArmsView.Body` 印成 `SwiftUI.ModifiedContent<SwiftUI.Text, SwiftUI._TaskModifier2>`，上方有 `macOS 26.4 or later` / `before macOS 26.4` 两行注释；对 ControlCenter 跑 `interface -a arm64e` → `grep -c '@_opaqueReturnTypeOf("$s7SwiftUI4ViewPAAE8onChange'` 比改动前少
    - 证据：（Ultra）只提交测试时 `swift test --filter ReexportedDependencyResolutionTests --skip IntegrationTests` 退出码 1（`location(ofExportedSymbol: "$s7SwiftUI15ModifiedContentVMa")` 为 nil；`onChange` 印成未展开的 `@_opaqueReturnTypeOf(…)`）；实现后 `--filter "SwiftThunkAnalysisTests|CrossImageOpaqueReferenceTests"` 退出码 0（90 条）。release CLI 对 `-O` 探针：`TaskArmsView.Body` 从 `accessor function at 6464` 变成 `SwiftUI.ModifiedContent<SwiftUI.Text, SwiftUI._TaskModifier2>`，上方两行 `macOS 26.4 or later` / `before macOS 26.4` 注释。ControlCenter `interface -a arm64e`：`@_opaqueReturnTypeOf("$s7SwiftUI4ViewPAAE8onChange` 15 → 0；`accessor function at` 5 → 3（剩 42092 两行、6044136 一行），分支注释仍是 1 条——42264 与 30116 此时按无版本检查读出、只有满足条件的那支，分支注释要等第 5 步。主会话在 Ultra 上重跑核对一致。
-3. **解码器认 SIMD 寄存器** —— 第 6–9、17 行
+3. **解码器认 SIMD 寄存器** —— 第 6–9、17 行 —— **已完成**
    - 依赖：无
    - 行为：`loadOfAQRegisterReadsTwoWords`；`storeOfADRegisterWritesOneWord`；`pairOfQRegistersDecodesFourWords`；`writeBackSIMDLoadStaysUnmodelled`；`moviReportsTheSIMDRegisterItWrites`
    - 验收：`swift test --filter CapstoneThunkDecoderTests --skip IntegrationTests` → 通过（只有单元测试）
-   - 证据：
+   - 证据：（Ultra）只提交测试时 `--filter CapstoneThunkDecoderTests` 退出码 1：`type 'ThunkOperation' has no member 'loadSIMDRegistersFromMemory'`、`type 'ThunkRegister' has no member 'simd'`；实现后 `--filter "CapstoneThunkDecoderTests|ThunkTypeEvaluatorTests|AccessorThunkAnalyzerTests|ThunkRegisterTrackerTests" --skip IntegrationTests` 退出码 0（59 条），`--filter SwiftThunkAnalysisTests` 退出码 0（98 条）。主会话重跑验收命令，退出码 0、59 条。只有单元测试。
 4. **求值器：SIMD 字与无栈帧被调方** —— 第 10、18 行
    - 依赖：步骤 3
    - 行为：`qRegisterRoundTripsTwoArgumentWordsThroughTheStack`；`callForgetsSIMDWordsExceptTheLowHalvesOfV8ThroughV15`；`framelessHelperKeepsTheRegistersItSets`；`framelessHelperKeepsItsStoresIntoTheCallersFrame`；`helperThatOpensAFrameStillClobbersCallerSavedRegisters`；`framelessHelperTailCallingAnOpaqueTargetLeavesX0Unknown`；`tailCallToAnUnknownTargetForgetsCallerSavedRegisters`
@@ -410,3 +410,4 @@ C1. **检查点：ControlCenter 读全，框架样本不变** —— 依赖：�
 | 2026-12-08 | 用户批准，开始实现 | 状态改 Accepted；实现的可选工序：每步交给 subagent，照提案跑验收、写证据 |
 | 2026-12-08 | 第 1 步：遍历先按依赖种类过滤、再查「已访问」 | 否则一个只是普通链接某库的镜像先遇到它，会把它标成已访问，挡掉后面 re-export 它的那条路；顺序与递归用现编的 7 个 C 库（`-Wl,-reexport_library` 写出真的 `LC_REEXPORT_DYLIB`）钉住，SwiftUI 那两条用宿主 cache，没有 cache 时跳过 |
 | 2026-12-08 | 第 2 步：测试放进新套件 `ReexportedDependencyResolutionTests` | 共用一个只链接 SwiftUI 的现编 dylib（`.task` 与 `.onChange` 两个 view）；`onChange` 展开只断言由探针决定的部分（`ModifiedContent<`、`SwiftUI.Text`、`<Swift.Int>`、没有未展开引用），SwiftUICore 的实现细节随系统版本变，不写死 |
+| 2026-12-08 | 第 3 步：取操作数的 `register(at:of:)` 仍只认通用寄存器 | SIMD 寄存器只经 `writtenRegisters` 与新的 SIMD load/store 识别，向量 `mov`、`umov` 等不会被误读成通用寄存器的 `moveRegister`；原 `thunkRegister(from:)` 改名 `generalPurposeRegister(from:)`。Capstone 没有 `v` 寄存器枚举，向量操作数报成 `q`；成对 load/store 要求两个寄存器同宽才建模；literal load 与带索引寻址保持 `unmodelled` |
