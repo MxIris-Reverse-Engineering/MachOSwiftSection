@@ -115,6 +115,97 @@ struct CapstoneThunkDecoderTests {
         #expect(Set(writtenRegisters) == expectedRegisters)
     }
 
+    // MARK: - SIMD&FP registers
+
+    /// Every width of a SIMD&FP register is one register to the analysis,
+    /// numbered past the general-purpose file and the stack pointer.
+    @Test func simdRegistersAreNumberedPastTheGeneralPurposeFile() {
+        #expect(ThunkRegister.simd(5).number == 69)
+        #expect(ThunkRegister.simd(5).isSIMD)
+        #expect(ThunkRegister.simd(5).description == "v5")
+        #expect(!ThunkRegister(number: 5).isSIMD)
+        #expect(!ThunkRegister.stackPointer.isSIMD)
+        #expect(!ThunkRegister.zeroRegister.isSIMD)
+    }
+
+    /// A `q` register carries two words — how an outlined thunk moves a pair
+    /// of generic arguments. Encodings from the macOS 27.2 ControlCenter
+    /// arm64e slice where noted; the `ldur` from `clang -c -arch arm64`.
+    @Test func loadOfAQRegisterReadsTwoWords() throws {
+        let operations = try decoded([
+            0x3DC0_0000, // ldr q0, [x0]  — ControlCenter 0x10000a484
+            0x3DC0_03E0, // ldr q0, [sp]  — ControlCenter 0x10000d694
+            0x3CDF_0000, // ldur q0, [x0, #-16]
+        ])
+        #expect(operations == [
+            .loadSIMDRegistersFromMemory(destinations: [.simd(0)], base: ThunkRegister(number: 0), displacement: 0, wordsPerRegister: 2),
+            .loadSIMDRegistersFromMemory(destinations: [.simd(0)], base: .stackPointer, displacement: 0, wordsPerRegister: 2),
+            .loadSIMDRegistersFromMemory(destinations: [.simd(0)], base: ThunkRegister(number: 0), displacement: -16, wordsPerRegister: 2),
+        ])
+    }
+
+    /// A `d` register carries one word; a `q` store, two.
+    @Test func storeOfADRegisterWritesOneWord() throws {
+        let operations = try decoded([
+            0xFD00_0BE0, // str d0, [sp, #0x10]  — ControlCenter 0x10000d698
+            0x3D80_03E0, // str q0, [sp]         — ControlCenter 0x10000a488
+        ])
+        #expect(operations == [
+            .storeSIMDRegistersToMemory(sources: [.simd(0)], base: .stackPointer, displacement: 16, wordsPerRegister: 1),
+            .storeSIMDRegistersToMemory(sources: [.simd(0)], base: .stackPointer, displacement: 0, wordsPerRegister: 2),
+        ])
+    }
+
+    /// A pair of `q` registers is four consecutive words, a pair of `d`
+    /// registers two. Encodings from `clang -c -arch arm64`.
+    @Test func pairOfQRegistersDecodesFourWords() throws {
+        let operations = try decoded([
+            0xAD40_07E0, // ldp q0, q1, [sp]
+            0xAD01_07E0, // stp q0, q1, [sp, #32]
+            0x6D41_07E0, // ldp d0, d1, [sp, #16]
+        ])
+        #expect(operations == [
+            .loadSIMDRegistersFromMemory(destinations: [.simd(0), .simd(1)], base: .stackPointer, displacement: 0, wordsPerRegister: 2),
+            .storeSIMDRegistersToMemory(sources: [.simd(0), .simd(1)], base: .stackPointer, displacement: 32, wordsPerRegister: 2),
+            .loadSIMDRegistersFromMemory(destinations: [.simd(0), .simd(1)], base: .stackPointer, displacement: 16, wordsPerRegister: 1),
+        ])
+    }
+
+    /// A write-back SIMD access moves its base, which no stack model keyed on
+    /// the base's old value survives; it stays unmodelled and names both the
+    /// base and the SIMD registers it loaded. Encodings from
+    /// `clang -c -arch arm64`.
+    @Test("write-back SIMD accesses remain unmodelled", arguments: [
+        (UInt32(0x3CDF_0FE0), Set([ThunkRegister.stackPointer, .simd(0)])), // ldr q0, [sp, #-16]!
+        (UInt32(0x3CC1_07E0), Set([ThunkRegister.stackPointer, .simd(0)])), // ldr q0, [sp], #16
+        (UInt32(0xACC1_07E0), Set([ThunkRegister.stackPointer, .simd(0), .simd(1)])), // ldp q0, q1, [sp], #32
+    ])
+    func writeBackSIMDLoadStaysUnmodelled(encoding: UInt32, expectedRegisters: Set<ThunkRegister>) throws {
+        let operations = try decoded([encoding])
+        guard case .unmodelled(let writtenRegisters) = try #require(operations.first) else {
+            Issue.record("A write-back SIMD access must not be treated as an ordinary load")
+            return
+        }
+        #expect(Set(writtenRegisters) == expectedRegisters)
+    }
+
+    /// `movi.2d v0, #0` (ControlCenter 0x10000d7bc) zeroes a register the
+    /// analysis may be tracking words of; it must say so.
+    @Test func moviReportsTheSIMDRegisterItWrites() throws {
+        #expect(try decoded([0x6F00_E400]) == [.unmodelled(writtenRegisters: [.simd(0)])]) // movi.2d v0, #0
+    }
+
+    /// Only `d` and `q` loads and stores are modelled: an `s`-wide load, or
+    /// a vector move, stays unmodelled and names the SIMD register it wrote.
+    /// Encodings from `clang -c -arch arm64`.
+    @Test("SIMD instructions outside the model only report their writes", arguments: [
+        UInt32(0xBD40_0000), // ldr s0, [x0]
+        UInt32(0x4EA1_1C20), // mov.16b v0, v1
+    ])
+    func simdInstructionOutsideTheModelReportsItsWrite(encoding: UInt32) throws {
+        #expect(try decoded([encoding]) == [.unmodelled(writtenRegisters: [.simd(0)])])
+    }
+
     /// A `b.<cond>` over a `ret` extends the function past that `ret`, as a
     /// `cbz` does: the arm after it is still this function.
     @Test func aConditionalBranchExtendsTheFunctionBoundary() throws {
