@@ -253,7 +253,53 @@ package final class MachOThunkEnvironment: ThunkEvaluationEnvironment, MachOThun
 
     package func argumentSlots(ofOpaqueTypeDescriptor descriptor: ThunkTypeExpression.OpaqueTypeDescriptorReference) -> [ThunkArgumentSlot]? {
         guard let origin = opaqueTypeDescriptorOrigin(of: descriptor) else { return nil }
-        return accessorArgumentSlots(ofDescriptorAt: origin.descriptorOffset, in: origin.machO)
+        return opaqueTypeArgumentSlots(ofDescriptorAt: origin.descriptorOffset, in: origin.machO)
+    }
+
+    /// The slots of the buffer `swift_getOpaqueTypeMetadata2` is handed for
+    /// the opaque type descriptor at `descriptorOffset`.
+    ///
+    /// Not the descriptor's key arguments: its generic context is the opaque
+    /// type's *interface* signature — the declaration's parameters and
+    /// requirements, then the opaque result types themselves at the innermost
+    /// depth with the requirements rooted there (IRGen's
+    /// `OpaqueTypeDescriptorBuilder`) — while the caller fills the buffer from
+    /// the declaration's signature alone (`withOpaqueTypeGenericArgs`). A
+    /// struct's `body` therefore takes no arguments although its descriptor
+    /// lists a type and a witness table. The opaque parameters are the depth
+    /// layout's last depth; the key requirements rooted at them come last in
+    /// canonical order, and `numUnderlyingTypeArguments` counts them together
+    /// with the parameters. Both are left out. `nil` when the depths cannot be
+    /// told, which would otherwise misplace every witness table.
+    private func opaqueTypeArgumentSlots(ofDescriptorAt descriptorOffset: Int, in image: MachOFile) -> [ThunkArgumentSlot]? {
+        do {
+            let wrapper: ContextDescriptorWrapper = try ContextDescriptorWrapper.resolve(at: descriptorOffset, in: image.context)
+            guard let descriptor = wrapper.opaqueTypeDescriptor else { return nil }
+            guard let genericContext = try wrapper.genericContext(in: image.context) else { return [] }
+            guard let depthLayout = GenericParameterDepthLayout.make(forOpaqueType: descriptor, genericContext: genericContext, in: image.context),
+                  let opaqueParameterCount = depthLayout.parameterCountsByDepth.last
+            else {
+                #log(.info, "the depths of the opaque type descriptor at \(descriptorOffset, privacy: .public) in \(image.imagePath, privacy: .public) cannot be told")
+                return nil
+            }
+            let keyRequirementCount = genericContext.requirements.count(where: { $0.flags.contains(.hasKeyArgument) })
+            let opaqueRequirementCount = descriptor.numUnderlyingTypeArguments - opaqueParameterCount
+            guard opaqueParameterCount <= genericContext.parameters.count,
+                  (0 ... keyRequirementCount).contains(opaqueRequirementCount)
+            else {
+                #log(.info, "the opaque type descriptor at \(descriptorOffset, privacy: .public) in \(image.imagePath, privacy: .public) counts more opaque arguments than its generic context holds")
+                return nil
+            }
+            var slots: [ThunkArgumentSlot] = Array(repeating: .other, count: Int(genericContext.typePackHeader?.layout.numShapeClasses ?? 0))
+            for parameter in genericContext.parameters.dropLast(opaqueParameterCount) where parameter.hasKeyArgument {
+                slots.append(parameter.kind == .type ? .type : .other)
+            }
+            slots.append(contentsOf: repeatElement(.witnessTable, count: keyRequirementCount - opaqueRequirementCount))
+            return slots
+        } catch {
+            #log(.info, "could not read the generic context of the opaque type descriptor at \(descriptorOffset, privacy: .public): \(String(describing: error), privacy: .public)")
+            return nil
+        }
     }
 
     /// The image and offset of the opaque type descriptor `descriptor`

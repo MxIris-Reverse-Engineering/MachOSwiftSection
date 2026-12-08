@@ -66,7 +66,8 @@ struct OpaqueTypeDescriptorEnvironmentTests {
 
     /// Located through the default search paths — SwiftUICore, which SwiftUI
     /// re-exports — `onChange<V: Equatable>` on `View` takes `Self` and `V`
-    /// and a witness table for each.
+    /// and a witness table for each; the opaque result type and its `View`
+    /// conformance, which the descriptor also lists, are not passed.
     @Test(.enabled(if: FullDyldCache.cachedHost != nil, "needs the host's dyld shared cache, where SwiftUICore lives"))
     func boundDescriptorIsReadFromTheImageExportingIt() throws {
         let machOFile = try loadFixture()
@@ -80,8 +81,11 @@ struct OpaqueTypeDescriptorEnvironmentTests {
     }
 
     /// The image's own descriptor is read at its address: `body` of a
-    /// non-generic struct passes no arguments. An address that is no opaque
-    /// type descriptor answers nothing.
+    /// non-generic struct passes no arguments, although its descriptor's
+    /// generic context lists the opaque result type and its `View` witness
+    /// table — the caller fills the buffer from the declaration's signature,
+    /// which has neither. An address that is no opaque type descriptor
+    /// answers nothing.
     @Test func localDescriptorIsReadAtItsAddress() throws {
         let machOFile = try loadFixture()
         let environment = MachOThunkEnvironment(machO: machOFile, searchPaths: [])

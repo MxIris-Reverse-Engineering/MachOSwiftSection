@@ -123,10 +123,11 @@ public protocol ThunkEvaluationEnvironment {
     /// into a function it cannot name. `nil` when the address is not code
     /// the environment can read.
     func instructions(ofFunctionAt address: UInt64) -> [ThunkInstruction]?
-    /// The key-argument slots of an opaque type descriptor's generic
-    /// context, in the order the arguments buffer of
-    /// `swift_getOpaqueTypeMetadata2` holds them; `nil` when the descriptor
-    /// cannot be read.
+    /// The slots of the arguments buffer `swift_getOpaqueTypeMetadata2` is
+    /// handed for an opaque type descriptor: the key arguments of the
+    /// declaration the opaque type belongs to — its descriptor's, less the
+    /// opaque result types themselves and the requirements rooted at them.
+    /// `nil` when the descriptor cannot be read.
     func argumentSlots(ofOpaqueTypeDescriptor descriptor: ThunkTypeExpression.OpaqueTypeDescriptorReference) -> [ThunkArgumentSlot]?
 }
 
