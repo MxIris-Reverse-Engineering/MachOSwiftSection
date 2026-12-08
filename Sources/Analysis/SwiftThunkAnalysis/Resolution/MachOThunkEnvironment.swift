@@ -95,6 +95,7 @@ package final class MachOThunkEnvironment: ThunkEvaluationEnvironment, MachOThun
     private lazy var dependencyImages: DependencyImageResolver = DependencyImageResolver.resolver(for: machO)
     private var calleesByAddress: [UInt64: ThunkCallee] = [:]
     private var calleesBySlotAddress: [UInt64: ThunkCallee] = [:]
+    private var opaqueTypeDescriptorNamesBySlotAddress: [UInt64: String?] = [:]
     private var instructionsByFunctionAddress: [UInt64: [ThunkInstruction]?] = [:]
     private var opaqueTypeDescriptorOriginsByReference: [ThunkTypeExpression.OpaqueTypeDescriptorReference: OpaqueTypeDescriptorOrigin?] = [:]
     /// Keyed by the address a callee was met at: a `bl`'s target, or — for
@@ -209,6 +210,25 @@ package final class MachOThunkEnvironment: ThunkEvaluationEnvironment, MachOThun
         let callee = resolveBoundCallee(inSlotAt: slotAddress)
         calleesBySlotAddress[slotAddress] = callee
         return callee
+    }
+
+    package func opaqueTypeDescriptorName(boundInSlotAt slotAddress: UInt64) -> String? {
+        if let known = opaqueTypeDescriptorNamesBySlotAddress[slotAddress] { return known }
+        let name = slots.boundSymbolName(ofSlotAt: slotAddress).flatMap { bindName in
+            Self.isOpaqueTypeDescriptorSymbol(named: bindName) ? bindName : nil
+        }
+        opaqueTypeDescriptorNamesBySlotAddress[slotAddress] = name
+        return name
+    }
+
+    /// Whether `symbolName` — with or without the leading underscore a
+    /// bind spells — names an opaque type descriptor: the symbol's entity
+    /// is an `opaqueTypeDescriptor` node. Demangled transiently; the tree is
+    /// read once and dropped.
+    package static func isOpaqueTypeDescriptorSymbol(named symbolName: String) -> Bool {
+        guard let symbolNode = try? demangleAsNodeTransient(symbolName) else { return false }
+        let entityNode = symbolNode.kind == .global ? symbolNode.children.last : symbolNode
+        return entityNode?.kind == .opaqueTypeDescriptor
     }
 
     /// How many bytes to read before decoding a followed function — the

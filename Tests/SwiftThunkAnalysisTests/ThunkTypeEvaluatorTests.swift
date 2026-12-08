@@ -1092,7 +1092,6 @@ struct ThunkTypeEvaluatorTests {
             ])
             var fallingThrough = ThunkTypeEvaluator(environment: environment, instructions: instructions)
             let fallThroughOutcome = fallingThrough.run(policy: .assumeConditionFalse)
-            #expect(fallingThrough.value(of: register(16)) == nil, "\(name)")
             #expect(fallThroughOutcome.decidedInstructionIndex == 3, "\(name)")
             #expect(fallThroughOutcome.result == .bound(accessorAddress: Self.stateAccessor, typeArguments: [.argument(index: 0)]), "\(name)")
 

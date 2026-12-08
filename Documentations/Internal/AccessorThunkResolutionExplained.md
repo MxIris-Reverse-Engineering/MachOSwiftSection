@@ -265,7 +265,7 @@ ControlCenter 的 thunk 用 128 位的 `q0` 一次搬两个实参字。解码器
 
 样本四的两支不是调某个类型的 metadata accessor，而是取 SwiftUI 的两个 opaque 类型——`View.staticAllowsWindowActivationEvents()` 与 `View.allowsWindowActivationEvents(_:)` 的 `some View` 结果。取 opaque 类型的 runtime 入口是 `swift_getOpaqueTypeMetadata2(request, arguments, descriptor, index)`：`x2` 是 opaque 描述符，`x3` 是第几个 `some` 结果，`x1` 指向实参缓冲区。求值器认出这个入口（`ThunkCallee.opaqueTypeMetadata`）后，结果是表达式 `opaqueType(descriptor:ordinal:typeArguments:)`：
 
-- **描述符有两种来源**：本镜像里的地址（`adrp` / `add` 算出来），或者一个 GOT 槽按名字 bind 到别的镜像的 `…QOMQ` 符号（样本四就是这种）。后者以前读出来是「不认识的 bind」直接丢掉，现在求值器把槽里的名字留成一个值（`ThunkTypeEvaluator.Value.boundSymbol`），它不是类型，也不是 0。描述符地址落在 cache 里别的镜像时不跟，那一支留占位。
+- **描述符有两种来源**：本镜像里的地址（`adrp` / `add` 算出来），或者一个 GOT 槽按名字 bind 到别的镜像的 `…QOMQ` 符号（样本四就是这种）。后者以前读出来是「不认识的 bind」直接丢掉，现在求值器把槽里的名字留成一个值（`ThunkTypeEvaluator.Value.boundSymbol`），它不是类型，也不是 0。只有 bind 名 demangle 出来是 opaque 类型描述符时才这样留（环境经 `ThunkEvaluationEnvironment.opaqueTypeDescriptorName(boundInSlotAt:)` 回答，`MachOThunkEnvironment` 用非缓存的 demangle 判断）；环境分类不了的其余 bind——依赖镜像里找不到的函数、不在名单里的能力标志、可能是 weak 而为空的数据符号——一律读成未知，对它做 `cbz` / `cmp` 时交给分支策略两边都走，不当成「非零」替它猜值。描述符地址落在 cache 里别的镜像时不跟，那一支留占位。
 - **序号**取 `x3` 里的立即数。
 - **实参**从 `x1` 指向的缓冲区读：栈上的缓冲区就读对应的栈槽，指向 thunk 自己的实参缓冲区就是 `argument(0)`、`argument(1)`……缓冲区里哪几个字是类型、哪几个是见证表，由环境回答（`argumentSlots(ofOpaqueTypeDescriptor:)`），见证表跳过，任何一个类型命不了名，整个结果就不给。
 

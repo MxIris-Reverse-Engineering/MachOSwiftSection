@@ -89,10 +89,11 @@ public struct ThunkTypeEvaluator {
         /// file itself holds no address for. Calling through the register
         /// (`blr`) applies the callee like a direct call.
         case functionReference(ThunkCallee)
-        /// What a GOT slot binds to by name when it is neither a capability
-        /// flag nor a function the environment can classify — another
-        /// image's opaque type descriptor, which the file holds no address
-        /// for. Never zero, and no type.
+        /// Another image's opaque type descriptor, loaded from a GOT slot
+        /// that binds to it by name (``ThunkEvaluationEnvironment/opaqueTypeDescriptorName(boundInSlotAt:)``)
+        /// — the file holds no address for it. Never zero, and no type. A
+        /// bind to anything else the environment cannot classify is not
+        /// one: it loads as unknown.
         case boundSymbol(String)
     }
 
@@ -517,8 +518,8 @@ public struct ThunkTypeEvaluator {
     }
 
     /// What the slot at `slotAddress` holds: a runtime capability flag, a
-    /// pointer the file stores, the function a bind names, or — a bind to
-    /// anything else — the bound name itself.
+    /// pointer the file stores, the function a bind names, or the opaque
+    /// type descriptor a bind names. A bind to anything else is unknown.
     private func loaded(fromSlotAt slotAddress: UInt64) -> Value? {
         let symbolName = environment.slotSymbolName(at: slotAddress)
         if let symbolName, Self.runtimeCapabilityFlagNames.contains(symbolName) {
@@ -531,10 +532,14 @@ public struct ThunkTypeEvaluator {
         // fills the slot in. What that name is, as a callee.
         let boundCallee = environment.callee(boundInSlotAt: slotAddress)
         if case .unknown = boundCallee {
-            // Not a function the environment can classify: another image's
-            // data, an opaque type descriptor the thunk hands to
-            // `swift_getOpaqueTypeMetadata2` among them.
-            return symbolName.map { .boundSymbol($0) }
+            // Not a function the environment can classify. An opaque type
+            // descriptor, which the thunk hands to
+            // `swift_getOpaqueTypeMetadata2`, is kept by name; anything else
+            // — a function no dependency image exports, a capability flag
+            // this analysis does not know, a data symbol that may be weak
+            // and null — is a value nobody knows, so a test on it stays the
+            // policy's instead of reading as non-zero.
+            return environment.opaqueTypeDescriptorName(boundInSlotAt: slotAddress).map { .boundSymbol($0) }
         }
         return .functionReference(boundCallee)
     }

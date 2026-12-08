@@ -118,6 +118,12 @@ public protocol ThunkEvaluationEnvironment {
     /// slot is not a bind or the name cannot be classified. A slot that
     /// already holds an address (a rebase) is read through ``pointer(at:)``.
     func callee(boundInSlotAt slotAddress: UInt64) -> ThunkCallee
+    /// The name the pointer-sized slot at `slotAddress` *binds* to, when that
+    /// name is an opaque type descriptor's (`…QOMQ`): another image's
+    /// descriptor a standalone file hands `swift_getOpaqueTypeMetadata2`,
+    /// which the file holds no address for. `nil` for any other slot — a
+    /// bind the environment cannot classify holds a value nobody knows.
+    func opaqueTypeDescriptorName(boundInSlotAt slotAddress: UInt64) -> String?
     /// The instructions of the function starting at `address`, when it is
     /// code the environment can decode — how the evaluator follows a call
     /// into a function it cannot name. `nil` when the address is not code
@@ -133,6 +139,7 @@ public protocol ThunkEvaluationEnvironment {
 
 extension ThunkEvaluationEnvironment {
     public func callee(boundInSlotAt slotAddress: UInt64) -> ThunkCallee { .unknown }
+    public func opaqueTypeDescriptorName(boundInSlotAt slotAddress: UInt64) -> String? { nil }
     public func instructions(ofFunctionAt address: UInt64) -> [ThunkInstruction]? { nil }
     public func argumentSlots(ofOpaqueTypeDescriptor descriptor: ThunkTypeExpression.OpaqueTypeDescriptorReference) -> [ThunkArgumentSlot]? { nil }
 }

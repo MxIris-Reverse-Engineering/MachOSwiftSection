@@ -105,4 +105,53 @@ struct OpaqueTypeDescriptorEnvironmentTests {
         let typeDescriptorAddress = try #require(environment.addressSpace.address(forSymbolValue: typeDescriptorSymbol.offset))
         #expect(environment.argumentSlots(ofOpaqueTypeDescriptor: .address(typeDescriptorAddress)) == nil, "a struct's descriptor is no opaque type descriptor")
     }
+
+    /// Of the probe's GOT binds, only a slot binding to an opaque type
+    /// descriptor answers with its name. Every other bind — the runtime's
+    /// functions, SwiftUI's accessors and conformances — answers nothing, so
+    /// the evaluator reads the slot as unknown rather than as a non-zero name.
+    @Test func onlyADescriptorBindIsNamedAsAnOpaqueTypeDescriptor() throws {
+        let machOFile = try loadFixture()
+        let descriptorName = try boundOnChangeDescriptorName(in: machOFile)
+        let environment = MachOThunkEnvironment(machO: machOFile, searchPaths: [])
+        let resolver = SlotResolver(machO: machOFile)
+        var namedDescriptors: [String] = []
+        var otherBindNames: [String] = []
+        for section in machOFile.sections64 where section.sectionName == "__got" || section.sectionName == "__auth_got" {
+            for slotIndex in 0 ..< section.size / 8 {
+                let slot = UInt64(section.address) &+ UInt64(slotIndex * 8)
+                guard let bindName = resolver.boundSymbolName(ofSlotAt: slot) else { continue }
+                if let name = environment.opaqueTypeDescriptorName(boundInSlotAt: slot) {
+                    #expect(name == bindName)
+                    namedDescriptors.append(name)
+                } else {
+                    otherBindNames.append(bindName)
+                }
+            }
+        }
+        #expect(namedDescriptors.contains(descriptorName), "\(namedDescriptors)")
+        #expect(namedDescriptors.allSatisfy { $0.hasSuffix("QOMQ") }, "\(namedDescriptors)")
+        #expect(!otherBindNames.isEmpty)
+        #expect(!otherBindNames.contains { $0.hasSuffix("QOMQ") }, "\(otherBindNames)")
+    }
+
+    /// The predicate reads the demangling, not the spelling: a bind's name
+    /// with or without its leading underscore, and nothing that merely
+    /// mentions an opaque type — its descriptor's accessor (`…QOMg`) is a
+    /// function.
+    @Test func opaqueTypeDescriptorSymbolIsToldByItsDemangling() {
+        let descriptorName = "$s7SwiftUI4ViewPAAE34staticAllowsWindowActivationEventsQryFQOMQ"
+        #expect(MachOThunkEnvironment.isOpaqueTypeDescriptorSymbol(named: descriptorName))
+        #expect(MachOThunkEnvironment.isOpaqueTypeDescriptorSymbol(named: "_" + descriptorName))
+        for name in [
+            "_$s7SwiftUI4ViewPAAE34staticAllowsWindowActivationEventsQryFQOMg",
+            "_$s7SwiftUI4TextVMn",
+            "_$s7SwiftUI4TextVMa",
+            "_swift_getOpaqueTypeMetadata2",
+            "_NSFoundationVersionNumber",
+            "",
+        ] {
+            #expect(!MachOThunkEnvironment.isOpaqueTypeDescriptorSymbol(named: name), "\(name)")
+        }
+    }
 }
