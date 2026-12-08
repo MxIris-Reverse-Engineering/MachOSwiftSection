@@ -197,9 +197,9 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="decide">
   <h2>要你定</h2>
   <div class="callout">
-    <p class="callout-title">轻量档：看过简报点头即可动手</p>
+    <p class="callout-title">实现完成（第 1–9 步与检查点 C1，自审三轮），只剩发版</p>
     <ol>
-      <li>批准这份提案开始实现（MachOKitExtensions 先做、落地时发 3.7.0）。</li>
+      <li>批准第 10 步：MachOKitExtensions 把 <code>feature/reexported-dependency-traversal</code> 合进 <code>main</code> 并打 3.7.0，本库把下限抬到 <code>from: "3.7.0"</code>，按远端依赖重编重测。之后功能分支才能合进本地集成检出——现在合进去，本地兄弟依赖与远端 3.6.0 都没有新遍历，编不过。</li>
     </ol>
   </div>
 </section>
@@ -295,6 +295,8 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
       <tr><td><code>CapstoneThunkDecoderTests</code>、<code>ThunkTypeEvaluatorTests</code>、<code>AccessorThunkAnalyzerTests</code></td><td><span class="tag tag-changed">修改</span></td><td>真实编码与合成序列</td><td>各步行为</td><td class="numeric">3–6</td></tr>
       <tr><td><code>OutlinedAccessorThunkFixtureTests</code>、<code>ControlCenterOutlinedThunkTests</code>、SwiftInterfaceTests 一个文件</td><td><span class="tag tag-added">新增</span></td><td>现编 <code>-Osize</code> / <code>-O</code> 探针；按 UUID 门控的 ControlCenter；interface 文本</td><td>端到端</td><td class="numeric">8</td></tr>
       <tr><td>导读、进度、模块文档、账本、术语表、两个索引</td><td><span class="tag tag-changed">修改</span></td><td>新样本、新形状、新批次、术语 outlined helper</td><td>文档同批</td><td class="numeric">9</td></tr>
+      <tr><td><code>Sources/Analysis/SwiftInspection/SymbolicDemangler.swift</code></td><td><span class="tag tag-changed">修改</span></td><td><code>opaqueTypeDescriptorReferenceIndex</code> 由 private 改为 package</td><td>节点构造器生成与 demangler 相同的描述符引用节点</td><td class="numeric">7</td></tr>
+      <tr><td><code>ReexportedDependencyResolutionTests</code>、<code>OpaqueTypeDescriptorEnvironmentTests</code>、<code>OpaqueTypeNodeBuilderTests</code>、<code>AbstractMangledNameInstantiationTests</code></td><td><span class="tag tag-added">新增</span></td><td>各步的现编 dylib 测试</td><td>各步行为</td><td class="numeric">2、6、7</td></tr>
     </tbody>
   </table>
   </div>
@@ -320,6 +322,17 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 
 <section id="design">
   <h2>详细设计</h2>
+
+  <div class="callout callout-warning">
+    <p class="callout-title">实现与原设计的出入（都已写回原文的详细设计与决策日志）</p>
+    <ul>
+      <li>frameless callee 只在经 <code>ret</code> 或尾调用正常离开时整份采纳；半途结束（<code>brk</code>、建模不了的条件分支、跳出解码范围、步数耗尽）按 AAPCS 处理（自审第 1 轮）。</li>
+      <li>opaque 描述符的泛型上下文含 opaque 结果类型自己那一层，运行时的参数缓冲区不含：参数槽去掉最后一层的参数和它们的 conformance。</li>
+      <li>节点的参数分层从命名声明推（编译器给声明链上每个泛型上下文写一个列表、没参数的写空列表），描述符层次只给每个有参数的层的参数个数。</li>
+      <li><code>.boundSymbol</code> 只给 opaque 类型描述符的 bind（新协议要求 <code>opaqueTypeDescriptorName(boundInSlotAt:)</code>），其余 bind 照旧读成未知（自审第 2 轮）。</li>
+      <li>入口名表补了 <code>___swift_instantiateConcreteTypeFromMangledNameAbstractV2</code>。</li>
+    </ul>
+  </div>
   <details>
     <summary>MachOKitExtensions：<code>DependencyTraversal.directAndReexported</code></summary>
     <div class="details-body">
@@ -450,38 +463,57 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <h2>落地步骤</h2>
   <div class="table-wrap">
   <table>
-    <thead><tr><th>#</th><th>做什么</th><th>依赖</th><th>验收</th></tr></thead>
+    <thead><tr><th>#</th><th>做什么</th><th>状态</th><th>结果</th></tr></thead>
     <tbody>
-      <tr><td class="numeric">1</td><td>MachOKitExtensions：<code>DependencyTraversal.directAndReexported</code></td><td>无</td><td><code>ReexportedDependencyTraversalTests</code> 通过，改动前失败</td></tr>
-      <tr><td class="numeric">2</td><td>本库改用新遍历</td><td>1</td><td><code>-O</code> 探针的 <code>TaskArmsView.Body</code> 读出并带 macOS 26.4 注释；ControlCenter 里未展开的 <code>onChange</code> 引用变少</td></tr>
-      <tr><td class="numeric">3</td><td>解码器认 SIMD 寄存器</td><td>无</td><td>只有单元测试</td></tr>
-      <tr><td class="numeric">4</td><td>求值器：SIMD 字与无栈帧被调方</td><td>3</td><td>只有单元测试；<code>MergedAccessorFixtureTests</code> 仍通过</td></tr>
-      <tr><td class="numeric">5</td><td>分析器：经 helper 的版本检查</td><td>4</td><td><code>-Osize</code> 探针的 <code>TaskArmsView.Body</code> 读出；ControlCenter 的 42264、6044136 读出并带注释</td></tr>
-      <tr><td class="numeric">6</td><td>opaque 类型分支：求值与环境</td><td>4</td><td>只有单元测试</td></tr>
-      <tr><td class="numeric">7</td><td>opaque 类型分支：节点</td><td>6</td><td><code>-Osize</code> 探针的 <code>OpaqueArmsView.Body</code> 读出，两支分别含 <code>glassEffect</code> 与 <code>background</code></td></tr>
-      <tr><td class="numeric">8</td><td>端到端测试</td><td>2、5、7</td><td>现编探针与 ControlCenter 门控测试在 Ultra 上通过，后者没被跳过</td></tr>
-      <tr><td>C1</td><td>检查点：ControlCenter 读全，框架样本不变</td><td>2–8</td><td>ControlCenter 占位 5 → 0、分支注释 1 → ≥5；进度表两行重数一致；oracle 测试通过；渲染 A/B 的 cache 与 <code>MachOImage</code> 腿逐字节相同；全量无新增红</td></tr>
-      <tr><td class="numeric">9</td><td>文档</td><td>C1</td><td>导读、进度、模块文档、账本、术语表、索引与代码一致</td></tr>
-      <tr><td class="numeric">10</td><td>发版与抬下限</td><td>9</td><td>MachOKitExtensions 3.7.0 打 tag；本库下限 3.7.0，全新 scratch 按远端 pin 编过并通过测试</td></tr>
+      <tr><td class="numeric">1</td><td>MachOKitExtensions：<code>DependencyTraversal.directAndReexported</code></td><td>已完成</td><td><code>ReexportedDependencyTraversalTests</code> 5 条通过（自审补了「先过滤、再查已访问」一条）；改动前编不过</td></tr>
+      <tr><td class="numeric">2</td><td>本库改用新遍历</td><td>已完成</td><td><code>-O</code> 探针 <code>TaskArmsView.Body</code> 读出并带 macOS 26.4 注释；ControlCenter 未展开的 <code>onChange</code> 引用 15 → 0</td></tr>
+      <tr><td class="numeric">3</td><td>解码器认 SIMD 寄存器</td><td>已完成</td><td>59 条单元测试通过</td></tr>
+      <tr><td class="numeric">4</td><td>求值器：SIMD 字与 frameless callee</td><td>已完成</td><td>自审第 1 轮补「只采纳正常离开的那一次」，三条回归测试</td></tr>
+      <tr><td class="numeric">5</td><td>分析器：经 helper 的版本检查</td><td>已完成</td><td>ControlCenter 分支注释 1 → 4；自审补两条守卫测试</td></tr>
+      <tr><td class="numeric">6</td><td>opaque 类型分支：求值与环境</td><td>已完成（偏离：参数槽去掉 opaque 自己那一层）</td><td>自审第 2 轮把 <code>.boundSymbol</code> 收窄到 opaque 类型描述符</td></tr>
+      <tr><td class="numeric">7</td><td>opaque 类型分支：节点</td><td>已完成（偏离：参数按命名声明分层；补入口名 AbstractV2）</td><td>探针两支 <code>GlassEffectModifier</code> / <code>_BackgroundStyleModifier&lt;Material&gt;</code>；ControlCenter 占位清零</td></tr>
+      <tr><td class="numeric">8</td><td>端到端测试</td><td>已完成</td><td>ControlCenter 门控测试 4 个用例真的跑了</td></tr>
+      <tr><td>C1</td><td>检查点：ControlCenter 读全，框架样本不变</td><td>已完成（自审后复跑）</td><td>ControlCenter 7 处 → 0、注释 1 → 6；A/B 82 对相同，iOS 26.5 WidgetKit 14 处未展开引用变具体类型；全量 2726 条 0 失败</td></tr>
+      <tr><td class="numeric">9</td><td>文档</td><td>已完成</td><td>导读、进度、模块文档、账本、术语表、已裁决清单 A106–A111</td></tr>
+      <tr><td class="numeric">10</td><td>发版与抬下限</td><td>待批准</td><td>见「要你定」</td></tr>
     </tbody>
   </table>
   </div>
-  <p>每步的行为清单与证据栏见原文。</p>
+  <p>每步的行为清单、验收命令与证据见原文。</p>
 </section>
 
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>4 条，最近一条：re-export 并入本提案，放进 MachOKitExtensions</summary>
+    <summary>23 条，最近一条：收尾判断：配套文档与术语</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
         <thead><tr><th>日期</th><th>变更</th><th>说明</th></tr></thead>
         <tbody>
-          <tr><td class="numeric">2026-12-08</td><td>Created as Draft</td><td>ControlCenter 27.2 的 interface 有 5 行占位；诊断出三个 thunk 层面的阻塞点，用户要求全部修复，轻量档</td></tr>
+          <tr><td class="numeric">2026-12-08</td><td>Created as Draft</td><td>ControlCenter 27.2 的 interface 有 5 行 <code>accessor function at</code>；诊断出 outlined helper、opaque 类型分支、SIMD 搬运三个 thunk 层面的阻塞点，用户要求全部修复，轻量档</td></tr>
           <tr><td class="numeric">2026-12-08</td><td>可选工序</td><td>用了带验收、做小实验，没用独立方案对比</td></tr>
-          <tr><td class="numeric">2026-12-08</td><td>小实验</td><td><code>-Osize</code> 现编探针复现了 outlined helper，并暴露第四个阻塞点：依赖查找不跟 re-export</td></tr>
-          <tr><td class="numeric">2026-12-08</td><td>re-export 并入本提案，放进 MachOKitExtensions</td><td>不修它验收达不到；依赖解析归 <code>MachODependencies</code>；代价是多一轮发版（3.7.0）</td></tr>
+          <tr><td class="numeric">2026-12-08</td><td>小实验</td><td><code>-Osize</code> 现编探针复现了 outlined helper，并暴露第四个阻塞点：依赖查找不跟 re-export，连 <code>-O</code> 构建也读不出</td></tr>
+          <tr><td class="numeric">2026-12-08</td><td>re-export 并入本提案，放进 MachOKitExtensions</td><td>不修它验收达不到；依赖解析归 <code>MachODependencies</code>，本库只选遍历方式。代价是多一轮 MachOKitExtensions 发版（3.7.0）</td></tr>
+          <tr><td class="numeric">2026-12-08</td><td>用户批准，开始实现</td><td>状态改 Accepted；实现的可选工序：每步交给 subagent，照提案跑验收、写证据</td></tr>
+          <tr><td class="numeric">2026-12-08</td><td>状态改 In Progress</td><td>开工时漏改，第 9 步之前补上；实现分支 <code>feature/outlined-accessor-thunks</code>（本库）与 <code>feature/reexported-dependency-traversal</code>（MachOKitExtensions）</td></tr>
+          <tr><td class="numeric">2026-12-08</td><td>第 1 步：遍历先按依赖种类过滤、再查「已访问」</td><td>否则一个只是普通链接某库的镜像先遇到它，会把它标成已访问，挡掉后面 re-export 它的那条路；顺序与递归用现编的 7 个 C 库（<code>-Wl,-reexport_library</code> 写出真的 <code>LC_REEXPORT_DYLIB</code>）钉住，SwiftUI 那两条用宿主 cache，没有 cache 时跳过</td></tr>
+          <tr><td class="numeric">2026-12-08</td><td>第 2 步：测试放进新套件 <code>ReexportedDependencyResolutionTests</code></td><td>共用一个只链接 SwiftUI 的现编 dylib（<code>.task</code> 与 <code>.onChange</code> 两个 view）；<code>onChange</code> 展开只断言由探针决定的部分（<code>ModifiedContent&lt;</code>、<code>SwiftUI.Text</code>、<code>&lt;Swift.Int&gt;</code>、没有未展开引用），SwiftUICore 的实现细节随系统版本变，不写死</td></tr>
+          <tr><td class="numeric">2026-12-08</td><td>第 3 步：取操作数的 <code>register(at:of:)</code> 仍只认通用寄存器</td><td>SIMD 寄存器只经 <code>writtenRegisters</code> 与新的 SIMD load/store 识别，向量 <code>mov</code>、<code>umov</code> 等不会被误读成通用寄存器的 <code>moveRegister</code>；原 <code>thunkRegister(from:)</code> 改名 <code>generalPurposeRegister(from:)</code>。Capstone 没有 <code>v</code> 寄存器枚举，向量操作数报成 <code>q</code>；成对 load/store 要求两个寄存器同宽才建模；literal load 与带索引寻址保持 <code>unmodelled</code></td></tr>
+          <tr><td class="numeric">2026-12-08</td><td>第 4 步：尾调用跟进到开过栈帧的函数时也按 AAPCS 处理</td><td>提案写「照旧」，原来这里不忘任何寄存器；改成与 <code>call</code> 一样先忘 <code>x0</code>–<code>x17</code> 再写回 <code>x0</code>，否则外层被整份采纳的无栈帧 helper 会把过时的 <code>x1</code>–<code>x17</code> 带回调用方。「动过栈指针」在 <code>assign</code> / <code>forget</code> 里统一置位，任何 write-back 都算（现有代码 write-back 一律清空栈模型）；SIMD 寄存器只经它自己的 load 设值，<code>moveRegister</code> 写到它时只遗忘</td></tr>
+          <tr><td class="numeric">2026-12-08</td><td>第 5 步：只把环境认不出名字的 <code>bl</code> 目标当 helper 候选去解码；「以 <code>b X</code> 离开」取 helper 最后一条指令、<code>X</code> 在 helper 首尾之外</td><td>已知 accessor 不必解码；验收的偏差：6044136 在第 4 步之后就已按无版本检查读出（只有满足的一支），所以这一步占位数不变（2 → 2），变化在分支注释（1 → 4）</td></tr>
+          <tr><td class="numeric">2026-12-08</td><td>第 6 步偏离：opaque 描述符的参数槽去掉最后一层</td><td>提案原写「直接交给 <code>accessorArgumentSlots(ofDescriptorAt:in:)</code>」，实测会数错：非泛型 struct 的 <code>body</code> 读出 <code>[type, witnessTable]</code>（应为空），<code>onChange</code> 读出 3 类型 + 3 见证表（应为 2 + 2）；描述符的泛型上下文含 opaque 结果类型自己那一层，运行时的参数缓冲区不含。两个样本的缓冲区字数（ControlCenter 2 个、<code>glassEffect</code> 4 个）与新读法一致。路线不变，只换数槽位的办法；给节点构造器的 package 方法定为 <code>opaqueTypeDescriptorOrigin(of:)</code></td></tr>
+          <tr><td class="numeric">2026-12-08</td><td>第 7 步偏离：节点的参数分层从命名声明的节点推，描述符层次只给每个有参数的层的参数个数</td><td>提案原写「用描述符的层次分层」。编译器（<code>ASTMangler::appendBoundGenericArgs</code>）给声明链上每个泛型上下文都写一个列表，没参数的写空列表，描述符层次只列出声明了参数的层，表达不了空层：协议扩展里的非泛型函数 <code>probeModifier()</code> 按描述符得 <code>[[Text]]</code>，编译器写的是 <code>[[Text], []]</code>；<code>ProbeBox&lt;Content&gt;.body</code> 是 <code>[[Text], []]</code>；非泛型 struct 的 <code>body</code> 是 <code>[[], []]</code>。release 构建里非泛型上下文中的 opaque 描述符父 context 直接是模块，描述符链也补不出。空层错位会让按位置读参数的下游把参数放到别的层。判断不了的情形（<code>Outer&lt;A&gt;.Inner</code> 对 <code>Outer.Inner&lt;A&gt;</code>、局部声明、包参数、非 key 参数）答 <code>nil</code></td></tr>
+          <tr><td class="numeric">2026-12-08</td><td>第 7 步顺带补入口名 <code>___swift_instantiateConcreteTypeFromMangledNameAbstractV2</code></td><td>探针 <code>background</code> 那一支经它实例化类型；入口名表原有 V2、无后缀、Abstract 三个，唯独漏了它。IRGen 用同一个生成函数产出 V2 与 AbstractV2（<code>lib/IRGen/MetadataRequest.cpp</code>），参数都是 <code>(cache, mangledNameRef)</code>。不改方案方向</td></tr>
+          <tr><td class="numeric">2026-12-08</td><td>第 7 步：测试探针拆成两个源文件</td><td>同一文件里对本模块 opaque 类型的引用会被直接换成底层类型，分开编译才保留 symbolic reference，对照节点才拿得到</td></tr>
+          <tr><td class="numeric">2026-12-08</td><td>第 8 步：端到端测试的断言口径</td><td><code>.task</code> 的 thunk 读出的类型参数是 thunk 自己的参数 <code>A</code>（SwiftUI 的 <code>task(priority:_:)</code> 连同描述符与 thunk 一起编进客户端），<code>Text</code> 只在整个 <code>Body</code> 那一层断言；42092 与 30116 只断言名字片段，SwiftUI 内部类型随系统版本变的部分不写死；<code>-Osize</code> 与 <code>-O</code> 两份构建真的不同，靠前提断言 thunk 是否直接 <code>bl</code> 到检查函数；ControlCenter 按 arm64e slice 的 <code>LC_UUID</code> 门控</td></tr>
+          <tr><td class="numeric">2026-12-08</td><td>自审第 1 轮：被调方只在正常离开时整份采纳（R1-1，已修）</td><td>原规则只看有没有动栈指针，半途结束（<code>brk</code>、建模不了的条件分支、跳出解码范围、步数耗尽）的状态也被采纳，能产出真实但错误的类型；改为只采纳经 <code>ret</code> 或尾调用离开的那一次，<code>follow</code> 优先取正常离开的方向，两个方向都没离开就按 AAPCS。三条回归测试修复前红、修复后过</td></tr>
+          <tr><td class="numeric">2026-12-08</td><td>自审第 1 轮：R1-2、R1-3 不修</td><td>登记为已裁决清单 A106（<code>.boundSymbol</code> 当作非零）、A107（经 helper 认版本检查不校验取值）；第 2 轮复核认可</td></tr>
+          <tr><td class="numeric">2026-12-08</td><td>自审第 2 轮：补测试，两条不修</td><td>补 MachOKitExtensions「先按依赖种类过滤、再查已访问」与经 helper 认版本检查的两条守卫的测试（R2-2、R2-5）；分析器与求值器对非 <code>sp</code> 基址 write-back 的判法不一致、检查函数紧挨 helper 时 <code>b</code> 被当成函数内跳转两条（R2-3、R2-4）只会退回占位或丢分支注释、没有样本，登记为 A108、A109；修完重跑 C1</td></tr>
+          <tr><td class="numeric">2026-12-08</td><td>自审第 2 轮：<code>.boundSymbol</code> 收窄到 opaque 类型描述符（A106 改判已修）</td><td>复核查出 A106 的理由写窄了：环境分类不了的任何 bind 都被读成 <code>.boundSymbol</code> 并当作非零。环境新增带默认实现的 <code>opaqueTypeDescriptorName(boundInSlotAt:)</code>（<code>MachOThunkEnvironment</code> 用 bind 名经非缓存 demangle 判断是不是 <code>opaqueTypeDescriptor</code>），其余 bind 照旧读成未知。回归测试 <code>aBindTheEnvironmentCannotClassifyIsLeftToThePolicy</code></td></tr>
+          <tr><td class="numeric">2026-12-08</td><td>自审第 3 轮：只有建议级发现</td><td>术语表与模块文档补上「正常离开」这个采纳前提、提案详细设计跟上 <code>.boundSymbol</code> 的收窄（R3-1、R3-2，只改文档）；环境与节点构造器判断描述符符号的取子节点写法不一致、换方向规则可能取到 <code>x0</code> 恰为地址的另一支（R3-3、R3-4）只会退回占位或缺样本，登记为 A110、A111。按多轮审查的规则第 3 轮后结束</td></tr>
+          <tr><td class="numeric">2026-12-08</td><td>实现完成，待用户看过后收尾</td><td>第 1–9 步与 C1 完成，自审三轮结束（已解决 9 条：修 4 条代码问题、2 条只改文档，3 条拒绝被复核认可；不修登记 A107–A111）。第 10 步（MachOKitExtensions 发 3.7.0、本库抬下限）属于发版动作，等用户批准。功能分支暂不合进本地集成检出：集成检出带本地兄弟依赖，兄弟链接指向被钉住的 MachOKitExtensions 主检出，它没有 <code>directAndReexported</code>，合进去本地就编不过；远端 3.6.0 也没有</td></tr>
+          <tr><td class="numeric">2026-12-08</td><td>收尾判断：配套文档与术语</td><td>不另写使用指南或实现说明：调用方契约没变（CLI 无新 flag），维护要点已写进 <code>AccessorThunkResolutionExplained.md</code> 与 <code>OpaqueTypeResolutionProgress.md</code>；新术语 outlined helper 已登记进 <code>Glossary.md</code>。<code>CLAUDE.md</code> 不用改：这批事实属于细节，按项目规则放在 <code>Documentations/</code></td></tr>
         </tbody>
       </table>
       </div>

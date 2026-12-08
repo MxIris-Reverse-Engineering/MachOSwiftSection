@@ -7,7 +7,7 @@
 - **所属愿景**: 无
 - **关联提案**: [0028](0028-offline-opaque-accessor-thunk-resolution.md)（版本检查的形状识别）、[0029](0029-thunk-type-construction-evaluation.md)（符号求值器）、[0030](0030-standalone-file-thunk-resolution.md)（独立文件经 bind 名找依赖镜像）、[0031](0031-merged-accessor-inline-evaluation.md)（跟进没名字的被调函数）、[0033](0033-by-name-opaque-reference-expansion.md)（按名 opaque 引用的展开）
 - **实现分支 / PR**: 待定 —— 本库 `feature/outlined-accessor-thunks`；MachOKitExtensions `feature/reexported-dependency-traversal`（从 `origin/main` 切）
-- **配套文档**: 待定 —— 落地时更新 [AccessorThunkResolutionExplained.md](../Internal/AccessorThunkResolutionExplained.md)、[OpaqueTypeResolutionProgress.md](../Internal/OpaqueTypeResolutionProgress.md)，以及 MachOKitExtensions 的 `Documentations/Internal/DependencyResolution.md`
+- **配套文档**: [AccessorThunkResolutionExplained.md](../Internal/AccessorThunkResolutionExplained.md)「按体积优化编出的 thunk」与「只链接 SwiftUI 的根：跟随 re-export」两节、[OpaqueTypeResolutionProgress.md](../Internal/OpaqueTypeResolutionProgress.md) 第 8 批，以及 MachOKitExtensions 的 `Documentations/Internal/DependencyResolution.md`「三种遍历各给谁用」
 - **网页版**: 同目录同名的 `.html`
 
 ## 摘要
@@ -391,6 +391,7 @@ C1. **检查点：ControlCenter 读全，框架样本不变** —— 依赖：�
      - `python3 Scripts/run-rendering-ab-verification.py <next> <候选>` → cache 与 `MachOImage` 两条腿逐字节相同；独立文件那条腿若有差异，每一处都是占位或未展开的引用变成了具体类型；
      - 全量 `swift test --skip IntegrationTests` 与 `next` 对照，没有新增的红。
    - 证据：（Ultra，候选 = 功能分支经 `swift package edit` 指向 MachOKitExtensions 功能分支，基线 = `next` 的 bd1bf034；两侧依赖除 MachOKitExtensions 外 36 个逐个相同）ControlCenter `interface -a arm64e`：基线 5 行 / 7 处占位、1 组分支注释，候选 0 / 0、6 组。`run-rendering-ab-verification.py --skip-build`：82 对逐字节相同，2 对不同——`sim-iOS-26.5` 的 WidgetKit dump 与 interface，各 7 处都是同一个 `typealias Body` 的单行变化，基线行里有 1–12 个未展开的 `@_opaqueReturnTypeOf("$s7SwiftUI…")`（`_containerShape`、`keyframeAnimator` 等，描述符在 SwiftUICore，iOS WidgetKit 只链接 SwiftUI），候选行里是 0 个、换成具体类型；cache-15.5、cache-26.6 与 `MachOImage` 腿全部相同。进度表样本从 A/B 产物数：cache-26.6 SwiftUI dump 与 interface 各 0 处占位、17 组分支注释，sim-iOS-26.5 SwiftUI 各 0 处、5 组，两侧相同，与进度表一致；`ConstructedThunkOracleTests` 在各步的整目标运行里都通过。候选全量 `swift test --skip IntegrationTests` 退出码 0：21 个测试运行共 2718 条，0 失败。
+   - 复跑（自审三轮的代码修改之后，候选 `5c8258a7`；其后只有文档提交）：结果与上面一致——A/B 82 对逐字节相同，`sim-iOS-26.5` 的 WidgetKit dump 与 interface 各 7 处单行变化，每处都把未展开的引用全部换成具体类型；cache-26.6 SwiftUI 0 处占位、17 组注释，sim-iOS-26.5 SwiftUI 0 处、5 组，两侧相同；ControlCenter 基线 5 行 / 7 处、1 组 → 候选 0 / 0、6 组；候选全量退出码 0，21 个测试运行共 2726 条，0 失败。
 9. **文档** —— 第 23 行 —— **已完成**
     - 依赖：C1
     - 行为：文档描述与代码一致；`Glossary.md` 有 outlined helper 条目
@@ -429,3 +430,5 @@ C1. **检查点：ControlCenter 读全，框架样本不变** —— 依赖：�
 | 2026-12-08 | 自审第 2 轮：补测试，两条不修 | 补 MachOKitExtensions「先按依赖种类过滤、再查已访问」与经 helper 认版本检查的两条守卫的测试（R2-2、R2-5）；分析器与求值器对非 `sp` 基址 write-back 的判法不一致、检查函数紧挨 helper 时 `b` 被当成函数内跳转两条（R2-3、R2-4）只会退回占位或丢分支注释、没有样本，登记为 A108、A109；修完重跑 C1 |
 | 2026-12-08 | 自审第 2 轮：`.boundSymbol` 收窄到 opaque 类型描述符（A106 改判已修） | 复核查出 A106 的理由写窄了：环境分类不了的任何 bind 都被读成 `.boundSymbol` 并当作非零。环境新增带默认实现的 `opaqueTypeDescriptorName(boundInSlotAt:)`（`MachOThunkEnvironment` 用 bind 名经非缓存 demangle 判断是不是 `opaqueTypeDescriptor`），其余 bind 照旧读成未知。回归测试 `aBindTheEnvironmentCannotClassifyIsLeftToThePolicy` |
 | 2026-12-08 | 自审第 3 轮：只有建议级发现 | 术语表与模块文档补上「正常离开」这个采纳前提、提案详细设计跟上 `.boundSymbol` 的收窄（R3-1、R3-2，只改文档）；环境与节点构造器判断描述符符号的取子节点写法不一致、换方向规则可能取到 `x0` 恰为地址的另一支（R3-3、R3-4）只会退回占位或缺样本，登记为 A110、A111。按多轮审查的规则第 3 轮后结束 |
+| 2026-12-08 | 实现完成，待用户看过后收尾 | 第 1–9 步与 C1 完成，自审三轮结束（已解决 9 条：修 4 条代码问题、2 条只改文档，3 条拒绝被复核认可；不修登记 A107–A111）。第 10 步（MachOKitExtensions 发 3.7.0、本库抬下限）属于发版动作，等用户批准。功能分支暂不合进本地集成检出：集成检出带本地兄弟依赖，兄弟链接指向被钉住的 MachOKitExtensions 主检出，它没有 `directAndReexported`，合进去本地就编不过；远端 3.6.0 也没有 |
+| 2026-12-08 | 收尾判断：配套文档与术语 | 不另写使用指南或实现说明：调用方契约没变（CLI 无新 flag），维护要点已写进 `AccessorThunkResolutionExplained.md` 与 `OpaqueTypeResolutionProgress.md`；新术语 outlined helper 已登记进 `Glossary.md`。`CLAUDE.md` 不用改：这批事实属于细节，按项目规则放在 `Documentations/` |
