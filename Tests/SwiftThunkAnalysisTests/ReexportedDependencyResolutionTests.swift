@@ -117,6 +117,12 @@ struct ReexportedDependencyResolutionTests {
     /// `onChange(of:initial:_:)` is SwiftUICore's, so the witness names its
     /// opaque type by its descriptor's mangling, and expanding it means
     /// finding that descriptor — exported by SwiftUICore, bound to SwiftUI.
+    ///
+    /// What it expands to is the host SwiftUICore's implementation of
+    /// `onChange`; on macOS 27.2 that is
+    /// `SwiftUI.ModifiedContent<SwiftUI.ModifiedContent<SwiftUI.Text, SwiftUI._ValueActionModifier2<Swift.Int>>, SwiftUI._AppearanceActionModifier>`.
+    /// The assertions hold the parts the probe decides — the modified view
+    /// and the observed value's type substituted in — not that shape.
     @Test func byNameOpaqueReferenceInAReexportedLibraryExpands() async throws {
         let machOFile = try loadFixture()
 
@@ -124,6 +130,8 @@ struct ReexportedDependencyResolutionTests {
         let text = await resolution.node.print(using: DemangleOptions.default)
         #expect(!text.contains("@_opaqueReturnTypeOf"), "\(text)")
         #expect(!text.contains("accessor function at"), "\(text)")
-        #expect(text.hasPrefix("SwiftUI.ModifiedContent<SwiftUI.Text, "), "\(text)")
+        #expect(text.hasPrefix("SwiftUI.ModifiedContent<"), "\(text)")
+        #expect(text.contains("SwiftUI.Text"), "\(text)")
+        #expect(text.contains("<Swift.Int>"), "\(text)")
     }
 }
