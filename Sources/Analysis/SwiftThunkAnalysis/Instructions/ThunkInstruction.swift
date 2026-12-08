@@ -1,7 +1,8 @@
 import Foundation
 
-/// One general-purpose ARM64 register, with the 32-bit and 64-bit spellings of
-/// the same register folded together.
+/// One ARM64 register, with the spellings of the same register at different
+/// widths folded together: a general-purpose register, the stack pointer, or
+/// a SIMD&FP register.
 ///
 /// A thunk sets up the availability check's arguments as `w0`–`w3` and reads
 /// the result back as `w0`, while the candidate addresses it selects between
@@ -9,7 +10,9 @@ import Foundation
 /// so an analysis that kept `w0` and `x0` apart would lose the connection
 /// between "the call returned into `w0`" and "the `cmp` reads `x0`".
 public struct ThunkRegister: Sendable, Hashable, CustomStringConvertible {
-    /// `0`–`30` for `x0`–`x30`; ``zeroRegister``'s `31` for `xzr` / `wzr`.
+    /// `0`–`30` for `x0`–`x30`; ``zeroRegister``'s `31` for `xzr` / `wzr`;
+    /// ``stackPointer``'s `32`; `64`–`95` for the SIMD&FP registers
+    /// (``simd(_:)``).
     public let number: Int
 
     public init(number: Int) {
@@ -27,13 +30,38 @@ public struct ThunkRegister: Sendable, Hashable, CustomStringConvertible {
     /// reads back an argument buffer it just built.
     public static let stackPointer = ThunkRegister(number: 32)
 
+    /// The first number of the SIMD&FP registers, past the general-purpose
+    /// file and the stack pointer.
+    private static let firstSIMDNumber = 64
+
+    /// The number of SIMD&FP registers, `v0`–`v31`.
+    private static let simdRegisterCount = 32
+
+    /// `v<number>` — a SIMD&FP register, every width (`b`, `h`, `s`, `d`,
+    /// `q`, `v`) folded onto one, numbered past the general-purpose file and
+    /// the stack pointer.
+    ///
+    /// Folded because the widths name the same storage: an outlined thunk
+    /// loads two generic arguments into `q0` and stores the low one back with
+    /// `str d0`, and an analysis that kept `q0` and `d0` apart would not see
+    /// the second instruction read what the first wrote.
+    public static func simd(_ number: Int) -> ThunkRegister {
+        ThunkRegister(number: firstSIMDNumber + number)
+    }
+
     public var isZeroRegister: Bool { number == ThunkRegister.zeroRegister.number }
 
     public var isStackPointer: Bool { number == ThunkRegister.stackPointer.number }
 
+    /// Whether this is one of the SIMD&FP registers ``simd(_:)`` names.
+    public var isSIMD: Bool {
+        number >= Self.firstSIMDNumber && number < Self.firstSIMDNumber + Self.simdRegisterCount
+    }
+
     public var description: String {
         if isZeroRegister { return "zr" }
         if isStackPointer { return "sp" }
+        if isSIMD { return "v\(number - Self.firstSIMDNumber)" }
         return "x\(number)"
     }
 }
@@ -107,6 +135,18 @@ public enum ThunkOperation: Sendable, Hashable {
     /// for ``loadPairFromMemory(first:second:base:displacement:adjustsBase:)``.
     case storePairToMemory(first: ThunkRegister, second: ThunkRegister, base: ThunkRegister, displacement: Int64, adjustsBase: Bool)
 
+    /// `ldr q0, [x0]`, `ldr d0, [sp, #8]`, `ldp q0, q1, [sp]` — SIMD&FP
+    /// registers loaded from consecutive memory, each one (`d`) or two (`q`)
+    /// 64-bit words wide: the `i`th register's `k`th word comes from
+    /// `displacement + (i * wordsPerRegister + k) * 8`. Narrower widths and
+    /// the write-back forms stay ``unmodelled(writtenRegisters:)``.
+    case loadSIMDRegistersFromMemory(destinations: [ThunkRegister], base: ThunkRegister, displacement: Int64, wordsPerRegister: Int)
+
+    /// `str q0, [sp]`, `str d0, [sp, #0x10]`, `stp q0, q1, [sp]` — the
+    /// reverse of
+    /// ``loadSIMDRegistersFromMemory(destinations:base:displacement:wordsPerRegister:)``.
+    case storeSIMDRegistersToMemory(sources: [ThunkRegister], base: ThunkRegister, displacement: Int64, wordsPerRegister: Int)
+
     /// `bl #<target>`.
     case call(target: UInt64)
 
@@ -171,9 +211,10 @@ public enum ThunkOperation: Sendable, Hashable {
     case trap
 
     /// Anything else. Stepped over, but not ignored: the registers it
-    /// writes (from the disassembler's register-access list) are forgotten,
-    /// so a value computed by an instruction the analysis cannot read is
-    /// never mistaken for the one that was there before.
+    /// writes (from the disassembler's register-access list, SIMD&FP
+    /// registers included) are forgotten, so a value computed by an
+    /// instruction the analysis cannot read is never mistaken for the one
+    /// that was there before.
     case unmodelled(writtenRegisters: [ThunkRegister])
 }
 

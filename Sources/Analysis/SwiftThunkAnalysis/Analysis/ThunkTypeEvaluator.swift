@@ -314,6 +314,13 @@ public struct ThunkTypeEvaluator {
                 store(valuesByRegister[first], to: base, displacement: displacement)
                 store(valuesByRegister[second], to: base, displacement: displacement + 8)
             }
+        case .loadSIMDRegistersFromMemory, .storeSIMDRegistersToMemory:
+            // Not followed yet: the evaluator keeps no SIMD&FP words, so a
+            // load forgets nothing it holds and a store leaves the stack
+            // slots as they were — what these instructions did while they
+            // decoded as unmodelled. Step 4 of the outlined-accessor-thunks
+            // proposal tracks the words.
+            break
         case .call(let target):
             callSites.append(CallSite(instructionIndex: instructionIndex, target: target))
             call(environment.callee(at: target), staticTarget: target, at: instructionIndex, policy: policy)

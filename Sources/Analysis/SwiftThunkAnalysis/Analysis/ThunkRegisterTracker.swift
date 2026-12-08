@@ -71,6 +71,12 @@ public struct ThunkRegisterTracker: Sendable {
             forget(second)
         case .storePairToMemory(_, _, let base, _, let adjustsBase):
             if adjustsBase { forget(base) }
+        case .loadSIMDRegistersFromMemory(let destinations, _, _, _):
+            // The tracker follows addresses and immediates in general-purpose
+            // registers; what a SIMD&FP register holds is not one of them.
+            for destination in destinations { forget(destination) }
+        case .storeSIMDRegistersToMemory:
+            break
         case .storeToMemory, .indirectBranch:
             break
         case .call, .indirectCall:
