@@ -372,11 +372,11 @@ extension ThunkEvaluationEnvironment {
    - 行为：`boundOpaqueDescriptorBuildsTheSameNodeTheDemanglerReadsByName`；`localOpaqueDescriptorBuildsTheSameNodeAsItsSymbolicReference`；`typeArgumentsAreSplitByTheDescriptorsDepths`；`foreignCacheAddressIsNotNamed`
    - 验收：单元测试通过；Ultra 上对 `-Osize` 探针 → `OpaqueArmsView.Body` 不再是占位，`macOS 26.0 or later` 那支含 `glassEffect`，`before macOS 26.0` 那支含 `background`
    - 证据：（Ultra）只提交测试时 `--filter OpaqueTypeNodeBuilderTests` 退出码 1（4 条都只在「构造器给出 nil」处红）、`--filter AbstractMangledNameInstantiationTests` 退出码 1（helper 认成 `.unknown`，只读出一支）；实现后两者退出码 0，整个 `--filter SwiftThunkAnalysisTests --skip IntegrationTests` 退出码 0（126 条）。release CLI：`-Osize` 与 `-O` 探针 `accessor function at` 1 → 0、分支注释 1 → 2，`OpaqueArmsView.Body` 两支为 `macOS 26.0 or later: SwiftUI.ModifiedContent<SwiftUI.Text, SwiftUI.StaticIf<SwiftUI.GlassEnabledPredicate, SwiftUI.GlassEffectModifier, SwiftUI.EmptyModifier>>`（`glassEffect` 经按名展开到 SwiftUICore 的实现）与 `before macOS 26.0: SwiftUI.ModifiedContent<SwiftUI.Text, SwiftUI._BackgroundStyleModifier<SwiftUI.Material>>`；ControlCenter `accessor function at` 2 → 0、分支注释 4 → 6，`BentoBoxExpandedView.Body` 两支只差 `AllowsWindowActivationEventsModifier.Static` 与 `.Dynamic`。主会话重跑测试与三条 CLI 核对一致。
-8. **端到端测试** —— 第 20–22 行
+8. **端到端测试** —— 第 20–22 行 —— **已完成**
    - 依赖：步骤 2、5、7
    - 行为：`outlinedTaskModifierThunkReadsBothBranches`；`outlinedOpaqueBranchThunkReadsBothBranches`；`inlineCheckBuildReadsTheSameAsTheOutlinedBuild`；`controlCenterOutlinedThunksAllRead`（UUID 不符时跳过）；`probeInterfacePrintsTheBodyWithItsBranchComment`
    - 验收：Ultra 上 `QUEUED_BUILD_NO_SLOT=1 queued-build swift test --filter 'OutlinedAccessorThunkFixtureTests|ControlCenterOutlinedThunkTests' --skip IntegrationTests` → 通过，`ControlCenterOutlinedThunkTests` 没有被跳过
-   - 证据：
+   - 证据：（Ultra）`--filter 'OutlinedAccessorThunkFixtureTests|ControlCenterOutlinedThunkTests|OutlinedAccessorThunkInterfaceTests' --skip IntegrationTests` 退出码 0：`controlCenterOutlinedThunksAllRead(expected:) with 4 test cases passed`，日志里没有 skipped；`--filter SwiftThunkAnalysisTests` 退出码 0（130 条），`--filter SwiftInterfaceTests` 退出码 0（513 条）。这一步只加测试、没有产品代码，「改动前失败」用改动前（`next` bd1bf034）的 release CLI 对同样输入实测：两份现编探针的两个 `Body` 都是 `accessor function at N`、没有分支注释；ControlCenter 有 5 行占位、共 7 处（30116 在同一行的 `Pack{…}` 里出现 3 次）、分支注释 1 组。主会话重跑三个套件核对一致。
 
 C1. **检查点：ControlCenter 读全，框架样本不变** —— 依赖：步骤 2–8
    - 验收：
@@ -417,3 +417,4 @@ C1. **检查点：ControlCenter 读全，框架样本不变** —— 依赖：�
 | 2026-12-08 | 第 7 步偏离：节点的参数分层从命名声明的节点推，描述符层次只给每个有参数的层的参数个数 | 提案原写「用描述符的层次分层」。编译器（`ASTMangler::appendBoundGenericArgs`）给声明链上每个泛型上下文都写一个列表，没参数的写空列表，描述符层次只列出声明了参数的层，表达不了空层：协议扩展里的非泛型函数 `probeModifier()` 按描述符得 `[[Text]]`，编译器写的是 `[[Text], []]`；`ProbeBox<Content>.body` 是 `[[Text], []]`；非泛型 struct 的 `body` 是 `[[], []]`。release 构建里非泛型上下文中的 opaque 描述符父 context 直接是模块，描述符链也补不出。空层错位会让按位置读参数的下游把参数放到别的层。判断不了的情形（`Outer<A>.Inner` 对 `Outer.Inner<A>`、局部声明、包参数、非 key 参数）答 `nil` |
 | 2026-12-08 | 第 7 步顺带补入口名 `___swift_instantiateConcreteTypeFromMangledNameAbstractV2` | 探针 `background` 那一支经它实例化类型；入口名表原有 V2、无后缀、Abstract 三个，唯独漏了它。IRGen 用同一个生成函数产出 V2 与 AbstractV2（`lib/IRGen/MetadataRequest.cpp`），参数都是 `(cache, mangledNameRef)`。不改方案方向 |
 | 2026-12-08 | 第 7 步：测试探针拆成两个源文件 | 同一文件里对本模块 opaque 类型的引用会被直接换成底层类型，分开编译才保留 symbolic reference，对照节点才拿得到 |
+| 2026-12-08 | 第 8 步：端到端测试的断言口径 | `.task` 的 thunk 读出的类型参数是 thunk 自己的参数 `A`（SwiftUI 的 `task(priority:_:)` 连同描述符与 thunk 一起编进客户端），`Text` 只在整个 `Body` 那一层断言；42092 与 30116 只断言名字片段，SwiftUI 内部类型随系统版本变的部分不写死；`-Osize` 与 `-O` 两份构建真的不同，靠前提断言 thunk 是否直接 `bl` 到检查函数；ControlCenter 按 arm64e slice 的 `LC_UUID` 门控 |
