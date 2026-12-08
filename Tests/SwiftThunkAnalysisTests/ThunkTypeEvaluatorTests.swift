@@ -582,6 +582,264 @@ struct ThunkTypeEvaluatorTests {
         #expect(result == nil)
     }
 
+    // MARK: - SIMD&FP words
+
+    private func simd(_ number: Int) -> ThunkRegister { .simd(number) }
+
+    /// `ldr q0, [x0]; str q0, [sp]` — two argument words carried through a
+    /// 128-bit register into a stack buffer, then read back as the
+    /// accessor's arguments (ControlCenter, macOS 27.2: thunk `0x10000a46c`).
+    /// A pair moves four words; a `d`-wide load replaces word 0 and forgets
+    /// word 1.
+    @Test func qRegisterRoundTripsTwoArgumentWordsThroughTheStack() {
+        let result = evaluated(sequence([
+            .addImmediate(destination: .stackPointer, source: .stackPointer, addend: -0x40),
+            .loadSIMDRegistersFromMemory(destinations: [simd(0)], base: register(0), displacement: 0, wordsPerRegister: 2),
+            .storeSIMDRegistersToMemory(sources: [simd(0)], base: .stackPointer, displacement: 0x10, wordsPerRegister: 2),
+            .loadPairFromMemory(first: register(1), second: register(2), base: .stackPointer, displacement: 0x10, adjustsBase: false),
+            .moveImmediate(destination: register(0), value: 0),
+            .call(target: Self.modifiedContentAccessor),
+            .addImmediate(destination: .stackPointer, source: .stackPointer, addend: 0x40),
+            .returnFromFunction,
+        ]))
+        #expect(result == .bound(accessorAddress: Self.modifiedContentAccessor, typeArguments: [.argument(index: 0), .argument(index: 1)]))
+
+        var evaluator = ThunkTypeEvaluator(environment: environment, instructions: sequence([
+            .addImmediate(destination: .stackPointer, source: .stackPointer, addend: -0x40),
+            .loadSIMDRegistersFromMemory(destinations: [simd(1), simd(2)], base: register(0), displacement: 0, wordsPerRegister: 2),
+            .storeSIMDRegistersToMemory(sources: [simd(1), simd(2)], base: .stackPointer, displacement: 0, wordsPerRegister: 2),
+            .loadSIMDRegistersFromMemory(destinations: [simd(2)], base: register(0), displacement: 0x20, wordsPerRegister: 1),
+            .storeSIMDRegistersToMemory(sources: [simd(2)], base: .stackPointer, displacement: 0x20, wordsPerRegister: 2),
+            .loadPairFromMemory(first: register(19), second: register(20), base: .stackPointer, displacement: 0x8, adjustsBase: false),
+            .loadFromMemory(destination: register(21), base: .stackPointer, displacement: 0x18),
+            .loadPairFromMemory(first: register(22), second: register(23), base: .stackPointer, displacement: 0x20, adjustsBase: false),
+            .returnFromFunction,
+        ]))
+        _ = evaluator.run(policy: .assumeConditionFalse)
+        #expect(evaluator.value(of: register(19)) == .type(.argument(index: 1)))
+        #expect(evaluator.value(of: register(20)) == .type(.argument(index: 2)))
+        #expect(evaluator.value(of: register(21)) == .type(.argument(index: 3)))
+        #expect(evaluator.value(of: register(22)) == .type(.argument(index: 4)), "a d-wide load sets word 0")
+        #expect(evaluator.value(of: register(23)) == nil, "a d-wide load forgets word 1")
+    }
+
+    /// AAPCS64: across a call only the low 64 bits of `v8`–`v15` survive;
+    /// every other SIMD&FP word is the callee's to clobber.
+    @Test func callForgetsSIMDWordsExceptTheLowHalvesOfV8ThroughV15() {
+        var evaluator = ThunkTypeEvaluator(environment: environment, instructions: sequence([
+            .addImmediate(destination: .stackPointer, source: .stackPointer, addend: -0x60),
+            .loadSIMDRegistersFromMemory(destinations: [simd(8), simd(0)], base: register(0), displacement: 0, wordsPerRegister: 2),
+            .loadSIMDRegistersFromMemory(destinations: [simd(15), simd(16)], base: register(0), displacement: 0x20, wordsPerRegister: 2),
+            .moveImmediate(destination: register(0), value: 0),
+            .call(target: Self.witnessTableLookup),
+            .storeSIMDRegistersToMemory(sources: [simd(8), simd(0)], base: .stackPointer, displacement: 0, wordsPerRegister: 2),
+            .storeSIMDRegistersToMemory(sources: [simd(15), simd(16)], base: .stackPointer, displacement: 0x20, wordsPerRegister: 2),
+            .loadPairFromMemory(first: register(19), second: register(20), base: .stackPointer, displacement: 0, adjustsBase: false),
+            .loadPairFromMemory(first: register(21), second: register(22), base: .stackPointer, displacement: 0x10, adjustsBase: false),
+            .loadPairFromMemory(first: register(23), second: register(24), base: .stackPointer, displacement: 0x20, adjustsBase: false),
+            .loadPairFromMemory(first: register(25), second: register(26), base: .stackPointer, displacement: 0x30, adjustsBase: false),
+            .returnFromFunction,
+        ]))
+        _ = evaluator.run(policy: .assumeConditionFalse)
+        #expect(evaluator.value(of: register(19)) == .type(.argument(index: 0)), "v8's low half is callee-saved")
+        #expect(evaluator.value(of: register(20)) == nil, "v8's high half is not")
+        #expect(evaluator.value(of: register(21)) == nil, "v0 is caller-saved")
+        #expect(evaluator.value(of: register(22)) == nil, "v0 is caller-saved")
+        #expect(evaluator.value(of: register(23)) == .type(.argument(index: 4)), "v15's low half is callee-saved")
+        #expect(evaluator.value(of: register(24)) == nil, "v15's high half is not")
+        #expect(evaluator.value(of: register(25)) == nil, "v16 is caller-saved")
+        #expect(evaluator.value(of: register(26)) == nil, "v16 is caller-saved")
+    }
+
+    // MARK: - Frameless callees: the machine outliner's helpers
+
+    private static let argumentSettingHelper: UInt64 = 0xC000
+    private static let argumentSettingTailHelper: UInt64 = 0xC100
+    private static let stackStoringHelper: UInt64 = 0xC200
+    private static let framedHelper: UInt64 = 0xC300
+    private static let availabilityCheckHelper: UInt64 = 0xC400
+    private static let platformVersionCheck: UInt64 = 0xC500
+    private static let descriptorSlotPage: UInt64 = 0x7700_0000
+    private static let descriptorSlot: UInt64 = 0x7700_09B0
+    private static let opaqueDescriptor: UInt64 = 0x7800_0040
+
+    /// The outlined helpers ControlCenter (macOS 27.2) carries, transcribed.
+    private var outlinedHelperEnvironment: TabledEnvironment {
+        var environment = environment
+        // `0x1005c40d4`: sets the accessor's arguments for its caller.
+        environment.functionsByAddress[Self.argumentSettingHelper] = sequence([
+            .moveImmediate(destination: register(0), value: 0xFF),
+            .moveRegister(destination: register(1), source: register(20)),
+            .moveRegister(destination: register(2), source: register(21)),
+            .returnFromFunction,
+        ], startingAt: Self.argumentSettingHelper)
+        // Two frameless helpers chained by a tail call: what the outer one
+        // leaves is what the inner one did.
+        environment.functionsByAddress[Self.argumentSettingTailHelper] = sequence([
+            .moveImmediate(destination: register(0), value: 0xFF),
+            .moveRegister(destination: register(1), source: register(20)),
+            .branch(target: Self.argumentSettingTailHelper + 0x80),
+        ], startingAt: Self.argumentSettingTailHelper)
+        environment.functionsByAddress[Self.argumentSettingTailHelper + 0x80] = sequence([
+            .moveRegister(destination: register(2), source: register(21)),
+            .returnFromFunction,
+        ], startingAt: Self.argumentSettingTailHelper + 0x80)
+        // `0x10000d694`: writes the caller's argument buffer and puts the
+        // descriptor in `x16`.
+        environment.functionsByAddress[Self.stackStoringHelper] = sequence([
+            .loadSIMDRegistersFromMemory(destinations: [simd(0)], base: .stackPointer, displacement: 0, wordsPerRegister: 2),
+            .storeSIMDRegistersToMemory(sources: [simd(0)], base: .stackPointer, displacement: 0x10, wordsPerRegister: 1),
+            .storeToMemory(source: register(19), base: .stackPointer, displacement: 0x18),
+            .materializePageAddress(destination: register(16), pageBaseAddress: Self.descriptorSlotPage),
+            .loadFromMemory(destination: register(16), base: register(16), displacement: Int64(Self.descriptorSlot - Self.descriptorSlotPage)),
+            .moveImmediate(destination: register(17), value: 0xBDD1),
+            .signOrAuthenticatePointer(register: register(16)),
+            .returnFromFunction,
+        ], startingAt: Self.stackStoringHelper)
+        environment.pointers[Self.descriptorSlot] = Self.opaqueDescriptor
+        // The argument-setting helper with a frame of its own: an ordinary
+        // function, which AAPCS64 lets clobber `x0`–`x17`.
+        environment.functionsByAddress[Self.framedHelper] = sequence([
+            .storePairToMemory(first: register(29), second: register(30), base: .stackPointer, displacement: -0x10, adjustsBase: true),
+            .addImmediate(destination: register(29), source: .stackPointer, addend: 0),
+            .moveImmediate(destination: register(0), value: 0xFF),
+            .moveRegister(destination: register(1), source: register(20)),
+            .moveRegister(destination: register(2), source: register(21)),
+            .loadPairFromMemory(first: register(29), second: register(30), base: .stackPointer, displacement: 0x10, adjustsBase: true),
+            .returnFromFunction,
+        ], startingAt: Self.framedHelper)
+        // `0x10000d750`: the version check's four arguments, the arm64e
+        // return-address check, then a tail call to the check itself.
+        let checkHelperTail = Self.availabilityCheckHelper + 7 * 4
+        environment.functionsByAddress[Self.availabilityCheckHelper] = sequence([
+            .moveImmediate(destination: register(0), value: 1),
+            .moveImmediate(destination: register(1), value: 0x1A),
+            .moveImmediate(destination: register(2), value: 0),
+            .moveImmediate(destination: register(3), value: 0),
+            .unmodelled(writtenRegisters: [register(16)]), // eor x16, x30, x30, lsl #1
+            .conditionalBranchNotModelled(target: checkHelperTail), // tbz x16, #62
+            .trap,
+            .branch(target: Self.platformVersionCheck),
+        ], startingAt: Self.availabilityCheckHelper)
+        // Decodable on purpose: if it were followed, its `x0 = 1` would
+        // decide the split.
+        environment.functionsByAddress[Self.platformVersionCheck] = sequence([
+            .moveImmediate(destination: register(0), value: 1),
+            .returnFromFunction,
+        ], startingAt: Self.platformVersionCheck)
+        return environment
+    }
+
+    /// A helper that never touches the stack pointer runs in its caller's
+    /// frame — the outliner moved the caller's own instructions into it — so
+    /// the registers it sets are the caller's afterwards, including through
+    /// a tail call into a second such helper.
+    @Test func framelessHelperKeepsTheRegistersItSets() {
+        for helper in [Self.argumentSettingHelper, Self.argumentSettingTailHelper] {
+            var evaluator = ThunkTypeEvaluator(environment: outlinedHelperEnvironment, instructions: sequence([
+                .loadPairFromMemory(first: register(20), second: register(21), base: register(0), displacement: 0, adjustsBase: false),
+                .call(target: helper),
+                .call(target: Self.modifiedContentAccessor),
+                .returnFromFunction,
+            ]))
+            let outcome = evaluator.run(policy: .assumeConditionFalse)
+            #expect(
+                outcome.result == .bound(accessorAddress: Self.modifiedContentAccessor, typeArguments: [.argument(index: 0), .argument(index: 1)]),
+                "helper at \(helper)"
+            )
+        }
+    }
+
+    /// The helper fills the caller's argument buffer — one word from the
+    /// `q` register the caller stored, one from a callee-saved register —
+    /// and leaves the descriptor in `x16`; all of it is the caller's.
+    @Test func framelessHelperKeepsItsStoresIntoTheCallersFrame() {
+        var evaluator = ThunkTypeEvaluator(environment: outlinedHelperEnvironment, instructions: sequence([
+            .addImmediate(destination: .stackPointer, source: .stackPointer, addend: -0x40),
+            .loadFromMemory(destination: register(19), base: register(0), displacement: 0x8),
+            .loadSIMDRegistersFromMemory(destinations: [simd(0)], base: register(0), displacement: 0, wordsPerRegister: 2),
+            .storeSIMDRegistersToMemory(sources: [simd(0)], base: .stackPointer, displacement: 0, wordsPerRegister: 2),
+            .call(target: Self.stackStoringHelper),
+            .moveRegister(destination: register(22), source: register(16)),
+            .loadPairFromMemory(first: register(1), second: register(2), base: .stackPointer, displacement: 0x10, adjustsBase: false),
+            .moveImmediate(destination: register(0), value: 0),
+            .call(target: Self.modifiedContentAccessor),
+            .addImmediate(destination: .stackPointer, source: .stackPointer, addend: 0x40),
+            .returnFromFunction,
+        ]))
+        let outcome = evaluator.run(policy: .assumeConditionFalse)
+        #expect(outcome.result == .bound(accessorAddress: Self.modifiedContentAccessor, typeArguments: [.argument(index: 0), .argument(index: 1)]))
+        #expect(evaluator.value(of: register(22)) == .address(Self.opaqueDescriptor))
+    }
+
+    /// A helper that opens a frame is an ordinary callee: whatever it set in
+    /// `x0`–`x17` is gone afterwards, and the caller's callee-saved
+    /// registers are its own again.
+    @Test func helperThatOpensAFrameStillClobbersCallerSavedRegisters() {
+        var evaluator = ThunkTypeEvaluator(environment: outlinedHelperEnvironment, instructions: sequence([
+            .loadPairFromMemory(first: register(20), second: register(21), base: register(0), displacement: 0, adjustsBase: false),
+            .call(target: Self.framedHelper),
+            .call(target: Self.modifiedContentAccessor),
+            .returnFromFunction,
+        ]))
+        let outcome = evaluator.run(policy: .assumeConditionFalse)
+        #expect(outcome.result == nil)
+        #expect(evaluator.value(of: register(20)) == .type(.argument(index: 0)))
+        #expect(evaluator.value(of: register(21)) == .type(.argument(index: 1)))
+    }
+
+    /// The outlined version check (`mov w0..w3, #imm; b <check>`) taken in
+    /// whole: the check is left opaque, so after the helper `w0` is the
+    /// check's unknown result — not the platform number the helper set —
+    /// and the `cbz` after it is the policy's to decide.
+    @Test func framelessHelperTailCallingAnOpaqueTargetLeavesX0Unknown() {
+        let notSatisfiedStart: UInt64 = 0x1000 + 7 * 4
+        let instructions = sequence([
+            .loadPairFromMemory(first: register(20), second: register(21), base: register(0), displacement: 0, adjustsBase: false),
+            .call(target: Self.availabilityCheckHelper),
+            .branchIfZero(register: register(0), target: notSatisfiedStart),
+            .moveRegister(destination: register(1), source: register(20)),
+            .moveImmediate(destination: register(0), value: 0),
+            .call(target: Self.stateAccessor),
+            .returnFromFunction,
+            // not satisfied
+            .moveRegister(destination: register(1), source: register(21)),
+            .moveImmediate(destination: register(0), value: 0),
+            .call(target: Self.stateAccessor),
+            .returnFromFunction,
+        ])
+        var fallingThrough = ThunkTypeEvaluator(environment: outlinedHelperEnvironment, instructions: instructions, callTargetsLeftOpaque: [Self.platformVersionCheck])
+        let fallThroughOutcome = fallingThrough.run(policy: .assumeConditionFalse)
+        #expect(fallThroughOutcome.decidedInstructionIndex == 2)
+        #expect(fallThroughOutcome.result == .bound(accessorAddress: Self.stateAccessor, typeArguments: [.argument(index: 0)]))
+
+        var branching = ThunkTypeEvaluator(environment: outlinedHelperEnvironment, instructions: instructions, callTargetsLeftOpaque: [Self.platformVersionCheck])
+        let branchOutcome = branching.run(policy: .assumeConditionTrue)
+        #expect(branchOutcome.decidedInstructionIndex == 2)
+        #expect(branchOutcome.result == .bound(accessorAddress: Self.stateAccessor, typeArguments: [.argument(index: 1)]))
+    }
+
+    /// A tail call to a function nothing can name or follow clobbers
+    /// `x0`–`x17` like any call: the state the function leaves with must
+    /// not claim its outgoing arguments survived.
+    @Test func tailCallToAnUnknownTargetForgetsCallerSavedRegisters() {
+        var direct = ThunkTypeEvaluator(environment: environment, instructions: sequence([
+            .loadPairFromMemory(first: register(1), second: register(20), base: register(0), displacement: 0, adjustsBase: false),
+            .branch(target: 0xDEAD_0000),
+        ]))
+        #expect(direct.run(policy: .assumeConditionFalse).result == nil)
+        #expect(direct.value(of: register(1)) == nil)
+        #expect(direct.value(of: register(20)) == .type(.argument(index: 1)))
+
+        var throughRegister = ThunkTypeEvaluator(environment: environment, instructions: sequence([
+            .loadPairFromMemory(first: register(1), second: register(20), base: register(0), displacement: 0, adjustsBase: false),
+            .indirectBranch(register: register(16)),
+        ]))
+        #expect(throughRegister.run(policy: .assumeConditionFalse).result == nil)
+        #expect(throughRegister.value(of: register(1)) == nil)
+        #expect(throughRegister.value(of: register(20)) == .type(.argument(index: 1)))
+    }
+
     // MARK: - The field-record shape: cached or constructed
 
     /// `Drag.LazyItem<A>.state`'s thunk: a cache probe whose warm path returns
