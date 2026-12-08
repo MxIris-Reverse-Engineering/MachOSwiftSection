@@ -26,7 +26,11 @@ import SwiftSectionFixtureSupport
 /// The fixture is compiled on the fly and links SwiftUI alone.
 @Suite(.serialized)
 struct OpaqueTypeNodeBuilderTests {
-    private static let fixtureSource = """
+    /// The declarations whose opaque results the views refer to, in a file
+    /// of their own: compiled file by file, the compiler substitutes an
+    /// opaque result's underlying type into a reference only inside the
+    /// file declaring it, so the views' references stay references.
+    private static let declarationSource = """
     import SwiftUI
 
     extension View {
@@ -46,6 +50,10 @@ struct OpaqueTypeNodeBuilderTests {
             content.padding()
         }
     }
+    """
+
+    private static let viewSource = """
+    import SwiftUI
 
     public struct LocalModifierView: View {
         public init() {}
@@ -82,13 +90,11 @@ struct OpaqueTypeNodeBuilderTests {
             try FixtureCompiler.shared.dynamicLibrary(
                 named: "OpaqueNodeProbe",
                 language: .swift,
-                source: fixtureSource,
-                // Library evolution, as SwiftUI is built: a public
-                // declaration's opaque result is then opaque to the rest of
-                // its own module too, so the bodies' descriptors record a
-                // reference to it rather than its underlying type, which a
-                // plain `-O` build substitutes in.
-                arguments: ["-O", "-enable-library-evolution", "-target", "arm64-apple-macosx15.0"]
+                sourceFiles: [
+                    FixtureSourceFile(name: "Declarations.swift", contents: declarationSource),
+                    FixtureSourceFile(name: "Views.swift", contents: viewSource),
+                ],
+                arguments: ["-O", "-target", "arm64-apple-macosx15.0"]
             )
         }
     }()
