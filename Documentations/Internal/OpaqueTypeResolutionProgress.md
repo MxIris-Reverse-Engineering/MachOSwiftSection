@@ -47,7 +47,7 @@
 | 5 | [0031](../Evolutions/0031-merged-accessor-inline-evaluation.md) | 求值器跟进本镜像内没名字的被调函数；`blr`；bind 槽当函数引用 | SwiftUICore 两边 2 → 0 | 已合并 `next`（2026-09-14） |
 | 6 | [0032](../Evolutions/0032-cache-stub-islands-and-unmodelled-instructions.md) | 设备 cache 的跳板不管在哪都认；不认识的条件跳转放弃（`brk` 落点例外）、不认识的指令作废寄存器、PAC 保值 | iOS 设备 cache 7 / 2 → 0 | 已合并 `next`（2026-09-14） |
 | 7 | [0033](../Evolutions/0033-by-name-opaque-reference-expansion.md) | 跨镜像 bind 的描述符重新 mangle、定位镜像、在那个镜像里展开；顺带消掉 interface 把 conformer 印成 witness 的错误 | iOS 26.5 SwiftUI dump 215 → 6，interface 189 条 witness 改对 | 已合并 `next`（2026-09-14） |
-| 8 | [outlined-accessor-thunks](../Evolutions/draft-outlined-accessor-thunks.md) | 认出 outlined helper 里的版本检查；跟进没动过栈指针的被调函数时整份采纳它的效果；建模 `swift_getOpaqueTypeMetadata2` 选出的 opaque 类型分支与 SIMD 寄存器的 `q` / `d` 读写；依赖查找跟随 re-export（MachOKitExtensions 新增 `DependencyTraversal.directAndReexported`） | ControlCenter 占位 5 行 / 7 处 → 0、分支注释 1 → 6 组；iOS 26.5 WidgetKit 未展开的按名引用 14 行 → 0；其余 82 对 A/B 输出逐字节不变 | 功能分支，待 MachOKitExtensions 3.7.0 发版后合入 |
+| 8 | [outlined-accessor-thunks](../Evolutions/0119-outlined-accessor-thunks.md) | 认出 outlined helper 里的版本检查；跟进没动过栈指针的被调函数时整份采纳它的效果；建模 `swift_getOpaqueTypeMetadata2` 选出的 opaque 类型分支与 SIMD 寄存器的 `q` / `d` 读写；依赖查找跟随 re-export（MachOKitExtensions 新增 `DependencyTraversal.directAndReexported`） | ControlCenter 占位 5 行 / 7 处 → 0、分支注释 1 → 6 组；iOS 26.5 WidgetKit 未展开的按名引用 14 行 → 0；其余 82 对 A/B 输出逐字节不变 | 已合并 `next`（MachOKitExtensions 3.7.0） |
 
 第 4–7 批于 2026-09-14 按顺序合进 `next`（合并提交 `90541b34` / `3936e64a` / `c385f942` / `66ef730a`），提案编号 0030–0033，分支已删。
 
@@ -82,4 +82,4 @@
 - 原理讲解：[AccessorThunkResolutionExplained.md](AccessorThunkResolutionExplained.md)
 - 演进账本里的各节：[ProjectEvolutionLog.md](ProjectEvolutionLog.md)
 - 任务报告：[09-11 首批](TaskReports/2026-09-11-offline-accessor-thunk-resolution.md)、[09-11 收尾](TaskReports/2026-09-11-accessor-thunk-resolution-follow-up.md)、[09-12 求值器](TaskReports/2026-09-12-thunk-type-construction-evaluation.md)、[09-13 独立文件](TaskReports/2026-09-13-standalone-file-thunk-resolution.md)、[09-13 合并 accessor](TaskReports/2026-09-13-merged-accessor-inline-evaluation.md)、[09-13 stub island](TaskReports/2026-09-13-cache-stub-islands.md)、[09-13 按名引用](TaskReports/2026-09-13-by-name-opaque-reference-expansion.md)
-- 第 8 批的每一步实测：提案 [outlined-accessor-thunks](../Evolutions/draft-outlined-accessor-thunks.md) 的落地步骤
+- 第 8 批的每一步实测：提案 [outlined-accessor-thunks](../Evolutions/0119-outlined-accessor-thunks.md) 的落地步骤

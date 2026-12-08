@@ -3811,9 +3811,9 @@
 - **验证**（JHs-Mac-Studio-Ultra，macOS 27.2）：MachOObjCSection 发版前对导出的 `next` 按远端依赖跑它 CI 那组测试，Xcode 26.6 与 27.2 各 403 条全过；它 `main` 上的 CI 两次排不到运行器，第三次通过后才打 tag。本库在 `next`（含第 164 节）加上新下限的导出副本上，按远端发布版依赖（MachOObjCSection 0.10.103、MachOKitExtensions 3.6.0）、Xcode 27.2 跑 `swift test --skip IntegrationTests`：21 个测试包 2,675 条全过，原始退出码 0。
 - **对应版本**：未发版。发版说明要写：`objc evolution --interface` 把 struct / union ivar 的变化标在各字段上，并且读损坏的二进制不再中止。
 
-## 2026-12-08 读出被 machine outliner 拆开的 accessor thunk
+## 167. 读出被 machine outliner 拆开的 accessor thunk
 
-- **时间段**：2026-12-08，本库 `feature/outlined-accessor-thunks` 与 MachOKitExtensions `feature/reexported-dependency-traversal`。在 JHs-Mac-Studio 上写，编译与测试都在 JHs-Mac-Studio-Ultra 上。提案 [outlined-accessor-thunks](../Evolutions/draft-outlined-accessor-thunks.md)，In Progress（编号落地时取）。
+- **时间段**：2026-12-08，本库 `feature/outlined-accessor-thunks` 与 MachOKitExtensions `feature/reexported-dependency-traversal`。在 JHs-Mac-Studio 上写，编译与测试都在 JHs-Mac-Studio-Ultra 上。提案 [outlined-accessor-thunks](../Evolutions/0119-outlined-accessor-thunks.md)，In Progress（编号落地时取）。
 - **动机**：macOS 27.2 的 ControlCenter 是第一个 app 样本，它的 interface 有 5 行 `accessor function at N`，来自 4 个 kind-9 accessor thunk。它按体积优化编出，编译器的 machine outliner 把版本检查的四个参数、给 accessor 传的实参、甚至 opaque 描述符的地址都挪进了没有栈帧的 [outlined helper](../Glossary.md#outlined-helper)；其中一个 thunk 的两支是经 `swift_getOpaqueTypeMetadata2` 取的 SwiftUI opaque 类型，实参还用 128 位的 `q` 寄存器搬运。现编的 `-Osize` 小探针又暴露出第四个阻塞点：只链接 SwiftUI 的 macOS 二进制找不到 SwiftUICore 导出的符号，连不经 outliner 的 `-O` 构建也读不出。进度看板写的「kind-9 剩 0 处」只覆盖了 Apple 框架。
 - **关键决策**：
   - 版本检查经 helper 认：thunk 里的 `bl H` 前面没有四个立即数时，解码 `H`；`H` 不写栈指针、以 `b X` 离开、那条 `b` 之前（跳过 arm64e 的返回地址校验）是四条写 `w0`–`w3` 的立即数，就认定是版本检查。不跟的是 `X`，`H` 照常跟进，它在立即数之前取的实参保留下来。只解码环境认不出名字的目标。

@@ -1,12 +1,12 @@
-# Draft - 读出被 machine outliner 拆开的 accessor thunk：outlined helper、opaque 类型分支与 re-export 依赖
+# 0119 - 读出被 machine outliner 拆开的 accessor thunk：outlined helper、opaque 类型分支与 re-export 依赖
 
-- **状态**: In Progress
+- **状态**: Implemented
 - **作者**: JH
 - **创建日期**: 2026-12-08
 - **最后更新**: 2026-12-08
 - **所属愿景**: 无
 - **关联提案**: [0028](0028-offline-opaque-accessor-thunk-resolution.md)（版本检查的形状识别）、[0029](0029-thunk-type-construction-evaluation.md)（符号求值器）、[0030](0030-standalone-file-thunk-resolution.md)（独立文件经 bind 名找依赖镜像）、[0031](0031-merged-accessor-inline-evaluation.md)（跟进没名字的被调函数）、[0033](0033-by-name-opaque-reference-expansion.md)（按名 opaque 引用的展开）
-- **实现分支 / PR**: 待定 —— 本库 `feature/outlined-accessor-thunks`；MachOKitExtensions `feature/reexported-dependency-traversal`（从 `origin/main` 切）
+- **实现分支 / PR**: 本库 `feature/outlined-accessor-thunks`，合进 `next`；MachOKitExtensions `feature/reexported-dependency-traversal`，合进 `main` 并发 3.7.0
 - **配套文档**: [AccessorThunkResolutionExplained.md](../Internal/AccessorThunkResolutionExplained.md)「按体积优化编出的 thunk」与「只链接 SwiftUI 的根：跟随 re-export」两节、[OpaqueTypeResolutionProgress.md](../Internal/OpaqueTypeResolutionProgress.md) 第 8 批，以及 MachOKitExtensions 的 `Documentations/Internal/DependencyResolution.md`「三种遍历各给谁用」
 - **网页版**: 同目录同名的 `.html`
 
@@ -397,11 +397,11 @@ C1. **检查点：ControlCenter 读全，框架样本不变** —— 依赖：�
     - 行为：文档描述与代码一致；`Glossary.md` 有 outlined helper 条目
     - 验收：`AccessorThunkResolutionExplained.md` 的「已知降级」与本提案非目标一致；`OpaqueTypeResolutionProgress.md` 的「一句话现状」改写；`Documentations/README.md` 索引已登记本提案
     - 证据：导读 `AccessorThunkResolutionExplained.md` 新增「按体积优化编出的 thunk」一节（样本四 ControlCenter 的逐行翻译、helper 里的版本检查、frameless callee、SIMD、opaque 类型分支的两处实测结论、AbstractV2）与「只链接 SwiftUI 的根：跟随 re-export」，「已知降级」与非目标一致；`OpaqueTypeResolutionProgress.md` 改写一句话现状，加第 8 批与 ControlCenter、outlined 探针、WidgetKit 三行样本；`Modules/SwiftThunkAnalysis.md` 能力表与解码契约补齐；`ProjectEvolutionLog.md` 加 `## 2026-12-08 读出被 machine outliner 拆开的 accessor thunk`（节号落地时取）；`Glossary.md` 登记 outlined helper；`Documentations/README.md` 两条索引描述更新。文档里出现的类型名、函数名、测试套件名都在代码里 grep 核对过。MachOKitExtensions 的 `DependencyResolution.md` 在第 1 步已更新。
-10. **发版与抬下限** —— 第 5 行
+10. **发版与抬下限** —— 第 5 行 —— **已完成**
     - 依赖：步骤 9
     - 行为：本库按远端 pin 能编过并通过全量
     - 验收：MachOKitExtensions 按它的发版流程合进 `main` 并打 3.7.0 tag；本库 `Package.swift` 下限改为 `from: "3.7.0"`，在全新 scratch、不带 `USING_LOCAL_DEPENDENCIES`、不用 edit 的情况下 `swift build` 与步骤 8 的测试通过，`workspace-state.json` 里 MachOKitExtensions 是 `remoteSourceControl` 3.7.0
-    - 证据：
+    - 证据：（MachOKitExtensions）发版前把功能分支 `git archive` 到沙盒、按远端依赖跑全量：只有已知的环境红 `ImagePointerSlotsTests.cacheSlotsMatchTheProcessForEveryDataPointerOfJavaScriptCore`（Ultra 上 3.3.0 起就红）；合进 `main`（合并提交，树与测过的功能分支相同）并打注释 tag `3.7.0`。（本库）`Package.swift` 下限改为 `from: "3.7.0"`，`git archive` 到沙盒、全新 scratch、不带本地兄弟依赖跑 `swift test --skip IntegrationTests` 退出码 0：21 个测试运行共 2726 条，0 失败；`workspace-state.json` 里 MachOKitExtensions 是 `remoteSourceControl` 3.7.0。
 
 **收尾时必须判断两件事**（判断结果写进决策日志）：要不要配套专题文章（预期只更新已有的两篇导读与进度文档）；有没有新术语（预期登记 outlined helper）。
 
@@ -432,3 +432,5 @@ C1. **检查点：ControlCenter 读全，框架样本不变** —— 依赖：�
 | 2026-12-08 | 自审第 3 轮：只有建议级发现 | 术语表与模块文档补上「正常离开」这个采纳前提、提案详细设计跟上 `.boundSymbol` 的收窄（R3-1、R3-2，只改文档）；环境与节点构造器判断描述符符号的取子节点写法不一致、换方向规则可能取到 `x0` 恰为地址的另一支（R3-3、R3-4）只会退回占位或缺样本，登记为 A110、A111。按多轮审查的规则第 3 轮后结束 |
 | 2026-12-08 | 实现完成，待用户看过后收尾 | 第 1–9 步与 C1 完成，自审三轮结束（已解决 9 条：修 4 条代码问题、2 条只改文档，3 条拒绝被复核认可；不修登记 A107–A111）。第 10 步（MachOKitExtensions 发 3.7.0、本库抬下限）属于发版动作，等用户批准。功能分支暂不合进本地集成检出：集成检出带本地兄弟依赖，兄弟链接指向被钉住的 MachOKitExtensions 主检出，它没有 `directAndReexported`，合进去本地就编不过；远端 3.6.0 也没有 |
 | 2026-12-08 | 收尾判断：配套文档与术语 | 不另写使用指南或实现说明：调用方契约没变（CLI 无新 flag），维护要点已写进 `AccessorThunkResolutionExplained.md` 与 `OpaqueTypeResolutionProgress.md`；新术语 outlined helper 已登记进 `Glossary.md`。`CLAUDE.md` 不用改：这批事实属于细节，按项目规则放在 `Documentations/` |
+| 2026-12-08 | 第 10 步：用户批准发版 | MachOKitExtensions 发版前按远端依赖跑全量，只有已知的环境红 `ImagePointerSlotsTests`（JavaScriptCore 的指针槽，Ultra 上 3.3.0 起就红）；合进 `main` 并打 3.7.0。本库下限抬到 `from: "3.7.0"`，按远端依赖重编重测 |
+| 2026-12-08 | Implemented，取号 0119 | 合进 `next`；演进账本对应一节取号 167（本地 `next` 上 166 已被另一批未推送的工作占用） |

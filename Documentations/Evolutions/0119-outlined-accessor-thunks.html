@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Draft - 读出被 machine outliner 拆开的 accessor thunk</title>
+<title>0119 - 读出被 machine outliner 拆开的 accessor thunk</title>
 <style>
 /* Evolution proposal page, shared style (style A, "Apple documentation").
    Copy this whole <style> block verbatim. Page-specific rules, if any, go only
@@ -160,13 +160,13 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <div class="page">
 
 <header class="doc-header">
-  <p class="eyebrow"><span class="crumb">MachOSwiftSection</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
-  <h1><span class="proposal-number">Draft</span> 读出被 machine outliner 拆开的 accessor thunk：outlined helper、opaque 类型分支与 re-export 依赖</h1>
+  <p class="eyebrow"><span class="crumb">MachOSwiftSection</span><span class="crumb">Evolutions</span><span class="crumb">0119</span></p>
+  <h1><span class="proposal-number">0119</span> 读出被 machine outliner 拆开的 accessor thunk：outlined helper、opaque 类型分支与 re-export 依赖</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
+    <div><dt>状态</dt><dd><span class="status status-implemented">Implemented</span></dd></div>
     <div><dt>最后更新</dt><dd>2026-12-08</dd></div>
     <div><dt>项目类型</dt><dd>库（源码分发）</dd></div>
-    <div><dt>原文</dt><dd><code>draft-outlined-accessor-thunks.md</code></dd></div>
+    <div><dt>原文</dt><dd><code>0119-outlined-accessor-thunks.md</code></dd></div>
   </dl>
 </header>
 
@@ -196,11 +196,8 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 
 <section id="decide">
   <h2>要你定</h2>
-  <div class="callout">
-    <p class="callout-title">实现完成（第 1–9 步与检查点 C1，自审三轮），只剩发版</p>
-    <ol>
-      <li>批准第 10 步：MachOKitExtensions 把 <code>feature/reexported-dependency-traversal</code> 合进 <code>main</code> 并打 3.7.0，本库把下限抬到 <code>from: "3.7.0"</code>，按远端依赖重编重测。之后功能分支才能合进本地集成检出——现在合进去，本地兄弟依赖与远端 3.6.0 都没有新遍历，编不过。</li>
-    </ol>
+  <div class="callout callout-note">
+    <p class="callout-title">无：已落地（合进 <code>next</code>，MachOKitExtensions 3.7.0）</p>
   </div>
 </section>
 
@@ -475,7 +472,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
       <tr><td class="numeric">8</td><td>端到端测试</td><td>已完成</td><td>ControlCenter 门控测试 4 个用例真的跑了</td></tr>
       <tr><td>C1</td><td>检查点：ControlCenter 读全，框架样本不变</td><td>已完成（自审后复跑）</td><td>ControlCenter 7 处 → 0、注释 1 → 6；A/B 82 对相同，iOS 26.5 WidgetKit 14 处未展开引用变具体类型；全量 2726 条 0 失败</td></tr>
       <tr><td class="numeric">9</td><td>文档</td><td>已完成</td><td>导读、进度、模块文档、账本、术语表、已裁决清单 A106–A111</td></tr>
-      <tr><td class="numeric">10</td><td>发版与抬下限</td><td>待批准</td><td>见「要你定」</td></tr>
+      <tr><td class="numeric">10</td><td>发版与抬下限</td><td>已完成</td><td>MachOKitExtensions 3.7.0；本库下限 3.7.0，按远端依赖全量通过</td></tr>
     </tbody>
   </table>
   </div>
