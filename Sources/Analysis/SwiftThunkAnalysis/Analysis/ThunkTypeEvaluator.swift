@@ -52,6 +52,13 @@ import Foundation
 /// `x0`–`x17` before leaving, so a helper ending in one (the outlined version
 /// check's `b <check>`) leaves nothing of its outgoing arguments behind.
 ///
+/// Only a callee that *left* — through `ret` or a tail call — has a state
+/// to take. A run that ended partway (a trap, a conditional branch the
+/// evaluator cannot model, a jump out of the decoded range, the step
+/// budget) stopped somewhere no running program returns from, so the
+/// direction the policy chose is retried the other way, and when neither
+/// leaves, the callee is taken as AAPCS64 describes it whatever its frame.
+///
 /// SIMD&FP registers are tracked as 64-bit words, two per register: enough
 /// for the `q` register a thunk carries two argument words in from the
 /// buffer to the stack. Across a call only word 0 of `v8`–`v15` survives.
@@ -200,6 +207,10 @@ public struct ThunkTypeEvaluator {
     /// with a meaningful `x0`: after `ret`, or after a tail call whose
     /// callee was applied. A tail call to an unknown callee leaves nothing.
     private var valueOnLeaving: Value?
+    /// Whether the last run left the function — through `ret` or a tail
+    /// call — rather than ending partway. Only such a run's state is one the
+    /// function's caller can be in afterwards.
+    private var leftFunction = false
 
     /// `callTargetsLeftOpaque` names call targets the evaluator must not
     /// follow into even when the environment could decode them.
@@ -242,6 +253,7 @@ public struct ThunkTypeEvaluator {
         callSites = []
         limitations = []
         valueOnLeaving = nil
+        leftFunction = false
         if followedFunctions.isEmpty {
             remainingStepCount = Self.maximumTotalStepCount
         }
@@ -269,8 +281,11 @@ public struct ThunkTypeEvaluator {
                 }
             case .unsupportedCondition:
                 limitations.append(.unsupportedConditionCode)
+            case .abandoned:
+                return Outcome(result: nil, decidedInstructionIndex: decidedInstructionIndex, callSites: callSites, limitations: limitations)
             case .left(let value, let throughReturn):
                 valueOnLeaving = value
+                leftFunction = true
                 return Outcome(
                     result: Self.typeExpression(of: value),
                     decidedInstructionIndex: decidedInstructionIndex,
@@ -298,6 +313,9 @@ public struct ThunkTypeEvaluator {
         /// A conditional the policy decided; the target when it jumped.
         case decided(jumpTarget: UInt64?)
         case unsupportedCondition
+        /// The run ends here without the function leaving: a trap, or a
+        /// conditional the evaluator cannot follow either way.
+        case abandoned
         /// The function left, with this in `x0` when that is meaningful;
         /// `throughReturn` only for `ret`.
         case left(Value?, throughReturn: Bool)
@@ -436,11 +454,11 @@ public struct ThunkTypeEvaluator {
                 return .jump(target)
             }
             limitations.append(.conditionalBranchNotModelled(mnemonic: instruction.mnemonic))
-            return .left(nil, throughReturn: false)
+            return .abandoned
         case .trap:
             // The program would have crashed here; nothing it computed after
             // this point exists.
-            return .left(nil, throughReturn: false)
+            return .abandoned
         case .signOrAuthenticatePointer:
             // The same pointer, signed or checked; the register keeps its value.
             break
@@ -560,7 +578,9 @@ public struct ThunkTypeEvaluator {
     ///
     /// The state this function leaves with matters when it is itself a
     /// frameless callee being taken in whole: after a tail call it is what
-    /// the tail-called function left, by the same rules as a call.
+    /// the tail-called function left, by the same rules as a call. A
+    /// followed callee that never left counts as one nothing could follow:
+    /// the tail call still leaves, with `x0`–`x17` forgotten.
     private mutating func tailCall(_ callee: ThunkCallee, staticTarget: UInt64?, at instructionIndex: Int, policy: BranchPolicy) -> Step {
         if case .unknown = callee {
             guard let staticTarget, let followed = follow(functionAt: staticTarget, calledFrom: instructionIndex, policy: policy) else {
@@ -580,21 +600,25 @@ public struct ThunkTypeEvaluator {
     private struct FollowedCall {
         let valueOnLeaving: Value?
         let leftThroughReturn: Bool
+        /// `true` when the callee's run left it, through `ret` or a tail
+        /// call; `false` when it ended partway, in a state no caller is in.
+        let leftFunction: Bool
         /// `true` when the callee never moved the stack pointer: a helper
         /// the outliner cut out of its caller, running in the caller's
-        /// frame. The state below is then the caller's.
+        /// frame. The state below is then the caller's — if it left.
         let ranInCallersFrame: Bool
         let valuesByRegister: [ThunkRegister: Value]
         let valuesBySIMDWord: [SIMDWord: Value]
         let valuesByStackOffset: [Int64: Value]
     }
 
-    /// What a followed callee leaves its caller. A frameless one's whole
-    /// state becomes the caller's, as if inlined; any other is a callee as
-    /// AAPCS64 describes it, which keeps the callee-saved registers and the
-    /// caller's stack and clobbers the rest, with its result in `x0`.
+    /// What a followed callee leaves its caller. A frameless one that left
+    /// has its whole state become the caller's, as if inlined; any other is
+    /// a callee as AAPCS64 describes it, which keeps the callee-saved
+    /// registers and the caller's stack and clobbers the rest, with its
+    /// result in `x0` — unknown when it never left.
     private mutating func takeEffects(of followed: FollowedCall) {
-        if followed.ranInCallersFrame {
+        if followed.leftFunction, followed.ranInCallersFrame {
             valuesByRegister = followed.valuesByRegister
             valuesBySIMDWord = followed.valuesBySIMDWord
             valuesByStackOffset = followed.valuesByStackOffset
@@ -619,14 +643,18 @@ public struct ThunkTypeEvaluator {
         var callee = followedEvaluator(instructions: calleeInstructions, entry: target)
         var outcome = callee.run(policy: policy)
         remainingStepCount = callee.remainingStepCount
-        // A callee that had to decide a conditional and answered nothing
-        // took the arm that returns something unnameable (a cache probe's
-        // warm path); the other arm is the one that builds the type.
+        // A callee that had to decide a conditional and answered nothing —
+        // a run that never left answers nothing either — may have taken the
+        // wrong arm: one that traps (a probe's failure path), or one that
+        // returns something unnameable (a cache probe's warm path, where the
+        // other arm builds the type). The other way is taken when it names a
+        // type, which only a run that left does, or when it left and the
+        // first did not.
         if outcome.result == nil, outcome.decidedInstructionIndex != nil {
             var otherWay = followedEvaluator(instructions: calleeInstructions, entry: target)
             let otherOutcome = otherWay.run(policy: policy.opposite)
             remainingStepCount = otherWay.remainingStepCount
-            if otherOutcome.result != nil {
+            if otherOutcome.result != nil || (otherWay.leftFunction && !callee.leftFunction) {
                 callee = otherWay
                 outcome = otherOutcome
             }
@@ -636,6 +664,7 @@ public struct ThunkTypeEvaluator {
         return FollowedCall(
             valueOnLeaving: callee.valueOnLeaving,
             leftThroughReturn: outcome.leftThroughReturn,
+            leftFunction: callee.leftFunction,
             ranInCallersFrame: !callee.movedStackPointer,
             valuesByRegister: callee.valuesByRegister,
             valuesBySIMDWord: callee.valuesBySIMDWord,
