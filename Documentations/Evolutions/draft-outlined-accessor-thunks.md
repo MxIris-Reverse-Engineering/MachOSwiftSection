@@ -337,11 +337,11 @@ extension ThunkEvaluationEnvironment {
 
 ## 落地步骤
 
-1. **MachOKitExtensions：`DependencyTraversal.directAndReexported`** —— 改动地图第 1–3 行
+1. **MachOKitExtensions：`DependencyTraversal.directAndReexported`** —— 改动地图第 1–3 行 —— **已完成**
    - 依赖：无
    - 行为：`reexportedTraversalIncludesSwiftUICoreForARootLinkingOnlySwiftUI`；`directTraversalStillExcludesReexportedLibraries`；`reexportedLibrariesFollowTheDirectDependenciesInOrder`；`aLibraryReexportedTwiceIsCollectedOnce`
    - 验收：在 MachOKitExtensions 功能 worktree（Ultra）`QUEUED_BUILD_NO_SLOT=1 queued-build swift test --filter ReexportedDependencyTraversalTests` → 退出码 0，且同一组测试在改动前的 `main` 上编不过或失败
-   - 证据：
+   - 证据：（Ultra，MachOKitExtensions `feature/reexported-dependency-traversal`）只提交测试时 `swift test --filter ReexportedDependencyTraversalTests` 退出码 1：`type 'DependencyTraversal' has no member 'directAndReexported'`；加上实现后同一命令退出码 0：`Test run with 4 tests in 1 suite passed`，日志里没有 skipped（两条 SwiftUI 测试读到了宿主 cache）；`--filter MachODependenciesTests` 退出码 0（9 个套件 34 条）。
 2. **本库改用新遍历** —— 第 4、5 行
    - 依赖：步骤 1
    - 行为：`boundAccessorInAReexportedLibraryIsLocated`；`byNameOpaqueReferenceInAReexportedLibraryExpands`
@@ -408,3 +408,4 @@ C1. **检查点：ControlCenter 读全，框架样本不变** —— 依赖：�
 | 2026-12-08 | 小实验 | `-Osize` 现编探针复现了 outlined helper，并暴露第四个阻塞点：依赖查找不跟 re-export，连 `-O` 构建也读不出 |
 | 2026-12-08 | re-export 并入本提案，放进 MachOKitExtensions | 不修它验收达不到；依赖解析归 `MachODependencies`，本库只选遍历方式。代价是多一轮 MachOKitExtensions 发版（3.7.0） |
 | 2026-12-08 | 用户批准，开始实现 | 状态改 Accepted；实现的可选工序：每步交给 subagent，照提案跑验收、写证据 |
+| 2026-12-08 | 第 1 步：遍历先按依赖种类过滤、再查「已访问」 | 否则一个只是普通链接某库的镜像先遇到它，会把它标成已访问，挡掉后面 re-export 它的那条路；顺序与递归用现编的 7 个 C 库（`-Wl,-reexport_library` 写出真的 `LC_REEXPORT_DYLIB`）钉住，SwiftUI 那两条用宿主 cache，没有 cache 时跳过 |
