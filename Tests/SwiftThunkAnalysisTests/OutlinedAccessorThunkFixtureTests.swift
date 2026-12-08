@@ -175,6 +175,11 @@ struct OutlinedAccessorThunkFixtureTests {
     /// `TaskArmsView.Body` in the `-Osize` build: the check sits behind an
     /// outlined helper, and both branches tail-call `ModifiedContent`'s
     /// accessor through a bind SwiftUICore answers.
+    ///
+    /// The thunk is not `body`'s: SwiftUI's `task(priority:_:)` is emitted
+    /// into the client, opaque type descriptor and thunk included, so the
+    /// modified view is the thunk's own parameter — `A`, which the `Body`
+    /// substitutes with `Text`.
     @Test func outlinedTaskModifierThunkReadsBothBranches() async throws {
         let machOFile = try load(.outlined)
         let thunk = try await soleBodyThunk(of: "TaskArmsView", in: machOFile)
@@ -187,8 +192,8 @@ struct OutlinedAccessorThunkFixtureTests {
         #expect(readingSummary == ReadingSummary(
             version: [Self.macOSPlatform, 26, 4, 0],
             branches: [
-                "availabilitySatisfied: SwiftUI.ModifiedContent<SwiftUI.Text, SwiftUI._TaskModifier2>",
-                "availabilityNotSatisfied: SwiftUI.ModifiedContent<SwiftUI.Text, SwiftUI._TaskModifier>",
+                "availabilitySatisfied: SwiftUI.ModifiedContent<A, SwiftUI._TaskModifier2>",
+                "availabilityNotSatisfied: SwiftUI.ModifiedContent<A, SwiftUI._TaskModifier>",
             ],
             limitations: []
         ), "\(readingSummary)")
@@ -210,7 +215,12 @@ struct OutlinedAccessorThunkFixtureTests {
         #expect(readingSummary.version == [Self.macOSPlatform, 26, 0, 0], "\(readingSummary)")
         #expect(readingSummary.limitations.isEmpty, "\(readingSummary)")
         try #require(readingSummary.branches.count == 2, "\(readingSummary)")
-        #expect(readingSummary.branches[0] == #"availabilitySatisfied: @_opaqueReturnTypeOf("$s7SwiftUI4ViewPAAE11glassEffect_2inQrAA5GlassV_qd__tAA5ShapeRd__lFQO", 0) __<A, SwiftUI.DefaultGlassEffectShape>"#, "\(readingSummary)")
+        #expect(readingSummary.branches[0].hasPrefix("availabilitySatisfied: <<opaque return type of (extension in SwiftUI):SwiftUI.View.glassEffect"), "\(readingSummary)")
+        // The default print leaves an opaque type's arguments out: the
+        // extended view is read from the node.
+        let satisfiedOpaqueTypeNode = try #require(resolved.underlyingTypes[0].typeNode.first(of: Node.Kind.opaqueType), "\(readingSummary)")
+        let argumentLists = try #require(satisfiedOpaqueTypeNode[safeChild: 2], "glassEffect's opaque type carries no arguments")
+        #expect(!argumentLists.all(of: Node.Kind.dependentGenericParamType).isEmpty, "the extended view is not the thunk's own parameter")
         #expect(readingSummary.branches[1] == "availabilityNotSatisfied: SwiftUI.ModifiedContent<A, SwiftUI._BackgroundStyleModifier<SwiftUI.Material>>", "\(readingSummary)")
     }
 
