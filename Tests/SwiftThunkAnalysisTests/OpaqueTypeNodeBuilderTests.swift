@@ -242,7 +242,8 @@ struct OpaqueTypeNodeBuilderTests {
         let boxExpected = try demangledUnderlyingTypeOfBody(of: "NestedBodyView", in: probe)
         let boxOpaqueTypeNode = try opaqueTypeNode(in: boxExpected, namedBy: .opaqueTypeDescriptorSymbolicReference)
         #expect(argumentCountsByList(of: boxOpaqueTypeNode) == [1, 0], "\(boxExpected)")
-        let boxAddress = try localDescriptorAddress(of: "8ProbeBoxV4body", in: probe)
+        // `ProbeBox` mangles as `0B3Box`, the module name lending it `Probe`.
+        let boxAddress = try localDescriptorAddress(of: "BoxV4body", in: probe)
         let boxBuilt = try #require(probe.builder.typeNode(for: .opaqueType(
             descriptor: .address(boxAddress),
             ordinal: 0,
