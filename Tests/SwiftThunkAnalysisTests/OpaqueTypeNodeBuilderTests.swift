@@ -4,7 +4,7 @@ import MachOKit
 import MachOFoundation
 import MachOSwiftSection
 @_spi(Internals) import MachOAddressResolution
-import Demangling
+@_spi(Internals) import Demangling
 @_spi(Internals) import SwiftInspection
 import SwiftSectionFixtureSupport
 @testable import SwiftThunkAnalysis
