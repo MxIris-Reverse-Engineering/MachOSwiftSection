@@ -443,7 +443,11 @@ extension SymbolicDemangler {
     /// `nil` when the offset can be no index: a negative one, which only a
     /// reader of this process's memory that never says so produces — the
     /// reference is left unresolved rather than trapping.
-    private static func opaqueTypeDescriptorReferenceIndex(forDescriptorAt offset: Int, in context: some ReadingContext) throws -> UInt64? {
+    ///
+    /// Package-visible for `SwiftThunkAnalysis`, whose node builder names an
+    /// opaque type a thunk computes from its descriptor's address and must
+    /// spell the reference exactly as this reader does.
+    package static func opaqueTypeDescriptorReferenceIndex(forDescriptorAt offset: Int, in context: some ReadingContext) throws -> UInt64? {
         if let runtimePointer = try context.runtimePointer(at: context.addressFromOffset(offset)) {
             return UInt64(UInt(bitPattern: runtimePointer))
         }
