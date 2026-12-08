@@ -36,12 +36,16 @@ public struct MetadataRequest: MutableFlagSet {
         }
     }
 
+    /// Whether the runtime waits until it can produce metadata in `state`.
+    /// Bit 8 is the runtime's `NonBlocking_bit` (`swift/ABI/MetadataValues.h`),
+    /// so this reads and writes its negation: a raw value of 0 is a blocking
+    /// request for complete metadata, the one compiled code passes for `T.self`.
     public var isBlocking: Bool {
         set {
-            setFlag(newValue, bit: Bits.nonBlockingBit)
+            setFlag(!newValue, bit: Bits.nonBlockingBit)
         }
         get {
-            flag(bit: Bits.nonBlockingBit)
+            !flag(bit: Bits.nonBlockingBit)
         }
     }
 }
