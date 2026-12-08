@@ -8,21 +8,10 @@ import Demangling
 import SwiftSectionFixtureSupport
 @testable import SwiftThunkAnalysis
 
-/// The four accessor thunks of macOS 27.2's ControlCenter that the
-/// outlined-accessor-thunks proposal set out to read: the first app sample
-/// built for size, where the machine outliner moved the version check's
-/// arguments, the accessors' arguments and an opaque type descriptor's
-/// address into frameless helpers.
-///
-/// Measured before that proposal (release CLI on `next` at bd1bf034):
-/// `interface -a arm64e` printed five `accessor function at N` lines for
-/// these four thunks, and one branch comment.
-///
-/// Gated on the arm64e slice's `LC_UUID`: the offsets below belong to that
-/// build alone, and any other is skipped rather than read at the wrong
-/// addresses.
-@Suite(.serialized, .enabled(if: ControlCenterOutlinedThunkTests.sliceIsAvailable, "needs macOS 27.2's ControlCenter (arm64e LC_UUID 885273CF-C396-3570-834A-4A4048452FD9)"))
-struct ControlCenterOutlinedThunkTests {
+/// The ControlCenter build the offsets were measured in. Outside the suite:
+/// a suite's trait naming a member of the suite itself is a circular
+/// reference to the `@Suite` macro.
+enum ControlCenterSample {
     static let path = "/System/Library/CoreServices/ControlCenter.app/Contents/MacOS/ControlCenter"
     static let arm64eSliceUUID = UUID(uuidString: "885273CF-C396-3570-834A-4A4048452FD9")!
 
@@ -46,7 +35,24 @@ struct ControlCenterOutlinedThunkTests {
     }
 
     static let sliceIsAvailable = gatedSlice() != nil
+}
 
+/// The four accessor thunks of macOS 27.2's ControlCenter that the
+/// outlined-accessor-thunks proposal set out to read: the first app sample
+/// built for size, where the machine outliner moved the version check's
+/// arguments, the accessors' arguments and an opaque type descriptor's
+/// address into frameless helpers.
+///
+/// Measured before that proposal (release CLI on `next` at bd1bf034):
+/// `interface -a arm64e` printed seven `accessor function at N` lines for
+/// these four thunks (30116 three times, 42092 twice), and one branch
+/// comment.
+///
+/// Gated on the arm64e slice's `LC_UUID`: the offsets below belong to that
+/// build alone, and any other is skipped rather than read at the wrong
+/// addresses.
+@Suite(.serialized, .enabled(if: ControlCenterSample.sliceIsAvailable, "needs macOS 27.2's ControlCenter (arm64e LC_UUID 885273CF-C396-3570-834A-4A4048452FD9)"))
+struct ControlCenterOutlinedThunkTests {
     /// One thunk: where it is, the version it checks, and a fragment of the
     /// type each branch prints as, satisfied branch first.
     struct ExpectedThunk: Sendable, CustomTestStringConvertible {
@@ -98,7 +104,7 @@ struct ControlCenterOutlinedThunkTests {
 
     @Test(arguments: expectedThunks)
     func controlCenterOutlinedThunksAllRead(expected: ExpectedThunk) async throws {
-        let machOFile = try #require(Self.gatedSlice())
+        let machOFile = try #require(ControlCenterSample.gatedSlice())
         let thunksByOffset = try ReachableAccessorThunks.thunksByOffset(in: machOFile)
         let ownerLayout = try #require(thunksByOffset[expected.offset], "no associated-type witness leads to the thunk at \(expected.offset); reachable: \(thunksByOffset.keys.sorted())")
 
