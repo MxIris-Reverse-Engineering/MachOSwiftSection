@@ -137,6 +137,11 @@ package final class MachOThunkEnvironment: ThunkEvaluationEnvironment, MachOThun
         "___swift_instantiateConcreteTypeFromMangledNameV2": .mangledNameInstantiation,
         "___swift_instantiateConcreteTypeFromMangledName": .mangledNameInstantiation,
         "___swift_instantiateConcreteTypeFromMangledNameAbstract": .mangledNameInstantiation,
+        // The V2 helper's copy for a request of abstract metadata — a
+        // generic argument of another accessor — takes the same cache and
+        // mangled name reference (`MetadataRequest.cpp` emits both from one
+        // generator), so it names the same type.
+        "___swift_instantiateConcreteTypeFromMangledNameAbstractV2": .mangledNameInstantiation,
         "___isPlatformVersionAtLeast": .availabilityCheck,
         "_swift_getOpaqueTypeMetadata2": .opaqueTypeMetadata,
         "_swift_getOpaqueTypeMetadata": .opaqueTypeMetadata,
