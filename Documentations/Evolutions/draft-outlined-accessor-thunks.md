@@ -1,6 +1,6 @@
 # Draft - 读出被 machine outliner 拆开的 accessor thunk：outlined helper、opaque 类型分支与 re-export 依赖
 
-- **状态**: Accepted
+- **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2026-12-08
 - **最后更新**: 2026-12-08
@@ -408,6 +408,7 @@ C1. **检查点：ControlCenter 读全，框架样本不变** —— 依赖：�
 | 2026-12-08 | 小实验 | `-Osize` 现编探针复现了 outlined helper，并暴露第四个阻塞点：依赖查找不跟 re-export，连 `-O` 构建也读不出 |
 | 2026-12-08 | re-export 并入本提案，放进 MachOKitExtensions | 不修它验收达不到；依赖解析归 `MachODependencies`，本库只选遍历方式。代价是多一轮 MachOKitExtensions 发版（3.7.0） |
 | 2026-12-08 | 用户批准，开始实现 | 状态改 Accepted；实现的可选工序：每步交给 subagent，照提案跑验收、写证据 |
+| 2026-12-08 | 状态改 In Progress | 开工时漏改，第 9 步之前补上；实现分支 `feature/outlined-accessor-thunks`（本库）与 `feature/reexported-dependency-traversal`（MachOKitExtensions） |
 | 2026-12-08 | 第 1 步：遍历先按依赖种类过滤、再查「已访问」 | 否则一个只是普通链接某库的镜像先遇到它，会把它标成已访问，挡掉后面 re-export 它的那条路；顺序与递归用现编的 7 个 C 库（`-Wl,-reexport_library` 写出真的 `LC_REEXPORT_DYLIB`）钉住，SwiftUI 那两条用宿主 cache，没有 cache 时跳过 |
 | 2026-12-08 | 第 2 步：测试放进新套件 `ReexportedDependencyResolutionTests` | 共用一个只链接 SwiftUI 的现编 dylib（`.task` 与 `.onChange` 两个 view）；`onChange` 展开只断言由探针决定的部分（`ModifiedContent<`、`SwiftUI.Text`、`<Swift.Int>`、没有未展开引用），SwiftUICore 的实现细节随系统版本变，不写死 |
 | 2026-12-08 | 第 3 步：取操作数的 `register(at:of:)` 仍只认通用寄存器 | SIMD 寄存器只经 `writtenRegisters` 与新的 SIMD load/store 识别，向量 `mov`、`umov` 等不会被误读成通用寄存器的 `moveRegister`；原 `thunkRegister(from:)` 改名 `generalPurposeRegister(from:)`。Capstone 没有 `v` 寄存器枚举，向量操作数报成 `q`；成对 load/store 要求两个寄存器同宽才建模；literal load 与带索引寻址保持 `unmodelled` |
