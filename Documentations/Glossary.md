@@ -421,6 +421,15 @@ opaque 尖括号参数归属的第三条规则：协议无任何 anchor 命中�
 - **主要出现在**：`GenericSpecializer+StaticSpecialization.swift`、`StaticSpecializationResult`、`TypeDefinition.staticSpecialization`
 - **延伸阅读**：[OfflineGenericSpecialization.md](Internal/OfflineGenericSpecialization.md)
 
+### outlined helper
+
+编译器后端的 **machine outliner**（体积优化，`-Osize` 下常见）把二进制里重复出现的指令序列抽成的小函数，原处换成一条 `bl` 调过去；未剥符号时名字是 `_OUTLINED_FUNCTION_<n>`。它不开栈帧、不动栈指针，在调用方的栈帧里替调用方设寄存器、写栈槽，然后 `ret` 回来或用 `b` 尾调用别处。kind-9 accessor thunk 里被抽走的往往是分析最依赖的几段：版本检查的四个立即数（helper 设好后尾调用 `__isPlatformVersionAtLeast`）、给 accessor 传的实参、opaque 描述符的地址。
+
+- **为什么要有这个词**：它决定了跟进一个被调函数之后该信什么。按 AAPCS64，被调函数离开后只有 `x0` 可信、`x1`–`x17` 作废；outlined helper 恰好相反，它存在的意义就是设那些寄存器和栈槽。求值器因此把「一次也没动过栈指针」的被调函数当作调用方的一段、整份采纳它的状态，开过栈帧的照旧按 AAPCS 处理。
+- **不要混淆**：merged function（`…Tm`，编译器把若干字节相同的完整函数合并成一份）有自己的栈帧，是正常的被调函数；outlined helper 只是某个函数体里的一段。
+- **主要出现在**：`Sources/Analysis/SwiftThunkAnalysis/Analysis/AccessorThunkAnalyzer.swift`（经 helper 的版本检查）、`ThunkTypeEvaluator.swift`（整份采纳 frameless callee 的状态）
+- **延伸阅读**：[专题导读](Internal/AccessorThunkResolutionExplained.md)「按体积优化编出的 thunk」一节、[提案 outlined-accessor-thunks](Evolutions/draft-outlined-accessor-thunks.md)
+
 ### permutation 二分（permutation binary search）
 
 不给数据本体排序，而是另存一条「按某序排列的下标数组」（permutation），查询时在这条下标序列上二分。`SymbolTable.rowsSortedByName` 即名字序 permutation：行本体保持插入序不动，名字查找二分这条 `[UInt32]`。替代了被退役的名字键字典 `tableRowByName`。
