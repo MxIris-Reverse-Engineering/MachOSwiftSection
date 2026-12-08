@@ -88,8 +88,8 @@ struct ControlCenterOutlinedThunkTests {
             offset: 6044136,
             major: 26,
             minor: 4,
-            satisfiedFragment: "SwiftUI.ModifiedContent<A, SwiftUI._TaskValueModifier2<B>>",
-            notSatisfiedFragment: "SwiftUI.ModifiedContent<A, SwiftUI._TaskValueModifier<B>>"
+            satisfiedFragment: "SwiftUI.ModifiedContent<A, SwiftUI._TaskValueModifier2<A1>>",
+            notSatisfiedFragment: "SwiftUI.ModifiedContent<A, SwiftUI._TaskValueModifier<A1>>"
         ),
         ExpectedThunk(
             offset: 30116,

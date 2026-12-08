@@ -104,7 +104,7 @@ struct OutlinedAccessorThunkFixtureTests {
     /// The one accessor thunk `viewName`'s `Body` witness leads to.
     private func soleBodyThunk(of viewName: String, in machOFile: MachOFile) async throws -> ReachableAccessorThunk {
         let thunks = try await ReachableAccessorThunks.thunks(reachableFromWitness: "Body", ofConformerNamed: "OutlinedProbe.\(viewName)", in: machOFile)
-        try #require(thunks.count == 1, "\(viewName).Body leads to \(thunks.count) accessor thunks")
+        try #require(thunks.count == 1, "\(viewName).Body leads to \(thunks.count) accessor thunks: \(thunks)")
         return thunks[0]
     }
 
@@ -306,16 +306,21 @@ enum ReachableAccessorThunks {
                   let descriptor = try? OpaqueTypeDescriptor.resolve(at: descriptorOffset, in: machOFile.context),
                   let opaqueType = try? OpaqueType(descriptor: descriptor, in: machOFile.context)
             else { continue }
+            // Only the underlying type the reference names by its ordinal:
+            // the descriptor's later entries are the witness tables of the
+            // opaque type's conformances, and a conditional one is read by a
+            // thunk of its own, which names no type.
+            let ordinal: Int = opaqueTypeNode[safeChild: 1]?.index?.cast() ?? 0
+            guard ordinal < opaqueType.underlyingTypeArgumentMangledNames.count,
+                  let underlyingNode = try? SymbolicDemangler.demangleType(for: opaqueType.underlyingTypeArgumentMangledNames[ordinal], in: machOFile.context)
+            else { continue }
             let ownerLayout = ownerLayout(of: opaqueType, in: machOFile)
-            for mangledName in opaqueType.underlyingTypeArgumentMangledNames {
-                guard let underlyingNode = try? SymbolicDemangler.demangleType(for: mangledName, in: machOFile.context) else { continue }
-                for accessorReference in underlyingNode.all(of: Node.Kind.accessorFunctionReference) {
-                    guard let thunkOffset: Int = accessorReference.index?.cast() else { continue }
-                    let thunk = ReachableAccessorThunk(offset: thunkOffset, ownerLayout: ownerLayout)
-                    if !thunks.contains(thunk) { thunks.append(thunk) }
-                }
-                collect(from: underlyingNode, in: machOFile, visitedDescriptorOffsets: &visitedDescriptorOffsets, into: &thunks)
+            for accessorReference in underlyingNode.all(of: Node.Kind.accessorFunctionReference) {
+                guard let thunkOffset: Int = accessorReference.index?.cast() else { continue }
+                let thunk = ReachableAccessorThunk(offset: thunkOffset, ownerLayout: ownerLayout)
+                if !thunks.contains(thunk) { thunks.append(thunk) }
             }
+            collect(from: underlyingNode, in: machOFile, visitedDescriptorOffsets: &visitedDescriptorOffsets, into: &thunks)
         }
     }
 
