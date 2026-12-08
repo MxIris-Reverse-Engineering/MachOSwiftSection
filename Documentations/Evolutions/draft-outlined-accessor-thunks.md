@@ -357,11 +357,11 @@ extension ThunkEvaluationEnvironment {
    - 行为：`qRegisterRoundTripsTwoArgumentWordsThroughTheStack`；`callForgetsSIMDWordsExceptTheLowHalvesOfV8ThroughV15`；`framelessHelperKeepsTheRegistersItSets`；`framelessHelperKeepsItsStoresIntoTheCallersFrame`；`helperThatOpensAFrameStillClobbersCallerSavedRegisters`；`framelessHelperTailCallingAnOpaqueTargetLeavesX0Unknown`；`tailCallToAnUnknownTargetForgetsCallerSavedRegisters`
    - 验收：`swift test --filter ThunkTypeEvaluatorTests --skip IntegrationTests` → 通过，且 [0031](0031-merged-accessor-inline-evaluation.md) 的 `MergedAccessorFixtureTests` 仍通过（只有单元测试）
    - 证据：（Ultra）只提交测试时 `--filter ThunkTypeEvaluatorTests --skip IntegrationTests` 退出码 1，5 条红（两条守卫测试按预期本来就绿）；实现后同一命令退出码 0（29 条）；`--filter MergedAccessorFixtureTests` 退出码 0；`--filter SwiftThunkAnalysisTests --skip IntegrationTests` 退出码 0（105 条，`ConstructedThunkOracleTests` 通过，已有 thunk 的读法没变）。主会话重跑整个目标核对一致。只有单元测试。
-5. **分析器：经 helper 的版本检查** —— 第 11、12、19 行
+5. **分析器：经 helper 的版本检查** —— 第 11、12、19 行 —— **已完成**
    - 依赖：步骤 4
    - 行为：`availabilityCheckBehindAnOutlinedHelperIsRecognized`；`helperThatLoadsArgumentsBeforeTheImmediatesIsRecognized`；`helperArgumentsBecomeTheCheckVersion`；`satisfiedBranchComesFirstThroughAHelper`；`helperWithoutTheFourImmediatesIsNotAnAvailabilityCheck`；`helperThatMovesTheStackPointerIsNotAnAvailabilityCheck`
    - 验收：单元测试通过；Ultra 上对 `-Osize` 探针跑 `interface` → `TaskArmsView.Body` 读出，带 `macOS 26.4` 两行注释；对 ControlCenter → 42264 与 6044136 不再是占位，各带一组分支注释
-   - 证据：
+   - 证据：（Ultra）只提交测试时 `--filter AccessorThunkAnalyzerTests --skip IntegrationTests` 退出码 1，前 4 条红（两条守卫测试按预期本来就绿）；实现后退出码 0（23 条），`--filter SwiftThunkAnalysisTests` 退出码 0（111 条，含 `ConstructedThunkOracleTests`）。release CLI 对 `-Osize` 探针：`TaskArmsView.Body` 上方多出 `macOS 26.4 or later: …_TaskModifier2>` / `before macOS 26.4: …_TaskModifier>`。ControlCenter `interface -a arm64e`：`accessor function at` 2 → 2（剩 42092 两行，第 7 步的事），分支注释 1 → 4（新增两组 macOS 26.4：`_TaskModifier2` / `_TaskModifier`、`CachedAsyncImage<A>` 的 `_TaskValueModifier2<URLRequest?>` / `_TaskValueModifier<…>`；一组 macOS 26.0）。主会话重跑测试与两条 CLI 核对一致，并确认 `CachedAsyncImage` 注释里的 `A` 是它自己的泛型参数。
 6. **opaque 类型分支：求值与环境** —— 第 13–15、18 行
    - 依赖：步骤 4
    - 行为：`opaqueTypeMetadataCallYieldsAnOpaqueTypeExpression`；`descriptorBoundByNameIsKeptAsABoundSymbol`；`argumentsComeFromTheStackBufferX1PointsAt`；`argumentsComeFromTheThunksOwnBuffer`；`witnessTableSlotsAreDroppedFromTheArguments`；`unreadableDescriptorLeavesTheResultUnknown`；`unlocatedDescriptorIsReportedAsAnUnlocatedBind`
@@ -412,3 +412,4 @@ C1. **检查点：ControlCenter 读全，框架样本不变** —— 依赖：�
 | 2026-12-08 | 第 2 步：测试放进新套件 `ReexportedDependencyResolutionTests` | 共用一个只链接 SwiftUI 的现编 dylib（`.task` 与 `.onChange` 两个 view）；`onChange` 展开只断言由探针决定的部分（`ModifiedContent<`、`SwiftUI.Text`、`<Swift.Int>`、没有未展开引用），SwiftUICore 的实现细节随系统版本变，不写死 |
 | 2026-12-08 | 第 3 步：取操作数的 `register(at:of:)` 仍只认通用寄存器 | SIMD 寄存器只经 `writtenRegisters` 与新的 SIMD load/store 识别，向量 `mov`、`umov` 等不会被误读成通用寄存器的 `moveRegister`；原 `thunkRegister(from:)` 改名 `generalPurposeRegister(from:)`。Capstone 没有 `v` 寄存器枚举，向量操作数报成 `q`；成对 load/store 要求两个寄存器同宽才建模；literal load 与带索引寻址保持 `unmodelled` |
 | 2026-12-08 | 第 4 步：尾调用跟进到开过栈帧的函数时也按 AAPCS 处理 | 提案写「照旧」，原来这里不忘任何寄存器；改成与 `call` 一样先忘 `x0`–`x17` 再写回 `x0`，否则外层被整份采纳的无栈帧 helper 会把过时的 `x1`–`x17` 带回调用方。「动过栈指针」在 `assign` / `forget` 里统一置位，任何 write-back 都算（现有代码 write-back 一律清空栈模型）；SIMD 寄存器只经它自己的 load 设值，`moveRegister` 写到它时只遗忘 |
+| 2026-12-08 | 第 5 步：只把环境认不出名字的 `bl` 目标当 helper 候选去解码；「以 `b X` 离开」取 helper 最后一条指令、`X` 在 helper 首尾之外 | 已知 accessor 不必解码；验收的偏差：6044136 在第 4 步之后就已按无版本检查读出（只有满足的一支），所以这一步占位数不变（2 → 2），变化在分支注释（1 → 4） |
