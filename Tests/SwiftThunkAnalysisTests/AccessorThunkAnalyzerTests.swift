@@ -554,6 +554,76 @@ struct AccessorThunkAnalyzerTests {
         }
     }
 
+    /// A helper whose closing `b` lands inside the helper — on its first
+    /// instruction, in its middle, or on the `b` itself — loops rather than
+    /// tail-calls, so the four immediates before it are not loaded for a
+    /// check function and the call to it is not the version check.
+    @Test func helperWhoseBranchStaysInsideItIsNotAnAvailabilityCheck() throws {
+        let checkLoads = checkArgumentLoads()
+        let branchAddress = Self.outlinedHelper + UInt64(checkLoads.count * 4)
+        let helpers: [String: [ThunkInstruction]] = [
+            "to its first instruction": sequence(checkLoads + [
+                .branch(target: Self.outlinedHelper),
+            ], startingAt: Self.outlinedHelper),
+            "into its middle": sequence(checkLoads + [
+                .branch(target: Self.outlinedHelper + 2 * 4),
+            ], startingAt: Self.outlinedHelper),
+            "to the branch itself": sequence(checkLoads + [
+                .branch(target: branchAddress),
+            ], startingAt: Self.outlinedHelper),
+        ]
+        for (name, helper) in helpers {
+            try #require(helper.last?.address == branchAddress, "\(name)")
+            let program = AccessorThunkAnalyzer.analyze(
+                instructions: outlinedCheckThunk(),
+                environment: outlinedHelperEnvironment(helper: helper)
+            )
+            #expect(program.availabilityCheck == nil, "\(name)")
+        }
+    }
+
+    /// Every address the analysis asked to decode, kept by reference so the
+    /// environment handed over by value still reports into it.
+    private final class FunctionDecodingLog {
+        var requestedAddresses: [UInt64] = []
+    }
+
+    /// `OutlinedHelperEnvironment`, except that it names the function at
+    /// the helper's address — and still decodes it when asked.
+    private struct NamedHelperEnvironment: ThunkEvaluationEnvironment {
+        var functionsByAddress: [UInt64: [ThunkInstruction]] = [:]
+        let decodingLog: FunctionDecodingLog
+
+        func callee(at address: UInt64) -> ThunkCallee {
+            switch address {
+            case stateAccessor: .metadataAccessor(address: address, argumentSlots: [.type])
+            case outlinedHelper: .concreteTypeAccessor(symbolName: "_$s15Synchronization5MutexVySiGMa")
+            default: .unknown
+            }
+        }
+
+        func pointer(at address: UInt64) -> UInt64? { nil }
+        func slotSymbolName(at address: UInt64) -> String? { nil }
+
+        func instructions(ofFunctionAt address: UInt64) -> [ThunkInstruction]? {
+            decodingLog.requestedAddresses.append(address)
+            return functionsByAddress[address]
+        }
+    }
+
+    /// A call to a function the environment names is that function, whatever
+    /// its body looks like: the recognizer does not decode it, so the very
+    /// helper `availabilityCheckBehindAnOutlinedHelperIsRecognized` reads as
+    /// the check is not one once the environment names it.
+    @Test func aCallTheEnvironmentNamesIsNotDecodedAsAHelper() throws {
+        let decodingLog = FunctionDecodingLog()
+        var environment = NamedHelperEnvironment(decodingLog: decodingLog)
+        environment.functionsByAddress[Self.outlinedHelper] = authenticatedCheckHelper()
+        let program = AccessorThunkAnalyzer.analyze(instructions: outlinedCheckThunk(), environment: environment)
+        #expect(program.availabilityCheck == nil)
+        #expect(!decodingLog.requestedAddresses.contains(Self.outlinedHelper), "\(decodingLog.requestedAddresses)")
+    }
+
     // MARK: - Register tracking
 
     /// A call clobbers the caller-saved registers, so an address materialized
