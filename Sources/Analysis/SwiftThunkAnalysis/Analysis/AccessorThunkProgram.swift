@@ -12,7 +12,9 @@ public struct PlatformAvailabilityCheck: Sendable, Hashable {
     public let minor: UInt32
     public let patch: UInt32
 
-    /// The address the thunk calls to perform the check.
+    /// The address of the function that performs the check: the one the
+    /// thunk calls, or — when the machine outliner moved the four arguments
+    /// into a helper — the one that helper tail-calls. Never the helper's.
     ///
     /// Kept because it is verifiable without symbols: every thunk in one image
     /// calls the same one, so a caller comparing them across thunks can tell a
