@@ -10,12 +10,16 @@ private struct TabledEnvironment: ThunkEvaluationEnvironment {
     var slotSymbolNames: [UInt64: String] = [:]
     var boundCalleesBySlot: [UInt64: ThunkCallee] = [:]
     var functionsByAddress: [UInt64: [ThunkInstruction]] = [:]
+    var opaqueTypeDescriptorArgumentSlots: [ThunkTypeExpression.OpaqueTypeDescriptorReference: [ThunkArgumentSlot]] = [:]
 
     func callee(at address: UInt64) -> ThunkCallee { callees[address] ?? .unknown }
     func pointer(at address: UInt64) -> UInt64? { pointers[address] }
     func slotSymbolName(at address: UInt64) -> String? { slotSymbolNames[address] }
     func callee(boundInSlotAt slotAddress: UInt64) -> ThunkCallee { boundCalleesBySlot[slotAddress] ?? .unknown }
     func instructions(ofFunctionAt address: UInt64) -> [ThunkInstruction]? { functionsByAddress[address] }
+    func argumentSlots(ofOpaqueTypeDescriptor descriptor: ThunkTypeExpression.OpaqueTypeDescriptorReference) -> [ThunkArgumentSlot]? {
+        opaqueTypeDescriptorArgumentSlots[descriptor]
+    }
 }
 
 /// The symbolic evaluator's contract, from synthesized sequences that
@@ -38,6 +42,7 @@ struct ThunkTypeEvaluatorTests {
     private static let mangledNameInstantiation: UInt64 = 0x2000_0600
     private static let specializedMutexAccessor: UInt64 = 0x2000_0700
     private static let specializedMutexAccessorSymbol = "_$s15Synchronization5MutexVyShySSGGMa"
+    private static let opaqueTypeMetadataFunction: UInt64 = 0x2000_0800
 
     // The merged-accessor shape (iOS 26.5 simulator SwiftUICore,
     // `PlatformAccessibilitySettingsDefinition.cache`): a GOT slot binding
@@ -64,6 +69,7 @@ struct ThunkTypeEvaluatorTests {
             Self.stateAccessor: .metadataAccessor(address: Self.stateAccessor, argumentSlots: [.type]),
             Self.mutexAccessor: .metadataAccessor(address: Self.mutexAccessor, argumentSlots: [.type]),
             Self.mangledNameInstantiation: .mangledNameInstantiation,
+            Self.opaqueTypeMetadataFunction: .opaqueTypeMetadata,
         ])
     }
 
@@ -838,6 +844,215 @@ struct ThunkTypeEvaluatorTests {
         #expect(throughRegister.run(policy: .assumeConditionFalse).result == nil)
         #expect(throughRegister.value(of: register(1)) == nil)
         #expect(throughRegister.value(of: register(20)) == .type(.argument(index: 1)))
+    }
+
+    // MARK: - Opaque type metadata
+
+    /// `View.staticAllowsWindowActivationEvents`' opaque type descriptor, as
+    /// ControlCenter (macOS 27.2) binds it: `<Self: View>`, one type and one
+    /// witness table.
+    private static let windowActivationDescriptorName = "_$s7SwiftUI4ViewPAAE34staticAllowsWindowActivationEventsQryFQOMQ"
+    /// `View.glassEffect(_:in:)`'s, as the `-Osize` probe binds it:
+    /// `<Self: View, S: Shape>`, two types and two witness tables.
+    private static let glassEffectDescriptorName = "_$s7SwiftUI4ViewPAAE11glassEffect_2inQrAA5GlassV_qd__tAA5ShapeRd__lFQOMQ"
+    private static let windowActivationDescriptorSlot: UInt64 = 0x7700_0960
+    private static let glassEffectDescriptorSlot: UInt64 = 0x7700_0270
+    /// An opaque type descriptor of the image's own, of a non-generic
+    /// declaration (a struct's `body`).
+    private static let localOpaqueDescriptor: UInt64 = 0x7900_0080
+    /// A descriptor address the environment cannot read.
+    private static let unreadableOpaqueDescriptor: UInt64 = 0x7900_0100
+    /// A descriptor whose key arguments interleave types and witness tables.
+    private static let interleavedOpaqueDescriptor: UInt64 = 0x7900_0180
+
+    private var opaqueTypeEnvironment: TabledEnvironment {
+        var environment = outlinedHelperEnvironment
+        environment.slotSymbolNames[Self.windowActivationDescriptorSlot] = Self.windowActivationDescriptorName
+        environment.slotSymbolNames[Self.glassEffectDescriptorSlot] = Self.glassEffectDescriptorName
+        environment.opaqueTypeDescriptorArgumentSlots = [
+            .boundSymbol(name: Self.windowActivationDescriptorName): [.type, .witnessTable],
+            .boundSymbol(name: Self.glassEffectDescriptorName): [.type, .type, .witnessTable, .witnessTable],
+            .address(Self.localOpaqueDescriptor): [],
+            .address(Self.opaqueDescriptor): [.type, .witnessTable],
+            .address(Self.interleavedOpaqueDescriptor): [.type, .witnessTable, .type, .witnessTable],
+        ]
+        return environment
+    }
+
+    private func evaluatedWithOpaqueTypes(_ instructions: [ThunkInstruction]) -> ThunkTypeExpression? {
+        var evaluator = ThunkTypeEvaluator(environment: opaqueTypeEnvironment, instructions: instructions)
+        return evaluator.run(policy: .assumeConditionFalse).result
+    }
+
+    /// `swift_getOpaqueTypeMetadata2(request, arguments, descriptor, index)`
+    /// yields the `index`-th opaque type of the descriptor in `x2`: the
+    /// ordinal is the immediate in `x3`, and a non-generic declaration's
+    /// opaque type takes no arguments.
+    @Test func opaqueTypeMetadataCallYieldsAnOpaqueTypeExpression() {
+        for ordinal in [0, 1] {
+            let result = evaluatedWithOpaqueTypes(sequence([
+                .materializePageAddress(destination: register(2), pageBaseAddress: Self.localOpaqueDescriptor & ~0xFFF),
+                .addImmediate(destination: register(2), source: register(2), addend: Int64(Self.localOpaqueDescriptor & 0xFFF)),
+                .moveImmediate(destination: register(0), value: 0),
+                .moveImmediate(destination: register(3), value: Int64(ordinal)),
+                .call(target: Self.opaqueTypeMetadataFunction),
+                .returnFromFunction,
+            ]))
+            #expect(result == .opaqueType(descriptor: .address(Self.localOpaqueDescriptor), ordinal: ordinal, typeArguments: []), "ordinal \(ordinal)")
+        }
+    }
+
+    /// A GOT slot that binds by name to another image's descriptor holds no
+    /// address in the file; the name is what the evaluator keeps. It is not
+    /// zero — a `cbz` on it is decided, not handed to the policy.
+    @Test func descriptorBoundByNameIsKeptAsABoundSymbol() {
+        let afterBranch: UInt64 = 0x1000 + 4 * 4
+        var loading = ThunkTypeEvaluator(environment: opaqueTypeEnvironment, instructions: sequence([
+            .materializePageAddress(destination: register(16), pageBaseAddress: Self.descriptorSlotPage),
+            .loadFromMemory(destination: register(16), base: register(16), displacement: Int64(Self.windowActivationDescriptorSlot - Self.descriptorSlotPage)),
+            .branchIfZero(register: register(16), target: afterBranch),
+            .moveRegister(destination: register(2), source: register(16)),
+            .returnFromFunction,
+        ]))
+        let loadingOutcome = loading.run(policy: .assumeConditionTrue)
+        #expect(loading.value(of: register(2)) == .boundSymbol(Self.windowActivationDescriptorName))
+        #expect(loadingOutcome.decidedInstructionIndex == nil, "a bound symbol is never zero")
+        #expect(loadingOutcome.result == nil, "a bound symbol is no type")
+
+        let result = evaluatedWithOpaqueTypes(sequence([
+            .materializePageAddress(destination: register(2), pageBaseAddress: Self.descriptorSlotPage),
+            .loadFromMemory(destination: register(2), base: register(2), displacement: Int64(Self.windowActivationDescriptorSlot - Self.descriptorSlotPage)),
+            .moveRegister(destination: register(1), source: register(0)),
+            .moveImmediate(destination: register(0), value: 0),
+            .moveImmediate(destination: register(3), value: 0),
+            .call(target: Self.opaqueTypeMetadataFunction),
+            .returnFromFunction,
+        ]))
+        #expect(result == .opaqueType(descriptor: .boundSymbol(name: Self.windowActivationDescriptorName), ordinal: 0, typeArguments: [.argument(index: 0)]))
+    }
+
+    /// The arguments live in a buffer on the stack `x1` points at. Two
+    /// shapes, both measured: ControlCenter's thunk `0x10000a46c`, whose
+    /// outlined helper `0x10000d694` fills the buffer from a `q` register and
+    /// a callee-saved register and leaves the descriptor in `x16`; and the
+    /// `-Osize` probe's `stp` pairs with `x1 = sp`.
+    @Test func argumentsComeFromTheStackBufferX1PointsAt() {
+        let controlCenterResult = evaluatedWithOpaqueTypes(sequence([
+            .addImmediate(destination: .stackPointer, source: .stackPointer, addend: -0x40),
+            .loadFromMemory(destination: register(19), base: register(0), displacement: 0x8),
+            .loadSIMDRegistersFromMemory(destinations: [simd(0)], base: register(0), displacement: 0, wordsPerRegister: 2),
+            .storeSIMDRegistersToMemory(sources: [simd(0)], base: .stackPointer, displacement: 0, wordsPerRegister: 2),
+            .call(target: Self.stackStoringHelper),
+            .moveRegister(destination: register(2), source: register(16)),
+            .addImmediate(destination: register(1), source: .stackPointer, addend: 0x10),
+            .moveImmediate(destination: register(0), value: 0),
+            .moveImmediate(destination: register(3), value: 0),
+            .call(target: Self.opaqueTypeMetadataFunction),
+            .addImmediate(destination: .stackPointer, source: .stackPointer, addend: 0x40),
+            .returnFromFunction,
+        ]))
+        #expect(controlCenterResult == .opaqueType(descriptor: .address(Self.opaqueDescriptor), ordinal: 0, typeArguments: [.argument(index: 0)]))
+
+        let probeResult = evaluatedWithOpaqueTypes(sequence([
+            .addImmediate(destination: .stackPointer, source: .stackPointer, addend: -0x40),
+            .loadPairFromMemory(first: register(19), second: register(20), base: register(0), displacement: 0, adjustsBase: false),
+            .loadPairFromMemory(first: register(21), second: register(22), base: register(0), displacement: 0x10, adjustsBase: false),
+            .storePairToMemory(first: register(19), second: register(20), base: .stackPointer, displacement: 0, adjustsBase: false),
+            .storePairToMemory(first: register(21), second: register(22), base: .stackPointer, displacement: 0x10, adjustsBase: false),
+            .materializePageAddress(destination: register(2), pageBaseAddress: Self.descriptorSlotPage),
+            .loadFromMemory(destination: register(2), base: register(2), displacement: Int64(Self.glassEffectDescriptorSlot - Self.descriptorSlotPage)),
+            .addImmediate(destination: register(1), source: .stackPointer, addend: 0),
+            .moveImmediate(destination: register(0), value: 0),
+            .moveImmediate(destination: register(3), value: 0),
+            .call(target: Self.opaqueTypeMetadataFunction),
+            .addImmediate(destination: .stackPointer, source: .stackPointer, addend: 0x40),
+            .returnFromFunction,
+        ]))
+        #expect(probeResult == .opaqueType(
+            descriptor: .boundSymbol(name: Self.glassEffectDescriptorName),
+            ordinal: 0,
+            typeArguments: [.argument(index: 0), .argument(index: 1)]
+        ))
+    }
+
+    /// A thunk that hands its own argument buffer on: the `i`-th word of it
+    /// is the thunk's `i`-th argument.
+    @Test func argumentsComeFromTheThunksOwnBuffer() {
+        let result = evaluatedWithOpaqueTypes(sequence([
+            .materializePageAddress(destination: register(2), pageBaseAddress: Self.descriptorSlotPage),
+            .loadFromMemory(destination: register(2), base: register(2), displacement: Int64(Self.glassEffectDescriptorSlot - Self.descriptorSlotPage)),
+            .moveRegister(destination: register(1), source: register(0)),
+            .moveImmediate(destination: register(0), value: 0),
+            .moveImmediate(destination: register(3), value: 0),
+            .branch(target: Self.opaqueTypeMetadataFunction),
+        ]))
+        #expect(result == .opaqueType(
+            descriptor: .boundSymbol(name: Self.glassEffectDescriptorName),
+            ordinal: 0,
+            typeArguments: [.argument(index: 0), .argument(index: 1)]
+        ))
+    }
+
+    /// Only the type slots name anything; a witness-table slot is dropped
+    /// whatever its word holds — here nothing at all.
+    @Test func witnessTableSlotsAreDroppedFromTheArguments() {
+        let result = evaluatedWithOpaqueTypes(sequence([
+            .addImmediate(destination: .stackPointer, source: .stackPointer, addend: -0x40),
+            .loadPairFromMemory(first: register(19), second: register(20), base: register(0), displacement: 0, adjustsBase: false),
+            .storeToMemory(source: register(19), base: .stackPointer, displacement: 0),
+            .storeToMemory(source: register(20), base: .stackPointer, displacement: 0x10),
+            .materializePageAddress(destination: register(2), pageBaseAddress: Self.interleavedOpaqueDescriptor & ~0xFFF),
+            .addImmediate(destination: register(2), source: register(2), addend: Int64(Self.interleavedOpaqueDescriptor & 0xFFF)),
+            .addImmediate(destination: register(1), source: .stackPointer, addend: 0),
+            .moveImmediate(destination: register(0), value: 0),
+            .moveImmediate(destination: register(3), value: 0),
+            .call(target: Self.opaqueTypeMetadataFunction),
+            .addImmediate(destination: .stackPointer, source: .stackPointer, addend: 0x40),
+            .returnFromFunction,
+        ]))
+        #expect(result == .opaqueType(
+            descriptor: .address(Self.interleavedOpaqueDescriptor),
+            ordinal: 0,
+            typeArguments: [.argument(index: 0), .argument(index: 1)]
+        ))
+    }
+
+    /// Every way the call cannot be read leaves the result unknown, never a
+    /// partial type: a descriptor the environment cannot read, a descriptor
+    /// register holding nothing known, an ordinal that is no immediate, and a
+    /// type slot whose word is unknown.
+    @Test func unreadableDescriptorLeavesTheResultUnknown() {
+        func call(descriptor: [ThunkOperation], ordinal: ThunkOperation, buffer: ThunkOperation) -> ThunkTypeExpression? {
+            evaluatedWithOpaqueTypes(sequence(descriptor + [
+                buffer,
+                .moveImmediate(destination: register(0), value: 0),
+                ordinal,
+                .call(target: Self.opaqueTypeMetadataFunction),
+                .returnFromFunction,
+            ]))
+        }
+        let localDescriptor: [ThunkOperation] = [
+            .materializePageAddress(destination: register(2), pageBaseAddress: Self.opaqueDescriptor & ~0xFFF),
+            .addImmediate(destination: register(2), source: register(2), addend: Int64(Self.opaqueDescriptor & 0xFFF)),
+        ]
+        let ownBuffer = ThunkOperation.moveRegister(destination: register(1), source: register(0))
+        let zeroOrdinal = ThunkOperation.moveImmediate(destination: register(3), value: 0)
+
+        // The premise: the same call with everything readable is named.
+        #expect(call(descriptor: localDescriptor, ordinal: zeroOrdinal, buffer: ownBuffer) != nil)
+
+        let unreadableDescriptor: [ThunkOperation] = [
+            .materializePageAddress(destination: register(2), pageBaseAddress: Self.unreadableOpaqueDescriptor & ~0xFFF),
+            .addImmediate(destination: register(2), source: register(2), addend: Int64(Self.unreadableOpaqueDescriptor & 0xFFF)),
+        ]
+        #expect(call(descriptor: unreadableDescriptor, ordinal: zeroOrdinal, buffer: ownBuffer) == nil, "unreadable descriptor")
+        #expect(call(descriptor: [.unmodelled(writtenRegisters: [register(2)])], ordinal: zeroOrdinal, buffer: ownBuffer) == nil, "unknown descriptor register")
+        #expect(call(descriptor: localDescriptor, ordinal: .unmodelled(writtenRegisters: [register(3)]), buffer: ownBuffer) == nil, "unknown ordinal")
+        #expect(call(descriptor: localDescriptor, ordinal: zeroOrdinal, buffer: .unmodelled(writtenRegisters: [register(1)])) == nil, "unknown buffer")
+        #expect(
+            call(descriptor: localDescriptor, ordinal: zeroOrdinal, buffer: .addImmediate(destination: register(1), source: .stackPointer, addend: 0)) == nil,
+            "a type slot whose stack word was never written"
+        )
     }
 
     // MARK: - The field-record shape: cached or constructed
