@@ -390,7 +390,9 @@ extension Node {
         /// is a rebase to a concrete address the reader follows across images
         /// unaided, which is why the macOS caches never showed this shape.
         /// The descriptor symbol is remangled from the node (`…QOMQ`), located
-        /// among the file's direct dependencies with the same search paths
+        /// among the file's direct dependencies and the libraries they
+        /// re-export (a macOS client links SwiftUI, whose `onChange`
+        /// descriptors SwiftUICore exports), with the same search paths
         /// the accessor-thunk reader uses, and read in the image that exports
         /// it. Measured on iOS 26.5 simulator SwiftUI: 207 witnesses printed
         /// `<<opaque return type of …>>` in the dump for want of this — and the
