@@ -386,11 +386,11 @@ C1. **检查点：ControlCenter 读全，框架样本不变** —— 依赖：�
      - `python3 Scripts/run-rendering-ab-verification.py <next> <候选>` → cache 与 `MachOImage` 两条腿逐字节相同；独立文件那条腿若有差异，每一处都是占位或未展开的引用变成了具体类型；
      - 全量 `swift test --skip IntegrationTests` 与 `next` 对照，没有新增的红。
    - 证据：（Ultra，候选 = 功能分支经 `swift package edit` 指向 MachOKitExtensions 功能分支，基线 = `next` 的 bd1bf034；两侧依赖除 MachOKitExtensions 外 36 个逐个相同）ControlCenter `interface -a arm64e`：基线 5 行 / 7 处占位、1 组分支注释，候选 0 / 0、6 组。`run-rendering-ab-verification.py --skip-build`：82 对逐字节相同，2 对不同——`sim-iOS-26.5` 的 WidgetKit dump 与 interface，各 7 处都是同一个 `typealias Body` 的单行变化，基线行里有 1–12 个未展开的 `@_opaqueReturnTypeOf("$s7SwiftUI…")`（`_containerShape`、`keyframeAnimator` 等，描述符在 SwiftUICore，iOS WidgetKit 只链接 SwiftUI），候选行里是 0 个、换成具体类型；cache-15.5、cache-26.6 与 `MachOImage` 腿全部相同。进度表样本从 A/B 产物数：cache-26.6 SwiftUI dump 与 interface 各 0 处占位、17 组分支注释，sim-iOS-26.5 SwiftUI 各 0 处、5 组，两侧相同，与进度表一致；`ConstructedThunkOracleTests` 在各步的整目标运行里都通过。候选全量 `swift test --skip IntegrationTests` 退出码 0：21 个测试运行共 2718 条，0 失败。
-9. **文档** —— 第 23 行
+9. **文档** —— 第 23 行 —— **已完成**
     - 依赖：C1
     - 行为：文档描述与代码一致；`Glossary.md` 有 outlined helper 条目
     - 验收：`AccessorThunkResolutionExplained.md` 的「已知降级」与本提案非目标一致；`OpaqueTypeResolutionProgress.md` 的「一句话现状」改写；`Documentations/README.md` 索引已登记本提案
-    - 证据：
+    - 证据：导读 `AccessorThunkResolutionExplained.md` 新增「按体积优化编出的 thunk」一节（样本四 ControlCenter 的逐行翻译、helper 里的版本检查、frameless callee、SIMD、opaque 类型分支的两处实测结论、AbstractV2）与「只链接 SwiftUI 的根：跟随 re-export」，「已知降级」与非目标一致；`OpaqueTypeResolutionProgress.md` 改写一句话现状，加第 8 批与 ControlCenter、outlined 探针、WidgetKit 三行样本；`Modules/SwiftThunkAnalysis.md` 能力表与解码契约补齐；`ProjectEvolutionLog.md` 加 `## 2026-12-08 读出被 machine outliner 拆开的 accessor thunk`（节号落地时取）；`Glossary.md` 登记 outlined helper；`Documentations/README.md` 两条索引描述更新。文档里出现的类型名、函数名、测试套件名都在代码里 grep 核对过。MachOKitExtensions 的 `DependencyResolution.md` 在第 1 步已更新。
 10. **发版与抬下限** —— 第 5 行
     - 依赖：步骤 9
     - 行为：本库按远端 pin 能编过并通过全量
