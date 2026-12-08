@@ -3811,6 +3811,19 @@
 - **验证**（JHs-Mac-Studio-Ultra，macOS 27.2）：MachOObjCSection 发版前对导出的 `next` 按远端依赖跑它 CI 那组测试，Xcode 26.6 与 27.2 各 403 条全过；它 `main` 上的 CI 两次排不到运行器，第三次通过后才打 tag。本库在 `next`（含第 164 节）加上新下限的导出副本上，按远端发布版依赖（MachOObjCSection 0.10.103、MachOKitExtensions 3.6.0）、Xcode 27.2 跑 `swift test --skip IntegrationTests`：21 个测试包 2,675 条全过，原始退出码 0。
 - **对应版本**：未发版。发版说明要写：`objc evolution --interface` 把 struct / union ivar 的变化标在各字段上，并且读损坏的二进制不再中止。
 
+## 166. 模块文档补齐，改为「模块总结 + 类型文档」，加上手指南
+
+- **时间段**：2026-12-08，`docs/module-reference` 分支，只改文档。
+- **动机**：要让别的开发者能快速上手。原有的模块文档只覆盖 10 个模块，另有 12 个模块（加测试支持）标着「待写」；项目地图的核对基准停在 2026-10-31，落后 552 个提交；没有一篇讲「怎么开始」的文档。
+- **关键决策**：
+  - 模块文档只写总结（定位、从哪读起、子系统一览、重要类型、关键契约要点、测试锚点），重要类型单独成篇，放 `Modules/<模块>/<类型名>.md`。判据：模块的入口或门面类型、跨文件契约落在它身上的类型、新人最常改的类型；小模块可以没有类型文档。
+  - 每篇新文档都有「从哪读起」：一条调用链加入口函数，告诉新人先看哪里。
+  - 之前写的 10 篇是一篇写全的旧格式，这次不拆，覆盖表里标明。
+  - 总索引不重排，只在顶部加阅读路线。
+- **落地**：新增 14 篇模块总结（SwiftIndexing、SwiftPrinting、MachOSwiftSection、MachOSwiftSectionC、SwiftSectionMacros、SwiftInspection、SwiftSpecialization、SwiftAttributeInference、SwiftDeclarationRendering、SwiftDump、SwiftOutputTransformer、SwiftTypeNameResolution、SwiftDiffing、Utilities）与测试支持一篇（TestSupport，含 reader-benchmark），类型文档 29 篇；新增 [GettingStarted.md](GettingStarted.md)；[ProjectMap.md](ProjectMap.md) 核对基准前移到 `124a0222`；[Modules/README.md](Modules/README.md) 改写作约定、覆盖表加「类型文档」一列；[Documentations/README.md](../README.md) 顶部加阅读路线并登记全部新文档。
+- **写文档时发现、没有处理的**：`MetadataRequest.isBlocking` 读写的是运行时的 `NonBlocking_bit`，含义相反，`.completeAndBlocking` 实际发出非阻塞请求（疑似 bug，已在 [MetadataWrapper.md](Modules/MachOSwiftSection/MetadataWrapper.md) 记为陷阱）；`CLAUDE.md` 的模块层级图与 OutputTransformer 一条已过时；若干死代码与过时注释，见各类型文档的「契约与陷阱」。
+- **对应版本**：不涉及代码，不影响版本。
+
 ## 维护约定
 
 1. **每个非平凡批次结束时必须在本文追加/更新一节**（新工作弧新增一节；延续既有弧则在该节
