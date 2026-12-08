@@ -1,5 +1,12 @@
 # Documentation
 
+**第一次参与开发，按这个顺序读：**
+
+1. [Internal/GettingStarted.md](Internal/GettingStarted.md) —— 上手指南：环境与兄弟仓库、构建与测试、按什么顺序读文档、一次改动怎么落地。
+2. [Internal/ProjectMap.md](Internal/ProjectMap.md) —— 项目地图（见下一段）。
+3. [Internal/Modules/README.md](Internal/Modules/README.md) —— 每个模块一篇总结，重要类型另有类型文档；先读要改的模块，再读它依赖的那一层。
+4. [Glossary.md](Glossary.md) —— 项目自造的词；[Evolutions/README.md](Evolutions/README.md) —— 每个设计「为什么这样」的提案。
+
 **Start here: [Internal/ProjectMap.md](Internal/ProjectMap.md)** — 项目地图：项目现在长什么样（产物、模块分层、`dump` / `interface` / `evolution` 三条关键流程、地标、术语、在做的事、复杂度热点），头部记着核对时的 commit，之后的改动从那里讲起。
 
 Documentation is split by audience.
@@ -60,9 +67,10 @@ Everything under [`Internal/`](Internal/) is maintainer-facing.
 Design notes, migration guides, refactor write-ups, and per-task reports for contributors to
 this repository. Not part of the public documentation surface (mixed Chinese / English).
 
-**Per-module reference docs** live in [`Internal/Modules/`](Internal/Modules/README.md) — one doc
-per library module (what it is, its subsystems, their contracts, and where the detail docs are),
-the authoritative entry point for each module. Coverage status is tracked in that directory's
+**Per-module reference docs** live in [`Internal/Modules/`](Internal/Modules/README.md) — one summary
+per library module (what it is, where to start reading, its subsystems, its key contracts), plus a
+type doc under `Internal/Modules/<Module>/` for each important type, the authoritative entry point
+for each module. Coverage status is tracked in that directory's
 README; topic docs stay in the flat `Internal/` layer and are linked from the module docs.
 
 **Start here for history:** [ProjectEvolutionLog.md](Internal/ProjectEvolutionLog.md) is the
@@ -80,7 +88,23 @@ selects names using each access's offset and width.
 
 | Doc | What it covers |
 |---|---|
-| [Modules/](Internal/Modules/README.md) | **按模块组织的参考文档系列**：每个库模块一篇权威入口（定位 / 子系统分工 / 跨文件契约 / 细节文档指路）；该目录 README 是覆盖状态表。 |
+| [Modules/](Internal/Modules/README.md) | **按模块组织的参考文档系列**：每个库模块一篇总结（定位 / 从哪读起 / 子系统一览 / 关键契约 / 细节文档指路），重要类型在 `Modules/<模块>/` 下各有一篇类型文档；该目录 README 是写作约定与覆盖状态表。 |
+| [GettingStarted.md](Internal/GettingStarted.md) | **上手指南**：第一次参与开发读这篇——环境与兄弟仓库、构建与测试、阅读顺序、一次改动怎么落地、去哪找什么。 |
+| [Modules/Utilities.md](Internal/Modules/Utilities.md) | Utilities 模块总结：被 `MachOSwiftSection` 再导出的小工具：有界并发 map、`@Layout` 宏的声明、`SubstitutionMap`、抛错的 `init(bitPattern:)`，以及什么样的工具该放这里。 |
+| [Modules/SwiftSectionMacros.md](Internal/Modules/SwiftSectionMacros.md) | SwiftSectionMacros 模块总结：`@ResolvableLocatableLayoutWrapper` 与 `@Layout` 的宏实现：生成什么、宿主要满足什么（文件要 `import MachOKit`）、偏移不补对齐。 |
+| [Modules/MachOSwiftSection.md](Internal/Modules/MachOSwiftSection.md) | MachOSwiftSection 模块总结：ABI 模型：`machO.swift` 入口、descriptor 与 metadata 两族 wrapper、generic context、四种偏移口径、给 `Models/` 加公开成员的流程。 类型文档：[`ContextDescriptorWrapper`](Internal/Modules/MachOSwiftSection/ContextDescriptorWrapper.md)、[`MetadataWrapper`](Internal/Modules/MachOSwiftSection/MetadataWrapper.md)、[`SwiftSectionRepresentable`](Internal/Modules/MachOSwiftSection/SwiftSectionRepresentable.md)、[`TargetGenericContext`](Internal/Modules/MachOSwiftSection/TargetGenericContext.md)。 |
+| [Modules/MachOSwiftSectionC.md](Internal/Modules/MachOSwiftSectionC.md) | MachOSwiftSectionC 模块总结：ABI 层的 C 部分：为什么用 C 调 metadata accessor 与 value witness、谁调它。 |
+| [Modules/SwiftInspection.md](Internal/Modules/SwiftInspection.md) | SwiftInspection 模块总结：运行时 metadata 分析与符号归属：`SymbolicDemangler`、`_symbolic` 符号索引、泛型参数的层号与实参绑定、enum 布局计算。 类型文档：[`EnumLayoutCalculator`](Internal/Modules/SwiftInspection/EnumLayoutCalculator.md)、[`GenericParameterDepthLayout`](Internal/Modules/SwiftInspection/GenericParameterDepthLayout.md)、[`SymbolicDemangler`](Internal/Modules/SwiftInspection/SymbolicDemangler.md)、[`SymbolicManglingIndex`](Internal/Modules/SwiftInspection/SymbolicManglingIndex.md)。 |
+| [Modules/SwiftIndexing.md](Internal/Modules/SwiftIndexing.md) | SwiftIndexing 模块总结：镜像 → 声明模型：`SwiftDeclarationIndexer` 的 `prepare()` 流水线、从符号建 extension、容器统一、indexer 生命周期决定镜像缓存的生命周期。 类型文档：[`SwiftDeclarationIndexer`](Internal/Modules/SwiftIndexing/SwiftDeclarationIndexer.md)。 |
+| [Modules/SwiftAttributeInference.md](Internal/Modules/SwiftAttributeInference.md) | SwiftAttributeInference 模块总结：源码级属性的推断：每种属性依据什么证据、推断不了什么、谁调它。 |
+| [Modules/SwiftSpecialization.md](Internal/Modules/SwiftSpecialization.md) | SwiftSpecialization 模块总结：泛型特化：`GenericSpecializer` 的两步 API、进程内与离线两条路、遵循从哪来、`TypeDefinition` 上嫁接的特化结果。 类型文档：[`ConformanceProvider`](Internal/Modules/SwiftSpecialization/ConformanceProvider.md)、[`GenericSpecializer`](Internal/Modules/SwiftSpecialization/GenericSpecializer.md)、[`TypeDefinition+Specialization`](Internal/Modules/SwiftSpecialization/TypeDefinition+Specialization.md)。 |
+| [Modules/SwiftDeclarationRendering.md](Internal/Modules/SwiftDeclarationRendering.md) | SwiftDeclarationRendering 模块总结：dump 与 interface 共用的注释引擎：`FieldLayoutRenderer` 按读者特化、`DeclarationRenderConfiguration`、`StructuredComment`、`MultilineTypeFormatting`、opaque 改写导读。 类型文档：[`DeclarationRenderConfiguration`](Internal/Modules/SwiftDeclarationRendering/DeclarationRenderConfiguration.md)、[`FieldLayoutRenderer`](Internal/Modules/SwiftDeclarationRendering/FieldLayoutRenderer.md)、[`MultilineTypeFormatting`](Internal/Modules/SwiftDeclarationRendering/MultilineTypeFormatting.md)、[`StructuredComment`](Internal/Modules/SwiftDeclarationRendering/StructuredComment.md)。 |
+| [Modules/SwiftPrinting.md](Internal/Modules/SwiftPrinting.md) | SwiftPrinting 模块总结：声明模型 → Swift 源码：`SwiftDeclarationPrinter` 的打印流程与错误契约、配置与标记模式、按层拆开的节点打印器。 类型文档：[`NodePrintable`](Internal/Modules/SwiftPrinting/NodePrintable.md)、[`SwiftDeclarationPrintConfiguration`](Internal/Modules/SwiftPrinting/SwiftDeclarationPrintConfiguration.md)、[`SwiftDeclarationPrinter`](Internal/Modules/SwiftPrinting/SwiftDeclarationPrinter.md)。 |
+| [Modules/SwiftDump.md](Internal/Modules/SwiftDump.md) | SwiftDump 模块总结：`dump` 输出路径：dumper 协议、`ClassDumper`、`ProtocolConformanceDumper`，以及 dump 与 interface 两条路的分工。 类型文档：[`ClassDumper`](Internal/Modules/SwiftDump/ClassDumper.md)、[`ProtocolConformanceDumper`](Internal/Modules/SwiftDump/ProtocolConformanceDumper.md)、[`TypedDumper`](Internal/Modules/SwiftDump/TypedDumper.md)。 |
+| [Modules/SwiftDiffing.md](Internal/Modules/SwiftDiffing.md) | SwiftDiffing 模块总结：不碰 Mach-O 的 ABI 比较：`ABIDiffer` 的身份键与 payload 键、`ABIEvolutionBuilder` 的 N 版本矩阵、`ABISnapshotDocument` 的格式版本。 类型文档：[`ABIDiffer`](Internal/Modules/SwiftDiffing/ABIDiffer.md)、[`ABIEvolutionBuilder`](Internal/Modules/SwiftDiffing/ABIEvolutionBuilder.md)、[`ABISnapshotDocument`](Internal/Modules/SwiftDiffing/ABISnapshotDocument.md)。 |
+| [Modules/SwiftTypeNameResolution.md](Internal/Modules/SwiftTypeNameResolution.md) | SwiftTypeNameResolution 模块总结：`__C` 类型名的真实模块：打印器与 swift-type-indexing 之间的适配层、私有 CF 类型、搬过家的 Swift 类型。 |
+| [Modules/SwiftOutputTransformer.md](Internal/Modules/SwiftOutputTransformer.md) | SwiftOutputTransformer 模块总结：注释的 token 模板：与 swift-semantic-string 的 `OutputTransformer` 的关系、`Transformer.SwiftEnumLayout` 的三层模板与预设。 类型文档：[`Transformer.SwiftEnumLayout`](Internal/Modules/SwiftOutputTransformer/Transformer.SwiftEnumLayout.md)。 |
+| [Modules/TestSupport.md](Internal/Modules/TestSupport.md) | TestSupport 模块总结：测试支持三个模块与 `reader-benchmark`：`SwiftFixtureBuild` 现编 fixture、`ABIRecordWalker` 快照与覆盖扫描、泛型特化的测试环境。 类型文档：[`ABIRecordWalker`](Internal/Modules/TestSupport/ABIRecordWalker.md)、[`GenericSpecializationFixture`](Internal/Modules/TestSupport/GenericSpecializationFixture.md)、[`SwiftFixtureBuild`](Internal/Modules/TestSupport/SwiftFixtureBuild.md)。 |
 | [Modules/SwiftSectionKit.md](Internal/Modules/SwiftSectionKit.md) | SwiftSectionKit 模块参考（兼 `swift-section` 包装层）：一个子命令一个请求类型、输出端三路与换行语义、诊断 = 级别 + 命令行原文、环境注入、`MachOSource` 唯一加载器；包装层只剩 flag 映射 / 错误翻译 / 流路由 / 退出码；与拆分前的两类有意偏差；测试锚点与「加一个 flag」的步骤。 |
 | [DependencyResolution.md（MachOKitExtensions）](https://github.com/MxIris-Reverse-Engineering/MachOKitExtensions/blob/main/Documentations/Internal/DependencyResolution.md) | `MachODependencies` 自 0.25.0 起由 MachOKitExtensions 2.0.0 提供，实现说明在该仓库：所有功能共用的依赖解析——搜索路径、load name 归一、两种定位器、direct / transitive 遍历与顺序契约、未解析清单。本库 SwiftLayout 与 SwiftInterface 两处薄包装的语义边界见 [Modules/SwiftLayout.md](Internal/Modules/SwiftLayout.md) 与 [Modules/SwiftInterface.md](Internal/Modules/SwiftInterface.md)。 |
 | [SharedCache.md（MachOKitExtensions）](https://github.com/MxIris-Reverse-Engineering/MachOKitExtensions/blob/main/Documentations/Internal/SharedCache.md) | `MachOCaches` 自 0.25.0 起由 MachOKitExtensions 2.0.0 提供，实现说明在该仓库：按镜像缓存的原语（不是 dyld cache 的支持层）——`SharedCache` 的 get-or-build 与「构建闭包在调用点」、`SharedCacheKey`、`SharedCacheRegistry` 的认领与最后持有者驱逐、eviction group 与 follows、宿主接内存压力的入口。本库各模块的驱逐组声明在各自的 `SharedCacheEvictionGroup+<Module>.swift`。 |
