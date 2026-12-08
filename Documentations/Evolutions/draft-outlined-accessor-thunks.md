@@ -352,11 +352,11 @@ extension ThunkEvaluationEnvironment {
    - 行为：`loadOfAQRegisterReadsTwoWords`；`storeOfADRegisterWritesOneWord`；`pairOfQRegistersDecodesFourWords`；`writeBackSIMDLoadStaysUnmodelled`；`moviReportsTheSIMDRegisterItWrites`
    - 验收：`swift test --filter CapstoneThunkDecoderTests --skip IntegrationTests` → 通过（只有单元测试）
    - 证据：（Ultra）只提交测试时 `--filter CapstoneThunkDecoderTests` 退出码 1：`type 'ThunkOperation' has no member 'loadSIMDRegistersFromMemory'`、`type 'ThunkRegister' has no member 'simd'`；实现后 `--filter "CapstoneThunkDecoderTests|ThunkTypeEvaluatorTests|AccessorThunkAnalyzerTests|ThunkRegisterTrackerTests" --skip IntegrationTests` 退出码 0（59 条），`--filter SwiftThunkAnalysisTests` 退出码 0（98 条）。主会话重跑验收命令，退出码 0、59 条。只有单元测试。
-4. **求值器：SIMD 字与无栈帧被调方** —— 第 10、18 行
+4. **求值器：SIMD 字与无栈帧被调方** —— 第 10、18 行 —— **已完成**
    - 依赖：步骤 3
    - 行为：`qRegisterRoundTripsTwoArgumentWordsThroughTheStack`；`callForgetsSIMDWordsExceptTheLowHalvesOfV8ThroughV15`；`framelessHelperKeepsTheRegistersItSets`；`framelessHelperKeepsItsStoresIntoTheCallersFrame`；`helperThatOpensAFrameStillClobbersCallerSavedRegisters`；`framelessHelperTailCallingAnOpaqueTargetLeavesX0Unknown`；`tailCallToAnUnknownTargetForgetsCallerSavedRegisters`
    - 验收：`swift test --filter ThunkTypeEvaluatorTests --skip IntegrationTests` → 通过，且 [0031](0031-merged-accessor-inline-evaluation.md) 的 `MergedAccessorFixtureTests` 仍通过（只有单元测试）
-   - 证据：
+   - 证据：（Ultra）只提交测试时 `--filter ThunkTypeEvaluatorTests --skip IntegrationTests` 退出码 1，5 条红（两条守卫测试按预期本来就绿）；实现后同一命令退出码 0（29 条）；`--filter MergedAccessorFixtureTests` 退出码 0；`--filter SwiftThunkAnalysisTests --skip IntegrationTests` 退出码 0（105 条，`ConstructedThunkOracleTests` 通过，已有 thunk 的读法没变）。主会话重跑整个目标核对一致。只有单元测试。
 5. **分析器：经 helper 的版本检查** —— 第 11、12、19 行
    - 依赖：步骤 4
    - 行为：`availabilityCheckBehindAnOutlinedHelperIsRecognized`；`helperThatLoadsArgumentsBeforeTheImmediatesIsRecognized`；`helperArgumentsBecomeTheCheckVersion`；`satisfiedBranchComesFirstThroughAHelper`；`helperWithoutTheFourImmediatesIsNotAnAvailabilityCheck`；`helperThatMovesTheStackPointerIsNotAnAvailabilityCheck`
@@ -411,3 +411,4 @@ C1. **检查点：ControlCenter 读全，框架样本不变** —— 依赖：�
 | 2026-12-08 | 第 1 步：遍历先按依赖种类过滤、再查「已访问」 | 否则一个只是普通链接某库的镜像先遇到它，会把它标成已访问，挡掉后面 re-export 它的那条路；顺序与递归用现编的 7 个 C 库（`-Wl,-reexport_library` 写出真的 `LC_REEXPORT_DYLIB`）钉住，SwiftUI 那两条用宿主 cache，没有 cache 时跳过 |
 | 2026-12-08 | 第 2 步：测试放进新套件 `ReexportedDependencyResolutionTests` | 共用一个只链接 SwiftUI 的现编 dylib（`.task` 与 `.onChange` 两个 view）；`onChange` 展开只断言由探针决定的部分（`ModifiedContent<`、`SwiftUI.Text`、`<Swift.Int>`、没有未展开引用），SwiftUICore 的实现细节随系统版本变，不写死 |
 | 2026-12-08 | 第 3 步：取操作数的 `register(at:of:)` 仍只认通用寄存器 | SIMD 寄存器只经 `writtenRegisters` 与新的 SIMD load/store 识别，向量 `mov`、`umov` 等不会被误读成通用寄存器的 `moveRegister`；原 `thunkRegister(from:)` 改名 `generalPurposeRegister(from:)`。Capstone 没有 `v` 寄存器枚举，向量操作数报成 `q`；成对 load/store 要求两个寄存器同宽才建模；literal load 与带索引寻址保持 `unmodelled` |
+| 2026-12-08 | 第 4 步：尾调用跟进到开过栈帧的函数时也按 AAPCS 处理 | 提案写「照旧」，原来这里不忘任何寄存器；改成与 `call` 一样先忘 `x0`–`x17` 再写回 `x0`，否则外层被整份采纳的无栈帧 helper 会把过时的 `x1`–`x17` 带回调用方。「动过栈指针」在 `assign` / `forget` 里统一置位，任何 write-back 都算（现有代码 write-back 一律清空栈模型）；SIMD 寄存器只经它自己的 load 设值，`moveRegister` 写到它时只遗忘 |
