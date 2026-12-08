@@ -59,7 +59,7 @@ swift-section interface -a arm64e /System/Library/CoreServices/ControlCenter.app
 3. **建模 opaque 类型分支与 SIMD 搬运。**
    - `swift_getOpaqueTypeMetadata2(request, arguments, descriptor, index)`（以及旧版 `swift_getOpaqueTypeMetadata`，参数相同）认作新的 `ThunkCallee.opaqueTypeMetadata`，结果是新的 `ThunkTypeExpression.opaqueType(descriptor:ordinal:typeArguments:)`。
    - 描述符有两种来源：本镜像内的地址（`adrp`/`add`，`.address`），或 GOT 槽按名 bind 到别的镜像（新的求值器值 `.boundSymbol`，名字来自 `slotSymbolName(at:)`）。
-   - 参数缓冲区里哪几个字是类型，由描述符的泛型上下文决定：环境协议新增 `argumentSlots(ofOpaqueTypeDescriptor:)`，`MachOThunkEnvironment` 在本镜像或经 `DependencyImageResolver` 定位到的镜像里读描述符，复用 `accessorArgumentSlots(ofDescriptorAt:in:)`。
+   - 参数缓冲区里哪几个字是类型，由描述符的泛型上下文决定，但要去掉 opaque 结果类型自己的那一层：环境协议新增 `argumentSlots(ofOpaqueTypeDescriptor:)`，`MachOThunkEnvironment` 在本镜像或经 `DependencyImageResolver` 定位到的镜像里读描述符，取 `GenericParameterDepthLayout.make(forOpaqueType:genericContext:in:)` 的层次，丢掉最后一层的参数和它们的 conformance 要求（实现时实测发现，见决策日志）。
    - 节点构造器把它变成与 `SymbolicDemangler` 读按名引用时同形状的 `opaqueType` 节点（`opaqueReturnTypeOf` + 序号 + 按深度分层的参数），之后的参数替换与 [0033](0033-by-name-opaque-reference-expansion.md) 的按名展开原样接手，不改渲染层。
    - 解码器认 `q`/`d` 寄存器的 `ldr`/`ldur`/`str`/`stur`/`ldp`/`stp`（不含 write-back 形式），SIMD 寄存器的任何宽度折叠成一个 `ThunkRegister`；求值器按 64 位字记它们的值，`unmodelled` 指令写到的 SIMD 寄存器一并忘掉。
 4. **依赖查找跟随 re-export。** MachOKitExtensions 的 `DependencyTraversal` 新增 `.directAndReexported`：根的直接依赖，加上它们 re-export（`LC_REEXPORT_DYLIB`）的库，递归到底——正是 dyld 解析根的 bind 时会搜的那批镜像。本库的 `DependencyImageResolver` 改用它；它同时服务于 thunk 读取器的 bind 查找和按名 opaque 展开。MachOKitExtensions 先发 3.7.0，本库再把下限抬到 3.7.0。
@@ -284,7 +284,7 @@ extension ThunkEvaluationEnvironment {
 
 `apply(callee: .opaqueTypeMetadata)`：描述符取自 `x2`（`.address` 或 `.boundSymbol`，其余为未知），序号取自 `x3` 的立即数，参数缓冲区取自 `x1`（`.stackAddress` 读栈槽；`.argumentBuffer` 即 thunk 自己的缓冲区，第 `i` 个字是 `.argument(index: i)`）；按 `argumentSlots(ofOpaqueTypeDescriptor:)` 把类型槽的字转成表达式，任何一个转不出整个结果就是 `nil`，和 `boundType(accessorAddress:argumentSlots:)` 同一条规则。
 
-`MachOThunkEnvironment.argumentSlots(ofOpaqueTypeDescriptor:)`：`.address` 在本镜像内时用本镜像的偏移；`.boundSymbol` 经 `dependencyImages.location(ofExportedSymbol:searchPaths:)` 定位镜像与偏移，定位不到时把名字记进 `unlocatedBindNames`（读取器据此报 `calleeInUnlocatedImage`）；两者都交给现有的 `accessorArgumentSlots(ofDescriptorAt:in:)`。另加一个 package 方法给节点构造器取同一个描述符的 `GenericParameterDepthLayout`，把扁平的类型参数分到各层。
+`MachOThunkEnvironment.argumentSlots(ofOpaqueTypeDescriptor:)`：`.address` 在本镜像内时用本镜像的偏移；`.boundSymbol` 经 `dependencyImages.location(ofExportedSymbol:searchPaths:)` 定位镜像与偏移，定位不到时把名字记进 `unlocatedBindNames`（读取器据此报 `calleeInUnlocatedImage`）；定位到的位置必须真是 opaque 类型描述符。**参数槽不能直接用 `accessorArgumentSlots(ofDescriptorAt:in:)`**：opaque 描述符的泛型上下文是 opaque 的 interface signature，最后一层是 opaque 结果类型本身，它们和挂在它们上面的 conformance 要求都算 key argument；而调用方填缓冲区时只用声明自己的签名（IRGen 的 `withOpaqueTypeGenericArgs`）。所以私有的 `opaqueTypeArgumentSlots` 取 `GenericParameterDepthLayout.make(forOpaqueType:genericContext:in:)` 最后一层的参数个数 `n`，丢掉最后 `n` 个参数，再从 key 要求里丢掉 `numUnderlyingTypeArguments − n` 个见证表（按规范顺序它们排在最后）；层次读不出时答 `nil`。package 方法 `opaqueTypeDescriptorOrigin(of:)` 给节点构造器同一个描述符的镜像与偏移（按引用缓存），节点构造器自己用同一个 `make` 取层次，把扁平的类型参数分到各层。
 
 `ThunkTypeNodeBuilder.typeNode(for: .opaqueType)`：
 
@@ -362,11 +362,11 @@ extension ThunkEvaluationEnvironment {
    - 行为：`availabilityCheckBehindAnOutlinedHelperIsRecognized`；`helperThatLoadsArgumentsBeforeTheImmediatesIsRecognized`；`helperArgumentsBecomeTheCheckVersion`；`satisfiedBranchComesFirstThroughAHelper`；`helperWithoutTheFourImmediatesIsNotAnAvailabilityCheck`；`helperThatMovesTheStackPointerIsNotAnAvailabilityCheck`
    - 验收：单元测试通过；Ultra 上对 `-Osize` 探针跑 `interface` → `TaskArmsView.Body` 读出，带 `macOS 26.4` 两行注释；对 ControlCenter → 42264 与 6044136 不再是占位，各带一组分支注释
    - 证据：（Ultra）只提交测试时 `--filter AccessorThunkAnalyzerTests --skip IntegrationTests` 退出码 1，前 4 条红（两条守卫测试按预期本来就绿）；实现后退出码 0（23 条），`--filter SwiftThunkAnalysisTests` 退出码 0（111 条，含 `ConstructedThunkOracleTests`）。release CLI 对 `-Osize` 探针：`TaskArmsView.Body` 上方多出 `macOS 26.4 or later: …_TaskModifier2>` / `before macOS 26.4: …_TaskModifier>`。ControlCenter `interface -a arm64e`：`accessor function at` 2 → 2（剩 42092 两行，第 7 步的事），分支注释 1 → 4（新增两组 macOS 26.4：`_TaskModifier2` / `_TaskModifier`、`CachedAsyncImage<A>` 的 `_TaskValueModifier2<URLRequest?>` / `_TaskValueModifier<…>`；一组 macOS 26.0）。主会话重跑测试与两条 CLI 核对一致，并确认 `CachedAsyncImage` 注释里的 `A` 是它自己的泛型参数。
-6. **opaque 类型分支：求值与环境** —— 第 13–15、18 行
+6. **opaque 类型分支：求值与环境** —— 第 13–15、18 行 —— **已完成**
    - 依赖：步骤 4
    - 行为：`opaqueTypeMetadataCallYieldsAnOpaqueTypeExpression`；`descriptorBoundByNameIsKeptAsABoundSymbol`；`argumentsComeFromTheStackBufferX1PointsAt`；`argumentsComeFromTheThunksOwnBuffer`；`witnessTableSlotsAreDroppedFromTheArguments`；`unreadableDescriptorLeavesTheResultUnknown`；`unlocatedDescriptorIsReportedAsAnUnlocatedBind`
    - 验收：`swift test --filter ThunkTypeEvaluatorTests --skip IntegrationTests` → 通过（只有单元测试）
-   - 证据：
+   - 证据：（Ultra）只提交测试时 `--filter "ThunkTypeEvaluatorTests|OpaqueTypeDescriptorEnvironmentTests"` 退出码 1（编不过：`MachOThunkEnvironment` 没有 `argumentSlots` / `opaqueTypeDescriptorOrigin`）；实现后退出码 0（38 条），验收命令 `--filter ThunkTypeEvaluatorTests` 退出码 0（35 条），整个 `--filter SwiftThunkAnalysisTests` 退出码 0（120 条，含 `ConstructedThunkOracleTests`）。另加两条：`boundDescriptorIsReadFromTheImageExportingIt`（经默认搜索路径在 SwiftUICore 找到 `onChange` 描述符）、`localDescriptorIsReadAtItsAddress`。主会话重跑整个目标核对一致。只有单元测试。
 7. **opaque 类型分支：节点** —— 第 16 行
    - 依赖：步骤 6
    - 行为：`boundOpaqueDescriptorBuildsTheSameNodeTheDemanglerReadsByName`；`localOpaqueDescriptorBuildsTheSameNodeAsItsSymbolicReference`；`typeArgumentsAreSplitByTheDescriptorsDepths`；`foreignCacheAddressIsNotNamed`
@@ -413,3 +413,4 @@ C1. **检查点：ControlCenter 读全，框架样本不变** —— 依赖：�
 | 2026-12-08 | 第 3 步：取操作数的 `register(at:of:)` 仍只认通用寄存器 | SIMD 寄存器只经 `writtenRegisters` 与新的 SIMD load/store 识别，向量 `mov`、`umov` 等不会被误读成通用寄存器的 `moveRegister`；原 `thunkRegister(from:)` 改名 `generalPurposeRegister(from:)`。Capstone 没有 `v` 寄存器枚举，向量操作数报成 `q`；成对 load/store 要求两个寄存器同宽才建模；literal load 与带索引寻址保持 `unmodelled` |
 | 2026-12-08 | 第 4 步：尾调用跟进到开过栈帧的函数时也按 AAPCS 处理 | 提案写「照旧」，原来这里不忘任何寄存器；改成与 `call` 一样先忘 `x0`–`x17` 再写回 `x0`，否则外层被整份采纳的无栈帧 helper 会把过时的 `x1`–`x17` 带回调用方。「动过栈指针」在 `assign` / `forget` 里统一置位，任何 write-back 都算（现有代码 write-back 一律清空栈模型）；SIMD 寄存器只经它自己的 load 设值，`moveRegister` 写到它时只遗忘 |
 | 2026-12-08 | 第 5 步：只把环境认不出名字的 `bl` 目标当 helper 候选去解码；「以 `b X` 离开」取 helper 最后一条指令、`X` 在 helper 首尾之外 | 已知 accessor 不必解码；验收的偏差：6044136 在第 4 步之后就已按无版本检查读出（只有满足的一支），所以这一步占位数不变（2 → 2），变化在分支注释（1 → 4） |
+| 2026-12-08 | 第 6 步偏离：opaque 描述符的参数槽去掉最后一层 | 提案原写「直接交给 `accessorArgumentSlots(ofDescriptorAt:in:)`」，实测会数错：非泛型 struct 的 `body` 读出 `[type, witnessTable]`（应为空），`onChange` 读出 3 类型 + 3 见证表（应为 2 + 2）；描述符的泛型上下文含 opaque 结果类型自己那一层，运行时的参数缓冲区不含。两个样本的缓冲区字数（ControlCenter 2 个、`glassEffect` 4 个）与新读法一致。路线不变，只换数槽位的办法；给节点构造器的 package 方法定为 `opaqueTypeDescriptorOrigin(of:)` |
