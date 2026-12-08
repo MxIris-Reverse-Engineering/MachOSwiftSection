@@ -40,7 +40,18 @@ import Foundation
 /// its result stays unknown and the arms stay the analyzer's to explore; a
 /// function already being followed is not entered again; and the depth is
 /// capped. After the callee returns, `x1`–`x17` are forgotten and the
-/// caller's own stack model is kept, as AAPCS64 promises.
+/// caller's own stack model is kept, as AAPCS64 promises — unless the callee
+/// never moved the stack pointer. Such a callee is a helper the machine
+/// outliner cut out of its caller's own body: it runs in the caller's frame,
+/// sets the caller's registers and writes the caller's stack, so its whole
+/// state when it leaves becomes the caller's, exactly as if inlined. A tail
+/// call into a function the evaluator can neither name nor follow forgets
+/// `x0`–`x17` before leaving, so a helper ending in one (the outlined version
+/// check's `b <check>`) leaves nothing of its outgoing arguments behind.
+///
+/// SIMD&FP registers are tracked as 64-bit words, two per register: enough
+/// for the `q` register a thunk carries two argument words in from the
+/// buffer to the stack. Across a call only word 0 of `v8`–`v15` survives.
 ///
 /// The stack is modelled as slots keyed by their offset from the stack
 /// pointer *at entry*: `sub sp, sp, #48` moves the pointer, and every later
@@ -164,7 +175,13 @@ public struct ThunkTypeEvaluator {
     /// first; empty for the thunk itself.
     private let followedFunctions: [UInt64]
     private var valuesByRegister: [ThunkRegister: Value] = [:]
+    /// The SIMD&FP registers, by 64-bit word.
+    private var valuesBySIMDWord: [SIMDWord: Value] = [:]
     private var valuesByStackOffset: [Int64: Value] = [:]
+    /// Whether any step assigned or forgot the stack pointer, or wrote
+    /// back a base register — a function that did opened a frame of its
+    /// own, and its state is not its caller's.
+    private var movedStackPointer = false
     private var lastComparison: (register: ThunkRegister, value: Int64)?
     private var callSites: [CallSite] = []
     private var limitations: [ThunkAnalysisLimitation] = []
@@ -258,6 +275,15 @@ public struct ThunkTypeEvaluator {
         return Outcome(result: nil, decidedInstructionIndex: decidedInstructionIndex, callSites: callSites, limitations: limitations)
     }
 
+    /// One 64-bit word of a SIMD&FP register: `index` 0 is the low half.
+    private struct SIMDWord: Hashable {
+        let register: ThunkRegister
+        let index: Int
+    }
+
+    /// The number of 64-bit words a SIMD&FP register holds.
+    private static let wordsPerSIMDRegister = 2
+
     private enum Step {
         case `continue`
         case jump(UInt64)
@@ -314,13 +340,27 @@ public struct ThunkTypeEvaluator {
                 store(valuesByRegister[first], to: base, displacement: displacement)
                 store(valuesByRegister[second], to: base, displacement: displacement + 8)
             }
-        case .loadSIMDRegistersFromMemory, .storeSIMDRegistersToMemory:
-            // Not followed yet: the evaluator keeps no SIMD&FP words, so a
-            // load forgets nothing it holds and a store leaves the stack
-            // slots as they were — what these instructions did while they
-            // decoded as unmodelled. Step 4 of the outlined-accessor-thunks
-            // proposal tracks the words.
-            break
+        case .loadSIMDRegistersFromMemory(let destinations, let base, let displacement, let wordsPerRegister):
+            for (registerIndex, destination) in destinations.enumerated() {
+                for wordIndex in 0 ..< Self.wordsPerSIMDRegister {
+                    let word = SIMDWord(register: destination, index: wordIndex)
+                    guard wordIndex < wordsPerRegister else {
+                        // A narrower load zeroes the rest of the register;
+                        // nothing a thunk reads back as a type.
+                        valuesBySIMDWord.removeValue(forKey: word)
+                        continue
+                    }
+                    let wordDisplacement = displacement + Int64((registerIndex * wordsPerRegister + wordIndex) * 8)
+                    valuesBySIMDWord[word] = loaded(from: base, displacement: wordDisplacement)
+                }
+            }
+        case .storeSIMDRegistersToMemory(let sources, let base, let displacement, let wordsPerRegister):
+            for (registerIndex, source) in sources.enumerated() {
+                for wordIndex in 0 ..< min(wordsPerRegister, Self.wordsPerSIMDRegister) {
+                    let wordDisplacement = displacement + Int64((registerIndex * wordsPerRegister + wordIndex) * 8)
+                    store(valuesBySIMDWord[SIMDWord(register: source, index: wordIndex)], to: base, displacement: wordDisplacement)
+                }
+            }
         case .call(let target):
             callSites.append(CallSite(instructionIndex: instructionIndex, target: target))
             call(environment.callee(at: target), staticTarget: target, at: instructionIndex, policy: policy)
@@ -494,8 +534,7 @@ public struct ThunkTypeEvaluator {
     /// result.
     private mutating func call(_ callee: ThunkCallee, staticTarget: UInt64?, at instructionIndex: Int, policy: BranchPolicy) {
         if case .unknown = callee, let staticTarget, let followed = follow(functionAt: staticTarget, calledFrom: instructionIndex, policy: policy) {
-            forgetCallerSavedRegisters()
-            assign(followed.valueOnLeaving, to: ThunkRegister(number: 0))
+            takeEffects(of: followed)
             return
         }
         apply(callee: callee)
@@ -503,11 +542,20 @@ public struct ThunkTypeEvaluator {
 
     /// A call that does not return here: the function's result is the
     /// callee's.
+    ///
+    /// The state this function leaves with matters when it is itself a
+    /// frameless callee being taken in whole: after a tail call it is what
+    /// the tail-called function left, by the same rules as a call.
     private mutating func tailCall(_ callee: ThunkCallee, staticTarget: UInt64?, at instructionIndex: Int, policy: BranchPolicy) -> Step {
         if case .unknown = callee {
             guard let staticTarget, let followed = follow(functionAt: staticTarget, calledFrom: instructionIndex, policy: policy) else {
+                // Unnamed and not followed — left opaque on purpose (the
+                // availability check), or undecodable: it clobbers what any
+                // callee may, and what it returns is unknown.
+                forgetCallerSavedRegisters()
                 return .left(nil, throughReturn: false)
             }
+            takeEffects(of: followed)
             return .left(followed.valueOnLeaving, throughReturn: followed.leftThroughReturn)
         }
         apply(callee: callee)
@@ -517,6 +565,29 @@ public struct ThunkTypeEvaluator {
     private struct FollowedCall {
         let valueOnLeaving: Value?
         let leftThroughReturn: Bool
+        /// `true` when the callee never moved the stack pointer: a helper
+        /// the outliner cut out of its caller, running in the caller's
+        /// frame. The state below is then the caller's.
+        let ranInCallersFrame: Bool
+        let valuesByRegister: [ThunkRegister: Value]
+        let valuesBySIMDWord: [SIMDWord: Value]
+        let valuesByStackOffset: [Int64: Value]
+    }
+
+    /// What a followed callee leaves its caller. A frameless one's whole
+    /// state becomes the caller's, as if inlined; any other is a callee as
+    /// AAPCS64 describes it, which keeps the callee-saved registers and the
+    /// caller's stack and clobbers the rest, with its result in `x0`.
+    private mutating func takeEffects(of followed: FollowedCall) {
+        if followed.ranInCallersFrame {
+            valuesByRegister = followed.valuesByRegister
+            valuesBySIMDWord = followed.valuesBySIMDWord
+            valuesByStackOffset = followed.valuesByStackOffset
+            lastComparison = nil
+        } else {
+            forgetCallerSavedRegisters()
+            assign(followed.valueOnLeaving, to: ThunkRegister(number: 0))
+        }
     }
 
     /// Runs the function at `target` with the registers as they are now and
@@ -547,7 +618,14 @@ public struct ThunkTypeEvaluator {
         }
         callSites += outcome.callSites.map { CallSite(instructionIndex: instructionIndex, target: $0.target) }
         limitations += outcome.limitations
-        return FollowedCall(valueOnLeaving: callee.valueOnLeaving, leftThroughReturn: outcome.leftThroughReturn)
+        return FollowedCall(
+            valueOnLeaving: callee.valueOnLeaving,
+            leftThroughReturn: outcome.leftThroughReturn,
+            ranInCallersFrame: !callee.movedStackPointer,
+            valuesByRegister: callee.valuesByRegister,
+            valuesBySIMDWord: callee.valuesBySIMDWord,
+            valuesByStackOffset: callee.valuesByStackOffset
+        )
     }
 
     private func followedEvaluator(instructions: [ThunkInstruction], entry: UInt64) -> ThunkTypeEvaluator {
@@ -558,6 +636,7 @@ public struct ThunkTypeEvaluator {
             followedFunctions: followedFunctions + [entry]
         )
         followed.valuesByRegister = valuesByRegister
+        followed.valuesBySIMDWord = valuesBySIMDWord
         followed.valuesByStackOffset = valuesByStackOffset
         followed.remainingStepCount = remainingStepCount
         return followed
@@ -588,9 +667,14 @@ public struct ThunkTypeEvaluator {
     }
 
     /// AAPCS64: x0–x17 are caller-saved; the result lands in x0 afterwards.
+    /// Of the SIMD&FP registers only the low 64 bits of `v8`–`v15` are
+    /// callee-saved.
     private mutating func forgetCallerSavedRegisters() {
         for registerNumber in 0 ... 17 {
             forget(ThunkRegister(number: registerNumber))
+        }
+        valuesBySIMDWord = valuesBySIMDWord.filter { word, _ in
+            word.index == 0 && (8 ... 15).contains(word.register.number - ThunkRegister.simd(0).number)
         }
         lastComparison = nil
     }
@@ -624,6 +708,12 @@ public struct ThunkTypeEvaluator {
 
     private mutating func assign(_ value: Value?, to register: ThunkRegister) {
         guard !register.isZeroRegister else { return }
+        if register.isStackPointer { movedStackPointer = true }
+        guard !register.isSIMD else {
+            // SIMD&FP registers hold words, set only by their own loads.
+            forget(register)
+            return
+        }
         if let value {
             valuesByRegister[register] = value
         } else {
@@ -632,6 +722,12 @@ public struct ThunkTypeEvaluator {
     }
 
     private mutating func forget(_ register: ThunkRegister) {
+        if register.isStackPointer { movedStackPointer = true }
+        if register.isSIMD {
+            for wordIndex in 0 ..< Self.wordsPerSIMDRegister {
+                valuesBySIMDWord.removeValue(forKey: SIMDWord(register: register, index: wordIndex))
+            }
+        }
         valuesByRegister.removeValue(forKey: register)
     }
 }
