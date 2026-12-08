@@ -846,6 +846,129 @@ struct ThunkTypeEvaluatorTests {
         #expect(throughRegister.value(of: register(20)) == .type(.argument(index: 1)))
     }
 
+    // MARK: - Frameless callees that never left
+
+    private static let abandoningHelper: UInt64 = 0xD000
+    private static let constantMetadata: UInt64 = 0x5500_0000
+
+    /// A thunk that puts a metadata address in `x0`, calls `helper` and
+    /// returns: whatever the helper leaves in `x0` is the answer.
+    private func constantMetadataThunk(calling helper: UInt64) -> [ThunkInstruction] {
+        sequence([
+            .materializePageAddress(destination: register(0), pageBaseAddress: Self.constantMetadata),
+            .addImmediate(destination: register(0), source: register(0), addend: 0),
+            .call(target: helper),
+            .returnFromFunction,
+        ])
+    }
+
+    /// A frameless helper whose run ends partway — at a conditional branch
+    /// the analysis cannot model, or at a jump out of the decoded range —
+    /// never left, so its state is no state the caller is ever in: the
+    /// caller falls back to the AAPCS64 rule and `x0` is unknown, never the
+    /// metadata address the caller put there before the call.
+    @Test func framelessHelperThatNeverLeftIsNotTakenInWhole() {
+        let helperEnd = Self.abandoningHelper + 3 * 4
+        let unmodelledBranch = sequence([
+            .moveRegister(destination: register(1), source: register(20)),
+            .conditionalBranchNotModelled(target: helperEnd), // tbnz w8, #0, L
+            .moveRegister(destination: register(2), source: register(21)),
+            .returnFromFunction, // L
+        ], startingAt: Self.abandoningHelper)
+        let jumpOutOfRange = sequence([
+            .moveRegister(destination: register(1), source: register(20)),
+            .moveImmediate(destination: register(8), value: 0),
+            .branchIfZero(register: register(8), target: 0xDEAD_0000),
+            .returnFromFunction,
+        ], startingAt: Self.abandoningHelper)
+        for (shape, helper) in [("unmodelled conditional branch", unmodelledBranch), ("jump out of range", jumpOutOfRange)] {
+            var environment = environment
+            environment.functionsByAddress[Self.abandoningHelper] = helper
+            for policy in [ThunkTypeEvaluator.BranchPolicy.assumeConditionFalse, .assumeConditionTrue] {
+                var evaluator = ThunkTypeEvaluator(environment: environment, instructions: constantMetadataThunk(calling: Self.abandoningHelper))
+                let outcome = evaluator.run(policy: policy)
+                #expect(outcome.result == nil, "\(shape), \(policy)")
+                #expect(evaluator.value(of: register(0)) == nil, "\(shape), \(policy)")
+            }
+        }
+    }
+
+    /// The probe-or-trap helper (`ldr x8, [x22]; cbz x8, Ltrap; …; Ltrap:
+    /// …; brk`): a policy that sends the `cbz` into the trap took a path no
+    /// running program completes, so the helper is run the other way and
+    /// the run that returned is the one taken in whole — the accessor after
+    /// it reads `x20`, never the `x21` the trap path set.
+    @Test func framelessHelperRunIntoATrapIsTakenTheOtherWay() {
+        let trapPath = Self.abandoningHelper + 4 * 4
+        var environment = environment
+        environment.functionsByAddress[Self.abandoningHelper] = sequence([
+            .loadFromMemory(destination: register(8), base: register(22), displacement: 0),
+            .branchIfZero(register: register(8), target: trapPath),
+            .moveRegister(destination: register(1), source: register(20)),
+            .returnFromFunction,
+            // Ltrap
+            .moveRegister(destination: register(1), source: register(21)),
+            .trap,
+        ], startingAt: Self.abandoningHelper)
+        let thunk = sequence([
+            .loadPairFromMemory(first: register(20), second: register(21), base: register(0), displacement: 0, adjustsBase: false),
+            .call(target: Self.abandoningHelper),
+            .moveImmediate(destination: register(0), value: 0),
+            .call(target: Self.stateAccessor),
+            .returnFromFunction,
+        ])
+        for policy in [ThunkTypeEvaluator.BranchPolicy.assumeConditionFalse, .assumeConditionTrue] {
+            var evaluator = ThunkTypeEvaluator(environment: environment, instructions: thunk)
+            #expect(evaluator.run(policy: policy).result == .bound(accessorAddress: Self.stateAccessor, typeArguments: [.argument(index: 0)]), "\(policy)")
+        }
+    }
+
+    /// When neither direction leaves the helper, nothing of it is taken:
+    /// `x0`–`x17` are forgotten, the caller's callee-saved registers are its
+    /// own, a register the helper set past them is not the caller's, and
+    /// the helper's store into the caller's frame is not brought back.
+    @Test func framelessHelperThatLeavesNeitherWayFallsBackToAAPCS() {
+        let helperBase = Self.abandoningHelper
+        let helperReturn = helperBase + 8 * 4
+        let trapPath = helperBase + 9 * 4
+        var environment = environment
+        environment.functionsByAddress[helperBase] = sequence([
+            .moveRegister(destination: register(1), source: register(20)),
+            .storeToMemory(source: register(20), base: .stackPointer, displacement: 0x10),
+            .moveRegister(destination: register(23), source: register(21)),
+            .moveRegister(destination: register(20), source: register(21)),
+            .loadFromMemory(destination: register(8), base: register(22), displacement: 0),
+            .branchIfZero(register: register(8), target: trapPath),
+            .conditionalBranchNotModelled(target: helperReturn), // tbnz w9, #0, Lreturn
+            .moveRegister(destination: register(2), source: register(21)),
+            .returnFromFunction, // Lreturn
+            .trap, // Ltrap
+        ], startingAt: helperBase)
+        for (description, tail) in [
+            ("an accessor reading x1", [ThunkOperation.moveImmediate(destination: register(0), value: 0), .call(target: Self.stateAccessor), .returnFromFunction]),
+            ("an accessor reading the stored slot", [
+                .loadFromMemory(destination: register(1), base: .stackPointer, displacement: 0x10),
+                .moveImmediate(destination: register(0), value: 0),
+                .call(target: Self.stateAccessor),
+                .returnFromFunction,
+            ]),
+        ] {
+            let thunk = sequence([
+                .addImmediate(destination: .stackPointer, source: .stackPointer, addend: -0x40),
+                .loadPairFromMemory(first: register(20), second: register(21), base: register(0), displacement: 0, adjustsBase: false),
+                .call(target: helperBase),
+            ] + tail)
+            for policy in [ThunkTypeEvaluator.BranchPolicy.assumeConditionFalse, .assumeConditionTrue] {
+                var evaluator = ThunkTypeEvaluator(environment: environment, instructions: thunk)
+                let outcome = evaluator.run(policy: policy)
+                #expect(outcome.result == nil, "\(description), \(policy)")
+                #expect(evaluator.value(of: register(20)) == .type(.argument(index: 0)), "\(description), \(policy)")
+                #expect(evaluator.value(of: register(21)) == .type(.argument(index: 1)), "\(description), \(policy)")
+                #expect(evaluator.value(of: register(23)) == nil, "\(description), \(policy)")
+            }
+        }
+    }
+
     // MARK: - Opaque type metadata
 
     /// `View.staticAllowsWindowActivationEvents`' opaque type descriptor, as
