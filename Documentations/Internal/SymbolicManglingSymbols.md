@@ -103,7 +103,7 @@ name」这种东西：typeref 本体里的 substitution 把 symbolic reference �
 - 提案：[0050-symbolic-mangling-symbol-index](../Evolutions/0050-symbolic-mangling-symbol-index.md)；上游
   [0018](../Evolutions/0018-self-contained-abi-layer.md)（符号归属在 SwiftInspection）、[0001](../Evolutions/0001-symbol-name-offsetization.md) /
   [0003](../Evolutions/0003-symbol-row-bucket-flattening.md)（符号表的行与名字来源）。
-- [Modules/SwiftSymbols.md](Modules/SwiftSymbols.md)「子系统 5」。
+- [Modules/SwiftSymbols/SwiftSymbolIndexStore.md](Modules/SwiftSymbols/SwiftSymbolIndexStore.md#_symbolic-符号表)「`_symbolic` 符号表」。
 - [SpecializedInterfaceBoundRenderingRestoration.md](SpecializedInterfaceBoundRenderingRestoration.md)「私有鉴别符（2026-09-24）」：私有鉴别符修复本身。
 - 测试：`Tests/SwiftSymbolsTests/SymbolicManglingSymbolCollectionTests.swift`、`Tests/SwiftInspectionTests/SymbolicManglingIndexTests.swift`、
   `Tests/SwiftInspectionTests/AnonymousContextPrivateDiscriminatorTests.swift`、`Tests/SwiftIndexingTests/PerImageCacheEvictionTests.swift`。
