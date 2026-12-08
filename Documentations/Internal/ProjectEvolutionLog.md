@@ -1960,7 +1960,7 @@
 - **关键决策**：使用 `from: "6.0.0"` 和 `AARCH64` trait；指令编号与显示别名联合判断 `mov` / `cmp`，折入立即数移位，区分前索引写回、后索引更新与访问偏移。普通 `orr` 保持未建模并报告被写寄存器，避免沿用旧解码器把它当复制的错误；立即数漏移位也是旧实现已有的缺口。保留成对写回访存的保守降级，不扩展求值器或公开指令模型。
 - **落地模块**：`SwiftThunkAnalysis` 的 `CapstoneThunkDecoder`，以及依赖声明；`CapstoneThunkDecoderTests` 增加真实编码回归。
 - **验证**：复制别名、比较 / 移位、后索引偏移、普通 `orr` 的回归分别先取得原始退出码 1；修正后解码器、分析器、求值器、独立文件、合并 accessor 与真实 iOS 26.3.1 cache 共 **55 项 / 6 suites** 通过，嵌套字段另 **8 项**通过，原始退出码 **0**。解码器新增 4 个测试方法及 15 种机器码输入（包含对既有测试的扩展）。日志 `upstream-regression.log` 位于 `/tmp/codex/Artifacts/swift-decompiler-next/`，使用独立 SwiftPM scratch 与构建队列。未运行本库完整套件；消费者验证在同一跨仓库提案记录。
-- **关联文档**：[SwiftThunkAnalysis 模块契约](Modules/SwiftThunkAnalysis.md#capstone-v6-的解码边界)；沿用由 swift-decompiler 维护的[跨仓库提案历史](https://github.com/MxIris-Reverse-Engineering/swift-decompiler/blob/2e038982a8d19600d6cd082bcf42603f4f52115b/docs/evolutions/draft-nested-coordinate-field-extents.md)，不新增第二份方案。链接指向已交付工作分支，当前消费者集成与验收继续更新同一提案。
+- **关联文档**：[SwiftThunkAnalysis 模块契约](Modules/SwiftThunkAnalysis/CapstoneThunkDecoder.md#capstone-v6-的解码边界)；沿用由 swift-decompiler 维护的[跨仓库提案历史](https://github.com/MxIris-Reverse-Engineering/swift-decompiler/blob/2e038982a8d19600d6cd082bcf42603f4f52115b/docs/evolutions/draft-nested-coordinate-field-extents.md)，不新增第二份方案。链接指向已交付工作分支，当前消费者集成与验收继续更新同一提案。
 - **对应版本**：0.20.0。
 
 ## 59. conformance 子句里的私有协议名改走 interface 自己的类型打印器
@@ -3818,9 +3818,9 @@
 - **关键决策**：
   - 模块文档只写总结（定位、从哪读起、子系统一览、重要类型、关键契约要点、测试锚点），重要类型单独成篇，放 `Modules/<模块>/<类型名>.md`。判据：模块的入口或门面类型、跨文件契约落在它身上的类型、新人最常改的类型；小模块可以没有类型文档。
   - 每篇新文档都有「从哪读起」：一条调用链加入口函数，告诉新人先看哪里。
-  - 之前写的 10 篇是一篇写全的旧格式，这次不拆，覆盖表里标明。
+  - 之前写的 9 篇原本一篇写全，同批拆成同样的结构：原文每条事实搬进总结或类型文档，搬的时候对照代码改正过时的说法。术语表里按节名引用它们的地方改指类型文档；提案是决策记录，里面的旧节名与旧路径保持原样。
   - 总索引不重排，只在顶部加阅读路线。
-- **落地**：新增 14 篇模块总结（SwiftIndexing、SwiftPrinting、MachOSwiftSection、MachOSwiftSectionC、SwiftSectionMacros、SwiftInspection、SwiftSpecialization、SwiftAttributeInference、SwiftDeclarationRendering、SwiftDump、SwiftOutputTransformer、SwiftTypeNameResolution、SwiftDiffing、Utilities）与测试支持一篇（TestSupport，含 reader-benchmark），类型文档 29 篇；新增 [GettingStarted.md](GettingStarted.md)；[ProjectMap.md](ProjectMap.md) 核对基准前移到 `124a0222`；[Modules/README.md](Modules/README.md) 改写作约定、覆盖表加「类型文档」一列；[Documentations/README.md](../README.md) 顶部加阅读路线并登记全部新文档。
+- **落地**：新增 14 篇模块总结（SwiftIndexing、SwiftPrinting、MachOSwiftSection、MachOSwiftSectionC、SwiftSectionMacros、SwiftInspection、SwiftSpecialization、SwiftAttributeInference、SwiftDeclarationRendering、SwiftDump、SwiftOutputTransformer、SwiftTypeNameResolution、SwiftDiffing、Utilities）与测试支持一篇（TestSupport，含 reader-benchmark），类型文档共 62 篇（含旧文档拆出的 33 篇）；新增 [GettingStarted.md](GettingStarted.md)；[ProjectMap.md](ProjectMap.md) 核对基准前移到 `124a0222`；[Modules/README.md](Modules/README.md) 改写作约定、覆盖表加「类型文档」一列；[Documentations/README.md](../README.md) 顶部加阅读路线并登记全部新文档。
 - **写文档时发现、没有处理的**：`MetadataRequest.isBlocking` 读写的是运行时的 `NonBlocking_bit`，含义相反，`.completeAndBlocking` 实际发出非阻塞请求（疑似 bug，已在 [MetadataWrapper.md](Modules/MachOSwiftSection/MetadataWrapper.md) 记为陷阱）；`CLAUDE.md` 的模块层级图与 OutputTransformer 一条已过时；若干死代码与过时注释，见各类型文档的「契约与陷阱」。
 - **对应版本**：不涉及代码，不影响版本。
 
