@@ -9,6 +9,7 @@ private struct TabledEnvironment: ThunkEvaluationEnvironment {
     var pointers: [UInt64: UInt64] = [:]
     var slotSymbolNames: [UInt64: String] = [:]
     var boundCalleesBySlot: [UInt64: ThunkCallee] = [:]
+    var boundOpaqueTypeDescriptorNamesBySlot: [UInt64: String] = [:]
     var functionsByAddress: [UInt64: [ThunkInstruction]] = [:]
     var opaqueTypeDescriptorArgumentSlots: [ThunkTypeExpression.OpaqueTypeDescriptorReference: [ThunkArgumentSlot]] = [:]
 
@@ -16,6 +17,7 @@ private struct TabledEnvironment: ThunkEvaluationEnvironment {
     func pointer(at address: UInt64) -> UInt64? { pointers[address] }
     func slotSymbolName(at address: UInt64) -> String? { slotSymbolNames[address] }
     func callee(boundInSlotAt slotAddress: UInt64) -> ThunkCallee { boundCalleesBySlot[slotAddress] ?? .unknown }
+    func opaqueTypeDescriptorName(boundInSlotAt slotAddress: UInt64) -> String? { boundOpaqueTypeDescriptorNamesBySlot[slotAddress] }
     func instructions(ofFunctionAt address: UInt64) -> [ThunkInstruction]? { functionsByAddress[address] }
     func argumentSlots(ofOpaqueTypeDescriptor descriptor: ThunkTypeExpression.OpaqueTypeDescriptorReference) -> [ThunkArgumentSlot]? {
         opaqueTypeDescriptorArgumentSlots[descriptor]
@@ -992,6 +994,8 @@ struct ThunkTypeEvaluatorTests {
         var environment = outlinedHelperEnvironment
         environment.slotSymbolNames[Self.windowActivationDescriptorSlot] = Self.windowActivationDescriptorName
         environment.slotSymbolNames[Self.glassEffectDescriptorSlot] = Self.glassEffectDescriptorName
+        environment.boundOpaqueTypeDescriptorNamesBySlot[Self.windowActivationDescriptorSlot] = Self.windowActivationDescriptorName
+        environment.boundOpaqueTypeDescriptorNamesBySlot[Self.glassEffectDescriptorSlot] = Self.glassEffectDescriptorName
         environment.opaqueTypeDescriptorArgumentSlots = [
             .boundSymbol(name: Self.windowActivationDescriptorName): [.type, .witnessTable],
             .boundSymbol(name: Self.glassEffectDescriptorName): [.type, .type, .witnessTable, .witnessTable],
@@ -1052,6 +1056,51 @@ struct ThunkTypeEvaluatorTests {
             .returnFromFunction,
         ]))
         #expect(result == .opaqueType(descriptor: .boundSymbol(name: Self.windowActivationDescriptorName), ordinal: 0, typeArguments: [.argument(index: 0)]))
+    }
+
+    /// A GOT slot that binds by name to something the environment classifies
+    /// neither as a function nor as an opaque type descriptor — a function no
+    /// dependency image exports, a capability flag this analysis does not
+    /// know, a data symbol that may be weak and stay null — holds a value
+    /// nobody knows. A `cbz` on it is the policy's to decide, so the two
+    /// policies take different arms; reading it as a non-zero name would
+    /// decide the branch by guessing.
+    @Test func aBindTheEnvironmentCannotClassifyIsLeftToThePolicy() {
+        let unclassifiedBindsBySlot: [UInt64: String] = [
+            0x7700_0A00: "_$s14ThirdPartyKit5ModelVMa",
+            0x7700_0A08: "_swift_runtimeSupportsSomeFutureCapability",
+            0x7700_0A10: "_NSFoundationVersionNumber",
+        ]
+        let notTakenStart: UInt64 = 0x1000 + 8 * 4
+        for (slot, name) in unclassifiedBindsBySlot {
+            var environment = opaqueTypeEnvironment
+            environment.slotSymbolNames[slot] = name
+            let instructions = sequence([
+                .loadPairFromMemory(first: register(20), second: register(21), base: register(0), displacement: 0, adjustsBase: false),
+                .materializePageAddress(destination: register(16), pageBaseAddress: Self.descriptorSlotPage),
+                .loadFromMemory(destination: register(16), base: register(16), displacement: Int64(slot - Self.descriptorSlotPage)),
+                .branchIfZero(register: register(16), target: notTakenStart),
+                .moveRegister(destination: register(1), source: register(20)),
+                .moveImmediate(destination: register(0), value: 0),
+                .call(target: Self.stateAccessor),
+                .returnFromFunction,
+                // The slot held zero.
+                .moveRegister(destination: register(1), source: register(21)),
+                .moveImmediate(destination: register(0), value: 0),
+                .call(target: Self.stateAccessor),
+                .returnFromFunction,
+            ])
+            var fallingThrough = ThunkTypeEvaluator(environment: environment, instructions: instructions)
+            let fallThroughOutcome = fallingThrough.run(policy: .assumeConditionFalse)
+            #expect(fallingThrough.value(of: register(16)) == nil, "\(name)")
+            #expect(fallThroughOutcome.decidedInstructionIndex == 3, "\(name)")
+            #expect(fallThroughOutcome.result == .bound(accessorAddress: Self.stateAccessor, typeArguments: [.argument(index: 0)]), "\(name)")
+
+            var branching = ThunkTypeEvaluator(environment: environment, instructions: instructions)
+            let branchOutcome = branching.run(policy: .assumeConditionTrue)
+            #expect(branchOutcome.decidedInstructionIndex == 3, "\(name)")
+            #expect(branchOutcome.result == .bound(accessorAddress: Self.stateAccessor, typeArguments: [.argument(index: 1)]), "\(name)")
+        }
     }
 
     /// The arguments live in a buffer on the stack `x1` points at. Two
