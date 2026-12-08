@@ -9,7 +9,10 @@ import Foundation
 /// running anything. The thunks measured (SwiftUI, macOS 26; the fixture's
 /// noncopyable fields) are built from three such calls only: a nominal
 /// type's metadata accessor, `swift_getWitnessTable`, and
-/// `__swift_instantiateConcreteTypeFromMangledNameV2`. Every call the
+/// `__swift_instantiateConcreteTypeFromMangledNameV2`. A fourth,
+/// `swift_getOpaqueTypeMetadata2`, names an opaque type by its descriptor —
+/// an address in the image or the name a GOT slot binds to — an ordinal and
+/// the arguments in a buffer (ControlCenter, macOS 27.2). Every call the
 /// environment does not recognize makes the value that depends on it
 /// unknown, and an unknown result is reported as `nil`, never as a guess.
 ///
@@ -79,6 +82,11 @@ public struct ThunkTypeEvaluator {
         /// file itself holds no address for. Calling through the register
         /// (`blr`) applies the callee like a direct call.
         case functionReference(ThunkCallee)
+        /// What a GOT slot binds to by name when it is neither a capability
+        /// flag nor a function the environment can classify — another
+        /// image's opaque type descriptor, which the file holds no address
+        /// for. Never zero, and no type.
+        case boundSymbol(String)
     }
 
     /// How a conditional the evaluator cannot decide is resolved.
@@ -461,7 +469,7 @@ public struct ThunkTypeEvaluator {
     private func isZero(_ value: Value?) -> Bool? {
         switch value {
         case .immediate(let immediate): immediate == 0
-        case .runtimeCapabilityFlag, .address, .type, .witnessTable, .argumentBuffer, .stackAddress, .functionReference: false
+        case .runtimeCapabilityFlag, .address, .type, .witnessTable, .argumentBuffer, .stackAddress, .functionReference, .boundSymbol: false
         case nil: nil
         }
     }
@@ -469,7 +477,7 @@ public struct ThunkTypeEvaluator {
     private func isEqual(_ value: Value?, to immediate: Int64) -> Bool? {
         switch value {
         case .immediate(let known): known == immediate
-        case .runtimeCapabilityFlag, .address, .type, .witnessTable, .argumentBuffer, .stackAddress, .functionReference: immediate == 0 ? false : nil
+        case .runtimeCapabilityFlag, .address, .type, .witnessTable, .argumentBuffer, .stackAddress, .functionReference, .boundSymbol: immediate == 0 ? false : nil
         case nil: nil
         }
     }
@@ -491,9 +499,11 @@ public struct ThunkTypeEvaluator {
     }
 
     /// What the slot at `slotAddress` holds: a runtime capability flag, a
-    /// pointer the file stores, or the function a bind names.
+    /// pointer the file stores, the function a bind names, or — a bind to
+    /// anything else — the bound name itself.
     private func loaded(fromSlotAt slotAddress: UInt64) -> Value? {
-        if let symbolName = environment.slotSymbolName(at: slotAddress), Self.runtimeCapabilityFlagNames.contains(symbolName) {
+        let symbolName = environment.slotSymbolName(at: slotAddress)
+        if let symbolName, Self.runtimeCapabilityFlagNames.contains(symbolName) {
             return .runtimeCapabilityFlag(symbolName)
         }
         if let pointer = environment.pointer(at: slotAddress) {
@@ -502,7 +512,12 @@ public struct ThunkTypeEvaluator {
         // No pointer in the file: a bind, which holds only a name until dyld
         // fills the slot in. What that name is, as a callee.
         let boundCallee = environment.callee(boundInSlotAt: slotAddress)
-        if case .unknown = boundCallee { return nil }
+        if case .unknown = boundCallee {
+            // Not a function the environment can classify: another image's
+            // data, an opaque type descriptor the thunk hands to
+            // `swift_getOpaqueTypeMetadata2` among them.
+            return symbolName.map { .boundSymbol($0) }
+        }
         return .functionReference(boundCallee)
     }
 
@@ -659,6 +674,8 @@ public struct ThunkTypeEvaluator {
             result = valuesByRegister[ThunkRegister(number: 1)]
         case .concreteTypeAccessor(let symbolName):
             result = .type(.namedByAccessorSymbol(symbolName: symbolName))
+        case .opaqueTypeMetadata:
+            result = opaqueType().map { .type($0) }
         case .availabilityCheck, .unknown:
             result = nil
         }
@@ -693,15 +710,51 @@ public struct ThunkTypeEvaluator {
     }
 
     private func boundType(accessorAddress: UInt64, argumentSlots: [ThunkArgumentSlot]) -> ThunkTypeExpression? {
+        guard let typeArguments = Self.typeArguments(slots: argumentSlots, values: accessorArgumentValues(count: argumentSlots.count)) else { return nil }
+        return .bound(accessorAddress: accessorAddress, typeArguments: typeArguments)
+    }
+
+    /// The type arguments among `values`, one per `.type` slot. A type
+    /// argument the analysis cannot name makes the whole result unnameable;
+    /// a witness-table slot's value is irrelevant to a name.
+    private static func typeArguments(slots: [ThunkArgumentSlot], values: [Value?]) -> [ThunkTypeExpression]? {
         var typeArguments: [ThunkTypeExpression] = []
-        for (slot, value) in zip(argumentSlots, accessorArgumentValues(count: argumentSlots.count)) {
+        for (slot, value) in zip(slots, values) {
             guard slot == .type else { continue }
-            // A type argument the analysis cannot name makes the whole result
-            // unnameable; a witness-table slot's value is irrelevant to a name.
-            guard let expression = Self.typeExpression(of: value) else { return nil }
+            guard let expression = typeExpression(of: value) else { return nil }
             typeArguments.append(expression)
         }
-        return .bound(accessorAddress: accessorAddress, typeArguments: typeArguments)
+        return typeArguments
+    }
+
+    /// What `swift_getOpaqueTypeMetadata2(request, arguments, descriptor,
+    /// index)` returns for the registers as they are: the descriptor in
+    /// `x2` — an address, or the name a GOT slot binds to — the ordinal as
+    /// the immediate in `x3`, and the arguments in the buffer `x1` points at
+    /// (a stack buffer, or the thunk's own). `nil` when any part is unknown.
+    private func opaqueType() -> ThunkTypeExpression? {
+        let descriptor: ThunkTypeExpression.OpaqueTypeDescriptorReference
+        switch valuesByRegister[ThunkRegister(number: 2)] {
+        case .address(let address): descriptor = .address(address)
+        case .boundSymbol(let name): descriptor = .boundSymbol(name: name)
+        default: return nil
+        }
+        guard case .immediate(let ordinal) = valuesByRegister[ThunkRegister(number: 3)], ordinal >= 0,
+              let argumentSlots = environment.argumentSlots(ofOpaqueTypeDescriptor: descriptor)
+        else { return nil }
+        let argumentValues: [Value?]
+        switch valuesByRegister[ThunkRegister(number: 1)] {
+        case .stackAddress(let bufferOffset):
+            argumentValues = argumentSlots.indices.map { valuesByStackOffset[bufferOffset &+ Int64($0 * 8)] }
+        case .argumentBuffer:
+            argumentValues = argumentSlots.indices.map { .type(.argument(index: $0)) }
+        default:
+            // No buffer a word can be read from; a descriptor that takes no
+            // arguments still names its opaque type.
+            argumentValues = Array(repeating: nil, count: argumentSlots.count)
+        }
+        guard let typeArguments = Self.typeArguments(slots: argumentSlots, values: argumentValues) else { return nil }
+        return .opaqueType(descriptor: descriptor, ordinal: Int(ordinal), typeArguments: typeArguments)
     }
 
     // MARK: - Registers

@@ -78,6 +78,10 @@ package struct ThunkTypeNodeBuilder: ThunkTypeNodeBuildingLogging {
                 return nil
             }
             return enveloped(typeNode)
+        case .opaqueType:
+            // Proposal outlined-accessor-thunks, step 7, builds the
+            // `opaqueType` node; until then the branch stays unnamed.
+            return nil
         }
     }
 
