@@ -378,14 +378,14 @@ extension ThunkEvaluationEnvironment {
    - 验收：Ultra 上 `QUEUED_BUILD_NO_SLOT=1 queued-build swift test --filter 'OutlinedAccessorThunkFixtureTests|ControlCenterOutlinedThunkTests' --skip IntegrationTests` → 通过，`ControlCenterOutlinedThunkTests` 没有被跳过
    - 证据：（Ultra）`--filter 'OutlinedAccessorThunkFixtureTests|ControlCenterOutlinedThunkTests|OutlinedAccessorThunkInterfaceTests' --skip IntegrationTests` 退出码 0：`controlCenterOutlinedThunksAllRead(expected:) with 4 test cases passed`，日志里没有 skipped；`--filter SwiftThunkAnalysisTests` 退出码 0（130 条），`--filter SwiftInterfaceTests` 退出码 0（513 条）。这一步只加测试、没有产品代码，「改动前失败」用改动前（`next` bd1bf034）的 release CLI 对同样输入实测：两份现编探针的两个 `Body` 都是 `accessor function at N`、没有分支注释；ControlCenter 有 5 行占位、共 7 处（30116 在同一行的 `Pack{…}` 里出现 3 次）、分支注释 1 组。主会话重跑三个套件核对一致。
 
-C1. **检查点：ControlCenter 读全，框架样本不变** —— 依赖：步骤 2–8
+C1. **检查点：ControlCenter 读全，框架样本不变** —— 依赖：步骤 2–8 —— **已完成**
    - 验收：
      - Ultra 上 release CLI 跑 `interface -a arm64e ControlCenter` → `grep -c 'accessor function at'` 为 0（若 30116 因 pack 布局另有阻塞，单独记成已知降级并在简报里说明），分支注释行数从 1 增加到至少 5；
      - `OpaqueTypeResolutionProgress.md` 表里的 macOS 26.6 cache SwiftUI 与 iOS 26.5 模拟器 SwiftUI 两行重数，`accessor function at` 与分支注释数和表中一致；
      - `ConstructedThunkOracleTests` 通过；
      - `python3 Scripts/run-rendering-ab-verification.py <next> <候选>` → cache 与 `MachOImage` 两条腿逐字节相同；独立文件那条腿若有差异，每一处都是占位或未展开的引用变成了具体类型；
      - 全量 `swift test --skip IntegrationTests` 与 `next` 对照，没有新增的红。
-   - 证据：
+   - 证据：（Ultra，候选 = 功能分支经 `swift package edit` 指向 MachOKitExtensions 功能分支，基线 = `next` 的 bd1bf034；两侧依赖除 MachOKitExtensions 外 36 个逐个相同）ControlCenter `interface -a arm64e`：基线 5 行 / 7 处占位、1 组分支注释，候选 0 / 0、6 组。`run-rendering-ab-verification.py --skip-build`：82 对逐字节相同，2 对不同——`sim-iOS-26.5` 的 WidgetKit dump 与 interface，各 7 处都是同一个 `typealias Body` 的单行变化，基线行里有 1–12 个未展开的 `@_opaqueReturnTypeOf("$s7SwiftUI…")`（`_containerShape`、`keyframeAnimator` 等，描述符在 SwiftUICore，iOS WidgetKit 只链接 SwiftUI），候选行里是 0 个、换成具体类型；cache-15.5、cache-26.6 与 `MachOImage` 腿全部相同。进度表样本从 A/B 产物数：cache-26.6 SwiftUI dump 与 interface 各 0 处占位、17 组分支注释，sim-iOS-26.5 SwiftUI 各 0 处、5 组，两侧相同，与进度表一致；`ConstructedThunkOracleTests` 在各步的整目标运行里都通过。候选全量 `swift test --skip IntegrationTests` 退出码 0：21 个测试运行共 2718 条，0 失败。
 9. **文档** —— 第 23 行
     - 依赖：C1
     - 行为：文档描述与代码一致；`Glossary.md` 有 outlined helper 条目
