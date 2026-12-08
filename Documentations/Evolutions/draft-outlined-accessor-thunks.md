@@ -275,14 +275,17 @@ public protocol ThunkEvaluationEnvironment {
     // …existing requirements…
     /// The key-argument slots of an opaque type descriptor's generic context, or `nil` when the descriptor cannot be read.
     func argumentSlots(ofOpaqueTypeDescriptor descriptor: ThunkTypeExpression.OpaqueTypeDescriptorReference) -> [ThunkArgumentSlot]?
+    /// The name a GOT slot binds to when that name is an opaque type descriptor's (`…QOMQ`), or `nil` (added in review round 2).
+    func opaqueTypeDescriptorName(boundInSlotAt slotAddress: UInt64) -> String?
 }
 
 extension ThunkEvaluationEnvironment {
     public func argumentSlots(ofOpaqueTypeDescriptor descriptor: ThunkTypeExpression.OpaqueTypeDescriptorReference) -> [ThunkArgumentSlot]? { nil }
+    public func opaqueTypeDescriptorName(boundInSlotAt slotAddress: UInt64) -> String? { nil }
 }
 ```
 
-`ThunkTypeEvaluator.Value` 加 `case boundSymbol(String)`：`loaded(fromSlotAt:)` 在能力标志、rebase 指针、可分类的 bind 函数都不是时，若 `slotSymbolName(at:)` 给得出名字就返回它。`isZero` 对它答 `false`，`typeExpression(of:)` 答 `nil`。
+`ThunkTypeEvaluator.Value` 加 `case boundSymbol(String)`：`loaded(fromSlotAt:)` 在能力标志、rebase 指针、可分类的 bind 函数都不是时，若 `opaqueTypeDescriptorName(boundInSlotAt:)` 给得出名字（bind 名 demangle 出来是 opaque 类型描述符）就返回它，其余 bind 照旧读成未知、交给策略（自审第 2 轮收窄，原写法是「`slotSymbolName(at:)` 给得出名字就返回」，见决策日志与已裁决清单 A106）。`isZero` 对它答 `false`，`typeExpression(of:)` 答 `nil`。
 
 `apply(callee: .opaqueTypeMetadata)`：描述符取自 `x2`（`.address` 或 `.boundSymbol`，其余为未知），序号取自 `x3` 的立即数，参数缓冲区取自 `x1`（`.stackAddress` 读栈槽；`.argumentBuffer` 即 thunk 自己的缓冲区，第 `i` 个字是 `.argument(index: i)`）；按 `argumentSlots(ofOpaqueTypeDescriptor:)` 把类型槽的字转成表达式，任何一个转不出整个结果就是 `nil`，和 `boundType(accessorAddress:argumentSlots:)` 同一条规则。
 
@@ -425,3 +428,4 @@ C1. **检查点：ControlCenter 读全，框架样本不变** —— 依赖：�
 | 2026-12-08 | 自审第 1 轮：R1-2、R1-3 不修 | 登记为已裁决清单 A106（`.boundSymbol` 当作非零）、A107（经 helper 认版本检查不校验取值）；第 2 轮复核认可 |
 | 2026-12-08 | 自审第 2 轮：补测试，两条不修 | 补 MachOKitExtensions「先按依赖种类过滤、再查已访问」与经 helper 认版本检查的两条守卫的测试（R2-2、R2-5）；分析器与求值器对非 `sp` 基址 write-back 的判法不一致、检查函数紧挨 helper 时 `b` 被当成函数内跳转两条（R2-3、R2-4）只会退回占位或丢分支注释、没有样本，登记为 A108、A109；修完重跑 C1 |
 | 2026-12-08 | 自审第 2 轮：`.boundSymbol` 收窄到 opaque 类型描述符（A106 改判已修） | 复核查出 A106 的理由写窄了：环境分类不了的任何 bind 都被读成 `.boundSymbol` 并当作非零。环境新增带默认实现的 `opaqueTypeDescriptorName(boundInSlotAt:)`（`MachOThunkEnvironment` 用 bind 名经非缓存 demangle 判断是不是 `opaqueTypeDescriptor`），其余 bind 照旧读成未知。回归测试 `aBindTheEnvironmentCannotClassifyIsLeftToThePolicy` |
+| 2026-12-08 | 自审第 3 轮：只有建议级发现 | 术语表与模块文档补上「正常离开」这个采纳前提、提案详细设计跟上 `.boundSymbol` 的收窄（R3-1、R3-2，只改文档）；环境与节点构造器判断描述符符号的取子节点写法不一致、换方向规则可能取到 `x0` 恰为地址的另一支（R3-3、R3-4）只会退回占位或缺样本，登记为 A110、A111。按多轮审查的规则第 3 轮后结束 |

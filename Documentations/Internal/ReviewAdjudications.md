@@ -1342,3 +1342,29 @@
 - **既往修复**：无。
 - **代码锚点**：`Sources/Analysis/SwiftThunkAnalysis/Instructions/CapstoneThunkDecoder.swift` 的 `decodeFunction`；`AccessorThunkAnalyzer.swift` 的 helper 识别。
 - **复审条件**：出现一个 helper 与检查函数相邻、版本检查因此认不出的样本。
+
+---
+
+## A110 — 环境与节点构造器判断描述符符号时取子节点的写法不一致（2026-12-08 outlined-accessor-thunks 自审第 3 轮，**不修**）
+
+- **裁决**：不修（2026-12-08）。
+- **发现**：`MachOThunkEnvironment.isOpaqueTypeDescriptorSymbol(named:)` 取 `.global` 节点的最后一个直接子节点判断是不是 `opaqueTypeDescriptor`，`ThunkTypeNodeBuilder` 从同一个 bind 名取 `opaqueReturnTypeOf` 时用的是第一个子节点。`.global` 下不止一个子节点的 bind 名，会被环境认作描述符、却被构造器拒绝。
+- **复现 / 是否误报**：推测；没见过 `.global` 下有多个子节点的 `…QOMQ` 符号。
+- **与基线对比**：本分支新引入。
+- **为什么不修**：两边不一致时构造器答 `nil`，读取器报 `selectionNotRecognized`，输出退回占位，不会给出错误类型。审查已在第 3 轮结束，为一个没见过的形状改代码会留下没复审的修改。
+- **既往修复**：无。
+- **代码锚点**：`Sources/Analysis/SwiftThunkAnalysis/Resolution/MachOThunkEnvironment.swift` 的 `isOpaqueTypeDescriptorSymbol(named:)`；`ThunkTypeNodeBuilder.swift` 的 `.boundSymbol` 分支。
+- **复审条件**：出现 `.global` 下有多个子节点的描述符 bind 名；或下次改这两处时顺手统一成同一个判断。
+
+---
+
+## A111 — `follow` 换方向时把 `x0` 恰为地址的另一支当作「读出了类型」（2026-12-08 outlined-accessor-thunks 自审第 3 轮，**不修**）
+
+- **裁决**：不修（2026-12-08）。
+- **发现**：`ThunkTypeEvaluator.follow` 在策略那一次没读出类型、但判定过条件时改跑相反方向，条件里的「读出了类型」用的是 `typeExpression(of:)`，它把 `.address` 也当作常量 metadata。本分支起被跟进的 frameless helper 的整份状态都随这次选择采纳，于是一个两支都正常离开、另一支的 `x0` 恰好留着 `adrp` 算出的地址（比如 cache 变量的指针）的 helper，会让调用方采纳那一支设的寄存器与栈槽。
+- **复现 / 是否误报**：推测；没有这种 helper 的样本，也没有能区分两支实参的实测。
+- **与基线对比**：换方向规则本身是提案 merged-accessor-inline-evaluation 定的（取 `x0` 的依据），本分支扩大了它决定的范围（整份状态）。
+- **为什么不修**：outlined helper 只是搬运寄存器与栈槽、尾调用检查函数，样本里没有判定条件后两支都返回的 helper；真正判定条件的被跟进函数是合并 accessor 的缓存探测：命中缓存的快速路径可能不开栈帧，但那一支读不出类型，换方向后取的是建类型、开栈帧的那一支，按 AAPCS 只取 `x0`，不会被整份采纳。没有样本时改换方向规则有回归已有读法的风险。
+- **既往修复**：无。
+- **代码锚点**：`Sources/Analysis/SwiftThunkAnalysis/Analysis/ThunkTypeEvaluator.swift` 的 `follow(functionAt:calledFrom:policy:)`。
+- **复审条件**：出现一个判定条件、两支都正常离开且不动栈指针的被跟进函数样本。
