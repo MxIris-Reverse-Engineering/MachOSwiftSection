@@ -1315,3 +1315,29 @@
 - **既往修复**：无。
 - **代码锚点**：`Sources/Analysis/SwiftThunkAnalysis/Analysis/AccessorThunkAnalyzer.swift` 的 `availabilityCallSite(in:environment:)` 一带。
 - **复审条件**：出现一个被误认成版本检查的 helper 样本。
+
+---
+
+## A108 — 分析器与求值器对「动过栈指针」的判法不一致（2026-12-08 outlined-accessor-thunks 自审第 2 轮，**不修**）
+
+- **裁决**：不修（2026-12-08）。
+- **发现**：`AccessorThunkAnalyzer` 判断 helper 是否动过栈指针时，只把基址是 `sp` 的 write-back 算进去；`ThunkTypeEvaluator` 遇到任何 write-back 都清空栈模型，从而置位「动过栈指针」。helper 里有一条对非 `sp` 基址的 write-back（`ldp x0, x1, [x8], #16`）时，分析器认作 outlined 版本检查，求值器却按 AAPCS 丢掉 helper 取出的实参。
+- **复现 / 是否误报**：规则差异属实（读代码）；没有这种形状的样本，审查者标为推测。
+- **与基线对比**：本分支新引入。
+- **为什么不修**：两边不一致时结果只会退回占位或少读一支，不会印出错误的类型；求值器那一侧的保守是既有设计（write-back 一律清空栈模型）。为一个没见过的形状改其中任一侧都不划算。
+- **既往修复**：无。
+- **代码锚点**：`Sources/Analysis/SwiftThunkAnalysis/Analysis/AccessorThunkAnalyzer.swift` 的 helper 识别；`ThunkTypeEvaluator.swift` 的 `forgetStack()`。
+- **复审条件**：出现一个 helper 里有非 `sp` 基址 write-back、因此读不出的样本。
+
+---
+
+## A109 — 检查函数紧挨 helper 时，helper 的 `b` 被当成函数内跳转（2026-12-08 outlined-accessor-thunks 自审第 2 轮，**不修**）
+
+- **裁决**：不修（2026-12-08）。
+- **发现**：剥了符号的 `__isPlatformVersionAtLeast` 若落在 outlined helper 之后 1024 字节以内，`CapstoneThunkDecoder.decodeFunction` 会把 helper 的 `b X` 当成函数内跳转、接着往下解码，于是 helper 的最后一条指令不是那条 `b`，版本检查认不出；求值器还会经跳转直接跑进检查函数的代码，绕开 `callTargetsLeftOpaque`。
+- **复现 / 是否误报**：推测。ControlCenter 里 helper 在 `0x10000d750`、检查函数在 `0x1006ac34c`，相距很远；保留本地符号的现编探针里 `isKnownFunction` 会截断，也碰不到。
+- **与基线对比**：本分支新引入（经 helper 认版本检查是新规则）。
+- **为什么不修**：最坏结果是退回按无版本检查读出（只给满足的一支、没有分支注释），或在被调方没有正常离开时按 AAPCS 退回未知，不会给出错误的类型。要修就得让解码器在不知道函数边界的情况下猜尾调用，代价与收益不相称。
+- **既往修复**：无。
+- **代码锚点**：`Sources/Analysis/SwiftThunkAnalysis/Instructions/CapstoneThunkDecoder.swift` 的 `decodeFunction`；`AccessorThunkAnalyzer.swift` 的 helper 识别。
+- **复审条件**：出现一个 helper 与检查函数相邻、版本检查因此认不出的样本。

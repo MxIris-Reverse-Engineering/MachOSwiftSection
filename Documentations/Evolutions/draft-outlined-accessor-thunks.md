@@ -214,8 +214,8 @@ public enum ThunkOperation {
 `ThunkTypeEvaluator` 记一个私有标志 `movedStackPointer`：任何一步给 `sp` 赋值、忘掉 `sp`、或执行 write-back 时置位。`follow(functionAt:calledFrom:policy:)` 返回的 `FollowedCall` 带上被调求值器的最终状态和这个标志。`call(_:staticTarget:at:policy:)` 改成：
 
 ```swift
-if followed.ranInCallersFrame {
-    // An outlined helper: its writes are the caller's, exactly as if inlined.
+if followed.leftFunction && followed.ranInCallersFrame {
+    // An outlined helper that returned: its writes are the caller's, exactly as if inlined.
     valuesByRegister = followed.valuesByRegister
     valuesBySIMDWord = followed.valuesBySIMDWord
     valuesByStackOffset = followed.valuesByStackOffset
@@ -225,6 +225,8 @@ if followed.ranInCallersFrame {
     assign(followed.valueOnLeaving, to: ThunkRegister(number: 0))
 }
 ```
+
+**只采纳正常离开的那一次**（第 1 轮自审补上，见决策日志）：被调方要经 `ret` 或尾调用离开（含尾调用到被留着不跟或认不出的目标——版本检查 helper 正是这样离开的），它的状态才是返回时的状态。走进 `brk`、碰到建模不了的条件分支（两者在私有的 `Step` 里记为 `.abandoned`）、跳出解码范围、步数耗尽，都不算离开，那时的寄存器与栈是半途状态，采纳它会产出真实但错误的类型。`follow` 先按调用方的策略跑；这一次没读出类型且判定过条件，或者没有正常离开而相反方向正常离开了，就取相反方向那次；两个方向都没正常离开时按开栈帧函数的规则处理（忘 `x0`–`x17` 与调用方保存的 SIMD 字、`x0` 未知、不带回栈写入）。
 
 被调方以尾调用离开时，它自己的求值器在 `tailCall` 里已经按那个目标处理过：认得的目标经 `apply(callee:)` 忘掉 `x0`–`x17`；认不出也跟不进的目标，这次改为先 `forgetCallerSavedRegisters()` 再以未知结果离开。这样版本检查 helper（`mov w0..w3; b <check>`）被采纳后，`w0` 是未知值而不是它设的平台号，`cbz w0` 仍由策略决定。
 
@@ -354,7 +356,7 @@ extension ThunkEvaluationEnvironment {
    - 证据：（Ultra）只提交测试时 `--filter CapstoneThunkDecoderTests` 退出码 1：`type 'ThunkOperation' has no member 'loadSIMDRegistersFromMemory'`、`type 'ThunkRegister' has no member 'simd'`；实现后 `--filter "CapstoneThunkDecoderTests|ThunkTypeEvaluatorTests|AccessorThunkAnalyzerTests|ThunkRegisterTrackerTests" --skip IntegrationTests` 退出码 0（59 条），`--filter SwiftThunkAnalysisTests` 退出码 0（98 条）。主会话重跑验收命令，退出码 0、59 条。只有单元测试。
 4. **求值器：SIMD 字与无栈帧被调方** —— 第 10、18 行 —— **已完成**
    - 依赖：步骤 3
-   - 行为：`qRegisterRoundTripsTwoArgumentWordsThroughTheStack`；`callForgetsSIMDWordsExceptTheLowHalvesOfV8ThroughV15`；`framelessHelperKeepsTheRegistersItSets`；`framelessHelperKeepsItsStoresIntoTheCallersFrame`；`helperThatOpensAFrameStillClobbersCallerSavedRegisters`；`framelessHelperTailCallingAnOpaqueTargetLeavesX0Unknown`；`tailCallToAnUnknownTargetForgetsCallerSavedRegisters`
+   - 行为：`qRegisterRoundTripsTwoArgumentWordsThroughTheStack`；`callForgetsSIMDWordsExceptTheLowHalvesOfV8ThroughV15`；`framelessHelperKeepsTheRegistersItSets`；`framelessHelperKeepsItsStoresIntoTheCallersFrame`；`helperThatOpensAFrameStillClobbersCallerSavedRegisters`；`framelessHelperTailCallingAnOpaqueTargetLeavesX0Unknown`；`tailCallToAnUnknownTargetForgetsCallerSavedRegisters`；第 1 轮自审补：`framelessHelperThatNeverLeftIsNotTakenInWhole`；`framelessHelperRunIntoATrapIsTakenTheOtherWay`；`framelessHelperThatLeavesNeitherWayFallsBackToAAPCS`
    - 验收：`swift test --filter ThunkTypeEvaluatorTests --skip IntegrationTests` → 通过，且 [0031](0031-merged-accessor-inline-evaluation.md) 的 `MergedAccessorFixtureTests` 仍通过（只有单元测试）
    - 证据：（Ultra）只提交测试时 `--filter ThunkTypeEvaluatorTests --skip IntegrationTests` 退出码 1，5 条红（两条守卫测试按预期本来就绿）；实现后同一命令退出码 0（29 条）；`--filter MergedAccessorFixtureTests` 退出码 0；`--filter SwiftThunkAnalysisTests --skip IntegrationTests` 退出码 0（105 条，`ConstructedThunkOracleTests` 通过，已有 thunk 的读法没变）。主会话重跑整个目标核对一致。只有单元测试。
 5. **分析器：经 helper 的版本检查** —— 第 11、12、19 行 —— **已完成**
@@ -419,3 +421,6 @@ C1. **检查点：ControlCenter 读全，框架样本不变** —— 依赖：�
 | 2026-12-08 | 第 7 步顺带补入口名 `___swift_instantiateConcreteTypeFromMangledNameAbstractV2` | 探针 `background` 那一支经它实例化类型；入口名表原有 V2、无后缀、Abstract 三个，唯独漏了它。IRGen 用同一个生成函数产出 V2 与 AbstractV2（`lib/IRGen/MetadataRequest.cpp`），参数都是 `(cache, mangledNameRef)`。不改方案方向 |
 | 2026-12-08 | 第 7 步：测试探针拆成两个源文件 | 同一文件里对本模块 opaque 类型的引用会被直接换成底层类型，分开编译才保留 symbolic reference，对照节点才拿得到 |
 | 2026-12-08 | 第 8 步：端到端测试的断言口径 | `.task` 的 thunk 读出的类型参数是 thunk 自己的参数 `A`（SwiftUI 的 `task(priority:_:)` 连同描述符与 thunk 一起编进客户端），`Text` 只在整个 `Body` 那一层断言；42092 与 30116 只断言名字片段，SwiftUI 内部类型随系统版本变的部分不写死；`-Osize` 与 `-O` 两份构建真的不同，靠前提断言 thunk 是否直接 `bl` 到检查函数；ControlCenter 按 arm64e slice 的 `LC_UUID` 门控 |
+| 2026-12-08 | 自审第 1 轮：被调方只在正常离开时整份采纳（R1-1，已修） | 原规则只看有没有动栈指针，半途结束（`brk`、建模不了的条件分支、跳出解码范围、步数耗尽）的状态也被采纳，能产出真实但错误的类型；改为只采纳经 `ret` 或尾调用离开的那一次，`follow` 优先取正常离开的方向，两个方向都没离开就按 AAPCS。三条回归测试修复前红、修复后过 |
+| 2026-12-08 | 自审第 1 轮：R1-2、R1-3 不修 | 登记为已裁决清单 A106（`.boundSymbol` 当作非零）、A107（经 helper 认版本检查不校验取值）；第 2 轮复核认可 |
+| 2026-12-08 | 自审第 2 轮：补测试，两条不修 | 补 MachOKitExtensions「先按依赖种类过滤、再查已访问」与经 helper 认版本检查的两条守卫的测试（R2-2、R2-5）；分析器与求值器对非 `sp` 基址 write-back 的判法不一致、检查函数紧挨 helper 时 `b` 被当成函数内跳转两条（R2-3、R2-4）只会退回占位或丢分支注释、没有样本，登记为 A108、A109；修完重跑 C1 |
