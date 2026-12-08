@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Draft - 读出被 machine outliner 拆开的 accessor thunk</title>
+<style>
+/* Evolution proposal page, shared style (style A, "Apple documentation").
+   Copy this whole <style> block verbatim. Page-specific rules, if any, go only
+   in the marked block at the end. Must render in WebKit (Safari, Xcode preview,
+   Quick Look): no JavaScript, no external resources. */
+:root {
+  --background: #ffffff; --foreground: #1d1d1f; --secondary: #6e6e73; --separator: #d2d2d7;
+  --panel: #f5f5f7; --code-background: #f2f2f4; --accent: #0071e3;
+  --added: #1f8a4c; --added-fill: #e3f5ea;
+  --changed: #b26a00; --changed-fill: #fdf0db;
+  --removed: #c62828; --removed-fill: #fbe4e4;
+  --moved: #0066cc; --moved-fill: #e5f0fc;
+  --kept: #6e6e73; --kept-fill: #ececef;
+  --token-keyword: #ad3da4; --token-type: #3900a0; --token-string: #c41a16; --token-number: #1c00cf;
+  --token-comment: #707f8c; --token-macro: #643820;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #1c1c1e; --foreground: #f2f2f7; --secondary: #a1a1a6; --separator: #3a3a3c;
+    --panel: #2c2c2e; --code-background: #2a2a2d; --accent: #4ea1ff;
+    --added: #4cd281; --added-fill: #183826;
+    --changed: #ffb340; --changed-fill: #3d2c10;
+    --removed: #ff6b6b; --removed-fill: #3d1a1a;
+    --moved: #5aa9ff; --moved-fill: #142b45;
+    --kept: #b0b0b5; --kept-fill: #333336;
+    --token-keyword: #fc5fa3; --token-type: #d0a8ff; --token-string: #fc6a5d; --token-number: #d0bf69;
+    --token-comment: #7f8c98; --token-macro: #fd8f3f;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--background); color: var(--foreground);
+  font: 15px/1.65 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased; }
+.page { max-width: 1080px; margin: 0 auto; padding: 28px 24px 72px; }
+.svg-definitions { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* Header */
+.eyebrow { margin: 0 0 6px; font-size: 13px; color: var(--secondary); }
+.crumb + .crumb::before { content: " / "; }
+h1 { font-size: 28px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 12px; }
+h1 code { font-size: 0.8em; }
+.proposal-number { color: var(--secondary); margin-right: 4px; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0; font-size: 13px; color: var(--secondary); }
+.meta div { display: flex; gap: 6px; align-items: baseline; }
+.meta dd { margin: 0; color: var(--foreground); }
+.meta dd code { font-size: 12px; }
+.status { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.status-accepted { color: var(--moved); background: var(--moved-fill); }
+.status-in-progress { color: var(--changed); background: var(--changed-fill); }
+.status-implemented { color: var(--added); background: var(--added-fill); }
+.status-rejected, .status-withdrawn { color: var(--removed); background: var(--removed-fill); }
+
+/* Table of contents */
+.toc { margin: 22px 0 8px; padding: 8px 10px; background: var(--panel); border-radius: 12px; }
+.toc ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 4px; }
+.toc li { margin: 0; }
+.toc a { display: inline-block; padding: 3px 11px; border-radius: 999px; color: var(--accent); text-decoration: none; font-size: 14px; }
+.toc a:hover { background: var(--background); }
+
+/* Text */
+section { scroll-margin-top: 16px; }
+h2 { font-size: 21px; margin: 40px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--separator); }
+h3 { font-size: 16px; margin: 22px 0 8px; }
+h4 { font-size: 15px; margin: 18px 0 6px; }
+p { margin: 10px 0; }
+a { color: var(--accent); }
+ul, ol { padding-left: 22px; }
+li { margin: 4px 0; }
+blockquote { margin: 12px 0; padding: 2px 14px; border-left: 3px solid var(--separator); color: var(--secondary); }
+hr { border: none; border-top: 1px solid var(--separator); margin: 24px 0; }
+
+/* Code */
+code { font: 0.86em/1.4 ui-monospace, "SF Mono", Menlo, monospace; background: var(--code-background); padding: 1px 5px; border-radius: 5px; }
+pre { background: var(--code-background); border-radius: 10px; padding: 14px 16px; overflow-x: auto; -webkit-overflow-scrolling: touch; font: 12.5px/1.6 ui-monospace, "SF Mono", Menlo, monospace; }
+pre code { font: inherit; background: none; padding: 0; border-radius: 0; }
+.token-keyword { color: var(--token-keyword); font-weight: 600; }
+.token-type { color: var(--token-type); }
+.token-string { color: var(--token-string); }
+.token-number { color: var(--token-number); }
+.token-comment { color: var(--token-comment); }
+.token-macro { color: var(--token-macro); }
+
+/* Callouts */
+.callout { background: var(--panel); border-left: 4px solid var(--accent); border-radius: 10px; padding: 12px 16px; margin: 14px 0; }
+.callout-note { border-left-color: var(--secondary); }
+.callout-warning { border-left-color: var(--changed); }
+.callout-title { margin: 0 0 6px; font-weight: 600; }
+.callout > :last-child { margin-bottom: 0; }
+.callout ol, .callout ul { margin: 6px 0 0; }
+
+/* Diagrams */
+.legend { list-style: none; padding: 0; margin: 8px 0 12px; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--secondary); }
+.legend li { margin: 0; }
+.swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid; vertical-align: -2px; margin-right: 6px; }
+.swatch-added { background: var(--added-fill); border-color: var(--added); }
+.swatch-changed { background: var(--changed-fill); border-color: var(--changed); }
+.swatch-removed { background: var(--removed-fill); border-color: var(--removed); border-style: dashed; }
+.swatch-moved { background: var(--moved-fill); border-color: var(--moved); }
+.swatch-kept { background: var(--kept-fill); border-color: var(--kept); }
+.figure { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 12px; margin: 12px 0; }
+.figure svg { display: block; width: 100%; min-width: 760px; height: auto; }
+.figure-narrow svg { min-width: 0; max-width: 640px; margin: 0 auto; }
+.figure-caption { font-size: 13px; color: var(--secondary); margin-top: 8px; }
+svg text { font: 12px ui-monospace, "SF Mono", Menlo, monospace; fill: var(--foreground); }
+svg .group-label { font-size: 13px; font-weight: 700; }
+svg .caption { font-size: 10.5px; fill: var(--secondary); }
+svg .strike { text-decoration: line-through; }
+svg .group { fill: none; stroke: var(--separator); stroke-width: 1.5; stroke-dasharray: 5 4; }
+svg .box-added { fill: var(--added-fill); stroke: var(--added); stroke-width: 1.5; }
+svg .box-changed { fill: var(--changed-fill); stroke: var(--changed); stroke-width: 1.5; }
+svg .box-removed { fill: var(--removed-fill); stroke: var(--removed); stroke-width: 1.5; stroke-dasharray: 4 3; }
+svg .box-moved { fill: var(--moved-fill); stroke: var(--moved); stroke-width: 1.5; }
+svg .box-kept { fill: var(--kept-fill); stroke: var(--kept); stroke-width: 1.2; }
+svg .arrow { fill: none; stroke: var(--secondary); stroke-width: 1.4; marker-end: url(#arrowhead); }
+svg .arrow-weak { stroke-dasharray: 4 3; }
+svg .arrow-removed { stroke: var(--removed); stroke-dasharray: 4 3; }
+svg .arrowhead { fill: var(--secondary); }
+
+/* Tables */
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 10px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { border: 1px solid var(--separator); padding: 7px 9px; text-align: left; vertical-align: top; }
+th { background: var(--panel); font-weight: 600; }
+.numeric { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tag { display: inline-block; white-space: nowrap; padding: 0 7px; border-radius: 5px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.tag-added { color: var(--added); background: var(--added-fill); }
+.tag-changed { color: var(--changed); background: var(--changed-fill); }
+.tag-removed { color: var(--removed); background: var(--removed-fill); }
+.tag-moved { color: var(--moved); background: var(--moved-fill); }
+
+/* Collapsible sections */
+details { border: 1px solid var(--separator); border-radius: 12px; margin: 12px 0; overflow: hidden; }
+summary { cursor: pointer; list-style: none; padding: 11px 16px; font-weight: 600; background: var(--panel); }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: "›"; display: inline-block; width: 1em; color: var(--secondary); -webkit-transition: -webkit-transform 0.15s; transition: transform 0.15s; }
+details[open] > summary::before { -webkit-transform: rotate(90deg); transform: rotate(90deg); }
+details[open] > summary { border-bottom: 1px solid var(--separator); }
+.details-body { padding: 4px 16px 12px; }
+
+@media (max-width: 640px) {
+  .page { padding: 20px 16px 56px; }
+  h1 { font-size: 23px; }
+}
+
+/* ===== Page-specific styles (only for elements the shared style lacks, e.g. UI mockups) ===== */
+</style>
+</head>
+<body>
+<svg class="svg-definitions" aria-hidden="true" focusable="false">
+  <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M 0 0 L 10 5 L 0 10 z"/></marker></defs>
+</svg>
+<div class="page">
+
+<header class="doc-header">
+  <p class="eyebrow"><span class="crumb">MachOSwiftSection</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
+  <h1><span class="proposal-number">Draft</span> 读出被 machine outliner 拆开的 accessor thunk：outlined helper、opaque 类型分支与 re-export 依赖</h1>
+  <dl class="meta">
+    <div><dt>状态</dt><dd><span class="status status-accepted">Accepted</span></dd></div>
+    <div><dt>最后更新</dt><dd>2026-12-08</dd></div>
+    <div><dt>项目类型</dt><dd>库（源码分发）</dd></div>
+    <div><dt>原文</dt><dd><code>draft-outlined-accessor-thunks.md</code></dd></div>
+  </dl>
+</header>
+
+<nav class="toc" aria-label="目录">
+  <ol>
+    <li><a href="#summary">摘要</a></li>
+    <li><a href="#decide">要你定</a></li>
+    <li><a href="#architecture">架构图</a></li>
+    <li><a href="#map">改动地图</a></li>
+    <li><a href="#proposal">提议方案</a></li>
+    <li><a href="#design">详细设计</a></li>
+    <li><a href="#research">调研</a></li>
+    <li><a href="#alternatives">替代方案</a></li>
+    <li><a href="#impact">影响</a></li>
+    <li><a href="#steps">落地步骤</a></li>
+    <li><a href="#log">决策日志</a></li>
+  </ol>
+</nav>
+
+<main class="content">
+
+<section id="summary">
+  <h2>摘要</h2>
+  <p>macOS 27.2 的 ControlCenter 主二进制（第一个 app 样本）跑 <code>swift-section interface</code> 有 5 行 <code>accessor function at N</code>，来自 4 个 kind-9 accessor thunk。这些 thunk 是按体积优化编出来的：编译器的 machine outliner（把重复指令序列抽成没有栈帧的小函数的优化）把版本检查的四个参数、给 accessor 传的参数、甚至 opaque 描述符的地址都挪进了 outlined helper，读取器认不出版本检查，跟进 helper 之后又按调用约定丢掉了它设的寄存器和栈。其中一个 thunk 的两支是 SwiftUI 的 opaque 类型（经 <code>swift_getOpaqueTypeMetadata2</code> 取得），求值器从没建模过这个入口；泛型参数还用 128 位的 <code>q</code> 寄存器搬运。另外，所有只链接 SwiftUI 的 macOS 二进制都卡在同一处依赖查找上：<code>ModifiedContent</code> 的 accessor、<code>onChange</code> 的 opaque 描述符由 SwiftUICore 导出，SwiftUI 只是 re-export 它，而读取器只在根二进制直接链接的库里找符号。</p>
+  <p>本提案补齐这四件事：MachOKitExtensions 的 <code>MachODependencies</code> 新增一种跟随 re-export 的遍历，本库的 thunk 分析认 outlined helper、建模 opaque 类型分支和 SIMD 寄存器的 load/store。目标是 ControlCenter 5 → 0，Apple 框架样本的输出逐字节不变。</p>
+</section>
+
+<section id="decide">
+  <h2>要你定</h2>
+  <div class="callout">
+    <p class="callout-title">轻量档：看过简报点头即可动手</p>
+    <ol>
+      <li>批准这份提案开始实现（MachOKitExtensions 先做、落地时发 3.7.0）。</li>
+    </ol>
+  </div>
+</section>
+
+<section id="architecture">
+  <h2>架构图</h2>
+  <ul class="legend">
+    <li><i class="swatch swatch-changed"></i>修改</li>
+    <li><i class="swatch swatch-kept"></i>不变</li>
+  </ul>
+  <div class="figure">
+  <svg viewBox="0 0 1000 500" role="img" aria-label="What changes in SwiftThunkAnalysis and MachODependencies">
+    <rect class="group" x="330" y="10" width="660" height="310" rx="10"/>
+    <text class="group-label" x="342" y="30">MachOSwiftSection · SwiftThunkAnalysis</text>
+    <text class="caption" x="345" y="54">Instructions/</text>
+    <text class="caption" x="560" y="54">Analysis/</text>
+    <text class="caption" x="775" y="54">Resolution/</text>
+
+    <rect class="box-changed" x="345" y="62" width="200" height="44" rx="6"/><text x="355" y="80">ThunkRegister</text><text class="caption" x="355" y="97">+ simd(_:), isSIMD</text>
+    <rect class="box-changed" x="345" y="124" width="200" height="44" rx="6"/><text x="355" y="142">ThunkOperation</text><text class="caption" x="355" y="159">+ SIMD load / store</text>
+    <rect class="box-changed" x="345" y="186" width="200" height="44" rx="6"/><text x="355" y="204">CapstoneThunkDecoder</text><text class="caption" x="355" y="221">q / d registers decoded</text>
+
+    <rect class="box-changed" x="560" y="62" width="200" height="44" rx="6"/><text x="570" y="80">AccessorThunkAnalyzer</text><text class="caption" x="570" y="97">check behind a helper</text>
+    <rect class="box-changed" x="560" y="124" width="200" height="44" rx="6"/><text x="570" y="142">ThunkTypeEvaluator</text><text class="caption" x="570" y="159">frameless callee, SIMD words</text>
+    <rect class="box-changed" x="560" y="186" width="200" height="44" rx="6"/><text x="570" y="204">ThunkTypeExpression</text><text class="caption" x="570" y="221">+ opaqueType(…)</text>
+    <rect class="box-changed" x="560" y="248" width="200" height="44" rx="6"/><text x="570" y="266">ThunkCallee</text><text class="caption" x="570" y="283">+ opaqueTypeMetadata</text>
+
+    <rect class="box-changed" x="775" y="62" width="200" height="44" rx="6"/><text x="785" y="80">MachOThunkEnvironment</text><text class="caption" x="785" y="97">opaque descriptor slots</text>
+    <rect class="box-changed" x="775" y="124" width="200" height="44" rx="6"/><text x="785" y="142">DependencyImageResolver</text><text class="caption" x="785" y="159">.directAndReexported</text>
+    <rect class="box-changed" x="775" y="186" width="200" height="44" rx="6"/><text x="785" y="204">ThunkTypeNodeBuilder</text><text class="caption" x="785" y="221">.opaqueType → node</text>
+
+    <rect class="group" x="760" y="350" width="230" height="140" rx="10"/>
+    <text class="group-label" x="772" y="370">MachOKitExtensions</text>
+    <rect class="box-changed" x="775" y="382" width="200" height="44" rx="6"/><text x="785" y="400">DependencyTraversal</text><text class="caption" x="785" y="417">+ directAndReexported</text>
+    <rect class="box-changed" x="775" y="434" width="200" height="44" rx="6"/><text x="785" y="452">DependencyClosure</text><text class="caption" x="785" y="469">follows LC_REEXPORT_DYLIB</text>
+
+    <rect class="box-kept" x="345" y="380" width="260" height="44" rx="6"/><text x="355" y="398">SwiftDeclarationRendering</text><text class="caption" x="355" y="415">by-name expansion, unchanged</text>
+
+    <path class="arrow" d="M 660 106 L 660 124"/>
+    <path class="arrow" d="M 760 140 L 775 92"/>
+    <path class="arrow" d="M 875 106 L 875 124"/>
+    <path class="arrow" d="M 975 146 L 986 146 L 986 456 L 975 456"/>
+    <path class="arrow arrow-weak" d="M 875 230 L 875 338 L 475 338 L 475 380"/>
+  </svg>
+  </div>
+  <p class="figure-caption">改了什么：MachOKitExtensions 多一种遍历，SwiftThunkAnalysis 的解码、求值、分析、环境与节点构造各补一块；渲染层不变，按名 opaque 展开原样接手新节点。</p>
+
+  <div class="figure">
+  <svg viewBox="0 0 1000 470" role="img" aria-label="Data flow of thunk 42092 after the change">
+    <rect class="box-changed" x="300" y="10" width="400" height="44" rx="6"/><text x="312" y="28">ldr q0, [x0] ; str q0, [sp]</text><text class="caption" x="312" y="45">two argument words tracked through q0 and the stack</text>
+    <rect class="box-changed" x="300" y="80" width="400" height="44" rx="6"/><text x="312" y="98">bl helper 0x10000d750</text><text class="caption" x="312" y="115">availability check macOS 26.0, check function left opaque</text>
+    <rect class="box-kept" x="300" y="150" width="400" height="34" rx="6"/><text x="312" y="172">cbz w0</text>
+    <rect class="box-changed" x="60" y="214" width="420" height="44" rx="6"/><text x="72" y="232">bl helper 0x10000d694 (satisfied)</text><text class="caption" x="72" y="249">x16 = bind …staticAllowsWindowActivationEvents…QOMQ, args on stack</text>
+    <rect class="box-changed" x="520" y="214" width="420" height="44" rx="6"/><text x="532" y="232">bl helper 0x10000d6b4 (not satisfied)</text><text class="caption" x="532" y="249">x16 = bind …allowsWindowActivationEvents…QOMQ, args on stack</text>
+    <rect class="box-changed" x="300" y="290" width="400" height="44" rx="6"/><text x="312" y="308">swift_getOpaqueTypeMetadata2(0, sp+0x10, x16, 0)</text><text class="caption" x="312" y="325">opaqueType(descriptor, ordinal 0, [argument 0])</text>
+    <rect class="box-changed" x="60" y="380" width="420" height="44" rx="6"/><text x="72" y="398">DependencyImageResolver</text><text class="caption" x="72" y="415">direct + re-exported: SwiftUI, SwiftUICore, …</text>
+    <rect class="box-changed" x="520" y="380" width="420" height="44" rx="6"/><text x="532" y="398">ThunkTypeNodeBuilder</text><text class="caption" x="532" y="415">opaqueType(opaqueReturnTypeOf(…), 0, [[A]])</text>
+
+    <path class="arrow" d="M 500 54 L 500 80"/>
+    <path class="arrow" d="M 500 124 L 500 150"/>
+    <path class="arrow" d="M 450 184 L 270 214"/>
+    <path class="arrow" d="M 550 184 L 730 214"/>
+    <path class="arrow" d="M 270 258 L 450 290"/>
+    <path class="arrow" d="M 730 258 L 550 290"/>
+    <path class="arrow arrow-weak" d="M 420 334 L 270 380"/>
+    <path class="arrow" d="M 580 334 L 730 380"/>
+  </svg>
+  </div>
+  <p class="figure-caption">thunk 42092 改动后的数据流：版本检查经 helper 认出，helper 设的 x16 与栈槽保留，opaque 元数据调用变成表达式；描述符的参数布局经跟随 re-export 的依赖查找读到（虚线是查询）。</p>
+</section>
+
+<section id="map">
+  <h2>改动地图</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>文件 / 类型</th><th>动作</th><th>改什么</th><th>为什么</th><th>步骤</th></tr></thead>
+    <tbody>
+      <tr><td>MachOKitExtensions <code>MachODependencies/DependencyClosure.swift</code> · <code>DependencyTraversal</code>、<code>DependencyClosure</code></td><td><span class="tag tag-changed">修改</span></td><td>新增 <code>case directAndReexported</code>；第一层取根的全部依赖，之后每层只取 <code>type == .reexport</code> 的依赖</td><td>让按名查找覆盖 dyld 实际会搜的镜像</td><td class="numeric">1</td></tr>
+      <tr><td>MachOKitExtensions <code>Tests/MachODependenciesTests/ReexportedDependencyTraversalTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>用现编的、只链接 SwiftUI 的 dylib 做根，断言新遍历含 SwiftUICore 且排在直接依赖之后，<code>.direct</code> 不含</td><td>钉住遍历范围与顺序</td><td class="numeric">1</td></tr>
+      <tr><td>MachOKitExtensions <code>Documentations/Internal/DependencyResolution.md</code></td><td><span class="tag tag-changed">修改</span></td><td>加一节讲三种遍历各给谁用</td><td>文档与代码同批</td><td class="numeric">1</td></tr>
+      <tr><td><code>Resolution/DependencyImageResolver.swift</code> · <code>DependencyImageResolver</code></td><td><span class="tag tag-changed">修改</span></td><td><code>.direct</code> → <code>.directAndReexported</code>，改掉「只看直接依赖」的注释</td><td>第四个阻塞点</td><td class="numeric">2</td></tr>
+      <tr><td><code>Package.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>开发期用 <code>swift package edit</code>；落地时下限抬到 <code>from: "3.7.0"</code></td><td>新遍历在 3.7.0 才有</td><td class="numeric">2、10</td></tr>
+      <tr><td><code>Instructions/ThunkInstruction.swift</code> · <code>ThunkRegister</code>、<code>ThunkOperation</code></td><td><span class="tag tag-changed">修改</span></td><td><code>ThunkRegister.simd(_:)</code> / <code>isSIMD</code>；新增 <code>loadSIMDRegistersFromMemory</code>、<code>storeSIMDRegistersToMemory</code></td><td>SIMD 搬运</td><td class="numeric">3</td></tr>
+      <tr><td><code>Instructions/CapstoneThunkDecoder.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>映射各宽度的 SIMD 寄存器；解码 <code>q</code>/<code>d</code> 的 load/store；<code>writtenRegisters</code> 带上 SIMD 寄存器</td><td>同上</td><td class="numeric">3</td></tr>
+      <tr><td><code>Analysis/ThunkRegisterTracker.swift</code>、<code>ObjCMembers/ObjCMethodThunkReferences.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>穷尽 switch 补两个新操作</td><td>编译</td><td class="numeric">3</td></tr>
+      <tr><td><code>Analysis/ThunkTypeEvaluator.swift</code> · <code>ThunkTypeEvaluator</code></td><td><span class="tag tag-changed">修改</span></td><td>SIMD 字；调用后保留 <code>v8</code>–<code>v15</code> 低 64 位；无栈帧被调方的效果整份采纳；尾调用到认不出的目标时先忘调用方保存寄存器</td><td>阻塞点二、三</td><td class="numeric">4</td></tr>
+      <tr><td><code>Analysis/AccessorThunkAnalyzer.swift</code> · <code>AccessorThunkAnalyzer</code></td><td><span class="tag tag-changed">修改</span></td><td>版本检查同时认 outlined helper，返回调用位置、检查参数和要留着不跟的目标</td><td>阻塞点一</td><td class="numeric">5</td></tr>
+      <tr><td><code>Analysis/AccessorThunkProgram.swift</code> · <code>PlatformAvailabilityCheck</code></td><td><span class="tag tag-changed">修改</span></td><td>只改文档</td><td>语义说明</td><td class="numeric">5</td></tr>
+      <tr><td><code>Analysis/ThunkTypeExpression.swift</code> · <code>ThunkTypeExpression</code>、<code>ThunkCallee</code>、<code>ThunkEvaluationEnvironment</code></td><td><span class="tag tag-changed">修改</span></td><td><code>.opaqueType(descriptor:ordinal:typeArguments:)</code>、<code>OpaqueTypeDescriptorReference</code>、<code>.opaqueTypeMetadata</code>、带默认实现的 <code>argumentSlots(ofOpaqueTypeDescriptor:)</code></td><td>opaque 类型分支</td><td class="numeric">6</td></tr>
+      <tr><td><code>ThunkTypeEvaluator.Value</code></td><td><span class="tag tag-changed">修改</span></td><td>新增 <code>.boundSymbol</code>；<code>apply(callee:)</code> 处理 <code>.opaqueTypeMetadata</code></td><td>同上</td><td class="numeric">6</td></tr>
+      <tr><td><code>Resolution/MachOThunkEnvironment.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>两个入口名；描述符的参数槽与深度布局</td><td>同上</td><td class="numeric">6</td></tr>
+      <tr><td><code>Resolution/ThunkTypeNodeBuilder.swift</code></td><td><span class="tag tag-changed">修改</span></td><td><code>.opaqueType</code> → 与 <code>SymbolicDemangler</code> 同形状的 <code>opaqueType</code> 节点</td><td>同上</td><td class="numeric">7</td></tr>
+      <tr><td><code>CapstoneThunkDecoderTests</code>、<code>ThunkTypeEvaluatorTests</code>、<code>AccessorThunkAnalyzerTests</code></td><td><span class="tag tag-changed">修改</span></td><td>真实编码与合成序列</td><td>各步行为</td><td class="numeric">3–6</td></tr>
+      <tr><td><code>OutlinedAccessorThunkFixtureTests</code>、<code>ControlCenterOutlinedThunkTests</code>、SwiftInterfaceTests 一个文件</td><td><span class="tag tag-added">新增</span></td><td>现编 <code>-Osize</code> / <code>-O</code> 探针；按 UUID 门控的 ControlCenter；interface 文本</td><td>端到端</td><td class="numeric">8</td></tr>
+      <tr><td>导读、进度、模块文档、账本、术语表、两个索引</td><td><span class="tag tag-changed">修改</span></td><td>新样本、新形状、新批次、术语 outlined helper</td><td>文档同批</td><td class="numeric">9</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="proposal">
+  <h2>提议方案</h2>
+  <ol>
+    <li><strong>认出经 outlined helper 做的版本检查。</strong>一条 <code>bl H</code> 前面没有四个立即数时，向环境要 <code>H</code> 的指令；<code>H</code> 不动栈指针、以 <code>b X</code> 离开，且 <code>b X</code> 之前（跳过 arm64e 的 LR 校验三条）紧挨着四条写 <code>w0</code>–<code>w3</code> 的立即数，就认作版本检查。<code>X</code> 留着不跟；<code>H</code> 照常跟进，它在立即数之前取的参数因此保留。</li>
+    <li><strong>跟进无栈帧函数时采纳它的全部效果。</strong>被跟进的函数一次也没改过栈指针，就按内联处理：寄存器、SIMD 字和栈槽整份成为调用方的状态；以尾调用离开时再按尾调用目标的调用约定忘掉调用方保存的寄存器。开过栈帧的函数照旧按 AAPCS 处理。</li>
+    <li><strong>建模 opaque 类型分支与 SIMD 搬运。</strong><code>swift_getOpaqueTypeMetadata2</code> 认作 <code>ThunkCallee.opaqueTypeMetadata</code>，结果是 <code>ThunkTypeExpression.opaqueType</code>；描述符来自本镜像地址或按名 bind；参数槽由描述符的泛型上下文决定；节点与 <code>SymbolicDemangler</code> 读按名引用时同形状，渲染层不改。解码器认 <code>q</code>/<code>d</code> 寄存器的 load/store，求值器按 64 位字记它们。</li>
+    <li><strong>依赖查找跟随 re-export。</strong>MachOKitExtensions 的 <code>DependencyTraversal</code> 新增 <code>.directAndReexported</code>；本库的 <code>DependencyImageResolver</code> 改用它，thunk 读取器与按名 opaque 展开同时受益。</li>
+  </ol>
+  <div class="callout callout-note">
+    <p class="callout-title">非目标</p>
+    <ul>
+      <li>开栈帧的 outlined helper（helper 自己保存 LR 的形式）：样本里没有，照旧。</li>
+      <li>描述符地址落在 cache 里另一个镜像的 opaque 类型分支：样本里没有，留占位。</li>
+      <li>进程内（<code>MachOImage</code>）那条路、按 bind ordinal 精确解析、conformance thunk、<code>SwiftInterfaceBuilderDependencies</code> 的 <code>.direct</code>。</li>
+    </ul>
+  </div>
+</section>
+
+<section id="design">
+  <h2>详细设计</h2>
+  <details>
+    <summary>MachOKitExtensions：<code>DependencyTraversal.directAndReexported</code></summary>
+    <div class="details-body">
+<pre><code><span class="token-keyword">public enum</span> <span class="token-type">DependencyTraversal</span>: <span class="token-type">Sendable</span>, <span class="token-type">Hashable</span> {
+    <span class="token-keyword">case</span> direct
+    <span class="token-comment">/// The root's own dependencies, and every library one of them re-exports
+    /// (`LC_REEXPORT_DYLIB`), recursively — the images dyld searches when it
+    /// resolves one of the root's binds.</span>
+    <span class="token-keyword">case</span> directAndReexported
+    <span class="token-keyword">case</span> transitive
+}
+
+<span class="token-keyword">let</span> closure = <span class="token-type">DependencyClosure</span>(root: root, searchPaths: searchPaths, traversal: .directAndReexported)</code></pre>
+      <p>沿用现有的广度优先循环：第一层取根的全部依赖，之后的层只取 <code>dependencies.filter { $0.type == .reexport }</code>。顺序契约：根的直接依赖按 load command 顺序在前，re-export 进来的库按广度优先排在后面；去重规则不变。</p>
+    </div>
+  </details>
+  <details>
+    <summary>SIMD 寄存器</summary>
+    <div class="details-body">
+<pre><code><span class="token-keyword">extension</span> <span class="token-type">ThunkRegister</span> {
+    <span class="token-keyword">public static func</span> simd(<span class="token-keyword">_</span> number: <span class="token-type">Int</span>) -&gt; <span class="token-type">ThunkRegister</span>   <span class="token-comment">// ThunkRegister(number: 64 + number)</span>
+    <span class="token-keyword">public var</span> isSIMD: <span class="token-type">Bool</span> { <span class="token-keyword">get</span> }
+}
+
+<span class="token-keyword">case</span> loadSIMDRegistersFromMemory(destinations: [<span class="token-type">ThunkRegister</span>], base: <span class="token-type">ThunkRegister</span>, displacement: <span class="token-type">Int64</span>, wordsPerRegister: <span class="token-type">Int</span>)
+<span class="token-keyword">case</span> storeSIMDRegistersToMemory(sources: [<span class="token-type">ThunkRegister</span>], base: <span class="token-type">ThunkRegister</span>, displacement: <span class="token-type">Int64</span>, wordsPerRegister: <span class="token-type">Int</span>)</code></pre>
+      <p>求值器按 64 位字记值：第 <code>i</code> 个寄存器第 <code>k</code> 个字对应 <code>displacement + (i * wordsPerRegister + k) * 8</code>；<code>d</code> 宽的 load 忘掉第 1 个字；<code>unmodelled</code> 写到的 SIMD 寄存器两个字都忘；调用之后只留 <code>v8</code>–<code>v15</code> 的第 0 个字。</p>
+    </div>
+  </details>
+  <details>
+    <summary>无栈帧被调方的效果</summary>
+    <div class="details-body">
+<pre><code><span class="token-keyword">if</span> followed.ranInCallersFrame {
+    <span class="token-comment">// An outlined helper: its writes are the caller's, exactly as if inlined.</span>
+    valuesByRegister = followed.valuesByRegister
+    valuesBySIMDWord = followed.valuesBySIMDWord
+    valuesByStackOffset = followed.valuesByStackOffset
+    lastComparison = <span class="token-keyword">nil</span>
+} <span class="token-keyword">else</span> {
+    forgetCallerSavedRegisters()
+    assign(followed.valueOnLeaving, to: <span class="token-type">ThunkRegister</span>(number: <span class="token-number">0</span>))
+}</code></pre>
+      <p>「没改过栈指针」由求值器在运行中记录（给 <code>sp</code> 赋值、忘掉 <code>sp</code>、write-back 都算改过）。被调方以尾调用离开时，按那个目标忘掉 <code>x0</code>–<code>x17</code>，所以版本检查 helper 被采纳后 <code>w0</code> 是未知值，<code>cbz w0</code> 仍由策略决定。</p>
+    </div>
+  </details>
+  <details>
+    <summary>经 helper 的版本检查</summary>
+    <div class="details-body">
+      <p>先按今天的规则找；找不到时对每条 <code>bl H</code> 取 <code>H</code> 的指令，全部满足就认：<code>H</code> 里没有写 <code>sp</code> 的指令；<code>H</code> 以 <code>.branch(target: X)</code> 离开、<code>X</code> 不在 <code>H</code> 内；那条 <code>b</code> 之前跳过 LR 校验三条，紧挨着四条依次写 <code>w0</code>–<code>w3</code> 的立即数。<code>PlatformAvailabilityCheck</code> 的公开形状不变，<code>checkFunctionAddress</code> 记 <code>X</code>。</p>
+    </div>
+  </details>
+  <details>
+    <summary>opaque 类型分支</summary>
+    <div class="details-body">
+<pre><code><span class="token-keyword">case</span> opaqueType(descriptor: <span class="token-type">OpaqueTypeDescriptorReference</span>, ordinal: <span class="token-type">Int</span>, typeArguments: [<span class="token-type">ThunkTypeExpression</span>])
+
+<span class="token-keyword">public enum</span> <span class="token-type">OpaqueTypeDescriptorReference</span>: <span class="token-type">Sendable</span>, <span class="token-type">Hashable</span> {
+    <span class="token-keyword">case</span> address(<span class="token-type">UInt64</span>)
+    <span class="token-keyword">case</span> boundSymbol(name: <span class="token-type">String</span>)
+}
+
+<span class="token-comment">// ThunkCallee</span>
+<span class="token-keyword">case</span> opaqueTypeMetadata
+
+<span class="token-comment">// ThunkEvaluationEnvironment, default implementation returns nil</span>
+<span class="token-keyword">func</span> argumentSlots(ofOpaqueTypeDescriptor descriptor: <span class="token-type">ThunkTypeExpression</span>.<span class="token-type">OpaqueTypeDescriptorReference</span>) -&gt; [<span class="token-type">ThunkArgumentSlot</span>]?</code></pre>
+      <p>描述符取自 <code>x2</code>，序号取自 <code>x3</code>，参数缓冲区取自 <code>x1</code>（栈上的缓冲区，或 thunk 自己的参数缓冲区）；类型槽的字转不出表达式时整个结果为 <code>nil</code>。<code>.boundSymbol</code> 经 <code>DependencyImageResolver</code> 定位，定位不到记成 <code>calleeInUnlocatedImage</code>。节点构造器取 bind 名 demangle 出的 <code>opaqueReturnTypeOf</code>，按描述符的深度布局把参数分层；本镜像地址生成与直接 symbolic reference 相同的节点；其余答 <code>nil</code>，输出仍是占位。</p>
+    </div>
+  </details>
+</section>
+
+<section id="research">
+  <h2>调研</h2>
+  <details>
+    <summary>四个阻塞点的出处</summary>
+    <div class="details-body">
+      <ul>
+        <li>ControlCenter 里已剥符号的 <code>__isPlatformVersionAtLeast</code>（<code>0x1006ac34c</code>）只被两个 helper 以 <code>b</code> 尾调用：<code>0x10000d750</code>（macOS 26.0）与 <code>0x10000d870</code>（macOS 26.4）。<code>indexOfAvailabilityCheckCall(in:)</code> 只认 thunk 内联的四个立即数。</li>
+        <li><code>ThunkTypeEvaluator.call</code> 跟进后 <code>forgetCallerSavedRegisters()</code>、只写回 <code>x0</code>，被调方的栈写入也不带回；helper <code>0x1005c40d4</code>（设 <code>w0</code>/<code>x1</code>/<code>x2</code>）、<code>0x10000d694</code>（设栈槽并把描述符放进 <code>x16</code>）因此白跑。</li>
+        <li><code>swift_getOpaqueTypeMetadata2</code> 不在已知入口里；描述符 bind（<code>…staticAllowsWindowActivationEvents…QOMQ</code>）被 <code>loaded(fromSlotAt:)</code> 丢成 <code>nil</code>；<code>ldr q0</code> / <code>str q0</code> / <code>str d0</code> 都是 <code>unmodelled</code>。</li>
+        <li><code>DependencyImageResolver</code> 用 <code>.direct</code> 遍历；SwiftUI re-export 了 SwiftUICore、CoreTransferable、DeveloperToolsSupport，<code>ModifiedContentVMa</code> 与 <code>onChange…QOMQ</code> 由 SwiftUICore 导出，ControlCenter 只链接 SwiftUI。</li>
+        <li>下游（RuntimeViewer、MachOKitUI、swift-decompiler、REAgent）没有 switch 这些公开枚举。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>小实验：按体积优化现编的 dylib 能不能复现</summary>
+    <div class="details-body">
+      <p>Ultra、Xcode 27.2（Swift 6.4.2），一个链接 SwiftUI 的小文件按 <code>-Osize</code> 与 <code>-O</code> 编成 dylib：一个 view 经 <code>if #available(macOS 26.0, *)</code> 在 <code>glassEffect()</code> 与 <code>background(.ultraThinMaterial)</code> 之间选，另一个用 <code>.task {}</code>。</p>
+      <ul>
+        <li><code>-Osize</code> 产生 14 个 <code>_OUTLINED_FUNCTION_*</code>，版本检查全部进了 helper，其中一个在立即数之前还先 <code>ldp x19, x21, [x0]</code>；<code>-O</code> 下版本检查留在 thunk 里。</li>
+        <li>两种构建的两个 <code>Body</code> 用当前读取器都读不出；<code>-O</code> 的 <code>.task</code> 那个卡在 SwiftUICore 的 <code>ModifiedContent</code> accessor 找不到（系统日志 <code>no search path located an image exporting _$s7SwiftUI15ModifiedContentVMa</code>）——re-export 阻塞点由此发现。</li>
+        <li>实验在 Ultra 的 <code>/tmp/spikes/OutlinedThunk/</code>，与项目代码无关，没建分支。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="alternatives">
+  <h2>替代方案</h2>
+  <details>
+    <summary>6 条被否的路径</summary>
+    <div class="details-body">
+      <ul>
+        <li>分析前把 helper 的指令拼进 thunk：要改写 <code>ret</code>、重排地址、处理尾调用；求值器已经会跟进，只差采纳效果。</li>
+        <li>所有被跟进函数都采纳效果：开栈帧的函数 prologue 用 write-back，栈模型被清空，采纳反而丢掉 AAPCS 保证不变的值。</li>
+        <li>按符号名认 <code>__isPlatformVersionAtLeast</code>：发布的 app 剥了符号。</li>
+        <li>re-export 查找写在本库：省一次发版，但依赖解析归 <code>MachODependencies</code>；用户选了放进 MachOKitExtensions。</li>
+        <li>改用 <code>.transitive</code>：SwiftUI 的传递闭包有数百个镜像，dyld 解析 bind 只会搜 re-export 链。</li>
+        <li>re-export 另开提案：不修它，验收达不到。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="impact">
+  <h2>影响</h2>
+  <ul>
+    <li><strong>源码兼容性</strong>：纯新增；<code>DependencyTraversal</code>、<code>ThunkOperation</code>、<code>ThunkTypeExpression</code>、<code>ThunkCallee</code>、<code>ThunkTypeEvaluator.Value</code> 各加 case，查过下游没有穷尽 switch；新的协议要求带默认实现。</li>
+    <li><strong>ABI</strong>：不适用 —— 以 SPM 源码分发。</li>
+    <li><strong>输出变化</strong>：只链接 SwiftUI 的 macOS 独立二进制里，占位变成具体类型并带分支注释，原先没展开的 <code>@_opaqueReturnTypeOf("$s7SwiftUI…")</code> 会展开；Apple 框架样本预期逐字节不变（C1 的渲染 A/B 确认）。</li>
+    <li><strong>下游</strong>：RuntimeViewer 离线模式受益，进程内不受影响；MachOObjCSection 不受影响。</li>
+    <li><strong>版本</strong>：MachOKitExtensions 升 3.7.0；本库下次发版升 minor。CLI 与插件 skill 不变。</li>
+  </ul>
+</section>
+
+<section id="steps">
+  <h2>落地步骤</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>#</th><th>做什么</th><th>依赖</th><th>验收</th></tr></thead>
+    <tbody>
+      <tr><td class="numeric">1</td><td>MachOKitExtensions：<code>DependencyTraversal.directAndReexported</code></td><td>无</td><td><code>ReexportedDependencyTraversalTests</code> 通过，改动前失败</td></tr>
+      <tr><td class="numeric">2</td><td>本库改用新遍历</td><td>1</td><td><code>-O</code> 探针的 <code>TaskArmsView.Body</code> 读出并带 macOS 26.4 注释；ControlCenter 里未展开的 <code>onChange</code> 引用变少</td></tr>
+      <tr><td class="numeric">3</td><td>解码器认 SIMD 寄存器</td><td>无</td><td>只有单元测试</td></tr>
+      <tr><td class="numeric">4</td><td>求值器：SIMD 字与无栈帧被调方</td><td>3</td><td>只有单元测试；<code>MergedAccessorFixtureTests</code> 仍通过</td></tr>
+      <tr><td class="numeric">5</td><td>分析器：经 helper 的版本检查</td><td>4</td><td><code>-Osize</code> 探针的 <code>TaskArmsView.Body</code> 读出；ControlCenter 的 42264、6044136 读出并带注释</td></tr>
+      <tr><td class="numeric">6</td><td>opaque 类型分支：求值与环境</td><td>4</td><td>只有单元测试</td></tr>
+      <tr><td class="numeric">7</td><td>opaque 类型分支：节点</td><td>6</td><td><code>-Osize</code> 探针的 <code>OpaqueArmsView.Body</code> 读出，两支分别含 <code>glassEffect</code> 与 <code>background</code></td></tr>
+      <tr><td class="numeric">8</td><td>端到端测试</td><td>2、5、7</td><td>现编探针与 ControlCenter 门控测试在 Ultra 上通过，后者没被跳过</td></tr>
+      <tr><td>C1</td><td>检查点：ControlCenter 读全，框架样本不变</td><td>2–8</td><td>ControlCenter 占位 5 → 0、分支注释 1 → ≥5；进度表两行重数一致；oracle 测试通过；渲染 A/B 的 cache 与 <code>MachOImage</code> 腿逐字节相同；全量无新增红</td></tr>
+      <tr><td class="numeric">9</td><td>文档</td><td>C1</td><td>导读、进度、模块文档、账本、术语表、索引与代码一致</td></tr>
+      <tr><td class="numeric">10</td><td>发版与抬下限</td><td>9</td><td>MachOKitExtensions 3.7.0 打 tag；本库下限 3.7.0，全新 scratch 按远端 pin 编过并通过测试</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>每步的行为清单与证据栏见原文。</p>
+</section>
+
+<section id="log">
+  <h2>决策日志</h2>
+  <details>
+    <summary>4 条，最近一条：re-export 并入本提案，放进 MachOKitExtensions</summary>
+    <div class="details-body">
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>日期</th><th>变更</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td class="numeric">2026-12-08</td><td>Created as Draft</td><td>ControlCenter 27.2 的 interface 有 5 行占位；诊断出三个 thunk 层面的阻塞点，用户要求全部修复，轻量档</td></tr>
+          <tr><td class="numeric">2026-12-08</td><td>可选工序</td><td>用了带验收、做小实验，没用独立方案对比</td></tr>
+          <tr><td class="numeric">2026-12-08</td><td>小实验</td><td><code>-Osize</code> 现编探针复现了 outlined helper，并暴露第四个阻塞点：依赖查找不跟 re-export</td></tr>
+          <tr><td class="numeric">2026-12-08</td><td>re-export 并入本提案，放进 MachOKitExtensions</td><td>不修它验收达不到；依赖解析归 <code>MachODependencies</code>；代价是多一轮发版（3.7.0）</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </div>
+  </details>
+</section>
+
+</main>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,410 @@
+# Draft - 读出被 machine outliner 拆开的 accessor thunk：outlined helper、opaque 类型分支与 re-export 依赖
+
+- **状态**: Accepted
+- **作者**: JH
+- **创建日期**: 2026-12-08
+- **最后更新**: 2026-12-08
+- **所属愿景**: 无
+- **关联提案**: [0028](0028-offline-opaque-accessor-thunk-resolution.md)（版本检查的形状识别）、[0029](0029-thunk-type-construction-evaluation.md)（符号求值器）、[0030](0030-standalone-file-thunk-resolution.md)（独立文件经 bind 名找依赖镜像）、[0031](0031-merged-accessor-inline-evaluation.md)（跟进没名字的被调函数）、[0033](0033-by-name-opaque-reference-expansion.md)（按名 opaque 引用的展开）
+- **实现分支 / PR**: 待定 —— 本库 `feature/outlined-accessor-thunks`；MachOKitExtensions `feature/reexported-dependency-traversal`（从 `origin/main` 切）
+- **配套文档**: 待定 —— 落地时更新 [AccessorThunkResolutionExplained.md](../Internal/AccessorThunkResolutionExplained.md)、[OpaqueTypeResolutionProgress.md](../Internal/OpaqueTypeResolutionProgress.md)，以及 MachOKitExtensions 的 `Documentations/Internal/DependencyResolution.md`
+- **网页版**: 同目录同名的 `.html`
+
+## 摘要
+
+macOS 27.2 的 ControlCenter 主二进制（第一个 app 样本）跑 `swift-section interface` 有 5 行 `accessor function at N`，来自 4 个 kind-9 accessor thunk。这些 thunk 是按体积优化编出来的：编译器的 machine outliner（把重复指令序列抽成没有栈帧的小函数的优化）把版本检查的四个参数、给 accessor 传的参数、甚至 opaque 描述符的地址都挪进了 outlined helper，读取器认不出版本检查，跟进 helper 之后又按调用约定丢掉了它设的寄存器和栈。其中一个 thunk 的两支是 SwiftUI 的 opaque 类型（经 `swift_getOpaqueTypeMetadata2` 取得），求值器从没建模过这个入口；泛型参数还用 128 位的 `q` 寄存器搬运。另外，所有只链接 SwiftUI 的 macOS 二进制都卡在同一处依赖查找上：`ModifiedContent` 的 accessor、`onChange` 的 opaque 描述符由 SwiftUICore 导出，SwiftUI 只是 re-export 它，而读取器只在根二进制直接链接的库里找符号。本提案补齐这四件事：MachOKitExtensions 的 `MachODependencies` 新增一种跟随 re-export 的遍历，本库的 thunk 分析认 outlined helper、建模 opaque 类型分支和 SIMD 寄存器的 load/store。目标是 ControlCenter 5 → 0，Apple 框架样本的输出逐字节不变。
+
+## 动机
+
+用户在 ControlCenter 27.2 的 interface 里看到 `BentoBoxExpandedView.Body` 的内层是 `accessor function at 42092`。复现命令（Ultra，当前 `next` 的 release 构建）：
+
+```bash
+swift-section interface -a arm64e /System/Library/CoreServices/ControlCenter.app/Contents/MacOS/ControlCenter \
+  | grep -c 'accessor function at'        # 5
+```
+
+5 行来自 4 个 thunk（偏移 = 地址 − 0x100000000）：
+
+| thunk | 出现的位置 | 版本检查 | 两支 |
+|---|---|---|---|
+| 42092（`0x10000a46c`） | `BentoBoxExpandedView.Body` 等 2 行 | macOS 26.0，经 helper `0x10000d750` | SwiftUI 的 opaque 类型：`staticAllowsWindowActivationEvents()` / `allowsWindowActivationEvents(_:)` |
+| 42264（`0x10000a518`） | 1 行 `typealias Body = accessor function at 42264` | macOS 26.4，经 helper `0x10000d870` | `ModifiedContent<A, _TaskModifier2>` / `ModifiedContent<A, _TaskModifier>` |
+| 6044136（`0x1005c39e8`） | 1 行 | macOS 26.4，经 helper | `ModifiedContent<A, _TaskValueModifier2<B>>` / `…_TaskValueModifier<B>>`，参数经 helper `0x1005c40d4` 设进 `x1`/`x2` |
+| 30116（`0x1000075a4`） | 1 行里的 `Pack{…}` 三处 | macOS 26.0，经 helper | `_TagTraitWritingModifier` / `_TraitWritingModifier<TagValueTraitKey<…>>`，中间多处 outlined helper |
+
+同一份输出里 `@_opaqueReturnTypeOf("$s7SwiftUI4ViewPAAE8onChange…", 0) __<…>` 这类按名引用没有展开，原因是下文的第四个阻塞点。整份 interface 只有 1 条 SE-0360 分支注释，读出来的那条与这四个 thunk 无关。
+
+这不是 ControlCenter 独有的：任何按 `-Osize` 编、用 `if #available` 选 SwiftUI modifier 的 app 都会产生这种 thunk（见前期调研里的小实验），而只链接 SwiftUI 的 macOS app，连不经 outliner 的 thunk 和按名 opaque 引用也读不出。进度文档 [OpaqueTypeResolutionProgress.md](../Internal/OpaqueTypeResolutionProgress.md) 写的「kind-9 剩 0 处」只覆盖了 Apple 框架样本。
+
+## 前期调研
+
+- **版本检查只经两个 outlined helper 调用。** ControlCenter arm64e slice 里，已剥符号的 `__isPlatformVersionAtLeast`（`0x1006ac34c`，按四个参数的用法认定）只被两处调用：`0x10000d76c` 和 `0x10000d88c`，都是 `b` 尾调用。所在的 helper 分别是 `mov w0, #1; mov w1, #0x1a; mov w2, #0; mov w3, #0` + arm64e 的 LR 校验三条（`eor x16, x30, x30, lsl #1; tbz x16, #62; brk`）+ `b`（macOS 26.0），以及同形状的 macOS 26.4。thunk 里只剩 `bl 0x10000d750` / `bl 0x10000d870`。出处：`otool -arch arm64e -tvV` 的反汇编。
+- **现有的版本检查识别只看 thunk 自己的指令。** `AccessorThunkAnalyzer.indexOfAvailabilityCheckCall(in:)`（`Sources/Analysis/SwiftThunkAnalysis/Analysis/AccessorThunkAnalyzer.swift`）要求 `bl` 前面紧挨着四条写 `w0`–`w3` 的立即数；按名识别只在 `___isPlatformVersionAtLeast` 留有本地符号时生效（`MachOThunkEnvironment.runtimeEntryPointsByName`），ControlCenter 已剥符号。认不出时走 `unconditionalProgram`，分支注释随之丢失。
+- **跟进被调函数后按 AAPCS 丢寄存器。** `ThunkTypeEvaluator.call(_:staticTarget:at:policy:)` 跟进成功后执行 `forgetCallerSavedRegisters()`，只把被调方离开时的 `x0` 写回；被调方往调用方栈上写的槽也不带回来（`followedEvaluator` 复制的是一份栈模型）。这条规则是 [0031](0031-merged-accessor-inline-evaluation.md) 为有栈帧的合并 accessor 定的，对 outlined helper 不成立：helper 存在的意义就是替调用方设寄存器和栈槽，例如 `0x1005c40d4` 是 `mov w0, #0xff; mov x1, x20; mov x2, x21; ret`，`0x10000d694` 是 `ldr q0, [sp]; str d0, [sp, #0x10]; str x19, [sp, #0x18]; adrp x16; ldr x16, [x16, #0x9b0]; pacda x16, x17; ret`（描述符放进 `x16` 返回）。
+- **`swift_getOpaqueTypeMetadata2` 没有建模。** thunk 42092 的两支各调一个 helper 拿到描述符和参数缓冲区，然后 `mov x2, x16; add x1, sp, #0x10; mov x0, #0; mov x3, #0; bl _swift_getOpaqueTypeMetadata2`。`ThunkCallee` 与 `ThunkTypeExpression`（`ThunkTypeExpression.swift`）都没有 opaque 类型这一项；系统日志里能看到 `_swift_getOpaqueTypeMetadata2 is exported by /usr/lib/swift/libswiftCore.dylib but is not one of its metadata accessors`。描述符来自 GOT bind（`_$s7SwiftUI4ViewPAAE34staticAllowsWindowActivationEventsQryFQOMQ`、`…allowsWindowActivationEventsyQrSbSgFQOMQ`），`ThunkTypeEvaluator.loaded(fromSlotAt:)` 对不是函数的 bind 返回 `nil`。
+- **SIMD 寄存器没有建模。** 同一个 thunk 用 `ldr q0, [x0]` / `str q0, [sp]` 把两个泛型参数字整体搬到栈上，helper 再 `ldr q0, [sp]; str d0, [sp, #0x10]`。`CapstoneThunkDecoder.thunkRegister(from:)` 只映射通用寄存器，这三条都成了 `unmodelled`，而且写入 `q0` 时什么也不忘。
+- **依赖查找不跟 re-export。** `DependencyImageResolver.images(for:)`（`Sources/Analysis/SwiftThunkAnalysis/Resolution/DependencyImageResolver.swift`）用 `DependencyClosure(root:searchPaths:traversal: .direct)`，注释说「bind 只会指向根自己链接的库，更深的遍历只会加进 bind 指不到的镜像」。这对 re-export 不成立：dyld 解析指向 SwiftUI 的 bind 时，也会去 SwiftUI re-export 的库里找。宿主 27.2 上 `dyld_info -dependents` 显示 SwiftUI re-export 了 `SwiftUICore`、`CoreTransferable`、`DeveloperToolsSupport`；`dyld_info -exports` 显示 `_$s7SwiftUI15ModifiedContentVMa` 与 `…onChange2of7initial_…QOMQ` 由 SwiftUICore 导出，`…staticAllowsWindowActivationEvents…QOMQ` 与 `_$s7SwiftUI14_TaskModifier2VMa` 由 SwiftUI 导出。ControlCenter 只链接 SwiftUI（`otool -L`）。同一个 resolver 也是按名 opaque 展开（`Node+OpaqueType.swift` 的 `foreignOpaqueType(referencedBy:)`）查描述符的地方，所以 `onChange` 那类引用一并没展开。`MachODependencies` 现在只有 `.direct` / `.transitive` 两种遍历（MachOKitExtensions `Sources/Images/MachODependencies/DependencyClosure.swift`）；MachOKit 的 `DependedDylib.type` 能区分 `.reexport`。
+- **下游没有人 switch 这些公开枚举。** 在 RuntimeViewer、MachOKitUI、swift-decompiler、REAgent 里搜 `ThunkOperation`、`ThunkTypeExpression`、`ThunkCallee`、`ThunkCandidate`、`ThunkRegister`、`DependencyTraversal`，没有命中；本库里 `DependencyTraversal` 也只作参数传。
+- **验证过什么**
+  - **小实验：按体积优化现编的 dylib 能不能复现被拆开的 thunk** —— 做法：在 Ultra 上用 Xcode 27.2（Swift 6.4.2）把一个链接 SwiftUI 的小文件分别按 `-Osize` 与 `-O`（`-target arm64-apple-macos15.0`）编成 dylib，文件里有两个 view：一个的 `body` 经 `if #available(macOS 26.0, *)` 在 `glassEffect()` 与 `background(.ultraThinMaterial)` 之间选（两支都是 SwiftUI 的 opaque 类型），一个用 `.task {}`（SwiftUI 内联代码按 macOS 26.4 在 `_TaskModifier2` 与 `_TaskModifier` 间选）；结论：`-Osize` 产生 14 个 `_OUTLINED_FUNCTION_*`，版本检查全部进了 helper，其中一个 helper 在四个立即数之前还先 `ldp x19, x21, [x0]` 取了参数；`-O` 下版本检查留在 thunk 里；两种构建的两个 `Body` 用当前读取器都读不出（`accessor function at N`），连 `-O` 的 `.task` 那个也不行，因为两支尾调用的 `ModifiedContent` accessor 在 SwiftUICore 里、探针只链接 SwiftUI，这就是 re-export 阻塞点的来源；证据：`nm libOutlinedProbe-Osize.dylib | grep -c OUTLINED_FUNCTION` → `14`，`otool -tvV` 里 `_OUTLINED_FUNCTION_3` 与 `_OUTLINED_FUNCTION_6` 以 `b ___isPlatformVersionAtLeast` 结尾，系统日志 `no search path located an image exporting _$s7SwiftUI15ModifiedContentVMa`；实验放在 Ultra 的 `/tmp/spikes/OutlinedThunk/`，与项目代码无关，没建分支。
+  - 结论用于测试方案：现编 fixture 能在每台 macOS 27 机器上复现 outlined helper、opaque 类型分支和 re-export 三件事；SIMD 搬运只在 ControlCenter 里见到，用合成指令序列和解码器字节测试覆盖，再加一个按 ControlCenter UUID 门控的真二进制测试。
+  - 推测：ControlCenter 按 `-Osize` 编译。依据只有 outlined helper 的形状与小实验一致，没有构建记录可查。
+
+## 提议方案
+
+四块改动，前三块在本库的 `SwiftThunkAnalysis`，第四块跨两个仓库。
+
+1. **认出经 outlined helper 做的版本检查。** 分析器遇到一条 `bl H`，前面没有四个立即数时，向环境要 `H` 的指令；`H` 不动栈指针、以 `b X` 离开自己，且 `b X` 之前（跳过 arm64e 的 LR 校验三条）紧挨着四条写 `w0`–`w3` 的立即数，这条 `bl H` 就是版本检查。参数从 `H` 里读，`PlatformAvailabilityCheck.checkFunctionAddress` 记 `X`，`X` 进 `callTargetsLeftOpaque`。`H` 本身照常被求值器跟进，它在立即数之前做的事（取参数）因此保留下来。
+2. **跟进无栈帧函数时采纳它的全部效果。** 被跟进的函数一次也没改过栈指针，就按「内联」处理：它离开时的寄存器表、SIMD 字和栈槽整份成为调用方的状态；它以尾调用离开时，再按那个尾调用目标的调用约定忘掉 `x0`–`x17` 和调用方保存的 SIMD 字，`x0` 取尾调用的结果。开过栈帧的函数照旧按 AAPCS 处理。顺带修一个同类漏洞：尾调用到一个既认不出也跟不进的函数时，现在直接以未知结果离开而不忘任何寄存器，改为先忘掉调用方保存的寄存器。
+3. **建模 opaque 类型分支与 SIMD 搬运。**
+   - `swift_getOpaqueTypeMetadata2(request, arguments, descriptor, index)`（以及旧版 `swift_getOpaqueTypeMetadata`，参数相同）认作新的 `ThunkCallee.opaqueTypeMetadata`，结果是新的 `ThunkTypeExpression.opaqueType(descriptor:ordinal:typeArguments:)`。
+   - 描述符有两种来源：本镜像内的地址（`adrp`/`add`，`.address`），或 GOT 槽按名 bind 到别的镜像（新的求值器值 `.boundSymbol`，名字来自 `slotSymbolName(at:)`）。
+   - 参数缓冲区里哪几个字是类型，由描述符的泛型上下文决定：环境协议新增 `argumentSlots(ofOpaqueTypeDescriptor:)`，`MachOThunkEnvironment` 在本镜像或经 `DependencyImageResolver` 定位到的镜像里读描述符，复用 `accessorArgumentSlots(ofDescriptorAt:in:)`。
+   - 节点构造器把它变成与 `SymbolicDemangler` 读按名引用时同形状的 `opaqueType` 节点（`opaqueReturnTypeOf` + 序号 + 按深度分层的参数），之后的参数替换与 [0033](0033-by-name-opaque-reference-expansion.md) 的按名展开原样接手，不改渲染层。
+   - 解码器认 `q`/`d` 寄存器的 `ldr`/`ldur`/`str`/`stur`/`ldp`/`stp`（不含 write-back 形式），SIMD 寄存器的任何宽度折叠成一个 `ThunkRegister`；求值器按 64 位字记它们的值，`unmodelled` 指令写到的 SIMD 寄存器一并忘掉。
+4. **依赖查找跟随 re-export。** MachOKitExtensions 的 `DependencyTraversal` 新增 `.directAndReexported`：根的直接依赖，加上它们 re-export（`LC_REEXPORT_DYLIB`）的库，递归到底——正是 dyld 解析根的 bind 时会搜的那批镜像。本库的 `DependencyImageResolver` 改用它；它同时服务于 thunk 读取器的 bind 查找和按名 opaque 展开。MachOKitExtensions 先发 3.7.0，本库再把下限抬到 3.7.0。
+
+### 非目标
+
+- **开栈帧的 outlined helper**（outliner 在 helper 里自己保存 LR 的那种形式）：这次的样本里没有出现，照旧按 AAPCS 处理，不采纳它的效果。
+- **描述符地址落在 cache 里另一个镜像的 opaque 类型分支**：样本里没有；这种 thunk 仍留占位，不猜。
+- **进程内（`MachOImage`）那条路**：泛型 conformer 的 kind-9 缺口是另一件事，不在这里。
+- **按 bind 的 ordinal 精确解析**：查找仍按名字在一批镜像里依次找；只是把 re-export 加进这批镜像。
+- **`swift_getOpaqueTypeConformance2` 一类的 conformance thunk**：命名类型不需要读它们。
+- **`SwiftInterfaceBuilderDependencies` 里另一处 `.direct` 遍历**：用途不同（interface 的依赖清单），不动。
+
+## 改动地图
+
+| 文件 / 类型 | 动作 | 改什么 | 为什么 | 步骤 |
+|---|---|---|---|---|
+| MachOKitExtensions `Sources/Images/MachODependencies/DependencyClosure.swift` · `DependencyTraversal`、`DependencyClosure` | 修改 | 新增 `case directAndReexported`；遍历时第一层取根的全部依赖，之后每层只取 `type == .reexport` 的依赖 | 让按名查找覆盖 dyld 实际会搜的镜像 | 1 |
+| MachOKitExtensions `Tests/MachODependenciesTests/ReexportedDependencyTraversalTests.swift` | 新增 | 用现编的、只链接 SwiftUI 的 dylib 做根，断言新遍历含 SwiftUICore 且排在直接依赖之后，`.direct` 不含 | 钉住遍历范围与顺序 | 1 |
+| MachOKitExtensions `Documentations/Internal/DependencyResolution.md` | 修改 | 加一节讲三种遍历各给谁用、re-export 为什么要单独一种 | 文档与代码同批 | 1 |
+| `Sources/Analysis/SwiftThunkAnalysis/Resolution/DependencyImageResolver.swift` · `DependencyImageResolver` | 修改 | `traversal: .direct` → `.directAndReexported`，改掉「只看直接依赖」的注释 | 第四个阻塞点 | 2 |
+| `Package.swift` | 修改 | 开发期用 `swift package edit` 指向 MachOKitExtensions 功能 worktree；落地时下限抬到 `from: "3.7.0"` 并补注释 | 新遍历在 3.7.0 才有 | 2、10 |
+| `Sources/Analysis/SwiftThunkAnalysis/Instructions/ThunkInstruction.swift` · `ThunkRegister`、`ThunkOperation` | 修改 | `ThunkRegister.simd(_:)` / `isSIMD`；新增 `loadSIMDRegistersFromMemory`、`storeSIMDRegistersToMemory` | SIMD 搬运 | 3 |
+| `Sources/Analysis/SwiftThunkAnalysis/Instructions/CapstoneThunkDecoder.swift` | 修改 | 映射 `b`/`h`/`s`/`d`/`q`/`v` 寄存器；解码 `q`/`d` 的单寄存器与成对 load/store；`writtenRegisters` 带上 SIMD 寄存器 | 同上 | 3 |
+| `Sources/Analysis/SwiftThunkAnalysis/Analysis/ThunkRegisterTracker.swift` | 修改 | 两个新操作：load 忘掉目标，store 不动 | 穷尽 switch | 3 |
+| `Sources/Analysis/SwiftThunkAnalysis/ObjCMembers/ObjCMethodThunkReferences.swift` | 修改（如需） | 穷尽 switch 补新 case | 编译 | 3 |
+| `Sources/Analysis/SwiftThunkAnalysis/Analysis/ThunkTypeEvaluator.swift` · `ThunkTypeEvaluator` | 修改 | SIMD 字的 load/store/遗忘；调用后按 AAPCS 保留 `v8`–`v15` 低 64 位；无栈帧被调方的效果整份采纳；尾调用到认不出的目标时先忘调用方保存寄存器 | 阻塞点二、三 | 4 |
+| `Sources/Analysis/SwiftThunkAnalysis/Analysis/AccessorThunkAnalyzer.swift` · `AccessorThunkAnalyzer` | 修改 | `indexOfAvailabilityCheckCall` 改为同时认 outlined helper，返回调用位置、检查参数和要留着不跟的目标 | 阻塞点一 | 5 |
+| `Sources/Analysis/SwiftThunkAnalysis/Analysis/AccessorThunkProgram.swift` · `PlatformAvailabilityCheck` | 修改 | 只改文档：`checkFunctionAddress` 可以是经 helper 尾调用到的检查函数 | 语义说明 | 5 |
+| `Sources/Analysis/SwiftThunkAnalysis/Analysis/ThunkTypeExpression.swift` · `ThunkTypeExpression`、`ThunkCallee`、`ThunkEvaluationEnvironment` | 修改 | `.opaqueType(descriptor:ordinal:typeArguments:)` 与嵌套的 `OpaqueTypeDescriptorReference`；`ThunkCallee.opaqueTypeMetadata`；协议要求 `argumentSlots(ofOpaqueTypeDescriptor:)`，默认实现返回 `nil` | opaque 类型分支 | 6 |
+| `ThunkTypeEvaluator.swift` · `ThunkTypeEvaluator.Value` | 修改 | 新增 `.boundSymbol(String)`；`apply(callee:)` 处理 `.opaqueTypeMetadata` | 同上 | 6 |
+| `Sources/Analysis/SwiftThunkAnalysis/Resolution/MachOThunkEnvironment.swift` · `MachOThunkEnvironment` | 修改 | `runtimeEntryPointsByName` 加两个入口名；实现 `argumentSlots(ofOpaqueTypeDescriptor:)`；新增 package 方法给节点构造器取描述符的深度布局 | 同上 | 6 |
+| `Sources/Analysis/SwiftThunkAnalysis/Resolution/ThunkTypeNodeBuilder.swift` · `ThunkTypeNodeBuilder` | 修改 | `.opaqueType` → `opaqueType` 节点：bind 名经 demangle 取 `opaqueReturnTypeOf`，本镜像地址生成与 `SymbolicDemangler` 相同的描述符引用节点；参数按描述符的深度布局分层 | 同上 | 7 |
+| `Tests/SwiftThunkAnalysisTests/CapstoneThunkDecoderTests.swift` | 修改 | 用 ControlCenter 里的真实编码测 SIMD load/store 与 `movi` 的写入 | 步骤 3 的行为 | 3 |
+| `Tests/SwiftThunkAnalysisTests/ThunkTypeEvaluatorTests.swift` | 修改 | 合成序列：无栈帧 helper 设的寄存器与栈槽保留、开栈帧的照旧丢、SIMD 经栈往返、opaque 元数据调用 | 步骤 4、6 的行为 | 4、6 |
+| `Tests/SwiftThunkAnalysisTests/AccessorThunkAnalyzerTests.swift` | 修改 | 合成序列加表格化环境：经 helper 的版本检查、helper 先取参数再检查、helper 不是这种形状时不认 | 步骤 5 的行为 | 5 |
+| `Tests/SwiftThunkAnalysisTests/OutlinedAccessorThunkFixtureTests.swift` | 新增 | 现编 `-Osize` 与 `-O` 两份探针 dylib（链接 SwiftUI），断言两个 `Body` 的候选与版本 | 端到端 | 8 |
+| `Tests/SwiftThunkAnalysisTests/ControlCenterOutlinedThunkTests.swift` | 新增 | 按 arm64e UUID 门控：四个 thunk 全部读出，候选与条件逐条核对 | 真二进制回归 | 8 |
+| `Tests/SwiftInterfaceTests/`（具体文件实现时定） | 新增 | 对现编探针跑 interface，断言 `Body` 文本与分支注释 | 输出层 | 8 |
+| `Documentations/Internal/AccessorThunkResolutionExplained.md`、`OpaqueTypeResolutionProgress.md`、`Internal/Modules/SwiftThunkAnalysis.md`、`ProjectEvolutionLog.md`、`Glossary.md`、`Evolutions/README.md`、`Documentations/README.md` | 修改 | 新样本、新形状、新批次、术语 outlined helper | 文档同批 | 9 |
+
+## 架构图
+
+改了什么：
+
+```text
+MachOKitExtensions
+  MachODependencies
+    DependencyTraversal
+      case direct
++     case directAndReexported        root's dependencies + LC_REEXPORT_DYLIB, recursively
+      case transitive
+~   DependencyClosure                 follows only re-exports below the first level
+
+MachOSwiftSection
+  SwiftThunkAnalysis
+    Instructions/
+~     ThunkRegister                   + simd(_:), isSIMD
+~     ThunkOperation                  + loadSIMDRegistersFromMemory, storeSIMDRegistersToMemory
+~     CapstoneThunkDecoder            q/d loads and stores; SIMD writes reported
+    Analysis/
+~     ThunkRegisterTracker            the two new operations
+~     ThunkTypeExpression             + opaqueType(descriptor:ordinal:typeArguments:)
+                                      + OpaqueTypeDescriptorReference { address, boundSymbol }
+~     ThunkCallee                     + opaqueTypeMetadata
+~     ThunkEvaluationEnvironment      + argumentSlots(ofOpaqueTypeDescriptor:)   default nil
+~     ThunkTypeEvaluator              + Value.boundSymbol, SIMD words,
+                                        frameless callee adopted, tail-call clobber
+~     AccessorThunkAnalyzer           availability check behind an outlined helper
+    Resolution/
+~     MachOThunkEnvironment           swift_getOpaqueTypeMetadata2, descriptor slots
+~     DependencyImageResolver         .direct -> .directAndReexported
+~     ThunkTypeNodeBuilder            .opaqueType -> opaqueType node
+  SwiftDeclarationRendering           unchanged: by-name expansion takes the node as is
+```
+
+thunk 42092 的数据流，改动前后：
+
+```text
+thunk 0x10000a46c   (args buffer x0 = [Self, Self: View])
+  ldr q0, [x0] ; str q0, [sp]
+-   unmodelled: the two words are lost
++   q0 = [argument 0, argument 1] -> stack[-0x40], stack[-0x38]
+  bl helper 0x10000d750 ──> mov w0..w3 #(1, 26, 0, 0) ; eor/tbz/brk ; b __isPlatformVersionAtLeast
+-   no four immediates in the thunk: no availability check, no branch comment
++   availability check macOS 26.0; __isPlatformVersionAtLeast left opaque
+  cbz w0
+  ├─ satisfied:     bl helper 0x10000d694 ──> stack[sp+0x10..0x18] = args ; x16 = bind(…staticAllowsWindowActivationEvents…QOMQ)
+  └─ not satisfied: bl helper 0x10000d6b4 ──> same, … allowsWindowActivationEvents…QOMQ
+-   after return: x1–x17 and the helper's stack writes dropped
++   frameless helper: x16 and stack slots kept
+  bl swift_getOpaqueTypeMetadata2(0, sp+0x10, x16, 0)
+-   unknown callee -> nil -> "accessor function at 42092"
++   opaqueType(descriptor: boundSymbol(name), ordinal: 0, typeArguments: [argument 0])
+        │ argument slots of the descriptor
+        └─ DependencyImageResolver.location(ofExportedSymbol: name)
+-            direct dependencies only: SwiftUI              (misses SwiftUICore's symbols)
++            direct + re-exported: SwiftUI, SwiftUICore, …  (dyld's bind search set)
+  ThunkTypeNodeBuilder -> opaqueType(opaqueReturnTypeOf(View.staticAllowsWindowActivationEvents()), 0, [[A]])
+  Node+OpaqueType      -> substitute A, then by-name expansion (unchanged code)
+```
+
+## 详细设计
+
+### MachOKitExtensions：`DependencyTraversal.directAndReexported`
+
+```swift
+public enum DependencyTraversal: Sendable, Hashable {
+    /// Only the root's own `LC_LOAD_DYLIB`-family entries.
+    case direct
+    /// The root's own dependencies, and every library one of them re-exports
+    /// (`LC_REEXPORT_DYLIB`), recursively — the images dyld searches when it
+    /// resolves one of the root's binds. A framework that moved its
+    /// implementation into a re-exported library (SwiftUI and SwiftUICore)
+    /// exports nothing under its own name for those symbols.
+    case directAndReexported
+    /// The root's dependencies, their dependencies, and so on — breadth-first.
+    case transitive
+}
+```
+
+调用点：
+
+```swift
+let closure = DependencyClosure(root: root, searchPaths: searchPaths, traversal: .directAndReexported)
+```
+
+遍历沿用现有的广度优先循环：第一层（根）取全部依赖，之后的层只取 `dependencies.filter { $0.type == .reexport }`。`images` 的顺序契约写成：根的直接依赖按 load command 顺序在前，re-export 进来的库按广度优先排在后面。去重规则不变（裸镜像名、镜像身份）。名字照 `direct` / `transitive` 的形容词形式取；先例是 dyld 的说法 "re-exported dylib"。
+
+### 本库：SIMD 寄存器
+
+```swift
+extension ThunkRegister {
+    /// `v<number>` — a SIMD&FP register, every width (`b`, `h`, `s`, `d`, `q`, `v`) folded onto one, numbered past the general-purpose file and the stack pointer.
+    public static func simd(_ number: Int) -> ThunkRegister   // ThunkRegister(number: 64 + number)
+    public var isSIMD: Bool { get }
+}
+
+public enum ThunkOperation {
+    // …existing cases…
+    /// `ldr q0, [x0]`, `ldr d0, [sp, #8]`, `ldp q0, q1, [sp]` — SIMD&FP registers loaded from consecutive memory, each one (`d`) or two (`q`) words wide. Write-back forms stay unmodelled.
+    case loadSIMDRegistersFromMemory(destinations: [ThunkRegister], base: ThunkRegister, displacement: Int64, wordsPerRegister: Int)
+    /// `str q0, [sp]`, `str d0, [sp, #0x10]`, `stp q0, q1, [sp]` — the reverse.
+    case storeSIMDRegistersToMemory(sources: [ThunkRegister], base: ThunkRegister, displacement: Int64, wordsPerRegister: Int)
+}
+```
+
+求值器内部加 `valuesBySIMDWord: [SIMDWord: Value]`（`SIMDWord` 是寄存器号加字序号 0/1 的私有结构）。load 第 `i` 个寄存器第 `k` 个字取自 `displacement + (i * wordsPerRegister + k) * 8`；`d` 宽的 load 忘掉第 1 个字。store 反过来。`.unmodelled` 写到 SIMD 寄存器时两个字都忘。`forgetCallerSavedRegisters()` 忘掉全部 SIMD 字，只留 `v8`–`v15` 的第 0 个字（AAPCS64 规定由被调方保存的只有它们的低 64 位）。`s`/`h`/`b` 宽的 load/store 不建模，写入照样经 `writtenRegisters` 忘掉。
+
+### 本库：无栈帧被调方的效果
+
+`ThunkTypeEvaluator` 记一个私有标志 `movedStackPointer`：任何一步给 `sp` 赋值、忘掉 `sp`、或执行 write-back 时置位。`follow(functionAt:calledFrom:policy:)` 返回的 `FollowedCall` 带上被调求值器的最终状态和这个标志。`call(_:staticTarget:at:policy:)` 改成：
+
+```swift
+if followed.ranInCallersFrame {
+    // An outlined helper: its writes are the caller's, exactly as if inlined.
+    valuesByRegister = followed.valuesByRegister
+    valuesBySIMDWord = followed.valuesBySIMDWord
+    valuesByStackOffset = followed.valuesByStackOffset
+    lastComparison = nil
+} else {
+    forgetCallerSavedRegisters()
+    assign(followed.valueOnLeaving, to: ThunkRegister(number: 0))
+}
+```
+
+被调方以尾调用离开时，它自己的求值器在 `tailCall` 里已经按那个目标处理过：认得的目标经 `apply(callee:)` 忘掉 `x0`–`x17`；认不出也跟不进的目标，这次改为先 `forgetCallerSavedRegisters()` 再以未知结果离开。这样版本检查 helper（`mov w0..w3; b <check>`）被采纳后，`w0` 是未知值而不是它设的平台号，`cbz w0` 仍由策略决定。
+
+### 本库：经 helper 的版本检查
+
+```swift
+private struct AvailabilityCallSite {
+    let instructionIndex: Int                 // the `bl` in the thunk
+    let check: PlatformAvailabilityCheck      // arguments read where the immediates are
+    let callTargetLeftOpaque: UInt64          // the check function itself
+}
+
+private static func availabilityCallSite(in instructions: [ThunkInstruction], environment: any ThunkEvaluationEnvironment) -> AvailabilityCallSite?
+```
+
+先按今天的规则找（四个立即数紧挨着 `bl X`，留着不跟的是 `X`）；找不到时，对每条 `bl H` 取 `environment.instructions(ofFunctionAt: H)`，满足下面全部条件就认：
+
+- `H` 的指令里没有写 `sp` 的；
+- `H` 以 `.branch(target: X)` 离开，`X` 不在 `H` 内；
+- 那条 `b` 之前，跳过 arm64e LR 校验（只写 `x16`/`x17` 的 `unmodelled`、落空到 `brk` 的 `conditionalBranchNotModelled`、`brk`），紧挨着四条依次写 `w0`–`w3` 的 `moveImmediate`。
+
+`PlatformAvailabilityCheck` 的公开形状不变。分析器之后的逻辑（看第一条被策略决定的条件、`cbz` / `cbnz` / `csel` 的方向）原样适用，因为 `cbz w0` 仍在 `bl H` 之后。
+
+### 本库：opaque 类型分支
+
+```swift
+public indirect enum ThunkTypeExpression {
+    // …existing cases…
+    /// The opaque type `swift_getOpaqueTypeMetadata2` returns: the `ordinal`-th `some` result of the declaration the descriptor belongs to, for these type arguments (witness tables already dropped, in the descriptor's key-argument order).
+    case opaqueType(descriptor: OpaqueTypeDescriptorReference, ordinal: Int, typeArguments: [ThunkTypeExpression])
+
+    /// Where an opaque type descriptor is: an address in the image, or a GOT slot that binds to another image's `…QOMQ` symbol by name.
+    public enum OpaqueTypeDescriptorReference: Sendable, Hashable {
+        case address(UInt64)
+        case boundSymbol(name: String)
+    }
+}
+
+public enum ThunkCallee {
+    // …existing cases…
+    /// `swift_getOpaqueTypeMetadata2(request, arguments, descriptor, index)` (and `swift_getOpaqueTypeMetadata`, same arguments) — yields the opaque type the descriptor and index name, for the arguments in the buffer `x1` points at.
+    case opaqueTypeMetadata
+}
+
+public protocol ThunkEvaluationEnvironment {
+    // …existing requirements…
+    /// The key-argument slots of an opaque type descriptor's generic context, or `nil` when the descriptor cannot be read.
+    func argumentSlots(ofOpaqueTypeDescriptor descriptor: ThunkTypeExpression.OpaqueTypeDescriptorReference) -> [ThunkArgumentSlot]?
+}
+
+extension ThunkEvaluationEnvironment {
+    public func argumentSlots(ofOpaqueTypeDescriptor descriptor: ThunkTypeExpression.OpaqueTypeDescriptorReference) -> [ThunkArgumentSlot]? { nil }
+}
+```
+
+`ThunkTypeEvaluator.Value` 加 `case boundSymbol(String)`：`loaded(fromSlotAt:)` 在能力标志、rebase 指针、可分类的 bind 函数都不是时，若 `slotSymbolName(at:)` 给得出名字就返回它。`isZero` 对它答 `false`，`typeExpression(of:)` 答 `nil`。
+
+`apply(callee: .opaqueTypeMetadata)`：描述符取自 `x2`（`.address` 或 `.boundSymbol`，其余为未知），序号取自 `x3` 的立即数，参数缓冲区取自 `x1`（`.stackAddress` 读栈槽；`.argumentBuffer` 即 thunk 自己的缓冲区，第 `i` 个字是 `.argument(index: i)`）；按 `argumentSlots(ofOpaqueTypeDescriptor:)` 把类型槽的字转成表达式，任何一个转不出整个结果就是 `nil`，和 `boundType(accessorAddress:argumentSlots:)` 同一条规则。
+
+`MachOThunkEnvironment.argumentSlots(ofOpaqueTypeDescriptor:)`：`.address` 在本镜像内时用本镜像的偏移；`.boundSymbol` 经 `dependencyImages.location(ofExportedSymbol:searchPaths:)` 定位镜像与偏移，定位不到时把名字记进 `unlocatedBindNames`（读取器据此报 `calleeInUnlocatedImage`）；两者都交给现有的 `accessorArgumentSlots(ofDescriptorAt:in:)`。另加一个 package 方法给节点构造器取同一个描述符的 `GenericParameterDepthLayout`，把扁平的类型参数分到各层。
+
+`ThunkTypeNodeBuilder.typeNode(for: .opaqueType)`：
+
+- `.boundSymbol(name)`：`demangleAsNodeTransient` 出 `global → opaqueTypeDescriptor → X`，取 `X`（`opaqueReturnTypeOf`），构造 `opaqueType(X, index(ordinal), typeList(typeList(第 0 层参数), typeList(第 1 层参数), …))`，套 `.type`。层次形状照 `SymbolicDemangler` 读按名引用时产生的节点（实现时用一条真实 mangled name 的 demangle 结果做对照测试）。
+- `.address` 在本镜像：生成 `SymbolicDemangler` 对同一描述符的直接 symbolic reference 产生的那个节点，实现时同样用对照测试钉住。
+- 其他情况答 `nil`，读取器报 `selectionNotRecognized`，输出仍是占位。
+
+渲染层不改：`Node+OpaqueType.swift` 的 `AccessorFunctionReferenceRewriter` 把 kind-9 换成这个节点，`OpaqueTypeGenericParameterRewriter` 替换参数，`expandingNestedOpaqueTypes` 经 `foreignOpaqueType(referencedBy:)` 按名展开（第四块改动之后能在 SwiftUICore 找到描述符）。
+
+## 替代方案考量
+
+- **分析前把 outlined helper 的指令直接拼进 thunk 的指令流**（真正的「内联展开」）：能同时解决版本检查识别和寄存器丢失，但 helper 里的 `ret` 要改写成跳回、地址要重新编排，还要处理 helper 尾调用出去的情形；而求值器已经会跟进被调函数，只差「采纳效果」这一步。否。
+- **把所有被跟进函数的效果都采纳，不分有没有栈帧**：开栈帧的函数在 prologue 用 write-back 保存寄存器，求值器会忘掉整个栈，epilogue 恢复出的 `x19` 等都成了未知，采纳反而会丢掉 AAPCS 保证不变的值，[0031](0031-merged-accessor-inline-evaluation.md) 的合并 accessor 就是这种函数。否。
+- **按符号名认 `__isPlatformVersionAtLeast`**：发布的 app 剥了符号，名字不在；helper 也没有名字。否。
+- **re-export 的查找写在本库的 `DependencyImageResolver` 里**：不用等 MachOKitExtensions 发版，但依赖解析是 `MachODependencies` 的职责（它是全库共享的那一份实现），本库只该选遍历方式。用户选了放进 MachOKitExtensions。
+- **改用 `.transitive` 遍历**：能找到 SwiftUICore，但 SwiftUI 的传递闭包有数百个镜像，每个 standalone 根第一次查找都要打开它们；而 dyld 解析 bind 只会搜 re-export 链。否。
+- **re-export 另开提案**：ControlCenter 的四个 thunk 里至少三个尾调用的 `ModifiedContent` accessor 在 SwiftUICore，不修它本提案的验收达不到。否。
+
+## 影响
+
+### 源码兼容性（source compatibility）
+
+纯新增，但有两处是给公开枚举加 case：
+
+- MachOKitExtensions：`DependencyTraversal` 加 `directAndReexported`。对它做穷尽 `switch` 的调用点会编不过；在本库、RuntimeViewer、MachOKitUI、swift-decompiler、REAgent 里查过，没有这样的调用点。
+- 本库 `SwiftThunkAnalysis`：`ThunkOperation`、`ThunkTypeExpression`、`ThunkCallee` 各加 case，`ThunkTypeEvaluator.Value` 加 `boundSymbol`。同样只有本库内部 switch 它们，随本次一起改。
+- `ThunkEvaluationEnvironment` 加的协议要求带默认实现，已有的遵循者不用改。
+
+### ABI 兼容性（条件项）
+
+不适用 —— 本库以 SPM 源码分发，使用方每次重新编译。
+
+### 下游影响
+
+- 本仓库：`SwiftThunkAnalysis` 与它的测试；`SwiftDeclarationRendering` 代码不变，但经它出来的 dump / interface 文本会变。
+- **输出变化**：只链接 SwiftUI 的 macOS 独立二进制（第三方 app、系统 app）里，原先的 `accessor function at N` 会变成具体类型并带分支注释，原先没展开的 `@_opaqueReturnTypeOf("$s7SwiftUI…", n)` 会按 [0033](0033-by-name-opaque-reference-expansion.md) 展开成 SwiftUI 的内部类型。Apple 框架样本（cache 里的 SwiftUI、模拟器独立文件）预期逐字节不变，由检查点 C1 的渲染 A/B 确认。
+- RuntimeViewer：离线模式读 `MachOFile`，同样受益；进程内模式不受影响。它依赖 MachOKitExtensions 与本库，发版后随本库升级。
+- MachOKitExtensions 的其他使用方（MachOObjCSection）：只多一个可选的遍历方式，不受影响。
+
+### 文档与示例
+
+- 本库：`AccessorThunkResolutionExplained.md` 加「outlined helper」「opaque 类型分支」「re-export」三段并更新已知降级；`OpaqueTypeResolutionProgress.md` 加 ControlCenter 与探针两行样本、一个批次；`Modules/SwiftThunkAnalysis.md` 更新能力清单；`ProjectEvolutionLog.md` 记一节；`Glossary.md` 登记 outlined helper。
+- MachOKitExtensions：`DependencyResolution.md` 讲三种遍历。
+- `swift-section` 的 CLI 与插件 skill 不变（没有新 flag）。
+
+## API 演进与废弃策略
+
+- 没有被替代的旧 API。
+- MachOKitExtensions 升 minor（3.7.0）；本库在下一次发版时随之升 minor。
+
+## 落地步骤
+
+1. **MachOKitExtensions：`DependencyTraversal.directAndReexported`** —— 改动地图第 1–3 行
+   - 依赖：无
+   - 行为：`reexportedTraversalIncludesSwiftUICoreForARootLinkingOnlySwiftUI`；`directTraversalStillExcludesReexportedLibraries`；`reexportedLibrariesFollowTheDirectDependenciesInOrder`；`aLibraryReexportedTwiceIsCollectedOnce`
+   - 验收：在 MachOKitExtensions 功能 worktree（Ultra）`QUEUED_BUILD_NO_SLOT=1 queued-build swift test --filter ReexportedDependencyTraversalTests` → 退出码 0，且同一组测试在改动前的 `main` 上编不过或失败
+   - 证据：
+2. **本库改用新遍历** —— 第 4、5 行
+   - 依赖：步骤 1
+   - 行为：`boundAccessorInAReexportedLibraryIsLocated`；`byNameOpaqueReferenceInAReexportedLibraryExpands`
+   - 验收：用 `swift package edit MachOKitExtensions --path <功能 worktree>` 的 scratch 编 release CLI，在 Ultra 上对小实验的 `-O` 探针跑 `interface` → `TaskArmsView.Body` 印成 `SwiftUI.ModifiedContent<SwiftUI.Text, SwiftUI._TaskModifier2>`，上方有 `macOS 26.4 or later` / `before macOS 26.4` 两行注释；对 ControlCenter 跑 `interface -a arm64e` → `grep -c '@_opaqueReturnTypeOf("$s7SwiftUI4ViewPAAE8onChange'` 比改动前少
+   - 证据：
+3. **解码器认 SIMD 寄存器** —— 第 6–9、17 行
+   - 依赖：无
+   - 行为：`loadOfAQRegisterReadsTwoWords`；`storeOfADRegisterWritesOneWord`；`pairOfQRegistersDecodesFourWords`；`writeBackSIMDLoadStaysUnmodelled`；`moviReportsTheSIMDRegisterItWrites`
+   - 验收：`swift test --filter CapstoneThunkDecoderTests --skip IntegrationTests` → 通过（只有单元测试）
+   - 证据：
+4. **求值器：SIMD 字与无栈帧被调方** —— 第 10、18 行
+   - 依赖：步骤 3
+   - 行为：`qRegisterRoundTripsTwoArgumentWordsThroughTheStack`；`callForgetsSIMDWordsExceptTheLowHalvesOfV8ThroughV15`；`framelessHelperKeepsTheRegistersItSets`；`framelessHelperKeepsItsStoresIntoTheCallersFrame`；`helperThatOpensAFrameStillClobbersCallerSavedRegisters`；`framelessHelperTailCallingAnOpaqueTargetLeavesX0Unknown`；`tailCallToAnUnknownTargetForgetsCallerSavedRegisters`
+   - 验收：`swift test --filter ThunkTypeEvaluatorTests --skip IntegrationTests` → 通过，且 [0031](0031-merged-accessor-inline-evaluation.md) 的 `MergedAccessorFixtureTests` 仍通过（只有单元测试）
+   - 证据：
+5. **分析器：经 helper 的版本检查** —— 第 11、12、19 行
+   - 依赖：步骤 4
+   - 行为：`availabilityCheckBehindAnOutlinedHelperIsRecognized`；`helperThatLoadsArgumentsBeforeTheImmediatesIsRecognized`；`helperArgumentsBecomeTheCheckVersion`；`satisfiedBranchComesFirstThroughAHelper`；`helperWithoutTheFourImmediatesIsNotAnAvailabilityCheck`；`helperThatMovesTheStackPointerIsNotAnAvailabilityCheck`
+   - 验收：单元测试通过；Ultra 上对 `-Osize` 探针跑 `interface` → `TaskArmsView.Body` 读出，带 `macOS 26.4` 两行注释；对 ControlCenter → 42264 与 6044136 不再是占位，各带一组分支注释
+   - 证据：
+6. **opaque 类型分支：求值与环境** —— 第 13–15、18 行
+   - 依赖：步骤 4
+   - 行为：`opaqueTypeMetadataCallYieldsAnOpaqueTypeExpression`；`descriptorBoundByNameIsKeptAsABoundSymbol`；`argumentsComeFromTheStackBufferX1PointsAt`；`argumentsComeFromTheThunksOwnBuffer`；`witnessTableSlotsAreDroppedFromTheArguments`；`unreadableDescriptorLeavesTheResultUnknown`；`unlocatedDescriptorIsReportedAsAnUnlocatedBind`
+   - 验收：`swift test --filter ThunkTypeEvaluatorTests --skip IntegrationTests` → 通过（只有单元测试）
+   - 证据：
+7. **opaque 类型分支：节点** —— 第 16 行
+   - 依赖：步骤 6
+   - 行为：`boundOpaqueDescriptorBuildsTheSameNodeTheDemanglerReadsByName`；`localOpaqueDescriptorBuildsTheSameNodeAsItsSymbolicReference`；`typeArgumentsAreSplitByTheDescriptorsDepths`；`foreignCacheAddressIsNotNamed`
+   - 验收：单元测试通过；Ultra 上对 `-Osize` 探针 → `OpaqueArmsView.Body` 不再是占位，`macOS 26.0 or later` 那支含 `glassEffect`，`before macOS 26.0` 那支含 `background`
+   - 证据：
+8. **端到端测试** —— 第 20–22 行
+   - 依赖：步骤 2、5、7
+   - 行为：`outlinedTaskModifierThunkReadsBothBranches`；`outlinedOpaqueBranchThunkReadsBothBranches`；`inlineCheckBuildReadsTheSameAsTheOutlinedBuild`；`controlCenterOutlinedThunksAllRead`（UUID 不符时跳过）；`probeInterfacePrintsTheBodyWithItsBranchComment`
+   - 验收：Ultra 上 `QUEUED_BUILD_NO_SLOT=1 queued-build swift test --filter 'OutlinedAccessorThunkFixtureTests|ControlCenterOutlinedThunkTests' --skip IntegrationTests` → 通过，`ControlCenterOutlinedThunkTests` 没有被跳过
+   - 证据：
+
+C1. **检查点：ControlCenter 读全，框架样本不变** —— 依赖：步骤 2–8
+   - 验收：
+     - Ultra 上 release CLI 跑 `interface -a arm64e ControlCenter` → `grep -c 'accessor function at'` 为 0（若 30116 因 pack 布局另有阻塞，单独记成已知降级并在简报里说明），分支注释行数从 1 增加到至少 5；
+     - `OpaqueTypeResolutionProgress.md` 表里的 macOS 26.6 cache SwiftUI 与 iOS 26.5 模拟器 SwiftUI 两行重数，`accessor function at` 与分支注释数和表中一致；
+     - `ConstructedThunkOracleTests` 通过；
+     - `python3 Scripts/run-rendering-ab-verification.py <next> <候选>` → cache 与 `MachOImage` 两条腿逐字节相同；独立文件那条腿若有差异，每一处都是占位或未展开的引用变成了具体类型；
+     - 全量 `swift test --skip IntegrationTests` 与 `next` 对照，没有新增的红。
+   - 证据：
+9. **文档** —— 第 23 行
+    - 依赖：C1
+    - 行为：文档描述与代码一致；`Glossary.md` 有 outlined helper 条目
+    - 验收：`AccessorThunkResolutionExplained.md` 的「已知降级」与本提案非目标一致；`OpaqueTypeResolutionProgress.md` 的「一句话现状」改写；`Documentations/README.md` 索引已登记本提案
+    - 证据：
+10. **发版与抬下限** —— 第 5 行
+    - 依赖：步骤 9
+    - 行为：本库按远端 pin 能编过并通过全量
+    - 验收：MachOKitExtensions 按它的发版流程合进 `main` 并打 3.7.0 tag；本库 `Package.swift` 下限改为 `from: "3.7.0"`，在全新 scratch、不带 `USING_LOCAL_DEPENDENCIES`、不用 edit 的情况下 `swift build` 与步骤 8 的测试通过，`workspace-state.json` 里 MachOKitExtensions 是 `remoteSourceControl` 3.7.0
+    - 证据：
+
+**收尾时必须判断两件事**（判断结果写进决策日志）：要不要配套专题文章（预期只更新已有的两篇导读与进度文档）；有没有新术语（预期登记 outlined helper）。
+
+## 决策日志
+
+| 日期 | 变更 | 说明 |
+|------|------|------|
+| 2026-12-08 | Created as Draft | ControlCenter 27.2 的 interface 有 5 行 `accessor function at`；诊断出 outlined helper、opaque 类型分支、SIMD 搬运三个 thunk 层面的阻塞点，用户要求全部修复，轻量档 |
+| 2026-12-08 | 可选工序 | 用了带验收、做小实验，没用独立方案对比 |
+| 2026-12-08 | 小实验 | `-Osize` 现编探针复现了 outlined helper，并暴露第四个阻塞点：依赖查找不跟 re-export，连 `-O` 构建也读不出 |
+| 2026-12-08 | re-export 并入本提案，放进 MachOKitExtensions | 不修它验收达不到；依赖解析归 `MachODependencies`，本库只选遍历方式。代价是多一轮 MachOKitExtensions 发版（3.7.0） |
+| 2026-12-08 | 用户批准，开始实现 | 状态改 Accepted；实现的可选工序：每步交给 subagent，照提案跑验收、写证据 |
