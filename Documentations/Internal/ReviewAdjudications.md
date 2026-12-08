@@ -1311,7 +1311,7 @@
 - **发现**：`AccessorThunkAnalyzer` 解码 thunk 里每个没有名字的 `bl` 目标，helper 以「四个依次写 `w0`–`w3` 的立即数加一条 `b X`」结尾就认作版本检查，不检查 platform、major 是否合理。识别面比只看 thunk 自身的指令大，误判会印出错误的版本条件注释。
 - **复现 / 是否误报**：没有找到误判样本，审查者标为推测。
 - **与基线对比**：本分支新引入。
-- **为什么不修**：与原有的内联规则暴露面相同——原规则同样只看四个立即数的写入顺序，理由写在 `indexOfAvailabilityCheckCall` 的注释里。此外认出的调用之后，第一个由策略决定的条件还必须是对它结果的 `cbz` / `cbnz` / `csel`，否则整段按 `selectionNotRecognized` 放弃。加平台取值范围就要在不依赖 MachOKit 的分析层里另抄一份平台表，收益没有证据支撑。
+- **为什么不修**：与原有的内联规则暴露面相同——原规则同样只看四个立即数的写入顺序，理由写在 `availabilityCallSite(in:environment:)` 的文档注释里。此外认出的调用之后，第一个由策略决定的条件还必须是对它结果的 `cbz` / `cbnz` / `csel`，否则整段按 `selectionNotRecognized` 放弃。加平台取值范围就要在不依赖 MachOKit 的分析层里另抄一份平台表，收益没有证据支撑。
 - **既往修复**：无。
 - **代码锚点**：`Sources/Analysis/SwiftThunkAnalysis/Analysis/AccessorThunkAnalyzer.swift` 的 `availabilityCallSite(in:environment:)` 一带。
 - **复审条件**：出现一个被误认成版本检查的 helper 样本。
