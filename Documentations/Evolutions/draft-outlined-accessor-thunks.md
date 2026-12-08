@@ -342,11 +342,11 @@ extension ThunkEvaluationEnvironment {
    - 行为：`reexportedTraversalIncludesSwiftUICoreForARootLinkingOnlySwiftUI`；`directTraversalStillExcludesReexportedLibraries`；`reexportedLibrariesFollowTheDirectDependenciesInOrder`；`aLibraryReexportedTwiceIsCollectedOnce`
    - 验收：在 MachOKitExtensions 功能 worktree（Ultra）`QUEUED_BUILD_NO_SLOT=1 queued-build swift test --filter ReexportedDependencyTraversalTests` → 退出码 0，且同一组测试在改动前的 `main` 上编不过或失败
    - 证据：（Ultra，MachOKitExtensions `feature/reexported-dependency-traversal`）只提交测试时 `swift test --filter ReexportedDependencyTraversalTests` 退出码 1：`type 'DependencyTraversal' has no member 'directAndReexported'`；加上实现后同一命令退出码 0：`Test run with 4 tests in 1 suite passed`，日志里没有 skipped（两条 SwiftUI 测试读到了宿主 cache）；`--filter MachODependenciesTests` 退出码 0（9 个套件 34 条）。
-2. **本库改用新遍历** —— 第 4、5 行
+2. **本库改用新遍历** —— 第 4、5 行 —— **已完成**
    - 依赖：步骤 1
    - 行为：`boundAccessorInAReexportedLibraryIsLocated`；`byNameOpaqueReferenceInAReexportedLibraryExpands`
    - 验收：用 `swift package edit MachOKitExtensions --path <功能 worktree>` 的 scratch 编 release CLI，在 Ultra 上对小实验的 `-O` 探针跑 `interface` → `TaskArmsView.Body` 印成 `SwiftUI.ModifiedContent<SwiftUI.Text, SwiftUI._TaskModifier2>`，上方有 `macOS 26.4 or later` / `before macOS 26.4` 两行注释；对 ControlCenter 跑 `interface -a arm64e` → `grep -c '@_opaqueReturnTypeOf("$s7SwiftUI4ViewPAAE8onChange'` 比改动前少
-   - 证据：
+   - 证据：（Ultra）只提交测试时 `swift test --filter ReexportedDependencyResolutionTests --skip IntegrationTests` 退出码 1（`location(ofExportedSymbol: "$s7SwiftUI15ModifiedContentVMa")` 为 nil；`onChange` 印成未展开的 `@_opaqueReturnTypeOf(…)`）；实现后 `--filter "SwiftThunkAnalysisTests|CrossImageOpaqueReferenceTests"` 退出码 0（90 条）。release CLI 对 `-O` 探针：`TaskArmsView.Body` 从 `accessor function at 6464` 变成 `SwiftUI.ModifiedContent<SwiftUI.Text, SwiftUI._TaskModifier2>`，上方两行 `macOS 26.4 or later` / `before macOS 26.4` 注释。ControlCenter `interface -a arm64e`：`@_opaqueReturnTypeOf("$s7SwiftUI4ViewPAAE8onChange` 15 → 0；`accessor function at` 5 → 3（剩 42092 两行、6044136 一行），分支注释仍是 1 条——42264 与 30116 此时按无版本检查读出、只有满足条件的那支，分支注释要等第 5 步。主会话在 Ultra 上重跑核对一致。
 3. **解码器认 SIMD 寄存器** —— 第 6–9、17 行
    - 依赖：无
    - 行为：`loadOfAQRegisterReadsTwoWords`；`storeOfADRegisterWritesOneWord`；`pairOfQRegistersDecodesFourWords`；`writeBackSIMDLoadStaysUnmodelled`；`moviReportsTheSIMDRegisterItWrites`
@@ -409,3 +409,4 @@ C1. **检查点：ControlCenter 读全，框架样本不变** —— 依赖：�
 | 2026-12-08 | re-export 并入本提案，放进 MachOKitExtensions | 不修它验收达不到；依赖解析归 `MachODependencies`，本库只选遍历方式。代价是多一轮 MachOKitExtensions 发版（3.7.0） |
 | 2026-12-08 | 用户批准，开始实现 | 状态改 Accepted；实现的可选工序：每步交给 subagent，照提案跑验收、写证据 |
 | 2026-12-08 | 第 1 步：遍历先按依赖种类过滤、再查「已访问」 | 否则一个只是普通链接某库的镜像先遇到它，会把它标成已访问，挡掉后面 re-export 它的那条路；顺序与递归用现编的 7 个 C 库（`-Wl,-reexport_library` 写出真的 `LC_REEXPORT_DYLIB`）钉住，SwiftUI 那两条用宿主 cache，没有 cache 时跳过 |
+| 2026-12-08 | 第 2 步：测试放进新套件 `ReexportedDependencyResolutionTests` | 共用一个只链接 SwiftUI 的现编 dylib（`.task` 与 `.onChange` 两个 view）；`onChange` 展开只断言由探针决定的部分（`ModifiedContent<`、`SwiftUI.Text`、`<Swift.Int>`、没有未展开引用），SwiftUICore 的实现细节随系统版本变，不写死 |
