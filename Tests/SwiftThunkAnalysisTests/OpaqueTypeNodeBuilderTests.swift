@@ -23,8 +23,7 @@ import SwiftSectionFixtureSupport
 /// handed the same descriptor and arguments and must produce the same tree,
 /// node for node.
 ///
-/// The fixture is compiled on the fly and links SwiftUI alone, as a shipping
-/// app does.
+/// The fixture is compiled on the fly and links SwiftUI alone.
 @Suite(.serialized)
 struct OpaqueTypeNodeBuilderTests {
     private static let fixtureSource = """
@@ -84,7 +83,12 @@ struct OpaqueTypeNodeBuilderTests {
                 named: "OpaqueNodeProbe",
                 language: .swift,
                 source: fixtureSource,
-                arguments: ["-O", "-target", "arm64-apple-macosx15.0"]
+                // Library evolution, as SwiftUI is built: a public
+                // declaration's opaque result is then opaque to the rest of
+                // its own module too, so the bodies' descriptors record a
+                // reference to it rather than its underlying type, which a
+                // plain `-O` build substitutes in.
+                arguments: ["-O", "-enable-library-evolution", "-target", "arm64-apple-macosx15.0"]
             )
         }
     }()
