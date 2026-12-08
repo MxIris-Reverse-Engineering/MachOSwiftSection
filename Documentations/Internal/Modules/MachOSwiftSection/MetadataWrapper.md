@@ -64,7 +64,7 @@ arm64e 上活 metadata header 里的 value witness table 指针是签名过的�
 
 - **泛型读取的结果落进 Optional 会多读一个 tag byte 。** `context.readElement(at:)` 这类泛型读取若在 Optional 处推断类型，读的是 Optional 的内存形状，即字段加一个 tag byte，那个字节非零时答 `nil`。从返回 Optional 的函数直接返回、赋给可选变量、`guard let x: T = try? …`、`flatMap` 闭包都会这样。先读进标注了非可选类型的局部变量（或 `… as T`）再包。运行时往往不写那个填充字节，症状随内存分配时有时无：`FunctionTypeMetadataTests` 曾单独跑通过、全量跑失败。`EnumMetadataProtocol.payloadSize(descriptor:in:)` 是照这个规矩写的样板。
 - **离线答 `nil` 不是错误。** `metadataAccessorFunction(in:)` 在 `MachOFile` 上永远是 `nil`；要离线的布局事实去 `SwiftLayout`。
-- **`MetadataRequest.isBlocking` 与运行时的语义相反。** 它读写的是第 8 位，运行时把这一位叫 `NonBlocking_bit`（`isBlocking()` 是它取反），所以 `MetadataRequest.completeAndBlocking`（原始值 0x100）在运行时看来是非阻塞请求，`MetadataRequest()`（原始值 0）才是阻塞的。`MetadataRequestTests` 钉住的是现状。它还是唯一保留手写位操作的 flag word：要 setter，`@BitField` 的第一版不生成（提案 [0085](../../../Evolutions/0085-abi-flag-words-bit-field.md)）。
+- **`MetadataRequest` 的第 8 位表示「非阻塞」。** 运行时把这一位叫 `NonBlocking_bit`，`isBlocking` 读写的是它的取反：原始值 0 是「complete、阻塞」，也就是编译出的代码为 `T.self` 传的那个值，`MetadataRequest()` 与 `.completeAndBlocking` 都是它；`MetadataRequest(state: .abstract, isBlocking: false)` 是 0x1FF。2026-12 之前这里没有取反，`.completeAndBlocking` 发出去的是非阻塞请求，`GenericSpecializer` 与 `RuntimeMetadataTypeBuilder` 都受影响；`MetadataRequestTests` 现在对照运行时的定义钉住每个原始值。它还是唯一保留手写位操作的 flag word：要 setter，`@BitField` 的第一版不生成（提案 [0085](../../../Evolutions/0085-abi-flag-words-bit-field.md)）。
 - **`typeContextDescriptorWrapper(in:)` 先把 `offset` 换成地址**：进程内的空 metadata 在这一步就抛错，不会按某个 kind 往下读。
 
 ## 测试

@@ -3821,7 +3821,7 @@
   - 之前写的 9 篇原本一篇写全，同批拆成同样的结构：原文每条事实搬进总结或类型文档，搬的时候对照代码改正过时的说法。术语表里按节名引用它们的地方改指类型文档；提案是决策记录，里面的旧节名与旧路径保持原样。
   - 总索引不重排，只在顶部加阅读路线。
 - **落地**：新增 14 篇模块总结（SwiftIndexing、SwiftPrinting、MachOSwiftSection、MachOSwiftSectionC、SwiftSectionMacros、SwiftInspection、SwiftSpecialization、SwiftAttributeInference、SwiftDeclarationRendering、SwiftDump、SwiftOutputTransformer、SwiftTypeNameResolution、SwiftDiffing、Utilities）与测试支持一篇（TestSupport，含 reader-benchmark），类型文档共 62 篇（含旧文档拆出的 33 篇）；新增 [GettingStarted.md](GettingStarted.md)；[ProjectMap.md](ProjectMap.md) 核对基准前移到 `124a0222`；[Modules/README.md](Modules/README.md) 改写作约定、覆盖表加「类型文档」一列；[Documentations/README.md](../README.md) 顶部加阅读路线并登记全部新文档。
-- **写文档时发现、没有处理的**：`MetadataRequest.isBlocking` 读写的是运行时的 `NonBlocking_bit`，含义相反，`.completeAndBlocking` 实际发出非阻塞请求（疑似 bug，已在 [MetadataWrapper.md](Modules/MachOSwiftSection/MetadataWrapper.md) 记为陷阱）；`CLAUDE.md` 的模块层级图与 OutputTransformer 一条已过时；若干死代码与过时注释，见各类型文档的「契约与陷阱」。
+- **写文档时发现的**：`MetadataRequest.isBlocking` 读写的是运行时的 `NonBlocking_bit` 却没有取反，`.completeAndBlocking` 实际发出非阻塞请求，`GenericSpecializer` 与 `RuntimeMetadataTypeBuilder` 都受影响；已在同批修好，`MetadataRequestTests` 改为对照运行时定义钉住原始值（[MetadataWrapper.md](Modules/MachOSwiftSection/MetadataWrapper.md)）。`CLAUDE.md` 的模块层级图把 `SwiftDump` 画在 `SwiftDeclaration` 之下、把模板模块写成 `OutputTransformer`，也已改正。若干死代码与过时注释没有处理，见各类型文档的「契约与陷阱」。
 - **对应版本**：不涉及代码，不影响版本。
 
 ## 维护约定

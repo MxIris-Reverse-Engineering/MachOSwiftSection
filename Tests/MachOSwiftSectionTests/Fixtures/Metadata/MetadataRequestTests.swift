@@ -7,7 +7,10 @@ import SwiftSectionFixtureSupport
 /// Fixture-based Suite for `MetadataRequest`.
 ///
 /// `MetadataRequest` is a `MutableFlagSet` packing `state` (8 bits) and
-/// `isBlocking` (1 bit) into a single `Int` raw value. Bit-packing
+/// the runtime's `NonBlocking_bit` (bit 8) into a single `Int` raw value.
+/// The bit says NON-blocking (`swift/ABI/MetadataValues.h`): a raw value
+/// of 0 is a blocking request for complete metadata, the one compiled code
+/// passes for `T.self`, and `isBlocking` is the bit's negation. Bit-packing
 /// invariants are reader-independent — there is no Mach-O serialised
 /// presence — but Phase C5 wraps each test in `usingInProcessOnly` so
 /// the suite is classified as `.inProcessOnly` by the behavior scanner
@@ -18,14 +21,14 @@ final class MetadataRequestTests: MachOSwiftSectionFixtureTests, HandWrittenCove
     static let testedTypeName = "MetadataRequest"
     static let coveredMemberNames: Set<String> = ["completeAndBlocking", "init", "init(rawValue:)", "init(state:isBlocking:)", "isBlocking", "rawValue", "state"]
 
-    /// Default `init()` produces a zero-valued request (`.complete` state,
-    /// non-blocking).
+    /// Default `init()` produces a zero-valued request, which the runtime
+    /// reads as `.complete` and blocking.
     @Test("init") func defaultInitializer() async throws {
         _ = try usingInProcessOnly { _ in
             let request = MetadataRequest()
             #expect(request.rawValue == 0)
             #expect(request.state == .complete)
-            #expect(request.isBlocking == false)
+            #expect(request.isBlocking == true)
             return request.rawValue
         }
     }
@@ -38,7 +41,10 @@ final class MetadataRequestTests: MachOSwiftSectionFixtureTests, HandWrittenCove
             let request = MetadataRequest(rawValue: raw)
             #expect(request.rawValue == raw)
             #expect(request.state == .layoutComplete)
-            #expect(request.isBlocking == false)
+            #expect(request.isBlocking == true)
+            let nonBlockingRequest = MetadataRequest(rawValue: 0x13F)
+            #expect(nonBlockingRequest.state == .layoutComplete)
+            #expect(nonBlockingRequest.isBlocking == false)
             return request.rawValue
         }
     }
@@ -49,7 +55,11 @@ final class MetadataRequestTests: MachOSwiftSectionFixtureTests, HandWrittenCove
             let request = MetadataRequest(state: .complete, isBlocking: true)
             #expect(request.state == .complete)
             #expect(request.isBlocking == true)
-            #expect(request.rawValue == 0x100)
+            #expect(request.rawValue == 0)
+            let nonBlockingRequest = MetadataRequest(state: .abstract, isBlocking: false)
+            #expect(nonBlockingRequest.state == .abstract)
+            #expect(nonBlockingRequest.isBlocking == false)
+            #expect(nonBlockingRequest.rawValue == 0x1FF)
             return request.rawValue
         }
     }
@@ -60,7 +70,7 @@ final class MetadataRequestTests: MachOSwiftSectionFixtureTests, HandWrittenCove
             let request = MetadataRequest.completeAndBlocking
             #expect(request.state == .complete)
             #expect(request.isBlocking == true)
-            #expect(request.rawValue == 0x100)
+            #expect(request.rawValue == 0)
             return request.rawValue
         }
     }
@@ -76,13 +86,17 @@ final class MetadataRequestTests: MachOSwiftSectionFixtureTests, HandWrittenCove
         }
     }
 
-    /// `isBlocking` setter writes the bit at offset 8.
+    /// `isBlocking` setter writes the negation of the bit at offset 8, the
+    /// runtime's `NonBlocking_bit`.
     @Test func isBlocking() async throws {
         _ = try usingInProcessOnly { _ in
             var request = MetadataRequest()
+            request.isBlocking = false
+            #expect(request.isBlocking == false)
+            #expect(request.rawValue == 0x100)
             request.isBlocking = true
             #expect(request.isBlocking == true)
-            #expect(request.rawValue == 0x100)
+            #expect(request.rawValue == 0)
             return request.rawValue
         }
     }
