@@ -424,3 +424,4 @@ C1. **检查点：ControlCenter 读全，框架样本不变** —— 依赖：�
 | 2026-12-08 | 自审第 1 轮：被调方只在正常离开时整份采纳（R1-1，已修） | 原规则只看有没有动栈指针，半途结束（`brk`、建模不了的条件分支、跳出解码范围、步数耗尽）的状态也被采纳，能产出真实但错误的类型；改为只采纳经 `ret` 或尾调用离开的那一次，`follow` 优先取正常离开的方向，两个方向都没离开就按 AAPCS。三条回归测试修复前红、修复后过 |
 | 2026-12-08 | 自审第 1 轮：R1-2、R1-3 不修 | 登记为已裁决清单 A106（`.boundSymbol` 当作非零）、A107（经 helper 认版本检查不校验取值）；第 2 轮复核认可 |
 | 2026-12-08 | 自审第 2 轮：补测试，两条不修 | 补 MachOKitExtensions「先按依赖种类过滤、再查已访问」与经 helper 认版本检查的两条守卫的测试（R2-2、R2-5）；分析器与求值器对非 `sp` 基址 write-back 的判法不一致、检查函数紧挨 helper 时 `b` 被当成函数内跳转两条（R2-3、R2-4）只会退回占位或丢分支注释、没有样本，登记为 A108、A109；修完重跑 C1 |
+| 2026-12-08 | 自审第 2 轮：`.boundSymbol` 收窄到 opaque 类型描述符（A106 改判已修） | 复核查出 A106 的理由写窄了：环境分类不了的任何 bind 都被读成 `.boundSymbol` 并当作非零。环境新增带默认实现的 `opaqueTypeDescriptorName(boundInSlotAt:)`（`MachOThunkEnvironment` 用 bind 名经非缓存 demangle 判断是不是 `opaqueTypeDescriptor`），其余 bind 照旧读成未知。回归测试 `aBindTheEnvironmentCannotClassifyIsLeftToThePolicy` |

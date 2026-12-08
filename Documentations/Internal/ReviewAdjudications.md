@@ -1292,16 +1292,17 @@
 
 ---
 
-## A106 — `.boundSymbol` 在条件判断里一律当作非零（2026-12-08 outlined-accessor-thunks 自审第 1 轮，**不修**）
+## A106 — `.boundSymbol` 在条件判断里一律当作非零（2026-12-08 outlined-accessor-thunks 自审第 1 轮，**第 2 轮改判：已修**）
 
-- **裁决**：不修（2026-12-08）。
+- **裁决**：第 1 轮判不修；第 2 轮复核指出原理由写窄了，改判已修（2026-12-08）。修法：环境新增 `opaqueTypeDescriptorName(boundInSlotAt:)`，`loaded(fromSlotAt:)` 只在 bind 名 demangle 出来是 opaque 类型描述符时给 `.boundSymbol`，其余 bind 照旧读成未知、交给策略；回归测试 `aBindTheEnvironmentCannotClassifyIsLeftToThePolicy`（修复前红 9 处）。下面保留第 1 轮的原始记录。
 - **发现**：`ThunkTypeEvaluator.loaded(fromSlotAt:)` 对按名 bind、又不是可分类函数的 GOT 槽返回 `.boundSymbol`，`isZero` / `isEqual` 对它答「非零」。weak import 的数据符号运行时可能是 0，原本由策略两边都走的 `cbz` / `cmp` 会被当成已经决定，另一支不再被探索。
 - **复现 / 是否误报**：规则属实（读代码）；没有找到对 bind 槽本身判空的 kind-9 thunk，审查者标为推测。
 - **与基线对比**：本分支新引入（`.boundSymbol` 是新值）；改动前这种槽读成未知。
-- **为什么不修**：`.boundSymbol` 只作为 `swift_getOpaqueTypeMetadata2` 的描述符实参被用到；按名 bind 的 opaque 描述符只在版本检查守住的那一支里读，编译器不在它前面判空——版本检查已经保证符号存在。已有的 `.functionReference`（按名 bind 的函数）也按非零处理，这是同一个约定。
+- **第 1 轮为什么不修（已被推翻）**：`.boundSymbol` 只作为 `swift_getOpaqueTypeMetadata2` 的描述符实参被用到；按名 bind 的 opaque 描述符只在版本检查守住的那一支里读，编译器不在它前面判空——版本检查已经保证符号存在。已有的 `.functionReference`（按名 bind 的函数）也按非零处理，这是同一个约定。
 - **既往修复**：无。
 - **代码锚点**：`Sources/Analysis/SwiftThunkAnalysis/Analysis/ThunkTypeEvaluator.swift` 的 `loaded(fromSlotAt:)`、`isZero(_:)`。
-- **复审条件**：出现对 bind 槽本身做 `cbz` / `cmp` 的 thunk 样本。
+- **推翻的理由**：第 2 轮复核核对代码发现，`loaded(fromSlotAt:)` 对一切环境分类不了的 bind 都返回 `.boundSymbol`——定位不到镜像的函数 bind、不在名单里的新能力标志、普通 weak 数据符号都算——这些槽上的 `cbz` 原来交给策略，第 1 轮的版本一律当已决定，等于猜了值。
+- **复审条件**：无（已修）。
 
 ---
 
