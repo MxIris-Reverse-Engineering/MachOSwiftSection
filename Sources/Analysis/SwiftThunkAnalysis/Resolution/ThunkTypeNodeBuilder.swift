@@ -26,7 +26,10 @@ fileprivate protocol ThunkTypeNodeBuildingLogging {}
 /// type's whole context — `Outer<Int>.Inner<String>`, an extension context
 /// and the type it extends included — and otherwise wrapped in a
 /// `boundGeneric*` node per generic level of its declaration chain, the way
-/// the demangler itself spells it.
+/// the demangler itself spells it. An opaque type `swift_getOpaqueTypeMetadata2`
+/// yields becomes the `opaqueType` node a mangled reference to it demangles
+/// to, so that the argument substitution and the by-name expansion
+/// downstream read it as they read the compiler's own references.
 package struct ThunkTypeNodeBuilder: ThunkTypeNodeBuildingLogging {
     package let machO: MachOFile
     package let environment: MachOThunkEnvironment
@@ -78,7 +81,292 @@ package struct ThunkTypeNodeBuilder: ThunkTypeNodeBuildingLogging {
                 return nil
             }
             return enveloped(typeNode)
+        case .opaqueType(let descriptor, let ordinal, let typeArguments):
+            return opaqueTypeNode(descriptor: descriptor, ordinal: ordinal, typeArguments: typeArguments)
         }
+    }
+
+    // MARK: - Opaque types
+
+    /// One argument list of a reference to an opaque type, as the mangler
+    /// writes it: one per declaration around the opaque result, outermost
+    /// first, each holding the arguments of the parameters that declaration
+    /// declares — none for one that declares no parameter.
+    private enum OpaqueReferenceLevel {
+        /// A declaration that declares `count` parameters: a protocol its
+        /// `Self`, a generic function or subscript its own.
+        case declaringParameters(count: Int)
+        /// A declaration that declares none: a property, a function or
+        /// subscript that is not generic.
+        case declaringNone
+        /// A struct, enum or class, whose mangling does not say whether it
+        /// declares parameters; the descriptor's depths decide.
+        case nominalTypeOfUndeclaredGenericity
+    }
+
+    /// The opaque type a `swift_getOpaqueTypeMetadata2` call yields, as the
+    /// very node the demangler reads from a mangled reference to it:
+    /// `opaqueType(<name>, index(<ordinal>), typeList(<one typeList per
+    /// declaration around the result>))` in a `.type` envelope.
+    ///
+    /// The name is what the reference would carry. A descriptor the thunk's
+    /// GOT slot binds to by name is `opaqueReturnTypeOf(<declaration>)`, read
+    /// from that name — what the demangler builds for a by-name reference
+    /// and for an indirect symbolic reference to a bound descriptor alike. A
+    /// descriptor in this image is the `opaqueTypeDescriptorSymbolicReference`
+    /// a direct symbolic reference to it reads as.
+    ///
+    /// The thunk passes the arguments flat; the mangler writes them in one
+    /// list per declaration around the opaque result, an empty one for a
+    /// declaration that declares no parameter
+    /// (`ASTMangler::appendBoundGenericArgs`), and the declaration chain is
+    /// what says where those empty lists go. The descriptor's depths, less
+    /// its last — the opaque result types, which the caller does not pass —
+    /// say how many arguments each declaring level takes.
+    ///
+    /// `nil` — the reader then leaves the placeholder — whenever that cannot
+    /// be told for certain: a descriptor in another image of the cache, one
+    /// whose depths or declaration cannot be read, a declaration chain this
+    /// does not model (a local declaration), a parameter the caller does not
+    /// pass one type for, or arguments that do not match the depths. A real
+    /// but wrong type would be worse than none.
+    private func opaqueTypeNode(descriptor reference: ThunkTypeExpression.OpaqueTypeDescriptorReference, ordinal: Int, typeArguments: [ThunkTypeExpression]) -> Node? {
+        guard let origin = environment.opaqueTypeDescriptorOrigin(of: reference) else {
+            #log(.info, "the opaque type descriptor \(String(describing: reference), privacy: .public) is not one this image can read")
+            return nil
+        }
+        guard let ordinalIndex = UInt64(exactly: ordinal) else { return nil }
+
+        let nameNode: Node
+        let declarationNode: Node
+        switch reference {
+        case .boundSymbol(let name):
+            guard let returnTypeOfNode = Self.opaqueReturnTypeOfNode(ofDescriptorSymbolNamed: name),
+                  let declaration = returnTypeOfNode.firstChild
+            else {
+                #log(.info, "the bound name \(name, privacy: .public) does not demangle to an opaque type descriptor")
+                return nil
+            }
+            nameNode = returnTypeOfNode
+            declarationNode = declaration
+        case .address:
+            guard let referenceIndex = try? SymbolicDemangler.opaqueTypeDescriptorReferenceIndex(forDescriptorAt: origin.descriptorOffset, in: origin.machO.context),
+                  let declaration = Self.namingDeclarationNode(ofDescriptorAt: origin.descriptorOffset, in: origin.machO)
+            else {
+                #log(.info, "the opaque type descriptor at \(origin.descriptorOffset, privacy: .public) names no declaration")
+                return nil
+            }
+            nameNode = Node.createTransient(kind: .opaqueTypeDescriptorSymbolicReference, index: referenceIndex)
+            declarationNode = declaration
+        }
+
+        guard let parameterCountsByDepth = declarationParameterCountsByDepth(ofDescriptorAt: origin.descriptorOffset, in: origin.machO) else { return nil }
+        guard typeArguments.count == parameterCountsByDepth.reduce(0, +) else {
+            #log(.info, "the opaque type descriptor at \(origin.descriptorOffset, privacy: .public) takes \(parameterCountsByDepth.reduce(0, +), privacy: .public) type arguments, \(typeArguments.count, privacy: .public) were passed")
+            return nil
+        }
+        var argumentNodes: [Node] = []
+        for typeArgument in typeArguments {
+            guard let argumentNode = typeNode(for: typeArgument) else { return nil }
+            argumentNodes.append(argumentNode)
+        }
+        guard let levels = Self.opaqueReferenceLevels(ofNamingDeclaration: declarationNode),
+              let argumentLists = Self.argumentLists(for: levels, parameterCountsByDepth: parameterCountsByDepth, arguments: argumentNodes)
+        else {
+            #log(.info, "the arguments of the opaque type descriptor at \(origin.descriptorOffset, privacy: .public) cannot be placed on its declaration's levels")
+            return nil
+        }
+        return Node.createTransient(kind: .type, children: [
+            Node.createTransient(kind: .opaqueType, children: [
+                nameNode,
+                Node.createTransient(kind: .index, index: ordinalIndex),
+                Node.createTransient(kind: .typeList, children: argumentLists.map { Node.createTransient(kind: .typeList, children: $0) }),
+            ]),
+        ])
+    }
+
+    /// How many arguments the caller passes per depth of the declaration the
+    /// opaque type descriptor at `descriptorOffset` belongs to: the
+    /// descriptor's depths less the last, the opaque result types'. `nil`
+    /// when the depths cannot be told or a parameter of the declaration is
+    /// not one the caller passes one type for — a pack, or one a same-type
+    /// requirement fixes — since the flat arguments then no longer line up
+    /// with the parameters a reference spells.
+    private func declarationParameterCountsByDepth(ofDescriptorAt descriptorOffset: Int, in image: MachOFile) -> [Int]? {
+        do {
+            let wrapper: ContextDescriptorWrapper = try ContextDescriptorWrapper.resolve(at: descriptorOffset, in: image.context)
+            guard let descriptor = wrapper.opaqueTypeDescriptor else { return nil }
+            guard let genericContext = try wrapper.genericContext(in: image.context) else { return [] }
+            guard let depthLayout = GenericParameterDepthLayout.make(forOpaqueType: descriptor, genericContext: genericContext, in: image.context),
+                  let opaqueParameterCount = depthLayout.parameterCountsByDepth.last,
+                  opaqueParameterCount <= genericContext.parameters.count
+            else {
+                #log(.info, "the depths of the opaque type descriptor at \(descriptorOffset, privacy: .public) in \(image.imagePath, privacy: .public) cannot be told")
+                return nil
+            }
+            guard genericContext.parameters.dropLast(opaqueParameterCount).allSatisfy({ $0.hasKeyArgument && $0.kind == .type }) else {
+                #log(.info, "the opaque type descriptor at \(descriptorOffset, privacy: .public) has a parameter the caller passes no one type for")
+                return nil
+            }
+            return Array(depthLayout.parameterCountsByDepth.dropLast())
+        } catch {
+            #log(.info, "could not read the opaque type descriptor at \(descriptorOffset, privacy: .public): \(String(describing: error), privacy: .public)")
+            return nil
+        }
+    }
+
+    /// The `opaqueReturnTypeOf` node an opaque type descriptor's symbol
+    /// names — `global → opaqueTypeDescriptor → opaqueReturnTypeOf` — with
+    /// or without the symbol table's leading underscore.
+    private static func opaqueReturnTypeOfNode(ofDescriptorSymbolNamed name: String) -> Node? {
+        guard let symbolNode = try? demangleAsNodeTransient(name) else { return nil }
+        let entityNode = symbolNode.kind == .global ? symbolNode.firstChild : symbolNode
+        guard let entityNode, entityNode.kind == .opaqueTypeDescriptor,
+              let returnTypeOfNode = entityNode.firstChild, returnTypeOfNode.kind == .opaqueReturnTypeOf
+        else { return nil }
+        return returnTypeOfNode
+    }
+
+    /// The declaration whose `some` result the descriptor at `offset` is:
+    /// from the descriptor's own symbol, and in a stripped image from its
+    /// context chain, which names a function through the function's
+    /// anonymous context. A chain that reaches the module directly names no
+    /// declaration (`nil`).
+    private static func namingDeclarationNode(ofDescriptorAt offset: Int, in image: MachOFile) -> Node? {
+        if let symbols = image.symbols(offset: offset) {
+            for symbol in symbols {
+                if let declaration = opaqueReturnTypeOfNode(ofDescriptorSymbolNamed: symbol.name)?.firstChild {
+                    return declaration
+                }
+            }
+        }
+        guard let wrapper = try? ContextDescriptorWrapper.resolve(at: offset, in: image.context) as ContextDescriptorWrapper,
+              let contextNode = try? SymbolicDemangler.demangleContext(for: wrapper, in: image.context),
+              contextNode.kind == .opaqueReturnTypeOf,
+              var declaration = contextNode.firstChild
+        else { return nil }
+        if declaration.kind == .global, let entity = declaration.firstChild {
+            declaration = entity
+        }
+        return declaration.kind == .module ? nil : declaration
+    }
+
+    /// The argument lists a reference to the opaque result of
+    /// `declarationNode` spells, outermost first: those of the declaration's
+    /// context, then the declaration's own, standing in for the opaque type
+    /// itself, whose own parameters a reference never spells. `nil` for a
+    /// declaration or context this does not model.
+    private static func opaqueReferenceLevels(ofNamingDeclaration declarationNode: Node) -> [OpaqueReferenceLevel]? {
+        var declaration = declarationNode
+        if declaration.kind == .static, let member = declaration.firstChild {
+            declaration = member
+        }
+        let ownLevel: OpaqueReferenceLevel
+        switch declaration.kind {
+        case .variable:
+            ownLevel = .declaringNone
+        case .function, .subscript:
+            let ownParameterCount = ownGenericParameterCount(of: declaration)
+            ownLevel = ownParameterCount > 0 ? .declaringParameters(count: ownParameterCount) : .declaringNone
+        default:
+            return nil
+        }
+        guard let contextNode = declaration.firstChild, let contextLevels = levels(ofDeclarationContext: contextNode) else { return nil }
+        return contextLevels + [ownLevel]
+    }
+
+    /// The parameters a function or subscript declares itself: the counts its
+    /// generic signature opens, which the mangler writes relative to the
+    /// context's. Read from the declaration's own `type` child — never a
+    /// search of its subtree, which would reach a closure parameter's
+    /// signature or the context's.
+    private static func ownGenericParameterCount(of declaration: Node) -> Int {
+        guard let typeNode = declaration.children.first(where: { $0.kind == .type }),
+              let genericTypeNode = typeNode.firstChild, genericTypeNode.kind == .dependentGenericType,
+              let signatureNode = genericTypeNode.firstChild, signatureNode.kind == .dependentGenericSignature
+        else { return 0 }
+        return signatureNode.children.reduce(0) { count, child in
+            child.kind == .dependentGenericParamCount ? count + Int(child.index ?? 0) : count
+        }
+    }
+
+    /// The levels a declaration context contributes, outermost first. An
+    /// extension contributes its extended type's — the mangler stands the
+    /// type in for it and walks the type's own parents, not the extension's
+    /// module.
+    private static func levels(ofDeclarationContext contextNode: Node) -> [OpaqueReferenceLevel]? {
+        var context = contextNode
+        if context.kind == .type, let wrapped = context.firstChild {
+            context = wrapped
+        }
+        switch context.kind {
+        case .module:
+            return []
+        case .extension:
+            guard let extendedTypeNode = context[safeChild: 1] else { return nil }
+            return levels(ofDeclarationContext: extendedTypeNode)
+        case .protocol, .structure, .enum, .class, .otherNominalType:
+            guard let parentNode = context.firstChild, let parentLevels = levels(ofDeclarationContext: parentNode) else { return nil }
+            let ownLevel: OpaqueReferenceLevel = context.kind == .protocol ? .declaringParameters(count: 1) : .nominalTypeOfUndeclaredGenericity
+            return parentLevels + [ownLevel]
+        default:
+            return nil
+        }
+    }
+
+    /// `arguments`, flat and in the descriptor's order, placed on `levels`.
+    ///
+    /// Each declaring level takes the next depth. Whether a struct, enum or
+    /// class declares parameters is told by counting: when the depths left
+    /// over by the levels known to declare are none, none of them does; when
+    /// there are exactly as many as such types, each does. Anything between
+    /// (`Outer<A>.Inner.body` against `Outer.Inner<A>.body`) cannot be told
+    /// from these alone, and is `nil`, as is a level whose own parameter
+    /// count disagrees with its depth.
+    private static func argumentLists(for levels: [OpaqueReferenceLevel], parameterCountsByDepth: [Int], arguments: [Node]) -> [[Node]]? {
+        let declaringLevelCount = levels.count { level in
+            if case .declaringParameters = level { true } else { false }
+        }
+        let undeclaredGenericityCount = levels.count { level in
+            if case .nominalTypeOfUndeclaredGenericity = level { true } else { false }
+        }
+        let depthsLeftOver = parameterCountsByDepth.count - declaringLevelCount
+        let nominalTypesDeclare: Bool
+        if depthsLeftOver == 0 {
+            nominalTypesDeclare = false
+        } else if depthsLeftOver == undeclaredGenericityCount {
+            nominalTypesDeclare = true
+        } else {
+            return nil
+        }
+
+        var argumentLists: [[Node]] = []
+        var depth = 0
+        var argumentStart = arguments.startIndex
+        for level in levels {
+            let expectedCount: Int?
+            switch level {
+            case .declaringNone:
+                argumentLists.append([])
+                continue
+            case .nominalTypeOfUndeclaredGenericity where !nominalTypesDeclare:
+                argumentLists.append([])
+                continue
+            case .nominalTypeOfUndeclaredGenericity:
+                expectedCount = nil
+            case .declaringParameters(let count):
+                expectedCount = count
+            }
+            guard parameterCountsByDepth.indices.contains(depth) else { return nil }
+            let count = parameterCountsByDepth[depth]
+            if let expectedCount, expectedCount != count { return nil }
+            guard argumentStart + count <= arguments.endIndex else { return nil }
+            argumentLists.append(Array(arguments[argumentStart ..< argumentStart + count]))
+            argumentStart += count
+            depth += 1
+        }
+        guard depth == parameterCountsByDepth.count, argumentStart == arguments.endIndex else { return nil }
+        return argumentLists
     }
 
     // MARK: - Bound generics

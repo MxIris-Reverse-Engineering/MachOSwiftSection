@@ -3824,6 +3824,22 @@
 - **写文档时发现的**：`MetadataRequest.isBlocking` 读写的是运行时的 `NonBlocking_bit` 却没有取反，`.completeAndBlocking` 实际发出非阻塞请求，`GenericSpecializer` 与 `RuntimeMetadataTypeBuilder` 都受影响；已在同批修好，`MetadataRequestTests` 改为对照运行时定义钉住原始值（[MetadataWrapper.md](Modules/MachOSwiftSection/MetadataWrapper.md)）。`CLAUDE.md` 的模块层级图把 `SwiftDump` 画在 `SwiftDeclaration` 之下、把模板模块写成 `OutputTransformer`，也已改正。若干死代码与过时注释没有处理，见各类型文档的「契约与陷阱」。
 - **对应版本**：不涉及代码，不影响版本。
 
+## 167. 读出被 machine outliner 拆开的 accessor thunk
+
+- **时间段**：2026-12-08，本库 `feature/outlined-accessor-thunks` 与 MachOKitExtensions `feature/reexported-dependency-traversal`。在 JHs-Mac-Studio 上写，编译与测试都在 JHs-Mac-Studio-Ultra 上。提案 [outlined-accessor-thunks](../Evolutions/0119-outlined-accessor-thunks.md)，In Progress（编号落地时取）。
+- **动机**：macOS 27.2 的 ControlCenter 是第一个 app 样本，它的 interface 有 5 行 `accessor function at N`，来自 4 个 kind-9 accessor thunk。它按体积优化编出，编译器的 machine outliner 把版本检查的四个参数、给 accessor 传的实参、甚至 opaque 描述符的地址都挪进了没有栈帧的 [outlined helper](../Glossary.md#outlined-helper)；其中一个 thunk 的两支是经 `swift_getOpaqueTypeMetadata2` 取的 SwiftUI opaque 类型，实参还用 128 位的 `q` 寄存器搬运。现编的 `-Osize` 小探针又暴露出第四个阻塞点：只链接 SwiftUI 的 macOS 二进制找不到 SwiftUICore 导出的符号，连不经 outliner 的 `-O` 构建也读不出。进度看板写的「kind-9 剩 0 处」只覆盖了 Apple 框架。
+- **关键决策**：
+  - 版本检查经 helper 认：thunk 里的 `bl H` 前面没有四个立即数时，解码 `H`；`H` 不写栈指针、以 `b X` 离开、那条 `b` 之前（跳过 arm64e 的返回地址校验）是四条写 `w0`–`w3` 的立即数，就认定是版本检查。不跟的是 `X`，`H` 照常跟进，它在立即数之前取的实参保留下来。只解码环境认不出名字的目标。
+  - 跟进被调函数后按它动没动过栈指针分两种：没动过的整份采纳寄存器、SIMD 字与栈模型，动过的照旧按 AAPCS64 只取 `x0`。不全部采纳，因为开栈帧的函数用写回式 `stp` 保存寄存器，求值器会作废整个栈模型，采纳反而丢掉 AAPCS 保证不变的值。尾调用到既认不出也跟不进的目标、或跟进到开过栈帧的函数时，也改为先作废调用方保存的寄存器，否则被整份采纳的 helper 会把过时的 `x1`–`x17` 带回来。整份采纳只限被调方经 `ret` 或尾调用离开的那次求值：撞上 `brk`、建模不了的条件分支、跳出解码范围或步数用完的半途状态不是调用方会处在的状态，先换相反策略重跑，两次都没离开就按 AAPCS 处理（代码审查发现：只看栈指针时，这类半途状态会被采纳，印出真实但错误的类型）。
+  - opaque 描述符的实参槽位去掉最后一层：描述符的泛型上下文含 opaque 结果类型自己那一层和挂在它上面的见证表，运行时的实参缓冲区不含。提案原写直接沿用 accessor 的槽位数法，实测会数错（非泛型 struct 的 `body` 读出一个类型加一张见证表，实际为空）。
+  - opaque 类型节点的分层从命名声明推，不从描述符层次推：编译器给声明链上每个泛型上下文都写一个实参列表，没有参数的写空列表，描述符层次表达不了空层（协议扩展里的非泛型函数按描述符得 `[[Text]]`，编译器写 `[[Text], []]`）。推断不了的形状留占位。这也是对提案的偏离。
+  - 依赖查找跟随 re-export 放进 MachOKitExtensions（`DependencyTraversal.directAndReexported`），本库只选遍历方式：依赖解析是 `MachODependencies` 那一份共享实现的职责。不用 `.transitive`，因为 SwiftUI 的传递闭包有几百个镜像，而 dyld 解析 bind 只搜 re-export 链。代价是多一轮 MachOKitExtensions 发版（3.7.0）。
+  - 顺带补上漏掉的入口名 `___swift_instantiateConcreteTypeFromMangledNameAbstractV2`（探针 `background` 那一支经它实例化类型）。
+- **落地模块**：MachOKitExtensions 的 `MachODependencies`（`DependencyTraversal.directAndReexported`）；本库 `SwiftThunkAnalysis`（`CapstoneThunkDecoder` 与 `ThunkInstruction` 的 SIMD 寄存器、`ThunkTypeEvaluator`、`AccessorThunkAnalyzer`、`ThunkTypeExpression` 的 `opaqueType` 与 `ThunkCallee.opaqueTypeMetadata`、`MachOThunkEnvironment`、`DependencyImageResolver`、`ThunkTypeNodeBuilder`），`SwiftInspection` 的 `SymbolicDemangler.opaqueTypeDescriptorReferenceIndex` 改为 package 可见。渲染层不改代码。
+- **文档**：[AccessorThunkResolutionExplained.md](AccessorThunkResolutionExplained.md) 新增「按体积优化编出的 thunk」一节与「只链接 SwiftUI 的根：跟随 re-export」一小节，更新代码地图、验证、已知降级与术语对照；[OpaqueTypeResolutionProgress.md](OpaqueTypeResolutionProgress.md) 加三行样本与第 8 批；[Modules/SwiftThunkAnalysis.md](Modules/SwiftThunkAnalysis.md) 的能力表与解码契约；术语表登记 outlined helper；MachOKitExtensions 的 `DependencyResolution.md` 讲三种遍历。CLI 没有新 flag，agent 插件 skill 不用改。
+- **验证**（JHs-Mac-Studio-Ultra，macOS 27.2，Xcode 27.2；候选经 `swift package edit` 指向 MachOKitExtensions 功能分支）：每一步先只提交测试、跑红再实现，见提案落地步骤。ControlCenter `interface -a arm64e`：占位 5 行 / 7 处 → 0，分支注释 1 → 6 组。渲染 A/B 84 对里 82 对逐字节相同，不同的 2 对是 iOS 26.5 模拟器 WidgetKit 的 dump 与 interface，各 7 行 `typealias Body` 从未展开的按名引用变成具体类型；cache 与 `MachOImage` 两条腿全部相同。全量 `swift test --skip IntegrationTests` 2,718 条全过，原始退出码 0。
+- **对应版本**：MachOKitExtensions 3.7.0（本库下限 `from: "3.7.0"`）；本库尚未发版。发版说明要写：按体积优化编出的 app 里，availability-conditional 的 opaque `Body` 不再印成 `accessor function at N`，并带上 SE-0360 分支注释；只链接 SwiftUI 的独立二进制里，按名字引用的 SwiftUI opaque 类型会展开成具体类型。
+
 ## 维护约定
 
 1. **每个非平凡批次结束时必须在本文追加/更新一节**（新工作弧新增一节；延续既有弧则在该节

@@ -74,6 +74,14 @@ package final class MachOThunkEnvironment: ThunkEvaluationEnvironment, MachOThun
         package let descriptorOffset: Int
     }
 
+    /// Where an opaque type descriptor a `swift_getOpaqueTypeMetadata2` call
+    /// names lives — the image and the descriptor's offset in it — for the
+    /// node builder, which reads its depth layout and names it from there.
+    package struct OpaqueTypeDescriptorOrigin {
+        package let machO: MachOFile
+        package let descriptorOffset: Int
+    }
+
     package let machO: MachOFile
     package let addressSpace: ImageAddressSpace
     private let accessorIndex: MetadataAccessorIndex
@@ -87,7 +95,9 @@ package final class MachOThunkEnvironment: ThunkEvaluationEnvironment, MachOThun
     private lazy var dependencyImages: DependencyImageResolver = DependencyImageResolver.resolver(for: machO)
     private var calleesByAddress: [UInt64: ThunkCallee] = [:]
     private var calleesBySlotAddress: [UInt64: ThunkCallee] = [:]
+    private var opaqueTypeDescriptorNamesBySlotAddress: [UInt64: String?] = [:]
     private var instructionsByFunctionAddress: [UInt64: [ThunkInstruction]?] = [:]
+    private var opaqueTypeDescriptorOriginsByReference: [ThunkTypeExpression.OpaqueTypeDescriptorReference: OpaqueTypeDescriptorOrigin?] = [:]
     /// Keyed by the address a callee was met at: a `bl`'s target, or — for
     /// a callee reached through a GOT bind — the slot's address, which lies
     /// in a data segment and cannot collide with code.
@@ -128,7 +138,14 @@ package final class MachOThunkEnvironment: ThunkEvaluationEnvironment, MachOThun
         "___swift_instantiateConcreteTypeFromMangledNameV2": .mangledNameInstantiation,
         "___swift_instantiateConcreteTypeFromMangledName": .mangledNameInstantiation,
         "___swift_instantiateConcreteTypeFromMangledNameAbstract": .mangledNameInstantiation,
+        // The V2 helper's copy for a request of abstract metadata — a
+        // generic argument of another accessor — takes the same cache and
+        // mangled name reference (`MetadataRequest.cpp` emits both from one
+        // generator), so it names the same type.
+        "___swift_instantiateConcreteTypeFromMangledNameAbstractV2": .mangledNameInstantiation,
         "___isPlatformVersionAtLeast": .availabilityCheck,
+        "_swift_getOpaqueTypeMetadata2": .opaqueTypeMetadata,
+        "_swift_getOpaqueTypeMetadata": .opaqueTypeMetadata,
     ]
 
     /// The image's own symbols among ``namedRuntimeSymbols``, by address —
@@ -195,6 +212,25 @@ package final class MachOThunkEnvironment: ThunkEvaluationEnvironment, MachOThun
         return callee
     }
 
+    package func opaqueTypeDescriptorName(boundInSlotAt slotAddress: UInt64) -> String? {
+        if let known = opaqueTypeDescriptorNamesBySlotAddress[slotAddress] { return known }
+        let name = slots.boundSymbolName(ofSlotAt: slotAddress).flatMap { bindName in
+            Self.isOpaqueTypeDescriptorSymbol(named: bindName) ? bindName : nil
+        }
+        opaqueTypeDescriptorNamesBySlotAddress[slotAddress] = name
+        return name
+    }
+
+    /// Whether `symbolName` — with or without the leading underscore a
+    /// bind spells — names an opaque type descriptor: the symbol's entity
+    /// is an `opaqueTypeDescriptor` node. Demangled transiently; the tree is
+    /// read once and dropped.
+    package static func isOpaqueTypeDescriptorSymbol(named symbolName: String) -> Bool {
+        guard let symbolNode = try? demangleAsNodeTransient(symbolName) else { return false }
+        let entityNode = symbolNode.kind == .global ? symbolNode.children.last : symbolNode
+        return entityNode?.kind == .opaqueTypeDescriptor
+    }
+
     /// How many bytes to read before decoding a followed function — the
     /// reader's window, for the same reason: the decoder's instruction cap
     /// is the real bound.
@@ -238,6 +274,109 @@ package final class MachOThunkEnvironment: ThunkEvaluationEnvironment, MachOThun
         case nil:
             return nil
         }
+    }
+
+    package func argumentSlots(ofOpaqueTypeDescriptor descriptor: ThunkTypeExpression.OpaqueTypeDescriptorReference) -> [ThunkArgumentSlot]? {
+        guard let origin = opaqueTypeDescriptorOrigin(of: descriptor) else { return nil }
+        return opaqueTypeArgumentSlots(ofDescriptorAt: origin.descriptorOffset, in: origin.machO)
+    }
+
+    /// The slots of the buffer `swift_getOpaqueTypeMetadata2` is handed for
+    /// the opaque type descriptor at `descriptorOffset`.
+    ///
+    /// Not the descriptor's key arguments: its generic context is the opaque
+    /// type's *interface* signature — the declaration's parameters and
+    /// requirements, then the opaque result types themselves at the innermost
+    /// depth with the requirements rooted there (IRGen's
+    /// `OpaqueTypeDescriptorBuilder`) — while the caller fills the buffer from
+    /// the declaration's signature alone (`withOpaqueTypeGenericArgs`). A
+    /// struct's `body` therefore takes no arguments although its descriptor
+    /// lists a type and a witness table. The opaque parameters are the depth
+    /// layout's last depth; the key requirements rooted at them come last in
+    /// canonical order, and `numUnderlyingTypeArguments` counts them together
+    /// with the parameters. Both are left out. `nil` when the depths cannot be
+    /// told, which would otherwise misplace every witness table.
+    private func opaqueTypeArgumentSlots(ofDescriptorAt descriptorOffset: Int, in image: MachOFile) -> [ThunkArgumentSlot]? {
+        do {
+            let wrapper: ContextDescriptorWrapper = try ContextDescriptorWrapper.resolve(at: descriptorOffset, in: image.context)
+            guard let descriptor = wrapper.opaqueTypeDescriptor else { return nil }
+            guard let genericContext = try wrapper.genericContext(in: image.context) else { return [] }
+            guard let depthLayout = GenericParameterDepthLayout.make(forOpaqueType: descriptor, genericContext: genericContext, in: image.context),
+                  let opaqueParameterCount = depthLayout.parameterCountsByDepth.last
+            else {
+                #log(.info, "the depths of the opaque type descriptor at \(descriptorOffset, privacy: .public) in \(image.imagePath, privacy: .public) cannot be told")
+                return nil
+            }
+            let keyRequirementCount = genericContext.requirements.count(where: { $0.flags.contains(.hasKeyArgument) })
+            let opaqueRequirementCount = descriptor.numUnderlyingTypeArguments - opaqueParameterCount
+            guard opaqueParameterCount <= genericContext.parameters.count,
+                  (0 ... keyRequirementCount).contains(opaqueRequirementCount)
+            else {
+                #log(.info, "the opaque type descriptor at \(descriptorOffset, privacy: .public) in \(image.imagePath, privacy: .public) counts more opaque arguments than its generic context holds")
+                return nil
+            }
+            var slots: [ThunkArgumentSlot] = Array(repeating: .other, count: Int(genericContext.typePackHeader?.layout.numShapeClasses ?? 0))
+            for parameter in genericContext.parameters.dropLast(opaqueParameterCount) where parameter.hasKeyArgument {
+                slots.append(parameter.kind == .type ? .type : .other)
+            }
+            slots.append(contentsOf: repeatElement(.witnessTable, count: keyRequirementCount - opaqueRequirementCount))
+            return slots
+        } catch {
+            #log(.info, "could not read the generic context of the opaque type descriptor at \(descriptorOffset, privacy: .public): \(String(describing: error), privacy: .public)")
+            return nil
+        }
+    }
+
+    /// The image and offset of the opaque type descriptor `descriptor`
+    /// refers to, when it is one: an address in this image, or a name a
+    /// GOT slot binds to, located among the root's dependencies the way an
+    /// accessor bind is — a name no search path places is remembered in
+    /// ``unlocatedBindNames``. An address in another image of the cache is
+    /// not followed (`nil`).
+    package func opaqueTypeDescriptorOrigin(of descriptor: ThunkTypeExpression.OpaqueTypeDescriptorReference) -> OpaqueTypeDescriptorOrigin? {
+        if let known = opaqueTypeDescriptorOriginsByReference[descriptor] { return known }
+        let origin = resolveOpaqueTypeDescriptorOrigin(of: descriptor)
+        opaqueTypeDescriptorOriginsByReference[descriptor] = origin
+        return origin
+    }
+
+    private func resolveOpaqueTypeDescriptorOrigin(of descriptor: ThunkTypeExpression.OpaqueTypeDescriptorReference) -> OpaqueTypeDescriptorOrigin? {
+        let image: MachOFile
+        let descriptorOffset: Int
+        switch descriptor {
+        case .address(let address):
+            guard addressSpace.containsAddress(address), let offset = addressSpace.offset(forAddress: address) else { return nil }
+            image = machO
+            descriptorOffset = offset
+        case .boundSymbol(let bindName):
+            guard let location = dependencyImages.location(ofExportedSymbol: bindName, searchPaths: searchPaths) else {
+                if !unlocatedBindNames.contains(bindName) { unlocatedBindNames.append(bindName) }
+                #log(.info, "no search path located an image exporting \(bindName, privacy: .public)")
+                return nil
+            }
+            let imageAddressSpace = ImageAddressSpace(of: location.image)
+            guard let exportedAddress = imageAddressSpace.address(forExportedSymbolOffset: location.exportedSymbolOffset),
+                  let exportedOffset = imageAddressSpace.offset(forAddress: exportedAddress)
+            else { return nil }
+            image = location.image
+            descriptorOffset = exportedOffset
+        }
+        // Whatever the thunk loaded into `x2` must really be an opaque type
+        // descriptor before its generic context is read as one. Read into a
+        // non-optional: a generic read inferred at an Optional reads one byte
+        // past the record.
+        let wrapper: ContextDescriptorWrapper
+        do {
+            wrapper = try ContextDescriptorWrapper.resolve(at: descriptorOffset, in: image.context)
+        } catch {
+            #log(.info, "could not read a context descriptor at \(descriptorOffset, privacy: .public) in \(image.imagePath, privacy: .public): \(String(describing: error), privacy: .public)")
+            return nil
+        }
+        guard wrapper.opaqueTypeDescriptor != nil else {
+            #log(.info, "the opaque type metadata call names no opaque type descriptor at \(descriptorOffset, privacy: .public) in \(image.imagePath, privacy: .public)")
+            return nil
+        }
+        return OpaqueTypeDescriptorOrigin(machO: image, descriptorOffset: descriptorOffset)
     }
 
     /// The name of the symbol at `address` — in this image through its

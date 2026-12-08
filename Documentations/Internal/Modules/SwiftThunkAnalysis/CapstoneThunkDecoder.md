@@ -25,7 +25,9 @@ thunk 没有符号也没有大小，紧挨着下一个函数躺在剥过符号�
 
 **立即数与写回。** 立即数的 `lsl` 修饰必须计入数值，完整的 `mov` 常量不得重复移位。写回读 swift-capstone 的 `writesBackBaseRegister`：只在基址寄存器被更新时为真（前索引 `[x1, #8]!`、后索引 `[x1], #8`）。它不是 Capstone 自己的 `writeback` 标志，那个标志对任何绑定操作数都置位，`movk`、`cas` 也算；仅凭基址出现在写寄存器列表里也不能判定写回，`ldr x0, [x0]` 同样写 `x0`。后索引的访问偏移为零，更新量不是本次访问的偏移。求值器对写回的成对访存仍是保守处理（栈指针变未知），没有新增栈更新模拟。
 
-**字面量 `ldr`。** `ldr xN, <label>` 的标签，Capstone 记成一个没有基址寄存器的内存操作数，位移是按指令地址算好的槽地址（不是立即数操作数，`adr` 才是）；解码成 `ThunkOperation.loadFromSlot`，求值时与 `adrp` / `ldr` 一样按槽读（文件里存的指针、bind 的名字、运行时能力标志）。ld64（Xcode 14 及更早，或 Xcode 15、16 加 `-ld_classic`）会把槽在一兆字节以内的 `adrp` / `ldr` 改写成 `nop` 加这条指令，第三方 app 里常见；0.24.0 之前把它当成不建模的指令，载入的值丢失。32 位的 `ldr wN, <label>` 不是指针，仍不建模。改写过的桩（`nop` / `ldr x16, <槽>` / `br x16`）由 `ARM64Trampoline` 认，见 CrossReferenceAnalysis 的 [`CodeReference`](../CrossReferenceAnalysis/CodeReference.md#链接器改写过的代码)。
+**字面量 `ldr`。** `ldr xN, <label>` 的标签，Capstone 记成一个没有基址寄存器的内存操作数，位移是按指令地址算好的槽地址（不是立即数操作数，`adr` 才是）；解码成 `ThunkOperation.loadFromSlot`，求值时与 `adrp` / `ldr` 一样按槽读（文件里存的指针、运行时能力标志、bind 到的函数，或 bind 到的 opaque 类型描述符的名字；环境分类不了的其余 bind 读成未知，对它的条件分支交给策略）。ld64（Xcode 14 及更早，或 Xcode 15、16 加 `-ld_classic`）会把槽在一兆字节以内的 `adrp` / `ldr` 改写成 `nop` 加这条指令，第三方 app 里常见；0.24.0 之前把它当成不建模的指令，载入的值丢失。32 位的 `ldr wN, <label>` 不是指针，仍不建模。改写过的桩（`nop` / `ldr x16, <槽>` / `br x16`）由 `ARM64Trampoline` 认，见 CrossReferenceAnalysis 的 [`CodeReference`](../CrossReferenceAnalysis/CodeReference.md#链接器改写过的代码)。
+
+**SIMD 寄存器。** SIMD&FP 寄存器的各种宽度（`b`、`h`、`s`、`d`、`q`、`v`）折叠成同一个 `ThunkRegister.simd(_:)`；`q` / `d` 宽度的 `ldr` / `ldur` / `str` / `stur` / `ldp` / `stp` 解码成 `loadSIMDRegistersFromMemory` / `storeSIMDRegistersToMemory`，求值器按 64 位字记它们的值——outlined helper 拆开的 thunk 用 `q0` 一次搬两个实参字。更窄的宽度、两个寄存器宽度不同的成对访问、literal load、带索引与写回的寻址仍走未建模指令，写到的 SIMD 寄存器作废。取操作数的 `generalPurposeRegister(from:)` 只认通用寄存器，所以向量 `mov`、`umov` 一类不会被当成通用寄存器之间的 `mov`。
 
 **条件码与指针认证。** `csel` 只建模 `eq` / `ne`，其余记成 `unsupported`，由形状识别拒绝（见 [三条故意的拒绝](AccessorThunkAnalyzer.md#三条故意的拒绝)）。`tbz` / `tbnz` 与 `b.<cond>` 解成 `conditionalBranchNotModelled`。`pac*` / `aut*` / `xpac*` 解成 `signOrAuthenticatePointer`，`braa` / `brab`、`blraa` 一族与普通的 `br` / `blr` 同等对待。
 

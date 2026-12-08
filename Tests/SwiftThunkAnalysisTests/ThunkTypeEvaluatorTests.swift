@@ -9,13 +9,19 @@ private struct TabledEnvironment: ThunkEvaluationEnvironment {
     var pointers: [UInt64: UInt64] = [:]
     var slotSymbolNames: [UInt64: String] = [:]
     var boundCalleesBySlot: [UInt64: ThunkCallee] = [:]
+    var boundOpaqueTypeDescriptorNamesBySlot: [UInt64: String] = [:]
     var functionsByAddress: [UInt64: [ThunkInstruction]] = [:]
+    var opaqueTypeDescriptorArgumentSlots: [ThunkTypeExpression.OpaqueTypeDescriptorReference: [ThunkArgumentSlot]] = [:]
 
     func callee(at address: UInt64) -> ThunkCallee { callees[address] ?? .unknown }
     func pointer(at address: UInt64) -> UInt64? { pointers[address] }
     func slotSymbolName(at address: UInt64) -> String? { slotSymbolNames[address] }
     func callee(boundInSlotAt slotAddress: UInt64) -> ThunkCallee { boundCalleesBySlot[slotAddress] ?? .unknown }
+    func opaqueTypeDescriptorName(boundInSlotAt slotAddress: UInt64) -> String? { boundOpaqueTypeDescriptorNamesBySlot[slotAddress] }
     func instructions(ofFunctionAt address: UInt64) -> [ThunkInstruction]? { functionsByAddress[address] }
+    func argumentSlots(ofOpaqueTypeDescriptor descriptor: ThunkTypeExpression.OpaqueTypeDescriptorReference) -> [ThunkArgumentSlot]? {
+        opaqueTypeDescriptorArgumentSlots[descriptor]
+    }
 }
 
 /// The symbolic evaluator's contract, from synthesized sequences that
@@ -38,6 +44,7 @@ struct ThunkTypeEvaluatorTests {
     private static let mangledNameInstantiation: UInt64 = 0x2000_0600
     private static let specializedMutexAccessor: UInt64 = 0x2000_0700
     private static let specializedMutexAccessorSymbol = "_$s15Synchronization5MutexVyShySSGGMa"
+    private static let opaqueTypeMetadataFunction: UInt64 = 0x2000_0800
 
     // The merged-accessor shape (iOS 26.5 simulator SwiftUICore,
     // `PlatformAccessibilitySettingsDefinition.cache`): a GOT slot binding
@@ -64,6 +71,7 @@ struct ThunkTypeEvaluatorTests {
             Self.stateAccessor: .metadataAccessor(address: Self.stateAccessor, argumentSlots: [.type]),
             Self.mutexAccessor: .metadataAccessor(address: Self.mutexAccessor, argumentSlots: [.type]),
             Self.mangledNameInstantiation: .mangledNameInstantiation,
+            Self.opaqueTypeMetadataFunction: .opaqueTypeMetadata,
         ])
     }
 
@@ -580,6 +588,642 @@ struct ThunkTypeEvaluatorTests {
             .returnFromFunction,
         ]))
         #expect(result == nil)
+    }
+
+    // MARK: - SIMD&FP words
+
+    private func simd(_ number: Int) -> ThunkRegister { .simd(number) }
+
+    /// `ldr q0, [x0]; str q0, [sp]` — two argument words carried through a
+    /// 128-bit register into a stack buffer, then read back as the
+    /// accessor's arguments (ControlCenter, macOS 27.2: thunk `0x10000a46c`).
+    /// A pair moves four words; a `d`-wide load replaces word 0 and forgets
+    /// word 1.
+    @Test func qRegisterRoundTripsTwoArgumentWordsThroughTheStack() {
+        let result = evaluated(sequence([
+            .addImmediate(destination: .stackPointer, source: .stackPointer, addend: -0x40),
+            .loadSIMDRegistersFromMemory(destinations: [simd(0)], base: register(0), displacement: 0, wordsPerRegister: 2),
+            .storeSIMDRegistersToMemory(sources: [simd(0)], base: .stackPointer, displacement: 0x10, wordsPerRegister: 2),
+            .loadPairFromMemory(first: register(1), second: register(2), base: .stackPointer, displacement: 0x10, adjustsBase: false),
+            .moveImmediate(destination: register(0), value: 0),
+            .call(target: Self.modifiedContentAccessor),
+            .addImmediate(destination: .stackPointer, source: .stackPointer, addend: 0x40),
+            .returnFromFunction,
+        ]))
+        #expect(result == .bound(accessorAddress: Self.modifiedContentAccessor, typeArguments: [.argument(index: 0), .argument(index: 1)]))
+
+        var evaluator = ThunkTypeEvaluator(environment: environment, instructions: sequence([
+            .addImmediate(destination: .stackPointer, source: .stackPointer, addend: -0x40),
+            .loadSIMDRegistersFromMemory(destinations: [simd(1), simd(2)], base: register(0), displacement: 0, wordsPerRegister: 2),
+            .storeSIMDRegistersToMemory(sources: [simd(1), simd(2)], base: .stackPointer, displacement: 0, wordsPerRegister: 2),
+            .loadSIMDRegistersFromMemory(destinations: [simd(2)], base: register(0), displacement: 0x20, wordsPerRegister: 1),
+            .storeSIMDRegistersToMemory(sources: [simd(2)], base: .stackPointer, displacement: 0x20, wordsPerRegister: 2),
+            .loadPairFromMemory(first: register(19), second: register(20), base: .stackPointer, displacement: 0x8, adjustsBase: false),
+            .loadFromMemory(destination: register(21), base: .stackPointer, displacement: 0x18),
+            .loadPairFromMemory(first: register(22), second: register(23), base: .stackPointer, displacement: 0x20, adjustsBase: false),
+            .returnFromFunction,
+        ]))
+        _ = evaluator.run(policy: .assumeConditionFalse)
+        #expect(evaluator.value(of: register(19)) == .type(.argument(index: 1)))
+        #expect(evaluator.value(of: register(20)) == .type(.argument(index: 2)))
+        #expect(evaluator.value(of: register(21)) == .type(.argument(index: 3)))
+        #expect(evaluator.value(of: register(22)) == .type(.argument(index: 4)), "a d-wide load sets word 0")
+        #expect(evaluator.value(of: register(23)) == nil, "a d-wide load forgets word 1")
+    }
+
+    /// AAPCS64: across a call only the low 64 bits of `v8`–`v15` survive;
+    /// every other SIMD&FP word is the callee's to clobber.
+    @Test func callForgetsSIMDWordsExceptTheLowHalvesOfV8ThroughV15() {
+        var evaluator = ThunkTypeEvaluator(environment: environment, instructions: sequence([
+            .addImmediate(destination: .stackPointer, source: .stackPointer, addend: -0x60),
+            .loadSIMDRegistersFromMemory(destinations: [simd(8), simd(0)], base: register(0), displacement: 0, wordsPerRegister: 2),
+            .loadSIMDRegistersFromMemory(destinations: [simd(15), simd(16)], base: register(0), displacement: 0x20, wordsPerRegister: 2),
+            .moveImmediate(destination: register(0), value: 0),
+            .call(target: Self.witnessTableLookup),
+            .storeSIMDRegistersToMemory(sources: [simd(8), simd(0)], base: .stackPointer, displacement: 0, wordsPerRegister: 2),
+            .storeSIMDRegistersToMemory(sources: [simd(15), simd(16)], base: .stackPointer, displacement: 0x20, wordsPerRegister: 2),
+            .loadPairFromMemory(first: register(19), second: register(20), base: .stackPointer, displacement: 0, adjustsBase: false),
+            .loadPairFromMemory(first: register(21), second: register(22), base: .stackPointer, displacement: 0x10, adjustsBase: false),
+            .loadPairFromMemory(first: register(23), second: register(24), base: .stackPointer, displacement: 0x20, adjustsBase: false),
+            .loadPairFromMemory(first: register(25), second: register(26), base: .stackPointer, displacement: 0x30, adjustsBase: false),
+            .returnFromFunction,
+        ]))
+        _ = evaluator.run(policy: .assumeConditionFalse)
+        #expect(evaluator.value(of: register(19)) == .type(.argument(index: 0)), "v8's low half is callee-saved")
+        #expect(evaluator.value(of: register(20)) == nil, "v8's high half is not")
+        #expect(evaluator.value(of: register(21)) == nil, "v0 is caller-saved")
+        #expect(evaluator.value(of: register(22)) == nil, "v0 is caller-saved")
+        #expect(evaluator.value(of: register(23)) == .type(.argument(index: 4)), "v15's low half is callee-saved")
+        #expect(evaluator.value(of: register(24)) == nil, "v15's high half is not")
+        #expect(evaluator.value(of: register(25)) == nil, "v16 is caller-saved")
+        #expect(evaluator.value(of: register(26)) == nil, "v16 is caller-saved")
+    }
+
+    // MARK: - Frameless callees: the machine outliner's helpers
+
+    private static let argumentSettingHelper: UInt64 = 0xC000
+    private static let argumentSettingTailHelper: UInt64 = 0xC100
+    private static let stackStoringHelper: UInt64 = 0xC200
+    private static let framedHelper: UInt64 = 0xC300
+    private static let availabilityCheckHelper: UInt64 = 0xC400
+    private static let platformVersionCheck: UInt64 = 0xC500
+    private static let descriptorSlotPage: UInt64 = 0x7700_0000
+    private static let descriptorSlot: UInt64 = 0x7700_09B0
+    private static let opaqueDescriptor: UInt64 = 0x7800_0040
+
+    /// The outlined helpers ControlCenter (macOS 27.2) carries, transcribed.
+    private var outlinedHelperEnvironment: TabledEnvironment {
+        var environment = environment
+        // `0x1005c40d4`: sets the accessor's arguments for its caller.
+        environment.functionsByAddress[Self.argumentSettingHelper] = sequence([
+            .moveImmediate(destination: register(0), value: 0xFF),
+            .moveRegister(destination: register(1), source: register(20)),
+            .moveRegister(destination: register(2), source: register(21)),
+            .returnFromFunction,
+        ], startingAt: Self.argumentSettingHelper)
+        // Two frameless helpers chained by a tail call: what the outer one
+        // leaves is what the inner one did.
+        environment.functionsByAddress[Self.argumentSettingTailHelper] = sequence([
+            .moveImmediate(destination: register(0), value: 0xFF),
+            .moveRegister(destination: register(1), source: register(20)),
+            .branch(target: Self.argumentSettingTailHelper + 0x80),
+        ], startingAt: Self.argumentSettingTailHelper)
+        environment.functionsByAddress[Self.argumentSettingTailHelper + 0x80] = sequence([
+            .moveRegister(destination: register(2), source: register(21)),
+            .returnFromFunction,
+        ], startingAt: Self.argumentSettingTailHelper + 0x80)
+        // `0x10000d694`: writes the caller's argument buffer and puts the
+        // descriptor in `x16`.
+        environment.functionsByAddress[Self.stackStoringHelper] = sequence([
+            .loadSIMDRegistersFromMemory(destinations: [simd(0)], base: .stackPointer, displacement: 0, wordsPerRegister: 2),
+            .storeSIMDRegistersToMemory(sources: [simd(0)], base: .stackPointer, displacement: 0x10, wordsPerRegister: 1),
+            .storeToMemory(source: register(19), base: .stackPointer, displacement: 0x18),
+            .materializePageAddress(destination: register(16), pageBaseAddress: Self.descriptorSlotPage),
+            .loadFromMemory(destination: register(16), base: register(16), displacement: Int64(Self.descriptorSlot - Self.descriptorSlotPage)),
+            .moveImmediate(destination: register(17), value: 0xBDD1),
+            .signOrAuthenticatePointer(register: register(16)),
+            .returnFromFunction,
+        ], startingAt: Self.stackStoringHelper)
+        environment.pointers[Self.descriptorSlot] = Self.opaqueDescriptor
+        // The argument-setting helper with a frame of its own: an ordinary
+        // function, which AAPCS64 lets clobber `x0`–`x17`.
+        environment.functionsByAddress[Self.framedHelper] = sequence([
+            .storePairToMemory(first: register(29), second: register(30), base: .stackPointer, displacement: -0x10, adjustsBase: true),
+            .addImmediate(destination: register(29), source: .stackPointer, addend: 0),
+            .moveImmediate(destination: register(0), value: 0xFF),
+            .moveRegister(destination: register(1), source: register(20)),
+            .moveRegister(destination: register(2), source: register(21)),
+            .loadPairFromMemory(first: register(29), second: register(30), base: .stackPointer, displacement: 0x10, adjustsBase: true),
+            .returnFromFunction,
+        ], startingAt: Self.framedHelper)
+        // `0x10000d750`: the version check's four arguments, the arm64e
+        // return-address check, then a tail call to the check itself.
+        let checkHelperTail = Self.availabilityCheckHelper + 7 * 4
+        environment.functionsByAddress[Self.availabilityCheckHelper] = sequence([
+            .moveImmediate(destination: register(0), value: 1),
+            .moveImmediate(destination: register(1), value: 0x1A),
+            .moveImmediate(destination: register(2), value: 0),
+            .moveImmediate(destination: register(3), value: 0),
+            .unmodelled(writtenRegisters: [register(16)]), // eor x16, x30, x30, lsl #1
+            .conditionalBranchNotModelled(target: checkHelperTail), // tbz x16, #62
+            .trap,
+            .branch(target: Self.platformVersionCheck),
+        ], startingAt: Self.availabilityCheckHelper)
+        // Decodable on purpose: if it were followed, its `x0 = 1` would
+        // decide the split.
+        environment.functionsByAddress[Self.platformVersionCheck] = sequence([
+            .moveImmediate(destination: register(0), value: 1),
+            .returnFromFunction,
+        ], startingAt: Self.platformVersionCheck)
+        return environment
+    }
+
+    /// A helper that never touches the stack pointer runs in its caller's
+    /// frame — the outliner moved the caller's own instructions into it — so
+    /// the registers it sets are the caller's afterwards, including through
+    /// a tail call into a second such helper.
+    @Test func framelessHelperKeepsTheRegistersItSets() {
+        for helper in [Self.argumentSettingHelper, Self.argumentSettingTailHelper] {
+            var evaluator = ThunkTypeEvaluator(environment: outlinedHelperEnvironment, instructions: sequence([
+                .loadPairFromMemory(first: register(20), second: register(21), base: register(0), displacement: 0, adjustsBase: false),
+                .call(target: helper),
+                .call(target: Self.modifiedContentAccessor),
+                .returnFromFunction,
+            ]))
+            let outcome = evaluator.run(policy: .assumeConditionFalse)
+            #expect(
+                outcome.result == .bound(accessorAddress: Self.modifiedContentAccessor, typeArguments: [.argument(index: 0), .argument(index: 1)]),
+                "helper at \(helper)"
+            )
+        }
+    }
+
+    /// The helper fills the caller's argument buffer — one word from the
+    /// `q` register the caller stored, one from a callee-saved register —
+    /// and leaves the descriptor in `x16`; all of it is the caller's.
+    @Test func framelessHelperKeepsItsStoresIntoTheCallersFrame() {
+        var evaluator = ThunkTypeEvaluator(environment: outlinedHelperEnvironment, instructions: sequence([
+            .addImmediate(destination: .stackPointer, source: .stackPointer, addend: -0x40),
+            .loadFromMemory(destination: register(19), base: register(0), displacement: 0x8),
+            .loadSIMDRegistersFromMemory(destinations: [simd(0)], base: register(0), displacement: 0, wordsPerRegister: 2),
+            .storeSIMDRegistersToMemory(sources: [simd(0)], base: .stackPointer, displacement: 0, wordsPerRegister: 2),
+            .call(target: Self.stackStoringHelper),
+            .moveRegister(destination: register(22), source: register(16)),
+            .loadPairFromMemory(first: register(1), second: register(2), base: .stackPointer, displacement: 0x10, adjustsBase: false),
+            .moveImmediate(destination: register(0), value: 0),
+            .call(target: Self.modifiedContentAccessor),
+            .addImmediate(destination: .stackPointer, source: .stackPointer, addend: 0x40),
+            .returnFromFunction,
+        ]))
+        let outcome = evaluator.run(policy: .assumeConditionFalse)
+        #expect(outcome.result == .bound(accessorAddress: Self.modifiedContentAccessor, typeArguments: [.argument(index: 0), .argument(index: 1)]))
+        #expect(evaluator.value(of: register(22)) == .address(Self.opaqueDescriptor))
+    }
+
+    /// A helper that opens a frame is an ordinary callee: whatever it set in
+    /// `x0`–`x17` is gone afterwards, and the caller's callee-saved
+    /// registers are its own again.
+    @Test func helperThatOpensAFrameStillClobbersCallerSavedRegisters() {
+        var evaluator = ThunkTypeEvaluator(environment: outlinedHelperEnvironment, instructions: sequence([
+            .loadPairFromMemory(first: register(20), second: register(21), base: register(0), displacement: 0, adjustsBase: false),
+            .call(target: Self.framedHelper),
+            .call(target: Self.modifiedContentAccessor),
+            .returnFromFunction,
+        ]))
+        let outcome = evaluator.run(policy: .assumeConditionFalse)
+        #expect(outcome.result == nil)
+        #expect(evaluator.value(of: register(20)) == .type(.argument(index: 0)))
+        #expect(evaluator.value(of: register(21)) == .type(.argument(index: 1)))
+    }
+
+    /// The outlined version check (`mov w0..w3, #imm; b <check>`) taken in
+    /// whole: the check is left opaque, so after the helper `w0` is the
+    /// check's unknown result — not the platform number the helper set —
+    /// and the `cbz` after it is the policy's to decide.
+    @Test func framelessHelperTailCallingAnOpaqueTargetLeavesX0Unknown() {
+        let notSatisfiedStart: UInt64 = 0x1000 + 7 * 4
+        let instructions = sequence([
+            .loadPairFromMemory(first: register(20), second: register(21), base: register(0), displacement: 0, adjustsBase: false),
+            .call(target: Self.availabilityCheckHelper),
+            .branchIfZero(register: register(0), target: notSatisfiedStart),
+            .moveRegister(destination: register(1), source: register(20)),
+            .moveImmediate(destination: register(0), value: 0),
+            .call(target: Self.stateAccessor),
+            .returnFromFunction,
+            // not satisfied
+            .moveRegister(destination: register(1), source: register(21)),
+            .moveImmediate(destination: register(0), value: 0),
+            .call(target: Self.stateAccessor),
+            .returnFromFunction,
+        ])
+        var fallingThrough = ThunkTypeEvaluator(environment: outlinedHelperEnvironment, instructions: instructions, callTargetsLeftOpaque: [Self.platformVersionCheck])
+        let fallThroughOutcome = fallingThrough.run(policy: .assumeConditionFalse)
+        #expect(fallThroughOutcome.decidedInstructionIndex == 2)
+        #expect(fallThroughOutcome.result == .bound(accessorAddress: Self.stateAccessor, typeArguments: [.argument(index: 0)]))
+
+        var branching = ThunkTypeEvaluator(environment: outlinedHelperEnvironment, instructions: instructions, callTargetsLeftOpaque: [Self.platformVersionCheck])
+        let branchOutcome = branching.run(policy: .assumeConditionTrue)
+        #expect(branchOutcome.decidedInstructionIndex == 2)
+        #expect(branchOutcome.result == .bound(accessorAddress: Self.stateAccessor, typeArguments: [.argument(index: 1)]))
+    }
+
+    /// A tail call to a function nothing can name or follow clobbers
+    /// `x0`–`x17` like any call: the state the function leaves with must
+    /// not claim its outgoing arguments survived.
+    @Test func tailCallToAnUnknownTargetForgetsCallerSavedRegisters() {
+        var direct = ThunkTypeEvaluator(environment: environment, instructions: sequence([
+            .loadPairFromMemory(first: register(1), second: register(20), base: register(0), displacement: 0, adjustsBase: false),
+            .branch(target: 0xDEAD_0000),
+        ]))
+        #expect(direct.run(policy: .assumeConditionFalse).result == nil)
+        #expect(direct.value(of: register(1)) == nil)
+        #expect(direct.value(of: register(20)) == .type(.argument(index: 1)))
+
+        var throughRegister = ThunkTypeEvaluator(environment: environment, instructions: sequence([
+            .loadPairFromMemory(first: register(1), second: register(20), base: register(0), displacement: 0, adjustsBase: false),
+            .indirectBranch(register: register(16)),
+        ]))
+        #expect(throughRegister.run(policy: .assumeConditionFalse).result == nil)
+        #expect(throughRegister.value(of: register(1)) == nil)
+        #expect(throughRegister.value(of: register(20)) == .type(.argument(index: 1)))
+    }
+
+    // MARK: - Frameless callees that never left
+
+    private static let abandoningHelper: UInt64 = 0xD000
+    private static let constantMetadata: UInt64 = 0x5500_0000
+
+    /// A thunk that puts a metadata address in `x0`, calls `helper` and
+    /// returns: whatever the helper leaves in `x0` is the answer.
+    private func constantMetadataThunk(calling helper: UInt64) -> [ThunkInstruction] {
+        sequence([
+            .materializePageAddress(destination: register(0), pageBaseAddress: Self.constantMetadata),
+            .addImmediate(destination: register(0), source: register(0), addend: 0),
+            .call(target: helper),
+            .returnFromFunction,
+        ])
+    }
+
+    /// A frameless helper whose run ends partway — at a conditional branch
+    /// the analysis cannot model, or at a jump out of the decoded range —
+    /// never left, so its state is no state the caller is ever in: the
+    /// caller falls back to the AAPCS64 rule and `x0` is unknown, never the
+    /// metadata address the caller put there before the call.
+    @Test func framelessHelperThatNeverLeftIsNotTakenInWhole() {
+        let helperEnd = Self.abandoningHelper + 3 * 4
+        let unmodelledBranch = sequence([
+            .moveRegister(destination: register(1), source: register(20)),
+            .conditionalBranchNotModelled(target: helperEnd), // tbnz w8, #0, L
+            .moveRegister(destination: register(2), source: register(21)),
+            .returnFromFunction, // L
+        ], startingAt: Self.abandoningHelper)
+        let jumpOutOfRange = sequence([
+            .moveRegister(destination: register(1), source: register(20)),
+            .moveImmediate(destination: register(8), value: 0),
+            .branchIfZero(register: register(8), target: 0xDEAD_0000),
+            .returnFromFunction,
+        ], startingAt: Self.abandoningHelper)
+        for (shape, helper) in [("unmodelled conditional branch", unmodelledBranch), ("jump out of range", jumpOutOfRange)] {
+            var environment = environment
+            environment.functionsByAddress[Self.abandoningHelper] = helper
+            for policy in [ThunkTypeEvaluator.BranchPolicy.assumeConditionFalse, .assumeConditionTrue] {
+                var evaluator = ThunkTypeEvaluator(environment: environment, instructions: constantMetadataThunk(calling: Self.abandoningHelper))
+                let outcome = evaluator.run(policy: policy)
+                #expect(outcome.result == nil, "\(shape), \(policy)")
+                #expect(evaluator.value(of: register(0)) == nil, "\(shape), \(policy)")
+            }
+        }
+    }
+
+    /// The probe-or-trap helper (`ldr x8, [x22]; cbz x8, Ltrap; …; Ltrap:
+    /// …; brk`): a policy that sends the `cbz` into the trap took a path no
+    /// running program completes, so the helper is run the other way and
+    /// the run that returned is the one taken in whole — the accessor after
+    /// it reads `x20`, never the `x21` the trap path set.
+    @Test func framelessHelperRunIntoATrapIsTakenTheOtherWay() {
+        let trapPath = Self.abandoningHelper + 4 * 4
+        var environment = environment
+        environment.functionsByAddress[Self.abandoningHelper] = sequence([
+            .loadFromMemory(destination: register(8), base: register(22), displacement: 0),
+            .branchIfZero(register: register(8), target: trapPath),
+            .moveRegister(destination: register(1), source: register(20)),
+            .returnFromFunction,
+            // Ltrap
+            .moveRegister(destination: register(1), source: register(21)),
+            .trap,
+        ], startingAt: Self.abandoningHelper)
+        let thunk = sequence([
+            .loadPairFromMemory(first: register(20), second: register(21), base: register(0), displacement: 0, adjustsBase: false),
+            .call(target: Self.abandoningHelper),
+            .moveImmediate(destination: register(0), value: 0),
+            .call(target: Self.stateAccessor),
+            .returnFromFunction,
+        ])
+        for policy in [ThunkTypeEvaluator.BranchPolicy.assumeConditionFalse, .assumeConditionTrue] {
+            var evaluator = ThunkTypeEvaluator(environment: environment, instructions: thunk)
+            #expect(evaluator.run(policy: policy).result == .bound(accessorAddress: Self.stateAccessor, typeArguments: [.argument(index: 0)]), "\(policy)")
+        }
+    }
+
+    /// When neither direction leaves the helper, nothing of it is taken:
+    /// `x0`–`x17` are forgotten, the caller's callee-saved registers are its
+    /// own, a register the helper set past them is not the caller's, and
+    /// the helper's store into the caller's frame is not brought back.
+    @Test func framelessHelperThatLeavesNeitherWayFallsBackToAAPCS() {
+        let helperBase = Self.abandoningHelper
+        let helperReturn = helperBase + 8 * 4
+        let trapPath = helperBase + 9 * 4
+        var environment = environment
+        environment.functionsByAddress[helperBase] = sequence([
+            .moveRegister(destination: register(1), source: register(20)),
+            .storeToMemory(source: register(20), base: .stackPointer, displacement: 0x10),
+            .moveRegister(destination: register(23), source: register(21)),
+            .moveRegister(destination: register(20), source: register(21)),
+            .loadFromMemory(destination: register(8), base: register(22), displacement: 0),
+            .branchIfZero(register: register(8), target: trapPath),
+            .conditionalBranchNotModelled(target: helperReturn), // tbnz w9, #0, Lreturn
+            .moveRegister(destination: register(2), source: register(21)),
+            .returnFromFunction, // Lreturn
+            .trap, // Ltrap
+        ], startingAt: helperBase)
+        for (description, tail) in [
+            ("an accessor reading x1", [ThunkOperation.moveImmediate(destination: register(0), value: 0), .call(target: Self.stateAccessor), .returnFromFunction]),
+            ("an accessor reading the stored slot", [
+                .loadFromMemory(destination: register(1), base: .stackPointer, displacement: 0x10),
+                .moveImmediate(destination: register(0), value: 0),
+                .call(target: Self.stateAccessor),
+                .returnFromFunction,
+            ]),
+        ] {
+            let thunk = sequence([
+                .addImmediate(destination: .stackPointer, source: .stackPointer, addend: -0x40),
+                .loadPairFromMemory(first: register(20), second: register(21), base: register(0), displacement: 0, adjustsBase: false),
+                .call(target: helperBase),
+            ] + tail)
+            for policy in [ThunkTypeEvaluator.BranchPolicy.assumeConditionFalse, .assumeConditionTrue] {
+                var evaluator = ThunkTypeEvaluator(environment: environment, instructions: thunk)
+                let outcome = evaluator.run(policy: policy)
+                #expect(outcome.result == nil, "\(description), \(policy)")
+                #expect(evaluator.value(of: register(20)) == .type(.argument(index: 0)), "\(description), \(policy)")
+                #expect(evaluator.value(of: register(21)) == .type(.argument(index: 1)), "\(description), \(policy)")
+                #expect(evaluator.value(of: register(23)) == nil, "\(description), \(policy)")
+            }
+        }
+    }
+
+    // MARK: - Opaque type metadata
+
+    /// `View.staticAllowsWindowActivationEvents`' opaque type descriptor, as
+    /// ControlCenter (macOS 27.2) binds it: `<Self: View>`, one type and one
+    /// witness table.
+    private static let windowActivationDescriptorName = "_$s7SwiftUI4ViewPAAE34staticAllowsWindowActivationEventsQryFQOMQ"
+    /// `View.glassEffect(_:in:)`'s, as the `-Osize` probe binds it:
+    /// `<Self: View, S: Shape>`, two types and two witness tables.
+    private static let glassEffectDescriptorName = "_$s7SwiftUI4ViewPAAE11glassEffect_2inQrAA5GlassV_qd__tAA5ShapeRd__lFQOMQ"
+    private static let windowActivationDescriptorSlot: UInt64 = 0x7700_0960
+    private static let glassEffectDescriptorSlot: UInt64 = 0x7700_0270
+    /// An opaque type descriptor of the image's own, of a non-generic
+    /// declaration (a struct's `body`).
+    private static let localOpaqueDescriptor: UInt64 = 0x7900_0080
+    /// A descriptor address the environment cannot read.
+    private static let unreadableOpaqueDescriptor: UInt64 = 0x7900_0100
+    /// A descriptor whose key arguments interleave types and witness tables.
+    private static let interleavedOpaqueDescriptor: UInt64 = 0x7900_0180
+
+    private var opaqueTypeEnvironment: TabledEnvironment {
+        var environment = outlinedHelperEnvironment
+        environment.slotSymbolNames[Self.windowActivationDescriptorSlot] = Self.windowActivationDescriptorName
+        environment.slotSymbolNames[Self.glassEffectDescriptorSlot] = Self.glassEffectDescriptorName
+        environment.boundOpaqueTypeDescriptorNamesBySlot[Self.windowActivationDescriptorSlot] = Self.windowActivationDescriptorName
+        environment.boundOpaqueTypeDescriptorNamesBySlot[Self.glassEffectDescriptorSlot] = Self.glassEffectDescriptorName
+        environment.opaqueTypeDescriptorArgumentSlots = [
+            .boundSymbol(name: Self.windowActivationDescriptorName): [.type, .witnessTable],
+            .boundSymbol(name: Self.glassEffectDescriptorName): [.type, .type, .witnessTable, .witnessTable],
+            .address(Self.localOpaqueDescriptor): [],
+            .address(Self.opaqueDescriptor): [.type, .witnessTable],
+            .address(Self.interleavedOpaqueDescriptor): [.type, .witnessTable, .type, .witnessTable],
+        ]
+        return environment
+    }
+
+    private func evaluatedWithOpaqueTypes(_ instructions: [ThunkInstruction]) -> ThunkTypeExpression? {
+        var evaluator = ThunkTypeEvaluator(environment: opaqueTypeEnvironment, instructions: instructions)
+        return evaluator.run(policy: .assumeConditionFalse).result
+    }
+
+    /// `swift_getOpaqueTypeMetadata2(request, arguments, descriptor, index)`
+    /// yields the `index`-th opaque type of the descriptor in `x2`: the
+    /// ordinal is the immediate in `x3`, and a non-generic declaration's
+    /// opaque type takes no arguments.
+    @Test func opaqueTypeMetadataCallYieldsAnOpaqueTypeExpression() {
+        for ordinal in [0, 1] {
+            let result = evaluatedWithOpaqueTypes(sequence([
+                .materializePageAddress(destination: register(2), pageBaseAddress: Self.localOpaqueDescriptor & ~0xFFF),
+                .addImmediate(destination: register(2), source: register(2), addend: Int64(Self.localOpaqueDescriptor & 0xFFF)),
+                .moveImmediate(destination: register(0), value: 0),
+                .moveImmediate(destination: register(3), value: Int64(ordinal)),
+                .call(target: Self.opaqueTypeMetadataFunction),
+                .returnFromFunction,
+            ]))
+            #expect(result == .opaqueType(descriptor: .address(Self.localOpaqueDescriptor), ordinal: ordinal, typeArguments: []), "ordinal \(ordinal)")
+        }
+    }
+
+    /// A GOT slot that binds by name to another image's descriptor holds no
+    /// address in the file; the name is what the evaluator keeps. It is not
+    /// zero — a `cbz` on it is decided, not handed to the policy.
+    @Test func descriptorBoundByNameIsKeptAsABoundSymbol() {
+        let afterBranch: UInt64 = 0x1000 + 4 * 4
+        var loading = ThunkTypeEvaluator(environment: opaqueTypeEnvironment, instructions: sequence([
+            .materializePageAddress(destination: register(16), pageBaseAddress: Self.descriptorSlotPage),
+            .loadFromMemory(destination: register(16), base: register(16), displacement: Int64(Self.windowActivationDescriptorSlot - Self.descriptorSlotPage)),
+            .branchIfZero(register: register(16), target: afterBranch),
+            .moveRegister(destination: register(2), source: register(16)),
+            .returnFromFunction,
+        ]))
+        let loadingOutcome = loading.run(policy: .assumeConditionTrue)
+        #expect(loading.value(of: register(2)) == .boundSymbol(Self.windowActivationDescriptorName))
+        #expect(loadingOutcome.decidedInstructionIndex == nil, "a bound symbol is never zero")
+        #expect(loadingOutcome.result == nil, "a bound symbol is no type")
+
+        let result = evaluatedWithOpaqueTypes(sequence([
+            .materializePageAddress(destination: register(2), pageBaseAddress: Self.descriptorSlotPage),
+            .loadFromMemory(destination: register(2), base: register(2), displacement: Int64(Self.windowActivationDescriptorSlot - Self.descriptorSlotPage)),
+            .moveRegister(destination: register(1), source: register(0)),
+            .moveImmediate(destination: register(0), value: 0),
+            .moveImmediate(destination: register(3), value: 0),
+            .call(target: Self.opaqueTypeMetadataFunction),
+            .returnFromFunction,
+        ]))
+        #expect(result == .opaqueType(descriptor: .boundSymbol(name: Self.windowActivationDescriptorName), ordinal: 0, typeArguments: [.argument(index: 0)]))
+    }
+
+    /// A GOT slot that binds by name to something the environment classifies
+    /// neither as a function nor as an opaque type descriptor — a function no
+    /// dependency image exports, a capability flag this analysis does not
+    /// know, a data symbol that may be weak and stay null — holds a value
+    /// nobody knows. A `cbz` on it is the policy's to decide, so the two
+    /// policies take different arms; reading it as a non-zero name would
+    /// decide the branch by guessing.
+    @Test func aBindTheEnvironmentCannotClassifyIsLeftToThePolicy() {
+        let unclassifiedBindsBySlot: [UInt64: String] = [
+            0x7700_0A00: "_$s14ThirdPartyKit5ModelVMa",
+            0x7700_0A08: "_swift_runtimeSupportsSomeFutureCapability",
+            0x7700_0A10: "_NSFoundationVersionNumber",
+        ]
+        let notTakenStart: UInt64 = 0x1000 + 8 * 4
+        for (slot, name) in unclassifiedBindsBySlot {
+            var environment = opaqueTypeEnvironment
+            environment.slotSymbolNames[slot] = name
+            let instructions = sequence([
+                .loadPairFromMemory(first: register(20), second: register(21), base: register(0), displacement: 0, adjustsBase: false),
+                .materializePageAddress(destination: register(16), pageBaseAddress: Self.descriptorSlotPage),
+                .loadFromMemory(destination: register(16), base: register(16), displacement: Int64(slot - Self.descriptorSlotPage)),
+                .branchIfZero(register: register(16), target: notTakenStart),
+                .moveRegister(destination: register(1), source: register(20)),
+                .moveImmediate(destination: register(0), value: 0),
+                .call(target: Self.stateAccessor),
+                .returnFromFunction,
+                // The slot held zero.
+                .moveRegister(destination: register(1), source: register(21)),
+                .moveImmediate(destination: register(0), value: 0),
+                .call(target: Self.stateAccessor),
+                .returnFromFunction,
+            ])
+            var fallingThrough = ThunkTypeEvaluator(environment: environment, instructions: instructions)
+            let fallThroughOutcome = fallingThrough.run(policy: .assumeConditionFalse)
+            #expect(fallThroughOutcome.decidedInstructionIndex == 3, "\(name)")
+            #expect(fallThroughOutcome.result == .bound(accessorAddress: Self.stateAccessor, typeArguments: [.argument(index: 0)]), "\(name)")
+
+            var branching = ThunkTypeEvaluator(environment: environment, instructions: instructions)
+            let branchOutcome = branching.run(policy: .assumeConditionTrue)
+            #expect(branchOutcome.decidedInstructionIndex == 3, "\(name)")
+            #expect(branchOutcome.result == .bound(accessorAddress: Self.stateAccessor, typeArguments: [.argument(index: 1)]), "\(name)")
+        }
+    }
+
+    /// The arguments live in a buffer on the stack `x1` points at. Two
+    /// shapes, both measured: ControlCenter's thunk `0x10000a46c`, whose
+    /// outlined helper `0x10000d694` fills the buffer from a `q` register and
+    /// a callee-saved register and leaves the descriptor in `x16`; and the
+    /// `-Osize` probe's `stp` pairs with `x1 = sp`.
+    @Test func argumentsComeFromTheStackBufferX1PointsAt() {
+        let controlCenterResult = evaluatedWithOpaqueTypes(sequence([
+            .addImmediate(destination: .stackPointer, source: .stackPointer, addend: -0x40),
+            .loadFromMemory(destination: register(19), base: register(0), displacement: 0x8),
+            .loadSIMDRegistersFromMemory(destinations: [simd(0)], base: register(0), displacement: 0, wordsPerRegister: 2),
+            .storeSIMDRegistersToMemory(sources: [simd(0)], base: .stackPointer, displacement: 0, wordsPerRegister: 2),
+            .call(target: Self.stackStoringHelper),
+            .moveRegister(destination: register(2), source: register(16)),
+            .addImmediate(destination: register(1), source: .stackPointer, addend: 0x10),
+            .moveImmediate(destination: register(0), value: 0),
+            .moveImmediate(destination: register(3), value: 0),
+            .call(target: Self.opaqueTypeMetadataFunction),
+            .addImmediate(destination: .stackPointer, source: .stackPointer, addend: 0x40),
+            .returnFromFunction,
+        ]))
+        #expect(controlCenterResult == .opaqueType(descriptor: .address(Self.opaqueDescriptor), ordinal: 0, typeArguments: [.argument(index: 0)]))
+
+        let probeResult = evaluatedWithOpaqueTypes(sequence([
+            .addImmediate(destination: .stackPointer, source: .stackPointer, addend: -0x40),
+            .loadPairFromMemory(first: register(19), second: register(20), base: register(0), displacement: 0, adjustsBase: false),
+            .loadPairFromMemory(first: register(21), second: register(22), base: register(0), displacement: 0x10, adjustsBase: false),
+            .storePairToMemory(first: register(19), second: register(20), base: .stackPointer, displacement: 0, adjustsBase: false),
+            .storePairToMemory(first: register(21), second: register(22), base: .stackPointer, displacement: 0x10, adjustsBase: false),
+            .materializePageAddress(destination: register(2), pageBaseAddress: Self.descriptorSlotPage),
+            .loadFromMemory(destination: register(2), base: register(2), displacement: Int64(Self.glassEffectDescriptorSlot - Self.descriptorSlotPage)),
+            .addImmediate(destination: register(1), source: .stackPointer, addend: 0),
+            .moveImmediate(destination: register(0), value: 0),
+            .moveImmediate(destination: register(3), value: 0),
+            .call(target: Self.opaqueTypeMetadataFunction),
+            .addImmediate(destination: .stackPointer, source: .stackPointer, addend: 0x40),
+            .returnFromFunction,
+        ]))
+        #expect(probeResult == .opaqueType(
+            descriptor: .boundSymbol(name: Self.glassEffectDescriptorName),
+            ordinal: 0,
+            typeArguments: [.argument(index: 0), .argument(index: 1)]
+        ))
+    }
+
+    /// A thunk that hands its own argument buffer on: the `i`-th word of it
+    /// is the thunk's `i`-th argument.
+    @Test func argumentsComeFromTheThunksOwnBuffer() {
+        let result = evaluatedWithOpaqueTypes(sequence([
+            .materializePageAddress(destination: register(2), pageBaseAddress: Self.descriptorSlotPage),
+            .loadFromMemory(destination: register(2), base: register(2), displacement: Int64(Self.glassEffectDescriptorSlot - Self.descriptorSlotPage)),
+            .moveRegister(destination: register(1), source: register(0)),
+            .moveImmediate(destination: register(0), value: 0),
+            .moveImmediate(destination: register(3), value: 0),
+            .branch(target: Self.opaqueTypeMetadataFunction),
+        ]))
+        #expect(result == .opaqueType(
+            descriptor: .boundSymbol(name: Self.glassEffectDescriptorName),
+            ordinal: 0,
+            typeArguments: [.argument(index: 0), .argument(index: 1)]
+        ))
+    }
+
+    /// Only the type slots name anything; a witness-table slot is dropped
+    /// whatever its word holds — here nothing at all.
+    @Test func witnessTableSlotsAreDroppedFromTheArguments() {
+        let result = evaluatedWithOpaqueTypes(sequence([
+            .addImmediate(destination: .stackPointer, source: .stackPointer, addend: -0x40),
+            .loadPairFromMemory(first: register(19), second: register(20), base: register(0), displacement: 0, adjustsBase: false),
+            .storeToMemory(source: register(19), base: .stackPointer, displacement: 0),
+            .storeToMemory(source: register(20), base: .stackPointer, displacement: 0x10),
+            .materializePageAddress(destination: register(2), pageBaseAddress: Self.interleavedOpaqueDescriptor & ~0xFFF),
+            .addImmediate(destination: register(2), source: register(2), addend: Int64(Self.interleavedOpaqueDescriptor & 0xFFF)),
+            .addImmediate(destination: register(1), source: .stackPointer, addend: 0),
+            .moveImmediate(destination: register(0), value: 0),
+            .moveImmediate(destination: register(3), value: 0),
+            .call(target: Self.opaqueTypeMetadataFunction),
+            .addImmediate(destination: .stackPointer, source: .stackPointer, addend: 0x40),
+            .returnFromFunction,
+        ]))
+        #expect(result == .opaqueType(
+            descriptor: .address(Self.interleavedOpaqueDescriptor),
+            ordinal: 0,
+            typeArguments: [.argument(index: 0), .argument(index: 1)]
+        ))
+    }
+
+    /// Every way the call cannot be read leaves the result unknown, never a
+    /// partial type: a descriptor the environment cannot read, a descriptor
+    /// register holding nothing known, an ordinal that is no immediate, and a
+    /// type slot whose word is unknown.
+    @Test func unreadableDescriptorLeavesTheResultUnknown() {
+        func call(descriptor: [ThunkOperation], ordinal: ThunkOperation, buffer: ThunkOperation) -> ThunkTypeExpression? {
+            evaluatedWithOpaqueTypes(sequence(descriptor + [
+                buffer,
+                .moveImmediate(destination: register(0), value: 0),
+                ordinal,
+                .call(target: Self.opaqueTypeMetadataFunction),
+                .returnFromFunction,
+            ]))
+        }
+        let localDescriptor: [ThunkOperation] = [
+            .materializePageAddress(destination: register(2), pageBaseAddress: Self.opaqueDescriptor & ~0xFFF),
+            .addImmediate(destination: register(2), source: register(2), addend: Int64(Self.opaqueDescriptor & 0xFFF)),
+        ]
+        let ownBuffer = ThunkOperation.moveRegister(destination: register(1), source: register(0))
+        let zeroOrdinal = ThunkOperation.moveImmediate(destination: register(3), value: 0)
+
+        // The premise: the same call with everything readable is named.
+        #expect(call(descriptor: localDescriptor, ordinal: zeroOrdinal, buffer: ownBuffer) != nil)
+
+        let unreadableDescriptor: [ThunkOperation] = [
+            .materializePageAddress(destination: register(2), pageBaseAddress: Self.unreadableOpaqueDescriptor & ~0xFFF),
+            .addImmediate(destination: register(2), source: register(2), addend: Int64(Self.unreadableOpaqueDescriptor & 0xFFF)),
+        ]
+        #expect(call(descriptor: unreadableDescriptor, ordinal: zeroOrdinal, buffer: ownBuffer) == nil, "unreadable descriptor")
+        #expect(call(descriptor: [.unmodelled(writtenRegisters: [register(2)])], ordinal: zeroOrdinal, buffer: ownBuffer) == nil, "unknown descriptor register")
+        #expect(call(descriptor: localDescriptor, ordinal: .unmodelled(writtenRegisters: [register(3)]), buffer: ownBuffer) == nil, "unknown ordinal")
+        #expect(call(descriptor: localDescriptor, ordinal: zeroOrdinal, buffer: .unmodelled(writtenRegisters: [register(1)])) == nil, "unknown buffer")
+        #expect(
+            call(descriptor: localDescriptor, ordinal: zeroOrdinal, buffer: .addImmediate(destination: register(1), source: .stackPointer, addend: 0)) == nil,
+            "a type slot whose stack word was never written"
+        )
     }
 
     // MARK: - The field-record shape: cached or constructed

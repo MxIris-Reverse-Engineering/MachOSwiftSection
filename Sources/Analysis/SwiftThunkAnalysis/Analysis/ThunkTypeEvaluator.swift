@@ -9,7 +9,10 @@ import Foundation
 /// running anything. The thunks measured (SwiftUI, macOS 26; the fixture's
 /// noncopyable fields) are built from three such calls only: a nominal
 /// type's metadata accessor, `swift_getWitnessTable`, and
-/// `__swift_instantiateConcreteTypeFromMangledNameV2`. Every call the
+/// `__swift_instantiateConcreteTypeFromMangledNameV2`. A fourth,
+/// `swift_getOpaqueTypeMetadata2`, names an opaque type by its descriptor —
+/// an address in the image or the name a GOT slot binds to — an ordinal and
+/// the arguments in a buffer (ControlCenter, macOS 27.2). Every call the
 /// environment does not recognize makes the value that depends on it
 /// unknown, and an unknown result is reported as `nil`, never as a guess.
 ///
@@ -40,7 +43,25 @@ import Foundation
 /// its result stays unknown and the arms stay the analyzer's to explore; a
 /// function already being followed is not entered again; and the depth is
 /// capped. After the callee returns, `x1`–`x17` are forgotten and the
-/// caller's own stack model is kept, as AAPCS64 promises.
+/// caller's own stack model is kept, as AAPCS64 promises — unless the callee
+/// never moved the stack pointer. Such a callee is a helper the machine
+/// outliner cut out of its caller's own body: it runs in the caller's frame,
+/// sets the caller's registers and writes the caller's stack, so its whole
+/// state when it leaves becomes the caller's, exactly as if inlined. A tail
+/// call into a function the evaluator can neither name nor follow forgets
+/// `x0`–`x17` before leaving, so a helper ending in one (the outlined version
+/// check's `b <check>`) leaves nothing of its outgoing arguments behind.
+///
+/// Only a callee that *left* — through `ret` or a tail call — has a state
+/// to take. A run that ended partway (a trap, a conditional branch the
+/// evaluator cannot model, a jump out of the decoded range, the step
+/// budget) stopped somewhere no running program returns from, so the
+/// direction the policy chose is retried the other way, and when neither
+/// leaves, the callee is taken as AAPCS64 describes it whatever its frame.
+///
+/// SIMD&FP registers are tracked as 64-bit words, two per register: enough
+/// for the `q` register a thunk carries two argument words in from the
+/// buffer to the stack. Across a call only word 0 of `v8`–`v15` survives.
 ///
 /// The stack is modelled as slots keyed by their offset from the stack
 /// pointer *at entry*: `sub sp, sp, #48` moves the pointer, and every later
@@ -68,6 +89,12 @@ public struct ThunkTypeEvaluator {
         /// file itself holds no address for. Calling through the register
         /// (`blr`) applies the callee like a direct call.
         case functionReference(ThunkCallee)
+        /// Another image's opaque type descriptor, loaded from a GOT slot
+        /// that binds to it by name (``ThunkEvaluationEnvironment/opaqueTypeDescriptorName(boundInSlotAt:)``)
+        /// — the file holds no address for it. Never zero, and no type. A
+        /// bind to anything else the environment cannot classify is not
+        /// one: it loads as unknown.
+        case boundSymbol(String)
     }
 
     /// How a conditional the evaluator cannot decide is resolved.
@@ -164,7 +191,13 @@ public struct ThunkTypeEvaluator {
     /// first; empty for the thunk itself.
     private let followedFunctions: [UInt64]
     private var valuesByRegister: [ThunkRegister: Value] = [:]
+    /// The SIMD&FP registers, by 64-bit word.
+    private var valuesBySIMDWord: [SIMDWord: Value] = [:]
     private var valuesByStackOffset: [Int64: Value] = [:]
+    /// Whether any step assigned or forgot the stack pointer, or wrote
+    /// back a base register — a function that did opened a frame of its
+    /// own, and its state is not its caller's.
+    private var movedStackPointer = false
     private var lastComparison: (register: ThunkRegister, value: Int64)?
     private var callSites: [CallSite] = []
     private var limitations: [ThunkAnalysisLimitation] = []
@@ -175,6 +208,10 @@ public struct ThunkTypeEvaluator {
     /// with a meaningful `x0`: after `ret`, or after a tail call whose
     /// callee was applied. A tail call to an unknown callee leaves nothing.
     private var valueOnLeaving: Value?
+    /// Whether the last run left the function — through `ret` or a tail
+    /// call — rather than ending partway. Only such a run's state is one the
+    /// function's caller can be in afterwards.
+    private var leftFunction = false
 
     /// `callTargetsLeftOpaque` names call targets the evaluator must not
     /// follow into even when the environment could decode them.
@@ -217,6 +254,7 @@ public struct ThunkTypeEvaluator {
         callSites = []
         limitations = []
         valueOnLeaving = nil
+        leftFunction = false
         if followedFunctions.isEmpty {
             remainingStepCount = Self.maximumTotalStepCount
         }
@@ -244,8 +282,11 @@ public struct ThunkTypeEvaluator {
                 }
             case .unsupportedCondition:
                 limitations.append(.unsupportedConditionCode)
+            case .abandoned:
+                return Outcome(result: nil, decidedInstructionIndex: decidedInstructionIndex, callSites: callSites, limitations: limitations)
             case .left(let value, let throughReturn):
                 valueOnLeaving = value
+                leftFunction = true
                 return Outcome(
                     result: Self.typeExpression(of: value),
                     decidedInstructionIndex: decidedInstructionIndex,
@@ -258,12 +299,24 @@ public struct ThunkTypeEvaluator {
         return Outcome(result: nil, decidedInstructionIndex: decidedInstructionIndex, callSites: callSites, limitations: limitations)
     }
 
+    /// One 64-bit word of a SIMD&FP register: `index` 0 is the low half.
+    private struct SIMDWord: Hashable {
+        let register: ThunkRegister
+        let index: Int
+    }
+
+    /// The number of 64-bit words a SIMD&FP register holds.
+    private static let wordsPerSIMDRegister = 2
+
     private enum Step {
         case `continue`
         case jump(UInt64)
         /// A conditional the policy decided; the target when it jumped.
         case decided(jumpTarget: UInt64?)
         case unsupportedCondition
+        /// The run ends here without the function leaving: a trap, or a
+        /// conditional the evaluator cannot follow either way.
+        case abandoned
         /// The function left, with this in `x0` when that is meaningful;
         /// `throughReturn` only for `ret`.
         case left(Value?, throughReturn: Bool)
@@ -313,6 +366,27 @@ public struct ThunkTypeEvaluator {
             } else {
                 store(valuesByRegister[first], to: base, displacement: displacement)
                 store(valuesByRegister[second], to: base, displacement: displacement + 8)
+            }
+        case .loadSIMDRegistersFromMemory(let destinations, let base, let displacement, let wordsPerRegister):
+            for (registerIndex, destination) in destinations.enumerated() {
+                for wordIndex in 0 ..< Self.wordsPerSIMDRegister {
+                    let word = SIMDWord(register: destination, index: wordIndex)
+                    guard wordIndex < wordsPerRegister else {
+                        // A narrower load zeroes the rest of the register;
+                        // nothing a thunk reads back as a type.
+                        valuesBySIMDWord.removeValue(forKey: word)
+                        continue
+                    }
+                    let wordDisplacement = displacement + Int64((registerIndex * wordsPerRegister + wordIndex) * 8)
+                    valuesBySIMDWord[word] = loaded(from: base, displacement: wordDisplacement)
+                }
+            }
+        case .storeSIMDRegistersToMemory(let sources, let base, let displacement, let wordsPerRegister):
+            for (registerIndex, source) in sources.enumerated() {
+                for wordIndex in 0 ..< min(wordsPerRegister, Self.wordsPerSIMDRegister) {
+                    let wordDisplacement = displacement + Int64((registerIndex * wordsPerRegister + wordIndex) * 8)
+                    store(valuesBySIMDWord[SIMDWord(register: source, index: wordIndex)], to: base, displacement: wordDisplacement)
+                }
             }
         case .call(let target):
             callSites.append(CallSite(instructionIndex: instructionIndex, target: target))
@@ -381,11 +455,11 @@ public struct ThunkTypeEvaluator {
                 return .jump(target)
             }
             limitations.append(.conditionalBranchNotModelled(mnemonic: instruction.mnemonic))
-            return .left(nil, throughReturn: false)
+            return .abandoned
         case .trap:
             // The program would have crashed here; nothing it computed after
             // this point exists.
-            return .left(nil, throughReturn: false)
+            return .abandoned
         case .signOrAuthenticatePointer:
             // The same pointer, signed or checked; the register keeps its value.
             break
@@ -414,7 +488,7 @@ public struct ThunkTypeEvaluator {
     private func isZero(_ value: Value?) -> Bool? {
         switch value {
         case .immediate(let immediate): immediate == 0
-        case .runtimeCapabilityFlag, .address, .type, .witnessTable, .argumentBuffer, .stackAddress, .functionReference: false
+        case .runtimeCapabilityFlag, .address, .type, .witnessTable, .argumentBuffer, .stackAddress, .functionReference, .boundSymbol: false
         case nil: nil
         }
     }
@@ -422,7 +496,7 @@ public struct ThunkTypeEvaluator {
     private func isEqual(_ value: Value?, to immediate: Int64) -> Bool? {
         switch value {
         case .immediate(let known): known == immediate
-        case .runtimeCapabilityFlag, .address, .type, .witnessTable, .argumentBuffer, .stackAddress, .functionReference: immediate == 0 ? false : nil
+        case .runtimeCapabilityFlag, .address, .type, .witnessTable, .argumentBuffer, .stackAddress, .functionReference, .boundSymbol: immediate == 0 ? false : nil
         case nil: nil
         }
     }
@@ -444,9 +518,11 @@ public struct ThunkTypeEvaluator {
     }
 
     /// What the slot at `slotAddress` holds: a runtime capability flag, a
-    /// pointer the file stores, or the function a bind names.
+    /// pointer the file stores, the function a bind names, or the opaque
+    /// type descriptor a bind names. A bind to anything else is unknown.
     private func loaded(fromSlotAt slotAddress: UInt64) -> Value? {
-        if let symbolName = environment.slotSymbolName(at: slotAddress), Self.runtimeCapabilityFlagNames.contains(symbolName) {
+        let symbolName = environment.slotSymbolName(at: slotAddress)
+        if let symbolName, Self.runtimeCapabilityFlagNames.contains(symbolName) {
             return .runtimeCapabilityFlag(symbolName)
         }
         if let pointer = environment.pointer(at: slotAddress) {
@@ -455,7 +531,16 @@ public struct ThunkTypeEvaluator {
         // No pointer in the file: a bind, which holds only a name until dyld
         // fills the slot in. What that name is, as a callee.
         let boundCallee = environment.callee(boundInSlotAt: slotAddress)
-        if case .unknown = boundCallee { return nil }
+        if case .unknown = boundCallee {
+            // Not a function the environment can classify. An opaque type
+            // descriptor, which the thunk hands to
+            // `swift_getOpaqueTypeMetadata2`, is kept by name; anything else
+            // — a function no dependency image exports, a capability flag
+            // this analysis does not know, a data symbol that may be weak
+            // and null — is a value nobody knows, so a test on it stays the
+            // policy's instead of reading as non-zero.
+            return environment.opaqueTypeDescriptorName(boundInSlotAt: slotAddress).map { .boundSymbol($0) }
+        }
         return .functionReference(boundCallee)
     }
 
@@ -487,8 +572,7 @@ public struct ThunkTypeEvaluator {
     /// result.
     private mutating func call(_ callee: ThunkCallee, staticTarget: UInt64?, at instructionIndex: Int, policy: BranchPolicy) {
         if case .unknown = callee, let staticTarget, let followed = follow(functionAt: staticTarget, calledFrom: instructionIndex, policy: policy) {
-            forgetCallerSavedRegisters()
-            assign(followed.valueOnLeaving, to: ThunkRegister(number: 0))
+            takeEffects(of: followed)
             return
         }
         apply(callee: callee)
@@ -496,11 +580,22 @@ public struct ThunkTypeEvaluator {
 
     /// A call that does not return here: the function's result is the
     /// callee's.
+    ///
+    /// The state this function leaves with matters when it is itself a
+    /// frameless callee being taken in whole: after a tail call it is what
+    /// the tail-called function left, by the same rules as a call. A
+    /// followed callee that never left counts as one nothing could follow:
+    /// the tail call still leaves, with `x0`–`x17` forgotten.
     private mutating func tailCall(_ callee: ThunkCallee, staticTarget: UInt64?, at instructionIndex: Int, policy: BranchPolicy) -> Step {
         if case .unknown = callee {
             guard let staticTarget, let followed = follow(functionAt: staticTarget, calledFrom: instructionIndex, policy: policy) else {
+                // Unnamed and not followed — left opaque on purpose (the
+                // availability check), or undecodable: it clobbers what any
+                // callee may, and what it returns is unknown.
+                forgetCallerSavedRegisters()
                 return .left(nil, throughReturn: false)
             }
+            takeEffects(of: followed)
             return .left(followed.valueOnLeaving, throughReturn: followed.leftThroughReturn)
         }
         apply(callee: callee)
@@ -510,6 +605,33 @@ public struct ThunkTypeEvaluator {
     private struct FollowedCall {
         let valueOnLeaving: Value?
         let leftThroughReturn: Bool
+        /// `true` when the callee's run left it, through `ret` or a tail
+        /// call; `false` when it ended partway, in a state no caller is in.
+        let leftFunction: Bool
+        /// `true` when the callee never moved the stack pointer: a helper
+        /// the outliner cut out of its caller, running in the caller's
+        /// frame. The state below is then the caller's — if it left.
+        let ranInCallersFrame: Bool
+        let valuesByRegister: [ThunkRegister: Value]
+        let valuesBySIMDWord: [SIMDWord: Value]
+        let valuesByStackOffset: [Int64: Value]
+    }
+
+    /// What a followed callee leaves its caller. A frameless one that left
+    /// has its whole state become the caller's, as if inlined; any other is
+    /// a callee as AAPCS64 describes it, which keeps the callee-saved
+    /// registers and the caller's stack and clobbers the rest, with its
+    /// result in `x0` — unknown when it never left.
+    private mutating func takeEffects(of followed: FollowedCall) {
+        if followed.leftFunction, followed.ranInCallersFrame {
+            valuesByRegister = followed.valuesByRegister
+            valuesBySIMDWord = followed.valuesBySIMDWord
+            valuesByStackOffset = followed.valuesByStackOffset
+            lastComparison = nil
+        } else {
+            forgetCallerSavedRegisters()
+            assign(followed.valueOnLeaving, to: ThunkRegister(number: 0))
+        }
     }
 
     /// Runs the function at `target` with the registers as they are now and
@@ -526,21 +648,33 @@ public struct ThunkTypeEvaluator {
         var callee = followedEvaluator(instructions: calleeInstructions, entry: target)
         var outcome = callee.run(policy: policy)
         remainingStepCount = callee.remainingStepCount
-        // A callee that had to decide a conditional and answered nothing
-        // took the arm that returns something unnameable (a cache probe's
-        // warm path); the other arm is the one that builds the type.
+        // A callee that had to decide a conditional and answered nothing —
+        // a run that never left answers nothing either — may have taken the
+        // wrong arm: one that traps (a probe's failure path), or one that
+        // returns something unnameable (a cache probe's warm path, where the
+        // other arm builds the type). The other way is taken when it names a
+        // type, which only a run that left does, or when it left and the
+        // first did not.
         if outcome.result == nil, outcome.decidedInstructionIndex != nil {
             var otherWay = followedEvaluator(instructions: calleeInstructions, entry: target)
             let otherOutcome = otherWay.run(policy: policy.opposite)
             remainingStepCount = otherWay.remainingStepCount
-            if otherOutcome.result != nil {
+            if otherOutcome.result != nil || (otherWay.leftFunction && !callee.leftFunction) {
                 callee = otherWay
                 outcome = otherOutcome
             }
         }
         callSites += outcome.callSites.map { CallSite(instructionIndex: instructionIndex, target: $0.target) }
         limitations += outcome.limitations
-        return FollowedCall(valueOnLeaving: callee.valueOnLeaving, leftThroughReturn: outcome.leftThroughReturn)
+        return FollowedCall(
+            valueOnLeaving: callee.valueOnLeaving,
+            leftThroughReturn: outcome.leftThroughReturn,
+            leftFunction: callee.leftFunction,
+            ranInCallersFrame: !callee.movedStackPointer,
+            valuesByRegister: callee.valuesByRegister,
+            valuesBySIMDWord: callee.valuesBySIMDWord,
+            valuesByStackOffset: callee.valuesByStackOffset
+        )
     }
 
     private func followedEvaluator(instructions: [ThunkInstruction], entry: UInt64) -> ThunkTypeEvaluator {
@@ -551,6 +685,7 @@ public struct ThunkTypeEvaluator {
             followedFunctions: followedFunctions + [entry]
         )
         followed.valuesByRegister = valuesByRegister
+        followed.valuesBySIMDWord = valuesBySIMDWord
         followed.valuesByStackOffset = valuesByStackOffset
         followed.remainingStepCount = remainingStepCount
         return followed
@@ -573,6 +708,8 @@ public struct ThunkTypeEvaluator {
             result = valuesByRegister[ThunkRegister(number: 1)]
         case .concreteTypeAccessor(let symbolName):
             result = .type(.namedByAccessorSymbol(symbolName: symbolName))
+        case .opaqueTypeMetadata:
+            result = opaqueType().map { .type($0) }
         case .availabilityCheck, .unknown:
             result = nil
         }
@@ -581,9 +718,14 @@ public struct ThunkTypeEvaluator {
     }
 
     /// AAPCS64: x0–x17 are caller-saved; the result lands in x0 afterwards.
+    /// Of the SIMD&FP registers only the low 64 bits of `v8`–`v15` are
+    /// callee-saved.
     private mutating func forgetCallerSavedRegisters() {
         for registerNumber in 0 ... 17 {
             forget(ThunkRegister(number: registerNumber))
+        }
+        valuesBySIMDWord = valuesBySIMDWord.filter { word, _ in
+            word.index == 0 && (8 ... 15).contains(word.register.number - ThunkRegister.simd(0).number)
         }
         lastComparison = nil
     }
@@ -602,21 +744,63 @@ public struct ThunkTypeEvaluator {
     }
 
     private func boundType(accessorAddress: UInt64, argumentSlots: [ThunkArgumentSlot]) -> ThunkTypeExpression? {
+        guard let typeArguments = Self.typeArguments(slots: argumentSlots, values: accessorArgumentValues(count: argumentSlots.count)) else { return nil }
+        return .bound(accessorAddress: accessorAddress, typeArguments: typeArguments)
+    }
+
+    /// The type arguments among `values`, one per `.type` slot. A type
+    /// argument the analysis cannot name makes the whole result unnameable;
+    /// a witness-table slot's value is irrelevant to a name.
+    private static func typeArguments(slots: [ThunkArgumentSlot], values: [Value?]) -> [ThunkTypeExpression]? {
         var typeArguments: [ThunkTypeExpression] = []
-        for (slot, value) in zip(argumentSlots, accessorArgumentValues(count: argumentSlots.count)) {
+        for (slot, value) in zip(slots, values) {
             guard slot == .type else { continue }
-            // A type argument the analysis cannot name makes the whole result
-            // unnameable; a witness-table slot's value is irrelevant to a name.
-            guard let expression = Self.typeExpression(of: value) else { return nil }
+            guard let expression = typeExpression(of: value) else { return nil }
             typeArguments.append(expression)
         }
-        return .bound(accessorAddress: accessorAddress, typeArguments: typeArguments)
+        return typeArguments
+    }
+
+    /// What `swift_getOpaqueTypeMetadata2(request, arguments, descriptor,
+    /// index)` returns for the registers as they are: the descriptor in
+    /// `x2` — an address, or the name a GOT slot binds to — the ordinal as
+    /// the immediate in `x3`, and the arguments in the buffer `x1` points at
+    /// (a stack buffer, or the thunk's own). `nil` when any part is unknown.
+    private func opaqueType() -> ThunkTypeExpression? {
+        let descriptor: ThunkTypeExpression.OpaqueTypeDescriptorReference
+        switch valuesByRegister[ThunkRegister(number: 2)] {
+        case .address(let address): descriptor = .address(address)
+        case .boundSymbol(let name): descriptor = .boundSymbol(name: name)
+        default: return nil
+        }
+        guard case .immediate(let ordinal) = valuesByRegister[ThunkRegister(number: 3)], ordinal >= 0,
+              let argumentSlots = environment.argumentSlots(ofOpaqueTypeDescriptor: descriptor)
+        else { return nil }
+        let argumentValues: [Value?]
+        switch valuesByRegister[ThunkRegister(number: 1)] {
+        case .stackAddress(let bufferOffset):
+            argumentValues = argumentSlots.indices.map { valuesByStackOffset[bufferOffset &+ Int64($0 * 8)] }
+        case .argumentBuffer:
+            argumentValues = argumentSlots.indices.map { .type(.argument(index: $0)) }
+        default:
+            // No buffer a word can be read from; a descriptor that takes no
+            // arguments still names its opaque type.
+            argumentValues = Array(repeating: nil, count: argumentSlots.count)
+        }
+        guard let typeArguments = Self.typeArguments(slots: argumentSlots, values: argumentValues) else { return nil }
+        return .opaqueType(descriptor: descriptor, ordinal: Int(ordinal), typeArguments: typeArguments)
     }
 
     // MARK: - Registers
 
     private mutating func assign(_ value: Value?, to register: ThunkRegister) {
         guard !register.isZeroRegister else { return }
+        if register.isStackPointer { movedStackPointer = true }
+        guard !register.isSIMD else {
+            // SIMD&FP registers hold words, set only by their own loads.
+            forget(register)
+            return
+        }
         if let value {
             valuesByRegister[register] = value
         } else {
@@ -625,6 +809,12 @@ public struct ThunkTypeEvaluator {
     }
 
     private mutating func forget(_ register: ThunkRegister) {
+        if register.isStackPointer { movedStackPointer = true }
+        if register.isSIMD {
+            for wordIndex in 0 ..< Self.wordsPerSIMDRegister {
+                valuesBySIMDWord.removeValue(forKey: SIMDWord(register: register, index: wordIndex))
+            }
+        }
         valuesByRegister.removeValue(forKey: register)
     }
 }

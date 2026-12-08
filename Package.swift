@@ -201,7 +201,11 @@ extension Package.Dependency {
             // 3.6.0 adds `MachODisassembly`, which the cross-reference
             // analysis decodes one function with (proposal
             // function-catalog-and-annotated-disassembly).
-            from: "3.6.0",
+            // 3.7.0 adds `DependencyTraversal.directAndReexported`, which the
+            // accessor-thunk reader looks bound names up through, so a root
+            // linking only SwiftUI finds what SwiftUICore exports (proposal
+            // outlined-accessor-thunks).
+            from: "3.7.0",
         ),
     )
 

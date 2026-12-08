@@ -44,7 +44,8 @@ SwiftThunkAnalysis 干一件事：**不执行 thunk，把它算出来**。
 ## 关键契约
 
 - **一个真实存在、完全限定、但是错的类型名，比一个占位符坏得多**：读不准的一支只降级它自己。见 [三条故意的拒绝](SwiftThunkAnalysis/AccessorThunkAnalyzer.md#三条故意的拒绝)。
-- **可用性检查的调用永远不跟进**，它的结果必须保持未知，后面的条件分支才会两支都跑。
+- **可用性检查的调用永远不跟进**，它的结果必须保持未知，后面的条件分支才会两支都跑。检查藏在 [outlined helper](../../Glossary.md#outlined-helper) 里时，helper 照常跟进，不跟的是它尾调用的检查函数。
+- **被跟进的函数没动过栈指针、且经 `ret` 或尾调用正常离开，才整份采纳它的寄存器与栈槽**；开过栈帧或半途结束的，按 AAPCS 只取 `x0`。见 [`AccessorThunkAnalyzer`](SwiftThunkAnalysis/AccessorThunkAnalyzer.md)。
 - **cache 镜像的偏移不是文件偏移**，四套记账混用不报错只出错。见 [偏移口径](SwiftThunkAnalysis/AccessorThunkReader.md#偏移口径一个混用就静默出错的地方)。
 - **「在不在本镜像内」用段范围判定**，不用 `offset(forAddress:)` 是否为 nil。
 - **环境每个 thunk 一个，镜像级的事实按镜像缓存**（`thunkResolution` 分组）。见 [环境与缓存](SwiftThunkAnalysis/AccessorThunkReader.md#环境每个-thunk-一个镜像级的事实按镜像缓存)。
@@ -64,4 +65,4 @@ SwiftThunkAnalysis 干一件事：**不执行 thunk，把它算出来**。
 - [OpaqueReturnTypeResolution.md](../OpaqueReturnTypeResolution.md)：opaque 返回类型的领域知识（描述符编码、字节级调试）。
 - [ObjCMemberRecovery.md](../ObjCMemberRecovery.md)、[SwiftDeclaredObjCProtocols.md](../SwiftDeclaredObjCProtocols.md)：ObjC 成员表联结与 `@objc` 协议 witness 的实现说明。
 - [SwiftObjCInterop.md](SwiftObjCInterop.md)：方法表、祖先链与成员表的另一半。
-- 演进提案（按时间顺序）：[0028](../../Evolutions/0028-offline-opaque-accessor-thunk-resolution.md) 离线解析起步 · [0029](../../Evolutions/0029-thunk-type-construction-evaluation.md) 换成符号求值 · [0030](../../Evolutions/0030-standalone-file-thunk-resolution.md) 非 cache 文件 · [0031](../../Evolutions/0031-merged-accessor-inline-evaluation.md) 合并 accessor · [0032](../../Evolutions/0032-cache-stub-islands-and-unmodelled-instructions.md) stub island 与未建模指令 · [0033](../../Evolutions/0033-by-name-opaque-reference-expansion.md) 按名字的跨镜像 opaque 展开 · [0071](../../Evolutions/0071-swift-capstone-7.md) 迁到 swift-capstone 7 · [draft-outlined-accessor-thunks](../../Evolutions/draft-outlined-accessor-thunks.md)（已批准、实现中：跟进被 outliner 拆出的无栈帧函数）。
+- 演进提案（按时间顺序）：[0028](../../Evolutions/0028-offline-opaque-accessor-thunk-resolution.md) 离线解析起步 · [0029](../../Evolutions/0029-thunk-type-construction-evaluation.md) 换成符号求值 · [0030](../../Evolutions/0030-standalone-file-thunk-resolution.md) 非 cache 文件 · [0031](../../Evolutions/0031-merged-accessor-inline-evaluation.md) 合并 accessor · [0032](../../Evolutions/0032-cache-stub-islands-and-unmodelled-instructions.md) stub island 与未建模指令 · [0033](../../Evolutions/0033-by-name-opaque-reference-expansion.md) 按名字的跨镜像 opaque 展开 · [0071](../../Evolutions/0071-swift-capstone-7.md) 迁到 swift-capstone 7 · [0119](../../Evolutions/0119-outlined-accessor-thunks.md) 按体积优化编出的 thunk（outlined helper、opaque 类型分支、SIMD 寄存器、跟随 re-export 的依赖查找）。

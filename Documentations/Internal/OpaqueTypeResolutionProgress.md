@@ -1,7 +1,7 @@
 # 不透明类型解析进度看板
 
-- **最后更新**：2026-09-14
-- **一句话现状**：编译器把 `some` 类型写进二进制的三种写法（指向描述符的指针、要执行的 accessor thunk、按名字引用别的镜像的描述符）离线都能读了；手头全部样本里 kind-9 引用剩 0 处，按名引用只剩方法签名里成员符号的原样打印；macOS 27.0 的新 cache 格式打不开是当前最大的缺口，归 MachOKit。
+- **最后更新**：2026-12-08
+- **一句话现状**：编译器把 `some` 类型写进二进制的三种写法（指向描述符的指针、要执行的 accessor thunk、按名字引用别的镜像的描述符）离线都能读了；数过的样本里 kind-9 引用剩 0 处——Apple 框架之外，现在也包括第一个 app 样本（macOS 27.2 的 ControlCenter，按体积优化编出、thunk 被 machine outliner 拆开）和只链接 SwiftUI 的二进制，这两类靠的改动还在功能分支上，等 MachOKitExtensions 3.7.0 发版后合入；按名引用只剩方法签名里成员符号的原样打印。macOS 27 的 `arm64e_x1` cache 现在 MachOKit 已能打开（magic `dyld_v1arm64ex1`），但还没在它上面复测过，下面样本表与待办表里「打不开」那两行是 2026-09 的状态。
 - **这份文档是什么**：一张活的看板，每批落地时更新「批次」「样本」「待办」三张表；原理讲解看 [AccessorThunkResolutionExplained.md](AccessorThunkResolutionExplained.md)，每批为什么这样做看各自的提案。
 
 ## 三种写法，各自的状态
@@ -9,14 +9,14 @@
 | 编译器的写法 | 什么时候出现 | 现在怎么读 | 状态 |
 |---|---|---|---|
 | 指向 opaque 描述符的指针（symbolic reference） | 绝大多数 witness 与字段 | 读描述符里的 underlying type，代入泛型实参，嵌套展开 | 0028 之前就有，稳定 |
-| kind-9 accessor 引用：一段要执行的 thunk | `if #available` 两支返回不同类型（SE-0360）、`~Copyable` 字段 | 反汇编，符号求值（寄存器里装类型表达式），跟进本镜像内没名字的被调函数，跨镜像调用经 bind 名 / rebase 地址 / 跳板认到底 | 第 1–6 批，见下表 |
-| 按名字引用别的镜像的描述符（GOT bind） | 独立文件里的 witness 用到别的框架的 `some` 结果 | 重新 mangle 出描述符符号，按搜索路径定位镜像，在那个镜像里展开 | 第 7 批 |
+| kind-9 accessor 引用：一段要执行的 thunk | `if #available` 两支返回不同类型（SE-0360）、`~Copyable` 字段 | 反汇编，符号求值（寄存器里装类型表达式），跟进本镜像内没名字的被调函数（没动过栈指针的 outlined helper 整份采纳），跨镜像调用经 bind 名 / rebase 地址 / 跳板认到底，`swift_getOpaqueTypeMetadata2` 选出的 opaque 类型也认 | 第 1–6 批、第 8 批，见下表 |
+| 按名字引用别的镜像的描述符（GOT bind） | 独立文件里的 witness 用到别的框架的 `some` 结果 | 重新 mangle 出描述符符号，按搜索路径定位镜像（直接依赖加它们 re-export 的库），在那个镜像里展开 | 第 7 批；跟随 re-export 是第 8 批 |
 
 兜底原则贯穿三条路：认不出就留占位，绝不给一个真实但错误的类型——kind-9 留 `accessor function at N`，按名引用剩余的 2026-09-18 起拼成 textual interface 的 `@_opaqueReturnTypeOf("$s…", n) __<实参>`（合法 Swift；之前是 demangler 的 `<<opaque return type of …>>`，见 [OpaqueReturnTypeResolution.md](OpaqueReturnTypeResolution.md) §1.5）。
 
 ## 样本实测
 
-口径：`swift-section dump` / `interface` 输出里 `accessor function at`（kind-9 未读）与 `opaque return type of`（按名引用剩余；2026-09-18 起这类行拼成 `@_opaqueReturnTypeOf(`，再数就数它）的行数。全部用第 7 批的 release 二进制测于 2026-09-13。
+口径：`swift-section dump` / `interface` 输出里 `accessor function at`（kind-9 未读）与 `opaque return type of`（按名引用剩余；2026-09-18 起这类行拼成 `@_opaqueReturnTypeOf(`，再数就数它）的行数。没有另注的行用第 7 批的 release 二进制测于 2026-09-13；ControlCenter、outlined 探针与 WidgetKit 三行用第 8 批功能分支的 release 二进制测于 2026-12-08（JHs-Mac-Studio-Ultra，macOS 27.2），对照的是同日 `next` 的 release 二进制。
 
 | 样本 | kind-9 未读 | 按名引用剩余 | 备注 |
 |---|---|---|---|
@@ -29,6 +29,9 @@
 | iOS 26.5 模拟器独立文件，SwiftUICore | 0 | 0 | |
 | iOS 18.5 模拟器独立文件，SwiftUI | 0 | 6 行方法签名 | |
 | 现场编译的三个 fixture（跨镜像 bind、合并 accessor、跨镜像 opaque 引用） | 0 | 0 | 每台机器都能跑 |
+| macOS 27.2 ControlCenter（app，arm64e slice），interface | 0 | 只数了 `onChange` 一类：0 | 第 8 批之前 5 行 / 7 处占位（一个 thunk 在同一行的 `Pack{…}` 里出现 3 次）、1 组分支注释，现在 6 组；`onChange` 的未展开引用 15 行 → 0 |
+| 现场编译的 outlined 探针（只链接 SwiftUI 的 dylib，`-Osize` 与 `-O` 各一份） | 0 | 未数 | 第 8 批之前两份构建的两个 `Body`（`.task` 一个、`if #available` 选 opaque 类型一个）都是占位、没有分支注释，现在都读出并各带一组注释；每台 macOS 27 机器都能跑 |
+| iOS 26.5 模拟器独立文件，WidgetKit dump / interface | 未数 | 第 8 批改动的那 14 行：0 | 第 8 批之前 dump、interface 各 7 行 `typealias Body` 带着 1–12 个未展开的 `@_opaqueReturnTypeOf`（描述符在 SwiftUICore，WidgetKit 只链接 SwiftUI），现在都换成具体类型；这是渲染 A/B 里唯一有差异的样本 |
 | **macOS 27.0 cache（`dyld_shared_cache_arm64e_x1`）** | **打不开** | — | magic `dyld_v1arm64ex1`，MachOKit 不认，见待办 |
 
 剩下的 6 行方法签名是 `ButtonStyleContent` 几个方法的参数类型提到了另一个函数的 opaque 返回类型，属于成员符号的原样打印，不经类型展开，不算未解。
@@ -44,6 +47,7 @@
 | 5 | [0031](../Evolutions/0031-merged-accessor-inline-evaluation.md) | 求值器跟进本镜像内没名字的被调函数；`blr`；bind 槽当函数引用 | SwiftUICore 两边 2 → 0 | 已合并 `next`（2026-09-14） |
 | 6 | [0032](../Evolutions/0032-cache-stub-islands-and-unmodelled-instructions.md) | 设备 cache 的跳板不管在哪都认；不认识的条件跳转放弃（`brk` 落点例外）、不认识的指令作废寄存器、PAC 保值 | iOS 设备 cache 7 / 2 → 0 | 已合并 `next`（2026-09-14） |
 | 7 | [0033](../Evolutions/0033-by-name-opaque-reference-expansion.md) | 跨镜像 bind 的描述符重新 mangle、定位镜像、在那个镜像里展开；顺带消掉 interface 把 conformer 印成 witness 的错误 | iOS 26.5 SwiftUI dump 215 → 6，interface 189 条 witness 改对 | 已合并 `next`（2026-09-14） |
+| 8 | [outlined-accessor-thunks](../Evolutions/0119-outlined-accessor-thunks.md) | 认出 outlined helper 里的版本检查；跟进没动过栈指针的被调函数时整份采纳它的效果；建模 `swift_getOpaqueTypeMetadata2` 选出的 opaque 类型分支与 SIMD 寄存器的 `q` / `d` 读写；依赖查找跟随 re-export（MachOKitExtensions 新增 `DependencyTraversal.directAndReexported`） | ControlCenter 占位 5 行 / 7 处 → 0、分支注释 1 → 6 组；iOS 26.5 WidgetKit 未展开的按名引用 14 行 → 0；其余 82 对 A/B 输出逐字节不变 | 已合并 `next`（MachOKitExtensions 3.7.0） |
 
 第 4–7 批于 2026-09-14 按顺序合进 `next`（合并提交 `90541b34` / `3936e64a` / `c385f942` / `66ef730a`），提案编号 0030–0033，分支已删。
 
@@ -58,6 +62,8 @@
 | 已修 | 依赖镜像找不到时，interface 把未展开的按名引用节点印成 conformer 自己 | `SwiftPrinting` 的 `printOpaqueType` | 提案 0034 改为委托上游 printer（印 `<<opaque return type of …>>`）；2026-09-18 起两条路都拼成 `@_opaqueReturnTypeOf("$s…", n) __<实参>`，interface 因此可编译 |
 | 中 | zippered 构建的 8 参数版本检查（`__isPlatformOrVariantPlatformVersionAtLeast`）认不出 | `AccessorThunkAnalyzer` 的四立即数形状识别 | 后果是把一支当唯一答案、丢掉分支注释，不是错类型；没有样本，纯预防 |
 | 低 | 被跟进的函数在栈上建实参缓冲区时读不出（写回式 `stp` / `ldp` 让栈模型作废） | 求值器 | 目前没有样本 |
+| 低 | 开栈帧的 outlined helper 设的寄存器与栈槽不采纳 | 求值器 | 照旧按 AAPCS 处理；第 8 批的样本里没有这种形状 |
+| 低 | opaque 类型分支的描述符地址落在 cache 里另一个镜像时不跟 | `MachOThunkEnvironment` | 留占位；目前没有样本 |
 | 低 | class 类型的 metadata 实参不命名（`MetadataNaming` 只认 struct / enum / optional） | 求值器命名层 | 目前的样本实参都是 struct |
 | 低 | 进程内路径拒绝泛型 conformer、class conformer 没接 | `InProcessAccessorFunctionResolution` | 离线路径已覆盖这些，进程内只是补充 |
 | 低 | 模拟器里的第三方 app 推断不到运行时的 cache，要靠 `--dependency-search-path` | CLI / 宿主 | 宿主（RuntimeViewer）知道设备对应的运行时，可以自己传 |
@@ -67,12 +73,13 @@
 
 ## 怎么复测
 
-- **单元与集成**：`swift test --filter '^SwiftThunkAnalysisTests\.'`（含宿主 cache 门控、模拟器门控、归档 iOS cache 门控的套件）；`swift test --filter '^SwiftInterfaceTests\.CrossImageOpaqueReferenceTests'`；最重要的是 `ConstructedThunkOracleTests`，它要求宿主 cache 上每条 kind-9 witness 的离线读法逐字等于 runtime 执行 thunk 的答案，换 macOS 就自动重验。
+- **单元与集成**：`swift test --filter '^SwiftThunkAnalysisTests\.'`（含宿主 cache 门控、模拟器门控、归档 iOS cache 门控的套件；第 8 批的 `OutlinedAccessorThunkFixtureTests` 现编 `-Osize` / `-O` 两份探针，`ControlCenterOutlinedThunkTests` 只在 ControlCenter 的 arm64e `LC_UUID` 对得上时跑）；`swift test --filter '^SwiftInterfaceTests\.OutlinedAccessorThunkInterfaceTests'`；`swift test --filter '^SwiftInterfaceTests\.CrossImageOpaqueReferenceTests'`；最重要的是 `ConstructedThunkOracleTests`，它要求宿主 cache 上每条 kind-9 witness 的离线读法逐字等于 runtime 执行 thunk 的答案，换 macOS 就自动重验。
 - **输出计数**：release 构建后对一份二进制跑 `swift-section dump`，数 `accessor function at` 与 `@_opaqueReturnTypeOf(`（2026-09-18 前是 `opaque return type of`）的行数；cache 文件用 `--dyld-shared-cache <cache> -n SwiftUI`，宿主 cache 用 `--uses-system-dyld-shared-cache -p <镜像路径>`，模拟器独立文件直接给路径（iOS 18.5 是 fat，加 `-a arm64`）。归档 cache 在 `/Volumes/DyldSharedCaches/<平台>/<版本>/`。
 - **回归口径**：改动只应让目标样本的目标行变化，其余输出逐字节一致；每批的任务报告里都有这张 diff 表。
 
 ## 相关文档
 
 - 原理讲解：[AccessorThunkResolutionExplained.md](AccessorThunkResolutionExplained.md)
-- 演进账本里的七节：[ProjectEvolutionLog.md](ProjectEvolutionLog.md)
+- 演进账本里的各节：[ProjectEvolutionLog.md](ProjectEvolutionLog.md)
 - 任务报告：[09-11 首批](TaskReports/2026-09-11-offline-accessor-thunk-resolution.md)、[09-11 收尾](TaskReports/2026-09-11-accessor-thunk-resolution-follow-up.md)、[09-12 求值器](TaskReports/2026-09-12-thunk-type-construction-evaluation.md)、[09-13 独立文件](TaskReports/2026-09-13-standalone-file-thunk-resolution.md)、[09-13 合并 accessor](TaskReports/2026-09-13-merged-accessor-inline-evaluation.md)、[09-13 stub island](TaskReports/2026-09-13-cache-stub-islands.md)、[09-13 按名引用](TaskReports/2026-09-13-by-name-opaque-reference-expansion.md)
+- 第 8 批的每一步实测：提案 [outlined-accessor-thunks](../Evolutions/0119-outlined-accessor-thunks.md) 的落地步骤

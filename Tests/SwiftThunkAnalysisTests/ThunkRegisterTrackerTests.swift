@@ -31,4 +31,17 @@ struct ThunkRegisterTrackerTests {
         tracker.apply(.storePairToMemory(first: first, second: second, base: base, displacement: 16, adjustsBase: false))
         #expect(tracker.address(of: base) == 0x4000)
     }
+
+    /// A SIMD load or store moves no general-purpose value: the base and the
+    /// other registers keep what they held.
+    @Test func aSIMDAccessLeavesTheGeneralPurposeRegistersAlone() {
+        var tracker = ThunkRegisterTracker()
+        tracker.apply(.materializePageAddress(destination: base, pageBaseAddress: 0x4000))
+        tracker.apply(.moveImmediate(destination: first, value: 7))
+        tracker.apply(.loadSIMDRegistersFromMemory(destinations: [.simd(0), .simd(1)], base: base, displacement: 0, wordsPerRegister: 2))
+        tracker.apply(.storeSIMDRegistersToMemory(sources: [.simd(0)], base: base, displacement: 32, wordsPerRegister: 1))
+        #expect(tracker.address(of: base) == 0x4000)
+        #expect(tracker.immediate(of: first) == 7)
+        #expect(tracker.value(of: .simd(0)) == nil)
+    }
 }

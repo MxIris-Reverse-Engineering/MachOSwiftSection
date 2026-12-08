@@ -39,7 +39,9 @@ AccessorThunkReader.read(thunkAtOffset:in:ownerLayout:searchPaths:)
 | 输入 | 状态 |
 |---|---|
 | dyld shared cache 里的镜像（macOS 14.7 – 26.6、iOS 设备 cache、iOS 27 模拟器 cache） | 完整解析。跨镜像调用是 rebase 地址或镜像间跳板（读槽的 stub / 算地址的 stub island），都跟得下去；跳板的形状由 MachOKitExtensions 的 `ARM64InstructionDecoding` 里的 `ARM64Trampoline` 认，与 CrossReferenceAnalysis 共用一份（此前用 Capstone 加寄存器跟踪认，行为相同） |
-| 独立文件（第三方 app、iOS 26 及更早的模拟器运行时、即时编译的 fixture） | 完整解析，前提是给得出依赖搜索路径。跨镜像调用全是 GOT bind（只有名字），靠依赖镜像的 export trie 加 accessor 索引解名 |
+| 独立文件（第三方 app、iOS 26 及更早的模拟器运行时、即时编译的 fixture） | 完整解析，前提是给得出依赖搜索路径。跨镜像调用全是 GOT bind（只有名字），靠依赖镜像的 export trie + accessor 索引解名。依赖镜像是根的直接依赖加上它们 re-export 的库（`DependencyImageResolver` 用 MachOKitExtensions 3.7.0 起的 `DependencyTraversal.directAndReexported`）：只链接 SwiftUI 的 macOS 二进制要到 SwiftUICore 里找 `ModifiedContent` 的 accessor 与 `onChange` 一类的 opaque 描述符 |
+| 按体积优化编出的 thunk（machine outliner 拆出 [outlined helper](../../Glossary.md#outlined-helper)，首例 macOS 27.2 的 ControlCenter） | 完整解析。版本检查的四个立即数在 helper 里也认（helper 不动栈指针、以 `b` 尾调用检查函数，跳过 arm64e 的返回地址校验）；跟进没动过栈指针、且经 `ret` 或尾调用正常离开的被调函数时，它离开时的寄存器、SIMD 字与栈槽整份归调用方；开过栈帧的、或半途结束（`brk`、建模不了的条件分支、跳出解码范围、步数耗尽）的，照旧按 AAPCS 只取 `x0`。开栈帧的 helper 不采纳，样本里还没有 |
+| `swift_getOpaqueTypeMetadata2` 选出的 opaque 类型分支 | 完整解析。描述符是本镜像地址，或按名 bind 到别的镜像的 `…QOMQ`；实参槽位去掉描述符泛型上下文的最后一层（opaque 结果类型自己）和挂在它上面的见证表；节点按命名声明分层，与 `SymbolicDemangler` 读同一引用得到的节点相同。描述符在 cache 里另一个镜像、或分不清层时留占位 |
 | 编译器合并的 `…MaTm` accessor | 跟进函数体求值（真正的 accessor 从 `x3` 传入，函数体只查缓存再 `blr x3`） |
 | 按名字引用的、属于**别的镜像**的 opaque 类型 | 重新 mangle 出描述符符号名、定位镜像、在那个镜像里展开 |
 | macOS 27 的纯 arm64e cache（`dyld_shared_cache_arm64e`） | 完整解析（2026-09 实测 SwiftUI 没有占位符） |

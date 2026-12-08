@@ -25,13 +25,13 @@ kind-9 *field record* 的 thunk 根本没有版本检查（fixture 的 noncopyab
 
 所有形状用同一个办法读：`ThunkTypeEvaluator` 把 thunk 符号地跑两遍，一遍假定每个判定不了的条件为假（`assumeConditionFalse`：`cbz` / `cbnz` 落空、`csel` 取 `otherwise`），一遍假定为真。有版本检查时，这两遍就是 `if #available` 的两个分支，由策略判定的那条指令说明哪一遍是哪一支；没有版本检查时，第一个带着类型离开的运行就是答案：能力标志由求值器自己判（运行时有这个能力），缓存探测的热路径返回读不出的缓存字，所以冷路径胜出。
 
-**可用性检查自身的调用永远不跟进**：`analyze` 把它的地址放进 `callTargetsLeftOpaque`，它的结果必须保持未知，后面那个条件分支才会两支都跑。
+**可用性检查自身的调用永远不跟进**：`analyze` 把它的地址放进 `callTargetsLeftOpaque`，它的结果必须保持未知，后面那个条件分支才会两支都跑。检查藏在 outlined helper 里时，helper 照常跟进（它在立即数之前可能先取了 thunk 的实参），不跟的是 helper 尾调用的检查函数；`PlatformAvailabilityCheck.checkFunctionAddress` 记的也是检查函数，不是 helper。
 
 ### `ThunkTypeEvaluator` 的规则
 
 - **符号的，不是模拟的**：寄存器与栈槽装 `ThunkTypeExpression`（实参、常量 metadata、绑定的 accessor、mangled name 实例化、特化 accessor 符号）、地址、小整数，从不装字节。认得的运行时入口调用产出一个表达式，不运行任何东西；实测的 thunk 只用到三种：名义类型的 metadata accessor、`swift_getWitnessTable`、`__swift_instantiateConcreteTypeFromMangledNameV2`。环境不认识的调用让依赖它的值变成未知，未知的结果报 `nil`，**从不猜**。
 - **控制流是跟着走的**：函数内的 `b` 是跳转，指向已知被调者的 `b` 是尾调用；条件分支的寄存器已知就直接判（能力标志 `_swift_runtimeSupportsNoncopyableTypes` 算置位，地址算非零），否则交给策略。不建模的条件分支（`b.<cond>`、`tbz` / `tbnz`）让这次运行停在那里，记 `conditionalBranchNotModelled`：当它从不跳转往下读，会把一支当成全部答案。
-- **跟进叫不出名的调用**：环境交得出被调者的指令时（编译器合并的 `…MaTm` accessor：缓存槽、实参与 accessor 本身都是参数，类型全在调用方的寄存器里），带着调用时的寄存器跑它，取它留在 `x0` 的值。先用调用方的策略跑，判定了条件却什么也没答时，反过来再跑一次；正在跟进的函数不重入；跟进深度最多 3 层（合并 accessor 一层，经本地包装再一层）。被调者返回后忘掉 `x1`–`x17`，保留调用方自己的栈模型，这是 AAPCS64 的承诺。
+- **跟进叫不出名的调用**：环境交得出被调者的指令时（编译器合并的 `…MaTm` accessor：缓存槽、实参与 accessor 本身都是参数，类型全在调用方的寄存器里），带着调用时的寄存器跑它，取它留在 `x0` 的值。先用调用方的策略跑，判定了条件却什么也没答时，反过来再跑一次；正在跟进的函数不重入；跟进深度最多 3 层（合并 accessor 一层，经本地包装再一层）。开过栈帧的被调者返回后忘掉 `x1`–`x17`，保留调用方自己的栈模型，这是 AAPCS64 的承诺；没动过栈指针、且经 `ret` 或尾调用正常离开的被调者（machine outliner 拆出的 [outlined helper](../../../Glossary.md#outlined-helper)），它离开时的寄存器、SIMD 字与栈槽整份归调用方，就像它的指令内联在调用方里；走进 `brk`、碰到建模不了的条件分支、跳出解码范围或步数耗尽的，一律按 AAPCS 只取 `x0`。换方向重跑时，没正常离开的那一次让位给正常离开的那一次（提案 [0119](../../../Evolutions/0119-outlined-accessor-thunks.md)）。
 - **栈按入口时的栈指针记槽**：`sub sp, sp, #48` 移动指针，之后的 `[sp, #k]` 经移动后的值换算，所以 thunk 用 `str` / `stp` 搭的 buffer、经 `add x1, sp, #k` 交给 accessor 的，读回来一致。写回访存（`[sp, #-32]!`）只出现在序言里保存寄存器，让栈指针变成未知而不建模。
 - **步数有两道上限**：单次运行最多 1024 步，防止策略逃不出的循环挂住；一次顶层运行连同跟进的函数合计最多 16 × 1024 步。只有单次上限时，三层各自绕着调用下一层的循环会乘起来，跑到约 512³ × 1024 步（2026-12-04 代码库体检第 12 条）。编译器发出的 thunk 只要几百步。
 
@@ -48,7 +48,7 @@ kind-9 *field record* 的 thunk 根本没有版本检查（fixture 的 noncopyab
 | 套件（`Tests/SwiftThunkAnalysisTests/`） | 钉住什么 |
 |---|---|
 | `AccessorThunkAnalyzerTests` | 合成序列上的三种形状、单次查找回退、局限 |
-| `ThunkTypeEvaluatorTests` | 栈模型、跟进、能力标志、步数上限 |
+| `ThunkTypeEvaluatorTests` | 栈模型、跟进（含 frameless callee 的采纳与半途结束）、SIMD 字、opaque 元数据调用、能力标志、步数上限 |
 | `ThunkRegisterTrackerTests` | `adrp` / `add` 地址跟踪 |
 | `ConstructedThunkOracleTests` | 构造型 thunk 与预期答案对照 |
 | `MergedAccessorFixtureTests` | 编译器合并的 `…MaTm` accessor |
@@ -59,4 +59,4 @@ kind-9 *field record* 的 thunk 根本没有版本检查（fixture 的 noncopyab
 - [SwiftThunkAnalysis.md](../SwiftThunkAnalysis.md)：所属模块的总结。
 - [AccessorThunkReader.md](AccessorThunkReader.md)：调用方与环境；[CapstoneThunkDecoder.md](CapstoneThunkDecoder.md)：指令从哪来。
 - [AccessorThunkResolutionExplained.md](../../AccessorThunkResolutionExplained.md)：三个真实 thunk 逐行翻译。
-- 提案 [0029](../../../Evolutions/0029-thunk-type-construction-evaluation.md)（换成符号求值）、[0031](../../../Evolutions/0031-merged-accessor-inline-evaluation.md)（合并 accessor）、[draft-outlined-accessor-thunks](../../../Evolutions/draft-outlined-accessor-thunks.md)（已批准、实现中：被 outliner 拆出的无栈帧函数按内联处理，会改动上面「跟进」一条的寄存器规则）。
+- 提案 [0029](../../../Evolutions/0029-thunk-type-construction-evaluation.md)（换成符号求值）、[0031](../../../Evolutions/0031-merged-accessor-inline-evaluation.md)（合并 accessor）、[0119](../../../Evolutions/0119-outlined-accessor-thunks.md)（outlined helper 里的版本检查、frameless callee 的采纳、opaque 类型分支）。

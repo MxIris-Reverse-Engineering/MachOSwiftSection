@@ -1289,3 +1289,82 @@
 - **代码锚点**：`Documentations/Evolutions/README.md` 的编号规则段。
 - **复审条件**：功能合进 `next` 时账本仍没有对应的一节。
 
+
+---
+
+## A106 — `.boundSymbol` 在条件判断里一律当作非零（2026-12-08 outlined-accessor-thunks 自审第 1 轮，**第 2 轮改判：已修**）
+
+- **裁决**：第 1 轮判不修；第 2 轮复核指出原理由写窄了，改判已修（2026-12-08）。修法：环境新增 `opaqueTypeDescriptorName(boundInSlotAt:)`，`loaded(fromSlotAt:)` 只在 bind 名 demangle 出来是 opaque 类型描述符时给 `.boundSymbol`，其余 bind 照旧读成未知、交给策略；回归测试 `aBindTheEnvironmentCannotClassifyIsLeftToThePolicy`（修复前红 9 处）。下面保留第 1 轮的原始记录。
+- **发现**：`ThunkTypeEvaluator.loaded(fromSlotAt:)` 对按名 bind、又不是可分类函数的 GOT 槽返回 `.boundSymbol`，`isZero` / `isEqual` 对它答「非零」。weak import 的数据符号运行时可能是 0，原本由策略两边都走的 `cbz` / `cmp` 会被当成已经决定，另一支不再被探索。
+- **复现 / 是否误报**：规则属实（读代码）；没有找到对 bind 槽本身判空的 kind-9 thunk，审查者标为推测。
+- **与基线对比**：本分支新引入（`.boundSymbol` 是新值）；改动前这种槽读成未知。
+- **第 1 轮为什么不修（已被推翻）**：`.boundSymbol` 只作为 `swift_getOpaqueTypeMetadata2` 的描述符实参被用到；按名 bind 的 opaque 描述符只在版本检查守住的那一支里读，编译器不在它前面判空——版本检查已经保证符号存在。已有的 `.functionReference`（按名 bind 的函数）也按非零处理，这是同一个约定。
+- **既往修复**：无。
+- **代码锚点**：`Sources/Analysis/SwiftThunkAnalysis/Analysis/ThunkTypeEvaluator.swift` 的 `loaded(fromSlotAt:)`、`isZero(_:)`。
+- **推翻的理由**：第 2 轮复核核对代码发现，`loaded(fromSlotAt:)` 对一切环境分类不了的 bind 都返回 `.boundSymbol`——定位不到镜像的函数 bind、不在名单里的新能力标志、普通 weak 数据符号都算——这些槽上的 `cbz` 原来交给策略，第 1 轮的版本一律当已决定，等于猜了值。
+- **复审条件**：无（已修）。
+
+---
+
+## A107 — 经 outlined helper 认版本检查时不校验平台与版本号的取值（2026-12-08 outlined-accessor-thunks 自审第 1 轮，**不修**）
+
+- **裁决**：不修（2026-12-08）。
+- **发现**：`AccessorThunkAnalyzer` 解码 thunk 里每个没有名字的 `bl` 目标，helper 以「四个依次写 `w0`–`w3` 的立即数加一条 `b X`」结尾就认作版本检查，不检查 platform、major 是否合理。识别面比只看 thunk 自身的指令大，误判会印出错误的版本条件注释。
+- **复现 / 是否误报**：没有找到误判样本，审查者标为推测。
+- **与基线对比**：本分支新引入。
+- **为什么不修**：与原有的内联规则暴露面相同——原规则同样只看四个立即数的写入顺序，理由写在 `availabilityCallSite(in:environment:)` 的文档注释里。此外认出的调用之后，第一个由策略决定的条件还必须是对它结果的 `cbz` / `cbnz` / `csel`，否则整段按 `selectionNotRecognized` 放弃。加平台取值范围就要在不依赖 MachOKit 的分析层里另抄一份平台表，收益没有证据支撑。
+- **既往修复**：无。
+- **代码锚点**：`Sources/Analysis/SwiftThunkAnalysis/Analysis/AccessorThunkAnalyzer.swift` 的 `availabilityCallSite(in:environment:)` 一带。
+- **复审条件**：出现一个被误认成版本检查的 helper 样本。
+
+---
+
+## A108 — 分析器与求值器对「动过栈指针」的判法不一致（2026-12-08 outlined-accessor-thunks 自审第 2 轮，**不修**）
+
+- **裁决**：不修（2026-12-08）。
+- **发现**：`AccessorThunkAnalyzer` 判断 helper 是否动过栈指针时，只把基址是 `sp` 的 write-back 算进去；`ThunkTypeEvaluator` 遇到任何 write-back 都清空栈模型，从而置位「动过栈指针」。helper 里有一条对非 `sp` 基址的 write-back（`ldp x0, x1, [x8], #16`）时，分析器认作 outlined 版本检查，求值器却按 AAPCS 丢掉 helper 取出的实参。
+- **复现 / 是否误报**：规则差异属实（读代码）；没有这种形状的样本，审查者标为推测。
+- **与基线对比**：本分支新引入。
+- **为什么不修**：两边不一致时结果只会退回占位或少读一支，不会印出错误的类型；求值器那一侧的保守是既有设计（write-back 一律清空栈模型）。为一个没见过的形状改其中任一侧都不划算。
+- **既往修复**：无。
+- **代码锚点**：`Sources/Analysis/SwiftThunkAnalysis/Analysis/AccessorThunkAnalyzer.swift` 的 helper 识别；`ThunkTypeEvaluator.swift` 的 `forgetStack()`。
+- **复审条件**：出现一个 helper 里有非 `sp` 基址 write-back、因此读不出的样本。
+
+---
+
+## A109 — 检查函数紧挨 helper 时，helper 的 `b` 被当成函数内跳转（2026-12-08 outlined-accessor-thunks 自审第 2 轮，**不修**）
+
+- **裁决**：不修（2026-12-08）。
+- **发现**：剥了符号的 `__isPlatformVersionAtLeast` 若落在 outlined helper 之后 1024 字节以内，`CapstoneThunkDecoder.decodeFunction` 会把 helper 的 `b X` 当成函数内跳转、接着往下解码，于是 helper 的最后一条指令不是那条 `b`，版本检查认不出；求值器还会经跳转直接跑进检查函数的代码，绕开 `callTargetsLeftOpaque`。
+- **复现 / 是否误报**：推测。ControlCenter 里 helper 在 `0x10000d750`、检查函数在 `0x1006ac34c`，相距很远；保留本地符号的现编探针里 `isKnownFunction` 会截断，也碰不到。
+- **与基线对比**：本分支新引入（经 helper 认版本检查是新规则）。
+- **为什么不修**：最坏结果是退回按无版本检查读出（只给满足的一支、没有分支注释），或在被调方没有正常离开时按 AAPCS 退回未知，不会给出错误的类型。要修就得让解码器在不知道函数边界的情况下猜尾调用，代价与收益不相称。
+- **既往修复**：无。
+- **代码锚点**：`Sources/Analysis/SwiftThunkAnalysis/Instructions/CapstoneThunkDecoder.swift` 的 `decodeFunction`；`AccessorThunkAnalyzer.swift` 的 helper 识别。
+- **复审条件**：出现一个 helper 与检查函数相邻、版本检查因此认不出的样本。
+
+---
+
+## A110 — 环境与节点构造器判断描述符符号时取子节点的写法不一致（2026-12-08 outlined-accessor-thunks 自审第 3 轮，**不修**）
+
+- **裁决**：不修（2026-12-08）。
+- **发现**：`MachOThunkEnvironment.isOpaqueTypeDescriptorSymbol(named:)` 取 `.global` 节点的最后一个直接子节点判断是不是 `opaqueTypeDescriptor`，`ThunkTypeNodeBuilder` 从同一个 bind 名取 `opaqueReturnTypeOf` 时用的是第一个子节点。`.global` 下不止一个子节点的 bind 名，会被环境认作描述符、却被构造器拒绝。
+- **复现 / 是否误报**：推测；没见过 `.global` 下有多个子节点的 `…QOMQ` 符号。
+- **与基线对比**：本分支新引入。
+- **为什么不修**：两边不一致时构造器答 `nil`，读取器报 `selectionNotRecognized`，输出退回占位，不会给出错误类型。审查已在第 3 轮结束，为一个没见过的形状改代码会留下没复审的修改。
+- **既往修复**：无。
+- **代码锚点**：`Sources/Analysis/SwiftThunkAnalysis/Resolution/MachOThunkEnvironment.swift` 的 `isOpaqueTypeDescriptorSymbol(named:)`；`ThunkTypeNodeBuilder.swift` 的 `.boundSymbol` 分支。
+- **复审条件**：出现 `.global` 下有多个子节点的描述符 bind 名；或下次改这两处时顺手统一成同一个判断。
+
+---
+
+## A111 — `follow` 换方向时把 `x0` 恰为地址的另一支当作「读出了类型」（2026-12-08 outlined-accessor-thunks 自审第 3 轮，**不修**）
+
+- **裁决**：不修（2026-12-08）。
+- **发现**：`ThunkTypeEvaluator.follow` 在策略那一次没读出类型、但判定过条件时改跑相反方向，条件里的「读出了类型」用的是 `typeExpression(of:)`，它把 `.address` 也当作常量 metadata。本分支起被跟进的 frameless helper 的整份状态都随这次选择采纳，于是一个两支都正常离开、另一支的 `x0` 恰好留着 `adrp` 算出的地址（比如 cache 变量的指针）的 helper，会让调用方采纳那一支设的寄存器与栈槽。
+- **复现 / 是否误报**：推测；没有这种 helper 的样本，也没有能区分两支实参的实测。
+- **与基线对比**：换方向规则本身是提案 merged-accessor-inline-evaluation 定的（取 `x0` 的依据），本分支扩大了它决定的范围（整份状态）。
+- **为什么不修**：outlined helper 只是搬运寄存器与栈槽、尾调用检查函数，样本里没有判定条件后两支都返回的 helper；真正判定条件的被跟进函数是合并 accessor 的缓存探测：命中缓存的快速路径可能不开栈帧，但那一支读不出类型，换方向后取的是建类型、开栈帧的那一支，按 AAPCS 只取 `x0`，不会被整份采纳。没有样本时改换方向规则有回归已有读法的风险。
+- **既往修复**：无。
+- **代码锚点**：`Sources/Analysis/SwiftThunkAnalysis/Analysis/ThunkTypeEvaluator.swift` 的 `follow(functionAt:calledFrom:policy:)`。
+- **复审条件**：出现一个判定条件、两支都正常离开且不动栈指针的被跟进函数样本。

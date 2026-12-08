@@ -39,6 +39,19 @@ public indirect enum ThunkTypeExpression: Sendable, Hashable {
     /// kept rather than a tree so the expression stays `Hashable`; the node
     /// builder demangles it.
     case namedByAccessorSymbol(symbolName: String)
+
+    /// The opaque type `swift_getOpaqueTypeMetadata2` returns: the
+    /// `ordinal`-th `some` result of the declaration the descriptor belongs
+    /// to, for these type arguments (witness tables already dropped, in the
+    /// descriptor's key-argument order).
+    case opaqueType(descriptor: OpaqueTypeDescriptorReference, ordinal: Int, typeArguments: [ThunkTypeExpression])
+
+    /// Where an opaque type descriptor is: an address in the image, or a GOT
+    /// slot that binds to another image's `…QOMQ` symbol by name.
+    public enum OpaqueTypeDescriptorReference: Sendable, Hashable {
+        case address(UInt64)
+        case boundSymbol(name: String)
+    }
 }
 
 /// What one slot of a metadata accessor's key-argument list carries.
@@ -77,6 +90,11 @@ public enum ThunkCallee: Sendable, Hashable {
     /// `T` — an *unbound* accessor's arguments come from its descriptor, not
     /// its name.
     case concreteTypeAccessor(symbolName: String)
+    /// `swift_getOpaqueTypeMetadata2(request, arguments, descriptor, index)`
+    /// (and `swift_getOpaqueTypeMetadata`, same arguments) — yields the
+    /// opaque type the descriptor and index name, for the arguments in the
+    /// buffer `x1` points at.
+    case opaqueTypeMetadata
     /// Anything else. A branch whose result depends on it is not read.
     case unknown
 }
@@ -100,16 +118,30 @@ public protocol ThunkEvaluationEnvironment {
     /// slot is not a bind or the name cannot be classified. A slot that
     /// already holds an address (a rebase) is read through ``pointer(at:)``.
     func callee(boundInSlotAt slotAddress: UInt64) -> ThunkCallee
+    /// The name the pointer-sized slot at `slotAddress` *binds* to, when that
+    /// name is an opaque type descriptor's (`…QOMQ`): another image's
+    /// descriptor a standalone file hands `swift_getOpaqueTypeMetadata2`,
+    /// which the file holds no address for. `nil` for any other slot — a
+    /// bind the environment cannot classify holds a value nobody knows.
+    func opaqueTypeDescriptorName(boundInSlotAt slotAddress: UInt64) -> String?
     /// The instructions of the function starting at `address`, when it is
     /// code the environment can decode — how the evaluator follows a call
     /// into a function it cannot name. `nil` when the address is not code
     /// the environment can read.
     func instructions(ofFunctionAt address: UInt64) -> [ThunkInstruction]?
+    /// The slots of the arguments buffer `swift_getOpaqueTypeMetadata2` is
+    /// handed for an opaque type descriptor: the key arguments of the
+    /// declaration the opaque type belongs to — its descriptor's, less the
+    /// opaque result types themselves and the requirements rooted at them.
+    /// `nil` when the descriptor cannot be read.
+    func argumentSlots(ofOpaqueTypeDescriptor descriptor: ThunkTypeExpression.OpaqueTypeDescriptorReference) -> [ThunkArgumentSlot]?
 }
 
 extension ThunkEvaluationEnvironment {
     public func callee(boundInSlotAt slotAddress: UInt64) -> ThunkCallee { .unknown }
+    public func opaqueTypeDescriptorName(boundInSlotAt slotAddress: UInt64) -> String? { nil }
     public func instructions(ofFunctionAt address: UInt64) -> [ThunkInstruction]? { nil }
+    public func argumentSlots(ofOpaqueTypeDescriptor descriptor: ThunkTypeExpression.OpaqueTypeDescriptorReference) -> [ThunkArgumentSlot]? { nil }
 }
 
 /// Knows nothing: every call is unknown, every word unreadable. What the

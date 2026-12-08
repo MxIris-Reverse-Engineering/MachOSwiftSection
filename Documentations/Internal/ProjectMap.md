@@ -131,7 +131,7 @@ SwiftDeclaration                        shared declaration model: Model/ (public
 ## 在做的事
 
 - **没发版**：0.28.0（2026-12-01）之后 `next` 上有 74 个非合并提交，包括 [提案 0116](../Evolutions/0116-witness-implementation-references.md)（dump 沿 witness 找到实现、列出它引用的函数与类型）、[提案 0117](../Evolutions/0117-fixture-walk-snapshots.md)（ABI 测试改成遍历 fixture 记快照、fixture 测试时现编）、[提案 0118](../Evolutions/0118-function-catalog-and-annotated-disassembly.md)（函数清单与带注解的反汇编，即 `functions` / `disassemble` 子命令），以及 `objc evolution --interface` 把 struct ivar 的变化标到各字段上（随 MachOObjCSection 0.10.103）。
-- **在实现**：[读出被 machine outliner 拆开的 accessor thunk](../Evolutions/draft-outlined-accessor-thunks.md)——`next` 上状态是 Accepted；实现在 `origin/feature/outlined-accessor-thunks`（领先 `next` 49 个提交，分支上提案已改为 In Progress），等配套的 MachOKitExtensions `feature/reexported-dependency-traversal`（读依赖时跟随 re-export）发版后才能合。
+- **刚合入、没发版**：[提案 0119](../Evolutions/0119-outlined-accessor-thunks.md)（读出被 machine outliner 拆开的 accessor thunk）已合进 `next`，配套的 MachOKitExtensions 3.7.0 已发布，`next` 的下限是 `from: "3.7.0"`。
 - **等批准**：[静态布局引擎读取 accessor thunk 背后的字段类型](../Evolutions/draft-static-layout-through-accessor-thunks.md)（2026-09-16 起草，没开始实现）。
 - **跨仓库进行中**：嵌套坐标字段的精确访问大小，由 swift-decompiler 维护唯一的提案（链接见 [提案索引](../Evolutions/README.md)）。
 - **开着的 PR**：没有。没合进 `next` 的远端分支只有上面那个功能分支，以及只多了发版合并提交的 `origin/main`。
