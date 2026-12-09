@@ -578,11 +578,11 @@ mangled-name 副本的判据（四种写法共用）：第一条是 `loadFromMem
    - 行为：`probeBuildsForMacOS15WithOptimization`；`strippedCopyCarriesNoLocalRuntimeHelperSymbol`；`unstrippedProbeReadsTheSixConcreteFieldsToday`（守住现状）；其余每个字段一条，包在 `withKnownIssue` 里；`concreteFieldsMatchTheRuntime`（`InProcessAccessorFunctionResolution` 对照，只对已读出的字段）；脚本 `survey.py --corpus third-party|cache|system --cli <路径>` 输出每个二进制的占位数与合计，`--compare <旧结果>` 输出差异
    - 验收：`queued-build swift test --filter RuntimeBuiltThunkFixtureTests --skip IntegrationTests` → 退出码 0，已知问题数 = 未读出的字段数；用 `next` 的 release CLI 跑三个语料 → 第三方 992 左右（1079 减 lazy bind 的 87）、cache 48、系统 0，二进制个数 247 / 270 与普查一致，结果文件存作基线
    - 证据：（Ultra，macOS 27.2）`swift test --filter RuntimeBuiltThunkFixtureTests --skip IntegrationTests` 退出码 0：`Test run with 13 tests in 1 suite passed … with 20 known issues`——20 = 剥符号版 6 个具体字段 + 其余 7 个字段 × 两版，正是未读出的字段数；`test_survey.py` 在 Python 3.14 与 3.9 下都通过。`survey.py --list` 列出第三方 133 + 系统 114 = 247、cache 270，与上次普查的清单逐行相同。用 `next` 的 release CLI（MachOKitExtensions 3.7.1）跑三个语料，退出码 0：第三方 1051 处（44 个二进制）、系统 0、cache 231 处（44 个镜像，3 个镜像在 cache 里找不到、与上次相同）。数字与预期（992、48）不同，原因已查明，见决策日志 2026-12-09「重定基线」；基线存于 Ultra `/Volumes/DerivedData/Agents.noindex/claude/Survey/runtime-built-baseline/`，以后各步以它为准。
-2. **重入（REENTRY）** —— 改动地图第 2、5、19 行
+2. **重入（REENTRY）** —— 改动地图第 2、5、19 行 —— **已完成**
    - 依赖：步骤 1
-   - 行为：`sameHelperReenteredWithOtherArgumentsIsFollowed`；`reentryWithIdenticalArgumentsIsRefusedAsRecursion`；`followDepthStopsAtFour`；`pasteboardViewerLazyCacheChainReads`（门控）
-   - 验收：单元测试通过；release CLI `interface` → Pasteboard Viewer 4 → ≤ 3、Luma 57 → ≤ 56、CleanShot X 36 → ≤ 35、Context 119 → ≤ 117、Ducky 29 → ≤ 28
-   - 证据：
+   - 行为：`sameHelperReenteredWithOtherArgumentsIsFollowed`；`reentryWithIdenticalArgumentsIsRefusedAsRecursion`；`followDepthStopsAtFour`（门控样本测试 `pasteboardViewerLazyCacheChainReads` 挪到第 6 步，见决策日志）
+   - 验收：单元测试通过；release CLI `interface` 对 Pasteboard Viewer、Luma、CleanShot X、Context、Ducky 与基线 `survey.py --compare` 没有退化。这几个 REENTRY thunk 的最里层还要 BINDMETA 与 FUNC，它们的下降（Pasteboard Viewer 4 → ≤ 3、Luma 57 → ≤ 56、CleanShot X 36 → ≤ 35、Context 119 → ≤ 117、Ducky 29 → ≤ 28）在第 6 步与 C1 验收
+   - 证据：（Ultra）只提交测试时 `swift test --filter ThunkTypeEvaluatorTests --skip IntegrationTests` 退出码 1（`sameHelperReenteredWithOtherArgumentsIsFollowed`、`followDepthStopsAtFour` 失败）；加上实现后 `--filter SwiftThunkAnalysisTests` 退出码 0：`Test run with 153 tests in 28 suites passed … with 20 known issues`（已知问题数与第 1 步相同）。release CLI 渲染 Pasteboard Viewer、Luma、CleanShot X、Context，`survey.py --compare` 对基线：`placeholders 216 -> 216`，四份输出逐字节相同。反汇编确认链条现在走到最里层：Pasteboard Viewer 1420724 的 thunk → 0x1000229d4 → 0x10015ad98 → 0x1000229d4 → 0x1001456b0，最里层是 `ldr x8, [GOT $sytN]; add x1, x8, #8; mov w0, #0x64000000; bl swift_getFunctionTypeMetadata0`（Luma 0x9ae3a8 同形，flags `0x44000000`），要第 4–6 步才读得出
 3. **剥了符号的 mangled-name 副本（MANGLED）** —— 第 1、2、6、7、8、19 行
    - 依赖：步骤 1
    - 行为：`strippedV2CopyIsRecognized`；`strippedCopiesOfAllFourSpellingsAreRecognized`；`copyPassingAGenericEnvironmentIsNotRecognized`；`copyCallingAnythingElseIsNotRecognized`；`recognitionDoesNotRecurseIntoItself`；fixture `strippedProbeReadsWhatTheUnstrippedProbeReads`（6 个具体字段）；`runtimeViewerMangledCopyReads`、`rexMangledCopyReads`（门控）
@@ -600,7 +600,7 @@ mangled-name 副本的判据（四种写法共用）：第一条是 `loadFromMem
    - 证据：
 6. **函数类型：定长与通用入口** —— 第 1、2、7、8、10、11 行
    - 依赖：步骤 3、4、5
-   - 行为：`fixedArityEntryReadsParametersFromRegisters`；`generalEntryReadsParametersFromTheStackBuffer`；`parameterFlagsAreReadFromTheConstantArray`；`unreadableParameterFlagsAnswerNil`；fixture `asyncHandlerField`（泛型）；`pasteFunctionTypeReads`（门控，Paste:11025612）
+   - 行为：`fixedArityEntryReadsParametersFromRegisters`；`generalEntryReadsParametersFromTheStackBuffer`；`parameterFlagsAreReadFromTheConstantArray`；`unreadableParameterFlagsAnswerNil`；fixture `asyncHandlerField`（泛型）；`pasteboardViewerLazyCacheChainReads`（门控，从第 2 步挪来：重入链最里层的 `() -> ()`）；`pasteFunctionTypeReads`（门控，Paste:11025612）
    - 验收：fixture 对应用例去掉已知问题后通过、对照测试一致；release CLI → Paste、Context、Luma 各自下降，`survey.py --compare` 显示的变化全是占位变成具体类型（global actor 与 Extended 那部分在第 7 步，精确目标在 C1）
    - 证据：
 7. **函数类型：global actor、Extended、回部署与垫片** —— 第 1、2、6、7、8、11 行
@@ -677,3 +677,5 @@ C3. **总检查点** —— 依赖：C2、步骤 12、13
 | 2026-12-09 | 第 6、7 步的 fixture 用例改为泛型字段 | 提案原写的 `closuresField`、`asyncClosureField`、`mainActorClosureField`（剥符号版）是具体类型，走的是剥了符号的 mangled-name 副本，第 3 步就会读出，不考验函数类型的建模。第 6 步留 `asyncHandlerField`；第 7 步给 fixture 新增一个泛型字段 `Mutex<(@MainActor (Element) -> Void)?>`，让 thunk 真正调 global actor 入口 |
 | 2026-12-09 | 第 1 步的细节 | ObjC 字段定为 `ObjectHolder<Element: Hashable>.objectsByElement: Mutex<[Element: NSObject]>`，只缺 OBJC 一种形状；运行时对照不经 `InProcessAccessorFunctionResolution.witnessNode`（它不收 class 遵循者），改为同样的两步：`getTypeByMangledNameInContext` 加 `RuntimeTypeNameDemangling.node(forMetatype:)`；另加 `expectedTypeIsTheTypeTheCompilerMangled`，用 `…vpfi` 符号核对每个期望类型的字面量；`survey.py --compare` 把未展开的 `@_opaqueReturnTypeOf` 也算作未读 |
 | 2026-12-09 | 新基线重新归类 | 按上一轮的规则把新基线逐个 thunk 重新归类：cache 没有新形状，多出的 183 处里 177 处属 C1（31 个新 thunk，42 个镜像；描述符对多了 `popover` 的 `item:` 写法与 `allowsWindowActivationEvents` 一对，都有导出名），6 处属 C2（PasswordManagerUI，形状同 `_RealityKit_SwiftUI`）；第三方只有 LinearMouse 变了——修好 lazy bind 后读出的类型带分支注释，注释里重复嵌着两个 TUPLE thunk，所以 TUPLE 首阻从 1 处变 91 处，第 9 步之后反而比原估计少 4。据此改了第 2、4、C1、8、9、10、11、C2、12、13、C3 的验收数字，第 12 步同时数 thunk。步骤顺序不变；第 12 步只依赖第 3 步，可以提前，但顺序不影响结果，按原序做 |
+| 2026-12-09 | 第 2 步的细节 | 跟进栈的元素改为私有的 `FollowedFunction`（入口地址加进入时 `x0`–`x7`），入口相同且 `x0`–`x7` 全等才算递归；旧测试 `doesNotFollowARecursiveOrTooDeepCall` 的四层链在深度 4 下本来就该读出，拆成 `reentryWithIdenticalArgumentsIsRefusedAsRecursion` 与 `followDepthStopsAtFour` |
+| 2026-12-09 | 中间步骤的二进制数字只作估计 | 各步点名二进制的目标是按静态归类的「首阻」算的，而静态归类看不过它自己没建模的那一层：REENTRY 那几个 thunk 走到最里层才遇到 `$sytN + 8` 与 `swift_getFunctionTypeMetadata0`。所以中间步骤的验收改为：这一步的测试通过、点名二进制与基线对比没有退化；点名数字没达到时，用反汇编确认剩下的卡点属于后面哪一步，写进证据。硬目标留给检查点 C1、C2、C3。第 2 步的数字与门控测试 `pasteboardViewerLazyCacheChainReads` 因此挪到第 6 步 |
