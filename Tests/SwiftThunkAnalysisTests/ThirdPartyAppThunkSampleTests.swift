@@ -277,7 +277,7 @@ struct ThirdPartyAppThunkSampleTests {
 
     /// Both arms of the thunk at `offset`, printed, after checking the
     /// version check is `macOS major.0` and nothing was left unread.
-    private func bothArms(ofThunkAt offset: Int, in sample: ThirdPartyAppSample, checkingMacOS major: Int) async throws -> [String] {
+    private func bothArms(ofThunkAt offset: Int, in sample: ThirdPartyAppSample, checkingMacOS major: UInt32) async throws -> [String] {
         let machOFile = try #require(sample.gatedSlice())
         let resolved = try AccessorThunkReader.read(thunkAtOffset: offset, in: machOFile, ownerLayout: Self.oneParameterOwner)
         #expect(resolved.limitations.isEmpty, "\(resolved.limitations)")
