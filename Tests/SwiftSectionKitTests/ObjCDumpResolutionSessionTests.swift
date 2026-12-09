@@ -6,7 +6,7 @@ import Semantic
 @testable import SwiftSectionKit
 
 /// `objc dump` renders every declaration through one `ObjCResolutionSession`
-/// (evolution proposal `index-memory-slimming`): the index keeps light
+/// (RuntimeViewer's proposal `draft-index-memory-slimming`): the index keeps light
 /// records, each declaration is parsed as it is rendered, and the session
 /// shares the superclasses and protocols the declarations have in common.
 /// The session may change how often they are parsed, never what is printed.
