@@ -72,10 +72,12 @@ struct ThirdPartyAppSample: Sendable {
 struct ThirdPartyAppThunkSampleTests {
     /// The one type the thunk at `offset` reads as, printed with the default
     /// options (no sugar: `Swift.Array<…>`, `Swift.Optional<…>`); fails when
-    /// the thunk reads as anything but one unconditional type.
-    private func unconditionalType(ofThunkAt offset: Int, in sample: ThirdPartyAppSample) async throws -> String {
+    /// the thunk reads as anything but one unconditional type. `ownerLayout`
+    /// names the generic parameters of the type the thunk's field belongs
+    /// to, for a thunk that reads its arguments.
+    private func unconditionalType(ofThunkAt offset: Int, in sample: ThirdPartyAppSample, ownerLayout: AccessorThunkOwnerLayout = .unknown) async throws -> String {
         let machOFile = try #require(sample.gatedSlice())
-        let resolved = try AccessorThunkReader.read(thunkAtOffset: offset, in: machOFile)
+        let resolved = try AccessorThunkReader.read(thunkAtOffset: offset, in: machOFile, ownerLayout: ownerLayout)
         #expect(resolved.limitations.isEmpty, "\(resolved.limitations)")
         #expect(resolved.availabilityCheck == nil)
         let underlyingType = try #require(resolved.underlyingTypes.first, "no type read; limitations: \(resolved.limitations)")
@@ -156,6 +158,10 @@ struct ThirdPartyAppThunkSampleTests {
         #expect(text == "PROVISIONAL")
     }
 
+    /// `IntrospectionSelector<Target>`: one generic parameter, which the
+    /// thunk reads from its buffer as the first word.
+    private static let oneParameterOwner = AccessorThunkOwnerLayout(genericParameterKeyFlagsByDepth: [[true]])
+
     /// Arc's `IntrospectionSelector.receiverSelector` (and
     /// `ancestorSelector`, which shares the thunk): flags `0x54000001` —
     /// one parameter, escaping, a global actor, `@Sendable` — with
@@ -166,7 +172,7 @@ struct ThirdPartyAppThunkSampleTests {
     /// block fills from `dlsym`.
     @Test(.enabled(if: ThirdPartyAppSample.arc.isAvailable, "needs Arc 1.166.0 (arm64 LC_UUID 35C867FC-F1A9-3B29-BB45-5A8376E262F7)"))
     func arcGlobalActorShimReads() async throws {
-        let text = try await unconditionalType(ofThunkAt: 11670572, in: .arc)
+        let text = try await unconditionalType(ofThunkAt: 11670572, in: .arc, ownerLayout: Self.oneParameterOwner)
         #expect(text == "PROVISIONAL")
     }
 
@@ -175,7 +181,7 @@ struct ThirdPartyAppThunkSampleTests {
     /// of the shim.
     @Test(.enabled(if: ThirdPartyAppSample.pasteboardViewer.isAvailable, "needs Pasteboard Viewer 2.12.0 (arm64 LC_UUID 163344D3-7696-354E-B262-BC31F0E9F155)"))
     func pasteboardViewerGlobalActorShimReads() async throws {
-        let text = try await unconditionalType(ofThunkAt: 1723260, in: .pasteboardViewer)
+        let text = try await unconditionalType(ofThunkAt: 1723260, in: .pasteboardViewer, ownerLayout: Self.oneParameterOwner)
         #expect(text == "PROVISIONAL")
     }
 }
