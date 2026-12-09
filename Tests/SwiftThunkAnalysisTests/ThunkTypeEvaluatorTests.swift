@@ -836,16 +836,21 @@ struct ThunkTypeEvaluatorTests {
         ]))
         #expect(result == .argument(index: 0))
 
-        // The high word is not what `fmov` reads: a `v0` whose low word is
-        // unknown leaves `x0` unknown, never holding what it held before.
+        // The high word is not what `fmov` reads: a `v2` whose high word
+        // holds a type and whose low word is unknown — a `q` load of a
+        // stack pair whose first slot was never written — leaves `x21`
+        // unknown, neither the high word's type nor what `x21` held before.
         var evaluator = ThunkTypeEvaluator(environment: environment, instructions: sequence([
             .addImmediate(destination: .stackPointer, source: .stackPointer, addend: -0x30),
-            .loadSIMDRegistersFromMemory(destinations: [simd(1)], base: register(0), displacement: 0, wordsPerRegister: 2),
+            .loadFromMemory(destination: register(9), base: register(0), displacement: 8),
+            .storeToMemory(source: register(9), base: .stackPointer, displacement: 8),
+            .loadSIMDRegistersFromMemory(destinations: [simd(2)], base: .stackPointer, displacement: 0, wordsPerRegister: 2),
             .moveImmediate(destination: register(21), value: 7),
             .moveLowSIMDWord(destination: register(21), source: simd(2)),
             .returnFromFunction,
         ]))
         _ = evaluator.run(policy: .assumeConditionFalse)
+        #expect(evaluator.value(of: register(9)) == .type(.argument(index: 1)), "the high word's type is known")
         #expect(evaluator.value(of: register(21)) == nil)
     }
 
