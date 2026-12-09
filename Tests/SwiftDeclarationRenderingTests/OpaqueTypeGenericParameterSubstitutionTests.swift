@@ -178,4 +178,54 @@ final class OpaqueTypeGenericParameterSubstitutionTests: MachOSwiftSectionFixtur
         #expect(rewriter.rewrite(genericParameterNode(depth: 0, index: 1)).print(using: .default) == "Swift.String")
         #expect(rewriter.rewrite(genericParameterNode(depth: 1, index: 0)).print(using: .default) == "Swift.Bool")
     }
+
+    // MARK: - Declaration boundaries
+
+    /// The substitution replaces the type arguments around a declaration and
+    /// never the declaration itself. The opaque type an expansion brings in
+    /// names its declaration by mangling — `popoverCore(…)`, whose own
+    /// `Content` is `qd__` — and the outer opaque type binds a depth-1
+    /// argument too. Substituted, `qd__` became the client's content view:
+    /// the remangled descriptor name exists in no image, so the expansion
+    /// stopped there and the interfaces of Luma, VMPal and Keyboard Cowboy
+    /// printed `@_opaqueReturnTypeOf("$s7SwiftUI4ViewPAAE11popoverCore…Luma022CustomInstrumentRename…", 0)`.
+    /// The same holds for a local type's enclosing method and a constrained
+    /// extension's signature.
+    @MainActor
+    @Test(arguments: GenericSubstitutionBoundaryShape.allCases)
+    func leavesTheDeclarationAroundTheArgumentsAsItIs(shape: GenericSubstitutionBoundaryShape) throws {
+        let tree = try shape.tree()
+        let declaration = try #require(tree.descendant(at: shape.declarationPath))
+        var typeList: OrderedDictionary<Int, [Node]> = [:]
+        for (depth, arguments) in GenericSubstitutionBoundaryShape.argumentsByDepth.enumerated() {
+            typeList[depth] = arguments
+        }
+
+        let rewritten = Node.OpaqueTypeGenericParameterRewriter(machO: machOImage, typeList: typeList).rewrite(tree)
+
+        let rewrittenDeclaration = try #require(rewritten.descendant(at: shape.declarationPath))
+        #expect(rewrittenDeclaration == declaration, "the declaration was rewritten into \(rewrittenDeclaration.print(using: .default))")
+        #expect(rewritten.descendant(at: shape.substitutedArgumentPath)?.print(using: .default) == GenericSubstitutionBoundaryShape.substitutedArgumentText)
+    }
+
+    /// The nested opaque type's declaration still remangles to the
+    /// descriptor symbol SwiftUI exports, which is what the by-name
+    /// expansion looks up.
+    @MainActor
+    @Test func theNestedOpaqueTypesDeclarationStillRemanglesToTheExportedDescriptor() throws {
+        let tree = try GenericSubstitutionBoundaryShape.nestedOpaqueTypeDeclaration.tree()
+        var typeList: OrderedDictionary<Int, [Node]> = [:]
+        for (depth, arguments) in GenericSubstitutionBoundaryShape.argumentsByDepth.enumerated() {
+            typeList[depth] = arguments
+        }
+
+        let rewritten = Node.OpaqueTypeGenericParameterRewriter(machO: machOImage, typeList: typeList).rewrite(tree)
+
+        let declarationReference = try #require(rewritten.descendant(at: GenericSubstitutionBoundaryShape.nestedOpaqueTypeDeclaration.declarationPath))
+        let descriptorSymbolNode = Node.create(kind: .global, children: [Node.create(kind: .opaqueTypeDescriptor, children: [declarationReference])])
+        let remangledName = try mangleAsString(descriptorSymbolNode)
+        // The remangler writes the symbol as the export trie spells it, with
+        // the linker's leading underscore.
+        #expect(remangledName == "_" + GenericSubstitutionBoundaryShape.popoverCoreDescriptorSymbolName)
+    }
 }

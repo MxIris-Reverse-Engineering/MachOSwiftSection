@@ -3840,6 +3840,17 @@
 - **验证**（JHs-Mac-Studio-Ultra，macOS 27.2，Xcode 27.2；候选经 `swift package edit` 指向 MachOKitExtensions 功能分支）：每一步先只提交测试、跑红再实现，见提案落地步骤。ControlCenter `interface -a arm64e`：占位 5 行 / 7 处 → 0，分支注释 1 → 6 组。渲染 A/B 84 对里 82 对逐字节相同，不同的 2 对是 iOS 26.5 模拟器 WidgetKit 的 dump 与 interface，各 7 行 `typealias Body` 从未展开的按名引用变成具体类型；cache 与 `MachOImage` 两条腿全部相同。全量 `swift test --skip IntegrationTests` 2,718 条全过，原始退出码 0。
 - **对应版本**：MachOKitExtensions 3.7.0（本库下限 `from: "3.7.0"`）；本库尚未发版。发版说明要写：按体积优化编出的 app 里，availability-conditional 的 opaque `Body` 不再印成 `accessor function at N`，并带上 SE-0360 分支注释；只链接 SwiftUI 的独立二进制里，按名字引用的 SwiftUI opaque 类型会展开成具体类型。
 
+## 168. 普查 517 个二进制：opaque 展开的代换越过声明边界、ObjC 读取耗尽文件描述符
+
+- **时间段**：2026-12-09，本库 `fix/opaque-substitution-scope`，MachOObjCSection `fix/shared-file-mapping`（已发 0.10.104）。在 JHs-Mac-Studio 上写，编译、测试与普查都在 JHs-Mac-Studio-Ultra（macOS 27.2）上。
+- **动机**：提案 [0119](../Evolutions/0119-outlined-accessor-thunks.md) 落地后，用 `next` 的 release CLI 对宿主上链接 SwiftUI 的 247 个独立 app 与扩展、dyld cache 里 270 个框架跑 `interface`，看还有没有同类问题。系统 app 的占位全部清零；另外查出两个与 thunk 无关的缺陷，以及第三方 app 里一批同类的 thunk 缺口（另写提案）。
+- **关键决策**：
+  - 泛型参数代换只作用在类型实参上，不进它所在类型提到的声明：`opaqueReturnTypeOf` 下的声明、函数 / 构造器 / subscript / 属性 / 闭包声明里除 context 以外的部分、extension context 的泛型签名。边界判断写成一处（`Node+GenericSubstitutionScope.swift`，SwiftInspection），五个做代换的地方共用：opaque 展开、特化打印的 `GenericArgumentBinding`、静态布局的 `GenericArgumentEnvironment`、property wrapper 实参代换、进程内字段布局。越界时 SwiftUI 的 `popover` / `popoverCore` 一类展开到下一层，把嵌套引用所指函数签名里的 `qd__` 换成了具体类型，重新 mangle 出一个不存在的描述符名，按名查不到而停在未展开，打印出的 `@_opaqueReturnTypeOf("$s…")` 也是错的。
+  - MachOObjCSection 读 ObjC 元数据改走 MachOKit 打开文件时的那份映射（`fileBytes`），删掉自己的第二份映射与三处 `try!`：一个 macOS 27 的 dyld cache 有 80 多个文件，每个文件多占一个描述符，默认上限 256 下读 AVKit、PaperKit 等 10 个框架的 interface 必然以 SIGTRAP 退出。本库下限抬到 `"0.10.104" ..< "0.11.0"`。
+- **验证**：普查里独立二进制的未展开引用以 Luma（46 → 0）、VMPal（43 → 0）为准核对；opaque 修复的渲染 A/B 84 对逐字节相同；ObjC 修复下 10 个框架在默认上限下全部退出码 0、与放宽上限时的输出逐字节相同，AppKit、Foundation、SwiftUI、WebKit 与两个独立 app 的 `objc dump` 改动前后逐字节相同。回归测试：`NestedOpaqueDeclarationInterfaceTests`、四个模块各一份的 `…DeclarationScopeTests` / `WrappedPropertySubstitutionScopeTests`，MachOObjCSection 的 `SharedFileMappingTests`。
+- **留下的**：第三方 app 里约 1079 处 kind-9 占位（函数类型、元组、关联类型、旧版按名实例化、按名 bind 的 metadata 符号、栈保护、没认出的版本检查形状）另写提案；几处「树里是否还有泛型参数」的判断也会数进声明签名（`GenericInstantiation.containsGenericParameter` 等），未验证。
+- **对应版本**：MachOObjCSection 0.10.104；本库尚未发版。
+
 ## 维护约定
 
 1. **每个非平凡批次结束时必须在本文追加/更新一节**（新工作弧新增一节；延续既有弧则在该节
