@@ -252,6 +252,10 @@ package final class MachOThunkEnvironment: ThunkEvaluationEnvironment, MachOThun
 
     private static let cacheImageLocators = SharedCache<CacheImageLocator>(evictionGroup: .thunkResolution)
 
+    /// The locator of the cache this image was read from, for naming what an
+    /// address in another of its images is; `nil` outside a cache.
+    package var cacheImageLocator: CacheImageLocator? { cacheImages }
+
     // MARK: - ThunkEvaluationEnvironment
 
     package func callee(at address: UInt64) -> ThunkCallee {

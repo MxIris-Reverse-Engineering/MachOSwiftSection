@@ -66,7 +66,7 @@ package struct ThunkTypeNodeBuilder: ThunkTypeNodeBuildingLogging {
             ])
             return Node.create(kind: .type, children: [parameterNode])
         case .constantMetadata(let address):
-            return MetadataNaming.typeNode(forMetadataAt: address, addressSpace: environment.addressSpace, in: machO).map(enveloped)
+            return MetadataNaming.typeNode(forMetadataAt: address, addressSpace: environment.addressSpace, in: machO, cacheImages: environment.cacheImageLocator).map(enveloped)
         case .bound(let accessorAddress, let typeArguments):
             return boundTypeNode(accessorAddress: accessorAddress, typeArguments: typeArguments)
         case .instantiatedFromMangledName(let argumentAddresses):
@@ -754,7 +754,26 @@ package struct ThunkTypeNodeBuilder: ThunkTypeNodeBuildingLogging {
 /// Names a metadata record: its exported `…VN` symbol first, then the
 /// record's own descriptor.
 package enum MetadataNaming {
-    package static func typeNode(forMetadataAt address: UInt64, addressSpace: ImageAddressSpace, in machO: MachOFile) -> Node? {
+    /// The type of the metadata record at `address`, named in the image it
+    /// lies in.
+    ///
+    /// A cache image's thunk can return metadata another image of the cache
+    /// holds — its GOT slot holds the address dyld bound — so with
+    /// `cacheImages` an address outside this image is named in the image
+    /// that holds it, by that image's own symbols and reader: the metadata
+    /// symbol is in that image's table, never in this one's, and a class's
+    /// record carries no descriptor this naming reads. An address no image
+    /// holds names nothing. Without `cacheImages` the address is read
+    /// through `machO`, which for a cache image still reaches another
+    /// image's bytes (its offsets count from the shared region's start) but
+    /// finds none of its symbols.
+    package static func typeNode(forMetadataAt address: UInt64, addressSpace: ImageAddressSpace, in machO: MachOFile, cacheImages: CacheImageLocator? = nil) -> Node? {
+        if let cacheImages, !addressSpace.containsAddress(address) {
+            guard let owningImage = cacheImages.image(containing: address) else { return nil }
+            let owningAddressSpace = ImageAddressSpace(of: owningImage)
+            guard owningAddressSpace.containsAddress(address) else { return nil }
+            return typeNode(forMetadataAt: address, addressSpace: owningAddressSpace, in: owningImage)
+        }
         guard let offset = addressSpace.offset(forAddress: address) else { return nil }
         // The metadata symbol first: `…VN` is an *exported* symbol, so it
         // survives the stripping that removes the thunk's own
@@ -811,10 +830,15 @@ package enum MetadataNaming {
                 return nil
             }
             let descriptorFieldOffset = offset + StructMetadata.descriptorOffset
-            guard let descriptorOffset = machO.resolveRebase(fileOffset: descriptorFieldOffset) else { return nil }
+            // A target carrying the top bit — a Swift string object's
+            // pointer has it — is answered as an offset of 2^63 or more,
+            // which no descriptor lies at and `Int(_:)` traps on.
+            guard let descriptorTarget = machO.resolveRebase(fileOffset: descriptorFieldOffset),
+                  let descriptorOffset = Int(exactly: descriptorTarget)
+            else { return nil }
             // Annotated because `ContextDescriptorWrapper` vends both a
             // `Self`- and a `Self?`-returning `resolve(at:in:)`.
-            let descriptor: ContextDescriptorWrapper = try ContextDescriptorWrapper.resolve(at: Int(descriptorOffset), in: machO.context)
+            let descriptor: ContextDescriptorWrapper = try ContextDescriptorWrapper.resolve(at: descriptorOffset, in: machO.context)
             return try SymbolicDemangler.demangleContext(for: descriptor, in: machO.context)
         } catch {
             return nil

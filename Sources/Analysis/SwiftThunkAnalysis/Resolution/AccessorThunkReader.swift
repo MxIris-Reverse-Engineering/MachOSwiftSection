@@ -163,7 +163,7 @@ public enum AccessorThunkReader: AccessorThunkReadingLogging {
     ) -> Node? {
         switch reference {
         case .metadata(let address):
-            return MetadataNaming.typeNode(forMetadataAt: address, addressSpace: addressSpace, in: machO)
+            return MetadataNaming.typeNode(forMetadataAt: address, addressSpace: addressSpace, in: machO, cacheImages: nodeBuilder.environment.cacheImageLocator)
         case .metadataAccessor(let address):
             // An accessor carries no symbol in a stripped image, so the way
             // back to a name is the descriptor that points *at* it.
