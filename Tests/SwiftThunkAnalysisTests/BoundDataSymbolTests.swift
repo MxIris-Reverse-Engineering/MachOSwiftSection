@@ -123,12 +123,13 @@ struct BoundDataSymbolTests {
     }
 
     /// The name a back-deployment shim hands `dlsym` is read as a C string
-    /// at its address in the image — here the first string of the probe's
-    /// `__cstring` section, compared with the file's own bytes. An address
-    /// outside the image reads nothing.
+    /// at its address in the image — here the first field name of the
+    /// probe's `__swift5_reflstr` section (it has no `__cstring`), compared
+    /// with the file's own bytes. An address outside the image reads
+    /// nothing.
     @Test func cStringIsReadAtItsAddress() throws {
         let machOFile = try RuntimeBuiltProbe.machOFile(.unstripped)
-        let section = try #require(machOFile.sections64.first { $0.segmentName == "__TEXT" && $0.sectionName == "__cstring" }, "the probe has no __cstring section")
+        let section = try #require(machOFile.sections64.first { $0.segmentName == "__TEXT" && $0.sectionName == "__swift5_reflstr" }, "the probe has no __swift5_reflstr section")
         let fileBytes = try Data(contentsOf: try RuntimeBuiltProbe.libraryURL(.unstripped))
         let sectionStart = machOFile.headerStartOffset + Int(section.offset)
         let terminator = try #require(fileBytes[sectionStart...].firstIndex(of: 0))

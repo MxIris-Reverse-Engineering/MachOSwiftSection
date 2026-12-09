@@ -167,6 +167,15 @@ package final class MachOThunkEnvironment: ThunkEvaluationEnvironment, MachOThun
         "_swift_getFunctionTypeMetadata2": .functionTypeMetadata(.parametersInRegisters(count: 2)),
         "_swift_getFunctionTypeMetadata3": .functionTypeMetadata(.parametersInRegisters(count: 3)),
         "_swift_getFunctionTypeMetadata": .functionTypeMetadata(.parameterBuffer),
+        "_swift_getFunctionTypeMetadataGlobalActor": .functionTypeMetadata(.globalActor),
+        // The entry point a back-deployed concurrency runtime exports, and
+        // the compatibility library's shim that picks between the two — a
+        // local symbol while the app is unstripped; stripped, the shim is
+        // recognized by its shape (`RuntimeHelperShapes`). Both take the
+        // global actor entry point's arguments.
+        "_swift_getFunctionTypeMetadataGlobalActorStandalone": .functionTypeMetadata(.globalActor),
+        "_swift_getFunctionTypeMetadataGlobalActorBackDeploy": .functionTypeMetadata(.globalActor),
+        "_swift_getExtendedFunctionTypeMetadata": .functionTypeMetadata(.extended),
     ]
 
     /// The image's own symbols among ``namedRuntimeSymbols``, by address —
@@ -391,6 +400,31 @@ package final class MachOThunkEnvironment: ThunkEvaluationEnvironment, MachOThun
         return words
     }
 
+    /// The NUL-terminated string at `address`, when it lies in this image.
+    package func cString(at address: UInt64) -> String? {
+        guard addressSpace.containsAddress(address), let offset = addressSpace.offset(forAddress: address) else { return nil }
+        return try? machO.readString(offset: offset)
+    }
+
+    /// The name the slot of the stub at `address` binds to, through the
+    /// islands on the way to it — the image's own `__stubs` in a standalone
+    /// file. A stub whose slot rebases onto an address, and any address no
+    /// trampoline is at, answer `nil`.
+    package func importedFunctionName(calledAt address: UInt64) -> String? {
+        var current = address
+        for _ in 0 ..< StubChainResolver.maximumHops {
+            switch stubs.hop(at: current) {
+            case .slotLoad(_, let slotAddress)?:
+                return slots.boundSymbolName(ofSlotAt: slotAddress)
+            case .island(_, let target)?:
+                current = target
+            case .registerSettingStub?, nil:
+                return nil
+            }
+        }
+        return nil
+    }
+
     package func pointer(at address: UInt64) -> UInt64? {
         slots.rebaseTarget(ofSlotAt: address)
     }
@@ -539,6 +573,7 @@ package final class MachOThunkEnvironment: ThunkEvaluationEnvironment, MachOThun
                 return .concreteTypeAccessor(symbolName: symbolName)
             }
             // The same helper copy after a strip removed its local symbol,
+            // or the global actor shim a compatibility library links in,
             // recognized by its shape.
             if let recognized = recognizedRuntimeHelperCopy(at: address) {
                 return recognized
@@ -641,30 +676,39 @@ package final class MachOThunkEnvironment: ThunkEvaluationEnvironment, MachOThun
     ]
 
     /// The callee the function at `address` is when it is a runtime helper
-    /// copy the strip left nameless (``RuntimeHelperShapes``).
+    /// the strip left nameless (``RuntimeHelperShapes``): a copy of the
+    /// mangled-name helper, or the global actor function type shim.
     ///
-    /// Only a function whose first few instructions load from `[x0]` is
-    /// decoded whole and asked about: those few words rule out almost every
-    /// other function, and decoding a function whole asks what each of its
+    /// Only a function whose first few instructions could begin one is
+    /// decoded whole and asked about — a load from `[x0]` after at most a
+    /// frame set up, or the shim's token test or saved arguments
+    /// (``RuntimeHelperShapes/mayBeGlobalActorFunctionTypeShim(_:)``):
+    /// those few words rule out almost every other
+    /// function, and decoding a function whole asks what each of its
     /// forward branches reaches, which would recognize the functions there
     /// in turn.
     private func recognizedRuntimeHelperCopy(at address: UInt64) -> ThunkCallee? {
         guard addressSpace.isInTextSegment(address),
               let offset = addressSpace.offset(forAddress: address),
-              let leadingBytes: [UInt8] = try? machO.readElements(offset: offset, numberOfElements: Self.leadingWindowSize),
+              let leadingBytes: [UInt8] = try? machO.readElements(offset: offset, numberOfElements: Self.leadingInstructionCount * 4),
               let leadingInstructions = try? CapstoneThunkDecoder.decode(
                   machineCode: Data(leadingBytes),
                   startAddress: address,
-                  maximumInstructionCount: RuntimeHelperShapes.maximumFrameSetupCount + 1
+                  maximumInstructionCount: Self.leadingInstructionCount
               ),
               RuntimeHelperShapes.loadsTheCacheWordFirst(leadingInstructions)
+                || RuntimeHelperShapes.mayBeGlobalActorFunctionTypeShim(leadingInstructions)
         else { return nil }
         return runtimeHelperRecognition.callee(ofFunctionAt: address, in: self)
     }
 
-    /// The bytes ``recognizedRuntimeHelperCopy(at:)`` reads before deciding
-    /// to decode a function whole: the frame set up it allows and the load.
-    private static let leadingWindowSize = (RuntimeHelperShapes.maximumFrameSetupCount + 1) * 4
+    /// How many instructions ``recognizedRuntimeHelperCopy(at:)`` decodes
+    /// before deciding to decode a function whole: the most either
+    /// prefilter looks at.
+    private static let leadingInstructionCount = max(
+        RuntimeHelperShapes.maximumFrameSetupCount + 1,
+        RuntimeHelperShapes.globalActorShimLeadingInstructionCount
+    )
 
     /// A bind to another image: the image exporting `bindName` among the
     /// root's located dependencies, and that image's accessor index for the

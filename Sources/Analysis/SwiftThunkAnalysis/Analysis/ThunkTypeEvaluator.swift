@@ -13,11 +13,14 @@ import Foundation
 /// `swift_getOpaqueTypeMetadata2`, names an opaque type by its descriptor —
 /// an address in the image or the name a GOT slot binds to — an ordinal and
 /// the arguments in a buffer (ControlCenter, macOS 27.2). Third-party apps
-/// build function types at run time: `swift_getFunctionTypeMetadata0`…`3`
-/// and `swift_getFunctionTypeMetadata` name one from a flags word, the
-/// parameters and the result (``ThunkFunctionTypeDecoding``). Every call the
-/// environment does not recognize makes the value that depends on it
-/// unknown, and an unknown result is reported as `nil`, never as a guess.
+/// build function types at run time: `swift_getFunctionTypeMetadata0`…`3`,
+/// `swift_getFunctionTypeMetadata`, `swift_getFunctionTypeMetadataGlobalActor`
+/// and `swift_getExtendedFunctionTypeMetadata` name one from a flags word,
+/// the parameters and the result — and the last two from a global actor,
+/// extended flags and a thrown error type (``ThunkFunctionTypeDecoding``).
+/// Every call the environment does not recognize makes the value that
+/// depends on it unknown, and an unknown result is reported as `nil`, never
+/// as a guess.
 ///
 /// Control flow is followed, not flattened: a `b` inside the function jumps,
 /// a `b` to a known callee is a tail call, and a conditional branch is
@@ -855,9 +858,14 @@ public struct ThunkTypeEvaluator {
     /// What a function type metadata entry point returns for the registers
     /// as they are: the flags word as the immediate in `w0`; the parameters
     /// in `x1`… for a register entry point, with the result after them, or
-    /// in the stack buffer `x1` points at for the general one, with the
-    /// parameter flags in the constant array `x2` points at — read only
-    /// when the flags announce them — and the result in `x3`. `nil` when
+    /// in a stack buffer for the others, with the parameter flags in the
+    /// constant array beside it — read only when the flags announce them.
+    /// The general entry point takes the buffer in `x1`, the array in `x2`
+    /// and the result in `x3`; the global actor and extended ones take a
+    /// differentiability kind in `x1`, which must be zero, the buffer in
+    /// `x2`, the array in `x3`, the result in `x4` and the global actor in
+    /// `x5`, and the extended one the extended flags word in `w6` and the
+    /// thrown error type in `x7` — a null `x5` or `x7` is none. `nil` when
     /// any word is unknown, any type unnameable, or the words are not ones
     /// ``ThunkFunctionTypeDecoding`` understands in full.
     private func functionType(enteredThrough entryPoint: ThunkCallee.FunctionTypeMetadataEntryPoint) -> ThunkTypeExpression.FunctionType? {
@@ -867,6 +875,9 @@ public struct ThunkTypeEvaluator {
         let parameterValues: [Value?]
         let parameterFlagsWords: [UInt32]?
         let resultValue: Value?
+        var globalActor: ThunkTypeExpression?
+        var extendedFlagsWord: UInt32?
+        var thrownError: ThunkTypeExpression?
         switch entryPoint {
         case .parametersInRegisters(let count):
             guard (0 ... 3).contains(count) else { return nil }
@@ -876,23 +887,29 @@ public struct ThunkTypeEvaluator {
             parameterFlagsWords = nil
             resultValue = valuesByRegister[ThunkRegister(number: 1 + count)]
         case .parameterBuffer:
-            let announced = ThunkFunctionTypeDecoding.announcedParameters(flags: flagsWord)
-            guard let bufferValues = parameterBufferValues(count: announced.count, at: ThunkRegister(number: 1)) else { return nil }
-            parameterValues = bufferValues
-            if announced.hasParameterFlags {
-                // Announced flags that cannot be read are no reason to
-                // assume the defaults: the type stays unread.
-                guard case .address(let arrayAddress) = valuesByRegister[ThunkRegister(number: 2)],
-                      let words = environment.uint32Values(at: arrayAddress, count: announced.count),
-                      words.count == announced.count
-                else { return nil }
-                parameterFlagsWords = words
-            } else {
-                parameterFlagsWords = nil
-            }
+            guard let buffered = bufferedParameters(flags: flagsWord, bufferRegister: ThunkRegister(number: 1), flagsArrayRegister: ThunkRegister(number: 2)) else { return nil }
+            parameterValues = buffered.values
+            parameterFlagsWords = buffered.flagsWords
             resultValue = valuesByRegister[ThunkRegister(number: 3)]
         case .globalActor, .extended:
-            return nil
+            // A differentiable function type is built by an entry point
+            // this does not model; any other kind here is not understood.
+            guard case .immediate(0) = valuesByRegister[ThunkRegister(number: 1)],
+                  let buffered = bufferedParameters(flags: flagsWord, bufferRegister: ThunkRegister(number: 2), flagsArrayRegister: ThunkRegister(number: 3)),
+                  let globalActorArgument = Self.nullableType(of: valuesByRegister[ThunkRegister(number: 5)])
+            else { return nil }
+            parameterValues = buffered.values
+            parameterFlagsWords = buffered.flagsWords
+            resultValue = valuesByRegister[ThunkRegister(number: 4)]
+            globalActor = globalActorArgument.type
+            if entryPoint == .extended {
+                guard case .immediate(let extendedFlagsValue) = valuesByRegister[ThunkRegister(number: 6)],
+                      let thrownErrorArgument = Self.nullableType(of: valuesByRegister[ThunkRegister(number: 7)])
+                else { return nil }
+                // `w6`, like the flags word.
+                extendedFlagsWord = UInt32(truncatingIfNeeded: extendedFlagsValue)
+                thrownError = thrownErrorArgument.type
+            }
         }
         var parameters: [ThunkTypeExpression] = []
         for value in parameterValues {
@@ -902,10 +919,52 @@ public struct ThunkTypeEvaluator {
         guard let result = Self.typeExpression(of: resultValue) else { return nil }
         return ThunkFunctionTypeDecoding.functionType(
             flags: flagsWord,
+            extendedFlags: extendedFlagsWord,
             parameterFlags: parameterFlagsWords,
             parameters: parameters,
-            result: result
+            result: result,
+            globalActor: globalActor,
+            thrownError: thrownError
         )
+    }
+
+    /// The parameters of an entry point that takes them in a stack buffer:
+    /// as many words as the flags count from the buffer `bufferRegister`
+    /// points at, and — when the flags announce them — as many parameter
+    /// flags words from the constant array `flagsArrayRegister` points at.
+    /// `nil` when the buffer cannot be read, or announced flags cannot:
+    /// those are no reason to assume the defaults.
+    private func bufferedParameters(flags flagsWord: UInt32, bufferRegister: ThunkRegister, flagsArrayRegister: ThunkRegister) -> (values: [Value?], flagsWords: [UInt32]?)? {
+        let announced = ThunkFunctionTypeDecoding.announcedParameters(flags: flagsWord)
+        guard let values = parameterBufferValues(count: announced.count, at: bufferRegister) else { return nil }
+        guard announced.hasParameterFlags else { return (values, nil) }
+        guard case .address(let arrayAddress) = valuesByRegister[flagsArrayRegister],
+              let words = environment.uint32Values(at: arrayAddress, count: announced.count),
+              words.count == announced.count
+        else { return nil }
+        return (values, words)
+    }
+
+    /// A type a runtime entry point takes as a pointer that may be null —
+    /// the global actor, the thrown error type.
+    private enum NullableType {
+        case null
+        case type(ThunkTypeExpression)
+
+        var type: ThunkTypeExpression? {
+            switch self {
+            case .null: nil
+            case .type(let type): type
+            }
+        }
+    }
+
+    /// What `value` passes for a nullable type: null for the immediate
+    /// zero, a type when it names one, and `nil` — not understood — for
+    /// anything else.
+    private static func nullableType(of value: Value?) -> NullableType? {
+        if case .immediate(0) = value { return .null }
+        return typeExpression(of: value).map { .type($0) }
     }
 
     /// The `count` words of the stack buffer `register` points at; `[]`
