@@ -614,8 +614,13 @@ mangled-name 副本的判据（四种写法共用）：跳过至多 6 条建栈�
    - 行为：`strippedCopyAliasingTheCacheArgumentIsRecognized`（`mov x8, x0` 之后从 `[x0]` 或 `[x8]` 读缓存字，按 Context 的真实指令转写）；`aliasOverwrittenBeforeTheLoadIsNotRecognized`；`contextAliasingCopyReads`（门控，Context 0x10049faec 所在的 thunk）
    - 验收：单元测试通过；release CLI 渲染 Context，对基线 `survey.py --compare` 没有退化，Context 51 → ≤ 31
    - 证据：（Ultra）只提交测试时 `--filter 'RuntimeHelperShapesTests|ThirdPartyAppThunkSampleTests'` 退出码 1（7 处失败：别名两例、签名一例、Context 门控）；实现后 `--filter 'SwiftThunkAnalysisTests|ConstructedThunkOracleTests'` 退出码 0：`207 tests in 33 suites passed … with 12 known issues`；`contextAliasingCopyReads`（Context 9639648，`DefaultNetworkImageLoader.data` 读成 `(Foundation.URL) async throws -> (Foundation.Data, __C.NSURLResponse)`，与 NetworkImage 源码一致）实际运行并通过。release CLI 渲染四个二进制，`survey.py --compare` 对基线退出码 0：`placeholders 421 -> 82`；Context 51 → 27、RuntimeViewer 10 → 4、Paste 50 与 Rex 1 不变，没有 regressed、没有 retyped。产物在 Ultra `…/Survey/step7a-aliasing-copy/`
-C1. **检查点：函数类型读全** —— 依赖：步骤 2–7、7a
+C1. **检查点：函数类型读全** —— 依赖：步骤 2–7、7a —— **已完成（合计差 2 处，见证据与决策日志）**
    - 验收：release CLI 跑第三方语料 → 合计 ≤ 379；Paste ≤ 50、Context ≤ 27、Luma ≤ 2、HapiGo ≤ 14、Peekaboo ≤ 2、Arc ≤ 42；`survey.py --compare` 列出的变化里没有「原来读出、现在占位」或「原来读出、现在换了类型」的（有就逐条核对）；`ConstructedThunkOracleTests` 通过
+   - 证据：（Ultra）第一次（`f7770631`）：`--filter 'SwiftThunkAnalysisTests|ConstructedThunkOracleTests|ControlCenterOutlinedThunkTests|OutlinedAccessorThunkFixtureTests'` 退出码 0（207 个测试、12 个已知问题）；`survey.py --corpus third-party` 对基线：1051 → 386，点名六个全部达标，但比预估多 7 处（Ducky 预估 1 实测 8、Telegram 与 UTM 各多 1、Rex 少 2），且有 17 行 retyped（Eudb_en_free、LightPeek_en、Eudic、SimSlim、vphone-launchpad）。按修复步骤处理：17 行逐个对着机器码判读，新读法全对——Eudic 的 `0x1003a6a88`（macOS 13.0：满足支 `ModifiedContent<A, _SafeAreaRegionsIgnoringLayout>`，经 `$s7SwiftUI30_SafeAreaRegionsIgnoringLayoutVN` 的 GOT 槽）与 `0x1003a66ec`（macOS 11.0：满足支经剥符号副本得 `ModifiedContent<Button<…>, _EnvironmentKeyWritingModifier<ControlSize>>`），SimSlim 的 `0x10004a030`（macOS 14.5：满足支 `LimitedAvailabilityToolbarContent`，不满足支 `TupleToolbarContent<()>`，与 SDK 里 `ToolbarContentBuilder.buildLimitedAvailability` 的实现逐字一致）；旧读法是满足支读不出、只剩不满足支被印成不带条件的 typealias（见第 7b 步）。Ducky 多出的 5 处是剥符号 V1 副本的慢路径放在 `ret` 之后、往回 `b` 到共用收尾，解码器没在那里结束函数、读进了下一个函数，修在解码器的函数边界（`aBackwardBranchEndsTheFunction`、`versionOneCopyDecodedFromItsMachineCodeIsRecognized`、门控 `duckyVersionOneCopyReads`；只提交测试时退出码 1）。修后（`0d4f55a9`）同一组测试退出码 0（211 个测试、12 个已知问题），第三方 1051 → 381；Paste 50、Context 27、Luma 2、HapiGo 14、Peekaboo 2、Arc 42。剩下比预估多的 2 处都在第 2–7a 步之外：Ducky 2 处是本镜像常量 metadata 的描述符指针要经 `LC_DYLD_INFO` 的 rebase opcode 才解得出（MachOKitExtensions 不解）；Telegram 1 处是 accessor 在 app 内嵌的 `SharedCore.framework`，默认搜索路径推不出（加 `--dependency-search-path` 实测读成 `(@Sendable (_: WalletAuthorizationRequest) async throws -> PasscodeSession)?`）；UTM 1 处同样卡在 rebase opcode，另被误认了一次版本检查（第 11 步）；Ducky 另 1 处是 ASSOC（第 8 步）。Keyboard Cowboy 偶尔出现 2 行 retyped，是与本提案无关的不确定输出（见后续项）。产物在 Ultra `…/Survey/c1-function/` 与 `…/Survey/c1-function-fix/`
+7b. **版本检查有一支读不出时整个 thunk 留占位（修复）** —— 改动地图第 19 行（`AccessorThunkReader`）
+   - 依赖：C1
+   - 行为：`availabilityCheckWithAnUnreadableSatisfiedArmAnswersNothing`；`availabilityCheckWithAnUnreadableFallbackArmAnswersNothing`；`availabilityCheckWithBothArmsReadAnswersBoth`（守护）；`thunkWithoutAvailabilityCheckIsUnaffected`（守护）
+   - 验收：单元测试通过；release CLI 跑第三方语料，对 C1 修复后的结果 `survey.py --compare`：新出现的占位（regressed）每一行都对应一个有版本检查、且有一支读不出的 thunk，逐条列出；其余没有变化
    - 证据：
 8. **关联类型（ASSOC）** —— 第 1、2、7–11、17、20 行
    - 依赖：C1
@@ -634,7 +639,7 @@ C1. **检查点：函数类型读全** —— 依赖：步骤 2–7、7a
     - 证据：
 11. **拆开的版本检查与转跳 thunk（VERSION）** —— 第 2、15、18、19 行
     - 依赖：C1
-    - 行为：`checkSplitThreeAndOneIsRecognized`；`checkSplitOneAndThreeIsRecognized`；`splitImmediatesOutOfOrderAreNotRecognized`；`thunkThatOnlyBranchesToAnotherThunkReadsThatThunk`；`branchChainLongerThanTwoIsNotFollowed`；`rexSplitCheckReads`（Rex:31028）、`linearMouseBranchOnlyThunkReads`（门控）
+    - 行为：`callThatIsNotAVersionCheckIsNotRecognizedAsOne`（`availabilityCallSite` 要求 platform 是已知的 Mach-O 平台值、被调函数不是已认出的运行时入口；UTM 592884 曾把 `mov w0, #0x74000000; mov x1, #0; mov x2, #0; mov x3, #0; bl` 认成版本检查，能印出 `platform 1946157056 0.0 or later` 这种假条件）；`checkSplitThreeAndOneIsRecognized`；`checkSplitOneAndThreeIsRecognized`；`splitImmediatesOutOfOrderAreNotRecognized`；`thunkThatOnlyBranchesToAnotherThunkReadsThatThunk`；`branchChainLongerThanTwoIsNotFollowed`；`rexSplitCheckReads`（Rex:31028）、`linearMouseBranchOnlyThunkReads`（门控）
     - 验收：release CLI → Rex 2 → ≤ 1，Rex 那个 thunk 带一组分支注释；`linearMouseBranchOnlyThunkReads` 在基线上已经通过（lazy bind 修好后那个转跳 thunk 自己读出了），留作守护测试
     - 证据：
 
@@ -667,6 +672,14 @@ C3. **总检查点** —— 依赖：C2、步骤 12、13
 
 **收尾时必须判断两件事**（判断结果写进决策日志）：要不要配套专题文章（预期只更新已有的导读与进度文档）；有没有新术语（预期视情况登记 runtime helper copy）。
 
+## 后续项
+
+实现中发现、不在本提案范围的问题：
+
+- **MachOKitExtensions 不解 `LC_DYLD_INFO` 的 rebase opcode**（`SlotResolver` 的注释写明了）。部署目标低于 macOS 12 的第三方 app 常见（Ducky、UTM、Telegram、Eudic）：本镜像常量 metadata 的描述符指针、once block 的 invoke 指针都读不出。与 lazy bind 同类，要在 MachOKitExtensions 修并发版。
+- **app 内嵌框架不在默认搜索路径里**：`/Applications` 下的 app 经 `@rpath` 链接 `Contents/Frameworks` 里的框架，阅读器默认推不出（Telegram 的 `SharedCore.framework`）。可以让默认搜索路径加上 app 包自己的 `Frameworks` 目录。
+- **Keyboard Cowboy 的输出不确定**：它有两个同名的私有 `@objc protocol SBApp`（运行时名 `_TtP…94D5…5SBApp_` 与 `_TtP…C09F…5SBApp_`），interface 让两者共用一张成员表，两份都印同一组成员，印哪组随进程的哈希种子变；是真实但错误的输出，与 thunk 无关。
+
 ## 决策日志
 
 | 日期 | 变更 | 说明 |
@@ -692,3 +705,7 @@ C3. **总检查点** —— 依赖：C2、步骤 12、13
 | 2026-12-09 | 求值器建模前序写回的成对存储 | 提案没写：`stp x29, x30, [sp, #-16]!` 这种前序写回原来会清空整个栈模型，开了栈帧的回部署 helper 因此读不到调用方放在栈上的参数数组（Paste 2421684）。改为按位移挪栈指针、保留栈上内容；后序写回照旧放弃。它让建模更准，不改方向，保留；整体自审时请审查者核对它与 0119「被跟进函数一次也没改过栈指针才内联」的判断不冲突 |
 | 2026-12-09 | 加修复步骤 7a | 第 7 步渲染 Context 时发现剥了符号的 V1 / Abstract 副本开头是 `mov x8, x0`、再从 `[x8]` 读缓存字，第 3 步的判据只放行建栈帧指令，不收它（Context 20 处）。这仍是 MANGLED 一类，在 C1 之前补一步修复：识别时把入口 `x0` 的别名一并当作缓存参数，别名在读之前被改写就不认 |
 | 2026-12-09 | 第 7a 步的细节 | 实测 Context 0x10049faec 是 `mov x8, x0; ldr x0, [x0]`，从 `[x0]` 读，`x8` 只在慢路径里算名字地址；判据改为别名集合从 `{x0}` 起，`mov xN, <别名>`（`N` 为 `x0`–`x28`）加入集合，读缓存字之前任何指令写了集合里的寄存器就不认。顺带收紧：读之前就地签名或认证 `x0` 或其别名也不认（原来一律放过） |
+| 2026-12-09 | C1 判为通过，合计差 2 处 | C1 的合计目标 ≤ 379 来自静态归类的预估；修完第 2–7a 步范围内能修的（Ducky 的 V1 副本）之后是 381，多出的卡点逐个核过，都在本提案范围之外（`LC_DYLD_INFO` 的 rebase opcode、app 内嵌框架的搜索路径）或属于后面的步骤，记入后续项，不为它们扩大范围。17 行 retyped 逐个对着机器码判读，新读法全对 |
+| 2026-12-09 | 修函数边界：往回跳的 `b` 结束函数 | Ducky 的剥符号 V1 副本把慢路径放在 `ret` 之后、最后 `b` 回共用收尾；解码器的函数边界规则改为：不向前延伸的 `b`，在没有更早的分支落在它后面时结束函数。全语料除 Ducky 外没有输出因此变化。`CapstoneThunkDecoder.md` 里的那条规则同批改了 |
+| 2026-12-09 | 加修复步骤 7b | C1 判读 retyped 时发现：`AccessorThunkReader.read` 把读不出的那一支整个跳过、只记一条限制，于是满足支读不出时，不满足支被当成唯一答案、印成不带条件的 typealias——把旧系统的类型当成当前平台的类型。这是 0032 起就有的问题，`AccessorThunkResolutionExplained` 的降级表写的却是「那一支留占位符」。它违反本提案每一类建模都遵守的首要原则，而且本提案新读出的每一支都经过这里，所以在本分支修：有版本检查、但不是每一支都读出时，整个 thunk 答空、留占位。修后会有少数原来「读出」的行变回占位，是预期的 |
+| 2026-12-09 | 版本检查的误认并入第 11 步 | `availabilityCallSite` 不看被调函数、也不看立即数的取值，UTM 592884 把一次函数类型调用的四个立即数认成了版本检查；第 11 步本来就改这条规则，加一条行为：platform 必须是已知的 Mach-O 平台值、被调函数不是已认出的运行时入口 |
