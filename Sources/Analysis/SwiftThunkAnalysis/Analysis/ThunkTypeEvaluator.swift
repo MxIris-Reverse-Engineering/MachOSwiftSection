@@ -821,7 +821,7 @@ public struct ThunkTypeEvaluator {
             result = .witnessTable
         case .tupleTypeMetadata(let entryPoint):
             result = tupleType(enteredThrough: entryPoint).map { .type(.tuple($0)) }
-        case .availabilityCheck, .typeByMangledNameInContext, .unknown:
+        case .availabilityCheck, .typeByMangledNameInContext, .objCClassObject, .objCClassMetadata, .unknown:
             result = nil
         }
         forgetCallerSavedRegisters()

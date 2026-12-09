@@ -70,6 +70,11 @@ public indirect enum ThunkTypeExpression: Sendable, Hashable {
     /// one-element tuple without calling the runtime.
     case tuple([TupleElement])
 
+    /// The Objective-C class `swift_getObjCClassMetadata` wraps, by the
+    /// name the Objective-C runtime knows it by: `NSObject`,
+    /// `OS_dispatch_queue`, or a Swift class's `_TtC…` mangling.
+    case objCClass(runtimeName: String)
+
     /// A function type as the runtime's function type metadata records it,
     /// holding only what its flag words say and every one of those
     /// understood: a flags word with a bit this does not know never becomes
@@ -277,6 +282,15 @@ public enum ThunkCallee: Sendable, Hashable {
     /// labels string, when there is one, is a constant that labels exactly
     /// the elements.
     case tupleTypeMetadata(TupleTypeMetadataEntryPoint)
+    /// `objc_opt_self`, and `swift_getInitializedObjCClass` on runtimes
+    /// before it — realize the class object they are handed and return it,
+    /// so for naming they are the identity on `x0`.
+    case objCClassObject
+    /// `swift_getObjCClassMetadata(theClass)` — yields
+    /// ``ThunkTypeExpression/objCClass(runtimeName:)`` when `x0` is the
+    /// class a slot binds to by its `_OBJC_CLASS_$_` symbol, or a class
+    /// object in the image whose runtime name the environment reads.
+    case objCClassMetadata
     /// Anything else. A branch whose result depends on it is not read.
     case unknown
 
@@ -495,6 +509,11 @@ public protocol ThunkEvaluationEnvironment {
     /// type's labels string. `nil`
     /// when it cannot be read.
     func cString(at address: UInt64) -> String?
+    /// The name the Objective-C runtime knows the class object at `address`
+    /// in the image by — what a class reference that rebases onto one of
+    /// the image's own classes points at. `nil` for an address that is no
+    /// class object the image lists, or one whose name cannot be read.
+    func objCClassRuntimeName(at address: UInt64) -> String?
     /// The name of another image's function a call to `address` reaches
     /// through the image's stubs — a slot that binds by name, spelled as the
     /// bind spells it (`_dlsym`, `_dispatch_once`). `nil` for an address
@@ -511,6 +530,7 @@ extension ThunkEvaluationEnvironment {
     public func dataSymbol(at address: UInt64) -> ThunkBoundDataSymbol? { nil }
     public func uint32Values(at address: UInt64, count: Int) -> [UInt32]? { nil }
     public func cString(at address: UInt64) -> String? { nil }
+    public func objCClassRuntimeName(at address: UInt64) -> String? { nil }
     public func importedFunctionName(calledAt address: UInt64) -> String? { nil }
 }
 

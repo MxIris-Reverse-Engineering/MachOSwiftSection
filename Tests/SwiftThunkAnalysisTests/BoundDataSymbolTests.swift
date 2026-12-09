@@ -156,4 +156,48 @@ struct BoundDataSymbolTests {
         let headerAddress = try #require(ImageAddressSpace(of: machOFile).address(forOffset: 0))
         #expect(environment.importedFunctionName(calledAt: headerAddress) == nil)
     }
+
+    /// A class reference that rebases onto one of the image's own classes
+    /// points at the class object, which is also the class's metadata
+    /// address point for a Swift class: at the probe's `ClosureHolder`
+    /// the environment reads the name the Objective-C runtime knows it by,
+    /// stripped or not. Anywhere else — 8 bytes in, the Mach-O header — is
+    /// no class object.
+    @Test(arguments: RuntimeBuiltProbe.Variant.allCases)
+    func classObjectInTheImageIsNamedByItsRuntimeName(variant: RuntimeBuiltProbe.Variant) throws {
+        let machOFile = try RuntimeBuiltProbe.machOFile(variant)
+        let symbolName = "_$s17RuntimeBuiltProbe13ClosureHolderCN"
+        var symbolValue: Int?
+        for symbol in try #require(machOFile.symbols64) where symbol.name == symbolName && symbol.offset != 0 {
+            symbolValue = symbol.offset
+            break
+        }
+        let value = try #require(symbolValue, "no \(symbolName) in the probe")
+        let addressSpace = ImageAddressSpace(of: machOFile)
+        let address = try #require(addressSpace.address(forSymbolValue: value))
+        let environment = MachOThunkEnvironment(machO: machOFile)
+        #expect(environment.objCClassRuntimeName(at: address) == "_TtC17RuntimeBuiltProbe13ClosureHolder")
+        #expect(environment.objCClassRuntimeName(at: address + 8) == nil)
+        let headerAddress = try #require(addressSpace.address(forOffset: 0))
+        #expect(environment.objCClassRuntimeName(at: headerAddress) == nil)
+        #expect(environment.objCClassRuntimeName(at: headerAddress &+ 0x7000_0000_0000) == nil)
+    }
+
+    /// The probe reaches `objc_opt_self` and `swift_getObjCClassMetadata`
+    /// through its stubs, which the environment knows by the names their
+    /// slots bind to.
+    @Test func objCClassEntryPointsAreKnownThroughTheirStubs() throws {
+        let machOFile = try RuntimeBuiltProbe.machOFile(.stripped)
+        let section = try #require(machOFile.sections64.first { $0.segmentName == "__TEXT" && $0.sectionName == "__stubs" }, "the probe has no __stubs section")
+        let environment = MachOThunkEnvironment(machO: machOFile)
+        var calleesByName: [String: ThunkCallee] = [:]
+        for stubOffset in stride(from: 0, to: section.size, by: 4) {
+            let stubAddress = UInt64(section.address) &+ UInt64(stubOffset)
+            if let name = environment.importedFunctionName(calledAt: stubAddress), calleesByName[name] == nil {
+                calleesByName[name] = environment.callee(at: stubAddress)
+            }
+        }
+        #expect(calleesByName["_objc_opt_self"] == .objCClassObject)
+        #expect(calleesByName["_swift_getObjCClassMetadata"] == .objCClassMetadata)
+    }
 }

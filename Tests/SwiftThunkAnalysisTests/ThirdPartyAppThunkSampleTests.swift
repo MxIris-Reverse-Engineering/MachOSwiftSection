@@ -99,6 +99,12 @@ struct ThirdPartyAppSample: Sendable {
         sliceUUID: UUID(uuidString: "5663E5F8-7BA2-337F-99A6-F0C4069E662B")!
     )
 
+    /// CleanShot X 5.0 (5.0), the arm64 slice.
+    static let cleanShotX = ThirdPartyAppSample(
+        path: "/Applications/CleanShot X.app/Contents/MacOS/CleanShot X",
+        sliceUUID: UUID(uuidString: "04A0D137-3625-35CF-A0DD-39B7F6C72618")!
+    )
+
     /// Not a third-party app: the Tips widget extension of macOS 27.2.1
     /// (26B131), the arm64e slice — one of the fourteen system widget
     /// extensions that carry the same outlined version-checked thunk. Gated
@@ -468,5 +474,23 @@ struct ThirdPartyAppThunkSampleTests {
                 "SwiftUI.VStack<SwiftUI.TupleView<(A, SwiftUI.ModifiedContent<B, LinearMouse.SettingsDescriptionViewModifier>)>>",
             ])
         }
+    }
+
+    // MARK: - OBJC
+
+    /// CleanShot X's `DataRequest.DataMutableState.httpResponseHandler`
+    /// (Alamofire, linked in statically): each class — `DispatchQueue`,
+    /// bound as `_OBJC_CLASS_$_OS_dispatch_queue`, and `HTTPURLResponse`,
+    /// bound as `_OBJC_CLASS_$_NSHTTPURLResponse` — comes from one shared,
+    /// stripped lazy-cache helper the thunk's helpers hand a cache and a
+    /// class reference: `ldr x0, [x2]`, `objc_opt_self`,
+    /// `swift_getObjCClassMetadata`. Around them the function types
+    /// (`swift_getFunctionTypeMetadata1` / `2`, the result `$sytN` plus 8),
+    /// the labelled pair (`swift_getTupleTypeMetadata2`, `"queue handler "`)
+    /// and `Optional`.
+    @Test(.enabled(if: ThirdPartyAppSample.cleanShotX.isAvailable, "needs CleanShot X 5.0 (arm64 LC_UUID 04A0D137-3625-35CF-A0DD-39B7F6C72618)"))
+    func cleanShotObjCClassReads() async throws {
+        let text = try await unconditionalType(ofThunkAt: 5328432, in: .cleanShotX)
+        #expect(text == "Swift.Optional<(queue: __C.OS_dispatch_queue, handler: @Sendable (__C.NSHTTPURLResponse, @Sendable (Alamofire.Request.ResponseDisposition) -> ()) -> ())>")
     }
 }

@@ -103,7 +103,15 @@ package struct ThunkTypeNodeBuilder: ThunkTypeNodeBuildingLogging {
             return Self.associatedTypeNode(memberOf: base, descriptor: descriptor, typeNode: typeNode(for:))
         case .tuple(let elements):
             return Self.tupleTypeNode(for: elements, typeNode: typeNode(for:))
+        case .objCClass(let runtimeName):
+            return Self.objCClassTypeNode(forRuntimeName: runtimeName)
         }
+    }
+
+    // MARK: - Objective-C classes
+
+    package static func objCClassTypeNode(forRuntimeName runtimeName: String) -> Node? {
+        nil
     }
 
     // MARK: - Tuple types

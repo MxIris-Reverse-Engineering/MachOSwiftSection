@@ -161,12 +161,11 @@ struct RuntimeBuiltProbeField: Hashable, Sendable, CustomTestStringConvertible {
 /// field of ``RuntimeBuiltProbe`` read offline, in the library as compiled
 /// and in its stripped copy.
 ///
-/// A field the reader cannot read yet is asserted inside `withKnownIssue`,
-/// so the suite stays green while the count of known issues equals the
-/// count of unread fields; each step of the proposal that teaches the
-/// reader a shape removes the wrapping of the fields it reads, and a field
-/// that starts reading while still wrapped fails the suite. A field that
-/// reads is checked against the runtime too, which executes the thunk.
+/// Each step of the proposal that taught the reader a shape took the
+/// fields it reads out of a `withKnownIssue` wrapping; since the
+/// Objective-C class step every field of both variants reads. A field
+/// that reads is checked against the runtime too, which executes the
+/// thunk.
 ///
 /// Measured before the proposal (release CLI on `next`, macOS 27.2): the
 /// unstripped library read the six concrete fields and none of the others;
@@ -201,17 +200,6 @@ struct RuntimeBuiltThunkFixtureTests {
         let machOFile = try RuntimeBuiltProbe.machOFile(variant)
         let readText = try #require(try readType(of: field, in: machOFile), "\(variant.rawValue): the probe has no field \(field.testDescription)", sourceLocation: sourceLocation)
         #expect(readText == field.expectedType, "\(variant.rawValue) \(field.testDescription)", sourceLocation: sourceLocation)
-    }
-
-    /// Asserts as ``expectReads(_:in:sourceLocation:)`` inside
-    /// `withKnownIssue`: the reader cannot read `field` yet, and the suite
-    /// fails once it does.
-    private func expectReadsOnceSupported(_ field: RuntimeBuiltProbeField, in variant: RuntimeBuiltProbe.Variant, missing shape: String, sourceLocation: SourceLocation = #_sourceLocation) throws {
-        // Loading the file is no part of the known issue.
-        _ = try RuntimeBuiltProbe.machOFile(variant)
-        withKnownIssue("\(variant.rawValue) \(field.testDescription): the reader does not model \(shape) yet", sourceLocation: sourceLocation) {
-            try expectReads(field, in: variant, sourceLocation: sourceLocation)
-        }
     }
 
     // MARK: - The probe itself
@@ -356,7 +344,7 @@ struct RuntimeBuiltThunkFixtureTests {
     /// `NSObject`.
     @Test(arguments: RuntimeBuiltProbe.Variant.allCases)
     func objectClosureField(variant: RuntimeBuiltProbe.Variant) throws {
-        try expectReadsOnceSupported(.objectClosure, in: variant, missing: "function types and Objective-C classes")
+        try expectReads(.objectClosure, in: variant)
     }
 
     /// FUNC: an `@Sendable` function type that is `async` and `throws`,
@@ -379,6 +367,6 @@ struct RuntimeBuiltThunkFixtureTests {
     /// `swift_getObjCClassMetadata`.
     @Test(arguments: RuntimeBuiltProbe.Variant.allCases)
     func objectsByElementField(variant: RuntimeBuiltProbe.Variant) throws {
-        try expectReadsOnceSupported(.objectsByElement, in: variant, missing: "Objective-C classes")
+        try expectReads(.objectsByElement, in: variant)
     }
 }

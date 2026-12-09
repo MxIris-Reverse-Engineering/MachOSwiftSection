@@ -466,4 +466,30 @@ struct RuntimeBuiltTypeNodeTests {
         let tuple = ThunkTypeExpression.tuple([.init(type: RuntimeBuiltTupleTypeSample.int), .init(type: .constantMetadata(address: 0x10))])
         #expect(Self.typeNode(for: tuple) == nil)
     }
+
+    // MARK: - Objective-C classes
+
+    /// The class `swift_getObjCClassMetadata` wraps is named by its runtime
+    /// name: a Swift class's `_TtC…` mangling through
+    /// `NodeTypeNaming.swiftClassNode(fromRuntimeName:)` — the probe's own
+    /// `ClosureHolder`, and a class nested in another — never as a `__C`
+    /// class of that spelling; any other name is the `__C` class the
+    /// compiler mangles an imported class as. Each node is the tree the
+    /// class's metadata symbol demangles to.
+    @Test func swiftClassRuntimeNameGoesThroughSwiftClassNode() async throws {
+        let expectations: [(runtimeName: String, metadataSymbol: String, printed: String)] = [
+            ("_TtC17RuntimeBuiltProbe13ClosureHolder", "$s17RuntimeBuiltProbe13ClosureHolderCN", "RuntimeBuiltProbe.ClosureHolder"),
+            ("_TtCC4Main5Outer5Inner", "$s4Main5OuterC5InnerCN", "Main.Outer.Inner"),
+            ("NSObject", "$sSo8NSObjectCN", "__C.NSObject"),
+            ("OS_dispatch_queue", "$sSo17OS_dispatch_queueCN", "__C.OS_dispatch_queue"),
+        ]
+        for expectation in expectations {
+            let built = try #require(ThunkTypeNodeBuilder.objCClassTypeNode(forRuntimeName: expectation.runtimeName), "\(expectation.runtimeName)")
+            let demangled = try #require(ThunkTypeNodeBuilder.typeNode(forMetadataSymbolNamed: expectation.metadataSymbol), "\(expectation.metadataSymbol)")
+            #expect(await demangled.print(using: .default) == expectation.printed, "the mangling is the sample's type")
+            #expect(await built.print(using: .default) == expectation.printed)
+            #expect(built == demangled, "\(built)\nis not\n\(demangled)")
+        }
+        #expect(ThunkTypeNodeBuilder.objCClassTypeNode(forRuntimeName: "") == nil)
+    }
 }

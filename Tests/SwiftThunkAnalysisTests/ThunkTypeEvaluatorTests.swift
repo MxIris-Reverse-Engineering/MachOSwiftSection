@@ -17,6 +17,7 @@ private struct TabledEnvironment: ThunkEvaluationEnvironment {
     var opaqueTypeDescriptorArgumentSlots: [ThunkTypeExpression.OpaqueTypeDescriptorReference: [ThunkArgumentSlot]] = [:]
     var uint32ValuesByAddress: [UInt64: [UInt32]] = [:]
     var cStringsByAddress: [UInt64: String] = [:]
+    var objCClassRuntimeNamesByAddress: [UInt64: String] = [:]
 
     func callee(at address: UInt64) -> ThunkCallee { callees[address] ?? .unknown }
     func pointer(at address: UInt64) -> UInt64? { pointers[address] }
@@ -34,6 +35,7 @@ private struct TabledEnvironment: ThunkEvaluationEnvironment {
         return Array(words.prefix(count))
     }
     func cString(at address: UInt64) -> String? { cStringsByAddress[address] }
+    func objCClassRuntimeName(at address: UInt64) -> String? { objCClassRuntimeNamesByAddress[address] }
 }
 
 /// The symbolic evaluator's contract, from synthesized sequences that
@@ -2701,5 +2703,134 @@ struct ThunkTypeEvaluatorTests {
         }
         #expect(call(flags: 3) != nil, "the premise: constant labels read")
         #expect(call(flags: 0x1_0003) == nil)
+    }
+
+    // MARK: - Objective-C classes
+
+    private static let objCOptSelf: UInt64 = 0x2000_1200
+    private static let getInitializedObjCClass: UInt64 = 0x2000_1300
+    private static let getObjCClassMetadata: UInt64 = 0x2000_1400
+    private static let classReferencePage: UInt64 = 0x7E00_0000
+    /// A class reference bound to another image's class by name (a
+    /// standalone file's `__objc_classrefs` entry for `NSObject`).
+    private static let boundClassReference: UInt64 = 0x7E00_0010
+    /// A class reference rebased onto a class object of the image itself.
+    private static let rebasedClassReference: UInt64 = 0x7E00_0018
+    /// A slot rebased onto an address in the image that is no class object.
+    private static let rebasedNonClassReference: UInt64 = 0x7E00_0020
+    /// The class object a rebased class reference points at, and an
+    /// address in the image that is none.
+    private static let ownClassObject: UInt64 = 0x7E10_0000
+    private static let notAClassObject: UInt64 = 0x7E10_0100
+    private static let nsObjectClassSymbol = ThunkBoundDataSymbol(name: "_OBJC_CLASS_$_NSObject", kind: .objCClass)
+
+    private var objCClassEnvironment: TabledEnvironment {
+        var environment = dataSymbolEnvironment
+        environment.callees[Self.objCOptSelf] = .objCClassObject
+        environment.callees[Self.getInitializedObjCClass] = .objCClassObject
+        environment.callees[Self.getObjCClassMetadata] = .objCClassMetadata
+        environment.boundDataSymbolsBySlot[Self.boundClassReference] = Self.nsObjectClassSymbol
+        environment.pointers[Self.rebasedClassReference] = Self.ownClassObject
+        environment.pointers[Self.rebasedNonClassReference] = Self.notAClassObject
+        environment.objCClassRuntimeNamesByAddress[Self.ownClassObject] = "_TtC4Main8Settings"
+        return environment
+    }
+
+    /// The shape every OBJC thunk measured has — CleanShot X's shared
+    /// helper, the probe's `$sSo8NSObjectCMa`: load the class reference,
+    /// `objc_opt_self`, `swift_getObjCClassMetadata`. `realizing` is the
+    /// call between the load and the metadata call; `adjustment` runs on
+    /// `x0` after the load.
+    private func objCClassMetadataThunk(
+        classReference: UInt64,
+        realizing: UInt64? = ThunkTypeEvaluatorTests.objCOptSelf,
+        adjustment: [ThunkOperation] = []
+    ) -> [ThunkInstruction] {
+        var operations: [ThunkOperation] = [
+            .materializePageAddress(destination: register(8), pageBaseAddress: Self.classReferencePage),
+            .loadFromMemory(destination: register(0), base: register(8), displacement: Int64(classReference - Self.classReferencePage)),
+        ]
+        operations += adjustment
+        if let realizing {
+            operations.append(.call(target: realizing))
+        }
+        operations += [
+            .call(target: Self.getObjCClassMetadata),
+            .returnFromFunction,
+        ]
+        return sequence(operations)
+    }
+
+    private func evaluatedWithObjCClasses(_ instructions: [ThunkInstruction]) -> ThunkTypeExpression? {
+        var evaluator = ThunkTypeEvaluator(environment: objCClassEnvironment, instructions: instructions)
+        return evaluator.run(policy: .assumeConditionFalse).result
+    }
+
+    /// A class reference that binds to `_OBJC_CLASS_$_NSObject` is
+    /// `NSObject`: the metadata `swift_getObjCClassMetadata` wraps around
+    /// it is the class by its runtime name, which the node builder names
+    /// under `__C` — and it is a type an accessor takes like any other.
+    @Test func classReferenceBoundToObjCClassNamesItUnderC() async throws {
+        #expect(evaluatedWithObjCClasses(objCClassMetadataThunk(classReference: Self.boundClassReference)) == .objCClass(runtimeName: "NSObject"))
+        // Without the realizing call the reference is the class all the same.
+        #expect(evaluatedWithObjCClasses(objCClassMetadataThunk(classReference: Self.boundClassReference, realizing: nil)) == .objCClass(runtimeName: "NSObject"))
+
+        let mutexOfObject = sequence([
+            .materializePageAddress(destination: register(8), pageBaseAddress: Self.classReferencePage),
+            .loadFromMemory(destination: register(0), base: register(8), displacement: Int64(Self.boundClassReference - Self.classReferencePage)),
+            .call(target: Self.objCOptSelf),
+            .call(target: Self.getObjCClassMetadata),
+            .moveRegister(destination: register(1), source: register(0)),
+            .moveImmediate(destination: register(0), value: 0),
+            .call(target: Self.mutexAccessor),
+            .returnFromFunction,
+        ])
+        #expect(evaluatedWithObjCClasses(mutexOfObject) == .bound(accessorAddress: Self.mutexAccessor, typeArguments: [.objCClass(runtimeName: "NSObject")]))
+
+        let node = try #require(ThunkTypeNodeBuilder.objCClassTypeNode(forRuntimeName: "NSObject"))
+        #expect(await node.print(using: .default) == "__C.NSObject")
+
+        // Anything but the class symbol itself is no class: the symbol with
+        // an offset, a metadata symbol, a value nobody knows.
+        #expect(evaluatedWithObjCClasses(objCClassMetadataThunk(
+            classReference: Self.boundClassReference,
+            adjustment: [.addImmediate(destination: register(0), source: register(0), addend: 8)]
+        )) == nil)
+        #expect(evaluatedWithObjCClasses(objCClassMetadataThunk(classReference: Self.intMetadataSlot)) == nil, "a type metadata symbol is no class reference")
+        #expect(evaluatedWithObjCClasses(objCClassMetadataThunk(classReference: Self.unclassifiedDataSlot)) == nil)
+        #expect(evaluatedWithObjCClasses(objCClassMetadataThunk(classReference: 0x7E00_0FF0)) == nil, "a slot nothing is known about")
+    }
+
+    /// `objc_opt_self` and `swift_getInitializedObjCClass` hand the class
+    /// back: `x0` keeps what it held, a call's clobbers aside. The class
+    /// object alone is no type metadata — a thunk returning it names
+    /// nothing.
+    @Test func objcOptSelfPassesTheClassThrough() {
+        for realizing in [Self.objCOptSelf, Self.getInitializedObjCClass] {
+            var evaluator = ThunkTypeEvaluator(environment: objCClassEnvironment, instructions: sequence([
+                .materializePageAddress(destination: register(8), pageBaseAddress: Self.classReferencePage),
+                .loadFromMemory(destination: register(0), base: register(8), displacement: Int64(Self.boundClassReference - Self.classReferencePage)),
+                .moveImmediate(destination: register(2), value: 7),
+                .call(target: realizing),
+                .returnFromFunction,
+            ]))
+            let outcome = evaluator.run(policy: .assumeConditionFalse)
+            #expect(evaluator.value(of: register(0)) == .boundDataSymbol(Self.nsObjectClassSymbol, addend: 0), "0x\(String(realizing, radix: 16))")
+            #expect(evaluator.value(of: register(2)) == nil, "a call clobbers the caller-saved registers")
+            #expect(outcome.result == nil)
+            #expect(evaluatedWithObjCClasses(objCClassMetadataThunk(classReference: Self.boundClassReference, realizing: realizing)) == .objCClass(runtimeName: "NSObject"))
+        }
+    }
+
+    /// A class reference that rebases onto a class object of the image is
+    /// that class, by the runtime name the environment reads at its
+    /// address; an address the environment names no class at is none.
+    @Test func classReferenceRebasedIntoTheImageNamesItsRuntimeName() {
+        #expect(evaluatedWithObjCClasses(objCClassMetadataThunk(classReference: Self.rebasedClassReference)) == .objCClass(runtimeName: "_TtC4Main8Settings"))
+        #expect(evaluatedWithObjCClasses(objCClassMetadataThunk(classReference: Self.rebasedNonClassReference)) == nil)
+        #expect(evaluatedWithObjCClasses(objCClassMetadataThunk(
+            classReference: Self.rebasedClassReference,
+            adjustment: [.addImmediate(destination: register(0), source: register(0), addend: 8)]
+        )) == nil, "8 bytes into a class object")
     }
 }
