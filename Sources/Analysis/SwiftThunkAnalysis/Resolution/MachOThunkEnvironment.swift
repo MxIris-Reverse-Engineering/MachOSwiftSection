@@ -162,6 +162,11 @@ package final class MachOThunkEnvironment: ThunkEvaluationEnvironment, MachOThun
         "_swift_getTypeByMangledNameInContext2": .typeByMangledNameInContext(.inContext),
         "_swift_getTypeByMangledNameInContextInMetadataState": .typeByMangledNameInContext(.inMetadataState),
         "_swift_getTypeByMangledNameInContextInMetadataState2": .typeByMangledNameInContext(.inMetadataState),
+        "_swift_getFunctionTypeMetadata0": .functionTypeMetadata(.parametersInRegisters(count: 0)),
+        "_swift_getFunctionTypeMetadata1": .functionTypeMetadata(.parametersInRegisters(count: 1)),
+        "_swift_getFunctionTypeMetadata2": .functionTypeMetadata(.parametersInRegisters(count: 2)),
+        "_swift_getFunctionTypeMetadata3": .functionTypeMetadata(.parametersInRegisters(count: 3)),
+        "_swift_getFunctionTypeMetadata": .functionTypeMetadata(.parameterBuffer),
     ]
 
     /// The image's own symbols among ``namedRuntimeSymbols``, by address —
@@ -367,6 +372,23 @@ package final class MachOThunkEnvironment: ThunkEvaluationEnvironment, MachOThun
                 return true
             }
         )
+    }
+
+    /// The words at `address`, when all of them lie in this image: a
+    /// function type's parameter flags array is a constant the compiler
+    /// emits beside the thunk.
+    package func uint32Values(at address: UInt64, count: Int) -> [UInt32]? {
+        guard count >= 0 else { return nil }
+        guard count > 0 else { return [] }
+        let lastByteAddress = address &+ UInt64(count * MemoryLayout<UInt32>.size - 1)
+        guard lastByteAddress >= address,
+              addressSpace.containsAddress(address),
+              addressSpace.containsAddress(lastByteAddress),
+              let offset = addressSpace.offset(forAddress: address),
+              let words: [UInt32] = try? machO.readElements(offset: offset, numberOfElements: count),
+              words.count == count
+        else { return nil }
+        return words
     }
 
     package func pointer(at address: UInt64) -> UInt64? {

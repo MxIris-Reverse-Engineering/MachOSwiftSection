@@ -12,7 +12,10 @@ import Foundation
 /// `__swift_instantiateConcreteTypeFromMangledNameV2`. A fourth,
 /// `swift_getOpaqueTypeMetadata2`, names an opaque type by its descriptor —
 /// an address in the image or the name a GOT slot binds to — an ordinal and
-/// the arguments in a buffer (ControlCenter, macOS 27.2). Every call the
+/// the arguments in a buffer (ControlCenter, macOS 27.2). Third-party apps
+/// build function types at run time: `swift_getFunctionTypeMetadata0`…`3`
+/// and `swift_getFunctionTypeMetadata` name one from a flags word, the
+/// parameters and the result (``ThunkFunctionTypeDecoding``). Every call the
 /// environment does not recognize makes the value that depends on it
 /// unknown, and an unknown result is reported as `nil`, never as a guess.
 ///
@@ -766,8 +769,8 @@ public struct ThunkTypeEvaluator {
             result = .type(.namedByAccessorSymbol(symbolName: symbolName))
         case .opaqueTypeMetadata:
             result = opaqueType().map { .type($0) }
-        case .functionTypeMetadata:
-            result = nil
+        case .functionTypeMetadata(let entryPoint):
+            result = functionType(enteredThrough: entryPoint).map { .type(.function($0)) }
         case .availabilityCheck, .typeByMangledNameInContext, .unknown:
             result = nil
         }
@@ -847,6 +850,74 @@ public struct ThunkTypeEvaluator {
         }
         guard let typeArguments = Self.typeArguments(slots: argumentSlots, values: argumentValues) else { return nil }
         return .opaqueType(descriptor: descriptor, ordinal: Int(ordinal), typeArguments: typeArguments)
+    }
+
+    /// What a function type metadata entry point returns for the registers
+    /// as they are: the flags word as the immediate in `w0`; the parameters
+    /// in `x1`… for a register entry point, with the result after them, or
+    /// in the stack buffer `x1` points at for the general one, with the
+    /// parameter flags in the constant array `x2` points at — read only
+    /// when the flags announce them — and the result in `x3`. `nil` when
+    /// any word is unknown, any type unnameable, or the words are not ones
+    /// ``ThunkFunctionTypeDecoding`` understands in full.
+    private func functionType(enteredThrough entryPoint: ThunkCallee.FunctionTypeMetadataEntryPoint) -> ThunkTypeExpression.FunctionType? {
+        guard case .immediate(let flagsValue) = valuesByRegister[ThunkRegister(number: 0)] else { return nil }
+        // A `w` register: the word is the low 32 bits.
+        let flagsWord = UInt32(truncatingIfNeeded: flagsValue)
+        let parameterValues: [Value?]
+        let parameterFlagsWords: [UInt32]?
+        let resultValue: Value?
+        switch entryPoint {
+        case .parametersInRegisters(let count):
+            guard (0 ... 3).contains(count) else { return nil }
+            parameterValues = (0 ..< count).map { valuesByRegister[ThunkRegister(number: 1 + $0)] }
+            // These entry points take no flags array; flags that announce
+            // one are refused by the decoding.
+            parameterFlagsWords = nil
+            resultValue = valuesByRegister[ThunkRegister(number: 1 + count)]
+        case .parameterBuffer:
+            let announced = ThunkFunctionTypeDecoding.announcedParameters(flags: flagsWord)
+            guard let bufferValues = parameterBufferValues(count: announced.count, at: ThunkRegister(number: 1)) else { return nil }
+            parameterValues = bufferValues
+            if announced.hasParameterFlags {
+                // Announced flags that cannot be read are no reason to
+                // assume the defaults: the type stays unread.
+                guard case .address(let arrayAddress) = valuesByRegister[ThunkRegister(number: 2)],
+                      let words = environment.uint32Values(at: arrayAddress, count: announced.count),
+                      words.count == announced.count
+                else { return nil }
+                parameterFlagsWords = words
+            } else {
+                parameterFlagsWords = nil
+            }
+            resultValue = valuesByRegister[ThunkRegister(number: 3)]
+        }
+        var parameters: [ThunkTypeExpression] = []
+        for value in parameterValues {
+            guard let parameter = Self.typeExpression(of: value) else { return nil }
+            parameters.append(parameter)
+        }
+        guard let result = Self.typeExpression(of: resultValue) else { return nil }
+        return ThunkFunctionTypeDecoding.functionType(
+            flags: flagsWord,
+            parameterFlags: parameterFlagsWords,
+            parameters: parameters,
+            result: result
+        )
+    }
+
+    /// The `count` words of the stack buffer `register` points at; `[]`
+    /// for no words whatever it holds, `nil` when it is no stack address
+    /// or a word was never stored.
+    private func parameterBufferValues(count: Int, at register: ThunkRegister) -> [Value?]? {
+        guard count > 0 else { return [] }
+        guard case .stackAddress(let bufferOffset) = valuesByRegister[register] else { return nil }
+        var values: [Value?] = []
+        for index in 0 ..< count {
+            guard let value = valuesByStackOffset[bufferOffset &+ Int64(index * 8)] else { return nil }
+            values.append(value)
+        }
+        return values
     }
 
     // MARK: - Registers

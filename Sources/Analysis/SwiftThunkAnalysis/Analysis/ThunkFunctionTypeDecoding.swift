@@ -39,6 +39,16 @@ enum ThunkFunctionTypeDecoding {
     /// variadic, autoclosure, `@noDerivative`, isolated, sending.
     private static let definedParameterFlagBits: UInt32 = 0xFFF
 
+    /// What the flags word says about where the parameters are: how many
+    /// there are, and whether a parameter flags array comes with them —
+    /// what a caller needs before it can gather the words
+    /// ``functionType(flags:extendedFlags:parameterFlags:parameters:result:globalActor:thrownError:)``
+    /// takes.
+    static func announcedParameters(flags flagsWord: UInt32) -> (count: Int, hasParameterFlags: Bool) {
+        let flags = FunctionTypeFlags<UInt32>(rawValue: flagsWord)
+        return (Int(flags.numberOfParameters), flags.hasParameterFlags)
+    }
+
     /// The function type the words describe, or `nil` when any of them
     /// carries something this does not model or they disagree.
     ///
