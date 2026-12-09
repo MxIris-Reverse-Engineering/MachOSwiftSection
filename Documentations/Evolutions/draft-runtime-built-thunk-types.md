@@ -676,13 +676,13 @@ C2. **检查点：第三方 app** —— 依赖：步骤 8–11 —— **已完�
     - 验收：release CLI → `_RealityKit_SwiftUI` 3 → 0、AppleMediaServicesUIKitInternal 1 → 0、PasswordManagerUI 第 12 步后的 6 → 0（同一形状：真支取 `ToolbarContent.visibilityPriority` 的描述符，假支 `fmov x0, d0`）
     - 证据：（Ultra）三个样本在第 12 步已经读出，这一步补守护与两处修正。只提交测试时 `--filter 'CacheFrameworkThunkSampleTests|ForeignCacheMetadataNamingTests|MalformedThunkInputTests'` 退出码 1：`constantMetadataInAnotherCacheImageIsNamed` 红（libswiftCore 的 class `Swift.__EmptyArrayStorage` 从 SwiftUI 读不出名字）、`aDescriptorWordCarryingTheTopBitNamesNoType` 以 SIGTRAP 结束（现编 C dylib，描述符字的 rebase 目标带最高位，`Int(descriptorOffset)` trap）；门控 `realityKitSwiftUIThunkReads`（macOS 26.0：满足支是 `rootEntityGestureResponder()` 的 opaque 返回类型，回退支 `A`）、`appleMediaServicesThunkReads`（macOS 14.5：满足支 `SwiftUI.LimitedAvailabilityToolbarContent`，回退支含 `TupleToolbarContent<()>`）修前就绿。修后 `--filter 'SwiftThunkAnalysisTests|ConstructedThunkOracleTests|ControlCenterOutlinedThunkTests|OutlinedAccessorThunkFixtureTests'` 退出码 0：`279 tests in 39 suites passed … with 1 known issue`，三个 cache 门控实际运行并通过
 
-C3. **总检查点** —— 依赖：C2、步骤 12、13
+C3. **总检查点** —— 依赖：C2、步骤 12、13 —— **已完成**
    - 验收：
      - `survey.py` 重跑三个语料：第三方 1051 → ≤ 17、cache 231 → 0、系统 app 保持 0；与基线对比没有「读出变占位」或「换了类型」；
      - `ConstructedThunkOracleTests`、`ControlCenterOutlinedThunkTests`、`OutlinedAccessorThunkFixtureTests` 通过；
      - `python3 Scripts/run-rendering-ab-verification.py <next> <候选>` → 框架样本逐字节相同（有差异时每一处都必须是占位变成具体类型）；
      - 全量 `swift test --skip IntegrationTests` 与 `next` 对照，没有新增的红。
-   - 证据：
+   - 证据：（Ultra，功能分支 `09b26d59`，MachOKitExtensions 3.7.2）`survey.py` 三个语料对基线：第三方 `1051 -> 1`（剩 Telegram，app 内嵌框架，后续项），系统 `0 -> 0`，cache `231 -> 0`；retyped 只出现在已逐条判过的二进制——Eudic、Eudb_en_free、LightPeek_en、SimSlim、vphone-launchpad（C1）、Codepoint、LinearMouse、Rex（第 7b、11 步）、NotesUI（第 12a 步，A112）与 Keyboard Cowboy（已知的不确定输出，后续项），没有 regressed。渲染 A/B：基线 `365da753`（分支起点）与候选两侧都解析到 MachOKit 0.55.102、MachOKitExtensions 3.7.2、MachOObjCSection 0.10.104、swift-demangling 0.7.4，`run-rendering-ab-verification.py --skip-build --jobs 6` 退出码 0：`RESULT: all 84 pairs byte-identical.`（归档 cache 26.6 与 15.5、模拟器 iOS 16.4 / 17.5 / 26.5 等、MachOImage）。`ConstructedThunkOracleTests`、`ControlCenterOutlinedThunkTests`、`OutlinedAccessorThunkFixtureTests` 随全量通过；全量 `swift test --skip IntegrationTests` 退出码 0：2874 个测试、21 个测试进程全部通过（`next` 上 2026-12-09 是 2732 个）。产物在 Ultra `…/Survey/c3-final-*/` 与 `…/Survey/c3-ab/`
 14. **文档** —— 第 21 行
     - 依赖：C3
     - 行为：文档描述与代码一致；「已知降级」不再有「目前样本里没有」却已有样本的条目
