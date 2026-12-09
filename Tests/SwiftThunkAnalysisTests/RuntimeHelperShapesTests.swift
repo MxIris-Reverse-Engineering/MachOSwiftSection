@@ -287,6 +287,86 @@ struct RuntimeHelperShapesTests {
         #expect(!isRecognized(afterOverwritingTheArgument))
     }
 
+    // MARK: - The cache address copied first
+
+    /// Context 1.0.10's stripped Abstract copy (`0x10049faec`): the version-1
+    /// cache layout, entered by copying the cache address into `x8` before
+    /// anything else — `mov x8, x0` — which the slow path computes the name's
+    /// address from (`add x1, x8, w0, sxtw`) and keeps in `x19` across the
+    /// call. Context loads the cache word from `[x0]` after the copy;
+    /// `cacheWordBase` lets the same copy load it through the copy, `[x8]`.
+    private static func contextCopyOperations(cacheWordBase: ThunkRegister, prologue: [ThunkOperation]? = nil) -> [ThunkOperation] {
+        let prologue = prologue ?? [.moveRegister(destination: register(8), source: register(0))]
+        let slowPathIndex = prologue.count + 3
+        return prologue + [
+            .loadFromMemory(destination: register(0), base: cacheWordBase, displacement: 0),
+            .conditionalBranchNotModelled(target: address(ofIndex: slowPathIndex)), // tbnz x0, #63, slow path
+            .returnFromFunction,
+            .storePairToMemory(first: register(20), second: register(19), base: .stackPointer, displacement: -0x20, adjustsBase: true),
+            .storePairToMemory(first: register(29), second: register(30), base: .stackPointer, displacement: 0x10, adjustsBase: false),
+            .addImmediate(destination: register(29), source: .stackPointer, addend: 0x10),
+            .unmodelled(writtenRegisters: [register(2)]), // neg x2, x0, asr #32
+            .unmodelled(writtenRegisters: [register(1)]), // add x1, x8, w0, sxtw
+            .moveRegister(destination: register(19), source: register(8)),
+            .moveImmediate(destination: register(0), value: 0xFF),
+            .moveImmediate(destination: register(3), value: 0),
+            .moveImmediate(destination: register(4), value: 0),
+            .call(target: inMetadataStateEntry),
+            .storeToMemory(source: register(0), base: register(19), displacement: 0),
+            .loadPairFromMemory(first: register(29), second: register(30), base: .stackPointer, displacement: 0x10, adjustsBase: false),
+            .loadPairFromMemory(first: register(20), second: register(19), base: .stackPointer, displacement: 0x20, adjustsBase: true),
+            .returnFromFunction,
+        ]
+    }
+
+    /// A copy that first copies the cache address into another register is
+    /// the helper: the copy holds the address the caller passed, so the
+    /// cache word read through it, or through `x0` beside it, is the one the
+    /// caller's cache holds.
+    @Test(arguments: [0, 8])
+    func strippedCopyAliasingTheCacheArgumentIsRecognized(cacheWordBaseNumber: Int) {
+        let operations = Self.contextCopyOperations(cacheWordBase: Self.register(cacheWordBaseNumber))
+        #expect(isRecognized(operations))
+        #expect(environment(copy: operations).callee(at: Self.copyAddress) == .mangledNameInstantiation)
+    }
+
+    /// A copy of the cache address counts only while it still holds it: a
+    /// copy overwritten before the load, or `x0` overwritten before it was
+    /// copied, leaves a register holding something else, and a load through
+    /// it reads some other word.
+    @Test func aliasOverwrittenBeforeTheLoadIsNotRecognized() {
+        // The copy in a callee-saved register, which a frame set up may
+        // otherwise write, overwritten from another argument.
+        let calleeSavedCopyOverwritten = Self.contextCopyOperations(cacheWordBase: Self.register(19), prologue: [
+            .moveRegister(destination: Self.register(19), source: Self.register(0)),
+            .moveRegister(destination: Self.register(19), source: Self.register(1)),
+        ])
+        #expect(!isRecognized(calleeSavedCopyOverwritten))
+
+        // The copy in `x8`, overwritten by an instruction the frame set up
+        // does not include.
+        let scratchCopyOverwritten = Self.contextCopyOperations(cacheWordBase: Self.register(8), prologue: [
+            .moveRegister(destination: Self.register(8), source: Self.register(0)),
+            .unmodelled(writtenRegisters: [Self.register(8)]),
+        ])
+        #expect(!isRecognized(scratchCopyOverwritten))
+
+        // `x0` overwritten, then copied: the copy holds the other argument.
+        let argumentOverwrittenFirst = Self.contextCopyOperations(cacheWordBase: Self.register(8), prologue: [
+            .moveRegister(destination: Self.register(0), source: Self.register(1)),
+            .moveRegister(destination: Self.register(8), source: Self.register(0)),
+        ])
+        #expect(!isRecognized(argumentOverwrittenFirst))
+
+        // `x0` copied into a callee-saved register, then signed in place:
+        // the copy still holds the address, but `x0` no longer does.
+        let argumentSignedAfterTheCopy = Self.contextCopyOperations(cacheWordBase: Self.register(0), prologue: [
+            .moveRegister(destination: Self.register(19), source: Self.register(0)),
+            .signOrAuthenticatePointer(register: Self.register(0)),
+        ])
+        #expect(!isRecognized(argumentSignedAfterTheCopy))
+    }
+
     // MARK: - Recursion
 
     /// Recognizing a function asks the environment what its call reaches,

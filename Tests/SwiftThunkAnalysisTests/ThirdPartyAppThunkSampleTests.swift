@@ -61,6 +61,12 @@ struct ThirdPartyAppSample: Sendable {
         path: "/Applications/Arc.app/Contents/MacOS/Arc",
         sliceUUID: UUID(uuidString: "35C867FC-F1A9-3B29-BB45-5A8376E262F7")!
     )
+
+    /// Context 1.0.10 (110), the arm64 slice.
+    static let context = ThirdPartyAppSample(
+        path: "/Applications/Context.app/Contents/MacOS/Context",
+        sliceUUID: UUID(uuidString: "C8FBD7FB-8B5D-3E04-8480-A5238020B96C")!
+    )
 }
 
 /// Accessor thunks of shipped third-party apps, one or two per shape of the
@@ -105,6 +111,20 @@ struct ThirdPartyAppThunkSampleTests {
     func rexMangledCopyReads() async throws {
         let text = try await unconditionalType(ofThunkAt: 10943352, in: .rex)
         #expect(text == "Synchronization.Mutex<Swift.Optional<@Swift.MainActor @Sendable () -> Swift.Optional<RexMacOS.RexBinary.LaunchConfiguration>>>")
+    }
+
+    /// Context's `DefaultNetworkImageLoader.data` (the NetworkImage
+    /// package's `(URL) async throws -> (Data, URLResponse)`): a lazy-cache
+    /// constructor builds the function type with
+    /// `swift_getFunctionTypeMetadata1` from flags `0x25000001` — one
+    /// parameter, escaping, `async`, `throws` — `URL`'s accessor for the
+    /// parameter, and for the result the stripped Abstract copy of the
+    /// mangled-name helper at `0x10049faec`, which begins `mov x8, x0` and
+    /// only then loads the cache word.
+    @Test(.enabled(if: ThirdPartyAppSample.context.isAvailable, "needs Context 1.0.10 (arm64 LC_UUID C8FBD7FB-8B5D-3E04-8480-A5238020B96C)"))
+    func contextAliasingCopyReads() async throws {
+        let text = try await unconditionalType(ofThunkAt: 9639648, in: .context)
+        #expect(text == "(Foundation.URL) async throws -> (Foundation.Data, __C.NSURLResponse)")
     }
 
     // MARK: - BINDMETA
