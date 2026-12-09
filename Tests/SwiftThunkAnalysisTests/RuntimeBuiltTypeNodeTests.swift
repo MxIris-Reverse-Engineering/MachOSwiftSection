@@ -2,7 +2,8 @@ import Foundation
 import Testing
 import MachOKit
 import MachOFoundation
-import Demangling
+import MachOSwiftSection
+@_spi(Internals) import Demangling
 import SwiftDeclarationRendering
 import SwiftSectionFixtureSupport
 @testable import SwiftThunkAnalysis
