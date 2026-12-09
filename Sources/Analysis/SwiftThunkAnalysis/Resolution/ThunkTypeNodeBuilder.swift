@@ -66,7 +66,7 @@ package struct ThunkTypeNodeBuilder: ThunkTypeNodeBuildingLogging {
             ])
             return Node.create(kind: .type, children: [parameterNode])
         case .constantMetadata(let address):
-            return MetadataNaming.typeNode(forMetadataAt: address, addressSpace: environment.addressSpace, in: machO, cacheImages: environment.cacheImageLocator).map(enveloped)
+            return MetadataNaming.typeNode(forMetadataAt: address, addressSpace: environment.addressSpace, in: machO, owningImage: environment.foreignCacheImage(holding:)).map(enveloped)
         case .bound(let accessorAddress, let typeArguments):
             return boundTypeNode(accessorAddress: accessorAddress, typeArguments: typeArguments)
         case .instantiatedFromMangledName(let argumentAddresses):
@@ -758,21 +758,23 @@ package enum MetadataNaming {
     /// lies in.
     ///
     /// A cache image's thunk can return metadata another image of the cache
-    /// holds — its GOT slot holds the address dyld bound — so with
-    /// `cacheImages` an address outside this image is named in the image
-    /// that holds it, by that image's own symbols and reader: the metadata
-    /// symbol is in that image's table, never in this one's, and a class's
-    /// record carries no descriptor this naming reads. An address no image
-    /// holds names nothing. Without `cacheImages` the address is read
-    /// through `machO`, which for a cache image still reaches another
-    /// image's bytes (its offsets count from the shared region's start) but
-    /// finds none of its symbols.
-    package static func typeNode(forMetadataAt address: UInt64, addressSpace: ImageAddressSpace, in machO: MachOFile, cacheImages: CacheImageLocator? = nil) -> Node? {
-        if let cacheImages, !addressSpace.containsAddress(address) {
-            guard let owningImage = cacheImages.image(containing: address) else { return nil }
-            let owningAddressSpace = ImageAddressSpace(of: owningImage)
-            guard owningAddressSpace.containsAddress(address) else { return nil }
-            return typeNode(forMetadataAt: address, addressSpace: owningAddressSpace, in: owningImage)
+    /// holds — its GOT slot holds the address dyld bound — so an address
+    /// outside this image is named in the image `owningImage` answers for
+    /// it, by that image's own symbols and reader: the metadata symbol is in
+    /// that image's table, never in this one's, and a class's record carries
+    /// no descriptor where this naming reads one. When no image is found the
+    /// address is read through `machO`, as it was before there was a way to
+    /// find one: a cache image's reader takes offsets from the shared
+    /// region's start and reaches every image's bytes, so a value type's
+    /// record still names it, while a symbol of another image is never found.
+    package static func typeNode(
+        forMetadataAt address: UInt64,
+        addressSpace: ImageAddressSpace,
+        in machO: MachOFile,
+        owningImage: ((UInt64) -> MachOFile?)? = nil
+    ) -> Node? {
+        if let owningImage, !addressSpace.containsAddress(address), let image = owningImage(address) {
+            return typeNode(forMetadataAt: address, addressSpace: ImageAddressSpace(of: image), in: image)
         }
         guard let offset = addressSpace.offset(forAddress: address) else { return nil }
         // The metadata symbol first: `…VN` is an *exported* symbol, so it

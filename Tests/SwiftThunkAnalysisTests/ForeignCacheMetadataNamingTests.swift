@@ -54,6 +54,15 @@ struct ForeignCacheMetadataNamingTests {
         let owningSubCache = try #require(images.reading.cacheAndFileOffset(for: intMetadata)?.0.url)
         #expect(readingSubCache != owningSubCache, "\(readingSubCache.lastPathComponent)")
 
+        // A metadata record is data, and a cache lays every image's data out
+        // apart from its `__TEXT`, so `CacheImageLocator` — which goes by
+        // `__TEXT` alone — answers some other image; the image is found
+        // among the libraries SwiftUI links, by their segments.
+        let locator = try #require(CacheImageLocator(cacheOf: images.reading))
+        #expect(locator.image(containing: intMetadata)?.imagePath != images.owning.imagePath)
+        #expect(environment.foreignCacheImage(holding: intMetadata)?.imagePath == images.owning.imagePath)
+        #expect(environment.foreignCacheImage(holding: emptyArrayStorageMetadata)?.imagePath == images.owning.imagePath)
+
         // Named in the image the address lies in: by its own metadata
         // symbol first, so a class — whose record carries no descriptor
         // where a value type's does — is named too.
@@ -61,16 +70,16 @@ struct ForeignCacheMetadataNamingTests {
         #expect(await printed(builder.typeNode(for: .constantMetadata(address: emptyArrayStorageMetadata))) == "Swift.__EmptyArrayStorage")
     }
 
-    /// Without the locator — what the reader did before — the struct was
-    /// named all the same, and only by a property of the reader: a cache
-    /// image's `MachOFile` takes offsets from the shared region's start,
-    /// and both `readElement(offset:)` and `resolveRebase(fileOffset:)`
-    /// map such an offset into whichever sub-cache file holds it. So
-    /// SwiftUI's reader reads libswiftCore's record and the descriptor it
-    /// points at, while SwiftUI's symbol table knows none of libswiftCore's
-    /// names and the class went unnamed. Pinned so that the locator stays
-    /// the one path a foreign address is named through.
-    @Test func withoutTheLocatorOnlyTheRecordNamesAForeignAddress() async throws {
+    /// Without a way to find the image holding it — what the reader did
+    /// before, and still does when none is found — the struct is named all
+    /// the same, and only by a property of the reader: a cache image's
+    /// `MachOFile` takes offsets from the shared region's start, and both
+    /// `readElement(offset:)` and `resolveRebase(fileOffset:)` map such an
+    /// offset into whichever sub-cache file holds it. So SwiftUI's reader
+    /// reads libswiftCore's record and the descriptor it points at, while
+    /// SwiftUI's symbol table knows none of libswiftCore's names and the
+    /// class goes unnamed.
+    @Test func withoutTheOwningImageOnlyTheRecordNamesAForeignAddress() async throws {
         let images = try images()
         let addressSpace = ImageAddressSpace(of: images.reading)
         let intMetadata = try exportedAddress(of: "_$sSiN", in: images.owning)

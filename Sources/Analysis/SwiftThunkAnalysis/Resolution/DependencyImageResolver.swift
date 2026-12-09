@@ -79,6 +79,15 @@ package final class DependencyImageResolver: @unchecked Sendable {
         return located
     }
 
+    /// The image among those ``location(ofExportedSymbol:searchPaths:)``
+    /// searches whose segments hold `address` — what a GOT slot of the root
+    /// that dyld bound holds the address of. `nil` when none does.
+    package func image(holding address: UInt64, searchPaths: [DependencySearchPath]) -> MachOFile? {
+        lock.lock()
+        defer { lock.unlock() }
+        return images(for: searchPaths).first { ImageAddressSpace(of: $0).containsAddress(address) }
+    }
+
     /// The images a bind of the root can resolve to, as `searchPaths` locate
     /// them: the root's direct dependencies, then every library one of them
     /// re-exports (`LC_REEXPORT_DYLIB`), recursively. A bind names a library

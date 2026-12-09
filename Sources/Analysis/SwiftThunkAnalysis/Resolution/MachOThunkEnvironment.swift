@@ -252,10 +252,6 @@ package final class MachOThunkEnvironment: ThunkEvaluationEnvironment, MachOThun
 
     private static let cacheImageLocators = SharedCache<CacheImageLocator>(evictionGroup: .thunkResolution)
 
-    /// The locator of the cache this image was read from, for naming what an
-    /// address in another of its images is; `nil` outside a cache.
-    package var cacheImageLocator: CacheImageLocator? { cacheImages }
-
     // MARK: - ThunkEvaluationEnvironment
 
     package func callee(at address: UInt64) -> ThunkCallee {
@@ -669,6 +665,23 @@ package final class MachOThunkEnvironment: ThunkEvaluationEnvironment, MachOThun
               ImageAddressSpace(of: foreignImage).containsAddress(address)
         else { return nil }
         return foreignImage
+    }
+
+    /// The image of the cache whose segments hold `address`, when it is not
+    /// this one — for an address in any segment, data included; `nil`
+    /// outside a cache or when no image is found.
+    ///
+    /// `CacheImageLocator` goes by `__TEXT` alone: a cache lays every image's
+    /// `__TEXT` out in one run and every image's data in another, so for a
+    /// data address — a metadata record — the image whose `__TEXT` precedes
+    /// it is merely the last one of the run, and its segments say so. The
+    /// address came out of one of this image's GOT slots, which dyld binds
+    /// to what a library it links exports, directly or re-exported: those
+    /// are searched next, by their segments.
+    package func foreignCacheImage(holding address: UInt64) -> MachOFile? {
+        guard cacheImages != nil, !addressSpace.containsAddress(address) else { return nil }
+        if let image = foreignCacheImage(containing: address) { return image }
+        return dependencyImages.image(holding: address, searchPaths: searchPaths)
     }
 
     /// The names `image` exports at `address`, among those that can name a
