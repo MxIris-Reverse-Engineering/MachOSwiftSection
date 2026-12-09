@@ -261,7 +261,9 @@ ret
 
 ControlCenter 的 thunk 用 128 位的 `q0` 一次搬两个实参字。解码器现在把 SIMD&FP 寄存器的各种宽度（`b`、`h`、`s`、`d`、`q`、`v`）折叠成同一个寄存器（`ThunkRegister.simd(_:)`）：`ldr q0` 写进去的东西，`str d0` 要能读到。`q` / `d` 宽度的单寄存器与成对读写（`ldr`、`ldur`、`str`、`stur`、`ldp`、`stp`）解码成 `ThunkOperation.loadSIMDRegistersFromMemory` / `storeSIMDRegistersToMemory`，求值器按 64 位字记它们的值，一个 `q` 寄存器两个字，`d` 宽的读取把高位那个字作废。经过一次调用后，只有 `v8`–`v15` 的低 64 位保留（AAPCS64 规定由被调方保存的只有这些）。
 
-只建模这两种宽度，因为只有它们装得下指针。更窄的宽度、两个寄存器宽度不同的成对读写、literal load、带索引的寻址和写回式读写仍是不认识的指令，它写到的 SIMD 寄存器照样作废。向量 `mov`、`umov` 一类不会被当成通用寄存器之间的 `mov`：取操作数时只认通用寄存器，SIMD 寄存器只经这两种读写设值。
+只建模这两种宽度，因为只有它们装得下指针。更窄的宽度、两个寄存器宽度不同的成对读写、literal load、带索引的寻址和写回式读写仍是不认识的指令，它写到的 SIMD 寄存器照样作废。向量 `mov`、`umov` 一类不会被当成通用寄存器之间的 `mov`：取操作数时只认通用寄存器，SIMD 寄存器只经这两种读写和下面的 `fmov` 设值。
+
+通用寄存器与 SIMD 寄存器之间只认 64 位的 `fmov`：`fmov xN, dM` 把 `vM` 的低位字（字 0）搬进 `xN`，`fmov dM, xN` 把 `xN` 写进字 0、把字 1 作废（A64 写 `d` 寄存器会把高 64 位清零，这里按作废处理，与 `d` 宽的读取一致）。outlined 的版本检查 thunk 在回退支原样返回 owner 的泛型实参时就是这样写的：`ldr q0, [sp]; fmov x0, d0`（Mist 的 `windowResizability`、macOS 27.2 的十四个 widget 扩展）。这一支读不出时，按「版本检查有一支读不出就整个留占位」的规则，整个 thunk 都是占位。
 
 ### opaque 类型分支：`swift_getOpaqueTypeMetadata2`
 
@@ -356,7 +358,7 @@ Sources/Output/SwiftDeclarationRendering/
 - **真实框架**（`AccessorThunkReaderTests`、`OpaqueTypeRenderingIntegrationTests`，归档 cache 门控的 `ArchivedMacOSCacheSwiftUICoreMergedAccessorTests` 与 `ArchivedIOSCacheThunkTests`）：SwiftUI 的 17 条 witness 全部解出、两支都在、注释打出来；SwiftUICore 两个合并 accessor 字段在 macOS 26.6 的 cache 上读成 `Mutex<…>`；iOS 26.3.1 设备 cache 上经 stub island 的字段与 witness 全部解出。合并 accessor 那组原名 `HostCacheSwiftUICoreMergedAccessorTests`，读的是宿主 cache。宿主升到 macOS 26.7 / 27.0 后，SwiftUICore 这两个字段的 mangled name 直接写出 `Synchronization.Mutex<…>`，不再经 accessor，测试便无字段可读、一直红着（2026-09-17 起）。2026-09-26 改为固定读 26.6 归档并改名。
 - **解码器**（`CapstoneThunkDecoderTests`，真实编码）：条件跳转带目标、`brk` 是陷阱、不认识的指令报它写的寄存器、PAC 指令保值。
 - **oracle 测试**（`ConstructedThunkOracleTests`）：这是整套功能里最重要的一条。对 SwiftUI 每个非泛型 conformer 的每条 kind-9 witness，离线读出的答案必须和进程内 runtime 执行 thunk 得到的答案逐字相等（私有上下文的拼写做归一化）。它抓的正是「真实、全限定、错误」的读法——0028 第一版的两处误读（漏掉尾调用、把中间结果当答案）都是它揪出来的。
-- **按体积优化编出的 thunk**：合成指令序列钉规则——`CapstoneThunkDecoderTests` 用 ControlCenter 里的真实编码测 SIMD 读写，`ThunkTypeEvaluatorTests` 测 SIMD 字经栈往返、没动过栈指针的 helper 整份采纳而开栈帧的照旧作废、半途结束的 helper 不采纳（换方向重跑，两个方向都没离开就按 AAPCS）、尾调用到认不出的目标先作废寄存器、opaque 元数据调用，`AccessorThunkAnalyzerTests` 测经 helper 的版本检查（helper 先取实参、形状不对或动了栈指针时不认）。`OpaqueTypeDescriptorEnvironmentTests` 测描述符的定位与槽位数法，`OpaqueTypeNodeBuilderTests` 拿编译器自己写的引用对照节点形状（按名 bind、本镜像地址、分层），`AbstractMangledNameInstantiationTests` 钉 `AbstractV2` 入口。端到端：`OutlinedAccessorThunkFixtureTests` 把同一份探针按 `-Osize` 与 `-O` 现编两份（前提断言两份真的不同：一份经 helper、一份直接调检查函数），两个 `Body` 两支都要读出且两份一致；`ReexportedDependencyResolutionTests` 钉 SwiftUICore 里的 accessor 与 `onChange` 描述符经 re-export 找得到；`OutlinedAccessorThunkInterfaceTests`（`SwiftInterfaceTests`）看 interface 文本与分支注释；`ControlCenterOutlinedThunkTests` 按 arm64e slice 的 `LC_UUID` 门控，逐个核对四个 thunk 的版本与两支，别的构建直接跳过。
+- **按体积优化编出的 thunk**：合成指令序列钉规则——`CapstoneThunkDecoderTests` 用 ControlCenter 里的真实编码测 SIMD 读写、用 Mist 与 widget 扩展里的真实编码测 `fmov`，`ThunkTypeEvaluatorTests` 测 SIMD 字经栈往返与经 `fmov` 进出通用寄存器、没动过栈指针的 helper 整份采纳而开栈帧的照旧作废、半途结束的 helper 不采纳（换方向重跑，两个方向都没离开就按 AAPCS）、尾调用到认不出的目标先作废寄存器、opaque 元数据调用，`AccessorThunkAnalyzerTests` 测经 helper 的版本检查（helper 先取实参、形状不对或动了栈指针时不认）。`OpaqueTypeDescriptorEnvironmentTests` 测描述符的定位与槽位数法，`OpaqueTypeNodeBuilderTests` 拿编译器自己写的引用对照节点形状（按名 bind、本镜像地址、分层），`AbstractMangledNameInstantiationTests` 钉 `AbstractV2` 入口。端到端：`OutlinedAccessorThunkFixtureTests` 把同一份探针按 `-Osize` 与 `-O` 现编两份（前提断言两份真的不同：一份经 helper、一份直接调检查函数），两个 `Body` 两支都要读出且两份一致；`ReexportedDependencyResolutionTests` 钉 SwiftUICore 里的 accessor 与 `onChange` 描述符经 re-export 找得到；`OutlinedAccessorThunkInterfaceTests`（`SwiftInterfaceTests`）看 interface 文本与分支注释；`ControlCenterOutlinedThunkTests` 按 arm64e slice 的 `LC_UUID` 门控，逐个核对四个 thunk 的版本与两支，别的构建直接跳过。
 - **调查用探针**（`RealThunkShapeProbe`、`ThunkResolutionSurveyProbe`，默认禁用）：把 SwiftUI 每个不同形态的 thunk 或每条引用的解析结果打印出来，遇到新形态时临时启用看一眼。
 
 ## 已知降级
@@ -380,7 +382,7 @@ Sources/Output/SwiftDeclarationRendering/
 | 开栈帧的 outlined helper（outliner 在 helper 里自己保存返回地址的那种） | 照旧按 AAPCS 处理，不采纳它设的寄存器与栈槽；靠这些值的那一支留占位符。目前的样本里没有 |
 | opaque 类型分支的描述符地址落在 cache 里另一个镜像 | 不跟，那一支留占位符。目前的样本里没有 |
 | opaque 类型分支的实参分不清层（`Outer<A>.Inner` 对 `Outer.Inner<A>`、局部声明、参数包、被 same-type 要求固定的参数），或描述符的层次读不出 | 那一支留占位符 |
-| SIMD 寄存器的 `s` / `h` / `b` 宽度、宽度不同的成对读写、literal load、带索引或写回式的读写 | 不建模，写到的寄存器作废 |
+| SIMD 寄存器的 `s` / `h` / `b` 宽度、宽度不同的成对读写、literal load、带索引或写回式的读写；`fmov` 除 `x` 与 `d` 之间搬运以外的形式（`w` / `s` / `h`、`v0.d[1]`、`d` 到 `d`、立即数） | 不建模，写到的寄存器作废 |
 
 ## 术语对照
 

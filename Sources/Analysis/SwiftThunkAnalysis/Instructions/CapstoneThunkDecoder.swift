@@ -215,6 +215,8 @@ public enum CapstoneThunkDecoder {
                 shift = 0
             }
             return .moveImmediateKeepingOtherBits(destination: destination, value: value, shift: shift)
+        case .fmov:
+            return lowSIMDWordMove(of: operands) ?? .unmodelled(writtenRegisters: [])
         case .ldr, .ldur:
             if let simdAccess = simdMemoryAccess(registerCount: 1, isLoad: true, of: instruction) { return simdAccess }
             guard let destination = register(at: 0, of: operands) else { return .unmodelled(writtenRegisters: []) }
@@ -381,6 +383,33 @@ public enum CapstoneThunkDecoder {
         )
     }
 
+    /// `fmov xN, dM` / `fmov dM, xN` as
+    /// ``ThunkOperation/moveLowSIMDWord(destination:source:)``, or `nil` for
+    /// every other `fmov`: the 32- and 16-bit forms (`w` / `s` / `h`), the
+    /// upper half of a `q` register (`v0.d[1]`, which carries a vector
+    /// index), a move between two SIMD&FP registers and the immediate form.
+    /// The zero register is a source like any other (`fmov d0, xzr`); it is
+    /// never a destination worth reading.
+    private static func lowSIMDWordMove(of operands: [AArch64.Operand]) -> ThunkOperation? {
+        guard operands.count == 2,
+              let destinationRegister = operands[0].register,
+              let sourceRegister = operands[1].register,
+              operands[0].vectorIndex == nil,
+              operands[1].vectorIndex == nil
+        else { return nil }
+        if isDoubleWordRegister(destinationRegister),
+           let destination = generalPurposeRegister(from: destinationRegister),
+           let source = simdRegister(from: sourceRegister), source.wordCount == 1 {
+            return .moveLowSIMDWord(destination: destination, source: source.register)
+        }
+        if let destination = simdRegister(from: destinationRegister), destination.wordCount == 1,
+           isDoubleWordRegister(sourceRegister) || sourceRegister == .xzr,
+           let source = generalPurposeRegister(from: sourceRegister) {
+            return .moveLowSIMDWord(destination: destination.register, source: source)
+        }
+        return nil
+    }
+
     private static func semanticInstruction(of instruction: borrowing InstructionView<AArch64>) -> AArch64Ins? {
         // v6 reports an alias's real opcode with the displayed alias's operands:
         // `mov x0, x1` is `orr` with two operands. The alias decides how those
@@ -412,9 +441,10 @@ public enum CapstoneThunkDecoder {
     }
 
     /// The general-purpose register (or stack pointer) at `index`. A SIMD&FP
-    /// register reads as `nil`, so an instruction on one — a vector `mov`, an
-    /// `fmov` — never passes for the general-purpose operation it resembles;
-    /// the SIMD&FP loads and stores are read by ``simdMemoryAccess(registerCount:isLoad:of:)``.
+    /// register reads as `nil`, so an instruction on one — a vector `mov`, a
+    /// `umov` — never passes for the general-purpose operation it resembles;
+    /// the SIMD&FP loads and stores are read by ``simdMemoryAccess(registerCount:isLoad:of:)``,
+    /// and `fmov` between the two files by ``lowSIMDWordMove(of:)``.
     private static func register(at index: Int, of operands: [AArch64.Operand]) -> ThunkRegister? {
         guard index < operands.count, let register = operands[index].register else { return nil }
         return generalPurposeRegister(from: register)

@@ -48,7 +48,7 @@ kind-9 *field record* 的 thunk 根本没有版本检查（fixture 的 noncopyab
 | 套件（`Tests/SwiftThunkAnalysisTests/`） | 钉住什么 |
 |---|---|
 | `AccessorThunkAnalyzerTests` | 合成序列上的三种形状、单次查找回退、局限 |
-| `ThunkTypeEvaluatorTests` | 栈模型、跟进（含 frameless callee 的采纳与半途结束）、SIMD 字、opaque 元数据调用、能力标志、步数上限 |
+| `ThunkTypeEvaluatorTests` | 栈模型、跟进（含 frameless callee 的采纳与半途结束）、SIMD 字（含 `fmov`）、opaque 元数据调用、能力标志、步数上限 |
 | `ThunkRegisterTrackerTests` | `adrp` / `add` 地址跟踪 |
 | `ConstructedThunkOracleTests` | 构造型 thunk 与预期答案对照 |
 | `MergedAccessorFixtureTests` | 编译器合并的 `…MaTm` accessor |

@@ -72,6 +72,10 @@ import Foundation
 /// SIMD&FP registers are tracked as 64-bit words, two per register: enough
 /// for the `q` register a thunk carries two argument words in from the
 /// buffer to the stack. Across a call only word 0 of `v8`–`v15` survives.
+/// `fmov xN, dM` reads word 0 into a general-purpose register — how an
+/// outlined version-checked thunk's fallback arm returns the owner's
+/// argument (`ldr q0, [sp]; fmov x0, d0`) — and `fmov dM, xN` writes it
+/// and forgets word 1.
 ///
 /// The stack is modelled as slots keyed by their offset from the stack
 /// pointer *at entry*: `sub sp, sp, #48` moves the pointer, and every later
@@ -439,8 +443,21 @@ public struct ThunkTypeEvaluator {
                     store(valuesBySIMDWord[SIMDWord(register: source, index: wordIndex)], to: base, displacement: wordDisplacement)
                 }
             }
-        case .moveLowSIMDWord(let destination, _):
-            forget(destination)
+        case .moveLowSIMDWord(let destination, let source):
+            if source.isSIMD {
+                // `fmov xN, dM`: word 0 of `vM`, whatever its high word holds.
+                assign(valuesBySIMDWord[SIMDWord(register: source, index: 0)], to: destination)
+            } else if destination.isSIMD {
+                // `fmov dM, xN`: writing a `d` register zeroes its high word;
+                // forgotten rather than modelled as zero, as a `d`-wide load
+                // does — nothing a thunk reads back as a type.
+                forget(destination)
+                if let value = valuesByRegister[source] {
+                    valuesBySIMDWord[SIMDWord(register: destination, index: 0)] = value
+                }
+            } else {
+                forget(destination)
+            }
         case .call(let target):
             callSites.append(CallSite(instructionIndex: instructionIndex, target: target))
             call(environment.callee(at: target), staticTarget: target, at: instructionIndex, policy: policy)
@@ -1006,7 +1023,8 @@ public struct ThunkTypeEvaluator {
         guard !register.isZeroRegister else { return }
         if register.isStackPointer { movedStackPointer = true }
         guard !register.isSIMD else {
-            // SIMD&FP registers hold words, set only by their own loads.
+            // SIMD&FP registers hold words, set only by their own loads
+            // and `fmov`.
             forget(register)
             return
         }
