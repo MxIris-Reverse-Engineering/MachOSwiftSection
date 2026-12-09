@@ -474,7 +474,7 @@ enum ProtocolDescriptorSymbols {
               let symbolName = try? mangleAsString(Node.createTransient(kind: .global, children: [
                   Node.createTransient(kind: .protocolRequirementsBaseDescriptor, children: [protocolType]),
               ])),
-              protocolType(ofRequirementsBaseDescriptorNamed: symbolName) == protocolType
+              Self.protocolType(ofRequirementsBaseDescriptorNamed: symbolName) == protocolType
         else { return nil }
         return symbolName
     }
