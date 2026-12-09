@@ -17,6 +17,12 @@
 
 模型的设计张力就在这里：它要够打印一份完整接口，又不能钉住 Mach-O。索引完之后宿主可能只想拿一张类型表做界面，这时还抱着解析好的 wrapper 和整张符号表就说不过去了。
 
+## 成员装在按需分配的盒子里
+
+八个成员数组（`variables`、`functions`、`subscripts`、三个 `static…`、`allocators`、`constructors`）、`orderedMembers` 与 `deallocatorSymbol`、`destructorSymbol` 不是定义自己的存储属性，而是一个私有 `final class MemberStorage` 里的字段，定义只持有一个可选引用；对外仍是同名的 `public package(set)` 计算属性，没有盒子时读成空值（RuntimeViewer 提案 `draft-index-memory-slimming`「索引瘦身」）。没被打印过的类型从没写入成员，这十一个空字段原来也各占实例里的位置。`types`、`protocols`、`wrappedProperties`、`objcProtocolNames`、`fields` 留在定义本身。
+
+写入空值不分配盒子；修改（`append` 之类）经 `_modify` 加 key path 下标落到盒子自己的数组上，不复制整个数组。`_modify` 带下划线，是因为正式的 coroutine accessor 在 Swift 6.4 里还是实验特性。`DefinitionMemberStorageTests` 钉住「没写过就没有盒子、读写如前」（测试经 `package` 的 `hasAllocatedMemberStorageForTesting` 查有没有盒子），`DeclarationModelInstanceSizeTests` 的上限随之收紧到 `TypeDefinition` 336、`ExtensionDefinition` 176 字节。**新加的成员数组放进盒子**，除非它在构建时就总会写入。
+
 ## 构造时定死的事实
 
 有两样事实在构造时从描述符算一次、存成 `let`，`SwiftDeclarationIndexer.prepare()` 一返回整张表就都有值，宿主可以逐行标注而不必等任何定义被索引，也不必抱着 Mach-O：
@@ -149,6 +155,7 @@ SE-0400 的 init accessor 是 `AccessorKind.initAccessor`（符号后缀 `vi`，
 | 套件 | 钉住什么 |
 |---|---|
 | `DeclarationModelInstanceSizeTests`（SwiftIndexingTests） | 定义的实例尺寸上限，防止把 materialize 的结果缓存回定义 |
+| `DefinitionMemberStorageTests`（SwiftIndexingTests） | 成员盒子：没写入就不分配，读写与原来的存储属性相同 |
 | `ConcurrentDefinitionPrintingTests`（SwiftPrintingTests） | 同一 printer 并发打印同一定义、父子定义 |
 | `WrappedPropertyRecoveryTests`、`ObservableMacroRecognitionTests`、`ObservableMacroExpansionRecoveryTests`、`InitAccessorIndexingTests`（SwiftIndexingTests） | 三种源码事实的恢复 |
 | `MemberIdentityRecoveryTests`、`OverrideRecoveryPredicateTests`、`SpecializedInitializerNameTests`（SwiftIndexingTests） | 成员身份、override 判定、特化 initializer 的名字改写 |

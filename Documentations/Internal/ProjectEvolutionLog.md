@@ -3901,6 +3901,19 @@
 - **留下的**：app 内嵌框架不在默认搜索路径里；检查函数被剥了名的版本检查认不出（Photos、AgenticFeedbackUI，可以按函数体的形状认）；ObjC 成员的 IMP 内联了实现、两边只共有一个无名地址时联结不上（NotesUI，需要新的证据种类，另立提案）；MachOKitExtensions 的 `SharedCacheRegistry` 不认领晚注册的缓存组，第一个镜像的每镜像缓存留到进程结束；一个 `Body` 里多处带条件的引用时，分支注释多出一行「always:」；Keyboard Cowboy 两个同名私有 `@objc protocol SBApp` 共用一张成员表，输出随哈希种子变；自审第 3 轮登记不修的四处分析层读法，都只会多留占位（[ReviewAdjudications](ReviewAdjudications.md) A116）。
 - **对应版本**：MachOKitExtensions 3.7.1（lazy bind）、3.7.2（rebase opcode，本库下限在功能分支上抬到 3.7.2）；本库尚未发版。发版说明要写：第三方 app 里存闭包、元组、关联类型、ObjC 类的字段与 witness，不再印成 `accessor function at N`。
 
+## 2026-12-09 索引瘦身：Swift 符号索引紧凑存放，ObjC 一侧跟上按需解析
+
+- **时间段**：2026-12-09，本库 `feature/index-memory-slimming`，同名分支横跨 swift-demangling、MachOKitExtensions、MachOObjCSection 与 RuntimeViewer。在 JHs-Mac-Studio 上写，编译与测试都在 JHs-Mac-Studio-Ultra 上。提案在 RuntimeViewer：`draft-index-memory-slimming`「索引瘦身：ObjC 成员打印时才解析，Swift 符号索引紧凑存放」，In Progress（编号落地时取）。
+- **动机**：RuntimeViewer 的语料优先（它的提案 0124）之后，仍保留索引的镜像每个都还很大；主程序往下 5 层依赖全部保留索引时，引擎进程常驻约 364 MB。
+- **关键决策**：
+  - 符号索引三处只改存放、不改结果：按偏移的行索引冻结时平铺成 MachOKitExtensions 的 `SymbolRowOffsetTable`；每行的根节点下标存成 `RootNodeIndexTable`（`UInt32`，`UInt32.max` 表示没有树，靠 swift-demangling 的 `@_spi(Storage)` `NodeIndex(rawValue:)`）；`symbolRowsByKind` 冻结时按元素数重建。单行符号表的一次分配做在 MachOKitExtensions，本库的拆表调用点不用改。
+  - `ExtensionDefinition` 与 `TypeDefinition` 把少用的成员数组装进按需分配的盒子，第一次写入非空值时才分配；属性保留 `public package(set)`，源码兼容。判据是「写入过成员」而不是「`index(in:)` 过」：indexer 在 `prepare()` 阶段就会往扩展里写成员。
+  - MachOObjCSection 的索引器改为只留记录、成员打印时按需解析之后，删掉没有宿主注册过的 `ObjCInterfaceIndexerClassHierarchyProvider` 与 `SwiftDeclarationIndexer.registerObjCClassHierarchyProvider(_:)`；`ObjCClassHierarchy.init(classInfoChain:categoryInfos:isAncestorChainComplete:)` 是有测试的公开接口，留下并移进 `ObjCClassHierarchy+ClassInfoChain.swift`，SwiftIndexing 不再依赖 `ObjCMetadataSource`。`swift-section objc dump` 整次命令共用一个 `ObjCResolutionSession`，输出不变。
+- **落地模块**：`SwiftSymbols`（`SwiftSymbolIndexStore`、`RootNodeIndexTable`）、`SwiftDeclaration`（两个定义的成员盒子）、`SwiftIndexing`、`SwiftSectionKit`（`ObjCDumpRequest`、`ObjCInterfaceSession`）。
+- **文档**：[`SwiftSymbolIndexStore`「紧凑存放」](Modules/SwiftSymbols/SwiftSymbolIndexStore.md#紧凑存放)、[`TypeDefinition`](Modules/SwiftDeclaration/TypeDefinition.md) 与 [`ExtensionDefinition`](Modules/SwiftDeclaration/ExtensionDefinition.md) 的成员盒子一节；[SymbolIndexStoreMemoryOptimization.md](SymbolIndexStoreMemoryOptimization.md) 补记；provider 删除后 [ObjCMemberRecovery.md](ObjCMemberRecovery.md)、[ClassesWithoutClassObjects.md](ClassesWithoutClassObjects.md)、[Modules/SwiftIndexing.md](Modules/SwiftIndexing.md)、[ObjCClassHierarchy.md](Modules/SwiftObjCInterop/ObjCClassHierarchy.md) 跟着改；术语表的 bucket 一条。CLI 的输出与 flag 不变，agent 插件 skill 不用改。
+- **验证**：RuntimeViewer 的验收（Ultra，Release）：5 层依赖、457 个镜像全部保留索引时，引擎进程结束读数从约 364 MB 降到约 227 MB（含 MachOObjCSection 一侧）。本库全量 `swift test --skip IntegrationTests` 在本地依赖模式下 21 个测试包全过；新测试 `SymbolIndexCompactStorageTests`、`DefinitionMemberStorageTests`、`ObjCDumpResolutionSessionTests`，`DeclarationModelInstanceSizeTests` 的上限收紧到 336 / 176 字节。
+- **对应版本**：未发版。收尾时 MachOKitExtensions 发下一个次版本、本库抬它与 swift-demangling 的下限。发版说明要写：`registerObjCClassHierarchyProvider(_:)` 与 `ObjCInterfaceIndexerClassHierarchyProvider` 已删除（源码破坏性）；符号索引与声明模型更省内存，输出不变。
+
 ## 维护约定
 
 1. **每个非平凡批次结束时必须在本文追加/更新一节**（新工作弧新增一节；延续既有弧则在该节

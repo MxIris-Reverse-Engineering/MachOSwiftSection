@@ -38,12 +38,12 @@
 ## 交给谁
 
 - **本库的 ObjC 方法表**（`ObjCClassMethodIndex`）：`runtimeNames(forSwiftClassQualifiedName:in:)` 把本索引的名字并进来，`hierarchy(forRuntimeName:in:)` 在找不到 class object 时从本索引读方法表、续链。这一侧不按 ObjC 祖先过滤，纯 Swift 类本来就没有 ObjC 方法，不出表。
-- **MachOObjCSection 的索引器**：`ObjCSuppliedClass.swiftClassesWithoutClassObjects(in:)`（SwiftIndexing，公开）交出全部泛型类，以及有 ObjC 祖先的另外两种——编译器只给这些类往 `__objc_stublist` 登记 stub，MachOObjCSection 给它们写的注释也是 `registered through __objc_stublist`。`ObjCInterfaceSession` 与 `ObjCAPIRequests` 构造索引器时传入；`ObjCInterfaceIndexerClassHierarchyProvider` 在 `classGroup(forName:)` 落空时查 `suppliedClassGroup(forName:)`。
+- **MachOObjCSection 的索引器**：`ObjCSuppliedClass.swiftClassesWithoutClassObjects(in:)`（SwiftIndexing，公开）交出全部泛型类，以及有 ObjC 祖先的另外两种——编译器只给这些类往 `__objc_stublist` 登记 stub，MachOObjCSection 给它们写的注释也是 `registered through __objc_stublist`。`ObjCInterfaceSession` 与 `ObjCAPIRequests` 构造索引器时传入；索引器里补充类只能经 `suppliedClassRecord(forName:)` 与 `suppliedClassInfoChain(forName:in:)` 查，`classRecord(forName:)` 对它们返回 `nil`。原来把索引器交给 provider 接缝的 `ObjCInterfaceIndexerClassHierarchyProvider`（在 `classGroup(forName:)` 落空时查 `suppliedClassGroup(forName:)`）没有宿主注册过，已随 RuntimeViewer 的索引瘦身提案（`draft-index-memory-slimming`）删除。
 
 ## 已知限制
 
 - 父类是另一个镜像里的 Swift 类时链就断，`override` 不判。非泛型的那种（SwiftUI 的类继承 SwiftUICore 的类）可以按限定名到依赖镜像的 class list 里找；泛型的那种（`NSHostingView<…>`）在那个镜像里同样没有 class object，要跨镜像读它的 pattern。都留作后续。
-- 本库自己的读取器看不到父类在别的 resilience domain 的类的 category（Swift `extension` 里的 `@objc` 成员）：读取器只读 `__objc_catlist`，这些 category 在 `__objc_catlist2` 里，它们指向的 stub 也读不出类名。MachOObjCSection 的索引器按 `classStubOffset` 归类，宿主经 provider 时拿得到。父类是本模块泛型类的类不受影响：category 指向类自己的 metadata，`targetClassName(of:)` 读出它的运行时名，照常并进方法表。fixture 里还没有带 `@objc` 成员的 `extension`，这两种情况都没有测试钉住。
+- 本库自己的读取器看不到父类在别的 resilience domain 的类的 category（Swift `extension` 里的 `@objc` 成员）：读取器只读 `__objc_catlist`，这些 category 在 `__objc_catlist2` 里，它们指向的 stub 也读不出类名。MachOObjCSection 的索引器按 `classStubOffset` 归类，宿主自己实现 provider、从索引器取这些 category 时拿得到。父类是本模块泛型类的类不受影响：category 指向类自己的 metadata，`targetClassName(of:)` 读出它的运行时名，照常并进方法表。fixture 里还没有带 `@objc` 成员的 `extension`，这两种情况都没有测试钉住。
 - 运行时名要用旧式 mangling 拼，本库没有旧式 remangler，所以别的镜像里的 Swift 父类只能给 Swift 写法，不能给它在运行时的名字。
 
 ## 验证

@@ -24,7 +24,7 @@ SwiftSymbols 是 **Swift 符号索引**层：在 MachOKitExtensions `MachOSymbol
 
 | 子系统 | 文件 | 一句话 |
 |---|---|---|
-| 索引本体 | `SwiftSymbolIndexStore.swift`、`SwiftSymbolTableRouting.swift`、`SharedCacheEvictionGroup+SwiftSymbols.swift` | 采集路由、两段式构建、成员 / 类型 / thunk 各索引与全部查询；eviction group `.swiftSymbolStore`、`.internedNames` |
+| 索引本体 | `SwiftSymbolIndexStore.swift`、`RootNodeIndexTable.swift`、`SwiftSymbolTableRouting.swift`、`SharedCacheEvictionGroup+SwiftSymbols.swift` | 采集路由、两段式构建、成员 / 类型 / thunk 各索引与全部查询，每行根节点下标的 4 字节表；eviction group `.swiftSymbolStore`、`.internedNames` |
 | Swift 语言注册 | `SymbolLanguage+Swift.swift`、C target `SwiftSymbolsRegistration` | 按前缀认 Swift 名字，镜像加载时向 MachOKitExtensions 登记 `.swift` |
 | 符号值与查询出口 | `DemangledSymbol.swift`、`Symbol.swift`、`MachO+Symbol.swift` | 查询吐出的紧凑值、存进模型前的 detach、按偏移查符号的简写 |
 | 节点引用的共享与跨 store 对账 | `InternedNodeReferenceCache.swift`、`StructuralNodeReferenceKey.swift` | 按镜像 / 进程分区的 intern arena；按结构比较的字典 key |
@@ -33,7 +33,7 @@ SwiftSymbols 是 **Swift 符号索引**层：在 MachOKitExtensions `MachOSymbol
 
 ## 重要类型
 
-- [`SwiftSymbolIndexStore`](SwiftSymbols/SwiftSymbolIndexStore.md)：模块的入口。Swift 名字的识别与加载时注册、采集路由、两段式构建与并行 demangle、五个成员索引与带 node 的重载、同一地址按归属分组、导出事实与本地符号、`_symbolic` 符号表。
+- [`SwiftSymbolIndexStore`](SwiftSymbols/SwiftSymbolIndexStore.md)：模块的入口。Swift 名字的识别与加载时注册、采集路由、两段式构建与并行 demangle、紧凑存放、五个成员索引与带 node 的重载、同一地址按归属分组、导出事实与本地符号、`_symbolic` 符号表。
 - [`DemangledSymbol`](SwiftSymbols/DemangledSymbol.md)：查询吐出的 32 字节值，共享镜像的符号表；存进声明模型前必须 detach。也讲 `Symbol.resolve(from:in:)` 一族查询出口。
 - [`StructuralNodeReferenceKey` 与 `InternedNodeReferenceCache`](SwiftSymbols/StructuralNodeReferenceKey.md)：跨 store 是常态时字典该用什么 key；metadata 派生的名字树放进哪个 store。
 - [`LargeStackTaskExecution`](SwiftSymbols/LargeStackTaskExecution.md)：为什么异步入口要包一层、不能起 unstructured `Task {}`、环境变量开关。

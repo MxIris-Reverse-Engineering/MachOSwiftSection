@@ -77,6 +77,8 @@
 
 整个 `Storage` 随镜像驱逐（`removeSubIndexer(_:)`）整体释放。
 
+> **2026-12-09 补记**：RuntimeViewer 的索引瘦身提案（`draft-index-memory-slimming`）又收紧了三处，本节的第 2、3 项随之变化：按偏移的行索引由 `[Int: SymbolRowBucket]` 字典换成冻结时平铺的 `SymbolRowOffsetTable`（`SymbolRowBucket` 只留在采集阶段与成员索引里）；`rootNodeIndexByTableRow` 由每行 8 字节的 `[NodeStore.NodeIndex?]` 换成每行 4 字节的 `RootNodeIndexTable`（`UInt32.max` 表示没有树）；`symbolRowsByKind` 冻结时按元素数重建。形态与理由见 [`SwiftSymbolIndexStore`「紧凑存放」](Modules/SwiftSymbols/SwiftSymbolIndexStore.md#紧凑存放)。
+
 ## 取舍与影响面
 
 这套表示不是免费的，五条约束按代价从「环境假设」到「维护纪律」排列：

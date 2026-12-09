@@ -23,13 +23,13 @@ SwiftIndexing 把**一个镜像**变成声明模型：从 Swift section 和符�
 |---|---|---|
 | 镜像索引 | `SwiftDeclarationIndexer.swift`、`SwiftDeclarationIndexConfiguration.swift`、`SymbolIndexStoreKind+TypeKind.swift` | 读 section 与符号，造定义、挂嵌套、从符号建 extension、合并同一源码容器 |
 | ObjC 导入声明 | `SwiftDeclarationIndexer+ObjCImportedDefinitions.swift` | 镜像里的 ObjC 类、category、协议按 Swift 导入的样子，按需造定义 |
-| 交给 ObjC indexer 的适配 | `ObjCInterfaceIndexerClassHierarchyProvider.swift`、`ObjCSuppliedClass+SwiftClassesWithoutClassObjects.swift` | 把 MachOObjCSection 已建好的类层级交给 `override` 还原；把没有 class object 的 Swift 类交给 ObjC indexer |
+| 与 ObjC indexer 的衔接 | `ObjCClassHierarchy+ClassInfoChain.swift`、`ObjCSuppliedClass+SwiftClassesWithoutClassObjects.swift` | 把 MachOObjCSection 解析出的 info 链转成 `override` 还原用的类层级；把没有 class object 的 Swift 类交给 ObjC indexer |
 | 事件处理器 | `SwiftIndexEventsHandlers.swift`、`SwiftIndexEventReporter.swift` | 三个现成的 `SwiftIndexEvents.Handler`：控制台、系统日志、给界面用的 `AsyncStream` |
 
 ## 重要类型
 
 - [`SwiftDeclarationIndexer`](SwiftIndexing/SwiftDeclarationIndexer.md)：模块的全部入口。`prepare()` 一趟建好镜像级模型，`all…` 属性合并子 indexer，自己的生命周期决定镜像缓存的生命周期。
-- `ObjCInterfaceIndexerClassHierarchyProvider`：宿主已经用 `ObjCInterfaceIndexer` 索引过 ObjC 一侧时，经 `registerObjCClassHierarchyProvider(_:)` 交给库，库就不再读一遍方法表。自带 ObjC indexer 的宿主（RuntimeViewer）改用 `ObjCClassHierarchy.init(classInfoChain:categoryInfos:isAncestorChainComplete:)` 自己转换；祖先链完不完整由调用方判断，ObjC indexer 在跟不过去的父类处默默停下（提案 [0047](../../Evolutions/0047-objc-ancestor-override-recovery.md)）。
+- `ObjCClassHierarchy.init(classInfoChain:categoryInfos:isAncestorChainComplete:)`：宿主自己实现 `ObjCClassHierarchyProviding`、手里有 MachOObjCSection 索引器时，用它把 `ObjCInterfaceIndexer.classInfoChain(forName:in:)` 解析出的 info 链转成类层级；祖先链完不完整由调用方判断，ObjC indexer 在跟不过去的父类处默默停下（提案 [0047](../../Evolutions/0047-objc-ancestor-override-recovery.md)）。原来这里还有现成的适配器 `ObjCInterfaceIndexerClassHierarchyProvider` 与登记入口 `registerObjCClassHierarchyProvider(_:)`，都没有调用方；ObjC 索引器改为只留记录、成员按需解析之后（RuntimeViewer 提案 `draft-index-memory-slimming`「索引瘦身」），适配器每问一个类都要现解析整条父类链，两者一起删除，本模块也不再依赖 `ObjCMetadataSource`。
 - `ObjCSuppliedClass.swiftClassesWithoutClassObjects(in:)`：泛型类与 `__objc_stublist` 登记的类在 `__objc_classlist` 里没有 class object，由这里作为补充类交给 ObjC indexer（提案 [0078](../../Evolutions/0078-objc-classes-without-class-objects.md)）。
 - `ConsoleEventHandler`：CLI 挂的处理器，**只写 stderr**（stdout 留给生成的 Swift / JSON，issue #102 里诊断混进 stdout 弄坏了一份 interface），用 `fputs` 而不是会抛 ObjC 异常的 `FileHandle.standardError.write(_:)`；`label` 区分并发索引的多个输入。
 - `SwiftIndexEventReporter`：把事件转成适合界面显示的 `Report`，经 `AsyncStream` 交出。

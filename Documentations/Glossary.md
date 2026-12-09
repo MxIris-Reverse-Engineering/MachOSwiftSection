@@ -84,7 +84,7 @@ ABI 层的测试方式：把 SwiftFixture fixture 里 ABI 层读得到的**每�
 
 ### bucket（桶）
 
-分类索引里「一个键对应的一组符号表行号」（如 `symbolRowsByOffset` 的值、`MemberSymbolRows` 的叶子）。旧形态是 `[UInt32]` 小数组——绝大多数桶只有一个元素，却各付一次堆分配；提案 0003 落地后值形态为 `SymbolRowBucket`（单元素内联于字典槽，第二个元素起才落堆数组），迭代序保持插入序。
+分类索引里「一个键对应的一组符号表行号」（如 `MemberSymbolRows` 的叶子；按偏移的行索引在采集阶段也是，冻结后平铺成 `SymbolRowOffsetTable`，见 [`SwiftSymbolIndexStore`「紧凑存放」](Internal/Modules/SwiftSymbols/SwiftSymbolIndexStore.md#紧凑存放)）。旧形态是 `[UInt32]` 小数组——绝大多数桶只有一个元素，却各付一次堆分配；提案 0003 落地后值形态为 `SymbolRowBucket`（单元素内联于字典槽，第二个元素起才落堆数组），迭代序保持插入序。
 
 - **主要出现在**：`Sources/Symbols/SwiftSymbols/SwiftSymbolIndexStore.swift`、MachOKitExtensions `Sources/MachOSymbols/SymbolRowBucket.swift`
 - **延伸阅读**：[提案 0003](Evolutions/0003-symbol-row-bucket-flattening.md)

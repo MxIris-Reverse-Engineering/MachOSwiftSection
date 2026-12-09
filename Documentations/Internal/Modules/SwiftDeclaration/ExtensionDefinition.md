@@ -15,6 +15,14 @@
 
 索引期用的 section wrapper 数组（`types`、`protocols`、`protocolConformances`、`associatedTypes` 以及按解析值做 key 的 conformance 映射）是**索引期临时物**，`prepare()` 结束就释放，没有公开投影。索引后还留着的 conformance 事实是名字级的映射（`conformingProtocolNamesByTypeName` / `conformingTypesByProtocolName` 及其合并变体），后续消费者要的就是这些。
 
+## 成员装在按需分配的盒子里
+
+八个成员数组（`allocators`、`constructors`、`variables`、`functions`、`subscripts`、三个 `static…`）、`missingSymbolWitnesses`、`orderedMembers`、`generatingMacro` 与 `objcImplementation` 装在一个私有 `final class MemberStorage` 里，第一次写入非空值时才分配；对外仍是同名的 `public package(set)` 计算属性，没有盒子时读成空值（RuntimeViewer 提案 `draft-index-memory-slimming`「索引瘦身」）。`types`、`protocols` 在构建时就写，留在定义本身。
+
+判据是「写入过成员」，不是「`index(in:)` 过」：`SwiftDeclarationIndexer` 在 `prepare()` 阶段就会往一部分扩展里写成员（不只 conformance 扩展的 `index(in:)`），这些扩展没被打印也有盒子。实测全部索引的 SwiftUI 上约 32% 的扩展没有盒子；省下的主要来自没被打印过的依赖镜像。
+
+写入空值不分配盒子；修改（`append` 之类）经 `_modify` 加 key path 下标落到盒子自己的数组上，不复制整个数组。`_modify` 带下划线，是因为正式的 coroutine accessor 在 Swift 6.4 里还是实验特性。`DefinitionMemberStorageTests` 钉住「没写过就没有盒子、读写如前」（测试经 `package` 的 `hasAllocatedMemberStorageForTesting` 查有没有盒子），`DeclarationModelInstanceSizeTests` 的上限随之收紧到 `TypeDefinition` 336、`ExtensionDefinition` 176 字节。**新加的成员数组放进盒子**，除非它在构建时就总会写入。
+
 ## `index(in:)`
 
 conformance extension 的 `index(in:)` 把每个 resilient witness 对到实现符号上、建出成员，最后按偏移排 `orderedMembers`。没有描述符的块、或 conformance 没有 resilient witness 的块，直接算作完成的一趟（返回即标记已索引），这样打印器的几次探测不会每次都重新 materialize；materialize 抛错则保持未索引，下次重试。
@@ -46,6 +54,7 @@ SE-0436 的类在 `__swift5_*` 里没有身影，模型里它就是那个 `__C.X
 | `ObjCWrittenCategoryConformanceTests`（SwiftIndexingTests） | 纯 ObjC 镜像的 category 不产生 conformance extension |
 | `ResolvedAssociatedTypeWitnessTests`（SwiftIndexingTests） | 冻进模型的 associated type witness 文本 |
 | `ThunkOnlyObjCMemberTests`、`ObjCMemberRecoveryTests`（SwiftInterfaceTests） | extension 成员的替身与 ObjC 方法表事实 |
+| `DefinitionMemberStorageTests`、`DeclarationModelInstanceSizeTests`（SwiftIndexingTests） | 成员盒子按需分配、读写如前；实例尺寸上限 |
 
 ## 相关文档
 

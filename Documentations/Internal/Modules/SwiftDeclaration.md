@@ -33,7 +33,7 @@ SwiftDeclaration 是**共享声明模型**：`SwiftIndexing` 往里填，`SwiftP
 
 ## 重要类型
 
-- [`TypeDefinition`](SwiftDeclaration/TypeDefinition.md)：nominal type 的定义，也是新人最常改的类型。描述符引用与 materialization 纪律、构造时定死的事实、每个定义只索引一次（`DefinitionIndexing`，七个定义共用）、十一个索引扩展的顺序约束、替身成员、ObjC 方法表事实、property wrapper、`@Observable`、init accessor。
+- [`TypeDefinition`](SwiftDeclaration/TypeDefinition.md)：nominal type 的定义，也是新人最常改的类型。描述符引用与 materialization 纪律、成员装在按需分配的盒子里（`ExtensionDefinition` 同样）、构造时定死的事实、每个定义只索引一次（`DefinitionIndexing`，七个定义共用）、十一个索引扩展的顺序约束、替身成员、ObjC 方法表事实、property wrapper、`@Observable`、init accessor。
 - [`ExtensionDefinition`](SwiftDeclaration/ExtensionDefinition.md)：extension 块。conformance 的描述符引用与 witness 认领、索引器写上的标记、`@objc @implementation` 类挂在这里、哪些东西不会成为 extension。
 - [`ExportStatus`](SwiftDeclaration/ExportStatus.md)：声明在不在 export trie 里。六个值、四种「没有结论」的作用域、三条判定腿、只能按 `isDefinitelyNotExported` 过滤。
 - [`SwiftIndexEvents`](SwiftDeclaration/SwiftIndexEvents.md)：降级上报。库代码不写进程流、穷举的 failure 判定、进程级串行投递、handler 不许阻塞。

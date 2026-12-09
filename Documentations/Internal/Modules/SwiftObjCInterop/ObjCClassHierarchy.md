@@ -35,7 +35,7 @@ ObjCClassHierarchyProviderStore.shared.register(hostIndexer, for: machO)
 - **按镜像登记**：消费它的是 `TypeDefinition.index(in:)`，看不到 indexer 的配置，所以宿主按镜像装、消费方按镜像取，和 `PropertyWrapperTypeCatalogStore` 同一个形状。
 - **弱持有**：provider 通常是宿主自己的索引器对象，宿主丢掉镜像后 store 不能是它活着的原因；provider deinit 了的登记读作不存在。协议因此是 class-constrained。
 - **回退**：没人登记的镜像、provider 答 `nil` 的类，都由库自己的读取器回答。
-- 现有的 provider：RuntimeViewer 的索引器，以及 SwiftIndexing 包装 `ObjCIndexing.ObjCInterfaceIndexer` 的 `ObjCInterfaceIndexerClassHierarchyProvider`（见 [SwiftIndexing.md](../SwiftIndexing.md)）。
+- 现有的 provider：本库与 RuntimeViewer 里目前都没有登记 provider 的宿主，镜像都由库自己的读取器回答。原来 SwiftIndexing 有一个包装 `ObjCIndexing.ObjCInterfaceIndexer` 的 `ObjCInterfaceIndexerClassHierarchyProvider` 和 indexer 上转手登记的 `registerObjCClassHierarchyProvider(_:)`，都没有调用方；MachOObjCSection 的索引器改为只留记录、成员打印时按需解析之后（RuntimeViewer 提案 `draft-index-memory-slimming`「索引瘦身」），适配器每问一个类都要现解析整条父类链，两者一起删除。宿主要接 ObjC 索引器，自己实现这个协议：从 `classInfoChain(forName:in:)` 取 info 链，经 SwiftIndexing 的 `ObjCClassHierarchy.init(classInfoChain:categoryInfos:isAncestorChainComplete:)` 一行转换（见 [SwiftIndexing.md](../SwiftIndexing.md)）。
 
 ## 库自己的读取器：`ObjCClassMethodIndex`
 

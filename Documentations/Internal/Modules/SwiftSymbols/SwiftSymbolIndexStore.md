@@ -43,7 +43,7 @@ let memberSymbols = symbolIndexStore.memberSymbols(
 
 `Storage` 里**不驻留 `Node` 类树，也不驻留符号名 `String`**。建索引时每个符号 demangle 到一棵临时树上，分类完就 intern 进这个镜像的 `NodeStoreBuilder`；全局 `NodeCache` 全程不参与，`Storage` 一放，整个镜像的内存占用就跟着走（提案 [0001](../../../Evolutions/0001-symbol-name-offsetization.md) 符号名 offset 化、[0003](../../../Evolutions/0003-symbol-row-bucket-flattening.md) 行号桶扁平化）。
 
-`storage(in:)` 建出来的只有**第一段**：符号表、按偏移的行索引（`symbolRowsByOffset`）、`_symbolic` 符号表、导出事实与 `hasLocalSwiftSymbols`，一个名字也不 demangle。**第二段** `Storage.DemangledIndex`——每一行的节点树和按树分类的各个索引——在第一次有查询要用到树时才建（提案 [0088-machofile-performance](../../../Evolutions/0088-machofile-performance.md)）：在锁外先跳到大栈，再持锁只建一次，并发的第一批读者等同一次构建。`symbols(for:in:)`、`containsSymbol(named:)`、`offset(ofSymbolNamed:)`、导出判定、`hasLocalSwiftSymbols(in:)` 与 `symbolicManglingSymbols(in:)` 只读第一段。原因是只为别的镜像而读的镜像：静态布局引擎经匿名上下文描述符上的符号给依赖镜像的私有类型起名，以前这一查就把整个依赖镜像的名字全部 demangle 一遍，生成 SwiftUI 的 interface 27.8 秒里有 7.7 秒花在这上面。
+`storage(in:)` 建出来的只有**第一段**：符号表、按偏移的行索引（`symbolRowsByOffset`，一张平铺的 `SymbolRowOffsetTable`，见[紧凑存放](#紧凑存放)）、`_symbolic` 符号表、导出事实与 `hasLocalSwiftSymbols`，一个名字也不 demangle。**第二段** `Storage.DemangledIndex`——每一行的节点树和按树分类的各个索引——在第一次有查询要用到树时才建（提案 [0088-machofile-performance](../../../Evolutions/0088-machofile-performance.md)）：在锁外先跳到大栈，再持锁只建一次，并发的第一批读者等同一次构建。`symbols(for:in:)`、`containsSymbol(named:)`、`offset(ofSymbolNamed:)`、导出判定、`hasLocalSwiftSymbols(in:)` 与 `symbolicManglingSymbols(in:)` 只读第一段。原因是只为别的镜像而读的镜像：静态布局引擎经匿名上下文描述符上的符号给依赖镜像的私有类型起名，以前这一查就把整个依赖镜像的名字全部 demangle 一遍，生成 SwiftUI 的 interface 27.8 秒里有 7.7 秒花在这上面。
 
 `prepare(in:)`、`prepareWithProgress(in:)` 与 `buildStorage(for:)` 照旧把两段都建好，进度只报第二段（第一段太快，不值得报）。字段仍以原名从 `Storage` 上读，第二段的字段经转发属性取；逐行的循环先取一次 `demangledIndex` 再读，不要每行都经转发属性。
 
@@ -62,6 +62,16 @@ let memberSymbols = symbolIndexStore.memberSymbols(
 ### 迟到的名字
 
 不在建索引那一趟里的名字（`demangledNodeReference(for:in:)` 被问到表外的符号时）demangle 进 `Storage` 自己持有的一个可追加的 `SharedNodeStore`（`lateNameStore`），结果按名字缓存，demangler 拒绝的名字也缓存成 `nil`、不重试。这个 store 故意不和 `InternedNodeReferenceCache` 的镜像 store 共用：两者的驱逐时机不同，共用会让驱逐之后两边引用不同的 store。**demangle 跑在锁外面**，锁里只做「不存在才插入」：竞争的 misser 各自 demangle 进同一个 store，结构化去重让它们拿到同一个引用。
+
+## 紧凑存放
+
+2026-12-09 起（RuntimeViewer 提案 `draft-index-memory-slimming`「索引瘦身」），`Storage` 里三样逐行的东西改成更紧的形态。三样都不改任何查询的结果，只改它们在内存里的样子：
+
+- **按偏移的行索引是平铺的 `SymbolRowOffsetTable`**（MachOKitExtensions `MachOSymbols`，`@_spi(Internals)`），不再是 `[Int: SymbolRowBucket]` 字典。采集时照旧用字典累积，冻结时一次转成三个数组：排好序的偏移、每个偏移的行在哪里结束、首尾相接的行号，查找按偏移二分（`rows(atOffset:)`）。字典每项 12 字节，槽位与哈希表的空槽另付约三倍；平铺之后只剩数组本身。每个偏移下的行保持采集时的插入顺序（含「最后一次为准」后仍留在旧偏移下的行），文件的行照旧登记在原始值与换算后的偏移两处，所以 `symbols(for:in:)` 与同一地址的分组读到的行序列和原来逐行相同。规则与证据在 MachOKitExtensions 的 [SymbolIndex.md](https://github.com/MxIris-Reverse-Engineering/MachOKitExtensions/blob/main/Documentations/Internal/SymbolIndex.md)。
+- **每行的根节点下标是 `RootNodeIndexTable`**（`RootNodeIndexTable.swift`），内部一行一个 `UInt32`：节点下标的原始值，`UInt32.max` 表示 demangler 拒绝了这一行的名字（没有 store 会发到这个位置）。原来的 `[NodeStore.NodeIndex?]` 因为可选值的标签把每行撑到 8 字节，现在是一半。它遵循元素为 `NodeStore.NodeIndex?` 的 `RandomAccessCollection`，读的地方照旧按可选下标取；下标从原始值还原，靠 swift-demangling 以 `@_spi(Storage)` 公开的 `NodeIndex(rawValue:)` 与 `rawValue`。代价只在 Debug：原始值放不下下标的来源标签，从它还原的下标只查越界、不查来自哪个 store，与 Release 相同。
+- **`symbolRowsByKind` 的每个数组在冻结时按元素数重建**（`compactedToCount()`）。这张表列出几乎每一行，追加留下的余量最多是元素数的一倍，原来会跟着索引活一辈子。别的行表按成员种类分桶、或已经是单行形态，没有收。
+
+拆表（`DemangledSymbol(symbol:)` 存进声明模型前的 detach）产出的单行表由 MachOKitExtensions 的 `SymbolTable(standaloneSymbol:)` 造，那里已改成行与名字字节一次分配，本模块的调用点不用改。`SymbolIndexCompactStorageTests` 钉住三样的等价与尺寸。
 
 ## 成员索引
 
@@ -130,6 +140,7 @@ identical code folding 会把许多 conformance 内容相同的 witness 实现�
 | `SwiftSymbolLanguageRegistrationTests` | 加载时注册与静态归档锚点 |
 | `SymbolicManglingSymbolCollectionTests` | `_symbolic` 符号表的收集 |
 | `SymbolIndexStoreNamingScanTests` | 源码里没有裸的 `SymbolIndexStore` |
+| `SymbolIndexCompactStorageTests` | 平铺的偏移表就是采集冻结出的那张、按名字查偏移与逐行遍历一致；根节点下标经原始值往返、每行 4 字节、存的树与行名一致；`symbolRowsByKind` 与采集的分类相同且不留余量 |
 
 另有 `ExecutableImageSymbolOffsetTests`（SwiftInterfaceTests）：主可执行文件的符号偏移。
 
