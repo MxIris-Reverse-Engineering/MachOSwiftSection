@@ -15,7 +15,7 @@ enum RuntimeBuiltFunctionTypeSample: String, CaseIterable, Sendable, CustomTestS
     case sendable = "@Sendable () -> ()"
     case sendableAsync = "@Sendable () async -> ()"
     case genericAsyncThrowing = "@Sendable (A) async throws -> Swift.Bool"
-    case mainActor = "@Swift.MainActor () -> ()"
+    case mainActor = "@Swift.MainActor @Sendable () -> ()"
     case inoutParameter = "(inout Swift.String) -> ()"
     case block = "@convention(block) () -> ()"
 
@@ -35,7 +35,7 @@ enum RuntimeBuiltFunctionTypeSample: String, CaseIterable, Sendable, CustomTestS
         case .sendable: 0x4400_0000
         case .sendableAsync: 0x6400_0000
         case .genericAsyncThrowing: 0x6500_0001
-        case .mainActor: 0x1400_0000
+        case .mainActor: 0x5400_0000
         case .inoutParameter: 0x0600_0001
         case .block: 0x0401_0000
         }
@@ -72,7 +72,9 @@ enum RuntimeBuiltFunctionTypeSample: String, CaseIterable, Sendable, CustomTestS
         case .sendable: metatype = (@Sendable () -> Void).self
         case .sendableAsync: metatype = (@Sendable () async -> Void).self
         case .genericAsyncThrowing: return try await Self.probeAsyncHandlerFunctionNode()
-        case .mainActor: metatype = (@MainActor () -> Void).self
+        // Swift 6 makes a global-actor-isolated function type Sendable
+        // (SE-0434), and its metadata says so.
+        case .mainActor: metatype = (@MainActor @Sendable () -> Void).self
         case .inoutParameter: metatype = ((inout String) -> Void).self
         case .block: metatype = (@convention(block) () -> Void).self
         }
