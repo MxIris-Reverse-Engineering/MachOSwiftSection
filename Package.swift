@@ -785,11 +785,10 @@ extension Target {
         dependencies: [
             .product(.MachOKit),
             .product(.MachOObjCSection),
-            // The adapter that hands `ObjCIndexing.ObjCInterfaceIndexer`'s class
-            // groups to the ObjC-ancestor override recovery
-            // (`ObjCInterfaceIndexerClassHierarchyProvider`).
+            // `ObjCSuppliedClass`, which
+            // `ObjCSuppliedClass.swiftClassesWithoutClassObjects(in:)` builds
+            // for `ObjCIndexing.ObjCInterfaceIndexer`.
             .product(name: "ObjCIndexing", package: "MachOObjCSection"),
-            .product(name: "ObjCMetadataSource", package: "MachOObjCSection"),
             .product(.Semantic),
             .product(.Demangling),
             .target(.Utilities),
@@ -1426,6 +1425,11 @@ extension Target {
             .product(.Semantic),
             .product(.OutputTransformer),
             .product(name: "ObjCDiffing", package: "MachOObjCSection"),
+            // `ObjCResolutionSession`, which an `objc dump` shares across its
+            // declarations, and the generation options an
+            // `ObjCInterfaceSession` is made with.
+            .product(name: "ObjCIndexing", package: "MachOObjCSection"),
+            .product(name: "ObjCDeclarationRendering", package: "MachOObjCSection"),
             .product(name: "ObjCOutputTransformer", package: "MachOObjCSection"),
         ],
         swiftSettings: testSettings,

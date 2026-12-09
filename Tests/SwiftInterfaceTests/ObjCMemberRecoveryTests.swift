@@ -577,8 +577,8 @@ struct ObjCMemberRecoveryTests {
 
     // MARK: - The provider seam
 
-    /// A host that already indexed the ObjC side hands its class groups in;
-    /// the recovery must consult them and reach the same verdicts the
+    /// A host that already indexed the ObjC side hands its class hierarchies
+    /// in; the recovery must consult them and reach the same verdicts the
     /// library's own reader does — categories and protocols included.
     @Test func registeredProviderIsConsultedAndAgreesWithTheReader() async throws {
         let machOFile = try ObjCImplementationFixture.machOFile(.full)
@@ -586,7 +586,7 @@ struct ObjCMemberRecoveryTests {
 
         let objcIndexer = ObjCInterfaceIndexer(machO: machOFile, imagePath: machOFile.imagePath)
         try await objcIndexer.prepare()
-        let spy = SpyingProvider(wrapping: ObjCInterfaceIndexerClassHierarchyProvider(indexer: objcIndexer))
+        let spy = SpyingProvider(wrapping: ObjCInterfaceIndexerBackedProvider(indexer: objcIndexer))
         ObjCClassHierarchyProviderStore.shared.register(spy, for: machOFile)
         defer { ObjCClassHierarchyProviderStore.shared.remove(for: machOFile) }
         #expect(ObjCClassHierarchyProviderStore.shared.provider(for: machOFile) === spy)
@@ -599,7 +599,7 @@ struct ObjCMemberRecoveryTests {
         #expect(spy.answeredNames.contains(Self.swiftDerivedWidgetRuntimeName))
         #expect(spy.answeredNames.contains("DerivedImplementationWidget"))
 
-        // The adapter's own view of the chain: the ObjC indexer stops at the
+        // The provider's own view of the chain: the ObjC indexer stops at the
         // bound superclass exactly where the library's reader would without
         // its resolver — and the recovery continues the chain from there
         // through the same resolver, so the two seams agree.
@@ -614,7 +614,7 @@ struct ObjCMemberRecoveryTests {
         #expect(continued.adoptedProtocolSelectors == hierarchy.adoptedProtocolSelectors)
         }
 
-        // Categories and protocols come through the adapter too.
+        // Categories and protocols come through the provider too.
         let swiftDerived = try #require(spy.objcClassHierarchy(forClassNamed: Self.swiftDerivedWidgetRuntimeName))
         #expect(swiftDerived.methods.contains { $0.selector == "fromExtension" })
         #expect(swiftDerived.methods.contains { $0.selector == "bump" })
@@ -913,6 +913,26 @@ private final class SpyingProvider: ObjCClassHierarchyProviding, @unchecked Send
 
 private final class EmptyProvider: ObjCClassHierarchyProviding {
     func objcClassHierarchy(forClassNamed runtimeName: String) -> ObjCClassHierarchy? { nil }
+}
+
+/// What a host that indexed the image's ObjC side with
+/// `ObjCIndexing.ObjCInterfaceIndexer` registers: each class's info chain
+/// parsed on demand, with the image's categories on the class, turned into a
+/// hierarchy through `ObjCClassHierarchy.init(classInfoChain:categoryInfos:isAncestorChainComplete:)`.
+private final class ObjCInterfaceIndexerBackedProvider<MachO: ObjCMetadataSource & Sendable>: ObjCClassHierarchyProviding, @unchecked Sendable {
+    private let indexer: ObjCInterfaceIndexer<MachO>
+
+    init(indexer: ObjCInterfaceIndexer<MachO>) {
+        self.indexer = indexer
+    }
+
+    func objcClassHierarchy(forClassNamed runtimeName: String) -> ObjCClassHierarchy? {
+        guard let classInfoChain = indexer.classInfoChain(forName: runtimeName) ?? indexer.suppliedClassInfoChain(forName: runtimeName) else { return nil }
+        let categoryInfos = indexer.categoryNames.sorted().compactMap { categoryName in
+            indexer.categoryInfo(forName: categoryName)
+        }.filter { $0.className == runtimeName }
+        return ObjCClassHierarchy(classInfoChain: classInfoChain, categoryInfos: categoryInfos, isAncestorChainComplete: classInfoChain.last?.superClassName == nil)
+    }
 }
 
 /// The real thing: macOS 26's AppKit implements `NSGlassEffectView` through

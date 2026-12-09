@@ -218,17 +218,6 @@ public final class SwiftDeclarationIndexer<MachO: MachOSwiftSectionRepresentable
         }
     }
 
-    /// Installs the ObjC class hierarchies a host already indexed for this
-    /// image (evolution proposal `objc-ancestor-override-recovery`), so the
-    /// `override` recovery of ObjC-inherited members reads them instead of
-    /// the image's ObjC metadata a second time. Register before the classes
-    /// are indexed — they index lazily, on first print or browse — and the
-    /// library's own reader stays the fallback for any class the provider
-    /// answers `nil` about. Held weakly; evicted with the image's caches.
-    public func registerObjCClassHierarchyProvider(_ provider: any ObjCClassHierarchyProviding) {
-        ObjCClassHierarchyProviderStore.shared.register(provider, for: machO)
-    }
-
     public func addSubIndexer(_ subIndexer: SwiftDeclarationIndexer<MachO>) {
         subIndexers.append(subIndexer)
         allStorageCache = AllStorageCache()

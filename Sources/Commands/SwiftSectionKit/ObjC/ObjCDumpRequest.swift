@@ -1,6 +1,7 @@
 import Foundation
 import MachOKit
 import ObjCDeclarationRendering
+import ObjCIndexing
 import ObjCOutputTransformer
 import OutputTransformer
 import Semantic
@@ -63,12 +64,15 @@ public struct ObjCDumpRequest: Sendable, Equatable {
         var nameCountByKind: [ObjCDeclarationKind: Int] = [:]
         var emittedCount = 0
         var dumpedText = ""
+        // Parsed superclasses and protocols are shared across the whole
+        // dump, and released with it.
+        let resolutionSession = ObjCResolutionSession()
 
         for kind in kinds ?? ObjCDeclarationKind.allCases {
             let names = session.names(of: kind)
             nameCountByKind[kind] = names.count
             for name in names where matchesFilter(name) {
-                guard let interface = session.interface(of: kind, named: name) else { continue }
+                guard let interface = session.interface(of: kind, named: name, resolutionSession: resolutionSession) else { continue }
                 switch destination {
                 case .output:
                     output.write(.declarations(interface), declaring: .objc(kind, name: name))
