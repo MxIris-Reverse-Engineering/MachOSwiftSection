@@ -41,8 +41,12 @@ import Foundation
 /// cold path builds the type — the same rule the shape analyzer applies to
 /// an unconditional thunk); the availability check is never followed, so
 /// its result stays unknown and the arms stay the analyzer's to explore; a
-/// function already being followed is not entered again; and the depth is
-/// capped. After the callee returns, `x1`–`x17` are forgotten and the
+/// function already being followed is entered again only with other
+/// arguments — the same `x0`–`x7` as the level already running it is a
+/// recursion, and is refused; and the depth is capped. A lazy-cache helper
+/// is re-entered that way: the constructor it calls through `x2` may end
+/// by branching back into it with another cache, constructor and accessor
+/// (Pasteboard Viewer's `0x1000229d4`). After the callee returns, `x1`–`x17` are forgotten and the
 /// caller's own stack model is kept, as AAPCS64 promises — unless the callee
 /// never moved the stack pointer. Such a callee is a helper the machine
 /// outliner cut out of its caller's own body: it runs in the caller's frame,
@@ -178,8 +182,22 @@ public struct ThunkTypeEvaluator {
     private static let maximumTotalStepCount = 16 * maximumStepCount
 
     /// How many functions deep a call is followed. A merged accessor is one
-    /// level; two is a merged accessor reached through a local wrapper.
-    private static let maximumFollowDepth = 3
+    /// level; two is a merged accessor reached through a local wrapper; four
+    /// is a lazy-cache helper whose constructor re-enters it, around the
+    /// constructor that builds the innermost type (helper, constructor,
+    /// helper, constructor).
+    private static let maximumFollowDepth = 4
+
+    /// The argument registers a followed function's entry is told apart by:
+    /// the same function entered again with the same `x0`–`x7` is a recursion.
+    private static let argumentRegisters = (0...7).map { ThunkRegister(number: $0) }
+
+    /// A function being followed: where it starts, and what its argument
+    /// registers held when it was entered.
+    private struct FollowedFunction {
+        let entry: UInt64
+        let argumentValues: [Value?]
+    }
 
     private let environment: any ThunkEvaluationEnvironment
     private let instructions: [ThunkInstruction]
@@ -187,9 +205,9 @@ public struct ThunkTypeEvaluator {
     /// Call targets never followed into, whatever the environment says:
     /// the availability check, whose result must stay unknown.
     private let callTargetsLeftOpaque: Set<UInt64>
-    /// The entry addresses of the functions being followed, outermost
-    /// first; empty for the thunk itself.
-    private let followedFunctions: [UInt64]
+    /// The functions being followed, outermost first; empty for the thunk
+    /// itself.
+    private let followedFunctions: [FollowedFunction]
     private var valuesByRegister: [ThunkRegister: Value] = [:]
     /// The SIMD&FP registers, by 64-bit word.
     private var valuesBySIMDWord: [SIMDWord: Value] = [:]
@@ -229,7 +247,7 @@ public struct ThunkTypeEvaluator {
         environment: any ThunkEvaluationEnvironment,
         instructions: [ThunkInstruction],
         callTargetsLeftOpaque: Set<UInt64>,
-        followedFunctions: [UInt64]
+        followedFunctions: [FollowedFunction]
     ) {
         self.environment = environment
         self.instructions = instructions
@@ -636,16 +654,19 @@ public struct ThunkTypeEvaluator {
 
     /// Runs the function at `target` with the registers as they are now and
     /// reports what it left in `x0`; `nil` when it is not one to follow —
-    /// left opaque on purpose, already being followed, too deep, or not
-    /// decodable. The callee's calls are recorded under `instructionIndex`.
+    /// left opaque on purpose, already being followed with these very
+    /// arguments, too deep, or not decodable. The callee's calls are
+    /// recorded under `instructionIndex`.
     private mutating func follow(functionAt target: UInt64, calledFrom instructionIndex: Int, policy: BranchPolicy) -> FollowedCall? {
+        let argumentValues = Self.argumentRegisters.map { valuesByRegister[$0] }
         guard !callTargetsLeftOpaque.contains(target),
               followedFunctions.count < Self.maximumFollowDepth,
-              !followedFunctions.contains(target),
+              !followedFunctions.contains(where: { $0.entry == target && $0.argumentValues == argumentValues }),
               let calleeInstructions = environment.instructions(ofFunctionAt: target),
               !calleeInstructions.isEmpty
         else { return nil }
-        var callee = followedEvaluator(instructions: calleeInstructions, entry: target)
+        let followedFunction = FollowedFunction(entry: target, argumentValues: argumentValues)
+        var callee = followedEvaluator(instructions: calleeInstructions, followedFunction: followedFunction)
         var outcome = callee.run(policy: policy)
         remainingStepCount = callee.remainingStepCount
         // A callee that had to decide a conditional and answered nothing —
@@ -656,7 +677,7 @@ public struct ThunkTypeEvaluator {
         // type, which only a run that left does, or when it left and the
         // first did not.
         if outcome.result == nil, outcome.decidedInstructionIndex != nil {
-            var otherWay = followedEvaluator(instructions: calleeInstructions, entry: target)
+            var otherWay = followedEvaluator(instructions: calleeInstructions, followedFunction: followedFunction)
             let otherOutcome = otherWay.run(policy: policy.opposite)
             remainingStepCount = otherWay.remainingStepCount
             if otherOutcome.result != nil || (otherWay.leftFunction && !callee.leftFunction) {
@@ -677,12 +698,12 @@ public struct ThunkTypeEvaluator {
         )
     }
 
-    private func followedEvaluator(instructions: [ThunkInstruction], entry: UInt64) -> ThunkTypeEvaluator {
+    private func followedEvaluator(instructions: [ThunkInstruction], followedFunction: FollowedFunction) -> ThunkTypeEvaluator {
         var followed = ThunkTypeEvaluator(
             environment: environment,
             instructions: instructions,
             callTargetsLeftOpaque: callTargetsLeftOpaque,
-            followedFunctions: followedFunctions + [entry]
+            followedFunctions: followedFunctions + [followedFunction]
         )
         followed.valuesByRegister = valuesByRegister
         followed.valuesBySIMDWord = valuesBySIMDWord
