@@ -16,6 +16,7 @@ private struct TabledEnvironment: ThunkEvaluationEnvironment {
     var functionsByAddress: [UInt64: [ThunkInstruction]] = [:]
     var opaqueTypeDescriptorArgumentSlots: [ThunkTypeExpression.OpaqueTypeDescriptorReference: [ThunkArgumentSlot]] = [:]
     var uint32ValuesByAddress: [UInt64: [UInt32]] = [:]
+    var cStringsByAddress: [UInt64: String] = [:]
 
     func callee(at address: UInt64) -> ThunkCallee { callees[address] ?? .unknown }
     func pointer(at address: UInt64) -> UInt64? { pointers[address] }
@@ -32,6 +33,7 @@ private struct TabledEnvironment: ThunkEvaluationEnvironment {
         guard let words = uint32ValuesByAddress[address], words.count >= count else { return nil }
         return Array(words.prefix(count))
     }
+    func cString(at address: UInt64) -> String? { cStringsByAddress[address] }
 }
 
 /// The symbolic evaluator's contract, from synthesized sequences that
@@ -2446,5 +2448,258 @@ struct ThunkTypeEvaluatorTests {
             accessorAddress: Self.tagTraitAccessor,
             typeArguments: [Self.asyncSequenceElementOfArgument]
         ))
+    }
+
+    // MARK: - Tuple type metadata
+
+    private static let tupleTypeMetadata2: UInt64 = 0x2000_0F00
+    private static let tupleTypeMetadata3: UInt64 = 0x2000_1000
+    private static let tupleTypeMetadata: UInt64 = 0x2000_1100
+    /// Constant labels strings in the image, as IRGen emits them: every
+    /// element's label followed by a space, an empty label for an element
+    /// without one.
+    private static let firstAndSecondLabels: UInt64 = 0x7D00_0100
+    private static let firstLabelOnly: UInt64 = 0x7D00_0110
+    private static let oneLabel: UInt64 = 0x7D00_0120
+    private static let threeLabels: UInt64 = 0x7D00_0130
+    private static let labelsWithoutTheLastSpace: UInt64 = 0x7D00_0140
+    private static let rawIdentifierLabel: UInt64 = 0x7D00_0150
+    /// An address the environment reads no string at.
+    private static let unreadableLabels: UInt64 = 0x7D00_0160
+
+    private var tupleTypeEnvironment: TabledEnvironment {
+        var environment = dataSymbolEnvironment
+        environment.callees[Self.tupleTypeMetadata2] = .tupleTypeMetadata(.elementsInRegisters(count: 2))
+        environment.callees[Self.tupleTypeMetadata3] = .tupleTypeMetadata(.elementsInRegisters(count: 3))
+        environment.callees[Self.tupleTypeMetadata] = .tupleTypeMetadata(.elementBuffer)
+        environment.cStringsByAddress = [
+            Self.firstAndSecondLabels: "first second ",
+            Self.firstLabelOnly: "first  ",
+            Self.oneLabel: "first ",
+            Self.threeLabels: "first second third ",
+            Self.labelsWithoutTheLastSpace: "first second",
+            // SE-0451 keeps a raw identifier's backticks in the string, a
+            // space inside it spelled U+00A0.
+            Self.rawIdentifierLabel: "`first\u{a0}label` second ",
+        ]
+        return environment
+    }
+
+    private func evaluatedWithTupleTypes(_ instructions: [ThunkInstruction]) -> ThunkTypeExpression? {
+        var evaluator = ThunkTypeEvaluator(environment: tupleTypeEnvironment, instructions: instructions)
+        return evaluator.run(policy: .assumeConditionFalse).result
+    }
+
+    /// `adrp` / `add` onto the constant at `address`, into `destination`.
+    private func constantAddress(_ address: UInt64, into destination: ThunkRegister) -> [ThunkOperation] {
+        [
+            .materializePageAddress(destination: destination, pageBaseAddress: address & ~0xFFF),
+            .addImmediate(destination: destination, source: destination, addend: Int64(address & 0xFFF)),
+        ]
+    }
+
+    private static let int = ThunkTypeExpression.namedByMetadataSymbol(symbolName: "_$sSiN")
+    private static let unit = ThunkTypeExpression.namedByMetadataSymbol(symbolName: "_$sytN")
+
+    /// `swift_getTupleTypeMetadata2(request, element0, element1, labels,
+    /// proposedWitnesses)`: the elements in `x1` and `x2`, in order, and
+    /// no labels for a null `x3` — the probe's `Mutex<(Element, Int)?>`
+    /// passes the owner's argument and `Int`'s bound metadata, and hands
+    /// the tuple on. An element nobody can name leaves the tuple unread.
+    @Test func tupleOfTwoReadsElementsFromRegisters() {
+        let pair = sequence([
+            .loadFromMemory(destination: register(19), base: register(0), displacement: 0),
+        ] + intMetadata(into: register(2)) + [
+            .moveRegister(destination: register(1), source: register(19)),
+            .moveImmediate(destination: register(3), value: 0),
+            .moveImmediate(destination: register(4), value: 0),
+            .moveImmediate(destination: register(0), value: 0xFF),
+            .call(target: Self.tupleTypeMetadata2),
+            .moveRegister(destination: register(1), source: register(0)),
+            .moveImmediate(destination: register(0), value: 0),
+            .call(target: Self.mutexAccessor),
+            .returnFromFunction,
+        ])
+        #expect(evaluatedWithTupleTypes(pair) == .bound(
+            accessorAddress: Self.mutexAccessor,
+            typeArguments: [.tuple([.init(type: .argument(index: 0)), .init(type: Self.int)])]
+        ))
+
+        // `(Element, ())`: `()` is the bound `$sytN` plus 8.
+        let unitElement = sequence([
+            .loadFromMemory(destination: register(1), base: register(0), displacement: 0),
+        ] + emptyTupleMetadata(into: register(2)) + [
+            .moveImmediate(destination: register(3), value: 0),
+            .moveImmediate(destination: register(0), value: 0xFF),
+            .branch(target: Self.tupleTypeMetadata2),
+        ])
+        #expect(evaluatedWithTupleTypes(unitElement) == .tuple([.init(type: .argument(index: 0)), .init(type: Self.unit)]))
+
+        let unknownElement = sequence(intMetadata(into: register(2)) + [
+            .moveImmediate(destination: register(1), value: 0x1234),
+            .moveImmediate(destination: register(3), value: 0),
+            .moveImmediate(destination: register(0), value: 0xFF),
+            .call(target: Self.tupleTypeMetadata2),
+            .returnFromFunction,
+        ])
+        #expect(evaluatedWithTupleTypes(unknownElement) == nil)
+    }
+
+    /// `swift_getTupleTypeMetadata3` takes the third element in `x3` and
+    /// the labels in `x4`.
+    @Test func tupleOfThreeReadsElementsFromRegisters() {
+        func call(labels: [ThunkOperation]) -> [ThunkInstruction] {
+            sequence([
+                .loadPairFromMemory(first: register(1), second: register(3), base: register(0), displacement: 0, adjustsBase: false),
+            ] + intMetadata(into: register(2)) + labels + [
+                .moveImmediate(destination: register(0), value: 0xFF),
+                .call(target: Self.tupleTypeMetadata3),
+                .returnFromFunction,
+            ])
+        }
+        #expect(evaluatedWithTupleTypes(call(labels: [.moveImmediate(destination: register(4), value: 0)])) == .tuple([
+            .init(type: .argument(index: 0)),
+            .init(type: Self.int),
+            .init(type: .argument(index: 1)),
+        ]))
+        #expect(evaluatedWithTupleTypes(call(labels: constantAddress(Self.threeLabels, into: register(4)))) == .tuple([
+            .init(label: "first", type: .argument(index: 0)),
+            .init(label: "second", type: Self.int),
+            .init(label: "third", type: .argument(index: 1)),
+        ]))
+        // The register a two-element call would read the labels from is
+        // an element here; `x4` unknown is no labels nobody can vouch for.
+        #expect(evaluatedWithTupleTypes(call(labels: [])) == nil)
+    }
+
+    /// The labels string splits at its spaces, one label per element,
+    /// each followed by a space; an empty one is an element without a
+    /// label.
+    @Test func labelsStringSplitsIntoLabels() {
+        func pair(labels address: UInt64) -> ThunkTypeExpression? {
+            evaluatedWithTupleTypes(sequence([
+                .loadFromMemory(destination: register(1), base: register(0), displacement: 0),
+            ] + intMetadata(into: register(2)) + constantAddress(address, into: register(3)) + [
+                .moveImmediate(destination: register(0), value: 0xFF),
+                .call(target: Self.tupleTypeMetadata2),
+                .returnFromFunction,
+            ]))
+        }
+        #expect(pair(labels: Self.firstAndSecondLabels) == .tuple([
+            .init(label: "first", type: .argument(index: 0)),
+            .init(label: "second", type: Self.int),
+        ]))
+        #expect(pair(labels: Self.firstLabelOnly) == .tuple([
+            .init(label: "first", type: .argument(index: 0)),
+            .init(type: Self.int),
+        ]))
+    }
+
+    /// A labels string that does not label exactly the elements leaves the
+    /// tuple unread — too few labels, too many, a last label without its
+    /// space — and so does one that cannot be read, a register holding no
+    /// constant, and a raw identifier label, whose escaping this does not
+    /// model.
+    @Test func labelCountMismatchAnswersNil() {
+        func pair(labels: [ThunkOperation]) -> ThunkTypeExpression? {
+            evaluatedWithTupleTypes(sequence([
+                .loadFromMemory(destination: register(1), base: register(0), displacement: 0),
+            ] + intMetadata(into: register(2)) + labels + [
+                .moveImmediate(destination: register(0), value: 0xFF),
+                .call(target: Self.tupleTypeMetadata2),
+                .returnFromFunction,
+            ]))
+        }
+        #expect(pair(labels: constantAddress(Self.firstAndSecondLabels, into: register(3))) != nil, "the premise: the labels read")
+        #expect(pair(labels: constantAddress(Self.oneLabel, into: register(3))) == nil, "one label for two elements")
+        #expect(pair(labels: constantAddress(Self.threeLabels, into: register(3))) == nil, "three labels for two elements")
+        #expect(pair(labels: constantAddress(Self.labelsWithoutTheLastSpace, into: register(3))) == nil, "no space after the last label")
+        #expect(pair(labels: constantAddress(Self.unreadableLabels, into: register(3))) == nil, "an unreadable string")
+        #expect(pair(labels: constantAddress(Self.rawIdentifierLabel, into: register(3))) == nil, "a raw identifier label")
+        #expect(pair(labels: [.loadFromMemory(destination: register(3), base: register(0), displacement: 8)]) == nil, "a register nobody knows")
+        #expect(pair(labels: [.moveImmediate(destination: register(3), value: 0x40)]) == nil, "a non-null immediate")
+    }
+
+    /// `swift_getTupleTypeMetadata(request, flags, elements, labels,
+    /// proposedWitnesses)` takes the element count from the flags in `x1`
+    /// and the elements from the stack buffer `x2` points at.
+    @Test func generalTupleEntryReadsTheElementBuffer() {
+        func call(flags: Int64 = 4, buffer: ThunkOperation = .addImmediate(destination: register(2), source: .stackPointer, addend: 8), labels: [ThunkOperation] = [.moveImmediate(destination: register(3), value: 0)]) -> ThunkTypeExpression? {
+            evaluatedWithTupleTypes(sequence([
+                .addImmediate(destination: .stackPointer, source: .stackPointer, addend: -48),
+                .loadPairFromMemory(first: register(20), second: register(21), base: register(0), displacement: 0, adjustsBase: false),
+            ] + intMetadata(into: register(22)) + [
+                .storeToMemory(source: register(20), base: .stackPointer, displacement: 8),
+                .storePairToMemory(first: register(22), second: register(21), base: .stackPointer, displacement: 16, adjustsBase: false),
+                .storeToMemory(source: register(22), base: .stackPointer, displacement: 32),
+                buffer,
+            ] + labels + [
+                .moveImmediate(destination: register(1), value: flags),
+                .moveImmediate(destination: register(0), value: 0xFF),
+                .call(target: Self.tupleTypeMetadata),
+                .addImmediate(destination: .stackPointer, source: .stackPointer, addend: 48),
+                .returnFromFunction,
+            ]))
+        }
+        #expect(call() == .tuple([
+            .init(type: .argument(index: 0)),
+            .init(type: Self.int),
+            .init(type: .argument(index: 1)),
+            .init(type: Self.int),
+        ]))
+        // The count takes the labels with it; the buffer is no business
+        // of theirs.
+        let labelled = call(flags: 3, labels: constantAddress(Self.threeLabels, into: register(3)))
+        #expect(labelled == .tuple([
+            .init(label: "first", type: .argument(index: 0)),
+            .init(label: "second", type: Self.int),
+            .init(label: "third", type: .argument(index: 1)),
+        ]))
+        #expect(call(flags: 5) == nil, "more elements than were stored")
+        #expect(call(buffer: .moveImmediate(destination: register(2), value: 0x40)) == nil, "a buffer that is not on the stack")
+        #expect(call(flags: 0x2_0004) == nil, "a flag bit the runtime does not define")
+        #expect(call(flags: Int64(bitPattern: 0x8000_0000_0000_0004)) == nil, "the top bit of the 64-bit word")
+        // The compiler builds `()` and a one-element tuple without the
+        // runtime; a call that asks for one was misread.
+        #expect(call(flags: 0) == nil)
+        #expect(call(flags: 1) == nil)
+        // Flags nobody knows.
+        let unknownFlags = evaluatedWithTupleTypes(sequence([
+            .addImmediate(destination: .stackPointer, source: .stackPointer, addend: -16),
+            .loadPairFromMemory(first: register(20), second: register(21), base: register(0), displacement: 0, adjustsBase: false),
+            .storePairToMemory(first: register(20), second: register(21), base: .stackPointer, displacement: 0, adjustsBase: false),
+            .addImmediate(destination: register(2), source: .stackPointer, addend: 0),
+            .moveImmediate(destination: register(3), value: 0),
+            .loadFromMemory(destination: register(1), base: register(0), displacement: 16),
+            .moveImmediate(destination: register(0), value: 0xFF),
+            .call(target: Self.tupleTypeMetadata),
+            .addImmediate(destination: .stackPointer, source: .stackPointer, addend: 16),
+            .returnFromFunction,
+        ]))
+        #expect(unknownFlags == nil)
+    }
+
+    /// Labels the flags call non-constant — built at run time, for a
+    /// tuple whose labels come from a parameter pack — leave the tuple
+    /// unread, even with a constant string in `x3`.
+    @Test func nonConstantLabelsAnswerNil() {
+        func call(flags: Int64) -> ThunkTypeExpression? {
+            evaluatedWithTupleTypes(sequence([
+                .addImmediate(destination: .stackPointer, source: .stackPointer, addend: -32),
+                .loadPairFromMemory(first: register(20), second: register(21), base: register(0), displacement: 0, adjustsBase: false),
+                .storePairToMemory(first: register(20), second: register(21), base: .stackPointer, displacement: 0, adjustsBase: false),
+            ] + intMetadata(into: register(22)) + [
+                .storeToMemory(source: register(22), base: .stackPointer, displacement: 16),
+                .addImmediate(destination: register(2), source: .stackPointer, addend: 0),
+            ] + constantAddress(Self.threeLabels, into: register(3)) + [
+                .moveImmediate(destination: register(1), value: flags),
+                .moveImmediate(destination: register(0), value: 0xFF),
+                .call(target: Self.tupleTypeMetadata),
+                .addImmediate(destination: .stackPointer, source: .stackPointer, addend: 32),
+                .returnFromFunction,
+            ]))
+        }
+        #expect(call(flags: 3) != nil, "the premise: constant labels read")
+        #expect(call(flags: 0x1_0003) == nil)
     }
 }

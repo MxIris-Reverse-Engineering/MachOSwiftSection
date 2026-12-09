@@ -337,19 +337,19 @@ struct RuntimeBuiltThunkFixtureTests {
     /// TUPLE: `swift_getTupleTypeMetadata2`.
     @Test(arguments: RuntimeBuiltProbe.Variant.allCases)
     func pairField(variant: RuntimeBuiltProbe.Variant) throws {
-        try expectReadsOnceSupported(.pair, in: variant, missing: "tuple types")
+        try expectReads(.pair, in: variant)
     }
 
     /// TUPLE: `swift_getTupleTypeMetadata3`.
     @Test(arguments: RuntimeBuiltProbe.Variant.allCases)
     func tupleOfThreeField(variant: RuntimeBuiltProbe.Variant) throws {
-        try expectReadsOnceSupported(.tupleOfThree, in: variant, missing: "tuple types")
+        try expectReads(.tupleOfThree, in: variant)
     }
 
     /// TUPLE + BINDMETA: `()` is the bound `$sytN` plus 8.
     @Test(arguments: RuntimeBuiltProbe.Variant.allCases)
     func unitAndElementField(variant: RuntimeBuiltProbe.Variant) throws {
-        try expectReadsOnceSupported(.unitAndElement, in: variant, missing: "tuple types and bound metadata symbols")
+        try expectReads(.unitAndElement, in: variant)
     }
 
     /// FUNC + OBJC: a function type whose parameters are the argument and

@@ -65,6 +65,11 @@ public indirect enum ThunkTypeExpression: Sendable, Hashable {
     /// `A.Inner.Leaf`.
     case associatedType(of: ThunkTypeExpression, descriptor: AssociatedTypeDescriptorReference)
 
+    /// The tuple type `swift_getTupleTypeMetadata*` returns, its elements in
+    /// order. Never fewer than two: the compiler builds `()` and a
+    /// one-element tuple without calling the runtime.
+    case tuple([TupleElement])
+
     /// A function type as the runtime's function type metadata records it,
     /// holding only what its flag words say and every one of those
     /// understood: a flags word with a bit this does not know never becomes
@@ -166,6 +171,18 @@ public indirect enum ThunkTypeExpression: Sendable, Hashable {
         }
     }
 
+    /// One element of a tuple type: its label as the runtime's labels string
+    /// spells it — `nil` for an element without one — and its type.
+    public struct TupleElement: Sendable, Hashable {
+        public var label: String?
+        public var type: ThunkTypeExpression
+
+        public init(label: String? = nil, type: ThunkTypeExpression) {
+            self.label = label
+            self.type = type
+        }
+    }
+
     /// Where an opaque type descriptor is: an address in the image, or a GOT
     /// slot that binds to another image's `…QOMQ` symbol by name.
     public enum OpaqueTypeDescriptorReference: Sendable, Hashable {
@@ -255,6 +272,11 @@ public enum ThunkCallee: Sendable, Hashable {
     /// associatedType, requirementsBase, associatedConformance)` — yields a
     /// witness table, which no name needs.
     case associatedConformanceWitness
+    /// One of the runtime's tuple type metadata entry points — yields
+    /// ``ThunkTypeExpression/tuple(_:)`` when every element is named and the
+    /// labels string, when there is one, is a constant that labels exactly
+    /// the elements.
+    case tupleTypeMetadata(TupleTypeMetadataEntryPoint)
     /// Anything else. A branch whose result depends on it is not read.
     case unknown
 
@@ -283,6 +305,20 @@ public enum ThunkCallee: Sendable, Hashable {
         /// arguments, then the extended flags word in `w6` and the thrown
         /// error type in `x7` (null for none).
         case extended
+    }
+
+    /// Which of the runtime's tuple type metadata entry points a call
+    /// reaches: they take the elements at different places.
+    public enum TupleTypeMetadataEntryPoint: Sendable, Hashable {
+        /// `swift_getTupleTypeMetadata2` / `3`: `(request, elements…,
+        /// labels, proposedWitnesses)`, the elements in `x1`… and the labels
+        /// string in the register after them (null for no labels).
+        case elementsInRegisters(count: Int)
+        /// `swift_getTupleTypeMetadata(request, flags, elements, labels,
+        /// proposedWitnesses)`: the flags word in `x1` — the element count,
+        /// and whether the labels string is a constant — the elements in a
+        /// buffer `x2` points at, the labels string in `x3`.
+        case elementBuffer
     }
 
     /// Which of the runtime's mangled-name entry points a call reaches: the
@@ -455,7 +491,8 @@ public protocol ThunkEvaluationEnvironment {
     /// type's parameter flags array. `nil` when the words cannot be read.
     func uint32Values(at address: UInt64, count: Int) -> [UInt32]?
     /// The NUL-terminated string at `address` in the image, without the
-    /// terminator — the name a back-deployment shim hands `dlsym`. `nil`
+    /// terminator — the name a back-deployment shim hands `dlsym`, a tuple
+    /// type's labels string. `nil`
     /// when it cannot be read.
     func cString(at address: UInt64) -> String?
     /// The name of another image's function a call to `address` reaches

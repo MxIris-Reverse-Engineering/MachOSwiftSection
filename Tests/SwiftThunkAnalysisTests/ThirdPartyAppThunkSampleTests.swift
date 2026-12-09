@@ -92,6 +92,12 @@ struct ThirdPartyAppSample: Sendable {
         sliceUUID: UUID(uuidString: "2C4305C0-94A6-37F9-AE21-C920265E98D2")!
     )
 
+    /// LinearMouse 0.13.0 (0.13.0), the arm64 slice.
+    static let linearMouse = ThirdPartyAppSample(
+        path: "/Applications/LinearMouse.app/Contents/MacOS/LinearMouse",
+        sliceUUID: UUID(uuidString: "5663E5F8-7BA2-337F-99A6-F0C4069E662B")!
+    )
+
     /// Not a third-party app: the Tips widget extension of macOS 27.2.1
     /// (26B131), the arm64e slice — one of the fourteen system widget
     /// extensions that carry the same outlined version-checked thunk. Gated
@@ -360,5 +366,35 @@ struct ThirdPartyAppThunkSampleTests {
             "A",
         ])
         #expect(arms.satisfiedOpaqueTypeArguments == ["A"])
+    }
+
+    // MARK: - TUPLE
+
+    /// LinearMouse's `if #available(macOS 13.0, *) { Group { … } } else
+    /// { VStack { … } }` around a two-element view builder: the version
+    /// check is inlined and its answer kept in `w21`, the elements — the
+    /// owner's `A` and `ModifiedContent<B, SettingsDescriptionViewModifier>`
+    /// (the modifier's metadata a constant record in the image) — go to
+    /// `swift_getTupleTypeMetadata2` with no labels, the tuple into
+    /// `TupleView`'s accessor, and `cbz w21` picks the tail call to
+    /// `Group`'s or `VStack`'s. Measured: the label of a `Toggle` in 38
+    /// lines of LinearMouse's interface reads through this thunk.
+    @Test(.enabled(if: ThirdPartyAppSample.linearMouse.isAvailable, "needs LinearMouse 0.13.0 (arm64 LC_UUID 5663E5F8-7BA2-337F-99A6-F0C4069E662B)"))
+    func linearMouseTupleViewReads() async throws {
+        let machOFile = try #require(ThirdPartyAppSample.linearMouse.gatedSlice())
+        let twoParameterOwner = AccessorThunkOwnerLayout(genericParameterKeyFlagsByDepth: [[true, true]])
+        let resolved = try AccessorThunkReader.read(thunkAtOffset: 2422908, in: machOFile, ownerLayout: twoParameterOwner)
+        #expect(resolved.limitations.isEmpty, "\(resolved.limitations)")
+        let check = try #require(resolved.availabilityCheck, "no version check read; limitations: \(resolved.limitations)")
+        #expect((check.platform, check.major, check.minor, check.patch) == (1, 13, 0, 0))
+        #expect(resolved.underlyingTypes.map(\.condition) == [.availabilitySatisfied, .availabilityNotSatisfied])
+        var printed: [String] = []
+        for underlyingType in resolved.underlyingTypes {
+            printed.append(await underlyingType.typeNode.print(using: DemangleOptions.default))
+        }
+        #expect(printed == [
+            "SwiftUI.Group<SwiftUI.TupleView<(A, SwiftUI.ModifiedContent<B, LinearMouse.SettingsDescriptionViewModifier>)>>",
+            "SwiftUI.VStack<SwiftUI.TupleView<(A, SwiftUI.ModifiedContent<B, LinearMouse.SettingsDescriptionViewModifier>)>>",
+        ])
     }
 }

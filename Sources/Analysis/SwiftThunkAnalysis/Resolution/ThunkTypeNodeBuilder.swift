@@ -99,7 +99,18 @@ package struct ThunkTypeNodeBuilder: ThunkTypeNodeBuildingLogging {
             return Self.functionTypeNode(for: functionType, typeNode: typeNode(for:))
         case .associatedType(let base, let descriptor):
             return Self.associatedTypeNode(memberOf: base, descriptor: descriptor, typeNode: typeNode(for:))
+        case .tuple(let elements):
+            return Self.tupleTypeNode(for: elements, typeNode: typeNode(for:))
         }
+    }
+
+    // MARK: - Tuple types
+
+    package static func tupleTypeNode(
+        for elements: [ThunkTypeExpression.TupleElement],
+        typeNode: (ThunkTypeExpression) -> Node?
+    ) -> Node? {
+        nil
     }
 
     // MARK: - Associated types

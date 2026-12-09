@@ -95,8 +95,73 @@ enum RuntimeBuiltFunctionTypeSample: String, CaseIterable, Sendable, CustomTestS
     }
 }
 
-/// The nodes built for the types the runtime builds — function types and
-/// associated types — against the demangler's reading of real manglings, compared
+/// A tuple type the runtime builds, from the elements and labels a thunk
+/// would hand `swift_getTupleTypeMetadata*`, and the mangling it must match.
+enum RuntimeBuiltTupleTypeSample: String, CaseIterable, Sendable, CustomTestStringConvertible {
+    case pair = "(Swift.Int, Swift.String)"
+    case firstLabelled = "(first: Swift.Int, Swift.String)"
+    case secondLabelled = "(Swift.Int, second: Swift.String)"
+    case bothLabelled = "(first: Swift.Int, second: Swift.String)"
+    case unitElement = "(Swift.Int, ())"
+    case fourElements = "(Swift.Int, Swift.String, Swift.Bool, Swift.Int)"
+    case nestedTuple = "(Swift.Int, (Swift.String, Swift.Bool))"
+    case genericPair = "(A, Swift.Int)"
+
+    var testDescription: String { rawValue }
+
+    static let int = ThunkTypeExpression.namedByMetadataSymbol(symbolName: "_$sSiN")
+
+    var elements: [ThunkTypeExpression.TupleElement] {
+        let int = Self.int
+        let string = RuntimeBuiltFunctionTypeSample.string
+        let bool = RuntimeBuiltFunctionTypeSample.bool
+        switch self {
+        case .pair: return [.init(type: int), .init(type: string)]
+        case .firstLabelled: return [.init(label: "first", type: int), .init(type: string)]
+        case .secondLabelled: return [.init(type: int), .init(label: "second", type: string)]
+        case .bothLabelled: return [.init(label: "first", type: int), .init(label: "second", type: string)]
+        case .unitElement: return [.init(type: int), .init(type: RuntimeBuiltFunctionTypeSample.unit)]
+        case .fourElements: return [.init(type: int), .init(type: string), .init(type: bool), .init(type: int)]
+        case .nestedTuple: return [.init(type: int), .init(type: .tuple([.init(type: string), .init(type: bool)]))]
+        case .genericPair: return [.init(type: .argument(index: 0)), .init(type: int)]
+        }
+    }
+
+    /// The type as a demangled mangling, in a `.type` envelope: the
+    /// runtime's own mangling of the metatype for a concrete type, and for
+    /// the generic one the type the compiler mangled into the probe's
+    /// `GenericHolder.pair` initializer symbol (`…vpfi`).
+    func demangledNode() async throws -> Node {
+        let metatype: Any.Type
+        switch self {
+        case .pair: metatype = (Int, String).self
+        case .firstLabelled: metatype = (first: Int, String).self
+        case .secondLabelled: metatype = (Int, second: String).self
+        case .bothLabelled: metatype = (first: Int, second: String).self
+        case .unitElement: metatype = (Int, Void).self
+        case .fourElements: metatype = (Int, String, Bool, Int).self
+        case .nestedTuple: metatype = (Int, (String, Bool)).self
+        case .genericPair: return try await Self.probePairTupleNode()
+        }
+        return try RuntimeBuiltTypeNodeTests.demangledNode(of: metatype)
+    }
+
+    private static func probePairTupleNode() async throws -> Node {
+        let machOFile = try RuntimeBuiltProbe.machOFile(.unstripped)
+        for symbolName in machOFile.symbols.map(\.name) where symbolName.contains("13GenericHolderC") && symbolName.hasSuffix("vpfi") {
+            let initializerNode = try await demangleAsNode(String(symbolName.dropFirst()))
+            guard let variableNode = initializerNode.first(of: Node.Kind.variable),
+                  variableNode[safeChild: 1]?.text == "pair",
+                  let tupleNode = variableNode.first(of: Node.Kind.tuple)
+            else { continue }
+            return Node.createTransient(kind: .type, children: [tupleNode])
+        }
+        throw RuntimeBuiltTypeNodeTests.MissingSample(description: "no GenericHolder.pair initializer in the probe")
+    }
+}
+
+/// The nodes built for the types the runtime builds — function types,
+/// tuple types and associated types — against the demangler's reading of real manglings, compared
 /// node by node rather than by eye; and the flag words the function type
 /// decoding refuses.
 @Suite
@@ -122,6 +187,8 @@ struct RuntimeBuiltTypeNodeTests {
             ])
         case .associatedType(let base, let descriptor):
             return ThunkTypeNodeBuilder.associatedTypeNode(memberOf: base, descriptor: descriptor, typeNode: { Self.typeNode(for: $0, table: table) })
+        case .tuple(let elements):
+            return ThunkTypeNodeBuilder.tupleTypeNode(for: elements, typeNode: { Self.typeNode(for: $0, table: table) })
         default:
             return nil
         }
@@ -378,5 +445,25 @@ struct RuntimeBuiltTypeNodeTests {
         }
         let unnameableBase = ThunkTypeExpression.associatedType(of: .constantMetadata(address: 0x10), descriptor: .boundSymbol(name: "_$s7ElementSciTl"))
         #expect(Self.typeNode(for: unnameableBase) == nil)
+    }
+
+    // MARK: - Tuple types
+
+    /// Each sample's elements and labels build the node the demangler reads
+    /// from the tuple's real mangling — the same tree, not only the same
+    /// text.
+    @Test(arguments: RuntimeBuiltTupleTypeSample.allCases)
+    func tupleNodeMatchesTheDemangledMangling(sample: RuntimeBuiltTupleTypeSample) async throws {
+        let built = try #require(Self.typeNode(for: .tuple(sample.elements)))
+        let demangled = try await sample.demangledNode()
+        #expect(await demangled.print(using: .default) == sample.rawValue, "the mangling is the sample's type")
+        #expect(await built.print(using: .default) == sample.rawValue)
+        #expect(built == demangled, "\(built)\nis not\n\(demangled)")
+    }
+
+    /// An element nobody can name names no tuple.
+    @Test func tupleNodeOfAnUnnameableElementIsNil() {
+        let tuple = ThunkTypeExpression.tuple([.init(type: RuntimeBuiltTupleTypeSample.int), .init(type: .constantMetadata(address: 0x10))])
+        #expect(Self.typeNode(for: tuple) == nil)
     }
 }

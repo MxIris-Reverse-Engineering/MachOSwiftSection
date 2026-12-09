@@ -819,6 +819,8 @@ public struct ThunkTypeEvaluator {
             result = associatedType().map { .type($0) }
         case .associatedConformanceWitness:
             result = .witnessTable
+        case .tupleTypeMetadata(let entryPoint):
+            result = tupleType(enteredThrough: entryPoint).map { .type(.tuple($0)) }
         case .availabilityCheck, .typeByMangledNameInContext, .unknown:
             result = nil
         }
@@ -1019,6 +1021,10 @@ public struct ThunkTypeEvaluator {
             globalActor: globalActor,
             thrownError: thrownError
         )
+    }
+
+    private func tupleType(enteredThrough entryPoint: ThunkCallee.TupleTypeMetadataEntryPoint) -> [ThunkTypeExpression.TupleElement]? {
+        nil
     }
 
     /// The parameters of an entry point that takes them in a stack buffer:
