@@ -32,7 +32,7 @@ extension SwiftUI.ResolvedMenuStyle: SwiftUI.View {
 
 App 也一样。macOS 27.2 的 ControlCenter 是按体积优化编出来的，thunk 被编译器拆成了好几段（见后文「按体积优化编出的 thunk」），改之前它的 interface 有 5 行 `accessor function at N`、只有 1 组分支注释；现在 0 行、6 组。比如 `BentoBoxExpandedView.Body` 的两支读出来只差最里面一层：版本满足时是 `AllowsWindowActivationEventsModifier.Static`，不满足时是 `.Dynamic`。
 
-第三方 app 是另一批：它们的 thunk 多半不是「版本二选一」，而是在运行时把类型一块块拼出来——函数类型、元组、关联类型、ObjC 类。宿主（macOS 27.2）上 133 个链接 SwiftUI 的第三方 app 与扩展，改之前一共 1051 处 `accessor function at N`，现在剩 1 处；比如 app 静态链接进来的 GRDB、Alamofire 里存闭包的字段，原来是占位，现在读成
+第三方 app 是另一批：它们的 thunk 多半不是「版本二选一」，而是在运行时把类型一块块拼出来——函数类型、元组、关联类型、ObjC 类。宿主（macOS 27.2）上 133 个链接 SwiftUI 的第三方 app 与扩展，改之前一共 1051 处 `accessor function at N`，现在剩 2 处（Telegram 的 app 内嵌框架；TestFlight 一个 thunk 里两次调用剥了名的检查函数、三支嵌套，按首要原则不认）；比如 app 静态链接进来的 GRDB、Alamofire 里存闭包的字段，原来是占位，现在读成
 
 ```swift
 var busyCallback: (@Sendable (_: Swift.Int) -> Swift.Bool)?
@@ -590,7 +590,7 @@ Sources/Output/SwiftDeclarationRendering/
 | opaque 类型分支的描述符、或常量 metadata 落在 cache 里另一个镜像，而那个镜像在该地址没有导出名 | opaque 描述符：那一支留占位符（普查里 49 个这样的 thunk 都有导出名）。常量 metadata：退回读 record，struct / enum / optional 读得出，class 读不出 |
 | opaque 类型分支的实参分不清层（`Outer<A>.Inner` 对 `Outer.Inner<A>`、局部声明、参数包、被 same-type 要求固定的参数），或描述符的层次读不出 | 那一支留占位符 |
 | SIMD 寄存器的 `s` / `h` / `b` 宽度、宽度不同的成对读写、literal load、带索引或写回式的读写；`fmov` 除 `x` 与 `d` 之间搬运以外的形式（`w` / `s` / `h`、`v0.d[1]`、`d` 到 `d`、立即数） | 不建模，写到的寄存器作废 |
-| app 内嵌的框架（`Contents/Frameworks` 经 `@rpath` 链接） | 默认搜索路径推不出，调用目标或描述符在那里的留占位符，限制列表记 `calleeInUnlocatedImage`；给 `--dependency-search-path` 指向那个目录能读出。普查剩下的唯一一处就是它（Telegram 的 `SharedCore.framework`） |
+| app 内嵌的框架（`Contents/Frameworks` 经 `@rpath` 链接） | 默认搜索路径推不出，调用目标或描述符在那里的留占位符，限制列表记 `calleeInUnlocatedImage`；给 `--dependency-search-path` 指向那个目录能读出。第三方普查剩下的 2 处里有一处是它（Telegram 的 `SharedCore.framework`）；另一处是 TestFlight 的三支嵌套版本检查，见下面「一个 thunk 里看到两次版本检查」那一行 |
 | 剥了符号的 mangled-name 副本与 global actor 垫片，形状与判据有任何一处不同（多于 6 条建栈帧指令、调用不止一次、generic environment 不是 0、垫片向 `dlsym` 要别的名字……） | 不认，当没名字的函数跟进，通常留占位符 |
 | thunk 自己直接调 `swift_getTypeByMangledNameInContext*`（带 generic environment、名字指针现算） | 不建模，留占位符；普查里没有遇到 |
 | 可微函数类型（`swift_getFunctionTypeMetadataDifferentiable`、differentiable 位、`@noDerivative`）、带参数包的函数类型、扩展 flags 里的 inverted protocols；任何 flag 字里未定义的位 | 答 `nil`，留占位符 |
@@ -601,7 +601,7 @@ Sources/Output/SwiftDeclarationRendering/
 | zippered 构建的 8 参数版本检查（`__isPlatformOrVariantPlatformVersionAtLeast`） | 认不出；没有样本 |
 | 检查函数没有名字（被剥了符号）、四个参数又分散在 helper 与 thunk 两边的版本检查 | 不按寄存器值认，检查没认出，整个 thunk 留占位（按下一行的规则）。普查里剩 3 个：Photos 的 `257468`、`258468`，AgenticFeedbackUI 的 `5607908324`。可以按函数体的形状认出被剥了名的检查函数，还没做 |
 | 没认出的二选一：版本检查的 platform 不合法、立即数乱序，或别的判定不了的条件选出两个不同的类型 | 整个 thunk 答空，记 `selectionNotRecognized`；被跟进的函数这样选时，这次调用的结果按未知处理。noncopyable 字段的门是唯一认得出的例外（见上面 `_swift_runtimeSupportsNoncopyableTypes` 那一行） |
-| 一个 thunk 里看到两次版本检查（形状认出一次、运行中又看到另一次，或运行中看到两次） | 整个 thunk 答空，记 `selectionNotRecognized` |
+| 一个 thunk 里看到两次版本检查（形状认出一次、运行中又看到另一次，或运行中看到两次） | 整个 thunk 答空，记 `selectionNotRecognized`。第三方普查里剩 1 个：TestFlight 的 `1142412`，两次调用剥了名的检查函数，先查 macOS 26、满足支里再查 macOS 13，三支嵌套 |
 
 ## 术语对照
 

@@ -1,7 +1,7 @@
 # 不透明类型解析进度看板
 
 - **最后更新**：2026-12-09
-- **一句话现状**：编译器把 `some` 类型写进二进制的三种写法（指向描述符的指针、要执行的 accessor thunk、按名字引用别的镜像的描述符）离线都能读了。宿主（macOS 27.2）上对每个链接 SwiftUI 的二进制普查：第三方 app 与扩展的 kind-9 占位从 1051 处降到 1 处（app 内嵌框架的搜索路径），cache 框架从 231 处降到 1 处，系统 app 是 2 处；cache 与系统那 3 处都是检查函数被剥了名的版本检查，系统 app 原来的 0 处是把满足支印成了不带条件的 `typealias`——第 9 批建模了第三方 app 里在运行时拼类型的 thunk（函数类型、元组、关联类型、ObjC 类、剥了符号的 helper 副本），还在功能分支上；按名引用只剩方法签名里成员符号的原样打印。macOS 27 的 `arm64e_x1` cache 现在 MachOKit 已能打开（magic `dyld_v1arm64ex1`），但还没在它上面复测过，下面样本表与待办表里「打不开」那两行是 2026-09 的状态。
+- **一句话现状**：编译器把 `some` 类型写进二进制的三种写法（指向描述符的指针、要执行的 accessor thunk、按名字引用别的镜像的描述符）离线都能读了。宿主（macOS 27.2）上对每个链接 SwiftUI 的二进制普查：第三方 app 与扩展的 kind-9 占位从 1051 处降到 2 处（一处是 app 内嵌框架的搜索路径，一处是一个 thunk 里两次调用剥了名的检查函数、三支嵌套的版本检查），cache 框架从 231 处降到 1 处，系统 app 是 2 处；cache 与系统那 3 处都是检查函数被剥了名的版本检查，系统 app 原来的 0 处是把满足支印成了不带条件的 `typealias`——第 9 批建模了第三方 app 里在运行时拼类型的 thunk（函数类型、元组、关联类型、ObjC 类、剥了符号的 helper 副本），还在功能分支上；按名引用只剩方法签名里成员符号的原样打印。macOS 27 的 `arm64e_x1` cache 现在 MachOKit 已能打开（magic `dyld_v1arm64ex1`），但还没在它上面复测过，下面样本表与待办表里「打不开」那两行是 2026-09 的状态。
 - **这份文档是什么**：一张活的看板，每批落地时更新「批次」「样本」「待办」三张表；原理讲解看 [AccessorThunkResolutionExplained.md](AccessorThunkResolutionExplained.md)，每批为什么这样做看各自的提案。
 
 ## 三种写法，各自的状态
@@ -66,7 +66,7 @@
 | 高 | x86_64 不支持 | `SwiftThunkAnalysis` 解码器只有 ARM64 | Intel 二进制的 thunk 全部占位 |
 | 已修 | 依赖镜像找不到时，interface 把未展开的按名引用节点印成 conformer 自己 | `SwiftPrinting` 的 `printOpaqueType` | 提案 0034 改为委托上游 printer（印 `<<opaque return type of …>>`）；2026-09-18 起两条路都拼成 `@_opaqueReturnTypeOf("$s…", n) __<实参>`，interface 因此可编译 |
 | 中 | zippered 构建的 8 参数版本检查（`__isPlatformOrVariantPlatformVersionAtLeast`）认不出 | `AccessorThunkAnalyzer` 的四立即数形状识别 | 后果是把一支当唯一答案、丢掉分支注释，不是错类型；没有样本，纯预防 |
-| 中 | app 内嵌的框架（`Contents/Frameworks` 经 `@rpath`）不在默认搜索路径里 | `MachOThunkEnvironment.defaultSearchPaths(for:)` | 第三方普查剩下的唯一一处（Telegram 的 `SharedCore.framework`）；可以让默认搜索路径加上 app 包自己的 `Frameworks` 目录 |
+| 中 | app 内嵌的框架（`Contents/Frameworks` 经 `@rpath`）不在默认搜索路径里 | `MachOThunkEnvironment.defaultSearchPaths(for:)` | 第三方普查剩下的 2 处之一（Telegram 的 `SharedCore.framework`；另一处是 TestFlight 的三支嵌套版本检查）；可以让默认搜索路径加上 app 包自己的 `Frameworks` 目录 |
 | 中 | 检查函数被剥了名、四个参数又分散在 helper 与 thunk 两边的版本检查认不出 | `AccessorThunkAnalyzer` | 在调用处按寄存器值认只对已认出名字的检查函数做，无名的不猜，整个 thunk 留占位。系统普查的 2 处（Photos `257468`、`258468`）与 cache 普查的 1 处（AgenticFeedbackUI `5607908324`）都是它；可以按函数体的形状认出被剥了名的检查函数 |
 | 已修 | `dataSymbol(at:)` 对 cache 里别的镜像的地址只经 `CacheImageLocator`（只看 `__TEXT`），落在别的镜像 `__DATA` 里的 ObjC 类、`…N` metadata 找不到镜像 | `MachOThunkEnvironment` | 第 9 批：改经 `foreignCacheImage(holding:)` 按 segment 找，noncopyable 字段的门要靠它认出别的镜像里的 `$sytN` |
 | 低 | 可微函数类型、带参数包的函数类型、扩展 flags 里的 inverted protocols、SE-0451 raw identifier 的元组标签与关联类型名 | 求值器 / `ThunkFunctionTypeDecoding` | 答 `nil` 留占位；普查里没有样本 |
