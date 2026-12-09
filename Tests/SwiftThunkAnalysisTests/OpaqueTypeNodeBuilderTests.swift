@@ -319,7 +319,8 @@ struct OpaqueTypeNodeBuilderTests {
 
         let neighbor = try loadCacheNeighborOfSwiftUICore()
         #expect(!neighbor.environment.addressSpace.containsAddress(address))
-        #expect(neighbor.environment.opaqueTypeDescriptorOrigin(of: .address(address)) == nil)
+        let origin = neighbor.environment.opaqueTypeDescriptorOrigin(of: .address(address))
+        #expect(origin == nil, "\(String(address, radix: 16)): \(origin?.machO.imagePath ?? "") exports \(origin?.exportedSymbolName ?? "")")
         #expect(neighbor.builder.typeNode(for: .opaqueType(descriptor: .address(address), ordinal: 0, typeArguments: [])) == nil)
         #expect(neighbor.builder.typeNode(for: .opaqueType(descriptor: .address(address), ordinal: 0, typeArguments: [Self.textArgument])) == nil)
     }
