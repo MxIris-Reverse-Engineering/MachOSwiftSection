@@ -94,6 +94,12 @@ ObjC class wrapper、canonical specialized metadata、foreign types、value gene
 
 `swiftc` 输出 module interface（`-emit-module-interface-path`）时必须显式指定语言模式：Swift 6.3（Xcode 26.6）对缺省只给一条 warning，Swift 6.4（Xcode 27）改成了 error，fixture 编不出来，测试在读二进制之前就失败。`ProjectedOpaqueMemberWitnessTests` 因此在 Xcode 27 下 4 条全红，补上 `-swift-version 5`（与不指定时的默认模式相同）后能编了。CI 还在 Xcode 26.6 上，而且不跑这个套件，所以没有暴露。新写现场编译 fixture 的测试，一律带上语言模式。
 
+### 编完再 strip 的副本要有自己的镜像身份（2026-12-09）
+
+每镜像缓存（符号索引、ObjC 层次等）按 `MachOFile.identifier` 分键，文件的键是 install name（`LC_ID_DYLIB`，不是文件路径）加 `LC_UUID`。`cp` 出来再 `strip -x` 的副本两样都和原件相同，读副本时会拿到原件留下的符号索引：`DescriptorOnlyVTableMemberTests.unnamedSlotIsSkipped` 剥过符号的那份照样印出了 `func hidden()`。它只在单独跑这个套件时红：`SharedCacheRegistry` 只认领 indexer 登记那一刻已注册过的缓存组，一个还没建过任何每镜像缓存的进程里，第一个 indexer 什么都认领不到，释放时也就什么都不清；全量跑时别的套件早已把各组注册好，原件的缓存随 indexer 清掉，副本读不到它。认领规则的这个缺口在 MachOKitExtensions，没有在这里修。
+
+所以副本一律给它自己的身份：只当文件读的用 `CompiledFixtureCopies.strippedCopy(of:)`，它换一个新的 `LC_UUID`（`MergedAccessorFixtureTests`）；还要 dlopen 的，换 UUID 会让签名失效，改用 `install_name_tool -id <副本路径>` 换 install name，编译时加 `-Xlinker -headerpad_max_install_names` 给更长的名字留出空间，之后的 `strip -x` 会重新签名（`DescriptorOnlyMemberFixture`）。两处都有一条测试断言两份文件的 `identifier` 不同。各变体分别编译、输出路径不同的 fixture（`LocalTypeFixture`、`ExtensionContextExportFixture`）install name 本来就不同，不受影响。
+
 编过之后还有第二处差异：Swift 6.4 生成的 interface 用 module selector 写带模块名的类型（`ProbeProjectionClient::Client`，SE-0491），6.3 写的是点号，本库的 interface 打印器写的也是点号。拿编译器生成的 interface 当标准答案的断言，比较之前要把 `::` 归一成 `.`，`ProjectedOpaqueMemberWitnessTests` 读编译器写法的地方就是这样做的。
 
 ## 集成/E2E 层（2026-04-10）
