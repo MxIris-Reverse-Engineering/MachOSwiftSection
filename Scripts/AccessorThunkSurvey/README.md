@@ -57,19 +57,25 @@ Standard library only; Python 3.9 or later (on a non-interactive ssh session to 
 
 | Category | The line |
 |---|---|
-| `resolved` | carries fewer unread references than before |
+| `resolved` | carries fewer unread references than before, and differs nowhere else |
 | `regressed` | carries more unread references than before |
-| `retyped` | carried no unread reference before or now, and differs |
-| `still-placeholder` | carries as many unread references, and other text differs |
+| `retyped` | differs outside the unread references it had — a type changed, whether or not a placeholder stayed or resolved beside it |
+| `still-placeholder` | carries as many unread references, and differs nowhere else (a placeholder's address, the generic arguments of an unexpanded opaque type) |
 | `added` / `removed` | has no counterpart in the other run (a branch comment the reader now writes) |
 
+"Differs nowhere else" is judged with the unread references masked: the old line, each `accessor function at N` and each `@_opaqueReturnTypeOf("…", N) __<…>` taken out, must reappear in the new line piece by piece, in order, with anything — a type, or an unread reference still — where the references were.
+
 It prints the placeholder totals, one line per binary that changed, and every `regressed` and `retyped` line in full, and exits 1 when there is any: those are the two changes the proposal must never make.
+
+The judgment is per paired line. A hunk pairs its removed and added lines in order, and the surplus of either side is `added` or `removed` whatever it holds: a reader that writes a branch comment more, or one fewer, is the normal case, so a whole line that appears or disappears does not fail the comparison — read those in the report.
 
 A binary whose lines cannot be judged fails the comparison too, and is listed again at the end of its corpus with the reason. It exits 1 when a binary:
 
 - rendered with exit code 0 before and with any other now — a crash (`139`), a timeout (`124`), a skip. Its interface may be cut short, which only looks like fewer placeholders;
 - is in one run only;
 - has no interface file in one of the runs.
+
+A corpus fails it the same way when one run has no `<corpus>.tsv` for it. Without `--corpus`, every corpus either run holds is compared, so a corpus the new run never surveyed is reported rather than passed over; when no corpus could be compared at all — the new run's directory is missing or empty — it exits 2.
 
 A binary whose exit code changed in any other way — nonzero before, zero now, or failing alike in both runs — is listed or left out as its lines decide, and does not fail the comparison.
 

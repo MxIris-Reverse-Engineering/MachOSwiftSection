@@ -126,6 +126,42 @@ class ClassificationTests(unittest.TestCase):
     def test_a_placeholder_that_stays_is_still_a_placeholder(self) -> None:
         self.assertEqual(SURVEY.classify_pair("let a: accessor function at 12", "let a: accessor function at 16"), SURVEY.STILL_PLACEHOLDER)
 
+    def test_a_type_changing_beside_a_placeholder_that_stays_is_retyped(self) -> None:
+        # The same number of placeholders on both sides used to make any
+        # such line a placeholder still, whatever else changed on it.
+        self.assertEqual(
+            SURVEY.classify_pair("let a: (Swift.Int, accessor function at 12)", "let a: (Swift.String, accessor function at 12)"),
+            SURVEY.RETYPED,
+        )
+        self.assertEqual(
+            SURVEY.classify_pair('func f(_: @_opaqueReturnTypeOf("$s1A", 0) __<A>, b: Swift.Int)', 'func f(_: @_opaqueReturnTypeOf("$s1A", 0) __<A>, b: Swift.Bool)'),
+            SURVEY.RETYPED,
+        )
+
+    def test_a_type_changing_beside_a_placeholder_that_resolves_is_retyped(self) -> None:
+        self.assertEqual(
+            SURVEY.classify_pair("let a: (Swift.Int, accessor function at 12)", "let a: (Swift.String, Swift.Bool)"),
+            SURVEY.RETYPED,
+        )
+
+    def test_a_placeholder_resolving_to_a_type_with_an_unread_reference_is_still_a_placeholder(self) -> None:
+        self.assertEqual(
+            SURVEY.classify_pair("let a: accessor function at 12", 'let a: Box<@_opaqueReturnTypeOf("$s1A", 0) __>'),
+            SURVEY.STILL_PLACEHOLDER,
+        )
+
+    def test_an_opaque_type_with_generic_arguments_is_masked_whole(self) -> None:
+        self.assertEqual(
+            SURVEY.classify_pair('typealias Body = @_opaqueReturnTypeOf("$s1A", 0) __<(A) -> B, C<D>> // x', "typealias Body = SwiftUI.Text // x"),
+            SURVEY.RESOLVED,
+        )
+
+    def test_text_between_placeholders_must_reappear_in_order(self) -> None:
+        old_line = "f(accessor function at 1, x: A, y: accessor function at 2)"
+        self.assertEqual(SURVEY.classify_pair(old_line, "f(Swift.Int, x: A, y: Swift.Bool)"), SURVEY.RESOLVED)
+        self.assertEqual(SURVEY.classify_pair(old_line, "f(Swift.Int, y: Swift.Bool)"), SURVEY.RETYPED)
+        self.assertEqual(SURVEY.classify_pair(old_line, "g(Swift.Int, x: A, y: Swift.Bool)"), SURVEY.RETYPED)
+
     def test_unpaired_lines_are_added_or_removed(self) -> None:
         changes = SURVEY.classify_hunks([(["old one", "old two"], ["new one"]), ([], ["// macOS 15.1 or later: A"])])
         self.assertEqual([change.category for change in changes], [SURVEY.RETYPED, SURVEY.REMOVED, SURVEY.ADDED])
@@ -168,9 +204,15 @@ class CompareTests(unittest.TestCase):
         )
         return comparisons, report, forbidden
 
-    def run_main(self) -> int:
+    def run_main(self, extra_arguments: list[str] | None = None) -> int:
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-            return SURVEY.main(["--output-directory", str(self.new_directory), "--compare", str(self.old_directory)])
+            return SURVEY.main((extra_arguments or []) + ["--output-directory", str(self.new_directory), "--compare", str(self.old_directory)])
+
+    def run_main_capturing(self) -> tuple[int, str]:
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), contextlib.redirect_stderr(io.StringIO()):
+            exit_code = SURVEY.main(["--output-directory", str(self.new_directory), "--compare", str(self.old_directory)])
+        return exit_code, output.getvalue()
 
     def test_resolved_placeholders_pass(self) -> None:
         self.write_run(self.old_directory, {"/Applications/A.app/Contents/MacOS/A": "let a: accessor function at 12\nlet b: Swift.Int\n"})
@@ -267,6 +309,42 @@ class CompareTests(unittest.TestCase):
         self.assertEqual([comparison.note for comparison in comparisons], ["exit code 139 -> 0"])
         self.assertEqual(forbidden, 0)
         self.assertEqual(self.run_main(), 0)
+
+
+    def test_a_corpus_only_in_the_earlier_run_fails(self) -> None:
+        # Only the new run's corpora were compared: a corpus it failed to
+        # survey was passed over, and the comparison passed.
+        path = "/Applications/A.app/Contents/MacOS/A"
+        self.write_run(self.old_directory, {path: "let b: Swift.Int\n"})
+        self.write_run(self.new_directory, {path: "let b: Swift.Int\n"})
+        (self.old_directory / "system.tsv").write_text("")
+        exit_code, output = self.run_main_capturing()
+        self.assertEqual(exit_code, 1)
+        self.assertIn("== system: not compared, no system.tsv in the new run", output)
+
+    def test_a_corpus_only_in_the_new_run_fails(self) -> None:
+        path = "/Applications/A.app/Contents/MacOS/A"
+        self.write_run(self.old_directory, {path: "let b: Swift.Int\n"})
+        self.write_run(self.new_directory, {path: "let b: Swift.Int\n"})
+        (self.new_directory / "cache.tsv").write_text("")
+        self.assertEqual(self.run_main(), 1)
+
+    def test_a_named_corpus_missing_from_a_run_fails(self) -> None:
+        path = "/Applications/A.app/Contents/MacOS/A"
+        self.write_run(self.old_directory, {path: "let b: Swift.Int\n"})
+        self.write_run(self.new_directory, {path: "let b: Swift.Int\n"})
+        self.assertEqual(self.run_main(["--corpus", "third-party", "--corpus", "system"]), 1)
+
+    def test_nothing_compared_is_an_error(self) -> None:
+        # A new run directory that does not exist, or holds no corpus,
+        # compared nothing and passed.
+        path = "/Applications/A.app/Contents/MacOS/A"
+        self.write_run(self.old_directory, {path: "let b: Swift.Int\n"})
+        self.assertEqual(self.run_main(), 2)
+        self.new_directory.mkdir()
+        self.assertEqual(self.run_main(), 2)
+        self.write_run(self.new_directory, {path: "let b: Swift.Int\n"})
+        self.assertEqual(self.run_main(["--corpus", "system"]), 2)
 
 
 class ArgumentTests(unittest.TestCase):

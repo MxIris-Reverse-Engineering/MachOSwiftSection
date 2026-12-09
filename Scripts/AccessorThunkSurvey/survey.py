@@ -38,8 +38,10 @@ placeholder now, or reads as a different type: the two changes the proposal
 must never make. It exits 1 as well when a binary that rendered cleanly
 before does not now (a crash, a timeout, any nonzero exit — its output may
 be cut short, which only looks like fewer placeholders), when a binary is
-in one run only, and when a run lacks a binary's interface: each is a
-comparison that was never made.
+in one run only, when a run lacks a binary's interface, and when a corpus
+is in one run only (without --corpus, every corpus either run holds is
+compared): each is a comparison that was never made. It exits 2 when no
+corpus was compared at all.
 """
 
 from __future__ import annotations
@@ -299,8 +301,8 @@ class LineChange:
 # change must not make.
 RESOLVED = "resolved"  # fewer unread references on the line than before
 REGRESSED = "regressed"  # more unread references than before
-RETYPED = "retyped"  # no unread reference on either side, and the line differs
-STILL_PLACEHOLDER = "still-placeholder"  # as many unread references, other text differs
+RETYPED = "retyped"  # the line differs outside the unread references it had
+STILL_PLACEHOLDER = "still-placeholder"  # as many unread references, nothing else differs
 ADDED = "added"  # a line with no counterpart before (a new branch comment)
 REMOVED = "removed"  # a line with no counterpart now
 CATEGORIES = (RESOLVED, REGRESSED, RETYPED, STILL_PLACEHOLDER, ADDED, REMOVED)
@@ -314,15 +316,75 @@ def unread_reference_count(line: str) -> int:
     return line.count(PLACEHOLDER) + line.count(OPAQUE_RETURN_TYPE)
 
 
+ACCESSOR_PLACEHOLDER_PATTERN = re.compile(r"accessor function at \d+")
+OPAQUE_RETURN_TYPE_PATTERN = re.compile(r'@_opaqueReturnTypeOf\("[^"]*", \d+\) __')
+
+
+def unread_reference_spans(line: str) -> list[tuple[int, int]]:
+    """Where a line's unread references lie, in order: each `accessor
+    function at N`, and each `@_opaqueReturnTypeOf("…", N) __` with the
+    generic arguments that follow it (`__<A, B>`)."""
+    spans = [match.span() for match in ACCESSOR_PLACEHOLDER_PATTERN.finditer(line)]
+    for match in OPAQUE_RETURN_TYPE_PATTERN.finditer(line):
+        end = match.end()
+        if line.startswith("<", end):
+            depth = 0
+            for index in range(end, len(line)):
+                character = line[index]
+                if character == "<":
+                    depth += 1
+                elif character == ">" and line[index - 1] != "-":
+                    depth -= 1
+                    if depth == 0:
+                        end = index + 1
+                        break
+        spans.append((match.start(), end))
+    return sorted(spans)
+
+
+def differs_only_at_unread_references(old_line: str, new_line: str) -> bool:
+    """Whether `new_line` is `old_line` with each of its unread references
+    replaced by some text — a type, or an unread reference still — and
+    nothing else changed.
+
+    The text between the references must reappear in order: the first
+    piece at the start, the last at the end, each middle one found at the
+    earliest place after the one before it, which is where a match exists
+    if any does."""
+    pieces = []
+    position = 0
+    for start, end in unread_reference_spans(old_line):
+        pieces.append(old_line[position:start])
+        position = end
+    pieces.append(old_line[position:])
+    if len(pieces) == 1:
+        return old_line == new_line
+    first, *middle, last = pieces
+    if not new_line.startswith(first) or not new_line.endswith(last) or len(new_line) < len(first) + len(last):
+        return False
+    cursor = len(first)
+    limit = len(new_line) - len(last)
+    for piece in middle:
+        found = new_line.find(piece, cursor, limit)
+        if found < 0:
+            return False
+        cursor = found + len(piece)
+    return True
+
+
 def classify_pair(old_line: str, new_line: str) -> str:
+    """A changed line, by how its unread references changed — counted only
+    when they are all that changed: a line that differs anywhere else (a
+    type beside a placeholder that stayed, or beside one that resolved)
+    is `retyped`, unless it carries more unread references than before."""
     old_count = unread_reference_count(old_line)
     new_count = unread_reference_count(new_line)
-    if new_count < old_count:
-        return RESOLVED
     if new_count > old_count:
         return REGRESSED
-    if old_count == 0:
+    if not differs_only_at_unread_references(old_line, new_line):
         return RETYPED
+    if new_count < old_count:
+        return RESOLVED
     return STILL_PLACEHOLDER
 
 
@@ -476,6 +538,43 @@ def corpora_in(directory: Path) -> list[str]:
     return [corpus for corpus in CORPORA if (directory / f"{corpus}.tsv").exists()]
 
 
+def compare_runs(corpora: list[str], old_directory: Path, new_directory: Path) -> int:
+    """Compares the two runs corpus by corpus and prints the reports; the
+    exit code. A corpus one run has no `<corpus>.tsv` for was never
+    compared, and fails like a binary in one run only; when no corpus was
+    compared at all, the comparison is an error (2), never a pass."""
+    total_forbidden = 0
+    compared_corpus_count = 0
+    for corpus in corpora:
+        missing_runs = [label for label, directory in (("earlier", old_directory), ("new", new_directory)) if not (directory / f"{corpus}.tsv").exists()]
+        if missing_runs:
+            print(f"== {corpus}: not compared, no {corpus}.tsv in the {' or the '.join(missing_runs)} run")
+            total_forbidden += 1
+            continue
+        comparisons = compare_corpus(corpus, old_directory, new_directory)
+        report, forbidden = comparison_report(
+            corpus,
+            comparisons,
+            read_rows(old_directory / f"{corpus}.tsv"),
+            read_rows(new_directory / f"{corpus}.tsv"),
+        )
+        print(report)
+        total_forbidden += forbidden
+        compared_corpus_count += 1
+    if compared_corpus_count == 0:
+        print(f"no corpus compared: neither {old_directory} nor {new_directory} holds a <corpus>.tsv the other does", file=sys.stderr)
+        return 2
+    if total_forbidden:
+        print(
+            f"{total_forbidden} forbidden change(s): lines that read as a type and now print a placeholder or another type, "
+            "binaries that rendered cleanly before and do not now, are in one run only, or lack an interface, "
+            "or corpora one run lacks",
+            file=sys.stderr,
+        )
+        return 1
+    return 0
+
+
 def main(argv: list[str]) -> int:
     arguments = parse_arguments(argv)
     standalone_cache: dict = {}
@@ -500,26 +599,11 @@ def main(argv: list[str]) -> int:
 
     if arguments.compare is None:
         return 0
-    corpora = arguments.corpus or corpora_in(arguments.output_directory)
-    total_forbidden = 0
-    for corpus in corpora:
-        comparisons = compare_corpus(corpus, arguments.compare, arguments.output_directory)
-        report, forbidden = comparison_report(
-            corpus,
-            comparisons,
-            read_rows(arguments.compare / f"{corpus}.tsv"),
-            read_rows(arguments.output_directory / f"{corpus}.tsv"),
-        )
-        print(report)
-        total_forbidden += forbidden
-    if total_forbidden:
-        print(
-            f"{total_forbidden} forbidden change(s): lines that read as a type and now print a placeholder or another type, "
-            "or binaries that rendered cleanly before and do not now, are in one run only, or lack an interface",
-            file=sys.stderr,
-        )
-        return 1
-    return 0
+    # Without --corpus, every corpus either run holds: one the new run
+    # lacks is a corpus it failed to survey, not one to pass over.
+    present = set(corpora_in(arguments.compare)) | set(corpora_in(arguments.output_directory))
+    corpora = arguments.corpus or [corpus for corpus in CORPORA if corpus in present]
+    return compare_runs(corpora, arguments.compare, arguments.output_directory)
 
 
 if __name__ == "__main__":
