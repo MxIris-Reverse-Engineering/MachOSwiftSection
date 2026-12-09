@@ -731,7 +731,7 @@ public struct ThunkTypeEvaluator {
             result = .type(.namedByAccessorSymbol(symbolName: symbolName))
         case .opaqueTypeMetadata:
             result = opaqueType().map { .type($0) }
-        case .availabilityCheck, .unknown:
+        case .availabilityCheck, .typeByMangledNameInContext, .unknown:
             result = nil
         }
         forgetCallerSavedRegisters()

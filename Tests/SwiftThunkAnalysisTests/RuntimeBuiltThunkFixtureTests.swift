@@ -316,10 +316,10 @@ struct RuntimeBuiltThunkFixtureTests {
     // MARK: - What the proposal's steps teach the reader
 
     /// MANGLED: the stripped copy's thunks call a nameless copy of the
-    /// mangled-name helper.
+    /// mangled-name helper, which the reader recognizes by its shape.
     @Test func strippedProbeReadsWhatTheUnstrippedProbeReads() throws {
         for field in RuntimeBuiltProbeField.concreteFields {
-            try expectReadsOnceSupported(field, in: .stripped, missing: "a stripped copy of the mangled-name helper")
+            try expectReads(field, in: .stripped)
         }
     }
 

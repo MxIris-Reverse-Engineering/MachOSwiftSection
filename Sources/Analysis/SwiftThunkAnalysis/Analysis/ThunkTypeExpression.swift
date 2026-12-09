@@ -95,8 +95,36 @@ public enum ThunkCallee: Sendable, Hashable {
     /// opaque type the descriptor and index name, for the arguments in the
     /// buffer `x1` points at.
     case opaqueTypeMetadata
+    /// One of the runtime entry points that instantiate a type from a mangled
+    /// name — what the compiler's per-image copies of
+    /// `__swift_instantiateConcreteTypeFromMangledName*` call. The evaluator
+    /// does not model it (its name argument is computed with arithmetic it
+    /// does not track); it exists so a copy whose symbol was stripped can be
+    /// recognized by the call it makes.
+    case typeByMangledNameInContext(TypeByMangledNameEntryPoint)
     /// Anything else. A branch whose result depends on it is not read.
     case unknown
+
+    /// Which of the runtime's mangled-name entry points a call reaches: the
+    /// two take their arguments at different registers.
+    public enum TypeByMangledNameEntryPoint: Sendable, Hashable {
+        /// `swift_getTypeByMangledNameInContext` and `…2`:
+        /// `(name, length, generic environment, generic arguments)`.
+        case inContext
+        /// `swift_getTypeByMangledNameInContextInMetadataState` and `…2`:
+        /// `(request, name, length, generic environment, generic arguments)`.
+        case inMetadataState
+
+        /// The registers that carry the generic environment and the generic
+        /// arguments — both null in the copies, which instantiate a concrete
+        /// type.
+        public var genericEnvironmentRegisters: [ThunkRegister] {
+            switch self {
+            case .inContext: [ThunkRegister(number: 2), ThunkRegister(number: 3)]
+            case .inMetadataState: [ThunkRegister(number: 3), ThunkRegister(number: 4)]
+            }
+        }
+    }
 }
 
 /// What the evaluator asks its surroundings for: what a call target is, and
