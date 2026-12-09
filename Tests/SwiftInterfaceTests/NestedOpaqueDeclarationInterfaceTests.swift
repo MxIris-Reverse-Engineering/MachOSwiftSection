@@ -6,6 +6,7 @@ import MachOSwiftSection
 import SwiftDeclarationRendering
 import SwiftInterface
 import struct Semantic.SemanticString
+import Demangling
 import SwiftSectionTestingSupport
 
 /// The interface of a probe that links SwiftUI alone and presents a popover:
@@ -87,9 +88,13 @@ struct NestedOpaqueDeclarationInterfaceTests {
         let body = try bodyLine(of: "PopoverHostView", in: interface)
 
         // A SwiftUI declaration cannot mention the probe: if one does, a
-        // substitution reached into the declaration.
+        // substitution reached into the declaration. Read demangled: the
+        // mangling spells the module name with word substitutions
+        // (`0O10ScopeProbe` reuses `Popover`), so a text search for it misses.
         for declarationName in opaqueDeclarationNames(in: body) {
-            #expect(!declarationName.contains(Self.moduleName), "a SwiftUI declaration was rewritten with the probe's types: \(declarationName)")
+            let declarationNode = try demangleAsNodeTransient(declarationName)
+            let declarationText = await declarationNode.print(using: DemangleOptions.default)
+            #expect(!declarationText.contains(Self.moduleName), "a SwiftUI declaration was rewritten with the probe's types: \(declarationText)")
         }
         #expect(!body.contains("@_opaqueReturnTypeOf("), "\(body)")
         #expect(body.contains("\(Self.moduleName).PopoverContentView"), "\(body)")
