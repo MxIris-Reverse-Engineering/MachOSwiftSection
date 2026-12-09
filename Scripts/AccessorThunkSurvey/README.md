@@ -53,14 +53,14 @@ Standard library only; Python 3.9 or later (on a non-interactive ssh session to 
 
 ## Comparing
 
-`--compare` diffs each binary's interface with the earlier run's and sorts every changed line:
+`--compare` diffs each binary's interface with the earlier run's and sorts every changed line by its unread references — placeholders and unexpanded `@_opaqueReturnTypeOf(` together, so that an opaque type the interface now expands counts as a reading gained:
 
 | Category | The line |
 |---|---|
-| `resolved` | carries fewer placeholders than before |
-| `regressed` | carries more placeholders than before |
-| `retyped` | carried no placeholder before or now, and differs |
-| `still-placeholder` | carries as many placeholders, and other text differs |
+| `resolved` | carries fewer unread references than before |
+| `regressed` | carries more unread references than before |
+| `retyped` | carried no unread reference before or now, and differs |
+| `still-placeholder` | carries as many unread references, and other text differs |
 | `added` / `removed` | has no counterpart in the other run (a branch comment the reader now writes) |
 
 It prints the placeholder totals, one line per binary that changed, and every `regressed` and `retyped` line in full, and exits 1 when there is any: those are the two changes the proposal must never make. A binary present in one run only, or whose exit code changed, is listed too.

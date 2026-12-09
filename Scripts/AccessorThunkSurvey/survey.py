@@ -293,19 +293,26 @@ class LineChange:
 
 # The categories, in report order. `regressed` and `retyped` are the two a
 # change must not make.
-RESOLVED = "resolved"  # fewer placeholders on the line than before
-REGRESSED = "regressed"  # more placeholders than before
-RETYPED = "retyped"  # no placeholder on either side, and the line differs
-STILL_PLACEHOLDER = "still-placeholder"  # as many placeholders, other text differs
+RESOLVED = "resolved"  # fewer unread references on the line than before
+REGRESSED = "regressed"  # more unread references than before
+RETYPED = "retyped"  # no unread reference on either side, and the line differs
+STILL_PLACEHOLDER = "still-placeholder"  # as many unread references, other text differs
 ADDED = "added"  # a line with no counterpart before (a new branch comment)
 REMOVED = "removed"  # a line with no counterpart now
 CATEGORIES = (RESOLVED, REGRESSED, RETYPED, STILL_PLACEHOLDER, ADDED, REMOVED)
 FORBIDDEN_CATEGORIES = (REGRESSED, RETYPED)
 
 
+def unread_reference_count(line: str) -> int:
+    """The references a line leaves unread: accessor thunk placeholders and
+    unexpanded opaque result types. An opaque type the interface expands
+    into the type it stands for is a reading gained, not a type changed."""
+    return line.count(PLACEHOLDER) + line.count(OPAQUE_RETURN_TYPE)
+
+
 def classify_pair(old_line: str, new_line: str) -> str:
-    old_count = old_line.count(PLACEHOLDER)
-    new_count = new_line.count(PLACEHOLDER)
+    old_count = unread_reference_count(old_line)
+    new_count = unread_reference_count(new_line)
     if new_count < old_count:
         return RESOLVED
     if new_count > old_count:

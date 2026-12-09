@@ -111,6 +111,12 @@ class ClassificationTests(unittest.TestCase):
     def test_one_of_two_placeholders_resolving_is_resolved(self) -> None:
         self.assertEqual(SURVEY.classify_pair("(accessor function at 1, accessor function at 2)", "(Swift.Int, accessor function at 2)"), SURVEY.RESOLVED)
 
+    def test_an_opaque_type_expanding_is_resolved(self) -> None:
+        self.assertEqual(SURVEY.classify_pair('typealias Body = @_opaqueReturnTypeOf("$s1A", 0) __<A>', "typealias Body = SwiftUI.Text"), SURVEY.RESOLVED)
+
+    def test_a_type_becoming_an_unexpanded_opaque_type_is_regressed(self) -> None:
+        self.assertEqual(SURVEY.classify_pair("typealias Body = SwiftUI.Text", 'typealias Body = @_opaqueReturnTypeOf("$s1A", 0) __<A>'), SURVEY.REGRESSED)
+
     def test_a_type_becoming_a_placeholder_is_regressed(self) -> None:
         self.assertEqual(SURVEY.classify_pair("let a: Swift.Int", "let a: accessor function at 12"), SURVEY.REGRESSED)
 
