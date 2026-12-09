@@ -1407,3 +1407,19 @@
 - **既往修复**：无。
 - **代码锚点**：`Sources/Analysis/SwiftThunkAnalysis/Analysis/RuntimeHelperShapes.swift` 的 `mayBeGlobalActorFunctionTypeShim(_:)` 与 `RuntimeHelperRecognition`；`Sources/Analysis/SwiftThunkAnalysis/Resolution/MachOThunkEnvironment.swift` 的 `recognizedRuntimeHelperCopy(at:)`、`decodeFunction(at:)`。
 - **复审条件**：某个二进制的渲染里识别耗时或嵌套深度明显增长（普查 `--compare` 里某个二进制的秒数成倍上涨时先查这里），再给嵌套识别加上界：识别进行中时，嵌套的被调函数分类不再触发形状识别。
+
+---
+
+## A115 — ObjC 类名表的键与查表用的偏移口径不一（2026-12-09 runtime-built-thunk-types 自审第 2 轮 R2-B4，**误报**）
+
+- **裁决**：误报（2026-12-09）。
+- **发现**：`ObjCRuntimeNames.classRuntimeNamesByClassObjectOffset(in:)` 以 MachOObjCSection 的 `classObject.offset` 作键，`MachOThunkEnvironment.objCClassRuntimeName(at:)` 用 `ImageAddressSpace.offset(forAddress:)` 换出的偏移查表。审查者担心两边口径不同——前者可能是相对 `__TEXT` 的虚拟偏移、后者是文件偏移——段前有零填充（`vmsize > filesize`）时错位，撞上另一个类对象就给错名。
+- **查证**：
+  - 查表一侧：独立文件上 `offset(forAddress:)` 是文件偏移（`segment.fileOffset + (address - vmaddr)`，只在段的文件内容范围内答）；cache 镜像上是 `address - sharedRegionStart`。
+  - 建表一侧：MachOObjCSection 的 `_readClasses` 把类列表的每个槽经 `resolveRebase` 解出 `ResolvedValue`，`classObject.offset` 是它的 `offset`，按 `fileHandleAndOffset(forResolvedValue:)` 的约定就是文件偏移（cache 镜像上是相对 shared region 起点的偏移），类对象的字节也从这个偏移读。cache 镜像两边一致。独立文件上，链式 fixup 的 rebase 目标是相对首选加载地址的运行时偏移（MachOKit `rebaseTargetRuntimeOffset`），MachOObjCSection 却把它当地址交给 `fileOffset(of:)`：`__TEXT` 在 0 的 dylib 上运行时偏移就是地址，结果是真正的文件偏移，两边一致；`__TEXT` 在 0x100000000 的可执行文件上它落进 `__PAGEZERO`，原样返回，得到的是虚拟偏移——段的文件布局与内存布局同步时（链接器的常规产物）它等于文件偏移，不同步时两边才不一致。
+  - 不一致时也给不出错名：表里每一项的名字都是从**它的键那个文件偏移上的字节**读出来的（类对象、`class_ro_t` 的槽都按 `classObject.offset` 读）。查表拿真实的文件偏移去找，命中的那一项读的正是这个地址上的字节，也就是被问的那个类；对不上就是查不到，答 `nil`、留占位，符合「认不出就留占位」。只有一种情况会叫出不该叫的名字：查的地址上根本不是类对象、它的文件偏移又恰好等于某个错位的键——这要求 thunk 把一个不是类的地址交给 `swift_getObjCClassMetadata`，编译器不会这样生成。
+- **与基线对比**：表是本分支第 10 步加的；口径问题本身在 MachOObjCSection。
+- **处理**：本库不改。顺带记下上游问题：MachOObjCSection 对链式 fixup、`__TEXT` 不在 0、文件布局与内存布局不同步的可执行文件，会从错误的文件偏移读类对象（应先把运行时偏移加上首选加载地址再换文件偏移），`objc dump` 也受影响；本库的读法在那种文件上只会少认出类，不会认错。
+- **既往修复**：无。
+- **代码锚点**：`Sources/Analysis/SwiftObjCInterop/ObjCRuntimeNames.swift` 的 `classRuntimeNamesByClassObjectOffset(in:)`；`Sources/Analysis/SwiftThunkAnalysis/Resolution/MachOThunkEnvironment.swift` 的 `objCClassRuntimeName(at:)`；MachOObjCSection `MachOFile+ObjectiveC.swift` 的 `_readClasses`、`Extension/MachOFile+.swift` 的 `resolveRebase(_:)`。
+- **复审条件**：表的名字改成不从键所在的字节读（例如改由别的来源配对名字），或 MachOObjCSection 修了上游问题之后 `classObject.offset` 的口径变成虚拟偏移——那时两边要统一成地址作键。

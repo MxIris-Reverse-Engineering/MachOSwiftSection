@@ -119,7 +119,7 @@ AccessorThunkResolution.$taskResolver.withValue(UnreadableAccessorThunkResolver(
 | 套件（`Tests/SwiftThunkAnalysisTests/`） | 钉住什么 |
 |---|---|
 | `AccessorThunkReaderTests`、`FieldRecordThunkResolutionTests` | cache 镜像与 fixture 上读出的类型 |
-| `StandaloneFileThunkResolutionTests`、`SimulatorRuntimeThunkResolutionTests`、`ArchivedIOSCacheThunkTests` | 独立文件经 bind 解名、旧模拟器运行时、归档的 iOS 设备 cache |
+| `StandaloneFileThunkResolutionTests`、`SimulatorStandaloneSwiftUIThunkTests` 与 `SimulatorCacheSwiftUIThunkTests`（`SimulatorRuntimeThunkResolutionTests.swift`）、`ArchivedIOSCacheThunkTests` | 独立文件经 bind 解名、旧模拟器运行时、归档的 iOS 设备 cache |
 | `AccessorThunkTypeInGenericExtensionTests` | 带实参 accessor 的两条拼法，以及第二条的守护测试 |
 | `AccessorThunkOwnerLayoutDepthTests`、`ParameterPackThunkLayoutTests` | 实参 buffer 的分层与 pack 长度字 |
 | `ConcreteTypeAccessorSymbolTests` | 特化 accessor 的符号认法 |
