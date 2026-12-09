@@ -683,6 +683,7 @@ C3. **总检查点** —— 依赖：C2、步骤 12、13
 
 - **MachOKitExtensions 不解 `LC_DYLD_INFO` 的 rebase opcode**（`SlotResolver` 的注释写明了）。部署目标低于 macOS 12 的第三方 app 常见（Ducky、UTM、Telegram、Eudic）：本镜像常量 metadata 的描述符指针、once block 的 invoke 指针都读不出。与 lazy bind 同类，要在 MachOKitExtensions 修并发版。
 - **app 内嵌框架不在默认搜索路径里**：`/Applications` 下的 app 经 `@rpath` 链接 `Contents/Frameworks` 里的框架，阅读器默认推不出（Telegram 的 `SharedCore.framework`）。可以让默认搜索路径加上 app 包自己的 `Frameworks` 目录。
+- **MachOKitExtensions 的 `SharedCacheRegistry` 不认领晚注册的组**：indexer 登记那一刻还没注册的缓存组不会被它认领，于是一个进程里第一个镜像的每镜像缓存在 indexer 释放后不会被清掉、留到进程结束，与 `SwiftDeclarationIndexer.md` 写的「在 indexer 生命周期内填的会随它走」不符。要改 MachOKitExtensions 的设计并发版。
 - **Keyboard Cowboy 的输出不确定**：它有两个同名的私有 `@objc protocol SBApp`（运行时名 `_TtP…94D5…5SBApp_` 与 `_TtP…C09F…5SBApp_`），interface 让两者共用一张成员表，两份都印同一组成员，印哪组随进程的哈希种子变；是真实但错误的输出，与 thunk 无关。
 
 ## 决策日志
@@ -716,3 +717,4 @@ C3. **总检查点** —— 依赖：C2、步骤 12、13
 | 2026-12-09 | 版本检查的误认并入第 11 步 | `availabilityCallSite` 不看被调函数、也不看立即数的取值，UTM 592884 把一次函数类型调用的四个立即数认成了版本检查；第 11 步本来就改这条规则，加一条行为：platform 必须是已知的 Mach-O 平台值、被调函数不是已认出的运行时入口 |
 | 2026-12-09 | 第 7b 步的细节 | 规则放在阅读器起名之后（内部的 `AccessorThunkReader.resolve(_:namingCandidateWith:)`），求值器的结果与单次查找回退都经过这里；分析器不改，照旧交出半边候选并记限制。「有版本检查」看两样：`availabilityCheck` 不为 `nil`，或候选带条件（检查的立即数读不出时前者为 `nil`，两支仍分得开）。答空而限制列表为空时补一条 `selectionNotRecognized`。同批改了 `AccessorThunkResolutionExplained.md` 的降级表与 `AccessorThunkReader.md`、`AccessorThunkAnalyzer.md` |
 | 2026-12-09 | `fmov` 从第 13 步提前为第 7c 步 | 第 7b 步让系统语料从 0 变成 23（14 个 widget 扩展），第三方多 8 处，全是回退支 `fmov x0, d0` 读不出；旧输出在这些地方印的是错的类型，所以 7b 不撤，但不让分支停在系统语料退化的状态：`fmov` 的建模与外镜像无关，提前做。第 13 步只留外镜像常量 metadata |
+| 2026-12-09 | 顺手修两个测试的剥符号副本 | 第 7b 步验收时 `DescriptorOnlyVTableMemberTests.unnamedSlotIsSkipped` 单独跑会红。二分确认不是本分支引入的：分支起点 `365da753` 上单独跑也红，全量跑时被别的套件掩盖。根因是副本用 `cp` 加 `strip -x` 做出，install name 与 `LC_UUID` 都没变，每镜像缓存把两份文件当成同一个镜像，剥符号那份借到了完整版的符号名；`MergedAccessorFixtureTests` 有同样的问题（可能一直是假绿，修后照样绿）。只改测试：进程内要加载的那份改 install name，只当文件读的那份改用 `CompiledFixtureCopies.strippedCopy(of:)`，各加一条身份断言；`FixtureTestingAndContinuousIntegration.md` 加一节。产品代码不动。它不属于本提案，但会挡住本分支的全量验证，所以随本分支修；缓存注册表的缺口记入后续项 |
