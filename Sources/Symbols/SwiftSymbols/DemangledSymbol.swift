@@ -49,7 +49,9 @@ public struct DemangledSymbol: Sendable {
     /// — including the hundreds of thousands vended through the shared table —
     /// would grow past the 32-byte budget `compactValueLayouts` pins. Paying a
     /// small allocation on the rarer standalone path is cheaper than widening
-    /// the common one.
+    /// the common one. The one-row table is a single allocation, its row and
+    /// name bytes together (`SymbolTable(standaloneSymbol:)`, RuntimeViewer's
+    /// index-memory-slimming proposal), where it used to take four.
     public init(symbol: Symbol, demangledNode: NodeReference) {
         self.symbolTable = SymbolTable(standaloneSymbol: symbol)
         self.symbolTableRow = 0

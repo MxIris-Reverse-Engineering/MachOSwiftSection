@@ -3,7 +3,7 @@ import FoundationToolbox
 import MachOKit
 import MachOKitExtensions
 import MachOResolving
-@_spi(Internals) import Demangling
+@_spi(Internals) @_spi(Storage) import Demangling
 import OrderedCollections
 import Utilities
 import Dependencies
@@ -156,14 +156,14 @@ public final class SwiftSymbolIndexStore: @unchecked Sendable {
         /// `tableRowByName` dictionary is build-time-only now).
         let symbolTable: SymbolTable
 
-        /// Plain `Dictionary`: the only consumer is the keyed lookup in
-        /// `symbols(for:in:)` — nothing iterates it in order (proposal 0001
-        /// rider; the former `OrderedDictionary` paid an ordering table for
-        /// hundreds of thousands of entries nobody read). Values are
-        /// `SymbolRowBucket` (proposal 0003): the dominant single-row case
-        /// stays inline in the dictionary slot instead of paying a per-key
-        /// array allocation.
-        let symbolRowsByOffset: [Int: SymbolRowBucket]
+        /// The rows filed under each offset, as the sweep froze them: the
+        /// offsets ascending and each offset's rows in the order the sweep
+        /// added them, looked up by binary search (RuntimeViewer's
+        /// index-memory-slimming proposal). It replaced a `[Int:
+        /// SymbolRowBucket]` dictionary whose slots and hash-table slack cost
+        /// about three times the twelve bytes of each entry; the row sequence
+        /// a query reads at an offset is the one the dictionary gave.
+        let symbolRowsByOffset: SymbolRowOffsetTable
 
         /// Export-trie facts for the image (evolution proposal 0008), the
         /// backing for `isExported(name:)`, collected by MachOKitExtensions'
@@ -232,7 +232,7 @@ public final class SwiftSymbolIndexStore: @unchecked Sendable {
 
         fileprivate init(
             symbolTable: SymbolTable,
-            symbolRowsByOffset: [Int: SymbolRowBucket],
+            symbolRowsByOffset: SymbolRowOffsetTable,
             exportFacts: SymbolExportFacts,
             hasLocalSwiftSymbols: Bool,
             symbolicManglingSymbolTable: SymbolTable,
@@ -283,7 +283,7 @@ public final class SwiftSymbolIndexStore: @unchecked Sendable {
 
         var nodeStore: NodeStore { demangledIndex.nodeStore }
 
-        var rootNodeIndexByTableRow: [NodeStore.NodeIndex?] { demangledIndex.rootNodeIndexByTableRow }
+        var rootNodeIndexByTableRow: RootNodeIndexTable { demangledIndex.rootNodeIndexByTableRow }
 
         var typeInfoByName: [String: OrderedDictionary<NodeStore.NodeIndex, TypeInfo>] { demangledIndex.typeInfoByName }
 
@@ -325,8 +325,9 @@ public final class SwiftSymbolIndexStore: @unchecked Sendable {
 
             /// Parallel to `symbolTable`: the row's demangled root node, or
             /// `nil` for names the demangler rejected (those still occupy a row
-            /// because `symbolRowsByOffset` references them).
-            let rootNodeIndexByTableRow: [NodeStore.NodeIndex?]
+            /// because `symbolRowsByOffset` references them). Kept as one
+            /// `UInt32` per row (`RootNodeIndexTable`).
+            let rootNodeIndexByTableRow: RootNodeIndexTable
 
             /// Per printed type name, the `TypeInfo` of every distinct context
             /// node that printed to it. The stripped interface print is not
@@ -388,6 +389,11 @@ public final class SwiftSymbolIndexStore: @unchecked Sendable {
             /// initializer. Specializations of anything else are not filed.
             let specializedInitializerSymbolRowsByKind: OrderedDictionary<MemberKind, MemberSymbolRows>
 
+            /// Every row whose tree is a `global`, by the kind of the global's
+            /// first child, in row order. Lists nearly every row of the
+            /// table; each array is rebuilt to its element count when the
+            /// index is made (`compactedToCount()`), so the slack its
+            /// appends left behind is not kept for the life of the index.
             let symbolRowsByKind: OrderedDictionary<Node.Kind, [UInt32]>
 
             /// Like the member indexes, bucketed by printed type name first and
@@ -397,7 +403,7 @@ public final class SwiftSymbolIndexStore: @unchecked Sendable {
 
             fileprivate init(
                 nodeStore: NodeStore,
-                rootNodeIndexByTableRow: [NodeStore.NodeIndex?],
+                rootNodeIndexByTableRow: RootNodeIndexTable,
                 rowIndexes: consuming RowIndexes
             ) {
                 self.nodeStore = nodeStore
@@ -423,7 +429,7 @@ public final class SwiftSymbolIndexStore: @unchecked Sendable {
                 self.protocolWitnessMemberSymbolRowsByKind = rowIndexes.protocolWitnessMemberSymbolRowsByKind
                 self.objcThunkMemberSymbolRowsByKind = rowIndexes.objcThunkMemberSymbolRowsByKind
                 self.specializedInitializerSymbolRowsByKind = rowIndexes.specializedInitializerSymbolRowsByKind
-                self.symbolRowsByKind = rowIndexes.symbolRowsByKind
+                self.symbolRowsByKind = rowIndexes.symbolRowsByKind.mapValues { $0.compactedToCount() }
                 self.thunkAttributeMembersByKindAndTypeName = rowIndexes.thunkAttributeMembersByKindAndTypeName
             }
         }
@@ -529,7 +535,8 @@ public final class SwiftSymbolIndexStore: @unchecked Sendable {
         /// or whose tree has no owner, joins no group — it matched nothing
         /// before either.
         private func groupRowsByOwnerName(at offset: Int, ownerKind: SymbolOwnerKind, options: DemangleOptions) -> [String: [UInt32]] {
-            guard let rows = symbolRowsByOffset[offset] else { return [:] }
+            let rows = symbolRowsByOffset.rows(atOffset: offset)
+            guard !rows.isEmpty else { return [:] }
             let demangledIndex = demangledIndex
             var rowsByOwnerName: [String: [UInt32]] = [:]
             for row in rows {
@@ -578,11 +585,12 @@ public final class SwiftSymbolIndexStore: @unchecked Sendable {
             return DemangledSymbol(symbolTable: symbolTable, symbolTableRow: row, demangledNode: demangledIndex.nodeStore.reference(at: rootNodeIndex))
         }
 
-        /// One-shot acceptance statistic for proposal 0003: how many buckets
-        /// stay in the inline single-row form, across the offset index and
-        /// the three member-index families' leaf buckets. The proposal's
-        /// memory estimate assumes single-row dominance, so this is the
-        /// number the acceptance evidence pins.
+        /// One-shot acceptance statistic for proposal 0003: how many row
+        /// groups hold a single row, across the offset index and the three
+        /// member-index families' leaf buckets. The proposal's memory
+        /// estimate assumes single-row dominance, so this is the number the
+        /// acceptance evidence pins. An offset of the flattened offset table
+        /// counts as the bucket the dictionary it replaced held for it.
         func bucketFormStatisticsForTesting() -> (singleRowBucketCount: Int, multipleRowBucketCount: Int) {
             var singleRowBucketCount = 0
             var multipleRowBucketCount = 0
@@ -594,8 +602,12 @@ public final class SwiftSymbolIndexStore: @unchecked Sendable {
                     multipleRowBucketCount += 1
                 }
             }
-            for bucket in symbolRowsByOffset.values {
-                tally(bucket)
+            for (_, rows) in symbolRowsByOffset {
+                if rows.count == 1 {
+                    singleRowBucketCount += 1
+                } else {
+                    multipleRowBucketCount += 1
+                }
             }
             for memberRowsByKind in [memberSymbolRowsByKind, methodDescriptorMemberSymbolRowsByKind, protocolWitnessMemberSymbolRowsByKind] {
                 for memberRows in memberRowsByKind.values {
@@ -717,7 +729,7 @@ public final class SwiftSymbolIndexStore: @unchecked Sendable {
         let sweptSwiftSymbols = sweep[.swift]
         return Storage(
             symbolTable: sweptSwiftSymbols.symbolTable,
-            symbolRowsByOffset: sweptSwiftSymbols.rowsByOffset,
+            symbolRowsByOffset: sweptSwiftSymbols.rowOffsetTable,
             exportFacts: sweptSwiftSymbols.exportFacts,
             hasLocalSwiftSymbols: sweptSwiftSymbols.hasLocalSymbols,
             symbolicManglingSymbolTable: sweep[.symbolicMangling].symbolTable,
@@ -761,7 +773,7 @@ public final class SwiftSymbolIndexStore: @unchecked Sendable {
 
         var builder = NodeStoreBuilder()
         builder.reserveCapacity(expectedSymbolCount: totalSymbolCount)
-        var rootNodeIndexByTableRow = [NodeStore.NodeIndex?](repeating: nil, count: totalSymbolCount)
+        var rootNodeIndexByTableRow = RootNodeIndexTable(rowCount: totalSymbolCount)
         var rowIndexes = RowIndexes()
 
         var pendingWave = DemanglingWave.start(rows: 0 ..< min(DemanglingWave.size, totalSymbolCount), of: symbolTable)
@@ -777,7 +789,7 @@ public final class SwiftSymbolIndexStore: @unchecked Sendable {
 
                 let symbolTableRow = UInt32(row)
                 guard let rootNode = wave.tree(forRow: row) else { continue }
-                rootNodeIndexByTableRow[row] = builder.intern(rootNode)
+                rootNodeIndexByTableRow.setRootNodeIndex(builder.intern(rootNode), forRow: row)
 
                 guard rootNode.isKind(of: .global), let node = rootNode.children.first else { continue }
 
@@ -1157,7 +1169,7 @@ public final class SwiftSymbolIndexStore: @unchecked Sendable {
     package func offset(ofSymbolNamed name: String, in machO: some MachORepresentableWithCache) -> Int? {
         guard let storage = storage(in: machO), let row = storage.symbolTable.row(forName: name) else { return nil }
         let offset = storage.symbolTable.canonicalOffset(atRow: row)
-        guard storage.symbolRowsByOffset[offset]?.contains(row) == true else { return nil }
+        guard storage.symbolRowsByOffset.containsRow(row, atOffset: offset) else { return nil }
         return offset
     }
 
@@ -1520,7 +1532,9 @@ public final class SwiftSymbolIndexStore: @unchecked Sendable {
     }
 
     package func symbols(for offset: Int, in machO: some MachORepresentableWithCache) -> Symbols? {
-        guard let storage = storage(in: machO), let rows = storage.symbolRowsByOffset[offset], !rows.isEmpty else { return nil }
+        guard let storage = storage(in: machO) else { return nil }
+        let rows = storage.symbolRowsByOffset.rows(atOffset: offset)
+        guard !rows.isEmpty else { return nil }
         return .init(offset: offset, symbols: rows.map { storage.symbol(atRow: $0, offset: offset) })
     }
 

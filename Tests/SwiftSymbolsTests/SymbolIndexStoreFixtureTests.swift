@@ -153,14 +153,12 @@ final class SymbolIndexStoreFixtureTests: MachOFileTests, @unchecked Sendable {
     @Test func offsetQueriesRebuildSymbolsWithQueriedOffset() throws {
         let storage = try storage
         #expect(!storage.symbolRowsByOffset.isEmpty)
-        // Complete and deterministic: `symbolRowsByOffset` is deliberately
-        // unordered (nothing production iterates it), and Swift dictionary
-        // iteration order is seeded per process — a capped raw iteration
-        // once sampled a DIFFERENT 500 offsets every run, giving this pin
-        // unstable coverage. Sorting and checking every offset makes a
-        // regression on cache-adjusted keys reproducible.
+        // Complete and deterministic: every offset of the table, ascending.
+        // (A capped iteration over the dictionary the table replaced once
+        // sampled a DIFFERENT 500 offsets every run, its order seeded per
+        // process, giving this pin unstable coverage.)
         var checkedOffsetCount = 0
-        for (offset, rows) in storage.symbolRowsByOffset.sorted(by: { $0.key < $1.key }) {
+        for (offset, rows) in storage.symbolRowsByOffset {
             let queried = try #require(SwiftSymbolIndexStore.shared.symbols(for: offset, in: machOFile))
             #expect(queried.count == rows.count)
             #expect(queried.allSatisfy { $0.offset == offset })

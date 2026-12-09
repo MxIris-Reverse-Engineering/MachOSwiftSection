@@ -14,6 +14,13 @@ import SwiftDeclaration
 /// and the ceilings leave room for a few added fields — a regression that re-embeds a wrapper
 /// (`TypeContextWrapper` alone is 472 B inline) blows straight through
 /// these ceilings.
+///
+/// RuntimeViewer's index-memory-slimming proposal moved the members
+/// `index(in:)` fills into a box each definition allocates on its first
+/// member: `TypeDefinition` 312 B and `ExtensionDefinition` 152 B since
+/// (2026-12-09), against the 448 / 320 B ceilings before it. The ceilings
+/// below leave room for three more fields; a member array put back inline
+/// on either class goes through them within a few.
 @Suite struct DeclarationModelInstanceSizeTests {
     @Test func definitionInstancesStayDescriptorSized() {
         let typeDefinitionSize = class_getInstanceSize(TypeDefinition.self)
@@ -21,8 +28,8 @@ import SwiftDeclaration
         let protocolDefinitionSize = class_getInstanceSize(ProtocolDefinition.self)
         print("Definition instance sizes — TypeDefinition: \(typeDefinitionSize) B, ExtensionDefinition: \(extensionDefinitionSize) B, ProtocolDefinition: \(protocolDefinitionSize) B")
 
-        #expect(typeDefinitionSize <= 448, "TypeDefinition instance size: \(typeDefinitionSize) B")
-        #expect(extensionDefinitionSize <= 320, "ExtensionDefinition instance size: \(extensionDefinitionSize) B")
+        #expect(typeDefinitionSize <= 336, "TypeDefinition instance size: \(typeDefinitionSize) B")
+        #expect(extensionDefinitionSize <= 176, "ExtensionDefinition instance size: \(extensionDefinitionSize) B")
         #expect(protocolDefinitionSize <= 416, "ProtocolDefinition instance size: \(protocolDefinitionSize) B")
     }
 

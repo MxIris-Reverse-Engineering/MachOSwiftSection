@@ -49,21 +49,53 @@ public final class ExtensionDefinition: Definition, MutableDefinition, @unchecke
 
     public package(set) var protocols: [ProtocolDefinition] = []
 
-    public package(set) var allocators: [FunctionDefinition] = []
+    public package(set) var allocators: [FunctionDefinition] {
+        get { memberStorage?.allocators ?? [] }
+        set { self[memberStorage: \.allocators] = newValue }
+        _modify { yield &self[memberStorage: \.allocators] }
+    }
 
-    public package(set) var constructors: [FunctionDefinition] = []
+    public package(set) var constructors: [FunctionDefinition] {
+        get { memberStorage?.constructors ?? [] }
+        set { self[memberStorage: \.constructors] = newValue }
+        _modify { yield &self[memberStorage: \.constructors] }
+    }
 
-    public package(set) var variables: [VariableDefinition] = []
+    public package(set) var variables: [VariableDefinition] {
+        get { memberStorage?.variables ?? [] }
+        set { self[memberStorage: \.variables] = newValue }
+        _modify { yield &self[memberStorage: \.variables] }
+    }
 
-    public package(set) var functions: [FunctionDefinition] = []
+    public package(set) var functions: [FunctionDefinition] {
+        get { memberStorage?.functions ?? [] }
+        set { self[memberStorage: \.functions] = newValue }
+        _modify { yield &self[memberStorage: \.functions] }
+    }
 
-    public package(set) var subscripts: [SubscriptDefinition] = []
+    public package(set) var subscripts: [SubscriptDefinition] {
+        get { memberStorage?.subscripts ?? [] }
+        set { self[memberStorage: \.subscripts] = newValue }
+        _modify { yield &self[memberStorage: \.subscripts] }
+    }
 
-    public package(set) var staticVariables: [VariableDefinition] = []
+    public package(set) var staticVariables: [VariableDefinition] {
+        get { memberStorage?.staticVariables ?? [] }
+        set { self[memberStorage: \.staticVariables] = newValue }
+        _modify { yield &self[memberStorage: \.staticVariables] }
+    }
 
-    public package(set) var staticFunctions: [FunctionDefinition] = []
+    public package(set) var staticFunctions: [FunctionDefinition] {
+        get { memberStorage?.staticFunctions ?? [] }
+        set { self[memberStorage: \.staticFunctions] = newValue }
+        _modify { yield &self[memberStorage: \.staticFunctions] }
+    }
 
-    public package(set) var staticSubscripts: [SubscriptDefinition] = []
+    public package(set) var staticSubscripts: [SubscriptDefinition] {
+        get { memberStorage?.staticSubscripts ?? [] }
+        set { self[memberStorage: \.staticSubscripts] = newValue }
+        _modify { yield &self[memberStorage: \.staticSubscripts] }
+    }
 
     public package(set) var isRetroactive: Bool = false
 
@@ -79,7 +111,13 @@ public final class ExtensionDefinition: Definition, MutableDefinition, @unchecke
     /// The folded interface prints the macro attribute in its place; a host
     /// showing extensions as objects of their own hides one that carries a
     /// macro while the interface folds macro expansions.
-    public package(set) var generatingMacro: SwiftAttachedMacro? = nil
+    public package(set) var generatingMacro: SwiftAttachedMacro? {
+        get { memberStorage?.generatingMacro }
+        set {
+            guard memberStorage != nil || newValue != nil else { return }
+            allocatedMemberStorage().generatingMacro = newValue
+        }
+    }
 
     /// Set by the indexer's container-unification pass (evolution proposal
     /// 0007) when this symbol-scan protocol-extension block was attached to
@@ -101,9 +139,17 @@ public final class ExtensionDefinition: Definition, MutableDefinition, @unchecke
     /// so a re-entry after a mid-loop throw would record an entry twice; that is
     /// inert only because nothing reads the array. Anything that starts reading
     /// it must clear it at the top of `index(in:)` first.
-    public package(set) var missingSymbolWitnesses: [ResilientWitness] = []
+    public package(set) var missingSymbolWitnesses: [ResilientWitness] {
+        get { memberStorage?.missingSymbolWitnesses ?? [] }
+        set { self[memberStorage: \.missingSymbolWitnesses] = newValue }
+        _modify { yield &self[memberStorage: \.missingSymbolWitnesses] }
+    }
 
-    public package(set) var orderedMembers: [OrderedMember] = []
+    public package(set) var orderedMembers: [OrderedMember] {
+        get { memberStorage?.orderedMembers ?? [] }
+        set { self[memberStorage: \.orderedMembers] = newValue }
+        _modify { yield &self[memberStorage: \.orderedMembers] }
+    }
 
     /// Non-nil when this extension of a `__C` class IS the class's
     /// `@objc @implementation` (evolution proposal
@@ -115,7 +161,80 @@ public final class ExtensionDefinition: Definition, MutableDefinition, @unchecke
     /// `@objc @implementation` header and the stored properties from them.
     /// Deliberately NOT part of the ABI-diff container key: a class moving
     /// from a clang implementation to Swift is not a Swift ABI change.
-    public package(set) var objcImplementation: ObjCImplementationClassFacts? = nil
+    public package(set) var objcImplementation: ObjCImplementationClassFacts? {
+        get { memberStorage?.objcImplementation }
+        set {
+            guard memberStorage != nil || newValue != nil else { return }
+            allocatedMemberStorage().objcImplementation = newValue
+        }
+    }
+
+    /// What `index(in:)` fills — the member arrays, the unresolved
+    /// witnesses, the ordered members — and the two facts only a few
+    /// extensions carry, `generatingMacro` and `objcImplementation`, held
+    /// apart from the definition and allocated on the first write of
+    /// anything but an empty value (RuntimeViewer's index-memory-slimming
+    /// proposal). Nearly every extension of an image keeps all of them empty
+    /// for its lifetime — a conformance with no members of its own — so it
+    /// carries one reference instead of a dozen. Reading a member of an
+    /// extension without storage gives the empty value it was declared with.
+    private var memberStorage: MemberStorage?
+
+    private final class MemberStorage {
+        var allocators: [FunctionDefinition] = []
+        var constructors: [FunctionDefinition] = []
+        var variables: [VariableDefinition] = []
+        var functions: [FunctionDefinition] = []
+        var subscripts: [SubscriptDefinition] = []
+        var staticVariables: [VariableDefinition] = []
+        var staticFunctions: [FunctionDefinition] = []
+        var staticSubscripts: [SubscriptDefinition] = []
+        var missingSymbolWitnesses: [ResilientWitness] = []
+        var orderedMembers: [OrderedMember] = []
+        var generatingMacro: SwiftAttachedMacro? = nil
+        var objcImplementation: ObjCImplementationClassFacts? = nil
+    }
+
+    private func allocatedMemberStorage() -> MemberStorage {
+        if let memberStorage {
+            return memberStorage
+        }
+        let allocatedMemberStorage = MemberStorage()
+        memberStorage = allocatedMemberStorage
+        return allocatedMemberStorage
+    }
+
+    /// One member array of the storage, read as empty while there is no
+    /// storage. Writing an empty array leaves an extension without storage
+    /// as it is; a modification in place goes to the storage's own array,
+    /// so appending to a member never copies it.
+    private subscript<Element>(memberStorage keyPath: ReferenceWritableKeyPath<MemberStorage, [Element]>) -> [Element] {
+        get {
+            memberStorage?[keyPath: keyPath] ?? []
+        }
+        set {
+            guard memberStorage != nil || !newValue.isEmpty else { return }
+            allocatedMemberStorage()[keyPath: keyPath] = newValue
+        }
+        _modify {
+            if let memberStorage {
+                yield &memberStorage[keyPath: keyPath]
+            } else {
+                var members: [Element] = []
+                defer {
+                    if !members.isEmpty {
+                        allocatedMemberStorage()[keyPath: keyPath] = members
+                    }
+                }
+                yield &members
+            }
+        }
+    }
+
+    /// Whether anything has been written to the member storage yet.
+    package var hasAllocatedMemberStorageForTesting: Bool {
+        memberStorage != nil
+    }
 
     /// Whether `index(in:)` has completed a pass over this definition. Safe
     /// to read from any thread.
