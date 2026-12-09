@@ -30,6 +30,16 @@ import MachOKit
 /// thunk can be nothing but a `b` to the function holding all of this
 /// (LinearMouse), which is then read in its place.
 ///
+/// Where no one place holds the four immediates — an outlined helper loads
+/// `w0` and `w1` and *returns*, the thunk loading the rest before calling
+/// the check (the macOS 27.2 cache); a thunk loads `w1` and branches into
+/// a body shared with other thunks, which loads the rest (Ghostty) — the
+/// check is read at its call instead: the evaluator, calling the function
+/// the environment names as `__isPlatformVersionAtLeast` with all four
+/// arguments known, reports the call and the arm each run took on its
+/// answer. One such call is the thunk's check; two answer nothing, as does
+/// one beside the check the shapes found.
+///
 /// A kind-9 *field record*'s thunk has no version check at all (the fixture's
 /// noncopyable fields, `SwiftUI.Drag.LazyItem<A>.state`): it tests a
 /// runtime-capability flag, or probes a cache and builds the type on a miss.
@@ -91,15 +101,35 @@ public enum AccessorThunkAnalyzer {
         var conditionTrueRun = ThunkTypeEvaluator(environment: environment, instructions: instructions, callTargetsLeftOpaque: callTargetsLeftOpaque)
         let conditionTrue = conditionTrueRun.run(policy: .assumeConditionTrue)
 
+        // The calls the runs saw the check named and its four arguments
+        // known at — one per call, whichever run saw it.
+        var checkCalls: [ThunkTypeEvaluator.AvailabilityCheckCall] = []
+        for checkCall in conditionFalse.availabilityCheckCalls + conditionTrue.availabilityCheckCalls where !checkCalls.contains(checkCall) {
+            checkCalls.append(checkCall)
+        }
+
         guard let availabilityCallIndex else {
-            return unconditionalProgram(conditionFalse: conditionFalse, conditionTrue: conditionTrue, in: instructions, environment: environment)
+            if checkCalls.isEmpty {
+                return unconditionalProgram(conditionFalse: conditionFalse, conditionTrue: conditionTrue, in: instructions, environment: environment)
+            }
+            return programOfCheckReadAtItsCall(checkCalls: checkCalls, conditionFalse: conditionFalse, conditionTrue: conditionTrue, in: instructions, environment: environment)
+        }
+        // A check the shapes found through a function the environment names
+        // is seen at its call too, as that same call; any other call is a
+        // second check.
+        guard checkCalls.allSatisfy({ $0.instructionIndex == availabilityCallIndex && $0.check == availabilityCheck }) else {
+            return AccessorThunkProgram(availabilityCheck: nil, candidates: [], limitations: [.selectionNotRecognized])
+        }
+        guard let selection = armSelection(decidedBy: conditionFalse.decidedInstructionIndex ?? conditionTrue.decidedInstructionIndex, in: instructions),
+              selection.decidedIndex > availabilityCallIndex
+        else {
+            return availabilityProgram(availabilityCheck: availabilityCheck, selection: nil, conditionFalse: conditionFalse, conditionTrue: conditionTrue, environment: environment)
         }
         return availabilityProgram(
             availabilityCheck: availabilityCheck,
-            availabilityCallIndex: availabilityCallIndex,
+            selection: selection,
             conditionFalse: conditionFalse,
             conditionTrue: conditionTrue,
-            in: instructions,
             environment: environment
         )
     }
@@ -253,12 +283,101 @@ public enum AccessorThunkAnalyzer {
 
     // MARK: - A version check
 
-    private static func availabilityProgram(
-        availabilityCheck: PlatformAvailabilityCheck?,
-        availabilityCallIndex: Int,
+    /// Which run took which arm of the version check: the instruction the
+    /// runs first decided, whether the run that assumed the condition true
+    /// took the satisfied arm, and whether that instruction is a branch
+    /// with arms the single-lookup reading can slice.
+    private struct ArmSelection {
+        let decidedIndex: Int
+        let conditionTrueIsSatisfied: Bool
+        let isBranchSplit: Bool
+    }
+
+    /// The arms as the instruction the runs first decided reads the check's
+    /// answer; `nil` when there is none, or it is no `cbz`, `cbnz` or `csel`
+    /// on `eq` / `ne`.
+    ///
+    /// The comparison is against zero on the check's own result, so
+    /// "condition true" means the check returned **false** for `cbz` and
+    /// `csel … eq`, and **true** for `cbnz` and `csel … ne`. Getting this
+    /// backwards would attribute each type to the wrong OS version — an
+    /// error no amount of reading the output would reveal, since both
+    /// answers are real types.
+    private static func armSelection(decidedBy decidedIndex: Int?, in instructions: [ThunkInstruction]) -> ArmSelection? {
+        guard let decidedIndex else { return nil }
+        switch instructions[decidedIndex].operation {
+        case .branchIfZero: return ArmSelection(decidedIndex: decidedIndex, conditionTrueIsSatisfied: false, isBranchSplit: true)
+        case .branchIfNotZero: return ArmSelection(decidedIndex: decidedIndex, conditionTrueIsSatisfied: true, isBranchSplit: true)
+        case .conditionalSelect(_, _, _, .equal): return ArmSelection(decidedIndex: decidedIndex, conditionTrueIsSatisfied: false, isBranchSplit: false)
+        case .conditionalSelect(_, _, _, .notEqual): return ArmSelection(decidedIndex: decidedIndex, conditionTrueIsSatisfied: true, isBranchSplit: false)
+        default: return nil
+        }
+    }
+
+    /// The program of a thunk whose version check no shape found, but whose
+    /// runs called the function the environment names as the check with
+    /// all four arguments known (``ThunkTypeEvaluator``'s reading at the
+    /// call): exactly one such call, and each run's first decision an arm
+    /// of it, the two runs on opposite arms. The arm a run took is what the
+    /// evaluator recorded — the conditional may lie inside a function the
+    /// thunk branched into (Ghostty's shared body), where no instruction of
+    /// the thunk's own says which way is which. Anything else answers
+    /// nothing: two calls select among more types than two arms can name,
+    /// and a run whose first decision was another conditional did not split
+    /// on the check alone.
+    private static func programOfCheckReadAtItsCall(
+        checkCalls: [ThunkTypeEvaluator.AvailabilityCheckCall],
         conditionFalse: ThunkTypeEvaluator.Outcome,
         conditionTrue: ThunkTypeEvaluator.Outcome,
         in instructions: [ThunkInstruction],
+        environment: any ThunkEvaluationEnvironment
+    ) -> AccessorThunkProgram {
+        guard checkCalls.count == 1 else {
+            return AccessorThunkProgram(availabilityCheck: nil, candidates: [], limitations: [.selectionNotRecognized])
+        }
+        let checkCall = checkCalls[0]
+        /// The arm a run took: its first decision, and every arm it recorded
+        /// the same check and the same way.
+        func arm(of outcome: ThunkTypeEvaluator.Outcome) -> ThunkTypeEvaluator.AvailabilityArm? {
+            guard let first = outcome.availabilityArms.first,
+                  first.decidedInstructionIndex == outcome.decidedInstructionIndex,
+                  outcome.availabilityArms.allSatisfy({ $0.check == checkCall.check && $0.isSatisfied == first.isSatisfied })
+            else { return nil }
+            return first
+        }
+        guard let conditionFalseArm = arm(of: conditionFalse),
+              let conditionTrueArm = arm(of: conditionTrue),
+              conditionFalseArm.decidedInstructionIndex == conditionTrueArm.decidedInstructionIndex,
+              conditionFalseArm.isSatisfied != conditionTrueArm.isSatisfied
+        else {
+            return availabilityProgram(availabilityCheck: checkCall.check, selection: nil, conditionFalse: conditionFalse, conditionTrue: conditionTrue, environment: environment)
+        }
+        let decidedIndex = conditionTrueArm.decidedInstructionIndex
+        // A decision made inside a followed function is recorded at the
+        // instruction that entered it, whose call sites cannot be sliced
+        // into arms.
+        let isBranchSplit: Bool
+        switch instructions[decidedIndex].operation {
+        case .branchIfZero, .branchIfNotZero: isBranchSplit = true
+        default: isBranchSplit = false
+        }
+        return availabilityProgram(
+            availabilityCheck: checkCall.check,
+            selection: ArmSelection(decidedIndex: decidedIndex, conditionTrueIsSatisfied: conditionTrueArm.isSatisfied, isBranchSplit: isBranchSplit),
+            conditionFalse: conditionFalse,
+            conditionTrue: conditionTrue,
+            environment: environment
+        )
+    }
+
+    /// The candidates of a thunk with a version check, given which run took
+    /// which arm; no candidate when `selection` is `nil` (the arms were not
+    /// told apart) or either run met a limitation.
+    private static func availabilityProgram(
+        availabilityCheck: PlatformAvailabilityCheck?,
+        selection: ArmSelection?,
+        conditionFalse: ThunkTypeEvaluator.Outcome,
+        conditionTrue: ThunkTypeEvaluator.Outcome,
         environment: any ThunkEvaluationEnvironment
     ) -> AccessorThunkProgram {
         var limitations: [ThunkAnalysisLimitation] = []
@@ -268,32 +387,12 @@ public enum AccessorThunkAnalyzer {
         guard limitations.isEmpty else {
             return AccessorThunkProgram(availabilityCheck: availabilityCheck, candidates: [], limitations: limitations)
         }
-        // The check's result lands in `x0`, unknown to the evaluator, so the
-        // first conditional it had to decide is the one that reads it.
-        guard let decidedIndex = conditionFalse.decidedInstructionIndex ?? conditionTrue.decidedInstructionIndex,
-              decidedIndex > availabilityCallIndex
-        else {
+        guard let selection else {
             return AccessorThunkProgram(availabilityCheck: availabilityCheck, candidates: [], limitations: [.selectionNotRecognized])
         }
-
-        // Which run is the satisfied arm. The comparison is against zero on
-        // the check's own result, so "condition true" means the check
-        // returned **false** for `cbz` and `csel … eq`, and **true** for
-        // `cbnz` and `csel … ne`. Getting this backwards would attribute
-        // each type to the wrong OS version — an error no amount of reading
-        // the output would reveal, since both answers are real types.
-        let conditionTrueIsSatisfied: Bool
-        let isBranchSplit: Bool
-        switch instructions[decidedIndex].operation {
-        case .branchIfZero: (conditionTrueIsSatisfied, isBranchSplit) = (false, true)
-        case .branchIfNotZero: (conditionTrueIsSatisfied, isBranchSplit) = (true, true)
-        case .conditionalSelect(_, _, _, .equal): (conditionTrueIsSatisfied, isBranchSplit) = (false, false)
-        case .conditionalSelect(_, _, _, .notEqual): (conditionTrueIsSatisfied, isBranchSplit) = (true, false)
-        default:
-            return AccessorThunkProgram(availabilityCheck: availabilityCheck, candidates: [], limitations: [.selectionNotRecognized])
-        }
-        let satisfiedOutcome = conditionTrueIsSatisfied ? conditionTrue : conditionFalse
-        let notSatisfiedOutcome = conditionTrueIsSatisfied ? conditionFalse : conditionTrue
+        let decidedIndex = selection.decidedIndex
+        let satisfiedOutcome = selection.conditionTrueIsSatisfied ? conditionTrue : conditionFalse
+        let notSatisfiedOutcome = selection.conditionTrueIsSatisfied ? conditionFalse : conditionTrue
 
         var candidates: [ThunkCandidate] = []
         var fallbackLimitations: [ThunkAnalysisLimitation] = []
@@ -318,7 +417,7 @@ public enum AccessorThunkAnalyzer {
             // environment recognizes as one of the runtime's entry points:
             // the arm then built its type and the evaluator could not name
             // it — `swift_getOpaqueTypeMetadata2` is no type's accessor.
-            guard isBranchSplit else {
+            guard selection.isBranchSplit else {
                 fallbackLimitations.append(.selectionNotRecognized)
                 continue
             }
@@ -441,20 +540,27 @@ public enum AccessorThunkAnalyzer {
         environment: any ThunkEvaluationEnvironment
     ) -> Bool {
         guard case .moveImmediate(_, let platformValue) = argumentLoads.first?.operation,
-              platformValue > 0, platformValue <= Int64(UInt32.max),
-              let platform = Platform(rawValue: UInt32(platformValue))
+              isCheckedPlatform(platformValue)
         else { return false }
-        switch platform {
-        case .unknown, .any:
-            return false
-        default:
-            break
-        }
         switch environment.callee(at: checkFunctionAddress) {
         case .availabilityCheck, .unknown:
             return true
         default:
             return false
+        }
+    }
+
+    /// Whether `value` is a platform a version is checked against: one
+    /// `LC_BUILD_VERSION` can name, other than `PLATFORM_UNKNOWN` and
+    /// `PLATFORM_ANY`. Shared with ``ThunkTypeEvaluator``, which reads the
+    /// check's arguments from the registers at a call.
+    static func isCheckedPlatform(_ value: Int64) -> Bool {
+        guard value > 0, value <= Int64(UInt32.max), let platform = Platform(rawValue: UInt32(value)) else { return false }
+        switch platform {
+        case .unknown, .any:
+            return false
+        default:
+            return true
         }
     }
 

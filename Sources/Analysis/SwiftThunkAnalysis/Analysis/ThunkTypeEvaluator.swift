@@ -126,6 +126,12 @@ public struct ThunkTypeEvaluator {
         /// address — plus what was added to it: `$sytN + 8`. Never known to
         /// be zero or not: the symbol may be weakly imported and null.
         case boundDataSymbol(ThunkBoundDataSymbol, addend: Int64)
+        /// What `__isPlatformVersionAtLeast` returned for this check: a
+        /// call to the function the environment names as the check, made
+        /// with four known arguments. Never known to be zero or not — a
+        /// conditional on it is the policy's, and the arm the policy chose
+        /// is recorded as one of the check's.
+        case availabilityCheckResult(PlatformAvailabilityCheck)
     }
 
     /// How a conditional the evaluator cannot decide is resolved.
@@ -175,6 +181,12 @@ public struct ThunkTypeEvaluator {
         /// value in `x0` is *not* what the last call returned.
         public let leftThroughReturn: Bool
         public let limitations: [ThunkAnalysisLimitation]
+        /// Every call the run made to the function the environment names as
+        /// the version check with four known arguments, in order.
+        var availabilityCheckCalls: [AvailabilityCheckCall] = []
+        /// Every conditional the policy decided on such a call's answer, in
+        /// order.
+        var availabilityArms: [AvailabilityArm] = []
 
         public init(
             result: ThunkTypeExpression?,
@@ -189,6 +201,24 @@ public struct ThunkTypeEvaluator {
             self.leftThroughReturn = leftThroughReturn
             self.limitations = limitations
         }
+    }
+
+    /// A call to the version check whose arguments were all known: the
+    /// instruction that made it — or that entered the followed function
+    /// making it — and what it checks.
+    struct AvailabilityCheckCall: Sendable, Hashable {
+        let instructionIndex: Int
+        let check: PlatformAvailabilityCheck
+    }
+
+    /// A conditional the policy decided on a version check's answer: the
+    /// instruction that decided it — or that entered the followed function
+    /// deciding it — and whether the way the run went is the one the check
+    /// takes when satisfied.
+    struct AvailabilityArm: Sendable, Hashable {
+        let check: PlatformAvailabilityCheck
+        let decidedInstructionIndex: Int
+        let isSatisfied: Bool
     }
 
     /// The runtime-capability flags a thunk tests, by GOT symbol name.
@@ -246,6 +276,11 @@ public struct ThunkTypeEvaluator {
     private var lastComparison: (register: ThunkRegister, value: Int64)?
     private var callSites: [CallSite] = []
     private var limitations: [ThunkAnalysisLimitation] = []
+    private var availabilityCheckCalls: [AvailabilityCheckCall] = []
+    private var availabilityArms: [AvailabilityArm] = []
+    /// Set by a step whose followed callee decided a version check's arm
+    /// first: that step is then the run's decision too.
+    private var followedCallDecidedAvailabilityArm = false
     /// What is left of `maximumTotalStepCount`, handed to each followed
     /// callee and taken back from it.
     private var remainingStepCount = ThunkTypeEvaluator.maximumTotalStepCount
@@ -298,10 +333,24 @@ public struct ThunkTypeEvaluator {
         var steps = 0
         callSites = []
         limitations = []
+        availabilityCheckCalls = []
+        availabilityArms = []
         valueOnLeaving = nil
         leftFunction = false
         if followedFunctions.isEmpty {
             remainingStepCount = Self.maximumTotalStepCount
+        }
+        func finishedOutcome(result: ThunkTypeExpression?, leftThroughReturn: Bool = false) -> Outcome {
+            var outcome = Outcome(
+                result: result,
+                decidedInstructionIndex: decidedInstructionIndex,
+                callSites: callSites,
+                leftThroughReturn: leftThroughReturn,
+                limitations: limitations
+            )
+            outcome.availabilityCheckCalls = availabilityCheckCalls
+            outcome.availabilityArms = availabilityArms
+            return outcome
         }
         while index < instructions.count, steps < Self.maximumStepCount, remainingStepCount > 0 {
             steps += 1
@@ -309,39 +358,38 @@ public struct ThunkTypeEvaluator {
             let instruction = instructions[index]
             index += 1
             let instructionIndex = index - 1
-            switch step(instruction, at: instructionIndex, policy: policy) {
+            followedCallDecidedAvailabilityArm = false
+            let stepResult = step(instruction, at: instructionIndex, policy: policy)
+            if followedCallDecidedAvailabilityArm, decidedInstructionIndex == nil {
+                decidedInstructionIndex = instructionIndex
+            }
+            switch stepResult {
             case .continue:
                 continue
             case .jump(let target):
                 guard let targetIndex = indicesByAddress[target] else {
-                    return Outcome(result: nil, decidedInstructionIndex: decidedInstructionIndex, callSites: callSites, limitations: limitations)
+                    return finishedOutcome(result: nil)
                 }
                 index = targetIndex
             case .decided(let jumpTarget):
                 if decidedInstructionIndex == nil { decidedInstructionIndex = instructionIndex }
                 if let jumpTarget {
                     guard let targetIndex = indicesByAddress[jumpTarget] else {
-                        return Outcome(result: nil, decidedInstructionIndex: decidedInstructionIndex, callSites: callSites, limitations: limitations)
+                        return finishedOutcome(result: nil)
                     }
                     index = targetIndex
                 }
             case .unsupportedCondition:
                 limitations.append(.unsupportedConditionCode)
             case .abandoned:
-                return Outcome(result: nil, decidedInstructionIndex: decidedInstructionIndex, callSites: callSites, limitations: limitations)
+                return finishedOutcome(result: nil)
             case .left(let value, let throughReturn):
                 valueOnLeaving = value
                 leftFunction = true
-                return Outcome(
-                    result: Self.typeExpression(of: value),
-                    decidedInstructionIndex: decidedInstructionIndex,
-                    callSites: callSites,
-                    leftThroughReturn: throughReturn,
-                    limitations: limitations
-                )
+                return finishedOutcome(result: Self.typeExpression(of: value), leftThroughReturn: throughReturn)
             }
         }
-        return Outcome(result: nil, decidedInstructionIndex: decidedInstructionIndex, callSites: callSites, limitations: limitations)
+        return finishedOutcome(result: nil)
     }
 
     /// One 64-bit word of a SIMD&FP register: `index` 0 is the low half.
@@ -494,12 +542,17 @@ public struct ThunkTypeEvaluator {
             return tailCall(callee, staticTarget: staticTarget, at: instructionIndex, policy: policy)
         case .branchIfZero(let register, let target):
             guard let isZero = isZero(valuesByRegister[register]) else {
-                return .decided(jumpTarget: policy == .assumeConditionTrue ? target : nil)
+                let takesBranch = policy == .assumeConditionTrue
+                // `cbz` jumps when the check answered false.
+                recordAvailabilityArm(ifDecidingOn: valuesByRegister[register], at: instructionIndex, isSatisfied: !takesBranch)
+                return .decided(jumpTarget: takesBranch ? target : nil)
             }
             return isZero ? .jump(target) : .continue
         case .branchIfNotZero(let register, let target):
             guard let isZero = isZero(valuesByRegister[register]) else {
-                return .decided(jumpTarget: policy == .assumeConditionTrue ? target : nil)
+                let takesBranch = policy == .assumeConditionTrue
+                recordAvailabilityArm(ifDecidingOn: valuesByRegister[register], at: instructionIndex, isSatisfied: takesBranch)
+                return .decided(jumpTarget: takesBranch ? target : nil)
             }
             return isZero ? .continue : .jump(target)
         case .compareImmediate(let register, let value):
@@ -521,7 +574,17 @@ public struct ThunkTypeEvaluator {
                 assign(valuesByRegister[holds ? whenConditionHolds : otherwise], to: destination)
                 return .continue
             }
-            assign(valuesByRegister[policy == .assumeConditionTrue ? whenConditionHolds : otherwise], to: destination)
+            let conditionHolds = policy == .assumeConditionTrue
+            if let lastComparison, lastComparison.value == 0 {
+                // After `cmp w0, #0`, `eq` holds when the check answered
+                // false and `ne` when it answered true.
+                recordAvailabilityArm(
+                    ifDecidingOn: valuesByRegister[lastComparison.register],
+                    at: instructionIndex,
+                    isSatisfied: condition == .notEqual ? conditionHolds : !conditionHolds
+                )
+            }
+            assign(valuesByRegister[conditionHolds ? whenConditionHolds : otherwise], to: destination)
             return .decided(jumpTarget: nil)
         case .returnFromFunction:
             return .left(valuesByRegister[ThunkRegister(number: 0)], throughReturn: true)
@@ -588,7 +651,7 @@ public struct ThunkTypeEvaluator {
         switch value {
         case .immediate(let immediate): immediate == 0
         case .runtimeCapabilityFlag, .address, .type, .witnessTable, .argumentBuffer, .stackAddress, .functionReference, .boundSymbol: false
-        case .boundDataSymbol, nil: nil
+        case .boundDataSymbol, .availabilityCheckResult, nil: nil
         }
     }
 
@@ -596,7 +659,7 @@ public struct ThunkTypeEvaluator {
         switch value {
         case .immediate(let known): known == immediate
         case .runtimeCapabilityFlag, .address, .type, .witnessTable, .argumentBuffer, .stackAddress, .functionReference, .boundSymbol: immediate == 0 ? false : nil
-        case .boundDataSymbol, nil: nil
+        case .boundDataSymbol, .availabilityCheckResult, nil: nil
         }
     }
 
@@ -680,7 +743,11 @@ public struct ThunkTypeEvaluator {
             takeEffects(of: followed)
             return
         }
+        let availabilityCheck = availabilityCheck(madeBy: callee, at: staticTarget)
         apply(callee: callee)
+        if let availabilityCheck {
+            record(availabilityCheck, calledAt: instructionIndex)
+        }
     }
 
     /// A call that does not return here: the function's result is the
@@ -703,8 +770,61 @@ public struct ThunkTypeEvaluator {
             takeEffects(of: followed)
             return .left(followed.valueOnLeaving, throughReturn: followed.leftThroughReturn)
         }
+        let availabilityCheck = availabilityCheck(madeBy: callee, at: staticTarget)
         apply(callee: callee)
+        if let availabilityCheck {
+            record(availabilityCheck, calledAt: instructionIndex)
+        }
         return .left(valuesByRegister[ThunkRegister(number: 0)], throughReturn: false)
+    }
+
+    // MARK: - The version check, read at its call
+
+    /// The version check a call makes, read from the registers as they are:
+    /// a call to the function the environment names as
+    /// `__isPlatformVersionAtLeast`, at a static address, with `w0`–`w3`
+    /// four known 32-bit immediates, the first a platform a version is
+    /// checked against. `nil` for anything else.
+    ///
+    /// This is what reads a check whose immediates no one place holds:
+    /// an outlined helper that loads `w0` and `w1` and *returns*, the thunk
+    /// loading `w2` and `w3` before the call (13 thunks of the macOS 27.2
+    /// cache); a thunk that loads `w1` and branches into a body shared with
+    /// other thunks, which loads the rest (Ghostty). A function nothing
+    /// names is never taken for the check this way — four small constants
+    /// are what many calls take — so a stripped check is still recognized
+    /// by the analyzer's shapes alone. A check reached through a register
+    /// has no address to report, and is not recognized either.
+    private func availabilityCheck(madeBy callee: ThunkCallee, at staticTarget: UInt64?) -> PlatformAvailabilityCheck? {
+        guard case .availabilityCheck = callee, let staticTarget else { return nil }
+        var arguments: [UInt32] = []
+        for registerNumber in 0 ..< 4 {
+            guard case .immediate(let value) = valuesByRegister[ThunkRegister(number: registerNumber)],
+                  let argument = UInt32(exactly: value)
+            else { return nil }
+            arguments.append(argument)
+        }
+        guard AccessorThunkAnalyzer.isCheckedPlatform(Int64(arguments[0])) else { return nil }
+        return PlatformAvailabilityCheck(
+            platform: arguments[0],
+            major: arguments[1],
+            minor: arguments[2],
+            patch: arguments[3],
+            checkFunctionAddress: staticTarget
+        )
+    }
+
+    /// Records a recognized check's call and leaves its answer in `x0`.
+    private mutating func record(_ availabilityCheck: PlatformAvailabilityCheck, calledAt instructionIndex: Int) {
+        availabilityCheckCalls.append(AvailabilityCheckCall(instructionIndex: instructionIndex, check: availabilityCheck))
+        assign(.availabilityCheckResult(availabilityCheck), to: ThunkRegister(number: 0))
+    }
+
+    /// Records the arm a policy-decided conditional took when what it tests
+    /// is a version check's answer.
+    private mutating func recordAvailabilityArm(ifDecidingOn value: Value?, at instructionIndex: Int, isSatisfied: Bool) {
+        guard case .availabilityCheckResult(let availabilityCheck) = value else { return }
+        availabilityArms.append(AvailabilityArm(check: availabilityCheck, decidedInstructionIndex: instructionIndex, isSatisfied: isSatisfied))
     }
 
     private struct FollowedCall {
@@ -770,8 +890,15 @@ public struct ThunkTypeEvaluator {
         // returns is not known — taking the policy's guess would hand the
         // caller a real type for a condition nobody read. The call then
         // returns nothing known.
+        //
+        // Neither applies when the first conditional the callee decided
+        // tests a version check's answer: the policy's way is then an arm
+        // of that check — the caller's runs take both — and the arm is the
+        // caller's to report, at the instruction that entered the callee.
+        let decidedAvailabilityArmFirst = outcome.decidedInstructionIndex != nil
+            && outcome.availabilityArms.first?.decidedInstructionIndex == outcome.decidedInstructionIndex
         var selectsBetweenTypes = false
-        if outcome.decidedInstructionIndex != nil {
+        if outcome.decidedInstructionIndex != nil, !decidedAvailabilityArmFirst {
             var otherWay = followedEvaluator(instructions: calleeInstructions, followedFunction: followedFunction)
             let otherOutcome = otherWay.run(policy: policy.opposite)
             remainingStepCount = otherWay.remainingStepCount
@@ -786,6 +913,13 @@ public struct ThunkTypeEvaluator {
         }
         callSites += outcome.callSites.map { CallSite(instructionIndex: instructionIndex, target: $0.target) }
         limitations += outcome.limitations
+        availabilityCheckCalls += outcome.availabilityCheckCalls.map { AvailabilityCheckCall(instructionIndex: instructionIndex, check: $0.check) }
+        if decidedAvailabilityArmFirst {
+            availabilityArms += outcome.availabilityArms.map {
+                AvailabilityArm(check: $0.check, decidedInstructionIndex: instructionIndex, isSatisfied: $0.isSatisfied)
+            }
+            followedCallDecidedAvailabilityArm = true
+        }
         if selectsBetweenTypes {
             // Taken as AAPCS64 describes a callee whatever its frame: no
             // state of either way becomes the caller's.
