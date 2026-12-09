@@ -99,6 +99,10 @@ public struct ThunkTypeEvaluator {
         /// bind to anything else the environment cannot classify is not
         /// one: it loads as unknown.
         case boundSymbol(String)
+        /// A data symbol a slot binds to by name — or the symbol at an
+        /// address — plus what was added to it: `$sytN + 8`. Never known to
+        /// be zero or not: the symbol may be weakly imported and null.
+        case boundDataSymbol(ThunkBoundDataSymbol, addend: Int64)
     }
 
     /// How a conditional the evaluator cannot decide is resolved.
@@ -507,7 +511,7 @@ public struct ThunkTypeEvaluator {
         switch value {
         case .immediate(let immediate): immediate == 0
         case .runtimeCapabilityFlag, .address, .type, .witnessTable, .argumentBuffer, .stackAddress, .functionReference, .boundSymbol: false
-        case nil: nil
+        case .boundDataSymbol, nil: nil
         }
     }
 
@@ -515,7 +519,7 @@ public struct ThunkTypeEvaluator {
         switch value {
         case .immediate(let known): known == immediate
         case .runtimeCapabilityFlag, .address, .type, .witnessTable, .argumentBuffer, .stackAddress, .functionReference, .boundSymbol: immediate == 0 ? false : nil
-        case nil: nil
+        case .boundDataSymbol, nil: nil
         }
     }
 

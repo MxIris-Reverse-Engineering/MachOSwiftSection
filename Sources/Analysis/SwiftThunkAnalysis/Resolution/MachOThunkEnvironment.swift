@@ -235,6 +235,18 @@ package final class MachOThunkEnvironment: ThunkEvaluationEnvironment, MachOThun
         return name
     }
 
+    package func dataSymbol(boundInSlotAt slotAddress: UInt64) -> ThunkBoundDataSymbol? {
+        nil
+    }
+
+    package func dataSymbol(at address: UInt64) -> ThunkBoundDataSymbol? {
+        nil
+    }
+
+    package static func dataSymbol(named symbolName: String) -> ThunkBoundDataSymbol? {
+        nil
+    }
+
     /// Whether `symbolName` — with or without the leading underscore a
     /// bind spells — names an opaque type descriptor: the symbol's entity
     /// is an `opaqueTypeDescriptor` node. Demangled transiently; the tree is

@@ -10,6 +10,7 @@ private struct TabledEnvironment: ThunkEvaluationEnvironment {
     var slotSymbolNames: [UInt64: String] = [:]
     var boundCalleesBySlot: [UInt64: ThunkCallee] = [:]
     var boundOpaqueTypeDescriptorNamesBySlot: [UInt64: String] = [:]
+    var boundDataSymbolsBySlot: [UInt64: ThunkBoundDataSymbol] = [:]
     var functionsByAddress: [UInt64: [ThunkInstruction]] = [:]
     var opaqueTypeDescriptorArgumentSlots: [ThunkTypeExpression.OpaqueTypeDescriptorReference: [ThunkArgumentSlot]] = [:]
 
@@ -18,6 +19,7 @@ private struct TabledEnvironment: ThunkEvaluationEnvironment {
     func slotSymbolName(at address: UInt64) -> String? { slotSymbolNames[address] }
     func callee(boundInSlotAt slotAddress: UInt64) -> ThunkCallee { boundCalleesBySlot[slotAddress] ?? .unknown }
     func opaqueTypeDescriptorName(boundInSlotAt slotAddress: UInt64) -> String? { boundOpaqueTypeDescriptorNamesBySlot[slotAddress] }
+    func dataSymbol(boundInSlotAt slotAddress: UInt64) -> ThunkBoundDataSymbol? { boundDataSymbolsBySlot[slotAddress] }
     func instructions(ofFunctionAt address: UInt64) -> [ThunkInstruction]? { functionsByAddress[address] }
     func argumentSlots(ofOpaqueTypeDescriptor descriptor: ThunkTypeExpression.OpaqueTypeDescriptorReference) -> [ThunkArgumentSlot]? {
         opaqueTypeDescriptorArgumentSlots[descriptor]
@@ -1417,5 +1419,153 @@ struct ThunkTypeEvaluatorTests {
         ]), environment: environment)
         let candidate = try #require(program.candidates.first)
         #expect(candidate.reference == .constructed(.instantiatedFromMangledName(argumentAddresses: [0x6000_0100, 0x7000_0200])))
+    }
+
+    // MARK: - Data symbols bound by name
+
+    private static let dataSymbolSlotPage: UInt64 = 0x7A00_0000
+    /// A GOT slot binding to `Swift.Int`'s metadata symbol, the address
+    /// point itself.
+    private static let intMetadataSlot: UInt64 = 0x7A00_00B0
+    /// A GOT slot binding to the runtime's full metadata record of `()`,
+    /// whose address point is 8 bytes in (Paste's `ldr x8, [GOT $sytN];
+    /// add x1, x8, #8`).
+    private static let emptyTupleMetadataSlot: UInt64 = 0x7A00_00B8
+    /// A GOT slot binding to a name the environment classifies as no data
+    /// symbol at all.
+    private static let unclassifiedDataSlot: UInt64 = 0x7A00_00C0
+    private static let intMetadataSymbol = ThunkBoundDataSymbol(name: "_$sSiN", kind: .typeMetadata)
+    private static let emptyTupleMetadataSymbol = ThunkBoundDataSymbol(name: "_$sytN", kind: .fullTypeMetadata)
+
+    private var dataSymbolEnvironment: TabledEnvironment {
+        var environment = environment
+        environment.slotSymbolNames[Self.intMetadataSlot] = Self.intMetadataSymbol.name
+        environment.slotSymbolNames[Self.emptyTupleMetadataSlot] = Self.emptyTupleMetadataSymbol.name
+        environment.slotSymbolNames[Self.unclassifiedDataSlot] = "_NSFoundationVersionNumber"
+        environment.boundDataSymbolsBySlot = [
+            Self.intMetadataSlot: Self.intMetadataSymbol,
+            Self.emptyTupleMetadataSlot: Self.emptyTupleMetadataSymbol,
+        ]
+        return environment
+    }
+
+    /// Loads the slot into `x9`, adds each of `addends` in turn into `x1`,
+    /// and calls `Mutex`'s accessor with it — or, with no addend, moves the
+    /// loaded word over unchanged.
+    private func mutexOfDataSymbol(inSlotAt slot: UInt64, addends: [Int64]) -> [ThunkInstruction] {
+        var operations: [ThunkOperation] = [
+            .materializePageAddress(destination: register(9), pageBaseAddress: Self.dataSymbolSlotPage),
+            .loadFromMemory(destination: register(9), base: register(9), displacement: Int64(slot - Self.dataSymbolSlotPage)),
+        ]
+        if addends.isEmpty {
+            operations.append(.moveRegister(destination: register(1), source: register(9)))
+        } else {
+            operations.append(.addImmediate(destination: register(1), source: register(9), addend: addends[0]))
+            for addend in addends.dropFirst() {
+                operations.append(.addImmediate(destination: register(1), source: register(1), addend: addend))
+            }
+        }
+        operations += [
+            .moveImmediate(destination: register(0), value: 0),
+            .call(target: Self.mutexAccessor),
+            .returnFromFunction,
+        ]
+        return sequence(operations)
+    }
+
+    private func evaluatedWithDataSymbols(_ instructions: [ThunkInstruction]) -> ThunkTypeExpression? {
+        var evaluator = ThunkTypeEvaluator(environment: dataSymbolEnvironment, instructions: instructions)
+        return evaluator.run(policy: .assumeConditionFalse).result
+    }
+
+    /// A slot that binds to a nominal type's metadata symbol (`$sSiN`) holds
+    /// that type's metadata at its address point: loaded as it is, it names
+    /// the type — passed to an accessor, or returned.
+    @Test func boundTypeMetadataSymbolNamesItsType() {
+        var loading = ThunkTypeEvaluator(environment: dataSymbolEnvironment, instructions: sequence([
+            .materializePageAddress(destination: register(9), pageBaseAddress: Self.dataSymbolSlotPage),
+            .loadFromMemory(destination: register(0), base: register(9), displacement: Int64(Self.intMetadataSlot - Self.dataSymbolSlotPage)),
+            .returnFromFunction,
+        ]))
+        let returned = loading.run(policy: .assumeConditionFalse)
+        #expect(loading.value(of: register(0)) == .boundDataSymbol(Self.intMetadataSymbol, addend: 0))
+        #expect(returned.result == .namedByMetadataSymbol(symbolName: "_$sSiN"))
+
+        #expect(evaluatedWithDataSymbols(mutexOfDataSymbol(inSlotAt: Self.intMetadataSlot, addends: [])) == .bound(
+            accessorAddress: Self.mutexAccessor,
+            typeArguments: [.namedByMetadataSymbol(symbolName: "_$sSiN")]
+        ))
+    }
+
+    /// The runtime's own metadata records (`$sytN`) are full metadata: the
+    /// symbol is the value witness table pointer, and the metadata a call
+    /// takes is 8 bytes in. Only that sum names the type — the symbol
+    /// itself, or any other offset, is a word nobody can name.
+    @Test func fullMetadataSymbolNamesItsTypeOnlyAtPlusEight() {
+        let mutexOfVoid = ThunkTypeExpression.bound(
+            accessorAddress: Self.mutexAccessor,
+            typeArguments: [.namedByMetadataSymbol(symbolName: "_$sytN")]
+        )
+        #expect(evaluatedWithDataSymbols(mutexOfDataSymbol(inSlotAt: Self.emptyTupleMetadataSlot, addends: [8])) == mutexOfVoid)
+        #expect(evaluatedWithDataSymbols(mutexOfDataSymbol(inSlotAt: Self.emptyTupleMetadataSlot, addends: [4, 4])) == mutexOfVoid, "two adds accumulate")
+        #expect(evaluatedWithDataSymbols(mutexOfDataSymbol(inSlotAt: Self.emptyTupleMetadataSlot, addends: [])) == nil, "the full metadata record itself")
+        #expect(evaluatedWithDataSymbols(mutexOfDataSymbol(inSlotAt: Self.emptyTupleMetadataSlot, addends: [16])) == nil)
+        #expect(evaluatedWithDataSymbols(mutexOfDataSymbol(inSlotAt: Self.emptyTupleMetadataSlot, addends: [8, -8])) == nil)
+    }
+
+    /// A nominal type's metadata symbol is the address point already; 8
+    /// bytes past it is the middle of the record.
+    @Test func nominalMetadataSymbolAtPlusEightIsUnknown() {
+        #expect(evaluatedWithDataSymbols(mutexOfDataSymbol(inSlotAt: Self.intMetadataSlot, addends: [8])) == nil)
+        #expect(evaluatedWithDataSymbols(mutexOfDataSymbol(inSlotAt: Self.intMetadataSlot, addends: [-8])) == nil)
+    }
+
+    /// A bind the environment classifies as no data symbol loads as nothing
+    /// known, as before: no type, no value.
+    @Test func unclassifiedBindStaysUnknown() {
+        var loading = ThunkTypeEvaluator(environment: dataSymbolEnvironment, instructions: sequence([
+            .materializePageAddress(destination: register(9), pageBaseAddress: Self.dataSymbolSlotPage),
+            .loadFromMemory(destination: register(0), base: register(9), displacement: Int64(Self.unclassifiedDataSlot - Self.dataSymbolSlotPage)),
+            .returnFromFunction,
+        ]))
+        let outcome = loading.run(policy: .assumeConditionFalse)
+        #expect(loading.value(of: register(0)) == nil)
+        #expect(outcome.result == nil)
+        #expect(evaluatedWithDataSymbols(mutexOfDataSymbol(inSlotAt: Self.unclassifiedDataSlot, addends: [])) == nil)
+        #expect(evaluatedWithDataSymbols(mutexOfDataSymbol(inSlotAt: Self.unclassifiedDataSlot, addends: [8])) == nil)
+    }
+
+    /// A data symbol may be weakly imported and null at load time, so a
+    /// test on one — the symbol or what was added to it — is the policy's
+    /// to decide, as for a bind nobody classified (A106).
+    @Test func testOnABoundDataSymbolIsLeftToThePolicy() {
+        let notTakenStart: UInt64 = 0x1000 + 9 * 4
+        for (slot, addend) in [(Self.intMetadataSlot, Int64(0)), (Self.emptyTupleMetadataSlot, Int64(8))] {
+            let instructions = sequence([
+                .loadPairFromMemory(first: register(20), second: register(21), base: register(0), displacement: 0, adjustsBase: false),
+                .materializePageAddress(destination: register(16), pageBaseAddress: Self.dataSymbolSlotPage),
+                .loadFromMemory(destination: register(16), base: register(16), displacement: Int64(slot - Self.dataSymbolSlotPage)),
+                .addImmediate(destination: register(16), source: register(16), addend: addend),
+                .branchIfZero(register: register(16), target: notTakenStart),
+                .moveRegister(destination: register(1), source: register(20)),
+                .moveImmediate(destination: register(0), value: 0),
+                .call(target: Self.stateAccessor),
+                .returnFromFunction,
+                // The slot held zero.
+                .moveRegister(destination: register(1), source: register(21)),
+                .moveImmediate(destination: register(0), value: 0),
+                .call(target: Self.stateAccessor),
+                .returnFromFunction,
+            ])
+            var fallingThrough = ThunkTypeEvaluator(environment: dataSymbolEnvironment, instructions: instructions)
+            let fallThroughOutcome = fallingThrough.run(policy: .assumeConditionFalse)
+            #expect(fallThroughOutcome.decidedInstructionIndex == 4, "slot 0x\(String(slot, radix: 16))")
+            #expect(fallThroughOutcome.result == .bound(accessorAddress: Self.stateAccessor, typeArguments: [.argument(index: 0)]))
+
+            var branching = ThunkTypeEvaluator(environment: dataSymbolEnvironment, instructions: instructions)
+            let branchOutcome = branching.run(policy: .assumeConditionTrue)
+            #expect(branchOutcome.decidedInstructionIndex == 4, "slot 0x\(String(slot, radix: 16))")
+            #expect(branchOutcome.result == .bound(accessorAddress: Self.stateAccessor, typeArguments: [.argument(index: 1)]))
+        }
     }
 }

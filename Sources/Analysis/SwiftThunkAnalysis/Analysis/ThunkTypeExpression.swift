@@ -46,6 +46,13 @@ public indirect enum ThunkTypeExpression: Sendable, Hashable {
     /// descriptor's key-argument order).
     case opaqueType(descriptor: OpaqueTypeDescriptorReference, ordinal: Int, typeArguments: [ThunkTypeExpression])
 
+    /// The type a metadata symbol names: a GOT slot bound to `$sSiN`
+    /// (`type metadata for Swift.Int`), or to one of the runtime's full
+    /// metadata records (`$sytN`) read at its address point. The symbol name
+    /// is kept rather than a tree so the expression stays `Hashable`; the
+    /// node builder demangles it.
+    case namedByMetadataSymbol(symbolName: String)
+
     /// Where an opaque type descriptor is: an address in the image, or a GOT
     /// slot that binds to another image's `…QOMQ` symbol by name.
     public enum OpaqueTypeDescriptorReference: Sendable, Hashable {
@@ -127,6 +134,46 @@ public enum ThunkCallee: Sendable, Hashable {
     }
 }
 
+/// A data symbol a slot binds to, or one at an address, as far as the
+/// evaluator needs to know what it is.
+public struct ThunkBoundDataSymbol: Sendable, Hashable {
+    public enum Kind: Sendable, Hashable {
+        /// The `…N` a compiler emits for a nominal type: an alias of the
+        /// metadata's address point itself.
+        case typeMetadata
+        /// One of the runtime's own full metadata records (`$sytN`, `$sypN`,
+        /// `$syXlN`, `$sB…N`): the symbol is the record's start, and the
+        /// address point is 8 bytes in.
+        case fullTypeMetadata
+        /// `…Tl`: an associated type's descriptor.
+        case associatedTypeDescriptor
+        /// `…TL`: the base a protocol's requirement descriptors are offsets from.
+        case protocolRequirementsBaseDescriptor
+        /// `_OBJC_CLASS_$_<runtime name>`.
+        case objCClass
+    }
+
+    /// The symbol as the bind or the symbol table spells it.
+    public var name: String
+    public var kind: Kind
+
+    public init(name: String, kind: Kind) {
+        self.name = name
+        self.kind = kind
+    }
+
+    /// How many bytes past the symbol the metadata's address point is, for
+    /// the two metadata kinds; `nil` for the descriptors and classes, which
+    /// are no type metadata a call takes.
+    var metadataAddressPointOffset: Int64? {
+        switch kind {
+        case .typeMetadata: 0
+        case .fullTypeMetadata: 8
+        case .associatedTypeDescriptor, .protocolRequirementsBaseDescriptor, .objCClass: nil
+        }
+    }
+}
+
 /// What the evaluator asks its surroundings for: what a call target is, and
 /// what a pointer-sized word in the binary holds.
 ///
@@ -163,6 +210,16 @@ public protocol ThunkEvaluationEnvironment {
     /// opaque result types themselves and the requirements rooted at them.
     /// `nil` when the descriptor cannot be read.
     func argumentSlots(ofOpaqueTypeDescriptor descriptor: ThunkTypeExpression.OpaqueTypeDescriptorReference) -> [ThunkArgumentSlot]?
+    /// The data symbol the pointer-sized slot at `slotAddress` *binds* to by
+    /// name, when the name is one of the kinds the evaluator uses — a
+    /// standalone file's GOT entry for another image's metadata record or
+    /// descriptor, which holds no address until dyld fills it in. `nil` for
+    /// any other slot.
+    func dataSymbol(boundInSlotAt slotAddress: UInt64) -> ThunkBoundDataSymbol?
+    /// The data symbol at `address` in the image, when it is one of the
+    /// kinds the evaluator uses — what a slot that rebases onto an address
+    /// points at.
+    func dataSymbol(at address: UInt64) -> ThunkBoundDataSymbol?
 }
 
 extension ThunkEvaluationEnvironment {
@@ -170,6 +227,8 @@ extension ThunkEvaluationEnvironment {
     public func opaqueTypeDescriptorName(boundInSlotAt slotAddress: UInt64) -> String? { nil }
     public func instructions(ofFunctionAt address: UInt64) -> [ThunkInstruction]? { nil }
     public func argumentSlots(ofOpaqueTypeDescriptor descriptor: ThunkTypeExpression.OpaqueTypeDescriptorReference) -> [ThunkArgumentSlot]? { nil }
+    public func dataSymbol(boundInSlotAt slotAddress: UInt64) -> ThunkBoundDataSymbol? { nil }
+    public func dataSymbol(at address: UInt64) -> ThunkBoundDataSymbol? { nil }
 }
 
 /// Knows nothing: every call is unknown, every word unreadable. What the

@@ -43,6 +43,12 @@ struct ThirdPartyAppSample: Sendable {
         path: "/Applications/Rex.app/Contents/MacOS/Rex",
         sliceUUID: UUID(uuidString: "BE01D3D2-B8D9-3D30-8713-368E33B25AEC")!
     )
+
+    /// Paste 6.6.10 (29807024), the arm64 slice.
+    static let paste = ThirdPartyAppSample(
+        path: "/Applications/Paste.app/Contents/MacOS/Paste",
+        sliceUUID: UUID(uuidString: "6690B019-12EC-3BED-987B-C8AE0862263C")!
+    )
 }
 
 /// Accessor thunks of shipped third-party apps, one or two per shape of the
@@ -85,5 +91,16 @@ struct ThirdPartyAppThunkSampleTests {
     func rexMangledCopyReads() async throws {
         let text = try await unconditionalType(ofThunkAt: 10943352, in: .rex)
         #expect(text == "Synchronization.Mutex<Swift.Optional<@Swift.MainActor @Sendable () -> Swift.Optional<RexMacOS.RexBinary.LaunchConfiguration>>>")
+    }
+
+    // MARK: - BINDMETA
+
+    /// Paste's `mutex`: the thunk calls a lazy-cache helper that hands
+    /// `Mutex`'s accessor the metadata of `()` — the GOT slot bound to the
+    /// runtime's full metadata record `$sytN`, plus 8 to its address point.
+    @Test(.enabled(if: ThirdPartyAppSample.paste.isAvailable, "needs Paste 6.6.10 (arm64 LC_UUID 6690B019-12EC-3BED-987B-C8AE0862263C)"))
+    func pasteMutexOfVoidReads() async throws {
+        let text = try await unconditionalType(ofThunkAt: 8067104, in: .paste)
+        #expect(text == "Synchronization.Mutex<()>")
     }
 }

@@ -1,0 +1,105 @@
+import Foundation
+import Testing
+import MachOKit
+import MachOFoundation
+@_spi(Internals) import MachOAddressResolution
+import Demangling
+import SwiftSectionFixtureSupport
+@testable import SwiftThunkAnalysis
+
+/// What a data symbol a thunk loads is, told from its name alone — the five
+/// kinds the evaluator distinguishes — and how a metadata symbol is turned
+/// back into the type it names.
+@Suite
+struct BoundDataSymbolTests {
+    /// Every kind, spelled as a bind spells it (leading underscore) and as a
+    /// symbol table may (without).
+    @Test func dataSymbolNamesAreClassifiedByWhatTheyDemangleTo() {
+        let expectedKinds: [String: ThunkBoundDataSymbol.Kind] = [
+            // A compiler's `…N` is an alias of the address point.
+            "_$sSiN": .typeMetadata,
+            "$sSiN": .typeMetadata,
+            "_$s15Synchronization5MutexVN": .typeMetadata,
+            "_$sSDySSypGN": .typeMetadata,
+            "_$sSo8NSObjectCN": .typeMetadata,
+            // The runtime's own records are full metadata.
+            "_$sytN": .fullTypeMetadata,
+            "_$sypN": .fullTypeMetadata,
+            "_$syXlN": .fullTypeMetadata,
+            "_$sBoN": .fullTypeMetadata,
+            "_$sBi64_N": .fullTypeMetadata,
+            "_$s7ElementSTTl": .associatedTypeDescriptor,
+            "_$sSTTL": .protocolRequirementsBaseDescriptor,
+            "_OBJC_CLASS_$_NSObject": .objCClass,
+            "OBJC_CLASS_$_NSObject": .objCClass,
+        ]
+        for (name, kind) in expectedKinds {
+            #expect(MachOThunkEnvironment.dataSymbol(named: name) == ThunkBoundDataSymbol(name: name, kind: kind), "\(name)")
+        }
+    }
+
+    /// Anything else is no data symbol the evaluator can use: a function, a
+    /// descriptor of another kind, the full metadata symbol a compiler
+    /// emits (`…Mf`, whose address point is not 8 bytes in for a class), a
+    /// C global, and a name that does not demangle.
+    @Test func otherNamesAreNoDataSymbol() {
+        for name in [
+            "_$sSiMa",
+            "_$sSiMn",
+            "_$sSiMf",
+            "_$s7SwiftUI4ViewPAAE34staticAllowsWindowActivationEventsQryFQOMQ",
+            "_NSFoundationVersionNumber",
+            "_swift_getWitnessTable",
+            "_OBJC_METACLASS_$_NSObject",
+            "_$sNotAMangling",
+        ] {
+            #expect(MachOThunkEnvironment.dataSymbol(named: name) == nil, "\(name)")
+        }
+    }
+
+    /// The metadata symbol's node is the type it is the metadata of.
+    @Test func metadataSymbolNamesTheTypeItIsTheMetadataOf() async throws {
+        let printedTypes = [
+            "_$sSiN": "Swift.Int",
+            "_$sytN": "()",
+            "_$sSDySSypGN": "Swift.Dictionary<Swift.String, Any>",
+        ]
+        for (symbolName, printedType) in printedTypes {
+            let node = try #require(ThunkTypeNodeBuilder.typeNode(forMetadataSymbolNamed: symbolName), "\(symbolName)")
+            #expect(node.kind == .type)
+            #expect(await node.print(using: DemangleOptions.default) == printedType)
+        }
+        #expect(ThunkTypeNodeBuilder.typeNode(forMetadataSymbolNamed: "_$sSiMa") == nil)
+        #expect(ThunkTypeNodeBuilder.typeNode(forMetadataSymbolNamed: "_NSFoundationVersionNumber") == nil)
+    }
+
+    /// The probe binds `()`'s metadata by name: the environment answers the
+    /// slot with the symbol, as full metadata.
+    @Test func probeSlotBoundToTheEmptyTupleIsFullMetadata() throws {
+        let machOFile = try RuntimeBuiltProbe.machOFile(.unstripped)
+        let resolver = SlotResolver(machO: machOFile)
+        let environment = MachOThunkEnvironment(machO: machOFile)
+        var emptyTupleSlots: [UInt64] = []
+        for section in machOFile.sections64 where section.sectionName == "__got" || section.sectionName == "__auth_got" {
+            for slotIndex in 0 ..< section.size / 8 {
+                let slot = UInt64(section.address) &+ UInt64(slotIndex * 8)
+                guard case .boundSymbol(let name)? = resolver.content(ofSlotAt: slot) else { continue }
+                if name == "_$sytN" { emptyTupleSlots.append(slot) }
+            }
+        }
+        let slot = try #require(emptyTupleSlots.first, "the probe binds no slot to _$sytN")
+        #expect(environment.dataSymbol(boundInSlotAt: slot) == ThunkBoundDataSymbol(name: "_$sytN", kind: .fullTypeMetadata))
+    }
+
+    /// The probe's own class `ClosureHolder` carries its metadata symbol: at
+    /// its address the environment answers it, 8 bytes on nothing.
+    @Test func ownMetadataSymbolIsAnsweredAtItsAddress() throws {
+        let machOFile = try RuntimeBuiltProbe.machOFile(.unstripped)
+        let symbolName = "_$s17RuntimeBuiltProbe13ClosureHolderCN"
+        let symbol = try #require(machOFile.symbols64?.first { $0.name == symbolName && !$0.nlist.isDebuggingEntry }, "no \(symbolName) in the probe")
+        let address = try #require(ImageAddressSpace(of: machOFile).address(forSymbolValue: symbol.offset))
+        let environment = MachOThunkEnvironment(machO: machOFile)
+        #expect(environment.dataSymbol(at: address) == ThunkBoundDataSymbol(name: symbolName, kind: .typeMetadata))
+        #expect(environment.dataSymbol(at: address + 8) == nil)
+    }
+}

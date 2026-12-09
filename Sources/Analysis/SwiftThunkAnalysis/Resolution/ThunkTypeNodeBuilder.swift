@@ -83,7 +83,13 @@ package struct ThunkTypeNodeBuilder: ThunkTypeNodeBuildingLogging {
             return enveloped(typeNode)
         case .opaqueType(let descriptor, let ordinal, let typeArguments):
             return opaqueTypeNode(descriptor: descriptor, ordinal: ordinal, typeArguments: typeArguments)
+        case .namedByMetadataSymbol(let symbolName):
+            return Self.typeNode(forMetadataSymbolNamed: symbolName)
         }
+    }
+
+    package static func typeNode(forMetadataSymbolNamed symbolName: String) -> Node? {
+        nil
     }
 
     // MARK: - Opaque types
