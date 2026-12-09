@@ -415,10 +415,115 @@ struct ThunkTypeEvaluatorTests {
         #expect(program.candidates.count == 2, "\(program.candidates)")
     }
 
-    /// A function already being followed is not entered again, and the
-    /// depth is capped: a self-calling body ends with an unknown result
-    /// instead of recursing.
-    @Test func doesNotFollowARecursiveOrTooDeepCall() {
+    // MARK: Re-entry and depth
+
+    private static let lazyCacheHelper: UInt64 = 0xC000
+    private static let outerConstructor: UInt64 = 0xC100
+    private static let innerConstructor: UInt64 = 0xC200
+    private static let outerCacheVariable: UInt64 = 0xE000
+    private static let innerCacheVariable: UInt64 = 0xE008
+
+    /// A lazy-cache helper as Pasteboard Viewer carries it (`0x1000229d4`),
+    /// transcribed: probe the cache `x1` points at and return the cached
+    /// word if set; else call the constructor in `x2`, hand what it built
+    /// to the accessor in `x3` and store the result. A constructor may
+    /// itself end by branching back into this helper with another cache,
+    /// constructor and accessor — the same function, other arguments.
+    private var lazyCacheHelperInstructions: [ThunkInstruction] {
+        let coldPath: UInt64 = Self.lazyCacheHelper + 9 * 4
+        let epilogue: UInt64 = Self.lazyCacheHelper + 18 * 4
+        return sequence([
+            .storePairToMemory(first: register(22), second: register(21), base: .stackPointer, displacement: -0x30, adjustsBase: true),
+            .storePairToMemory(first: register(20), second: register(19), base: .stackPointer, displacement: 0x10, adjustsBase: false),
+            .storePairToMemory(first: register(29), second: register(30), base: .stackPointer, displacement: 0x20, adjustsBase: false),
+            .addImmediate(destination: register(29), source: .stackPointer, addend: 0x20),
+            .moveRegister(destination: register(20), source: register(0)),
+            .loadFromMemory(destination: register(0), base: register(1), displacement: 0),
+            .branchIfZero(register: register(0), target: coldPath),
+            .moveImmediate(destination: register(1), value: 0),
+            .branch(target: epilogue),
+            // cold path
+            .moveRegister(destination: register(19), source: register(3)),
+            .moveRegister(destination: register(21), source: register(1)),
+            .moveImmediate(destination: register(0), value: 0xFF),
+            .indirectCall(register: register(2)),
+            .moveRegister(destination: register(1), source: register(0)),
+            .moveRegister(destination: register(0), source: register(20)),
+            .indirectCall(register: register(19)),
+            .branchIfNotZero(register: register(1), target: epilogue),
+            .unmodelled(writtenRegisters: []), // stlr x0, [x21]
+            // epilogue
+            .loadPairFromMemory(first: register(29), second: register(30), base: .stackPointer, displacement: 0x20, adjustsBase: false),
+            .loadPairFromMemory(first: register(20), second: register(19), base: .stackPointer, displacement: 0x10, adjustsBase: false),
+            .loadPairFromMemory(first: register(22), second: register(21), base: .stackPointer, displacement: 0x30, adjustsBase: true),
+            .returnFromFunction,
+        ], startingAt: Self.lazyCacheHelper)
+    }
+
+    /// Sets `x1`–`x3` to `cacheVariable`, `constructor` and `accessor` and
+    /// branches into the lazy-cache helper.
+    private func branchIntoLazyCacheHelper(cacheVariable: UInt64, constructor: UInt64, accessor: UInt64, startingAt startAddress: UInt64) -> [ThunkInstruction] {
+        sequence([
+            .materializePageAddress(destination: register(1), pageBaseAddress: cacheVariable & ~0xFFF),
+            .addImmediate(destination: register(1), source: register(1), addend: Int64(cacheVariable & 0xFFF)),
+            .materializePageAddress(destination: register(2), pageBaseAddress: constructor & ~0xFFF),
+            .addImmediate(destination: register(2), source: register(2), addend: Int64(constructor & 0xFFF)),
+            .materializePageAddress(destination: register(3), pageBaseAddress: accessor & ~0xFFF),
+            .addImmediate(destination: register(3), source: register(3), addend: Int64(accessor & 0xFFF)),
+            .branch(target: Self.lazyCacheHelper),
+        ], startingAt: startAddress)
+    }
+
+    /// The thunk → helper → constructor → helper → constructor chain of
+    /// Pasteboard Viewer's `queueContinuation` (thunk 1420724): the outer
+    /// constructor branches back into the helper it was called from, with
+    /// another cache, constructor and accessor. That is not a recursion —
+    /// the arguments differ — and the chain is four functions deep.
+    @Test func sameHelperReenteredWithOtherArgumentsIsFollowed() {
+        var environment = environment
+        environment.functionsByAddress[Self.lazyCacheHelper] = lazyCacheHelperInstructions
+        environment.functionsByAddress[Self.outerConstructor] = branchIntoLazyCacheHelper(
+            cacheVariable: Self.innerCacheVariable,
+            constructor: Self.innerConstructor,
+            accessor: Self.stateAccessor,
+            startingAt: Self.outerConstructor
+        )
+        environment.functionsByAddress[Self.innerConstructor] = sequence([
+            .materializePageAddress(destination: register(0), pageBaseAddress: Self.storageMetadata & ~0xFFF),
+            .addImmediate(destination: register(0), source: register(0), addend: Int64(Self.storageMetadata & 0xFFF)),
+            .returnFromFunction,
+        ], startingAt: Self.innerConstructor)
+        let thunk = sequence([
+            .storePairToMemory(first: register(29), second: register(30), base: .stackPointer, displacement: -0x10, adjustsBase: true),
+            .moveRegister(destination: register(29), source: .stackPointer),
+            .materializePageAddress(destination: register(1), pageBaseAddress: Self.outerCacheVariable & ~0xFFF),
+            .addImmediate(destination: register(1), source: register(1), addend: Int64(Self.outerCacheVariable & 0xFFF)),
+            .materializePageAddress(destination: register(2), pageBaseAddress: Self.outerConstructor & ~0xFFF),
+            .addImmediate(destination: register(2), source: register(2), addend: Int64(Self.outerConstructor & 0xFFF)),
+            .materializePageAddress(destination: register(3), pageBaseAddress: Self.mutexAccessor & ~0xFFF),
+            .addImmediate(destination: register(3), source: register(3), addend: Int64(Self.mutexAccessor & 0xFFF)),
+            .moveImmediate(destination: register(0), value: 0),
+            .call(target: Self.lazyCacheHelper),
+            .loadPairFromMemory(first: register(29), second: register(30), base: .stackPointer, displacement: 0x10, adjustsBase: true),
+            .returnFromFunction,
+        ])
+
+        var evaluator = ThunkTypeEvaluator(environment: environment, instructions: thunk)
+        let outcome = evaluator.run(policy: .assumeConditionFalse)
+
+        #expect(outcome.result == .bound(
+            accessorAddress: Self.mutexAccessor,
+            typeArguments: [.bound(accessorAddress: Self.stateAccessor, typeArguments: [.constantMetadata(address: Self.storageMetadata)])]
+        ))
+        // Entered from the thunk, and again from the outer constructor.
+        #expect(outcome.callSites.filter { $0.target == Self.lazyCacheHelper }.count == 2, "\(outcome.callSites)")
+    }
+
+    /// Entering a function already being followed with the same `x0`–`x7`
+    /// is a recursion and is refused, whatever else differs: a self-calling
+    /// body ends with an unknown result instead of recursing, and so does
+    /// one that changes only a register no argument travels in.
+    @Test func reentryWithIdenticalArgumentsIsRefusedAsRecursion() {
         var environment = environment
         let selfCalling: UInt64 = 0x9000
         environment.functionsByAddress[selfCalling] = sequence([
@@ -436,26 +541,43 @@ struct ThunkTypeEvaluatorTests {
         // The entry call, and the one inner call that was refused.
         #expect(recursiveOutcome.callSites.count == 2)
 
-        // A chain deeper than the cap: 4 nested wrappers around an accessor.
-        let chain: [UInt64] = [0xA000, 0xA100, 0xA200, 0xA300]
+        let selfCallingWithAScratchRegister: UInt64 = 0x9100
+        environment.functionsByAddress[selfCallingWithAScratchRegister] = sequence([
+            .moveImmediate(destination: register(9), value: 7),
+            .call(target: selfCallingWithAScratchRegister),
+            .returnFromFunction,
+        ], startingAt: selfCallingWithAScratchRegister)
+        var scratchOnly = ThunkTypeEvaluator(environment: environment, instructions: sequence([
+            .loadFromMemory(destination: register(1), base: register(0), displacement: 0),
+            .call(target: selfCallingWithAScratchRegister),
+            .returnFromFunction,
+        ]))
+        let scratchOnlyOutcome = scratchOnly.run(policy: .assumeConditionFalse)
+        #expect(scratchOnlyOutcome.result == nil)
+        #expect(scratchOnlyOutcome.callSites.count == 2)
+    }
+
+    /// Calls are followed four functions deep and no deeper: four nested
+    /// wrappers around an accessor read, five do not.
+    @Test func followDepthStopsAtFour() {
+        var environment = environment
+        let chain: [UInt64] = [0xA000, 0xA100, 0xA200, 0xA300, 0xA400]
         for (index, address) in chain.enumerated() {
             let next: ThunkOperation = index + 1 < chain.count ? .call(target: chain[index + 1]) : .call(target: Self.mutexAccessor)
             environment.functionsByAddress[address] = sequence([next, .returnFromFunction], startingAt: address)
         }
-        var tooDeep = ThunkTypeEvaluator(environment: environment, instructions: sequence([
-            .loadFromMemory(destination: register(1), base: register(0), displacement: 0),
-            .moveImmediate(destination: register(0), value: 0),
-            .call(target: chain[0]),
-            .returnFromFunction,
-        ]))
-        #expect(tooDeep.run(policy: .assumeConditionFalse).result == nil)
-        var deepEnough = ThunkTypeEvaluator(environment: environment, instructions: sequence([
-            .loadFromMemory(destination: register(1), base: register(0), displacement: 0),
-            .moveImmediate(destination: register(0), value: 0),
-            .call(target: chain[1]),
-            .returnFromFunction,
-        ]))
-        #expect(deepEnough.run(policy: .assumeConditionFalse).result == .bound(accessorAddress: Self.mutexAccessor, typeArguments: [.argument(index: 0)]))
+        func thunk(callingWrapperAt wrapper: UInt64) -> [ThunkInstruction] {
+            sequence([
+                .loadFromMemory(destination: register(1), base: register(0), displacement: 0),
+                .moveImmediate(destination: register(0), value: 0),
+                .call(target: wrapper),
+                .returnFromFunction,
+            ])
+        }
+        var fiveDeep = ThunkTypeEvaluator(environment: environment, instructions: thunk(callingWrapperAt: chain[0]))
+        #expect(fiveDeep.run(policy: .assumeConditionFalse).result == nil)
+        var fourDeep = ThunkTypeEvaluator(environment: environment, instructions: thunk(callingWrapperAt: chain[1]))
+        #expect(fourDeep.run(policy: .assumeConditionFalse).result == .bound(accessorAddress: Self.mutexAccessor, typeArguments: [.argument(index: 0)]))
     }
 
     /// A tail `b` to a function the environment can decode is followed the
