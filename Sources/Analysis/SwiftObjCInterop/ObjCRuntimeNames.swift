@@ -1,6 +1,7 @@
 import Foundation
 import MachOKit
 import MachOSwiftSection
+import MachOObjCSection
 @_spi(Internals) import Demangling
 @_spi(Internals) import SwiftInspection
 
@@ -48,6 +49,22 @@ package enum ObjCRuntimeNames {
     private static func otherModuleDeclaredProtocol(forRuntimeName runtimeName: String, in machO: some MachOSwiftSectionRepresentableWithCache) -> SwiftDeclaredObjCProtocol? {
         guard SwiftDeclaredObjCProtocolIndex.shared.unclaimedSwiftEmittedRecords(in: machO).contains(where: { $0.runtimeName == runtimeName }) else { return nil }
         return ObjCAncestorResolverStore.shared.resolver(forImage: machO)?.swiftDeclaredObjCProtocol(forRuntimeName: runtimeName)
+    }
+
+    /// The name the Objective-C runtime knows each class object of
+    /// `machO`'s `__objc_classlist` by, keyed by the class object's offset
+    /// — what a class reference rebased onto one of the image's own classes
+    /// points at (the accessor-thunk reader's `swift_getObjCClassMetadata`).
+    /// A class whose read-only data or name cannot be read is left out.
+    package static func classRuntimeNamesByClassObjectOffset(in machO: MachOFile) -> [Int: String] {
+        var runtimeNamesByOffset: [Int: String] = [:]
+        for classObject in machO.objcImplementationClassObjects() ?? [] {
+            guard let readOnlyData = machO.instanceReadOnlyData(of: classObject),
+                  let runtimeName = machO.className(of: readOnlyData), !runtimeName.isEmpty
+            else { continue }
+            runtimeNamesByOffset[classObject.offset] = runtimeName
+        }
+        return runtimeNamesByOffset
     }
 
     /// A `Class` node for the class the Objective-C runtime knows as

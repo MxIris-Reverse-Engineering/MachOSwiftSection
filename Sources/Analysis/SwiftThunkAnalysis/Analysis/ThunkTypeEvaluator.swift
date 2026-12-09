@@ -18,6 +18,9 @@ import Foundation
 /// and `swift_getExtendedFunctionTypeMetadata` name one from a flags word,
 /// the parameters and the result — and the last two from a global actor,
 /// extended flags and a thrown error type (``ThunkFunctionTypeDecoding``).
+/// An Objective-C class is a class reference — a slot bound to its
+/// `_OBJC_CLASS_$_` symbol, or rebased onto a class object of the image —
+/// handed through `objc_opt_self` to `swift_getObjCClassMetadata`.
 /// A generic owner's associated type comes from
 /// `swift_getAssociatedTypeWitness`, which names the member of a generic
 /// parameter — or of another associated type — a protocol's descriptor
@@ -821,7 +824,11 @@ public struct ThunkTypeEvaluator {
             result = .witnessTable
         case .tupleTypeMetadata(let entryPoint):
             result = tupleType(enteredThrough: entryPoint).map { .type(.tuple($0)) }
-        case .availabilityCheck, .typeByMangledNameInContext, .objCClassObject, .objCClassMetadata, .unknown:
+        case .objCClassObject:
+            result = valuesByRegister[ThunkRegister(number: 0)]
+        case .objCClassMetadata:
+            result = objCClass().map { .type($0) }
+        case .availabilityCheck, .typeByMangledNameInContext, .unknown:
             result = nil
         }
         forgetCallerSavedRegisters()
@@ -933,6 +940,23 @@ public struct ThunkTypeEvaluator {
             .boundSymbol(name: descriptor.symbol.name)
         }
         return .associatedType(of: conformingType, descriptor: reference)
+    }
+
+    /// What `swift_getObjCClassMetadata(theClass)` returns for `x0` as it
+    /// is: the class a slot binds to by its `_OBJC_CLASS_$_` symbol — the
+    /// symbol itself, nothing added — or a class object in the image whose
+    /// runtime name the environment reads. `nil` for anything else: the
+    /// call would wrap any word as a class, so a word nobody can vouch for
+    /// as one names nothing.
+    private func objCClass() -> ThunkTypeExpression? {
+        switch valuesByRegister[ThunkRegister(number: 0)] {
+        case .boundDataSymbol(let symbol, let addend) where addend == 0:
+            return symbol.objCClassRuntimeName.map { .objCClass(runtimeName: $0) }
+        case .address(let address):
+            return environment.objCClassRuntimeName(at: address).map { .objCClass(runtimeName: $0) }
+        default:
+            return nil
+        }
     }
 
     /// The descriptor of `kind` `register` holds: a data symbol a slot

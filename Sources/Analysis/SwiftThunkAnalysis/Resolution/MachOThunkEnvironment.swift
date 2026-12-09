@@ -9,6 +9,7 @@ import MachOSwiftSection
 import Demangling
 @_spi(Internals) import SwiftInspection
 @_spi(Internals) import MachOCaches
+import SwiftObjCInterop
 
 @Loggable(.fileprivate, subsystem: "com.machoswiftsection.swift-thunk-analysis", category: "MachOThunkEnvironment")
 fileprivate protocol MachOThunkEnvironmentLogging {}
@@ -181,6 +182,13 @@ package final class MachOThunkEnvironment: ThunkEvaluationEnvironment, MachOThun
         "_swift_getTupleTypeMetadata2": .tupleTypeMetadata(.elementsInRegisters(count: 2)),
         "_swift_getTupleTypeMetadata3": .tupleTypeMetadata(.elementsInRegisters(count: 3)),
         "_swift_getTupleTypeMetadata": .tupleTypeMetadata(.elementBuffer),
+        // An Objective-C class's metadata: `objc_opt_self` realizes the
+        // class a class reference holds and returns it — as
+        // `swift_getInitializedObjCClass` does where the compiler targets a
+        // runtime without it — and `swift_getObjCClassMetadata` wraps it.
+        "_objc_opt_self": .objCClassObject,
+        "_swift_getInitializedObjCClass": .objCClassObject,
+        "_swift_getObjCClassMetadata": .objCClassMetadata,
     ]
 
     /// The image's own symbols among ``namedRuntimeSymbols``, by address —
@@ -287,7 +295,7 @@ package final class MachOThunkEnvironment: ThunkEvaluationEnvironment, MachOThun
     /// kind of type), a C global — so a slot binding to it stays a value
     /// nobody knows.
     package static func dataSymbol(named symbolName: String) -> ThunkBoundDataSymbol? {
-        for prefix in objCClassSymbolPrefixes where symbolName.hasPrefix(prefix) {
+        for prefix in ThunkBoundDataSymbol.objCClassSymbolPrefixes where symbolName.hasPrefix(prefix) {
             return symbolName.count > prefix.count ? ThunkBoundDataSymbol(name: symbolName, kind: .objCClass) : nil
         }
         guard let symbolNode = try? demangleAsNodeTransient(symbolName),
@@ -314,8 +322,6 @@ package final class MachOThunkEnvironment: ThunkEvaluationEnvironment, MachOThun
         }
         return ThunkBoundDataSymbol(name: symbolName, kind: kind)
     }
-
-    private static let objCClassSymbolPrefixes = ["_OBJC_CLASS_$_", "OBJC_CLASS_$_"]
 
     /// The types a compiler emits a `…N` address-point symbol for.
     private static let nominalMetadataKinds: Set<Node.Kind> = [
@@ -410,6 +416,25 @@ package final class MachOThunkEnvironment: ThunkEvaluationEnvironment, MachOThun
         guard addressSpace.containsAddress(address), let offset = addressSpace.offset(forAddress: address) else { return nil }
         return try? machO.readString(offset: offset)
     }
+
+    /// The runtime name of the class object at `address`, when it is one
+    /// the image's `__objc_classlist` lists — a class reference that
+    /// rebases onto one of the image's own classes. An address outside the
+    /// image is not looked at.
+    package func objCClassRuntimeName(at address: UInt64) -> String? {
+        guard addressSpace.containsAddress(address), let offset = addressSpace.offset(forAddress: address) else { return nil }
+        return classRuntimeNamesByClassObjectOffset[offset]
+    }
+
+    /// The runtime names of the image's class objects, by offset: read once
+    /// per image and shared by every environment of it, and only when a
+    /// thunk hands `swift_getObjCClassMetadata` an address in the image.
+    private lazy var classRuntimeNamesByClassObjectOffset: [Int: String] =
+        Self.classRuntimeNamesCache.storage(in: machO) { machO in
+            ObjCRuntimeNames.classRuntimeNamesByClassObjectOffset(in: machO)
+        } ?? [:]
+
+    private static let classRuntimeNamesCache = SharedCache<[Int: String]>(evictionGroup: .thunkResolution)
 
     /// The name the slot of the stub at `address` binds to, through the
     /// islands on the way to it — the image's own `__stubs` in a standalone

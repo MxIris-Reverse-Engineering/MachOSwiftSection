@@ -385,6 +385,22 @@ public struct ThunkBoundDataSymbol: Sendable, Hashable {
         self.kind = kind
     }
 
+    /// The prefixes an Objective-C class symbol starts with: as a bind
+    /// spells it, and as a symbol table may.
+    static let objCClassSymbolPrefixes = ["_OBJC_CLASS_$_", "OBJC_CLASS_$_"]
+
+    /// The name the Objective-C runtime knows an `_OBJC_CLASS_$_<name>`
+    /// symbol's class by; `nil` for any other kind, and for a symbol that
+    /// is the prefix alone.
+    var objCClassRuntimeName: String? {
+        guard kind == .objCClass else { return nil }
+        for prefix in Self.objCClassSymbolPrefixes where name.hasPrefix(prefix) {
+            let runtimeName = name.dropFirst(prefix.count)
+            return runtimeName.isEmpty ? nil : String(runtimeName)
+        }
+        return nil
+    }
+
     /// How many bytes past the symbol the metadata's address point is, for
     /// the two metadata kinds; `nil` for the descriptors and classes, which
     /// are no type metadata a call takes.
