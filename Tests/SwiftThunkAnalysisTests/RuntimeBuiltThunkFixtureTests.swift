@@ -21,7 +21,8 @@ import SwiftThunkAnalysis
 /// The concrete fields go through the image's own copy of
 /// `__swift_instantiateConcreteTypeFromMangledNameV2`, which the reader
 /// recognizes by its local symbol; the stripped copy (`strip -x`, what a
-/// shipped app is) loses that symbol. The generic fields call the runtime's
+/// shipped app is) loses that symbol, and the reader recognizes the helper
+/// by its shape instead. The generic fields call the runtime's
 /// type builders directly: function types, tuples, associated types, the
 /// metadata of `()` bound by name, and Objective-C class metadata (through
 /// the image's own `$sSo8NSObjectCMa`, whose symbol the stripped copy loses
