@@ -2747,9 +2747,10 @@ struct ThunkTypeEvaluatorTests {
         realizing: UInt64? = ThunkTypeEvaluatorTests.objCOptSelf,
         adjustment: [ThunkOperation] = []
     ) -> [ThunkInstruction] {
+        // The slot's own page: the slots a refusal loads from lie on others.
         var operations: [ThunkOperation] = [
-            .materializePageAddress(destination: register(8), pageBaseAddress: Self.classReferencePage),
-            .loadFromMemory(destination: register(0), base: register(8), displacement: Int64(classReference - Self.classReferencePage)),
+            .materializePageAddress(destination: register(8), pageBaseAddress: classReference & ~0xFFF),
+            .loadFromMemory(destination: register(0), base: register(8), displacement: Int64(classReference & 0xFFF)),
         ]
         operations += adjustment
         if let realizing {
