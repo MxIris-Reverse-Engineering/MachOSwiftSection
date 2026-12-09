@@ -204,8 +204,10 @@ extension Package.Dependency {
             // 3.7.0 adds `DependencyTraversal.directAndReexported`, which the
             // accessor-thunk reader looks bound names up through, so a root
             // linking only SwiftUI finds what SwiftUICore exports (proposal
-            // outlined-accessor-thunks).
-            from: "3.7.0",
+            // outlined-accessor-thunks). 3.7.1 also reads the lazy-bind
+            // stream of an `LC_DYLD_INFO` file, without which every stub of
+            // a binary linked for macOS 11 or earlier stays unnamed.
+            from: "3.7.1",
         ),
     )
 
