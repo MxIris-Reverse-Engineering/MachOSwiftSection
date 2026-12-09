@@ -343,9 +343,13 @@ package struct ThunkTypeNodeBuilder: ThunkTypeNodeBuildingLogging {
     /// The name is what the reference would carry. A descriptor the thunk's
     /// GOT slot binds to by name is `opaqueReturnTypeOf(<declaration>)`, read
     /// from that name — what the demangler builds for a by-name reference
-    /// and for an indirect symbolic reference to a bound descriptor alike. A
-    /// descriptor in this image is the `opaqueTypeDescriptorSymbolicReference`
-    /// a direct symbolic reference to it reads as.
+    /// and for an indirect symbolic reference to a bound descriptor alike —
+    /// and so is a descriptor at an address in another image of the cache,
+    /// read from the name that image exports it under: a symbolic reference
+    /// indexes the image it is read in, and an index into another would
+    /// name whatever lies at that offset here. A descriptor in this image is
+    /// the `opaqueTypeDescriptorSymbolicReference` a direct symbolic
+    /// reference to it reads as.
     ///
     /// The thunk passes the arguments flat; the mangler writes them in one
     /// list per declaration around the opaque result, an empty one for a
@@ -356,8 +360,9 @@ package struct ThunkTypeNodeBuilder: ThunkTypeNodeBuildingLogging {
     /// say how many arguments each declaring level takes.
     ///
     /// `nil` — the reader then leaves the placeholder — whenever that cannot
-    /// be told for certain: a descriptor in another image of the cache, one
-    /// whose depths or declaration cannot be read, a declaration chain this
+    /// be told for certain: a descriptor in another image of the cache that
+    /// the image does not export, one whose depths or declaration cannot be
+    /// read, a declaration chain this
     /// does not model (a local declaration), a parameter the caller does not
     /// pass one type for, or arguments that do not match the depths. A real
     /// but wrong type would be worse than none.
@@ -368,19 +373,23 @@ package struct ThunkTypeNodeBuilder: ThunkTypeNodeBuildingLogging {
         }
         guard let ordinalIndex = UInt64(exactly: ordinal) else { return nil }
 
+        let descriptorSymbolName: String?
+        switch reference {
+        case .boundSymbol(let name): descriptorSymbolName = name
+        case .address: descriptorSymbolName = origin.exportedSymbolName
+        }
         let nameNode: Node
         let declarationNode: Node
-        switch reference {
-        case .boundSymbol(let name):
+        if let name = descriptorSymbolName {
             guard let returnTypeOfNode = Self.opaqueReturnTypeOfNode(ofDescriptorSymbolNamed: name),
                   let declaration = returnTypeOfNode.firstChild
             else {
-                #log(.info, "the bound name \(name, privacy: .public) does not demangle to an opaque type descriptor")
+                #log(.info, "the descriptor name \(name, privacy: .public) does not demangle to an opaque type descriptor")
                 return nil
             }
             nameNode = returnTypeOfNode
             declarationNode = declaration
-        case .address:
+        } else {
             guard let referenceIndex = try? SymbolicDemangler.opaqueTypeDescriptorReferenceIndex(forDescriptorAt: origin.descriptorOffset, in: origin.machO.context),
                   let declaration = Self.namingDeclarationNode(ofDescriptorAt: origin.descriptorOffset, in: origin.machO)
             else {

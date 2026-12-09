@@ -46,8 +46,9 @@ import MachOKit
 /// What the evaluator cannot name it does not guess at. A branch of a
 /// version check that evaluates to nothing falls back to the *single-lookup*
 /// reading — the run made exactly one call after the branch and returned
-/// straight after it, so that call's callee is the answer — and otherwise
-/// is reported as
+/// straight after it, so that call's callee is the answer, unless the
+/// environment recognizes the callee as one of the runtime's entry points
+/// rather than an accessor — and otherwise is reported as
 /// ``ThunkAnalysisLimitation/branchIsNotASingleLookup(condition:callCount:)``
 /// with no candidate. The rule is stated over the **whole path the arm
 /// runs**, join point and shared tail included, and a tail call counts as a
@@ -96,7 +97,8 @@ public enum AccessorThunkAnalyzer {
             availabilityCallIndex: availabilityCallIndex,
             conditionFalse: conditionFalse,
             conditionTrue: conditionTrue,
-            in: instructions
+            in: instructions,
+            environment: environment
         )
     }
 
@@ -166,7 +168,8 @@ public enum AccessorThunkAnalyzer {
         availabilityCallIndex: Int,
         conditionFalse: ThunkTypeEvaluator.Outcome,
         conditionTrue: ThunkTypeEvaluator.Outcome,
-        in instructions: [ThunkInstruction]
+        in instructions: [ThunkInstruction],
+        environment: any ThunkEvaluationEnvironment
     ) -> AccessorThunkProgram {
         var limitations: [ThunkAnalysisLimitation] = []
         for limitation in conditionFalse.limitations + conditionTrue.limitations where !limitations.contains(limitation) {
@@ -221,13 +224,18 @@ public enum AccessorThunkAnalyzer {
             // through `ret` right after, so the callee's identity is the
             // type (an accessor the environment does not know is still an
             // accessor). A `csel` has no arms to read this way, and a call
-            // through a register has no target to name.
+            // through a register has no target to name. Nor does a call the
+            // environment recognizes as one of the runtime's entry points:
+            // the arm then built its type and the evaluator could not name
+            // it — `swift_getOpaqueTypeMetadata2` is no type's accessor.
             guard isBranchSplit else {
                 fallbackLimitations.append(.selectionNotRecognized)
                 continue
             }
             let armCallSites = outcome.callSites.filter { $0.instructionIndex > decidedIndex }
-            guard armCallSites.count == 1, let target = armCallSites[0].target, outcome.leftThroughReturn else {
+            guard armCallSites.count == 1, let target = armCallSites[0].target, outcome.leftThroughReturn,
+                  isLookupCallee(environment.callee(at: target))
+            else {
                 fallbackLimitations.append(.branchIsNotASingleLookup(condition: condition, callCount: armCallSites.count))
                 continue
             }
@@ -238,6 +246,19 @@ public enum AccessorThunkAnalyzer {
             uniqueLimitations.append(limitation)
         }
         return AccessorThunkProgram(availabilityCheck: availabilityCheck, candidates: candidates, limitations: uniqueLimitations)
+    }
+
+    /// Whether a single lookup's one callee can be the type's accessor: one
+    /// the environment names as an accessor, or one it cannot name at all.
+    private static func isLookupCallee(_ callee: ThunkCallee) -> Bool {
+        switch callee {
+        case .metadataAccessor, .concreteTypeAccessor, .unknown:
+            return true
+        case .witnessTableLookup, .mangledNameInstantiation, .metadataStateCheck, .availabilityCheck, .opaqueTypeMetadata,
+             .typeByMangledNameInContext, .functionTypeMetadata, .associatedTypeWitness, .associatedConformanceWitness,
+             .tupleTypeMetadata, .objCClassObject, .objCClassMetadata:
+            return false
+        }
     }
 
     /// A constant metadata address is reported as the `.metadata` reference

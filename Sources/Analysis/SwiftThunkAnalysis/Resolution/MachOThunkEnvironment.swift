@@ -84,6 +84,19 @@ package final class MachOThunkEnvironment: ThunkEvaluationEnvironment, MachOThun
     package struct OpaqueTypeDescriptorOrigin {
         package let machO: MachOFile
         package let descriptorOffset: Int
+        /// The name the image exports the descriptor under, for a descriptor
+        /// met at an address in another image of the cache: a symbolic
+        /// reference names a descriptor only within the image it is read
+        /// in, so the node builder names this one by its export, as it does
+        /// a descriptor a slot binds to by name. `nil` for a descriptor in
+        /// this image or bound by name.
+        package let exportedSymbolName: String?
+
+        package init(machO: MachOFile, descriptorOffset: Int, exportedSymbolName: String? = nil) {
+            self.machO = machO
+            self.descriptorOffset = descriptorOffset
+            self.exportedSymbolName = exportedSymbolName
+        }
     }
 
     package let machO: MachOFile
@@ -272,12 +285,17 @@ package final class MachOThunkEnvironment: ThunkEvaluationEnvironment, MachOThun
     }
 
     /// The image's own symbol at `address`, among those the Swift symbol
-    /// index holds; an address outside the image is not looked at.
+    /// index holds; in another image of the cache, the name that image
+    /// exports at the address. Any other address is not looked at.
     package func dataSymbol(at address: UInt64) -> ThunkBoundDataSymbol? {
         if let known = dataSymbolsByAddress[address] { return known }
         var symbol: ThunkBoundDataSymbol?
-        if addressSpace.containsAddress(address), let offset = addressSpace.offset(forAddress: address), let symbols = machO.symbols(offset: offset) {
-            symbol = symbols.lazy.compactMap { Self.dataSymbol(named: $0.name) }.first
+        if addressSpace.containsAddress(address) {
+            if let offset = addressSpace.offset(forAddress: address), let symbols = machO.symbols(offset: offset) {
+                symbol = symbols.lazy.compactMap { Self.dataSymbol(named: $0.name) }.first
+            }
+        } else if let foreignImage = foreignCacheImage(containing: address) {
+            symbol = Self.exportedSymbolNames(atAddress: address, in: foreignImage).lazy.compactMap(Self.dataSymbol(named:)).first
         }
         dataSymbolsByAddress[address] = symbol
         return symbol
@@ -522,11 +540,13 @@ package final class MachOThunkEnvironment: ThunkEvaluationEnvironment, MachOThun
     }
 
     /// The image and offset of the opaque type descriptor `descriptor`
-    /// refers to, when it is one: an address in this image, or a name a
-    /// GOT slot binds to, located among the root's dependencies the way an
-    /// accessor bind is — a name no search path places is remembered in
-    /// ``unlocatedBindNames``. An address in another image of the cache is
-    /// not followed (`nil`).
+    /// refers to, when it is one: an address in this image; an address in
+    /// another image of the cache — what a cache image's GOT slot holds,
+    /// dyld having bound it — when that image exports the descriptor under
+    /// a name, which the origin carries (`nil` when it does not: nothing
+    /// else could name it); or a name a GOT slot binds to, located among the
+    /// root's dependencies the way an accessor bind is — a name no search
+    /// path places is remembered in ``unlocatedBindNames``.
     package func opaqueTypeDescriptorOrigin(of descriptor: ThunkTypeExpression.OpaqueTypeDescriptorReference) -> OpaqueTypeDescriptorOrigin? {
         if let known = opaqueTypeDescriptorOriginsByReference[descriptor] { return known }
         let origin = resolveOpaqueTypeDescriptorOrigin(of: descriptor)
@@ -537,11 +557,23 @@ package final class MachOThunkEnvironment: ThunkEvaluationEnvironment, MachOThun
     private func resolveOpaqueTypeDescriptorOrigin(of descriptor: ThunkTypeExpression.OpaqueTypeDescriptorReference) -> OpaqueTypeDescriptorOrigin? {
         let image: MachOFile
         let descriptorOffset: Int
+        var exportedSymbolName: String?
         switch descriptor {
-        case .address(let address):
-            guard addressSpace.containsAddress(address), let offset = addressSpace.offset(forAddress: address) else { return nil }
+        case .address(let address) where addressSpace.containsAddress(address):
+            guard let offset = addressSpace.offset(forAddress: address) else { return nil }
             image = machO
             descriptorOffset = offset
+        case .address(let address):
+            guard let foreignImage = foreignCacheImage(containing: address),
+                  let offset = ImageAddressSpace(of: foreignImage).offset(forAddress: address)
+            else { return nil }
+            guard let name = Self.exportedSymbolNames(atAddress: address, in: foreignImage).first(where: Self.isOpaqueTypeDescriptorSymbol(named:)) else {
+                #log(.info, "\(foreignImage.imagePath, privacy: .public) exports no opaque type descriptor at \(address, privacy: .public)")
+                return nil
+            }
+            image = foreignImage
+            descriptorOffset = offset
+            exportedSymbolName = name
         case .boundSymbol(let bindName):
             guard let location = dependencyImages.location(ofExportedSymbol: bindName, searchPaths: searchPaths) else {
                 if !unlocatedBindNames.contains(bindName) { unlocatedBindNames.append(bindName) }
@@ -570,7 +602,54 @@ package final class MachOThunkEnvironment: ThunkEvaluationEnvironment, MachOThun
             #log(.info, "the opaque type metadata call names no opaque type descriptor at \(descriptorOffset, privacy: .public) in \(image.imagePath, privacy: .public)")
             return nil
         }
-        return OpaqueTypeDescriptorOrigin(machO: image, descriptorOffset: descriptorOffset)
+        return OpaqueTypeDescriptorOrigin(machO: image, descriptorOffset: descriptorOffset, exportedSymbolName: exportedSymbolName)
+    }
+
+    /// The image of the cache `address` lies in, when it is not this one;
+    /// `nil` outside a cache or outside every image's segments.
+    private func foreignCacheImage(containing address: UInt64) -> MachOFile? {
+        guard let cacheImages, let foreignImage = cacheImages.image(containing: address),
+              ImageAddressSpace(of: foreignImage).containsAddress(address)
+        else { return nil }
+        return foreignImage
+    }
+
+    /// The names `image` exports at `address`, among those that can name a
+    /// descriptor or a data symbol: opaque type descriptors (`…MQ`), type
+    /// metadata (`…N`), associated type and requirements base descriptors
+    /// (`…Tl`, `…TL`) and Objective-C classes. A cache image keeps only the
+    /// names it exports, so they are all a reference into it from another
+    /// image can be named by.
+    private static func exportedSymbolNames(atAddress address: UInt64, in image: MachOFile) -> [String] {
+        let namesByAddress = exportedSymbolNamesCache.storage(in: image) { image in
+            Self.exportedSymbolNamesByAddress(in: image)
+        }
+        return namesByAddress?[address] ?? []
+    }
+
+    /// Built once per image and shared by every environment that reaches
+    /// into it: SwiftUI's export trie is walked once however many framework
+    /// thunks name its descriptors.
+    private static let exportedSymbolNamesCache = SharedCache<[UInt64: [String]]>(evictionGroup: .thunkResolution)
+
+    private static func exportedSymbolNamesByAddress(in image: MachOFile) -> [UInt64: [String]] {
+        let addressSpace = ImageAddressSpace(of: image)
+        var namesByAddress: [UInt64: [String]] = [:]
+        for exportedSymbol in image.exportedSymbols where isDescriptorOrDataSymbolCandidate(exportedSymbol.name) {
+            // An export's offset is from the image's header, not a file offset.
+            guard let offset = exportedSymbol.offset,
+                  let exportedAddress = addressSpace.address(forExportedSymbolOffset: offset)
+            else { continue }
+            namesByAddress[exportedAddress, default: []].append(exportedSymbol.name)
+        }
+        return namesByAddress
+    }
+
+    /// A cheap test on the spelling, before anything is demangled: the
+    /// suffixes of the symbol kinds the table answers for.
+    private static func isDescriptorOrDataSymbolCandidate(_ name: String) -> Bool {
+        if ThunkBoundDataSymbol.objCClassSymbolPrefixes.contains(where: { name.hasPrefix($0) }) { return true }
+        return name.hasSuffix("MQ") || name.hasSuffix("N") || name.hasSuffix("Tl") || name.hasSuffix("TL")
     }
 
     /// The name of the symbol at `address` — in this image through its
