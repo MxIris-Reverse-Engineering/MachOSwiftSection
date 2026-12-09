@@ -1,0 +1,81 @@
+import Foundation
+import Testing
+import MachOKit
+import MachOFoundation
+@_spi(Internals) import MachOAddressResolution
+import Demangling
+import SwiftSectionFixtureSupport
+@testable import SwiftThunkAnalysis
+
+/// A constant metadata address a cache image's thunk returns may lie in
+/// another image of the cache: the GOT slot holds the address dyld bound,
+/// and AppleMediaServicesUIKitInternal's satisfied arm loads SwiftUI's
+/// metadata that way. Read from SwiftUI, two of libswiftCore's records:
+/// `Swift.Int`'s struct metadata and `Swift.__EmptyArrayStorage`'s class
+/// metadata, both exported.
+@Suite(.enabled(if: FullDyldCache.cachedHost != nil, "needs the host's dyld shared cache, where SwiftUI and libswiftCore live"))
+struct ForeignCacheMetadataNamingTests {
+    private struct Images {
+        let reading: MachOFile
+        let owning: MachOFile
+    }
+
+    private func images() throws -> Images {
+        let cache = try #require(FullDyldCache.cachedHost, "no host dyld shared cache").mainCache
+        let reading = try #require(cache.machOFile(named: .SwiftUI), "the running system's cache has no SwiftUI")
+        let owning = try #require(cache.machOFile(by: .name("libswiftCore")), "the running system's cache has no libswiftCore")
+        return Images(reading: reading, owning: owning)
+    }
+
+    /// The address `image` exports `symbolName` at.
+    private func exportedAddress(of symbolName: String, in image: MachOFile) throws -> UInt64 {
+        let exported = try #require(image.exportTrie?.search(by: symbolName), "\(image.imagePath) exports no \(symbolName)")
+        let exportedOffset = try #require(exported.offset)
+        return try #require(ImageAddressSpace(of: image).address(forExportedSymbolOffset: exportedOffset))
+    }
+
+    private func printed(_ node: Node?) async -> String? {
+        guard let node else { return nil }
+        return await node.print(using: DemangleOptions.default)
+    }
+
+    @Test func constantMetadataInAnotherCacheImageIsNamed() async throws {
+        let images = try images()
+        let environment = MachOThunkEnvironment(machO: images.reading)
+        let builder = ThunkTypeNodeBuilder(machO: images.reading, environment: environment, ownerLayout: .unknown)
+        let intMetadata = try exportedAddress(of: "_$sSiN", in: images.owning)
+        let emptyArrayStorageMetadata = try exportedAddress(of: "_$ss19__EmptyArrayStorageCN", in: images.owning)
+        #expect(!environment.addressSpace.containsAddress(intMetadata))
+        #expect(!environment.addressSpace.containsAddress(emptyArrayStorageMetadata))
+        // In a sub-cache file other than the one SwiftUI's header is in, so
+        // the read crosses sub-cache files.
+        let readingHeaderAddress = try #require(environment.addressSpace.address(forHeaderOffset: 0))
+        let readingSubCache = try #require(images.reading.cacheAndFileOffset(for: readingHeaderAddress)?.0.url)
+        let owningSubCache = try #require(images.reading.cacheAndFileOffset(for: intMetadata)?.0.url)
+        #expect(readingSubCache != owningSubCache, "\(readingSubCache.lastPathComponent)")
+
+        // Named in the image the address lies in: by its own metadata
+        // symbol first, so a class — whose record carries no descriptor
+        // where a value type's does — is named too.
+        #expect(await printed(builder.typeNode(for: .constantMetadata(address: intMetadata))) == "Swift.Int")
+        #expect(await printed(builder.typeNode(for: .constantMetadata(address: emptyArrayStorageMetadata))) == "Swift.__EmptyArrayStorage")
+    }
+
+    /// Without the locator — what the reader did before — the struct was
+    /// named all the same, and only by a property of the reader: a cache
+    /// image's `MachOFile` takes offsets from the shared region's start,
+    /// and both `readElement(offset:)` and `resolveRebase(fileOffset:)`
+    /// map such an offset into whichever sub-cache file holds it. So
+    /// SwiftUI's reader reads libswiftCore's record and the descriptor it
+    /// points at, while SwiftUI's symbol table knows none of libswiftCore's
+    /// names and the class went unnamed. Pinned so that the locator stays
+    /// the one path a foreign address is named through.
+    @Test func withoutTheLocatorOnlyTheRecordNamesAForeignAddress() async throws {
+        let images = try images()
+        let addressSpace = ImageAddressSpace(of: images.reading)
+        let intMetadata = try exportedAddress(of: "_$sSiN", in: images.owning)
+        let emptyArrayStorageMetadata = try exportedAddress(of: "_$ss19__EmptyArrayStorageCN", in: images.owning)
+        #expect(await printed(MetadataNaming.typeNode(forMetadataAt: intMetadata, addressSpace: addressSpace, in: images.reading)) == "Swift.Int")
+        #expect(MetadataNaming.typeNode(forMetadataAt: emptyArrayStorageMetadata, addressSpace: addressSpace, in: images.reading) == nil)
+    }
+}

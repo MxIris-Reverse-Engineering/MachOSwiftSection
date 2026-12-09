@@ -49,6 +49,50 @@ struct MalformedThunkInputTests {
         }
     }
 
+    // MARK: - A descriptor word whose rebase target carries the top bit
+
+    /// A value metadata record's second word is its descriptor, read
+    /// through `resolveRebase(fileOffset:)`. Since MachOKitExtensions 3.7.2
+    /// that answers a target carrying the top bit — a Swift string object's
+    /// pointer has it, which a chained fixup keeps in `high8` — as an offset
+    /// of 2^63 or more, and converting it with `Int(_:)` traps. The fixture
+    /// lays out a record with a struct kind whose descriptor word is such a
+    /// pointer; no descriptor lives there, so it names nothing.
+    @Test func aDescriptorWordCarryingTheTopBitNamesNoType() async {
+        await #expect(processExitsWith: .success) {
+            exit(Self.nameARecordWhoseDescriptorWordCarriesTheTopBit())
+        }
+    }
+
+    private static func nameARecordWhoseDescriptorWordCarriesTheTopBit() -> Int32 {
+        do {
+            let library = try FixtureCompiler.shared.dynamicLibrary(
+                named: "TopBitDescriptorWordFixture",
+                language: .c,
+                source: """
+                char descriptorStandIn = 1;
+                /* A struct metadata record's shape: the kind (0x200), then the descriptor. */
+                struct { unsigned long long kind; char *descriptor; } topBitMetadataRecord = {
+                    0x200, &descriptorStandIn + 0x8000000000000000ULL
+                };
+                """,
+                arguments: ["-target", "arm64-apple-macosx15.0"]
+            )
+            let machOFile = try HostSlice.machOFile(at: library)
+            let addressSpace = ImageAddressSpace(of: machOFile)
+            guard let record = machOFile.symbols.first(where: { $0.name == "_topBitMetadataRecord" }),
+                  let recordAddress = addressSpace.address(forSymbolValue: record.offset),
+                  let recordOffset = addressSpace.offset(forAddress: recordAddress)
+            else { return 3 }
+            // The precondition the trap needs: the target is answered with
+            // its top bit.
+            guard let target = machOFile.resolveRebase(fileOffset: recordOffset + 8), target >= 1 << 63 else { return 4 }
+            return MetadataNaming.typeNode(forMetadataAt: recordAddress, addressSpace: addressSpace, in: machOFile) == nil ? EXIT_SUCCESS : 2
+        } catch {
+            return EXIT_FAILURE
+        }
+    }
+
     // MARK: - Loops in every followed function (finding 12)
 
     /// Every call the evaluator cannot name it follows into the callee, a

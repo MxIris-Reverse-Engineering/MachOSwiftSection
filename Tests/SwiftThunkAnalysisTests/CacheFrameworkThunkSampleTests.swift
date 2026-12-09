@@ -60,4 +60,33 @@ struct CacheFrameworkThunkSampleTests {
             #expect(!arm.contains("accessor function at"), "\(arm)")
         }
     }
+
+    // MARK: - C2 / C3: constant metadata in another image
+
+    /// `_RealityKit_SwiftUI`'s gesture-responder modifier: the satisfied arm
+    /// asks `swift_getOpaqueTypeMetadata2` for SwiftUI's descriptor through
+    /// a GOT slot bound to SwiftUI's address of it; the other arm hands the
+    /// view it was given back — moved from `d0` to `x0` by `fmov`.
+    @Test func realityKitSwiftUIThunkReads() async throws {
+        let arms = try await bothArms(ofThunkAt: 3_720_132_280, inImageNamed: "_RealityKit_SwiftUI", checkingMacOS: (26, 0))
+        try #require(arms.count == 2, "\(arms)")
+        #expect(arms[0].contains("RootEntityGestureResponderModifier"), "\(arms[0])")
+        #expect(arms[0].contains("_RealityKit_SwiftUI.ViewAdaptor<RealityKit.ARView>"), "\(arms[0])")
+        #expect(arms[1] == "A", "\(arms[1])")
+    }
+
+    /// AppleMediaServicesUIKitInternal's toolbar: the satisfied arm loads
+    /// constant metadata SwiftUI holds — the address a GOT slot of the
+    /// cache holds, in another image — and the other arm instantiates its
+    /// type from a mangled name through a stripped copy of the runtime's
+    /// helper.
+    @Test func appleMediaServicesThunkReads() async throws {
+        let arms = try await bothArms(ofThunkAt: 3_788_272_724, inImageNamed: "AppleMediaServicesUIKitInternal", checkingMacOS: (26, 0))
+        try #require(arms.count == 2, "\(arms)")
+        #expect(arms[0].contains("SwiftUI._ConditionalContent<SwiftUI.LimitedAvailabilityToolbarContent"), "\(arms[0])")
+        #expect(arms[1].contains("SwiftUI.TupleToolbarContent<()>"), "\(arms[1])")
+        for arm in arms {
+            #expect(!arm.contains("accessor function at"), "\(arm)")
+        }
+    }
 }
