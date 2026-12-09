@@ -67,7 +67,10 @@ enum RuntimeBuiltProbe {
     /// An Objective-C class as a generic argument and nothing else the
     /// reader lacks: the thunk calls the image's `$sSo8NSObjectCMa`, which
     /// is `objc_opt_self` and `swift_getObjCClassMetadata`, then
-    /// `Dictionary`'s and `Mutex`'s metadata accessors.
+    /// `Dictionary`'s and `Mutex`'s metadata accessors. Beside it, a Swift
+    /// class the Objective-C runtime knows by another name
+    /// (`@objc(RenamedProbeClass)`), which the reader names by its runtime
+    /// name.
     static let objectSource = """
     import Synchronization
     import Foundation
@@ -76,6 +79,9 @@ enum RuntimeBuiltProbe {
         let objectsByElement = Mutex<[Element: NSObject]>([:])
         public init() {}
     }
+
+    @objc(RenamedProbeClass)
+    public final class RenamedProbeObject: NSObject {}
     """
 
     /// Associated types of the image's own protocols, which a thunk hands

@@ -444,7 +444,7 @@ bl   objc_opt_self                 ; 确保类已初始化，原样返回它
 bl   swift_getObjCClassMetadata    ; 包成 Swift 的 metadata
 ```
 
-CleanShot X 与 HapiGo（同一个开发者，都静态链接 Alamofire）的 thunk 都经这样一个剥了符号的 helper。`objc_opt_self` 与 `swift_getInitializedObjCClass` 读成 `.objCClassObject`（原样留下 `x0`），`swift_getObjCClassMetadata` 读成 `.objCClassMetadata`，`x0` 认得出运行时名时结果是 `objCClass(runtimeName:)`：类引用 bind 到 `_OBJC_CLASS_$_<名字>`（addend 必须是 0），或 rebase 到本镜像 `__objc_classlist` 里某个 class object 的地址（运行时名由 SwiftObjCInterop 的 `ObjCRuntimeNames.classRuntimeNamesByClassObjectOffset(in:)` 读，每镜像一张表）。节点先经 `NodeTypeNaming.swiftClassNode(fromRuntimeName:)` 认 Swift 类的 ObjC 名，否则是 `__C.<名字>`。实测读出 `let provider: @Swift.MainActor () async throws -> __C.NSXPCConnection`。语料里还没有 Swift 类经 ObjC 名读回的真实样本，那条路径只有单元测试。
+CleanShot X 与 HapiGo（同一个开发者，都静态链接 Alamofire）的 thunk 都经这样一个剥了符号的 helper。`objc_opt_self` 与 `swift_getInitializedObjCClass` 读成 `.objCClassObject`（原样留下 `x0`），`swift_getObjCClassMetadata` 读成 `.objCClassMetadata`，`x0` 认得出运行时名时结果是 `objCClass(runtimeName:)`：类引用 bind 到 `_OBJC_CLASS_$_<名字>`（addend 必须是 0），或 rebase 到本镜像 `__objc_classlist` 里某个 class object 的地址（运行时名由 SwiftObjCInterop 的 `ObjCRuntimeNames.classRuntimeNamesByClassObjectOffset(in:)` 读，每镜像一张表）。节点经 SwiftObjCInterop 的 `ObjCRuntimeNames.classNode(forRuntimeName:in:)` 起名：先经 `NodeTypeNaming.swiftClassNode(fromRuntimeName:)` 认 `_TtC…` 一类的 Swift 类 ObjC 名，查不到再经 `SwiftClassObjectIndex` 认本镜像里用 `@objc(Name)` 改过名的 Swift 类（探针的 `RenamedProbeObject`，运行时名 `RenamedProbeClass`），都不是才是 `__C.<名字>`。实测读出 `let provider: @Swift.MainActor () async throws -> __C.NSXPCConnection`。语料里还没有 Swift 类经 ObjC 名读回的真实样本，那条路径只有单元测试。
 
 ### 重入
 

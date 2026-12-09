@@ -472,24 +472,34 @@ struct RuntimeBuiltTypeNodeTests {
     /// The class `swift_getObjCClassMetadata` wraps is named by its runtime
     /// name: a Swift class's `_TtC…` mangling through
     /// `NodeTypeNaming.swiftClassNode(fromRuntimeName:)` — the probe's own
-    /// `ClosureHolder`, and a class nested in another — never as a `__C`
-    /// class of that spelling; any other name is the `__C` class the
-    /// compiler mangles an imported class as. Each node is the tree the
-    /// class's metadata symbol demangles to.
+    /// `ClosureHolder`, and a class nested in another — and a Swift class
+    /// renamed with `@objc(Name)` through the descriptor the image pairs
+    /// with that name — the probe's `RenamedProbeObject`, known to the
+    /// Objective-C runtime as `RenamedProbeClass` — never as a `__C` class
+    /// of that spelling; any other name is the `__C` class the compiler
+    /// mangles an imported class as. Each node is the tree the class's
+    /// metadata symbol demangles to.
     @Test func swiftClassRuntimeNameGoesThroughSwiftClassNode() async throws {
+        let machOFile = try RuntimeBuiltProbe.machOFile(.unstripped)
+        // The renamed class's metadata symbol, as the compiler spelled it.
+        let renamedMetadataSymbol = try #require(
+            machOFile.symbols.first { $0.name.hasPrefix("_$s17RuntimeBuiltProbe") && $0.name.contains("Renamed") && $0.name.hasSuffix("CN") },
+            "the probe has no metadata symbol for RenamedProbeObject"
+        ).name.dropFirst()
         let expectations: [(runtimeName: String, metadataSymbol: String, printed: String)] = [
             ("_TtC17RuntimeBuiltProbe13ClosureHolder", "$s17RuntimeBuiltProbe13ClosureHolderCN", "RuntimeBuiltProbe.ClosureHolder"),
             ("_TtCC4Main5Outer5Inner", "$s4Main5OuterC5InnerCN", "Main.Outer.Inner"),
+            ("RenamedProbeClass", String(renamedMetadataSymbol), "RuntimeBuiltProbe.RenamedProbeObject"),
             ("NSObject", "$sSo8NSObjectCN", "__C.NSObject"),
             ("OS_dispatch_queue", "$sSo17OS_dispatch_queueCN", "__C.OS_dispatch_queue"),
         ]
         for expectation in expectations {
-            let built = try #require(ThunkTypeNodeBuilder.objCClassTypeNode(forRuntimeName: expectation.runtimeName), "\(expectation.runtimeName)")
+            let built = try #require(ThunkTypeNodeBuilder.objCClassTypeNode(forRuntimeName: expectation.runtimeName, in: machOFile), "\(expectation.runtimeName)")
             let demangled = try #require(ThunkTypeNodeBuilder.typeNode(forMetadataSymbolNamed: expectation.metadataSymbol), "\(expectation.metadataSymbol)")
             #expect(await demangled.print(using: .default) == expectation.printed, "the mangling is the sample's type")
             #expect(await built.print(using: .default) == expectation.printed)
             #expect(built == demangled, "\(built)\nis not\n\(demangled)")
         }
-        #expect(ThunkTypeNodeBuilder.objCClassTypeNode(forRuntimeName: "") == nil)
+        #expect(ThunkTypeNodeBuilder.objCClassTypeNode(forRuntimeName: "", in: machOFile) == nil)
     }
 }

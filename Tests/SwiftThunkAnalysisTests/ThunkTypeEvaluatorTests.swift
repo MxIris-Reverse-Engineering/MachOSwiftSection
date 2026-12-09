@@ -2794,8 +2794,7 @@ struct ThunkTypeEvaluatorTests {
         ])
         #expect(evaluatedWithObjCClasses(mutexOfObject) == .bound(accessorAddress: Self.mutexAccessor, typeArguments: [.objCClass(runtimeName: "NSObject")]))
 
-        let node = try #require(ThunkTypeNodeBuilder.objCClassTypeNode(forRuntimeName: "NSObject"))
-        #expect(await node.print(using: .default) == "__C.NSObject")
+        // How the class is named: `RuntimeBuiltTypeNodeTests`.
 
         // Anything but the class symbol itself is no class: the symbol with
         // an offset, a metadata symbol, a value nobody knows.

@@ -7,6 +7,7 @@ import SwiftSymbols
 import MachOSwiftSection
 @_spi(Internals) import Demangling
 @_spi(Internals) import SwiftInspection
+import SwiftObjCInterop
 
 @Loggable(.fileprivate, subsystem: "com.machoswiftsection.swift-thunk-analysis", category: "ThunkTypeNodeBuilder")
 fileprivate protocol ThunkTypeNodeBuildingLogging {}
@@ -39,7 +40,8 @@ fileprivate protocol ThunkTypeNodeBuildingLogging {}
 /// type `swift_getAssociatedTypeWitness` yields becomes the
 /// `dependentMemberType` a mangled `A.Element` demangles to. An
 /// Objective-C class `swift_getObjCClassMetadata` yields is named by its
-/// runtime name: a Swift class by its mangling, any other under `__C`.
+/// runtime name: a Swift class by its mangling or its descriptor, any
+/// other under `__C`.
 package struct ThunkTypeNodeBuilder: ThunkTypeNodeBuildingLogging {
     package let machO: MachOFile
     package let environment: MachOThunkEnvironment
@@ -106,7 +108,7 @@ package struct ThunkTypeNodeBuilder: ThunkTypeNodeBuildingLogging {
         case .tuple(let elements):
             return Self.tupleTypeNode(for: elements, typeNode: typeNode(for:))
         case .objCClass(let runtimeName):
-            return Self.objCClassTypeNode(forRuntimeName: runtimeName)
+            return Self.objCClassTypeNode(forRuntimeName: runtimeName, in: machO)
         }
     }
 
@@ -115,17 +117,16 @@ package struct ThunkTypeNodeBuilder: ThunkTypeNodeBuildingLogging {
     /// The class `swift_getObjCClassMetadata` wraps, as the node a mangled
     /// reference to it demangles to, in a `.type` envelope: a Swift class
     /// by its runtime name — `_TtC…`, or the `$s…` spelling a nested or
-    /// generic context gets — through
-    /// `NodeTypeNaming.swiftClassNode(fromRuntimeName:)`, never as a `__C`
-    /// class of that spelling; any other in `__C` under the name the
-    /// Objective-C runtime knows it by, as the compiler mangles an imported
-    /// class (`So8NSObjectC`). `nil` for an empty name.
-    package static func objCClassTypeNode(forRuntimeName runtimeName: String) -> Node? {
+    /// generic context gets — or, renamed with `@objc(Name)`, through the
+    /// class descriptor `machO` pairs with that name
+    /// (`ObjCRuntimeNames.classNode(forRuntimeName:in:)`, which falls back
+    /// to `SwiftClassObjectIndex` on a miss), never as a `__C` class of
+    /// that spelling; any other in `__C` under the name the Objective-C
+    /// runtime knows it by, as the compiler mangles an imported class
+    /// (`So8NSObjectC`). `nil` for an empty name.
+    package static func objCClassTypeNode(forRuntimeName runtimeName: String, in machO: MachOFile) -> Node? {
         guard !runtimeName.isEmpty else { return nil }
-        let classNode = NodeTypeNaming.swiftClassNode(fromRuntimeName: runtimeName) ?? Node.createTransient(kind: .class, children: [
-            Node.createTransient(kind: .module, text: objcModule),
-            Node.createTransient(kind: .identifier, text: runtimeName),
-        ])
+        let classNode = ObjCRuntimeNames.classNode(forRuntimeName: runtimeName, in: machO)
         return Node.createTransient(kind: .type, children: [classNode])
     }
 
