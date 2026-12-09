@@ -709,6 +709,29 @@ struct ThunkTypeEvaluatorTests {
         #expect(movedByStoring == nil)
     }
 
+    /// A prologue's pre-index pair store onto the stack moves the stack
+    /// pointer by its displacement and keeps the stack: what was stored
+    /// before reads back through the moved pointer — the buffer a caller
+    /// built survives a callee's `stp x29, x30, [sp, #-16]!`. A post-index
+    /// store, whose amount the decoder does not keep, still forgets it.
+    @Test func aPreIndexPairStoreOntoTheStackKeepsTheStack() {
+        func thunk(secondSave: ThunkOperation) -> [ThunkInstruction] {
+            sequence([
+                .storePairToMemory(first: register(29), second: register(30), base: .stackPointer, displacement: -16, adjustsBase: true),
+                .loadFromMemory(destination: register(8), base: register(0), displacement: 0),
+                .storeToMemory(source: register(8), base: .stackPointer, displacement: 0),
+                secondSave,
+                .loadFromMemory(destination: register(1), base: .stackPointer, displacement: 16),
+                .moveImmediate(destination: register(0), value: 0),
+                .call(target: Self.mutexAccessor),
+                .returnFromFunction,
+            ])
+        }
+        #expect(evaluated(thunk(secondSave: .storePairToMemory(first: register(19), second: register(20), base: .stackPointer, displacement: -16, adjustsBase: true)))
+            == .bound(accessorAddress: Self.mutexAccessor, typeArguments: [.argument(index: 0)]))
+        #expect(evaluated(thunk(secondSave: .storePairToMemory(first: register(19), second: register(20), base: .stackPointer, displacement: 0, adjustsBase: true))) == nil, "a post-index store")
+    }
+
     /// A type argument that could not be named makes the bound type
     /// unnameable rather than partially named.
     @Test func anUnnameableTypeArgumentYieldsNoType() {

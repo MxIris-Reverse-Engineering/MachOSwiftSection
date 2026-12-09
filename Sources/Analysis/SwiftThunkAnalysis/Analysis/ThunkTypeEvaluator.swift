@@ -77,8 +77,11 @@ import Foundation
 /// pointer *at entry*: `sub sp, sp, #48` moves the pointer, and every later
 /// `[sp, #k]` is resolved through the moved value, so a buffer the thunk
 /// builds with `str` / `stp` and hands to an accessor via `add x1, sp, #k`
-/// reads back consistently. A write-back access (`[sp, #-32]!`) is only ever
-/// a prologue save and makes the pointer unknown rather than being modelled.
+/// reads back consistently. A prologue's pre-index pair store
+/// (`stp x29, x30, [sp, #-16]!`) moves the pointer by its displacement and
+/// keeps the stack, so a framed callee still reads the buffer its caller
+/// built; any other write-back access makes the pointer unknown and forgets
+/// the stack rather than being modelled.
 public struct ThunkTypeEvaluator {
     /// What a register or stack slot is known to hold.
     public enum Value: Sendable, Hashable {
@@ -395,8 +398,22 @@ public struct ThunkTypeEvaluator {
             store(valuesByRegister[source], to: base, displacement: displacement)
         case .storePairToMemory(let first, let second, let base, let displacement, let adjustsBase):
             if adjustsBase {
-                forgetStack()
-                forget(base)
+                // A pre-index store onto the stack — a prologue's
+                // `stp x29, x30, [sp, #-16]!` — stores the pair below the
+                // pointer and moves the pointer there; what the stack held
+                // stays, a buffer the caller built for an argument
+                // included. A post-index store (the decoder keeps no
+                // amount for it: its displacement is zero) or a base not
+                // on the stack moves the base by an amount nobody knows.
+                if displacement != 0, case .stackAddress(let baseOffset) = valuesByRegister[base] {
+                    let movedBaseOffset = baseOffset &+ displacement
+                    valuesByStackOffset[movedBaseOffset] = valuesByRegister[first]
+                    valuesByStackOffset[movedBaseOffset &+ 8] = valuesByRegister[second]
+                    assign(.stackAddress(movedBaseOffset), to: base)
+                } else {
+                    forgetStack()
+                    forget(base)
+                }
             } else {
                 store(valuesByRegister[first], to: base, displacement: displacement)
                 store(valuesByRegister[second], to: base, displacement: displacement + 8)
