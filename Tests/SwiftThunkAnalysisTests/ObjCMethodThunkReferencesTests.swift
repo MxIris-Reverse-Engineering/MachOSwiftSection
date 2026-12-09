@@ -29,6 +29,25 @@ struct ObjCMethodThunkReferencesTests {
         #expect(!addresses.contains(PaperSearchIndexerSharedMachineCode.followingFunctionPageBase))
         #expect(!addresses.contains(PaperSearchIndexerSharedMachineCode.followingFunctionContinuationAddress))
     }
+
+    /// An IMP that is nothing but `b X`, `X` a little ahead: the decoder
+    /// reads the `b` as a jump inside the function and decodes on through
+    /// the function in between, whose `bl` is no reference of the IMP's.
+    /// The IMP references `X` alone.
+    @Test func aLeadingBranchAheadReferencesItsTargetAlone() throws {
+        var machineCode = Data()
+        for word: UInt32 in [
+            0x1400_0003, // b #12
+            0x9400_0040, // bl #0x100 — the function in between
+            0xD503_201F, // nop
+            0xD65F_03C0, // ret — the target
+        ] {
+            withUnsafeBytes(of: word.littleEndian) { machineCode.append(contentsOf: $0) }
+        }
+        let startAddress: UInt64 = 0x4000
+        let addresses = ObjCMethodThunkReferences.referencedAddresses(machineCode: machineCode, startAddress: startAddress)
+        #expect(addresses == [startAddress + 12])
+    }
 }
 
 /// ObjC member ties of system frameworks in the dyld shared cache the

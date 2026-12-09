@@ -80,7 +80,9 @@ public enum ThunkAnalysisLimitation: Sendable, Hashable {
     /// No version check and no selection — the shape is not one of the
     /// recognized ones.
     case noRecognizedShape
-    /// The version check was found, but what it selects between was not.
+    /// The version check was found, but what it selects between was not;
+    /// or no version check was recognized, and a conditional the analysis
+    /// cannot read selects between two different types.
     case selectionNotRecognized
     /// A branch was located but neither reduces to a single lookup nor
     /// evaluates symbolically — a call it makes is one the environment does

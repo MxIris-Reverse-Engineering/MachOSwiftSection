@@ -38,10 +38,12 @@ import MachOKit
 /// is run symbolically twice, once assuming every conditional it cannot
 /// decide is false and once assuming it is true. With a version check the
 /// two runs are the two arms of `if #available`, and the instruction the
-/// policy decided says which run is which; without one, the first run that
-/// leaves with a type is the answer (a capability flag is decided by the
-/// evaluator itself — the runtime has the capability — and a cache probe's
-/// warm arm returns something unnameable, so the cold arm wins).
+/// policy decided says which run is which; without one, the type the runs
+/// leave with is the answer (a capability flag is decided by the evaluator
+/// itself — the runtime has the capability — and a cache probe's warm arm
+/// returns something unnameable, so the cold arm wins), and two runs
+/// leaving with different types answer nothing: the conditional between
+/// them is one the analysis did not recognize.
 ///
 /// What the evaluator cannot name it does not guess at. A branch of a
 /// version check that evaluates to nothing falls back to the *single-lookup*
@@ -90,7 +92,7 @@ public enum AccessorThunkAnalyzer {
         let conditionTrue = conditionTrueRun.run(policy: .assumeConditionTrue)
 
         guard let availabilityCallIndex else {
-            return unconditionalProgram(conditionFalse: conditionFalse, conditionTrue: conditionTrue)
+            return unconditionalProgram(conditionFalse: conditionFalse, conditionTrue: conditionTrue, in: instructions, environment: environment)
         }
         return availabilityProgram(
             availabilityCheck: availabilityCheck,
@@ -107,8 +109,8 @@ public enum AccessorThunkAnalyzer {
     /// How many lone `b`s in a row the analysis follows.
     private static let maximumLoneBranchHopCount = 2
 
-    /// The instructions to analyze: the thunk's own, or — when the thunk is
-    /// a single `b X` to a function the environment cannot name but can
+    /// The instructions to analyze: the thunk's own, or — when the thunk
+    /// begins with `b X` to a function the environment cannot name but can
     /// decode — that function's, up to ``maximumLoneBranchHopCount`` hops;
     /// `nil` when the chain is longer.
     ///
@@ -121,18 +123,26 @@ public enum AccessorThunkAnalyzer {
     /// the body as the thunk is exact: a lone `b` hands over every argument
     /// register unchanged. A longer chain is not followed, and answers
     /// nothing rather than that unconditional reading.
+    ///
+    /// The `b` need not be all the decoder returned. When `X` lies ahead
+    /// within the decoded window, the decoder reads the `b` as a jump inside
+    /// the function and decodes on, through whatever functions sit between
+    /// the thunk and `X`; their instructions are no part of the thunk, and
+    /// a version check among them would be reported as the thunk's. So a
+    /// leading `b` to an unnamed function is always read through, and when
+    /// the function cannot be decoded the `b` alone is what is analyzed.
     private static func functionReachedThroughLoneBranches(
         from thunkInstructions: [ThunkInstruction],
         environment: any ThunkEvaluationEnvironment
     ) -> [ThunkInstruction]? {
         var instructions = thunkInstructions
         var hopCount = 0
-        while instructions.count == 1,
-              case .branch(let target) = instructions[0].operation,
+        while let firstInstruction = instructions.first,
+              case .branch(let target) = firstInstruction.operation,
               case .unknown = environment.callee(at: target) {
             guard hopCount < maximumLoneBranchHopCount else { return nil }
             guard let targetInstructions = environment.instructions(ofFunctionAt: target), !targetInstructions.isEmpty else {
-                return instructions
+                return [firstInstruction]
             }
             instructions = targetInstructions
             hopCount += 1
@@ -142,10 +152,49 @@ public enum AccessorThunkAnalyzer {
 
     // MARK: - No version check
 
+    /// The answer of a thunk with no recognized version check: the type the
+    /// runs leave with, when they agree on one.
+    ///
+    /// Without a check, a conditional the policy decided tests something
+    /// the evaluator could not read. When one way answers nothing — a cache
+    /// probe's warm arm returns the cached word — the other way's type is
+    /// the answer. When both ways leave with a type and the types differ,
+    /// the conditional selects between them, and taking either as the one
+    /// answer prints a real type for a condition nobody named: a version
+    /// check the analysis did not recognize (a platform out of range, an
+    /// argument loaded out of order) reads this way, its unsatisfied arm
+    /// presented as the type on every OS. The thunk then answers nothing —
+    /// unless one arm is the empty-tuple stand-in a noncopyable field
+    /// reports to a runtime without noncopyable generics
+    /// (``isOldRuntimeStandIn(_:decidedBy:environment:)``), whose other
+    /// arm is the field's type.
     private static func unconditionalProgram(
         conditionFalse: ThunkTypeEvaluator.Outcome,
-        conditionTrue: ThunkTypeEvaluator.Outcome
+        conditionTrue: ThunkTypeEvaluator.Outcome,
+        in instructions: [ThunkInstruction],
+        environment: any ThunkEvaluationEnvironment
     ) -> AccessorThunkProgram {
+        if let conditionFalseExpression = conditionFalse.result,
+           let conditionTrueExpression = conditionTrue.result,
+           conditionFalseExpression != conditionTrueExpression {
+            let decidingInstruction = (conditionFalse.decidedInstructionIndex ?? conditionTrue.decidedInstructionIndex).map { instructions[$0] }
+            for (standIn, answer, answerExpression) in [
+                (conditionTrue, conditionFalse, conditionFalseExpression),
+                (conditionFalse, conditionTrue, conditionTrueExpression),
+            ] where isOldRuntimeStandIn(standIn, decidedBy: decidingInstruction, environment: environment)
+                && !isOldRuntimeStandIn(answer, decidedBy: decidingInstruction, environment: environment) {
+                return AccessorThunkProgram(
+                    availabilityCheck: nil,
+                    candidates: [ThunkCandidate(reference: reference(for: answerExpression), condition: .unconditional)],
+                    limitations: answer.limitations
+                )
+            }
+            var limitations: [ThunkAnalysisLimitation] = [.selectionNotRecognized]
+            for limitation in conditionFalse.limitations + conditionTrue.limitations where !limitations.contains(limitation) {
+                limitations.append(limitation)
+            }
+            return AccessorThunkProgram(availabilityCheck: nil, candidates: [], limitations: limitations)
+        }
         for outcome in [conditionFalse, conditionTrue] {
             guard let expression = outcome.result else { continue }
             return AccessorThunkProgram(
@@ -160,6 +209,47 @@ public enum AccessorThunkAnalyzer {
             limitations: [.noRecognizedShape] + conditionFalse.limitations
         )
     }
+
+    /// Whether `outcome` is the arm a noncopyable field's accessor takes on
+    /// a runtime without noncopyable generics: it answers the empty tuple's
+    /// metadata — `$sytN` plus 8, the runtime's full record at its address
+    /// point — having called nothing, after the run decided a `cbz` /
+    /// `cbnz`.
+    ///
+    /// The compiler emits it before the field's real metadata
+    /// (`GenReflection.cpp`): `if !&swift_runtimeSupportsNoncopyableTypes {
+    /// return &$sytN + 8 }`, the flag a weakly imported absolute symbol, so
+    /// that an old runtime reflecting the field sees nothing it would
+    /// mishandle. A standalone file's slot for the flag binds to its name,
+    /// which decides the branch; in a dyld cache the slot is a bare zero
+    /// with no name left, so the branch is the policy's, and the stand-in
+    /// arm is what tells it apart. The field's type is the other arm.
+    private static func isOldRuntimeStandIn(
+        _ outcome: ThunkTypeEvaluator.Outcome,
+        decidedBy decidingInstruction: ThunkInstruction?,
+        environment: any ThunkEvaluationEnvironment
+    ) -> Bool {
+        guard outcome.callSites.isEmpty, let decidingInstruction else { return false }
+        switch decidingInstruction.operation {
+        case .branchIfZero, .branchIfNotZero: break
+        default: return false
+        }
+        let symbol: ThunkBoundDataSymbol?
+        switch outcome.result {
+        case .namedByMetadataSymbol(let symbolName)?:
+            symbol = ThunkBoundDataSymbol(name: symbolName, kind: .fullTypeMetadata)
+        case .constantMetadata(let address)?:
+            // The full record starts one word before the address point.
+            symbol = address >= 8 ? environment.dataSymbol(at: address - 8) : nil
+        default:
+            symbol = nil
+        }
+        guard let symbol, symbol.kind == .fullTypeMetadata else { return false }
+        return emptyTupleMetadataSymbolNames.contains(symbol.name)
+    }
+
+    /// `$sytN`, with and without the underscore a bind or an export spells.
+    private static let emptyTupleMetadataSymbolNames: Set<String> = ["$sytN", "_$sytN"]
 
     // MARK: - A version check
 

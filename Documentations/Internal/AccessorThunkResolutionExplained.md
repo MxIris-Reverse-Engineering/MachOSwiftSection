@@ -466,7 +466,7 @@ b    __isPlatformVersionAtLeast
 
 三种形状都多了两条约束，因为光看四个小立即数不够特别：第一个参数必须是 Mach-O 认得的平台（MachOKit 的 `Platform`，`unknown` 与 `any` 不算），被调函数是环境认不出的或认作版本检查的。UTM 的 `592884` 在调 global actor 入口前写的 `mov w0, #0x74000000; mov x1, #0; mov x2, #0; mov x3, #0` 曾被认成版本检查，能印出 `platform 1946157056 0.0 or later` 这种假条件。
 
-**转跳 thunk**：整个 thunk 只是一条 `b` 到另一个函数（LinearMouse 的 `0x1001fa340` 是 `b 0x1001f9c9c`），版本检查在被跳到的那个函数里。`AccessorThunkAnalyzer.analyze` 在 thunk 只有一条 `b X`、`X` 环境认不出名字又解码得出时，改为分析 `X`，最多两跳；一条单独的 `b` 原样交出全部参数寄存器，所以这样读是精确的。超过两跳整个 thunk 答空、记 `noRecognizedShape`。以前它被当成尾调用跟进去、连检查函数体一起跑，读成某一支的类型而且不带条件。
+**转跳 thunk**：整个 thunk 只是一条 `b` 到另一个函数（LinearMouse 的 `0x1001fa340` 是 `b 0x1001f9c9c`），版本检查在被跳到的那个函数里。`AccessorThunkAnalyzer.analyze` 在 thunk 第一条指令是 `b X`、`X` 环境认不出名字又解码得出时，改为分析 `X`，最多两跳（`X` 在后面且落在解码窗口内时，解码器会把中间的相邻函数也读进来，所以看第一条，不看解码出几条）；一条单独的 `b` 原样交出全部参数寄存器，所以这样读是精确的。超过两跳整个 thunk 答空、记 `noRecognizedShape`。以前它被当成尾调用跟进去、连检查函数体一起跑，读成某一支的类型而且不带条件。
 
 ### 版本检查有一支读不出
 
@@ -567,7 +567,7 @@ Sources/Output/SwiftDeclarationRendering/
 | 写回式访存里，往栈上的前序写回（`stp x29, x30, [sp, #-16]!`）以外的形式：后序写回、基址不在栈上 | 栈指针变未知、整个栈模型作废，靠栈上值的那一支留占位符。前序写回按位移挪栈指针、保留栈内容（开了栈帧的回部署 helper 靠它读到调用方的参数数组）；普查里没有遇到别的形式 |
 | 遇到不认识的条件跳转（`b.cond` / `tbz` / `tbnz` / `ccmp` 之后的 `b.eq`），且直行落点不是 `brk` | 那一支放弃，限制列表记 `conditionalBranchNotModelled`。thunk 本身只有 arm64e 尾声那种，落点是 `brk`，按跳走处理；剥了符号的 mangled-name 副本里有 `ccmp; b.eq`、`tbnz #63`，靠按形状认出副本、不跟进去绕开 |
 | witness 按名字引用了别的镜像的 `some` 类型（独立文件对别的镜像的 bind），而搜索路径里找不到那个镜像 | 引用留着不展开，两条路都拼成 textual interface 的 `@_opaqueReturnTypeOf("$s…", n) __<实参>`（dump 再附 `/* owner declaration */`），2026-09-18 起；之前 dump 印 `<<opaque return type of …>>`、interface 一度把节点的实参表当类型印出来（`typealias B = 那个 conformer`） |
-| `_swift_runtimeSupportsNoncopyableTypes` 的 GOT 槽在 cache 文件里是 0（弱引用加载时才填） | 标志判定不了，靠两种策略：先跑的「条件为假」正好是支持那一支，所以答案对；第二次跑出来的 `() + 8` 命不了名，不会当答案 |
+| `_swift_runtimeSupportsNoncopyableTypes` 的 GOT 槽在 cache 文件里是 0（弱引用，cache 里没有名字留下） | 标志判定不了，两种策略各跑一遍：一支什么都不调、直接答空元组的 metadata（`$sytN + 8`），那是编译器给不支持 noncopyable 泛型的旧 runtime 的替身（`GenReflection.cpp`），取另一支作答。以前靠「条件为假」那遍先跑、碰巧是支持那一支；两支读出不同类型又认不出是这个替身时，整个 thunk 答空 |
 | 独立文件的依赖镜像找不到（bind 名没有镜像导出它） | 留占位符，限制列表里记 `calleeInUnlocatedImage`；给 `--dependency-search-path` 或宿主传路径 |
 | 依赖镜像里有两个导出同名符号的 | 按名字在直接依赖、再到 re-export 进来的库里依次找，取第一个；不按 bind 的 ordinal 精确解析 |
 | 开栈帧的 outlined helper（outliner 在 helper 里自己保存返回地址的那种） | 照旧按 AAPCS 处理，不采纳它设的寄存器与栈槽；靠这些值的那一支留占位符。2026-12 普查的 517 个二进制里没有 |
@@ -575,7 +575,6 @@ Sources/Output/SwiftDeclarationRendering/
 | opaque 类型分支的实参分不清层（`Outer<A>.Inner` 对 `Outer.Inner<A>`、局部声明、参数包、被 same-type 要求固定的参数），或描述符的层次读不出 | 那一支留占位符 |
 | SIMD 寄存器的 `s` / `h` / `b` 宽度、宽度不同的成对读写、literal load、带索引或写回式的读写；`fmov` 除 `x` 与 `d` 之间搬运以外的形式（`w` / `s` / `h`、`v0.d[1]`、`d` 到 `d`、立即数） | 不建模，写到的寄存器作废 |
 | app 内嵌的框架（`Contents/Frameworks` 经 `@rpath` 链接） | 默认搜索路径推不出，调用目标或描述符在那里的留占位符，限制列表记 `calleeInUnlocatedImage`；给 `--dependency-search-path` 指向那个目录能读出。普查剩下的唯一一处就是它（Telegram 的 `SharedCore.framework`） |
-| `dataSymbol(at:)` 遇到 cache 里别的镜像 `__DATA` 里的数据符号（ObjC 类、`…N` metadata） | 它经 `CacheImageLocator` 找镜像，后者只看 `__TEXT`，找不到就答 `nil`、留占位符；换成常量 metadata 用的 `foreignCacheImage(holding:)` 即可，语料里没有样本 |
 | 剥了符号的 mangled-name 副本与 global actor 垫片，形状与判据有任何一处不同（多于 6 条建栈帧指令、调用不止一次、generic environment 不是 0、垫片向 `dlsym` 要别的名字……） | 不认，当没名字的函数跟进，通常留占位符 |
 | thunk 自己直接调 `swift_getTypeByMangledNameInContext*`（带 generic environment、名字指针现算） | 不建模，留占位符；普查里没有遇到 |
 | 可微函数类型（`swift_getFunctionTypeMetadataDifferentiable`、differentiable 位、`@noDerivative`）、带参数包的函数类型、扩展 flags 里的 inverted protocols；任何 flag 字里未定义的位 | 答 `nil`，留占位符 |

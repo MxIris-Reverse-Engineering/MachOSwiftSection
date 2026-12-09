@@ -302,7 +302,10 @@ package final class MachOThunkEnvironment: ThunkEvaluationEnvironment, MachOThun
                     symbol = protocolRequirementDescriptorSymbol(atOffset: offset)
                 }
             }
-        } else if let foreignImage = foreignCacheImage(containing: address) {
+        } else if let foreignImage = foreignCacheImage(holding: address) {
+            // By the segments holding the address, data included: a data
+            // symbol — `$sytN`, an ObjC class — lies in another image's
+            // data, which `foreignCacheImage(containing:)` cannot place.
             symbol = Self.exportedSymbolNames(atAddress: address, in: foreignImage).lazy.compactMap(Self.dataSymbol(named:)).first
         }
         dataSymbolsByAddress[address] = symbol

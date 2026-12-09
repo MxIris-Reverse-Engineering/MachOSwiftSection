@@ -430,6 +430,25 @@ struct AccessorThunkAnalyzerTests {
         return environment
     }
 
+    /// The helper alone, the check it tail-calls undecodable — as the real
+    /// `__isPlatformVersionAtLeast` is to the evaluator, which stops at its
+    /// first `b.<cond>`: a call to it leaves `w0` unknown, so the `cbz`
+    /// after it is the policy's to decide.
+    private func undecodableCheckEnvironment(helper: [ThunkInstruction]) -> OutlinedHelperEnvironment {
+        var environment = OutlinedHelperEnvironment()
+        environment.functionsByAddress[Self.outlinedHelper] = helper
+        return environment
+    }
+
+    /// What a thunk whose version check went unrecognized must answer: no
+    /// check, and no candidate — not the arm the policy guessed, printed as
+    /// the type on every OS.
+    private func expectUnrecognizedCheckAnswersNothing(_ program: AccessorThunkProgram, _ name: String, sourceLocation: SourceLocation = #_sourceLocation) {
+        #expect(program.availabilityCheck == nil, "\(name)", sourceLocation: sourceLocation)
+        #expect(program.candidates.isEmpty, "\(name): \(program.candidates)", sourceLocation: sourceLocation)
+        #expect(program.limitations.contains(.selectionNotRecognized), "\(name): \(program.limitations)", sourceLocation: sourceLocation)
+    }
+
     /// ControlCenter's thunk 42264 in shape: `bl <helper>; cbz w0`, each arm
     /// handing one of the thunk's arguments to an accessor. The arguments
     /// are in `x19` / `x21`, loaded by the thunk itself or — when
@@ -518,7 +537,8 @@ struct AccessorThunkAnalyzerTests {
     /// A frameless helper that tail-calls something without the four
     /// immediates right before it — three of them, out of order, or
     /// separated from the `b` by more than the return-address check — is
-    /// not the version check.
+    /// not the version check. The check it tail-calls is undecodable, so
+    /// both arms run: the thunk answers nothing, not either arm.
     @Test func helperWithoutTheFourImmediatesIsNotAnAvailabilityCheck() throws {
         let checkLoads = checkArgumentLoads()
         let helpers: [String: [ThunkInstruction]] = [
@@ -536,10 +556,9 @@ struct AccessorThunkAnalyzerTests {
         for (name, helper) in helpers {
             let program = AccessorThunkAnalyzer.analyze(
                 instructions: outlinedCheckThunk(),
-                environment: outlinedHelperEnvironment(helper: helper)
+                environment: undecodableCheckEnvironment(helper: helper)
             )
-            #expect(program.availabilityCheck == nil, "\(name)")
-            #expect(program.candidates.allSatisfy { $0.condition == .unconditional }, "\(name): \(program.candidates)")
+            expectUnrecognizedCheckAnswersNothing(program, name)
         }
     }
 
@@ -716,10 +735,12 @@ struct AccessorThunkAnalyzerTests {
             "a helper loading no platform": outlinedCheckThunk(helperAddress: Self.outlinedHelper),
             "a helper tail-calling a recognized runtime entry": outlinedCheckThunk(helperAddress: Self.outlinedHelper + 0x100),
         ]
+        // None is a version check, and none answers either arm as the
+        // type: the call leaves `w0` unknown, the `cbz` is the policy's, and
+        // the two arms bind different arguments.
         for (name, thunk) in thunks {
             let program = AccessorThunkAnalyzer.analyze(instructions: thunk, environment: environment)
-            #expect(program.availabilityCheck == nil, "\(name)")
-            #expect(program.candidates.allSatisfy { $0.condition == .unconditional }, "\(name): \(program.candidates)")
+            expectUnrecognizedCheckAnswersNothing(program, name)
         }
 
         // The same thunk with a real platform and an unnamed callee is one.
@@ -817,11 +838,190 @@ struct AccessorThunkAnalyzerTests {
         for (name, split) in cases {
             let program = AccessorThunkAnalyzer.analyze(
                 instructions: splitCheckThunk(thunkArgumentLoads: split.thunk),
-                environment: outlinedHelperEnvironment(helper: splitCheckHelper(argumentLoads: split.helper))
+                environment: undecodableCheckEnvironment(helper: splitCheckHelper(argumentLoads: split.helper))
             )
-            #expect(program.availabilityCheck == nil, "\(name)")
-            #expect(program.candidates.allSatisfy { $0.condition == .unconditional }, "\(name): \(program.candidates)")
+            expectUnrecognizedCheckAnswersNothing(program, name)
         }
+    }
+
+    // MARK: - A conditional no recognized check decides
+
+    /// `cbz x0` on a value the evaluator cannot read, one accessor call per
+    /// arm: `x19` bound in the one that falls through, `otherArmArgumentRegister`
+    /// in the one the `cbz` jumps to.
+    private func unreadConditionThunk(otherArmArgumentRegister: Int) -> [ThunkInstruction] {
+        sequence([
+            .loadPairFromMemory(first: register(19), second: register(21), base: register(0), displacement: 0, adjustsBase: false),
+            .loadFromMemory(destination: register(0), base: register(19), displacement: 0),
+            .branchIfZero(register: register(0), target: 0x6000 + 7 * 4),
+            .moveRegister(destination: register(1), source: register(19)),
+            .moveImmediate(destination: register(0), value: 0),
+            .branch(target: Self.stateAccessor),
+            .unmodelled(writtenRegisters: []),
+            .moveRegister(destination: register(1), source: register(otherArmArgumentRegister)),
+            .moveImmediate(destination: register(0), value: 0),
+            .branch(target: Self.stateAccessor),
+        ], startingAt: 0x6000)
+    }
+
+    /// A conditional that is no recognized check and selects between two
+    /// different types — both arms read — is a selection nobody can name:
+    /// the thunk answers nothing. The first landing took the run that
+    /// assumed the condition false and printed its type as the answer.
+    @Test func unreadConditionBetweenTwoTypesAnswersNothing() throws {
+        let program = AccessorThunkAnalyzer.analyze(instructions: unreadConditionThunk(otherArmArgumentRegister: 21), environment: OutlinedHelperEnvironment())
+        expectUnrecognizedCheckAnswersNothing(program, "two types")
+    }
+
+    /// Both arms reading the same type is one answer, whatever the
+    /// condition.
+    @Test func unreadConditionBetweenOneTypeIsThatType() throws {
+        let program = AccessorThunkAnalyzer.analyze(instructions: unreadConditionThunk(otherArmArgumentRegister: 19), environment: OutlinedHelperEnvironment())
+        #expect(program.availabilityCheck == nil)
+        #expect(program.limitations.isEmpty, "\(program.limitations)")
+        #expect(program.candidates == [ThunkCandidate(reference: stateBound(toArgument: 0), condition: .unconditional)])
+    }
+
+    /// The noncopyable field gate as a dyld cache holds it: the flag's slot
+    /// a bare zero nothing names, so the `cbz` is the policy's; the old
+    /// runtime's arm loads `$sytN`'s address from a slot and returns it
+    /// plus 8. Holds the two slots and the empty tuple's full record.
+    private struct NoncopyableGateEnvironment: ThunkEvaluationEnvironment {
+        static let page: UInt64 = 0x9000_0000
+        static let flagSlot: UInt64 = page + 0x9A8
+        static let emptyTupleSlot: UInt64 = page + 0x8E8
+        static let emptyTupleFullMetadata: UInt64 = 0x7_0000_1000
+
+        func callee(at address: UInt64) -> ThunkCallee {
+            address == stateAccessor ? .metadataAccessor(address: address, argumentSlots: [.type]) : .unknown
+        }
+
+        func pointer(at address: UInt64) -> UInt64? {
+            address == Self.emptyTupleSlot ? Self.emptyTupleFullMetadata : nil
+        }
+
+        func slotSymbolName(at address: UInt64) -> String? { nil }
+
+        func dataSymbol(at address: UInt64) -> ThunkBoundDataSymbol? {
+            address == Self.emptyTupleFullMetadata ? ThunkBoundDataSymbol(name: "_$sytN", kind: .fullTypeMetadata) : nil
+        }
+    }
+
+    /// SwiftUICore's `PlatformAccessibilitySettingsDefinition.cache` thunk
+    /// in the macOS 26.6 cache, in shape. `standInCalls` makes the old
+    /// runtime's arm call something first, which the compiler never emits.
+    private func noncopyableGateThunk(standInCalls: Bool = false) -> [ThunkInstruction] {
+        let supported: [ThunkOperation] = [
+            .loadFromMemory(destination: register(1), base: register(0), displacement: 0),
+            .moveImmediate(destination: register(0), value: 0),
+            .branch(target: Self.stateAccessor),
+        ]
+        let standInStart = 0x6000 + UInt64((3 + supported.count) * 4)
+        let standIn: [ThunkOperation] = (standInCalls ? [.call(target: Self.stateAccessor)] : []) + [
+            .materializePageAddress(destination: register(8), pageBaseAddress: NoncopyableGateEnvironment.page),
+            .loadFromMemory(destination: register(8), base: register(8), displacement: Int64(NoncopyableGateEnvironment.emptyTupleSlot - NoncopyableGateEnvironment.page)),
+            .addImmediate(destination: register(0), source: register(8), addend: 8),
+            .returnFromFunction,
+        ]
+        return sequence([
+            .materializePageAddress(destination: register(8), pageBaseAddress: NoncopyableGateEnvironment.page),
+            .loadFromMemory(destination: register(8), base: register(8), displacement: Int64(NoncopyableGateEnvironment.flagSlot - NoncopyableGateEnvironment.page)),
+            .branchIfZero(register: register(8), target: standInStart),
+        ] + supported + standIn, startingAt: 0x6000)
+    }
+
+    /// The arm answering the empty tuple without calling anything is the
+    /// lie an old runtime is told; the other arm is the field's type.
+    @Test func noncopyableFieldGateAnswersTheSupportedArm() throws {
+        let program = AccessorThunkAnalyzer.analyze(instructions: noncopyableGateThunk(), environment: NoncopyableGateEnvironment())
+        #expect(program.limitations.isEmpty, "\(program.limitations)")
+        #expect(program.candidates == [ThunkCandidate(reference: stateBound(toArgument: 0), condition: .unconditional)])
+    }
+
+    /// An arm that calls something before answering the empty tuple is no
+    /// stand-in the compiler writes: the selection stays unrecognized.
+    @Test func emptyTupleArmThatCallsSomethingIsNoStandIn() throws {
+        let program = AccessorThunkAnalyzer.analyze(instructions: noncopyableGateThunk(standInCalls: true), environment: NoncopyableGateEnvironment())
+        expectUnrecognizedCheckAnswersNothing(program, "a calling arm")
+    }
+
+    /// A function an arm of a version check calls, followed by the
+    /// evaluator, that selects between two types on a value it cannot read
+    /// returns neither: the arm then reads as nothing. Before, the callee
+    /// ran with the policy the run chose for the version check, and the
+    /// type that guess led to was the arm's — reported under a version
+    /// condition that never decided it.
+    @Test func followedCalleeSelectingBetweenTwoTypesReturnsNothingKnown() throws {
+        let selectingCallee: UInt64 = 0xD000
+        var environment = OutlinedHelperEnvironment()
+        environment.functionsByAddress[selectingCallee] = sequence([
+            .loadFromMemory(destination: register(8), base: register(19), displacement: 0),
+            .branchIfZero(register: register(8), target: selectingCallee + 5 * 4),
+            .moveRegister(destination: register(1), source: register(19)),
+            .moveImmediate(destination: register(0), value: 0),
+            .branch(target: Self.stateAccessor),
+            .moveRegister(destination: register(1), source: register(21)),
+            .moveImmediate(destination: register(0), value: 0),
+            .branch(target: Self.stateAccessor),
+        ], startingAt: selectingCallee)
+        let notSatisfiedIndex = 1 + 4 + 2 + 4
+        let thunk = sequence([
+            .loadPairFromMemory(first: register(19), second: register(21), base: register(0), displacement: 0, adjustsBase: false),
+        ] + checkArgumentLoads() + [
+            .call(target: Self.platformVersionCheck),
+            .branchIfZero(register: register(0), target: 0x6000 + UInt64(notSatisfiedIndex * 4)),
+            // Satisfied: the callee's type, bound into the state accessor.
+            .call(target: selectingCallee),
+            .moveRegister(destination: register(1), source: register(0)),
+            .moveImmediate(destination: register(0), value: 0),
+            .branch(target: Self.stateAccessor),
+            // Not satisfied.
+            .moveRegister(destination: register(1), source: register(21)),
+            .moveImmediate(destination: register(0), value: 0),
+            .branch(target: Self.stateAccessor),
+        ], startingAt: 0x6000)
+        let program = AccessorThunkAnalyzer.analyze(instructions: thunk, environment: environment)
+        #expect(program.availabilityCheck != nil)
+        #expect(!program.candidates.contains { $0.condition == .availabilitySatisfied }, "\(program.candidates)")
+
+        // A callee selecting one type either way returns it.
+        environment.functionsByAddress[selectingCallee]?[5] = ThunkInstruction(
+            address: selectingCallee + 5 * 4,
+            operation: .moveRegister(destination: register(1), source: register(19)),
+            mnemonic: "test"
+        )
+        let agreeing = AccessorThunkAnalyzer.analyze(instructions: thunk, environment: environment)
+        #expect(agreeing.candidates.first == ThunkCandidate(
+            reference: .constructed(.bound(accessorAddress: Self.stateAccessor, typeArguments: [.bound(accessorAddress: Self.stateAccessor, typeArguments: [.argument(index: 0)])])),
+            condition: .availabilitySatisfied
+        ))
+    }
+
+    // MARK: - A thunk whose first instruction jumps ahead
+
+    /// LinearMouse's shape, decoded the way the decoder decodes a `b` to an
+    /// address ahead within its window: the `b`, then the function lying
+    /// between the thunk and the target — here one with a version check of
+    /// its own, for macOS 99 — then the target, which checks 26.4 through
+    /// an outlined helper. The thunk is the target; the function in
+    /// between is not part of it.
+    @Test func leadingBranchAheadReadsItsTargetNotTheFunctionInBetween() throws {
+        let thunkAddress: UInt64 = 0x7000
+        let neighbor: [ThunkOperation] = checkArgumentLoads(platform: 1, major: 99, minor: 0, patch: 0) + [
+            .call(target: Self.platformVersionCheck),
+            .branchIfZero(register: register(0), target: thunkAddress + 4 + 8 * 4),
+            .moveImmediate(destination: register(0), value: 0),
+            .returnFromFunction,
+        ]
+        let targetAddress = thunkAddress + UInt64((1 + neighbor.count) * 4)
+        let target = outlinedCheckThunk(startingAt: targetAddress)
+        var environment = outlinedHelperEnvironment(helper: authenticatedCheckHelper())
+        environment.functionsByAddress[targetAddress] = target
+        let decodedThunk = sequence([.branch(target: targetAddress)] + neighbor, startingAt: thunkAddress) + target
+
+        let program = AccessorThunkAnalyzer.analyze(instructions: decodedThunk, environment: environment)
+        #expect(program.availabilityCheck == PlatformAvailabilityCheck(platform: 1, major: 26, minor: 4, patch: 0, checkFunctionAddress: Self.platformVersionCheck))
+        #expect(program.candidates.map(\.reference) == [stateBound(toArgument: 0), stateBound(toArgument: 1)])
     }
 
     // MARK: - A thunk that only branches to another

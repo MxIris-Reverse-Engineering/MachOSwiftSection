@@ -53,7 +53,9 @@ import Foundation
 /// run decides a conditional and answers nothing, once more the other way
 /// (the cache probe's warm path returns the unreadable cached word, its
 /// cold path builds the type — the same rule the shape analyzer applies to
-/// an unconditional thunk); the availability check is never followed, so
+/// an unconditional thunk), and when both ways name types and the types
+/// differ, the call's result is unknown rather than the policy's pick;
+/// the availability check is never followed, so
 /// its result stays unknown and the arms stay the analyzer's to explore; a
 /// function already being followed is entered again only with other
 /// arguments — the same `x0`–`x7` as the level already running it is a
@@ -761,17 +763,42 @@ public struct ThunkTypeEvaluator {
         // other arm builds the type). The other way is taken when it names a
         // type, which only a run that left does, or when it left and the
         // first did not.
-        if outcome.result == nil, outcome.decidedInstructionIndex != nil {
+        //
+        // A callee that decided a conditional and named a type is run the
+        // other way too: when that way names a different type, the
+        // conditional selects between the two, and which one the call
+        // returns is not known — taking the policy's guess would hand the
+        // caller a real type for a condition nobody read. The call then
+        // returns nothing known.
+        var selectsBetweenTypes = false
+        if outcome.decidedInstructionIndex != nil {
             var otherWay = followedEvaluator(instructions: calleeInstructions, followedFunction: followedFunction)
             let otherOutcome = otherWay.run(policy: policy.opposite)
             remainingStepCount = otherWay.remainingStepCount
-            if otherOutcome.result != nil || (otherWay.leftFunction && !callee.leftFunction) {
+            if let result = outcome.result {
+                if let otherResult = otherOutcome.result, otherResult != result {
+                    selectsBetweenTypes = true
+                }
+            } else if otherOutcome.result != nil || (otherWay.leftFunction && !callee.leftFunction) {
                 callee = otherWay
                 outcome = otherOutcome
             }
         }
         callSites += outcome.callSites.map { CallSite(instructionIndex: instructionIndex, target: $0.target) }
         limitations += outcome.limitations
+        if selectsBetweenTypes {
+            // Taken as AAPCS64 describes a callee whatever its frame: no
+            // state of either way becomes the caller's.
+            return FollowedCall(
+                valueOnLeaving: nil,
+                leftThroughReturn: outcome.leftThroughReturn,
+                leftFunction: callee.leftFunction,
+                ranInCallersFrame: false,
+                valuesByRegister: [:],
+                valuesBySIMDWord: [:],
+                valuesByStackOffset: [:]
+            )
+        }
         return FollowedCall(
             valueOnLeaving: callee.valueOnLeaving,
             leftThroughReturn: outcome.leftThroughReturn,
