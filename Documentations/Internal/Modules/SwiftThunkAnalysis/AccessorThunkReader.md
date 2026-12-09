@@ -61,7 +61,7 @@ AccessorThunkReader.read(thunkAtOffset:in:ownerLayout:searchPaths:)
 
 槽里也可能是数据而不是函数。`dataSymbol(boundInSlotAt:)` 与 `dataSymbol(at:)` 按 demangle 结构把一个数据符号分成五种（`MachOThunkEnvironment.dataSymbol(named:)`：type metadata、runtime 自己的 full metadata、关联类型描述符、协议要求基址描述符、ObjC 类）；`dataSymbol(at:)` 在本镜像查符号，查不到时问 `ProtocolRequirementDescriptorIndex`（扫一遍 `__swift5_protos`：这个偏移是不是某个协议的要求基址、或某个关联类型要求），认出就拼成编译器本来会给的 `…TL` / `…Tl` 符号名、remangle 读回核对后再交出；在 cache 里别的镜像，查那个镜像在该地址导出的名字。`uint32Values(at:count:)`、`cString(at:)` 读本镜像内的常量字与 C 串（参数 flags 数组、元组标签串、垫片向 `dlsym` 要的名字），`objCClassRuntimeName(at:)` 读本镜像 `__objc_classlist` 里某个 class object 的运行时名，`importedFunctionName(calledAt:)` 读一个 stub 的槽 bind 到的名字。
 
-**cache 里别的镜像的地址归谁。** opaque 描述符在 `__TEXT` 里，`CacheImageLocator` 找得到所在镜像（`foreignCacheImage(containing:)`）；常量 metadata 在数据段，locator 只看 `__TEXT`，会把它算到 `__TEXT` 那段最后一个镜像上，所以 `foreignCacheImage(holding:)` 先问 locator 并核对 segment，不中再到本镜像的直接依赖及其 re-export 里按 segment 找（`DependencyImageResolver.image(holding:searchPaths:)`）。别的镜像里的东西按它导出的名字命名，不建那个镜像的 Swift 符号索引（SwiftUI 的要好几秒）。
+**cache 里别的镜像的地址归谁。** opaque 描述符在 `__TEXT` 里，`CacheImageLocator` 找得到所在镜像（`foreignCacheImage(containing:)`）；常量 metadata 在数据段，locator 只看 `__TEXT`，会把它算到 `__TEXT` 那段最后一个镜像上，所以 `foreignCacheImage(holding:)` 先问 locator 并核对 segment，不中再到本镜像的直接依赖及其 re-export 里按 segment 找（`DependencyImageResolver.image(holding:searchPaths:)`，只认与根出自同一份 cache 的镜像：别的 cache 把镜像排在同样的地址上）。`dataSymbol(at:)` 对别的镜像的地址也经它找，所以别的镜像数据段里的 `$sytN`、ObjC 类认得出。别的镜像里的东西按它导出的名字命名，不建那个镜像的 Swift 符号索引（SwiftUI 的要好几秒）。
 
 经寄存器的调用在寄存器值已知后走同样的路：bind 到名字的槽经 `callee(boundInSlotAt:)` 回答，rebase 到别的 cache 镜像的槽经 `callee(at:)` 回答。accessor 的实参槽位来自它的描述符的泛型上下文，顺序同上面的 buffer 布局。
 

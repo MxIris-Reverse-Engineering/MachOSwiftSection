@@ -680,7 +680,9 @@ package final class MachOThunkEnvironment: ThunkEvaluationEnvironment, MachOThun
     /// it is merely the last one of the run, and its segments say so. The
     /// address came out of one of this image's GOT slots, which dyld binds
     /// to what a library it links exports, directly or re-exported: those
-    /// are searched next, by their segments.
+    /// are searched next, by their segments — the ones read from this
+    /// image's cache alone, since another cache the search paths reach lays
+    /// its images over the same addresses.
     package func foreignCacheImage(holding address: UInt64) -> MachOFile? {
         guard cacheImages != nil, !addressSpace.containsAddress(address) else { return nil }
         if let image = foreignCacheImage(containing: address) { return image }

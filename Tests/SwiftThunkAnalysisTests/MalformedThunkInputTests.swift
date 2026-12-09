@@ -93,6 +93,41 @@ struct MalformedThunkInputTests {
         }
     }
 
+    // MARK: - An address carrying the top bit, in a cache image
+
+    /// A cache image's address space turns an address into an offset from
+    /// the shared region's start, and an address carrying the top bits — a
+    /// word the evaluator loaded out of the image's data — into one of 2^63
+    /// or more, which no `Int` holds. MachOKitExtensions answers it `nil`
+    /// (`Int(exactly:)`, since before 3.5.0; this package needs 3.7.2), so
+    /// naming metadata at such an address, and demangling a mangled-name
+    /// reference there, answer nothing rather than stop the process
+    /// (ReviewAdjudications A113).
+    @Test(.enabled(if: FullDyldCache.cachedHost != nil, "needs the host's dyld shared cache"))
+    func metadataAtAnAddressCarryingTheTopBitNamesNoType() async {
+        await #expect(processExitsWith: .success) {
+            exit(Self.nameTopBitAddressInACacheImage(asMangledNameReference: false))
+        }
+    }
+
+    @Test(.enabled(if: FullDyldCache.cachedHost != nil, "needs the host's dyld shared cache"))
+    func mangledNameReferenceAtAnAddressCarryingTheTopBitNamesNoType() async {
+        await #expect(processExitsWith: .success) {
+            exit(Self.nameTopBitAddressInACacheImage(asMangledNameReference: true))
+        }
+    }
+
+    private static let topBitAddress: UInt64 = 0xFFFF_FFF0_0000_1000
+
+    private static func nameTopBitAddressInACacheImage(asMangledNameReference: Bool) -> Int32 {
+        guard let cache = FullDyldCache.cachedHost?.mainCache, let swiftUI = cache.machOFile(named: .SwiftUI) else { return 3 }
+        if asMangledNameReference {
+            let builder = ThunkTypeNodeBuilder(machO: swiftUI, environment: MachOThunkEnvironment(machO: swiftUI), ownerLayout: .unknown)
+            return builder.typeNode(for: .instantiatedFromMangledName(argumentAddresses: [topBitAddress])) == nil ? EXIT_SUCCESS : 2
+        }
+        return MetadataNaming.typeNode(forMetadataAt: topBitAddress, addressSpace: ImageAddressSpace(of: swiftUI), in: swiftUI) == nil ? EXIT_SUCCESS : 2
+    }
+
     // MARK: - Loops in every followed function (finding 12)
 
     /// Every call the evaluator cannot name it follows into the callee, a

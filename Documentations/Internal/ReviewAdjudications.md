@@ -1381,3 +1381,16 @@
 - **既往修复**：无。`ObjCMethodThunkReferences` 把 `adrp` 的页基址也记作引用，是这次巧合的另一半；在 IMP 自己的代码里有两道守卫兜着，没有改。
 - **代码锚点**：`Sources/Analysis/SwiftThunkAnalysis/Instructions/CapstoneThunkDecoder.swift` 的 `decodeFunction`；`Sources/Analysis/SwiftThunkAnalysis/ObjCMembers/ObjCMethodThunkReferences.swift` 的 `referencedAddresses`。守护测试 `ObjCMethodThunkReferencesTests.referencesEndAtTheBranchBackIntoTheThunk`（真实机器码，断言引用含 `0x1cd8feed8`、不含 `0x1cd8ff000` 与 `0x1cd8ff160`）；门控样本 `CacheFrameworkObjCMemberSampleTests.notesUIPaperSearchIndexerSharedIsObjC` 用 `withKnownIssue` 记着这个缺口。
 - **复审条件**：新增「两边引用同一个无名地址」这类联结证据的提案落地时，门控样本应转绿，去掉 `withKnownIssue`。
+
+---
+
+## A113 — 求值器给出的带最高位地址经 `offset(forAddress:)` 在 cache 分支 trap（2026-12-09 runtime-built-thunk-types 自审第 1 轮 R1-B6，**误报**）
+
+- **裁决**：误报（2026-12-09）。
+- **发现**：`MetadataNaming.typeNode(forMetadataAt:addressSpace:in:owningImage:)` 对本镜像以外、又找不到持有镜像的地址直接调 `addressSpace.offset(forAddress:)`；审查者据 MachOKitExtensions 的旧写法 `Int(address - sharedRegionStart)` 判断，cache 镜像上一个带最高位的地址（求值器从镜像数据里读出的字）会让它 trap。同类调用还有 `ThunkTypeNodeBuilder.typeNode(forMangledNamePointerAt:)`。
+- **复现 / 是否误报**：误报。本包要求 MachOKitExtensions 3.7.2 起（`Package.swift`），3.7.1、3.7.2 的 `ImageAddressSpace.offset(forAddress:)` 在 cache 分支都是 `Int(exactly: address - sharedRegionStart)`，2026-12-04 的上游提交 `3f6b66e` 改的（3.5.0 之前）。实测：把本轮加的守卫去掉，对宿主 cache 的 SwiftUI 以 `0xFFFF_FFF0_0000_1000`（减去 shared region 起点后仍超过 `Int.max`）命名 metadata、按 mangled name 指针读，两条 exit test 都正常退出、答 `nil`。审查依据的是本机兄弟检出 `../MachOKitExtensions` 的旧代码（停在 3.4.0 附近）与提案「后续项」里那条已过时的记录。
+- **与基线对比**：不适用；当前依赖下不存在这个 trap。
+- **处理**：不加守卫（加过一个 `offset(forUntrustedAddress:)`，确认多余后删掉）；两条 exit test 留作回归守护：`MalformedThunkInputTests.metadataAtAnAddressCarryingTheTopBitNamesNoType`、`mangledNameReferenceAtAnAddressCarryingTheTopBitNamesNoType`。横向核对过本库其余 `offset(forAddress:)` 调用：要么先过 `containsAddress` / `isInTextSegment`，要么地址出自导出表或指令的静态目标。
+- **既往修复**：上游 `3f6b66e`。
+- **代码锚点**：`Sources/Analysis/SwiftThunkAnalysis/Resolution/ThunkTypeNodeBuilder.swift` 的 `MetadataNaming.typeNode(forMetadataAt:addressSpace:in:owningImage:)` 与 `typeNode(forMangledNamePointerAt:)`。
+- **复审条件**：MachOKitExtensions 的 `offset(forAddress:)` 改回会 trap 的换算（两条 exit test 会先红）。

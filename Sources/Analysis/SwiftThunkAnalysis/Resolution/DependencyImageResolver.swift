@@ -81,11 +81,40 @@ package final class DependencyImageResolver: @unchecked Sendable {
 
     /// The image among those ``location(ofExportedSymbol:searchPaths:)``
     /// searches whose segments hold `address` — what a GOT slot of the root
-    /// that dyld bound holds the address of. `nil` when none does.
+    /// that dyld bound holds the address of. Only an image of the dyld
+    /// cache the root was read from qualifies
+    /// (``image(holding:among:sharingDyldCacheOf:)``). `nil` when none
+    /// does.
     package func image(holding address: UInt64, searchPaths: [DependencySearchPath]) -> MachOFile? {
         lock.lock()
         defer { lock.unlock() }
-        return images(for: searchPaths).first { ImageAddressSpace(of: $0).containsAddress(address) }
+        return Self.image(holding: address, among: images(for: searchPaths), sharingDyldCacheOf: root)
+    }
+
+    /// The first of `images` whose segments hold `address`, among those read
+    /// from the same dyld cache as `root`; `nil` for a root read from no
+    /// cache.
+    ///
+    /// The address is one of the root's cache, which dyld bound a slot to.
+    /// A dependency the root's cache lacks can be located in another cache
+    /// the search paths name — the host's, when the root comes from an
+    /// archived one — and that cache lays its images out over the same
+    /// range of addresses: its image whose segments hold the address holds
+    /// it by coincidence, and naming the address there names some other
+    /// type. Two images are of one cache when their identifiers carry the
+    /// same main cache UUID (`MachOTargetIdentifier.dyldCacheImage`).
+    package static func image(holding address: UInt64, among images: [MachOFile], sharingDyldCacheOf root: MachOFile) -> MachOFile? {
+        guard let rootCacheUUID = dyldCacheUUID(of: root) else { return nil }
+        return images.first { image in
+            dyldCacheUUID(of: image) == rootCacheUUID && ImageAddressSpace(of: image).containsAddress(address)
+        }
+    }
+
+    /// The UUID of the main cache `image` was read from; `nil` for an image
+    /// read from no cache.
+    private static func dyldCacheUUID(of image: MachOFile) -> UUID? {
+        guard case .dyldCacheImage(_, _, let cacheUUID) = image.identifier else { return nil }
+        return cacheUUID
     }
 
     /// The images a bind of the root can resolve to, as `searchPaths` locate

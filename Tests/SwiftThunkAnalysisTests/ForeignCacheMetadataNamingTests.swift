@@ -70,6 +70,30 @@ struct ForeignCacheMetadataNamingTests {
         #expect(await printed(builder.typeNode(for: .constantMetadata(address: emptyArrayStorageMetadata))) == "Swift.__EmptyArrayStorage")
     }
 
+    /// A root read from an archived cache, its dependency located in the
+    /// host's: the two caches lay their images over the same addresses, so
+    /// the host's libswiftCore holds an address of the archived cache by
+    /// coincidence. Only an image of the root's own cache holds it.
+    @Test(.enabled(if: FileManager.default.fileExists(atPath: "/Volumes/DyldSharedCaches/macOS/26.6/dyld_shared_cache_arm64e"), "needs the archived macOS 26.6 cache"))
+    func anImageOfAnotherCacheDoesNotHoldTheRootsAddress() throws {
+        let archivedCache = try DyldCache(url: URL(fileURLWithPath: Self.archivedCachePath))
+        let root = try #require(archivedCache.machOFile(named: .SwiftUI), "the archived cache has no SwiftUI")
+        let archivedLibswiftCore = try #require(archivedCache.machOFile(by: .name("libswiftCore")), "the archived cache has no libswiftCore")
+        let hostLibswiftCore = try images().owning
+        try #require(root.identifier != hostLibswiftCore.identifier && archivedLibswiftCore.imagePath == hostLibswiftCore.imagePath)
+
+        // An address the host's libswiftCore holds: its `Swift.Int` metadata.
+        let hostIntMetadata = try exportedAddress(of: "_$sSiN", in: hostLibswiftCore)
+        #expect(DependencyImageResolver.image(holding: hostIntMetadata, among: [hostLibswiftCore], sharingDyldCacheOf: root) == nil)
+
+        // The archived cache's own libswiftCore holds its own.
+        let archivedIntMetadata = try exportedAddress(of: "_$sSiN", in: archivedLibswiftCore)
+        let holding = DependencyImageResolver.image(holding: archivedIntMetadata, among: [hostLibswiftCore, archivedLibswiftCore], sharingDyldCacheOf: root)
+        #expect(holding?.identifier == archivedLibswiftCore.identifier)
+    }
+
+    private static let archivedCachePath = "/Volumes/DyldSharedCaches/macOS/26.6/dyld_shared_cache_arm64e"
+
     /// Without a way to find the image holding it — what the reader did
     /// before, and still does when none is found — the struct is named all
     /// the same, and only by a property of the reader: a cache image's

@@ -848,6 +848,17 @@ package enum MetadataNaming {
             // Annotated because `ContextDescriptorWrapper` vends both a
             // `Self`- and a `Self?`-returning `resolve(at:in:)`.
             let descriptor: ContextDescriptorWrapper = try ContextDescriptorWrapper.resolve(at: descriptorOffset, in: machO.context)
+            // The descriptor names the type without its arguments: the record
+            // of a generic type's specialization — `Box<Int>`'s, which the
+            // compiler prespecializes and emits under its full-metadata
+            // symbol (`…ySiGMf`) alone, with no `…N` at the address point —
+            // would read as `Box`, a real-looking, wrong type. The
+            // arguments follow the record in a layout this naming does not
+            // read, so a generic type is not named; the same rule the
+            // single-lookup reading applies to an accessor.
+            if let genericContext = try descriptor.genericContext(in: machO.context), !genericContext.parameters.isEmpty {
+                return nil
+            }
             return try SymbolicDemangler.demangleContext(for: descriptor, in: machO.context)
         } catch {
             return nil
