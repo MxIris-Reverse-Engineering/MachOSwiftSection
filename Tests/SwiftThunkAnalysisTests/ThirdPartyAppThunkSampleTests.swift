@@ -111,6 +111,12 @@ struct ThirdPartyAppSample: Sendable {
         sliceUUID: UUID(uuidString: "7FDDEC6C-E819-31AA-9B4D-A5F0D6ECB402")!
     )
 
+    /// Ghostty 1.3.1 (15212), the arm64 slice.
+    static let ghostty = ThirdPartyAppSample(
+        path: "/Applications/Ghostty.app/Contents/MacOS/ghostty",
+        sliceUUID: UUID(uuidString: "C87D5573-6AEB-3A18-A0C7-240645CD8B37")!
+    )
+
     /// Not a third-party app: the Tips widget extension of macOS 27.2.1
     /// (26B131), the arm64e slice — one of the fourteen system widget
     /// extensions that carry the same outlined version-checked thunk. Gated
@@ -565,6 +571,27 @@ struct ThirdPartyAppThunkSampleTests {
             "A",
         ])
         #expect(arms.satisfiedOpaqueTypeArguments == ["A"])
+    }
+
+    /// Ghostty's thunks `0x1001458c4` (`pointerStyle`, macOS 15.0) and
+    /// `0x1001460d8` (`onKeyPress`, macOS 14.0) of its `Backport` views:
+    /// each loads its opaque type descriptor into `x2` and the checked major
+    /// version into `w1`, then `b`s into one shared body, which loads `w0`,
+    /// `w2` and `w3`, calls `___isPlatformVersionAtLeast` and decides on its
+    /// answer — `swift_getOpaqueTypeMetadata` with the owner's argument
+    /// pair, or the owner's `A` itself (`ldr q0, [sp]; fmov x0, d0`). No
+    /// shape holds the four immediates; the check is read from the
+    /// registers at the call.
+    @Test(.enabled(if: ThirdPartyAppSample.ghostty.isAvailable, "needs Ghostty 1.3.1 (arm64 LC_UUID C87D5573-6AEB-3A18-A0C7-240645CD8B37)"))
+    func ghosttySplitCheckReads() async throws {
+        for (offset, major, functionName) in [(0x1458C4, UInt32(15), "pointerStyle("), (0x1460D8, UInt32(14), "onKeyPress(")] {
+            let arms = try await bothArms(ofThunkAt: offset, in: .ghostty, checkingMacOS: major)
+            #expect(arms.printed.count == 2, "\(arms.printed)")
+            #expect(arms.printed.first?.hasPrefix("<<opaque return type of (extension in SwiftUI):SwiftUI.View.\(functionName)") == true, "\(arms.printed)")
+            #expect(arms.printed.first?.hasSuffix(" -> some>>.0") == true, "\(arms.printed)")
+            #expect(arms.printed.last == "A", "\(arms.printed)")
+            #expect(arms.satisfiedOpaqueTypeArguments == ["A"])
+        }
     }
 
     /// UTM's thunk `592884` builds `@MainActor @Sendable () async -> ()`

@@ -1096,6 +1096,242 @@ struct AccessorThunkAnalyzerTests {
         #expect(!decodingLog.requestedAddresses.contains(Self.branchTargets[2]), "\(decodingLog.requestedAddresses)")
     }
 
+    // MARK: - A version check read at the call
+
+    /// `__isPlatformVersionAtLeast`, as the environment names it.
+    private static let namedPlatformVersionCheck: UInt64 = 0xC700
+    /// An outlined helper that loads `w0` and `w1` and returns.
+    private static let argumentReturningHelper: UInt64 = 0xC800
+    /// The body a thunk branches into after loading `w1`.
+    private static let sharedCheckBody: UInt64 = 0xC900
+
+    /// GameCenterUI's `_OUTLINED_FUNCTION_13` (macOS 27.2, arm64e) in
+    /// shape: `mov w0, #1; mov w1, #<major>; ret`.
+    private func argumentReturningHelper(platform: Int64) -> [ThunkInstruction] {
+        sequence([
+            .moveImmediate(destination: register(0), value: platform),
+            .moveImmediate(destination: register(1), value: 26),
+            .returnFromFunction,
+        ], startingAt: Self.argumentReturningHelper)
+    }
+
+    /// Ghostty's `0x1001460e8` (1.3.1, arm64) in shape: a frame, the
+    /// owner's arguments, `w0`, `w2` and `w3` — `w1` is the thunk's — the
+    /// call to the check, and `cbz w0` between two accessor calls; the arms
+    /// join and return.
+    private func sharedCheckBody() -> [ThunkInstruction] {
+        let start = Self.sharedCheckBody
+        return sequence([
+            .addImmediate(destination: .stackPointer, source: .stackPointer, addend: -16),
+            .loadPairFromMemory(first: register(19), second: register(21), base: register(0), displacement: 0, adjustsBase: false),
+            .moveImmediate(destination: register(0), value: 1),
+            .moveImmediate(destination: register(2), value: 0),
+            .moveImmediate(destination: register(3), value: 0),
+            .call(target: Self.namedPlatformVersionCheck),
+            .branchIfZero(register: register(0), target: start + 11 * 4),
+            // Satisfied.
+            .moveRegister(destination: register(1), source: register(19)),
+            .moveImmediate(destination: register(0), value: 0),
+            .call(target: Self.stateAccessor),
+            .branch(target: start + 14 * 4),
+            // Not satisfied.
+            .moveRegister(destination: register(1), source: register(21)),
+            .moveImmediate(destination: register(0), value: 0),
+            .call(target: Self.stateAccessor),
+            // Joined.
+            .addImmediate(destination: .stackPointer, source: .stackPointer, addend: 16),
+            .returnFromFunction,
+        ], startingAt: start)
+    }
+
+    /// The thunk's half of Ghostty's shape: `mov w1, #<major>; b <body>`.
+    private func sharedCheckBodyThunk() -> [ThunkInstruction] {
+        sequence([
+            .moveImmediate(destination: register(1), value: 15),
+            .branch(target: Self.sharedCheckBody),
+        ], startingAt: 0x6000)
+    }
+
+    /// The check named `.availabilityCheck` — or, with `namesTheCheck`
+    /// false, not named and not decodable, as a stripped one is to the
+    /// evaluator — beside the helper and the shared body.
+    private func namedCheckEnvironment(namesTheCheck: Bool = true, helperPlatform: Int64 = 1) -> NamedRuntimeEntryEnvironment {
+        var environment = NamedRuntimeEntryEnvironment()
+        if namesTheCheck {
+            environment.calleesByAddress[Self.namedPlatformVersionCheck] = .availabilityCheck
+        }
+        environment.functionsByAddress[Self.argumentReturningHelper] = argumentReturningHelper(platform: helperPlatform)
+        environment.functionsByAddress[Self.sharedCheckBody] = sharedCheckBody()
+        return environment
+    }
+
+    /// GameCenterUI's thunk `0x21d7a02cc` in shape: the helper loads `w0`
+    /// and `w1` and returns, the thunk loads the rest right before calling
+    /// the check, then `cbz w0` with one accessor call per arm.
+    private func helperReturnedArgumentsThunk(lateArgumentLoads: [ThunkOperation]) -> [ThunkInstruction] {
+        let notSatisfiedIndex = 7 + lateArgumentLoads.count
+        return sequence([
+            .loadPairFromMemory(first: register(19), second: register(21), base: register(0), displacement: 0, adjustsBase: false),
+            .call(target: Self.argumentReturningHelper),
+        ] + lateArgumentLoads + [
+            .call(target: Self.namedPlatformVersionCheck),
+            .branchIfZero(register: register(0), target: 0x6000 + UInt64(notSatisfiedIndex * 4)),
+            // Satisfied.
+            .moveRegister(destination: register(1), source: register(19)),
+            .moveImmediate(destination: register(0), value: 0),
+            .branch(target: Self.stateAccessor),
+            // Not satisfied.
+            .moveRegister(destination: register(1), source: register(21)),
+            .moveImmediate(destination: register(0), value: 0),
+            .branch(target: Self.stateAccessor),
+        ], startingAt: 0x6000)
+    }
+
+    /// The same, the answer selected with `cmp w0, #0; csel x1, x19, x21,
+    /// ne` and handed to one tail call.
+    private func helperReturnedArgumentsSelectThunk() -> [ThunkInstruction] {
+        sequence([
+            .loadPairFromMemory(first: register(19), second: register(21), base: register(0), displacement: 0, adjustsBase: false),
+            .call(target: Self.argumentReturningHelper),
+            .moveImmediate(destination: register(2), value: 4),
+            .moveImmediate(destination: register(3), value: 0),
+            .call(target: Self.namedPlatformVersionCheck),
+            .compareImmediate(register: register(0), value: 0),
+            .conditionalSelect(destination: register(1), whenConditionHolds: register(19), otherwise: register(21), condition: .notEqual),
+            .moveImmediate(destination: register(0), value: 0),
+            .branch(target: Self.stateAccessor),
+        ], startingAt: 0x6000)
+    }
+
+    private var lateArgumentLoads: [ThunkOperation] {
+        [
+            .moveImmediate(destination: register(2), value: 4),
+            .moveImmediate(destination: register(3), value: 0),
+        ]
+    }
+
+    private func expectBothArmsBound(_ program: AccessorThunkProgram, checking expectedCheck: PlatformAvailabilityCheck, _ name: String, sourceLocation: SourceLocation = #_sourceLocation) {
+        #expect(program.availabilityCheck == expectedCheck, "\(name)", sourceLocation: sourceLocation)
+        #expect(program.limitations.isEmpty, "\(name): \(program.limitations)", sourceLocation: sourceLocation)
+        #expect(program.candidates == [
+            ThunkCandidate(reference: stateBound(toArgument: 0), condition: .availabilitySatisfied),
+            ThunkCandidate(reference: stateBound(toArgument: 1), condition: .availabilityNotSatisfied),
+        ], "\(name)", sourceLocation: sourceLocation)
+    }
+
+    /// No shape holds all four immediates — two come back from a helper that
+    /// returns, two are loaded before the call — but at the call to the
+    /// function the environment names as the check, `w0`–`w3` are four
+    /// known immediates: that call is the version check, and its arms are
+    /// read. Before, the thunk had no recognized check, its two arms read
+    /// as different types, and it answered nothing (13 thunks of the macOS
+    /// 27.2 cache, GameCenterUI's among them).
+    @Test func checkWhoseImmediatesAnOutlinedHelperReturnsIsRecognizedAtTheCall() throws {
+        let expectedCheck = PlatformAvailabilityCheck(platform: 1, major: 26, minor: 4, patch: 0, checkFunctionAddress: Self.namedPlatformVersionCheck)
+        for (name, thunk) in [
+            ("cbz", helperReturnedArgumentsThunk(lateArgumentLoads: lateArgumentLoads)),
+            ("csel ne", helperReturnedArgumentsSelectThunk()),
+        ] {
+            let program = AccessorThunkAnalyzer.analyze(instructions: thunk, environment: namedCheckEnvironment())
+            expectBothArmsBound(program, checking: expectedCheck, name)
+        }
+    }
+
+    /// The thunk loads `w1` and branches into a body shared with other
+    /// thunks, which loads the other three, calls the check and decides on
+    /// its answer — inside the function the evaluator follows. That
+    /// decision is the version check's: the body's run is not retried the
+    /// other way (which would see two types and answer nothing), and the
+    /// thunk's two runs are the two arms.
+    @Test func checkWhoseImmediatesASharedBodyWritesIsRecognizedAtTheCall() throws {
+        let program = AccessorThunkAnalyzer.analyze(instructions: sharedCheckBodyThunk(), environment: namedCheckEnvironment())
+        expectBothArmsBound(
+            program,
+            checking: PlatformAvailabilityCheck(platform: 1, major: 15, minor: 0, patch: 0, checkFunctionAddress: Self.namedPlatformVersionCheck),
+            "shared body"
+        )
+    }
+
+    /// A function nothing names is not taken for the check by the values in
+    /// `w0`–`w3` when it is called: any call can be handed four small
+    /// constants. Photos' and AgenticFeedbackUI's stripped checks stay
+    /// placeholders.
+    @Test func checkFunctionWithoutANameIsNotRecognizedFromRegisters() throws {
+        let environment = namedCheckEnvironment(namesTheCheck: false)
+        for (name, thunk) in [
+            ("helper returning the immediates", helperReturnedArgumentsThunk(lateArgumentLoads: lateArgumentLoads)),
+            ("shared body", sharedCheckBodyThunk()),
+        ] {
+            let program = AccessorThunkAnalyzer.analyze(instructions: thunk, environment: environment)
+            #expect(program.availabilityCheck == nil, "\(name)")
+            #expect(program.candidates.isEmpty, "\(name): \(program.candidates)")
+        }
+    }
+
+    /// The named check is recognized from the registers only when all four
+    /// are immediates a version check can take: each a 32-bit value, the
+    /// first a Mach-O platform.
+    @Test func registersNotAllKnownAtTheCallAreNotRecognized() throws {
+        let cases: [String: (lateArgumentLoads: [ThunkOperation], helperPlatform: Int64)] = [
+            "w3 never loaded": ([.moveImmediate(destination: register(2), value: 4)], 1),
+            "w2 holding a type": ([.moveRegister(destination: register(2), source: register(19)), .moveImmediate(destination: register(3), value: 0)], 1),
+            "w3 negative": ([.moveImmediate(destination: register(2), value: 4), .moveImmediate(destination: register(3), value: -1)], 1),
+            "PLATFORM_UNKNOWN": (lateArgumentLoads, 0),
+            "function type flags for a platform": (lateArgumentLoads, 0x7400_0000),
+        ]
+        for (name, testCase) in cases {
+            let program = AccessorThunkAnalyzer.analyze(
+                instructions: helperReturnedArgumentsThunk(lateArgumentLoads: testCase.lateArgumentLoads),
+                environment: namedCheckEnvironment(helperPlatform: testCase.helperPlatform)
+            )
+            expectUnrecognizedCheckAnswersNothing(program, name)
+        }
+    }
+
+    /// Two version checks in one thunk select among three types, which no
+    /// pair of arms describes: `if #available(26) { A } else if
+    /// #available(15) { B } else { C }`. The first check alone read as
+    /// "26 or later: A, before: C", and B was never printed.
+    @Test func twoVersionCheckCallsAnswerNothing() throws {
+        let secondCheckIndex = 11
+        let lastArmIndex = 21
+        let thunk = sequence([
+            .loadPairFromMemory(first: register(19), second: register(21), base: register(0), displacement: 0, adjustsBase: false),
+            .loadFromMemory(destination: register(20), base: register(0), displacement: 16),
+        ] + checkArgumentLoads(platform: 1, major: 26, minor: 0, patch: 0) + [
+            .call(target: Self.namedPlatformVersionCheck),
+            .branchIfZero(register: register(0), target: 0x6000 + UInt64(secondCheckIndex * 4)),
+            .moveRegister(destination: register(1), source: register(19)),
+            .moveImmediate(destination: register(0), value: 0),
+            .branch(target: Self.stateAccessor),
+        ] + checkArgumentLoads(platform: 1, major: 15, minor: 0, patch: 0) + [
+            .call(target: Self.namedPlatformVersionCheck),
+            .branchIfZero(register: register(0), target: 0x6000 + UInt64(lastArmIndex * 4)),
+            .moveRegister(destination: register(1), source: register(21)),
+            .moveImmediate(destination: register(0), value: 0),
+            .branch(target: Self.stateAccessor),
+            .unmodelled(writtenRegisters: []),
+            .moveRegister(destination: register(1), source: register(20)),
+            .moveImmediate(destination: register(0), value: 0),
+            .branch(target: Self.stateAccessor),
+        ], startingAt: 0x6000)
+        let program = AccessorThunkAnalyzer.analyze(instructions: thunk, environment: namedCheckEnvironment())
+        #expect(program.candidates.isEmpty, "\(program.candidates)")
+        #expect(program.limitations.contains(.selectionNotRecognized), "\(program.limitations)")
+    }
+
+    /// A check the shapes recognize through a function the environment
+    /// names is also seen at the call; the two are one check, read once.
+    @Test func checkRecognizedByItsShapeAndAtTheCallIsOneCheck() throws {
+        let program = AccessorThunkAnalyzer.analyze(
+            instructions: fourImmediatesThenCallThunk(platform: 1, callTarget: Self.namedPlatformVersionCheck),
+            environment: namedCheckEnvironment()
+        )
+        #expect(program.availabilityCheck == PlatformAvailabilityCheck(platform: 1, major: 0, minor: 0, patch: 0, checkFunctionAddress: Self.namedPlatformVersionCheck))
+        #expect(program.limitations.isEmpty, "\(program.limitations)")
+        #expect(program.candidates.map(\.condition) == [.availabilitySatisfied, .availabilityNotSatisfied])
+    }
+
     // MARK: - Register tracking
 
     /// A call clobbers the caller-saved registers, so an address materialized
