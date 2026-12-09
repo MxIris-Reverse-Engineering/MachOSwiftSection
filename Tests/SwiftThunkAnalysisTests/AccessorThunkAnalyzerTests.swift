@@ -672,10 +672,16 @@ struct AccessorThunkAnalyzerTests {
     private struct NamedRuntimeEntryEnvironment: ThunkEvaluationEnvironment {
         var functionsByAddress: [UInt64: [ThunkInstruction]] = [:]
         var calleesByAddress: [UInt64: ThunkCallee] = [:]
+        /// GOT slots binding to a function by name.
+        var calleesBoundBySlot: [UInt64: ThunkCallee] = [:]
 
         func callee(at address: UInt64) -> ThunkCallee {
             if address == stateAccessor { return .metadataAccessor(address: address, argumentSlots: [.type]) }
             return calleesByAddress[address] ?? .unknown
+        }
+
+        func callee(boundInSlotAt slotAddress: UInt64) -> ThunkCallee {
+            calleesBoundBySlot[slotAddress] ?? .unknown
         }
 
         func pointer(at address: UInt64) -> UInt64? { nil }
@@ -1318,6 +1324,142 @@ struct AccessorThunkAnalyzerTests {
         let program = AccessorThunkAnalyzer.analyze(instructions: thunk, environment: namedCheckEnvironment())
         #expect(program.candidates.isEmpty, "\(program.candidates)")
         #expect(program.limitations.contains(.selectionNotRecognized), "\(program.limitations)")
+    }
+
+    /// `if #available(26) { A } else <second check> { B } else { C }`, the
+    /// first check loaded inline before a call to `checkFunctionAddress`
+    /// and `secondCheck` standing for the second; `A`, `B` and `C` are the
+    /// thunk's arguments 0, 2 and 1.
+    private func threeWaySelectionThunk(checkFunctionAddress: UInt64, secondCheck: [ThunkOperation]) -> [ThunkInstruction] {
+        let secondCheckIndex = 11
+        let secondCheckEndIndex = secondCheckIndex + secondCheck.count
+        let lastArmIndex = secondCheckEndIndex + 5
+        return sequence([
+            .loadPairFromMemory(first: register(19), second: register(21), base: register(0), displacement: 0, adjustsBase: false),
+            .loadFromMemory(destination: register(20), base: register(0), displacement: 16),
+        ] + checkArgumentLoads(platform: 1, major: 26, minor: 0, patch: 0) + [
+            .call(target: checkFunctionAddress),
+            .branchIfZero(register: register(0), target: 0x6000 + UInt64(secondCheckIndex * 4)),
+            .moveRegister(destination: register(1), source: register(19)),
+            .moveImmediate(destination: register(0), value: 0),
+            .branch(target: Self.stateAccessor),
+        ] + secondCheck + [
+            .branchIfZero(register: register(0), target: 0x6000 + UInt64(lastArmIndex * 4)),
+            .moveRegister(destination: register(1), source: register(21)),
+            .moveImmediate(destination: register(0), value: 0),
+            .branch(target: Self.stateAccessor),
+            .unmodelled(writtenRegisters: []),
+            .moveRegister(destination: register(1), source: register(20)),
+            .moveImmediate(destination: register(0), value: 0),
+            .branch(target: Self.stateAccessor),
+        ], startingAt: 0x6000)
+    }
+
+    /// The ways a second check can follow the first, each to the function
+    /// at `checkFunctionAddress`: inline, behind an outlined helper that
+    /// tail-calls it, and with an argument the evaluator cannot read.
+    private func secondCheckShapes(checkFunctionAddress: UInt64) -> [(name: String, operations: [ThunkOperation])] {
+        [
+            ("inline", checkArgumentLoads(platform: 1, major: 15, minor: 0, patch: 0) + [.call(target: checkFunctionAddress)]),
+            ("behind an outlined helper", [.call(target: Self.outlinedHelper)]),
+            ("an argument unreadable", [
+                .moveImmediate(destination: register(0), value: 1),
+                .moveImmediate(destination: register(1), value: 15),
+                .moveRegister(destination: register(2), source: register(19)),
+                .moveImmediate(destination: register(3), value: 0),
+                .call(target: checkFunctionAddress),
+            ]),
+        ]
+    }
+
+    /// The same three-way selection with `__isPlatformVersionAtLeast`
+    /// stripped, as it is in most third-party apps. The shapes find the
+    /// first check, whose function the evaluator leaves opaque; the second
+    /// call to it was then neither followed nor recognized, its answer
+    /// unknown, and its `cbz` the policy's — so the thunk read as "26 or
+    /// later: A, before: C", B never printed. Any second call to the check
+    /// function answers nothing, whatever its shape.
+    @Test func twoVersionCheckCallsToAStrippedCheckAnswerNothing() throws {
+        let environment = undecodableCheckEnvironment(helper: authenticatedCheckHelper(major: 15, minor: 0))
+        for (name, secondCheck) in secondCheckShapes(checkFunctionAddress: Self.platformVersionCheck) {
+            let program = AccessorThunkAnalyzer.analyze(
+                instructions: threeWaySelectionThunk(checkFunctionAddress: Self.platformVersionCheck, secondCheck: secondCheck),
+                environment: environment
+            )
+            #expect(program.candidates.isEmpty, "\(name): \(program.candidates)")
+            #expect(program.limitations.contains(.selectionNotRecognized), "\(name): \(program.limitations)")
+        }
+    }
+
+    /// The same with the check named: a second call is a second check
+    /// whether or not its arguments can be read — read at the call, it
+    /// was only noticed when all four were known.
+    @Test func twoVersionCheckCallsToANamedCheckAnswerNothing() throws {
+        var environment = NamedRuntimeEntryEnvironment()
+        environment.calleesByAddress[Self.platformVersionCheck] = .availabilityCheck
+        environment.functionsByAddress[Self.outlinedHelper] = authenticatedCheckHelper(major: 15, minor: 0)
+        for (name, secondCheck) in secondCheckShapes(checkFunctionAddress: Self.platformVersionCheck) {
+            let program = AccessorThunkAnalyzer.analyze(
+                instructions: threeWaySelectionThunk(checkFunctionAddress: Self.platformVersionCheck, secondCheck: secondCheck),
+                environment: environment
+            )
+            #expect(program.candidates.isEmpty, "\(name): \(program.candidates)")
+            #expect(program.limitations.contains(.selectionNotRecognized), "\(name): \(program.limitations)")
+        }
+    }
+
+    /// A call to the function the environment names as the check whose
+    /// arguments cannot all be read, with no shape finding a check: one arm
+    /// leaves with a type, the other with nothing. Without a recognized
+    /// check the rule for an unread conditional took the arm that named a
+    /// type as the answer on every OS — the rule meant for a cache probe,
+    /// whose warm arm returns an unnameable word. The conditional is the
+    /// check's, so the thunk answers nothing: in the thunk itself, in a
+    /// function it calls (whose other-way rule took the same pick), and
+    /// through a GOT slot binding to the check, which leaves no address to
+    /// read the call at.
+    @Test func unreadableCallToANamedCheckAnswersNothing() throws {
+        let unreadableArm: UInt64 = 0xCF00
+        let checkSlot: UInt64 = 0xE000
+        /// The arguments, `w3` never loaded, the call, `cbz`; satisfied
+        /// reads argument 0, not satisfied jumps to an undecodable function.
+        func splitOnCheck(_ checkCall: [ThunkOperation], startingAt start: UInt64, leavesThroughReturn: Bool) -> [ThunkInstruction] {
+            let prefix: [ThunkOperation] = [
+                .loadPairFromMemory(first: register(19), second: register(21), base: register(0), displacement: 0, adjustsBase: false),
+                .moveImmediate(destination: register(0), value: 1),
+                .moveImmediate(destination: register(1), value: 26),
+                .moveImmediate(destination: register(2), value: 0),
+            ] + checkCall
+            let notSatisfiedIndex = prefix.count + 5
+            return sequence(prefix + [
+                .branchIfZero(register: register(0), target: start + UInt64(notSatisfiedIndex * 4)),
+                .moveRegister(destination: register(1), source: register(19)),
+                .moveImmediate(destination: register(0), value: 0),
+                leavesThroughReturn ? .call(target: Self.stateAccessor) : .branch(target: Self.stateAccessor),
+                leavesThroughReturn ? .returnFromFunction : .unmodelled(writtenRegisters: []),
+                .branch(target: unreadableArm),
+            ], startingAt: start)
+        }
+        var environment = namedCheckEnvironment()
+        environment.calleesBoundBySlot[checkSlot] = .availabilityCheck
+        environment.functionsByAddress[Self.sharedCheckBody] = splitOnCheck([.call(target: Self.namedPlatformVersionCheck)], startingAt: Self.sharedCheckBody, leavesThroughReturn: true)
+        let throughSlot: [ThunkOperation] = [
+            .materializePageAddress(destination: register(16), pageBaseAddress: checkSlot),
+            .loadFromMemory(destination: register(16), base: register(16), displacement: 0),
+            .moveImmediate(destination: register(3), value: 0),
+            .indirectCall(register: register(16)),
+        ]
+        for (name, thunk) in [
+            ("in the thunk", splitOnCheck([.call(target: Self.namedPlatformVersionCheck)], startingAt: 0x6000, leavesThroughReturn: false)),
+            ("in a function the thunk calls", sequence([
+                .call(target: Self.sharedCheckBody),
+                .returnFromFunction,
+            ], startingAt: 0x6000)),
+            ("through a GOT slot, arguments all known", splitOnCheck(throughSlot, startingAt: 0x6000, leavesThroughReturn: false)),
+        ] {
+            let program = AccessorThunkAnalyzer.analyze(instructions: thunk, environment: environment)
+            expectUnrecognizedCheckAnswersNothing(program, name)
+        }
     }
 
     /// A check the shapes recognize through a function the environment

@@ -40,6 +40,16 @@ import MachOKit
 /// answer. One such call is the thunk's check; two answer nothing, as does
 /// one beside the check the shapes found.
 ///
+/// A second check is not always read as one: the check is usually
+/// stripped, and a call to a function the evaluator leaves opaque answers
+/// nothing it can name; or the second call's arguments are unknown. So the
+/// check function the shapes found is counted at every call the runs made —
+/// more than one call to it answers nothing — and a call to the function
+/// the environment names as the check that was not read as one answers
+/// nothing too, except at the check the shapes found: the conditional on
+/// its answer is a version check, not a probe whose readable arm is the
+/// answer.
+///
 /// A kind-9 *field record*'s thunk has no version check at all (the fixture's
 /// noncopyable fields, `SwiftUI.Drag.LazyItem<A>.state`): it tests a
 /// runtime-capability flag, or probes a cache and builds the type on a miss.
@@ -108,7 +118,20 @@ public enum AccessorThunkAnalyzer {
             checkCalls.append(checkCall)
         }
 
-        guard let availabilityCallIndex else {
+        // Calls to the function the environment names as the check whose
+        // arguments the runs could not read, or that went through a
+        // register.
+        let unrecognizedCheckCallIndices = Set(
+            conditionFalse.unrecognizedAvailabilityCheckCallIndices + conditionTrue.unrecognizedAvailabilityCheckCallIndices
+        )
+
+        guard let availabilityCallIndex, let availabilityCall else {
+            // Without a check the shapes found, a conditional on an unread
+            // check's answer would be taken for one the evaluator cannot
+            // read — a cache probe — and its readable arm for the answer.
+            guard unrecognizedCheckCallIndices.isEmpty else {
+                return AccessorThunkProgram(availabilityCheck: nil, candidates: [], limitations: [.selectionNotRecognized])
+            }
             if checkCalls.isEmpty {
                 return unconditionalProgram(conditionFalse: conditionFalse, conditionTrue: conditionTrue, in: instructions, environment: environment)
             }
@@ -116,8 +139,12 @@ public enum AccessorThunkAnalyzer {
         }
         // A check the shapes found through a function the environment names
         // is seen at its call too, as that same call; any other call is a
-        // second check.
-        guard checkCalls.allSatisfy({ $0.instructionIndex == availabilityCallIndex && $0.check == availabilityCheck }) else {
+        // second check — read at the call or not, and to the check function
+        // by name or not.
+        guard checkCalls.allSatisfy({ $0.instructionIndex == availabilityCallIndex && $0.check == availabilityCheck }),
+              unrecognizedCheckCallIndices.isSubset(of: [availabilityCallIndex]),
+              callsCheckFunctionAtMostOnce(availabilityCall.checkFunctionAddress, conditionFalse: conditionFalse, conditionTrue: conditionTrue)
+        else {
             return AccessorThunkProgram(availabilityCheck: nil, candidates: [], limitations: [.selectionNotRecognized])
         }
         guard let selection = armSelection(decidedBy: conditionFalse.decidedInstructionIndex ?? conditionTrue.decidedInstructionIndex, in: instructions),
@@ -132,6 +159,32 @@ public enum AccessorThunkAnalyzer {
             conditionTrue: conditionTrue,
             environment: environment
         )
+    }
+
+    /// Whether the runs called `checkFunctionAddress` — the check the
+    /// shapes found — from one instruction at most, and no run called it
+    /// twice. A call made inside a followed function counts at the
+    /// instruction that entered it, so a check behind an outlined helper
+    /// is one call.
+    ///
+    /// This is what tells a second check apart when the check is stripped:
+    /// the evaluator leaves the function opaque, so a second call to it is
+    /// neither followed nor read — its answer is just unknown, and the
+    /// conditional on it the policy's. `if #available(A) … else if
+    /// #available(B) … else …` then read as two arms, "A: first, else:
+    /// last", the middle type never printed.
+    private static func callsCheckFunctionAtMostOnce(
+        _ checkFunctionAddress: UInt64,
+        conditionFalse: ThunkTypeEvaluator.Outcome,
+        conditionTrue: ThunkTypeEvaluator.Outcome
+    ) -> Bool {
+        var callingInstructionIndices: Set<Int> = []
+        for outcome in [conditionFalse, conditionTrue] {
+            let calls = outcome.callSites.filter { $0.target == checkFunctionAddress }
+            guard calls.count <= 1 else { return false }
+            callingInstructionIndices.formUnion(calls.map(\.instructionIndex))
+        }
+        return callingInstructionIndices.count <= 1
     }
 
     // MARK: - A thunk that only branches to another

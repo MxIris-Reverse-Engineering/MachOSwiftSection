@@ -25,6 +25,10 @@ kind-9 *field record* 的 thunk 根本没有版本检查（fixture 的 noncopyab
 
 **在调用处按寄存器值认。** 有两种写法没有哪一处集中放着四个立即数：outlined helper 写 `w0`、`w1` 后 `ret`，thunk 再写 `w2`、`w3` 后调检查函数（macOS 27.2 cache 的 GameCenterUI、HeadphoneSettingsUI 等处）；thunk 写 `w1` 后 `b` 进几个 thunk 共用的函数体，函数体写其余三个、调检查函数、在函数体里判定结果（Ghostty）。这两种由求值器在调用处认：调用的是环境认作 `.availabilityCheck` 的函数（静态地址）、`w0`–`w3` 都是 32 位以内的已知立即数、platform 合法（与形状识别共用 `isCheckedPlatform`）时，记下这次调用（`AvailabilityCheckCall`），`x0` 成为 `Value.availabilityCheckResult(_:)`；策略判定一个测它的 `cbz` / `cbnz`、或 `cmp #0` 之后的 `csel` 时，记下这一遍走的是满足支还是不满足支（`AvailabilityArm`）。判定发生在跟进的函数里、而且是那个函数的第一次判定时，`follow` 不再反方向重跑（否则两支读出不同类型、整个调用按未知处理），把这一支交给调用方、记在进入它的那条指令上。分析器的规则：形状没认出检查、两遍运行合起来恰好看到一次这样的调用、每遍的第一次判定都是它的一支且两遍方向相反时，按记下的方向出两支候选，之后照常经过 [AccessorThunkReader.md](AccessorThunkReader.md) 的「每支都要读出」；看到两次调用（或形状认出的检查之外又看到一次）整个 thunk 答空、记 `selectionNotRecognized`；只看到调用、方向对不上时同样答空，但保留检查。检查函数没有名字时不走这条路：任意调用都可能带四个小常量，Photos 与 AgenticFeedbackUI 那几处因此保持占位。
 
+**看不到的第二次检查。** 上面的规则只数认出来的调用，有两种第二次检查认不出来，另加两条：
+- 检查函数被剥了名字时，求值器不跟进、也不按寄存器值认它，第二次调用只留下未知的 `x0`。`callsCheckFunctionAtMostOnce` 数两遍调用记录（`Outcome.callSites`）里目标是形状认出的检查函数的调用，跟进函数里的调用记在进入它的那条指令上（outlined helper 里的检查因此只算一处）：多于一处、或一遍里有两次，整个答空。
+- 调了环境认作 `.availabilityCheck` 的函数却没认成检查（参数不全是已知立即数、经寄存器调到）时，求值器把这次调用记进 `Outcome.unrecognizedAvailabilityCheckCallIndices`（跟进函数里的记在进入它的那条指令上，`follow` 两个方向的都算）。形状认出检查时它只能是那同一处；形状没认出检查时有一次就整个答空，不再交给「两遍读出不同类型」那条规则——那条规则会把读出类型的一遍当唯一答案（缓存探测的读法），而这里的条件是一次没读出的版本检查。
+
 **转跳 thunk。** thunk 的第一条指令是 `b X`、`X` 环境认不出名字又解码得出时（LinearMouse 的 `0x1001fa340`），`analyze` 改为分析 `X`，最多两跳（`functionReachedThroughLoneBranches`）：一条单独的 `b` 原样交出全部参数寄存器，这样读是精确的。更长的链整个答空、记 `noRecognizedShape`；以前它被当成尾调用跟进，连检查函数体一起跑，读成某一支而且不带条件。看的是第一条而不是「只解码出一条」：`X` 在后面、又落在解码窗口之内时，解码器把这条 `b` 当成函数内跳转往下读，夹在 thunk 与 `X` 之间的相邻函数也被读进来，它若有版本检查就会被当成 thunk 的；`X` 解码不出时只分析这条 `b` 本身。ObjC 方法 IMP 的引用读取（`ObjCMethodThunkReferences.referencedAddresses`）同理：IMP 第一条是 `b X` 时它只引用 `X`。
 
 ## 两次符号求值
@@ -79,7 +83,7 @@ flags 的校验集中在内部的 `ThunkFunctionTypeDecoding`（函数类型，�
 
 | 套件（`Tests/SwiftThunkAnalysisTests/`） | 钉住什么 |
 |---|---|
-| `AccessorThunkAnalyzerTests` | 合成序列上的三种形状、版本检查的三种写法与平台 / 被调函数约束、在调用处按寄存器值认出的检查（含两次检查答空、无名检查函数不认、寄存器不全已知不认、形状与运行时认出的是同一次）、转跳 thunk 与第一条是向前 `b X` 的 thunk（`leadingBranchAheadReadsItsTargetNotTheFunctionInBetween`）、没认出的二选一答空（`unreadConditionBetweenTwoTypesAnswersNothing`）、noncopyable 字段的门（`noncopyableFieldGateAnswersTheSupportedArm`、`emptyTupleArmThatCallsSomethingIsNoStandIn`）、被跟进的函数在两个类型之间选（`followedCalleeSelectingBetweenTwoTypesReturnsNothingKnown`）、单次查找回退（含拒绝运行时入口）、局限 |
+| `AccessorThunkAnalyzerTests` | 合成序列上的三种形状、版本检查的三种写法与平台 / 被调函数约束、在调用处按寄存器值认出的检查（含两次检查答空、无名检查函数不认、寄存器不全已知不认、形状与运行时认出的是同一次）、看不到的第二次检查（`twoVersionCheckCallsToAStrippedCheckAnswerNothing`、`twoVersionCheckCallsToANamedCheckAnswerNothing`、`unreadableCallToANamedCheckAnswersNothing`）、转跳 thunk 与第一条是向前 `b X` 的 thunk（`leadingBranchAheadReadsItsTargetNotTheFunctionInBetween`）、没认出的二选一答空（`unreadConditionBetweenTwoTypesAnswersNothing`）、noncopyable 字段的门（`noncopyableFieldGateAnswersTheSupportedArm`、`emptyTupleArmThatCallsSomethingIsNoStandIn`）、被跟进的函数在两个类型之间选（`followedCalleeSelectingBetweenTwoTypesReturnsNothingKnown`）、单次查找回退（含拒绝运行时入口）、局限 |
 | `ThunkTypeEvaluatorTests` | 栈模型（含前序写回）、跟进（含 frameless callee 的采纳与半途结束、带不同参数的重入、深度 4）、SIMD 字（含 `fmov`）、`movk`、opaque 元数据调用、在运行时拼类型的各入口与拒绝条件、能力标志、步数上限 |
 | `RuntimeHelperShapesTests` | 四种写法的剥符号副本、别名、递归保护；垫片认与不认 |
 | `BoundDataSymbolTests` | 数据符号的分类、+0 / +8、常量字的读取 |

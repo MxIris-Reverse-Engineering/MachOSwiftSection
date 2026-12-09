@@ -193,6 +193,12 @@ public struct ThunkTypeEvaluator {
         /// Every conditional the policy decided on such a call's answer, in
         /// order.
         var availabilityArms: [AvailabilityArm] = []
+        /// The instructions that called a function the environment names as
+        /// the version check — or entered the followed function calling it —
+        /// where the call was not read as one: an argument unknown, or the
+        /// function reached through a register. Its answer is unknown, and
+        /// the conditional on it is a version check nobody read.
+        var unrecognizedAvailabilityCheckCallIndices: [Int] = []
 
         public init(
             result: ThunkTypeExpression?,
@@ -284,6 +290,7 @@ public struct ThunkTypeEvaluator {
     private var limitations: [ThunkAnalysisLimitation] = []
     private var availabilityCheckCalls: [AvailabilityCheckCall] = []
     private var availabilityArms: [AvailabilityArm] = []
+    private var unrecognizedAvailabilityCheckCallIndices: [Int] = []
     /// Set by a step whose followed callee decided a version check's arm
     /// first: that step is then the run's decision too.
     private var followedCallDecidedAvailabilityArm = false
@@ -341,6 +348,7 @@ public struct ThunkTypeEvaluator {
         limitations = []
         availabilityCheckCalls = []
         availabilityArms = []
+        unrecognizedAvailabilityCheckCallIndices = []
         valueOnLeaving = nil
         leftFunction = false
         if followedFunctions.isEmpty {
@@ -356,6 +364,7 @@ public struct ThunkTypeEvaluator {
             )
             outcome.availabilityCheckCalls = availabilityCheckCalls
             outcome.availabilityArms = availabilityArms
+            outcome.unrecognizedAvailabilityCheckCallIndices = unrecognizedAvailabilityCheckCallIndices
             return outcome
         }
         while index < instructions.count, steps < Self.maximumStepCount, remainingStepCount > 0 {
@@ -753,6 +762,8 @@ public struct ThunkTypeEvaluator {
         apply(callee: callee)
         if let availabilityCheck {
             record(availabilityCheck, calledAt: instructionIndex)
+        } else if case .availabilityCheck = callee {
+            unrecognizedAvailabilityCheckCallIndices.append(instructionIndex)
         }
     }
 
@@ -780,6 +791,8 @@ public struct ThunkTypeEvaluator {
         apply(callee: callee)
         if let availabilityCheck {
             record(availabilityCheck, calledAt: instructionIndex)
+        } else if case .availabilityCheck = callee {
+            unrecognizedAvailabilityCheckCallIndices.append(instructionIndex)
         }
         return .left(valuesByRegister[ThunkRegister(number: 0)], throughReturn: false)
     }
@@ -904,10 +917,17 @@ public struct ThunkTypeEvaluator {
         let decidedAvailabilityArmFirst = outcome.decidedInstructionIndex != nil
             && outcome.availabilityArms.first?.decidedInstructionIndex == outcome.decidedInstructionIndex
         var selectsBetweenTypes = false
+        // A call to the named check that was not read as one, made either
+        // way, is the caller's to know of: the conditional this rule decides
+        // may be that check's, which no pick between the ways answers.
+        var callsUnrecognizedAvailabilityCheck = !outcome.unrecognizedAvailabilityCheckCallIndices.isEmpty
         if outcome.decidedInstructionIndex != nil, !decidedAvailabilityArmFirst {
             var otherWay = followedEvaluator(instructions: calleeInstructions, followedFunction: followedFunction)
             let otherOutcome = otherWay.run(policy: policy.opposite)
             remainingStepCount = otherWay.remainingStepCount
+            if !otherOutcome.unrecognizedAvailabilityCheckCallIndices.isEmpty {
+                callsUnrecognizedAvailabilityCheck = true
+            }
             if let result = outcome.result {
                 if let otherResult = otherOutcome.result, otherResult != result {
                     selectsBetweenTypes = true
@@ -920,6 +940,9 @@ public struct ThunkTypeEvaluator {
         callSites += outcome.callSites.map { CallSite(instructionIndex: instructionIndex, target: $0.target) }
         limitations += outcome.limitations
         availabilityCheckCalls += outcome.availabilityCheckCalls.map { AvailabilityCheckCall(instructionIndex: instructionIndex, check: $0.check) }
+        if callsUnrecognizedAvailabilityCheck {
+            unrecognizedAvailabilityCheckCallIndices.append(instructionIndex)
+        }
         if decidedAvailabilityArmFirst {
             availabilityArms += outcome.availabilityArms.map {
                 AvailabilityArm(check: $0.check, decidedInstructionIndex: instructionIndex, isSatisfied: $0.isSatisfied)

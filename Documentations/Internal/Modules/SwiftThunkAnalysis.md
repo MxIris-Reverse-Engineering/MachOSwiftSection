@@ -47,6 +47,7 @@ SwiftThunkAnalysis 干一件事：**不执行 thunk，把它算出来**。
 - **有版本检查的 thunk，每一支都读出才给答案**，否则整个留占位：只剩一支时它会被印成不带条件的 `typealias`，读者分不清那是当前平台还是旧系统的类型。见 [`AccessorThunkReader`](SwiftThunkAnalysis/AccessorThunkReader.md#一次读取的调用链)。
 - **没认出版本检查时，两遍求值读出不同的类型就整个答空**（`selectionNotRecognized`），不取先跑的那一遍；被跟进的函数这样选时，这次调用的结果按未知处理。唯一认得出的二选一是 noncopyable 字段的门：直接答 `$sytN + 8` 的那支是给旧 runtime 的替身，取另一支。见 [两次符号求值](SwiftThunkAnalysis/AccessorThunkAnalyzer.md#两次符号求值)。
 - **在调用处按寄存器值认版本检查，只对环境已认出名字、目标写在指令里的检查函数做**：任意调用前都可能恰好放着四个小常量，无名的检查函数不猜，留占位（Photos、AgenticFeedbackUI）。
+- **认不出的第二次检查也答空**：形状认出的检查函数被调了不止一处（剥了名字时它既不跟进也不按寄存器值认），或有名字的检查函数被调了却没认成检查，整个 thunk 答空——否则 `if #available(A) … else if #available(B) … else …` 读成两支、中间那支丢掉，或读出类型的那一遍被当成唯一答案。
 - **可用性检查的调用永远不跟进**，它的结果必须保持未知，后面的条件分支才会两支都跑。检查藏在 [outlined helper](../../Glossary.md#outlined-helper) 里时，helper 照常跟进，不跟的是它尾调用的检查函数。
 - **被跟进的函数没动过栈指针、且经 `ret` 或尾调用正常离开，才整份采纳它的寄存器与栈槽**；开过栈帧或半途结束的，按 AAPCS 只取 `x0`。见 [`AccessorThunkAnalyzer`](SwiftThunkAnalysis/AccessorThunkAnalyzer.md)。
 - **cache 镜像的偏移不是文件偏移**，四套记账混用不报错只出错。见 [偏移口径](SwiftThunkAnalysis/AccessorThunkReader.md#偏移口径一个混用就静默出错的地方)。
