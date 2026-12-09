@@ -155,7 +155,7 @@ struct ThirdPartyAppThunkSampleTests {
     @Test(.enabled(if: ThirdPartyAppSample.paste.isAvailable, "needs Paste 6.6.10 (arm64 LC_UUID 6690B019-12EC-3BED-987B-C8AE0862263C)"))
     func pasteExtendedBackDeployReads() async throws {
         let text = try await unconditionalType(ofThunkAt: 2421684, in: .paste)
-        #expect(text == "PROVISIONAL")
+        #expect(text == "nonisolated(nonsending) (PasteLicensingAppStore.Offer.Request) async -> PasteLicensingAppStore.Offer.Resolution")
     }
 
     /// `IntrospectionSelector<Target>`: one generic parameter, which the
@@ -163,7 +163,10 @@ struct ThirdPartyAppThunkSampleTests {
     private static let oneParameterOwner = AccessorThunkOwnerLayout(genericParameterKeyFlagsByDepth: [[true]])
 
     /// Arc's `IntrospectionSelector.receiverSelector` (and
-    /// `ancestorSelector`, which shares the thunk): flags `0x54000001` —
+    /// `ancestorSelector`, which shares the thunk) — swiftui-introspect's
+    /// `@MainActor (IntrospectionPlatformViewController) -> Target?`,
+    /// `@Sendable` as Swift 6 makes a global-actor-isolated function type:
+    /// flags `0x54000001` —
     /// one parameter, escaping, a global actor, `@Sendable` — with
     /// `MainActor`'s metadata in `x5`, handed to the back-deployment shim
     /// `libswiftCompatibilityConcurrency.a` links in for
@@ -173,7 +176,7 @@ struct ThirdPartyAppThunkSampleTests {
     @Test(.enabled(if: ThirdPartyAppSample.arc.isAvailable, "needs Arc 1.166.0 (arm64 LC_UUID 35C867FC-F1A9-3B29-BB45-5A8376E262F7)"))
     func arcGlobalActorShimReads() async throws {
         let text = try await unconditionalType(ofThunkAt: 11670572, in: .arc, ownerLayout: Self.oneParameterOwner)
-        #expect(text == "PROVISIONAL")
+        #expect(text == "@Swift.MainActor @Sendable (SwiftUIIntrospect.IntrospectionPlatformViewController) -> Swift.Optional<A>")
     }
 
     /// Pasteboard Viewer's `IntrospectionSelector` thunk, the same code as
@@ -182,6 +185,6 @@ struct ThirdPartyAppThunkSampleTests {
     @Test(.enabled(if: ThirdPartyAppSample.pasteboardViewer.isAvailable, "needs Pasteboard Viewer 2.12.0 (arm64 LC_UUID 163344D3-7696-354E-B262-BC31F0E9F155)"))
     func pasteboardViewerGlobalActorShimReads() async throws {
         let text = try await unconditionalType(ofThunkAt: 1723260, in: .pasteboardViewer, ownerLayout: Self.oneParameterOwner)
-        #expect(text == "PROVISIONAL")
+        #expect(text == "@Swift.MainActor @Sendable (SwiftUIIntrospect.IntrospectionPlatformViewController) -> Swift.Optional<A>")
     }
 }
