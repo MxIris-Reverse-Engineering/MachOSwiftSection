@@ -271,6 +271,23 @@ struct AccessorThunkAnalyzerTests {
         #expect(program.limitations == [.branchIsNotASingleLookup(condition: .availabilitySatisfied, callCount: 1)])
     }
 
+    /// An arm whose one call reaches a runtime entry point the environment
+    /// recognizes is not a lookup of the callee's type: the fallback names
+    /// the callee as an accessor, and `swift_getOpaqueTypeMetadata2` read as
+    /// one — what a cache thunk's arm became when its descriptor lay in
+    /// another image — is no type at all. Only a callee the environment
+    /// cannot name, or names as an accessor, is still taken.
+    @Test(arguments: [ThunkCallee.opaqueTypeMetadata, .witnessTableLookup, .mangledNameInstantiation])
+    func singleLookupRefusesARecognizedRuntimeEntry(runtimeEntryPoint: ThunkCallee) throws {
+        let environment = NamedRuntimeEntryEnvironment(calleesByAddress: [0x1B6D2F858: runtimeEntryPoint])
+        let program = AccessorThunkAnalyzer.analyze(instructions: branchSplitThunk(), environment: environment)
+
+        #expect(program.availabilityCheck?.minor == 4)
+        #expect(program.candidates.map(\.condition) == [.availabilityNotSatisfied], "\(program.candidates)")
+        #expect(program.candidates.first?.reference == .metadataAccessor(address: 0x1B6D2F838))
+        #expect(program.limitations == [.branchIsNotASingleLookup(condition: .availabilitySatisfied, callCount: 1)])
+    }
+
     /// An arm that runs into a conditional branch the analysis does not
     /// model takes the whole thunk down to the placeholder, with the reason:
     /// reading it as never taken would present one arm as the answer.
