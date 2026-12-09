@@ -2839,4 +2839,33 @@ struct ThunkTypeEvaluatorTests {
             adjustment: [.addImmediate(destination: register(0), source: register(0), addend: 8)]
         )) == nil, "8 bytes into a class object")
     }
+
+    /// A class reference in a dyld cache image to another image's class
+    /// holds that class's address — the cache builder bound it — which the
+    /// image's own class list does not hold. The other image exports the
+    /// class object under its `_OBJC_CLASS_$_` symbol, and that names it;
+    /// before, only the image's own classes were asked about, and the
+    /// class reference named nothing. A symbol of another kind at the
+    /// address, or the address of no symbol, names nothing still.
+    @Test func classReferenceRebasedIntoAnotherCacheImageNamesItsExportedClass() {
+        let foreignClassReference: UInt64 = 0x7E00_0028
+        let foreignClassObject: UInt64 = 0x9E00_0000
+        let foreignMetadataReference: UInt64 = 0x7E00_0030
+        let foreignMetadata: UInt64 = 0x9E00_0100
+        var environment = objCClassEnvironment
+        environment.pointers[foreignClassReference] = foreignClassObject
+        environment.dataSymbolsByAddress[foreignClassObject] = ThunkBoundDataSymbol(name: "_OBJC_CLASS_$_NSView", kind: .objCClass)
+        environment.pointers[foreignMetadataReference] = foreignMetadata
+        environment.dataSymbolsByAddress[foreignMetadata] = Self.intMetadataSymbol
+        func evaluated(_ instructions: [ThunkInstruction]) -> ThunkTypeExpression? {
+            var evaluator = ThunkTypeEvaluator(environment: environment, instructions: instructions)
+            return evaluator.run(policy: .assumeConditionFalse).result
+        }
+        #expect(evaluated(objCClassMetadataThunk(classReference: foreignClassReference)) == .objCClass(runtimeName: "NSView"))
+        #expect(evaluated(objCClassMetadataThunk(classReference: foreignMetadataReference)) == nil, "a metadata symbol is no class")
+        #expect(evaluated(objCClassMetadataThunk(
+            classReference: foreignClassReference,
+            adjustment: [.addImmediate(destination: register(0), source: register(0), addend: 8)]
+        )) == nil, "8 bytes into another image's class object")
+    }
 }

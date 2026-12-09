@@ -1135,16 +1135,22 @@ public struct ThunkTypeEvaluator {
 
     /// What `swift_getObjCClassMetadata(theClass)` returns for `x0` as it
     /// is: the class a slot binds to by its `_OBJC_CLASS_$_` symbol — the
-    /// symbol itself, nothing added — or a class object in the image whose
-    /// runtime name the environment reads. `nil` for anything else: the
-    /// call would wrap any word as a class, so a word nobody can vouch for
-    /// as one names nothing.
+    /// symbol itself, nothing added — a class object in the image whose
+    /// runtime name the environment reads, or an address the environment
+    /// names with an `_OBJC_CLASS_$_` symbol: in a dyld cache a class
+    /// reference to another image's class holds that class's address, which
+    /// the other image exports under the symbol. `nil` for anything else:
+    /// the call would wrap any word as a class, so a word nobody can vouch
+    /// for as one names nothing.
     private func objCClass() -> ThunkTypeExpression? {
         switch valuesByRegister[ThunkRegister(number: 0)] {
         case .boundDataSymbol(let symbol, let addend) where addend == 0:
             return symbol.objCClassRuntimeName.map { .objCClass(runtimeName: $0) }
         case .address(let address):
-            return environment.objCClassRuntimeName(at: address).map { .objCClass(runtimeName: $0) }
+            if let runtimeName = environment.objCClassRuntimeName(at: address) {
+                return .objCClass(runtimeName: runtimeName)
+            }
+            return environment.dataSymbol(at: address)?.objCClassRuntimeName.map { .objCClass(runtimeName: $0) }
         default:
             return nil
         }

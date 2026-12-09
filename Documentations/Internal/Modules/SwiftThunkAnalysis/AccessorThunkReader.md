@@ -124,7 +124,7 @@ AccessorThunkResolution.$taskResolver.withValue(UnreadableAccessorThunkResolver(
 | `AccessorThunkOwnerLayoutDepthTests`、`ParameterPackThunkLayoutTests` | 实参 buffer 的分层与 pack 长度字 |
 | `ConcreteTypeAccessorSymbolTests` | 特化 accessor 的符号认法 |
 | `BoundDataSymbolTests`、`StrippedProtocolDescriptorTests` | 数据符号的分类与常量读取；从协议描述符认出剥了符号的描述符 |
-| `ForeignCacheMetadataNamingTests`、`OpaqueTypeNodeBuilderTests` | cache 里别的镜像的常量 metadata 与 opaque 描述符按导出名命名，没有导出名时不命名；别的 cache 的镜像不算持有者（`anImageOfAnotherCacheDoesNotHoldTheRootsAddress`） |
+| `ForeignCacheMetadataNamingTests`、`OpaqueTypeNodeBuilderTests` | cache 里别的镜像的常量 metadata、ObjC 类与 opaque 描述符按导出名命名，没有导出名时不命名；别的 cache 的镜像不算持有者（`anImageOfAnotherCacheDoesNotHoldTheRootsAddress`） |
 | `PrespecializedMetadataNamingTests` | 泛型类型预特化出来的 metadata record 不命名 |
 | `ProbeImageExclusivityScanTests` | 读 `RuntimeBuiltProbe` 镜像的套件都声明 `ExclusiveImageAccess`（源码扫描） |
 | `RuntimeBuiltThunkFixtureTests`、`ThirdPartyAppThunkSampleTests`、`CacheFrameworkThunkSampleTests` | 在运行时拼类型的 thunk：现编探针与按 `LC_UUID` 门控的真实样本 |

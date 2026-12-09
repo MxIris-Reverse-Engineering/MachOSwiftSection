@@ -111,4 +111,61 @@ struct ForeignCacheMetadataNamingTests {
         #expect(await printed(MetadataNaming.typeNode(forMetadataAt: intMetadata, addressSpace: addressSpace, in: images.reading)) == "Swift.Int")
         #expect(MetadataNaming.typeNode(forMetadataAt: emptyArrayStorageMetadata, addressSpace: addressSpace, in: images.reading) == nil)
     }
+
+    /// The environment's answers about data and classes, with the two calls
+    /// of an Objective-C class reference named: what an OBJC thunk of a
+    /// cache image reads through.
+    private struct ObjCClassCallsEnvironment: ThunkEvaluationEnvironment {
+        static let objCOptSelf: UInt64 = 0x10
+        static let getObjCClassMetadata: UInt64 = 0x20
+        let image: MachOThunkEnvironment
+        let classReference: UInt64
+        let classAddress: UInt64
+
+        func callee(at address: UInt64) -> ThunkCallee {
+            switch address {
+            case Self.objCOptSelf: .objCClassObject
+            case Self.getObjCClassMetadata: .objCClassMetadata
+            default: .unknown
+            }
+        }
+
+        func pointer(at address: UInt64) -> UInt64? { address == classReference ? classAddress : nil }
+        func slotSymbolName(at address: UInt64) -> String? { nil }
+        func dataSymbol(at address: UInt64) -> ThunkBoundDataSymbol? { image.dataSymbol(at: address) }
+        func objCClassRuntimeName(at address: UInt64) -> String? { image.objCClassRuntimeName(at: address) }
+    }
+
+    /// A class reference of SwiftUI to libobjc's `NSObject` holds the class
+    /// object's address in libobjc — no class SwiftUI's own class list
+    /// holds — and libobjc exports it as `_OBJC_CLASS_$_NSObject`: the
+    /// class is named by that export, `__C.NSObject`. Before, only the
+    /// reading image's classes were asked about, and the reference named
+    /// nothing.
+    @Test func objCClassInAnotherCacheImageIsNamedByItsExport() async throws {
+        let cache = try #require(FullDyldCache.cachedHost, "no host dyld shared cache").mainCache
+        let reading = try #require(cache.machOFile(named: .SwiftUI), "the running system's cache has no SwiftUI")
+        let owning = try #require(cache.machOFiles().first { $0.imagePath == "/usr/lib/libobjc.A.dylib" }, "the running system's cache has no libobjc")
+        let environment = MachOThunkEnvironment(machO: reading)
+        let classAddress = try exportedAddress(of: "_OBJC_CLASS_$_NSObject", in: owning)
+        #expect(!environment.addressSpace.containsAddress(classAddress))
+        #expect(environment.objCClassRuntimeName(at: classAddress) == nil, "no class of SwiftUI's own")
+
+        let classReference: UInt64 = 0x7E00_0010
+        let evaluationEnvironment = ObjCClassCallsEnvironment(image: environment, classReference: classReference, classAddress: classAddress)
+        let instructions = [
+            ThunkOperation.materializePageAddress(destination: ThunkRegister(number: 8), pageBaseAddress: classReference & ~0xFFF),
+            .loadFromMemory(destination: ThunkRegister(number: 0), base: ThunkRegister(number: 8), displacement: Int64(classReference & 0xFFF)),
+            .call(target: ObjCClassCallsEnvironment.objCOptSelf),
+            .call(target: ObjCClassCallsEnvironment.getObjCClassMetadata),
+            .returnFromFunction,
+        ].enumerated().map { index, operation in
+            ThunkInstruction(address: 0x6000 + UInt64(index * 4), operation: operation, mnemonic: "test")
+        }
+        var evaluator = ThunkTypeEvaluator(environment: evaluationEnvironment, instructions: instructions)
+        let expression = try #require(evaluator.run(policy: .assumeConditionFalse).result)
+        #expect(expression == .objCClass(runtimeName: "NSObject"))
+        let builder = ThunkTypeNodeBuilder(machO: reading, environment: environment, ownerLayout: .unknown)
+        #expect(await printed(builder.typeNode(for: expression)) == "__C.NSObject")
+    }
 }

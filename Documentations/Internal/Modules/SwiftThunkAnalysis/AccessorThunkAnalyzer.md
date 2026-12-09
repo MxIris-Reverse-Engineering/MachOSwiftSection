@@ -55,7 +55,7 @@ kind-9 *field record* 的 thunk 根本没有版本检查（fixture 的 noncopyab
 | `swift_getTupleTypeMetadata2` / `3`、`swift_getTupleTypeMetadata` | `.tupleTypeMetadata(_:)` | `.tuple([TupleElement])` | flags 有别的位或「非常量标签」；少于 2 个元素；标签串（`cString(at:)`）不是恰好 n 个各跟一个空格的普通标识符 |
 | `swift_getAssociatedTypeWitness` | `.associatedTypeWitness` | `.associatedType(of:descriptor:)` | 遵循者不是泛型实参或另一个关联类型；`x3`、`x4` 不是同一协议的要求基址与关联类型描述符 |
 | `swift_getAssociatedConformanceWitness` | `.associatedConformanceWitness` | witness table | — |
-| `objc_opt_self`、`swift_getInitializedObjCClass` / `swift_getObjCClassMetadata` | `.objCClassObject` / `.objCClassMetadata` | 原样留下 `x0` / `.objCClass(runtimeName:)` | 类引用既不是 addend 为 0 的 `_OBJC_CLASS_$_` bind，也不是本镜像 `__objc_classlist` 里的 class object |
+| `objc_opt_self`、`swift_getInitializedObjCClass` / `swift_getObjCClassMetadata` | `.objCClassObject` / `.objCClassMetadata` | 原样留下 `x0` / `.objCClass(runtimeName:)` | 类引用既不是 addend 为 0 的 `_OBJC_CLASS_$_` bind，也不是本镜像 `__objc_classlist` 里的 class object，也不是 `dataSymbol(at:)` 叫得出 `_OBJC_CLASS_$_` 符号的地址（cache 里别的镜像导出的类） |
 | `swift_getTypeByMangledNameInContext*` | `.typeByMangledNameInContext(_:)` | 不建模，`x0` 未知 | 只给 `RuntimeHelperShapes` 认 helper 副本用 |
 
 flags 的校验集中在内部的 `ThunkFunctionTypeDecoding`（函数类型，用 ABI 层的 `FunctionTypeFlags`、`FunctionTypeExtendedFlags`、`FunctionParameterTypeFlags`）与 `ThunkTupleTypeDecoding`（元组，内部的 `@BitField` 结构），求值器不直接引入 ABI 层。函数类型的 flags 常由 `mov` 加 `movk` 拼出，所以 `movk` 在目标寄存器是已知立即数时合并（按 64 位，读 flags 的一方只取低 32 位），否则忘掉；`ThunkRegisterTracker` 遇到 `movk` 一律忘掉目标。栈上的参数数组与元素数组都经私有的 `stackBufferValues` 读：个数为 0 时不读，大于 0 时那个寄存器必须是栈地址、每一格都存过值。
