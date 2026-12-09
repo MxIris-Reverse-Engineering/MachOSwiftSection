@@ -95,8 +95,8 @@ enum RuntimeBuiltFunctionTypeSample: String, CaseIterable, Sendable, CustomTestS
     }
 }
 
-/// The nodes built for the types the runtime builds — function types in
-/// this step — against the demangler's reading of real manglings, compared
+/// The nodes built for the types the runtime builds — function types and
+/// associated types — against the demangler's reading of real manglings, compared
 /// node by node rather than by eye; and the flag words the function type
 /// decoding refuses.
 @Suite
@@ -120,6 +120,8 @@ struct RuntimeBuiltTypeNodeTests {
                     Node.createTransient(kind: .index, index: UInt64(index)),
                 ]),
             ])
+        case .associatedType(let base, let descriptor):
+            return ThunkTypeNodeBuilder.associatedTypeNode(memberOf: base, descriptor: descriptor, typeNode: { Self.typeNode(for: $0, table: table) })
         default:
             return nil
         }
@@ -298,5 +300,83 @@ struct RuntimeBuiltTypeNodeTests {
         let typedThrowsDemangled = try Self.demangledNode(of: (() throws(CancellationError) -> Int).self)
         #expect(typedThrowsNode == typedThrowsDemangled)
         #expect(await typedThrowsNode.print(using: .default) == "() throws(Swift.CancellationError) -> Swift.Int")
+    }
+
+    // MARK: - Associated types
+
+    /// The initializer symbol of a stored property typed `Owner.Inner.Leaf?`,
+    /// as the Swift 6.4 compiler (Xcode 27.2) mangles it for
+    ///
+    ///     public protocol OuterProtocol { associatedtype Inner: InnerProtocol }
+    ///     public protocol InnerProtocol { associatedtype Leaf }
+    ///     public struct NestedHolder<Owner: OuterProtocol> {
+    ///         public var leaf: Owner.Inner.Leaf? = nil
+    ///     }
+    ///
+    /// in a module `RuntimeBuiltProbe`; the two associated type
+    /// descriptors are that compiler's symbols for `Inner` and `Leaf`.
+    private static let nestedLeafInitializerSymbol = "$s17RuntimeBuiltProbe12NestedHolderV4leaf5Inner_4LeafQZSgvpfi"
+    private static let outerInnerDescriptorSymbol = "_$s5Inner17RuntimeBuiltProbe13OuterProtocolPTl"
+    private static let innerLeafDescriptorSymbol = "_$s4Leaf17RuntimeBuiltProbe13InnerProtocolPTl"
+
+    /// The first `dependentMemberType` — the outermost — in `symbolNode`,
+    /// in a `.type` envelope.
+    private static func dependentMemberTypeNode(in symbolNode: Node) throws -> Node {
+        let memberNode = try #require(symbolNode.first(of: Node.Kind.dependentMemberType), "no associated type in \(symbolNode)")
+        return Node.createTransient(kind: .type, children: [memberNode])
+    }
+
+    /// The probe's `SequenceHolder<Sequence: AsyncSequence>.handler` holds a
+    /// `(Sequence.Element) -> Void`; its initializer symbol carries the
+    /// compiler's own mangling of `Sequence.Element`.
+    private static func probeSequenceElementNode() async throws -> Node {
+        let machOFile = try RuntimeBuiltProbe.machOFile(.unstripped)
+        for symbolName in machOFile.symbols.map(\.name) where symbolName.contains("14SequenceHolderC") && symbolName.hasSuffix("vpfi") {
+            let initializerNode = try await demangleAsNode(String(symbolName.dropFirst()))
+            guard let variableNode = initializerNode.first(of: Node.Kind.variable), variableNode[safeChild: 1]?.text == "handler" else { continue }
+            return try dependentMemberTypeNode(in: variableNode)
+        }
+        throw MissingSample(description: "no SequenceHolder.handler initializer in the probe")
+    }
+
+    /// The member `swift_getAssociatedTypeWitness` yields is the node the
+    /// demangler reads from the compiler's mangling of the same member — the
+    /// same tree, not only the same text: `A.Element` from the probe, and
+    /// a member of a member from a real mangling. The compiler leaves the
+    /// protocol out of the reference when the base conforms to one protocol
+    /// declaring the name, and so does the node.
+    @Test func associatedTypeNodeMatchesTheDemangledMangling() async throws {
+        let element = ThunkTypeExpression.associatedType(of: .argument(index: 0), descriptor: .boundSymbol(name: "_$s7ElementSciTl"))
+        let elementNode = try #require(Self.typeNode(for: element))
+        let elementDemangled = try await Self.probeSequenceElementNode()
+        #expect(await elementDemangled.print(using: .default) == "A.Element", "the mangling is the sample's type")
+        #expect(await elementNode.print(using: .default) == "A.Element")
+        #expect(elementNode == elementDemangled, "\(elementNode)\nis not\n\(elementDemangled)")
+
+        // A descriptor in the image, named by its symbol without the
+        // underscore a bind spells: the same member.
+        let inImage = ThunkTypeExpression.associatedType(of: .argument(index: 0), descriptor: .address(0x1000, symbolName: "$s7ElementSciTl"))
+        #expect(Self.typeNode(for: inImage) == elementDemangled)
+
+        let leaf = ThunkTypeExpression.associatedType(
+            of: .associatedType(of: .argument(index: 0), descriptor: .boundSymbol(name: Self.outerInnerDescriptorSymbol)),
+            descriptor: .boundSymbol(name: Self.innerLeafDescriptorSymbol)
+        )
+        let leafNode = try #require(Self.typeNode(for: leaf))
+        let leafDemangled = try Self.dependentMemberTypeNode(in: try await demangleAsNode(Self.nestedLeafInitializerSymbol))
+        #expect(await leafDemangled.print(using: .default) == "A.Inner.Leaf", "the mangling is the sample's type")
+        #expect(await leafNode.print(using: .default) == "A.Inner.Leaf")
+        #expect(leafNode == leafDemangled, "\(leafNode)\nis not\n\(leafDemangled)")
+    }
+
+    /// A descriptor symbol that is no associated type descriptor, or a base
+    /// nobody can name, names no member.
+    @Test func associatedTypeNodeOfAnUnreadablePartIsNil() {
+        for descriptorName in ["_$sSciTL", "_$sSiN", "_$s7ElementSciTlXX", "_OBJC_CLASS_$_NSObject", ""] {
+            let expression = ThunkTypeExpression.associatedType(of: .argument(index: 0), descriptor: .boundSymbol(name: descriptorName))
+            #expect(Self.typeNode(for: expression) == nil, "\(descriptorName)")
+        }
+        let unnameableBase = ThunkTypeExpression.associatedType(of: .constantMetadata(address: 0x10), descriptor: .boundSymbol(name: "_$s7ElementSciTl"))
+        #expect(Self.typeNode(for: unnameableBase) == nil)
     }
 }

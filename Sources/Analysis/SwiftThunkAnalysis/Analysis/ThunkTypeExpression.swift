@@ -58,6 +58,12 @@ public indirect enum ThunkTypeExpression: Sendable, Hashable {
     /// `swift_getExtendedFunctionTypeMetadata` returns.
     case function(FunctionType)
 
+    /// The associated type `swift_getAssociatedTypeWitness` returns: the
+    /// member the descriptor names, of a type that is itself a generic
+    /// parameter or another associated type — `A.Element`,
+    /// `A.Inner.Leaf`.
+    case associatedType(of: ThunkTypeExpression, descriptor: AssociatedTypeDescriptorReference)
+
     /// A function type as the runtime's function type metadata records it,
     /// holding only what its flag words say and every one of those
     /// understood: a flags word with a bit this does not know never becomes
@@ -165,6 +171,24 @@ public indirect enum ThunkTypeExpression: Sendable, Hashable {
         case address(UInt64)
         case boundSymbol(name: String)
     }
+
+    /// Where an associated type descriptor (`…Tl`) is: the symbol a GOT
+    /// slot binds to — another image's protocol, `$s7ElementSciTl` — or one
+    /// at an address in this image, kept with the symbol that names it
+    /// there. A descriptor no symbol names is no reference: the member's
+    /// name is read from the symbol alone.
+    public enum AssociatedTypeDescriptorReference: Sendable, Hashable {
+        case boundSymbol(name: String)
+        case address(UInt64, symbolName: String)
+
+        /// The descriptor's symbol, as the bind or the symbol table spells it.
+        public var symbolName: String {
+            switch self {
+            case .boundSymbol(let name): name
+            case .address(_, let symbolName): symbolName
+            }
+        }
+    }
 }
 
 /// What one slot of a metadata accessor's key-argument list carries.
@@ -219,6 +243,17 @@ public enum ThunkCallee: Sendable, Hashable {
     /// ``ThunkTypeExpression/function(_:)`` when every word it is handed is
     /// understood.
     case functionTypeMetadata(FunctionTypeMetadataEntryPoint)
+    /// `swift_getAssociatedTypeWitness(request, witnessTable, conformingType,
+    /// requirementsBase, associatedType)` — yields
+    /// ``ThunkTypeExpression/associatedType(of:descriptor:)`` when the
+    /// conforming type in `x2` is a generic parameter or another associated
+    /// type, and `x3` and `x4` are the requirements base and an associated
+    /// type descriptor of one protocol.
+    case associatedTypeWitness
+    /// `swift_getAssociatedConformanceWitness(witnessTable, conformingType,
+    /// associatedType, requirementsBase, associatedConformance)` — yields a
+    /// witness table, which no name needs.
+    case associatedConformanceWitness
     /// Anything else. A branch whose result depends on it is not read.
     case unknown
 

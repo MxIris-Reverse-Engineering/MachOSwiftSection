@@ -810,6 +810,8 @@ public struct ThunkTypeEvaluator {
             result = opaqueType().map { .type($0) }
         case .functionTypeMetadata(let entryPoint):
             result = functionType(enteredThrough: entryPoint).map { .type(.function($0)) }
+        case .associatedTypeWitness, .associatedConformanceWitness:
+            result = nil
         case .availabilityCheck, .typeByMangledNameInContext, .unknown:
             result = nil
         }

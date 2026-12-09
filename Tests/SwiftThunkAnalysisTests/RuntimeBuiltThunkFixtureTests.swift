@@ -326,11 +326,12 @@ struct RuntimeBuiltThunkFixtureTests {
         }
     }
 
-    /// ASSOC + FUNC: `swift_getAssociatedTypeWitness`, then
-    /// `swift_getFunctionTypeMetadata1`.
+    /// ASSOC + FUNC: `swift_getAssociatedTypeWitness` with the owner's
+    /// argument, `$sSciTL` and `$s7ElementSciTl` yields `A.Element`, which
+    /// `swift_getFunctionTypeMetadata1` takes as the parameter.
     @Test(arguments: RuntimeBuiltProbe.Variant.allCases)
     func sequenceHolderHandlerField(variant: RuntimeBuiltProbe.Variant) throws {
-        try expectReadsOnceSupported(.sequenceHolderHandler, in: variant, missing: "associated types and function types")
+        try expectReads(.sequenceHolderHandler, in: variant)
     }
 
     /// TUPLE: `swift_getTupleTypeMetadata2`.

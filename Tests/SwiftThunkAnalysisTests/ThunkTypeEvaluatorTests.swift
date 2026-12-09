@@ -12,6 +12,7 @@ private struct TabledEnvironment: ThunkEvaluationEnvironment {
     var boundCalleesBySlot: [UInt64: ThunkCallee] = [:]
     var boundOpaqueTypeDescriptorNamesBySlot: [UInt64: String] = [:]
     var boundDataSymbolsBySlot: [UInt64: ThunkBoundDataSymbol] = [:]
+    var dataSymbolsByAddress: [UInt64: ThunkBoundDataSymbol] = [:]
     var functionsByAddress: [UInt64: [ThunkInstruction]] = [:]
     var opaqueTypeDescriptorArgumentSlots: [ThunkTypeExpression.OpaqueTypeDescriptorReference: [ThunkArgumentSlot]] = [:]
     var uint32ValuesByAddress: [UInt64: [UInt32]] = [:]
@@ -22,6 +23,7 @@ private struct TabledEnvironment: ThunkEvaluationEnvironment {
     func callee(boundInSlotAt slotAddress: UInt64) -> ThunkCallee { boundCalleesBySlot[slotAddress] ?? .unknown }
     func opaqueTypeDescriptorName(boundInSlotAt slotAddress: UInt64) -> String? { boundOpaqueTypeDescriptorNamesBySlot[slotAddress] }
     func dataSymbol(boundInSlotAt slotAddress: UInt64) -> ThunkBoundDataSymbol? { boundDataSymbolsBySlot[slotAddress] }
+    func dataSymbol(at address: UInt64) -> ThunkBoundDataSymbol? { dataSymbolsByAddress[address] }
     func instructions(ofFunctionAt address: UInt64) -> [ThunkInstruction]? { functionsByAddress[address] }
     func argumentSlots(ofOpaqueTypeDescriptor descriptor: ThunkTypeExpression.OpaqueTypeDescriptorReference) -> [ThunkArgumentSlot]? {
         opaqueTypeDescriptorArgumentSlots[descriptor]
@@ -2137,5 +2139,312 @@ struct ThunkTypeEvaluatorTests {
         ))
         #expect(evaluatedWithGlobalActorFunctionTypes(thunk, environment: environment, policy: .assumeConditionFalse) == expected)
         #expect(evaluatedWithGlobalActorFunctionTypes(thunk, environment: environment, policy: .assumeConditionTrue) == expected)
+    }
+
+    // MARK: - Associated types
+
+    private static let associatedTypeWitness: UInt64 = 0x2000_0C00
+    private static let associatedConformanceWitness: UInt64 = 0x2000_0D00
+
+    /// GOT slots binding to another image's descriptors — Reveal's
+    /// `ldr x3, [GOT $sSciTL]; ldr x4, [GOT $s7ElementSciTl]` — and to
+    /// the descriptors of the protocols of a snippet the Swift 6.4 compiler
+    /// built:
+    ///
+    ///     public protocol OuterProtocol { associatedtype Inner: InnerProtocol }
+    ///     public protocol InnerProtocol { associatedtype Leaf }
+    ///
+    /// in a module `RuntimeBuiltProbe` — the symbol names are that
+    /// compiler's, so the protocol each belongs to is read from a real
+    /// mangling.
+    private static let asyncSequenceRequirementsBaseSlot: UInt64 = 0x7A00_0100
+    private static let asyncSequenceElementSlot: UInt64 = 0x7A00_0108
+    private static let outerRequirementsBaseSlot: UInt64 = 0x7A00_0110
+    private static let outerInnerSlot: UInt64 = 0x7A00_0118
+    private static let innerRequirementsBaseSlot: UInt64 = 0x7A00_0120
+    private static let innerLeafSlot: UInt64 = 0x7A00_0128
+    /// A GOT slot that rebases onto `OuterProtocol.Inner`'s descriptor in
+    /// the image itself.
+    private static let rebasedOuterInnerSlot: UInt64 = 0x7A00_0130
+    /// An associated conformance descriptor (`…Tn`), which the environment
+    /// classifies as no data symbol.
+    private static let outerInnerConformanceSlot: UInt64 = 0x7A00_0138
+
+    /// The same descriptors at addresses in the image: a protocol the image
+    /// declares itself, its descriptors reached with `adrp` / `add`.
+    private static let inImageOuterRequirementsBase: UInt64 = 0x7C00_0010
+    private static let inImageOuterInner: UInt64 = 0x7C00_0018
+    /// An address in the image no symbol names: a stripped local descriptor.
+    private static let unnamedInImageDescriptor: UInt64 = 0x7C00_0020
+
+    private static let asyncSequenceRequirementsBase = ThunkBoundDataSymbol(name: "_$sSciTL", kind: .protocolRequirementsBaseDescriptor)
+    private static let asyncSequenceElement = ThunkBoundDataSymbol(name: "_$s7ElementSciTl", kind: .associatedTypeDescriptor)
+    private static let outerRequirementsBase = ThunkBoundDataSymbol(name: "_$s17RuntimeBuiltProbe13OuterProtocolTL", kind: .protocolRequirementsBaseDescriptor)
+    private static let outerInner = ThunkBoundDataSymbol(name: "_$s5Inner17RuntimeBuiltProbe13OuterProtocolPTl", kind: .associatedTypeDescriptor)
+    private static let innerRequirementsBase = ThunkBoundDataSymbol(name: "_$s17RuntimeBuiltProbe13InnerProtocolTL", kind: .protocolRequirementsBaseDescriptor)
+    private static let innerLeaf = ThunkBoundDataSymbol(name: "_$s4Leaf17RuntimeBuiltProbe13InnerProtocolPTl", kind: .associatedTypeDescriptor)
+
+    private var associatedTypeEnvironment: TabledEnvironment {
+        var environment = functionTypeEnvironment
+        environment.callees[Self.associatedTypeWitness] = .associatedTypeWitness
+        environment.callees[Self.associatedConformanceWitness] = .associatedConformanceWitness
+        environment.boundDataSymbolsBySlot[Self.asyncSequenceRequirementsBaseSlot] = Self.asyncSequenceRequirementsBase
+        environment.boundDataSymbolsBySlot[Self.asyncSequenceElementSlot] = Self.asyncSequenceElement
+        environment.boundDataSymbolsBySlot[Self.outerRequirementsBaseSlot] = Self.outerRequirementsBase
+        environment.boundDataSymbolsBySlot[Self.outerInnerSlot] = Self.outerInner
+        environment.boundDataSymbolsBySlot[Self.innerRequirementsBaseSlot] = Self.innerRequirementsBase
+        environment.boundDataSymbolsBySlot[Self.innerLeafSlot] = Self.innerLeaf
+        environment.pointers[Self.rebasedOuterInnerSlot] = Self.inImageOuterInner
+        environment.dataSymbolsByAddress[Self.inImageOuterRequirementsBase] = Self.outerRequirementsBase
+        environment.dataSymbolsByAddress[Self.inImageOuterInner] = Self.outerInner
+        return environment
+    }
+
+    private func evaluatedWithAssociatedTypes(_ instructions: [ThunkInstruction], environment: TabledEnvironment? = nil) -> ThunkTypeExpression? {
+        var evaluator = ThunkTypeEvaluator(environment: environment ?? associatedTypeEnvironment, instructions: instructions)
+        return evaluator.run(policy: .assumeConditionFalse).result
+    }
+
+    /// Loads the GOT slot at `slot` into `destination`.
+    private func loadSlot(_ slot: UInt64, into destination: ThunkRegister) -> [ThunkOperation] {
+        [
+            .materializePageAddress(destination: destination, pageBaseAddress: Self.dataSymbolSlotPage),
+            .loadFromMemory(destination: destination, base: destination, displacement: Int64(slot - Self.dataSymbolSlotPage)),
+        ]
+    }
+
+    /// Materializes the address `address` into `destination`.
+    private func materialize(_ address: UInt64, into destination: ThunkRegister) -> [ThunkOperation] {
+        [
+            .materializePageAddress(destination: destination, pageBaseAddress: address & ~0xFFF),
+            .addImmediate(destination: destination, source: destination, addend: Int64(address & 0xFFF)),
+        ]
+    }
+
+    /// `swift_getAssociatedTypeWitness` with the owner's first argument and
+    /// witness table from its buffer, the requirements base in `x3` and the
+    /// associated type descriptor in `x4` as `requirementsBase` and
+    /// `descriptor` load them, returning what it yields.
+    private func associatedTypeWitnessThunk(
+        conformingType: [ThunkOperation]? = nil,
+        requirementsBase: [ThunkOperation],
+        descriptor: [ThunkOperation]
+    ) -> [ThunkInstruction] {
+        let conformingTypeOperations = conformingType ?? [
+            .loadPairFromMemory(first: register(2), second: register(1), base: register(0), displacement: 0, adjustsBase: false),
+        ]
+        return sequence(conformingTypeOperations + requirementsBase + descriptor + [
+            .moveImmediate(destination: register(0), value: 0xFF),
+            .call(target: Self.associatedTypeWitness),
+            .returnFromFunction,
+        ])
+    }
+
+    /// `A.Element` of an `A: AsyncSequence` the thunk's buffer holds.
+    private static let asyncSequenceElementOfArgument = ThunkTypeExpression.associatedType(
+        of: .argument(index: 0),
+        descriptor: .boundSymbol(name: "_$s7ElementSciTl")
+    )
+
+    /// Reveal's `AsyncThrowingInclusiveReductionsSequence.transform`
+    /// thunk (`0x10028cccc`), transcribed: `ldp x2, x1, [x0]` hands the
+    /// owner's `A` and its `AsyncSequence` witness table over, `x3` and
+    /// `x4` load `$sSciTL` and `$s7ElementSciTl` from the GOT, and
+    /// `swift_getAssociatedTypeWitness` yields `A.Element` — which
+    /// `swift_getFunctionTypeMetadata2` then takes as both parameters and
+    /// the result of `@Sendable (A.Element, A.Element) async throws ->
+    /// A.Element` (flags `0x65000002`, built by `mov` and `movk`).
+    @Test func associatedTypeWitnessOfAnArgumentNamesItsMember() {
+        let requirementsBase = loadSlot(Self.asyncSequenceRequirementsBaseSlot, into: register(3))
+        let descriptor = loadSlot(Self.asyncSequenceElementSlot, into: register(4))
+        #expect(evaluatedWithAssociatedTypes(associatedTypeWitnessThunk(requirementsBase: requirementsBase, descriptor: descriptor)) == Self.asyncSequenceElementOfArgument)
+
+        let revealThunk = sequence([
+            .storePairToMemory(first: register(29), second: register(30), base: .stackPointer, displacement: -0x10, adjustsBase: true),
+            .moveRegister(destination: register(29), source: .stackPointer),
+            .loadPairFromMemory(first: register(2), second: register(1), base: register(0), displacement: 0, adjustsBase: false),
+        ] + requirementsBase + descriptor + [
+            .moveImmediate(destination: register(0), value: 0xFF),
+            .call(target: Self.associatedTypeWitness),
+            .moveRegister(destination: register(1), source: register(0)),
+            .moveImmediate(destination: register(0), value: 2),
+            .moveImmediateKeepingOtherBits(destination: register(0), value: 0x6500, shift: 16),
+            .moveRegister(destination: register(2), source: register(1)),
+            .moveRegister(destination: register(3), source: register(1)),
+            .loadPairFromMemory(first: register(29), second: register(30), base: .stackPointer, displacement: 0x10, adjustsBase: true),
+            .branch(target: Self.functionTypeMetadata2),
+        ])
+        #expect(evaluatedWithAssociatedTypes(revealThunk) == .function(ThunkTypeExpression.FunctionType(
+            parameters: [.init(type: Self.asyncSequenceElementOfArgument), .init(type: Self.asyncSequenceElementOfArgument)],
+            result: Self.asyncSequenceElementOfArgument,
+            isSendable: true,
+            isAsync: true,
+            throwing: .untyped
+        )))
+    }
+
+    /// `A.Inner.Leaf`: the first call yields `A.Inner`, kept in a
+    /// callee-saved register; `swift_getAssociatedConformanceWitness`
+    /// yields `A.Inner`'s `InnerProtocol` witness table; and the second
+    /// `swift_getAssociatedTypeWitness` takes `A.Inner` as the conforming
+    /// type — another associated type, named member by member.
+    @Test func nestedAssociatedTypeNamesItsMember() {
+        let instructions = sequence([
+            .loadPairFromMemory(first: register(19), second: register(20), base: register(0), displacement: 0, adjustsBase: false),
+            .moveRegister(destination: register(1), source: register(20)),
+            .moveRegister(destination: register(2), source: register(19)),
+        ] + loadSlot(Self.outerRequirementsBaseSlot, into: register(3))
+            + loadSlot(Self.outerInnerSlot, into: register(4)) + [
+            .moveImmediate(destination: register(0), value: 0xFF),
+            .call(target: Self.associatedTypeWitness),
+            .moveRegister(destination: register(21), source: register(0)),
+            // The witness table of `A.Inner: InnerProtocol`.
+            .moveRegister(destination: register(0), source: register(20)),
+            .moveRegister(destination: register(1), source: register(19)),
+            .moveRegister(destination: register(2), source: register(21)),
+        ] + loadSlot(Self.outerRequirementsBaseSlot, into: register(3))
+            + loadSlot(Self.outerInnerConformanceSlot, into: register(4)) + [
+            .call(target: Self.associatedConformanceWitness),
+            .moveRegister(destination: register(1), source: register(0)),
+            .moveRegister(destination: register(2), source: register(21)),
+        ] + loadSlot(Self.innerRequirementsBaseSlot, into: register(3))
+            + loadSlot(Self.innerLeafSlot, into: register(4)) + [
+            .moveImmediate(destination: register(0), value: 0xFF),
+            .call(target: Self.associatedTypeWitness),
+            .returnFromFunction,
+        ])
+        #expect(evaluatedWithAssociatedTypes(instructions) == .associatedType(
+            of: .associatedType(of: .argument(index: 0), descriptor: .boundSymbol(name: Self.outerInner.name)),
+            descriptor: .boundSymbol(name: Self.innerLeaf.name)
+        ))
+    }
+
+    /// The compiler calls `swift_getAssociatedTypeWitness` only for a
+    /// conforming type it does not know: a concrete one's witness is known
+    /// statically. A concrete type in `x2` — a metadata symbol, a constant
+    /// record, an accessor's result — means the call was misread, and so
+    /// does a word nobody knows: no type.
+    @Test func concreteConformingTypeAnswersNil() {
+        let requirementsBase = loadSlot(Self.asyncSequenceRequirementsBaseSlot, into: register(3))
+        let descriptor = loadSlot(Self.asyncSequenceElementSlot, into: register(4))
+        let conformingTypes: [(String, [ThunkOperation])] = [
+            ("a bound metadata symbol", intMetadata(into: register(2))),
+            ("a constant metadata record", materialize(0x7D00_0040, into: register(2))),
+            ("an accessor's result", [
+                .loadFromMemory(destination: register(1), base: register(0), displacement: 0),
+                .moveImmediate(destination: register(0), value: 0),
+                .call(target: Self.stateAccessor),
+                .moveRegister(destination: register(2), source: register(0)),
+            ]),
+            ("an unknown word", [.moveImmediate(destination: register(2), value: 0x1234)]),
+            ("nothing", []),
+        ]
+        for (description, conformingType) in conformingTypes {
+            let thunk = associatedTypeWitnessThunk(conformingType: conformingType, requirementsBase: requirementsBase, descriptor: descriptor)
+            #expect(evaluatedWithAssociatedTypes(thunk) == nil, "\(description)")
+        }
+    }
+
+    /// The requirements base and the associated type descriptor must be of
+    /// one protocol, each of its own kind, at the symbol itself: a member
+    /// named from a descriptor of another protocol than the witness table's
+    /// would be a real, wrong name.
+    @Test func requirementBaseOfAnotherProtocolAnswersNil() {
+        let cases: [(String, requirementsBase: [ThunkOperation], descriptor: [ThunkOperation])] = [
+            ("another protocol's requirements base",
+             loadSlot(Self.outerRequirementsBaseSlot, into: register(3)), loadSlot(Self.asyncSequenceElementSlot, into: register(4))),
+            ("another protocol's descriptor",
+             loadSlot(Self.asyncSequenceRequirementsBaseSlot, into: register(3)), loadSlot(Self.innerLeafSlot, into: register(4))),
+            ("the two swapped",
+             loadSlot(Self.asyncSequenceElementSlot, into: register(3)), loadSlot(Self.asyncSequenceRequirementsBaseSlot, into: register(4))),
+            ("a requirements base for the descriptor",
+             loadSlot(Self.asyncSequenceRequirementsBaseSlot, into: register(3)), loadSlot(Self.asyncSequenceRequirementsBaseSlot, into: register(4))),
+            ("a descriptor past its symbol",
+             loadSlot(Self.asyncSequenceRequirementsBaseSlot, into: register(3)),
+             loadSlot(Self.asyncSequenceElementSlot, into: register(4)) + [.addImmediate(destination: register(4), source: register(4), addend: 8)]),
+            ("an associated conformance descriptor",
+             loadSlot(Self.outerRequirementsBaseSlot, into: register(3)), loadSlot(Self.outerInnerConformanceSlot, into: register(4))),
+            ("a metadata symbol for the descriptor",
+             loadSlot(Self.asyncSequenceRequirementsBaseSlot, into: register(3)), intMetadata(into: register(4))),
+            ("no requirements base",
+             [], loadSlot(Self.asyncSequenceElementSlot, into: register(4))),
+        ]
+        for (description, requirementsBase, descriptor) in cases {
+            let thunk = associatedTypeWitnessThunk(requirementsBase: requirementsBase, descriptor: descriptor)
+            #expect(evaluatedWithAssociatedTypes(thunk) == nil, "\(description)")
+        }
+        // The same thunk with the two of one protocol reads.
+        let matching = associatedTypeWitnessThunk(
+            requirementsBase: loadSlot(Self.outerRequirementsBaseSlot, into: register(3)),
+            descriptor: loadSlot(Self.outerInnerSlot, into: register(4))
+        )
+        #expect(evaluatedWithAssociatedTypes(matching) == .associatedType(of: .argument(index: 0), descriptor: .boundSymbol(name: Self.outerInner.name)))
+    }
+
+    /// A protocol the image declares itself has its descriptors in the
+    /// image: reached with `adrp` / `add`, or through a GOT slot that
+    /// rebases onto them, each is named by the image's symbol at its
+    /// address. One no symbol names — stripped — names nothing.
+    @Test func inImageDescriptorIsNamedByItsSymbol() {
+        let expected = ThunkTypeExpression.associatedType(
+            of: .argument(index: 0),
+            descriptor: .address(Self.inImageOuterInner, symbolName: Self.outerInner.name)
+        )
+        let materialized = associatedTypeWitnessThunk(
+            requirementsBase: materialize(Self.inImageOuterRequirementsBase, into: register(3)),
+            descriptor: materialize(Self.inImageOuterInner, into: register(4))
+        )
+        #expect(evaluatedWithAssociatedTypes(materialized) == expected)
+
+        let rebased = associatedTypeWitnessThunk(
+            requirementsBase: materialize(Self.inImageOuterRequirementsBase, into: register(3)),
+            descriptor: loadSlot(Self.rebasedOuterInnerSlot, into: register(4))
+        )
+        #expect(evaluatedWithAssociatedTypes(rebased) == expected)
+
+        let unnamedDescriptor = associatedTypeWitnessThunk(
+            requirementsBase: materialize(Self.inImageOuterRequirementsBase, into: register(3)),
+            descriptor: materialize(Self.unnamedInImageDescriptor, into: register(4))
+        )
+        #expect(evaluatedWithAssociatedTypes(unnamedDescriptor) == nil)
+        let unnamedRequirementsBase = associatedTypeWitnessThunk(
+            requirementsBase: materialize(Self.unnamedInImageDescriptor, into: register(3)),
+            descriptor: materialize(Self.inImageOuterInner, into: register(4))
+        )
+        #expect(evaluatedWithAssociatedTypes(unnamedRequirementsBase) == nil)
+    }
+
+    /// `swift_getAssociatedConformanceWitness` yields a witness table: no
+    /// type, but a word an accessor's witness-table slot takes, so the
+    /// accessor still names its type.
+    @Test func associatedConformanceWitnessYieldsAWitnessTable() {
+        var conformance = ThunkTypeEvaluator(environment: associatedTypeEnvironment, instructions: sequence([
+            .loadPairFromMemory(first: register(1), second: register(0), base: register(0), displacement: 0, adjustsBase: false),
+            .call(target: Self.associatedConformanceWitness),
+            .returnFromFunction,
+        ]))
+        let outcome = conformance.run(policy: .assumeConditionFalse)
+        #expect(conformance.value(of: register(0)) == .witnessTable)
+        #expect(outcome.result == nil)
+
+        // `TagTrait<A.Element>`, its witness table from the conformance call.
+        let instructions = sequence([
+            .loadPairFromMemory(first: register(2), second: register(1), base: register(0), displacement: 0, adjustsBase: false),
+        ] + loadSlot(Self.asyncSequenceRequirementsBaseSlot, into: register(3))
+            + loadSlot(Self.asyncSequenceElementSlot, into: register(4)) + [
+            .moveImmediate(destination: register(0), value: 0xFF),
+            .call(target: Self.associatedTypeWitness),
+            .moveRegister(destination: register(19), source: register(0)),
+            .call(target: Self.associatedConformanceWitness),
+            .moveRegister(destination: register(2), source: register(0)),
+            .moveRegister(destination: register(1), source: register(19)),
+            .moveImmediate(destination: register(0), value: 0),
+            .call(target: Self.tagTraitAccessor),
+            .returnFromFunction,
+        ])
+        #expect(evaluatedWithAssociatedTypes(instructions) == .bound(
+            accessorAddress: Self.tagTraitAccessor,
+            typeArguments: [Self.asyncSequenceElementOfArgument]
+        ))
     }
 }

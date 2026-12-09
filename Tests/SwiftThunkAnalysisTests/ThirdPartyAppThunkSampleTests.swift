@@ -86,6 +86,12 @@ struct ThirdPartyAppSample: Sendable {
         sliceUUID: UUID(uuidString: "B922E645-CB6C-37C4-BB24-CB94350B79E5")!
     )
 
+    /// Reveal 59 (21890), the arm64 slice.
+    static let reveal = ThirdPartyAppSample(
+        path: "/Applications/Reveal.app/Contents/MacOS/Reveal",
+        sliceUUID: UUID(uuidString: "2C4305C0-94A6-37F9-AE21-C920265E98D2")!
+    )
+
     /// Not a third-party app: the Tips widget extension of macOS 27.2.1
     /// (26B131), the arm64e slice — one of the fourteen system widget
     /// extensions that carry the same outlined version-checked thunk. Gated
@@ -247,6 +253,25 @@ struct ThirdPartyAppThunkSampleTests {
     func pasteboardViewerGlobalActorShimReads() async throws {
         let text = try await unconditionalType(ofThunkAt: 1723260, in: .pasteboardViewer, ownerLayout: Self.oneParameterOwner)
         #expect(text == "@Swift.MainActor @Sendable (SwiftUIIntrospect.IntrospectionPlatformViewController) -> Swift.Optional<A>")
+    }
+
+    // MARK: - ASSOC
+
+    /// Reveal's copy of swift-async-algorithms'
+    /// `AsyncThrowingInclusiveReductionsSequence<Base: AsyncSequence>.transform`
+    /// (the thunk `0x10028cccc`, shared by its `Iterator`): `ldp x2, x1,
+    /// [x0]` hands the owner's `Base` and its witness table to
+    /// `swift_getAssociatedTypeWitness` with `$sSciTL` and
+    /// `$s7ElementSciTl` from the GOT, and the `Base.Element` it yields is
+    /// both parameters and the result of the function type
+    /// `swift_getFunctionTypeMetadata2` builds from flags `0x65000002` (two
+    /// parameters, escaping, `throws`, `async`, `@Sendable`) — the
+    /// library's `@Sendable (Base.Element, Base.Element) async throws ->
+    /// Base.Element`.
+    @Test(.enabled(if: ThirdPartyAppSample.reveal.isAvailable, "needs Reveal 59 (arm64 LC_UUID 2C4305C0-94A6-37F9-AE21-C920265E98D2)"))
+    func revealAssociatedFunctionTypeReads() async throws {
+        let text = try await unconditionalType(ofThunkAt: 2673868, in: .reveal, ownerLayout: Self.oneParameterOwner)
+        #expect(text == "@Sendable (A.Element, A.Element) async throws -> A.Element")
     }
 
     // MARK: - Both arms of a version check

@@ -95,7 +95,19 @@ package struct ThunkTypeNodeBuilder: ThunkTypeNodeBuildingLogging {
             return node
         case .function(let functionType):
             return Self.functionTypeNode(for: functionType, typeNode: typeNode(for:))
+        case .associatedType(let base, let descriptor):
+            return Self.associatedTypeNode(memberOf: base, descriptor: descriptor, typeNode: typeNode(for:))
         }
+    }
+
+    // MARK: - Associated types
+
+    package static func associatedTypeNode(
+        memberOf base: ThunkTypeExpression,
+        descriptor: ThunkTypeExpression.AssociatedTypeDescriptorReference,
+        typeNode: (ThunkTypeExpression) -> Node?
+    ) -> Node? {
+        nil
     }
 
     /// The type a metadata symbol is the metadata of — `global →
