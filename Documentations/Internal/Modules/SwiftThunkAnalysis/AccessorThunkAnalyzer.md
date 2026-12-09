@@ -91,7 +91,7 @@ flags 的校验集中在内部的 `ThunkFunctionTypeDecoding`（函数类型，�
 | `RuntimeBuiltTypeNodeTests` | 函数类型、元组、关联类型、ObjC 类的节点，与真实 mangled name demangle 出的节点逐个对照 |
 | `RuntimeBuiltThunkFixtureTests` | 现编的带符号与 `strip -x` 两份探针，每个字段一条；与 runtime 的答案对照 |
 | `ThirdPartyAppThunkSampleTests`、`CacheFrameworkThunkSampleTests` | 只有真实样本才有的形状（重入链、垫片、拆开的检查、Ghostty 在共用函数体里的检查 `ghosttySplitCheckReads`、转跳 thunk、cache 里别的镜像），按文件路径与 `LC_UUID` 门控 |
-| `ThunkRegisterTrackerTests` | `adrp` / `add` 地址跟踪 |
+| `ThunkRegisterTrackerTests` | `adrp` / `add` 地址跟踪；`fmov` 写到的通用寄存器作废（`fmovForgetsItsDestination`） |
 | `ConstructedThunkOracleTests` | 构造型 thunk 与预期答案对照 |
 | `MergedAccessorFixtureTests` | 编译器合并的 `…MaTm` accessor |
 | `RealThunkShapeProbe`、`ThunkResolutionSurveyProbe` | 在真实镜像上普查形状的探针 |

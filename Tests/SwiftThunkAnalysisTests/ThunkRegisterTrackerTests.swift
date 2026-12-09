@@ -45,6 +45,19 @@ struct ThunkRegisterTrackerTests {
         #expect(tracker.value(of: .simd(0)) == nil)
     }
 
+    /// `fmov xN, dM` moves a SIMD&FP word the tracker does not follow, so
+    /// the general-purpose register it lands in no longer holds the
+    /// address it held; `fmov dM, xN` leaves the source alone.
+    @Test func fmovForgetsItsDestination() {
+        var tracker = ThunkRegisterTracker()
+        tracker.apply(.materializePageAddress(destination: base, pageBaseAddress: 0x4000))
+        tracker.apply(.materializePageAddress(destination: first, pageBaseAddress: 0x5000))
+        tracker.apply(.moveLowSIMDWord(destination: base, source: .simd(0)))
+        tracker.apply(.moveLowSIMDWord(destination: .simd(1), source: first))
+        #expect(tracker.value(of: base) == nil)
+        #expect(tracker.address(of: first) == 0x5000)
+    }
+
     /// The tracker does not merge `movk` into what a register held; it
     /// forgets the register instead of leaving the old value there.
     @Test func movkForgetsItsDestination() {
