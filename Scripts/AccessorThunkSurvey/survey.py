@@ -35,7 +35,11 @@ rendered. The interfaces themselves go to `outputs/`, which --compare reads.
 
 --compare exits 1 when a line that read as a type before prints a
 placeholder now, or reads as a different type: the two changes the proposal
-must never make.
+must never make. It exits 1 as well when a binary that rendered cleanly
+before does not now (a crash, a timeout, any nonzero exit — its output may
+be cut short, which only looks like fewer placeholders), when a binary is
+in one run only, and when a run lacks a binary's interface: each is a
+comparison that was never made.
 """
 
 from __future__ import annotations
@@ -367,6 +371,10 @@ class BinaryComparison:
     new_row: SurveyRow | None
     changes: list[LineChange]
     note: str = ""
+    # Why the binary as a whole fails the comparison, when it does: it is
+    # in one run only, a run lacks its interface, or it rendered cleanly
+    # before and does not now. Empty when only its lines are to be judged.
+    failure: str = ""
 
 
 def compare_corpus(corpus: str, old_directory: Path, new_directory: Path) -> list[BinaryComparison]:
@@ -379,20 +387,25 @@ def compare_corpus(corpus: str, old_directory: Path, new_directory: Path) -> lis
         old_row = old_rows.get(path)
         new_row = new_rows.get(path)
         if old_row is None or new_row is None:
-            comparisons.append(BinaryComparison(path, old_row, new_row, [], "only in the " + ("new" if old_row is None else "old") + " run"))
+            failure = "only in the " + ("new" if old_row is None else "old") + " run"
+            comparisons.append(BinaryComparison(path, old_row, new_row, [], failure, failure))
             continue
         if new_row.exit_code == "SKIP" and old_row.exit_code == "SKIP":
             continue
+        exit_code_note = f"exit code {old_row.exit_code} -> {new_row.exit_code}" if old_row.exit_code != new_row.exit_code else ""
+        # A render that stopped partway leaves a cut-off interface, whose
+        # placeholder count only looks lower.
+        exit_code_failure = exit_code_note if old_row.exit_code == "0" and new_row.exit_code != "0" else ""
         name = output_name(path)
         old_output = old_directory / "outputs" / f"{name}.swift"
         new_output = new_directory / "outputs" / f"{name}.swift"
         if not old_output.exists() or not new_output.exists():
-            comparisons.append(BinaryComparison(path, old_row, new_row, [], "interface missing from a run"))
+            failure = "; ".join(reason for reason in ["interface missing from a run", exit_code_failure] if reason)
+            comparisons.append(BinaryComparison(path, old_row, new_row, [], failure, failure))
             continue
         changes = compare_outputs(old_output, new_output)
-        note = f"exit code {old_row.exit_code} -> {new_row.exit_code}" if old_row.exit_code != new_row.exit_code else ""
-        if changes or note:
-            comparisons.append(BinaryComparison(path, old_row, new_row, changes, note))
+        if changes or exit_code_note:
+            comparisons.append(BinaryComparison(path, old_row, new_row, changes, exit_code_note, exit_code_failure))
     return comparisons
 
 
@@ -403,6 +416,7 @@ def comparison_report(corpus: str, comparisons: list[BinaryComparison], old_rows
         f"binaries {len(old_rows)} -> {len(new_rows)}"
     ]
     forbidden = 0
+    failed_binaries = []
     for comparison in comparisons:
         old_placeholders = comparison.old_row.placeholders if comparison.old_row else "-"
         new_placeholders = comparison.new_row.placeholders if comparison.new_row else "-"
@@ -412,12 +426,19 @@ def comparison_report(corpus: str, comparisons: list[BinaryComparison], old_rows
         summary = ", ".join(f"{category} {count}" for category, count in counts.items() if count)
         suffix = f" ({comparison.note})" if comparison.note else ""
         lines.append(f"{comparison.path}: {old_placeholders} -> {new_placeholders}; {summary or 'no line changes'}{suffix}")
+        if comparison.failure:
+            forbidden += 1
+            failed_binaries.append(comparison)
+            lines.append(f"  failed: {comparison.failure}")
         for change in comparison.changes:
             if change.category in FORBIDDEN_CATEGORIES:
                 forbidden += 1
                 lines.append(f"  {change.category}:")
                 lines.append(f"    - {change.old_line.strip()}")
                 lines.append(f"    + {change.new_line.strip()}")
+    if failed_binaries:
+        lines.append(f"{len(failed_binaries)} binaries not compared cleanly:")
+        lines.extend(f"  {comparison.path}: {comparison.failure}" for comparison in failed_binaries)
     return "\n".join(lines), forbidden
 
 
@@ -492,7 +513,11 @@ def main(argv: list[str]) -> int:
         print(report)
         total_forbidden += forbidden
     if total_forbidden:
-        print(f"{total_forbidden} line(s) that read as a type now print a placeholder or another type", file=sys.stderr)
+        print(
+            f"{total_forbidden} forbidden change(s): lines that read as a type and now print a placeholder or another type, "
+            "or binaries that rendered cleanly before and do not now, are in one run only, or lack an interface",
+            file=sys.stderr,
+        )
         return 1
     return 0
 

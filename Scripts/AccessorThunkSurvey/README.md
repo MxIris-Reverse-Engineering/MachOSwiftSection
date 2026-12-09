@@ -63,7 +63,15 @@ Standard library only; Python 3.9 or later (on a non-interactive ssh session to 
 | `still-placeholder` | carries as many unread references, and other text differs |
 | `added` / `removed` | has no counterpart in the other run (a branch comment the reader now writes) |
 
-It prints the placeholder totals, one line per binary that changed, and every `regressed` and `retyped` line in full, and exits 1 when there is any: those are the two changes the proposal must never make. A binary present in one run only, or whose exit code changed, is listed too.
+It prints the placeholder totals, one line per binary that changed, and every `regressed` and `retyped` line in full, and exits 1 when there is any: those are the two changes the proposal must never make.
+
+A binary whose lines cannot be judged fails the comparison too, and is listed again at the end of its corpus with the reason. It exits 1 when a binary:
+
+- rendered with exit code 0 before and with any other now — a crash (`139`), a timeout (`124`), a skip. Its interface may be cut short, which only looks like fewer placeholders;
+- is in one run only;
+- has no interface file in one of the runs.
+
+A binary whose exit code changed in any other way — nonzero before, zero now, or failing alike in both runs — is listed or left out as its lines decide, and does not fail the comparison.
 
 ## Tests
 

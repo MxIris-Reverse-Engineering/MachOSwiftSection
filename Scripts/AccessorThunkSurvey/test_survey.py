@@ -200,21 +200,73 @@ class CompareTests(unittest.TestCase):
         self.write_run(self.new_directory, {"/Applications/A.app/Contents/MacOS/A": "let b: Swift.Int\n"})
         self.assertEqual(self.compare()[0], [])
 
-    def test_a_binary_in_one_run_only_is_listed(self) -> None:
+    def test_a_binary_only_in_the_new_run_fails(self) -> None:
         self.write_run(self.old_directory, {"/Applications/A.app/Contents/MacOS/A": "let b: Swift.Int\n"})
         self.write_run(self.new_directory, {
             "/Applications/A.app/Contents/MacOS/A": "let b: Swift.Int\n",
             "/Applications/B.app/Contents/MacOS/B": "let c: Swift.Int\n",
         })
-        comparisons = self.compare()[0]
+        comparisons, report, forbidden = self.compare()
         self.assertEqual([(comparison.path, comparison.note) for comparison in comparisons], [("/Applications/B.app/Contents/MacOS/B", "only in the new run")])
+        self.assertEqual(forbidden, 1)
+        self.assertIn("/Applications/B.app/Contents/MacOS/B: only in the new run", report)
+        self.assertEqual(self.run_main(), 1)
 
-    def test_a_changed_exit_code_is_listed_without_line_changes(self) -> None:
+    def test_a_binary_only_in_the_old_run_fails(self) -> None:
+        self.write_run(self.old_directory, {
+            "/Applications/A.app/Contents/MacOS/A": "let b: Swift.Int\n",
+            "/Applications/B.app/Contents/MacOS/B": "let c: accessor function at 4\n",
+        })
+        self.write_run(self.new_directory, {"/Applications/A.app/Contents/MacOS/A": "let b: Swift.Int\n"})
+        self.assertEqual(self.compare()[2], 1)
+        self.assertEqual(self.run_main(), 1)
+
+    def test_a_crash_with_fewer_placeholders_fails(self) -> None:
+        # Cut short by the crash, the interface prints fewer placeholders —
+        # what a resolved one looks like.
+        path = "/Applications/A.app/Contents/MacOS/A"
+        self.write_run(self.old_directory, {path: "let a: accessor function at 12\nlet b: accessor function at 16\n"})
+        self.write_run(self.new_directory, {path: "let a: accessor function at 12\n"}, exit_codes={path: "139"})
+        comparisons, report, forbidden = self.compare()
+        self.assertEqual([comparison.note for comparison in comparisons], ["exit code 0 -> 139"])
+        self.assertEqual(forbidden, 1)
+        self.assertIn("failed: exit code 0 -> 139", report)
+        self.assertEqual(self.run_main(), 1)
+
+    def test_a_timeout_with_no_line_changes_fails(self) -> None:
         path = "/Applications/A.app/Contents/MacOS/A"
         self.write_run(self.old_directory, {path: "let b: Swift.Int\n"})
-        self.write_run(self.new_directory, {path: "let b: Swift.Int\n"}, exit_codes={path: "133"})
-        comparisons = self.compare()[0]
-        self.assertEqual([comparison.note for comparison in comparisons], ["exit code 0 -> 133"])
+        self.write_run(self.new_directory, {path: "let b: Swift.Int\n"}, exit_codes={path: str(SURVEY.TIMED_OUT_EXIT_CODE)})
+        comparisons, _, forbidden = self.compare()
+        self.assertEqual([comparison.note for comparison in comparisons], ["exit code 0 -> 124"])
+        self.assertEqual(forbidden, 1)
+        self.assertEqual(self.run_main(), 1)
+
+    def test_a_missing_interface_fails(self) -> None:
+        path = "/Applications/A.app/Contents/MacOS/A"
+        self.write_run(self.old_directory, {path: "let b: Swift.Int\n"})
+        self.write_run(self.new_directory, {path: "let b: Swift.Int\n"})
+        (self.new_directory / "outputs" / f"{SURVEY.output_name(path)}.swift").unlink()
+        comparisons, _, forbidden = self.compare()
+        self.assertEqual([comparison.failure for comparison in comparisons], ["interface missing from a run"])
+        self.assertEqual(forbidden, 1)
+        self.assertEqual(self.run_main(), 1)
+
+    def test_a_binary_failing_in_both_runs_is_no_new_failure(self) -> None:
+        path = "/Applications/A.app/Contents/MacOS/A"
+        self.write_run(self.old_directory, {path: "let b: Swift.Int\n"}, exit_codes={path: "139"})
+        self.write_run(self.new_directory, {path: "let b: Swift.Int\n"}, exit_codes={path: "139"})
+        self.assertEqual(self.compare()[0], [])
+        self.assertEqual(self.run_main(), 0)
+
+    def test_a_binary_that_renders_now_is_listed_but_passes(self) -> None:
+        path = "/Applications/A.app/Contents/MacOS/A"
+        self.write_run(self.old_directory, {path: "let b: Swift.Int\n"}, exit_codes={path: "139"})
+        self.write_run(self.new_directory, {path: "let b: Swift.Int\n"})
+        comparisons, _, forbidden = self.compare()
+        self.assertEqual([comparison.note for comparison in comparisons], ["exit code 139 -> 0"])
+        self.assertEqual(forbidden, 0)
+        self.assertEqual(self.run_main(), 0)
 
 
 class ArgumentTests(unittest.TestCase):
