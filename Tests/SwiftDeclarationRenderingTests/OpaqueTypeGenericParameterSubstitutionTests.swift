@@ -224,6 +224,8 @@ final class OpaqueTypeGenericParameterSubstitutionTests: MachOSwiftSectionFixtur
         let declarationReference = try #require(rewritten.descendant(at: GenericSubstitutionBoundaryShape.nestedOpaqueTypeDeclaration.declarationPath))
         let descriptorSymbolNode = Node.create(kind: .global, children: [Node.create(kind: .opaqueTypeDescriptor, children: [declarationReference])])
         let remangledName = try mangleAsString(descriptorSymbolNode)
-        #expect(remangledName == GenericSubstitutionBoundaryShape.popoverCoreDescriptorSymbolName)
+        // The remangler writes the symbol as the export trie spells it, with
+        // the linker's leading underscore.
+        #expect(remangledName == "_" + GenericSubstitutionBoundaryShape.popoverCoreDescriptorSymbolName)
     }
 }
