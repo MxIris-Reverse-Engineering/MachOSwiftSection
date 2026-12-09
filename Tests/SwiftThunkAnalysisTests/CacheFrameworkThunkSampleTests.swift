@@ -63,30 +63,35 @@ struct CacheFrameworkThunkSampleTests {
 
     // MARK: - C2 / C3: constant metadata in another image
 
-    /// `_RealityKit_SwiftUI`'s gesture-responder modifier: the satisfied arm
-    /// asks `swift_getOpaqueTypeMetadata2` for SwiftUI's descriptor through
-    /// a GOT slot bound to SwiftUI's address of it; the other arm hands the
-    /// view it was given back — moved from `d0` to `x0` by `fmov`.
+    /// `_RealityKit_SwiftUI`'s gesture-responder modifier: `if #available(macOS 26.0, *)`
+    /// around SwiftUI's `rootEntityGestureResponder()`, else the view it was
+    /// given. The satisfied arm asks `swift_getOpaqueTypeMetadata2` for the
+    /// descriptor through a GOT slot bound to SwiftUI's address of it, which
+    /// SwiftUI exports (`…rootEntityGestureResponder…QOMQ` in the SDK's
+    /// `SwiftUI.tbd`); the interface expands it to
+    /// `ModifiedContent<ViewAdaptor<ARView>, RootEntityGestureResponderModifier>`.
+    /// The other arm hands back the thunk's first generic argument — moved
+    /// from `d0` to `x0` by `fmov`.
     @Test func realityKitSwiftUIThunkReads() async throws {
         let arms = try await bothArms(ofThunkAt: 3_720_132_280, inImageNamed: "_RealityKit_SwiftUI", checkingMacOS: (26, 0))
         try #require(arms.count == 2, "\(arms)")
-        #expect(arms[0].contains("RootEntityGestureResponderModifier"), "\(arms[0])")
-        #expect(arms[0].contains("_RealityKit_SwiftUI.ViewAdaptor<RealityKit.ARView>"), "\(arms[0])")
+        #expect(arms[0].contains("opaque return type of (extension in SwiftUI):SwiftUI.View.rootEntityGestureResponder()"), "\(arms[0])")
         #expect(arms[1] == "A", "\(arms[1])")
     }
 
-    /// AppleMediaServicesUIKitInternal's toolbar: the satisfied arm loads
-    /// constant metadata SwiftUI holds — the address a GOT slot of the
-    /// cache holds, in another image — and the other arm instantiates its
-    /// type from a mangled name through a stripped copy of the runtime's
-    /// helper.
+    /// AppleMediaServicesUIKitInternal's toolbar: `if #available(macOS 14.5, *)`.
+    /// The satisfied arm loads constant metadata SwiftUI holds — the address
+    /// a GOT slot of the cache holds, in another image — of
+    /// `LimitedAvailabilityToolbarContent`, which the SDK declares
+    /// non-generic (`@frozen internal struct LimitedAvailabilityToolbarContent`),
+    /// so naming it by its record leaves no argument out. The other arm
+    /// instantiates its type from a mangled name through a stripped copy of
+    /// the runtime's helper.
     @Test func appleMediaServicesThunkReads() async throws {
-        let arms = try await bothArms(ofThunkAt: 3_788_272_724, inImageNamed: "AppleMediaServicesUIKitInternal", checkingMacOS: (26, 0))
+        let arms = try await bothArms(ofThunkAt: 3_788_272_724, inImageNamed: "AppleMediaServicesUIKitInternal", checkingMacOS: (14, 5))
         try #require(arms.count == 2, "\(arms)")
-        #expect(arms[0].contains("SwiftUI._ConditionalContent<SwiftUI.LimitedAvailabilityToolbarContent"), "\(arms[0])")
+        #expect(arms[0] == "SwiftUI.LimitedAvailabilityToolbarContent", "\(arms[0])")
         #expect(arms[1].contains("SwiftUI.TupleToolbarContent<()>"), "\(arms[1])")
-        for arm in arms {
-            #expect(!arm.contains("accessor function at"), "\(arm)")
-        }
+        #expect(!arms[1].contains("accessor function at"), "\(arms[1])")
     }
 }
