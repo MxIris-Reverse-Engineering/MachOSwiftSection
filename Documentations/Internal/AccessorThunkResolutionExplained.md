@@ -414,7 +414,7 @@ b    swift_getFunctionTypeMetadata2
 
 - 每条路径都以 `br xN` 结束，`xN` 从同一个常量槽读出，`x0`–`x5` 还是进来时的值；`ret`、经寄存器的调用、`b` 出去的路径都不算；
 - 函数里每次调用都是那次 once 调用：直接调 `dispatch_once`，或调一个设好 token 与 block 再尾调用它的函数（经 `importedFunctionName(calledAt:)` 认 stub 背后的名字）；
-- block 的 invoke 函数只向 `dlsym` 要那两个名字（经 `cString(at:)` 读），把结果写进同一个槽，别的什么都不写。
+- block 的 invoke 函数只向 `dlsym` 要那两个名字（经 `cString(at:)` 读），把结果写进同一个槽，别的什么都不写：每一条存储都要说得清写到哪里——基址既不是栈指针、也不是已知地址的 `str` / `stp` / SIMD 存储直接不认（它可能写到那个槽），`dlsym` 的结果写到槽以外的任何地方（栈也算）也不认。两个 app 的 invoke 函数只写自己的栈帧和那个槽。
 
 Arc 与 Pasteboard Viewer 的垫片带内联的 `dispatch_once` 快路径（`cmn x8, #-1; b.ne`），只有慢路径的写法也认。预筛看开头 12 条：先出现条件分支，或 `x0`–`x5` 全存进被调方保存的寄存器之后才出现调用。任何一环不符就不认。两个 app 都读成 `@Swift.MainActor @Sendable (SwiftUIIntrospect.IntrospectionPlatformViewController) -> A?`，与 swiftui-introspect 的源码一致。
 

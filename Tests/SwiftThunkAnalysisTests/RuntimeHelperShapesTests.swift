@@ -550,9 +550,14 @@ struct GlobalActorFunctionTypeShimTests {
 
     /// The block's invoke function: `dlsym` for the entry point, stored in
     /// `storedSlot`; when that answered null, `dlsym` for the standalone
-    /// one, stored there too.
-    private static func initializerInstructions(storedSlot: UInt64 = slot, secondName: UInt64 = standaloneNameAddress) -> [ThunkInstruction] {
-        let epilogue = initializer + 15 * 4
+    /// one, stored there too. `afterFirstStore` goes right after the first
+    /// store.
+    private static func initializerInstructions(
+        storedSlot: UInt64 = slot,
+        secondName: UInt64 = standaloneNameAddress,
+        afterFirstStore: [ThunkOperation] = []
+    ) -> [ThunkInstruction] {
+        let epilogue = initializer + UInt64((15 + afterFirstStore.count) * 4)
         return sequence([
             .storePairToMemory(first: register(20), second: register(19), base: .stackPointer, displacement: -0x20, adjustsBase: true),
             .storePairToMemory(first: register(29), second: register(30), base: .stackPointer, displacement: 0x10, adjustsBase: false),
@@ -563,6 +568,7 @@ struct GlobalActorFunctionTypeShimTests {
             .call(target: dlsymStub),
             .materializePageAddress(destination: register(19), pageBaseAddress: storedSlot & ~0xFFF),
             .storeToMemory(source: register(0), base: register(19), displacement: Int64(storedSlot & 0xFFF)),
+        ] + afterFirstStore + [
             .branchIfNotZero(register: register(0), target: epilogue),
             .materializePageAddress(destination: register(1), pageBaseAddress: namePage),
             .addImmediate(destination: register(1), source: register(1), addend: Int64(secondName - namePage)),
@@ -575,6 +581,32 @@ struct GlobalActorFunctionTypeShimTests {
             .returnFromFunction,
         ], startingAt: initializer)
     }
+
+    /// Writes the block's invoke function could make beside filling the
+    /// slot, none of which the shim's library makes: what the slot holds
+    /// is then not just `dlsym`'s answer, or the answer went elsewhere too.
+    private static let initializerWritesBesideTheSlot: [(String, [ThunkOperation])] = [
+        ("a store through a register nobody knows", [
+            .storeToMemory(source: register(20), base: register(9), displacement: 0),
+        ]),
+        ("a pair stored through a register nobody knows", [
+            .storePairToMemory(first: register(20), second: register(21), base: register(9), displacement: 0, adjustsBase: false),
+        ]),
+        ("the answer stored at another address too", [
+            .materializePageAddress(destination: register(10), pageBaseAddress: otherSlot & ~0xFFF),
+            .storeToMemory(source: register(0), base: register(10), displacement: Int64(otherSlot & 0xFFF)),
+        ]),
+        ("the answer stored as half of a pair", [
+            .materializePageAddress(destination: register(10), pageBaseAddress: otherSlot & ~0xFFF),
+            .storePairToMemory(first: register(0), second: register(20), base: register(10), displacement: Int64(otherSlot & 0xFFF), adjustsBase: false),
+        ]),
+        ("the answer stored on the stack", [
+            .storeToMemory(source: register(0), base: .stackPointer, displacement: 8),
+        ]),
+        ("SIMD registers stored through a register nobody knows", [
+            .storeSIMDRegistersToMemory(sources: [.simd(0)], base: register(9), displacement: 0, wordsPerRegister: 2),
+        ]),
+    ]
 
     /// The image around the shim: the once function, the block literal
     /// whose invoke pointer is the initializer, the two names, and the two
@@ -674,6 +706,14 @@ struct GlobalActorFunctionTypeShimTests {
         #expect(!Self.isRecognized(otherInvoke), "the block invokes another function")
 
         #expect(!Self.isRecognized(Self.environment(shim: Self.shim(writing: writing, onceCall: [.call(target: 0x9F00)]))), "a call nobody can read")
+        // Every one of these left the slot filled from `dlsym`, and was
+        // recognized: a store whose base nobody knows was skipped, and so
+        // was the answer written to another address too.
+        for (name, afterFirstStore) in Self.initializerWritesBesideTheSlot {
+            let writingElsewhere = Self.environment(shim: Self.shim(writing: writing))
+            writingElsewhere.functionsByAddress[Self.initializer] = Self.initializerInstructions(afterFirstStore: afterFirstStore)
+            #expect(!Self.isRecognized(writingElsewhere), "\(name)")
+        }
         #expect(!Self.isRecognized(Self.environment(shim: Self.shim(writing: writing, onceCall: [.indirectCall(register: Self.register(16))]))), "a call through a register")
     }
 }

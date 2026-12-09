@@ -402,12 +402,31 @@ package enum RuntimeHelperShapes {
     /// every call it makes is `dlsym` with `x1` one of those names, every
     /// store into `slot` stores such an answer, and there is at least one.
     ///
+    /// Every store is accounted for, so that nothing else can reach the
+    /// slot and the answer reaches nothing else: a store through a base
+    /// that is neither the stack pointer nor a known address may write the
+    /// slot, and is refused; an answer stored anywhere but the slot — the
+    /// stack included — is refused too. The library's invoke function
+    /// writes the slot and its own frame, nothing more.
+    ///
     /// Read in address order: the function is straight-line but for the
     /// `cbnz` that skips the second lookup, and every register the reading
     /// relies on is set before the branch or again after it.
     private static func fillsSlotFromDlsym(_ slot: UInt64, initializer: [ThunkInstruction], environment: any ThunkEvaluationEnvironment) -> Bool {
         var valuesByRegister: [ThunkRegister: ShimValue] = [:]
         var storeCount = 0
+        /// Where a store writes: the stack, which never holds the slot — a
+        /// global — a known address, or somewhere nobody knows.
+        enum StoreBase {
+            case stack
+            case address(UInt64)
+            case unknown
+        }
+        func storeBase(_ base: ThunkRegister, displacement: Int64) -> StoreBase {
+            if base.isStackPointer { return .stack }
+            guard case .address(let baseAddress) = valuesByRegister[base] else { return .unknown }
+            return .address(baseAddress &+ UInt64(bitPattern: displacement))
+        }
         for instruction in initializer {
             switch instruction.operation {
             case .call(let target):
@@ -420,15 +439,37 @@ package enum RuntimeHelperShapes {
                 apply(instruction.operation, to: &valuesByRegister)
                 valuesByRegister[ThunkRegister(number: 0)] = .globalActorEntryPoint
             case .storeToMemory(let source, let base, let displacement):
-                guard case .address(let baseAddress) = valuesByRegister[base], baseAddress &+ UInt64(bitPattern: displacement) == slot else { continue }
-                guard valuesByRegister[source] == .globalActorEntryPoint else { return false }
-                storeCount += 1
-            case .storePairToMemory(_, _, let base, let displacement, _):
-                if case .address(let baseAddress) = valuesByRegister[base] {
-                    let pairStart = baseAddress &+ UInt64(bitPattern: displacement)
+                let storesAnswer = valuesByRegister[source] == .globalActorEntryPoint
+                switch storeBase(base, displacement: displacement) {
+                case .address(slot):
+                    guard storesAnswer else { return false }
+                    storeCount += 1
+                case .address, .stack:
+                    guard !storesAnswer else { return false }
+                case .unknown:
+                    return false
+                }
+            case .storePairToMemory(let first, let second, let base, let displacement, _):
+                guard valuesByRegister[first] != .globalActorEntryPoint, valuesByRegister[second] != .globalActorEntryPoint else { return false }
+                switch storeBase(base, displacement: displacement) {
+                case .address(let pairStart):
                     if slot == pairStart || slot == pairStart &+ 8 { return false }
+                case .stack:
+                    break
+                case .unknown:
+                    return false
                 }
                 apply(instruction.operation, to: &valuesByRegister)
+            case .storeSIMDRegistersToMemory(let sources, let base, let displacement, let wordsPerRegister):
+                switch storeBase(base, displacement: displacement) {
+                case .address(let start):
+                    let byteCount = UInt64(sources.count * wordsPerRegister * 8)
+                    if slot >= start, slot &- start < byteCount { return false }
+                case .stack:
+                    break
+                case .unknown:
+                    return false
+                }
             case .indirectCall, .indirectBranch, .branch, .trap:
                 return false
             default:

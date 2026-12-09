@@ -67,7 +67,7 @@ flags 的校验集中在内部的 `ThunkFunctionTypeDecoding`（函数类型，�
 两种函数在发布的 app 里没有名字，求值器也跟不进去，于是在环境给调用目标起名时按形状认（package 可见、纯分析层，只吃 `ThunkInstruction` 与环境）：
 
 - `isMangledNameInstantiationCopy(_:environment:)`：编译器复制进镜像的 `__swift_instantiateConcreteTypeFromMangledName*`，`strip -x` 后没有本地符号。判据：至多 6 条建栈帧指令之后第一次读内存是从入口 `x0`（或它的拷贝，`mov x8, x0` 这种）读缓存字，读之前 `x0` 与拷贝都没被写过；整个函数恰好一次 `bl` 或跳出函数的 `b`，目标是 `swift_getTypeByMangledNameInContext*` 之一；调用前 generic environment 与 generic arguments 两个寄存器（`TypeByMangledNameEntryPoint.genericEnvironmentRegisters`）是立即数 0。认出后环境答 `.mangledNameInstantiation`，之后走已有路径。
-- `isGlobalActorFunctionTypeShim(_:environment:)`：`libswiftCompatibilityConcurrency.a` 链进来的 `swift_getFunctionTypeMetadataGlobalActorBackDeploy`。判据：每条路径都以 `br xN` 结束、`xN` 来自同一个常量槽、`x0`–`x5` 不变；每次调用都是那次 `dispatch_once`；block 的 invoke 只把 `dlsym` 对两个规定名字的答案写进那个槽。认出后环境答 `.functionTypeMetadata(.globalActor)`。
+- `isGlobalActorFunctionTypeShim(_:environment:)`：`libswiftCompatibilityConcurrency.a` 链进来的 `swift_getFunctionTypeMetadataGlobalActorBackDeploy`。判据：每条路径都以 `br xN` 结束、`xN` 来自同一个常量槽、`x0`–`x5` 不变；每次调用都是那次 `dispatch_once`；block 的 invoke 只把 `dlsym` 对两个规定名字的答案写进那个槽——基址未知的存储不认，答案写到槽以外（栈也算）不认。认出后环境答 `.functionTypeMetadata(.globalActor)`。
 
 环境只对本镜像里没有名字的地址试，先解码开头 12 条预筛（副本的判据看前 7 条，垫片的看 12 条），过了才整段解码；正在识别的地址记在 `RuntimeHelperRecognition` 里，识别途中问回自己答 `.unknown`。判据为什么这样定、真实样本，见导读的「在运行时拼类型的 thunk」。
 
