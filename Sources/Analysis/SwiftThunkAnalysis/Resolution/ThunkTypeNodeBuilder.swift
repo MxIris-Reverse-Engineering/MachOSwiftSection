@@ -33,7 +33,9 @@ fileprivate protocol ThunkTypeNodeBuildingLogging {}
 /// downstream read it as they read the compiler's own references. A
 /// function type `swift_getFunctionTypeMetadata*` yields is built the way
 /// the runtime names function type metadata, its parameters, result,
-/// global actor and thrown error named by the same rules.
+/// global actor and thrown error named by the same rules. An associated
+/// type `swift_getAssociatedTypeWitness` yields becomes the
+/// `dependentMemberType` a mangled `A.Element` demangles to.
 package struct ThunkTypeNodeBuilder: ThunkTypeNodeBuildingLogging {
     package let machO: MachOFile
     package let environment: MachOThunkEnvironment
@@ -102,12 +104,35 @@ package struct ThunkTypeNodeBuilder: ThunkTypeNodeBuildingLogging {
 
     // MARK: - Associated types
 
+    /// The member `swift_getAssociatedTypeWitness` yields, as the node the
+    /// demangler reads from the compiler's mangling of it:
+    /// `dependentMemberType(type(<base>), dependentAssociatedTypeRef(identifier))`
+    /// in a `.type` envelope — `A.Element`, `A.Inner.Leaf`. The member's
+    /// name comes from the descriptor's symbol. The reference carries no
+    /// protocol, as the compiler mangles it when the base conforms to one
+    /// protocol declaring the name (`7ElementQz`); the evaluator already
+    /// required the descriptor to be of the witness table's protocol.
+    ///
+    /// `typeNode` names the base: the builder's own ``typeNode(for:)``, or
+    /// a table in a test. `nil` when the base cannot be named or the
+    /// symbol is no associated type descriptor.
     package static func associatedTypeNode(
         memberOf base: ThunkTypeExpression,
         descriptor: ThunkTypeExpression.AssociatedTypeDescriptorReference,
         typeNode: (ThunkTypeExpression) -> Node?
     ) -> Node? {
-        nil
+        guard let member = ProtocolDescriptorSymbols.associatedType(ofDescriptorNamed: descriptor.symbolName),
+              let baseNode = typeNode(base)
+        else { return nil }
+        let baseTypeNode = baseNode.kind == .type ? baseNode : Node.createTransient(kind: .type, children: [baseNode])
+        return Node.createTransient(kind: .type, children: [
+            Node.createTransient(kind: .dependentMemberType, children: [
+                baseTypeNode,
+                Node.createTransient(kind: .dependentAssociatedTypeRef, children: [
+                    Node.createTransient(kind: .identifier, text: member.name),
+                ]),
+            ]),
+        ])
     }
 
     /// The type a metadata symbol is the metadata of — `global →

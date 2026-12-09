@@ -176,6 +176,8 @@ package final class MachOThunkEnvironment: ThunkEvaluationEnvironment, MachOThun
         "_swift_getFunctionTypeMetadataGlobalActorStandalone": .functionTypeMetadata(.globalActor),
         "_swift_getFunctionTypeMetadataGlobalActorBackDeploy": .functionTypeMetadata(.globalActor),
         "_swift_getExtendedFunctionTypeMetadata": .functionTypeMetadata(.extended),
+        "_swift_getAssociatedTypeWitness": .associatedTypeWitness,
+        "_swift_getAssociatedConformanceWitness": .associatedConformanceWitness,
     ]
 
     /// The image's own symbols among ``namedRuntimeSymbols``, by address —

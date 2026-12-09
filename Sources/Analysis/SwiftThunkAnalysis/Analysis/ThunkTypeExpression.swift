@@ -1,5 +1,6 @@
 import Foundation
 import MachOSwiftSection
+import Demangling
 
 /// A type a thunk computes, written as what the instructions *say* rather
 /// than as an address: which argument it started from, which accessor it
@@ -343,6 +344,64 @@ public struct ThunkBoundDataSymbol: Sendable, Hashable {
         case .fullTypeMetadata: 8
         case .associatedTypeDescriptor, .protocolRequirementsBaseDescriptor, .objCClass: nil
         }
+    }
+}
+
+/// What the symbols of the two protocol descriptors
+/// `swift_getAssociatedTypeWitness` takes say: which protocol each belongs
+/// to, and which member an associated type descriptor names — read from
+/// their demangling, with or without the leading underscore a bind spells.
+///
+/// The text of the two cannot be compared: a requirements base mangles the
+/// protocol first (`$s17RuntimeBuiltProbe13InnerProtocolTL`), an
+/// associated type descriptor the member's name first
+/// (`$s4Leaf17RuntimeBuiltProbe13InnerProtocolPTl`).
+enum ProtocolDescriptorSymbols {
+    /// The member an associated type descriptor (`…Tl`) names, and the
+    /// protocol declaring it as the `type(protocol)` node the symbol
+    /// demangles to; `nil` for any other symbol.
+    static func associatedType(ofDescriptorNamed symbolName: String) -> (name: String, protocolType: Node)? {
+        guard let entityNode = entityNode(ofSymbolNamed: symbolName), entityNode.kind == .associatedTypeDescriptor,
+              let referenceNode = entityNode.firstChild, referenceNode.kind == .dependentAssociatedTypeRef,
+              referenceNode.children.count == 2,
+              let identifierNode = referenceNode.children.first, identifierNode.kind == .identifier,
+              let name = identifierNode.text, !name.isEmpty,
+              let protocolType = referenceNode.children.last, isProtocolType(protocolType)
+        else { return nil }
+        return (name, protocolType)
+    }
+
+    /// The protocol a requirements base descriptor (`…TL`) belongs to, as
+    /// the `type(protocol)` node the symbol demangles to; `nil` for any
+    /// other symbol.
+    static func protocolType(ofRequirementsBaseDescriptorNamed symbolName: String) -> Node? {
+        guard let entityNode = entityNode(ofSymbolNamed: symbolName), entityNode.kind == .protocolRequirementsBaseDescriptor,
+              entityNode.children.count == 1, let protocolType = entityNode.firstChild, isProtocolType(protocolType)
+        else { return nil }
+        return protocolType
+    }
+
+    /// Whether the requirements base `requirementsBaseName` and the
+    /// associated type descriptor `associatedTypeDescriptorName` belong to
+    /// one protocol — the same protocol node, not only the same name.
+    static func belongToOneProtocol(requirementsBaseNamed requirementsBaseName: String, associatedTypeDescriptorNamed associatedTypeDescriptorName: String) -> Bool {
+        guard let requirementsProtocol = protocolType(ofRequirementsBaseDescriptorNamed: requirementsBaseName),
+              let member = associatedType(ofDescriptorNamed: associatedTypeDescriptorName)
+        else { return false }
+        return member.protocolType == requirementsProtocol
+    }
+
+    /// The one entity a symbol names — the child of its `global` node.
+    /// Demangled transiently; the tree is read and dropped.
+    private static func entityNode(ofSymbolNamed symbolName: String) -> Node? {
+        guard let symbolNode = try? demangleAsNodeTransient(symbolName),
+              symbolNode.kind == .global, symbolNode.children.count == 1
+        else { return nil }
+        return symbolNode.firstChild
+    }
+
+    private static func isProtocolType(_ node: Node) -> Bool {
+        node.kind == .type && node.children.count == 1 && node.firstChild?.kind == .protocol
     }
 }
 

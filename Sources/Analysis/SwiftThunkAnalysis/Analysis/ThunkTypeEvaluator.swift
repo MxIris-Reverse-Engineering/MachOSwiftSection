@@ -18,6 +18,11 @@ import Foundation
 /// and `swift_getExtendedFunctionTypeMetadata` name one from a flags word,
 /// the parameters and the result — and the last two from a global actor,
 /// extended flags and a thrown error type (``ThunkFunctionTypeDecoding``).
+/// A generic owner's associated type comes from
+/// `swift_getAssociatedTypeWitness`, which names the member of a generic
+/// parameter — or of another associated type — a protocol's descriptor
+/// names (`A.Element`); `swift_getAssociatedConformanceWitness` yields the
+/// witness table a member of a member is asked through.
 /// Every call the environment does not recognize makes the value that
 /// depends on it unknown, and an unknown result is reported as `nil`, never
 /// as a guess.
@@ -810,8 +815,10 @@ public struct ThunkTypeEvaluator {
             result = opaqueType().map { .type($0) }
         case .functionTypeMetadata(let entryPoint):
             result = functionType(enteredThrough: entryPoint).map { .type(.function($0)) }
-        case .associatedTypeWitness, .associatedConformanceWitness:
-            result = nil
+        case .associatedTypeWitness:
+            result = associatedType().map { .type($0) }
+        case .associatedConformanceWitness:
+            result = .witnessTable
         case .availabilityCheck, .typeByMangledNameInContext, .unknown:
             result = nil
         }
@@ -891,6 +898,54 @@ public struct ThunkTypeEvaluator {
         }
         guard let typeArguments = Self.typeArguments(slots: argumentSlots, values: argumentValues) else { return nil }
         return .opaqueType(descriptor: descriptor, ordinal: Int(ordinal), typeArguments: typeArguments)
+    }
+
+    /// What `swift_getAssociatedTypeWitness(request, witnessTable,
+    /// conformingType, requirementsBase, associatedType)` returns for the
+    /// registers as they are: the member the descriptor in `x4` names, of
+    /// the type in `x2`. `nil` unless the type in `x2` is a generic
+    /// parameter or another associated type — the compiler asks the runtime
+    /// only for a type it does not know, so a concrete one means the call
+    /// was misread — and `x3` and `x4` hold a requirements base and an
+    /// associated type descriptor of one protocol, each a data symbol a
+    /// slot binds to or one at an address the image names. The witness
+    /// table in `x1` names nothing.
+    private func associatedType() -> ThunkTypeExpression? {
+        guard case .type(let conformingType) = valuesByRegister[ThunkRegister(number: 2)] else { return nil }
+        switch conformingType {
+        case .argument, .associatedType:
+            break
+        default:
+            return nil
+        }
+        guard let requirementsBase = descriptorSymbol(heldBy: ThunkRegister(number: 3), kind: .protocolRequirementsBaseDescriptor),
+              let descriptor = descriptorSymbol(heldBy: ThunkRegister(number: 4), kind: .associatedTypeDescriptor),
+              ProtocolDescriptorSymbols.belongToOneProtocol(
+                  requirementsBaseNamed: requirementsBase.symbol.name,
+                  associatedTypeDescriptorNamed: descriptor.symbol.name
+              )
+        else { return nil }
+        let reference: ThunkTypeExpression.AssociatedTypeDescriptorReference = if let address = descriptor.address {
+            .address(address, symbolName: descriptor.symbol.name)
+        } else {
+            .boundSymbol(name: descriptor.symbol.name)
+        }
+        return .associatedType(of: conformingType, descriptor: reference)
+    }
+
+    /// The descriptor of `kind` `register` holds: a data symbol a slot
+    /// binds to, at the symbol itself, or an address the image's symbol of
+    /// that kind names — with the address. `nil` for anything else.
+    private func descriptorSymbol(heldBy register: ThunkRegister, kind: ThunkBoundDataSymbol.Kind) -> (symbol: ThunkBoundDataSymbol, address: UInt64?)? {
+        switch valuesByRegister[register] {
+        case .boundDataSymbol(let symbol, let addend) where addend == 0 && symbol.kind == kind:
+            return (symbol, nil)
+        case .address(let address):
+            guard let symbol = environment.dataSymbol(at: address), symbol.kind == kind else { return nil }
+            return (symbol, address)
+        default:
+            return nil
+        }
     }
 
     /// What a function type metadata entry point returns for the registers
