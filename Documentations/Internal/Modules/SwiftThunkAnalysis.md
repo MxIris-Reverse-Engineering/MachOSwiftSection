@@ -37,7 +37,7 @@ SwiftThunkAnalysis 干一件事：**不执行 thunk，把它算出来**。
 ## 重要类型
 
 - [`AccessorThunkReader`](SwiftThunkAnalysis/AccessorThunkReader.md)：thunk 一侧的唯一入口；连带 `MachOThunkEnvironment`（调用目标怎么起名、按镜像缓存什么）、`ThunkTypeNodeBuilder`（带实参的 accessor 拼名字的两条路）、偏移口径，以及按输入形态列的「当前能读到什么」。
-- [`AccessorThunkAnalyzer`](SwiftThunkAnalysis/AccessorThunkAnalyzer.md)：三种实测形状、版本检查的三种写法与转跳 thunk、两次符号求值、三条故意的拒绝；连带 `ThunkTypeEvaluator` 的跟进规则与它认的运行时入口、`RuntimeHelperShapes`、`ThunkFunctionTypeDecoding`。
+- [`AccessorThunkAnalyzer`](SwiftThunkAnalysis/AccessorThunkAnalyzer.md)：三种实测形状、版本检查的三种写法、在调用处按寄存器值认出的检查与转跳 thunk、两次符号求值（含没认出的二选一答空）、三条故意的拒绝；连带 `ThunkTypeEvaluator` 的跟进规则与它认的运行时入口、`RuntimeHelperShapes`、`ThunkFunctionTypeDecoding`。
 - [`CapstoneThunkDecoder`](SwiftThunkAnalysis/CapstoneThunkDecoder.md)：Capstone v6 的解码边界，函数结尾怎么推出来。
 - [`ObjCMembers`](SwiftThunkAnalysis/ObjCMembers.md)：两档联结证据、显式 selector 的判定前提、`ObjCProtocolWitnesses`。
 
@@ -45,6 +45,8 @@ SwiftThunkAnalysis 干一件事：**不执行 thunk，把它算出来**。
 
 - **一个真实存在、完全限定、但是错的类型名，比一个占位符坏得多**：表达式里任何一块认不出（一个 flag 位、一个标签串、一个描述符），整个结果答 `nil`。见 [三条故意的拒绝](SwiftThunkAnalysis/AccessorThunkAnalyzer.md#三条故意的拒绝)。
 - **有版本检查的 thunk，每一支都读出才给答案**，否则整个留占位：只剩一支时它会被印成不带条件的 `typealias`，读者分不清那是当前平台还是旧系统的类型。见 [`AccessorThunkReader`](SwiftThunkAnalysis/AccessorThunkReader.md#一次读取的调用链)。
+- **没认出版本检查时，两遍求值读出不同的类型就整个答空**（`selectionNotRecognized`），不取先跑的那一遍；被跟进的函数这样选时，这次调用的结果按未知处理。唯一认得出的二选一是 noncopyable 字段的门：直接答 `$sytN + 8` 的那支是给旧 runtime 的替身，取另一支。见 [两次符号求值](SwiftThunkAnalysis/AccessorThunkAnalyzer.md#两次符号求值)。
+- **在调用处按寄存器值认版本检查，只对环境已认出名字、目标写在指令里的检查函数做**：任意调用前都可能恰好放着四个小常量，无名的检查函数不猜，留占位（Photos、AgenticFeedbackUI）。
 - **可用性检查的调用永远不跟进**，它的结果必须保持未知，后面的条件分支才会两支都跑。检查藏在 [outlined helper](../../Glossary.md#outlined-helper) 里时，helper 照常跟进，不跟的是它尾调用的检查函数。
 - **被跟进的函数没动过栈指针、且经 `ret` 或尾调用正常离开，才整份采纳它的寄存器与栈槽**；开过栈帧或半途结束的，按 AAPCS 只取 `x0`。见 [`AccessorThunkAnalyzer`](SwiftThunkAnalysis/AccessorThunkAnalyzer.md)。
 - **cache 镜像的偏移不是文件偏移**，四套记账混用不报错只出错。见 [偏移口径](SwiftThunkAnalysis/AccessorThunkReader.md#偏移口径一个混用就静默出错的地方)。
@@ -57,7 +59,7 @@ SwiftThunkAnalysis 干一件事：**不执行 thunk，把它算出来**。
 
 ## 测试锚点
 
-`Tests/SwiftThunkAnalysisTests/`：`CapstoneThunkDecoderTests`（真实指令编码）、`AccessorThunkAnalyzerTests` 与 `ThunkTypeEvaluatorTests`（合成指令序列，不需要二进制）、`RuntimeHelperShapesTests`、`BoundDataSymbolTests`、`StrippedProtocolDescriptorTests`、`RuntimeBuiltTypeNodeTests`（在运行时拼类型的规则与节点形状）、`RuntimeBuiltThunkFixtureTests`（现编的带符号与剥了符号两份探针）、`ThirdPartyAppThunkSampleTests` 与 `CacheFrameworkThunkSampleTests`（按 `LC_UUID` 门控的真实样本）、`AccessorThunkTypeInGenericExtensionTests`（带实参 accessor 的两条拼法）、`StandaloneFileThunkResolutionTests`、`SimulatorRuntimeThunkResolutionTests`、`ArchivedIOSCacheThunkTests`、`MergedAccessorFixtureTests`、`ThunkEnvironmentImageTablesTests`（按镜像缓存的计时尺子）、`MalformedThunkInputTests`。各套件钉住什么见各类型文档的「测试」一节。ObjC 成员表的端到端测试在 SwiftDumpTests 的 `ObjCMemberDumpTests` 与 SwiftInterfaceTests 的 `ObjCMemberRecoveryTests`。
+`Tests/SwiftThunkAnalysisTests/`：`CapstoneThunkDecoderTests`（真实指令编码）、`AccessorThunkAnalyzerTests` 与 `ThunkTypeEvaluatorTests`（合成指令序列，不需要二进制）、`RuntimeHelperShapesTests`、`BoundDataSymbolTests`、`StrippedProtocolDescriptorTests`、`RuntimeBuiltTypeNodeTests`（在运行时拼类型的规则与节点形状）、`RuntimeBuiltThunkFixtureTests`（现编的带符号与剥了符号两份探针）、`ThirdPartyAppThunkSampleTests` 与 `CacheFrameworkThunkSampleTests`（按 `LC_UUID` 门控的真实样本）、`AccessorThunkTypeInGenericExtensionTests`（带实参 accessor 的两条拼法）、`StandaloneFileThunkResolutionTests`、`SimulatorRuntimeThunkResolutionTests`、`ArchivedIOSCacheThunkTests`、`MergedAccessorFixtureTests`、`ThunkEnvironmentImageTablesTests`（按镜像缓存的计时尺子）、`MalformedThunkInputTests`、`ForeignCacheMetadataNamingTests` 与 `PrespecializedMetadataNamingTests`（常量 metadata 在别的镜像、预特化 record 不命名）、`ProbeImageExclusivityScanTests`（读探针镜像的套件都声明独占）。各套件钉住什么见各类型文档的「测试」一节。ObjC 成员表的端到端测试在 SwiftDumpTests 的 `ObjCMemberDumpTests` 与 SwiftInterfaceTests 的 `ObjCMemberRecoveryTests`。
 
 反汇编 resolver 是每个 task 的默认值，所以快照基线里 fixture 的 kind-9 字段就是解析后的类型；要看占位符的测试自己 scope 一个什么都不答的 resolver，见 [`AccessorThunkReader`](SwiftThunkAnalysis/AccessorThunkReader.md#测试)。
 

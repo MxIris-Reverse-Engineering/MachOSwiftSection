@@ -3875,6 +3875,7 @@
   - 公开 API 只做加法：`ThunkTypeExpression`、`ThunkCallee`、`ThunkOperation`、`ThunkTypeEvaluator.Value` 加 case，`ThunkEvaluationEnvironment` 加带默认实现的要求，新增 `ThunkBoundDataSymbol`；`.boundSymbol` 保留给 opaque 描述符。下游没有人 switch 这些枚举。
   - 跟进规则：同一个函数只有带着完全相同的 `x0`–`x7` 再进入才算递归，深度上限 3 → 4；序言里往栈上的前序写回按位移挪栈指针、保留栈内容（提案没写，开了栈帧的 Extended 回部署 helper 要读调用方栈上的参数数组）。
   - cache 里别的镜像按它的导出名命名，不建那个镜像的符号索引；数据地址的持有镜像不能只问 `CacheImageLocator`（它只看 `__TEXT`），改为核对 segment、再到依赖镜像里按 segment 找。
+  - 没认出版本检查的 thunk，两遍求值读出不同类型时整个答空（`selectionNotRecognized`），不再取先跑的那一遍：那是给一个没人判定过的条件印出真实的类型。唯一认得出的二选一是 noncopyable 字段的门，直接答 `$sytN + 8` 的那支是编译器给旧 runtime 的替身，取另一支。
 - **实现中加的修复步骤**：
   - 剥了符号的副本先 `mov x8, x0` 再读缓存字（Context），第一版判据不收：识别时把 `x0` 的拷贝也当缓存参数，读之前被改写就不认（提案步骤 7a）。
   - 解码器的函数边界：往回跳的 `b` 结束函数——剥了符号的 V1 副本把慢路径放在 `ret` 之后、`b` 回共用收尾，旧规则读进了下一个函数（Ducky；C1 检查点的修复）。
@@ -3883,10 +3884,21 @@
   - 静态链接又被剥了符号的库（swift-sharing）里，关联类型描述符没有符号：从本镜像协议描述符的要求表与关联类型名表认出它，拼成编译器本来会给的符号名再交给求值器（提案步骤 8a，新类型 `ProtocolRequirementDescriptorIndex`）。
   - cache 对比里 NotesUI 一行 `@objc static func shared()` 丢了 `@objc`：二分到函数边界那条修复，基线的 `@objc` 是旧边界读过函数结尾、碰巧撞上一个页基址得来的假证据，判为不是回归、不修，守护测试钉住、裁决记入 [ReviewAdjudications A112](ReviewAdjudications.md)（提案步骤 12a）。
   - 版本检查的形状识别不看被调函数与平台值，UTM 一次函数类型调用的四个立即数被认成「platform 1946157056」的检查：现在要求平台是 Mach-O 认得的、被调函数不是已认出的运行时入口。
+  - 整体自审第 1 轮修了 8 条，每条都先有变红的测试：
+    - 没认出版本检查、两遍读出不同类型时整个 thunk 答空；求值器跟进叫不出名的函数时同理，被调函数在两个类型之间选就按未知处理；noncopyable 标志槽为 0 的门认出旧 runtime 的替身、取另一支，为此 `dataSymbol(at:)` 改成按 segment 找别的 cache 镜像。
+    - thunk 第一条是 `b X`、`X` 无名时一律改读 `X`：`X` 在解码窗口内时，解码器会把中间的相邻函数连同它的版本检查读进来；ObjC IMP 的引用读取同样只引用 `X`。
+    - 一条 `fmov` 测试原来测不到低位字未知的情形，改成真能变红。
+    - `survey.py --compare` 遇到渲染失败（基线退出码 0、这次非 0）、只在一边、缺输出文件的二进制也算失败：被截断的输出看上去只是占位变少了。
+    - 泛型值类型的 metadata record（编译器预特化的 `Box<Int>`）答 `nil`：经描述符只读得出 `Box`。
+    - 读探针镜像的套件都声明 `ExclusiveImageAccess`，加源码扫描 `ProbeImageExclusivityScanTests`。
+    - `@objc(Name)` 改过名的 Swift 类经 `ObjCRuntimeNames.classNode(forRuntimeName:in:)` 回退到 Swift 名，不再印成不存在的 `__C.Name`。
+    - 依赖镜像只认与根出自同一份 cache 的：根在归档 cache、依赖被找到宿主 cache 时，两份 cache 的地址范围重叠。
+  - 另有两条不修、一条误报：`movk` 一律按 64 位合并（读 flags 的一方只取低 32 位），实现时就这样定的，不修（提案正文随后改）；全局 actor 垫片预筛的嵌套识别实测最多两层、不到渲染时间的 1%，不修（[ReviewAdjudications](ReviewAdjudications.md) A114）；`offset(forAddress:)` 遇到最高位置位的地址会 trap 是误报，本包依赖的 MachOKitExtensions 版本早已答 `nil`（A113）。
+  - 上面「没认出版本检查就答空」一加，14 个 thunk 变回占位（Ghostty、Photos、cache 里 7 个镜像）：都是真实的版本检查，之前印出的是不带条件的满足支。加提案步骤 11a，调用已认出名字的检查函数时按求值器当时的寄存器值读四个参数（outlined helper 写 `w0`、`w1` 后 `ret`、thunk 再写 `w2`、`w3` 的写法，与 Ghostty 在共用函数体里检查的写法），读回其中 11 个；剩下 3 个（Photos 两个、AgenticFeedbackUI 一个）的检查函数没有名字，不猜，留占位。
 - **落地模块**：`SwiftThunkAnalysis`（`CapstoneThunkDecoder` 与 `ThunkInstruction` 的 `movk` / `fmov`、`ThunkTypeExpression`、`ThunkTypeEvaluator`、新的 `ThunkFunctionTypeDecoding` 与 `RuntimeHelperShapes`、`AccessorThunkAnalyzer`、`AccessorThunkReader`、`MachOThunkEnvironment`、`DependencyImageResolver`、新的 `ProtocolRequirementDescriptorIndex`、`ThunkTypeNodeBuilder` 与 `MetadataNaming`）；`SwiftObjCInterop` 加 `ObjCRuntimeNames.classRuntimeNamesByClassObjectOffset(in:)`（package）。渲染层不改代码。顺带修了两个测试的剥符号副本：`cp` 加 `strip -x` 做出的副本与原件同一个 install name 与 `LC_UUID`，每镜像缓存把两份当成一个镜像，剥了符号那份借到了完整版的符号名（[FixtureTestingAndContinuousIntegration.md](FixtureTestingAndContinuousIntegration.md)）。
-- **文档**：[AccessorThunkResolutionExplained.md](AccessorThunkResolutionExplained.md) 新增「在运行时拼类型的 thunk」一节（每种形状认什么、读成什么、认不出时怎样，带真实样本），改写第二至四步、frameless callee、代码地图、验证、已知降级与术语对照；[OpaqueTypeResolutionProgress.md](OpaqueTypeResolutionProgress.md) 加第 9 批、三行普查与探针样本、待办；[Modules/SwiftThunkAnalysis.md](Modules/SwiftThunkAnalysis.md) 与 `AccessorThunkAnalyzer`、`AccessorThunkReader`、`CapstoneThunkDecoder` 三篇类型文档；`ObjCClassHierarchy` 类型文档提一句新函数；术语表登记 runtime helper copy。CLI 没有新 flag、输出格式不变，agent 插件 skill 不用改。
-- **验证**（JHs-Mac-Studio-Ultra）：每一步先只提交测试、跑红再实现，见提案落地步骤。普查对基线：第三方 app 与扩展 1051 → 1（剩 Telegram 内嵌的 `SharedCore.framework`，默认搜索路径推不出），cache 框架 231 → 0，系统 app 0 → 0；每次对比的 `retyped` 行都逐条对着机器码判读过，新读法全对（旧读法是只剩一支的无条件类型，或自相矛盾的「always:」注释）。现编探针带符号与剥了符号两份的全部字段读出，非泛型字段与 runtime 的答案一致。总检查点（渲染 A/B、全量测试）见提案落地步骤 C3。
-- **留下的**：app 内嵌框架不在默认搜索路径里；`dataSymbol(at:)` 对 cache 别的镜像的地址只经 `CacheImageLocator`，落在 `__DATA` 里的数据符号找不到镜像；ObjC 成员的 IMP 内联了实现、两边只共有一个无名地址时联结不上（NotesUI，需要新的证据种类，另立提案）；MachOKitExtensions 的 `SharedCacheRegistry` 不认领晚注册的缓存组，第一个镜像的每镜像缓存留到进程结束；`ImageAddressSpace.offset(forAddress:)` 在 cache 分支遇到最高位置位的地址会 trap；一个 `Body` 里多处带条件的引用时，分支注释多出一行「always:」；Keyboard Cowboy 两个同名私有 `@objc protocol SBApp` 共用一张成员表，输出随哈希种子变。
+- **文档**：[AccessorThunkResolutionExplained.md](AccessorThunkResolutionExplained.md) 新增「在运行时拼类型的 thunk」一节（每种形状认什么、读成什么、认不出时怎样，带真实样本），改写第二至四步、frameless callee、代码地图、验证、已知降级与术语对照；[OpaqueTypeResolutionProgress.md](OpaqueTypeResolutionProgress.md) 加第 9 批、三行普查与探针样本、待办；自审第 1 轮与第 11a 步之后，导读补了「没认出的选择：两遍读出不同类型」与「在调用处按寄存器值认」，已知降级、看板与模块文档同步；[Modules/SwiftThunkAnalysis.md](Modules/SwiftThunkAnalysis.md) 与 `AccessorThunkAnalyzer`、`AccessorThunkReader`、`CapstoneThunkDecoder` 三篇类型文档；`ObjCClassHierarchy` 类型文档提一句新函数；术语表登记 runtime helper copy。CLI 没有新 flag、输出格式不变，agent 插件 skill 不用改。
+- **验证**（JHs-Mac-Studio-Ultra）：每一步先只提交测试、跑红再实现，见提案落地步骤。普查对基线：第三方 app 与扩展 1051 → 1（剩 Telegram 内嵌的 `SharedCore.framework`，默认搜索路径推不出），cache 框架 231 → 1（AgenticFeedbackUI，检查函数被剥了名），系统 app 0 → 2（Photos 两处，同一原因；原来的 0 处是把满足支印成了不带条件的 `typealias`）；每次对比的 `retyped` 行都逐条对着机器码判读过，新读法全对（旧读法是只剩一支的无条件类型，或自相矛盾的「always:」注释），没有 `regressed`。现编探针带符号与剥了符号两份的全部字段读出，非泛型字段与 runtime 的答案一致。总检查点 C3（自审之前）：渲染 A/B 84 对逐字节一致（归档 cache、模拟器运行时、`MachOImage` 三条读取路径），全量 `swift test --skip IntegrationTests` 2874 个测试全部通过。C3 之后的自审修复与第 11a 步只跑了 `SwiftThunkAnalysisTests` 等相关套件与三个语料，渲染 A/B 与全量测试在最终验证时重跑。
+- **留下的**：app 内嵌框架不在默认搜索路径里；检查函数被剥了名的版本检查认不出（Photos、AgenticFeedbackUI，可以按函数体的形状认）；ObjC 成员的 IMP 内联了实现、两边只共有一个无名地址时联结不上（NotesUI，需要新的证据种类，另立提案）；MachOKitExtensions 的 `SharedCacheRegistry` 不认领晚注册的缓存组，第一个镜像的每镜像缓存留到进程结束；一个 `Body` 里多处带条件的引用时，分支注释多出一行「always:」；Keyboard Cowboy 两个同名私有 `@objc protocol SBApp` 共用一张成员表，输出随哈希种子变。
 - **对应版本**：MachOKitExtensions 3.7.1（lazy bind）、3.7.2（rebase opcode，本库下限在功能分支上抬到 3.7.2）；本库尚未发版。发版说明要写：第三方 app 里存闭包、元组、关联类型、ObjC 类的字段与 witness，不再印成 `accessor function at N`。
 
 ## 维护约定

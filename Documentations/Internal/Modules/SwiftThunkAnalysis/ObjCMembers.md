@@ -62,7 +62,7 @@ let categoryTable = ObjCMembers.table(forObjCClassNamed: "NSView", in: machO)
 
 ## `ObjCMethodThunkReferences`：IMP 引用了什么
 
-OS 框架剥掉了 `To` thunk 的符号，于是 `-[NSGlassEffectView layout]` 的 IMP 是一段匿名代码，但那段代码仍然 `bl` 到 `$sSo17NSGlassEffectViewC6AppKitE6layoutyyF`；类方法的 thunk 把实现的地址算出来（`adrp` / `add`，然后 `b`）交给一个 outline 出来的 helper；初始化器的 thunk 调用初始化入口。`referencedAddresses(machineCode:startAddress:)` 收集三类地址：`bl` 目标、离开函数的尾调用 `b` 目标、`adrp` / `add` 或 `adr` 之后寄存器里的地址，再换成落在那里的 Swift 符号，按首次引用的顺序。函数体被内联掉的 thunk（单纯的 `super.viewDidHide()` 变成一个 outline 的 `objc_msgSendSuper` helper）不引用类里的任何东西，返回空列表。
+OS 框架剥掉了 `To` thunk 的符号，于是 `-[NSGlassEffectView layout]` 的 IMP 是一段匿名代码，但那段代码仍然 `bl` 到 `$sSo17NSGlassEffectViewC6AppKitE6layoutyyF`；类方法的 thunk 把实现的地址算出来（`adrp` / `add`，然后 `b`）交给一个 outline 出来的 helper；初始化器的 thunk 调用初始化入口。`referencedAddresses(machineCode:startAddress:)` 收集三类地址：`bl` 目标、离开函数的尾调用 `b` 目标、`adrp` / `add` 或 `adr` 之后寄存器里的地址，再换成落在那里的 Swift 符号，按首次引用的顺序。函数体被内联掉的 thunk（单纯的 `super.viewDidHide()` 变成一个 outline 的 `objc_msgSendSuper` helper）不引用类里的任何东西，返回空列表。IMP 第一条就是 `b X` 时只引用 `X`：`X` 在后面又落在解码窗口里时，解码器把这条 `b` 当函数内跳转、接着读夹在中间的别的函数，它们的引用不是这个 IMP 的。
 
 细节：只做 ARM64，别的架构返回空而不是解码垃圾；文件侧只读落在 `__TEXT` 里的起点、只认段范围内的地址；进程内侧窗口截在所在段的末尾，不让读窗拖进未映射的内存；实现偏移为负（另一个更低处加载的镜像加的 category 方法）直接返回空，以前它在转无符号地址的路上 trap（2026-12-04 代码库体检第 13 条）。
 
@@ -80,7 +80,7 @@ Swift 声明的 `@objc` 协议没有协议描述符，类对它的遵循也没�
 
 - SwiftInterfaceTests 的 `ObjCMemberRecoveryTests` 与 SwiftDumpTests 的 `ObjCMemberDumpTests`、`ThunkOnlyObjCMemberDumpTests`：三档证据、`override`、显式 selector，含 `.optimizedStripped` 变体。
 - SwiftDumpTests 的 `SwiftDeclaredObjCProtocolDumpTests`：`ObjCProtocolWitnesses` 的端到端。
-- `Tests/SwiftThunkAnalysisTests/` 的 `MalformedThunkInputTests`、`ThunkRegisterTrackerTests`：`ObjCMethodThunkReferences` 在坏输入与寄存器跟踪上的行为。
+- `Tests/SwiftThunkAnalysisTests/` 的 `MalformedThunkInputTests`、`ThunkRegisterTrackerTests`：`ObjCMethodThunkReferences` 在坏输入与寄存器跟踪上的行为；`ObjCMethodThunkReferencesTests`：引用止于跳回 thunk 的 `b`、第一条是 `b X` 时只引用 `X`（`aLeadingBranchAheadReferencesItsTargetAlone`）。
 
 ## 相关文档
 

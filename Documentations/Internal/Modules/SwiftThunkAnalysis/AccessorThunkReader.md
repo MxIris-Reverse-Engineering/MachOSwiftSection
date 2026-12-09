@@ -44,7 +44,7 @@ AccessorThunkReader.read(thunkAtOffset:in:ownerLayout:searchPaths:)
 | 独立文件（第三方 app、iOS 26 及更早的模拟器运行时、即时编译的 fixture） | 完整解析，前提是给得出依赖搜索路径。跨镜像调用全是 GOT bind（只有名字），靠依赖镜像的 export trie + accessor 索引解名。依赖镜像是根的直接依赖加上它们 re-export 的库（`DependencyImageResolver` 用 MachOKitExtensions 3.7.0 起的 `DependencyTraversal.directAndReexported`）：只链接 SwiftUI 的 macOS 二进制要到 SwiftUICore 里找 `ModifiedContent` 的 accessor 与 `onChange` 一类的 opaque 描述符 |
 | 按体积优化编出的 thunk（machine outliner 拆出 [outlined helper](../../Glossary.md#outlined-helper)，首例 macOS 27.2 的 ControlCenter） | 完整解析。版本检查的四个立即数在 helper 里也认（helper 不动栈指针、以 `b` 尾调用检查函数，跳过 arm64e 的返回地址校验）；跟进没动过栈指针、且经 `ret` 或尾调用正常离开的被调函数时，它离开时的寄存器、SIMD 字与栈槽整份归调用方；开过栈帧的、或半途结束（`brk`、建模不了的条件分支、跳出解码范围、步数耗尽）的，照旧按 AAPCS 只取 `x0`。开栈帧的 helper 不采纳，样本里还没有 |
 | `swift_getOpaqueTypeMetadata2` 选出的 opaque 类型分支 | 完整解析。描述符是本镜像地址，或按名 bind 到别的镜像的 `…QOMQ`；实参槽位去掉描述符泛型上下文的最后一层（opaque 结果类型自己）和挂在它上面的见证表；节点按命名声明分层，与 `SymbolicDemangler` 读同一引用得到的节点相同。描述符在 cache 里另一个镜像时按那个镜像在该地址的导出名读（没有导出名就留占位）；分不清层时留占位 |
-| 第三方 app 里在运行时拼类型的 thunk（函数类型、元组、关联类型、ObjC 类，bind 来的 `$sSiN` / `$sytN + 8`） | 完整解析，flags、标签串、描述符任何一块认不出就留占位。剥了符号的 `__swift_instantiateConcreteTypeFromMangledName*` 副本与 global actor 垫片按形状认；同一 helper 带不同参数重入照常跟进；版本检查的立即数拆在 thunk 与 helper 两边、或整个 thunk 只是一条 `b` 时也认。剥了符号的关联类型描述符从本镜像的协议描述符认出。2026-12 宿主普查：第三方 1051 → 1，剩下的是 app 内嵌框架（默认搜索路径推不出，要 `--dependency-search-path`） |
+| 第三方 app 里在运行时拼类型的 thunk（函数类型、元组、关联类型、ObjC 类，bind 来的 `$sSiN` / `$sytN + 8`） | 完整解析，flags、标签串、描述符任何一块认不出就留占位。剥了符号的 `__swift_instantiateConcreteTypeFromMangledName*` 副本与 global actor 垫片按形状认；同一 helper 带不同参数重入照常跟进；版本检查的立即数拆在 thunk 与 helper 两边、或整个 thunk 只是一条 `b` 时也认；四个参数分散到形状认不出、但调的是环境已认出名字的检查函数时，在调用处按寄存器值认，检查函数无名时留占位。剥了符号的关联类型描述符从本镜像的协议描述符认出。2026-12 宿主普查：第三方 1051 → 1，剩下的是 app 内嵌框架（默认搜索路径推不出，要 `--dependency-search-path`）；cache 231 → 1、系统 app 2，都是检查函数被剥了名的版本检查 |
 | 编译器合并的 `…MaTm` accessor | 跟进函数体求值（真正的 accessor 从 `x3` 传入，函数体只查缓存再 `blr x3`） |
 | 按名字引用的、属于**别的镜像**的 opaque 类型 | 重新 mangle 出描述符符号名、定位镜像、在那个镜像里展开 |
 | macOS 27 的纯 arm64e cache（`dyld_shared_cache_arm64e`） | 完整解析（2026-09 实测 SwiftUI 没有占位符） |
@@ -67,7 +67,7 @@ AccessorThunkReader.read(thunkAtOffset:in:ownerLayout:searchPaths:)
 
 ## 带实参的 accessor：类型名的两条拼法
 
-`ThunkTypeNodeBuilder` 把求值结果拼回 demangle 树：常量 metadata 地址按它导出的 `…VN` 符号或描述符起名；实参按 `ownerLayout` 起成 `dependentGenericParamType`，交给已有的替换逻辑换成具体类型；mangled name 直接 demangle；特化 accessor 的符号 demangle 后取它所属的类型；accessor 加实参则由 `boundTypeNode` 拼成绑定后的类型，按 accessor 收的实参分两条路：
+`ThunkTypeNodeBuilder` 把求值结果拼回 demangle 树：常量 metadata 地址按它导出的 `…VN` 符号或描述符起名，描述符带泛型参数时不起名（编译器预特化的 `Box<Int>` 的 record 地址点上没有符号，经描述符只读得出没有实参的 `Box`）；ObjC 类按运行时名经 SwiftObjCInterop 的 `ObjCRuntimeNames.classNode(forRuntimeName:in:)` 起名，`@objc(Name)` 改过名的 Swift 类经 `SwiftClassObjectIndex` 回到它的 Swift 名；实参按 `ownerLayout` 起成 `dependentGenericParamType`，交给已有的替换逻辑换成具体类型；mangled name 直接 demangle；特化 accessor 的符号 demangle 后取它所属的类型；accessor 加实参则由 `boundTypeNode` 拼成绑定后的类型，按 accessor 收的实参分两条路：
 
 - **类型的整个泛型上下文里每个参数都带 key argument**：thunk 传进来的实参正好一个参数一个。按 `GenericParameterDepthLayout` 分层，再交给 `SymbolicDemangler.instantiatedTypeNode` 照运行时的规则拼名字，extension 上下文和被扩展的类型都能处理。`extension Outer where A: Hashable { struct Inner<B>: ~Copyable }` 的 accessor 收 `A` 和 `B` 两个实参，走这条路，得到 `Outer<A>.Inner<B>`。
 - **否则**（有参数被 same-type 约束固定，运行时自己推出来而不是接收）：沿类型上下文逐层绑定各层自己的 key 参数。extension 的参数不算这条遍历的一层，所以 `extension Outer where A == Int { struct Inner<B> }` 只收 `B` 的实参也对得上，拼出 `Outer< where A == Swift.Int>.Inner<A>`。
@@ -124,7 +124,9 @@ AccessorThunkResolution.$taskResolver.withValue(UnreadableAccessorThunkResolver(
 | `AccessorThunkOwnerLayoutDepthTests`、`ParameterPackThunkLayoutTests` | 实参 buffer 的分层与 pack 长度字 |
 | `ConcreteTypeAccessorSymbolTests` | 特化 accessor 的符号认法 |
 | `BoundDataSymbolTests`、`StrippedProtocolDescriptorTests` | 数据符号的分类与常量读取；从协议描述符认出剥了符号的描述符 |
-| `ForeignCacheMetadataNamingTests`、`OpaqueTypeNodeBuilderTests` | cache 里别的镜像的常量 metadata 与 opaque 描述符按导出名命名，没有导出名时不命名 |
+| `ForeignCacheMetadataNamingTests`、`OpaqueTypeNodeBuilderTests` | cache 里别的镜像的常量 metadata 与 opaque 描述符按导出名命名，没有导出名时不命名；别的 cache 的镜像不算持有者（`anImageOfAnotherCacheDoesNotHoldTheRootsAddress`） |
+| `PrespecializedMetadataNamingTests` | 泛型类型预特化出来的 metadata record 不命名 |
+| `ProbeImageExclusivityScanTests` | 读 `RuntimeBuiltProbe` 镜像的套件都声明 `ExclusiveImageAccess`（源码扫描） |
 | `RuntimeBuiltThunkFixtureTests`、`ThirdPartyAppThunkSampleTests`、`CacheFrameworkThunkSampleTests` | 在运行时拼类型的 thunk：现编探针与按 `LC_UUID` 门控的真实样本 |
 | `AvailabilityArmCompletenessTests` | 有版本检查的 thunk 两支都读出才答，否则整个答空；无版本检查的不受影响 |
 | `ThunkEnvironmentImageTablesTests` | 新环境第一次查调用目标必须比直接读一遍对应大表快 5 倍以上；两边交替各量 10 轮、各取最快一轮再比（只量一次时，CI 的 3 核机器上被一次偶然变慢的测量打红过） |

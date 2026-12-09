@@ -166,7 +166,7 @@ thunk 里每个 `bl` / `b` 都要知道「调的是谁」，否则无从推演�
 
 编译器会把一批长得一样的函数体合并成一份（符号以 `MaTm` 结尾，demangle 出来是 `merged type metadata accessor for …`）。典型的一份是「查一下这个惰性缓存，没命中就用这个实参调这个 accessor，存回缓存」：缓存槽、实参 metadata、accessor 三样东西都变成了参数（x1、x2、x3），函数体只剩 `ldr x0, [x1]; cbz …; blr x3; stlr x0, [x19]`。SwiftUICore 里 858 个这种符号对应 260 个函数体，其中一个地址上挂着 122 个名字——所以符号名说明不了任何事，类型信息全在调用方的寄存器里。
 
-求值器遇到一个既不是 accessor、也不是 runtime 入口、又在本镜像 `__TEXT` 里的调用目标时，就把它当成「带着现在的寄存器继续执行」：新开一个子求值器，指令换成被调函数的，寄存器表和栈模型整份复制过去，跑完后把它离开时 x0 里的值当成这次调用的结果，x1–x17 作废，x19–x28、sp 和调用方自己的栈模型保持原样（这是 ARM64 调用约定保证的）。这条规则只对开过栈帧的被调函数成立：一次也没动过栈指针的被调函数（machine outliner 拆出来的 outlined helper）是调用方函数体的一部分，它离开时的整份状态都归调用方，见后文「frameless callee：效果整份采纳」。子求值器先按调用方的分支策略跑，跑出来没类型而且它自己判定过某个条件，就换相反的策略再跑一遍，取有类型的那次（两次都没类型时，取真正离开了被调函数的那次，见后文「frameless callee：效果整份采纳」）——缓存命中那一支返回的是读不出来的缓存内容，未命中那一支才构造类型，和分析器对无版本检查的 thunk 用的是同一条规则。
+求值器遇到一个既不是 accessor、也不是 runtime 入口、又在本镜像 `__TEXT` 里的调用目标时，就把它当成「带着现在的寄存器继续执行」：新开一个子求值器，指令换成被调函数的，寄存器表和栈模型整份复制过去，跑完后把它离开时 x0 里的值当成这次调用的结果，x1–x17 作废，x19–x28、sp 和调用方自己的栈模型保持原样（这是 ARM64 调用约定保证的）。这条规则只对开过栈帧的被调函数成立：一次也没动过栈指针的被调函数（machine outliner 拆出来的 outlined helper）是调用方函数体的一部分，它离开时的整份状态都归调用方，见后文「frameless callee：效果整份采纳」。子求值器先按调用方的分支策略跑，跑出来没类型而且它自己判定过某个条件，就换相反的策略再跑一遍，取有类型的那次（两次都没类型时，取真正离开了被调函数的那次，见后文「frameless callee：效果整份采纳」）——缓存命中那一支返回的是读不出来的缓存内容，未命中那一支才构造类型。跑出了类型、而且它判定过某个条件时，也反过来再跑一遍：两次读出不同的类型，说明被调函数在两个类型之间选，这次调用的结果按未知处理。这和分析器对无版本检查的 thunk 用的是同一条规则，见后文「没认出的选择：两遍读出不同类型」。
 
 三个绝不：**可用性检查的调用绝不跟进**（它的结果必须保持未知，后面的 `cbz` 才轮得到策略跑两次；分析器把它的地址传给求值器。检查藏在 outlined helper 里时，跟进的是 helper，不跟的是 helper 尾调用的那个检查函数）；**同一个函数带着同样的参数不再进第二次**（递归：入口相同、而且进入时 `x0`–`x7` 与跟进栈里那一层完全相同才算；同一个 helper 带不同参数重入照常跟进，见后文「重入」）；**深度上限 4**。经寄存器的调用（`blr`）没有静态目标，分析器的单查找回退永远不会拿它当答案；被跟进的函数里发生的调用都记在进入它的那条指令名下，所以回退数调用次数时看得穿这层跟进。
 
@@ -327,8 +327,10 @@ thunk 传的实参是扁平的一串，类型名却要分层：demangler 读 man
 | 范围 | 二进制数 | 改之前 | 现在 |
 |---|---|---|---|
 | `/Applications` 里的第三方 app 与扩展 | 133 | 1051 处（44 个二进制、793 个不同 thunk） | 1 处（Telegram，见「已知降级」里 app 内嵌框架那一行） |
-| 系统 app 与扩展 | 114 | 0 | 0 |
-| dyld cache 里链接 SwiftUI 的框架 | 270 | 231 处（44 个镜像、49 个不同 thunk） | 0 |
+| 系统 app 与扩展 | 114 | 0 | 2 处（Photos，检查函数被剥了名的版本检查，见「已知降级」） |
+| dyld cache 里链接 SwiftUI 的框架 | 270 | 231 处（44 个镜像、49 个不同 thunk） | 1 处（AgenticFeedbackUI，同上） |
+
+系统 app 的「改之前」是 0、现在是 2，不是退步：那两处原来把版本检查的满足支印成了一条不带条件的 `typealias`，检查函数没有名字、版本检查没认出，现在不再取一支作答，改成留占位（见「没认出的选择：两遍读出不同类型」）。
 
 改之前的数字已经包含 MachOKitExtensions 的两个修复：3.7.1 补读 `LC_DYLD_INFO` 里的 lazy bind 流，3.7.2 补读没有链式 fixup 的文件里的 rebase opcode。部署目标低于 macOS 12 的 app 用旧格式记录指针，没有这两个修复，调用目标和常量 metadata 都读不出，后面的建模无从谈起。
 
@@ -466,11 +468,23 @@ b    __isPlatformVersionAtLeast
 
 三种形状都多了两条约束，因为光看四个小立即数不够特别：第一个参数必须是 Mach-O 认得的平台（MachOKit 的 `Platform`，`unknown` 与 `any` 不算），被调函数是环境认不出的或认作版本检查的。UTM 的 `592884` 在调 global actor 入口前写的 `mov w0, #0x74000000; mov x1, #0; mov x2, #0; mov x3, #0` 曾被认成版本检查，能印出 `platform 1946157056 0.0 or later` 这种假条件。
 
+**在调用处按寄存器值认**：还有两种写法，四个立即数不集中在任何一处。一种是 outlined helper 写好 `w0`、`w1` 后 `ret`，thunk 再写 `w2`、`w3`，然后调检查函数（macOS 27.2 cache 的 GameCenterUI、HeadphoneSettingsUI、MailUI、PhotosSwiftUICore、SharingUI、WorkflowUICore）；另一种是 thunk 写好 `w1` 后 `b` 进几个 thunk 共用的函数体，函数体写其余三个、调检查函数、自己判定结果（Ghostty）。按指令形状认不出它们，于是由求值器在调用发生的那一刻认：被调的是环境已经认出名字的检查函数（`.availabilityCheck`，目标写在指令里；经寄存器、或借 GOT bind 调到的不算），`w0`–`w3` 此刻都是能放进 32 位的已知立即数，platform 合法（与形状识别共用 `AccessorThunkAnalyzer.isCheckedPlatform`），就记下这次检查，`x0` 变成一个代表「检查结果」的值（`ThunkTypeEvaluator.Value.availabilityCheckResult(_:)`）；分支策略判定一条测它的 `cbz` / `cbnz`、或 `cmp #0` 之后的 `csel` 时，记下这一遍走的是满足支还是不满足支。两遍合起来恰好看到一次检查、两遍方向相反，才分出两支；看到两次检查（或形状认出的检查之外又看到另一次）整个 thunk 答空。GameCenterUI 的 `0x21d7a02cc`：`_OUTLINED_FUNCTION_13` 写 `w0 = 1`、`w1 = 0x1a`，thunk 写 `w2 = 4`，读出「macOS 26.4 or later」`_TaskModifier2` 与回退支 `_TaskModifier`，与 `cbz` 的方向一致；Ghostty 的 `pointerStyle` 与 `onKeyPress` 分别读出 macOS 15.0 与 14.0 的两支。
+
+检查函数没有名字时不这样认：任意一次调用之前都可能恰好放着四个小常量，确定不了被调的就是 `__isPlatformVersionAtLeast`，就不猜。Photos 的两个 thunk 与 AgenticFeedbackUI 的一个就是这样，留着占位（见「已知降级」）。
+
 **转跳 thunk**：整个 thunk 只是一条 `b` 到另一个函数（LinearMouse 的 `0x1001fa340` 是 `b 0x1001f9c9c`），版本检查在被跳到的那个函数里。`AccessorThunkAnalyzer.analyze` 在 thunk 第一条指令是 `b X`、`X` 环境认不出名字又解码得出时，改为分析 `X`，最多两跳（`X` 在后面且落在解码窗口内时，解码器会把中间的相邻函数也读进来，所以看第一条，不看解码出几条）；一条单独的 `b` 原样交出全部参数寄存器，所以这样读是精确的。超过两跳整个 thunk 答空、记 `noRecognizedShape`。以前它被当成尾调用跟进去、连检查函数体一起跑，读成某一支的类型而且不带条件。
 
 ### 版本检查有一支读不出
 
 这批 thunk 新读出的每一支都要过前文「宁可不猜」那条规则：有版本检查、但不是每一支都读出时，整个 thunk 留占位。普查时它让 14 个系统 widget 扩展各一个 thunk 暂时变回占位——回退支是 `ldr q0, [sp]; fmov x0, d0`（原样返回 owner 的泛型实参），旧输出只印了满足支、不带条件；补上 `fmov`（前文「SIMD 寄存器」）之后两支都读出。
+
+### 没认出的选择：两遍读出不同类型
+
+没认出版本检查的 thunk，以前取第一个带着类型离开的那一遍作答。对能力标志和缓存探测这没问题（另一遍什么也没答），但版本检查没认出来时（platform 不在 MachOKit 认得的范围、立即数写入的顺序不对，或上一小节那两种写法在能按寄存器值认之前），两遍各读出一个类型，「假定条件为假」那遍先跑，于是不满足支被当成唯一答案，印成一条不带条件的 `typealias`——给一个没人判定过的条件印出了真实的类型。现在两遍各带着一个类型离开、而且类型不同时，整个 thunk 答空，限制列表记 `selectionNotRecognized`；一遍什么都没答的，照旧让给另一遍；两遍读出同一个类型，就是一个答案。跟进叫不出名的函数时同理（前文「被调函数没名字怎么办」）。
+
+只有一种二选一认得出、不必答空：noncopyable 字段的门。字段类型用到 noncopyable 泛型时，编译器在 accessor 里先测 `_swift_runtimeSupportsNoncopyableTypes`，旧 runtime 上什么都不调、直接答空元组的 metadata（`$sytN + 8`），新 runtime 上才构造字段类型（`GenReflection.cpp`）。cache 里这个弱引用标志的槽是 0，也没留下名字，求值器判定不了，两遍便各读出一个类型；那支「直接答 `$sytN + 8`」的是给旧 runtime 的替身，取另一支。替身那支只要调了任何东西就不算替身。要在 cache 里认出 `$sytN` 的地址，`dataSymbol(at:)` 改成和常量 metadata 一样按 segment 找持有它的别的镜像（见「cache 里别的镜像」）。macOS 26.6 SwiftUICore 那两个合并 accessor 字段（后文「验证与怎么信它」）就是这种门：以前也答对了，只是因为「条件为假」那遍先跑、碰巧是支持的那支。
+
+这条规则一加，三个语料里有 14 个 thunk 变回占位：第三方的 Ghostty、系统的 Photos、cache 里 7 个镜像。逐个核过机器码，都是真实的版本检查，只是写法没认出，之前印出的正是不带条件的满足支。为此加了「在调用处按寄存器值认」，读回其中 11 个；剩下 3 个的检查函数没有名字。
 
 ### cache 里别的镜像
 
@@ -510,7 +524,7 @@ Sources/Analysis/SwiftThunkAnalysis/
 │   ├── ThunkTypeEvaluator.swift                # 第三步：符号求值器，照走控制流，两种分支策略；跟进本镜像内没名字的被调函数（按入口与参数判递归），没动过栈指针的整份采纳；SIMD 字；在运行时拼类型的各个入口
 │   ├── ThunkFunctionTypeDecoding.swift         # 函数类型与元组的 flags、参数 flags、标签串：认不出的一律 nil（ThunkFunctionTypeDecoding、ThunkTupleTypeDecoding）
 │   ├── RuntimeHelperShapes.swift               # 按形状认剥了符号的 mangled-name 副本与 global actor 垫片
-│   ├── AccessorThunkAnalyzer.swift             # 认版本检查（thunk 里、outlined helper 里、拆在两边）；转跳 thunk；两次策略求值 → 候选列表（哪次是满足支）
+│   ├── AccessorThunkAnalyzer.swift             # 认版本检查（thunk 里、outlined helper 里、拆在两边，或在调用处按寄存器值认）；转跳 thunk；两次策略求值 → 候选列表（哪次是满足支）；没认出的二选一答空
 │   ├── AccessorThunkProgram.swift              # 候选、条件、版本检查、降级原因的数据结构
 │   └── ThunkRegisterTracker.swift              # 0028 遗留的寄存器跟踪（单次查表读法的回落）
 └── Resolution/
@@ -549,7 +563,7 @@ Sources/Output/SwiftDeclarationRendering/
 - **解码器**（`CapstoneThunkDecoderTests`，真实编码）：条件跳转带目标、`brk` 是陷阱、不认识的指令报它写的寄存器、PAC 指令保值。
 - **oracle 测试**（`ConstructedThunkOracleTests`）：这是整套功能里最重要的一条。对 SwiftUI 每个非泛型 conformer 的每条 kind-9 witness，离线读出的答案必须和进程内 runtime 执行 thunk 得到的答案逐字相等（私有上下文的拼写做归一化）。它抓的正是「真实、全限定、错误」的读法——0028 第一版的两处误读（漏掉尾调用、把中间结果当答案）都是它揪出来的。
 - **按体积优化编出的 thunk**：合成指令序列钉规则——`CapstoneThunkDecoderTests` 用 ControlCenter 里的真实编码测 SIMD 读写、用 Mist 与 widget 扩展里的真实编码测 `fmov`，`ThunkTypeEvaluatorTests` 测 SIMD 字经栈往返与经 `fmov` 进出通用寄存器、没动过栈指针的 helper 整份采纳而开栈帧的照旧作废、半途结束的 helper 不采纳（换方向重跑，两个方向都没离开就按 AAPCS）、尾调用到认不出的目标先作废寄存器、opaque 元数据调用，`AccessorThunkAnalyzerTests` 测经 helper 的版本检查（helper 先取实参、形状不对或动了栈指针时不认）。`OpaqueTypeDescriptorEnvironmentTests` 测描述符的定位与槽位数法，`OpaqueTypeNodeBuilderTests` 拿编译器自己写的引用对照节点形状（按名 bind、本镜像地址、分层），`AbstractMangledNameInstantiationTests` 钉 `AbstractV2` 入口。端到端：`OutlinedAccessorThunkFixtureTests` 把同一份探针按 `-Osize` 与 `-O` 现编两份（前提断言两份真的不同：一份经 helper、一份直接调检查函数），两个 `Body` 两支都要读出且两份一致；`ReexportedDependencyResolutionTests` 钉 SwiftUICore 里的 accessor 与 `onChange` 描述符经 re-export 找得到；`OutlinedAccessorThunkInterfaceTests`（`SwiftInterfaceTests`）看 interface 文本与分支注释；`ControlCenterOutlinedThunkTests` 按 arm64e slice 的 `LC_UUID` 门控，逐个核对四个 thunk 的版本与两支，别的构建直接跳过。
-- **在运行时拼类型的 thunk**：`RuntimeBuiltThunkFixtureTests` 把一份小探针按 `-O`、macOS 15 目标现编成 dylib，再出一份 `strip -x` 的副本，每个字段（`Mutex<()>`、函数类型、元组、关联类型、ObjC 类……）一条断言，两份都要读出；非泛型字段的离线读法要与 `dlopen` 后 runtime 给的答案一致（`concreteFieldsMatchTheRuntime`），期望类型的字面量用编译器自己的 `…vpfi` 符号核对（`expectedTypeIsTheTypeTheCompilerMangled`）。规则用合成序列钉：`RuntimeHelperShapesTests`（四种写法的副本、别名、递归、垫片）、`BoundDataSymbolTests`（数据符号分类与 +8）、`ThunkTypeEvaluatorTests`（重入、`movk`、各入口、拒绝条件）、`StrippedProtocolDescriptorTests`（从协议描述符认出剥了符号的描述符）、`AccessorThunkAnalyzerTests`（拆开的版本检查、转跳 thunk、不是版本检查的调用）、`ForeignCacheMetadataNamingTests`（别的 cache 镜像里的常量 metadata）；节点形状由 `RuntimeBuiltTypeNodeTests` 拿真实 mangled name 对照。只有真实样本才有的形状（重入、垫片、拆开的检查、cache 里别的镜像）由 `ThirdPartyAppThunkSampleTests` 与 `CacheFrameworkThunkSampleTests` 钉，按文件路径与 `LC_UUID` 门控，对不上就跳过。普查本身是 `Scripts/AccessorThunkSurvey/survey.py`，它的 `--compare` 把两次运行里变了的行逐行归类（`resolved`、`regressed`、`retyped`……），出现「读出变占位」（`regressed`）或「换了类型」（`retyped`）就以退出码 1 结束——这两种是改动绝不能带来的，出现了要逐条对着机器码判读。
+- **在运行时拼类型的 thunk**：`RuntimeBuiltThunkFixtureTests` 把一份小探针按 `-O`、macOS 15 目标现编成 dylib，再出一份 `strip -x` 的副本，每个字段（`Mutex<()>`、函数类型、元组、关联类型、ObjC 类……）一条断言，两份都要读出；非泛型字段的离线读法要与 `dlopen` 后 runtime 给的答案一致（`concreteFieldsMatchTheRuntime`），期望类型的字面量用编译器自己的 `…vpfi` 符号核对（`expectedTypeIsTheTypeTheCompilerMangled`）。规则用合成序列钉：`RuntimeHelperShapesTests`（四种写法的副本、别名、递归、垫片）、`BoundDataSymbolTests`（数据符号分类与 +8）、`ThunkTypeEvaluatorTests`（重入、`movk`、各入口、拒绝条件）、`StrippedProtocolDescriptorTests`（从协议描述符认出剥了符号的描述符）、`AccessorThunkAnalyzerTests`（拆开的版本检查、在调用处按寄存器值认的检查与它的拒绝条件、转跳 thunk 与第一条是 `b X` 的 thunk、不是版本检查的调用、没认出的二选一答空、noncopyable 字段的门、被跟进的函数在两个类型之间选）、`ForeignCacheMetadataNamingTests`（别的 cache 镜像里的常量 metadata；别的 cache 的镜像不算持有者）、`PrespecializedMetadataNamingTests`（泛型类型预特化的 record 不命名）；节点形状由 `RuntimeBuiltTypeNodeTests` 拿真实 mangled name 对照（含用 `@objc(Name)` 改了名的 Swift 类）；读探针镜像的套件都要声明 `ExclusiveImageAccess(RuntimeBuiltProbe.moduleName)`，`ProbeImageExclusivityScanTests` 扫源码查漏。只有真实样本才有的形状（重入、垫片、拆开的检查、Ghostty 那种在共用函数体里的检查、cache 里别的镜像）由 `ThirdPartyAppThunkSampleTests` 与 `CacheFrameworkThunkSampleTests` 钉，按文件路径与 `LC_UUID` 门控，对不上就跳过。普查本身是 `Scripts/AccessorThunkSurvey/survey.py`，它的 `--compare` 把两次运行里变了的行逐行归类（`resolved`、`regressed`、`retyped`……），出现「读出变占位」（`regressed`）或「换了类型」（`retyped`）就以退出码 1 结束——这两种是改动绝不能带来的，出现了要逐条对着机器码判读；一个二进制渲染失败（基线退出码 0、这次非 0，比如崩溃或超时）、只在一边、或缺了输出文件，同样算失败，因为被截断的输出看上去只是占位变少了。
 - **调查用探针**（`RealThunkShapeProbe`、`ThunkResolutionSurveyProbe`，默认禁用）：把 SwiftUI 每个不同形态的 thunk 或每条引用的解析结果打印出来，遇到新形态时临时启用看一眼。
 
 ## 已知降级
@@ -583,6 +597,9 @@ Sources/Output/SwiftDeclarationRendering/
 | `swift_getExistentialTypeMetadata`、`swift_getMetatypeMetadata`、`swift_getExistentialMetatypeMetadata` | 没建模，认作认不出的调用；普查里没有遇到 |
 | 转跳 thunk 连跳超过两次 | 整个 thunk 答空，记 `noRecognizedShape` |
 | zippered 构建的 8 参数版本检查（`__isPlatformOrVariantPlatformVersionAtLeast`） | 认不出；没有样本 |
+| 检查函数没有名字（被剥了符号）、四个参数又分散在 helper 与 thunk 两边的版本检查 | 不按寄存器值认，检查没认出，整个 thunk 留占位（按下一行的规则）。普查里剩 3 个：Photos 的 `257468`、`258468`，AgenticFeedbackUI 的 `5607908324`。可以按函数体的形状认出被剥了名的检查函数，还没做 |
+| 没认出的二选一：版本检查的 platform 不合法、立即数乱序，或别的判定不了的条件选出两个不同的类型 | 整个 thunk 答空，记 `selectionNotRecognized`；被跟进的函数这样选时，这次调用的结果按未知处理。noncopyable 字段的门是唯一认得出的例外（见上面 `_swift_runtimeSupportsNoncopyableTypes` 那一行） |
+| 一个 thunk 里看到两次版本检查（形状认出一次、运行中又看到另一次，或运行中看到两次） | 整个 thunk 答空，记 `selectionNotRecognized` |
 
 ## 术语对照
 
