@@ -318,8 +318,6 @@ struct ThirdPartyAppThunkSampleTests {
         #expect(text == "@Sendable (A.Value) -> B")
     }
 
-    private static let twoParameterOwner = AccessorThunkOwnerLayout(genericParameterKeyFlagsByDepth: [[true, true]])
-
     // MARK: - Both arms of a version check
 
     /// Eudic's `if #available(macOS 13.0, *)` around `ignoresSafeArea`, in
