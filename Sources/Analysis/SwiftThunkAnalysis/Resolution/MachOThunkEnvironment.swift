@@ -28,7 +28,10 @@ fileprivate protocol MachOThunkEnvironmentLogging {}
 ///    (`__swift_instantiateConcreteTypeFromMangledNameV2`), and a lazily
 ///    specialized accessor emitted for one concrete instantiation
 ///    (`$s15Synchronization5MutexVyShySSGGMa`, `Mutex<Set<String>>`), whose
-///    symbol spells the whole type and which takes no arguments.
+///    symbol spells the whole type and which takes no arguments. A stripped
+///    image's helper copy has no symbol left and is recognized by its shape
+///    instead (``RuntimeHelperShapes``): it loads a cache word from `[x0]`
+///    and makes one call, to one of the runtime's mangled-name entry points.
 /// 3. **A stub.** Inside a shared cache every cross-image call goes through
 ///    a four-instruction stub (`adrp x17` / `add x17` / `ldr x16, [x17]` /
 ///    `braa x16, x17`; a standalone binary's is `adrp` / `ldr` / `br`) whose
@@ -98,6 +101,10 @@ package final class MachOThunkEnvironment: ThunkEvaluationEnvironment, MachOThun
     private var opaqueTypeDescriptorNamesBySlotAddress: [UInt64: String?] = [:]
     private var instructionsByFunctionAddress: [UInt64: [ThunkInstruction]?] = [:]
     private var opaqueTypeDescriptorOriginsByReference: [ThunkTypeExpression.OpaqueTypeDescriptorReference: OpaqueTypeDescriptorOrigin?] = [:]
+    /// Which functions are being recognized as runtime helper copies, so a
+    /// copy-shaped function whose call comes back to it is not recognized
+    /// inside its own recognition.
+    private let runtimeHelperRecognition = RuntimeHelperRecognition()
     /// Keyed by the address a callee was met at: a `bl`'s target, or — for
     /// a callee reached through a GOT bind — the slot's address, which lies
     /// in a data segment and cannot collide with code.
@@ -146,6 +153,13 @@ package final class MachOThunkEnvironment: ThunkEvaluationEnvironment, MachOThun
         "___isPlatformVersionAtLeast": .availabilityCheck,
         "_swift_getOpaqueTypeMetadata2": .opaqueTypeMetadata,
         "_swift_getOpaqueTypeMetadata": .opaqueTypeMetadata,
+        // What the per-image copies of the mangled-name helper call. Known
+        // so a copy whose symbol was stripped is recognized by its call
+        // (`RuntimeHelperShapes`); the evaluator itself does not model them.
+        "_swift_getTypeByMangledNameInContext": .typeByMangledNameInContext(.inContext),
+        "_swift_getTypeByMangledNameInContext2": .typeByMangledNameInContext(.inContext),
+        "_swift_getTypeByMangledNameInContextInMetadataState": .typeByMangledNameInContext(.inMetadataState),
+        "_swift_getTypeByMangledNameInContextInMetadataState2": .typeByMangledNameInContext(.inMetadataState),
     ]
 
     /// The image's own symbols among ``namedRuntimeSymbols``, by address —
@@ -408,6 +422,11 @@ package final class MachOThunkEnvironment: ThunkEvaluationEnvironment, MachOThun
             if let symbolName = concreteTypeAccessorSymbolName(atOffset: offset) {
                 return .concreteTypeAccessor(symbolName: symbolName)
             }
+            // The same helper copy after a strip removed its local symbol,
+            // recognized by its shape.
+            if let recognized = recognizedRuntimeHelperCopy(at: address) {
+                return recognized
+            }
         } else {
             // An address outside this image's segments: another image's
             // function reached through a rebased pointer, or a trampoline on
@@ -504,6 +523,32 @@ package final class MachOThunkEnvironment: ThunkEvaluationEnvironment, MachOThun
     private static let boundGenericKinds: [Node.Kind] = [
         .boundGenericStructure, .boundGenericEnum, .boundGenericClass, .boundGenericOtherNominalType, .boundGenericTypeAlias,
     ]
+
+    /// The callee the function at `address` is when it is a runtime helper
+    /// copy the strip left nameless (``RuntimeHelperShapes``).
+    ///
+    /// Only a function whose first few instructions load from `[x0]` is
+    /// decoded whole and asked about: those few words rule out almost every
+    /// other function, and decoding a function whole asks what each of its
+    /// forward branches reaches, which would recognize the functions there
+    /// in turn.
+    private func recognizedRuntimeHelperCopy(at address: UInt64) -> ThunkCallee? {
+        guard addressSpace.isInTextSegment(address),
+              let offset = addressSpace.offset(forAddress: address),
+              let leadingBytes: [UInt8] = try? machO.readElements(offset: offset, numberOfElements: Self.leadingWindowSize),
+              let leadingInstructions = try? CapstoneThunkDecoder.decode(
+                  machineCode: Data(leadingBytes),
+                  startAddress: address,
+                  maximumInstructionCount: RuntimeHelperShapes.maximumFrameSetupCount + 1
+              ),
+              RuntimeHelperShapes.loadsTheCacheWordFirst(leadingInstructions)
+        else { return nil }
+        return runtimeHelperRecognition.callee(ofFunctionAt: address, in: self)
+    }
+
+    /// The bytes ``recognizedRuntimeHelperCopy(at:)`` reads before deciding
+    /// to decode a function whole: the frame set up it allows and the load.
+    private static let leadingWindowSize = (RuntimeHelperShapes.maximumFrameSetupCount + 1) * 4
 
     /// A bind to another image: the image exporting `bindName` among the
     /// root's located dependencies, and that image's accessor index for the
