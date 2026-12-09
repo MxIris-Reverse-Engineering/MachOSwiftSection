@@ -573,6 +573,8 @@ mangled-name 副本的判据（四种写法共用）：跳过至多 6 条建栈�
 
 **前置条件 P0（不在本提案）**：MachOKitExtensions 的 lazy bind 修复发 3.7.1，本库下限已抬到 3.7.1。以下验收数字都按它之后的状态算；所有命令在 Ultra 上、经 `queued-build`、带 agent 专属 scratch 与 `SWIFT_FIXTURE_CACHE`，`--filter` 都同时写 `--skip IntegrationTests`。
 
+**前置条件 P1（不在本提案，实现中加的）**：MachOKitExtensions 补读没有链式 fixup 的文件的 rebase opcode（`resolveRebase(fileOffset:)` 对 opcode rebase 的槽答出与链式 fixup 同含义的偏移），发 3.7.2，本库下限抬到 3.7.2。C2 与 C3 的第三方数字按它之后的状态算（LinearMouse 2422908 的 46 处、Ducky 2 处、UTM 1 处的一部分预期读出）。
+
 1. **复现回路：现编 fixture 与普查脚本** —— 改动地图第 1、4 行 —— **已完成**
    - 依赖：P0
    - 行为：`probeBuildsForMacOS15WithOptimization`；`strippedCopyCarriesNoLocalRuntimeHelperSymbol`；`unstrippedProbeReadsTheSixConcreteFieldsToday`（守住现状）；其余每个字段一条，包在 `withKnownIssue` 里；`concreteFieldsMatchTheRuntime`（`InProcessAccessorFunctionResolution` 对照，只对已读出的字段）；脚本 `survey.py --corpus third-party|cache|system --cli <路径>` 输出每个二进制的占位数与合计，`--compare <旧结果>` 输出差异
@@ -681,7 +683,7 @@ C3. **总检查点** —— 依赖：C2、步骤 12、13
 
 实现中发现、不在本提案范围的问题：
 
-- **MachOKitExtensions 不解 `LC_DYLD_INFO` 的 rebase opcode**（`SlotResolver` 的注释写明了）。部署目标低于 macOS 12 的第三方 app 常见（Ducky、UTM、Telegram、Eudic）：本镜像常量 metadata 的描述符指针、once block 的 invoke 指针都读不出。与 lazy bind 同类，要在 MachOKitExtensions 修并发版。
+- ~~**MachOKitExtensions 不解 `LC_DYLD_INFO` 的 rebase opcode**~~——已决定单独修（MachOKitExtensions 3.7.2，见前置条件 P1 与决策日志），不再是后续项。
 - **app 内嵌框架不在默认搜索路径里**：`/Applications` 下的 app 经 `@rpath` 链接 `Contents/Frameworks` 里的框架，阅读器默认推不出（Telegram 的 `SharedCore.framework`）。可以让默认搜索路径加上 app 包自己的 `Frameworks` 目录。
 - **MachOKitExtensions 的 `SharedCacheRegistry` 不认领晚注册的组**：indexer 登记那一刻还没注册的缓存组不会被它认领，于是一个进程里第一个镜像的每镜像缓存在 indexer 释放后不会被清掉、留到进程结束，与 `SwiftDeclarationIndexer.md` 写的「在 indexer 生命周期内填的会随它走」不符。要改 MachOKitExtensions 的设计并发版。
 - **一个 `Body` 里有多处带条件的引用时，分支注释多出一行「always:」**：文字与「macOS 13.0 or later:」那行完全相同，读起来像矛盾（Codepoint、Rex、Ghostty）。是渲染器把几处引用的分支组合起来时的原有行为，与 thunk 的读取无关。
@@ -722,3 +724,4 @@ C3. **总检查点** —— 依赖：C2、步骤 12、13
 | 2026-12-09 | 第 7c 步的细节 | 一个 case `moveLowSIMDWord(destination:source:)` 管两个方向，靠哪一边是 SIMD 寄存器区分；写 `d` 时高位字作废（不建模成 0，与已有的 `d` 宽读取一致）；只认 64 位通用寄存器（含源为 `xzr`）与 `d` 之间的搬运，带向量下标（`v0.d[1]`）、`w` / `s`、立即数形式都不认、写到的寄存器作废。门控期望先读出、再对照 SDK 的 `.swiftinterface` 核对后写死，另断言 opaque 节点绑定的实参是 `A` |
 | 2026-12-09 | 第 8 步的细节 | 判断要求基址与关联类型描述符是否同一协议，比 demangle 出的协议节点而不比文本（`Tl` 把成员名写在协议前，`TL` 把协议写在最前）；这套解析是内部的 `ProtocolDescriptorSymbols`，放在 `ThunkTypeExpression.swift`。节点里的 `dependentAssociatedTypeRef` 只带成员名、不带协议——编译器在基类型只遵循一个声明该名字的协议时就这样 mangle（fixture 的 `…vpfi` 是 `7ElementQz`），带上协议会印成 `A.Swift.AsyncSequence.Element`。描述符只认 addend 为 0 的绑定数据符号或 `dataSymbol(at:)` 认得出、种类对的地址；`x1` 的 witness table 不参与命名。`AssociatedTypeDescriptorReference` 加公开计算属性 `symbolName` |
 | 2026-12-09 | 第 9 步的细节 | 解码在 `ThunkFunctionTypeDecoding.swift` 里新的 `ThunkTupleTypeDecoding`，flags 用内部 `@BitField` 结构、按 64 位读，除元素数（低 16 位）与非常量标签位之外任何一位置位都答 `nil`；少于 2 个元素答 `nil`（编译器建 `()` 与单元素元组不调运行时）；标签串必须恰好是 n 个标签、各跟一个空格、每个是普通标识符，SE-0451 原始标识符的标签答 `nil`；request 与 proposed witnesses 不参与命名。求值器私有的 `parameterBufferValues` 改名 `stackBufferValues`，函数类型与元组共用。LinearMouse 的门控样本拆成两条：2423332 全文读出，2422908 只断言两支都求值到元组 |
+| 2026-12-09 | rebase opcode 缺口单独修（P1） | 第 9 步后，部署目标低于 macOS 12 的 app 里还有约 49 处（LinearMouse 46、Ducky 2、UTM 1）卡在本镜像常量 metadata 或 block invoke 指针要经 `LC_DYLD_INFO` 的 rebase opcode 才解得出，MachOKitExtensions 不解。用户决定照 lazy bind 的做法：当作 MachOKitExtensions 的 bug 修复，先写变红的测试，发 3.7.2，本库抬下限；本提案的 C2 照原目标验收 |
