@@ -36,7 +36,7 @@ package enum RuntimeHelperShapes {
     ///
     /// 1. The first thing the function does, after at most a frame set up,
     ///    is load the cache word from `[x0]`, with `x0` as it was handed
-    ///    over (``loadsTheCacheWordFirst(_:)``).
+    ///    over, or from a copy of it (``loadsTheCacheWordFirst(_:)``).
     /// 2. It makes exactly one call — a `bl`, a `b` out of the function, or
     ///    a call or jump through a register — and the environment knows its
     ///    target as one of the runtime's mangled-name entry points.
@@ -91,20 +91,33 @@ package enum RuntimeHelperShapes {
     /// (the probe's copy keeps the cache address in `x19`), and signing the
     /// return address. None of those writes `x0`, so the load reads the
     /// cache address the caller passed.
+    ///
+    /// The address may also be copied into another register first and the
+    /// word loaded through either: Context's stripped copy begins
+    /// `mov x8, x0; ldr x0, [x0]` and computes the name's address from `x8`.
+    /// A copy of `x0` holds the cache address too, for as long as nothing
+    /// writes it; a write to `x0` or to any copy before the load — another
+    /// value moved in, a pointer signed in place — rules the function out,
+    /// so the load always reads through the address the caller passed.
     package static func loadsTheCacheWordFirst(_ instructions: [ThunkInstruction]) -> Bool {
+        var cacheAddressRegisters: Set<ThunkRegister> = [ThunkRegister(number: 0)]
         for (index, instruction) in instructions.enumerated() {
             guard index <= maximumFrameSetupCount else { return false }
             switch instruction.operation {
             case .loadFromMemory(_, let base, let displacement):
-                return base == ThunkRegister(number: 0) && displacement == 0
+                return cacheAddressRegisters.contains(base) && displacement == 0
+            case .moveRegister(let destination, let source)
+                where cacheAddressRegisters.contains(source) && cacheAddressCopyDestinations.contains(destination):
+                cacheAddressRegisters.insert(destination)
+                continue
             case .storePairToMemory(_, _, let base, _, _), .storeToMemory(_, let base, _):
                 guard base == .stackPointer else { return false }
             case .addImmediate(let destination, let source, _):
                 guard source == .stackPointer, destination == .stackPointer || destination == framePointer else { return false }
             case .moveRegister(let destination, let source):
                 guard (destination == framePointer && source == .stackPointer) || calleeSavedRegisters.contains(destination) else { return false }
-            case .signOrAuthenticatePointer:
-                continue
+            case .signOrAuthenticatePointer(let register):
+                guard !cacheAddressRegisters.contains(register) else { return false }
             case .unmodelled where instruction.mnemonic == "pacibsp":
                 // arm64e signs the return address before saving it; the
                 // decoder models the register-operand forms only.
@@ -112,6 +125,7 @@ package enum RuntimeHelperShapes {
             default:
                 return false
             }
+            if writtenRegisters(of: instruction.operation).contains(where: cacheAddressRegisters.contains) { return false }
         }
         return false
     }
@@ -425,6 +439,11 @@ package enum RuntimeHelperShapes {
 
     private static let framePointer = ThunkRegister(number: 29)
     private static let calleeSavedRegisters = Set((19 ... 28).map { ThunkRegister(number: $0) })
+
+    /// The registers a copy of the cache address may go to before the
+    /// load: any general-purpose register but the frame pointer and the
+    /// link register, which a frame set up writes for its own ends.
+    private static let cacheAddressCopyDestinations = Set((0 ... 28).map { ThunkRegister(number: $0) })
 }
 
 /// Recognizes the runtime helpers among the functions an environment cannot
