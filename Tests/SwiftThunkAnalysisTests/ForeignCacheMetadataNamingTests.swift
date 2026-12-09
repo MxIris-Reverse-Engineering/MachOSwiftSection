@@ -145,7 +145,7 @@ struct ForeignCacheMetadataNamingTests {
     @Test func objCClassInAnotherCacheImageIsNamedByItsExport() async throws {
         let cache = try #require(FullDyldCache.cachedHost, "no host dyld shared cache").mainCache
         let reading = try #require(cache.machOFile(named: .SwiftUI), "the running system's cache has no SwiftUI")
-        let owning = try #require(cache.machOFiles().first { $0.imagePath == "/usr/lib/libobjc.A.dylib" }, "the running system's cache has no libobjc")
+        let owning = try #require(cache.machOFile(by: .name("libobjc.A")), "the running system's cache has no libobjc")
         let environment = MachOThunkEnvironment(machO: reading)
         let classAddress = try exportedAddress(of: "_OBJC_CLASS_$_NSObject", in: owning)
         #expect(!environment.addressSpace.containsAddress(classAddress))
