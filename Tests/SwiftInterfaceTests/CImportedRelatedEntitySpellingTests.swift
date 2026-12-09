@@ -14,11 +14,12 @@ import SwiftSectionFixtureSupport
 /// is related to: `SC14ProbeErrorCodeLeV` is
 /// `__C_Synthesized.related decl 'e' for ProbeErrorCode`. Every module using it
 /// carries its own descriptor and conformances, so a Swift image's interface
-/// prints its extensions and the `_ErrorType` witness of the code enum.
+/// prints its extensions, the `_ErrorType` witness of the code enum and the
+/// fields holding it.
 ///
 /// The type printer handled the plain identifier only, and printed the
-/// `relatedEntityDeclName` as nothing: `extension __C_Synthesized.: …` and
-/// `typealias _ErrorType = __C_Synthesized.`. Spelling Swift names, the
+/// `relatedEntityDeclName` as nothing: `extension __C_Synthesized.: …`,
+/// `typealias _ErrorType = __C_Synthesized.`, `var error: __C_Synthesized.`. Spelling Swift names, the
 /// reference now prints the name the descriptor gives the struct — the name its
 /// declaration prints — and spelling C names it prints the mangling's spelling
 /// whole, as the Demangling printer does.
@@ -118,6 +119,7 @@ struct CImportedRelatedEntitySpellingTests {
         let extensionHeaders = lines.filter { $0.hasPrefix("extension \(Self.synthesizedErrorSwiftName): ") }
         #expect(extensionHeaders.contains { $0.contains("Swift.Hashable") }, "\(lines.filter { $0.hasPrefix("extension ") })")
         #expect(lines.contains("typealias _ErrorType = \(Self.synthesizedErrorSwiftName)"), "\(lines.filter { $0.hasPrefix("typealias _ErrorType") })")
+        #expect(lines.contains("var error: \(Self.synthesizedErrorSwiftName)"), "\(lines.filter { $0.hasPrefix("var error") })")
         #expect(!lines.contains { $0.contains("__C_Synthesized") }, "\(lines.filter { $0.contains("__C_Synthesized") })")
     }
 
@@ -126,12 +128,15 @@ struct CImportedRelatedEntitySpellingTests {
         let extensionHeaders = lines.filter { $0.hasPrefix("extension \(Self.synthesizedErrorCSpelling): ") }
         #expect(extensionHeaders.contains { $0.contains("Swift.Hashable") }, "\(lines.filter { $0.hasPrefix("extension ") })")
         #expect(lines.contains("typealias _ErrorType = \(Self.synthesizedErrorCSpelling)"), "\(lines.filter { $0.hasPrefix("typealias _ErrorType") })")
+        #expect(lines.contains("var error: \(Self.synthesizedErrorCSpelling)"), "\(lines.filter { $0.hasPrefix("var error") })")
     }
 
-    /// No print of the struct may leave its name out, whatever the spelling.
+    /// No print of the struct may leave its name out, whatever the spelling:
+    /// the module is followed by the mangling's spelling or by nothing at all.
     @Test(arguments: CImportedTypeNameSpelling.allCases)
     func noReferenceEndsAtTheModule(spelling: CImportedTypeNameSpelling) async throws {
         let lines = trimmedLines(of: try await interface(spelling: spelling))
-        #expect(!lines.contains { $0.contains("__C_Synthesized.:") || $0.hasSuffix("__C_Synthesized.") }, "\(lines.filter { $0.contains("__C_Synthesized") })")
+        let namelessReferences = lines.filter { $0.replacingOccurrences(of: "__C_Synthesized.related decl", with: "").contains("__C_Synthesized.") }
+        #expect(namelessReferences.isEmpty, "\(namelessReferences)")
     }
 }
