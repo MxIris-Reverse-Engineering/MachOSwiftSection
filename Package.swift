@@ -206,8 +206,12 @@ extension Package.Dependency {
             // linking only SwiftUI finds what SwiftUICore exports (proposal
             // outlined-accessor-thunks). 3.7.1 also reads the lazy-bind
             // stream of an `LC_DYLD_INFO` file, without which every stub of
-            // a binary linked for macOS 11 or earlier stays unnamed.
-            from: "3.7.1",
+            // a binary linked for macOS 11 or earlier stays unnamed. 3.7.2
+            // answers the slots such a file rebases through its rebase
+            // opcodes, which the accessor-thunk reader names a constant
+            // metadata record's descriptor through (proposal
+            // runtime-built-thunk-types).
+            from: "3.7.2",
         ),
     )
 
