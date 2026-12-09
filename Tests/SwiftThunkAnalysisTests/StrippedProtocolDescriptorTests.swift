@@ -244,14 +244,18 @@ struct StrippedProtocolDescriptorTests {
     /// The names spelled for a protocol node are the compiler's own symbols:
     /// `AsyncSequence`'s requirements base and `Element` descriptor, as the
     /// Concurrency library exports them, and the same names read back.
-    @Test func spelledNamesAreTheCompilersSymbols() throws {
+    @Test func spelledNamesAreTheCompilersSymbols() async throws {
         let protocolType = try #require(ProtocolDescriptorSymbols.protocolType(ofRequirementsBaseDescriptorNamed: "_$sSciTL"))
         let requirementsBase = try #require(ProtocolDescriptorSymbols.requirementsBaseDescriptorSymbolName(ofProtocol: protocolType))
         #expect(withoutLeadingUnderscore(requirementsBase) == "$sSciTL")
         let element = try #require(ProtocolDescriptorSymbols.associatedTypeDescriptorSymbolName(memberNamed: "Element", ofProtocol: protocolType))
         #expect(withoutLeadingUnderscore(element) == "$s7ElementSciTl")
 
-        #expect(ProtocolDescriptorSymbols.requirementsBaseDescriptorSymbolName(ofProtocol: Node.createTransient(kind: .identifier, text: "Element")) == nil)
+        // `Swift.Int`: a type, but no protocol.
+        let notAProtocol = try await demangleAsNode("$sSiD")
+        #expect(notAProtocol.kind == .type)
+        #expect(ProtocolDescriptorSymbols.requirementsBaseDescriptorSymbolName(ofProtocol: notAProtocol) == nil)
+        #expect(ProtocolDescriptorSymbols.associatedTypeDescriptorSymbolName(memberNamed: "Element", ofProtocol: notAProtocol) == nil)
         #expect(ProtocolDescriptorSymbols.associatedTypeDescriptorSymbolName(memberNamed: "", ofProtocol: protocolType) == nil)
     }
 }
