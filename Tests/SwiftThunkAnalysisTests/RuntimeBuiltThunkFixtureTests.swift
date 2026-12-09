@@ -265,7 +265,8 @@ struct RuntimeBuiltThunkFixtureTests {
         let variableNode = try #require(initializerNode.first(of: Node.Kind.variable), "\(symbolName) names no variable")
         // A variable's children: its context, its name, its type.
         let typeNode = try #require(variableNode[safeChild: 2], "\(symbolName) carries no type")
-        #expect(typeNode.print(using: .default) == field.expectedType)
+        let mangledType = await typeNode.print(using: .default)
+        #expect(mangledType == field.expectedType)
     }
 
     // MARK: - What reads today
