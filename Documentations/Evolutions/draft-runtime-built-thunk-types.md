@@ -659,11 +659,17 @@ C2. **检查点：第三方 app** —— 依赖：步骤 8–11 —— **已完�
    - 验收：单元测试通过；release CLI 跑第三方语料，对第 11 步的结果 `survey.py --compare`：Ducky 1 → 0、Context 2 → 0，RuntimeViewer 5297800 读出或说明卡在后面那个剥了符号的泛型 accessor；没有 regressed / retyped
    - 证据：
 
-12. **cache：外镜像的 opaque 描述符（C1）** —— 第 3、8、15、17、19 行
+12. **cache：外镜像的 opaque 描述符（C1）** —— 第 3、8、15、17、19 行 —— **已完成**
     - 依赖：步骤 3
     - 行为：`foreignCacheDescriptorIsNamedByItsExport`（原 `foreignCacheAddressIsNotNamed` 改写）；`foreignDescriptorWithoutExportAnswersNil`；`singleLookupRefusesARecognizedRuntimeEntry`；`gameControllerSettingsPopoverThunkReads`（门控，宿主 cache 的 GameControllerSettingsUI:4520419152）
     - 验收：release CLI `interface --uses-system-dyld-shared-cache -p <镜像>` 对 C1 的 42 个镜像 → 46 个 thunk 全部读出、合计 221 → 0（同时数 thunk：ImagePlaygroundInternal 一个 thunk 在输出里重复 117 次），每个都带两支的分支注释——描述符对有 `popoverCore` / `popover`（`isPresented:` 与 `item:` 两种写法）和 `staticAllowsWindowActivationEvents` / `allowsWindowActivationEvents`（macOS 26.0 检查）；其中 AgentCanvasUICore、WorkflowUI 的 4 个 thunk 多经一个 outlined 的 SIMD 搬运 helper（`ldp q1, q0, [x0]; stp q1, q0, [sp]; ret`），按 0119 的无栈帧跟进应能读出，读不出就在这一步补一条合成序列测试 `simdCopyHelperBeforeTheOpaqueLookupIsAdopted` 并修好
-    - 证据：
+    - 证据：（Ultra）只提交测试时 `--filter 'OpaqueTypeNodeBuilderTests|AccessorThunkAnalyzerTests|CacheFrameworkThunkSampleTests'` 退出码 1（13 个 issue）；实现后 `--filter 'SwiftThunkAnalysisTests|ConstructedThunkOracleTests|ControlCenterOutlinedThunkTests|OutlinedAccessorThunkFixtureTests'` 退出码 0：`261 tests in 35 suites passed`，门控 `gameControllerSettingsPopoverThunkReads`（宿主 cache UUID `C208F2EB-…`，macOS 15.1 两支 `popoverCore` / `popover`）实际运行并通过。cache 语料对基线：`placeholders 231 -> 0`，不同的 thunk 49 → 0（ImagePlaygroundInternal 117 → 0、GameControllerSettingsUI 16 → 0、AgentCanvasUICore 与 WorkflowUI 经 SIMD 搬运 helper 的 4 个 thunk 直接读出，没加 `simdCopyHelperBeforeTheOpaqueLookupIsAdopted`），C1 的 44 个镜像每个的分支注释行都增加；3 个非零退出与基线相同（cache 里找不到的镜像）。原属第 13 步的 `_RealityKit_SwiftUI` 3 → 0、PasswordManagerUI 7 → 0、AppleMediaServicesUIKitInternal 1 → 0 也在这一步读出（前两个只差外镜像描述符，`fmov` 已在 7c；AMS 的常量 metadata 按 cache 偏移本来就读得出，回退支是第 3 步的副本）。第三方语料对第 11 步：7 → 5，SwiftUI Companion 2 → 0（它的两个占位其实是 cache 里的 thunk，偏移是 cache 偏移，属 C1）。retyped：NotesUI 一行（`@objc static func shared() -> __C.ICPaperSearchIndexer` 丢了 `@objc`）——基线 CLI 带、第 11 步末单独编的 CLI 不带，不是本步引入，另查（见第 12a 步）；Keyboard Cowboy 2 行是已知的不确定输出。产物在 Ultra `…/Survey/step12-foreign-descriptor/` 与 `…-third-party/`
+12a. **ObjC 成员的 `@objc` 回归（修复）** —— 改动地图里与引起回归的那一步相同的行
+   - 依赖：步骤 12
+   - 行为：先二分找到基线到第 11 步之间让 NotesUI 的 `@objc static func shared() -> __C.ICPaperSearchIndexer` 丢掉 `@objc` 的提交与根因，再按根因写能变红的测试（合成序列或门控样本 `notesUIPaperSearchIndexerSharedIsObjC`）
+   - 验收：测试修前红、修后绿；`SwiftThunkAnalysisTests`、`SwiftInterfaceTests`、`SwiftDumpTests` 退出码 0；cache 语料对第 12 步的结果，NotesUI 那一行回到带 `@objc`，没有别的变化
+   - 证据：
+
 13. **cache：外镜像常量 metadata（C2、C3）** —— 第 3、8、11–15、17 行
     - 依赖：步骤 12
     - 行为：（`fmov` 已在第 7c 步）`constantMetadataInAnotherCacheImageIsNamed`；`realityKitSwiftUIThunkReads`（3720132280）、`appleMediaServicesThunkReads`（3788272724）（门控）
@@ -735,3 +741,5 @@ C3. **总检查点** —— 依赖：C2、步骤 12、13
 | 2026-12-09 | 3.7.2 落地 | MachOKitExtensions 3.7.2 已发布（opcode rebase 的槽按链式 fixup 同含义答出偏移；顺带修了 rebase 目标带最高位时 `SlotResolver` 的 trap）。`next` 上有别的会话先合进来、还没推送的修复，所以下限只在本功能分支上抬到 3.7.2，随功能分支合进 `next` |
 | 2026-12-09 | 第 11 步的细节 | 平台合法性用 MachOKit 的 `Platform(rawValue:)`，另排除 `.unknown` 与 `.any`（`AccessorThunkAnalyzer.swift` 因此 `import MachOKit`）；被调函数只接受环境答 `.unknown` 或 `.availabilityCheck` 的，helper 尾调的那个函数同样要求。拆开时 k 由 `bl` 前最后一条立即数的寄存器号推出，k > 0 时 helper 在返回地址校验之前只能有剩下那几条立即数（防止 helper 覆盖 thunk 已写的参数、读出错误的版本号），不成立时退回「helper 写全四个」的旧规则。转跳 thunk 在 `AccessorThunkAnalyzer.analyze` 里处理（合成序列可测），超过两跳整个 thunk 答空、记 `.noRecognizedShape`，不再走「把检查函数体当普通代码跟进」那条会印出无条件类型的路 |
 | 2026-12-09 | C2 通过，加修复步骤 8a | 第三方 1051 → 7，目标 ≤ 17。剩下的 7 处里 4 处（Ducky 1、Context 2、RuntimeViewer 1）是同一种形状：先 `swift_getAssociatedTypeWitness` 再拼 `@Sendable` 闭包，关联类型描述符在本镜像、静态链进来的库又被剥了符号，第 8 步只认 bind 名或本镜像有符号的地址，答空。它不在非目标里，是第 8 步的设计缺口；描述符的身份可以从结构上认（`x4` 是本镜像某协议描述符要求表里种类为关联类型的一项，`x3` 是那张表的要求基址），名字取协议描述符自己的上下文名与关联类型名表，不需要符号。加第 8a 步；它与第 12 步都改环境，排在第 12 步之后 |
+| 2026-12-09 | 第 12 步的细节 | `OpaqueTypeDescriptorOrigin` 加可选的 `exportedSymbolName`（带默认参数的 init）；节点构造器只要有名字（bind 名或外镜像导出名）就走按名路径，外镜像没有导出名时 origin 本身答 `nil`。「地址 → 导出名」反查表按镜像存在 `SharedCache`（`.thunkResolution` 组），建表前按拼写过滤（后缀 `MQ`、`N`、`Tl`、`TL` 与 `_OBJC_CLASS_$_` 前缀），镜像经 `CacheImageLocator` 定位、再校验 `containsAddress`；`dataSymbol(at:)` 对外镜像地址也用这张表。单次查找判断能否当 accessor 用穷尽 `switch`，只收 `.metadataAccessor`、`.concreteTypeAccessor`、`.unknown`，新 callee 必须显式归类；与 7b 不冲突（收紧只是少出一个候选，读不出的那一支交给 7b） |
+| 2026-12-09 | 加修复步骤 12a | 第 12 步的 cache 语料对比里，NotesUI 一行 `@objc static func shared()` 丢了 `@objc`；基线 CLI 带、第 11 步末的 CLI 不带，所以是本分支在那之间引入的。ObjC 成员的 tie 会解码匿名 thunk（`ObjCMembers` 用同一个解码器），嫌疑是解码器或求值器的改动；按 `diagnose-bug` 二分、定位、先写变红的测试再修 |
