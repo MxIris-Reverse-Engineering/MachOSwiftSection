@@ -269,6 +269,18 @@ extension TypeNodePrintable {
                     } else {
                         await printIdentifier(declarationName, parentKind: name.kind)
                     }
+                } else if declarationName.kind == .relatedEntityDeclName {
+                    // The error struct the importer synthesizes for an
+                    // `NS_ERROR_ENUM`, which the mangling names through the
+                    // enum: the name its descriptor gives it, as its
+                    // declaration prints, else the mangling's spelling. This
+                    // printer once wrote nothing for it at all
+                    // (`extension __C_Synthesized.: …`).
+                    if let descriptorSwiftName {
+                        target.write(descriptorSwiftName, context: .context(for: declarationName, parentKind: name.kind, state: .printIdentifier))
+                    } else {
+                        await printRelatedEntityDeclName(declarationName, parentKind: name.kind)
+                    }
                 } else {
                     await printName(declarationName)
                 }

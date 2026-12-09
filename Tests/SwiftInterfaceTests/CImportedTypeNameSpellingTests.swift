@@ -320,11 +320,15 @@ struct CImportedTypeNameSpellingTests {
         #expect(CImportedTypeSwiftNameTable.knownSwiftName(ofDescriptorNamed: "TreeValue", importInfo: untrusted, isDirectlyInImportedModule: true) == nil)
     }
 
-    @Test func doesNotKnowRelatedEntityName() {
+    /// The error struct an `NS_ERROR_ENUM` synthesizes is named by the
+    /// importer at the top level of `__C_Synthesized`; its ABI name is the
+    /// enum's, which is no rename of the struct.
+    @Test func knowsRelatedEntityNameDirectlyInImportedModule() {
         let withABIName = TypeImportInfo(abiName: "CKErrorCode", symbolNamespace: nil, relatedEntityName: "e")
-        #expect(CImportedTypeSwiftNameTable.knownSwiftName(ofDescriptorNamed: "CKError", importInfo: withABIName, isDirectlyInImportedModule: true) == nil)
+        #expect(CImportedTypeSwiftNameTable.knownSwiftName(ofDescriptorNamed: "CKError", importInfo: withABIName, isDirectlyInImportedModule: true) == "CKError")
         let withoutABIName = TypeImportInfo(abiName: nil, symbolNamespace: nil, relatedEntityName: "e")
-        #expect(CImportedTypeSwiftNameTable.knownSwiftName(ofDescriptorNamed: "CKError", importInfo: withoutABIName, isDirectlyInImportedModule: true) == nil)
+        #expect(CImportedTypeSwiftNameTable.knownSwiftName(ofDescriptorNamed: "CKError", importInfo: withoutABIName, isDirectlyInImportedModule: true) == "CKError")
+        #expect(CImportedTypeSwiftNameTable.knownSwiftName(ofDescriptorNamed: "CKError", importInfo: withABIName, isDirectlyInImportedModule: false) == nil)
     }
 
     // MARK: - Types imported under their own C names
