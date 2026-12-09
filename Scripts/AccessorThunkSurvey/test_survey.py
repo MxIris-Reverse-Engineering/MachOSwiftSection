@@ -1,0 +1,227 @@
+#!/usr/bin/env python3
+"""Unit tests for the accessor thunk survey's counting and comparison.
+
+Run with:
+
+    python3 Scripts/AccessorThunkSurvey/test_survey.py
+
+Standard library only. The survey's verdict — "no line that read as a type
+prints a placeholder or another type now" — is acceptance evidence for the
+runtime-built-thunk-types proposal, so the comparison must not be able to
+pass over a change it never classified. These tests drive it over
+hand-written interfaces instead of rendering real binaries.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import importlib.util
+import io
+import tempfile
+import unittest
+from pathlib import Path
+
+SURVEY_PATH = Path(__file__).resolve().parent / "survey.py"
+
+
+def load_survey():
+    specification = importlib.util.spec_from_file_location("accessor_thunk_survey", SURVEY_PATH)
+    module = importlib.util.module_from_spec(specification)
+    specification.loader.exec_module(module)
+    return module
+
+
+SURVEY = load_survey()
+
+
+class CountTextTests(unittest.TestCase):
+    def test_counts_lines_and_occurrences_separately(self) -> None:
+        text = "\n".join([
+            "struct A {",
+            "    let a: accessor function at 12",
+            "    let b: (accessor function at 20, accessor function at 24)",
+            "    let c: @_opaqueReturnTypeOf(\"$s1A\", 0)",
+            "    // macOS 15.1 or later: SwiftUI.Text",
+            "}",
+        ])
+        counts = SURVEY.count_text(text)
+        self.assertEqual(counts.placeholder_lines, 2)
+        self.assertEqual(counts.placeholders, 3)
+        self.assertEqual(counts.opaque_return_type_lines, 1)
+        self.assertEqual(counts.branch_comment_lines, 1)
+
+
+class SurveyRowTests(unittest.TestCase):
+    def test_reads_a_row_the_first_survey_wrote(self) -> None:
+        line = "/Applications/Paste.app/Contents/MacOS/Paste\tarm64\t0\t41\t118\t123\t0\t9"
+        row = SURVEY.SurveyRow.from_tsv_line(line)
+        self.assertEqual(row.placeholders, 123)
+        self.assertEqual(row.tsv_line(), line)
+
+    def test_a_skipped_row_round_trips(self) -> None:
+        line = "/Applications/Downie 4.app/Contents/MacOS/Downie 4\tx86_64\tSKIP\t0\t0\t0\t0\t0"
+        self.assertEqual(SURVEY.SurveyRow.from_tsv_line(line).tsv_line(), line)
+
+    def test_a_short_row_is_rejected(self) -> None:
+        with self.assertRaises(ValueError):
+            SURVEY.SurveyRow.from_tsv_line("/Applications/A.app/Contents/MacOS/A\tarm64\t0")
+
+
+class CorpusRuleTests(unittest.TestCase):
+    def test_third_party_is_what_lives_under_applications(self) -> None:
+        self.assertTrue(SURVEY.is_third_party("/Applications/Arc.app/Contents/MacOS/Arc"))
+        self.assertFalse(SURVEY.is_third_party("/System/Applications/Music.app/Contents/MacOS/Music"))
+        self.assertFalse(SURVEY.is_third_party("/System/Library/CoreServices/Finder.app/Contents/MacOS/Finder"))
+
+    def test_a_versioned_framework_names_its_binary_under_versions_a(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            framework = Path(directory) / "SwiftUI.framework"
+            (framework / "Versions" / "A").mkdir(parents=True)
+            self.assertEqual(SURVEY.framework_image_path(str(framework)), str(framework / "Versions" / "A" / "SwiftUI"))
+
+    def test_a_shallow_framework_names_its_binary_at_the_top(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            framework = Path(directory) / "Shallow.framework"
+            framework.mkdir()
+            self.assertEqual(SURVEY.framework_image_path(str(framework)), str(framework / "Shallow"))
+
+    def test_arm64e_is_preferred_then_arm64(self) -> None:
+        path = "/Applications/A.app/Contents/MacOS/A"
+        self.assertEqual(SURVEY.interface_arguments("third-party", path, ["x86_64", "arm64", "arm64e"]), ("arm64e", ["interface", "-a", "arm64e", path]))
+        self.assertEqual(SURVEY.interface_arguments("third-party", path, ["x86_64", "arm64"]), ("arm64", ["interface", "-a", "arm64", path]))
+
+    def test_a_binary_without_an_arm_slice_is_skipped(self) -> None:
+        self.assertEqual(SURVEY.interface_arguments("third-party", "/Applications/A.app/Contents/MacOS/A", ["x86_64"]), ("x86_64", None))
+
+    def test_a_cache_image_is_read_out_of_the_host_cache(self) -> None:
+        path = "/System/Library/Frameworks/SwiftUI.framework/Versions/A/SwiftUI"
+        self.assertEqual(SURVEY.interface_arguments("cache", path), ("cache", ["interface", "--uses-system-dyld-shared-cache", "-p", path]))
+
+    def test_output_names_flatten_the_path(self) -> None:
+        self.assertEqual(SURVEY.output_name("/Applications/CleanShot X.app/Contents/MacOS/CleanShot X"), "Applications_CleanShot_X.app_Contents_MacOS_CleanShot_X")
+
+
+class ClassificationTests(unittest.TestCase):
+    def test_a_placeholder_becoming_a_type_is_resolved(self) -> None:
+        self.assertEqual(SURVEY.classify_pair("let a: accessor function at 12", "let a: Swift.Int"), SURVEY.RESOLVED)
+
+    def test_one_of_two_placeholders_resolving_is_resolved(self) -> None:
+        self.assertEqual(SURVEY.classify_pair("(accessor function at 1, accessor function at 2)", "(Swift.Int, accessor function at 2)"), SURVEY.RESOLVED)
+
+    def test_a_type_becoming_a_placeholder_is_regressed(self) -> None:
+        self.assertEqual(SURVEY.classify_pair("let a: Swift.Int", "let a: accessor function at 12"), SURVEY.REGRESSED)
+
+    def test_a_type_becoming_another_type_is_retyped(self) -> None:
+        self.assertEqual(SURVEY.classify_pair("let a: Swift.Int", "let a: Swift.String"), SURVEY.RETYPED)
+
+    def test_a_placeholder_that_stays_is_still_a_placeholder(self) -> None:
+        self.assertEqual(SURVEY.classify_pair("let a: accessor function at 12", "let a: accessor function at 16"), SURVEY.STILL_PLACEHOLDER)
+
+    def test_unpaired_lines_are_added_or_removed(self) -> None:
+        changes = SURVEY.classify_hunks([(["old one", "old two"], ["new one"]), ([], ["// macOS 15.1 or later: A"])])
+        self.assertEqual([change.category for change in changes], [SURVEY.RETYPED, SURVEY.REMOVED, SURVEY.ADDED])
+
+    def test_parses_every_kind_of_hunk(self) -> None:
+        diff_text = "\n".join(["2c2,3", "< a", "---", "> b", "> c", "5a7", "> d", "9d10", "< e"])
+        self.assertEqual(SURVEY.parse_normal_diff(diff_text), [(["a"], ["b", "c"]), ([], ["d"]), (["e"], [])])
+
+
+class CompareTests(unittest.TestCase):
+    """Two hand-written result directories, compared the way `--compare`
+    compares them."""
+
+    def setUp(self) -> None:
+        self.temporary_directory = tempfile.TemporaryDirectory()
+        root = Path(self.temporary_directory.name)
+        self.old_directory = root / "old"
+        self.new_directory = root / "new"
+
+    def tearDown(self) -> None:
+        self.temporary_directory.cleanup()
+
+    def write_run(self, directory: Path, interfaces: dict[str, str], exit_codes: dict[str, str] | None = None) -> None:
+        (directory / "outputs").mkdir(parents=True)
+        rows = []
+        for path, text in interfaces.items():
+            (directory / "outputs" / f"{SURVEY.output_name(path)}.swift").write_text(text)
+            counts = SURVEY.count_text(text)
+            exit_code = (exit_codes or {}).get(path, "0")
+            rows.append(SURVEY.SurveyRow(path, "arm64", exit_code, 1, counts.placeholder_lines, counts.placeholders, counts.opaque_return_type_lines, counts.branch_comment_lines))
+        (directory / "third-party.tsv").write_text("".join(row.tsv_line() + "\n" for row in rows))
+
+    def compare(self) -> tuple[list, str, int]:
+        comparisons = SURVEY.compare_corpus("third-party", self.old_directory, self.new_directory)
+        report, forbidden = SURVEY.comparison_report(
+            "third-party",
+            comparisons,
+            SURVEY.read_rows(self.old_directory / "third-party.tsv"),
+            SURVEY.read_rows(self.new_directory / "third-party.tsv"),
+        )
+        return comparisons, report, forbidden
+
+    def run_main(self) -> int:
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            return SURVEY.main(["--output-directory", str(self.new_directory), "--compare", str(self.old_directory)])
+
+    def test_resolved_placeholders_pass(self) -> None:
+        self.write_run(self.old_directory, {"/Applications/A.app/Contents/MacOS/A": "let a: accessor function at 12\nlet b: Swift.Int\n"})
+        self.write_run(self.new_directory, {"/Applications/A.app/Contents/MacOS/A": "let a: Swift.Bool\nlet b: Swift.Int\n"})
+        comparisons, report, forbidden = self.compare()
+        self.assertEqual(forbidden, 0)
+        self.assertEqual([change.category for change in comparisons[0].changes], [SURVEY.RESOLVED])
+        self.assertIn("1 -> 0", report)
+        self.assertEqual(self.run_main(), 0)
+
+    def test_a_regressed_line_fails_and_is_printed(self) -> None:
+        self.write_run(self.old_directory, {"/Applications/A.app/Contents/MacOS/A": "let b: Swift.Int\n"})
+        self.write_run(self.new_directory, {"/Applications/A.app/Contents/MacOS/A": "let b: accessor function at 4\n"})
+        _, report, forbidden = self.compare()
+        self.assertEqual(forbidden, 1)
+        self.assertIn("- let b: Swift.Int", report)
+        self.assertEqual(self.run_main(), 1)
+
+    def test_a_retyped_line_fails(self) -> None:
+        self.write_run(self.old_directory, {"/Applications/A.app/Contents/MacOS/A": "let b: Swift.Int\n"})
+        self.write_run(self.new_directory, {"/Applications/A.app/Contents/MacOS/A": "let b: Swift.String\n"})
+        self.assertEqual(self.compare()[2], 1)
+        self.assertEqual(self.run_main(), 1)
+
+    def test_an_unchanged_binary_is_not_listed(self) -> None:
+        self.write_run(self.old_directory, {"/Applications/A.app/Contents/MacOS/A": "let b: Swift.Int\n"})
+        self.write_run(self.new_directory, {"/Applications/A.app/Contents/MacOS/A": "let b: Swift.Int\n"})
+        self.assertEqual(self.compare()[0], [])
+
+    def test_a_binary_in_one_run_only_is_listed(self) -> None:
+        self.write_run(self.old_directory, {"/Applications/A.app/Contents/MacOS/A": "let b: Swift.Int\n"})
+        self.write_run(self.new_directory, {
+            "/Applications/A.app/Contents/MacOS/A": "let b: Swift.Int\n",
+            "/Applications/B.app/Contents/MacOS/B": "let c: Swift.Int\n",
+        })
+        comparisons = self.compare()[0]
+        self.assertEqual([(comparison.path, comparison.note) for comparison in comparisons], [("/Applications/B.app/Contents/MacOS/B", "only in the new run")])
+
+    def test_a_changed_exit_code_is_listed_without_line_changes(self) -> None:
+        path = "/Applications/A.app/Contents/MacOS/A"
+        self.write_run(self.old_directory, {path: "let b: Swift.Int\n"})
+        self.write_run(self.new_directory, {path: "let b: Swift.Int\n"}, exit_codes={path: "133"})
+        comparisons = self.compare()[0]
+        self.assertEqual([comparison.note for comparison in comparisons], ["exit code 0 -> 133"])
+
+
+class ArgumentTests(unittest.TestCase):
+    def parse_error(self, argv: list[str]) -> None:
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            SURVEY.parse_arguments(argv)
+
+    def test_more_than_eight_jobs_are_refused(self) -> None:
+        self.parse_error(["--corpus", "cache", "--list", "--jobs", "9"])
+
+    def test_a_survey_needs_a_corpus(self) -> None:
+        self.parse_error(["--cli", "/usr/bin/true", "--output-directory", "/tmp/unused"])
+
+    def test_nothing_to_do_is_refused(self) -> None:
+        self.parse_error(["--output-directory", "/tmp/unused"])
+
+
+if __name__ == "__main__":
+    unittest.main()

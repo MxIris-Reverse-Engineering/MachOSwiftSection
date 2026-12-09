@@ -259,14 +259,21 @@ struct RuntimeBuiltThunkFixtureTests {
     @Test(arguments: RuntimeBuiltProbeField.allFields)
     func expectedTypeIsTheTypeTheCompilerMangled(field: RuntimeBuiltProbeField) async throws {
         let machOFile = try RuntimeBuiltProbe.machOFile(.unstripped)
-        let propertyPrefix = "\(field.owner.count)\(field.owner)C\(field.name.count)\(field.name)"
-        let symbolName = try #require(machOFile.symbols.map(\.name).first { $0.contains(propertyPrefix) && $0.hasSuffix("vpfi") }, "no initializer symbol for \(field.testDescription)")
-        let initializerNode = try await demangleAsNode(String(symbolName.dropFirst()))
-        let variableNode = try #require(initializerNode.first(of: Node.Kind.variable), "\(symbolName) names no variable")
-        // A variable's children: its context, its name, its type.
-        let typeNode = try #require(variableNode[safeChild: 2], "\(symbolName) carries no type")
-        let mangledType = await typeNode.print(using: .default)
-        #expect(mangledType == field.expectedType)
+        // The property's name cannot be searched for in the symbol: the
+        // mangling spells `asyncClosure` with a substitution of the
+        // `Closure` of `ClosureHolder`.
+        let ownerPrefix = "\(field.owner.count)\(field.owner)C"
+        var mangledTypes: [String] = []
+        for symbolName in machOFile.symbols.map(\.name) where symbolName.contains(ownerPrefix) && symbolName.hasSuffix("vpfi") {
+            let initializerNode = try await demangleAsNode(String(symbolName.dropFirst()))
+            // A variable's children: its context, its name, its type.
+            guard let variableNode = initializerNode.first(of: Node.Kind.variable),
+                  variableNode[safeChild: 1]?.text == field.name,
+                  let typeNode = variableNode[safeChild: 2]
+            else { continue }
+            mangledTypes.append(await typeNode.print(using: .default))
+        }
+        #expect(mangledTypes == [field.expectedType])
     }
 
     // MARK: - What reads today
