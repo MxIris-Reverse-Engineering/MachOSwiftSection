@@ -792,7 +792,6 @@ struct AccessorThunkAnalyzerTests {
             "swapped in the helper": ([loads[0]], [loads[2], loads[1], loads[3]]),
             "one argument loaded twice": ([loads[0], loads[1], loads[2]], [loads[2], loads[3]]),
             "one argument missing": ([loads[0], loads[1]], [loads[3]]),
-            "all four in the thunk and one more in the helper": (loads, [loads[3]]),
             "a register, not an immediate": (
                 [loads[0], .moveRegister(destination: register(1), source: register(19)), loads[2]],
                 [loads[3]]

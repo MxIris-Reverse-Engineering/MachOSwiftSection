@@ -1,4 +1,5 @@
 import Foundation
+import MachOKit
 
 /// Reads a decoded thunk and says what it computes.
 ///
@@ -24,7 +25,10 @@ import Foundation
 /// machine outliner shares one helper per checked version — the immediates,
 /// then a tail call to the check — and the thunk calls that helper instead
 /// (ControlCenter, macOS 27.2). Such a `bl` is the version check too; the
-/// arguments are read in the helper.
+/// arguments are read in the helper — or in both, when the outliner cut
+/// them in two (Rex: three in the thunk, the fourth in the helper). And a
+/// thunk can be nothing but a `b` to the function holding all of this
+/// (LinearMouse), which is then read in its place.
 ///
 /// A kind-9 *field record*'s thunk has no version check at all (the fixture's
 /// noncopyable fields, `SwiftUI.Drag.LazyItem<A>.state`): it tests a
@@ -59,9 +63,12 @@ import Foundation
 /// twice.
 public enum AccessorThunkAnalyzer {
     public static func analyze(
-        instructions: [ThunkInstruction],
+        instructions thunkInstructions: [ThunkInstruction],
         environment: any ThunkEvaluationEnvironment = EmptyThunkEvaluationEnvironment()
     ) -> AccessorThunkProgram {
+        guard let instructions = functionReachedThroughLoneBranches(from: thunkInstructions, environment: environment) else {
+            return AccessorThunkProgram(availabilityCheck: nil, candidates: [], limitations: [.noRecognizedShape])
+        }
         let availabilityCall = availabilityCallSite(in: instructions, environment: environment)
         let availabilityCallIndex = availabilityCall?.instructionIndex
         let availabilityCheck = availabilityCall?.check
@@ -91,6 +98,44 @@ public enum AccessorThunkAnalyzer {
             conditionTrue: conditionTrue,
             in: instructions
         )
+    }
+
+    // MARK: - A thunk that only branches to another
+
+    /// How many lone `b`s in a row the analysis follows.
+    private static let maximumLoneBranchHopCount = 2
+
+    /// The instructions to analyze: the thunk's own, or — when the thunk is
+    /// a single `b X` to a function the environment cannot name but can
+    /// decode — that function's, up to ``maximumLoneBranchHopCount`` hops;
+    /// `nil` when the chain is longer.
+    ///
+    /// The compiler can emit an accessor thunk as nothing but a jump to a
+    /// shared body (LinearMouse's `0x1001fa340`, arm64: `b 0x1001f9c9c`),
+    /// and the version check then lives in the body. Read in place, the
+    /// thunk's instructions hold no check, so the evaluator would follow the
+    /// jump as a tail call and run the check's own code — and the thunk
+    /// would read as whichever arm that run took, unconditionally. Reading
+    /// the body as the thunk is exact: a lone `b` hands over every argument
+    /// register unchanged. A longer chain is not followed, and answers
+    /// nothing rather than that unconditional reading.
+    private static func functionReachedThroughLoneBranches(
+        from thunkInstructions: [ThunkInstruction],
+        environment: any ThunkEvaluationEnvironment
+    ) -> [ThunkInstruction]? {
+        var instructions = thunkInstructions
+        var hopCount = 0
+        while instructions.count == 1,
+              case .branch(let target) = instructions[0].operation,
+              case .unknown = environment.callee(at: target) {
+            guard hopCount < maximumLoneBranchHopCount else { return nil }
+            guard let targetInstructions = environment.instructions(ofFunctionAt: target), !targetInstructions.isEmpty else {
+                return instructions
+            }
+            instructions = targetInstructions
+            hopCount += 1
+        }
+        return instructions
     }
 
     // MARK: - No version check
@@ -215,8 +260,8 @@ public enum AccessorThunkAnalyzer {
         /// The `bl` in the thunk: to the check itself, or to the outlined
         /// helper that tail-calls it.
         let instructionIndex: Int
-        /// The four immediate loads into `w0`–`w3`, in the thunk or in the
-        /// helper.
+        /// The four immediate loads into `w0`–`w3`, in the thunk, in the
+        /// helper, or split between the two.
         let argumentLoads: [ThunkInstruction]
         /// The check function, which the evaluator must not follow into.
         let checkFunctionAddress: UInt64
@@ -238,61 +283,111 @@ public enum AccessorThunkAnalyzer {
         }
     }
 
-    /// Finds the call preceded by exactly four immediates loaded into
-    /// `w0`–`w3` — or, when the thunk has none, the call to an outlined
-    /// helper that loads them and tail-calls the check
-    /// (``outlinedCheckCallSite(in:environment:)``).
+    /// Finds the version check, trying three shapes in turn: a call preceded
+    /// by exactly four immediates loaded into `w0`–`w3`; the call to an
+    /// outlined helper that loads all four and tail-calls the check; and the
+    /// call to one that loads the last of them, the thunk loading the first
+    /// (``outlinedCheckCallSite(in:environment:)`` covers both).
     ///
     /// Shape-based rather than symbol-based because the function is
     /// compiler-rt's, statically linked, and carries no symbol in a stripped
-    /// framework — there is nothing to match a name against. The shape is
-    /// specific enough in practice: a Swift metadata accessor's own calling
-    /// convention puts a `MetadataRequest` in `x0` and pointers elsewhere, so
-    /// four consecutive small immediates in argument order do not occur by
-    /// accident. `PlatformAvailabilityCheck.checkFunctionAddress` carries the
-    /// callee so a caller can cross-check it across thunks.
+    /// framework — there is nothing to match a name against. The immediates
+    /// alone are not specific enough, though: a runtime call can take four
+    /// small constants in argument order too (UTM's
+    /// `swift_getFunctionTypeMetadataGlobalActor` call with flags
+    /// `0x74000000` and three nulls was read as a check of "platform
+    /// 1946157056"). So every shape also needs the first argument to be a
+    /// Mach-O platform and the check function to be one the environment
+    /// either cannot name or names as the check
+    /// (``isAvailabilityCheck(argumentLoads:checkFunctionAddress:environment:)``).
+    /// `PlatformAvailabilityCheck.checkFunctionAddress` carries the callee
+    /// so a caller can cross-check it across thunks.
     private static func availabilityCallSite(
         in instructions: [ThunkInstruction],
         environment: any ThunkEvaluationEnvironment
     ) -> AvailabilityCallSite? {
         for (index, instruction) in instructions.enumerated() {
             guard case .call(let target) = instruction.operation,
-                  let argumentLoads = checkArgumentLoads(endingBefore: index, in: instructions)
+                  let argumentLoads = immediateLoads(into: 0 ..< availabilityArgumentCount, endingBefore: index, in: instructions),
+                  isAvailabilityCheck(argumentLoads: argumentLoads, checkFunctionAddress: target, environment: environment)
             else { continue }
             return AvailabilityCallSite(instructionIndex: index, argumentLoads: argumentLoads, checkFunctionAddress: target)
         }
         return outlinedCheckCallSite(in: instructions, environment: environment)
     }
 
-    /// The four instructions before `endIndex` when they load immediates
-    /// into `w0`, `w1`, `w2` and `w3`, in that order.
-    private static func checkArgumentLoads(endingBefore endIndex: Int, in instructions: [ThunkInstruction]) -> [ThunkInstruction]? {
-        guard endIndex >= availabilityArgumentCount else { return nil }
-        let argumentLoads = Array(instructions[(endIndex - availabilityArgumentCount) ..< endIndex])
-        let loadsArgumentsInOrder = argumentLoads.enumerated().allSatisfy { position, loadInstruction in
-            guard case .moveImmediate(let destination, _) = loadInstruction.operation else { return false }
-            return destination.number == position
+    /// Whether four argument loads and the function they are handed to can
+    /// be `__isPlatformVersionAtLeast`: the first argument is a platform
+    /// `LC_BUILD_VERSION` can name — `PLATFORM_UNKNOWN` and `PLATFORM_ANY`
+    /// are no platform a version is checked against — and the function is
+    /// either the check as the environment names it, or one it cannot name
+    /// at all (the check is often stripped: Eudic's `bl 0x10079eb90`). A
+    /// function it names as anything else is that function, whatever its
+    /// arguments look like.
+    private static func isAvailabilityCheck(
+        argumentLoads: [ThunkInstruction],
+        checkFunctionAddress: UInt64,
+        environment: any ThunkEvaluationEnvironment
+    ) -> Bool {
+        guard case .moveImmediate(_, let platformValue) = argumentLoads.first?.operation,
+              platformValue > 0, platformValue <= Int64(UInt32.max),
+              let platform = Platform(rawValue: UInt32(platformValue))
+        else { return false }
+        switch platform {
+        case .unknown, .any:
+            return false
+        default:
+            break
         }
-        return loadsArgumentsInOrder ? argumentLoads : nil
+        switch environment.callee(at: checkFunctionAddress) {
+        case .availabilityCheck, .unknown:
+            return true
+        default:
+            return false
+        }
     }
 
-    /// A version check the machine outliner moved out of the thunk: a `bl H`
-    /// where `H` runs in the thunk's frame and ends by loading the four
-    /// arguments and tail-calling the check.
+    /// The instructions right before `endIndex` when they load immediates
+    /// into exactly the registers `registerNumbers` names, in that order.
+    private static func immediateLoads(into registerNumbers: Range<Int>, endingBefore endIndex: Int, in instructions: [ThunkInstruction]) -> [ThunkInstruction]? {
+        guard endIndex >= registerNumbers.count else { return nil }
+        let loads = Array(instructions[(endIndex - registerNumbers.count) ..< endIndex])
+        let loadsInOrder = zip(loads, registerNumbers).allSatisfy { loadInstruction, registerNumber in
+            guard case .moveImmediate(let destination, _) = loadInstruction.operation else { return false }
+            return destination.number == registerNumber
+        }
+        return loadsInOrder ? loads : nil
+    }
+
+    /// A version check the machine outliner moved — wholly or in part — out
+    /// of the thunk: a `bl H` where `H` runs in the thunk's frame and ends
+    /// by loading the arguments the thunk did not and tail-calling the
+    /// check.
     ///
     /// `-Osize` code (ControlCenter, macOS 27.2) shares one such helper per
     /// checked version among all the thunks that check it:
     /// `mov w0, #1; mov w1, #0x1a; mov w2, #4; mov w3, #0`, the arm64e
     /// return-address check, `b __isPlatformVersionAtLeast`. A helper may do
     /// other work before the immediates — loading the thunk's arguments —
-    /// which is why the helper is followed rather than skipped.
+    /// which is why the helper is followed rather than skipped. The outliner
+    /// can also cut the immediates in two (Rex, arm64: `mov w0, #1; mov w1,
+    /// #0xe; mov w2, #5; bl H` with `H` being `mov w3, #0; b <check>`), the
+    /// thunk loading `w0`…`w(k−1)` right before the `bl` and the helper the
+    /// rest.
     ///
     /// `H` counts only when all of these hold:
     /// - no instruction of `H` writes the stack pointer: a helper that opens
     ///   a frame of its own is not a piece of its caller;
     /// - `H` leaves through `b X` with `X` outside `H`;
     /// - right before that `b`, past the arm64e return-address check, are
-    ///   the four immediate loads into `w0`–`w3`.
+    ///   the immediate loads into `wk`…`w3`, `k` being the number the thunk
+    ///   loaded into `w0`…`w(k−1)` right before the `bl`;
+    /// - when the thunk loaded any (`k > 0`), those loads are all of `H`
+    ///   before the return-address check: anything else could overwrite an
+    ///   argument the thunk loaded, and the check would read another
+    ///   version than the one reported;
+    /// - the arguments and `X` pass
+    ///   ``isAvailabilityCheck(argumentLoads:checkFunctionAddress:environment:)``.
     ///
     /// A call to a function the environment names is never a helper, so
     /// only unnamed targets are decoded.
@@ -302,18 +397,45 @@ public enum AccessorThunkAnalyzer {
     ) -> AvailabilityCallSite? {
         for (index, instruction) in instructions.enumerated() {
             guard case .call(let helperAddress) = instruction.operation,
-                  case .unknown = environment.callee(at: helperAddress),
-                  let helperInstructions = environment.instructions(ofFunctionAt: helperAddress),
-                  let (argumentLoads, checkFunctionAddress) = outlinedCheck(in: helperInstructions)
+                  case .unknown = environment.callee(at: helperAddress)
             else { continue }
-            return AvailabilityCallSite(instructionIndex: index, argumentLoads: argumentLoads, checkFunctionAddress: checkFunctionAddress)
+            guard let helperInstructions = environment.instructions(ofFunctionAt: helperAddress) else { continue }
+            // The thunk's immediates are its share of a split check, or —
+            // when the helper loads all four itself — dead loads the helper
+            // overwrites.
+            let leadingLoads = argumentLoadsLeadingIntoHelper(endingBefore: index, in: instructions)
+            for thunkArgumentLoads in leadingLoads.isEmpty ? [leadingLoads] : [leadingLoads, []] {
+                guard let (helperArgumentLoads, checkFunctionAddress) = outlinedCheck(
+                    in: helperInstructions,
+                    loadingArgumentsFrom: thunkArgumentLoads.count
+                ) else { continue }
+                let argumentLoads = thunkArgumentLoads + helperArgumentLoads
+                guard isAvailabilityCheck(argumentLoads: argumentLoads, checkFunctionAddress: checkFunctionAddress, environment: environment) else { continue }
+                return AvailabilityCallSite(instructionIndex: index, argumentLoads: argumentLoads, checkFunctionAddress: checkFunctionAddress)
+            }
         }
         return nil
     }
 
+    /// The thunk's share of a split check: the immediate loads into `w0`…
+    /// `w(k−1)` right before the `bl` at `callIndex`, `k` read off the last
+    /// of them; empty when the instruction before the `bl` is no such load,
+    /// or when the run is not `w0`…`w(k−1)` in order with `k` below four.
+    private static func argumentLoadsLeadingIntoHelper(endingBefore callIndex: Int, in instructions: [ThunkInstruction]) -> [ThunkInstruction] {
+        guard callIndex > 0,
+              case .moveImmediate(let lastDestination, _) = instructions[callIndex - 1].operation,
+              lastDestination.number < availabilityArgumentCount - 1
+        else { return [] }
+        return immediateLoads(into: 0 ..< lastDestination.number + 1, endingBefore: callIndex, in: instructions) ?? []
+    }
+
     /// The argument loads and check function of a helper that matches the
-    /// shape ``outlinedCheckCallSite(in:environment:)`` describes.
-    private static func outlinedCheck(in helper: [ThunkInstruction]) -> (argumentLoads: [ThunkInstruction], checkFunctionAddress: UInt64)? {
+    /// shape ``outlinedCheckCallSite(in:environment:)`` describes, given
+    /// that the thunk loaded the first `thunkArgumentCount` arguments.
+    private static func outlinedCheck(
+        in helper: [ThunkInstruction],
+        loadingArgumentsFrom thunkArgumentCount: Int
+    ) -> (argumentLoads: [ThunkInstruction], checkFunctionAddress: UInt64)? {
         guard let first = helper.first, let last = helper.last,
               case .branch(let checkFunctionAddress) = last.operation,
               checkFunctionAddress < first.address || checkFunctionAddress > last.address,
@@ -323,7 +445,9 @@ public enum AccessorThunkAnalyzer {
         while endIndex > 0, isReturnAddressCheck(at: endIndex - 1, in: helper) {
             endIndex -= 1
         }
-        guard let argumentLoads = checkArgumentLoads(endingBefore: endIndex, in: helper) else { return nil }
+        let helperRegisters = thunkArgumentCount ..< availabilityArgumentCount
+        guard let argumentLoads = immediateLoads(into: helperRegisters, endingBefore: endIndex, in: helper) else { return nil }
+        if thunkArgumentCount > 0, endIndex != helperRegisters.count { return nil }
         return (argumentLoads, checkFunctionAddress)
     }
 
