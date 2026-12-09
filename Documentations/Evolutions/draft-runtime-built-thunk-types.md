@@ -12,7 +12,7 @@
 
 ## 摘要
 
-0119 落地后用 `next` 的 release CLI 普查：系统 app 已经 0 处 `accessor function at N`，但 247 个链接 SwiftUI 的第三方 app 与扩展里还有 1079 处（46 个二进制、803 个不同 thunk），dyld cache 的 270 个框架里有 48 处（17 个 thunk）。剩下的 thunk 不再是「版本二选一」，而是在运行时把类型一块块拼出来：函数类型（`swift_getFunctionTypeMetadata*`）、元组（`swift_getTupleTypeMetadata*`）、关联类型（`swift_getAssociatedTypeWitness`）、ObjC 类（`swift_getObjCClassMetadata`）、按名 bind 来的 metadata 数据符号（`$sytN` 加 8），以及被剥了符号的 `__swift_instantiateConcreteTypeFromMangledName*` 本地副本；cache 里另有三种：opaque 描述符在别的镜像、`fmov` 搬运、常量 metadata 在别的镜像。本提案在 `SwiftThunkAnalysis` 里逐类建模这些入口和形状，每一类都守「认不出就留占位，绝不给真实但错误的类型」：任何一个 flag 位、标签串、描述符认不出，整个结果答 `nil`。顺带补上三个读取器规则的缺口：同一个 helper 带不同参数重入、四个版本检查立即数分在 thunk 与 helper 两边、整个 thunk 只是一条 `b` 到另一个 thunk。目标是（在 lazy bind 修好之后）第三方 1079 → ≤ 17、cache 48 → 0、系统 app 保持 0，Apple 框架样本的渲染输出逐字节不变。只改本库，公开 API 全是纯新增。
+0119 落地后用 `next` 的 release CLI 普查：系统 app 已经 0 处 `accessor function at N`，但 247 个链接 SwiftUI 的第三方 app 与扩展里还有 1079 处（46 个二进制、803 个不同 thunk），dyld cache 的 270 个框架里有 48 处（17 个 thunk）。第 1 步用修好 lazy bind 的 CLI 重定基线后是第三方 1051 处（793 个 thunk）、cache 231 处（49 个 thunk、44 个镜像）——上一轮 CLI 在 110 多个 cache 镜像上崩溃、漏看了大半；归类不变，见决策日志「重定基线」与「新基线重新归类」。剩下的 thunk 不再是「版本二选一」，而是在运行时把类型一块块拼出来：函数类型（`swift_getFunctionTypeMetadata*`）、元组（`swift_getTupleTypeMetadata*`）、关联类型（`swift_getAssociatedTypeWitness`）、ObjC 类（`swift_getObjCClassMetadata`）、按名 bind 来的 metadata 数据符号（`$sytN` 加 8），以及被剥了符号的 `__swift_instantiateConcreteTypeFromMangledName*` 本地副本；cache 里另有三种：opaque 描述符在别的镜像、`fmov` 搬运、常量 metadata 在别的镜像。本提案在 `SwiftThunkAnalysis` 里逐类建模这些入口和形状，每一类都守「认不出就留占位，绝不给真实但错误的类型」：任何一个 flag 位、标签串、描述符认不出，整个结果答 `nil`。顺带补上三个读取器规则的缺口：同一个 helper 带不同参数重入、四个版本检查立即数分在 thunk 与 helper 两边、整个 thunk 只是一条 `b` 到另一个 thunk。目标是（在 lazy bind 修好之后）第三方 1051 → ≤ 17、cache 231 → 0、系统 app 保持 0，Apple 框架样本的渲染输出逐字节不变。只改本库，公开 API 全是纯新增。
 
 ## 动机
 
@@ -54,7 +54,7 @@ swift-section interface --uses-system-dyld-shared-cache \
 | C2（cache）：`_RealityKit_SwiftUI` | 1 | 3 | 3720132280 | 描述符在别的镜像 + `fmov x0, d0` 没建模 |
 | C3（cache）：AppleMediaServicesUIKitInternal | 1 | 1 | 3788272724 | 剥了符号的 mangled-name 副本里 `ccmp; b.eq`；满足的那支读另一镜像的常量 metadata |
 
-按 LAZY → REENTRY → MANGLED → BINDMETA → FUNC → ASSOC → TUPLE → OBJC → VERSION 的顺序依次修完，第三方累计可读出 87、92、322、343、760、928、1028、1057、1062 处（共 1079），剩下的 17 处是 8 个没走完的 thunk（15 处）和 SwiftUI Companion 两处解码不了的。
+按 LAZY → REENTRY → MANGLED → BINDMETA → FUNC → ASSOC → TUPLE → OBJC → VERSION 的顺序依次修完，第三方累计可读出 87、92、322、343、760、928、1028、1057、1062 处（共 1079），剩下的 17 处是 8 个没走完的 thunk（15 处）和 SwiftUI Companion 两处解码不了的。（这是上一轮的数字；新基线下按 REENTRY 起的累计剩余是 1045、817、796、379、211、47、18、17，第三方剩下的仍是这 17 处，见落地步骤各步的验收。）
 
 另外，0119 在「已知降级」里写着「目前样本里没有」的两种情况现在都有了样本：opaque 描述符的地址落在 cache 的另一个镜像（C1 的 15 个 thunk、44 处），以及版本检查的四个参数没有全部挪进 helper（Rex 的 3+1）。
 
@@ -552,7 +552,7 @@ mangled-name 副本的判据（四种写法共用）：第一条是 `loadFromMem
 ### 下游影响
 
 - 本仓库：`SwiftThunkAnalysis` 与它的测试；`SwiftDeclarationRendering`、`SwiftPrinting` 代码不变，但经它们出来的 dump / interface 文本会变。
-- **输出变化**：第三方 app 与扩展里原先的 `accessor function at N` 变成具体类型（函数类型、元组、`A.Element`、`__C` 类等），有版本检查的带分支注释；cache 里 C1–C3 的 17 个框架同样。Apple 框架的渲染 A/B 样本（cache 里的 SwiftUI、模拟器独立文件、`MachOImage`）预期逐字节不变，由总检查点确认。
+- **输出变化**：第三方 app 与扩展里原先的 `accessor function at N` 变成具体类型（函数类型、元组、`A.Element`、`__C` 类等），有版本检查的带分支注释；cache 里 C1–C3 的 44 个镜像同样。Apple 框架的渲染 A/B 样本（cache 里的 SwiftUI、模拟器独立文件、`MachOImage`）预期逐字节不变，由总检查点确认。
 - RuntimeViewer：离线模式读 `MachOFile`，直接受益；进程内模式不受影响。随本库升级，不需要改代码。
 - MachOKitExtensions：本提案不改它；依赖 lazy bind 修复所在的 3.7.1。
 
@@ -581,7 +581,7 @@ mangled-name 副本的判据（四种写法共用）：第一条是 `loadFromMem
 2. **重入（REENTRY）** —— 改动地图第 2、5、19 行
    - 依赖：步骤 1
    - 行为：`sameHelperReenteredWithOtherArgumentsIsFollowed`；`reentryWithIdenticalArgumentsIsRefusedAsRecursion`；`followDepthStopsAtFour`；`pasteboardViewerLazyCacheChainReads`（门控）
-   - 验收：单元测试通过；release CLI `interface` → Pasteboard Viewer 4 → ≤ 3、Luma 57 → ≤ 56、CleanShot X 36 → ≤ 35、Context 119 → ≤ 117
+   - 验收：单元测试通过；release CLI `interface` → Pasteboard Viewer 4 → ≤ 3、Luma 57 → ≤ 56、CleanShot X 36 → ≤ 35、Context 119 → ≤ 117、Ducky 29 → ≤ 28
    - 证据：
 3. **剥了符号的 mangled-name 副本（MANGLED）** —— 第 1、2、6、7、8、19 行
    - 依赖：步骤 1
@@ -591,7 +591,7 @@ mangled-name 副本的判据（四种写法共用）：第一条是 `loadFromMem
 4. **bind 来的数据符号（BINDMETA）** —— 第 2、8、9、10、11、17、19 行
    - 依赖：步骤 1
    - 行为：`boundTypeMetadataSymbolNamesItsType`；`fullMetadataSymbolNamesItsTypeOnlyAtPlusEight`；`nominalMetadataSymbolAtPlusEightIsUnknown`；`unclassifiedBindStaysUnknown`；`testOnABoundDataSymbolIsLeftToThePolicy`；`pasteMutexOfVoidReads`（门控）
-   - 验收：单元测试通过；release CLI → RuntimeViewer ≤ 18 → ≤ 10、Rex ≤ 7 → ≤ 3、Pasteboard Viewer ≤ 3 → ≤ 2；第三方合计 ≤ 736
+   - 验收：单元测试通过；release CLI → RuntimeViewer ≤ 18 → ≤ 10、Rex ≤ 7 → ≤ 3、Pasteboard Viewer ≤ 3 → ≤ 2；第三方合计 ≤ 796
    - 证据：
 5. **函数类型：表达式、节点与 `movk`** —— 第 9、12–17、20 行
    - 依赖：步骤 1
@@ -610,46 +610,46 @@ mangled-name 副本的判据（四种写法共用）：第一条是 `loadFromMem
    - 证据：
 
 C1. **检查点：函数类型读全** —— 依赖：步骤 2–7
-   - 验收：release CLI 跑第三方语料 → 合计 ≤ 319；Paste ≤ 50、Context ≤ 27、Luma ≤ 2、HapiGo ≤ 14、Peekaboo ≤ 2、Arc ≤ 42；`survey.py --compare` 列出的变化里没有「原来读出、现在占位」或「原来读出、现在换了类型」的（有就逐条核对）；`ConstructedThunkOracleTests` 通过
+   - 验收：release CLI 跑第三方语料 → 合计 ≤ 379；Paste ≤ 50、Context ≤ 27、Luma ≤ 2、HapiGo ≤ 14、Peekaboo ≤ 2、Arc ≤ 42；`survey.py --compare` 列出的变化里没有「原来读出、现在占位」或「原来读出、现在换了类型」的（有就逐条核对）；`ConstructedThunkOracleTests` 通过
    - 证据：
 8. **关联类型（ASSOC）** —— 第 1、2、7–11、17、20 行
    - 依赖：C1
    - 行为：`associatedTypeWitnessOfAnArgumentNamesItsMember`；`nestedAssociatedTypeNamesItsMember`；`concreteConformingTypeAnswersNil`；`requirementBaseOfAnotherProtocolAnswersNil`；`inImageDescriptorIsNamedByItsSymbol`；`associatedConformanceWitnessYieldsAWitnessTable`；`associatedTypeNodeMatchesTheDemangledMangling`；fixture `sequenceHolderHandlerField`；`revealAssociatedFunctionTypeReads`（门控，Reveal:2673868）
-   - 验收：fixture 的 `handler` 读成 `Mutex<((A.Element) -> ())?>`；release CLI → Paste ≤ 25、Arc ≤ 17、Reveal ≤ 18、Karabiner-Elements ≤ 2、LyricsX ≤ 17、Context ≤ 4；合计 ≤ 151
+   - 验收：fixture 的 `handler` 读成 `Mutex<((A.Element) -> ())?>`；release CLI → Paste ≤ 25、Arc ≤ 17、Reveal ≤ 18、Karabiner-Elements ≤ 2、LyricsX ≤ 17、Context ≤ 4；合计 ≤ 211
    - 证据：
 9. **元组（TUPLE）** —— 第 1、2、7–11、16、17、20 行
    - 依赖：C1
    - 行为：`tupleOfTwoReadsElementsFromRegisters`；`tupleOfThreeReadsElementsFromRegisters`；`labelsStringSplitsIntoLabels`；`labelCountMismatchAnswersNil`；`generalTupleEntryReadsTheElementBuffer`；`nonConstantLabelsAnswerNil`；fixture `pairField`、`tupleOfThreeField`、`unitAndElementField`；`linearMouseTupleViewReads`（门控，LinearMouse:2422908）
-   - 验收：fixture 三个泛型元组字段读出；release CLI → LinearMouse 30 → ≤ 4、Paste ≤ 3、Arc ≤ 2、RuntimeViewer → 0；合计 ≤ 51
+   - 验收：fixture 三个泛型元组字段读出；release CLI → LinearMouse 90 → 0、Paste ≤ 3、Arc ≤ 2、RuntimeViewer → 0；合计 ≤ 47
    - 证据：
 10. **ObjC 类（OBJC）** —— 第 1、2、7–11、17 行
     - 依赖：C1
     - 行为：`classReferenceBoundToObjCClassNamesItUnderC`；`objcOptSelfPassesTheClassThrough`；`swiftClassRuntimeNameGoesThroughSwiftClassNode`；`classReferenceRebasedIntoTheImageNamesItsRuntimeName`；fixture `objectClosureField`；`cleanShotObjCClassReads`（门控，CleanShot X:5328432）
-    - 验收：release CLI → HapiGo 14 → 0、CleanShot X 12 → 0；合计 ≤ 22
+    - 验收：release CLI → HapiGo 14 → 0、CleanShot X 12 → 0；合计 ≤ 18
     - 证据：
 11. **拆开的版本检查与转跳 thunk（VERSION）** —— 第 2、15、18、19 行
     - 依赖：C1
     - 行为：`checkSplitThreeAndOneIsRecognized`；`checkSplitOneAndThreeIsRecognized`；`splitImmediatesOutOfOrderAreNotRecognized`；`thunkThatOnlyBranchesToAnotherThunkReadsThatThunk`；`branchChainLongerThanTwoIsNotFollowed`；`rexSplitCheckReads`（Rex:31028）、`linearMouseBranchOnlyThunkReads`（门控）
-    - 验收：release CLI → LinearMouse 4 → 0、Rex 2 → ≤ 1，Rex 那个 thunk 带一组分支注释
+    - 验收：release CLI → Rex 2 → ≤ 1，Rex 那个 thunk 带一组分支注释；`linearMouseBranchOnlyThunkReads` 在基线上已经通过（lazy bind 修好后那个转跳 thunk 自己读出了），留作守护测试
     - 证据：
 
 C2. **检查点：第三方 app** —— 依赖：步骤 8–11
-   - 验收：release CLI 跑第三方语料 → 合计 1079（基线 992）→ ≤ 17，剩下的逐个列出并归到「没走完」或「解码不了」；`survey.py --compare` 没有「读出变占位」或「换了类型」
+   - 验收：release CLI 跑第三方语料 → 合计 1051 → ≤ 17，剩下的逐个列出并归到「没走完」或「解码不了」；`survey.py --compare` 没有「读出变占位」或「换了类型」
    - 证据：
 12. **cache：外镜像的 opaque 描述符（C1）** —— 第 3、8、15、17、19 行
     - 依赖：步骤 3
     - 行为：`foreignCacheDescriptorIsNamedByItsExport`（原 `foreignCacheAddressIsNotNamed` 改写）；`foreignDescriptorWithoutExportAnswersNil`；`singleLookupRefusesARecognizedRuntimeEntry`；`gameControllerSettingsPopoverThunkReads`（门控，宿主 cache 的 GameControllerSettingsUI:4520419152）
-    - 验收：release CLI `interface --uses-system-dyld-shared-cache -p <镜像>` 对 C1 的 15 个框架 → 合计 44 → 0，每个都带 `popoverCore` / `popover` 两支的分支注释
+    - 验收：release CLI `interface --uses-system-dyld-shared-cache -p <镜像>` 对 C1 的 42 个镜像 → 46 个 thunk 全部读出、合计 221 → 0（同时数 thunk：ImagePlaygroundInternal 一个 thunk 在输出里重复 117 次），每个都带两支的分支注释——描述符对有 `popoverCore` / `popover`（`isPresented:` 与 `item:` 两种写法）和 `staticAllowsWindowActivationEvents` / `allowsWindowActivationEvents`（macOS 26.0 检查）；其中 AgentCanvasUICore、WorkflowUI 的 4 个 thunk 多经一个 outlined 的 SIMD 搬运 helper（`ldp q1, q0, [x0]; stp q1, q0, [sp]; ret`），按 0119 的无栈帧跟进应能读出，读不出就在这一步补一条合成序列测试 `simdCopyHelperBeforeTheOpaqueLookupIsAdopted` 并修好
     - 证据：
 13. **cache：`fmov` 与外镜像常量 metadata（C2、C3）** —— 第 3、8、11–15、17 行
     - 依赖：步骤 12
     - 行为：`fmovMovesTheLowSIMDWordIntoAGeneralRegister`；`fmovIntoASIMDRegisterForgetsTheHighWord`；`constantMetadataInAnotherCacheImageIsNamed`；`realityKitSwiftUIThunkReads`（3720132280）、`appleMediaServicesThunkReads`（3788272724）（门控）
-    - 验收：release CLI → `_RealityKit_SwiftUI` 3 → 0、AppleMediaServicesUIKitInternal 1 → 0
+    - 验收：release CLI → `_RealityKit_SwiftUI` 3 → 0、AppleMediaServicesUIKitInternal 1 → 0、PasswordManagerUI 第 12 步后的 6 → 0（同一形状：真支取 `ToolbarContent.visibilityPriority` 的描述符，假支 `fmov x0, d0`）
     - 证据：
 
 C3. **总检查点** —— 依赖：C2、步骤 12、13
    - 验收：
-     - `survey.py` 重跑三个语料：第三方 1079 → ≤ 17、cache 48 → 0、系统 app 保持 0；与基线对比没有「读出变占位」或「换了类型」；
+     - `survey.py` 重跑三个语料：第三方 1051 → ≤ 17、cache 231 → 0、系统 app 保持 0；与基线对比没有「读出变占位」或「换了类型」；
      - `ConstructedThunkOracleTests`、`ControlCenterOutlinedThunkTests`、`OutlinedAccessorThunkFixtureTests` 通过；
      - `python3 Scripts/run-rendering-ab-verification.py <next> <候选>` → 框架样本逐字节相同（有差异时每一处都必须是占位变成具体类型）；
      - 全量 `swift test --skip IntegrationTests` 与 `next` 对照，没有新增的红。
@@ -676,3 +676,4 @@ C3. **总检查点** —— 依赖：C2、步骤 12、13
 | 2026-12-09 | 重定基线 | 第 1 步按新 CLI 重跑普查：第三方 1051 处（不是预估的 992），cache 231 处（不是 48）。cache 多出的 183 处在 27 个镜像里（ImagePlaygroundInternal 一个就有 117 处），上次普查的 CLI 在 110 多个 cache 镜像上因打开文件过多崩溃、输出被截断，这些占位当时没被看到。第三方方面，lazy bind 修好后 UTM 42 → 3、Ducky 30 → 29、Eudic 与 LightPeek_en 各 1 → 0，但 LinearMouse 76 → 90：读出 18 行的同时新出现 58 行分支注释，注释里还嵌着占位，净减 28 而不是 87。以这次的基线为准；新出现的占位重新归类后修正第 2–13 步与检查点的验收数字 |
 | 2026-12-09 | 第 6、7 步的 fixture 用例改为泛型字段 | 提案原写的 `closuresField`、`asyncClosureField`、`mainActorClosureField`（剥符号版）是具体类型，走的是剥了符号的 mangled-name 副本，第 3 步就会读出，不考验函数类型的建模。第 6 步留 `asyncHandlerField`；第 7 步给 fixture 新增一个泛型字段 `Mutex<(@MainActor (Element) -> Void)?>`，让 thunk 真正调 global actor 入口 |
 | 2026-12-09 | 第 1 步的细节 | ObjC 字段定为 `ObjectHolder<Element: Hashable>.objectsByElement: Mutex<[Element: NSObject]>`，只缺 OBJC 一种形状；运行时对照不经 `InProcessAccessorFunctionResolution.witnessNode`（它不收 class 遵循者），改为同样的两步：`getTypeByMangledNameInContext` 加 `RuntimeTypeNameDemangling.node(forMetatype:)`；另加 `expectedTypeIsTheTypeTheCompilerMangled`，用 `…vpfi` 符号核对每个期望类型的字面量；`survey.py --compare` 把未展开的 `@_opaqueReturnTypeOf` 也算作未读 |
+| 2026-12-09 | 新基线重新归类 | 按上一轮的规则把新基线逐个 thunk 重新归类：cache 没有新形状，多出的 183 处里 177 处属 C1（31 个新 thunk，42 个镜像；描述符对多了 `popover` 的 `item:` 写法与 `allowsWindowActivationEvents` 一对，都有导出名），6 处属 C2（PasswordManagerUI，形状同 `_RealityKit_SwiftUI`）；第三方只有 LinearMouse 变了——修好 lazy bind 后读出的类型带分支注释，注释里重复嵌着两个 TUPLE thunk，所以 TUPLE 首阻从 1 处变 91 处，第 9 步之后反而比原估计少 4。据此改了第 2、4、C1、8、9、10、11、C2、12、13、C3 的验收数字，第 12 步同时数 thunk。步骤顺序不变；第 12 步只依赖第 3 步，可以提前，但顺序不影响结果，按原序做 |
