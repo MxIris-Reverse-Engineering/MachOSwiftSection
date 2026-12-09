@@ -96,8 +96,9 @@ struct BoundDataSymbolTests {
     @Test func ownMetadataSymbolIsAnsweredAtItsAddress() throws {
         let machOFile = try RuntimeBuiltProbe.machOFile(.unstripped)
         let symbolName = "_$s17RuntimeBuiltProbe13ClosureHolderCN"
+        // A debug-map entry shares the name and carries the value 0.
         var symbolValue: Int?
-        for symbol in try #require(machOFile.symbols64) where symbol.name == symbolName && !symbol.nlist.isDebuggingEntry {
+        for symbol in try #require(machOFile.symbols64) where symbol.name == symbolName && symbol.offset != 0 {
             symbolValue = symbol.offset
             break
         }
