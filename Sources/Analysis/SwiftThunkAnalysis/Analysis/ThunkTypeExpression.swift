@@ -470,7 +470,13 @@ enum ProtocolDescriptorSymbols {
     /// the name a symbol of it would carry. `nil` for any other node, and
     /// when the name does not read back as that protocol's requirements base.
     static func requirementsBaseDescriptorSymbolName(ofProtocol protocolType: Node) -> String? {
-        nil
+        guard isProtocolType(protocolType),
+              let symbolName = try? mangleAsString(Node.createTransient(kind: .global, children: [
+                  Node.createTransient(kind: .protocolRequirementsBaseDescriptor, children: [protocolType]),
+              ])),
+              protocolType(ofRequirementsBaseDescriptorNamed: symbolName) == protocolType
+        else { return nil }
+        return symbolName
     }
 
     /// The symbol the compiler names the descriptor of the associated type
@@ -480,7 +486,19 @@ enum ProtocolDescriptorSymbols {
     /// name, and a name that does not read back as that member of that
     /// protocol.
     static func associatedTypeDescriptorSymbolName(memberNamed memberName: String, ofProtocol protocolType: Node) -> String? {
-        nil
+        guard isProtocolType(protocolType), !memberName.isEmpty,
+              let symbolName = try? mangleAsString(Node.createTransient(kind: .global, children: [
+                  Node.createTransient(kind: .associatedTypeDescriptor, children: [
+                      Node.createTransient(kind: .dependentAssociatedTypeRef, children: [
+                          Node.createTransient(kind: .identifier, text: memberName),
+                          protocolType,
+                      ]),
+                  ]),
+              ])),
+              let member = associatedType(ofDescriptorNamed: symbolName),
+              member.name == memberName, member.protocolType == protocolType
+        else { return nil }
+        return symbolName
     }
 
     /// The one entity a symbol names — the child of its `global` node.

@@ -63,8 +63,30 @@ package struct ProtocolRequirementDescriptorIndex: Sendable {
     /// the runtime) names nothing. An offset two descriptors claim is
     /// neither.
     package init(protocols: [ProtocolLayout]) {
-        // Not yet implemented.
-        self.descriptorsByOffset = [:]
+        var descriptorsByOffset: [Int: Descriptor] = [:]
+        var claimedTwice: Set<Int> = []
+        func record(_ descriptor: Descriptor, at offset: Int) {
+            if descriptorsByOffset.updateValue(descriptor, forKey: offset) != nil {
+                claimedTwice.insert(offset)
+            }
+        }
+        for layout in protocols {
+            if let requirementsBaseOffset = layout.requirementsBaseOffset {
+                record(.requirementsBase(protocolDescriptorOffset: layout.protocolDescriptorOffset), at: requirementsBaseOffset)
+            }
+            let associatedTypeRequirementOffsets = layout.requirements.filter { $0.kind == .associatedTypeAccessFunction }.map(\.offset)
+            guard !associatedTypeRequirementOffsets.isEmpty,
+                  let names = layout.associatedTypeNames,
+                  names.count == associatedTypeRequirementOffsets.count
+            else { continue }
+            for (offset, name) in zip(associatedTypeRequirementOffsets, names) where Self.isPlainIdentifier(name) {
+                record(.associatedType(protocolDescriptorOffset: layout.protocolDescriptorOffset, memberName: name), at: offset)
+            }
+        }
+        for offset in claimedTwice {
+            descriptorsByOffset[offset] = nil
+        }
+        self.descriptorsByOffset = descriptorsByOffset
     }
 
     /// The descriptor at `offset`; `nil` for an offset that is neither a
