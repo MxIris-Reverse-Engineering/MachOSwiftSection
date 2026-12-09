@@ -609,11 +609,11 @@ mangled-name 副本的判据（四种写法共用）：跳过至多 6 条建栈�
    - 验收：单元测试与 fixture 通过；release CLI 见 C1
    - 证据：（Ultra）只提交测试与桩时退出码 1；实现后 `--filter 'SwiftThunkAnalysisTests|ConstructedThunkOracleTests|ControlCenterOutlinedThunkTests|OutlinedAccessorThunkFixtureTests'` 退出码 0：`204 tests in 33 suites passed … with 12 known issues`；`pasteExtendedBackDeployReads`（读成 `nonisolated(nonsending) (PasteLicensingAppStore.Offer.Request) async -> PasteLicensingAppStore.Offer.Resolution`）、`arcGlobalActorShimReads`、`pasteboardViewerGlobalActorShimReads`（都读成 `@Swift.MainActor @Sendable (SwiftUIIntrospect.IntrospectionPlatformViewController) -> A?`，与 swiftui-introspect 源码一致）实际运行并通过；fixture `mainActorHandlerField` 两版读成 `Mutex<Optional<@Swift.MainActor (A) -> ()>>`。release CLI 渲染九个二进制，`survey.py --compare` 对基线退出码 0：`placeholders 501 -> 181`；Paste 50、Arc 42、Luma 2、HapiGo 14、Peekaboo 2、Pasteboard Viewer 0、CleanShot X 12、Ducky 8、Context 51，没有 regressed、没有 retyped。Context 离 C1 的 ≤ 27 还差：反汇编归类为 27 行 ASSOC（第 8 步）、20 行卡在开头是 `mov x8, x0` 的剥符号副本（第 3 步的判据没收，见第 7a 步）、4 行一个未知的 lazy-cache helper。产物在 Ultra `…/Survey/step7-function-extended/`
 
-7a. **剥了符号的副本：先把缓存参数拷进别的寄存器的写法（修复）** —— 第 2、6、19 行
+7a. **剥了符号的副本：先把缓存参数拷进别的寄存器的写法（修复）** —— 第 2、6、19 行 —— **已完成**
    - 依赖：步骤 3
-   - 行为：`strippedCopyAliasingTheCacheArgumentIsRecognized`（`mov x8, x0` 之后从 `[x8]` 读缓存字，合成序列）；`aliasOverwrittenBeforeTheLoadIsNotRecognized`；`contextAliasingCopyReads`（门控，Context 0x10049faec 所在的 thunk）
+   - 行为：`strippedCopyAliasingTheCacheArgumentIsRecognized`（`mov x8, x0` 之后从 `[x0]` 或 `[x8]` 读缓存字，按 Context 的真实指令转写）；`aliasOverwrittenBeforeTheLoadIsNotRecognized`；`contextAliasingCopyReads`（门控，Context 0x10049faec 所在的 thunk）
    - 验收：单元测试通过；release CLI 渲染 Context，对基线 `survey.py --compare` 没有退化，Context 51 → ≤ 31
-   - 证据：
+   - 证据：（Ultra）只提交测试时 `--filter 'RuntimeHelperShapesTests|ThirdPartyAppThunkSampleTests'` 退出码 1（7 处失败：别名两例、签名一例、Context 门控）；实现后 `--filter 'SwiftThunkAnalysisTests|ConstructedThunkOracleTests'` 退出码 0：`207 tests in 33 suites passed … with 12 known issues`；`contextAliasingCopyReads`（Context 9639648，`DefaultNetworkImageLoader.data` 读成 `(Foundation.URL) async throws -> (Foundation.Data, __C.NSURLResponse)`，与 NetworkImage 源码一致）实际运行并通过。release CLI 渲染四个二进制，`survey.py --compare` 对基线退出码 0：`placeholders 421 -> 82`；Context 51 → 27、RuntimeViewer 10 → 4、Paste 50 与 Rex 1 不变，没有 regressed、没有 retyped。产物在 Ultra `…/Survey/step7a-aliasing-copy/`
 C1. **检查点：函数类型读全** —— 依赖：步骤 2–7、7a
    - 验收：release CLI 跑第三方语料 → 合计 ≤ 379；Paste ≤ 50、Context ≤ 27、Luma ≤ 2、HapiGo ≤ 14、Peekaboo ≤ 2、Arc ≤ 42；`survey.py --compare` 列出的变化里没有「原来读出、现在占位」或「原来读出、现在换了类型」的（有就逐条核对）；`ConstructedThunkOracleTests` 通过
    - 证据：
@@ -691,3 +691,4 @@ C3. **总检查点** —— 依赖：C2、步骤 12、13
 | 2026-12-09 | 第 7 步的细节 | 入口补 `.globalActor`、`.extended`，运行时入口表加 global actor、Standalone、BackDeploy 与 Extended 四个名字。垫片识别逐条路径核对：经槽跳出且 `x0`–`x5` 不变，唯一的调用是 `dispatch_once`，block 只把 `dlsym` 两个规定名字的结果写进同一个槽；Arc 与 Pasteboard Viewer 的垫片是同一个兼容库编出来的、带内联的 `dispatch_once` 快路径（`cmn x8, #-1; b.ne; br x6`），提案写的只有慢路径的写法也认。识别前预筛：前 12 条里先出现条件分支，或 `x0`–`x5` 都存进被调方保存寄存器之后才出现调用。环境协议新增 `cString(at:)` 与 `importedFunctionName(calledAt:)`，都带默认实现 |
 | 2026-12-09 | 求值器建模前序写回的成对存储 | 提案没写：`stp x29, x30, [sp, #-16]!` 这种前序写回原来会清空整个栈模型，开了栈帧的回部署 helper 因此读不到调用方放在栈上的参数数组（Paste 2421684）。改为按位移挪栈指针、保留栈上内容；后序写回照旧放弃。它让建模更准，不改方向，保留；整体自审时请审查者核对它与 0119「被跟进函数一次也没改过栈指针才内联」的判断不冲突 |
 | 2026-12-09 | 加修复步骤 7a | 第 7 步渲染 Context 时发现剥了符号的 V1 / Abstract 副本开头是 `mov x8, x0`、再从 `[x8]` 读缓存字，第 3 步的判据只放行建栈帧指令，不收它（Context 20 处）。这仍是 MANGLED 一类，在 C1 之前补一步修复：识别时把入口 `x0` 的别名一并当作缓存参数，别名在读之前被改写就不认 |
+| 2026-12-09 | 第 7a 步的细节 | 实测 Context 0x10049faec 是 `mov x8, x0; ldr x0, [x0]`，从 `[x0]` 读，`x8` 只在慢路径里算名字地址；判据改为别名集合从 `{x0}` 起，`mov xN, <别名>`（`N` 为 `x0`–`x28`）加入集合，读缓存字之前任何指令写了集合里的寄存器就不认。顺带收紧：读之前就地签名或认证 `x0` 或其别名也不认（原来一律放过） |
