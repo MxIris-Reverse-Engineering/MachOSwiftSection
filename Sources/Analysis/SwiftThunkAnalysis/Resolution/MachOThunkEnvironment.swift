@@ -729,10 +729,13 @@ package final class MachOThunkEnvironment: ThunkEvaluationEnvironment, MachOThun
 
     /// The name of the symbol at `address` — in this image through its
     /// symbol index, in another cache image through its export trie (the
-    /// runtime's entry points and capability flags are exported).
+    /// runtime's entry points and capability flags are exported). The other
+    /// image is found by the segments holding the address, data included,
+    /// as ``dataSymbol(at:)`` finds it: by `__TEXT` alone a data address
+    /// would be placed in whichever image's `__TEXT` precedes the data run.
     private func symbolName(atAddress address: UInt64) -> String? {
         if let ownName = ownRuntimeSymbolNamesByAddress[address] { return ownName }
-        guard let cacheImages, let foreignImage = cacheImages.image(containing: address) else { return nil }
+        guard let cacheImages, let foreignImage = foreignCacheImage(holding: address) else { return nil }
         return cacheImages.exportedName(atAddress: address, in: foreignImage, among: Self.namedRuntimeSymbols)
     }
 
