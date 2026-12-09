@@ -419,11 +419,11 @@ struct ThirdPartyAppThunkSampleTests {
     /// `ModifiedContent<B, SettingsDescriptionViewModifier>` — handed to
     /// `swift_getTupleTypeMetadata2`, the tuple into `TupleView`'s
     /// accessor, and `cbz w21` picking the tail call to `Group`'s or
-    /// `VStack`'s. Both arms evaluate. What is left unread is the
-    /// modifier, a constant metadata record in the image whose descriptor
-    /// pointer only an `LC_DYLD_INFO` rebase opcode resolves — which
-    /// MachOKitExtensions does not decode (the gap Ducky and UTM hit at
-    /// checkpoint C1); the whole read is a known issue until it does.
+    /// `VStack`'s. Both arms evaluate. The modifier is a constant metadata
+    /// record in the image whose descriptor pointer only an `LC_DYLD_INFO`
+    /// rebase opcode resolves, which MachOKitExtensions answers from 3.7.2
+    /// on (before it, this read was the gap Ducky and UTM hit at checkpoint
+    /// C1).
     @Test(.enabled(if: ThirdPartyAppSample.linearMouse.isAvailable, "needs LinearMouse 0.13.0 (arm64 LC_UUID 5663E5F8-7BA2-337F-99A6-F0C4069E662B)"))
     func linearMouseTupleViewWithAConstantElementEvaluates() async throws {
         let machOFile = try #require(ThirdPartyAppSample.linearMouse.gatedSlice())
@@ -462,18 +462,17 @@ struct ThirdPartyAppThunkSampleTests {
             ThunkCandidate(reference: .constructed(.bound(accessorAddress: vStackAccessor, typeArguments: [tupleView])), condition: .availabilityNotSatisfied),
         ])
 
-        // One issue while the gap lasts: what the reader names.
-        await withKnownIssue("the modifier's metadata record needs an LC_DYLD_INFO rebase MachOKitExtensions does not decode") {
-            let resolved = try AccessorThunkReader.read(thunkAtOffset: thunkOffset, in: machOFile, ownerLayout: Self.twoParameterOwner)
-            var printed: [String] = []
-            for underlyingType in resolved.underlyingTypes {
-                printed.append(await underlyingType.typeNode.print(using: DemangleOptions.default))
-            }
-            #expect(printed == [
-                "SwiftUI.Group<SwiftUI.TupleView<(A, SwiftUI.ModifiedContent<B, LinearMouse.SettingsDescriptionViewModifier>)>>",
-                "SwiftUI.VStack<SwiftUI.TupleView<(A, SwiftUI.ModifiedContent<B, LinearMouse.SettingsDescriptionViewModifier>)>>",
-            ])
+        // What the reader names, the modifier through its rebased
+        // descriptor pointer.
+        let resolved = try AccessorThunkReader.read(thunkAtOffset: thunkOffset, in: machOFile, ownerLayout: Self.twoParameterOwner)
+        var printed: [String] = []
+        for underlyingType in resolved.underlyingTypes {
+            printed.append(await underlyingType.typeNode.print(using: DemangleOptions.default))
         }
+        #expect(printed == [
+            "SwiftUI.Group<SwiftUI.TupleView<(A, SwiftUI.ModifiedContent<B, LinearMouse.SettingsDescriptionViewModifier>)>>",
+            "SwiftUI.VStack<SwiftUI.TupleView<(A, SwiftUI.ModifiedContent<B, LinearMouse.SettingsDescriptionViewModifier>)>>",
+        ])
     }
 
     // MARK: - OBJC
