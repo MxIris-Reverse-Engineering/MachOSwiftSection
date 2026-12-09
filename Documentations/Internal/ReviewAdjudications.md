@@ -1394,3 +1394,16 @@
 - **既往修复**：上游 `3f6b66e`。
 - **代码锚点**：`Sources/Analysis/SwiftThunkAnalysis/Resolution/ThunkTypeNodeBuilder.swift` 的 `MetadataNaming.typeNode(forMetadataAt:addressSpace:in:owningImage:)` 与 `typeNode(forMangledNamePointerAt:)`。
 - **复审条件**：MachOKitExtensions 的 `offset(forAddress:)` 改回会 trap 的换算（两条 exit test 会先红）。
+
+---
+
+## A114 — 全局 actor 垫片的预筛放行太多函数，整段解码又会嵌套识别（2026-12-09 runtime-built-thunk-types 自审第 1 轮 R1-A5，**不修**）
+
+- **裁决**：不修（2026-12-09）。
+- **发现**：`RuntimeHelperShapes.mayBeGlobalActorFunctionTypeShim` 在前 12 条指令里见到条件分支就放行，常见的 `cbz x0` 也算；放行的函数要整段解码再识别，而整段解码时 `isKnownFunction` 会问每条向前 `b` 的目标是什么，目标又可能过预筛、再整段解码，一层层嵌套下去。
+- **复现 / 是否误报**：属实，但代价有界且很小。在 `RuntimeHelperRecognition.callee(ofFunctionAt:in:)` 临时加计数（`[DEBUG-a5]`，测完删掉），用 release CLI 在 Ultra 上对三个 app 跑 `interface -a arm64`：Paste 识别 90 次、最大嵌套深度 2、顶层识别合计 30 ms，整次渲染 7 秒；Context 78 次、深度 2、26 ms，6 秒；RuntimeViewer 110 次、深度 1、34 ms，10 秒。嵌套靠「正在识别的函数再被问到时答 `nil`」挡住环，每一层又只往后跳到上一层 1 KB 解码窗口之内，实测不超过两层。
+- **与基线对比**：预筛与识别都是本分支（第 3、7 步）加的；基线没有这条路径。
+- **为什么不修**：占渲染时间不到 1%，深度实测最多 2；收紧预筛（比如要求条件分支之前先从固定槽读 token）有漏认真垫片的风险，换来的只有几十毫秒。
+- **既往修复**：无。
+- **代码锚点**：`Sources/Analysis/SwiftThunkAnalysis/Analysis/RuntimeHelperShapes.swift` 的 `mayBeGlobalActorFunctionTypeShim(_:)` 与 `RuntimeHelperRecognition`；`Sources/Analysis/SwiftThunkAnalysis/Resolution/MachOThunkEnvironment.swift` 的 `recognizedRuntimeHelperCopy(at:)`、`decodeFunction(at:)`。
+- **复审条件**：某个二进制的渲染里识别耗时或嵌套深度明显增长（普查 `--compare` 里某个二进制的秒数成倍上涨时先查这里），再给嵌套识别加上界：识别进行中时，嵌套的被调函数分类不再触发形状识别。
