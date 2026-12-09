@@ -197,14 +197,14 @@ td code { overflow-wrap: anywhere; word-break: break-word; }
   <h2>摘要</h2>
 <p>0119（outlined accessor thunk 提案）落地后普查链接 SwiftUI 的二进制：系统 app 里已经没有 <code>accessor function at N</code>，第三方 app 与 dyld cache 里还有不少。第 1 步用修好 lazy bind 的 CLI 重定的基线是第三方 app 与扩展 1051 处（44 个二进制、793 个不同 thunk）、cache 框架 231 处（44 个镜像、49 个不同 thunk）。这些 thunk 大多不是「问一次系统版本、二选一」，而是在运行时把类型一块块拼出来：函数类型（<code>swift_getFunctionTypeMetadata*</code>）、元组（<code>swift_getTupleTypeMetadata*</code>）、关联类型（<code>swift_getAssociatedTypeWitness</code>）、ObjC 类（<code>swift_getObjCClassMetadata</code>）、按名 bind 来的 metadata 数据符号（<code>$sytN</code> 加 8），以及被剥了符号的 <code>__swift_instantiateConcreteTypeFromMangledName*</code> 本地副本；cache 里另有 opaque 描述符或常量 metadata 落在别的镜像、回退支用 <code>fmov</code> 搬运三种。</p>
 <p>本提案在 <code>SwiftThunkAnalysis</code> 里逐类建模这些运行时入口与 helper 形状，每一类都守「认不出就留占位，绝不给真实但错误的类型」：任何一个 flag 位、标签串、描述符认不出，整个结果答 <code>nil</code>。实现中又补了几处读取器规则：同一个 helper 带不同参数重入；版本检查的四个立即数分在 thunk 与 helper 两边，或要到调用时才在寄存器里凑齐；整个 thunk 只是一条 <code>b</code>；有版本检查却只读出一支时整个 thunk 留占位；没认出版本检查、两遍求值读出不同类型时答空；往回跳的 <code>b</code> 结束函数。</p>
-<p>结果（Ultra，macOS 27.2，MachOKitExtensions 3.7.2，第 11a 步之后）：第三方 1051 → 1，剩 Telegram（accessor 在 app 内嵌的框架里，默认搜索路径推不出）；cache 231 → 1，剩 AgenticFeedbackUI（版本检查函数被剥了名）；系统 app 0 → 2，都在 Photos，同样是检查函数无名——原来那 0 处是把满足支印成不带条件的类型，是错的读法，现在按首要原则留占位。Apple 框架的渲染 A/B 84 对逐字节相同。只改本库；公开 API 全是纯新增。</p>
+<p>结果（Ultra，macOS 27.2，MachOKitExtensions 3.7.2，自审第 2 轮修复之后）：第三方 1051 → 2，剩 Telegram（accessor 在 app 内嵌的框架里，默认搜索路径推不出）与 TestFlight（一个 thunk 里两次调用剥了名的检查函数、三支嵌套，按首要原则不认）；cache 231 → 1，剩 AgenticFeedbackUI（版本检查函数被剥了名）；系统 app 0 → 2，都在 Photos，同样是检查函数无名——原来那 0 处是把满足支印成不带条件的类型，是错的读法，现在按首要原则留占位。Apple 框架的渲染 A/B 84 对逐字节相同。只改本库；公开 API 全是纯新增。</p>
 <div class="callout callout-note">
   <p class="callout-title">关联与依赖</p>
   <ul>
     <li><strong>所属愿景</strong>：无</li>
     <li><strong>关联提案</strong>：<a href="0119-outlined-accessor-thunks.md">0119</a>（outlined helper、opaque 类型分支、SIMD 搬运）、<a href="0029-thunk-type-construction-evaluation.md">0029</a>（符号求值器）、<a href="0030-standalone-file-thunk-resolution.md">0030</a>（独立文件经 bind 名找依赖镜像）、<a href="0031-merged-accessor-inline-evaluation.md">0031</a>（跟进没名字的被调函数）、<a href="0032-cache-stub-islands-and-unmodelled-instructions.md">0032</a>（不认识的指令与条件跳转）、<a href="0033-by-name-opaque-reference-expansion.md">0033</a>（按名 opaque 引用的展开）。<strong>依赖</strong>：MachOKitExtensions 的两个 bug 修复，各在另一条分支单独做、不写提案——3.7.1 补读 <code>LC_DYLD_INFO</code> 的 lazy bind 流（前置条件 P0），3.7.2 补读没有链式 fixup 的文件里的 rebase opcode（前置条件 P1，实现中加的）</li>
     <li><strong>实现分支 / PR</strong>：本库 <code>feature/runtime-built-thunk-types</code>（从 <code>next</code> 切）；只动本库，依赖已发布的 MachOKitExtensions 3.7.2（本分支把下限从 3.7.1 抬到 3.7.2）</li>
-    <li><strong>配套文档</strong>：待定 —— 落地时登记实现说明 / 使用指南的链接</li>
+    <li><strong>配套文档</strong>：实现说明 <a href="../Internal/AccessorThunkResolutionExplained.md">AccessorThunkResolutionExplained</a>「在运行时拼类型的 thunk」一节；进度看板 <a href="../Internal/OpaqueTypeResolutionProgress.md">OpaqueTypeResolutionProgress</a>；验收工具 <a href="../../Scripts/AccessorThunkSurvey/README.md">Scripts/AccessorThunkSurvey</a></li>
   </ul>
 </div>
 </section>
@@ -415,12 +415,12 @@ Scripts/
     <tr><td>MANGLED（剥了符号的 mangled-name 副本）</td><td>跳过至多 6 条建栈帧指令之后，第一次读内存不是从入口时的 <code>x0</code> 或它的拷贝读缓存字；读之前改写、签名或认证了 <code>x0</code> 或它的拷贝；整个函数的调用不止一次（经寄存器的调用也计入）、或唯一那次的目标不是 <code>swift_getTypeByMangledNameInContext*</code>；那次调用前 generic environment 与 generic arguments 两个寄存器不是立即数 0。认出之后节点构造器读不出 mangled name 也答 <code>nil</code></td></tr>
     <tr><td>BINDMETA（bind 来的数据符号）</td><td>bind 名 demangle 出来不是五种数据符号之一（<code>…Mf</code>、<code>…Ma</code>、<code>…Mn</code> 与 C 全局符号都不认）；addend 与种类不符（名义类型的 <code>…N</code> 只认 +0，runtime 自己的 full metadata 只认 +8）</td></tr>
     <tr><td>FUNC（函数类型）</td><td>任何一个 flag 字有未定义的位；differentiable、<code>@noDerivative</code>、扩展 flags 里的 inverted protocols；flags 与实际传的东西对不上（参数个数、参数 flags、global actor、扩展 flags、错误类型只有一边有）；global actor 与别的 isolation 同时出现；typed throws 没设 throws；参数 flags 数组读不出或不全在本镜像；任何一个参数或结果读不出</td></tr>
-    <tr><td>global actor 垫片</td><td>有一条路径不以经同一个常量槽的 <code>br</code> 结束、或到那里时 <code>x0</code>–<code>x5</code> 变了；有不是那次 once 调用的调用；once 的 block 向 <code>dlsym</code> 要别的名字，或把结果写到别处</td></tr>
+    <tr><td>global actor 垫片</td><td>有一条路径不以经同一个常量槽的 <code>br</code> 结束、或到那里时 <code>x0</code>–<code>x5</code> 变了；有不是那次 once 调用的调用；once 的 block 向 <code>dlsym</code> 要别的名字，经基址既不是 <code>sp</code> 也不是已知地址的存储写任何东西，把 <code>dlsym</code> 的结果写到槽以外（栈也算），或用成对 / SIMD 存储覆盖到槽</td></tr>
     <tr><td>ASSOC（关联类型）</td><td>遵循者不是泛型参数或另一个关联类型（具体类型时编译器不会调这个入口）；要求基址与关联类型描述符 demangle 出的协议节点不同；描述符既没有 bind 名、本镜像符号或别的 cache 镜像的导出名，也认不出是本镜像哪个协议描述符的要求；剥了符号的那个协议的名表与关联类型要求数量对不上、名字含 ASCII 标点、或同一偏移被两项占用</td></tr>
     <tr><td>TUPLE（元组）</td><td>flags 除元素个数与「非常量标签」以外有别的位，或置了「非常量标签」；少于 2 个元素；标签串读不出、标签数与元素数不符、标签不是普通标识符</td></tr>
-    <tr><td>OBJC（ObjC 类）</td><td>类引用既不是 addend 为 0 的 <code>_OBJC_CLASS_$_</code> bind，也不是本镜像 <code>__objc_classlist</code> 里某个 class object 的地址</td></tr>
+    <tr><td>OBJC（ObjC 类）</td><td>类引用既不是 addend 为 0 的 <code>_OBJC_CLASS_$_</code> bind，也不是本镜像 <code>__objc_classlist</code> 里某个 class object 的地址，也不是 cache 里别的镜像导出为 <code>_OBJC_CLASS_$_…</code> 的地址</td></tr>
     <tr><td>REENTRY（重入）</td><td>同一函数、进入时 <code>x0</code>–<code>x7</code> 完全相同仍算递归；跟进深度超过 4</td></tr>
-    <tr><td>有版本检查的 thunk</td><td>每一支都要读出，否则整个 thunk 留占位（第 7b 步）；一个 thunk 里求值时遇到第二次版本检查调用，整个答空（第 11a 步）</td></tr>
+    <tr><td>有版本检查的 thunk</td><td>每一支都要读出，否则整个 thunk 留占位（第 7b 步）；一个 thunk 里求值时遇到第二次版本检查调用，整个答空（第 11a 步）——检查函数被剥了名、按形状认出时，两遍调用里对它的调用落在不同指令上、或同一遍调了两次，也答空；调了环境认出名字的检查函数却没认成检查（参数读不出、经寄存器调用），形状认出检查时只许出现在同一处，形状没认出时出现一次就答空（自审第 2 轮）</td></tr>
     <tr><td>版本检查的认法</td><td>拆开的立即数不按 <code>w0</code>→<code>w3</code> 顺序连续；第一个参数不是 MachOKit <code>Platform</code> 认得的平台（<code>unknown</code>、<code>any</code> 不算）；被调函数被环境认作别的运行时入口（第 11 步）</td></tr>
     <tr><td>按调用时的寄存器值认版本检查</td><td>检查函数没有名字、经寄存器调用、或 <code>w0</code>–<code>w3</code> 不全是能放进 32 位的已知立即数时不认，保持占位（第 11a 步）</td></tr>
     <tr><td>没认出版本检查</td><td>两遍求值（条件取真、条件取假）读出不同类型时答空；被跟进的函数里两条路读出不同类型时，这次调用的结果按未知（自审第 1 轮）</td></tr>
@@ -1214,14 +1214,14 @@ swift-section interface --uses-system-dyld-shared-cache \
   </div>
 </details>
 <details>
-  <summary>14. 文档</summary>
+  <summary>14. 文档 <span class="status status-implemented">已完成</span></summary>
   <div class="details-body">
 <p>第 41 行</p>
 <ul>
 <li>依赖：C3</li>
 <li>行为：文档描述与代码一致；「已知降级」不再有「目前样本里没有」却已有样本的条目</li>
 <li>验收：<code>AccessorThunkResolutionExplained.md</code> 新节与已知降级改写完成；<code>OpaqueTypeResolutionProgress.md</code> 第 9 批与样本行；文档里出现的类型名、函数名、测试名都在代码里 grep 核对过；<code>Documentations/README.md</code> 与 <code>Evolutions/README.md</code> 的条目更新</li>
-<li>证据：</li>
+<li>证据：<code>AccessorThunkResolutionExplained.md</code> 新增「在运行时拼类型的 thunk」一节（剥符号副本、数据符号、函数类型、关联类型、元组、ObjC 类、重入、版本检查的几种写法与按调用时寄存器认、两遍读出不同类型答空、cache 外镜像），「已知降级」删掉已处理的条目、加上仍存在的；<code>OpaqueTypeResolutionProgress.md</code> 第 9 批与最终数字；<code>Modules/SwiftThunkAnalysis.md</code> 与 <code>AccessorThunkAnalyzer.md</code>、<code>AccessorThunkReader.md</code>、<code>CapstoneThunkDecoder.md</code>、<code>ObjCMembers.md</code>、SwiftObjCInterop 的 <code>ObjCClassHierarchy.md</code>；账本第 170 节（169 被 <code>next</code> 上别的修复占用）；术语表登记 runtime helper copy；<code>AGENTS.md</code> 在 dyld cache 偏移一块加一句「<code>CacheImageLocator.image(containing:)</code> 只看 <code>__TEXT</code>」；<code>Documentations/README.md</code> 索引摘要。两轮文档同步各自用 <code>rg</code> 把文中出现的类型、函数、测试名在 <code>Sources/</code> / <code>Tests/</code> 里核对过。判断：不配专题文章（导读新节与看板已覆盖）；AgentPlugins 的 CLI skill 不改（旗标与输出格式没变）</li>
 </ul>
   </div>
 </details>
@@ -1237,6 +1237,9 @@ swift-section interface --uses-system-dyld-shared-cache \
 <li>**MachOKitExtensions 的 <code>SharedCacheRegistry</code> 不认领晚注册的组**：indexer 登记那一刻还没注册的缓存组不会被它认领，于是一个进程里第一个镜像的每镜像缓存在 indexer 释放后不会被清掉、留到进程结束，与 <code>SwiftDeclarationIndexer.md</code> 写的「在 indexer 生命周期内填的会随它走」不符。要改 MachOKitExtensions 的设计并发版。</li>
 <li><strong>ObjC 成员：IMP 内联了实现、两边只共有一个无名地址时联结不上</strong>：NotesUI 的 <code>+[ICPaperSearchIndexer shared]</code> 把 <code>static shared()</code> 整个内联进来，两边唯一共有的是一个没有符号的一次性初始化函数（0x1cd8feed8），现有的三档证据都认不出，<code>@objc</code> 印不出来（见第 12a 步）。新证据「把 IMP 与本类唯一名字合 selector 的成员各自解码，两边引用同一个镜像内无名地址就判定内联」属于 ObjC 成员推断，另立提案。顺带：ObjC 路径把 <code>adrp</code> 的页基址也记成引用地址，<code>next</code> 上同样如此，在函数自己的代码里有守卫挡着，暂不动。</li>
 <li><strong>检查函数没有名字的版本检查</strong>：Photos（257468、258468）与 AgenticFeedbackUI（5607908324）的 thunk 调的检查函数被剥了名，四个参数又分散在 helper 与 thunk 两边，按寄存器值认需要先确定被调的是 <code>__isPlatformVersionAtLeast</code>，现在不猜、留占位。可以按函数体的形状认出被剥了名的检查函数。系统语料因此是 2 处（C3 原写「系统 app 保持 0」，那 0 处是把满足支印成了不带条件的 typealias）。</li>
+<li><strong>嵌套版本检查的蕴含</strong>：同一平台、内层版本不高于外层、位于外层满足支里的内层检查必然满足，可以据此把 TestFlight（1142412，先查 macOS 26、满足支里再查 macOS 13）这类三支嵌套读成两支；现在按首要原则答空。</li>
+<li><strong>MachOObjCSection 对一类可执行文件从错误的文件偏移读类对象</strong>：链式 fixup、<code>__TEXT</code> 不在 0、文件布局与内存布局不同步的可执行文件，它把运行时偏移当地址交给 <code>fileOffset(of:)</code>，键成了虚拟偏移（见已裁决清单 A115）。对本提案只会少认出类、不会叫错名字；<code>objc dump</code> 也受影响，属上游。</li>
+<li><strong>分析层四处只会多留占位的读法</strong>：<code>movk wN</code> 不清高 32 位、判定在被跟进函数里的静态检查、被跟进函数里同一条指令两次判定、ObjC 引用读取开头的 <code>b</code> 落在函数体内。都只会少认、不会给错类型，三条缺真实样本，自审第 3 轮登记不修，见已裁决清单 A116；普查里出现对应样本时再修。</li>
 <li>**一个 <code>Body</code> 里有多处带条件的引用时，分支注释多出一行「always:」**：文字与「macOS 13.0 or later:」那行完全相同，读起来像矛盾（Codepoint、Rex、Ghostty）。是渲染器把几处引用的分支组合起来时的原有行为，与 thunk 的读取无关。</li>
 <li><strong>Keyboard Cowboy 的输出不确定</strong>：它有两个同名的私有 <code>@objc protocol SBApp</code>（运行时名 <code>_TtP…94D5…5SBApp_</code> 与 <code>_TtP…C09F…5SBApp_</code>），interface 让两者共用一张成员表，两份都印同一组成员，印哪组随进程的哈希种子变；是真实但错误的输出，与 thunk 无关。</li>
 </ul>
@@ -1245,7 +1248,7 @@ swift-section interface --uses-system-dyld-shared-cache \
 <section id="log">
   <h2>决策日志</h2>
 <details>
-  <summary>45 条，最近一条：提案正文按实际实现改写</summary>
+  <summary>47 条，最近一条：整体自审第 3 轮（最后一轮）</summary>
   <div class="details-body">
 <div class="table-wrap">
 <table>
@@ -1295,7 +1298,9 @@ swift-section interface --uses-system-dyld-shared-cache \
     <tr><td class="numeric">2026-12-09</td><td>整体自审第 1 轮</td><td>改动量大，第 1 轮拆成两个审查者并行（分析层；解析层与脚本、文档），偏离 <code>review-findings</code>「每轮一个审查者」，为的是每人能读完自己那一半。11 条发现：修 8 条（R1-A1 没认出版本检查、两遍求值读出不同类型时整个 thunk 答空；R1-A2 第一条是 <code>b X</code>、<code>X</code> 无名时一律改读 <code>X</code>；R1-A4 测试改成真能测到低位字未知；R1-B1 <code>survey.py --compare</code> 把退出码从 0 变非 0、只在一边、缺输出都算失败；R1-B2 泛型值类型的 metadata record 答 <code>nil</code>；R1-B3 触及探针镜像的套件都声明 <code>ExclusiveImageAccess</code>，加源码扫描；R1-B4 ObjC 类名经 <code>ObjCRuntimeNames.classNode(forRuntimeName:in:)</code> 回退到 Swift 名；R1-B5 依赖镜像只认与根同一份 cache 的），每条都有修前红的测试；R1-A3 不修（第 5 步已记 64 位合并，提案正文随后改）；R1-A5 不修（A114：实测识别嵌套深度最多 2、耗时不到渲染的 1%）；R1-B6 误报（A113：3.7.2 起上游已是 <code>Int(exactly:)</code>）。横向排查补了三处：求值器 <code>follow</code> 的「策略二选一」同样改为两条路读出不同类型就按未知；SwiftUICore 26.6 那个 noncopyable 标志槽为 0 的门，按编译器的写法认出「直接答 <code>$sytN + 8</code>」那支是给旧 runtime 的替身、取另一支（顺带 <code>dataSymbol(at:)</code> 改成按 segment 找别的 cache 镜像，后续项里那条随之删掉）；ObjC IMP 的引用读取第一条是 <code>b X</code> 时只引用 <code>X</code></td></tr>
     <tr><td class="numeric">2026-12-09</td><td>R1-A1 修后 14 个 thunk 变回占位，加修复步骤 11a</td><td>第三方 1 → 15（Ghostty）、系统 0 → 2（Photos）、cache 0 → 65（7 个镜像）。逐个核过机器码：都是真实的版本检查，只是写法分析器没认出——13 个是 outlined helper 写 <code>w0</code>、<code>w1</code> 后 <code>ret</code>，thunk 再写 <code>w2</code>、<code>w3</code> 后调检查函数；Ghostty 是 thunk 写 <code>w1</code> 后 <code>b</code> 进共用函数体、函数体写其余三个。C3 把它们的满足支印成不带条件的 typealias，正是 R1-A1 要拦的错误，所以变回占位是对的。这两种写法用「调用已认出名字的检查函数时，按求值器当时的寄存器值读四个参数」可以一次认出，加第 11a 步；检查函数没名字的（Photos、AgenticFeedbackUI）不按寄存器值认，保持占位</td></tr>
     <tr><td class="numeric">2026-12-09</td><td>第 11a 步的细节</td><td>只认对环境答 <code>.availabilityCheck</code>、有静态地址的函数的调用（经寄存器或借 GOT bind 调到的不认）；<code>w0</code>–<code>w3</code> 都要是能放进 32 位的已知立即数，platform 判据与静态识别共用内部的 <code>AccessorThunkAnalyzer.isCheckedPlatform</code>。求值器的值新增公开 case <code>ThunkTypeEvaluator.Value.availabilityCheckResult(PlatformAvailabilityCheck)</code>（与第 4 步加 <code>.boundDataSymbol</code> 同样做法），调用与分支记录是 internal。静态形状已认出检查时，运行中看到的调用必须是同一次（位置与参数相同），否则视为第二个检查、整个答空；静态没认出时，两遍合起来恰好一次调用、每遍第一次判定都是它的一支且方向相反，才出两支候选，其余答空但保留检查，交给 7b。判定记在被跟进函数里的 <code>b</code> / <code>bl</code> 上时不走单次查找回退</td></tr>
+    <tr><td class="numeric">2026-12-09</td><td>整体自审第 2 轮</td><td>仍拆成两个审查者。第二部分复核：第 1 轮 11 条处理全部确认（8 条修好、3 条拒绝成立）。新发现 9 条：修 8 条——R2-A1（严重）剥了名的检查函数在一个 thunk 里被调两次时，三支嵌套曾被读成两支，现在答空；R2-A2 调了有名字的检查函数却没认成检查时，一支读不出、另一支读出不再当无条件答案；R2-A3 垫片识别收紧到提案写的严格程度（真实样本 Arc、Pasteboard Viewer 仍认出）；R2-A4 <code>fmov</code> 的 tracker 分支补测试；R2-B1 别的 cache 镜像导出的 <code>_OBJC_CLASS_$_</code> 地址经 <code>dataSymbol(at:)</code> 命名（原来文档写了、代码没做）；R2-B2 <code>survey.py --compare</code> 语料取两边并集，缺 tsv 记失败，一个都没比成退出 2；R2-B3 比较前把占位遮掉，剩余文本对不上算 retyped；R2-B5 文档里不存在的测试名改成实际套件。R2-B4 误报（A115：表里每项的名字从它自己的键读出，口径不一时只会少认、不会叫错名）。每条修复都有修前红的测试。三个语料对第 11a 步：第三方 1 → 2（TestFlight 1142412 退回占位：两次调用剥了名的检查函数 0x1002a8c04，先查 macOS 26、满足支里再查 macOS 13，旧读法丢了中间那支——碰巧对，因为中间那支在 26 及以上走不到，但按首要原则答空），系统与 cache 逐行不变；Keyboard Cowboy 两行 retyped 是已知的不确定输出</td></tr>
     <tr><td class="numeric">2026-12-09</td><td>提案正文按实际实现改写</td><td>摘要、提议方案（首要原则表、改动分块、非目标）、改动地图、架构图、详细设计、影响与 API 演进按代码重写；改动地图重新编号，各步引用的行号随之改；网页版重新生成</td></tr>
+    <tr><td class="numeric">2026-12-09</td><td>整体自审第 3 轮（最后一轮）</td><td>修 6 条：R3-B1 <code>survey.py --compare</code> 里两次都非零退出的二进制，输出不同也算失败（新一轮崩得更早时丢掉的行只记 removed，占位数看着下降）；R3-B2 至 R3-B4 文档里第三方剩 1 处的说法改成 2 处，网页版与文档索引补上第 2 轮的数字；R3-B5 探针镜像的独占扫描也认没写 <code>@Suite</code>、靠 <code>@Test</code> 成为套件的类型与文件顶层的 <code>@Test</code>；R3-B6 <code>symbolName(atAddress:)</code> 与 <code>dataSymbol(at:)</code> 一样按 segment 找别的 cache 镜像。R3-B1、R3-B5 有修前红的测试；R3-B6 写不出可信的测试——它要名字的符号只有运行时入口（都在 <code>__TEXT</code>）与能力标志（absolute 符号，cache 里槽为 0），没有落在别的镜像数据里的，改动只为与另两处一致。分析层四条建议登记不修（A116）</td></tr>
   </tbody>
 </table>
 </div>
