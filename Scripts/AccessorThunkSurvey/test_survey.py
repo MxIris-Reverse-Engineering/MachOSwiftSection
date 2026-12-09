@@ -301,6 +301,18 @@ class CompareTests(unittest.TestCase):
         self.assertEqual(self.compare()[0], [])
         self.assertEqual(self.run_main(), 0)
 
+    def test_a_binary_failing_in_both_runs_with_a_different_output_fails(self) -> None:
+        # Crashing earlier this time cuts the interface shorter: the lost
+        # lines read as removed and the placeholder count only looks lower.
+        path = "/Applications/A.app/Contents/MacOS/A"
+        self.write_run(self.old_directory, {path: "let a: accessor function at 12\nlet b: accessor function at 16\n"}, exit_codes={path: "139"})
+        self.write_run(self.new_directory, {path: "let a: accessor function at 12\n"}, exit_codes={path: "139"})
+        comparisons, report, forbidden = self.compare()
+        self.assertEqual([comparison.failure for comparison in comparisons], ["failed in both runs with a different interface"])
+        self.assertEqual(forbidden, 1)
+        self.assertIn("failed: failed in both runs with a different interface", report)
+        self.assertEqual(self.run_main(), 1)
+
     def test_a_binary_that_renders_now_is_listed_but_passes(self) -> None:
         path = "/Applications/A.app/Contents/MacOS/A"
         self.write_run(self.old_directory, {path: "let b: Swift.Int\n"}, exit_codes={path: "139"})

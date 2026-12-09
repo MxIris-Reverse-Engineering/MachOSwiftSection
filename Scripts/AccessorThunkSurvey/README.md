@@ -72,12 +72,13 @@ The judgment is per paired line. A hunk pairs its removed and added lines in ord
 A binary whose lines cannot be judged fails the comparison too, and is listed again at the end of its corpus with the reason. It exits 1 when a binary:
 
 - rendered with exit code 0 before and with any other now — a crash (`139`), a timeout (`124`), a skip. Its interface may be cut short, which only looks like fewer placeholders;
+- exited nonzero in both runs and printed a different interface — a render that stopped earlier this time loses lines, which read as removed;
 - is in one run only;
 - has no interface file in one of the runs.
 
 A corpus fails it the same way when one run has no `<corpus>.tsv` for it. Without `--corpus`, every corpus either run holds is compared, so a corpus the new run never surveyed is reported rather than passed over; when no corpus could be compared at all — the new run's directory is missing or empty — it exits 2.
 
-A binary whose exit code changed in any other way — nonzero before, zero now, or failing alike in both runs — is listed or left out as its lines decide, and does not fail the comparison.
+A binary that exited nonzero before and zero now is listed or left out as its lines decide, and does not fail the comparison; neither does one that exited nonzero in both runs with the same interface.
 
 ## Tests
 

@@ -466,6 +466,11 @@ def compare_corpus(corpus: str, old_directory: Path, new_directory: Path) -> lis
             comparisons.append(BinaryComparison(path, old_row, new_row, [], failure, failure))
             continue
         changes = compare_outputs(old_output, new_output)
+        # Failing in both runs is no new failure only while the interface
+        # stayed the same: one cut off earlier this time drops lines, which
+        # only looks like fewer placeholders.
+        if old_row.exit_code != "0" and new_row.exit_code != "0" and changes:
+            exit_code_failure = "failed in both runs with a different interface"
         if changes or exit_code_note:
             comparisons.append(BinaryComparison(path, old_row, new_row, changes, exit_code_note, exit_code_failure))
     return comparisons
