@@ -121,4 +121,38 @@ struct BoundDataSymbolTests {
         #expect(environment.uint32Values(at: headerAddress &+ 4, count: 1) == [0x0100_000C])
         #expect(environment.uint32Values(at: headerAddress &+ 0x7000_0000_0000, count: 1) == nil)
     }
+
+    /// The name a back-deployment shim hands `dlsym` is read as a C string
+    /// at its address in the image — here the first string of the probe's
+    /// `__cstring` section, compared with the file's own bytes. An address
+    /// outside the image reads nothing.
+    @Test func cStringIsReadAtItsAddress() throws {
+        let machOFile = try RuntimeBuiltProbe.machOFile(.unstripped)
+        let section = try #require(machOFile.sections64.first { $0.segmentName == "__TEXT" && $0.sectionName == "__cstring" }, "the probe has no __cstring section")
+        let fileBytes = try Data(contentsOf: try RuntimeBuiltProbe.libraryURL(.unstripped))
+        let sectionStart = machOFile.headerStartOffset + Int(section.offset)
+        let terminator = try #require(fileBytes[sectionStart...].firstIndex(of: 0))
+        let expected = try #require(String(bytes: fileBytes[sectionStart ..< terminator], encoding: .utf8))
+        let environment = MachOThunkEnvironment(machO: machOFile)
+        #expect(environment.cString(at: UInt64(section.address)) == expected)
+        #expect(environment.cString(at: UInt64(section.address) &+ 0x7000_0000_0000) == nil)
+    }
+
+    /// A call through one of the image's stubs reaches the function the
+    /// stub's slot binds to by name: the probe calls the runtime's
+    /// function type builders that way. The header is no stub.
+    @Test func importedFunctionNameIsTheBindAStubReaches() throws {
+        let machOFile = try RuntimeBuiltProbe.machOFile(.unstripped)
+        let section = try #require(machOFile.sections64.first { $0.segmentName == "__TEXT" && $0.sectionName == "__stubs" }, "the probe has no __stubs section")
+        let environment = MachOThunkEnvironment(machO: machOFile)
+        var names: Set<String> = []
+        for stubOffset in stride(from: 0, to: section.size, by: 4) {
+            if let name = environment.importedFunctionName(calledAt: UInt64(section.address) &+ UInt64(stubOffset)) {
+                names.insert(name)
+            }
+        }
+        #expect(names.isSuperset(of: ["_swift_getFunctionTypeMetadata1", "_swift_getFunctionTypeMetadataGlobalActor"]), "\(names.sorted())")
+        let headerAddress = try #require(ImageAddressSpace(of: machOFile).address(forOffset: 0))
+        #expect(environment.importedFunctionName(calledAt: headerAddress) == nil)
+    }
 }

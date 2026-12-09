@@ -55,6 +55,12 @@ struct ThirdPartyAppSample: Sendable {
         path: "/Applications/Pasteboard Viewer.app/Contents/MacOS/Pasteboard Viewer",
         sliceUUID: UUID(uuidString: "163344D3-7696-354E-B262-BC31F0E9F155")!
     )
+
+    /// Arc 1.166.0 (87668), the arm64 slice.
+    static let arc = ThirdPartyAppSample(
+        path: "/Applications/Arc.app/Contents/MacOS/Arc",
+        sliceUUID: UUID(uuidString: "35C867FC-F1A9-3B29-BB45-5A8376E262F7")!
+    )
 }
 
 /// Accessor thunks of shipped third-party apps, one or two per shape of the
@@ -133,5 +139,43 @@ struct ThirdPartyAppThunkSampleTests {
     func pasteFunctionTypeReads() async throws {
         let text = try await unconditionalType(ofThunkAt: 11025612, in: .paste)
         #expect(text == "Swift.Optional<@Sendable () -> ()>")
+    }
+
+    /// Paste's `offerResolver`: a lazy-cache constructor builds a
+    /// `nonisolated(nonsending)` async function type through the compiler's
+    /// `__swift_getExtendedFunctionTypeMetadata_backDeploy` — a function
+    /// with no name that tests the weak GOT slot of
+    /// `swift_getExtendedFunctionTypeMetadata` (`cbz x8`), calls it when
+    /// set and otherwise hands the general entry point the arguments
+    /// without the isolation. Flags `0xa4000001` (one parameter, escaping,
+    /// `async`, extended), extended flags `4` in `w6`, no thrown error
+    /// type in `x7`.
+    @Test(.enabled(if: ThirdPartyAppSample.paste.isAvailable, "needs Paste 6.6.10 (arm64 LC_UUID 6690B019-12EC-3BED-987B-C8AE0862263C)"))
+    func pasteExtendedBackDeployReads() async throws {
+        let text = try await unconditionalType(ofThunkAt: 2421684, in: .paste)
+        #expect(text == "PROVISIONAL")
+    }
+
+    /// Arc's `IntrospectionSelector.receiverSelector` (and
+    /// `ancestorSelector`, which shares the thunk): flags `0x54000001` —
+    /// one parameter, escaping, a global actor, `@Sendable` — with
+    /// `MainActor`'s metadata in `x5`, handed to the back-deployment shim
+    /// `libswiftCompatibilityConcurrency.a` links in for
+    /// `swift_getFunctionTypeMetadataGlobalActor`: no name, the inlined
+    /// `dispatch_once` fast path, then `br x6` through the slot the once
+    /// block fills from `dlsym`.
+    @Test(.enabled(if: ThirdPartyAppSample.arc.isAvailable, "needs Arc 1.166.0 (arm64 LC_UUID 35C867FC-F1A9-3B29-BB45-5A8376E262F7)"))
+    func arcGlobalActorShimReads() async throws {
+        let text = try await unconditionalType(ofThunkAt: 11670572, in: .arc)
+        #expect(text == "PROVISIONAL")
+    }
+
+    /// Pasteboard Viewer's `IntrospectionSelector` thunk, the same code as
+    /// Arc's — the same library, built into another app: the second sample
+    /// of the shim.
+    @Test(.enabled(if: ThirdPartyAppSample.pasteboardViewer.isAvailable, "needs Pasteboard Viewer 2.12.0 (arm64 LC_UUID 163344D3-7696-354E-B262-BC31F0E9F155)"))
+    func pasteboardViewerGlobalActorShimReads() async throws {
+        let text = try await unconditionalType(ofThunkAt: 1723260, in: .pasteboardViewer)
+        #expect(text == "PROVISIONAL")
     }
 }

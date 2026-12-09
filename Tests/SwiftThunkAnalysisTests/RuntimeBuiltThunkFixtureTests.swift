@@ -59,6 +59,7 @@ enum RuntimeBuiltProbe {
         let unitAndElement = Mutex<(Element, ())?>(nil)
         let objectClosure = Mutex<((Element, NSObject) -> Void)?>(nil)
         let asyncHandler = Mutex<(@Sendable (Element) async throws -> Bool)?>(nil)
+        let mainActorHandler = Mutex<(@MainActor (Element) -> Void)?>(nil)
         public init() {}
     }
     """
@@ -147,12 +148,13 @@ struct RuntimeBuiltProbeField: Hashable, Sendable, CustomTestStringConvertible {
     static let unitAndElement = Self(owner: "GenericHolder", name: "unitAndElement", expectedType: "Synchronization.Mutex<Swift.Optional<(A, ())>>")
     static let objectClosure = Self(owner: "GenericHolder", name: "objectClosure", expectedType: "Synchronization.Mutex<Swift.Optional<(A, __C.NSObject) -> ()>>")
     static let asyncHandler = Self(owner: "GenericHolder", name: "asyncHandler", expectedType: "Synchronization.Mutex<Swift.Optional<@Sendable (A) async throws -> Swift.Bool>>")
+    static let mainActorHandler = Self(owner: "GenericHolder", name: "mainActorHandler", expectedType: "Synchronization.Mutex<Swift.Optional<@Swift.MainActor (A) -> ()>>")
     static let objectsByElement = Self(owner: "ObjectHolder", name: "objectsByElement", expectedType: "Synchronization.Mutex<Swift.Dictionary<A, __C.NSObject>>")
 
     /// The fields of the non-generic `ClosureHolder`.
     static let concreteFields: [Self] = [.closures, .asyncClosure, .mainActorClosure, .concretePair, .unit, .flag]
 
-    static let allFields: [Self] = concreteFields + [.sequenceHolderHandler, .pair, .tupleOfThree, .unitAndElement, .objectClosure, .asyncHandler, .objectsByElement]
+    static let allFields: [Self] = concreteFields + [.sequenceHolderHandler, .pair, .tupleOfThree, .unitAndElement, .objectClosure, .asyncHandler, .mainActorHandler, .objectsByElement]
 }
 
 /// The reproduction loop of the runtime-built-thunk-types proposal: every
@@ -362,6 +364,14 @@ struct RuntimeBuiltThunkFixtureTests {
     @Test(arguments: RuntimeBuiltProbe.Variant.allCases)
     func asyncHandlerField(variant: RuntimeBuiltProbe.Variant) throws {
         try expectReads(.asyncHandler, in: variant)
+    }
+
+    /// FUNC: a `@MainActor` function type, built by
+    /// `swift_getFunctionTypeMetadataGlobalActor` from the argument, `()`
+    /// and `MainActor`'s metadata.
+    @Test(arguments: RuntimeBuiltProbe.Variant.allCases)
+    func mainActorHandlerField(variant: RuntimeBuiltProbe.Variant) throws {
+        try expectReads(.mainActorHandler, in: variant)
     }
 
     /// OBJC: `NSObject`'s metadata through `objc_opt_self` and

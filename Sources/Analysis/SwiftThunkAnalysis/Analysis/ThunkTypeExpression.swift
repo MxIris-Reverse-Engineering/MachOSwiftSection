@@ -234,6 +234,19 @@ public enum ThunkCallee: Sendable, Hashable {
         /// in a constant array `x2` points at (null when there are none),
         /// the result in `x3`.
         case parameterBuffer
+        /// `swift_getFunctionTypeMetadataGlobalActor(flags, diffKind,
+        /// parameters, parameterFlags, result, globalActor)` — and the
+        /// back-deployment shim a compatibility library links into an app,
+        /// which reaches it through a slot `dlsym` fills once: a
+        /// differentiability kind in `x1` (zero: not differentiable), the
+        /// parameters in a buffer `x2` points at, their flags in a constant
+        /// array `x3` points at (null when there are none), the result in
+        /// `x4` and the global actor in `x5` (null for none).
+        case globalActor
+        /// `swift_getExtendedFunctionTypeMetadata`: ``globalActor``'s
+        /// arguments, then the extended flags word in `w6` and the thrown
+        /// error type in `x7` (null for none).
+        case extended
     }
 
     /// Which of the runtime's mangled-name entry points a call reaches: the
@@ -347,6 +360,15 @@ public protocol ThunkEvaluationEnvironment {
     /// `count` 32-bit words of the image's data at `address` — a function
     /// type's parameter flags array. `nil` when the words cannot be read.
     func uint32Values(at address: UInt64, count: Int) -> [UInt32]?
+    /// The NUL-terminated string at `address` in the image, without the
+    /// terminator — the name a back-deployment shim hands `dlsym`. `nil`
+    /// when it cannot be read.
+    func cString(at address: UInt64) -> String?
+    /// The name of another image's function a call to `address` reaches
+    /// through the image's stubs — a slot that binds by name, spelled as the
+    /// bind spells it (`_dlsym`, `_dispatch_once`). `nil` for an address
+    /// that is no such stub.
+    func importedFunctionName(calledAt address: UInt64) -> String?
 }
 
 extension ThunkEvaluationEnvironment {
@@ -357,6 +379,8 @@ extension ThunkEvaluationEnvironment {
     public func dataSymbol(boundInSlotAt slotAddress: UInt64) -> ThunkBoundDataSymbol? { nil }
     public func dataSymbol(at address: UInt64) -> ThunkBoundDataSymbol? { nil }
     public func uint32Values(at address: UInt64, count: Int) -> [UInt32]? { nil }
+    public func cString(at address: UInt64) -> String? { nil }
+    public func importedFunctionName(calledAt address: UInt64) -> String? { nil }
 }
 
 /// Knows nothing: every call is unknown, every word unreadable. What the

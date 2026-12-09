@@ -9,6 +9,10 @@ import Testing
 private final class RecognizingEnvironment: ThunkEvaluationEnvironment {
     var callees: [UInt64: ThunkCallee] = [:]
     var functionsByAddress: [UInt64: [ThunkInstruction]] = [:]
+    var pointers: [UInt64: UInt64] = [:]
+    var slotSymbolNames: [UInt64: String] = [:]
+    var cStrings: [UInt64: String] = [:]
+    var importedFunctionNames: [UInt64: String] = [:]
     private let recognition = RuntimeHelperRecognition()
     private(set) var recognitionAttemptCount = 0
 
@@ -19,9 +23,11 @@ private final class RecognizingEnvironment: ThunkEvaluationEnvironment {
         return recognition.callee(ofFunctionAt: address, in: self) ?? .unknown
     }
 
-    func pointer(at address: UInt64) -> UInt64? { nil }
-    func slotSymbolName(at address: UInt64) -> String? { nil }
+    func pointer(at address: UInt64) -> UInt64? { pointers[address] }
+    func slotSymbolName(at address: UInt64) -> String? { slotSymbolNames[address] }
     func instructions(ofFunctionAt address: UInt64) -> [ThunkInstruction]? { functionsByAddress[address] }
+    func cString(at address: UInt64) -> String? { cStrings[address] }
+    func importedFunctionName(calledAt address: UInt64) -> String? { importedFunctionNames[address] }
 }
 
 /// The compiler's per-image copies of
@@ -294,5 +300,277 @@ struct RuntimeHelperShapesTests {
         let environment = environment(copy: operations)
         #expect(environment.callee(at: Self.copyAddress) == .unknown)
         #expect(environment.recognitionAttemptCount == 2, "attempts: \(environment.recognitionAttemptCount)")
+    }
+}
+
+/// The back-deployment shim `libswiftCompatibilityConcurrency.a` links into
+/// an app for `swift_getFunctionTypeMetadataGlobalActor`, read without a
+/// symbol: it hands its six arguments on, unchanged, to the function a slot
+/// holds — the slot a `dispatch_once` block fills with what `dlsym` answers
+/// for `swift_getFunctionTypeMetadataGlobalActor`, or else for
+/// `…Standalone`.
+///
+/// Transcribed from Pasteboard Viewer 2.12.0 (`0x1001bc80c`) and Arc
+/// 1.166.0 (`0x103582790`), which carry the same code: the inlined
+/// `dispatch_once` fast path first (`ldr x8, [token]; cmn x8, #1; b.ne`),
+/// then `ldr x6, [slot]; br x6`; the slow path saves `x0`–`x5` in
+/// callee-saved registers, calls the outlined `dispatch_once(&token, ^{…})`,
+/// restores them and branches back to the jump. The block's invoke
+/// function calls `dlsym(RTLD_DEFAULT, …)` and stores the answer in the
+/// slot, twice. The proposal described the slow path alone — the saves,
+/// the call, the restores and a branch to the jump — and that writing is
+/// recognized too.
+@Suite
+struct GlobalActorFunctionTypeShimTests {
+    private static let shimAddress: UInt64 = 0x6000
+    private static let onceFunction: UInt64 = 0x6100
+    private static let initializer: UInt64 = 0x6200
+    private static let dispatchOnceStub: UInt64 = 0x9300
+    private static let dlsymStub: UInt64 = 0x9400
+    private static let dataPage: UInt64 = 0x40_1000
+    private static let slot: UInt64 = 0x40_1E98
+    private static let token: UInt64 = 0x40_1EA0
+    private static let otherSlot: UInt64 = 0x40_1EB0
+    private static let blockLiteral: UInt64 = 0x40_2E18
+    private static let namePage: UInt64 = 0x30_A000
+    private static let entryPointNameAddress: UInt64 = 0x30_A184
+    private static let standaloneNameAddress: UInt64 = 0x30_A1AD
+
+    private static func register(_ number: Int) -> ThunkRegister { ThunkRegister(number: number) }
+
+    private static func sequence(_ operations: [ThunkOperation], startingAt startAddress: UInt64) -> [ThunkInstruction] {
+        operations.enumerated().map { index, operation in
+            ThunkInstruction(address: startAddress + UInt64(index * 4), operation: operation, mnemonic: "test")
+        }
+    }
+
+    private static func address(ofIndex index: Int) -> UInt64 { shimAddress + UInt64(index * 4) }
+
+    /// How the shim is laid out.
+    enum Writing: String, CaseIterable, Sendable, CustomTestStringConvertible {
+        /// The two apps': the inlined `dispatch_once` fast path first.
+        case inlinedOnceFastPath
+        /// The proposal's: the slow path alone, ending in a branch to the
+        /// jump through the slot.
+        case slowPathOnly
+
+        var testDescription: String { rawValue }
+    }
+
+    /// The `ldr x6, [slot]; br x6` the shim leaves through.
+    private static func jumpThroughSlot(_ slot: UInt64) -> [ThunkOperation] {
+        [
+            .materializePageAddress(destination: register(8), pageBaseAddress: slot & ~0xFFF),
+            .loadFromMemory(destination: register(6), base: register(8), displacement: Int64(slot & 0xFFF)),
+            .indirectBranch(register: register(6)),
+        ]
+    }
+
+    /// Saves `x0`–`x5`, makes the once call, restores them — `restores`
+    /// replaces the six restoring moves — and branches to `jumpIndex`.
+    private static func slowPath(onceCall: [ThunkOperation], restores: [ThunkOperation]?, jumpIndex: Int) -> [ThunkOperation] {
+        let saves: [ThunkOperation] = [
+            .storePairToMemory(first: register(24), second: register(23), base: .stackPointer, displacement: -0x40, adjustsBase: true),
+            .storePairToMemory(first: register(22), second: register(21), base: .stackPointer, displacement: 0x10, adjustsBase: false),
+            .storePairToMemory(first: register(20), second: register(19), base: .stackPointer, displacement: 0x20, adjustsBase: false),
+            .storePairToMemory(first: register(29), second: register(30), base: .stackPointer, displacement: 0x30, adjustsBase: false),
+            .addImmediate(destination: register(29), source: .stackPointer, addend: 0x30),
+            .moveRegister(destination: register(19), source: register(5)),
+            .moveRegister(destination: register(22), source: register(4)),
+            .moveRegister(destination: register(20), source: register(3)),
+            .moveRegister(destination: register(23), source: register(2)),
+            .moveRegister(destination: register(21), source: register(1)),
+            .moveRegister(destination: register(24), source: register(0)),
+        ]
+        let restoringMoves: [ThunkOperation] = restores ?? [
+            .moveRegister(destination: register(0), source: register(24)),
+            .moveRegister(destination: register(1), source: register(21)),
+            .moveRegister(destination: register(2), source: register(23)),
+            .moveRegister(destination: register(3), source: register(20)),
+            .moveRegister(destination: register(4), source: register(22)),
+            .moveRegister(destination: register(5), source: register(19)),
+        ]
+        return saves + onceCall + restoringMoves + [
+            .loadPairFromMemory(first: register(29), second: register(30), base: .stackPointer, displacement: 0x30, adjustsBase: false),
+            .loadPairFromMemory(first: register(20), second: register(19), base: .stackPointer, displacement: 0x20, adjustsBase: false),
+            .loadPairFromMemory(first: register(22), second: register(21), base: .stackPointer, displacement: 0x10, adjustsBase: false),
+            .loadPairFromMemory(first: register(24), second: register(23), base: .stackPointer, displacement: 0x40, adjustsBase: true),
+            .branch(target: address(ofIndex: jumpIndex)),
+        ]
+    }
+
+    private static func shim(
+        writing: Writing,
+        jumpSlot: UInt64 = slot,
+        onceCall: [ThunkOperation] = [.call(target: onceFunction)],
+        restores: [ThunkOperation]? = nil
+    ) -> [ThunkInstruction] {
+        let operations: [ThunkOperation]
+        switch writing {
+        case .inlinedOnceFastPath:
+            let fastPath: [ThunkOperation] = [
+                .materializePageAddress(destination: register(8), pageBaseAddress: token & ~0xFFF),
+                .loadFromMemory(destination: register(8), base: register(8), displacement: Int64(token & 0xFFF)),
+                .unmodelled(writtenRegisters: []), // cmn x8, #1
+                .conditionalBranchNotModelled(target: address(ofIndex: 7)), // b.ne <slow path>
+            ]
+            operations = fastPath + jumpThroughSlot(jumpSlot) + slowPath(onceCall: onceCall, restores: restores, jumpIndex: fastPath.count)
+        case .slowPathOnly:
+            // The saves first; the branch lands on the jump right after.
+            let slowPathCount = slowPath(onceCall: onceCall, restores: restores, jumpIndex: 0).count
+            operations = slowPath(onceCall: onceCall, restores: restores, jumpIndex: slowPathCount) + jumpThroughSlot(jumpSlot)
+        }
+        return sequence(operations, startingAt: shimAddress)
+    }
+
+    /// `dispatch_once(&token, ^{…})` called from the shim itself rather than
+    /// through an outlined function.
+    private static let directOnceCall: [ThunkOperation] = [
+        .materializePageAddress(destination: register(0), pageBaseAddress: token & ~0xFFF),
+        .addImmediate(destination: register(0), source: register(0), addend: Int64(token & 0xFFF)),
+        .materializePageAddress(destination: register(1), pageBaseAddress: blockLiteral & ~0xFFF),
+        .addImmediate(destination: register(1), source: register(1), addend: Int64(blockLiteral & 0xFFF)),
+        .call(target: dispatchOnceStub),
+    ]
+
+    /// The outlined `dispatch_once(&token, ^{…})`: the token and the block
+    /// literal, then a tail call.
+    private static func onceFunctionInstructions(tailCall target: UInt64 = dispatchOnceStub) -> [ThunkInstruction] {
+        sequence([
+            .materializePageAddress(destination: register(0), pageBaseAddress: token & ~0xFFF),
+            .addImmediate(destination: register(0), source: register(0), addend: Int64(token & 0xFFF)),
+            .materializePageAddress(destination: register(1), pageBaseAddress: blockLiteral & ~0xFFF),
+            .addImmediate(destination: register(1), source: register(1), addend: Int64(blockLiteral & 0xFFF)),
+            .branch(target: target),
+        ], startingAt: onceFunction)
+    }
+
+    /// The block's invoke function: `dlsym` for the entry point, stored in
+    /// `storedSlot`; when that answered null, `dlsym` for the standalone
+    /// one, stored there too.
+    private static func initializerInstructions(storedSlot: UInt64 = slot, secondName: UInt64 = standaloneNameAddress) -> [ThunkInstruction] {
+        let epilogue = initializer + 15 * 4
+        return sequence([
+            .storePairToMemory(first: register(20), second: register(19), base: .stackPointer, displacement: -0x20, adjustsBase: true),
+            .storePairToMemory(first: register(29), second: register(30), base: .stackPointer, displacement: 0x10, adjustsBase: false),
+            .addImmediate(destination: register(29), source: .stackPointer, addend: 0x10),
+            .materializePageAddress(destination: register(1), pageBaseAddress: namePage),
+            .addImmediate(destination: register(1), source: register(1), addend: Int64(entryPointNameAddress - namePage)),
+            .moveImmediate(destination: register(0), value: -2),
+            .call(target: dlsymStub),
+            .materializePageAddress(destination: register(19), pageBaseAddress: storedSlot & ~0xFFF),
+            .storeToMemory(source: register(0), base: register(19), displacement: Int64(storedSlot & 0xFFF)),
+            .branchIfNotZero(register: register(0), target: epilogue),
+            .materializePageAddress(destination: register(1), pageBaseAddress: namePage),
+            .addImmediate(destination: register(1), source: register(1), addend: Int64(secondName - namePage)),
+            .moveImmediate(destination: register(0), value: -2),
+            .call(target: dlsymStub),
+            .storeToMemory(source: register(0), base: register(19), displacement: Int64(storedSlot & 0xFFF)),
+            // epilogue
+            .loadPairFromMemory(first: register(29), second: register(30), base: .stackPointer, displacement: 0x10, adjustsBase: false),
+            .loadPairFromMemory(first: register(20), second: register(19), base: .stackPointer, displacement: 0x20, adjustsBase: true),
+            .returnFromFunction,
+        ], startingAt: initializer)
+    }
+
+    /// The image around the shim: the once function, the block literal
+    /// whose invoke pointer is the initializer, the two names, and the two
+    /// imports.
+    private static func environment(shim: [ThunkInstruction]) -> RecognizingEnvironment {
+        let environment = RecognizingEnvironment()
+        environment.functionsByAddress[shimAddress] = shim
+        environment.functionsByAddress[onceFunction] = onceFunctionInstructions()
+        environment.functionsByAddress[initializer] = initializerInstructions()
+        environment.slotSymbolNames[blockLiteral] = "__NSConcreteGlobalBlock"
+        environment.pointers[blockLiteral + 16] = initializer
+        environment.cStrings[entryPointNameAddress] = "swift_getFunctionTypeMetadataGlobalActor"
+        environment.cStrings[standaloneNameAddress] = "swift_getFunctionTypeMetadataGlobalActorStandalone"
+        environment.importedFunctionNames[dispatchOnceStub] = "_dispatch_once"
+        environment.importedFunctionNames[dlsymStub] = "_dlsym"
+        return environment
+    }
+
+    private static func isRecognized(_ environment: RecognizingEnvironment) -> Bool {
+        guard let shim = environment.functionsByAddress[shimAddress] else { return false }
+        return RuntimeHelperShapes.isGlobalActorFunctionTypeShim(shim, environment: environment)
+    }
+
+    /// The shim is recognized, in both writings, and an environment that
+    /// recognizes helpers answers it as the global actor entry point —
+    /// which a thunk then calls with its six arguments as they are.
+    @Test(arguments: Writing.allCases)
+    func globalActorShimIsRecognizedByItsDlsymName(writing: Writing) {
+        let environment = Self.environment(shim: Self.shim(writing: writing))
+        #expect(Self.isRecognized(environment))
+        #expect(environment.callee(at: Self.shimAddress) == .functionTypeMetadata(.globalActor))
+
+        // `dispatch_once` called directly, with the block in `x1`, is the
+        // same shim.
+        #expect(Self.isRecognized(Self.environment(shim: Self.shim(writing: writing, onceCall: Self.directOnceCall))), "dispatch_once called directly")
+    }
+
+    /// The names are what make it the global actor entry point: `dlsym`
+    /// asked for any other function — the general entry point, or another
+    /// name for the second lookup only — is some other shim, whose
+    /// arguments mean something else.
+    @Test(arguments: Writing.allCases)
+    func shimWithAnotherNameIsNotRecognized(writing: Writing) {
+        let otherName = Self.environment(shim: Self.shim(writing: writing))
+        otherName.cStrings[Self.entryPointNameAddress] = "swift_getFunctionTypeMetadata"
+        otherName.cStrings[Self.standaloneNameAddress] = "swift_getFunctionTypeMetadata"
+        #expect(!Self.isRecognized(otherName), "the general entry point")
+        #expect(otherName.callee(at: Self.shimAddress) == .unknown)
+
+        let otherSecondName = Self.environment(shim: Self.shim(writing: writing))
+        otherSecondName.cStrings[Self.standaloneNameAddress] = "swift_getExtendedFunctionTypeMetadata"
+        #expect(!Self.isRecognized(otherSecondName), "another name for the second lookup")
+
+        let unreadableName = Self.environment(shim: Self.shim(writing: writing))
+        unreadableName.cStrings[Self.entryPointNameAddress] = nil
+        #expect(!Self.isRecognized(unreadableName), "a name that cannot be read")
+
+        let otherImport = Self.environment(shim: Self.shim(writing: writing))
+        otherImport.importedFunctionNames[Self.dlsymStub] = "_dlopen"
+        #expect(!Self.isRecognized(otherImport), "a function other than dlsym")
+    }
+
+    /// Every link of the chain is checked: the slot the shim jumps through
+    /// must be the one the block fills, the arguments must reach the jump
+    /// unchanged, the once call must be `dispatch_once` with a global block
+    /// whose invoke function is the initializer.
+    @Test(arguments: Writing.allCases)
+    func shimBreakingAnyLinkIsNotRecognized(writing: Writing) {
+        #expect(!Self.isRecognized(Self.environment(shim: Self.shim(writing: writing, jumpSlot: Self.otherSlot))), "a jump through another slot")
+
+        var clobbering: [ThunkOperation] = [
+            .moveRegister(destination: Self.register(0), source: Self.register(24)),
+            .moveRegister(destination: Self.register(1), source: Self.register(21)),
+            .moveRegister(destination: Self.register(2), source: Self.register(23)),
+            .moveImmediate(destination: Self.register(3), value: 0),
+            .moveRegister(destination: Self.register(4), source: Self.register(22)),
+            .moveRegister(destination: Self.register(5), source: Self.register(19)),
+        ]
+        #expect(!Self.isRecognized(Self.environment(shim: Self.shim(writing: writing, restores: clobbering))), "an argument overwritten")
+        clobbering[3] = .moveRegister(destination: Self.register(3), source: Self.register(22))
+        #expect(!Self.isRecognized(Self.environment(shim: Self.shim(writing: writing, restores: clobbering))), "two arguments swapped")
+
+        let storingElsewhere = Self.environment(shim: Self.shim(writing: writing))
+        storingElsewhere.functionsByAddress[Self.initializer] = Self.initializerInstructions(storedSlot: Self.otherSlot)
+        #expect(!Self.isRecognized(storingElsewhere), "the block fills another slot")
+
+        let onceFunctionCallingElsewhere = Self.environment(shim: Self.shim(writing: writing))
+        onceFunctionCallingElsewhere.importedFunctionNames[Self.dispatchOnceStub] = "_dispatch_once_f"
+        #expect(!Self.isRecognized(onceFunctionCallingElsewhere), "dispatch_once_f, which takes no block")
+
+        let notABlock = Self.environment(shim: Self.shim(writing: writing))
+        notABlock.slotSymbolNames[Self.blockLiteral] = nil
+        #expect(!Self.isRecognized(notABlock), "no global block at x1")
+
+        let otherInvoke = Self.environment(shim: Self.shim(writing: writing))
+        otherInvoke.pointers[Self.blockLiteral + 16] = Self.onceFunction
+        #expect(!Self.isRecognized(otherInvoke), "the block invokes another function")
+
+        #expect(!Self.isRecognized(Self.environment(shim: Self.shim(writing: writing, onceCall: [.call(target: 0x9F00)]))), "a call nobody can read")
+        #expect(!Self.isRecognized(Self.environment(shim: Self.shim(writing: writing, onceCall: [.indirectCall(register: Self.register(16))]))), "a call through a register")
     }
 }

@@ -1843,4 +1843,225 @@ struct ThunkTypeEvaluatorTests {
         undefinedBit.uint32ValuesByAddress[Self.parameterFlagsArray] = [0x1, 0x1000]
         #expect(call(parameterFlags: arrayAddress, environment: undefinedBit) == nil, "a word with an undefined bit")
     }
+
+    // MARK: - Global actor and extended function type metadata
+
+    private static let functionTypeMetadataGlobalActor: UInt64 = 0x2000_0C00
+    private static let extendedFunctionTypeMetadata: UInt64 = 0x2000_0D00
+    /// `MainActor`'s metadata accessor (`$sScMMa`): no arguments.
+    private static let mainActorAccessor: UInt64 = 0x2000_0E00
+    /// The compiler's `__swift_getExtendedFunctionTypeMetadata_backDeploy`,
+    /// which tests a weak slot before calling the extended entry point.
+    private static let extendedBackDeployHelper: UInt64 = 0x3000_0000
+    /// The weak GOT slot binding to `swift_getExtendedFunctionTypeMetadata`.
+    private static let extendedEntryWeakSlot: UInt64 = 0x7A00_0258
+
+    /// `@Sendable`, a global actor, escaping, one parameter: Arc's and
+    /// Pasteboard Viewer's `mov w0, #1; movk w0, #0x5400, lsl #16`.
+    private static let sendableGlobalActorOneParameterFlags: Int64 = 0x5400_0001
+    /// Extended flags, `async`, escaping, one parameter: Paste's
+    /// `mov w0, #1; movk w0, #0xa400, lsl #16`.
+    private static let extendedAsyncOneParameterFlags: Int64 = Int64(bitPattern: 0xA400_0001)
+
+    private var globalActorFunctionTypeEnvironment: TabledEnvironment {
+        var environment = functionTypeEnvironment
+        environment.callees[Self.functionTypeMetadataGlobalActor] = .functionTypeMetadata(.globalActor)
+        environment.callees[Self.extendedFunctionTypeMetadata] = .functionTypeMetadata(.extended)
+        environment.callees[Self.mainActorAccessor] = .metadataAccessor(address: Self.mainActorAccessor, argumentSlots: [])
+        return environment
+    }
+
+    private func evaluatedWithGlobalActorFunctionTypes(_ instructions: [ThunkInstruction], environment: TabledEnvironment? = nil, policy: ThunkTypeEvaluator.BranchPolicy = .assumeConditionFalse) -> ThunkTypeExpression? {
+        var evaluator = ThunkTypeEvaluator(environment: environment ?? globalActorFunctionTypeEnvironment, instructions: instructions)
+        return evaluator.run(policy: policy).result
+    }
+
+    /// Arc's and Pasteboard Viewer's thunk, transcribed: `Optional` of the
+    /// argument as the result, `Int` as the one parameter in a stack
+    /// buffer, `MainActor` as the global actor — with `diffKind`, the flags
+    /// array register and the global actor replaceable.
+    private func globalActorFunctionTypeThunk(
+        differentiabilityKind: ThunkOperation? = nil,
+        globalActor: ThunkOperation? = nil,
+        flags: Int64 = Self.sendableGlobalActorOneParameterFlags
+    ) -> [ThunkInstruction] {
+        sequence([
+            .addImmediate(destination: .stackPointer, source: .stackPointer, addend: -48),
+            .loadFromMemory(destination: register(1), base: register(0), displacement: 0),
+            .moveImmediate(destination: register(0), value: 0xFF),
+            .call(target: Self.stateAccessor),
+            .moveRegister(destination: register(19), source: register(0)),
+        ] + intMetadata(into: register(8)) + [
+            .storeToMemory(source: register(8), base: .stackPointer, displacement: 8),
+            .moveImmediate(destination: register(0), value: 0xFF),
+            .call(target: Self.mainActorAccessor),
+            globalActor ?? .moveRegister(destination: register(5), source: register(0)),
+            .addImmediate(destination: register(2), source: .stackPointer, addend: 8),
+            .moveImmediate(destination: register(0), value: 1),
+            .moveImmediateKeepingOtherBits(destination: register(0), value: (flags >> 16) & 0xFFFF, shift: 16),
+            differentiabilityKind ?? .moveImmediate(destination: register(1), value: 0),
+            .moveImmediate(destination: register(3), value: 0),
+            .moveRegister(destination: register(4), source: register(19)),
+            .call(target: Self.functionTypeMetadataGlobalActor),
+            .addImmediate(destination: .stackPointer, source: .stackPointer, addend: 48),
+            .returnFromFunction,
+        ])
+    }
+
+    /// `swift_getFunctionTypeMetadataGlobalActor` takes the parameters in a
+    /// buffer `x2` points at, the result in `x4` and the global actor in
+    /// `x5`: Arc's `@MainActor @Sendable (Int) -> A?`. A non-zero
+    /// differentiability kind, a global actor the flags announce but the
+    /// call does not pass, or one nobody can name: no type. A null global
+    /// actor under flags that announce none is a function without one.
+    @Test func globalActorEntryBuildsAGlobalActorFunctionType() {
+        let int = ThunkTypeExpression.namedByMetadataSymbol(symbolName: "_$sSiN")
+        let mainActor = ThunkTypeExpression.bound(accessorAddress: Self.mainActorAccessor, typeArguments: [])
+        let optionalArgument = ThunkTypeExpression.bound(accessorAddress: Self.stateAccessor, typeArguments: [.argument(index: 0)])
+
+        #expect(evaluatedWithGlobalActorFunctionTypes(globalActorFunctionTypeThunk()) == .function(ThunkTypeExpression.FunctionType(
+            parameters: [.init(type: int)],
+            result: optionalArgument,
+            isSendable: true,
+            isolation: .globalActor(mainActor)
+        )))
+
+        #expect(evaluatedWithGlobalActorFunctionTypes(globalActorFunctionTypeThunk(differentiabilityKind: .moveImmediate(destination: register(1), value: 1))) == nil, "a differentiable function")
+        #expect(evaluatedWithGlobalActorFunctionTypes(globalActorFunctionTypeThunk(differentiabilityKind: .loadFromMemory(destination: register(1), base: register(19), displacement: 0))) == nil, "an unknown differentiability kind")
+        #expect(evaluatedWithGlobalActorFunctionTypes(globalActorFunctionTypeThunk(globalActor: .moveImmediate(destination: register(5), value: 0))) == nil, "a global actor the flags announce and the call does not pass")
+        #expect(evaluatedWithGlobalActorFunctionTypes(globalActorFunctionTypeThunk(globalActor: .moveImmediate(destination: register(5), value: 0x1234))) == nil, "a global actor nobody can name")
+        #expect(evaluatedWithGlobalActorFunctionTypes(globalActorFunctionTypeThunk(globalActor: .moveImmediate(destination: register(5), value: 0), flags: 0x4400_0001)) == .function(ThunkTypeExpression.FunctionType(
+            parameters: [.init(type: int)],
+            result: optionalArgument,
+            isSendable: true
+        )), "a null global actor under flags that announce none")
+    }
+
+    /// A thunk calling `swift_getExtendedFunctionTypeMetadata`: one
+    /// parameter from the argument buffer in a stack buffer, `()` as the
+    /// result, then the extended flags in `w6` and the thrown error type in
+    /// `x7`.
+    private func extendedFunctionTypeThunk(flags: Int64, extendedFlags: ThunkOperation, thrownError: ThunkOperation, callee: UInt64 = Self.extendedFunctionTypeMetadata) -> [ThunkInstruction] {
+        sequence([
+            .addImmediate(destination: .stackPointer, source: .stackPointer, addend: -32),
+            thrownError,
+            .loadFromMemory(destination: register(8), base: register(0), displacement: 0),
+            .storeToMemory(source: register(8), base: .stackPointer, displacement: 8),
+        ] + emptyTupleMetadata(into: register(4)) + [
+            .addImmediate(destination: register(2), source: .stackPointer, addend: 8),
+            .moveImmediate(destination: register(0), value: flags & 0xFFFF),
+            .moveImmediateKeepingOtherBits(destination: register(0), value: (flags >> 16) & 0xFFFF, shift: 16),
+            .moveImmediate(destination: register(1), value: 0),
+            .moveImmediate(destination: register(3), value: 0),
+            .moveImmediate(destination: register(5), value: 0),
+            extendedFlags,
+            .call(target: callee),
+            .addImmediate(destination: .stackPointer, source: .stackPointer, addend: 32),
+            .returnFromFunction,
+        ])
+    }
+
+    /// `swift_getExtendedFunctionTypeMetadata` reads the isolation and
+    /// typed throws from the extended flags in `w6` and the thrown error
+    /// type from `x7`: `@isolated(any) (A) async throws(B) -> ()`, and
+    /// Paste's `nonisolated(nonsending) (A) async -> ()` with a null `x7`.
+    /// Extended flags nobody knows, inverted protocols, a thrown error type
+    /// nobody can name or one passed without typed throws: no type.
+    @Test func extendedEntryReadsIsolationAndThrownError() {
+        let unit = ThunkTypeExpression.namedByMetadataSymbol(symbolName: "_$sytN")
+        let typedThrowingFlags = Int64(bitPattern: 0xA500_0001)
+        let secondArgument = ThunkOperation.loadFromMemory(destination: register(7), base: register(0), displacement: 8)
+        let nullThrownError = ThunkOperation.moveImmediate(destination: register(7), value: 0)
+
+        #expect(evaluatedWithGlobalActorFunctionTypes(extendedFunctionTypeThunk(
+            flags: typedThrowingFlags,
+            extendedFlags: .moveImmediate(destination: register(6), value: 0x3),
+            thrownError: secondArgument
+        )) == .function(ThunkTypeExpression.FunctionType(
+            parameters: [.init(type: .argument(index: 0))],
+            result: unit,
+            isAsync: true,
+            throwing: .typed(.argument(index: 1)),
+            isolation: .isolatedAny
+        )))
+        #expect(evaluatedWithGlobalActorFunctionTypes(extendedFunctionTypeThunk(
+            flags: Self.extendedAsyncOneParameterFlags,
+            extendedFlags: .moveImmediate(destination: register(6), value: 0x4),
+            thrownError: nullThrownError
+        )) == .function(ThunkTypeExpression.FunctionType(
+            parameters: [.init(type: .argument(index: 0))],
+            result: unit,
+            isAsync: true,
+            isolation: .nonisolatedNonsending
+        )))
+
+        #expect(evaluatedWithGlobalActorFunctionTypes(extendedFunctionTypeThunk(
+            flags: Self.extendedAsyncOneParameterFlags,
+            extendedFlags: .loadFromMemory(destination: register(6), base: register(0), displacement: 16),
+            thrownError: nullThrownError
+        )) == nil, "extended flags nobody knows")
+        #expect(evaluatedWithGlobalActorFunctionTypes(extendedFunctionTypeThunk(
+            flags: Self.extendedAsyncOneParameterFlags,
+            extendedFlags: .moveImmediate(destination: register(6), value: 0x1_0004),
+            thrownError: nullThrownError
+        )) == nil, "inverted protocols")
+        #expect(evaluatedWithGlobalActorFunctionTypes(extendedFunctionTypeThunk(
+            flags: typedThrowingFlags,
+            extendedFlags: .moveImmediate(destination: register(6), value: 0x3),
+            thrownError: .moveImmediate(destination: register(7), value: 0x1234)
+        )) == nil, "a thrown error type nobody can name")
+        #expect(evaluatedWithGlobalActorFunctionTypes(extendedFunctionTypeThunk(
+            flags: Self.extendedAsyncOneParameterFlags,
+            extendedFlags: .moveImmediate(destination: register(6), value: 0x4),
+            thrownError: secondArgument
+        )) == nil, "a thrown error type without typed throws")
+    }
+
+    /// Paste's `__swift_getExtendedFunctionTypeMetadata_backDeploy`,
+    /// transcribed: test the weak slot of the extended entry point, call it
+    /// when it is set, and otherwise hand the general entry point the
+    /// arguments it takes — dropping the isolation.
+    private var extendedBackDeployHelperInstructions: [ThunkInstruction] {
+        let fallback = Self.extendedBackDeployHelper + 8 * 4
+        return sequence([
+            .materializePageAddress(destination: register(8), pageBaseAddress: Self.extendedEntryWeakSlot & ~0xFFF),
+            .loadFromMemory(destination: register(8), base: register(8), displacement: Int64(Self.extendedEntryWeakSlot & 0xFFF)),
+            .branchIfZero(register: register(8), target: fallback),
+            .storePairToMemory(first: register(29), second: register(30), base: .stackPointer, displacement: -16, adjustsBase: true),
+            .moveRegister(destination: register(29), source: .stackPointer),
+            .call(target: Self.extendedFunctionTypeMetadata),
+            .loadPairFromMemory(first: register(29), second: register(30), base: .stackPointer, displacement: 16, adjustsBase: true),
+            .returnFromFunction,
+            // fallback
+            .moveRegister(destination: register(1), source: register(2)),
+            .moveRegister(destination: register(2), source: register(3)),
+            .moveRegister(destination: register(3), source: register(4)),
+            .branch(target: Self.functionTypeMetadata),
+        ], startingAt: Self.extendedBackDeployHelper)
+    }
+
+    /// The back-deployment helper needs no rule of its own: its weak slot
+    /// binds to the extended entry point, which loads as a function
+    /// reference — never null — so the run takes the extended arm whatever
+    /// the policy, and the isolation is read. The general entry point the
+    /// other arm calls would refuse the extended flags.
+    @Test func backDeployHelperTakesTheExtendedArm() {
+        var environment = globalActorFunctionTypeEnvironment
+        environment.boundCalleesBySlot[Self.extendedEntryWeakSlot] = .functionTypeMetadata(.extended)
+        environment.functionsByAddress[Self.extendedBackDeployHelper] = extendedBackDeployHelperInstructions
+        let thunk = extendedFunctionTypeThunk(
+            flags: Self.extendedAsyncOneParameterFlags,
+            extendedFlags: .moveImmediate(destination: register(6), value: 0x4),
+            thrownError: .moveImmediate(destination: register(7), value: 0),
+            callee: Self.extendedBackDeployHelper
+        )
+        let expected = ThunkTypeExpression.function(ThunkTypeExpression.FunctionType(
+            parameters: [.init(type: .argument(index: 0))],
+            result: .namedByMetadataSymbol(symbolName: "_$sytN"),
+            isAsync: true,
+            isolation: .nonisolatedNonsending
+        ))
+        #expect(evaluatedWithGlobalActorFunctionTypes(thunk, environment: environment, policy: .assumeConditionFalse) == expected)
+        #expect(evaluatedWithGlobalActorFunctionTypes(thunk, environment: environment, policy: .assumeConditionTrue) == expected)
+    }
 }

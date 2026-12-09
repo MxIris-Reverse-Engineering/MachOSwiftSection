@@ -891,6 +891,8 @@ public struct ThunkTypeEvaluator {
                 parameterFlagsWords = nil
             }
             resultValue = valuesByRegister[ThunkRegister(number: 3)]
+        case .globalActor, .extended:
+            return nil
         }
         var parameters: [ThunkTypeExpression] = []
         for value in parameterValues {

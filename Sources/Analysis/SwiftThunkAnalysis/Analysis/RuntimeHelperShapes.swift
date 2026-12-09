@@ -110,6 +110,17 @@ package enum RuntimeHelperShapes {
         return false
     }
 
+    /// Whether `instructions` is the back-deployment shim a compatibility
+    /// library links into an app for `swift_getFunctionTypeMetadataGlobalActor`,
+    /// which reaches the runtime's entry point through a slot `dlsym` fills
+    /// once.
+    package static func isGlobalActorFunctionTypeShim(
+        _ instructions: [ThunkInstruction],
+        environment: any ThunkEvaluationEnvironment
+    ) -> Bool {
+        false
+    }
+
     private static let framePointer = ThunkRegister(number: 29)
     private static let calleeSavedRegisters = Set((19 ... 28).map { ThunkRegister(number: $0) })
 }
