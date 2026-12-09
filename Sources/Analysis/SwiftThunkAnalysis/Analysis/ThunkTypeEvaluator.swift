@@ -766,6 +766,8 @@ public struct ThunkTypeEvaluator {
             result = .type(.namedByAccessorSymbol(symbolName: symbolName))
         case .opaqueTypeMetadata:
             result = opaqueType().map { .type($0) }
+        case .functionTypeMetadata:
+            result = nil
         case .availabilityCheck, .typeByMangledNameInContext, .unknown:
             result = nil
         }

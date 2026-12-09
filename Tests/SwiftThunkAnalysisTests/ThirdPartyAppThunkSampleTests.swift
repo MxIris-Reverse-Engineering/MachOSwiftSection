@@ -49,6 +49,12 @@ struct ThirdPartyAppSample: Sendable {
         path: "/Applications/Paste.app/Contents/MacOS/Paste",
         sliceUUID: UUID(uuidString: "6690B019-12EC-3BED-987B-C8AE0862263C")!
     )
+
+    /// Pasteboard Viewer 2.12.0 (35), the arm64 slice.
+    static let pasteboardViewer = ThirdPartyAppSample(
+        path: "/Applications/Pasteboard Viewer.app/Contents/MacOS/Pasteboard Viewer",
+        sliceUUID: UUID(uuidString: "163344D3-7696-354E-B262-BC31F0E9F155")!
+    )
 }
 
 /// Accessor thunks of shipped third-party apps, one or two per shape of the
@@ -102,5 +108,30 @@ struct ThirdPartyAppThunkSampleTests {
     func pasteMutexOfVoidReads() async throws {
         let text = try await unconditionalType(ofThunkAt: 8067104, in: .paste)
         #expect(text == "Synchronization.Mutex<()>")
+    }
+
+    // MARK: - FUNC
+
+    /// Pasteboard Viewer's `queueContinuation`: the thunk calls a lazy-cache
+    /// helper with `Optional`'s accessor and a constructor that enters the
+    /// same helper again with `AsyncStream.Continuation`'s, whose
+    /// constructor builds the innermost type —
+    /// `ldr x8, [GOT $sytN]; add x1, x8, #8; mov w0, #0x64000000;
+    /// bl swift_getFunctionTypeMetadata0`: no parameters, `()` returned,
+    /// escaping, `async` and `@Sendable`.
+    @Test(.enabled(if: ThirdPartyAppSample.pasteboardViewer.isAvailable, "needs Pasteboard Viewer 2.12.0 (arm64 LC_UUID 163344D3-7696-354E-B262-BC31F0E9F155)"))
+    func pasteboardViewerLazyCacheChainReads() async throws {
+        let text = try await unconditionalType(ofThunkAt: 1420724, in: .pasteboardViewer)
+        #expect(text == "Swift.Optional<Swift.AsyncStream<@Sendable () async -> ()>.Continuation>")
+    }
+
+    /// Paste's `onTermination`: `Optional` of the function type a
+    /// lazy-cache constructor builds with
+    /// `swift_getFunctionTypeMetadata0` from flags `0x44000000` —
+    /// escaping and `@Sendable` — and `()`, the bound `$sytN` plus 8.
+    @Test(.enabled(if: ThirdPartyAppSample.paste.isAvailable, "needs Paste 6.6.10 (arm64 LC_UUID 6690B019-12EC-3BED-987B-C8AE0862263C)"))
+    func pasteFunctionTypeReads() async throws {
+        let text = try await unconditionalType(ofThunkAt: 11025612, in: .paste)
+        #expect(text == "Swift.Optional<@Sendable () -> ()>")
     }
 }

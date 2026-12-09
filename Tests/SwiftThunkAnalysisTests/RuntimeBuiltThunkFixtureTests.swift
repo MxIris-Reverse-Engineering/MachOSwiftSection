@@ -356,10 +356,12 @@ struct RuntimeBuiltThunkFixtureTests {
         try expectReadsOnceSupported(.objectClosure, in: variant, missing: "function types and Objective-C classes")
     }
 
-    /// FUNC: an `@Sendable` function type that is `async` and `throws`.
+    /// FUNC: an `@Sendable` function type that is `async` and `throws`,
+    /// built by `swift_getFunctionTypeMetadata1` from the argument and
+    /// `Bool`.
     @Test(arguments: RuntimeBuiltProbe.Variant.allCases)
     func asyncHandlerField(variant: RuntimeBuiltProbe.Variant) throws {
-        try expectReadsOnceSupported(.asyncHandler, in: variant, missing: "function types")
+        try expectReads(.asyncHandler, in: variant)
     }
 
     /// OBJC: `NSObject`'s metadata through `objc_opt_self` and

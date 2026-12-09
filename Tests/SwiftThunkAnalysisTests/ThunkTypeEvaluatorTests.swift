@@ -13,6 +13,7 @@ private struct TabledEnvironment: ThunkEvaluationEnvironment {
     var boundDataSymbolsBySlot: [UInt64: ThunkBoundDataSymbol] = [:]
     var functionsByAddress: [UInt64: [ThunkInstruction]] = [:]
     var opaqueTypeDescriptorArgumentSlots: [ThunkTypeExpression.OpaqueTypeDescriptorReference: [ThunkArgumentSlot]] = [:]
+    var uint32ValuesByAddress: [UInt64: [UInt32]] = [:]
 
     func callee(at address: UInt64) -> ThunkCallee { callees[address] ?? .unknown }
     func pointer(at address: UInt64) -> UInt64? { pointers[address] }
@@ -23,6 +24,10 @@ private struct TabledEnvironment: ThunkEvaluationEnvironment {
     func instructions(ofFunctionAt address: UInt64) -> [ThunkInstruction]? { functionsByAddress[address] }
     func argumentSlots(ofOpaqueTypeDescriptor descriptor: ThunkTypeExpression.OpaqueTypeDescriptorReference) -> [ThunkArgumentSlot]? {
         opaqueTypeDescriptorArgumentSlots[descriptor]
+    }
+    func uint32Values(at address: UInt64, count: Int) -> [UInt32]? {
+        guard let words = uint32ValuesByAddress[address], words.count >= count else { return nil }
+        return Array(words.prefix(count))
     }
 }
 
@@ -1610,5 +1615,231 @@ struct ThunkTypeEvaluatorTests {
         #expect(evaluator.value(of: register(0)) == nil)
         #expect(evaluator.value(of: register(1)) == nil)
         #expect(evaluator.value(of: register(2)) == nil)
+    }
+
+    // MARK: - Function type metadata
+
+    private static let functionTypeMetadata0: UInt64 = 0x2000_0900
+    private static let functionTypeMetadata2: UInt64 = 0x2000_0A00
+    private static let functionTypeMetadata: UInt64 = 0x2000_0B00
+    /// A constant parameter flags array in the image.
+    private static let parameterFlagsArray: UInt64 = 0x7B00_0040
+
+    /// `@Sendable` and escaping, no parameters: Paste's `mov w0, #0x44000000`.
+    private static let sendableNoParameterFlags: Int64 = 0x4400_0000
+    /// Escaping, two parameters.
+    private static let escapingTwoParameterFlags: Int64 = 0x0400_0002
+    /// Escaping, four parameters.
+    private static let escapingFourParameterFlags: Int64 = 0x0400_0004
+    /// Escaping, two parameters, with a parameter flags array.
+    private static let escapingTwoFlaggedParameterFlags: Int64 = 0x0600_0002
+
+    private var functionTypeEnvironment: TabledEnvironment {
+        var environment = dataSymbolEnvironment
+        environment.callees[Self.functionTypeMetadata0] = .functionTypeMetadata(.parametersInRegisters(count: 0))
+        environment.callees[Self.functionTypeMetadata2] = .functionTypeMetadata(.parametersInRegisters(count: 2))
+        environment.callees[Self.functionTypeMetadata] = .functionTypeMetadata(.parameterBuffer)
+        // `inout`, then `@autoclosure`; a third word past the two asked for.
+        environment.uint32ValuesByAddress[Self.parameterFlagsArray] = [0x1, 0x100, 0xFFFF_FFFF]
+        return environment
+    }
+
+    private func evaluatedWithFunctionTypes(_ instructions: [ThunkInstruction], environment: TabledEnvironment? = nil) -> ThunkTypeExpression? {
+        var evaluator = ThunkTypeEvaluator(environment: environment ?? functionTypeEnvironment, instructions: instructions)
+        return evaluator.run(policy: .assumeConditionFalse).result
+    }
+
+    /// Loads the slot bound to `$sytN` into `destination` at its address
+    /// point: the metadata of `()`.
+    private func emptyTupleMetadata(into destination: ThunkRegister) -> [ThunkOperation] {
+        [
+            .materializePageAddress(destination: register(9), pageBaseAddress: Self.dataSymbolSlotPage),
+            .loadFromMemory(destination: register(9), base: register(9), displacement: Int64(Self.emptyTupleMetadataSlot - Self.dataSymbolSlotPage)),
+            .addImmediate(destination: destination, source: register(9), addend: 8),
+        ]
+    }
+
+    /// Loads the slot bound to `$sSiN` into `destination`: `Swift.Int`.
+    private func intMetadata(into destination: ThunkRegister) -> [ThunkOperation] {
+        [
+            .materializePageAddress(destination: register(10), pageBaseAddress: Self.dataSymbolSlotPage),
+            .loadFromMemory(destination: destination, base: register(10), displacement: Int64(Self.intMetadataSlot - Self.dataSymbolSlotPage)),
+        ]
+    }
+
+    /// `swift_getFunctionTypeMetadata0`…`3` take the parameters in `x1`…
+    /// and the result in the register after them: Paste's
+    /// `add x1, x8, #8; mov w0, #0x44000000; bl swift_getFunctionTypeMetadata0`
+    /// is `@Sendable () -> ()`, and two parameters from the argument buffer
+    /// with an `Int` result in `x3` read in order.
+    @Test func fixedArityEntryReadsParametersFromRegisters() {
+        let unit = ThunkTypeExpression.namedByMetadataSymbol(symbolName: "_$sytN")
+        let int = ThunkTypeExpression.namedByMetadataSymbol(symbolName: "_$sSiN")
+
+        let noParameters = sequence(emptyTupleMetadata(into: register(1)) + [
+            .moveImmediate(destination: register(0), value: Self.sendableNoParameterFlags),
+            .call(target: Self.functionTypeMetadata0),
+            .returnFromFunction,
+        ])
+        #expect(evaluatedWithFunctionTypes(noParameters) == .function(ThunkTypeExpression.FunctionType(parameters: [], result: unit, isSendable: true)))
+
+        let twoParameters = sequence([
+            .loadPairFromMemory(first: register(20), second: register(21), base: register(0), displacement: 0, adjustsBase: false),
+            .moveRegister(destination: register(1), source: register(21)),
+            .moveRegister(destination: register(2), source: register(20)),
+        ] + intMetadata(into: register(3)) + [
+            .moveImmediate(destination: register(0), value: Self.escapingTwoParameterFlags),
+            .branch(target: Self.functionTypeMetadata2),
+        ])
+        #expect(evaluatedWithFunctionTypes(twoParameters) == .function(ThunkTypeExpression.FunctionType(
+            parameters: [.init(type: .argument(index: 1)), .init(type: .argument(index: 0))],
+            result: int
+        )))
+
+        // The result handed on: `Mutex<@Sendable () -> ()>`.
+        let wrapped = sequence(emptyTupleMetadata(into: register(1)) + [
+            .moveImmediate(destination: register(0), value: Self.sendableNoParameterFlags),
+            .call(target: Self.functionTypeMetadata0),
+            .moveRegister(destination: register(1), source: register(0)),
+            .moveImmediate(destination: register(0), value: 0),
+            .call(target: Self.mutexAccessor),
+            .returnFromFunction,
+        ])
+        #expect(evaluatedWithFunctionTypes(wrapped) == .bound(
+            accessorAddress: Self.mutexAccessor,
+            typeArguments: [.function(ThunkTypeExpression.FunctionType(parameters: [], result: unit, isSendable: true))]
+        ))
+
+        // A flags word nobody knows, a parameter nobody can name, a result
+        // nobody can name: no type.
+        let unknownFlags = sequence(emptyTupleMetadata(into: register(1)) + [
+            .loadFromMemory(destination: register(0), base: register(0), displacement: 0),
+            .call(target: Self.functionTypeMetadata0),
+            .returnFromFunction,
+        ])
+        #expect(evaluatedWithFunctionTypes(unknownFlags) == nil)
+        let unknownParameter = sequence(intMetadata(into: register(3)) + [
+            .moveImmediate(destination: register(1), value: 0x1234),
+            .moveRegister(destination: register(2), source: register(3)),
+            .moveImmediate(destination: register(0), value: Self.escapingTwoParameterFlags),
+            .call(target: Self.functionTypeMetadata2),
+            .returnFromFunction,
+        ])
+        #expect(evaluatedWithFunctionTypes(unknownParameter) == nil)
+        let unknownResult = sequence([
+            .moveImmediate(destination: register(0), value: Self.sendableNoParameterFlags),
+            .call(target: Self.functionTypeMetadata0),
+            .returnFromFunction,
+        ])
+        #expect(evaluatedWithFunctionTypes(unknownResult) == nil)
+        // A register entry point takes no parameter flags; flags announcing
+        // them describe some other call.
+        let announcingParameterFlags = sequence([
+            .loadPairFromMemory(first: register(1), second: register(2), base: register(0), displacement: 0, adjustsBase: false),
+        ] + intMetadata(into: register(3)) + [
+            .moveImmediate(destination: register(0), value: Self.escapingTwoFlaggedParameterFlags),
+            .call(target: Self.functionTypeMetadata2),
+            .returnFromFunction,
+        ])
+        #expect(evaluatedWithFunctionTypes(announcingParameterFlags) == nil)
+    }
+
+    /// `swift_getFunctionTypeMetadata` takes the parameters in a stack
+    /// buffer `x1` points at — as many words as the flags count — and the
+    /// result in `x3`; a null `x2` is no parameter flags.
+    @Test func generalEntryReadsParametersFromTheStackBuffer() {
+        let int = ThunkTypeExpression.namedByMetadataSymbol(symbolName: "_$sSiN")
+        func call(parameterFlags: ThunkOperation, flags: Int64 = Self.escapingFourParameterFlags, buffer: ThunkOperation = .addImmediate(destination: register(1), source: .stackPointer, addend: 8)) -> [ThunkInstruction] {
+            sequence([
+                .addImmediate(destination: .stackPointer, source: .stackPointer, addend: -48),
+                .loadPairFromMemory(first: register(20), second: register(21), base: register(0), displacement: 0, adjustsBase: false),
+                .loadPairFromMemory(first: register(22), second: register(23), base: register(0), displacement: 16, adjustsBase: false),
+                .storeToMemory(source: register(23), base: .stackPointer, displacement: 8),
+                .storePairToMemory(first: register(22), second: register(21), base: .stackPointer, displacement: 16, adjustsBase: false),
+                .storeToMemory(source: register(20), base: .stackPointer, displacement: 32),
+                buffer,
+                parameterFlags,
+            ] + intMetadata(into: register(3)) + [
+                .moveImmediate(destination: register(0), value: flags),
+                .call(target: Self.functionTypeMetadata),
+                .addImmediate(destination: .stackPointer, source: .stackPointer, addend: 48),
+                .returnFromFunction,
+            ])
+        }
+
+        #expect(evaluatedWithFunctionTypes(call(parameterFlags: .moveImmediate(destination: register(2), value: 0))) == .function(ThunkTypeExpression.FunctionType(
+            parameters: [3, 2, 1, 0].map { ThunkTypeExpression.FunctionType.Parameter(type: .argument(index: $0)) },
+            result: int
+        )))
+        // A buffer that is not on the stack, a count past what was stored.
+        #expect(evaluatedWithFunctionTypes(call(parameterFlags: .moveImmediate(destination: register(2), value: 0), buffer: .moveImmediate(destination: register(1), value: 0x40))) == nil)
+        #expect(evaluatedWithFunctionTypes(call(parameterFlags: .moveImmediate(destination: register(2), value: 0), flags: 0x0400_0005)) == nil)
+        // No parameters: the buffer is never read.
+        #expect(evaluatedWithFunctionTypes(call(parameterFlags: .moveImmediate(destination: register(2), value: 0), flags: 0x0400_0000, buffer: .moveImmediate(destination: register(1), value: 0))) == .function(ThunkTypeExpression.FunctionType(
+            parameters: [],
+            result: int
+        )))
+    }
+
+    /// The parameter flags the flags word announces are read from the
+    /// constant array `x2` points at, one word per parameter: `inout`
+    /// and `@autoclosure` here.
+    @Test func parameterFlagsAreReadFromTheConstantArray() {
+        let result = evaluatedWithFunctionTypes(sequence([
+            .addImmediate(destination: .stackPointer, source: .stackPointer, addend: -16),
+            .loadPairFromMemory(first: register(20), second: register(21), base: register(0), displacement: 0, adjustsBase: false),
+            .storePairToMemory(first: register(20), second: register(21), base: .stackPointer, displacement: 0, adjustsBase: false),
+            .addImmediate(destination: register(1), source: .stackPointer, addend: 0),
+            .materializePageAddress(destination: register(2), pageBaseAddress: Self.parameterFlagsArray & ~0xFFF),
+            .addImmediate(destination: register(2), source: register(2), addend: Int64(Self.parameterFlagsArray & 0xFFF)),
+        ] + emptyTupleMetadata(into: register(3)) + [
+            .moveImmediate(destination: register(0), value: Self.escapingTwoFlaggedParameterFlags),
+            .call(target: Self.functionTypeMetadata),
+            .addImmediate(destination: .stackPointer, source: .stackPointer, addend: 16),
+            .returnFromFunction,
+        ]))
+        #expect(result == .function(ThunkTypeExpression.FunctionType(
+            parameters: [
+                .init(type: .argument(index: 0), ownership: .inOut),
+                .init(type: .argument(index: 1), isAutoclosure: true),
+            ],
+            result: .namedByMetadataSymbol(symbolName: "_$sytN")
+        )))
+    }
+
+    /// Announced parameter flags that cannot be read leave the type
+    /// unread: a null array, an array the environment cannot read, a
+    /// register nobody knows — never a function type with default flags.
+    @Test func unreadableParameterFlagsAnswerNil() {
+        func call(parameterFlags: [ThunkOperation], environment: TabledEnvironment? = nil) -> ThunkTypeExpression? {
+            evaluatedWithFunctionTypes(sequence([
+                .addImmediate(destination: .stackPointer, source: .stackPointer, addend: -16),
+                .loadPairFromMemory(first: register(20), second: register(21), base: register(0), displacement: 0, adjustsBase: false),
+                .storePairToMemory(first: register(20), second: register(21), base: .stackPointer, displacement: 0, adjustsBase: false),
+                .addImmediate(destination: register(1), source: .stackPointer, addend: 0),
+            ] + parameterFlags + emptyTupleMetadata(into: register(3)) + [
+                .moveImmediate(destination: register(0), value: Self.escapingTwoFlaggedParameterFlags),
+                .call(target: Self.functionTypeMetadata),
+                .addImmediate(destination: .stackPointer, source: .stackPointer, addend: 16),
+                .returnFromFunction,
+            ]), environment: environment)
+        }
+        let arrayAddress: [ThunkOperation] = [
+            .materializePageAddress(destination: register(2), pageBaseAddress: Self.parameterFlagsArray & ~0xFFF),
+            .addImmediate(destination: register(2), source: register(2), addend: Int64(Self.parameterFlagsArray & 0xFFF)),
+        ]
+        #expect(call(parameterFlags: arrayAddress) != nil, "the premise: the array reads")
+
+        #expect(call(parameterFlags: [.moveImmediate(destination: register(2), value: 0)]) == nil, "a null array")
+        #expect(call(parameterFlags: [.loadFromMemory(destination: register(2), base: register(0), displacement: 16)]) == nil, "an unknown register")
+        var unreadable = functionTypeEnvironment
+        unreadable.uint32ValuesByAddress = [:]
+        #expect(call(parameterFlags: arrayAddress, environment: unreadable) == nil, "an array the environment cannot read")
+        var tooShort = functionTypeEnvironment
+        tooShort.uint32ValuesByAddress[Self.parameterFlagsArray] = [0x1]
+        #expect(call(parameterFlags: arrayAddress, environment: tooShort) == nil, "fewer words than parameters")
+        var undefinedBit = functionTypeEnvironment
+        undefinedBit.uint32ValuesByAddress[Self.parameterFlagsArray] = [0x1, 0x1000]
+        #expect(call(parameterFlags: arrayAddress, environment: undefinedBit) == nil, "a word with an undefined bit")
     }
 }

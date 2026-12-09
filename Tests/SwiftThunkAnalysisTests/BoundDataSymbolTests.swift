@@ -108,4 +108,17 @@ struct BoundDataSymbolTests {
         #expect(environment.dataSymbol(at: address) == ThunkBoundDataSymbol(name: symbolName, kind: .typeMetadata))
         #expect(environment.dataSymbol(at: address + 8) == nil)
     }
+
+    /// A function type's parameter flags array is read as 32-bit words at
+    /// its address in the image — here the probe's Mach-O header, whose
+    /// first two words are the magic and the CPU type. An address outside
+    /// the image reads nothing.
+    @Test func constantWordsAreReadAtTheirAddress() throws {
+        let machOFile = try RuntimeBuiltProbe.machOFile(.unstripped)
+        let headerAddress = try #require(ImageAddressSpace(of: machOFile).address(forOffset: 0))
+        let environment = MachOThunkEnvironment(machO: machOFile)
+        #expect(environment.uint32Values(at: headerAddress, count: 2) == [0xFEED_FACF, 0x0100_000C])
+        #expect(environment.uint32Values(at: headerAddress &+ 4, count: 1) == [0x0100_000C])
+        #expect(environment.uint32Values(at: headerAddress &+ 0x7000_0000_0000, count: 1) == nil)
+    }
 }

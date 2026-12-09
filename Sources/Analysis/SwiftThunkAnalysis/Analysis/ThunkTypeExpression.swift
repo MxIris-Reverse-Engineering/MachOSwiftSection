@@ -215,8 +215,26 @@ public enum ThunkCallee: Sendable, Hashable {
     /// does not track); it exists so a copy whose symbol was stripped can be
     /// recognized by the call it makes.
     case typeByMangledNameInContext(TypeByMangledNameEntryPoint)
+    /// One of the runtime's function type metadata entry points — yields
+    /// ``ThunkTypeExpression/function(_:)`` when every word it is handed is
+    /// understood.
+    case functionTypeMetadata(FunctionTypeMetadataEntryPoint)
     /// Anything else. A branch whose result depends on it is not read.
     case unknown
+
+    /// Which of the runtime's function type metadata entry points a call
+    /// reaches: they take the parameters at different places.
+    public enum FunctionTypeMetadataEntryPoint: Sendable, Hashable {
+        /// `swift_getFunctionTypeMetadata0`…`3`: `(flags, parameters…,
+        /// result)`, the parameters in `x1`… and the result in the register
+        /// after them. These take no parameter flags.
+        case parametersInRegisters(count: Int)
+        /// `swift_getFunctionTypeMetadata(flags, parameters, parameterFlags,
+        /// result)`: the parameters in a buffer `x1` points at, their flags
+        /// in a constant array `x2` points at (null when there are none),
+        /// the result in `x3`.
+        case parameterBuffer
+    }
 
     /// Which of the runtime's mangled-name entry points a call reaches: the
     /// two take their arguments at different registers.
@@ -326,6 +344,9 @@ public protocol ThunkEvaluationEnvironment {
     /// kinds the evaluator uses — what a slot that rebases onto an address
     /// points at.
     func dataSymbol(at address: UInt64) -> ThunkBoundDataSymbol?
+    /// `count` 32-bit words of the image's data at `address` — a function
+    /// type's parameter flags array. `nil` when the words cannot be read.
+    func uint32Values(at address: UInt64, count: Int) -> [UInt32]?
 }
 
 extension ThunkEvaluationEnvironment {
@@ -335,6 +356,7 @@ extension ThunkEvaluationEnvironment {
     public func argumentSlots(ofOpaqueTypeDescriptor descriptor: ThunkTypeExpression.OpaqueTypeDescriptorReference) -> [ThunkArgumentSlot]? { nil }
     public func dataSymbol(boundInSlotAt slotAddress: UInt64) -> ThunkBoundDataSymbol? { nil }
     public func dataSymbol(at address: UInt64) -> ThunkBoundDataSymbol? { nil }
+    public func uint32Values(at address: UInt64, count: Int) -> [UInt32]? { nil }
 }
 
 /// Knows nothing: every call is unknown, every word unreadable. What the
