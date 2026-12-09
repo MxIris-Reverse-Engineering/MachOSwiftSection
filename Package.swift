@@ -267,8 +267,11 @@ extension Package.Dependency {
             // struct or union ivar in the header `objc evolution --interface`
             // prints, rather than the whole struct on one line (its proposal
             // 0019), and reads a damaged binary as less instead of trapping or
-            // hanging on it.
-            "0.10.103" ..< "0.11.0",
+            // hanging on it. 0.10.104 reads Objective-C metadata through
+            // MachOKit's own file mapping instead of a second mapping per file,
+            // which at the default limit of 256 descriptors ran a dyld cache
+            // image's interface out of them and trapped (AVKit, PaperKit, …).
+            "0.10.104" ..< "0.11.0",
         ),
     )
 }
