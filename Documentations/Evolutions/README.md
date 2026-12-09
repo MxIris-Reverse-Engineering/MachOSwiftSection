@@ -132,4 +132,4 @@
 | [0117](0117-fixture-walk-snapshots.md) | fixture 测试改为遍历快照与测试时现编，fixture 改名 SwiftFixture，基准换 Xcode 27.2 | Implemented |
 | [0118](0118-function-catalog-and-annotated-disassembly.md) | 函数清单与带注解的反汇编（所属愿景：[不依赖 IDA 的逆向](../Visions/ReverseEngineeringWithoutIDA.md)，第 2 阶段） | Implemented |
 | [0119](0119-outlined-accessor-thunks.md) | 读出被 machine outliner 拆开的 accessor thunk：outlined helper、opaque 类型分支与 re-export 依赖 | Implemented |
-| draft | [读出第三方 app 里在运行时拼类型的 accessor thunk](draft-runtime-built-thunk-types.md) | Accepted |
+| draft | [读出第三方 app 里在运行时拼类型的 accessor thunk](draft-runtime-built-thunk-types.md) | In Progress |

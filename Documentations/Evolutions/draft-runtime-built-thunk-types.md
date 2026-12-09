@@ -1,6 +1,6 @@
 # Draft - 读出第三方 app 里在运行时拼类型的 accessor thunk
 
-- **状态**: Accepted
+- **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2026-12-09
 - **最后更新**: 2026-12-09
@@ -573,11 +573,11 @@ mangled-name 副本的判据（四种写法共用）：第一条是 `loadFromMem
 
 **前置条件 P0（不在本提案）**：MachOKitExtensions 的 lazy bind 修复发 3.7.1，本库下限已抬到 3.7.1。以下验收数字都按它之后的状态算；所有命令在 Ultra 上、经 `queued-build`、带 agent 专属 scratch 与 `SWIFT_FIXTURE_CACHE`，`--filter` 都同时写 `--skip IntegrationTests`。
 
-1. **复现回路：现编 fixture 与普查脚本** —— 改动地图第 1、4 行
+1. **复现回路：现编 fixture 与普查脚本** —— 改动地图第 1、4 行 —— **已完成**
    - 依赖：P0
    - 行为：`probeBuildsForMacOS15WithOptimization`；`strippedCopyCarriesNoLocalRuntimeHelperSymbol`；`unstrippedProbeReadsTheSixConcreteFieldsToday`（守住现状）；其余每个字段一条，包在 `withKnownIssue` 里；`concreteFieldsMatchTheRuntime`（`InProcessAccessorFunctionResolution` 对照，只对已读出的字段）；脚本 `survey.py --corpus third-party|cache|system --cli <路径>` 输出每个二进制的占位数与合计，`--compare <旧结果>` 输出差异
    - 验收：`queued-build swift test --filter RuntimeBuiltThunkFixtureTests --skip IntegrationTests` → 退出码 0，已知问题数 = 未读出的字段数；用 `next` 的 release CLI 跑三个语料 → 第三方 992 左右（1079 减 lazy bind 的 87）、cache 48、系统 0，二进制个数 247 / 270 与普查一致，结果文件存作基线
-   - 证据：
+   - 证据：（Ultra，macOS 27.2）`swift test --filter RuntimeBuiltThunkFixtureTests --skip IntegrationTests` 退出码 0：`Test run with 13 tests in 1 suite passed … with 20 known issues`——20 = 剥符号版 6 个具体字段 + 其余 7 个字段 × 两版，正是未读出的字段数；`test_survey.py` 在 Python 3.14 与 3.9 下都通过。`survey.py --list` 列出第三方 133 + 系统 114 = 247、cache 270，与上次普查的清单逐行相同。用 `next` 的 release CLI（MachOKitExtensions 3.7.1）跑三个语料，退出码 0：第三方 1051 处（44 个二进制）、系统 0、cache 231 处（44 个镜像，3 个镜像在 cache 里找不到、与上次相同）。数字与预期（992、48）不同，原因已查明，见决策日志 2026-12-09「重定基线」；基线存于 Ultra `/Volumes/DerivedData/Agents.noindex/claude/Survey/runtime-built-baseline/`，以后各步以它为准。
 2. **重入（REENTRY）** —— 改动地图第 2、5、19 行
    - 依赖：步骤 1
    - 行为：`sameHelperReenteredWithOtherArgumentsIsFollowed`；`reentryWithIdenticalArgumentsIsRefusedAsRecursion`；`followDepthStopsAtFour`；`pasteboardViewerLazyCacheChainReads`（门控）
@@ -600,12 +600,12 @@ mangled-name 副本的判据（四种写法共用）：第一条是 `loadFromMem
    - 证据：
 6. **函数类型：定长与通用入口** —— 第 1、2、7、8、10、11 行
    - 依赖：步骤 3、4、5
-   - 行为：`fixedArityEntryReadsParametersFromRegisters`；`generalEntryReadsParametersFromTheStackBuffer`；`parameterFlagsAreReadFromTheConstantArray`；`unreadableParameterFlagsAnswerNil`；fixture `closuresField`、`asyncClosureField`（剥符号版）、`asyncHandlerField`（泛型）；`pasteFunctionTypeReads`（门控，Paste:11025612）
+   - 行为：`fixedArityEntryReadsParametersFromRegisters`；`generalEntryReadsParametersFromTheStackBuffer`；`parameterFlagsAreReadFromTheConstantArray`；`unreadableParameterFlagsAnswerNil`；fixture `asyncHandlerField`（泛型）；`pasteFunctionTypeReads`（门控，Paste:11025612）
    - 验收：fixture 对应用例去掉已知问题后通过、对照测试一致；release CLI → Paste、Context、Luma 各自下降，`survey.py --compare` 显示的变化全是占位变成具体类型（global actor 与 Extended 那部分在第 7 步，精确目标在 C1）
    - 证据：
 7. **函数类型：global actor、Extended、回部署与垫片** —— 第 1、2、6、7、8、11 行
    - 依赖：步骤 6
-   - 行为：`globalActorEntryBuildsAGlobalActorFunctionType`；`extendedEntryReadsIsolationAndThrownError`；`backDeployHelperTakesTheExtendedArm`；`globalActorShimIsRecognizedByItsDlsymName`；`shimWithAnotherNameIsNotRecognized`；fixture `mainActorClosureField`（剥符号版）；`pasteExtendedBackDeployReads`（Paste:2421684）、`arcGlobalActorShimReads`（Arc:11670572）（门控）
+   - 行为：`globalActorEntryBuildsAGlobalActorFunctionType`；`extendedEntryReadsIsolationAndThrownError`；`backDeployHelperTakesTheExtendedArm`；`globalActorShimIsRecognizedByItsDlsymName`；`shimWithAnotherNameIsNotRecognized`；fixture 新增泛型字段 `mainActorHandler: Mutex<(@MainActor (Element) -> Void)?>` 与它的用例 `mainActorHandlerField`；`pasteExtendedBackDeployReads`（Paste:2421684）、`arcGlobalActorShimReads`（Arc:11670572）（门控）
    - 验收：单元测试与 fixture 通过；release CLI 见 C1
    - 证据：
 
@@ -673,3 +673,6 @@ C3. **总检查点** —— 依赖：C2、步骤 12、13
 | 2026-12-09 | 范围不拆分 | 14 步加 3 个检查点；cache 三类与第三方共用求值器改动，拆开会重复或排队 |
 | 2026-12-09 | 公开 API 只做加法 | `.boundSymbol` 保留给 opaque 描述符，新种类走新 case；删旧 case 是破坏性改动，收益不够 |
 | 2026-12-09 | 用户批准，开始实现 | 状态改 Accepted；实现的可选工序：每步交给 subagent，照提案跑验收、写证据。依赖的 MachOKitExtensions 3.7.1 已发布，`next` 下限已抬到 3.7.1 |
+| 2026-12-09 | 重定基线 | 第 1 步按新 CLI 重跑普查：第三方 1051 处（不是预估的 992），cache 231 处（不是 48）。cache 多出的 183 处在 27 个镜像里（ImagePlaygroundInternal 一个就有 117 处），上次普查的 CLI 在 110 多个 cache 镜像上因打开文件过多崩溃、输出被截断，这些占位当时没被看到。第三方方面，lazy bind 修好后 UTM 42 → 3、Ducky 30 → 29、Eudic 与 LightPeek_en 各 1 → 0，但 LinearMouse 76 → 90：读出 18 行的同时新出现 58 行分支注释，注释里还嵌着占位，净减 28 而不是 87。以这次的基线为准；新出现的占位重新归类后修正第 2–13 步与检查点的验收数字 |
+| 2026-12-09 | 第 6、7 步的 fixture 用例改为泛型字段 | 提案原写的 `closuresField`、`asyncClosureField`、`mainActorClosureField`（剥符号版）是具体类型，走的是剥了符号的 mangled-name 副本，第 3 步就会读出，不考验函数类型的建模。第 6 步留 `asyncHandlerField`；第 7 步给 fixture 新增一个泛型字段 `Mutex<(@MainActor (Element) -> Void)?>`，让 thunk 真正调 global actor 入口 |
+| 2026-12-09 | 第 1 步的细节 | ObjC 字段定为 `ObjectHolder<Element: Hashable>.objectsByElement: Mutex<[Element: NSObject]>`，只缺 OBJC 一种形状；运行时对照不经 `InProcessAccessorFunctionResolution.witnessNode`（它不收 class 遵循者），改为同样的两步：`getTypeByMangledNameInContext` 加 `RuntimeTypeNameDemangling.node(forMetatype:)`；另加 `expectedTypeIsTheTypeTheCompilerMangled`，用 `…vpfi` 符号核对每个期望类型的字面量；`survey.py --compare` 把未展开的 `@_opaqueReturnTypeOf` 也算作未读 |
