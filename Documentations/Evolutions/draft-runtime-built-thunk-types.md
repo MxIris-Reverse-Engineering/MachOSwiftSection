@@ -617,10 +617,15 @@ mangled-name 副本的判据（四种写法共用）：跳过至多 6 条建栈�
 C1. **检查点：函数类型读全** —— 依赖：步骤 2–7、7a —— **已完成（合计差 2 处，见证据与决策日志）**
    - 验收：release CLI 跑第三方语料 → 合计 ≤ 379；Paste ≤ 50、Context ≤ 27、Luma ≤ 2、HapiGo ≤ 14、Peekaboo ≤ 2、Arc ≤ 42；`survey.py --compare` 列出的变化里没有「原来读出、现在占位」或「原来读出、现在换了类型」的（有就逐条核对）；`ConstructedThunkOracleTests` 通过
    - 证据：（Ultra）第一次（`f7770631`）：`--filter 'SwiftThunkAnalysisTests|ConstructedThunkOracleTests|ControlCenterOutlinedThunkTests|OutlinedAccessorThunkFixtureTests'` 退出码 0（207 个测试、12 个已知问题）；`survey.py --corpus third-party` 对基线：1051 → 386，点名六个全部达标，但比预估多 7 处（Ducky 预估 1 实测 8、Telegram 与 UTM 各多 1、Rex 少 2），且有 17 行 retyped（Eudb_en_free、LightPeek_en、Eudic、SimSlim、vphone-launchpad）。按修复步骤处理：17 行逐个对着机器码判读，新读法全对——Eudic 的 `0x1003a6a88`（macOS 13.0：满足支 `ModifiedContent<A, _SafeAreaRegionsIgnoringLayout>`，经 `$s7SwiftUI30_SafeAreaRegionsIgnoringLayoutVN` 的 GOT 槽）与 `0x1003a66ec`（macOS 11.0：满足支经剥符号副本得 `ModifiedContent<Button<…>, _EnvironmentKeyWritingModifier<ControlSize>>`），SimSlim 的 `0x10004a030`（macOS 14.5：满足支 `LimitedAvailabilityToolbarContent`，不满足支 `TupleToolbarContent<()>`，与 SDK 里 `ToolbarContentBuilder.buildLimitedAvailability` 的实现逐字一致）；旧读法是满足支读不出、只剩不满足支被印成不带条件的 typealias（见第 7b 步）。Ducky 多出的 5 处是剥符号 V1 副本的慢路径放在 `ret` 之后、往回 `b` 到共用收尾，解码器没在那里结束函数、读进了下一个函数，修在解码器的函数边界（`aBackwardBranchEndsTheFunction`、`versionOneCopyDecodedFromItsMachineCodeIsRecognized`、门控 `duckyVersionOneCopyReads`；只提交测试时退出码 1）。修后（`0d4f55a9`）同一组测试退出码 0（211 个测试、12 个已知问题），第三方 1051 → 381；Paste 50、Context 27、Luma 2、HapiGo 14、Peekaboo 2、Arc 42。剩下比预估多的 2 处都在第 2–7a 步之外：Ducky 2 处是本镜像常量 metadata 的描述符指针要经 `LC_DYLD_INFO` 的 rebase opcode 才解得出（MachOKitExtensions 不解）；Telegram 1 处是 accessor 在 app 内嵌的 `SharedCore.framework`，默认搜索路径推不出（加 `--dependency-search-path` 实测读成 `(@Sendable (_: WalletAuthorizationRequest) async throws -> PasscodeSession)?`）；UTM 1 处同样卡在 rebase opcode，另被误认了一次版本检查（第 11 步）；Ducky 另 1 处是 ASSOC（第 8 步）。Keyboard Cowboy 偶尔出现 2 行 retyped，是与本提案无关的不确定输出（见后续项）。产物在 Ultra `…/Survey/c1-function/` 与 `…/Survey/c1-function-fix/`
-7b. **版本检查有一支读不出时整个 thunk 留占位（修复）** —— 改动地图第 19 行（`AccessorThunkReader`）
+7b. **版本检查有一支读不出时整个 thunk 留占位（修复）** —— 改动地图第 19 行（`AccessorThunkReader`） —— **已完成**
    - 依赖：C1
    - 行为：`availabilityCheckWithAnUnreadableSatisfiedArmAnswersNothing`；`availabilityCheckWithAnUnreadableFallbackArmAnswersNothing`；`availabilityCheckWithBothArmsReadAnswersBoth`（守护）；`thunkWithoutAvailabilityCheckIsUnaffected`（守护）
    - 验收：单元测试通过；release CLI 跑第三方语料，对 C1 修复后的结果 `survey.py --compare`：新出现的占位（regressed）每一行都对应一个有版本检查、且有一支读不出的 thunk，逐条列出；其余没有变化
+   - 证据：（Ultra）只提交测试时 `--filter 'AvailabilityArmCompletenessTests|ThirdPartyAppThunkSampleTests'` 退出码 1（四条「答空」断言红、两条守护测试绿）；实现后 `--filter 'SwiftThunkAnalysisTests|ConstructedThunkOracleTests|ControlCenterOutlinedThunkTests|OutlinedAccessorThunkFixtureTests'` 退出码 0：`216 tests in 34 suites passed … with 12 known issues`，门控 `eudicVersionCheckedThunkReadsBothArms`（Eudic 0x1003a6a88 两支全文）通过；`SwiftDumpTests`、`SwiftInterfaceTests` 的快照没变。第三方语料对 C1 修复后的结果：381 → 389，只有 Mist、Codepoint、LinearMouse 变了、没有 retyped；新出现的 8 处来自 4 个 thunk（Mist 0x9858c、Codepoint 0xd2624 与 0xd2654、LinearMouse 0x1f9c9c），都是回退支 `ldr q0, [sp]; fmov x0, d0`（原样返回 owner 的 `A`）读不出——旧输出把满足支印成不带条件的 typealias，或印出「always:」配「macOS 13.0 or later:」的矛盾注释。系统语料 0 → 23：14 个 widget 扩展各一个同形 thunk（满足支是 WidgetKit 的 `_contentMarginsDisabled` / `_containerBackgroundRemovable`）。两者都等 `fmov`，见第 7c 步。产物在 Ultra `…/Survey/step7b-partial-arms/` 与 `…-system/`
+7c. **`fmov` 在通用寄存器与 SIMD 寄存器之间搬运（从第 13 步提前）** —— 第 3、8 行
+   - 依赖：7b
+   - 行为：`fmovMovesTheLowSIMDWordIntoAGeneralRegister`；`fmovIntoASIMDRegisterForgetsTheHighWord`；`mistWindowResizabilityThunkReads`（门控，Mist 0x9858c：两支都读出）；`widgetContentMarginsThunkReads`（门控，系统 widget 扩展之一）
+   - 验收：单元测试通过；release CLI 跑系统语料 → 23 → 0；跑第三方语料，对第 7b 步的结果 `survey.py --compare`：Mist、Codepoint、LinearMouse 那 8 处读出、带两支的分支注释，没有 regressed / retyped
    - 证据：
 8. **关联类型（ASSOC）** —— 第 1、2、7–11、17、20 行
    - 依赖：C1
@@ -651,9 +656,9 @@ C2. **检查点：第三方 app** —— 依赖：步骤 8–11
     - 行为：`foreignCacheDescriptorIsNamedByItsExport`（原 `foreignCacheAddressIsNotNamed` 改写）；`foreignDescriptorWithoutExportAnswersNil`；`singleLookupRefusesARecognizedRuntimeEntry`；`gameControllerSettingsPopoverThunkReads`（门控，宿主 cache 的 GameControllerSettingsUI:4520419152）
     - 验收：release CLI `interface --uses-system-dyld-shared-cache -p <镜像>` 对 C1 的 42 个镜像 → 46 个 thunk 全部读出、合计 221 → 0（同时数 thunk：ImagePlaygroundInternal 一个 thunk 在输出里重复 117 次），每个都带两支的分支注释——描述符对有 `popoverCore` / `popover`（`isPresented:` 与 `item:` 两种写法）和 `staticAllowsWindowActivationEvents` / `allowsWindowActivationEvents`（macOS 26.0 检查）；其中 AgentCanvasUICore、WorkflowUI 的 4 个 thunk 多经一个 outlined 的 SIMD 搬运 helper（`ldp q1, q0, [x0]; stp q1, q0, [sp]; ret`），按 0119 的无栈帧跟进应能读出，读不出就在这一步补一条合成序列测试 `simdCopyHelperBeforeTheOpaqueLookupIsAdopted` 并修好
     - 证据：
-13. **cache：`fmov` 与外镜像常量 metadata（C2、C3）** —— 第 3、8、11–15、17 行
+13. **cache：外镜像常量 metadata（C2、C3）** —— 第 3、8、11–15、17 行
     - 依赖：步骤 12
-    - 行为：`fmovMovesTheLowSIMDWordIntoAGeneralRegister`；`fmovIntoASIMDRegisterForgetsTheHighWord`；`constantMetadataInAnotherCacheImageIsNamed`；`realityKitSwiftUIThunkReads`（3720132280）、`appleMediaServicesThunkReads`（3788272724）（门控）
+    - 行为：（`fmov` 已在第 7c 步）`constantMetadataInAnotherCacheImageIsNamed`；`realityKitSwiftUIThunkReads`（3720132280）、`appleMediaServicesThunkReads`（3788272724）（门控）
     - 验收：release CLI → `_RealityKit_SwiftUI` 3 → 0、AppleMediaServicesUIKitInternal 1 → 0、PasswordManagerUI 第 12 步后的 6 → 0（同一形状：真支取 `ToolbarContent.visibilityPriority` 的描述符，假支 `fmov x0, d0`）
     - 证据：
 
@@ -709,3 +714,5 @@ C3. **总检查点** —— 依赖：C2、步骤 12、13
 | 2026-12-09 | 修函数边界：往回跳的 `b` 结束函数 | Ducky 的剥符号 V1 副本把慢路径放在 `ret` 之后、最后 `b` 回共用收尾；解码器的函数边界规则改为：不向前延伸的 `b`，在没有更早的分支落在它后面时结束函数。全语料除 Ducky 外没有输出因此变化。`CapstoneThunkDecoder.md` 里的那条规则同批改了 |
 | 2026-12-09 | 加修复步骤 7b | C1 判读 retyped 时发现：`AccessorThunkReader.read` 把读不出的那一支整个跳过、只记一条限制，于是满足支读不出时，不满足支被当成唯一答案、印成不带条件的 typealias——把旧系统的类型当成当前平台的类型。这是 0032 起就有的问题，`AccessorThunkResolutionExplained` 的降级表写的却是「那一支留占位符」。它违反本提案每一类建模都遵守的首要原则，而且本提案新读出的每一支都经过这里，所以在本分支修：有版本检查、但不是每一支都读出时，整个 thunk 答空、留占位。修后会有少数原来「读出」的行变回占位，是预期的 |
 | 2026-12-09 | 版本检查的误认并入第 11 步 | `availabilityCallSite` 不看被调函数、也不看立即数的取值，UTM 592884 把一次函数类型调用的四个立即数认成了版本检查；第 11 步本来就改这条规则，加一条行为：platform 必须是已知的 Mach-O 平台值、被调函数不是已认出的运行时入口 |
+| 2026-12-09 | 第 7b 步的细节 | 规则放在阅读器起名之后（内部的 `AccessorThunkReader.resolve(_:namingCandidateWith:)`），求值器的结果与单次查找回退都经过这里；分析器不改，照旧交出半边候选并记限制。「有版本检查」看两样：`availabilityCheck` 不为 `nil`，或候选带条件（检查的立即数读不出时前者为 `nil`，两支仍分得开）。答空而限制列表为空时补一条 `selectionNotRecognized`。同批改了 `AccessorThunkResolutionExplained.md` 的降级表与 `AccessorThunkReader.md`、`AccessorThunkAnalyzer.md` |
+| 2026-12-09 | `fmov` 从第 13 步提前为第 7c 步 | 第 7b 步让系统语料从 0 变成 23（14 个 widget 扩展），第三方多 8 处，全是回退支 `fmov x0, d0` 读不出；旧输出在这些地方印的是错的类型，所以 7b 不撤，但不让分支停在系统语料退化的状态：`fmov` 的建模与外镜像无关，提前做。第 13 步只留外镜像常量 metadata |
