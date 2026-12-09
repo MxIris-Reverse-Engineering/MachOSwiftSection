@@ -11,7 +11,8 @@ import SwiftPrinting
 
 /// An on-the-fly fixture for class members whose only symbol is their method
 /// descriptor, compiled twice over: `.full` keeps every symbol, and
-/// `.strippedLocals` is the same dylib after `strip -x`.
+/// `.strippedLocals` is the same dylib after `strip -x`, under an install
+/// name of its own.
 ///
 /// A library-evolution image keeps a public class method's implementation
 /// symbol local and exports only its dispatch thunk (`Tj`) and method
@@ -99,12 +100,20 @@ enum DescriptorOnlyMemberFixture {
                 // The language mode pinned: CI's toolchain and a newer local
                 // one must compile the same source the same way. Library
                 // evolution is the premise: without it the implementations
-                // are exported and nothing is lost to stripping.
+                // are exported and nothing is lost to stripping. The header
+                // padding leaves room for the copy's longer install name.
                 "swiftc", "-swift-version", "5", "-emit-library", "-enable-library-evolution", "-Onone",
+                "-Xlinker", "-headerpad_max_install_names",
                 "-module-name", moduleName,
                 sourceURL.path, "-o", fullLibraryURL.path,
             ])
             try FileManager.default.copyItem(at: fullLibraryURL, to: strippedLibraryURL)
+            // The copy's own install name makes it an image of its own to
+            // the per-image caches, which key a file on its install name and
+            // `LC_UUID`: kept as the full build's, the stripped build read
+            // the symbol index the full build had left behind
+            // (`strippedBuildIsAnImageOfItsOwn`).
+            try run(step: "install_name_tool", ["install_name_tool", "-id", strippedLibraryURL.path, strippedLibraryURL.path])
             // `strip -x` removes the local symbols and re-signs the dylib, so
             // the stripped copy still loads in-process.
             try run(step: "strip", ["strip", "-x", strippedLibraryURL.path])
@@ -213,6 +222,21 @@ struct DescriptorOnlyVTableMemberTests {
             guard !trimmedLine.isEmpty, !trimmedLine.hasPrefix("//"), trimmedLine != "}", trimmedLine != "get", trimmedLine != "set" else { return nil }
             return trimmedLine
         }
+    }
+
+    // MARK: - The fixture
+
+    /// The two builds are two images to every per-image cache. A cache keys a
+    /// file on its install name and `LC_UUID`, and a plain copy keeps both:
+    /// the stripped build then read the symbol index the full build had left
+    /// behind, and named the slot `unnamedSlotIsSkipped` expects to go
+    /// unnamed. The full build's caches outlive its indexer when nothing
+    /// claimed them — in a process that had built no per-image cache before
+    /// this suite, which is a filtered run.
+    @Test func strippedBuildIsAnImageOfItsOwn() throws {
+        let fullMachO = try DescriptorOnlyMemberFixture.machOFile(.full)
+        let strippedMachO = try DescriptorOnlyMemberFixture.machOFile(.strippedLocals)
+        #expect(fullMachO.identifier != strippedMachO.identifier, "\(strippedMachO.identifier)")
     }
 
     // MARK: - Descriptor-only members

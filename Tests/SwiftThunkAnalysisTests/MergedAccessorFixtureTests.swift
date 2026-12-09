@@ -28,11 +28,6 @@ import SwiftSectionFixtureSupport
 /// `accessor function at N`, with and without symbols.
 @Suite(.serialized)
 struct MergedAccessorFixtureTests {
-    private struct StripError: Error, CustomStringConvertible {
-        let diagnostics: String
-        var description: String { "stripping the MergedAccessorProbe fixture failed:\n\(diagnostics)" }
-    }
-
     private struct CompiledFixture {
         let libraryURL: URL
         let strippedLibraryURL: URL
@@ -54,35 +49,16 @@ struct MergedAccessorFixtureTests {
                 ]
             )
             // The compiled library is shared with every other request for it,
-            // so the stripped variant is a copy in a directory of its own,
-            // under the compiler's products directory the process removes at
-            // exit.
-            let strippedDirectory = FixtureCompiler.shared.productsDirectory
-                .appendingPathComponent("MergedAccessorProbeStripped-\(UUID().uuidString)")
-            try FileManager.default.createDirectory(at: strippedDirectory, withIntermediateDirectories: true)
-            let strippedLibraryURL = strippedDirectory.appendingPathComponent("libMergedAccessorProbeStripped.dylib")
-            try FileManager.default.copyItem(at: libraryURL, to: strippedLibraryURL)
+            // so the stripped variant is a copy in a directory of its own.
             // `-x` removes the local symbols — every `…MaTm` and specialized
-            // accessor name — the way a shipping app is stripped.
-            try run(tool: "strip", arguments: ["-x", strippedLibraryURL.path])
+            // accessor name — the way a shipping app is stripped, and the
+            // copy gets an `LC_UUID` of its own, which makes it an image of
+            // its own to the per-image caches
+            // (`theStrippedCopyIsAnImageOfItsOwn`).
+            let strippedLibraryURL = try CompiledFixtureCopies.strippedCopy(of: libraryURL)
             return CompiledFixture(libraryURL: libraryURL, strippedLibraryURL: strippedLibraryURL)
         }
     }()
-
-    private static func run(tool: String, arguments: [String]) throws {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
-        process.arguments = [tool] + arguments
-        let standardErrorPipe = Pipe()
-        process.standardError = standardErrorPipe
-        try process.run()
-        // Drain before waiting, or a long diagnostic deadlocks both sides.
-        let diagnosticsData = standardErrorPipe.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        guard process.terminationStatus == 0 else {
-            throw StripError(diagnostics: String(decoding: diagnosticsData, as: UTF8.self))
-        }
-    }
 
     /// Three holders whose `Mutex<…>` accessors differ only in their
     /// constants, so the optimizer merges the bodies. The class is
@@ -155,6 +131,17 @@ struct MergedAccessorFixtureTests {
         for name in mergedAccessorNames {
             #expect(!MachOThunkEnvironment.isConcreteTypeAccessorSymbol(try demangleAsNodeTransient(name)), "\(name)")
         }
+    }
+
+    /// The stripped copy is an image of its own to every per-image cache,
+    /// which keys a file on its install name and `LC_UUID`. A plain copy
+    /// keeps both, and could read the symbol index the unstripped library
+    /// left behind — names `theFieldsAreReadWithoutLocalSymbolsToo` must do
+    /// without.
+    @Test func theStrippedCopyIsAnImageOfItsOwn() throws {
+        let machOFile = try load(try Self.fixtureCompilationResult.get().libraryURL)
+        let strippedMachOFile = try load(try Self.fixtureCompilationResult.get().strippedLibraryURL)
+        #expect(machOFile.identifier != strippedMachOFile.identifier, "\(strippedMachOFile.identifier)")
     }
 
     @Test func theFieldsAreReadThroughTheMergedBody() throws {
