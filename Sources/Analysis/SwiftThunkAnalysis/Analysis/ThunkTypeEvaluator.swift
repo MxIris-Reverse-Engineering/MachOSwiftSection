@@ -439,6 +439,8 @@ public struct ThunkTypeEvaluator {
                     store(valuesBySIMDWord[SIMDWord(register: source, index: wordIndex)], to: base, displacement: wordDisplacement)
                 }
             }
+        case .moveLowSIMDWord(let destination, _):
+            forget(destination)
         case .call(let target):
             callSites.append(CallSite(instructionIndex: instructionIndex, target: target))
             call(environment.callee(at: target), staticTarget: target, at: instructionIndex, policy: policy)

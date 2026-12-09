@@ -153,6 +153,16 @@ public enum ThunkOperation: Sendable, Hashable {
     /// ``loadSIMDRegistersFromMemory(destinations:base:displacement:wordsPerRegister:)``.
     case storeSIMDRegistersToMemory(sources: [ThunkRegister], base: ThunkRegister, displacement: Int64, wordsPerRegister: Int)
 
+    /// `fmov xN, dM` / `fmov dM, xN`: the low 64-bit word of a SIMD&FP
+    /// register to or from a general-purpose register. Writing `dM` zeroes
+    /// its high word. Exactly one of `destination` and `source` is a SIMD&FP
+    /// register (``ThunkRegister/simd(_:)``) — how an outlined thunk returns
+    /// a generic argument it carried on the stack in a `q` register
+    /// (`ldr q0, [sp]; fmov x0, d0`). The other widths (`s`, `h`), the upper
+    /// half (`v0.d[1]`), a register-to-register `fmov d0, d1` and the
+    /// immediate form stay ``unmodelled(writtenRegisters:)``.
+    case moveLowSIMDWord(destination: ThunkRegister, source: ThunkRegister)
+
     /// `bl #<target>`.
     case call(target: UInt64)
 

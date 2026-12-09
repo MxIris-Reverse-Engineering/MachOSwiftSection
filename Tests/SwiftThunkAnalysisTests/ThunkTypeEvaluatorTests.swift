@@ -812,6 +812,57 @@ struct ThunkTypeEvaluatorTests {
         #expect(evaluator.value(of: register(26)) == nil, "v16 is caller-saved")
     }
 
+    /// `ldr q0, [x0]; str q0, [sp]; …; ldr q0, [sp]; fmov x0, d0; ret` —
+    /// the fallback arm of an outlined version-checked thunk (Mist 0.40
+    /// `0x10009858c`, macOS 27.2's widget extensions), which answers the
+    /// owner's first generic argument itself: `fmov x0, d0` moves word 0 of
+    /// `v0` into `x0`.
+    @Test func fmovMovesTheLowSIMDWordIntoAGeneralRegister() {
+        let result = evaluated(sequence([
+            .addImmediate(destination: .stackPointer, source: .stackPointer, addend: -0x30),
+            .loadSIMDRegistersFromMemory(destinations: [simd(0)], base: register(0), displacement: 0, wordsPerRegister: 2),
+            .storeSIMDRegistersToMemory(sources: [simd(0)], base: .stackPointer, displacement: 0, wordsPerRegister: 2),
+            .loadSIMDRegistersFromMemory(destinations: [simd(0)], base: .stackPointer, displacement: 0, wordsPerRegister: 2),
+            .moveLowSIMDWord(destination: register(0), source: simd(0)),
+            .addImmediate(destination: .stackPointer, source: .stackPointer, addend: 0x30),
+            .returnFromFunction,
+        ]))
+        #expect(result == .argument(index: 0))
+
+        // The high word is not what `fmov` reads: a `v0` whose low word is
+        // unknown leaves `x0` unknown, never holding what it held before.
+        var evaluator = ThunkTypeEvaluator(environment: environment, instructions: sequence([
+            .addImmediate(destination: .stackPointer, source: .stackPointer, addend: -0x30),
+            .loadSIMDRegistersFromMemory(destinations: [simd(1)], base: register(0), displacement: 0, wordsPerRegister: 2),
+            .moveImmediate(destination: register(21), value: 7),
+            .moveLowSIMDWord(destination: register(21), source: simd(2)),
+            .returnFromFunction,
+        ]))
+        _ = evaluator.run(policy: .assumeConditionFalse)
+        #expect(evaluator.value(of: register(21)) == nil)
+    }
+
+    /// `fmov d0, x8` writes `x8` into word 0 of `v0` and — writing a `d`
+    /// register — zeroes word 1, which the evaluator forgets rather than
+    /// keep the word an earlier `q` load put there. `fmov x9, d0` reads the
+    /// word back.
+    @Test func fmovIntoASIMDRegisterForgetsTheHighWord() {
+        var evaluator = ThunkTypeEvaluator(environment: environment, instructions: sequence([
+            .addImmediate(destination: .stackPointer, source: .stackPointer, addend: -0x30),
+            .loadSIMDRegistersFromMemory(destinations: [simd(0)], base: register(0), displacement: 0, wordsPerRegister: 2),
+            .moveImmediate(destination: register(8), value: 0x2A),
+            .moveLowSIMDWord(destination: simd(0), source: register(8)),
+            .storeSIMDRegistersToMemory(sources: [simd(0)], base: .stackPointer, displacement: 0, wordsPerRegister: 2),
+            .loadPairFromMemory(first: register(19), second: register(20), base: .stackPointer, displacement: 0, adjustsBase: false),
+            .moveLowSIMDWord(destination: register(9), source: simd(0)),
+            .returnFromFunction,
+        ]))
+        _ = evaluator.run(policy: .assumeConditionFalse)
+        #expect(evaluator.value(of: register(19)) == .immediate(0x2A), "x8 lands in word 0")
+        #expect(evaluator.value(of: register(20)) == nil, "writing d0 leaves nothing of the q load's word 1")
+        #expect(evaluator.value(of: register(9)) == .immediate(0x2A), "fmov x9, d0 reads word 0 back")
+    }
+
     // MARK: - Frameless callees: the machine outliner's helpers
 
     private static let argumentSettingHelper: UInt64 = 0xC000

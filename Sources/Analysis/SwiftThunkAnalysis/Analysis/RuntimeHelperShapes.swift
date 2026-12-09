@@ -175,7 +175,7 @@ package enum RuntimeHelperShapes {
                 guard calleeSavedRegisters.contains(destination) else { return false }
                 savedArgumentRegisters.insert(source)
             case .materializePageAddress, .addImmediate, .moveImmediate, .moveImmediateKeepingOtherBits, .moveRegister,
-                 .loadFromMemory, .loadFromSlot, .loadPairFromMemory, .storeToMemory, .storePairToMemory,
+                 .moveLowSIMDWord, .loadFromMemory, .loadFromSlot, .loadPairFromMemory, .storeToMemory, .storePairToMemory,
                  .compareImmediate, .signOrAuthenticatePointer, .unmodelled:
                 if writtenRegisters(of: instruction.operation).contains(where: shimArgumentRegisters.contains) { return false }
             default:
@@ -328,6 +328,7 @@ package enum RuntimeHelperShapes {
         switch operation {
         case .materializePageAddress(let destination, _), .addImmediate(let destination, _, _), .moveImmediate(let destination, _),
              .moveRegister(let destination, _), .moveImmediateKeepingOtherBits(let destination, _, _),
+             .moveLowSIMDWord(let destination, _),
              .loadFromMemory(let destination, _, _), .loadFromSlot(let destination, _), .conditionalSelect(let destination, _, _, _):
             return [destination]
         case .loadPairFromMemory(let first, let second, let base, _, let adjustsBase):

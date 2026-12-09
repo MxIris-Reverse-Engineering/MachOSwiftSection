@@ -82,6 +82,11 @@ public struct ThunkRegisterTracker: Sendable {
             for destination in destinations { forget(destination) }
         case .storeSIMDRegistersToMemory:
             break
+        case .moveLowSIMDWord(let destination, _):
+            // Neither side of an `fmov` is something this tracker follows
+            // into the other: a SIMD&FP word is not tracked here, so the
+            // general-purpose register it lands in is unknown.
+            forget(destination)
         case .storeToMemory, .indirectBranch:
             break
         case .call, .indirectCall:

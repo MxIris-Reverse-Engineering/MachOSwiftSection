@@ -353,6 +353,7 @@ public enum AccessorThunkAnalyzer {
              .moveImmediate(let destination, _),
              .moveImmediateKeepingOtherBits(let destination, _, _),
              .moveRegister(let destination, _),
+             .moveLowSIMDWord(let destination, _),
              .loadFromMemory(let destination, _, _),
              .loadFromSlot(let destination, _),
              .conditionalSelect(let destination, _, _, _):

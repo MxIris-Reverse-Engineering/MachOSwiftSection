@@ -79,6 +79,21 @@ struct ThirdPartyAppSample: Sendable {
         path: "/Applications/Eudic.app/Contents/MacOS/Eudic",
         sliceUUID: UUID(uuidString: "4982E5F0-483F-3794-B4EA-FF5E7B83C25E")!
     )
+
+    /// Mist 0.40 (0.40), the arm64 slice.
+    static let mist = ThirdPartyAppSample(
+        path: "/Applications/Mist.app/Contents/MacOS/Mist",
+        sliceUUID: UUID(uuidString: "B922E645-CB6C-37C4-BB24-CB94350B79E5")!
+    )
+
+    /// Not a third-party app: the Tips widget extension of macOS 27.2.1
+    /// (26B131), the arm64e slice — one of the fourteen system widget
+    /// extensions that carry the same outlined version-checked thunk. Gated
+    /// on its `LC_UUID` like the apps, so a system update skips it.
+    static let tipsWidgetExtension = ThirdPartyAppSample(
+        path: "/System/Applications/Tips.app/Contents/PlugIns/TipsWidgetExtension.appex/Contents/MacOS/TipsWidgetExtension",
+        sliceUUID: UUID(uuidString: "B7776DB3-67E0-3A1B-A219-A9FB651F63F5")!
+    )
 }
 
 /// Accessor thunks of shipped third-party apps, one or two per shape of the
@@ -258,5 +273,45 @@ struct ThirdPartyAppThunkSampleTests {
             printed.append(await underlyingType.typeNode.print(using: DemangleOptions.default))
         }
         #expect(printed == ["SwiftUI.ModifiedContent<A, SwiftUI._SafeAreaRegionsIgnoringLayout>", "A"])
+    }
+
+    /// Both arms of the thunk at `offset`, printed, after checking the
+    /// version check is `macOS major.0` and nothing was left unread.
+    private func bothArms(ofThunkAt offset: Int, in sample: ThirdPartyAppSample, checkingMacOS major: Int) async throws -> [String] {
+        let machOFile = try #require(sample.gatedSlice())
+        let resolved = try AccessorThunkReader.read(thunkAtOffset: offset, in: machOFile, ownerLayout: Self.oneParameterOwner)
+        #expect(resolved.limitations.isEmpty, "\(resolved.limitations)")
+        let check = try #require(resolved.availabilityCheck)
+        #expect((check.platform, check.major, check.minor, check.patch) == (1, major, 0, 0))
+        #expect(resolved.underlyingTypes.map(\.condition) == [.availabilitySatisfied, .availabilityNotSatisfied])
+        var printed: [String] = []
+        for underlyingType in resolved.underlyingTypes {
+            printed.append(await underlyingType.typeNode.print(using: DemangleOptions.default))
+        }
+        return printed
+    }
+
+    /// Mist's `if #available(macOS 13.0, *)` around `windowResizability`,
+    /// outlined by the compiler into a thunk of a `Scene` extension's opaque
+    /// result: the satisfied arm hands `swift_getOpaqueTypeMetadata`
+    /// SwiftUI's `windowResizability` descriptor and the owner's argument
+    /// pair, the fallback arm returns the owner's `A` itself —
+    /// `ldr q0, [sp]; fmov x0, d0`. Until `fmov` was modelled the fallback
+    /// read as nothing and the whole thunk stayed a placeholder.
+    @Test(.enabled(if: ThirdPartyAppSample.mist.isAvailable, "needs Mist 0.40 (arm64 LC_UUID B922E645-CB6C-37C4-BB24-CB94350B79E5)"))
+    func mistWindowResizabilityThunkReads() async throws {
+        let printed = try await bothArms(ofThunkAt: 0x9858C, in: .mist, checkingMacOS: 13)
+        #expect(printed == ["SwiftUI.ModifiedContent<A, SwiftUI.TransformSceneListModifier>", "A"])
+    }
+
+    /// The same shape in a system widget extension: `if #available(macOS
+    /// 14.0, *)` around WidgetKit's `contentMarginsDisabled()` on a
+    /// `WidgetConfiguration`, the satisfied arm through
+    /// `swift_getOpaqueTypeMetadata2` with the descriptor from a signed GOT
+    /// slot, the fallback arm `ldr q0, [sp]; fmov x0, d0`.
+    @Test(.enabled(if: ThirdPartyAppSample.tipsWidgetExtension.isAvailable, "needs macOS 27.2.1 (26B131)'s TipsWidgetExtension (arm64e LC_UUID B7776DB3-67E0-3A1B-A219-A9FB651F63F5)"))
+    func widgetContentMarginsThunkReads() async throws {
+        let printed = try await bothArms(ofThunkAt: 0x18D4, in: .tipsWidgetExtension, checkingMacOS: 14)
+        #expect(printed == ["WidgetKit._contentMarginsDisabled<A>", "A"])
     }
 }

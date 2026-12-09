@@ -219,6 +219,43 @@ struct CapstoneThunkDecoderTests {
         #expect(try decoded([encoding]) == [.unmodelled(writtenRegisters: [.simd(0)])])
     }
 
+    /// `fmov` between a 64-bit general-purpose register and a `d` register
+    /// moves the SIMD register's low word: how an outlined thunk returns the
+    /// generic argument it carried on the stack in `q0`
+    /// (`ldr q0, [sp]; fmov x0, d0` — Mist 0.40 `0x1000985e0` and macOS
+    /// 27.2's TipsWidgetExtension `0x100001938` both encode it
+    /// `0x9e660000`). The zero register is a source like any other.
+    @Test func fmovBetweenAGeneralAndADRegisterMovesTheLowWord() throws {
+        let operations = try decoded([
+            0x9E66_0000, // fmov x0, d0
+            0x9E66_0041, // fmov x1, d2
+            0x9E67_0083, // fmov d3, x4
+            0x9E67_03E0, // fmov d0, xzr
+        ])
+        #expect(operations == [
+            .moveLowSIMDWord(destination: ThunkRegister(number: 0), source: .simd(0)),
+            .moveLowSIMDWord(destination: ThunkRegister(number: 1), source: .simd(2)),
+            .moveLowSIMDWord(destination: .simd(3), source: ThunkRegister(number: 4)),
+            .moveLowSIMDWord(destination: .simd(0), source: .zeroRegister),
+        ])
+    }
+
+    /// Every other `fmov` stays unmodelled and names the register it wrote:
+    /// a 32-bit move, the upper half of a `q` register, a move between two
+    /// SIMD&FP registers, and the immediate form. None of them carries a
+    /// pointer the analysis could follow.
+    @Test("fmov forms outside the model only report their writes", arguments: [
+        (UInt32(0x1E26_0000), ThunkRegister(number: 0)), // fmov w0, s0
+        (UInt32(0x1E27_0000), ThunkRegister.simd(0)), // fmov s0, w0
+        (UInt32(0x9EAE_0000), ThunkRegister(number: 0)), // fmov x0, v0.d[1]
+        (UInt32(0x9EAF_0000), ThunkRegister.simd(0)), // fmov v0.d[1], x0
+        (UInt32(0x1E60_4020), ThunkRegister.simd(0)), // fmov d0, d1
+        (UInt32(0x1E6E_1000), ThunkRegister.simd(0)), // fmov d0, #1.0
+    ])
+    func fmovOutsideTheModelReportsItsWrite(encoding: UInt32, writtenRegister: ThunkRegister) throws {
+        #expect(try decoded([encoding]) == [.unmodelled(writtenRegisters: [writtenRegister])])
+    }
+
     /// A `b.<cond>` over a `ret` extends the function past that `ret`, as a
     /// `cbz` does: the arm after it is still this function.
     @Test func aConditionalBranchExtendsTheFunctionBoundary() throws {
