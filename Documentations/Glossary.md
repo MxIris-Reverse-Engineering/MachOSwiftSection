@@ -316,6 +316,13 @@ interface 把一个 attached macro 生成的东西收回成源码里的写法：
 
 - **延伸阅读**：[提案 0001](Evolutions/0001-symbol-name-offsetization.md)、[提案 0002](Evolutions/0002-declaration-model-descriptor-slimming.md)
 
+### member storage box（成员盒子，`MemberStorage`）
+
+`TypeDefinition` 与 `ExtensionDefinition` 把少用的成员数组（以及扩展的 `generatingMacro`、`objcImplementation`，类型的两个 `DemangledSymbol?`）装进的一个按需分配的 `final class`：第一次写入非空值时才分配，没有盒子时 getter 返回空值；属性保留 `public package(set)` 的写法，源码兼容。大多数扩展在整个镜像里从不写入成员，所以多数定义不带盒子，省下的是每个定义一组空数组的内联存储。判据是「写入过成员」，不是「索引过」：indexer 在 `prepare()` 阶段就会往扩展里写成员。
+
+- **主要出现在**：`Sources/Declaration/SwiftDeclaration/Model/Definitions/TypeDefinition.swift`、`ExtensionDefinition.swift`，`DeclarationModelInstanceSizeTests`、`DefinitionMemberStorageTests`
+- **延伸阅读**：[TypeDefinition.md](Internal/Modules/SwiftDeclaration/TypeDefinition.md)、[ExtensionDefinition.md](Internal/Modules/SwiftDeclaration/ExtensionDefinition.md)；RuntimeViewer 的提案 `draft-index-memory-slimming`（索引瘦身）
+
 ### moved type（搬家的类型，`@_originallyDefinedIn`）
 
 被 SDK 从一个模块搬进另一个模块的 Swift 类型：声明上带 `@_originallyDefinedIn(module: "旧模块", 平台 版本)`，编译器在每个部署目标上都继续按旧模块做 mangling，嵌套在它里面的类型也一样，所以二进制只写得出 `CoreGraphics.CGFloat`、`SwiftUI.View`，而 SDK 的接口写的是 `CoreFoundation::CGFloat`、`SwiftUICore.View`。swift-type-indexing 从 SDK 的文本 `.swiftinterface` 读出这些记录；打印器经 `MovedTypeModuleResolving` 角色按最外层类型的名字提问，`interface --resolve-moved-type-modules` 打开。是否改写看二进制编译所用的 SDK 版本（`LC_BUILD_VERSION` 的 `sdk`）是否不早于搬家版本，所以 macOS 14 的 SwiftUI 仍印 `SwiftUI.View`。只改显示：diff、snapshot、evolution 与一切查找键照旧用 mangling 的模块。
