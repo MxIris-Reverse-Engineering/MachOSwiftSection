@@ -3840,7 +3840,7 @@
 - **验证**（JHs-Mac-Studio-Ultra，macOS 27.2，Xcode 27.2；候选经 `swift package edit` 指向 MachOKitExtensions 功能分支）：每一步先只提交测试、跑红再实现，见提案落地步骤。ControlCenter `interface -a arm64e`：占位 5 行 / 7 处 → 0，分支注释 1 → 6 组。渲染 A/B 84 对里 82 对逐字节相同，不同的 2 对是 iOS 26.5 模拟器 WidgetKit 的 dump 与 interface，各 7 行 `typealias Body` 从未展开的按名引用变成具体类型；cache 与 `MachOImage` 两条腿全部相同。全量 `swift test --skip IntegrationTests` 2,718 条全过，原始退出码 0。
 - **对应版本**：MachOKitExtensions 3.7.0（本库下限 `from: "3.7.0"`）；本库尚未发版。发版说明要写：按体积优化编出的 app 里，availability-conditional 的 opaque `Body` 不再印成 `accessor function at N`，并带上 SE-0360 分支注释；只链接 SwiftUI 的独立二进制里，按名字引用的 SwiftUI opaque 类型会展开成具体类型。
 
-## 2026-12-09 普查 517 个二进制：opaque 展开的代换越过声明边界、ObjC 读取耗尽文件描述符
+## 168. 普查 517 个二进制：opaque 展开的代换越过声明边界、ObjC 读取耗尽文件描述符
 
 - **时间段**：2026-12-09，本库 `fix/opaque-substitution-scope`，MachOObjCSection `fix/shared-file-mapping`（已发 0.10.104）。在 JHs-Mac-Studio 上写，编译、测试与普查都在 JHs-Mac-Studio-Ultra（macOS 27.2）上。
 - **动机**：提案 [0119](../Evolutions/0119-outlined-accessor-thunks.md) 落地后，用 `next` 的 release CLI 对宿主上链接 SwiftUI 的 247 个独立 app 与扩展、dyld cache 里 270 个框架跑 `interface`，看还有没有同类问题。系统 app 的占位全部清零；另外查出两个与 thunk 无关的缺陷，以及第三方 app 里一批同类的 thunk 缺口（另写提案）。
