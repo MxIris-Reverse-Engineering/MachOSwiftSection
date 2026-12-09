@@ -3851,7 +3851,7 @@
 - **留下的**：第三方 app 里约 1079 处 kind-9 占位（函数类型、元组、关联类型、旧版按名实例化、按名 bind 的 metadata 符号、栈保护、没认出的版本检查形状）另写提案；几处「树里是否还有泛型参数」的判断也会数进声明签名（`GenericInstantiation.containsGenericParameter` 等），未验证。
 - **对应版本**：MachOObjCSection 0.10.104；本库尚未发版。
 
-## 2026-12-09 importer 合成的错误结构体在引用处丢了名字
+## 169. importer 合成的错误结构体在引用处丢了名字
 
 - **时间段**：2026-12-09，本库 `fix/related-entity-type-names`。在 JHs-Mac-Studio 上写，编译与测试在 JHs-Mac-Studio-Ultra（macOS 27.2）上。
 - **动机**：RuntimeViewer 里看 macOS 27.2 的 AppState，importer 为 `NS_ERROR_ENUM` 合成的 `ASDError` 的扩展头印成 `extension __C_Synthesized.: @retroactive Swift.Equatable {}`，错误码枚举的 `_ErrorCodeProtocol` 见证印成 `typealias _ErrorType = __C_Synthesized.`。这个结构体的 mangling 借枚举名包成 `relatedEntityDeclName`（`related decl 'e' for ASDErrorCode`），类型打印器（`TypeNodePrintable.printType`）只认名字位置上的普通标识符，把它交给 `printName`，后者没有这种节点的分支，什么也不写。typealias 那处从提案 [0023](../Evolutions/0023-type-import-info-identity.md) 让描述符推出的树带上这个节点起就是空的；扩展头从提案 [0106](../Evolutions/0106-c-imported-type-name-spelling.md) 让 C 导入类型的扩展头改走类型打印器起也空了（之前经 Demangling 打印器，印得出 `related decl …`）。
