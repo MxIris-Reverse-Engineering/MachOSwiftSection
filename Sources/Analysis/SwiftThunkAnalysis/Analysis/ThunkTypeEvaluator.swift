@@ -917,8 +917,9 @@ public struct ThunkTypeEvaluator {
     /// only for a type it does not know, so a concrete one means the call
     /// was misread — and `x3` and `x4` hold a requirements base and an
     /// associated type descriptor of one protocol, each a data symbol a
-    /// slot binds to or one at an address the image names. The witness
-    /// table in `x1` names nothing.
+    /// slot binds to or one at an address the image names — by its symbol,
+    /// or, stripped, by the protocol descriptor whose requirement it is.
+    /// The witness table in `x1` names nothing.
     private func associatedType() -> ThunkTypeExpression? {
         guard case .type(let conformingType) = valuesByRegister[ThunkRegister(number: 2)] else { return nil }
         switch conformingType {

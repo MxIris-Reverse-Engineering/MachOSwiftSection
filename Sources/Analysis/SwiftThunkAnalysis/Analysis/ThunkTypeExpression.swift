@@ -198,8 +198,11 @@ public indirect enum ThunkTypeExpression: Sendable, Hashable {
     /// Where an associated type descriptor (`…Tl`) is: the symbol a GOT
     /// slot binds to — another image's protocol, `$s7ElementSciTl` — or one
     /// at an address in this image, kept with the symbol that names it
-    /// there. A descriptor no symbol names is no reference: the member's
-    /// name is read from the symbol alone.
+    /// there. A descriptor the image no longer has a symbol for — a
+    /// statically linked library's, in a stripped app — is kept with the
+    /// symbol the compiler would have named it with, spelled from the
+    /// protocol descriptor whose requirement it is. The member's name is
+    /// read from the symbol alone.
     public enum AssociatedTypeDescriptorReference: Sendable, Hashable {
         case boundSymbol(name: String)
         case address(UInt64, symbolName: String)
@@ -376,7 +379,9 @@ public struct ThunkBoundDataSymbol: Sendable, Hashable {
         case objCClass
     }
 
-    /// The symbol as the bind or the symbol table spells it.
+    /// The symbol as the bind or the symbol table spells it — or, for a
+    /// protocol requirement descriptor the image no longer has a symbol
+    /// for, as the remangler spells the symbol the compiler names it with.
     public var name: String
     public var kind: Kind
 
@@ -455,6 +460,27 @@ enum ProtocolDescriptorSymbols {
               let member = associatedType(ofDescriptorNamed: associatedTypeDescriptorName)
         else { return false }
         return member.protocolType == requirementsProtocol
+    }
+
+    /// The symbol the compiler names the requirements base of the protocol
+    /// `protocolType` — a `type(protocol)` node — with (`…TL`), spelled as
+    /// the remangler spells it, with the symbol table's leading underscore.
+    /// What names a requirements base an image no longer has a symbol for:
+    /// the protocol's own descriptor says which protocol it is, and this is
+    /// the name a symbol of it would carry. `nil` for any other node, and
+    /// when the name does not read back as that protocol's requirements base.
+    static func requirementsBaseDescriptorSymbolName(ofProtocol protocolType: Node) -> String? {
+        nil
+    }
+
+    /// The symbol the compiler names the descriptor of the associated type
+    /// `memberName` of the protocol `protocolType` with (`…Tl`), spelled as
+    /// ``requirementsBaseDescriptorSymbolName(ofProtocol:)`` spells its
+    /// own. `nil` for a node that is no `type(protocol)`, an empty member
+    /// name, and a name that does not read back as that member of that
+    /// protocol.
+    static func associatedTypeDescriptorSymbolName(memberNamed memberName: String, ofProtocol protocolType: Node) -> String? {
+        nil
     }
 
     /// The one entity a symbol names — the child of its `global` node.

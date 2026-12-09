@@ -293,6 +293,33 @@ struct ThirdPartyAppThunkSampleTests {
         #expect(text == "@Sendable (A.Element, A.Element) async throws -> A.Element")
     }
 
+    /// Ducky's copy of swift-sharing's `_SharedKeyDefault<Base:
+    /// SharedReaderKey>.defaultValue` (the thunk `0x100103a9c`): `x3` and
+    /// `x4` are `adrp` / `add` addresses in the app's `__constg_swiftt` —
+    /// `SharedReaderKey`'s requirements base and its `Value` requirement —
+    /// which no symbol names, swift-sharing being linked in statically and
+    /// stripped with the app; `swift_getFunctionTypeMetadata0` builds the
+    /// library's `@Sendable () -> Base.Value` from the member.
+    @Test(.enabled(if: ThirdPartyAppSample.ducky.isAvailable, "needs Ducky 0.25.0 (arm64 LC_UUID D659AA5A-ABCB-3312-A3D7-B373A241841E)"))
+    func duckySharedReaderKeyValueReads() async throws {
+        let text = try await unconditionalType(ofThunkAt: 1063580, in: .ducky, ownerLayout: Self.oneParameterOwner)
+        #expect(text == "@Sendable () -> A.Value")
+    }
+
+    /// Context's copy of swift-sharing's `_ReadClosureReference<Base:
+    /// Reference, Value>.body` (the thunk `0x100838128`): the stripped
+    /// `Reference` protocol's requirements base and `Value` requirement by
+    /// address, as in Ducky, and the library's `@Sendable (Base.Value) ->
+    /// Value` built by `swift_getFunctionTypeMetadata1` with the owner's
+    /// second argument as the result.
+    @Test(.enabled(if: ThirdPartyAppSample.context.isAvailable, "needs Context 1.0.10 (arm64 LC_UUID C8FBD7FB-8B5D-3E04-8480-A5238020B96C)"))
+    func contextReferenceValueReads() async throws {
+        let text = try await unconditionalType(ofThunkAt: 8618280, in: .context, ownerLayout: Self.twoParameterOwner)
+        #expect(text == "@Sendable (A.Value) -> B")
+    }
+
+    private static let twoParameterOwner = AccessorThunkOwnerLayout(genericParameterKeyFlagsByDepth: [[true, true]])
+
     // MARK: - Both arms of a version check
 
     /// Eudic's `if #available(macOS 13.0, *)` around `ignoresSafeArea`, in

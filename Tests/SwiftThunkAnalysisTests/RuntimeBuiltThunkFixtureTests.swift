@@ -78,6 +78,53 @@ enum RuntimeBuiltProbe {
     }
     """
 
+    /// Associated types of the image's own protocols, which a thunk hands
+    /// `swift_getAssociatedTypeWitness` by address. The protocols are
+    /// internal — as a statically linked library's are to the app that
+    /// strips them (swift-sharing's `SharedReaderKey` and `Reference` in
+    /// Ducky and Context) — so the symbols of their descriptors are local,
+    /// and the stripped copy has none: there the reader recognizes each
+    /// descriptor as a requirement of a protocol descriptor.
+    static let keySource = """
+    import Synchronization
+
+    protocol ProbeKey {
+        associatedtype Identifier: Hashable
+        var identifier: Identifier { get }
+        associatedtype Value
+        func load() -> Value
+    }
+
+    protocol ProbeReference: AnyObject {
+        associatedtype Value
+        var wrappedValue: Value { get }
+    }
+
+    final class KeyDefault<Base: ProbeKey>: @unchecked Sendable {
+        let defaultValue = Mutex<(@Sendable () -> Base.Value)?>(nil)
+        let identifiedValue = Mutex<(@Sendable (Base.Identifier) -> Base.Value)?>(nil)
+        init() {}
+    }
+
+    final class ReadClosureReference<Base: ProbeReference, Value>: @unchecked Sendable {
+        let body = Mutex<(@Sendable (Base.Value) -> Value)?>(nil)
+        init() {}
+    }
+
+    struct StringKey: ProbeKey {
+        var identifier: String { "" }
+        func load() -> Int { 0 }
+    }
+
+    final class IntegerReference: ProbeReference {
+        var wrappedValue: Int { 0 }
+    }
+
+    public func makeKeyedHolders() -> [AnyObject] {
+        [KeyDefault<StringKey>(), ReadClosureReference<IntegerReference, String>()]
+    }
+    """
+
     static let compilerArguments = ["-O", "-target", "arm64-apple-macosx15.0"]
 
     enum Variant: String, CaseIterable, Sendable, CustomTestStringConvertible {
@@ -98,6 +145,7 @@ enum RuntimeBuiltProbe {
                 FixtureSourceFile(name: "Concrete.swift", contents: concreteSource),
                 FixtureSourceFile(name: "Generic.swift", contents: genericSource),
                 FixtureSourceFile(name: "Objects.swift", contents: objectSource),
+                FixtureSourceFile(name: "Keys.swift", contents: keySource),
             ],
             arguments: compilerArguments
         )
@@ -150,11 +198,14 @@ struct RuntimeBuiltProbeField: Hashable, Sendable, CustomTestStringConvertible {
     static let asyncHandler = Self(owner: "GenericHolder", name: "asyncHandler", expectedType: "Synchronization.Mutex<Swift.Optional<@Sendable (A) async throws -> Swift.Bool>>")
     static let mainActorHandler = Self(owner: "GenericHolder", name: "mainActorHandler", expectedType: "Synchronization.Mutex<Swift.Optional<@Swift.MainActor (A) -> ()>>")
     static let objectsByElement = Self(owner: "ObjectHolder", name: "objectsByElement", expectedType: "Synchronization.Mutex<Swift.Dictionary<A, __C.NSObject>>")
+    static let keyDefaultValue = Self(owner: "KeyDefault", name: "defaultValue", expectedType: "Synchronization.Mutex<Swift.Optional<@Sendable () -> A.Value>>")
+    static let keyIdentifiedValue = Self(owner: "KeyDefault", name: "identifiedValue", expectedType: "Synchronization.Mutex<Swift.Optional<@Sendable (A.Identifier) -> A.Value>>")
+    static let readClosureReferenceBody = Self(owner: "ReadClosureReference", name: "body", expectedType: "Synchronization.Mutex<Swift.Optional<@Sendable (A.Value) -> B>>")
 
     /// The fields of the non-generic `ClosureHolder`.
     static let concreteFields: [Self] = [.closures, .asyncClosure, .mainActorClosure, .concretePair, .unit, .flag]
 
-    static let allFields: [Self] = concreteFields + [.sequenceHolderHandler, .pair, .tupleOfThree, .unitAndElement, .objectClosure, .asyncHandler, .mainActorHandler, .objectsByElement]
+    static let allFields: [Self] = concreteFields + [.sequenceHolderHandler, .pair, .tupleOfThree, .unitAndElement, .objectClosure, .asyncHandler, .mainActorHandler, .objectsByElement, .keyDefaultValue, .keyIdentifiedValue, .readClosureReferenceBody]
 }
 
 /// The reproduction loop of the runtime-built-thunk-types proposal: every
@@ -368,5 +419,31 @@ struct RuntimeBuiltThunkFixtureTests {
     @Test(arguments: RuntimeBuiltProbe.Variant.allCases)
     func objectsByElementField(variant: RuntimeBuiltProbe.Variant) throws {
         try expectReads(.objectsByElement, in: variant)
+    }
+
+    /// ASSOC + FUNC with the image's own protocol: `swift_getAssociatedTypeWitness`
+    /// takes `ProbeKey`'s requirements base and `Value`'s descriptor by
+    /// address, and `swift_getFunctionTypeMetadata0` builds the `@Sendable`
+    /// closure — the shape of Ducky's `_SharedKeyDefault.defaultValue`. In
+    /// the stripped copy no symbol names either descriptor.
+    @Test(arguments: RuntimeBuiltProbe.Variant.allCases)
+    func keyDefaultValueField(variant: RuntimeBuiltProbe.Variant) throws {
+        try expectReads(.keyDefaultValue, in: variant)
+    }
+
+    /// Two associated types of one protocol, with an associated
+    /// conformance and a getter among its requirements: each descriptor is
+    /// named by its own place in the requirement table.
+    @Test(arguments: RuntimeBuiltProbe.Variant.allCases)
+    func keyIdentifiedValueField(variant: RuntimeBuiltProbe.Variant) throws {
+        try expectReads(.keyIdentifiedValue, in: variant)
+    }
+
+    /// An associated type of a class-bound protocol as a parameter and the
+    /// owner's second argument as the result — the shape of Context's
+    /// `_ReadClosureReference.body`.
+    @Test(arguments: RuntimeBuiltProbe.Variant.allCases)
+    func readClosureReferenceBodyField(variant: RuntimeBuiltProbe.Variant) throws {
+        try expectReads(.readClosureReferenceBody, in: variant)
     }
 }

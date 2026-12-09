@@ -285,14 +285,22 @@ package final class MachOThunkEnvironment: ThunkEvaluationEnvironment, MachOThun
     }
 
     /// The image's own symbol at `address`, among those the Swift symbol
-    /// index holds; in another image of the cache, the name that image
-    /// exports at the address. Any other address is not looked at.
+    /// index holds — or, where the image has none, a protocol requirement
+    /// descriptor the image's own protocol descriptors place there (see
+    /// ``protocolRequirementDescriptorSymbol(atOffset:)``); in another image
+    /// of the cache, the name that image exports at the address. Any other
+    /// address is not looked at.
     package func dataSymbol(at address: UInt64) -> ThunkBoundDataSymbol? {
         if let known = dataSymbolsByAddress[address] { return known }
         var symbol: ThunkBoundDataSymbol?
         if addressSpace.containsAddress(address) {
-            if let offset = addressSpace.offset(forAddress: address), let symbols = machO.symbols(offset: offset) {
-                symbol = symbols.lazy.compactMap { Self.dataSymbol(named: $0.name) }.first
+            if let offset = addressSpace.offset(forAddress: address) {
+                if let symbols = machO.symbols(offset: offset) {
+                    symbol = symbols.lazy.compactMap { Self.dataSymbol(named: $0.name) }.first
+                }
+                if symbol == nil {
+                    symbol = protocolRequirementDescriptorSymbol(atOffset: offset)
+                }
             }
         } else if let foreignImage = foreignCacheImage(containing: address) {
             symbol = Self.exportedSymbolNames(atAddress: address, in: foreignImage).lazy.compactMap(Self.dataSymbol(named:)).first
@@ -300,6 +308,51 @@ package final class MachOThunkEnvironment: ThunkEvaluationEnvironment, MachOThun
         dataSymbolsByAddress[address] = symbol
         return symbol
     }
+
+    /// The requirements base or associated type descriptor at `offset` in
+    /// the image, as the data symbol the compiler names it with — read from
+    /// the protocol descriptor whose requirement it is, for an image that
+    /// no longer has the symbol: the protocol's context names the protocol,
+    /// its associated type name list the member. `nil` for any offset that
+    /// is not one of the two (``ProtocolRequirementDescriptorIndex``), and
+    /// when the protocol cannot be named.
+    ///
+    /// Spelled as a symbol so the evaluator's own rules apply unchanged:
+    /// the two descriptors `swift_getAssociatedTypeWitness` takes must
+    /// demangle to one protocol, so a requirements base of another protocol
+    /// leaves the call unread.
+    private func protocolRequirementDescriptorSymbol(atOffset offset: Int) -> ThunkBoundDataSymbol? {
+        guard let descriptor = protocolRequirementDescriptors.descriptor(atOffset: offset) else { return nil }
+        switch descriptor {
+        case .requirementsBase(let protocolDescriptorOffset):
+            return protocolType(ofDescriptorAt: protocolDescriptorOffset)
+                .flatMap(ProtocolDescriptorSymbols.requirementsBaseDescriptorSymbolName(ofProtocol:))
+                .map { ThunkBoundDataSymbol(name: $0, kind: .protocolRequirementsBaseDescriptor) }
+        case .associatedType(let protocolDescriptorOffset, let memberName):
+            return protocolType(ofDescriptorAt: protocolDescriptorOffset)
+                .flatMap { ProtocolDescriptorSymbols.associatedTypeDescriptorSymbolName(memberNamed: memberName, ofProtocol: $0) }
+                .map { ThunkBoundDataSymbol(name: $0, kind: .associatedTypeDescriptor) }
+        }
+    }
+
+    /// The `type(protocol)` node the protocol descriptor at
+    /// `protocolDescriptorOffset` names, read from its context chain.
+    private func protocolType(ofDescriptorAt protocolDescriptorOffset: Int) -> Node? {
+        do {
+            // Annotated because `ContextDescriptorWrapper` vends both a
+            // `Self`- and a `Self?`-returning `resolve(at:in:)`.
+            let wrapper: ContextDescriptorWrapper = try ContextDescriptorWrapper.resolve(at: protocolDescriptorOffset, in: machO.context)
+            guard case .protocol = wrapper else { return nil }
+            return try SymbolicDemangler.demangleContext(for: wrapper, in: machO.context)
+        } catch {
+            return nil
+        }
+    }
+
+    /// The image's protocol requirement descriptors, read once per image
+    /// and shared by every environment of it, and only when an address in
+    /// the image carries no symbol.
+    private lazy var protocolRequirementDescriptors = ProtocolRequirementDescriptorIndex.index(for: machO)
 
     /// What the data symbol `symbolName` is — with or without the leading
     /// underscore a bind spells — told from its demangling: a `…N` is type
