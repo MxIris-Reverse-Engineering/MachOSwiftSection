@@ -178,6 +178,9 @@ package final class MachOThunkEnvironment: ThunkEvaluationEnvironment, MachOThun
         "_swift_getExtendedFunctionTypeMetadata": .functionTypeMetadata(.extended),
         "_swift_getAssociatedTypeWitness": .associatedTypeWitness,
         "_swift_getAssociatedConformanceWitness": .associatedConformanceWitness,
+        "_swift_getTupleTypeMetadata2": .tupleTypeMetadata(.elementsInRegisters(count: 2)),
+        "_swift_getTupleTypeMetadata3": .tupleTypeMetadata(.elementsInRegisters(count: 3)),
+        "_swift_getTupleTypeMetadata": .tupleTypeMetadata(.elementBuffer),
     ]
 
     /// The image's own symbols among ``namedRuntimeSymbols``, by address —

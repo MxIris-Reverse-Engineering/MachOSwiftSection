@@ -33,7 +33,9 @@ fileprivate protocol ThunkTypeNodeBuildingLogging {}
 /// downstream read it as they read the compiler's own references. A
 /// function type `swift_getFunctionTypeMetadata*` yields is built the way
 /// the runtime names function type metadata, its parameters, result,
-/// global actor and thrown error named by the same rules. An associated
+/// global actor and thrown error named by the same rules; so is a tuple
+/// type `swift_getTupleTypeMetadata*` yields, its elements and labels in
+/// order. An associated
 /// type `swift_getAssociatedTypeWitness` yields becomes the
 /// `dependentMemberType` a mangled `A.Element` demangles to.
 package struct ThunkTypeNodeBuilder: ThunkTypeNodeBuildingLogging {
@@ -106,11 +108,32 @@ package struct ThunkTypeNodeBuilder: ThunkTypeNodeBuildingLogging {
 
     // MARK: - Tuple types
 
+    /// The node of a tuple type, shaped as the runtime shapes it from tuple
+    /// type metadata (`_swift_buildDemanglingForMetadata`) — which is also
+    /// what the demangler reads from the type's mangling — in a `.type`
+    /// envelope: `tuple(tupleElement(tupleElementName?, type(<element>))…)`,
+    /// the name only for an element with a label. `nil` when an element
+    /// cannot be named.
+    ///
+    /// `typeNode` names the elements: the builder's own ``typeNode(for:)``,
+    /// or a table in a test.
     package static func tupleTypeNode(
         for elements: [ThunkTypeExpression.TupleElement],
         typeNode: (ThunkTypeExpression) -> Node?
     ) -> Node? {
-        nil
+        var elementNodes: [Node] = []
+        for element in elements {
+            guard let elementTypeNode = typeNode(element.type).flatMap(unenveloped) else { return nil }
+            var elementChildren: [Node] = []
+            if let label = element.label {
+                elementChildren.append(Node.createTransient(kind: .tupleElementName, text: label))
+            }
+            elementChildren.append(Node.createTransient(kind: .type, children: [elementTypeNode]))
+            elementNodes.append(Node.createTransient(kind: .tupleElement, children: elementChildren))
+        }
+        return Node.createTransient(kind: .type, children: [
+            Node.createTransient(kind: .tuple, children: elementNodes),
+        ])
     }
 
     // MARK: - Associated types

@@ -1023,8 +1023,51 @@ public struct ThunkTypeEvaluator {
         )
     }
 
+    /// What a tuple type metadata entry point returns for the registers as
+    /// they are: the elements in `x1`… for `swift_getTupleTypeMetadata2` /
+    /// `3`, with the labels string in the register after them; for the
+    /// general entry point, the flags word as the immediate in `x1`, as
+    /// many elements as it counts from the stack buffer `x2` points at, and
+    /// the labels string in `x3`. A null labels string is no labels; any
+    /// other must be a constant the image holds that labels exactly the
+    /// elements (``ThunkTupleTypeDecoding``). The request in `x0` and the
+    /// proposed witnesses after the labels name nothing. `nil` when any
+    /// element cannot be named, or any word is not understood.
     private func tupleType(enteredThrough entryPoint: ThunkCallee.TupleTypeMetadataEntryPoint) -> [ThunkTypeExpression.TupleElement]? {
-        nil
+        let elementValues: [Value?]
+        let labelsValue: Value?
+        switch entryPoint {
+        case .elementsInRegisters(let count):
+            guard (2 ... 3).contains(count) else { return nil }
+            elementValues = (0 ..< count).map { valuesByRegister[ThunkRegister(number: 1 + $0)] }
+            labelsValue = valuesByRegister[ThunkRegister(number: 1 + count)]
+        case .elementBuffer:
+            // `size_t` flags: the whole register.
+            guard case .immediate(let flagsValue) = valuesByRegister[ThunkRegister(number: 1)],
+                  let count = ThunkTupleTypeDecoding.elementCount(flags: UInt64(bitPattern: flagsValue)),
+                  let values = stackBufferValues(count: count, at: ThunkRegister(number: 2))
+            else { return nil }
+            elementValues = values
+            labelsValue = valuesByRegister[ThunkRegister(number: 3)]
+        }
+        var elementTypes: [ThunkTypeExpression] = []
+        for value in elementValues {
+            guard let elementType = Self.typeExpression(of: value) else { return nil }
+            elementTypes.append(elementType)
+        }
+        let labels: [String?]
+        switch labelsValue {
+        case .immediate(0):
+            labels = Array(repeating: nil, count: elementTypes.count)
+        case .address(let labelsAddress):
+            guard let labelsString = environment.cString(at: labelsAddress),
+                  let parsedLabels = ThunkTupleTypeDecoding.labels(fromLabelsString: labelsString, elementCount: elementTypes.count)
+            else { return nil }
+            labels = parsedLabels
+        default:
+            return nil
+        }
+        return zip(labels, elementTypes).map { ThunkTypeExpression.TupleElement(label: $0, type: $1) }
     }
 
     /// The parameters of an entry point that takes them in a stack buffer:
@@ -1035,7 +1078,7 @@ public struct ThunkTypeEvaluator {
     /// those are no reason to assume the defaults.
     private func bufferedParameters(flags flagsWord: UInt32, bufferRegister: ThunkRegister, flagsArrayRegister: ThunkRegister) -> (values: [Value?], flagsWords: [UInt32]?)? {
         let announced = ThunkFunctionTypeDecoding.announcedParameters(flags: flagsWord)
-        guard let values = parameterBufferValues(count: announced.count, at: bufferRegister) else { return nil }
+        guard let values = stackBufferValues(count: announced.count, at: bufferRegister) else { return nil }
         guard announced.hasParameterFlags else { return (values, nil) }
         guard case .address(let arrayAddress) = valuesByRegister[flagsArrayRegister],
               let words = environment.uint32Values(at: arrayAddress, count: announced.count),
@@ -1066,10 +1109,11 @@ public struct ThunkTypeEvaluator {
         return typeExpression(of: value).map { .type($0) }
     }
 
-    /// The `count` words of the stack buffer `register` points at; `[]`
-    /// for no words whatever it holds, `nil` when it is no stack address
+    /// The `count` words of the stack buffer `register` points at — a
+    /// function type's parameters, a tuple type's elements; `[]` for no
+    /// words whatever it holds, `nil` when it is no stack address
     /// or a word was never stored.
-    private func parameterBufferValues(count: Int, at register: ThunkRegister) -> [Value?]? {
+    private func stackBufferValues(count: Int, at register: ThunkRegister) -> [Value?]? {
         guard count > 0 else { return [] }
         guard case .stackAddress(let bufferOffset) = valuesByRegister[register] else { return nil }
         var values: [Value?] = []

@@ -1,5 +1,6 @@
 import Foundation
 import MachOSwiftSection
+import FoundationToolbox
 
 /// Turns the words a thunk hands `swift_getFunctionTypeMetadata*` into a
 /// ``ThunkTypeExpression/FunctionType``, and refuses any word it does not
@@ -155,5 +156,74 @@ enum ThunkFunctionTypeDecoding {
             isIsolated: flags.isIsolated,
             isSending: flags.isSending
         )
+    }
+}
+
+/// Turns the words a thunk hands `swift_getTupleTypeMetadata*` — the flags
+/// word of the general entry point, the labels string — into what a
+/// ``ThunkTypeExpression/tuple(_:)`` needs, and refuses any it does not
+/// understand in full, as ``ThunkFunctionTypeDecoding`` does for function
+/// types.
+enum ThunkTupleTypeDecoding {
+    /// `swift::TargetTupleTypeFlags<size_t>` (`swift/ABI/MetadataValues.h`):
+    /// the element count in the low 16 bits, and whether the labels string
+    /// is built at run time. Every other bit is undefined.
+    struct Flags: RawRepresentable, Hashable, Sendable {
+        let rawValue: UInt64
+
+        init(rawValue: UInt64) {
+            self.rawValue = rawValue
+        }
+
+        @BitField(bits: 0..<16)
+        var numberOfElements: UInt64
+
+        @BitField(bits: 16)
+        var hasNonConstantLabels: Bool
+
+        /// The bits the runtime defines.
+        static let definedBits: UInt64 = 0x1_FFFF
+    }
+
+    /// How many elements the general entry point's flags word announces;
+    /// `nil` for a word with a bit the runtime does not define, for labels
+    /// built at run time — a string no constant holds, for a tuple whose
+    /// labels come from a parameter pack — and for fewer than two
+    /// elements, which the compiler builds without the runtime (`()` is
+    /// `$sytN`, a one-element tuple is its element).
+    static func elementCount(flags flagsWord: UInt64) -> Int? {
+        let flags = Flags(rawValue: flagsWord)
+        guard flagsWord & ~Flags.definedBits == 0, !flags.hasNonConstantLabels, flags.numberOfElements >= 2 else { return nil }
+        return Int(flags.numberOfElements)
+    }
+
+    /// The labels the runtime's labels string spells for `elementCount`
+    /// elements, one per element, `nil` for an element without one; `nil`
+    /// — no labels anybody can vouch for — unless the string is exactly
+    /// `elementCount` labels each followed by a space (IRGen's
+    /// `getTupleLabelsString`), and each label is a plain identifier. A raw
+    /// identifier (SE-0451) keeps its backticks in the string and spells
+    /// a space inside it as U+00A0; that escaping is not modelled.
+    static func labels(fromLabelsString labelsString: String, elementCount: Int) -> [String?]? {
+        // "first  " → ["first", "", ""]: the last component is what follows
+        // the last label's space, and must be empty.
+        let components = labelsString.split(separator: " ", omittingEmptySubsequences: false)
+        guard components.count == elementCount + 1, components.last?.isEmpty == true else { return nil }
+        var labels: [String?] = []
+        for component in components.dropLast() {
+            if component.isEmpty {
+                labels.append(nil)
+                continue
+            }
+            guard isPlainIdentifier(component) else { return nil }
+            labels.append(String(component))
+        }
+        return labels
+    }
+
+    /// Letters, digits and underscores, not starting with a digit.
+    private static func isPlainIdentifier(_ label: Substring) -> Bool {
+        guard let first = label.first, !first.isNumber else { return false }
+        return label.allSatisfy { $0.isLetter || $0.isNumber || $0 == "_" }
     }
 }
