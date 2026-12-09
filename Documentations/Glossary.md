@@ -393,6 +393,15 @@ opaque 尖括号参数归属的第三条规则：协议无任何 anchor 命中�
 - **主要出现在**：`Sources/Output/SwiftPrinting/ObjCImplementingSwiftMembers.swift`、`ObjCRefinedForSwiftMember.swift`，`Sources/Analysis/SwiftObjCInterop/ObjCSwiftTypeCompatibility.swift`
 - **延伸阅读**：[0096-swift-first-imported-declarations](Evolutions/0096-swift-first-imported-declarations.md)
 
+### runtime helper copy（运行时 helper 副本）
+
+编译器复制进每个镜像的运行时 helper 函数，而不是从 libswiftCore 导入的那一份。kind-9 accessor thunk 里最常见的是 `__swift_instantiateConcreteTypeFromMangledName` 的四种写法（无后缀、`V2`、`Abstract`、`AbstractV2`）：thunk 把缓存槽与一条 mangled name 的引用交给它，它查缓存、没命中就调 `swift_getTypeByMangledNameInContext*` 实例化。未剥符号时它带一个本地符号，按名字就认得；App Store 上的 app 都 `strip -x` 过，它成了一个没有名字的函数，这时按指令形状认（`RuntimeHelperShapes.isMangledNameInstantiationCopy`）。兼容库 `libswiftCompatibilityConcurrency.a` 链进 app 的 global actor 函数类型垫片也按同样的办法认。
+
+- **为什么要有这个词**：它决定了一个没有名字的被调函数该不该跟进。普通的没名字函数（合并 accessor、outlined helper）跟进去算；helper 副本跟进去只会撞上求值器不建模的相对指针算术和运行时入口，认出它、当成有名字的 helper，thunk 交给它的参数就走已有的 mangled name 路径。
+- **不要混淆**：outlined helper 是 machine outliner 从某个函数体里抽出的一段，没有固定的样子；runtime helper copy 是一个完整的函数，形状由编译器固定生成。
+- **主要出现在**：`Sources/Analysis/SwiftThunkAnalysis/Analysis/RuntimeHelperShapes.swift`、`Resolution/MachOThunkEnvironment.swift`（给调用目标起名的第二步）
+- **延伸阅读**：[专题导读](Internal/AccessorThunkResolutionExplained.md)「剥了符号的 mangled-name 副本」一节、[提案 runtime-built-thunk-types](Evolutions/draft-runtime-built-thunk-types.md)
+
 ### ObjC ancestor override（ObjC 祖先覆写）
 
 一个 Swift 成员覆写了从 ObjC 继承来的成员——NSView 的 `layout()`、NSObject 的 `description`——这件事在 Swift 元数据里没有记录：编译器给这种覆写发的是一条**新的**普通 vtable 项而不是 override 表项（`NeedsNewVTableEntryRequest` 对「被覆写者来自 clang」答「需要新项」），`@objc @implementation` 类更是没有 vtable。本仓库从 ObjC 侧判：类自己的 ObjC 方法表里某条方法的 selector 在祖先链（NSView → NSResponder → NSObject，跨镜像）上有人实现，它就是覆写；再把那条方法联结到 Swift 成员——IMP 处的 `To` 符号、或反汇编 IMP 找它引用的成员实现、或（默认关）只按 selector 名字唯一匹配。三档证据记在 `ObjCMember.evidence` 里，dump 打出来，interface 只打 `override`。自提案 `objc-member-selector-recovery` 起它是「ObjC member table」的一个投影（`overriddenAncestorClassName` 非空的成员）。

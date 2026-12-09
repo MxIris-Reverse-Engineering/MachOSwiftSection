@@ -23,7 +23,7 @@ thunk 没有符号也没有大小，紧挨着下一个函数躺在剥过符号�
 
 **别名决定操作数怎么读。** Capstone v6 的指令编号可能是底层操作码，但操作数已经是显示别名的形状：`cmp` 是 `SUBS` 编号加两个比较输入，`mov x0, sp` 是 `ADD` 编号加两个寄存器，`mov x0, x1` 是 `orr` 加两个操作数。解码器按 swift-capstone 报告的别名（`alias` 为 `.aliasMov`、`.aliasCmp`）决定怎么解释操作数（`semanticInstruction(of:)`）。普通 `orr` 没有复制语义，仍走未建模指令的寄存器作废通路。
 
-**立即数与写回。** 立即数的 `lsl` 修饰必须计入数值，完整的 `mov` 常量不得重复移位。写回读 swift-capstone 的 `writesBackBaseRegister`：只在基址寄存器被更新时为真（前索引 `[x1, #8]!`、后索引 `[x1], #8`）。它不是 Capstone 自己的 `writeback` 标志，那个标志对任何绑定操作数都置位，`movk`、`cas` 也算；仅凭基址出现在写寄存器列表里也不能判定写回，`ldr x0, [x0]` 同样写 `x0`。后索引的访问偏移为零，更新量不是本次访问的偏移。求值器对写回的成对访存仍是保守处理（栈指针变未知），没有新增栈更新模拟。
+**立即数与写回。** 立即数的 `lsl` 修饰必须计入数值，完整的 `mov` 常量不得重复移位。写回读 swift-capstone 的 `writesBackBaseRegister`：只在基址寄存器被更新时为真（前索引 `[x1, #8]!`、后索引 `[x1], #8`）。它不是 Capstone 自己的 `writeback` 标志，那个标志对任何绑定操作数都置位，`movk`、`cas` 也算；仅凭基址出现在写寄存器列表里也不能判定写回，`ldr x0, [x0]` 同样写 `x0`。后索引的访问偏移为零，更新量不是本次访问的偏移。求值器只建模一种写回：往栈上的前序成对存储（序言里的 `stp x29, x30, [sp, #-16]!`），按位移挪栈指针、保留栈内容；后序写回与基址不在栈上的写回仍让栈指针变未知（见 [`AccessorThunkAnalyzer`](AccessorThunkAnalyzer.md) 的求值器规则）。`movk` 解码成 `moveImmediateKeepingOtherBits(destination:value:shift:)`，立即数与移位分开存、不预先移好：它只替换那 16 位、保留其余位，函数类型的 flags 字就这样拼出（`mov w0, #2; movk w0, #0x6500, lsl #16`），合并由求值器在原值已知时做。
 
 **字面量 `ldr`。** `ldr xN, <label>` 的标签，Capstone 记成一个没有基址寄存器的内存操作数，位移是按指令地址算好的槽地址（不是立即数操作数，`adr` 才是）；解码成 `ThunkOperation.loadFromSlot`，求值时与 `adrp` / `ldr` 一样按槽读（文件里存的指针、运行时能力标志、bind 到的函数，或 bind 到的 opaque 类型描述符的名字；环境分类不了的其余 bind 读成未知，对它的条件分支交给策略）。ld64（Xcode 14 及更早，或 Xcode 15、16 加 `-ld_classic`）会把槽在一兆字节以内的 `adrp` / `ldr` 改写成 `nop` 加这条指令，第三方 app 里常见；0.24.0 之前把它当成不建模的指令，载入的值丢失。32 位的 `ldr wN, <label>` 不是指针，仍不建模。改写过的桩（`nop` / `ldr x16, <槽>` / `br x16`）由 `ARM64Trampoline` 认，见 CrossReferenceAnalysis 的 [`CodeReference`](../CrossReferenceAnalysis/CodeReference.md#链接器改写过的代码)。
 
@@ -38,3 +38,4 @@ thunk 没有符号也没有大小，紧挨着下一个函数躺在剥过符号�
 - [SwiftThunkAnalysis.md](../SwiftThunkAnalysis.md)：所属模块的总结。
 - [AccessorThunkAnalyzer.md](AccessorThunkAnalyzer.md)：解码结果的消费者。
 - 提案 [0032](../../../Evolutions/0032-cache-stub-islands-and-unmodelled-instructions.md)（未建模指令的寄存器作废通路）。
+- 提案 [runtime-built-thunk-types](../../../Evolutions/draft-runtime-built-thunk-types.md)（`movk`、`fmov`、往回跳的 `b` 结束函数）。

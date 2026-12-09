@@ -1,7 +1,7 @@
 # `AccessorThunkReader`
 
 > 类型参考文档（type reference），属于 [SwiftThunkAnalysis 模块](../SwiftThunkAnalysis.md)，随代码维护。读者：维护者。
-> 文件：`Sources/Analysis/SwiftThunkAnalysis/Resolution/AccessorThunkReader.swift`；本文连带讲同目录的 `MachOThunkEnvironment.swift`、`ThunkTypeNodeBuilder.swift`、`AccessorThunkOwnerLayout.swift`、`MetadataAccessorIndex.swift`、`DependencyImageResolver.swift`。
+> 文件：`Sources/Analysis/SwiftThunkAnalysis/Resolution/AccessorThunkReader.swift`；本文连带讲同目录的 `MachOThunkEnvironment.swift`、`ThunkTypeNodeBuilder.swift`、`AccessorThunkOwnerLayout.swift`、`MetadataAccessorIndex.swift`、`DependencyImageResolver.swift`、`ProtocolRequirementDescriptorIndex.swift`。
 
 ## 它是什么
 
@@ -20,7 +20,7 @@ AccessorThunkReader.read(thunkAtOffset:in:ownerLayout:searchPaths:)
 ├─ AccessorThunkAnalyzer.analyze(instructions:environment:)
 │     → AccessorThunkProgram: availability check, candidates, limitations
 └─ for each candidate: name it
-   ├─ .metadata(address)          → MetadataNaming.typeNode(forMetadataAt:…)
+   ├─ .metadata(address)          → MetadataNaming.typeNode(forMetadataAt:…)  (another cache image: owningImage)
    ├─ .metadataAccessor(address)  → MetadataAccessorIndex → descriptor → SymbolicDemangler.demangleContext
    │                                (a generic descriptor is NOT named: its arguments were not read)
    └─ .constructed(expression)    → ThunkTypeNodeBuilder.typeNode(for:)
@@ -43,7 +43,8 @@ AccessorThunkReader.read(thunkAtOffset:in:ownerLayout:searchPaths:)
 | dyld shared cache 里的镜像（macOS 14.7 – 26.6、iOS 设备 cache、iOS 27 模拟器 cache） | 完整解析。跨镜像调用是 rebase 地址或镜像间跳板（读槽的 stub / 算地址的 stub island），都跟得下去；跳板的形状由 MachOKitExtensions 的 `ARM64InstructionDecoding` 里的 `ARM64Trampoline` 认，与 CrossReferenceAnalysis 共用一份（此前用 Capstone 加寄存器跟踪认，行为相同） |
 | 独立文件（第三方 app、iOS 26 及更早的模拟器运行时、即时编译的 fixture） | 完整解析，前提是给得出依赖搜索路径。跨镜像调用全是 GOT bind（只有名字），靠依赖镜像的 export trie + accessor 索引解名。依赖镜像是根的直接依赖加上它们 re-export 的库（`DependencyImageResolver` 用 MachOKitExtensions 3.7.0 起的 `DependencyTraversal.directAndReexported`）：只链接 SwiftUI 的 macOS 二进制要到 SwiftUICore 里找 `ModifiedContent` 的 accessor 与 `onChange` 一类的 opaque 描述符 |
 | 按体积优化编出的 thunk（machine outliner 拆出 [outlined helper](../../Glossary.md#outlined-helper)，首例 macOS 27.2 的 ControlCenter） | 完整解析。版本检查的四个立即数在 helper 里也认（helper 不动栈指针、以 `b` 尾调用检查函数，跳过 arm64e 的返回地址校验）；跟进没动过栈指针、且经 `ret` 或尾调用正常离开的被调函数时，它离开时的寄存器、SIMD 字与栈槽整份归调用方；开过栈帧的、或半途结束（`brk`、建模不了的条件分支、跳出解码范围、步数耗尽）的，照旧按 AAPCS 只取 `x0`。开栈帧的 helper 不采纳，样本里还没有 |
-| `swift_getOpaqueTypeMetadata2` 选出的 opaque 类型分支 | 完整解析。描述符是本镜像地址，或按名 bind 到别的镜像的 `…QOMQ`；实参槽位去掉描述符泛型上下文的最后一层（opaque 结果类型自己）和挂在它上面的见证表；节点按命名声明分层，与 `SymbolicDemangler` 读同一引用得到的节点相同。描述符在 cache 里另一个镜像、或分不清层时留占位 |
+| `swift_getOpaqueTypeMetadata2` 选出的 opaque 类型分支 | 完整解析。描述符是本镜像地址，或按名 bind 到别的镜像的 `…QOMQ`；实参槽位去掉描述符泛型上下文的最后一层（opaque 结果类型自己）和挂在它上面的见证表；节点按命名声明分层，与 `SymbolicDemangler` 读同一引用得到的节点相同。描述符在 cache 里另一个镜像时按那个镜像在该地址的导出名读（没有导出名就留占位）；分不清层时留占位 |
+| 第三方 app 里在运行时拼类型的 thunk（函数类型、元组、关联类型、ObjC 类，bind 来的 `$sSiN` / `$sytN + 8`） | 完整解析，flags、标签串、描述符任何一块认不出就留占位。剥了符号的 `__swift_instantiateConcreteTypeFromMangledName*` 副本与 global actor 垫片按形状认；同一 helper 带不同参数重入照常跟进；版本检查的立即数拆在 thunk 与 helper 两边、或整个 thunk 只是一条 `b` 时也认。剥了符号的关联类型描述符从本镜像的协议描述符认出。2026-12 宿主普查：第三方 1051 → 1，剩下的是 app 内嵌框架（默认搜索路径推不出，要 `--dependency-search-path`） |
 | 编译器合并的 `…MaTm` accessor | 跟进函数体求值（真正的 accessor 从 `x3` 传入，函数体只查缓存再 `blr x3`） |
 | 按名字引用的、属于**别的镜像**的 opaque 类型 | 重新 mangle 出描述符符号名、定位镜像、在那个镜像里展开 |
 | macOS 27 的纯 arm64e cache（`dyld_shared_cache_arm64e`） | 完整解析（2026-09 实测 SwiftUI 没有占位符） |
@@ -54,9 +55,13 @@ AccessorThunkReader.read(thunkAtOffset:in:ownerLayout:searchPaths:)
 `MachOThunkEnvironment` 是求值器眼里的一个 Mach-O：每个调用目标是什么、一个指针大小的字里装着什么。thunk 的调用按下面的顺序认：
 
 1. **本镜像的 metadata accessor**：`MetadataAccessorIndex` 扫 `__swift5_types`，把 accessor 地址映射回它所属的描述符。剥过符号的镜像里 accessor 没有符号，回到名字的路只有指向它的描述符。
-2. **本地符号**：没剥符号的镜像能叫出索引不认识的两种函数，编译器给每个镜像复制一份的运行时 helper（`__swift_instantiateConcreteTypeFromMangledNameV2`），以及为一个具体实例化懒生成的特化 accessor（`$s15Synchronization5MutexVyShySSGGMa` 即 `Mutex<Set<String>>`，符号拼出整个类型、不收实参）。这些符号从原始符号表里挑，因为 Swift 符号索引故意不收 C 符号。
-3. **桩**：cache 里跨镜像调用都经四条指令的桩（`adrp x17` / `add x17` / `ldr x16, [x17]` / `braa x16, x17`；独立文件是 `adrp` / `ldr` / `br`），它读的是一个 GOT 槽。cache 大到 `bl` 跨不过 subcache 时，经 **stub island**（`adrp x16` / `add x16` / `br x16`，cache builder 放在镜像之间的跳板，直接算出目标、不读槽；iOS 设备 cache 上见到，可以串联），按形状认出后再分类它的目标，跳数有上限。槽要么是 **bind**（一个符号名，独立文件的情形），要么是 cache 里 dyld 已经解好的 **rebase**（指向别的镜像里的地址）。bind 名是运行时入口就直接分类，否则到根镜像链接的镜像的 export trie 里找（`DependencyImageResolver` 按搜索路径定位），第三方 app 的 `Mutex<…>` 字段就是这样调到 `libswiftSynchronization` 的 `_$s15Synchronization5MutexVMa`；rebase 目标经 cache 的镜像表定位，落到的镜像用它自己的 accessor 索引或 export trie 回答。
+2. **本地符号**：没剥符号的镜像能叫出索引不认识的两种函数，编译器给每个镜像复制一份的运行时 helper（`__swift_instantiateConcreteTypeFromMangledNameV2`），以及为一个具体实例化懒生成的特化 accessor（`$s15Synchronization5MutexVyShySSGGMa` 即 `Mutex<Set<String>>`，符号拼出整个类型、不收实参）。这些符号从原始符号表里挑，因为 Swift 符号索引故意不收 C 符号。剥了符号之后，helper 副本与 global actor 兼容垫片改按形状认（`RuntimeHelperShapes`，见 [`AccessorThunkAnalyzer`](AccessorThunkAnalyzer.md#按形状认的运行时-helperruntimehelpershapes)）。
+3. **桩**：cache 里跨镜像调用都经四条指令的桩（`adrp x17` / `add x17` / `ldr x16, [x17]` / `braa x16, x17`；独立文件是 `adrp` / `ldr` / `br`），它读的是一个 GOT 槽。cache 大到 `bl` 跨不过 subcache 时，经 **stub island**（`adrp x16` / `add x16` / `br x16`，cache builder 放在镜像之间的跳板，直接算出目标、不读槽；iOS 设备 cache 上见到，可以串联），按形状认出后再分类它的目标，跳数有上限。槽要么是 **bind**（一个符号名，独立文件的情形），要么是 cache 里 dyld 已经解好的 **rebase**（指向别的镜像里的地址）。bind 名是运行时入口（`runtimeEntryPointsByName`：除了取 metadata 与 opaque 类型的几个，还有拼函数类型、元组、关联类型、ObjC 类的入口）就直接分类，否则到根镜像链接的镜像的 export trie 里找（`DependencyImageResolver` 按搜索路径定位），第三方 app 的 `Mutex<…>` 字段就是这样调到 `libswiftSynchronization` 的 `_$s15Synchronization5MutexVMa`；rebase 目标经 cache 的镜像表定位，落到的镜像用它自己的 accessor 索引或 export trie 回答。
 4. 其余都是 `ThunkCallee.unknown`。可用性检查就是其一：`__isPlatformVersionAtLeast` 出自 compiler-rt，静态链接、不带名字，形状识别靠它前面的四个立即数认它。合并 accessor（`…MaTm`）也是，求值器经 `instructions(ofFunctionAt:)` 要来它的指令自己跑。
+
+槽里也可能是数据而不是函数。`dataSymbol(boundInSlotAt:)` 与 `dataSymbol(at:)` 按 demangle 结构把一个数据符号分成五种（`MachOThunkEnvironment.dataSymbol(named:)`：type metadata、runtime 自己的 full metadata、关联类型描述符、协议要求基址描述符、ObjC 类）；`dataSymbol(at:)` 在本镜像查符号，查不到时问 `ProtocolRequirementDescriptorIndex`（扫一遍 `__swift5_protos`：这个偏移是不是某个协议的要求基址、或某个关联类型要求），认出就拼成编译器本来会给的 `…TL` / `…Tl` 符号名、remangle 读回核对后再交出；在 cache 里别的镜像，查那个镜像在该地址导出的名字。`uint32Values(at:count:)`、`cString(at:)` 读本镜像内的常量字与 C 串（参数 flags 数组、元组标签串、垫片向 `dlsym` 要的名字），`objCClassRuntimeName(at:)` 读本镜像 `__objc_classlist` 里某个 class object 的运行时名，`importedFunctionName(calledAt:)` 读一个 stub 的槽 bind 到的名字。
+
+**cache 里别的镜像的地址归谁。** opaque 描述符在 `__TEXT` 里，`CacheImageLocator` 找得到所在镜像（`foreignCacheImage(containing:)`）；常量 metadata 在数据段，locator 只看 `__TEXT`，会把它算到 `__TEXT` 那段最后一个镜像上，所以 `foreignCacheImage(holding:)` 先问 locator 并核对 segment，不中再到本镜像的直接依赖及其 re-export 里按 segment 找（`DependencyImageResolver.image(holding:searchPaths:)`）。别的镜像里的东西按它导出的名字命名，不建那个镜像的 Swift 符号索引（SwiftUI 的要好几秒）。
 
 经寄存器的调用在寄存器值已知后走同样的路：bind 到名字的槽经 `callee(boundInSlotAt:)` 回答，rebase 到别的 cache 镜像的槽经 `callee(at:)` 回答。accessor 的实参槽位来自它的描述符的泛型上下文，顺序同上面的 buffer 布局。
 
@@ -92,7 +97,10 @@ AccessorThunkReader.read(thunkAtOffset:in:ownerLayout:searchPaths:)
 - `MetadataAccessorIndex`（扫 `__swift5_types`）；
 - `DependencyImageResolver`（独立文件的依赖镜像句柄）；
 - `CacheImageLocator`：cache 里全部镜像的地址表，加上已打开的目标镜像与它们导出的运行时入口。类型在 MachOKitExtensions 的 MachOAddressResolution，按镜像的缓存在这里；
-- 给调用目标起名用的镜像自带运行时符号（`__swift_instantiateConcreteTypeFromMangledNameV2` 一类，从原始符号表里挑出来）。
+- 给调用目标起名用的镜像自带运行时符号（`__swift_instantiateConcreteTypeFromMangledNameV2` 一类，从原始符号表里挑出来）；
+- cache 镜像的「地址 → 导出名」表（只留 `…MQ`、`…N`、`…Tl`、`…TL`、`_OBJC_CLASS_$_` 几种拼写），给别的镜像引过来的 opaque 描述符、常量 metadata 与数据符号命名；
+- `ProtocolRequirementDescriptorIndex`（扫 `__swift5_protos`），只在某个地址上没有符号时才建；
+- 本镜像 class object 的运行时名表（SwiftObjCInterop 的 `ObjCRuntimeNames.classRuntimeNamesByClassObjectOffset(in:)`），只在 thunk 把本镜像的地址交给 `swift_getObjCClassMetadata` 时才建。
 
 后两样原先挂在环境上，于是每读一个 thunk 就把整张符号表重扫一遍、把 cache 里约四千个镜像的路径重读一遍、把调用到的镜像重开一遍：离线读 SwiftUI 的 interface，约六分之一的时间花在这上面。`CacheImageLocator` 被多个环境共用，所以它记下的已打开镜像与导出入口表加了锁，查找在锁外做、先存者胜。
 
@@ -115,6 +123,9 @@ AccessorThunkResolution.$taskResolver.withValue(UnreadableAccessorThunkResolver(
 | `AccessorThunkTypeInGenericExtensionTests` | 带实参 accessor 的两条拼法，以及第二条的守护测试 |
 | `AccessorThunkOwnerLayoutDepthTests`、`ParameterPackThunkLayoutTests` | 实参 buffer 的分层与 pack 长度字 |
 | `ConcreteTypeAccessorSymbolTests` | 特化 accessor 的符号认法 |
+| `BoundDataSymbolTests`、`StrippedProtocolDescriptorTests` | 数据符号的分类与常量读取；从协议描述符认出剥了符号的描述符 |
+| `ForeignCacheMetadataNamingTests`、`OpaqueTypeNodeBuilderTests` | cache 里别的镜像的常量 metadata 与 opaque 描述符按导出名命名，没有导出名时不命名 |
+| `RuntimeBuiltThunkFixtureTests`、`ThirdPartyAppThunkSampleTests`、`CacheFrameworkThunkSampleTests` | 在运行时拼类型的 thunk：现编探针与按 `LC_UUID` 门控的真实样本 |
 | `AvailabilityArmCompletenessTests` | 有版本检查的 thunk 两支都读出才答，否则整个答空；无版本检查的不受影响 |
 | `ThunkEnvironmentImageTablesTests` | 新环境第一次查调用目标必须比直接读一遍对应大表快 5 倍以上；两边交替各量 10 轮、各取最快一轮再比（只量一次时，CI 的 3 核机器上被一次偶然变慢的测量打红过） |
 | `MalformedThunkInputTests` | 坏输入不崩 |
@@ -126,4 +137,4 @@ AccessorThunkResolution.$taskResolver.withValue(UnreadableAccessorThunkResolver(
 - [AccessorThunkAnalyzer.md](AccessorThunkAnalyzer.md)、[CapstoneThunkDecoder.md](CapstoneThunkDecoder.md)：调用链的中间两步。
 - [AccessorThunkResolutionExplained.md](../../AccessorThunkResolutionExplained.md)、[AccessorFunctionReferenceRendering.md](../../AccessorFunctionReferenceRendering.md)、[OpaqueReturnTypeResolution.md](../../OpaqueReturnTypeResolution.md)。
 - [GenericParameterDepthLayout](../SwiftInspection/GenericParameterDepthLayout.md)、[SymbolicDemangler](../SwiftInspection/SymbolicDemangler.md)：拼名字借用的两件。
-- 提案 [0030](../../../Evolutions/0030-standalone-file-thunk-resolution.md)（非 cache 文件）、[0032](../../../Evolutions/0032-cache-stub-islands-and-unmodelled-instructions.md)（stub island）、[0033](../../../Evolutions/0033-by-name-opaque-reference-expansion.md)（按名字的跨镜像 opaque 展开）。
+- 提案 [0030](../../../Evolutions/0030-standalone-file-thunk-resolution.md)（非 cache 文件）、[runtime-built-thunk-types](../../../Evolutions/draft-runtime-built-thunk-types.md)（数据符号、在运行时拼类型的入口、cache 里别的镜像）、[0032](../../../Evolutions/0032-cache-stub-islands-and-unmodelled-instructions.md)（stub island）、[0033](../../../Evolutions/0033-by-name-opaque-reference-expansion.md)（按名字的跨镜像 opaque 展开）。

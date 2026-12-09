@@ -3863,6 +3863,32 @@
 - **验证**（JHs-Mac-Studio-Ultra，macOS 27.2，Xcode 27.2）：新套件 `CImportedRelatedEntitySpellingTests`（fixture 是带 `NS_ERROR_ENUM` 的 Swift 库，用到合成结构体的 `Hashable` 与错误码枚举的 `_ErrorCodeProtocol`）先单独提交、跑红，输出与 AppState 的现象一致，字段类型与构造器参数也缺名字；修复后与 C 导入类型的另外四个套件一起全过，`swift test --skip IntegrationTests` 退出码 0。AppState 的 `interface` 修复前后整体对比，只有缺名字的 14 行变了（`extension ASDError: …`、`typealias _ErrorType = ASDServerError` 等）；拼 C 名时没有一处名字停在 `__C_Synthesized.`。
 - **对应版本**：本库尚未发版。发版说明要写：`NS_ERROR_ENUM` 合成的错误结构体在扩展头与类型引用里不再缺名字，拼 Swift 名时与它的声明同名。
 
+## 170. 读出第三方 app 里在运行时拼类型的 accessor thunk
+
+- **时间段**：2026-12-09，本库 `feature/runtime-built-thunk-types`；依赖的两个 MachOKitExtensions 修复各走一条 bug 修复分支、各发一版。在 JHs-Mac-Studio 上写，编译、测试与普查都在 JHs-Mac-Studio-Ultra（macOS 27.2，Xcode 27.2）上。提案 [runtime-built-thunk-types](../Evolutions/draft-runtime-built-thunk-types.md)，In Progress（编号落地时取）。
+- **动机**：第 168 节的普查之后，系统 app 的 kind-9 占位已经清零，但第三方 app 与扩展里还有成片的 `accessor function at N`（Paste、Context、RuntimeViewer 各一百多处），cache 框架里也还有。RuntimeViewer 的离线模式读的正是这类 `MachOFile`。这些 thunk 多半不是「版本二选一」，而是在运行时把类型拼出来：函数类型、元组、关联类型、ObjC 类、按名 bind 来的 metadata 数据符号，以及被剥了符号的 `__swift_instantiateConcreteTypeFromMangledName*` 本地副本；cache 里另有 opaque 描述符与常量 metadata 落在别的镜像、`fmov` 搬运。
+- **关键决策**：
+  - 普查做成脚本 `Scripts/AccessorThunkSurvey/survey.py`，作为每一步的验收工具：按二进制计数，`--compare` 逐行归类，出现「读出变占位」或「换了类型」就失败。第一次重跑就改了基线：上一轮普查的 CLI 在 110 多个 cache 镜像上耗尽文件描述符、输出被截断，cache 的占位其实是 231 处而不是 48；第三方按修好 lazy bind 之后算是 1051 处。
+  - 两个读取器缺口当作 MachOKitExtensions 的 bug 修复、各发一版，不进提案：3.7.1 补读 `LC_DYLD_INFO` 的 lazy bind 流，3.7.2 补读没有链式 fixup 的文件的 rebase opcode（`resolveRebase(fileOffset:)` 答出与链式 fixup 同含义的偏移）。部署目标低于 macOS 12 的 app 用旧格式记录指针，没有它们，调用目标与本镜像常量 metadata 都读不出；元组建模之后，LinearMouse、Ducky、UTM 剩下的约 49 处正卡在 rebase opcode 上。
+  - 剥了符号的 helper 副本按形状认，不去建模它内部的相对指针算术与 `swift_getTypeByMangledNameInContext*`：建模一遍也只是回到「`x1` 指向一条 mangled name」这个已有路径早就会读的事实。global actor 兼容垫片（经 `dispatch_once` 与 `dlsym` 找入口）同样按整条链的形状认。判据全部精确，任何一处不符就不认。
+  - 每一类都守「认不出就留占位」：flags 字的任何一个未定义位、可微函数、inverted protocols、raw identifier 的标签、不属于同一协议的两个描述符，整个结果答 `nil`，不给「去掉那一位的类型」。full metadata 的 +8 只对 runtime 自己定义的几个符号（`$sytN`、`$sypN`、`$syXlN`、builtin）成立，编译器发的 `…N` 只认 +0，否则会读成真实但错误的类型。
+  - 公开 API 只做加法：`ThunkTypeExpression`、`ThunkCallee`、`ThunkOperation`、`ThunkTypeEvaluator.Value` 加 case，`ThunkEvaluationEnvironment` 加带默认实现的要求，新增 `ThunkBoundDataSymbol`；`.boundSymbol` 保留给 opaque 描述符。下游没有人 switch 这些枚举。
+  - 跟进规则：同一个函数只有带着完全相同的 `x0`–`x7` 再进入才算递归，深度上限 3 → 4；序言里往栈上的前序写回按位移挪栈指针、保留栈内容（提案没写，开了栈帧的 Extended 回部署 helper 要读调用方栈上的参数数组）。
+  - cache 里别的镜像按它的导出名命名，不建那个镜像的符号索引；数据地址的持有镜像不能只问 `CacheImageLocator`（它只看 `__TEXT`），改为核对 segment、再到依赖镜像里按 segment 找。
+- **实现中加的修复步骤**：
+  - 剥了符号的副本先 `mov x8, x0` 再读缓存字（Context），第一版判据不收：识别时把 `x0` 的拷贝也当缓存参数，读之前被改写就不认（提案步骤 7a）。
+  - 解码器的函数边界：往回跳的 `b` 结束函数——剥了符号的 V1 副本把慢路径放在 `ret` 之后、`b` 回共用收尾，旧规则读进了下一个函数（Ducky；C1 检查点的修复）。
+  - 有版本检查的 thunk 只读出一支时，旧输出把那一支印成不带条件的 `typealias`（Eudic 把 macOS 13 以前的类型当成了答案）。改为整个留占位，这条规则在 `AccessorThunkReader` 起名之后统一执行（提案步骤 7b）。
+  - 上一条让 14 个系统 widget 扩展暂时变回占位，回退支是 `ldr q0, [sp]; fmov x0, d0`；`fmov` 的建模从原定的 cache 那一步提前（提案步骤 7c）。
+  - 静态链接又被剥了符号的库（swift-sharing）里，关联类型描述符没有符号：从本镜像协议描述符的要求表与关联类型名表认出它，拼成编译器本来会给的符号名再交给求值器（提案步骤 8a，新类型 `ProtocolRequirementDescriptorIndex`）。
+  - cache 对比里 NotesUI 一行 `@objc static func shared()` 丢了 `@objc`：二分到函数边界那条修复，基线的 `@objc` 是旧边界读过函数结尾、碰巧撞上一个页基址得来的假证据，判为不是回归、不修，守护测试钉住、裁决记入 [ReviewAdjudications A112](ReviewAdjudications.md)（提案步骤 12a）。
+  - 版本检查的形状识别不看被调函数与平台值，UTM 一次函数类型调用的四个立即数被认成「platform 1946157056」的检查：现在要求平台是 Mach-O 认得的、被调函数不是已认出的运行时入口。
+- **落地模块**：`SwiftThunkAnalysis`（`CapstoneThunkDecoder` 与 `ThunkInstruction` 的 `movk` / `fmov`、`ThunkTypeExpression`、`ThunkTypeEvaluator`、新的 `ThunkFunctionTypeDecoding` 与 `RuntimeHelperShapes`、`AccessorThunkAnalyzer`、`AccessorThunkReader`、`MachOThunkEnvironment`、`DependencyImageResolver`、新的 `ProtocolRequirementDescriptorIndex`、`ThunkTypeNodeBuilder` 与 `MetadataNaming`）；`SwiftObjCInterop` 加 `ObjCRuntimeNames.classRuntimeNamesByClassObjectOffset(in:)`（package）。渲染层不改代码。顺带修了两个测试的剥符号副本：`cp` 加 `strip -x` 做出的副本与原件同一个 install name 与 `LC_UUID`，每镜像缓存把两份当成一个镜像，剥了符号那份借到了完整版的符号名（[FixtureTestingAndContinuousIntegration.md](FixtureTestingAndContinuousIntegration.md)）。
+- **文档**：[AccessorThunkResolutionExplained.md](AccessorThunkResolutionExplained.md) 新增「在运行时拼类型的 thunk」一节（每种形状认什么、读成什么、认不出时怎样，带真实样本），改写第二至四步、frameless callee、代码地图、验证、已知降级与术语对照；[OpaqueTypeResolutionProgress.md](OpaqueTypeResolutionProgress.md) 加第 9 批、三行普查与探针样本、待办；[Modules/SwiftThunkAnalysis.md](Modules/SwiftThunkAnalysis.md) 与 `AccessorThunkAnalyzer`、`AccessorThunkReader`、`CapstoneThunkDecoder` 三篇类型文档；`ObjCClassHierarchy` 类型文档提一句新函数；术语表登记 runtime helper copy。CLI 没有新 flag、输出格式不变，agent 插件 skill 不用改。
+- **验证**（JHs-Mac-Studio-Ultra）：每一步先只提交测试、跑红再实现，见提案落地步骤。普查对基线：第三方 app 与扩展 1051 → 1（剩 Telegram 内嵌的 `SharedCore.framework`，默认搜索路径推不出），cache 框架 231 → 0，系统 app 0 → 0；每次对比的 `retyped` 行都逐条对着机器码判读过，新读法全对（旧读法是只剩一支的无条件类型，或自相矛盾的「always:」注释）。现编探针带符号与剥了符号两份的全部字段读出，非泛型字段与 runtime 的答案一致。总检查点（渲染 A/B、全量测试）见提案落地步骤 C3。
+- **留下的**：app 内嵌框架不在默认搜索路径里；`dataSymbol(at:)` 对 cache 别的镜像的地址只经 `CacheImageLocator`，落在 `__DATA` 里的数据符号找不到镜像；ObjC 成员的 IMP 内联了实现、两边只共有一个无名地址时联结不上（NotesUI，需要新的证据种类，另立提案）；MachOKitExtensions 的 `SharedCacheRegistry` 不认领晚注册的缓存组，第一个镜像的每镜像缓存留到进程结束；`ImageAddressSpace.offset(forAddress:)` 在 cache 分支遇到最高位置位的地址会 trap；一个 `Body` 里多处带条件的引用时，分支注释多出一行「always:」；Keyboard Cowboy 两个同名私有 `@objc protocol SBApp` 共用一张成员表，输出随哈希种子变。
+- **对应版本**：MachOKitExtensions 3.7.1（lazy bind）、3.7.2（rebase opcode，本库下限在功能分支上抬到 3.7.2）；本库尚未发版。发版说明要写：第三方 app 里存闭包、元组、关联类型、ObjC 类的字段与 witness，不再印成 `accessor function at N`。
+
 ## 维护约定
 
 1. **每个非平凡批次结束时必须在本文追加/更新一节**（新工作弧新增一节；延续既有弧则在该节

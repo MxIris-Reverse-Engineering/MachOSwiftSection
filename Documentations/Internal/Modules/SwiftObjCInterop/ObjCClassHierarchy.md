@@ -59,6 +59,8 @@ ObjCClassHierarchyProviderStore.shared.register(hostIndexer, for: machO)
 
 **反方向**，从运行时名读回 Swift 节点，走 `ObjCRuntimeNames`：`_TtP…` / `_TtC…`、改过的名字，以及别的写法。从文件里读，给别的镜像的 Swift 类写的 category 指向的不是 `_TtC…`，而是它绑定到的类元数据符号 `_$s…CN`；三种写法都由 SwiftInspection 的 `NodeTypeNaming.swiftClassNode(fromRuntimeName:)` 认，`dump` 的 category 行与 ObjC 成员表的所属名也用它。**不要写 `hasPrefix("_Tt")` 判断**：2026-11-16 体检第 4 条之前，这种 category 在 interface 里印成 `extension __C._$s…`，它的 witness 也一条都找不到。
 
+`ObjCRuntimeNames.classRuntimeNamesByClassObjectOffset(in:)`（package）给出一个镜像 `__objc_classlist` 里每个 class object 的运行时名，按 class object 的偏移索引：SwiftThunkAnalysis 读 accessor thunk 时，类引用 rebase 到本镜像自己的类上，`swift_getObjCClassMetadata` 拿到的只是一个地址，靠它认出是哪个类（提案 [runtime-built-thunk-types](../../../Evolutions/draft-runtime-built-thunk-types.md)）。SwiftThunkAnalysis 因此不直接依赖 MachOObjCSection；表由它按镜像缓存。
+
 ## `ObjCAncestorResolver`
 
 按 ObjC 运行时名把独立文件 bind 出去的父类（或 category 的目标类）跟进文件的依赖镜像。bind 名就是类名（`_OBJC_CLASS_$_UIView`、`_OBJC_CLASS_$__TtC7SwiftUI9Something`），依赖镜像正是类的定义处：按闭包的广度优先顺序逐个问，先查 export trie（精确的预检，省掉每个不含这个类的镜像读 class list），再查 `ObjCClassMethodIndex` 的名字表，第一个命中者胜；re-export 条目（伞框架的）过得了预检、查不到 class list，真正的定义镜像在闭包后面。依赖镜像在第一次查找时解析一次，每个结论（命中或落空）按名字记住；一个 resolver 服务整条链的每一跳。它还按名字找依赖镜像里 category 的 selector 和 Swift 声明的 `@objc` 协议。

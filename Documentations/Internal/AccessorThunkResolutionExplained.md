@@ -1,6 +1,6 @@
 # Accessor thunk 解析专题：`accessor function at N` 是怎么变成真实类型的
 
-> 配套提案：[0028 离线解析不透明类型的 accessor thunk](../Evolutions/0028-offline-opaque-accessor-thunk-resolution.md)、[0029 accessor thunk 的类型构造求值](../Evolutions/0029-thunk-type-construction-evaluation.md)；按体积优化编出的 thunk（outlined helper、opaque 类型分支、re-export）见提案 [outlined-accessor-thunks](../Evolutions/0119-outlined-accessor-thunks.md)。
+> 配套提案：[0028 离线解析不透明类型的 accessor thunk](../Evolutions/0028-offline-opaque-accessor-thunk-resolution.md)、[0029 accessor thunk 的类型构造求值](../Evolutions/0029-thunk-type-construction-evaluation.md)；按体积优化编出的 thunk（outlined helper、opaque 类型分支、re-export）见提案 [outlined-accessor-thunks](../Evolutions/0119-outlined-accessor-thunks.md)；第三方 app 与 cache 里在运行时把类型拼出来的 thunk（函数类型、元组、关联类型、ObjC 类、剥了符号的 helper 副本）见提案 [runtime-built-thunk-types](../Evolutions/draft-runtime-built-thunk-types.md)。
 > 这篇是**导读**：从零讲清这个功能在做什么、为什么非得读汇编、读出来的东西怎么进输出。读者不需要懂汇编，每一段汇编都逐行翻成人话。要看当时的决策过程与备选方案，去提案；要看渲染路径的历史演进，去 [AccessorFunctionReferenceRendering.md](AccessorFunctionReferenceRendering.md)。
 
 ## 一句话
@@ -31,6 +31,16 @@ extension SwiftUI.ResolvedMenuStyle: SwiftUI.View {
 两支都在，`typealias` 那一行是最新系统上会用的那支。SwiftUI 里这样的 witness 有 17 条，现在全部解出；`dump` 里连 field record 的同类引用也解出了（`Drag.LazyItem<A>.state` 读成 `Synchronization.Mutex<Drag.LazyItem<A>.State>`）。
 
 App 也一样。macOS 27.2 的 ControlCenter 是按体积优化编出来的，thunk 被编译器拆成了好几段（见后文「按体积优化编出的 thunk」），改之前它的 interface 有 5 行 `accessor function at N`、只有 1 组分支注释；现在 0 行、6 组。比如 `BentoBoxExpandedView.Body` 的两支读出来只差最里面一层：版本满足时是 `AllowsWindowActivationEventsModifier.Static`，不满足时是 `.Dynamic`。
+
+第三方 app 是另一批：它们的 thunk 多半不是「版本二选一」，而是在运行时把类型一块块拼出来——函数类型、元组、关联类型、ObjC 类。宿主（macOS 27.2）上 133 个链接 SwiftUI 的第三方 app 与扩展，改之前一共 1051 处 `accessor function at N`，现在剩 1 处；比如 app 静态链接进来的 GRDB、Alamofire 里存闭包的字段，原来是占位，现在读成
+
+```swift
+var busyCallback: (@Sendable (_: Swift.Int) -> Swift.Bool)?
+let migrate: @Sendable (_: GRDB.Database) throws -> ()
+var httpResponseHandler: (queue: __C.OS_dispatch_queue, handler: @Sendable (__C.NSHTTPURLResponse, @escaping @Sendable (_: Alamofire.Request.ResponseDisposition) -> ()) -> ())?
+```
+
+见后文「在运行时拼类型的 thunk」。
 
 ## 问题从哪来
 
@@ -107,9 +117,9 @@ fallback 那一支通常是「用另一条旧系统认识的 mangled name 现场
 
 ### 第一步：把机器码变成指令列表（反汇编）
 
-从 thunk 的地址读 1024 字节，交给 Capstone（一个开源反汇编库，只启用 ARM64 后端）解码成指令，最多 160 条，遇到「函数结束」就停。什么算函数结束是个坑：ARM64e 的返回指令写作 `retab` / `retaa` 而不是 `ret`，第一版解码器不认识它，读过了函数末尾进了下一个函数；还有前面样本一里的 `b`——它跳去的地方如果是另一个已知函数，当前函数就到此为止。这两个坑都在 0029 修掉了。
+从 thunk 的地址读 1024 字节，交给 Capstone（一个开源反汇编库，只启用 ARM64 后端）解码成指令，最多 160 条，遇到「函数结束」就停。什么算函数结束是个坑：ARM64e 的返回指令写作 `retab` / `retaa` 而不是 `ret`，第一版解码器不认识它，读过了函数末尾进了下一个函数；还有前面样本一里的 `b`——它跳去的地方如果是另一个已知函数，当前函数就到此为止。这两个坑都在 0029 修掉了。第三个坑是往回跳的 `b`：剥了符号的 helper 副本常把慢路径放在 `ret` 之后，最后 `b` 回快慢两路共用的收尾，这样的 `b` 不会顺序执行下去，现在也结束函数（前提同样是没有更早的分支落在它后面）；以前接着往下读，读进了下一个函数（Ducky 的 `0x1000030b0`）。
 
-解码出来的不是 Capstone 的原始对象，而是我们自己的一小套「指令词汇表」（`ThunkInstruction`）。词汇表之外的指令有三种下场，都不是「跳过去当没看见」：条件跳转（`b.eq`、`tbz` 这类）解码时带着目标，求值器遇到就放弃这一支——唯一的例外是直行落点是 `brk` 陷阱的（arm64e 每个函数尾声验签失败就 `brk`），那时跳走是唯一活路，按跳走处理；其它不认识的指令带着「它写了哪些寄存器」，求值器把这些寄存器作废（写 `sp` 就作废整个栈模型）；给指针签名 / 验签的 `pacia` / `autda` / `xpaci` 一家保留寄存器原值，因为签过名的 accessor 指针还是那个 accessor。词汇表里有：搬数（`mov`）、算地址（`adrp` / `add`）、读内存（`ldr`）、写内存（`str`）、比较（`cmp`）、条件选择（`csel`）、条件跳转（`cbz` / `cbnz` / `b.eq`）、调用（`bl`，以及经寄存器的 `blr`）、跳转（`b`，以及经寄存器的 `br`）、返回，以及 SIMD 寄存器按 `q` / `d` 宽度的读写（`ldr q0, [x0]`、`str d0, [sp, #0x10]`，见后文「SIMD 寄存器」）。这样后面的分析层可以用手写的指令序列做单元测试，不需要真实二进制。
+解码出来的不是 Capstone 的原始对象，而是我们自己的一小套「指令词汇表」（`ThunkInstruction`）。词汇表之外的指令有三种下场，都不是「跳过去当没看见」：条件跳转（`b.eq`、`tbz` 这类）解码时带着目标，求值器遇到就放弃这一支——唯一的例外是直行落点是 `brk` 陷阱的（arm64e 每个函数尾声验签失败就 `brk`），那时跳走是唯一活路，按跳走处理；其它不认识的指令带着「它写了哪些寄存器」，求值器把这些寄存器作废（写 `sp` 就作废整个栈模型）；给指针签名 / 验签的 `pacia` / `autda` / `xpaci` 一家保留寄存器原值，因为签过名的 accessor 指针还是那个 accessor。词汇表里有：搬数（`mov`，以及只改 16 位、保留其余位的 `movk`）、算地址（`adrp` / `add`）、读内存（`ldr`）、写内存（`str`）、比较（`cmp`）、条件选择（`csel`）、条件跳转（`cbz` / `cbnz` / `b.eq`）、调用（`bl`，以及经寄存器的 `blr`）、跳转（`b`，以及经寄存器的 `br`）、返回，以及 SIMD 寄存器按 `q` / `d` 宽度的读写（`ldr q0, [x0]`、`str d0, [sp, #0x10]`）和它与通用寄存器之间 64 位的 `fmov`（见后文「SIMD 寄存器」）。这样后面的分析层可以用手写的指令序列做单元测试，不需要真实二进制。
 
 ### 第二步：给每个调用目标起名
 
@@ -117,7 +127,8 @@ thunk 里每个 `bl` / `b` 都要知道「调的是谁」，否则无从推演�
 
 - **同一镜像里某个类型的 metadata accessor**：预先扫一遍 `__swift5_types`，把每个类型描述符里记录的 accessor 地址建成索引（`MetadataAccessorIndex`），地址一查就知道是哪个类型。
 - **跨镜像的调用**：共享缓存里调别的 framework 不是直接跳过去，而是先跳到一小段桥接代码（stub），stub 从一个槽位（GOT 槽）里读出真正的目标地址再跳。我们解码 stub、找到槽位、读出目标，再按目标地址查它落在哪个镜像（主缓存的 image 表）、打开那个镜像查它的 accessor 索引或导出表。
-- **runtime 的几个入口**按名字认：`__isPlatformVersionAtLeast`（版本检查）、`swift_getWitnessTable`（拿 protocol 的见证表）、`swift_checkMetadataState`（等 metadata 就绪，对我们来说是恒等）、`__swift_instantiateConcreteTypeFromMangledName`（按另一条 mangled name 实例化，连同它的 `V2`、`Abstract` 与 `AbstractV2` 变体）、`swift_getOpaqueTypeMetadata2` 与旧版的 `swift_getOpaqueTypeMetadata`（按 opaque 描述符取一个 opaque 类型，见后文「opaque 类型分支」）。
+- **runtime 的几个入口**按名字认：`__isPlatformVersionAtLeast`（版本检查）、`swift_getWitnessTable`（拿 protocol 的见证表）、`swift_checkMetadataState`（等 metadata 就绪，对我们来说是恒等）、`__swift_instantiateConcreteTypeFromMangledName`（按另一条 mangled name 实例化，连同它的 `V2`、`Abstract` 与 `AbstractV2` 变体）、`swift_getOpaqueTypeMetadata2` 与旧版的 `swift_getOpaqueTypeMetadata`（按 opaque 描述符取一个 opaque 类型，见后文「opaque 类型分支」），以及在运行时拼类型的那几组：`swift_getFunctionTypeMetadata*` 与 `swift_getExtendedFunctionTypeMetadata`、`swift_getTupleTypeMetadata*`、`swift_getAssociatedTypeWitness` 与 `swift_getAssociatedConformanceWitness`、`objc_opt_self` / `swift_getInitializedObjCClass` 与 `swift_getObjCClassMetadata`（见后文「在运行时拼类型的 thunk」）。`swift_getTypeByMangledNameInContext*` 四个入口也认得，但求值器不建模它们，只为了认出剥了符号的 helper 副本。
+- **本镜像里、没有名字、但形状认得出的运行时 helper**：编译器给每个镜像复制一份的 `__swift_instantiateConcreteTypeFromMangledName*`，未剥符号时按本地符号认；发布的 app 剥了符号，就按指令形状认（`RuntimeHelperShapes`），兼容库链进来的 global actor 函数类型垫片也一样。见后文「剥了符号的 mangled-name 副本」与「global actor 垫片」。
 - **不在任何镜像里的地址**：iOS 设备 cache 的跨镜像调用是 `bl` 到镜像之间的一段跳板——要么是读 GOT 槽的 stub，要么是 stub island（`adrp x16 / add x16 / br x16`，目标直接算出来、什么都不读，还可能再链一跳）；它的 GOT 槽也合并在镜像外的一片区域里。所以「认 stub」这一步对任何地址都做：先查本镜像索引或 cache 的镜像表，认不出就看它是不是 stub 或 island，是就对跳板的目标再认一次（最多 8 跳），认出的 accessor 记在跳板的地址名下。
 - **经寄存器的调用**（`blr x3`）：看寄存器里装的是什么。从 GOT 槽读出来的值有两种：槽里已经是地址（rebase）就按地址认；槽里只有名字（bind，独立文件）就把名字按上面跨镜像的办法认成一个「函数引用」放在寄存器里。
 - **认不出、但在本镜像 `__TEXT` 里的函数**：不放弃，把它的指令也解码出来交给第三步跟进去算（见「被调函数没名字怎么办」）。
@@ -137,6 +148,13 @@ thunk 里每个 `bl` / `b` 都要知道「调的是谁」，否则无从推演�
 | `instantiatedFromMangledName(…)` | 按另一条 mangled name 实例化出来的类型 | 调用 `__swift_instantiateConcreteTypeFromMangledName` 之后 |
 | `witnessTable` | 一张见证表（不是类型，传参时要跳过） | 调用 `swift_getWitnessTable` 之后 |
 | `opaqueType(描述符, 序号, [实参…])` | 某个声明的第「序号」个 `some` 结果，用这些实参实例化 | 调用 `swift_getOpaqueTypeMetadata2` 之后 |
+| `namedByMetadataSymbol(符号名)` | 一个 metadata 数据符号所指的类型（`$sSiN` 是 `Int`，`$sytN + 8` 是 `()`） | 从按名 bind 的 GOT 槽读出、加上正确偏移的值 |
+| `function(…)` | 一个函数类型：参数、结果、`async` / `throws` / `@Sendable`、isolation 等 | 调用 `swift_getFunctionTypeMetadata*` 之后 |
+| `tuple([…])` | 一个元组，每个元素带可选的标签 | 调用 `swift_getTupleTypeMetadata*` 之后 |
+| `associatedType(of:descriptor:)` | 某个泛型参数（或另一个关联类型）的关联类型，印出来是 `A.Element` | 调用 `swift_getAssociatedTypeWitness` 之后 |
+| `objCClass(runtimeName:)` | 一个 ObjC 类，按运行时名 | 调用 `swift_getObjCClassMetadata` 之后 |
+
+后五种是在运行时拼类型的 thunk 才有的，见后文。寄存器里还可以放一种不是类型的值：按名 bind 来的数据符号加上一个偏移（`ThunkTypeEvaluator.Value.boundDataSymbol`），`add x1, x9, #8` 只累加偏移；它什么时候变成类型，见后文「bind 来的数据符号」。
 
 规则很朴素：`mov` 把表达式从一个寄存器搬到另一个；`str` / `ldr` 在栈槽和寄存器之间搬；调用一个 accessor 时按 ARM64 的调用约定收集实参（x1、x2、x3，超过三个从 x1 指向的栈缓冲区取），实参里的见证表按被调类型的泛型签名跳过；`ret` 或尾调用时，x0 里的表达式就是答案。
 
@@ -150,7 +168,7 @@ thunk 里每个 `bl` / `b` 都要知道「调的是谁」，否则无从推演�
 
 求值器遇到一个既不是 accessor、也不是 runtime 入口、又在本镜像 `__TEXT` 里的调用目标时，就把它当成「带着现在的寄存器继续执行」：新开一个子求值器，指令换成被调函数的，寄存器表和栈模型整份复制过去，跑完后把它离开时 x0 里的值当成这次调用的结果，x1–x17 作废，x19–x28、sp 和调用方自己的栈模型保持原样（这是 ARM64 调用约定保证的）。这条规则只对开过栈帧的被调函数成立：一次也没动过栈指针的被调函数（machine outliner 拆出来的 outlined helper）是调用方函数体的一部分，它离开时的整份状态都归调用方，见后文「frameless callee：效果整份采纳」。子求值器先按调用方的分支策略跑，跑出来没类型而且它自己判定过某个条件，就换相反的策略再跑一遍，取有类型的那次（两次都没类型时，取真正离开了被调函数的那次，见后文「frameless callee：效果整份采纳」）——缓存命中那一支返回的是读不出来的缓存内容，未命中那一支才构造类型，和分析器对无版本检查的 thunk 用的是同一条规则。
 
-三个绝不：**可用性检查的调用绝不跟进**（它的结果必须保持未知，后面的 `cbz` 才轮得到策略跑两次；分析器把它的地址传给求值器。检查藏在 outlined helper 里时，跟进的是 helper，不跟的是 helper 尾调用的那个检查函数）；**正在跟进的函数不再进第二次**（递归）；**深度上限 3**。经寄存器的调用（`blr`）没有静态目标，分析器的单查找回退永远不会拿它当答案；被跟进的函数里发生的调用都记在进入它的那条指令名下，所以回退数调用次数时看得穿这层跟进。
+三个绝不：**可用性检查的调用绝不跟进**（它的结果必须保持未知，后面的 `cbz` 才轮得到策略跑两次；分析器把它的地址传给求值器。检查藏在 outlined helper 里时，跟进的是 helper，不跟的是 helper 尾调用的那个检查函数）；**同一个函数带着同样的参数不再进第二次**（递归：入口相同、而且进入时 `x0`–`x7` 与跟进栈里那一层完全相同才算；同一个 helper 带不同参数重入照常跟进，见后文「重入」）；**深度上限 4**。经寄存器的调用（`blr`）没有静态目标，分析器的单查找回退永远不会拿它当答案；被跟进的函数里发生的调用都记在进入它的那条指令名下，所以回退数调用次数时看得穿这层跟进。
 
 顺带的好处：第二步里那条「专用 accessor 的本地符号被剥掉就走不了」的路现在也通了——剥了符号的专用 accessor 就是一个「本镜像内没名字的函数」，跟进去照样能算。
 
@@ -163,10 +181,11 @@ thunk 里每个 `bl` / `b` 都要知道「调的是谁」，否则无从推演�
 - `argument(k)`：这是 thunk 主人的第 k 个泛型实参。它对应哪个泛型参数，要看主人的泛型上下文：参数缓冲区的布局是「每一层的 key 参数按签名顺序排，然后是见证表」，所以给 seam 传一份「每层哪些参数是 key」（`AccessorThunkOwnerLayout`），就能把第 k 个词映射成第 `(depth, index)` 个参数节点，交给既有的泛型实参替换管线换成真实实参（或未特化时打印成 `A`）。
 - `instantiatedFromMangledName`：直接 demangle 那条 mangled name。
 - `opaqueType(描述符, 序号, 实参)`：拼成 demangler 读 mangled name 里同一个 opaque 类型引用时得到的那个 `opaqueType` 节点，之后的实参替换与按名展开原样接手，见后文「opaque 类型分支」。
+- 在运行时拼出来的五种（metadata 符号、函数类型、元组、关联类型、ObjC 类）：拼成 demangler 读同一个类型的 mangled name 时得到的那棵树，形状照运行时自己从 metadata 还原名字的 `_swift_buildDemanglingForMetadata`，见后文各小节；每一种都有测试拿真实 mangled name demangle 出的节点逐个对照（`RuntimeBuiltTypeNodeTests`）。
 
 ### 宁可不猜
 
-整条链的原则是「宁可留占位符，不出一个真实但错误的类型」，因为后者肉眼看不出来。具体的拒绝点：调用目标认不出、`csel` 的条件码没建模、metadata 的 kind 不是 struct / enum / optional、非 key 参数的泛型链、类型实参命不了名、opaque 类型的实参分不清该放在哪一层。没有版本检查的 thunk，一处拒绝它就留占位符；有版本检查的，任何一支被拒绝，整个 thunk 都留占位符——只读出一支时，分不清那是当前平台的类型还是旧系统的类型，印出来却是一条不带条件的 `typealias`（Eudic 的 `DictDownloadView.Body` 曾这样把 macOS 13 以前的类型印成了答案）。这条规则在 `AccessorThunkReader` 给候选起名之后统一执行，求值器的结果和单次查找回退都经过它。
+整条链的原则是「宁可留占位符，不出一个真实但错误的类型」，因为后者肉眼看不出来。具体的拒绝点：调用目标认不出、`csel` 的条件码没建模、metadata 的 kind 不是 struct / enum / optional、非 key 参数的泛型链、类型实参命不了名、opaque 类型的实参分不清该放在哪一层；在运行时拼类型的那几种，flags 里任何一位认不出、标签串或描述符认不出也算（逐类见后文「在运行时拼类型的 thunk」）。没有版本检查的 thunk，一处拒绝它就留占位符；有版本检查的，任何一支被拒绝，整个 thunk 都留占位符——只读出一支时，分不清那是当前平台的类型还是旧系统的类型，印出来却是一条不带条件的 `typealias`（Eudic 的 `DictDownloadView.Body` 曾这样把 macOS 13 以前的类型印成了答案）。这条规则在 `AccessorThunkReader` 给候选起名之后统一执行，求值器的结果和单次查找回退都经过它。
 
 ## 独立文件和 cache 差在哪
 
@@ -244,6 +263,8 @@ ret
 
 检查的平台与版本从 helper 里的四个立即数读；`PlatformAvailabilityCheck.checkFunctionAddress` 记的是 `X`（真正的检查函数），不是 helper。不跟进的也是 `X`：helper 本身照常被求值器跟进，所以 helper 在四个立即数之前做的事会保留下来——现编的 `-Osize` 探针里就有一个 helper 先 `ldp x19, x21, [x0]` 取了 thunk 的实参，再设版本检查的参数。`cbz w0` 仍在 `bl H` 之后，后面看条件方向的逻辑原样适用。
 
+四个立即数也可能一半在 thunk、一半在 helper（Rex），而且不论哪种形状，第一个参数都必须是 Mach-O 认得的平台、被调函数不能是已认出的运行时入口，见后文「拆开的版本检查与转跳 thunk」。
+
 ### frameless callee：效果整份采纳
 
 求值器跟进一个被调函数时，原来的规则是 AAPCS64（ARM64 的过程调用约定）：被调方离开后只认它的 `x0`，`x1`–`x17` 作废，被调方往调用方栈上写的东西也不带回来。对开过栈帧的函数这是对的——前文「被调函数没名字怎么办」里的合并 accessor 就是这种函数。对 outlined helper 这条规则恰好错了：helper 存在的意义就是替调用方设寄存器和栈槽，丢掉它们等于没跟进。
@@ -251,7 +272,9 @@ ret
 所以现在按「被调函数动没动过栈指针」分两种。求值器记着自己有没有给 `sp` 赋过值、作废过 `sp`、或者执行过任何写回式访存（`[sp, #-0x20]!` 这种会顺带改基址寄存器的写法），任何一样都算动过：
 
 - **一次也没动过**（frameless callee）：它就是调用方函数体的一段，离开时的寄存器表、SIMD 字和栈模型整份成为调用方的状态，像把它的指令就地展开一样。
-- **动过**：照旧按 AAPCS 处理，只取 `x0`。开栈帧的函数在开头用写回式 `stp` 保存寄存器，求值器会为此作废整个栈模型，结尾恢复出的 `x19` 等因此都成了未知；如果整份采纳，反而会把 AAPCS 保证不变的值也丢掉。
+- **动过**：照旧按 AAPCS 处理，只取 `x0`。开栈帧的函数在开头用写回式 `stp` 保存寄存器，结尾恢复出的 `x19` 等对求值器来说不一定还是进来时的值；如果整份采纳，反而会把 AAPCS 保证不变的值也丢掉。
+
+序言里那条往栈上的前序写回（`stp x29, x30, [sp, #-16]!`）求值器按位移挪栈指针、保留栈上原有的内容（它仍算「动过栈指针」）：开了栈帧的被调函数照样读得到调用方放在栈上的实参缓冲区——Paste 的 Extended 回部署 helper（见后文「函数类型」）就是这样读到参数数组的。以前这条指令会清空整个栈模型。后序写回、基址不在栈上的写回仍让栈指针变未知、栈模型作废。
 
 被调函数以尾调用离开时，它自己的那次求值已经按尾调用目标处理过：认得出的目标（accessor、runtime 入口）作废 `x0`–`x17`，`x0` 是目标的结果；既认不出也跟不进的目标（比如故意不跟的版本检查函数），现在也先作废调用方保存的寄存器，再以未知结果离开。所以 helper A 被整份采纳之后，`w0` 是未知值，而不是它设的平台编号 1，`cbz w0` 仍由分支策略决定。尾调用跟进到一个开过栈帧的函数时同样先按 AAPCS 作废 `x0`–`x17` 再写回 `x0`，否则外层被整份采纳的 helper 会把过时的 `x1`–`x17` 带回调用方。
 
@@ -269,7 +292,7 @@ ControlCenter 的 thunk 用 128 位的 `q0` 一次搬两个实参字。解码器
 
 样本四的两支不是调某个类型的 metadata accessor，而是取 SwiftUI 的两个 opaque 类型——`View.staticAllowsWindowActivationEvents()` 与 `View.allowsWindowActivationEvents(_:)` 的 `some View` 结果。取 opaque 类型的 runtime 入口是 `swift_getOpaqueTypeMetadata2(request, arguments, descriptor, index)`：`x2` 是 opaque 描述符，`x3` 是第几个 `some` 结果，`x1` 指向实参缓冲区。求值器认出这个入口（`ThunkCallee.opaqueTypeMetadata`）后，结果是表达式 `opaqueType(descriptor:ordinal:typeArguments:)`：
 
-- **描述符有两种来源**：本镜像里的地址（`adrp` / `add` 算出来），或者一个 GOT 槽按名字 bind 到别的镜像的 `…QOMQ` 符号（样本四就是这种）。后者以前读出来是「不认识的 bind」直接丢掉，现在求值器把槽里的名字留成一个值（`ThunkTypeEvaluator.Value.boundSymbol`），它不是类型，也不是 0。只有 bind 名 demangle 出来是 opaque 类型描述符时才这样留（环境经 `ThunkEvaluationEnvironment.opaqueTypeDescriptorName(boundInSlotAt:)` 回答，`MachOThunkEnvironment` 用非缓存的 demangle 判断）；环境分类不了的其余 bind——依赖镜像里找不到的函数、不在名单里的能力标志、可能是 weak 而为空的数据符号——一律读成未知，对它做 `cbz` / `cmp` 时交给分支策略两边都走，不当成「非零」替它猜值。描述符地址落在 cache 里别的镜像时不跟，那一支留占位。
+- **描述符有两种来源**：本镜像里的地址（`adrp` / `add` 算出来），或者一个 GOT 槽按名字 bind 到别的镜像的 `…QOMQ` 符号（样本四就是这种）。后者以前读出来是「不认识的 bind」直接丢掉，现在求值器把槽里的名字留成一个值（`ThunkTypeEvaluator.Value.boundSymbol`），它不是类型，也不是 0。只有 bind 名 demangle 出来是 opaque 类型描述符时才这样留（环境经 `ThunkEvaluationEnvironment.opaqueTypeDescriptorName(boundInSlotAt:)` 回答，`MachOThunkEnvironment` 用非缓存的 demangle 判断）；环境分类不了的其余 bind——依赖镜像里找不到的函数、不在名单里的能力标志、可能是 weak 而为空的数据符号——一律读成未知，对它做 `cbz` / `cmp` 时交给分支策略两边都走，不当成「非零」替它猜值。描述符地址落在 cache 里别的镜像时，按那个镜像在该地址导出的名字读，见后文「cache 里别的镜像」。
 - **序号**取 `x3` 里的立即数。
 - **实参**从 `x1` 指向的缓冲区读：栈上的缓冲区就读对应的栈槽，指向 thunk 自己的实参缓冲区就是 `argument(0)`、`argument(1)`……缓冲区里哪几个字是类型、哪几个是见证表，由环境回答（`argumentSlots(ofOpaqueTypeDescriptor:)`），见证表跳过，任何一个类型命不了名，整个结果就不给。
 
@@ -295,6 +318,170 @@ thunk 传的实参是扁平的一串，类型名却要分层：demangler 读 man
 
 现编探针 `background` 那一支经 `___swift_instantiateConcreteTypeFromMangledNameAbstractV2` 实例化类型。入口名表原本有无后缀、`V2`、`Abstract` 三个，唯独漏了它。IRGen 用同一个生成函数产出 `V2` 与 `AbstractV2`，参数都是 `(cache, mangledNameRef)`，所以按同一种入口处理。
 
+## 在运行时拼类型的 thunk
+
+上面讲的 thunk 都是「问一次系统版本，二选一」。第三方 app 里剩下的大多数不是：它们在运行时把一个类型一块块拼出来——先拿到参数类型，再调 `swift_getFunctionTypeMetadata2` 拼成函数类型，再交给 `Mutex` 的 accessor。现拼还是按一条 mangled name 实例化，由编译器决定：类型里有泛型参数时只能现拼（`Mutex<((A.Element) -> ())?>`），具体类型有时也这样拼。
+
+宿主（macOS 27.2）上的普查，用 `Scripts/AccessorThunkSurvey/survey.py` 对每个链接 SwiftUI 的二进制跑 `interface`、数 `accessor function at`：
+
+| 范围 | 二进制数 | 改之前 | 现在 |
+|---|---|---|---|
+| `/Applications` 里的第三方 app 与扩展 | 133 | 1051 处（44 个二进制、793 个不同 thunk） | 1 处（Telegram，见「已知降级」里 app 内嵌框架那一行） |
+| 系统 app 与扩展 | 114 | 0 | 0 |
+| dyld cache 里链接 SwiftUI 的框架 | 270 | 231 处（44 个镜像、49 个不同 thunk） | 0 |
+
+改之前的数字已经包含 MachOKitExtensions 的两个修复：3.7.1 补读 `LC_DYLD_INFO` 里的 lazy bind 流，3.7.2 补读没有链式 fixup 的文件里的 rebase opcode。部署目标低于 macOS 12 的 app 用旧格式记录指针，没有这两个修复，调用目标和常量 metadata 都读不出，后面的建模无从谈起。
+
+下面每一小节讲一种形状：认什么、读成什么、认不出时怎样。所有小节共用一条规则——**任何一块认不出，整个结果答 `nil`**，读取器照旧印 `accessor function at N`。一个 flag 位没建模，就不给「去掉了这一位的函数类型」；一个标签串读不准，就不给「没有标签的元组」。
+
+### 剥了符号的 mangled-name 副本
+
+编译器给每个镜像复制一份运行时 helper `__swift_instantiateConcreteTypeFromMangledName`（四种写法：无后缀、`V2`、`Abstract`、`AbstractV2`），thunk 调它，按一条 mangled name 实例化类型。没剥符号时它带本地符号，按名字认（前文第二步）；App Store 上的 app 都 `strip -x` 过，本地符号没了，thunk 调的是一个没有名字的函数。本文管它叫 [runtime helper copy](../Glossary.md#runtime-helper-copy运行时-helper-副本)（运行时 helper 副本）。Paste 的副本（`0x1000fafe4`）长这样：
+
+```asm
+ldr  x8, [x0]                      ; x0 是缓存槽的地址：读缓存字
+cbz  x8, <慢路径>                   ; 缓存为空就去现场实例化
+and  x0, x8, #~1                   ; 命中：去掉标记位，就是类型
+ret
+<慢路径>:
+ldr  x8, [x1]                      ; x1 指向 mangled name 的引用：读出那个字
+asr  x2, x8, #32                   ; 高 32 位：名字的长度
+add  x1, x1, w8, sxtw              ; 低 32 位是相对偏移，加上去得到名字的地址
+mov  w0, #0xff ; mov x3, #0 ; mov x4, #0   ; metadata 状态 0xff（abstract）；generic environment 与 generic arguments 都是空
+bl   swift_getTypeByMangledNameInContextInMetadataState   ; 让 runtime 按名字实例化
+orr  x8, x0, #1 ; str x8, [x19]    ; 打上标记位存回缓存
+```
+
+求值器本可以跟进去，但它不会算 `asr` 和带 `sxtw` 的加法，也不建模 `swift_getTypeByMangledNameInContext*`；有的副本里还有 `ccmp; b.eq`、`tbnz #63` 这种条件跳转。全部建模一遍，绕一圈得到的也只是「`x1` 指向一条 mangled name」——这正是已有路径早就会读的事实。所以改为**按形状认出它**（`RuntimeHelperShapes.isMangledNameInstantiationCopy`），认出后当作有名字的 helper，thunk 交给它的 `x0`（缓存）与 `x1`（名字引用）照旧进 `instantiatedFromMangledName`、由节点构造器 demangle。判据三条，四种写法共用：
+
+1. 跳过至多 6 条建栈帧的指令（往栈上存寄存器、调 `sp` / `x29`、把寄存器拷进 `x19`–`x28`、给返回地址签名），第一次读内存是从入口时的 `[x0]` 读缓存字。也可以先把 `x0` 拷进别的寄存器再经任一个读：Context 的副本（`0x10049faec`）开头是 `mov x8, x0; ldr x0, [x0]`，`x8` 留着算名字的地址。读之前写了 `x0` 或它的拷贝（另搬一个值进去、就地签名）就不认。
+2. 整个函数恰好一次调用（`bl`，或跳出函数的 `b`），目标是 `swift_getTypeByMangledNameInContext`、`…2`、`…InMetadataState`、`…InMetadataState2` 之一（`ThunkCallee.typeByMangledNameInContext`）。经寄存器的调用也算一次，但它本身不认。
+3. 那次调用之前，generic environment 与 generic arguments 两个寄存器是立即数 0：`InMetadataState` 两个入口是 `x3`、`x4`，`InContext` 两个入口是 `x2`、`x3`。helper 实例化的是具体类型，带着调用方选的 environment 解出来的就是别的类型了。
+
+环境只对本镜像里没有名字的地址试这个识别，先只解码开头 12 条预筛（副本的判据看前 7 条，下文垫片的看 12 条），过了才整段解码；正在识别的函数记在 `RuntimeHelperRecognition` 里，识别途中又问回自己就答 `.unknown`。认不出的照旧当没名字的函数跟进，通常就留占位。实测：RuntimeViewer 110 → 18、Rex 69 → 1，读出的是 `Synchronization.Mutex<RexSSH.Error?>`、`OSToolbox.Mutex<Swift.Task<(), Swift.Never>?>` 这类字段。
+
+### bind 来的数据符号与 full metadata 的 +8
+
+独立文件里，thunk 要一个标准库类型的 metadata 时常直接从 GOT 槽读：槽按名字 bind 到 `$sSiN`（`type metadata for Swift.Int`）这样的**数据符号**。以前求值器只认 bind 到函数和 opaque 描述符的槽，别的一律未知。现在环境按 demangle 结构把数据符号分成五种（`MachOThunkEnvironment.dataSymbol(named:)`，结果是 `ThunkBoundDataSymbol`）：
+
+| 种类 | 符号 | 地址点 |
+|---|---|---|
+| `typeMetadata` | 编译器给名义类型（含 bound generic）发的 `…N`，如 `$sSiN`、`$ss6UInt64VN` | 符号地址本身 |
+| `fullTypeMetadata` | runtime 自己定义的几块 full metadata：空元组 `$sytN`、`Any` 的 `$sypN`、`AnyObject` 的 `$syXlN`、builtin 类型的 `$sB…N` | 符号地址 + 8 |
+| `associatedTypeDescriptor` | `…Tl` | — |
+| `protocolRequirementsBaseDescriptor` | `…TL` | — |
+| `objCClass` | `_OBJC_CLASS_$_<运行时名>` | — |
+
+`…Mf`、`…Ma`、`…Mn` 和 C 全局符号都不认，读成未知。槽里读出的值是 `.boundDataSymbol(符号, addend: 0)`，`add` 立即数只累加 addend；只有 `typeMetadata` 加 0、或 `fullTypeMetadata` 加 8 时它才是一个类型（`namedByMetadataSymbol`），节点由 `ThunkTypeNodeBuilder.typeNode(forMetadataSymbolNamed:)` 沿 `global → typeMetadata → type` 逐级取出。
+
++8 那条规则不能放宽到所有符号：runtime 用 `METADATA_SYM` 定义的那几个，符号指的是 full metadata，地址点在 8 字节之后；编译器发的 `$sSiN` 本身就是地址点，`$sSiN + 8` 指进 metadata 内部，读成 `Int` 就是一个真实但错误的类型。Paste 的 `Mutex<()>`（`0x1007b1820`）把 `()` 交给 `Mutex` 的 accessor 时写的是 `ldr x9, [GOT $sytN]; add x1, x9, #8`，整个读成 `Synchronization.Mutex<()>`。对这种值做 `cbz` / `cmp` 时不判定，交给分支策略：数据符号可能是 weak import，加载时为空。
+
+rebase 到某个地址的槽（cache 里、或本镜像内）照旧是地址；关联类型与 ObjC 类那两处需要知道地址上是什么时，再问 `dataSymbol(at:)`：本镜像查符号（查不到再看协议描述符，见「关联类型」），cache 里别的镜像查它导出的名字（见「cache 里别的镜像」）。
+
+### 函数类型
+
+函数类型的 metadata 由运行时按 flags 字和参数现拼。入口分四类（`ThunkCallee.FunctionTypeMetadataEntryPoint`），IRGen 按函数类型的样子选：
+
+| 入口 | 什么时候用 | 参数在哪 |
+|---|---|---|
+| `swift_getFunctionTypeMetadata0`…`3`（`.parametersInRegisters`） | 0–3 个参数，没有参数 flags、global actor、扩展 flags，不可微 | `w0` flags，`x1`… 依次是参数，下一个寄存器是结果 |
+| `swift_getFunctionTypeMetadata`（`.parameterBuffer`） | 其余 | `w0` flags，`x1` 栈上的参数数组，`x2` 常量参数 flags 数组，`x3` 结果 |
+| `swift_getFunctionTypeMetadataGlobalActor`，及回部署用的 `…Standalone`、`…BackDeploy`（`.globalActor`） | 带 global actor | 同上，多一个 `x1` diffKind（必须是 0），`x5` 是 global actor |
+| `swift_getExtendedFunctionTypeMetadata`（`.extended`） | 带扩展 flags（typed throws、isolation、`sending` 结果） | 同 global actor，再加 `w6` 扩展 flags、`x7` 抛出的错误类型 |
+
+flags 字常用两条指令拼出：`mov w0, #2; movk w0, #0x6500, lsl #16` 得到 `0x65000002`——2 个参数，escaping、throws、async、`@Sendable`。所以解码器现在认 `movk`（`ThunkOperation.moveImmediateKeepingOtherBits`）：目标寄存器原值是已知立即数就合并，否则忘掉。参数 flags 数组是编译器放在 thunk 旁边的常量，经 `uint32Values(at:count:)` 读，要求整段在本镜像内。
+
+解码集中在一处（`ThunkFunctionTypeDecoding`，内部类型），flags 用 ABI 层已有的 `FunctionTypeFlags`、`FunctionTypeExtendedFlags`、`FunctionParameterTypeFlags` 读。答 `nil` 的情况：任何一个 flag 字有未定义的位；可微函数（differentiable 位）与 `@noDerivative` 参数；扩展 flags 里的 inverted protocols（`~Copyable` 的函数类型）；flags 与实际传的东西对不上（参数个数、有没有参数 flags、global actor、扩展 flags、错误类型，只有一边有）；global actor 与别的 isolation 同时出现；typed throws 没设 throws；任何一个参数或结果读不出。结果是 `.function(ThunkTypeExpression.FunctionType)`，节点由 `ThunkTypeNodeBuilder.functionTypeNode(for:typeNode:)` 照 `_swift_buildDemanglingForMetadata` 的形状拼：convention 决定 `functionType` / `noEscapeFunctionType` / `objCBlock` / `cFunctionPointer` / `thinFunctionType`，参数外面依次包 ownership、isolated、sending，`@autoclosure` 照运行时不留痕迹。
+
+Reveal 的 `0x10028cccc` 先取关联类型（见下一小节），然后（示意，寄存器之间的搬运从简）：
+
+```asm
+mov  x1, x0                        ; 参数 1：刚拿到的 A.Element
+mov  w0, #2 ; movk w0, #0x6500, lsl #16   ; flags 0x65000002
+mov  x2, x1 ; mov x3, x1           ; 参数 2 与结果：同一个 A.Element
+b    swift_getFunctionTypeMetadata2
+```
+
+读成 `@Sendable (A.Element, A.Element) async throws -> A.Element`。
+
+**Extended 的回部署 helper。** 只带 `nonisolated(nonsending)` 一个扩展 flag、而 `swift_getExtendedFunctionTypeMetadata` 是 weak 链接时，IRGen 生成一个 helper：先看 weak 槽是不是空，非空调 Extended，空就调通用入口、丢掉 isolation。这里不需要特判：weak 槽 bind 到一个环境认得的函数，读成函数引用、判为非零，求值器自然走 Extended 那支。Paste 的 `2421684` 读成 `nonisolated(nonsending) (PasteLicensingAppStore.Offer.Request) async -> PasteLicensingAppStore.Offer.Resolution`。这个 helper 开了栈帧，参数数组在调用方的栈上，靠的是前文「frameless callee」里讲的前序写回建模。
+
+### global actor 垫片
+
+部署目标上没有并发 runtime 的 app 会链进 `libswiftCompatibilityConcurrency.a`，它给 `swift_getFunctionTypeMetadataGlobalActor` 提供一个垫片（`swift_getFunctionTypeMetadataGlobalActorBackDeploy`）：保存 `x0`–`x5`，经 `dispatch_once` 跑一次初始化——`dlsym(RTLD_DEFAULT, "swift_getFunctionTypeMetadataGlobalActor")`，找不到再试 `"…Standalone"`，结果存进一个槽——恢复参数，`ldr x6, [槽]; br x6`。求值器跟不进 `dlsym`，所以整条链按形状认（`RuntimeHelperShapes.isGlobalActorFunctionTypeShim`），认出后就是 `.functionTypeMetadata(.globalActor)`：
+
+- 每条路径都以 `br xN` 结束，`xN` 从同一个常量槽读出，`x0`–`x5` 还是进来时的值；`ret`、经寄存器的调用、`b` 出去的路径都不算；
+- 函数里每次调用都是那次 once 调用：直接调 `dispatch_once`，或调一个设好 token 与 block 再尾调用它的函数（经 `importedFunctionName(calledAt:)` 认 stub 背后的名字）；
+- block 的 invoke 函数只向 `dlsym` 要那两个名字（经 `cString(at:)` 读），把结果写进同一个槽，别的什么都不写。
+
+Arc 与 Pasteboard Viewer 的垫片带内联的 `dispatch_once` 快路径（`cmn x8, #-1; b.ne`），只有慢路径的写法也认。预筛看开头 12 条：先出现条件分支，或 `x0`–`x5` 全存进被调方保存的寄存器之后才出现调用。任何一环不符就不认。两个 app 都读成 `@Swift.MainActor @Sendable (SwiftUIIntrospect.IntrospectionPlatformViewController) -> A?`，与 swiftui-introspect 的源码一致。
+
+### 关联类型
+
+泛型类型的字段常要现拼 `(A.Element) -> ()` 这样的类型，`A.Element` 由 `swift_getAssociatedTypeWitness(request, wtable, conformingType, reqBase, assocType)` 拿（Reveal 那个 thunk 的前半段）：
+
+```asm
+ldp  x2, x1, [x0]                  ; 实参缓冲区：x2 = A，x1 = A: AsyncSequence 的 witness table
+ldr  x3, [GOT]                     ; AsyncSequence 的要求基址描述符（…TL）
+ldr  x4, [GOT]                     ; AsyncSequence.Element 的关联类型描述符（…Tl）
+mov  w0, #0xff
+bl   swift_getAssociatedTypeWitness   ; x0 = A.Element
+```
+
+结果是 `associatedType(of:descriptor:)`，条件是：`x2` 是泛型实参或另一个关联类型（具体类型时编译器根本不调这个入口，出现了说明读错了）；`x3` 与 `x4` 分别是要求基址与关联类型描述符，demangle 出的协议节点相同（比节点不比文本，`Tl` 把成员名写在协议前、`TL` 把协议写在最前）。witness table 不参与命名。节点是 `dependentMemberType`，里面的 `dependentAssociatedTypeRef` 只带成员名、不带协议——编译器在基类型只遵循一个声明该名字的协议时就这样 mangle，带上协议会印成 `A.Swift.AsyncSequence.Element`。`swift_getAssociatedConformanceWitness` 只产出 witness table。fixture 的 `Mutex<((Sequence.Element) -> Void)?>` 读成 `Synchronization.Mutex<Swift.Optional<(A.Element) -> ()>>`。
+
+**剥了符号的描述符。** 静态链接进 app、又一起被剥了符号的库（Ducky、Context 里的 swift-sharing），`x3`、`x4` 是本镜像里的地址，上面没有符号。描述符本身还在 runtime 找它的地方：关联类型描述符是某个协议描述符要求表里种类为 `associatedTypeAccessFunction` 的一项，要求基址是要求表起点前一格（`getRequirementBaseDescriptor`）。`ProtocolRequirementDescriptorIndex` 扫一遍 `__swift5_protos` 建「偏移 → 要求」的表（每镜像一次，`SharedCache` 的 `.thunkResolution` 组），名字取协议描述符自己的上下文名与关联类型名表，名表与关联类型要求按表中顺序一一配对（runtime `findAssociatedTypeName` 的约定）。认出的描述符拼成编译器本来会给的符号名（`…TL` / `…Tl`），remangle 后读回核对是同一个协议、同一个成员才用，所以求值器与节点构造器的规则原样适用。数量对不上或名表读不出，整个协议都不认；名字含 ASCII 标点（raw identifier 的转义）不认；同一偏移被两项占用，两项都不认。Ducky `1063580` 读成 `@Sendable () -> A.Value`，与 swift-sharing 的 `_SharedKeyDefault.defaultValue` 一致；RuntimeViewer `5297800` 读成 `OSToolbox.Mutex<SwiftSpecialization.IndexerConformanceProvider<A.MachO>?>`。
+
+### 元组
+
+`swift_getTupleTypeMetadata2` / `3(request, 元素…, labels, proposedWitnesses)` 的元素在寄存器里，标签串在下一个寄存器；通用入口 `swift_getTupleTypeMetadata(request, flags, elements, labels, proposedWitnesses)` 的元素在栈上的数组里，flags 的低 16 位是元素个数。标签串由 `cString(at:)` 读，`0` 表示都没有标签；否则必须恰好是 n 个标签、每个后面跟一个空格（空串表示那一位没有标签），每个是普通标识符。答 `nil` 的情况（`ThunkTupleTypeDecoding`）：flags 除元素个数与「非常量标签」两样以外有别的位，或置了「非常量标签」（标签串运行时才拼，来自参数包）；少于 2 个元素（编译器建 `()` 和单元素元组不调 runtime）；标签数与元素数对不上；SE-0451 的 raw identifier 标签（串里保留反引号、空格写成 U+00A0，没建模）。实测读出 `(childChannelSetup: A, configuration: HummingbirdCore.ServerConfiguration, onServerRunning: (@Sendable (_: any NIOCore.Channel) async -> ())?)`；LinearMouse 的 `2422908` 两支都是 `TupleView<(A, ModifiedContent<B, SettingsDescriptionViewModifier>)>` 一类，常量元素的 metadata 要靠 MachOKitExtensions 3.7.2 读 rebase opcode。
+
+### ObjC 类
+
+```asm
+ldr  x0, [x2]                      ; 类引用：一个指向 ObjC class object 的槽
+bl   objc_opt_self                 ; 确保类已初始化，原样返回它
+bl   swift_getObjCClassMetadata    ; 包成 Swift 的 metadata
+```
+
+CleanShot X 与 HapiGo（同一个开发者，都静态链接 Alamofire）的 thunk 都经这样一个剥了符号的 helper。`objc_opt_self` 与 `swift_getInitializedObjCClass` 读成 `.objCClassObject`（原样留下 `x0`），`swift_getObjCClassMetadata` 读成 `.objCClassMetadata`，`x0` 认得出运行时名时结果是 `objCClass(runtimeName:)`：类引用 bind 到 `_OBJC_CLASS_$_<名字>`（addend 必须是 0），或 rebase 到本镜像 `__objc_classlist` 里某个 class object 的地址（运行时名由 SwiftObjCInterop 的 `ObjCRuntimeNames.classRuntimeNamesByClassObjectOffset(in:)` 读，每镜像一张表）。节点先经 `NodeTypeNaming.swiftClassNode(fromRuntimeName:)` 认 Swift 类的 ObjC 名，否则是 `__C.<名字>`。实测读出 `let provider: @Swift.MainActor () async throws -> __C.NSXPCConnection`。语料里还没有 Swift 类经 ObjC 名读回的真实样本，那条路径只有单元测试。
+
+### 重入
+
+Pasteboard Viewer 的 `1420724` 经一个 lazy-cache helper（`0x1000229d4`）拿类型：它收 `x1` 缓存槽、`x2` 构造函数、`x3` 外层 accessor，`blr x2` 进到 `0x10015ad98`；后者设好另一组 `x1`–`x3`，又 `b 0x1000229d4`——同一个 helper、不同参数——这次构造到 `0x1001456b0`，最里层才是 `ldr x8, [GOT $sytN]; add x1, x8, #8; mov w0, #0x64000000; bl swift_getFunctionTypeMetadata0`。以前「正在跟进的函数不再进第二次」把第二次进入当成递归拒绝，链条又要四层、超过深度上限 3。现在跟进栈的每一层记下入口地址和进入时的 `x0`–`x7`，入口相同而且 `x0`–`x7` 全等才算递归，深度上限 4。这个字段读成 `Swift.AsyncStream<@Sendable () async -> ()>.Continuation?`。
+
+### 拆开的版本检查与转跳 thunk
+
+machine outliner 还会把版本检查的四个立即数切成两半。Rex 的 `31028`：
+
+```asm
+mov  w0, #1 ; mov w1, #0xe ; mov w2, #5   ; thunk 里写前三个：macOS 14.5
+bl   H
+; H：
+mov  w3, #0                        ; helper 里写第四个
+b    __isPlatformVersionAtLeast
+```
+
+`availabilityCallSite` 现在试第三种形状：`bl H` 前紧挨着按顺序写 `w0`…`w(k−1)` 的立即数，`H` 在尾调用（跳过 arm64e 的返回地址校验）之前紧挨着写 `wk`…`w3`，合起来恰好四个；`k > 0` 时 `H` 在校验之前只能有这几条，免得 helper 改写 thunk 已经写好的参数、读出另一个版本号。不成立就退回「helper 写全四个」的旧规则。Rex 的 `RexDiagnostics.ActionsToolbarContent.Body` 现在是「macOS 14.5 or later」与「before macOS 14.5」两支。
+
+三种形状都多了两条约束，因为光看四个小立即数不够特别：第一个参数必须是 Mach-O 认得的平台（MachOKit 的 `Platform`，`unknown` 与 `any` 不算），被调函数是环境认不出的或认作版本检查的。UTM 的 `592884` 在调 global actor 入口前写的 `mov w0, #0x74000000; mov x1, #0; mov x2, #0; mov x3, #0` 曾被认成版本检查，能印出 `platform 1946157056 0.0 or later` 这种假条件。
+
+**转跳 thunk**：整个 thunk 只是一条 `b` 到另一个函数（LinearMouse 的 `0x1001fa340` 是 `b 0x1001f9c9c`），版本检查在被跳到的那个函数里。`AccessorThunkAnalyzer.analyze` 在 thunk 只有一条 `b X`、`X` 环境认不出名字又解码得出时，改为分析 `X`，最多两跳；一条单独的 `b` 原样交出全部参数寄存器，所以这样读是精确的。超过两跳整个 thunk 答空、记 `noRecognizedShape`。以前它被当成尾调用跟进去、连检查函数体一起跑，读成某一支的类型而且不带条件。
+
+### 版本检查有一支读不出
+
+这批 thunk 新读出的每一支都要过前文「宁可不猜」那条规则：有版本检查、但不是每一支都读出时，整个 thunk 留占位。普查时它让 14 个系统 widget 扩展各一个 thunk 暂时变回占位——回退支是 `ldr q0, [sp]; fmov x0, d0`（原样返回 owner 的泛型实参），旧输出只印了满足支、不带条件；补上 `fmov`（前文「SIMD 寄存器」）之后两支都读出。
+
+### cache 里别的镜像
+
+cache 里的 GOT 槽是 dyld 填好的地址，指向的东西可能在别的镜像里。三种情况：
+
+- **opaque 描述符在别的镜像**（SwiftUI 的 `popover` 对 `popoverCore`、`allowsWindowActivationEvents` 对 `staticAllowsWindowActivationEvents`，SE-0360 的写法）。`opaqueTypeDescriptorOrigin(of:)` 经 `CacheImageLocator` 找到所在镜像，在那里核实它是 opaque 类型描述符，再用那个镜像在这个地址**导出的名字**（`…QOMQ`）走按名路径命名——symbolic reference 的索引只在本镜像的读取上下文里有效。「地址 → 导出名」的表每镜像建一次（`SharedCache` 的 `.thunkResolution` 组），建表前按拼写只留可能有用的几种（`MQ`、`N`、`Tl`、`TL` 结尾与 `_OBJC_CLASS_$_` 开头）。没有导出名就答 `nil`。顺带收紧了单次查找回退：唯一那次调用的目标被环境认作某个运行时入口时（这里是 `swift_getOpaqueTypeMetadata2` 的 stub），不再当成 accessor。GameControllerSettingsUI 的 `4520419152` 现在按 macOS 15.1 分出 `popoverCore` 与 `popover` 两支；ImagePlaygroundInternal 一个 thunk 在输出里重复了 117 次，也一起读出。
+- **常量 metadata 在别的镜像**。`MetadataNaming.typeNode(forMetadataAt:addressSpace:in:owningImage:)` 对本镜像以外的地址，经 `MachOThunkEnvironment.foreignCacheImage(holding:)` 找持有它的镜像，先查那个镜像在该地址的导出名（同一张表），再读 record。不用 `CacheImageLocator` 直接答：它只看 `__TEXT`，而 cache 把所有镜像的 `__TEXT` 排成一段、数据另排一段，一个数据地址会被算到 `__TEXT` 那段最后一个镜像头上。所以先问 locator 并核对 segment，不中再到本镜像的直接依赖及其 re-export 里按 segment 找（`DependencyImageResolver.image(holding:searchPaths:)`）——槽是 dyld 按这些库的导出填的。不用那个镜像的符号索引，因为建 SwiftUI 的要好几秒（AppleMediaServicesUIKitInternal 的样本会从 0.25 秒涨到 10.9 秒）。找不到持有镜像时照旧经本镜像读：cache 镜像的读取器能读整个 cache 的字节，struct 的 record 读得出，class 读不出。描述符字的 rebase 目标带最高位时不再 trap（`Int(exactly:)`），答 `nil`。
+- **`fmov` 搬运**（`_RealityKit_SwiftUI`、PasswordManagerUI）：见前文「SIMD 寄存器」。
+
+`_RealityKit_SwiftUI` 的 `3720132280` 现在是「macOS 26.0 or later」`rootEntityGestureResponder()` 的 opaque 返回类型与回退支 `A`；AppleMediaServicesUIKitInternal 的 `3788272724` 是「macOS 14.5 or later」`SwiftUI.LimitedAvailabilityToolbarContent`，回退支含 `TupleToolbarContent<()>`。
+
 ## 进程内的另一条路
 
 在进程内读（`MachOImage`）时不需要这套推演：runtime 就在手边，直接让它执行 thunk。做法是把整条 witness 的 mangled name 连同 conforming type 的描述符和它 metadata 里的泛型实参区一起交给 `swift_getTypeByMangledNameInContext`——这正是 runtime 自己解析关联类型 witness 时的调用方式，thunk 第一条指令 `ldr x19, [x0]` 读的就是那块实参区，所以必须传真实的区，不能传空。答案通过 `_mangledTypeName` 拿回来再 demangle。
@@ -317,19 +504,22 @@ Sources/Analysis/SwiftThunkAnalysis/
 ├── SwiftThunkAnalysis.swift                    # 模块说明
 ├── Instructions/
 │   ├── ThunkInstruction.swift                  # 我们自己的指令词汇表（寄存器含 SIMD 寄存器、操作、条件码）
-│   └── CapstoneThunkDecoder.swift              # 第一步：Capstone 解码 → 词汇表；函数边界判定；SIMD 的 q / d 读写
+│   └── CapstoneThunkDecoder.swift              # 第一步：Capstone 解码 → 词汇表；函数边界判定（含往回跳的 b）；SIMD 的 q / d 读写与 fmov；movk
 ├── Analysis/
-│   ├── ThunkTypeExpression.swift               # 第三步的值域：类型表达式（含 opaqueType）、被调方分类（含 opaqueTypeMetadata）、求值环境协议
-│   ├── ThunkTypeEvaluator.swift                # 第三步：符号求值器，照走控制流，两种分支策略；跟进本镜像内没名字的被调函数，没动过栈指针的整份采纳；SIMD 字；swift_getOpaqueTypeMetadata2
-│   ├── AccessorThunkAnalyzer.swift             # 认版本检查（thunk 里或 outlined helper 里）；两次策略求值 → 候选列表（哪次是满足支）
+│   ├── ThunkTypeExpression.swift               # 第三步的值域：类型表达式（含 opaqueType、function、tuple、associatedType、objCClass）、被调方分类、求值环境协议、ThunkBoundDataSymbol
+│   ├── ThunkTypeEvaluator.swift                # 第三步：符号求值器，照走控制流，两种分支策略；跟进本镜像内没名字的被调函数（按入口与参数判递归），没动过栈指针的整份采纳；SIMD 字；在运行时拼类型的各个入口
+│   ├── ThunkFunctionTypeDecoding.swift         # 函数类型与元组的 flags、参数 flags、标签串：认不出的一律 nil（ThunkFunctionTypeDecoding、ThunkTupleTypeDecoding）
+│   ├── RuntimeHelperShapes.swift               # 按形状认剥了符号的 mangled-name 副本与 global actor 垫片
+│   ├── AccessorThunkAnalyzer.swift             # 认版本检查（thunk 里、outlined helper 里、拆在两边）；转跳 thunk；两次策略求值 → 候选列表（哪次是满足支）
 │   ├── AccessorThunkProgram.swift              # 候选、条件、版本检查、降级原因的数据结构
 │   └── ThunkRegisterTracker.swift              # 0028 遗留的寄存器跟踪（单次查表读法的回落）
 └── Resolution/
     ├── AccessorThunkReader.swift               # 入口：偏移 → 反汇编 → 分析 → 每支的类型节点
-    ├── MachOThunkEnvironment.swift             # 第二步：给调用目标起名（accessor 索引、本地符号、stub、槽位、跨镜像、bind 槽 → 函数引用）；解码被跟进的函数；opaque 描述符的位置与实参槽位
-    ├── DependencyImageResolver.swift           # 独立文件：bind 名 → 按搜索路径找到的依赖镜像（直接依赖加它们 re-export 的库）→ 它导出表里的位置（按根镜像共享）
+    ├── MachOThunkEnvironment.swift             # 第二步：给调用目标起名（accessor 索引、本地符号、形状识别、stub、槽位、跨镜像、bind 槽 → 函数引用）；数据符号分类；解码被跟进的函数；opaque 描述符的位置与实参槽位；cache 里别的镜像的导出名与持有镜像
+    ├── DependencyImageResolver.swift           # 独立文件：bind 名 → 按搜索路径找到的依赖镜像（直接依赖加它们 re-export 的库）→ 它导出表里的位置（按根镜像共享）；按 segment 找持有某地址的依赖镜像
+    ├── ProtocolRequirementDescriptorIndex.swift # 偏移 → 本镜像某协议的要求基址或关联类型要求（剥了符号的描述符靠它命名）
     ├── MetadataAccessorIndex.swift             # accessor 地址 → 类型描述符（按镜像缓存）
-    ├── ThunkTypeNodeBuilder.swift              # 第四步：表达式 → 类型名节点；opaqueType 按命名声明分层
+    ├── ThunkTypeNodeBuilder.swift              # 第四步：表达式 → 类型名节点；opaqueType 按命名声明分层；函数类型、元组、关联类型、ObjC 类照 _swift_buildDemanglingForMetadata；MetadataNaming 认别的 cache 镜像
     └── AccessorThunkOwnerLayout.swift          # thunk 主人的泛型参数布局（argument(k) 对应哪个参数）
 
 MachOKitExtensions: Sources/MachOAddressResolution/（0.25.0 起在 MachOKitExtensions 包里；从 SwiftThunkAnalysis 抽出，交叉引用的文件模式共用）
@@ -359,6 +549,7 @@ Sources/Output/SwiftDeclarationRendering/
 - **解码器**（`CapstoneThunkDecoderTests`，真实编码）：条件跳转带目标、`brk` 是陷阱、不认识的指令报它写的寄存器、PAC 指令保值。
 - **oracle 测试**（`ConstructedThunkOracleTests`）：这是整套功能里最重要的一条。对 SwiftUI 每个非泛型 conformer 的每条 kind-9 witness，离线读出的答案必须和进程内 runtime 执行 thunk 得到的答案逐字相等（私有上下文的拼写做归一化）。它抓的正是「真实、全限定、错误」的读法——0028 第一版的两处误读（漏掉尾调用、把中间结果当答案）都是它揪出来的。
 - **按体积优化编出的 thunk**：合成指令序列钉规则——`CapstoneThunkDecoderTests` 用 ControlCenter 里的真实编码测 SIMD 读写、用 Mist 与 widget 扩展里的真实编码测 `fmov`，`ThunkTypeEvaluatorTests` 测 SIMD 字经栈往返与经 `fmov` 进出通用寄存器、没动过栈指针的 helper 整份采纳而开栈帧的照旧作废、半途结束的 helper 不采纳（换方向重跑，两个方向都没离开就按 AAPCS）、尾调用到认不出的目标先作废寄存器、opaque 元数据调用，`AccessorThunkAnalyzerTests` 测经 helper 的版本检查（helper 先取实参、形状不对或动了栈指针时不认）。`OpaqueTypeDescriptorEnvironmentTests` 测描述符的定位与槽位数法，`OpaqueTypeNodeBuilderTests` 拿编译器自己写的引用对照节点形状（按名 bind、本镜像地址、分层），`AbstractMangledNameInstantiationTests` 钉 `AbstractV2` 入口。端到端：`OutlinedAccessorThunkFixtureTests` 把同一份探针按 `-Osize` 与 `-O` 现编两份（前提断言两份真的不同：一份经 helper、一份直接调检查函数），两个 `Body` 两支都要读出且两份一致；`ReexportedDependencyResolutionTests` 钉 SwiftUICore 里的 accessor 与 `onChange` 描述符经 re-export 找得到；`OutlinedAccessorThunkInterfaceTests`（`SwiftInterfaceTests`）看 interface 文本与分支注释；`ControlCenterOutlinedThunkTests` 按 arm64e slice 的 `LC_UUID` 门控，逐个核对四个 thunk 的版本与两支，别的构建直接跳过。
+- **在运行时拼类型的 thunk**：`RuntimeBuiltThunkFixtureTests` 把一份小探针按 `-O`、macOS 15 目标现编成 dylib，再出一份 `strip -x` 的副本，每个字段（`Mutex<()>`、函数类型、元组、关联类型、ObjC 类……）一条断言，两份都要读出；非泛型字段的离线读法要与 `dlopen` 后 runtime 给的答案一致（`concreteFieldsMatchTheRuntime`），期望类型的字面量用编译器自己的 `…vpfi` 符号核对（`expectedTypeIsTheTypeTheCompilerMangled`）。规则用合成序列钉：`RuntimeHelperShapesTests`（四种写法的副本、别名、递归、垫片）、`BoundDataSymbolTests`（数据符号分类与 +8）、`ThunkTypeEvaluatorTests`（重入、`movk`、各入口、拒绝条件）、`StrippedProtocolDescriptorTests`（从协议描述符认出剥了符号的描述符）、`AccessorThunkAnalyzerTests`（拆开的版本检查、转跳 thunk、不是版本检查的调用）、`ForeignCacheMetadataNamingTests`（别的 cache 镜像里的常量 metadata）；节点形状由 `RuntimeBuiltTypeNodeTests` 拿真实 mangled name 对照。只有真实样本才有的形状（重入、垫片、拆开的检查、cache 里别的镜像）由 `ThirdPartyAppThunkSampleTests` 与 `CacheFrameworkThunkSampleTests` 钉，按文件路径与 `LC_UUID` 门控，对不上就跳过。普查本身是 `Scripts/AccessorThunkSurvey/survey.py`，它的 `--compare` 把两次运行里变了的行逐行归类（`resolved`、`regressed`、`retyped`……），出现「读出变占位」（`regressed`）或「换了类型」（`retyped`）就以退出码 1 结束——这两种是改动绝不能带来的，出现了要逐条对着机器码判读。
 - **调查用探针**（`RealThunkShapeProbe`、`ThunkResolutionSurveyProbe`，默认禁用）：把 SwiftUI 每个不同形态的 thunk 或每条引用的解析结果打印出来，遇到新形态时临时启用看一眼。
 
 ## 已知降级
@@ -372,17 +563,27 @@ Sources/Output/SwiftDeclarationRendering/
 | 泛型 conformer 的进程内解析 | runtime 答 nil，回落离线读法。outlined helper 与 opaque 类型分支只关离线读法的事，进程内这条路不受影响，也没为它们改动 |
 | class conformer 的进程内解析 | 没接（实参区偏移不是常量，也没有实测样本） |
 | `csel` 的条件码没建模 | 那一支留占位符（在两个真类型之间抛硬币比占位符更糟） |
-| 被跟进的函数又调了认不出、也解码不了的东西；或跟进深度超过 3；或递归 | 那一支留占位符。合并 accessor 的符号名（`merged type metadata accessor for Any?`）是合并前某一份的名字，仍然绝不当答案——曾把 `Mutex<Storage>` 印成 `Array<LayoutDirection>` |
-| 被跟进的函数在栈上建实参缓冲区（写回式 `stp` 之后再 `str`） | 写回式栈访问没建模，那一支留占位符；目前没有样本 |
-| 遇到不认识的条件跳转（`b.cond` / `tbz`），且直行落点不是 `brk` | 那一支放弃，限制列表记 `conditionalBranchNotModelled`；今天的 thunk 里只有尾声那种，落点是 `brk`，按跳走处理 |
+| 被跟进的函数又调了认不出、也解码不了的东西；或跟进深度超过 4；或递归（同一入口、进入时 `x0`–`x7` 完全相同） | 那一支留占位符。合并 accessor 的符号名（`merged type metadata accessor for Any?`）是合并前某一份的名字，仍然绝不当答案——曾把 `Mutex<Storage>` 印成 `Array<LayoutDirection>` |
+| 写回式访存里，往栈上的前序写回（`stp x29, x30, [sp, #-16]!`）以外的形式：后序写回、基址不在栈上 | 栈指针变未知、整个栈模型作废，靠栈上值的那一支留占位符。前序写回按位移挪栈指针、保留栈内容（开了栈帧的回部署 helper 靠它读到调用方的参数数组）；普查里没有遇到别的形式 |
+| 遇到不认识的条件跳转（`b.cond` / `tbz` / `tbnz` / `ccmp` 之后的 `b.eq`），且直行落点不是 `brk` | 那一支放弃，限制列表记 `conditionalBranchNotModelled`。thunk 本身只有 arm64e 尾声那种，落点是 `brk`，按跳走处理；剥了符号的 mangled-name 副本里有 `ccmp; b.eq`、`tbnz #63`，靠按形状认出副本、不跟进去绕开 |
 | witness 按名字引用了别的镜像的 `some` 类型（独立文件对别的镜像的 bind），而搜索路径里找不到那个镜像 | 引用留着不展开，两条路都拼成 textual interface 的 `@_opaqueReturnTypeOf("$s…", n) __<实参>`（dump 再附 `/* owner declaration */`），2026-09-18 起；之前 dump 印 `<<opaque return type of …>>`、interface 一度把节点的实参表当类型印出来（`typealias B = 那个 conformer`） |
 | `_swift_runtimeSupportsNoncopyableTypes` 的 GOT 槽在 cache 文件里是 0（弱引用加载时才填） | 标志判定不了，靠两种策略：先跑的「条件为假」正好是支持那一支，所以答案对；第二次跑出来的 `() + 8` 命不了名，不会当答案 |
 | 独立文件的依赖镜像找不到（bind 名没有镜像导出它） | 留占位符，限制列表里记 `calleeInUnlocatedImage`；给 `--dependency-search-path` 或宿主传路径 |
 | 依赖镜像里有两个导出同名符号的 | 按名字在直接依赖、再到 re-export 进来的库里依次找，取第一个；不按 bind 的 ordinal 精确解析 |
-| 开栈帧的 outlined helper（outliner 在 helper 里自己保存返回地址的那种） | 照旧按 AAPCS 处理，不采纳它设的寄存器与栈槽；靠这些值的那一支留占位符。目前的样本里没有 |
-| opaque 类型分支的描述符地址落在 cache 里另一个镜像 | 不跟，那一支留占位符。目前的样本里没有 |
+| 开栈帧的 outlined helper（outliner 在 helper 里自己保存返回地址的那种） | 照旧按 AAPCS 处理，不采纳它设的寄存器与栈槽；靠这些值的那一支留占位符。2026-12 普查的 517 个二进制里没有 |
+| opaque 类型分支的描述符、或常量 metadata 落在 cache 里另一个镜像，而那个镜像在该地址没有导出名 | opaque 描述符：那一支留占位符（普查里 49 个这样的 thunk 都有导出名）。常量 metadata：退回读 record，struct / enum / optional 读得出，class 读不出 |
 | opaque 类型分支的实参分不清层（`Outer<A>.Inner` 对 `Outer.Inner<A>`、局部声明、参数包、被 same-type 要求固定的参数），或描述符的层次读不出 | 那一支留占位符 |
 | SIMD 寄存器的 `s` / `h` / `b` 宽度、宽度不同的成对读写、literal load、带索引或写回式的读写；`fmov` 除 `x` 与 `d` 之间搬运以外的形式（`w` / `s` / `h`、`v0.d[1]`、`d` 到 `d`、立即数） | 不建模，写到的寄存器作废 |
+| app 内嵌的框架（`Contents/Frameworks` 经 `@rpath` 链接） | 默认搜索路径推不出，调用目标或描述符在那里的留占位符，限制列表记 `calleeInUnlocatedImage`；给 `--dependency-search-path` 指向那个目录能读出。普查剩下的唯一一处就是它（Telegram 的 `SharedCore.framework`） |
+| `dataSymbol(at:)` 遇到 cache 里别的镜像 `__DATA` 里的数据符号（ObjC 类、`…N` metadata） | 它经 `CacheImageLocator` 找镜像，后者只看 `__TEXT`，找不到就答 `nil`、留占位符；换成常量 metadata 用的 `foreignCacheImage(holding:)` 即可，语料里没有样本 |
+| 剥了符号的 mangled-name 副本与 global actor 垫片，形状与判据有任何一处不同（多于 6 条建栈帧指令、调用不止一次、generic environment 不是 0、垫片向 `dlsym` 要别的名字……） | 不认，当没名字的函数跟进，通常留占位符 |
+| thunk 自己直接调 `swift_getTypeByMangledNameInContext*`（带 generic environment、名字指针现算） | 不建模，留占位符；普查里没有遇到 |
+| 可微函数类型（`swift_getFunctionTypeMetadataDifferentiable`、differentiable 位、`@noDerivative`）、带参数包的函数类型、扩展 flags 里的 inverted protocols；任何 flag 字里未定义的位 | 答 `nil`，留占位符 |
+| 元组标签是 SE-0451 的 raw identifier（反引号、U+00A0）、标签在运行时才拼（参数包）；关联类型名表里的 raw identifier | 答 `nil`，留占位符 |
+| 关联类型的遵循者是具体类型，或两个描述符不属于同一个协议；剥了符号的描述符所在协议的名表与关联类型要求对不上 | 答 `nil`，留占位符 |
+| `swift_getExistentialTypeMetadata`、`swift_getMetatypeMetadata`、`swift_getExistentialMetatypeMetadata` | 没建模，认作认不出的调用；普查里没有遇到 |
+| 转跳 thunk 连跳超过两次 | 整个 thunk 答空，记 `noRecognizedShape` |
+| zippered 构建的 8 参数版本检查（`__isPlatformOrVariantPlatformVersionAtLeast`） | 认不出；没有样本 |
 
 ## 术语对照
 
@@ -413,12 +614,17 @@ Sources/Output/SwiftDeclarationRendering/
 | SIMD&FP 寄存器（`q` / `d`） | ARM64 的 `v0`–`v31`，按宽度写成 `q`（128 位）、`d`（64 位）等；thunk 用 `q` 一次搬两个指针 |
 | re-export（`LC_REEXPORT_DYLIB`） | 一个库声明「另一个库导出的符号也算我的」；dyld 解析指向它的 bind 时连同被 re-export 的库一起找。macOS 上 SwiftUI re-export 了 SwiftUICore |
 | `swift_getOpaqueTypeMetadata2` | runtime 按 opaque 描述符、序号和实参缓冲区取一个 opaque 类型的 metadata |
+| runtime helper copy（运行时 helper 副本） | 编译器复制进每个镜像的运行时 helper，例如 `__swift_instantiateConcreteTypeFromMangledName*`；剥了符号后没有名字，按形状认。见 [术语表](../Glossary.md#runtime-helper-copy运行时-helper-副本) |
+| full metadata 与地址点 | metadata 指针指的位置叫地址点，它前面还有 header（value witness table 指针等），连 header 在内叫 full metadata。runtime 自己定义的 `$sytN` 一类符号指在地址点前 8 字节，编译器发的 `…N` 就指地址点 |
+| `movk` | 只替换寄存器里的 16 位、保留其余位的立即数搬运；函数类型的 flags 字常用 `mov` 加 `movk` 拼出 |
+| global actor 垫片 | 兼容库 `libswiftCompatibilityConcurrency.a` 给没有并发 runtime 的部署目标链进来的 `swift_getFunctionTypeMetadataGlobalActorBackDeploy`，经 `dlsym` 找到真正的入口 |
+| 转跳 thunk | 整个函数只有一条 `b`，跳到真正干活的函数 |
 
 ## 延伸阅读
 
-- 进度看板：[OpaqueTypeResolutionProgress.md](OpaqueTypeResolutionProgress.md)，三种写法的状态、样本实测、七批与待办。
+- 进度看板：[OpaqueTypeResolutionProgress.md](OpaqueTypeResolutionProgress.md)，三种写法的状态、样本实测、各批次与待办。
 - 提案 [0028](../Evolutions/0028-offline-opaque-accessor-thunk-resolution.md)（离线反汇编读取、两支进模型、进程内路径）和 [0029](../Evolutions/0029-thunk-type-construction-evaluation.md)（符号求值器、field record 接入），决策日志里有每一步为什么这样做。
-- 提案 [standalone-file-thunk-resolution](../Evolutions/0030-standalone-file-thunk-resolution.md)（独立文件：回退误判、跨镜像 bind、带符号的专用 accessor）、[merged-accessor-inline-evaluation](../Evolutions/0031-merged-accessor-inline-evaluation.md)（合并 accessor：跟进被调函数、`blr`、bind 槽当函数引用）、[cache-stub-islands-and-unmodelled-instructions](../Evolutions/0032-cache-stub-islands-and-unmodelled-instructions.md)（iOS 设备 cache 的跳板；不认识的指令不再被跳过）和 [by-name-opaque-reference-expansion](../Evolutions/0033-by-name-opaque-reference-expansion.md)（按名字引用别的镜像的 opaque 类型），以及 [outlined-accessor-thunks](../Evolutions/0119-outlined-accessor-thunks.md)（outlined helper、opaque 类型分支、SIMD 寄存器、跟随 re-export 的依赖查找）。
+- 提案 [standalone-file-thunk-resolution](../Evolutions/0030-standalone-file-thunk-resolution.md)（独立文件：回退误判、跨镜像 bind、带符号的专用 accessor）、[merged-accessor-inline-evaluation](../Evolutions/0031-merged-accessor-inline-evaluation.md)（合并 accessor：跟进被调函数、`blr`、bind 槽当函数引用）、[cache-stub-islands-and-unmodelled-instructions](../Evolutions/0032-cache-stub-islands-and-unmodelled-instructions.md)（iOS 设备 cache 的跳板；不认识的指令不再被跳过）和 [by-name-opaque-reference-expansion](../Evolutions/0033-by-name-opaque-reference-expansion.md)（按名字引用别的镜像的 opaque 类型），[outlined-accessor-thunks](../Evolutions/0119-outlined-accessor-thunks.md)（outlined helper、opaque 类型分支、SIMD 寄存器、跟随 re-export 的依赖查找），以及 [runtime-built-thunk-types](../Evolutions/draft-runtime-built-thunk-types.md)（在运行时拼类型的 thunk；落地步骤里有每一步的普查数字与样本判读）。
 - MachOKitExtensions 的 [DependencyResolution.md](https://github.com/MxIris-Reverse-Engineering/MachOKitExtensions/blob/main/Documentations/Internal/DependencyResolution.md)：依赖闭包的三种遍历各给谁用。
 - [AccessorFunctionReferenceRendering.md](AccessorFunctionReferenceRendering.md)：渲染路径的演进阶梯（占位 → 进程内 → 离线反汇编 → 类型构造求值）与实测数据。
 - 任务报告：[2026-09-11 首批](TaskReports/2026-09-11-offline-accessor-thunk-resolution.md)、[2026-09-11 收尾](TaskReports/2026-09-11-accessor-thunk-resolution-follow-up.md)、[2026-09-12 求值器与后续](TaskReports/2026-09-12-thunk-type-construction-evaluation.md)、[2026-09-13 独立文件](TaskReports/2026-09-13-standalone-file-thunk-resolution.md)、[2026-09-13 合并 accessor](TaskReports/2026-09-13-merged-accessor-inline-evaluation.md)、[2026-09-13 stub island](TaskReports/2026-09-13-cache-stub-islands.md)、[2026-09-13 按名引用](TaskReports/2026-09-13-by-name-opaque-reference-expansion.md)。
