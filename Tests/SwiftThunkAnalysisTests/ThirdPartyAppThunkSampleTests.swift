@@ -276,8 +276,10 @@ struct ThirdPartyAppThunkSampleTests {
     }
 
     /// Both arms of the thunk at `offset`, printed, after checking the
-    /// version check is `macOS major.0` and nothing was left unread.
-    private func bothArms(ofThunkAt offset: Int, in sample: ThirdPartyAppSample, checkingMacOS major: UInt32) async throws -> [String] {
+    /// version check is `macOS major.0` and nothing was left unread; and
+    /// the arguments the satisfied arm's opaque type is bound to, which the
+    /// default print of an opaque type leaves out.
+    private func bothArms(ofThunkAt offset: Int, in sample: ThirdPartyAppSample, checkingMacOS major: UInt32) async throws -> (printed: [String], satisfiedOpaqueTypeArguments: [String]) {
         let machOFile = try #require(sample.gatedSlice())
         let resolved = try AccessorThunkReader.read(thunkAtOffset: offset, in: machOFile, ownerLayout: Self.oneParameterOwner)
         #expect(resolved.limitations.isEmpty, "\(resolved.limitations)")
@@ -288,30 +290,50 @@ struct ThirdPartyAppThunkSampleTests {
         for underlyingType in resolved.underlyingTypes {
             printed.append(await underlyingType.typeNode.print(using: DemangleOptions.default))
         }
-        return printed
+        // `opaqueType(<descriptor>, index(<ordinal>), typeList(<one typeList per level>))`.
+        let satisfiedTypeNode = try #require(resolved.underlyingTypes.first?.typeNode)
+        let opaqueTypeNode = try #require(satisfiedTypeNode.first(of: .opaqueType), "the satisfied arm is no opaque type")
+        let argumentListsNode = try #require(opaqueTypeNode.children.last)
+        var satisfiedOpaqueTypeArguments: [String] = []
+        for argumentList in argumentListsNode.children {
+            for argument in argumentList.children {
+                satisfiedOpaqueTypeArguments.append(await argument.print(using: DemangleOptions.default))
+            }
+        }
+        return (printed, satisfiedOpaqueTypeArguments)
     }
 
-    /// Mist's `if #available(macOS 13.0, *)` around `windowResizability`,
-    /// outlined by the compiler into a thunk of a `Scene` extension's opaque
-    /// result: the satisfied arm hands `swift_getOpaqueTypeMetadata`
-    /// SwiftUI's `windowResizability` descriptor and the owner's argument
-    /// pair, the fallback arm returns the owner's `A` itself —
+    /// Mist's `if #available(macOS 13.0, *)` around `windowResizability`
+    /// (SwiftUI's `Scene.windowResizability(_:) -> some Scene`, macOS 13.0),
+    /// in a `Scene` extension's opaque result: the satisfied arm hands
+    /// `swift_getOpaqueTypeMetadata` SwiftUI's `windowResizability`
+    /// descriptor and the owner's argument pair, the fallback arm returns
+    /// the owner's `A` itself —
     /// `ldr q0, [sp]; fmov x0, d0`. Until `fmov` was modelled the fallback
     /// read as nothing and the whole thunk stayed a placeholder.
     @Test(.enabled(if: ThirdPartyAppSample.mist.isAvailable, "needs Mist 0.40 (arm64 LC_UUID B922E645-CB6C-37C4-BB24-CB94350B79E5)"))
     func mistWindowResizabilityThunkReads() async throws {
-        let printed = try await bothArms(ofThunkAt: 0x9858C, in: .mist, checkingMacOS: 13)
-        #expect(printed == ["SwiftUI.ModifiedContent<A, SwiftUI.TransformSceneListModifier>", "A"])
+        let arms = try await bothArms(ofThunkAt: 0x9858C, in: .mist, checkingMacOS: 13)
+        #expect(arms.printed == [
+            "<<opaque return type of (extension in SwiftUI):SwiftUI.Scene.windowResizability(SwiftUI.WindowResizability) -> some>>.0",
+            "A",
+        ])
+        #expect(arms.satisfiedOpaqueTypeArguments == ["A"])
     }
 
-    /// The same shape in a system widget extension: `if #available(macOS
-    /// 14.0, *)` around WidgetKit's `contentMarginsDisabled()` on a
-    /// `WidgetConfiguration`, the satisfied arm through
+    /// The same shape in a system widget extension: WidgetKit's
+    /// `@_alwaysEmitIntoClient` `contentMarginsDisabled()`, inlined —
+    /// `if #available(macOS 14.0, *) { _contentMarginsDisabled() } else
+    /// { self }`, as the SDK's interface spells it — the satisfied arm through
     /// `swift_getOpaqueTypeMetadata2` with the descriptor from a signed GOT
     /// slot, the fallback arm `ldr q0, [sp]; fmov x0, d0`.
     @Test(.enabled(if: ThirdPartyAppSample.tipsWidgetExtension.isAvailable, "needs macOS 27.2.1 (26B131)'s TipsWidgetExtension (arm64e LC_UUID B7776DB3-67E0-3A1B-A219-A9FB651F63F5)"))
     func widgetContentMarginsThunkReads() async throws {
-        let printed = try await bothArms(ofThunkAt: 0x18D4, in: .tipsWidgetExtension, checkingMacOS: 14)
-        #expect(printed == ["WidgetKit._contentMarginsDisabled<A>", "A"])
+        let arms = try await bothArms(ofThunkAt: 0x18D4, in: .tipsWidgetExtension, checkingMacOS: 14)
+        #expect(arms.printed == [
+            "<<opaque return type of (extension in WidgetKit):SwiftUI.WidgetConfiguration._contentMarginsDisabled() -> some>>.0",
+            "A",
+        ])
+        #expect(arms.satisfiedOpaqueTypeArguments == ["A"])
     }
 }
