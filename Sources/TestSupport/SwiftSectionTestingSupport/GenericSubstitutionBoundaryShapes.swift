@@ -1,4 +1,4 @@
-import Demangling
+@_spi(Internals) import Demangling
 
 /// Type trees in which a generic-argument substitution meets a declaration:
 /// a node that names a function, an initializer, a property or an extension
