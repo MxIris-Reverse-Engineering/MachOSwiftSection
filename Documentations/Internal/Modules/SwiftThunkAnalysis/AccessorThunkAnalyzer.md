@@ -39,7 +39,7 @@ kind-9 *field record* 的 thunk 根本没有版本检查（fixture 的 noncopyab
 
 每一条都只降级受影响的那一支，不影响整棵树。共同的逻辑是：**一个真实存在、完全限定、但是错的类型名，比一个占位符坏得多。**
 
-1. **一支如果构造类型而不是查一个类型，就不能拿它的调用当答案**，那会命名一个中间值。一支求值得不出类型时，退回「单次查找」读法：这一支在分支之后恰好调用了一次、并紧接着返回，那次调用的被调者就是答案；否则报 `branchIsNotASingleLookup(condition:callCount:)`、不给候选。这条规则按**这一支实际跑过的整条路径**算，汇合点与共享的尾部都算在内，尾调用也算一次调用。第一版在汇合点切断，两支各查一个类型、再一起用尾 `b` 交给 `ModifiedContent` 的 accessor 的 thunk，被读成两次单次查找，印出 `_TaskModifier2`，真实的 `Body` 是 `ModifiedContent<_ViewModifier_Content<…>, _TaskModifier2>`（iOS 26.5 模拟器 SwiftUI 实测，那个尾调用经一个求值器叫不出名的 GOT bind）。更早 `FeedbackGenerator.Body` 也因此被印成 `_TaskValueModifier`。
+1. **一支如果构造类型而不是查一个类型，就不能拿它的调用当答案**，那会命名一个中间值。一支求值得不出类型时，退回「单次查找」读法：这一支在分支之后恰好调用了一次、并紧接着返回，那次调用的被调者就是答案；否则报 `branchIsNotASingleLookup(condition:callCount:)`、不给候选（分析器照旧交出另一支的候选，由 `AccessorThunkReader` 判定整个 thunk 留占位，见那篇）。这条规则按**这一支实际跑过的整条路径**算，汇合点与共享的尾部都算在内，尾调用也算一次调用。第一版在汇合点切断，两支各查一个类型、再一起用尾 `b` 交给 `ModifiedContent` 的 accessor 的 thunk，被读成两次单次查找，印出 `_TaskModifier2`，真实的 `Body` 是 `ModifiedContent<_ViewModifier_Content<…>, _TaskModifier2>`（iOS 26.5 模拟器 SwiftUI 实测，那个尾调用经一个求值器叫不出名的 GOT bind）。更早 `FeedbackGenerator.Body` 也因此被印成 `_TaskValueModifier`。
 2. **不认识的 `csel` 条件码不产出候选**（`unsupportedConditionCode`）：只建模 `eq` / `ne`，在两个真实类型之间掷硬币，不如不答。
 3. **泛型描述符的 accessor 没有实参就不给它命名**：`AccessorThunkReader` 给 `.metadataAccessor` 候选起名时，描述符有泛型参数就放弃。未绑定的树在替换 owner 的参数之后会印成看起来真实的错类型，`PlatformAccessibilitySettingsDefinition.cache` 曾因此被印成 `Array<LayoutDirection>`，实际是 `Mutex<Storage>`；iOS 26.5 模拟器 SwiftUI 上也量到过 `_TaskValueModifier2A`。
 

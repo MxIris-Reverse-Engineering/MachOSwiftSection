@@ -133,6 +133,19 @@ public enum AccessorThunkReader: AccessorThunkReadingLogging {
             }
             underlyingTypes.append(ResolvedUnderlyingType(condition: candidate.condition, typeNode: typeNode))
         }
+
+        // The check's arguments can fail to read (`availabilityCheck` is
+        // `nil` for a negative one) while the arms are still told apart, so
+        // a conditional candidate counts as a version check too.
+        let hasVersionCheck = program.availabilityCheck != nil
+            || program.candidates.contains { $0.condition != .unconditional }
+        let namedConditions = Set(underlyingTypes.map(\.condition))
+        let readsEveryArm = namedConditions.contains(.availabilitySatisfied) && namedConditions.contains(.availabilityNotSatisfied)
+        if hasVersionCheck, !underlyingTypes.isEmpty, !readsEveryArm {
+            #log(.info, "a version-checked thunk had only some of its arms read; it is left unnamed")
+            underlyingTypes = []
+            if limitations.isEmpty { limitations.append(.selectionNotRecognized) }
+        }
         return ResolvedAccessorThunk(
             availabilityCheck: program.availabilityCheck,
             underlyingTypes: underlyingTypes,

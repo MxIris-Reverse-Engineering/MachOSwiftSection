@@ -28,6 +28,8 @@ AccessorThunkReader.read(thunkAtOffset:in:ownerLayout:searchPaths:)
 
 起不了名的候选记一条 `selectionNotRecognized`；任何搜索路径都定位不到的 bind 名，记成 `calleeInUnlocatedImage(bindName:)`，这是告诉维护者「缺了哪个镜像」的唯一线索。
 
+**有版本检查的 thunk，两支都起出名字才答，否则整个答空**（`underlyingTypes` 为空，字段留 `accessor function at N`，限制列表照旧记原因）。分析器读不出的那一支本来就不给候选，起名又可能丢掉一支，剩下的那一个候选交给渲染层，会被印成不带条件的 `typealias`——读者分不清那是当前平台的类型还是旧系统的回退类型，是一个真实、全限定、可能错误的类型。判断「有版本检查」看 `availabilityCheck`，也看候选带不带条件（检查的立即数读不出时 `availabilityCheck` 为 `nil`，两支仍分得开）。这一步是内部的 `resolve(_:namingCandidateWith:)`，与 `read` 分开，好让合成的 `AccessorThunkProgram` 加一张起名表驱动它（`AvailabilityArmCompletenessTests`）；求值器的结果与单次查找回退都经过它，绕不开。
+
 `ownerLayout`（`AccessorThunkOwnerLayout`）描述 thunk 所属声明（opaque type 描述符，或 thunk 替它的 field record 站位的那个类型）的泛型参数，thunk 从实参 buffer 里读出的第 k 个字由它映射回 `(depth, index)`。buffer 的布局是 IRGen 的 `enumerateGenericSignatureRequirements` 发出的顺序：每个 pack shape class 一个长度字，然后每个 key 类型参数，然后每个 key witness table。所以先要跳过 `packShapeClassCount` 个字；以前从第一个字数起，带 pack 的 owner 的每个参数都被读成它的邻居（2026-12-04 代码库体检第 6 条）。优先用 `init(genericContext:depthLayout:)`：只从泛型上下文推分层，会把跨几层的 extension 祖先（`extension Outer.SecondMiddle where …`）算成一层。
 
 `searchPaths` 给 `nil` 时，按文件在磁盘上的位置推断（旧模拟器运行时的 `RuntimeRoot`、运行时的 `dyld_sim_shared_cache`），再加上本机的 dyld shared cache，这也是 macOS 第三方 app 的依赖所在。
@@ -113,6 +115,7 @@ AccessorThunkResolution.$taskResolver.withValue(UnreadableAccessorThunkResolver(
 | `AccessorThunkTypeInGenericExtensionTests` | 带实参 accessor 的两条拼法，以及第二条的守护测试 |
 | `AccessorThunkOwnerLayoutDepthTests`、`ParameterPackThunkLayoutTests` | 实参 buffer 的分层与 pack 长度字 |
 | `ConcreteTypeAccessorSymbolTests` | 特化 accessor 的符号认法 |
+| `AvailabilityArmCompletenessTests` | 有版本检查的 thunk 两支都读出才答，否则整个答空；无版本检查的不受影响 |
 | `ThunkEnvironmentImageTablesTests` | 新环境第一次查调用目标必须比直接读一遍对应大表快 5 倍以上；两边交替各量 10 轮、各取最快一轮再比（只量一次时，CI 的 3 核机器上被一次偶然变慢的测量打红过） |
 | `MalformedThunkInputTests` | 坏输入不崩 |
 | `OpaqueTypeRenderingIntegrationTests` | 经渲染层的端到端 |

@@ -206,7 +206,8 @@ struct AccessorThunkAnalyzerTests {
     /// That branch must contribute no candidate. Taking its first call would
     /// name an intermediate — a real, fully-qualified, wrong type, which is the
     /// failure mode that made the opaque-argument bug invisible for so long.
-    /// The other branch still resolves, so half an answer is not thrown away.
+    /// The analyzer still reports the other branch; it is the reader that
+    /// refuses to present it alone (`AvailabilityArmCompletenessTests`).
     @Test func refusesABranchThatBuildsRatherThanLooksUp() throws {
         let program = AccessorThunkAnalyzer.analyze(instructions: branchSplitThunk(unsatisfiedBranchCallCount: 4))
 
