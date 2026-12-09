@@ -252,8 +252,7 @@ struct StrippedProtocolDescriptorTests {
         #expect(withoutLeadingUnderscore(element) == "$s7ElementSciTl")
 
         // `Swift.Int`: a type, but no protocol.
-        let notAProtocol = try await demangleAsNode("$sSiD")
-        #expect(notAProtocol.kind == .type)
+        let notAProtocol = try #require(try await demangleAsNode("$sSiD").first(of: .type))
         #expect(ProtocolDescriptorSymbols.requirementsBaseDescriptorSymbolName(ofProtocol: notAProtocol) == nil)
         #expect(ProtocolDescriptorSymbols.associatedTypeDescriptorSymbolName(memberNamed: "Element", ofProtocol: notAProtocol) == nil)
         #expect(ProtocolDescriptorSymbols.associatedTypeDescriptorSymbolName(memberNamed: "", ofProtocol: protocolType) == nil)
