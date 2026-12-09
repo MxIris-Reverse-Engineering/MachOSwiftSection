@@ -507,7 +507,6 @@ public struct ThunkTypeEvaluator {
     /// a `w` register's reader (a function type's flags word) takes the low
     /// 32 bits, and those are exact either way.
     private static func mergingSixteenBits(_ bits: Int64, shiftedBy shift: Int, into value: Value?) -> Value? {
-        if Bool(true) { return nil } // STUB
         guard case .immediate(let current) = value, (0 ..< 64).contains(shift) else { return nil }
         let mask = UInt64(0xFFFF) << UInt64(shift)
         let replacement = (UInt64(truncatingIfNeeded: bits) << UInt64(shift)) & mask

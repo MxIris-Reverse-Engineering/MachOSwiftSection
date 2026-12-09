@@ -61,7 +61,6 @@ enum ThunkFunctionTypeDecoding {
         globalActor: ThunkTypeExpression? = nil,
         thrownError: ThunkTypeExpression? = nil
     ) -> ThunkTypeExpression.FunctionType? {
-        if Bool(true) { return nil } // STUB
         let flags = FunctionTypeFlags<UInt32>(rawValue: flagsWord)
         guard let convention = flags.convention,
               !flags.isDifferentiable,

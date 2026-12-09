@@ -134,7 +134,6 @@ package struct ThunkTypeNodeBuilder: ThunkTypeNodeBuildingLogging {
         for functionType: ThunkTypeExpression.FunctionType,
         typeNode: (ThunkTypeExpression) -> Node?
     ) -> Node? {
-        if Bool(true) { return nil } // STUB
         let functionKind: Node.Kind
         switch functionType.representation {
         case .swift(let isEscaping): functionKind = isEscaping ? .functionType : .noEscapeFunctionType

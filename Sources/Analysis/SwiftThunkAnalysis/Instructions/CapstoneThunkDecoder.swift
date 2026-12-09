@@ -192,7 +192,6 @@ public enum CapstoneThunkDecoder {
             }
             return .unmodelled(writtenRegisters: [])
         case .movk:
-            if Bool(true) { return .unmodelled(writtenRegisters: []) } // STUB
             // `movk w0, #0x6500, lsl #16`: the immediate and its shift are
             // kept apart, since the shift says which bits are replaced.
             guard let destination = register(at: 0, of: operands),
