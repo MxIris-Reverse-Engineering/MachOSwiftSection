@@ -30,6 +30,12 @@ import Foundation
 /// depends on it unknown, and an unknown result is reported as `nil`, never
 /// as a guess.
 ///
+/// A call to the function the environment names as
+/// `__isPlatformVersionAtLeast`, made with four known arguments, is a
+/// version check read at its call: its answer is
+/// ``Value/availabilityCheckResult(_:)``, and the run records the call and
+/// the arm each conditional on that answer took, for the shape analyzer.
+///
 /// Control flow is followed, not flattened: a `b` inside the function jumps,
 /// a `b` to a known callee is a tail call, and a conditional branch is
 /// *decided* when its register is known — a runtime-capability flag such as
