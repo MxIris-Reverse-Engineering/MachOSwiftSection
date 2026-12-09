@@ -1,6 +1,6 @@
 import Foundation
 import MachOSwiftSection
-import Demangling
+@_spi(Internals) import Demangling
 
 /// A type a thunk computes, written as what the instructions *say* rather
 /// than as an address: which argument it started from, which accessor it
