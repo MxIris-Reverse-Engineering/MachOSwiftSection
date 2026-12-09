@@ -236,25 +236,27 @@ struct ThirdPartyAppThunkSampleTests {
 
     // MARK: - Both arms of a version check
 
-    /// Eudic's `DictDownloadView.Body`, `if #available(macOS 13.0, *)`: the
-    /// satisfied arm ignores the safe area (`ModifiedContent<Color,
-    /// _SafeAreaRegionsIgnoringLayout>`, through the GOT slot of
-    /// `$s7SwiftUI30_SafeAreaRegionsIgnoringLayoutVN`), the fallback arm
-    /// takes the bare `Color`. Before the satisfied arm became readable, the
-    /// fallback arm alone printed as the unconditional `Body`; a thunk with
-    /// a version check now answers both arms or nothing.
+    /// Eudic's `if #available(macOS 13.0, *)` around `ignoresSafeArea`, in
+    /// an opaque result whose owner has one generic parameter (`Self` of a
+    /// `View` extension): the satisfied arm builds `ModifiedContent<A,
+    /// _SafeAreaRegionsIgnoringLayout>` through the GOT slot of
+    /// `$s7SwiftUI30_SafeAreaRegionsIgnoringLayoutVN`, the fallback arm
+    /// returns `A` itself. `DictDownloadView.Body` reads through it. Before
+    /// the satisfied arm became readable, the fallback arm alone printed as
+    /// the unconditional type; a thunk with a version check now answers
+    /// both arms or nothing.
     @Test(.enabled(if: ThirdPartyAppSample.eudic.isAvailable, "needs Eudic 25.12.0 (arm64 LC_UUID 4982E5F0-483F-3794-B4EA-FF5E7B83C25E)"))
     func eudicVersionCheckedThunkReadsBothArms() async throws {
         let machOFile = try #require(ThirdPartyAppSample.eudic.gatedSlice())
-        let resolved = try AccessorThunkReader.read(thunkAtOffset: 0x3A6A88, in: machOFile)
+        let resolved = try AccessorThunkReader.read(thunkAtOffset: 0x3A6A88, in: machOFile, ownerLayout: Self.oneParameterOwner)
         #expect(resolved.limitations.isEmpty, "\(resolved.limitations)")
         let check = try #require(resolved.availabilityCheck)
         #expect((check.platform, check.major, check.minor, check.patch) == (1, 13, 0, 0))
         #expect(resolved.underlyingTypes.map(\.condition) == [.availabilitySatisfied, .availabilityNotSatisfied])
-        guard resolved.underlyingTypes.count == 2 else { return }
-        let satisfied = await resolved.underlyingTypes[0].typeNode.print(using: DemangleOptions.default)
-        let notSatisfied = await resolved.underlyingTypes[1].typeNode.print(using: DemangleOptions.default)
-        #expect(satisfied.hasPrefix("SwiftUI.ZStack<SwiftUI.TupleView<(SwiftUI.ModifiedContent<SwiftUI.Color, SwiftUI._SafeAreaRegionsIgnoringLayout>, "), "\(satisfied)")
-        #expect(notSatisfied.hasPrefix("SwiftUI.ZStack<SwiftUI.TupleView<(SwiftUI.Color, "), "\(notSatisfied)")
+        var printed: [String] = []
+        for underlyingType in resolved.underlyingTypes {
+            printed.append(await underlyingType.typeNode.print(using: DemangleOptions.default))
+        }
+        #expect(printed == ["SwiftUI.ModifiedContent<A, SwiftUI._SafeAreaRegionsIgnoringLayout>", "A"])
     }
 }
