@@ -88,7 +88,7 @@ printTypeDefinition(_:level:displayParentName:)
 
 打印器向外要的信息只有四类，各是一个角色协议，都 refine 空标记协议 `TypeNameResolving`：`ModuleNameResolving`（`__C.NSString` 的真实模块）、`CImportedNameResolving`（C 名到 Swift 名，按 `CImportedTypeNameCategory` 分：`NSObject` 类与协议同名，只有协议改了名）、`MovedTypeModuleResolving`（`@_originallyDefinedIn` 搬过家的类型现在的模块，[0107-moved-swift-type-modules](../../../Evolutions/0107-moved-swift-type-modules.md)）、`OpaqueTypeResolving`。`addTypeNameResolver(_:)` 注册时按角色分桶，打印热路径上不做协议 cast；角色协议故意没有默认实现，签名漂移时实现方编译失败，而不是悄悄断开（[0015-type-name-resolver-role-split](../../../Evolutions/0015-type-name-resolver-role-split.md)）。节点打印器那一侧只看见 `NodePrintableDelegate`，唯一实现者就是本类型。
 
-C 导入类型有两个名字：描述符上是 Swift 用的名字，所有 mangled 引用里是 C 名。`CImportedTypeSwiftNameTable` 从本镜像自己的 C 导入描述符建出「C 名 → Swift 名」的表，不需要 SDK，私有框架也适用；作为成员导入的类型（`NSAttributedString.Key`）描述符里只剩叶子名，这种名字不信。用哪个名字由配置的 `cImportedTypeNameSpelling` 决定（[0106](../../../Evolutions/0106-c-imported-type-name-spelling.md)、[0109](../../../Evolutions/0109-consistent-c-imported-type-spelling.md)）。
+C 导入类型有两个名字：描述符上是 Swift 用的名字，所有 mangled 引用里是 C 名。`CImportedTypeSwiftNameTable` 从本镜像自己的 C 导入描述符建出「C 名 → Swift 名」的表，不需要 SDK，私有框架也适用；作为成员导入的类型（`NSAttributedString.Key`）描述符里只剩叶子名，这种名字不信。importer 为 `NS_ERROR_ENUM` 合成的错误结构体在 mangling 里借枚举名包成 `relatedEntityDeclName`（`related decl 'e' for CKErrorCode`），表里记它描述符的名字（`CKError`）；拼 C 名或表里没有时，类型打印器照 Demangling 打印器写出整个 `related decl …`。用哪个名字由配置的 `cImportedTypeNameSpelling` 决定（[0106](../../../Evolutions/0106-c-imported-type-name-spelling.md)、[0109](../../../Evolutions/0109-consistent-c-imported-type-spelling.md)）。
 
 ## 导出过滤
 
