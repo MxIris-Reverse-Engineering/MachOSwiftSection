@@ -131,7 +131,7 @@ extension __C.AGWeakAttribute: Swift.Equatable {}
 ### 非目标
 
 - **不推断导入成成员的类型的父路径**：描述符只给叶子（`Key`），没有 SDK 就保持 C 名，不按前缀去猜 `NSAttributedString.Key`。
-- **相关实体不改**：`__C_Synthesized` 里的类型（`CKError` 之类）照旧打印。
+- **相关实体不改**：`__C_Synthesized` 里的类型（`CKError` 之类）照旧打印。（2026-12-09 撤回：拼 Swift 名时写描述符的名字，见决策日志）
 - **只在声明行放提示**：引用处（`var base: AnyWeakAttribute`）不放，一屏里可能有几十个引用，提示会太吵。
 - **侧栏、路径栏、Find 结果里的对象名不跟着切换**：它们来自索引，不重新打印。Find 语料始终是 Swift 名，搜 C 名搜不到改了名的引用。
 - **`dump`、`diff`、`snapshot` 的键不变**：ABI diff 按 mangled 身份对比（`Sources/Output/SwiftDiffing/Keying.swift`），只有 `diff --interface` 的渲染会跟着新的默认拼写变。
@@ -544,3 +544,4 @@ func sourceEditorBridge(_ bridge: SourceEditorBridging, didClickLineEndTagWithId
 | 2026-11-24 | 收尾 | 用户看过行尾标签，批准收尾。本提案叠在 [0105](0105-swift-type-indexing-package.md) 上，两份一起落地：本仓库的 `next` 推送；RuntimeViewer 对本仓库的钉从本功能分支改回 `branch: "next"`，锁文件随 0105 一起重解析，提交在 RuntimeViewer 的本地 `next`，等那里先合进来的别的功能收尾时一起推 |
 | 2026-11-24 | 文档与术语判断 | 不另写实现说明：可信规则（ABI 名以描述符名字结尾的不信）与「导入成成员的类型不改名」写进本仓库术语表的新条目「C-imported type name spelling（C 导入类型名拼写）」，指回本提案的详细设计；「可信的描述符名字」并入这一条，不单列。RuntimeViewer 的术语表登记同名条目，讲全局开关与行尾标签 |
 | 2026-11-24 | 落地验证，取号 | 与 [0105](0105-swift-type-indexing-package.md) 同一次验证：钉改回发布版本后的本仓库 `next`，在 Ultra 上构建并跑两份提案相关的测试（5 个测试目标共 90 条，含 `CImportedTypeNameSpelling`），构建与测试的退出码都是 0。状态改为 Implemented，编号 0106，演进账本 §152 |
+| 2026-12-09 | 后续修正：撤回非目标「相关实体不改」 | 扩展头改走类型打印器后，`NS_ERROR_ENUM` 合成的错误结构体印成 `extension __C_Synthesized.: …`：类型打印器没有 `relatedEntityDeclName` 的分支，名字整段丢了。修复时由用户定下拼法：拼 Swift 名时写描述符的名字（`ASDError`），与声明行一致；拼 C 名或本镜像没有描述符时照 Demangling 打印器写 `__C_Synthesized.related decl 'e' for ASDErrorCode`。名字表规则见 [0109](0109-consistent-c-imported-type-spelling.md) 的同日一行，回归测试 `CImportedRelatedEntitySpellingTests` |

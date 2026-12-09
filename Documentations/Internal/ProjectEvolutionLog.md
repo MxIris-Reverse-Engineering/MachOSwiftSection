@@ -3851,6 +3851,18 @@
 - **留下的**：第三方 app 里约 1079 处 kind-9 占位（函数类型、元组、关联类型、旧版按名实例化、按名 bind 的 metadata 符号、栈保护、没认出的版本检查形状）另写提案；几处「树里是否还有泛型参数」的判断也会数进声明签名（`GenericInstantiation.containsGenericParameter` 等），未验证。
 - **对应版本**：MachOObjCSection 0.10.104；本库尚未发版。
 
+## 2026-12-09 importer 合成的错误结构体在引用处丢了名字
+
+- **时间段**：2026-12-09，本库 `fix/related-entity-type-names`。在 JHs-Mac-Studio 上写，编译与测试在 JHs-Mac-Studio-Ultra（macOS 27.2）上。
+- **动机**：RuntimeViewer 里看 macOS 27.2 的 AppState，importer 为 `NS_ERROR_ENUM` 合成的 `ASDError` 的扩展头印成 `extension __C_Synthesized.: @retroactive Swift.Equatable {}`，错误码枚举的 `_ErrorCodeProtocol` 见证印成 `typealias _ErrorType = __C_Synthesized.`。这个结构体的 mangling 借枚举名包成 `relatedEntityDeclName`（`related decl 'e' for ASDErrorCode`），类型打印器（`TypeNodePrintable.printType`）只认名字位置上的普通标识符，把它交给 `printName`，后者没有这种节点的分支，什么也不写。typealias 那处从提案 [0023](../Evolutions/0023-type-import-info-identity.md) 让描述符推出的树带上这个节点起就是空的；扩展头从提案 [0106](../Evolutions/0106-c-imported-type-name-spelling.md) 让 C 导入类型的扩展头改走类型打印器起也空了（之前经 Demangling 打印器，印得出 `related decl …`）。
+- **关键决策**：
+  - 拼 Swift 名时写描述符的名字（`ASDError`），与声明行同名（用户定的）：C 导入类型的名字表收直接位于 `__C_Synthesized` 的相关实体，撤回 0106 的非目标「相关实体不改」与 [0109](../Evolutions/0109-consistent-c-imported-type-spelling.md) 的「相关实体不收」。相关实体的 ABI 名是枚举的，不是对结构体的改名；0023 以为要靠 importer 的命名规则（去掉 `Code` 后缀）才能得到 Swift 名，其实本镜像的描述符就带着它。
+  - 拼 C 名、或本镜像没有它的描述符时，照 Demangling 打印器写 `__C_Synthesized.related decl 'e' for ASDErrorCode`，枚举名带实体种类，RuntimeViewer 照旧把整段当作这个类型的引用。`printNameInBase` 也补上这个节点，别的路径遇到它不再印成空。
+- **落地模块**：SwiftPrinting（`CImportedTypeSwiftNameTable.knownSwiftName`、`TypeNodePrintable.printType`、`NodePrintable.printRelatedEntityDeclName`）。
+- **文档**：提案 0023、0106、0109 的决策日志各加一行后续修正，0106 的非目标标注撤回；术语表「C-imported type name spelling」与 [Modules/SwiftPrinting/SwiftDeclarationPrinter.md](Modules/SwiftPrinting/SwiftDeclarationPrinter.md) 补上相关实体的拼法。
+- **验证**（JHs-Mac-Studio-Ultra，macOS 27.2，Xcode 27.2）：新套件 `CImportedRelatedEntitySpellingTests`（fixture 是带 `NS_ERROR_ENUM` 的 Swift 库，用到合成结构体的 `Hashable` 与错误码枚举的 `_ErrorCodeProtocol`）先单独提交、跑红，输出与 AppState 的现象一致，字段类型与构造器参数也缺名字；修复后与 C 导入类型的另外四个套件一起全过，`swift test --skip IntegrationTests` 退出码 0。AppState 的 `interface` 修复前后整体对比，只有缺名字的 14 行变了（`extension ASDError: …`、`typealias _ErrorType = ASDServerError` 等）；拼 C 名时没有一处名字停在 `__C_Synthesized.`。
+- **对应版本**：本库尚未发版。发版说明要写：`NS_ERROR_ENUM` 合成的错误结构体在扩展头与类型引用里不再缺名字，拼 Swift 名时与它的声明同名。
+
 ## 维护约定
 
 1. **每个非平凡批次结束时必须在本文追加/更新一节**（新工作弧新增一节；延续既有弧则在该节

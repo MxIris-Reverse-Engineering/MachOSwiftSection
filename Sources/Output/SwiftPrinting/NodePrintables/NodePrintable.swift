@@ -106,6 +106,8 @@ extension NodePrintable {
             await printIdentifier(name)
         case .privateDeclName:
             await printPrivateDeclName(name)
+        case .relatedEntityDeclName:
+            await printRelatedEntityDeclName(name)
         case .inOut:
             await printFirstChild(name, prefix: "inout ", prefixContext: .context(for: name, state: .printKeyword))
         case .owned:
@@ -217,6 +219,18 @@ extension NodePrintable {
     mutating func printPrivateDeclName(_ node: Node, parentKind: Node.Kind? = nil) async {
         guard let child = node.children.at(1) else { return }
         await printIdentifier(child, parentKind: parentKind)
+    }
+
+    /// An entity the Clang importer synthesized for a C declaration — the
+    /// error struct of an `NS_ERROR_ENUM` — spelled as the Demangling printer
+    /// spells it (`related decl 'e' for CKErrorCode`): child 0 is the entity
+    /// tag, child 1 the C declaration's name, which carries the entity's kind.
+    mutating func printRelatedEntityDeclName(_ node: Node, parentKind: Node.Kind? = nil) async {
+        guard let entityTag = node.children.first, let declarationName = node.children.at(1) else { return }
+        target.write("related decl '")
+        await printIdentifier(entityTag)
+        target.write("' for ")
+        await printIdentifier(declarationName, parentKind: parentKind)
     }
 
     mutating func printName(_ name: Node) async {
