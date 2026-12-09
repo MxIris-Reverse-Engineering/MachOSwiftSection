@@ -306,31 +306,41 @@ struct OpaqueTypeNodeBuilderTests {
         )) == nil)
     }
 
-    /// A descriptor in another image that the image does not export — a
-    /// private view's `body` — has no name a reference could carry: the
-    /// symbolic reference a descriptor of this image reads as is an index
-    /// into this image alone. It names nothing, and the reader keeps the
-    /// placeholder rather than guess.
-    @Test(.enabled(if: FullDyldCache.cachedHost != nil, "needs the host's dyld shared cache, where SwiftUICore lives"))
+    /// A descriptor in another image that the image does not export — an
+    /// internal view's `body`, kept opaque in its witness because the
+    /// underlying type depends on the OS version — has no name a reference
+    /// could carry: the symbolic reference a descriptor of this image reads
+    /// as is an index into this image alone. It names nothing, and the
+    /// reader keeps the placeholder rather than guess.
+    @Test(.enabled(if: FullDyldCache.cachedHost != nil, "needs the host's dyld shared cache, where SwiftUI lives"))
     func foreignDescriptorWithoutExportAnswersNil() throws {
         let cache = try #require(FullDyldCache.cachedHost, "no host dyld shared cache").mainCache
-        let swiftUICore = try #require(cache.machOFile(named: .SwiftUICore), "the running system's cache has no SwiftUICore")
-        let address = try #require(try unexportedBodyDescriptorAddress(in: swiftUICore), "SwiftUICore has no private view whose body is an unexported opaque type")
+        var found: UInt64?
+        for imageName in [MachOImageName.SwiftUI, .SwiftUICore] {
+            guard let image = cache.machOFile(named: imageName) else { continue }
+            if let address = try unexportedDescriptorAddress(namedByWitnessesOf: image) {
+                found = address
+                break
+            }
+        }
+        let address = try #require(found, "neither SwiftUI nor SwiftUICore names an unexported opaque type descriptor of its own in a witness")
 
-        let neighbor = try loadCacheNeighborOfSwiftUICore()
-        #expect(!neighbor.environment.addressSpace.containsAddress(address))
-        let origin = neighbor.environment.opaqueTypeDescriptorOrigin(of: .address(address))
+        let swiftCore = try #require(cache.machOFile(by: .path("/usr/lib/swift/libswiftCore.dylib")), "the running system's cache has no libswiftCore")
+        let environment = MachOThunkEnvironment(machO: swiftCore)
+        let builder = ThunkTypeNodeBuilder(machO: swiftCore, environment: environment, ownerLayout: .unknown)
+        #expect(!environment.addressSpace.containsAddress(address))
+        let origin = environment.opaqueTypeDescriptorOrigin(of: .address(address))
         #expect(origin == nil, "\(String(address, radix: 16)): \(origin?.machO.imagePath ?? "") exports \(origin?.exportedSymbolName ?? "")")
-        #expect(neighbor.builder.typeNode(for: .opaqueType(descriptor: .address(address), ordinal: 0, typeArguments: [])) == nil)
-        #expect(neighbor.builder.typeNode(for: .opaqueType(descriptor: .address(address), ordinal: 0, typeArguments: [Self.textArgument])) == nil)
+        #expect(environment.argumentSlots(ofOpaqueTypeDescriptor: .address(address)) == nil)
+        #expect(builder.typeNode(for: .opaqueType(descriptor: .address(address), ordinal: 0, typeArguments: [])) == nil)
+        #expect(builder.typeNode(for: .opaqueType(descriptor: .address(address), ordinal: 0, typeArguments: [Self.textArgument])) == nil)
     }
 
-    /// The address of an opaque type descriptor `image` names a `Body`
-    /// witness by, lying in `image` itself and exported under no name. A
-    /// witness of a cache image can name another image's descriptor
-    /// directly — SwiftUICore's name Gestures' — and such a one is
-    /// exported.
-    private func unexportedBodyDescriptorAddress(in image: MachOFile) throws -> UInt64? {
+    /// The address of an opaque type descriptor a witness of `image` names,
+    /// lying in `image` itself and exported under no name. A witness of a
+    /// cache image can name another image's descriptor directly —
+    /// SwiftUICore's name Gestures' — and such a one is exported.
+    private func unexportedDescriptorAddress(namedByWitnessesOf image: MachOFile) throws -> UInt64? {
         let addressSpace = ImageAddressSpace(of: image)
         var exportedAddresses: Set<UInt64> = []
         for exportedSymbol in image.exportedSymbols {
@@ -338,18 +348,21 @@ struct OpaqueTypeNodeBuilderTests {
             exportedAddresses.insert(address)
         }
         for associatedType in try image.swift.associatedTypes {
-            for record in associatedType.records where (try? record.name(in: image.context)) == "Body" {
-                guard let node = try? SymbolicDemangler.demangleType(for: record.substitutedTypeName(in: image.context), in: image.context),
-                      let opaqueTypeNode = node.first(of: Node.Kind.opaqueType),
-                      let descriptorReference = opaqueTypeNode.firstChild,
-                      descriptorReference.isKind(of: .opaqueTypeDescriptorSymbolicReference),
-                      let descriptorOffset: Int = descriptorReference.index?.cast(),
-                      (try? OpaqueTypeDescriptor.resolve(at: descriptorOffset, in: image.context)) != nil,
-                      let address = addressSpace.address(forOffset: descriptorOffset),
-                      addressSpace.containsAddress(address),
-                      !exportedAddresses.contains(address)
-                else { continue }
-                return address
+            for record in associatedType.records {
+                guard let node = try? SymbolicDemangler.demangleType(for: record.substitutedTypeName(in: image.context), in: image.context) else { continue }
+                // A whole-tree search on purpose: the opaque type may be a
+                // generic argument as well as the witness itself.
+                for opaqueTypeNode in node.all(of: Node.Kind.opaqueType) {
+                    guard let descriptorReference = opaqueTypeNode.firstChild,
+                          descriptorReference.isKind(of: .opaqueTypeDescriptorSymbolicReference),
+                          let descriptorOffset: Int = descriptorReference.index?.cast(),
+                          let address = addressSpace.address(forOffset: descriptorOffset),
+                          addressSpace.containsAddress(address),
+                          !exportedAddresses.contains(address),
+                          (try? OpaqueTypeDescriptor.resolve(at: descriptorOffset, in: image.context)) != nil
+                    else { continue }
+                    return address
+                }
             }
         }
         return nil
