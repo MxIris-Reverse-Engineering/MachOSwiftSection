@@ -84,20 +84,54 @@ public enum AccessorThunkReader: AccessorThunkReadingLogging {
         let program = AccessorThunkAnalyzer.analyze(instructions: instructions, environment: environment)
         let nodeBuilder = ThunkTypeNodeBuilder(machO: machO, environment: environment, ownerLayout: ownerLayout)
 
-        var underlyingTypes: [ResolvedUnderlyingType] = []
-        var limitations = program.limitations
-        for candidate in program.candidates {
-            guard let typeNode = typeNode(for: candidate.reference, nodeBuilder: nodeBuilder, addressSpace: addressSpace, in: machO) else {
-                limitations.append(.selectionNotRecognized)
-                continue
-            }
-            underlyingTypes.append(ResolvedUnderlyingType(condition: candidate.condition, typeNode: typeNode))
+        let resolved = resolve(program) { reference in
+            typeNode(for: reference, nodeBuilder: nodeBuilder, addressSpace: addressSpace, in: machO)
         }
+        var limitations = resolved.limitations
         // A bind no search path could place is worth naming: it is the one
         // fact that tells a maintainer which image was missing.
         for bindName in environment.unlocatedBindNames {
             let limitation = ThunkAnalysisLimitation.calleeInUnlocatedImage(bindName: bindName)
             if !limitations.contains(limitation) { limitations.append(limitation) }
+        }
+        return ResolvedAccessorThunk(
+            availabilityCheck: resolved.availabilityCheck,
+            underlyingTypes: resolved.underlyingTypes,
+            limitations: limitations
+        )
+    }
+
+    /// Names the candidates of an analyzed thunk, and answers nothing for a
+    /// thunk with a version check unless every arm of it was named.
+    ///
+    /// An arm the analyzer could not read contributes no candidate, and one
+    /// whose type cannot be named is dropped here, so a version-checked
+    /// thunk can be left with a single candidate. Presented alone, that
+    /// candidate prints as the thunk's one, unconditional type — and nothing
+    /// says whether it is the type the current platform gets or the one an
+    /// older system falls back to (Eudic's `DictDownloadView.Body` printed
+    /// the pre-macOS 13 type that way before its satisfied arm became
+    /// readable). So the whole thunk answers empty and stays a placeholder;
+    /// the limitations still say why. A thunk without a version check has
+    /// one answer and keeps it.
+    ///
+    /// Every path that produces a candidate — the evaluator's result, the
+    /// single-lookup fallback — goes through this, so none of them can
+    /// bypass the rule. Separate from ``read(thunkAtOffset:in:ownerLayout:searchPaths:)``
+    /// so the rule can be driven with a synthesized program and a tabled
+    /// naming function.
+    static func resolve(
+        _ program: AccessorThunkProgram,
+        namingCandidateWith nameReference: (ThunkCandidate.Reference) -> Node?
+    ) -> ResolvedAccessorThunk {
+        var underlyingTypes: [ResolvedUnderlyingType] = []
+        var limitations = program.limitations
+        for candidate in program.candidates {
+            guard let typeNode = nameReference(candidate.reference) else {
+                limitations.append(.selectionNotRecognized)
+                continue
+            }
+            underlyingTypes.append(ResolvedUnderlyingType(condition: candidate.condition, typeNode: typeNode))
         }
         return ResolvedAccessorThunk(
             availabilityCheck: program.availabilityCheck,
