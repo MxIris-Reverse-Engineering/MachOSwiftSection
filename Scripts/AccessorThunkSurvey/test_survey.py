@@ -17,6 +17,7 @@ from __future__ import annotations
 import contextlib
 import importlib.util
 import io
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -27,6 +28,8 @@ SURVEY_PATH = Path(__file__).resolve().parent / "survey.py"
 def load_survey():
     specification = importlib.util.spec_from_file_location("accessor_thunk_survey", SURVEY_PATH)
     module = importlib.util.module_from_spec(specification)
+    # Registered before running: `dataclasses` looks the module up by name.
+    sys.modules[specification.name] = module
     specification.loader.exec_module(module)
     return module
 
