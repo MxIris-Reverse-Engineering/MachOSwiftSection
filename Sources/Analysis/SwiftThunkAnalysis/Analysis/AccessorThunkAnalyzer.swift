@@ -351,6 +351,7 @@ public enum AccessorThunkAnalyzer {
         case .materializePageAddress(let destination, _),
              .addImmediate(let destination, _, _),
              .moveImmediate(let destination, _),
+             .moveImmediateKeepingOtherBits(let destination, _, _),
              .moveRegister(let destination, _),
              .loadFromMemory(let destination, _, _),
              .loadFromSlot(let destination, _),

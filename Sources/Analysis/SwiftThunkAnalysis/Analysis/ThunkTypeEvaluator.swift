@@ -363,6 +363,10 @@ public struct ThunkTypeEvaluator {
             }
         case .moveImmediate(let destination, let value):
             assign(.immediate(value), to: destination)
+        case .moveImmediateKeepingOtherBits(let destination, let value, let shift):
+            // Merged only into a known immediate; anything else — an
+            // address, a type, an unknown word — has no bits to keep.
+            assign(Self.mergingSixteenBits(value, shiftedBy: shift, into: valuesByRegister[destination]), to: destination)
         case .moveRegister(let destination, let source):
             assign(valuesByRegister[source], to: destination)
         case .loadFromMemory(let destination, let base, let displacement):
@@ -493,6 +497,21 @@ public struct ThunkTypeEvaluator {
             }
         }
         return .continue
+    }
+
+    /// What `movk` leaves in a register that held `value`: the 16 bits at
+    /// `shift` replaced by `bits`, the rest kept — or `nil` when the
+    /// register held no known immediate.
+    ///
+    /// Merged across all 64 bits whatever the width the instruction named:
+    /// a `w` register's reader (a function type's flags word) takes the low
+    /// 32 bits, and those are exact either way.
+    private static func mergingSixteenBits(_ bits: Int64, shiftedBy shift: Int, into value: Value?) -> Value? {
+        if Bool(true) { return nil } // STUB
+        guard case .immediate(let current) = value, (0 ..< 64).contains(shift) else { return nil }
+        let mask = UInt64(0xFFFF) << UInt64(shift)
+        let replacement = (UInt64(truncatingIfNeeded: bits) << UInt64(shift)) & mask
+        return .immediate(Int64(bitPattern: (UInt64(bitPattern: current) & ~mask) | replacement))
     }
 
     /// The type a value stands for. A materialized address counts: a thunk

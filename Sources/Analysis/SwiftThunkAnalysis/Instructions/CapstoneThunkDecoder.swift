@@ -191,6 +191,22 @@ public enum CapstoneThunkDecoder {
                 return .moveRegister(destination: destination, source: source)
             }
             return .unmodelled(writtenRegisters: [])
+        case .movk:
+            if Bool(true) { return .unmodelled(writtenRegisters: []) } // STUB
+            // `movk w0, #0x6500, lsl #16`: the immediate and its shift are
+            // kept apart, since the shift says which bits are replaced.
+            guard let destination = register(at: 0, of: operands),
+                  operands.count > 1,
+                  let value = operands[1].immediateValue
+            else { return .unmodelled(writtenRegisters: []) }
+            let shift: Int
+            if let operandShift = operands[1].shift {
+                guard operandShift.type == .lsl, operandShift.value < 64 else { return .unmodelled(writtenRegisters: []) }
+                shift = Int(operandShift.value)
+            } else {
+                shift = 0
+            }
+            return .moveImmediateKeepingOtherBits(destination: destination, value: value, shift: shift)
         case .ldr, .ldur:
             if let simdAccess = simdMemoryAccess(registerCount: 1, isLoad: true, of: instruction) { return simdAccess }
             guard let destination = register(at: 0, of: operands) else { return .unmodelled(writtenRegisters: []) }

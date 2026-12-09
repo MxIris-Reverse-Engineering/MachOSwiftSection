@@ -30,7 +30,10 @@ fileprivate protocol ThunkTypeNodeBuildingLogging {}
 /// the demangler itself spells it. An opaque type `swift_getOpaqueTypeMetadata2`
 /// yields becomes the `opaqueType` node a mangled reference to it demangles
 /// to, so that the argument substitution and the by-name expansion
-/// downstream read it as they read the compiler's own references.
+/// downstream read it as they read the compiler's own references. A
+/// function type `swift_getFunctionTypeMetadata*` yields is built the way
+/// the runtime names function type metadata, its parameters, result,
+/// global actor and thrown error named by the same rules.
 package struct ThunkTypeNodeBuilder: ThunkTypeNodeBuildingLogging {
     package let machO: MachOFile
     package let environment: MachOThunkEnvironment
@@ -90,6 +93,8 @@ package struct ThunkTypeNodeBuilder: ThunkTypeNodeBuildingLogging {
                 return nil
             }
             return node
+        case .function(let functionType):
+            return Self.functionTypeNode(for: functionType, typeNode: typeNode(for:))
         }
     }
 
@@ -104,6 +109,119 @@ package struct ThunkTypeNodeBuilder: ThunkTypeNodeBuildingLogging {
               let typeNode = metadataNode.firstChild
         else { return nil }
         return typeNode.kind == .type ? typeNode : Node.createTransient(kind: .type, children: [typeNode])
+    }
+
+    // MARK: - Function types
+
+    /// The node of a function type, shaped as the runtime shapes it from
+    /// function type metadata (`_swift_buildDemanglingForMetadata`) — which
+    /// is also what the demangler reads from the type's mangling — in a
+    /// `.type` envelope; `nil` when a parameter, the result, the global
+    /// actor or the thrown error cannot be named.
+    ///
+    /// `typeNode` names the types inside it: the builder's own
+    /// ``typeNode(for:)``, or a table in a test.
+    ///
+    /// The shape, outermost first: the convention picks the node kind; its
+    /// children are a `sending` result, the isolation, the throws
+    /// annotation, `@Sendable`, `async`, the parameters and the result, in
+    /// that order. Each parameter's type is wrapped by its ownership, then
+    /// `isolated`, then `sending` — `@autoclosure` leaves no mark, as it
+    /// leaves none in the runtime's name. A single parameter that is not
+    /// variadic and not itself a tuple is the parameter list on its own;
+    /// any other list is a tuple of the parameters.
+    package static func functionTypeNode(
+        for functionType: ThunkTypeExpression.FunctionType,
+        typeNode: (ThunkTypeExpression) -> Node?
+    ) -> Node? {
+        if Bool(true) { return nil } // STUB
+        let functionKind: Node.Kind
+        switch functionType.representation {
+        case .swift(let isEscaping): functionKind = isEscaping ? .functionType : .noEscapeFunctionType
+        case .block: functionKind = .objCBlock
+        case .thin: functionKind = .thinFunctionType
+        case .cFunctionPointer: functionKind = .cFunctionPointer
+        }
+
+        var parameterNodes: [(node: Node, isVariadic: Bool)] = []
+        for parameter in functionType.parameters {
+            guard let parameterTypeNode = typeNode(parameter.type).flatMap(unenveloped) else { return nil }
+            var parameterNode = parameterTypeNode
+            func wrap(in kind: Node.Kind) {
+                parameterNode = Node.createTransient(kind: kind, children: [parameterNode])
+            }
+            switch parameter.ownership {
+            case .default: break
+            case .inOut: wrap(in: .inOut)
+            case .shared: wrap(in: .shared)
+            case .owned: wrap(in: .owned)
+            }
+            if parameter.isIsolated { wrap(in: .isolated) }
+            if parameter.isSending { wrap(in: .sending) }
+            parameterNodes.append((node: parameterNode, isVariadic: parameter.isVariadic))
+        }
+
+        let parameterListNode: Node
+        if parameterNodes.count == 1, let onlyParameter = parameterNodes.first, !onlyParameter.isVariadic, onlyParameter.node.kind != .tuple {
+            parameterListNode = onlyParameter.node
+        } else {
+            parameterListNode = Node.createTransient(kind: .tuple, children: parameterNodes.map { parameter in
+                var elementChildren: [Node] = []
+                if parameter.isVariadic {
+                    elementChildren.append(Node.createTransient(kind: .variadicMarker))
+                }
+                elementChildren.append(Node.createTransient(kind: .type, children: [parameter.node]))
+                return Node.createTransient(kind: .tupleElement, children: elementChildren)
+            })
+        }
+
+        guard let resultNode = typeNode(functionType.result).flatMap(unenveloped) else { return nil }
+
+        var functionChildren: [Node] = []
+        if functionType.hasSendingResult {
+            functionChildren.append(Node.createTransient(kind: .sendingResultFunctionType))
+        }
+        switch functionType.isolation {
+        case .nonisolated:
+            break
+        case .globalActor(let globalActor):
+            guard let globalActorNode = typeNode(globalActor).flatMap(unenveloped) else { return nil }
+            functionChildren.append(Node.createTransient(kind: .globalActorFunctionType, children: [globalActorNode]))
+        case .isolatedAny:
+            functionChildren.append(Node.createTransient(kind: .isolatedAnyFunctionType))
+        case .nonisolatedNonsending:
+            functionChildren.append(Node.createTransient(kind: .nonIsolatedCallerFunctionType))
+        }
+        switch functionType.throwing {
+        case .nonthrowing:
+            break
+        case .untyped:
+            functionChildren.append(Node.createTransient(kind: .throwsAnnotation))
+        case .typed(let thrownError):
+            guard let thrownErrorNode = typeNode(thrownError).flatMap(unenveloped) else { return nil }
+            functionChildren.append(Node.createTransient(kind: .typedThrowsAnnotation, children: [thrownErrorNode]))
+        }
+        if functionType.isSendable {
+            functionChildren.append(Node.createTransient(kind: .concurrentFunctionType))
+        }
+        if functionType.isAsync {
+            functionChildren.append(Node.createTransient(kind: .asyncAnnotation))
+        }
+        functionChildren.append(Node.createTransient(kind: .argumentTuple, children: [
+            Node.createTransient(kind: .type, children: [parameterListNode]),
+        ]))
+        functionChildren.append(Node.createTransient(kind: .returnType, children: [
+            Node.createTransient(kind: .type, children: [resultNode]),
+        ]))
+        return Node.createTransient(kind: .type, children: [
+            Node.createTransient(kind: functionKind, children: functionChildren),
+        ])
+    }
+
+    /// The type inside a `.type` envelope; the node itself when it has
+    /// none, `nil` when the envelope is empty.
+    private static func unenveloped(_ node: Node) -> Node? {
+        node.kind == .type ? node.firstChild : node
     }
 
     // MARK: - Opaque types

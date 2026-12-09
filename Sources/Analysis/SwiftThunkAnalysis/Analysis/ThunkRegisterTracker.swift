@@ -53,6 +53,11 @@ public struct ThunkRegisterTracker: Sendable {
             }
         case .moveImmediate(let destination, let value):
             assign(.immediate(value), to: destination)
+        case .moveImmediateKeepingOtherBits(let destination, _, _):
+            // The tracker reads small integers and addresses; a word built
+            // in pieces is the evaluator's to merge. Forgotten, never left
+            // holding the bits it had before.
+            forget(destination)
         case .moveRegister(let destination, let source):
             if let value = valuesByRegister[source] {
                 assign(value, to: destination)

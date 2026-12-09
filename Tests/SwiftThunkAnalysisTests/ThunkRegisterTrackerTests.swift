@@ -44,4 +44,13 @@ struct ThunkRegisterTrackerTests {
         #expect(tracker.immediate(of: first) == 7)
         #expect(tracker.value(of: .simd(0)) == nil)
     }
+
+    /// The tracker does not merge `movk` into what a register held; it
+    /// forgets the register instead of leaving the old value there.
+    @Test func movkForgetsItsDestination() {
+        var tracker = ThunkRegisterTracker()
+        tracker.apply(.moveImmediate(destination: first, value: 2))
+        tracker.apply(.moveImmediateKeepingOtherBits(destination: first, value: 0x6500, shift: 16))
+        #expect(tracker.value(of: first) == nil)
+    }
 }

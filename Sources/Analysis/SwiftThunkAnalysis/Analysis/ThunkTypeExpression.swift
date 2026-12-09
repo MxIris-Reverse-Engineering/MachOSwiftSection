@@ -1,4 +1,5 @@
 import Foundation
+import MachOSwiftSection
 
 /// A type a thunk computes, written as what the instructions *say* rather
 /// than as an address: which argument it started from, which accessor it
@@ -52,6 +53,111 @@ public indirect enum ThunkTypeExpression: Sendable, Hashable {
     /// is kept rather than a tree so the expression stays `Hashable`; the
     /// node builder demangles it.
     case namedByMetadataSymbol(symbolName: String)
+
+    /// The function type `swift_getFunctionTypeMetadata*` or
+    /// `swift_getExtendedFunctionTypeMetadata` returns.
+    case function(FunctionType)
+
+    /// A function type as the runtime's function type metadata records it,
+    /// holding only what its flag words say and every one of those
+    /// understood: a flags word with a bit this does not know never becomes
+    /// one.
+    public struct FunctionType: Sendable, Hashable {
+        /// The calling convention, the flags word's `convention` field.
+        public enum Representation: Sendable, Hashable {
+            /// A Swift closure; `isEscaping` is false for a non-escaping
+            /// parameter's type.
+            case swift(isEscaping: Bool)
+            /// `@convention(block)`.
+            case block
+            /// `@convention(thin)`.
+            case thin
+            /// `@convention(c)`.
+            case cFunctionPointer
+        }
+
+        /// Where the function runs.
+        public enum Isolation: Sendable, Hashable {
+            case nonisolated
+            /// `@MainActor` and every other global actor.
+            case globalActor(ThunkTypeExpression)
+            /// `@isolated(any)`.
+            case isolatedAny
+            /// `nonisolated(nonsending)`.
+            case nonisolatedNonsending
+        }
+
+        /// Whether and what the function throws.
+        public enum Throwing: Sendable, Hashable {
+            case nonthrowing
+            /// `throws`.
+            case untyped
+            /// `throws(Failure)`.
+            case typed(ThunkTypeExpression)
+        }
+
+        /// One parameter, with what its parameter flags word says about it.
+        public struct Parameter: Sendable, Hashable {
+            public var type: ThunkTypeExpression
+            public var ownership: FunctionParameterOwnership
+            /// `T...`.
+            public var isVariadic: Bool
+            /// `@autoclosure`.
+            public var isAutoclosure: Bool
+            /// `isolated`.
+            public var isIsolated: Bool
+            /// `sending`.
+            public var isSending: Bool
+
+            public init(
+                type: ThunkTypeExpression,
+                ownership: FunctionParameterOwnership = .default,
+                isVariadic: Bool = false,
+                isAutoclosure: Bool = false,
+                isIsolated: Bool = false,
+                isSending: Bool = false
+            ) {
+                self.type = type
+                self.ownership = ownership
+                self.isVariadic = isVariadic
+                self.isAutoclosure = isAutoclosure
+                self.isIsolated = isIsolated
+                self.isSending = isSending
+            }
+        }
+
+        public var representation: Representation
+        public var parameters: [Parameter]
+        public var result: ThunkTypeExpression
+        /// `@Sendable`.
+        public var isSendable: Bool
+        /// `async`.
+        public var isAsync: Bool
+        public var throwing: Throwing
+        public var isolation: Isolation
+        /// A `sending` result.
+        public var hasSendingResult: Bool
+
+        public init(
+            parameters: [Parameter],
+            result: ThunkTypeExpression,
+            representation: Representation = .swift(isEscaping: true),
+            isSendable: Bool = false,
+            isAsync: Bool = false,
+            throwing: Throwing = .nonthrowing,
+            isolation: Isolation = .nonisolated,
+            hasSendingResult: Bool = false
+        ) {
+            self.parameters = parameters
+            self.result = result
+            self.representation = representation
+            self.isSendable = isSendable
+            self.isAsync = isAsync
+            self.throwing = throwing
+            self.isolation = isolation
+            self.hasSendingResult = hasSendingResult
+        }
+    }
 
     /// Where an opaque type descriptor is: an address in the image, or a GOT
     /// slot that binds to another image's `…QOMQ` symbol by name.

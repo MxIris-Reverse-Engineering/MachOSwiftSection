@@ -111,6 +111,12 @@ public enum ThunkOperation: Sendable, Hashable {
     /// `mov <destination>, <source>`.
     case moveRegister(destination: ThunkRegister, source: ThunkRegister)
 
+    /// `movk <destination>, #<value>, lsl #<shift>`: replaces the 16 bits
+    /// at `shift` of a register and keeps the rest — how a function type's
+    /// flags word is built (`mov w0, #2; movk w0, #0x6500, lsl #16`).
+    /// `value` is the unshifted 16-bit immediate.
+    case moveImmediateKeepingOtherBits(destination: ThunkRegister, value: Int64, shift: Int)
+
     /// `ldr <destination>, [<base>, #<displacement>]` — the value is in the
     /// binary, not in the instruction, so the tracker marks the destination
     /// unknown and leaves the read to a caller that has the Mach-O.

@@ -1568,4 +1568,47 @@ struct ThunkTypeEvaluatorTests {
             #expect(branchOutcome.result == .bound(accessorAddress: Self.stateAccessor, typeArguments: [.argument(index: 1)]))
         }
     }
+
+    // MARK: - `movk`
+
+    /// `movk` replaces 16 bits of a known immediate and keeps the rest: the
+    /// flags word of a function type is built that way (Reveal's
+    /// `mov w0, #2; movk w0, #0x6500, lsl #16`), and so is a wide constant
+    /// in pieces.
+    @Test func movkMergesIntoAKnownImmediate() {
+        var flagsWord = ThunkTypeEvaluator(environment: environment, instructions: sequence([
+            .moveImmediate(destination: register(0), value: 2),
+            .moveImmediateKeepingOtherBits(destination: register(0), value: 0x6500, shift: 16),
+            .returnFromFunction,
+        ]))
+        _ = flagsWord.run(policy: .assumeConditionFalse)
+        #expect(flagsWord.value(of: register(0)) == .immediate(0x6500_0002))
+
+        var replacingBits = ThunkTypeEvaluator(environment: environment, instructions: sequence([
+            .moveImmediate(destination: register(1), value: -1),
+            .moveImmediateKeepingOtherBits(destination: register(1), value: 0x1234, shift: 16),
+            .moveImmediateKeepingOtherBits(destination: register(1), value: 0x8000, shift: 48),
+            .returnFromFunction,
+        ]))
+        _ = replacingBits.run(policy: .assumeConditionFalse)
+        #expect(replacingBits.value(of: register(1)) == .immediate(Int64(bitPattern: 0x8000_FFFF_1234_FFFF)), "only the replaced bits change")
+    }
+
+    /// A register that holds no known immediate has no bits to keep: after
+    /// `movk` it is unknown — not the 16 bits alone, and not what it held.
+    @Test func movkOnAnUnknownRegisterForgetsIt() {
+        var evaluator = ThunkTypeEvaluator(environment: environment, instructions: sequence([
+            // x0 holds the argument buffer at entry.
+            .moveImmediateKeepingOtherBits(destination: register(0), value: 0x6500, shift: 16),
+            .materializePageAddress(destination: register(1), pageBaseAddress: 0x4000),
+            .moveImmediateKeepingOtherBits(destination: register(1), value: 0x10, shift: 0),
+            // x2 was never written.
+            .moveImmediateKeepingOtherBits(destination: register(2), value: 0x4400, shift: 16),
+            .returnFromFunction,
+        ]))
+        _ = evaluator.run(policy: .assumeConditionFalse)
+        #expect(evaluator.value(of: register(0)) == nil)
+        #expect(evaluator.value(of: register(1)) == nil)
+        #expect(evaluator.value(of: register(2)) == nil)
+    }
 }

@@ -41,6 +41,19 @@ struct CapstoneThunkDecoderTests {
         #expect(try decoded([encoding]) == [expectedOperation])
     }
 
+    /// `movk` keeps its 16-bit immediate and the shift saying which bits it
+    /// replaces apart, at both widths — how a function type's flags word is
+    /// built (`mov w0, #2; movk w0, #0x6500, lsl #16`).
+    @Test("movk keeps its immediate and its shift apart", arguments: [
+        (UInt32(0x72AC_A000), ThunkOperation.moveImmediateKeepingOtherBits(destination: .init(number: 0), value: 0x6500, shift: 16)), // movk w0, #0x6500, lsl #16
+        (UInt32(0xF2C2_4681), .moveImmediateKeepingOtherBits(destination: .init(number: 1), value: 0x1234, shift: 32)), // movk x1, #0x1234, lsl #32
+        (UInt32(0xF297_DDE2), .moveImmediateKeepingOtherBits(destination: .init(number: 2), value: 0xBEEF, shift: 0)), // movk x2, #0xbeef
+        (UInt32(0xF2F0_0003), .moveImmediateKeepingOtherBits(destination: .init(number: 3), value: 0x8000, shift: 48)), // movk x3, #0x8000, lsl #48
+    ])
+    func movkKeepsItsImmediateAndShiftApart(encoding: UInt32, expectedOperation: ThunkOperation) throws {
+        #expect(try decoded([encoding]) == [expectedOperation])
+    }
+
     @Test("immediate arithmetic preserves comparisons and shifts", arguments: [
         (UInt32(0xF100_001F), ThunkOperation.compareImmediate(register: .init(number: 0), value: 0)), // cmp x0, #0
         (UInt32(0xF140_041F), .compareImmediate(register: .init(number: 0), value: 4096)), // cmp x0, #1, lsl #12
