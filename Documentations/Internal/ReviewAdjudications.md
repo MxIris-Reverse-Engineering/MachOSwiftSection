@@ -1423,3 +1423,20 @@
 - **既往修复**：无。
 - **代码锚点**：`Sources/Analysis/SwiftObjCInterop/ObjCRuntimeNames.swift` 的 `classRuntimeNamesByClassObjectOffset(in:)`；`Sources/Analysis/SwiftThunkAnalysis/Resolution/MachOThunkEnvironment.swift` 的 `objCClassRuntimeName(at:)`；MachOObjCSection `MachOFile+ObjectiveC.swift` 的 `_readClasses`、`Extension/MachOFile+.swift` 的 `resolveRebase(_:)`。
 - **复审条件**：表的名字改成不从键所在的字节读（例如改由别的来源配对名字），或 MachOObjCSection 修了上游问题之后 `classObject.offset` 的口径变成虚拟偏移——那时两边要统一成地址作键。
+
+---
+
+## A116 — 分析层四条只会多留占位的建议（2026-12-09 runtime-built-thunk-types 自审第 3 轮 R3-A1 至 R3-A4，**不修**）
+
+- **裁决**：不修（2026-12-09）。
+- **发现**（每条一句）：
+  - R3-A1：求值器把 `movk wN` 按 64 位合并，不像硬件那样清掉高 32 位；按整个寄存器读值的两处（不是只取低 32 位的那些）在寄存器原先有高位时会读到残留的高位，可能因此拒认、留占位。
+  - R3-A2：形状静态认出了版本检查、而判定发生在被跟进的函数里时，`AccessorThunkAnalyzer` 找不到判定指令，整个 thunk 答空；求值器已经把这次判定记进 `availabilityArms`（记在进入被跟进函数的那条指令上），可以从那里读回两支。
+  - R3-A3（推测）：被跟进的函数里同一条指令被判定两次时，`decidedAvailabilityArmFirst` 只比判定指令的下标，可能把第二次判定当作版本检查那一支。
+  - R3-A4（推测）：`ObjCMethodThunkReferences.referencedAddresses` 见到函数第一条是 `b X` 就只收 `X`；若这条 `b` 其实跳到同一函数体内（不是转跳），后面的引用就没收。
+- **复现 / 是否误报**：R3-A1、R3-A2 按代码读属实，但 2026-12 的三个普查语料（第三方 133、系统 114、cache 270 个镜像）里没有触发它们的样本——剩下的 5 处占位都是别的原因（app 内嵌框架、剥了名的检查函数）。R3-A3、R3-A4 没构造出编译器会生成的触发形状，标疑似误报。
+- **与基线对比**：四处代码都是本分支加的（`movk` 建模、在调用处与被跟进函数里认版本检查、ObjC 引用读取对开头 `b` 的处理）；基线上没有这些路径。
+- **为什么不修**：四条的后果都是少认、多留占位，不会给出错的类型，符合「认不出就留占位」的首要原则；改它们要么没有真实样本可验证（R3-A1、R3-A3、R3-A4），要么是给一种普查里没出现过的形状加新读法（R3-A2），风险大于收益。
+- **既往修复**：无。
+- **代码锚点**：`Sources/Analysis/SwiftThunkAnalysis/Analysis/ThunkTypeEvaluator.swift` 的 `mergingSixteenBits(_:shiftedBy:into:)`、`follow(functionAt:calledFrom:policy:)` 里的 `decidedAvailabilityArmFirst`；`Sources/Analysis/SwiftThunkAnalysis/Analysis/AccessorThunkAnalyzer.swift` 里取两支的 `arm(of:)`；`Sources/Analysis/SwiftThunkAnalysis/ObjCMembers/ObjCMethodThunkReferences.swift` 的 `referencedAddresses(machineCode:startAddress:)`。
+- **复审条件**：普查 `--compare` 或渲染对照里出现能归到其中一条的占位或少收的 `@objc` 证据时，拿那个样本先写变红的测试再修；R3-A2 若在新语料里出现判定在被跟进函数里的静态检查，优先从 `availabilityArms` 读回。
