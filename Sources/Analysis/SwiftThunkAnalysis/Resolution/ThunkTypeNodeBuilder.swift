@@ -760,13 +760,16 @@ package enum MetadataNaming {
     /// A cache image's thunk can return metadata another image of the cache
     /// holds — its GOT slot holds the address dyld bound — so an address
     /// outside this image is named in the image `owningImage` answers for
-    /// it, by that image's own symbols and reader: the metadata symbol is in
-    /// that image's table, never in this one's, and a class's record carries
-    /// no descriptor where this naming reads one. When no image is found the
+    /// it: by a name that image exports at the address, then by the record
+    /// read in that image. Not through that image's symbol index, which
+    /// SwiftUI takes seconds to build: the slot was bound to an exported
+    /// name, and the export table is built once per image and shared with
+    /// the opaque type descriptors' naming. When no image is found the
     /// address is read through `machO`, as it was before there was a way to
     /// find one: a cache image's reader takes offsets from the shared
     /// region's start and reaches every image's bytes, so a value type's
-    /// record still names it, while a symbol of another image is never found.
+    /// record still names it, while a class — whose record carries no
+    /// descriptor where this naming reads one — goes unnamed.
     package static func typeNode(
         forMetadataAt address: UInt64,
         addressSpace: ImageAddressSpace,
@@ -774,7 +777,11 @@ package enum MetadataNaming {
         owningImage: ((UInt64) -> MachOFile?)? = nil
     ) -> Node? {
         if let owningImage, !addressSpace.containsAddress(address), let image = owningImage(address) {
-            return typeNode(forMetadataAt: address, addressSpace: ImageAddressSpace(of: image), in: image)
+            for symbolName in MachOThunkEnvironment.exportedSymbolNames(atAddress: address, in: image) {
+                if let node = ThunkTypeNodeBuilder.typeNode(forMetadataSymbolNamed: symbolName) { return node }
+            }
+            guard let offset = ImageAddressSpace(of: image).offset(forAddress: address) else { return nil }
+            return typeNodeFromMetadataRecord(atOffset: offset, in: image)
         }
         guard let offset = addressSpace.offset(forAddress: address) else { return nil }
         // The metadata symbol first: `…VN` is an *exported* symbol, so it

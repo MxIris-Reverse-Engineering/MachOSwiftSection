@@ -690,7 +690,7 @@ package final class MachOThunkEnvironment: ThunkEvaluationEnvironment, MachOThun
     /// (`…Tl`, `…TL`) and Objective-C classes. A cache image keeps only the
     /// names it exports, so they are all a reference into it from another
     /// image can be named by.
-    private static func exportedSymbolNames(atAddress address: UInt64, in image: MachOFile) -> [String] {
+    package static func exportedSymbolNames(atAddress address: UInt64, in image: MachOFile) -> [String] {
         let namesByAddress = exportedSymbolNamesCache.storage(in: image) { image in
             Self.exportedSymbolNamesByAddress(in: image)
         }
