@@ -326,7 +326,7 @@ thunk 传的实参是扁平的一串，类型名却要分层：demangler 读 man
 
 | 范围 | 二进制数 | 改之前 | 现在 |
 |---|---|---|---|
-| `/Applications` 里的第三方 app 与扩展 | 133 | 1051 处（44 个二进制、793 个不同 thunk） | 1 处（Telegram，见「已知降级」里 app 内嵌框架那一行） |
+| `/Applications` 里的第三方 app 与扩展 | 133 | 1051 处（44 个二进制、793 个不同 thunk） | 2 处（Telegram，见「已知降级」里 app 内嵌框架那一行；TestFlight，一个 thunk 里两次调用剥了名的检查函数、三支嵌套） |
 | 系统 app 与扩展 | 114 | 0 | 2 处（Photos，检查函数被剥了名的版本检查，见「已知降级」） |
 | dyld cache 里链接 SwiftUI 的框架 | 270 | 231 处（44 个镜像、49 个不同 thunk） | 1 处（AgenticFeedbackUI，同上） |
 
