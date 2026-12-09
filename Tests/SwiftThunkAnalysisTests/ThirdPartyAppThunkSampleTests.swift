@@ -67,6 +67,12 @@ struct ThirdPartyAppSample: Sendable {
         path: "/Applications/Context.app/Contents/MacOS/Context",
         sliceUUID: UUID(uuidString: "C8FBD7FB-8B5D-3E04-8480-A5238020B96C")!
     )
+
+    /// Ducky 0.25.0 (143), the arm64 slice.
+    static let ducky = ThirdPartyAppSample(
+        path: "/Applications/Ducky.app/Contents/MacOS/Ducky",
+        sliceUUID: UUID(uuidString: "D659AA5A-ABCB-3312-A3D7-B373A241841E")!
+    )
 }
 
 /// Accessor thunks of shipped third-party apps, one or two per shape of the
@@ -125,6 +131,20 @@ struct ThirdPartyAppThunkSampleTests {
     func contextAliasingCopyReads() async throws {
         let text = try await unconditionalType(ofThunkAt: 9639648, in: .context)
         #expect(text == "(Foundation.URL) async throws -> (Foundation.Data, __C.NSURLResponse)")
+    }
+
+    /// Ducky's `FileSystem.attributesOfItemAtPath`: the thunk sets the
+    /// request and falls into a lazy-cache accessor that builds the function
+    /// type with `swift_getFunctionTypeMetadata1` from flags `0x45000001` —
+    /// one parameter, escaping, `throws`, `@Sendable` — `String`'s bound
+    /// metadata for the parameter, and for the result the stripped
+    /// version-1 copy of the mangled-name helper at `0x1000030b0`, whose
+    /// slow path sits after its `ret` and ends with a `b` back to the
+    /// epilogue.
+    @Test(.enabled(if: ThirdPartyAppSample.ducky.isAvailable, "needs Ducky 0.25.0 (arm64 LC_UUID D659AA5A-ABCB-3312-A3D7-B373A241841E)"))
+    func duckyVersionOneCopyReads() async throws {
+        let text = try await unconditionalType(ofThunkAt: 1093172, in: .ducky)
+        #expect(text == "@Sendable (Swift.String) throws -> Swift.Dictionary<__C.NSFileAttributeKey, Any>")
     }
 
     // MARK: - BINDMETA

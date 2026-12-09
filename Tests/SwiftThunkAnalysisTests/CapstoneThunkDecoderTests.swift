@@ -236,4 +236,39 @@ struct CapstoneThunkDecoderTests {
         #expect(instructions.count == 4)
         #expect(instructions.last?.operation == .returnFromFunction)
     }
+
+    /// A `b` back into the function never falls through, so it ends the
+    /// function when no branch seen so far lands past it. Ducky's stripped
+    /// version-1 mangled-name copy ends its slow path with `b` back to the
+    /// epilogue; read on past it, the copy took in the next function — a
+    /// lazy witness table accessor — and that function's call.
+    @Test func aBackwardBranchEndsTheFunction() throws {
+        let instructions = try CapstoneThunkDecoder.decodeFunction(
+            machineCode: StrippedVersionOneCopyMachineCode.machineCode,
+            startAddress: StrippedVersionOneCopyMachineCode.copyAddress,
+            maximumInstructionCount: CapstoneThunkDecoder.constructionMaximumInstructionCount
+        )
+        #expect(instructions.count == StrippedVersionOneCopyMachineCode.copyWords.count)
+        #expect(instructions.last?.operation == .branch(target: StrippedVersionOneCopyMachineCode.epilogueAddress))
+        #expect(!instructions.contains { $0.operation == .call(target: StrippedVersionOneCopyMachineCode.witnessTableStub) })
+    }
+
+    /// A `b` back into the function does not end it while a branch already
+    /// seen lands past it: the code after the `b` is still reached.
+    @Test func aBackwardBranchKeepsTheFunctionOpenWhileABranchLandsPastIt() throws {
+        var data = Data()
+        for word: UInt32 in [
+            0xB400_0080, // cbz x0, #16
+            0xD503_201F, // nop
+            0x17FF_FFFF, // b #-4
+            0xD503_201F, // nop
+            0xD65F_03C0, // ret
+            0xD503_201F, // nop  — past the function
+        ] {
+            withUnsafeBytes(of: word.littleEndian) { data.append(contentsOf: $0) }
+        }
+        let instructions = try CapstoneThunkDecoder.decodeFunction(machineCode: data, startAddress: 0x2000)
+        #expect(instructions.count == 5)
+        #expect(instructions.last?.operation == .returnFromFunction)
+    }
 }

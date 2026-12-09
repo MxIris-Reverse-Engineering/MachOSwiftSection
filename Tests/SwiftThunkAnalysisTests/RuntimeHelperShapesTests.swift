@@ -367,6 +367,29 @@ struct RuntimeHelperShapesTests {
         #expect(!isRecognized(argumentSignedAfterTheCopy))
     }
 
+    // MARK: - Decoded from machine code
+
+    /// Ducky's stripped version-1 copy, decoded from its machine code with
+    /// the next function in the window — as the environment decodes a
+    /// callee — is the one-call helper: its slow path ends in a `b` back to
+    /// the epilogue, which ends the function before the next one's call.
+    @Test func versionOneCopyDecodedFromItsMachineCodeIsRecognized() throws {
+        let copyAddress = StrippedVersionOneCopyMachineCode.copyAddress
+        let instructions = try CapstoneThunkDecoder.decodeFunction(
+            machineCode: StrippedVersionOneCopyMachineCode.machineCode,
+            startAddress: copyAddress,
+            maximumInstructionCount: CapstoneThunkDecoder.constructionMaximumInstructionCount
+        )
+        let environment = RecognizingEnvironment()
+        environment.callees = [
+            StrippedVersionOneCopyMachineCode.typeByMangledNameStub: .typeByMangledNameInContext(.inMetadataState),
+            StrippedVersionOneCopyMachineCode.witnessTableStub: .witnessTableLookup,
+        ]
+        environment.functionsByAddress[copyAddress] = instructions
+        #expect(RuntimeHelperShapes.isMangledNameInstantiationCopy(instructions, environment: environment))
+        #expect(environment.callee(at: copyAddress) == .mangledNameInstantiation)
+    }
+
     // MARK: - Recursion
 
     /// Recognizing a function asks the environment what its call reaches,
