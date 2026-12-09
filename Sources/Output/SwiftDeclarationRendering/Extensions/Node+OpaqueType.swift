@@ -99,7 +99,19 @@ extension Node {
     /// Internal rather than private so the substitution contract can be unit
     /// tested directly: driving it through `resolveOpaqueType(in:)` needs a
     /// binary that happens to contain the right opaque-type shape.
-    final class OpaqueTypeGenericParameterRewriter<MachO: MachOSwiftSectionRepresentableWithCache>: Node.Rewriter {
+    ///
+    /// It substitutes type arguments only, never a declaration the tree
+    /// names (`substitutingGenericParameters(_:)`, SwiftInspection): an
+    /// expansion's nested opaque type names its declaration by mangling, and
+    /// that declaration's own parameters share their `(depth, index)` with
+    /// the ones bound here. SwiftUI's `popover(isPresented:…)` expands to an
+    /// opaque type of `popoverCore(…)`, whose own `Content` is `qd__` — the
+    /// parameter `(1, 0)`, which the outer opaque type binds to the client's
+    /// content view. A `Node.Rewriter` substituted it too: bottom-up, it has
+    /// rewritten a subtree before it meets the node that would rule it out.
+    /// The declaration then named nothing any image exports, the by-name
+    /// lookup failed, and the interface printed that wrong name.
+    final class OpaqueTypeGenericParameterRewriter<MachO: MachOSwiftSectionRepresentableWithCache> {
         let machO: MachO
 
         let typeList: OrderedDictionary<Int, [Node]>
@@ -109,17 +121,21 @@ extension Node {
             self.typeList = typeList
         }
 
-        override func visit(_ node: Node) -> Node {
-            if node.isKind(of: .dependentGenericParamType), let depth: Int = node[safeChild: 0]?.index?.cast(), let index: Int = node[safeChild: 1]?.index?.cast(), let type = typeList[depth, default: []][safe: index], type.isKind(of: .type), let substitutedType = type.firstChild {
-                // The substituted type's content, NOT `node.firstChild`: a
-                // `dependentGenericParamType`'s children are its depth and index
-                // literals, so returning the first one hands back the DEPTH and
-                // renders as a bare number in generic-argument position
-                // (`SwiftUI.StaticIf<A1, 1, C1>`). The `isKind(of: .type)` guard
-                // above is what licenses unwrapping `type`'s envelope here.
+        func rewrite(_ node: Node) -> Node {
+            node.substitutingGenericParameters { parameterNode in
+                guard let depth: Int = parameterNode[safeChild: 0]?.index?.cast(),
+                      let index: Int = parameterNode[safeChild: 1]?.index?.cast(),
+                      let type = typeList[depth, default: []][safe: index],
+                      type.isKind(of: .type), let substitutedType = type.firstChild
+                else { return nil }
+                // The substituted type's content, NOT the parameter's first
+                // child: a `dependentGenericParamType`'s children are its
+                // depth and index literals, so returning the first one hands
+                // back the DEPTH and renders as a bare number in
+                // generic-argument position (`SwiftUI.StaticIf<A1, 1, C1>`).
+                // The `isKind(of: .type)` guard above is what licenses
+                // unwrapping `type`'s envelope here.
                 return substitutedType.copy()
-            } else {
-                return node
             }
         }
     }

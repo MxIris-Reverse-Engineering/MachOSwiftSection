@@ -119,7 +119,15 @@ package enum WrappedPropertyRecovery {
         }
         var substitutedChildren: [Node] = []
         substitutedChildren.reserveCapacity(node.children.count)
-        for child in node.children {
+        for (childIndex, child) in node.children.enumerated() {
+            // A declaration the type names — an opaque type's defining
+            // function, a local type's enclosing method, a constrained
+            // extension's signature — spells parameters of its own, neither
+            // the wrapper's arguments nor unbound ones.
+            guard node.admitsGenericSubstitution(intoChildAt: childIndex) else {
+                substitutedChildren.append(child)
+                continue
+            }
             guard let substituted = substitute(in: child, arguments: arguments) else { return nil }
             substitutedChildren.append(substituted)
         }
