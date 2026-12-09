@@ -1368,3 +1368,16 @@
 - **既往修复**：无。
 - **代码锚点**：`Sources/Analysis/SwiftThunkAnalysis/Analysis/ThunkTypeEvaluator.swift` 的 `follow(functionAt:calledFrom:policy:)`。
 - **复审条件**：出现一个判定条件、两支都正常离开且不动栈指针的被跟进函数样本。
+
+---
+
+## A112 — NotesUI 的 `@objc static func shared()` 在功能分支上丢了 `@objc`（2026-12-09 runtime-built-thunk-types 第 12 步普查，**不是回归、不修**）
+
+- **裁决**：不修（2026-12-09）。
+- **发现**：macOS 27.2.1 宿主 cache 里 NotesUI 的 interface，`@objc @implementation` 类 `ICPaperSearchIndexer` 的 `@objc static func shared() -> __C.ICPaperSearchIndexer` 在 `next` 上带 `@objc`，在功能分支 `feature/runtime-built-thunk-types` 上不带；dump 里 `+[ICPaperSearchIndexer shared]` 从「the IMP's code references the implementation」变成「no Swift member tied to this IMP」。第一个丢掉它的提交是 C1 的修复 `0d4f55a9`（`b` 跳回函数内部时结束解码出的函数），父提交 `621245dc` 还带。
+- **复现 / 是否误报**：属实，各编 release CLI 实测，两次结果一致。原因是基线的证据是假的：IMP（`0x1cd8ff05c`，92 字节）把 `static shared()` 整个内联进来，慢路径调完 `swift_once` 后以 `b 0x1cd8ff06c` 跳回前面结束。旧规则下这条 `b` 不结束函数，`ObjCMethodThunkReferences` 一直读进下一个函数 `needsToUpdateIndex(with:)`（`0x1cd8ff0b8`），那里给异步续体算地址的 `adrp x16, 0x1cd8ff000` 的页基址，恰好是页对齐的 `static shared()`（`$sSo20ICPaperSearchIndexerC7NotesUIE6sharedAByFZ`）的入口，所属类与 selector 两道守卫都过，于是被当成「IMP 的代码引用了实现」联结上。带调试输出实测：`621245dc` 解出 65 条指令、止于 `0x1cd8ff15c`，唯一带名字的引用就是 `0x1cd8ff000`；`0d4f55a9` 解出 23 条、止于 `0x1cd8ff0b4`，引用的 `0x1ee756000`、`0x1ee756bb0`、`0x1cd8fe000`、`0x1cd8feed8` 都没有名字。
+- **与基线对比**：输出差异是本分支引入的，但基线的 `@objc` 来自读过函数结尾、撞上邻居函数里 `adrp` 页基址的巧合，答案碰巧对、证据不成立。
+- **为什么不修**：C1 的边界规则对 ObjC 路径同样正确——IMP 到 `0x1cd8ff0b4` 就结束了，读进邻居函数得到的引用不属于它。退回旧规则只能靠同样的巧合找回这一行，违反「认不出就留空」。IMP 与 `static shared()` 自己的代码唯一共有的是那个没有符号的一次性初始化函数 `0x1cd8feed8`（两边都取了它的地址），现有三档联结证据（`To` thunk 符号、代码引用实现、只给覆写用的按名推断）都认不出。要找回它，需要新的证据种类：IMP 与本类唯一一个名字合 selector 的成员各自解码，引用同一个镜像内没有名字的地址，就判为 IMP 内联了实现——这属于 ObjC 成员推断的新提案。累计对比三个普查语料（cache、system、third-party）对 runtime-built 基线，只差 `@objc` / `override` / `final` 一类关键字的行只有这一行。
+- **既往修复**：无。`ObjCMethodThunkReferences` 把 `adrp` 的页基址也记作引用，是这次巧合的另一半；在 IMP 自己的代码里有两道守卫兜着，没有改。
+- **代码锚点**：`Sources/Analysis/SwiftThunkAnalysis/Instructions/CapstoneThunkDecoder.swift` 的 `decodeFunction`；`Sources/Analysis/SwiftThunkAnalysis/ObjCMembers/ObjCMethodThunkReferences.swift` 的 `referencedAddresses`。守护测试 `ObjCMethodThunkReferencesTests.referencesEndAtTheBranchBackIntoTheThunk`（真实机器码，断言引用含 `0x1cd8feed8`、不含 `0x1cd8ff000` 与 `0x1cd8ff160`）；门控样本 `CacheFrameworkObjCMemberSampleTests.notesUIPaperSearchIndexerSharedIsObjC` 用 `withKnownIssue` 记着这个缺口。
+- **复审条件**：新增「两边引用同一个无名地址」这类联结证据的提案落地时，门控样本应转绿，去掉 `withKnownIssue`。
