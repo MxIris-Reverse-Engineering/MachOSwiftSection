@@ -52,8 +52,9 @@ struct ThirdPartyAppSample: Sendable {
 /// alone, and any other is skipped rather than read at the wrong addresses.
 @Suite
 struct ThirdPartyAppThunkSampleTests {
-    /// The one type the thunk at `offset` reads as, printed; fails when the
-    /// thunk reads as anything but one unconditional type.
+    /// The one type the thunk at `offset` reads as, printed with the default
+    /// options (no sugar: `Swift.Array<…>`, `Swift.Optional<…>`); fails when
+    /// the thunk reads as anything but one unconditional type.
     private func unconditionalType(ofThunkAt offset: Int, in sample: ThirdPartyAppSample) async throws -> String {
         let machOFile = try #require(sample.gatedSlice())
         let resolved = try AccessorThunkReader.read(thunkAtOffset: offset, in: machOFile)
@@ -74,7 +75,7 @@ struct ThirdPartyAppThunkSampleTests {
     @Test(.enabled(if: ThirdPartyAppSample.runtimeViewer.isAvailable, "needs RuntimeViewer 3.0.0 (arm64 LC_UUID 0051396E-6233-330C-B5CC-8B0D41CA2F34)"))
     func runtimeViewerMangledCopyReads() async throws {
         let text = try await unconditionalType(ofThunkAt: 14604200, in: .runtimeViewer)
-        #expect(text == "OSToolbox.Mutex<OrderedCollections.OrderedDictionary<SwiftDeclaration.ExtensionName, [SwiftDeclaration.ExtensionDefinition]>>")
+        #expect(text == "OSToolbox.Mutex<OrderedCollections.OrderedDictionary<SwiftDeclaration.ExtensionName, Swift.Array<SwiftDeclaration.ExtensionDefinition>>>")
     }
 
     /// Rex's `executableConfiguration`: a `Mutex` of an optional
@@ -83,6 +84,6 @@ struct ThirdPartyAppThunkSampleTests {
     @Test(.enabled(if: ThirdPartyAppSample.rex.isAvailable, "needs Rex 1.0.0 (arm64 LC_UUID BE01D3D2-B8D9-3D30-8713-368E33B25AEC)"))
     func rexMangledCopyReads() async throws {
         let text = try await unconditionalType(ofThunkAt: 10943352, in: .rex)
-        #expect(text == "Synchronization.Mutex<(@Swift.MainActor @Sendable () -> RexMacOS.RexBinary.LaunchConfiguration?)?>")
+        #expect(text == "Synchronization.Mutex<Swift.Optional<@Swift.MainActor @Sendable () -> Swift.Optional<RexMacOS.RexBinary.LaunchConfiguration>>>")
     }
 }
