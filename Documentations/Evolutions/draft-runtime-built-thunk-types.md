@@ -7,7 +7,7 @@
 - **所属愿景**: 无
 - **关联提案**: [0119](0119-outlined-accessor-thunks.md)（outlined helper、opaque 类型分支、SIMD 搬运）、[0029](0029-thunk-type-construction-evaluation.md)（符号求值器）、[0030](0030-standalone-file-thunk-resolution.md)（独立文件经 bind 名找依赖镜像）、[0031](0031-merged-accessor-inline-evaluation.md)（跟进没名字的被调函数）、[0032](0032-cache-stub-islands-and-unmodelled-instructions.md)（不认识的指令与条件跳转）、[0033](0033-by-name-opaque-reference-expansion.md)（按名 opaque 引用的展开）。**依赖**：MachOKitExtensions 的两个 bug 修复，各在另一条分支单独做、不写提案——3.7.1 补读 `LC_DYLD_INFO` 的 lazy bind 流（前置条件 P0），3.7.2 补读没有链式 fixup 的文件里的 rebase opcode（前置条件 P1，实现中加的）
 - **实现分支 / PR**: 本库 `feature/runtime-built-thunk-types`（从 `next` 切）；只动本库，依赖已发布的 MachOKitExtensions 3.7.2（本分支把下限从 3.7.1 抬到 3.7.2）
-- **配套文档**: 待定 —— 落地时登记实现说明 / 使用指南的链接
+- **配套文档**: 实现说明 [AccessorThunkResolutionExplained](../Internal/AccessorThunkResolutionExplained.md)「在运行时拼类型的 thunk」一节；进度看板 [OpaqueTypeResolutionProgress](../Internal/OpaqueTypeResolutionProgress.md)；验收工具 [Scripts/AccessorThunkSurvey](../../Scripts/AccessorThunkSurvey/README.md)
 - **网页版**: 同目录同名的 `.html`
 
 ## 摘要
@@ -774,11 +774,11 @@ C3. **总检查点** —— 依赖：C2、步骤 12、13 —— **已完成**
    - 验收：单元测试通过；三个语料对自审第 1 轮修复后的结果：R1-A1 变回占位的 14 个 thunk 里，检查函数已认出名字的读出、带两支分支注释，检查函数无名的仍留占位；没有 regressed / retyped
    - 证据：（Ultra）只提交测试时 `--filter 'AccessorThunkAnalyzerTests|ThirdPartyAppThunkSampleTests'` 退出码 1（13 个 issue：两种写法读不出检查、两次检查只认第一次、Ghostty 门控）；实现后 `--filter 'SwiftThunkAnalysisTests|ConstructedThunkOracleTests|ControlCenterOutlinedThunkTests|OutlinedAccessorThunkFixtureTests'` 退出码 0：`299 tests in 41 suites passed … with 1 known issue`；另加 `twoVersionCheckCallsAnswerNothing` 与三条守护（无名检查函数不按寄存器认、寄存器不全已知不认、静态与运行时认出的是同一次检查）。三个语料对自审第 1 轮修复后的结果：第三方 15 → 1（Ghostty 14 → 0：`pointerStyle` 读出 macOS 15.0、`onKeyPress` 读出 macOS 14.0），cache 65 → 1（GameCenterUI、HeadphoneSettingsUI、MailUI、PhotosSwiftUICore、SharingUI、WorkflowUICore 清零；抽查 GameCenterUI 0x21d7a02cc：`_OUTLINED_FUNCTION_13` 写 `w0 = 1`、`w1 = 0x1a`，thunk 写 `w2 = 4`，读出 macOS 26.4，满足支 `_TaskModifier2`、不满足支 `_TaskModifier`，与 `cbz` 方向一致），系统 2 → 2。共读出 11 个 thunk；检查函数无名、仍留占位的 3 个是 Photos 257468 与 258468、AgenticFeedbackUI 5607908324（此前决策日志写的「12 / 2」数错了）。没有 regressed；第三方的 retyped 只有 Keyboard Cowboy 两行（已知的不确定输出）。产物在 Ultra `…/Survey/step11a-*/`
 
-14. **文档** —— 第 41 行
+14. **文档** —— 第 41 行 —— **已完成**
     - 依赖：C3
     - 行为：文档描述与代码一致；「已知降级」不再有「目前样本里没有」却已有样本的条目
     - 验收：`AccessorThunkResolutionExplained.md` 新节与已知降级改写完成；`OpaqueTypeResolutionProgress.md` 第 9 批与样本行；文档里出现的类型名、函数名、测试名都在代码里 grep 核对过；`Documentations/README.md` 与 `Evolutions/README.md` 的条目更新
-    - 证据：
+    - 证据：`AccessorThunkResolutionExplained.md` 新增「在运行时拼类型的 thunk」一节（剥符号副本、数据符号、函数类型、关联类型、元组、ObjC 类、重入、版本检查的几种写法与按调用时寄存器认、两遍读出不同类型答空、cache 外镜像），「已知降级」删掉已处理的条目、加上仍存在的；`OpaqueTypeResolutionProgress.md` 第 9 批与最终数字；`Modules/SwiftThunkAnalysis.md` 与 `AccessorThunkAnalyzer.md`、`AccessorThunkReader.md`、`CapstoneThunkDecoder.md`、`ObjCMembers.md`、SwiftObjCInterop 的 `ObjCClassHierarchy.md`；账本第 170 节（169 被 `next` 上别的修复占用）；术语表登记 runtime helper copy；`AGENTS.md` 在 dyld cache 偏移一块加一句「`CacheImageLocator.image(containing:)` 只看 `__TEXT`」；`Documentations/README.md` 索引摘要。两轮文档同步各自用 `rg` 把文中出现的类型、函数、测试名在 `Sources/` / `Tests/` 里核对过。判断：不配专题文章（导读新节与看板已覆盖）；AgentPlugins 的 CLI skill 不改（旗标与输出格式没变）
 
 **收尾时必须判断两件事**（判断结果写进决策日志）：要不要配套专题文章（预期只更新已有的导读与进度文档）；有没有新术语（预期视情况登记 runtime helper copy）。
 
