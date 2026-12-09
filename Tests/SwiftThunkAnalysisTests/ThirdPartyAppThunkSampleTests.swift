@@ -105,6 +105,12 @@ struct ThirdPartyAppSample: Sendable {
         sliceUUID: UUID(uuidString: "04A0D137-3625-35CF-A0DD-39B7F6C72618")!
     )
 
+    /// UTM 4.7.5 (118), the arm64 slice.
+    static let utm = ThirdPartyAppSample(
+        path: "/Applications/UTM.app/Contents/MacOS/UTM",
+        sliceUUID: UUID(uuidString: "7FDDEC6C-E819-31AA-9B4D-A5F0D6ECB402")!
+    )
+
     /// Not a third-party app: the Tips widget extension of macOS 27.2.1
     /// (26B131), the arm64e slice — one of the fourteen system widget
     /// extensions that carry the same outlined version-checked thunk. Gated
@@ -491,5 +497,61 @@ struct ThirdPartyAppThunkSampleTests {
     func cleanShotObjCClassReads() async throws {
         let text = try await unconditionalType(ofThunkAt: 5328432, in: .cleanShotX)
         #expect(text == "Swift.Optional<(queue: __C.OS_dispatch_queue, handler: @Sendable (__C.NSHTTPURLResponse, @Sendable (Alamofire.Request.ResponseDisposition) -> ()) -> ())>")
+    }
+
+    // MARK: - VERSION
+
+    /// Rex's thunk `0x100007934`, a `ToolbarContentBuilder`
+    /// `buildLimitedAvailability` the machine outliner split: `mov w0, #1;
+    /// mov w1, #0xe; mov w2, #5; bl H` with `H` being `mov w3, #0; b
+    /// <check>` — three of the check's immediates in the thunk, the fourth
+    /// in the helper. The satisfied arm loads
+    /// `$s7SwiftUI33LimitedAvailabilityToolbarContentVN` from the GOT, the
+    /// other hands a cache and a mangled name to the image's stripped copy
+    /// of the mangled-name helper. Before the split was recognized the
+    /// evaluator ran into the check itself, and the satisfied arm alone
+    /// printed as the thunk's one, unconditional type.
+    @Test(.enabled(if: ThirdPartyAppSample.rex.isAvailable, "needs Rex 1.0.0 (arm64 LC_UUID BE01D3D2-B8D9-3D30-8713-368E33B25AEC)"))
+    func rexSplitCheckReads() async throws {
+        let machOFile = try #require(ThirdPartyAppSample.rex.gatedSlice())
+        let resolved = try AccessorThunkReader.read(thunkAtOffset: 31028, in: machOFile)
+        #expect(resolved.limitations.isEmpty, "\(resolved.limitations)")
+        let check = try #require(resolved.availabilityCheck, "no version check read; limitations: \(resolved.limitations)")
+        #expect((check.platform, check.major, check.minor, check.patch) == (1, 14, 5, 0))
+        #expect(resolved.underlyingTypes.map(\.condition) == [.availabilitySatisfied, .availabilityNotSatisfied])
+        var printed: [String] = []
+        for underlyingType in resolved.underlyingTypes {
+            printed.append(await underlyingType.typeNode.print(using: DemangleOptions.default))
+        }
+        #expect(printed == ["SwiftUI.LimitedAvailabilityToolbarContent", "SwiftUI.TupleToolbarContent<()>"])
+    }
+
+    /// LinearMouse's thunk `0x1001fa340` is a lone `b 0x1001f9c9c`, and the
+    /// function it reaches holds the `if #available(macOS 11.0, *)` around
+    /// `keyboardShortcut`: the satisfied arm hands
+    /// `swift_getOpaqueTypeMetadata` SwiftUI's `keyboardShortcut`
+    /// descriptor and the owner's argument pair, the fallback arm returns
+    /// the owner's `A` itself (`ldr q0, [sp]; fmov x0, d0`).
+    @Test(.enabled(if: ThirdPartyAppSample.linearMouse.isAvailable, "needs LinearMouse 0.13.0 (arm64 LC_UUID 5663E5F8-7BA2-337F-99A6-F0C4069E662B)"))
+    func linearMouseBranchOnlyThunkReads() async throws {
+        let arms = try await bothArms(ofThunkAt: 0x1FA340, in: .linearMouse, checkingMacOS: 11)
+        #expect(arms.printed == [
+            "<<opaque return type of (extension in SwiftUI):SwiftUI.View.keyboardShortcut(SwiftUI.KeyboardShortcut) -> some>>.0",
+            "A",
+        ])
+        #expect(arms.satisfiedOpaqueTypeArguments == ["A"])
+    }
+
+    /// UTM's thunk `592884` builds `@MainActor @Sendable () async -> ()`
+    /// once and caches it: `mov w0, #0x74000000; mov x1, #0; mov x2, #0;
+    /// mov x3, #0; bl <global actor shim>` — the function type's flags, no
+    /// differentiability, no parameters, no parameter flags. Four
+    /// immediates into `w0`–`w3` before a call, which was read as a version
+    /// check of platform `0x74000000` until the check required a Mach-O
+    /// platform and a callee that is no recognized runtime entry.
+    @Test(.enabled(if: ThirdPartyAppSample.utm.isAvailable, "needs UTM 4.7.5 (arm64 LC_UUID 7FDDEC6C-E819-31AA-9B4D-A5F0D6ECB402)"))
+    func utmFunctionTypeCallIsNotAVersionCheck() async throws {
+        let text = try await unconditionalType(ofThunkAt: 592884, in: .utm)
+        #expect(text == "@Swift.MainActor @Sendable () async -> ()")
     }
 }

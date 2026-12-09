@@ -417,13 +417,17 @@ struct AccessorThunkAnalyzerTests {
     /// handing one of the thunk's arguments to an accessor. The arguments
     /// are in `x19` / `x21`, loaded by the thunk itself or — when
     /// `loadsItsOwnArguments` is false — by the helper.
-    private func outlinedCheckThunk(loadsItsOwnArguments: Bool = true) -> [ThunkInstruction] {
-        let notSatisfiedStart: UInt64 = 0x6000 + 7 * 4
+    private func outlinedCheckThunk(
+        loadsItsOwnArguments: Bool = true,
+        helperAddress: UInt64 = AccessorThunkAnalyzerTests.outlinedHelper,
+        startingAt startAddress: UInt64 = 0x6000
+    ) -> [ThunkInstruction] {
+        let notSatisfiedStart: UInt64 = startAddress + 7 * 4
         let prologue: [ThunkOperation] = loadsItsOwnArguments
             ? [.loadPairFromMemory(first: register(19), second: register(21), base: register(0), displacement: 0, adjustsBase: false)]
             : [.unmodelled(writtenRegisters: [])]
         return sequence(prologue + [
-            .call(target: Self.outlinedHelper),
+            .call(target: helperAddress),
             .branchIfZero(register: register(0), target: notSatisfiedStart),
             // Satisfied.
             .moveRegister(destination: register(1), source: register(19)),
@@ -435,7 +439,7 @@ struct AccessorThunkAnalyzerTests {
             .moveRegister(destination: register(1), source: register(21)),
             .moveImmediate(destination: register(0), value: 0),
             .branch(target: Self.stateAccessor),
-        ], startingAt: 0x6000)
+        ], startingAt: startAddress)
     }
 
     private func stateBound(toArgument index: Int) -> ThunkCandidate.Reference {
@@ -623,6 +627,257 @@ struct AccessorThunkAnalyzerTests {
         let program = AccessorThunkAnalyzer.analyze(instructions: outlinedCheckThunk(), environment: environment)
         #expect(program.availabilityCheck == nil)
         #expect(!decodingLog.requestedAddresses.contains(Self.outlinedHelper), "\(decodingLog.requestedAddresses)")
+    }
+
+    // MARK: - What is not a version check
+
+    /// `OutlinedHelperEnvironment`, plus functions the environment names as
+    /// runtime entry points.
+    private struct NamedRuntimeEntryEnvironment: ThunkEvaluationEnvironment {
+        var functionsByAddress: [UInt64: [ThunkInstruction]] = [:]
+        var calleesByAddress: [UInt64: ThunkCallee] = [:]
+
+        func callee(at address: UInt64) -> ThunkCallee {
+            if address == stateAccessor { return .metadataAccessor(address: address, argumentSlots: [.type]) }
+            return calleesByAddress[address] ?? .unknown
+        }
+
+        func pointer(at address: UInt64) -> UInt64? { nil }
+        func slotSymbolName(at address: UInt64) -> String? { nil }
+        func instructions(ofFunctionAt address: UInt64) -> [ThunkInstruction]? { functionsByAddress[address] }
+    }
+
+    /// `swift_getFunctionTypeMetadataGlobalActor`, as the environment
+    /// names it.
+    private static let functionTypeEntryPoint: UInt64 = 0xC600
+
+    /// A thunk that loads four immediates into `w0`–`w3` and calls
+    /// `target`, then splits on `w0` like a version check would.
+    private func fourImmediatesThenCallThunk(platform: Int64, callTarget: UInt64) -> [ThunkInstruction] {
+        let notSatisfiedStart: UInt64 = 0x6000 + 11 * 4
+        return sequence([
+            .loadPairFromMemory(first: register(19), second: register(21), base: register(0), displacement: 0, adjustsBase: false),
+        ] + checkArgumentLoads(platform: platform, major: 0, minor: 0, patch: 0) + [
+            .call(target: callTarget),
+            .branchIfZero(register: register(0), target: notSatisfiedStart),
+            .moveRegister(destination: register(1), source: register(19)),
+            .moveImmediate(destination: register(0), value: 0),
+            .branch(target: Self.stateAccessor),
+            .unmodelled(writtenRegisters: []),
+            .moveRegister(destination: register(1), source: register(21)),
+            .moveImmediate(destination: register(0), value: 0),
+            .branch(target: Self.stateAccessor),
+        ], startingAt: 0x6000)
+    }
+
+    /// Four immediates in `w0`–`w3` before a call are a version check only
+    /// when the first is a Mach-O platform and the callee is not a runtime
+    /// entry the environment recognizes. UTM's thunk `592884` (arm64) loads
+    /// `mov w0, #0x74000000; mov x1, #0; mov x2, #0; mov x3, #0` for
+    /// `swift_getFunctionTypeMetadataGlobalActor` — flags, a
+    /// differentiability kind and two null pointers — and was read as a
+    /// check of `platform 1946157056 0.0`, its two arms printed under a
+    /// condition the binary never tests. The check function itself may
+    /// carry no name (Eudic's stripped `__isPlatformVersionAtLeast`), so an
+    /// unnamed callee stays acceptable; and the same holds for the function
+    /// an outlined helper tail-calls.
+    @Test func callThatIsNotAVersionCheckIsNotRecognizedAsOne() throws {
+        var environment = NamedRuntimeEntryEnvironment()
+        environment.calleesByAddress[Self.functionTypeEntryPoint] = .functionTypeMetadata(.globalActor)
+        environment.functionsByAddress[Self.outlinedHelper] = sequence(checkArgumentLoads(platform: 0x7400_0000) + [
+            .branch(target: Self.platformVersionCheck),
+        ], startingAt: Self.outlinedHelper)
+        environment.functionsByAddress[Self.outlinedHelper + 0x100] = sequence(checkArgumentLoads(platform: 1) + [
+            .branch(target: Self.functionTypeEntryPoint),
+        ], startingAt: Self.outlinedHelper + 0x100)
+
+        let thunks: [String: [ThunkInstruction]] = [
+            "UTM's function type flags in w0": fourImmediatesThenCallThunk(platform: 0x7400_0000, callTarget: Self.platformVersionCheck),
+            "PLATFORM_UNKNOWN in w0": fourImmediatesThenCallThunk(platform: 0, callTarget: Self.platformVersionCheck),
+            "PLATFORM_ANY in w0": fourImmediatesThenCallThunk(platform: 0xFFFF_FFFF, callTarget: Self.platformVersionCheck),
+            "a call to a recognized runtime entry": fourImmediatesThenCallThunk(platform: 1, callTarget: Self.functionTypeEntryPoint),
+            "a helper loading no platform": outlinedCheckThunk(helperAddress: Self.outlinedHelper),
+            "a helper tail-calling a recognized runtime entry": outlinedCheckThunk(helperAddress: Self.outlinedHelper + 0x100),
+        ]
+        for (name, thunk) in thunks {
+            let program = AccessorThunkAnalyzer.analyze(instructions: thunk, environment: environment)
+            #expect(program.availabilityCheck == nil, "\(name)")
+            #expect(program.candidates.allSatisfy { $0.condition == .unconditional }, "\(name): \(program.candidates)")
+        }
+
+        // The same thunk with a real platform and an unnamed callee is one.
+        let genuine = AccessorThunkAnalyzer.analyze(
+            instructions: fourImmediatesThenCallThunk(platform: 1, callTarget: Self.platformVersionCheck),
+            environment: environment
+        )
+        #expect(genuine.availabilityCheck?.platform == 1)
+        #expect(genuine.candidates.map(\.condition) == [.availabilitySatisfied, .availabilityNotSatisfied])
+    }
+
+    // MARK: - The version check split between the thunk and a helper
+
+    /// Rex's thunk `31028` (arm64) in shape: some of the check's immediates
+    /// loaded by the thunk right before `bl <helper>`, the rest by the
+    /// helper right before its tail call to the check, then `cbz w0` with
+    /// one accessor call per arm.
+    private func splitCheckThunk(thunkArgumentLoads: [ThunkOperation]) -> [ThunkInstruction] {
+        let notSatisfiedIndex = 1 + thunkArgumentLoads.count + 2 + 3 + 1
+        let notSatisfiedStart = 0x6000 + UInt64(notSatisfiedIndex * 4)
+        return sequence([
+            .loadPairFromMemory(first: register(19), second: register(21), base: register(0), displacement: 0, adjustsBase: false),
+        ] + thunkArgumentLoads + [
+            .call(target: Self.outlinedHelper),
+            .branchIfZero(register: register(0), target: notSatisfiedStart),
+            // Satisfied.
+            .moveRegister(destination: register(1), source: register(19)),
+            .moveImmediate(destination: register(0), value: 0),
+            .branch(target: Self.stateAccessor),
+            .unmodelled(writtenRegisters: []),
+            // Not satisfied.
+            .moveRegister(destination: register(1), source: register(21)),
+            .moveImmediate(destination: register(0), value: 0),
+            .branch(target: Self.stateAccessor),
+        ], startingAt: 0x6000)
+    }
+
+    /// The helper's half: the remaining immediates, optionally the arm64e
+    /// return-address check, then the tail call to the check.
+    private func splitCheckHelper(argumentLoads: [ThunkOperation], authenticatesReturnAddress: Bool = false) -> [ThunkInstruction] {
+        let tailAddress = Self.outlinedHelper + UInt64((argumentLoads.count + 3) * 4)
+        let returnAddressCheck: [ThunkOperation] = authenticatesReturnAddress
+            ? [.unmodelled(writtenRegisters: [register(16)]), .conditionalBranchNotModelled(target: tailAddress), .trap]
+            : []
+        return sequence(argumentLoads + returnAddressCheck + [
+            .branch(target: Self.platformVersionCheck),
+        ], startingAt: Self.outlinedHelper)
+    }
+
+    private func expectSplitCheckReads(thunkLoadCount: Int, authenticatesReturnAddress: Bool) throws {
+        let loads = checkArgumentLoads(platform: 1, major: 14, minor: 5, patch: 0)
+        let program = AccessorThunkAnalyzer.analyze(
+            instructions: splitCheckThunk(thunkArgumentLoads: Array(loads.prefix(thunkLoadCount))),
+            environment: outlinedHelperEnvironment(helper: splitCheckHelper(
+                argumentLoads: Array(loads.suffix(4 - thunkLoadCount)),
+                authenticatesReturnAddress: authenticatesReturnAddress
+            ))
+        )
+        let check = try #require(program.availabilityCheck)
+        #expect(check == PlatformAvailabilityCheck(platform: 1, major: 14, minor: 5, patch: 0, checkFunctionAddress: Self.platformVersionCheck))
+        #expect(program.limitations.isEmpty, "\(program.limitations)")
+        #expect(program.candidates.map(\.condition) == [.availabilitySatisfied, .availabilityNotSatisfied])
+        #expect(program.candidates.map(\.reference) == [stateBound(toArgument: 0), stateBound(toArgument: 1)])
+    }
+
+    /// Three immediates in the thunk, the fourth in the helper — Rex's
+    /// `mov w0, #1; mov w1, #0xe; mov w2, #5; bl H` with `H` being `mov w3,
+    /// #0; b <check>`. The arguments read across both, in order.
+    @Test func checkSplitThreeAndOneIsRecognized() throws {
+        try expectSplitCheckReads(thunkLoadCount: 3, authenticatesReturnAddress: false)
+        try expectSplitCheckReads(thunkLoadCount: 2, authenticatesReturnAddress: false)
+    }
+
+    /// One immediate in the thunk, three in an arm64e helper whose tail call
+    /// sits behind the return-address check.
+    @Test func checkSplitOneAndThreeIsRecognized() throws {
+        try expectSplitCheckReads(thunkLoadCount: 1, authenticatesReturnAddress: true)
+    }
+
+    /// The two halves count only when together they load `w0`, `w1`, `w2`
+    /// and `w3` once each, in that order, every one an immediate.
+    @Test func splitImmediatesOutOfOrderAreNotRecognized() throws {
+        let loads = checkArgumentLoads(platform: 1, major: 14, minor: 5, patch: 0)
+        let cases: [String: (thunk: [ThunkOperation], helper: [ThunkOperation])] = [
+            "swapped in the thunk": ([loads[1], loads[0], loads[2]], [loads[3]]),
+            "swapped across the call": ([loads[0], loads[1], loads[3]], [loads[2]]),
+            "swapped in the helper": ([loads[0]], [loads[2], loads[1], loads[3]]),
+            "one argument loaded twice": ([loads[0], loads[1], loads[2]], [loads[2], loads[3]]),
+            "one argument missing": ([loads[0], loads[1]], [loads[3]]),
+            "all four in the thunk and one more in the helper": (loads, [loads[3]]),
+            "a register, not an immediate": (
+                [loads[0], .moveRegister(destination: register(1), source: register(19)), loads[2]],
+                [loads[3]]
+            ),
+        ]
+        for (name, split) in cases {
+            let program = AccessorThunkAnalyzer.analyze(
+                instructions: splitCheckThunk(thunkArgumentLoads: split.thunk),
+                environment: outlinedHelperEnvironment(helper: splitCheckHelper(argumentLoads: split.helper))
+            )
+            #expect(program.availabilityCheck == nil, "\(name)")
+            #expect(program.candidates.allSatisfy { $0.condition == .unconditional }, "\(name): \(program.candidates)")
+        }
+    }
+
+    // MARK: - A thunk that only branches to another
+
+    /// Where the branch-only thunks and the function they reach live.
+    private static let branchOnlyThunk: UInt64 = 0xA000
+    private static let branchTargets: [UInt64] = [0xA100, 0xA200, 0xA300]
+
+    /// `b <first target>` alone, with each target but the last also a lone
+    /// `b` to the next, and the last the version-checked thunk
+    /// `outlinedCheckThunk` reads — at its own address.
+    private func branchChainEnvironment(hops: Int, decodingLog: FunctionDecodingLog) -> (thunk: [ThunkInstruction], environment: LoggingEnvironment) {
+        var environment = LoggingEnvironment(decodingLog: decodingLog)
+        environment.functionsByAddress[Self.outlinedHelper] = authenticatedCheckHelper()
+        environment.functionsByAddress[Self.platformVersionCheck] = sequence([
+            .moveImmediate(destination: register(0), value: 1),
+            .returnFromFunction,
+        ], startingAt: Self.platformVersionCheck)
+        for hop in 0 ..< hops - 1 {
+            environment.functionsByAddress[Self.branchTargets[hop]] = sequence([
+                .branch(target: Self.branchTargets[hop + 1]),
+            ], startingAt: Self.branchTargets[hop])
+        }
+        let checkedAddress = Self.branchTargets[hops - 1]
+        environment.functionsByAddress[checkedAddress] = outlinedCheckThunk(startingAt: checkedAddress)
+        let thunk = sequence([.branch(target: Self.branchTargets[0])], startingAt: Self.branchOnlyThunk)
+        return (thunk, environment)
+    }
+
+    /// Decodes from a table and records every address it was asked for.
+    private struct LoggingEnvironment: ThunkEvaluationEnvironment {
+        var functionsByAddress: [UInt64: [ThunkInstruction]] = [:]
+        let decodingLog: FunctionDecodingLog
+
+        func callee(at address: UInt64) -> ThunkCallee {
+            address == stateAccessor ? .metadataAccessor(address: address, argumentSlots: [.type]) : .unknown
+        }
+
+        func pointer(at address: UInt64) -> UInt64? { nil }
+        func slotSymbolName(at address: UInt64) -> String? { nil }
+
+        func instructions(ofFunctionAt address: UInt64) -> [ThunkInstruction]? {
+            decodingLog.requestedAddresses.append(address)
+            return functionsByAddress[address]
+        }
+    }
+
+    /// LinearMouse's thunk `0x1001fa340` (arm64) is one `b` to an unnamed
+    /// function that holds the version check; the thunk is read as that
+    /// function — one hop, or two when the target is a lone `b` again.
+    @Test func thunkThatOnlyBranchesToAnotherThunkReadsThatThunk() throws {
+        for hops in 1 ... 2 {
+            let (thunk, environment) = branchChainEnvironment(hops: hops, decodingLog: FunctionDecodingLog())
+            let program = AccessorThunkAnalyzer.analyze(instructions: thunk, environment: environment)
+            #expect(program.availabilityCheck?.checkFunctionAddress == Self.platformVersionCheck, "\(hops) hops")
+            #expect(program.limitations.isEmpty, "\(hops) hops: \(program.limitations)")
+            #expect(program.candidates.map(\.condition) == [.availabilitySatisfied, .availabilityNotSatisfied], "\(hops) hops")
+            #expect(program.candidates.map(\.reference) == [stateBound(toArgument: 0), stateBound(toArgument: 1)], "\(hops) hops")
+        }
+    }
+
+    /// A third lone `b` is not followed: the function it reaches is never
+    /// decoded, and the thunk answers nothing rather than whatever an
+    /// unrecognized version check would read as.
+    @Test func branchChainLongerThanTwoIsNotFollowed() throws {
+        let decodingLog = FunctionDecodingLog()
+        let (thunk, environment) = branchChainEnvironment(hops: 3, decodingLog: decodingLog)
+        let program = AccessorThunkAnalyzer.analyze(instructions: thunk, environment: environment)
+        #expect(program.availabilityCheck == nil)
+        #expect(program.candidates.isEmpty, "\(program.candidates)")
+        #expect(!program.limitations.isEmpty)
+        #expect(!decodingLog.requestedAddresses.contains(Self.branchTargets[2]), "\(decodingLog.requestedAddresses)")
     }
 
     // MARK: - Register tracking
