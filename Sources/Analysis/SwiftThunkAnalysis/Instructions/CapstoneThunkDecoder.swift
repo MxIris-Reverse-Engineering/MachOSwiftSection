@@ -37,13 +37,17 @@ public enum CapstoneThunkDecoder {
     ///
     /// The thunks carry no symbol and no size — they sit in a stripped
     /// `__TEXT` where the next function begins immediately — so the end has to
-    /// be *derived*. The rule is the standard linear-sweep one: a `ret`, or a
+    /// be *derived*. The rule is the standard linear-sweep one: a `ret`, a
     /// `b` whose target lies outside the bytes decoded so far (a tail call),
-    /// ends the function **provided** no conditional branch already seen
-    /// points past it. That proviso is what keeps the two halves of an
-    /// `if #available` together: the satisfied branch ends in a `b` over the
-    /// unsatisfied one, and stopping there would silently drop one of the two
-    /// candidates — which is the whole answer this module exists to produce.
+    /// or a `b` back into the function ends the function **provided** no
+    /// branch already seen points past it. That proviso is what keeps the two
+    /// halves of an `if #available` together: the satisfied branch ends in a
+    /// `b` over the unsatisfied one, and stopping there would silently drop
+    /// one of the two candidates — which is the whole answer this module
+    /// exists to produce. A `b` back never falls through either: a slow path
+    /// placed after the `ret` ends by branching back to the epilogue it
+    /// shares with the fast path (Ducky's stripped copy of the mangled-name
+    /// helper), and reading on past it took in the next function.
     public static func decodeFunction(
         machineCode: Data,
         startAddress: UInt64,
@@ -77,10 +81,15 @@ public enum CapstoneThunkDecoder {
                 // thunk tail-calls the image's own
                 // `__swift_instantiateConcreteTypeFromMangledNameV2` copy,
                 // which follows it), and reading it as a jump would extend
-                // this function into that one.
+                // this function into that one. A jump forward carries the
+                // function past itself; any `b` that does not — a tail call,
+                // or a jump back to code already decoded — never falls
+                // through, so the function ends here unless an earlier
+                // branch lands further on.
                 if isInFunction(target), !isKnownFunction(target) {
                     furthestInFunctionTarget = max(furthestInFunctionTarget, target)
-                } else if instruction.address >= furthestInFunctionTarget {
+                }
+                if instruction.address >= furthestInFunctionTarget {
                     return functionInstructions
                 }
             case .indirectBranch:
