@@ -96,7 +96,7 @@ struct BoundDataSymbolTests {
     @Test func ownMetadataSymbolIsAnsweredAtItsAddress() throws {
         let machOFile = try RuntimeBuiltProbe.machOFile(.unstripped)
         let symbolName = "_$s17RuntimeBuiltProbe13ClosureHolderCN"
-        let symbol = try #require(machOFile.symbols64?.first { $0.name == symbolName && !$0.nlist.isDebuggingEntry }, "no \(symbolName) in the probe")
+        let symbol = try #require(machOFile.symbols64?.first(where: { $0.name == symbolName && !$0.nlist.isDebuggingEntry }), "no \(symbolName) in the probe")
         let address = try #require(ImageAddressSpace(of: machOFile).address(forSymbolValue: symbol.offset))
         let environment = MachOThunkEnvironment(machO: machOFile)
         #expect(environment.dataSymbol(at: address) == ThunkBoundDataSymbol(name: symbolName, kind: .typeMetadata))
