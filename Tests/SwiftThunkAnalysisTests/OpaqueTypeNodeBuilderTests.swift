@@ -326,7 +326,10 @@ struct OpaqueTypeNodeBuilderTests {
     }
 
     /// The address of an opaque type descriptor `image` names a `Body`
-    /// witness by and exports under no name.
+    /// witness by, lying in `image` itself and exported under no name. A
+    /// witness of a cache image can name another image's descriptor
+    /// directly — SwiftUICore's name Gestures' — and such a one is
+    /// exported.
     private func unexportedBodyDescriptorAddress(in image: MachOFile) throws -> UInt64? {
         let addressSpace = ImageAddressSpace(of: image)
         var exportedAddresses: Set<UInt64> = []
@@ -343,6 +346,7 @@ struct OpaqueTypeNodeBuilderTests {
                       let descriptorOffset: Int = descriptorReference.index?.cast(),
                       (try? OpaqueTypeDescriptor.resolve(at: descriptorOffset, in: image.context)) != nil,
                       let address = addressSpace.address(forOffset: descriptorOffset),
+                      addressSpace.containsAddress(address),
                       !exportedAddresses.contains(address)
                 else { continue }
                 return address
