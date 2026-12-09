@@ -5,6 +5,7 @@ import MachOFoundation
 import MachOSwiftSection
 import SwiftDeclarationRendering
 import SwiftInterface
+import struct Semantic.SemanticString
 import SwiftSectionTestingSupport
 
 /// The interface of a probe that links SwiftUI alone and presents a popover:
