@@ -13,8 +13,9 @@ fileprivate protocol ThunkTypeNodeBuildingLogging {}
 
 /// Turns what the evaluator computed into a demangling tree.
 ///
-/// Four leaves and one node. A constant metadata address names itself
-/// (its exported `…VN` symbol, or the record's descriptor). An argument
+/// Five leaves and one node. A constant metadata address names itself
+/// (its exported `…VN` symbol, or the record's descriptor), and so does a
+/// metadata symbol a GOT slot binds to (`$sSiN`, `$sytN`). An argument
 /// names the thunk owner's generic parameter at that position — the layout
 /// the caller supplies says which depth and index the position is — as the
 /// same `dependentGenericParamType` node a demangled field type carries, so
@@ -84,12 +85,25 @@ package struct ThunkTypeNodeBuilder: ThunkTypeNodeBuildingLogging {
         case .opaqueType(let descriptor, let ordinal, let typeArguments):
             return opaqueTypeNode(descriptor: descriptor, ordinal: ordinal, typeArguments: typeArguments)
         case .namedByMetadataSymbol(let symbolName):
-            return Self.typeNode(forMetadataSymbolNamed: symbolName)
+            guard let node = Self.typeNode(forMetadataSymbolNamed: symbolName) else {
+                #log(.info, "the metadata symbol \(symbolName, privacy: .public) does not demangle to type metadata")
+                return nil
+            }
+            return node
         }
     }
 
+    /// The type a metadata symbol is the metadata of — `global →
+    /// typeMetadata → type` — in a `.type` envelope, with or without the
+    /// symbol table's leading underscore. Demangled transiently, as the
+    /// accessor symbol is.
     package static func typeNode(forMetadataSymbolNamed symbolName: String) -> Node? {
-        nil
+        guard let symbolNode = try? demangleAsNodeTransient(symbolName),
+              symbolNode.kind == .global,
+              let metadataNode = symbolNode.firstChild, metadataNode.kind == .typeMetadata,
+              let typeNode = metadataNode.firstChild
+        else { return nil }
+        return typeNode.kind == .type ? typeNode : Node.createTransient(kind: .type, children: [typeNode])
     }
 
     // MARK: - Opaque types

@@ -356,6 +356,8 @@ public struct ThunkTypeEvaluator {
                 assign(.immediate(base &+ addend), to: destination)
             case .stackAddress(let base):
                 assign(.stackAddress(base &+ addend), to: destination)
+            case .boundDataSymbol(let symbol, let base):
+                assign(.boundDataSymbol(symbol, addend: base &+ addend), to: destination)
             default:
                 forget(destination)
             }
@@ -495,11 +497,16 @@ public struct ThunkTypeEvaluator {
 
     /// The type a value stands for. A materialized address counts: a thunk
     /// that returns or passes an `adrp` / `add` address is handing over a
-    /// metadata record (the `csel` shape returns one directly).
+    /// metadata record (the `csel` shape returns one directly). So does a
+    /// metadata symbol a slot binds to, at its address point: `$sSiN` as
+    /// it is, the runtime's full record `$sytN` 8 bytes in — any other
+    /// offset is the middle of a record.
     private static func typeExpression(of value: Value?) -> ThunkTypeExpression? {
         switch value {
         case .type(let expression): expression
         case .address(let address): .constantMetadata(address: address)
+        case .boundDataSymbol(let symbol, let addend):
+            symbol.metadataAddressPointOffset == addend ? .namedByMetadataSymbol(symbolName: symbol.name) : nil
         default: nil
         }
     }
@@ -540,8 +547,10 @@ public struct ThunkTypeEvaluator {
     }
 
     /// What the slot at `slotAddress` holds: a runtime capability flag, a
-    /// pointer the file stores, the function a bind names, or the opaque
-    /// type descriptor a bind names. A bind to anything else is unknown.
+    /// pointer the file stores, the function a bind names, the opaque type
+    /// descriptor a bind names, or the data symbol a bind names (metadata,
+    /// a descriptor, an Objective-C class). A bind to anything else is
+    /// unknown.
     private func loaded(fromSlotAt slotAddress: UInt64) -> Value? {
         let symbolName = environment.slotSymbolName(at: slotAddress)
         if let symbolName, Self.runtimeCapabilityFlagNames.contains(symbolName) {
@@ -556,12 +565,16 @@ public struct ThunkTypeEvaluator {
         if case .unknown = boundCallee {
             // Not a function the environment can classify. An opaque type
             // descriptor, which the thunk hands to
-            // `swift_getOpaqueTypeMetadata2`, is kept by name; anything else
-            // — a function no dependency image exports, a capability flag
-            // this analysis does not know, a data symbol that may be weak
-            // and null — is a value nobody knows, so a test on it stays the
-            // policy's instead of reading as non-zero.
-            return environment.opaqueTypeDescriptorName(boundInSlotAt: slotAddress).map { .boundSymbol($0) }
+            // `swift_getOpaqueTypeMetadata2`, is kept by name, and so is a
+            // data symbol of a kind the environment knows (`$sytN`, which
+            // the thunk adds 8 to); anything else — a function no
+            // dependency image exports, a capability flag this analysis does
+            // not know, a C global — is a value nobody knows. A test on a
+            // data symbol stays the policy's too: it may be weak and null.
+            if let descriptorName = environment.opaqueTypeDescriptorName(boundInSlotAt: slotAddress) {
+                return .boundSymbol(descriptorName)
+            }
+            return environment.dataSymbol(boundInSlotAt: slotAddress).map { .boundDataSymbol($0, addend: 0) }
         }
         return .functionReference(boundCallee)
     }

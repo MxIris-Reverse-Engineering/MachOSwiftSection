@@ -99,6 +99,8 @@ package final class MachOThunkEnvironment: ThunkEvaluationEnvironment, MachOThun
     private var calleesByAddress: [UInt64: ThunkCallee] = [:]
     private var calleesBySlotAddress: [UInt64: ThunkCallee] = [:]
     private var opaqueTypeDescriptorNamesBySlotAddress: [UInt64: String?] = [:]
+    private var dataSymbolsBySlotAddress: [UInt64: ThunkBoundDataSymbol?] = [:]
+    private var dataSymbolsByAddress: [UInt64: ThunkBoundDataSymbol?] = [:]
     private var instructionsByFunctionAddress: [UInt64: [ThunkInstruction]?] = [:]
     private var opaqueTypeDescriptorOriginsByReference: [ThunkTypeExpression.OpaqueTypeDescriptorReference: OpaqueTypeDescriptorOrigin?] = [:]
     /// Which functions are being recognized as runtime helper copies, so a
@@ -236,15 +238,95 @@ package final class MachOThunkEnvironment: ThunkEvaluationEnvironment, MachOThun
     }
 
     package func dataSymbol(boundInSlotAt slotAddress: UInt64) -> ThunkBoundDataSymbol? {
-        nil
+        if let known = dataSymbolsBySlotAddress[slotAddress] { return known }
+        let symbol = slots.boundSymbolName(ofSlotAt: slotAddress).flatMap(Self.dataSymbol(named:))
+        dataSymbolsBySlotAddress[slotAddress] = symbol
+        return symbol
     }
 
+    /// The image's own symbol at `address`, among those the Swift symbol
+    /// index holds; an address outside the image is not looked at.
     package func dataSymbol(at address: UInt64) -> ThunkBoundDataSymbol? {
-        nil
+        if let known = dataSymbolsByAddress[address] { return known }
+        var symbol: ThunkBoundDataSymbol?
+        if addressSpace.containsAddress(address), let offset = addressSpace.offset(forAddress: address), let symbols = machO.symbols(offset: offset) {
+            symbol = symbols.lazy.compactMap { Self.dataSymbol(named: $0.name) }.first
+        }
+        dataSymbolsByAddress[address] = symbol
+        return symbol
     }
 
+    /// What the data symbol `symbolName` is — with or without the leading
+    /// underscore a bind spells — told from its demangling: a `…N` is type
+    /// metadata, at its address point when a compiler emitted it for a
+    /// nominal type and 8 bytes in when it is one of the runtime's own full
+    /// records (the empty tuple, `Any`, `AnyObject`, a builtin type); a
+    /// `…Tl` an associated type descriptor; a `…TL` a protocol's
+    /// requirements base; `_OBJC_CLASS_$_<name>` an Objective-C class.
+    /// `nil` for anything else — a function, any other descriptor, the
+    /// compiler's full metadata (`…Mf`, whose address point depends on the
+    /// kind of type), a C global — so a slot binding to it stays a value
+    /// nobody knows.
     package static func dataSymbol(named symbolName: String) -> ThunkBoundDataSymbol? {
-        nil
+        for prefix in objCClassSymbolPrefixes where symbolName.hasPrefix(prefix) {
+            return symbolName.count > prefix.count ? ThunkBoundDataSymbol(name: symbolName, kind: .objCClass) : nil
+        }
+        guard let symbolNode = try? demangleAsNodeTransient(symbolName),
+              symbolNode.kind == .global, symbolNode.children.count == 1,
+              let entityNode = symbolNode.firstChild
+        else { return nil }
+        let kind: ThunkBoundDataSymbol.Kind
+        switch entityNode.kind {
+        case .typeMetadata:
+            guard let typeNode = entityNode.firstChild, typeNode.kind == .type, let namedNode = typeNode.firstChild else { return nil }
+            if isRuntimeFullMetadataType(namedNode) {
+                kind = .fullTypeMetadata
+            } else if nominalMetadataKinds.contains(namedNode.kind) {
+                kind = .typeMetadata
+            } else {
+                return nil
+            }
+        case .associatedTypeDescriptor:
+            kind = .associatedTypeDescriptor
+        case .protocolRequirementsBaseDescriptor:
+            kind = .protocolRequirementsBaseDescriptor
+        default:
+            return nil
+        }
+        return ThunkBoundDataSymbol(name: symbolName, kind: kind)
+    }
+
+    private static let objCClassSymbolPrefixes = ["_OBJC_CLASS_$_", "OBJC_CLASS_$_"]
+
+    /// The types a compiler emits a `…N` address-point symbol for.
+    private static let nominalMetadataKinds: Set<Node.Kind> = [
+        .structure, .enum, .class, .otherNominalType,
+        .boundGenericStructure, .boundGenericEnum, .boundGenericClass, .boundGenericOtherNominalType,
+    ]
+
+    /// Whether `namedNode` — the type under a `typeMetadata` node — is one
+    /// the runtime defines a full metadata record for (`KnownMetadata.cpp`,
+    /// `Metadata.cpp`): the empty tuple, `Any`, `AnyObject`, and the builtin
+    /// types.
+    private static func isRuntimeFullMetadataType(_ namedNode: Node) -> Bool {
+        switch namedNode.kind {
+        case .tuple:
+            return namedNode.children.isEmpty
+        case .protocolList:
+            return isEmptyProtocolList(namedNode)
+        case .protocolListWithAnyObject:
+            guard namedNode.children.count == 1, let protocolList = namedNode.firstChild, protocolList.kind == .protocolList else { return false }
+            return isEmptyProtocolList(protocolList)
+        case .builtinTypeName:
+            return true
+        default:
+            return false
+        }
+    }
+
+    private static func isEmptyProtocolList(_ protocolList: Node) -> Bool {
+        guard protocolList.children.count == 1, let typeList = protocolList.firstChild else { return false }
+        return typeList.kind == .typeList && typeList.children.isEmpty
     }
 
     /// Whether `symbolName` — with or without the leading underscore a
