@@ -6,6 +6,7 @@ import MachOSwiftSection
 @_spi(Internals) import Demangling
 import SwiftDeclarationRendering
 import SwiftSectionFixtureSupport
+import SwiftSectionTestingSupport
 @testable import SwiftThunkAnalysis
 
 /// A function type the runtime builds, from the words a thunk would hand
@@ -164,7 +165,7 @@ enum RuntimeBuiltTupleTypeSample: String, CaseIterable, Sendable, CustomTestStri
 /// tuple types and associated types — against the demangler's reading of real manglings, compared
 /// node by node rather than by eye; and the flag words the function type
 /// decoding refuses.
-@Suite
+@Suite(ExclusiveImageAccess(RuntimeBuiltProbe.moduleName))
 struct RuntimeBuiltTypeNodeTests {
     struct MissingSample: Error, CustomStringConvertible {
         let description: String

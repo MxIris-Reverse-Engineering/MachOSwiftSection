@@ -5,12 +5,13 @@ import MachOFoundation
 @_spi(Internals) import MachOAddressResolution
 import Demangling
 import SwiftSectionFixtureSupport
+import SwiftSectionTestingSupport
 @testable import SwiftThunkAnalysis
 
 /// What a data symbol a thunk loads is, told from its name alone — the five
 /// kinds the evaluator distinguishes — and how a metadata symbol is turned
 /// back into the type it names.
-@Suite
+@Suite(ExclusiveImageAccess(RuntimeBuiltProbe.moduleName))
 struct BoundDataSymbolTests {
     /// Every kind, spelled as a bind spells it (leading underscore) and as a
     /// symbol table may (without).
