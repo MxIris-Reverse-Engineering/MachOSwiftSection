@@ -136,7 +136,7 @@ swift-section interface --uses-system-dyld-shared-cache \
 
 | 类别 | 什么情况答 `nil` |
 |---|---|
-| MANGLED | 副本形状有任何一处不符（第一条不是读 `[x0]`、调了别的函数、`x3` / `x4` 不是 0）就不认；认了之后节点构造器读不出 mangled name 也答 `nil` |
+| MANGLED | 副本形状有任何一处不符（建栈帧之后第一次读内存不是读入口时的 `[x0]`、调了别的函数或经寄存器调用、generic environment / arguments 不是 0）就不认；认了之后节点构造器读不出 mangled name 也答 `nil` |
 | BINDMETA | bind 名 demangle 出来不是 `type metadata`；addend 与符号种类不符（名义类型的 `N` 只认 +0，运行时 full metadata 只认 +8） |
 | FUNC | flags 里 convention 不是四种之一、differentiable 位、扩展 flags 有未定义位或 inverted protocols、isolation 不是三种之一、参数 flags 有未定义位或 noDerivative、参数 flags 数组读不出、任何一个参数或结果读不出 |
 | ASSOC | 遵循者不是泛型参数或另一个关联类型（具体类型时编译器不会调这个入口，出现了说明读错了）；`reqBase` 与关联类型描述符不属于同一个协议；任何一个描述符认不出名字 |
@@ -151,7 +151,7 @@ swift-section interface --uses-system-dyld-shared-cache \
 
 1. **复现回路。** 新增现编 fixture 套件 `RuntimeBuiltThunkFixtureTests`：把小实验的两个源文件（再加一个 ObjC 类字段）按 `-O -target arm64-apple-macosx15.0` 编成 dylib，`CompiledFixtureCopies` 再出一份 `strip -x` 的副本；每个字段一条断言，尚未支持的用 `withKnownIssue` 包住，各步修好一类就去掉对应的包装。对照组：`dlopen` 同一个 dylib，用 `InProcessAccessorFunctionResolution` 拿运行时答案，非泛型字段的离线读法必须与它一致。另把普查做成脚本 `Scripts/AccessorThunkSurvey/`，作为每一步与总检查点的验收工具。
 2. **重入（REENTRY）。** `follow` 去掉「已在跟进栈里就拒绝」，改为：同一函数入口时 `x0`–`x7` 与栈里那一层完全相同才算递归；深度上限从 3 提到 4。
-3. **剥了符号的 mangled-name 副本（MANGLED）。** 新增纯分析层的形状识别 `RuntimeHelperShapes.isMangledNameInstantiationCopy(_:environment:)`：函数第一条从 `[x0]` 读缓存字；除了一次 `swift_getTypeByMangledNameInContext{InMetadataState,InMetadataState2,2,}`（新的 `ThunkCallee.typeByMangledNameInContext`，求值器自己不建模，只给识别用）之外不调别的函数；调它之前 `x3`、`x4`（generic environment 与 generic arguments）是立即数 0。认出的函数在 `MachOThunkEnvironment.resolveCallee(at:)` 里答 `.mangledNameInstantiation`，之后完全走已有路径：`x0` / `x1` 的地址进 `.instantiatedFromMangledName`，节点构造器先试 `x1` 再试 `x0` 读相对指针。识别不跟进副本内部，所以副本里的 `ccmp`、`tbnz #63` 不需要建模。
+3. **剥了符号的 mangled-name 副本（MANGLED）。** 新增纯分析层的形状识别 `RuntimeHelperShapes.isMangledNameInstantiationCopy(_:environment:)`：函数（跳过至多 6 条不写 `x0` 的建栈帧指令之后）第一次读内存是从入口时的 `[x0]` 读缓存字；除了一次 `swift_getTypeByMangledNameInContext{InMetadataState,InMetadataState2,2,}`（新的 `ThunkCallee.typeByMangledNameInContext(_:)`，带入口种类，求值器自己不建模，只给识别用）之外不调别的函数；调它之前 generic environment 与 generic arguments 是立即数 0——`InMetadataState` 两个入口在 `x3`、`x4`，`InContext` 两个入口在 `x2`、`x3`。认出的函数在 `MachOThunkEnvironment.resolveCallee(at:)` 里答 `.mangledNameInstantiation`，之后完全走已有路径：`x0` / `x1` 的地址进 `.instantiatedFromMangledName`，节点构造器先试 `x1` 再试 `x0` 读相对指针。识别不跟进副本内部，所以副本里的 `ccmp`、`tbnz #63` 不需要建模。
 4. **bind 来的数据符号（BINDMETA，也是 ASSOC 与 OBJC 的基础）。** 环境新增 `dataSymbol(boundInSlotAt:)` 与 `dataSymbol(at:)`，按 demangle 结果把 bind 名或某地址上的符号分成五种：type metadata、运行时 full metadata、关联类型描述符、协议要求基址描述符、ObjC 类。求值器新增值 `.boundDataSymbol(_:addend:)`，`add` 立即数累加到 `addend`；type metadata 在 addend 与种类相符时成为新的表达式 `.namedByMetadataSymbol(symbolName:)`，节点构造器 demangle 取类型。opaque 类型描述符照旧走已有的 `.boundSymbol`，不改。
 5. **函数类型（FUNC）。** 解码器认 `movk`（新操作 `moveImmediateKeepingOtherBits`，寄存器原值已知时合并、未知时忘掉）。新 callee `.functionTypeMetadata(_:)` 分五种入口：定长 0–3 参（寄存器）、通用（`x1` 栈上参数数组、`x2` 常量参数 flags 数组）、global actor（多 `x1` diffKind 与 `x5` actor）、Extended（再多 `w6` 扩展 flags、`x7` 抛出的错误类型）。flags 用 ABI 层已有的 `FunctionTypeFlags<UInt32>` 等解码，结果是新表达式 `.function(ThunkTypeExpression.FunctionType)`，只装认出来的语义；节点构造器照 `_swift_buildDemanglingForMetadata` 拼树。环境新增 `uint32Values(at:count:)` 读常量参数 flags。Extended 回部署 helper 不需要特判：weak 槽 bind 到已分类的函数时读成函数引用、判为非零，求值器自然走 Extended 那支。global actor 兼容垫片按形状认作 `.functionTypeMetadata(.globalActor)`（`RuntimeHelperShapes.isGlobalActorFunctionTypeShim`）。
 6. **关联类型（ASSOC）。** 新 callee `.associatedTypeWitness` 与 `.associatedConformanceWitness`。前者在 `x2` 是泛型参数或另一个关联类型、`x3` 是某协议的要求基址描述符、`x4` 是同一协议的关联类型描述符时，结果为新表达式 `.associatedType(of:descriptor:)`，节点是 `dependentMemberType`，印出来是 `A.Element`；后者只产出 witness table 值。
@@ -267,7 +267,7 @@ thunk -> lazy-cache helper 0x1008f3598 -> bl 0x1000fafe4 (x0 = cache, x1 = name 
 -   callee(at: 0x1000fafe4): no local symbol after strip -> .unknown -> followed
 -     ldr x8,[x1]; asr; add x1, x1, w8, sxtw; bl swift_getTypeByMangledNameInContextInMetadataState -> unknown
 +   callee(at: 0x1000fafe4): RuntimeHelperShapes.isMangledNameInstantiationCopy
-+     first: ldr x8, [x0]   only call: swift_getTypeByMangledNameInContext*   x3 = x4 = 0 before it
++     first load: ldr x8, [x0] (after at most 6 prologue instructions)   only call: swift_getTypeByMangledNameInContext*   generic environment = arguments = 0
 +     -> .mangledNameInstantiation (not followed)
 +   instantiatedFromMangledName([cache, name reference]) -> existing node path (x1 first, then x0)
 ```
@@ -494,7 +494,7 @@ package enum RuntimeHelperShapes {
 }
 ```
 
-mangled-name 副本的判据（四种写法共用）：第一条是 `loadFromMemory(base: x0, displacement: 0)`；函数里的调用（`bl`、`b` 出函数、`blr`）恰好一处，目标经环境认作 `.typeByMangledNameInContext`；那次调用之前最后写 `x3`、`x4` 的指令都是 `moveImmediate(0)`。
+mangled-name 副本的判据（四种写法共用）：跳过至多 6 条建栈帧指令（往栈上存、调整 `sp` / `x29`、拷进 `x19`–`x28`、签名返回地址，都不写 `x0`）之后，第一条读内存是 `loadFromMemory(base: x0, displacement: 0)`，`x0` 仍是入口时的值；函数里的调用恰好一处、是 `bl` 或跳出函数的 `b`（`blr` / `br` 不认），目标经环境认作 `.typeByMangledNameInContext(_:)`；那次调用之前最后写 generic environment 与 generic arguments 两个寄存器（`InMetadataState` 入口是 `x3`、`x4`，`InContext` 入口是 `x2`、`x3`）的指令都是 `moveImmediate(0)`。环境先只解码函数开头 7 条预筛，过了才整段解码；正在识别的函数记在 `RuntimeHelperRecognition` 里，绕回自己答 `.unknown`。
 
 垫片的判据：函数保存 `x0`–`x5` 到被调方保存的寄存器、`bl O`、原样恢复、`b J`；`J` 是 `ldr xN, [S]; br xN`；`O` 以尾调用 `dispatch_once` 结束；`dispatch_once` 的 block 的 invoke 函数（block 字面量 +16 处的指针）里，有一次 `dlsym` 调用的 `x1` 是 C 串 `"swift_getFunctionTypeMetadataGlobalActor"`（或 `…Standalone`），结果 `str` 进 `S`。任何一环不符就不认。
 
@@ -583,11 +583,11 @@ mangled-name 副本的判据（四种写法共用）：第一条是 `loadFromMem
    - 行为：`sameHelperReenteredWithOtherArgumentsIsFollowed`；`reentryWithIdenticalArgumentsIsRefusedAsRecursion`；`followDepthStopsAtFour`（门控样本测试 `pasteboardViewerLazyCacheChainReads` 挪到第 6 步，见决策日志）
    - 验收：单元测试通过；release CLI `interface` 对 Pasteboard Viewer、Luma、CleanShot X、Context、Ducky 与基线 `survey.py --compare` 没有退化。这几个 REENTRY thunk 的最里层还要 BINDMETA 与 FUNC，它们的下降（Pasteboard Viewer 4 → ≤ 3、Luma 57 → ≤ 56、CleanShot X 36 → ≤ 35、Context 119 → ≤ 117、Ducky 29 → ≤ 28）在第 6 步与 C1 验收
    - 证据：（Ultra）只提交测试时 `swift test --filter ThunkTypeEvaluatorTests --skip IntegrationTests` 退出码 1（`sameHelperReenteredWithOtherArgumentsIsFollowed`、`followDepthStopsAtFour` 失败）；加上实现后 `--filter SwiftThunkAnalysisTests` 退出码 0：`Test run with 153 tests in 28 suites passed … with 20 known issues`（已知问题数与第 1 步相同）。release CLI 渲染 Pasteboard Viewer、Luma、CleanShot X、Context，`survey.py --compare` 对基线：`placeholders 216 -> 216`，四份输出逐字节相同。反汇编确认链条现在走到最里层：Pasteboard Viewer 1420724 的 thunk → 0x1000229d4 → 0x10015ad98 → 0x1000229d4 → 0x1001456b0，最里层是 `ldr x8, [GOT $sytN]; add x1, x8, #8; mov w0, #0x64000000; bl swift_getFunctionTypeMetadata0`（Luma 0x9ae3a8 同形，flags `0x44000000`），要第 4–6 步才读得出
-3. **剥了符号的 mangled-name 副本（MANGLED）** —— 第 1、2、6、7、8、19 行
+3. **剥了符号的 mangled-name 副本（MANGLED）** —— 第 1、2、6、7、8、19 行 —— **已完成**
    - 依赖：步骤 1
    - 行为：`strippedV2CopyIsRecognized`；`strippedCopiesOfAllFourSpellingsAreRecognized`；`copyPassingAGenericEnvironmentIsNotRecognized`；`copyCallingAnythingElseIsNotRecognized`；`recognitionDoesNotRecurseIntoItself`；fixture `strippedProbeReadsWhatTheUnstrippedProbeReads`（6 个具体字段）；`runtimeViewerMangledCopyReads`、`rexMangledCopyReads`（门控）
    - 验收：fixture 剥符号版 6 个具体字段 0 → 6；release CLI → RuntimeViewer 110 → ≤ 18、Rex 69 → ≤ 7、Reveal 54 → ≤ 48
-   - 证据：
+   - 证据：（Ultra）只提交测试时 `--filter 'RuntimeHelperShapesTests|RuntimeBuiltThunkFixtureTests'` 退出码 1（识别、四种写法、递归与 fixture 6 个字段失败）；实现后 `swift test --filter SwiftThunkAnalysisTests --skip IntegrationTests` 退出码 0：`Test run with 161 tests in 30 suites passed … with 14 known issues`（20 − 6，正是剥符号版的 6 个具体字段），`runtimeViewerMangledCopyReads`、`rexMangledCopyReads` 实际运行并通过。release CLI 渲染四个二进制，`survey.py --compare` 对基线退出码 0：`placeholders 356 -> 189`；RuntimeViewer 110 → 18、Rex 69 → 1、Reveal 54 → 48、Paste 123 → 122，没有 regressed、没有 retyped。抽看读出的类型：`Synchronization.Mutex<RexSSH.Error?>`、`OSToolbox.Mutex<Swift.Task<(), Swift.Never>?>`。Paste 的代表样本 9365244 现在认得出两次副本，剩下卡在 `movk` 加 `swift_getFunctionTypeMetadata1`（第 5、6 步）。产物在 Ultra `/Volumes/DerivedData/Agents.noindex/claude/Survey/step3-mangled/`
 4. **bind 来的数据符号（BINDMETA）** —— 第 2、8、9、10、11、17、19 行
    - 依赖：步骤 1
    - 行为：`boundTypeMetadataSymbolNamesItsType`；`fullMetadataSymbolNamesItsTypeOnlyAtPlusEight`；`nominalMetadataSymbolAtPlusEightIsUnknown`；`unclassifiedBindStaysUnknown`；`testOnABoundDataSymbolIsLeftToThePolicy`；`pasteMutexOfVoidReads`（门控）
@@ -679,3 +679,4 @@ C3. **总检查点** —— 依赖：C2、步骤 12、13
 | 2026-12-09 | 新基线重新归类 | 按上一轮的规则把新基线逐个 thunk 重新归类：cache 没有新形状，多出的 183 处里 177 处属 C1（31 个新 thunk，42 个镜像；描述符对多了 `popover` 的 `item:` 写法与 `allowsWindowActivationEvents` 一对，都有导出名），6 处属 C2（PasswordManagerUI，形状同 `_RealityKit_SwiftUI`）；第三方只有 LinearMouse 变了——修好 lazy bind 后读出的类型带分支注释，注释里重复嵌着两个 TUPLE thunk，所以 TUPLE 首阻从 1 处变 91 处，第 9 步之后反而比原估计少 4。据此改了第 2、4、C1、8、9、10、11、C2、12、13、C3 的验收数字，第 12 步同时数 thunk。步骤顺序不变；第 12 步只依赖第 3 步，可以提前，但顺序不影响结果，按原序做 |
 | 2026-12-09 | 第 2 步的细节 | 跟进栈的元素改为私有的 `FollowedFunction`（入口地址加进入时 `x0`–`x7`），入口相同且 `x0`–`x7` 全等才算递归；旧测试 `doesNotFollowARecursiveOrTooDeepCall` 的四层链在深度 4 下本来就该读出，拆成 `reentryWithIdenticalArgumentsIsRefusedAsRecursion` 与 `followDepthStopsAtFour` |
 | 2026-12-09 | 中间步骤的二进制数字只作估计 | 各步点名二进制的目标是按静态归类的「首阻」算的，而静态归类看不过它自己没建模的那一层：REENTRY 那几个 thunk 走到最里层才遇到 `$sytN + 8` 与 `swift_getFunctionTypeMetadata0`。所以中间步骤的验收改为：这一步的测试通过、点名二进制与基线对比没有退化；点名数字没达到时，用反汇编确认剩下的卡点属于后面哪一步，写进证据。硬目标留给检查点 C1、C2、C3。第 2 步的数字与门控测试 `pasteboardViewerLazyCacheChainReads` 因此挪到第 6 步 |
+| 2026-12-09 | 第 3 步按真实代码修正副本判据 | 提案原写「`x3`、`x4` 是 0」只对 `InMetadataState` 两个入口成立，`InContext` / `InContext2` 的 generic environment 在 `x2`、`x3`（fixture 的 V2 副本就是这样），所以 `ThunkCallee.typeByMangledNameInContext` 带入口种类；原写「第一条是 `ldr [x0]`」，但 fixture 的副本先建栈帧再读，改为允许至多 6 条不写 `x0` 的建栈帧指令。路线不变。另：唯一那次调用只认 `bl` 与跳出函数的 `b`；环境先解码 7 条预筛；新增四个运行时入口名进 `runtimeEntryPointsByName`；门控样本类型 `ThirdPartyAppSample` 写成通用的，后几步接着加样本 |
