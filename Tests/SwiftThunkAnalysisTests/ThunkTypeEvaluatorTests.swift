@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import MachOSwiftSection
 @testable import SwiftThunkAnalysis
 
 /// A tabled environment: call targets, pointer words, bound slots and
