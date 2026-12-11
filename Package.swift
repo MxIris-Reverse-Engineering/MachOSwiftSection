@@ -211,7 +211,11 @@ extension Package.Dependency {
             // opcodes, which the accessor-thunk reader names a constant
             // metadata record's descriptor through (proposal
             // runtime-built-thunk-types).
-            from: "3.7.2",
+            // 3.8.0 freezes the offset index of a swept symbol table into the
+            // flat `SymbolRowOffsetTable` and keeps a single-row symbol table
+            // in one allocation, which the compact symbol index reads
+            // (RuntimeViewer's proposal 0127-index-memory-slimming).
+            from: "3.8.0",
         ),
     )
 
@@ -277,7 +281,11 @@ extension Package.Dependency {
             // MachOKit's own file mapping instead of a second mapping per file,
             // which at the default limit of 256 descriptors ran a dyld cache
             // image's interface out of them and trapped (AVKit, PaperKit, …).
-            "0.10.104" ..< "0.11.0",
+            // 0.10.105 keeps only records after `prepare()` and resolves a
+            // class's members when it is printed, through the
+            // `ObjCResolutionSession` that `objc dump` shares across a run
+            // (RuntimeViewer's proposal 0127-index-memory-slimming).
+            "0.10.105" ..< "0.11.0",
         ),
     )
 }
@@ -303,7 +311,11 @@ extension Package.Dependency {
             // 0.7.4 spells existentials with `any` on request
             // (`DemangleOptions.useExistentialAny`), which `interface` and
             // `dump` print with by default.
-            "0.7.4" ..< "0.8.0",
+            // 0.7.5 opens `NodeIndex(rawValue:)` and `rawValue` as
+            // `@_spi(Storage)`, through which the symbol index stores each
+            // row's root node in four bytes (RuntimeViewer's proposal
+            // 0127-index-memory-slimming).
+            "0.7.5" ..< "0.8.0",
         ),
     )
 
