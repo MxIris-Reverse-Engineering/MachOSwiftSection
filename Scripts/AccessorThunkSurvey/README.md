@@ -1,6 +1,6 @@
 # Accessor thunk survey
 
-Counts the `accessor function at N` placeholders `swift-section interface` prints for every binary on this Mac that links SwiftUI, and compares two runs line by line. It is the acceptance tool of evolution proposal [`runtime-built-thunk-types`](../../Documentations/Evolutions/draft-runtime-built-thunk-types.md): each step there is measured as a drop in these counts, with no line that read as a type before printing a placeholder or a different type now.
+Counts the `accessor function at N` placeholders `swift-section interface` prints for every binary on this Mac that links SwiftUI, and compares two runs line by line. It is the acceptance tool of evolution proposal [`runtime-built-thunk-types`](../../Documentations/Evolutions/0120-runtime-built-thunk-types.md): each step there is measured as a drop in these counts, with no line that read as a type before printing a placeholder or a different type now.
 
 ## Corpora
 

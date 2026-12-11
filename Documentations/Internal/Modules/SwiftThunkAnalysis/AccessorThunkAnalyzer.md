@@ -101,4 +101,4 @@ flags 的校验集中在内部的 `ThunkFunctionTypeDecoding`（函数类型，�
 - [SwiftThunkAnalysis.md](../SwiftThunkAnalysis.md)：所属模块的总结。
 - [AccessorThunkReader.md](AccessorThunkReader.md)：调用方与环境；[CapstoneThunkDecoder.md](CapstoneThunkDecoder.md)：指令从哪来。
 - [AccessorThunkResolutionExplained.md](../../AccessorThunkResolutionExplained.md)：三个真实 thunk 逐行翻译。
-- 提案 [0029](../../../Evolutions/0029-thunk-type-construction-evaluation.md)（换成符号求值）、[0031](../../../Evolutions/0031-merged-accessor-inline-evaluation.md)（合并 accessor）、[0119](../../../Evolutions/0119-outlined-accessor-thunks.md)（outlined helper 里的版本检查、frameless callee 的采纳、opaque 类型分支）、[runtime-built-thunk-types](../../../Evolutions/draft-runtime-built-thunk-types.md)（在运行时拼类型的入口、按形状认的 helper、重入、拆开的版本检查、转跳 thunk）。
+- 提案 [0029](../../../Evolutions/0029-thunk-type-construction-evaluation.md)（换成符号求值）、[0031](../../../Evolutions/0031-merged-accessor-inline-evaluation.md)（合并 accessor）、[0119](../../../Evolutions/0119-outlined-accessor-thunks.md)（outlined helper 里的版本检查、frameless callee 的采纳、opaque 类型分支）、[0120](../../../Evolutions/0120-runtime-built-thunk-types.md)（在运行时拼类型的入口、按形状认的 helper、重入、拆开的版本检查、转跳 thunk）。

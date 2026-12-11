@@ -132,5 +132,5 @@
 | [0117](0117-fixture-walk-snapshots.md) | fixture 测试改为遍历快照与测试时现编，fixture 改名 SwiftFixture，基准换 Xcode 27.2 | Implemented |
 | [0118](0118-function-catalog-and-annotated-disassembly.md) | 函数清单与带注解的反汇编（所属愿景：[不依赖 IDA 的逆向](../Visions/ReverseEngineeringWithoutIDA.md)，第 2 阶段） | Implemented |
 | [0119](0119-outlined-accessor-thunks.md) | 读出被 machine outliner 拆开的 accessor thunk：outlined helper、opaque 类型分支与 re-export 依赖 | Implemented |
-| draft | [读出第三方 app 里在运行时拼类型的 accessor thunk](draft-runtime-built-thunk-types.md) | In Progress |
+| [0120](0120-runtime-built-thunk-types.md) | 读出第三方 app 里在运行时拼类型的 accessor thunk | Implemented |
 | [cross-repository RuntimeViewer 0127](https://github.com/MxIris-Reverse-Engineering/RuntimeViewer/blob/next/Documentations/Evolutions/0127-index-memory-slimming.md) | 索引瘦身：ObjC 成员打印时才解析，Swift 符号索引紧凑存放：由 RuntimeViewer 维护唯一提案；本库的部分是 Swift 符号索引改用平铺的偏移表（`SymbolRowOffsetTable`）与每行 4 字节的根节点下标（`RootNodeIndexTable`）、`symbolRowsByKind` 冻结时收紧容量，`TypeDefinition` / `ExtensionDefinition` 的成员装进按需分配的盒子；跟上 MachOObjCSection 的按需解析，删掉没有调用方的 `ObjCInterfaceIndexerClassHierarchyProvider` 与 `registerObjCClassHierarchyProvider(_:)`，`objc dump` 共用一个解析会话 | In Progress |

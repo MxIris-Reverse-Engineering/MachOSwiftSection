@@ -3865,7 +3865,7 @@
 
 ## 170. 读出第三方 app 里在运行时拼类型的 accessor thunk
 
-- **时间段**：2026-12-09，本库 `feature/runtime-built-thunk-types`；依赖的两个 MachOKitExtensions 修复各走一条 bug 修复分支、各发一版。在 JHs-Mac-Studio 上写，编译、测试与普查都在 JHs-Mac-Studio-Ultra（macOS 27.2，Xcode 27.2）上。提案 [runtime-built-thunk-types](../Evolutions/draft-runtime-built-thunk-types.md)，In Progress（编号落地时取）。
+- **时间段**：2026-12-09，本库 `feature/runtime-built-thunk-types`；依赖的两个 MachOKitExtensions 修复各走一条 bug 修复分支、各发一版。在 JHs-Mac-Studio 上写，编译、测试与普查都在 JHs-Mac-Studio-Ultra（macOS 27.2，Xcode 27.2）上。提案 [runtime-built-thunk-types](../Evolutions/0120-runtime-built-thunk-types.md)，Implemented。
 - **动机**：第 168 节的普查之后，系统 app 的 kind-9 占位已经清零，但第三方 app 与扩展里还有成片的 `accessor function at N`（Paste、Context、RuntimeViewer 各一百多处），cache 框架里也还有。RuntimeViewer 的离线模式读的正是这类 `MachOFile`。这些 thunk 多半不是「版本二选一」，而是在运行时把类型拼出来：函数类型、元组、关联类型、ObjC 类、按名 bind 来的 metadata 数据符号，以及被剥了符号的 `__swift_instantiateConcreteTypeFromMangledName*` 本地副本；cache 里另有 opaque 描述符与常量 metadata 落在别的镜像、`fmov` 搬运。
 - **关键决策**：
   - 普查做成脚本 `Scripts/AccessorThunkSurvey/survey.py`，作为每一步的验收工具：按二进制计数，`--compare` 逐行归类，出现「读出变占位」或「换了类型」就失败。第一次重跑就改了基线：上一轮普查的 CLI 在 110 多个 cache 镜像上耗尽文件描述符、输出被截断，cache 的占位其实是 231 处而不是 48；第三方按修好 lazy bind 之后算是 1051 处。
@@ -3901,7 +3901,7 @@
 - **留下的**：app 内嵌框架不在默认搜索路径里；检查函数被剥了名的版本检查认不出（Photos、AgenticFeedbackUI，可以按函数体的形状认）；ObjC 成员的 IMP 内联了实现、两边只共有一个无名地址时联结不上（NotesUI，需要新的证据种类，另立提案）；MachOKitExtensions 的 `SharedCacheRegistry` 不认领晚注册的缓存组，第一个镜像的每镜像缓存留到进程结束；一个 `Body` 里多处带条件的引用时，分支注释多出一行「always:」；Keyboard Cowboy 两个同名私有 `@objc protocol SBApp` 共用一张成员表，输出随哈希种子变；自审第 3 轮登记不修的四处分析层读法，都只会多留占位（[ReviewAdjudications](ReviewAdjudications.md) A116）。
 - **对应版本**：MachOKitExtensions 3.7.1（lazy bind）、3.7.2（rebase opcode，本库下限在功能分支上抬到 3.7.2）；本库尚未发版。发版说明要写：第三方 app 里存闭包、元组、关联类型、ObjC 类的字段与 witness，不再印成 `accessor function at N`。
 
-## 2026-12-09 索引瘦身：Swift 符号索引紧凑存放，ObjC 一侧跟上按需解析
+## 171. 索引瘦身：Swift 符号索引紧凑存放，ObjC 一侧跟上按需解析
 
 - **时间段**：2026-12-09，本库 `feature/index-memory-slimming`，同名分支横跨 swift-demangling、MachOKitExtensions、MachOObjCSection 与 RuntimeViewer。在 JHs-Mac-Studio 上写，编译与测试都在 JHs-Mac-Studio-Ultra 上。提案在 RuntimeViewer：`0127-index-memory-slimming`「索引瘦身：ObjC 成员打印时才解析，Swift 符号索引紧凑存放」，In Progress（编号落地时取）。
 - **动机**：RuntimeViewer 的语料优先（它的提案 0124）之后，仍保留索引的镜像每个都还很大；主程序往下 5 层依赖全部保留索引时，引擎进程常驻约 364 MB。
@@ -3912,7 +3912,7 @@
 - **落地模块**：`SwiftSymbols`（`SwiftSymbolIndexStore`、`RootNodeIndexTable`）、`SwiftDeclaration`（两个定义的成员盒子）、`SwiftIndexing`、`SwiftSectionKit`（`ObjCDumpRequest`、`ObjCInterfaceSession`）。
 - **文档**：[`SwiftSymbolIndexStore`「紧凑存放」](Modules/SwiftSymbols/SwiftSymbolIndexStore.md#紧凑存放)、[`TypeDefinition`](Modules/SwiftDeclaration/TypeDefinition.md) 与 [`ExtensionDefinition`](Modules/SwiftDeclaration/ExtensionDefinition.md) 的成员盒子一节；[SymbolIndexStoreMemoryOptimization.md](SymbolIndexStoreMemoryOptimization.md) 补记；provider 删除后 [ObjCMemberRecovery.md](ObjCMemberRecovery.md)、[ClassesWithoutClassObjects.md](ClassesWithoutClassObjects.md)、[Modules/SwiftIndexing.md](Modules/SwiftIndexing.md)、[ObjCClassHierarchy.md](Modules/SwiftObjCInterop/ObjCClassHierarchy.md) 跟着改；术语表的 bucket 一条。CLI 的输出与 flag 不变，agent 插件 skill 不用改。
 - **验证**：RuntimeViewer 的验收（Ultra，Release）：5 层依赖、457 个镜像全部保留索引时，引擎进程结束读数从约 364 MB 降到约 227 MB（含 MachOObjCSection 一侧）。本库全量 `swift test --skip IntegrationTests` 在本地依赖模式下 21 个测试包全过；新测试 `SymbolIndexCompactStorageTests`、`DefinitionMemberStorageTests`、`ObjCDumpResolutionSessionTests`，`DeclarationModelInstanceSizeTests` 的上限收紧到 336 / 176 字节。
-- **对应版本**：未发版。收尾时 MachOKitExtensions 发下一个次版本、本库抬它与 swift-demangling 的下限。发版说明要写：`registerObjCClassHierarchyProvider(_:)` 与 `ObjCInterfaceIndexerClassHierarchyProvider` 已删除（源码破坏性）；符号索引与声明模型更省内存，输出不变。
+- **对应版本**：本库尚未发版。2026-12-11 依赖下限抬到 swift-demangling 0.7.5、MachOKitExtensions 3.8.0、MachOObjCSection 0.10.105（各自带上这次的改动）；2026-12-12 收尾时补上本节节号。发版说明要写：`registerObjCClassHierarchyProvider(_:)` 与 `ObjCInterfaceIndexerClassHierarchyProvider` 已删除（源码破坏性）；符号索引与声明模型更省内存，输出不变。
 
 ## 维护约定
 

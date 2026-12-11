@@ -1,12 +1,12 @@
-# Draft - 读出第三方 app 里在运行时拼类型的 accessor thunk
+# 0120 - 读出第三方 app 里在运行时拼类型的 accessor thunk
 
-- **状态**: In Progress
+- **状态**: Implemented
 - **作者**: JH
 - **创建日期**: 2026-12-09
-- **最后更新**: 2026-12-09
+- **最后更新**: 2026-12-12
 - **所属愿景**: 无
 - **关联提案**: [0119](0119-outlined-accessor-thunks.md)（outlined helper、opaque 类型分支、SIMD 搬运）、[0029](0029-thunk-type-construction-evaluation.md)（符号求值器）、[0030](0030-standalone-file-thunk-resolution.md)（独立文件经 bind 名找依赖镜像）、[0031](0031-merged-accessor-inline-evaluation.md)（跟进没名字的被调函数）、[0032](0032-cache-stub-islands-and-unmodelled-instructions.md)（不认识的指令与条件跳转）、[0033](0033-by-name-opaque-reference-expansion.md)（按名 opaque 引用的展开）。**依赖**：MachOKitExtensions 的两个 bug 修复，各在另一条分支单独做、不写提案——3.7.1 补读 `LC_DYLD_INFO` 的 lazy bind 流（前置条件 P0），3.7.2 补读没有链式 fixup 的文件里的 rebase opcode（前置条件 P1，实现中加的）
-- **实现分支 / PR**: 本库 `feature/runtime-built-thunk-types`（从 `next` 切）；只动本库，依赖已发布的 MachOKitExtensions 3.7.2（本分支把下限从 3.7.1 抬到 3.7.2）
+- **实现分支 / PR**: 本库 `feature/runtime-built-thunk-types`（从 `next` 切），2026-12-10 进入 `origin/next`；只动本库，依赖已发布的 MachOKitExtensions 3.7.2（本分支把下限从 3.7.1 抬到 3.7.2）
 - **配套文档**: 实现说明 [AccessorThunkResolutionExplained](../Internal/AccessorThunkResolutionExplained.md)「在运行时拼类型的 thunk」一节；进度看板 [OpaqueTypeResolutionProgress](../Internal/OpaqueTypeResolutionProgress.md)；验收工具 [Scripts/AccessorThunkSurvey](../../Scripts/AccessorThunkSurvey/README.md)
 - **网页版**: 同目录同名的 `.html`
 
@@ -850,3 +850,5 @@ C3. **总检查点** —— 依赖：C2、步骤 12、13 —— **已完成**
 | 2026-12-09 | 整体自审第 3 轮（最后一轮） | 修 6 条：R3-B1 `survey.py --compare` 里两次都非零退出的二进制，输出不同也算失败（新一轮崩得更早时丢掉的行只记 removed，占位数看着下降）；R3-B2 至 R3-B4 文档里第三方剩 1 处的说法改成 2 处，网页版与文档索引补上第 2 轮的数字；R3-B5 探针镜像的独占扫描也认没写 `@Suite`、靠 `@Test` 成为套件的类型与文件顶层的 `@Test`；R3-B6 `symbolName(atAddress:)` 与 `dataSymbol(at:)` 一样按 segment 找别的 cache 镜像。R3-B1、R3-B5 有修前红的测试；R3-B6 写不出可信的测试——它要名字的符号只有运行时入口（都在 `__TEXT`）与能力标志（absolute 符号，cache 里槽为 0），没有落在别的镜像数据里的，改动只为与另两处一致。分析层四条建议登记不修（A116） |
 | 2026-12-09 | 最终验证 | 三轮自审的修复之后（`9197ecf3`）在 Ultra 重跑：渲染 A/B 基线 `365da753` 与候选两侧都解析到 MachOKitExtensions 3.7.2，`RESULT: all 84 pairs byte-identical.`；全量 `swift test --skip IntegrationTests` 退出码 0，2900 个测试、21 个测试进程全部通过；三个语料最后一次对比：第三方 1051 → 2（Telegram、TestFlight）、cache 231 → 1（AgenticFeedbackUI）、系统 0 → 2（Photos），没有 regressed，retyped 只剩已逐条判过的纠正与 Keyboard Cowboy 的不确定输出 |
 | 2026-12-09 | 实现完成，待用户看过后收尾 | 功能分支在本地合进常驻检出的 `next`、不推送；账本与 `next` 上已有的第 169 节冲突，两节都保留，本提案那节是 170。合并结果里含 `next` 在本分支之后进的一个修复（importer 合成的错误结构体），合并后的整体没有另跑全量，正式收尾推送前照 `finish-feature` 重跑验证。用户下线期间按推荐项自行决定的事已逐条记在上面各行 |
+| 2026-12-12 | 收尾前在合并后的整体上重跑验证 | 功能进入 `origin/next` 时被别的会话 rebase 成线性历史，之后又落地了索引瘦身（账本第 171 节）与依赖升级，合并后的整体此前没有跑过全量。在 Ultra 对 `origin/next` 的 `c05a3f45` 重跑（按远端发布版解析：MachOKitExtensions 3.8.0、MachOObjCSection 0.10.105、swift-demangling 0.7.5）：全量 `swift test --skip IntegrationTests` 退出码 0，2919 个测试、21 个测试进程全部通过；渲染 A/B 以分支起点 `365da753` 为基线，`RESULT: all 84 pairs byte-identical.` |
+| 2026-12-12 | 取号 0120，状态改 Implemented | 用户要求把没收尾的工作全部收尾。取号时 origin 上共享分支的最大编号是 0119，账本节号已是 170。文档：专题导读 `AccessorThunkResolutionExplained.md`「在运行时拼类型的 thunk」一节与进度看板已随实现写好，不另写使用指南——CLI 没有新开关，变化只是原来的占位读成了具体类型；新术语 runtime helper copy 已登记进术语表。网页版没有整份重新生成：它与提案只差最后几行决策日志与头部状态，照提案补齐，并把第一次生成时漏转的 19 处粗体改成 HTML。功能分支与 worktree 已在同日的分支清理里删除，A/B 基线检出与这个功能的普查、构建目录随这次收尾删除 |

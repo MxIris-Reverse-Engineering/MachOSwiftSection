@@ -59,7 +59,7 @@ ObjCClassHierarchyProviderStore.shared.register(hostIndexer, for: machO)
 
 **反方向**，从运行时名读回 Swift 节点，走 `ObjCRuntimeNames`：`_TtP…` / `_TtC…`、改过的名字，以及别的写法。从文件里读，给别的镜像的 Swift 类写的 category 指向的不是 `_TtC…`，而是它绑定到的类元数据符号 `_$s…CN`；三种写法都由 SwiftInspection 的 `NodeTypeNaming.swiftClassNode(fromRuntimeName:)` 认，`dump` 的 category 行与 ObjC 成员表的所属名也用它。**不要写 `hasPrefix("_Tt")` 判断**：2026-11-16 体检第 4 条之前，这种 category 在 interface 里印成 `extension __C._$s…`，它的 witness 也一条都找不到。
 
-`ObjCRuntimeNames.classRuntimeNamesByClassObjectOffset(in:)`（package）给出一个镜像 `__objc_classlist` 里每个 class object 的运行时名，按 class object 的偏移索引：SwiftThunkAnalysis 读 accessor thunk 时，类引用 rebase 到本镜像自己的类上，`swift_getObjCClassMetadata` 拿到的只是一个地址，靠它认出是哪个类（提案 [runtime-built-thunk-types](../../../Evolutions/draft-runtime-built-thunk-types.md)）。SwiftThunkAnalysis 因此不直接依赖 MachOObjCSection；表由它按镜像缓存。
+`ObjCRuntimeNames.classRuntimeNamesByClassObjectOffset(in:)`（package）给出一个镜像 `__objc_classlist` 里每个 class object 的运行时名，按 class object 的偏移索引：SwiftThunkAnalysis 读 accessor thunk 时，类引用 rebase 到本镜像自己的类上，`swift_getObjCClassMetadata` 拿到的只是一个地址，靠它认出是哪个类（提案 [runtime-built-thunk-types](../../../Evolutions/0120-runtime-built-thunk-types.md)）。SwiftThunkAnalysis 因此不直接依赖 MachOObjCSection；表由它按镜像缓存。
 
 ## `ObjCAncestorResolver`
 

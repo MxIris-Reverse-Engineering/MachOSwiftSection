@@ -407,7 +407,7 @@ opaque 尖括号参数归属的第三条规则：协议无任何 anchor 命中�
 - **为什么要有这个词**：它决定了一个没有名字的被调函数该不该跟进。普通的没名字函数（合并 accessor、outlined helper）跟进去算；helper 副本跟进去只会撞上求值器不建模的相对指针算术和运行时入口，认出它、当成有名字的 helper，thunk 交给它的参数就走已有的 mangled name 路径。
 - **不要混淆**：outlined helper 是 machine outliner 从某个函数体里抽出的一段，没有固定的样子；runtime helper copy 是一个完整的函数，形状由编译器固定生成。
 - **主要出现在**：`Sources/Analysis/SwiftThunkAnalysis/Analysis/RuntimeHelperShapes.swift`、`Resolution/MachOThunkEnvironment.swift`（给调用目标起名的第二步）
-- **延伸阅读**：[专题导读](Internal/AccessorThunkResolutionExplained.md)「剥了符号的 mangled-name 副本」一节、[提案 runtime-built-thunk-types](Evolutions/draft-runtime-built-thunk-types.md)
+- **延伸阅读**：[专题导读](Internal/AccessorThunkResolutionExplained.md)「剥了符号的 mangled-name 副本」一节、[提案 runtime-built-thunk-types](Evolutions/0120-runtime-built-thunk-types.md)
 
 ### ObjC ancestor override（ObjC 祖先覆写）
 

@@ -40,4 +40,4 @@ thunk 没有符号也没有大小，紧挨着下一个函数躺在剥过符号�
 - [SwiftThunkAnalysis.md](../SwiftThunkAnalysis.md)：所属模块的总结。
 - [AccessorThunkAnalyzer.md](AccessorThunkAnalyzer.md)：解码结果的消费者。
 - 提案 [0032](../../../Evolutions/0032-cache-stub-islands-and-unmodelled-instructions.md)（未建模指令的寄存器作废通路）。
-- 提案 [runtime-built-thunk-types](../../../Evolutions/draft-runtime-built-thunk-types.md)（`movk`、`fmov`、往回跳的 `b` 结束函数）。
+- 提案 [0120](../../../Evolutions/0120-runtime-built-thunk-types.md)（`movk`、`fmov`、往回跳的 `b` 结束函数）。
