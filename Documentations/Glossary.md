@@ -321,7 +321,7 @@ interface 把一个 attached macro 生成的东西收回成源码里的写法：
 `TypeDefinition` 与 `ExtensionDefinition` 把少用的成员数组（以及扩展的 `generatingMacro`、`objcImplementation`，类型的两个 `DemangledSymbol?`）装进的一个按需分配的 `final class`：第一次写入非空值时才分配，没有盒子时 getter 返回空值；属性保留 `public package(set)` 的写法，源码兼容。大多数扩展在整个镜像里从不写入成员，所以多数定义不带盒子，省下的是每个定义一组空数组的内联存储。判据是「写入过成员」，不是「索引过」：indexer 在 `prepare()` 阶段就会往扩展里写成员。
 
 - **主要出现在**：`Sources/Declaration/SwiftDeclaration/Model/Definitions/TypeDefinition.swift`、`ExtensionDefinition.swift`，`DeclarationModelInstanceSizeTests`、`DefinitionMemberStorageTests`
-- **延伸阅读**：[TypeDefinition.md](Internal/Modules/SwiftDeclaration/TypeDefinition.md)、[ExtensionDefinition.md](Internal/Modules/SwiftDeclaration/ExtensionDefinition.md)；RuntimeViewer 的提案 `draft-index-memory-slimming`（索引瘦身）
+- **延伸阅读**：[TypeDefinition.md](Internal/Modules/SwiftDeclaration/TypeDefinition.md)、[ExtensionDefinition.md](Internal/Modules/SwiftDeclaration/ExtensionDefinition.md)；RuntimeViewer 的提案 `0127-index-memory-slimming`（索引瘦身）
 
 ### moved type（搬家的类型，`@_originallyDefinedIn`）
 

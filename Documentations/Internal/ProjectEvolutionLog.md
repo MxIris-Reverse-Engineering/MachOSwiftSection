@@ -3903,7 +3903,7 @@
 
 ## 2026-12-09 索引瘦身：Swift 符号索引紧凑存放，ObjC 一侧跟上按需解析
 
-- **时间段**：2026-12-09，本库 `feature/index-memory-slimming`，同名分支横跨 swift-demangling、MachOKitExtensions、MachOObjCSection 与 RuntimeViewer。在 JHs-Mac-Studio 上写，编译与测试都在 JHs-Mac-Studio-Ultra 上。提案在 RuntimeViewer：`draft-index-memory-slimming`「索引瘦身：ObjC 成员打印时才解析，Swift 符号索引紧凑存放」，In Progress（编号落地时取）。
+- **时间段**：2026-12-09，本库 `feature/index-memory-slimming`，同名分支横跨 swift-demangling、MachOKitExtensions、MachOObjCSection 与 RuntimeViewer。在 JHs-Mac-Studio 上写，编译与测试都在 JHs-Mac-Studio-Ultra 上。提案在 RuntimeViewer：`0127-index-memory-slimming`「索引瘦身：ObjC 成员打印时才解析，Swift 符号索引紧凑存放」，In Progress（编号落地时取）。
 - **动机**：RuntimeViewer 的语料优先（它的提案 0124）之后，仍保留索引的镜像每个都还很大；主程序往下 5 层依赖全部保留索引时，引擎进程常驻约 364 MB。
 - **关键决策**：
   - 符号索引三处只改存放、不改结果：按偏移的行索引冻结时平铺成 MachOKitExtensions 的 `SymbolRowOffsetTable`；每行的根节点下标存成 `RootNodeIndexTable`（`UInt32`，`UInt32.max` 表示没有树，靠 swift-demangling 的 `@_spi(Storage)` `NodeIndex(rawValue:)`）；`symbolRowsByKind` 冻结时按元素数重建。单行符号表的一次分配做在 MachOKitExtensions，本库的拆表调用点不用改。

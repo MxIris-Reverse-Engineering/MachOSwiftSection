@@ -65,7 +65,7 @@ let memberSymbols = symbolIndexStore.memberSymbols(
 
 ## 紧凑存放
 
-2026-12-09 起（RuntimeViewer 提案 `draft-index-memory-slimming`「索引瘦身」），`Storage` 里三样逐行的东西改成更紧的形态。三样都不改任何查询的结果，只改它们在内存里的样子：
+2026-12-09 起（RuntimeViewer 提案 `0127-index-memory-slimming`「索引瘦身」），`Storage` 里三样逐行的东西改成更紧的形态。三样都不改任何查询的结果，只改它们在内存里的样子：
 
 - **按偏移的行索引是平铺的 `SymbolRowOffsetTable`**（MachOKitExtensions `MachOSymbols`，`@_spi(Internals)`），不再是 `[Int: SymbolRowBucket]` 字典。采集时照旧用字典累积，冻结时一次转成三个数组：排好序的偏移、每个偏移的行在哪里结束、首尾相接的行号，查找按偏移二分（`rows(atOffset:)`）。字典每项 12 字节，槽位与哈希表的空槽另付约三倍；平铺之后只剩数组本身。每个偏移下的行保持采集时的插入顺序（含「最后一次为准」后仍留在旧偏移下的行），文件的行照旧登记在原始值与换算后的偏移两处，所以 `symbols(for:in:)` 与同一地址的分组读到的行序列和原来逐行相同。规则与证据在 MachOKitExtensions 的 [SymbolIndex.md](https://github.com/MxIris-Reverse-Engineering/MachOKitExtensions/blob/main/Documentations/Internal/SymbolIndex.md)。
 - **每行的根节点下标是 `RootNodeIndexTable`**（`RootNodeIndexTable.swift`），内部一行一个 `UInt32`：节点下标的原始值，`UInt32.max` 表示 demangler 拒绝了这一行的名字（没有 store 会发到这个位置）。原来的 `[NodeStore.NodeIndex?]` 因为可选值的标签把每行撑到 8 字节，现在是一半。它遵循元素为 `NodeStore.NodeIndex?` 的 `RandomAccessCollection`，读的地方照旧按可选下标取；下标从原始值还原，靠 swift-demangling 以 `@_spi(Storage)` 公开的 `NodeIndex(rawValue:)` 与 `rawValue`。代价只在 Debug：原始值放不下下标的来源标签，从它还原的下标只查越界、不查来自哪个 store，与 Release 相同。

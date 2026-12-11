@@ -17,7 +17,7 @@
 
 ## 成员装在按需分配的盒子里
 
-八个成员数组（`allocators`、`constructors`、`variables`、`functions`、`subscripts`、三个 `static…`）、`missingSymbolWitnesses`、`orderedMembers`、`generatingMacro` 与 `objcImplementation` 装在一个私有 `final class MemberStorage` 里，第一次写入非空值时才分配；对外仍是同名的 `public package(set)` 计算属性，没有盒子时读成空值（RuntimeViewer 提案 `draft-index-memory-slimming`「索引瘦身」）。`types`、`protocols` 在构建时就写，留在定义本身。
+八个成员数组（`allocators`、`constructors`、`variables`、`functions`、`subscripts`、三个 `static…`）、`missingSymbolWitnesses`、`orderedMembers`、`generatingMacro` 与 `objcImplementation` 装在一个私有 `final class MemberStorage` 里，第一次写入非空值时才分配；对外仍是同名的 `public package(set)` 计算属性，没有盒子时读成空值（RuntimeViewer 提案 `0127-index-memory-slimming`「索引瘦身」）。`types`、`protocols` 在构建时就写，留在定义本身。
 
 判据是「写入过成员」，不是「`index(in:)` 过」：`SwiftDeclarationIndexer` 在 `prepare()` 阶段就会往一部分扩展里写成员（不只 conformance 扩展的 `index(in:)`），这些扩展没被打印也有盒子。实测全部索引的 SwiftUI 上约 32% 的扩展没有盒子；省下的主要来自没被打印过的依赖镜像。
 

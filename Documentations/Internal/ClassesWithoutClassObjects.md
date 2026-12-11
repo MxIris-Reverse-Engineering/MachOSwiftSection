@@ -38,7 +38,7 @@
 ## 交给谁
 
 - **本库的 ObjC 方法表**（`ObjCClassMethodIndex`）：`runtimeNames(forSwiftClassQualifiedName:in:)` 把本索引的名字并进来，`hierarchy(forRuntimeName:in:)` 在找不到 class object 时从本索引读方法表、续链。这一侧不按 ObjC 祖先过滤，纯 Swift 类本来就没有 ObjC 方法，不出表。
-- **MachOObjCSection 的索引器**：`ObjCSuppliedClass.swiftClassesWithoutClassObjects(in:)`（SwiftIndexing，公开）交出全部泛型类，以及有 ObjC 祖先的另外两种——编译器只给这些类往 `__objc_stublist` 登记 stub，MachOObjCSection 给它们写的注释也是 `registered through __objc_stublist`。`ObjCInterfaceSession` 与 `ObjCAPIRequests` 构造索引器时传入；索引器里补充类只能经 `suppliedClassRecord(forName:)` 与 `suppliedClassInfoChain(forName:in:)` 查，`classRecord(forName:)` 对它们返回 `nil`。原来把索引器交给 provider 接缝的 `ObjCInterfaceIndexerClassHierarchyProvider`（在 `classGroup(forName:)` 落空时查 `suppliedClassGroup(forName:)`）没有宿主注册过，已随 RuntimeViewer 的索引瘦身提案（`draft-index-memory-slimming`）删除。
+- **MachOObjCSection 的索引器**：`ObjCSuppliedClass.swiftClassesWithoutClassObjects(in:)`（SwiftIndexing，公开）交出全部泛型类，以及有 ObjC 祖先的另外两种——编译器只给这些类往 `__objc_stublist` 登记 stub，MachOObjCSection 给它们写的注释也是 `registered through __objc_stublist`。`ObjCInterfaceSession` 与 `ObjCAPIRequests` 构造索引器时传入；索引器里补充类只能经 `suppliedClassRecord(forName:)` 与 `suppliedClassInfoChain(forName:in:)` 查，`classRecord(forName:)` 对它们返回 `nil`。原来把索引器交给 provider 接缝的 `ObjCInterfaceIndexerClassHierarchyProvider`（在 `classGroup(forName:)` 落空时查 `suppliedClassGroup(forName:)`）没有宿主注册过，已随 RuntimeViewer 的索引瘦身提案（`0127-index-memory-slimming`）删除。
 
 ## 已知限制
 
