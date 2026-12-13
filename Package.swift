@@ -1415,7 +1415,6 @@ extension Target {
             .product(.MachOCodeReferences),
             .product(.ObjCCodeReferences),
             .product(.ARM64InstructionDecoding),
-            .product(.MachODisassembly),
             .product(.MachOKit),
             .product(.MachOKitExtensions),
             .target(.SwiftSectionFixtureSupport),

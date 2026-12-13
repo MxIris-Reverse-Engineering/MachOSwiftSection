@@ -3,7 +3,7 @@
 - **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2026-12-13
-- **最后更新**: 2026-12-13
+- **最后更新**: 2026-12-14
 - **所属愿景**: [不依赖 IDA 的逆向](../Visions/ReverseEngineeringWithoutIDA.md)
 - **关联提案**: [0097-offline-cross-references-and-symbolication](0097-offline-cross-references-and-symbolication.md)（把交叉引用拆成核心、ObjC、Swift 三层）、[0098 move-cross-reference-layers](0098-move-cross-reference-layers.md)（把下两层搬出本库）、[0118-function-catalog-and-annotated-disassembly](0118-function-catalog-and-annotated-disassembly.md)（加进反汇编）、[0121-compact-annotated-disassembly](0121-compact-annotated-disassembly.md)（必须先落地）
 - **实现分支 / PR**: 本库与 RuntimeViewer 各一条 `feature/split-cross-reference-analysis`
@@ -95,7 +95,7 @@
 | `Documentations/Internal/Modules/CrossReferenceAnalysis.md`、`Modules/README.md`、`Modules/TestSupport.md` | 修改 | 门面的新边界、模块索引、新测试支持模块 | 同上 | 5 |
 | `README.md`（product 表）、`Documentations/README.md`、`Documentations/Glossary.md`（指向 `FunctionDisassembly.md` 的链接） | 修改 | 新 product 一行、索引、链接 | 同上 | 5 |
 | RuntimeViewer `RuntimeViewerCore/Package.swift`（`RuntimeViewerCrossReferences` 与它的测试目标） | 修改 | 加 product `AnnotatedDisassembly` | 用到反汇编 | 6 |
-| RuntimeViewer `CrossReferenceQuery.swift`、`CrossReferenceFunctionCatalogTests.swift`、`MCPCrossReferenceToolTests.swift`（及 `RuntimeViewerMCP` 测试目标的依赖） | 修改 | 加 `import AnnotatedDisassembly` | 同上 | 6 |
+| RuntimeViewer `CrossReferenceQuery.swift`、`CrossReferenceFunctionCatalogTests.swift`、`MCPCrossReferenceToolTests.swift` | 修改 | 加 `import AnnotatedDisassembly`（`RuntimeViewerMCP` 的测试目标照它对 `CrossReferenceAnalysis` 的写法，经传递依赖拿到，不另声明） | 同上 | 6 |
 | RuntimeViewer `Tuist.swift` | 修改 | `sourceDependencyTargetNames` 加 `SwiftCodeReferences`、`AnnotatedDisassembly`、`CrossReferenceTestingSupport` | Tuist 按源码编本库的 library target，它的 `check` 要求清单列全，测试支持模块也算 | 6 |
 | RuntimeViewer `Documentations/ModuleMaps/RuntimeViewerCore/RuntimeViewerCrossReferences.md` | 修改 | 依赖一节写上 `AnnotatedDisassembly` | 模块地图与清单一致 | 6 |
 | 本库与 RuntimeViewer 的依赖下限、锁文件 | 修改 | 收尾时按依赖顺序合并、更新 pin | 下游能编 | 7 |
@@ -222,7 +222,6 @@ static let AnnotatedDisassemblyTests = Target.testTarget(
         .product(.MachOCodeReferences),
         .product(.ObjCCodeReferences),
         .product(.ARM64InstructionDecoding),
-        .product(.MachODisassembly),
         .product(.MachOKit),
         .product(.MachOKitExtensions),
         .target(.SwiftSectionFixtureSupport),
@@ -355,3 +354,4 @@ C2. **检查点：两个仓库都拆完、对得上** —— 依赖：步骤 5�
 | 2026-12-13 | 测试支持模块不依赖 `SwiftSectionFixtureSupport` | 两个分析器只用到 `CrossReferenceAnalysis` 与 `FullDyldCache.cachedHost`，依赖改为 `MachOKit` 与 `MachOKitExtensions` |
 | 2026-12-14 | RuntimeViewer 的 Tuist 清单多列测试支持模块，`check` 挪到第 7 步 | RuntimeViewer 的 `./TuistScript.sh check` 要求 `sourceDependencyTargetNames` 列全本库每个 library target，`CrossReferenceTestingSupport` 也算；它只对着锁文件钉住的本库版本核对，本库 `next` 落地、锁文件更新之前必然报新 target 不存在，所以在第 7 步钉版本之后跑 |
 | 2026-12-14 | RuntimeViewer 的功能分支从 `origin/next` 切 | 它本地的 `next` 上有别的会话未推送的合并（C 导入类型筛选、Utilities 改名），从那里切会把它们带进本分支 |
+| 2026-12-14 | 整体自审第 1 轮 | 5 条：两处模块文档残留拆分前的说法，连同横向找到的模块树与一处代码锚点一起改了；`AnnotatedDisassemblyTests` 多声明的 `MachODisassembly` 去掉；RuntimeViewer 的 MCP 测试目标照它对 `CrossReferenceAnalysis` 的写法不另声明依赖（已裁决清单 A117）；网页版交付前重新生成；RuntimeViewer 的 `check` 留在第 7 步 |

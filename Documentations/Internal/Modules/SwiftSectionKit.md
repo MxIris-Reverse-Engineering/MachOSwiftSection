@@ -5,7 +5,7 @@
 
 ## 模块定位
 
-SwiftSectionKit 是 `swift-section` 每个子命令的库版本：一个子命令对应一个请求类型，`run(output:…)` 执行，产物和诊断交给调用方注入的 `SwiftSectionOutput`。它位于依赖图的最顶层，在 `SwiftInterface`、`SwiftDump`、`SwiftDiffing`、`CrossReferenceAnalysis`、`SwiftTypeNameResolution`、swift-type-indexing 的 `TypeIndexing` 和 MachOObjCSection 的 ObjC 产品之上；对外是一个 product。
+SwiftSectionKit 是 `swift-section` 每个子命令的库版本：一个子命令对应一个请求类型，`run(output:…)` 执行，产物和诊断交给调用方注入的 `SwiftSectionOutput`。它位于依赖图的最顶层，在 `SwiftInterface`、`SwiftDump`、`SwiftDiffing`、`CrossReferenceAnalysis`、`AnnotatedDisassembly`、`SwiftTypeNameResolution`、swift-type-indexing 的 `TypeIndexing` 和 MachOObjCSection 的 ObjC 产品之上；对外是一个 product。
 
 **`swift-section` 可执行文件是它的包装层**（`Sources/Executables/swift-section/`），只做五件事：
 
@@ -23,7 +23,7 @@ SwiftSectionKit 是 `swift-section` 每个子命令的库版本：一个子命�
 
 1. 包装层一侧，读任一命令（如 `Commands/DumpCommand.swift`）的 `makeRequest()` 与 `run()`：flag → 请求 → `request.run(output: StandardStreamOutput(…), environment: .commandLine)`。
 2. 库一侧，读 [`DumpRequest`](SwiftSectionKit/DumpRequest.md) 的 `run(output:environment:)`：经 [`MachOSource`](SwiftSectionKit/MachOSource.md) 加载，逐个顶层声明交给 [`SwiftSectionOutput`](SwiftSectionKit/SwiftSectionOutput.md)。
-3. 要接到下层：`interface` / `diff` / `evolution` 经 SwiftInterface（[`DumpRequest`](SwiftSectionKit/DumpRequest.md#interface--diff--evolution-怎么接-swiftinterface) 有对照表），`refs` 等经 CrossReferenceAnalysis（[`ReferencesRequest`](SwiftSectionKit/ReferencesRequest.md)）。
+3. 要接到下层：`interface` / `diff` / `evolution` 经 SwiftInterface（[`DumpRequest`](SwiftSectionKit/DumpRequest.md#interface--diff--evolution-怎么接-swiftinterface) 有对照表），`refs` 等经 CrossReferenceAnalysis、`disassemble` 另经 AnnotatedDisassembly（[`ReferencesRequest`](SwiftSectionKit/ReferencesRequest.md)）。
 
 ## 子系统一览
 
@@ -71,6 +71,6 @@ SwiftSectionKit 是 `swift-section` 每个子命令的库版本：一个子命�
 ## 相关文档
 
 - [调用方指南 SwiftSectionKit.md](../../SwiftSectionKit.md)：宿主怎么用这些请求。
-- [SwiftInterface.md](SwiftInterface.md)、[SwiftDump.md](SwiftDump.md)、[SwiftDiffing.md](SwiftDiffing.md)、[CrossReferenceAnalysis.md](CrossReferenceAnalysis.md)：请求下面的模块。
+- [SwiftInterface.md](SwiftInterface.md)、[SwiftDump.md](SwiftDump.md)、[SwiftDiffing.md](SwiftDiffing.md)、[CrossReferenceAnalysis.md](CrossReferenceAnalysis.md)、[AnnotatedDisassembly.md](AnnotatedDisassembly.md)：请求下面的模块。
 - [EventBasedDegradationReporting.md](../EventBasedDegradationReporting.md)：索引事件那一路怎么落地。
 - 插件 skill `AgentPlugins/swift-section/skills/swift-section-cli/SKILL.md`：给用户 agent 的 CLI 说明，CLI 改动同批更新。

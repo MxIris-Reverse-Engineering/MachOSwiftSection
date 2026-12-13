@@ -41,7 +41,8 @@ swift-section                           CLI wrapper
    ├─ SwiftDump                         the `dump` output path, no declaration model
    ├─ SwiftTypeNameResolution           `__C` names and moved type modules via swift-type-indexing (macOS only)
    ├─ SwiftPrivateDiscriminators        source file names behind private discriminators (uses SwiftIndexing)
-   ├─ CrossReferenceAnalysis            refs / symbolicate / functions / disassemble (arm64 code)
+   ├─ CrossReferenceAnalysis            refs / symbolicate / functions (arm64 code; Swift layer: SwiftCodeReferences)
+   ├─ AnnotatedDisassembly              disassemble: Capstone, annotated by CrossReferenceAnalysis
    └─ SwiftInterface                    orchestrator: single version / diff / evolution
       ├─ SwiftPrinting                  declaration model → Swift source (+ SwiftAttributeInference)
       ├─ SwiftSpecialization            generic specialization (uses SwiftIndexing)
