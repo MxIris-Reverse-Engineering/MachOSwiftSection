@@ -99,7 +99,7 @@
 | RuntimeViewer `RuntimeViewerCommandLine/Tests/…/CrossReferenceCommandTests.swift`、`ProtocolCodingTests.swift` | 修改 | 标志解析、编码与版本号 | 行为 | 7 |
 | RuntimeViewer `RuntimeViewerMCP/Sources/RuntimeViewerMCPBridge/MCPBridgeServer.swift` · `disassemble(...)` | 修改 | 可选参数 `compact: Bool?`，文档注释说明紧凑写法 | MCP | 8 |
 | RuntimeViewer `RuntimeViewerMCP/Tests/RuntimeViewerMCPBridgeTests/MCPCrossReferenceToolTests.swift` | 修改 | `compact` 返回紧凑文本 | 行为 | 8 |
-| RuntimeViewer `Documentations/Guides/CommandLineInterface.md`、`Documentations/Wiki/Command-Line-Interface.md`、`Documentations/Wiki/MCP-Integration.md`、`AgentPlugins/runtime-viewer/skills/runtime-viewer-cli/SKILL.md` 与插件 `plugin.json` | 修改 | 新标志、新参数；插件版本号随之升 | 使用指南与 agent skill | 9 |
+| RuntimeViewer `Documentations/Guides/CommandLineInterface.md`、`Documentations/Wiki/Command-Line-Interface.md`、`Documentations/Wiki/MCP-Integration.md`、`Documentations/ModuleMaps/RuntimeViewerCore/RuntimeViewerCrossReferences.md`、`AgentPlugins/runtime-viewer/skills/runtime-viewer-cli/SKILL.md` 与插件 `plugin.json` | 修改 | 新标志、新参数、引擎的样式参数；插件版本号随之升 | 使用指南、模块地图与 agent skill | 9 |
 | 本库 `Package.swift`（若 RuntimeViewer 需要新版本）、RuntimeViewer 的依赖下限与锁文件 | 修改 | 按依赖顺序合并、钉版本 | 下游能编 | 5、10 |
 
 ## 架构图
@@ -304,7 +304,7 @@ C1. **检查点：`swift-section` 一侧完整可用** —— 依赖：步骤 1�
    - 依赖：步骤 5
    - 行为：`CrossReferenceFunctionCatalogTests.compactDisassemblyIsTheLibrarysCompactText`；`CrossReferenceWireFormatTests.aDisassembleCommandWithoutAStyleDecodesAsAligned`；`.theStyleRoundTrips`；现有反汇编测试不改、全部通过
    - 验收：`RuntimeViewerCrossReferencesTests` 相关套件退出码 0
-   - 证据：
+   - 证据（已完成，2026-12-13，Ultra，沙盒，主会话复跑）：`--filter 'CrossReferenceFunctionCatalogTests|CrossReferenceWireFormatTests|CrossReferenceSharedCacheRoutingTests|RuntimeCrossReferencesInstallationTests'` → 退出码 0，`26 tests in 4 suites passed`。实现前新测试红：旧命令报 `keyNotFound`（`style`），紧凑文本不相等。实现者跑整个 `RuntimeViewerCrossReferencesTests` 时 `CrossReferencePreparationTests.preparationsOutliveARenewal` 等 AppKit 预扫描超时一次（不经反汇编代码，单独重跑通过）
 7. **RuntimeViewer 命令行：`--compact` 与协议版本** —— 改动地图第 20–22 行
    - 依赖：步骤 6
    - 行为：`CrossReferenceCommandTests.disassembleCompactParses`；`ProtocolCodingTests` 覆盖新字段与版本 5
@@ -350,3 +350,4 @@ C2. **检查点：两边入口一致** —— 依赖：步骤 7、8、9
 | 2026-12-13 | 第 3 步的细节 | skill 的第二段样例取 27.2 归档 cache 里 Foundation 的 `-[NSOperation start]`；篇幅写「约少 30%」；改动地图之外顺带把 SwiftSectionKit 模块文档 `ReferencesRequest.md` 与 `AGENTS.md` 里的旧签名 `annotatedText(swiftSymbols:context:)` 改成新签名；提案里的「存根」统一成项目术语表的「桩」 |
 | 2026-12-13 | 第 4 步的细节 | 偏移的起点取 JSON 里函数的地址并与紧凑文本表头核对；紧凑一栏先看分析给出的 key 对不对、再看那一行注释有没有显示它，找不到那一行算缺失；紧凑耗时另存 `compact-timings.json` |
 | 2026-12-13 | 第 5 步改为沙盒 | 原写「本库合进本地 `next`」；RuntimeViewer 照 0118 的做法在沙盒里对着本库功能分支编就够了，合进用户常驻检出的 `next` 按开工流程留到全部做完交付时，免得把做了一半的功能合进去 |
+| 2026-12-13 | 第 6 步的细节 | 引擎命令写显式 `init`（`style` 默认 `.aligned`）与自定义 `init(from:)`，照 `RuntimeCrossReferencePreparationOptions` 的写法；查询层用穷举 `switch` 把样式映射到库的枚举，库加了新样式时编译器会报出来；第 9 步的文档清单加上 RuntimeViewerCore 的模块地图 `RuntimeViewerCrossReferences.md` |
