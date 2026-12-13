@@ -309,7 +309,7 @@ C1. **检查点：`swift-section` 一侧完整可用** —— 依赖：步骤 1�
    - 依赖：步骤 6
    - 行为：`CrossReferenceCommandTests.disassembleCompactParses`；`ProtocolCodingTests` 覆盖新字段与版本 5
    - 验收：`RuntimeViewerCommandLine` 测试退出码 0；本机起后台 host，`runtime-viewer-cli disassemble --image Foundation --name '-[NSOperation start]' --compact` 与 `swift-section disassemble --uses-system-dyld-shared-cache --in-image Foundation --name '-[NSOperation start]' --compact` 输出 `cmp` 相同
-   - 证据：
+   - 证据（已完成，2026-12-13，Ultra，沙盒，主会话复跑）：`RuntimeViewerCommandLine` 整包 → 退出码 0，`139 tests in 19 suites passed`；独立 host（`RUNTIME_VIEWER_CLI_HOST_DIRECTORY` 指向临时目录，`host status` 报 `protocol 5`）下 `disassemble --compact` 与 `swift-section … --compact` `cmp` 相同（11,026 字节），不加 `--compact` 时也相同（15,952 字节）。实现前 `disassembleCompactParses` 等三条红
 8. **RuntimeViewer MCP：`compact` 参数** —— 改动地图第 23–24 行
    - 依赖：步骤 6
    - 行为：`MCPCrossReferenceToolTests.disassembleToolReturnsCompactTextWhenAsked`；不给 `compact` 时与现在逐字相同
@@ -351,3 +351,4 @@ C2. **检查点：两边入口一致** —— 依赖：步骤 7、8、9
 | 2026-12-13 | 第 4 步的细节 | 偏移的起点取 JSON 里函数的地址并与紧凑文本表头核对；紧凑一栏先看分析给出的 key 对不对、再看那一行注释有没有显示它，找不到那一行算缺失；紧凑耗时另存 `compact-timings.json` |
 | 2026-12-13 | 第 5 步改为沙盒 | 原写「本库合进本地 `next`」；RuntimeViewer 照 0118 的做法在沙盒里对着本库功能分支编就够了，合进用户常驻检出的 `next` 按开工流程留到全部做完交付时，免得把做了一半的功能合进去 |
 | 2026-12-13 | 第 6 步的细节 | 引擎命令写显式 `init`（`style` 默认 `.aligned`）与自定义 `init(from:)`，照 `RuntimeCrossReferencePreparationOptions` 的写法；查询层用穷举 `switch` 把样式映射到库的枚举，库加了新样式时编译器会报出来；第 9 步的文档清单加上 RuntimeViewerCore 的模块地图 `RuntimeViewerCrossReferences.md` |
+| 2026-12-13 | 第 7 步的细节 | 命令行的 `DisassembleCommand` 新字段用编译器合成的 `Codable`、不做缺省解码：版本 5 的握手已把旧客户端挡在外面，别的命令也这样写（引擎命令那边仍缺省为对齐）；从 `run()` 抽出 `command` 属性，不起进程就能测标志到命令的映射；`CommandLineToolVersion.current` 仍是 0.2.0，要不要随协议升级留给收尾时看 RuntimeViewer 的发版习惯 |
