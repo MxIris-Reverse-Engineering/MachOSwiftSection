@@ -27,9 +27,15 @@ struct DisassembleCommand: AsyncParsableCommand {
     @Flag(help: "Print one JSON document; its addresses are hexadecimal strings.")
     var json: Bool = false
 
+    @Flag(help: "Print each line compactly: its instruction's offset into the function (+0x1c) first, one space between the fields, a branch inside the function to its offset, and a message send's comment naming the method alone. Not with --json, whose text is always the aligned line.")
+    var compact: Bool = false
+
     func validate() throws {
         guard !functionAddresses.isEmpty || !functionNames.isEmpty else {
             throw ValidationError("Name the functions to disassemble with --function <address> or --name <name>.")
+        }
+        guard !(compact && json) else {
+            throw ValidationError("--compact lays out the text; --json's text is always the aligned line. Give one of them.")
         }
         for address in functionAddresses {
             _ = try parseAddress(address)
@@ -47,6 +53,7 @@ struct DisassembleCommand: AsyncParsableCommand {
             functions: byAddress + byName,
             imageNames: inputOptions.imageNames,
             swiftSymbolSpelling: mangledNames ? .mangled : .demangled,
+            textStyle: compact ? .compact : .aligned,
             format: json ? .json : .text
         )
     }
