@@ -294,12 +294,12 @@ extension RuntimeEngine {
    - 证据（已完成，2026-12-13，Ultra，主会话用新工作目录复跑）：`run_all.sh` → 退出码 0；紧凑文本 220,663 字符（约 55,165 token），是 Hex-Rays 带行地址 212,963 字符的 1.04 倍；`Compact text, facts found on the line at their offset: 945 correct, 0 wrong, 0 missing of 945`；对齐一栏 311,400 字符与 945/945、Hex-Rays 870/1/74 都与 2026-12-13 相同；两个卷下没有残留的克隆目录。实现者另用删掉一条注释、挪走一条注释的临时数据验证过紧凑核对会报「缺失」
 C1. **检查点：`swift-section` 一侧完整可用** —— 依赖：步骤 1–4
    - 验收：全量 `swift test --skip IntegrationTests` 没有新的红（已知红见项目记忆）；测量结果写进愿景「我们选的方向」第 1 条的「实测」一段
-   - 证据：
-5. **本库合进 `next`** —— 改动地图末行（本库部分）
+   - 证据（已通过，2026-12-13，Ultra）：全量 `swift test --skip IntegrationTests` → 退出码 0，21 个测试包 2,931 条，没有失败；愿景第 1 条「实测（2026-12-13）」加了紧凑写法一条（220,663 字符、1.04 倍、945/945）
+5. **RuntimeViewer 对着本库功能分支编** —— 改动地图末行（本库部分）
    - 依赖：C1
-   - 行为：功能分支合进本地 `next`；RuntimeViewer 能按它编（照 0118 的做法在沙盒或按 RuntimeViewer 的依赖方式接上）
-   - 验收：RuntimeViewer 的 `RuntimeViewerCore` 在依赖本库新提交时编译通过
-   - 证据：
+   - 行为：沙盒 `/Volumes/DerivedData/Agents.noindex/claude/Sandboxes/CompactDisassembly/`：本库功能分支用 `git archive` 导出成真实目录 `MachOSwiftSection`，RuntimeViewer 的 `RuntimeViewerCore`、`RuntimeViewerCommandLine`、`RuntimeViewerMCP`、`RuntimeViewerPackages` 从它的功能 worktree 同步过来，另链 `swift-helper-service` 与 `swift-injection-peer`；带 `USING_LOCAL_DEPENDENCIES=1` 构建时只有本库走本地，其余依赖按远端版本。第 6–8 步的改动写在 RuntimeViewer 的功能 worktree，构建与测试前同步进沙盒
+   - 验收：沙盒里 `RuntimeViewerCore` 编译通过，`workspace-state.json` 里 `machoswiftsection` 是 `fileSystem`
+   - 证据（已完成，2026-12-13，Ultra）：`swift package update` 后 `queued-build swift build` → 退出码 0（`Build complete!`）；`machoswiftsection fileSystem`，MachOKit、MachOKitExtensions、MachOObjCSection 等为 `remoteSourceControl`
 6. **RuntimeViewer 引擎：样式参数** —— 改动地图第 15–19 行
    - 依赖：步骤 5
    - 行为：`CrossReferenceFunctionCatalogTests.compactDisassemblyIsTheLibrarysCompactText`；`CrossReferenceWireFormatTests.aDisassembleCommandWithoutAStyleDecodesAsAligned`；`.theStyleRoundTrips`；现有反汇编测试不改、全部通过
@@ -349,3 +349,4 @@ C2. **检查点：两边入口一致** —— 依赖：步骤 7、8、9
 | 2026-12-13 | 第 2 步的细节 | `--compact` 的帮助写明紧凑规则与不能和 `--json` 同用；冲突检查放在「至少选一个函数」之后、解析地址之前；JSON 路径显式传 `.aligned` |
 | 2026-12-13 | 第 3 步的细节 | skill 的第二段样例取 27.2 归档 cache 里 Foundation 的 `-[NSOperation start]`；篇幅写「约少 30%」；改动地图之外顺带把 SwiftSectionKit 模块文档 `ReferencesRequest.md` 与 `AGENTS.md` 里的旧签名 `annotatedText(swiftSymbols:context:)` 改成新签名；提案里的「存根」统一成项目术语表的「桩」 |
 | 2026-12-13 | 第 4 步的细节 | 偏移的起点取 JSON 里函数的地址并与紧凑文本表头核对；紧凑一栏先看分析给出的 key 对不对、再看那一行注释有没有显示它，找不到那一行算缺失；紧凑耗时另存 `compact-timings.json` |
+| 2026-12-13 | 第 5 步改为沙盒 | 原写「本库合进本地 `next`」；RuntimeViewer 照 0118 的做法在沙盒里对着本库功能分支编就够了，合进用户常驻检出的 `next` 按开工流程留到全部做完交付时，免得把做了一半的功能合进去 |
