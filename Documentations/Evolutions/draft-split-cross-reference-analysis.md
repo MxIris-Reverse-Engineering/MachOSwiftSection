@@ -25,7 +25,7 @@
 ## 前期调研
 
 - **现状代码怎么走的**（`Sources/Analysis/CrossReferenceAnalysis/`，以落地紧凑写法后的 `next` 为准）：
-  - Swift 识别层：`Scanning/SwiftCodeReferenceRecognizer.swift`（394 行）、`SwiftMetadataNames.swift`（242）、`SwiftRuntimeHelperNames.swift`（58）、`SwiftTypeIndex.swift`（273）、`CodeImage+SwiftSection.swift`（13）。没有一个 `public` 声明，只被门面的 `CrossReferenceAnalyzer.swift`、`+SwiftTypes.swift`、`+Symbolication.swift` 使用。唯一的反向牵连：`SwiftTypeIndex.swift:115` 调门面上的静态方法 `CrossReferenceAnalyzer.nominalKeys(in:)`（定义在 `CrossReferenceAnalyzer+SwiftTypes.swift:171`）。
+  - Swift 识别层：`Scanning/SwiftCodeReferenceRecognizer.swift`（394 行）、`SwiftMetadataNames.swift`（242）、`SwiftRuntimeHelperNames.swift`（58）、`SwiftTypeIndex.swift`（273）、`CodeImage+SwiftSection.swift`（13）。没有一个 `public` 声明，只被门面的 `CrossReferenceAnalyzer.swift`、`+SwiftTypes.swift`、`+Symbolication.swift` 使用。反向牵连有两处：`SwiftTypeIndex.swift:115` 调门面上的静态方法 `CrossReferenceAnalyzer.nominalKeys(in:)`（定义在 `CrossReferenceAnalyzer+SwiftTypes.swift:171`）；识别层录下的公开枚举 `SwiftTypeName`（`CodeReferenceTarget.swiftTypeName` 的关联值）定义在门面的 `Models/CodeReference.swift`。这 5 个文件都 `import ObjCCodeReferences`，却一处也没用到。
   - 反汇编呈现：`Disassembly/FunctionDisassembly.swift`（122）、`Disassembly/AnnotatedDisassemblyText.swift`（576，含紧凑样式）、`CrossReferenceAnalyzer+Disassembly.swift`（173，`disassembly(of:)` 与嵌套类型 `DisassemblyError`）。门面里只有 `CrossReferenceAnalyzer+Disassembly.swift` `import MachODisassembly`。反汇编扩展用到分析器的内部成员：`imageSet`、`functionTable(ofImageAt:)`、`Self.objectiveCSlotSectionNames`，以及门面里的 `DisplayNameSpeller`、`UnnamedFunctionContext.summary(spelledBy:)`。
   - 两处放错了位置：`Disassembly/DisplayNameSpeller.swift` 在反汇编目录里，却被门面的 `CrossReferenceAnalyzer+FunctionContexts.swift` 与 `CodeFunction.Name.displayName(swiftSymbols:)` 用；公开枚举 `SwiftSymbolSpelling` 定义在 `AnnotatedDisassemblyText.swift` 里，门面同样在用。
   - `Exports.swift` `@_exported import MachOCodeReferences` 与 `ObjCCodeReferences`，让 `CodeLocation` 等值类型随门面一起可见；`PublicNameTests` 守着这一点。
@@ -45,7 +45,7 @@
 
 三个 target 都放在 `Sources/Analysis/` 下，依赖方向自下而上：`SwiftCodeReferences` → `CrossReferenceAnalysis` → `AnnotatedDisassembly`。
 
-- **`SwiftCodeReferences`**：`Scanning/` 的 5 个文件原样搬过去，外加 `nominalKeys(in:)`（改为 `SwiftTypeIndex` 的静态方法，门面改调它）。门面要用的类型与成员从 `internal` 提成 `package`；不做 product，门面不 re-export 它（它没有公开类型）。依赖：`MachOCodeReferences`（SPI）、`MachOSwiftSection`、`SwiftInspection`、`SwiftSymbols`、`Demangling`、`MachOFoundation`。
+- **`SwiftCodeReferences`**：`Scanning/` 的 5 个文件原样搬过去，外加 `nominalKeys(in:)`（改为 `SwiftTypeIndex` 的静态方法，门面改调它）与公开枚举 `SwiftTypeName`（识别层录下它，定义跟着识别层走）。门面和测试用到的类型与成员从 `internal` 提成 `package`，协议见证成员随类型一起提。不做 product；门面在 `Exports.swift` 里 `@_exported import SwiftCodeReferences`，把 `SwiftTypeName` 转出去，与它转出 ObjC 层的公开值类型一样，使用方的写法不变。依赖：`MachOCodeReferences`（SPI）、`ARM64InstructionDecoding`（SPI）、`MachOSwiftSection`、`SwiftInspection`、`SwiftSymbols`、`Demangling`、`MachOFoundation`；不依赖 ObjC 层，与 `ObjCCodeReferences` 平级。门面的文件以 `@_spi(Internals) import SwiftCodeReferences` 用它：`CodeImage` 是 SPI 类型，扩展它的成员（`swiftSectionReader`）也算 SPI，普通 import 下读作不可访问。
 - **`CrossReferenceAnalysis`**：其余文件，加上从反汇编目录挪回来的 `DisplayNameSpeller` 与 `SwiftSymbolSpelling`（放进新目录 `Naming/`）。依赖去掉 `MachODisassembly`，加上 `SwiftCodeReferences`。反汇编扩展要用的分析器内部成员提成 `package`。公开 API 一个不改名。
 - **`AnnotatedDisassembly`**：`FunctionDisassembly.swift`、`AnnotatedDisassemblyText.swift`、`CrossReferenceAnalyzer+Disassembly.swift`。公开写法不变：仍是 `analyzer.disassembly(of:)`、`CrossReferenceAnalyzer.DisassemblyError`、`FunctionDisassembly.AnnotatedTextStyle`，只是要 `import AnnotatedDisassembly`。新增同名 library product。依赖：`CrossReferenceAnalysis`、`MachODisassembly`（SPI）、`MachOCodeReferences`（SPI）、`ObjCCodeReferences`（SPI）。
 - **测试**跟着被测代码走：
@@ -72,7 +72,10 @@
 | `Sources/Analysis/CrossReferenceAnalysis/Disassembly/DisplayNameSpeller.swift` → `Naming/DisplayNameSpeller.swift` | 移动 | 原样搬目录 | 门面在用，不属于反汇编 | 1 |
 | `AnnotatedDisassemblyText.swift` 里的 `SwiftSymbolSpelling` → `Naming/SwiftSymbolSpelling.swift` | 移动 | 公开枚举搬到门面目录，定义不变 | 门面的函数清单与名字拼写在用 | 1 |
 | `CrossReferenceAnalyzer+SwiftTypes.swift` · `nominalKeys(in:)` → `Scanning/SwiftTypeIndex.swift` · `SwiftTypeIndex.nominalKeys(in:)` | 移动 | 静态方法挪到识别层类型上，门面与测试改调用处 | 解开识别层对门面的反向调用 | 1 |
-| `Sources/Analysis/SwiftCodeReferences/`（`Scanning/` 下 5 个文件） | 移动 | 原样搬进新 target；门面用到的类型与成员提成 `package` | 识别层自成一模块 | 2 |
+| `Sources/Analysis/SwiftCodeReferences/`（`Scanning/` 下 5 个文件） | 移动 | 原样搬进新 target，去掉用不到的 `import ObjCCodeReferences`；门面与测试用到的类型与成员提成 `package` | 识别层自成一模块 | 2 |
+| `Models/CodeReference.swift` · `SwiftTypeName` → `Sources/Analysis/SwiftCodeReferences/SwiftTypeName.swift` | 移动 | 公开枚举搬进识别层，定义不变 | 识别层录下它，留在门面会形成反向依赖 | 2 |
+| `Sources/Analysis/CrossReferenceAnalysis/Exports.swift` | 修改 | 加 `@_exported import SwiftCodeReferences` | `SwiftTypeName` 仍随 `import CrossReferenceAnalysis` 可见 | 2 |
+| `Tests/CrossReferenceAnalysisTests/PublicNameTests.swift` | 修改 | 只 `import CrossReferenceAnalysis` 也拼得出 `SwiftTypeName` | 守住转出 | 2 |
 | `Package.swift` · `SwiftCodeReferences` target、`CrossReferenceAnalysis` 依赖、`CrossReferenceAnalysisTests` 依赖 | 新增 / 修改 | 新 target（不做 product）；门面依赖它；测试目标依赖它 | 同上 | 2 |
 | `Tests/CrossReferenceAnalysisTests/` 用到识别层类型的测试 | 修改 | 加 `import SwiftCodeReferences`，`nominalKeys` 改调用处 | 访问 `package` 成员 | 2 |
 | `Tests/CrossReferenceAnalysisTests/MemoryAccessScanTests.swift` | 修改 | 模块列表加 `SwiftCodeReferences`（第 3 步再加 `AnnotatedDisassembly`），阈值按文件数重核 | 守卫跟着模块走 | 2、3 |
@@ -112,7 +115,8 @@ before
 after
 + SwiftCodeReferences                     (package target, no product)
 +   SwiftCodeReferenceRecognizer, SwiftMetadataNames, SwiftRuntimeHelperNames, SwiftTypeIndex (+ nominalKeys(in:))
-      depends on: MachOCodeReferences, MachOSwiftSection, SwiftInspection, SwiftSymbols, Demangling
++   SwiftTypeName                         (public, re-exported by the facade)
+      depends on: MachOCodeReferences, ARM64InstructionDecoding, MachOSwiftSection, SwiftInspection, SwiftSymbols, Demangling
 ~ CrossReferenceAnalysis                  (product)
     CrossReferenceAnalyzer (+Linkage, +Prefiltering, +SwiftTypes, +Symbolication, +FunctionContexts)
     Models/, Symbolication/
@@ -157,6 +161,7 @@ static let SwiftCodeReferences = Target.target(
         .product(.Demangling),
         .product(.MachOFoundation),
         .product(.MachOCodeReferences),
+        .product(.ARM64InstructionDecoding),
         .target(.SwiftSymbols),
         .target(.MachOSwiftSection),
         .target(.SwiftInspection),
@@ -261,7 +266,7 @@ import AnnotatedDisassembly
 let text = try analyzer.disassembly(of: function).annotatedText()
 ```
 
-其余公开 API（`CrossReferenceAnalyzer` 的扫描与查询、`CodeReference*`、`AddressSymbolication`、`CodeFunction.Name.displayName(swiftSymbols:)`、`SwiftSymbolSpelling`、`UnnamedFunctionContext`）仍在 `CrossReferenceAnalysis`，不变。跨模块搬家没有 `@available(renamed:)` 式的过渡，发版说明写清。
+其余公开 API（`CrossReferenceAnalyzer` 的扫描与查询、`CodeReference*`、`AddressSymbolication`、`CodeFunction.Name.displayName(swiftSymbols:)`、`SwiftSymbolSpelling`、`UnnamedFunctionContext`）仍在 `CrossReferenceAnalysis`，不变。`SwiftTypeName` 改由 `SwiftCodeReferences` 定义、门面转出，`import CrossReferenceAnalysis` 照样拼得出；只有写成模块限定的 `CrossReferenceAnalysis.SwiftTypeName` 才要改。跨模块搬家没有 `@available(renamed:)` 式的过渡，发版说明写清。
 
 ### 下游影响
 
@@ -280,17 +285,17 @@ let text = try analyzer.disassembly(of: function).annotatedText()
    - 行为：没有新行为；`SwiftTypeReferenceTests`、`TypeNameRetentionTests`、`UnnamedFunctionContextTests`、`AnnotatedDisassemblyTextTests` 照旧通过
    - 验收：先记输出基线（详细设计「输出基线」），再 `queued-build swift test --filter CrossReferenceAnalysisTests --skip IntegrationTests` → 退出码 0；新编 release CLI 重跑基线 → 全部 `cmp` 相同
    - 证据（已完成，2026-12-13，Ultra）：基线由 `next` 的干净导出编的 release CLI 记录（12 条命令全部退出 0，120 份反汇编文件）；`--filter CrossReferenceAnalysisTests --skip IntegrationTests` → 退出码 0，`197 tests in 42 suites passed`；第 1 步的 release CLI 重跑基线 → 156 个文件 `cmp` 全部相同
-2. **建 `SwiftCodeReferences`** —— 改动地图第 4–7 行
+2. **建 `SwiftCodeReferences`** —— 改动地图第 4–10 行
    - 依赖：步骤 1
-   - 行为：`CrossReferenceAnalysis` 不再含 `Scanning/`；`MemoryAccessScanTests` 扫到新模块；`SwiftTypeReferenceTests` 等经分析器测识别层的测试照旧通过
+   - 行为：`CrossReferenceAnalysis` 不再含 `Scanning/`；`MemoryAccessScanTests` 扫到新模块（每个模块至少 5 个文件）；`PublicNameTests` 只 `import CrossReferenceAnalysis` 也拼得出 `SwiftTypeName`；`SwiftTypeReferenceTests` 等经分析器测识别层的测试照旧通过
    - 验收：`queued-build swift build --target SwiftCodeReferences` → 退出码 0；`--filter CrossReferenceAnalysisTests` → 退出码 0；基线 `cmp` 全部相同
-   - 证据：
-3. **建 `AnnotatedDisassembly` 与测试支持模块，拆出 `AnnotatedDisassemblyTests`** —— 改动地图第 8–14 行
+   - 证据（已完成，2026-12-13，Ultra）：`swift build --target SwiftCodeReferences` → 退出码 0；`--filter CrossReferenceAnalysisTests --skip IntegrationTests` → 退出码 0，`197 tests in 42 suites passed`；release CLI 重跑基线 → 156 个文件 `cmp` 全部相同
+3. **建 `AnnotatedDisassembly` 与测试支持模块，拆出 `AnnotatedDisassemblyTests`** —— 改动地图第 11–17 行
    - 依赖：步骤 2
    - 行为：`AnnotatedDisassemblyTextTests`、`AnnotatedDisassemblyCheckpointTests`、`DisassemblyTests`、`DisassemblyScanAgreementTests` 与从 `SymbolicationTests` 拆出的两条在 `AnnotatedDisassemblyTests` 里通过；`ParallelScanSourceTests` 也扫新测试目录；`MemoryAccessScanTests` 扫到 `AnnotatedDisassembly`
    - 验收：`queued-build swift build --target CrossReferenceAnalysis` 的构建日志里没有 Capstone 的编译单元（`grep -c -i capstone` 为 0），且 `Package.swift` 里 `CrossReferenceAnalysis` 的依赖不含 `MachODisassembly`；`--filter 'CrossReferenceAnalysisTests|AnnotatedDisassemblyTests'`（检查点测试带 `CROSS_REFERENCE_DISASSEMBLY_CHECKPOINT=1`）→ 退出码 0；基线 `cmp` 全部相同
    - 证据：
-4. **本库的使用方** —— 改动地图第 15–17 行
+4. **本库的使用方** —— 改动地图第 18–20 行
    - 依赖：步骤 3
    - 行为：`DisassembleRequestTests`、`DisassemblyCommandTests`、`FunctionsRequestTests` 照旧通过
    - 验收：`--filter 'SwiftSectionKitTests|SwiftSectionCommandTests'` → 退出码 0；`TUIST_SCRIPT_ROOT=/Volumes/DerivedData/Agents.noindex/claude/Tuist-MachOSwiftSection queued-build ./TuistScript.sh build` → 退出码 0
@@ -298,12 +303,12 @@ let text = try analyzer.disassembly(of: function).annotatedText()
 C1. **检查点：本库拆完、输出不变** —— 依赖：步骤 1–4
    - 验收：全量 `swift test --skip IntegrationTests` 没有新的红；release CLI 重跑整份基线，全部 `cmp` 相同
    - 证据：
-5. **本库文档** —— 改动地图第 18–22 行
+5. **本库文档** —— 改动地图第 21–25 行
    - 依赖：C1
    - 行为：`AGENTS.md` 的模块层级与说明写到三个模块；两个新模块各有模块总结；`FunctionDisassembly.md` 搬进 `Modules/AnnotatedDisassembly/`，所有指向它的链接都改了；`Modules/README.md`、`TestSupport.md`、`README.md` 的 product 表、`Documentations/README.md` 跟上
    - 验收：`rg` 全仓找不到指向旧路径 `Modules/CrossReferenceAnalysis/FunctionDisassembly.md` 的链接（提案与演进账本的历史记录除外）；文档里出现的模块名都在 `Package.swift` 里
    - 证据：
-6. **RuntimeViewer** —— 改动地图第 23–26 行
+6. **RuntimeViewer** —— 改动地图第 26–29 行
    - 依赖：C1
    - 行为：`RuntimeViewerCrossReferences` 依赖 `AnnotatedDisassembly`；`CrossReferenceFunctionCatalogTests`、`MCPCrossReferenceToolTests` 照旧逐字相同；`./TuistScript.sh check` 通过
    - 验收：沙盒里（照紧凑写法的做法，对着本库功能分支）`RuntimeViewerCore`、`RuntimeViewerCommandLine`、`RuntimeViewerMCP` 的相关测试退出码 0；独立 host 下 `runtime-viewer-cli disassemble --compact` 与 `swift-section disassemble --compact` 对 `-[NSOperation start]` `cmp` 相同
@@ -339,3 +344,6 @@ C2. **检查点：两个仓库都拆完、对得上** —— 依赖：步骤 5�
 | 2026-12-13 | 验收以输出逐字节不变为准 | 纯搬家最怕悄悄改了行为；拆分前记一份 `refs`、`functions`、`disassemble`（含 `--compact` 与 JSON）、`symbolicate` 的基线，每步之后逐文件比对 |
 | 2026-12-13 | 用户批准，开始实现 | 状态改 Accepted；前置的紧凑写法已落地为 0121 |
 | 2026-12-13 | 实现方式 | 可选工序：带验收（照提案跑验收、写证据）；用户选在当前会话里做，不交给 subagent |
+| 2026-12-13 | `SwiftTypeName` 随识别层搬走，门面转出 | 实现时发现识别层录下的 `SwiftTypeName` 是门面里的公开枚举，留在门面会让识别层反过来依赖门面。改为定义在 `SwiftCodeReferences`、门面 `@_exported import` 转出，与 ObjC 层的公开值类型同样处理；原写的「门面不转出它」作废 |
+| 2026-12-13 | 识别层不依赖 ObjC 层 | 搬过来的 5 个文件都 `import ObjCCodeReferences`，却没有用到；去掉后照常编译，`SwiftCodeReferences` 与 `ObjCCodeReferences` 平级 |
+| 2026-12-13 | 门面以 SPI 方式 import 识别层 | `CodeImage` 是 `@_spi(Internals)` 类型，扩展它的 `package` 成员也成了 SPI，普通 import 下报「不可访问」；门面三个文件统一写 `@_spi(Internals) import SwiftCodeReferences`，与其它层的写法一致 |

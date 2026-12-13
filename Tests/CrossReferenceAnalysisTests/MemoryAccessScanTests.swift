@@ -1,8 +1,9 @@
 import Foundation
 import Testing
 
-/// Every read of image memory in `CrossReferenceAnalysis`, the Swift layer of
-/// the cross-reference analysis, goes through `CrossReferenceMemory`, so that
+/// Every read of image memory in this package's cross-reference modules —
+/// `SwiftCodeReferences`, the Swift layer, and `CrossReferenceAnalysis`, the
+/// facade — goes through `CrossReferenceMemory`, so that
 /// an analyzer can read images that were never loaded. The one reader that
 /// turns an address into a pointer, `InProcessCrossReferenceMemory`, lives in
 /// MachOKitExtensions with the core; it and MachOObjCSection's
@@ -40,7 +41,7 @@ struct MemoryAccessScanTests {
         pointerFromAddress.firstMatch(in: code, range: NSRange(code.startIndex..., in: code)) != nil
     }
 
-    /// Every Swift file of `CrossReferenceAnalysis`.
+    /// Every Swift file of the package's cross-reference modules.
     private static func moduleSourceFiles() throws -> [URL] {
         let analysisDirectory = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()  // CrossReferenceAnalysisTests
@@ -48,12 +49,14 @@ struct MemoryAccessScanTests {
             .deletingLastPathComponent()  // package root
             .appendingPathComponent("Sources/Analysis")
         var files: [URL] = []
-        for moduleName in ["CrossReferenceAnalysis"] {
+        for moduleName in ["SwiftCodeReferences", "CrossReferenceAnalysis"] {
             let moduleDirectory = analysisDirectory.appendingPathComponent(moduleName)
             let enumerator = try #require(FileManager.default.enumerator(at: moduleDirectory, includingPropertiesForKeys: nil))
+            let filesBefore = files.count
             for case let fileURL as URL in enumerator where fileURL.pathExtension == "swift" {
                 files.append(fileURL)
             }
+            #expect(files.count - filesBefore >= 5, "found only \(files.count - filesBefore) sources in \(moduleName)")
         }
         #expect(files.count > 10, "found only \(files.count) sources under \(analysisDirectory.path)")
         return files

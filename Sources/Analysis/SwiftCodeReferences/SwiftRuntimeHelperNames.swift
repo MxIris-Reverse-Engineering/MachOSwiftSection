@@ -1,12 +1,11 @@
 import Foundation
 @_spi(Internals) import MachOCodeReferences
-@_spi(Internals) import ObjCCodeReferences
 
 /// The Swift functions a scan marks as runtime helpers: memory management and
 /// value operations, which with libobjc's (`ObjCRuntimeHelperNames`)
 /// outnumber everything else a function calls — in a macOS 27.2 shared
 /// cache, 26.5% of all direct call targets.
-enum SwiftRuntimeHelperNames {
+package enum SwiftRuntimeHelperNames {
     /// Symbol-name prefixes of helpers exported by the Swift runtime, and of
     /// the helpers the Swift compiler emits into each image.
     private static let prefixes: [StaticString] = [
@@ -31,7 +30,7 @@ enum SwiftRuntimeHelperNames {
     ]
 
     /// Whether the symbol named `name` is a runtime helper.
-    static func isRuntimeHelper(_ name: UnsafePointer<CChar>) -> Bool {
+    package static func isRuntimeHelper(_ name: UnsafePointer<CChar>) -> Bool {
         guard name[0] == 0x5F else { return false }
         if name[1] == 0x24 {
             return isOutlinedValueOperation(name)

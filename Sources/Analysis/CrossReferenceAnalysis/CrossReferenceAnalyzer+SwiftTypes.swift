@@ -6,6 +6,7 @@ import MachOSwiftSection
 @_spi(Internals) import ObjCCodeReferences
 @_spi(Internals) import SwiftInspection
 import Demangling
+@_spi(Internals) import SwiftCodeReferences
 
 /// A Swift type, as a type query looks for it.
 public struct SwiftTypeIdentity: Hashable, Sendable {

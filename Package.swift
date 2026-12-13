@@ -715,10 +715,33 @@ extension Target {
         path: "Sources/Analysis/SwiftThunkAnalysis",
     )
 
+    /// The Swift layer of the cross-reference analysis: what Swift's code
+    /// and metadata say a reference is — type descriptors, metadata
+    /// accessors, mangled names, the runtime's helpers. A package target with
+    /// no product: the facade reads it through `package` members and
+    /// re-exports its one public type, `SwiftTypeName` (evolution proposal
+    /// `split-cross-reference-analysis`).
+    static let SwiftCodeReferences = Target.target(
+        name: "SwiftCodeReferences",
+        dependencies: [
+            .product(.MachOKit),
+            .product(.Demangling),
+            .product(.MachOFoundation),
+            .product(.MachOCodeReferences),
+            .product(.ARM64InstructionDecoding),
+            .target(.SwiftSymbols),
+            .target(.MachOSwiftSection),
+            // `SymbolicDemangler`: a type's name from its descriptor when no
+            // symbol spells it.
+            .target(.SwiftInspection),
+        ],
+        path: "Sources/Analysis/SwiftCodeReferences",
+    )
+
     /// What each function of an image references, read from its arm64
     /// machine code (evolution proposals `cross-reference-analysis`,
-    /// `offline-cross-references-and-symbolication`): the Swift layer and
-    /// the public facade over the two layers below it.
+    /// `offline-cross-references-and-symbolication`): the public facade over
+    /// the Objective-C and Swift layers below it.
     static let CrossReferenceAnalysis = Target.target(
         name: "CrossReferenceAnalysis",
         dependencies: [
@@ -729,9 +752,8 @@ extension Target {
             .product(.MachOFoundation),
             .target(.SwiftSymbols),
             .target(.MachOSwiftSection),
-            // `SymbolicDemangler`: a type's name from its descriptor when no
-            // symbol spells it.
             .target(.SwiftInspection),
+            .target(.SwiftCodeReferences),
             .product(.MachOCodeReferences),
             .product(.ObjCCodeReferences),
             // `disassembly(of:)`: one function decoded with Capstone, each
@@ -1353,6 +1375,9 @@ extension Target {
         name: "CrossReferenceAnalysisTests",
         dependencies: [
             .target(.CrossReferenceAnalysis),
+            // The recognition layer's `package` members, which the tests
+            // driving it through the analyzer read.
+            .target(.SwiftCodeReferences),
             .product(.MachOCodeReferences),
             .product(.MachOAddressResolution),
             .product(.ObjCCodeReferences),
@@ -1593,6 +1618,7 @@ let package = Package(
         .SwiftLayout,
         .SwiftDeclarationRendering,
         .SwiftThunkAnalysis,
+        .SwiftCodeReferences,
         .CrossReferenceAnalysis,
         .SwiftDump,
         .SwiftDeclaration,

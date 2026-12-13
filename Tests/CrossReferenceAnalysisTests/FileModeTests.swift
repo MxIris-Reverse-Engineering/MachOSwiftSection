@@ -7,6 +7,7 @@ import MachOKitExtensions
 @_spi(Internals) import ObjCCodeReferences
 @_spi(Internals) import ARM64InstructionDecoding
 @testable import CrossReferenceAnalysis
+@_spi(Internals) import SwiftCodeReferences
 
 /// The analyzer made from the running system's dyld shared cache file:
 /// the same images the process maps, read where they lie on disk.
