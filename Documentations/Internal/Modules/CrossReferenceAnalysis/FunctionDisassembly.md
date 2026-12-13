@@ -50,7 +50,7 @@ print(disassembly.annotatedText(style: .compact))                               
 
 ### 紧凑样式
 
-`AnnotatedTextStyle.compact`（提案 [draft-compact-annotated-disassembly](../../../Evolutions/draft-compact-annotated-disassembly.md)）把同一份内容排得更省篇幅：0118 测量的 40 个函数从约 31 万字符降到约 22 万，名字一个不少。命令行是 `swift-section disassemble --compact`，请求层是 `DisassembleRequest.textStyle`。两种样式共用一个渲染器 `AnnotatedDisassemblyRenderer`：注释照旧先拼好，只有拼行（`line(for:)` 末尾按样式分支）和下面三处不同。表头与对齐样式一字不差，读偏移就以表头里的起点为基准。
+`AnnotatedTextStyle.compact`（提案 [draft-compact-annotated-disassembly](../../../Evolutions/draft-compact-annotated-disassembly.md)）把同一份内容排得更省篇幅：0118 测量的 40 个函数从约 31 万字符降到约 22 万，除了消息发送前重复的 selector 桩名，名字一个不少。命令行是 `swift-section disassemble --compact`，请求层是 `DisassembleRequest.textStyle`。两种样式共用一个渲染器 `AnnotatedDisassemblyRenderer`：注释照旧先拼好，只有拼行（`line(for:)` 末尾按样式分支）和下面三处不同。表头与对齐样式一字不差，读偏移就以表头里的起点为基准。
 
 - **行首写偏移**：`position(of:)` 写 `"+" + hexadecimal(地址 - 起点)`，第一条是 `+0x0`；字段之间一个空格，注释前是 ` ; `，不按列补空格。地址小于起点时（只有宿主手工搭的模型会这样）写完整地址，不做无符号减法。
 - **只改写一种操作数**：`inFunctionBranchOperand(of:)` 只在 `operandAddress.role` 是 `.branchTarget` 或 `.callTarget`、且目标落在本函数内时动手，把操作数原文里值等于目标地址的那个 `0x…` 记号换成 `+0x…`。「在函数内」按 `[起点, 起点 + 大小)` 判（`liesInFunction(_:)`），与注释给目标起哪个函数的名字互不相干。记号要完整：前面不能紧跟字母、数字或 `_`，后面取完整的一串十六进制位；找不到值相等的记号就保持原文，防的是 Capstone 换写法。`adrp` 的页地址（角色是 `.materialized`）、立即数、内存操作数、函数外的目标一律不动——函数外的地址要能原样交给 `disassemble --function`、`refs --function`。这是「Capstone 原文一字不改」在紧凑样式下唯一的例外。

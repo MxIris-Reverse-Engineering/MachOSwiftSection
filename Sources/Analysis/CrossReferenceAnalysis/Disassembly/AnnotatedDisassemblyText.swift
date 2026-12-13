@@ -39,8 +39,9 @@ extension FunctionDisassembly {
     /// `style` lays the lines out: in aligned columns, each starting with
     /// its instruction's address (``AnnotatedTextStyle/aligned``), or
     /// compactly, each starting with its offset into the function
-    /// (``AnnotatedTextStyle/compact``). The header and every name are the
-    /// same in both.
+    /// (``AnnotatedTextStyle/compact``). The header is the same in both,
+    /// and so is every name but a selector stub's, which the compact style
+    /// leaves to the method the stub sends to.
     ///
     /// Demangling runs on the calling thread.
     public func annotatedText(
@@ -63,7 +64,7 @@ extension FunctionDisassembly {
         /// instruction of this function goes to that offset; a target
         /// outside it keeps its address. A message send's comment names the
         /// method alone, without the `_objc_msgSend$<selector>` stub that
-        /// sends it. Every name the aligned style prints is still there.
+        /// sends it. Every other name the aligned style prints is still there.
         case compact
     }
 }
