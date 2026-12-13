@@ -29,7 +29,7 @@ extension CrossReferenceAnalyzer {
     /// asked with ``objectiveCSlotSectionNames``); what the Objective-C and
     /// Swift layers know — a selector, a class, an instance variable, a
     /// type, a function's name — is added here.
-    func symbolication(of address: UInt64, at place: AddressPlace) -> (symbolication: AddressSymbolication, function: CodeFunction?) {
+    package func symbolication(of address: UInt64, at place: AddressPlace) -> (symbolication: AddressSymbolication, function: CodeFunction?) {
         let meaning: AddressSymbolication.Meaning
         var containingFunction: CodeFunction?
         switch place.content {
@@ -82,7 +82,7 @@ extension CrossReferenceAnalyzer {
 
     /// The Objective-C sections whose words are pointer slots: the core
     /// reads them, the Objective-C layer says what they hold.
-    static let objectiveCSlotSectionNames: Set<String> = ["__objc_selrefs", "__objc_classrefs", "__objc_superrefs", "__objc_protorefs", "__objc_ivar"]
+    package static let objectiveCSlotSectionNames: Set<String> = ["__objc_selrefs", "__objc_classrefs", "__objc_superrefs", "__objc_protorefs", "__objc_ivar"]
 
     private static func slotKind(ofSectionNamed sectionName: String?) -> AddressSymbolication.PointerSlotKind {
         switch sectionName {

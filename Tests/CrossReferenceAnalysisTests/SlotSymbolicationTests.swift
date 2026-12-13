@@ -4,6 +4,7 @@ import MachOKit
 import SwiftSectionFixtureSupport
 @_spi(Internals) import MachOCodeReferences
 @testable import CrossReferenceAnalysis
+import CrossReferenceTestingSupport
 
 /// What a pointer slot holds, in libraries compiled for the test and loaded
 /// into the process (2026-11-29 codebase audit, findings 4 and 11).

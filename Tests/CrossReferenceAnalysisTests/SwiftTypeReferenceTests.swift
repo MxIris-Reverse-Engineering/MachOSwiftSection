@@ -7,6 +7,7 @@ import Demangling
 @_spi(Internals) import ARM64InstructionDecoding
 @testable import CrossReferenceAnalysis
 @_spi(Internals) import SwiftCodeReferences
+import CrossReferenceTestingSupport
 
 /// Swift type references: calls to a type's metadata accessor and the
 /// accessor's address, the address of its metadata, and the mangled names

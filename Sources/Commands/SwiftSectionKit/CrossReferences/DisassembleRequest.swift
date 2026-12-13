@@ -1,5 +1,6 @@
 import Foundation
 import CrossReferenceAnalysis
+import AnnotatedDisassembly
 import SwiftSymbols
 
 /// How `disassemble` picks a function.

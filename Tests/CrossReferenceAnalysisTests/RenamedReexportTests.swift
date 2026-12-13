@@ -4,6 +4,7 @@ import MachOKit
 @testable import CrossReferenceAnalysis
 @_spi(Internals) import MachOCodeReferences
 @_spi(Internals) import ObjCCodeReferences
+import CrossReferenceTestingSupport
 
 /// A function or a class that another image re-exports under a name of its
 /// own is imported by that name, and the prefilters keep its importers:

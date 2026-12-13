@@ -4,6 +4,7 @@ import MachOKit
 @testable import CrossReferenceAnalysis
 @_spi(Internals) import MachOCodeReferences
 @_spi(Internals) import ObjCCodeReferences
+import CrossReferenceTestingSupport
 
 /// Where code takes a class object's address, the class a send goes to when
 /// the code names it, and the class a super send starts above.

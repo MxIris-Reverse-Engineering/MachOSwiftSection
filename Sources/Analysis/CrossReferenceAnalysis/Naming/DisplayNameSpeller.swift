@@ -10,7 +10,7 @@ import Demangling
 /// symbol table spells it.
 ///
 /// Used from one thread at a time.
-final class DisplayNameSpeller {
+package final class DisplayNameSpeller {
     /// `DemangleOptions.simplified` with module names: a call into
     /// another framework names the framework, and two frameworks' types of
     /// one name read apart. The standard library's names go without
@@ -25,17 +25,17 @@ final class DisplayNameSpeller {
     let spelling: SwiftSymbolSpelling
     private var displayNamesBySymbol: [String: String] = [:]
 
-    init(spelling: SwiftSymbolSpelling) {
+    package init(spelling: SwiftSymbolSpelling) {
         self.spelling = spelling
     }
 
     /// The function's name, or the address of its first instruction when
     /// nothing names it.
-    func displayName(of function: CodeFunction) -> String {
+    package func displayName(of function: CodeFunction) -> String {
         function.name.map(displayName(of:)) ?? "0x" + String(function.location.address, radix: 16)
     }
 
-    func displayName(of name: CodeFunction.Name) -> String {
+    package func displayName(of name: CodeFunction.Name) -> String {
         switch name {
         case .symbol(let symbol): displayName(ofSymbol: symbol)
         case .objectiveCMethod: name.spelling
@@ -46,7 +46,7 @@ final class DisplayNameSpeller {
     /// A symbol as the text spells it: a Swift name demangled — unless the
     /// mangled spelling was asked for, or it does not demangle — and any
     /// other name as it is.
-    func displayName(ofSymbol symbol: String) -> String {
+    package func displayName(ofSymbol symbol: String) -> String {
         // Every prefix the demangler reads (`isSwiftSymbol`): `$s`, Swift
         // 4.2's `$S` and embedded Swift's `$e`, each with or without the
         // leading underscore, and Swift 4.0's `_T0`.

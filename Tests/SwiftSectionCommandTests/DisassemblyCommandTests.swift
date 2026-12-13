@@ -3,6 +3,7 @@ import Testing
 import ArgumentParser
 import SwiftSectionKit
 import CrossReferenceAnalysis
+import AnnotatedDisassembly
 @testable import swift_section
 
 /// `functions` and `disassemble`: the flags each reaches in the request, and

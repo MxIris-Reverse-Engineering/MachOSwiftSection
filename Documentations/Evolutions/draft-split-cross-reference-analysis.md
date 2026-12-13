@@ -51,9 +51,9 @@
 - **测试**跟着被测代码走：
   - 新测试目标 `AnnotatedDisassemblyTests` 收测反汇编的四个文件，加上从 `SymbolicationTests` 拆出来的两条测试与两个辅助。
   - 只碰识别层的测试一条都没有，所以不建 `SwiftCodeReferencesTests`；经分析器测识别层的测试留在 `CrossReferenceAnalysisTests`，它直接依赖 `SwiftCodeReferences` 以访问 `package` 成员。
-  - 两边共用的 `SharedAnalyzer`、`RunningCacheFileAnalyzer` 挪进新的测试支持模块 `Sources/TestSupport/CrossReferenceTestingSupport`（依赖 `CrossReferenceAnalysis` 与 `SwiftSectionFixtureSupport`，改为 `public`）；不放进 `SwiftSectionTestingSupport`，免得依赖它的十几个测试目标都被拖上交叉引用。
+  - 两边共用的 `SharedAnalyzer`、`RunningCacheFileAnalyzer` 挪进新的测试支持模块 `Sources/TestSupport/CrossReferenceTestingSupport`（依赖 `CrossReferenceAnalysis`、`MachOKit`、`MachOKitExtensions`，改为 `public`）；`swift test` 把所有测试目标链进一个进程，两个目标共用同一份分析器，整个 cache 仍只读一遍。不放进 `SwiftSectionTestingSupport`，免得依赖它的十几个测试目标都被拖上交叉引用。
   - `ImageScanConcurrency` 留在 `CrossReferenceAnalysisTests`；`ParallelScanSourceTests` 另扫 `AnnotatedDisassemblyTests` 目录，那里不许出现 `DispatchQueue.concurrentPerform`——要并行扫整镜像的测试放 `CrossReferenceAnalysisTests`。`MemoryAccessScanTests` 的模块列表加上两个新模块。
-- **使用方**：SwiftSectionKit 依赖新 product，`DisassembleRequest.swift` 加 import；`swift-section` 的命令行用到 `FunctionDisassembly.AnnotatedTextStyle` 的文件加 import，并在 `Tuist/CommandLine/Project.swift` 加 `.external(name: "AnnotatedDisassembly")`；RuntimeViewer 的 `RuntimeViewerCrossReferences` 与它的测试目标依赖新 product，用到反汇编的三个文件加 import，`Tuist.swift` 的 `sourceDependencyTargetNames` 加两个新 target。
+- **使用方**：`swift test` 要编整个包，所以随第 3 步一起改。SwiftSectionKit 依赖新模块，`DisassembleRequest.swift` 加 import；`swift-section` 的命令行用到 `FunctionDisassembly.AnnotatedTextStyle` 的文件加 import，并在 `Tuist/CommandLine/Project.swift` 加 `.external(name: "AnnotatedDisassembly")`；RuntimeViewer 的 `RuntimeViewerCrossReferences` 与它的测试目标依赖新 product，用到反汇编的三个文件加 import，`Tuist.swift` 的 `sourceDependencyTargetNames` 加两个新 target。
 - **验收的核心是「输出一字节不变」**：拆分前先用当前 `next` 编的 release `swift-section` 在固定样本上记一份基线（见详细设计「输出基线」），每步之后与收尾时用新编的 CLI 重跑、逐文件 `cmp`。
 
 ### 非目标
@@ -78,16 +78,16 @@
 | `Tests/CrossReferenceAnalysisTests/PublicNameTests.swift` | 修改 | 只 `import CrossReferenceAnalysis` 也拼得出 `SwiftTypeName` | 守住转出 | 2 |
 | `Package.swift` · `SwiftCodeReferences` target、`CrossReferenceAnalysis` 依赖、`CrossReferenceAnalysisTests` 依赖 | 新增 / 修改 | 新 target（不做 product）；门面依赖它；测试目标依赖它 | 同上 | 2 |
 | `Tests/CrossReferenceAnalysisTests/` 用到识别层类型的测试 | 修改 | 加 `import SwiftCodeReferences`，`nominalKeys` 改调用处 | 访问 `package` 成员 | 2 |
-| `Tests/CrossReferenceAnalysisTests/MemoryAccessScanTests.swift` | 修改 | 模块列表加 `SwiftCodeReferences`（第 3 步再加 `AnnotatedDisassembly`），阈值按文件数重核 | 守卫跟着模块走 | 2、3 |
+| `Tests/CrossReferenceAnalysisTests/MemoryAccessScanTests.swift` | 修改 | 模块列表加 `SwiftCodeReferences`（第 3 步再加 `AnnotatedDisassembly`），每个模块各设文件数下限（5、10、3） | 守卫跟着模块走，搬走的模块不会被当成空目录放过 | 2、3 |
 | `Sources/Analysis/AnnotatedDisassembly/`（`FunctionDisassembly.swift`、`AnnotatedDisassemblyText.swift`、`CrossReferenceAnalyzer+Disassembly.swift`） | 移动 | 原样搬进新 target | 反汇编呈现自成一模块 | 3 |
-| `CrossReferenceAnalysis` 里反汇编要用的成员（`imageSet`、`functionTable(ofImageAt:)`、`objectiveCSlotSectionNames`、`DisplayNameSpeller`、`UnnamedFunctionContext.summary(spelledBy:)` 等，以编译器报出的为准） | 修改 | `internal` → `package` | 跨 target 访问 | 3 |
+| `CrossReferenceAnalysis` 里反汇编要用的成员：`CrossReferenceAnalyzer` 的 `imageSet`、`functionTable(ofImageAt:)`、`symbolication(of:at:)`、`objectiveCSlotSectionNames`；`DisplayNameSpeller` 与它的 `init(spelling:)`、三个 `displayName`；`UnnamedFunctionContext.summary(spelledBy:)`；`AddressSymbolication.liesAmongSelectorStrings` | 修改 | `internal` → `package` | 跨 target 访问 | 3 |
 | `Package.swift` · `AnnotatedDisassembly` target 与 product、`CrossReferenceAnalysis` 去掉 `MachODisassembly` | 新增 / 修改 | 新 target + library product；门面不再依赖 Capstone | 只查引用的使用方不链接 Capstone | 3 |
-| `Sources/TestSupport/CrossReferenceTestingSupport/`（`SharedAnalyzer`、`RunningCacheFileAnalyzer`） | 新增 | 从两个测试文件挪出，改为 `public` | 两个测试目标共用 | 3 |
-| `Tests/AnnotatedDisassemblyTests/`（4 个测试文件，`SymbolicationTests` 拆出的 2 条测试与 2 个辅助） | 新增 / 移动 | 新测试目标 | 测试跟着被测代码走 | 3 |
+| `Sources/TestSupport/CrossReferenceTestingSupport/SharedAnalyzers.swift`（`SharedAnalyzer`、`RunningCacheFileAnalyzer`） | 新增 | 从两个测试文件挪出，改为 `public`；用到它们的 23 个测试文件加 `import CrossReferenceTestingSupport` | 两个测试目标共用，一个进程仍只建一份 | 3 |
+| `Tests/AnnotatedDisassemblyTests/`（4 个测试文件，新文件 `DisassemblySymbolicationTests.swift` 收 `SymbolicationTests` 拆出的 2 条测试与 2 个辅助） | 新增 / 移动 | 新测试目标；测试文件加 `@testable import AnnotatedDisassembly` | 测试跟着被测代码走 | 3 |
 | `Tests/CrossReferenceAnalysisTests/SymbolicationTests.swift`、`CrossReferenceAnalyzerTests.swift`、`FileModeTests.swift` | 修改 | 去掉挪走的测试与辅助，改用支持模块 | 同上 | 3 |
-| `Tests/CrossReferenceAnalysisTests/ParallelScanSourceTests.swift` | 修改 | 另扫 `AnnotatedDisassemblyTests` 目录，那里不许直接 `concurrentPerform` | 新目录也受并行扫描规则约束 | 3 |
-| `Package.swift` · `SwiftSectionKit`、`SwiftSectionKitTests`、`SwiftSectionCommandTests`、`swift-section` 的依赖 | 修改 | 加 `AnnotatedDisassembly` | 用到反汇编 | 4 |
-| `Sources/Commands/SwiftSectionKit/CrossReferences/DisassembleRequest.swift`、`Sources/Executables/swift-section/Commands/DisassembleCommand.swift` 及测试 | 修改 | 加 `import AnnotatedDisassembly` | 同上 | 4 |
+| `Tests/CrossReferenceAnalysisTests/ParallelScanSourceTests.swift` | 修改 | 新测试 `theDisassemblyTestsScanNothingInParallel` 扫 `AnnotatedDisassemblyTests` 目录，那里不许直接 `concurrentPerform` | 新目录也受并行扫描规则约束 | 3 |
+| `Package.swift` · `SwiftSectionKit`、`SwiftSectionKitTests`、`SwiftSectionCommandTests`、`swift-section` 的依赖 | 修改 | 加 `AnnotatedDisassembly` | 用到反汇编；`swift test` 要编整个包，所以随第 3 步改 | 3 |
+| `Sources/Commands/SwiftSectionKit/CrossReferences/DisassembleRequest.swift`、`Sources/Executables/swift-section/Commands/DisassembleCommand.swift`、`DisassembleRequestTests.swift`、`DisassemblyCommandTests.swift` | 修改 | 加 `import AnnotatedDisassembly`（命令行写 `.compact` / `.aligned`，开着 MemberImportVisibility 也要直接 import） | 同上 | 3 |
 | `Tuist/CommandLine/Project.swift` | 修改 | 加 `.external(name: "AnnotatedDisassembly")` | 与 `swift-section` 的依赖一致 | 4 |
 | `AGENTS.md` | 修改 | 模块层级图与「What each module does」里交叉引用一段：三个模块各自的职责；「annotated text is rendered here」改指 `AnnotatedDisassembly` | 指令文件与代码同步 | 5 |
 | `Documentations/Internal/Modules/SwiftCodeReferences.md`、`AnnotatedDisassembly.md` | 新增 | 两个新模块的模块总结 | 每模块一篇 | 5 |
@@ -140,7 +140,7 @@ consumers
 tests
 ~ CrossReferenceAnalysisTests ─> CrossReferenceAnalysis, SwiftCodeReferences, CrossReferenceTestingSupport
 + AnnotatedDisassemblyTests ───> AnnotatedDisassembly, CrossReferenceTestingSupport
-+ CrossReferenceTestingSupport ─> CrossReferenceAnalysis, SwiftSectionFixtureSupport   (SharedAnalyzer, RunningCacheFileAnalyzer)
++ CrossReferenceTestingSupport ─> CrossReferenceAnalysis, MachOKitExtensions   (SharedAnalyzer, RunningCacheFileAnalyzer)
 ```
 
 ## 界面原型图
@@ -205,7 +205,9 @@ static let CrossReferenceTestingSupport = Target.target(
     name: "CrossReferenceTestingSupport",
     dependencies: [
         .target(.CrossReferenceAnalysis),
-        .target(.SwiftSectionFixtureSupport),
+        // `FullDyldCache.cachedHost`.
+        .product(.MachOKit),
+        .product(.MachOKitExtensions),
     ],
     path: "Sources/TestSupport/CrossReferenceTestingSupport",
     swiftSettings: testSettings,
@@ -215,12 +217,14 @@ static let AnnotatedDisassemblyTests = Target.testTarget(
     name: "AnnotatedDisassemblyTests",
     dependencies: [
         .target(.AnnotatedDisassembly),
+        .target(.CrossReferenceAnalysis),
         .target(.CrossReferenceTestingSupport),
         .product(.MachOCodeReferences),
         .product(.ObjCCodeReferences),
+        .product(.ARM64InstructionDecoding),
         .product(.MachODisassembly),
         .product(.MachOKit),
-        .product(.Capstone),
+        .product(.MachOKitExtensions),
         .target(.SwiftSectionFixtureSupport),
     ],
     swiftSettings: testSettings,
@@ -290,12 +294,12 @@ let text = try analyzer.disassembly(of: function).annotatedText()
    - 行为：`CrossReferenceAnalysis` 不再含 `Scanning/`；`MemoryAccessScanTests` 扫到新模块（每个模块至少 5 个文件）；`PublicNameTests` 只 `import CrossReferenceAnalysis` 也拼得出 `SwiftTypeName`；`SwiftTypeReferenceTests` 等经分析器测识别层的测试照旧通过
    - 验收：`queued-build swift build --target SwiftCodeReferences` → 退出码 0；`--filter CrossReferenceAnalysisTests` → 退出码 0；基线 `cmp` 全部相同
    - 证据（已完成，2026-12-13，Ultra）：`swift build --target SwiftCodeReferences` → 退出码 0；`--filter CrossReferenceAnalysisTests --skip IntegrationTests` → 退出码 0，`197 tests in 42 suites passed`；release CLI 重跑基线 → 156 个文件 `cmp` 全部相同
-3. **建 `AnnotatedDisassembly` 与测试支持模块，拆出 `AnnotatedDisassemblyTests`** —— 改动地图第 11–17 行
+3. **建 `AnnotatedDisassembly` 与测试支持模块，拆出 `AnnotatedDisassemblyTests`，使用方加 import** —— 改动地图第 11–19 行
    - 依赖：步骤 2
-   - 行为：`AnnotatedDisassemblyTextTests`、`AnnotatedDisassemblyCheckpointTests`、`DisassemblyTests`、`DisassemblyScanAgreementTests` 与从 `SymbolicationTests` 拆出的两条在 `AnnotatedDisassemblyTests` 里通过；`ParallelScanSourceTests` 也扫新测试目录；`MemoryAccessScanTests` 扫到 `AnnotatedDisassembly`
+   - 行为：`AnnotatedDisassemblyTextTests`、`AnnotatedDisassemblyCheckpointTests`、`DisassemblyTests`、`DisassemblyScanAgreementTests` 与 `DisassemblySymbolicationTests`（从 `SymbolicationTests` 拆出的两条）在 `AnnotatedDisassemblyTests` 里通过；`ParallelScanSourceTests` 也扫新测试目录；`MemoryAccessScanTests` 扫到 `AnnotatedDisassembly`；整个包（含 SwiftSectionKit、`swift-section` 与它们的测试）编译通过
    - 验收：`queued-build swift build --target CrossReferenceAnalysis` 的构建日志里没有 Capstone 的编译单元（`grep -c -i capstone` 为 0），且 `Package.swift` 里 `CrossReferenceAnalysis` 的依赖不含 `MachODisassembly`；`--filter 'CrossReferenceAnalysisTests|AnnotatedDisassemblyTests'`（检查点测试带 `CROSS_REFERENCE_DISASSEMBLY_CHECKPOINT=1`）→ 退出码 0；基线 `cmp` 全部相同
-   - 证据：
-4. **本库的使用方** —— 改动地图第 18–20 行
+   - 证据（已完成，2026-12-13，Ultra）：新 scratch 里 `swift build --target CrossReferenceAnalysis` → 退出码 0，编过的 target 里没有 `Capstone`、`Ccapstone`、`MachODisassembly`；清单里门面的依赖不含 `MachODisassembly`；`--filter 'CrossReferenceAnalysisTests|AnnotatedDisassemblyTests'`（带 `CROSS_REFERENCE_DISASSEMBLY_CHECKPOINT=1`）→ 退出码 0，`158 tests in 38 suites` 与 `40 tests in 5 suites` 通过；release CLI 重跑基线 → 156 个文件 `cmp` 全部相同
+4. **本库的使用方：Tuist 与测试** —— 改动地图第 20 行
    - 依赖：步骤 3
    - 行为：`DisassembleRequestTests`、`DisassemblyCommandTests`、`FunctionsRequestTests` 照旧通过
    - 验收：`--filter 'SwiftSectionKitTests|SwiftSectionCommandTests'` → 退出码 0；`TUIST_SCRIPT_ROOT=/Volumes/DerivedData/Agents.noindex/claude/Tuist-MachOSwiftSection queued-build ./TuistScript.sh build` → 退出码 0
@@ -347,3 +351,5 @@ C2. **检查点：两个仓库都拆完、对得上** —— 依赖：步骤 5�
 | 2026-12-13 | `SwiftTypeName` 随识别层搬走，门面转出 | 实现时发现识别层录下的 `SwiftTypeName` 是门面里的公开枚举，留在门面会让识别层反过来依赖门面。改为定义在 `SwiftCodeReferences`、门面 `@_exported import` 转出，与 ObjC 层的公开值类型同样处理；原写的「门面不转出它」作废 |
 | 2026-12-13 | 识别层不依赖 ObjC 层 | 搬过来的 5 个文件都 `import ObjCCodeReferences`，却没有用到；去掉后照常编译，`SwiftCodeReferences` 与 `ObjCCodeReferences` 平级 |
 | 2026-12-13 | 门面以 SPI 方式 import 识别层 | `CodeImage` 是 `@_spi(Internals)` 类型，扩展它的 `package` 成员也成了 SPI，普通 import 下报「不可访问」；门面三个文件统一写 `@_spi(Internals) import SwiftCodeReferences`，与其它层的写法一致 |
+| 2026-12-13 | 使用方的 import 并进第 3 步 | `swift test --filter` 也要编整个包，门面不再有反汇编之后 SwiftSectionKit 与命令行不改就编不过；第 4 步只留 Tuist 与使用方的测试验收 |
+| 2026-12-13 | 测试支持模块不依赖 `SwiftSectionFixtureSupport` | 两个分析器只用到 `CrossReferenceAnalysis` 与 `FullDyldCache.cachedHost`，依赖改为 `MachOKit` 与 `MachOKitExtensions` |

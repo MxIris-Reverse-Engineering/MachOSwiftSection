@@ -6,6 +6,8 @@ import SwiftSectionFixtureSupport
 @_spi(Internals) import ObjCCodeReferences
 @_spi(Internals) import ARM64InstructionDecoding
 @testable import CrossReferenceAnalysis
+@testable import AnnotatedDisassembly
+import CrossReferenceTestingSupport
 
 /// The two readers of a function's machine code agree: the hand decoder the
 /// cross-reference scan runs, and Capstone, which the disassembly decodes

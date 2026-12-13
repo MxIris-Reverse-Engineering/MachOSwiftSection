@@ -8,12 +8,7 @@ import MachOKitExtensions
 @_spi(Internals) import ARM64InstructionDecoding
 @testable import CrossReferenceAnalysis
 @_spi(Internals) import SwiftCodeReferences
-
-/// The analyzer made from the running system's dyld shared cache file:
-/// the same images the process maps, read where they lie on disk.
-enum RunningCacheFileAnalyzer {
-    static let analyzer: CrossReferenceAnalyzer? = FullDyldCache.cachedHost.flatMap { try? CrossReferenceAnalyzer(dyldCache: $0) }
-}
+import CrossReferenceTestingSupport
 
 /// The analyzer made from files reads what the in-process analyzer reads,
 /// and reaches what the process cannot: archived caches, another device's

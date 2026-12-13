@@ -3,6 +3,8 @@ import Testing
 import MachOKit
 import SwiftSectionFixtureSupport
 @testable import CrossReferenceAnalysis
+@testable import AnnotatedDisassembly
+import CrossReferenceTestingSupport
 
 /// The mixed text of a disassembled function: branch and call targets
 /// replaced by names or by offsets into the function, every other address
@@ -605,8 +607,8 @@ struct AnnotatedDisassemblyTextTests {
     @Test(.enabled(if: SharedAnalyzer.analyzer != nil, "needs an arm64 process with a dyld shared cache"))
     func aCacheMethodNamesItsSelectorAndItsStackGuard() throws {
         for analyzer in [SharedAnalyzer.analyzer, RunningCacheFileAnalyzer.analyzer].compactMap({ $0 }) {
-            let disassembly = try SymbolicationTests.operationStart(in: analyzer)
-            let selectorAddress = try SymbolicationTests.selectorArgumentAddress(in: disassembly)
+            let disassembly = try DisassemblySymbolicationTests.operationStart(in: analyzer)
+            let selectorAddress = try DisassemblySymbolicationTests.selectorArgumentAddress(in: disassembly)
             let lines = disassembly.annotatedText().split(separator: "\n").map(String.init)
             let selectorInstruction = try #require(disassembly.instructions.first { $0.operandAddress?.address == selectorAddress })
             let selectorLine = try #require(lines.first { $0.hasPrefix("0x" + String(selectorInstruction.address, radix: 16) + " ") })

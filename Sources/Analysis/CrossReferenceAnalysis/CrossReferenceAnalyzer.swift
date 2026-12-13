@@ -34,7 +34,7 @@ import MachOKitExtensions
 /// Only arm64 and arm64e are read. Evolution proposals
 /// `cross-reference-analysis`, `offline-cross-references-and-symbolication`.
 public final class CrossReferenceAnalyzer: @unchecked Sendable {
-    let imageSet: CodeImageSet
+    package let imageSet: CodeImageSet
     let objectiveC: ObjCCodeReferenceRecognizer
     let swift: SwiftCodeReferenceRecognizer
 
@@ -456,7 +456,7 @@ public final class CrossReferenceAnalyzer: @unchecked Sendable {
 
     /// The image's function table, built on first use and then kept for the
     /// analyzer's lifetime — what naming functions needs.
-    func functionTable(ofImageAt imageIndex: Int) -> ImageFunctionTable {
+    package func functionTable(ofImageAt imageIndex: Int) -> ImageFunctionTable {
         imageSet.functionTable(ofImageAt: imageIndex)
     }
 

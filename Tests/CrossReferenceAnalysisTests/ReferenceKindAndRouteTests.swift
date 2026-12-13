@@ -6,6 +6,7 @@ import SwiftSectionFixtureSupport
 @_spi(Internals) import ObjCCodeReferences
 @_spi(Internals) import ARM64InstructionDecoding
 @testable import CrossReferenceAnalysis
+import CrossReferenceTestingSupport
 
 /// The references step 5 of the offline cross-references proposal adds —
 /// instance variables, string literals, and the route each reference took —

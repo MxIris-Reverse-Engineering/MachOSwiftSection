@@ -3,6 +3,8 @@ import Testing
 import MachOKit
 import MachOKitExtensions
 @testable import CrossReferenceAnalysis
+@testable import AnnotatedDisassembly
+import CrossReferenceTestingSupport
 
 /// Checkpoint C1 of evolution proposal
 /// `function-catalog-and-annotated-disassembly`: the facade works on all

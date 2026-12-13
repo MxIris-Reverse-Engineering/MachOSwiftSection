@@ -5,6 +5,7 @@ import MachOKit
 @_spi(Internals) import MachOCodeReferences
 import SwiftSectionFixtureSupport
 @_spi(Internals) import ObjCCodeReferences
+import CrossReferenceTestingSupport
 
 /// An image outside the shared cache — a third-party app's own binary, here
 /// the SwiftFixture fixture — calls other images through its own

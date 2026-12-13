@@ -1,6 +1,7 @@
 import Foundation
 @_spi(Internals) import MachOCodeReferences
 @_spi(Internals) import ObjCCodeReferences
+import CrossReferenceAnalysis
 
 extension FunctionDisassembly {
     /// The function as text an agent or a person reads: a header naming the

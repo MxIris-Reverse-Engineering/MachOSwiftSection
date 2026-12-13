@@ -2,8 +2,9 @@ import Foundation
 import Testing
 
 /// Every read of image memory in this package's cross-reference modules —
-/// `SwiftCodeReferences`, the Swift layer, and `CrossReferenceAnalysis`, the
-/// facade — goes through `CrossReferenceMemory`, so that
+/// `SwiftCodeReferences`, the Swift layer, `CrossReferenceAnalysis`, the
+/// facade, and `AnnotatedDisassembly` — goes through `CrossReferenceMemory`,
+/// so that
 /// an analyzer can read images that were never loaded. The one reader that
 /// turns an address into a pointer, `InProcessCrossReferenceMemory`, lives in
 /// MachOKitExtensions with the core; it and MachOObjCSection's
@@ -49,14 +50,16 @@ struct MemoryAccessScanTests {
             .deletingLastPathComponent()  // package root
             .appendingPathComponent("Sources/Analysis")
         var files: [URL] = []
-        for moduleName in ["SwiftCodeReferences", "CrossReferenceAnalysis"] {
+        // Each module with the fewest files it has, so that a module that
+        // moved away is noticed rather than scanned as empty.
+        for (moduleName, minimumFileCount) in [("SwiftCodeReferences", 5), ("CrossReferenceAnalysis", 10), ("AnnotatedDisassembly", 3)] {
             let moduleDirectory = analysisDirectory.appendingPathComponent(moduleName)
             let enumerator = try #require(FileManager.default.enumerator(at: moduleDirectory, includingPropertiesForKeys: nil))
             let filesBefore = files.count
             for case let fileURL as URL in enumerator where fileURL.pathExtension == "swift" {
                 files.append(fileURL)
             }
-            #expect(files.count - filesBefore >= 5, "found only \(files.count - filesBefore) sources in \(moduleName)")
+            #expect(files.count - filesBefore >= minimumFileCount, "found only \(files.count - filesBefore) sources in \(moduleName)")
         }
         #expect(files.count > 10, "found only \(files.count) sources under \(analysisDirectory.path)")
         return files

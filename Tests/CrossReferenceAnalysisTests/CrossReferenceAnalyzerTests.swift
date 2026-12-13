@@ -5,12 +5,7 @@ import MachOKit
 @testable import CrossReferenceAnalysis
 @_spi(Internals) import MachOCodeReferences
 @_spi(Internals) import ObjCCodeReferences
-
-/// One analyzer for the whole suite: building it reads every image of the
-/// shared cache.
-enum SharedAnalyzer {
-    static let analyzer = CrossReferenceAnalyzer()
-}
+import CrossReferenceTestingSupport
 
 /// Reads the shared cache mapped into the test process. AppKit and
 /// SwiftUICore are read whether or not anything loaded them — the whole
