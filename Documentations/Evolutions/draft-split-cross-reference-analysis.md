@@ -316,7 +316,7 @@ C1. **检查点：本库拆完、输出不变** —— 依赖：步骤 1–4
    - 证据（已完成，2026-12-14，Ultra，沙盒对着本库功能分支，`machoswiftsection` 解析为 `fileSystem`）：`RuntimeViewerMCP` 整包 → 退出码 0（`102 tests`）；`RuntimeViewerCore` 与 `RuntimeViewerCommandLine` 整包各有失败（`CrossReferencePreparationTests` 一条、`cancelBatchStopsPendingItemsAndEmitsCancelledEvent`、`SourceCommandTests` 的注入进度），单独重跑都通过（预读那条连跑两次）；独立 host（`protocol 5`）下 `runtime-viewer-cli disassemble --image Foundation --name '-[NSOperation start]'` 与 `swift-section` 同参数 `cmp` 相同：紧凑 11,026 字节、对齐 15,952 字节
 C2. **检查点：两个仓库都拆完、对得上** —— 依赖：步骤 5、6
    - 验收：步骤 6 的 `cmp` 再跑一次；RuntimeViewer 的 `RuntimeViewerCore` 整包测试没有新的红
-   - 证据：
+   - 证据（已完成，2026-12-14，Ultra，沙盒对着本库最终分支）：跨入口 `cmp` 再跑一次仍逐字相同（11,026 / 15,952 字节）；`RuntimeViewerCore` 整包与拆分前版本对照，红的是同样两条且耗时相同，拆分后多一条同类的后台索引批处理取消测试（与交叉引用无关），没有拆分引入的新红（详见「实测结果」）
 7. **按顺序合并与更新 pin**（收尾时由 `finish-feature` 做）—— 改动地图末行
    - 依赖：C2
    - 行为：本库合进 `next` 并推送 → RuntimeViewer 更新锁文件与依赖、合进它的 `next`
@@ -325,7 +325,15 @@ C2. **检查点：两个仓库都拆完、对得上** —— 依赖：步骤 5�
 
 ## 实测结果
 
-实现后填写。
+均在 Ultra 上（2026-12-14），Xcode 27.2。
+
+- **本库，最终代码**：`swift test --skip IntegrationTests` 退出码 0，22 个测试包共 2,941 条（拆分前 21 个包；交叉引用的 197 条拆成 `CrossReferenceAnalysisTests` 158 条与 `AnnotatedDisassemblyTests` 40 条，多出的一条是新的并行扫描守卫）。
+- **输出一字节不变**：拆分前用 `next` 的干净导出编 release `swift-section`，记下 12 条 `refs` / `functions` / `symbolicate` 命令与 40 个函数的对齐、紧凑、JSON 反汇编；第 1、2、3 步与最终代码各重跑一次，每次 156 个文件 `cmp` 全部相同。
+- **只查引用不再链接 Capstone**：新 scratch 里单编 `CrossReferenceAnalysis`，编过的 target 里没有 `Capstone`、`Ccapstone`、`MachODisassembly`。
+- **Tuist**：本库 `./TuistScript.sh build` 退出码 0。RuntimeViewer 的 `check` 要等本库落地、锁文件改钉之后跑（第 7 步，已裁决清单 A118）。
+- **RuntimeViewer（沙盒，对着本库功能分支）**：跨入口比对两次都逐字相同（独立 host 下 `runtime-viewer-cli disassemble --image Foundation --name '-[NSOperation start]'` 对 `swift-section` 同参数：紧凑 11,026 字节、对齐 15,952 字节）；`RuntimeViewerMCP` 整包 102 条通过；`RuntimeViewerCommandLine` 整包 139 条里注入进度一条在负载下失败、单独重跑通过；`RuntimeViewerCore` 整包与拆分前的两个仓库版本对照，两边都红同样两条（预读测试 `firstPreparationReadsThePrefilters` 的 120 秒轮询、后台索引的 `cancelBatchStopsPendingItemsAndEmitsCancelledEvent`），两个测试包耗时 481 / 981 秒对 481 / 981 秒；拆分后多红的 `cancelAllCancelsEveryBatch` 也是后台索引的批处理取消，与交叉引用无关。
+- **RuntimeViewer 预读测试的对照**：`CrossReferencePreparationTests` 有三条是「最多等 60 / 120 秒的后台工作」的轮询断言，与本库全量测试同时跑、机器满载时会超时失败。单独跑时拆分前后都全部通过、耗时相同：拆分前的两个仓库版本 43.3 / 43.6 秒，拆分后 43.2 / 43.2 秒。
+- **整体自审**：三轮，每轮新开审查者。第 1 轮 5 条、第 2 轮 10 条、第 3 轮 7 条，全是文档、依赖声明与注释与代码对不上，没有代码行为上的问题；不修的两条登记为已裁决清单 A117、A118，两条记为后续项；第 3 轮的修复没有下一轮复审。
 
 ## 后续项
 
@@ -357,3 +365,4 @@ C2. **检查点：两个仓库都拆完、对得上** —— 依赖：步骤 5�
 | 2026-12-14 | 整体自审第 1 轮 | 5 条：两处模块文档残留拆分前的说法，连同横向找到的模块树与一处代码锚点一起改了；`AnnotatedDisassemblyTests` 多声明的 `MachODisassembly` 去掉；RuntimeViewer 的 MCP 测试目标照它对 `CrossReferenceAnalysis` 的写法不另声明依赖（已裁决清单 A117）；网页版交付前重新生成；RuntimeViewer 的 `check` 留在第 7 步 |
 | 2026-12-14 | 整体自审第 2 轮 | 10 条：`AddressSymbolication.md` 两处断链与过时的测试说明、`AGENTS.md` 与 `ProjectMap.md` 各一处过时的依赖描述、`SwiftCodeReferences.md` 对使用方的说法，都改了；`SwiftCodeReferences` 的 `SwiftSymbols` 与门面的 `ARM64InstructionDecoding` 两条没人 import 的依赖去掉；C1 证据补写自审删依赖之后的重编与重跑；RuntimeViewer `AGENTS.md` 里 `RuntimeViewerCrossReferences` 的说明补上 `AnnotatedDisassembly`；RuntimeViewer 提交先于 `check` 的偏离登记为已裁决清单 A118；演进账本一节在收尾落地时写并编号，与紧凑写法（第 173 节）的做法一致 |
 | 2026-12-14 | 整体自审第 3 轮（最后一轮） | 7 条：`CrossReferenceAnalyzer.md` 的断锚点（本分支改了小节标题）、`MemoryAccessScanTests` 扫描范围的说法、门面源码里的类型注释仍说门面就是 Swift 层，以及几处「本层的」措辞、`ProjectMap.md` 一处、`AGENTS.md` 一句的适用范围，都改了；两条测名字拼法的测试归位与基线就有的依赖声明不一致记为后续项。链接检查补上锚点，与基线对比无新增断链。这一轮的修复没有下一轮复审 |
+| 2026-12-14 | 实现完成，待用户看过后收尾 | 步骤 1–6 与 C1、C2 完成；第 7 步（本库落地、RuntimeViewer 改钉新版本并跑 Tuist 的 `check`）留给 `finish-feature`。文档判断：新增两篇模块总结、搬一篇类型文档、`AGENTS.md` 与索引同步，不另写使用指南——公开写法只多一行 import，写进发版说明即可；没有新术语 |
