@@ -729,7 +729,6 @@ extension Target {
             .product(.MachOFoundation),
             .product(.MachOCodeReferences),
             .product(.ARM64InstructionDecoding),
-            .target(.SwiftSymbols),
             .target(.MachOSwiftSection),
             // `SymbolicDemangler`: a type's name from its descriptor when no
             // symbol spells it.
@@ -748,7 +747,6 @@ extension Target {
             .product(.MachOKit),
             .product(.MachOObjCSection),
             .product(.Demangling),
-            .product(.ARM64InstructionDecoding),
             .product(.MachOFoundation),
             .target(.SwiftSymbols),
             .target(.MachOSwiftSection),

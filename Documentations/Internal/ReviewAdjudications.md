@@ -1452,3 +1452,14 @@
 - **代码锚点**：RuntimeViewer `RuntimeViewerMCP/Package.swift` 的 `RuntimeViewerMCPBridgeTests`；`RuntimeViewerMCP/Tests/RuntimeViewerMCPBridgeTests/MCPCrossReferenceToolTests.swift` 的 import。
 - **复审条件**：RuntimeViewer 的 Tuist 构建或别的只认直接依赖的构建方式报这个测试目标找不到 `AnnotatedDisassembly` 或 `CrossReferenceAnalysis` 时，给 `RuntimeViewerMCP` 加上 MachOSwiftSection 包依赖、两个 product 一起声明。
 
+## A118 — RuntimeViewer 的功能分支提交时没跑 `./TuistScript.sh check`（2026-12-14 split-cross-reference-analysis 自审第 1 轮 R1-5、第 2 轮 R2-9，**推迟到钉版本**）
+
+- **裁决**：推迟（2026-12-14）：`check` 作为第 7 步（本库落地、RuntimeViewer 锁文件改钉新版本之后）的验收，通过之前 RuntimeViewer 的这条分支不合进它的 `next`。
+- **发现**：RuntimeViewer `AGENTS.md` 规定改了原生工程的 target 或依赖的提交要同批改 Tuist 描述，且提交前 `./TuistScript.sh check` 通过；功能分支的提交改了 `RuntimeViewerCore/Package.swift` 与 `Tuist.swift`，没跑 `check`。
+- **复现 / 是否误报**：偏离属实。`check` 只对着锁文件钉住的本库版本读清单，本库 `next` 还没有 `SwiftCodeReferences`、`AnnotatedDisassembly`、`CrossReferenceTestingSupport` 时，它必然报 `Tuist.swift` 列的这三个名字不存在——这条规则在「下游先改、上游后发」的跨仓库拆分里没法在提交时满足。
+- **与基线对比**：本分支引入；基线上没有这个情况。
+- **为什么推迟**：先在 RuntimeViewer 一侧提交、等本库落地再钉版本，是跨仓库改动的正常顺序（紧凑写法 0121 也是这样落地的）；规则要守的是「合进共享分支的 Tuist 描述与清单一致」，把 `check` 放进合并前的钉版本一步就守住了。
+- **既往修复**：无。
+- **代码锚点**：RuntimeViewer `Tuist.swift` 的 `sourceDependencyTargetNames`；本库提案 split-cross-reference-analysis 的第 7 步。
+- **复审条件**：第 7 步跑 `check` 报错时，先修到通过再合并。
+

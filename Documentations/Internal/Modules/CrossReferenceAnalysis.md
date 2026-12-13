@@ -11,7 +11,7 @@ CrossReferenceAnalysis 从 arm64 机器码里读出一个镜像的函数表，�
 
 提案：[0072-cross-reference-analysis](../../Evolutions/0072-cross-reference-analysis.md)（本库这一层）、[0076-objc-runtime-send-entry-points](../../Evolutions/0076-objc-runtime-send-entry-points.md)（libobjc 的发送入口）、[0097-offline-cross-references-and-symbolication](../../Evolutions/0097-offline-cross-references-and-symbolication.md)（文件模式、拆层、引用种类与路线、符号化）、[0098-move-cross-reference-layers](../../Evolutions/0098-move-cross-reference-layers.md)（下两层搬出本库）、[0113-cross-reference-recall-gaps](../../Evolutions/0113-cross-reference-recall-gaps.md)（召回补漏）、[0118-function-catalog-and-annotated-disassembly](../../Evolutions/0118-function-catalog-and-annotated-disassembly.md)（函数清单与注解反汇编）、[draft-split-cross-reference-analysis](../../Evolutions/draft-split-cross-reference-analysis.md)（Swift 识别层与注解反汇编拆成单独的模块）；整体设计与实测数据在 RuntimeViewer 的 [0056-cross-references](https://github.com/MxIris-Reverse-Engineering/RuntimeViewer/blob/next/Documentations/Evolutions/0056-cross-references.md)。
 
-依赖：MachOKit；MachOKitExtensions 的 `ARM64InstructionDecoding` 与 `MachOCodeReferences`（核心层）；MachOObjCSection 的 `ObjCCodeReferences`（ObjC 层）与 `MachOObjCSection`（方法表、类的只读数据）；本库的 [`SwiftCodeReferences`](SwiftCodeReferences.md)（Swift 层）；`MachOSwiftSection`、`SwiftInspection`（Swift 元数据与 `SymbolicDemangler`）与 `Demangling`——给符号表没有名字的函数起名，以及认出扫描碰到的类与类型。
+依赖：MachOKit；MachOKitExtensions 的 `MachOCodeReferences`（核心层）；MachOObjCSection 的 `ObjCCodeReferences`（ObjC 层）与 `MachOObjCSection`（方法表、类的只读数据）；本库的 [`SwiftCodeReferences`](SwiftCodeReferences.md)（Swift 层）；`MachOSwiftSection`、`SwiftInspection`（Swift 元数据与 `SymbolicDemangler`）与 `Demangling`——给符号表没有名字的函数起名，以及认出扫描碰到的类与类型。
 
 ### 各层与识别器
 

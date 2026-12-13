@@ -45,8 +45,8 @@
 
 三个 target 都放在 `Sources/Analysis/` 下，依赖方向自下而上：`SwiftCodeReferences` → `CrossReferenceAnalysis` → `AnnotatedDisassembly`。
 
-- **`SwiftCodeReferences`**：`Scanning/` 的 5 个文件原样搬过去，外加 `nominalKeys(in:)`（改为 `SwiftTypeIndex` 的静态方法，门面改调它）与公开枚举 `SwiftTypeName`（识别层录下它，定义跟着识别层走）。门面和测试用到的类型与成员从 `internal` 提成 `package`，协议见证成员随类型一起提。不做 product；门面在 `Exports.swift` 里 `@_exported import SwiftCodeReferences`，把 `SwiftTypeName` 转出去，与它转出 ObjC 层的公开值类型一样，使用方的写法不变。依赖：`MachOCodeReferences`（SPI）、`ARM64InstructionDecoding`（SPI）、`MachOSwiftSection`、`SwiftInspection`、`SwiftSymbols`、`Demangling`、`MachOFoundation`；不依赖 ObjC 层，与 `ObjCCodeReferences` 平级。门面的文件以 `@_spi(Internals) import SwiftCodeReferences` 用它：`CodeImage` 是 SPI 类型，扩展它的成员（`swiftSectionReader`）也算 SPI，普通 import 下读作不可访问。
-- **`CrossReferenceAnalysis`**：其余文件，加上从反汇编目录挪回来的 `DisplayNameSpeller` 与 `SwiftSymbolSpelling`（放进新目录 `Naming/`）。依赖去掉 `MachODisassembly`，加上 `SwiftCodeReferences`。反汇编扩展要用的分析器内部成员提成 `package`。公开 API 一个不改名。
+- **`SwiftCodeReferences`**：`Scanning/` 的 5 个文件原样搬过去，外加 `nominalKeys(in:)`（改为 `SwiftTypeIndex` 的静态方法，门面改调它）与公开枚举 `SwiftTypeName`（识别层录下它，定义跟着识别层走）。门面和测试用到的类型与成员从 `internal` 提成 `package`，协议见证成员随类型一起提。不做 product；门面在 `Exports.swift` 里 `@_exported import SwiftCodeReferences`，把 `SwiftTypeName` 转出去，与它转出 ObjC 层的公开值类型一样，使用方的写法不变。依赖：`MachOCodeReferences`（SPI）、`ARM64InstructionDecoding`（SPI）、`MachOSwiftSection`、`SwiftInspection`、`Demangling`、`MachOFoundation`；不依赖 ObjC 层，与 `ObjCCodeReferences` 平级。门面的文件以 `@_spi(Internals) import SwiftCodeReferences` 用它：`CodeImage` 是 SPI 类型，扩展它的成员（`swiftSectionReader`）也算 SPI，普通 import 下读作不可访问。
+- **`CrossReferenceAnalysis`**：其余文件，加上从反汇编目录挪回来的 `DisplayNameSpeller` 与 `SwiftSymbolSpelling`（放进新目录 `Naming/`）。依赖去掉 `MachODisassembly` 与只有识别层用的 `ARM64InstructionDecoding`，加上 `SwiftCodeReferences`。反汇编扩展要用的分析器内部成员提成 `package`。公开 API 一个不改名。
 - **`AnnotatedDisassembly`**：`FunctionDisassembly.swift`、`AnnotatedDisassemblyText.swift`、`CrossReferenceAnalyzer+Disassembly.swift`。公开写法不变：仍是 `analyzer.disassembly(of:)`、`CrossReferenceAnalyzer.DisassemblyError`、`FunctionDisassembly.AnnotatedTextStyle`，只是要 `import AnnotatedDisassembly`。新增同名 library product。依赖：`CrossReferenceAnalysis`、`MachODisassembly`（SPI）、`MachOCodeReferences`（SPI）、`ObjCCodeReferences`（SPI）。
 - **测试**跟着被测代码走：
   - 新测试目标 `AnnotatedDisassemblyTests` 收测反汇编的四个文件，加上从 `SymbolicationTests` 拆出来的两条测试与两个辅助。
@@ -116,7 +116,7 @@ after
 + SwiftCodeReferences                     (package target, no product)
 +   SwiftCodeReferenceRecognizer, SwiftMetadataNames, SwiftRuntimeHelperNames, SwiftTypeIndex (+ nominalKeys(in:))
 +   SwiftTypeName                         (public, re-exported by the facade)
-      depends on: MachOCodeReferences, ARM64InstructionDecoding, MachOSwiftSection, SwiftInspection, SwiftSymbols, Demangling
+      depends on: MachOCodeReferences, ARM64InstructionDecoding, MachOSwiftSection, SwiftInspection, Demangling
 ~ CrossReferenceAnalysis                  (product)
     CrossReferenceAnalyzer (+Linkage, +Prefiltering, +SwiftTypes, +Symbolication, +FunctionContexts)
     Models/, Symbolication/
@@ -162,7 +162,6 @@ static let SwiftCodeReferences = Target.target(
         .product(.MachOFoundation),
         .product(.MachOCodeReferences),
         .product(.ARM64InstructionDecoding),
-        .target(.SwiftSymbols),
         .target(.MachOSwiftSection),
         .target(.SwiftInspection),
     ],
@@ -175,7 +174,6 @@ static let CrossReferenceAnalysis = Target.target(
         .product(.MachOKit),
         .product(.MachOObjCSection),
         .product(.Demangling),
-        .product(.ARM64InstructionDecoding),
         .product(.MachOFoundation),
         .target(.SwiftSymbols),
         .target(.MachOSwiftSection),
@@ -305,7 +303,7 @@ let text = try analyzer.disassembly(of: function).annotatedText()
    - 证据（已完成，2026-12-13，Ultra）：`--filter 'SwiftSectionKitTests|SwiftSectionCommandTests'` → 退出码 0（`147 tests in 19 suites`、`149 tests in 16 suites` 通过）；`TUIST_SCRIPT_ROOT=…/Tuist-MachOSwiftSection queued-build ./TuistScript.sh build` → 退出码 0，产出 `swift-section`，之后 `./TuistScript.sh release` 交还认领
 C1. **检查点：本库拆完、输出不变** —— 依赖：步骤 1–4
    - 验收：全量 `swift test --skip IntegrationTests` 没有新的红；release CLI 重跑整份基线，全部 `cmp` 相同
-   - 证据（已完成，2026-12-14，Ultra）：`swift test --skip IntegrationTests` → 退出码 0，22 个测试包共 2,941 条（多出的测试包是 `AnnotatedDisassemblyTests`）；基线比对沿用第 3 步的那次（156 个文件全部相同）——之后 `Sources`、`Tests` 与 `Package.swift` 都没有改动（`git diff --stat` 为空）
+   - 证据（已完成，2026-12-14，Ultra）：`swift test --skip IntegrationTests` → 退出码 0，22 个测试包共 2,941 条（多出的测试包是 `AnnotatedDisassemblyTests`）；基线比对沿用第 3 步的那次（156 个文件全部相同）——到 C1 为止 `Sources`、`Tests` 与 `Package.swift` 都没有改动（`git diff --stat` 为空）；之后自审删掉的三条没人 import 的依赖不改任何源码，删后 `swift build --build-tests` 退出码 0，收尾前在最终代码上重跑了全量（见「实测结果」）
 5. **本库文档** —— 改动地图第 21–25 行
    - 依赖：C1
    - 行为：`AGENTS.md` 的模块层级与说明写到三个模块；两个新模块各有模块总结；`FunctionDisassembly.md` 搬进 `Modules/AnnotatedDisassembly/`，所有指向它的链接都改了；`Modules/README.md`、`TestSupport.md`、`README.md` 的 product 表、`Documentations/README.md` 跟上
@@ -355,3 +353,4 @@ C2. **检查点：两个仓库都拆完、对得上** —— 依赖：步骤 5�
 | 2026-12-14 | RuntimeViewer 的 Tuist 清单多列测试支持模块，`check` 挪到第 7 步 | RuntimeViewer 的 `./TuistScript.sh check` 要求 `sourceDependencyTargetNames` 列全本库每个 library target，`CrossReferenceTestingSupport` 也算；它只对着锁文件钉住的本库版本核对，本库 `next` 落地、锁文件更新之前必然报新 target 不存在，所以在第 7 步钉版本之后跑 |
 | 2026-12-14 | RuntimeViewer 的功能分支从 `origin/next` 切 | 它本地的 `next` 上有别的会话未推送的合并（C 导入类型筛选、Utilities 改名），从那里切会把它们带进本分支 |
 | 2026-12-14 | 整体自审第 1 轮 | 5 条：两处模块文档残留拆分前的说法，连同横向找到的模块树与一处代码锚点一起改了；`AnnotatedDisassemblyTests` 多声明的 `MachODisassembly` 去掉；RuntimeViewer 的 MCP 测试目标照它对 `CrossReferenceAnalysis` 的写法不另声明依赖（已裁决清单 A117）；网页版交付前重新生成；RuntimeViewer 的 `check` 留在第 7 步 |
+| 2026-12-14 | 整体自审第 2 轮 | 10 条：`AddressSymbolication.md` 两处断链与过时的测试说明、`AGENTS.md` 与 `ProjectMap.md` 各一处过时的依赖描述、`SwiftCodeReferences.md` 对使用方的说法，都改了；`SwiftCodeReferences` 的 `SwiftSymbols` 与门面的 `ARM64InstructionDecoding` 两条没人 import 的依赖去掉；C1 证据补写自审删依赖之后的重编与重跑；RuntimeViewer `AGENTS.md` 里 `RuntimeViewerCrossReferences` 的说明补上 `AnnotatedDisassembly`；RuntimeViewer 提交先于 `check` 的偏离登记为已裁决清单 A118；演进账本一节在收尾落地时写并编号，与紧凑写法（第 173 节）的做法一致 |
