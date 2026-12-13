@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Draft - 拆分 CrossReferenceAnalysis</title>
+<style>
+/* Evolution proposal page, shared style (style A, "Apple documentation").
+   Copy this whole <style> block verbatim. Page-specific rules, if any, go only
+   in the marked block at the end. Must render in WebKit (Safari, Xcode preview,
+   Quick Look): no JavaScript, no external resources. */
+:root {
+  --background: #ffffff; --foreground: #1d1d1f; --secondary: #6e6e73; --separator: #d2d2d7;
+  --panel: #f5f5f7; --code-background: #f2f2f4; --accent: #0071e3;
+  --added: #1f8a4c; --added-fill: #e3f5ea;
+  --changed: #b26a00; --changed-fill: #fdf0db;
+  --removed: #c62828; --removed-fill: #fbe4e4;
+  --moved: #0066cc; --moved-fill: #e5f0fc;
+  --kept: #6e6e73; --kept-fill: #ececef;
+  --token-keyword: #ad3da4; --token-type: #3900a0; --token-string: #c41a16; --token-number: #1c00cf;
+  --token-comment: #707f8c; --token-macro: #643820;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #1c1c1e; --foreground: #f2f2f7; --secondary: #a1a1a6; --separator: #3a3a3c;
+    --panel: #2c2c2e; --code-background: #2a2a2d; --accent: #4ea1ff;
+    --added: #4cd281; --added-fill: #183826;
+    --changed: #ffb340; --changed-fill: #3d2c10;
+    --removed: #ff6b6b; --removed-fill: #3d1a1a;
+    --moved: #5aa9ff; --moved-fill: #142b45;
+    --kept: #b0b0b5; --kept-fill: #333336;
+    --token-keyword: #fc5fa3; --token-type: #d0a8ff; --token-string: #fc6a5d; --token-number: #d0bf69;
+    --token-comment: #7f8c98; --token-macro: #fd8f3f;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--background); color: var(--foreground);
+  font: 15px/1.65 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased; }
+.page { max-width: 1080px; margin: 0 auto; padding: 28px 24px 72px; }
+.svg-definitions { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* Header */
+.eyebrow { margin: 0 0 6px; font-size: 13px; color: var(--secondary); }
+.crumb + .crumb::before { content: " / "; }
+h1 { font-size: 28px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 12px; }
+h1 code { font-size: 0.8em; }
+.proposal-number { color: var(--secondary); margin-right: 4px; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0; font-size: 13px; color: var(--secondary); }
+.meta div { display: flex; gap: 6px; align-items: baseline; }
+.meta dd { margin: 0; color: var(--foreground); }
+.meta dd code { font-size: 12px; }
+.status { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.status-accepted { color: var(--moved); background: var(--moved-fill); }
+.status-in-progress { color: var(--changed); background: var(--changed-fill); }
+.status-implemented { color: var(--added); background: var(--added-fill); }
+.status-rejected, .status-withdrawn { color: var(--removed); background: var(--removed-fill); }
+
+/* Table of contents */
+.toc { margin: 22px 0 8px; padding: 8px 10px; background: var(--panel); border-radius: 12px; }
+.toc ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 4px; }
+.toc li { margin: 0; }
+.toc a { display: inline-block; padding: 3px 11px; border-radius: 999px; color: var(--accent); text-decoration: none; font-size: 14px; }
+.toc a:hover { background: var(--background); }
+
+/* Text */
+section { scroll-margin-top: 16px; }
+h2 { font-size: 21px; margin: 40px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--separator); }
+h3 { font-size: 16px; margin: 22px 0 8px; }
+h4 { font-size: 15px; margin: 18px 0 6px; }
+p { margin: 10px 0; }
+a { color: var(--accent); }
+ul, ol { padding-left: 22px; }
+li { margin: 4px 0; }
+blockquote { margin: 12px 0; padding: 2px 14px; border-left: 3px solid var(--separator); color: var(--secondary); }
+hr { border: none; border-top: 1px solid var(--separator); margin: 24px 0; }
+
+/* Code */
+code { font: 0.86em/1.4 ui-monospace, "SF Mono", Menlo, monospace; background: var(--code-background); padding: 1px 5px; border-radius: 5px; }
+pre { background: var(--code-background); border-radius: 10px; padding: 14px 16px; overflow-x: auto; -webkit-overflow-scrolling: touch; font: 12.5px/1.6 ui-monospace, "SF Mono", Menlo, monospace; }
+pre code { font: inherit; background: none; padding: 0; border-radius: 0; }
+.token-keyword { color: var(--token-keyword); font-weight: 600; }
+.token-type { color: var(--token-type); }
+.token-string { color: var(--token-string); }
+.token-number { color: var(--token-number); }
+.token-comment { color: var(--token-comment); }
+.token-macro { color: var(--token-macro); }
+
+/* Callouts */
+.callout { background: var(--panel); border-left: 4px solid var(--accent); border-radius: 10px; padding: 12px 16px; margin: 14px 0; }
+.callout-note { border-left-color: var(--secondary); }
+.callout-warning { border-left-color: var(--changed); }
+.callout-title { margin: 0 0 6px; font-weight: 600; }
+.callout > :last-child { margin-bottom: 0; }
+.callout ol, .callout ul { margin: 6px 0 0; }
+
+/* Diagrams */
+.legend { list-style: none; padding: 0; margin: 8px 0 12px; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--secondary); }
+.legend li { margin: 0; }
+.swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid; vertical-align: -2px; margin-right: 6px; }
+.swatch-added { background: var(--added-fill); border-color: var(--added); }
+.swatch-changed { background: var(--changed-fill); border-color: var(--changed); }
+.swatch-removed { background: var(--removed-fill); border-color: var(--removed); border-style: dashed; }
+.swatch-moved { background: var(--moved-fill); border-color: var(--moved); }
+.swatch-kept { background: var(--kept-fill); border-color: var(--kept); }
+.figure { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 12px; margin: 12px 0; }
+.figure svg { display: block; width: 100%; min-width: 760px; height: auto; }
+.figure-narrow svg { min-width: 0; max-width: 640px; margin: 0 auto; }
+.figure-caption { font-size: 13px; color: var(--secondary); margin-top: 8px; }
+svg text { font: 12px ui-monospace, "SF Mono", Menlo, monospace; fill: var(--foreground); }
+svg .group-label { font-size: 13px; font-weight: 700; }
+svg .caption { font-size: 10.5px; fill: var(--secondary); }
+svg .strike { text-decoration: line-through; }
+svg .group { fill: none; stroke: var(--separator); stroke-width: 1.5; stroke-dasharray: 5 4; }
+svg .box-added { fill: var(--added-fill); stroke: var(--added); stroke-width: 1.5; }
+svg .box-changed { fill: var(--changed-fill); stroke: var(--changed); stroke-width: 1.5; }
+svg .box-removed { fill: var(--removed-fill); stroke: var(--removed); stroke-width: 1.5; stroke-dasharray: 4 3; }
+svg .box-moved { fill: var(--moved-fill); stroke: var(--moved); stroke-width: 1.5; }
+svg .box-kept { fill: var(--kept-fill); stroke: var(--kept); stroke-width: 1.2; }
+svg .arrow { fill: none; stroke: var(--secondary); stroke-width: 1.4; marker-end: url(#arrowhead); }
+svg .arrow-weak { stroke-dasharray: 4 3; }
+svg .arrow-removed { stroke: var(--removed); stroke-dasharray: 4 3; }
+svg .arrowhead { fill: var(--secondary); }
+
+/* Tables */
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 10px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { border: 1px solid var(--separator); padding: 7px 9px; text-align: left; vertical-align: top; }
+th { background: var(--panel); font-weight: 600; }
+.numeric { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tag { display: inline-block; white-space: nowrap; padding: 0 7px; border-radius: 5px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.tag-added { color: var(--added); background: var(--added-fill); }
+.tag-changed { color: var(--changed); background: var(--changed-fill); }
+.tag-removed { color: var(--removed); background: var(--removed-fill); }
+.tag-moved { color: var(--moved); background: var(--moved-fill); }
+
+/* Collapsible sections */
+details { border: 1px solid var(--separator); border-radius: 12px; margin: 12px 0; overflow: hidden; }
+summary { cursor: pointer; list-style: none; padding: 11px 16px; font-weight: 600; background: var(--panel); }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: "›"; display: inline-block; width: 1em; color: var(--secondary); -webkit-transition: -webkit-transform 0.15s; transition: transform 0.15s; }
+details[open] > summary::before { -webkit-transform: rotate(90deg); transform: rotate(90deg); }
+details[open] > summary { border-bottom: 1px solid var(--separator); }
+.details-body { padding: 4px 16px 12px; }
+
+@media (max-width: 640px) {
+  .page { padding: 20px 16px 56px; }
+  h1 { font-size: 23px; }
+}
+
+/* ===== Page-specific styles (only for elements the shared style lacks, e.g. UI mockups) ===== */
+</style>
+</head>
+<body>
+<svg class="svg-definitions" aria-hidden="true" focusable="false">
+  <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M 0 0 L 10 5 L 0 10 z"/></marker></defs>
+</svg>
+<div class="page">
+
+<header class="doc-header">
+  <p class="eyebrow"><span class="crumb">MachOSwiftSection</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
+  <h1><span class="proposal-number">Draft</span> 拆分 CrossReferenceAnalysis：Swift 识别层与注解反汇编各成一个 target</h1>
+  <dl class="meta">
+    <div><dt>状态</dt><dd><span class="status status-draft">Draft</span></dd></div>
+    <div><dt>最后更新</dt><dd>2026-12-13</dd></div>
+    <div><dt>项目类型</dt><dd>库（源码分发）</dd></div>
+    <div><dt>原文</dt><dd><code>draft-split-cross-reference-analysis.md</code></dd></div>
+  </dl>
+</header>
+
+<nav class="toc" aria-label="目录">
+  <ol>
+    <li><a href="#summary">摘要</a></li>
+    <li><a href="#decide">要你定</a></li>
+    <li><a href="#architecture">架构图</a></li>
+    <li><a href="#map">改动地图</a></li>
+    <li><a href="#design">详细设计</a></li>
+    <li><a href="#proposal">提议方案与非目标</a></li>
+    <li><a href="#motivation">动机</a></li>
+    <li><a href="#research">调研</a></li>
+    <li><a href="#impact">影响</a></li>
+    <li><a href="#steps">落地步骤</a></li>
+    <li><a href="#results">实测结果</a></li>
+    <li><a href="#follow-ups">后续项</a></li>
+    <li><a href="#log">决策日志</a></li>
+  </ol>
+</nav>
+
+<main class="content">
+
+<section id="summary">
+  <h2>摘要</h2>
+  <p>把 <code>CrossReferenceAnalysis</code> 拆成三个 target：<code>SwiftCodeReferences</code>（Swift 的引用识别层，包内用、不做公开 product）、<code>CrossReferenceAnalysis</code>（门面：分析器、引用模型、地址符号化、函数清单与名字拼写）、<code>AnnotatedDisassembly</code>（单个函数的反汇编与注解文本，新增公开 product，Capstone 依赖跟着移过去）。行为一字不变；用到 <code>disassembly(of:)</code>、<code>FunctionDisassembly</code> 或注解文本的源文件要多加一行 <code>import AnnotatedDisassembly</code>，SwiftSectionKit、<code>swift-section</code> 与 RuntimeViewer 同批改。只查交叉引用的使用方从此不再链接 Capstone。</p>
+</section>
+
+<section id="decide">
+  <h2>要你定</h2>
+  <div class="callout">
+    <p class="callout-title">完整档：批准（状态改 Accepted）之前不动代码。问题都已问完，定下的几条见决策日志。</p>
+    <ol>
+      <li>按这份提案批准吗？批准后先收尾紧凑写法，拆分在落地后的 <code>next</code> 上做。</li>
+    </ol>
+  </div>
+</section>
+
+<section id="architecture">
+  <h2>架构图</h2>
+  <ul class="legend">
+    <li><i class="swatch swatch-added"></i>新增</li>
+    <li><i class="swatch swatch-changed"></i>修改</li>
+    <li><i class="swatch swatch-kept"></i>不变</li>
+  </ul>
+  <div class="figure">
+  <svg viewBox="0 0 1000 500" role="img" aria-label="Architecture">
+    <rect class="group" x="10" y="10" width="980" height="80" rx="10"/>
+    <text class="group-label" x="22" y="30">consumers</text>
+    <rect class="box-kept" x="25" y="40" width="300" height="40" rx="6"/><text x="35" y="58">SwiftSectionKit, swift-section</text><text class="caption" x="35" y="73">~ DisassembleRequest: + import</text>
+    <rect class="box-kept" x="345" y="40" width="300" height="40" rx="6"/><text x="355" y="58">RuntimeViewerCrossReferences</text><text class="caption" x="355" y="73">~ CrossReferenceQuery: + import</text>
+    <rect class="box-kept" x="665" y="40" width="310" height="40" rx="6"/><text x="675" y="58">tests</text><text class="caption" x="675" y="73">+ AnnotatedDisassemblyTests</text>
+
+    <rect class="group" x="10" y="110" width="620" height="380" rx="10"/>
+    <text class="group-label" x="22" y="130">MachOSwiftSection · Sources/Analysis</text>
+    <rect class="box-added" x="25" y="145" width="590" height="60" rx="6"/><text x="35" y="165">AnnotatedDisassembly (new product)</text><text class="caption" x="35" y="182">FunctionDisassembly, AnnotatedDisassemblyText (aligned / compact)</text><text class="caption" x="35" y="197">CrossReferenceAnalyzer.disassembly(of:), DisassemblyError</text>
+    <rect class="box-changed" x="25" y="245" width="590" height="76" rx="6"/><text x="35" y="265">CrossReferenceAnalysis (product, facade)</text><text class="caption" x="35" y="282">CrossReferenceAnalyzer (+Linkage, +Prefiltering, +SwiftTypes, +Symbolication, +FunctionContexts)</text><text class="caption" x="35" y="297">Models/, Symbolication/, + Naming/ (DisplayNameSpeller, SwiftSymbolSpelling)</text><text class="caption" x="35" y="312">- depends on MachODisassembly (Capstone)</text>
+    <rect class="box-added" x="25" y="361" width="590" height="60" rx="6"/><text x="35" y="381">SwiftCodeReferences (package target, no product)</text><text class="caption" x="35" y="398">SwiftCodeReferenceRecognizer, SwiftMetadataNames, SwiftRuntimeHelperNames</text><text class="caption" x="35" y="413">SwiftTypeIndex (+ nominalKeys(in:))</text>
+    <rect class="box-kept" x="25" y="440" width="590" height="40" rx="6"/><text x="35" y="458">SwiftInspection, MachOSwiftSection, SwiftSymbols</text><text class="caption" x="35" y="473">unchanged</text>
+
+    <rect class="group" x="650" y="110" width="340" height="380" rx="10"/>
+    <text class="group-label" x="662" y="130">other packages</text>
+    <rect class="box-kept" x="665" y="160" width="310" height="40" rx="6"/><text x="675" y="178">MachODisassembly</text><text class="caption" x="675" y="193">MachOKitExtensions · Capstone</text>
+    <rect class="box-kept" x="665" y="260" width="310" height="40" rx="6"/><text x="675" y="278">ObjCCodeReferences</text><text class="caption" x="675" y="293">MachOObjCSection</text>
+    <rect class="box-kept" x="665" y="370" width="310" height="40" rx="6"/><text x="675" y="388">MachOCodeReferences</text><text class="caption" x="675" y="403">MachOKitExtensions · the core</text>
+
+    <path class="arrow" d="M 175 80 L 175 145"/>
+    <path class="arrow" d="M 495 80 L 495 145"/>
+    <path class="arrow" d="M 320 205 L 320 245"/>
+    <path class="arrow" d="M 320 321 L 320 361"/>
+    <path class="arrow" d="M 320 421 L 320 440"/>
+    <path class="arrow" d="M 615 175 L 665 180"/>
+    <path class="arrow" d="M 615 283 L 665 280"/>
+    <path class="arrow" d="M 615 391 L 665 390"/>
+  </svg>
+  </div>
+  <p class="figure-caption">依赖自上而下：使用方 → <code>AnnotatedDisassembly</code> → <code>CrossReferenceAnalysis</code> → <code>SwiftCodeReferences</code>。Capstone（<code>MachODisassembly</code>）只剩 <code>AnnotatedDisassembly</code> 依赖；只查交叉引用的使用方不再链接它。</p>
+  <details>
+    <summary>文本版（与原文相同）</summary>
+    <div class="details-body">
+<pre><code>before
+  CrossReferenceAnalysis
+    Scanning/            SwiftCodeReferenceRecognizer, SwiftMetadataNames, SwiftRuntimeHelperNames, SwiftTypeIndex
+    CrossReferenceAnalyzer (+Linkage, +Prefiltering, +SwiftTypes, +Symbolication, +FunctionContexts, +Disassembly)
+    Models/              CodeFunction, CodeReference, CodeReferenceIndex, CodeReferenceTable
+    Symbolication/       AddressSymbolication
+    Disassembly/         FunctionDisassembly, AnnotatedDisassemblyText (+ SwiftSymbolSpelling), DisplayNameSpeller
+    depends on: MachOCodeReferences, ObjCCodeReferences, MachODisassembly (Capstone), SwiftInspection, ...
+
+after
++ SwiftCodeReferences                     (package target, no product)
++   SwiftCodeReferenceRecognizer, SwiftMetadataNames, SwiftRuntimeHelperNames, SwiftTypeIndex (+ nominalKeys(in:))
+      depends on: MachOCodeReferences, MachOSwiftSection, SwiftInspection, SwiftSymbols, Demangling
+~ CrossReferenceAnalysis                  (product)
+    CrossReferenceAnalyzer (+Linkage, +Prefiltering, +SwiftTypes, +Symbolication, +FunctionContexts)
+    Models/, Symbolication/
++   Naming/              DisplayNameSpeller, SwiftSymbolSpelling
+      depends on: SwiftCodeReferences, MachOCodeReferences, ObjCCodeReferences, SwiftInspection, ...
+-     MachODisassembly (Capstone)
++ AnnotatedDisassembly                    (new product)
++   FunctionDisassembly, AnnotatedDisassemblyText, CrossReferenceAnalyzer+Disassembly
+      depends on: CrossReferenceAnalysis, MachODisassembly (Capstone)</code></pre>
+<pre><code>consumers
+  SwiftSectionKit
+    ReferencesRequest, SymbolicateRequest, FunctionsRequest ─&gt; CrossReferenceAnalysis
+~   DisassembleRequest ─────────────────────────────────────&gt; CrossReferenceAnalysis + AnnotatedDisassembly
+  RuntimeViewerCrossReferences
+    session, matching, naming, preparation ─────────────────&gt; CrossReferenceAnalysis
+~   CrossReferenceQuery.disassembly(of:inImageAt:style:) ───&gt; CrossReferenceAnalysis + AnnotatedDisassembly
+
+tests
+~ CrossReferenceAnalysisTests ─&gt; CrossReferenceAnalysis, SwiftCodeReferences, CrossReferenceTestingSupport
++ AnnotatedDisassemblyTests ───&gt; AnnotatedDisassembly, CrossReferenceTestingSupport
++ CrossReferenceTestingSupport ─&gt; CrossReferenceAnalysis, SwiftSectionFixtureSupport   (SharedAnalyzer, RunningCacheFileAnalyzer)</code></pre>
+    </div>
+  </details>
+</section>
+
+<section id="map">
+  <h2>改动地图</h2>
+<div class="table-wrap"><table><thead><tr><th>文件 / 类型</th><th>动作</th><th>改什么</th><th>为什么</th><th>步骤</th></tr></thead><tbody><tr><td><code>Sources/Analysis/CrossReferenceAnalysis/Disassembly/DisplayNameSpeller.swift</code> → <code>Naming/DisplayNameSpeller.swift</code></td><td>移动</td><td>原样搬目录</td><td>门面在用，不属于反汇编</td><td>1</td></tr><tr><td><code>AnnotatedDisassemblyText.swift</code> 里的 <code>SwiftSymbolSpelling</code> → <code>Naming/SwiftSymbolSpelling.swift</code></td><td>移动</td><td>公开枚举搬到门面目录，定义不变</td><td>门面的函数清单与名字拼写在用</td><td>1</td></tr><tr><td><code>CrossReferenceAnalyzer+SwiftTypes.swift</code> · <code>nominalKeys(in:)</code> → <code>Scanning/SwiftTypeIndex.swift</code> · <code>SwiftTypeIndex.nominalKeys(in:)</code></td><td>移动</td><td>静态方法挪到识别层类型上，门面与测试改调用处</td><td>解开识别层对门面的反向调用</td><td>1</td></tr><tr><td><code>Sources/Analysis/SwiftCodeReferences/</code>（<code>Scanning/</code> 下 5 个文件）</td><td>移动</td><td>原样搬进新 target；门面用到的类型与成员提成 <code>package</code></td><td>识别层自成一模块</td><td>2</td></tr><tr><td><code>Package.swift</code> · <code>SwiftCodeReferences</code> target、<code>CrossReferenceAnalysis</code> 依赖、<code>CrossReferenceAnalysisTests</code> 依赖</td><td>新增 / 修改</td><td>新 target（不做 product）；门面依赖它；测试目标依赖它</td><td>同上</td><td>2</td></tr><tr><td><code>Tests/CrossReferenceAnalysisTests/</code> 用到识别层类型的测试</td><td>修改</td><td>加 <code>import SwiftCodeReferences</code>，<code>nominalKeys</code> 改调用处</td><td>访问 <code>package</code> 成员</td><td>2</td></tr><tr><td><code>Tests/CrossReferenceAnalysisTests/MemoryAccessScanTests.swift</code></td><td>修改</td><td>模块列表加 <code>SwiftCodeReferences</code>（第 3 步再加 <code>AnnotatedDisassembly</code>），阈值按文件数重核</td><td>守卫跟着模块走</td><td>2、3</td></tr><tr><td><code>Sources/Analysis/AnnotatedDisassembly/</code>（<code>FunctionDisassembly.swift</code>、<code>AnnotatedDisassemblyText.swift</code>、<code>CrossReferenceAnalyzer+Disassembly.swift</code>）</td><td>移动</td><td>原样搬进新 target</td><td>反汇编呈现自成一模块</td><td>3</td></tr><tr><td><code>CrossReferenceAnalysis</code> 里反汇编要用的成员（<code>imageSet</code>、<code>functionTable(ofImageAt:)</code>、<code>objectiveCSlotSectionNames</code>、<code>DisplayNameSpeller</code>、<code>UnnamedFunctionContext.summary(spelledBy:)</code> 等，以编译器报出的为准）</td><td>修改</td><td><code>internal</code> → <code>package</code></td><td>跨 target 访问</td><td>3</td></tr><tr><td><code>Package.swift</code> · <code>AnnotatedDisassembly</code> target 与 product、<code>CrossReferenceAnalysis</code> 去掉 <code>MachODisassembly</code></td><td>新增 / 修改</td><td>新 target + library product；门面不再依赖 Capstone</td><td>只查引用的使用方不链接 Capstone</td><td>3</td></tr><tr><td><code>Sources/TestSupport/CrossReferenceTestingSupport/</code>（<code>SharedAnalyzer</code>、<code>RunningCacheFileAnalyzer</code>）</td><td>新增</td><td>从两个测试文件挪出，改为 <code>public</code></td><td>两个测试目标共用</td><td>3</td></tr><tr><td><code>Tests/AnnotatedDisassemblyTests/</code>（4 个测试文件，<code>SymbolicationTests</code> 拆出的 2 条测试与 2 个辅助）</td><td>新增 / 移动</td><td>新测试目标</td><td>测试跟着被测代码走</td><td>3</td></tr><tr><td><code>Tests/CrossReferenceAnalysisTests/SymbolicationTests.swift</code>、<code>CrossReferenceAnalyzerTests.swift</code>、<code>FileModeTests.swift</code></td><td>修改</td><td>去掉挪走的测试与辅助，改用支持模块</td><td>同上</td><td>3</td></tr><tr><td><code>Tests/CrossReferenceAnalysisTests/ParallelScanSourceTests.swift</code></td><td>修改</td><td>另扫 <code>AnnotatedDisassemblyTests</code> 目录，那里不许直接 <code>concurrentPerform</code></td><td>新目录也受并行扫描规则约束</td><td>3</td></tr><tr><td><code>Package.swift</code> · <code>SwiftSectionKit</code>、<code>SwiftSectionKitTests</code>、<code>SwiftSectionCommandTests</code>、<code>swift-section</code> 的依赖</td><td>修改</td><td>加 <code>AnnotatedDisassembly</code></td><td>用到反汇编</td><td>4</td></tr><tr><td><code>Sources/Commands/SwiftSectionKit/CrossReferences/DisassembleRequest.swift</code>、<code>Sources/Executables/swift-section/Commands/DisassembleCommand.swift</code> 及测试</td><td>修改</td><td>加 <code>import AnnotatedDisassembly</code></td><td>同上</td><td>4</td></tr><tr><td><code>Tuist/CommandLine/Project.swift</code></td><td>修改</td><td>加 <code>.external(name: "AnnotatedDisassembly")</code></td><td>与 <code>swift-section</code> 的依赖一致</td><td>4</td></tr><tr><td><code>AGENTS.md</code></td><td>修改</td><td>模块层级图与「What each module does」里交叉引用一段：三个模块各自的职责；「annotated text is rendered here」改指 <code>AnnotatedDisassembly</code></td><td>指令文件与代码同步</td><td>5</td></tr><tr><td><code>Documentations/Internal/Modules/SwiftCodeReferences.md</code>、<code>AnnotatedDisassembly.md</code></td><td>新增</td><td>两个新模块的模块总结</td><td>每模块一篇</td><td>5</td></tr><tr><td><code>Documentations/Internal/Modules/CrossReferenceAnalysis/FunctionDisassembly.md</code> → <code>Modules/AnnotatedDisassembly/FunctionDisassembly.md</code></td><td>移动</td><td>搬目录，改内部链接</td><td>类型文档跟着模块</td><td>5</td></tr><tr><td><code>Documentations/Internal/Modules/CrossReferenceAnalysis.md</code>、<code>Modules/README.md</code>、<code>Modules/TestSupport.md</code></td><td>修改</td><td>门面的新边界、模块索引、新测试支持模块</td><td>同上</td><td>5</td></tr><tr><td><code>README.md</code>（product 表）、<code>Documentations/README.md</code>、<code>Documentations/Glossary.md</code>（指向 <code>FunctionDisassembly.md</code> 的链接）</td><td>修改</td><td>新 product 一行、索引、链接</td><td>同上</td><td>5</td></tr><tr><td>RuntimeViewer <code>RuntimeViewerCore/Package.swift</code>（<code>RuntimeViewerCrossReferences</code> 与它的测试目标）</td><td>修改</td><td>加 product <code>AnnotatedDisassembly</code></td><td>用到反汇编</td><td>6</td></tr><tr><td>RuntimeViewer <code>CrossReferenceQuery.swift</code>、<code>CrossReferenceFunctionCatalogTests.swift</code>、<code>MCPCrossReferenceToolTests.swift</code>（及 <code>RuntimeViewerMCP</code> 测试目标的依赖）</td><td>修改</td><td>加 <code>import AnnotatedDisassembly</code></td><td>同上</td><td>6</td></tr><tr><td>RuntimeViewer <code>Tuist.swift</code></td><td>修改</td><td><code>sourceDependencyTargetNames</code> 加 <code>SwiftCodeReferences</code>、<code>AnnotatedDisassembly</code></td><td>Tuist 按源码编本库的这些 target</td><td>6</td></tr><tr><td>RuntimeViewer <code>Documentations/ModuleMaps/RuntimeViewerCore/RuntimeViewerCrossReferences.md</code></td><td>修改</td><td>依赖一节写上 <code>AnnotatedDisassembly</code></td><td>模块地图与清单一致</td><td>6</td></tr><tr><td>本库与 RuntimeViewer 的依赖下限、锁文件</td><td>修改</td><td>收尾时按依赖顺序合并、更新 pin</td><td>下游能编</td><td>7</td></tr></tbody></table></div>
+</section>
+
+<section id="design">
+  <h2>详细设计</h2>
+  <details open>
+    <summary>Package.swift、使用方写法与输出基线</summary>
+    <div class="details-body">
+<p><code>Package.swift</code>（只列新增与改动的 target，依赖名照本库已有的写法）：</p>
+<pre><code>/// The Swift layer of the cross-reference analysis: what Swift's code and
+/// metadata say a reference is. The facade reads it through `package` members.
+static let SwiftCodeReferences = Target.target(
+    name: "SwiftCodeReferences",
+    dependencies: [
+        .product(.MachOKit),
+        .product(.Demangling),
+        .product(.MachOFoundation),
+        .product(.MachOCodeReferences),
+        .target(.SwiftSymbols),
+        .target(.MachOSwiftSection),
+        .target(.SwiftInspection),
+    ],
+    path: "Sources/Analysis/SwiftCodeReferences",
+)
+
+static let CrossReferenceAnalysis = Target.target(
+    name: "CrossReferenceAnalysis",
+    dependencies: [
+        .product(.MachOKit),
+        .product(.MachOObjCSection),
+        .product(.Demangling),
+        .product(.ARM64InstructionDecoding),
+        .product(.MachOFoundation),
+        .target(.SwiftSymbols),
+        .target(.MachOSwiftSection),
+        .target(.SwiftInspection),
+        .target(.SwiftCodeReferences),
+        .product(.MachOCodeReferences),
+        .product(.ObjCCodeReferences),
+    ],
+    path: "Sources/Analysis/CrossReferenceAnalysis",
+)
+
+/// One function decoded with Capstone and annotated with the names the
+/// cross-reference analysis knows: `CrossReferenceAnalyzer.disassembly(of:)`
+/// and `FunctionDisassembly.annotatedText(swiftSymbols:style:context:)`.
+static let AnnotatedDisassembly = Target.target(
+    name: "AnnotatedDisassembly",
+    dependencies: [
+        .target(.CrossReferenceAnalysis),
+        .product(.MachOCodeReferences),
+        .product(.ObjCCodeReferences),
+        .product(.MachODisassembly),
+    ],
+    path: "Sources/Analysis/AnnotatedDisassembly",
+)
+
+static let CrossReferenceTestingSupport = Target.target(
+    name: "CrossReferenceTestingSupport",
+    dependencies: [
+        .target(.CrossReferenceAnalysis),
+        .target(.SwiftSectionFixtureSupport),
+    ],
+    path: "Sources/TestSupport/CrossReferenceTestingSupport",
+    swiftSettings: testSettings,
+)
+
+static let AnnotatedDisassemblyTests = Target.testTarget(
+    name: "AnnotatedDisassemblyTests",
+    dependencies: [
+        .target(.AnnotatedDisassembly),
+        .target(.CrossReferenceTestingSupport),
+        .product(.MachOCodeReferences),
+        .product(.ObjCCodeReferences),
+        .product(.MachODisassembly),
+        .product(.MachOKit),
+        .product(.Capstone),
+        .target(.SwiftSectionFixtureSupport),
+    ],
+    swiftSettings: testSettings,
+)</code></pre>
+<p>products 加 <code>.library(.AnnotatedDisassembly)</code>；<code>CrossReferenceAnalysisTests</code> 的依赖加 <code>.target(.SwiftCodeReferences)</code>、<code>.target(.CrossReferenceTestingSupport)</code>，去掉只给反汇编测试用的那几项（以编译为准）。</p>
+<p>使用方要改的写法（以 RuntimeViewer 的 <code>CrossReferenceQuery.swift</code> 为例）：</p>
+<pre><code>// before
+import CrossReferenceAnalysis
+// … analyzer.disassembly(of: function).annotatedText(style: .compact, context: context)
+
+// after
+import CrossReferenceAnalysis
+import AnnotatedDisassembly
+// … the same call, unchanged</code></pre>
+<p><strong>输出基线</strong>（验收用）。拆分前，用当前 <code>next</code>（紧凑写法落地后）编出 release <code>swift-section</code>，对下面的输入各跑一次，结果存到 <code>/Volumes/DerivedData/Agents.noindex/claude/SplitCrossReferenceAnalysisBaseline/</code>；之后每步用新编的 CLI 重跑同一批，逐文件 <code>cmp</code>：</p>
+<ul><li><code>Scripts/AnnotatedDisassemblyMeasurement/collect_swift_section.py</code>（40 个函数的对齐文本、紧凑文本与 JSON），工作目录指向基线目录下的子目录；</li><li><code>refs</code>：归档 macOS 27.2 cache 上 <code>--selector makeKeyAndOrderFront:</code>、<code>--class NSWindow --in-image AppKit</code>、<code>--symbol _objc_begin_catch --in-image AppKit</code>、<code>--function 0x18a413b98 --callees</code>、<code>--type 7SwiftUI4TextV --in-image SwiftUICore</code>、<code>--string "NSWindow" --in-image AppKit</code>，各加 <code>--json</code>；ControlCenter 27.2（<code>-a arm64e</code>）上 <code>--function 0x1000ef31c --callees --json</code>；</li><li><code>functions</code>：<code>--in-image Foundation --unnamed-only --limit 50</code>，ControlCenter 全量，各加 <code>--json</code>；</li><li><code>symbolicate</code>：归档 cache 上 <code>0x190072600</code>、<code>0x1ed8a0e88</code>、<code>0x18a4811c4</code>，加 <code>--json</code>。</li></ul>
+    </div>
+  </details>
+</section>
+
+<section id="proposal">
+  <h2>提议方案与非目标</h2>
+<p>三个 target 都放在 <code>Sources/Analysis/</code> 下，依赖方向自下而上：<code>SwiftCodeReferences</code> → <code>CrossReferenceAnalysis</code> → <code>AnnotatedDisassembly</code>。</p>
+<ul><li><strong><code>SwiftCodeReferences</code></strong>：<code>Scanning/</code> 的 5 个文件原样搬过去，外加 <code>nominalKeys(in:)</code>（改为 <code>SwiftTypeIndex</code> 的静态方法，门面改调它）。门面要用的类型与成员从 <code>internal</code> 提成 <code>package</code>；不做 product，门面不 re-export 它（它没有公开类型）。依赖：<code>MachOCodeReferences</code>（SPI）、<code>MachOSwiftSection</code>、<code>SwiftInspection</code>、<code>SwiftSymbols</code>、<code>Demangling</code>、<code>MachOFoundation</code>。</li><li><strong><code>CrossReferenceAnalysis</code></strong>：其余文件，加上从反汇编目录挪回来的 <code>DisplayNameSpeller</code> 与 <code>SwiftSymbolSpelling</code>（放进新目录 <code>Naming/</code>）。依赖去掉 <code>MachODisassembly</code>，加上 <code>SwiftCodeReferences</code>。反汇编扩展要用的分析器内部成员提成 <code>package</code>。公开 API 一个不改名。</li><li><strong><code>AnnotatedDisassembly</code></strong>：<code>FunctionDisassembly.swift</code>、<code>AnnotatedDisassemblyText.swift</code>、<code>CrossReferenceAnalyzer+Disassembly.swift</code>。公开写法不变：仍是 <code>analyzer.disassembly(of:)</code>、<code>CrossReferenceAnalyzer.DisassemblyError</code>、<code>FunctionDisassembly.AnnotatedTextStyle</code>，只是要 <code>import AnnotatedDisassembly</code>。新增同名 library product。依赖：<code>CrossReferenceAnalysis</code>、<code>MachODisassembly</code>（SPI）、<code>MachOCodeReferences</code>（SPI）、<code>ObjCCodeReferences</code>（SPI）。</li><li><strong>测试</strong>跟着被测代码走：<ul><li>新测试目标 <code>AnnotatedDisassemblyTests</code> 收测反汇编的四个文件，加上从 <code>SymbolicationTests</code> 拆出来的两条测试与两个辅助。</li><li>只碰识别层的测试一条都没有，所以不建 <code>SwiftCodeReferencesTests</code>；经分析器测识别层的测试留在 <code>CrossReferenceAnalysisTests</code>，它直接依赖 <code>SwiftCodeReferences</code> 以访问 <code>package</code> 成员。</li><li>两边共用的 <code>SharedAnalyzer</code>、<code>RunningCacheFileAnalyzer</code> 挪进新的测试支持模块 <code>Sources/TestSupport/CrossReferenceTestingSupport</code>（依赖 <code>CrossReferenceAnalysis</code> 与 <code>SwiftSectionFixtureSupport</code>，改为 <code>public</code>）；不放进 <code>SwiftSectionTestingSupport</code>，免得依赖它的十几个测试目标都被拖上交叉引用。</li><li><code>ImageScanConcurrency</code> 留在 <code>CrossReferenceAnalysisTests</code>；<code>ParallelScanSourceTests</code> 另扫 <code>AnnotatedDisassemblyTests</code> 目录，那里不许出现 <code>DispatchQueue.concurrentPerform</code>——要并行扫整镜像的测试放 <code>CrossReferenceAnalysisTests</code>。<code>MemoryAccessScanTests</code> 的模块列表加上两个新模块。</li></ul></li><li><strong>使用方</strong>：SwiftSectionKit 依赖新 product，<code>DisassembleRequest.swift</code> 加 import；<code>swift-section</code> 的命令行用到 <code>FunctionDisassembly.AnnotatedTextStyle</code> 的文件加 import，并在 <code>Tuist/CommandLine/Project.swift</code> 加 <code>.external(name: "AnnotatedDisassembly")</code>；RuntimeViewer 的 <code>RuntimeViewerCrossReferences</code> 与它的测试目标依赖新 product，用到反汇编的三个文件加 import，<code>Tuist.swift</code> 的 <code>sourceDependencyTargetNames</code> 加两个新 target。</li><li><strong>验收的核心是「输出一字节不变」</strong>：拆分前先用当前 <code>next</code> 编的 release <code>swift-section</code> 在固定样本上记一份基线（见详细设计「输出基线」），每步之后与收尾时用新编的 CLI 重跑、逐文件 <code>cmp</code>。</li></ul>
+<h3>非目标</h3>
+<ul><li><strong>不改任何行为与输出</strong>：纯搬家；改输出属于别的提案。</li><li><strong>不改公开类型与方法的名字</strong>：唯一的源码变化是多一行 <code>import</code>。</li><li><strong>不做 <code>SwiftCodeReferences</code> 的公开 product、不建它的测试目标</strong>：没有外部使用方，也没有能脱离分析器的测试。</li><li><strong>不再细拆地址符号化</strong>：用户选了三块；<code>symbolicate</code> 用的那部分留在门面。</li><li><strong>不动 MachOKitExtensions、MachOObjCSection 的模块</strong>：那两层 0098 已经拆好。</li><li><strong>不提供 <code>@available(renamed:)</code> 式的过渡</strong>：跨模块搬家没有这种机制，靠发版说明告知（见影响）。</li></ul>
+</section>
+
+<section id="motivation">
+  <h2>动机</h2>
+<p>完整动机见愿景《<a href="../Visions/ReverseEngineeringWithoutIDA.md">不依赖 IDA 的逆向</a>》（「我们选的方向」第 6 条的分层）。这一步特有的：</p>
+<ul><li>0097 拆层时，<code>CrossReferenceAnalysis</code> 定位是「Swift 层与门面」；之后 0118 把单函数反汇编和注解文本加进来，紧凑写法又在上面加了一种排法。现在 22 个文件、约 4,200 行里混着三类职责：Swift 识别（<code>Scanning/</code>，约 1,000 行）、门面与模型（约 2,400 行）、反汇编呈现（约 940 行）。用户看过之后认为这些不该全塞在一个模块里。</li><li>反汇编把 <code>MachODisassembly</code>（Capstone）变成了整个模块的依赖：RuntimeViewer 的交叉引用、SwiftSectionKit 的 <code>refs</code> / <code>symbolicate</code> 都不需要反汇编，却都要链接 Capstone。</li><li>Swift 识别层与 ObjC 识别层不对称：ObjC 那层是 MachOObjCSection 里独立的 <code>ObjCCodeReferences</code>，Swift 那层却和门面混在一起，层与层的边界只能靠阅读约定。</li></ul>
+</section>
+
+<section id="research">
+  <h2>调研</h2>
+  <details>
+    <summary>现状代码、使用方、测试、Tuist 与前人做法</summary>
+    <div class="details-body">
+<ul><li><strong>现状代码怎么走的</strong>（<code>Sources/Analysis/CrossReferenceAnalysis/</code>，以落地紧凑写法后的 <code>next</code> 为准）：<ul><li>Swift 识别层：<code>Scanning/SwiftCodeReferenceRecognizer.swift</code>（394 行）、<code>SwiftMetadataNames.swift</code>（242）、<code>SwiftRuntimeHelperNames.swift</code>（58）、<code>SwiftTypeIndex.swift</code>（273）、<code>CodeImage+SwiftSection.swift</code>（13）。没有一个 <code>public</code> 声明，只被门面的 <code>CrossReferenceAnalyzer.swift</code>、<code>+SwiftTypes.swift</code>、<code>+Symbolication.swift</code> 使用。唯一的反向牵连：<code>SwiftTypeIndex.swift:115</code> 调门面上的静态方法 <code>CrossReferenceAnalyzer.nominalKeys(in:)</code>（定义在 <code>CrossReferenceAnalyzer+SwiftTypes.swift:171</code>）。</li><li>反汇编呈现：<code>Disassembly/FunctionDisassembly.swift</code>（122）、<code>Disassembly/AnnotatedDisassemblyText.swift</code>（576，含紧凑样式）、<code>CrossReferenceAnalyzer+Disassembly.swift</code>（173，<code>disassembly(of:)</code> 与嵌套类型 <code>DisassemblyError</code>）。门面里只有 <code>CrossReferenceAnalyzer+Disassembly.swift</code> <code>import MachODisassembly</code>。反汇编扩展用到分析器的内部成员：<code>imageSet</code>、<code>functionTable(ofImageAt:)</code>、<code>Self.objectiveCSlotSectionNames</code>，以及门面里的 <code>DisplayNameSpeller</code>、<code>UnnamedFunctionContext.summary(spelledBy:)</code>。</li><li>两处放错了位置：<code>Disassembly/DisplayNameSpeller.swift</code> 在反汇编目录里，却被门面的 <code>CrossReferenceAnalyzer+FunctionContexts.swift</code> 与 <code>CodeFunction.Name.displayName(swiftSymbols:)</code> 用；公开枚举 <code>SwiftSymbolSpelling</code> 定义在 <code>AnnotatedDisassemblyText.swift</code> 里，门面同样在用。</li><li><code>Exports.swift</code> <code>@_exported import MachOCodeReferences</code> 与 <code>ObjCCodeReferences</code>，让 <code>CodeLocation</code> 等值类型随门面一起可见；<code>PublicNameTests</code> 守着这一点。</li></ul></li><li><strong>使用方</strong>：<ul><li>本库：SwiftSectionKit 有 8 个文件 <code>import CrossReferenceAnalysis</code>，只有 <code>DisassembleRequest.swift</code> 用反汇编；<code>swift-section</code> 的 <code>DisassembleCommand.swift</code>、<code>FunctionsCommand.swift</code>；<code>Tuist/CommandLine/Project.swift:21</code> 手写了 <code>.external(name: "CrossReferenceAnalysis")</code>，要与 <code>swift-section</code> 的依赖一致；<code>README.md:74</code> 的 product 表。</li><li>RuntimeViewer：10 个源文件 import 它，用到反汇编的是 <code>RuntimeViewerCore/Sources/RuntimeViewerCrossReferences/Analysis/CrossReferenceQuery.swift</code> 与测试 <code>CrossReferenceFunctionCatalogTests.swift</code>、<code>MCPCrossReferenceToolTests.swift</code>；<code>RuntimeViewerCore/Package.swift</code> 第 371、434 行依赖 product <code>CrossReferenceAnalysis</code>；<code>Tuist.swift</code> 第 93 行的 <code>sourceDependencyTargetNames</code> 列着它（第 64 行列着 <code>MachODisassembly</code>）。</li></ul></li><li><strong>测试</strong>（<code>Tests/CrossReferenceAnalysisTests/</code>，44 个文件，约 6,700 行）：<ul><li>没有一个测试单独构造识别层的类型，碰到 <code>Scanning/</code> 的测试都先造 <code>CrossReferenceAnalyzer</code> 再调（<code>FallbackNamingTests</code>、<code>FileModeTests</code>、<code>PreparedImageDataTests</code>、<code>RecognizerExtensionPointTests</code>、<code>SwiftTypeReferenceTests</code>、<code>StrippedStandaloneInstantiationTests</code>）；其中几个直接用 internal 的 <code>SwiftMetadataNames.of(_:)</code>、<code>SwiftTypeIndex</code>。</li><li>测反汇编的：<code>AnnotatedDisassemblyTextTests</code>、<code>AnnotatedDisassemblyCheckpointTests</code>、<code>DisassemblyTests</code>、<code>DisassemblyScanAgreementTests</code>，以及 <code>SymbolicationTests</code> 里的辅助 <code>operationStart(in:)</code>、<code>selectorArgumentAddress(in:)</code> 和依赖它们的 <code>aSelectorStringACacheLoadWasRewrittenIntoIsASelector</code>、<code>aSlotHoldingADataSymbolNamesIt</code>（<code>AnnotatedDisassemblyTextTests</code> 也用这两个辅助）。</li><li>两边共用的辅助：<code>SharedAnalyzer</code>（<code>CrossReferenceAnalyzerTests.swift:11</code>）、<code>RunningCacheFileAnalyzer</code>（<code>FileModeTests.swift:13</code>），都依赖 <code>CrossReferenceAnalyzer</code>。<code>Sources/TestSupport/</code> 现有的支持模块都不依赖 <code>CrossReferenceAnalysis</code>。</li><li>读源码的守卫：<code>MemoryAccessScanTests</code> 扫写死的模块列表 <code>["CrossReferenceAnalysis"]</code>；<code>ParallelScanSourceTests</code> 只扫自己所在的测试目录，并要求目录里有 <code>ImageScanConcurrency.swift</code>；<code>AbbreviatedIdentifierScanTests</code>、<code>AddressMaskScanTests</code> 扫整个包，不受影响。CI（<code>.github/workflows/macOS.yml</code>）按套件名挑测试，名单里没有交叉引用的套件。</li></ul></li><li><strong>Tuist</strong>：根 <code>Package.swift</code> 末尾的 <code>TUIST_MAPS_LOCAL_PACKAGE_TESTS</code> 块会给「只被测试依赖、没有 product 的普通 target」自动补一个同名 product，所以包内 target 与测试支持模块在 Tuist 下不会被拒（<code>TuistScript.sh</code> 约第 716 行的检查）。</li><li><strong>前人怎么做的</strong>：0097 先在本库把交叉引用拆成核心、ObjC、Swift 三个模块，用源码扫描守住每层能 import 什么，0098 再整体搬出；<code>ObjCCodeReferences</code> 是同样位置上 ObjC 的识别层。本次的 <code>SwiftCodeReferences</code> 照它命名。</li><li><strong>验证过什么</strong>：无小实验（用户选不做）。「另一个模块里的扩展给 <code>CrossReferenceAnalyzer</code> 加公开方法与嵌套公开类型、经 <code>package</code> 访问分析器内部成员」是 Swift 的常规能力，本库已有跨模块扩展的先例，第 3 步一开始就会编到。</li></ul>
+    </div>
+  </details>
+</section>
+
+<section id="impact">
+  <h2>影响</h2>
+<h3>源码兼容性（source compatibility）</h3>
+<p>有破坏，只有一处：用到 <code>CrossReferenceAnalyzer.disassembly(of:)</code>、<code>CrossReferenceAnalyzer.DisassemblyError</code>、<code>FunctionDisassembly</code>（含 <code>annotatedText</code> 与 <code>AnnotatedTextStyle</code>）的文件，要多 <code>import AnnotatedDisassembly</code>，SwiftPM 清单要多依赖 product <code>AnnotatedDisassembly</code>。</p>
+<pre><code>// before
+import CrossReferenceAnalysis
+let text = try analyzer.disassembly(of: function).annotatedText()
+
+// after
+import CrossReferenceAnalysis
+import AnnotatedDisassembly
+let text = try analyzer.disassembly(of: function).annotatedText()</code></pre>
+<p>其余公开 API（<code>CrossReferenceAnalyzer</code> 的扫描与查询、<code>CodeReference*</code>、<code>AddressSymbolication</code>、<code>CodeFunction.Name.displayName(swiftSymbols:)</code>、<code>SwiftSymbolSpelling</code>、<code>UnnamedFunctionContext</code>）仍在 <code>CrossReferenceAnalysis</code>，不变。跨模块搬家没有 <code>@available(renamed:)</code> 式的过渡，发版说明写清。</p>
+<h3>下游影响</h3>
+<ul><li>本仓库：<code>CrossReferenceAnalysis</code>、<code>SwiftSectionKit</code>、<code>swift-section</code>；测试目标 <code>CrossReferenceAnalysisTests</code>（拆出 <code>AnnotatedDisassemblyTests</code>）、<code>SwiftSectionKitTests</code>、<code>SwiftSectionCommandTests</code>。</li><li>RuntimeViewer：<code>RuntimeViewerCore</code> 的 <code>RuntimeViewerCrossReferences</code> 与测试、<code>RuntimeViewerMCP</code> 的测试；<code>Tuist.swift</code>。它按本库 <code>next</code> 分支依赖，收尾推送本库 <code>next</code> 后要同批更新它的锁文件。</li><li>MachOKitUI 等其他下游：若用到反汇编接口也要加 import；只查交叉引用的不受影响，并且不再链接 Capstone。</li></ul>
+<h3>文档与示例（条件项）</h3>
+<ul><li>发版说明：<code>CrossReferenceAnalyzer.disassembly(of:)</code> 与 <code>FunctionDisassembly</code> 移到新 product <code>AnnotatedDisassembly</code>，用到的文件要 <code>import AnnotatedDisassembly</code>；<code>CrossReferenceAnalysis</code> 不再依赖 Capstone。</li></ul>
+</section>
+
+<section id="steps">
+  <h2>落地步骤</h2>
+  <details>
+    <summary>7 步、2 个检查点，带验收</summary>
+    <div class="details-body">
+<ul><li><strong>先在模块内理顺依赖</strong>：<code>DisplayNameSpeller</code> 与 <code>SwiftSymbolSpelling</code> 挪进 <code>Naming/</code>，<code>nominalKeys(in:)</code> 挪到 <code>SwiftTypeIndex</code> —— 改动地图第 1–3 行<ul><li>依赖：无（紧凑写法已落地）</li><li>行为：没有新行为；<code>SwiftTypeReferenceTests</code>、<code>TypeNameRetentionTests</code>、<code>UnnamedFunctionContextTests</code>、<code>AnnotatedDisassemblyTextTests</code> 照旧通过</li><li>验收：先记输出基线（详细设计「输出基线」），再 <code>queued-build swift test --filter CrossReferenceAnalysisTests --skip IntegrationTests</code> → 退出码 0；新编 release CLI 重跑基线 → 全部 <code>cmp</code> 相同</li><li>证据：</li></ul></li><li><strong>建 <code>SwiftCodeReferences</code></strong> —— 改动地图第 4–7 行<ul><li>依赖：步骤 1</li><li>行为：<code>CrossReferenceAnalysis</code> 不再含 <code>Scanning/</code>；<code>MemoryAccessScanTests</code> 扫到新模块；<code>SwiftTypeReferenceTests</code> 等经分析器测识别层的测试照旧通过</li><li>验收：<code>queued-build swift build --target SwiftCodeReferences</code> → 退出码 0；<code>--filter CrossReferenceAnalysisTests</code> → 退出码 0；基线 <code>cmp</code> 全部相同</li><li>证据：</li></ul></li><li><strong>建 <code>AnnotatedDisassembly</code> 与测试支持模块，拆出 <code>AnnotatedDisassemblyTests</code></strong> —— 改动地图第 8–14 行<ul><li>依赖：步骤 2</li><li>行为：<code>AnnotatedDisassemblyTextTests</code>、<code>AnnotatedDisassemblyCheckpointTests</code>、<code>DisassemblyTests</code>、<code>DisassemblyScanAgreementTests</code> 与从 <code>SymbolicationTests</code> 拆出的两条在 <code>AnnotatedDisassemblyTests</code> 里通过；<code>ParallelScanSourceTests</code> 也扫新测试目录；<code>MemoryAccessScanTests</code> 扫到 <code>AnnotatedDisassembly</code></li><li>验收：<code>queued-build swift build --target CrossReferenceAnalysis</code> 的构建日志里没有 Capstone 的编译单元（<code>grep -c -i capstone</code> 为 0），且 <code>Package.swift</code> 里 <code>CrossReferenceAnalysis</code> 的依赖不含 <code>MachODisassembly</code>；<code>--filter 'CrossReferenceAnalysisTests|AnnotatedDisassemblyTests'</code>（检查点测试带 <code>CROSS_REFERENCE_DISASSEMBLY_CHECKPOINT=1</code>）→ 退出码 0；基线 <code>cmp</code> 全部相同</li><li>证据：</li></ul></li><li><strong>本库的使用方</strong> —— 改动地图第 15–17 行<ul><li>依赖：步骤 3</li><li>行为：<code>DisassembleRequestTests</code>、<code>DisassemblyCommandTests</code>、<code>FunctionsRequestTests</code> 照旧通过</li><li>验收：<code>--filter 'SwiftSectionKitTests|SwiftSectionCommandTests'</code> → 退出码 0；<code>TUIST_SCRIPT_ROOT=/Volumes/DerivedData/Agents.noindex/claude/Tuist-MachOSwiftSection queued-build ./TuistScript.sh build</code> → 退出码 0</li><li>证据：</li></ul></li><li><strong>C1.</strong> <strong>检查点：本库拆完、输出不变</strong> —— 依赖：步骤 1–4<ul><li>验收：全量 <code>swift test --skip IntegrationTests</code> 没有新的红；release CLI 重跑整份基线，全部 <code>cmp</code> 相同</li><li>证据：</li></ul></li><li><strong>本库文档</strong> —— 改动地图第 18–22 行<ul><li>依赖：C1</li><li>行为：<code>AGENTS.md</code> 的模块层级与说明写到三个模块；两个新模块各有模块总结；<code>FunctionDisassembly.md</code> 搬进 <code>Modules/AnnotatedDisassembly/</code>，所有指向它的链接都改了；<code>Modules/README.md</code>、<code>TestSupport.md</code>、<code>README.md</code> 的 product 表、<code>Documentations/README.md</code> 跟上</li><li>验收：<code>rg</code> 全仓找不到指向旧路径 <code>Modules/CrossReferenceAnalysis/FunctionDisassembly.md</code> 的链接（提案与演进账本的历史记录除外）；文档里出现的模块名都在 <code>Package.swift</code> 里</li><li>证据：</li></ul></li><li><strong>RuntimeViewer</strong> —— 改动地图第 23–26 行<ul><li>依赖：C1</li><li>行为：<code>RuntimeViewerCrossReferences</code> 依赖 <code>AnnotatedDisassembly</code>；<code>CrossReferenceFunctionCatalogTests</code>、<code>MCPCrossReferenceToolTests</code> 照旧逐字相同；<code>./TuistScript.sh check</code> 通过</li><li>验收：沙盒里（照紧凑写法的做法，对着本库功能分支）<code>RuntimeViewerCore</code>、<code>RuntimeViewerCommandLine</code>、<code>RuntimeViewerMCP</code> 的相关测试退出码 0；独立 host 下 <code>runtime-viewer-cli disassemble --compact</code> 与 <code>swift-section disassemble --compact</code> 对 <code>-[NSOperation start]</code> <code>cmp</code> 相同</li><li>证据：</li></ul></li><li><strong>C2.</strong> <strong>检查点：两个仓库都拆完、对得上</strong> —— 依赖：步骤 5、6<ul><li>验收：步骤 6 的 <code>cmp</code> 再跑一次；RuntimeViewer 的 <code>RuntimeViewerCore</code> 整包测试没有新的红</li><li>证据：</li></ul></li><li><strong>按顺序合并与更新 pin</strong>（收尾时由 <code>finish-feature</code> 做）—— 改动地图末行<ul><li>依赖：C2</li><li>行为：本库合进 <code>next</code> 并推送 → RuntimeViewer 更新锁文件与依赖、合进它的 <code>next</code></li><li>验收：RuntimeViewer 在全新 scratch、不设 <code>USING_LOCAL_DEPENDENCIES</code> 时编译通过</li><li>证据：</li></ul></li></ul>
+    </div>
+  </details>
+</section>
+
+<section id="results">
+  <h2>实测结果</h2>
+  <p>实现后填写。</p>
+</section>
+
+<section id="follow-ups">
+  <h2>后续项</h2>
+<ul><li><strong><code>SwiftCodeReferences</code> 的单元测试</strong>：现在所有识别层测试都经分析器驱动；要给识别层建独立的测试 seam（不造整个分析器就能喂指令与元数据），属于另一件事。</li></ul>
+</section>
+
+<section id="log">
+  <h2>决策日志</h2>
+  <details>
+    <summary>8 条，最近一条：验收以输出逐字节不变为准</summary>
+    <div class="details-body">
+<div class="table-wrap"><table><thead><tr><th>日期</th><th>变更</th><th>说明</th></tr></thead><tbody><tr><td>2026-12-13</td><td>Created as Draft</td><td>紧凑写法做完后，用户认为交叉引用、Swift 识别与反汇编呈现全塞在 <code>CrossReferenceAnalysis</code> 里不妥，要求拆成几个 target；按架构改动走完整档</td></tr><tr><td>2026-12-13</td><td>拆成三块</td><td>用户在两块（只移出反汇编）、三块、四块（再拆地址符号化）之间选了三块：Swift 识别层、门面、注解反汇编</td></tr><tr><td>2026-12-13</td><td>使用方加 import</td><td>用户选使用方多加一行 <code>import AnnotatedDisassembly</code>，不保留 <code>CrossReferenceAnalysis</code> 作 re-export 一切的伞模块：伞模块会让只查引用的使用方继续链接 Capstone，模块名的变动也更多</td></tr><tr><td>2026-12-13</td><td>紧凑写法先落地</td><td>用户定先按已定方式收尾紧凑写法，拆分在落地后的 <code>next</code> 上做；紧凑写法改的正是要搬走的文件</td></tr><tr><td>2026-12-13</td><td>测试跟着模块拆</td><td>用户定测试跟着被测代码走。调研发现没有一个测试只碰识别层，所以不建 <code>SwiftCodeReferencesTests</code>；共用辅助进新的测试支持模块，不放进 <code>SwiftSectionTestingSupport</code></td></tr><tr><td>2026-12-13</td><td>可选工序</td><td>用了带验收；没用独立方案对比（用户的决定都已定下，切分点来自文件之间的实际依赖）、做小实验（跨模块扩展是常规能力，第 3 步一开始就会编到）</td></tr><tr><td>2026-12-13</td><td><code>SwiftSymbolSpelling</code> 与 <code>DisplayNameSpeller</code> 留在门面</td><td>调研发现门面的函数清单与名字拼写都用它们，放进反汇编模块会形成反向依赖</td></tr><tr><td>2026-12-13</td><td>验收以输出逐字节不变为准</td><td>纯搬家最怕悄悄改了行为；拆分前记一份 <code>refs</code>、<code>functions</code>、<code>disassemble</code>（含 <code>--compact</code> 与 JSON）、<code>symbolicate</code> 的基线，每步之后逐文件比对</td></tr></tbody></table></div>
+    </div>
+  </details>
+</section>
+
+</main>
+</div>
+</body>
+</html>
