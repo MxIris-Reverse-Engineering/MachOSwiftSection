@@ -291,7 +291,7 @@ extension RuntimeEngine {
    - 依赖：步骤 2
    - 行为：`collect_swift_section.py` 另存 `--compact` 文本；`score.py` 报告紧凑文本的篇幅，并按偏移找到每条事实所在的行、核对注释里有它；`README.md` 的结果表加一栏
    - 验收：`SWIFT_SECTION=<release 构建> Scripts/AnnotatedDisassemblyMeasurement/run_all.sh` → 退出码 0；紧凑文本约 22 万字符（Hex-Rays 的 1.0–1.1 倍），945 条事实在紧凑文本里全部点名；对齐一栏的数字与 2026-12-13 相同
-   - 证据：
+   - 证据（已完成，2026-12-13，Ultra，主会话用新工作目录复跑）：`run_all.sh` → 退出码 0；紧凑文本 220,663 字符（约 55,165 token），是 Hex-Rays 带行地址 212,963 字符的 1.04 倍；`Compact text, facts found on the line at their offset: 945 correct, 0 wrong, 0 missing of 945`；对齐一栏 311,400 字符与 945/945、Hex-Rays 870/1/74 都与 2026-12-13 相同；两个卷下没有残留的克隆目录。实现者另用删掉一条注释、挪走一条注释的临时数据验证过紧凑核对会报「缺失」
 C1. **检查点：`swift-section` 一侧完整可用** —— 依赖：步骤 1–4
    - 验收：全量 `swift test --skip IntegrationTests` 没有新的红（已知红见项目记忆）；测量结果写进愿景「我们选的方向」第 1 条的「实测」一段
    - 证据：
@@ -348,3 +348,4 @@ C2. **检查点：两边入口一致** —— 依赖：步骤 7、8、9
 | 2026-12-13 | 第 1 步的细节 | 改写只换操作数里值等于目标地址、前面不紧跟字母数字或 `_` 的完整 `0x…` 记号；「在函数内」按 `[起点, 起点 + 大小)` 判，与注释按哪个函数命名互相独立；地址小于起点（只有手搭的模型）时行首写完整地址；桩去重认后面以 `-[` / `+[` 开头、以 ` <selector>]` 结尾的注释。检查点的「进程内与 cache 文件逐字相同」仍只比对齐样式 |
 | 2026-12-13 | 第 2 步的细节 | `--compact` 的帮助写明紧凑规则与不能和 `--json` 同用；冲突检查放在「至少选一个函数」之后、解析地址之前；JSON 路径显式传 `.aligned` |
 | 2026-12-13 | 第 3 步的细节 | skill 的第二段样例取 27.2 归档 cache 里 Foundation 的 `-[NSOperation start]`；篇幅写「约少 30%」；改动地图之外顺带把 SwiftSectionKit 模块文档 `ReferencesRequest.md` 与 `AGENTS.md` 里的旧签名 `annotatedText(swiftSymbols:context:)` 改成新签名；提案里的「存根」统一成项目术语表的「桩」 |
+| 2026-12-13 | 第 4 步的细节 | 偏移的起点取 JSON 里函数的地址并与紧凑文本表头核对；紧凑一栏先看分析给出的 key 对不对、再看那一行注释有没有显示它，找不到那一行算缺失；紧凑耗时另存 `compact-timings.json` |

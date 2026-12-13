@@ -1,15 +1,19 @@
 """Scores both readings against the ground truth and writes the report.
 
 Length: characters and lines of what an agent reads — `swift-section
-disassemble`'s text, and Hex-Rays' pseudocode as the MCP `decompile` tool
-returns it by default (with its `/*0x…*/` line addresses), plus the whole
-JSON of every page the tool needs. Tokens are approximated as characters / 4;
-the report says so.
+disassemble`'s text in both styles (aligned, and `--compact`), and Hex-Rays'
+pseudocode as the MCP `decompile` tool returns it by default (with its
+`/*0x…*/` line addresses), plus the whole JSON of every page the tool needs.
+Tokens are approximated as characters / 4; the report says so.
 
 Facts: every ground-truth fact is, in each reading, named correctly, named
 wrongly or missing.
 - swift-section: the fact's instruction line. Its own analysis must state the
-  ground truth's key there, and the comment must show it.
+  ground truth's key there, and the comment must show it. The aligned text is
+  read through the JSON's line of each instruction; the compact text by the
+  line starting with the fact's offset into the function (`+0x1c`), the
+  fact's address less the function's start, with the same rule. The compact
+  text is scored apart and changes neither of the other two scores.
 - Hex-Rays: the decompiled tree's calls and objects. One referring to the
   fact's target address is judged by what Hex-Rays prints for it: the right
   name (any symbol of the address the call reaches counts), another name, or
@@ -31,7 +35,7 @@ value, code after IDA's end of the function, a decompilation that failed — and
 `structural-verdicts.tsv` (committed beside the scripts) records each
 verdict, `confirmed` or `rejected`.
 
-Writes `report.md`, `details.tsv` and `structural-candidates.tsv` into the
+Writes `report.md`, `details.tsv` (one column per reading) and `structural-candidates.tsv` into the
 work directory and prints the report.
 """
 import collections
@@ -54,6 +58,9 @@ BLOCK_ENDING_MNEMONICS = ("b", "br", "braa", "brab", "braaz", "brabz", "ret", "r
 RETURN_MNEMONICS = ("ret", "retaa", "retab")
 # IDA's made-up names for a string: `cfstr_EnableFocusIte`, `aAppleinternalL_2`.
 STRING_AUTOMATIC_NAME = re.compile(r"&?(?:cfstr_|stru_|a[A-Z0-9])")
+# The start of a compact line: the instruction's offset into the function,
+# then a space and the mnemonic.
+COMPACT_LINE_OFFSET = re.compile(r"\+0x([0-9a-f]+)(?: |$)")
 
 
 # --- What each reading shows --------------------------------------------
@@ -84,6 +91,37 @@ def ours_outcome(fact, ours, lines):
         return "wrong"
     comment = ground_truth.comment_of(lines.get(fact["site"], ""))
     return "correct" if shows(fact["kind"], fact["key"], comment) else "missing"
+
+
+def compact_lines_by_offset(text, function_start):
+    """Each instruction line of the compact text by the offset it starts
+    with. The header, the one line starting otherwise, must name the function
+    start the offsets count from."""
+    lines = text.splitlines()
+    header = lines[0] if lines else ""
+    if re.search(r"(?<![0-9a-fx])%#x(?![0-9a-f])" % function_start, header) is None:
+        raise SystemExit("compact text does not start at %#x: %r" % (function_start, header))
+    by_offset = {}
+    for line in lines[1:]:
+        match = COMPACT_LINE_OFFSET.match(line)
+        if match:
+            by_offset[int(match.group(1), 16)] = line
+    return by_offset
+
+
+def compact_outcome(fact, ours, function_start, compact_lines):
+    """The fact as the compact text shows it: the analysis is the JSON's, as
+    for the aligned text; the comment is the one on the line starting with
+    the fact's offset."""
+    entries = ours.get((common.parse_address(fact["site"]), fact["kind"]))
+    if not entries:
+        return "missing"
+    if not agrees_with_fact(fact, entries[0]["key"]):
+        return "wrong"
+    line = compact_lines.get(common.parse_address(fact["site"]) - function_start)
+    if line is None:
+        return "missing"
+    return "correct" if shows(fact["kind"], fact["key"], ground_truth.comment_of(line)) else "missing"
 
 
 def mention(address, kind, key, text, resolved=None, symbol=None):
@@ -280,16 +318,21 @@ def percentage(part, whole):
     return "%.1f%%" % (100.0 * part / whole) if whole else "-"
 
 
+def ratio(part, whole):
+    return "%.2f×" % (float(part) / whole) if whole else "-"
+
+
 def main():
     truth = common.load_json(common.work_path("ground-truth.json"))
     timings = common.load_json(common.work_path("swift-section", "timings.json"))
+    compact_timings = common.load_json(common.work_path("swift-section", "compact-timings.json"))
     verdicts = load_structural_verdicts()
     pending_count = sum(1 for _ in open(common.work_path("needs-adjudication.tsv"))) - 1
 
     totals = collections.defaultdict(lambda: collections.Counter())
     by_kind = collections.defaultdict(lambda: collections.Counter())
     bases = collections.Counter()
-    ours_seconds, hexrays_seconds, database_open_seconds = [], [], {}
+    ours_seconds, compact_seconds, hexrays_seconds, database_open_seconds = [], [], [], {}
     details = []
     candidates_rows = []
     unexplained_rows = []
@@ -306,8 +349,11 @@ def main():
         document = common.load_json(common.sample_file("swift-section", sample["group"], address, ".json"))
         record = common.load_json(common.sample_file("hexrays", sample["group"], address, ".json"))
         ours_text = open(common.sample_file("swift-section", sample["group"], address, ".txt")).read()
+        compact_text = open(common.sample_file("swift-section", sample["group"], address, ".compact.txt")).read()
         ours, _, _, _ = ground_truth.swift_section_facts(document)
         lines = {instruction["address"]: instruction["text"] for instruction in document["functions"][0]["instructions"]}
+        function_start = common.parse_address(document["functions"][0]["function"]["address"])
+        compact_lines = compact_lines_by_offset(compact_text, function_start)
         facts = entry["facts"]
 
         pages = record.get("pages", [])
@@ -317,12 +363,15 @@ def main():
             counter["functions"] += 1
             counter["ours characters"] += len(ours_text)
             counter["ours lines"] += ours_text.count("\n")
+            counter["compact characters"] += len(compact_text)
+            counter["compact lines"] += compact_text.count("\n")
             counter["hexrays characters"] += len(hexrays_code)
             counter["hexrays lines"] += hexrays_code.count("\n") + (1 if hexrays_code else 0)
             counter["hexrays characters without addresses"] += len(record.get("codeWithoutAddresses") or "")
             counter["hexrays json characters"] += hexrays_json
             counter["hexrays calls"] += len(pages)
         ours_seconds.append(timings[identifier])
+        compact_seconds.append(compact_timings[identifier])
         if "decompileSeconds" in record:
             hexrays_seconds.append(record["decompileSeconds"])
         database_open_seconds[record.get("database")] = record.get("databaseOpenSeconds")
@@ -333,15 +382,17 @@ def main():
         totals["all"]["hexrays abbreviated strings"] += sum(abbreviated)
         for fact, hexrays_outcome in zip(facts, hexrays_outcomes):
             outcome = ours_outcome(fact, ours, lines)
+            compact = compact_outcome(fact, ours, function_start, compact_lines)
             bases[fact["basis"].split(":")[0]] += 1
             for counter in (totals["all"], totals[sample["group"]]):
                 counter["facts"] += 1
                 counter["ours " + outcome] += 1
+                counter["compact " + compact] += 1
                 counter["hexrays " + hexrays_outcome] += 1
             by_kind[fact["kind"]]["facts"] += 1
             by_kind[fact["kind"]]["ours " + outcome] += 1
             by_kind[fact["kind"]]["hexrays " + hexrays_outcome] += 1
-            details.append((sample["group"], sample["address"], fact["site"], fact["kind"], fact["key"], fact["basis"], outcome, hexrays_outcome))
+            details.append((sample["group"], sample["address"], fact["site"], fact["kind"], fact["key"], fact["basis"], outcome, compact, hexrays_outcome))
         for candidate in unexplained:
             totals["all"]["hexrays unexplained names"] += 1
             totals[sample["group"]]["hexrays unexplained names"] += 1
@@ -358,35 +409,43 @@ def main():
         report.append("**%d facts await adjudication and are left out** (`needs-adjudication.tsv`); these numbers are not final.\n" % pending_count)
     all_totals = totals["all"]
     report.append("## Summary (%d functions; tokens are approximated as characters / 4)\n" % all_totals["functions"])
-    report.append("| | swift-section disassemble | Hex-Rays through MCP decompile |")
-    report.append("|---|---|---|")
-    report.append("| characters | %d | %d (%d without line addresses) |" % (all_totals["ours characters"], all_totals["hexrays characters"], all_totals["hexrays characters without addresses"]))
-    report.append("| approximate tokens | %d | %d |" % (all_totals["ours characters"] // 4, all_totals["hexrays characters"] // 4))
-    report.append("| characters of the whole tool response | %d | %d (%d calls) |" % (all_totals["ours characters"], all_totals["hexrays json characters"], all_totals["hexrays calls"]))
-    report.append("| lines | %d | %d |" % (all_totals["ours lines"], all_totals["hexrays lines"]))
+    report.append("| | swift-section disassemble | swift-section disassemble --compact | Hex-Rays through MCP decompile |")
+    report.append("|---|---|---|---|")
+    report.append("| characters | %d | %d | %d (%d without line addresses) |" % (all_totals["ours characters"], all_totals["compact characters"], all_totals["hexrays characters"], all_totals["hexrays characters without addresses"]))
+    report.append("| characters against Hex-Rays with line addresses | %s | %s | 1.00× |" % (ratio(all_totals["ours characters"], all_totals["hexrays characters"]), ratio(all_totals["compact characters"], all_totals["hexrays characters"])))
+    report.append("| approximate tokens | %d | %d | %d |" % (all_totals["ours characters"] // 4, all_totals["compact characters"] // 4, all_totals["hexrays characters"] // 4))
+    report.append("| characters of the whole tool response | %d | %d | %d (%d calls) |" % (all_totals["ours characters"], all_totals["compact characters"], all_totals["hexrays json characters"], all_totals["hexrays calls"]))
+    report.append("| lines | %d | %d | %d |" % (all_totals["ours lines"], all_totals["compact lines"], all_totals["hexrays lines"]))
     for outcome in OUTCOMES:
-        report.append("| facts %s | %d (%s) | %d (%s) |" % (
+        report.append("| facts %s | %d (%s) | %d (%s) | %d (%s) |" % (
             outcome, all_totals["ours " + outcome], percentage(all_totals["ours " + outcome], all_totals["facts"]),
+            all_totals["compact " + outcome], percentage(all_totals["compact " + outcome], all_totals["facts"]),
             all_totals["hexrays " + outcome], percentage(all_totals["hexrays " + outcome], all_totals["facts"]),
         ))
-    report.append("| of the missing: strings shown only by IDA's made-up name (`cfstr_…`) | - | %d |" % all_totals["hexrays abbreviated strings"])
-    report.append("| strings, selectors and classes printed that no fact accounts for | - | %d |" % all_totals["hexrays unexplained names"])
-    report.append("| structural errors | - | %d confirmed, %d unreviewed, %d rejected |" % (all_totals["structural confirmed"], all_totals["structural unreviewed"], all_totals["structural rejected"]))
-    report.append("| median seconds per function | %.3f (a process per call, cache opened each time) | %.3f (decompilation only; opening the databases: %s) |" % (
-        statistics.median(ours_seconds) if ours_seconds else 0, statistics.median(hexrays_seconds) if hexrays_seconds else 0,
+    report.append("| of the missing: strings shown only by IDA's made-up name (`cfstr_…`) | - | - | %d |" % all_totals["hexrays abbreviated strings"])
+    report.append("| strings, selectors and classes printed that no fact accounts for | - | - | %d |" % all_totals["hexrays unexplained names"])
+    report.append("| structural errors | - | - | %d confirmed, %d unreviewed, %d rejected |" % (all_totals["structural confirmed"], all_totals["structural unreviewed"], all_totals["structural rejected"]))
+    report.append("| median seconds per function | %.3f (a process per call, cache opened each time) | %.3f (the same) | %.3f (decompilation only; opening the databases: %s) |" % (
+        statistics.median(ours_seconds) if ours_seconds else 0, statistics.median(compact_seconds) if compact_seconds else 0,
+        statistics.median(hexrays_seconds) if hexrays_seconds else 0,
         ", ".join("%s %.0f s" % (os.path.basename(path), seconds) for path, seconds in database_open_seconds.items() if seconds is not None),
+    ))
+    report.append("\nCompact text, facts found on the line at their offset: %d correct, %d wrong, %d missing of %d." % (
+        all_totals["compact correct"], all_totals["compact wrong"], all_totals["compact missing"], all_totals["facts"],
     ))
     report.append("\nGround truth: %d facts — %s.\n" % (all_totals["facts"], ", ".join("%s %d" % item for item in sorted(bases.items()))))
 
     report.append("## By group\n")
-    report.append("| group | functions | characters (ours / Hex-Rays) | correct (ours / Hex-Rays) | wrong | missing | structural (confirmed / unreviewed) |")
-    report.append("|---|---|---|---|---|---|---|")
+    report.append("| group | functions | characters (ours / compact / Hex-Rays) | correct (ours / Hex-Rays) | wrong | missing | compact (correct / wrong / missing) | structural (confirmed / unreviewed) |")
+    report.append("|---|---|---|---|---|---|---|---|")
     for group in common.SAMPLE_GROUPS:
         counter = totals[group["identifier"]]
-        report.append("| %s | %d | %d / %d | %d / %d of %d | %d / %d | %d / %d | %d / %d |" % (
-            group["identifier"], counter["functions"], counter["ours characters"], counter["hexrays characters"],
+        report.append("| %s | %d | %d / %d / %d | %d / %d of %d | %d / %d | %d / %d | %d / %d / %d | %d / %d |" % (
+            group["identifier"], counter["functions"], counter["ours characters"], counter["compact characters"], counter["hexrays characters"],
             counter["ours correct"], counter["hexrays correct"], counter["facts"], counter["ours wrong"], counter["hexrays wrong"],
-            counter["ours missing"], counter["hexrays missing"], counter["structural confirmed"], counter["structural unreviewed"],
+            counter["ours missing"], counter["hexrays missing"],
+            counter["compact correct"], counter["compact wrong"], counter["compact missing"],
+            counter["structural confirmed"], counter["structural unreviewed"],
         ))
 
     report.append("\n## By kind of fact\n")
@@ -414,7 +473,7 @@ def main():
     text = "\n".join(report) + "\n"
     with open(common.work_path("report.md"), "w") as file:
         file.write(text)
-    ground_truth.write_tsv(common.work_path("details.tsv"), ["group", "function", "site", "kind", "key", "basis", "swift-section", "Hex-Rays"], details)
+    ground_truth.write_tsv(common.work_path("details.tsv"), ["group", "function", "site", "kind", "key", "basis", "swift-section", "swift-section compact", "Hex-Rays"], details)
     ground_truth.write_tsv(common.work_path("structural-candidates.tsv"), ["group", "function", "name", "check", "verdict", "evidence"], candidates_rows)
     ground_truth.write_tsv(common.work_path("hexrays-unexplained-names.tsv"), ["group", "function", "kind", "key", "printed", "address"], unexplained_rows)
     print(text)
