@@ -327,7 +327,7 @@ C2. **检查点：两边入口一致** —— 依赖：步骤 7、8、9
     - 依赖：C2
     - 行为：本库发版（或按 RuntimeViewer 现行的依赖方式给出可解析的版本）→ RuntimeViewer 抬依赖下限、更新锁文件与 `Tuist.swift`（若有新 product，本次预计没有）→ 合进 RuntimeViewer 的 `next`
     - 验收：RuntimeViewer 在全新 scratch、不设 `USING_LOCAL_DEPENDENCIES` 时编译通过；`./TuistScript.sh check` 通过
-    - 证据：
+    - 证据（2026-12-13）：本库最终代码上全量 `swift test --skip IntegrationTests` 退出码 0（21 个测试包 2,932 条）后推送 `next`。RuntimeViewer 保留交付时的 `--no-ff` 合并（之上已有别的会话的提交，用户改定不再 squash），五份锁文件把本库钉到推送后的 `next`（`ec46181b`；Debug 工作区那份有别人未提交的改动，没动），按锁文件在全新 scratch、不设 `USING_LOCAL_DEPENDENCIES` 编 `RuntimeViewerCore` → `Build complete!`，锁文件不变；随后经用户同意连同 `next` 上别的会话的提交一起推送
 
 ## 实测结果
 
@@ -368,3 +368,4 @@ C2. **检查点：两边入口一致** —— 依赖：步骤 7、8、9
 | 2026-12-13 | RuntimeViewer 收尾时 squash 合并 | 用户选定：收尾把 RuntimeViewer 的功能分支合进它的 `next` 时 squash 成一个提交，满足它 `AGENTS.md` 要求命令行改动与 skill、插件版本同一提交的规则；先撤掉交付时在本地做的 `--no-ff` 合并再 squash，功能分支删前记下 SHA。本库照常 `--no-ff` |
 | 2026-12-13 | Implemented，取号 0121 | 用户看过后批准收尾。本库：功能分支两次合进 `next`（交付时一次，收尾前补合最后一个记决策的提交），在最终代码上重跑全量后推送；编号 0121、演进账本第 173 节。RuntimeViewer：交付时的本地 `--no-ff` 合并之上已有别的会话未推送的提交，撤不掉，原定的 squash 合并与推送等用户另定，锁文件随它一起更新 |
 | 2026-12-13 | 收尾的两项判断 | 配套文档：实现说明与使用指南都已随实现写好，登记在头部；新术语「compact annotated text（紧凑注解文本）」已登记术语表，收尾没有新增。演进账本记为第 173 节 |
+| 2026-12-13 | RuntimeViewer 落地 | 交付时的本地 `--no-ff` 合并之上已有别的会话未推送的提交，撤不掉；用户改定保留这次合并、不再 squash，并同意由本会话连同那些提交一起推送。锁文件更新后推送 RuntimeViewer `next` |
