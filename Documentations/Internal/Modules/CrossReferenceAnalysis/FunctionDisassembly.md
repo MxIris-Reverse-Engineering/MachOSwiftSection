@@ -1,7 +1,7 @@
 # `FunctionDisassembly`
 
 > 类型参考文档（type reference），属于 [CrossReferenceAnalysis 模块](../CrossReferenceAnalysis.md)，随代码维护。读者：维护者。
-> 文件：`Sources/Analysis/CrossReferenceAnalysis/Disassembly/FunctionDisassembly.swift`、`Disassembly/AnnotatedDisassemblyText.swift`、`Disassembly/DisplayNameSpeller.swift`、`CrossReferenceAnalyzer+Disassembly.swift`、`CrossReferenceAnalyzer+FunctionContexts.swift`。
+> 文件：`Sources/Analysis/CrossReferenceAnalysis/Disassembly/FunctionDisassembly.swift`、`Disassembly/AnnotatedDisassemblyText.swift`、`Naming/DisplayNameSpeller.swift`、`Naming/SwiftSymbolSpelling.swift`、`CrossReferenceAnalyzer+Disassembly.swift`、`CrossReferenceAnalyzer+FunctionContexts.swift`。
 
 ## 它是什么
 

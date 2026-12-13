@@ -29,7 +29,7 @@ struct SwiftTypeReferenceTests {
         var mangled = Substring(symbol)
         if mangled.hasPrefix("_") { mangled = mangled.dropFirst() }
         guard let node = try? demangleAsNode(String(mangled)) else { return nil }
-        return CrossReferenceAnalyzer.nominalKeys(in: node).first
+        return SwiftTypeIndex.nominalKeys(in: node).first
     }
 
     /// Wherever SwiftUICore calls a metadata accessor a symbol names, the

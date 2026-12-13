@@ -1,6 +1,6 @@
 # Draft - 拆分 CrossReferenceAnalysis：Swift 识别层与注解反汇编各成一个 target
 
-- **状态**: Accepted
+- **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2026-12-13
 - **最后更新**: 2026-12-13
@@ -279,7 +279,7 @@ let text = try analyzer.disassembly(of: function).annotatedText()
    - 依赖：无（紧凑写法已落地）
    - 行为：没有新行为；`SwiftTypeReferenceTests`、`TypeNameRetentionTests`、`UnnamedFunctionContextTests`、`AnnotatedDisassemblyTextTests` 照旧通过
    - 验收：先记输出基线（详细设计「输出基线」），再 `queued-build swift test --filter CrossReferenceAnalysisTests --skip IntegrationTests` → 退出码 0；新编 release CLI 重跑基线 → 全部 `cmp` 相同
-   - 证据：
+   - 证据（已完成，2026-12-13，Ultra）：基线由 `next` 的干净导出编的 release CLI 记录（12 条命令全部退出 0，120 份反汇编文件）；`--filter CrossReferenceAnalysisTests --skip IntegrationTests` → 退出码 0，`197 tests in 42 suites passed`；第 1 步的 release CLI 重跑基线 → 156 个文件 `cmp` 全部相同
 2. **建 `SwiftCodeReferences`** —— 改动地图第 4–7 行
    - 依赖：步骤 1
    - 行为：`CrossReferenceAnalysis` 不再含 `Scanning/`；`MemoryAccessScanTests` 扫到新模块；`SwiftTypeReferenceTests` 等经分析器测识别层的测试照旧通过
