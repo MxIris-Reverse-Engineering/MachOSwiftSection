@@ -323,7 +323,7 @@ C1. **检查点：`swift-section` 一侧完整可用** —— 依赖：步骤 1�
 C2. **检查点：两边入口一致** —— 依赖：步骤 7、8、9
    - 验收：步骤 7 的 `cmp` 再跑一次；经 MCP 调 `Disassemble`（`compact: true`）的 `text` 与命令行输出逐字相同（MCP 测试里比对）
    - 证据（已通过，2026-12-13，Ultra）：独立 host 下 `-[NSOperation start]`（337 行）与 `-[NSOperationQueue addOperation:]` 两个函数，`runtime-viewer-cli disassemble --compact` 与 `swift-section disassemble --compact` 都 `cmp` 相同；MCP 一侧由第 8 步的 `disassembleToolReturnsCompactTextWhenAsked` 与库的紧凑文本逐字比对，两边都等于同一个 `annotatedText(style: .compact)`
-10. **按顺序合并与钉版本** —— 改动地图末行
+10. **按顺序合并与钉版本**（收尾时由 `finish-feature` 做，见决策日志）—— 改动地图末行
     - 依赖：C2
     - 行为：本库发版（或按 RuntimeViewer 现行的依赖方式给出可解析的版本）→ RuntimeViewer 抬依赖下限、更新锁文件与 `Tuist.swift`（若有新 product，本次预计没有）→ 合进 RuntimeViewer 的 `next`
     - 验收：RuntimeViewer 在全新 scratch、不设 `USING_LOCAL_DEPENDENCIES` 时编译通过；`./TuistScript.sh check` 通过
@@ -331,7 +331,14 @@ C2. **检查点：两边入口一致** —— 依赖：步骤 7、8、9
 
 ## 实测结果
 
-实现后填写。
+| 验证 | 结果 |
+|---|---|
+| 本库全量 `swift test --skip IntegrationTests`（C1，第 4 步之后） | 退出码 0，21 个测试包 2,931 条全过。此后本库只改了帮助文字、文档注释并加了 1 条测试，相关套件（`AnnotatedDisassemblyTextTests`、`DisassemblyCommandTests`、`DisassembleRequestTests`）重跑全过 |
+| 测量（0118 的 40 个样本，`Scripts/AnnotatedDisassemblyMeasurement/run_all.sh`） | 紧凑文本 220,663 字符（约 55,165 token），是 Hex-Rays 带行地址 212,963 字符的 1.04 倍、Hex-Rays 经 MCP 的完整响应（约 64,785 token）的 0.85 倍；945 条事实在紧凑文本里全部按行首偏移找到并点名；对齐文本 311,400 字符与 945/945 不变 |
+| RuntimeViewer（沙盒，对着本库功能分支） | `RuntimeViewerCommandLine` 139 条、`RuntimeViewerMCP` 102 条全过；`RuntimeViewerCore` 整包：四个测试包里三个全过（36、93、251 条），`RuntimeViewerCoreTests` 1,013 条里 `RuntimeBackgroundIndexingManagerTests.cancelBatchStopsPendingItemsAndEmitsCancelledEvent` 失败一次（`batch.isCancelled`，跑了 4.1 秒，当时另一个会话的 RuntimeViewer 测试同时在跑）；它测后台索引的取消、不经本次改动的代码，单独连跑 3 次都过，判为负载下的偶发 |
+| 两边入口一致（C2） | 独立 host 下 `runtime-viewer-cli disassemble --compact` 与 `swift-section disassemble --compact` 对 `-[NSOperation start]`、`-[NSOperationQueue addOperation:]` 逐字相同；MCP 的 `text` 由测试与库的紧凑文本逐字比对 |
+
+没做的验证：Codex 的 `validate_plugin.py` 本机没有，两个插件只用 `claude-isolated plugin validate` 校验过；没有在 RuntimeViewer App 里看（改动只在命令行与 MCP 的文本输出，不涉及界面）；没有跑 release 构建的全量测试。
 
 ## 决策日志
 
@@ -357,3 +364,4 @@ C2. **检查点：两边入口一致** —— 依赖：步骤 7、8、9
 | 2026-12-13 | 自审第 1 轮 | 独立审查者审两个仓库功能分支的全部改动：没有严重问题；一般级 1 条（RuntimeViewer 两处 DocC 链接仍指向旧签名 `disassembly(of:inImageAt:)`）、建议级 1 条（RuntimeViewer 命令行指南一行仍写 `annotatedText(swiftSymbols:context:)`），都已改，全仓搜过没有同类残留；只改文档注释与指南，没有能变红的测试可写 |
 | 2026-12-13 | 自审第 2 轮 | 第 1 轮两条复核为已修好。新发现建议级 1 条已修：MCP `Disassemble` 的说明与 `swift-section disassemble` 的帮助都承诺函数内跳转的地址可以回传，紧凑文本里那是偏移，两处都补上「加上表头的起点」；回归测试 `MCPCrossReferenceToolTests.disassembleToolAdvertisesCompact` 新断言与 `DisassemblyCommandTests.helpSaysACompactOffsetIsAddedToTheHeadingsStart` 修前红、修后绿。一般级 1 条留到收尾：RuntimeViewer 的 `AGENTS.md` 要求改命令行的那个提交同时改 skill 并升插件版本，功能分支按步骤拆成了第 7 步与第 9 步两个提交；改正要重写已推送的功能分支，强推不在开工授权里，收尾合进 RuntimeViewer `next` 时由用户定用 squash 合并还是先整理提交 |
 | 2026-12-13 | 自审第 3 轮（最后一轮） | 第 2 轮两条复核为已修好与推迟成立。新发现只有建议级 1 条，已改：几处文档注释、帮助、MCP 说明与指南说紧凑文本保留对齐文本的每个名字，与去掉重复的 selector 桩名自相矛盾，改为「其余名字都在」或「除了重复的 selector 桩名」；只改措辞，相关测试重跑全过；最后一轮的修复没有再复审 |
+| 2026-12-13 | 实现完成，待用户看过后收尾 | 第 1–9 步与 C1、C2 都有证据，三轮自审处理完（最后一轮的措辞修正没有再复审）。文档判断：使用指南（两个 agent skill、RuntimeViewer 的指南与 Wiki）与实现说明（`FunctionDisassembly.md`、RuntimeViewer 的模块地图）都已同批写好；新术语「compact annotated text（紧凑注解文本）」已登记术语表；演进账本的一节按 A105 留到落地取号时写；配套文档字段落地时登记。第 10 步与 RuntimeViewer 提交怎么合（squash 还是先整理）留给收尾 |
