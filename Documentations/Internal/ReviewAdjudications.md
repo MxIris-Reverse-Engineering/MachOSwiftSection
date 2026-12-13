@@ -1454,7 +1454,7 @@
 
 ## A118 — RuntimeViewer 的功能分支提交时没跑 `./TuistScript.sh check`（2026-12-14 split-cross-reference-analysis 自审第 1 轮 R1-5、第 2 轮 R2-9，**推迟到钉版本**）
 
-- **裁决**：推迟（2026-12-14）：`check` 作为第 7 步（本库落地、RuntimeViewer 锁文件改钉新版本之后）的验收，通过之前 RuntimeViewer 的这条分支不合进它的 `next`。
+- **裁决**：推迟（2026-12-14）：`check` 作为第 7 步（本库落地、RuntimeViewer 锁文件改钉新版本之后）的验收，通过之前 RuntimeViewer 的这条分支不正式落地（不推送进它共享的 `next`；为了让用户就地看效果在本地合进常驻检出不算）。
 - **发现**：RuntimeViewer `AGENTS.md` 规定改了原生工程的 target 或依赖的提交要同批改 Tuist 描述，且提交前 `./TuistScript.sh check` 通过；功能分支的提交改了 `RuntimeViewerCore/Package.swift` 与 `Tuist.swift`，没跑 `check`。
 - **复现 / 是否误报**：偏离属实。`check` 只对着锁文件钉住的本库版本读清单，本库 `next` 还没有 `SwiftCodeReferences`、`AnnotatedDisassembly`、`CrossReferenceTestingSupport` 时，它必然报 `Tuist.swift` 列的这三个名字不存在——这条规则在「下游先改、上游后发」的跨仓库拆分里没法在提交时满足。
 - **与基线对比**：本分支引入；基线上没有这个情况。

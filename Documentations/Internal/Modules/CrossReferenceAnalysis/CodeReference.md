@@ -102,7 +102,7 @@ SwiftThunkAnalysis 自己的 Capstone 解码器原先也把字面量 `ldr` 当�
 
 ## 运行时辅助调用
 
-名单分在两层维护（ObjC 层的 `ObjCRuntimeHelperNames`、本层的 `SwiftRuntimeHelperNames`）：libobjc 的 retain / release / autorelease / weak 系列，Swift 运行时的 retain / release / bridgeObject / unknownObject / unowned / weak / beginAccess / endAccess，编译器写进每个镜像的 `___swift_*_boxed_opaque_existential*` / `___swift_memcpy*`，以及以 `WO` 加小写字母结尾的 outlined 值操作。跨镜像的辅助函数只在 libobjc、libswiftCore、libswift_Concurrency 里找；镜像内的在该镜像的函数表里标出。结果只打标记（`isRuntimeHelperCall`），过滤交给宿主。
+名单分在两层维护（ObjC 层的 `ObjCRuntimeHelperNames`、Swift 层 `SwiftCodeReferences` 的 `SwiftRuntimeHelperNames`）：libobjc 的 retain / release / autorelease / weak 系列，Swift 运行时的 retain / release / bridgeObject / unknownObject / unowned / weak / beginAccess / endAccess，编译器写进每个镜像的 `___swift_*_boxed_opaque_existential*` / `___swift_memcpy*`，以及以 `WO` 加小写字母结尾的 outlined 值操作。跨镜像的辅助函数只在 libobjc、libswiftCore、libswift_Concurrency 里找；镜像内的在该镜像的函数表里标出。结果只打标记（`isRuntimeHelperCall`），过滤交给宿主。
 
 ## 类引用
 
@@ -124,7 +124,7 @@ SwiftThunkAnalysis 自己的 Capstone 解码器原先也把字面量 `ldr` 当�
 
 ## Swift 类型引用
 
-一处 Swift 类型引用有三种来源，都报成 `reference` 种类，由本层的 `SwiftCodeReferenceRecognizer` 认：
+一处 Swift 类型引用有三种来源，都报成 `reference` 种类，由 Swift 层 `SwiftCodeReferences` 的 `SwiftCodeReferenceRecognizer` 认：
 
 1. **调用类型的元数据访问器。** 调用照常报一条，另加一条目标为 `.swiftType(descriptor:)` 的引用。访问器靠各镜像 `__swift5_types` 列出的描述符认（描述符 +12 处是访问器的相对指针），`SwiftTypeIndex` 按需给每个镜像建一份。
 2. **取访问器或元数据的地址。** `adrp` / `add` 出、或从 GOT 槽载入访问器地址，或结构体、枚举、`Optional`、导入类型的元数据——元数据首字是种类（0x200–0x204），次字是描述符（`SwiftTypeIndex.descriptorLocation(ofValueMetadataAt:in:typeIndex:)`，符号化读槽时也用它）。Swift 类的元数据就是它的 ObjC 类对象，按类引用报（见上一节）。
@@ -158,7 +158,7 @@ SwiftThunkAnalysis 自己的 Capstone 解码器原先也把字面量 `ldr` 当�
 
 ## 相关文档
 
-- [CrossReferenceAnalysis.md](../CrossReferenceAnalysis.md)：所属模块的总结，三层与识别器。
+- [CrossReferenceAnalysis.md](../CrossReferenceAnalysis.md)：所属模块的总结，各层与识别器。
 - [`CrossReferenceAnalyzer`](CrossReferenceAnalyzer.md)：查询、预筛、表与索引。
 - MachOKitExtensions 的 [MachOCodeReferences.md](https://github.com/MxIris-Reverse-Engineering/MachOKitExtensions/blob/main/Documentations/Internal/MachOCodeReferences.md)、[ARM64InstructionDecoding.md](https://github.com/MxIris-Reverse-Engineering/MachOKitExtensions/blob/main/Documentations/Internal/ARM64InstructionDecoding.md)；MachOObjCSection 的 [ObjCCodeReferences.md](https://github.com/MxIris-Reverse-Engineering/MachOObjCSection/blob/next/Documentations/Internal/ObjCCodeReferences.md)。
 - 两次审查记录：[2026-10-17](../../../../Roadmaps/2026-10-17-cross-reference-analysis-review-findings.md)、[2026-10-27](../../../../Roadmaps/2026-10-27-cross-reference-analysis-second-review-findings.md)。

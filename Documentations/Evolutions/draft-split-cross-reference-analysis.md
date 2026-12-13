@@ -330,6 +330,8 @@ C2. **检查点：两个仓库都拆完、对得上** —— 依赖：步骤 5�
 ## 后续项
 
 - **`SwiftCodeReferences` 的单元测试**：现在所有识别层测试都经分析器驱动；要给识别层建独立的测试 seam（不造整个分析器就能喂指令与元数据），属于另一件事。
+- **两条测名字拼法的测试归位**：`AnnotatedDisassemblyTextTests` 里的 `olderAndEmbeddedManglingsAreDemangled`、`asyncPartialFunctionsSayWhichTheyAre` 测的是门面 `Naming/` 的 `DisplayNameSpeller`，这次随整个文件搬进了 `AnnotatedDisassemblyTests`；只跑 `CrossReferenceAnalysisTests` 时覆盖不到它们。挪回门面的测试目标要拆开它们共用的辅助，留到以后（自审第 3 轮 R3-5）。
+- **门面与测试目标的依赖声明**：基线上就有的不一致——门面声明了没人 import 的 `MachOObjCSection`、`SwiftSymbols`，却 import 了没声明的 `MachOKitExtensions`；`CrossReferenceAnalysisTests` 的 `FileModeTests`、`SymbolicationTests` 也 import 了没声明的 `MachOKitExtensions`。与拆分无关，另行清理（自审第 3 轮 R3-6）。
 
 ## 决策日志
 
@@ -354,3 +356,4 @@ C2. **检查点：两个仓库都拆完、对得上** —— 依赖：步骤 5�
 | 2026-12-14 | RuntimeViewer 的功能分支从 `origin/next` 切 | 它本地的 `next` 上有别的会话未推送的合并（C 导入类型筛选、Utilities 改名），从那里切会把它们带进本分支 |
 | 2026-12-14 | 整体自审第 1 轮 | 5 条：两处模块文档残留拆分前的说法，连同横向找到的模块树与一处代码锚点一起改了；`AnnotatedDisassemblyTests` 多声明的 `MachODisassembly` 去掉；RuntimeViewer 的 MCP 测试目标照它对 `CrossReferenceAnalysis` 的写法不另声明依赖（已裁决清单 A117）；网页版交付前重新生成；RuntimeViewer 的 `check` 留在第 7 步 |
 | 2026-12-14 | 整体自审第 2 轮 | 10 条：`AddressSymbolication.md` 两处断链与过时的测试说明、`AGENTS.md` 与 `ProjectMap.md` 各一处过时的依赖描述、`SwiftCodeReferences.md` 对使用方的说法，都改了；`SwiftCodeReferences` 的 `SwiftSymbols` 与门面的 `ARM64InstructionDecoding` 两条没人 import 的依赖去掉；C1 证据补写自审删依赖之后的重编与重跑；RuntimeViewer `AGENTS.md` 里 `RuntimeViewerCrossReferences` 的说明补上 `AnnotatedDisassembly`；RuntimeViewer 提交先于 `check` 的偏离登记为已裁决清单 A118；演进账本一节在收尾落地时写并编号，与紧凑写法（第 173 节）的做法一致 |
+| 2026-12-14 | 整体自审第 3 轮（最后一轮） | 7 条：`CrossReferenceAnalyzer.md` 的断锚点（本分支改了小节标题）、`MemoryAccessScanTests` 扫描范围的说法、门面源码里的类型注释仍说门面就是 Swift 层，以及几处「本层的」措辞、`ProjectMap.md` 一处、`AGENTS.md` 一句的适用范围，都改了；两条测名字拼法的测试归位与基线就有的依赖声明不一致记为后续项。链接检查补上锚点，与基线对比无新增断链。这一轮的修复没有下一轮复审 |

@@ -28,7 +28,7 @@ swift-section (CLI — a wrapper: flags, error wording, stream routing, exit cod
                                                                                             └── MachOReading, MachOResolving (external, MachOKitExtensions)
                                                                                                     └── MachOKitExtensions (external), MachOKit (external)
 
-SwiftInspection and everything above it also import
+SwiftInspection and everything above it in this tree also import
     SwiftSymbols (the Swift symbol index: SwiftSymbolIndexStore, demangling)
     MachOFoundation (external, MachOKitExtensions — umbrella = MachOBase + MachOSymbols + MachODependencies)
             └── MachOSymbols (external, MachOKitExtensions — symbol table, the sweep SwiftSymbols routes, the C/C++ store),

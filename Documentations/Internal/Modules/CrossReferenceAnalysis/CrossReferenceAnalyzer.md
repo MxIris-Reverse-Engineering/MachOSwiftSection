@@ -5,7 +5,7 @@
 
 ## 它是什么
 
-`CrossReferenceAnalyzer` 是交叉引用分析的门面，也是唯一的入口：它持有一组镜像（核心层的 `CodeImageSet`），为每次扫描建一个 ObjC 会话和一个 Swift 会话交给核心的 `ReferenceScanner`，把它们记下的东西造成公开的 `CodeReference`。三层怎么分、识别器怎么接进扫描，见模块总结 [CrossReferenceAnalysis.md](../CrossReferenceAnalysis.md#三层与识别器)。
+`CrossReferenceAnalyzer` 是交叉引用分析的门面，也是唯一的入口：它持有一组镜像（核心层的 `CodeImageSet`），为每次扫描建一个 ObjC 会话和一个 Swift 会话交给核心的 `ReferenceScanner`，把它们记下的东西造成公开的 `CodeReference`。各层怎么分、识别器怎么接进扫描，见模块总结 [CrossReferenceAnalysis.md](../CrossReferenceAnalysis.md#各层与识别器)。
 
 **分析器是一个快照**：进程内的分析器覆盖整个 dyld shared cache（不管加载没有，整个 cache 映射进每个进程）加上建它时已加载的缓存外镜像，之后才加载的镜像需要新的分析器。只读 arm64 / arm64e。类型标为 `@unchecked Sendable`，查询可以从多个线程同时发起。
 
@@ -39,7 +39,7 @@ let callers = analyzer.functions(containing: callSites.map(\.function))
 - **镜像与 `__LINKEDIT`**：每个镜像是一个 `CodeImage`，`reader` 是 `MachOImage` 或 `MachOFile`；两种读取器的差别——slide（进程内是镜像的 slide，cache 文件里是 0）、MachOSwiftSection / MachOObjCSection 给出的 offset 落在哪个地址——只在构造它的地方定一次。符号表、间接符号、函数起点、data in code、导出树一律由 `ImageLinkEdit` 按「`__LINKEDIT` 的地址 + 表的偏移 − 段的文件偏移」经读取层读，进程内与文件里是同一个算法；镜像自带的桩按 `S_SYMBOL_STUBS` 的 `reserved1/2` 逐个读字节、按形状认。
 - **读取器专属的 API**：MachOObjCSection 的类、方法表与 MachOKit 的 objc 桩是各读取器一套，ObjC 层经 `asMachOImage` / `asMachOFile` 分两条路读；文件里方法的 `imp` 是读取器 offset，进程内是运行时地址，类在文件里从不 realize。Swift 层经 `MachOSwiftSectionRepresentableWithCache` 泛型读描述符；文件里的 mangled name 经文件的读取上下文解（进程内照旧经 `InProcessContext`）。
 - **地址**：cache 文件里地址就是未滑动地址。一组独立文件按 dyld 的做法错开：与已放下的重叠就滑到其后的下一个 MB 边界（多数框架链接在 0，所以除第一个外都会滑），对外的 `CodeLocation` 仍是各文件自己的地址。
-- **读取层**：分析器读镜像内存的唯一入口是核心层的 `CrossReferenceMemory`：按分析器地址空间里的地址取一段只读字节、问一个指针槽里装着什么（`slotContent(at:)`，去掉签名与标记位）、给出地址掩码；整段读槽与把一组地址换成指针各有批量接口（selector 预筛按块读，不再每个槽一次 existential 调用）。进程内实现 `InProcessCrossReferenceMemory` 直接读本进程内存，槽里是 dyld 已绑定的值；三个模块里只有它那一个文件允许把地址变成指针（本库的 `MemoryAccessScanTests` 只扫 `CrossReferenceAnalysis`）。
+- **读取层**：分析器读镜像内存的唯一入口是核心层的 `CrossReferenceMemory`：按分析器地址空间里的地址取一段只读字节、问一个指针槽里装着什么（`slotContent(at:)`，去掉签名与标记位）、给出地址掩码；整段读槽与把一组地址换成指针各有批量接口（selector 预筛按块读，不再每个槽一次 existential 调用）。进程内实现 `InProcessCrossReferenceMemory` 直接读本进程内存，槽里是 dyld 已绑定的值；三个模块里只有它那一个文件允许把地址变成指针（本库的 `MemoryAccessScanTests` 扫 `SwiftCodeReferences`、`CrossReferenceAnalysis` 与 `AnnotatedDisassembly`）。
 - **`FileCrossReferenceMemory`**：字节取自 MachOKit 打开文件时的映射（`fileBytes`）。cache 的槽按 mapping 预取的 slide info 解，v5（macOS 14 / iOS 17 起的 arm64e cache）在读取层里直接解，没有 slide info 的（模拟器 cache）与其余版本交给 MachOKit。独立文件的槽经 `SlotResolver`：bind 落到所覆盖文件导出的同名符号上（self-bind 即落到自己），没有就是导入名；链式 fixup 的 rebase 是「`__TEXT` 地址 + 偏移」；没有链式 fixup、靠 opcode rebase 的旧文件，槽里本来就是地址。按名字查，不分 bind 指名的是哪个库。
 - **读取层是值，不持有存储**：经 `any CrossReferenceMemory` 的每次读都复制一次读取层，类或持有引用的值每次复制都要计一次数——第一版这样写，整 cache 建表比进程内慢 6 倍以上。现在它以 `unowned(unsafe)` 引用存储，存储由镜像集持有，读取层只在镜像集活着时有效。
 - **只给一个 app 时的缺口**：经 GOT 槽读别的镜像的类、ivar 或数据，槽里是 bind，记成对导入符号的数据引用（`.importedSymbol(name:)`，见 [`CodeReference`](CodeReference.md#引用种类)），而不像进程内那样记成类引用；调用照常记成导入符号，`_objc_msgSend` / `_objc_msgSendSuper2` 按名字认成发送。一个 app 连同系统 cache 一起分析还不支持。
@@ -68,7 +68,7 @@ let callers = analyzer.functions(containing: callSites.map(\.function))
 | ObjC 类与 Swift 类型的身份 | `objectiveCClassLocations(named:inImageAt:)`、`swiftTypeDescriptorLocations(withKey:inImageAt:)`、`swiftTypeIdentity(ofDescriptorAt:)`、`swiftTypeKeys(in:)` | — |
 | 对一个 Swift 类型的引用 | `references(toSwiftType:inImageAt:)`、`references(toSwiftType:in:)`（读常驻索引） | 不留 |
 | 一个地址是什么 | `symbolication(of:)`、`symbolication(of:inImageAt:)`，见 [`AddressSymbolication`](AddressSymbolication.md) | 留落点镜像的 |
-| 一个函数的注解反汇编、无名函数的上下文 | `disassembly(of:)`、`unnamedFunctionContexts(inImageAt:)`，见 [`FunctionDisassembly`](../AnnotatedDisassembly/FunctionDisassembly.md) | 前者留，后者不留 |
+| 一个函数的注解反汇编、无名函数的上下文 | `disassembly(of:)`（在 AnnotatedDisassembly 模块，要另 `import AnnotatedDisassembly`）、`unnamedFunctionContexts(inImageAt:)`，见 [`FunctionDisassembly`](../AnnotatedDisassembly/FunctionDisassembly.md) | 前者留，后者不留 |
 | 一个符号在哪、改名再导出的别名 | `locations(ofSymbolNamed:among:)`、`reexportedNames(ofSymbolsNamed:inImageAt:)` | — |
 
 ## 名字从哪来
@@ -80,7 +80,7 @@ let callers = analyzer.functions(containing: callSites.map(\.function))
 3. **ObjC 方法表**：类、元类、本镜像的分类；列表的列表里属于别的镜像的条目跳过，它们一定也在那个镜像自己的 `__objc_catlist` 里；元数据不记分类名，读出来是 `-[NSTextView draggingUpdated:]`。
 4. **Swift 元数据**：类型的元数据访问器 `…Ma` 与 singleton 完成函数 `…Mr`，名字取描述符的 `…Mn` 符号，没有就经 `SymbolicDemangler` 从描述符重建；虚表实现取方法描述符的 `…Tq` 符号，没有就不起；async 实现先跟一步 `{rel32 函数, u32 大小}` 记录。Swift 元数据给的名字是不带 C 前缀下划线的完整 mangled 名字（`.swiftMetadata(mangledName:)`），可以直接 demangle。
 
-后三个来源（核心层的 `ExportedFunctionNames`、ObjC 层的 `ObjCMethodNames`、本层的 `SwiftMetadataNames`）是函数表的附件，只在起名时（`codeFunction(at:in:)`，即 `functions(inImageAt:)`、`function(containing:)`、`functions(containing:)`、`symbolName(at:)`）按镜像读一次、记在函数表上；各自按需读，前面的来源已经起了名，后面的就不读。扫描不读它们：扫描只需要知道一个函数是不是 ObjC 方法（决定 `x0` 是不是接收者），这一点仍只看符号名。分析器自己找 `objc_msgSend`、`objc_msgSendSuper2` 与运行时辅助函数的位置时，也读运行时库的导出表，不只读符号表。
+后三个来源（核心层的 `ExportedFunctionNames`、ObjC 层的 `ObjCMethodNames`、Swift 层 `SwiftCodeReferences` 的 `SwiftMetadataNames`）是函数表的附件，只在起名时（`codeFunction(at:in:)`，即 `functions(inImageAt:)`、`function(containing:)`、`functions(containing:)`、`symbolName(at:)`）按镜像读一次、记在函数表上；各自按需读，前面的来源已经起了名，后面的就不读。扫描不读它们：扫描只需要知道一个函数是不是 ObjC 方法（决定 `x0` 是不是接收者），这一点仍只看符号名。分析器自己找 `objc_msgSend`、`objc_msgSendSuper2` 与运行时辅助函数的位置时，也读运行时库的导出表，不只读符号表。
 
 宿主要第一次查询也不等，用 `prepareNames(inImageAt:)` 预先读好（2026-10-18，为 RuntimeViewer 的预先准备新增）：三个来源全读、类索引里的类名全读、类型索引的 `…Mn` 符号读好，函数表留住。每个函数的 Swift 名字仍在第一次给它起名时重建并记住。Debug 构建实测：
 
@@ -224,7 +224,7 @@ SwiftSectionKit 的 `ReferencesRequestSwiftTypeTests` 测 `refs --type`：三种
 
 ## 相关文档
 
-- [CrossReferenceAnalysis.md](../CrossReferenceAnalysis.md)：所属模块的总结，三层与识别器。
+- [CrossReferenceAnalysis.md](../CrossReferenceAnalysis.md)：所属模块的总结，各层与识别器。
 - [`CodeReference`](CodeReference.md)：扫描认出什么、怎么认。
 - [`AddressSymbolication`](AddressSymbolication.md)、[`FunctionDisassembly`](../AnnotatedDisassembly/FunctionDisassembly.md)：符号化与注解反汇编。
 - 提案 [0072-cross-reference-analysis](../../../Evolutions/0072-cross-reference-analysis.md)、[0097-offline-cross-references-and-symbolication](../../../Evolutions/0097-offline-cross-references-and-symbolication.md)；RuntimeViewer 的 [0056-cross-references](https://github.com/MxIris-Reverse-Engineering/RuntimeViewer/blob/next/Documentations/Evolutions/0056-cross-references.md)。
