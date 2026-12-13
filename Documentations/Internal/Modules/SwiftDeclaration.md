@@ -28,7 +28,7 @@ SwiftDeclaration 是**共享声明模型**：`SwiftIndexing` 往里填，`SwiftP
 | 挂在声明上的独立概念 | `Model/` 根下 | `ExportStatus`、`SwiftAttribute`、`SwiftAttachedMacro`、`ResolvedAssociatedTypeWitness`、`ObjCCategoryConformance` |
 | 各声明的索引 | `Indexing/` | `DefinitionIndexing`、`TypeDefinition/` 下的十一个扩展、`ExtensionDefinition/` 下的三个、`ProtocolDefinition+Indexing`、`ObjCProtocolDefinition+Indexing`、`ObjCImportedDefinitions+Indexing` |
 | 构建期构件 | `Indexing/Building/` | 各索引扩展调用的 `…Builder` / `…Matcher` / `…Recovery`（命名规则见提案 [0115-swift-declaration-type-naming](../../Evolutions/0115-swift-declaration-type-naming.md)） |
-| 对上游类型的扩展 | `Extensions/` | 按被扩展的类型分文件：`ProtocolConformance+Names`、`TypeContext+Names`、`FieldRecord+DemangledType`、`Node+TypeKind`、`DemanglingNode+MemberSubtree`…… |
+| 对上游类型的扩展 | `Extensions/` | 按被扩展的类型分文件：`ProtocolConformance+Names`、`TypeContext+Names`、`FieldRecord+DemangledType`、`Node+TypeKind`、`Node+UnboundNominal`、`DemanglingNode+MemberSubtree`…… |
 | 事件 | `Events/SwiftIndexEvents.swift` | 降级上报的载荷、handler 与 dispatcher |
 
 ## 重要类型

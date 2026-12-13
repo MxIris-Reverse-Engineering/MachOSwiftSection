@@ -68,7 +68,9 @@ prepare()
 
 第一趟给每个类型描述符造 `TypeDefinition`（C 导入的按配置跳过）。第二趟沿父上下文链往上走，碰到第一个类型或 extension 上下文就停：父类型在本镜像就挂成 `parent` / `typeChildren`；父类型在别的镜像、父上下文是 extension、或父上下文只是一个 bind 符号，就造一个只装这个类型的 synthetic extension（`extension Parent { struct Child }`）。父链最多走 `ContextDescriptorParentChain.maximumLength` 步，读坏的数据可能成环。
 
-synthetic extension 的 kind 由 `extendedTypeKind(of:extendedContext:)` 决定。一般看 demangle 出的树；被 ClangImporter 提升成 nominal type 的 C typedef 例外，它 demangle 出来总是 `typeAlias`，`Node.typeKind` 的 `.struct` 兜底分不清 CF class 和 typedef struct，于是改读 extended context 的描述符（提案 [0023](../../../Evolutions/0023-type-import-info-identity.md)）。RuntimeViewer 按这个 kind 给 extension 分组，SwiftUICore 的 `__C.AGSubgraphRef` 曾被归到 struct 下。
+synthetic extension 的键是**去掉泛型实参的被扩展类型**（`extendedTypeNode(forExtendedContext:)`，用 SwiftDeclaration 的 `Node.unboundNominal()`）。extension 描述符的 extended context 是 IRGen 按 `getSelfInterfaceType()` 写的：泛型类型带着自己的参数（`Optional<A>`），嵌在泛型类型里的类型是 `Outer<A>.Inner`，带同类型约束的是 `Box<Int?>`。成员符号和类型自己的描述符给的都是不带实参的名字，而 `ExtensionName` 按树结构比较，所以键留着实参就会把同一个类型拆成两组：SwiftUI 里 `extension Optional where Wrapped: Commands { struct Child }` 这类私有类型曾单列在名为 `A?` 的 extension 下（`Optional` 先套了语法糖，`removeBoundGeneric` 管不到它），本镜像泛型类型的约束 extension 里的类型也挂不到那个类型上。约束本身留在 extension 的泛型签名里，打印出的 `where` 子句不变。协议那一趟（下一节）对嵌在 extension 里的协议做同样处理。
+
+synthetic extension 的 kind 由 `extendedTypeKind(of:extendedContext:)` 决定。一般看 demangle 出的树；被 ClangImporter 提升成 nominal type 的 C typedef 例外，它 demangle 出来总是 `typeAlias`，`Node.typeKind` 的 `.struct` 兜底分不清 CF class 和 typedef struct，于是改读 extended context 的描述符（提案 [0023](../../../Evolutions/0023-type-import-info-identity.md)）。RuntimeViewer 按这个 kind 给 extension 分组，SwiftUICore 的 `__C.AGSubgraphRef` 曾被归到 struct 下。`Node.typeKind` 只看树最外层的 nominal：它曾在整棵树里找第一个 enum，嵌在 enum 里的 struct（`Swift.Unicode.Scalar`）和泛型实参是 `Optional` 的 class（SwiftUI 的 `MutableBox`）都被归成 enum。
 
 ### 协议：`indexProtocols()`、`indexObjCProtocols()`
 
@@ -128,6 +130,7 @@ extension 没有描述符，**只能从成员符号反推**：向 `SwiftSymbolIn
 | `SwiftFixtureIndexingTests` | SwiftFixture 上的类型名、kind、协议、存储字段、遵循；写新测试的样板 |
 | `PerImageCacheEvictionTests` | 最后一个 indexer 才清缓存、幸存者保住缓存、不清别人建的、反复建拆不留残余 |
 | `CImportedExtensionKindTests` | C typedef 的 synthetic extension 按描述符归成 class 或 struct |
+| `ExtendedTypeExtensionKeyTests` | 泛型类型约束 extension 里的类型归到不带实参的被扩展类型下，与成员符号建的 extension 同键；extension 的 kind 取最外层 nominal 的 |
 | `MemberIdentityRecoveryTests` | 手写重载与合成成员分开、两个文件里同名的 private 全局变量保持两个 |
 | `ObjCWrittenCategoryConformanceTests` | 纯 ObjC 镜像的 category 不产生 conformance extension；有 Swift 的镜像里两边采纳的协议在同一列表 |
 | `ObjCProtocolDefinitionIndexingTests` | Swift 声明的 `@objc` 协议在文件、进程内镜像、剥过符号的文件上读出同一个模型 |
