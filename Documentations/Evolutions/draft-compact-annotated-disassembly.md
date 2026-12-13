@@ -12,7 +12,7 @@
 
 ## 摘要
 
-给注解反汇编加一种紧凑写法：去掉对齐用的空格，每行以指令在函数内的偏移（`+0x1c`）开头，函数内的跳转也写偏移，消息发送的注释只写方法、不再重复存根名。按 0118 测量的 40 个样本估算，篇幅从 Hex-Rays 伪代码（MCP 默认输出）的 1.46 倍降到约 1.04 倍，名字一个不少。`swift-section disassemble --compact`、RuntimeViewer 的 `disassemble --compact` 与 MCP `Disassemble` 的 `compact` 参数都能要到它；不加时输出与现在一字不差。
+给注解反汇编加一种紧凑写法：去掉对齐用的空格，每行以指令在函数内的偏移（`+0x1c`）开头，函数内的跳转也写偏移，消息发送的注释只写方法、不再重复桩名。按 0118 测量的 40 个样本估算，篇幅从 Hex-Rays 伪代码（MCP 默认输出）的 1.46 倍降到约 1.04 倍，名字一个不少。`swift-section disassemble --compact`、RuntimeViewer 的 `disassemble --compact` 与 MCP `Disassemble` 的 `compact` 参数都能要到它；不加时输出与现在一字不差。
 
 ## 动机
 
@@ -24,7 +24,7 @@
 ## 前期调研
 
 - **现状代码怎么走的**
-  - 文本只在一处生成：`Sources/Analysis/CrossReferenceAnalysis/Disassembly/AnnotatedDisassemblyText.swift` 的私有类 `AnnotatedDisassemblyRenderer`，公开入口 `FunctionDisassembly.annotatedText(swiftSymbols:context:)`。`line(for:)` 先拼注释，再把助记符补到第 6 列、注释起点补到第 32 列，行首写 `Self.hexadecimal(instruction.address)` 加两个空格；`targetNaming(for:)` 对函数内的跳转目标返回 `.shownByAddress`（不加注释，地址留在操作数里），对选择子存根返回 `_objc_msgSend$<selector>`，消息发送的方法（`-[X sel]`、`-[? sel]`、`+[X sel]`）来自 `comment(for:on:namesTarget:)` 对 `.messageSend` 引用的处理。
+  - 文本只在一处生成：`Sources/Analysis/CrossReferenceAnalysis/Disassembly/AnnotatedDisassemblyText.swift` 的私有类 `AnnotatedDisassemblyRenderer`，公开入口 `FunctionDisassembly.annotatedText(swiftSymbols:context:)`。`line(for:)` 先拼注释，再把助记符补到第 6 列、注释起点补到第 32 列，行首写 `Self.hexadecimal(instruction.address)` 加两个空格；`targetNaming(for:)` 对函数内的跳转目标返回 `.shownByAddress`（不加注释，地址留在操作数里），对选择子桩返回 `_objc_msgSend$<selector>`，消息发送的方法（`-[X sel]`、`-[? sel]`、`+[X sel]`）来自 `comment(for:on:namesTarget:)` 对 `.messageSend` 引用的处理。
   - 调用者三处：`swift-section` 的 `DisassembleRequest`（`Sources/Commands/SwiftSectionKit/CrossReferences/DisassembleRequest.swift`，`text(of:spelling:)` 出文本，`document(of:analyzer:)` 的 JSON 每条指令带 `text`，取自同一段文本逐行拆开）；RuntimeViewer 的 `CrossReferenceQuery.disassembly(of:inImageAt:)`（`RuntimeViewerCore/Sources/RuntimeViewerCrossReferences/Analysis/CrossReferenceQuery.swift:1063`，`functionDisassembly.annotatedText(context:)`），经引擎命令 `RuntimeCrossReferences.DisassembleCommand`、公开方法 `RuntimeEngine.disassembly(of:inImageAt:)`（`RuntimeEngine+CrossReferences.swift:141`）交给命令行 `Subcommands.Disassemble` 与 MCP 工具 `MCPBridgeServer.disassemble(...)`（`MCPBridgeServer.swift:650`）。
   - 命令行侧：`DisassembleCommand`（`Sources/Executables/swift-section/Commands/DisassembleCommand.swift`）只有 `--function`、`--name`、`--mangled-names`、`--json` 与输入参数；`validate()` 已有拒绝参数组合的先例。
   - RuntimeViewer 的命令行与它的后台 host 之间有协议版本 `CommandLineProtocol.version`（`RuntimeViewerCommandLine/Sources/RuntimeViewerCommandLineInterface/Protocol/WireMessage.swift`），版本不同就不对话；0118 加命令时从 3 升到 4。引擎命令之间没有版本，旧版 payload 不认识新字段时按 `Codable` 的默认行为忽略它。
@@ -43,8 +43,8 @@
     | 只在被跳转到的行前标 `+0x1c:`，其余行不印位置 | 182,412 | 0.86× |
     | 再把调用的地址操作数换成名字 | 约 170,000 | 约 0.80× |
 
-    第三行由第四行加回去掉的重复存根名推得（两者之差与不带 `0x` 时一致，约 1.1 万字符），其余为脚本实测。
-  - 名字不受影响（推测，未逐条核对）：紧凑写法只删对齐空格、行首地址与重复的存根名，注释里的名字都留着，所以 0118 测量的 945 条事实应当仍在各自那一行；步骤 4 的测量脚本按偏移对行逐条核对。
+    第三行由第四行加回去掉的重复桩名推得（两者之差与不带 `0x` 时一致，约 1.1 万字符），其余为脚本实测。
+  - 名字不受影响（推测，未逐条核对）：紧凑写法只删对齐空格、行首地址与重复的桩名，注释里的名字都留着，所以 0118 测量的 945 条事实应当仍在各自那一行；步骤 4 的测量脚本按偏移对行逐条核对。
 
 ## 提议方案
 
@@ -53,7 +53,7 @@
 - **表头不变**：函数名、镜像、起点、大小、名字来源，与对齐样式一字不差；起点是读偏移的基准。
 - **每条指令一行，以函数内偏移开头**：`+0x` 加十六进制偏移（第一条是 `+0x0`），后跟一个空格、助记符；有操作数时再一个空格、操作数；有注释时 ` ; ` 加注释。不补齐任何列。
 - **函数内的跳转写偏移**：`b`、`bl`、`b.<cond>`、`bc.<cond>`、`cbz`、`cbnz`、`tbz`、`tbnz` 的目标落在本函数 `[起点, 起点 + 大小)` 之内时，操作数里那个地址换成 `+0x…`（与目标行的行首写法相同）；落在函数之外的照旧印 Capstone 给的完整地址，名字照旧写进注释——这个地址可以直接交给 `disassemble --function`、`refs --function`。其余操作数（`adrp` 的页地址、立即数、内存操作数）一律不改。这是对 0118「Capstone 原文一字不改」原则在紧凑样式下的唯一例外，对齐样式不受影响。
-- **消息发送的注释只写方法**：一行的注释里，`_objc_msgSend$<selector>` 后面紧跟着同一 selector 的方法（`-[NSOperation isReady]`、`-[? setTotalUnitCount:]`、`+[NSString string]`）时，去掉前面的存根名；方法里已有 selector，存根名没有新信息。没有方法可写的（扫描没认出这次发送）照旧写存根名。
+- **消息发送的注释只写方法**：一行的注释里，`_objc_msgSend$<selector>` 后面紧跟着同一 selector 的方法（`-[NSOperation isReady]`、`-[? setTotalUnitCount:]`、`+[NSString string]`）时，去掉前面的桩名；方法里已有 selector，桩名没有新信息。没有方法可写的（扫描没认出这次发送）照旧写桩名。
 - **其余注释原样**：字符串截断、`slot -> …`、`class … (GOT slot)`、`indirect: …` 等与对齐样式完全相同，`; ` 分隔不变。
 
 入口：
@@ -213,7 +213,7 @@ extension RuntimeEngine {
 
 - 偏移：`instruction.address - disassembly.function.location.address`，写作 `"+0x" + String(offset, radix: 16)`。
 - 改写操作数只在 `instruction.operandAddress?.role` 为 `.branchTarget` / `.callTarget`、且目标在本函数范围内时进行：在 `operandText` 里找与 `operandAddress.address` 相等的 `0x…` 记号（Capstone 的写法，小写十六进制），换成 `+0x…`；找不到相等记号时保持原文（防御 Capstone 写法变化）。
-- 发送注释去重在注释拼好之后、去重之前做：若 `comments` 第一项是 `_objc_msgSend$S` 且后面某项是 `-[… S]`、`+[… S]` 或 `-[? S]`，删去第一项。`super` 发送不经选择子存根，不涉及。
+- 发送注释去重在注释拼好之后、去重之前做：若 `comments` 第一项是 `_objc_msgSend$S` 且后面某项是 `-[… S]`、`+[… S]` 或 `-[? S]`，删去第一项。`super` 发送不经选择子桩，不涉及。
 
 样例（0118 测量样本中的 `-[NSView convertRect:toView:]`，AppKit，macOS 27.2；完整函数）：
 
@@ -286,7 +286,7 @@ extension RuntimeEngine {
    - 依赖：步骤 2
    - 行为：skill 的 `references/disassembly.md` 有紧凑样式一节（样例、规则、与 `--json` 的关系）；skill 里提到的每个 flag 都存在；模块文档与调用方指南写到 `style` / `textStyle`；术语表有新词条
    - 验收：`grep -ohE -- '--[a-z][a-z0-9-]+'` 扫 skill，对照 `disassemble --help` 没有多出的 flag；`claude-isolated plugin validate AgentPlugins/swift-section` 通过
-   - 证据：
+   - 证据（已完成，2026-12-13，Ultra，主会话复跑）：`references/disassembly.md` 的 flag 对照 `disassemble`、`functions`、`refs`、`symbolicate` 的 `--help` → 没有多出的；`claude-isolated plugin validate AgentPlugins/swift-section` → `✔ Validation passed`（实现者另跑 `.claude-plugin/marketplace.json --strict` 也通过；Codex 的 `validate_plugin.py` 本机没有，没跑）。skill 里两段样例与 release CLI 的实际输出逐字比对过
 4. **测量脚本加紧凑一栏** —— 改动地图第 14 行
    - 依赖：步骤 2
    - 行为：`collect_swift_section.py` 另存 `--compact` 文本；`score.py` 报告紧凑文本的篇幅，并按偏移找到每条事实所在的行、核对注释里有它；`README.md` 的结果表加一栏
@@ -345,5 +345,6 @@ C2. **检查点：两边入口一致** —— 依赖：步骤 7、8、9
 | 2026-12-13 | 用户批准，开始实现 | 状态改 Accepted |
 | 2026-12-13 | 实现方式 | 可选工序：每步交给 subagent、带验收（照提案跑验收、写证据） |
 | 2026-12-13 | 第 10 步改为收尾时做 | RuntimeViewer 按 `next` 分支依赖本库（开发时用兄弟目录），不需要本库发版；「钉版本」就是本库推送 `next` 后更新 RuntimeViewer 的锁文件，推送留给收尾的 `finish-feature`。开发期 RuntimeViewer 照 0118 的做法对着本库的功能分支编 |
-| 2026-12-13 | 第 1 步的细节 | 改写只换操作数里值等于目标地址、前面不紧跟字母数字或 `_` 的完整 `0x…` 记号；「在函数内」按 `[起点, 起点 + 大小)` 判，与注释按哪个函数命名互相独立；地址小于起点（只有手搭的模型）时行首写完整地址；存根去重认后面以 `-[` / `+[` 开头、以 ` <selector>]` 结尾的注释。检查点的「进程内与 cache 文件逐字相同」仍只比对齐样式 |
+| 2026-12-13 | 第 1 步的细节 | 改写只换操作数里值等于目标地址、前面不紧跟字母数字或 `_` 的完整 `0x…` 记号；「在函数内」按 `[起点, 起点 + 大小)` 判，与注释按哪个函数命名互相独立；地址小于起点（只有手搭的模型）时行首写完整地址；桩去重认后面以 `-[` / `+[` 开头、以 ` <selector>]` 结尾的注释。检查点的「进程内与 cache 文件逐字相同」仍只比对齐样式 |
 | 2026-12-13 | 第 2 步的细节 | `--compact` 的帮助写明紧凑规则与不能和 `--json` 同用；冲突检查放在「至少选一个函数」之后、解析地址之前；JSON 路径显式传 `.aligned` |
+| 2026-12-13 | 第 3 步的细节 | skill 的第二段样例取 27.2 归档 cache 里 Foundation 的 `-[NSOperation start]`；篇幅写「约少 30%」；改动地图之外顺带把 SwiftSectionKit 模块文档 `ReferencesRequest.md` 与 `AGENTS.md` 里的旧签名 `annotatedText(swiftSymbols:context:)` 改成新签名；提案里的「存根」统一成项目术语表的「桩」 |

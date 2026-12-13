@@ -191,7 +191,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 
 <section id="summary">
   <h2>摘要</h2>
-  <p>给注解反汇编加一种紧凑写法：去掉对齐用的空格，每行以指令在函数内的偏移（<code>+0x1c</code>）开头，函数内的跳转也写偏移，消息发送的注释只写方法、不再重复存根名。按 0118 测量的 40 个样本估算，篇幅从 Hex-Rays 伪代码（MCP 默认输出）的 1.46 倍降到约 1.04 倍，名字一个不少。<code>swift-section disassemble --compact</code>、RuntimeViewer 的 <code>disassemble --compact</code> 与 MCP <code>Disassemble</code> 的 <code>compact</code> 参数都能要到它；不加时输出与现在一字不差。</p>
+  <p>给注解反汇编加一种紧凑写法：去掉对齐用的空格，每行以指令在函数内的偏移（<code>+0x1c</code>）开头，函数内的跳转也写偏移，消息发送的注释只写方法、不再重复桩名。按 0118 测量的 40 个样本估算，篇幅从 Hex-Rays 伪代码（MCP 默认输出）的 1.46 倍降到约 1.04 倍，名字一个不少。<code>swift-section disassemble --compact</code>、RuntimeViewer 的 <code>disassemble --compact</code> 与 MCP <code>Disassemble</code> 的 <code>compact</code> 参数都能要到它；不加时输出与现在一字不差。</p>
   <p>所属愿景：<a href="../Visions/ReverseEngineeringWithoutIDA.md">不依赖 IDA 的逆向</a>。关联提案：<a href="0118-function-catalog-and-annotated-disassembly.md">0118-function-catalog-and-annotated-disassembly</a>。</p>
 </section>
 
@@ -395,7 +395,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
       <ul>
         <li>偏移：<code>instruction.address - disassembly.function.location.address</code>，写作 <code>"+0x" + String(offset, radix: 16)</code>。</li>
         <li>改写操作数只在 <code>instruction.operandAddress?.role</code> 为 <code>.branchTarget</code> / <code>.callTarget</code>、且目标在本函数范围内时进行：在 <code>operandText</code> 里找与 <code>operandAddress.address</code> 相等的 <code>0x…</code> 记号（Capstone 的写法，小写十六进制），换成 <code>+0x…</code>；找不到相等记号时保持原文（防御 Capstone 写法变化）。</li>
-        <li>发送注释去重在注释拼好之后、去重之前做：若 <code>comments</code> 第一项是 <code>_objc_msgSend$S</code> 且后面某项是 <code>-[… S]</code>、<code>+[… S]</code> 或 <code>-[? S]</code>，删去第一项。<code>super</code> 发送不经选择子存根，不涉及。</li>
+        <li>发送注释去重在注释拼好之后、去重之前做：若 <code>comments</code> 第一项是 <code>_objc_msgSend$S</code> 且后面某项是 <code>-[… S]</code>、<code>+[… S]</code> 或 <code>-[? S]</code>，删去第一项。<code>super</code> 发送不经选择子桩，不涉及。</li>
       </ul>
     </div>
   </details>
@@ -416,13 +416,13 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <summary>现状代码、前人做法与篇幅估算</summary>
     <div class="details-body">
       <ul>
-        <li>文本只在一处生成：<code>Sources/Analysis/CrossReferenceAnalysis/Disassembly/AnnotatedDisassemblyText.swift</code> 的私有类 <code>AnnotatedDisassemblyRenderer</code>，公开入口 <code>FunctionDisassembly.annotatedText(swiftSymbols:context:)</code>。<code>line(for:)</code> 先拼注释，再把助记符补到第 6 列、注释起点补到第 32 列，行首写 <code>Self.hexadecimal(instruction.address)</code> 加两个空格；<code>targetNaming(for:)</code> 对函数内的跳转目标返回 <code>.shownByAddress</code>，对选择子存根返回 <code>_objc_msgSend$&lt;selector&gt;</code>，消息发送的方法来自 <code>comment(for:on:namesTarget:)</code> 对 <code>.messageSend</code> 引用的处理。</li>
+        <li>文本只在一处生成：<code>Sources/Analysis/CrossReferenceAnalysis/Disassembly/AnnotatedDisassemblyText.swift</code> 的私有类 <code>AnnotatedDisassemblyRenderer</code>，公开入口 <code>FunctionDisassembly.annotatedText(swiftSymbols:context:)</code>。<code>line(for:)</code> 先拼注释，再把助记符补到第 6 列、注释起点补到第 32 列，行首写 <code>Self.hexadecimal(instruction.address)</code> 加两个空格；<code>targetNaming(for:)</code> 对函数内的跳转目标返回 <code>.shownByAddress</code>，对选择子桩返回 <code>_objc_msgSend$&lt;selector&gt;</code>，消息发送的方法来自 <code>comment(for:on:namesTarget:)</code> 对 <code>.messageSend</code> 引用的处理。</li>
         <li>调用者三处：<code>swift-section</code> 的 <code>DisassembleRequest</code>（<code>text(of:spelling:)</code> 出文本，JSON 每条指令带 <code>text</code>，取自同一段文本逐行拆开）；RuntimeViewer 的 <code>CrossReferenceQuery.disassembly(of:inImageAt:)</code>（<code>CrossReferenceQuery.swift:1063</code>），经引擎命令 <code>RuntimeCrossReferences.DisassembleCommand</code>、公开方法 <code>RuntimeEngine.disassembly(of:inImageAt:)</code>（<code>RuntimeEngine+CrossReferences.swift:141</code>）交给命令行 <code>Subcommands.Disassemble</code> 与 MCP 工具 <code>MCPBridgeServer.disassemble(...)</code>（<code>MCPBridgeServer.swift:650</code>）。</li>
         <li>命令行侧：<code>DisassembleCommand</code> 只有 <code>--function</code>、<code>--name</code>、<code>--mangled-names</code>、<code>--json</code> 与输入参数；<code>validate()</code> 已有拒绝参数组合的先例。</li>
         <li>RuntimeViewer 的命令行与它的后台 host 之间有协议版本 <code>CommandLineProtocol.version</code>（<code>WireMessage.swift</code>），版本不同就不对话；0118 加命令时从 3 升到 4。引擎命令之间没有版本，旧版 payload 不认识新字段时按 <code>Codable</code> 的默认行为忽略它。</li>
         <li>不涉及上游；渲染全在本库，Capstone 的操作数文本照旧取自 MachOKitExtensions 的 <code>MachODisassembly</code>。</li>
         <li>前人：<code>otool -tV</code> 与 <code>llvm-objdump</code> 都印完整地址、不印偏移；IDA 的 <code>disasm</code> 印完整地址加 <code>loc_</code> 标签；Hex-Rays 伪代码按 MCP 插件默认在行尾带 <code>/*0x…*/</code>。用函数内偏移作行首是本提案的取舍。</li>
-        <li>名字不受影响（推测，未逐条核对）：紧凑写法只删对齐空格、行首地址与重复的存根名，注释里的名字都留着，所以 0118 测量的 945 条事实应当仍在各自那一行；步骤 4 的测量脚本按偏移对行逐条核对。</li>
+        <li>名字不受影响（推测，未逐条核对）：紧凑写法只删对齐空格、行首地址与重复的桩名，注释里的名字都留着，所以 0118 测量的 945 条事实应当仍在各自那一行；步骤 4 的测量脚本按偏移对行逐条核对。</li>
       </ul>
       <p>篇幅估算（2026-12-13，0118 测量的 40 个样本，在 <code>swift-section disassemble</code> 的现有输出上按各写法改写后数字符，与 Hex-Rays 按 MCP 默认输出的 212,963 字符比）：</p>
       <div class="table-wrap">
@@ -439,7 +439,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
         </tbody>
       </table>
       </div>
-      <p>第三行由第四行加回去掉的重复存根名推得（两者之差与不带 <code>0x</code> 时一致，约 1.1 万字符），其余为脚本实测。</p>
+      <p>第三行由第四行加回去掉的重复桩名推得（两者之差与不带 <code>0x</code> 时一致，约 1.1 万字符），其余为脚本实测。</p>
     </div>
   </details>
 </section>
@@ -451,7 +451,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <li><strong>表头不变</strong>：函数名、镜像、起点、大小、名字来源，与对齐样式一字不差；起点是读偏移的基准。</li>
     <li><strong>每条指令一行，以函数内偏移开头</strong>：<code>+0x</code> 加十六进制偏移（第一条是 <code>+0x0</code>），后跟一个空格、助记符；有操作数时再一个空格、操作数；有注释时 <code> ; </code> 加注释。不补齐任何列。</li>
     <li><strong>函数内的跳转写偏移</strong>：<code>b</code>、<code>bl</code>、<code>b.&lt;cond&gt;</code>、<code>bc.&lt;cond&gt;</code>、<code>cbz</code>、<code>cbnz</code>、<code>tbz</code>、<code>tbnz</code> 的目标落在本函数之内时，操作数里那个地址换成 <code>+0x…</code>；落在函数之外的照旧印 Capstone 给的完整地址，名字照旧写进注释。其余操作数一律不改。这是对 0118「Capstone 原文一字不改」原则在紧凑样式下的唯一例外。</li>
-    <li><strong>消息发送的注释只写方法</strong>：<code>_objc_msgSend$&lt;selector&gt;</code> 后面紧跟着同一 selector 的方法时，去掉前面的存根名；扫描没认出这次发送的照旧写存根名。</li>
+    <li><strong>消息发送的注释只写方法</strong>：<code>_objc_msgSend$&lt;selector&gt;</code> 后面紧跟着同一 selector 的方法时，去掉前面的桩名；扫描没认出这次发送的照旧写桩名。</li>
     <li><strong>其余注释原样</strong>：字符串截断、<code>slot -&gt; …</code>、<code>class … (GOT slot)</code>、<code>indirect: …</code> 等与对齐样式完全相同。</li>
     <li><strong>入口</strong>：<code>swift-section disassemble --compact</code>（与 <code>--json</code> 同时给出是用法错误，退出码 64；JSON 每条指令的 <code>text</code> 始终是对齐样式）；RuntimeViewer 的 <code>RuntimeEngine.disassembly(of:inImageAt:style:)</code>、<code>runtime-viewer-cli disassemble --compact</code>、MCP <code>Disassemble</code> 的 <code>compact</code>。默认仍是对齐样式；是否改默认、是否切换 skill 流程，落地后重跑测量再定。</li>
   </ul>
