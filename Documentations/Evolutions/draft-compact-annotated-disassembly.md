@@ -1,6 +1,6 @@
 # Draft - 注解反汇编的紧凑写法
 
-- **状态**: Accepted
+- **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2026-12-13
 - **最后更新**: 2026-12-13
@@ -276,7 +276,7 @@ extension RuntimeEngine {
    - 依赖：无
    - 行为：`AnnotatedDisassemblyTextTests.compactLinesStartWithTheirOffset`；`.compactBranchesInsideTheFunctionGoToTheirOffset`（含 `cbz`、`tbz`、`b.eq`）；`.compactBranchesOutsideTheFunctionKeepTheirAddress`；`.compactSendCommentsNameTheMethodOnce`（`-[X sel]`、`+[X sel]`、`-[? sel]` 三种）；`.compactSendsNobodyRecognizedKeepTheStubName`；`.compactHeaderIsTheAlignedHeader`；`.compactKeepsEveryOtherComment`；对齐样式的现有测试一条不改、全部通过；`AnnotatedDisassemblyCheckpointTests.everyCallTargetIsNamedOnItsLine` 两种样式都通过
    - 验收：`queued-build swift test --filter 'AnnotatedDisassemblyTextTests|AnnotatedDisassemblyCheckpointTests' --skip IntegrationTests`（检查点测试带 `CROSS_REFERENCE_DISASSEMBLY_CHECKPOINT=1`）→ 退出码 0，检查点在三种读法、两种样式下都是 100% 点名
-   - 证据：
+   - 证据（已完成，2026-12-13，Ultra，主会话复跑）：上面的命令 → 退出码 0，`29 tests in 2 suites passed`；检查点紧凑样式 Foundation 176/176、AppKit 141/141、ControlCenter 141/141，与对齐样式相同。实现前把渲染器改成忽略样式跑一遍：7 条紧凑测试全红、17 条旧测试全绿。另加 `aCompiledFunctionPrintsCompactly`（编译出的 fixture，真实 Capstone 文本里 `b.lt +0x34`）
 2. **请求与命令行** —— 改动地图第 6–9 行
    - 依赖：步骤 1
    - 行为：`DisassembleRequestTests.compactTextStyleShapesTheTextOutput`；`.jsonIgnoresTheTextStyle`；`DisassemblyCommandTests.compactFlagMapsOntoTheRequest`；`.compactWithJSONIsAUsageError`
@@ -345,3 +345,4 @@ C2. **检查点：两边入口一致** —— 依赖：步骤 7、8、9
 | 2026-12-13 | 用户批准，开始实现 | 状态改 Accepted |
 | 2026-12-13 | 实现方式 | 可选工序：每步交给 subagent、带验收（照提案跑验收、写证据） |
 | 2026-12-13 | 第 10 步改为收尾时做 | RuntimeViewer 按 `next` 分支依赖本库（开发时用兄弟目录），不需要本库发版；「钉版本」就是本库推送 `next` 后更新 RuntimeViewer 的锁文件，推送留给收尾的 `finish-feature`。开发期 RuntimeViewer 照 0118 的做法对着本库的功能分支编 |
+| 2026-12-13 | 第 1 步的细节 | 改写只换操作数里值等于目标地址、前面不紧跟字母数字或 `_` 的完整 `0x…` 记号；「在函数内」按 `[起点, 起点 + 大小)` 判，与注释按哪个函数命名互相独立；地址小于起点（只有手搭的模型）时行首写完整地址；存根去重认后面以 `-[` / `+[` 开头、以 ` <selector>]` 结尾的注释。检查点的「进程内与 cache 文件逐字相同」仍只比对齐样式 |

@@ -2,8 +2,8 @@ import Foundation
 @_spi(Internals) import MachOCodeReferences
 @_spi(Internals) import ObjCCodeReferences
 
-/// How ``FunctionDisassembly/annotatedText(swiftSymbols:context:)`` spells a Swift
-/// name.
+/// How ``FunctionDisassembly/annotatedText(swiftSymbols:style:context:)`` spells a
+/// Swift name.
 public enum SwiftSymbolSpelling: Sendable, Hashable {
     /// `Calculator.Engine.reset()`: demangled with `DemangleOptions.simplified`
     /// plus module names — but not the standard library's, so `Int`, not
@@ -36,10 +36,35 @@ extension FunctionDisassembly {
     /// Finding that takes a scan of the whole image, so the disassembly does
     /// not carry it.
     ///
+    /// `style` lays the lines out: in aligned columns, each starting with
+    /// its instruction's address (``AnnotatedTextStyle/aligned``), or
+    /// compactly, each starting with its offset into the function
+    /// (``AnnotatedTextStyle/compact``). The header and every name are the
+    /// same in both.
+    ///
     /// Demangling runs on the calling thread.
-    public func annotatedText(swiftSymbols spelling: SwiftSymbolSpelling = .demangled, context: UnnamedFunctionContext? = nil) -> String {
-        let renderer = AnnotatedDisassemblyRenderer(disassembly: self, spelling: spelling, context: context)
+    public func annotatedText(
+        swiftSymbols spelling: SwiftSymbolSpelling = .demangled,
+        style: AnnotatedTextStyle = .aligned,
+        context: UnnamedFunctionContext? = nil
+    ) -> String {
+        let renderer = AnnotatedDisassemblyRenderer(disassembly: self, spelling: spelling, style: style, context: context)
         return renderer.text()
+    }
+
+    /// How ``annotatedText(swiftSymbols:style:context:)`` lays out a line.
+    public enum AnnotatedTextStyle: Sendable, Hashable {
+        /// Every line starts with its instruction's address, the mnemonic,
+        /// the operands and the comment start in aligned columns, and the
+        /// operand text is Capstone's, unchanged.
+        case aligned
+        /// Every line starts with its instruction's offset into the function
+        /// (`+0x1c`), one space between the fields. A branch to an
+        /// instruction of this function goes to that offset; a target
+        /// outside it keeps its address. A message send's comment names the
+        /// method alone, without the `_objc_msgSend$<selector>` stub that
+        /// sends it. Every name the aligned style prints is still there.
+        case compact
     }
 }
 
@@ -55,12 +80,14 @@ private final class AnnotatedDisassemblyRenderer {
 
     private let disassembly: FunctionDisassembly
     private let spelling: SwiftSymbolSpelling
+    private let style: FunctionDisassembly.AnnotatedTextStyle
     private let context: UnnamedFunctionContext?
     private let speller: DisplayNameSpeller
 
-    init(disassembly: FunctionDisassembly, spelling: SwiftSymbolSpelling, context: UnnamedFunctionContext?) {
+    init(disassembly: FunctionDisassembly, spelling: SwiftSymbolSpelling, style: FunctionDisassembly.AnnotatedTextStyle, context: UnnamedFunctionContext?) {
         self.disassembly = disassembly
         self.spelling = spelling
+        self.style = style
         self.context = context
         self.speller = DisplayNameSpeller(spelling: spelling)
     }
@@ -119,19 +146,105 @@ private final class AnnotatedDisassemblyRenderer {
             comments.append(comment)
         }
 
-        var instructionText = instruction.mnemonic
-        if !operandText.isEmpty {
-            instructionText = instructionText.padding(toLength: max(Self.operandColumn, instructionText.count + 1), withPad: " ", startingAt: 0) + operandText
+        if style == .compact {
+            comments = Self.droppingRepeatedSendStub(comments)
         }
         var uniqueComments: [String] = []
         for comment in comments where !uniqueComments.contains(comment) {
             uniqueComments.append(comment)
         }
-        if !uniqueComments.isEmpty {
-            instructionText = instructionText.padding(toLength: max(Self.commentColumn, instructionText.count + 1), withPad: " ", startingAt: 0)
-                + "; " + uniqueComments.joined(separator: "; ")
+
+        switch style {
+        case .aligned:
+            var instructionText = instruction.mnemonic
+            if !operandText.isEmpty {
+                instructionText = instructionText.padding(toLength: max(Self.operandColumn, instructionText.count + 1), withPad: " ", startingAt: 0) + operandText
+            }
+            if !uniqueComments.isEmpty {
+                instructionText = instructionText.padding(toLength: max(Self.commentColumn, instructionText.count + 1), withPad: " ", startingAt: 0)
+                    + "; " + uniqueComments.joined(separator: "; ")
+            }
+            return Self.hexadecimal(instruction.address) + "  " + instructionText
+        case .compact:
+            var compactLine = position(of: instruction.address) + " " + instruction.mnemonic
+            if !operandText.isEmpty {
+                compactLine += " " + inFunctionBranchOperand(of: instruction)
+            }
+            if !uniqueComments.isEmpty {
+                compactLine += " ; " + uniqueComments.joined(separator: "; ")
+            }
+            return compactLine
         }
-        return Self.hexadecimal(instruction.address) + "  " + instructionText
+    }
+
+    // MARK: - Compact style
+
+    /// Where an instruction of this function is, as the compact style
+    /// spells it: its offset from the function's start, `+0x1c`. An address
+    /// before the start — which only a model built by hand can hold — keeps
+    /// its address.
+    private func position(of address: UInt64) -> String {
+        let start = disassembly.function.location.address
+        guard address >= start else { return Self.hexadecimal(address) }
+        return "+" + Self.hexadecimal(address - start)
+    }
+
+    /// Whether `address` lies in this function: `[start, start + size)`.
+    private func liesInFunction(_ address: UInt64) -> Bool {
+        let start = disassembly.function.location.address
+        return address >= start && address - start < UInt64(max(disassembly.function.size, 0))
+    }
+
+    /// The operand text of a branch or a call to an instruction of this
+    /// function, the target's address in it rewritten to the target's
+    /// offset (`cbz x0, +0x40`). Any other operand text — a target outside
+    /// the function, a page `adrp` builds, an immediate — is Capstone's,
+    /// unchanged, and so is a text in which no `0x…` token spells the
+    /// target's address.
+    private func inFunctionBranchOperand(of instruction: DisassembledInstruction) -> String {
+        let operandText = instruction.operandText
+        guard let operandAddress = instruction.operandAddress, operandAddress.role.goesToTarget,
+              liesInFunction(operandAddress.address)
+        else { return operandText }
+        guard let tokenRange = Self.hexadecimalTokenRange(spelling: operandAddress.address, in: operandText) else { return operandText }
+        return operandText.replacingCharacters(in: tokenRange, with: position(of: operandAddress.address))
+    }
+
+    /// The range of the first `0x…` token in `text` whose value is `value`;
+    /// a token is the whole run of hexadecimal digits after `0x`, not
+    /// preceded by a letter, a digit or `_`.
+    private static func hexadecimalTokenRange(spelling value: UInt64, in text: String) -> Range<String.Index>? {
+        var searchStart = text.startIndex
+        while let prefixRange = text.range(of: "0x", range: searchStart..<text.endIndex) {
+            searchStart = prefixRange.upperBound
+            if prefixRange.lowerBound > text.startIndex {
+                let preceding = text[text.index(before: prefixRange.lowerBound)]
+                if preceding.isLetter || preceding.isNumber || preceding == "_" { continue }
+            }
+            let digitsEnd = text[prefixRange.upperBound...].firstIndex { !$0.isHexDigit } ?? text.endIndex
+            guard digitsEnd > prefixRange.upperBound else { continue }
+            if UInt64(text[prefixRange.upperBound..<digitsEnd], radix: 16) == value {
+                return prefixRange.lowerBound..<digitsEnd
+            }
+            searchStart = digitsEnd
+        }
+        return nil
+    }
+
+    /// `comments` without a leading `_objc_msgSend$<selector>` stub name
+    /// when a later comment names a method of that selector — `-[X sel]`,
+    /// `+[X sel]`, `-[? sel]` — which says everything the stub's name does.
+    /// A send nothing recognized keeps the stub's name.
+    private static func droppingRepeatedSendStub(_ comments: [String]) -> [String] {
+        let stubPrefix = "_objc_msgSend$"
+        guard let first = comments.first, first.hasPrefix(stubPrefix) else { return comments }
+        let selector = first.dropFirst(stubPrefix.count)
+        guard !selector.isEmpty else { return comments }
+        let methodSuffix = " " + selector + "]"
+        let namesTheMethod = comments.dropFirst().contains { comment in
+            (comment.hasPrefix("-[") || comment.hasPrefix("+[")) && comment.hasSuffix(methodSuffix)
+        }
+        return namesTheMethod ? Array(comments.dropFirst()) : comments
     }
 
     // MARK: - Targets
