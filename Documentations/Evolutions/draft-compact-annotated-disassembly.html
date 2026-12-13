@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Draft - 注解反汇编的紧凑写法</title>
+<style>
+/* Evolution proposal page, shared style (style A, "Apple documentation").
+   Copy this whole <style> block verbatim. Page-specific rules, if any, go only
+   in the marked block at the end. Must render in WebKit (Safari, Xcode preview,
+   Quick Look): no JavaScript, no external resources. */
+:root {
+  --background: #ffffff; --foreground: #1d1d1f; --secondary: #6e6e73; --separator: #d2d2d7;
+  --panel: #f5f5f7; --code-background: #f2f2f4; --accent: #0071e3;
+  --added: #1f8a4c; --added-fill: #e3f5ea;
+  --changed: #b26a00; --changed-fill: #fdf0db;
+  --removed: #c62828; --removed-fill: #fbe4e4;
+  --moved: #0066cc; --moved-fill: #e5f0fc;
+  --kept: #6e6e73; --kept-fill: #ececef;
+  --token-keyword: #ad3da4; --token-type: #3900a0; --token-string: #c41a16; --token-number: #1c00cf;
+  --token-comment: #707f8c; --token-macro: #643820;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #1c1c1e; --foreground: #f2f2f7; --secondary: #a1a1a6; --separator: #3a3a3c;
+    --panel: #2c2c2e; --code-background: #2a2a2d; --accent: #4ea1ff;
+    --added: #4cd281; --added-fill: #183826;
+    --changed: #ffb340; --changed-fill: #3d2c10;
+    --removed: #ff6b6b; --removed-fill: #3d1a1a;
+    --moved: #5aa9ff; --moved-fill: #142b45;
+    --kept: #b0b0b5; --kept-fill: #333336;
+    --token-keyword: #fc5fa3; --token-type: #d0a8ff; --token-string: #fc6a5d; --token-number: #d0bf69;
+    --token-comment: #7f8c98; --token-macro: #fd8f3f;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--background); color: var(--foreground);
+  font: 15px/1.65 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased; }
+.page { max-width: 1080px; margin: 0 auto; padding: 28px 24px 72px; }
+.svg-definitions { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* Header */
+.eyebrow { margin: 0 0 6px; font-size: 13px; color: var(--secondary); }
+.crumb + .crumb::before { content: " / "; }
+h1 { font-size: 28px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 12px; }
+h1 code { font-size: 0.8em; }
+.proposal-number { color: var(--secondary); margin-right: 4px; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0; font-size: 13px; color: var(--secondary); }
+.meta div { display: flex; gap: 6px; align-items: baseline; }
+.meta dd { margin: 0; color: var(--foreground); }
+.meta dd code { font-size: 12px; }
+.status { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.status-accepted { color: var(--moved); background: var(--moved-fill); }
+.status-in-progress { color: var(--changed); background: var(--changed-fill); }
+.status-implemented { color: var(--added); background: var(--added-fill); }
+.status-rejected, .status-withdrawn { color: var(--removed); background: var(--removed-fill); }
+
+/* Table of contents */
+.toc { margin: 22px 0 8px; padding: 8px 10px; background: var(--panel); border-radius: 12px; }
+.toc ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 4px; }
+.toc li { margin: 0; }
+.toc a { display: inline-block; padding: 3px 11px; border-radius: 999px; color: var(--accent); text-decoration: none; font-size: 14px; }
+.toc a:hover { background: var(--background); }
+
+/* Text */
+section { scroll-margin-top: 16px; }
+h2 { font-size: 21px; margin: 40px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--separator); }
+h3 { font-size: 16px; margin: 22px 0 8px; }
+h4 { font-size: 15px; margin: 18px 0 6px; }
+p { margin: 10px 0; }
+a { color: var(--accent); }
+ul, ol { padding-left: 22px; }
+li { margin: 4px 0; }
+blockquote { margin: 12px 0; padding: 2px 14px; border-left: 3px solid var(--separator); color: var(--secondary); }
+hr { border: none; border-top: 1px solid var(--separator); margin: 24px 0; }
+
+/* Code */
+code { font: 0.86em/1.4 ui-monospace, "SF Mono", Menlo, monospace; background: var(--code-background); padding: 1px 5px; border-radius: 5px; }
+pre { background: var(--code-background); border-radius: 10px; padding: 14px 16px; overflow-x: auto; -webkit-overflow-scrolling: touch; font: 12.5px/1.6 ui-monospace, "SF Mono", Menlo, monospace; }
+pre code { font: inherit; background: none; padding: 0; border-radius: 0; }
+.token-keyword { color: var(--token-keyword); font-weight: 600; }
+.token-type { color: var(--token-type); }
+.token-string { color: var(--token-string); }
+.token-number { color: var(--token-number); }
+.token-comment { color: var(--token-comment); }
+.token-macro { color: var(--token-macro); }
+
+/* Callouts */
+.callout { background: var(--panel); border-left: 4px solid var(--accent); border-radius: 10px; padding: 12px 16px; margin: 14px 0; }
+.callout-note { border-left-color: var(--secondary); }
+.callout-warning { border-left-color: var(--changed); }
+.callout-title { margin: 0 0 6px; font-weight: 600; }
+.callout > :last-child { margin-bottom: 0; }
+.callout ol, .callout ul { margin: 6px 0 0; }
+
+/* Diagrams */
+.legend { list-style: none; padding: 0; margin: 8px 0 12px; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--secondary); }
+.legend li { margin: 0; }
+.swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid; vertical-align: -2px; margin-right: 6px; }
+.swatch-added { background: var(--added-fill); border-color: var(--added); }
+.swatch-changed { background: var(--changed-fill); border-color: var(--changed); }
+.swatch-removed { background: var(--removed-fill); border-color: var(--removed); border-style: dashed; }
+.swatch-moved { background: var(--moved-fill); border-color: var(--moved); }
+.swatch-kept { background: var(--kept-fill); border-color: var(--kept); }
+.figure { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 12px; margin: 12px 0; }
+.figure svg { display: block; width: 100%; min-width: 760px; height: auto; }
+.figure-narrow svg { min-width: 0; max-width: 640px; margin: 0 auto; }
+.figure-caption { font-size: 13px; color: var(--secondary); margin-top: 8px; }
+svg text { font: 12px ui-monospace, "SF Mono", Menlo, monospace; fill: var(--foreground); }
+svg .group-label { font-size: 13px; font-weight: 700; }
+svg .caption { font-size: 10.5px; fill: var(--secondary); }
+svg .strike { text-decoration: line-through; }
+svg .group { fill: none; stroke: var(--separator); stroke-width: 1.5; stroke-dasharray: 5 4; }
+svg .box-added { fill: var(--added-fill); stroke: var(--added); stroke-width: 1.5; }
+svg .box-changed { fill: var(--changed-fill); stroke: var(--changed); stroke-width: 1.5; }
+svg .box-removed { fill: var(--removed-fill); stroke: var(--removed); stroke-width: 1.5; stroke-dasharray: 4 3; }
+svg .box-moved { fill: var(--moved-fill); stroke: var(--moved); stroke-width: 1.5; }
+svg .box-kept { fill: var(--kept-fill); stroke: var(--kept); stroke-width: 1.2; }
+svg .arrow { fill: none; stroke: var(--secondary); stroke-width: 1.4; marker-end: url(#arrowhead); }
+svg .arrow-weak { stroke-dasharray: 4 3; }
+svg .arrow-removed { stroke: var(--removed); stroke-dasharray: 4 3; }
+svg .arrowhead { fill: var(--secondary); }
+
+/* Tables */
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 10px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { border: 1px solid var(--separator); padding: 7px 9px; text-align: left; vertical-align: top; }
+th { background: var(--panel); font-weight: 600; }
+.numeric { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tag { display: inline-block; white-space: nowrap; padding: 0 7px; border-radius: 5px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.tag-added { color: var(--added); background: var(--added-fill); }
+.tag-changed { color: var(--changed); background: var(--changed-fill); }
+.tag-removed { color: var(--removed); background: var(--removed-fill); }
+.tag-moved { color: var(--moved); background: var(--moved-fill); }
+
+/* Collapsible sections */
+details { border: 1px solid var(--separator); border-radius: 12px; margin: 12px 0; overflow: hidden; }
+summary { cursor: pointer; list-style: none; padding: 11px 16px; font-weight: 600; background: var(--panel); }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: "›"; display: inline-block; width: 1em; color: var(--secondary); -webkit-transition: -webkit-transform 0.15s; transition: transform 0.15s; }
+details[open] > summary::before { -webkit-transform: rotate(90deg); transform: rotate(90deg); }
+details[open] > summary { border-bottom: 1px solid var(--separator); }
+.details-body { padding: 4px 16px 12px; }
+
+@media (max-width: 640px) {
+  .page { padding: 20px 16px 56px; }
+  h1 { font-size: 23px; }
+}
+
+/* ===== Page-specific styles (only for elements the shared style lacks, e.g. UI mockups) ===== */
+</style>
+</head>
+<body>
+<svg class="svg-definitions" aria-hidden="true" focusable="false">
+  <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M 0 0 L 10 5 L 0 10 z"/></marker></defs>
+</svg>
+<div class="page">
+
+<header class="doc-header">
+  <p class="eyebrow"><span class="crumb">MachOSwiftSection</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
+  <h1><span class="proposal-number">Draft</span> 注解反汇编的紧凑写法</h1>
+  <dl class="meta">
+    <div><dt>状态</dt><dd><span class="status status-accepted">Accepted</span></dd></div>
+    <div><dt>最后更新</dt><dd>2026-12-13</dd></div>
+    <div><dt>项目类型</dt><dd>库（源码分发）</dd></div>
+    <div><dt>原文</dt><dd><code>draft-compact-annotated-disassembly.md</code></dd></div>
+  </dl>
+</header>
+
+<nav class="toc" aria-label="目录">
+  <ol>
+    <li><a href="#summary">摘要</a></li>
+    <li><a href="#decide">要你定</a></li>
+    <li><a href="#architecture">架构图</a></li>
+    <li><a href="#map">改动地图</a></li>
+    <li><a href="#design">详细设计</a></li>
+    <li><a href="#motivation">动机</a></li>
+    <li><a href="#research">调研</a></li>
+    <li><a href="#proposal">提议方案与非目标</a></li>
+    <li><a href="#impact">影响</a></li>
+    <li><a href="#steps">落地步骤</a></li>
+    <li><a href="#results">实测结果</a></li>
+    <li><a href="#log">决策日志</a></li>
+  </ol>
+</nav>
+
+<main class="content">
+
+<section id="summary">
+  <h2>摘要</h2>
+  <p>给注解反汇编加一种紧凑写法：去掉对齐用的空格，每行以指令在函数内的偏移（<code>+0x1c</code>）开头，函数内的跳转也写偏移，消息发送的注释只写方法、不再重复存根名。按 0118 测量的 40 个样本估算，篇幅从 Hex-Rays 伪代码（MCP 默认输出）的 1.46 倍降到约 1.04 倍，名字一个不少。<code>swift-section disassemble --compact</code>、RuntimeViewer 的 <code>disassemble --compact</code> 与 MCP <code>Disassemble</code> 的 <code>compact</code> 参数都能要到它；不加时输出与现在一字不差。</p>
+  <p>所属愿景：<a href="../Visions/ReverseEngineeringWithoutIDA.md">不依赖 IDA 的逆向</a>。关联提案：<a href="0118-function-catalog-and-annotated-disassembly.md">0118-function-catalog-and-annotated-disassembly</a>。</p>
+</section>
+
+<section id="decide">
+  <h2>要你定</h2>
+  <div class="callout">
+    <p class="callout-title">提案里没有待定的问题。下面是已经定下的几条，看过点头即可动手。</p>
+    <ol>
+      <li>每行写函数内偏移（约 1.04 倍），不用只在跳转目标处标签的写法（约 0.86 倍）：任一条指令都能按位置引用。</li>
+      <li>RuntimeViewer 的命令行与 MCP <code>Disassemble</code> 在同一份提案里接上。</li>
+      <li>偏移带 <code>0x</code>（<code>+0x468</code>），不写 <code>+468</code>：后者省约 8%，但容易被读成十进制。</li>
+      <li>紧凑样式是可选项，默认仍是对齐样式；<code>--compact</code> 与 <code>--json</code> 同时给出是用法错误（退出码 64）。</li>
+    </ol>
+  </div>
+</section>
+
+<section id="architecture">
+  <h2>架构图</h2>
+  <ul class="legend">
+    <li><i class="swatch swatch-added"></i>新增</li>
+    <li><i class="swatch swatch-changed"></i>修改</li>
+    <li><i class="swatch swatch-kept"></i>不变</li>
+  </ul>
+  <div class="figure">
+  <svg viewBox="0 0 1000 470" role="img" aria-label="Architecture">
+    <rect class="group" x="10" y="10" width="470" height="450" rx="10"/>
+    <text class="group-label" x="22" y="30">MachOSwiftSection</text>
+    <rect class="box-changed" x="25" y="45" width="440" height="44" rx="6"/><text x="35" y="63">swift-section · DisassembleCommand</text><text class="caption" x="35" y="80">+ --compact (usage error with --json)</text>
+    <rect class="box-changed" x="25" y="125" width="440" height="44" rx="6"/><text x="35" y="143">SwiftSectionKit · DisassembleRequest</text><text class="caption" x="35" y="160">+ textStyle: used by .text, ignored by .json</text>
+    <rect class="box-changed" x="25" y="205" width="440" height="44" rx="6"/><text x="35" y="223">FunctionDisassembly.annotatedText(swiftSymbols:style:context:)</text><text class="caption" x="35" y="240">style defaults to .aligned</text>
+    <rect class="box-added" x="25" y="265" width="440" height="44" rx="6"/><text x="35" y="283">FunctionDisassembly.AnnotatedTextStyle</text><text class="caption" x="35" y="300">aligned · compact</text>
+    <rect class="box-changed" x="25" y="325" width="440" height="60" rx="6"/><text x="35" y="343">AnnotatedDisassemblyRenderer (private)</text><text class="caption" x="35" y="360">line(for:) lays out by style; in-function branch targets -&gt; +0x…</text><text class="caption" x="35" y="376">"_objc_msgSend$sel; -[X sel]" -&gt; "-[X sel]"</text>
+    <rect class="box-kept" x="25" y="400" width="440" height="44" rx="6"/><text x="35" y="418">MachODisassembly (MachOKitExtensions)</text><text class="caption" x="35" y="435">Capstone operand text, unchanged</text>
+    <path class="arrow" d="M 245 89 L 245 125"/>
+    <path class="arrow" d="M 245 169 L 245 205"/>
+    <path class="arrow arrow-weak" d="M 245 309 L 245 325"/>
+
+    <rect class="group" x="520" y="10" width="470" height="450" rx="10"/>
+    <text class="group-label" x="532" y="30">RuntimeViewer</text>
+    <rect class="box-changed" x="535" y="45" width="215" height="44" rx="6"/><text x="545" y="63">CLI disassemble</text><text class="caption" x="545" y="80">+ --compact</text>
+    <rect class="box-changed" x="760" y="45" width="215" height="44" rx="6"/><text x="770" y="63">MCP Disassemble</text><text class="caption" x="770" y="80">+ compact: Bool?</text>
+    <rect class="box-changed" x="535" y="100" width="215" height="44" rx="6"/><text x="545" y="118">CommandLineProtocol</text><text class="caption" x="545" y="135">version 4 -&gt; 5</text>
+    <rect class="box-changed" x="535" y="155" width="440" height="44" rx="6"/><text x="545" y="173">RuntimeEngine.disassembly(of:inImageAt:style:)</text><text class="caption" x="545" y="190">style defaults to .aligned</text>
+    <rect class="box-added" x="535" y="215" width="440" height="34" rx="6"/><text x="545" y="237">RuntimeDisassemblyTextStyle (Codable)</text>
+    <rect class="box-changed" x="535" y="265" width="440" height="44" rx="6"/><text x="545" y="283">RuntimeCrossReferences.DisassembleCommand</text><text class="caption" x="545" y="300">+ style; a missing style decodes as .aligned</text>
+    <rect class="box-changed" x="535" y="325" width="440" height="44" rx="6"/><text x="545" y="343">CrossReferenceQuery.disassembly(of:inImageAt:style:)</text><text class="caption" x="545" y="360">maps the style onto FunctionDisassembly.AnnotatedTextStyle</text>
+    <path class="arrow" d="M 642 89 L 642 100"/>
+    <path class="arrow" d="M 867 89 L 867 155"/>
+    <path class="arrow" d="M 642 144 L 642 155"/>
+    <path class="arrow" d="M 755 199 L 755 265"/>
+    <path class="arrow" d="M 755 309 L 755 325"/>
+    <path class="arrow" d="M 535 347 L 465 227"/>
+  </svg>
+  </div>
+  <p class="figure-caption">两个入口最后都调同一个 <code>annotatedText</code>；Capstone 的操作数文本照旧取自 <code>MachODisassembly</code>，只有函数内跳转的目标在紧凑样式下改写成偏移。</p>
+</section>
+
+<section id="map">
+  <h2>改动地图</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>文件 / 类型</th><th>动作</th><th>改什么</th><th>为什么</th><th>步骤</th></tr></thead>
+    <tbody>
+      <tr><td><code>CrossReferenceAnalysis/Disassembly/AnnotatedDisassemblyText.swift</code> · <code>FunctionDisassembly.AnnotatedTextStyle</code></td><td><span class="tag tag-added">新增</span></td><td>公开枚举，<code>aligned</code> / <code>compact</code></td><td>样式参数的类型</td><td class="numeric">1</td></tr>
+      <tr><td>同上 · <code>annotatedText(swiftSymbols:style:context:)</code></td><td><span class="tag tag-changed">修改</span></td><td>加 <code>style</code> 参数，默认 <code>.aligned</code></td><td>入口</td><td class="numeric">1</td></tr>
+      <tr><td>同上 · <code>AnnotatedDisassemblyRenderer</code></td><td><span class="tag tag-changed">修改</span></td><td>持有样式；<code>line(for:)</code> 按样式拼行首与间隔；函数内跳转目标改写为偏移；发送注释去重</td><td>紧凑规则全在这里</td><td class="numeric">1</td></tr>
+      <tr><td><code>Tests/CrossReferenceAnalysisTests/AnnotatedDisassemblyTextTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>紧凑样式的新测试；现有测试不动（守住对齐样式）</td><td>行为</td><td class="numeric">1</td></tr>
+      <tr><td><code>Tests/CrossReferenceAnalysisTests/AnnotatedDisassemblyCheckpointTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td><code>everyCallTargetIsNamedOnItsLine</code> 对两种样式都跑</td><td>名字不丢</td><td class="numeric">1</td></tr>
+      <tr><td><code>SwiftSectionKit/CrossReferences/DisassembleRequest.swift</code> · <code>DisassembleRequest.textStyle</code></td><td><span class="tag tag-added">新增</span></td><td>公开属性与初始化参数（默认 <code>.aligned</code>），文本输出用它，JSON 不用</td><td>请求层</td><td class="numeric">2</td></tr>
+      <tr><td><code>Executables/swift-section/Commands/DisassembleCommand.swift</code></td><td><span class="tag tag-changed">修改</span></td><td><code>--compact</code> 标志；<code>validate()</code> 拒绝与 <code>--json</code> 同用；<code>makeRequest()</code> 映射</td><td>CLI</td><td class="numeric">2</td></tr>
+      <tr><td><code>Tests/SwiftSectionKitTests/DisassembleRequestTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>紧凑文本、JSON 不受影响</td><td>行为</td><td class="numeric">2</td></tr>
+      <tr><td><code>Tests/SwiftSectionCommandTests/DisassemblyCommandTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>标志映射、与 <code>--json</code> 冲突报 64</td><td>行为</td><td class="numeric">2</td></tr>
+      <tr><td><code>AgentPlugins/swift-section/…/references/disassembly.md</code>、<code>SKILL.md</code></td><td><span class="tag tag-changed">修改</span></td><td>紧凑样式的写法、何时用、与 <code>--json</code> 的关系</td><td>CLI 改动同批改 skill</td><td class="numeric">3</td></tr>
+      <tr><td><code>Documentations/Internal/Modules/CrossReferenceAnalysis/FunctionDisassembly.md</code></td><td><span class="tag tag-changed">修改</span></td><td>两种样式与紧凑规则</td><td>实现说明</td><td class="numeric">3</td></tr>
+      <tr><td><code>Documentations/SwiftSectionKit.md</code>、<code>SwiftSectionKit_zh.md</code></td><td><span class="tag tag-changed">修改</span></td><td><code>DisassembleRequest</code> 一行补 <code>textStyle</code></td><td>调用方指南</td><td class="numeric">3</td></tr>
+      <tr><td><code>Documentations/Glossary.md</code></td><td><span class="tag tag-changed">修改</span></td><td>新词条「compact annotated text（紧凑注解文本）」</td><td>新术语</td><td class="numeric">3</td></tr>
+      <tr><td><code>Scripts/AnnotatedDisassemblyMeasurement/collect_swift_section.py</code>、<code>score.py</code>、<code>README.md</code></td><td><span class="tag tag-changed">修改</span></td><td>采集紧凑文本，报告加一栏篇幅与按偏移对行的事实核对</td><td>验收与以后复测</td><td class="numeric">4</td></tr>
+      <tr><td>RuntimeViewer <code>…/Models/RuntimeDisassemblyTextStyle.swift</code></td><td><span class="tag tag-added">新增</span></td><td><code>RuntimeDisassemblyTextStyle</code>（<code>aligned</code> / <code>compact</code>，<code>Codable</code>）</td><td>引擎层不暴露本库类型，且要过线</td><td class="numeric">6</td></tr>
+      <tr><td>RuntimeViewer <code>RuntimeEngine+CrossReferences.swift</code> · <code>disassembly(of:inImageAt:style:)</code></td><td><span class="tag tag-changed">修改</span></td><td>加 <code>style</code> 参数，默认 <code>.aligned</code></td><td>公开入口</td><td class="numeric">6</td></tr>
+      <tr><td>RuntimeViewer <code>RuntimeCrossReferences+Commands.swift</code> · <code>DisassembleCommand</code></td><td><span class="tag tag-changed">修改</span></td><td>加 <code>style</code> 字段；解码时缺省为 <code>.aligned</code></td><td>引擎命令</td><td class="numeric">6</td></tr>
+      <tr><td>RuntimeViewer <code>CrossReferenceQuery.swift</code> · <code>disassembly(of:inImageAt:style:)</code></td><td><span class="tag tag-changed">修改</span></td><td>把样式映射到 <code>FunctionDisassembly.AnnotatedTextStyle</code> 交给 <code>annotatedText</code></td><td>查询层</td><td class="numeric">6</td></tr>
+      <tr><td>RuntimeViewer <code>CrossReferenceFunctionCatalogTests.swift</code>、<code>CrossReferenceWireFormatTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>紧凑文本与库一致；旧命令解码为对齐样式</td><td>行为</td><td class="numeric">6</td></tr>
+      <tr><td>RuntimeViewer <code>Model/Command.swift</code> · <code>DisassembleCommand</code>、<code>CommandLine/Subcommands.swift</code> · <code>Disassemble</code></td><td><span class="tag tag-changed">修改</span></td><td><code>textStyle</code> 字段与 <code>--compact</code> 标志</td><td>命令行</td><td class="numeric">7</td></tr>
+      <tr><td>RuntimeViewer <code>Protocol/WireMessage.swift</code> · <code>CommandLineProtocol.version</code></td><td><span class="tag tag-changed">修改</span></td><td>4 → 5，注释写明这一版加了什么</td><td>旧 host 会悄悄忽略新字段、印出对齐文本</td><td class="numeric">7</td></tr>
+      <tr><td>RuntimeViewer <code>CrossReferenceCommandTests.swift</code>、<code>ProtocolCodingTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>标志解析、编码与版本号</td><td>行为</td><td class="numeric">7</td></tr>
+      <tr><td>RuntimeViewer <code>MCPBridgeServer.swift</code> · <code>disassemble(...)</code></td><td><span class="tag tag-changed">修改</span></td><td>可选参数 <code>compact: Bool?</code>，文档注释说明紧凑写法</td><td>MCP</td><td class="numeric">8</td></tr>
+      <tr><td>RuntimeViewer <code>MCPCrossReferenceToolTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td><code>compact</code> 返回紧凑文本</td><td>行为</td><td class="numeric">8</td></tr>
+      <tr><td>RuntimeViewer 指南、Wiki、<code>runtime-viewer-cli</code> skill 与插件 <code>plugin.json</code></td><td><span class="tag tag-changed">修改</span></td><td>新标志、新参数；插件版本号随之升</td><td>使用指南与 agent skill</td><td class="numeric">9</td></tr>
+      <tr><td>本库 <code>Package.swift</code>（若 RuntimeViewer 需要新版本）、RuntimeViewer 的依赖下限与锁文件</td><td><span class="tag tag-changed">修改</span></td><td>按依赖顺序合并、钉版本</td><td>下游能编</td><td class="numeric">5、10</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="design">
+  <h2>详细设计</h2>
+  <details open>
+    <summary>样例：<code>-[NSView convertRect:toView:]</code>（AppKit，macOS 27.2）的紧凑写法</summary>
+    <div class="details-body">
+<pre><code>-[NSView convertRect:toView:]  AppKit  0x18a413b98  124 bytes  (symbol)
++0x0 pacibsp
++0x4 sub sp, sp, #0x90
++0x8 stp d11, d10, [sp, #0x60]
++0xc stp d9, d8, [sp, #0x70]
++0x10 stp x29, x30, [sp, #0x80]
++0x14 add x29, sp, #0x80
++0x18 mov v8.16b, v3.16b
++0x1c mov v9.16b, v2.16b
++0x20 mov v10.16b, v1.16b
++0x24 mov v11.16b, v0.16b
++0x28 movi v0.2d, #0000000000000000
++0x2c stp q0, q0, [sp, #0x40]
++0x30 str q0, [sp, #0x30]
++0x34 cbz x0, +0x40
++0x38 add x8, sp, #0x30
++0x3c bl 0x1900375a0 ; -[NSView _transformToView:]
++0x40 ldp q0, q1, [sp, #0x30]
++0x44 stp q0, q1, [sp]
++0x48 ldr q0, [sp, #0x50]
++0x4c str q0, [sp, #0x20]
++0x50 mov x0, sp
++0x54 mov v0.16b, v11.16b
++0x58 mov v1.16b, v10.16b
++0x5c mov v2.16b, v9.16b
++0x60 mov v3.16b, v8.16b
++0x64 bl 0x190105b30 ; _CGRectApplyAffineTransform
++0x68 ldp x29, x30, [sp, #0x80]
++0x6c ldp d9, d8, [sp, #0x70]
++0x70 ldp d11, d10, [sp, #0x60]
++0x74 add sp, sp, #0x90
++0x78 retab</code></pre>
+      <p>对齐样式里同一行是 <code>0x18a413bd4  bl    0x1900375a0               ; _objc_msgSend$_transformToView:; -[NSView _transformToView:]</code>。</p>
+    </div>
+  </details>
+  <details>
+    <summary>本库的 API</summary>
+    <div class="details-body">
+<pre><code><span class="token-keyword">extension</span> <span class="token-type">FunctionDisassembly</span> {
+    <span class="token-comment">/// How ``annotatedText(swiftSymbols:style:context:)`` lays out a line.</span>
+    <span class="token-keyword">public enum</span> <span class="token-type">AnnotatedTextStyle</span>: <span class="token-type">Sendable</span>, <span class="token-type">Hashable</span> {
+        <span class="token-comment">/// Every line starts with its instruction's address, the mnemonic,
+        /// the operands and the comment start in aligned columns, and the
+        /// operand text is Capstone's, unchanged.</span>
+        <span class="token-keyword">case</span> aligned
+        <span class="token-comment">/// Every line starts with its instruction's offset into the function
+        /// (`+0x1c`), one space between the fields. A branch to an
+        /// instruction of this function goes to that offset; a target
+        /// outside it keeps its address. A message send's comment names the
+        /// method alone, without the `_objc_msgSend$&lt;selector&gt;` stub that
+        /// sends it. Every name the aligned style prints is still there.</span>
+        <span class="token-keyword">case</span> compact
+    }
+
+    <span class="token-keyword">public func</span> annotatedText(
+        swiftSymbols spelling: <span class="token-type">SwiftSymbolSpelling</span> = .demangled,
+        style: <span class="token-type">AnnotatedTextStyle</span> = .aligned,
+        context: <span class="token-type">UnnamedFunctionContext</span>? = <span class="token-keyword">nil</span>
+    ) -&gt; <span class="token-type">String</span>
+}
+
+<span class="token-keyword">public struct</span> <span class="token-type">DisassembleRequest</span>: <span class="token-type">Sendable</span>, <span class="token-type">Equatable</span> {
+    <span class="token-comment">// …
+    /// How the text output lays out its lines; JSON always carries the
+    /// aligned line in each instruction's `text`.</span>
+    <span class="token-keyword">public var</span> textStyle: <span class="token-type">FunctionDisassembly</span>.<span class="token-type">AnnotatedTextStyle</span>
+
+    <span class="token-keyword">public init</span>(
+        input: <span class="token-type">CrossReferenceInput</span>,
+        functions: [<span class="token-type">FunctionSelector</span>],
+        imageNames: [<span class="token-type">String</span>] = [],
+        swiftSymbolSpelling: <span class="token-type">SwiftSymbolSpelling</span> = .demangled,
+        textStyle: <span class="token-type">FunctionDisassembly</span>.<span class="token-type">AnnotatedTextStyle</span> = .aligned,
+        format: <span class="token-type">CrossReferenceOutputFormat</span> = .text
+    )
+}</code></pre>
+    </div>
+  </details>
+  <details>
+    <summary>RuntimeViewer 的 API 与线上兼容</summary>
+    <div class="details-body">
+<pre><code><span class="token-comment">/// How a disassembly's text is laid out: as `swift-section disassemble`
+/// prints it, or as `swift-section disassemble --compact` does.</span>
+<span class="token-keyword">public enum</span> <span class="token-type">RuntimeDisassemblyTextStyle</span>: <span class="token-type">String</span>, <span class="token-type">Codable</span>, <span class="token-type">Sendable</span>, <span class="token-type">Hashable</span> {
+    <span class="token-keyword">case</span> aligned
+    <span class="token-keyword">case</span> compact
+}
+
+<span class="token-keyword">extension</span> <span class="token-type">RuntimeEngine</span> {
+    <span class="token-keyword">public func</span> disassembly(
+        of function: <span class="token-type">RuntimeFunctionSelector</span>,
+        inImageAt imagePath: <span class="token-type">String</span>,
+        style: <span class="token-type">RuntimeDisassemblyTextStyle</span> = .aligned
+    ) <span class="token-keyword">async throws</span> -&gt; <span class="token-type">RuntimeFunctionDisassembly</span>
+}</code></pre>
+      <p>引擎命令 <code>DisassembleCommand</code> 的 <code>style</code> 用 <code>decodeIfPresent</code> 读、缺省 <code>.aligned</code>，这样新版 app 收到旧版发来的命令照常工作；旧版 payload 收到新命令会忽略这个字段、回对齐文本——文本仍然正确，只是不紧凑，指南写明。</p>
+    </div>
+  </details>
+  <details>
+    <summary>渲染规则的实现要点</summary>
+    <div class="details-body">
+      <ul>
+        <li>偏移：<code>instruction.address - disassembly.function.location.address</code>，写作 <code>"+0x" + String(offset, radix: 16)</code>。</li>
+        <li>改写操作数只在 <code>instruction.operandAddress?.role</code> 为 <code>.branchTarget</code> / <code>.callTarget</code>、且目标在本函数范围内时进行：在 <code>operandText</code> 里找与 <code>operandAddress.address</code> 相等的 <code>0x…</code> 记号（Capstone 的写法，小写十六进制），换成 <code>+0x…</code>；找不到相等记号时保持原文（防御 Capstone 写法变化）。</li>
+        <li>发送注释去重在注释拼好之后、去重之前做：若 <code>comments</code> 第一项是 <code>_objc_msgSend$S</code> 且后面某项是 <code>-[… S]</code>、<code>+[… S]</code> 或 <code>-[? S]</code>，删去第一项。<code>super</code> 发送不经选择子存根，不涉及。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="motivation">
+  <h2>动机</h2>
+  <p>完整动机见愿景《<a href="../Visions/ReverseEngineeringWithoutIDA.md">不依赖 IDA 的逆向</a>》。这一步特有的：</p>
+  <ul>
+    <li>2026-12-13 的测量（愿景「我们选的方向」第 1 条的「实测（2026-12-13）」）里，注解反汇编名字类事实 945/945，Hex-Rays 870/945，40 个函数里 Hex-Rays 有 6 个结构性错误；但注解反汇编约 7.8 万 token，是 Hex-Rays 按 MCP 默认输出（约 5.3 万）的 1.46 倍。用户看过结果决定暂不切换 <code>reverse-engineering</code> skill 的默认流程，篇幅是两个顾虑之一（另一个是控制流的可读性，属于第 4 阶段）。</li>
+    <li>多出来的篇幅大半不是信息：每行行首的完整地址（<code>0x18a413b98</code>，11 个字符）与对齐空格占了约三成；消息发送的注释把同一个 selector 写两遍（<code>_objc_msgSend$isReady; -[NSOperation isReady]</code>）。</li>
+  </ul>
+</section>
+
+<section id="research">
+  <h2>调研</h2>
+  <details>
+    <summary>现状代码、前人做法与篇幅估算</summary>
+    <div class="details-body">
+      <ul>
+        <li>文本只在一处生成：<code>Sources/Analysis/CrossReferenceAnalysis/Disassembly/AnnotatedDisassemblyText.swift</code> 的私有类 <code>AnnotatedDisassemblyRenderer</code>，公开入口 <code>FunctionDisassembly.annotatedText(swiftSymbols:context:)</code>。<code>line(for:)</code> 先拼注释，再把助记符补到第 6 列、注释起点补到第 32 列，行首写 <code>Self.hexadecimal(instruction.address)</code> 加两个空格；<code>targetNaming(for:)</code> 对函数内的跳转目标返回 <code>.shownByAddress</code>，对选择子存根返回 <code>_objc_msgSend$&lt;selector&gt;</code>，消息发送的方法来自 <code>comment(for:on:namesTarget:)</code> 对 <code>.messageSend</code> 引用的处理。</li>
+        <li>调用者三处：<code>swift-section</code> 的 <code>DisassembleRequest</code>（<code>text(of:spelling:)</code> 出文本，JSON 每条指令带 <code>text</code>，取自同一段文本逐行拆开）；RuntimeViewer 的 <code>CrossReferenceQuery.disassembly(of:inImageAt:)</code>（<code>CrossReferenceQuery.swift:1063</code>），经引擎命令 <code>RuntimeCrossReferences.DisassembleCommand</code>、公开方法 <code>RuntimeEngine.disassembly(of:inImageAt:)</code>（<code>RuntimeEngine+CrossReferences.swift:141</code>）交给命令行 <code>Subcommands.Disassemble</code> 与 MCP 工具 <code>MCPBridgeServer.disassemble(...)</code>（<code>MCPBridgeServer.swift:650</code>）。</li>
+        <li>命令行侧：<code>DisassembleCommand</code> 只有 <code>--function</code>、<code>--name</code>、<code>--mangled-names</code>、<code>--json</code> 与输入参数；<code>validate()</code> 已有拒绝参数组合的先例。</li>
+        <li>RuntimeViewer 的命令行与它的后台 host 之间有协议版本 <code>CommandLineProtocol.version</code>（<code>WireMessage.swift</code>），版本不同就不对话；0118 加命令时从 3 升到 4。引擎命令之间没有版本，旧版 payload 不认识新字段时按 <code>Codable</code> 的默认行为忽略它。</li>
+        <li>不涉及上游；渲染全在本库，Capstone 的操作数文本照旧取自 MachOKitExtensions 的 <code>MachODisassembly</code>。</li>
+        <li>前人：<code>otool -tV</code> 与 <code>llvm-objdump</code> 都印完整地址、不印偏移；IDA 的 <code>disasm</code> 印完整地址加 <code>loc_</code> 标签；Hex-Rays 伪代码按 MCP 插件默认在行尾带 <code>/*0x…*/</code>。用函数内偏移作行首是本提案的取舍。</li>
+        <li>名字不受影响（推测，未逐条核对）：紧凑写法只删对齐空格、行首地址与重复的存根名，注释里的名字都留着，所以 0118 测量的 945 条事实应当仍在各自那一行；步骤 4 的测量脚本按偏移对行逐条核对。</li>
+      </ul>
+      <p>篇幅估算（2026-12-13，0118 测量的 40 个样本，在 <code>swift-section disassemble</code> 的现有输出上按各写法改写后数字符，与 Hex-Rays 按 MCP 默认输出的 212,963 字符比）：</p>
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>写法</th><th>字符</th><th>对 Hex-Rays</th></tr></thead>
+        <tbody>
+          <tr><td>现在</td><td class="numeric">311,400</td><td class="numeric">1.46×</td></tr>
+          <tr><td>只去对齐空格</td><td class="numeric">273,309</td><td class="numeric">1.28×</td></tr>
+          <tr><td>加每行偏移（<code>+0x1c</code>），函数内跳转也写偏移</td><td class="numeric">约 231,500</td><td class="numeric">约 1.09×</td></tr>
+          <tr><td>再去掉 <code>-[X sel]</code> 前重复的 <code>_objc_msgSend$sel</code>（本提案）</td><td class="numeric">220,663</td><td class="numeric">1.04×</td></tr>
+          <tr><td>偏移不带 <code>0x</code>（<code>+1c</code>）</td><td class="numeric">204,751</td><td class="numeric">0.96×</td></tr>
+          <tr><td>只在被跳转到的行前标 <code>+0x1c:</code>，其余行不印位置</td><td class="numeric">182,412</td><td class="numeric">0.86×</td></tr>
+          <tr><td>再把调用的地址操作数换成名字</td><td class="numeric">约 170,000</td><td class="numeric">约 0.80×</td></tr>
+        </tbody>
+      </table>
+      </div>
+      <p>第三行由第四行加回去掉的重复存根名推得（两者之差与不带 <code>0x</code> 时一致，约 1.1 万字符），其余为脚本实测。</p>
+    </div>
+  </details>
+</section>
+
+<section id="proposal">
+  <h2>提议方案与非目标</h2>
+  <p>在 <code>FunctionDisassembly.annotatedText</code> 上加一个文本样式参数，两种样式：<code>aligned</code>（默认，即现在的写法）与 <code>compact</code>。紧凑样式的规则：</p>
+  <ul>
+    <li><strong>表头不变</strong>：函数名、镜像、起点、大小、名字来源，与对齐样式一字不差；起点是读偏移的基准。</li>
+    <li><strong>每条指令一行，以函数内偏移开头</strong>：<code>+0x</code> 加十六进制偏移（第一条是 <code>+0x0</code>），后跟一个空格、助记符；有操作数时再一个空格、操作数；有注释时 <code> ; </code> 加注释。不补齐任何列。</li>
+    <li><strong>函数内的跳转写偏移</strong>：<code>b</code>、<code>bl</code>、<code>b.&lt;cond&gt;</code>、<code>bc.&lt;cond&gt;</code>、<code>cbz</code>、<code>cbnz</code>、<code>tbz</code>、<code>tbnz</code> 的目标落在本函数之内时，操作数里那个地址换成 <code>+0x…</code>；落在函数之外的照旧印 Capstone 给的完整地址，名字照旧写进注释。其余操作数一律不改。这是对 0118「Capstone 原文一字不改」原则在紧凑样式下的唯一例外。</li>
+    <li><strong>消息发送的注释只写方法</strong>：<code>_objc_msgSend$&lt;selector&gt;</code> 后面紧跟着同一 selector 的方法时，去掉前面的存根名；扫描没认出这次发送的照旧写存根名。</li>
+    <li><strong>其余注释原样</strong>：字符串截断、<code>slot -&gt; …</code>、<code>class … (GOT slot)</code>、<code>indirect: …</code> 等与对齐样式完全相同。</li>
+    <li><strong>入口</strong>：<code>swift-section disassemble --compact</code>（与 <code>--json</code> 同时给出是用法错误，退出码 64；JSON 每条指令的 <code>text</code> 始终是对齐样式）；RuntimeViewer 的 <code>RuntimeEngine.disassembly(of:inImageAt:style:)</code>、<code>runtime-viewer-cli disassemble --compact</code>、MCP <code>Disassemble</code> 的 <code>compact</code>。默认仍是对齐样式；是否改默认、是否切换 skill 流程，落地后重跑测量再定。</li>
+  </ul>
+  <div class="callout callout-note">
+    <p class="callout-title">非目标</p>
+    <ul>
+      <li>不把调用的地址操作数换成名字：0118 里用户定为注释式，再省约 6% 不值得推翻，且地址可以直接交给其他子命令。</li>
+      <li>不做只标跳转目标的标签式写法：用户选了每行偏移。</li>
+      <li>不改 JSON：字段已是结构化的，<code>text</code> 仍是对齐样式。</li>
+      <li>不缩短注释措辞：那是 0118 定下的契约。</li>
+      <li>不做控制流：属于愿景第 4 阶段。</li>
+      <li>不改测量方法：测量脚本只加紧凑样式一栏。</li>
+    </ul>
+  </div>
+</section>
+
+<section id="impact">
+  <h2>影响</h2>
+  <ul>
+    <li><strong>源码兼容性</strong>：纯新增。新参数都有默认值，现有调用不用改。</li>
+    <li><strong>下游影响</strong>：本库的 <code>CrossReferenceAnalysis</code>、<code>SwiftSectionKit</code>、<code>swift-section</code> 及其测试；RuntimeViewer 的 <code>RuntimeViewerCore</code>、<code>RuntimeViewerCommandLine</code>（协议升到 5）、<code>RuntimeViewerMCP</code>，它要用到本库的新 API，所以本库先合进 <code>next</code>。MachOKitExtensions、MachOObjCSection、swift-capstone 不受影响。</li>
+    <li><strong>发版说明</strong>：<code>swift-section disassemble --compact</code> 一句；RuntimeViewer 写命令行 <code>--compact</code> 与 MCP <code>compact</code> 参数。</li>
+  </ul>
+</section>
+
+<section id="steps">
+  <h2>落地步骤</h2>
+  <details>
+    <summary>10 步、2 个检查点，带验收</summary>
+    <div class="details-body">
+      <ol>
+        <li><strong>渲染器支持紧凑样式</strong>（改动地图 1–5）。行为：<code>compactLinesStartWithTheirOffset</code>、<code>compactBranchesInsideTheFunctionGoToTheirOffset</code>、<code>compactBranchesOutsideTheFunctionKeepTheirAddress</code>、<code>compactSendCommentsNameTheMethodOnce</code>、<code>compactSendsNobodyRecognizedKeepTheStubName</code>、<code>compactHeaderIsTheAlignedHeader</code>、<code>compactKeepsEveryOtherComment</code>；对齐样式的现有测试一条不改；检查点测试两种样式都 100% 点名。验收：相关套件退出码 0。</li>
+        <li><strong>请求与命令行</strong>（6–9）。行为：<code>compactTextStyleShapesTheTextOutput</code>、<code>jsonIgnoresTheTextStyle</code>、<code>compactFlagMapsOntoTheRequest</code>、<code>compactWithJSONIsAUsageError</code>。验收：归档 27.2 cache 上 <code>--function 0x18a413b98 --compact</code> 与样例逐字相同；加 <code>--json</code> 退出码 64；不加 <code>--compact</code> 与现有输出相同。</li>
+        <li><strong>文档与 agent skill</strong>（10–13）。验收：skill 里的 flag 都在 <code>--help</code> 里；插件校验通过。</li>
+        <li><strong>测量脚本加紧凑一栏</strong>（14）。验收：<code>run_all.sh</code> 退出码 0；紧凑文本约 22 万字符（1.0–1.1 倍），945 条事实全部点名；对齐一栏与 2026-12-13 相同。</li>
+      </ol>
+      <p><strong>C1</strong>：全量 <code>swift test --skip IntegrationTests</code> 没有新的红；测量结果写进愿景。</p>
+      <ol start="5">
+        <li><strong>本库合进 <code>next</code></strong>，RuntimeViewer 能按它编。</li>
+        <li><strong>RuntimeViewer 引擎：样式参数</strong>（15–19）。行为：<code>compactDisassemblyIsTheLibrarysCompactText</code>、<code>aDisassembleCommandWithoutAStyleDecodesAsAligned</code>、<code>theStyleRoundTrips</code>。</li>
+        <li><strong>RuntimeViewer 命令行：<code>--compact</code> 与协议版本</strong>（20–22）。验收：<code>runtime-viewer-cli … --compact</code> 与 <code>swift-section … --compact</code> 对宿主 cache 的输出 <code>cmp</code> 相同。</li>
+        <li><strong>RuntimeViewer MCP：<code>compact</code> 参数</strong>（23–24）。行为：<code>disassembleToolReturnsCompactTextWhenAsked</code>；不给时逐字不变。</li>
+        <li><strong>RuntimeViewer 文档与 skill</strong>（25），插件版本升一个 minor。</li>
+      </ol>
+      <p><strong>C2</strong>：两边入口一致——命令行 <code>cmp</code> 再跑一次，MCP <code>text</code> 与命令行逐字相同。</p>
+      <ol start="10">
+        <li><strong>按顺序合并与钉版本</strong>：RuntimeViewer 在全新 scratch、不设 <code>USING_LOCAL_DEPENDENCIES</code> 时编译通过；<code>./TuistScript.sh check</code> 通过。</li>
+      </ol>
+    </div>
+  </details>
+</section>
+
+<section id="results">
+  <h2>实测结果</h2>
+  <p>实现后填写。</p>
+</section>
+
+<section id="log">
+  <h2>决策日志</h2>
+  <details>
+    <summary>5 条，最近一条：偏移带 <code>0x</code></summary>
+    <div class="details-body">
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>日期</th><th>变更</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td class="numeric">2026-12-13</td><td>Created as Draft</td><td>0118 的测量显示注解反汇编篇幅是 Hex-Rays 的 1.46 倍，用户暂不切换默认流程，选定先做紧凑写法把篇幅压到与伪代码相当再重测</td></tr>
+          <tr><td class="numeric">2026-12-13</td><td>可选工序</td><td>用了带验收；没用独立方案对比、做小实验（篇幅的关键未知已用 0118 的 40 个样本算过）</td></tr>
+          <tr><td class="numeric">2026-12-13</td><td>每行写函数内偏移</td><td>用户在「每行偏移」（约 1.04 倍）与「只在跳转目标处标签」（约 0.86 倍）之间选了前者：任一条指令都能按位置引用，起点加偏移就是 <code>refs</code> 报的绝对地址</td></tr>
+          <tr><td class="numeric">2026-12-13</td><td>RuntimeViewer 一起接上</td><td>用户选定与 0118 一样在同一份提案里接上 RuntimeViewer 的命令行与 MCP</td></tr>
+          <tr><td class="numeric">2026-12-13</td><td>偏移带 <code>0x</code></td><td><code>+1c</code> 能再省约 8%（0.96 倍），但 <code>b.eq +468</code> 容易被读成十进制；取 <code>+0x468</code>，与 <code>name+0x10</code> 的写法一致</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </div>
+  </details>
+</section>
+
+</main>
+</div>
+</body>
+</html>
