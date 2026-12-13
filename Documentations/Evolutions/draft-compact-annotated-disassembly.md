@@ -314,7 +314,7 @@ C1. **检查点：`swift-section` 一侧完整可用** —— 依赖：步骤 1�
    - 依赖：步骤 6
    - 行为：`MCPCrossReferenceToolTests.disassembleToolReturnsCompactTextWhenAsked`；不给 `compact` 时与现在逐字相同
    - 验收：`RuntimeViewerMCP` 测试退出码 0
-   - 证据：
+   - 证据（已完成，2026-12-13，Ultra，沙盒，主会话复跑）：`RuntimeViewerMCP` 整包 → 退出码 0，`102 tests in 15 suites passed`；`disassembleToolReturnsCompactTextWhenAsked`（`compact: true` 与库的紧凑文本逐字相同，`false` 为对齐）与新加的 `disassembleToolAdvertisesCompact`（工具参数里 `compact` 为可选、说明提到 `--compact`）通过。实现前 `extra argument 'compact' in call` 编译失败
 9. **RuntimeViewer 文档与 skill** —— 改动地图第 25 行
    - 依赖：步骤 7、8
    - 行为：指南、Wiki、runtime-viewer-cli skill 写到 `--compact` 与 `compact`；插件版本号升一个 minor
@@ -352,3 +352,4 @@ C2. **检查点：两边入口一致** —— 依赖：步骤 7、8、9
 | 2026-12-13 | 第 5 步改为沙盒 | 原写「本库合进本地 `next`」；RuntimeViewer 照 0118 的做法在沙盒里对着本库功能分支编就够了，合进用户常驻检出的 `next` 按开工流程留到全部做完交付时，免得把做了一半的功能合进去 |
 | 2026-12-13 | 第 6 步的细节 | 引擎命令写显式 `init`（`style` 默认 `.aligned`）与自定义 `init(from:)`，照 `RuntimeCrossReferencePreparationOptions` 的写法；查询层用穷举 `switch` 把样式映射到库的枚举，库加了新样式时编译器会报出来；第 9 步的文档清单加上 RuntimeViewerCore 的模块地图 `RuntimeViewerCrossReferences.md` |
 | 2026-12-13 | 第 7 步的细节 | 命令行的 `DisassembleCommand` 新字段用编译器合成的 `Codable`、不做缺省解码：版本 5 的握手已把旧客户端挡在外面，别的命令也这样写（引擎命令那边仍缺省为对齐）；从 `run()` 抽出 `command` 属性，不起进程就能测标志到命令的映射；`CommandLineToolVersion.current` 仍是 0.2.0，要不要随协议升级留给收尾时看 RuntimeViewer 的发版习惯 |
+| 2026-12-13 | 第 8 步的细节 | 只有 `compact == true` 用紧凑写法，`nil` 与 `false` 都是对齐；工具说明加一句「Pass compact true for a text about 30% shorter that keeps every name」；改动地图之外顺带改了 `MCPDisassembleResponse.text` 的文档注释（`MCPBridgeProtocol.swift`），免得与新参数对不上；多加 `disassembleToolAdvertisesCompact` 检查客户端看到的参数说明 |
