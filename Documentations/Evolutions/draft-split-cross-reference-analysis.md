@@ -53,7 +53,7 @@
   - 只碰识别层的测试一条都没有，所以不建 `SwiftCodeReferencesTests`；经分析器测识别层的测试留在 `CrossReferenceAnalysisTests`，它直接依赖 `SwiftCodeReferences` 以访问 `package` 成员。
   - 两边共用的 `SharedAnalyzer`、`RunningCacheFileAnalyzer` 挪进新的测试支持模块 `Sources/TestSupport/CrossReferenceTestingSupport`（依赖 `CrossReferenceAnalysis`、`MachOKit`、`MachOKitExtensions`，改为 `public`）；`swift test` 把所有测试目标链进一个进程，两个目标共用同一份分析器，整个 cache 仍只读一遍。不放进 `SwiftSectionTestingSupport`，免得依赖它的十几个测试目标都被拖上交叉引用。
   - `ImageScanConcurrency` 留在 `CrossReferenceAnalysisTests`；`ParallelScanSourceTests` 另扫 `AnnotatedDisassemblyTests` 目录，那里不许出现 `DispatchQueue.concurrentPerform`——要并行扫整镜像的测试放 `CrossReferenceAnalysisTests`。`MemoryAccessScanTests` 的模块列表加上两个新模块。
-- **使用方**：`swift test` 要编整个包，所以随第 3 步一起改。SwiftSectionKit 依赖新模块，`DisassembleRequest.swift` 加 import；`swift-section` 的命令行用到 `FunctionDisassembly.AnnotatedTextStyle` 的文件加 import，并在 `Tuist/CommandLine/Project.swift` 加 `.external(name: "AnnotatedDisassembly")`；RuntimeViewer 的 `RuntimeViewerCrossReferences` 与它的测试目标依赖新 product，用到反汇编的三个文件加 import，`Tuist.swift` 的 `sourceDependencyTargetNames` 加两个新 target。
+- **使用方**：`swift test` 要编整个包，所以随第 3 步一起改。SwiftSectionKit 依赖新模块，`DisassembleRequest.swift` 加 import；`swift-section` 的命令行用到 `FunctionDisassembly.AnnotatedTextStyle` 的文件加 import，并在 `Tuist/CommandLine/Project.swift` 加 `.external(name: "AnnotatedDisassembly")`；RuntimeViewer 的 `RuntimeViewerCrossReferences` 与它的测试目标依赖新 product，用到反汇编的三个文件加 import，`Tuist.swift` 的 `sourceDependencyTargetNames` 加三个新 target（含测试支持模块）。
 - **验收的核心是「输出一字节不变」**：拆分前先用当前 `next` 编的 release `swift-section` 在固定样本上记一份基线（见详细设计「输出基线」），每步之后与收尾时用新编的 CLI 重跑、逐文件 `cmp`。
 
 ### 非目标
@@ -96,7 +96,7 @@
 | `README.md`（product 表）、`Documentations/README.md`、`Documentations/Glossary.md`（指向 `FunctionDisassembly.md` 的链接） | 修改 | 新 product 一行、索引、链接 | 同上 | 5 |
 | RuntimeViewer `RuntimeViewerCore/Package.swift`（`RuntimeViewerCrossReferences` 与它的测试目标） | 修改 | 加 product `AnnotatedDisassembly` | 用到反汇编 | 6 |
 | RuntimeViewer `CrossReferenceQuery.swift`、`CrossReferenceFunctionCatalogTests.swift`、`MCPCrossReferenceToolTests.swift`（及 `RuntimeViewerMCP` 测试目标的依赖） | 修改 | 加 `import AnnotatedDisassembly` | 同上 | 6 |
-| RuntimeViewer `Tuist.swift` | 修改 | `sourceDependencyTargetNames` 加 `SwiftCodeReferences`、`AnnotatedDisassembly` | Tuist 按源码编本库的这些 target | 6 |
+| RuntimeViewer `Tuist.swift` | 修改 | `sourceDependencyTargetNames` 加 `SwiftCodeReferences`、`AnnotatedDisassembly`、`CrossReferenceTestingSupport` | Tuist 按源码编本库的 library target，它的 `check` 要求清单列全，测试支持模块也算 | 6 |
 | RuntimeViewer `Documentations/ModuleMaps/RuntimeViewerCore/RuntimeViewerCrossReferences.md` | 修改 | 依赖一节写上 `AnnotatedDisassembly` | 模块地图与清单一致 | 6 |
 | 本库与 RuntimeViewer 的依赖下限、锁文件 | 修改 | 收尾时按依赖顺序合并、更新 pin | 下游能编 | 7 |
 
@@ -314,16 +314,16 @@ C1. **检查点：本库拆完、输出不变** —— 依赖：步骤 1–4
    - 证据（已完成，2026-12-14，Ultra）：全仓找指向旧路径 `Modules/CrossReferenceAnalysis/FunctionDisassembly.md` 的文字，提案与演进账本之外 0 处，提案里的可点链接 0 处（0121 的「配套文档」与演进账本的链接已改指新路径，提案改动地图里的路径是历史记录，保留）；改过的文档里没有新的断链（演进账本原有 21 处断链，指向早已搬去 MachOKitExtensions 的模块文档，与本次无关）；`SwiftCodeReferences`、`AnnotatedDisassembly`、`CrossReferenceTestingSupport`、`AnnotatedDisassemblyTests` 都在 `Package.swift` 里
 6. **RuntimeViewer** —— 改动地图第 26–29 行
    - 依赖：C1
-   - 行为：`RuntimeViewerCrossReferences` 依赖 `AnnotatedDisassembly`；`CrossReferenceFunctionCatalogTests`、`MCPCrossReferenceToolTests` 照旧逐字相同；`./TuistScript.sh check` 通过
+   - 行为：`RuntimeViewerCrossReferences` 依赖 `AnnotatedDisassembly`；`CrossReferenceFunctionCatalogTests`、`MCPCrossReferenceToolTests` 照旧逐字相同
    - 验收：沙盒里（照紧凑写法的做法，对着本库功能分支）`RuntimeViewerCore`、`RuntimeViewerCommandLine`、`RuntimeViewerMCP` 的相关测试退出码 0；独立 host 下 `runtime-viewer-cli disassemble --compact` 与 `swift-section disassemble --compact` 对 `-[NSOperation start]` `cmp` 相同
-   - 证据：
+   - 证据（已完成，2026-12-14，Ultra，沙盒对着本库功能分支，`machoswiftsection` 解析为 `fileSystem`）：`RuntimeViewerMCP` 整包 → 退出码 0（`102 tests`）；`RuntimeViewerCore` 与 `RuntimeViewerCommandLine` 整包各有失败（`CrossReferencePreparationTests` 一条、`cancelBatchStopsPendingItemsAndEmitsCancelledEvent`、`SourceCommandTests` 的注入进度），单独重跑都通过（预读那条连跑两次）；独立 host（`protocol 5`）下 `runtime-viewer-cli disassemble --image Foundation --name '-[NSOperation start]'` 与 `swift-section` 同参数 `cmp` 相同：紧凑 11,026 字节、对齐 15,952 字节
 C2. **检查点：两个仓库都拆完、对得上** —— 依赖：步骤 5、6
    - 验收：步骤 6 的 `cmp` 再跑一次；RuntimeViewer 的 `RuntimeViewerCore` 整包测试没有新的红
    - 证据：
 7. **按顺序合并与更新 pin**（收尾时由 `finish-feature` 做）—— 改动地图末行
    - 依赖：C2
    - 行为：本库合进 `next` 并推送 → RuntimeViewer 更新锁文件与依赖、合进它的 `next`
-   - 验收：RuntimeViewer 在全新 scratch、不设 `USING_LOCAL_DEPENDENCIES` 时编译通过
+   - 验收：RuntimeViewer 在全新 scratch、不设 `USING_LOCAL_DEPENDENCIES` 时编译通过；`./TuistScript.sh check` 通过
    - 证据：
 
 ## 实测结果
@@ -353,3 +353,5 @@ C2. **检查点：两个仓库都拆完、对得上** —— 依赖：步骤 5�
 | 2026-12-13 | 门面以 SPI 方式 import 识别层 | `CodeImage` 是 `@_spi(Internals)` 类型，扩展它的 `package` 成员也成了 SPI，普通 import 下报「不可访问」；门面三个文件统一写 `@_spi(Internals) import SwiftCodeReferences`，与其它层的写法一致 |
 | 2026-12-13 | 使用方的 import 并进第 3 步 | `swift test --filter` 也要编整个包，门面不再有反汇编之后 SwiftSectionKit 与命令行不改就编不过；第 4 步只留 Tuist 与使用方的测试验收 |
 | 2026-12-13 | 测试支持模块不依赖 `SwiftSectionFixtureSupport` | 两个分析器只用到 `CrossReferenceAnalysis` 与 `FullDyldCache.cachedHost`，依赖改为 `MachOKit` 与 `MachOKitExtensions` |
+| 2026-12-14 | RuntimeViewer 的 Tuist 清单多列测试支持模块，`check` 挪到第 7 步 | RuntimeViewer 的 `./TuistScript.sh check` 要求 `sourceDependencyTargetNames` 列全本库每个 library target，`CrossReferenceTestingSupport` 也算；它只对着锁文件钉住的本库版本核对，本库 `next` 落地、锁文件更新之前必然报新 target 不存在，所以在第 7 步钉版本之后跑 |
+| 2026-12-14 | RuntimeViewer 的功能分支从 `origin/next` 切 | 它本地的 `next` 上有别的会话未推送的合并（C 导入类型筛选、Utilities 改名），从那里切会把它们带进本分支 |
