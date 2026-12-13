@@ -303,7 +303,7 @@ let text = try analyzer.disassembly(of: function).annotatedText()
    - 依赖：步骤 3
    - 行为：`DisassembleRequestTests`、`DisassemblyCommandTests`、`FunctionsRequestTests` 照旧通过
    - 验收：`--filter 'SwiftSectionKitTests|SwiftSectionCommandTests'` → 退出码 0；`TUIST_SCRIPT_ROOT=/Volumes/DerivedData/Agents.noindex/claude/Tuist-MachOSwiftSection queued-build ./TuistScript.sh build` → 退出码 0
-   - 证据：
+   - 证据（已完成，2026-12-13，Ultra）：`--filter 'SwiftSectionKitTests|SwiftSectionCommandTests'` → 退出码 0（`147 tests in 19 suites`、`149 tests in 16 suites` 通过）；`TUIST_SCRIPT_ROOT=…/Tuist-MachOSwiftSection queued-build ./TuistScript.sh build` → 退出码 0，产出 `swift-section`，之后 `./TuistScript.sh release` 交还认领
 C1. **检查点：本库拆完、输出不变** —— 依赖：步骤 1–4
    - 验收：全量 `swift test --skip IntegrationTests` 没有新的红；release CLI 重跑整份基线，全部 `cmp` 相同
    - 证据：
