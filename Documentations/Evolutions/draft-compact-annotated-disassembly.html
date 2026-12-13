@@ -523,7 +523,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>21 条，最近一条：实现完成，待用户看过后收尾</summary>
+    <summary>22 条，最近一条：RuntimeViewer 收尾时 squash 合并</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -550,6 +550,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
           <tr><td class="numeric">2026-12-13</td><td>自审第 2 轮</td><td>第 1 轮两条复核为已修好。新发现建议级 1 条已修：MCP <code>Disassemble</code> 的说明与 <code>swift-section disassemble</code> 的帮助都承诺函数内跳转的地址可以回传，紧凑文本里那是偏移，两处都补上「加上表头的起点」；回归测试 <code>MCPCrossReferenceToolTests.disassembleToolAdvertisesCompact</code> 新断言与 <code>DisassemblyCommandTests.helpSaysACompactOffsetIsAddedToTheHeadingsStart</code> 修前红、修后绿。一般级 1 条留到收尾：RuntimeViewer 的 <code>AGENTS.md</code> 要求改命令行的那个提交同时改 skill 并升插件版本，功能分支按步骤拆成了第 7 步与第 9 步两个提交；改正要重写已推送的功能分支，强推不在开工授权里，收尾合进 RuntimeViewer <code>next</code> 时由用户定用 squash 合并还是先整理提交</td></tr>
           <tr><td class="numeric">2026-12-13</td><td>自审第 3 轮（最后一轮）</td><td>第 2 轮两条复核为已修好与推迟成立。新发现只有建议级 1 条，已改：几处文档注释、帮助、MCP 说明与指南说紧凑文本保留对齐文本的每个名字，与去掉重复的 selector 桩名自相矛盾，改为「其余名字都在」或「除了重复的 selector 桩名」；只改措辞，相关测试重跑全过；最后一轮的修复没有再复审</td></tr>
           <tr><td class="numeric">2026-12-13</td><td>实现完成，待用户看过后收尾</td><td>第 1–9 步与 C1、C2 都有证据，三轮自审处理完（最后一轮的措辞修正没有再复审）。文档判断：使用指南（两个 agent skill、RuntimeViewer 的指南与 Wiki）与实现说明（<code>FunctionDisassembly.md</code>、RuntimeViewer 的模块地图）都已同批写好；新术语「compact annotated text（紧凑注解文本）」已登记术语表；演进账本的一节按 A105 留到落地取号时写；配套文档字段落地时登记。第 10 步与 RuntimeViewer 提交怎么合（squash 还是先整理）留给收尾</td></tr>
+          <tr><td class="numeric">2026-12-13</td><td>RuntimeViewer 收尾时 squash 合并</td><td>用户选定：收尾把 RuntimeViewer 的功能分支合进它的 <code>next</code> 时 squash 成一个提交，满足它 <code>AGENTS.md</code> 要求命令行改动与 skill、插件版本同一提交的规则；先撤掉交付时在本地做的 <code>--no-ff</code> 合并再 squash，功能分支删前记下 SHA。本库照常 <code>--no-ff</code></td></tr>
         </tbody>
       </table>
       </div>
