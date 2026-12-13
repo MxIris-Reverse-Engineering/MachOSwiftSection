@@ -2,7 +2,7 @@
 
 - **状态**: Active
 - **最后更新**: 2026-12-13
-- **相关提案**: [0097-offline-cross-references-and-symbolication](../Evolutions/0097-offline-cross-references-and-symbolication.md)、[0113-cross-reference-recall-gaps](../Evolutions/0113-cross-reference-recall-gaps.md)（召回补漏）、[0116-witness-implementation-references](../Evolutions/0116-witness-implementation-references.md)（dump 沿 witness 槽位找到实现并列出它的引用）、[0118-function-catalog-and-annotated-disassembly](../Evolutions/0118-function-catalog-and-annotated-disassembly.md)（第 2 阶段：函数清单与带注解的反汇编）、[draft-compact-annotated-disassembly](../Evolutions/draft-compact-annotated-disassembly.md)（注解反汇编的紧凑写法）、[draft-split-cross-reference-analysis](../Evolutions/draft-split-cross-reference-analysis.md)（拆分 CrossReferenceAnalysis）
+- **相关提案**: [0097-offline-cross-references-and-symbolication](../Evolutions/0097-offline-cross-references-and-symbolication.md)、[0113-cross-reference-recall-gaps](../Evolutions/0113-cross-reference-recall-gaps.md)（召回补漏）、[0116-witness-implementation-references](../Evolutions/0116-witness-implementation-references.md)（dump 沿 witness 槽位找到实现并列出它的引用）、[0118-function-catalog-and-annotated-disassembly](../Evolutions/0118-function-catalog-and-annotated-disassembly.md)（第 2 阶段：函数清单与带注解的反汇编）、[0121-compact-annotated-disassembly](../Evolutions/0121-compact-annotated-disassembly.md)（注解反汇编的紧凑写法）、[draft-split-cross-reference-analysis](../Evolutions/draft-split-cross-reference-analysis.md)（拆分 CrossReferenceAnalysis）
 
 愿景**不做具体决定**，它划定一个方向的边界与取舍原则，让后续每个提案不必重新论证一遍。
 具体怎么做写在各自的提案里。
@@ -164,7 +164,7 @@
      - 篇幅（token 按字符数除以 4 近似）：注解汇编约 7.8 万；Hex-Rays 按 MCP 默认带行地址约 5.3 万，去掉行地址约 4.3 万，整个 MCP 响应（42 次调用）约 6.5 万。注解汇编比这三者分别多约 46%、81%、20%。
      - 速度：注解汇编每个函数一次进程约 0.16 秒，不用建库；Hex-Rays 开库 2–16 秒，之后每个函数约 0.01 秒（建库时间未计）。
      - 没测的：控制流好不好读（伪代码的长处）；经 vtable 或 witness table 的间接调用（两边都不给名字）。
-     - 紧凑写法（提案 [draft-compact-annotated-disassembly](../Evolutions/draft-compact-annotated-disassembly.md)，`disassemble --compact`）在同一组样本上重测：220,663 字符、约 5.5 万 token，是 Hex-Rays 带行地址的 1.04 倍，比 Hex-Rays 经 MCP 返回的完整响应（约 6.5 万 token）少约 15%；945 条事实在紧凑文本里按行首偏移逐条找到，全部点名。
+     - 紧凑写法（提案 [0121-compact-annotated-disassembly](../Evolutions/0121-compact-annotated-disassembly.md)，`disassemble --compact`）在同一组样本上重测：220,663 字符、约 5.5 万 token，是 Hex-Rays 带行地址的 1.04 倍，比 Hex-Rays 经 MCP 返回的完整响应（约 6.5 万 token）少约 15%；945 条事实在紧凑文本里按行首偏移逐条找到，全部点名。
      - 用户看过结果后决定暂不切换 skill 的默认流程，第 7 阶段搁置。脚本、样本与裁决在 `Scripts/AnnotatedDisassemblyMeasurement/`，改反汇编或符号化之后可以复跑。
 2. **两个解码器分工。** 扫描整个 cache 的热路径用手写的 `ARM64InstructionDecoding`；给人和 agent 读的反汇编
    文本、需要完整操作数语义的地方（跳转表、寄存器追踪）用 swift-capstone。两者之间用对拍测试保持一致：
@@ -234,7 +234,7 @@
 | [0113-cross-reference-recall-gaps](../Evolutions/0113-cross-reference-recall-gaps.md) | Implemented | 第 1 阶段的补漏：按「我们选的方向」第 1 条的复测（2026-11-26，90.3% 对 IDA 97.0%）补上四处缺口——CLI 按 Swift 类型查询、取 GOT 槽地址的类引用、selector 引用、一种 ivar 读法，并把取函数地址记成对函数的引用；测量脚本进仓库作为第 7 条「标准答案」的验收工具 |
 | [0116-witness-implementation-references](../Evolutions/0116-witness-implementation-references.md) | Implemented | 第 1 阶段的又一个使用方：`dump --emit-witness-implementations` 沿 witness 槽位找到实现，实现没名字时列出它引用的函数、类型、selector 与字符串，替代手工进 IDA 看系统框架里被剥了名字的 internal 协议实现 |
 | [0118-function-catalog-and-annotated-disassembly](../Evolutions/0118-function-catalog-and-annotated-disassembly.md) | Implemented | 第 2 阶段：`swift-section functions` / `disassemble`、MachOKitExtensions 的 `MachODisassembly`（3.6.0）、swift-capstone 与 `otool -tV` 的对拍、RuntimeViewer 的 CLI 与 MCP。「我们选的方向」第 1 条要求的注解汇编对比伪代码的测量没在这次做，2026-12-13 作为提案的后续项补做（`Scripts/AnnotatedDisassemblyMeasurement/`），结果写在第 1 条 |
-| [draft-compact-annotated-disassembly](../Evolutions/draft-compact-annotated-disassembly.md) | Accepted | 「我们选的方向」第 1 条的后续：测量显示注解反汇编篇幅是 Hex-Rays 的 1.46 倍，加紧凑写法（每行函数内偏移、去掉对齐空格与重复的存根名）把它压到约 1.04 倍，落地后重测，再决定第 7 阶段 |
+| [0121-compact-annotated-disassembly](../Evolutions/0121-compact-annotated-disassembly.md) | Implemented | 「我们选的方向」第 1 条的后续：测量显示注解反汇编篇幅是 Hex-Rays 的 1.46 倍，加紧凑写法（每行函数内偏移、去掉对齐空格与重复的存根名）把它压到约 1.04 倍，落地后重测，再决定第 7 阶段 |
 | [draft-split-cross-reference-analysis](../Evolutions/draft-split-cross-reference-analysis.md) | Draft | 「我们选的方向」第 6 条的分层：把本库这一层再拆成 Swift 识别层 `SwiftCodeReferences`、门面 `CrossReferenceAnalysis` 与注解反汇编 `AnnotatedDisassembly`，只查交叉引用的使用方不再链接 Capstone |
 
 ---

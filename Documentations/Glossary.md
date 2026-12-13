@@ -151,7 +151,7 @@ macOS 27 与 iOS 27 的 dyld shared cache 不再给每个镜像留自己的 `__o
 注解反汇编的第二种排法，内容不变、篇幅少约三成：每行以指令在函数内的偏移开头（`+0x1c`，第一条 `+0x0`），字段之间一个空格、不按列对齐；跳到本函数内的分支与调用，操作数里的目标地址也写成偏移，函数外的照旧留地址；消息发送的注释只写方法（`-[NSOperation isReady]`），不再重复前面 selector 桩的名字 `_objc_msgSend$isReady`。表头与其余注释和默认的对齐样式（`aligned`）一字不差，起点加偏移就是绝对地址。JSON 不受影响，每条指令的 `text` 始终是对齐样式的那一行。与「注释式注解」的关系：注释式注解说的是名字放在哪（行尾注释、操作数不改），紧凑注解文本说的是一行怎么排；改写函数内跳转的操作数是它对「操作数不改」的唯一例外。
 
 - **主要出现在**：`Sources/Analysis/CrossReferenceAnalysis/Disassembly/AnnotatedDisassemblyText.swift`（`FunctionDisassembly.AnnotatedTextStyle`）、`DisassembleRequest.textStyle`、`swift-section disassemble --compact`
-- **延伸阅读**：[提案 draft-compact-annotated-disassembly](Evolutions/draft-compact-annotated-disassembly.md)、[Modules/CrossReferenceAnalysis/FunctionDisassembly.md](Internal/Modules/CrossReferenceAnalysis/FunctionDisassembly.md)「紧凑样式」，agent skill 的 `references/disassembly.md`
+- **延伸阅读**：[提案 0121-compact-annotated-disassembly](Evolutions/0121-compact-annotated-disassembly.md)、[Modules/CrossReferenceAnalysis/FunctionDisassembly.md](Internal/Modules/CrossReferenceAnalysis/FunctionDisassembly.md)「紧凑样式」，agent skill 的 `references/disassembly.md`
 
 ### context form / Mach-O form / pointer form（读取接口的三种形式）
 

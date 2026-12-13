@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Draft - 注解反汇编的紧凑写法</title>
+<title>0121 - 注解反汇编的紧凑写法</title>
 <style>
 /* Evolution proposal page, shared style (style A, "Apple documentation").
    Copy this whole <style> block verbatim. Page-specific rules, if any, go only
@@ -160,13 +160,13 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <div class="page">
 
 <header class="doc-header">
-  <p class="eyebrow"><span class="crumb">MachOSwiftSection</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
-  <h1><span class="proposal-number">Draft</span> 注解反汇编的紧凑写法</h1>
+  <p class="eyebrow"><span class="crumb">MachOSwiftSection</span><span class="crumb">Evolutions</span><span class="crumb">0121</span></p>
+  <h1><span class="proposal-number">0121</span> 注解反汇编的紧凑写法</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
+    <div><dt>状态</dt><dd><span class="status status-implemented">Implemented</span></dd></div>
     <div><dt>最后更新</dt><dd>2026-12-13</dd></div>
     <div><dt>项目类型</dt><dd>库（源码分发）</dd></div>
-    <div><dt>原文</dt><dd><code>draft-compact-annotated-disassembly.md</code></dd></div>
+    <div><dt>原文</dt><dd><code>0121-compact-annotated-disassembly.md</code></dd></div>
   </dl>
 </header>
 
@@ -523,7 +523,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>22 条，最近一条：RuntimeViewer 收尾时 squash 合并</summary>
+    <summary>24 条，最近一条：收尾的两项判断</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -551,6 +551,8 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
           <tr><td class="numeric">2026-12-13</td><td>自审第 3 轮（最后一轮）</td><td>第 2 轮两条复核为已修好与推迟成立。新发现只有建议级 1 条，已改：几处文档注释、帮助、MCP 说明与指南说紧凑文本保留对齐文本的每个名字，与去掉重复的 selector 桩名自相矛盾，改为「其余名字都在」或「除了重复的 selector 桩名」；只改措辞，相关测试重跑全过；最后一轮的修复没有再复审</td></tr>
           <tr><td class="numeric">2026-12-13</td><td>实现完成，待用户看过后收尾</td><td>第 1–9 步与 C1、C2 都有证据，三轮自审处理完（最后一轮的措辞修正没有再复审）。文档判断：使用指南（两个 agent skill、RuntimeViewer 的指南与 Wiki）与实现说明（<code>FunctionDisassembly.md</code>、RuntimeViewer 的模块地图）都已同批写好；新术语「compact annotated text（紧凑注解文本）」已登记术语表；演进账本的一节按 A105 留到落地取号时写；配套文档字段落地时登记。第 10 步与 RuntimeViewer 提交怎么合（squash 还是先整理）留给收尾</td></tr>
           <tr><td class="numeric">2026-12-13</td><td>RuntimeViewer 收尾时 squash 合并</td><td>用户选定：收尾把 RuntimeViewer 的功能分支合进它的 <code>next</code> 时 squash 成一个提交，满足它 <code>AGENTS.md</code> 要求命令行改动与 skill、插件版本同一提交的规则；先撤掉交付时在本地做的 <code>--no-ff</code> 合并再 squash，功能分支删前记下 SHA。本库照常 <code>--no-ff</code></td></tr>
+          <tr><td class="numeric">2026-12-13</td><td>Implemented，取号 0121</td><td>用户看过后批准收尾。本库：功能分支两次合进 <code>next</code>（交付时一次，收尾前补合最后一个记决策的提交），在最终代码上重跑全量后推送；编号 0121、演进账本第 173 节。RuntimeViewer：交付时的本地 <code>--no-ff</code> 合并之上已有别的会话未推送的提交，撤不掉，原定的 squash 合并与推送等用户另定，锁文件随它一起更新</td></tr>
+          <tr><td class="numeric">2026-12-13</td><td>收尾的两项判断</td><td>配套文档：实现说明与使用指南都已随实现写好，登记在头部；新术语「compact annotated text（紧凑注解文本）」已登记术语表，收尾没有新增。演进账本记为第 173 节</td></tr>
         </tbody>
       </table>
       </div>
