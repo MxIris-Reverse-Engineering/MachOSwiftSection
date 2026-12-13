@@ -3967,7 +3967,7 @@
   - 新增 `PackageScopedUtilitiesScanTests` 守住两条：模块里没有 `public` / `open` 声明，`Sources/` 里没有模块再导出它。
 - **落地模块**：`SwiftSectionUtilities`（原 `Utilities`）、`MachOSwiftSection` 的 `Exported.swift`，以及用到它的各模块的 import。
 - **文档**：[SwiftSectionUtilities.md](Modules/SwiftSectionUtilities.md)（由 `Utilities.md` 改名并重写「谁能用它」与契约），[模块索引](Modules/README.md)、[文档索引](../README.md)、[MachOSwiftSection.md](Modules/MachOSwiftSection.md)、[SwiftSectionMacros.md](Modules/SwiftSectionMacros.md)、[ProjectMap.md](ProjectMap.md)、[SelfContainedABILayer.md](SelfContainedABILayer.md) 的 0.25.0 更新注、体检账本的模块表和 `AGENTS.md` 跟着改。没有新术语。
-- **验证**：JHs-Mac-Studio-Ultra，Xcode 27.2，按远端版本解析依赖。`swift build --build-tests` 全部目标编过（去掉再导出后补了 11 个文件的 import）；全量 `swift test --skip IntegrationTests` 21 个测试包 2935 条全过，其中 1 条是测试里登记过的已知问题。
+- **验证**：JHs-Mac-Studio-Ultra，Xcode 27.2，按远端版本解析依赖。`swift build --build-tests` 全部目标编过（去掉再导出后补了 11 个文件的 import）；全量 `swift test --skip IntegrationTests` 21 个测试包全过，变基到 2026-12-13 的 `next` 之后重跑是 2944 条，其中 1 条是测试里登记过的已知问题。RuntimeViewerCore（删掉那 4 处 import 之后）在沙盒里对着这次的本库编过，其余依赖按远端解析。
 - **对应版本**：本库尚未发版。发版说明的 Breaking 一节要写：`Utilities` 模块改名 `SwiftSectionUtilities`，且不再对外可用，`import MachOSwiftSection` 不再带出 `offsetEnumerated()`、`or(_:_:)`、`concurrentMap` 与 `@Layout`。下游 RuntimeViewer：`RuntimeViewerCore` 里 4 处没用到的 `import Utilities` 已在它的 `feature/swift-section-utilities-rename` 上删掉，新旧版本的本库都能编；`Tuist.swift` 的 `sourceDependencyTargetNames` 里的 `"Utilities"` 要等把本库的 pin 移到含这次改名的提交时一起改成 `"SwiftSectionUtilities"`，早改了 `./TuistScript.sh check` 会报错，它对照的是钉住版本的清单。
 
 ## 维护约定
