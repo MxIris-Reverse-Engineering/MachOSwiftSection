@@ -543,7 +543,7 @@ extension GenericSpecializer where MachO == MachOFile {
     /// the indexer names a definition: `Swift.Array` for `[Swift.Int]`,
     /// `Outer.Inner` for `Outer<Swift.Int>.Inner`.
     private func unboundNominalTypeName(of typeNode: Node, kind: TypeKind? = nil) -> TypeName? {
-        guard let nominal = Self.unboundNominal(of: unwrappedTypeNode(typeNode)) else { return nil }
+        guard let nominal = typeNode.unboundNominal() else { return nil }
         let nominalKind: TypeKind
         switch nominal.kind {
         case .structure: nominalKind = .struct
@@ -556,27 +556,6 @@ extension GenericSpecializer where MachO == MachOFile {
             node: InternedNodeReferenceCache.shared.reference(interning: Node.createTransient(kind: .type, child: nominal), in: machO),
             kind: kind ?? nominalKind
         )
-    }
-
-    private static func unboundNominal(of node: Node) -> Node? {
-        switch node.kind {
-        case .boundGenericStructure, .boundGenericEnum, .boundGenericClass, .boundGenericOtherNominalType, .boundGenericTypeAlias:
-            guard let unboundType = node.firstChild else { return nil }
-            return unboundNominal(of: unwrappedTypeNode(unboundType))
-        case .structure, .enum, .class, .typeAlias, .otherNominalType:
-            guard node.children.count >= 2, let context = node.firstChild else { return node }
-            let unboundContext = unboundNominal(of: context) ?? context
-            guard unboundContext !== context else { return node }
-            return Node.createTransient(kind: node.kind, children: [unboundContext] + node.children.dropFirst())
-        case .extension:
-            // `Extension(<module>, <extended type>, <signature>?)`.
-            guard node.children.count >= 2, let extendedType = unboundNominal(of: unwrappedTypeNode(node.children[1])) else { return node }
-            var children = Array(node.children)
-            children[1] = extendedType
-            return Node.createTransient(kind: .extension, children: children)
-        default:
-            return nil
-        }
     }
 
     private static func isValueType(_ typeNode: Node) -> Bool {
@@ -595,7 +574,7 @@ extension GenericSpecializer where MachO == MachOFile {
         #if canImport(ObjectiveC)
         var currentClass: AnyClass? = type as? AnyClass
         while let ancestorClass = currentClass {
-            if let node = RuntimeTypeNameDemangling.node(forMetatype: ancestorClass), let nominal = unboundNominal(of: unwrappedTypeNode(node)) {
+            if let node = RuntimeTypeNameDemangling.node(forMetatype: ancestorClass), let nominal = node.unboundNominal() {
                 names.insert(Node.createTransient(kind: .type, child: nominal).print(using: .interfaceTypeBuilderOnly))
             }
             currentClass = class_getSuperclass(ancestorClass)

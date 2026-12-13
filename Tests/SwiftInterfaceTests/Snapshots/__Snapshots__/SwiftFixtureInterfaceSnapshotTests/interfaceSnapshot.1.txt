@@ -3398,10 +3398,6 @@ extension SwiftFixture.Generics.GenericRequirementTest where A: Swift.RawReprese
         struct NestedStruct {}
     }
 }
-extension SwiftFixture.AccessorFunctionReferences.NoncopyableGenericBoxTest where A: ~Swift.Copyable {}
-extension SwiftFixture.AccessorFunctionReferences.NoncopyableGenericBoxTest {
-    init(wrapped: A) where A: ~Swift.Copyable
-}
 extension SwiftFixture.Generics.GenericRequirementTest where A: Swift.RawRepresentable {
     var rawValue: A {
         get
@@ -3411,6 +3407,10 @@ extension SwiftFixture.Generics.GenericRequirementTest {
     init?(rawValue: A) where A: Swift.RawRepresentable
 
     static func == (_: SwiftFixture.Generics.GenericRequirementTest<A>, _: SwiftFixture.Generics.GenericRequirementTest<A>) -> Swift.Bool where A: Swift.Equatable
+}
+extension SwiftFixture.AccessorFunctionReferences.NoncopyableGenericBoxTest where A: ~Swift.Copyable {}
+extension SwiftFixture.AccessorFunctionReferences.NoncopyableGenericBoxTest {
+    init(wrapped: A) where A: ~Swift.Copyable
 }
 extension SwiftFixture.Noncopyable.NoncopyableGenericTest {
     init(value: A) where A: ~Swift.Copyable

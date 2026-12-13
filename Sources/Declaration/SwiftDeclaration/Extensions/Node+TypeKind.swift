@@ -3,6 +3,11 @@ extension Node {
     /// The declaration kind a type tree spells, or `nil` for a tree that
     /// names no nominal type.
     ///
+    /// The kind is the outermost nominal's — the one the tree names — never
+    /// that of a type in its context or among its generic arguments. A search
+    /// of the whole tree took the first `enum` it met: a struct nested in an
+    /// enum read as an enum, and so did `MutableBox<Swift.Optional<…>>`.
+    ///
     /// A `typeAlias` counts as a value type: in a type tree it is how the
     /// compiler spells a C typedef the importer promoted to its own nominal
     /// type (`__C.NSNotificationName`, `__C.CGColorRef`; evolution proposal
@@ -11,23 +16,29 @@ extension Node {
     /// prints a declaration keyword for such a type — the kind only has to
     /// exist so the name can be built and keyed.
     public var typeKind: TypeKind? {
-        func findKind(_ node: Node) -> TypeKind? {
-            if node.contains(.enum) || node.contains(.boundGenericEnum) {
-                return .enum
-            } else if node.contains(.structure) || node.contains(.boundGenericStructure) {
-                return .struct
-            } else if node.contains(.class) || node.contains(.boundGenericClass) {
-                return .class
-            } else if node.contains(.typeAlias) {
-                return .struct
-            } else {
-                return nil
-            }
+        var node = self
+        switch kind {
+        case .type, .enum, .boundGenericEnum, .structure, .boundGenericStructure, .class, .boundGenericClass, .typeAlias, .boundGenericTypeAlias:
+            // A bare nominal is the type itself; searched for a `Type`, a
+            // bound context (`Outer<A>.Inner`) would answer with `Outer`.
+            break
+        default:
+            node = first(of: .type) ?? self
         }
-        if let node = first(of: .type) {
-            return findKind(node)
-        } else {
-            return findKind(self)
+        while node.kind == .type, let child = node.firstChild {
+            node = child
+        }
+        switch node.kind {
+        case .enum, .boundGenericEnum:
+            return .enum
+        case .structure, .boundGenericStructure:
+            return .struct
+        case .class, .boundGenericClass:
+            return .class
+        case .typeAlias, .boundGenericTypeAlias:
+            return .struct
+        default:
+            return nil
         }
     }
 }

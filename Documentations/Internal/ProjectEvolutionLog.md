@@ -3942,6 +3942,20 @@
 - **验证**：紧凑文本 220,663 字符，是 Hex-Rays 带行地址的 1.04 倍、MCP 完整响应的 0.85 倍，945 条事实按行首偏移全部找到；对齐输出不变。本库全量 `swift test --skip IntegrationTests` 通过；RuntimeViewer 的命令行与 MCP 测试通过，独立 host 下两边入口逐字相同。三轮独立自审：修了 3 条（2 条带回归测试），1 条（RuntimeViewer 规则要求命令行改动与 skill、插件版本同一提交）留到它的合并方式。
 - **对应版本**：本库尚未发版。发版说明要写：`swift-section disassemble --compact`。RuntimeViewer 一侧已合进它本地的 `next`、待推送，锁文件随之更新。
 
+## 泛型类型 extension 里的类型归回被扩展类型（2026-12-13）
+
+- **时间段**：2026-12-13，本库 `fix/extension-extended-type-unbound`，JHs-Mac-Studio-Ultra。显而易见的 bug 修复，没有提案。
+- **动机**：RuntimeViewer 的 SwiftUI 侧边栏里有一个名为 `A?` 的 Swift Enum Extension，装着 7 个私有类型（`Child`、`ChildTableColumn`、`MakeList`……），旁边另有一个 `Swift.Optional`。它们是 SwiftUI 在 `extension Optional where Wrapped: Commands`（以及 `TableColumnContent`、`ToolbarContent` 等）里声明的类型。同一原因还让 `ForEach`、`TupleContent`、`_ConditionalContent`、`ReorderableStyleConfiguration` 的 extension 各出现两条，让 SwiftUI 自己的 `Section`、`Tab`、`OutlineGroup` 等多出一条 extension、嵌套类型不在类型自己的页面上，`MutableBox`（class）被归成 enum extension。
+- **关键决策**：
+  - 根因是 extension 描述符的 extended context：IRGen 写的是 `getSelfInterfaceType()`，泛型类型带着自己的参数（`Optional<A>`、`Outer<A>.Inner`、`Box<Int?>`）。索引器拿它直接当 synthetic extension 的键，而成员符号和类型描述符给的是不带实参的名字，`ExtensionName` 按树结构比较，于是拆成两组。打印时 `Optional` 先套语法糖，`removeBoundGeneric` 管不到，名字就成了 `A?`。改为建键前去掉每一层的泛型实参（嵌套类型与嵌套协议两处），约束留在泛型签名里，`where` 子句照旧。
+  - 去实参的逻辑原本是 `GenericSpecializer` 的私有函数，搬到 SwiftDeclaration 作 `Node.unboundNominal()`，两边共用。`SymbolicDemangler.extendedNominalNode(fromExtendedContext:)` 照运行时只剥最外层，`Outer<A>.Inner` 剥不干净，没有用它。
+  - `Node.typeKind` 改为只看最外层的 nominal。它原先在整棵树里找第一个 enum，`MutableBox<Optional<…>>` 和嵌在 enum 里的 struct（`Swift.Unicode.Scalar`）都判成 enum；`GenericSpecializer` 与 `ConformanceProvider` 两处为绕开它而写的注释一并改掉。
+  - 侧边栏里嵌套类型名字中的 `<>`（`Swift.Optional<>.Child`）是打印 extension 上下文时另一处问题，没在这次修。
+- **落地模块**：`SwiftDeclaration`（`Node+UnboundNominal`、`Node+TypeKind`）、`SwiftIndexing`（`SwiftDeclarationIndexer.extendedTypeNode(forExtendedContext:)`）、`SwiftSpecialization`（改用共用实现）。
+- **文档**：[SwiftDeclarationIndexer](Modules/SwiftIndexing/SwiftDeclarationIndexer.md)「类型与嵌套」与测试表、[SwiftDeclaration](Modules/SwiftDeclaration.md) 的扩展文件列表。没有新术语。
+- **验证**：新测试 `ExtendedTypeExtensionKeyTests`（即时编译的 dylib 加手搭树；落在索引上的 7 条修复前全红、修复后全绿）。macOS 27.2.1 上与 `next` 对比 `interface`：SwiftUI 只有 6 个 `extension A? where …` 改成 `extension Swift.Optional where …`；SwiftUICore 另有 `extension [A] where …` 改成 `extension Swift.Array where …`；SwiftUICore 的一个 `_ConditionalContent` extension 与 Foundation 的一个 `Synchronization.Mutex` extension 原先被嵌套类型那一趟和符号扫描各建一块、键不同合不上，现在并成一块（提案 0007 的同容器合并）。其余逐行相同，只是同一类型的 extension 排到了一起。SwiftFixture 的 interface 快照随之重录，只有 `GenericRequirementTest` 的约束 extension 挪到它的同类旁边。
+- **对应版本**：本库尚未发版。发版说明要写：嵌在泛型类型约束 extension 里的类型不再单列在 `A?`、`[A]` 一类名字下，而是归到被扩展的类型，同一个 extension 也不再分成两块打印；extension 的 struct / enum / class 归类不再被上下文或泛型实参带偏。
+
 ## 维护约定
 
 1. **每个非平凡批次结束时必须在本文追加/更新一节**（新工作弧新增一节；延续既有弧则在该节
