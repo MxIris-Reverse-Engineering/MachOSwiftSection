@@ -1,7 +1,7 @@
 # `FunctionDisassembly`
 
-> 类型参考文档（type reference），属于 [CrossReferenceAnalysis 模块](../CrossReferenceAnalysis.md)，随代码维护。读者：维护者。
-> 文件：`Sources/Analysis/CrossReferenceAnalysis/Disassembly/FunctionDisassembly.swift`、`Disassembly/AnnotatedDisassemblyText.swift`、`Disassembly/DisplayNameSpeller.swift`、`CrossReferenceAnalyzer+Disassembly.swift`、`CrossReferenceAnalyzer+FunctionContexts.swift`。
+> 类型参考文档（type reference），属于 [AnnotatedDisassembly 模块](../AnnotatedDisassembly.md)，随代码维护。读者：维护者。
+> 文件：`Sources/Analysis/AnnotatedDisassembly/` 的 `FunctionDisassembly.swift`、`AnnotatedDisassemblyText.swift`、`CrossReferenceAnalyzer+Disassembly.swift`；门面 `Sources/Analysis/CrossReferenceAnalysis/` 的 `Naming/DisplayNameSpeller.swift`、`Naming/SwiftSymbolSpelling.swift`、`CrossReferenceAnalyzer+FunctionContexts.swift`。
 
 ## 它是什么
 
@@ -23,13 +23,13 @@ print(disassembly.annotatedText(style: .compact))                               
 
 ## 与分析器的分工
 
-与语言无关的部分在 MachOKitExtensions 的 `MachODisassembly`（[实现说明](https://github.com/MxIris-Reverse-Engineering/MachOKitExtensions/blob/main/Documentations/Internal/MachODisassembly.md)）：用 Capstone 解码、`.long` 的规则、按扫描器的寄存器规则算每条指令的地址操作数、问 `CodeImageSet.place(ofUnslid:)` 地址落在哪。门面这一层做三件事：把核心层的落点经内部的 `symbolication(of:at:)` 换成 `AddressSymbolication`（与 `symbolication(of:inImageAt:)` 同一套转换，槽节名同为 `objectiveCSlotSectionNames`，见 [`AddressSymbolication`](AddressSymbolication.md)），按指令地址贴上 `references(madeBy:)` 的引用，再用四源命名链（符号表、导出表、ObjC 方法表、Swift 元数据，见 [`CrossReferenceAnalyzer`](CrossReferenceAnalyzer.md#名字从哪来)）给落点函数起名。门面公开的 `OperandAddress` 与 `MachODisassembly` 那个同名，后者是 `@_spi(Internals)`，门面不再导出它。
+与语言无关的部分在 MachOKitExtensions 的 `MachODisassembly`（[实现说明](https://github.com/MxIris-Reverse-Engineering/MachOKitExtensions/blob/main/Documentations/Internal/MachODisassembly.md)）：用 Capstone 解码、`.long` 的规则、按扫描器的寄存器规则算每条指令的地址操作数、问 `CodeImageSet.place(ofUnslid:)` 地址落在哪。本模块做三件事：把核心层的落点经门面 `package` 级的 `symbolication(of:at:)` 换成 `AddressSymbolication`（与 `symbolication(of:inImageAt:)` 同一套转换，槽节名同为 `objectiveCSlotSectionNames`，见 [`AddressSymbolication`](../CrossReferenceAnalysis/AddressSymbolication.md)），按指令地址贴上 `references(madeBy:)` 的引用，再用四源命名链（符号表、导出表、ObjC 方法表、Swift 元数据，见 [`CrossReferenceAnalyzer`](../CrossReferenceAnalysis/CrossReferenceAnalyzer.md#名字从哪来)）给落点函数起名。本模块公开的 `OperandAddress` 与 `MachODisassembly` 那个同名，后者是 `@_spi(Internals)`，不导出。
 
 **反汇编会留下函数表。** `disassembly(of:)` 经 `functionTable(ofImageAt:)` 取表，所以反汇编过的镜像的函数表会留在分析器里，与 `references(madeBy:)` 相同。留下的不止这一张：操作数地址落进另一个镜像的函数体时（最常见的是直接 `bl` 到同一 cache 里别的镜像），符号化走 `.function` 分支，同样经 `functionTable(ofImageAt:)` 为那个镜像建表并留下；`referencedFunctions` 走 `functions(containing:)` 的临时表，不留。宿主按镜像估算、释放分析器内存时要把这些镜像一并算进去（RuntimeViewer 已经这样做），`releaseImageData(exceptForImagesAt:)` 也会放掉它们。
 
 ## 注解文本
 
-`FunctionDisassembly.annotatedText(swiftSymbols:style:context:)` 放在门面而不是 SwiftSectionKit，是为了让 `swift-section` 与 RuntimeViewer 印出同一种文本。写法是「注释式注解」（2026-12-07 从「混合式」改定），`style` 决定一行怎么排：默认的 `.aligned` 是下面这几条，`.compact` 见下面的「紧凑样式」。对齐样式的规则：
+`FunctionDisassembly.annotatedText(swiftSymbols:style:context:)` 放在本模块而不是 SwiftSectionKit，是为了让 `swift-section` 与 RuntimeViewer 印出同一种文本。写法是「注释式注解」（2026-12-07 从「混合式」改定），`style` 决定一行怎么排：默认的 `.aligned` 是下面这几条，`.compact` 见下面的「紧凑样式」。对齐样式的规则：
 
 - Capstone 的操作数原文一字不改，分支与调用的目标也留着地址，名字全写在行尾注释里：从助记符算起，操作数从第 6 列、注释从第 32 列开始；注释引用的字符串最多 80 个字符，再长就截断。
 - 分支或调用的目标先写——别的函数写显示名（中间加 `+0x…`），桩跟到底；落在本函数内或无名函数里的不写，操作数里的地址就够了（内部的 `TargetNaming`）。调用的正是某个 Swift 类型的元数据访问器（`$s<类型>Ma`）时，扫描在那里记的这个类型不再重复。
@@ -67,24 +67,25 @@ print(disassembly.annotatedText(style: .compact))                               
 - cache 镜像的 `LC_DATA_IN_CODE` 是空的，`__text` 里的数据表会被当成函数、解出一串 `udf`（macOS 27.2 Foundation 的 `0x180bcf260`）。识别要看控制流，留给愿景《[不依赖 IDA 的逆向](../../../Visions/ReverseEngineeringWithoutIDA.md)》第 4 阶段。
 - `br xN` 经跳转表的目标不展开，没有基本块。
 - `.simplified` 把几个特化的泛型函数印成同一个名字（`specialized SetAlgebra.init<A>(_:)`），按名字选函数时会报重名。
-- cache 里的 selector 字符串在公开模型里是 `.cString`，「是不是 selector」只在内部的 `liesAmongSelectorStrings` 里，文本据此注 `selector "…"`，JSON 的 `meaning` 看不出来。
+- cache 里的 selector 字符串在公开模型里是 `.cString`，「是不是 selector」只在门面 `package` 级的 `liesAmongSelectorStrings` 里，文本据此注 `selector "…"`，JSON 的 `meaning` 看不出来。
 - Capstone 把 `arm64e.x1` 切片上 `autiasppc` 等四种指令的 label 操作数印成 `#0`（swift-capstone 的对拍发现，capstone fork 的 `DecodePCRelLabel16`），不影响地址操作数。
 
 ## 测试
 
-| 套件（`Tests/CrossReferenceAnalysisTests/`） | 钉住什么 |
+| 套件 | 钉住什么 |
 |---|---|
-| `DisassemblyTests` | 引用贴在它所在的指令上、落点函数由四个来源起名、不是函数起点时抛错 |
+| `DisassemblyTests`（`AnnotatedDisassemblyTests`，下同） | 引用贴在它所在的指令上、落点函数由四个来源起名、不是函数起点时抛错 |
 | `DisassemblyScanAgreementTests` | 守住 `MachODisassembly` 从扫描器复制的寄存器规则：本机 AppKit 抽约 400 个函数，扫描的每条引用都落在一条解码出的指令上、直接调用的目标两边相同、经寄存器得到的引用在反汇编里也有经寄存器得到的地址；再让 `ReferenceScanner` 带一个「监视所有地址」的识别会话亲自扫一遍，在每条 `adr` / `add` 与扫描器读的每条 load 上逐条比两边算出的地址，双向相等，只放过扫描器在已记录过的地址上不再报的 0 位移 load。编译出的代码很少读一条路径上不知道的寄存器，所以另有一个手写汇编的 C fixture，逐条练汇合两个不同地址、汇合同一个地址、循环头、无分支指向的不可达指令、跨调用这几条规则；改扫描器或复制品的汇合、循环头规则只改一边时它会变红——四种改法都实测变红过 |
 | `AnnotatedDisassemblyTextTests` | 现编 fixture 上一个函数的整段文本逐字相等，换名、函数内偏移、无名目标、桩、发送、字符串截断、demangle 与 `.mangled`、不以目标结尾的原文不动、宿主手工构造的目标落在函数起点之前时按地址印而不做无符号减法，以及注释表其余各行；紧凑样式的行首偏移、函数内外的跳转、三种发送去掉桩的名字与没认出的发送保留它、表头与其余注释同对齐样式，以及编译出的函数里真实的 Capstone 文本（`b.lt +0x34`） |
-| `UnnamedFunctionContextTests` | 剥了符号的 C fixture：只有一个调用者的静态函数、递归函数不算自己的调用者、被取地址的回调与栈上 block、有名函数不进结果 |
+| `DisassemblySymbolicationTests` | 从 `-[NSOperation start]` 的反汇编取地址：cache 改写成 `adrp` / `add` 的 selector 引用读作 selector 字符串，cache 共用 GOT 里装数据符号的槽点名那个符号（从 `CrossReferenceAnalysisTests` 的 `SymbolicationTests` 拆出） |
+| `UnnamedFunctionContextTests`（`CrossReferenceAnalysisTests`） | 剥了符号的 C fixture：只有一个调用者的静态函数、递归函数不算自己的调用者、被取地址的回调与栈上 block、有名函数不进结果 |
 | `AnnotatedDisassemblyCheckpointTests`（`CROSS_REFERENCE_DISASSEMBLY_CHECKPOINT=1`） | 进程内、归档 cache、独立文件三种读法各 20 个函数，两种样式下每个调用目标都在那一行被点名，进程内与 cache 文件的文本逐字相同（只比对齐样式） |
-| `ColdFunctionCallerMeasurementTests`（`CROSS_REFERENCE_COLD_CALLER_INPUT=<带符号的二进制>`） | 剥符号后数 `.cold` 函数的唯一调用者是否就是它被拆出的函数，DVTFoundation 为 94.6% |
+| `ColdFunctionCallerMeasurementTests`（`CrossReferenceAnalysisTests`，`CROSS_REFERENCE_COLD_CALLER_INPUT=<带符号的二进制>`） | 剥符号后数 `.cold` 函数的唯一调用者是否就是它被拆出的函数，DVTFoundation 为 94.6% |
 
 ## 相关文档
 
-- [CrossReferenceAnalysis.md](../CrossReferenceAnalysis.md)：所属模块的总结。
-- [`AddressSymbolication`](AddressSymbolication.md)、[`CrossReferenceAnalyzer`](CrossReferenceAnalyzer.md)。
+- [AnnotatedDisassembly.md](../AnnotatedDisassembly.md)：所属模块的总结；[CrossReferenceAnalysis.md](../CrossReferenceAnalysis.md)：门面与交叉引用各层的总说明。
+- [`AddressSymbolication`](../CrossReferenceAnalysis/AddressSymbolication.md)、[`CrossReferenceAnalyzer`](../CrossReferenceAnalysis/CrossReferenceAnalyzer.md)。
 - [SwiftSectionKit.md](../SwiftSectionKit.md)：`functions` / `disassemble` 两个请求。
 - 提案 [0121-compact-annotated-disassembly](../../../Evolutions/0121-compact-annotated-disassembly.md)：紧凑样式。
 - MachOKitExtensions 的 [MachODisassembly.md](https://github.com/MxIris-Reverse-Engineering/MachOKitExtensions/blob/main/Documentations/Internal/MachODisassembly.md)；术语表的「注解反汇编」「注释式注解」「紧凑注解文本」「无名函数上下文」。

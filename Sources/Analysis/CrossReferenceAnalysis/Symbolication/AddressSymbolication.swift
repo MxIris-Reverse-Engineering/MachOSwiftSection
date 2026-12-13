@@ -75,7 +75,7 @@ extension AddressSymbolication {
     /// libobjc's `__OBJC_RO`. The cache builder rewrites a selector
     /// reference's load into an `adrp` / `add` of the selector there, and
     /// code reaches the segment's other strings no other way.
-    var liesAmongSelectorStrings: Bool {
+    package var liesAmongSelectorStrings: Bool {
         sectionName == "__objc_methname" || (sectionName == nil && segmentName == Self.sharedCacheObjectiveCStringSegmentName)
     }
 }

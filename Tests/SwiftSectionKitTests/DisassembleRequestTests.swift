@@ -3,6 +3,7 @@ import Testing
 import MachOKit
 import MachOKitExtensions
 import CrossReferenceAnalysis
+import AnnotatedDisassembly
 import SwiftSectionKit
 import SwiftSectionFixtureSupport
 

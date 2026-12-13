@@ -6,6 +6,8 @@ import Demangling
 @_spi(Internals) import ObjCCodeReferences
 @_spi(Internals) import ARM64InstructionDecoding
 @testable import CrossReferenceAnalysis
+@_spi(Internals) import SwiftCodeReferences
+import CrossReferenceTestingSupport
 
 /// Swift type references: calls to a type's metadata accessor and the
 /// accessor's address, the address of its metadata, and the mangled names
@@ -29,7 +31,7 @@ struct SwiftTypeReferenceTests {
         var mangled = Substring(symbol)
         if mangled.hasPrefix("_") { mangled = mangled.dropFirst() }
         guard let node = try? demangleAsNode(String(mangled)) else { return nil }
-        return CrossReferenceAnalyzer.nominalKeys(in: node).first
+        return SwiftTypeIndex.nominalKeys(in: node).first
     }
 
     /// Wherever SwiftUICore calls a metadata accessor a symbol names, the

@@ -3938,7 +3938,7 @@
   - `swift-section disassemble --compact` 与 `--json` 同用是用法错误（JSON 每条指令的 `text` 始终是对齐样式）；RuntimeViewer 的 `--compact` 可与它的 `--json` 同用（那里只有一个 `text` 字段）。
   - RuntimeViewer 同批接上：`RuntimeEngine.disassembly(of:inImageAt:style:)`、引擎命令缺省为对齐、命令行协议升到 5、MCP `Disassemble(compact:)`。
 - **落地模块**：`CrossReferenceAnalysis`（渲染器）、`SwiftSectionKit`（`DisassembleRequest.textStyle`）、`swift-section`；测量脚本 `Scripts/AnnotatedDisassemblyMeasurement/` 加紧凑一栏。
-- **文档**：agent skill 的 `references/disassembly.md` 紧凑一节，[`FunctionDisassembly.md`](Modules/CrossReferenceAnalysis/FunctionDisassembly.md)「紧凑样式」，SwiftSectionKit 指南，术语表「compact annotated text（紧凑注解文本）」，愿景第 1 条的实测；RuntimeViewer 的指南、Wiki、模块地图、`runtime-viewer-cli` skill 与插件 1.6.0。
+- **文档**：agent skill 的 `references/disassembly.md` 紧凑一节，[`FunctionDisassembly.md`](Modules/AnnotatedDisassembly/FunctionDisassembly.md)「紧凑样式」，SwiftSectionKit 指南，术语表「compact annotated text（紧凑注解文本）」，愿景第 1 条的实测；RuntimeViewer 的指南、Wiki、模块地图、`runtime-viewer-cli` skill 与插件 1.6.0。
 - **验证**：紧凑文本 220,663 字符，是 Hex-Rays 带行地址的 1.04 倍、MCP 完整响应的 0.85 倍，945 条事实按行首偏移全部找到；对齐输出不变。本库全量 `swift test --skip IntegrationTests` 通过；RuntimeViewer 的命令行与 MCP 测试通过，独立 host 下两边入口逐字相同。三轮独立自审：修了 3 条（2 条带回归测试），1 条（RuntimeViewer 规则要求命令行改动与 skill、插件版本同一提交）留到它的合并方式。
 - **对应版本**：本库尚未发版。发版说明要写：`swift-section disassemble --compact`。RuntimeViewer 一侧已合进它本地的 `next`、待推送，锁文件随之更新。
 

@@ -3,6 +3,7 @@ import MachOKit
 @_spi(Internals) import MachOCodeReferences
 @_spi(Internals) import ObjCCodeReferences
 import MachOKitExtensions
+@_spi(Internals) import SwiftCodeReferences
 
 /// Reads what each function of an image references, from its arm64
 /// machine code, inside the current process.
@@ -14,7 +15,8 @@ import MachOKitExtensions
 ///
 /// An analyzer remembers the function table of every image it was asked to
 /// name functions in (``functions(inImageAt:)``, ``function(containing:)``,
-/// ``references(madeBy:)``, ``disassembly(of:)``) — and of every image an
+/// ``references(madeBy:)``, and AnnotatedDisassembly's `disassembly(of:)`) —
+/// and of every image an
 /// address symbolicated lands in a function of, which a disassembly's
 /// operand addresses can reach in images it was not asked about — for its
 /// own lifetime; a whole-image scan builds
@@ -25,15 +27,15 @@ import MachOKitExtensions
 /// The facade over three layers: the language-free core
 /// (MachOKitExtensions' `MachOCodeReferences`: images, function tables,
 /// the instruction scan), the Objective-C layer (MachOObjCSection's
-/// `ObjCCodeReferences`) and the Swift layer, this
-/// module. The two language layers plug into the core's scan as recognizers;
+/// `ObjCCodeReferences`) and the Swift layer (this package's
+/// `SwiftCodeReferences`). The two language layers plug into the core's scan as recognizers;
 /// the analyzer builds a session of each for every scan and turns what they
 /// record into ``CodeReference``s.
 ///
 /// Only arm64 and arm64e are read. Evolution proposals
 /// `cross-reference-analysis`, `offline-cross-references-and-symbolication`.
 public final class CrossReferenceAnalyzer: @unchecked Sendable {
-    let imageSet: CodeImageSet
+    package let imageSet: CodeImageSet
     let objectiveC: ObjCCodeReferenceRecognizer
     let swift: SwiftCodeReferenceRecognizer
 
@@ -455,7 +457,7 @@ public final class CrossReferenceAnalyzer: @unchecked Sendable {
 
     /// The image's function table, built on first use and then kept for the
     /// analyzer's lifetime — what naming functions needs.
-    func functionTable(ofImageAt imageIndex: Int) -> ImageFunctionTable {
+    package func functionTable(ofImageAt imageIndex: Int) -> ImageFunctionTable {
         imageSet.functionTable(ofImageAt: imageIndex)
     }
 

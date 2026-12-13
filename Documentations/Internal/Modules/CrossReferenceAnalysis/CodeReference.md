@@ -1,7 +1,7 @@
 # `CodeReference`
 
 > 类型参考文档（type reference），属于 [CrossReferenceAnalysis 模块](../CrossReferenceAnalysis.md)，随代码维护。读者：维护者。
-> 文件：`Sources/Analysis/CrossReferenceAnalysis/Models/CodeReference.swift`、`Models/CodeReferenceTable.swift`、`Scanning/SwiftCodeReferenceRecognizer.swift`、`Scanning/SwiftTypeIndex.swift`、`Scanning/SwiftRuntimeHelperNames.swift`；扫描本身在 MachOKitExtensions 的 `MachOCodeReferences`（`ReferenceScanner`、`RegisterFile`、`CallTargetResolver`）与 MachOObjCSection 的 `ObjCCodeReferences`（`ObjCCodeReferenceRecognizer`）。
+> 文件：`Sources/Analysis/CrossReferenceAnalysis/Models/CodeReference.swift`、`Models/CodeReferenceTable.swift`；Swift 层 `Sources/Analysis/SwiftCodeReferences/` 的 `SwiftCodeReferenceRecognizer.swift`、`SwiftTypeIndex.swift`、`SwiftRuntimeHelperNames.swift`、`SwiftTypeName.swift`；扫描本身在 MachOKitExtensions 的 `MachOCodeReferences`（`ReferenceScanner`、`RegisterFile`、`CallTargetResolver`）与 MachOObjCSection 的 `ObjCCodeReferences`（`ObjCCodeReferenceRecognizer`）。
 
 ## 它是什么
 
@@ -92,7 +92,7 @@ SwiftThunkAnalysis 自己的 Capstone 解码器原先也把字面量 `ldr` 当�
 
 一条指令写哪些寄存器由 `RegisterFile.registersWritten(by:)` 按 A64 的编码分组判断，容易漏的几类：前 / 后变址的读写（单寄存器与寄存器对、通用与 SIMD 寄存器都一样）会改掉基址寄存器；原子指令不论内存序都返回旧值，不带内存序的那种（`ldadd`、`swp`）编码像存储；`ldxp` 写第二个寄存器，`casp` 写 `Rs` 与 `Rs+1`；`umov` / `smov`、浮点转整数与转定点写通用寄存器；SVE / SME 里有几条写通用寄存器（`cntd`、`addvl`、`rdsvl`）；`mrs` 与 `sysl`；`svc` 的结果在 `x0`、`x1`。第一批漏了其中大半（[2026-10-17 审查](../../../../Roadmaps/2026-10-17-cross-reference-analysis-review-findings.md) A1）；`RegisterFileTests` 用汇编器编出的 48 条指令逐条核对，并用 Capstone 的寄存器访问表独立核对那张表没有漏项（Capstone 把 `cas` / `casp` 的基址也算作被写，架构上并不写，测试里列为已知偏差）。SwiftThunkAnalysis 的两个跟踪器同一轮补上了成对回写的基址。
 
-**寄存器状态沿着分支走（第二批）。** 一个函数内：向前的分支（条件跳转与 `b`）把当时的寄存器状态带到目标处；目标处若前一条是无条件转移（`b`、`br`、`ret`），就以带来的状态为准，否则与顺序走下来的状态取交集——同一个寄存器两条路径放的东西一致才保留。无条件转移之后没有分支指向的指令（跳转表的落点之类）、以及向后分支的目标（循环头，回边的状态此时还不知道）忘掉调用方保存的寄存器。第一批只按指令顺序往下读，汇合处会沿用最后一条路径的值：`-[NSString stringByAppendingString:]` 里一个块把参数放进 `x0`、下一个块放 `self`，两者跳到同一处发送 `copyWithZone:`，顺序读法把接收者说成 `self`。这一改动让 AppKit 80 万处引用里 9,699 处发送多认出了 `self`（前一条路径的调用冲掉了 `x0`，而实际到达的路径没有），78 处不再说 `self`，selector 几乎不受影响；release 下全缓存整表扫描由 1.6–1.8 s 变为 2.0 s。快照是定长值（`SIMD32`），不分配内存；待到的目标与循环头按地址排序、随扫描游标前进。只记「无条件转移后忘掉」的简化版试过，会丢掉 `+[NSObject instanceMethodForSelector:]` 这类早退之后的正确接收者，弃用。注解反汇编的 `MachODisassembly` 复制了这套规则，两边由 `DisassemblyScanAgreementTests` 对拍（见 [`FunctionDisassembly`](FunctionDisassembly.md#测试)）。
+**寄存器状态沿着分支走（第二批）。** 一个函数内：向前的分支（条件跳转与 `b`）把当时的寄存器状态带到目标处；目标处若前一条是无条件转移（`b`、`br`、`ret`），就以带来的状态为准，否则与顺序走下来的状态取交集——同一个寄存器两条路径放的东西一致才保留。无条件转移之后没有分支指向的指令（跳转表的落点之类）、以及向后分支的目标（循环头，回边的状态此时还不知道）忘掉调用方保存的寄存器。第一批只按指令顺序往下读，汇合处会沿用最后一条路径的值：`-[NSString stringByAppendingString:]` 里一个块把参数放进 `x0`、下一个块放 `self`，两者跳到同一处发送 `copyWithZone:`，顺序读法把接收者说成 `self`。这一改动让 AppKit 80 万处引用里 9,699 处发送多认出了 `self`（前一条路径的调用冲掉了 `x0`，而实际到达的路径没有），78 处不再说 `self`，selector 几乎不受影响；release 下全缓存整表扫描由 1.6–1.8 s 变为 2.0 s。快照是定长值（`SIMD32`），不分配内存；待到的目标与循环头按地址排序、随扫描游标前进。只记「无条件转移后忘掉」的简化版试过，会丢掉 `+[NSObject instanceMethodForSelector:]` 这类早退之后的正确接收者，弃用。注解反汇编的 `MachODisassembly` 复制了这套规则，两边由 `DisassemblyScanAgreementTests` 对拍（见 [`FunctionDisassembly`](../AnnotatedDisassembly/FunctionDisassembly.md#测试)）。
 
 **已知局限（2026-10-17 审查 A5）。** 循环头与没人指向的落点只作废 `x0`–`x18`，`x19`–`x28` 可能带着到不了那里的旧值：`-[NSMenuItem _titlePathForUserKeyEquivalents]` 的循环把 `x22` 从 `self` 换成父菜单项再跳回，循环头之后的发送仍被说成发给 `self`。量过（release，六个大镜像 332 万条引用、257 个抽样镜像 711 万条）：对含循环的函数反复扫到回边状态不变的精确做法，与现行做法相差 0.04% / 0.02% 的引用，扫描多花 42% / 61%；循环头一律全部作废则会丢掉约 3.9 万条正确的事实（`self` 发送少 15%）。只作废「循环里写过的寄存器」的近似试了几版，都还会丢掉正确的事实，弃用。数据与抽查见 [2026-10-17 审查记录](../../../../Roadmaps/2026-10-17-cross-reference-analysis-review-findings.md) A5。看过数据后决定保持现状，理由与复审条件见 [ReviewAdjudications](../../ReviewAdjudications.md) A68。
 
@@ -102,7 +102,7 @@ SwiftThunkAnalysis 自己的 Capstone 解码器原先也把字面量 `ldr` 当�
 
 ## 运行时辅助调用
 
-名单分在两层维护（ObjC 层的 `ObjCRuntimeHelperNames`、本层的 `SwiftRuntimeHelperNames`）：libobjc 的 retain / release / autorelease / weak 系列，Swift 运行时的 retain / release / bridgeObject / unknownObject / unowned / weak / beginAccess / endAccess，编译器写进每个镜像的 `___swift_*_boxed_opaque_existential*` / `___swift_memcpy*`，以及以 `WO` 加小写字母结尾的 outlined 值操作。跨镜像的辅助函数只在 libobjc、libswiftCore、libswift_Concurrency 里找；镜像内的在该镜像的函数表里标出。结果只打标记（`isRuntimeHelperCall`），过滤交给宿主。
+名单分在两层维护（ObjC 层的 `ObjCRuntimeHelperNames`、Swift 层 `SwiftCodeReferences` 的 `SwiftRuntimeHelperNames`）：libobjc 的 retain / release / autorelease / weak 系列，Swift 运行时的 retain / release / bridgeObject / unknownObject / unowned / weak / beginAccess / endAccess，编译器写进每个镜像的 `___swift_*_boxed_opaque_existential*` / `___swift_memcpy*`，以及以 `WO` 加小写字母结尾的 outlined 值操作。跨镜像的辅助函数只在 libobjc、libswiftCore、libswift_Concurrency 里找；镜像内的在该镜像的函数表里标出。结果只打标记（`isRuntimeHelperCall`），过滤交给宿主。
 
 ## 类引用
 
@@ -124,7 +124,7 @@ SwiftThunkAnalysis 自己的 Capstone 解码器原先也把字面量 `ldr` 当�
 
 ## Swift 类型引用
 
-一处 Swift 类型引用有三种来源，都报成 `reference` 种类，由本层的 `SwiftCodeReferenceRecognizer` 认：
+一处 Swift 类型引用有三种来源，都报成 `reference` 种类，由 Swift 层 `SwiftCodeReferences` 的 `SwiftCodeReferenceRecognizer` 认：
 
 1. **调用类型的元数据访问器。** 调用照常报一条，另加一条目标为 `.swiftType(descriptor:)` 的引用。访问器靠各镜像 `__swift5_types` 列出的描述符认（描述符 +12 处是访问器的相对指针），`SwiftTypeIndex` 按需给每个镜像建一份。
 2. **取访问器或元数据的地址。** `adrp` / `add` 出、或从 GOT 槽载入访问器地址，或结构体、枚举、`Optional`、导入类型的元数据——元数据首字是种类（0x200–0x204），次字是描述符（`SwiftTypeIndex.descriptorLocation(ofValueMetadataAt:in:typeIndex:)`，符号化读槽时也用它）。Swift 类的元数据就是它的 ObjC 类对象，按类引用报（见上一节）。
@@ -158,7 +158,7 @@ SwiftThunkAnalysis 自己的 Capstone 解码器原先也把字面量 `ldr` 当�
 
 ## 相关文档
 
-- [CrossReferenceAnalysis.md](../CrossReferenceAnalysis.md)：所属模块的总结，三层与识别器。
+- [CrossReferenceAnalysis.md](../CrossReferenceAnalysis.md)：所属模块的总结，各层与识别器。
 - [`CrossReferenceAnalyzer`](CrossReferenceAnalyzer.md)：查询、预筛、表与索引。
 - MachOKitExtensions 的 [MachOCodeReferences.md](https://github.com/MxIris-Reverse-Engineering/MachOKitExtensions/blob/main/Documentations/Internal/MachOCodeReferences.md)、[ARM64InstructionDecoding.md](https://github.com/MxIris-Reverse-Engineering/MachOKitExtensions/blob/main/Documentations/Internal/ARM64InstructionDecoding.md)；MachOObjCSection 的 [ObjCCodeReferences.md](https://github.com/MxIris-Reverse-Engineering/MachOObjCSection/blob/next/Documentations/Internal/ObjCCodeReferences.md)。
 - 两次审查记录：[2026-10-17](../../../../Roadmaps/2026-10-17-cross-reference-analysis-review-findings.md)、[2026-10-27](../../../../Roadmaps/2026-10-27-cross-reference-analysis-second-review-findings.md)。

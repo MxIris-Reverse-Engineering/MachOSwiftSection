@@ -50,17 +50,19 @@ default:
 
 **镜像怎么选。** cache 的镜像共用一套未滑动地址；一组独立文件各留自己的地址，两个文件都有的地址取第一个，`symbolication(of:inImageAt:)` 指定镜像。`swift-section symbolicate --in-image` 给的名字对应多个镜像（cache 里框架的 macOS 版与 Mac Catalyst 版）时，取映射着这个地址的那个，都没有才取第一个（这一步在 SwiftSectionKit 的 `SymbolicateRequest`）。
 
-**符号化用留存的函数表。** 地址很少只问一个，所以落进函数体时经 `functionTable(ofImageAt:)` 为落点镜像建表并留在分析器里——落点镜像不一定是问的那个，宿主估算内存时要算进去（见 [`FunctionDisassembly`](FunctionDisassembly.md#与分析器的分工)）。
+**符号化用留存的函数表。** 地址很少只问一个，所以落进函数体时经 `functionTable(ofImageAt:)` 为落点镜像建表并留在分析器里——落点镜像不一定是问的那个，宿主估算内存时要算进去（见 [`FunctionDisassembly`](../AnnotatedDisassembly/FunctionDisassembly.md#与分析器的分工)）。
 
 ## 测试
 
-`SymbolicationTests`（0097 第 6 步）：26.7 SwiftUICore 的全部 `__auth_stubs` 都解到函数或导入名，其中 5 个经 `ipsw` 独立核对、间接符号表给错名的桩解对；macOS 27 AppKit 经 cache 共用桩的发送，桩要么是 selector 桩（selector 与发送一致），要么是通向 libobjc 入口的 GOT 桩；现编库的 GOT 槽给出导入名与 self-bind 的函数；Matter 里只有方法表起名的函数，地址落在函数体里；cache 文件里 0x10 与 0x7FFF00000000 没有映射；现编库的 C 字符串、`CFString` 与 ivar 偏移变量；本机 cache 里 Foundation `-[NSOperation start]` 传给 `_NSMethodExceptionProem` 的 `_cmd`（改写成取 `__OBJC_RO` 里的 `"start"`）是 C 字符串而不是远处的符号，`__OBJC_RO` 开头的表头是 `.data`，读 `___stack_chk_guard` 的 GOT 槽给出它的名字（提案 [0118](../../../Evolutions/0118-function-catalog-and-annotated-disassembly.md) 步骤 6A）。
+`SymbolicationTests`（0097 第 6 步）：26.7 SwiftUICore 的全部 `__auth_stubs` 都解到函数或导入名，其中 5 个经 `ipsw` 独立核对、间接符号表给错名的桩解对；macOS 27 AppKit 经 cache 共用桩的发送，桩要么是 selector 桩（selector 与发送一致），要么是通向 libobjc 入口的 GOT 桩；现编库的 GOT 槽给出导入名与 self-bind 的函数；Matter 里只有方法表起名的函数，地址落在函数体里；cache 文件里 0x10 与 0x7FFF00000000 没有映射；现编库的 C 字符串、`CFString` 与 ivar 偏移变量；本机 cache 里 `__OBJC_RO` 开头的表头是 `.data`，不借用前一个节的最后一个符号（提案 [0118](../../../Evolutions/0118-function-catalog-and-annotated-disassembly.md) 步骤 6A）。
+
+`DisassemblySymbolicationTests`（`AnnotatedDisassemblyTests`，从 `SymbolicationTests` 拆出，因为地址取自反汇编）：本机 cache 里 Foundation `-[NSOperation start]` 传给 `_NSMethodExceptionProem` 的 `_cmd`（改写成取 `__OBJC_RO` 里的 `"start"`）是 C 字符串而不是远处的符号，读 `___stack_chk_guard` 的 GOT 槽给出它的名字。
 
 `SlotSymbolicationTests`：在现编并加载进进程的库里，槽里的值按上面的规则说成类型、函数或无法识别。
 
 ## 相关文档
 
 - [CrossReferenceAnalysis.md](../CrossReferenceAnalysis.md)：所属模块的总结。
-- [`FunctionDisassembly`](FunctionDisassembly.md)：每个操作数地址都经它符号化。
+- [`FunctionDisassembly`](../AnnotatedDisassembly/FunctionDisassembly.md)（AnnotatedDisassembly 模块）：每个操作数地址都经它符号化。
 - 术语表的「地址符号化」与 [stub island、cache-shared stub](../../../Glossary.md)。
 - MachOKitExtensions 的 [MachOCodeReferences.md](https://github.com/MxIris-Reverse-Engineering/MachOKitExtensions/blob/main/Documentations/Internal/MachOCodeReferences.md)（`AddressPlace`）。

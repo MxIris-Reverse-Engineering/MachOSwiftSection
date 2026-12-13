@@ -2,6 +2,7 @@ import ArgumentParser
 import Foundation
 import SwiftSectionKit
 import CrossReferenceAnalysis
+import AnnotatedDisassembly
 
 struct DisassembleCommand: AsyncParsableCommand {
     static let configuration: CommandConfiguration = .init(

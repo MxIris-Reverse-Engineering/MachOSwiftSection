@@ -6,6 +6,7 @@ import MachOSwiftSection
 @_spi(Internals) import ObjCCodeReferences
 @_spi(Internals) import SwiftInspection
 import Demangling
+@_spi(Internals) import SwiftCodeReferences
 
 /// A Swift type, as a type query looks for it.
 public struct SwiftTypeIdentity: Hashable, Sendable {
@@ -131,7 +132,7 @@ extension CrossReferenceAnalyzer {
         switch name {
         case .accessorSymbol(let symbol):
             guard let node = try? demangleAsNodeTransient(symbol) else { return [] }
-            return Self.nominalKeys(in: node)
+            return SwiftTypeIndex.nominalKeys(in: node)
         case .mangledName(let location, _):
             let image = imageSet.images[location.imageIndex]
             let node: Node?
@@ -147,7 +148,7 @@ extension CrossReferenceAnalyzer {
             } else {
                 node = nil
             }
-            return node.map(Self.nominalKeys(in:)) ?? []
+            return node.map(SwiftTypeIndex.nominalKeys(in:)) ?? []
         }
     }
 
@@ -159,64 +160,6 @@ extension CrossReferenceAnalyzer {
     }
 
     // MARK: - Internals
-
-    private static let nominalKinds: Set<Node.Kind> = [.structure, .class, .enum, .protocol, .typeAlias, .otherNominalType]
-    private static let boundGenericKinds: Set<Node.Kind> = [.boundGenericStructure, .boundGenericClass, .boundGenericEnum, .boundGenericProtocol, .boundGenericOtherNominalType, .boundGenericTypeAlias]
-
-    /// Each nominal type a type node mentions, mangled on its own as a key. A
-    /// nested type names its parent only as its context: `Outer.Inner`
-    /// mentions `Inner` alone. A generic argument is a type of its own,
-    /// whether it binds the type or — `Regex<AnyRegexOutput>.Match` — one of
-    /// its parents, which the demangled tree spells as a bound context.
-    static func nominalKeys(in node: Node) -> [String] {
-        var keys: [String] = []
-        func walk(_ node: Node) {
-            if nominalKinds.contains(node.kind) {
-                var arguments: [Node] = []
-                let unbound = unboundNominal(node, arguments: &arguments)
-                if let key = try? mangleAsString(NodeBuilder(kind: .type, children: [unbound]).node) { keys.append(key) }
-                arguments.forEach(walk)
-                return
-            }
-            node.children.forEach(walk)
-        }
-        walk(node)
-        return keys
-    }
-
-    /// `node` with every bound context along its parents replaced by the
-    /// unbound type, and the arguments those contexts bound.
-    private static func unboundNominal(_ node: Node, arguments: inout [Node]) -> Node {
-        guard let context = node.children.first else { return node }
-        var unboundContext: Node?
-        if boundGenericKinds.contains(context.kind), let typeNode = context.children.first, let boundType = typeNode.children.first {
-            if context.children.count > 1 { arguments.append(context.children[1]) }
-            unboundContext = unboundNominal(boundType, arguments: &arguments)
-        } else if nominalKinds.contains(context.kind) {
-            let unbound = unboundNominal(context, arguments: &arguments)
-            if unbound !== context { unboundContext = unbound }
-        } else if context.kind == .extension, context.children.count > 1 {
-            // A constrained extension's extended type, bound in
-            // `Measurement<NSUnitDuration>.FormatStyle.UnitWidth`; the
-            // demangled tree holds it with or without a `Type` around it.
-            let isWrapped = context.children[1].kind == .type
-            guard let extendedType = isWrapped ? context.children[1].children.first : context.children[1] else { return node }
-            var unboundExtendedType: Node?
-            if boundGenericKinds.contains(extendedType.kind), let typeNode = extendedType.children.first, let boundType = typeNode.children.first {
-                if extendedType.children.count > 1 { arguments.append(extendedType.children[1]) }
-                unboundExtendedType = unboundNominal(boundType, arguments: &arguments)
-            } else if nominalKinds.contains(extendedType.kind) {
-                let unbound = unboundNominal(extendedType, arguments: &arguments)
-                if unbound !== extendedType { unboundExtendedType = unbound }
-            }
-            if let unboundExtendedType {
-                let replacement = isWrapped ? NodeBuilder(kind: .type, children: [unboundExtendedType]).node : unboundExtendedType
-                unboundContext = NodeBuilder(context).removeChild(at: 1).insertChild(replacement, at: 1).node
-            }
-        }
-        guard let unboundContext else { return node }
-        return NodeBuilder(node).removeChild(at: 0).insertChild(unboundContext, at: 0).node
-    }
 
     /// The unslid addresses the image's symbol table and export trie give
     /// `name`.

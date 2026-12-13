@@ -1,5 +1,6 @@
 @_spi(Internals) import MachOCodeReferences
 @_spi(Internals) import ObjCCodeReferences
+import CrossReferenceAnalysis
 
 /// One function's machine code, decoded instruction by instruction, with
 /// what each instruction's operands address and what the cross-reference

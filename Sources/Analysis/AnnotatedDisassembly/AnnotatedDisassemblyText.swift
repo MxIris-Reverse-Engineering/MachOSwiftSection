@@ -1,18 +1,7 @@
 import Foundation
 @_spi(Internals) import MachOCodeReferences
 @_spi(Internals) import ObjCCodeReferences
-
-/// How ``FunctionDisassembly/annotatedText(swiftSymbols:style:context:)`` spells a
-/// Swift name.
-public enum SwiftSymbolSpelling: Sendable, Hashable {
-    /// `Calculator.Engine.reset()`: demangled with `DemangleOptions.simplified`
-    /// plus module names — but not the standard library's, so `Int`, not
-    /// `Swift.Int`. Argument types are left out; an async function's
-    /// partial functions say which they are.
-    case demangled
-    /// `$s10Calculator6EngineC5resetyyF`, as the symbol table spells it.
-    case mangled
-}
+import CrossReferenceAnalysis
 
 extension FunctionDisassembly {
     /// The function as text an agent or a person reads: a header naming the

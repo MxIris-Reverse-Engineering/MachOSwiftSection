@@ -5,6 +5,7 @@ import MachOKit
 @_spi(Internals) import ObjCCodeReferences
 @_spi(Internals) import ARM64InstructionDecoding
 @testable import CrossReferenceAnalysis
+import CrossReferenceTestingSupport
 
 /// Code the linker rewrote after it laid the image out.
 ///

@@ -41,7 +41,7 @@ extension UnnamedFunctionContext {
     /// How many functions a phrase names before it cuts the list with `…`.
     private static let maximumListedFunctionCount = 3
 
-    func summary(spelledBy speller: DisplayNameSpeller) -> String {
+    package func summary(spelledBy speller: DisplayNameSpeller) -> String {
         var phrases: [String] = []
         if !callers.isEmpty {
             // Only with no address taken: whoever holds the address may

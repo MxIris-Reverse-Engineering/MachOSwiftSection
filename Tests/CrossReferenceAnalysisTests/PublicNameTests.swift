@@ -1,9 +1,10 @@
 import Testing
 import CrossReferenceAnalysis
 
-/// The types the layers below the Swift one define stay part of
+/// The types the layers below the facade define stay part of
 /// `CrossReferenceAnalysis`'s public face: a host that imports only it —
-/// RuntimeViewer — spells them as before the split. A plain import, not a
+/// RuntimeViewer — spells them as before the split, `SwiftTypeName` from
+/// the Swift layer included. A plain import, not a
 /// testable one, so that this file fails to compile when one goes missing.
 @Suite
 struct PublicNameTests {
@@ -18,5 +19,11 @@ struct PublicNameTests {
         #expect(reference.route == .imageStub)
         #expect(reference.target.tableKey == .selector("init"))
         #expect(CodeReferenceTarget.indirect(evidence).tableKey == nil)
+        let typeName: SwiftTypeName = .accessorSymbol("$sSNy10Foundation4DateVGMa")
+        guard case .swiftTypeName(.accessorSymbol(let symbol)) = CodeReferenceTarget.swiftTypeName(typeName) else {
+            Issue.record("a Swift type name did not round-trip through CodeReferenceTarget")
+            return
+        }
+        #expect(symbol == "$sSNy10Foundation4DateVGMa")
     }
 }

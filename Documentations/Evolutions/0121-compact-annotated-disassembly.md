@@ -7,7 +7,7 @@
 - **所属愿景**: [不依赖 IDA 的逆向](../Visions/ReverseEngineeringWithoutIDA.md)
 - **关联提案**: [0118-function-catalog-and-annotated-disassembly](0118-function-catalog-and-annotated-disassembly.md)（注解反汇编本身与它的第 13 步测量）
 - **实现分支 / PR**: 本库与 RuntimeViewer 各一条 `feature/compact-annotated-disassembly`
-- **配套文档**: 实现说明 [Modules/CrossReferenceAnalysis/FunctionDisassembly.md](../Internal/Modules/CrossReferenceAnalysis/FunctionDisassembly.md)「紧凑样式」与 RuntimeViewer 的 `Documentations/ModuleMaps/RuntimeViewerCore/RuntimeViewerCrossReferences.md`；使用指南 agent skill 的 `AgentPlugins/swift-section/skills/swift-section-cli/references/disassembly.md`、RuntimeViewer 的 `Documentations/Guides/CommandLineInterface.md` 与 `runtime-viewer-cli` skill
+- **配套文档**: 实现说明 [Modules/AnnotatedDisassembly/FunctionDisassembly.md](../Internal/Modules/AnnotatedDisassembly/FunctionDisassembly.md)「紧凑样式」与 RuntimeViewer 的 `Documentations/ModuleMaps/RuntimeViewerCore/RuntimeViewerCrossReferences.md`；使用指南 agent skill 的 `AgentPlugins/swift-section/skills/swift-section-cli/references/disassembly.md`、RuntimeViewer 的 `Documentations/Guides/CommandLineInterface.md` 与 `runtime-viewer-cli` skill
 - **网页版**: 同目录同名的 `.html`
 
 ## 摘要

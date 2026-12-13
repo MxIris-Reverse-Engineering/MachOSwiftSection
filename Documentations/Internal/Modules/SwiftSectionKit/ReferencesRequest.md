@@ -14,7 +14,7 @@
 | `FunctionsRequest` | `functions` | 列一个镜像的函数 |
 | `DisassembleRequest` | `disassemble` | 反汇编几个函数并注上引用与名字 |
 
-分析本身在 CrossReferenceAnalysis（见 [CrossReferenceAnalysis.md](../CrossReferenceAnalysis.md)）；这几个请求只负责选镜像、选函数、截断与拼写。它们的 `run` 只收输出端，不收环境：产物里不盖生成器名与时间。
+分析本身在 CrossReferenceAnalysis（见 [CrossReferenceAnalysis.md](../CrossReferenceAnalysis.md)），反汇编在 AnnotatedDisassembly（见 [AnnotatedDisassembly.md](../AnnotatedDisassembly.md)）；这几个请求只负责选镜像、选函数、截断与拼写。它们的 `run` 只收输出端，不收环境：产物里不盖生成器名与时间。
 
 ## 用法
 
@@ -66,7 +66,7 @@ let result = try await request.run(output: output)
 
 输出按 `functions` 的顺序。命令行的解析器不保留两个 option 之间的相对顺序，所以包装层把全部 `--function` 排在全部 `--name` 前面；`--name` 用 `.unconditionalSingleValue` 解析，`-[NSOperation start]` 这种以 `-` 开头的值才不会被当成 option。
 
-文本是门面的 `annotatedText(swiftSymbols:style:context:)`（渲染在 CrossReferenceAnalysis，`swift-section disassemble` 与 RuntimeViewer 印出同样的文字），样式取 `textStyle`（默认 `.aligned`，`--compact` 给 `.compact`，见 [`FunctionDisassembly`「紧凑样式」](../CrossReferenceAnalysis/FunctionDisassembly.md#紧凑样式)），函数之间空一行。JSON 顶层固定为 `{query, input, functions: [{function, instructions}]}`：
+文本是 `FunctionDisassembly.annotatedText(swiftSymbols:style:context:)`（渲染在 AnnotatedDisassembly，`swift-section disassemble` 与 RuntimeViewer 印出同样的文字），样式取 `textStyle`（默认 `.aligned`，`--compact` 给 `.compact`，见 [`FunctionDisassembly`「紧凑样式」](../AnnotatedDisassembly/FunctionDisassembly.md#紧凑样式)），函数之间空一行。JSON 顶层固定为 `{query, input, functions: [{function, instructions}]}`：
 
 - `function` 与 `functions` 子命令的一行同形；上下文里 `callers` / `addressTakers` 的每个元素也像一行那样同时带 `name`（原样拼写）与 `displayName`（显示名），无名时都是 `null`。
 - 每条指令带 `word`（八位十六进制）、`operands`（Capstone 原文）、`text`（对齐样式文本里对应的那一行：JSON 路径不管 `textStyle`，一律按 `.aligned` 渲染，包装层也拒绝 `--compact` 与 `--json` 同用）、`operandAddress`（地址、角色、与 `symbolicate` 同形的 `meaning`）和与 `refs` 同形的 `references`。
@@ -81,7 +81,7 @@ let result = try await request.run(output: output)
 
 - 能在打开输入之前查出的错误就在打开之前抛：打开一个 cache 要几秒。
 - JSON 的键名与形状是契约：`refs`、`symbolicate`、`functions`、`disassemble` 共用片段（函数、候选、引用、meaning），改一处就是改四个命令的输出。
-- 反汇编的文字在 CrossReferenceAnalysis 渲染，不在这里拼，否则 CLI 与 RuntimeViewer 会印出不同的文字。
+- 反汇编的文字在 AnnotatedDisassembly 渲染，不在这里拼，否则 CLI 与 RuntimeViewer 会印出不同的文字。
 
 ## 测试
 
@@ -99,5 +99,5 @@ let result = try await request.run(output: output)
 ## 相关文档
 
 - [SwiftSectionKit.md](../SwiftSectionKit.md)：所属模块的总结。
-- [CrossReferenceAnalysis.md](../CrossReferenceAnalysis.md)：分析本身。
+- [CrossReferenceAnalysis.md](../CrossReferenceAnalysis.md)：分析本身；[AnnotatedDisassembly.md](../AnnotatedDisassembly.md)：反汇编与注解文本。
 - 提案 [0118](../../../Evolutions/0118-function-catalog-and-annotated-disassembly.md)。

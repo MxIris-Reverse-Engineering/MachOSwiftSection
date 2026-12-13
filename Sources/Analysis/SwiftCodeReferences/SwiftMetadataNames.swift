@@ -3,7 +3,6 @@ import MachOKit
 import MachOFoundation
 import MachOSwiftSection
 @_spi(Internals) import MachOCodeReferences
-@_spi(Internals) import ObjCCodeReferences
 @_spi(Internals) import SwiftInspection
 import Demangling
 
@@ -16,7 +15,7 @@ import Demangling
 /// Kept on the image's function table, read when a function is named, never
 /// during a scan: reading an image's metadata costs about as much as
 /// scanning it. Evolution proposal `cross-reference-analysis`, batch two.
-final class SwiftMetadataNames: ImageFunctionTableAttachment, @unchecked Sendable {
+package final class SwiftMetadataNames: ImageFunctionTableAttachment, @unchecked Sendable {
     /// Where a Swift function's name comes from.
     private enum Source {
         /// A type's metadata accessor (`Ma`) or singleton completion function
@@ -39,11 +38,11 @@ final class SwiftMetadataNames: ImageFunctionTableAttachment, @unchecked Sendabl
     /// What the sources read so far take, counted as each is read.
     private var sourceByteCount = 0
 
-    static func of(_ table: ImageFunctionTable) -> SwiftMetadataNames {
+    package static func of(_ table: ImageFunctionTable) -> SwiftMetadataNames {
         table.attachment(SwiftMetadataNames.self) { SwiftMetadataNames(table: table) }
     }
 
-    static func existing(in table: ImageFunctionTable) -> SwiftMetadataNames? {
+    package static func existing(in table: ImageFunctionTable) -> SwiftMetadataNames? {
         table.existingAttachment(SwiftMetadataNames.self)
     }
 
@@ -55,12 +54,12 @@ final class SwiftMetadataNames: ImageFunctionTableAttachment, @unchecked Sendabl
     /// for a host that will name functions of the image and wants none of
     /// it read while it waits. Each function's name is still rebuilt the
     /// first time it is asked for.
-    func readEverySource() {
+    package func readEverySource() {
         _ = descriptorSymbols()
     }
 
     /// Whether every source has been read; for tests.
-    var hasReadEverySource: Bool {
+    package var hasReadEverySource: Bool {
         lock.lock()
         defer { lock.unlock() }
         return sourcesStorage != nil && descriptorSymbolsStorage != nil
@@ -68,7 +67,7 @@ final class SwiftMetadataNames: ImageFunctionTableAttachment, @unchecked Sendabl
 
     /// The memory the sources read so far and the names rebuilt take; see
     /// `ApproximateSize`.
-    var approximateByteCount: Int {
+    package var approximateByteCount: Int {
         lock.lock()
         defer { lock.unlock() }
         return names.values.reduce(sourceByteCount + ApproximateSize.of(names)) { $0 + ($1.map(ApproximateSize.of) ?? 0) }
@@ -77,7 +76,7 @@ final class SwiftMetadataNames: ImageFunctionTableAttachment, @unchecked Sendabl
     /// The Swift name of the function at `address`, rebuilt from the
     /// metadata that points at it — remembered, since rebuilding a type's
     /// name without its `Mn` symbol takes a demangle and a remangle.
-    func name(at address: UInt64) -> String? {
+    package func name(at address: UInt64) -> String? {
         guard let source = sources()[address] else { return nil }
         lock.lock()
         if let known = names[address] {

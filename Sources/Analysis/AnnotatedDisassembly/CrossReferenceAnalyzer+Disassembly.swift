@@ -1,6 +1,7 @@
 @_spi(Internals) import MachOCodeReferences
 @_spi(Internals) import ObjCCodeReferences
 @_spi(Internals) import MachODisassembly
+import CrossReferenceAnalysis
 
 extension CrossReferenceAnalyzer {
     /// Why a function could not be disassembled.

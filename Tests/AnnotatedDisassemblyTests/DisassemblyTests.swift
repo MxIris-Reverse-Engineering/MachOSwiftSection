@@ -5,6 +5,8 @@ import SwiftSectionFixtureSupport
 @_spi(Internals) import MachOCodeReferences
 @_spi(Internals) import ObjCCodeReferences
 @testable import CrossReferenceAnalysis
+@testable import AnnotatedDisassembly
+import CrossReferenceTestingSupport
 
 /// The facade's disassembly of one function: Capstone's instructions, the
 /// address each one's operands make — symbolicated, its function named —

@@ -3,7 +3,6 @@ import MachOKit
 import MachOFoundation
 import MachOSwiftSection
 @_spi(Internals) import MachOCodeReferences
-@_spi(Internals) import ObjCCodeReferences
 @_spi(Internals) import SwiftInspection
 import Demangling
 
@@ -14,7 +13,7 @@ import Demangling
 /// Built per image on first use. A type's key — its nominal mangling,
 /// `7SwiftUI4TextV` — is built only when someone asks for it: it takes
 /// demangling the descriptor's context, tens of microseconds a type.
-final class SwiftTypeIndex: @unchecked Sendable {
+package final class SwiftTypeIndex: @unchecked Sendable {
     private let image: CodeImage
     private let imageIndex: Int
     private let slide: Int
@@ -25,7 +24,7 @@ final class SwiftTypeIndex: @unchecked Sendable {
     private var keysByDescriptor: [UInt: String?] = [:]
     private var descriptorSymbolsStorage: [UInt: String]?
 
-    init(image: CodeImage, imageIndex: Int, memory: any CrossReferenceMemory) {
+    package init(image: CodeImage, imageIndex: Int, memory: any CrossReferenceMemory) {
         self.image = image
         self.imageIndex = imageIndex
         self.memory = memory
@@ -62,7 +61,7 @@ final class SwiftTypeIndex: @unchecked Sendable {
 
     /// Whether a type context descriptor of this image lies at the runtime
     /// `address`.
-    func describesType(descriptorAt address: UInt) -> Bool {
+    package func describesType(descriptorAt address: UInt) -> Bool {
         descriptorsByRuntimeAddress[address] != nil
     }
 
@@ -73,7 +72,7 @@ final class SwiftTypeIndex: @unchecked Sendable {
     /// Objective-C layer recognizes. `typeIndex` gives the index of the image
     /// the descriptor lies in. The scan and the symbolication read a slot
     /// holding metadata alike.
-    static func descriptorLocation(ofValueMetadataAt address: UInt, in images: CodeImageSet, typeIndex: (Int) -> SwiftTypeIndex) -> CodeLocation? {
+    package static func descriptorLocation(ofValueMetadataAt address: UInt, in images: CodeImageSet, typeIndex: (Int) -> SwiftTypeIndex) -> CodeLocation? {
         guard address != 0, images.isMapped(runtimeAddress: address, length: 16), let kind = images.memory.load(UInt64.self, at: address) else { return nil }
         // MetadataKind: struct 0x200, enum 0x201, optional 0x202, foreign
         // class 0x203, foreign reference type 0x204.
@@ -100,7 +99,7 @@ final class SwiftTypeIndex: @unchecked Sendable {
     /// SwiftUICore's accessor calls) and loses a private type an extension of
     /// another module's type holds — Foundation's
     /// `Mutex<…>.LockResult` comes out as `15Synchronization5MutexV`.
-    func key(ofDescriptorAt address: UInt) -> String? {
+    package func key(ofDescriptorAt address: UInt) -> String? {
         guard let wrapper = descriptorsByRuntimeAddress[address] else { return nil }
         lock.lock()
         if let known = keysByDescriptor[address] {
@@ -112,7 +111,7 @@ final class SwiftTypeIndex: @unchecked Sendable {
         // Demangled for the key alone: the shared `NodeCache` would keep
         // every type's tree for the life of the process.
         if let symbol = descriptorSymbols()[address], let node = try? demangleAsNodeTransient(symbol) {
-            key = CrossReferenceAnalyzer.nominalKeys(in: node).first
+            key = Self.nominalKeys(in: node).first
         }
         if key == nil, let reader = image.swiftSectionReader, let contextNode = Self.contextNode(of: wrapper, in: reader) {
             key = try? mangleAsString(NodeBuilder(kind: .type, children: [contextNode]).node)
@@ -156,7 +155,7 @@ final class SwiftTypeIndex: @unchecked Sendable {
     /// type's key, a demangle each, took AppKit's first lookup 0.7 s in a
     /// debug build. A key whose name cannot be read is compared with every
     /// type's.
-    func descriptorLocations(withKey key: String) -> [CodeLocation] {
+    package func descriptorLocations(withKey key: String) -> [CodeLocation] {
         var candidates = Array(descriptorsByRuntimeAddress.keys)
         if let typeName = Self.typeName(inKey: key) {
             candidates = typeName.withCString { wantedName in
@@ -197,7 +196,7 @@ final class SwiftTypeIndex: @unchecked Sendable {
     /// The name the key's type is declared with — `Text` for
     /// `7SwiftUI4TextV`, `Storage` for a private or a local `Storage` — which
     /// is the name its descriptor gives it. Demangled for this call alone.
-    static func typeName(inKey key: String) -> String? {
+    package static func typeName(inKey key: String) -> String? {
         // Global › TypeMetadata › Type › the nominal type: context, name.
         guard let node = try? demangleAsNodeTransient("$s" + key + "N"),
               let nominal = node.children.first?.children.first?.children.first,
@@ -215,18 +214,18 @@ final class SwiftTypeIndex: @unchecked Sendable {
     }
 
     /// Reads the descriptors' symbols now, which the first key built would.
-    func readDescriptorSymbols() {
+    package func readDescriptorSymbols() {
         _ = descriptorSymbols()
     }
 
     /// Where every type's descriptor lies; for tests.
-    var descriptorAddresses: [UInt] {
+    package var descriptorAddresses: [UInt] {
         Array(descriptorsByRuntimeAddress.keys)
     }
 
     /// Whether the descriptors' symbols have been read, and how many keys
     /// are built; for tests.
-    var builtState: (hasReadDescriptorSymbols: Bool, keyCount: Int, typeCount: Int) {
+    package var builtState: (hasReadDescriptorSymbols: Bool, keyCount: Int, typeCount: Int) {
         lock.lock()
         defer { lock.unlock() }
         return (descriptorSymbolsStorage != nil, keysByDescriptor.count, descriptorsByRuntimeAddress.count)
@@ -234,7 +233,7 @@ final class SwiftTypeIndex: @unchecked Sendable {
 
     /// The memory the index takes, with the symbols read and the keys built;
     /// see `ApproximateSize`.
-    var approximateByteCount: Int {
+    package var approximateByteCount: Int {
         lock.lock()
         defer { lock.unlock() }
         var byteCount = ApproximateSize.of(descriptorsByRuntimeAddress) + ApproximateSize.of(descriptorsByAccessor) + ApproximateSize.of(keysByDescriptor)
@@ -255,7 +254,7 @@ final class SwiftTypeIndex: @unchecked Sendable {
     /// offset of 64 KiB a requirement: in a small image, past its end. A type
     /// query meets such descriptors through mangled names' symbolic
     /// references.
-    static func name(ofDescriptorAt address: UInt, in memory: any CrossReferenceMemory) -> UnsafePointer<CChar>? {
+    package static func name(ofDescriptorAt address: UInt, in memory: any CrossReferenceMemory) -> UnsafePointer<CChar>? {
         guard address != 0,
               let flags = memory.load(UInt32.self, at: address),
               (16 ... 31).contains(flags & 0x1F),
@@ -267,7 +266,69 @@ final class SwiftTypeIndex: @unchecked Sendable {
         return memory.typedPointer(to: CChar.self, at: name, length: 1)
     }
 
-    func location(ofRuntimeAddress address: UInt) -> CodeLocation {
+    package func location(ofRuntimeAddress address: UInt) -> CodeLocation {
         CodeLocation(imageIndex: imageIndex, address: UInt64(bitPattern: Int64(bitPattern: UInt64(address)) &- Int64(slide)))
+    }
+}
+
+// MARK: - Nominal keys
+
+extension SwiftTypeIndex {
+    private static let nominalKinds: Set<Node.Kind> = [.structure, .class, .enum, .protocol, .typeAlias, .otherNominalType]
+    private static let boundGenericKinds: Set<Node.Kind> = [.boundGenericStructure, .boundGenericClass, .boundGenericEnum, .boundGenericProtocol, .boundGenericOtherNominalType, .boundGenericTypeAlias]
+
+    /// Each nominal type a type node mentions, mangled on its own as a key. A
+    /// nested type names its parent only as its context: `Outer.Inner`
+    /// mentions `Inner` alone. A generic argument is a type of its own,
+    /// whether it binds the type or — `Regex<AnyRegexOutput>.Match` — one of
+    /// its parents, which the demangled tree spells as a bound context.
+    package static func nominalKeys(in node: Node) -> [String] {
+        var keys: [String] = []
+        func walk(_ node: Node) {
+            if nominalKinds.contains(node.kind) {
+                var arguments: [Node] = []
+                let unbound = unboundNominal(node, arguments: &arguments)
+                if let key = try? mangleAsString(NodeBuilder(kind: .type, children: [unbound]).node) { keys.append(key) }
+                arguments.forEach(walk)
+                return
+            }
+            node.children.forEach(walk)
+        }
+        walk(node)
+        return keys
+    }
+
+    /// `node` with every bound context along its parents replaced by the
+    /// unbound type, and the arguments those contexts bound.
+    private static func unboundNominal(_ node: Node, arguments: inout [Node]) -> Node {
+        guard let context = node.children.first else { return node }
+        var unboundContext: Node?
+        if boundGenericKinds.contains(context.kind), let typeNode = context.children.first, let boundType = typeNode.children.first {
+            if context.children.count > 1 { arguments.append(context.children[1]) }
+            unboundContext = unboundNominal(boundType, arguments: &arguments)
+        } else if nominalKinds.contains(context.kind) {
+            let unbound = unboundNominal(context, arguments: &arguments)
+            if unbound !== context { unboundContext = unbound }
+        } else if context.kind == .extension, context.children.count > 1 {
+            // A constrained extension's extended type, bound in
+            // `Measurement<NSUnitDuration>.FormatStyle.UnitWidth`; the
+            // demangled tree holds it with or without a `Type` around it.
+            let isWrapped = context.children[1].kind == .type
+            guard let extendedType = isWrapped ? context.children[1].children.first : context.children[1] else { return node }
+            var unboundExtendedType: Node?
+            if boundGenericKinds.contains(extendedType.kind), let typeNode = extendedType.children.first, let boundType = typeNode.children.first {
+                if extendedType.children.count > 1 { arguments.append(extendedType.children[1]) }
+                unboundExtendedType = unboundNominal(boundType, arguments: &arguments)
+            } else if nominalKinds.contains(extendedType.kind) {
+                let unbound = unboundNominal(extendedType, arguments: &arguments)
+                if unbound !== extendedType { unboundExtendedType = unbound }
+            }
+            if let unboundExtendedType {
+                let replacement = isWrapped ? NodeBuilder(kind: .type, children: [unboundExtendedType]).node : unboundExtendedType
+                unboundContext = NodeBuilder(context).removeChild(at: 1).insertChild(replacement, at: 1).node
+            }
+        }
+        guard let unboundContext else { return node }
+        return NodeBuilder(node).removeChild(at: 0).insertChild(unboundContext, at: 0).node
     }
 }

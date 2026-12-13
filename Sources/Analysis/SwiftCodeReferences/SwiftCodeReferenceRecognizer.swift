@@ -1,18 +1,17 @@
 import Foundation
 import MachOKit
 @_spi(Internals) import MachOCodeReferences
-@_spi(Internals) import ObjCCodeReferences
 @_spi(Internals) import ARM64InstructionDecoding
 
 /// Where the references only the Swift layer recognizes go.
-protocol SwiftCodeReferenceRecording: CodeReferenceRecording {
+package protocol SwiftCodeReferenceRecording: CodeReferenceRecording {
     func recordSwiftType(descriptor: CodeLocation, at site: ScanSite)
     func recordSwiftTypeName(_ name: SwiftTypeName, at site: ScanSite)
 }
 
 /// The Swift runtime's functions a scan recognizes by name, collected from
 /// the runtime libraries' symbols when an analyzer is built.
-struct SwiftRuntimeFunctions: Sendable {
+package struct SwiftRuntimeFunctions: Sendable {
     /// The runtime's entry points that instantiate a type from its mangled
     /// name, and the register each takes the name in: `x0`, or `x1` for the
     /// `…InMetadataState` forms, whose first argument is the state.
@@ -21,9 +20,11 @@ struct SwiftRuntimeFunctions: Sendable {
     /// in `x0`.
     private(set) var classReturningFunctions = Set<CodeLocation>()
 
+    package init() {}
+
     /// Notes the runtime library symbol `name` at `location` when it is one
     /// of the Swift runtime's.
-    mutating func consider(_ name: UnsafePointer<CChar>, at location: CodeLocation) {
+    package mutating func consider(_ name: UnsafePointer<CChar>, at location: CodeLocation) {
         if Self.returnsItsClassArgument(name) {
             classReturningFunctions.insert(location)
         } else if let nameRegister = Self.nameRegister(ofTypeByMangledNameEntryNamed: name) {
@@ -45,7 +46,7 @@ struct SwiftRuntimeFunctions: Sendable {
     }
 
     /// The libraries whose exported functions the layer recognizes.
-    static func isRuntimeLibrary(_ path: String) -> Bool {
+    package static func isRuntimeLibrary(_ path: String) -> Bool {
         path.hasSuffix("/libswiftCore.dylib") || path.hasSuffix("/libswift_Concurrency.dylib")
     }
 }
@@ -57,25 +58,25 @@ struct SwiftRuntimeFunctions: Sendable {
 ///
 /// Keeps every image's Swift type index it was asked for, like the core
 /// keeps function tables.
-final class SwiftCodeReferenceRecognizer: @unchecked Sendable {
+package final class SwiftCodeReferenceRecognizer: @unchecked Sendable {
     let images: CodeImageSet
     let runtimeFunctions: SwiftRuntimeFunctions
     private let lock = NSLock()
     private var typeIndexes: [Int: SwiftTypeIndex] = [:]
 
-    init(images: CodeImageSet, runtimeFunctions: SwiftRuntimeFunctions) {
+    package init(images: CodeImageSet, runtimeFunctions: SwiftRuntimeFunctions) {
         self.images = images
         self.runtimeFunctions = runtimeFunctions
     }
 
     /// A session for one scan of the image `table` covers. `findsTypeReferences`:
     /// whether the scan looks for type references at all.
-    func makeSession(table: ImageFunctionTable, recording: any SwiftCodeReferenceRecording, findsTypeReferences: Bool) -> SwiftCodeReferenceRecognitionSession {
+    package func makeSession(table: ImageFunctionTable, recording: any SwiftCodeReferenceRecording, findsTypeReferences: Bool) -> SwiftCodeReferenceRecognitionSession {
         SwiftCodeReferenceRecognitionSession(recognizer: self, table: table, recording: recording, findsTypeReferences: findsTypeReferences)
     }
 
     /// The image's Swift type index, built on first use and then kept.
-    func typeIndex(ofImageAt imageIndex: Int) -> SwiftTypeIndex {
+    package func typeIndex(ofImageAt imageIndex: Int) -> SwiftTypeIndex {
         lock.lock()
         if let index = typeIndexes[imageIndex] {
             lock.unlock()
@@ -90,7 +91,7 @@ final class SwiftCodeReferenceRecognizer: @unchecked Sendable {
         return index
     }
 
-    func existingTypeIndex(ofImageAt imageIndex: Int) -> SwiftTypeIndex? {
+    package func existingTypeIndex(ofImageAt imageIndex: Int) -> SwiftTypeIndex? {
         lock.lock()
         defer { lock.unlock() }
         return typeIndexes[imageIndex]
@@ -98,7 +99,7 @@ final class SwiftCodeReferenceRecognizer: @unchecked Sendable {
 
     /// Drops the type indexes of every image but `keptImageIndices`, and
     /// returns them so that the caller frees them outside any lock.
-    func releaseTypeIndexes(exceptForImagesAt keptImageIndices: Set<Int>) -> [Int: SwiftTypeIndex] {
+    package func releaseTypeIndexes(exceptForImagesAt keptImageIndices: Set<Int>) -> [Int: SwiftTypeIndex] {
         lock.lock()
         defer { lock.unlock() }
         let released = typeIndexes
@@ -108,7 +109,7 @@ final class SwiftCodeReferenceRecognizer: @unchecked Sendable {
 }
 
 /// One scan of one image by the Swift layer, on one thread.
-final class SwiftCodeReferenceRecognitionSession: CodeReferenceRecognitionSession {
+package final class SwiftCodeReferenceRecognitionSession: CodeReferenceRecognitionSession {
     private let recognizer: SwiftCodeReferenceRecognizer
     private let images: CodeImageSet
     private let table: ImageFunctionTable
@@ -156,19 +157,19 @@ final class SwiftCodeReferenceRecognitionSession: CodeReferenceRecognitionSessio
         self.resolver = CallTargetResolver(images: recognizer.images, table: table)
     }
 
-    var referenceSlotRanges: [Range<UInt64>] { [] }
-    var watchedSlotRanges: [Range<UInt64>] { [] }
-    var looksForAddressReferences: Bool { findsTypeReferences }
+    package var referenceSlotRanges: [Range<UInt64>] { [] }
+    package var watchedSlotRanges: [Range<UInt64>] { [] }
+    package var looksForAddressReferences: Bool { findsTypeReferences }
 
-    func enterFunction(at functionIndex: Int, registers: RegisterFile) {}
+    package func enterFunction(at functionIndex: Int, registers: RegisterFile) {}
 
-    func claimCallTarget(at target: UInt64) -> CallTargetClaim? { nil }
+    package func claimCallTarget(at target: UInt64) -> CallTargetClaim? { nil }
 
-    func noteWatchedSlotLoad(from slot: UInt64, at site: ScanSite) {}
+    package func noteWatchedSlotLoad(from slot: UInt64, at site: ScanSite) {}
 
     // MARK: - Calls
 
-    func role(of target: ResolvedCallTarget) -> CalleeRole? {
+    package func role(of target: ResolvedCallTarget) -> CalleeRole? {
         var plan = RolePlan()
         switch target {
         case .function(let location):
@@ -191,12 +192,12 @@ final class SwiftCodeReferenceRecognitionSession: CodeReferenceRecognitionSessio
         return CalleeRole(code: UInt32(rolePlans.count), mayStandIn: false, notesCallMade: true)
     }
 
-    func recordCallStandIn(_ call: ScannedCall, registers: RegisterFile) -> Bool { false }
+    package func recordCallStandIn(_ call: ScannedCall, registers: RegisterFile) -> Bool { false }
 
     /// The type reference a call makes besides the call itself: to the type
     /// whose metadata accessor it calls, or to the types the mangled name it
     /// instantiates names.
-    func noteCallMade(_ call: ScannedCall, registers: RegisterFile) -> UInt32 {
+    package func noteCallMade(_ call: ScannedCall, registers: RegisterFile) -> UInt32 {
         let plan = rolePlans[Int(call.role) - 1]
         if let typeFunction = plan.typeFunction {
             let site = call.site.referencing(as: .reference)
@@ -285,7 +286,7 @@ final class SwiftCodeReferenceRecognitionSession: CodeReferenceRecognitionSessio
 
     // MARK: - Type references
 
-    func recordAddressReference(toRuntimeAddress address: UInt, isCode: Bool, at site: ScanSite) -> Bool {
+    package func recordAddressReference(toRuntimeAddress address: UInt, isCode: Bool, at site: ScanSite) -> Bool {
         guard findsTypeReferences else { return false }
         let descriptor: CodeLocation?
         if let known = addressDescriptors[address] {
@@ -299,7 +300,7 @@ final class SwiftCodeReferenceRecognitionSession: CodeReferenceRecognitionSessio
         return true
     }
 
-    func recordSlotReference(holding value: UInt, at site: ScanSite) -> Bool {
+    package func recordSlotReference(holding value: UInt, at site: ScanSite) -> Bool {
         guard findsTypeReferences else { return false }
         let descriptor: CodeLocation?
         if let known = slotDescriptors[value] {

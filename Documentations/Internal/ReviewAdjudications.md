@@ -1125,7 +1125,7 @@
 ## A93 — 交叉引用扫描在原始内存上手写 context descriptor 的 kind 掩码与名字指针（2026-11-29 代码库体检，结构类，**有意如此**）
 
 - **裁决**：不修（2026-11-29，用户确认）。
-- **发现**：`Sources/Analysis/CrossReferenceAnalysis/Scanning/SwiftTypeIndex.swift:240-251` 读 `flags & 0x1F` 判断 kind 是否在 16…31，再在 +8 处手算相对指针取名字，是 ABI 层之外的又一份布局知识；`ContextDescriptorFlags` 或名字指针的位置变了，这里不会跟着变。
+- **发现**：`Sources/Analysis/SwiftCodeReferences/SwiftTypeIndex.swift`（当时在 `CrossReferenceAnalysis/Scanning/` 下，行 240-251） 读 `flags & 0x1F` 判断 kind 是否在 16…31，再在 +8 处手算相对指针取名字，是 ABI 层之外的又一份布局知识；`ContextDescriptorFlags` 或名字指针的位置变了，这里不会跟着变。
 - **复现 / 是否误报**：写法属实，没有错误输出。
 - **与 main 基线对比**：`f1e9fcce`（2026-11-19）引入，已随 0.26.0 发布。
 - **为什么不修**：这是扫描热路径，读取必须经 `CrossReferenceMemory`（文件模式与进程内共用一套读取），ABI 模型的读取 API 走的是 `ReadingContext`，接不上；这两项布局自 Swift 5 起没变过。
@@ -1273,7 +1273,7 @@
 - **与基线对比**：本分支新引入（`MachODisassembly` 是新模块）。
 - **为什么不修**：受影响的只有「类返回之后又从 x0 经 `add` / 载入算出地址」的指令，它的地址操作数会缺失；这类调用之后 x0 多半作为消息接收者用，名字来自扫描器的引用（`references(madeBy:)`），不靠反汇编的地址操作数。补上要让核心层向语言层要调用后的保留掩码，等于在 `MachODisassembly` 里再接一套识别会话，代价与收益不相称。
 - **既往修复**：无。
-- **代码锚点**：MachOKitExtensions `Sources/Analysis/MachODisassembly/OperandAddressTracking.swift`（`bl` 一支）；本库 `Tests/CrossReferenceAnalysisTests/DisassemblyScanAgreementTests.swift`（探针会话）。
+- **代码锚点**：MachOKitExtensions `Sources/Analysis/MachODisassembly/OperandAddressTracking.swift`（`bl` 一支）；本库 `Tests/AnnotatedDisassemblyTests/DisassemblyScanAgreementTests.swift`（探针会话；拆分前在 `CrossReferenceAnalysisTests`）。
 - **复审条件**：注解汇编里出现成片「调用之后经 x0 的取址没有注释」的反例，或语言层另有需要把保留掩码交给反汇编。
 
 ---
@@ -1440,3 +1440,26 @@
 - **既往修复**：无。
 - **代码锚点**：`Sources/Analysis/SwiftThunkAnalysis/Analysis/ThunkTypeEvaluator.swift` 的 `mergingSixteenBits(_:shiftedBy:into:)`、`follow(functionAt:calledFrom:policy:)` 里的 `decidedAvailabilityArmFirst`；`Sources/Analysis/SwiftThunkAnalysis/Analysis/AccessorThunkAnalyzer.swift` 里取两支的 `arm(of:)`；`Sources/Analysis/SwiftThunkAnalysis/ObjCMembers/ObjCMethodThunkReferences.swift` 的 `referencedAddresses(machineCode:startAddress:)`。
 - **复审条件**：普查 `--compare` 或渲染对照里出现能归到其中一条的占位或少收的 `@objc` 证据时，拿那个样本先写变红的测试再修；R3-A2 若在新语料里出现判定在被跟进函数里的静态检查，优先从 `availabilityArms` 读回。
+
+## A117 — RuntimeViewer 的 MCP 测试目标不声明 `AnnotatedDisassembly`（2026-12-14 split-cross-reference-analysis 自审第 1 轮 R1-2，**不修**）
+
+- **裁决**：不修（2026-12-14）。
+- **发现**：提案改动地图写了要给 RuntimeViewer `RuntimeViewerMCP` 的测试目标加依赖，实际没加；`MCPCrossReferenceToolTests.swift` 的 `import AnnotatedDisassembly` 靠 `RuntimeViewerCrossReferences` 的传递依赖拿到，只认直接依赖的构建方式下可能找不到模块。
+- **复现 / 是否误报**：偏离提案属实；编不过是推测，没有构造出来——沙盒里 `RuntimeViewerMCP` 整包测试通过（102 条）。
+- **与基线对比**：基线上同一个文件的 `import CrossReferenceAnalysis` 就是这样拿到的，`RuntimeViewerMCP/Package.swift` 根本不依赖 MachOSwiftSection 这个包。
+- **为什么不修**：要声明这条依赖，得先让 `RuntimeViewerMCP` 直接依赖 MachOSwiftSection 包，连带它的本地 / 远端两套写法，改动大于这次拆分；照现有写法与 `CrossReferenceAnalysis` 一致。提案改动地图已改成不加。
+- **既往修复**：无。
+- **代码锚点**：RuntimeViewer `RuntimeViewerMCP/Package.swift` 的 `RuntimeViewerMCPBridgeTests`；`RuntimeViewerMCP/Tests/RuntimeViewerMCPBridgeTests/MCPCrossReferenceToolTests.swift` 的 import。
+- **复审条件**：RuntimeViewer 的 Tuist 构建或别的只认直接依赖的构建方式报这个测试目标找不到 `AnnotatedDisassembly` 或 `CrossReferenceAnalysis` 时，给 `RuntimeViewerMCP` 加上 MachOSwiftSection 包依赖、两个 product 一起声明。
+
+## A118 — RuntimeViewer 的功能分支提交时没跑 `./TuistScript.sh check`（2026-12-14 split-cross-reference-analysis 自审第 1 轮 R1-5、第 2 轮 R2-9，**推迟到钉版本**）
+
+- **裁决**：推迟（2026-12-14）：`check` 作为第 7 步（本库落地、RuntimeViewer 锁文件改钉新版本之后）的验收，通过之前 RuntimeViewer 的这条分支不正式落地（不推送进它共享的 `next`；为了让用户就地看效果在本地合进常驻检出不算）。
+- **发现**：RuntimeViewer `AGENTS.md` 规定改了原生工程的 target 或依赖的提交要同批改 Tuist 描述，且提交前 `./TuistScript.sh check` 通过；功能分支的提交改了 `RuntimeViewerCore/Package.swift` 与 `Tuist.swift`，没跑 `check`。
+- **复现 / 是否误报**：偏离属实。`check` 只对着锁文件钉住的本库版本读清单，本库 `next` 还没有 `SwiftCodeReferences`、`AnnotatedDisassembly`、`CrossReferenceTestingSupport` 时，它必然报 `Tuist.swift` 列的这三个名字不存在——这条规则在「下游先改、上游后发」的跨仓库拆分里没法在提交时满足。
+- **与基线对比**：本分支引入；基线上没有这个情况。
+- **为什么推迟**：先在 RuntimeViewer 一侧提交、等本库落地再钉版本，是跨仓库改动的正常顺序（紧凑写法 0121 也是这样落地的）；规则要守的是「合进共享分支的 Tuist 描述与清单一致」，把 `check` 放进合并前的钉版本一步就守住了。
+- **既往修复**：无。
+- **代码锚点**：RuntimeViewer `Tuist.swift` 的 `sourceDependencyTargetNames`；本库提案 split-cross-reference-analysis 的第 7 步。
+- **复审条件**：第 7 步跑 `check` 报错时，先修到通过再合并。
+
