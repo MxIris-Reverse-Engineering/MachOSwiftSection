@@ -59,7 +59,7 @@
 入口：
 
 - `swift-section disassemble --compact`：打印紧凑样式。与 `--json` 同时给出时是用法错误（退出码 64）——JSON 已经按字段给出每条指令，其中的 `text` 始终是对齐样式的那一行。
-- RuntimeViewer：`RuntimeEngine.disassembly(of:inImageAt:style:)` 多一个样式参数（默认对齐）；命令行 `runtime-viewer-cli disassemble --compact`；MCP 工具 `Disassemble` 多一个可选参数 `compact`（不给即 `false`）。
+- RuntimeViewer：`RuntimeEngine.disassembly(of:inImageAt:style:)` 多一个样式参数（默认对齐）；命令行 `runtime-viewer-cli disassemble --compact`；MCP 工具 `Disassemble` 多一个可选参数 `compact`（不给即 `false`）。RuntimeViewer 的 `--compact` 可以与它的 `--json` 同用：那里的 JSON 只有一个 `text` 字段，装的就是紧凑文本，不像本库的 JSON 按指令拆开。
 - 默认仍是对齐样式。是否把紧凑样式设为默认、是否切换 `reverse-engineering` skill 的流程，等落地后重跑测量再定。
 
 ### 非目标
@@ -319,10 +319,10 @@ C1. **检查点：`swift-section` 一侧完整可用** —— 依赖：步骤 1�
    - 依赖：步骤 7、8
    - 行为：指南、Wiki、runtime-viewer-cli skill 写到 `--compact` 与 `compact`；插件版本号升一个 minor
    - 验收：skill 里提到的 flag 都在 `runtime-viewer-cli disassemble --help` 里；插件校验通过
-   - 证据：
+   - 证据（已完成，2026-12-13，Ultra，主会话复核）：`claude-isolated plugin validate AgentPlugins/runtime-viewer` → `✔ Validation passed`（实现者另跑 marketplace `--strict` 也通过；Codex 的 `validate_plugin.py` 本机没有）；两份 `plugin.json` 都是 1.6.0；skill 的 flag 对照沙盒 CLI 的 `--help` 只剩 `--product`（`swift build` 的参数）与 `--idle-timeout`（`host run` 的参数），都是旧内容
 C2. **检查点：两边入口一致** —— 依赖：步骤 7、8、9
    - 验收：步骤 7 的 `cmp` 再跑一次；经 MCP 调 `Disassemble`（`compact: true`）的 `text` 与命令行输出逐字相同（MCP 测试里比对）
-   - 证据：
+   - 证据（已通过，2026-12-13，Ultra）：独立 host 下 `-[NSOperation start]`（337 行）与 `-[NSOperationQueue addOperation:]` 两个函数，`runtime-viewer-cli disassemble --compact` 与 `swift-section disassemble --compact` 都 `cmp` 相同；MCP 一侧由第 8 步的 `disassembleToolReturnsCompactTextWhenAsked` 与库的紧凑文本逐字比对，两边都等于同一个 `annotatedText(style: .compact)`
 10. **按顺序合并与钉版本** —— 改动地图末行
     - 依赖：C2
     - 行为：本库发版（或按 RuntimeViewer 现行的依赖方式给出可解析的版本）→ RuntimeViewer 抬依赖下限、更新锁文件与 `Tuist.swift`（若有新 product，本次预计没有）→ 合进 RuntimeViewer 的 `next`
@@ -353,3 +353,4 @@ C2. **检查点：两边入口一致** —— 依赖：步骤 7、8、9
 | 2026-12-13 | 第 6 步的细节 | 引擎命令写显式 `init`（`style` 默认 `.aligned`）与自定义 `init(from:)`，照 `RuntimeCrossReferencePreparationOptions` 的写法；查询层用穷举 `switch` 把样式映射到库的枚举，库加了新样式时编译器会报出来；第 9 步的文档清单加上 RuntimeViewerCore 的模块地图 `RuntimeViewerCrossReferences.md` |
 | 2026-12-13 | 第 7 步的细节 | 命令行的 `DisassembleCommand` 新字段用编译器合成的 `Codable`、不做缺省解码：版本 5 的握手已把旧客户端挡在外面，别的命令也这样写（引擎命令那边仍缺省为对齐）；从 `run()` 抽出 `command` 属性，不起进程就能测标志到命令的映射；`CommandLineToolVersion.current` 仍是 0.2.0，要不要随协议升级留给收尾时看 RuntimeViewer 的发版习惯 |
 | 2026-12-13 | 第 8 步的细节 | 只有 `compact == true` 用紧凑写法，`nil` 与 `false` 都是对齐；工具说明加一句「Pass compact true for a text about 30% shorter that keeps every name」；改动地图之外顺带改了 `MCPDisassembleResponse.text` 的文档注释（`MCPBridgeProtocol.swift`），免得与新参数对不上；多加 `disassembleToolAdvertisesCompact` 检查客户端看到的参数说明 |
+| 2026-12-13 | 第 9 步的细节 | RuntimeViewer 插件 1.5.0 → 1.6.0；它的 `--compact` 与 `--json` 可以同用（JSON 只有一个 `text` 字段，装紧凑文本），与本库 `--compact --json` 报用法错误不同，指南与 skill 写明了这个差别；只有跑着旧版 RuntimeViewer 的来源（更新前注入的进程、旧版 Bonjour 对端）会悄悄回对齐文本；RuntimeViewer 的提案索引按跨仓库惯例加了一行 |
