@@ -4,7 +4,7 @@ import Demangling
 import MachOKit
 import MachOSwiftSection
 import SwiftLayout
-import Utilities
+import SwiftSectionUtilities
 @_spi(Internals) import SwiftInspection
 
 /// Maximum recursion depth that the nested expanded-field-offset walk will

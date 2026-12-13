@@ -32,7 +32,7 @@
 | MachOSwiftSectionC | `Sources/ABI/MachOSwiftSectionC/` | 610 | 2026-12-04（随 MachOSwiftSection） | `4fe7a596` | 0 |
 | SwiftSymbols | `Sources/Symbols/SwiftSymbols/` | 2,519 | 从未（改动集审过 2026-11-29；前身 `MachOSymbols` 的改动集审过 2026-11-16） | — | 0 |
 | SwiftSymbolsRegistration | `Sources/Symbols/SwiftSymbolsRegistration/` | 45 | 从未（改动集审过 2026-11-29） | — | 0 |
-| Utilities | `Sources/Support/Utilities/` | 507 | 从未（改动集审过 2026-11-16、2026-11-29） | — | 0 |
+| SwiftSectionUtilities | `Sources/Support/SwiftSectionUtilities/` | 507 | 从未（前身 `Utilities` 的改动集审过 2026-11-16、2026-11-29） | — | 0 |
 | SwiftSectionMacros | `Sources/Support/SwiftSectionMacros/` | 452 | 从未（前身 `MachOMacros` 的改动集审过 2026-11-16） | — | 0 |
 | SwiftSectionFixtureSupport | `Sources/TestSupport/SwiftSectionFixtureSupport/` | 16,993 | 从未（改动集只做过结构与冗余审查 2026-11-29、2026-12-04） | — | — |
 | SwiftSectionTestingSupport | `Sources/TestSupport/SwiftSectionTestingSupport/` | 5,676 | 从未（改动集只做过结构与冗余审查 2026-11-16、2026-11-29、2026-12-04） | — | — |

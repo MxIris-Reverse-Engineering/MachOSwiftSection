@@ -3,7 +3,7 @@ import Demangling
 import MachOSwiftSection
 import MachOFoundation
 import SwiftSymbols
-import Utilities
+import SwiftSectionUtilities
 import SwiftInspection
 import SwiftObjCInterop
 

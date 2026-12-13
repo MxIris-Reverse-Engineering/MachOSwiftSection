@@ -22,7 +22,7 @@ swift-section (CLI — a wrapper: flags, error wording, stream routing, exit cod
                                             └── SwiftThunkAnalysis (Capstone; the kind-9 accessor-thunk reader)
                                                     └── SwiftObjCInterop (the Objective-C side of Swift types — MachOObjCSection enters here)
                                                             └── SwiftInspection
-                                                                    └── MachOSwiftSection (ABI model — of the Mach-O infrastructure it sees MachOBase ONLY, no symbol index or demangler; besides that only MachOKit, its C target MachOSwiftSectionC and SwiftSectionMacros; re-exports MachOBase and Utilities)
+                                                                    └── MachOSwiftSection (ABI model — of the Mach-O infrastructure it sees MachOBase ONLY, no symbol index or demangler; besides that only MachOKit, its C target MachOSwiftSectionC, SwiftSectionMacros and SwiftSectionUtilities; re-exports MachOBase)
                                                                             └── MachOBase (external, MachOKitExtensions — umbrella: reading / resolving / pointers)
                                                                                     └── MachOPointers (external, MachOKitExtensions)
                                                                                             └── MachOReading, MachOResolving (external, MachOKitExtensions)
@@ -75,7 +75,7 @@ One or two lines each; the linked document is the authority.
 
 Everything in this section except `SwiftSymbols` is external: since 0.25.0 these modules are products of the MachOKitExtensions package (2.0.0 on), under the same module names. A change to one of them is a MachOKitExtensions change and release first; their implementation notes live in that repository's `Documentations/Internal/`.
 
-- **MachOBase** (external, MachOKitExtensions) — umbrella over `MachOKitExtensions` / `MachOReading` / `MachOResolving` / `MachOPointers`: everything the ABI model is allowed to see. It no longer re-exports `Utilities`, which stays in this repo; `MachOSwiftSection` re-exports both `MachOBase` and `Utilities` (`Sources/ABI/MachOSwiftSection/Exported.swift`).
+- **MachOBase** (external, MachOKitExtensions) — umbrella over `MachOKitExtensions` / `MachOReading` / `MachOResolving` / `MachOPointers`: everything the ABI model is allowed to see. It does not re-export this repo's `SwiftSectionUtilities` (named `Utilities` until 2026-12-13), and neither does `MachOSwiftSection`, which re-exports `MachOBase` alone: everything in `SwiftSectionUtilities` is `package`, for this package's modules, and a file using it imports it itself (`PackageScopedUtilitiesScanTests` fails on a `public` there or on a re-export).
 - **MachOFoundation** (external, MachOKitExtensions) — `MachOBase` + `MachOSymbols` + `MachODependencies`: the umbrella for everything above the ABI model, which imports `SwiftSymbols` beside it.
 - **MachOReading / MachOResolving** (external, MachOKitExtensions) — reading abstractions; address/offset resolution. `MachOResolving` also holds the symbol *value* types (`Symbol`, `Symbols`, `SymbolOrElement`), which carry no lookup behavior — "the symbols at this offset" is a query, not a read. Implementation note: MachOKitExtensions' `Documentations/Internal/ReadingContextAbstraction.md`.
 - **MachOPointers** (external, MachOKitExtensions) — relative and indirect pointer types, plus `SymbolOrElementPointer`.

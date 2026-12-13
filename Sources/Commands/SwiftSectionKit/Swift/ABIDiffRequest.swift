@@ -4,7 +4,7 @@ import MachOFoundation
 import SwiftDiffing
 import SwiftIndexing
 import SwiftInterface
-import Utilities
+import SwiftSectionUtilities
 import Semantic
 
 /// `swift-section diff`: compare the Swift ABI of two binaries, or of a binary

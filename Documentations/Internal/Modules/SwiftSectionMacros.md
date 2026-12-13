@@ -9,9 +9,9 @@ SwiftSectionMacros 是 ABI 层的宏插件（`Sources/Support/SwiftSectionMacros
 | 宏 | 声明在 | 实现 | 贴在哪 |
 |---|---|---|---|
 | `@ResolvableLocatableLayoutWrapper` | `MachOSwiftSection` 的 `Utils/ResolvableLocatableLayoutWrapper.swift` | `ResolvableLocatableLayoutWrapperMacro` | 每个 descriptor / metadata / 记录的 wrapper struct（98 处） |
-| `@Layout` | `Utilities` 的 `Macros/Layout.swift` | `LayoutMacro` | 布局协议，如 `ContextDescriptorLayout`、`TypeContextDescriptorLayout`、`StructMetadataLayout`（31 个文件） |
+| `@Layout` | `SwiftSectionUtilities` 的 `Macros/Layout.swift` | `LayoutMacro` | 布局协议，如 `ContextDescriptorLayout`、`TypeContextDescriptorLayout`、`StructMetadataLayout`（31 个文件） |
 
-插件入口是 `MachOMacroPlugin.swift` 里的 `MachOMacroPlugin`，这个名字是 target 改名为 SwiftSectionMacros 之前留下的。宏的**声明**不在本模块：`@ResolvableLocatableLayoutWrapper` 要在 `conformances:` 里写出 MachOKit 与 MachOKitExtensions 的协议，只有 `MachOSwiftSection` 看得到它们（提案 [0087](../../Evolutions/0087-resolvable-locatable-layout-wrapper-macro.md)）；`@Layout` 不涉及这些协议，留在 `Utilities`。
+插件入口是 `MachOMacroPlugin.swift` 里的 `MachOMacroPlugin`，这个名字是 target 改名为 SwiftSectionMacros 之前留下的。宏的**声明**不在本模块：`@ResolvableLocatableLayoutWrapper` 要在 `conformances:` 里写出 MachOKit 与 MachOKitExtensions 的协议，只有 `MachOSwiftSection` 看得到它们（提案 [0087](../../Evolutions/0087-resolvable-locatable-layout-wrapper-macro.md)）；`@Layout` 不涉及这些协议，留在 `SwiftSectionUtilities`（`package`，本包之外用不到）。
 
 ## 从哪读起
 

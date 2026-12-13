@@ -3956,6 +3956,20 @@
 - **验证**：新测试 `ExtendedTypeExtensionKeyTests`（即时编译的 dylib 加手搭树；落在索引上的 7 条修复前全红、修复后全绿）。macOS 27.2.1 上与 `next` 对比 `interface`：SwiftUI 只有 6 个 `extension A? where …` 改成 `extension Swift.Optional where …`；SwiftUICore 另有 `extension [A] where …` 改成 `extension Swift.Array where …`；SwiftUICore 的一个 `_ConditionalContent` extension 与 Foundation 的一个 `Synchronization.Mutex` extension 原先被嵌套类型那一趟和符号扫描各建一块、键不同合不上，现在并成一块（提案 0007 的同容器合并）。其余逐行相同，只是同一类型的 extension 排到了一起。SwiftFixture 的 interface 快照随之重录，只有 `GenericRequirementTest` 的约束 extension 挪到它的同类旁边。
 - **对应版本**：本库尚未发版。发版说明要写：嵌在泛型类型约束 extension 里的类型不再单列在 `A?`、`[A]` 一类名字下，而是归到被扩展的类型，同一个 extension 也不再分成两块打印；extension 的 struct / enum / class 归类不再被上下文或泛型实参带偏。
 
+## 工具模块改名 SwiftSectionUtilities，只给本包用（2026-12-13）
+
+- **时间段**：2026-12-13，`feature/package-scoped-utilities`，JHs-Mac-Studio-Ultra。改动小，用户决定直接做、不写提案。
+- **动机**：`Utilities` 还有 5 个 `public` 接口（`offsetEnumerated()`、`or(_:_:)`、两个 `concurrentMap`、`@Layout` 宏），经 `MachOSwiftSection` 的 `@_exported import Utilities` 进了每个 `import MachOSwiftSection` 的下游模块。这个 target 名字也太通用：SwiftPM 要求整张依赖图里的 target 名字互不相同，`Utilities` 很容易和别的包撞上。
+- **关键决策**：
+  - 改名 `SwiftSectionUtilities`，照 `SwiftSectionMacros`、`SwiftSectionKit` 的前缀；目录随之改成 `Sources/Support/SwiftSectionUtilities/`。日志 subsystem `com.machoswiftsection.utilities` 不改，RuntimeViewer 按它过滤日志流。
+  - 剩下的 `public` 全部改成 `package`，删掉 `MachOSwiftSection` 的再导出，用到它的文件各自 import。SwiftPM 拦不住下游写 `import SwiftSectionUtilities`（模块就在构建目录里），能做到的是导入了也什么都用不了。
+  - `@Layout` 改成 `package` 后仍贴在 ABI 层的 `public` 布局协议上，编译通过，这些文件保持普通的 `import`。试过只把其中一个文件改成 `package import`，编译器报 `ambiguous implicit access level`（同一模块的其余文件是普通 `import`），所以没有改用按文件的访问级别 import。
+  - 新增 `PackageScopedUtilitiesScanTests` 守住两条：模块里没有 `public` / `open` 声明，`Sources/` 里没有模块再导出它。
+- **落地模块**：`SwiftSectionUtilities`（原 `Utilities`）、`MachOSwiftSection` 的 `Exported.swift`，以及用到它的各模块的 import。
+- **文档**：[SwiftSectionUtilities.md](Modules/SwiftSectionUtilities.md)（由 `Utilities.md` 改名并重写「谁能用它」与契约），[模块索引](Modules/README.md)、[文档索引](../README.md)、[MachOSwiftSection.md](Modules/MachOSwiftSection.md)、[SwiftSectionMacros.md](Modules/SwiftSectionMacros.md)、[ProjectMap.md](ProjectMap.md)、[SelfContainedABILayer.md](SelfContainedABILayer.md) 的 0.25.0 更新注、体检账本的模块表和 `AGENTS.md` 跟着改。没有新术语。
+- **验证**：JHs-Mac-Studio-Ultra，Xcode 27.2，按远端版本解析依赖。`swift build --build-tests` 全部目标编过（去掉再导出后补了 11 个文件的 import）；全量 `swift test --skip IntegrationTests` 21 个测试包全过，变基到 2026-12-13 的 `next` 之后重跑是 2944 条，其中 1 条是测试里登记过的已知问题。RuntimeViewerCore（删掉那 4 处 import 之后）在沙盒里对着这次的本库编过，其余依赖按远端解析。
+- **对应版本**：本库尚未发版。发版说明的 Breaking 一节要写：`Utilities` 模块改名 `SwiftSectionUtilities`，且不再对外可用，`import MachOSwiftSection` 不再带出 `offsetEnumerated()`、`or(_:_:)`、`concurrentMap` 与 `@Layout`。下游 RuntimeViewer：`RuntimeViewerCore` 里 4 处没用到的 `import Utilities` 已在它的 `feature/swift-section-utilities-rename` 上删掉，新旧版本的本库都能编；`Tuist.swift` 的 `sourceDependencyTargetNames` 里的 `"Utilities"` 要等把本库的 pin 移到含这次改名的提交时一起改成 `"SwiftSectionUtilities"`，早改了 `./TuistScript.sh check` 会报错，它对照的是钉住版本的清单。
+
 ## 维护约定
 
 1. **每个非平凡批次结束时必须在本文追加/更新一节**（新工作弧新增一节；延续既有弧则在该节

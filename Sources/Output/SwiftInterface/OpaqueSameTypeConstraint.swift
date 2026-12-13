@@ -1,4 +1,5 @@
 import Demangling
+import SwiftSectionUtilities
 
 /// One same-type constraint mined from an opaque type descriptor's generic
 /// requirements, keeping the associated-type name and anchor protocol that

@@ -4,7 +4,7 @@ import MachOKit
 import MachOSwiftSection
 import MachOFoundation
 import SwiftSymbols
-import Utilities
+import SwiftSectionUtilities
 @_spi(Internals) import SwiftInspection
 import SwiftDeclarationRendering
 

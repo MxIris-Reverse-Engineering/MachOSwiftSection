@@ -90,7 +90,7 @@ selects names using each access's offset and width.
 |---|---|
 | [Modules/](Internal/Modules/README.md) | **按模块组织的参考文档系列**：每个库模块一篇总结（定位 / 从哪读起 / 子系统一览 / 关键契约 / 细节文档指路），重要类型在 `Modules/<模块>/` 下各有一篇类型文档；该目录 README 是写作约定与覆盖状态表。 |
 | [GettingStarted.md](Internal/GettingStarted.md) | **上手指南**：第一次参与开发读这篇——环境与兄弟仓库、构建与测试、阅读顺序、一次改动怎么落地、去哪找什么。 |
-| [Modules/Utilities.md](Internal/Modules/Utilities.md) | Utilities 模块总结：被 `MachOSwiftSection` 再导出的小工具：有界并发 map、`@Layout` 宏的声明、`SubstitutionMap`、抛错的 `init(bitPattern:)`，以及什么样的工具该放这里。 |
+| [Modules/SwiftSectionUtilities.md](Internal/Modules/SwiftSectionUtilities.md) | SwiftSectionUtilities 模块总结（2026-12-13 前叫 `Utilities`）：本包专用、全部 `package` 的小工具：有界并发 map、`@Layout` 宏的声明、`SubstitutionMap`、抛错的 `init(bitPattern:)`，以及什么样的工具该放这里。 |
 | [Modules/SwiftSectionMacros.md](Internal/Modules/SwiftSectionMacros.md) | SwiftSectionMacros 模块总结：`@ResolvableLocatableLayoutWrapper` 与 `@Layout` 的宏实现：生成什么、宿主要满足什么（文件要 `import MachOKit`）、偏移不补对齐。 |
 | [Modules/MachOSwiftSection.md](Internal/Modules/MachOSwiftSection.md) | MachOSwiftSection 模块总结：ABI 模型：`machO.swift` 入口、descriptor 与 metadata 两族 wrapper、generic context、四种偏移口径、给 `Models/` 加公开成员的流程。 类型文档：[`ContextDescriptorWrapper`](Internal/Modules/MachOSwiftSection/ContextDescriptorWrapper.md)、[`MetadataWrapper`](Internal/Modules/MachOSwiftSection/MetadataWrapper.md)、[`SwiftSectionRepresentable`](Internal/Modules/MachOSwiftSection/SwiftSectionRepresentable.md)、[`TargetGenericContext`](Internal/Modules/MachOSwiftSection/TargetGenericContext.md)。 |
 | [Modules/MachOSwiftSectionC.md](Internal/Modules/MachOSwiftSectionC.md) | MachOSwiftSectionC 模块总结：ABI 层的 C 部分：为什么用 C 调 metadata accessor 与 value witness、谁调它。 |

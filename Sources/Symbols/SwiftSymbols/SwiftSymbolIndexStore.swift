@@ -5,7 +5,7 @@ import MachOKitExtensions
 import MachOResolving
 @_spi(Internals) @_spi(Storage) import Demangling
 import OrderedCollections
-import Utilities
+import SwiftSectionUtilities
 import Dependencies
 @_spi(Internals) import MachOCaches
 @_spi(Internals) import MachOSymbols

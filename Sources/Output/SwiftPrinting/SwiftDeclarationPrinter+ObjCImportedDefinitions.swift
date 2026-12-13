@@ -7,6 +7,7 @@ import SwiftDeclarationRendering
 @_spi(Internals) import SwiftSymbols
 @_spi(Internals) import SwiftInspection
 import SwiftObjCInterop
+import SwiftSectionUtilities
 
 // MARK: - Objective-C declarations as Swift imports them
 

@@ -18,7 +18,7 @@
 
 | 模块 | 模块文档 | 类型文档 | 说明 |
 |---|---|---|---|
-| Utilities | [Utilities.md](Utilities.md) | — | 支撑层：被 `MachOSwiftSection` 再导出的小工具 |
+| SwiftSectionUtilities | [SwiftSectionUtilities.md](SwiftSectionUtilities.md) | — | 支撑层：本包专用的小工具，全部 `package`，不再导出（2026-12-13 前叫 `Utilities`） |
 | SwiftSectionMacros | [SwiftSectionMacros.md](SwiftSectionMacros.md) | — | 支撑层：`@ResolvableLocatableLayoutWrapper` 等宏的实现 |
 | SwiftSymbols（含 SwiftSymbolsRegistration） | [SwiftSymbols.md](SwiftSymbols.md) | [`DemangledSymbol`](SwiftSymbols/DemangledSymbol.md)、[`LargeStackTaskExecution`](SwiftSymbols/LargeStackTaskExecution.md)、[`StructuralNodeReferenceKey`](SwiftSymbols/StructuralNodeReferenceKey.md)、[`SwiftSymbolIndexStore`](SwiftSymbols/SwiftSymbolIndexStore.md) | 符号层：Swift 符号索引 `SwiftSymbolIndexStore`（专题：[SymbolIndexStoreMemoryOptimization.md](../SymbolIndexStoreMemoryOptimization.md)） |
 | MachOSwiftSection | [MachOSwiftSection.md](MachOSwiftSection.md) | [`ContextDescriptorWrapper`](MachOSwiftSection/ContextDescriptorWrapper.md)、[`MetadataWrapper`](MachOSwiftSection/MetadataWrapper.md)、[`SwiftSectionRepresentable`](MachOSwiftSection/SwiftSectionRepresentable.md)、[`TargetGenericContext`](MachOSwiftSection/TargetGenericContext.md) | ABI 层：`__swift5_*` section、descriptor、metadata |
@@ -56,7 +56,7 @@
 | ObjCCodeReferences（原 CrossReferenceObjC） | MachOObjCSection 的 [ObjCCodeReferences.md](https://github.com/MxIris-Reverse-Engineering/MachOObjCSection/blob/next/Documentations/Internal/ObjCCodeReferences.md) | 已搬去 MachOObjCSection：交叉引用的 ObjC 层；总说明仍在 [CrossReferenceAnalysis.md](CrossReferenceAnalysis.md) |
 | MachOFoundation | — | 由 MachOKitExtensions 提供（2.0.0 起，同名 product）：再导出 `MachOBase`、`MachOSymbols`、`MachODependencies` |
 | MachOSymbols | — | 由 MachOKitExtensions 提供（2.0.0 起）：符号表、采集与 C/C++ 符号索引，实现说明 [SymbolIndex.md](https://github.com/MxIris-Reverse-Engineering/MachOKitExtensions/blob/main/Documentations/Internal/SymbolIndex.md) |
-| MachOBase | — | 由 MachOKitExtensions 提供（2.0.0 起）：伞模块，ABI 层允许看到的全部——reading / resolving / pointers，不再再导出 `Utilities`（ABI 模块 `MachOSwiftSection` 自己再导出）；边界见 [SelfContainedABILayer.md](../SelfContainedABILayer.md) |
+| MachOBase | — | 由 MachOKitExtensions 提供（2.0.0 起）：伞模块，ABI 层允许看到的全部——reading / resolving / pointers，不再再导出本仓库的 `SwiftSectionUtilities`（当时叫 `Utilities`，`MachOSwiftSection` 也已不再导出它）；边界见 [SelfContainedABILayer.md](../SelfContainedABILayer.md) |
 | MachOPointers | — | 由 MachOKitExtensions 提供（2.0.0 起）：相对 / 间接指针与 `SymbolOrElementPointer`（自 `MachOSymbolPointers` 并入的来历见 [SelfContainedABILayer.md](../SelfContainedABILayer.md)） |
 | MachOReading / MachOResolving | — | 0.25.0 起是 MachOKitExtensions 包的模块（2.0.0 起，同名），实现说明在该包的 `Documentations/Internal/ReadingContextAbstraction.md`；本库怎么用它们见 [ReadingContextAbstraction.md](../ReadingContextAbstraction.md) |
 | MachOCaches | — | 由 MachOKitExtensions 提供（2.0.0 起），实现说明 [SharedCache.md](https://github.com/MxIris-Reverse-Engineering/MachOKitExtensions/blob/main/Documentations/Internal/SharedCache.md) |

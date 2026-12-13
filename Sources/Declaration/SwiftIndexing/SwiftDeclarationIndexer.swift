@@ -12,7 +12,7 @@ import SwiftStdlibToolbox
 import MachOKit
 import MachOFoundation
 import Dependencies
-import Utilities
+import SwiftSectionUtilities
 @_spi(Internals) import SwiftSymbols
 @_spi(Internals) import MachOCaches
 @_spi(Internals) import SwiftInspection

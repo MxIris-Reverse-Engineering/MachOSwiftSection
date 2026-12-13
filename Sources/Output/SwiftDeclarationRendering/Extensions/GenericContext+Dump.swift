@@ -1,7 +1,7 @@
 import Semantic
 import MachOKit
 import MachOSwiftSection
-import Utilities
+import SwiftSectionUtilities
 @_spi(Internals) import Demangling
 @_spi(Internals) import SwiftInspection
 import SwiftStdlibToolbox

@@ -1,5 +1,5 @@
 import MachOBase
-import Utilities
+import SwiftSectionUtilities
 
 @Layout
 public protocol ExtensionContextDescriptorLayout: ContextDescriptorLayout {

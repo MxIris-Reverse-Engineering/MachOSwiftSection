@@ -11,6 +11,7 @@ import SwiftStdlibToolbox
 import SwiftDeclarationRendering
 @_spi(Internals) import SwiftInspection
 import Semantic
+import SwiftSectionUtilities
 
 /// Carries the logging floor onto the provider.
 ///

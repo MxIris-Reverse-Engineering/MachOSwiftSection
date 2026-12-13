@@ -3,6 +3,7 @@ import MachOKit
 import MachOBase
 import FoundationToolbox
 import MachOSwiftSectionC
+import SwiftSectionUtilities
 
 public enum RuntimeFunctions {
     public static func getTypeByMangledNameInContext(_ mangledTypeName: MangledName, genericContext: UnsafeRawPointer? = nil, genericArguments: UnsafeRawPointer? = nil) throws -> Any.Type? {

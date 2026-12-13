@@ -1,5 +1,5 @@
 import Foundation
-import Utilities
+import SwiftSectionUtilities
 import MachOKit
 import MachOReading
 
