@@ -70,9 +70,9 @@ ABI 层的测试方式：把 SwiftFixture fixture 里 ABI 层读得到的**每�
 
 ### annotated disassembly（注解反汇编）
 
-一个函数的反汇编文本，每个地址都在行尾注上它指向的东西：调用与跳转的目标、消息发送的方法、selector、类、Swift 类型、ivar、字符串、槽里装的东西。指令与操作数原文来自 Capstone（开 Apple 专有指令），原样印出；地址操作数按交叉引用扫描的寄存器规则算出，名字来自交叉引用与地址符号化。写法见「注释式注解」。它没有控制流恢复：不展开跳转表，不分基本块。与 IDA 的 `disasm` 相比不用先建库，cache 里任何镜像都能直接读。
+一个函数的反汇编文本，每个地址都在行尾注上它指向的东西：调用与跳转的目标、消息发送的方法、selector、类、Swift 类型、ivar、字符串、槽里装的东西。指令与操作数原文来自 Capstone（开 Apple 专有指令），原样印出；地址操作数按交叉引用扫描的寄存器规则算出，名字来自交叉引用与地址符号化。写法见「注释式注解」，另有一种省篇幅的排法，见「紧凑注解文本」。它没有控制流恢复：不展开跳转表，不分基本块。与 IDA 的 `disasm` 相比不用先建库，cache 里任何镜像都能直接读。
 
-- **主要出现在**：`CrossReferenceAnalyzer.disassembly(of:)`、`FunctionDisassembly.annotatedText(swiftSymbols:context:)`、`swift-section disassemble`；语言无关的解码在 MachOKitExtensions 的 `MachODisassembly`
+- **主要出现在**：`CrossReferenceAnalyzer.disassembly(of:)`、`FunctionDisassembly.annotatedText(swiftSymbols:style:context:)`、`swift-section disassemble`；语言无关的解码在 MachOKitExtensions 的 `MachODisassembly`
 - **延伸阅读**：[提案 0118-function-catalog-and-annotated-disassembly](Evolutions/0118-function-catalog-and-annotated-disassembly.md)、[Modules/CrossReferenceAnalysis/FunctionDisassembly.md](Internal/Modules/CrossReferenceAnalysis/FunctionDisassembly.md)
 
 ### bare image name（裸镜像名）
@@ -145,6 +145,13 @@ macOS 27 与 iOS 27 的 dyld shared cache 不再给每个镜像留自己的 `__o
 
 - **主要出现在**：`Sources/Analysis/CrossReferenceAnalysis/Disassembly/AnnotatedDisassemblyText.swift`
 - **延伸阅读**：[提案 0118-function-catalog-and-annotated-disassembly](Evolutions/0118-function-catalog-and-annotated-disassembly.md)「注释式文本」，agent skill 的 `references/disassembly.md`
+
+### compact annotated text（紧凑注解文本，`AnnotatedTextStyle.compact`）
+
+注解反汇编的第二种排法，内容不变、篇幅少约三成：每行以指令在函数内的偏移开头（`+0x1c`，第一条 `+0x0`），字段之间一个空格、不按列对齐；跳到本函数内的分支与调用，操作数里的目标地址也写成偏移，函数外的照旧留地址；消息发送的注释只写方法（`-[NSOperation isReady]`），不再重复前面 selector 桩的名字 `_objc_msgSend$isReady`。表头与其余注释和默认的对齐样式（`aligned`）一字不差，起点加偏移就是绝对地址。JSON 不受影响，每条指令的 `text` 始终是对齐样式的那一行。与「注释式注解」的关系：注释式注解说的是名字放在哪（行尾注释、操作数不改），紧凑注解文本说的是一行怎么排；改写函数内跳转的操作数是它对「操作数不改」的唯一例外。
+
+- **主要出现在**：`Sources/Analysis/CrossReferenceAnalysis/Disassembly/AnnotatedDisassemblyText.swift`（`FunctionDisassembly.AnnotatedTextStyle`）、`DisassembleRequest.textStyle`、`swift-section disassemble --compact`
+- **延伸阅读**：[提案 draft-compact-annotated-disassembly](Evolutions/draft-compact-annotated-disassembly.md)、[Modules/CrossReferenceAnalysis/FunctionDisassembly.md](Internal/Modules/CrossReferenceAnalysis/FunctionDisassembly.md)「紧凑样式」，agent skill 的 `references/disassembly.md`
 
 ### context form / Mach-O form / pointer form（读取接口的三种形式）
 

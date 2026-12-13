@@ -163,7 +163,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <p class="eyebrow"><span class="crumb">MachOSwiftSection</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
   <h1><span class="proposal-number">Draft</span> 注解反汇编的紧凑写法</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-accepted">Accepted</span></dd></div>
+    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
     <div><dt>最后更新</dt><dd>2026-12-13</dd></div>
     <div><dt>项目类型</dt><dd>库（源码分发）</dd></div>
     <div><dt>原文</dt><dd><code>draft-compact-annotated-disassembly.md</code></dd></div>
@@ -191,7 +191,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 
 <section id="summary">
   <h2>摘要</h2>
-  <p>给注解反汇编加一种紧凑写法：去掉对齐用的空格，每行以指令在函数内的偏移（<code>+0x1c</code>）开头，函数内的跳转也写偏移，消息发送的注释只写方法、不再重复存根名。按 0118 测量的 40 个样本估算，篇幅从 Hex-Rays 伪代码（MCP 默认输出）的 1.46 倍降到约 1.04 倍，名字一个不少。<code>swift-section disassemble --compact</code>、RuntimeViewer 的 <code>disassemble --compact</code> 与 MCP <code>Disassemble</code> 的 <code>compact</code> 参数都能要到它；不加时输出与现在一字不差。</p>
+  <p>给注解反汇编加一种紧凑写法：去掉对齐用的空格，每行以指令在函数内的偏移（<code>+0x1c</code>）开头，函数内的跳转也写偏移，消息发送的注释只写方法、不再重复桩名。按 0118 测量的 40 个样本估算，篇幅从 Hex-Rays 伪代码（MCP 默认输出）的 1.46 倍降到约 1.04 倍，名字一个不少。<code>swift-section disassemble --compact</code>、RuntimeViewer 的 <code>disassemble --compact</code> 与 MCP <code>Disassemble</code> 的 <code>compact</code> 参数都能要到它；不加时输出与现在一字不差。</p>
   <p>所属愿景：<a href="../Visions/ReverseEngineeringWithoutIDA.md">不依赖 IDA 的逆向</a>。关联提案：<a href="0118-function-catalog-and-annotated-disassembly.md">0118-function-catalog-and-annotated-disassembly</a>。</p>
 </section>
 
@@ -341,7 +341,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
         /// instruction of this function goes to that offset; a target
         /// outside it keeps its address. A message send's comment names the
         /// method alone, without the `_objc_msgSend$&lt;selector&gt;` stub that
-        /// sends it. Every name the aligned style prints is still there.</span>
+        /// sends it. Every other name the aligned style prints is still there.</span>
         <span class="token-keyword">case</span> compact
     }
 
@@ -395,7 +395,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
       <ul>
         <li>偏移：<code>instruction.address - disassembly.function.location.address</code>，写作 <code>"+0x" + String(offset, radix: 16)</code>。</li>
         <li>改写操作数只在 <code>instruction.operandAddress?.role</code> 为 <code>.branchTarget</code> / <code>.callTarget</code>、且目标在本函数范围内时进行：在 <code>operandText</code> 里找与 <code>operandAddress.address</code> 相等的 <code>0x…</code> 记号（Capstone 的写法，小写十六进制），换成 <code>+0x…</code>；找不到相等记号时保持原文（防御 Capstone 写法变化）。</li>
-        <li>发送注释去重在注释拼好之后、去重之前做：若 <code>comments</code> 第一项是 <code>_objc_msgSend$S</code> 且后面某项是 <code>-[… S]</code>、<code>+[… S]</code> 或 <code>-[? S]</code>，删去第一项。<code>super</code> 发送不经选择子存根，不涉及。</li>
+        <li>发送注释去重在注释拼好之后、去重之前做：若 <code>comments</code> 第一项是 <code>_objc_msgSend$S</code> 且后面某项是 <code>-[… S]</code>、<code>+[… S]</code> 或 <code>-[? S]</code>，删去第一项。<code>super</code> 发送不经选择子桩，不涉及。</li>
       </ul>
     </div>
   </details>
@@ -416,13 +416,13 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <summary>现状代码、前人做法与篇幅估算</summary>
     <div class="details-body">
       <ul>
-        <li>文本只在一处生成：<code>Sources/Analysis/CrossReferenceAnalysis/Disassembly/AnnotatedDisassemblyText.swift</code> 的私有类 <code>AnnotatedDisassemblyRenderer</code>，公开入口 <code>FunctionDisassembly.annotatedText(swiftSymbols:context:)</code>。<code>line(for:)</code> 先拼注释，再把助记符补到第 6 列、注释起点补到第 32 列，行首写 <code>Self.hexadecimal(instruction.address)</code> 加两个空格；<code>targetNaming(for:)</code> 对函数内的跳转目标返回 <code>.shownByAddress</code>，对选择子存根返回 <code>_objc_msgSend$&lt;selector&gt;</code>，消息发送的方法来自 <code>comment(for:on:namesTarget:)</code> 对 <code>.messageSend</code> 引用的处理。</li>
+        <li>文本只在一处生成：<code>Sources/Analysis/CrossReferenceAnalysis/Disassembly/AnnotatedDisassemblyText.swift</code> 的私有类 <code>AnnotatedDisassemblyRenderer</code>，公开入口 <code>FunctionDisassembly.annotatedText(swiftSymbols:context:)</code>。<code>line(for:)</code> 先拼注释，再把助记符补到第 6 列、注释起点补到第 32 列，行首写 <code>Self.hexadecimal(instruction.address)</code> 加两个空格；<code>targetNaming(for:)</code> 对函数内的跳转目标返回 <code>.shownByAddress</code>，对选择子桩返回 <code>_objc_msgSend$&lt;selector&gt;</code>，消息发送的方法来自 <code>comment(for:on:namesTarget:)</code> 对 <code>.messageSend</code> 引用的处理。</li>
         <li>调用者三处：<code>swift-section</code> 的 <code>DisassembleRequest</code>（<code>text(of:spelling:)</code> 出文本，JSON 每条指令带 <code>text</code>，取自同一段文本逐行拆开）；RuntimeViewer 的 <code>CrossReferenceQuery.disassembly(of:inImageAt:)</code>（<code>CrossReferenceQuery.swift:1063</code>），经引擎命令 <code>RuntimeCrossReferences.DisassembleCommand</code>、公开方法 <code>RuntimeEngine.disassembly(of:inImageAt:)</code>（<code>RuntimeEngine+CrossReferences.swift:141</code>）交给命令行 <code>Subcommands.Disassemble</code> 与 MCP 工具 <code>MCPBridgeServer.disassemble(...)</code>（<code>MCPBridgeServer.swift:650</code>）。</li>
         <li>命令行侧：<code>DisassembleCommand</code> 只有 <code>--function</code>、<code>--name</code>、<code>--mangled-names</code>、<code>--json</code> 与输入参数；<code>validate()</code> 已有拒绝参数组合的先例。</li>
         <li>RuntimeViewer 的命令行与它的后台 host 之间有协议版本 <code>CommandLineProtocol.version</code>（<code>WireMessage.swift</code>），版本不同就不对话；0118 加命令时从 3 升到 4。引擎命令之间没有版本，旧版 payload 不认识新字段时按 <code>Codable</code> 的默认行为忽略它。</li>
         <li>不涉及上游；渲染全在本库，Capstone 的操作数文本照旧取自 MachOKitExtensions 的 <code>MachODisassembly</code>。</li>
         <li>前人：<code>otool -tV</code> 与 <code>llvm-objdump</code> 都印完整地址、不印偏移；IDA 的 <code>disasm</code> 印完整地址加 <code>loc_</code> 标签；Hex-Rays 伪代码按 MCP 插件默认在行尾带 <code>/*0x…*/</code>。用函数内偏移作行首是本提案的取舍。</li>
-        <li>名字不受影响（推测，未逐条核对）：紧凑写法只删对齐空格、行首地址与重复的存根名，注释里的名字都留着，所以 0118 测量的 945 条事实应当仍在各自那一行；步骤 4 的测量脚本按偏移对行逐条核对。</li>
+        <li>名字不受影响（推测，未逐条核对）：紧凑写法只删对齐空格、行首地址与重复的桩名，注释里的名字都留着，所以 0118 测量的 945 条事实应当仍在各自那一行；步骤 4 的测量脚本按偏移对行逐条核对。</li>
       </ul>
       <p>篇幅估算（2026-12-13，0118 测量的 40 个样本，在 <code>swift-section disassemble</code> 的现有输出上按各写法改写后数字符，与 Hex-Rays 按 MCP 默认输出的 212,963 字符比）：</p>
       <div class="table-wrap">
@@ -439,7 +439,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
         </tbody>
       </table>
       </div>
-      <p>第三行由第四行加回去掉的重复存根名推得（两者之差与不带 <code>0x</code> 时一致，约 1.1 万字符），其余为脚本实测。</p>
+      <p>第三行由第四行加回去掉的重复桩名推得（两者之差与不带 <code>0x</code> 时一致，约 1.1 万字符），其余为脚本实测。</p>
     </div>
   </details>
 </section>
@@ -451,9 +451,9 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <li><strong>表头不变</strong>：函数名、镜像、起点、大小、名字来源，与对齐样式一字不差；起点是读偏移的基准。</li>
     <li><strong>每条指令一行，以函数内偏移开头</strong>：<code>+0x</code> 加十六进制偏移（第一条是 <code>+0x0</code>），后跟一个空格、助记符；有操作数时再一个空格、操作数；有注释时 <code> ; </code> 加注释。不补齐任何列。</li>
     <li><strong>函数内的跳转写偏移</strong>：<code>b</code>、<code>bl</code>、<code>b.&lt;cond&gt;</code>、<code>bc.&lt;cond&gt;</code>、<code>cbz</code>、<code>cbnz</code>、<code>tbz</code>、<code>tbnz</code> 的目标落在本函数之内时，操作数里那个地址换成 <code>+0x…</code>；落在函数之外的照旧印 Capstone 给的完整地址，名字照旧写进注释。其余操作数一律不改。这是对 0118「Capstone 原文一字不改」原则在紧凑样式下的唯一例外。</li>
-    <li><strong>消息发送的注释只写方法</strong>：<code>_objc_msgSend$&lt;selector&gt;</code> 后面紧跟着同一 selector 的方法时，去掉前面的存根名；扫描没认出这次发送的照旧写存根名。</li>
+    <li><strong>消息发送的注释只写方法</strong>：<code>_objc_msgSend$&lt;selector&gt;</code> 后面紧跟着同一 selector 的方法时，去掉前面的桩名；扫描没认出这次发送的照旧写桩名。</li>
     <li><strong>其余注释原样</strong>：字符串截断、<code>slot -&gt; …</code>、<code>class … (GOT slot)</code>、<code>indirect: …</code> 等与对齐样式完全相同。</li>
-    <li><strong>入口</strong>：<code>swift-section disassemble --compact</code>（与 <code>--json</code> 同时给出是用法错误，退出码 64；JSON 每条指令的 <code>text</code> 始终是对齐样式）；RuntimeViewer 的 <code>RuntimeEngine.disassembly(of:inImageAt:style:)</code>、<code>runtime-viewer-cli disassemble --compact</code>、MCP <code>Disassemble</code> 的 <code>compact</code>。默认仍是对齐样式；是否改默认、是否切换 skill 流程，落地后重跑测量再定。</li>
+    <li><strong>入口</strong>：<code>swift-section disassemble --compact</code>（与 <code>--json</code> 同时给出是用法错误，退出码 64；JSON 每条指令的 <code>text</code> 始终是对齐样式）；RuntimeViewer 的 <code>RuntimeEngine.disassembly(of:inImageAt:style:)</code>、<code>runtime-viewer-cli disassemble --compact</code>、MCP <code>Disassemble</code> 的 <code>compact</code>；RuntimeViewer 的 <code>--compact</code> 可以与它的 <code>--json</code> 同用，那里的 JSON 只有一个 <code>text</code> 字段，装的就是紧凑文本。默认仍是对齐样式；是否改默认、是否切换 skill 流程，落地后重跑测量再定。</li>
   </ul>
   <div class="callout callout-note">
     <p class="callout-title">非目标</p>
@@ -490,7 +490,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
       </ol>
       <p><strong>C1</strong>：全量 <code>swift test --skip IntegrationTests</code> 没有新的红；测量结果写进愿景。</p>
       <ol start="5">
-        <li><strong>本库合进 <code>next</code></strong>，RuntimeViewer 能按它编。</li>
+        <li><strong>RuntimeViewer 对着本库功能分支编</strong>：沙盒里本库功能分支导出成真实目录，RuntimeViewer 四个包从功能 worktree 同步过去，只有本库走本地；合进常驻检出留到全部做完交付时。</li>
         <li><strong>RuntimeViewer 引擎：样式参数</strong>（15–19）。行为：<code>compactDisassemblyIsTheLibrarysCompactText</code>、<code>aDisassembleCommandWithoutAStyleDecodesAsAligned</code>、<code>theStyleRoundTrips</code>。</li>
         <li><strong>RuntimeViewer 命令行：<code>--compact</code> 与协议版本</strong>（20–22）。验收：<code>runtime-viewer-cli … --compact</code> 与 <code>swift-section … --compact</code> 对宿主 cache 的输出 <code>cmp</code> 相同。</li>
         <li><strong>RuntimeViewer MCP：<code>compact</code> 参数</strong>（23–24）。行为：<code>disassembleToolReturnsCompactTextWhenAsked</code>；不给时逐字不变。</li>
@@ -498,7 +498,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
       </ol>
       <p><strong>C2</strong>：两边入口一致——命令行 <code>cmp</code> 再跑一次，MCP <code>text</code> 与命令行逐字相同。</p>
       <ol start="10">
-        <li><strong>按顺序合并与钉版本</strong>：RuntimeViewer 在全新 scratch、不设 <code>USING_LOCAL_DEPENDENCIES</code> 时编译通过；<code>./TuistScript.sh check</code> 通过。</li>
+        <li><strong>按顺序合并与钉版本</strong>（收尾时由 <code>finish-feature</code> 做）：RuntimeViewer 在全新 scratch、不设 <code>USING_LOCAL_DEPENDENCIES</code> 时编译通过；<code>./TuistScript.sh check</code> 通过。</li>
       </ol>
     </div>
   </details>
@@ -506,13 +506,24 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 
 <section id="results">
   <h2>实测结果</h2>
-  <p>实现后填写。</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>验证</th><th>结果</th></tr></thead>
+    <tbody>
+          <tr><td>本库全量 <code>swift test --skip IntegrationTests</code>（C1，第 4 步之后）</td><td>退出码 0，21 个测试包 2,931 条全过。此后本库只改了帮助文字、文档注释并加了 1 条测试，相关套件（<code>AnnotatedDisassemblyTextTests</code>、<code>DisassemblyCommandTests</code>、<code>DisassembleRequestTests</code>）重跑全过</td></tr>
+          <tr><td>测量（0118 的 40 个样本，<code>Scripts/AnnotatedDisassemblyMeasurement/run_all.sh</code>）</td><td>紧凑文本 220,663 字符（约 55,165 token），是 Hex-Rays 带行地址 212,963 字符的 1.04 倍、Hex-Rays 经 MCP 的完整响应（约 64,785 token）的 0.85 倍；945 条事实在紧凑文本里全部按行首偏移找到并点名；对齐文本 311,400 字符与 945/945 不变</td></tr>
+          <tr><td>RuntimeViewer（沙盒，对着本库功能分支）</td><td><code>RuntimeViewerCommandLine</code> 139 条、<code>RuntimeViewerMCP</code> 102 条全过；<code>RuntimeViewerCore</code> 整包：四个测试包里三个全过（36、93、251 条），<code>RuntimeViewerCoreTests</code> 1,013 条里 <code>RuntimeBackgroundIndexingManagerTests.cancelBatchStopsPendingItemsAndEmitsCancelledEvent</code> 失败一次（<code>batch.isCancelled</code>，跑了 4.1 秒，当时另一个会话的 RuntimeViewer 测试同时在跑）；它测后台索引的取消、不经本次改动的代码，单独连跑 3 次都过，判为负载下的偶发</td></tr>
+          <tr><td>两边入口一致（C2）</td><td>独立 host 下 <code>runtime-viewer-cli disassemble --compact</code> 与 <code>swift-section disassemble --compact</code> 对 <code>-[NSOperation start]</code>、<code>-[NSOperationQueue addOperation:]</code> 逐字相同；MCP 的 <code>text</code> 由测试与库的紧凑文本逐字比对</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>没做的验证：Codex 的 <code>validate_plugin.py</code> 本机没有，两个插件只用 <code>claude-isolated plugin validate</code> 校验过；没有在 RuntimeViewer App 里看（改动只在命令行与 MCP 的文本输出，不涉及界面）；没有跑 release 构建的全量测试。</p>
 </section>
 
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>5 条，最近一条：偏移带 <code>0x</code></summary>
+    <summary>21 条，最近一条：实现完成，待用户看过后收尾</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -523,6 +534,22 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
           <tr><td class="numeric">2026-12-13</td><td>每行写函数内偏移</td><td>用户在「每行偏移」（约 1.04 倍）与「只在跳转目标处标签」（约 0.86 倍）之间选了前者：任一条指令都能按位置引用，起点加偏移就是 <code>refs</code> 报的绝对地址</td></tr>
           <tr><td class="numeric">2026-12-13</td><td>RuntimeViewer 一起接上</td><td>用户选定与 0118 一样在同一份提案里接上 RuntimeViewer 的命令行与 MCP</td></tr>
           <tr><td class="numeric">2026-12-13</td><td>偏移带 <code>0x</code></td><td><code>+1c</code> 能再省约 8%（0.96 倍），但 <code>b.eq +468</code> 容易被读成十进制；取 <code>+0x468</code>，与 <code>name+0x10</code> 的写法一致</td></tr>
+          <tr><td class="numeric">2026-12-13</td><td>用户批准，开始实现</td><td>状态改 Accepted</td></tr>
+          <tr><td class="numeric">2026-12-13</td><td>实现方式</td><td>可选工序：每步交给 subagent、带验收（照提案跑验收、写证据）</td></tr>
+          <tr><td class="numeric">2026-12-13</td><td>第 10 步改为收尾时做</td><td>RuntimeViewer 按 <code>next</code> 分支依赖本库（开发时用兄弟目录），不需要本库发版；「钉版本」就是本库推送 <code>next</code> 后更新 RuntimeViewer 的锁文件，推送留给收尾的 <code>finish-feature</code>。开发期 RuntimeViewer 照 0118 的做法对着本库的功能分支编</td></tr>
+          <tr><td class="numeric">2026-12-13</td><td>第 1 步的细节</td><td>改写只换操作数里值等于目标地址、前面不紧跟字母数字或 <code>_</code> 的完整 <code>0x…</code> 记号；「在函数内」按 <code>[起点, 起点 + 大小)</code> 判，与注释按哪个函数命名互相独立；地址小于起点（只有手搭的模型）时行首写完整地址；桩去重认后面以 <code>-[</code> / <code>+[</code> 开头、以 <code> &lt;selector&gt;]</code> 结尾的注释。检查点的「进程内与 cache 文件逐字相同」仍只比对齐样式</td></tr>
+          <tr><td class="numeric">2026-12-13</td><td>第 2 步的细节</td><td><code>--compact</code> 的帮助写明紧凑规则与不能和 <code>--json</code> 同用；冲突检查放在「至少选一个函数」之后、解析地址之前；JSON 路径显式传 <code>.aligned</code></td></tr>
+          <tr><td class="numeric">2026-12-13</td><td>第 3 步的细节</td><td>skill 的第二段样例取 27.2 归档 cache 里 Foundation 的 <code>-[NSOperation start]</code>；篇幅写「约少 30%」；改动地图之外顺带把 SwiftSectionKit 模块文档 <code>ReferencesRequest.md</code> 与 <code>AGENTS.md</code> 里的旧签名 <code>annotatedText(swiftSymbols:context:)</code> 改成新签名；提案里的「存根」统一成项目术语表的「桩」</td></tr>
+          <tr><td class="numeric">2026-12-13</td><td>第 4 步的细节</td><td>偏移的起点取 JSON 里函数的地址并与紧凑文本表头核对；紧凑一栏先看分析给出的 key 对不对、再看那一行注释有没有显示它，找不到那一行算缺失；紧凑耗时另存 <code>compact-timings.json</code></td></tr>
+          <tr><td class="numeric">2026-12-13</td><td>第 5 步改为沙盒</td><td>原写「本库合进本地 <code>next</code>」；RuntimeViewer 照 0118 的做法在沙盒里对着本库功能分支编就够了，合进用户常驻检出的 <code>next</code> 按开工流程留到全部做完交付时，免得把做了一半的功能合进去</td></tr>
+          <tr><td class="numeric">2026-12-13</td><td>第 6 步的细节</td><td>引擎命令写显式 <code>init</code>（<code>style</code> 默认 <code>.aligned</code>）与自定义 <code>init(from:)</code>，照 <code>RuntimeCrossReferencePreparationOptions</code> 的写法；查询层用穷举 <code>switch</code> 把样式映射到库的枚举，库加了新样式时编译器会报出来；第 9 步的文档清单加上 RuntimeViewerCore 的模块地图 <code>RuntimeViewerCrossReferences.md</code></td></tr>
+          <tr><td class="numeric">2026-12-13</td><td>第 7 步的细节</td><td>命令行的 <code>DisassembleCommand</code> 新字段用编译器合成的 <code>Codable</code>、不做缺省解码：版本 5 的握手已把旧客户端挡在外面，别的命令也这样写（引擎命令那边仍缺省为对齐）；从 <code>run()</code> 抽出 <code>command</code> 属性，不起进程就能测标志到命令的映射；<code>CommandLineToolVersion.current</code> 仍是 0.2.0，要不要随协议升级留给收尾时看 RuntimeViewer 的发版习惯</td></tr>
+          <tr><td class="numeric">2026-12-13</td><td>第 8 步的细节</td><td>只有 <code>compact == true</code> 用紧凑写法，<code>nil</code> 与 <code>false</code> 都是对齐；工具说明加一句「Pass compact true for a text about 30% shorter that keeps every name」；改动地图之外顺带改了 <code>MCPDisassembleResponse.text</code> 的文档注释（<code>MCPBridgeProtocol.swift</code>），免得与新参数对不上；多加 <code>disassembleToolAdvertisesCompact</code> 检查客户端看到的参数说明</td></tr>
+          <tr><td class="numeric">2026-12-13</td><td>第 9 步的细节</td><td>RuntimeViewer 插件 1.5.0 → 1.6.0；它的 <code>--compact</code> 与 <code>--json</code> 可以同用（JSON 只有一个 <code>text</code> 字段，装紧凑文本），与本库 <code>--compact --json</code> 报用法错误不同，指南与 skill 写明了这个差别；只有跑着旧版 RuntimeViewer 的来源（更新前注入的进程、旧版 Bonjour 对端）会悄悄回对齐文本；RuntimeViewer 的提案索引按跨仓库惯例加了一行</td></tr>
+          <tr><td class="numeric">2026-12-13</td><td>自审第 1 轮</td><td>独立审查者审两个仓库功能分支的全部改动：没有严重问题；一般级 1 条（RuntimeViewer 两处 DocC 链接仍指向旧签名 <code>disassembly(of:inImageAt:)</code>）、建议级 1 条（RuntimeViewer 命令行指南一行仍写 <code>annotatedText(swiftSymbols:context:)</code>），都已改，全仓搜过没有同类残留；只改文档注释与指南，没有能变红的测试可写</td></tr>
+          <tr><td class="numeric">2026-12-13</td><td>自审第 2 轮</td><td>第 1 轮两条复核为已修好。新发现建议级 1 条已修：MCP <code>Disassemble</code> 的说明与 <code>swift-section disassemble</code> 的帮助都承诺函数内跳转的地址可以回传，紧凑文本里那是偏移，两处都补上「加上表头的起点」；回归测试 <code>MCPCrossReferenceToolTests.disassembleToolAdvertisesCompact</code> 新断言与 <code>DisassemblyCommandTests.helpSaysACompactOffsetIsAddedToTheHeadingsStart</code> 修前红、修后绿。一般级 1 条留到收尾：RuntimeViewer 的 <code>AGENTS.md</code> 要求改命令行的那个提交同时改 skill 并升插件版本，功能分支按步骤拆成了第 7 步与第 9 步两个提交；改正要重写已推送的功能分支，强推不在开工授权里，收尾合进 RuntimeViewer <code>next</code> 时由用户定用 squash 合并还是先整理提交</td></tr>
+          <tr><td class="numeric">2026-12-13</td><td>自审第 3 轮（最后一轮）</td><td>第 2 轮两条复核为已修好与推迟成立。新发现只有建议级 1 条，已改：几处文档注释、帮助、MCP 说明与指南说紧凑文本保留对齐文本的每个名字，与去掉重复的 selector 桩名自相矛盾，改为「其余名字都在」或「除了重复的 selector 桩名」；只改措辞，相关测试重跑全过；最后一轮的修复没有再复审</td></tr>
+          <tr><td class="numeric">2026-12-13</td><td>实现完成，待用户看过后收尾</td><td>第 1–9 步与 C1、C2 都有证据，三轮自审处理完（最后一轮的措辞修正没有再复审）。文档判断：使用指南（两个 agent skill、RuntimeViewer 的指南与 Wiki）与实现说明（<code>FunctionDisassembly.md</code>、RuntimeViewer 的模块地图）都已同批写好；新术语「compact annotated text（紧凑注解文本）」已登记术语表；演进账本的一节按 A105 留到落地取号时写；配套文档字段落地时登记。第 10 步与 RuntimeViewer 提交怎么合（squash 还是先整理）留给收尾</td></tr>
         </tbody>
       </table>
       </div>

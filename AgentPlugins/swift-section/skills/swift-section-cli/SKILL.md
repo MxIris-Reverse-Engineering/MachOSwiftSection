@@ -58,7 +58,8 @@ Flags added comparatively late, and therefore worth checking: `--emit-header`,
 `--multiline-types` / `--maximum-line-width` on `dump` and `interface`,
 `objc interface --mark-sdk-swift-names`, and `refs --type` / `--type-image` (with `refs`
 listing selector references and function address references), and after 0.28.0
-`dump --emit-witness-implementations` and the `functions` and `disassemble` subcommands.
+`dump --emit-witness-implementations`, the `functions` and `disassemble` subcommands and
+`disassemble --compact`.
 When one is
 missing, say so rather than silently producing a weaker answer — the alternative is usually
 "upgrade (`brew upgrade swift-section`), or do without that annotation".
@@ -77,7 +78,7 @@ missing, say so rather than silently producing a weaker answer — the alternati
 | Who calls this selector / symbol / function, who references this class, ivar, string or Swift type — across a whole dyld shared cache or an app's files | `refs` — read `references/cross-references.md` first |
 | What is this address: which function and how far into it, a stub and where it leads, a slot and what it holds | `symbolicate` — same reference |
 | What functions does this image have, and for one nothing names, who calls it or takes its address | `functions` — read `references/disassembly.md` first |
-| What does this function do, instruction by instruction, with its calls, sends, classes and strings named | `disassemble` — same reference |
+| What does this function do, instruction by instruction, with its calls, sends, classes and strings named | `disassemble` — same reference; `--compact` for a long function |
 
 `dump` is the default subcommand: `swift-section <path>` is `swift-section dump <path>`.
 

@@ -164,6 +164,7 @@
      - 篇幅（token 按字符数除以 4 近似）：注解汇编约 7.8 万；Hex-Rays 按 MCP 默认带行地址约 5.3 万，去掉行地址约 4.3 万，整个 MCP 响应（42 次调用）约 6.5 万。注解汇编比这三者分别多约 46%、81%、20%。
      - 速度：注解汇编每个函数一次进程约 0.16 秒，不用建库；Hex-Rays 开库 2–16 秒，之后每个函数约 0.01 秒（建库时间未计）。
      - 没测的：控制流好不好读（伪代码的长处）；经 vtable 或 witness table 的间接调用（两边都不给名字）。
+     - 紧凑写法（提案 [draft-compact-annotated-disassembly](../Evolutions/draft-compact-annotated-disassembly.md)，`disassemble --compact`）在同一组样本上重测：220,663 字符、约 5.5 万 token，是 Hex-Rays 带行地址的 1.04 倍，比 Hex-Rays 经 MCP 返回的完整响应（约 6.5 万 token）少约 15%；945 条事实在紧凑文本里按行首偏移逐条找到，全部点名。
      - 用户看过结果后决定暂不切换 skill 的默认流程，第 7 阶段搁置。脚本、样本与裁决在 `Scripts/AnnotatedDisassemblyMeasurement/`，改反汇编或符号化之后可以复跑。
 2. **两个解码器分工。** 扫描整个 cache 的热路径用手写的 `ARM64InstructionDecoding`；给人和 agent 读的反汇编
    文本、需要完整操作数语义的地方（跳转表、寄存器追踪）用 swift-capstone。两者之间用对拍测试保持一致：

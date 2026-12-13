@@ -63,10 +63,10 @@ struct AnnotatedDisassemblyCheckpointTests {
     }
 
     /// Every call and tail call `references(madeBy:)` reports is named on its
-    /// instruction's line, on each reading.
-    @Test(arguments: CheckpointReading.allCases)
-    func everyCallTargetIsNamedOnItsLine(reading: CheckpointReading) throws {
-        let measurement = try CheckpointMeasurements.measurement(of: reading).get()
+    /// instruction's line, on each reading and in each text style.
+    @Test(arguments: CheckpointReading.allCases, CheckpointTextStyle.allCases)
+    func everyCallTargetIsNamedOnItsLine(reading: CheckpointReading, style: CheckpointTextStyle) throws {
+        let measurement = try CheckpointMeasurements.measurement(of: reading, style: style).get()
         let report = measurement.report(of: reading)
         #expect(measurement.functionCount == Self.sampleCount, "\(report)")
         #expect(measurement.callCount > 0, "\(report)")
@@ -78,13 +78,15 @@ struct AnnotatedDisassemblyCheckpointTests {
     @Test func countsAreReportedForEachReading() throws {
         var lines: [String] = []
         for reading in CheckpointReading.allCases {
-            let measurement = try CheckpointMeasurements.measurement(of: reading).get()
-            lines.append(measurement.report(of: reading))
-            #expect(measurement.functionCount == Self.sampleCount, "\(measurement.report(of: reading))")
+            for style in CheckpointTextStyle.allCases {
+                let measurement = try CheckpointMeasurements.measurement(of: reading, style: style).get()
+                lines.append(measurement.report(of: reading))
+                #expect(measurement.functionCount == Self.sampleCount, "\(measurement.report(of: reading))")
+            }
         }
         let report = lines.joined(separator: "\n") + "\n"
         fputs(report, stderr)
-        #expect(lines.count == CheckpointReading.allCases.count, "\(report)")
+        #expect(lines.count == CheckpointReading.allCases.count * CheckpointTextStyle.allCases.count, "\(report)")
     }
 
     // MARK: - Sampling
@@ -156,6 +158,22 @@ enum CheckpointReading: String, CaseIterable, Sendable, CustomTestStringConverti
     var testDescription: String { rawValue }
 }
 
+/// The two layouts of the annotated text the check reads: each must name
+/// every call on its line.
+enum CheckpointTextStyle: String, CaseIterable, Sendable, CustomTestStringConvertible {
+    case aligned
+    case compact
+
+    var annotatedTextStyle: FunctionDisassembly.AnnotatedTextStyle {
+        switch self {
+        case .aligned: .aligned
+        case .compact: .compact
+        }
+    }
+
+    var testDescription: String { rawValue }
+}
+
 /// One reading's check: the sampled functions, their counted calls, and the
 /// calls whose line did not name their target.
 struct CheckpointMeasurement: Sendable {
@@ -174,6 +192,7 @@ struct CheckpointMeasurement: Sendable {
     }
 
     let imageName: String
+    let style: CheckpointTextStyle
     let functionCount: Int
     let callCount: Int
     let namedCallCount: Int
@@ -184,7 +203,7 @@ struct CheckpointMeasurement: Sendable {
     let counterexamples: [Counterexample]
 
     func report(of reading: CheckpointReading) -> String {
-        "C1 \(reading.rawValue) (\(imageName)): \(functionCount) functions, \(callCount) calls, \(namedCallCount) named on their line; \(uncountedCallCount) indirect or other calls not counted"
+        "C1 \(reading.rawValue) (\(imageName), \(style.rawValue)): \(functionCount) functions, \(callCount) calls, \(namedCallCount) named on their line; \(uncountedCallCount) indirect or other calls not counted"
     }
 
     var categorySummary: String {
@@ -195,61 +214,74 @@ struct CheckpointMeasurement: Sendable {
     }
 }
 
-/// Each reading measured once, shared by the test that asserts on it and
-/// the one that reports the counts.
+/// Each reading measured once, in both text styles, shared by the test that
+/// asserts on it and the one that reports the counts.
 enum CheckpointMeasurements {
     static let inProcess = Result { try measure(.inProcess) }
     static let archivedCacheFile = Result { try measure(.archivedCacheFile) }
     static let standaloneFile = Result { try measure(.standaloneFile) }
 
-    static func measurement(of reading: CheckpointReading) -> Result<CheckpointMeasurement, any Error> {
-        switch reading {
+    static func measurement(of reading: CheckpointReading, style: CheckpointTextStyle) -> Result<CheckpointMeasurement, any Error> {
+        let measurements = switch reading {
         case .inProcess: inProcess
         case .archivedCacheFile: archivedCacheFile
         case .standaloneFile: standaloneFile
         }
+        return measurements.flatMap { measurementsByStyle -> Result<CheckpointMeasurement, any Error> in
+            guard let measurement = measurementsByStyle[style] else { return .failure(MissingStyleMeasurement(style: style)) }
+            return .success(measurement)
+        }
     }
 
-    private static func measure(_ reading: CheckpointReading) throws -> CheckpointMeasurement {
+    private struct MissingStyleMeasurement: Error {
+        let style: CheckpointTextStyle
+    }
+
+    private static func measure(_ reading: CheckpointReading) throws -> [CheckpointTextStyle: CheckpointMeasurement] {
         let (analyzer, imageIndex, requiredName) = try analyzerAndImage(for: reading)
         let sample = try AnnotatedDisassemblyCheckpointTests.sampledFunctions(of: analyzer, inImageAt: imageIndex, including: requiredName)
         let speller = DisplayNameSpeller(spelling: .demangled)
-        var callCount = 0
-        var namedCallCount = 0
-        var uncountedCallCount = 0
-        var counterexamples: [CheckpointMeasurement.Counterexample] = []
-        for function in sample {
-            let text = try analyzer.disassembly(of: function).annotatedText()
-            let linesByAddress = linesByInstructionAddress(in: text)
-            let calls = analyzer.references(madeBy: function).filter { $0.kind == .call || $0.kind == .tailCall }
-            for call in calls {
-                guard let expectedName = expectedName(of: call.target, in: analyzer, speller: speller) else {
-                    uncountedCallCount += 1
-                    continue
-                }
-                callCount += 1
-                let line = linesByAddress[call.instructionAddress] ?? "(no line at this address)"
-                if line.contains(expectedName) {
-                    namedCallCount += 1
-                } else {
-                    counterexamples.append(.init(
-                        functionName: AnnotatedDisassemblyCheckpointTests.describe(function),
-                        instructionAddress: call.instructionAddress,
-                        line: line,
-                        expectedName: expectedName,
-                        category: "\(targetKind(of: call.target, callingImageIndex: imageIndex)) via \(call.route)"
-                    ))
+        var measurementsByStyle: [CheckpointTextStyle: CheckpointMeasurement] = [:]
+        for style in CheckpointTextStyle.allCases {
+            var callCount = 0
+            var namedCallCount = 0
+            var uncountedCallCount = 0
+            var counterexamples: [CheckpointMeasurement.Counterexample] = []
+            for function in sample {
+                let text = try analyzer.disassembly(of: function).annotatedText(style: style.annotatedTextStyle)
+                let linesByAddress = linesByInstructionAddress(in: text, style: style, functionStart: function.location.address)
+                let calls = analyzer.references(madeBy: function).filter { $0.kind == .call || $0.kind == .tailCall }
+                for call in calls {
+                    guard let expectedName = expectedName(of: call.target, in: analyzer, speller: speller) else {
+                        uncountedCallCount += 1
+                        continue
+                    }
+                    callCount += 1
+                    let line = linesByAddress[call.instructionAddress] ?? "(no line at this address)"
+                    if line.contains(expectedName) {
+                        namedCallCount += 1
+                    } else {
+                        counterexamples.append(.init(
+                            functionName: AnnotatedDisassemblyCheckpointTests.describe(function),
+                            instructionAddress: call.instructionAddress,
+                            line: line,
+                            expectedName: expectedName,
+                            category: "\(targetKind(of: call.target, callingImageIndex: imageIndex)) via \(call.route)"
+                        ))
+                    }
                 }
             }
+            measurementsByStyle[style] = CheckpointMeasurement(
+                imageName: (analyzer.imagePaths[imageIndex] as NSString).lastPathComponent,
+                style: style,
+                functionCount: sample.count,
+                callCount: callCount,
+                namedCallCount: namedCallCount,
+                uncountedCallCount: uncountedCallCount,
+                counterexamples: counterexamples
+            )
         }
-        return CheckpointMeasurement(
-            imageName: (analyzer.imagePaths[imageIndex] as NSString).lastPathComponent,
-            functionCount: sample.count,
-            callCount: callCount,
-            namedCallCount: namedCallCount,
-            uncountedCallCount: uncountedCallCount,
-            counterexamples: counterexamples
-        )
+        return measurementsByStyle
     }
 
     private static func analyzerAndImage(for reading: CheckpointReading) throws -> (CrossReferenceAnalyzer, Int, String?) {
@@ -281,15 +313,22 @@ enum CheckpointMeasurements {
         }
     }
 
-    /// Each instruction line of an annotated text by the address it starts
-    /// with. The header is left out: an unnamed function's header also
-    /// starts with its first instruction's address.
-    private static func linesByInstructionAddress(in text: String) -> [UInt64: String] {
+    /// Each instruction line of an annotated text by the address of its
+    /// instruction: the address an aligned line starts with, the function's
+    /// start plus the offset (`+0x1c`) a compact line starts with. The
+    /// header is left out: an unnamed function's header also starts with its
+    /// first instruction's address.
+    private static func linesByInstructionAddress(in text: String, style: CheckpointTextStyle, functionStart: UInt64) -> [UInt64: String] {
+        let prefix = switch style {
+        case .aligned: "0x"
+        case .compact: "+0x"
+        }
         var linesByAddress: [UInt64: String] = [:]
         for line in text.split(separator: "\n").dropFirst() {
-            guard line.hasPrefix("0x"), let separator = line.firstIndex(of: " "),
-                  let address = UInt64(line[line.index(line.startIndex, offsetBy: 2)..<separator], radix: 16)
+            guard line.hasPrefix(prefix), let separator = line.firstIndex(of: " "),
+                  let number = UInt64(line[line.index(line.startIndex, offsetBy: prefix.count)..<separator], radix: 16)
             else { continue }
+            let address = style == .compact ? functionStart + number : number
             linesByAddress[address] = String(line)
         }
         return linesByAddress

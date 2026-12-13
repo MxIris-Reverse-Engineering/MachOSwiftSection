@@ -33,6 +33,9 @@ public struct DisassembleRequest: Sendable, Equatable {
     public var imageNames: [String]
     /// How a Swift name prints.
     public var swiftSymbolSpelling: SwiftSymbolSpelling
+    /// How the text output lays out its lines; JSON always carries the
+    /// aligned line in each instruction's `text`.
+    public var textStyle: FunctionDisassembly.AnnotatedTextStyle
     public var format: CrossReferenceOutputFormat
 
     public init(
@@ -40,12 +43,14 @@ public struct DisassembleRequest: Sendable, Equatable {
         functions: [FunctionSelector],
         imageNames: [String] = [],
         swiftSymbolSpelling: SwiftSymbolSpelling = .demangled,
+        textStyle: FunctionDisassembly.AnnotatedTextStyle = .aligned,
         format: CrossReferenceOutputFormat = .text
     ) {
         self.input = input
         self.functions = functions
         self.imageNames = imageNames
         self.swiftSymbolSpelling = swiftSymbolSpelling
+        self.textStyle = textStyle
         self.format = format
     }
 
@@ -114,7 +119,7 @@ public struct DisassembleRequest: Sendable, Equatable {
         case .text:
             for (position, entry) in entries.enumerated() {
                 if position > 0 { output.write(.text("")) }
-                output.write(.text(Self.text(of: entry, spelling: swiftSymbolSpelling)))
+                output.write(.text(Self.text(of: entry, spelling: swiftSymbolSpelling, style: textStyle)))
             }
         case .json:
             output.write(.data(try document(of: result, analyzer: analyzer).encoded()))
@@ -159,8 +164,8 @@ public struct DisassembleRequest: Sendable, Equatable {
 
     /// The annotated text, without the newline after its last line: the
     /// output adds one.
-    private static func text(of entry: DisassembleResult.Entry, spelling: SwiftSymbolSpelling) -> String {
-        var text = entry.disassembly.annotatedText(swiftSymbols: spelling, context: entry.context)
+    private static func text(of entry: DisassembleResult.Entry, spelling: SwiftSymbolSpelling, style: FunctionDisassembly.AnnotatedTextStyle) -> String {
+        var text = entry.disassembly.annotatedText(swiftSymbols: spelling, style: style, context: entry.context)
         if text.hasSuffix("\n") { text.removeLast() }
         return text
     }
@@ -191,8 +196,10 @@ public struct DisassembleRequest: Sendable, Equatable {
     private func json(of entry: DisassembleResult.Entry, naming: CrossReferenceTargetNaming) -> CrossReferenceJSONValue {
         let disassembly = entry.disassembly
         let function = disassembly.function
-        // The text is one header line, then one line an instruction.
-        let lines = disassembly.annotatedText(swiftSymbols: swiftSymbolSpelling, context: entry.context)
+        // The text is one header line, then one line an instruction —
+        // always the aligned line, whatever `textStyle` says: the fields
+        // already give the instruction piece by piece.
+        let lines = disassembly.annotatedText(swiftSymbols: swiftSymbolSpelling, style: .aligned, context: entry.context)
             .split(separator: "\n", omittingEmptySubsequences: false)
             .dropFirst()
             .map(String.init)

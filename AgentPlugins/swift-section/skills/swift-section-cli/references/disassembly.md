@@ -23,6 +23,9 @@ swift-section disassemble --uses-system-dyld-shared-cache --in-image Foundation 
 # Disassemble the function holding an address (any address inside it, not only its start)
 swift-section disassemble --uses-system-dyld-shared-cache --function 0x180f035a0
 
+# The same, laid out compactly: offsets instead of addresses, about 30% shorter
+swift-section disassemble --uses-system-dyld-shared-cache --function 0x180f035a0 --compact
+
 # An archived cache, several functions at once, as JSON
 swift-section disassemble --dyld-shared-cache /Volumes/DyldSharedCaches/macOS/27.2/dyld_shared_cache_arm64e \
   --in-image AppKit --name '-[NSWindow makeKeyAndOrderFront:]' --name '-[NSWindow orderOut:]' --json
@@ -34,8 +37,8 @@ swift-section disassemble Foo.app/Contents/MacOS/Foo -a arm64e --function 0x1000
 Flags: `--in-image` (repeatable, a path or a file name) narrows the images; `--function
 <address>` and `--name <name>` (both repeatable) pick what `disassemble` prints; `--matching`,
 `--unnamed-only` and `--limit` filter `functions`; `--mangled-names` prints Swift names as the
-symbol table spells them; `--json` prints one document. `swift-section <subcommand> --help` is
-the authority.
+symbol table spells them; `--compact` lays `disassemble`'s text out compactly (see "The compact
+layout"); `--json` prints one document. `swift-section <subcommand> --help` is the authority.
 
 ## What a `functions` line says
 
@@ -95,9 +98,9 @@ A function nothing names is headed `0x180bcf260  Foundation  76 bytes  (no name;
 in ___NSMapTableCallback)` — the same context phrase `functions` prints. Then one line an
 instruction: its address, Capstone's mnemonic and operand text, and a comment after `;`.
 
-**The operand text is Capstone's, never rewritten** — a branch's or a call's target stays the
-address Capstone prints (`bl    0x18800edd0`, `b.eq  0x180bff79c`), like `otool -tV`. The comment
-names it first:
+**The operand text is Capstone's, never rewritten** (`--compact` makes one exception, below) —
+a branch's or a call's target stays the address Capstone prints (`bl    0x18800edd0`,
+`b.eq  0x180bff79c`), like `otool -tV`. The comment names it first:
 
 | The target lands | The comment starts with |
 |---|---|
@@ -146,6 +149,80 @@ are — `(1) suspend resume partial function for __C.NSURLSession.data(from:dele
 resume partial function for …` — so the parts of one async function read apart in `functions` and
 in a comment taking one's address. A name counts as Swift by its mangling prefix — `$s`, `$S`, `$e` (embedded Swift), each with
 or without the leading underscore, and `_T0`. C and Objective-C names do not change.
+
+## The compact layout (`--compact`)
+
+`disassemble --compact` prints the same header and the same names in about 30% fewer
+characters — for a long function, or text handed to an agent. The full `-[NSView
+convertRect:toView:]` from macOS 27.2's AppKit, then a few lines of Foundation's
+`-[NSOperation start]`:
+
+```
+-[NSView convertRect:toView:]  AppKit  0x18a413b98  124 bytes  (symbol)
++0x0 pacibsp
++0x4 sub sp, sp, #0x90
++0x8 stp d11, d10, [sp, #0x60]
++0xc stp d9, d8, [sp, #0x70]
++0x10 stp x29, x30, [sp, #0x80]
++0x14 add x29, sp, #0x80
++0x18 mov v8.16b, v3.16b
++0x1c mov v9.16b, v2.16b
++0x20 mov v10.16b, v1.16b
++0x24 mov v11.16b, v0.16b
++0x28 movi v0.2d, #0000000000000000
++0x2c stp q0, q0, [sp, #0x40]
++0x30 str q0, [sp, #0x30]
++0x34 cbz x0, +0x40
++0x38 add x8, sp, #0x30
++0x3c bl 0x1900375a0 ; -[NSView _transformToView:]
++0x40 ldp q0, q1, [sp, #0x30]
++0x44 stp q0, q1, [sp]
++0x48 ldr q0, [sp, #0x50]
++0x4c str q0, [sp, #0x20]
++0x50 mov x0, sp
++0x54 mov v0.16b, v11.16b
++0x58 mov v1.16b, v10.16b
++0x5c mov v2.16b, v9.16b
++0x60 mov v3.16b, v8.16b
++0x64 bl 0x190105b30 ; _CGRectApplyAffineTransform
++0x68 ldp x29, x30, [sp, #0x80]
++0x6c ldp d9, d8, [sp, #0x70]
++0x70 ldp d11, d10, [sp, #0x60]
++0x74 add sp, sp, #0x90
++0x78 retab
+```
+
+```
++0x40 b.eq +0x468
++0x68 bl 0x18800edd0 ; -[NSOperation isReady]
++0x6c tbnz w0, #0, +0xb0
++0x7c ldr x20, [x8, #0x9f8] ; class NSString (GOT slot)
++0x8c bl 0x180d82f80 ; __NSMethodExceptionProem
++0x244 bl 0x188015060 ; -[? setTotalUnitCount:]
+```
+
+What changes from the default layout, and nothing else does:
+
+- **Each line starts with its instruction's offset into the function** — `+0x` and hexadecimal,
+  the first instruction `+0x0` — instead of its address. The header's start plus the offset is
+  the address `refs`, `symbolicate` and the default layout print.
+- **No column is padded**: offset, mnemonic, operands, then ` ; ` and the comment, one space
+  between each.
+- **A branch or a call into this function is written as the offset it lands on** (`cbz x0,
+  +0x40`, `b.eq +0x468`, `tbnz w0, #0, +0xb0`) — the start of the line it lands on. This is the
+  only operand text that is rewritten. A target outside the function keeps the address Capstone
+  prints, with its name in the comment as before; that address goes to `disassemble --function`
+  or `refs --function` as it is. `adrp` pages, immediates and memory operands are never
+  touched.
+- **A message send's comment names the method alone**: `bl 0x18800edd0 ; -[NSOperation
+  isReady]`, where the default layout reads `_objc_msgSend$isReady; -[NSOperation isReady]` —
+  the method already carries the selector. The same for `+[X sel]` and `-[? sel]`. A send the
+  scan did not recognize keeps the stub's name, `_objc_msgSend$<selector>`.
+- **Every other comment is the same**, word for word: strings, `slot -> …`, `class … (GOT
+  slot)`, `indirect: …`, the header line.
+
+**Not with `--json`**: the two together are a usage error (exit code 64). The JSON gives each
+instruction field by field, and its `text` is always the default layout's line.
 
 ## JSON
 
@@ -198,8 +275,9 @@ in `name` and its demangled name in `displayName`.
 }
 ```
 
-- `operands` is Capstone's text unchanged; `text` is the line the text output prints, the same
-  operands followed by the comment. Read names from `text`, registers and immediates from either.
+- `operands` is Capstone's text unchanged; `text` is the line the text output prints without
+  `--compact`, the same operands followed by the comment. Read names from `text`, registers and
+  immediates from either.
 - `word` is the instruction word as eight hexadecimal digits.
 - `operandAddress` is `null` when the instruction makes no address. `role` is `branchTarget`,
   `callTarget`, `materialized` (`adr`, or `adrp` completed by `add`), `load`, `store` or

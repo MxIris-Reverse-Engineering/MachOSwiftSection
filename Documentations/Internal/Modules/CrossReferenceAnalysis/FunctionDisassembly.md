@@ -12,13 +12,14 @@ let function = analyzer.function(containing: location)!
 let contexts = analyzer.unnamedFunctionContexts(inImageAt: function.location.imageIndex)   // one scan of the image
 let disassembly = try analyzer.disassembly(of: function)
 print(disassembly.annotatedText(swiftSymbols: .demangled, context: contexts[function.location]))
+print(disassembly.annotatedText(style: .compact))                                            // offsets, no column padding
 ```
 
 ## 两个入口
 
 **`disassembly(of: CodeFunction) throws -> FunctionDisassembly`**：每条指令（`DisassembledInstruction`）带 Capstone 的助记符与操作数原文、原始字、它的地址操作数（`OperandAddress`：地址、角色、`AddressSymbolication`，以及分支、调用、取地址三种角色落进的函数），和扫描在这条指令上记下的 `CodeReference`。`FunctionDisassembly` 另带 `referencedFunctions`（桩、槽、引用通向的函数，已起名）与 `referencedSwiftTypeKeys`（Swift 类型目标的 nominal mangling），让纯函数的文本渲染不必再问分析器。只在函数不是分析器的函数（镜像不在分析器里、或不是函数表里的起点）、读不到它的字节、或建不出解码器时抛 `DisassemblyError`（可扩展的 `Code` 结构体：`noFunctionStart`、`unreadableInstructions`、`decoderUnavailable`，照 `FileAnalysisError` 的写法）；解不出的字与 data-in-code 范围里的字印 `.long`（操作数是八位十六进制的字），不抛错。
 
-**`unnamedFunctionContexts(inImageAt:) -> [CodeLocation: UnnamedFunctionContext]`**：镜像里每个无名函数的调用者（调用与尾调用）和取地址者，都存成带名字的 `CodeFunction`，按地址排序、各列一次；函数自己调用自己或取自己的地址不算（递归函数不是自己的调用者）。无名函数不导出，调用者只可能在同一个镜像里，扫一遍这个镜像就够；扫描用临时函数表，只留指向无名函数的 `.function` 引用，不建整镜像的引用表（与 `references(to:inImageAt:)` 同一种做法）。每个无名函数都有条目，什么都没找到的是空上下文，有名函数没有条目。`disassembly(of:)` 不算它，由调用方算好传给 `annotatedText(swiftSymbols:context:)`。
+**`unnamedFunctionContexts(inImageAt:) -> [CodeLocation: UnnamedFunctionContext]`**：镜像里每个无名函数的调用者（调用与尾调用）和取地址者，都存成带名字的 `CodeFunction`，按地址排序、各列一次；函数自己调用自己或取自己的地址不算（递归函数不是自己的调用者）。无名函数不导出，调用者只可能在同一个镜像里，扫一遍这个镜像就够；扫描用临时函数表，只留指向无名函数的 `.function` 引用，不建整镜像的引用表（与 `references(to:inImageAt:)` 同一种做法）。每个无名函数都有条目，什么都没找到的是空上下文，有名函数没有条目。`disassembly(of:)` 不算它，由调用方算好传给 `annotatedText(swiftSymbols:style:context:)`。
 
 ## 与分析器的分工
 
@@ -28,7 +29,7 @@ print(disassembly.annotatedText(swiftSymbols: .demangled, context: contexts[func
 
 ## 注解文本
 
-`FunctionDisassembly.annotatedText(swiftSymbols:context:)` 放在门面而不是 SwiftSectionKit，是为了让 `swift-section` 与 RuntimeViewer 印出同一种文本。写法是「注释式注解」（2026-12-07 从「混合式」改定）：
+`FunctionDisassembly.annotatedText(swiftSymbols:style:context:)` 放在门面而不是 SwiftSectionKit，是为了让 `swift-section` 与 RuntimeViewer 印出同一种文本。写法是「注释式注解」（2026-12-07 从「混合式」改定），`style` 决定一行怎么排：默认的 `.aligned` 是下面这几条，`.compact` 见下面的「紧凑样式」。对齐样式的规则：
 
 - Capstone 的操作数原文一字不改，分支与调用的目标也留着地址，名字全写在行尾注释里：从助记符算起，操作数从第 6 列、注释从第 32 列开始；注释引用的字符串最多 80 个字符，再长就截断。
 - 分支或调用的目标先写——别的函数写显示名（中间加 `+0x…`），桩跟到底；落在本函数内或无名函数里的不写，操作数里的地址就够了（内部的 `TargetNaming`）。调用的正是某个 Swift 类型的元数据访问器（`$s<类型>Ma`）时，扫描在那里记的这个类型不再重复。
@@ -47,6 +48,17 @@ print(disassembly.annotatedText(swiftSymbols: .demangled, context: contexts[func
 
 **上下文摘要**（`UnnamedFunctionContext.summary(swiftSymbols:)`）：恰好一个调用者、没人取地址时 `only called from X`；也有人取地址时去掉 `only`（持有地址的也可能调用它），两部分（`called from …`、`address taken in …`）用 `; ` 连接；多于一个时写成 `called from 4 functions: _a, _b, _c, …`，多于 3 个只列前 3 个加 `…`；什么都没有是 `no caller found`；没有名字的调用者印地址。函数清单、反汇编的头一行与 RuntimeViewer 印的都是这一句。不声称「这是 `.cold`」或「这是 block」：去掉符号后 `.cold` 与只有一个调用者的普通函数在代码上分不开，全局 block 的 invoke 指针在数据段里（提案「验证过什么」的两个小实验）。
 
+### 紧凑样式
+
+`AnnotatedTextStyle.compact`（提案 [draft-compact-annotated-disassembly](../../../Evolutions/draft-compact-annotated-disassembly.md)）把同一份内容排得更省篇幅：0118 测量的 40 个函数从约 31 万字符降到约 22 万，除了消息发送前重复的 selector 桩名，名字一个不少。命令行是 `swift-section disassemble --compact`，请求层是 `DisassembleRequest.textStyle`。两种样式共用一个渲染器 `AnnotatedDisassemblyRenderer`：注释照旧先拼好，只有拼行（`line(for:)` 末尾按样式分支）和下面三处不同。表头与对齐样式一字不差，读偏移就以表头里的起点为基准。
+
+- **行首写偏移**：`position(of:)` 写 `"+" + hexadecimal(地址 - 起点)`，第一条是 `+0x0`；字段之间一个空格，注释前是 ` ; `，不按列补空格。地址小于起点时（只有宿主手工搭的模型会这样）写完整地址，不做无符号减法。
+- **只改写一种操作数**：`inFunctionBranchOperand(of:)` 只在 `operandAddress.role` 是 `.branchTarget` 或 `.callTarget`、且目标落在本函数内时动手，把操作数原文里值等于目标地址的那个 `0x…` 记号换成 `+0x…`。「在函数内」按 `[起点, 起点 + 大小)` 判（`liesInFunction(_:)`），与注释给目标起哪个函数的名字互不相干。记号要完整：前面不能紧跟字母、数字或 `_`，后面取完整的一串十六进制位；找不到值相等的记号就保持原文，防的是 Capstone 换写法。`adrp` 的页地址（角色是 `.materialized`）、立即数、内存操作数、函数外的目标一律不动——函数外的地址要能原样交给 `disassemble --function`、`refs --function`。这是「Capstone 原文一字不改」在紧凑样式下唯一的例外。
+- **发送注释去掉重复的 selector 桩名字**：`droppingRepeatedSendStub(_:)` 在去重之前跑：注释第一项是 `_objc_msgSend$<selector>`、后面某一项以 `-[` 或 `+[` 开头并以 ` <selector>]` 结尾（`-[NSOperation isReady]`、`+[NSString string]`、`-[? setTotalUnitCount:]`）时，删掉第一项，方法里已经有 selector。扫描没认出这次发送、后面没有方法的，桩的名字照留。`super` 发送不经 selector 桩，碰不到这条。
+- **其余注释原样**：字符串截断、`slot -> …`、`class … (GOT slot)`、`indirect: …` 与对齐样式相同。
+
+**JSON 不受样式影响。** `DisassembleRequest` 的 JSON 路径显式按 `.aligned` 渲染、再逐行拆给每条指令的 `text`：JSON 已经按字段给出地址、操作数原文与注释，紧凑文本在里面没有新信息，而 `text` 换写法会让解析它的调用方悄悄换格式。命令行因此把 `--compact` 与 `--json` 同用当成用法错误（退出码 64），不让人以为 JSON 变紧凑了。
+
 ## 已知局限
 
 提案「后续项」有详情。
@@ -64,9 +76,9 @@ print(disassembly.annotatedText(swiftSymbols: .demangled, context: contexts[func
 |---|---|
 | `DisassemblyTests` | 引用贴在它所在的指令上、落点函数由四个来源起名、不是函数起点时抛错 |
 | `DisassemblyScanAgreementTests` | 守住 `MachODisassembly` 从扫描器复制的寄存器规则：本机 AppKit 抽约 400 个函数，扫描的每条引用都落在一条解码出的指令上、直接调用的目标两边相同、经寄存器得到的引用在反汇编里也有经寄存器得到的地址；再让 `ReferenceScanner` 带一个「监视所有地址」的识别会话亲自扫一遍，在每条 `adr` / `add` 与扫描器读的每条 load 上逐条比两边算出的地址，双向相等，只放过扫描器在已记录过的地址上不再报的 0 位移 load。编译出的代码很少读一条路径上不知道的寄存器，所以另有一个手写汇编的 C fixture，逐条练汇合两个不同地址、汇合同一个地址、循环头、无分支指向的不可达指令、跨调用这几条规则；改扫描器或复制品的汇合、循环头规则只改一边时它会变红——四种改法都实测变红过 |
-| `AnnotatedDisassemblyTextTests` | 现编 fixture 上一个函数的整段文本逐字相等，换名、函数内偏移、无名目标、桩、发送、字符串截断、demangle 与 `.mangled`、不以目标结尾的原文不动、宿主手工构造的目标落在函数起点之前时按地址印而不做无符号减法，以及注释表其余各行 |
+| `AnnotatedDisassemblyTextTests` | 现编 fixture 上一个函数的整段文本逐字相等，换名、函数内偏移、无名目标、桩、发送、字符串截断、demangle 与 `.mangled`、不以目标结尾的原文不动、宿主手工构造的目标落在函数起点之前时按地址印而不做无符号减法，以及注释表其余各行；紧凑样式的行首偏移、函数内外的跳转、三种发送去掉桩的名字与没认出的发送保留它、表头与其余注释同对齐样式，以及编译出的函数里真实的 Capstone 文本（`b.lt +0x34`） |
 | `UnnamedFunctionContextTests` | 剥了符号的 C fixture：只有一个调用者的静态函数、递归函数不算自己的调用者、被取地址的回调与栈上 block、有名函数不进结果 |
-| `AnnotatedDisassemblyCheckpointTests`（`CROSS_REFERENCE_DISASSEMBLY_CHECKPOINT=1`） | 进程内、归档 cache、独立文件三种读法各 20 个函数，每个调用目标都在那一行被点名，进程内与 cache 文件的文本逐字相同 |
+| `AnnotatedDisassemblyCheckpointTests`（`CROSS_REFERENCE_DISASSEMBLY_CHECKPOINT=1`） | 进程内、归档 cache、独立文件三种读法各 20 个函数，两种样式下每个调用目标都在那一行被点名，进程内与 cache 文件的文本逐字相同（只比对齐样式） |
 | `ColdFunctionCallerMeasurementTests`（`CROSS_REFERENCE_COLD_CALLER_INPUT=<带符号的二进制>`） | 剥符号后数 `.cold` 函数的唯一调用者是否就是它被拆出的函数，DVTFoundation 为 94.6% |
 
 ## 相关文档
@@ -74,4 +86,5 @@ print(disassembly.annotatedText(swiftSymbols: .demangled, context: contexts[func
 - [CrossReferenceAnalysis.md](../CrossReferenceAnalysis.md)：所属模块的总结。
 - [`AddressSymbolication`](AddressSymbolication.md)、[`CrossReferenceAnalyzer`](CrossReferenceAnalyzer.md)。
 - [SwiftSectionKit.md](../SwiftSectionKit.md)：`functions` / `disassemble` 两个请求。
-- MachOKitExtensions 的 [MachODisassembly.md](https://github.com/MxIris-Reverse-Engineering/MachOKitExtensions/blob/main/Documentations/Internal/MachODisassembly.md)；术语表的「注解反汇编」「注释式注解」「无名函数上下文」。
+- 提案 [draft-compact-annotated-disassembly](../../../Evolutions/draft-compact-annotated-disassembly.md)：紧凑样式。
+- MachOKitExtensions 的 [MachODisassembly.md](https://github.com/MxIris-Reverse-Engineering/MachOKitExtensions/blob/main/Documentations/Internal/MachODisassembly.md)；术语表的「注解反汇编」「注释式注解」「紧凑注解文本」「无名函数上下文」。

@@ -238,6 +238,48 @@ struct DisassembleRequestTests {
         }
     }
 
+    // MARK: - Text style
+
+    /// The compact style prints the library's compact text: each line
+    /// starting with its offset into the function, the call to `helper`
+    /// keeping its address and its name.
+    @Test func compactTextStyleShapesTheTextOutput() async throws {
+        let fixture = try Self.cFixture()
+        let output = RecordingOutput()
+        let result = try await DisassembleRequest(input: Self.filesInput(fixture.named), functions: [.name("_callHelper")], textStyle: .compact).run(output: output)
+        let entry = try #require(result.entries.first)
+
+        var expected = entry.disassembly.annotatedText(style: .compact)
+        if expected.hasSuffix("\n") { expected.removeLast() }
+        #expect(output.printedProduct == expected + "\n")
+        #expect(output.printedProduct != entry.disassembly.annotatedText())
+
+        let lines = output.printedProduct.split(separator: "\n").map(String.init)
+        #expect(lines.first == entry.disassembly.annotatedText().split(separator: "\n").first.map(String.init))
+        #expect(lines.dropFirst().first?.hasPrefix("+0x0 ") == true)
+        #expect(lines.dropFirst().allSatisfy { $0.hasPrefix("+0x") })
+        #expect(lines.contains { $0.contains(" bl 0x") && $0.hasSuffix(" ; _helper") })
+    }
+
+    /// JSON gives every instruction its fields, and its `text` is the
+    /// aligned line whichever style the text output would use.
+    @Test func jsonIgnoresTheTextStyle() async throws {
+        let fixture = try Self.cFixture()
+        let alignedOutput = RecordingOutput()
+        try await DisassembleRequest(input: Self.filesInput(fixture.named), functions: [.name("_callHelper")], format: .json).run(output: alignedOutput)
+        let compactOutput = RecordingOutput()
+        try await DisassembleRequest(input: Self.filesInput(fixture.named), functions: [.name("_callHelper")], textStyle: .compact, format: .json).run(output: compactOutput)
+        guard case .data(let alignedData)? = alignedOutput.products.first, case .data(let compactData)? = compactOutput.products.first else {
+            Issue.record("expected one JSON document from each request")
+            return
+        }
+        #expect(compactData == alignedData)
+        let document = try #require(try JSONSerialization.jsonObject(with: compactData) as? [String: Any])
+        let instructions = try #require((document["functions"] as? [[String: Any]])?.first?["instructions"] as? [[String: Any]])
+        #expect(!instructions.isEmpty)
+        #expect(instructions.allSatisfy { ($0["text"] as? String)?.hasPrefix("0x") == true })
+    }
+
     // MARK: - JSON
 
     @Test func jsonCarriesInstructionsAndReferences() async throws {
