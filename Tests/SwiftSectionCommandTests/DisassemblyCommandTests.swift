@@ -172,4 +172,13 @@ struct DisassemblyCommandTests {
         #expect(message.contains("--in-image"))
         #expect(!message.contains("--function-image"))
     }
+
+    /// `--compact` prints offsets where the help promises addresses to hand
+    /// back to `--function`; the help must say how to turn one into an
+    /// address.
+    @Test func helpSaysACompactOffsetIsAddedToTheHeadingsStart() {
+        let discussion = DisassembleCommand.configuration.discussion
+        #expect(discussion.contains("--compact"))
+        #expect(discussion.contains("add it to the heading's start"))
+    }
 }
