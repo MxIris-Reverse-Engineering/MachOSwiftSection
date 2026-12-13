@@ -1,0 +1,408 @@
+{
+ "controlCenter": "/Volumes/RE/ControlCenter/27.2/ControlCenter",
+ "dyldSharedCache": "/Volumes/DyldSharedCaches/macOS/27.2/dyld_shared_cache_arm64e",
+ "samples": [
+  {
+   "address": "0x18a413b98",
+   "displayName": "-[NSView convertRect:toView:]",
+   "group": "AppKit",
+   "name": "-[NSView convertRect:toView:]",
+   "nameSource": "symbol",
+   "shape": "returns NSRect in four floating-point registers",
+   "size": 124,
+   "stratum": "short"
+  },
+  {
+   "address": "0x18a4f4990",
+   "displayName": "-[NSWindow constrainFrameRect:toScreen:]",
+   "group": "AppKit",
+   "name": "-[NSWindow constrainFrameRect:toScreen:]",
+   "nameSource": "symbol",
+   "shape": "returns NSRect in four floating-point registers",
+   "size": 332,
+   "stratum": "medium"
+  },
+  {
+   "address": "0x18a481178",
+   "displayName": "+[NSColor disabledControlTextColor]",
+   "group": "AppKit",
+   "name": "+[NSColor disabledControlTextColor]",
+   "nameSource": "symbol",
+   "shape": "@try/@catch",
+   "size": 212,
+   "stratum": "medium"
+  },
+  {
+   "address": "0x18a3ec608",
+   "displayName": "+[NSColor systemRedColor]",
+   "group": "AppKit",
+   "name": "+[NSColor systemRedColor]",
+   "nameSource": "symbol",
+   "shape": "@try/@catch",
+   "size": 212,
+   "stratum": "medium"
+  },
+  {
+   "address": "0x18a7c1904",
+   "displayName": "+[NSBinder _presentSheetForError:responder:responderCandidate:delegate:callback:callbackContextInfo:]",
+   "group": "AppKit",
+   "name": "+[NSBinder _presentSheetForError:responder:responderCandidate:delegate:callback:callbackContextInfo:]",
+   "nameSource": "symbol",
+   "shape": "seven or more arguments",
+   "size": 196,
+   "stratum": "short"
+  },
+  {
+   "address": "0x18a86cbe0",
+   "displayName": "-[NSSimplePreferences _addOptionalDescriptionOrFooterForItem:labelInset:optionalFooter:optionalDescription:nextItem:itemView:]",
+   "group": "AppKit",
+   "name": "-[NSSimplePreferences _addOptionalDescriptionOrFooterForItem:labelInset:optionalFooter:optionalDescription:nextItem:itemView:]",
+   "nameSource": "symbol",
+   "shape": "seven or more arguments",
+   "size": 620,
+   "stratum": "medium"
+  },
+  {
+   "address": "0x18a6a41a4",
+   "displayName": "-[NSApplication activeSpaceChanged:]",
+   "group": "AppKit",
+   "name": "-[NSApplication activeSpaceChanged:]",
+   "nameSource": "symbol",
+   "shape": null,
+   "size": 56,
+   "stratum": "short"
+  },
+  {
+   "address": "0x18a9416a8",
+   "displayName": "+[NSFocusDebuggerMenu focusItemCachingEnabledController]",
+   "group": "AppKit",
+   "name": "+[NSFocusDebuggerMenu focusItemCachingEnabledController]",
+   "nameSource": "symbol",
+   "shape": null,
+   "size": 112,
+   "stratum": "short"
+  },
+  {
+   "address": "0x18a7f50f4",
+   "displayName": "-[NSIntelligenceUILightView scope]",
+   "group": "AppKit",
+   "name": "-[NSIntelligenceUILightView scope]",
+   "nameSource": "symbol",
+   "shape": null,
+   "size": 20,
+   "stratum": "short"
+  },
+  {
+   "address": "0x18aff4bf8",
+   "displayName": "-[NSPopoverBinder _updatePopover:withPositioningRect:]",
+   "group": "AppKit",
+   "name": "-[NSPopoverBinder _updatePopover:withPositioningRect:]",
+   "nameSource": "symbol",
+   "shape": null,
+   "size": 220,
+   "stratum": "medium"
+  },
+  {
+   "address": "0x18a83f07c",
+   "displayName": "-[NSTextView(NSWritingToolsCoordinator) _removeEffectAndDecorationViews]",
+   "group": "AppKit",
+   "name": "-[NSTextView(NSWritingToolsCoordinator) _removeEffectAndDecorationViews]",
+   "nameSource": "symbol",
+   "shape": null,
+   "size": 216,
+   "stratum": "medium"
+  },
+  {
+   "address": "0x18a7072b8",
+   "displayName": "-[NSOutlineView _postItemDidCollapseNotification:]",
+   "group": "AppKit",
+   "name": "-[NSOutlineView _postItemDidCollapseNotification:]",
+   "nameSource": "symbol",
+   "shape": null,
+   "size": 264,
+   "stratum": "medium"
+  },
+  {
+   "address": "0x18adc1e64",
+   "displayName": "-[NSCollectionViewCompositionalLayout layoutAttributesForDropTargetAtPoint:]",
+   "group": "AppKit",
+   "name": "-[NSCollectionViewCompositionalLayout layoutAttributesForDropTargetAtPoint:]",
+   "nameSource": "symbol",
+   "shape": null,
+   "size": 4536,
+   "stratum": "long"
+  },
+  {
+   "address": "0x18aa85a5c",
+   "displayName": "-[_NSTrackingAreaAKViewHelper cursorUpdate:forwardingBlock:]",
+   "group": "AppKit",
+   "name": "-[_NSTrackingAreaAKViewHelper cursorUpdate:forwardingBlock:]",
+   "nameSource": "symbol",
+   "shape": null,
+   "size": 1660,
+   "stratum": "long"
+  },
+  {
+   "address": "0x18a4d5d7c",
+   "displayName": "-[NSTextView updateFontPanel]",
+   "group": "AppKit",
+   "name": "-[NSTextView updateFontPanel]",
+   "nameSource": "symbol",
+   "shape": null,
+   "size": 1792,
+   "stratum": "long"
+  },
+  {
+   "address": "0x190d2514c",
+   "displayName": "SwiftUI.EdgeInsets.init(_:edges:)",
+   "group": "SwiftUICore",
+   "name": "_$s7SwiftUI10EdgeInsetsVAAE_5edgesAC12CoreGraphics7CGFloatV_AA0C0O3SetVtcfC",
+   "nameSource": "symbol",
+   "shape": "returns EdgeInsets in four floating-point registers",
+   "size": 156,
+   "stratum": "short"
+  },
+  {
+   "address": "0x190d263cc",
+   "displayName": "__C.CGRect.inset(by:layoutDirection:)",
+   "group": "SwiftUICore",
+   "name": "_$sSo6CGRectV7SwiftUIE5inset2by15layoutDirectionAbC10EdgeInsetsV_AC06LayoutG0OyXKtF",
+   "nameSource": "symbol",
+   "shape": "returns CGRect in four floating-point registers",
+   "size": 324,
+   "stratum": "medium"
+  },
+  {
+   "address": "0x1906d5e6c",
+   "displayName": "specialized closure #1 in closure #1 in AttributeGraph.Attribute.init<A>(_:)",
+   "group": "SwiftUICore",
+   "name": "_$s14AttributeGraph0A0VyACyxGqd__c5ValueQyd__RszAA4RuleRd__lufcADSPyqd__GXEfU_ySv_So11AGAttributeatcyXEfU_7SwiftUI13AnimatedShapeVyAK16RoundedRectangleV6_InsetVG_AM4InitVyAQ_GTg5",
+   "nameSource": "symbol",
+   "shape": null,
+   "size": 28,
+   "stratum": "short"
+  },
+  {
+   "address": "0x190689ae0",
+   "displayName": "specialized AttributeGraph.StatefulRule<>.updateLayoutComputer<A>(layout:environment:attributes:)",
+   "group": "SwiftUICore",
+   "name": "_$s14AttributeGraph12StatefulRuleP7SwiftUIAD14LayoutComputerV5ValueRtzrlE06updategH06layout11environment10attributesyqd___AA0A0VyAD17EnvironmentValuesVGSayAD0G15ProxyAttributesVGtAD0G0Rd__lFAD07DynamicgH033_FF3C661D9D8317A1C8FE2B7FD4EDE12CLLVyAD07_HStackG0VG_AZTg5Tm",
+   "nameSource": "symbol",
+   "shape": null,
+   "size": 192,
+   "stratum": "short"
+  },
+  {
+   "address": "0x1907523f0",
+   "displayName": "lazy protocol witness table accessor for type SwiftUI.HorizontalAlignment and conformance SwiftUI.HorizontalAlignment",
+   "group": "SwiftUICore",
+   "name": "_$s7SwiftUI19HorizontalAlignmentVAcA0D5GuideAAWl",
+   "nameSource": "symbol",
+   "shape": null,
+   "size": 84,
+   "stratum": "short"
+  },
+  {
+   "address": "0x190ae94b0",
+   "displayName": "protocol witness for Decodable.init(from:) in conformance SwiftUI.Color.RGBADefinition<A, B>",
+   "group": "SwiftUICore",
+   "name": "_$s7SwiftUI5ColorVAAE14RGBADefinitionVy_xq_GSeAASe4fromxs7Decoder_p_tKcfCTW",
+   "nameSource": "symbol",
+   "shape": null,
+   "size": 40,
+   "stratum": "short"
+  },
+  {
+   "address": "0x1908d461c",
+   "displayName": "closure #1 in static SwiftUI.OpenURLAction.invalidAction.getter",
+   "group": "SwiftUICore",
+   "name": "_$s7SwiftUI13OpenURLActionVAAE13invalidActionACvgZAC6ResultV10Foundation3URLVcfU_",
+   "nameSource": "symbol",
+   "shape": null,
+   "size": 128,
+   "stratum": "short"
+  },
+  {
+   "address": "0x190aab030",
+   "displayName": "assignWithCopy for SwiftUI._ShapeStyle_Pack.Style",
+   "group": "SwiftUICore",
+   "name": "_$s7SwiftUI16_ShapeStyle_PackV0D0Vwca",
+   "nameSource": "symbol",
+   "shape": null,
+   "size": 444,
+   "stratum": "medium"
+  },
+  {
+   "address": "0x1910afa84",
+   "displayName": "SwiftUI.TimeDataSource<A>.DateBox.resolve<A>(_:)",
+   "group": "SwiftUICore",
+   "name": "_$s7SwiftUI14TimeDataSourceVAA10Foundation4DateVRszlE0G3Box33_C8A98712CE9284278805F6E671356D1BLLC7resolvey6ResultQyd__qd__AA0cdE8ResolverAHLLRd__AF5ValueRtd__Ri0_d__lF",
+   "nameSource": "symbol",
+   "shape": null,
+   "size": 224,
+   "stratum": "medium"
+  },
+  {
+   "address": "0x190a810dc",
+   "displayName": "SwiftUI.StackPlacement.placeBody(subview:)",
+   "group": "SwiftUICore",
+   "name": "_$s7SwiftUI14StackPlacement33_973C9973BC16DEAF0CF3109FFDE31321LLV9placeBody7subviewyAA19_LazyLayout_SubviewV_tF",
+   "nameSource": "symbol",
+   "shape": null,
+   "size": 260,
+   "stratum": "medium"
+  },
+  {
+   "address": "0x1909cc798",
+   "displayName": "SwiftUI.GestureComponentHelper.deinit",
+   "group": "SwiftUICore",
+   "name": "_$s7SwiftUI22GestureComponentHelperCfd",
+   "nameSource": "symbol",
+   "shape": null,
+   "size": 240,
+   "stratum": "medium"
+  },
+  {
+   "address": "0x190bb51ec",
+   "displayName": "SwiftUI.GlassContainer.Entry.itemBounds(item:data:transform:cache:)",
+   "group": "SwiftUICore",
+   "name": "_$s7SwiftUI14GlassContainerO5EntryV10itemBounds0F04data9transform5cacheAE05ShapeG6ResultVSgAC4ItemV_AC11DataStorageVAA13ViewTransformVAA0cD5CacheCtF",
+   "nameSource": "symbol",
+   "shape": null,
+   "size": 1892,
+   "stratum": "long"
+  },
+  {
+   "address": "0x1912dae98",
+   "displayName": "SwiftUI.SystemFormatStyle.Timer.discreteInput(after:)",
+   "group": "SwiftUICore",
+   "name": "_$s7SwiftUI17SystemFormatStyleO5TimerV13discreteInput5after10Foundation4DateVSgAJ_tF",
+   "nameSource": "symbol",
+   "shape": null,
+   "size": 1224,
+   "stratum": "long"
+  },
+  {
+   "address": "0x190ffa76c",
+   "displayName": "specialized RangeReplaceableCollection<>.remove(atOffsets:)",
+   "group": "SwiftUICore",
+   "name": "_$sSm7SwiftUISMRzrlE6remove9atOffsetsy10Foundation8IndexSetV_tFSayAA13AnimatorStateC4Fork33_35ADF281214A25133F1A6DF28858952DLLVyAA14AnimatablePairVy12CoreGraphics7CGFloatVAMyApMyA2PGGG_GG_Tg5",
+   "nameSource": "symbol",
+   "shape": null,
+   "size": 3644,
+   "stratum": "long"
+  },
+  {
+   "address": "0x190d68e10",
+   "displayName": "SwiftUI._DetachedPlaceholder.attach(inputs:outputs:)",
+   "group": "SwiftUICore",
+   "name": "_$s7SwiftUI20_DetachedPlaceholderV6attach33_FA9894D0C4D7B26BF15DCFDACF212F4BLL6inputs7outputsyAA11_ViewInputsV_AA01_P7OutputsVtF",
+   "nameSource": "symbol",
+   "shape": null,
+   "size": 1424,
+   "stratum": "long"
+  },
+  {
+   "address": "0x180c11450",
+   "displayName": "__NSKeyValueObservationInfoCreateByRemoving",
+   "group": "Foundation",
+   "name": "__NSKeyValueObservationInfoCreateByRemoving",
+   "nameSource": "symbol",
+   "shape": "@catch that unlocks and rethrows",
+   "size": 904,
+   "stratum": "medium"
+  },
+  {
+   "address": "0x180e0d500",
+   "displayName": "__NS_OSACoerceToDesc",
+   "group": "Foundation",
+   "name": "__NS_OSACoerceToDesc",
+   "nameSource": "symbol",
+   "shape": null,
+   "size": 160,
+   "stratum": "short"
+  },
+  {
+   "address": "0x180bc89f8",
+   "displayName": "_hashProbe",
+   "group": "Foundation",
+   "name": "_hashProbe",
+   "nameSource": "symbol",
+   "shape": null,
+   "size": 596,
+   "stratum": "medium"
+  },
+  {
+   "address": "0x180d8aef4",
+   "displayName": "__ISO2022CN_recognize",
+   "group": "Foundation",
+   "name": "__ISO2022CN_recognize",
+   "nameSource": "symbol",
+   "shape": null,
+   "size": 960,
+   "stratum": "medium"
+  },
+  {
+   "address": "0x180bc76ac",
+   "displayName": "__NSStandardizePathUsingCache",
+   "group": "Foundation",
+   "name": "__NSStandardizePathUsingCache",
+   "nameSource": "symbol",
+   "shape": null,
+   "size": 2532,
+   "stratum": "long"
+  },
+  {
+   "address": "0x1000ef31c",
+   "displayName": null,
+   "group": "ControlCenter",
+   "name": null,
+   "nameSource": null,
+   "shape": "CGFloat getter whose last arithmetic Hex-Rays drops",
+   "size": 128,
+   "stratum": "short"
+  },
+  {
+   "address": "0x100632540",
+   "displayName": null,
+   "group": "ControlCenter",
+   "name": null,
+   "nameSource": null,
+   "shape": null,
+   "size": 16,
+   "stratum": "short"
+  },
+  {
+   "address": "0x1001a4688",
+   "displayName": null,
+   "group": "ControlCenter",
+   "name": null,
+   "nameSource": null,
+   "shape": null,
+   "size": 504,
+   "stratum": "medium"
+  },
+  {
+   "address": "0x100576ab4",
+   "displayName": null,
+   "group": "ControlCenter",
+   "name": null,
+   "nameSource": null,
+   "shape": null,
+   "size": 296,
+   "stratum": "medium"
+  },
+  {
+   "address": "0x1000db470",
+   "displayName": null,
+   "group": "ControlCenter",
+   "name": null,
+   "nameSource": null,
+   "shape": null,
+   "size": 2144,
+   "stratum": "long"
+  }
+ ],
+ "seed": 20261213,
+ "swiftSectionVersion": "0.28.0"
+}

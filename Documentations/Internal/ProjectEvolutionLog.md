@@ -3914,6 +3914,20 @@
 - **验证**：RuntimeViewer 的验收（Ultra，Release）：5 层依赖、457 个镜像全部保留索引时，引擎进程结束读数从约 364 MB 降到约 227 MB（含 MachOObjCSection 一侧）。本库全量 `swift test --skip IntegrationTests` 在本地依赖模式下 21 个测试包全过；新测试 `SymbolIndexCompactStorageTests`、`DefinitionMemberStorageTests`、`ObjCDumpResolutionSessionTests`，`DeclarationModelInstanceSizeTests` 的上限收紧到 336 / 176 字节。
 - **对应版本**：本库尚未发版。2026-12-11 依赖下限抬到 swift-demangling 0.7.5、MachOKitExtensions 3.8.0、MachOObjCSection 0.10.105（各自带上这次的改动）；2026-12-12 收尾时补上本节节号。发版说明要写：`registerObjCClassHierarchyProvider(_:)` 与 `ObjCInterfaceIndexerClassHierarchyProvider` 已删除（源码破坏性）；符号索引与声明模型更省内存，输出不变。
 
+## 172. 注解汇编对比 Hex-Rays 伪代码的测量
+
+- **时间段**：2026-12-13，直接在 `next` 上，JHs-Mac-Studio-Ultra。提案 0118 落地时留下的第 13 步。
+- **动机**：愿景《不依赖 IDA 的逆向》规定改 `reverse-engineering` skill 的默认流程之前先量一次：注解汇编与 Hex-Rays 伪代码各多长、各把函数里的名字说对多少。
+- **关键决策**：
+  - 标准答案只数四类事实（调用、selector、字符串、ObjC 类引用），由两方独立分析共同决定：本库的 `disassemble --json` 与 IDA 反汇编器的引用（不是被测的反编译器）；ControlCenter 另用 `otool -tV` 的调用注释作第三方。同一地址上的不同符号都算对；IDA 把消息发送解析到的方法实现只作佐证，不单独算事实。分歧由人裁决，记在 `adjudications.tsv`；结构性错误由脚本列候选、人确认，记在 `structural-verdicts.tsv`。
+  - Hex-Rays 一侧的文本用 MCP 插件自己的函数在 APFS 克隆的库上生成，与 agent 经 MCP 调 `decompile` 拿到的一字不差；原库不写，脚本会核对它在测量期间没被改动。
+  - 27.2 没有 SwiftUI 与 CoreFoundation 的 IDA 库，用户同意用 SwiftUICore 与 Foundation 的 C 函数代替。
+  - 用户看过结果后决定暂不切换 skill 的默认流程（第 7 阶段搁置）。
+- **落地位置**：`Scripts/AnnotatedDisassemblyMeasurement/`（取样、两侧采集、标准答案、计分，`samples.json` 与两份裁决表随脚本提交）。
+- **文档**：结果写进 [愿景](../Visions/ReverseEngineeringWithoutIDA.md)「我们选的方向」第 1 条，并划掉「待确认」那一项；[0118](../Evolutions/0118-function-catalog-and-annotated-disassembly.md) 的后续项与决策日志、[文档索引](../README.md) 的 0118 一行跟着更新；脚本的 `README.md` 记方法与结果。没有新术语。
+- **验证**：40 个函数，标准答案 945 条事实（两方一致 898 条、单一来源 45 条、人工裁决 2 条）。名字类事实注解汇编 945/945；Hex-Rays 对 870、错 1（IDA 给 cache 共用的 selector 存根起错名）、缺 74（45 条在 IDA 切出函数的异常落地块里）。Hex-Rays 的结构性错误 6 个：丢 2 处 `@catch`，3 个浮点返回值被压成一个或整个丢失，1 个反编译失败。篇幅：注解汇编约 7.8 万 token，Hex-Rays 按 MCP 默认约 5.3 万、整个 MCP 响应约 6.5 万。
+- **对应版本**：只有脚本与文档，不进发版说明。
+
 ## 维护约定
 
 1. **每个非平凡批次结束时必须在本文追加/更新一节**（新工作弧新增一节；延续既有弧则在该节

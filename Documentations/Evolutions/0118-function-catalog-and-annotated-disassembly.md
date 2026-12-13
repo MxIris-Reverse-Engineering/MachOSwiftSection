@@ -621,7 +621,7 @@ C2. **检查点：`swift-section` 端到端** —— 依赖：步骤 7、8、9
 
 ## 后续项
 
-- **第 13 步：注解汇编对比 Hex-Rays 伪代码的测量**（落地时没做）：样本、标准答案与计数照「详细设计」的「测量（步骤 13）」与落地步骤第 13 步；脚本写完先给用户看再跑，结果写进愿景「我们选的方向」第 1 条并划掉「待确认」那一项，是否进入第 7 阶段由用户看结果再定。
+- **第 13 步：注解汇编对比 Hex-Rays 伪代码的测量**（落地时没做；2026-12-13 已补做，见决策日志末行）：样本、标准答案与计数照「详细设计」的「测量（步骤 13）」与落地步骤第 13 步；脚本写完先给用户看再跑，结果写进愿景「我们选的方向」第 1 条并划掉「待确认」那一项，是否进入第 7 阶段由用户看结果再定。
 - **Capstone 丢掉 PAuth_LR 指令的 label 操作数**（第 1 步对拍发现，2026-12-06）：`arm64e.x1` 切片上的 `autiasppc` / `autibsppc` / `retaasppc` / `retabsppc` 带一个指向配对 `pac…sppc` 指令的负偏移，Capstone 一律印成 `#0`，detail 里的 `imm` 也是 0（例：`0xf3a002bf`，otool 印 `autibsppc #-0x54`）。根因在 capstone fork 的 `arch/AArch64/AArch64Disassembler.c` 的 `DecodePCRelLabel16`：LLVM 原版取反后 `addOperand(createImm(ImmVal))`，移植时连同注释掉的符号化调用一起删了。Finder x1 有 35,177 条、ControlCenter x1 24,450 条、Calculator x1 2,932 条。修好后对拍报告里会冒出「Capstone 印绝对地址、otool 印偏移」的差异，要再加一条规整规则。
 - **`symbolicate` 的 `(imported)` 后缀**（步骤 6A 发现）：cache 里按地址认出的数据符号也印成 `___stack_chk_guard (imported)`，不算错，措辞不太贴切。
 - **泛型特化函数的显示名分不开**（第 7 步发现）：`.simplified` 把 Foundation 里几个 specialized 泛型函数都印成 `specialized SetAlgebra.init<A>(_:)`，看不出特化的是哪个类型。
@@ -677,3 +677,4 @@ C2. **检查点：`swift-section` 端到端** —— 依赖：步骤 7、8、9
 | 2026-12-07 | 注释式取代混合式；async 分段与访问器那行 | 用户看了几个 Swift 函数后改定：`bl`、`b` 及其余跳转照 `otool` 留着地址，目标的名字写进行尾注释，操作数一律不改写（本函数内与无名函数的目标不加注释）。同批修两处：显示名加回 `.showAsyncResumePartial`，async 函数拆出的各段不再全都印成函数本身的名字（Foundation 的 `NSURLSession.data(from:delegate:)` 有 6 段）；调用的正是某个类型的元数据访问器时，不再重复 `type <类型>`。值见证函数按 ABI 固定鉴别码认名字仍是后续项。RuntimeViewer 的 `CrossReferenceNaming`（11 月就有的基线代码）有同样的 async 分段问题，记进后续项 |
 | 2026-12-07 | 落地，Implemented | 用户批准收尾时一并发版（第 12 步）。swift-capstone 的对拍测试快进进 `next`；MachOKitExtensions 合进 `main` 并发 3.6.0；本库合进 `next`，MachOKitExtensions 的下限抬到 3.6.0；RuntimeViewer 合进 `next`，`RuntimeViewerCore` 的下限、`AGENTS.md`、`Tuist.swift` 与六份锁文件跟上。第 13 步的测量没做（脚本要先给用户看），转为后续项。收尾没有新的偏离，此前的偏离都记在上面各行 |
 | 2026-12-07 | 收尾的两项判断 | 配套文档：实现说明（本库 `Modules/CrossReferenceAnalysis.md` 的反汇编一节、MachOKitExtensions 的 `MachODisassembly.md`、swift-capstone 的 `OtoolAgreement.md`）与使用指南（agent skill 的 `references/disassembly.md`）都已随实现写好、登记在头部；新术语三个（「注解反汇编」「注释式注解」「无名函数上下文」）已登记术语表，收尾没有新增。演进账本记为第 164 节。愿景的第 2 条与第 2 阶段按「替代方案」里的决定写回：swift-capstone 不加符号化接口，名字写进行尾注释 |
+| 2026-12-13 | 第 13 步的测量补做 | 脚本 `Scripts/AnnotatedDisassemblyMeasurement/` 先给用户看过再跑。样本 40 个：27.2 没有 SwiftUI 与 CoreFoundation 的 IDA 库，经用户同意改用 SwiftUICore 的 Swift 函数与 Foundation 的 C 函数。标准答案改成两方分析一致才算：我们的 `disassemble --json` 加上 IDA 反汇编器的引用，比原设计的「`refs --callees` 加人工核对」更独立；分歧 7 条人工裁决，记在 `adjudications.tsv`。结果：名字类事实注解汇编 945/945、Hex-Rays 870/945，40 个函数里 Hex-Rays 有 6 个结构性错误；篇幅注解汇编约为 MCP 默认伪代码的 1.46 倍。数字写进愿景「我们选的方向」第 1 条并划掉「待确认」那一项；用户看过结果后决定暂不进入第 7 阶段 |

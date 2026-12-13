@@ -1,7 +1,7 @@
 # 愿景：不依赖 IDA 的逆向
 
 - **状态**: Active
-- **最后更新**: 2026-12-07
+- **最后更新**: 2026-12-13
 - **相关提案**: [0097-offline-cross-references-and-symbolication](../Evolutions/0097-offline-cross-references-and-symbolication.md)、[0113-cross-reference-recall-gaps](../Evolutions/0113-cross-reference-recall-gaps.md)（召回补漏）、[0116-witness-implementation-references](../Evolutions/0116-witness-implementation-references.md)（dump 沿 witness 槽位找到实现并列出它的引用）、[0118-function-catalog-and-annotated-disassembly](../Evolutions/0118-function-catalog-and-annotated-disassembly.md)（第 2 阶段：函数清单与带注解的反汇编）
 
 愿景**不做具体决定**，它划定一个方向的边界与取舍原则，让后续每个提案不必重新论证一遍。
@@ -106,7 +106,7 @@
      交叉引用更强；同日的实测（见下）推翻了这个前提，用户改定 IDA 为主。dyld cache 里跨镜像的引用两家都受
      「一个库或一个视图只装得下部分镜像」所限，交给第 1 阶段的新工具。
    - 改 skill 的默认流程之前，先量一次：挑几十个函数，比较注解汇编和 Hex-Rays 伪代码的 token 数与正确率，
-     结果写进本愿景。
+     结果写进本愿景。已于 2026-12-13 量过，见下文「实测（2026-12-13）」。
    - **放弃**：伪代码作为默认读物；Hex-Rays 的类型恢复带来的那部分可读性。
 
    Binary Ninja 6（6.0.10601）起自带 MCP 服务器，以下是评估时查到与实测到的情况：
@@ -156,6 +156,15 @@
      - **补漏后（2026-11-26，同一组样本，那份提案的功能分支）：514/527（97.5%），多报 0**，高于 IDA 一次查询的
        97.0%；剩下的 13 条正是按设计不报的 `__objc_superrefs` 载入。selector 发送 97/97、ivar 32/32、Swift
        元数据访问器 104/104、类引用 74/87。单次查询中位 0.09–0.18 秒（release 构建）。
+   - **实测（2026-12-13）：名字类事实，注解汇编 945/945，Hex-Rays 经 MCP `decompile` 870/945（92.1%）；篇幅上注解汇编约长一半；40 个函数里 Hex-Rays 有 6 个结构性错误。**
+     - 样本：macOS 27.2 归档 cache 里 AppKit 的 ObjC 方法 15 个、SwiftUICore 的 Swift 函数 15 个、Foundation 的 C 函数 5 个，加上 ControlCenter 27.2（剥了本地符号的独立 app）5 个。其中 8 个专挑本愿景记过的易错形状：返回 NSRect、EdgeInsets、CGRect，`@try` / `@catch`，七个以上参数，丢了返回前算术的 `CGFloat` getter；其余按大小分层、用固定种子随机抽。27.2 没有 SwiftUI 与 CoreFoundation 的 IDA 库，用 SwiftUICore 和 Foundation 的 C 函数代替。
+     - 标准答案只数四类事实：调用、selector、字符串、ObjC 类引用。我们的分析（`disassemble --json`）与 IDA 反汇编器的引用（不是被测的反编译器）两边一致才算；ControlCenter 另用 `otool -tV` 的调用注释作第三方。同一地址上的不同符号（`_objc_release` 与 `_objc_release_x0`，identical code folding 合并的函数）都算对。分歧 7 条逐条人工裁决，存根与 GOT 槽用 `ipsw dyld disass` / `ipsw dyld a2s` 独立核对。共 945 条。注解汇编的 100% 有一部分来自这个构造：它说明的是「IDA 反汇编器认出的事实，注解汇编一条没漏、没认错」。
+     - Hex-Rays 认错 1 条：IDA 给 cache 共用的一个 selector 存根起了 `-[NSColor _setAsSystemColor]_0` 这个错名，实为 `_objc_msgSend$set`。缺 74 条：45 条在 IDA 切到函数之外的异常落地块里，7 条属于一个反编译失败的函数，8 条是被省掉的 `__stack_chk_fail`，7 条字符串只印了 IDA 的缩写名（`cfstr_EnableFocusIte`），其余 7 条零散。selector 几乎全对：存根发送被写成 `objc_msgSend(receiver, "selector")`。
+     - 结构性错误 6 个：2 个函数的 `@catch`（解锁后重抛）在伪代码里整个消失；`EdgeInsets.init(_:edges:)` 与 `CGRect.inset(by:layoutDirection:)` 被认成只返回一个 `double`，另外三个字段的计算丢了；ControlCenter 的 `CGFloat` getter 被认成 `void`，返回前的减 100 和返回 800 的分支都没了；1 个函数反编译失败。返回 NSRect 的 ObjC 方法和七个以上参数的签名，Hex-Rays 都对。
+     - 篇幅（token 按字符数除以 4 近似）：注解汇编约 7.8 万；Hex-Rays 按 MCP 默认带行地址约 5.3 万，去掉行地址约 4.3 万，整个 MCP 响应（42 次调用）约 6.5 万。注解汇编比这三者分别多约 46%、81%、20%。
+     - 速度：注解汇编每个函数一次进程约 0.16 秒，不用建库；Hex-Rays 开库 2–16 秒，之后每个函数约 0.01 秒（建库时间未计）。
+     - 没测的：控制流好不好读（伪代码的长处）；经 vtable 或 witness table 的间接调用（两边都不给名字）。
+     - 用户看过结果后决定暂不切换 skill 的默认流程，第 7 阶段搁置。脚本、样本与裁决在 `Scripts/AnnotatedDisassemblyMeasurement/`，改反汇编或符号化之后可以复跑。
 2. **两个解码器分工。** 扫描整个 cache 的热路径用手写的 `ARM64InstructionDecoding`；给人和 agent 读的反汇编
    文本、需要完整操作数语义的地方（跳转表、寄存器追踪）用 swift-capstone。两者之间用对拍测试保持一致：
    同一批函数两边解码，结果逐条比。swift-capstone 因此要加大维护——拿 `otool -tV` 整镜像对拍正确性（重点是
@@ -196,7 +205,7 @@
    只有重定位差异 / 有实质变化」三档；SourceEditor 的比对脚本收编进来。
 6. **分析结果落盘**——只在前几步实测证明重复查询的代价不可接受时提出。
 7. **切换默认流程**——完成「我们选的方向」第 1 条里的测量后，`reverse-engineering` skill 的第三阶段改成
-   「读注解汇编」，IDA 降为后备。
+   「读注解汇编」，IDA 降为后备。测量已于 2026-12-13 完成（见第 1 条的「实测（2026-12-13）」），用户看过结果后决定暂不切换。
 
 ## 不在此愿景内
 
@@ -211,7 +220,7 @@
 
 ## 待确认
 
-- **注解汇编与伪代码的实测结果**（「我们选的方向」第 1 条的测量）。
+- ~~**注解汇编与伪代码的实测结果**（「我们选的方向」第 1 条的测量）~~：2026-12-13 已测，结果见第 1 条的「实测（2026-12-13）」。
 - **dyld shared cache 跨镜像引用上 IDA 与 Binary Ninja 的差距**：实测只覆盖了独立二进制；后备已定为 IDA，
   这一项只在将来重新评估后备时才需要补测。
 
@@ -223,7 +232,7 @@
 | [0098 move-cross-reference-layers](../Evolutions/0098-move-cross-reference-layers.md) | Implemented | 「我们选的方向」第 6 条：把 0097 拆出的核心层与地址解析、ARM64 解码搬进 MachOKitExtensions，ObjC 层搬进 MachOObjCSection，随本库 0.25.0 落地 |
 | [0113-cross-reference-recall-gaps](../Evolutions/0113-cross-reference-recall-gaps.md) | Implemented | 第 1 阶段的补漏：按「我们选的方向」第 1 条的复测（2026-11-26，90.3% 对 IDA 97.0%）补上四处缺口——CLI 按 Swift 类型查询、取 GOT 槽地址的类引用、selector 引用、一种 ivar 读法，并把取函数地址记成对函数的引用；测量脚本进仓库作为第 7 条「标准答案」的验收工具 |
 | [0116-witness-implementation-references](../Evolutions/0116-witness-implementation-references.md) | Implemented | 第 1 阶段的又一个使用方：`dump --emit-witness-implementations` 沿 witness 槽位找到实现，实现没名字时列出它引用的函数、类型、selector 与字符串，替代手工进 IDA 看系统框架里被剥了名字的 internal 协议实现 |
-| [0118-function-catalog-and-annotated-disassembly](../Evolutions/0118-function-catalog-and-annotated-disassembly.md) | Implemented | 第 2 阶段：`swift-section functions` / `disassemble`、MachOKitExtensions 的 `MachODisassembly`（3.6.0）、swift-capstone 与 `otool -tV` 的对拍、RuntimeViewer 的 CLI 与 MCP。「我们选的方向」第 1 条要求的注解汇编对比伪代码的测量没在这次做，记为提案的后续项，「待确认」里那一项仍然挂着 |
+| [0118-function-catalog-and-annotated-disassembly](../Evolutions/0118-function-catalog-and-annotated-disassembly.md) | Implemented | 第 2 阶段：`swift-section functions` / `disassemble`、MachOKitExtensions 的 `MachODisassembly`（3.6.0）、swift-capstone 与 `otool -tV` 的对拍、RuntimeViewer 的 CLI 与 MCP。「我们选的方向」第 1 条要求的注解汇编对比伪代码的测量没在这次做，2026-12-13 作为提案的后续项补做（`Scripts/AnnotatedDisassemblyMeasurement/`），结果写在第 1 条 |
 
 ---
 
