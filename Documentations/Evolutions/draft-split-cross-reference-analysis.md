@@ -1,12 +1,12 @@
 # Draft - 拆分 CrossReferenceAnalysis：Swift 识别层与注解反汇编各成一个 target
 
-- **状态**: Draft
+- **状态**: Accepted
 - **作者**: JH
 - **创建日期**: 2026-12-13
 - **最后更新**: 2026-12-13
 - **所属愿景**: [不依赖 IDA 的逆向](../Visions/ReverseEngineeringWithoutIDA.md)
 - **关联提案**: [0097-offline-cross-references-and-symbolication](0097-offline-cross-references-and-symbolication.md)（把交叉引用拆成核心、ObjC、Swift 三层）、[0098 move-cross-reference-layers](0098-move-cross-reference-layers.md)（把下两层搬出本库）、[0118-function-catalog-and-annotated-disassembly](0118-function-catalog-and-annotated-disassembly.md)（加进反汇编）、[0121-compact-annotated-disassembly](0121-compact-annotated-disassembly.md)（必须先落地）
-- **实现分支 / PR**: 待定
+- **实现分支 / PR**: 本库与 RuntimeViewer 各一条 `feature/split-cross-reference-analysis`
 - **配套文档**: 待定 —— 落地时登记
 - **网页版**: 同目录同名的 `.html`
 
@@ -337,3 +337,5 @@ C2. **检查点：两个仓库都拆完、对得上** —— 依赖：步骤 5�
 | 2026-12-13 | 可选工序 | 用了带验收；没用独立方案对比（用户的决定都已定下，切分点来自文件之间的实际依赖）、做小实验（跨模块扩展是常规能力，第 3 步一开始就会编到） |
 | 2026-12-13 | `SwiftSymbolSpelling` 与 `DisplayNameSpeller` 留在门面 | 调研发现门面的函数清单与名字拼写都用它们，放进反汇编模块会形成反向依赖 |
 | 2026-12-13 | 验收以输出逐字节不变为准 | 纯搬家最怕悄悄改了行为；拆分前记一份 `refs`、`functions`、`disassemble`（含 `--compact` 与 JSON）、`symbolicate` 的基线，每步之后逐文件比对 |
+| 2026-12-13 | 用户批准，开始实现 | 状态改 Accepted；前置的紧凑写法已落地为 0121 |
+| 2026-12-13 | 实现方式 | 可选工序：带验收（照提案跑验收、写证据）；用户选在当前会话里做，不交给 subagent |

@@ -235,7 +235,7 @@
 | [0116-witness-implementation-references](../Evolutions/0116-witness-implementation-references.md) | Implemented | 第 1 阶段的又一个使用方：`dump --emit-witness-implementations` 沿 witness 槽位找到实现，实现没名字时列出它引用的函数、类型、selector 与字符串，替代手工进 IDA 看系统框架里被剥了名字的 internal 协议实现 |
 | [0118-function-catalog-and-annotated-disassembly](../Evolutions/0118-function-catalog-and-annotated-disassembly.md) | Implemented | 第 2 阶段：`swift-section functions` / `disassemble`、MachOKitExtensions 的 `MachODisassembly`（3.6.0）、swift-capstone 与 `otool -tV` 的对拍、RuntimeViewer 的 CLI 与 MCP。「我们选的方向」第 1 条要求的注解汇编对比伪代码的测量没在这次做，2026-12-13 作为提案的后续项补做（`Scripts/AnnotatedDisassemblyMeasurement/`），结果写在第 1 条 |
 | [0121-compact-annotated-disassembly](../Evolutions/0121-compact-annotated-disassembly.md) | Implemented | 「我们选的方向」第 1 条的后续：测量显示注解反汇编篇幅是 Hex-Rays 的 1.46 倍，加紧凑写法（每行函数内偏移、去掉对齐空格与重复的存根名）把它压到约 1.04 倍，落地后重测，再决定第 7 阶段 |
-| [draft-split-cross-reference-analysis](../Evolutions/draft-split-cross-reference-analysis.md) | Draft | 「我们选的方向」第 6 条的分层：把本库这一层再拆成 Swift 识别层 `SwiftCodeReferences`、门面 `CrossReferenceAnalysis` 与注解反汇编 `AnnotatedDisassembly`，只查交叉引用的使用方不再链接 Capstone |
+| [draft-split-cross-reference-analysis](../Evolutions/draft-split-cross-reference-analysis.md) | Accepted | 「我们选的方向」第 6 条的分层：把本库这一层再拆成 Swift 识别层 `SwiftCodeReferences`、门面 `CrossReferenceAnalysis` 与注解反汇编 `AnnotatedDisassembly`，只查交叉引用的使用方不再链接 Capstone |
 
 ---
 

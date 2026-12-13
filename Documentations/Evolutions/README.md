@@ -134,5 +134,5 @@
 | [0119](0119-outlined-accessor-thunks.md) | 读出被 machine outliner 拆开的 accessor thunk：outlined helper、opaque 类型分支与 re-export 依赖 | Implemented |
 | [0120](0120-runtime-built-thunk-types.md) | 读出第三方 app 里在运行时拼类型的 accessor thunk | Implemented |
 | [0121](0121-compact-annotated-disassembly.md) | 注解反汇编的紧凑写法：`disassemble --compact`，篇幅降到 Hex-Rays 伪代码的 1.04 倍 | Implemented |
-| draft | [拆分 CrossReferenceAnalysis：Swift 识别层与注解反汇编各成一个 target](draft-split-cross-reference-analysis.md) | Draft |
+| draft | [拆分 CrossReferenceAnalysis：Swift 识别层与注解反汇编各成一个 target](draft-split-cross-reference-analysis.md) | Accepted |
 | [cross-repository RuntimeViewer 0127](https://github.com/MxIris-Reverse-Engineering/RuntimeViewer/blob/next/Documentations/Evolutions/0127-index-memory-slimming.md) | 索引瘦身：ObjC 成员打印时才解析，Swift 符号索引紧凑存放：由 RuntimeViewer 维护唯一提案；本库的部分是 Swift 符号索引改用平铺的偏移表（`SymbolRowOffsetTable`）与每行 4 字节的根节点下标（`RootNodeIndexTable`）、`symbolRowsByKind` 冻结时收紧容量，`TypeDefinition` / `ExtensionDefinition` 的成员装进按需分配的盒子；跟上 MachOObjCSection 的按需解析，删掉没有调用方的 `ObjCInterfaceIndexerClassHierarchyProvider` 与 `registerObjCClassHierarchyProvider(_:)`，`objc dump` 共用一个解析会话 | In Progress |
