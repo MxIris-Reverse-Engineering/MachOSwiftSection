@@ -5,7 +5,7 @@ import Semantic
 import MachOKit
 import MachOSwiftSection
 import SwiftLayout
-import Utilities
+import SwiftSectionUtilities
 @_spi(Internals) import SwiftInspection
 
 /// `MachOImage` renders field comments from **in-process runtime metadata**.

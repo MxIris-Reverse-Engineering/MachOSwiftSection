@@ -3,6 +3,7 @@ import MachOSwiftSection
 import Semantic
 import Demangling
 @_spi(Internals) import SwiftInspection
+import SwiftSectionUtilities
 
 extension ResilientSuperclass {
     package func dumpSuperclass(resolver: DemangleResolver, for kind: TypeReferenceKind, in context: some ReadingContext) async throws -> SemanticString? {

@@ -4,7 +4,7 @@ import MachOFoundation
 import SwiftDiffing
 import SwiftIndexing
 import SwiftInterface
-import Utilities
+import SwiftSectionUtilities
 import Semantic
 
 /// `swift-section evolution`: track the Swift ABI of one module across an

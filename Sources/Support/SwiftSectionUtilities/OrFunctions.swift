@@ -1,6 +1,6 @@
 @_transparent
 @_alwaysEmitIntoClient
-public func or<T: ~Copyable>(
+package func or<T: ~Copyable>(
     _ optional: consuming T?,
     _ defaultValue: @autoclosure () async throws -> T? // FIXME: typed throws
 ) async rethrows -> T? {
@@ -19,7 +19,7 @@ public func or<T: ~Copyable>(
 
 @_transparent
 @_alwaysEmitIntoClient
-public func or<T: ~Copyable>(
+package func or<T: ~Copyable>(
     _ optional: consuming T?,
     _ defaultValue: @autoclosure () async throws -> T // FIXME: typed throws
 ) async rethrows -> T {

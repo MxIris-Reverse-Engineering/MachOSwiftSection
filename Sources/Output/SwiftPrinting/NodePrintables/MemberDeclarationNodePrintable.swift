@@ -1,6 +1,6 @@
 import SwiftDeclaration
 import Demangling
-import Utilities
+import SwiftSectionUtilities
 
 /// The slice of printer state the declaration layer writes.
 ///

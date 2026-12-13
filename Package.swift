@@ -166,7 +166,7 @@ extension Package.Dependency {
         remote: .package(
             url: "https://github.com/MxIris-Reverse-Engineering/MachOKitExtensions",
             // 1.0.0 no longer exports the throwing `init(bitPattern:)`, which
-            // Utilities now declares; an earlier release would make every
+            // SwiftSectionUtilities now declares; an earlier release would make every
             // call ambiguous. 1.1.0 keys an image read from a dyld cache by
             // its cache too (`dyldCacheImage`), which `SharedCacheKey` hashes.
             // 1.1.1 builds each dyld sub-cache once instead of on every read
@@ -506,8 +506,8 @@ extension Target.Dependency {
 
 @MainActor
 extension Target {
-    static let Utilities = Target.target(
-        name: "Utilities",
+    static let SwiftSectionUtilities = Target.target(
+        name: "SwiftSectionUtilities",
         dependencies: [
             .target(.SwiftSectionMacros),
             .product(name: "FoundationToolbox", package: "FrameworkToolbox"),
@@ -517,7 +517,7 @@ extension Target {
             .product(name: "Dependencies", package: "swift-dependencies"),
             .product(name: "AsyncAlgorithms", package: "swift-async-algorithms"),
         ],
-        path: "Sources/Support/Utilities",
+        path: "Sources/Support/SwiftSectionUtilities",
     )
 
     /// The Swift symbol index: every Swift name of an image demangled and
@@ -533,7 +533,7 @@ extension Target {
             .product(.MachOResolving),
             .product(.MachOSymbols),
             .product(.MachOCaches),
-            .target(.Utilities),
+            .target(.SwiftSectionUtilities),
             .target(.SwiftSymbolsRegistration),
         ],
         path: "Sources/Symbols/SwiftSymbols",
@@ -561,7 +561,7 @@ extension Target {
         dependencies: [
             .product(.MachOKit),
             .product(.MachOBase),
-            .target(.Utilities),
+            .target(.SwiftSectionUtilities),
             .target(.MachOSwiftSectionC),
             .target(.SwiftSectionMacros),
         ],
@@ -595,7 +595,7 @@ extension Target {
             .product(.Semantic),
             .product(.Demangling),
             .product(name: "FoundationToolbox", package: "FrameworkToolbox"),
-            .target(.Utilities),
+            .target(.SwiftSectionUtilities),
             .product(.MachOCaches),
             .product(.MachOFoundation),
             .target(.SwiftSymbols),
@@ -620,7 +620,7 @@ extension Target {
             .product(.MachOObjCSection),
             .product(.Demangling),
             .product(name: "FoundationToolbox", package: "FrameworkToolbox"),
-            .target(.Utilities),
+            .target(.SwiftSectionUtilities),
             .product(.MachOCaches),
             .product(.MachOFoundation),
             .target(.SwiftSymbols),
@@ -642,7 +642,7 @@ extension Target {
             .product(.MachOKit),
             .product(.MachOObjCSection),
             .product(.Demangling),
-            .target(.Utilities),
+            .target(.SwiftSectionUtilities),
             .product(.MachOCaches),
             .product(.MachODependencies),
             .product(.MachOFoundation),
@@ -668,7 +668,7 @@ extension Target {
             .product(.Semantic),
             .product(.Demangling),
             .product(name: "FoundationToolbox", package: "FrameworkToolbox"),
-            .target(.Utilities),
+            .target(.SwiftSectionUtilities),
             .product(.MachOCaches),
             .product(.MachODependencies),
             .product(.MachOFoundation),
@@ -704,7 +704,7 @@ extension Target {
             .product(.Demangling),
             .product(.Capstone),
             .product(name: "FoundationToolbox", package: "FrameworkToolbox"),
-            .target(.Utilities),
+            .target(.SwiftSectionUtilities),
             .product(.MachOCaches),
             .product(.MachOFoundation),
             .target(.SwiftSymbols),
@@ -748,7 +748,7 @@ extension Target {
             .product(.MachOObjCSection),
             .product(.Semantic),
             .product(.Demangling),
-            .target(.Utilities),
+            .target(.SwiftSectionUtilities),
             .product(.MachOFoundation),
             .target(.SwiftSymbols),
             .target(.MachOSwiftSection),
@@ -777,7 +777,7 @@ extension Target {
             // `os_log` that a bare `os.Logger` would need here — this package
             // deploys to macOS 10.15, below `Logger`'s macOS 11.
             .product(name: "FoundationToolbox", package: "FrameworkToolbox"),
-            .target(.Utilities),
+            .target(.SwiftSectionUtilities),
             .product(.MachOFoundation),
             .target(.SwiftSymbols),
             .target(.MachOSwiftSection),
@@ -803,7 +803,7 @@ extension Target {
             .product(name: "ObjCIndexing", package: "MachOObjCSection"),
             .product(.Semantic),
             .product(.Demangling),
-            .target(.Utilities),
+            .target(.SwiftSectionUtilities),
             .product(.MachOFoundation),
             .target(.SwiftSymbols),
             .target(.MachOSwiftSection),
@@ -849,7 +849,7 @@ extension Target {
             .product(.MachOObjCSection),
             .product(.Semantic),
             .product(.Demangling),
-            .target(.Utilities),
+            .target(.SwiftSectionUtilities),
             .target(.MachOSwiftSection),
             .target(.SwiftInspection),
             .target(.SwiftDeclaration),
@@ -881,7 +881,7 @@ extension Target {
             .product(.MachOObjCSection),
             .product(.Semantic),
             .product(.Demangling),
-            .target(.Utilities),
+            .target(.SwiftSectionUtilities),
             .product(.MachOFoundation),
             .target(.SwiftSymbols),
             .target(.MachOSwiftSection),
@@ -911,7 +911,7 @@ extension Target {
             .product(.MachOObjCSection),
             .product(.Semantic),
             .product(.Demangling),
-            .target(.Utilities),
+            .target(.SwiftSectionUtilities),
             .target(.SwiftSymbols),
             .target(.MachOSwiftSection),
             .target(.SwiftInspection),
@@ -934,7 +934,7 @@ extension Target {
             .product(.MachOObjCSection),
             .product(.Semantic),
             .product(.Demangling),
-            .target(.Utilities),
+            .target(.SwiftSectionUtilities),
             .product(.MachODependencies),
             .product(.MachOFoundation),
             .target(.SwiftSymbols),
@@ -1002,7 +1002,7 @@ extension Target {
             .product(name: "TypeIndexing", package: "swift-type-indexing", condition: .when(platforms: [.macOS])),
             // `objc interface --mark-sdk-swift-names`.
             .product(name: "ObjCTypeIndexing", package: "MachOObjCSection", condition: .when(platforms: [.macOS])),
-            .target(.Utilities),
+            .target(.SwiftSectionUtilities),
             // `refs` and `symbolicate`.
             .target(.CrossReferenceAnalysis),
             // `SlotResolver`, which decodes the witness table slots behind
@@ -1582,7 +1582,7 @@ let package = Package(
     dependencies: dependencies,
     targets: [
         // Library
-        .Utilities,
+        .SwiftSectionUtilities,
         .SwiftOutputTransformer,
         .SwiftSymbols,
         .SwiftSymbolsRegistration,

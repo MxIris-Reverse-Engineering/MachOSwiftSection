@@ -24,7 +24,7 @@ extension Collection where Element: Sendable {
     /// Child tasks inherit the caller's task executor preference, so under
     /// `LargeStackTaskExecution.run` every transform runs on the large-stack
     /// executor.
-    public func concurrentMap<Result: Sendable>(
+    package func concurrentMap<Result: Sendable>(
         maximumConcurrency: Int,
         _ transform: @escaping @Sendable (Element) async throws -> Result
     ) async throws -> [Result] {

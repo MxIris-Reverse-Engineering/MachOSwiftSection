@@ -59,11 +59,11 @@ SwiftDeclaration                        shared declaration model: Model/ (public
                └─ MachOBase             reading / resolving / pointers (external, MachOKitExtensions)
 ```
 
-- 外部模块：`MachOBase`、`MachOFoundation`（= `MachOBase` + `MachOSymbols` + `MachODependencies`）、`MachOCaches`、`MachOReading`、`MachOResolving`、`MachOPointers`，以及交叉引用用的 `MachOCodeReferences`、`MachOAddressResolution`、`ARM64InstructionDecoding`、`MachODisassembly`，都是 MachOKitExtensions 的 product；`ObjCCodeReferences` 是 MachOObjCSection 的；`OutputTransformer`（通用的 `Transformer` 命名空间）在 swift-semantic-string，本仓库只有扩展它的 `SwiftOutputTransformer`（`Package.swift:440`、`:558`）。`Utilities` 仍在本仓库，由 `MachOSwiftSection` 再导出（`Sources/ABI/MachOSwiftSection/Exported.swift:5`）。
+- 外部模块：`MachOBase`、`MachOFoundation`（= `MachOBase` + `MachOSymbols` + `MachODependencies`）、`MachOCaches`、`MachOReading`、`MachOResolving`、`MachOPointers`，以及交叉引用用的 `MachOCodeReferences`、`MachOAddressResolution`、`ARM64InstructionDecoding`、`MachODisassembly`，都是 MachOKitExtensions 的 product；`ObjCCodeReferences` 是 MachOObjCSection 的；`OutputTransformer`（通用的 `Transformer` 命名空间）在 swift-semantic-string，本仓库只有扩展它的 `SwiftOutputTransformer`（`Package.swift:440`、`:558`）。`SwiftSectionUtilities`（原 `Utilities`）仍在本仓库，全部是 `package`、没有模块再导出它，只给本包用。
 - `CrossReferenceAnalysis` 只依赖 `SwiftInspection`、`MachOSwiftSection`、`SwiftSymbols` 和上面那几个外部模块（`Package.swift:697`），不依赖声明模型。
 - 每个模块一句话的说明在 `AGENTS.md`，详细的在 [模块参考](Modules/README.md)。
 - `Sources/` 按职责分 9 组目录，新 target 要在 `Package.swift` 里写 `path:`（[提案 0055](../Evolutions/0055-group-sources-by-layer.md)）。分组不等于依赖层次：`Sources/Output/SwiftDeclarationRendering` 反而被 `Sources/Declaration/SwiftDeclaration` 依赖。`SwiftDeclaration` 内部按可见性分 `Model/` 与 `Indexing/` 两半（[提案 0114](../Evolutions/0114-swift-declaration-model-indexing-layout.md)）。
-- ABI 层自包含：`MachOSwiftSection` 不碰符号索引和 demangler，只依赖 `MachOKit`、`MachOBase`、`Utilities`、自己的 C target 和宏（`Package.swift:534`）；符号归属在 `SwiftInspection` 里做。
+- ABI 层自包含：`MachOSwiftSection` 不碰符号索引和 demangler，只依赖 `MachOKit`、`MachOBase`、`SwiftSectionUtilities`、自己的 C target 和宏（`Package.swift:534`）；符号归属在 `SwiftInspection` 里做。
 - dump 和 interface 是两条独立的打印路径：dump 按 descriptor 逐个打印、不建声明模型，只有 `SwiftSectionKit` 用它；interface 先建模型再打印。两者共用 `SwiftDeclarationRendering` 的注释引擎。
 
 ## 关键流程

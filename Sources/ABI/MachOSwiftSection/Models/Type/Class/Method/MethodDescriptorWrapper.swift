@@ -1,4 +1,4 @@
-import Utilities
+import SwiftSectionUtilities
 import FoundationToolbox
 
 @AssociatedValue(.public)

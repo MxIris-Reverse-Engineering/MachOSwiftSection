@@ -7,7 +7,7 @@
 
 MachOSwiftSection 是 ABI 模型：把 `__swift5_*` section 里的记录、它们指向的 descriptor、运行时才有的 metadata，照 Swift 运行时 C++ 头文件（`swift/ABI/Metadata.h`、`MetadataValues.h`）一一建成 Swift 类型，并提供读它们的方法。它只回答「这几个字节是什么、指向哪里」，不回答「这是谁的符号、叫什么名字」。
 
-它是**自包含**的：`Package.swift` 里只依赖 `MachOKit`、`MachOBase`（MachOKitExtensions 的伞模块：reading / resolving / pointers）、`Utilities`、`MachOSwiftSectionC` 和 `SwiftSectionMacros`，看不到符号索引与 demangler。descriptor 给出实现的**偏移**（`implementationOffset`），给偏移配符号名是上一层 `SwiftInspection` 的事。边界的来历见 [SelfContainedABILayer.md](../SelfContainedABILayer.md)。`Exported.swift` 再导出 `MachOBase` 与 `Utilities`，下游 `import MachOSwiftSection` 就能拿到指针和 reader 类型。
+它是**自包含**的：`Package.swift` 里只依赖 `MachOKit`、`MachOBase`（MachOKitExtensions 的伞模块：reading / resolving / pointers）、`SwiftSectionUtilities`、`MachOSwiftSectionC` 和 `SwiftSectionMacros`，看不到符号索引与 demangler。descriptor 给出实现的**偏移**（`implementationOffset`），给偏移配符号名是上一层 `SwiftInspection` 的事。边界的来历见 [SelfContainedABILayer.md](../SelfContainedABILayer.md)。`Exported.swift` 再导出 `MachOBase`，下游 `import MachOSwiftSection` 就能拿到指针和 reader 类型；`SwiftSectionUtilities` 不再导出，全部是 `package`，只给本包用（见 [SwiftSectionUtilities.md](SwiftSectionUtilities.md)）。
 
 下游是整个 Swift 一侧：`SwiftInspection`、`SwiftObjCInterop`、`SwiftLayout`、`SwiftThunkAnalysis`、`SwiftIndexing`、`SwiftDump`、`CrossReferenceAnalysis` 等都从 `machO.swift` 或某个 descriptor 出发读数据。
 

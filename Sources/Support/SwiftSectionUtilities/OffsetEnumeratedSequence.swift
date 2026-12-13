@@ -1,10 +1,10 @@
 import Foundation
 
-public struct OffsetEnumeratedSequence<Base: Collection>: Sequence {
-    public struct OffsetInfo {
-        public let index: Int
-        public let isStart: Bool
-        public let isEnd: Bool
+package struct OffsetEnumeratedSequence<Base: Collection>: Sequence {
+    package struct OffsetInfo {
+        package let index: Int
+        package let isStart: Bool
+        package let isEnd: Bool
 
         fileprivate init(index: Int, isStart: Bool, isEnd: Bool) {
             self.index = index
@@ -13,12 +13,12 @@ public struct OffsetEnumeratedSequence<Base: Collection>: Sequence {
         }
     }
 
-    public typealias Element = (offset: OffsetInfo, element: Base.Element)
+    package typealias Element = (offset: OffsetInfo, element: Base.Element)
 
-    public typealias Iterator = TargetIterator<Base.Iterator>
+    package typealias Iterator = TargetIterator<Base.Iterator>
 
-    public struct TargetIterator<BaseIterator: IteratorProtocol>: IteratorProtocol {
-        public typealias Element = (offset: OffsetInfo, element: BaseIterator.Element)
+    package struct TargetIterator<BaseIterator: IteratorProtocol>: IteratorProtocol {
+        package typealias Element = (offset: OffsetInfo, element: BaseIterator.Element)
 
         private var baseIterator: BaseIterator
         private var currentIndex: Int
@@ -30,7 +30,7 @@ public struct OffsetEnumeratedSequence<Base: Collection>: Sequence {
             self.totalCount = count
         }
 
-        public mutating func next() -> Element? {
+        package mutating func next() -> Element? {
             guard let element = baseIterator.next() else {
                 return nil
             }
@@ -60,19 +60,19 @@ public struct OffsetEnumeratedSequence<Base: Collection>: Sequence {
         self.base = base
     }
 
-    public func makeIterator() -> Iterator {
+    package func makeIterator() -> Iterator {
         return Iterator(baseIterator: base.makeIterator(), count: base.count)
     }
 }
 
 extension Collection {
-    public func offsetEnumerated() -> OffsetEnumeratedSequence<Self> {
+    package func offsetEnumerated() -> OffsetEnumeratedSequence<Self> {
         return OffsetEnumeratedSequence(self)
     }
 }
 
 extension OffsetEnumeratedSequence.OffsetInfo: CustomStringConvertible {
-    public var description: String {
+    package var description: String {
         var parts = ["index: \(index)"]
         if isStart { parts.append("isStart") }
         if isEnd { parts.append("isEnd") }

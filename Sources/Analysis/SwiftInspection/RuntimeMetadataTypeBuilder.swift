@@ -4,6 +4,7 @@ import MachOKit
 import MachOFoundation
 import MachOSwiftSection
 import MachOSwiftSectionC
+import SwiftSectionUtilities
 #if canImport(ObjectiveC)
 import ObjectiveC
 #endif

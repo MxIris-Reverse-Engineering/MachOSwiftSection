@@ -1,6 +1,6 @@
 import MachOKit
 import MachOBase
-import Utilities
+import SwiftSectionUtilities
 
 @Layout
 public protocol ClassMetadataLayout: AnyClassMetadataLayout {

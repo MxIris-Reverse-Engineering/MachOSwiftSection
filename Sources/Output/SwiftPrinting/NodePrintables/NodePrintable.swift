@@ -1,7 +1,7 @@
 import SwiftDeclaration
 import Demangling
 import Foundation
-import Utilities
+import SwiftSectionUtilities
 
 /// The slice of printer state one layer reads or writes.
 ///

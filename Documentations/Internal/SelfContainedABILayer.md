@@ -2,7 +2,7 @@
 
 提案：[0018-self-contained-abi-layer](../Evolutions/0018-self-contained-abi-layer.md)。本文记录落地后的形态，以及那些从签名上看不出来、下次维护会踩的决策。
 
-> **0.25.0 更新**：本文涉及的 Mach-O 基础模块——`MachOBase`、`MachOFoundation`、`MachOPointers`、`MachODependencies`，以及 `MachOSymbols` 与语言无关的那一半——已迁到 MachOKitExtensions 2.0.0，模块名不变。`MachOBase` 不再再导出 `Utilities`（`Utilities` 留在本仓库，改由 `MachOSwiftSection` 自己 `@_exported import`）；`MachOSymbols` 的 Swift 部分留在本仓库，改名 `SwiftSymbols`，`SymbolIndexStore` 改名 `SwiftSymbolIndexStore`。ABI 层的边界本身没有变：`MachOSwiftSection` 仍只依赖 `MachOBase`，够不到任何符号索引与 demangler。下表「之后」一列与「下游迁移」按迁移后的模块名写。
+> **0.25.0 更新**：本文涉及的 Mach-O 基础模块——`MachOBase`、`MachOFoundation`、`MachOPointers`、`MachODependencies`，以及 `MachOSymbols` 与语言无关的那一半——已迁到 MachOKitExtensions 2.0.0，模块名不变。`MachOBase` 不再再导出 `Utilities`（`Utilities` 留在本仓库，改由 `MachOSwiftSection` 自己 `@_exported import`；2026-12-13 起它改名 `SwiftSectionUtilities`、全部改成 `package`，`MachOSwiftSection` 也不再导出它）；`MachOSymbols` 的 Swift 部分留在本仓库，改名 `SwiftSymbols`，`SymbolIndexStore` 改名 `SwiftSymbolIndexStore`。ABI 层的边界本身没有变：`MachOSwiftSection` 仍只依赖 `MachOBase`，够不到任何符号索引与 demangler。下表「之后」一列与「下游迁移」按迁移后的模块名写。
 
 ## 改了什么
 

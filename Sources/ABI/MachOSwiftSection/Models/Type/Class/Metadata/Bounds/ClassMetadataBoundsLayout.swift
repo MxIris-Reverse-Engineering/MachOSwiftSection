@@ -1,5 +1,5 @@
 import Foundation
-import Utilities
+import SwiftSectionUtilities
 
 @Layout
 public protocol ClassMetadataBoundsLayout: MetadataBoundsLayout {

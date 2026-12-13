@@ -1,7 +1,7 @@
 import Foundation
 import MachOKit
 import MachOBase
-import Utilities
+import SwiftSectionUtilities
 
 @Layout
 public protocol TypeMetadataLayoutPrefixLayout: LayoutProtocol {
