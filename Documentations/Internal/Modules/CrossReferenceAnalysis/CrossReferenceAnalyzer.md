@@ -1,7 +1,7 @@
 # `CrossReferenceAnalyzer`
 
 > 类型参考文档（type reference），属于 [CrossReferenceAnalysis 模块](../CrossReferenceAnalysis.md)，随代码维护。读者：维护者。
-> 文件：`Sources/Analysis/CrossReferenceAnalysis/CrossReferenceAnalyzer.swift`、`+Prefiltering.swift`、`+Linkage.swift`、`+SwiftTypes.swift`、`Models/CodeFunction.swift`、`Models/CodeReferenceTable.swift`、`Models/CodeReferenceIndex.swift`、`Scanning/SwiftMetadataNames.swift`、`Scanning/SwiftTypeIndex.swift`、`FileAnalysisError.swift`。
+> 文件：`Sources/Analysis/CrossReferenceAnalysis/CrossReferenceAnalyzer.swift`、`+Prefiltering.swift`、`+Linkage.swift`、`+SwiftTypes.swift`、`Models/CodeFunction.swift`、`Models/CodeReferenceTable.swift`、`Models/CodeReferenceIndex.swift`、`FileAnalysisError.swift`；Swift 层 `Sources/Analysis/SwiftCodeReferences/` 的 `SwiftMetadataNames.swift`、`SwiftTypeIndex.swift`。
 
 ## 它是什么
 
@@ -68,7 +68,7 @@ let callers = analyzer.functions(containing: callSites.map(\.function))
 | ObjC 类与 Swift 类型的身份 | `objectiveCClassLocations(named:inImageAt:)`、`swiftTypeDescriptorLocations(withKey:inImageAt:)`、`swiftTypeIdentity(ofDescriptorAt:)`、`swiftTypeKeys(in:)` | — |
 | 对一个 Swift 类型的引用 | `references(toSwiftType:inImageAt:)`、`references(toSwiftType:in:)`（读常驻索引） | 不留 |
 | 一个地址是什么 | `symbolication(of:)`、`symbolication(of:inImageAt:)`，见 [`AddressSymbolication`](AddressSymbolication.md) | 留落点镜像的 |
-| 一个函数的注解反汇编、无名函数的上下文 | `disassembly(of:)`、`unnamedFunctionContexts(inImageAt:)`，见 [`FunctionDisassembly`](FunctionDisassembly.md) | 前者留，后者不留 |
+| 一个函数的注解反汇编、无名函数的上下文 | `disassembly(of:)`、`unnamedFunctionContexts(inImageAt:)`，见 [`FunctionDisassembly`](../AnnotatedDisassembly/FunctionDisassembly.md) | 前者留，后者不留 |
 | 一个符号在哪、改名再导出的别名 | `locations(ofSymbolNamed:among:)`、`reexportedNames(ofSymbolsNamed:inImageAt:)` | — |
 
 ## 名字从哪来
@@ -226,6 +226,6 @@ SwiftSectionKit 的 `ReferencesRequestSwiftTypeTests` 测 `refs --type`：三种
 
 - [CrossReferenceAnalysis.md](../CrossReferenceAnalysis.md)：所属模块的总结，三层与识别器。
 - [`CodeReference`](CodeReference.md)：扫描认出什么、怎么认。
-- [`AddressSymbolication`](AddressSymbolication.md)、[`FunctionDisassembly`](FunctionDisassembly.md)：符号化与注解反汇编。
+- [`AddressSymbolication`](AddressSymbolication.md)、[`FunctionDisassembly`](../AnnotatedDisassembly/FunctionDisassembly.md)：符号化与注解反汇编。
 - 提案 [0072-cross-reference-analysis](../../../Evolutions/0072-cross-reference-analysis.md)、[0097-offline-cross-references-and-symbolication](../../../Evolutions/0097-offline-cross-references-and-symbolication.md)；RuntimeViewer 的 [0056-cross-references](https://github.com/MxIris-Reverse-Engineering/RuntimeViewer/blob/next/Documentations/Evolutions/0056-cross-references.md)。
 - MachOKitExtensions 的 [MachOCodeReferences.md](https://github.com/MxIris-Reverse-Engineering/MachOKitExtensions/blob/main/Documentations/Internal/MachOCodeReferences.md)（镜像集、函数表、读取层）。

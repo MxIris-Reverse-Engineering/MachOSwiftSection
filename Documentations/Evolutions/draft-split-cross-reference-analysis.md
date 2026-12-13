@@ -306,12 +306,12 @@ let text = try analyzer.disassembly(of: function).annotatedText()
    - 证据（已完成，2026-12-13，Ultra）：`--filter 'SwiftSectionKitTests|SwiftSectionCommandTests'` → 退出码 0（`147 tests in 19 suites`、`149 tests in 16 suites` 通过）；`TUIST_SCRIPT_ROOT=…/Tuist-MachOSwiftSection queued-build ./TuistScript.sh build` → 退出码 0，产出 `swift-section`，之后 `./TuistScript.sh release` 交还认领
 C1. **检查点：本库拆完、输出不变** —— 依赖：步骤 1–4
    - 验收：全量 `swift test --skip IntegrationTests` 没有新的红；release CLI 重跑整份基线，全部 `cmp` 相同
-   - 证据：
+   - 证据（已完成，2026-12-14，Ultra）：`swift test --skip IntegrationTests` → 退出码 0，22 个测试包共 2,941 条（多出的测试包是 `AnnotatedDisassemblyTests`）；基线比对沿用第 3 步的那次（156 个文件全部相同）——之后 `Sources`、`Tests` 与 `Package.swift` 都没有改动（`git diff --stat` 为空）
 5. **本库文档** —— 改动地图第 21–25 行
    - 依赖：C1
    - 行为：`AGENTS.md` 的模块层级与说明写到三个模块；两个新模块各有模块总结；`FunctionDisassembly.md` 搬进 `Modules/AnnotatedDisassembly/`，所有指向它的链接都改了；`Modules/README.md`、`TestSupport.md`、`README.md` 的 product 表、`Documentations/README.md` 跟上
    - 验收：`rg` 全仓找不到指向旧路径 `Modules/CrossReferenceAnalysis/FunctionDisassembly.md` 的链接（提案与演进账本的历史记录除外）；文档里出现的模块名都在 `Package.swift` 里
-   - 证据：
+   - 证据（已完成，2026-12-14，Ultra）：全仓找指向旧路径 `Modules/CrossReferenceAnalysis/FunctionDisassembly.md` 的文字，提案与演进账本之外 0 处，提案里的可点链接 0 处（0121 的「配套文档」与演进账本的链接已改指新路径，提案改动地图里的路径是历史记录，保留）；改过的文档里没有新的断链（演进账本原有 21 处断链，指向早已搬去 MachOKitExtensions 的模块文档，与本次无关）；`SwiftCodeReferences`、`AnnotatedDisassembly`、`CrossReferenceTestingSupport`、`AnnotatedDisassemblyTests` 都在 `Package.swift` 里
 6. **RuntimeViewer** —— 改动地图第 26–29 行
    - 依赖：C1
    - 行为：`RuntimeViewerCrossReferences` 依赖 `AnnotatedDisassembly`；`CrossReferenceFunctionCatalogTests`、`MCPCrossReferenceToolTests` 照旧逐字相同；`./TuistScript.sh check` 通过

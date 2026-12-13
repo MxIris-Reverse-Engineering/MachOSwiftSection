@@ -1125,7 +1125,7 @@
 ## A93 — 交叉引用扫描在原始内存上手写 context descriptor 的 kind 掩码与名字指针（2026-11-29 代码库体检，结构类，**有意如此**）
 
 - **裁决**：不修（2026-11-29，用户确认）。
-- **发现**：`Sources/Analysis/CrossReferenceAnalysis/Scanning/SwiftTypeIndex.swift:240-251` 读 `flags & 0x1F` 判断 kind 是否在 16…31，再在 +8 处手算相对指针取名字，是 ABI 层之外的又一份布局知识；`ContextDescriptorFlags` 或名字指针的位置变了，这里不会跟着变。
+- **发现**：`Sources/Analysis/SwiftCodeReferences/SwiftTypeIndex.swift`（当时在 `CrossReferenceAnalysis/Scanning/` 下，行 240-251） 读 `flags & 0x1F` 判断 kind 是否在 16…31，再在 +8 处手算相对指针取名字，是 ABI 层之外的又一份布局知识；`ContextDescriptorFlags` 或名字指针的位置变了，这里不会跟着变。
 - **复现 / 是否误报**：写法属实，没有错误输出。
 - **与 main 基线对比**：`f1e9fcce`（2026-11-19）引入，已随 0.26.0 发布。
 - **为什么不修**：这是扫描热路径，读取必须经 `CrossReferenceMemory`（文件模式与进程内共用一套读取），ABI 模型的读取 API 走的是 `ReadingContext`，接不上；这两项布局自 Swift 5 起没变过。

@@ -77,7 +77,7 @@ let interface = formatting.format(try await printer.printTypeDefinition(definiti
 
 格式化只加换行和缩进；文字、semantic type、identifier 以及各种 visibility / definition / annotation region 都和打印时一样，从格式化过的父定义里取出的嵌套定义，等于这个定义单独打印再格式化。
 
-二进制用 `MachOSource` 指明：瘦或胖的文件、dyld shared cache 文件里的一个镜像、或运行系统 cache 里的一个镜像。`refs`、`symbolicate`、`functions`、`disassemble` 读的是许多镜像的机器码，所以改收 `CrossReferenceInput`：一组一起读的文件、整个 cache 文件、或经文件读的整个运行系统 cache。它们的结果带 `CrossReferenceAnalysis` 的类型（`CodeReference`、`AddressSymbolication`、`CodeFunction`、`FunctionDisassembly`），要细看就 import 那个模块。cache 输入时，`FunctionsRequest` 与按名字选函数的 `DisassembleRequest` 必须给 `imageNames`，否则在打开 cache 之前就抛 `CrossReferenceRequestError.imageRequired`。`DisassembleRequest` 的文本按 `textStyle` 排：`.aligned`（默认）按列对齐、每行以指令地址开头，`.compact`（`--compact`）每行以指令在函数内的偏移开头；JSON 里始终是对齐样式的那一行。`snapshot`、`diff`、`evolution` 收 `SnapshotSource.path`，它可以指向二进制，也可以指向 snapshot 文档；和命令行一样，按文件第一个非空白字节区分。
+二进制用 `MachOSource` 指明：瘦或胖的文件、dyld shared cache 文件里的一个镜像、或运行系统 cache 里的一个镜像。`refs`、`symbolicate`、`functions`、`disassemble` 读的是许多镜像的机器码，所以改收 `CrossReferenceInput`：一组一起读的文件、整个 cache 文件、或经文件读的整个运行系统 cache。它们的结果带 `CrossReferenceAnalysis` 的类型（`CodeReference`、`AddressSymbolication`、`CodeFunction`），`disassemble` 的还带 `AnnotatedDisassembly` 的 `FunctionDisassembly`，要细看就 import 这两个模块。cache 输入时，`FunctionsRequest` 与按名字选函数的 `DisassembleRequest` 必须给 `imageNames`，否则在打开 cache 之前就抛 `CrossReferenceRequestError.imageRequired`。`DisassembleRequest` 的文本按 `textStyle` 排：`.aligned`（默认）按列对齐、每行以指令地址开头，`.compact`（`--compact`）每行以指令在函数内的偏移开头；JSON 里始终是对齐样式的那一行。`snapshot`、`diff`、`evolution` 收 `SnapshotSource.path`，它可以指向二进制，也可以指向 snapshot 文档；和命令行一样，按文件第一个非空白字节区分。
 
 ## 输出端契约
 

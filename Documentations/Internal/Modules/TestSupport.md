@@ -5,10 +5,11 @@
 
 ## 模块定位
 
-`Sources/TestSupport/` 是只给测试 target 用的三个 target，不进任何对外 product：
+`Sources/TestSupport/` 是只给测试 target 用的四个 target，不进任何对外 product：
 
 - **SwiftSectionFixtureSupport**：不依赖 `Testing`，非测试代码也能 import。放 SwiftFixture 的现编器与名字、ABI 记录遍历和覆盖扫描器、dump / interface 快照用的取文本函数、进程内 metadata 指针，再导出 MachOKitExtensions 的 `MachOFixtureSupport`。
 - **SwiftSectionTestingSupport**：依赖 `Testing`。放夹具基类 `MachOSwiftSectionFixtureTests`、`ExclusiveImageAccess` 的 fixture 名字版、按名字找定义的 `declaredNameForTesting`、二十来个现场编译的小 fixture、各种替身与契约检查，再导出 `MachOTestingSupport` 和 `MachOFixtureSupport`。拆成两个 target 是为了让不需要 `Testing` 的代码不把它带进链接。
+- **CrossReferenceTestingSupport**：两个交叉引用测试目标（`CrossReferenceAnalysisTests`、`AnnotatedDisassemblyTests`）共用的分析器：`SharedAnalyzer`（进程里映射的 shared cache）与 `RunningCacheFileAnalyzer`（本机的 cache 文件）。`swift test` 把所有测试目标链进一个进程，放在这里两个目标就共用一份，整个 cache 只读一遍。单独成 target，免得依赖 `SwiftSectionTestingSupport` 的十几个测试目标都被拖上交叉引用。
 - **SwiftSectionTestingSupportC**：一个 C++ 文件，`dlopen` 工具链的 `libswiftDemangle.dylib` 取出节点树文本（相当于 `swift demangle --expand`），Swift 一侧是 `SwiftSectionFixtureSupport` 的 `stdlib_demangleNodeTree(_:)`。目前没有测试调用它。
 
 与 Swift 无关的那一半（夹具基类 `MachOFixtureTests`、`MachOFileTests` 等、`FixtureCompiler`、`CompiledFixtureCopies`、`HostSlice`、`ExclusiveImageAccess` 本身、`.print()`）在 MachOKitExtensions，本包经再导出拿到，改它要先在那边发版（提案 [0104](../../Evolutions/0104-shared-macho-testing-support.md)）。测试体系的设计来历、CI 与踩坑史在 [FixtureTestingAndContinuousIntegration.md](../FixtureTestingAndContinuousIntegration.md)，本文只做导读。
@@ -53,7 +54,7 @@
 - **不要让 cooperative thread 不设超时地等一件自己也需要线程池才能完成的事**：CI runner 只有 3 核，2026-09-29 三个这样的测试卡死了整个测试进程。
 - **Swift Testing 的测试体跑在 512 KB 的 cooperative thread 上**：直接驱动 demangler 或打印器深递归的测试，自己包一层 `LargeStackTaskExecution.run`。
 - **`swift test` 进程从不校验 pointer authentication**，「arm64e 下套件通过」不算验证，要起真的 arm64e 子进程（`Arm64eSignedVWTPointerTests`）。
-- **CrossReferenceAnalysisTests 里并行扫很多镜像一律走 `ImageScanConcurrency.concurrentPerform(iterations:execute:)`**，那个类型在测试 target 里，不在本模块。
+- **CrossReferenceAnalysisTests 里并行扫很多镜像一律走 `ImageScanConcurrency.concurrentPerform(iterations:execute:)`**，那个类型在测试 target 里，不在本模块；`AnnotatedDisassemblyTests` 没有预算，不许并行扫。
 - **SwiftFixture 不开 CoroutineAccessors**：它会改写每个属性的 accessor，几乎所有快照都要变；要 `…Twc` 的套件自己编 fixture。
 - **新加 fixture 源文件要配一个 dump 快照测试**：在 `SwiftFixtureDumpSnapshotTests` 里加 `<分类>Snapshot` 并登记进手写的 `registeredTestMethodNames`，`SwiftFixtureCoverageInvariantTests` 拿这张名单与 fixture 目录的文件逐一对照，多一个少一个都失败。
 - **两个静默变量**：`MACHO_SWIFT_SECTION_SILENT_TEST=1` 在 `Package.swift` 里变成本包测试 target 的 `SILENT_TEST` 编译条件；`MACHO_TESTING_SILENT=1` 在运行时由 MachOKitExtensions 的 `.print()` 读。

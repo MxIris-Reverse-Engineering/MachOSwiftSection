@@ -73,7 +73,7 @@ ABI 层的测试方式：把 SwiftFixture fixture 里 ABI 层读得到的**每�
 一个函数的反汇编文本，每个地址都在行尾注上它指向的东西：调用与跳转的目标、消息发送的方法、selector、类、Swift 类型、ivar、字符串、槽里装的东西。指令与操作数原文来自 Capstone（开 Apple 专有指令），原样印出；地址操作数按交叉引用扫描的寄存器规则算出，名字来自交叉引用与地址符号化。写法见「注释式注解」，另有一种省篇幅的排法，见「紧凑注解文本」。它没有控制流恢复：不展开跳转表，不分基本块。与 IDA 的 `disasm` 相比不用先建库，cache 里任何镜像都能直接读。
 
 - **主要出现在**：`CrossReferenceAnalyzer.disassembly(of:)`、`FunctionDisassembly.annotatedText(swiftSymbols:style:context:)`、`swift-section disassemble`；语言无关的解码在 MachOKitExtensions 的 `MachODisassembly`
-- **延伸阅读**：[提案 0118-function-catalog-and-annotated-disassembly](Evolutions/0118-function-catalog-and-annotated-disassembly.md)、[Modules/CrossReferenceAnalysis/FunctionDisassembly.md](Internal/Modules/CrossReferenceAnalysis/FunctionDisassembly.md)
+- **延伸阅读**：[提案 0118-function-catalog-and-annotated-disassembly](Evolutions/0118-function-catalog-and-annotated-disassembly.md)、[Modules/AnnotatedDisassembly/FunctionDisassembly.md](Internal/Modules/AnnotatedDisassembly/FunctionDisassembly.md)
 
 ### bare image name（裸镜像名）
 
@@ -143,15 +143,15 @@ macOS 27 与 iOS 27 的 dyld shared cache 不再给每个镜像留自己的 `__o
 
 注解反汇编摆放名字的方式，与 `otool -tV` 一样：Capstone 印的操作数一字不改，分支与调用的目标也留着地址；名字全写在行尾 `;` 注释里——先是分支或调用到达的函数（跨桩跟到最终目标，落在函数中间写 `名字+0x10`），再是其余地址（槽、类、selector、字符串、写入的变量）与交叉引用扫描认出的东西（消息发送的方法、Swift 类型）。落在本函数内或无名函数里的目标不加注释，操作数里的地址就是要用的。2026-12-07 用户改定；此前用的是「混合式」：目标直接在操作数里换成名字或函数内偏移 `+0x48`。全替换式（连内存操作数也改写）更早就否决了，它要脱离 Capstone 的原文。
 
-- **主要出现在**：`Sources/Analysis/CrossReferenceAnalysis/Disassembly/AnnotatedDisassemblyText.swift`
+- **主要出现在**：`Sources/Analysis/AnnotatedDisassembly/AnnotatedDisassemblyText.swift`
 - **延伸阅读**：[提案 0118-function-catalog-and-annotated-disassembly](Evolutions/0118-function-catalog-and-annotated-disassembly.md)「注释式文本」，agent skill 的 `references/disassembly.md`
 
 ### compact annotated text（紧凑注解文本，`AnnotatedTextStyle.compact`）
 
 注解反汇编的第二种排法，内容不变、篇幅少约三成：每行以指令在函数内的偏移开头（`+0x1c`，第一条 `+0x0`），字段之间一个空格、不按列对齐；跳到本函数内的分支与调用，操作数里的目标地址也写成偏移，函数外的照旧留地址；消息发送的注释只写方法（`-[NSOperation isReady]`），不再重复前面 selector 桩的名字 `_objc_msgSend$isReady`。表头与其余注释和默认的对齐样式（`aligned`）一字不差，起点加偏移就是绝对地址。JSON 不受影响，每条指令的 `text` 始终是对齐样式的那一行。与「注释式注解」的关系：注释式注解说的是名字放在哪（行尾注释、操作数不改），紧凑注解文本说的是一行怎么排；改写函数内跳转的操作数是它对「操作数不改」的唯一例外。
 
-- **主要出现在**：`Sources/Analysis/CrossReferenceAnalysis/Disassembly/AnnotatedDisassemblyText.swift`（`FunctionDisassembly.AnnotatedTextStyle`）、`DisassembleRequest.textStyle`、`swift-section disassemble --compact`
-- **延伸阅读**：[提案 0121-compact-annotated-disassembly](Evolutions/0121-compact-annotated-disassembly.md)、[Modules/CrossReferenceAnalysis/FunctionDisassembly.md](Internal/Modules/CrossReferenceAnalysis/FunctionDisassembly.md)「紧凑样式」，agent skill 的 `references/disassembly.md`
+- **主要出现在**：`Sources/Analysis/AnnotatedDisassembly/AnnotatedDisassemblyText.swift`（`FunctionDisassembly.AnnotatedTextStyle`）、`DisassembleRequest.textStyle`、`swift-section disassemble --compact`
+- **延伸阅读**：[提案 0121-compact-annotated-disassembly](Evolutions/0121-compact-annotated-disassembly.md)、[Modules/AnnotatedDisassembly/FunctionDisassembly.md](Internal/Modules/AnnotatedDisassembly/FunctionDisassembly.md)「紧凑样式」，agent skill 的 `references/disassembly.md`
 
 ### context form / Mach-O form / pointer form（读取接口的三种形式）
 
@@ -390,7 +390,7 @@ opaque 尖括号参数归属的第三条规则：协议无任何 anchor 命中�
 
 交叉引用扫描里认某一种语言的那一层。核心层只认与语言无关的东西（调用、桩、槽、寄存器跟踪、字符串），在五个时机问各语言层的识别会话：进入函数、遇到只有它认得的调用目标、调用点、算出一个地址、读一个槽，扫完函数时再告诉它一声。ObjC 层认发送、类与 ivar，Swift 层认类型元数据与 mangled name。核心不 import 任何语言层，新语言加识别器即可，不改核心。
 
-- **主要出现在**：MachOKitExtensions 的 `Sources/MachOCodeReferences/Recognition/`、MachOObjCSection 的 `ObjCCodeReferences`、`CrossReferenceAnalysis/Scanning/SwiftCodeReferenceRecognizer.swift`
+- **主要出现在**：MachOKitExtensions 的 `Sources/MachOCodeReferences/Recognition/`、MachOObjCSection 的 `ObjCCodeReferences`、`SwiftCodeReferences/SwiftCodeReferenceRecognizer.swift`
 - **延伸阅读**：[0097-offline-cross-references-and-symbolication](Evolutions/0097-offline-cross-references-and-symbolication.md)、MachOKitExtensions 的 [MachOCodeReferences.md](https://github.com/MxIris-Reverse-Engineering/MachOKitExtensions/blob/main/Documentations/Internal/MachOCodeReferences.md)
 
 ### reference route（引用路线，`CodeReferenceRoute`）
