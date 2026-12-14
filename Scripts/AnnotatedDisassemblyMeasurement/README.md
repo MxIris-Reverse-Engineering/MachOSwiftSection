@@ -65,3 +65,12 @@ A fact is a call to another function (keyed by the symbol it reaches through any
 Hex-Rays got both `NSRect`-returning Objective-C methods and both seven-argument methods right, and named 315 of 316 selectors — a `_objc_msgSend$<selector>` stub reads as `objc_msgSend(receiver, "<selector>")`. swift-section's 100% is partly by construction, its analysis being one of the two the ground truth rests on: what it shows is that it misses and misnames nothing IDA's disassembler finds. Not measured: how readable the control flow is, where pseudocode is stronger, and indirect calls through a vtable or witness table, which neither names. After seeing these numbers the maintainer kept the `reverse-engineering` skill's default as it is for now.
 
 The compact column was measured on 2026-12-13 with the `feature/compact-annotated-disassembly` branch's release build, on the same samples and ground truth; the aligned and Hex-Rays columns came out unchanged. The compact text has as many lines as the aligned one and states every fact on the line at the fact's offset.
+
+On 2026-12-14 the swift-section columns were measured again with the `feature/annotated-disassembly-exceptions-and-branch-sources` branch's release build (evolution proposal `annotated-disassembly-exceptions-and-branch-sources`), which adds the position notes — `landing pad for …`, `try until …`, `from …` — and keeps a long string's tail. The Hex-Rays outputs of the 2026-12-13 run were reused: the databases and samples are the same, so only `collect_swift_section.py`, `ground_truth.py` and `score.py` ran. Both texts still name all 945 facts, none wrong or missing; the notes lengthen them:
+
+| | swift-section disassemble | swift-section disassemble --compact |
+|---|---|---|
+| characters | 340,212 (was 311,400) | 236,396 (was 220,663) |
+| against Hex-Rays with line addresses | 1.60× (was 1.46×) | 1.11× (was 1.04×) |
+| against the whole Hex-Rays response (259,139) | 1.31× | 0.91× |
+

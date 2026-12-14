@@ -479,9 +479,9 @@ extension LanguageSpecificDataArea {
    - 验收：样例命令加 `--json` → `exceptionRanges` 有 4 项，起止、landing pad、handler 与样例相同；skill 里出现的每个 flag 都能在 `disassemble --help` 里找到（`grep -ohE -- '--[a-z][a-z0-9-]+'` 对照）
    - 证据：样例命令加 `--json` → `exceptionRanges` 4 项，起止、landing pad 与 handler（catchAll、cleanup、cleanup、catchAll）与样例相同；skill 的 `disassembly.md` 提到的 12 个 flag 都在 `disassemble` / `functions` / `refs` / `symbolicate` 的 `--help` 里；`DisassembleRequestTests` 16 条、`DisassemblyCommandTests` 16 条全过。
 
-C1. **检查点：新注释不丢旧事实，篇幅变化有数** —— 依赖：步骤 5、6、7、8
+C1. **检查点：新注释不丢旧事实，篇幅变化有数**（完成）—— 依赖：步骤 5、6、7、8
    - 验收：在 Ultra 上用 release 构建复跑 `Scripts/AnnotatedDisassemblyMeasurement/run_all.sh` → 对齐与紧凑两列仍是 945/945，记下两列的新字符数与相对 Hex-Rays 的倍数；`AnnotatedDisassemblyTests`、`SwiftSectionKitTests`、`SwiftSectionCommandTests` 全绿
-   - 证据：
+   - 证据：Ultra 上 release 构建跑 `collect_swift_section.py`、`ground_truth.py`、`score.py`（Hex-Rays 一侧沿用 12-13 的结果，数据库与样本相同）→ 退出码 0；对齐与紧凑两列都是 945/945、错 0、漏 0；字符数 340,212（1.60×）与 236,396（1.11×）。三组测试见第 4–8 步的证据。
 
 9. **文档**（完成）—— 本库表里的文档各行
    - 依赖：C1
@@ -497,7 +497,18 @@ C1. **检查点：新注释不丢旧事实，篇幅变化有数** —— 依赖�
 
 ## 实测结果
 
-实现后填写。
+- **样例**：`+[NSColor disabledControlTextColor]`（macOS 27.2 归档 cache）的对齐、紧凑两种文本与详细设计里的样例逐字相同，`--json` 的 `exceptionRanges` 四项与之对应。
+- **对照 LLVM 工具**（本机 Finder 的 arm64e slice）：17,774 条 LSDA descriptor 逐条相同、不多不少；594 个 FDE 里 416 个带 LSDA 的地址相同，其余读 FDE 不出错。27.2 归档 cache 的 AppKit 全部带 LSDA 的函数解析成功。
+- **测量**（0118 的 40 个样本，Ultra，release 构建）：
+
+  | | 对齐样式 | 紧凑样式 |
+  |---|---|---|
+  | 事实 | 945/945（错 0、漏 0） | 945/945（错 0、漏 0） |
+  | 字符数 | 340,212（原 311,400，+9.3%） | 236,396（原 220,663，+7.1%） |
+  | 对 Hex-Rays 带行地址（212,963） | 1.60×（原 1.46×） | 1.11×（原 1.04×） |
+  | 对 Hex-Rays 经 MCP 的完整响应（259,139） | 1.31× | 0.91× |
+
+  篇幅增加来自位置注释（landing pad、try 范围、`from`）与印全的 81–120 个字符的字符串。
 
 ## 后续项
 
