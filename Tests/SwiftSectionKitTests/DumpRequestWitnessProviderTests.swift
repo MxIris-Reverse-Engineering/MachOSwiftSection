@@ -112,8 +112,10 @@ struct DumpRequestWitnessProviderTests {
         #expect(Self.witnessLines(of: output.printedProduct).isEmpty, "\(output.printedProduct)")
     }
 
-    /// The factory may read a whole cache; a host cancelling the dump then
-    /// stops it, rather than seeing a warning and the whole dump printed.
+    /// The factory may read a whole cache. One that throws
+    /// `CancellationError` — as one that finds its task cancelled does —
+    /// stops the dump, rather than leaving a warning and the whole dump
+    /// printed. The dump itself checks for cancellation nowhere else.
     @Test func aCancelledProviderFactoryCancelsTheDump() async throws {
         let source = try Self.fixtureInput()
         let output = RecordingOutput()

@@ -41,7 +41,7 @@ try await request.run(output: recordingOutput, environment: environment)
 
 **长类型拆行**（`multilineTypeFormatting`，提案 [0102](../../../Evolutions/0102-multiline-type-formatting.md)）：两个请求都只在出口调用一次 `MultilineTypeFormatting.format(_:)`：`InterfaceRequest.run` 在 `printRoot()` 之后、写文件或交给输出端之前，`DumpSession.dump` 在拿到一个顶层声明之后。打印器与 `DumperConfiguration` 都不知道这件事；dump 的头部注释块（`InterfaceHeaderBlock`）不经过它。`MultilineTypeFormatting` 来自 `SwiftDeclarationRendering`，本模块不重新导出它，`swift-section` 与 `SwiftSectionKitTests` 各自直接依赖那个模块。默认 `nil`，产物逐字节不变。
 
-**witness 的实现**（`witnessImplementationProviderFactory`）：只有 `dump` 有，是宿主给的注入口，本库不带实现——读 arm64 代码的那一份随代码交叉引用移出了本仓库，CLI 也不设它。工厂收请求的 `MachOSource` 与加载出的 `MachOFile`，返回一个 `WitnessImplementationProviding`；`run` 在打印第一个声明之前调用它一次，结果装进 `DeclarationRenderConfiguration.witnessImplementationProvider`，打印时每次询问只是查表，所以工厂要在返回前把整个镜像的 witness 算完。witness 的位置（槽位、resilient 记录）由 `SwiftDeclarationRendering` 的 `ConformanceWitnessSites` 给，它与 `WitnessSite`、`WitnessRecordKind` 以 `@_spi(Internals) public` 开放，宿主的实现与 dumper 因此读同一组地方。工厂返回 `nil` 时不打 witness 行；抛错时报一条 warning、照常 dump、不打 witness 行；不设时不读任何槽位，输出逐字节不变。
+**witness 的实现**（`witnessImplementationProviderFactory`）：只有 `dump` 有，是宿主给的注入口，本库不带实现——读 arm64 代码的那一份随代码交叉引用移出了本仓库，CLI 也不设它。工厂收请求的 `MachOSource` 与加载出的 `MachOFile`，返回一个 `WitnessImplementationProviding`；`run` 在打印第一个声明之前调用它一次，结果装进 `DeclarationRenderConfiguration.witnessImplementationProvider`，打印时每次询问只是查表，所以工厂要在返回前把整个镜像的 witness 算完。witness 的位置（槽位、resilient 记录）由 `SwiftDeclarationRendering` 的 `ConformanceWitnessSites` 给，它与 `WitnessSite`、`WitnessRecordKind` 以 `@_spi(Internals) public` 开放，宿主的实现与 dumper 因此读同一组地方。工厂返回 `nil` 时不打 witness 行；抛错时报一条 warning、照常 dump、不打 witness 行，唯独 `CancellationError` 原样抛出、dump 就此停下（宿主在工厂读代码时取消了任务，不该再看到一条警告和一整份 dump）；不设时不读任何槽位，输出逐字节不变。
 
 **ObjC 祖先链**：`dump` 没有 indexer，`override` / 显式 selector 注释要用的 `ObjCAncestorResolver` 由 `run` 自己注册，与 interface 的 indexer 用同一组依赖搜索路径。
 
@@ -88,7 +88,7 @@ evolution 的 `--interface` 与 `--json` / `--summary-only` 互斥（包装层�
 
 - `ABIRequestTests` 整个套件共用一份 fixture 的 snapshot 文档（静态 `Task`），只索引一次。它测 `@available` 平台推断失败时，平台不同的输入是现场改写了 `LC_BUILD_VERSION` 的 fixture 副本（`FixtureFiles.makeCopy(of:buildPlatform:in:)`）；副本的 UUID 与原件相同，每个按镜像的缓存都会把它当成原件，所以只能交给在索引之前就结束的用例。
 - `PrivateDeclarationSourceFileRequestTests` 的 dump 与 interface 各共用一份打开开关的 fixture 输出（静态 `Task`，四个用例只跑一次）；公开类型的私有成员用 `LocalTypeFixture`，那两条用例按惯例声明 `ExclusiveImageAccess(LocalTypeFixture.exclusiveAccessName)`，测试目标因此依赖 `SwiftSectionTestingSupport`。
-- `DumpRequestWitnessProviderTests` 用 `SwiftSectionTestingSupport` 的 `WitnessImplementationProviderDouble` 替身做工厂，钉住三件事：接上工厂时 dump 印出 witness 行，不设工厂时一行都没有，工厂抛错时报 warning 并照常打印。dumper 一侧怎么问、怎么排版在 `SwiftDumpTests` 的 `WitnessImplementationDumpTests`，用同一个替身。
+- `DumpRequestWitnessProviderTests` 用 `SwiftSectionTestingSupport` 的 `WitnessImplementationProviderDouble` 替身做工厂，钉住五件事：接上工厂时 dump 印出 witness 行，不设工厂时一行都没有，工厂返回 `nil` 时既无 witness 行也无 warning，工厂抛错时报 warning 并照常打印，工厂抛 `CancellationError` 时 dump 随之抛出、不报 warning 也不打印。dumper 一侧怎么问、怎么排版在 `SwiftDumpTests` 的 `WitnessImplementationDumpTests`，用同一个替身。
 - `ClassesWithoutClassObjectsRequestTests` 对测试时现编的 `ClassesWithoutClassObjectsFixture` 跑 `objc dump`，钉住两处 ObjC 请求经 `ObjCSuppliedClass.swiftClassesWithoutClassObjects(in:)` 把没有 class object 的 Swift 类交给 ObjC indexer：泛型类与 `__objc_stublist` 登记的类连同 MachOObjCSection 写的注释一起列出，没有 ObjC 祖先的 Singleton 类不列（提案 [0078](../../../Evolutions/0078-objc-classes-without-class-objects.md)）。
 
 ## 相关文档

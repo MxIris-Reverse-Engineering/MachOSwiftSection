@@ -73,7 +73,7 @@ let interface = formatting.format(try await printer.printTypeDefinition(definiti
 
 格式化只加换行和缩进；文字、semantic type、identifier 以及各种 visibility / definition / annotation region 都和打印时一样，从格式化过的父定义里取出的嵌套定义，等于这个定义单独打印再格式化。
 
-`DumpRequest` 收 `witnessImplementationProviderFactory`：宿主经它在每个函数类 protocol witness 下面加几行，写出它的 witness table 槽位或 resilient 记录通向哪里。工厂收请求的 `MachOSource` 与加载出的 `MachOFile`，在打印第一个声明之前调用一次；它返回的 provider 每个 witness 问一次，所以此前就该读完整个镜像。本库不带工厂，命令行也不设；不设时不读任何槽位，dump 不变。工厂抛错时报一条 warning，dump 照常打印、不带 witness 行。
+`DumpRequest` 收 `witnessImplementationProviderFactory`：宿主经它在每个函数类 protocol witness 下面加几行，写出它的 witness table 槽位或 resilient 记录通向哪里。工厂收请求的 `MachOSource` 与加载出的 `MachOFile`，在打印第一个声明之前调用一次；它返回的 provider 每个 witness 问一次，所以此前就该读完整个镜像。本库不带工厂，命令行也不设；不设时不读任何槽位，dump 不变。工厂抛错时报一条 warning，dump 照常打印、不带 witness 行；它抛 `CancellationError` 时 dump 随之停下。
 
 二进制用 `MachOSource` 指明：瘦或胖的文件、dyld shared cache 文件里的一个镜像、或运行系统 cache 里的一个镜像。`snapshot`、`diff`、`evolution` 收 `SnapshotSource.path`，它可以指向二进制，也可以指向 snapshot 文档；和命令行一样，按文件第一个非空白字节区分。
 
