@@ -131,8 +131,8 @@ struct ExceptionRangeTests {
     }
 
     /// A catch of a class this image defines names the class's exception
-    /// record: through the slot's binding, or, when the linker rebased the
-    /// slot to the record, through the symbol at the address it holds.
+    /// record too: the compiler emits it weak, so its slot is bound by name
+    /// like any other.
     @Test func aCatchOfAClassOfThisImageNamesItsRecord() throws {
         let ranges = try Self.exceptionRanges(ofFunctionNamed: "_catchesAnErrorOfThisImage")
         let names = ranges.flatMap(\.handlers).compactMap { handler -> String? in

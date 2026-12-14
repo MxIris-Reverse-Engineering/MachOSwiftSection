@@ -105,7 +105,8 @@ extension CrossReferenceAnalyzer {
     /// The runs of `function`'s instructions whose exceptions land at a
     /// landing pad, read from its language-specific data area: a call-site
     /// record with no landing pad is left out, one with no action is a
-    /// cleanup, and a type-table entry is named by what lies at it. A data
+    /// cleanup, and a type-table entry is named by what lies at it — the
+    /// type's record, or the slot binding it. A data
     /// area that cannot be read leaves the function with none, and is
     /// logged — the disassembly itself does not depend on it.
     private func exceptionRanges(of function: CodeFunction) -> [ExceptionRange] {
@@ -129,25 +130,13 @@ extension CrossReferenceAnalyzer {
                 case .catchType(.direct(let address)?):
                     return .catching(ExceptionType(address: address, symbolication: exceptionTypeSymbolication(of: address, inImageAt: imageIndex)))
                 case .catchType(.indirect(let slotAddress)?):
-                    return .catching(exceptionType(throughSlotAt: slotAddress, inImageAt: imageIndex))
+                    return .catching(ExceptionType(address: slotAddress, symbolication: exceptionTypeSymbolication(of: slotAddress, inImageAt: imageIndex)))
                 case .exceptionSpecification:
                     return .exceptionSpecification
                 }
             }
             return ExceptionRange(addresses: callSite.addresses, landingPad: landingPad, handlers: handlers)
         }
-    }
-
-    /// The type an indirect type-table entry names: the slot, when what it
-    /// holds has a name — a bind's symbol — or else the address it holds,
-    /// where the symbol of the type information itself lies (a dyld shared
-    /// cache rebases such a slot to another image's record).
-    private func exceptionType(throughSlotAt slotAddress: UInt64, inImageAt imageIndex: Int) -> ExceptionType {
-        let slotSymbolication = exceptionTypeSymbolication(of: slotAddress, inImageAt: imageIndex)
-        if case .pointerSlot(_, .unrecognized(let heldAddress)) = slotSymbolication.meaning {
-            return ExceptionType(address: heldAddress, symbolication: exceptionTypeSymbolication(of: heldAddress, inImageAt: imageIndex))
-        }
-        return ExceptionType(address: slotAddress, symbolication: slotSymbolication)
     }
 
     /// What a type-table address is, read as an operand address is: in the

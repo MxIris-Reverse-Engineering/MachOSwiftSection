@@ -35,9 +35,10 @@ public enum ExceptionHandler: Sendable, Hashable {
 
 /// The type a handler catches, as the type table names it.
 public struct ExceptionType: Sendable, Hashable {
-    /// The unslid address of the type's runtime information — a C++
-    /// `std::type_info`, an Objective-C `_OBJC_EHTYPE_$_…` record — or, for
-    /// an indirect type-table entry whose slot is bound by name, the slot.
+    /// The unslid address the type-table entry gives: the type's runtime
+    /// information — a C++ `std::type_info`, an Objective-C
+    /// `_OBJC_EHTYPE_$_…` record — or, for an indirect entry, the pointer
+    /// slot binding it.
     public let address: UInt64
     /// What lies at ``address``, as the analyzer's symbolication tells it.
     public let symbolication: AddressSymbolication

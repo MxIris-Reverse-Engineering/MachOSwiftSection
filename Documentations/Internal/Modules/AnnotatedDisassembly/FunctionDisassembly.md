@@ -27,7 +27,7 @@ print(disassembly.annotatedText(style: .compact))                               
 
 - 没有 landing pad 的记录丢掉：出异常时直接穿过函数。
 - 没有 action 的记录是 `[.cleanup]`；action 链逐条换成 `ExceptionHandler`：空类型表项是 `.catchAll`，非空的是 `.catching(ExceptionType)`，负的 filter 是 `.exceptionSpecification`。
-- `ExceptionType` 是类型表项给的地址与它的 `AddressSymbolication`。间接表项给的是槽：槽绑定了名字（`.pointerSlot(_, .importedSymbol)`）就留槽；槽里只有地址（cache 把它 rebase 到别的镜像）就跟到那个地址，那里的符号才是类型名。
+- `ExceptionType` 是类型表项给的地址（直接表项是类型记录本身，间接表项是绑定它的槽）与它的 `AddressSymbolication`，读法与地址操作数相同：先在函数所在的镜像里查，镜像在 cache 里又查不到时到整个 cache 里查。cache 把镜像绑定类型记录用的 GOT 放在所有镜像之外，只按镜像查就是 `unmapped`（`aCatchOfANamedTypeIsNamedThroughItsSlot` 钉住）。同一镜像定义的异常类，编译器把它的记录写成 weak，槽同样按名字绑定。
 - 读不出（越界、编码不认识、版本不对）时这个函数没有范围，`#log(.error)` 一条（subsystem `com.machoswiftsection.annotated-disassembly`、category `ExceptionRangeReading`），反汇编照常给出——反汇编不依赖它。
 
 `@catch (id)` 读出来是 `_OBJC_EHTYPE_id` 的 catch，不是空表项；`@catch (NSException *)` 是 `_OBJC_EHTYPE_$_NSException`；C++ 的 `catch (const std::runtime_error &)` 是 `__ZTISt13runtime_error`。纯 Swift 代码没有 LSDA。

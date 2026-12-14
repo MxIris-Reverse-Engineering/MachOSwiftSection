@@ -51,7 +51,7 @@
 - **注释**：
   - 每段范围的第一条指令写 `try until <结束> -> landing pad <着陆点>`（结束地址不含在范围内）。
   - landing pad 那一行写 `landing pad for <起点>..<<结束>: <handler>`。几段共用一个 landing pad 时逐段列出、用 `, ` 隔开；handler 写 `cleanup`、`catch all`、`catch <类型>` 或 `exception specification`，多个也用 `, ` 隔开。
-  - 类型名：`_OBJC_EHTYPE_$_NSException` 写成 `NSException`，`_OBJC_EHTYPE_id` 写成 `id`，C++ 的类型信息照这份文本对 C++ 符号的一贯写法印 mangled 名（`__ZTISt13runtime_error`）；没有名字的写地址。间接表项的槽只有地址、说不出绑定的名字时（cache 把它 rebase 到别的镜像），跟到槽里存的地址取那里的符号。
+  - 类型名：`_OBJC_EHTYPE_$_NSException` 写成 `NSException`，`_OBJC_EHTYPE_id` 写成 `id`，C++ 的类型信息照这份文本对 C++ 符号的一贯写法印 mangled 名（`__ZTISt13runtime_error`）；没有名字的写地址。类型表项的地址与地址操作数同一种读法：先在函数所在的镜像里查，镜像在 cache 里又查不到时到整个 cache 里查——cache 把镜像绑定类型记录用的 GOT 放在所有镜像之外。
   - landing pad 落在本函数之外时（LPStart 不省略，或代码被拆进 `.cold` 段），写地址并附它所在函数的名字，与调用目标的写法相同。
 - **JSON**：每个函数多一个 `exceptionRanges` 数组，空也写出来。
 
@@ -104,7 +104,7 @@ MachOKitExtensions（路径相对它的仓库根）：
 | `Package.swift` · `AnnotatedDisassembly` | 修改 | 加 `MachOUnwindTables` 产品依赖；开发期经 `swift package edit` 用本地分支，落地时 MachOKitExtensions 下限抬到 3.9.0 并补注释 | 用新模块 | 4、10 |
 | `Sources/Analysis/AnnotatedDisassembly/ExceptionRange.swift` · `ExceptionRange`、`ExceptionHandler`、`ExceptionType` | 新增 | 公开模型 | 让使用方拿到异常范围 | 4 |
 | `Sources/Analysis/AnnotatedDisassembly/FunctionDisassembly.swift` · `FunctionDisassembly` | 修改 | 加 `exceptionRanges`，`init` 加带默认值的参数 | 同上，源码兼容 | 4 |
-| `Sources/Analysis/AnnotatedDisassembly/CrossReferenceAnalyzer+Disassembly.swift` · `disassembly(of:)` | 修改 | 调 `UnwindTableReader`，丢掉没有 landing pad 的 call site，符号化类型表项（说不出名字的槽跟到它存的地址）；落在函数之外的 landing pad 也取所在函数的名字；读不出时为空并记日志 | 组装模型 | 4、5 |
+| `Sources/Analysis/AnnotatedDisassembly/CrossReferenceAnalyzer+Disassembly.swift` · `disassembly(of:)` | 修改 | 调 `UnwindTableReader`，丢掉没有 landing pad 的 call site，符号化类型表项（cache 镜像查不到时到整个 cache 查）；落在函数之外的 landing pad 也取所在函数的名字；读不出时为空并记日志 | 组装模型 | 4、5 |
 | `Sources/Analysis/AnnotatedDisassembly/AnnotatedDisassemblyText.swift` · `AnnotatedDisassemblyRenderer` | 修改 | `try until` / `landing pad for` 注释（5）、`from` 注释（6）、`quoted(_:)` 保留结尾（7） | 三处可读性改进 | 5–7 |
 | `Sources/Commands/SwiftSectionKit/CrossReferences/DisassembleRequest.swift` · `document(of:analyzer:)` | 修改 | 每个函数写 `exceptionRanges` | JSON 使用方 | 8 |
 | `Sources/Executables/swift-section/Commands/DisassembleCommand.swift` | 修改 | `--help` 的说明加上三种新注释 | `--help` 就是 CLI 的文档 | 8 |
@@ -228,7 +228,7 @@ public struct ExceptionType: Sendable {
     /// The unslid address the type-table entry gives: the type's runtime
     /// information (a C++ `std::type_info`, an Objective-C
     /// `_OBJC_EHTYPE_$_…` record), or, for an indirect entry, the pointer
-    /// slot holding its address.
+    /// slot binding it.
     public let address: UInt64
     /// What lies at `address`, as the analyzer's symbolication tells it.
     public let symbolication: AddressSymbolication
@@ -311,7 +311,7 @@ extension LanguageSpecificDataArea {
 两个查询都是 typed throws（`throws(UnwindTableError)`）。
 
 - `__unwind_info` 里的函数偏移与 LSDA 偏移都相对镜像的 Mach header；cache 镜像同样如此（前期调研里 AppKit 的解码按这个约定换算成地址，与 Hopper 一致）。换算经 `CodeImage` 已有的 `unslidAddress(atHeaderOffset:)`。
-- 门面的转换：`landingPad == nil` 的 call site 丢掉；`actions` 为空记成 `[.cleanup]`；`.catchType(nil)` 记成 `.catchAll`；`.catchType(entry)` 记成 `.catching`，地址取直接地址或槽地址，再经 `symbolication(of:at:)` 符号化；`.exceptionSpecification` 只留种类。
+- 门面的转换：`landingPad == nil` 的 call site 丢掉；`actions` 为空记成 `[.cleanup]`；`.catchType(nil)` 记成 `.catchAll`；`.catchType(entry)` 记成 `.catching`，地址取直接地址或槽地址，按地址操作数的规则符号化（本镜像查不到、镜像在 cache 里时到整个 cache 查）；`.exceptionSpecification` 只留种类。
 
 ### 注释的拼法
 
@@ -534,5 +534,5 @@ C1. **检查点：新注释不丢旧事实，篇幅变化有数**（完成）—
 | 2026-12-14 | SPI 照 MachOKitExtensions 的写法 | 错误是带关联值的 enum（同 `FunctionDisassemblyError`）；多给 LSDA 在哪、出自哪张表，对照测试按来源分开比；`LanguageSpecificDataArea` 有按字节解析的初始化器给手造表的测试用；查询用 typed throws |
 | 2026-12-14 | DWARF 模式的函数先读 FDE | 实测链接器把 DWARF 模式、带 LSDA 的函数也列进 LSDA index，但 libunwind 对这种函数只读 FDE，照它的顺序读 |
 | 2026-12-14 | 第 4 步的样本改用 fixture 与 27.2 归档 cache | 本机 cache 随系统更新而变（Ultra 已是 26B131），归档的 27.2 不变；ObjC 加 C++ 的 fixture 覆盖三种类型名与 cleanup |
-| 2026-12-14 | 间接类型表项的槽说不出名字时，跟到它存的地址 | cache 把这种槽 rebase 到别的镜像里的记录，槽本身只有地址；记录处的符号才是类型名 |
+| 2026-12-14 | 类型表项按地址操作数的规则符号化 | 审查要求给「槽说不出名字就跟到它存的地址」补测试；测试表明 cache 里的槽其实按名字绑定，只是在所有镜像之外，按函数所在镜像查成了 unmapped。改为 cache 镜像查不到就到整个 cache 查，删掉那条在真实数据里走不到的分支（变异验证：关掉它，cache 与同镜像异常类两条测试照样通过） |
 | 2026-12-14 | C++ 类型信息照这份文本对 C++ 符号的一贯写法印 mangled 名 | `DisplayNameSpeller` 只解 Swift 名，整份注解文本的 C++ 名都是 mangled 的；`catch __ZTISt13runtime_error` 与之一致 |
