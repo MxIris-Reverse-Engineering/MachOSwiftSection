@@ -200,10 +200,10 @@ private final class AnnotatedDisassemblyRenderer {
             notes += landingPadNotes(for: ranges)
         }
         for range in exceptionRangesByStart[instruction.address] ?? [] {
-            notes.append("try until " + spell(inFunctionAddress: range.addresses.upperBound) + " -> landing pad " + spell(inFunctionAddress: range.landingPad))
+            notes.append("try until " + spell(rangeEnd: range.addresses.upperBound) + " -> landing pad " + spell(address: range.landingPad))
         }
         if let sources = branchSourcesByTarget[instruction.address] {
-            notes.append("from " + sources.map { spell(inFunctionAddress: $0) }.joined(separator: ", "))
+            notes.append("from " + sources.map { spell(address: $0) }.joined(separator: ", "))
         }
         return notes
     }
@@ -220,7 +220,7 @@ private final class AnnotatedDisassemblyRenderer {
             }
         }
         return groups.map { group in
-            let spelledRanges = group.ranges.map { spell(inFunctionAddress: $0.addresses.lowerBound) + "..<" + spell(inFunctionAddress: $0.addresses.upperBound) }
+            let spelledRanges = group.ranges.map { spell(address: $0.addresses.lowerBound) + "..<" + spell(rangeEnd: $0.addresses.upperBound) }
             return "landing pad for " + spelledRanges.joined(separator: ", ") + ": " + group.handlers.map(handlerName(of:)).joined(separator: ", ")
         }
     }
@@ -252,15 +252,25 @@ private final class AnnotatedDisassemblyRenderer {
         return displaySymbolName(symbol)
     }
 
-    /// An address a note names: in this function — its end included, which
-    /// a range's upper bound may be — as the style spells a position there;
-    /// anywhere else as the address, with the function holding it when one
-    /// is known.
-    private func spell(inFunctionAddress address: UInt64) -> String {
+    /// An instruction's address a note names — a landing pad, a branch, a
+    /// range's start: in this function as the style spells a position
+    /// there; anywhere else — the address the function ends at included,
+    /// the next function's first instruction — as the address, with the
+    /// function holding it when one is known.
+    private func spell(address: UInt64) -> String {
+        guard liesInFunction(address) else { return spell(outsideAddress: address) }
+        return style == .compact ? position(of: address) : Self.hexadecimal(address)
+    }
+
+    /// A range's end, which may be the address the function ends at: there
+    /// it is the end of this function, spelled as a position.
+    private func spell(rangeEnd address: UInt64) -> String {
         let start = disassembly.function.location.address
-        if address >= start, address - start <= UInt64(max(disassembly.function.size, 0)) {
-            return style == .compact ? position(of: address) : Self.hexadecimal(address)
-        }
+        guard address >= start, address - start <= UInt64(max(disassembly.function.size, 0)) else { return spell(outsideAddress: address) }
+        return style == .compact ? position(of: address) : Self.hexadecimal(address)
+    }
+
+    private func spell(outsideAddress address: UInt64) -> String {
         let location = CodeLocation(imageIndex: disassembly.function.location.imageIndex, address: address)
         guard disassembly.referencedFunctions[location] != nil else { return Self.hexadecimal(address) }
         return Self.hexadecimal(address) + " (" + functionName(at: location) + ")"
