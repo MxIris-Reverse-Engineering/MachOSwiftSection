@@ -7,6 +7,8 @@
 愿景**不做具体决定**，它划定一个方向的边界与取舍原则，让后续每个提案不必重新论证一遍。
 具体怎么做写在各自的提案里。
 
+> **2026-12-14 起的方向调整**：反汇编与代码交叉引用功能以后全部移到私有的 swift-decompiler，开源库（本库、MachOKitExtensions、MachOObjCSection、swift-capstone）不再保留反汇编功能。下文「我们选的方向」第 6 条的分层描述的是迁移之前的现状；迁移之前不再往开源库的这些模块里加新能力，新的这类能力先定放在哪。迁移的范围、顺序，以及对 RuntimeViewer、`swift-section` 的 `refs` / `functions` / `disassemble` / `symbolicate` 子命令的影响，由迁移提案定。
+
 ## 这是什么领域
 
 从 Mach-O 的字节出发，产出 agent 读懂一段代码在做什么所需的全部材料，覆盖 Apple 平台的 arm64 / arm64e
@@ -26,7 +28,7 @@
   skill 规定的逆向流程。
 
 涉及的仓库：MachOKit（fork）、MachOKitExtensions、MachOObjCSection、本库（`CrossReferenceAnalysis`、
-`SwiftThunkAnalysis`、`swift-section`）、swift-capstone、RuntimeViewer。
+`SwiftThunkAnalysis`、`swift-section`）、swift-capstone、RuntimeViewer。迁移之后，反汇编与代码交叉引用归 swift-decompiler（私有）。
 
 **不算在内的**，见文末「不在此愿景内」：伪代码、运行时检查与跟踪、交互式标注、x86_64。
 
@@ -182,6 +184,7 @@
 5. **保留按镜像的 `CodeLocation`，另给一张全 cache 的地址符号化表。** 统一地址空间里最有价值的是「任何地址
    都能说出它是什么」，这一点用符号化器单独提供，不推翻已有的模型和 RuntimeViewer 的查询层。
 6. **分层：与语言无关的部分归 MachOKitExtensions，ObjC 专属的归 MachOObjCSection，Swift 专属的与命令入口留在本库。** 与语言无关的包括读取、地址换算、桩与槽的解析，也包括分析本身的核心——指令扫描、函数表、字符串、符号化；ObjC 专属的是消息发送、类引用、ivar、方法列表这类识别。核心经扩展点接纳各语言层的识别，不认识任何一种语言，对新语言封闭、对扩展开放。自 MachOKitExtensions 2.0.0 起，本库原来的整个 Mach-O 层（读取、指针、按镜像的缓存、依赖闭包、符号表与采集，外加一个 C/C++ 符号索引）都在那里，本库的 `Sources/MachO/` 分组已经没有了（MachOKitExtensions 草案 `move-macho-infrastructure-modules`）；不依赖 Swift 元数据的新通用代码直接写进 MachOKitExtensions。交叉引用是先在本库按这几层写成独立模块、用源码扫描守住每层能 import 什么、量过之后再整体搬过去的（0097 拆层，提案 [0098 move-cross-reference-layers](../Evolutions/0098-move-cross-reference-layers.md) 搬家）；本库里的模块名刻意不同于落脚处的名字，免得与已发布版本的同名模块冲突。除了修 bug，不往 MachOKit fork 里加新能力。
+   - **2026-12-14 改向**：这套分层只管迁移之前。反汇编与代码交叉引用将整体移到私有的 swift-decompiler，开源库不再保留；迁移之前不再往开源库的这些模块里加新能力。提案 annotated-disassembly-exceptions-and-branch-sources（异常范围与跳入来源）因此做完后停在功能分支上，不在开源库发版，迁移时一起搬。
 7. **标准答案**：反汇编对 `otool -tV`；fixup 对本机 cache 的 `dyld_info -fixups`；交叉引用以 IDA（查到两跳）
    为主要参照，Binary Ninja 为辅——第 1 条的实测里，IDA 两跳的召回是 99.4%，Binary Ninja 经 MCP 是 67.6%。
    最可靠的仍是 `otool -tV` 加独立寄存器跟踪生成的标准答案，那次实测就是这样做的。
@@ -236,7 +239,7 @@
 | [0118-function-catalog-and-annotated-disassembly](../Evolutions/0118-function-catalog-and-annotated-disassembly.md) | Implemented | 第 2 阶段：`swift-section functions` / `disassemble`、MachOKitExtensions 的 `MachODisassembly`（3.6.0）、swift-capstone 与 `otool -tV` 的对拍、RuntimeViewer 的 CLI 与 MCP。「我们选的方向」第 1 条要求的注解汇编对比伪代码的测量没在这次做，2026-12-13 作为提案的后续项补做（`Scripts/AnnotatedDisassemblyMeasurement/`），结果写在第 1 条 |
 | [0121-compact-annotated-disassembly](../Evolutions/0121-compact-annotated-disassembly.md) | Implemented | 「我们选的方向」第 1 条的后续：测量显示注解反汇编篇幅是 Hex-Rays 的 1.46 倍，加紧凑写法（每行函数内偏移、去掉对齐空格与重复的存根名）把它压到约 1.04 倍，落地后重测，再决定第 7 阶段 |
 | [0122-split-cross-reference-analysis](../Evolutions/0122-split-cross-reference-analysis.md) | Implemented | 「我们选的方向」第 6 条的分层：把本库这一层再拆成 Swift 识别层 `SwiftCodeReferences`、门面 `CrossReferenceAnalysis` 与注解反汇编 `AnnotatedDisassembly`，只查交叉引用的使用方不再链接 Capstone |
-| [draft-annotated-disassembly-exceptions-and-branch-sources](../Evolutions/draft-annotated-disassembly-exceptions-and-branch-sources.md) | Accepted | 第 4 阶段的头一块：2026-12-14 拿同一函数对比 IDA 9.4 与 Hopper 6.4.3 后，学 Hopper 标 try 范围与 landing pad（读函数的 LSDA，MachOKitExtensions 新模块 `MachOUnwindTables`）、跳转目标写来源，并让长字符串保留结尾 |
+| [draft-annotated-disassembly-exceptions-and-branch-sources](../Evolutions/draft-annotated-disassembly-exceptions-and-branch-sources.md) | Deferred | 第 4 阶段的头一块：学 Hopper 标 try 范围与 landing pad（读函数的 LSDA，MachOKitExtensions 新模块 `MachOUnwindTables`）、跳转目标写来源、长字符串保留结尾。2026-12-14 在两条功能分支上做完、过了三轮自审，因上面的方向调整不在开源库发版，迁移到 swift-decompiler 时一起搬 |
 
 ---
 
