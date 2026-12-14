@@ -11,7 +11,7 @@ AnnotatedDisassembly 给出一个函数带名字的反汇编：`CrossReferenceAn
 
 使用方：`swift-section disassemble`（经 [SwiftSectionKit](SwiftSectionKit.md) 的 `DisassembleRequest`）；RuntimeViewer 的 `CrossReferenceQuery.disassembly(of:inImageAt:style:)`。
 
-提案：[0118-function-catalog-and-annotated-disassembly](../../Evolutions/0118-function-catalog-and-annotated-disassembly.md)（注解反汇编）、[0121-compact-annotated-disassembly](../../Evolutions/0121-compact-annotated-disassembly.md)（紧凑写法）、[draft-split-cross-reference-analysis](../../Evolutions/draft-split-cross-reference-analysis.md)（拆成单独的模块）。
+提案：[0118-function-catalog-and-annotated-disassembly](../../Evolutions/0118-function-catalog-and-annotated-disassembly.md)（注解反汇编）、[0121-compact-annotated-disassembly](../../Evolutions/0121-compact-annotated-disassembly.md)（紧凑写法）、[0122-split-cross-reference-analysis](../../Evolutions/0122-split-cross-reference-analysis.md)（拆成单独的模块）。
 
 依赖：`CrossReferenceAnalysis`；MachOKitExtensions 的 `MachOCodeReferences` 与 `MachODisassembly`、MachOObjCSection 的 `ObjCCodeReferences`（都是 `@_spi(Internals)`）。
 

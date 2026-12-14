@@ -1,13 +1,13 @@
-# Draft - 拆分 CrossReferenceAnalysis：Swift 识别层与注解反汇编各成一个 target
+# 0122 - 拆分 CrossReferenceAnalysis：Swift 识别层与注解反汇编各成一个 target
 
-- **状态**: In Progress
+- **状态**: Implemented
 - **作者**: JH
 - **创建日期**: 2026-12-13
 - **最后更新**: 2026-12-14
 - **所属愿景**: [不依赖 IDA 的逆向](../Visions/ReverseEngineeringWithoutIDA.md)
 - **关联提案**: [0097-offline-cross-references-and-symbolication](0097-offline-cross-references-and-symbolication.md)（把交叉引用拆成核心、ObjC、Swift 三层）、[0098 move-cross-reference-layers](0098-move-cross-reference-layers.md)（把下两层搬出本库）、[0118-function-catalog-and-annotated-disassembly](0118-function-catalog-and-annotated-disassembly.md)（加进反汇编）、[0121-compact-annotated-disassembly](0121-compact-annotated-disassembly.md)（必须先落地）
 - **实现分支 / PR**: 本库与 RuntimeViewer 各一条 `feature/split-cross-reference-analysis`
-- **配套文档**: 待定 —— 落地时登记
+- **配套文档**: 模块总结 [SwiftCodeReferences](../Internal/Modules/SwiftCodeReferences.md)、[AnnotatedDisassembly](../Internal/Modules/AnnotatedDisassembly.md)（类型文档 [FunctionDisassembly](../Internal/Modules/AnnotatedDisassembly/FunctionDisassembly.md) 随之搬入）
 - **网页版**: 同目录同名的 `.html`
 
 ## 摘要
@@ -366,3 +366,4 @@ C2. **检查点：两个仓库都拆完、对得上** —— 依赖：步骤 5�
 | 2026-12-14 | 整体自审第 2 轮 | 10 条：`AddressSymbolication.md` 两处断链与过时的测试说明、`AGENTS.md` 与 `ProjectMap.md` 各一处过时的依赖描述、`SwiftCodeReferences.md` 对使用方的说法，都改了；`SwiftCodeReferences` 的 `SwiftSymbols` 与门面的 `ARM64InstructionDecoding` 两条没人 import 的依赖去掉；C1 证据补写自审删依赖之后的重编与重跑；RuntimeViewer `AGENTS.md` 里 `RuntimeViewerCrossReferences` 的说明补上 `AnnotatedDisassembly`；RuntimeViewer 提交先于 `check` 的偏离登记为已裁决清单 A118；演进账本一节在收尾落地时写并编号，与紧凑写法（第 173 节）的做法一致 |
 | 2026-12-14 | 整体自审第 3 轮（最后一轮） | 7 条：`CrossReferenceAnalyzer.md` 的断锚点（本分支改了小节标题）、`MemoryAccessScanTests` 扫描范围的说法、门面源码里的类型注释仍说门面就是 Swift 层，以及几处「本层的」措辞、`ProjectMap.md` 一处、`AGENTS.md` 一句的适用范围，都改了；两条测名字拼法的测试归位与基线就有的依赖声明不一致记为后续项。链接检查补上锚点，与基线对比无新增断链。这一轮的修复没有下一轮复审 |
 | 2026-12-14 | 实现完成，待用户看过后收尾 | 步骤 1–6 与 C1、C2 完成；第 7 步（本库落地、RuntimeViewer 改钉新版本并跑 Tuist 的 `check`）留给 `finish-feature`。文档判断：新增两篇模块总结、搬一篇类型文档、`AGENTS.md` 与索引同步，不另写使用指南——公开写法只多一行 import，写进发版说明即可；没有新术语 |
+| 2026-12-14 | Implemented | 用户在另一台机器验收前要求先推送，本库合进 `next`（与先合进来的 Utilities 改名一同推送），编号 0122；演进账本记为第 174 节。文档判断不变：两篇模块总结即配套文档，不另写使用指南，没有新术语。第 7 步的 RuntimeViewer 改钉与 `check` 紧接着做，结果补进第 7 步的证据 |

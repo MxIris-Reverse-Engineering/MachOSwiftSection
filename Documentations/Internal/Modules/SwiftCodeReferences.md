@@ -9,7 +9,7 @@ SwiftCodeReferences 是交叉引用的 Swift 识别层：扫描碰到的调用�
 
 它是包内 target，没有 product。使用方是门面 [CrossReferenceAnalysis](CrossReferenceAnalysis.md)，以及经分析器测它的 `CrossReferenceAnalysisTests`（直接依赖本模块，读 `package` 成员）。门面建它的识别器、把它的会话排进扫描、实现它的记录协议 `SwiftCodeReferenceRecording`。门面在 `Exports.swift` 里 `@_exported import` 它，于是它唯一的公开类型 `SwiftTypeName`（一个 mangled name 在哪、或一个元数据访问器的符号，`CodeReferenceTarget.swiftTypeName` 的关联值）照旧随 `import CrossReferenceAnalysis` 可见。
 
-提案：[draft-split-cross-reference-analysis](../../Evolutions/draft-split-cross-reference-analysis.md)（从门面拆出）；识别规则的来历见 [CrossReferenceAnalysis.md](CrossReferenceAnalysis.md) 列的提案。
+提案：[0122-split-cross-reference-analysis](../../Evolutions/0122-split-cross-reference-analysis.md)（从门面拆出）；识别规则的来历见 [CrossReferenceAnalysis.md](CrossReferenceAnalysis.md) 列的提案。
 
 依赖：MachOKit、MachOKitExtensions 的 `MachOCodeReferences` 与 `ARM64InstructionDecoding`（`@_spi(Internals)`）、`MachOFoundation`、`MachOSwiftSection`、`SwiftInspection`（`SymbolicDemangler`：没有符号时从描述符拼类型名）、`Demangling`。
 

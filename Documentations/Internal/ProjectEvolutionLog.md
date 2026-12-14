@@ -3942,6 +3942,20 @@
 - **验证**：紧凑文本 220,663 字符，是 Hex-Rays 带行地址的 1.04 倍、MCP 完整响应的 0.85 倍，945 条事实按行首偏移全部找到；对齐输出不变。本库全量 `swift test --skip IntegrationTests` 通过；RuntimeViewer 的命令行与 MCP 测试通过，独立 host 下两边入口逐字相同。三轮独立自审：修了 3 条（2 条带回归测试），1 条（RuntimeViewer 规则要求命令行改动与 skill、插件版本同一提交）留到它的合并方式。
 - **对应版本**：本库尚未发版。发版说明要写：`swift-section disassemble --compact`。RuntimeViewer 一侧已合进它本地的 `next`、待推送，锁文件随之更新。
 
+## 174. 拆分 CrossReferenceAnalysis：Swift 识别层与注解反汇编各成一个 target
+
+- **时间段**：2026-12-13 至 2026-12-14，本库与 RuntimeViewer 的 `feature/split-cross-reference-analysis`，JHs-Mac-Studio-Ultra。提案 [0122-split-cross-reference-analysis](../Evolutions/0122-split-cross-reference-analysis.md)，愿景《不依赖 IDA 的逆向》「我们选的方向」第 6 条的分层。
+- **动机**：紧凑写法（第 173 节）之后，交叉引用的门面、Swift 的引用识别与单函数反汇编的呈现全在 `CrossReferenceAnalysis` 一个 target 里，只查交叉引用的使用方也得链接 Capstone。
+- **关键决策**：
+  - 拆成三块：`SwiftCodeReferences`（Swift 识别层，包内 target、没有 product，与 MachOObjCSection 的 `ObjCCodeReferences` 平级、不 import 它）、`CrossReferenceAnalysis`（门面）、`AnnotatedDisassembly`（`disassembly(of:)`、`FunctionDisassembly` 与注解文本，新 product，Capstone 依赖跟着移过去）。用户在两块、三块、四块之间选了三块。
+  - 使用方多写一行 `import AnnotatedDisassembly`，不把门面做成转出一切的伞模块：伞模块会让只查引用的使用方继续链接 Capstone。
+  - 识别层录下的公开枚举 `SwiftTypeName` 随识别层搬走，门面 `@_exported import` 转出，`import CrossReferenceAnalysis` 照样拼得出。门面以 `@_spi(Internals) import SwiftCodeReferences` 引入识别层：扩展 SPI 类型 `CodeImage` 的成员本身也是 SPI。
+  - 函数清单与名字拼写（`DisplayNameSpeller`、`SwiftSymbolSpelling`）留在门面的 `Naming/`，反汇编经 `package` 成员用它们；测试跟着被测代码拆出 `AnnotatedDisassemblyTests`，两个测试目标共用的分析器进新的 `CrossReferenceTestingSupport`。
+- **落地模块**：`SwiftCodeReferences`（新）、`CrossReferenceAnalysis`、`AnnotatedDisassembly`（新）、`CrossReferenceTestingSupport`（新）、`SwiftSectionKit`、`swift-section`、`Tuist/CommandLine/Project.swift`；RuntimeViewer 的 `RuntimeViewerCore/Package.swift`、三处 import 与 `Tuist.swift`。
+- **文档**：模块总结 [SwiftCodeReferences](Modules/SwiftCodeReferences.md)、[AnnotatedDisassembly](Modules/AnnotatedDisassembly.md)（新），[FunctionDisassembly](Modules/AnnotatedDisassembly/FunctionDisassembly.md) 搬进新模块的目录；`AGENTS.md` 的模块关系、[CrossReferenceAnalysis](Modules/CrossReferenceAnalysis.md)、[模块索引](Modules/README.md)、[TestSupport](Modules/TestSupport.md)、[ProjectMap](ProjectMap.md)、`README.md` 的 product 表、SwiftSectionKit 指南跟上；已裁决清单 A117、A118。没有新术语。
+- **验证**：拆分前用 release CLI 记下 `refs` / `functions` / `symbolicate` 与 40 个函数的反汇编（对齐、紧凑、JSON），每步之后与最终代码重跑，156 个文件逐字节相同；单编门面不再编 Capstone。全量 `swift test --skip IntegrationTests` 22 个测试包 2,941 条通过，与 Utilities 改名合在一起再跑 2,944 条通过。RuntimeViewer 在沙盒里对着本库功能分支编过，`runtime-viewer-cli` 与 `swift-section` 的反汇编逐字相同。三轮独立自审共 22 条，全是文档、依赖声明与注释对不上：修 18 条，2 条登记已裁决清单，2 条记为提案后续项；第 3 轮的修复没有复审。
+- **对应版本**：本库尚未发版。发版说明的 Breaking 一节要写：`CrossReferenceAnalyzer.disassembly(of:)` 与 `FunctionDisassembly` 移到新 product `AnnotatedDisassembly`，用到的文件要 `import AnnotatedDisassembly`；`SwiftTypeName` 改由 `SwiftCodeReferences` 定义、门面转出，写成 `CrossReferenceAnalysis.SwiftTypeName` 的要改；`CrossReferenceAnalysis` 不再依赖 Capstone。RuntimeViewer 随本库 `next` 改钉，同批推送。
+
 ## 泛型类型 extension 里的类型归回被扩展类型（2026-12-13）
 
 - **时间段**：2026-12-13，本库 `fix/extension-extended-type-unbound`，JHs-Mac-Studio-Ultra。显而易见的 bug 修复，没有提案。
