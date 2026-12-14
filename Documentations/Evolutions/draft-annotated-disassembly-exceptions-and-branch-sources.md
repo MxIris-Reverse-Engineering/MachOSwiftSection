@@ -324,7 +324,7 @@ extension LanguageSpecificDataArea {
 
 ### 样例输出
 
-`swift-section disassemble --dyld-shared-cache /Volumes/DyldSharedCaches/macOS/27.2/dyld_shared_cache_arm64e --in-image AppKit --function 0x18a481178` 改完后的全文（新注释按前期调研的手工解码与跳转目标填出，实现后以实测为准）：
+`swift-section disassemble --dyld-shared-cache /Volumes/DyldSharedCaches/macOS/27.2/dyld_shared_cache_arm64e --in-image AppKit --function 0x18a481178` 的全文，2026-12-14 在 Ultra 上实测，与写提案时按手工解码与跳转目标填出的样例逐字相同：
 
 ```text
 +[NSColor disabledControlTextColor]  AppKit  0x18a481178  212 bytes  (symbol)
@@ -455,29 +455,29 @@ extension LanguageSpecificDataArea {
    - 验收：只有单元测试（模型到步骤 8 才出现在 CLI 的 JSON 里）
    - 证据：Ultra 上本库功能分支对 MachOKitExtensions 功能分支 `swift package edit` 的 scratch，`swift test --filter AnnotatedDisassemblyTests --skip IntegrationTests` → 退出码 0，48 条全过（新的 9 条在内）。
 
-5. **本库：`try until` 与 `landing pad for` 注释** —— `AnnotatedDisassemblyRenderer`、`AnnotatedDisassemblyTextTests`
+5. **本库：`try until` 与 `landing pad for` 注释**（完成） —— `AnnotatedDisassemblyRenderer`、`AnnotatedDisassemblyTextTests`
    - 依赖：步骤 4
-   - 行为：`aRangeStartNamesItsEndAndLandingPad`、`aLandingPadListsEveryRangeLandingThere`、`handlersSpellTheirKinds`（cleanup、catch all、catch NSException、catch id、catch std::exception、exception specification）、`anUnnamedCatchTypeIsSpelledByAddress`、`aLandingPadOutsideTheFunctionIsNamed`、`theCompactStyleSpellsOffsets`、`theNewNotesFollowTheExistingComments`
+   - 行为：`aRangeStartNamesItsEndAndLandingPad`、`theCompactStyleSpellsRangeOffsets`、`aLandingPadListsEveryRangeLandingThere`、`rangesLandingDifferentlyGetANoteEach`、`handlersSpellTheirKinds`（catch NSException、catch id、catch `__ZTISt13runtime_error`、exception specification、cleanup）、`anUnnamedCatchTypeIsSpelledByAddress`、`aLandingPadOutsideTheFunctionIsNamed`、`theNewNotesFollowTheExistingComments`
    - 验收：用本地构建的 `swift-section` 跑详细设计里的样例命令 → 4 行 `try until` 与 4 行 `landing pad for` 与样例逐字相同；加 `--compact` → 同样 8 处，写偏移
-   - 证据：
+   - 证据：Ultra 上 debug 构建的 `swift-section` 跑样例命令 → 退出码 0，对齐与紧凑两种输出都与详细设计里的样例逐字相同（4 处 `try until`、4 处 `landing pad for`）；`AnnotatedDisassemblyTests` 62 条全过。第 5–7 步的渲染在同一个提交里。
 
-6. **本库：`from` 注释** —— `AnnotatedDisassemblyRenderer`、`AnnotatedDisassemblyTextTests`
+6. **本库：`from` 注释**（完成） —— `AnnotatedDisassemblyRenderer`、`AnnotatedDisassemblyTextTests`
    - 依赖：无（只读已有模型）
-   - 行为：`aBranchTargetListsItsSources`、`sourcesAreInAddressOrder`、`aCallIsNoSource`、`aBranchLeavingTheFunctionIsNoSource`、`aDataWordIsNoSource`、`theCompactStyleSpellsSourceOffsets`
+   - 行为：`aBranchTargetListsItsSourcesInAddressOrder`、`aCallIsNoSource`、`aBranchLeavingTheFunctionIsNoSource`；紧凑样式的偏移由改过期望的 `compactBranchesInsideTheFunctionGoToTheirOffset` 测，真实编出的函数由 `aCompiledFunctionPrintsAsExpected` 测（`.long` 没有地址操作数，构不成来源，不单列测试）
    - 验收：同一样例命令 → 6 行 `from` 与样例逐字相同
-   - 证据：
+   - 证据：同一次样例输出 6 处 `from`，与样例逐字相同。
 
-7. **本库：长字符串保留结尾** —— `quoted(_:)`、`AnnotatedDisassemblyTextTests`
+7. **本库：长字符串保留结尾**（完成） —— `quoted(_:)`、`AnnotatedDisassemblyTextTests`
    - 依赖：无
    - 行为：`aStringOfAtMostOneHundredTwentyCharactersIsWhole`、`aLongerStringKeepsItsFirstEightyAndLastFortyCharacters`、`escapesAreAppliedAfterTheCut`
    - 验收：同一样例命令 → 两处路径注释以 `AppKit.subproj/NSColor.m"` 结尾
-   - 证据：
+   - 证据：同一次样例输出两处路径注释都以 `AppKit.subproj/NSColor.m"` 结尾。
 
-8. **本库：JSON、`--help` 与 skill** —— `DisassembleRequest`、`DisassembleCommand`、`disassembly.md`、`DisassembleRequestTests`
+8. **本库：JSON、`--help` 与 skill**（完成） —— `DisassembleRequest`、`DisassembleCommand`、`disassembly.md`、`DisassembleRequestTests`
    - 依赖：步骤 4
-   - 行为：`theDocumentCarriesEachFunctionsExceptionRanges`、`aFunctionWithoutRangesCarriesAnEmptyArray`、`aCatchTypeCarriesItsMeaning`
+   - 行为：`theDocumentCarriesEachFunctionsExceptionRanges`（含 catch 的 `type.address` 与 `meaning`）、`aFunctionWithoutRangesCarriesAnEmptyArray`
    - 验收：样例命令加 `--json` → `exceptionRanges` 有 4 项，起止、landing pad、handler 与样例相同；skill 里出现的每个 flag 都能在 `disassemble --help` 里找到（`grep -ohE -- '--[a-z][a-z0-9-]+'` 对照）
-   - 证据：
+   - 证据：样例命令加 `--json` → `exceptionRanges` 4 项，起止、landing pad 与 handler（catchAll、cleanup、cleanup、catchAll）与样例相同；skill 的 `disassembly.md` 提到的 12 个 flag 都在 `disassemble` / `functions` / `refs` / `symbolicate` 的 `--help` 里；`DisassembleRequestTests` 16 条、`DisassemblyCommandTests` 16 条全过。
 
 C1. **检查点：新注释不丢旧事实，篇幅变化有数** —— 依赖：步骤 5、6、7、8
    - 验收：在 Ultra 上用 release 构建复跑 `Scripts/AnnotatedDisassemblyMeasurement/run_all.sh` → 对齐与紧凑两列仍是 945/945，记下两列的新字符数与相对 Hex-Rays 的倍数；`AnnotatedDisassemblyTests`、`SwiftSectionKitTests`、`SwiftSectionCommandTests` 全绿
