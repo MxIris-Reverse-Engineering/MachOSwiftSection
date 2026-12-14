@@ -483,11 +483,11 @@ C1. **检查点：新注释不丢旧事实，篇幅变化有数** —— 依赖�
    - 验收：在 Ultra 上用 release 构建复跑 `Scripts/AnnotatedDisassemblyMeasurement/run_all.sh` → 对齐与紧凑两列仍是 945/945，记下两列的新字符数与相对 Hex-Rays 的倍数；`AnnotatedDisassemblyTests`、`SwiftSectionKitTests`、`SwiftSectionCommandTests` 全绿
    - 证据：
 
-9. **文档** —— 本库表里的文档各行
+9. **文档**（完成）—— 本库表里的文档各行
    - 依赖：C1
    - 行为：实现说明写清模型、注释规则与「一条指令一行」的约束；愿景相关提案表与第 4 阶段注明已做的部分；账本一节；索引登记
    - 验收：`Documentations/` 里新增与改动的相对链接都指向存在的文件（逐个 `test -e`）
-   - 证据：
+   - 证据：改动的文档里新增与改过的相对链接逐个 `test -e` 都在；账本旧节另有 21 个指向已移去 MachOKitExtensions 的文档的失效链接，基线就有，没动。术语表新增「exception range（异常范围）」「position notes（位置注释）」。
 
 10. **MachOKitExtensions 发版与本库改钉** —— 本库 `Package.swift`
    - 依赖：步骤 9；发版前取得用户同意

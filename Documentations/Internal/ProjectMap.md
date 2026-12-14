@@ -42,7 +42,7 @@ swift-section                           CLI wrapper
    ├─ SwiftTypeNameResolution           `__C` names and moved type modules via swift-type-indexing (macOS only)
    ├─ SwiftPrivateDiscriminators        source file names behind private discriminators (uses SwiftIndexing)
    ├─ CrossReferenceAnalysis            refs / symbolicate / functions (arm64 code; Swift layer: SwiftCodeReferences)
-   ├─ AnnotatedDisassembly              disassemble: Capstone, annotated by CrossReferenceAnalysis
+   ├─ AnnotatedDisassembly              disassemble: Capstone + unwind tables, annotated by CrossReferenceAnalysis
    └─ SwiftInterface                    orchestrator: single version / diff / evolution
       ├─ SwiftPrinting                  declaration model → Swift source (+ SwiftAttributeInference)
       ├─ SwiftSpecialization            generic specialization (uses SwiftIndexing)
@@ -61,7 +61,7 @@ SwiftDeclaration                        shared declaration model: Model/ (public
 ```
 
 - 外部模块：`MachOBase`、`MachOFoundation`（= `MachOBase` + `MachOSymbols` + `MachODependencies`）、`MachOCaches`、`MachOReading`、`MachOResolving`、`MachOPointers`，以及交叉引用用的 `MachOCodeReferences`、`MachOAddressResolution`、`ARM64InstructionDecoding`、`MachODisassembly`，都是 MachOKitExtensions 的 product；`ObjCCodeReferences` 是 MachOObjCSection 的；`OutputTransformer`（通用的 `Transformer` 命名空间）在 swift-semantic-string，本仓库只有扩展它的 `SwiftOutputTransformer`（`Package.swift:440`、`:558`）。`SwiftSectionUtilities`（原 `Utilities`）仍在本仓库，全部是 `package`、没有模块再导出它，只给本包用。
-- 交叉引用在本仓库是三个模块：`SwiftCodeReferences`（Swift 识别层）依赖 `SwiftInspection`、`MachOSwiftSection` 与 `MachOCodeReferences`、`ARM64InstructionDecoding`；门面 `CrossReferenceAnalysis` 依赖它与 `ObjCCodeReferences`、`MachOCodeReferences`；`AnnotatedDisassembly` 在门面之上，只有它依赖 `MachODisassembly`（Capstone）。三个都不依赖声明模型。
+- 交叉引用在本仓库是三个模块：`SwiftCodeReferences`（Swift 识别层）依赖 `SwiftInspection`、`MachOSwiftSection` 与 `MachOCodeReferences`、`ARM64InstructionDecoding`；门面 `CrossReferenceAnalysis` 依赖它与 `ObjCCodeReferences`、`MachOCodeReferences`；`AnnotatedDisassembly` 在门面之上，只有它依赖 `MachODisassembly`（Capstone）与读异常表的 `MachOUnwindTables`。三个都不依赖声明模型。
 - 每个模块一句话的说明在 `AGENTS.md`，详细的在 [模块参考](Modules/README.md)。
 - `Sources/` 按职责分 9 组目录，新 target 要在 `Package.swift` 里写 `path:`（[提案 0055](../Evolutions/0055-group-sources-by-layer.md)）。分组不等于依赖层次：`Sources/Output/SwiftDeclarationRendering` 反而被 `Sources/Declaration/SwiftDeclaration` 依赖。`SwiftDeclaration` 内部按可见性分 `Model/` 与 `Indexing/` 两半（[提案 0114](../Evolutions/0114-swift-declaration-model-indexing-layout.md)）。
 - ABI 层自包含：`MachOSwiftSection` 不碰符号索引和 demangler，只依赖 `MachOKit`、`MachOBase`、`SwiftSectionUtilities`、自己的 C target 和宏（`Package.swift:534`）；符号归属在 `SwiftInspection` 里做。

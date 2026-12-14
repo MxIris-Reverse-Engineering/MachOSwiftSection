@@ -5,23 +5,23 @@
 
 ## 模块定位
 
-AnnotatedDisassembly 给出一个函数带名字的反汇编：`CrossReferenceAnalyzer.disassembly(of:)` 用 MachOKitExtensions 的 `MachODisassembly`（Capstone）逐条解码，贴上门面知道的引用、落点与函数名，`FunctionDisassembly.annotatedText(swiftSymbols:style:context:)` 把它排成注释式文本（对齐或紧凑两种排法）。
+AnnotatedDisassembly 给出一个函数带名字的反汇编：`CrossReferenceAnalyzer.disassembly(of:)` 用 MachOKitExtensions 的 `MachODisassembly`（Capstone）逐条解码，贴上门面知道的引用、落点与函数名，用 `MachOUnwindTables` 读出函数的异常范围，`FunctionDisassembly.annotatedText(swiftSymbols:style:context:)` 把它排成注释式文本（对齐或紧凑两种排法）。
 
 它从门面 [CrossReferenceAnalysis](CrossReferenceAnalysis.md) 拆出来，是为了让只查交叉引用的使用方不再链接 Capstone。公开写法没变，只是用到 `disassembly(of:)`、`CrossReferenceAnalyzer.DisassemblyError` 或 `FunctionDisassembly` 的文件要在 `import CrossReferenceAnalysis` 旁边再 `import AnnotatedDisassembly`。
 
 使用方：`swift-section disassemble`（经 [SwiftSectionKit](SwiftSectionKit.md) 的 `DisassembleRequest`）；RuntimeViewer 的 `CrossReferenceQuery.disassembly(of:inImageAt:style:)`。
 
-提案：[0118-function-catalog-and-annotated-disassembly](../../Evolutions/0118-function-catalog-and-annotated-disassembly.md)（注解反汇编）、[0121-compact-annotated-disassembly](../../Evolutions/0121-compact-annotated-disassembly.md)（紧凑写法）、[0122-split-cross-reference-analysis](../../Evolutions/0122-split-cross-reference-analysis.md)（拆成单独的模块）。
+提案：[0118-function-catalog-and-annotated-disassembly](../../Evolutions/0118-function-catalog-and-annotated-disassembly.md)（注解反汇编）、[0121-compact-annotated-disassembly](../../Evolutions/0121-compact-annotated-disassembly.md)（紧凑写法）、[0122-split-cross-reference-analysis](../../Evolutions/0122-split-cross-reference-analysis.md)（拆成单独的模块）、`annotated-disassembly-exceptions-and-branch-sources`（异常范围、跳入来源与字符串结尾）。
 
-依赖：`CrossReferenceAnalysis`；MachOKitExtensions 的 `MachOCodeReferences` 与 `MachODisassembly`、MachOObjCSection 的 `ObjCCodeReferences`（都是 `@_spi(Internals)`）。
+依赖：`CrossReferenceAnalysis`；MachOKitExtensions 的 `MachOCodeReferences`、`MachODisassembly` 与 `MachOUnwindTables`、MachOObjCSection 的 `ObjCCodeReferences`（都是 `@_spi(Internals)`）；FrameworkToolbox 的 `FoundationToolbox`（读不出的异常表只记日志）。
 
 ## 子系统一览
 
 | 子系统 | 文件 | 一句话 |
 |---|---|---|
-| 解码与贴注 | `CrossReferenceAnalyzer+Disassembly.swift` | `disassembly(of:)` 与 `DisassemblyError`：解码、符号化每个地址操作数、贴上引用、给落点函数起名 |
-| 模型 | `FunctionDisassembly.swift` | 指令、地址操作数及其落点、引用到的函数与 Swift 类型 |
-| 注解文本 | `AnnotatedDisassemblyText.swift` | 表头、对齐与紧凑两种排法、注释里的名字 |
+| 解码与贴注 | `CrossReferenceAnalyzer+Disassembly.swift` | `disassembly(of:)` 与 `DisassemblyError`：解码、符号化每个地址操作数、贴上引用、给落点函数起名、读出异常范围 |
+| 模型 | `FunctionDisassembly.swift`、`ExceptionRange.swift` | 指令、地址操作数及其落点、引用到的函数与 Swift 类型；异常范围与它们的 handler |
+| 注解文本 | `AnnotatedDisassemblyText.swift` | 表头、对齐与紧凑两种排法、注释里的名字、位置注释（landing pad、try 范围、跳入来源） |
 
 ## 关键契约
 

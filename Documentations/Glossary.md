@@ -70,7 +70,7 @@ ABI 层的测试方式：把 SwiftFixture fixture 里 ABI 层读得到的**每�
 
 ### annotated disassembly（注解反汇编）
 
-一个函数的反汇编文本，每个地址都在行尾注上它指向的东西：调用与跳转的目标、消息发送的方法、selector、类、Swift 类型、ivar、字符串、槽里装的东西。指令与操作数原文来自 Capstone（开 Apple 专有指令），原样印出；地址操作数按交叉引用扫描的寄存器规则算出，名字来自交叉引用与地址符号化。写法见「注释式注解」，另有一种省篇幅的排法，见「紧凑注解文本」。它没有控制流恢复：不展开跳转表，不分基本块。与 IDA 的 `disasm` 相比不用先建库，cache 里任何镜像都能直接读。
+一个函数的反汇编文本，每个地址都在行尾注上它指向的东西：调用与跳转的目标、消息发送的方法、selector、类、Swift 类型、ivar、字符串、槽里装的东西。指令与操作数原文来自 Capstone（开 Apple 专有指令），原样印出；地址操作数按交叉引用扫描的寄存器规则算出，名字来自交叉引用与地址符号化。写法见「注释式注解」，另有一种省篇幅的排法，见「紧凑注解文本」。它没有控制流恢复：不展开跳转表，不分基本块；但标出函数的异常范围与函数内的跳入来源（见「位置注释」）。与 IDA 的 `disasm` 相比不用先建库，cache 里任何镜像都能直接读。
 
 - **主要出现在**：`CrossReferenceAnalyzer.disassembly(of:)`、`FunctionDisassembly.annotatedText(swiftSymbols:style:context:)`、`swift-section disassemble`；语言无关的解码在 MachOKitExtensions 的 `MachODisassembly`
 - **延伸阅读**：[提案 0118-function-catalog-and-annotated-disassembly](Evolutions/0118-function-catalog-and-annotated-disassembly.md)、[Modules/AnnotatedDisassembly/FunctionDisassembly.md](Internal/Modules/AnnotatedDisassembly/FunctionDisassembly.md)
@@ -211,6 +211,13 @@ Requirement Machine 最小化泛型签名时，把 pin 到同一具体类型的�
 - **不要混淆**：`evict(groups:for:)` 是显式驱逐，只清点名的家族、不展开 followers；followers 只在最后一个持有者注销时展开。「内存压力驱逐」已不存在，宿主要清就调 `evictImagesWithoutLiveOwners()`。
 - **主要出现在**：MachOKitExtensions `Sources/MachOCaches/SharedCacheRegistry.swift`、`Sources/MachOCaches/SharedCacheEvictionGroup.swift`、各模块的 `SharedCacheEvictionGroup+<模块>.swift`、`Sources/Declaration/SwiftIndexing/SwiftDeclarationIndexer.swift`（`prepare()` 与 `deinit`）
 - **延伸阅读**：MachOKitExtensions 的 [SharedCache.md](https://github.com/MxIris-Reverse-Engineering/MachOKitExtensions/blob/main/Documentations/Internal/SharedCache.md)
+
+### exception range（异常范围，`ExceptionRange`）
+
+函数 language-specific data area（LSDA）里一条带 landing pad 的 call-site 记录：一段指令、出异常时落到的 landing pad，以及那里依次做什么（`ExceptionHandler`：cleanup、catch all、catch 某个类型、exception specification）。没有 landing pad 的记录不算异常范围——出异常时直接穿过函数。LSDA 照 unwinder 的读法找：DWARF 模式的函数读它在 `__eh_frame` 的 FDE，其余查 `__unwind_info` 的 LSDA index。
+
+- **主要出现在**：`FunctionDisassembly.exceptionRanges`、`disassemble --json` 的 `exceptionRanges`；读表在 MachOKitExtensions 的 `MachOUnwindTables`（`UnwindTableReader`、`LanguageSpecificDataArea`、`CallSite`）
+- **延伸阅读**：[提案 annotated-disassembly-exceptions-and-branch-sources](Evolutions/draft-annotated-disassembly-exceptions-and-branch-sources.md)、[Modules/AnnotatedDisassembly/FunctionDisassembly.md](Internal/Modules/AnnotatedDisassembly/FunctionDisassembly.md)
 
 ### export status（导出状态标注，`// not exported`）
 
@@ -459,6 +466,13 @@ opaque 尖括号参数归属的第三条规则：协议无任何 anchor 命中�
 
 - **主要出现在**：MachOKitExtensions `Sources/MachOSymbols/SymbolTable.swift`（`row(forName:)`）
 - **延伸阅读**：[提案 0001](Evolutions/0001-symbol-name-offsetization.md)
+
+### position notes（位置注释）
+
+注解反汇编里说「这一行在函数里处在什么位置」的注释，排在这一行自己的注释之后：`landing pad for A..<B: catch all`（这条指令是 landing pad，哪几段异常范围落在这里、怎么处理）、`try until B -> landing pad P`（从这条指令开始一段异常范围）、`from X, Y`（函数内跳到这条指令的分支）。与操作数注释的分别：操作数注释说这条指令指向什么，位置注释说什么指向这条指令。仍是行尾注释，不另起标签行。
+
+- **主要出现在**：`AnnotatedDisassemblyRenderer.positionNotes(for:)`、`swift-section disassemble` 的文本
+- **延伸阅读**：[提案 annotated-disassembly-exceptions-and-branch-sources](Evolutions/draft-annotated-disassembly-exceptions-and-branch-sources.md)
 
 ### position-based name（按位置起的名字）
 

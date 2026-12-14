@@ -201,7 +201,9 @@
 3. **数据解码与数据引用**——`read --as cfstring | objc-literal | keypath | swift-string | relative-pointer |
    fixup-pointer`；方法表条目指向 IMP、CFString 指向字符串这类「数据 → 地址」的引用进交叉引用。
 4. **控制流与常量追踪**——跳转表恢复、基本块、跨块常量传递；顺带做调用点常量参数普查（例如
-   `dyld_program_sdk_at_least` 每个调用点传的版本集合）。
+   `dyld_program_sdk_at_least` 每个调用点传的版本集合）。头一块已经做了：注解反汇编标出函数 LSDA 里的
+   异常范围与 landing pad，跳转目标写出函数内的来源（提案
+   [annotated-disassembly-exceptions-and-branch-sources](../Evolutions/draft-annotated-disassembly-exceptions-and-branch-sources.md)）。
 5. **两个构建逐函数比汇编**——按符号或 selector 配对，规整重定位与 ARC 差异，每个函数判成「完全一致 /
    只有重定位差异 / 有实质变化」三档；SourceEditor 的比对脚本收编进来。
 6. **分析结果落盘**——只在前几步实测证明重复查询的代价不可接受时提出。

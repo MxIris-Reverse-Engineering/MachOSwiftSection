@@ -3984,6 +3984,18 @@
 - **验证**：新测试 `ExtendedTypeExtensionKeyTests`（即时编译的 dylib 加手搭树；落在索引上的 7 条修复前全红、修复后全绿）。macOS 27.2.1 上与 `next` 对比 `interface`：SwiftUI 只有 6 个 `extension A? where …` 改成 `extension Swift.Optional where …`；SwiftUICore 另有 `extension [A] where …` 改成 `extension Swift.Array where …`；SwiftUICore 的一个 `_ConditionalContent` extension 与 Foundation 的一个 `Synchronization.Mutex` extension 原先被嵌套类型那一趟和符号扫描各建一块、键不同合不上，现在并成一块（提案 0007 的同容器合并）。其余逐行相同，只是同一类型的 extension 排到了一起。SwiftFixture 的 interface 快照随之重录，只有 `GenericRequirementTest` 的约束 extension 挪到它的同类旁边。
 - **对应版本**：本库尚未发版。发版说明要写：嵌在泛型类型约束 extension 里的类型不再单列在 `A?`、`[A]` 一类名字下，而是归到被扩展的类型，同一个 extension 也不再分成两块打印；extension 的 struct / enum / class 归类不再被上下文或泛型实参带偏。
 
+## 注解反汇编标出异常范围、跳入来源与字符串结尾（2026-12-14）
+
+- **时间段**：2026-12-14，本库与 MachOKitExtensions 各一条 `feature/annotated-disassembly-exceptions-and-branch-sources`，编译与测试在 JHs-Mac-Studio-Ultra。提案 [annotated-disassembly-exceptions-and-branch-sources](../Evolutions/draft-annotated-disassembly-exceptions-and-branch-sources.md)。
+- **动机**：拿 macOS 27.2 AppKit 的 `+[NSColor disabledControlTextColor]` 对比本库、IDA 9.4 与 Hopper 6.4.3：只有本库把 7 个调用全叫对、把 `retab` 之后的 12 条异常处理代码解码出来，但只有 Hopper 说清了那些代码从哪进来（它标出 try 范围与 catch 块，却把代码印成 `db` 字节）。用户选定学 Hopper 的三处：异常范围、跳入来源、长字符串保留结尾。
+- **关键决策**：
+  - LSDA 与 unwind 表的读取不认识语言，放进 MachOKitExtensions 的新模块 `MachOUnwindTables`，不依赖 Capstone。
+  - 照 unwinder 的读法找 LSDA：DWARF 模式的函数先读它在 `__eh_frame` 的 FDE，其余查 `__unwind_info` 的 LSDA index，没有 `__unwind_info` 的镜像逐条找 FDE。实测链接器把 DWARF 模式、带 LSDA 的函数也列进 LSDA index；Finder 里带 LSDA 的 FDE 全属于 compact unwind 也描述的函数，提案初稿把它们当成 DWARF 模式函数的调研因此改正。arm64 上 clang 不写 `__eh_frame`（`-femit-dwarf-unwind=always` 也不行），DWARF 模式的 fixture 用一条 `.cfi_escape` 逼出来。
+  - 新注释都排在一行原有的注释之后，一条指令仍占一行；跳入来源只在文本里，JSON 里每条指令已有目标。字符串 120 个字符以内印全文，更长的留前 80 与后 40。C++ 类型信息照这份文本的惯例印 mangled 名。
+- **落地模块**：MachOKitExtensions `MachOUnwindTables`（新）；本库 `AnnotatedDisassembly`（`ExceptionRange`、`FunctionDisassembly.exceptionRanges`、位置注释与字符串规则）、`SwiftSectionKit`（JSON）、`swift-section disassemble` 的 `--help`、agent 插件的 `disassembly.md`。
+- **文档**：[FunctionDisassembly.md](Modules/AnnotatedDisassembly/FunctionDisassembly.md)「异常范围」与注解文本规则、[AnnotatedDisassembly.md](Modules/AnnotatedDisassembly.md)、MachOKitExtensions 的 `Documentations/Internal/MachOUnwindTables.md`、愿景第 4 阶段、`CLAUDE.md`；术语表新增「exception range（异常范围）」「position notes（位置注释）」。
+- **对应版本**：本库与 MachOKitExtensions 都尚未发版；本库落地前要 MachOKitExtensions 发 3.9.0、下限抬到它。
+
 ## 维护约定
 
 1. **每个非平凡批次结束时必须在本文追加/更新一节**（新工作弧新增一节；延续既有弧则在该节
