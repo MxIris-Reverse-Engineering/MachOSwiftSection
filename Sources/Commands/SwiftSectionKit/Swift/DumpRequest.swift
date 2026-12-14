@@ -10,7 +10,6 @@ import OutputTransformer
 import SwiftOutputTransformer
 import SwiftDeclarationRendering
 import SwiftPrinting
-import CrossReferenceAnalysis
 @_spi(Support) import SwiftIndexing
 import Semantic
 
@@ -44,7 +43,21 @@ public enum FieldOffsetComments: Sendable, Hashable {
 
 /// `swift-section dump`: print the Swift declarations a binary's metadata
 /// describes, section by section, as they are read.
-public struct DumpRequest: Sendable, Equatable {
+public struct DumpRequest: Sendable {
+    /// Builds what lists, under every function-kind protocol witness, where
+    /// its witness table slot or resilient record leads (evolution proposal
+    /// `witness-implementation-references`). Called once, before the first
+    /// declaration prints, with the request's source and the image it
+    /// loaded. Returns `nil` when the input carries nothing to read; a
+    /// thrown error prints a warning carrying its description, and the dump
+    /// without witness lines.
+    ///
+    /// This package supplies no factory: the provider that reads arm64 code
+    /// lives with the cross-reference analysis, outside it (evolution
+    /// proposal `move-disassembly-from-open-source-packages`).
+    public typealias WitnessImplementationProviderFactory =
+        @Sendable (_ source: MachOSource, _ machOFile: MachOFile) async throws -> (any WitnessImplementationProviding)?
+
     public enum SectionSelection: Sendable, Hashable {
         /// Every section. One the binary does not carry is skipped silently —
         /// most binaries lack one or two.
@@ -95,15 +108,10 @@ public struct DumpRequest: Sendable, Equatable {
     /// every discriminator it declares once, before the first declaration
     /// prints: seconds to minutes for a framework the size of SwiftUI.
     public var emitsPrivateDeclarationSourceFiles: Bool
-    /// Under every function-kind protocol witness, where its witness table
-    /// slot or resilient record leads: the entry, the function it runs
-    /// through a leading tail call, and — when nothing names that function —
-    /// the functions, types, selectors and strings it references (evolution
-    /// proposal `witness-implementation-references`). Reads arm64 code
-    /// through the cross-reference analysis, built for the whole cache or
-    /// the file before the first declaration prints; an input without arm64
-    /// code gets a warning and the dump without these lines.
-    public var emitsWitnessImplementations: Bool
+    /// Builds the provider of the lines that say, under every function-kind
+    /// protocol witness, where its witness table slot or resilient record
+    /// leads. `nil` prints no witness lines.
+    public var witnessImplementationProviderFactory: WitnessImplementationProviderFactory?
     /// A leading header comment: generator, image path, UUID, architecture,
     /// library-evolution detection, unrecoverable-facts notes.
     public var emitsHeader: Bool
@@ -130,7 +138,7 @@ public struct DumpRequest: Sendable, Equatable {
         emitsEnumLayout: Bool = false,
         emitsExportStatus: Bool = false,
         emitsPrivateDeclarationSourceFiles: Bool = false,
-        emitsWitnessImplementations: Bool = false,
+        witnessImplementationProviderFactory: WitnessImplementationProviderFactory? = nil,
         emitsHeader: Bool = false,
         multilineTypeFormatting: MultilineTypeFormatting? = nil,
         commentTransformers: Transformer.SwiftConfiguration? = nil,
@@ -149,7 +157,7 @@ public struct DumpRequest: Sendable, Equatable {
         self.emitsEnumLayout = emitsEnumLayout
         self.emitsExportStatus = emitsExportStatus
         self.emitsPrivateDeclarationSourceFiles = emitsPrivateDeclarationSourceFiles
-        self.emitsWitnessImplementations = emitsWitnessImplementations
+        self.witnessImplementationProviderFactory = witnessImplementationProviderFactory
         self.emitsHeader = emitsHeader
         self.multilineTypeFormatting = multilineTypeFormatting
         self.commentTransformers = commentTransformers
@@ -222,15 +230,12 @@ public struct DumpRequest: Sendable, Equatable {
         }
         defer { withExtendedLifetime(privateDeclarationIndexer) {} }
 
-        if emitsWitnessImplementations {
+        if let witnessImplementationProviderFactory {
             session.output.reportProgress("Reading the code of every protocol witness...")
             do {
-                let (analyzer, imageIndex) = try source.witnessImplementationAnalyzer(for: machOFile)
-                configuration.witnessImplementationProvider = CrossReferenceWitnessImplementations.index(ofEveryWitnessIn: machOFile, imageIndex: imageIndex, analyzer: analyzer)
-            } catch let error as CrossReferenceAnalyzer.FileAnalysisError where error.code == .unsupportedArchitecture {
-                session.output.reportWarning("warning: --emit-witness-implementations reads arm64 code only; \(error.path) has none, so the dump prints no witness lines")
+                configuration.witnessImplementationProvider = try await witnessImplementationProviderFactory(source, machOFile)
             } catch {
-                session.output.reportWarning("warning: --emit-witness-implementations could not read the image's code (\(error)); the dump prints no witness lines")
+                session.output.reportWarning("warning: \(String(describing: error)); the dump prints no witness lines")
             }
         }
 
@@ -409,6 +414,34 @@ public struct DumpRequest: Sendable, Equatable {
         } catch {
             session.reportError(error)
         }
+    }
+}
+
+extension DumpRequest: Equatable {
+    /// Every field compared by value, except the witness implementation
+    /// provider factory: a closure has no identity to compare, so two
+    /// requests agree there when both have one or neither does.
+    public static func == (lhs: DumpRequest, rhs: DumpRequest) -> Bool {
+        guard lhs.source == rhs.source,
+            lhs.dependencySearchPaths == rhs.dependencySearchPaths,
+            lhs.sections == rhs.sections,
+            lhs.ordering == rhs.ordering,
+            lhs.demangleOptions == rhs.demangleOptions,
+            lhs.fieldOffsetComments == rhs.fieldOffsetComments,
+            lhs.emitsMemberAddresses == rhs.emitsMemberAddresses,
+            lhs.emitsVTableOffsets == rhs.emitsVTableOffsets,
+            lhs.emitsProtocolWitnessTableAddresses == rhs.emitsProtocolWitnessTableAddresses,
+            lhs.emitsTypeLayout == rhs.emitsTypeLayout,
+            lhs.emitsEnumLayout == rhs.emitsEnumLayout,
+            lhs.emitsExportStatus == rhs.emitsExportStatus,
+            lhs.emitsPrivateDeclarationSourceFiles == rhs.emitsPrivateDeclarationSourceFiles,
+            (lhs.witnessImplementationProviderFactory == nil) == (rhs.witnessImplementationProviderFactory == nil),
+            lhs.emitsHeader == rhs.emitsHeader,
+            lhs.multilineTypeFormatting == rhs.multilineTypeFormatting,
+            lhs.commentTransformers == rhs.commentTransformers,
+            lhs.destination == rhs.destination
+        else { return false }
+        return true
     }
 }
 

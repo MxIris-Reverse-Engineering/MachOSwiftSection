@@ -7,7 +7,7 @@ import SwiftSectionUtilities
 import OrderedCollections
 @_spi(Internals) import SwiftSymbols
 @_spi(Internals) import SwiftInspection
-import SwiftDeclarationRendering
+@_spi(Internals) import SwiftDeclarationRendering
 
 package struct ProtocolConformanceDumper<MachO: MachOFieldLayoutRenderable>: ConformedDumper {
     package let dumped: ProtocolConformance
