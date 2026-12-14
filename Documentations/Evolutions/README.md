@@ -65,6 +65,7 @@
 | [0054](0054-interface-descriptor-only-vtable-members.md) | interface 按 vtable 槽位顺序打印类成员，补上只剩 method descriptor 符号的成员 | Implemented |
 | [0055](0055-group-sources-by-layer.md) | `Sources/` 按层分组 | Implemented |
 | draft | [静态布局引擎读取 accessor thunk 背后的字段类型](draft-static-layout-through-accessor-thunks.md) | Draft |
+| draft | [注解反汇编标出异常范围、跳入来源与字符串结尾](draft-annotated-disassembly-exceptions-and-branch-sources.md)：从 LSDA 标出 try 范围与 landing pad，跳转目标写出来源，长字符串保留结尾；解析放进 MachOKitExtensions 新模块 `MachOUnwindTables`（所属愿景：[不依赖 IDA 的逆向](../Visions/ReverseEngineeringWithoutIDA.md)） | Accepted |
 | [0056](0056-visibility-regions.md) | 标记模式：一次打印全量 interface，并标出每段内容受哪个开关控制 | Implemented |
 | [0057](0057-reading-context-migration.md) | 读取接口统一到 ReadingContext：传 machO 与直接用指针的旧接口废弃 | Implemented |
 | [0058](0058-swift-section-kit.md) | 把 swift-section 的功能抽成 SwiftSectionKit 库，CLI 只剩一层包装 | Implemented |
