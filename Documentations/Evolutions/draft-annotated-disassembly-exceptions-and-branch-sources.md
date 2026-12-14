@@ -45,7 +45,7 @@
 
 ### 异常范围
 
-- **找 LSDA**（MachOKitExtensions 新模块 `MachOUnwindTables`）：按函数起点在 `__unwind_info` 里二分找到 compact unwind 条目。编码是 DWARF 模式的以 FDE 为准（链接器也把它列进 LSDA index，但 unwinder 读 FDE）；其余带 `UNWIND_HAS_LSDA` 的，在 LSDA index array 里二分找到 LSDA，不带的不查；编码是 DWARF 模式的，按编码低 24 位找到 `__eh_frame` 里的 FDE，从它的 CIE 读 augmentation（`z`、`P`、`L`、`R`）定下各指针的编码，再从 FDE 的 augmentation data 读 LSDA 指针。没有 `__unwind_info` 的镜像，逐条走 `__eh_frame` 找起点等于函数起点的 FDE，再照上面读。没有 LSDA 的函数没有异常范围。全部按需读，compact unwind 靠二分查找，不建按镜像的缓存。
+- **找 LSDA**（MachOKitExtensions 新模块 `MachOUnwindTables`）：按函数起点在 `__unwind_info` 里二分找到 compact unwind 条目，照 unwinder 的顺序读：编码是 DWARF 模式的，按编码低 24 位找到 `__eh_frame` 里的 FDE，从它的 CIE 读 augmentation（`z`、`P`、`L`、`R`）定下各指针的编码，再从 FDE 的 augmentation data 读 LSDA 指针——链接器也把这种函数列进 LSDA index，但 unwinder 读的是 FDE；其余编码带 `UNWIND_HAS_LSDA` 的，在 LSDA index array 里二分找到 LSDA，不带的不查。没有 `__unwind_info` 的镜像，逐条走 `__eh_frame` 找起点等于函数起点的 FDE，再照上面读。没有 LSDA 的函数没有异常范围。全部按需读，compact unwind 靠二分查找，不建按镜像的缓存。
 - **解析 LSDA**：LPStart（省略时以函数起点为基准）、TType 编码与类型表基准、call-site 表（认 uleb128、udata4、sdata4 等编码）、action 表、类型表。action 链展开成一串动作：type filter 为正是 catch 某个类型（类型表项为 0 时是 catch all），为 0 是 cleanup，为负是 exception specification。MachOKitExtensions 只给地址与类型表项（直接地址，或经 GOT 槽的间接地址），不认识任何语言，守 `SourceScanTests` 的规则。表里拼出的每个位置与地址都带溢出检查：畸形的表是 `UnwindTableError`，绝不 trap。CIE 里不认识的 augmentation 字母照 libunwind 当作不带数据。
 - **公开模型**（本库）：`FunctionDisassembly.exceptionRanges`，按 call-site 表里的顺序（编译器写的表都按起点排好），每项是一段指令、它的 landing pad 与 handler 列表；没有 landing pad 的 call site 不进模型（出异常时直接穿过函数）。门面把类型表项经 `symbolication(of:)` 符号化后放进 `ExceptionType`。读不出（越界、编码不认识）时不抛错：这个函数的 `exceptionRanges` 为空，记一条 `#log(.error)`，反汇编照常给出。
 - **注释**：
