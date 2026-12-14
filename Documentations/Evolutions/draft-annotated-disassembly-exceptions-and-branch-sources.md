@@ -51,7 +51,7 @@
 - **注释**：
   - 每段范围的第一条指令写 `try until <结束> -> landing pad <着陆点>`（结束地址不含在范围内）。
   - landing pad 那一行写 `landing pad for <起点>..<<结束>: <handler>`。几段共用一个 landing pad 时逐段列出、用 `, ` 隔开；handler 写 `cleanup`、`catch all`、`catch <类型>` 或 `exception specification`，多个也用 `, ` 隔开。
-  - 类型名：`_OBJC_EHTYPE_$_NSException` 写成 `NSException`，`_OBJC_EHTYPE_id` 写成 `id`，C++ 的 `__ZTI…` 经 `DisplayNameSpeller` 拼出后去掉 `typeinfo for ` 前缀；没有名字的写地址。
+  - 类型名：`_OBJC_EHTYPE_$_NSException` 写成 `NSException`，`_OBJC_EHTYPE_id` 写成 `id`，C++ 的类型信息照这份文本对 C++ 符号的一贯写法印 mangled 名（`__ZTISt13runtime_error`）；没有名字的写地址。间接表项的槽只有地址、说不出绑定的名字时（cache 把它 rebase 到别的镜像），跟到槽里存的地址取那里的符号。
   - landing pad 落在本函数之外时（LPStart 不省略，或代码被拆进 `.cold` 段），写地址并附它所在函数的名字，与调用目标的写法相同。
 - **JSON**：每个函数多一个 `exceptionRanges` 数组，空也写出来。
 
@@ -104,12 +104,12 @@ MachOKitExtensions（路径相对它的仓库根）：
 | `Package.swift` · `AnnotatedDisassembly` | 修改 | 加 `MachOUnwindTables` 产品依赖；开发期经 `swift package edit` 用本地分支，落地时 MachOKitExtensions 下限抬到 3.9.0 并补注释 | 用新模块 | 4、10 |
 | `Sources/Analysis/AnnotatedDisassembly/ExceptionRange.swift` · `ExceptionRange`、`ExceptionHandler`、`ExceptionType` | 新增 | 公开模型 | 让使用方拿到异常范围 | 4 |
 | `Sources/Analysis/AnnotatedDisassembly/FunctionDisassembly.swift` · `FunctionDisassembly` | 修改 | 加 `exceptionRanges`，`init` 加带默认值的参数 | 同上，源码兼容 | 4 |
-| `Sources/Analysis/AnnotatedDisassembly/CrossReferenceAnalyzer+Disassembly.swift` · `disassembly(of:)` | 修改 | 调 `UnwindTableReader`，丢掉没有 landing pad 的 call site，符号化类型表项；读不出时为空并记日志 | 组装模型 | 4 |
+| `Sources/Analysis/AnnotatedDisassembly/CrossReferenceAnalyzer+Disassembly.swift` · `disassembly(of:)` | 修改 | 调 `UnwindTableReader`，丢掉没有 landing pad 的 call site，符号化类型表项（说不出名字的槽跟到它存的地址）；落在函数之外的 landing pad 也取所在函数的名字；读不出时为空并记日志 | 组装模型 | 4、5 |
 | `Sources/Analysis/AnnotatedDisassembly/AnnotatedDisassemblyText.swift` · `AnnotatedDisassemblyRenderer` | 修改 | `try until` / `landing pad for` 注释（5）、`from` 注释（6）、`quoted(_:)` 保留结尾（7） | 三处可读性改进 | 5–7 |
 | `Sources/Commands/SwiftSectionKit/CrossReferences/DisassembleRequest.swift` · `document(of:analyzer:)` | 修改 | 每个函数写 `exceptionRanges` | JSON 使用方 | 8 |
 | `Sources/Executables/swift-section/Commands/DisassembleCommand.swift` | 修改 | `--help` 的说明加上三种新注释 | `--help` 就是 CLI 的文档 | 8 |
 | `AgentPlugins/swift-section/skills/swift-section-cli/references/disassembly.md` | 修改 | 新注释的读法 | CLI 改动同批改 skill | 8 |
-| `Tests/AnnotatedDisassemblyTests/DisassemblyTests.swift` | 修改 | 本机 cache 里的真实函数读出异常范围 | 步骤 4 的行为 | 4 |
+| `Tests/AnnotatedDisassemblyTests/ExceptionRangeTests.swift` | 新增 | ObjC 加 C++ 的 fixture、改坏 `__unwind_info` 的副本、27.2 归档 cache 的 AppKit | 步骤 4 的行为 | 4 |
 | `Tests/AnnotatedDisassemblyTests/AnnotatedDisassemblyTextTests.swift` | 修改 | 手造模型测三种注释的两种样式 | 步骤 5–7 的行为 | 5–7 |
 | `Tests/SwiftSectionKitTests/DisassembleRequestTests.swift` | 修改 | JSON 带 `exceptionRanges` | 步骤 8 的行为 | 8 |
 | `Scripts/AnnotatedDisassemblyMeasurement/README.md` | 修改 | 复跑测量，记新篇幅 | 新注释会加长文本 | C1 |
@@ -449,11 +449,11 @@ extension LanguageSpecificDataArea {
    - 验收：`ArchivedAppKitDataAreaTests` 读 macOS 27.2 归档 cache 里 AppKit 的 `+[NSColor disabledControlTextColor]` → 七条 call site、四个 landing pad，与前期调研的手工解码逐条相同；再读 AppKit 全部带 LSDA 的函数 → 解析失败 0 个
    - 证据：同一次运行 `ArchivedAppKitDataAreaTests` 两条通过（七条记录逐条相等；AppKit 全部函数解析失败 0 个、带 LSDA 的过千）；`LanguageSpecificDataAreaTests` 12 条通过。实现说明 MachOKitExtensions `Documentations/Internal/MachOUnwindTables.md`。
 
-4. **本库：公开模型与门面** —— 本库表里的 `Package.swift`、`ExceptionRange`、`FunctionDisassembly`、`disassembly(of:)`、`DisassemblyTests`
+4. **本库：公开模型与门面**（完成）—— 本库表里的 `Package.swift`、`ExceptionRange`、`FunctionDisassembly`、`disassembly(of:)`、`ExceptionRangeTests`
    - 依赖：步骤 3
-   - 行为：`aLockedGetterInTheHostCacheHasItsExceptionRanges`（本机 cache 的 `+[NSColor disabledControlTextColor]`，按名字找）、`aCallSiteWithoutALandingPadIsLeftOut`、`aRecordWithoutAnActionIsACleanup`、`aCatchTypeIsSymbolicated`（找一个 `@catch (NSException *)` 的函数）、`anUnreadableDataAreaLeavesNoRangesAndStillDisassembles`、`aSwiftFunctionHasNoExceptionRanges`
+   - 行为（ObjC 加 C++ 的 fixture）：`aCatchTypeIsSymbolicated`（`@catch (NSException *)` 认出 `_OBJC_EHTYPE_$_NSException`）、`anObjectiveCCatchOfIdNamesItsType`（`@catch (id)` 是 `_OBJC_EHTYPE_id`，不是空表项）、`aCPlusPlusCatchNamesItsTypeInformation`、`aRecordWithoutAnActionIsACleanup`、`aCallSiteWithoutALandingPadIsLeftOut`、`aFunctionWithoutADataAreaHasNoExceptionRanges`、`anUnreadableDataAreaLeavesNoRangesAndStillDisassembles`（`__unwind_info` 版本号改成 2 的副本）；（27.2 归档 cache）`theLockedGetterHasItsFourExceptionRanges`
    - 验收：只有单元测试（模型到步骤 8 才出现在 CLI 的 JSON 里）
-   - 证据：
+   - 证据：Ultra 上本库功能分支对 MachOKitExtensions 功能分支 `swift package edit` 的 scratch，`swift test --filter AnnotatedDisassemblyTests --skip IntegrationTests` → 退出码 0，48 条全过（新的 9 条在内）。
 
 5. **本库：`try until` 与 `landing pad for` 注释** —— `AnnotatedDisassemblyRenderer`、`AnnotatedDisassemblyTextTests`
    - 依赖：步骤 4
@@ -521,3 +521,6 @@ C1. **检查点：新注释不丢旧事实，篇幅变化有数** —— 依赖�
 | 2026-12-14 | 没有 `__unwind_info` 时逐条找 FDE | unwinder 对这种镜像就是这么找的；用 `-femit-dwarf-unwind=always -Wl,-no_compact_unwind` 编的 fixture 才能实测 FDE 里的 LSDA 指针 |
 | 2026-12-14 | SPI 照 MachOKitExtensions 的写法 | 错误是带关联值的 enum（同 `FunctionDisassemblyError`）；多给 LSDA 在哪、出自哪张表，对照测试按来源分开比；`LanguageSpecificDataArea` 有按字节解析的初始化器给手造表的测试用；查询用 typed throws |
 | 2026-12-14 | DWARF 模式的函数先读 FDE | 实测链接器把 DWARF 模式、带 LSDA 的函数也列进 LSDA index，但 libunwind 对这种函数只读 FDE，照它的顺序读 |
+| 2026-12-14 | 第 4 步的样本改用 fixture 与 27.2 归档 cache | 本机 cache 随系统更新而变（Ultra 已是 26B131），归档的 27.2 不变；ObjC 加 C++ 的 fixture 覆盖三种类型名与 cleanup |
+| 2026-12-14 | 间接类型表项的槽说不出名字时，跟到它存的地址 | cache 把这种槽 rebase 到别的镜像里的记录，槽本身只有地址；记录处的符号才是类型名 |
+| 2026-12-14 | C++ 类型信息照这份文本对 C++ 符号的一贯写法印 mangled 名 | `DisplayNameSpeller` 只解 Swift 名，整份注解文本的 C++ 名都是 mangled 的；`catch __ZTISt13runtime_error` 与之一致 |

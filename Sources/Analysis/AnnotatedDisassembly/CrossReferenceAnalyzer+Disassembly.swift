@@ -84,13 +84,21 @@ extension CrossReferenceAnalyzer {
                 references: referencesByInstruction[decodedInstruction.address] ?? []
             )
         }
+        let exceptionRanges = exceptionRanges(of: function)
+        // A landing pad outside the function — LPStart named, or code split
+        // into a `.cold` part — is named like a call's target.
+        let outsideLandingPads = exceptionRanges.compactMap { range -> CodeLocation? in
+            let start = function.location.address
+            guard range.landingPad < start || range.landingPad - start >= UInt64(max(function.size, 0)) else { return nil }
+            return CodeLocation(imageIndex: function.location.imageIndex, address: range.landingPad)
+        }
         return FunctionDisassembly(
             function: function,
             imagePath: imagePaths[function.location.imageIndex],
             instructions: instructions,
-            referencedFunctions: functions(containing: Self.functionLocations(namedBy: instructions)),
+            referencedFunctions: functions(containing: Self.functionLocations(namedBy: instructions).union(outsideLandingPads)),
             referencedSwiftTypeKeys: swiftTypeKeys(of: Self.swiftTypeTargets(namedBy: instructions)),
-            exceptionRanges: exceptionRanges(of: function)
+            exceptionRanges: exceptionRanges
         )
     }
 
@@ -118,14 +126,28 @@ extension CrossReferenceAnalyzer {
                     return .cleanup
                 case .catchType(nil):
                     return .catchAll
-                case .catchType(.direct(let address)?), .catchType(.indirect(let address)?):
+                case .catchType(.direct(let address)?):
                     return .catching(ExceptionType(address: address, symbolication: symbolication(of: address, inImageAt: imageIndex)))
+                case .catchType(.indirect(let slotAddress)?):
+                    return .catching(exceptionType(throughSlotAt: slotAddress, inImageAt: imageIndex))
                 case .exceptionSpecification:
                     return .exceptionSpecification
                 }
             }
             return ExceptionRange(addresses: callSite.addresses, landingPad: landingPad, handlers: handlers)
         }
+    }
+
+    /// The type an indirect type-table entry names: the slot, when what it
+    /// holds has a name — a bind's symbol — or else the address it holds,
+    /// where the symbol of the type information itself lies (a dyld shared
+    /// cache rebases such a slot to another image's record).
+    private func exceptionType(throughSlotAt slotAddress: UInt64, inImageAt imageIndex: Int) -> ExceptionType {
+        let slotSymbolication = symbolication(of: slotAddress, inImageAt: imageIndex)
+        if case .pointerSlot(_, .unrecognized(let heldAddress)) = slotSymbolication.meaning {
+            return ExceptionType(address: heldAddress, symbolication: symbolication(of: heldAddress, inImageAt: imageIndex))
+        }
+        return ExceptionType(address: slotAddress, symbolication: slotSymbolication)
     }
 
     /// The targets the instructions' references name, and the targets of

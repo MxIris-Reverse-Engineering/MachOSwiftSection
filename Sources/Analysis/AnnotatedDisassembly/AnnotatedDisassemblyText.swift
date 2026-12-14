@@ -65,8 +65,13 @@ private final class AnnotatedDisassemblyRenderer {
     private static let commentColumn = 32
     /// Where a line's operands start, counted from its mnemonic.
     private static let operandColumn = 6
-    /// How many characters of a string a comment quotes before cutting it.
-    private static let maximumQuotedCharacterCount = 80
+    /// The longest string a comment quotes whole.
+    private static let maximumWholeQuotedCharacterCount = 120
+    /// How many characters of a longer string a comment keeps before the
+    /// cut, and after it: the head says what the string is, the tail is
+    /// where a path keeps its file name.
+    private static let quotedHeadCharacterCount = 80
+    private static let quotedTailCharacterCount = 40
 
     private let disassembly: FunctionDisassembly
     private let spelling: SwiftSymbolSpelling
@@ -139,6 +144,7 @@ private final class AnnotatedDisassemblyRenderer {
         if style == .compact {
             comments = Self.droppingRepeatedSendStub(comments)
         }
+        comments += positionNotes(for: instruction)
         var uniqueComments: [String] = []
         for comment in comments where !uniqueComments.contains(comment) {
             uniqueComments.append(comment)
@@ -165,6 +171,99 @@ private final class AnnotatedDisassemblyRenderer {
             }
             return compactLine
         }
+    }
+
+    // MARK: - Where a line is reached from
+
+    /// The in-function branches reaching each instruction, by target, in
+    /// address order: a `b`, `b.cond`, `cbz` / `cbnz` or `tbz` / `tbnz`
+    /// whose target lies in this function. A call is no branch, and falling
+    /// through from the line before reaches no line by a branch.
+    private lazy var branchSourcesByTarget: [UInt64: [UInt64]] = {
+        var sources: [UInt64: [UInt64]] = [:]
+        for instruction in disassembly.instructions {
+            guard let operandAddress = instruction.operandAddress, operandAddress.role == .branchTarget, liesInFunction(operandAddress.address) else { continue }
+            sources[operandAddress.address, default: []].append(instruction.address)
+        }
+        return sources
+    }()
+
+    private lazy var exceptionRangesByStart: [UInt64: [ExceptionRange]] = Dictionary(grouping: disassembly.exceptionRanges, by: \.addresses.lowerBound)
+    private lazy var exceptionRangesByLandingPad: [UInt64: [ExceptionRange]] = Dictionary(grouping: disassembly.exceptionRanges, by: \.landingPad)
+
+    /// What the line's position says, after what its operands say: the
+    /// exception ranges landing at it, the range it starts, and the
+    /// branches reaching it.
+    private func positionNotes(for instruction: DisassembledInstruction) -> [String] {
+        var notes: [String] = []
+        if let ranges = exceptionRangesByLandingPad[instruction.address] {
+            notes += landingPadNotes(for: ranges)
+        }
+        for range in exceptionRangesByStart[instruction.address] ?? [] {
+            notes.append("try until " + spell(inFunctionAddress: range.addresses.upperBound) + " -> landing pad " + spell(inFunctionAddress: range.landingPad))
+        }
+        if let sources = branchSourcesByTarget[instruction.address] {
+            notes.append("from " + sources.map { spell(inFunctionAddress: $0) }.joined(separator: ", "))
+        }
+        return notes
+    }
+
+    /// `landing pad for A..<B, C..<D: catch all` — one note for each run of
+    /// ranges, in table order, that the pad handles alike.
+    private func landingPadNotes(for ranges: [ExceptionRange]) -> [String] {
+        var groups: [(ranges: [ExceptionRange], handlers: [ExceptionHandler])] = []
+        for range in ranges {
+            if let last = groups.indices.last, groups[last].handlers == range.handlers {
+                groups[last].ranges.append(range)
+            } else {
+                groups.append(([range], range.handlers))
+            }
+        }
+        return groups.map { group in
+            let spelledRanges = group.ranges.map { spell(inFunctionAddress: $0.addresses.lowerBound) + "..<" + spell(inFunctionAddress: $0.addresses.upperBound) }
+            return "landing pad for " + spelledRanges.joined(separator: ", ") + ": " + group.handlers.map(handlerName(of:)).joined(separator: ", ")
+        }
+    }
+
+    private func handlerName(of handler: ExceptionHandler) -> String {
+        switch handler {
+        case .cleanup: "cleanup"
+        case .catchAll: "catch all"
+        case .catching(let type): "catch " + typeName(of: type)
+        case .exceptionSpecification: "exception specification"
+        }
+    }
+
+    /// The name of the type a handler catches: an Objective-C class's
+    /// exception record (`_OBJC_EHTYPE_$_NSException`) by the class, `id`'s
+    /// by `id`, anything else by its symbol as this text spells symbols —
+    /// C++ type information stays mangled, like every C++ name here — and
+    /// an address nothing names by that address.
+    private func typeName(of type: ExceptionType) -> String {
+        let symbol: String? = switch type.symbolication.meaning {
+        case .pointerSlot(_, .importedSymbol(let name)): name
+        case .symbol(let name, 0): name
+        default: nil
+        }
+        guard let symbol else { return Self.hexadecimal(type.address) }
+        let classRecordPrefix = "_OBJC_EHTYPE_$_"
+        if symbol.hasPrefix(classRecordPrefix) { return String(symbol.dropFirst(classRecordPrefix.count)) }
+        if symbol == "_OBJC_EHTYPE_id" { return "id" }
+        return displaySymbolName(symbol)
+    }
+
+    /// An address a note names: in this function — its end included, which
+    /// a range's upper bound may be — as the style spells a position there;
+    /// anywhere else as the address, with the function holding it when one
+    /// is known.
+    private func spell(inFunctionAddress address: UInt64) -> String {
+        let start = disassembly.function.location.address
+        if address >= start, address - start <= UInt64(max(disassembly.function.size, 0)) {
+            return style == .compact ? position(of: address) : Self.hexadecimal(address)
+        }
+        let location = CodeLocation(imageIndex: disassembly.function.location.imageIndex, address: address)
+        guard disassembly.referencedFunctions[location] != nil else { return Self.hexadecimal(address) }
+        return Self.hexadecimal(address) + " (" + functionName(at: location) + ")"
     }
 
     // MARK: - Compact style
@@ -531,25 +630,33 @@ private final class AnnotatedDisassemblyRenderer {
     }
 
     /// `characters` in double quotes, the quotes, backslashes and control
-    /// characters in them escaped, cut after the first
-    /// ``maximumQuotedCharacterCount`` characters with `…`.
+    /// characters in them escaped: whole up to
+    /// ``maximumWholeQuotedCharacterCount`` characters, and longer ones cut
+    /// to their first ``quotedHeadCharacterCount`` and last
+    /// ``quotedTailCharacterCount`` around a `…`.
     private static func quoted(_ characters: String) -> String {
-        let isCut = characters.count > maximumQuotedCharacterCount
-        var quoted = "\""
-        for character in characters.prefix(maximumQuotedCharacterCount).unicodeScalars {
+        guard characters.count > maximumWholeQuotedCharacterCount else {
+            return "\"" + escaped(Substring(characters)) + "\""
+        }
+        return "\"" + escaped(characters.prefix(quotedHeadCharacterCount)) + "…" + escaped(characters.suffix(quotedTailCharacterCount)) + "\""
+    }
+
+    private static func escaped(_ characters: Substring) -> String {
+        var escaped = ""
+        for character in characters.unicodeScalars {
             switch character {
-            case "\"": quoted += "\\\""
-            case "\\": quoted += "\\\\"
-            case "\n": quoted += "\\n"
-            case "\r": quoted += "\\r"
-            case "\t": quoted += "\\t"
+            case "\"": escaped += "\\\""
+            case "\\": escaped += "\\\\"
+            case "\n": escaped += "\\n"
+            case "\r": escaped += "\\r"
+            case "\t": escaped += "\\t"
             case _ where character.properties.generalCategory == .control:
-                quoted += "\\u{" + String(character.value, radix: 16) + "}"
+                escaped += "\\u{" + String(character.value, radix: 16) + "}"
             default:
-                quoted.unicodeScalars.append(character)
+                escaped.unicodeScalars.append(character)
             }
         }
-        return quoted + (isCut ? "…" : "") + "\""
+        return escaped
     }
 }
 

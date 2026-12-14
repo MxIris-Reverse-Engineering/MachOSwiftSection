@@ -90,7 +90,8 @@ struct AnnotatedDisassemblyTextTests {
     }
 
     /// A branch that stays in the function keeps its address and adds
-    /// nothing: the line it lands on starts with that address.
+    /// nothing to its own line: the line it lands on starts with that
+    /// address, and names the branch among those reaching it.
     @Test func branchesInsideTheFunctionKeepTheirAddress() {
         let loop = Self.function(at: 0x1000, size: 16, name: .symbol("_loop"))
         let disassembly = FunctionDisassembly(function: loop, imagePath: Self.imagePath, instructions: [
@@ -101,10 +102,10 @@ struct AnnotatedDisassemblyTextTests {
         ])
         #expect(disassembly.annotatedText() == """
         _loop  Foundation  0x1000  16 bytes  (symbol)
-        0x1000  cbz   x0, #0x100c
-        0x1004  tbnz  w1, #3, #0x1000
+        0x1000  cbz   x0, #0x100c               ; from 0x1004
+        0x1004  tbnz  w1, #3, #0x1000           ; from 0x1008
         0x1008  b.ne  #0x1004
-        0x100c  ret
+        0x100c  ret                             ; from 0x1000
 
         """)
     }
@@ -240,12 +241,12 @@ struct AnnotatedDisassemblyTextTests {
     }
 
     /// A string prints quoted, its control characters and quotes escaped,
-    /// cut after 80 characters; a constant string with `@`, a selector's
-    /// characters as a selector.
+    /// a longer one than 120 characters cut to its first 80 and last 40; a
+    /// constant string with `@`, a selector's characters as a selector.
     @Test func stringsAreQuotedAndTruncated() {
         let function = Self.function(at: 0x1000, size: 16, name: .symbol("_strings"))
         let characters = "line one\n\"quoted\"\ttab"
-        let longCharacters = String(repeating: "a", count: 100)
+        let longCharacters = String(repeating: "a", count: 150)
         let disassembly = FunctionDisassembly(function: function, imagePath: Self.imagePath, instructions: [
             Self.instruction(0x1000, "add", "x0, x0, #0x1a0", operandAddress: Self.operandAddress(0x41A0, .materialized, .cString(characters), sectionName: "__cstring"), references: [
                 Self.reference(at: 0x1000, in: function, .reference, .cString(characters), route: .addressMaterialization),
@@ -256,7 +257,7 @@ struct AnnotatedDisassemblyTextTests {
                 Self.reference(at: 0x100C, in: function, .reference, .selector("count"), route: .addressMaterialization),
             ]),
         ])
-        let truncated = String(repeating: "a", count: 80) + "…"
+        let truncated = String(repeating: "a", count: 80) + "…" + String(repeating: "a", count: 40)
         #expect(disassembly.annotatedText() == """
         _strings  Foundation  0x1000  16 bytes  (symbol)
         0x1000  add   x0, x0, #0x1a0            ; "line one\\n\\"quoted\\"\\ttab"
@@ -567,7 +568,7 @@ struct AnnotatedDisassemblyTextTests {
         \(address(0x28))  b.lt  \(address(0x34))
         \(address(0x2C))  mov   x0, x20
         \(address(0x30))  \(callLine(0x30, "_objc_msgSend$removeAllObjects; -[? removeAllObjects]"))
-        \(address(0x34))  mov   x0, x19
+        \(address(0x34))  \("mov   x0, x19".padding(toLength: 32, withPad: " ", startingAt: 0)); from \(address(0x28))
         \(address(0x38))  \(callLine(0x38, "_annotatedCallee"))
         \(address(0x3C))  mov   x19, x0
         \(address(0x40))  mov   x0, x20
@@ -693,14 +694,14 @@ struct AnnotatedDisassemblyTextTests {
         ])
         #expect(disassembly.annotatedText(style: .compact) == """
         _loop  Foundation  0x1000  32 bytes  (symbol)
-        +0x0 cbz x0, +0x1c
-        +0x4 tbz w1, #0x10, +0x0
+        +0x0 cbz x0, +0x1c ; from +0x4, +0x14
+        +0x4 tbz w1, #0x10, +0x0 ; from +0x8
         +0x8 b.eq +0x4
         +0xc cbnz x0, +0x10
-        +0x10 tbnz w2, #3, +0x18
+        +0x10 tbnz w2, #3, +0x18 ; from +0xc
         +0x14 b 0x9999
-        +0x18 bl +0x0
-        +0x1c ret
+        +0x18 bl +0x0 ; from +0x10
+        +0x1c ret ; from +0x0
 
         """)
     }
@@ -826,7 +827,7 @@ struct AnnotatedDisassemblyTextTests {
         let function = Self.function(at: 0x1000, size: 52, name: .symbol("_function"))
         let release = Self.function(at: 0x9000, size: 0x10, name: .symbol("_CFRelease"), imageIndex: 1)
         let classLocation = Self.location(0xA000, imageIndex: 1)
-        let longCharacters = String(repeating: "a", count: 100)
+        let longCharacters = String(repeating: "a", count: 150)
         let printName = "_$ss5print_9separator10terminatoryypd_S2StF"
         let disassembly = FunctionDisassembly(
             function: function,
@@ -856,7 +857,7 @@ struct AnnotatedDisassemblyTextTests {
             ],
             referencedFunctions: [Self.callee.location: Self.callee, release.location: release]
         )
-        let truncated = String(repeating: "a", count: 80) + "…"
+        let truncated = String(repeating: "a", count: 80) + "…" + String(repeating: "a", count: 40)
         #expect(disassembly.annotatedText(style: .compact) == """
         _function  Foundation  0x1000  52 bytes  (symbol)
         +0x0 adrp x0, 0x4000
@@ -876,5 +877,234 @@ struct AnnotatedDisassemblyTextTests {
         """)
         let mangledLines = disassembly.annotatedText(swiftSymbols: .mangled, style: .compact).split(separator: "\n")
         #expect(mangledLines.contains("+0x20 add x1, x1, #0x0 ; stub -> \(printName)"))
+    }
+
+    // MARK: - Exception ranges
+
+    /// An exception type as a GOT slot bound to `symbol`, the symbol at the
+    /// address, or an address nothing names.
+    private static func exceptionType(_ symbol: String?, at address: UInt64, throughSlot: Bool = true) -> ExceptionType {
+        let meaning: AddressSymbolication.Meaning = if let symbol {
+            throughSlot ? .pointerSlot(.globalOffsetTable, target: .importedSymbol(name: symbol)) : .symbol(name: symbol, offset: 0)
+        } else {
+            .data
+        }
+        return ExceptionType(address: address, symbolication: AddressSymbolication(address: address, imagePath: imagePath, segmentName: "__DATA_CONST", sectionName: "__got", meaning: meaning))
+    }
+
+    /// A function guarding one call: `mov`, the call, `ret`, and a landing
+    /// pad that calls again.
+    private static func guardedCall(_ ranges: [ExceptionRange], referencedFunctions: [CodeLocation: CodeFunction] = [:]) -> FunctionDisassembly {
+        let function = Self.function(at: 0x1000, size: 16, name: .symbol("_guarded"))
+        return FunctionDisassembly(function: function, imagePath: Self.imagePath, instructions: [
+            Self.instruction(0x1000, "mov", "x0, x19"),
+            Self.instruction(0x1004, "bl", "#0x2000", operandAddress: Self.operandAddress(0x2000, .callTarget, Self.functionMeaning(Self.callee, at: 0x2000), function: Self.callee)),
+            Self.instruction(0x1008, "ret"),
+            Self.instruction(0x100C, "bl", "#0x2000", operandAddress: Self.operandAddress(0x2000, .callTarget, Self.functionMeaning(Self.callee, at: 0x2000), function: Self.callee)),
+        ], referencedFunctions: referencedFunctions.merging([Self.callee.location: Self.callee]) { first, _ in first }, exceptionRanges: ranges)
+    }
+
+    /// A range's first instruction says where the range ends and where its
+    /// exceptions land; the landing pad says which range lands there and
+    /// what it does with the exception, after what the line already says.
+    @Test func aRangeStartNamesItsEndAndLandingPad() {
+        let disassembly = Self.guardedCall([
+            ExceptionRange(addresses: 0x1000 ..< 0x1008, landingPad: 0x100C, handlers: [.catchAll]),
+        ])
+        #expect(disassembly.annotatedText() == """
+        _guarded  Foundation  0x1000  16 bytes  (symbol)
+        0x1000  mov   x0, x19                   ; try until 0x1008 -> landing pad 0x100c
+        0x1004  bl    #0x2000                   ; _callee
+        0x1008  ret
+        0x100c  bl    #0x2000                   ; _callee; landing pad for 0x1000..<0x1008: catch all
+
+        """)
+    }
+
+    /// The compact style spells every address in the function as the
+    /// offset its line starts with.
+    @Test func theCompactStyleSpellsRangeOffsets() {
+        let disassembly = Self.guardedCall([
+            ExceptionRange(addresses: 0x1000 ..< 0x1008, landingPad: 0x100C, handlers: [.catchAll]),
+        ])
+        #expect(disassembly.annotatedText(style: .compact) == """
+        _guarded  Foundation  0x1000  16 bytes  (symbol)
+        +0x0 mov x0, x19 ; try until +0x8 -> landing pad +0xc
+        +0x4 bl #0x2000 ; _callee
+        +0x8 ret
+        +0xc bl #0x2000 ; _callee; landing pad for +0x0..<+0x8: catch all
+
+        """)
+    }
+
+    /// A landing pad several ranges share lists every one of them, in table
+    /// order, in one note while they land alike.
+    @Test func aLandingPadListsEveryRangeLandingThere() {
+        let function = Self.function(at: 0x1000, size: 24, name: .symbol("_shared"))
+        let disassembly = FunctionDisassembly(function: function, imagePath: Self.imagePath, instructions: [
+            Self.instruction(0x1000, "nop"),
+            Self.instruction(0x1004, "nop"),
+            Self.instruction(0x1008, "nop"),
+            Self.instruction(0x100C, "ret"),
+            Self.instruction(0x1010, "nop"),
+            Self.instruction(0x1014, "nop"),
+        ], exceptionRanges: [
+            ExceptionRange(addresses: 0x1000 ..< 0x1004, landingPad: 0x1010, handlers: [.catchAll]),
+            ExceptionRange(addresses: 0x1004 ..< 0x1008, landingPad: 0x1014, handlers: [.cleanup]),
+            ExceptionRange(addresses: 0x1008 ..< 0x100C, landingPad: 0x1010, handlers: [.catchAll]),
+        ])
+        #expect(disassembly.annotatedText() == """
+        _shared  Foundation  0x1000  24 bytes  (symbol)
+        0x1000  nop                             ; try until 0x1004 -> landing pad 0x1010
+        0x1004  nop                             ; try until 0x1008 -> landing pad 0x1014
+        0x1008  nop                             ; try until 0x100c -> landing pad 0x1010
+        0x100c  ret
+        0x1010  nop                             ; landing pad for 0x1000..<0x1004, 0x1008..<0x100c: catch all
+        0x1014  nop                             ; landing pad for 0x1004..<0x1008: cleanup
+
+        """)
+    }
+
+    /// Ranges a pad handles differently get a note each.
+    @Test func rangesLandingDifferentlyGetANoteEach() {
+        let disassembly = Self.guardedCall([
+            ExceptionRange(addresses: 0x1000 ..< 0x1004, landingPad: 0x100C, handlers: [.catchAll]),
+            ExceptionRange(addresses: 0x1004 ..< 0x1008, landingPad: 0x100C, handlers: [.cleanup]),
+        ])
+        let lines = disassembly.annotatedText().split(separator: "\n").map(String.init)
+        #expect(lines.last == "0x100c  bl    #0x2000                   ; _callee; landing pad for 0x1000..<0x1004: catch all; landing pad for 0x1004..<0x1008: cleanup")
+    }
+
+    /// Each handler spells its kind, a caught type by its name: an
+    /// Objective-C class by the class its exception record names, `id`'s
+    /// record as `id`, C++ type information by its symbol, as every C++ name
+    /// of this text — in the order the personality routine tries them.
+    @Test func handlersSpellTheirKinds() {
+        let disassembly = Self.guardedCall([
+            ExceptionRange(addresses: 0x1000 ..< 0x1008, landingPad: 0x100C, handlers: [
+                .catching(Self.exceptionType("_OBJC_EHTYPE_$_NSException", at: 0x7000)),
+                .catching(Self.exceptionType("_OBJC_EHTYPE_id", at: 0x7008)),
+                .catching(Self.exceptionType("__ZTISt13runtime_error", at: 0x7010, throughSlot: false)),
+                .exceptionSpecification,
+                .cleanup,
+            ]),
+        ])
+        let lines = disassembly.annotatedText().split(separator: "\n").map(String.init)
+        #expect(lines.last == "0x100c  bl    #0x2000                   ; _callee; landing pad for 0x1000..<0x1008: catch NSException, catch id, catch __ZTISt13runtime_error, exception specification, cleanup")
+    }
+
+    /// A caught type nothing names is spelled by its address.
+    @Test func anUnnamedCatchTypeIsSpelledByAddress() {
+        let disassembly = Self.guardedCall([
+            ExceptionRange(addresses: 0x1000 ..< 0x1008, landingPad: 0x100C, handlers: [.catching(Self.exceptionType(nil, at: 0x7020))]),
+        ])
+        let lines = disassembly.annotatedText().split(separator: "\n").map(String.init)
+        #expect(lines.last == "0x100c  bl    #0x2000                   ; _callee; landing pad for 0x1000..<0x1008: catch 0x7020")
+    }
+
+    /// A landing pad outside the function is spelled by its address and the
+    /// function holding it, and no line of this function names the range.
+    @Test func aLandingPadOutsideTheFunctionIsNamed() {
+        let cold = Self.function(at: 0x3000, size: 0x20, name: .symbol("_guarded.cold.1"))
+        let disassembly = Self.guardedCall([
+            ExceptionRange(addresses: 0x1000 ..< 0x1008, landingPad: 0x3010, handlers: [.catchAll]),
+        ], referencedFunctions: [Self.location(0x3010): cold])
+        let lines = disassembly.annotatedText().split(separator: "\n").map(String.init)
+        #expect(lines[1] == "0x1000  mov   x0, x19                   ; try until 0x1008 -> landing pad 0x3010 (_guarded.cold.1+0x10)")
+        #expect(!lines.contains { $0.contains("landing pad for") })
+    }
+
+    /// A line's own comments come first, then the ranges landing at it, the
+    /// range it starts and the branches reaching it.
+    @Test func theNewNotesFollowTheExistingComments() {
+        let function = Self.function(at: 0x1000, size: 16, name: .symbol("_noted"))
+        let disassembly = FunctionDisassembly(function: function, imagePath: Self.imagePath, instructions: [
+            Self.instruction(0x1000, "cbz", "x0, #0x1008", operandAddress: Self.operandAddress(0x1008, .branchTarget, Self.functionMeaning(function, at: 0x1008), function: function)),
+            Self.instruction(0x1004, "nop"),
+            Self.instruction(0x1008, "bl", "#0x2000", operandAddress: Self.operandAddress(0x2000, .callTarget, Self.functionMeaning(Self.callee, at: 0x2000), function: Self.callee)),
+            Self.instruction(0x100C, "ret"),
+        ], referencedFunctions: [Self.callee.location: Self.callee], exceptionRanges: [
+            ExceptionRange(addresses: 0x1000 ..< 0x1004, landingPad: 0x1008, handlers: [.catchAll]),
+            ExceptionRange(addresses: 0x1008 ..< 0x100C, landingPad: 0x100C, handlers: [.cleanup]),
+        ])
+        let lines = disassembly.annotatedText().split(separator: "\n").map(String.init)
+        #expect(lines[3] == "0x1008  bl    #0x2000                   ; _callee; landing pad for 0x1000..<0x1004: catch all; try until 0x100c -> landing pad 0x100c; from 0x1000")
+    }
+
+    // MARK: - Branch sources
+
+    /// A line two branches reach names both, in address order.
+    @Test func aBranchTargetListsItsSourcesInAddressOrder() {
+        let loop = Self.function(at: 0x1000, size: 16, name: .symbol("_loop"))
+        func branch(_ address: UInt64, _ mnemonic: String, _ operandText: String, to target: UInt64) -> DisassembledInstruction {
+            Self.instruction(address, mnemonic, operandText, operandAddress: Self.operandAddress(target, .branchTarget, Self.functionMeaning(loop, at: target), function: loop))
+        }
+        let disassembly = FunctionDisassembly(function: loop, imagePath: Self.imagePath, instructions: [
+            branch(0x1000, "b.ne", "#0x100c", to: 0x100C),
+            branch(0x1004, "cbz", "x0, #0x100c", to: 0x100C),
+            branch(0x1008, "b", "#0x1000", to: 0x1000),
+            Self.instruction(0x100C, "ret"),
+        ])
+        #expect(disassembly.annotatedText() == """
+        _loop  Foundation  0x1000  16 bytes  (symbol)
+        0x1000  b.ne  #0x100c                   ; from 0x1008
+        0x1004  cbz   x0, #0x100c
+        0x1008  b     #0x1000
+        0x100c  ret                             ; from 0x1000, 0x1004
+
+        """)
+    }
+
+    /// A call into the function is no branch: the line it reaches names no
+    /// source.
+    @Test func aCallIsNoSource() {
+        let recursive = Self.function(at: 0x1000, size: 8, name: .symbol("_recursive"))
+        let disassembly = FunctionDisassembly(function: recursive, imagePath: Self.imagePath, instructions: [
+            Self.instruction(0x1000, "bl", "#0x1004", operandAddress: Self.operandAddress(0x1004, .callTarget, Self.functionMeaning(recursive, at: 0x1004), function: recursive)),
+            Self.instruction(0x1004, "ret"),
+        ])
+        #expect(!disassembly.annotatedText().contains("from"))
+    }
+
+    /// A branch out of the function reaches no line of it — not even the
+    /// address just past its end.
+    @Test func aBranchLeavingTheFunctionIsNoSource() {
+        let caller = Self.function(at: 0x1000, size: 8, name: .symbol("_caller"))
+        let next = Self.function(at: 0x1008, size: 8, name: .symbol("_next"))
+        let disassembly = FunctionDisassembly(function: caller, imagePath: Self.imagePath, instructions: [
+            Self.instruction(0x1000, "b", "#0x1008", operandAddress: Self.operandAddress(0x1008, .branchTarget, Self.functionMeaning(next, at: 0x1008), function: next)),
+            Self.instruction(0x1004, "ret"),
+        ], referencedFunctions: [next.location: next])
+        #expect(!disassembly.annotatedText().contains("from"))
+    }
+
+    // MARK: - Long strings
+
+    private static func stringLine(_ characters: String) -> String {
+        let function = Self.function(at: 0x1000, size: 4, name: .symbol("_string"))
+        let disassembly = FunctionDisassembly(function: function, imagePath: Self.imagePath, instructions: [
+            Self.instruction(0x1000, "add", "x0, x0, #0x1a0", operandAddress: Self.operandAddress(0x41A0, .materialized, .cString(characters), sectionName: "__cstring")),
+        ])
+        return disassembly.annotatedText(style: .compact).split(separator: "\n").map(String.init)[1]
+    }
+
+    /// A string of up to 120 characters is quoted whole.
+    @Test func aStringOfAtMostOneHundredTwentyCharactersIsWhole() {
+        let characters = String(repeating: "b", count: 120)
+        #expect(Self.stringLine(characters) == "+0x0 add x0, x0, #0x1a0 ; \"\(characters)\"")
+    }
+
+    /// A longer one keeps its first 80 and its last 40 characters: a path
+    /// keeps its file name.
+    @Test func aLongerStringKeepsItsFirstEightyAndLastFortyCharacters() {
+        let characters = String(repeating: "h", count: 80) + String(repeating: "m", count: 30) + String(repeating: "t", count: 40)
+        #expect(Self.stringLine(characters) == "+0x0 add x0, x0, #0x1a0 ; \"\(String(repeating: "h", count: 80))…\(String(repeating: "t", count: 40))\"")
+    }
+
+    /// The cut counts characters, not their escapes: a quote ending the head
+    /// and a newline opening the tail are escaped whole.
+    @Test func escapesAreAppliedAfterTheCut() {
+        let characters = String(repeating: "a", count: 79) + "\"" + String(repeating: "m", count: 10) + "\n" + String(repeating: "b", count: 39)
+        #expect(Self.stringLine(characters) == "+0x0 add x0, x0, #0x1a0 ; \"\(String(repeating: "a", count: 79))\\\"…\\n\(String(repeating: "b", count: 39))\"")
     }
 }
