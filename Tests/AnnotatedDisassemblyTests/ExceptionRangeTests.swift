@@ -36,6 +36,18 @@ struct ExceptionRangeTests {
         return 0;
     }
     int plainExceptionRangeFunction(int value) { return value + 1; }
+    @interface ExceptionRangeError : NSException
+    @end
+    @implementation ExceptionRangeError
+    @end
+    int catchesAnErrorOfThisImage(id object) {
+        @try {
+            exceptionRangeThrower(object);
+        } @catch (ExceptionRangeError *error) {
+            return 3;
+        }
+        return 0;
+    }
     """
 
     private static let cPlusPlusSource = """
@@ -88,7 +100,7 @@ struct ExceptionRangeTests {
 
     /// The name a type handler's symbolication gives, wherever it sits: the
     /// symbol bound to a slot, or the symbol at the address.
-    private static func symbolName(of type: ExceptionType) -> String? {
+    static func symbolName(of type: ExceptionType) -> String? {
         switch type.symbolication.meaning {
         case .pointerSlot(_, .importedSymbol(let name)): name
         case .symbol(let name, 0): name
@@ -116,6 +128,17 @@ struct ExceptionRangeTests {
             if case .catching(let type) = handler { Self.symbolName(of: type) } else { nil }
         }
         #expect(names.contains("_OBJC_EHTYPE_id"), "ranges: \(ranges)")
+    }
+
+    /// A catch of a class this image defines names the class's exception
+    /// record: through the slot's binding, or, when the linker rebased the
+    /// slot to the record, through the symbol at the address it holds.
+    @Test func aCatchOfAClassOfThisImageNamesItsRecord() throws {
+        let ranges = try Self.exceptionRanges(ofFunctionNamed: "_catchesAnErrorOfThisImage")
+        let names = ranges.flatMap(\.handlers).compactMap { handler -> String? in
+            if case .catching(let type) = handler { Self.symbolName(of: type) } else { nil }
+        }
+        #expect(names.contains("_OBJC_EHTYPE_$_ExceptionRangeError"), "ranges: \(ranges)")
     }
 
     /// A C++ `catch` names the type's `std::type_info`.
@@ -195,10 +218,9 @@ struct ArchivedAppKitExceptionRangeTests {
 
 extension ArchivedAppKitExceptionRangeTests {
     /// A catch of a named type in a cache image: the type-table entry is a
-    /// GOT slot the cache rebased to the type's record in another image, so
-    /// the slot itself names nothing and the record's symbol is read
-    /// instead — an Objective-C class's exception record, printed as the
-    /// class.
+    /// slot of the GOT the cache keeps outside every image, which a lookup
+    /// in the function's own image alone reads as unmapped — the class's
+    /// exception record, printed as the class.
     @Test func aCatchOfANamedTypeIsNamedThroughItsSlot() throws {
         let analyzer = try CrossReferenceAnalyzer(dyldCache: FullDyldCache(url: ArchivedAppKitCache.url))
         let imageIndex = try #require(analyzer.imageIndex(forPath: ArchivedAppKitCache.appKitPath))
@@ -216,7 +238,7 @@ extension ArchivedAppKitExceptionRangeTests {
             if case .catching(let type) = handler { type } else { nil }
         }
         let type = try #require(types.first, "\(disassembly.exceptionRanges)")
-        guard case .symbol(let name, 0) = type.symbolication.meaning else {
+        guard let name = ExceptionRangeTests.symbolName(of: type) else {
             Issue.record("the type of 0x\(String(function.location.address, radix: 16)) is \(type.symbolication.meaning)")
             return
         }
