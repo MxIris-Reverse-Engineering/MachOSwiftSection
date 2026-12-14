@@ -409,6 +409,13 @@ extension Target.Dependency {
         name: "MachOAddressResolution",
         package: "MachOKitExtensions",
     )
+    // The A64 readers `MachOAddressResolution`'s trampoline recognition is
+    // built on; only `SwiftThunkAnalysisTests` imports it, to check them
+    // against Capstone.
+    static let ARM64InstructionDecoding = Target.Dependency.product(
+        name: "ARM64InstructionDecoding",
+        package: "MachOKitExtensions",
+    )
     static let MachOBase = Target.Dependency.product(
         name: "MachOBase",
         package: "MachOKitExtensions",
@@ -1288,6 +1295,10 @@ extension Target {
         name: "SwiftThunkAnalysisTests",
         dependencies: [
             .product(.MachOAddressResolution),
+            // `ARM64InstructionDecodingTests`: the hand readers checked
+            // against Capstone.
+            .product(.ARM64InstructionDecoding),
+            .product(.Capstone),
             .target(.SwiftThunkAnalysis),
             .target(.SwiftDeclarationRendering),
             .target(.SwiftDump),
