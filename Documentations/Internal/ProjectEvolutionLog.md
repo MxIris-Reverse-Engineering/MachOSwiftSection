@@ -3970,7 +3970,7 @@
 - **验证**：JHs-Mac-Studio-Ultra，Xcode 27.2，按远端版本解析依赖。`swift build --build-tests` 全部目标编过（去掉再导出后补了 11 个文件的 import）；全量 `swift test --skip IntegrationTests` 21 个测试包全过，变基到 2026-12-13 的 `next` 之后重跑是 2944 条，其中 1 条是测试里登记过的已知问题。RuntimeViewerCore（删掉那 4 处 import 之后）在沙盒里对着这次的本库编过，其余依赖按远端解析。
 - **对应版本**：本库尚未发版。发版说明的 Breaking 一节要写：`Utilities` 模块改名 `SwiftSectionUtilities`，且不再对外可用，`import MachOSwiftSection` 不再带出 `offsetEnumerated()`、`or(_:_:)`、`concurrentMap` 与 `@Layout`。下游 RuntimeViewer 已跟上：`RuntimeViewerCore` 里 4 处没用到的 `import Utilities` 在它的 `feature/swift-section-utilities-rename` 上删掉，新旧版本的本库都能编；`Tuist.swift` 的 `sourceDependencyTargetNames` 里的 `"Utilities"` 改成了 `"SwiftSectionUtilities"`，与它把本库的 pin 移到含这次改名的 `next` 同批推送（随第 174 节的拆分一起）。这一处不能早于改钉：`./TuistScript.sh check` 对照的是钉住版本的清单。
 
-## 泛型类型 extension 里的类型归回被扩展类型（2026-12-13）
+## 176. 泛型类型 extension 里的类型归回被扩展类型
 
 - **时间段**：2026-12-13，本库 `fix/extension-extended-type-unbound`，JHs-Mac-Studio-Ultra。显而易见的 bug 修复，没有提案。
 - **动机**：RuntimeViewer 的 SwiftUI 侧边栏里有一个名为 `A?` 的 Swift Enum Extension，装着 7 个私有类型（`Child`、`ChildTableColumn`、`MakeList`……），旁边另有一个 `Swift.Optional`。它们是 SwiftUI 在 `extension Optional where Wrapped: Commands`（以及 `TableColumnContent`、`ToolbarContent` 等）里声明的类型。同一原因还让 `ForEach`、`TupleContent`、`_ConditionalContent`、`ReorderableStyleConfiguration` 的 extension 各出现两条，让 SwiftUI 自己的 `Section`、`Tab`、`OutlineGroup` 等多出一条 extension、嵌套类型不在类型自己的页面上，`MutableBox`（class）被归成 enum extension。
@@ -3984,9 +3984,9 @@
 - **验证**：新测试 `ExtendedTypeExtensionKeyTests`（即时编译的 dylib 加手搭树；落在索引上的 7 条修复前全红、修复后全绿）。macOS 27.2.1 上与 `next` 对比 `interface`：SwiftUI 只有 6 个 `extension A? where …` 改成 `extension Swift.Optional where …`；SwiftUICore 另有 `extension [A] where …` 改成 `extension Swift.Array where …`；SwiftUICore 的一个 `_ConditionalContent` extension 与 Foundation 的一个 `Synchronization.Mutex` extension 原先被嵌套类型那一趟和符号扫描各建一块、键不同合不上，现在并成一块（提案 0007 的同容器合并）。其余逐行相同，只是同一类型的 extension 排到了一起。SwiftFixture 的 interface 快照随之重录，只有 `GenericRequirementTest` 的约束 extension 挪到它的同类旁边。
 - **对应版本**：本库尚未发版。发版说明要写：嵌在泛型类型约束 extension 里的类型不再单列在 `A?`、`[A]` 一类名字下，而是归到被扩展的类型，同一个 extension 也不再分成两块打印；extension 的 struct / enum / class 归类不再被上下文或泛型实参带偏。
 
-## 反汇编与代码交叉引用移出本仓库（2026-12-14）
+## 177. 反汇编与代码交叉引用移出本仓库
 
-- **时间段**：2026-12-14，本库 `feature/remove-disassembly`，代码在 JHs-Mac-Studio 改、在 JHs-Mac-Studio-Ultra 编译与测试。随一份在本仓库之外的提案落地。
+- **时间段**：2026-12-14 至 2026-12-15，本库 `feature/remove-disassembly`，代码在 JHs-Mac-Studio 改，编译与测试先在 JHs-Mac-Studio-Ultra、后在 JHs-Mac-Studio；12-15 合进 `next`。随一份在本仓库之外的提案落地。
 - **动机**：反汇编、代码交叉引用与地址符号化不再作为开源库的能力维护，整块移出本仓库。dump / interface 读 thunk 与渲染注释所需的地址解析、指令解码与 Capstone 是它们自己要用的，留在本库，行为不变。
 - **关键决策**：
   - 删掉四个模块 `CrossReferenceAnalysis`、`SwiftCodeReferences`、`AnnotatedDisassembly`、`CrossReferenceTestingSupport`，`CrossReferenceAnalysis` 与 `AnnotatedDisassembly` 两个 product，`SwiftSectionKit` 里的 `ReferencesRequest`、`SymbolicateRequest`、`FunctionsRequest`、`DisassembleRequest` 与 witness 实现提供者，`swift-section` 的 `refs`、`symbolicate`、`functions`、`disassemble` 四个子命令，以及对应的测试目标、`Scripts/CrossReferenceRecall/`、`Scripts/AnnotatedDisassemblyMeasurement/` 与插件 skill 的 `references/cross-references.md`、`references/disassembly.md`。本库因此不再依赖 MachOKitExtensions 的 `MachOCodeReferences`、`MachODisassembly` 与 MachOObjCSection 的 `ObjCCodeReferences`。
@@ -3994,7 +3994,7 @@
   - 文档按代码同一规则处理：模块文档随代码移出；已发版功能的提案 0097、0098、0113 留作历史，正文不改；只在 `next` 上的 0116、0118、0121、0122 与 Deferred 的注解反汇编异常范围草案从本库删除，编号不再复用。账本、历史提案与已裁决清单里指向已删文件的链接改成纯文字。
 - **落地模块**：`Package.swift`、`SwiftSectionKit`、`swift-section`、`SwiftDeclarationRendering`（`WitnessImplementations.swift`）、`SwiftInspection`（`SymbolicDemangler`）、`SwiftSectionTestingSupport`（删 `StrippedWitnessFixture`）、`SwiftThunkAnalysisTests`（接下原在 `CrossReferenceAnalysisTests` 的 `ARM64InstructionDecodingTests`，补 `ARM64InstructionDecoding` 与 `Capstone` 依赖：这个模块仍在本库的 thunk 读取里用着）、`Tuist/Package.swift`、`Tuist/CommandLine/Project.swift`、插件 skill。
 - **文档**：`AGENTS.md` 的模块关系与模块条目、[文档索引](../README.md)、[提案索引](../Evolutions/README.md)、[模块索引](Modules/README.md)、[SwiftSectionKit](Modules/SwiftSectionKit.md)、[ProjectMap](ProjectMap.md)、[术语表](../Glossary.md)、[SwiftSectionKit 调用指南](../SwiftSectionKit.md)（含中文版）、[FixtureTestingAndContinuousIntegration](FixtureTestingAndContinuousIntegration.md)、[TuistDevelopment](TuistDevelopment.md)、仓库 `README.md`；术语表删掉只属于交叉引用与反汇编的词条。
-- **验证**：Ultra 全新 scratch 全量 `swift test --skip IntegrationTests` 通过（新增 `DumpRequestWitnessProviderTests` 的五个工厂测试——含返回 `nil` 与 `CancellationError` 两条——以及 `SubcommandTableTests`、`WitnessSitesInternalsInterfaceTests`）；`swift-section --help` 不再列出四个子命令，`dump --emit-witness-implementations` 以退出码 64 报未知选项。文档链接检查对比 `next` 没有新增断链，插件 skill 里的每个标志都出现在对应子命令的 `--help` 里。
+- **验证**：Ultra 全新 scratch 全量 `swift test --skip IntegrationTests` 通过（新增 `DumpRequestWitnessProviderTests` 的五个工厂测试——含返回 `nil` 与 `CancellationError` 两条——以及 `SubcommandTableTests`、`WitnessSitesInternalsInterfaceTests`）；`swift-section --help` 不再列出四个子命令，`dump --emit-witness-implementations` 以退出码 64 报未知选项。文档链接检查对比 `next` 没有新增断链，插件 skill 里的每个标志都出现在对应子命令的 `--help` 里。合进 `next` 前在 JHs-Mac-Studio 上对最终代码再跑一次全量（按远端版本解析依赖）：2,696 个测试、失败 0、跳过 24。
 - **对应版本**：本库尚未发版，0.29.0 起生效。发版说明的 Breaking 一节要写：`CrossReferenceAnalysis`、`AnnotatedDisassembly` 两个 product 与 `refs`、`symbolicate`、`functions`、`disassemble` 四个子命令不再提供；`DumpRequest.emitsWitnessImplementations` 换成 `witnessImplementationProviderFactory`，`swift-section dump --emit-witness-implementations` 删除。RuntimeViewer 用着这些 product，它钉住的提交仍在 `next` 的历史里、照常可解析；它一旦更新依赖就会拉到删过的 `next` 而编不过，那时要钉回删除之前的提交。
 
 ## 维护约定
