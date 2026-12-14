@@ -147,6 +147,6 @@ count type 只点名一个 pack，所以 `repeat (each A, each B)` 单靠它不�
 
 **extension 头部的空尖括号**（`extension Swift.Optional<>.ChildTableColumn`，SwiftUI 56 处）：改动前后逐字相同，走的是 extension 头部渲染路径（上游 printer 配 `.interfaceTypeBuilderOnly`），与类型打印器的 kind 覆盖无关，被这一批的普查顺带捞出来而已。
 
-**不进 [ReviewAdjudications.md](ReviewAdjudications.md)**——那张表收的是判定「不修 / 误报」的发现，而这一条是确认为真、该修、只是不属于本批范围。它记在这里和提案的同名小节里，等一个单独的批次。当前状态：SwiftUI interface 56 处，全部在 `extension` 行，`grep -E '^extension.*<>'` 可复现。
+**已于 2026-12-14 修好，修在 swift-demangling**：约束 extension 里的类型挂在 extension 上下文下，`SymbolicDemangler` 从描述符拼出的签名只有约束、没有参数个数，打印器隐藏 where 子句后签名就只剩 `<>`。swift-demangling 的 `removeBoundGeneric` 现在连 extension 上下文的签名一起不印，名字成了 `Swift.Optional.ChildTableColumn`。见证按名字挑选，名字带 `<>` 时挑不中，SwiftUI 里这类类型的一致性 extension 原先多是空的 `{}`，现在也拿到了成员。interface 里只剩 SwiftUICore 的空参数包 `AnimatableValues<>`，那是对的。`dump` 输出不用 `removeBoundGeneric`，里面同来源的 `<>`（如 `GenericRequirementTest<>.init`）还在。经过见 [ProjectEvolutionLog](ProjectEvolutionLog.md)「extension 上下文的名字不再带空尖括号」。
 
 **多 primary associated type 的 `any P<A, B>` 排序**：降级为裸 `any P`，理由见上。需要接 `ProtocolFactsResolver` 才能定序，没有样本，同样等单独批次。

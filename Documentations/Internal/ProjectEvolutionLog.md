@@ -3978,13 +3978,28 @@
   - 根因是 extension 描述符的 extended context：IRGen 写的是 `getSelfInterfaceType()`，泛型类型带着自己的参数（`Optional<A>`、`Outer<A>.Inner`、`Box<Int?>`）。索引器拿它直接当 synthetic extension 的键，而成员符号和类型描述符给的是不带实参的名字，`ExtensionName` 按树结构比较，于是拆成两组。打印时 `Optional` 先套语法糖，`removeBoundGeneric` 管不到，名字就成了 `A?`。改为建键前去掉每一层的泛型实参（嵌套类型与嵌套协议两处），约束留在泛型签名里，`where` 子句照旧。
   - 去实参的逻辑原本是 `GenericSpecializer` 的私有函数，搬到 SwiftDeclaration 作 `Node.unboundNominal()`，两边共用。`SymbolicDemangler.extendedNominalNode(fromExtendedContext:)` 照运行时只剥最外层，`Outer<A>.Inner` 剥不干净，没有用它。
   - `Node.typeKind` 改为只看最外层的 nominal。它原先在整棵树里找第一个 enum，`MutableBox<Optional<…>>` 和嵌在 enum 里的 struct（`Swift.Unicode.Scalar`）都判成 enum；`GenericSpecializer` 与 `ConformanceProvider` 两处为绕开它而写的注释一并改掉。
-  - 侧边栏里嵌套类型名字中的 `<>`（`Swift.Optional<>.Child`）是打印 extension 上下文时另一处问题，没在这次修。
+  - 侧边栏里嵌套类型名字中的 `<>`（`Swift.Optional<>.Child`）是打印 extension 上下文时另一处问题，没在这次修，见第 177 节。
 - **落地模块**：`SwiftDeclaration`（`Node+UnboundNominal`、`Node+TypeKind`）、`SwiftIndexing`（`SwiftDeclarationIndexer.extendedTypeNode(forExtendedContext:)`）、`SwiftSpecialization`（改用共用实现）。
 - **文档**：[SwiftDeclarationIndexer](Modules/SwiftIndexing/SwiftDeclarationIndexer.md)「类型与嵌套」与测试表、[SwiftDeclaration](Modules/SwiftDeclaration.md) 的扩展文件列表。没有新术语。
 - **验证**：新测试 `ExtendedTypeExtensionKeyTests`（即时编译的 dylib 加手搭树；落在索引上的 7 条修复前全红、修复后全绿）。macOS 27.2.1 上与 `next` 对比 `interface`：SwiftUI 只有 6 个 `extension A? where …` 改成 `extension Swift.Optional where …`；SwiftUICore 另有 `extension [A] where …` 改成 `extension Swift.Array where …`；SwiftUICore 的一个 `_ConditionalContent` extension 与 Foundation 的一个 `Synchronization.Mutex` extension 原先被嵌套类型那一趟和符号扫描各建一块、键不同合不上，现在并成一块（提案 0007 的同容器合并）。其余逐行相同，只是同一类型的 extension 排到了一起。SwiftFixture 的 interface 快照随之重录，只有 `GenericRequirementTest` 的约束 extension 挪到它的同类旁边。
 - **对应版本**：本库尚未发版。发版说明要写：嵌在泛型类型约束 extension 里的类型不再单列在 `A?`、`[A]` 一类名字下，而是归到被扩展的类型，同一个 extension 也不再分成两块打印；extension 的 struct / enum / class 归类不再被上下文或泛型实参带偏。
 
-## 177. 反汇编与代码交叉引用移出本仓库
+## 177. extension 上下文的名字不再带空尖括号
+
+- **时间段**：2026-12-14，本库 `fix/extension-context-names-without-signature`，修复在 swift-demangling 的 `fix/remove-bound-generic-extension-signature`，JHs-Mac-Studio-Ultra。显而易见的 bug 修复，没有提案。
+- **动机**：约束 extension 里声明的类型，名字印成 `Swift.Optional<>.Child`：RuntimeViewer 侧边栏里如此，`interface` 的 extension 头部也是（`extension Swift.Optional<>.ChildTableColumn: AttributeGraph._AttributeBody {}`）。修复前 SwiftUI 有 72 处、SwiftUICore 98 处、Foundation 63 处。[PrinterNodeKindParity](PrinterNodeKindParity.md) 2026-09-14 就把它记成「确认为真、该修、等单独批次」。
+- **关键决策**：
+  - 根因：`SymbolicDemangler` 从描述符拼 extension 上下文时，签名里只有约束、没有 `DependentGenericParamCount`；`.interfaceTypeBuilderOnly` 隐藏 where 子句，签名就只剩 `<>`。编译器自己的符号带参数个数，同一个类型从符号打印是 `Swift.Optional<A>.Child`。
+  - 修在 swift-demangling：`removeBoundGeneric` 打印 extension 上下文时连签名一起不印，与它对 bound generic 去掉实参是同一个意思。两种来源都印成 `Swift.Optional.Child`，与上一节按不带实参的类型建键一致。这个选项上游没有，只在 interfaceType 系列预设里，`.default` 与 `.simplified` 跟工具链逐字比对的结果不变（swift-demangling 的新测试钉住）。
+  - 没有改成给拼出来的签名补参数个数：那样名字会变成 `Swift.Optional<A>.Child`，仍然和类型自己的名字、上一节的键对不上。
+  - 名字对上以后，SwiftUI 里这类类型的一致性 extension 也拿到了成员。见证按「符号里一致性节点的第一个子节点（`.interfaceTypeBuilderOnly` 打印）等于 extension 名」挑选，extension 名带 `<>` 时永远挑不中；协议要求在别的镜像时会退回用要求自己的名字顶上，在同一镜像（SwiftUI 在共享缓存里，`Hashable` 也是）就什么都不留，extension 只印 `{}`。小夹具只复现得出修复前的空块：`-O` 夹具修复后仍为空，它的见证 thunk 把一致性类型印成 `Container<A><A where …>.Nested`，没查下去。同一夹具里类型自己的计算属性（`label`）修复前后都不显示，是另一处既有缺口，也没查。
+  - `dump` 不用 `removeBoundGeneric`，快照里同来源的 `GenericRequirementTest<>.init` 一类名字没变，不在这次范围。
+- **落地模块**：swift-demangling 的 `NodePrinter.printExtension` 与 `DemangleOptions.removeBoundGeneric` 的文档注释；本库没有源码改动，只加了测试和文档。
+- **文档**：[PrinterNodeKindParity](PrinterNodeKindParity.md)「不在这一批里的」改成已修，上一节补了指向本节的说明。没有新术语。
+- **验证**：swift-demangling 的 `RemoveBoundGenericExtensionSignatureTests` 修复前 3 条红 2 条，修复后全绿，整套测试（含语料对照）通过。本库新增 `ConstrainedExtensionNestedTypeNameTests`（即时编译的 dylib：`Optional` 与本镜像泛型类型的约束 extension 里各一个遵循本镜像协议的类型），在一棵依赖链接指向修复前 swift-demangling 的临时树里 3 处断言全红，修复后全绿。全量 `swift test --skip IntegrationTests` 通过，快照没有变化。macOS 27.2.1 上与修复前对比 `interface`：Foundation 只有 63 处 `<>.` 去掉；SwiftUI 与 SwiftUICore 另有 67 个原先为 `{}` 的一致性 extension 和 6 个只差成员的 extension 拿到了成员（`hashValue`、`hash(into:)`、`PropertyKey` 的 `defaultValue` 等），它们的类型名修复前都带 `<>`；没有内容丢失或挪位。SwiftUICore 剩下 1 处 `<>`，是空参数包 `AnimatableValues<>`，本来就该这样。
+- **对应版本**：本库与 swift-demangling 都尚未发版（2026-12-15 两边的修复都推上了 `next`）。本库钉的 swift-demangling 版本还不含修复，抬到含修复的版本之前，用远端依赖跑 `ConstrainedExtensionNestedTypeNameTests` 会失败；CI 的测试清单里没有它。发版说明要写：约束 extension 里的类型不再印成 `Optional<>.Child` 这样的名字，它们的一致性 extension 也列出成员了。下游 RuntimeViewer 的 Swift 关系快照里 4 个 `Foundation.Measurement<>…` 名字随之变化，已在它的 `fix/relationships-baseline-extension-names` 上重录。
+
+## 178. 反汇编与代码交叉引用移出本仓库
 
 - **时间段**：2026-12-14 至 2026-12-15，本库 `feature/remove-disassembly`，代码在 JHs-Mac-Studio 改，编译与测试先在 JHs-Mac-Studio-Ultra、后在 JHs-Mac-Studio；12-15 合进 `next`。随一份在本仓库之外的提案落地。
 - **动机**：反汇编、代码交叉引用与地址符号化不再作为开源库的能力维护，整块移出本仓库。dump / interface 读 thunk 与渲染注释所需的地址解析、指令解码与 Capstone 是它们自己要用的，留在本库，行为不变。
