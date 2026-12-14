@@ -76,6 +76,8 @@ struct ExceptionRangeTests {
     /// `_landsInAColdPart`'s one call lands in another function,
     /// `_landsInAColdPartCold`, four bytes in: the landing pad offset runs
     /// past the end of the function, as code split into a `.cold` part does.
+    /// `_landsAtAColdPartStart` lands at the first instruction of the function
+    /// right after it — the address its own end is.
     /// Without `.subsections_via_symbols` and with no alignment between the
     /// two functions, so that the offset across them is a constant the
     /// assembler can write as ULEB128.
@@ -112,7 +114,56 @@ struct ExceptionRangeTests {
         ldp x29, x30, [sp], #16
         ret
 
+        .globl _landsAtAColdPartStart
+        .p2align 2
+    _landsAtAColdPartStart:
+    Ledge_function_begin:
+        .cfi_startproc
+        .cfi_personality 155, ___gxx_personality_v0
+        .cfi_lsda 16, Ledge_exception
+        stp x29, x30, [sp, #-16]!
+        mov x29, sp
+        .cfi_def_cfa w29, 16
+        .cfi_offset w30, -8
+        .cfi_offset w29, -16
+    Ledge_call_begin:
+        bl _exceptionRangeCPlusPlusThrower
+    Ledge_call_end:
+        mov w0, #0
+        ldp x29, x30, [sp], #16
+        ret
+        .cfi_endproc
+
+        .globl _landsAtAColdPartStartCold
+    _landsAtAColdPartStartCold:
+    Ledge_landing_pad:
+        bl ___cxa_begin_catch
+        bl ___cxa_end_catch
+        mov w0, #10
+        ldp x29, x30, [sp], #16
+        ret
+
         .section __TEXT,__gcc_except_tab
+        .p2align 2
+    Ledge_exception:
+        .byte 255
+        .byte 155
+        .uleb128 Ledge_type_table_end-Ledge_type_table_reference
+    Ledge_type_table_reference:
+        .byte 1
+        .uleb128 Ledge_call_sites_end-Ledge_call_sites_begin
+    Ledge_call_sites_begin:
+        .uleb128 Ledge_call_begin-Ledge_function_begin
+        .uleb128 Ledge_call_end-Ledge_call_begin
+        .uleb128 Ledge_landing_pad-Ledge_function_begin
+        .byte 1
+    Ledge_call_sites_end:
+        .byte 1
+        .byte 0
+        .p2align 2
+        .long 0
+    Ledge_type_table_end:
+
         .p2align 2
     Lcold_exception:
         .byte 255
@@ -246,6 +297,22 @@ struct ExceptionRangeTests {
 
         #expect(range.landingPad == cold.location.address + 4)
         #expect(disassembly.annotatedText().contains("-> landing pad 0x\(String(cold.location.address + 4, radix: 16)) (_landsInAColdPartCold+0x4)"))
+    }
+
+    /// A landing pad at the very address the function ends at is the next
+    /// function's first instruction, named by it in both styles — not an
+    /// offset of this function, where no line has it.
+    @Test func aLandingPadAtTheFunctionsEndIsNamedByTheNextFunction() throws {
+        let analyzer = try Self.analyzer(ofLibraryAt: Self.libraryURL())
+        let function = try Self.function(named: "_landsAtAColdPartStart", in: analyzer)
+        let cold = try Self.function(named: "_landsAtAColdPartStartCold", in: analyzer)
+        try #require(cold.location.address == function.location.address + UInt64(function.size))
+        let disassembly = try analyzer.disassembly(of: function)
+        let note = "-> landing pad 0x\(String(cold.location.address, radix: 16)) (_landsAtAColdPartStartCold)"
+
+        #expect(disassembly.exceptionRanges.first?.landingPad == cold.location.address)
+        #expect(disassembly.annotatedText().contains(note))
+        #expect(disassembly.annotatedText(style: .compact).contains(note))
     }
 
     /// A function with no language-specific data area has no ranges.
