@@ -193,6 +193,39 @@ struct ArchivedAppKitExceptionRangeTests {
     }
 }
 
+extension ArchivedAppKitExceptionRangeTests {
+    /// A catch of a named type in a cache image: the type-table entry is a
+    /// GOT slot the cache rebased to the type's record in another image, so
+    /// the slot itself names nothing and the record's symbol is read
+    /// instead — an Objective-C class's exception record, printed as the
+    /// class.
+    @Test func aCatchOfANamedTypeIsNamedThroughItsSlot() throws {
+        let analyzer = try CrossReferenceAnalyzer(dyldCache: FullDyldCache(url: ArchivedAppKitCache.url))
+        let imageIndex = try #require(analyzer.imageIndex(forPath: ArchivedAppKitCache.appKitPath))
+        let reader = UnwindTableReader(images: analyzer.imageSet)
+        let function = try #require(analyzer.functions(inImageAt: imageIndex).first { function in
+            guard let dataArea = try? reader.languageSpecificDataArea(ofFunctionAt: function.location.address, inImageAt: imageIndex) else { return false }
+            return dataArea.callSites.contains { callSite in
+                callSite.actions.contains { action in
+                    if case .catchType(.indirect?) = action { true } else { false }
+                }
+            }
+        }, "AppKit catches no named type")
+        let disassembly = try analyzer.disassembly(of: function)
+        let types = disassembly.exceptionRanges.flatMap(\.handlers).compactMap { handler -> ExceptionType? in
+            if case .catching(let type) = handler { type } else { nil }
+        }
+        let type = try #require(types.first, "\(disassembly.exceptionRanges)")
+        guard case .symbol(let name, 0) = type.symbolication.meaning else {
+            Issue.record("the type of 0x\(String(function.location.address, radix: 16)) is \(type.symbolication.meaning)")
+            return
+        }
+        let classRecordPrefix = "_OBJC_EHTYPE_$_"
+        #expect(name.hasPrefix(classRecordPrefix), "\(name)")
+        #expect(disassembly.annotatedText().contains(": catch " + name.dropFirst(classRecordPrefix.count)))
+    }
+}
+
 enum ArchivedAppKitCache {
     static let url = URL(fileURLWithPath: "/Volumes/DyldSharedCaches/macOS/27.2/dyld_shared_cache_arm64e")
     static let appKitPath = "/System/Library/Frameworks/AppKit.framework/Versions/C/AppKit"

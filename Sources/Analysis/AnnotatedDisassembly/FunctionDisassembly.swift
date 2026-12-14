@@ -27,8 +27,9 @@ public struct FunctionDisassembly: Sendable {
     /// known is left out.
     public let referencedSwiftTypeKeys: [CodeReferenceTarget: [String]]
     /// The runs of the function's instructions whose exceptions land at a
-    /// landing pad, in address order, read from the function's
-    /// language-specific data area (LSDA). Empty for a function without
+    /// landing pad, in the order the call-site table of the function's
+    /// language-specific data area (LSDA) lists them — by start, in every
+    /// table a compiler writes. Empty for a function without
     /// one, and for one whose data area cannot be read; a run whose
     /// exceptions pass through the function untouched is left out.
     public let exceptionRanges: [ExceptionRange]
