@@ -1,6 +1,8 @@
+import FoundationToolbox
 @_spi(Internals) import MachOCodeReferences
 @_spi(Internals) import ObjCCodeReferences
 @_spi(Internals) import MachODisassembly
+@_spi(Internals) import MachOUnwindTables
 import CrossReferenceAnalysis
 
 extension CrossReferenceAnalyzer {
@@ -87,8 +89,43 @@ extension CrossReferenceAnalyzer {
             imagePath: imagePaths[function.location.imageIndex],
             instructions: instructions,
             referencedFunctions: functions(containing: Self.functionLocations(namedBy: instructions)),
-            referencedSwiftTypeKeys: swiftTypeKeys(of: Self.swiftTypeTargets(namedBy: instructions))
+            referencedSwiftTypeKeys: swiftTypeKeys(of: Self.swiftTypeTargets(namedBy: instructions)),
+            exceptionRanges: exceptionRanges(of: function)
         )
+    }
+
+    /// The runs of `function`'s instructions whose exceptions land at a
+    /// landing pad, read from its language-specific data area: a call-site
+    /// record with no landing pad is left out, one with no action is a
+    /// cleanup, and a type-table entry is named by what lies at it. A data
+    /// area that cannot be read leaves the function with none, and is
+    /// logged — the disassembly itself does not depend on it.
+    private func exceptionRanges(of function: CodeFunction) -> [ExceptionRange] {
+        let imageIndex = function.location.imageIndex
+        let dataArea: LanguageSpecificDataArea?
+        do {
+            dataArea = try UnwindTableReader(images: imageSet).languageSpecificDataArea(ofFunctionAt: function.location.address, inImageAt: imageIndex)
+        } catch {
+            ExceptionRangeReading.reportUnreadableDataArea(of: function, error: error)
+            return []
+        }
+        guard let dataArea else { return [] }
+        return dataArea.callSites.compactMap { callSite in
+            guard let landingPad = callSite.landingPad else { return nil }
+            let handlers: [ExceptionHandler] = callSite.actions.isEmpty ? [.cleanup] : callSite.actions.map { action in
+                switch action {
+                case .cleanup:
+                    return .cleanup
+                case .catchType(nil):
+                    return .catchAll
+                case .catchType(.direct(let address)?), .catchType(.indirect(let address)?):
+                    return .catching(ExceptionType(address: address, symbolication: symbolication(of: address, inImageAt: imageIndex)))
+                case .exceptionSpecification:
+                    return .exceptionSpecification
+                }
+            }
+            return ExceptionRange(addresses: callSite.addresses, landingPad: landingPad, handlers: handlers)
+        }
     }
 
     /// The targets the instructions' references name, and the targets of
@@ -170,5 +207,14 @@ extension OperandAddress.Role {
         case .branchTarget, .callTarget, .materialized: true
         case .load, .store, .literalLoad: false
         }
+    }
+}
+
+/// Where a function's unreadable language-specific data area is reported:
+/// the disassembly carries no failure, so the log is the only trace.
+@Loggable(.private, subsystem: "com.machoswiftsection.annotated-disassembly", category: "ExceptionRangeReading")
+fileprivate enum ExceptionRangeReading {
+    static func reportUnreadableDataArea(of function: CodeFunction, error: UnwindTableError) {
+        #log(.error, "the language-specific data area of the function at 0x\(String(function.location.address, radix: 16), privacy: .public) in image \(function.location.imageIndex, privacy: .public) cannot be read: \(String(describing: error), privacy: .public)")
     }
 }

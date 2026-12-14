@@ -26,19 +26,27 @@ public struct FunctionDisassembly: Sendable {
     /// in the order the name mentions them. A target whose types are not
     /// known is left out.
     public let referencedSwiftTypeKeys: [CodeReferenceTarget: [String]]
+    /// The runs of the function's instructions whose exceptions land at a
+    /// landing pad, in address order, read from the function's
+    /// language-specific data area (LSDA). Empty for a function without
+    /// one, and for one whose data area cannot be read; a run whose
+    /// exceptions pass through the function untouched is left out.
+    public let exceptionRanges: [ExceptionRange]
 
     public init(
         function: CodeFunction,
         imagePath: String,
         instructions: [DisassembledInstruction],
         referencedFunctions: [CodeLocation: CodeFunction] = [:],
-        referencedSwiftTypeKeys: [CodeReferenceTarget: [String]] = [:]
+        referencedSwiftTypeKeys: [CodeReferenceTarget: [String]] = [:],
+        exceptionRanges: [ExceptionRange] = []
     ) {
         self.function = function
         self.imagePath = imagePath
         self.instructions = instructions
         self.referencedFunctions = referencedFunctions
         self.referencedSwiftTypeKeys = referencedSwiftTypeKeys
+        self.exceptionRanges = exceptionRanges
     }
 }
 

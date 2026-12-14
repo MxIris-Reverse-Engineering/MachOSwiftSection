@@ -425,6 +425,10 @@ extension Target.Dependency {
         name: "MachODisassembly",
         package: "MachOKitExtensions",
     )
+    static let MachOUnwindTables = Target.Dependency.product(
+        name: "MachOUnwindTables",
+        package: "MachOKitExtensions",
+    )
     static let MachOBase = Target.Dependency.product(
         name: "MachOBase",
         package: "MachOKitExtensions",
@@ -772,6 +776,10 @@ extension Target {
             .product(.ObjCCodeReferences),
             // One function decoded with Capstone, each operand address placed.
             .product(.MachODisassembly),
+            // The exception ranges a function's language-specific data area
+            // lists (proposal annotated-disassembly-exceptions-and-branch-sources).
+            .product(.MachOUnwindTables),
+            .product(name: "FoundationToolbox", package: "FrameworkToolbox"),
         ],
         path: "Sources/Analysis/AnnotatedDisassembly",
     )
@@ -1413,6 +1421,8 @@ extension Target {
             .product(.MachOCodeReferences),
             .product(.ObjCCodeReferences),
             .product(.ARM64InstructionDecoding),
+            // The data areas the facade's exception ranges are checked against.
+            .product(.MachOUnwindTables),
             .product(.MachOKit),
             .product(.MachOKitExtensions),
             .target(.SwiftSectionFixtureSupport),
