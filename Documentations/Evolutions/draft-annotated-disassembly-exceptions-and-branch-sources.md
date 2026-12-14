@@ -45,8 +45,8 @@
 
 ### 异常范围
 
-- **找 LSDA**（MachOKitExtensions 新模块 `MachOUnwindTables`）：按函数起点在 `__unwind_info` 里二分找到 compact unwind 条目。带 `UNWIND_HAS_LSDA` 的，在 LSDA index array 里二分找到 LSDA；编码是 DWARF 模式的，按编码低 24 位找到 `__eh_frame` 里的 FDE，从它的 CIE 读 augmentation（`z`、`P`、`L`、`R`）定下各指针的编码，再从 FDE 的 augmentation data 读 LSDA 指针。没有 `__unwind_info` 的镜像，逐条走 `__eh_frame` 找起点等于函数起点的 FDE，再照上面读。没有 LSDA 的函数没有异常范围。全部按需读，compact unwind 靠二分查找，不建按镜像的缓存。
-- **解析 LSDA**：LPStart（省略时以函数起点为基准）、TType 编码与类型表基准、call-site 表（认 uleb128、udata4、sdata4 等编码）、action 表、类型表。action 链展开成一串动作：type filter 为正是 catch 某个类型（类型表项为 0 时是 catch all），为 0 是 cleanup，为负是 exception specification。MachOKitExtensions 只给地址与类型表项（直接地址，或经 GOT 槽的间接地址），不认识任何语言，守 `SourceScanTests` 的规则。
+- **找 LSDA**（MachOKitExtensions 新模块 `MachOUnwindTables`）：按函数起点在 `__unwind_info` 里二分找到 compact unwind 条目。编码是 DWARF 模式的以 FDE 为准（链接器也把它列进 LSDA index，但 unwinder 读 FDE）；其余带 `UNWIND_HAS_LSDA` 的，在 LSDA index array 里二分找到 LSDA，不带的不查；编码是 DWARF 模式的，按编码低 24 位找到 `__eh_frame` 里的 FDE，从它的 CIE 读 augmentation（`z`、`P`、`L`、`R`）定下各指针的编码，再从 FDE 的 augmentation data 读 LSDA 指针。没有 `__unwind_info` 的镜像，逐条走 `__eh_frame` 找起点等于函数起点的 FDE，再照上面读。没有 LSDA 的函数没有异常范围。全部按需读，compact unwind 靠二分查找，不建按镜像的缓存。
+- **解析 LSDA**：LPStart（省略时以函数起点为基准）、TType 编码与类型表基准、call-site 表（认 uleb128、udata4、sdata4 等编码）、action 表、类型表。action 链展开成一串动作：type filter 为正是 catch 某个类型（类型表项为 0 时是 catch all），为 0 是 cleanup，为负是 exception specification。MachOKitExtensions 只给地址与类型表项（直接地址，或经 GOT 槽的间接地址），不认识任何语言，守 `SourceScanTests` 的规则。表里拼出的每个位置与地址都带溢出检查：畸形的表是 `UnwindTableError`，绝不 trap。CIE 里不认识的 augmentation 字母照 libunwind 当作不带数据。
 - **公开模型**（本库）：`FunctionDisassembly.exceptionRanges`，按 call-site 表里的顺序（编译器写的表都按起点排好），每项是一段指令、它的 landing pad 与 handler 列表；没有 landing pad 的 call site 不进模型（出异常时直接穿过函数）。门面把类型表项经 `symbolication(of:)` 符号化后放进 `ExceptionType`。读不出（越界、编码不认识）时不抛错：这个函数的 `exceptionRanges` 为空，记一条 `#log(.error)`，反汇编照常给出。
 - **注释**：
   - 每段范围的第一条指令写 `try until <结束> -> landing pad <着陆点>`（结束地址不含在范围内）。
@@ -434,25 +434,25 @@ extension LanguageSpecificDataArea {
 
 1. **MachOKitExtensions：`MachOUnwindTables` 骨架与 compact unwind 查找**（完成）—— MachOKitExtensions 表里的 `Package.swift`、`UnwindTableReader`、`UnwindTableError`、`ByteCursor`、`CompactUnwindTable`、`SourceScanTests`
    - 依赖：无
-   - 行为：`aFunctionWithHandlersFindsItsDataAreaThroughCompactUnwind`、`aFunctionWithoutHandlersHasNoDataArea`、`anAddressThatStartsNoFunctionHasNoDataArea`、`anImageIndexPastTheSetIsAnError`、`theScansReadTheUnwindTables`
+   - 行为：`aFunctionWithHandlersFindsItsDataAreaThroughCompactUnwind`、`aFunctionWithoutHandlersHasNoDataArea`、`anAddressThatStartsNoFunctionHasNoDataArea`、`anImageIndexPastTheSetIsAnError`、`anEncodingWithoutTheLSDABitNamesNoDataArea`（审查后补）、`theScansReadTheUnwindTables`
    - 验收：对照测试 `UnwindTableAgreementTests.everyDataAreaTheLanguageSpecificDataAreaIndexListsIsFound` 对本机 Finder 的每个函数起点查 LSDA 地址，与 `xcrun llvm-objdump --arch=arm64e --unwind-info` 的 LSDA descriptor 逐条比 → 17,774 条全部相同，多出 0 条
    - 证据：Ultra 上 MachOKitExtensions 功能分支 `swift test --filter "MachOUnwindTablesTests|SourceScanTests"` → 退出码 0，12 条全过；对照测试里缺 0、多 0。
 
 2. **MachOKitExtensions：DWARF 模式函数的 FDE**（完成）—— `FrameDescriptionEntryReader`、`PointerEncoding`
    - 依赖：步骤 1
-   - 行为：`aDwarfModeFunctionTakesItsDataAreaFromItsFrameDescriptionEntry`、`aCommonInformationEntryWithoutAnLSDAEncodingGivesNoDataArea`、`anImageWithoutUnwindInfoSearchesItsFrameDescriptionEntries`。fixture 里两个汇编函数各带一条 `.cfi_escape 0x2e, 0x00`，compact unwind 表达不了，链接器给它们 DWARF 模式的编码；arm64 上 clang 不会主动写 `__eh_frame`，`-femit-dwarf-unwind=always` 也不行。另一份同样的库用 `-Wl,-no_compact_unwind` 链接
+   - 行为：`aDwarfModeFunctionTakesItsDataAreaFromItsFrameDescriptionEntry`、`aCommonInformationEntryWithoutAnLSDAEncodingGivesNoDataArea`、`anImageWithoutUnwindInfoSearchesItsFrameDescriptionEntries`；审查后补 `anUnknownAugmentationLetterIsIgnoredAsTheUnwinderDoes`、`anEntryLengthPastTheAddressSpaceIsAnError`。fixture 里两个汇编函数各带一条 `.cfi_escape 0x2e, 0x00`，compact unwind 表达不了，链接器给它们 DWARF 模式的编码；arm64 上 clang 不会主动写 `__eh_frame`，`-femit-dwarf-unwind=always` 也不行。另一份同样的库用 `-Wl,-no_compact_unwind` 链接
    - 验收：对照测试 `everyDataAreaAFrameDescriptionEntryNamesIsFound` 对 Finder 的 594 个 FDE 逐个查：416 个带 `LSDA Address` 的都得到同一地址，其余（含 178 个 DWARF 模式函数）读 FDE 不出错、得不到 FDE 来源的 LSDA
    - 证据：Ultra 上 `swift test --filter "MachOUnwindTablesTests|SourceScanTests"` → 退出码 0，23 + 6 条全过；Finder 594 个 FDE 不符 0 个；fixture 的 DWARF 模式函数 LSDA 出自 FDE，两条 call site 与汇编里写的逐条相同。
 
 3. **MachOKitExtensions：解析 LSDA**（完成）—— `LanguageSpecificDataArea` 一行，与实现说明
    - 依赖：步骤 1
-   - 行为（clang++ fixture）：`aCatchClauseNamesItsTypeTableEntry`、`aCatchAllClauseHasANullTypeTableEntry`、`aCleanupHasNoAction`、`aCallSiteWithoutALandingPadIsKept`、`callSitesSharingALandingPadAreEachRecorded`、`anActionChainKeepsItsOrder`、`everyLandingPadLiesInItsFunction`；（手造字节）`indirectAndProgramCounterRelativeEncodingsAreRead`、`aChainOfRecordsFollowsTheirOffsets`、`recordsWithoutActionOrLandingPadAreKept`、`aTruncatedTableIsAnError`、`anUnknownPointerEncodingIsAnError`
+   - 行为（clang++ fixture）：`aCatchClauseNamesItsTypeTableEntry`、`aCatchAllClauseHasANullTypeTableEntry`、`aCleanupHasNoAction`、`aCallSiteWithoutALandingPadIsKept`、`callSitesSharingALandingPadAreEachRecorded`、`anActionChainKeepsItsOrder`、`everyLandingPadLiesInItsFunction`；（手造字节）`indirectAndProgramCounterRelativeEncodingsAreRead`、`aChainOfRecordsFollowsTheirOffsets`、`recordsWithoutActionOrLandingPadAreKept`、`aTruncatedTableIsAnError`、`anUnknownPointerEncodingIsAnError`；审查后补 `aRangeWhoseEndWrapsIsAnError`、`anOffsetPastTheAddressSpaceIsAnError`、`aTypeFilterPastTheAddressSpaceIsAnError`、`aNextRecordPastTheAddressSpaceIsAnError`、`aNineByteSignedValueIsSignExtended`
    - 验收：`ArchivedAppKitDataAreaTests` 读 macOS 27.2 归档 cache 里 AppKit 的 `+[NSColor disabledControlTextColor]` → 七条 call site、四个 landing pad，与前期调研的手工解码逐条相同；再读 AppKit 全部带 LSDA 的函数 → 解析失败 0 个
    - 证据：同一次运行 `ArchivedAppKitDataAreaTests` 两条通过（七条记录逐条相等；AppKit 全部函数解析失败 0 个、带 LSDA 的过千）；`LanguageSpecificDataAreaTests` 12 条通过。实现说明 MachOKitExtensions `Documentations/Internal/MachOUnwindTables.md`。
 
 4. **本库：公开模型与门面**（完成）—— 本库表里的 `Package.swift`、`ExceptionRange`、`FunctionDisassembly`、`disassembly(of:)`、`ExceptionRangeTests`
    - 依赖：步骤 3
-   - 行为（ObjC 加 C++ 的 fixture）：`aCatchTypeIsSymbolicated`（`@catch (NSException *)` 认出 `_OBJC_EHTYPE_$_NSException`）、`anObjectiveCCatchOfIdNamesItsType`（`@catch (id)` 是 `_OBJC_EHTYPE_id`，不是空表项）、`aCPlusPlusCatchNamesItsTypeInformation`、`aRecordWithoutAnActionIsACleanup`、`aCallSiteWithoutALandingPadIsLeftOut`、`aFunctionWithoutADataAreaHasNoExceptionRanges`、`anUnreadableDataAreaLeavesNoRangesAndStillDisassembles`（`__unwind_info` 版本号改成 2 的副本）；（27.2 归档 cache）`theLockedGetterHasItsFourExceptionRanges`
+   - 行为（ObjC 加 C++ 的 fixture）：`aCatchTypeIsSymbolicated`（`@catch (NSException *)` 认出 `_OBJC_EHTYPE_$_NSException`）、`anObjectiveCCatchOfIdNamesItsType`（`@catch (id)` 是 `_OBJC_EHTYPE_id`，不是空表项）、`aCPlusPlusCatchNamesItsTypeInformation`、`aRecordWithoutAnActionIsACleanup`、`aCallSiteWithoutALandingPadIsLeftOut`、`aFunctionWithoutADataAreaHasNoExceptionRanges`、`anUnreadableDataAreaLeavesNoRangesAndStillDisassembles`（`__unwind_info` 版本号改成 2 的副本）；（27.2 归档 cache）`theLockedGetterHasItsFourExceptionRanges`；审查后补 `aCatchOfAClassOfThisImageNamesItsRecord`、`aCatchOfANamedTypeIsNamedThroughItsSlot`（cache 共用 GOT 里的槽）、`aLandingPadInAnotherFunctionIsNamedByIt`、`aLandingPadAtTheFunctionsEndIsNamedByTheNextFunction`（手写汇编 `ColdPart.s`）
    - 验收：只有单元测试（模型到步骤 8 才出现在 CLI 的 JSON 里）
    - 证据：Ultra 上本库功能分支对 MachOKitExtensions 功能分支 `swift package edit` 的 scratch，`swift test --filter AnnotatedDisassemblyTests --skip IntegrationTests` → 退出码 0，48 条全过（新的 9 条在内）。
 
@@ -536,3 +536,6 @@ C1. **检查点：新注释不丢旧事实，篇幅变化有数**（完成）—
 | 2026-12-14 | 第 4 步的样本改用 fixture 与 27.2 归档 cache | 本机 cache 随系统更新而变（Ultra 已是 26B131），归档的 27.2 不变；ObjC 加 C++ 的 fixture 覆盖三种类型名与 cleanup |
 | 2026-12-14 | 类型表项按地址操作数的规则符号化 | 审查要求给「槽说不出名字就跟到它存的地址」补测试；测试表明 cache 里的槽其实按名字绑定，只是在所有镜像之外，按函数所在镜像查成了 unmapped。改为 cache 镜像查不到就到整个 cache 查，删掉那条在真实数据里走不到的分支（变异验证：关掉它，cache 与同镜像异常类两条测试照样通过） |
 | 2026-12-14 | C++ 类型信息照这份文本对 C++ 符号的一贯写法印 mangled 名 | `DisplayNameSpeller` 只解 Swift 名，整份注解文本的 C++ 名都是 mangled 的；`catch __ZTISt13runtime_error` 与之一致 |
+| 2026-12-14 | 整体自审三轮 | 第 1 轮 8 条（畸形表让进程 trap 的溢出 3 条、未知 augmentation 字母、缺测试的分支、措辞、死代码、缩写），第 2 轮 4 条（函数外 landing pad 取名缺测试、next 偏移的溢出其实构造得出、测试里的缩写、查索引前不看 `UNWIND_HAS_LSDA`），第 3 轮 3 条（landing pad 正好在函数末尾地址时没取名、索引状态、`AGENTS.md` 漏列模块），全部修复，修法各带修复前变红的测试或变异验证；没有判为误报或不修的 |
+| 2026-12-14 | 先读编码再查 LSDA index | libunwind 的 `getInfoFromCompactEncodingSection` 只在编码带 `UNWIND_HAS_LSDA` 时查索引，读取器照这个顺序 |
+| 2026-12-14 | 不在本地合进常驻检出 | MachOKitExtensions 的基线 `main` 在被钉住的主检出里；本库合进 `next` 会依赖未发版的 `MachOUnwindTables`，那个检出编不过。两条功能分支原样留着，第 10 步发版后再收尾 |
