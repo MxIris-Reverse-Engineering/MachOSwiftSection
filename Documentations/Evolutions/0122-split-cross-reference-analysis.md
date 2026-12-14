@@ -4,7 +4,7 @@
 - **作者**: JH
 - **创建日期**: 2026-12-13
 - **最后更新**: 2026-12-14
-- **所属愿景**: [不依赖 IDA 的逆向](../Visions/ReverseEngineeringWithoutIDA.md)
+- **所属愿景**: 不依赖 IDA 的逆向
 - **关联提案**: [0097-offline-cross-references-and-symbolication](0097-offline-cross-references-and-symbolication.md)（把交叉引用拆成核心、ObjC、Swift 三层）、[0098 move-cross-reference-layers](0098-move-cross-reference-layers.md)（把下两层搬出本库）、[0118-function-catalog-and-annotated-disassembly](0118-function-catalog-and-annotated-disassembly.md)（加进反汇编）、[0121-compact-annotated-disassembly](0121-compact-annotated-disassembly.md)（必须先落地）
 - **实现分支 / PR**: 本库与 RuntimeViewer 各一条 `feature/split-cross-reference-analysis`
 - **配套文档**: 模块总结 [SwiftCodeReferences](../Internal/Modules/SwiftCodeReferences.md)、[AnnotatedDisassembly](../Internal/Modules/AnnotatedDisassembly.md)（类型文档 [FunctionDisassembly](../Internal/Modules/AnnotatedDisassembly/FunctionDisassembly.md) 随之搬入）
@@ -16,7 +16,7 @@
 
 ## 动机
 
-完整动机见愿景《[不依赖 IDA 的逆向](../Visions/ReverseEngineeringWithoutIDA.md)》（「我们选的方向」第 6 条的分层）。这一步特有的：
+完整动机见愿景《不依赖 IDA 的逆向》（「我们选的方向」第 6 条的分层）。这一步特有的：
 
 - 0097 拆层时，`CrossReferenceAnalysis` 定位是「Swift 层与门面」；之后 0118 把单函数反汇编和注解文本加进来，紧凑写法又在上面加了一种排法。现在 22 个文件、约 4,200 行里混着三类职责：Swift 识别（`Scanning/`，约 1,000 行）、门面与模型（约 2,400 行）、反汇编呈现（约 940 行）。用户看过之后认为这些不该全塞在一个模块里。
 - 反汇编把 `MachODisassembly`（Capstone）变成了整个模块的依赖：RuntimeViewer 的交叉引用、SwiftSectionKit 的 `refs` / `symbolicate` 都不需要反汇编，却都要链接 Capstone。

@@ -169,7 +169,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <div><dt>最后更新</dt><dd>2026-12-07</dd></div>
     <div><dt>创建日期</dt><dd>2026-12-06</dd></div>
     <div><dt>项目类型</dt><dd>库（源码分发）</dd></div>
-    <div><dt>所属愿景</dt><dd><a href="../Visions/ReverseEngineeringWithoutIDA.md">不依赖 IDA 的逆向</a>（第 2 阶段）</dd></div>
+    <div><dt>所属愿景</dt><dd>不依赖 IDA 的逆向（第 2 阶段）</dd></div>
     <div><dt>实现分支</dt><dd><code>feature/function-catalog-and-annotated-disassembly</code>；2026-12-07 落地进 swift-capstone <code>next</code>、MachOKitExtensions <code>main</code>（3.6.0）、本库 <code>next</code>、RuntimeViewer <code>next</code></dd></div>
     <div><dt>原文</dt><dd><code>0118-function-catalog-and-annotated-disassembly.md</code></dd></div>
     <div><dt>配套文档</dt><dd>实现说明——本库 <a href="../Internal/Modules/CrossReferenceAnalysis.md">Modules/CrossReferenceAnalysis.md</a>（反汇编与无名函数上下文一节）、MachOKitExtensions 的 <code>Documentations/Internal/MachODisassembly.md</code>、swift-capstone 的 <code>Documentations/Internal/OtoolAgreement.md</code>；使用指南——agent 插件的 <code>AgentPlugins/swift-section/skills/swift-section-cli/references/disassembly.md</code></dd></div>
@@ -670,7 +670,7 @@ print(disassembly.annotatedText(swiftSymbols: .mangled))
   <details open>
     <summary>动机</summary>
     <div class="details-body">
-      <p>完整动机见愿景《<a href="../Visions/ReverseEngineeringWithoutIDA.md">不依赖 IDA 的逆向</a>》。这里只写第 2 阶段特有的部分。</p>
+      <p>完整动机见愿景《不依赖 IDA 的逆向》。这里只写第 2 阶段特有的部分。</p>
       <ul>
         <li><strong>第 1 阶段只给了引用列表，没有指令流。</strong><code>swift-section refs --function &lt;addr&gt; --callees</code> 能说出一个函数调用了谁、读了哪个类，但看不到分支、条件、参数怎么来的。agent 要读懂一段代码，仍然要去 IDA 调 <code>disasm</code>（2026-11-18 的统计里 9,454 次）或 <code>decompile</code>（27,447 次）。</li>
         <li><strong>现成的反汇编工具都缺一块。</strong>

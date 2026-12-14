@@ -151,7 +151,7 @@ SwiftThunkAnalysis 自己的 Capstone 解码器原先也把字面量 `ldr` 当�
 | `ClassOfReceiverSendTests` | 实例方法里经 `objc_opt_class` 之后的发送不再记成发给实例 |
 | `SwiftTypeReferenceTests`（扫描部分） | SwiftUICore 里访问器调用报出的类型与访问器符号全部一致（一万处以上）；紧邻的 `adrp` / `add` 取出的地址上若有符号，报出的类型与符号一致；Foundation 的名字取自 `x1` 的记录、落在 `__swift5_typeref`、能解开；两个 SwiftUI 的同名类型按位置分开。查询部分见 [`CrossReferenceAnalyzer`](CrossReferenceAnalyzer.md#测试) |
 | `StrippedStandaloneInstantiationTests` | 独立文件里剥了符号的 mangled 名字实例化照样报出，运行时入口只有导入名也认 |
-| `SelectorReferenceTests`、`SlotAddressReferenceTests`、`FunctionAddressReferenceTests`（0113） | 经典发送的 ObjC 库里，`copy`、`name` 与 `respondsToSelector:` 的参数是 selector 引用、发送不重复、常驻索引存得下、被调按指令顺序、selref 槽符号化成 selector；`-O` 编的 Swift 库里，`Timer.self` 在 `add x2` 上引用 `_OBJC_CLASS_$_NSTimer`；`dispatch_async_f` 的回调与栈上 block 的 invoke 函数被取地址处引用、整表也有。召回的数字与测量办法在愿景《[不依赖 IDA 的逆向](../../../Visions/ReverseEngineeringWithoutIDA.md)》「我们选的方向」第 1 条，脚本在 `Scripts/CrossReferenceRecall/` |
+| `SelectorReferenceTests`、`SlotAddressReferenceTests`、`FunctionAddressReferenceTests`（0113） | 经典发送的 ObjC 库里，`copy`、`name` 与 `respondsToSelector:` 的参数是 selector 引用、发送不重复、常驻索引存得下、被调按指令顺序、selref 槽符号化成 selector；`-O` 编的 Swift 库里，`Timer.self` 在 `add x2` 上引用 `_OBJC_CLASS_$_NSTimer`；`dispatch_async_f` 的回调与栈上 block 的 invoke 函数被取地址处引用、整表也有。召回的数字与测量办法在愿景《不依赖 IDA 的逆向》「我们选的方向」第 1 条，脚本在 `Scripts/CrossReferenceRecall/` |
 | `ReferenceKindAndRouteTests`（0097 第 5 步） | 现编的 ObjC 库里，读 ivar 的两个方法各有一条 ivar 引用（带符号与剥了符号两种）；字符串只在打开时或查字符串键时记；8 位与 UTF-16 的 `CFString` 常量带字符；Swift 大字符串只在 `add` 处记一条；调用、经本镜像桩的调用与发送、字符串的路线；常驻索引与整表对新种类与路线一致；运行中的 cache 里 AppKit 的路线覆盖直达、经槽、算地址、间接与桩；cache 里有一个恰好页对齐的类对象由 `adrp; add #0` 引用 |
 | `LazyBindingTests` | 现编一个懒绑定的 dylib，见上文「缓存外镜像的 GOT 槽」 |
 | `AddressMaskScanTests` | 库的源码里不许出现 33 到 62 位宽的地址掩码常量，指针一律按平台的掩码去掉签名 |

@@ -4,7 +4,7 @@
 - **作者**: JH
 - **创建日期**: 2026-11-19
 - **最后更新**: 2026-11-19
-- **所属愿景**: [不依赖 IDA 的逆向](../Visions/ReverseEngineeringWithoutIDA.md)（「我们选的方向」第 6 条：分层归属）
+- **所属愿景**: 不依赖 IDA 的逆向（「我们选的方向」第 6 条：分层归属）
 - **关联提案**:
   - [0097 offline-cross-references-and-symbolication](0097-offline-cross-references-and-symbolication.md)：在本库里把交叉引用拆成核心、ObjC、Swift 三层，并给下层定好了落脚处与名字；它的「非目标」第一条留给本提案的五个问题，在这里逐一定下。
   - MachOKitExtensions [0002 move-reading-and-resolving-modules](https://github.com/MxIris-Reverse-Engineering/MachOKitExtensions/blob/main/Documentations/Evolutions/0002-move-reading-and-resolving-modules.md) 与 [0003 move-macho-infrastructure-modules](https://github.com/MxIris-Reverse-Engineering/MachOKitExtensions/blob/main/Documentations/Evolutions/0003-move-macho-infrastructure-modules.md)（与本提案同日落地，都是 Implemented）：把本库的读取层与 MachO 基础模块搬进 MachOKitExtensions 2.0.0。本提案的实现叠在它们的分支上，三份同日落地。
@@ -19,7 +19,7 @@
 
 ## 动机
 
-完整动机见愿景《[不依赖 IDA 的逆向](../Visions/ReverseEngineeringWithoutIDA.md)》「我们选的方向」第 6 条：与语言无关的部分归 MachOKitExtensions，ObjC 专属的归 MachOObjCSection，Swift 专属的与命令入口留在本库；新代码先在本库写成独立模块、用源码扫描守住边界，量过、跑稳之后另写迁移提案整体搬过去。这一步特有的部分：
+完整动机见愿景《不依赖 IDA 的逆向》「我们选的方向」第 6 条：与语言无关的部分归 MachOKitExtensions，ObjC 专属的归 MachOObjCSection，Swift 专属的与命令入口留在本库；新代码先在本库写成独立模块、用源码扫描守住边界，量过、跑稳之后另写迁移提案整体搬过去。这一步特有的部分：
 
 - **拆层的前提已经满足。** 0097 留下的四项「先实测」的未知都已量完：离线整 cache 建表 2.58 秒，与进程内持平；拆层前后吞吐差别在 −0.5% 到 +3% 之间；全量 2,993 个测试零失败，渲染 A/B 84 对逐字节一致（0097 决策日志「吞吐验收」「第 4 步完成」「实现完成」三行）。识别器接口在扫描热路径上量过，不再需要在一个仓库里反复改。
 - **下层现在借住在一个读 Swift 元数据的库里。** `MachOAddressResolution` 要做的事（桩链、槽、cache 镜像定位）与 Swift 无关，本库的 `SwiftThunkAnalysis` 与 `SwiftDeclarationRendering` 只是它的两个使用者；ObjC 层读类表要借 MachOObjCSection 的 SPI（`@_spi(Core) import MachOObjCSection`，`Sources/Analysis/CrossReferenceObjC/ObjectiveCClassIndex.swift:3`，为了 `ObjCClass64(layout:offset:)`），搬进 MachOObjCSection 之后这就是包内调用。愿景后面几个阶段（带注解的反汇编、数据解码、常量追踪）都要建在核心层上，核心在 MachOKitExtensions，它们就不必依赖一个 Swift 元数据库。

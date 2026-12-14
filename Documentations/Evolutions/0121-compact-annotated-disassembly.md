@@ -4,7 +4,7 @@
 - **作者**: JH
 - **创建日期**: 2026-12-13
 - **最后更新**: 2026-12-13
-- **所属愿景**: [不依赖 IDA 的逆向](../Visions/ReverseEngineeringWithoutIDA.md)
+- **所属愿景**: 不依赖 IDA 的逆向
 - **关联提案**: [0118-function-catalog-and-annotated-disassembly](0118-function-catalog-and-annotated-disassembly.md)（注解反汇编本身与它的第 13 步测量）
 - **实现分支 / PR**: 本库与 RuntimeViewer 各一条 `feature/compact-annotated-disassembly`
 - **配套文档**: 实现说明 [Modules/AnnotatedDisassembly/FunctionDisassembly.md](../Internal/Modules/AnnotatedDisassembly/FunctionDisassembly.md)「紧凑样式」与 RuntimeViewer 的 `Documentations/ModuleMaps/RuntimeViewerCore/RuntimeViewerCrossReferences.md`；使用指南 agent skill 的 `AgentPlugins/swift-section/skills/swift-section-cli/references/disassembly.md`、RuntimeViewer 的 `Documentations/Guides/CommandLineInterface.md` 与 `runtime-viewer-cli` skill
@@ -16,7 +16,7 @@
 
 ## 动机
 
-完整动机见愿景《[不依赖 IDA 的逆向](../Visions/ReverseEngineeringWithoutIDA.md)》。这一步特有的：
+完整动机见愿景《不依赖 IDA 的逆向》。这一步特有的：
 
 - 2026-12-13 的测量（愿景「我们选的方向」第 1 条的「实测（2026-12-13）」）里，注解反汇编名字类事实 945/945，Hex-Rays 870/945，40 个函数里 Hex-Rays 有 6 个结构性错误；但注解反汇编约 7.8 万 token，是 Hex-Rays 按 MCP 默认输出（约 5.3 万）的 1.46 倍。用户看过结果决定暂不切换 `reverse-engineering` skill 的默认流程，篇幅是两个顾虑之一（另一个是控制流的可读性，属于第 4 阶段）。
 - 多出来的篇幅大半不是信息：每行行首的完整地址（`0x18a413b98`，11 个字符）与对齐空格占了约三成；消息发送的注释把同一个 selector 写两遍（`_objc_msgSend$isReady; -[NSOperation isReady]`）。

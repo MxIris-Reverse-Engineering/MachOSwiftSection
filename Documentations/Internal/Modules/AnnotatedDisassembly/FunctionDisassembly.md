@@ -64,7 +64,7 @@ print(disassembly.annotatedText(style: .compact))                               
 提案「后续项」有详情。
 
 - 函数的结束地址仍是下一个起点，函数之间的填充印在前一个函数末尾。
-- cache 镜像的 `LC_DATA_IN_CODE` 是空的，`__text` 里的数据表会被当成函数、解出一串 `udf`（macOS 27.2 Foundation 的 `0x180bcf260`）。识别要看控制流，留给愿景《[不依赖 IDA 的逆向](../../../Visions/ReverseEngineeringWithoutIDA.md)》第 4 阶段。
+- cache 镜像的 `LC_DATA_IN_CODE` 是空的，`__text` 里的数据表会被当成函数、解出一串 `udf`（macOS 27.2 Foundation 的 `0x180bcf260`）。识别要看控制流，留给愿景《不依赖 IDA 的逆向》第 4 阶段。
 - `br xN` 经跳转表的目标不展开，没有基本块。
 - `.simplified` 把几个特化的泛型函数印成同一个名字（`specialized SetAlgebra.init<A>(_:)`），按名字选函数时会报重名。
 - cache 里的 selector 字符串在公开模型里是 `.cString`，「是不是 selector」只在门面 `package` 级的 `liesAmongSelectorStrings` 里，文本据此注 `selector "…"`，JSON 的 `meaning` 看不出来。

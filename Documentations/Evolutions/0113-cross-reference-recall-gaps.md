@@ -4,7 +4,7 @@
 - **作者**: JH
 - **创建日期**: 2026-11-26
 - **最后更新**: 2026-11-26
-- **所属愿景**: [不依赖 IDA 的逆向](../Visions/ReverseEngineeringWithoutIDA.md)（第 1 阶段的补漏）
+- **所属愿景**: 不依赖 IDA 的逆向（第 1 阶段的补漏）
 - **关联提案**: [0097-offline-cross-references-and-symbolication](0097-offline-cross-references-and-symbolication.md)（离线交叉引用与这次复测的对象）、[0098-move-cross-reference-layers](0098-move-cross-reference-layers.md)（三层的归属）、RuntimeViewer [0056-cross-references](https://github.com/MxIris-Reverse-Engineering/RuntimeViewer/blob/next/Documentations/Evolutions/0056-cross-references.md)（界面与查询层）
 - **实现分支 / PR**: `feature/cross-reference-recall-gaps`（MachOKitExtensions、MachOObjCSection、本库、RuntimeViewer 同名分支），2026-11-26 合进四个仓库的 `next`（MachOKitExtensions 也合进 `main`）并推送；分支与 worktree 已删除
 - **配套文档**: 不另写——调用方契约在 CLI 的 skill（`AgentPlugins/swift-section/skills/swift-section-cli/references/cross-references.md`）与 README，实现细节在三份模块文档；测量办法在 `Scripts/CrossReferenceRecall/README.md`
@@ -16,7 +16,7 @@
 
 ## 动机
 
-完整动机见愿景《[不依赖 IDA 的逆向](../Visions/ReverseEngineeringWithoutIDA.md)》。这一步特有的部分：
+完整动机见愿景《不依赖 IDA 的逆向》。这一步特有的部分：
 
 - **0097 落地时没有做全面核对。** 0097 决策日志 2026-11-19「第 4 步完成」一行只抽样了 ControlCenter 的 3 个函数，「全面核对没有重做」一段说明生成标准答案的脚本已经不在卷上。2026-11-26 从 2026-11-18 那次对比的对话记录里原样取回了标准答案与选目标的代码，复现出同一批 120 个目标，补做了这次核对（方法与数字见「前期调研」，结论写进了愿景「我们选的方向」第 1 条的复测段）。
 - **差距集中在几处可以修的地方，而不是扫描整体不行。** 导入函数、内部 `bl`、字符串三类与 IDA 一样全中；selector 发送（95/97）与类引用里的页对齐类对象还比 IDA 一次查询多中几条。漏报按原因归成五组，每组都有具体地址（见「前期调研」）。

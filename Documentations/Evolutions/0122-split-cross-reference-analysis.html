@@ -394,7 +394,7 @@ import AnnotatedDisassembly
 
 <section id="motivation">
   <h2>动机</h2>
-<p>完整动机见愿景《<a href="../Visions/ReverseEngineeringWithoutIDA.md">不依赖 IDA 的逆向</a>》（「我们选的方向」第 6 条的分层）。这一步特有的：</p>
+<p>完整动机见愿景《不依赖 IDA 的逆向》（「我们选的方向」第 6 条的分层）。这一步特有的：</p>
 <ul><li>0097 拆层时，<code>CrossReferenceAnalysis</code> 定位是「Swift 层与门面」；之后 0118 把单函数反汇编和注解文本加进来，紧凑写法又在上面加了一种排法。现在 22 个文件、约 4,200 行里混着三类职责：Swift 识别（<code>Scanning/</code>，约 1,000 行）、门面与模型（约 2,400 行）、反汇编呈现（约 940 行）。用户看过之后认为这些不该全塞在一个模块里。</li><li>反汇编把 <code>MachODisassembly</code>（Capstone）变成了整个模块的依赖：RuntimeViewer 的交叉引用、SwiftSectionKit 的 <code>refs</code> / <code>symbolicate</code> 都不需要反汇编，却都要链接 Capstone。</li><li>Swift 识别层与 ObjC 识别层不对称：ObjC 那层是 MachOObjCSection 里独立的 <code>ObjCCodeReferences</code>，Swift 那层却和门面混在一起，层与层的边界只能靠阅读约定。</li></ul>
 </section>
 
