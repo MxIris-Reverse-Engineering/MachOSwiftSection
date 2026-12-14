@@ -45,16 +45,16 @@ public enum FieldOffsetComments: Sendable, Hashable {
 /// describes, section by section, as they are read.
 public struct DumpRequest: Sendable {
     /// Builds what lists, under every function-kind protocol witness, where
-    /// its witness table slot or resilient record leads (evolution proposal
-    /// `witness-implementation-references`). Called once, before the first
-    /// declaration prints, with the request's source and the image it
-    /// loaded. Returns `nil` when the input carries nothing to read; a
+    /// its witness table slot or resilient record leads. Called once, before
+    /// the first declaration prints, with the request's source and the image
+    /// it loaded. Returns `nil` when the input carries nothing to read; a
     /// thrown error prints a warning carrying its description, and the dump
-    /// without witness lines.
+    /// without witness lines — except `CancellationError`, which stops the
+    /// dump.
     ///
     /// This package supplies no factory: the provider that reads arm64 code
-    /// lives with the cross-reference analysis, outside it (evolution
-    /// proposal `move-disassembly-from-open-source-packages`).
+    /// lives with the cross-reference analysis, which moved out of this
+    /// repository.
     public typealias WitnessImplementationProviderFactory =
         @Sendable (_ source: MachOSource, _ machOFile: MachOFile) async throws -> (any WitnessImplementationProviding)?
 
@@ -234,6 +234,10 @@ public struct DumpRequest: Sendable {
             session.output.reportProgress("Reading the code of every protocol witness...")
             do {
                 configuration.witnessImplementationProvider = try await witnessImplementationProviderFactory(source, machOFile)
+            } catch let cancellation as CancellationError {
+                // The host cancelled the dump while the factory read the
+                // code: stop, rather than warn and print the whole dump.
+                throw cancellation
             } catch {
                 session.output.reportWarning("warning: \(String(describing: error)); the dump prints no witness lines")
             }

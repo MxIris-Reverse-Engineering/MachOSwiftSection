@@ -9,9 +9,9 @@ import SwiftSectionFixtureSupport
 
 /// The `dump` request's witness implementation seam: a host hands in a
 /// factory, and the dump prints under every function-kind witness what the
-/// provider it builds answers. The provider that reads arm64 code lives
-/// outside this package (evolution proposal
-/// `move-disassembly-from-open-source-packages`); here a double stands in.
+/// provider it builds answers. The provider that reads arm64 code lives with
+/// the cross-reference analysis, which moved out of this repository; here a
+/// double stands in.
 @Suite
 struct DumpRequestWitnessProviderTests {
     /// A protocol of the library itself, for a non-generic type: its
@@ -100,5 +100,31 @@ struct DumpRequestWitnessProviderTests {
         #expect(output.messages(of: .error).isEmpty, "\(output.diagnostics)")
         #expect(output.printedProduct.contains("InjectedWitnessConformer"))
         #expect(Self.witnessLines(of: output.printedProduct).isEmpty, "\(output.printedProduct)")
+    }
+
+    /// The factory returns `nil` when the input carries nothing to read:
+    /// that is not a failure, so the dump says nothing about it.
+    @Test func aFactoryReturningNoProviderPrintsNoWitnessLineAndNoWarning() async throws {
+        let output = try await Self.dump(try Self.fixtureInput()) { _, _ in nil }
+
+        #expect(output.messages(of: .warning).isEmpty, "\(output.diagnostics)")
+        #expect(output.printedProduct.contains("InjectedWitnessConformer"))
+        #expect(Self.witnessLines(of: output.printedProduct).isEmpty, "\(output.printedProduct)")
+    }
+
+    /// The factory may read a whole cache; a host cancelling the dump then
+    /// stops it, rather than seeing a warning and the whole dump printed.
+    @Test func aCancelledProviderFactoryCancelsTheDump() async throws {
+        let source = try Self.fixtureInput()
+        let output = RecordingOutput()
+        await #expect(throws: CancellationError.self) {
+            try await DumpRequest(
+                source: source,
+                sections: .only([.protocolConformances]),
+                witnessImplementationProviderFactory: { _, _ in throw CancellationError() }
+            ).run(output: output, environment: .testing)
+        }
+        #expect(output.messages(of: .warning).isEmpty, "\(output.diagnostics)")
+        #expect(!output.printedProduct.contains("InjectedWitnessConformer"), "\(output.printedProduct)")
     }
 }
