@@ -5,7 +5,7 @@
 
 ## 这是什么
 
-一个 Swift 库加一个命令行工具 `swift-section`：不把二进制加载进进程，直接从 Mach-O 文件或 dyld shared cache 里读出 Swift 和 Objective-C 的类型、协议、遵循、字段布局，再还原成 dump、`.swiftinterface`，或者在两个、多个版本之间做 ABI diff 与 evolution。反汇编与代码交叉引用 0.29.0 起已移出本仓库。它自带 demangler（包括 symbolic reference），读取逻辑照着 Swift runtime 自己的实现移植。规模：`Sources/` 827 个 Swift 文件、约 10.6 万行；`Tests/` 约 7.5 万行。
+一个 Swift 库加一个命令行工具 `swift-section`：不把二进制加载进进程，直接从 Mach-O 文件或 dyld shared cache 里读出 Swift 和 Objective-C 的类型、协议、遵循、字段布局，再还原成 dump、`.swiftinterface`，或者在两个、多个版本之间做 ABI diff 与 evolution。反汇编与代码交叉引用 0.29.0 起已移出本仓库。它自带 demangler（包括 symbolic reference），读取逻辑照着 Swift runtime 自己的实现移植。规模：`Sources/` 799 个 Swift 文件、约 10.4 万行；`Tests/` 约 7.8 万行。
 
 ## 产物与进程
 
@@ -69,13 +69,13 @@ SwiftDeclaration                        shared declaration model: Model/ (public
 ### `swift-section dump <binary>`
 
 1. `DumpCommand.run()` 把 flag 映射成 `DumpRequest` — `Sources/Executables/swift-section/Commands/DumpCommand.swift:92`（映射在 `:69`）
-2. `DumpRequest.run` 装上 accessor thunk 的解析器，加载二进制 — `Sources/Commands/SwiftSectionKit/Swift/DumpRequest.swift:162`
+2. `DumpRequest.run` 装上 accessor thunk 的解析器，加载二进制 — `Sources/Commands/SwiftSectionKit/Swift/DumpRequest.swift:170`
 3. `MachOSource.load()` 打开文件，或从 dyld shared cache 里取出那个 image，得到 `MachOFile` — `Sources/Commands/SwiftSectionKit/Inputs/MachOSource.swift:59`
-4. 不建声明模型；`--emit-private-source-files` 另建一个索引器，宿主设了 `witnessImplementationProviderFactory` 时先调用它建 witness 实现的 provider（本库不带实现，CLI 不设）— `Sources/Commands/SwiftSectionKit/Swift/DumpRequest.swift:220`、`:233`
-5. 默认按段走：类型、协议（含 Swift 声明的 `@objc` 协议）、遵循、关联类型、`@objc @implementation` 类；`--preferred-binary-order` 改成按在二进制里的位置交错 — `Sources/Commands/SwiftSectionKit/Swift/DumpRequest.swift:265`、`:338`
+4. 不建声明模型；`--emit-private-source-files` 另建一个索引器，宿主设了 `witnessImplementationProviderFactory` 时先调用它建 witness 实现的 provider（本库不带实现，CLI 不设）— `Sources/Commands/SwiftSectionKit/Swift/DumpRequest.swift:228`、`:233`
+5. 默认按段走：类型、协议（含 Swift 声明的 `@objc` 协议）、遵循、关联类型、`@objc @implementation` 类；`--preferred-binary-order` 改成按在二进制里的位置交错 — `Sources/Commands/SwiftSectionKit/Swift/DumpRequest.swift:274`、`:347`
 6. 类型列表直接读 `__swift5_types` — `Sources/ABI/MachOSwiftSection/MachOFile+Swift.swift:18`
 7. 每个类型交给对应的 dumper，比如 class 交给 `ClassDumper` — `Sources/Output/SwiftDump/Dumpable/Class+Dumpable.swift:16`、`Sources/Output/SwiftDump/Dumper/ClassDumper.swift:14`
-8. 结果写进 `SwiftSectionOutput`；CLI 的实现把产品送 stdout、诊断送 stderr — `Sources/Commands/SwiftSectionKit/Swift/DumpRequest.swift:559`、`Sources/Commands/SwiftSectionKit/Output/SwiftSectionOutput.swift:14`、`Sources/Executables/swift-section/Output/StandardStreamOutput.swift:19`
+8. 结果写进 `SwiftSectionOutput`；CLI 的实现把产品送 stdout、诊断送 stderr — `Sources/Commands/SwiftSectionKit/Swift/DumpRequest.swift:596`、`Sources/Commands/SwiftSectionKit/Output/SwiftSectionOutput.swift:14`、`Sources/Executables/swift-section/Output/StandardStreamOutput.swift:19`
 
 ### `swift-section interface <binary>`
 
