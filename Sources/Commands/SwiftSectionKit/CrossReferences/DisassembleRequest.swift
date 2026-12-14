@@ -192,8 +192,9 @@ public struct DisassembleRequest: Sendable, Equatable {
         ])
     }
 
-    /// One function: its heading, as `functions` lists it, and its
-    /// instructions, each with the line the text prints for it.
+    /// One function: its heading, as `functions` lists it, its
+    /// instructions, each with the line the text prints for it, and its
+    /// exception ranges — empty for a function with none.
     private func json(of entry: DisassembleResult.Entry, naming: CrossReferenceTargetNaming) -> CrossReferenceJSONValue {
         let disassembly = entry.disassembly
         let function = disassembly.function
@@ -230,7 +231,37 @@ public struct DisassembleRequest: Sendable, Equatable {
                     "references": .array(instruction.references.map { naming.json(of: $0, functionName: functionName) }),
                 ])
             }),
+            "exceptionRanges": .array(disassembly.exceptionRanges.map { range in
+                .object([
+                    "start": .address(range.addresses.lowerBound),
+                    "end": .address(range.addresses.upperBound),
+                    "landingPad": .address(range.landingPad),
+                    "handlers": .array(range.handlers.map { Self.json(of: $0, naming: naming) }),
+                ])
+            }),
         ])
+    }
+
+    /// One handler of a landing pad: its kind, and for a catch of a type,
+    /// where the type lies and what it is, as an operand address's meaning
+    /// is spelled.
+    private static func json(of handler: ExceptionHandler, naming: CrossReferenceTargetNaming) -> CrossReferenceJSONValue {
+        switch handler {
+        case .cleanup:
+            .object(["kind": .string("cleanup")])
+        case .catchAll:
+            .object(["kind": .string("catchAll")])
+        case .catching(let type):
+            .object([
+                "kind": .string("catch"),
+                "type": .object([
+                    "address": .address(type.address),
+                    "meaning": naming.json(type.symbolication.meaning),
+                ]),
+            ])
+        case .exceptionSpecification:
+            .object(["kind": .string("exceptionSpecification")])
+        }
     }
 
     /// An instruction's word as `otool -t` and a `.long` show it: eight

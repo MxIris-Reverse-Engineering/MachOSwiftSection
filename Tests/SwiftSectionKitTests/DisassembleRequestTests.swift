@@ -38,6 +38,33 @@ struct DisassembleRequestTests {
     }
     """
 
+    /// A C++ function catching a type, then everything.
+    private static let cPlusPlusSource = """
+    #include <stdexcept>
+    extern "C" __attribute__((noinline)) void requestThrower(int value) {
+        if (value > 0) throw std::runtime_error("thrown");
+    }
+    extern "C" int requestCatches(int value) {
+        try {
+            requestThrower(value);
+        } catch (const std::runtime_error &) {
+            return 1;
+        } catch (...) {
+            return 2;
+        }
+        return 0;
+    }
+    """
+
+    private static func cPlusPlusFixture() throws -> URL {
+        try FixtureCompiler.shared.dynamicLibrary(
+            named: "DisassembleRequestCPlusPlusFixture",
+            language: .cPlusPlus,
+            source: cPlusPlusSource,
+            arguments: ["-arch", "arm64", "-O1"]
+        )
+    }
+
     /// The C fixture as compiled, and its copy stripped of local symbols.
     private static func cFixture() throws -> (named: URL, stripped: URL) {
         let library = try FixtureCompiler.shared.dynamicLibrary(
@@ -336,6 +363,47 @@ struct DisassembleRequestTests {
         #expect((reference["function"] as? [String: Any])?["name"] as? String == "_callHelper")
         let target = try #require((reference["target"] as? [String: Any])?["function"] as? [String: Any])
         #expect(target["address"] as? String == Self.hexadecimal(helperAddress))
+    }
+
+    /// Each function carries its exception ranges: where a range starts and
+    /// ends, where it lands, and each handler — a catch of a type with
+    /// where the type lies and what it is, as an operand address's meaning.
+    @Test func theDocumentCarriesEachFunctionsExceptionRanges() async throws {
+        let library = try Self.cPlusPlusFixture()
+        let output = RecordingOutput()
+        let result = try await DisassembleRequest(input: Self.filesInput(library), functions: [.name("_requestCatches")], format: .json).run(output: output)
+        guard case .data(let data)? = output.products.first else {
+            Issue.record("expected a JSON document")
+            return
+        }
+        let document = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let function = try #require((document["functions"] as? [[String: Any]])?.first)
+        let ranges = try #require(function["exceptionRanges"] as? [[String: Any]])
+        let modelRanges = try #require(result.entries.first?.disassembly.exceptionRanges)
+        try #require(!modelRanges.isEmpty)
+
+        #expect(ranges.map { $0["start"] as? String } == modelRanges.map { Self.hexadecimal($0.addresses.lowerBound) })
+        #expect(ranges.map { $0["end"] as? String } == modelRanges.map { Self.hexadecimal($0.addresses.upperBound) })
+        #expect(ranges.map { $0["landingPad"] as? String } == modelRanges.map { Self.hexadecimal($0.landingPad) })
+        let handlers = try #require(ranges.compactMap { $0["handlers"] as? [[String: Any]] }.first { $0.count == 2 }, "ranges: \(ranges)")
+        #expect(handlers.map { $0["kind"] as? String } == ["catch", "catchAll"])
+        let type = try #require(handlers[0]["type"] as? [String: Any])
+        #expect((type["address"] as? String)?.hasPrefix("0x") == true)
+        #expect(type["meaning"] is [String: Any])
+    }
+
+    /// A function with no exception ranges carries an empty array.
+    @Test func aFunctionWithoutRangesCarriesAnEmptyArray() async throws {
+        let fixture = try Self.cFixture()
+        let output = RecordingOutput()
+        _ = try await DisassembleRequest(input: Self.filesInput(fixture.named), functions: [.name("_callHelper")], format: .json).run(output: output)
+        guard case .data(let data)? = output.products.first else {
+            Issue.record("expected a JSON document")
+            return
+        }
+        let document = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let function = try #require((document["functions"] as? [[String: Any]])?.first)
+        #expect((function["exceptionRanges"] as? [Any])?.isEmpty == true)
     }
 
     /// An unnamed function's JSON carries its context, as `functions` does.

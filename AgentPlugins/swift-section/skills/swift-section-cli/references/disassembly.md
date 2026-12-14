@@ -104,7 +104,7 @@ a branch's or a call's target stays the address Capstone prints (`bl    0x18800e
 
 | The target lands | The comment starts with |
 |---|---|
-| inside this function | nothing — the line it lands on starts with that address |
+| inside this function | nothing on this line — the line it lands on starts with that address and lists this branch in its `from …` note |
 | at another named function's start | its display name (`__NSMethodExceptionProem`, `Foundation.BundleCache.State.main()`) |
 | inside another named function | `name+0x10` |
 | on a stub, a stub island, a cache-shared stub | where the chain ends: the function's name, the imported symbol by its display name (`_objc_retain`, `print(_:separator:terminator:)`), or `_objc_msgSend$<selector>` for a selector stub, as the linker names it |
@@ -127,7 +127,7 @@ address itself is. Several facts are joined with `; `, duplicates dropped.
 | `class NSString (GOT slot)` / `class _NSOperationQueueProgress` | an Objective-C class, read from a slot or its address built directly |
 | `type Foundation.URL` | a Swift type's metadata or descriptor |
 | `ivar NSWindow._frame` | an instance variable's offset variable |
-| `"…"`, `@"…"` | a C string, a `CFString` constant; control characters escaped, cut after 80 characters with `…` |
+| `"…"`, `@"…"` | a C string, a `CFString` constant; control characters escaped; whole up to 120 characters, a longer one cut to its first 80 and last 40 around `…`, so a path keeps its file name |
 | `&name` | the address of a function is taken (a block's invoke function, a callback) |
 | `slot -> name` | a load from a pointer slot (GOT, lazy pointer) and what it holds: a function, an imported or data symbol |
 | `protocol NSCopying` | a protocol reference |
@@ -135,6 +135,31 @@ address itself is. Several facts are joined with `; `, duplicates dropped.
 | `store _gCounter+0x8` | a store through a built address: the variable written |
 | `indirect: offset 0x18, discriminator 0x1234` | a call through a register: what the call site shows — the load's offset, the pointer-authentication discriminator — never the callee |
 | `unmapped` | an address no image maps |
+
+**After those, the notes of the line's position**: where exceptions land and which branches
+reach it. They come last in the comment, in this order:
+
+| Note | Means |
+|---|---|
+| `landing pad for 0x18a4811d8..<0x18a4811e0: catch all` | this instruction is a landing pad: the ranges whose exceptions land here (half-open), then what it does with the exception — `cleanup` (destructors, an unlock; unwinding then resumes), `catch all`, `catch NSException` or `catch id` (an Objective-C `@catch`), `catch __ZTISt13runtime_error` (C++ type information, mangled like every C++ name of this text), `exception specification` — several in the order the personality routine tries them. Ranges the pad handles differently get a note each |
+| `try until 0x18a4811e0 -> landing pad 0x18a481220` | this instruction starts a range: an exception thrown before the end (exclusive) lands at that pad. A pad outside the function reads `0x… (name+0x10)` |
+| `from 0x18a4811e4, 0x18a481228` | the branches inside this function that reach this instruction, by address. A call, a branch from another function, falling through and a jump table (`br xN`) are not listed |
+
+The ranges come from the function's language-specific data area (`__gcc_except_tab`), found
+through `__unwind_info`, or the `__eh_frame` entry of a function unwound through DWARF; a range
+whose exceptions pass through the function untouched is not shown. Pure Swift code has none. A
+landing pad is code nothing branches to, so without these notes it looks dead:
+
+```
+0x18a4811d8  mov   x0, x19                   ; try until 0x18a4811e0 -> landing pad 0x18a481220
+0x18a4811dc  bl    0x19010ced0               ; _objc_release
+0x18a4811f0  adrp  x1, 0x18b81d000           ; try until 0x18a481200 -> landing pad 0x18a481234; from 0x18a4811e4, 0x18a481228
+0x18a481208  ldp   x29, x30, [sp, #0x20]     ; from 0x18a481194
+0x18a481220  bl    0x19010cd00               ; _objc_begin_catch; landing pad for 0x18a4811d8..<0x18a4811e0: catch all
+0x18a481234  mov   x19, x0                   ; landing pad for 0x18a4811f0..<0x18a481200: cleanup
+```
+
+(Lines picked out of `+[NSColor disabledControlTextColor]`, macOS 27.2's AppKit.)
 
 **The `adrp` line carries no comment**; the line completing it (`add`, `ldr`, `str` …) does, as
 `refs` records the reference there. A `.long 0x00201220` line is a word that is no instruction: a
@@ -175,7 +200,7 @@ convertRect:toView:]` from macOS 27.2's AppKit, then a few lines of Foundation's
 +0x34 cbz x0, +0x40
 +0x38 add x8, sp, #0x30
 +0x3c bl 0x1900375a0 ; -[NSView _transformToView:]
-+0x40 ldp q0, q1, [sp, #0x30]
++0x40 ldp q0, q1, [sp, #0x30] ; from +0x34
 +0x44 stp q0, q1, [sp]
 +0x48 ldr q0, [sp, #0x50]
 +0x4c str q0, [sp, #0x20]
@@ -218,6 +243,8 @@ What changes from the default layout, and nothing else does:
   isReady]`, where the default layout reads `_objc_msgSend$isReady; -[NSOperation isReady]` —
   the method already carries the selector. The same for `+[X sel]` and `-[? sel]`. A send the
   scan did not recognize keeps the stub's name, `_objc_msgSend$<selector>`.
+- **The position notes name the function's own addresses as offsets too**: `try until +0x68
+  -> landing pad +0xa8`, `landing pad for +0x60..<+0x68: catch all`, `from +0x6c, +0xb0`.
 - **Every other comment is the same**, word for word: strings, `slot -> …`, `class … (GOT
   slot)`, `indirect: …`, the header line.
 
@@ -256,8 +283,8 @@ otherwise `{"summary", "callers", "addressTakers"}`, each list of `{"address", "
 in `name` and its demangled name in `displayName`.
 
 `disassemble --json` always has the same top level, one function or many:
-`{"query", "input", "functions": [{"function", "instructions"}]}`. `function` has the shape of a
-`functions` row. Each instruction:
+`{"query", "input", "functions": [{"function", "instructions", "exceptionRanges"}]}`. `function`
+has the shape of a `functions` row. Each instruction:
 
 ```json
 {
@@ -284,6 +311,21 @@ in `name` and its demangled name in `displayName`.
   `literalLoad`; `meaning` has the shape of `symbolicate --json`'s.
 - `references` has the shape of `refs --json`'s references: what the scan recorded at this
   instruction, in scan order.
+
+`exceptionRanges` lists the function's ranges in table order, `[]` when it has none:
+
+```json
+{
+  "end" : "0x18a4811e0",
+  "handlers" : [ { "kind" : "catchAll" } ],
+  "landingPad" : "0x18a481220",
+  "start" : "0x18a4811d8"
+}
+```
+
+A handler's `kind` is `cleanup`, `catchAll`, `catch` or `exceptionSpecification`; a `catch`
+also has `"type": {"address", "meaning"}`, `meaning` in the shape of an operand address's. The
+branch sources are not in the JSON: each instruction's `operandAddress` already gives its target.
 
 ## Things that will bite
 
