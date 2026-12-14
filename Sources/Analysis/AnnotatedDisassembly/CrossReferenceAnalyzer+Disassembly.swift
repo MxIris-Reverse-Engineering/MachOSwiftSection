@@ -127,7 +127,7 @@ extension CrossReferenceAnalyzer {
                 case .catchType(nil):
                     return .catchAll
                 case .catchType(.direct(let address)?):
-                    return .catching(ExceptionType(address: address, symbolication: symbolication(of: address, inImageAt: imageIndex)))
+                    return .catching(ExceptionType(address: address, symbolication: exceptionTypeSymbolication(of: address, inImageAt: imageIndex)))
                 case .catchType(.indirect(let slotAddress)?):
                     return .catching(exceptionType(throughSlotAt: slotAddress, inImageAt: imageIndex))
                 case .exceptionSpecification:
@@ -143,11 +143,22 @@ extension CrossReferenceAnalyzer {
     /// where the symbol of the type information itself lies (a dyld shared
     /// cache rebases such a slot to another image's record).
     private func exceptionType(throughSlotAt slotAddress: UInt64, inImageAt imageIndex: Int) -> ExceptionType {
-        let slotSymbolication = symbolication(of: slotAddress, inImageAt: imageIndex)
+        let slotSymbolication = exceptionTypeSymbolication(of: slotAddress, inImageAt: imageIndex)
         if case .pointerSlot(_, .unrecognized(let heldAddress)) = slotSymbolication.meaning {
-            return ExceptionType(address: heldAddress, symbolication: symbolication(of: heldAddress, inImageAt: imageIndex))
+            return ExceptionType(address: heldAddress, symbolication: exceptionTypeSymbolication(of: heldAddress, inImageAt: imageIndex))
         }
         return ExceptionType(address: slotAddress, symbolication: slotSymbolication)
+    }
+
+    /// What a type-table address is, read as an operand address is: in the
+    /// function's own image first, and — only when that image lies in a dyld
+    /// shared cache, whose images share one address space — in the whole
+    /// cache when the image does not map it. A cache keeps the GOT its images
+    /// bind type records through outside every image.
+    private func exceptionTypeSymbolication(of address: UInt64, inImageAt imageIndex: Int) -> AddressSymbolication {
+        let inImage = symbolication(of: address, inImageAt: imageIndex)
+        guard case .unmapped = inImage.meaning, imageSet.images[imageIndex].isInSharedCache else { return inImage }
+        return symbolication(of: address, inImageAt: nil)
     }
 
     /// The targets the instructions' references name, and the targets of
