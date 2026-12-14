@@ -1,6 +1,6 @@
 # Draft - 注解反汇编标出异常范围、跳入来源与字符串结尾
 
-- **状态**: In Progress
+- **状态**: Deferred
 - **作者**: JH
 - **创建日期**: 2026-12-14
 - **最后更新**: 2026-12-14
@@ -490,7 +490,7 @@ C1. **检查点：新注释不丢旧事实，篇幅变化有数**（完成）—
    - 验收：`Documentations/` 里新增与改动的相对链接都指向存在的文件（逐个 `test -e`）
    - 证据：改动的文档里新增与改过的相对链接逐个 `test -e` 都在；账本旧节另有 21 个指向已移去 MachOKitExtensions 的文档的失效链接，基线就有，没动。术语表新增「exception range（异常范围）」「position notes（位置注释）」。
 
-10. **MachOKitExtensions 发版与本库改钉** —— 本库 `Package.swift`
+10. **MachOKitExtensions 发版与本库改钉**（推迟：反汇编改为移到私有的 swift-decompiler，不在开源库发版，见决策日志）—— 本库 `Package.swift`
    - 依赖：步骤 9；发版前取得用户同意
    - 行为：MachOKitExtensions 按它的发版流程发 3.9.0；本库 `unedit`，下限抬到 3.9.0 并在注释里写明这一版带来什么
    - 验收：全新 scratch、不带 `USING_LOCAL_DEPENDENCIES` 构建，`workspace-state.json` 里 MachOKitExtensions 是 `remoteSourceControl` 3.9.0；`--filter 'AnnotatedDisassemblyTests|DisassembleRequestTests|DisassemblyCommandTests' --skip IntegrationTests` 全绿
@@ -510,6 +510,7 @@ C1. **检查点：新注释不丢旧事实，篇幅变化有数**（完成）—
   | 对 Hex-Rays 经 MCP 的完整响应（259,139） | 1.31× | 0.91× |
 
   篇幅增加来自位置注释（landing pad、try 范围、`from`）与印全的 81–120 个字符的字符串。
+- **完整验证**（Ultra，Xcode 27.2，三轮自审修完之后）：本库 `swift test --skip IntegrationTests` 退出码 0；MachOKitExtensions 全量只有基线就有的 `ImagePointerSlotsTests`（JavaScriptCore 的槽位对照）一条红；`swift-section` release 构建通过；测量复跑数字与上表相同。
 
 ## 后续项
 
@@ -539,3 +540,4 @@ C1. **检查点：新注释不丢旧事实，篇幅变化有数**（完成）—
 | 2026-12-14 | 整体自审三轮 | 第 1 轮 8 条（畸形表让进程 trap 的溢出 3 条、未知 augmentation 字母、缺测试的分支、措辞、死代码、缩写），第 2 轮 4 条（函数外 landing pad 取名缺测试、next 偏移的溢出其实构造得出、测试里的缩写、查索引前不看 `UNWIND_HAS_LSDA`），第 3 轮 3 条（landing pad 正好在函数末尾地址时没取名、索引状态、`AGENTS.md` 漏列模块），全部修复，修法各带修复前变红的测试或变异验证；没有判为误报或不修的 |
 | 2026-12-14 | 先读编码再查 LSDA index | libunwind 的 `getInfoFromCompactEncodingSection` 只在编码带 `UNWIND_HAS_LSDA` 时查索引，读取器照这个顺序 |
 | 2026-12-14 | 不在本地合进常驻检出 | MachOKitExtensions 的基线 `main` 在被钉住的主检出里；本库合进 `next` 会依赖未发版的 `MachOUnwindTables`，那个检出编不过。两条功能分支原样留着，第 10 步发版后再收尾 |
+| 2026-12-14 | 推迟（Deferred），不在开源库发版 | 反汇编与代码交叉引用以后整体移到私有的 swift-decompiler，开源库不再保留（愿景《不依赖 IDA 的逆向》同日改向）。这次的实现做完、验证过，但不合进 `next`、不发 MachOKitExtensions 3.9.0，步骤 10 不做；两条功能分支原样留着，迁移时一起搬 |
