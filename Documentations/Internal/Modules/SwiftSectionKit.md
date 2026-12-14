@@ -5,7 +5,7 @@
 
 ## 模块定位
 
-SwiftSectionKit 是 `swift-section` 每个子命令的库版本：一个子命令对应一个请求类型，`run(output:…)` 执行，产物和诊断交给调用方注入的 `SwiftSectionOutput`。它位于依赖图的最顶层，在 `SwiftInterface`、`SwiftDump`、`SwiftDiffing`、`CrossReferenceAnalysis`、`AnnotatedDisassembly`、`SwiftTypeNameResolution`、swift-type-indexing 的 `TypeIndexing` 和 MachOObjCSection 的 ObjC 产品之上；对外是一个 product。
+SwiftSectionKit 是 `swift-section` 每个子命令的库版本：一个子命令对应一个请求类型，`run(output:…)` 执行，产物和诊断交给调用方注入的 `SwiftSectionOutput`。它位于依赖图的最顶层，在 `SwiftInterface`、`SwiftDump`、`SwiftDiffing`、`SwiftTypeNameResolution`、swift-type-indexing 的 `TypeIndexing` 和 MachOObjCSection 的 ObjC 产品之上；对外是一个 product。
 
 **`swift-section` 可执行文件是它的包装层**（`Sources/Executables/swift-section/`），只做五件事：
 
@@ -23,7 +23,7 @@ SwiftSectionKit 是 `swift-section` 每个子命令的库版本：一个子命�
 
 1. 包装层一侧，读任一命令（如 `Commands/DumpCommand.swift`）的 `makeRequest()` 与 `run()`：flag → 请求 → `request.run(output: StandardStreamOutput(…), environment: .commandLine)`。
 2. 库一侧，读 [`DumpRequest`](SwiftSectionKit/DumpRequest.md) 的 `run(output:environment:)`：经 [`MachOSource`](SwiftSectionKit/MachOSource.md) 加载，逐个顶层声明交给 [`SwiftSectionOutput`](SwiftSectionKit/SwiftSectionOutput.md)。
-3. 要接到下层：`interface` / `diff` / `evolution` 经 SwiftInterface（[`DumpRequest`](SwiftSectionKit/DumpRequest.md#interface--diff--evolution-怎么接-swiftinterface) 有对照表），`refs` 等经 CrossReferenceAnalysis、`disassemble` 另经 AnnotatedDisassembly（[`ReferencesRequest`](SwiftSectionKit/ReferencesRequest.md)）。
+3. 要接到下层：`interface` / `diff` / `evolution` 经 SwiftInterface（[`DumpRequest`](SwiftSectionKit/DumpRequest.md#interface--diff--evolution-怎么接-swiftinterface) 有对照表）。
 
 ## 子系统一览
 
@@ -32,17 +32,15 @@ SwiftSectionKit 是 `swift-section` 每个子命令的库版本：一个子命�
 | 输出端 | `Output/`：`SwiftSectionOutput`、`SwiftSectionProduct`、`DumpedDeclaration`、`SwiftSectionDiagnostic`、`ProductDestination` | 产物、诊断、索引事件三路分开；写文件由请求自己做 |
 | 环境 | `Environment/SwiftSectionEnvironment`（含 `GeneratorIdentity`） | 注入生成器名与当前时间 |
 | 输入 | `Inputs/`：`Architecture`、`MachOSource`、`SnapshotSource` | 唯一的镜像加载器；snapshot 文档或二进制 |
-| Swift 侧请求 | `Swift/`：`DumpRequest`、`InterfaceRequest`、`ABISnapshotRequest`、`ABIDiffRequest`、`ABIEvolutionRequest`、`TransformerRequests`；共用的 `ABISnapshotLoading`、`DependencySearchPathUsage`、`CommentTransformerApplication`、`PrivateDeclarationSourceFileRecovery`、`CrossReferenceWitnessImplementations` | `dump`、`interface`、`snapshot`、`diff`、`evolution`、`transformer` |
+| Swift 侧请求 | `Swift/`：`DumpRequest`、`InterfaceRequest`、`ABISnapshotRequest`、`ABIDiffRequest`、`ABIEvolutionRequest`、`TransformerRequests`；共用的 `ABISnapshotLoading`、`DependencySearchPathUsage`、`CommentTransformerApplication`、`PrivateDeclarationSourceFileRecovery` | `dump`、`interface`、`snapshot`、`diff`、`evolution`、`transformer` |
 | ObjC 侧请求 | `ObjC/`：`ObjCInterfaceSession`（含 `ObjCDeclarationKind`）、`ObjCDumpRequest`、`ObjCInterfaceRequest`、`ObjCAPIRequests`（snapshot / diff / evolution 与 `ObjCAPISnapshotLoading`）、`SDKSwiftImportNotesSource` | `objc` 的五个子命令；`--mark-sdk-swift-names` 读 SDK 的 API notes |
-| 交叉引用请求 | `CrossReferences/`：`CrossReferenceInput`、`ReferencesRequest`、`SymbolicateRequest`、`FunctionsRequest`、`DisassembleRequest`、`CrossReferenceFormatting` | `refs`、`symbolicate`、`functions`、`disassemble` |
 | CLI 包装层 | `Sources/Executables/swift-section/`：`Commands/`、`ObjC/`（各命令的 `makeRequest()` + `run()`）、`Models/`（选项组、`CommandLineSupport`：flag → `MachOSource`、错误翻译、`ExpressibleByArgument`）、`Output/StandardStreamOutput` | flag 映射、错误翻译、流路由、退出码 |
 
 ## 重要类型
 
 - [`SwiftSectionOutput`](SwiftSectionKit/SwiftSectionOutput.md)：输出端协议与命令行实现 `StandardStreamOutput`。三路分开、换行语义、写文件不经过输出端、诊断的流路由只在包装层、`fwrite`、`write(_:declaring:)`。
-- [`MachOSource`](SwiftSectionKit/MachOSource.md)：唯一的镜像加载器，以及 `SnapshotSource`、`CrossReferenceInput` 两种输入；写不进它的 flag 组合留在包装层。
-- [`DumpRequest`](SwiftSectionKit/DumpRequest.md)：以 `dump` 为例讲全部请求的共同约定、环境、`dump` / `interface` 的开关、对 SwiftInterface 的接线，以及拆分前后的两类行为差异。
-- [`ReferencesRequest`](SwiftSectionKit/ReferencesRequest.md)：读机器码的四个请求：候选镜像、并发扫描、函数选择、JSON 契约与用法错误。
+- [`MachOSource`](SwiftSectionKit/MachOSource.md)：唯一的镜像加载器，以及 `SnapshotSource` 这种输入；写不进它的 flag 组合留在包装层。
+- [`DumpRequest`](SwiftSectionKit/DumpRequest.md)：以 `dump` 为例讲全部请求的共同约定、环境、`dump` / `interface` 的开关（含 witness 实现的注入口 `witnessImplementationProviderFactory`：本库不带实现，由宿主提供）、对 SwiftInterface 的接线，以及拆分前后的两类行为差异。
 
 ## 关键契约
 
@@ -64,13 +62,13 @@ SwiftSectionKit 是 `swift-section` 每个子命令的库版本：一个子命�
 
 ## 测试锚点
 
-- `Tests/SwiftSectionKitTests/`：每个请求对 SwiftFixture 或现编 fixture 端到端跑，加纯逻辑（`MachOSourceTests`、`InterfaceAnnotationStyleTests`、从 CLI 搬来的 `ObjCDumpDiagnosticsTests`）。测试用的输出端 `RecordingOutput` / `DeclarationRecordingOutput` 在 `Support/`。各套件钉住什么列在类型文档里：请求的见 [`DumpRequest`](SwiftSectionKit/DumpRequest.md#测试)，交叉引用的见 [`ReferencesRequest`](SwiftSectionKit/ReferencesRequest.md#测试)。
-- `Tests/SwiftSectionCommandTests/`：包装层。`CommandRequestMappingTests`（flag → 请求）、`CommandLineErrorTranslationTests`（库错误 → 历史文案与退出码）、`StandardStreamOutputTests` 与同文件的 `CommandLineStreamWriteScanTests`（见 [`SwiftSectionOutput`](SwiftSectionKit/SwiftSectionOutput.md#测试)）、`CrossReferenceCommandTests` 与 `DisassemblyCommandTests`，以及各 `…FlagTests` / `…ValidationTests` 与原有的解析测试。
+- `Tests/SwiftSectionKitTests/`：每个请求对 SwiftFixture 或现编 fixture 端到端跑，加纯逻辑（`MachOSourceTests`、`InterfaceAnnotationStyleTests`、从 CLI 搬来的 `ObjCDumpDiagnosticsTests`）。测试用的输出端 `RecordingOutput` / `DeclarationRecordingOutput` 在 `Support/`。各套件钉住什么列在类型文档里：请求的见 [`DumpRequest`](SwiftSectionKit/DumpRequest.md#测试)。
+- `Tests/SwiftSectionCommandTests/`：包装层。`CommandRequestMappingTests`（flag → 请求）、`CommandLineErrorTranslationTests`（库错误 → 历史文案与退出码）、`StandardStreamOutputTests` 与同文件的 `CommandLineStreamWriteScanTests`（见 [`SwiftSectionOutput`](SwiftSectionKit/SwiftSectionOutput.md#测试)），以及各 `…FlagTests` / `…ValidationTests` 与原有的解析测试。
 - `PrintFailureEventTests.libraryModulesWriteToNoProcessStream`（SwiftInterfaceTests）：豁免名单只有 `swift-section` 和 `SwiftSectionTestingSupport`，`SwiftSectionKit` 自动被扫描。
 
 ## 相关文档
 
 - [调用方指南 SwiftSectionKit.md](../../SwiftSectionKit.md)：宿主怎么用这些请求。
-- [SwiftInterface.md](SwiftInterface.md)、[SwiftDump.md](SwiftDump.md)、[SwiftDiffing.md](SwiftDiffing.md)、[CrossReferenceAnalysis.md](CrossReferenceAnalysis.md)、[AnnotatedDisassembly.md](AnnotatedDisassembly.md)：请求下面的模块。
+- [SwiftInterface.md](SwiftInterface.md)、[SwiftDump.md](SwiftDump.md)、[SwiftDiffing.md](SwiftDiffing.md)：请求下面的模块。
 - [EventBasedDegradationReporting.md](../EventBasedDegradationReporting.md)：索引事件那一路怎么落地。
 - 插件 skill `AgentPlugins/swift-section/skills/swift-section-cli/SKILL.md`：给用户 agent 的 CLI 说明，CLI 改动同批更新。

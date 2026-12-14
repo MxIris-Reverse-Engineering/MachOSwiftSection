@@ -370,10 +370,6 @@ extension Target.Dependency {
         name: "MachOObjCSection",
         package: "MachOObjCSection",
     )
-    static let ObjCCodeReferences = Target.Dependency.product(
-        name: "ObjCCodeReferences",
-        package: "MachOObjCSection",
-    )
     static let MachOKitExtensions = Target.Dependency.product(
         name: "MachOKitExtensions",
         package: "MachOKitExtensions",
@@ -409,20 +405,15 @@ extension Target.Dependency {
         name: "MachOSymbols",
         package: "MachOKitExtensions",
     )
-    static let ARM64InstructionDecoding = Target.Dependency.product(
-        name: "ARM64InstructionDecoding",
-        package: "MachOKitExtensions",
-    )
     static let MachOAddressResolution = Target.Dependency.product(
         name: "MachOAddressResolution",
         package: "MachOKitExtensions",
     )
-    static let MachOCodeReferences = Target.Dependency.product(
-        name: "MachOCodeReferences",
-        package: "MachOKitExtensions",
-    )
-    static let MachODisassembly = Target.Dependency.product(
-        name: "MachODisassembly",
+    // The A64 readers `MachOAddressResolution`'s trampoline recognition is
+    // built on; only `SwiftThunkAnalysisTests` imports it, to check them
+    // against Capstone.
+    static let ARM64InstructionDecoding = Target.Dependency.product(
+        name: "ARM64InstructionDecoding",
         package: "MachOKitExtensions",
     )
     static let MachOBase = Target.Dependency.product(
@@ -715,67 +706,6 @@ extension Target {
         path: "Sources/Analysis/SwiftThunkAnalysis",
     )
 
-    /// The Swift layer of the cross-reference analysis: what Swift's code
-    /// and metadata say a reference is — type descriptors, metadata
-    /// accessors, mangled names, the runtime's helpers. A package target with
-    /// no product: the facade reads it through `package` members and
-    /// re-exports its one public type, `SwiftTypeName` (evolution proposal
-    /// `split-cross-reference-analysis`).
-    static let SwiftCodeReferences = Target.target(
-        name: "SwiftCodeReferences",
-        dependencies: [
-            .product(.MachOKit),
-            .product(.Demangling),
-            .product(.MachOFoundation),
-            .product(.MachOCodeReferences),
-            .product(.ARM64InstructionDecoding),
-            .target(.MachOSwiftSection),
-            // `SymbolicDemangler`: a type's name from its descriptor when no
-            // symbol spells it.
-            .target(.SwiftInspection),
-        ],
-        path: "Sources/Analysis/SwiftCodeReferences",
-    )
-
-    /// What each function of an image references, read from its arm64
-    /// machine code (evolution proposals `cross-reference-analysis`,
-    /// `offline-cross-references-and-symbolication`): the public facade over
-    /// the Objective-C and Swift layers below it.
-    static let CrossReferenceAnalysis = Target.target(
-        name: "CrossReferenceAnalysis",
-        dependencies: [
-            .product(.MachOKit),
-            .product(.MachOObjCSection),
-            .product(.Demangling),
-            .product(.MachOFoundation),
-            .target(.SwiftSymbols),
-            .target(.MachOSwiftSection),
-            .target(.SwiftInspection),
-            .target(.SwiftCodeReferences),
-            .product(.MachOCodeReferences),
-            .product(.ObjCCodeReferences),
-        ],
-        path: "Sources/Analysis/CrossReferenceAnalysis",
-    )
-
-    /// One function decoded with Capstone and annotated with the names the
-    /// cross-reference analysis knows: `CrossReferenceAnalyzer.disassembly(of:)`
-    /// and `FunctionDisassembly.annotatedText(swiftSymbols:style:context:)`
-    /// (evolution proposals `function-catalog-and-annotated-disassembly`,
-    /// `split-cross-reference-analysis`). A module of its own so that a
-    /// host querying references alone does not link Capstone.
-    static let AnnotatedDisassembly = Target.target(
-        name: "AnnotatedDisassembly",
-        dependencies: [
-            .target(.CrossReferenceAnalysis),
-            .product(.MachOCodeReferences),
-            .product(.ObjCCodeReferences),
-            // One function decoded with Capstone, each operand address placed.
-            .product(.MachODisassembly),
-        ],
-        path: "Sources/Analysis/AnnotatedDisassembly",
-    )
-
     static let SwiftDump = Target.target(
         name: "SwiftDump",
         dependencies: [
@@ -1038,13 +968,6 @@ extension Target {
             // `objc interface --mark-sdk-swift-names`.
             .product(name: "ObjCTypeIndexing", package: "MachOObjCSection", condition: .when(platforms: [.macOS])),
             .target(.SwiftSectionUtilities),
-            // `refs` and `symbolicate`.
-            .target(.CrossReferenceAnalysis),
-            // `disassemble`.
-            .target(.AnnotatedDisassembly),
-            // `SlotResolver`, which decodes the witness table slots behind
-            // `dump --emit-witness-implementations`.
-            .product(.MachOAddressResolution),
             .product(.MachOKit),
             .product(.MachOKitExtensions),
             .product(.Semantic),
@@ -1080,11 +1003,6 @@ extension Target {
             .target(.SwiftDeclaration),
             .target(.SwiftDeclarationRendering),
             .target(.SwiftIndexing),
-            // `SwiftSymbolSpelling`, which `functions --mangled-names` sets.
-            .target(.CrossReferenceAnalysis),
-            // `FunctionDisassembly.AnnotatedTextStyle`, which
-            // `disassemble --compact` sets.
-            .target(.AnnotatedDisassembly),
             .product(.Semantic),
             .product(.OutputTransformer),
             .product(name: "ObjCDeclarationRendering", package: "MachOObjCSection"),
@@ -1186,21 +1104,6 @@ extension Target {
             .product(.Semantic),
         ],
         path: "Sources/TestSupport/SwiftSectionTestingSupport",
-        swiftSettings: testSettings,
-    )
-
-    /// The analyzers the cross-reference test targets share: one per process
-    /// over the shared cache it maps, one over the running system's cache
-    /// file. Building either reads every image of the cache.
-    static let CrossReferenceTestingSupport = Target.target(
-        name: "CrossReferenceTestingSupport",
-        dependencies: [
-            .target(.CrossReferenceAnalysis),
-            // `FullDyldCache.cachedHost`.
-            .product(.MachOKit),
-            .product(.MachOKitExtensions),
-        ],
-        path: "Sources/TestSupport/CrossReferenceTestingSupport",
         swiftSettings: testSettings,
     )
 
@@ -1392,6 +1295,10 @@ extension Target {
         name: "SwiftThunkAnalysisTests",
         dependencies: [
             .product(.MachOAddressResolution),
+            // `ARM64InstructionDecodingTests`: the hand readers checked
+            // against Capstone.
+            .product(.ARM64InstructionDecoding),
+            .product(.Capstone),
             .target(.SwiftThunkAnalysis),
             .target(.SwiftDeclarationRendering),
             .target(.SwiftDump),
@@ -1400,45 +1307,6 @@ extension Target {
             .product(.MachOFoundation),
             .target(.SwiftSymbols),
             .product(.Demangling),
-        ],
-        swiftSettings: testSettings,
-    )
-
-    static let AnnotatedDisassemblyTests = Target.testTarget(
-        name: "AnnotatedDisassemblyTests",
-        dependencies: [
-            .target(.AnnotatedDisassembly),
-            .target(.CrossReferenceAnalysis),
-            .target(.CrossReferenceTestingSupport),
-            .product(.MachOCodeReferences),
-            .product(.ObjCCodeReferences),
-            .product(.ARM64InstructionDecoding),
-            .product(.MachOKit),
-            .product(.MachOKitExtensions),
-            .target(.SwiftSectionFixtureSupport),
-        ],
-        swiftSettings: testSettings,
-    )
-
-    static let CrossReferenceAnalysisTests = Target.testTarget(
-        name: "CrossReferenceAnalysisTests",
-        dependencies: [
-            .target(.CrossReferenceAnalysis),
-            // The recognition layer's `package` members, which the tests
-            // driving it through the analyzer read.
-            .target(.SwiftCodeReferences),
-            .target(.CrossReferenceTestingSupport),
-            .product(.MachOCodeReferences),
-            .product(.MachOAddressResolution),
-            .product(.ObjCCodeReferences),
-            .product(.ARM64InstructionDecoding),
-            .product(.MachOKit),
-            .product(.Capstone),
-            .product(.Demangling),
-            .target(.MachOSwiftSection),
-            .product(.MachOReading),
-            .target(.SwiftInspection),
-            .target(.SwiftSectionFixtureSupport),
         ],
         swiftSettings: testSettings,
     )
@@ -1478,11 +1346,6 @@ extension Target {
             .target(.SwiftOutputTransformer),
             .target(.SwiftDeclarationRendering),
             .target(.SwiftPrinting),
-            // `SwiftSymbolSpelling`, in the `functions` mapping tests.
-            .target(.CrossReferenceAnalysis),
-            // `FunctionDisassembly.AnnotatedTextStyle`, in the `disassemble`
-            // mapping tests.
-            .target(.AnnotatedDisassembly),
             // For the `objc` subcommand tests under `ObjC/`.
             .product(name: "ObjCDeclarationRendering", package: "MachOObjCSection"),
             .product(name: "ObjCOutputTransformer", package: "MachOObjCSection"),
@@ -1510,10 +1373,6 @@ extension Target {
             // `MultilineTypeFormatting`, which the `dump` and `interface`
             // requests take.
             .target(.SwiftDeclarationRendering),
-            // What `refs` and `symbolicate` return.
-            .target(.CrossReferenceAnalysis),
-            // What `disassemble` returns.
-            .target(.AnnotatedDisassembly),
             .product(.Semantic),
             .product(.OutputTransformer),
             .product(name: "ObjCDiffing", package: "MachOObjCSection"),
@@ -1645,8 +1504,6 @@ let package = Package(
         .library(.SwiftLayout),
         .library(.SwiftDeclarationRendering),
         .library(.SwiftThunkAnalysis),
-        .library(.CrossReferenceAnalysis),
-        .library(.AnnotatedDisassembly),
         .library(.SwiftDump),
         .library(.SwiftDeclaration),
         .library(.SwiftAttributeInference),
@@ -1674,9 +1531,6 @@ let package = Package(
         .SwiftLayout,
         .SwiftDeclarationRendering,
         .SwiftThunkAnalysis,
-        .SwiftCodeReferences,
-        .CrossReferenceAnalysis,
-        .AnnotatedDisassembly,
         .SwiftDump,
         .SwiftDeclaration,
         .SwiftAttributeInference,
@@ -1692,7 +1546,6 @@ let package = Package(
         .SwiftSectionFixtureSupport,
         .SwiftSectionTestingSupport,
         .SwiftSectionTestingSupportC,
-        .CrossReferenceTestingSupport,
 
         // Executable
         .swift_section,
@@ -1710,8 +1563,6 @@ let package = Package(
         .SwiftPrintingTests,
         .SwiftDeclarationRenderingTests,
         .SwiftThunkAnalysisTests,
-        .CrossReferenceAnalysisTests,
-        .AnnotatedDisassemblyTests,
         .SwiftAttributeInferenceTests,
         .SwiftDiffingTests,
         .SwiftSectionCommandTests,

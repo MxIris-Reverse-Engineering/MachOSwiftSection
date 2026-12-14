@@ -48,7 +48,7 @@ public final class CrossReferenceAnalyzer: @unchecked Sendable {
 }
 ```
 
-地址一律是 `CodeLocation`（镜像在 `images` 里的位置，加该镜像的未滑动地址），因为缓存外两个镜像的未滑动地址可能重合。实现细节见 [Modules/CrossReferenceAnalysis.md](../Internal/Modules/CrossReferenceAnalysis.md)。
+地址一律是 `CodeLocation`（镜像在 `images` 里的位置，加该镜像的未滑动地址），因为缓存外两个镜像的未滑动地址可能重合。实现细节见 Modules/CrossReferenceAnalysis.md。
 
 ## 第一批的实现与验证（2026-10-16）
 

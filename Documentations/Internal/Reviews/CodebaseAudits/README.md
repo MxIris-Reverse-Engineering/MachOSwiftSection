@@ -8,7 +8,6 @@
 
 | 模块 | 路径 | 源码行数 | 最近深审 | 深审时的提交 | 未结的严重问题 |
 |------|------|---------|---------|-------------|---------------|
-| CrossReferenceAnalysis | `Sources/Analysis/CrossReferenceAnalysis/` | 3,051 | 2026-11-16（2026-11-29 又审了改动集） | `1ba927ad` | 0 |
 | SwiftObjCInterop | `Sources/Analysis/SwiftObjCInterop/` | 7,652 | 2026-11-16（2026-11-29、2026-12-04 又审了改动集） | `1ba927ad` | 0 |
 | SwiftInspection | `Sources/Analysis/SwiftInspection/` | 6,309 | 2026-11-29 | `947d5321` | 0 |
 | SwiftLayout | `Sources/Analysis/SwiftLayout/` | 4,923 | 2026-11-29（2026-12-04 又审了改动集） | `947d5321` | 0 |
@@ -38,7 +37,7 @@
 | SwiftSectionTestingSupport | `Sources/TestSupport/SwiftSectionTestingSupport/` | 5,676 | 从未（改动集只做过结构与冗余审查 2026-11-16、2026-11-29、2026-12-04） | — | — |
 | SwiftSectionTestingSupportC | `Sources/TestSupport/SwiftSectionTestingSupportC/` | 18 | 从未（2026-11-29 判为死代码，建议删） | — | — |
 
-**已搬出仓库，不再轮转**（2026-11-16 到 11-29 之间）：`MachOSymbols` 的 C / C++ 一半、`MachODependencies`、`MachOReading`、`MachOResolving`、`MachOPointers`、`MachOCaches`、`MachOBase`、`MachOFoundation`、`ARM64InstructionDecoding`，以及交叉引用的下两层，都去了 MachOKitExtensions（`ObjCCodeReferences` 去了 MachOObjCSection）；`TypeIndexing` 去了 swift-type-indexing。它们的体检归各自的仓库。`MachOSymbols` 的 Swift 一半留下成了 `SwiftSymbols`；`MachOMacros`、`MachOFixtureSupport`、`MachOTestingSupport`、`MachOTestingSupportC` 改名为 `SwiftSection…`。
+**已搬出仓库，不再轮转**（2026-11-16 到 11-29 之间）：`MachOSymbols` 的 C / C++ 一半、`MachODependencies`、`MachOReading`、`MachOResolving`、`MachOPointers`、`MachOCaches`、`MachOBase`、`MachOFoundation`、`ARM64InstructionDecoding`，以及交叉引用的下两层，都去了 MachOKitExtensions（`ObjCCodeReferences` 去了 MachOObjCSection）；`TypeIndexing` 去了 swift-type-indexing。它们的体检归各自的仓库。`CrossReferenceAnalysis` 与后来从它拆出的 `SwiftCodeReferences`、`AnnotatedDisassembly` 在 2026-12-14 随反汇编与代码交叉引用移出本仓库，不再轮转。`MachOSymbols` 的 Swift 一半留下成了 `SwiftSymbols`；`MachOMacros`、`MachOFixtureSupport`、`MachOTestingSupport`、`MachOTestingSupportC` 改名为 `SwiftSection…`。
 
 **不审**：
 

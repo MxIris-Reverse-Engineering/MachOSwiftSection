@@ -6,7 +6,7 @@
 - **所属愿景**: 无
 - **关联提案**: [0072](0072-cross-reference-analysis.md)（交叉引用分析）
 - **实现分支 / PR**: `fix/cross-reference-review-findings`（worktree `.worktrees/MachOSwiftSection-CrossReferenceReviewFixes`，基于 `next`），2026-10-27 本地合入 `next`
-- **配套文档**: [Modules/CrossReferenceAnalysis.md](../Internal/Modules/CrossReferenceAnalysis.md)「libobjc 的发送入口」一节；[2026-10-27 审查记录](../../Roadmaps/2026-10-27-cross-reference-analysis-second-review-findings.md) 第 2 条
+- **配套文档**: Modules/CrossReferenceAnalysis.md「libobjc 的发送入口」一节；[2026-10-27 审查记录](../../Roadmaps/2026-10-27-cross-reference-analysis-second-review-findings.md) 第 2 条
 
 ## 摘要
 

@@ -120,8 +120,7 @@ public struct DeclarationRenderConfiguration: Sendable {
     /// file; `nil` prints none and reads no name for it.
     public var privateDeclarationSourceFileProvider: (any PrivateDeclarationSourceFileProviding)? = nil
 
-    /// Where the dump learns the code each protocol witness runs (evolution
-    /// proposal `witness-implementation-references`). With one, every
+    /// Where the dump learns the code each protocol witness runs. With one, every
     /// function-kind witness of a conformance is printed with its entry, the
     /// function it runs and — when nothing names that function — what the
     /// function references; `nil` prints none of it and reads no slot.

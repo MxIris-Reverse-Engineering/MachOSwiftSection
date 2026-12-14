@@ -4,17 +4,16 @@ import MachOKit
 import MachOFoundation
 import MachOSwiftSection
 import SwiftDump
-import SwiftDeclarationRendering
+@_spi(Internals) import SwiftDeclarationRendering
 import SwiftSectionTestingSupport
 import SwiftSectionFixtureSupport
 import Semantic
 import Demangling
 
 /// How the dump asks a witness implementation provider about each protocol
-/// witness and prints the answer (evolution proposal
-/// `witness-implementation-references`). The provider here is a double
-/// answering from fixed tables; reading the code is SwiftSectionKit's, tested
-/// there on a stripped library.
+/// witness and prints the answer. The provider here is a double answering
+/// from fixed tables; the provider that reads the code lives with the
+/// cross-reference analysis, which moved out of this repository.
 struct WitnessImplementationDumpTests {
     /// `WitnessProbeRequirements` has seven requirements: a base protocol, an
     /// associated type and five functions — a static method, an instance

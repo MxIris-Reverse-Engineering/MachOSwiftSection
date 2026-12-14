@@ -744,7 +744,7 @@
 - **与 main 基线对比**：模块是 `feature/cross-reference-analysis` 新写的，main 上没有。
 - **为什么不修**：这些缓存都属于一个 `CrossReferenceAnalyzer` 实例，随实例释放；宿主想放掉内存就丢掉分析器（RuntimeViewer 的会话在镜像变化或起名过的镜像超过 64 个时换新的）。`SharedCache` 管的是进程级、按镜像键、要靠注册表统一淘汰的缓存，套在实例级的缓存上反而让它们比分析器活得久。
 - **既往修复**：无。模块文档「缓存、内存与生命周期」从第一批起就这样写。
-- **代码锚点**：`CrossReferenceAnalyzer.swift` 的存储属性注释；模块文档 [CrossReferenceAnalysis.md](Modules/CrossReferenceAnalysis.md)。
+- **代码锚点**：`CrossReferenceAnalyzer.swift` 的存储属性注释；模块文档 CrossReferenceAnalysis.md。
 - **复审条件**：分析器改成进程级单例，或这些缓存改由别的长寿对象持有。
 
 ---
@@ -1463,3 +1463,13 @@
 - **代码锚点**：RuntimeViewer `Tuist.swift` 的 `sourceDependencyTargetNames`；本库提案 split-cross-reference-analysis 的第 7 步。
 - **复审条件**：第 7 步跑 `check` 报错时，先修到通过再合并。
 
+
+## A119 — `DumpRequest` 手写的 `==` 没有防漏字段的守卫（2026-12-14 反汇编与交叉引用移出本仓库，自审第 1 轮 R1-B7 后半，**不修**）
+
+- **裁决**：不修（2026-12-14）。
+- **发现**：`DumpRequest` 加了闭包字段 `witnessImplementationProviderFactory` 之后不能自动合成 `Equatable`，`==` 改为手写（`Sources/Commands/SwiftSectionKit/Swift/DumpRequest.swift` 末尾）；以后给它加存储属性而忘了加进 `==`，没有测试或扫描会发现。
+- **复现 / 是否误报**：推测。当前 18 个存储属性都在 `==` 里，已逐一核对；只有将来加字段时才可能漏。
+- **与基线对比**：本分支引入（基线上是自动合成的）。
+- **为什么不修**：`==` 只给 `CommandRequestMappingTests` 比较命令行映射出的请求用，漏一个字段的后果是测试里两个不同的请求被判相等、某条映射测试失去区分力，不影响产品行为；用 `Mirror` 数存储属性的绊线测试要随字段数改，维护成本不比它防的错小。
+- **既往修复**：无。
+- **复审条件**：`DumpRequest` 的 `Equatable` 被测试以外的代码用上（例如宿主拿它判断请求是否变化、要不要重跑），就改成按字段分组的结构，让编译器再合成 `==`。

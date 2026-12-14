@@ -2,7 +2,7 @@ import Foundation
 import Testing
 import MachOKit
 import MachOFoundation
-import SwiftDeclarationRendering
+@_spi(Internals) import SwiftDeclarationRendering
 import SwiftSectionFixtureSupport
 
 /// A witness's slot or record can hold any eight bytes. Reading the async

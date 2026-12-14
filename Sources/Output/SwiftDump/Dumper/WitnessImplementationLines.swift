@@ -3,12 +3,11 @@ import MachOKit
 import MachOSwiftSection
 import Semantic
 import Demangling
-import SwiftDeclarationRendering
+@_spi(Internals) import SwiftDeclarationRendering
 
 /// The comment lines the dump prints under a protocol witness: where its slot
 /// or record leads, the function it runs, and — when nothing names that
-/// function — what the function references (evolution proposal
-/// `witness-implementation-references`).
+/// function — what the function references.
 package enum WitnessImplementationLines {
     /// What a provider answered for one witness.
     package enum Answer: Hashable, Sendable {

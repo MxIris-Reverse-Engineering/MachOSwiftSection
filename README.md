@@ -71,8 +71,6 @@ Since 0.25.0 the Mach-O layer underneath — `MachOBase`, `MachOFoundation`, `Ma
 | `SwiftObjCInterop` | The Objective-C side of Swift types: `@objc @implementation` classes, Swift classes renamed for the ObjC runtime, `@objc` protocols declared in Swift, ObjC method tables and ancestor chains, `ClassHierarchyDumper`. Split out of `SwiftInspection` in 0.25.0. |
 | `SwiftLayout` | The static layout engine: field offsets, type layouts and enum layouts computed offline, the way the runtime computes them at load time. |
 | `SwiftThunkAnalysis` | Reads a type stored behind a metadata accessor thunk (availability-conditional opaque types, noncopyable fields) by evaluating its ARM64 code instead of running it, and ties a class's ObjC method table to its Swift members. |
-| `CrossReferenceAnalysis` | What each function of an arm64 image calls and references — functions, Objective-C classes, Swift types — read from its machine code, in the process or offline from a dyld shared cache file or standalone Mach-O files; what an address is; an image's functions. Does not link Capstone. |
-| `AnnotatedDisassembly` | One function disassembled with Capstone and annotated with the names and references `CrossReferenceAnalysis` knows (`CrossReferenceAnalyzer.disassembly(of:)`, `FunctionDisassembly.annotatedText`). Import it beside `CrossReferenceAnalysis`. |
 | `SwiftSpecialization` | Runtime specialization of generic types (`GenericSpecializer`). |
 | `SwiftTypeNameResolution` | Resolves `__C` types to their real module and Swift name (`__C.NSString` → `Foundation.NSString`, `__C.UICellConfigurationState` → `UIKit.__UICellConfigurationState`) through [swift-type-indexing](https://github.com/MxIris-Reverse-Engineering/swift-type-indexing), which reads the SDK's module interfaces and API notes. macOS only. |
 
@@ -221,7 +219,7 @@ You can get the swift-section CLI tool in three ways:
 
 ### Usage
 
-The swift-section CLI tool provides eleven subcommands: `dump`, `interface`, `diff`, `snapshot`, `evolution`, `transformer`, `objc` — the Objective-C side, with five subcommands of its own — and `refs`, `symbolicate`, `functions` and `disassemble`, which read arm64 machine code across a whole dyld shared cache or a set of files.
+The swift-section CLI tool provides seven subcommands: `dump`, `interface`, `diff`, `snapshot`, `evolution`, `transformer` and `objc` — the Objective-C side, with five subcommands of its own. As of 0.29.0, disassembly and code cross-references (`refs`, `symbolicate`, `functions`, `disassemble`) are no longer part of this repository.
 
 > [!IMPORTANT]
 > As of 0.10.0, when the input is a fat / universal binary you must pass `--architecture <arch>`. The tool no longer picks a default slice silently.
@@ -318,11 +316,6 @@ swift-section dump --emit-vtable-offsets /path/to/binary
 
 # The protocol witness table (PWT) address of each conformance
 swift-section dump --emit-pwt-addresses /path/to/binary
-
-# Where each protocol witness leads, and what an unnamed implementation
-# references (arm64 only) — the clue left when a framework strips its
-# internal protocols' requirement and witness names
-swift-section dump --emit-witness-implementations /path/to/binary
 
 # Types and protocols in the order the binary stores them, instead of by kind
 swift-section dump --preferred-binary-order /path/to/binary
@@ -756,114 +749,6 @@ mis-compared, so regenerate it with the current tool. Baselines written by `objc
 The contracts that neither the signatures nor `--help` show — how file mode truncates the
 superclass chain, why pure-Swift classes' ivar records do not line up, and the rest — are in
 [Objective-C Command Line](Documentations/ObjCCommandLine.md).
-
-#### refs - Find Cross References
-
-Who sends a selector, calls a function or takes its address, or references a class, an instance variable, a string or a Swift type — across every image of a dyld shared cache (an archived one, another device's, or the running system's, read from its files) or across a set of Mach-O files read together, such as an app's executable and its frameworks. No disassembler and no process: the code is read from the files, through image stubs, the stub islands between a cache's images, and the selector and GOT stubs macOS 27 shares across a cache. Only the images that can reference the subject are scanned — the ones whose selector references, imports or linkage allow it.
-
-```bash
-# Every send of a selector across a whole cache
-swift-section refs --selector makeKeyAndOrderFront: \
-  --dyld-shared-cache /path/to/dyld_shared_cache_arm64e
-
-# The running system's cache, only in the images named (by path or file name)
-swift-section refs --class NSWindow --uses-system-dyld-shared-cache --in-image AppKit
-
-# The callers of a symbol: a C function, a Swift mangled name,
-# _OBJC_CLASS_$_<class> or _OBJC_IVAR_$_<class>.<ivar>
-swift-section refs --symbol _objc_autoreleasePoolPush --uses-system-dyld-shared-cache
-
-# What one function references, in instruction order
-swift-section refs --function 0x18a403858 --callees --uses-system-dyld-shared-cache
-
-# Every reference to a Swift type, by its mangling or a $s…Mn / $s…Ma / $s…N symbol of it;
-# --type-image names the image of a type no image of a cache exports
-swift-section refs --type 7SwiftUI4TextV --uses-system-dyld-shared-cache --in-image SwiftUICore
-
-# An app's files; a fat file needs --architecture, as everywhere
-swift-section refs --string NSWindowDidBecomeKeyNotification \
-  Foo.app/Contents/MacOS/Foo Foo.app/Contents/Frameworks/Bar.framework/Bar -a arm64e
-```
-
-Each line is one reference: the referencing instruction, its image, its function and the offset into it, the kind (`call`, `tailCall`, `reference`), the route the code took to the target (`direct`, `imageStub`, `stubIsland`, `cacheSharedStub`, `pointerSlot`, `addressMaterialization`, `literalLoad`, `indirect`), and the target. A summary line goes to stderr.
-
-```
-0x18a403a08  AppKit  -[NSApplication _sendFinishLaunchingNotification]+0x1b0  call  cacheSharedStub  send makeKeyAndOrderFront:
-0x18a521430  AppKit  -[NSApplication _handleAppKitDefinedEvent:]+0x264  tailCall  cacheSharedStub  send makeKeyAndOrderFront:
-0x18a6ca864  AppKit  -[NSApplication reportException:]+0x38c  reference  addressMaterialization  CFString @"NSApplicationCrashOnExceptions"
-```
-
-Addresses in and out are unslid — the ones IDA, `ipsw` and `dyld_info` show. A function no symbol names is named from the export trie, the Objective-C method lists or the Swift metadata. `--limit <n>` keeps the first references in image and address order; `--json` prints one document whose addresses are all hexadecimal strings and whose `isTruncated` says whether `--limit` cut it short:
-
-```json
-{
-  "input" : { "imageCount" : 4115, "systemDyldSharedCache" : "/System/Volumes/Preboot/Cryptexes/OS/System/Library/dyld/dyld_shared_cache_arm64e" },
-  "isTruncated" : true,
-  "query" : { "selector" : "makeKeyAndOrderFront:" },
-  "references" : [
-    {
-      "function" : { "address" : "0x18a403858", "name" : "-[NSApplication _sendFinishLaunchingNotification]" },
-      "image" : "/System/Library/Frameworks/AppKit.framework/Versions/C/AppKit",
-      "isRuntimeHelperCall" : false,
-      "kind" : "call",
-      "route" : "cacheSharedStub",
-      "site" : "0x18a403a08",
-      "target" : { "messageSend" : { "receiver" : "unknown", "selector" : "makeKeyAndOrderFront:" } }
-    }
-  ],
-  "scannedImageCount" : 1
-}
-```
-
-On a 28-core Mac a whole macOS 27.2 cache answers `--selector makeKeyAndOrderFront:` in about a second and `--selector init` (334,624 sends in 2,853 images) in about two.
-
-#### symbolicate - Say What an Address Is
-
-```bash
-swift-section symbolicate 0x18a403a08 0x10 --uses-system-dyld-shared-cache
-```
-
-```
-0x18a403a08  AppKit  __TEXT,__text  -[NSApplication _sendFinishLaunchingNotification]+0x1b0
-0x10  -  -  unmapped
-```
-
-Each address is read as a function and the offset into it, a stub or a chain of stub islands and where it leads, a pointer slot (GOT, selector, class, superclass or protocol reference, an instance variable's offset) and what it holds, a C string or `CFString`, or the nearest symbol. Files take `--file <path>`, repeatable; each file keeps its own addresses, so `--in-image` names the one they belong to. `--json` prints `{"symbolications": [ … ]}`.
-
-#### functions - List an Image's Functions
-
-```bash
-swift-section functions --uses-system-dyld-shared-cache --in-image Foundation --unnamed-only --limit 3
-```
-
-```
-0x180bcf260     76  -        (address taken in ___NSMapTableCallback)
-0x180bd1c60     60  -        (address taken in __decodeObject)
-0x180c1dad0    512  -        (address taken in __qfqp2_performParsing)
-```
-
-Each line is a function: its start, its size, where its name came from (`symbol` for the symbol table or the export trie, `objc` for an Objective-C method list, `swift` for Swift metadata, `-` for nothing), and its name, a Swift name demangled. A function nothing names shows who calls it and which functions take its address instead (`only called from …`, `address taken in …`, `no caller found`), which takes a scan of the whole image. `--matching <text>` keeps the names containing the text, `--unnamed-only` the functions nothing names, `--mangled-names` prints Swift names as the symbol table spells them, and `--json` prints one document. A dyld shared cache needs `--in-image`; a set of files is listed whole without it.
-
-#### disassemble - Disassemble a Function with Names
-
-```bash
-swift-section disassemble --uses-system-dyld-shared-cache --in-image Foundation --name '-[NSOperation start]'
-```
-
-```
--[NSOperation start]  Foundation  0x180bff334  1344 bytes  (symbol)
-0x180bff334  pacibsp
-…
-0x180bff35c  ldr   x8, [x8, #0x7f0]          ; slot -> ___stack_chk_guard
-0x180bff374  b.eq  0x180bff79c
-0x180bff39c  bl    0x18800edd0               ; _objc_msgSend$isReady; -[NSOperation isReady]
-0x180bff3b0  ldr   x20, [x8, #0x9f8]         ; class NSString (GOT slot)
-0x180bff3b8  add   x1, x8, #0x7a0            ; selector "start"
-0x180bff3c0  bl    0x180d82f80               ; __NSMethodExceptionProem
-0x180bff3cc  add   x2, x2, #0x2e0            ; @"%@: receiver is not yet ready to execute"
-```
-
-The instructions are Capstone's, decoded with Apple's proprietary instructions enabled, and their operands stay as Capstone prints them, addresses included. Names go after `;`: first the function a branch or a call reaches, followed through any stub (a branch inside the function, or into a function nothing names, needs no comment), then whatever else an instruction makes: a message send and the method it reaches, a selector, a class, a Swift type, an instance variable, a string, a slot and what it holds, a variable written. `--function <address>` picks the function holding an address; `--name <name>` one whose name, as the image spells it or demangled, equals the text. Both repeat; every `--function` prints before every `--name`. `--json` adds each instruction's word, Capstone's operand text, the address it makes with its role and meaning, and the references `refs` records there.
 
 ## Agent Plugin
 

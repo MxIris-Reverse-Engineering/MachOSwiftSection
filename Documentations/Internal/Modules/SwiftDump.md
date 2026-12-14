@@ -32,9 +32,9 @@ SwiftDump 是 `dump` 的输出路径：给 ABI 层读出的顶层实体（`Struc
 
 - [`TypedDumper`](SwiftDump/TypedDumper.md)：三个类型 dumper 的共同协议，连同 `Dumper` 协议族、`DumperMetadataContext`。决定特化 metadata 怎么把泛型参数代入头部和字段，以及 `var` / `let` / `weak` / `lazy` 关键字怎么从字段记录推出来。
 - [`ClassDumper`](SwiftDump/ClassDumper.md)：最大的 dumper。vtable 槽位的成员归属（先 `Tq` 符号、后实现地址）、`override` 与 default override、`final` 字段还原、`distributed`、ObjC 祖先链与 selector 注释、只剩 `@objc` thunk 的成员。
-- [`ProtocolConformanceDumper`](SwiftDump/ProtocolConformanceDumper.md)：一条遵循记录的 `extension T: P`。resilient witness 的符号归属、默认实现标注、`--emit-witness-implementations` 的 witness 行。
+- [`ProtocolConformanceDumper`](SwiftDump/ProtocolConformanceDumper.md)：一条遵循记录的 `extension T: P`。resilient witness 的符号归属、默认实现标注、宿主注入 provider 时的 witness 行。
 - `ObjCImplementationClassDumper`：`@objc @implementation` 类没有 Swift 描述符，事实全来自 ObjC 类列表与符号表；先印 ObjC 一侧（类对象、ivar、方法、属性、协议），再按 `ClassDumper` 的方式列 Swift 成员符号。不猜：没符号的 IMP 印地址（提案 [0046](../../Evolutions/0046-objc-implementation-class-recognition.md)、[0112](../../Evolutions/0112-objc-ivar-type-recovery.md)，实现说明 [ObjCImplementationClassRecognition.md](../ObjCImplementationClassRecognition.md)）。
-- `WitnessImplementationLines`：witness 行的问答与拼写，provider 由宿主经 `DumperConfiguration.witnessImplementationProvider` 给（提案 [0116](../../Evolutions/0116-witness-implementation-references.md)）。
+- `WitnessImplementationLines`：witness 行的问答与拼写，provider 由宿主经 `DumperConfiguration.witnessImplementationProvider` 给（SwiftSectionKit 的入口是 `DumpRequest.witnessImplementationProviderFactory`），本库不带实现。
 
 ## 关键契约
 

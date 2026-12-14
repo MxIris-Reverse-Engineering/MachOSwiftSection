@@ -5,8 +5,7 @@ import Demangling
 
 // MARK: - What a provider answers
 
-/// The code a protocol witness runs, as the dump shows it (evolution proposal
-/// `witness-implementation-references`).
+/// The code a protocol witness runs, as the dump shows it.
 ///
 /// A witness table slot, or a resilient witness record, leads to the
 /// witness's entry: usually a thunk the compiler emitted for the conformance.
@@ -85,9 +84,10 @@ public enum WitnessTableSlotContent: Hashable, Sendable {
     case boundSymbol(name: String)
 }
 
-/// What tells the dump where each protocol witness leads (evolution proposal
-/// `witness-implementation-references`). The library's own is SwiftSectionKit's
-/// `CrossReferenceWitnessImplementations`, which reads arm64 code offline.
+/// What tells the dump where each protocol witness leads. This package
+/// supplies none: the one that reads arm64 code lives with the
+/// cross-reference analysis, which moved out of this repository, and reaches
+/// the `dump` request through `DumpRequest.witnessImplementationProviderFactory`.
 ///
 /// It is asked from the printing thread, once for every function-kind witness
 /// printed, so an answer should cost a lookup: work out the whole image before
@@ -105,8 +105,8 @@ public protocol WitnessImplementationProviding: Sendable {
 // MARK: - Where a dump reads witnesses from
 
 /// What the address a witness's slot or record holds leads to before it
-/// reaches code (evolution proposal `witness-implementation-references`).
-package enum WitnessRecordKind: Hashable, Sendable {
+/// reaches code.
+@_spi(Internals) public enum WitnessRecordKind: Hashable, Sendable {
     /// The address is the witness's code.
     case code
     /// The address is an async function's `AsyncFunctionPointer`: the
@@ -149,8 +149,8 @@ package enum WitnessRecordKind: Hashable, Sendable {
 }
 
 /// One place a dump reads a witness from.
-package struct WitnessSite: Hashable, Sendable {
-    package enum Location: Hashable, Sendable {
+@_spi(Internals) public struct WitnessSite: Hashable, Sendable {
+    @_spi(Internals) public enum Location: Hashable, Sendable {
         /// A slot of the conformance's witness table pattern, at an unslid
         /// address; what it holds is the provider's to decode.
         case slot(address: UInt64)
@@ -159,10 +159,10 @@ package struct WitnessSite: Hashable, Sendable {
         case record(address: UInt64)
     }
 
-    package let location: Location
-    package let recordKind: WitnessRecordKind
+    @_spi(Internals) public let location: Location
+    @_spi(Internals) public let recordKind: WitnessRecordKind
 
-    package init(location: Location, recordKind: WitnessRecordKind) {
+    @_spi(Internals) public init(location: Location, recordKind: WitnessRecordKind) {
         self.location = location
         self.recordKind = recordKind
     }
@@ -170,8 +170,8 @@ package struct WitnessSite: Hashable, Sendable {
 
 /// Where the dump of a conformance reads each function-kind witness from, in
 /// one place for the dumper and for a provider that works an image out ahead
-/// of it (evolution proposal `witness-implementation-references`).
-package enum ConformanceWitnessSites {
+/// of it.
+@_spi(Internals) public enum ConformanceWitnessSites {
     /// The unslid address of the witness table slot of the requirement at
     /// `requirementIndex`: slot 0 holds the conformance descriptor, the
     /// requirements follow in the protocol's order.
@@ -200,7 +200,7 @@ package enum ConformanceWitnessSites {
     /// The addresses to ask a provider about, in order, for a witness whose
     /// slot or record holds `address`. The first one a function of the image
     /// starts at is the entry.
-    package static func entryCandidates(forWitnessAt address: UInt64, recordKind: WitnessRecordKind, in machO: some MachOSwiftSectionRepresentableWithCache) -> [UInt64] {
+    @_spi(Internals) public static func entryCandidates(forWitnessAt address: UInt64, recordKind: WitnessRecordKind, in machO: some MachOSwiftSectionRepresentableWithCache) -> [UInt64] {
         switch recordKind {
         case .code:
             return [address]
@@ -216,7 +216,7 @@ package enum ConformanceWitnessSites {
     /// from: the witness table slots of a conformance without resilient
     /// witnesses, its resilient witness records otherwise — the same split
     /// the dump prints.
-    package static func sites(of conformance: ProtocolConformance, in machO: some MachOSwiftSectionRepresentableWithCache) -> [WitnessSite] {
+    @_spi(Internals) public static func sites(of conformance: ProtocolConformance, in machO: some MachOSwiftSectionRepresentableWithCache) -> [WitnessSite] {
         if conformance.resilientWitnesses.isEmpty {
             guard let protocolDescriptor = conformance.protocol?.resolved,
                   let witnessTablePattern = conformance.witnessTablePattern,

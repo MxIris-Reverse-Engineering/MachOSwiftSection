@@ -1,8 +1,6 @@
 import Foundation
 import Testing
 import Capstone
-@_spi(Internals) import MachOCodeReferences
-@_spi(Internals) import ObjCCodeReferences
 @_spi(Internals) import ARM64InstructionDecoding
 
 @Suite
@@ -30,7 +28,8 @@ struct ARM64InstructionWordTests {
     }
 
     /// What ld64 makes of an `adrp` / `add` or `adrp` / `ldr` pair whose
-    /// address lies within a megabyte (`LinkerOptimizationHintTests`).
+    /// address lies within a megabyte (a linker optimization hint, common in
+    /// third-party apps): the reader still names the address the pair built.
     @Test func linkerRewrittenAddressesAndLoads() throws {
         for target in [address + 0x10_0000 - 4, address - 0x10_0000, address + 0x2B4] {
             let whole = try #require(ARM64InstructionWord.addressMaterialization(InstructionEncoding.adr(3, at: address, target: target), at: address))
@@ -167,7 +166,7 @@ struct ARM64TrampolineTests {
     }
 
     /// ld64 rewrites a lazily bound stub whose slot lies within a megabyte
-    /// into a load straight from the slot (`LinkerOptimizationHintTests`).
+    /// into a load straight from the slot (a linker optimization hint).
     @Test func linkerRewrittenSlotStub() {
         let slot = address + 0x4_0008
         let words = [
