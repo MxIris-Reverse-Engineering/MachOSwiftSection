@@ -73,6 +73,68 @@ struct ExceptionRangeTests {
     }
     """
 
+    /// `_landsInAColdPart`'s one call lands in another function,
+    /// `_landsInAColdPartCold`, four bytes in: the landing pad offset runs
+    /// past the end of the function, as code split into a `.cold` part does.
+    /// Without `.subsections_via_symbols`, so that the offset across the two
+    /// functions is a constant.
+    private static let coldPartAssembly = """
+        .section __TEXT,__text,regular,pure_instructions
+
+        .globl _landsInAColdPart
+        .p2align 2
+    _landsInAColdPart:
+    Lcold_function_begin:
+        .cfi_startproc
+        .cfi_personality 155, ___gxx_personality_v0
+        .cfi_lsda 16, Lcold_exception
+        stp x29, x30, [sp, #-16]!
+        mov x29, sp
+        .cfi_def_cfa w29, 16
+        .cfi_offset w30, -8
+        .cfi_offset w29, -16
+    Lcold_call_begin:
+        bl _exceptionRangeCPlusPlusThrower
+    Lcold_call_end:
+        mov w0, #0
+        ldp x29, x30, [sp], #16
+        ret
+        .cfi_endproc
+
+        .globl _landsInAColdPartCold
+        .p2align 2
+    _landsInAColdPartCold:
+        nop
+    Lcold_landing_pad:
+        bl ___cxa_begin_catch
+        bl ___cxa_end_catch
+        mov w0, #9
+        ldp x29, x30, [sp], #16
+        ret
+
+        .section __TEXT,__gcc_except_tab
+        .p2align 2
+    Lcold_exception:
+        .byte 255
+        .byte 155
+        .uleb128 Lcold_type_table_end-Lcold_type_table_reference
+    Lcold_type_table_reference:
+        .byte 1
+        .uleb128 Lcold_call_sites_end-Lcold_call_sites_begin
+    Lcold_call_sites_begin:
+        .uleb128 Lcold_call_begin-Lcold_function_begin
+        .uleb128 Lcold_call_end-Lcold_call_begin
+        .uleb128 Lcold_landing_pad-Lcold_function_begin
+        .byte 1
+    Lcold_call_sites_end:
+        .byte 1
+        .byte 0
+        .p2align 2
+        .long 0
+    Lcold_type_table_end:
+
+    """
+
     private static func libraryURL() throws -> URL {
         try FixtureCompiler.shared.dynamicLibrary(
             named: "ExceptionRanges",
@@ -80,6 +142,7 @@ struct ExceptionRangeTests {
             sourceFiles: [
                 FixtureSourceFile(name: "ExceptionRanges.m", contents: objectiveCSource),
                 FixtureSourceFile(name: "ExceptionRanges.cpp", contents: cPlusPlusSource),
+                FixtureSourceFile(name: "ColdPart.s", contents: coldPartAssembly),
             ],
             arguments: ["-arch", "arm64", "-O1", "-framework", "Foundation", "-lc++"]
         )
@@ -170,6 +233,19 @@ struct ExceptionRangeTests {
 
         #expect(ranges.map(\.addresses) == withLandingPads.map(\.addresses))
         #expect(ranges.map(\.landingPad) == withLandingPads.compactMap(\.landingPad))
+    }
+
+    /// A landing pad in another function is named by that function, with
+    /// the offset into it: the facade names it as it names a call's target.
+    @Test func aLandingPadInAnotherFunctionIsNamedByIt() throws {
+        let analyzer = try Self.analyzer(ofLibraryAt: Self.libraryURL())
+        let function = try Self.function(named: "_landsInAColdPart", in: analyzer)
+        let cold = try Self.function(named: "_landsInAColdPartCold", in: analyzer)
+        let disassembly = try analyzer.disassembly(of: function)
+        let range = try #require(disassembly.exceptionRanges.first)
+
+        #expect(range.landingPad == cold.location.address + 4)
+        #expect(disassembly.annotatedText().contains("-> landing pad 0x\(String(cold.location.address + 4, radix: 16)) (_landsInAColdPartCold+0x4)"))
     }
 
     /// A function with no language-specific data area has no ranges.
