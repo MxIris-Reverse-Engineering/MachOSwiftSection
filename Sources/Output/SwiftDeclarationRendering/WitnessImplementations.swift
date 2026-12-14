@@ -5,8 +5,7 @@ import Demangling
 
 // MARK: - What a provider answers
 
-/// The code a protocol witness runs, as the dump shows it (evolution proposal
-/// `witness-implementation-references`).
+/// The code a protocol witness runs, as the dump shows it.
 ///
 /// A witness table slot, or a resilient witness record, leads to the
 /// witness's entry: usually a thunk the compiler emitted for the conformance.
@@ -85,12 +84,10 @@ public enum WitnessTableSlotContent: Hashable, Sendable {
     case boundSymbol(name: String)
 }
 
-/// What tells the dump where each protocol witness leads (evolution proposal
-/// `witness-implementation-references`). This package supplies none: the one
-/// that reads arm64 code lives with the cross-reference analysis, outside it,
-/// and reaches the `dump` request through
-/// `DumpRequest.witnessImplementationProviderFactory` (evolution proposal
-/// `move-disassembly-from-open-source-packages`).
+/// What tells the dump where each protocol witness leads. This package
+/// supplies none: the one that reads arm64 code lives with the
+/// cross-reference analysis, which moved out of this repository, and reaches
+/// the `dump` request through `DumpRequest.witnessImplementationProviderFactory`.
 ///
 /// It is asked from the printing thread, once for every function-kind witness
 /// printed, so an answer should cost a lookup: work out the whole image before
@@ -108,7 +105,7 @@ public protocol WitnessImplementationProviding: Sendable {
 // MARK: - Where a dump reads witnesses from
 
 /// What the address a witness's slot or record holds leads to before it
-/// reaches code (evolution proposal `witness-implementation-references`).
+/// reaches code.
 @_spi(Internals) public enum WitnessRecordKind: Hashable, Sendable {
     /// The address is the witness's code.
     case code
@@ -173,7 +170,7 @@ public protocol WitnessImplementationProviding: Sendable {
 
 /// Where the dump of a conformance reads each function-kind witness from, in
 /// one place for the dumper and for a provider that works an image out ahead
-/// of it (evolution proposal `witness-implementation-references`).
+/// of it.
 @_spi(Internals) public enum ConformanceWitnessSites {
     /// The unslid address of the witness table slot of the requirement at
     /// `requirementIndex`: slot 0 holds the conformance descriptor, the

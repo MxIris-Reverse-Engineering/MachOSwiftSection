@@ -8,8 +8,7 @@ import SwiftSectionFixtureSupport
 
 // The witness sites and the process-scoped memo probe are read by a package
 // outside this one: the cross-reference analysis that builds the dump's
-// witness provider moved out (evolution proposal
-// `move-disassembly-from-open-source-packages`). A test target of this package
+// witness provider moved out of this repository. A test target of this package
 // sees `package` declarations anyway, so these reads go through public
 // inlinable bodies, which — like code of another package — may name what is
 // public or SPI but never what is `package`: the file stops compiling if a

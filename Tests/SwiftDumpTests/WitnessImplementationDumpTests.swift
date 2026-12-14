@@ -11,11 +11,9 @@ import Semantic
 import Demangling
 
 /// How the dump asks a witness implementation provider about each protocol
-/// witness and prints the answer (evolution proposal
-/// `witness-implementation-references`). The provider here is a double
-/// answering from fixed tables; the provider that reads the code lives with
-/// the cross-reference analysis, outside this package (evolution proposal
-/// `move-disassembly-from-open-source-packages`).
+/// witness and prints the answer. The provider here is a double answering
+/// from fixed tables; the provider that reads the code lives with the
+/// cross-reference analysis, which moved out of this repository.
 struct WitnessImplementationDumpTests {
     /// `WitnessProbeRequirements` has seven requirements: a base protocol, an
     /// associated type and five functions — a static method, an instance

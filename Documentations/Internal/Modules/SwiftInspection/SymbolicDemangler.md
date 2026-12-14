@@ -127,7 +127,7 @@ demangleType(for:in:)
 
 ## 契约与陷阱
 
-- **不想往 memo 里留东西就用 `demangleTypeUncached`。** 进程级 memo 从不驱逐；`CrossReferenceAnalyzer.swiftTypeKeys(in:)` 这类只要一个 key 的调用方不能在里面留树，测试用 `processScopedMemoHoldsType(for:)` 检查。
+- **不想往 memo 里留东西就用 `demangleTypeUncached`。** 进程级 memo 从不驱逐；已移出本仓库的交叉引用分析（`CrossReferenceAnalyzer.swiftTypeKeys(in:)`）这类只要一个 key 的调用方不能在里面留树，测试用 `processScopedMemoHoldsType(for:)` 检查。
 - **形状固定的节点按层取，不搜索。** ObjC 协议引用、extension 的被扩展 nominal 都按 IRGen 写下的固定层数取，形状不符就返回 `nil`。新加的提取也照此写。
 - **描述符建出的树要和符号 demangle 出的树一致。** 两条产线的名字会在声明模型里相遇、做 key 比较；改建树规则时用 `CImportedTypeIdentityFixtureTests.descriptorDerivedTreesMangleTheWayTheCompilerDoes` 和 `SymbolicManglingIndexTests.descriptorBuiltNamesAgreeWithTheCompilersSpelling` 两类测试对照编译器的拼法。
 - **匿名上下文的名字整取，discriminator 只从被包住的类型读**，见上文；局部类型与私有类型用 `localTypeNaming` 区分，不按字符串。

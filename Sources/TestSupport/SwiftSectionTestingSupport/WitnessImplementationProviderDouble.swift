@@ -1,8 +1,7 @@
 import SwiftDeclarationRendering
 
 /// A witness implementation provider that answers from fixed tables, for
-/// testing how the dump asks and prints (evolution proposal
-/// `witness-implementation-references`). An address it was not given has no
+/// testing how the dump asks and prints. An address it was not given has no
 /// answer, as a slot the provider cannot decode or an address where no
 /// function starts.
 package struct WitnessImplementationProviderDouble: WitnessImplementationProviding {

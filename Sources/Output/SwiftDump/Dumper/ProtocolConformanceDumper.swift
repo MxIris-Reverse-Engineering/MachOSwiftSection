@@ -78,8 +78,7 @@ package struct ProtocolConformanceDumper<MachO: MachOFieldLayoutRenderable>: Con
             if dumped.resilientWitnesses.isEmpty {
                 Space()
                 // A witness provider lists the requirements on its own: each
-                // one's witness lines need the slot it is read from (evolution
-                // proposal `witness-implementation-references`).
+                // one's witness lines need the slot it is read from.
                 if configuration.printConformancePWTAddress || configuration.witnessImplementationProvider != nil, let proto = dumped.protocol?.resolved {
                     Standard("{")
                     let protocolModel = try Protocol(descriptor: proto, in: machO.context)

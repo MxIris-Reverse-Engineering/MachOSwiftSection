@@ -1,7 +1,7 @@
 # `DumpRequest`
 
 > 类型参考文档（type reference），属于 [SwiftSectionKit 模块](../SwiftSectionKit.md)，随代码维护。读者：维护者。
-> 文件：`Sources/Commands/SwiftSectionKit/Swift/DumpRequest.swift`（含 `DumpSection` / `FieldOffsetComments`），以及与它共用约定的其余请求：`InterfaceRequest.swift`、`ABISnapshotRequest.swift`、`ABIDiffRequest.swift`、`ABIEvolutionRequest.swift`、`TransformerRequests.swift`、`ObjC/` 下的 ObjC 请求；共用的 `ABISnapshotLoading`、`DependencySearchPathUsage`、`CommentTransformerApplication`、`PrivateDeclarationSourceFileRecovery`、`CrossReferenceWitnessImplementations`、`Environment/SwiftSectionEnvironment.swift`。
+> 文件：`Sources/Commands/SwiftSectionKit/Swift/DumpRequest.swift`（含 `DumpSection` / `FieldOffsetComments`），以及与它共用约定的其余请求：`InterfaceRequest.swift`、`ABISnapshotRequest.swift`、`ABIDiffRequest.swift`、`ABIEvolutionRequest.swift`、`TransformerRequests.swift`、`ObjC/` 下的 ObjC 请求；共用的 `ABISnapshotLoading`、`DependencySearchPathUsage`、`CommentTransformerApplication`、`PrivateDeclarationSourceFileRecovery`、`Environment/SwiftSectionEnvironment.swift`。
 
 ## 它是什么
 

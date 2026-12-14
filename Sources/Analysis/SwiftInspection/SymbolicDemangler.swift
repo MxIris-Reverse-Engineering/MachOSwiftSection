@@ -78,9 +78,8 @@ extension SymbolicDemangler {
     /// Non-creating membership probe for the process-wide memo that
     /// `demangleType(for:in:)` fills for an in-process context, which is
     /// never evicted — test-support surface for the callers that must not
-    /// leave a tree in it (`CrossReferenceAnalyzer.swiftTypeKeys(in:)`, in a
-    /// package of its own since evolution proposal
-    /// `move-disassembly-from-open-source-packages`).
+    /// leave a tree in it (`CrossReferenceAnalyzer.swiftTypeKeys(in:)`, which
+    /// moved out of this repository with the cross-reference analysis).
     @_spi(Internals) public static func processScopedMemoHoldsType(for mangledName: MangledName) -> Bool {
         SymbolicDemanglerCache.shared.processScopedMemoHoldsType(for: mangledName)
     }

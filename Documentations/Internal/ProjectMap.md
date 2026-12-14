@@ -11,9 +11,9 @@
 
 | 产物 | 入口 | 是什么 |
 |---|---|---|
-| 20 个库 product | `Package.swift:1525` | 每层一个，下游按需挑；`SwiftSectionKit` 是「CLI 能做的全部事情」那一个 |
+| 19 个库 product | `Package.swift:1482` | 每层一个，下游按需挑；`SwiftSectionKit` 是「CLI 能做的全部事情」那一个 |
 | `swift-section` | `Sources/Executables/swift-section/SwiftSectionCommand.swift:4` | CLI 包装层，7 个子命令（`dump`、`interface`、`diff`、`snapshot`、`evolution`、`transformer`、`objc`）；只做 flag 映射、错误措辞、输出流路由和退出码，逻辑都在 `SwiftSectionKit` 的 request 里 |
-| `reader-benchmark` | `Package.swift:1037` | 维护者用的计时工具，不是 product：分别经 `MachOImage` 与 `MachOFile` 给一个 image 建索引、打印 interface |
+| `reader-benchmark` | `Package.swift:1012` | 维护者用的计时工具，不是 product：分别经 `MachOImage` 与 `MachOFile` 给一个 image 建索引、打印 interface |
 | `SwiftFixtureBuild`、`ABIRecordWalker` | `Sources/TestSupport/SwiftSectionFixtureSupport/SwiftFixtureBuild.swift:19`、`Sources/TestSupport/SwiftSectionFixtureSupport/ABIRecordWalk/ABIRecordWalker.swift:17` | 测试时现编 SwiftFixture fixture；把 fixture 的全部 ABI 记录写成快照（`SNAPSHOT_TESTING_RECORD=all` 重录） |
 | SwiftFixture fixture | `Tests/Projects/SwiftFixture/{SwiftFixtureDependency,SwiftFixture}/` | 测试时用 `swiftc` 现编，按源码、参数、编译器与 SDK 缓存在 `Tests/Projects/SwiftFixture/.build/`（`SWIFT_FIXTURE_CACHE` 可改）；最近一次产物链接在 `.build/latest/`（`SwiftFixtureBuild.swift:282`） |
 | agent 插件 | `AgentPlugins/swift-section/` | 装进 Claude Code（`.claude-plugin/`）和 Codex（`.codex-plugin/`），教 agent 用这个 CLI |
@@ -33,7 +33,7 @@ RuntimeViewer · MachOKitUI · swift-decompiler ───┘           └──
 
 ## 模块分层
 
-子节点是父节点的依赖，只画本仓库的 target（`Package.swift:484` 起）：
+子节点是父节点的依赖，只画本仓库的 target（`Package.swift:493` 起）：
 
 ```text
 swift-section                           CLI wrapper
@@ -61,7 +61,7 @@ SwiftDeclaration                        shared declaration model: Model/ (public
 - 外部模块：`MachOBase`、`MachOFoundation`（= `MachOBase` + `MachOSymbols` + `MachODependencies`）、`MachOCaches`、`MachOReading`、`MachOResolving`、`MachOPointers`，以及 accessor thunk 读取与 opaque 类型改写用的 `MachOAddressResolution`（它自己再用 `ARM64InstructionDecoding` 认跳板），都是 MachOKitExtensions 的 product；`OutputTransformer`（通用的 `Transformer` 命名空间）在 swift-semantic-string，本仓库只有扩展它的 `SwiftOutputTransformer`（`Package.swift:440`、`:558`）。`SwiftSectionUtilities`（原 `Utilities`）仍在本仓库，全部是 `package`、没有模块再导出它，只给本包用。
 - 每个模块一句话的说明在 `AGENTS.md`，详细的在 [模块参考](Modules/README.md)。
 - `Sources/` 按职责分 9 组目录，新 target 要在 `Package.swift` 里写 `path:`（[提案 0055](../Evolutions/0055-group-sources-by-layer.md)）。分组不等于依赖层次：`Sources/Output/SwiftDeclarationRendering` 反而被 `Sources/Declaration/SwiftDeclaration` 依赖。`SwiftDeclaration` 内部按可见性分 `Model/` 与 `Indexing/` 两半（[提案 0114](../Evolutions/0114-swift-declaration-model-indexing-layout.md)）。
-- ABI 层自包含：`MachOSwiftSection` 不碰符号索引和 demangler，只依赖 `MachOKit`、`MachOBase`、`SwiftSectionUtilities`、自己的 C target 和宏（`Package.swift:534`）；符号归属在 `SwiftInspection` 里做。
+- ABI 层自包含：`MachOSwiftSection` 不碰符号索引和 demangler，只依赖 `MachOKit`、`MachOBase`、`SwiftSectionUtilities`、自己的 C target 和宏（`Package.swift:543`）；符号归属在 `SwiftInspection` 里做。
 - dump 和 interface 是两条独立的打印路径：dump 按 descriptor 逐个打印、不建声明模型，只有 `SwiftSectionKit` 用它；interface 先建模型再打印。两者共用 `SwiftDeclarationRendering` 的注释引擎。
 
 ## 关键流程

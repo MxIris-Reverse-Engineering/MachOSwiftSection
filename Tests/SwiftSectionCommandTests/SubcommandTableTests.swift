@@ -4,8 +4,7 @@ import ArgumentParser
 @testable import swift_section
 
 /// The subcommands `swift-section` offers. The cross-reference and
-/// disassembly commands moved to a private tool (evolution proposal
-/// `move-disassembly-from-open-source-packages`): the public command line
+/// disassembly commands moved out of this repository: the public command line
 /// neither lists them nor accepts the witness-implementation flag of `dump`
 /// that read code through them.
 @Suite
