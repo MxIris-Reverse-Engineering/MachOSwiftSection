@@ -87,9 +87,9 @@ struct CapstoneThunkDecoderTests {
     }
 
     /// ld64 rewrites an `adrp` / `ldr` pair whose slot lies within a megabyte
-    /// into `nop` / `ldr x8, <slot>` (`LinkerOptimizationHintTests` in
-    /// `CrossReferenceAnalysisTests`); the load still says which slot it
-    /// read, as the pair did.
+    /// into `nop` / `ldr x8, <slot>` (a linker optimization hint, common in
+    /// third-party apps); the load still says which slot it read, as the pair
+    /// did.
     @Test func aLiteralLoadNamesItsSlot() throws {
         let operations = try decoded([0x5800_0048]) // ldr x8, #8
         #expect(operations != [.unmodelled(writtenRegisters: [ThunkRegister(number: 8)])])
