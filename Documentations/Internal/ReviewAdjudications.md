@@ -744,7 +744,7 @@
 - **与 main 基线对比**：模块是 `feature/cross-reference-analysis` 新写的，main 上没有。
 - **为什么不修**：这些缓存都属于一个 `CrossReferenceAnalyzer` 实例，随实例释放；宿主想放掉内存就丢掉分析器（RuntimeViewer 的会话在镜像变化或起名过的镜像超过 64 个时换新的）。`SharedCache` 管的是进程级、按镜像键、要靠注册表统一淘汰的缓存，套在实例级的缓存上反而让它们比分析器活得久。
 - **既往修复**：无。模块文档「缓存、内存与生命周期」从第一批起就这样写。
-- **代码锚点**：`CrossReferenceAnalyzer.swift` 的存储属性注释；模块文档 [CrossReferenceAnalysis.md](Modules/CrossReferenceAnalysis.md)。
+- **代码锚点**：`CrossReferenceAnalyzer.swift` 的存储属性注释；模块文档 CrossReferenceAnalysis.md。
 - **复审条件**：分析器改成进程级单例，或这些缓存改由别的长寿对象持有。
 
 ---

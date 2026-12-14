@@ -38,7 +38,7 @@ SwiftDeclarationRendering 是 dump 与 interface **共用的渲染引擎**：两
 - `Node.resolveOpaqueType(in:spelling:reportingDegradationTo:)`：opaque type 改写的入口，见下一节。
 - `RuntimeTypeNameDemangling.node(forMetatype:)`：把 runtime metatype 变成 node 的**唯一**办法，会把 runtime 按描述符地址拼的匿名上下文改写成局部类型或私有类型的真实名字（提案 [0062](../../Evolutions/0062-local-type-context-names.md)）。
 - `PropertyWrapperTypeCatalog` / `PropertyWrapperTypeCatalogStore`：跨镜像的 property wrapper 判定，由 indexer 在 `prepare()` 时按配置的搜索路径注册；判定按前缀记忆，查 export trie 时不持锁。
-- `PrivateDeclarationSourceFileProviding`、`WitnessImplementationProviding`：dump 的两个外挂事实来源。协议在这里，实现在上层（`SwiftPrivateDiscriminators` 的 `PrivateDiscriminatorSourceFileIndex`、SwiftSectionKit 的 `CrossReferenceWitnessImplementations`），每次问都要只是一次查表，所以宿主要在打印前把整个镜像算完（提案 [0074](../../Evolutions/0074-private-declaration-source-files.md)、[0116](../../Evolutions/0116-witness-implementation-references.md)）。
+- `PrivateDeclarationSourceFileProviding`、`WitnessImplementationProviding`：dump 的两个外挂事实来源。协议在这里，实现在上层或宿主（`SwiftPrivateDiscriminators` 的 `PrivateDiscriminatorSourceFileIndex`；witness 实现由宿主经 SwiftSectionKit 的 `DumpRequest.witnessImplementationProviderFactory` 提供，本库不带），每次问都要只是一次查表，所以宿主要在打印前把整个镜像算完（提案 [0074](../../Evolutions/0074-private-declaration-source-files.md)）。
 
 ## opaque type 改写
 

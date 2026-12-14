@@ -34,7 +34,7 @@ let text = try await conformance.dump(using: configuration, in: machOFile).strin
 
 没有 resilient witness 时，第 i 条要求的槽位在 witness table pattern 偏移加 `(i + 1)` 个指针处（槽位 0 是遵循描述符）。每条先印 `Protocol Witness Table[i]` 地址注释（`printConformancePWTAddress`）和要求的 kind、`isAsync`、`isInstance`，再印要求的名字。
 
-`DumperConfiguration.witnessImplementationProvider` 不为 nil 时（CLI 的 `dump --emit-witness-implementations`，SwiftSectionKit 用交叉引用分析建 provider），每条 witness 前再加几行 `Witness: …` 注释（提案 [0116](../../../Evolutions/0116-witness-implementation-references.md)）。问答在 `WitnessImplementationLines`：
+`DumperConfiguration.witnessImplementationProvider` 不为 nil 时（宿主经 SwiftSectionKit 的 `DumpRequest.witnessImplementationProviderFactory` 注入；本库不带实现，CLI 也不设它），每条 witness 前再加几行 `Witness: …` 注释。问答在 `WitnessImplementationLines`：
 
 ```text
 WitnessImplementationLines.answer(for:provider:in:)
@@ -71,4 +71,3 @@ WitnessImplementationLines.answer(for:provider:in:)
 
 - [SwiftDump.md](../SwiftDump.md)、[ClassDumper](ClassDumper.md)。
 - [SwiftSymbols.md](../SwiftSymbols.md)：按地址分组的符号查询。
-- [CrossReferenceAnalysis.md](../CrossReferenceAnalysis.md)：witness 实现 provider 读代码的那一半。

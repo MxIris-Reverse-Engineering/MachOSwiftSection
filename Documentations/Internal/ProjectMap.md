@@ -5,14 +5,14 @@
 
 ## 这是什么
 
-一个 Swift 库加一个命令行工具 `swift-section`：不把二进制加载进进程，直接从 Mach-O 文件或 dyld shared cache 里读出 Swift 和 Objective-C 的类型、协议、遵循、字段布局，再还原成 dump、`.swiftinterface`，或者在两个、多个版本之间做 ABI diff 与 evolution；另外能读 arm64 机器码，回答「谁引用了它」、列出函数、反汇编。它自带 demangler（包括 symbolic reference），读取逻辑照着 Swift runtime 自己的实现移植。规模：`Sources/` 827 个 Swift 文件、约 10.6 万行；`Tests/` 约 7.5 万行。
+一个 Swift 库加一个命令行工具 `swift-section`：不把二进制加载进进程，直接从 Mach-O 文件或 dyld shared cache 里读出 Swift 和 Objective-C 的类型、协议、遵循、字段布局，再还原成 dump、`.swiftinterface`，或者在两个、多个版本之间做 ABI diff 与 evolution。反汇编与代码交叉引用 0.29.0 起已移出本仓库。它自带 demangler（包括 symbolic reference），读取逻辑照着 Swift runtime 自己的实现移植。规模：`Sources/` 827 个 Swift 文件、约 10.6 万行；`Tests/` 约 7.5 万行。
 
 ## 产物与进程
 
 | 产物 | 入口 | 是什么 |
 |---|---|---|
 | 20 个库 product | `Package.swift:1525` | 每层一个，下游按需挑；`SwiftSectionKit` 是「CLI 能做的全部事情」那一个 |
-| `swift-section` | `Sources/Executables/swift-section/SwiftSectionCommand.swift:4` | CLI 包装层，11 个子命令（`dump`、`interface`、`diff`、`snapshot`、`evolution`、`transformer`、`objc`、`refs`、`symbolicate`、`functions`、`disassemble`）；只做 flag 映射、错误措辞、输出流路由和退出码，逻辑都在 `SwiftSectionKit` 的 request 里 |
+| `swift-section` | `Sources/Executables/swift-section/SwiftSectionCommand.swift:4` | CLI 包装层，7 个子命令（`dump`、`interface`、`diff`、`snapshot`、`evolution`、`transformer`、`objc`）；只做 flag 映射、错误措辞、输出流路由和退出码，逻辑都在 `SwiftSectionKit` 的 request 里 |
 | `reader-benchmark` | `Package.swift:1037` | 维护者用的计时工具，不是 product：分别经 `MachOImage` 与 `MachOFile` 给一个 image 建索引、打印 interface |
 | `SwiftFixtureBuild`、`ABIRecordWalker` | `Sources/TestSupport/SwiftSectionFixtureSupport/SwiftFixtureBuild.swift:19`、`Sources/TestSupport/SwiftSectionFixtureSupport/ABIRecordWalk/ABIRecordWalker.swift:17` | 测试时现编 SwiftFixture fixture；把 fixture 的全部 ABI 记录写成快照（`SNAPSHOT_TESTING_RECORD=all` 重录） |
 | SwiftFixture fixture | `Tests/Projects/SwiftFixture/{SwiftFixtureDependency,SwiftFixture}/` | 测试时用 `swiftc` 现编，按源码、参数、编译器与 SDK 缓存在 `Tests/Projects/SwiftFixture/.build/`（`SWIFT_FIXTURE_CACHE` 可改）；最近一次产物链接在 `.build/latest/`（`SwiftFixtureBuild.swift:282`） |
@@ -41,8 +41,6 @@ swift-section                           CLI wrapper
    ├─ SwiftDump                         the `dump` output path, no declaration model
    ├─ SwiftTypeNameResolution           `__C` names and moved type modules via swift-type-indexing (macOS only)
    ├─ SwiftPrivateDiscriminators        source file names behind private discriminators (uses SwiftIndexing)
-   ├─ CrossReferenceAnalysis            refs / symbolicate / functions (arm64 code; Swift layer: SwiftCodeReferences)
-   ├─ AnnotatedDisassembly              disassemble: Capstone, annotated by CrossReferenceAnalysis
    └─ SwiftInterface                    orchestrator: single version / diff / evolution
       ├─ SwiftPrinting                  declaration model → Swift source (+ SwiftAttributeInference)
       ├─ SwiftSpecialization            generic specialization (uses SwiftIndexing)
@@ -60,8 +58,7 @@ SwiftDeclaration                        shared declaration model: Model/ (public
                └─ MachOBase             reading / resolving / pointers (external, MachOKitExtensions)
 ```
 
-- 外部模块：`MachOBase`、`MachOFoundation`（= `MachOBase` + `MachOSymbols` + `MachODependencies`）、`MachOCaches`、`MachOReading`、`MachOResolving`、`MachOPointers`，以及交叉引用用的 `MachOCodeReferences`、`MachOAddressResolution`、`ARM64InstructionDecoding`、`MachODisassembly`，都是 MachOKitExtensions 的 product；`ObjCCodeReferences` 是 MachOObjCSection 的；`OutputTransformer`（通用的 `Transformer` 命名空间）在 swift-semantic-string，本仓库只有扩展它的 `SwiftOutputTransformer`（`Package.swift:440`、`:558`）。`SwiftSectionUtilities`（原 `Utilities`）仍在本仓库，全部是 `package`、没有模块再导出它，只给本包用。
-- 交叉引用在本仓库是三个模块：`SwiftCodeReferences`（Swift 识别层）依赖 `SwiftInspection`、`MachOSwiftSection` 与 `MachOCodeReferences`、`ARM64InstructionDecoding`；门面 `CrossReferenceAnalysis` 依赖它与 `ObjCCodeReferences`、`MachOCodeReferences`；`AnnotatedDisassembly` 在门面之上，只有它依赖 `MachODisassembly`（Capstone）。三个都不依赖声明模型。
+- 外部模块：`MachOBase`、`MachOFoundation`（= `MachOBase` + `MachOSymbols` + `MachODependencies`）、`MachOCaches`、`MachOReading`、`MachOResolving`、`MachOPointers`，以及 accessor thunk 读取与 opaque 类型改写用的 `MachOAddressResolution`（它自己再用 `ARM64InstructionDecoding` 认跳板），都是 MachOKitExtensions 的 product；`OutputTransformer`（通用的 `Transformer` 命名空间）在 swift-semantic-string，本仓库只有扩展它的 `SwiftOutputTransformer`（`Package.swift:440`、`:558`）。`SwiftSectionUtilities`（原 `Utilities`）仍在本仓库，全部是 `package`、没有模块再导出它，只给本包用。
 - 每个模块一句话的说明在 `AGENTS.md`，详细的在 [模块参考](Modules/README.md)。
 - `Sources/` 按职责分 9 组目录，新 target 要在 `Package.swift` 里写 `path:`（[提案 0055](../Evolutions/0055-group-sources-by-layer.md)）。分组不等于依赖层次：`Sources/Output/SwiftDeclarationRendering` 反而被 `Sources/Declaration/SwiftDeclaration` 依赖。`SwiftDeclaration` 内部按可见性分 `Model/` 与 `Indexing/` 两半（[提案 0114](../Evolutions/0114-swift-declaration-model-indexing-layout.md)）。
 - ABI 层自包含：`MachOSwiftSection` 不碰符号索引和 demangler，只依赖 `MachOKit`、`MachOBase`、`SwiftSectionUtilities`、自己的 C target 和宏（`Package.swift:534`）；符号归属在 `SwiftInspection` 里做。
@@ -74,7 +71,7 @@ SwiftDeclaration                        shared declaration model: Model/ (public
 1. `DumpCommand.run()` 把 flag 映射成 `DumpRequest` — `Sources/Executables/swift-section/Commands/DumpCommand.swift:92`（映射在 `:69`）
 2. `DumpRequest.run` 装上 accessor thunk 的解析器，加载二进制 — `Sources/Commands/SwiftSectionKit/Swift/DumpRequest.swift:162`
 3. `MachOSource.load()` 打开文件，或从 dyld shared cache 里取出那个 image，得到 `MachOFile` — `Sources/Commands/SwiftSectionKit/Inputs/MachOSource.swift:59`
-4. 不建声明模型；`--emit-private-source-files` 另建一个索引器，`--emit-witness-implementations` 另建一个 `CrossReferenceAnalyzer` 读 witness 的代码 — `Sources/Commands/SwiftSectionKit/Swift/DumpRequest.swift:212`、`:225`
+4. 不建声明模型；`--emit-private-source-files` 另建一个索引器，宿主设了 `witnessImplementationProviderFactory` 时先调用它建 witness 实现的 provider（本库不带实现，CLI 不设）— `Sources/Commands/SwiftSectionKit/Swift/DumpRequest.swift:220`、`:233`
 5. 默认按段走：类型、协议（含 Swift 声明的 `@objc` 协议）、遵循、关联类型、`@objc @implementation` 类；`--preferred-binary-order` 改成按在二进制里的位置交错 — `Sources/Commands/SwiftSectionKit/Swift/DumpRequest.swift:265`、`:338`
 6. 类型列表直接读 `__swift5_types` — `Sources/ABI/MachOSwiftSection/MachOFile+Swift.swift:18`
 7. 每个类型交给对应的 dumper，比如 class 交给 `ClassDumper` — `Sources/Output/SwiftDump/Dumpable/Class+Dumpable.swift:16`、`Sources/Output/SwiftDump/Dumper/ClassDumper.swift:14`
@@ -127,11 +124,10 @@ SwiftDeclaration                        shared declaration model: Model/ (public
 - **export status**：一个声明的符号在不在导出表里，`--exported-only` 和 `// not exported` 注释都看它；四种「下不了结论」的情况（image 没有导出信息、算不出 descriptor 的符号名、声明没有自己的符号、C 导入的声明）一律不算未导出（`Sources/Declaration/SwiftDeclaration/Model/ExportStatus.swift:36`）。
 - **snapshot / lineage**：snapshot 是一个版本冻结下来的 ABI，可以存成 JSON 基线；lineage 是一个声明跨 N 个版本的在场情况与事件。
 - **marking mode**：全量打印一遍，把受选项控制的内容标上可见条件，由宿主按当前选项投影；RuntimeViewer 的 Find 用它建语料。
-- **reference route**：一条交叉引用是怎么到达目标的——直接调用、本 image 的 stub、stub island、cache 共用的 stub、经指针槽等，与目标是什么无关；`refs` 每行的第五列就是它。
 
 ## 在做的事
 
-- **没发版**：0.28.0（2026-12-01）之后 `next` 上有 74 个非合并提交，包括 [提案 0116](../Evolutions/0116-witness-implementation-references.md)（dump 沿 witness 找到实现、列出它引用的函数与类型）、[提案 0117](../Evolutions/0117-fixture-walk-snapshots.md)（ABI 测试改成遍历 fixture 记快照、fixture 测试时现编）、[提案 0118](../Evolutions/0118-function-catalog-and-annotated-disassembly.md)（函数清单与带注解的反汇编，即 `functions` / `disassemble` 子命令），以及 `objc evolution --interface` 把 struct ivar 的变化标到各字段上（随 MachOObjCSection 0.10.103）。
+- **没发版**：0.28.0（2026-12-01）之后 `next` 上有 74 个非合并提交，包括提案 0116（dump 沿 witness 找到实现、列出它引用的函数与类型，已随反汇编移出本仓库，dump 只留注入口）、[提案 0117](../Evolutions/0117-fixture-walk-snapshots.md)（ABI 测试改成遍历 fixture 记快照、fixture 测试时现编）、提案 0118（函数清单与带注解的反汇编，即 `functions` / `disassemble` 子命令，已移出本仓库），以及 `objc evolution --interface` 把 struct ivar 的变化标到各字段上（随 MachOObjCSection 0.10.103）。
 - **刚合入、没发版**：[提案 0119](../Evolutions/0119-outlined-accessor-thunks.md)（读出被 machine outliner 拆开的 accessor thunk）已合进 `next`，配套的 MachOKitExtensions 3.7.0 已发布，`next` 的下限是 `from: "3.7.0"`。
 - **等批准**：[静态布局引擎读取 accessor thunk 背后的字段类型](../Evolutions/draft-static-layout-through-accessor-thunks.md)（2026-09-16 起草，没开始实现）。
 - **跨仓库进行中**：嵌套坐标字段的精确访问大小，由 swift-decompiler 维护唯一的提案（链接见 [提案索引](../Evolutions/README.md)）。
@@ -149,5 +145,4 @@ SwiftDeclaration                        shared declaration model: Model/ (public
 - **泛型参数的层号**（`Sources/Analysis/SwiftInspection/GenericParameterDepthLayout.swift:30`）：一层只算真正声明了参数的上下文，不能数祖先链；opaque type 还要把声明它的函数（debug 构建里还有属性）算进去。八个读取点曾各自数错，现在统一从这里取。
 - **ObjC 成员的三档证据**（`Sources/Analysis/SwiftThunkAnalysis/ObjCMembers/ObjCMembers.swift:33`）：IMP 处的 `To` 符号、符号被剥后反汇编 thunk、只按名字推断。第三档只记录、用不用由使用方决定，而且不能写进 `attributes`——紧接着的 `final` 还原会把它当成 `@objc dynamic` 的证据。
 - **类型声明头写了两遍**（`Sources/Output/SwiftPrinting/SwiftDeclarationPrinter+Headers.swift:13`、`Sources/Output/SwiftDump/Dumper/ClassDumper.swift:14`）：interface 从 descriptor 直接渲染不带地址的声明头，dump 在自己的 dumper 里另渲染一份带地址、可绑定泛型参数的，注释写明两边是有意分开的。两者都在近三个月改动最多的文件里（26 个、14 个提交）；声明头的拼写问题常常只出在一边（#140 只在 dump），修一处之前要先看另一处是否也要改。
-- **交叉引用分在三个包里**（`Sources/Analysis/CrossReferenceAnalysis/CrossReferenceAnalyzer.swift:35`，近三个月 26 个提交）：扫描机器码的核心在 MachOKitExtensions 的 `MachOCodeReferences`，ObjC 的识别在 MachOObjCSection 的 `ObjCCodeReferences`，本仓库有 Swift 那层（`SwiftCodeReferences`）、对外的门面（`CrossReferenceAnalysis`）与门面之上的注解反汇编（`AnnotatedDisassembly`），各层靠 recognizer 接起来。读这里的一个结果要跨三个仓库找代码，而改扫描本身要先在 MachOKitExtensions 发版，本仓库才能用上。
 - **`GenericSpecializer` 一个文件两条路**（`Sources/Declaration/SwiftSpecialization/GenericSpecializer.swift:31`，2147 行，仓库里最大的源文件）：同一个类型里既有进程内经 metadata accessor 特化的路径（`:784`、`:1311`、`:1851` 三段 `where MachO == MachOImage` 扩展），也有离线 `MachOFile` 的路径，读的时候要时刻分清当前这段代码只在哪种 reader 上编译。

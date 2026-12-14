@@ -9,7 +9,7 @@ SwiftInspection 是 ABI 模型（`MachOSwiftSection`）之上的第一层，干�
 
 具体分四块：带镜像上下文的 demangler `SymbolicDemangler`，以及它读匿名上下文名字时依赖的两张按镜像索引；泛型参数的层号与实参绑定；enum 的布局公式和进程内的 case 图样投影；一批给上层推断用的节点工具（私有声明、`@Observable`、init accessor、`~Copyable` 关联类型、vtable 槽位归属）。
 
-它**不读 Objective-C metadata**。Swift 类型的 ObjC 一侧在上一层的 `SwiftObjCInterop`（[SwiftObjCInterop.md](SwiftObjCInterop.md)）。下游几乎是整个 Swift 栈：`SwiftObjCInterop`、`SwiftDump`、`SwiftDeclaration`、`SwiftLayout`、`SwiftThunkAnalysis`、`SwiftSpecialization`、`SwiftDeclarationRendering`、`SwiftPrinting`、`CrossReferenceAnalysis` 都直接 import 它。
+它**不读 Objective-C metadata**。Swift 类型的 ObjC 一侧在上一层的 `SwiftObjCInterop`（[SwiftObjCInterop.md](SwiftObjCInterop.md)）。下游几乎是整个 Swift 栈：`SwiftObjCInterop`、`SwiftDump`、`SwiftDeclaration`、`SwiftLayout`、`SwiftThunkAnalysis`、`SwiftSpecialization`、`SwiftDeclarationRendering`、`SwiftPrinting` 都直接 import 它。
 
 ## 从哪读起
 

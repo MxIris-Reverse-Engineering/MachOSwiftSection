@@ -7,7 +7,7 @@
 
 `CapstoneThunkDecoder` 把一段 ARM64 机器码解成 `ThunkInstruction` 数组。它是模块里**唯一**知道 Capstone 存在的文件：上面的形状识别与求值只认 `ThunkInstruction.swift` 里与引擎无关的词汇（`ThunkOperation`：`call`、`branch`、`branchIfZero`、`loadFromSlot`、`conditionalSelect`、`indirectCall`……），所以能拿合成序列驱动，换引擎或加 x86_64 只换这一个文件。
 
-用反汇编器而不是手写解码，是提案调研时量出来的两个理由：thunk 已经不止一种形状、还随编译器漂移，手写就要每种形状一个位域读取器；而手写解码最容易错的正是 PC 相对的算术，`adrp` 的页基址相对指令自身地址，拿*文件偏移*去算会静默得出一个位置错了的、看起来合理的地址。（CrossReferenceAnalysis 为了速度走的是手写解码，那是另一笔取舍。）
+用反汇编器而不是手写解码，是提案调研时量出来的两个理由：thunk 已经不止一种形状、还随编译器漂移，手写就要每种形状一个位域读取器；而手写解码最容易错的正是 PC 相对的算术，`adrp` 的页基址相对指令自身地址，拿*文件偏移*去算会静默得出一个位置错了的、看起来合理的地址。（认跳板的 `ARM64Trampoline` 为了速度走的是手写解码，那是另一笔取舍。）
 
 两个入口共用它：`AccessorThunkReader` 读 accessor thunk（上限 `constructionMaximumInstructionCount` = 160 条，构造型 thunk 连两支约九十条），`ObjCMethodThunkReferences` 读 ObjC 方法的 thunk（上限 96 条）。默认上限 `defaultMaximumInstructionCount` = 48；上限存在是为了让定位错了的偏移落进无关代码时停下，而不是反汇编整个 `__TEXT`。
 
@@ -27,7 +27,7 @@ thunk 没有符号也没有大小，紧挨着下一个函数躺在剥过符号�
 
 **立即数与写回。** 立即数的 `lsl` 修饰必须计入数值，完整的 `mov` 常量不得重复移位。写回读 swift-capstone 的 `writesBackBaseRegister`：只在基址寄存器被更新时为真（前索引 `[x1, #8]!`、后索引 `[x1], #8`）。它不是 Capstone 自己的 `writeback` 标志，那个标志对任何绑定操作数都置位，`movk`、`cas` 也算；仅凭基址出现在写寄存器列表里也不能判定写回，`ldr x0, [x0]` 同样写 `x0`。后索引的访问偏移为零，更新量不是本次访问的偏移。求值器只建模一种写回：往栈上的前序成对存储（序言里的 `stp x29, x30, [sp, #-16]!`），按位移挪栈指针、保留栈内容；后序写回与基址不在栈上的写回仍让栈指针变未知（见 [`AccessorThunkAnalyzer`](AccessorThunkAnalyzer.md) 的求值器规则）。`movk` 解码成 `moveImmediateKeepingOtherBits(destination:value:shift:)`，立即数与移位分开存、不预先移好：它只替换那 16 位、保留其余位，函数类型的 flags 字就这样拼出（`mov w0, #2; movk w0, #0x6500, lsl #16`），合并由求值器在原值已知时做。
 
-**字面量 `ldr`。** `ldr xN, <label>` 的标签，Capstone 记成一个没有基址寄存器的内存操作数，位移是按指令地址算好的槽地址（不是立即数操作数，`adr` 才是）；解码成 `ThunkOperation.loadFromSlot`，求值时与 `adrp` / `ldr` 一样按槽读（文件里存的指针、运行时能力标志、bind 到的函数，或 bind 到的 opaque 类型描述符的名字；环境分类不了的其余 bind 读成未知，对它的条件分支交给策略）。ld64（Xcode 14 及更早，或 Xcode 15、16 加 `-ld_classic`）会把槽在一兆字节以内的 `adrp` / `ldr` 改写成 `nop` 加这条指令，第三方 app 里常见；0.24.0 之前把它当成不建模的指令，载入的值丢失。32 位的 `ldr wN, <label>` 不是指针，仍不建模。改写过的桩（`nop` / `ldr x16, <槽>` / `br x16`）由 `ARM64Trampoline` 认，见 CrossReferenceAnalysis 的 [`CodeReference`](../CrossReferenceAnalysis/CodeReference.md#链接器改写过的代码)。
+**字面量 `ldr`。** `ldr xN, <label>` 的标签，Capstone 记成一个没有基址寄存器的内存操作数，位移是按指令地址算好的槽地址（不是立即数操作数，`adr` 才是）；解码成 `ThunkOperation.loadFromSlot`，求值时与 `adrp` / `ldr` 一样按槽读（文件里存的指针、运行时能力标志、bind 到的函数，或 bind 到的 opaque 类型描述符的名字；环境分类不了的其余 bind 读成未知，对它的条件分支交给策略）。ld64（Xcode 14 及更早，或 Xcode 15、16 加 `-ld_classic`）会把槽在一兆字节以内的 `adrp` / `ldr` 改写成 `nop` 加这条指令，第三方 app 里常见；0.24.0 之前把它当成不建模的指令，载入的值丢失。32 位的 `ldr wN, <label>` 不是指针，仍不建模。改写过的桩（`nop` / `ldr x16, <槽>` / `br x16`）由 `ARM64Trampoline` 认。
 
 **SIMD 寄存器。** SIMD&FP 寄存器的各种宽度（`b`、`h`、`s`、`d`、`q`、`v`）折叠成同一个 `ThunkRegister.simd(_:)`；`q` / `d` 宽度的 `ldr` / `ldur` / `str` / `stur` / `ldp` / `stp` 解码成 `loadSIMDRegistersFromMemory` / `storeSIMDRegistersToMemory`，求值器按 64 位字记它们的值——outlined helper 拆开的 thunk 用 `q0` 一次搬两个实参字。更窄的宽度、两个寄存器宽度不同的成对访问、literal load、带索引与写回的寻址仍走未建模指令，写到的 SIMD 寄存器作废。`fmov` 只认 64 位通用寄存器与 `d` 寄存器之间的搬运（`fmov xN, dM` / `fmov dM, xN`，源可以是 `xzr`），解码成 `moveLowSIMDWord(destination:source:)`——outlined 的版本检查 thunk 在回退支用 `ldr q0, [sp]; fmov x0, d0` 原样返回 owner 的泛型实参；`w` / `s` / `h` 宽度、带向量下标的 `v0.d[1]`、两个 SIMD 寄存器之间的 `fmov d0, d1` 和立即数形式仍是未建模指令。取操作数的 `generalPurposeRegister(from:)` 只认通用寄存器，所以向量 `mov`、`umov` 一类不会被当成通用寄存器之间的 `mov`。
 

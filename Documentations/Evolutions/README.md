@@ -6,6 +6,8 @@
 
 **编号在落地时分配**（2026-08-24 起，成因：多线并行下创建期取号必撞——0008→0009、0009→0010 各让位一次，opaque 归属提案 0005→0006→0011 两次改号）：创建期文件名用 `draft-<slug>.md` 不占号、状态表编号列写 `draft`；合入长寿命共享分支（main / next）的落地 commit 里 fetch 全部远程共享分支、取 `Evolutions/` 编号全局最大值 +1，改名与互链同批完成。残余撞号以先推上共享分支者为准。in-flight 提案用 slug 引用；**代码与 fixture 注释引用提案只用 slug，不写编号**。演进账本 ProjectEvolutionLog 的节号同规则落地时取。存量 0001–0011 不动。
 
+0116、0118、0121、0122 四份提案与 Deferred 的注解反汇编异常范围草案已随反汇编与代码交叉引用移出本仓库，这四个编号不再复用；早于它们、已随版本发布的 0097、0098、0113 留在这里作历史。
+
 | # | 标题 | 状态 |
 |---|------|------|
 | [cross-repository draft](https://github.com/MxIris-Reverse-Engineering/swift-decompiler/blob/fix/microcode-operand-pairs/docs/evolutions/draft-nested-coordinate-field-extents.md) | 嵌套坐标字段的精确访问大小：由 swift-decompiler 维护唯一提案；本库补充经校验的字段大小 | In Progress |
@@ -65,7 +67,6 @@
 | [0054](0054-interface-descriptor-only-vtable-members.md) | interface 按 vtable 槽位顺序打印类成员，补上只剩 method descriptor 符号的成员 | Implemented |
 | [0055](0055-group-sources-by-layer.md) | `Sources/` 按层分组 | Implemented |
 | draft | [静态布局引擎读取 accessor thunk 背后的字段类型](draft-static-layout-through-accessor-thunks.md) | Draft |
-| draft | [注解反汇编标出异常范围、跳入来源与字符串结尾](draft-annotated-disassembly-exceptions-and-branch-sources.md)：从 LSDA 标出 try 范围与 landing pad，跳转目标写出来源，长字符串保留结尾；解析放进 MachOKitExtensions 新模块 `MachOUnwindTables`（所属愿景：不依赖 IDA 的逆向） | Deferred |
 | [0056](0056-visibility-regions.md) | 标记模式：一次打印全量 interface，并标出每段内容受哪个开关控制 | Implemented |
 | [0057](0057-reading-context-migration.md) | 读取接口统一到 ReadingContext：传 machO 与直接用指针的旧接口废弃 | Implemented |
 | [0058](0058-swift-section-kit.md) | 把 swift-section 的功能抽成 SwiftSectionKit 库，CLI 只剩一层包装 | Implemented |
@@ -129,11 +130,7 @@
 | [0113](0113-cross-reference-recall-gaps.md) | 交叉引用补漏：按 Swift 类型查询、GOT 槽地址、selector 引用与 ivar 读法（所属愿景：不依赖 IDA 的逆向） | Implemented |
 | [0114](0114-swift-declaration-model-indexing-layout.md) | SwiftDeclaration 的目录分成公开模型与索引代码两块（2026-11-06 落地，2026-12-01 补记编号） | Implemented |
 | [0115](0115-swift-declaration-type-naming.md) | SwiftDeclaration 的类型名按角色统一后缀（2026-11-06 落地，2026-12-01 补记编号） | Implemented |
-| [0116](0116-witness-implementation-references.md) | dump 沿 witness 找到实现，列出它引用的函数与类型（所属愿景：不依赖 IDA 的逆向） | Implemented |
 | [0117](0117-fixture-walk-snapshots.md) | fixture 测试改为遍历快照与测试时现编，fixture 改名 SwiftFixture，基准换 Xcode 27.2 | Implemented |
-| [0118](0118-function-catalog-and-annotated-disassembly.md) | 函数清单与带注解的反汇编（所属愿景：不依赖 IDA 的逆向，第 2 阶段） | Implemented |
 | [0119](0119-outlined-accessor-thunks.md) | 读出被 machine outliner 拆开的 accessor thunk：outlined helper、opaque 类型分支与 re-export 依赖 | Implemented |
 | [0120](0120-runtime-built-thunk-types.md) | 读出第三方 app 里在运行时拼类型的 accessor thunk | Implemented |
-| [0121](0121-compact-annotated-disassembly.md) | 注解反汇编的紧凑写法：`disassemble --compact`，篇幅降到 Hex-Rays 伪代码的 1.04 倍 | Implemented |
-| [0122](0122-split-cross-reference-analysis.md) | 拆分 CrossReferenceAnalysis：Swift 识别层 `SwiftCodeReferences`、门面与注解反汇编 `AnnotatedDisassembly` 各成一个 target，只查交叉引用不再链接 Capstone（所属愿景：不依赖 IDA 的逆向） | Implemented |
 | [cross-repository RuntimeViewer 0127](https://github.com/MxIris-Reverse-Engineering/RuntimeViewer/blob/next/Documentations/Evolutions/0127-index-memory-slimming.md) | 索引瘦身：ObjC 成员打印时才解析，Swift 符号索引紧凑存放：由 RuntimeViewer 维护唯一提案；本库的部分是 Swift 符号索引改用平铺的偏移表（`SymbolRowOffsetTable`）与每行 4 字节的根节点下标（`RootNodeIndexTable`）、`symbolRowsByKind` 冻结时收紧容量，`TypeDefinition` / `ExtensionDefinition` 的成员装进按需分配的盒子；跟上 MachOObjCSection 的按需解析，删掉没有调用方的 `ObjCInterfaceIndexerClassHierarchyProvider` 与 `registerObjCClassHierarchyProvider(_:)`，`objc dump` 共用一个解析会话 | In Progress |

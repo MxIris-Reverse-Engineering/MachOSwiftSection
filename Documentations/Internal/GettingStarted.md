@@ -12,7 +12,7 @@
 
 - Swift 6.4+、Xcode 27+（CI 与快照都在 Xcode 27.2 上录制）。
 - 上游依赖大多是同一组织的兄弟仓库：`MachOKit`（fork）、`MachOKitExtensions`、`MachOObjCSection`、`swift-demangling`、`swift-semantic-string`、`swift-capstone`、`swift-type-indexing`。默认用远端发布的版本；要对着本地改动开发，把它们克隆到本仓库的**同级目录**，并在**每一次**构建的环境里设 `USING_LOCAL_DEPENDENCIES=1`。目录存在但变量没设、或者变量设了但目录不在，都会**静默**用远端版本，输出随之整片漂移。判断用的是哪边：看构建目录里 `workspace-state.json` 的 `packageRef.kind`（`fileSystem` 是本地，`remoteSourceControl` 是远端）。
-- 很多底层模块（`MachOBase`、`MachOFoundation`、`MachOSymbols`、`MachODependencies`、`MachOCaches`、交叉引用的下两层……）已经搬到 MachOKitExtensions 包。改它们是改那个包，发版之后本仓库才能用。
+- 很多底层模块（`MachOBase`、`MachOFoundation`、`MachOSymbols`、`MachODependencies`、`MachOCaches`、`MachOAddressResolution`……）已经搬到 MachOKitExtensions 包。改它们是改那个包，发版之后本仓库才能用。
 
 ## 构建、运行、测试
 
