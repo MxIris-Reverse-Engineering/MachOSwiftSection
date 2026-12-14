@@ -321,7 +321,7 @@ C2. **检查点：两个仓库都拆完、对得上** —— 依赖：步骤 5�
    - 依赖：C2
    - 行为：本库合进 `next` 并推送 → RuntimeViewer 更新锁文件与依赖、合进它的 `next`
    - 验收：RuntimeViewer 在全新 scratch、不设 `USING_LOCAL_DEPENDENCIES` 时编译通过；`./TuistScript.sh check` 通过
-   - 证据：
+   - 证据（已完成，2026-12-14，Ultra）：本库 `next` 推送后，RuntimeViewer 六个锁文件改钉到推送的提交，`Tuist.swift` 跟上 Utilities 改名；全新 scratch、不设 `USING_LOCAL_DEPENDENCIES` 的 `swift build --build-tests --package-path RuntimeViewerCore` → 退出码 0（本库解析为远端、钉住推送的提交）；干净检出上 `./TuistScript.sh check` → 退出码 0（项目、target 列表与锁文件都一致）
 
 ## 实测结果
 
@@ -330,7 +330,7 @@ C2. **检查点：两个仓库都拆完、对得上** —— 依赖：步骤 5�
 - **本库，最终代码**：`swift test --skip IntegrationTests` 退出码 0，22 个测试包共 2,941 条（拆分前 21 个包；交叉引用的 197 条拆成 `CrossReferenceAnalysisTests` 158 条与 `AnnotatedDisassemblyTests` 40 条，多出的一条是新的并行扫描守卫）。
 - **输出一字节不变**：拆分前用 `next` 的干净导出编 release `swift-section`，记下 12 条 `refs` / `functions` / `symbolicate` 命令与 40 个函数的对齐、紧凑、JSON 反汇编；第 1、2、3 步与最终代码各重跑一次，每次 156 个文件 `cmp` 全部相同。
 - **只查引用不再链接 Capstone**：新 scratch 里单编 `CrossReferenceAnalysis`，编过的 target 里没有 `Capstone`、`Ccapstone`、`MachODisassembly`。
-- **Tuist**：本库 `./TuistScript.sh build` 退出码 0。RuntimeViewer 的 `check` 要等本库落地、锁文件改钉之后跑（第 7 步，已裁决清单 A118）。
+- **Tuist**：本库 `./TuistScript.sh build` 退出码 0；RuntimeViewer 改钉本库落地的提交之后，干净检出上 `./TuistScript.sh check` 退出码 0（第 7 步，已裁决清单 A118）。
 - **RuntimeViewer（沙盒，对着本库功能分支）**：跨入口比对两次都逐字相同（独立 host 下 `runtime-viewer-cli disassemble --image Foundation --name '-[NSOperation start]'` 对 `swift-section` 同参数：紧凑 11,026 字节、对齐 15,952 字节）；`RuntimeViewerMCP` 整包 102 条通过；`RuntimeViewerCommandLine` 整包 139 条里注入进度一条在负载下失败、单独重跑通过；`RuntimeViewerCore` 整包与拆分前的两个仓库版本对照，两边都红同样两条（预读测试 `firstPreparationReadsThePrefilters` 的 120 秒轮询、后台索引的 `cancelBatchStopsPendingItemsAndEmitsCancelledEvent`），两个测试包耗时 481 / 981 秒对 481 / 981 秒；拆分后多红的 `cancelAllCancelsEveryBatch` 也是后台索引的批处理取消，与交叉引用无关。
 - **RuntimeViewer 预读测试的对照**：`CrossReferencePreparationTests` 有三条是「最多等 60 / 120 秒的后台工作」的轮询断言，与本库全量测试同时跑、机器满载时会超时失败。单独跑时拆分前后都全部通过、耗时相同：拆分前的两个仓库版本 43.3 / 43.6 秒，拆分后 43.2 / 43.2 秒。
 - **整体自审**：三轮，每轮新开审查者。第 1 轮 5 条、第 2 轮 10 条、第 3 轮 7 条，全是文档、依赖声明与注释与代码对不上，没有代码行为上的问题；不修的两条登记为已裁决清单 A117、A118，两条记为后续项；第 3 轮的修复没有下一轮复审。
