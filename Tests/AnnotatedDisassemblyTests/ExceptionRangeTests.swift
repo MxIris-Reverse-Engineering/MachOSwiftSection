@@ -76,8 +76,9 @@ struct ExceptionRangeTests {
     /// `_landsInAColdPart`'s one call lands in another function,
     /// `_landsInAColdPartCold`, four bytes in: the landing pad offset runs
     /// past the end of the function, as code split into a `.cold` part does.
-    /// Without `.subsections_via_symbols`, so that the offset across the two
-    /// functions is a constant.
+    /// Without `.subsections_via_symbols` and with no alignment between the
+    /// two functions, so that the offset across them is a constant the
+    /// assembler can write as ULEB128.
     private static let coldPartAssembly = """
         .section __TEXT,__text,regular,pure_instructions
 
@@ -102,7 +103,6 @@ struct ExceptionRangeTests {
         .cfi_endproc
 
         .globl _landsInAColdPartCold
-        .p2align 2
     _landsInAColdPartCold:
         nop
     Lcold_landing_pad:
