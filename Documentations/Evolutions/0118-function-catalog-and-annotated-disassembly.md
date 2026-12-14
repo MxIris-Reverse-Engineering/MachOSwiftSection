@@ -4,7 +4,7 @@
 - **作者**: JH
 - **创建日期**: 2026-12-06
 - **最后更新**: 2026-12-07
-- **所属愿景**: [不依赖 IDA 的逆向](../Visions/ReverseEngineeringWithoutIDA.md)（第 2 阶段）
+- **所属愿景**: 不依赖 IDA 的逆向（第 2 阶段）
 - **关联提案**: [0097-offline-cross-references-and-symbolication](0097-offline-cross-references-and-symbolication.md)（离线交叉引用与符号化，本提案的地基）、[0098 move-cross-reference-layers](0098-move-cross-reference-layers.md)（核心层与 ObjC 层的归属）、[0113-cross-reference-recall-gaps](0113-cross-reference-recall-gaps.md)（召回补漏，取函数地址记成引用）、[0116-witness-implementation-references](0116-witness-implementation-references.md)（另一个按函数读引用的使用方）
 - **实现分支 / PR**: `feature/function-catalog-and-annotated-disassembly`（本库、MachOKitExtensions、swift-capstone、RuntimeViewer 同名分支；worktree 分别是各仓库 `.worktrees/<仓库名>-FunctionCatalogAndAnnotatedDisassembly`）；2026-12-07 落地进 swift-capstone `next`、MachOKitExtensions `main`（3.6.0）、本库 `next`、RuntimeViewer `next`
 - **配套文档**: 实现说明——本库 [Modules/CrossReferenceAnalysis.md](../Internal/Modules/CrossReferenceAnalysis.md)（反汇编与无名函数上下文一节）、MachOKitExtensions 的 `Documentations/Internal/MachODisassembly.md`、swift-capstone 的 `Documentations/Internal/OtoolAgreement.md`；使用指南——agent 插件的 `AgentPlugins/swift-section/skills/swift-section-cli/references/disassembly.md`
@@ -16,7 +16,7 @@
 
 ## 动机
 
-完整动机见愿景《[不依赖 IDA 的逆向](../Visions/ReverseEngineeringWithoutIDA.md)》。这里只写第 2 阶段特有的部分。
+完整动机见愿景《不依赖 IDA 的逆向》。这里只写第 2 阶段特有的部分。
 
 - **第 1 阶段只给了引用列表，没有指令流。** `swift-section refs --function <addr> --callees` 能说出一个函数调用了谁、读了哪个类，但看不到分支、条件、参数怎么来的。agent 要读懂一段代码，仍然要去 IDA 调 `disasm`（2026-11-18 的统计里 9,454 次）或 `decompile`（27,447 次）。
 - **现成的反汇编工具都缺一块。**

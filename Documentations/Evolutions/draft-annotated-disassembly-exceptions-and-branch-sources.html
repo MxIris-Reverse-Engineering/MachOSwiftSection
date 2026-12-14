@@ -168,7 +168,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <div><dt>状态</dt><dd><span class="status status-deferred">Deferred</span></dd></div>
     <div><dt>最后更新</dt><dd>2026-12-14</dd></div>
     <div><dt>项目类型</dt><dd>库</dd></div>
-    <div><dt>所属愿景</dt><dd><a href="../Visions/ReverseEngineeringWithoutIDA.md">不依赖 IDA 的逆向</a>（第 4 阶段的头一块）</dd></div>
+    <div><dt>所属愿景</dt><dd>不依赖 IDA 的逆向（第 4 阶段的头一块）</dd></div>
     <div><dt>原文</dt><dd><code>draft-annotated-disassembly-exceptions-and-branch-sources.md</code></dd></div>
   </dl>
 </header>
@@ -203,7 +203,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <div class="callout">
     <p class="callout-title">推迟：不在开源库发版</p>
     <ol>
-      <li>反汇编与代码交叉引用以后整体移到私有的 swift-decompiler。这次的实现做完、验证过，两条功能分支原样留着，迁移时一起搬；第 10 步（发 MachOKitExtensions 3.9.0）不做。</li>
+      <li>反汇编与代码交叉引用以后整体移到私有的 swift-disassembler。这次的实现做完、验证过，两条功能分支原样留着，迁移时一起搬；第 10 步（发 MachOKitExtensions 3.9.0）不做。</li>
     </ol>
   </div>
 </section>
@@ -612,7 +612,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 
 <section id="motivation">
   <h2>动机</h2>
-<p>完整动机见愿景《<a href="../Visions/ReverseEngineeringWithoutIDA.md">不依赖 IDA 的逆向</a>》。这一步特有的：</p>
+<p>完整动机见愿景《不依赖 IDA 的逆向》。这一步特有的：</p>
 <ul>
 <li><strong>catch 代码看不出是怎么进去的。</strong> 2026-12-14 拿 macOS 27.2 AppKit 的 <code>+[NSColor disabledControlTextColor]</code> 比较本库、IDA 9.4 与 Hopper 6.4.3：只有我们把 7 个调用全叫对，也只有我们把 <code>retab</code> 之后 12 条异常处理代码解码出来；但只有 Hopper 说清了这 12 条从哪进去——它标出 4 段 try 范围与各自的 catch 块，却把那 12 条代码印成了 <code>db</code> 字节。在我们的文本里，<code>0x18a481220  bl _objc_begin_catch</code> 前后没有任何跳转指向它，读者要么自己去翻 <code>__gcc_except_tab</code>，要么当它是死代码。IDA 把这段切在函数之外，伪代码里 <code>@catch</code> 整段消失；0118 测量的 40 个函数里，有 2 个结构性错误就是这个。
 </li>
@@ -807,7 +807,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 </li></ul>
 </div>
 <div class="step">
-<p><strong>10.</strong> <strong>MachOKitExtensions 发版与本库改钉</strong>（推迟：反汇编改为移到私有的 swift-decompiler，不在开源库发版，见决策日志）—— 本库 <code>Package.swift</code></p>
+<p><strong>10.</strong> <strong>MachOKitExtensions 发版与本库改钉</strong>（推迟：反汇编改为移到私有的 swift-disassembler，不在开源库发版，见决策日志）—— 本库 <code>Package.swift</code></p>
 <ul>
 <li>依赖：步骤 9；发版前取得用户同意
 </li>
@@ -883,7 +883,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <tr><td class="numeric">2026-12-14</td><td>整体自审三轮</td><td>第 1 轮 8 条（畸形表让进程 trap 的溢出 3 条、未知 augmentation 字母、缺测试的分支、措辞、死代码、缩写），第 2 轮 4 条（函数外 landing pad 取名缺测试、next 偏移的溢出其实构造得出、测试里的缩写、查索引前不看 <code>UNWIND_HAS_LSDA</code>），第 3 轮 3 条（landing pad 正好在函数末尾地址时没取名、索引状态、<code>AGENTS.md</code> 漏列模块），全部修复，修法各带修复前变红的测试或变异验证；没有判为误报或不修的</td></tr>
     <tr><td class="numeric">2026-12-14</td><td>先读编码再查 LSDA index</td><td>libunwind 的 <code>getInfoFromCompactEncodingSection</code> 只在编码带 <code>UNWIND_HAS_LSDA</code> 时查索引，读取器照这个顺序</td></tr>
     <tr><td class="numeric">2026-12-14</td><td>不在本地合进常驻检出</td><td>MachOKitExtensions 的基线 <code>main</code> 在被钉住的主检出里；本库合进 <code>next</code> 会依赖未发版的 <code>MachOUnwindTables</code>，那个检出编不过。两条功能分支原样留着，第 10 步发版后再收尾</td></tr>
-    <tr><td class="numeric">2026-12-14</td><td>推迟（Deferred），不在开源库发版</td><td>反汇编与代码交叉引用以后整体移到私有的 swift-decompiler，开源库不再保留（愿景《不依赖 IDA 的逆向》同日改向）。这次的实现做完、验证过，但不合进 <code>next</code>、不发 MachOKitExtensions 3.9.0，步骤 10 不做；两条功能分支原样留着，迁移时一起搬</td></tr>
+    <tr><td class="numeric">2026-12-14</td><td>推迟（Deferred），不在开源库发版</td><td>反汇编与代码交叉引用以后整体移到私有的 swift-disassembler，开源库不再保留（愿景《不依赖 IDA 的逆向》同日改向）。这次的实现做完、验证过，但不合进 <code>next</code>、不发 MachOKitExtensions 3.9.0，步骤 10 不做；两条功能分支原样留着，迁移时一起搬</td></tr>
   </tbody>
 </table>
 </div>

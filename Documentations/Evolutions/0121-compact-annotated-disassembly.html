@@ -192,7 +192,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="summary">
   <h2>摘要</h2>
   <p>给注解反汇编加一种紧凑写法：去掉对齐用的空格，每行以指令在函数内的偏移（<code>+0x1c</code>）开头，函数内的跳转也写偏移，消息发送的注释只写方法、不再重复桩名。按 0118 测量的 40 个样本估算，篇幅从 Hex-Rays 伪代码（MCP 默认输出）的 1.46 倍降到约 1.04 倍，名字一个不少。<code>swift-section disassemble --compact</code>、RuntimeViewer 的 <code>disassemble --compact</code> 与 MCP <code>Disassemble</code> 的 <code>compact</code> 参数都能要到它；不加时输出与现在一字不差。</p>
-  <p>所属愿景：<a href="../Visions/ReverseEngineeringWithoutIDA.md">不依赖 IDA 的逆向</a>。关联提案：<a href="0118-function-catalog-and-annotated-disassembly.md">0118-function-catalog-and-annotated-disassembly</a>。</p>
+  <p>所属愿景：不依赖 IDA 的逆向。关联提案：<a href="0118-function-catalog-and-annotated-disassembly.md">0118-function-catalog-and-annotated-disassembly</a>。</p>
 </section>
 
 <section id="decide">
@@ -403,7 +403,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 
 <section id="motivation">
   <h2>动机</h2>
-  <p>完整动机见愿景《<a href="../Visions/ReverseEngineeringWithoutIDA.md">不依赖 IDA 的逆向</a>》。这一步特有的：</p>
+  <p>完整动机见愿景《不依赖 IDA 的逆向》。这一步特有的：</p>
   <ul>
     <li>2026-12-13 的测量（愿景「我们选的方向」第 1 条的「实测（2026-12-13）」）里，注解反汇编名字类事实 945/945，Hex-Rays 870/945，40 个函数里 Hex-Rays 有 6 个结构性错误；但注解反汇编约 7.8 万 token，是 Hex-Rays 按 MCP 默认输出（约 5.3 万）的 1.46 倍。用户看过结果决定暂不切换 <code>reverse-engineering</code> skill 的默认流程，篇幅是两个顾虑之一（另一个是控制流的可读性，属于第 4 阶段）。</li>
     <li>多出来的篇幅大半不是信息：每行行首的完整地址（<code>0x18a413b98</code>，11 个字符）与对齐空格占了约三成；消息发送的注释把同一个 selector 写两遍（<code>_objc_msgSend$isReady; -[NSOperation isReady]</code>）。</li>

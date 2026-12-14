@@ -192,7 +192,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <h2>摘要</h2>
   <p>2026-11-26 在 Finder 26.5.2 与 ControlCenter 26.7 上按 2026-11-18 的方法复测交叉引用的召回：<code>swift-section refs</code> 0.25.0 找到 527 条代码引用里的 476 条（90.3%），IDA 一次查询 97.0%、两跳 99.4%。漏掉的 51 条里，13 条是按设计不报的 <code>__objc_superrefs</code> 载入，其余 38 条来自四处缺口：CLI 没有按 Swift 类型查的入口（27 条）、Swift 代码把 ObjC 类的 GOT 槽地址交给编译器生成的元数据辅助函数时不认类引用（8 条）、selector 只被当作参数用时不报（2 条）、一种 ivar 偏移的读法漏记（1 条）。</p>
   <p>本提案补齐这四处，改动跨 MachOKitExtensions（核心层）、MachOObjCSection（ObjC 层）、本库（Swift 层、门面与 CLI）和 RuntimeViewer（三处穷尽 switch），并把这次的测量脚本收进本库当验收工具：补完后同一组样本应到 514/527（97.5%），剩下的 13 条就是 <code>super</code> 的载入。第 5 步还把「取函数地址」记成对函数的引用——它不在这次测量的类别里，但决定了调用链能不能穿过 block 与闭包。</p>
-  <p>所属愿景：<a href="../Visions/ReverseEngineeringWithoutIDA.md">不依赖 IDA 的逆向</a>（第 1 阶段的补漏）。关联提案：<a href="0097-offline-cross-references-and-symbolication.md">0097</a>、<a href="0098-move-cross-reference-layers.md">0098</a>、RuntimeViewer <a href="https://github.com/MxIris-Reverse-Engineering/RuntimeViewer/blob/next/Documentations/Evolutions/0056-cross-references.md">0056</a>。</p>
+  <p>所属愿景：不依赖 IDA 的逆向（第 1 阶段的补漏）。关联提案：<a href="0097-offline-cross-references-and-symbolication.md">0097</a>、<a href="0098-move-cross-reference-layers.md">0098</a>、RuntimeViewer <a href="https://github.com/MxIris-Reverse-Engineering/RuntimeViewer/blob/next/Documentations/Evolutions/0056-cross-references.md">0056</a>。</p>
 </section>
 
 <section id="decide">
@@ -529,7 +529,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <details>
     <summary>动机</summary>
     <div class="details-body">
-      <p>完整动机见愿景《<a href="../Visions/ReverseEngineeringWithoutIDA.md">不依赖 IDA 的逆向</a>》。这一步特有的部分：</p>
+      <p>完整动机见愿景《不依赖 IDA 的逆向》。这一步特有的部分：</p>
       <ul>
         <li><strong>0097 落地时没有做全面核对。</strong>0097 决策日志 2026-11-19「第 4 步完成」一行只抽样了 ControlCenter 的 3 个函数，「全面核对没有重做」一段说明生成标准答案的脚本已经不在卷上。2026-11-26 从 2026-11-18 那次对比的对话记录里原样取回了标准答案与选目标的代码，复现出同一批 120 个目标，补做了这次核对，结论写进了愿景「我们选的方向」第 1 条的复测段。</li>
         <li><strong>差距集中在几处可以修的地方，而不是扫描整体不行。</strong>导入函数、内部 <code>bl</code>、字符串三类与 IDA 一样全中；selector 发送（95/97）与类引用里的页对齐类对象还比 IDA 一次查询多中几条。漏报按原因归成五组，每组都有具体地址。</li>

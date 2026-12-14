@@ -65,7 +65,7 @@
 | [0054](0054-interface-descriptor-only-vtable-members.md) | interface 按 vtable 槽位顺序打印类成员，补上只剩 method descriptor 符号的成员 | Implemented |
 | [0055](0055-group-sources-by-layer.md) | `Sources/` 按层分组 | Implemented |
 | draft | [静态布局引擎读取 accessor thunk 背后的字段类型](draft-static-layout-through-accessor-thunks.md) | Draft |
-| draft | [注解反汇编标出异常范围、跳入来源与字符串结尾](draft-annotated-disassembly-exceptions-and-branch-sources.md)：从 LSDA 标出 try 范围与 landing pad，跳转目标写出来源，长字符串保留结尾；解析放进 MachOKitExtensions 新模块 `MachOUnwindTables`（所属愿景：[不依赖 IDA 的逆向](../Visions/ReverseEngineeringWithoutIDA.md)） | Deferred |
+| draft | [注解反汇编标出异常范围、跳入来源与字符串结尾](draft-annotated-disassembly-exceptions-and-branch-sources.md)：从 LSDA 标出 try 范围与 landing pad，跳转目标写出来源，长字符串保留结尾；解析放进 MachOKitExtensions 新模块 `MachOUnwindTables`（所属愿景：不依赖 IDA 的逆向） | Deferred |
 | [0056](0056-visibility-regions.md) | 标记模式：一次打印全量 interface，并标出每段内容受哪个开关控制 | Implemented |
 | [0057](0057-reading-context-migration.md) | 读取接口统一到 ReadingContext：传 machO 与直接用指针的旧接口废弃 | Implemented |
 | [0058](0058-swift-section-kit.md) | 把 swift-section 的功能抽成 SwiftSectionKit 库，CLI 只剩一层包装 | Implemented |
@@ -107,8 +107,8 @@
 | [0094](0094-init-accessor-recovery.md) | 还原 SE-0400 的 init accessor | Implemented |
 | [0095](0095-observable-nested-expansion.md) | `@Observable` 的展开分两层：先出 `@ObservationTracked`，再展开它 | Implemented |
 | [0096](0096-swift-first-imported-declarations.md) | Swift 实现的类，导入声明以 Swift 一侧为准 | Implemented |
-| [0097](0097-offline-cross-references-and-symbolication.md) | 交叉引用与地址符号化扩展到磁盘文件和归档 dyld cache（所属愿景：[不依赖 IDA 的逆向](../Visions/ReverseEngineeringWithoutIDA.md)） | Implemented |
-| [0098](0098-move-cross-reference-layers.md) | 交叉引用的核心层与 ObjC 层迁出本库，进 MachOKitExtensions 与 MachOObjCSection（所属愿景：[不依赖 IDA 的逆向](../Visions/ReverseEngineeringWithoutIDA.md)） | Implemented |
+| [0097](0097-offline-cross-references-and-symbolication.md) | 交叉引用与地址符号化扩展到磁盘文件和归档 dyld cache（所属愿景：不依赖 IDA 的逆向） | Implemented |
+| [0098](0098-move-cross-reference-layers.md) | 交叉引用的核心层与 ObjC 层迁出本库，进 MachOKitExtensions 与 MachOObjCSection（所属愿景：不依赖 IDA 的逆向） | Implemented |
 | [cross-repository MachOKitExtensions 0002](https://github.com/MxIris-Reverse-Engineering/MachOKitExtensions/blob/main/Documentations/Evolutions/0002-move-reading-and-resolving-modules.md) | 把 MachOReading 与 MachOResolving 迁入 MachOKitExtensions 2.0.0：由那边维护唯一提案；本库删掉这两个 target，同时删掉 0057 废弃的读取写法 | Implemented |
 | [cross-repository MachOKitExtensions 0003](https://github.com/MxIris-Reverse-Engineering/MachOKitExtensions/blob/main/Documentations/Evolutions/0003-move-macho-infrastructure-modules.md) | 其余 MachO 基础模块迁入 MachOKitExtensions 2.0.0，`MachOSymbols` 拆出 C/C++ 符号索引：由那边维护唯一提案；本库的 Swift 符号索引改名 `SwiftSymbols` / `SwiftSymbolIndexStore` | Implemented |
 | [cross-repository MachOKitExtensions 0004](https://github.com/MxIris-Reverse-Engineering/MachOKitExtensions/blob/main/Documentations/Evolutions/0004-split-symbol-language.md) | 符号语言的判断归各自的包：由那边维护唯一提案；本库在 `SwiftSymbols` 定义 `SymbolLanguage.swift` 与 Swift 名字的判断，新 C target `SwiftSymbolsRegistration` 在镜像加载时注册；MachOKitExtensions 下限抬到 3.0.0 | Implemented |
@@ -126,14 +126,14 @@
 | [0110](0110-unify-evolution-integration-suites.md) | IntegrationTests 的演进套件合并：Swift 与 ObjC 共用一套版本轴 | Implemented |
 | [0111](0111-unify-diff-and-interface-integration-suites.md) | IntegrationTests 的 diff 与接口套件合并：三类手检输出共用一套骨架 | Implemented |
 | [0112](0112-objc-ivar-type-recovery.md) | `@objc @implementation` 只剩 ivar 的存储属性按 ObjC 类型还原 Swift 类型 | Implemented |
-| [0113](0113-cross-reference-recall-gaps.md) | 交叉引用补漏：按 Swift 类型查询、GOT 槽地址、selector 引用与 ivar 读法（所属愿景：[不依赖 IDA 的逆向](../Visions/ReverseEngineeringWithoutIDA.md)） | Implemented |
+| [0113](0113-cross-reference-recall-gaps.md) | 交叉引用补漏：按 Swift 类型查询、GOT 槽地址、selector 引用与 ivar 读法（所属愿景：不依赖 IDA 的逆向） | Implemented |
 | [0114](0114-swift-declaration-model-indexing-layout.md) | SwiftDeclaration 的目录分成公开模型与索引代码两块（2026-11-06 落地，2026-12-01 补记编号） | Implemented |
 | [0115](0115-swift-declaration-type-naming.md) | SwiftDeclaration 的类型名按角色统一后缀（2026-11-06 落地，2026-12-01 补记编号） | Implemented |
-| [0116](0116-witness-implementation-references.md) | dump 沿 witness 找到实现，列出它引用的函数与类型（所属愿景：[不依赖 IDA 的逆向](../Visions/ReverseEngineeringWithoutIDA.md)） | Implemented |
+| [0116](0116-witness-implementation-references.md) | dump 沿 witness 找到实现，列出它引用的函数与类型（所属愿景：不依赖 IDA 的逆向） | Implemented |
 | [0117](0117-fixture-walk-snapshots.md) | fixture 测试改为遍历快照与测试时现编，fixture 改名 SwiftFixture，基准换 Xcode 27.2 | Implemented |
-| [0118](0118-function-catalog-and-annotated-disassembly.md) | 函数清单与带注解的反汇编（所属愿景：[不依赖 IDA 的逆向](../Visions/ReverseEngineeringWithoutIDA.md)，第 2 阶段） | Implemented |
+| [0118](0118-function-catalog-and-annotated-disassembly.md) | 函数清单与带注解的反汇编（所属愿景：不依赖 IDA 的逆向，第 2 阶段） | Implemented |
 | [0119](0119-outlined-accessor-thunks.md) | 读出被 machine outliner 拆开的 accessor thunk：outlined helper、opaque 类型分支与 re-export 依赖 | Implemented |
 | [0120](0120-runtime-built-thunk-types.md) | 读出第三方 app 里在运行时拼类型的 accessor thunk | Implemented |
 | [0121](0121-compact-annotated-disassembly.md) | 注解反汇编的紧凑写法：`disassemble --compact`，篇幅降到 Hex-Rays 伪代码的 1.04 倍 | Implemented |
-| [0122](0122-split-cross-reference-analysis.md) | 拆分 CrossReferenceAnalysis：Swift 识别层 `SwiftCodeReferences`、门面与注解反汇编 `AnnotatedDisassembly` 各成一个 target，只查交叉引用不再链接 Capstone（所属愿景：[不依赖 IDA 的逆向](../Visions/ReverseEngineeringWithoutIDA.md)） | Implemented |
+| [0122](0122-split-cross-reference-analysis.md) | 拆分 CrossReferenceAnalysis：Swift 识别层 `SwiftCodeReferences`、门面与注解反汇编 `AnnotatedDisassembly` 各成一个 target，只查交叉引用不再链接 Capstone（所属愿景：不依赖 IDA 的逆向） | Implemented |
 | [cross-repository RuntimeViewer 0127](https://github.com/MxIris-Reverse-Engineering/RuntimeViewer/blob/next/Documentations/Evolutions/0127-index-memory-slimming.md) | 索引瘦身：ObjC 成员打印时才解析，Swift 符号索引紧凑存放：由 RuntimeViewer 维护唯一提案；本库的部分是 Swift 符号索引改用平铺的偏移表（`SymbolRowOffsetTable`）与每行 4 字节的根节点下标（`RootNodeIndexTable`）、`symbolRowsByKind` 冻结时收紧容量，`TypeDefinition` / `ExtensionDefinition` 的成员装进按需分配的盒子；跟上 MachOObjCSection 的按需解析，删掉没有调用方的 `ObjCInterfaceIndexerClassHierarchyProvider` 与 `registerObjCClassHierarchyProvider(_:)`，`objc dump` 共用一个解析会话 | In Progress |

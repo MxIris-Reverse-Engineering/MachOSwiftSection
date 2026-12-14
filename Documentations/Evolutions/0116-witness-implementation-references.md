@@ -4,7 +4,7 @@
 - **作者**: JH
 - **创建日期**: 2026-12-04
 - **最后更新**: 2026-12-04
-- **所属愿景**: [不依赖 IDA 的逆向](../Visions/ReverseEngineeringWithoutIDA.md)
+- **所属愿景**: 不依赖 IDA 的逆向
 - **关联提案**: [0097-offline-cross-references-and-symbolication](0097-offline-cross-references-and-symbolication.md)（本提案用到的离线交叉引用与 `refs --callees`）、[0113-cross-reference-recall-gaps](0113-cross-reference-recall-gaps.md)（交叉引用的召回率）
 - **实现分支 / PR**: `feature/witness-implementation-references`
 - **配套文档**: [Modules/SwiftSectionKit.md](../Internal/Modules/SwiftSectionKit.md)（provider 的位置、契约与成本）、[Modules/CrossReferenceAnalysis.md](../Internal/Modules/CrossReferenceAnalysis.md)（新使用方与发现的缺口）

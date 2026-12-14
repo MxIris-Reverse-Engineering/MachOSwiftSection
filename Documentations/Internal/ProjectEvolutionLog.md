@@ -3678,7 +3678,7 @@
 
 ## 160. 交叉引用召回补漏：按 Swift 类型查询、GOT 槽地址、selector 引用、ivar 读法与取函数地址
 
-- **时间段**：2026-11-26，四个仓库的 `feature/cross-reference-recall-gaps`（MachOKitExtensions、MachOObjCSection、本仓库、RuntimeViewer）。在 JHs-Mac-Studio 上写，在 JHs-Mac-Studio-Ultra 上编译测试。提案 [0113](../Evolutions/0113-cross-reference-recall-gaps.md)，愿景《[不依赖 IDA 的逆向](../Visions/ReverseEngineeringWithoutIDA.md)》第 1 阶段的补漏。
+- **时间段**：2026-11-26，四个仓库的 `feature/cross-reference-recall-gaps`（MachOKitExtensions、MachOObjCSection、本仓库、RuntimeViewer）。在 JHs-Mac-Studio 上写，在 JHs-Mac-Studio-Ultra 上编译测试。提案 [0113](../Evolutions/0113-cross-reference-recall-gaps.md)，愿景《不依赖 IDA 的逆向》第 1 阶段的补漏。
 - **动机**：0097 落地时没有做全面核对。按 2026-11-18 的方法（Finder 26.5.2 与 ControlCenter 26.7，120 个目标，独立生成的标准答案）补测，`swift-section refs` 0.25.0 找到 527 条代码引用里的 476 条（90.3%），IDA 一次查询 97.0%。
 - **关键决策**：
   - CLI 加 `refs --type <mangling>`（也收 `$s…Mn` / `$s…Ma` / `$s…N` 符号）与 `--type-image`，照 RuntimeViewer 按类型查引用的那条路；只收准确的 mangling，不收点分名字——mangling 会对重复的词做替换。
@@ -3738,7 +3738,7 @@
 
 ## 162. dump 沿 witness 找到实现，列出它引用的函数与类型
 
-- **时间段**：2026-12-04，`feature/witness-implementation-references`。在 JHs-Mac-Studio 上写，在 JHs-Mac-Studio-Ultra 上编译、测试与测量。提案 [0116-witness-implementation-references](../Evolutions/0116-witness-implementation-references.md)，属于愿景《[不依赖 IDA 的逆向](../Visions/ReverseEngineeringWithoutIDA.md)》。
+- **时间段**：2026-12-04，`feature/witness-implementation-references`。在 JHs-Mac-Studio 上写，在 JHs-Mac-Studio-Ultra 上编译、测试与测量。提案 [0116-witness-implementation-references](../Evolutions/0116-witness-implementation-references.md)，属于愿景《不依赖 IDA 的逆向》。
 - **动机**：Apple 的系统框架剥掉全部 Swift 本地符号，internal 协议（例如 iOS 27.2 UIKitCore 的 `Arrangement_Internal`）在 dump 里只剩每条要求的种类：要求名（`Tq`）、witness thunk（`TW`）和实现都没有名字，旧版模拟器的单文件同样不留。手工经 IDA 追到实现后发现，实现调用的有名函数足以说明要求的用途，于是让 dump 自己读出来。
 - **关键决策**：
   - `dump --emit-witness-implementations`：每个函数类 witness 打出「入口 → 实现」，入口第一条指令是尾调用时跟过去一次；实现没有名字时列出它引用的函数（无名的打 `sub_…`）、Swift 类型、ObjC 类与 ivar、selector、字符串，去掉 retain / release 一类运行时辅助调用。
@@ -3783,7 +3783,7 @@
 
 ## 164. 函数清单与带注解的反汇编
 
-- **时间段**：2026-12-06 至 12-07，`feature/function-catalog-and-annotated-disassembly`（本库、MachOKitExtensions、swift-capstone、RuntimeViewer 同名分支）。12-06 在 JHs-Mac-Studio-Ultra 上写，12-07 转到 JHs-Mac-Studio 继续；编译与测试都在 Ultra 上。提案 [0118-function-catalog-and-annotated-disassembly](../Evolutions/0118-function-catalog-and-annotated-disassembly.md)，属于愿景《[不依赖 IDA 的逆向](../Visions/ReverseEngineeringWithoutIDA.md)》第 2 阶段。
+- **时间段**：2026-12-06 至 12-07，`feature/function-catalog-and-annotated-disassembly`（本库、MachOKitExtensions、swift-capstone、RuntimeViewer 同名分支）。12-06 在 JHs-Mac-Studio-Ultra 上写，12-07 转到 JHs-Mac-Studio 继续；编译与测试都在 Ultra 上。提案 [0118-function-catalog-and-annotated-disassembly](../Evolutions/0118-function-catalog-and-annotated-disassembly.md)，属于愿景《不依赖 IDA 的逆向》第 2 阶段。
 - **动机**：第 1 阶段只给出引用列表，看不到指令流，agent 读一段代码仍要进 IDA 调 `disasm` / `decompile`。现成的工具各缺一块：`otool -tV` 读不了 cache 里的镜像，对剥了符号的文件也不分函数；`dyld_info -disassemble` 给 cache 桩起的名字是错的。愿景第 7 阶段的测量也要先有注解汇编。
 - **关键决策**：
   - 函数清单：边界只取 `LC_FUNCTION_STARTS` 与符号表（实测 unwind info 不多出起点）；名字来自符号表、导出表、ObjC 方法表与 Swift 元数据；没有名字的函数报唯一调用者与取了它地址的函数，不声称它是 `.cold` 或 block。
@@ -3924,7 +3924,7 @@
   - 27.2 没有 SwiftUI 与 CoreFoundation 的 IDA 库，用户同意用 SwiftUICore 与 Foundation 的 C 函数代替。
   - 用户看过结果后决定暂不切换 skill 的默认流程（第 7 阶段搁置）。
 - **落地位置**：`Scripts/AnnotatedDisassemblyMeasurement/`（取样、两侧采集、标准答案、计分，`samples.json` 与两份裁决表随脚本提交）。
-- **文档**：结果写进 [愿景](../Visions/ReverseEngineeringWithoutIDA.md)「我们选的方向」第 1 条，并划掉「待确认」那一项；[0118](../Evolutions/0118-function-catalog-and-annotated-disassembly.md) 的后续项与决策日志、[文档索引](../README.md) 的 0118 一行跟着更新；脚本的 `README.md` 记方法与结果。没有新术语。
+- **文档**：结果写进 愿景「我们选的方向」第 1 条，并划掉「待确认」那一项；[0118](../Evolutions/0118-function-catalog-and-annotated-disassembly.md) 的后续项与决策日志、[文档索引](../README.md) 的 0118 一行跟着更新；脚本的 `README.md` 记方法与结果。没有新术语。
 - **验证**：40 个函数，标准答案 945 条事实（两方一致 898 条、单一来源 45 条、人工裁决 2 条）。名字类事实注解汇编 945/945；Hex-Rays 对 870、错 1（IDA 给 cache 共用的 selector 存根起错名）、缺 74（45 条在 IDA 切出函数的异常落地块里）。Hex-Rays 的结构性错误 6 个：丢 2 处 `@catch`，3 个浮点返回值被压成一个或整个丢失，1 个反编译失败。篇幅：注解汇编约 7.8 万 token，Hex-Rays 按 MCP 默认约 5.3 万、整个 MCP 响应约 6.5 万。
 - **对应版本**：只有脚本与文档，不进发版说明。
 

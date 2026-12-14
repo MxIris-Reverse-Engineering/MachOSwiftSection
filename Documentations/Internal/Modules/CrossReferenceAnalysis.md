@@ -85,5 +85,5 @@ CrossReferenceAnalysis 从 arm64 机器码里读出一个镜像的函数表，�
 - [SwiftThunkAnalysis.md](SwiftThunkAnalysis.md)：同样读机器码，共用 `ARM64InstructionDecoding` 与 `MachOAddressResolution`。
 - 术语表 [Glossary.md](../../Glossary.md) 的「cache-shared stub」「stub island」「识别器」「引用路线」「地址符号化」「selector 引用」「注解反汇编」「无名函数上下文」。
 - 两次审查记录：[2026-10-17](../../../Roadmaps/2026-10-17-cross-reference-analysis-review-findings.md)、[2026-10-27](../../../Roadmaps/2026-10-27-cross-reference-analysis-second-review-findings.md)；已裁决清单 [ReviewAdjudications.md](../ReviewAdjudications.md) 的 A62、A63、A68、A78、A80。
-- 愿景《[不依赖 IDA 的逆向](../../Visions/ReverseEngineeringWithoutIDA.md)》：召回的测量与后续阶段。
+- 愿景《不依赖 IDA 的逆向》：召回的测量与后续阶段。
 - agent 插件 skill 的 `references/cross-references.md` 与 `references/disassembly.md`：CLI 的用法。
