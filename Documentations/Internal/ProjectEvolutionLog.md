@@ -4012,9 +4012,9 @@
 - **验证**：Ultra 全新 scratch 全量 `swift test --skip IntegrationTests` 通过（新增 `DumpRequestWitnessProviderTests` 的五个工厂测试——含返回 `nil` 与 `CancellationError` 两条——以及 `SubcommandTableTests`、`WitnessSitesInternalsInterfaceTests`）；`swift-section --help` 不再列出四个子命令，`dump --emit-witness-implementations` 以退出码 64 报未知选项。文档链接检查对比 `next` 没有新增断链，插件 skill 里的每个标志都出现在对应子命令的 `--help` 里。合进 `next` 前在 JHs-Mac-Studio 上对最终代码再跑一次全量（按远端版本解析依赖）：2,696 个测试、失败 0、跳过 24；并入当时最新的 `next` 后重跑，2,697 个里只有 `next` 新加的 `ConstrainedExtensionNestedTypeNameTests` 红——第 177 节写明远端 swift-demangling 不含修复时它会红，不含本次改动的 `next` 上同样 3 处失败。
 - **对应版本**：本库尚未发版，0.29.0 起生效。发版说明的 Breaking 一节要写：`CrossReferenceAnalysis`、`AnnotatedDisassembly` 两个 product 与 `refs`、`symbolicate`、`functions`、`disassemble` 四个子命令不再提供；`DumpRequest.emitsWitnessImplementations` 换成 `witnessImplementationProviderFactory`，`swift-section dump --emit-witness-implementations` 删除。RuntimeViewer 用着这些 product，它钉住的提交仍在 `next` 的历史里、照常可解析；它一旦更新依赖就会拉到删过的 `next` 而编不过，那时要钉回删除之前的提交。
 
-## 2026-12-15 源码构建只编 arm64，经带预编译 swift-syntax 的 workspace
+## 179. 源码构建只编 arm64，经带预编译 swift-syntax 的 workspace
 
-- **时间段**：2026-12-15，本库 `feature/distribution-workspace-install`，代码在 JHs-Mac-Studio 改，构建在 JHs-Mac-Studio-Ultra 试跑。
+- **时间段**：2026-12-15，本库 `feature/distribution-workspace-install`，代码在 JHs-Mac-Studio 改，构建在 JHs-Mac-Studio-Ultra 试跑；当天合进 `next`。
 - **动机**：`build-executable-product.sh` / `install.sh` 从头编要先编 swift-syntax（宏依赖它），是整次构建里最慢的一段；通用二进制又要把整张依赖图编两遍，而用到它的机器都是 Apple 芯片。
 - **关键决策**：
   - 新增 `MachOSwiftSection-Distribution.xcworkspace`，只放本包和 `PrecompiledLibraries/swift-syntax`（预编译的 swift-syntax 本地包，顶替依赖图里的 swift-syntax），叫法照 RuntimeViewer 的 `-Distribution`。不挂兄弟仓库：`MachOSwiftSection.xcworkspace` 挂的兄弟主检出版本对不上，安装用的构建只按 `Package.swift` 解析远端版本，脚本也会 `unset USING_LOCAL_DEPENDENCIES`。
