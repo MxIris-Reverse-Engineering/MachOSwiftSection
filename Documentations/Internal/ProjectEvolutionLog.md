@@ -4012,6 +4012,19 @@
 - **验证**：Ultra 全新 scratch 全量 `swift test --skip IntegrationTests` 通过（新增 `DumpRequestWitnessProviderTests` 的五个工厂测试——含返回 `nil` 与 `CancellationError` 两条——以及 `SubcommandTableTests`、`WitnessSitesInternalsInterfaceTests`）；`swift-section --help` 不再列出四个子命令，`dump --emit-witness-implementations` 以退出码 64 报未知选项。文档链接检查对比 `next` 没有新增断链，插件 skill 里的每个标志都出现在对应子命令的 `--help` 里。合进 `next` 前在 JHs-Mac-Studio 上对最终代码再跑一次全量（按远端版本解析依赖）：2,696 个测试、失败 0、跳过 24；并入当时最新的 `next` 后重跑，2,697 个里只有 `next` 新加的 `ConstrainedExtensionNestedTypeNameTests` 红——第 177 节写明远端 swift-demangling 不含修复时它会红，不含本次改动的 `next` 上同样 3 处失败。
 - **对应版本**：本库尚未发版，0.29.0 起生效。发版说明的 Breaking 一节要写：`CrossReferenceAnalysis`、`AnnotatedDisassembly` 两个 product 与 `refs`、`symbolicate`、`functions`、`disassemble` 四个子命令不再提供；`DumpRequest.emitsWitnessImplementations` 换成 `witnessImplementationProviderFactory`，`swift-section dump --emit-witness-implementations` 删除。RuntimeViewer 用着这些 product，它钉住的提交仍在 `next` 的历史里、照常可解析；它一旦更新依赖就会拉到删过的 `next` 而编不过，那时要钉回删除之前的提交。
 
+## 2026-12-15 源码构建只编 arm64，经带预编译 swift-syntax 的 workspace
+
+- **时间段**：2026-12-15，本库 `feature/distribution-workspace-install`，代码在 JHs-Mac-Studio 改，构建在 JHs-Mac-Studio-Ultra 试跑。
+- **动机**：`build-executable-product.sh` / `install.sh` 从头编要先编 swift-syntax（宏依赖它），是整次构建里最慢的一段；通用二进制又要把整张依赖图编两遍，而用到它的机器都是 Apple 芯片。
+- **关键决策**：
+  - 新增 `MachOSwiftSection-Distribution.xcworkspace`，只放本包和 `PrecompiledLibraries/swift-syntax`（预编译的 swift-syntax 本地包，顶替依赖图里的 swift-syntax），叫法照 RuntimeViewer 的 `-Distribution`。不挂兄弟仓库：`MachOSwiftSection.xcworkspace` 挂的兄弟主检出版本对不上，安装用的构建只按 `Package.swift` 解析远端版本，脚本也会 `unset USING_LOCAL_DEPENDENCIES`。
+  - 构建脚本默认用这个 workspace 跑 xcodebuild（Release、只编 arm64、跳过宏与插件校验），每次先删掉 workspace 的 `Package.resolved` 重新解析，相当于原来的 `swift package update`；`--swift-build` 或只装了 Command Line Tools 的机器改走 SwiftPM。workspace 编失败就报错退出，不自动改走 SwiftPM 再编一遍。产物都要过 `lipo -archs` 等于 `arm64` 的检查，再 ad hoc 签名；构建目录默认在 `.build/`，`BUILD_DIRECTORY` 可改。
+  - GitHub 发版工作流不变，照旧发通用二进制：只有 Intel 机器下载的二进制受影响，Homebrew 在用户机器上从源码编。
+- **落地模块**：`build-executable-product.sh`、`install.sh`（转发 `--swift-build`）、`MachOSwiftSection-Distribution.xcworkspace`。
+- **文档**：`README.md` 的「Build from Source」、`AGENTS.md` 的构建命令（agent 用 `BUILD_DIRECTORY` 指到自己的目录）。
+- **验证**：Ultra 上全新构建目录各跑一次，workspace 方式 226 秒、`--swift-build` 339 秒，产物都只含 arm64，`--help` 退出码 0；workspace 那次没有拉 swift-syntax 源码，也没有编 `SwiftParser`。
+- **对应版本**：只改源码构建方式，不影响库与 CLI 的行为，不进发版说明。
+
 ## 维护约定
 
 1. **每个非平凡批次结束时必须在本文追加/更新一节**（新工作弧新增一节；延续既有弧则在该节

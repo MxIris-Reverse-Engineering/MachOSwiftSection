@@ -215,7 +215,7 @@ You can get the swift-section CLI tool in three ways:
 
 - **GitHub Releases**: Download from [GitHub releases](https://github.com/MxIris-Reverse-Engineering/MachOSwiftSection/releases)
 - **Homebrew**: Install via `brew install swift-section`
-- **Build from Source**: Build with `./build-executable-product.sh` (requires Xcode 27 / Swift 6.4+ toolchain), or build and install in one step with `./install.sh [install-directory]` (defaults to `/usr/local/bin`, using `sudo` only when that directory is not writable)
+- **Build from Source**: Build an arm64 binary into `Products/` with `./build-executable-product.sh` (requires Xcode 27 / Swift 6.4+ toolchain), or build and install in one step with `./install.sh [install-directory]` (defaults to `/usr/local/bin`, using `sudo` only when that directory is not writable). Both build through `MachOSwiftSection-Distribution.xcworkspace`, which takes swift-syntax prebuilt instead of compiling it; `--swift-build` builds with SwiftPM instead, and is what a machine without Xcode (Command Line Tools only) falls back to
 
 ### Usage
 
