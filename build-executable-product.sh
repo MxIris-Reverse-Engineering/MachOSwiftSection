@@ -2,81 +2,110 @@
 
 set -e  # Exit on any error
 
-# Builds a universal `swift-section` (x86_64 + arm64) and signs it ad hoc.
+# Builds an arm64 `swift-section` into Products/ and signs it ad hoc.
 #
-# How the two slices get built depends on SwiftPM's default build engine, and
-# the two engines fail in opposite ways once macro plugins (MemberwiseInit,
-# FrameworkToolbox) are in the graph:
+#     ./build-executable-product.sh [--swift-build]
 #
-# - Swift Build, the default from SwiftPM 6.4: a separate `--arch x86_64` build
-#   on an arm64 Mac never builds the macro plugins for the host ("Build input
-#   file cannot be found: …/MemberwiseInitMacros"). One build with both
-#   `--arch` flags does, and links the universal binary itself.
-# - The native engine, SwiftPM 6.3 and earlier: a build with both `--arch`
-#   flags goes through XCBuild, which drops the macro plugin targets ("missing
-#   target with GUID 'PACKAGE-TARGET:MemberwiseInitMacros'"). Separate builds
-#   work, and lipo joins them.
+# The build goes through MachOSwiftSection-Distribution.xcworkspace with
+# xcodebuild. The workspace holds this package and
+# PrecompiledLibraries/swift-syntax, a local package of prebuilt swift-syntax
+# frameworks that stands in for the swift-syntax the macro packages depend on,
+# so the build does not compile swift-syntax from source — the slowest part of a
+# clean build. Every other dependency resolves to its remote version, as
+# Package.swift declares it: the sibling checkouts MachOSwiftSection.xcworkspace
+# references take no part.
 #
-# Each build gets its own scratch path, and the binary location is asked from
-# SwiftPM (`--show-bin-path`) rather than assumed: the engines put it in
-# different places.
+# --swift-build, or a machine whose selected developer directory is the Command
+# Line Tools rather than Xcode, builds with SwiftPM instead, compiling
+# swift-syntax from source.
+#
+# Only arm64 is built. The build directories default to .build/ in this package
+# and move with BUILD_DIRECTORY.
 PRODUCT_NAME="swift-section"
-SWIFT_VERSION_NUMBERS="$(swift --version 2>&1 | sed -nE 's/.*Swift version ([0-9]+)\.([0-9]+).*/\1 \2/p' | head -n 1)"
-read -r SWIFT_MAJOR_VERSION SWIFT_MINOR_VERSION <<< "${SWIFT_VERSION_NUMBERS}"
-if [ -z "${SWIFT_MAJOR_VERSION}" ] || [ -z "${SWIFT_MINOR_VERSION}" ]; then
-    echo "Error: could not read the Swift version from 'swift --version'"
+WORKSPACE_NAME="MachOSwiftSection-Distribution.xcworkspace"
+PACKAGE_DIRECTORY="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+BUILD_DIRECTORY="${BUILD_DIRECTORY:-${PACKAGE_DIRECTORY}/.build}"
+PRODUCT_PATH="${PACKAGE_DIRECTORY}/Products/${PRODUCT_NAME}"
+
+BUILDS_WITH_SWIFTPM=false
+for ARGUMENT in "$@"; do
+    case "${ARGUMENT}" in
+        --swift-build) BUILDS_WITH_SWIFTPM=true ;;
+        *)
+            echo "Usage: $0 [--swift-build]"
+            exit 64
+            ;;
+    esac
+done
+
+# A shell under Rosetta reports x86_64 too, and would build an x86_64 binary.
+if [ "$(uname -m)" != "arm64" ]; then
+    echo "Error: only arm64 is built, and this shell runs as $(uname -m)"
     exit 1
 fi
 
-swift package update
+# With this variable set the manifest builds from the sibling checkouts; a
+# product meant for installation builds from the versions Package.swift declares.
+unset USING_LOCAL_DEPENDENCIES
 
-# Builds with the given arguments and prints the path of the resulting binary.
-# The build's own output goes to stderr so that only the path is captured.
-build_product() {
-    local binary_directory
-    swift build -c release --product "${PRODUCT_NAME}" "$@" >&2 || return 1
-    binary_directory="$(swift build -c release --product "${PRODUCT_NAME}" "$@" --show-bin-path)" || return 1
-    echo "${binary_directory}/${PRODUCT_NAME}"
-}
+cd "${PACKAGE_DIRECTORY}"
 
-mkdir -p Products
-
-if [ "${SWIFT_MAJOR_VERSION}" -gt 6 ] || { [ "${SWIFT_MAJOR_VERSION}" -eq 6 ] && [ "${SWIFT_MINOR_VERSION}" -ge 4 ]; }; then
-    echo "Building arm64 + x86_64 in one Swift Build invocation..."
-    UNIVERSAL_BINARY_PATH="$(build_product --arch arm64 --arch x86_64 --scratch-path .build/universal)"
-    if [ ! -f "${UNIVERSAL_BINARY_PATH}" ]; then
-        echo "Error: universal binary not found at ${UNIVERSAL_BINARY_PATH}"
-        exit 1
-    fi
-    cp "${UNIVERSAL_BINARY_PATH}" "./Products/${PRODUCT_NAME}"
-else
-    SLICE_PATHS=()
-    for ARCHITECTURE in x86_64 arm64; do
-        echo "Building ${ARCHITECTURE} architecture..."
-        SLICE_PATH="$(build_product --arch "${ARCHITECTURE}" --scratch-path ".build/universal-${ARCHITECTURE}")"
-        if [ ! -f "${SLICE_PATH}" ]; then
-            echo "Error: ${ARCHITECTURE} binary not found at ${SLICE_PATH}"
-            exit 1
-        fi
-        SLICE_PATHS+=("${SLICE_PATH}")
-    done
-    echo "Creating universal binary..."
-    lipo -create "${SLICE_PATHS[@]}" -output "./Products/${PRODUCT_NAME}"
+if [ "${BUILDS_WITH_SWIFTPM}" = false ] && ! xcodebuild -version > /dev/null 2>&1; then
+    echo "xcodebuild cannot run here (the Command Line Tools are selected); building with SwiftPM instead."
+    BUILDS_WITH_SWIFTPM=true
 fi
 
-# One architecture per `-verify_arch`: Xcode 27's lipo takes a second
-# architecture name for a second input file and refuses the command.
-for ARCHITECTURE in arm64 x86_64; do
-    if ! lipo "./Products/${PRODUCT_NAME}" -verify_arch "${ARCHITECTURE}"; then
-        echo "Error: ./Products/${PRODUCT_NAME} lacks ${ARCHITECTURE}:"
-        lipo -info "./Products/${PRODUCT_NAME}"
+if [ "${BUILDS_WITH_SWIFTPM}" = false ]; then
+    DERIVED_DATA_PATH="${BUILD_DIRECTORY}/DistributionDerivedData"
+    # Resolved afresh on every build, as `swift package update` does for the
+    # SwiftPM build: the lock file is not in git, and a kept one would hold every
+    # dependency at the version an earlier build resolved.
+    rm -f "${WORKSPACE_NAME}/xcshareddata/swiftpm/Package.resolved"
+    echo "Building ${PRODUCT_NAME} (arm64) through ${WORKSPACE_NAME}..."
+    # -skipMacroValidation: xcodebuild otherwise stops at the first package macro
+    # nobody has trusted in Xcode on this machine.
+    if ! xcodebuild build \
+        -quiet \
+        -workspace "${WORKSPACE_NAME}" \
+        -scheme "${PRODUCT_NAME}" \
+        -configuration Release \
+        -destination "platform=macOS,arch=arm64" \
+        -derivedDataPath "${DERIVED_DATA_PATH}" \
+        -skipMacroValidation \
+        -skipPackagePluginValidation \
+        ARCHS=arm64 \
+        ONLY_ACTIVE_ARCH=YES; then
+        echo "Error: the workspace build failed. '$0 --swift-build' builds with SwiftPM instead."
         exit 1
     fi
-done
+    BUILT_PRODUCT_PATH="${DERIVED_DATA_PATH}/Build/Products/Release/${PRODUCT_NAME}"
+else
+    SCRATCH_PATH="${BUILD_DIRECTORY}/distribution"
+    swift package --scratch-path "${SCRATCH_PATH}" update
+    echo "Building ${PRODUCT_NAME} (arm64) with SwiftPM..."
+    swift build -c release --product "${PRODUCT_NAME}" --scratch-path "${SCRATCH_PATH}"
+    # Asked rather than assumed: Swift 6.4.2 moved the products out of
+    # <scratch>/<triple>/release/.
+    BUILT_PRODUCT_PATH="$(swift build -c release --product "${PRODUCT_NAME}" --scratch-path "${SCRATCH_PATH}" --show-bin-path)/${PRODUCT_NAME}"
+fi
 
-echo "Signing universal binary..."
-codesign --force --sign - "./Products/${PRODUCT_NAME}"
+if [ ! -f "${BUILT_PRODUCT_PATH}" ]; then
+    echo "Error: ${PRODUCT_NAME} not found at ${BUILT_PRODUCT_PATH}"
+    exit 1
+fi
 
-echo "Universal binary created successfully:"
-lipo -info "./Products/${PRODUCT_NAME}"
-file "./Products/${PRODUCT_NAME}"
+# A new file rather than one overwritten in place: a signed binary overwritten in
+# place gets killed on launch.
+mkdir -p Products
+rm -f "${PRODUCT_PATH}"
+cp "${BUILT_PRODUCT_PATH}" "${PRODUCT_PATH}"
+
+ARCHITECTURES="$(lipo -archs "${PRODUCT_PATH}")"
+if [ "${ARCHITECTURES}" != "arm64" ]; then
+    echo "Error: ${PRODUCT_PATH} holds '${ARCHITECTURES}', not arm64 alone"
+    exit 1
+fi
+
+codesign --force --sign - "${PRODUCT_PATH}"
+
+echo "Built ${PRODUCT_PATH} (arm64)."

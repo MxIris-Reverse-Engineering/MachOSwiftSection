@@ -124,7 +124,10 @@ swift run swift-section objc dump <binary>            # the Objective-C side: du
 # its runtime root named here. An image read out of a dyld cache resolves in that same
 # cache first and needs no path named.
 
-# Build release executable
+# Build the release executable (arm64, into Products/) through
+# MachOSwiftSection-Distribution.xcworkspace, which takes swift-syntax prebuilt from
+# PrecompiledLibraries/swift-syntax; --swift-build builds with SwiftPM instead. As an
+# agent set BUILD_DIRECTORY=/Volumes/DerivedData/Agents.noindex/<agent>/Distribution-MachOSwiftSection.
 ./build-executable-product.sh
 
 # The SwiftFixture fixture builds itself: the first test reading it compiles
