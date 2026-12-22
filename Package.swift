@@ -195,7 +195,10 @@ extension Package.Dependency {
             // a recognition session where each function ends, which the
             // cross-reference analysis builds on (proposal
             // cross-reference-recall-gaps).
-            from: "3.4.0",
+            // Below 3.8.0, which replaces `SweptSymbolTable.rowsByOffset`:
+            // the symbol index of this version reads it, so nothing later
+            // compiles.
+            "3.4.0" ..< "3.8.0",
         ),
     )
 
@@ -254,7 +257,10 @@ extension Package.Dependency {
             // there and leaves out upstream's own 0.10.0 tag. 0.10.102
             // requires MachOKitExtensions 3.4.0, without which those selector
             // references go missing.
-            "0.10.102" ..< "0.11.0",
+            // Below 0.10.105, whose indexer keeps no resolved classes: the
+            // Objective-C class hierarchy of this version reads them from
+            // `ObjCInterfaceIndexer.classGroup`, so nothing later compiles.
+            "0.10.102" ..< "0.10.105",
         ),
     )
 }
@@ -280,7 +286,10 @@ extension Package.Dependency {
             // 0.7.4 spells existentials with `any` on request
             // (`DemangleOptions.useExistentialAny`), which `interface` and
             // `dump` print with by default.
-            "0.7.4" ..< "0.8.0",
+            // Below 0.7.5, which rejects an empty type name: this version
+            // demangles the one an enum case without a payload carries, and
+            // every enum with such a case would fall out of the output.
+            "0.7.4" ..< "0.7.5",
         ),
     )
 
