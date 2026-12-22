@@ -26,7 +26,7 @@ SwiftDeclarationRendering 是 dump 与 interface **共用的渲染引擎**：两
 | 特化替换 | `SpecializedMetadataNodeSubstitution.swift`、`StaticSpecializationNodeSubstitution.swift`、`BoundDumpedTypeNameRenderer.swift`、`RuntimeTypeNameDemangling.swift` | 特化定义的名字与字段类型代入实参：进程内问 runtime，离线用 `GenericArgumentBinding` |
 | 长类型拆行 | `MultilineTypeFormatting.swift`、`+Lines`、`+BracketTree`、`+Layout` | 对打印完成的 `SemanticString` 按括号结构把超宽的类型拆成多行 |
 | dump 专用的事实 | `PrivateDeclarationSourceFiles.swift`、`WitnessImplementations.swift`、`ParentClassVTableCache.swift` | 私有声明的源文件名、witness 跑到哪段代码、override 的 vtable 槽位 |
-| 跨镜像的 property wrapper 判定 | `PropertyWrapperTypeCatalog.swift` | 按别的镜像导出的 `wrappedValue` accessor 判断一个类型是不是 property wrapper |
+| 跨镜像的 property wrapper 判定 | `PropertyWrapperTypeCatalog.swift` | 按别的镜像导出的 `wrappedValue` accessor 判断一个类型是不是 property wrapper。别的模块用 extension 给它加的不算（`WrappedValueAccessorSymbol`）：SwiftUICore 就给 `Swift.Optional` 加了一个（issue #139） |
 | 小扩展 | `Extensions/` 其余文件、`SharedCacheEvictionGroup+SwiftDeclarationRendering.swift` | 描述符与 `Node` 的打印辅助、本模块三个缓存的清除组 |
 
 ## 重要类型

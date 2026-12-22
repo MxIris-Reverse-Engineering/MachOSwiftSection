@@ -40,3 +40,4 @@ interface 的契约是「像源码」。两类成员在源码里并不存在，�
 | 2026-09-17 | 去掉槽位与 `SwiftInterfaceBuilder` 的安装点；跨镜像 wrapper 查 wrapper 所在镜像的导出表；accessor 被 strip 时从 `_x` 合成 `@Wrapper var x` | 用户裁定：「这个功能不要挂在 SwiftInterfaceBuilder 里面，有些下游不使用这个类会自定义打印」；三个候选里用户选了导出表识别、从 `_x` 合成 |
 | 2026-09-17 | 识别与合成放到索引（`TypeDefinition.index(in:)`）产出 `wrappedProperties`，打印只读模型 | 用户裁定：「这个活应该是索引那边干，打印只读取索引完成的类型定义里面的特定内容就可以打印出来」「索引的时候就能顺手把这些东西做了」 |
 | 2026-09-26 | In Progress → Implemented，落地编号 0041 | 代码已于 2026-09-16 至 2026-09-17 随 `f160cec4` 与 `01fe2f82` 合入 `next`，当时状态停在 In Progress、没有取号；0.20.0 发版收尾时按合入顺序补取。配套文档见头部，已随代码更新；没有新的项目术语 |
+| 2026-12-22 | 后续修正：`wrappedValue` 要由声明这个类型的模块提供才算证据 | SwiftUICore 用 extension 给 `Swift.Optional` 加了 `wrappedValue`，镜像里每个 `_x: T?` 存储属性都被当成 wrapper 的存储，印成 `@T? var x: Any?`（issue #139）。`@propertyWrapper` 只能写在类型声明上，别的模块加的成员不会让它变成 wrapper |
