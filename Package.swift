@@ -314,8 +314,10 @@ extension Package.Dependency {
             // 0.7.5 opens `NodeIndex(rawValue:)` and `rawValue` as
             // `@_spi(Storage)`, through which the symbol index stores each
             // row's root node in four bytes (RuntimeViewer's proposal
-            // 0127-index-memory-slimming).
-            "0.7.5" ..< "0.8.0",
+            // 0127-index-memory-slimming). 0.7.6 leaves an extension's generic
+            // signature out under `.removeBoundGeneric`, which a type declared
+            // in a constrained extension is matched to its conformances by.
+            "0.7.6" ..< "0.8.0",
         ),
     )
 
