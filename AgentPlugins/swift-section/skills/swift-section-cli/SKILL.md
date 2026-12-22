@@ -110,7 +110,8 @@ swift-section dump --dyld-shared-cache --cache-image-path /System/Library/.../Sw
 - An iOS or watchOS device's cache needs its `.symbols` file beside it
   (`dyld_shared_cache_arm64e.symbols`): the images list unexported symbols as `<redacted>` and the
   names are only there. Without it the output loses what symbols say, with no error. macOS and
-  simulator caches have no such file and need none.
+  simulator caches have no such file and need none; before iOS 15 and watchOS 8 the names are in the
+  main cache file.
 - **A standalone file's dependencies are looked for, not given.** Some facts live in another
   image: a type behind a metadata accessor (an availability-conditional `some View`), a
   cross-module type's layout, an Objective-C superclass (`override`, explicit selectors). By

@@ -55,7 +55,7 @@ AccessorThunkReader.read(thunkAtOffset:in:ownerLayout:searchPaths:)
 `MachOThunkEnvironment` 是求值器眼里的一个 Mach-O：每个调用目标是什么、一个指针大小的字里装着什么。thunk 的调用按下面的顺序认：
 
 1. **本镜像的 metadata accessor**：`MetadataAccessorIndex` 扫 `__swift5_types`，把 accessor 地址映射回它所属的描述符。剥过符号的镜像里 accessor 没有符号，回到名字的路只有指向它的描述符。
-2. **本地符号**：没剥符号的镜像能叫出索引不认识的两种函数，编译器给每个镜像复制一份的运行时 helper（`__swift_instantiateConcreteTypeFromMangledNameV2`），以及为一个具体实例化懒生成的特化 accessor（`$s15Synchronization5MutexVyShySSGGMa` 即 `Mutex<Set<String>>`，符号拼出整个类型、不收实参）。这些符号从原始符号表里挑，因为 Swift 符号索引故意不收 C 符号。剥了符号之后，helper 副本与 global actor 兼容垫片改按形状认（`RuntimeHelperShapes`，见 [`AccessorThunkAnalyzer`](AccessorThunkAnalyzer.md#按形状认的运行时-helperruntimehelpershapes)）。
+2. **本地符号**：没剥符号的镜像能叫出索引不认识的两种函数，编译器给每个镜像复制一份的运行时 helper（`__swift_instantiateConcreteTypeFromMangledNameV2`），以及为一个具体实例化懒生成的特化 accessor（`$s15Synchronization5MutexVyShySSGGMa` 即 `Mutex<Set<String>>`，符号拼出整个类型、不收实参）。这些符号从原始符号表里挑，因为 Swift 符号索引故意不收 C 符号；真机 dyld shared cache 的镜像把本地符号名都抹成 `<redacted>`，运行时 helper 再从 `MachOFile.unmappedLocalSymbols`（cache 旁的 `.symbols` 文件）里挑。剥了符号之后，helper 副本与 global actor 兼容垫片改按形状认（`RuntimeHelperShapes`，见 [`AccessorThunkAnalyzer`](AccessorThunkAnalyzer.md#按形状认的运行时-helperruntimehelpershapes)）。
 3. **桩**：cache 里跨镜像调用都经四条指令的桩（`adrp x17` / `add x17` / `ldr x16, [x17]` / `braa x16, x17`；独立文件是 `adrp` / `ldr` / `br`），它读的是一个 GOT 槽。cache 大到 `bl` 跨不过 subcache 时，经 **stub island**（`adrp x16` / `add x16` / `br x16`，cache builder 放在镜像之间的跳板，直接算出目标、不读槽；iOS 设备 cache 上见到，可以串联），按形状认出后再分类它的目标，跳数有上限。槽要么是 **bind**（一个符号名，独立文件的情形），要么是 cache 里 dyld 已经解好的 **rebase**（指向别的镜像里的地址）。bind 名是运行时入口（`runtimeEntryPointsByName`：除了取 metadata 与 opaque 类型的几个，还有拼函数类型、元组、关联类型、ObjC 类的入口）就直接分类，否则到根镜像链接的镜像的 export trie 里找（`DependencyImageResolver` 按搜索路径定位），第三方 app 的 `Mutex<…>` 字段就是这样调到 `libswiftSynchronization` 的 `_$s15Synchronization5MutexVMa`；rebase 目标经 cache 的镜像表定位，落到的镜像用它自己的 accessor 索引或 export trie 回答。
 4. 其余都是 `ThunkCallee.unknown`。可用性检查就是其一：`__isPlatformVersionAtLeast` 出自 compiler-rt，静态链接、不带名字，形状识别靠它前面的四个立即数认它。合并 accessor（`…MaTm`）也是，求值器经 `instructions(ofFunctionAt:)` 要来它的指令自己跑。
 
@@ -97,7 +97,7 @@ AccessorThunkReader.read(thunkAtOffset:in:ownerLayout:searchPaths:)
 - `MetadataAccessorIndex`（扫 `__swift5_types`）；
 - `DependencyImageResolver`（独立文件的依赖镜像句柄）；
 - `CacheImageLocator`：cache 里全部镜像的地址表，加上已打开的目标镜像与它们导出的运行时入口。类型在 MachOKitExtensions 的 MachOAddressResolution，按镜像的缓存在这里；
-- 给调用目标起名用的镜像自带运行时符号（`__swift_instantiateConcreteTypeFromMangledNameV2` 一类，从原始符号表里挑出来）；
+- 给调用目标起名用的镜像自带运行时符号（`__swift_instantiateConcreteTypeFromMangledNameV2` 一类，从原始符号表与真机 cache 另存的本地符号里挑出来）；
 - cache 镜像的「地址 → 导出名」表（只留 `…MQ`、`…N`、`…Tl`、`…TL`、`_OBJC_CLASS_$_` 几种拼写），给别的镜像引过来的 opaque 描述符、常量 metadata 与数据符号命名；
 - `ProtocolRequirementDescriptorIndex`（扫 `__swift5_protos`），只在某个地址上没有符号时才建；
 - 本镜像 class object 的运行时名表（SwiftObjCInterop 的 `ObjCRuntimeNames.classRuntimeNamesByClassObjectOffset(in:)`），只在 thunk 把本镜像的地址交给 `swift_getObjCClassMetadata` 时才建。
