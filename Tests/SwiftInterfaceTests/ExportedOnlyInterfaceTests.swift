@@ -11,7 +11,7 @@ import Semantic
 import SwiftIndexing
 
 /// End-to-end coverage for the exported-only filter (evolution proposal
-/// `exported-only-interface`) on the `SymbolTestsCore` fixture — a
+/// `exported-only-interface`) on the `SwiftFixture` fixture — a
 /// library-evolution Release build with `ENABLE_TESTABILITY`, so its
 /// `internal` declarations ARE exported and only `private` ones are not.
 /// That makes it the right fixture for the declaration-level rules
@@ -24,7 +24,7 @@ import SwiftIndexing
 /// "never rendered in the first place".
 @Suite(.serialized)
 final class ExportedOnlyInterfaceTests: MachOFileTests, @unchecked Sendable {
-    override class var fileName: MachOFileName { .SymbolTestsCore }
+    override class var fileName: MachOFileName { .SwiftFixture }
 
     private func buildOutput(exportedOnly: Bool, annotate: Bool = false) async throws -> String {
         var printConfiguration = SwiftDeclarationPrintConfiguration()
@@ -45,7 +45,7 @@ final class ExportedOnlyInterfaceTests: MachOFileTests, @unchecked Sendable {
     /// declared in the same file stays.
     @Test func privateTypeIsDropped() async throws {
         let unsafeMachOFile = machOFile
-        let descriptorName = "_$s15SymbolTestsCore19PrivateDoppelganger33_1282F137F8790A6AF4B7E2738A640142LLVMn"
+        let descriptorName = "_$s12SwiftFixture19PrivateDoppelganger33_3904CDF7BDA99662322B2B662591CC42LLVMn"
         #expect(SwiftSymbolIndexStore.shared.isExported(name: descriptorName, in: unsafeMachOFile) == false)
 
         let defaultOutput = try await buildOutput(exportedOnly: false)
@@ -62,7 +62,7 @@ final class ExportedOnlyInterfaceTests: MachOFileTests, @unchecked Sendable {
     /// trailing the declaration, evolution proposal 0007) go with it.
     @Test func privateProtocolAndItsDefaultImplementationsAreDropped() async throws {
         let unsafeMachOFile = machOFile
-        let descriptorName = "_$s15SymbolTestsCore27PrivateDoppelgangerProtocol33_1282F137F8790A6AF4B7E2738A640142LLMp"
+        let descriptorName = "_$s12SwiftFixture27PrivateDoppelgangerProtocol33_3904CDF7BDA99662322B2B662591CC42LLMp"
         #expect(SwiftSymbolIndexStore.shared.isExported(name: descriptorName, in: unsafeMachOFile) == false)
 
         let defaultOutput = try await buildOutput(exportedOnly: false)
@@ -71,7 +71,7 @@ final class ExportedOnlyInterfaceTests: MachOFileTests, @unchecked Sendable {
 
         let filteredOutput = try await buildOutput(exportedOnly: true)
         #expect(!filteredOutput.contains("protocol PrivateDoppelgangerProtocol {"))
-        #expect(!filteredOutput.contains("extension SymbolTestsCore.PrivateDoppelgangerProtocol {"))
+        #expect(!filteredOutput.contains("extension SwiftFixture.PrivateDoppelgangerProtocol {"))
         #expect(!filteredOutput.contains("alphaDefaultProperty"))
     }
 
@@ -79,7 +79,7 @@ final class ExportedOnlyInterfaceTests: MachOFileTests, @unchecked Sendable {
     /// extension owns no descriptor symbol, so the verdict comes from the
     /// installed `ExportFilterScope`'s in-image tables.
     @Test func conformanceExtensionOfPrivateTypeIsDropped() async throws {
-        let conformanceHeader = "extension SymbolTestsCore.AlphaProtocolWitness: SymbolTestsCore.PrivateDoppelgangerProtocol {}"
+        let conformanceHeader = "extension SwiftFixture.AlphaProtocolWitness: SwiftFixture.PrivateDoppelgangerProtocol {}"
         let defaultOutput = try await buildOutput(exportedOnly: false)
         #expect(defaultOutput.contains(conformanceHeader))
 
@@ -93,18 +93,18 @@ final class ExportedOnlyInterfaceTests: MachOFileTests, @unchecked Sendable {
     /// conformance extensions (their target is the dropped nested type).
     @Test func nestedPrivateTypeIsDroppedWhileParentStays() async throws {
         let unsafeMachOFile = machOFile
-        let descriptorName = "_$s15SymbolTestsCore7StructsO19PrivateProtocolTest33_930E68B58AC9D850D1A6B7A3A1786E37LLOMn"
+        let descriptorName = "_$s12SwiftFixture7StructsO19PrivateProtocolTest33_5446EA5D34B7CC1408068766E36B7816LLOMn"
         #expect(SwiftSymbolIndexStore.shared.isExported(name: descriptorName, in: unsafeMachOFile) == false)
 
         let defaultOutput = try await buildOutput(exportedOnly: false)
         #expect(defaultOutput.contains("    enum PrivateProtocolTest {"))
-        #expect(defaultOutput.contains("extension SymbolTestsCore.Structs.PrivateProtocolTest: Swift.Hashable {"))
+        #expect(defaultOutput.contains("extension SwiftFixture.Structs.PrivateProtocolTest: Swift.Hashable {"))
 
         let filteredOutput = try await buildOutput(exportedOnly: true)
         #expect(filteredOutput.contains("enum Structs {"))
         #expect(filteredOutput.contains("    struct StructTest {"))
         #expect(!filteredOutput.contains("enum PrivateProtocolTest {"))
-        #expect(!filteredOutput.contains("extension SymbolTestsCore.Structs.PrivateProtocolTest"))
+        #expect(!filteredOutput.contains("extension SwiftFixture.Structs.PrivateProtocolTest"))
     }
 
     /// The regression the descriptor-offset leg exists for: a public type
@@ -116,7 +116,7 @@ final class ExportedOnlyInterfaceTests: MachOFileTests, @unchecked Sendable {
     /// descriptor, which spells the name the compiler's way.
     @Test func publicTypeNestedInConstrainedExtensionIsKept() async throws {
         let unsafeMachOFile = machOFile
-        let descriptorName = "_$s15SymbolTestsCore8GenericsO22GenericRequirementTestVAASYRzrlE28RawRepresentableNestedStructVMn"
+        let descriptorName = "_$s12SwiftFixture8GenericsO22GenericRequirementTestVAASYRzrlE28RawRepresentableNestedStructVMn"
         #expect(SwiftSymbolIndexStore.shared.isExported(name: descriptorName, in: unsafeMachOFile) == true)
 
         let filteredOutput = try await buildOutput(exportedOnly: true)
@@ -156,10 +156,10 @@ final class ExportedOnlyInterfaceTests: MachOFileTests, @unchecked Sendable {
     /// `ExportStatusAnnotationTests`, so "kept" is the exemption's doing.
     @Test func thunkExportedObjCAndOverrideMembersAreKept() async throws {
         let unsafeMachOFile = machOFile
-        #expect(SwiftSymbolIndexStore.shared.isExported(name: "_$s15SymbolTestsCore6ActorsO9ActorTestC11mutateStateyyF", in: unsafeMachOFile) == false)
-        #expect(SwiftSymbolIndexStore.shared.isExportedIncludingDerivedSymbols(name: "_$s15SymbolTestsCore6ActorsO9ActorTestC11mutateStateyyF", in: unsafeMachOFile) == true)
-        #expect(SwiftSymbolIndexStore.shared.isExportedIncludingDerivedSymbols(name: "_$s15SymbolTestsCore10AttributesO18ObjCAttributeClassC17objcDynamicMethodyyF", in: unsafeMachOFile) == false)
-        #expect(SwiftSymbolIndexStore.shared.isExportedIncludingDerivedSymbols(name: "_$s15SymbolTestsCore7ClassesO25ExternalSwiftSubclassTestC14instanceMethodSSyF", in: unsafeMachOFile) == false)
+        #expect(SwiftSymbolIndexStore.shared.isExported(name: "_$s12SwiftFixture6ActorsO9ActorTestC11mutateStateyyF", in: unsafeMachOFile) == false)
+        #expect(SwiftSymbolIndexStore.shared.isExportedIncludingDerivedSymbols(name: "_$s12SwiftFixture6ActorsO9ActorTestC11mutateStateyyF", in: unsafeMachOFile) == true)
+        #expect(SwiftSymbolIndexStore.shared.isExportedIncludingDerivedSymbols(name: "_$s12SwiftFixture10AttributesO18ObjCAttributeClassC17objcDynamicMethodyyF", in: unsafeMachOFile) == false)
+        #expect(SwiftSymbolIndexStore.shared.isExportedIncludingDerivedSymbols(name: "_$s12SwiftFixture7ClassesO08ExternalA12SubclassTestC14instanceMethodSSyF", in: unsafeMachOFile) == false)
 
         let filteredOutput = try await buildOutput(exportedOnly: true)
         #expect(filteredOutput.contains("func mutateState()"))
@@ -174,10 +174,10 @@ final class ExportedOnlyInterfaceTests: MachOFileTests, @unchecked Sendable {
     /// synthesized conformance — and the conformance clause itself remains.
     @Test func emptiedConformanceExtensionKeepsItsClause() async throws {
         let defaultOutput = try await buildOutput(exportedOnly: false)
-        #expect(defaultOutput.contains("extension SymbolTestsCore.Enums.RawValueEnumTest: Swift.Equatable {\n"))
+        #expect(defaultOutput.contains("extension SwiftFixture.Enums.RawValueEnumTest: Swift.Equatable {\n"))
 
         let filteredOutput = try await buildOutput(exportedOnly: true)
-        #expect(filteredOutput.contains("extension SymbolTestsCore.Enums.RawValueEnumTest: Swift.Equatable {}"))
+        #expect(filteredOutput.contains("extension SwiftFixture.Enums.RawValueEnumTest: Swift.Equatable {}"))
     }
 
     /// The filter's drop condition IS the annotation's emit condition, so

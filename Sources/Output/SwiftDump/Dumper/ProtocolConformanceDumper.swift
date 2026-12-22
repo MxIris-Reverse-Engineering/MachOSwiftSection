@@ -3,11 +3,11 @@ import MachOKit
 import MachOSwiftSection
 import Semantic
 import Demangling
-import Utilities
+import SwiftSectionUtilities
 import OrderedCollections
 @_spi(Internals) import SwiftSymbols
 @_spi(Internals) import SwiftInspection
-import SwiftDeclarationRendering
+@_spi(Internals) import SwiftDeclarationRendering
 
 package struct ProtocolConformanceDumper<MachO: MachOFieldLayoutRenderable>: ConformedDumper {
     package let dumped: ProtocolConformance
@@ -77,7 +77,9 @@ package struct ProtocolConformanceDumper<MachO: MachOFieldLayoutRenderable>: Con
 
             if dumped.resilientWitnesses.isEmpty {
                 Space()
-                if configuration.printConformancePWTAddress, let proto = dumped.protocol?.resolved {
+                // A witness provider lists the requirements on its own: each
+                // one's witness lines need the slot it is read from.
+                if configuration.printConformancePWTAddress || configuration.witnessImplementationProvider != nil, let proto = dumped.protocol?.resolved {
                     Standard("{")
                     let protocolModel = try Protocol(descriptor: proto, in: machO.context)
                     if !protocolModel.requirements.isEmpty, let witnessTablePattern = dumped.witnessTablePattern {
@@ -89,10 +91,20 @@ package struct ProtocolConformanceDumper<MachO: MachOFieldLayoutRenderable>: Con
                             let slotOffset = witnessTablePattern.offset + MemoryLayout<StoredPointer>.size * (requirementIndex + 1)
                             let requirementName = try await _requirementName(for: requirement)
                             let requirementFlags = requirement.layout.flags
-                            configuration.memberAddressComment(offset: slotOffset, addressString: machO.addressString(forOffset: slotOffset), label: "Protocol Witness Table[\(requirementIndex)]")
+                            if configuration.printConformancePWTAddress {
+                                configuration.memberAddressComment(offset: slotOffset, addressString: machO.addressString(forOffset: slotOffset), label: "Protocol Witness Table[\(requirementIndex)]")
+                            }
                             configuration.indentString
                             Comment("Kind: \(requirementFlags.kind?.description ?? "Unknown"), isAsync: \(requirementFlags.isAsync), isInstance: \(requirementFlags.isInstance)")
                             BreakLine()
+                            if let witnessImplementationProvider = configuration.witnessImplementationProvider,
+                               let recordKind = WitnessRecordKind(requirementFlags: requirementFlags) {
+                                let slotAddress = ConformanceWitnessSites.slotAddress(ofRequirementAt: requirementIndex, witnessTablePatternOffset: witnessTablePattern.offset, in: machO)
+                                await WitnessImplementationLines.lines(
+                                    for: WitnessImplementationLines.answer(for: WitnessSite(location: .slot(address: slotAddress), recordKind: recordKind), provider: witnessImplementationProvider, in: machO),
+                                    configuration: configuration
+                                )
+                            }
                             if let requirementName {
                                 configuration.indentString
                                 requirementName
@@ -116,7 +128,16 @@ package struct ProtocolConformanceDumper<MachO: MachOFieldLayoutRenderable>: Con
                     if configuration.printMemberAddress, let implementationOffset = resilientWitness.implementationOffset, let implementationAddressString = resilientWitness.implementationAddressString(in: machO) {
                         configuration.memberAddressComment(offset: implementationOffset, addressString: implementationAddressString)
                     }
-                    
+
+                    if let witnessImplementationProvider = configuration.witnessImplementationProvider,
+                       let implementationOffset = resilientWitness.implementationOffset,
+                       let recordKind = ConformanceWitnessSites.recordKind(of: try? resilientWitness.requirement(in: machO.context), in: machO) {
+                        await WitnessImplementationLines.lines(
+                            for: WitnessImplementationLines.answer(for: WitnessSite(location: .record(address: machO.address(forOffset: implementationOffset)), recordKind: recordKind), provider: witnessImplementationProvider, in: machO),
+                            configuration: configuration
+                        )
+                    }
+
                     Indent(level: 1)
 
                     if let symbols = resilientWitness.implementationSymbols(in: machO), let node = Self.demangledSymbol(for: symbols, typeName: typeNameString, visitedNodes: visitedNodes, in: machO)?.demangledNode {

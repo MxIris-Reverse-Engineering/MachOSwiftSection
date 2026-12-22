@@ -16,14 +16,16 @@ import SwiftSectionFixtureSupport
 ///   - `AnyObject.self` flags (`0x0`) — anchor `classConstraint` (`.class`);
 ///     `Any.self` reading `.any` is pinned by `FlagWordDecodingTests`.
 @Suite
-@FixtureSuite
-final class ExistentialTypeFlagsTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
+final class ExistentialTypeFlagsTests: MachOSwiftSectionFixtureTests, HandWrittenCoverage, @unchecked Sendable {
+    static let testedTypeName = "ExistentialTypeFlags"
+    static let coveredMemberNames: Set<String> = ["classConstraint", "hasSuperclassConstraint", "init(rawValue:)", "numberOfWitnessTables", "rawValue", "specialProtocol"]
+
     @Test("init(rawValue:)") func initializer() async throws {
         let result = try usingInProcessOnly { context in
             let metadata = try ExistentialTypeMetadata.resolve(at: InProcessMetadataPicker.stdlibAnyExistential, in: context)
             return ExistentialTypeFlags(rawValue: metadata.layout.flags.rawValue).rawValue
         }
-        #expect(result == ExistentialTypeFlagsBaseline.stdlibAnyExistential.rawValue)
+        #expect(result == 0x8000_0000)
     }
 
     @Test func rawValue() async throws {
@@ -31,7 +33,7 @@ final class ExistentialTypeFlagsTests: MachOSwiftSectionFixtureTests, @unchecked
             try ExistentialTypeMetadata.resolve(at: InProcessMetadataPicker.stdlibAnyExistential, in: context)
                 .layout.flags.rawValue
         }
-        #expect(result == ExistentialTypeFlagsBaseline.stdlibAnyExistential.rawValue)
+        #expect(result == 0x8000_0000)
     }
 
     @Test func numberOfWitnessTables() async throws {
@@ -39,7 +41,7 @@ final class ExistentialTypeFlagsTests: MachOSwiftSectionFixtureTests, @unchecked
             try ExistentialTypeMetadata.resolve(at: InProcessMetadataPicker.stdlibAnyExistential, in: context)
                 .layout.flags.numberOfWitnessTables
         }
-        #expect(result == ExistentialTypeFlagsBaseline.stdlibAnyExistential.numberOfWitnessTables)
+        #expect(result == 0)
     }
 
     @Test func classConstraint() async throws {
@@ -49,7 +51,7 @@ final class ExistentialTypeFlagsTests: MachOSwiftSectionFixtureTests, @unchecked
             try ExistentialTypeMetadata.resolve(at: InProcessMetadataPicker.stdlibAnyObjectExistential, in: context)
                 .layout.flags.classConstraint.rawValue
         }
-        #expect(result == ExistentialTypeFlagsBaseline.stdlibAnyObjectExistential.classConstraintRawValue)
+        #expect(result == 0)
     }
 
     @Test func hasSuperclassConstraint() async throws {
@@ -57,7 +59,7 @@ final class ExistentialTypeFlagsTests: MachOSwiftSectionFixtureTests, @unchecked
             try ExistentialTypeMetadata.resolve(at: InProcessMetadataPicker.stdlibAnyExistential, in: context)
                 .layout.flags.hasSuperclassConstraint
         }
-        #expect(result == ExistentialTypeFlagsBaseline.stdlibAnyExistential.hasSuperclassConstraint)
+        #expect(result == false)
     }
 
     @Test func specialProtocol() async throws {
@@ -65,6 +67,6 @@ final class ExistentialTypeFlagsTests: MachOSwiftSectionFixtureTests, @unchecked
             try ExistentialTypeMetadata.resolve(at: InProcessMetadataPicker.stdlibAnyExistential, in: context)
                 .layout.flags.specialProtocol?.rawValue
         }
-        #expect(result == ExistentialTypeFlagsBaseline.stdlibAnyExistential.specialProtocolRawValue)
+        #expect(result == 0)
     }
 }

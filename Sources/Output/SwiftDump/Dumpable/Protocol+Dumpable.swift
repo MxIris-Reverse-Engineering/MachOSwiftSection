@@ -4,7 +4,7 @@ import MachOSwiftSection
 import MachOFoundation
 import SwiftSymbols
 import Semantic
-import Utilities
+import SwiftSectionUtilities
 import Demangling
 @_spi(Internals) import SwiftInspection
 import SwiftDeclarationRendering

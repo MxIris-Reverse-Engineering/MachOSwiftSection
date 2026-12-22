@@ -1,0 +1,29 @@
+// MARK: - Types
+
+enum SwiftFixture.Operators {}
+struct SwiftFixture.Operators.OperatorTestType {
+    var value: Swift.Int
+
+    /* Allocator */
+    SwiftFixture.Operators.OperatorTestType.init(value: Swift.Int) -> SwiftFixture.Operators.OperatorTestType
+
+    /* Variable */
+    SwiftFixture.Operators.OperatorTestType.value.getter : Swift.Int
+    SwiftFixture.Operators.OperatorTestType.value.setter : Swift.Int
+
+    /* Static Function */
+    static SwiftFixture.Operators.OperatorTestType.+ infix(SwiftFixture.Operators.OperatorTestType, SwiftFixture.Operators.OperatorTestType) -> SwiftFixture.Operators.OperatorTestType
+    static SwiftFixture.Operators.OperatorTestType.- infix(SwiftFixture.Operators.OperatorTestType, SwiftFixture.Operators.OperatorTestType) -> SwiftFixture.Operators.OperatorTestType
+    static SwiftFixture.Operators.OperatorTestType.* infix(SwiftFixture.Operators.OperatorTestType, SwiftFixture.Operators.OperatorTestType) -> SwiftFixture.Operators.OperatorTestType
+    static SwiftFixture.Operators.OperatorTestType.- prefix(SwiftFixture.Operators.OperatorTestType) -> SwiftFixture.Operators.OperatorTestType
+    static SwiftFixture.Operators.OperatorTestType.+= infix(inout SwiftFixture.Operators.OperatorTestType, SwiftFixture.Operators.OperatorTestType) -> ()
+    static SwiftFixture.Operators.OperatorTestType.< infix(SwiftFixture.Operators.OperatorTestType, SwiftFixture.Operators.OperatorTestType) -> Swift.Bool
+    static SwiftFixture.Operators.OperatorTestType.<=> infix(SwiftFixture.Operators.OperatorTestType, SwiftFixture.Operators.OperatorTestType) -> Swift.Int
+    static SwiftFixture.Operators.OperatorTestType.== infix(SwiftFixture.Operators.OperatorTestType, SwiftFixture.Operators.OperatorTestType) -> Swift.Bool
+}
+
+// MARK: - Protocol Conformances
+
+extension SwiftFixture.Operators.OperatorTestType: Swift.Equatable {
+    protocol witness for static Swift.Equatable.== infix(A, A) -> Swift.Bool in conformance SwiftFixture.Operators.OperatorTestType : Swift.Equatable in SwiftFixture
+}

@@ -13,17 +13,17 @@ import SwiftSectionFixtureSupport
 /// protocol (evolution proposal `existential-any`).
 @Suite
 final class ConstrainedExistentialFieldDumpTests: MachOFileTests, SnapshotDumpableTests, @unchecked Sendable {
-    override class var fileName: MachOFileName { .SymbolTestsCore }
+    override class var fileName: MachOFileName { .SwiftFixture }
 
     @Test func dumpNamesTheProtocolOfAConstrainedExistentialField() async throws {
         let dump = try await collectDumpTypes(for: machOFile, options: [.struct])
         let fieldLines = dump.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
         let boxed = try #require(fieldLines.first { $0.hasPrefix("var boxed: ") })
         let optionalBoxed = try #require(fieldLines.first { $0.hasPrefix("var optionalBoxed: ") })
-        #expect(boxed.hasPrefix("var boxed: any SymbolTestsCore.GenericFieldLayout.Boxed<"), "\(boxed)")
+        #expect(boxed.hasPrefix("var boxed: any SwiftFixture.GenericFieldLayout.Boxed<"), "\(boxed)")
         #expect(boxed.contains("Swift.Int"), "\(boxed)")
         #expect(!boxed.contains("symbolic existential type"), "\(boxed)")
-        #expect(optionalBoxed.hasPrefix("var optionalBoxed: (any SymbolTestsCore.GenericFieldLayout.Boxed<"), "\(optionalBoxed)")
+        #expect(optionalBoxed.hasPrefix("var optionalBoxed: (any SwiftFixture.GenericFieldLayout.Boxed<"), "\(optionalBoxed)")
         #expect(optionalBoxed.contains("Swift.String"), "\(optionalBoxed)")
     }
 }

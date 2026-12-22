@@ -360,3 +360,4 @@ private func renderNestedFieldOffsetTree(_ nodes: [NestedFieldOffset], ancestors
 | 2026-11-26 | 收尾判断 | 不另写使用指南或实现说明：拼写规则写在术语表「C-imported type name spelling」，两份类型名的契约写在 SwiftLayout 模块文档，渲染入口写在 `FieldLayoutRendererReaderSpecialization.md`。没有新术语，更新了既有词条 |
 | 2026-11-26 | 实现完成，待用户看过后收尾 | 三步与文档都已提交到功能分支；在本地合进 `next` 的常驻检出，不推送 |
 | 2026-11-26 | Implemented，取号 0109 | 用户验收后与 IntegrationTests 的演进套件合并一起落地、推送 `next`；它先进入 `next`，取 0109。 |
+| 2026-12-09 | 后续修正：名字表收直接位于 `__C_Synthesized` 的相关实体 | 相关实体的 ABI 名是它所关联的枚举的（`ASDErrorCode`），不是对结构体的改名；结构体由 importer 在顶层命名，描述符的名字（`ASDError`）就是它的 Swift 名，声明行一直在用。不收它时，引用处只能退回 mangling 的拼法，而类型打印器连这个也没印出来（见 [0106](0106-c-imported-type-name-spelling.md) 同日一行） |

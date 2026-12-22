@@ -323,14 +323,10 @@ extension IndexerConformanceProvider: ConformanceProvider {
             // `SwiftDeclarationIndexer` itself extracts the type node when
             // it indexes extensions/protocol conformances.
             //
-            // Kind is hardcoded `.class` rather than derived from
-            // `Node.typeKind` for the same reason as
-            // `baseClassConstraintTypeName`: that helper mis-tags a
-            // class nested inside a struct as `.struct`. A
-            // `superclassType` link is class-by-construction (the
-            // `superclassTypeMangledName` ABI slot only exists on
-            // class descriptors), so we can commit to `.class`
-            // unconditionally.
+            // Kind is `.class` without inspecting the node, as in
+            // `baseClassConstraintTypeName`: a `superclassType` link is
+            // class-by-construction (the `superclassTypeMangledName` ABI
+            // slot only exists on class descriptors).
             guard let superNode = superNode.first(of: .type) else {
                 continue
             }

@@ -15,7 +15,7 @@ import OrderedCollections
 /// A marked print (`SwiftDeclarationPrintConfiguration.marksOptionalContent`),
 /// projected to a configuration, reads byte for byte as printing with that
 /// configuration — for every root type, root protocol and extension of the
-/// SymbolTestsCore fixture, printed in process (the runtime layout path,
+/// SwiftFixture fixture, printed in process (the runtime layout path,
 /// which RuntimeViewer takes) and from the file (the static layout path).
 ///
 /// RuntimeViewer's Find searches one marked print per declaration under
@@ -170,7 +170,7 @@ final class VisibilityRegionProjectionTests: MachOSwiftSectionFixtureTests, @unc
     // MARK: - The exported-only filter
 
     /// The exported-only filter over `internal` declarations, which
-    /// `SymbolTestsCore` exports (evolution proposal
+    /// `SwiftFixture` exports (evolution proposal
     /// `exported-only-marking-mode`): a definition, member, stored property
     /// or extension the filter leaves out is marked instead, and the
     /// separators and line breaks around it go with it. `ExportedOnlyFixture`

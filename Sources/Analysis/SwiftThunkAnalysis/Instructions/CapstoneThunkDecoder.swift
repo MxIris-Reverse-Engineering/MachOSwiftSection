@@ -37,13 +37,17 @@ public enum CapstoneThunkDecoder {
     ///
     /// The thunks carry no symbol and no size — they sit in a stripped
     /// `__TEXT` where the next function begins immediately — so the end has to
-    /// be *derived*. The rule is the standard linear-sweep one: a `ret`, or a
+    /// be *derived*. The rule is the standard linear-sweep one: a `ret`, a
     /// `b` whose target lies outside the bytes decoded so far (a tail call),
-    /// ends the function **provided** no conditional branch already seen
-    /// points past it. That proviso is what keeps the two halves of an
-    /// `if #available` together: the satisfied branch ends in a `b` over the
-    /// unsatisfied one, and stopping there would silently drop one of the two
-    /// candidates — which is the whole answer this module exists to produce.
+    /// or a `b` back into the function ends the function **provided** no
+    /// branch already seen points past it. That proviso is what keeps the two
+    /// halves of an `if #available` together: the satisfied branch ends in a
+    /// `b` over the unsatisfied one, and stopping there would silently drop
+    /// one of the two candidates — which is the whole answer this module
+    /// exists to produce. A `b` back never falls through either: a slow path
+    /// placed after the `ret` ends by branching back to the epilogue it
+    /// shares with the fast path (Ducky's stripped copy of the mangled-name
+    /// helper), and reading on past it took in the next function.
     public static func decodeFunction(
         machineCode: Data,
         startAddress: UInt64,
@@ -77,10 +81,15 @@ public enum CapstoneThunkDecoder {
                 // thunk tail-calls the image's own
                 // `__swift_instantiateConcreteTypeFromMangledNameV2` copy,
                 // which follows it), and reading it as a jump would extend
-                // this function into that one.
+                // this function into that one. A jump forward carries the
+                // function past itself; any `b` that does not — a tail call,
+                // or a jump back to code already decoded — never falls
+                // through, so the function ends here unless an earlier
+                // branch lands further on.
                 if isInFunction(target), !isKnownFunction(target) {
                     furthestInFunctionTarget = max(furthestInFunctionTarget, target)
-                } else if instruction.address >= furthestInFunctionTarget {
+                }
+                if instruction.address >= furthestInFunctionTarget {
                     return functionInstructions
                 }
             case .indirectBranch:
@@ -138,12 +147,14 @@ public enum CapstoneThunkDecoder {
         return operation
     }
 
-    /// The general-purpose registers an instruction writes, per the
-    /// disassembler's register-access list (explicit and implicit).
+    /// The general-purpose and SIMD&FP registers an instruction writes, per
+    /// the disassembler's register-access list (explicit and implicit).
     private static func writtenRegisters(of instruction: borrowing InstructionView<AArch64>) -> [ThunkRegister] {
         var registers: [ThunkRegister] = []
         for register in instruction.registersAccessed().written + instruction.implicitRegistersWritten {
-            guard let thunkRegister = thunkRegister(from: register), !registers.contains(thunkRegister) else { continue }
+            guard let thunkRegister = generalPurposeRegister(from: register) ?? simdRegister(from: register)?.register,
+                  !registers.contains(thunkRegister)
+            else { continue }
             registers.append(thunkRegister)
         }
         return registers
@@ -189,7 +200,25 @@ public enum CapstoneThunkDecoder {
                 return .moveRegister(destination: destination, source: source)
             }
             return .unmodelled(writtenRegisters: [])
+        case .movk:
+            // `movk w0, #0x6500, lsl #16`: the immediate and its shift are
+            // kept apart, since the shift says which bits are replaced.
+            guard let destination = register(at: 0, of: operands),
+                  operands.count > 1,
+                  let value = operands[1].immediateValue
+            else { return .unmodelled(writtenRegisters: []) }
+            let shift: Int
+            if let operandShift = operands[1].shift {
+                guard operandShift.type == .lsl, operandShift.value < 64 else { return .unmodelled(writtenRegisters: []) }
+                shift = Int(operandShift.value)
+            } else {
+                shift = 0
+            }
+            return .moveImmediateKeepingOtherBits(destination: destination, value: value, shift: shift)
+        case .fmov:
+            return lowSIMDWordMove(of: operands) ?? .unmodelled(writtenRegisters: [])
         case .ldr, .ldur:
+            if let simdAccess = simdMemoryAccess(registerCount: 1, isLoad: true, of: instruction) { return simdAccess }
             guard let destination = register(at: 0, of: operands) else { return .unmodelled(writtenRegisters: []) }
             // `ldr xN, <label>`: Capstone gives the label as a memory operand
             // with no base register, whose displacement is the slot's address.
@@ -207,6 +236,7 @@ public enum CapstoneThunkDecoder {
                 displacement: memory.displacement
             )
         case .ldp:
+            if let simdAccess = simdMemoryAccess(registerCount: 2, isLoad: true, of: instruction) { return simdAccess }
             guard let first = register(at: 0, of: operands),
                   let second = register(at: 1, of: operands),
                   let memory = memoryOperand(at: 2, of: instruction)
@@ -219,12 +249,14 @@ public enum CapstoneThunkDecoder {
                 adjustsBase: writesBack(instruction)
             )
         case .str, .stur:
+            if let simdAccess = simdMemoryAccess(registerCount: 1, isLoad: false, of: instruction) { return simdAccess }
             guard let source = register(at: 0, of: operands),
                   let memory = memoryOperand(at: 1, of: instruction),
                   !writesBack(instruction)
             else { return .unmodelled(writtenRegisters: []) }
             return .storeToMemory(source: source, base: memory.base, displacement: memory.displacement)
         case .stp:
+            if let simdAccess = simdMemoryAccess(registerCount: 2, isLoad: false, of: instruction) { return simdAccess }
             guard let first = register(at: 0, of: operands),
                   let second = register(at: 1, of: operands),
                   let memory = memoryOperand(at: 2, of: instruction)
@@ -304,6 +336,80 @@ public enum CapstoneThunkDecoder {
         }
     }
 
+    /// A load or store of one or two SIMD&FP registers, or `nil` when the
+    /// instruction's first operand is not a SIMD&FP register (the caller then
+    /// reads it as a general-purpose access).
+    ///
+    /// Only the `d` (one word) and `q` (two words) widths are modelled — the
+    /// ones that carry pointers. A narrower width, a literal load, an indexed
+    /// address and the write-back forms come back as
+    /// ``ThunkOperation/unmodelled(writtenRegisters:)``, which ``operation(from:)``
+    /// fills with the registers the instruction writes.
+    private static func simdMemoryAccess(
+        registerCount: Int,
+        isLoad: Bool,
+        of instruction: borrowing InstructionView<AArch64>
+    ) -> ThunkOperation? {
+        let operands = instruction.operands
+        guard let firstOperandRegister = operands.first?.register,
+              let firstRegister = simdRegister(from: firstOperandRegister)
+        else { return nil }
+        var registers = [firstRegister.register]
+        if registerCount == 2 {
+            guard operands.count > 1,
+                  let secondOperandRegister = operands[1].register,
+                  let secondRegister = simdRegister(from: secondOperandRegister),
+                  secondRegister.wordCount == firstRegister.wordCount
+            else { return .unmodelled(writtenRegisters: []) }
+            registers.append(secondRegister.register)
+        }
+        guard let wordsPerRegister = firstRegister.wordCount,
+              !writesBack(instruction),
+              let memory = memoryOperand(at: registerCount, of: instruction)
+        else { return .unmodelled(writtenRegisters: []) }
+        if isLoad {
+            return .loadSIMDRegistersFromMemory(
+                destinations: registers,
+                base: memory.base,
+                displacement: memory.displacement,
+                wordsPerRegister: wordsPerRegister
+            )
+        }
+        return .storeSIMDRegistersToMemory(
+            sources: registers,
+            base: memory.base,
+            displacement: memory.displacement,
+            wordsPerRegister: wordsPerRegister
+        )
+    }
+
+    /// `fmov xN, dM` / `fmov dM, xN` as
+    /// ``ThunkOperation/moveLowSIMDWord(destination:source:)``, or `nil` for
+    /// every other `fmov`: the 32- and 16-bit forms (`w` / `s` / `h`), the
+    /// upper half of a `q` register (`v0.d[1]`, which carries a vector
+    /// index), a move between two SIMD&FP registers and the immediate form.
+    /// The zero register is a source like any other (`fmov d0, xzr`); it is
+    /// never a destination worth reading.
+    private static func lowSIMDWordMove(of operands: [AArch64.Operand]) -> ThunkOperation? {
+        guard operands.count == 2,
+              let destinationRegister = operands[0].register,
+              let sourceRegister = operands[1].register,
+              operands[0].vectorIndex == nil,
+              operands[1].vectorIndex == nil
+        else { return nil }
+        if isDoubleWordRegister(destinationRegister),
+           let destination = generalPurposeRegister(from: destinationRegister),
+           let source = simdRegister(from: sourceRegister), source.wordCount == 1 {
+            return .moveLowSIMDWord(destination: destination, source: source.register)
+        }
+        if let destination = simdRegister(from: destinationRegister), destination.wordCount == 1,
+           isDoubleWordRegister(sourceRegister) || sourceRegister == .xzr,
+           let source = generalPurposeRegister(from: sourceRegister) {
+            return .moveLowSIMDWord(destination: destination.register, source: source)
+        }
+        return nil
+    }
+
     private static func semanticInstruction(of instruction: borrowing InstructionView<AArch64>) -> AArch64Ins? {
         // v6 reports an alias's real opcode with the displayed alias's operands:
         // `mov x0, x1` is `orr` with two operands. The alias decides how those
@@ -334,9 +440,14 @@ public enum CapstoneThunkDecoder {
         }
     }
 
+    /// The general-purpose register (or stack pointer) at `index`. A SIMD&FP
+    /// register reads as `nil`, so an instruction on one — a vector `mov`, a
+    /// `umov` — never passes for the general-purpose operation it resembles;
+    /// the SIMD&FP loads and stores are read by ``simdMemoryAccess(registerCount:isLoad:of:)``,
+    /// and `fmov` between the two files by ``lowSIMDWordMove(of:)``.
     private static func register(at index: Int, of operands: [AArch64.Operand]) -> ThunkRegister? {
         guard index < operands.count, let register = operands[index].register else { return nil }
-        return thunkRegister(from: register)
+        return generalPurposeRegister(from: register)
     }
 
     private static func immediateValue(at index: Int, of operands: [AArch64.Operand]) -> Int64? {
@@ -354,7 +465,7 @@ public enum CapstoneThunkDecoder {
         guard index < operands.count, let memory = operands[index].memory else { return nil }
         // An indexed load reads a register this analysis does not track, so it
         // is not a plain displacement and must not be reported as one.
-        guard memory.index == nil, let base = thunkRegister(from: memory.base) else { return nil }
+        guard memory.index == nil, let base = generalPurposeRegister(from: memory.base) else { return nil }
         // v6 places the post-index update in mem.disp; the access itself still
         // reads the old base. The evaluator separately refuses write-back.
         return (base: base, displacement: instruction.isPostIndex ? 0 : memory.displacement)
@@ -370,7 +481,7 @@ public enum CapstoneThunkDecoder {
 
     /// Folds Capstone's separate 32-bit and 64-bit register spellings onto one
     /// register number; see ``ThunkRegister``.
-    private static func thunkRegister(from register: AArch64Reg) -> ThunkRegister? {
+    private static func generalPurposeRegister(from register: AArch64Reg) -> ThunkRegister? {
         switch register {
         case .fp:
             return ThunkRegister(number: 29)
@@ -393,6 +504,31 @@ public enum CapstoneThunkDecoder {
         }
         if rawValue >= firstDoubleWordRegister, rawValue <= Int(AArch64Reg.x28.rawValue) {
             return ThunkRegister(number: rawValue - firstDoubleWordRegister)
+        }
+        return nil
+    }
+
+    /// Capstone's five SIMD&FP spellings — `b`, `h`, `s`, `d`, `q`; a vector
+    /// operand (`v0.2d`) is reported as its `q` register — each a contiguous
+    /// run of 32, with the 64-bit words one register of that width holds
+    /// when the analysis models its loads and stores.
+    private static let simdRegisterWidths: [(first: AArch64Reg, last: AArch64Reg, wordCount: Int?)] = [
+        (first: .b0, last: .b31, wordCount: nil),
+        (first: .h0, last: .h31, wordCount: nil),
+        (first: .s0, last: .s31, wordCount: nil),
+        (first: .d0, last: .d31, wordCount: 1),
+        (first: .q0, last: .q31, wordCount: 2),
+    ]
+
+    /// Folds every width of a SIMD&FP register onto ``ThunkRegister/simd(_:)``,
+    /// with the words that width holds when its loads and stores are modelled.
+    private static func simdRegister(from register: AArch64Reg) -> (register: ThunkRegister, wordCount: Int?)? {
+        let rawValue = Int(register.rawValue)
+        for width in simdRegisterWidths {
+            let firstRawValue = Int(width.first.rawValue)
+            if rawValue >= firstRawValue, rawValue <= Int(width.last.rawValue) {
+                return (register: .simd(rawValue - firstRawValue), wordCount: width.wordCount)
+            }
         }
         return nil
     }

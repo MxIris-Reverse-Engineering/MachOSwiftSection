@@ -83,7 +83,7 @@ final class RecursiveNestedFieldOffsetExpansionTests: MachOSwiftSectionFixtureTe
         configuration.printFieldOffset = true
         configuration.printExpandedFieldOffsets = true
 
-        let type = try #require(try findFixtureStruct(named: structTypeName), "fixture struct \(structTypeName) not found — rebuild SymbolTestsCore")
+        let type = try #require(try findFixtureStruct(named: structTypeName), "fixture struct \(structTypeName) not found — rebuild SwiftFixture")
         guard case .struct(let structType) = type else {
             Issue.record("\(structTypeName) resolved to a non-struct")
             return []

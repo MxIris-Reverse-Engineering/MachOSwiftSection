@@ -84,7 +84,7 @@ layout / spare-bit / per-case type layout 全部集中到这里。`SwiftDump` �
   复现 harness：`Tests/IntegrationTests/SwiftInterface/RenderingVerificationTests.swift`（维护者验证工具，
   框架 / options / 输出目录由 `$RV_FRAMEWORKS` / `$RV_OPTS` / `$RV_OUT` 控制，默认全开）——在两个
   checkout 各跑一次、`diff` 两个输出目录即可对比。
-- **dump 路径未变**：`SymbolTestsCoreDumpSnapshotTests`（MachOFile，`.test` 配置，59 个用例）继续通过，
+- **dump 路径未变**：`SwiftFixtureDumpSnapshotTests`（MachOFile，`.test` 配置，59 个用例）继续通过，
   证明 dumper 去重未改变声明渲染。
 - **全矩阵 old(main) vs new 对比（SwiftUI/SwiftUICore × MachOFile/MachOImage × 全 options，dump 经 factory 带 metadata）**：
   - **Dump 输出：5/5 逐字节完全一致**（含 dump-SwiftUICore-image 469830 行）。dumper 去重对输出零影响。

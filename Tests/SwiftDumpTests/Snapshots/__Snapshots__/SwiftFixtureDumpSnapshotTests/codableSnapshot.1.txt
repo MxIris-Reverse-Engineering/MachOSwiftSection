@@ -1,0 +1,374 @@
+// MARK: - Types
+
+enum SwiftFixture.CodableTests {}
+struct SwiftFixture.CodableTests.SynthesizedCodableTest {
+    var identifier: Swift.Int
+    var name: Swift.String
+    var optionalValue: Swift.Double?
+
+    /* Allocator */
+    SwiftFixture.CodableTests.SynthesizedCodableTest.init(identifier: Swift.Int, name: Swift.String, optionalValue: Swift.Double?) -> SwiftFixture.CodableTests.SynthesizedCodableTest
+    SwiftFixture.CodableTests.SynthesizedCodableTest.init(from: any Swift.Decoder) throws -> SwiftFixture.CodableTests.SynthesizedCodableTest
+
+    /* Variable */
+    SwiftFixture.CodableTests.SynthesizedCodableTest.optionalValue.getter : Swift.Double?
+    SwiftFixture.CodableTests.SynthesizedCodableTest.optionalValue.setter : Swift.Double?
+    SwiftFixture.CodableTests.SynthesizedCodableTest.identifier.getter : Swift.Int
+    SwiftFixture.CodableTests.SynthesizedCodableTest.identifier.setter : Swift.Int
+    SwiftFixture.CodableTests.SynthesizedCodableTest.name.getter : Swift.String
+    SwiftFixture.CodableTests.SynthesizedCodableTest.name.setter : Swift.String
+
+    /* Function */
+    SwiftFixture.CodableTests.SynthesizedCodableTest.encode(to: any Swift.Encoder) throws -> ()
+}
+struct SwiftFixture.CodableTests.CustomCodableTest {
+    var displayName: Swift.String
+    var hiddenCount: Swift.Int
+
+    /* Allocator */
+    SwiftFixture.CodableTests.CustomCodableTest.init(displayName: Swift.String, hiddenCount: Swift.Int) -> SwiftFixture.CodableTests.CustomCodableTest
+    SwiftFixture.CodableTests.CustomCodableTest.init(from: any Swift.Decoder) throws -> SwiftFixture.CodableTests.CustomCodableTest
+
+    /* Variable */
+    SwiftFixture.CodableTests.CustomCodableTest.displayName.getter : Swift.String
+    SwiftFixture.CodableTests.CustomCodableTest.displayName.setter : Swift.String
+    SwiftFixture.CodableTests.CustomCodableTest.hiddenCount.getter : Swift.Int
+    SwiftFixture.CodableTests.CustomCodableTest.hiddenCount.setter : Swift.Int
+
+    /* Function */
+    SwiftFixture.CodableTests.CustomCodableTest.encode(to: any Swift.Encoder) throws -> ()
+}
+class SwiftFixture.CodableTests.CodableClassTest {
+    var identifier: Swift.Int
+    var label: Swift.String
+
+    /* [Getter] */ SwiftFixture.CodableTests.CodableClassTest.identifier.getter : Swift.Int
+    /* [Setter] */ SwiftFixture.CodableTests.CodableClassTest.identifier.setter : Swift.Int
+    /* [Modify] */ SwiftFixture.CodableTests.CodableClassTest.identifier.modify : Swift.Int
+    /* [Getter] */ SwiftFixture.CodableTests.CodableClassTest.label.getter : Swift.String
+    /* [Setter] */ SwiftFixture.CodableTests.CodableClassTest.label.setter : Swift.String
+    /* [Modify] */ SwiftFixture.CodableTests.CodableClassTest.label.modify : Swift.String
+    /* [ Init ] */ SwiftFixture.CodableTests.CodableClassTest.__allocating_init(identifier: Swift.Int, label: Swift.String) -> SwiftFixture.CodableTests.CodableClassTest
+    /* [Method] */ func SwiftFixture.CodableTests.CodableClassTest.encode(to: any Swift.Encoder) throws -> ()
+    /* [ Init ] */ SwiftFixture.CodableTests.CodableClassTest.__allocating_init(from: any Swift.Decoder) throws -> SwiftFixture.CodableTests.CodableClassTest
+
+    /* Allocator */
+    SwiftFixture.CodableTests.CodableClassTest.__allocating_init(identifier: Swift.Int, label: Swift.String) -> SwiftFixture.CodableTests.CodableClassTest
+    SwiftFixture.CodableTests.CodableClassTest.__allocating_init(from: any Swift.Decoder) throws -> SwiftFixture.CodableTests.CodableClassTest
+
+    /* Deallocator */
+    SwiftFixture.CodableTests.CodableClassTest.__deallocating_deinit
+
+    /* Constructor */
+    SwiftFixture.CodableTests.CodableClassTest.init(identifier: Swift.Int, label: Swift.String) -> SwiftFixture.CodableTests.CodableClassTest
+    SwiftFixture.CodableTests.CodableClassTest.init(from: any Swift.Decoder) throws -> SwiftFixture.CodableTests.CodableClassTest
+
+    /* Destructor */
+    SwiftFixture.CodableTests.CodableClassTest.deinit
+
+    /* Variable */
+    SwiftFixture.CodableTests.CodableClassTest.identifier.getter : Swift.Int
+    SwiftFixture.CodableTests.CodableClassTest.identifier.setter : Swift.Int
+    SwiftFixture.CodableTests.CodableClassTest.label.getter : Swift.String
+    SwiftFixture.CodableTests.CodableClassTest.label.setter : Swift.String
+
+    /* Function */
+    SwiftFixture.CodableTests.CodableClassTest.encode(to: any Swift.Encoder) throws -> ()
+
+    /* [Method] Allocator */
+    method descriptor for SwiftFixture.CodableTests.CodableClassTest.__allocating_init(identifier: Swift.Int, label: Swift.String) -> SwiftFixture.CodableTests.CodableClassTest
+    method descriptor for SwiftFixture.CodableTests.CodableClassTest.__allocating_init(from: any Swift.Decoder) throws -> SwiftFixture.CodableTests.CodableClassTest
+
+    /* [Method] Variable */
+    method descriptor for SwiftFixture.CodableTests.CodableClassTest.identifier.getter : Swift.Int
+    method descriptor for SwiftFixture.CodableTests.CodableClassTest.identifier.setter : Swift.Int
+    method descriptor for SwiftFixture.CodableTests.CodableClassTest.label.getter : Swift.String
+    method descriptor for SwiftFixture.CodableTests.CodableClassTest.label.setter : Swift.String
+
+    /* [Method] Function */
+    method descriptor for SwiftFixture.CodableTests.CodableClassTest.encode(to: any Swift.Encoder) throws -> ()
+}
+enum SwiftFixture.CodableTests.CodableEnumTest {
+    case withValue(Swift.Int)
+    case withPair(left: Swift.String, right: Swift.Int)
+    case empty
+
+    /* Allocator */
+    SwiftFixture.CodableTests.CodableEnumTest.init(from: any Swift.Decoder) throws -> SwiftFixture.CodableTests.CodableEnumTest
+
+    /* Function */
+    SwiftFixture.CodableTests.CodableEnumTest.encode(to: any Swift.Encoder) throws -> ()
+}
+struct SwiftFixture.CodableTests.GenericCodableTest<A> where A: Swift.Decodable, A: Swift.Encodable {
+    var element: A
+    var metadata: [Swift.String : Swift.String]
+
+    /* Allocator */
+    SwiftFixture.CodableTests.GenericCodableTest.init(element: A, metadata: [Swift.String : Swift.String]) -> SwiftFixture.CodableTests.GenericCodableTest<A>
+    SwiftFixture.CodableTests.GenericCodableTest.init(from: any Swift.Decoder) throws -> SwiftFixture.CodableTests.GenericCodableTest<A>
+
+    /* Variable */
+    SwiftFixture.CodableTests.GenericCodableTest.metadata.getter : [Swift.String : Swift.String]
+    SwiftFixture.CodableTests.GenericCodableTest.metadata.setter : [Swift.String : Swift.String]
+    SwiftFixture.CodableTests.GenericCodableTest.element.getter : A
+    SwiftFixture.CodableTests.GenericCodableTest.element.setter : A
+
+    /* Function */
+    SwiftFixture.CodableTests.GenericCodableTest.encode(to: any Swift.Encoder) throws -> ()
+}
+enum SwiftFixture.CodableTests.GenericCodableTest.CodingKeys {
+    case element
+    case metadata
+
+    /* Allocator */
+    SwiftFixture.CodableTests.GenericCodableTest.CodingKeys.init(stringValue: Swift.String) -> SwiftFixture.CodableTests.GenericCodableTest<A>.CodingKeys?
+
+    /* Variable */
+    SwiftFixture.CodableTests.GenericCodableTest.CodingKeys.hashValue.getter : Swift.Int
+    SwiftFixture.CodableTests.GenericCodableTest.CodingKeys.stringValue.getter : Swift.String
+
+    /* Function */
+    SwiftFixture.CodableTests.GenericCodableTest.CodingKeys.hash(into: inout Swift.Hasher) -> ()
+
+    /* Static Function */
+    static SwiftFixture.CodableTests.GenericCodableTest.CodingKeys.== infix(SwiftFixture.CodableTests.GenericCodableTest<A>.CodingKeys, SwiftFixture.CodableTests.GenericCodableTest<A>.CodingKeys) -> Swift.Bool
+}
+enum SwiftFixture.CodableTests.CodableEnumTest.CodingKeys {
+    case empty
+    case withValue
+    case withPair
+}
+enum SwiftFixture.CodableTests.CodableEnumTest.EmptyCodingKeys {}
+enum SwiftFixture.CodableTests.CodableEnumTest.WithValueCodingKeys {
+    case _0
+}
+enum SwiftFixture.CodableTests.CodableEnumTest.WithPairCodingKeys {
+    case left
+    case right
+}
+enum SwiftFixture.CodableTests.CodableClassTest.CodingKeys {
+    case identifier
+    case label
+}
+enum SwiftFixture.CodableTests.CustomCodableTest.CodingKeys {
+    case displayName
+    case hiddenCount
+}
+enum SwiftFixture.CodableTests.SynthesizedCodableTest.CodingKeys {
+    case identifier
+    case name
+    case optionalValue
+}
+
+// MARK: - Protocol Conformances
+
+extension SwiftFixture.CodableTests.SynthesizedCodableTest: Swift.Decodable {
+    protocol witness for Swift.Decodable.init(from: any Swift.Decoder) throws -> A in conformance SwiftFixture.CodableTests.SynthesizedCodableTest : Swift.Decodable in SwiftFixture
+}
+extension SwiftFixture.CodableTests.SynthesizedCodableTest: Swift.Encodable {
+    protocol witness for Swift.Encodable.encode(to: any Swift.Encoder) throws -> () in conformance SwiftFixture.CodableTests.SynthesizedCodableTest : Swift.Encodable in SwiftFixture
+}
+extension SwiftFixture.CodableTests.CustomCodableTest: Swift.Decodable {
+    protocol witness for Swift.Decodable.init(from: any Swift.Decoder) throws -> A in conformance SwiftFixture.CodableTests.CustomCodableTest : Swift.Decodable in SwiftFixture
+}
+extension SwiftFixture.CodableTests.CustomCodableTest: Swift.Encodable {
+    protocol witness for Swift.Encodable.encode(to: any Swift.Encoder) throws -> () in conformance SwiftFixture.CodableTests.CustomCodableTest : Swift.Encodable in SwiftFixture
+}
+extension SwiftFixture.CodableTests.CodableClassTest: Swift.Decodable {
+    protocol witness for Swift.Decodable.init(from: any Swift.Decoder) throws -> A in conformance SwiftFixture.CodableTests.CodableClassTest : Swift.Decodable in SwiftFixture
+}
+extension SwiftFixture.CodableTests.CodableClassTest: Swift.Encodable {
+    protocol witness for Swift.Encodable.encode(to: any Swift.Encoder) throws -> () in conformance SwiftFixture.CodableTests.CodableClassTest : Swift.Encodable in SwiftFixture
+}
+extension SwiftFixture.CodableTests.CodableEnumTest: Swift.Decodable {
+    protocol witness for Swift.Decodable.init(from: any Swift.Decoder) throws -> A in conformance SwiftFixture.CodableTests.CodableEnumTest : Swift.Decodable in SwiftFixture
+}
+extension SwiftFixture.CodableTests.CodableEnumTest: Swift.Encodable {
+    protocol witness for Swift.Encodable.encode(to: any Swift.Encoder) throws -> () in conformance SwiftFixture.CodableTests.CodableEnumTest : Swift.Encodable in SwiftFixture
+}
+extension SwiftFixture.CodableTests.GenericCodableTest: Swift.Decodable {
+    protocol witness for Swift.Decodable.init(from: any Swift.Decoder) throws -> A in conformance SwiftFixture.CodableTests.GenericCodableTest<A> : Swift.Decodable in SwiftFixture
+}
+extension SwiftFixture.CodableTests.GenericCodableTest: Swift.Encodable {
+    protocol witness for Swift.Encodable.encode(to: any Swift.Encoder) throws -> () in conformance SwiftFixture.CodableTests.GenericCodableTest<A> : Swift.Encodable in SwiftFixture
+}
+extension SwiftFixture.CodableTests.SynthesizedCodableTest.CodingKeys: Swift.CustomStringConvertible {
+    protocol witness for Swift.CustomStringConvertible.description.getter : Swift.String in conformance SwiftFixture.CodableTests.SynthesizedCodableTest.CodingKeys : Swift.CustomStringConvertible in SwiftFixture
+}
+extension SwiftFixture.CodableTests.SynthesizedCodableTest.CodingKeys: Swift.CustomDebugStringConvertible {
+    protocol witness for Swift.CustomDebugStringConvertible.debugDescription.getter : Swift.String in conformance SwiftFixture.CodableTests.SynthesizedCodableTest.CodingKeys : Swift.CustomDebugStringConvertible in SwiftFixture
+}
+extension SwiftFixture.CodableTests.SynthesizedCodableTest.CodingKeys: Swift.Hashable {
+    base conformance descriptor for Swift.Hashable: Swift.Equatable
+    protocol witness for Swift.Hashable.hashValue.getter : Swift.Int in conformance SwiftFixture.CodableTests.SynthesizedCodableTest.CodingKeys : Swift.Hashable in SwiftFixture
+    protocol witness for Swift.Hashable.hash(into: inout Swift.Hasher) -> () in conformance SwiftFixture.CodableTests.SynthesizedCodableTest.CodingKeys : Swift.Hashable in SwiftFixture
+    protocol witness for Swift.Hashable._rawHashValue(seed: Swift.Int) -> Swift.Int in conformance SwiftFixture.CodableTests.SynthesizedCodableTest.CodingKeys : Swift.Hashable in SwiftFixture
+}
+extension SwiftFixture.CodableTests.SynthesizedCodableTest.CodingKeys: Swift.Equatable {
+    protocol witness for static Swift.Equatable.== infix(A, A) -> Swift.Bool in conformance SwiftFixture.CodableTests.SynthesizedCodableTest.CodingKeys : Swift.Equatable in SwiftFixture
+}
+extension SwiftFixture.CodableTests.CustomCodableTest.CodingKeys: Swift.CustomStringConvertible {
+    protocol witness for Swift.CustomStringConvertible.description.getter : Swift.String in conformance SwiftFixture.CodableTests.CustomCodableTest.CodingKeys : Swift.CustomStringConvertible in SwiftFixture
+}
+extension SwiftFixture.CodableTests.CustomCodableTest.CodingKeys: Swift.CustomDebugStringConvertible {
+    protocol witness for Swift.CustomDebugStringConvertible.debugDescription.getter : Swift.String in conformance SwiftFixture.CodableTests.CustomCodableTest.CodingKeys : Swift.CustomDebugStringConvertible in SwiftFixture
+}
+extension SwiftFixture.CodableTests.CustomCodableTest.CodingKeys: Swift.RawRepresentable {
+    associated type descriptor for Swift.RawRepresentable.RawValue
+    protocol witness for Swift.RawRepresentable.init(rawValue: A.RawValue) -> A? in conformance SwiftFixture.CodableTests.CustomCodableTest.CodingKeys : Swift.RawRepresentable in SwiftFixture
+    protocol witness for Swift.RawRepresentable.rawValue.getter : A.RawValue in conformance SwiftFixture.CodableTests.CustomCodableTest.CodingKeys : Swift.RawRepresentable in SwiftFixture
+}
+extension SwiftFixture.CodableTests.CustomCodableTest.CodingKeys: Swift.Hashable {
+    base conformance descriptor for Swift.Hashable: Swift.Equatable
+    protocol witness for Swift.Hashable.hashValue.getter : Swift.Int in conformance SwiftFixture.CodableTests.CustomCodableTest.CodingKeys : Swift.Hashable in SwiftFixture
+    protocol witness for Swift.Hashable.hash(into: inout Swift.Hasher) -> () in conformance SwiftFixture.CodableTests.CustomCodableTest.CodingKeys : Swift.Hashable in SwiftFixture
+    protocol witness for Swift.Hashable._rawHashValue(seed: Swift.Int) -> Swift.Int in conformance SwiftFixture.CodableTests.CustomCodableTest.CodingKeys : Swift.Hashable in SwiftFixture
+}
+extension SwiftFixture.CodableTests.CustomCodableTest.CodingKeys: Swift.Equatable {
+    protocol witness for static Swift.Equatable.== infix(A, A) -> Swift.Bool in conformance SwiftFixture.CodableTests.CustomCodableTest.CodingKeys : Swift.Equatable in SwiftFixture
+}
+extension SwiftFixture.CodableTests.CodableClassTest.CodingKeys: Swift.CustomStringConvertible {
+    protocol witness for Swift.CustomStringConvertible.description.getter : Swift.String in conformance SwiftFixture.CodableTests.CodableClassTest.CodingKeys : Swift.CustomStringConvertible in SwiftFixture
+}
+extension SwiftFixture.CodableTests.CodableClassTest.CodingKeys: Swift.CustomDebugStringConvertible {
+    protocol witness for Swift.CustomDebugStringConvertible.debugDescription.getter : Swift.String in conformance SwiftFixture.CodableTests.CodableClassTest.CodingKeys : Swift.CustomDebugStringConvertible in SwiftFixture
+}
+extension SwiftFixture.CodableTests.CodableClassTest.CodingKeys: Swift.Hashable {
+    base conformance descriptor for Swift.Hashable: Swift.Equatable
+    protocol witness for Swift.Hashable.hashValue.getter : Swift.Int in conformance SwiftFixture.CodableTests.CodableClassTest.CodingKeys : Swift.Hashable in SwiftFixture
+    protocol witness for Swift.Hashable.hash(into: inout Swift.Hasher) -> () in conformance SwiftFixture.CodableTests.CodableClassTest.CodingKeys : Swift.Hashable in SwiftFixture
+    protocol witness for Swift.Hashable._rawHashValue(seed: Swift.Int) -> Swift.Int in conformance SwiftFixture.CodableTests.CodableClassTest.CodingKeys : Swift.Hashable in SwiftFixture
+}
+extension SwiftFixture.CodableTests.CodableClassTest.CodingKeys: Swift.Equatable {
+    protocol witness for static Swift.Equatable.== infix(A, A) -> Swift.Bool in conformance SwiftFixture.CodableTests.CodableClassTest.CodingKeys : Swift.Equatable in SwiftFixture
+}
+extension SwiftFixture.CodableTests.CodableEnumTest.WithPairCodingKeys: Swift.CustomStringConvertible {
+    protocol witness for Swift.CustomStringConvertible.description.getter : Swift.String in conformance SwiftFixture.CodableTests.CodableEnumTest.WithPairCodingKeys : Swift.CustomStringConvertible in SwiftFixture
+}
+extension SwiftFixture.CodableTests.CodableEnumTest.WithPairCodingKeys: Swift.CustomDebugStringConvertible {
+    protocol witness for Swift.CustomDebugStringConvertible.debugDescription.getter : Swift.String in conformance SwiftFixture.CodableTests.CodableEnumTest.WithPairCodingKeys : Swift.CustomDebugStringConvertible in SwiftFixture
+}
+extension SwiftFixture.CodableTests.CodableEnumTest.WithPairCodingKeys: Swift.Hashable {
+    base conformance descriptor for Swift.Hashable: Swift.Equatable
+    protocol witness for Swift.Hashable.hashValue.getter : Swift.Int in conformance SwiftFixture.CodableTests.CodableEnumTest.WithPairCodingKeys : Swift.Hashable in SwiftFixture
+    protocol witness for Swift.Hashable.hash(into: inout Swift.Hasher) -> () in conformance SwiftFixture.CodableTests.CodableEnumTest.WithPairCodingKeys : Swift.Hashable in SwiftFixture
+    protocol witness for Swift.Hashable._rawHashValue(seed: Swift.Int) -> Swift.Int in conformance SwiftFixture.CodableTests.CodableEnumTest.WithPairCodingKeys : Swift.Hashable in SwiftFixture
+}
+extension SwiftFixture.CodableTests.CodableEnumTest.WithPairCodingKeys: Swift.Equatable {
+    protocol witness for static Swift.Equatable.== infix(A, A) -> Swift.Bool in conformance SwiftFixture.CodableTests.CodableEnumTest.WithPairCodingKeys : Swift.Equatable in SwiftFixture
+}
+extension SwiftFixture.CodableTests.CodableEnumTest.WithValueCodingKeys: Swift.CustomStringConvertible {
+    protocol witness for Swift.CustomStringConvertible.description.getter : Swift.String in conformance SwiftFixture.CodableTests.CodableEnumTest.WithValueCodingKeys : Swift.CustomStringConvertible in SwiftFixture
+}
+extension SwiftFixture.CodableTests.CodableEnumTest.WithValueCodingKeys: Swift.CustomDebugStringConvertible {
+    protocol witness for Swift.CustomDebugStringConvertible.debugDescription.getter : Swift.String in conformance SwiftFixture.CodableTests.CodableEnumTest.WithValueCodingKeys : Swift.CustomDebugStringConvertible in SwiftFixture
+}
+extension SwiftFixture.CodableTests.CodableEnumTest.WithValueCodingKeys: Swift.Hashable {
+    base conformance descriptor for Swift.Hashable: Swift.Equatable
+    protocol witness for Swift.Hashable.hashValue.getter : Swift.Int in conformance SwiftFixture.CodableTests.CodableEnumTest.WithValueCodingKeys : Swift.Hashable in SwiftFixture
+    protocol witness for Swift.Hashable.hash(into: inout Swift.Hasher) -> () in conformance SwiftFixture.CodableTests.CodableEnumTest.WithValueCodingKeys : Swift.Hashable in SwiftFixture
+    protocol witness for Swift.Hashable._rawHashValue(seed: Swift.Int) -> Swift.Int in conformance SwiftFixture.CodableTests.CodableEnumTest.WithValueCodingKeys : Swift.Hashable in SwiftFixture
+}
+extension SwiftFixture.CodableTests.CodableEnumTest.WithValueCodingKeys: Swift.Equatable {
+    protocol witness for static Swift.Equatable.== infix(A, A) -> Swift.Bool in conformance SwiftFixture.CodableTests.CodableEnumTest.WithValueCodingKeys : Swift.Equatable in SwiftFixture
+}
+extension SwiftFixture.CodableTests.CodableEnumTest.EmptyCodingKeys: Swift.CustomStringConvertible {
+    protocol witness for Swift.CustomStringConvertible.description.getter : Swift.String in conformance SwiftFixture.CodableTests.CodableEnumTest.EmptyCodingKeys : Swift.CustomStringConvertible in SwiftFixture
+}
+extension SwiftFixture.CodableTests.CodableEnumTest.EmptyCodingKeys: Swift.CustomDebugStringConvertible {
+    protocol witness for Swift.CustomDebugStringConvertible.debugDescription.getter : Swift.String in conformance SwiftFixture.CodableTests.CodableEnumTest.EmptyCodingKeys : Swift.CustomDebugStringConvertible in SwiftFixture
+}
+extension SwiftFixture.CodableTests.CodableEnumTest.CodingKeys: Swift.CustomStringConvertible {
+    protocol witness for Swift.CustomStringConvertible.description.getter : Swift.String in conformance SwiftFixture.CodableTests.CodableEnumTest.CodingKeys : Swift.CustomStringConvertible in SwiftFixture
+}
+extension SwiftFixture.CodableTests.CodableEnumTest.CodingKeys: Swift.CustomDebugStringConvertible {
+    protocol witness for Swift.CustomDebugStringConvertible.debugDescription.getter : Swift.String in conformance SwiftFixture.CodableTests.CodableEnumTest.CodingKeys : Swift.CustomDebugStringConvertible in SwiftFixture
+}
+extension SwiftFixture.CodableTests.CodableEnumTest.CodingKeys: Swift.Hashable {
+    base conformance descriptor for Swift.Hashable: Swift.Equatable
+    protocol witness for Swift.Hashable.hashValue.getter : Swift.Int in conformance SwiftFixture.CodableTests.CodableEnumTest.CodingKeys : Swift.Hashable in SwiftFixture
+    protocol witness for Swift.Hashable.hash(into: inout Swift.Hasher) -> () in conformance SwiftFixture.CodableTests.CodableEnumTest.CodingKeys : Swift.Hashable in SwiftFixture
+    protocol witness for Swift.Hashable._rawHashValue(seed: Swift.Int) -> Swift.Int in conformance SwiftFixture.CodableTests.CodableEnumTest.CodingKeys : Swift.Hashable in SwiftFixture
+}
+extension SwiftFixture.CodableTests.CodableEnumTest.CodingKeys: Swift.Equatable {
+    protocol witness for static Swift.Equatable.== infix(A, A) -> Swift.Bool in conformance SwiftFixture.CodableTests.CodableEnumTest.CodingKeys : Swift.Equatable in SwiftFixture
+}
+extension SwiftFixture.CodableTests.GenericCodableTest.CodingKeys: Swift.CustomStringConvertible {
+    protocol witness for Swift.CustomStringConvertible.description.getter : Swift.String in conformance SwiftFixture.CodableTests.GenericCodableTest<A>.CodingKeys : Swift.CustomStringConvertible in SwiftFixture
+}
+extension SwiftFixture.CodableTests.GenericCodableTest.CodingKeys: Swift.CustomDebugStringConvertible {
+    protocol witness for Swift.CustomDebugStringConvertible.debugDescription.getter : Swift.String in conformance SwiftFixture.CodableTests.GenericCodableTest<A>.CodingKeys : Swift.CustomDebugStringConvertible in SwiftFixture
+}
+extension SwiftFixture.CodableTests.GenericCodableTest.CodingKeys: Swift.Hashable {
+    base conformance descriptor for Swift.Hashable: Swift.Equatable
+    protocol witness for Swift.Hashable.hashValue.getter : Swift.Int in conformance SwiftFixture.CodableTests.GenericCodableTest<A>.CodingKeys : Swift.Hashable in SwiftFixture
+    protocol witness for Swift.Hashable.hash(into: inout Swift.Hasher) -> () in conformance SwiftFixture.CodableTests.GenericCodableTest<A>.CodingKeys : Swift.Hashable in SwiftFixture
+    protocol witness for Swift.Hashable._rawHashValue(seed: Swift.Int) -> Swift.Int in conformance SwiftFixture.CodableTests.GenericCodableTest<A>.CodingKeys : Swift.Hashable in SwiftFixture
+}
+extension SwiftFixture.CodableTests.GenericCodableTest.CodingKeys: Swift.Equatable {
+    protocol witness for static Swift.Equatable.== infix(A, A) -> Swift.Bool in conformance SwiftFixture.CodableTests.GenericCodableTest<A>.CodingKeys : Swift.Equatable in SwiftFixture
+}
+extension SwiftFixture.CodableTests.GenericCodableTest.CodingKeys: Swift.CodingKey {
+    base conformance descriptor for Swift.CodingKey: Swift.CustomDebugStringConvertible
+    base conformance descriptor for Swift.CodingKey: Swift.CustomStringConvertible
+    protocol witness for Swift.CodingKey.stringValue.getter : Swift.String in conformance SwiftFixture.CodableTests.GenericCodableTest<A>.CodingKeys : Swift.CodingKey in SwiftFixture
+    protocol witness for Swift.CodingKey.init(stringValue: Swift.String) -> A? in conformance SwiftFixture.CodableTests.GenericCodableTest<A>.CodingKeys : Swift.CodingKey in SwiftFixture
+    protocol witness for Swift.CodingKey.intValue.getter : Swift.Int? in conformance SwiftFixture.CodableTests.GenericCodableTest<A>.CodingKeys : Swift.CodingKey in SwiftFixture
+    protocol witness for Swift.CodingKey.init(intValue: Swift.Int) -> A? in conformance SwiftFixture.CodableTests.GenericCodableTest<A>.CodingKeys : Swift.CodingKey in SwiftFixture
+}
+extension SwiftFixture.CodableTests.CodableEnumTest.EmptyCodingKeys: Swift.CodingKey {
+    base conformance descriptor for Swift.CodingKey: Swift.CustomDebugStringConvertible
+    base conformance descriptor for Swift.CodingKey: Swift.CustomStringConvertible
+    protocol witness for Swift.CodingKey.stringValue.getter : Swift.String in conformance SwiftFixture.CodableTests.CodableEnumTest.EmptyCodingKeys : Swift.CodingKey in SwiftFixture
+    protocol witness for Swift.CodingKey.init(stringValue: Swift.String) -> A? in conformance SwiftFixture.CodableTests.CodableEnumTest.EmptyCodingKeys : Swift.CodingKey in SwiftFixture
+    protocol witness for Swift.CodingKey.intValue.getter : Swift.Int? in conformance SwiftFixture.CodableTests.CodableEnumTest.EmptyCodingKeys : Swift.CodingKey in SwiftFixture
+    protocol witness for Swift.CodingKey.init(intValue: Swift.Int) -> A? in conformance SwiftFixture.CodableTests.CodableEnumTest.EmptyCodingKeys : Swift.CodingKey in SwiftFixture
+}
+extension SwiftFixture.CodableTests.CodableEnumTest.WithValueCodingKeys: Swift.CodingKey {
+    base conformance descriptor for Swift.CodingKey: Swift.CustomDebugStringConvertible
+    base conformance descriptor for Swift.CodingKey: Swift.CustomStringConvertible
+    protocol witness for Swift.CodingKey.stringValue.getter : Swift.String in conformance SwiftFixture.CodableTests.CodableEnumTest.WithValueCodingKeys : Swift.CodingKey in SwiftFixture
+    protocol witness for Swift.CodingKey.init(stringValue: Swift.String) -> A? in conformance SwiftFixture.CodableTests.CodableEnumTest.WithValueCodingKeys : Swift.CodingKey in SwiftFixture
+    protocol witness for Swift.CodingKey.intValue.getter : Swift.Int? in conformance SwiftFixture.CodableTests.CodableEnumTest.WithValueCodingKeys : Swift.CodingKey in SwiftFixture
+    protocol witness for Swift.CodingKey.init(intValue: Swift.Int) -> A? in conformance SwiftFixture.CodableTests.CodableEnumTest.WithValueCodingKeys : Swift.CodingKey in SwiftFixture
+}
+extension SwiftFixture.CodableTests.CodableEnumTest.WithPairCodingKeys: Swift.CodingKey {
+    base conformance descriptor for Swift.CodingKey: Swift.CustomDebugStringConvertible
+    base conformance descriptor for Swift.CodingKey: Swift.CustomStringConvertible
+    protocol witness for Swift.CodingKey.stringValue.getter : Swift.String in conformance SwiftFixture.CodableTests.CodableEnumTest.WithPairCodingKeys : Swift.CodingKey in SwiftFixture
+    protocol witness for Swift.CodingKey.init(stringValue: Swift.String) -> A? in conformance SwiftFixture.CodableTests.CodableEnumTest.WithPairCodingKeys : Swift.CodingKey in SwiftFixture
+    protocol witness for Swift.CodingKey.intValue.getter : Swift.Int? in conformance SwiftFixture.CodableTests.CodableEnumTest.WithPairCodingKeys : Swift.CodingKey in SwiftFixture
+    protocol witness for Swift.CodingKey.init(intValue: Swift.Int) -> A? in conformance SwiftFixture.CodableTests.CodableEnumTest.WithPairCodingKeys : Swift.CodingKey in SwiftFixture
+}
+extension SwiftFixture.CodableTests.CodableEnumTest.CodingKeys: Swift.CodingKey {
+    base conformance descriptor for Swift.CodingKey: Swift.CustomDebugStringConvertible
+    base conformance descriptor for Swift.CodingKey: Swift.CustomStringConvertible
+    protocol witness for Swift.CodingKey.stringValue.getter : Swift.String in conformance SwiftFixture.CodableTests.CodableEnumTest.CodingKeys : Swift.CodingKey in SwiftFixture
+    protocol witness for Swift.CodingKey.init(stringValue: Swift.String) -> A? in conformance SwiftFixture.CodableTests.CodableEnumTest.CodingKeys : Swift.CodingKey in SwiftFixture
+    protocol witness for Swift.CodingKey.intValue.getter : Swift.Int? in conformance SwiftFixture.CodableTests.CodableEnumTest.CodingKeys : Swift.CodingKey in SwiftFixture
+    protocol witness for Swift.CodingKey.init(intValue: Swift.Int) -> A? in conformance SwiftFixture.CodableTests.CodableEnumTest.CodingKeys : Swift.CodingKey in SwiftFixture
+}
+extension SwiftFixture.CodableTests.CodableClassTest.CodingKeys: Swift.CodingKey {
+    base conformance descriptor for Swift.CodingKey: Swift.CustomDebugStringConvertible
+    base conformance descriptor for Swift.CodingKey: Swift.CustomStringConvertible
+    protocol witness for Swift.CodingKey.stringValue.getter : Swift.String in conformance SwiftFixture.CodableTests.CodableClassTest.CodingKeys : Swift.CodingKey in SwiftFixture
+    protocol witness for Swift.CodingKey.init(stringValue: Swift.String) -> A? in conformance SwiftFixture.CodableTests.CodableClassTest.CodingKeys : Swift.CodingKey in SwiftFixture
+    protocol witness for Swift.CodingKey.intValue.getter : Swift.Int? in conformance SwiftFixture.CodableTests.CodableClassTest.CodingKeys : Swift.CodingKey in SwiftFixture
+    protocol witness for Swift.CodingKey.init(intValue: Swift.Int) -> A? in conformance SwiftFixture.CodableTests.CodableClassTest.CodingKeys : Swift.CodingKey in SwiftFixture
+}
+extension SwiftFixture.CodableTests.CustomCodableTest.CodingKeys: Swift.CodingKey {
+    base conformance descriptor for Swift.CodingKey: Swift.CustomDebugStringConvertible
+    base conformance descriptor for Swift.CodingKey: Swift.CustomStringConvertible
+    protocol witness for Swift.CodingKey.stringValue.getter : Swift.String in conformance SwiftFixture.CodableTests.CustomCodableTest.CodingKeys : Swift.CodingKey in SwiftFixture
+    protocol witness for Swift.CodingKey.init(stringValue: Swift.String) -> A? in conformance SwiftFixture.CodableTests.CustomCodableTest.CodingKeys : Swift.CodingKey in SwiftFixture
+    protocol witness for Swift.CodingKey.intValue.getter : Swift.Int? in conformance SwiftFixture.CodableTests.CustomCodableTest.CodingKeys : Swift.CodingKey in SwiftFixture
+    protocol witness for Swift.CodingKey.init(intValue: Swift.Int) -> A? in conformance SwiftFixture.CodableTests.CustomCodableTest.CodingKeys : Swift.CodingKey in SwiftFixture
+}
+extension SwiftFixture.CodableTests.SynthesizedCodableTest.CodingKeys: Swift.CodingKey {
+    base conformance descriptor for Swift.CodingKey: Swift.CustomDebugStringConvertible
+    base conformance descriptor for Swift.CodingKey: Swift.CustomStringConvertible
+    protocol witness for Swift.CodingKey.stringValue.getter : Swift.String in conformance SwiftFixture.CodableTests.SynthesizedCodableTest.CodingKeys : Swift.CodingKey in SwiftFixture
+    protocol witness for Swift.CodingKey.init(stringValue: Swift.String) -> A? in conformance SwiftFixture.CodableTests.SynthesizedCodableTest.CodingKeys : Swift.CodingKey in SwiftFixture
+    protocol witness for Swift.CodingKey.intValue.getter : Swift.Int? in conformance SwiftFixture.CodableTests.SynthesizedCodableTest.CodingKeys : Swift.CodingKey in SwiftFixture
+    protocol witness for Swift.CodingKey.init(intValue: Swift.Int) -> A? in conformance SwiftFixture.CodableTests.SynthesizedCodableTest.CodingKeys : Swift.CodingKey in SwiftFixture
+}

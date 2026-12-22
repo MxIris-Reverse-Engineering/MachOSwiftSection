@@ -2,6 +2,7 @@ import Foundation
 import MachOKit
 import MachOBase
 import MemberwiseInit
+import SwiftSectionUtilities
 
 public typealias GenericContext = TargetGenericContext<GenericContextDescriptorHeader>
 

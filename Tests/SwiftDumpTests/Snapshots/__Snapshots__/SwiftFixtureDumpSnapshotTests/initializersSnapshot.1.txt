@@ -1,0 +1,143 @@
+// MARK: - Types
+
+enum SwiftFixture.Initializers {}
+struct SwiftFixture.Initializers.CustomInitializerError {
+    let reason: Swift.String
+
+    /* Allocator */
+    SwiftFixture.Initializers.CustomInitializerError.init(reason: Swift.String) -> SwiftFixture.Initializers.CustomInitializerError
+
+    /* Variable */
+    SwiftFixture.Initializers.CustomInitializerError.reason.getter : Swift.String
+}
+class SwiftFixture.Initializers.ConvenienceInitializerTest {
+    let primaryValue: Swift.Int
+    let secondaryValue: Swift.String
+
+    /* [ Init ] */ SwiftFixture.Initializers.ConvenienceInitializerTest.__allocating_init(primaryValue: Swift.Int, secondaryValue: Swift.String) -> SwiftFixture.Initializers.ConvenienceInitializerTest
+
+    /* Allocator */
+    SwiftFixture.Initializers.ConvenienceInitializerTest.__allocating_init(primaryValue: Swift.Int) -> SwiftFixture.Initializers.ConvenienceInitializerTest
+    SwiftFixture.Initializers.ConvenienceInitializerTest.__allocating_init() -> SwiftFixture.Initializers.ConvenienceInitializerTest
+    SwiftFixture.Initializers.ConvenienceInitializerTest.__allocating_init(primaryValue: Swift.Int, secondaryValue: Swift.String) -> SwiftFixture.Initializers.ConvenienceInitializerTest
+
+    /* Deallocator */
+    SwiftFixture.Initializers.ConvenienceInitializerTest.__deallocating_deinit
+
+    /* Constructor */
+    SwiftFixture.Initializers.ConvenienceInitializerTest.init(primaryValue: Swift.Int, secondaryValue: Swift.String) -> SwiftFixture.Initializers.ConvenienceInitializerTest
+
+    /* Destructor */
+    SwiftFixture.Initializers.ConvenienceInitializerTest.deinit
+
+    /* Variable */
+    SwiftFixture.Initializers.ConvenienceInitializerTest.primaryValue.getter : Swift.Int
+    SwiftFixture.Initializers.ConvenienceInitializerTest.secondaryValue.getter : Swift.String
+
+    /* [Method] Allocator */
+    method descriptor for SwiftFixture.Initializers.ConvenienceInitializerTest.__allocating_init(primaryValue: Swift.Int, secondaryValue: Swift.String) -> SwiftFixture.Initializers.ConvenienceInitializerTest
+}
+class SwiftFixture.Initializers.RequiredInitializerTest {
+    let value: Swift.Int
+
+    /* [ Init ] */ SwiftFixture.Initializers.RequiredInitializerTest.__allocating_init(value: Swift.Int) -> SwiftFixture.Initializers.RequiredInitializerTest
+    /* [ Init ] */ SwiftFixture.Initializers.RequiredInitializerTest.__allocating_init() -> SwiftFixture.Initializers.RequiredInitializerTest
+
+    /* Allocator */
+    SwiftFixture.Initializers.RequiredInitializerTest.__allocating_init() -> SwiftFixture.Initializers.RequiredInitializerTest
+    SwiftFixture.Initializers.RequiredInitializerTest.__allocating_init(value: Swift.Int) -> SwiftFixture.Initializers.RequiredInitializerTest
+
+    /* Deallocator */
+    SwiftFixture.Initializers.RequiredInitializerTest.__deallocating_deinit
+
+    /* Constructor */
+    SwiftFixture.Initializers.RequiredInitializerTest.init(value: Swift.Int) -> SwiftFixture.Initializers.RequiredInitializerTest
+
+    /* Destructor */
+    SwiftFixture.Initializers.RequiredInitializerTest.deinit
+
+    /* Variable */
+    SwiftFixture.Initializers.RequiredInitializerTest.value.getter : Swift.Int
+
+    /* [Method] Allocator */
+    method descriptor for SwiftFixture.Initializers.RequiredInitializerTest.__allocating_init(value: Swift.Int) -> SwiftFixture.Initializers.RequiredInitializerTest
+    method descriptor for SwiftFixture.Initializers.RequiredInitializerTest.__allocating_init() -> SwiftFixture.Initializers.RequiredInitializerTest
+}
+class SwiftFixture.Initializers.RequiredInitializerSubclass: SwiftFixture.Initializers.RequiredInitializerTest {
+    let extraValue: Swift.String
+
+    /* [ Init ] */ override SwiftFixture.Initializers.RequiredInitializerSubclass.__allocating_init(value: Swift.Int) -> SwiftFixture.Initializers.RequiredInitializerSubclass
+    /* [ Init ] */ override SwiftFixture.Initializers.RequiredInitializerSubclass.__allocating_init() -> SwiftFixture.Initializers.RequiredInitializerSubclass
+
+    /* Allocator */
+    SwiftFixture.Initializers.RequiredInitializerSubclass.__allocating_init(value: Swift.Int) -> SwiftFixture.Initializers.RequiredInitializerSubclass
+    SwiftFixture.Initializers.RequiredInitializerSubclass.__allocating_init() -> SwiftFixture.Initializers.RequiredInitializerSubclass
+
+    /* Deallocator */
+    SwiftFixture.Initializers.RequiredInitializerSubclass.__deallocating_deinit
+
+    /* Constructor */
+    SwiftFixture.Initializers.RequiredInitializerSubclass.init(value: Swift.Int) -> SwiftFixture.Initializers.RequiredInitializerSubclass
+
+    /* Destructor */
+    SwiftFixture.Initializers.RequiredInitializerSubclass.deinit
+
+    /* Variable */
+    SwiftFixture.Initializers.RequiredInitializerSubclass.extraValue.getter : Swift.String
+}
+struct SwiftFixture.Initializers.FailableInitializerTest {
+    let value: Swift.Int
+
+    /* Allocator */
+    SwiftFixture.Initializers.FailableInitializerTest.init(value: Swift.Int) -> SwiftFixture.Initializers.FailableInitializerTest?
+    SwiftFixture.Initializers.FailableInitializerTest.init(unsafe: Swift.Int) -> SwiftFixture.Initializers.FailableInitializerTest?
+
+    /* Variable */
+    SwiftFixture.Initializers.FailableInitializerTest.value.getter : Swift.Int
+}
+struct SwiftFixture.Initializers.TypedThrowingInitializerTest {
+    let value: Swift.Int
+
+    /* Allocator */
+    SwiftFixture.Initializers.TypedThrowingInitializerTest.init(value: Swift.Int) throws(SwiftFixture.Initializers.CustomInitializerError) -> SwiftFixture.Initializers.TypedThrowingInitializerTest
+
+    /* Variable */
+    SwiftFixture.Initializers.TypedThrowingInitializerTest.value.getter : Swift.Int
+}
+actor SwiftFixture.Initializers.AsyncInitializerActorTest {
+    var $defaultActor: Builtin.DefaultActorStorage
+    let identifier: Swift.Int
+
+    /* [ Init ] */ SwiftFixture.Initializers.AsyncInitializerActorTest.__allocating_init(identifier: Swift.Int) async -> SwiftFixture.Initializers.AsyncInitializerActorTest
+
+    /* Allocator */
+    SwiftFixture.Initializers.AsyncInitializerActorTest.__allocating_init(identifier: Swift.Int) async -> SwiftFixture.Initializers.AsyncInitializerActorTest
+
+    /* Deallocator */
+    SwiftFixture.Initializers.AsyncInitializerActorTest.__deallocating_deinit
+
+    /* Constructor */
+    SwiftFixture.Initializers.AsyncInitializerActorTest.init(identifier: Swift.Int) async -> SwiftFixture.Initializers.AsyncInitializerActorTest
+
+    /* Destructor */
+    SwiftFixture.Initializers.AsyncInitializerActorTest.deinit
+
+    /* Variable */
+    SwiftFixture.Initializers.AsyncInitializerActorTest.identifier.getter : Swift.Int
+    SwiftFixture.Initializers.AsyncInitializerActorTest.unownedExecutor.getter : Swift.UnownedSerialExecutor
+
+    /* [Method] Allocator */
+    method descriptor for SwiftFixture.Initializers.AsyncInitializerActorTest.__allocating_init(identifier: Swift.Int) async -> SwiftFixture.Initializers.AsyncInitializerActorTest
+}
+
+// MARK: - Protocol Conformances
+
+extension SwiftFixture.Initializers.CustomInitializerError: Swift.Error {
+    protocol witness for Swift.Error._domain.getter : Swift.String in conformance SwiftFixture.Initializers.CustomInitializerError : Swift.Error in SwiftFixture
+    protocol witness for Swift.Error._code.getter : Swift.Int in conformance SwiftFixture.Initializers.CustomInitializerError : Swift.Error in SwiftFixture
+    protocol witness for Swift.Error._userInfo.getter : Swift.AnyObject? in conformance SwiftFixture.Initializers.CustomInitializerError : Swift.Error in SwiftFixture
+    protocol witness for Swift.Error._getEmbeddedNSError() -> Swift.AnyObject? in conformance SwiftFixture.Initializers.CustomInitializerError : Swift.Error in SwiftFixture
+}
+extension SwiftFixture.Initializers.AsyncInitializerActorTest: Swift.Actor {
+    protocol witness for Swift.Actor.unownedExecutor.getter : Swift.UnownedSerialExecutor in conformance SwiftFixture.Initializers.AsyncInitializerActorTest : Swift.Actor in SwiftFixture
+}

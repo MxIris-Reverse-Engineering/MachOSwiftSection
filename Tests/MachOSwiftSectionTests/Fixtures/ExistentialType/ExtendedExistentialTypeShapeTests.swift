@@ -14,8 +14,8 @@ import SwiftSectionFixtureSupport
 /// + requirement-signature header counts), `offset` (the resolved
 /// shape's runtime address bit-pattern), and `existentialType(in:)`
 /// (resolves a relative-direct mangled-name pointer; we assert the
-/// mangled-name string is non-empty). All ABI literals are pinned in the
-/// regenerated baseline.
+/// mangled-name string is non-empty). All ABI literals are written in the
+/// suite.
 ///
 /// `init(layout:offset:)` is filtered as memberwise-synthesized.
 ///
@@ -23,8 +23,10 @@ import SwiftSectionFixtureSupport
 /// at the language-runtime level. Tests guard the in-process metadata
 /// access with `if #available` rather than annotating the suite class.
 @Suite
-@FixtureSuite
-final class ExtendedExistentialTypeShapeTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
+final class ExtendedExistentialTypeShapeTests: MachOSwiftSectionFixtureTests, HandWrittenCoverage, @unchecked Sendable {
+    static let testedTypeName = "ExtendedExistentialTypeShape"
+    static let coveredMemberNames: Set<String> = ["existentialType", "layout", "offset"]
+
     @Test func layout() async throws {
         guard #available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *) else { return }
         let flagsRaw = try usingInProcessOnly { context in
@@ -42,8 +44,8 @@ final class ExtendedExistentialTypeShapeTests: MachOSwiftSectionFixtureTests, @u
         // requirement-signature header carries `numParams`/`numRequirements`
         // for the parameterised protocol (Sequence has primary associated
         // type Element).
-        #expect(flagsRaw == ExtendedExistentialTypeShapeBaseline.equatableShape.flagsRawValue)
-        #expect(numParams == ExtendedExistentialTypeShapeBaseline.equatableShape.requirementSignatureNumParams)
+        #expect(flagsRaw == 0x1900)
+        #expect(numParams == 2)
     }
 
     @Test func offset() async throws {

@@ -1,0 +1,35 @@
+// MARK: - Types
+
+enum SwiftFixture.AssociatedTypeWitnessPatterns {}
+struct SwiftFixture.AssociatedTypeWitnessPatterns.ConcreteWitnessTest {}
+struct SwiftFixture.AssociatedTypeWitnessPatterns.NestedWitnessTest {}
+struct SwiftFixture.AssociatedTypeWitnessPatterns.NestedWitnessTest.NestedFirst {}
+struct SwiftFixture.AssociatedTypeWitnessPatterns.NestedWitnessTest.NestedThird {}
+struct SwiftFixture.AssociatedTypeWitnessPatterns.GenericParameterWitnessTest<A> {}
+struct SwiftFixture.AssociatedTypeWitnessPatterns.RecursiveWitnessTest {}
+struct SwiftFixture.AssociatedTypeWitnessPatterns.DependentWitnessTest<A> where A: Swift.Collection {}
+
+// MARK: - Protocols
+
+protocol SwiftFixture.AssociatedTypeWitnessPatterns.AssociatedPatternProtocol where Self.Second: Swift.Collection {
+    associatedtype First
+    associatedtype Second
+    associatedtype Third
+    associatedtype Fourth
+    associatedtype Fifth
+
+    associated conformance descriptor for SwiftFixture.AssociatedTypeWitnessPatterns.AssociatedPatternProtocol.SwiftFixture.AssociatedTypeWitnessPatterns.AssociatedPatternProtocol.Second: Swift.Collection
+    associated type descriptor for SwiftFixture.AssociatedTypeWitnessPatterns.AssociatedPatternProtocol.First
+    associated type descriptor for SwiftFixture.AssociatedTypeWitnessPatterns.AssociatedPatternProtocol.Second
+    associated type descriptor for SwiftFixture.AssociatedTypeWitnessPatterns.AssociatedPatternProtocol.Third
+    associated type descriptor for SwiftFixture.AssociatedTypeWitnessPatterns.AssociatedPatternProtocol.Fourth
+    associated type descriptor for SwiftFixture.AssociatedTypeWitnessPatterns.AssociatedPatternProtocol.Fifth
+}
+
+// MARK: - Protocol Conformances
+
+extension SwiftFixture.AssociatedTypeWitnessPatterns.ConcreteWitnessTest: SwiftFixture.AssociatedTypeWitnessPatterns.AssociatedPatternProtocol {}
+extension SwiftFixture.AssociatedTypeWitnessPatterns.NestedWitnessTest: SwiftFixture.AssociatedTypeWitnessPatterns.AssociatedPatternProtocol {}
+extension SwiftFixture.AssociatedTypeWitnessPatterns.GenericParameterWitnessTest: SwiftFixture.AssociatedTypeWitnessPatterns.AssociatedPatternProtocol {}
+extension SwiftFixture.AssociatedTypeWitnessPatterns.RecursiveWitnessTest: SwiftFixture.AssociatedTypeWitnessPatterns.AssociatedPatternProtocol {}
+extension SwiftFixture.AssociatedTypeWitnessPatterns.DependentWitnessTest: SwiftFixture.AssociatedTypeWitnessPatterns.AssociatedPatternProtocol {}

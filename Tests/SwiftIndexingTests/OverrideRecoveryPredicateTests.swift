@@ -21,7 +21,7 @@ import SwiftDeclaration
 @Suite
 struct OverrideRecoveryPredicateTests {
     private func makeFunctionDefinition(methodDescriptor: MethodDescriptorWrapper?) throws -> FunctionDefinition {
-        let symbolName = "_$s15SymbolTestsCore3FooC3baryyF"
+        let symbolName = "_$s12SwiftFixture3FooC3baryyF"
         let node = try demangleAsNode(symbolName)
         let nodeReference = NodeReference(interning: node)
         let demangledSymbol = DemangledSymbol(symbol: Symbol(offset: 0, name: symbolName, isExternal: false), demangledNode: nodeReference)

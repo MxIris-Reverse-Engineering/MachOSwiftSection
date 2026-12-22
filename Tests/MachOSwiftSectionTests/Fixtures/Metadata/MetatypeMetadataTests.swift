@@ -12,12 +12,14 @@ import SwiftSectionFixtureSupport
 /// `Int.self`). We resolve via `InProcessMetadataPicker.stdlibIntMetatype`
 /// and assert the wrapper's observable `layout` (kind + instanceType
 /// pointer) and `offset` (runtime metadata pointer bit-pattern) against
-/// ABI literals pinned in the regenerated baseline.
+/// ABI literals written in the suite.
 ///
 /// `init(layout:offset:)` is filtered as memberwise-synthesized.
 @Suite
-@FixtureSuite
-final class MetatypeMetadataTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
+final class MetatypeMetadataTests: MachOSwiftSectionFixtureTests, HandWrittenCoverage, @unchecked Sendable {
+    static let testedTypeName = "MetatypeMetadata"
+    static let coveredMemberNames: Set<String> = ["layout", "offset"]
+
     @Test func layout() async throws {
         let resolved = try usingInProcessOnly { context in
             try MetatypeMetadata.resolve(at: InProcessMetadataPicker.stdlibIntMetatype, in: context)
@@ -25,7 +27,7 @@ final class MetatypeMetadataTests: MachOSwiftSectionFixtureTests, @unchecked Sen
         // The runtime-allocated metatype metadata's layout.kind decodes
         // to MetadataKind.metatype (0x304); its layout.instanceType
         // points to `Int.self`.
-        #expect(resolved.kind.rawValue == MetatypeMetadataBaseline.stdlibIntMetatype.kindRawValue)
+        #expect(resolved.kind.rawValue == 0x304)
         let expectedInstanceTypeAddress = UInt64(UInt(bitPattern: unsafeBitCast(Int.self, to: UnsafeRawPointer.self)))
         #expect(resolved.layout.instanceType.address == expectedInstanceTypeAddress)
     }

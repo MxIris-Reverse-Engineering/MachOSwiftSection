@@ -1,0 +1,63 @@
+// MARK: - Types
+
+enum SwiftFixture.NestedGenerics {}
+struct SwiftFixture.NestedGenerics.OuterGenericTest<A> {}
+struct SwiftFixture.NestedGenerics.OuterGenericTest.InnerGenericTest<A1> {}
+struct SwiftFixture.NestedGenerics.OuterGenericTest.InnerGenericTest.InnerMostGenericTest<A2> {
+    var outer: A
+    var inner: A1
+    var innerMost: A2
+
+    /* Allocator */
+    SwiftFixture.NestedGenerics.OuterGenericTest.InnerGenericTest.InnerMostGenericTest.init(outer: A, inner: A1, innerMost: A2) -> SwiftFixture.NestedGenerics.OuterGenericTest<A>.InnerGenericTest<A1>.InnerMostGenericTest<A2>
+
+    /* Variable */
+    SwiftFixture.NestedGenerics.OuterGenericTest.InnerGenericTest.InnerMostGenericTest.inner.getter : A1
+    SwiftFixture.NestedGenerics.OuterGenericTest.InnerGenericTest.InnerMostGenericTest.inner.setter : A1
+    SwiftFixture.NestedGenerics.OuterGenericTest.InnerGenericTest.InnerMostGenericTest.innerMost.getter : A2
+    SwiftFixture.NestedGenerics.OuterGenericTest.InnerGenericTest.InnerMostGenericTest.innerMost.setter : A2
+    SwiftFixture.NestedGenerics.OuterGenericTest.InnerGenericTest.InnerMostGenericTest.outer.getter : A
+    SwiftFixture.NestedGenerics.OuterGenericTest.InnerGenericTest.InnerMostGenericTest.outer.setter : A
+}
+struct SwiftFixture.NestedGenerics.NestedGenericWithConstraintsTest<A> where A: Swift.Comparable {}
+struct SwiftFixture.NestedGenerics.NestedGenericWithConstraintsTest.InnerConstrainedTest<A1> where A1: Swift.Hashable {
+    var outer: A
+    var inner: A1
+
+    /* Allocator */
+    SwiftFixture.NestedGenerics.NestedGenericWithConstraintsTest.InnerConstrainedTest.init(outer: A, inner: A1) -> SwiftFixture.NestedGenerics.NestedGenericWithConstraintsTest<A>.InnerConstrainedTest<A1>
+
+    /* Variable */
+    SwiftFixture.NestedGenerics.NestedGenericWithConstraintsTest.InnerConstrainedTest.inner.getter : A1
+    SwiftFixture.NestedGenerics.NestedGenericWithConstraintsTest.InnerConstrainedTest.inner.setter : A1
+    SwiftFixture.NestedGenerics.NestedGenericWithConstraintsTest.InnerConstrainedTest.outer.getter : A
+    SwiftFixture.NestedGenerics.NestedGenericWithConstraintsTest.InnerConstrainedTest.outer.setter : A
+}
+struct SwiftFixture.NestedGenerics.NestedTypealiasGenericTest<A> {
+    var elements: [A]
+
+    /* Allocator */
+    SwiftFixture.NestedGenerics.NestedTypealiasGenericTest.init(elements: [A]) -> SwiftFixture.NestedGenerics.NestedTypealiasGenericTest<A>
+
+    /* Variable */
+    SwiftFixture.NestedGenerics.NestedTypealiasGenericTest.elements.setter : [A]
+    SwiftFixture.NestedGenerics.NestedTypealiasGenericTest.elements.getter : [A]
+}
+struct SwiftFixture.NestedGenerics.NestedGenericThreeLevelConstraintTest<A> where A: Swift.Hashable {}
+struct SwiftFixture.NestedGenerics.NestedGenericThreeLevelConstraintTest.MiddleConstrainedTest<A1> where A1: Swift.Equatable {}
+struct SwiftFixture.NestedGenerics.NestedGenericThreeLevelConstraintTest.MiddleConstrainedTest.InnerMostConstrainedTest<A2> where A2: Swift.Comparable {
+    var outer: A
+    var middle: A1
+    var innerMost: A2
+
+    /* Allocator */
+    SwiftFixture.NestedGenerics.NestedGenericThreeLevelConstraintTest.MiddleConstrainedTest.InnerMostConstrainedTest.init(outer: A, middle: A1, innerMost: A2) -> SwiftFixture.NestedGenerics.NestedGenericThreeLevelConstraintTest<A>.MiddleConstrainedTest<A1>.InnerMostConstrainedTest<A2>
+
+    /* Variable */
+    SwiftFixture.NestedGenerics.NestedGenericThreeLevelConstraintTest.MiddleConstrainedTest.InnerMostConstrainedTest.middle.getter : A1
+    SwiftFixture.NestedGenerics.NestedGenericThreeLevelConstraintTest.MiddleConstrainedTest.InnerMostConstrainedTest.middle.setter : A1
+    SwiftFixture.NestedGenerics.NestedGenericThreeLevelConstraintTest.MiddleConstrainedTest.InnerMostConstrainedTest.innerMost.getter : A2
+    SwiftFixture.NestedGenerics.NestedGenericThreeLevelConstraintTest.MiddleConstrainedTest.InnerMostConstrainedTest.innerMost.setter : A2
+    SwiftFixture.NestedGenerics.NestedGenericThreeLevelConstraintTest.MiddleConstrainedTest.InnerMostConstrainedTest.outer.getter : A
+    SwiftFixture.NestedGenerics.NestedGenericThreeLevelConstraintTest.MiddleConstrainedTest.InnerMostConstrainedTest.outer.setter : A
+}

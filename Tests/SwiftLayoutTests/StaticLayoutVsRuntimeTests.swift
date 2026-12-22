@@ -52,7 +52,7 @@ final class StaticLayoutVsRuntimeTests: MachOSwiftSectionFixtureTests, @unchecke
             guard
                 let qualifiedTypeName = (try? SymbolicDemangler.demangleContext(for: contextDescriptor, in: imageContext))
                     .flatMap(NodeTypeNaming.nominalQualifiedName(of:)),
-                qualifiedTypeName.hasPrefix("SymbolTests")
+                qualifiedTypeName.hasPrefix("SwiftFixture")
             else { continue }
 
             // Ground truth: the runtime field-offset vector via the metadata

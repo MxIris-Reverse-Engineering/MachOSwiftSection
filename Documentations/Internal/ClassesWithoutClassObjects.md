@@ -38,12 +38,12 @@
 ## 交给谁
 
 - **本库的 ObjC 方法表**（`ObjCClassMethodIndex`）：`runtimeNames(forSwiftClassQualifiedName:in:)` 把本索引的名字并进来，`hierarchy(forRuntimeName:in:)` 在找不到 class object 时从本索引读方法表、续链。这一侧不按 ObjC 祖先过滤，纯 Swift 类本来就没有 ObjC 方法，不出表。
-- **MachOObjCSection 的索引器**：`ObjCSuppliedClass.swiftClassesWithoutClassObjects(in:)`（SwiftIndexing，公开）交出全部泛型类，以及有 ObjC 祖先的另外两种——编译器只给这些类往 `__objc_stublist` 登记 stub，MachOObjCSection 给它们写的注释也是 `registered through __objc_stublist`。`ObjCInterfaceSession` 与 `ObjCAPIRequests` 构造索引器时传入；`ObjCInterfaceIndexerClassHierarchyProvider` 在 `classGroup(forName:)` 落空时查 `suppliedClassGroup(forName:)`。
+- **MachOObjCSection 的索引器**：`ObjCSuppliedClass.swiftClassesWithoutClassObjects(in:)`（SwiftIndexing，公开）交出全部泛型类，以及有 ObjC 祖先的另外两种——编译器只给这些类往 `__objc_stublist` 登记 stub，MachOObjCSection 给它们写的注释也是 `registered through __objc_stublist`。`ObjCInterfaceSession` 与 `ObjCAPIRequests` 构造索引器时传入；索引器里补充类只能经 `suppliedClassRecord(forName:)` 与 `suppliedClassInfoChain(forName:in:)` 查，`classRecord(forName:)` 对它们返回 `nil`。原来把索引器交给 provider 接缝的 `ObjCInterfaceIndexerClassHierarchyProvider`（在 `classGroup(forName:)` 落空时查 `suppliedClassGroup(forName:)`）没有宿主注册过，已随 RuntimeViewer 的索引瘦身提案（`0127-index-memory-slimming`）删除。
 
 ## 已知限制
 
 - 父类是另一个镜像里的 Swift 类时链就断，`override` 不判。非泛型的那种（SwiftUI 的类继承 SwiftUICore 的类）可以按限定名到依赖镜像的 class list 里找；泛型的那种（`NSHostingView<…>`）在那个镜像里同样没有 class object，要跨镜像读它的 pattern。都留作后续。
-- 本库自己的读取器看不到父类在别的 resilience domain 的类的 category（Swift `extension` 里的 `@objc` 成员）：读取器只读 `__objc_catlist`，这些 category 在 `__objc_catlist2` 里，它们指向的 stub 也读不出类名。MachOObjCSection 的索引器按 `classStubOffset` 归类，宿主经 provider 时拿得到。父类是本模块泛型类的类不受影响：category 指向类自己的 metadata，`targetClassName(of:)` 读出它的运行时名，照常并进方法表。fixture 里还没有带 `@objc` 成员的 `extension`，这两种情况都没有测试钉住。
+- 本库自己的读取器看不到父类在别的 resilience domain 的类的 category（Swift `extension` 里的 `@objc` 成员）：读取器只读 `__objc_catlist`，这些 category 在 `__objc_catlist2` 里，它们指向的 stub 也读不出类名。MachOObjCSection 的索引器按 `classStubOffset` 归类，宿主自己实现 provider、从索引器取这些 category 时拿得到。父类是本模块泛型类的类不受影响：category 指向类自己的 metadata，`targetClassName(of:)` 读出它的运行时名，照常并进方法表。fixture 里还没有带 `@objc` 成员的 `extension`，这两种情况都没有测试钉住。
 - 运行时名要用旧式 mangling 拼，本库没有旧式 remangler，所以别的镜像里的 Swift 父类只能给 Swift 写法，不能给它在运行时的名字。
 
 ## 验证
@@ -52,7 +52,7 @@
 - `SwiftClassWithoutClassObjectIndexTests`（SwiftObjCInteropTests）：文件、剥过的文件、进程内三条路径读出的种类、名字、父类、stub、方法表；方法表经泛型父类续到 `NSObject`，文件与进程内都是。
 - `ClassesWithoutClassObjectsInterfaceTests`（SwiftInterfaceTests）与 `ClassesWithoutClassObjectsRequestTests`（SwiftSectionKitTests）：interface 里的 `@objc override`，`objc dump` 列出这些类。这两组与改过的 `ThunkOnlyObjCMemberTests` / `ThunkOnlyObjCMemberDumpTests` 在不含本改动的代码上都失败。
 - `PerImageCacheEvictionTests`：索引随 indexer 一起驱逐。
-- SymbolTestsCore 的快照随之变化：三个继承 `NSObject` 的泛型类，编译器合成的 `init()` 在 interface 里成了 `@objc override init()`，dump 里多了祖先链与覆写注释，与非泛型类一直以来的输出一致。
+- SwiftFixture 的快照随之变化：三个继承 `NSObject` 的泛型类，编译器合成的 `init()` 在 interface 里成了 `@objc override init()`，dump 里多了祖先链与覆写注释，与非泛型类一直以来的输出一致。
 - `Xcode Service`（Xcode 27.2）：`objc dump` 列出 `Xcode_Service.MenuBarPanelWindow<A> : NSPanel`（9 个方法，与 MachOObjCSection 那边的测试一致）与 `_TtC13Xcode_Service23MenuBarLabelHostingView : SwiftUI.NSHostingView<Xcode_Service.MenuBarLabel>`；interface 里 `MenuBarPanelWindow` 的 8 个 ObjC 成员（`canBecomeKey`、`setFrame(_:display:)`、`init(contentRect:styleMask:backing:defer:)` 等）都是 `@objc override`。
 - 渲染 A/B（2026-10-27，JHs-Mac-Studio-Ultra，基线 `next` d68e6c10）：96 对里 66 对一致、30 对不同，都在 SwiftUI 与 SwiftUICore，各条腿都有。逐行归类：
   - interface 只多出关键字：1576 处 `override`；14 处 `static` 改成 `override class`（`layerClass`、`cellClass`、`requiresConstraintBasedLayout` 这类 UIKit / AppKit 类成员的覆写）；iOS 16.4 / 17.5 模拟器腿上剥过符号的 4 + 4 处 `@objc`；12 处新的显式 selector。没有删掉的声明，也没有类型变化。

@@ -1,0 +1,39 @@
+// MARK: - Types
+
+enum SwiftFixture.PropertyWrapperVariants {}
+struct SwiftFixture.PropertyWrapperVariants.ProjectedValueWrapperTest<A> {
+    var storage: A
+
+    /* Allocator */
+    SwiftFixture.PropertyWrapperVariants.ProjectedValueWrapperTest.init(wrappedValue: A) -> SwiftFixture.PropertyWrapperVariants.ProjectedValueWrapperTest<A>
+
+    /* Variable */
+    SwiftFixture.PropertyWrapperVariants.ProjectedValueWrapperTest.projectedValue.getter : SwiftFixture.PropertyWrapperVariants.ProjectedValueWrapperTest<A>
+    SwiftFixture.PropertyWrapperVariants.ProjectedValueWrapperTest.wrappedValue.getter : A
+    SwiftFixture.PropertyWrapperVariants.ProjectedValueWrapperTest.wrappedValue.setter : A
+}
+struct SwiftFixture.PropertyWrapperVariants.DefaultInitializableWrapperTest {
+    var wrappedValue: Swift.Int
+
+    /* Allocator */
+    SwiftFixture.PropertyWrapperVariants.DefaultInitializableWrapperTest.init(wrappedValue: Swift.Int) -> SwiftFixture.PropertyWrapperVariants.DefaultInitializableWrapperTest
+    SwiftFixture.PropertyWrapperVariants.DefaultInitializableWrapperTest.init() -> SwiftFixture.PropertyWrapperVariants.DefaultInitializableWrapperTest
+
+    /* Variable */
+    SwiftFixture.PropertyWrapperVariants.DefaultInitializableWrapperTest.wrappedValue.getter : Swift.Int
+    SwiftFixture.PropertyWrapperVariants.DefaultInitializableWrapperTest.wrappedValue.setter : Swift.Int
+}
+struct SwiftFixture.PropertyWrapperVariants.StaticSubscriptWrapperTest<A, B> where A: AnyObject {
+    var storage: B
+
+    /* Allocator */
+    SwiftFixture.PropertyWrapperVariants.StaticSubscriptWrapperTest.init(wrappedValue: B) -> SwiftFixture.PropertyWrapperVariants.StaticSubscriptWrapperTest<A, B>
+
+    /* Static Subscript */
+    static SwiftFixture.PropertyWrapperVariants.StaticSubscriptWrapperTest.subscript.getter : (_enclosingInstance: A, wrapped: Swift.ReferenceWritableKeyPath<A, B>, storage: Swift.ReferenceWritableKeyPath<A, SwiftFixture.PropertyWrapperVariants.StaticSubscriptWrapperTest<A, B>>) -> B
+    static SwiftFixture.PropertyWrapperVariants.StaticSubscriptWrapperTest.subscript.setter : (_enclosingInstance: A, wrapped: Swift.ReferenceWritableKeyPath<A, B>, storage: Swift.ReferenceWritableKeyPath<A, SwiftFixture.PropertyWrapperVariants.StaticSubscriptWrapperTest<A, B>>) -> B
+
+    /* Variable */
+    SwiftFixture.PropertyWrapperVariants.StaticSubscriptWrapperTest.wrappedValue.getter : B
+    SwiftFixture.PropertyWrapperVariants.StaticSubscriptWrapperTest.wrappedValue.setter : B
+}

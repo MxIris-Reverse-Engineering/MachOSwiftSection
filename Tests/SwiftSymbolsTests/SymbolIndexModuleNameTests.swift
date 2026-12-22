@@ -12,7 +12,7 @@ import SwiftSectionFixtureSupport
 /// same number of symbols.
 @Suite
 final class SymbolIndexModuleNameTests: MachOFileTests, @unchecked Sendable {
-    override class var fileName: MachOFileName { .SymbolTestsCore }
+    override class var fileName: MachOFileName { .SwiftFixture }
 
     @Test func moduleNamesMatchAWalkOfEveryTree() throws {
         let (symbolCount, moduleNames) = SwiftSymbolIndexStore.shared.moduleNamesInAllSymbols(in: machOFile)

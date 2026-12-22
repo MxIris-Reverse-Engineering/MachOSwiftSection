@@ -2,7 +2,7 @@ import Foundation
 import MachOKit
 import MachOSwiftSection
 import Semantic
-import Utilities
+import SwiftSectionUtilities
 import Demangling
 import OrderedCollections
 @_spi(Internals) import SwiftSymbols

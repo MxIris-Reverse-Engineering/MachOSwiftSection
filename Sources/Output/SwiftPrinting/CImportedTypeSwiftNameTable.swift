@@ -14,7 +14,10 @@ import BinaryParseSupport
 /// into the `AnyWeakAttribute` its declaration prints — without an SDK, for
 /// private frameworks too. A descriptor with no ABI name proves the two names
 /// are one, so `__C.AGDescriptionOption` prints as `AGDescriptionOption`, the
-/// way its declaration does.
+/// way its declaration does. The error struct the importer synthesizes for an
+/// `NS_ERROR_ENUM`, whose mangling names it through the enum
+/// (`__C_Synthesized.related decl 'e' for CKErrorCode`), prints as the
+/// `CKError` its descriptor is named.
 ///
 /// Only names known to be the type's whole Swift name are kept; see
 /// ``knownSwiftName(ofDescriptorNamed:importInfo:isDirectlyInImportedModule:)``.
@@ -49,9 +52,9 @@ struct CImportedTypeSwiftNameTable: Sendable {
             } else {
                 importInfo = nil
             }
-            // What the import info rules out — a related entity, a rename
-            // that is not trusted — is ruled out wherever the type sits, so it
-            // is settled before the demangle the key needs.
+            // What the import info rules out — a rename that is not trusted —
+            // is ruled out wherever the type sits, so it is settled before the
+            // demangle the key needs.
             guard Self.knownSwiftName(ofDescriptorNamed: userFacingName, importInfo: importInfo, isDirectlyInImportedModule: true) != nil,
                   let identity = try? SymbolicDemangler.demangleContext(for: descriptorWrapper.asContextDescriptorWrapper, in: context)
             else { continue }
@@ -79,8 +82,9 @@ struct CImportedTypeSwiftNameTable: Sendable {
     ///
     /// - It has to differ from the ABI name, or there is nothing to rename.
     /// - An importer-synthesized related entity (the error struct of an
-    ///   `NS_ERROR_ENUM`) is spelled through its original declaration, not
-    ///   renamed.
+    ///   `NS_ERROR_ENUM`) is no rename: its ABI name is the enum's, not its
+    ///   own. ``knownSwiftName(ofDescriptorNamed:importInfo:isDirectlyInImportedModule:)``
+    ///   takes its name on its own terms.
     /// - A type imported as a member (`NS_SWIFT_NAME(NSAttributedString.Key)`)
     ///   keeps only its leaf in the descriptor (`Key`), and nothing in the
     ///   binary names the type it is a member of. Such a C name ends with the
@@ -104,8 +108,12 @@ struct CImportedTypeSwiftNameTable: Sendable {
     ///   name: its parent's reference spells it.
     /// - An ABI name: the descriptor's name when it is the type's whole Swift
     ///   name (``trustsUserFacingName(_:importInfo:)``).
-    /// - An importer-synthesized related entity: never; it is spelled
-    ///   through its original declaration.
+    /// - An importer-synthesized related entity (the error struct of an
+    ///   `NS_ERROR_ENUM`): the descriptor's name, for one directly in
+    ///   `__C_Synthesized`. Its ABI name is the enum's (`CKErrorCode`), which
+    ///   the mangling wraps in the entity tag; the struct itself is named by
+    ///   the importer, at the top level, which is the name its declaration
+    ///   prints (`CKError`).
     ///
     /// The one shape this gets wrong is a type imported as a member of
     /// another under its own unprefixed C name (`swift_name("Owner.Foo")` on
@@ -113,7 +121,7 @@ struct CImportedTypeSwiftNameTable: Sendable {
     /// yet Swift spells it `Owner.Foo`. No SDK type is named that way.
     static func knownSwiftName(ofDescriptorNamed userFacingName: String, importInfo: TypeImportInfo?, isDirectlyInImportedModule: Bool) -> String? {
         if let importInfo, importInfo.isRelatedEntity {
-            return nil
+            return isDirectlyInImportedModule ? userFacingName : nil
         }
         if let importInfo, let abiName = importInfo.abiName, abiName != userFacingName {
             return trustsUserFacingName(userFacingName, importInfo: importInfo) ? userFacingName : nil

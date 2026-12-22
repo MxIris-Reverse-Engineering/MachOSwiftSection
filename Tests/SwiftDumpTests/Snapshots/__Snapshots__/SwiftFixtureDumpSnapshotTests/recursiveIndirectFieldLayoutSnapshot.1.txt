@@ -1,0 +1,66 @@
+// MARK: - Types
+
+enum SwiftFixture.RecursiveIndirectFieldLayout {
+    /* Static Function */
+    static SwiftFixture.RecursiveIndirectFieldLayout.makeSample() -> SwiftFixture.RecursiveIndirectFieldLayout.ReferenceSpec
+    static SwiftFixture.RecursiveIndirectFieldLayout.makeBoxedNode() -> SwiftFixture.RecursiveIndirectFieldLayout.BoxedNode
+    static SwiftFixture.RecursiveIndirectFieldLayout.makeAcyclicNesting() -> SwiftFixture.RecursiveIndirectFieldLayout.AcyclicNesting
+}
+struct SwiftFixture.RecursiveIndirectFieldLayout.ReferenceSpec {
+    var name: Swift.String
+    var value: SwiftFixture.RecursiveIndirectFieldLayout.ValueSpec<Swift.String>?
+    var direct: SwiftFixture.RecursiveIndirectFieldLayout.ValueSpec<Swift.String>
+    var weight: Swift.Int
+
+    /* Allocator */
+    SwiftFixture.RecursiveIndirectFieldLayout.ReferenceSpec.init(name: Swift.String, value: SwiftFixture.RecursiveIndirectFieldLayout.ValueSpec<Swift.String>?, direct: SwiftFixture.RecursiveIndirectFieldLayout.ValueSpec<Swift.String>, weight: Swift.Int) -> SwiftFixture.RecursiveIndirectFieldLayout.ReferenceSpec
+
+    /* Variable */
+    SwiftFixture.RecursiveIndirectFieldLayout.ReferenceSpec.value.getter : SwiftFixture.RecursiveIndirectFieldLayout.ValueSpec<Swift.String>?
+    SwiftFixture.RecursiveIndirectFieldLayout.ReferenceSpec.value.setter : SwiftFixture.RecursiveIndirectFieldLayout.ValueSpec<Swift.String>?
+    SwiftFixture.RecursiveIndirectFieldLayout.ReferenceSpec.direct.getter : SwiftFixture.RecursiveIndirectFieldLayout.ValueSpec<Swift.String>
+    SwiftFixture.RecursiveIndirectFieldLayout.ReferenceSpec.direct.setter : SwiftFixture.RecursiveIndirectFieldLayout.ValueSpec<Swift.String>
+    SwiftFixture.RecursiveIndirectFieldLayout.ReferenceSpec.name.getter : Swift.String
+    SwiftFixture.RecursiveIndirectFieldLayout.ReferenceSpec.name.setter : Swift.String
+    SwiftFixture.RecursiveIndirectFieldLayout.ReferenceSpec.weight.getter : Swift.Int
+    SwiftFixture.RecursiveIndirectFieldLayout.ReferenceSpec.weight.setter : Swift.Int
+}
+enum SwiftFixture.RecursiveIndirectFieldLayout.ValueSpec<A> {
+    case literal(A)
+    indirect case reference(SwiftFixture.RecursiveIndirectFieldLayout.ReferenceSpec)
+    indirect case pair(SwiftFixture.RecursiveIndirectFieldLayout.ValueSpec<A>, SwiftFixture.RecursiveIndirectFieldLayout.ValueSpec<A>)
+}
+enum SwiftFixture.RecursiveIndirectFieldLayout.BoxedNode {
+    indirect case leaf(Swift.Int)
+    indirect case branch(SwiftFixture.RecursiveIndirectFieldLayout.BoxedNode, SwiftFixture.RecursiveIndirectFieldLayout.BoxedNode)
+}
+struct SwiftFixture.RecursiveIndirectFieldLayout.AcyclicNesting {
+    var inner: SwiftFixture.RecursiveIndirectFieldLayout.AcyclicNesting.Inner
+    var count: Swift.Int
+
+    /* Variable */
+    SwiftFixture.RecursiveIndirectFieldLayout.AcyclicNesting.inner.getter : SwiftFixture.RecursiveIndirectFieldLayout.AcyclicNesting.Inner
+    SwiftFixture.RecursiveIndirectFieldLayout.AcyclicNesting.inner.setter : SwiftFixture.RecursiveIndirectFieldLayout.AcyclicNesting.Inner
+    SwiftFixture.RecursiveIndirectFieldLayout.AcyclicNesting.count.getter : Swift.Int
+    SwiftFixture.RecursiveIndirectFieldLayout.AcyclicNesting.count.setter : Swift.Int
+}
+struct SwiftFixture.RecursiveIndirectFieldLayout.AcyclicNesting.Inner {
+    var innermost: SwiftFixture.RecursiveIndirectFieldLayout.AcyclicNesting.Inner.Innermost
+    var label: Swift.String
+
+    /* Variable */
+    SwiftFixture.RecursiveIndirectFieldLayout.AcyclicNesting.Inner.innermost.getter : SwiftFixture.RecursiveIndirectFieldLayout.AcyclicNesting.Inner.Innermost
+    SwiftFixture.RecursiveIndirectFieldLayout.AcyclicNesting.Inner.innermost.setter : SwiftFixture.RecursiveIndirectFieldLayout.AcyclicNesting.Inner.Innermost
+    SwiftFixture.RecursiveIndirectFieldLayout.AcyclicNesting.Inner.label.setter : Swift.String
+    SwiftFixture.RecursiveIndirectFieldLayout.AcyclicNesting.Inner.label.getter : Swift.String
+}
+struct SwiftFixture.RecursiveIndirectFieldLayout.AcyclicNesting.Inner.Innermost {
+    var value: Swift.Int
+    var flag: Swift.Bool
+
+    /* Variable */
+    SwiftFixture.RecursiveIndirectFieldLayout.AcyclicNesting.Inner.Innermost.flag.getter : Swift.Bool
+    SwiftFixture.RecursiveIndirectFieldLayout.AcyclicNesting.Inner.Innermost.flag.setter : Swift.Bool
+    SwiftFixture.RecursiveIndirectFieldLayout.AcyclicNesting.Inner.Innermost.value.getter : Swift.Int
+    SwiftFixture.RecursiveIndirectFieldLayout.AcyclicNesting.Inner.Innermost.value.setter : Swift.Int
+}

@@ -1960,7 +1960,7 @@
 - **关键决策**：使用 `from: "6.0.0"` 和 `AARCH64` trait；指令编号与显示别名联合判断 `mov` / `cmp`，折入立即数移位，区分前索引写回、后索引更新与访问偏移。普通 `orr` 保持未建模并报告被写寄存器，避免沿用旧解码器把它当复制的错误；立即数漏移位也是旧实现已有的缺口。保留成对写回访存的保守降级，不扩展求值器或公开指令模型。
 - **落地模块**：`SwiftThunkAnalysis` 的 `CapstoneThunkDecoder`，以及依赖声明；`CapstoneThunkDecoderTests` 增加真实编码回归。
 - **验证**：复制别名、比较 / 移位、后索引偏移、普通 `orr` 的回归分别先取得原始退出码 1；修正后解码器、分析器、求值器、独立文件、合并 accessor 与真实 iOS 26.3.1 cache 共 **55 项 / 6 suites** 通过，嵌套字段另 **8 项**通过，原始退出码 **0**。解码器新增 4 个测试方法及 15 种机器码输入（包含对既有测试的扩展）。日志 `upstream-regression.log` 位于 `/tmp/codex/Artifacts/swift-decompiler-next/`，使用独立 SwiftPM scratch 与构建队列。未运行本库完整套件；消费者验证在同一跨仓库提案记录。
-- **关联文档**：[SwiftThunkAnalysis 模块契约](Modules/SwiftThunkAnalysis.md#capstone-v6-的解码边界)；沿用由 swift-decompiler 维护的[跨仓库提案历史](https://github.com/MxIris-Reverse-Engineering/swift-decompiler/blob/2e038982a8d19600d6cd082bcf42603f4f52115b/docs/evolutions/draft-nested-coordinate-field-extents.md)，不新增第二份方案。链接指向已交付工作分支，当前消费者集成与验收继续更新同一提案。
+- **关联文档**：[SwiftThunkAnalysis 模块契约](Modules/SwiftThunkAnalysis/CapstoneThunkDecoder.md#capstone-v6-的解码边界)；沿用由 swift-decompiler 维护的[跨仓库提案历史](https://github.com/MxIris-Reverse-Engineering/swift-decompiler/blob/2e038982a8d19600d6cd082bcf42603f4f52115b/docs/evolutions/draft-nested-coordinate-field-extents.md)，不新增第二份方案。链接指向已交付工作分支，当前消费者集成与验收继续更新同一提案。
 - **对应版本**：0.20.0。
 
 ## 59. conformance 子句里的私有协议名改走 interface 自己的类型打印器
@@ -2566,7 +2566,7 @@
 - **实现中的两处修正**：整镜像扫描起初也记住函数表，扫完一遍 macOS 27.2 缓存常驻 1.5 GB，改为临时建表；整表并发扫描的峰值又让分配器留下 1.2 GB 脏页（活对象只有一两 MB），新增只留命中引用的 `references(to:inImageAt:)`，同样扫完全缓存后约 170 MB。另曾为懒绑定加过一处退回导入名的防护，探针实测 dyld 加载时就绑好槽，防护是死代码，撤掉后留哨兵测试。
 - **验证**：JHs-Mac-Studio-Ultra（macOS 27.2、Xcode 27.2、Swift 6.4.2），新 scratch，依赖全部从远端解析，fixture 链主检出现编的那份（`Tests/Projects` 无改动）。`CrossReferenceAnalysisTests` 20 个测试通过，其中 `callSitesMatchCapstone` 抽样 400 个 AppKit 函数与 Capstone 逐条对照调用与跳出函数的跳转，`wholeImageScansKeepNoFunctionTable` 改前红、改后绿。`SwiftThunkAnalysisTests` 82 个通过，含经 stub island 解析的离线 iOS 缓存测试。全量 `swift test --skip IntegrationTests` 跑了两次：改跳板识别后 2,458 个测试 / 471 个套件，最终代码 2,462 个 / 473 个，原始退出码都是 0，跳过的只有 3 个默认关闭的研究探针。release 基准：建分析器 0.02 秒，每个镜像都建整表 28 核 1.6–1.8 秒、4 线程 5.9 秒，`init` 的调用者（预筛出 2,759 个镜像）28 核 1.5 秒。渲染 A/B 未跑：这批不碰 demangle、打印、索引与读取栈，只换了 thunk 分析认跳板的实现，由它的测试覆盖。
 - **接入时的修补**：RuntimeViewer 第 3 步查 `-[NSObject description]` 的调用者一条都没有，追到缓存里的传统 `objc_msgSend` 发送——缓存构建器把读 selector 引用改写成了 `adrp` / `add` 出字符串地址，第一批没认，这些发送全被当成对 `objc_msgSend` 的普通调用。补认这种形态（回归测试改前红、改后绿），并补上预筛「不漏」的抽样测试（此前只测了「筛得够狠」）。另加 `functions(containing:)`，给一批结果起名不留函数表。
-- **关联文档**：[0072-cross-reference-analysis](../Evolutions/0072-cross-reference-analysis.md)、[Modules/CrossReferenceAnalysis.md](Modules/CrossReferenceAnalysis.md)、[Glossary.md](../Glossary.md)「cache-shared stub」、RuntimeViewer 的 [0056-cross-references](https://github.com/MxIris-Reverse-Engineering/RuntimeViewer/blob/next/Documentations/Evolutions/0056-cross-references.md)。
+- **关联文档**：[0072-cross-reference-analysis](../Evolutions/0072-cross-reference-analysis.md)、Modules/CrossReferenceAnalysis.md、[Glossary.md](../Glossary.md)「cache-shared stub」、RuntimeViewer 的 [0056-cross-references](https://github.com/MxIris-Reverse-Engineering/RuntimeViewer/blob/next/Documentations/Evolutions/0056-cross-references.md)。
 - **对应版本**：0.24.0。
 
 ## 102. 交叉引用分析，第二批：起名、类引用、Swift 类型引用与宿主预读
@@ -2580,7 +2580,7 @@
 - **预筛的 Swift 缺陷（已修）**：缓存 4,113 个镜像只有 245 个留着 Swift 未定义符号，第一批按导入符号的函数预筛对 Swift 函数会丢掉其余镜像里的跨库调用者（只用 C 函数测过）。Swift 符号改按链接关系（直接链接或经再导出）预筛，新增 `imageIndices(linkingImageAt:among:)`、`imageIndices(callingFunctionAt:symbolNames:among:)`；RuntimeViewer 查调用者要改用后者。
 - **审查与修复（10-17）**：两批全部提交审一轮（[审查记录](../../Roadmaps/2026-10-17-cross-reference-analysis-review-findings.md)，不修或暂缓的登记在 [ReviewAdjudications](ReviewAdjudications.md) A62–A68）。修了：寄存器跟踪漏作废的写入（变址读写的基址、原子指令、成对寄存器、SVE / SME 里写通用寄存器的指令等，判断改成纯函数 `RegisterFile.registersWritten(by:)`，SwiftThunkAnalysis 的两个跟踪器同修）；预筛连同别的镜像改名再导出的名字一起比（缓存 12 个镜像 1,438 条，新增 `reexportedNames(ofSymbolsNamed:inImageAt:)`）；缓存外镜像取 dyld 的加载路径，安装名另建一张表；类型查询的 demangle 不再驻留。循环头与跳转表落点保留 `x19`–`x28`（A5）量过：错 0.02%–0.04% 的引用，精确做法多花 35%–60% 的扫描时间，用户定为已知局限（A68）。
 - **④ 宿主预先准备（10-18）**：`CodeReferenceIndex`（`referenceIndex(ofImageAt:)`）按目标分组、名字只存一份、偏移存 32 位，只留查调用者与类型引用会读的引用，AppKit 21 MiB 对整表 67 MiB，回答与过滤扫描逐条相同。第一次查询还要现读的几样也交给宿主提前读：`prepareNames(inImageAt:)`（AppKit 0.29 秒的三个起名来源、类名与类型符号）、`preparePrefilters()`（链接关系与改名再导出表，只用调用线程），`approximateByteCount(ofImageDataAt:)` 计入宿主的预算，`releaseImageData(exceptForImagesAt:)` 只放掉别的镜像的。能不读的不读：按 key 找类型只算同名类型的 key，判断导出与否在导出表里按名字查。验证：`CodeReferenceIndexTests` 6 个、`PreparedImageDataTests` 5 个、`SwiftTypeReferenceTests` 新增 4 个。
-- **关联文档**：[0072-cross-reference-analysis](../Evolutions/0072-cross-reference-analysis.md)、[Modules/CrossReferenceAnalysis.md](Modules/CrossReferenceAnalysis.md)、RuntimeViewer 的 [0056-cross-references](https://github.com/MxIris-Reverse-Engineering/RuntimeViewer/blob/next/Documentations/Evolutions/0056-cross-references.md)。
+- **关联文档**：[0072-cross-reference-analysis](../Evolutions/0072-cross-reference-analysis.md)、Modules/CrossReferenceAnalysis.md、RuntimeViewer 的 [0056-cross-references](https://github.com/MxIris-Reverse-Engineering/RuntimeViewer/blob/next/Documentations/Evolutions/0056-cross-references.md)。
 - **对应版本**：0.24.0。
 
 ## 103. builtin 叶子布局以二进制为准
@@ -2708,7 +2708,7 @@
   - 每条修复都先写了修复前会失败的测试。前四条的 9 个测试在原始代码上一起跑过一次，全部失败（导入类型查询那条的子进程以 SIGBUS 结束），两个只核对扫描逻辑本身的测试通过；第 2 条的两组测试（16 个用例）在前四条修好、它自己还没修的代码上全部失败。这两轮在公司的 Mac Studio（macOS 26.6）上跑，交叉引用与 thunk 分析两个测试目标里其余测试都过，只有 4 个本机原本就红的（按 macOS 27.2 的缓存挑镜像）。
   - 全量 `swift test --skip IntegrationTests` 按用户要求改到 JHs-Mac-Studio-Ultra 上跑（macOS 27.2，Xcode 26.6，只走远端依赖，版本与 0.24.0 发版审计相同：MachOKit 0.54.101、MachOKitExtensions 1.3.0、MachOObjCSection 0.8.200、swift-demangling 0.7.2、swift-semantic-string 0.5.0、swift-capstone 7.0.0；fixture 用发版审计时按 CI 方式 ad-hoc 签名编的那份）：2588 个测试 / 497 个套件全部通过，原始退出码 0。0.24.0 时是 2574 / 493，多出的 14 个测试、4 个套件是这次新加的；整个缓存上的 selector 预筛测试加了 `isKindOfClass:`，也通过。
   - 渲染 A/B 没有跑：打印、索引与读取层的改动只有运算符与闭包参数的改名和 `InProcessContext.addressMask` 的可见性，行为不变，由全量测试覆盖。
-- **关联文档**：审查记录、提案 [0076-objc-runtime-send-entry-points](../Evolutions/0076-objc-runtime-send-entry-points.md)、[Modules/CrossReferenceAnalysis.md](Modules/CrossReferenceAnalysis.md)「libobjc 的发送入口」「链接器改写过的代码」与「两种桩布局」、[Modules/SwiftThunkAnalysis.md](Modules/SwiftThunkAnalysis.md)、ReviewAdjudications A64、A76–A82。
+- **关联文档**：审查记录、提案 [0076-objc-runtime-send-entry-points](../Evolutions/0076-objc-runtime-send-entry-points.md)、Modules/CrossReferenceAnalysis.md「libobjc 的发送入口」「链接器改写过的代码」与「两种桩布局」、[Modules/SwiftThunkAnalysis.md](Modules/SwiftThunkAnalysis.md)、ReviewAdjudications A64、A76–A82。
 - **对应版本**：0.25.0。
 
 ## 109. 只剩 `@objc` thunk 或 initializing entry point 的成员
@@ -3494,7 +3494,7 @@
   - 偏移改从镜像最低的函数起点算（函数表的起点有序，取第一个；没有起点或它不低于 `__text` 时仍是 `__text` 起点），断言照留：这样一来它恒成立。
   - header 被当作代码扫出的引用本身是假的，整表那条路也有。这次不改：要不要把 `__mh_execute_header` 排除出函数起点，是 MachOKitExtensions 的事，得先查清 macOS 缓存里另外那几个起点落在 `__text` 之外的镜像是怎么回事，用户决定以后再说。
 - **落地模块**：`CrossReferenceAnalyzer.referenceIndex(ofImageAt:reportingProgress:)`、`Models/CodeReferenceIndex.swift`（注释与断言文案）。
-- **文档**：[Modules/CrossReferenceAnalysis.md](Modules/CrossReferenceAnalysis.md) 的 `CodeReferenceIndex` 一段与测试清单。没有新术语，`AGENTS.md` 不加条目。
+- **文档**：Modules/CrossReferenceAnalysis.md 的 `CodeReferenceIndex` 一段与测试清单。没有新术语，`AGENTS.md` 不加条目。
 - **验证**：都在 JHs-Mac-Studio-Ultra 上，Xcode 27.2。
   - 新测试 `FunctionStartOutsideTextTests.anIndexKeepsTheReferencesOfAFunctionBelowText`：编一个可执行文件，在 `__text` 前的填充区写一条 `bl`。修复前触发同一条断言，进程 SIGTRAP 退出；修复后通过，索引与整表逐键相同。
   - `CrossReferenceAnalysisTests` 整个目标 124 个测试，只有 3 个失败，原因是新 worktree 里没有 `SymbolTestsCore` 夹具；链上夹具后重跑这两个套件（5 个测试）通过。
@@ -3678,7 +3678,7 @@
 
 ## 160. 交叉引用召回补漏：按 Swift 类型查询、GOT 槽地址、selector 引用、ivar 读法与取函数地址
 
-- **时间段**：2026-11-26，四个仓库的 `feature/cross-reference-recall-gaps`（MachOKitExtensions、MachOObjCSection、本仓库、RuntimeViewer）。在 JHs-Mac-Studio 上写，在 JHs-Mac-Studio-Ultra 上编译测试。提案 [0113](../Evolutions/0113-cross-reference-recall-gaps.md)，愿景《[不依赖 IDA 的逆向](../Visions/ReverseEngineeringWithoutIDA.md)》第 1 阶段的补漏。
+- **时间段**：2026-11-26，四个仓库的 `feature/cross-reference-recall-gaps`（MachOKitExtensions、MachOObjCSection、本仓库、RuntimeViewer）。在 JHs-Mac-Studio 上写，在 JHs-Mac-Studio-Ultra 上编译测试。提案 [0113](../Evolutions/0113-cross-reference-recall-gaps.md)，愿景《不依赖 IDA 的逆向》第 1 阶段的补漏。
 - **动机**：0097 落地时没有做全面核对。按 2026-11-18 的方法（Finder 26.5.2 与 ControlCenter 26.7，120 个目标，独立生成的标准答案）补测，`swift-section refs` 0.25.0 找到 527 条代码引用里的 476 条（90.3%），IDA 一次查询 97.0%。
 - **关键决策**：
   - CLI 加 `refs --type <mangling>`（也收 `$s…Mn` / `$s…Ma` / `$s…N` 符号）与 `--type-image`，照 RuntimeViewer 按类型查引用的那条路；只收准确的 mangling，不收点分名字——mangling 会对重复的词做替换。
@@ -3688,7 +3688,7 @@
   - `__objc_superrefs` 的载入仍不算类引用（0097 的理由不变），是剩下的 13 条漏报。
   - 测量脚本收进 `Scripts/CrossReferenceRecall/`，从当次对话记录取回后按完整命名改写，复现核对通过。
 - **落地模块**：MachOKitExtensions 的 `MachOCodeReferences`（`ReferenceScanner`、`RegisterFile`、`CodeReferenceRecognition`）；MachOObjCSection 的 `ObjCCodeReferences`；本仓库的 `CrossReferenceAnalysis`（`CodeReferenceTarget.selector`、`ReferenceCollector`、`CodeReferenceIndex`、符号化）、`SwiftSectionKit`（`CrossReferenceSubject.swiftType`）、`swift-section refs`；RuntimeViewer 的 `CrossReferenceQuery`（三处 switch，暂不显示 selector 引用）。
-- **文档**：[Modules/CrossReferenceAnalysis.md](Modules/CrossReferenceAnalysis.md)（引用种类、类引用、吞吐、测试锚点）、MachOKitExtensions 的 `MachOCodeReferences.md`、MachOObjCSection 的 `ObjCCodeReferences.md`、CLI 的 skill 与 README、愿景的复测段；术语表登记「selector 引用」。不另写使用指南或实现说明。
+- **文档**：Modules/CrossReferenceAnalysis.md（引用种类、类引用、吞吐、测试锚点）、MachOKitExtensions 的 `MachOCodeReferences.md`、MachOObjCSection 的 `ObjCCodeReferences.md`、CLI 的 skill 与 README、愿景的复测段；术语表登记「selector 引用」。不另写使用指南或实现说明。
 - **验证**：同一组样本 514/527（97.5%），多报 0；吞吐（release，与三个仓库的 `next` 交替）整表慢 1.9%，两条调用者查询慢 1.9% 与 2.4%；三个库的全量测试与 RuntimeViewer 交叉引用模块，失败的几条在 `next` 上同样失败；本仓库合并时带进了 0112，在合并结果上重跑全量测试（跳过 IntegrationTests）全部通过。
 - **对应版本**：0.28.0（依赖 MachOKitExtensions 3.4.0、MachOObjCSection 0.10.102）。
 
@@ -3717,7 +3717,7 @@
   - 第 12 条（新同步入口持锁 demangle）与第 14 条（锁内派发事件）造不出能变红的测试，按约定不修。
   - 测试支持新增 `CompiledFixtureCopies`（剥符号的拷贝、改写字节的拷贝），每份拷贝换一个新 `LC_UUID`：库的按镜像缓存按 UUID 认文件，拷贝与原库同 UUID 时并行测试会串用对方的索引（全量里实测撞上过）。
 - **落地模块**：`MachOSwiftSection`（`ContextDescriptorParentChain`、`MachOSwiftSectionError.parentChainTooLong`、`GenericContext`、`getEnumTagCounts`）、`SwiftInspection`（`NodeTypeNaming` 的判别符选项、`GenericParameterDepthLayout`、`EnumLayoutCalculator.maximumProjectedCaseCount`）、`SwiftLayout`（`LayoutTypeNaming`、`ImageReference` 的歧义名、`ImageUniverse`、`BasicLayout` 的溢出检查、解析器的两处防环）、`SwiftObjCInterop`（`ObjCInstanceVariableSwiftType.ambiguity`、`ObjCTypeEncodingParser.maximumNestingDepth`）、`CrossReferenceAnalysis`（文件模式认导入的运行时入口、槽目标、protocol 引用与 C 字符串的映射检查）、`SwiftSectionKit`（`symbolicate --in-image`）、`SwiftPrinting` 与 `SwiftDump`（ivar 的歧义注释、`unowned(unsafe)`）、`SwiftDeclaration` 与 `SwiftIndexing`（父链上限）、测试支持。
-- **文档**：[Modules/SwiftLayout.md](Modules/SwiftLayout.md)、[Modules/CrossReferenceAnalysis.md](Modules/CrossReferenceAnalysis.md)、[Modules/SwiftObjCInterop.md](Modules/SwiftObjCInterop.md)、提案 [0112](../Evolutions/0112-objc-ivar-type-recovery.md) 的决策日志、体检报告的「修复」一节。CLI 的参数与输出格式没变，skill 不用改；没有新术语。
+- **文档**：[Modules/SwiftLayout.md](Modules/SwiftLayout.md)、Modules/CrossReferenceAnalysis.md、[Modules/SwiftObjCInterop.md](Modules/SwiftObjCInterop.md)、提案 [0112](../Evolutions/0112-objc-ivar-type-recovery.md) 的决策日志、体检报告的「修复」一节。CLI 的参数与输出格式没变，skill 不用改；没有新术语。
 - **验证**（JHs-Mac-Studio-Ultra，macOS 27.2，Xcode 27.2，本地兄弟依赖）：每条修复都先在只加了新测试的 `next` 上跑红（崩溃的六条是子进程 SIGBUS / SIGSEGV / SIGTRAP，其余是断言失败），修复后转绿。全量测试的对比见体检报告。这台机器上已没有 Xcode 26.6，fixture 与全量都用 Xcode 27.2 编，`MachOSwiftSectionTests` 的 195 处偏移不符在 `next` 上同样出现；CI 的 Xcode 26.6 结果要等推送后看。
 - **对应版本**：0.28.0。
 
@@ -3735,6 +3735,309 @@
 - **落地模块**：`Package.swift`（两个依赖的下限）、`Sources/Executables/swift-section/Version.swift`、`Changelogs/0.28.0.md`、`README.md` 的安装示例、本账本各节的「对应版本」。两个 `plugin.json` 已是 0.28.0，不用改。
 - **验证**（JHs-Mac-Studio-Ultra，macOS 27.2，Xcode 27.2，只走远端依赖、新 scratch）：MachOKitExtensions 待发版的提交跑全量，只红 `ImagePointerSlotsTests` 一条（JavaScriptCore 的 35,667 个指针槽里有 4 个对不上），3.3.0 上同样红，是这台系统的环境问题。MachOObjCSection 0.10.102 的 `ci.yml`（Xcode 26.6）通过。本库在 0.10.101 上跑全量（跳过 IntegrationTests；0.10.102 只改了 manifest 与锁文件），只有 `MachOSwiftSectionTests` 一个测试包红，195 处偏移不符，即用 Xcode 27.2 编 fixture 的已知漂移；Xcode 26.6 的结果看发版 PR 的 CI。
 - **对应版本**：0.28.0。
+
+## 162. dump 沿 witness 找到实现，列出它引用的函数与类型
+
+- **时间段**：2026-12-04，`feature/witness-implementation-references`。在 JHs-Mac-Studio 上写，在 JHs-Mac-Studio-Ultra 上编译、测试与测量。提案 0116-witness-implementation-references，属于愿景《不依赖 IDA 的逆向》。
+- **动机**：Apple 的系统框架剥掉全部 Swift 本地符号，internal 协议（例如 iOS 27.2 UIKitCore 的 `Arrangement_Internal`）在 dump 里只剩每条要求的种类：要求名（`Tq`）、witness thunk（`TW`）和实现都没有名字，旧版模拟器的单文件同样不留。手工经 IDA 追到实现后发现，实现调用的有名函数足以说明要求的用途，于是让 dump 自己读出来。
+- **关键决策**：
+  - `dump --emit-witness-implementations`：每个函数类 witness 打出「入口 → 实现」，入口第一条指令是尾调用时跟过去一次；实现没有名字时列出它引用的函数（无名的打 `sub_…`）、Swift 类型、ObjC 类与 ivar、selector、字符串，去掉 retain / release 一类运行时辅助调用。
+  - 读代码交给 `CrossReferenceAnalysis`，由 SwiftSectionKit 的 `CrossReferenceWitnessImplementations` 实现渲染层的新协议 `WitnessImplementationProviding`，打印前把整个镜像一次算好；`SwiftDump` 不新增依赖，进程内宿主可以换自己的实现。
+  - 求 witness 入口的规则放在 `SwiftDeclarationRendering`（`ConformanceWitnessSites`），dumper 与 provider 共用：非 resilient 的读槽位（`SlotResolver`），resilient 的读记录，async 与被调方分配的 coroutine 再解一层函数指针记录；要求在别的镜像、flags 读不到时先当代码再当记录，解出负偏移的视为不是函数。
+  - 相同代码折叠放在同一地址的符号只打个数：逐个列出时 SwiftUI 的遵循一节从 3.8 秒涨到 394 秒、输出 2 GB。
+- **落地模块**：`SwiftDeclarationRendering`（`WitnessImplementations.swift`、`DeclarationRenderConfiguration.witnessImplementationProvider`）、`SwiftDump`（`ProtocolConformanceDumper`、`WitnessImplementationLines`）、`SwiftSectionKit`（`CrossReferenceWitnessImplementations`、`DumpRequest.emitsWitnessImplementations`，依赖加上 `MachOAddressResolution`）、`swift-section`（`--emit-witness-implementations`）、`SwiftSectionTestingSupport`（`WitnessImplementationProviderDouble`、`StrippedWitnessFixture`）。
+- **文档**：[Modules/SwiftSectionKit.md](Modules/SwiftSectionKit.md)、Modules/CrossReferenceAnalysis.md、插件 skill 与 README 的 CLI 说明。
+- **验证**（JHs-Mac-Studio-Ultra，macOS 27.2，Xcode 27.2，27.2 编的 fixture）：新增 `WitnessImplementationDumpTests`（12 条）、`WitnessImplementationRequestTests`（7 条），映射测试加上新开关。全量 `swift test --skip IntegrationTests` 与同一份 fixture 下的 `next` 基线失败清单逐行相同。UIKitCore 上四个 witness 的地址与被调函数和手工用 IDA 追的一致；成本（release，只 dump 遵循一节）：UIKitCore 0.63 → 1.21 秒，SwiftUI 3.81 → 5.85 秒、峰值 RSS 283 → 442 MB。
+- **后续**：交叉引用分析不报「直接按地址取非泛型类的元数据」（`swift_allocObject` 之前的 `adrp`/`add`），见提案的后续项。
+- **对应版本**：0.29.0。
+
+## 2026-12-04 代码库体检的十二条修复
+
+- **时间段**：2026-12-04，`fix/codebase-audit-2026-12-04`。在 JHs-Mac-Studio-Ultra 上写、编译、测试。体检报告 [CodebaseAudit20261204](Reviews/CodebaseAudits/CodebaseAudit20261204.md)。
+- **动机**：第三轮体检（改动集加轮转深审 `MachOSwiftSection`、`SwiftDeclaration`、`SwiftIndexing`、`SwiftThunkAnalysis`）确认十二条严重 bug、两条待确认。用户批准修第 1–13 条，第 14 条（事件派发持锁调用 handler）与 `Node+TypeKind` 整树搜索登记为不修（A97、A98）。
+- **关键决策**：
+  - 第 5 条（代码折叠让 `@objc(selector)` 归错）写复现时改判为疑似误报：默认工具链（`-O`、`-Osize`）从不折叠 `To` thunk——它们的地址被 ObjC 方法表取用——IMP 上出现两个 `To` 符号的前提不成立。没修，用户确认后登记为误报 A99。
+  - 第 9 条按 `CLAUDE.md` 的规则把读不懂的 kind 读成 `nil`：五个公开属性改为可选（`FieldDescriptor.kind`、`GenericPackShapeDescriptor.kind`、`GenericValueDescriptor.type`、`GenericRequirementDescriptor.content`、`ProtocolConformanceDescriptor.typeReference`），需要解析的入口改抛新错误。提案 0085 决策日志里「另开一次改动」的那两处 `preconditionFailure` 就此去掉。
+  - 第 2 条修正了上轮第 1 条修复的一个前提：ObjC 运行时名确实带判别符，但建表时转成的限定名把它丢了；`instanceStart` 表改为精确名加「唯一的普通名」两级。
+  - 第 3 条的「`==` 两个参数都是本类型」逐层比较声明、不看泛型实参：第一版只比结构，认不出 `Outer<A>.Inner`，被接口快照抓到。
+  - 第 12 条的总步数预算（16 × 1024）跨跟进共享，单次运行的 1024 步上限不变。
+  - 第 14 条只写明约束（handler 不得阻塞、不得回调库），不改派发机制。
+- **落地模块**：`MachOSwiftSection`（五个 kind 属性、`MachOSwiftSectionError` 的四个新错误、`AssociatedTypeDescriptor.actualSize`、`MangledName`、`MultiPayloadEnumDescriptor`）、`SwiftInspection`（`SymbolicDemangler.buildGenericSignature` 接受未知要求）、`SwiftObjCInterop`（`SwiftDeclaredObjCProtocolIndex.moduleName(of:)`）、`SwiftLayout`（`SwiftClassInstanceStartIndex`）、`SwiftDeclaration`（合成成员去重、`MemberDefinitionBuilder.VariableIdentity`、`SwiftIndexEvents.Handler` 的文档注释）、`SwiftThunkAnalysis`（`AccessorThunkOwnerLayout.packShapeClassCount`、accessor 参数槽、`ThunkTypeEvaluator` 总预算、`MetadataNaming`、`ObjCMethodThunkReferences`）、`SwiftDeclarationRendering`（`ConformanceWitnessSites`、未知值参数类型）、`CrossReferenceAnalysis`（`location(ofAddress:readInImageAt:)`）、`SwiftSectionKit`（witness provider）。
+- **文档**：[Modules/SwiftLayout.md](Modules/SwiftLayout.md)、[EventBasedDegradationReporting.md](EventBasedDegradationReporting.md)、[ReviewAdjudications](ReviewAdjudications.md) 的 A97、A98、体检报告的「修复」一节与账本。CLI 的参数与输出格式没变，skill 不用改；没有新术语。
+- **验证**（JHs-Mac-Studio-Ultra，macOS 27.2，Xcode 27.2，按远端版本解析依赖）：新增 20 条测试，每条修复都先在只加了测试的代码上跑红（子进程 SIGTRAP、看门狗或计数上限的退出码、断言失败），修复后转绿。全量测试与修复前的 `next` 对照，两边都只有 `MachOSwiftSectionTests` 用 27.2 编 fixture 带来的 195 处偏移不符。CI 的 Xcode 26.6 结果要等推送后看。
+- **对应版本**：0.29.0。公开 API 有类型变化（见第 9 条），发版说明要写进去。
+
+## 163. fixture 测试改为遍历快照与现编，fixture 改名 SwiftFixture，基准换 Xcode 27.2
+
+- **时间段**：2026-12-05 至 12-06，`feature/fixture-walk-snapshots`。在 JHs-Mac-Studio-Ultra 上写、编译、测试。提案 [0117-fixture-walk-snapshots](../Evolutions/0117-fixture-walk-snapshots.md)，Implemented。
+- **动机**：ABI 模型的基线把描述符位置写成固定数字，换编译器就整片变红（Xcode 27.2 编的 fixture 上 195 处，全是位置）；生成器、基线、套件三件套约 3.2 万行，基线由库自己读出、只能发现「变了」；fixture 由 Xcode 工程编进每台机器各一份、不进 git 的 `DerivedData`。fixture 的旧名 SymbolTests 也早已说明不了它的用途。
+- **关键决策**：
+  - 一个遍历器（`ABIRecordWalker`）把 fixture 的全部 ABI 记录读成文本快照，文件与镜像两种读取方式要求逐字相同；位置写成符号加偏移，没有符号的段写成段内序号。覆盖检查改为扫描遍历器源码，运行时才有的 metadata 留在 17 个手写套件，结构关系集中到 `Semantics/`。
+  - fixture 由测试在运行时用 `xcrun swiftc` 现编（`SwiftFixtureBuild`），按源码、参数、编译器与 SDK 的哈希缓存；编译参数与源文件顺序照 Xcode，产物逐符号相同。
+  - 本机「Xcode 27.2 下约 56 处红」不是工具链所致：本地 swift-demangling `next` 按上游规则拒绝空的类型 mangling 与超过 `Int32.max` 的数字，而本库把无关联值枚举 case 的空类型名交给了 demangler。空名现在给出 demangler 以前返回的 `.suffix`，ABI 快照的 payload key 与用户存下的基线保持一致。
+  - fixture 改名 `SwiftFixture` / `SwiftFixtureDependency`；快照基准、CI 与 release 换成 Xcode 27.2，包的最低要求升到 Swift 6.4；运行时 metadata 快照按 macOS 大版本与小版本比对。
+- **落地模块**：测试支持（`SwiftSectionFixtureSupport` 的 `ABIRecordWalk/`、`Coverage/`、`SwiftFixtureBuild`）、`MachOSwiftSectionTests`、`SwiftDeclaration`（`FieldRecord.demangledTypeNode(in:)`）；删除 `baseline-generator`、`regen-baselines` 插件、`SwiftSectionTestingMacros`、约 150 个基线套件与 fixture 的 Xcode 工程。
+- **文档**：[FixtureTestingAndContinuousIntegration.md](FixtureTestingAndContinuousIntegration.md) 重写相关各节，AGENTS.md、README、术语表（「ABI 记录遍历」「符号位置」「SwiftFixture」）、其余现行实现说明里的 fixture 名字；已裁决清单 A100–A103。
+- **验证**（JHs-Mac-Studio-Ultra，macOS 27.2，Xcode 27.2）：见提案落地步骤里每一步的实测；dump 与 interface 快照在 Swift 6.4 上除改名外与 6.3 时逐字相同。CI 改到 `xcode-27` runner 后还没跑过；`main` 的 ruleset 已把两项必需检查改成 `(xcode-27, 27.2, debug)` 与 `release`。
+- **对应版本**：0.29.0。下次发版要求 Swift 6.4 / Xcode 27；swift-demangling 的那批改动要按 0.8.0 发（0.28.0 接受 `..< 0.8.0`）。（后来的实际情况：它随 0.7.5 发出，见第 180 节。）
+
+## 164. 函数清单与带注解的反汇编
+
+- **时间段**：2026-12-06 至 12-07，`feature/function-catalog-and-annotated-disassembly`（本库、MachOKitExtensions、swift-capstone、RuntimeViewer 同名分支）。12-06 在 JHs-Mac-Studio-Ultra 上写，12-07 转到 JHs-Mac-Studio 继续；编译与测试都在 Ultra 上。提案 0118-function-catalog-and-annotated-disassembly，属于愿景《不依赖 IDA 的逆向》第 2 阶段。
+- **动机**：第 1 阶段只给出引用列表，看不到指令流，agent 读一段代码仍要进 IDA 调 `disasm` / `decompile`。现成的工具各缺一块：`otool -tV` 读不了 cache 里的镜像，对剥了符号的文件也不分函数；`dyld_info -disassemble` 给 cache 桩起的名字是错的。愿景第 7 阶段的测量也要先有注解汇编。
+- **关键决策**：
+  - 函数清单：边界只取 `LC_FUNCTION_STARTS` 与符号表（实测 unwind info 不多出起点）；名字来自符号表、导出表、ObjC 方法表与 Swift 元数据；没有名字的函数报唯一调用者与取了它地址的函数，不声称它是 `.cold` 或 block。
+  - 注解反汇编用 swift-capstone 解码（打开 Apple 专有指令，数据与解不出的字印成 `.long`），名字按注释式摆放：操作数照 Capstone 原样，跳转与调用的目标也留着地址，函数名、类、槽、selector、字符串、数据写进行尾注释。12-06 先定混合式（调用目标换成名字），12-07 用户看过 Swift 函数后改定。swift-capstone 因此不加符号化接口，愿景第 2 条照此改写。
+  - 与语言无关的解码、地址操作数与落点放进 MachOKitExtensions 的新模块 `MachODisassembly`（`@_spi(Internals)`），MachOKitExtensions 因此依赖 swift-capstone；Swift 与 ObjC 的名字由本库 `CrossReferenceAnalysis` 补上。
+  - swift-capstone 与 `otool -tV` 整镜像对拍：八个样本共 930 万个字、248 万个地址操作数，地址差异为 0；PAuth_LR 指令丢 label 操作数的问题记为后续项。
+  - 最近符号不再跨节，正好命中符号起点的地址（`__mh_execute_header`）仍报那个符号；Swift 把大字符串常量存成「地址减 32」，减法算出的地址不起字符串名。
+- **落地模块**：MachOKitExtensions（新模块 `MachODisassembly`，`MachOCodeReferences` 的最近符号与落点，3.6.0）、swift-capstone（`OtoolAgreementTests`，只加测试）、`CrossReferenceAnalysis`（`disassembly(of:)`、`FunctionDisassembly.annotatedText`、无名函数上下文、`DisplayNameSpeller`）、`SwiftSectionKit`（`FunctionsRequest`、`DisassembleRequest`）、`swift-section`（`functions`、`disassemble`）；RuntimeViewer 的两条引擎命令、CLI 子命令与 MCP 工具。
+- **文档**：Modules/CrossReferenceAnalysis.md、[Modules/SwiftSectionKit.md](Modules/SwiftSectionKit.md)、agent 插件 skill 的 `references/disassembly.md`、README 的 CLI 章节、术语表（「注解反汇编」「注释式注解」「无名函数上下文」）、已裁决清单 A104、A105；MachOKitExtensions 的 `MachODisassembly.md`、swift-capstone 的 `OtoolAgreement.md`；愿景的第 2 条与第 2 阶段。
+- **验证**：（JHs-Mac-Studio-Ultra，macOS 27.2，Xcode 27.2）每一步的实测见提案落地步骤。落地时合进 `next` 的结果按远端发布版依赖（MachOKitExtensions 3.6.0）、全新 scratch 跑 `swift test --skip IntegrationTests`：21 个测试包 2,675 条全过；MachOKitExtensions 发版前的全量只有已知的环境红 `ImagePointerSlotsTests`；swift-capstone 与 `otool -tV` 的对拍地址差异为 0。RuntimeViewer 的构建与测试见提案第 12 步。
+- **后续**：注解汇编对比 Hex-Rays 伪代码的测量（提案第 13 步）没做；经 vtable 与 witness table 的间接调用只印偏移等其余各项见提案的后续项。
+- **对应版本**：没有随本库发布：0.29.0 发版前移出了本仓库（第 178 节）。本库 `next` 要求 MachOKitExtensions `from: "3.6.0"`（已发布）。
+
+## 165. ObjC 合并头文件把 struct ivar 的变化标在各字段上（MachOObjCSection 0.10.103）
+
+- **时间段**：2026-12-06 至 12-07，MachOObjCSection 的 `feature/objc-evolution-ivar-field-annotations`；本库只抬依赖下限、同步文档。在 JHs-Mac-Studio-Ultra 上写、编译、测试。提案在 MachOObjCSection：[0019-objc-evolution-ivar-field-annotations](https://github.com/MxIris-Reverse-Engineering/MachOObjCSection/blob/next/Documentations/Evolutions/0019-objc-evolution-ivar-field-annotations.md)，Implemented。
+- **动机**：`objc evolution --interface` 合并出的头文件里，类型是内联展开的 struct 或 union 的 ivar（典型是位域标志字）一变，整个 struct 就被压成一行写进注释，动辄几百上千个字符，看不出是哪个位域变了。
+- **关键决策**：
+  - 变化下放到每个有名字的字段：字段按名字跨版本对应，各有自己的位图，删掉的字段留在它最后出现的位置；字段有名字的嵌套 struct 递归处理。
+  - ivar 那一行保留不带两边的 `modified in …`，守住「每条 lineage 恰好一条标注」。struct 的第一行或最后一行本身变了（多是 macOS 12 的类型编码去掉了 struct 标签名），才在 ivar 行写出这两行的新旧两边，字段照常逐个比较。
+  - 字段全无名字、或某一版没有展开的 struct 仍整体标注。字段的标注不是 lineage，文本报告、JSON 与快照都不变。
+  - 0.10.103 同时带出 MachOObjCSection 12-05 体检的修复：读损坏的二进制不再 trap 或卡死，dyld cache 文件查过镜像后能够释放，`unsigned char` ivar 与带多个协议的类型名照实渲染。其中 cache 查找表那条有一个局部常量与同名方法撞名，Swift 6.3（MachOObjCSection CI 用的 Xcode 26.6）编不过，发版前改名修好。
+- **落地模块**：本库只改 `Package.swift`（MachOObjCSection 下限 0.10.103）；代码都在 MachOObjCSection 的 `ObjCInterface`。
+- **文档**：[ObjCCommandLine.md](../ObjCCommandLine.md) 与中文版「带标注的头文件」一节、agent 插件 skill 的 `references/objc.md` 各补一条；没有新术语（MachOObjCSection 的术语表已注明字段标注不是 lineage）。
+- **验证**（JHs-Mac-Studio-Ultra，macOS 27.2）：MachOObjCSection 发版前对导出的 `next` 按远端依赖跑它 CI 那组测试，Xcode 26.6 与 27.2 各 403 条全过；它 `main` 上的 CI 两次排不到运行器，第三次通过后才打 tag。本库在 `next`（含第 164 节）加上新下限的导出副本上，按远端发布版依赖（MachOObjCSection 0.10.103、MachOKitExtensions 3.6.0）、Xcode 27.2 跑 `swift test --skip IntegrationTests`：21 个测试包 2,675 条全过，原始退出码 0。
+- **对应版本**：0.29.0。发版说明要写：`objc evolution --interface` 把 struct / union ivar 的变化标在各字段上，并且读损坏的二进制不再中止。
+
+## 166. 模块文档补齐，改为「模块总结 + 类型文档」，加上手指南
+
+- **时间段**：2026-12-08，`docs/module-reference` 分支，只改文档。
+- **动机**：要让别的开发者能快速上手。原有的模块文档只覆盖 10 个模块，另有 12 个模块（加测试支持）标着「待写」；项目地图的核对基准停在 2026-10-31，落后 552 个提交；没有一篇讲「怎么开始」的文档。
+- **关键决策**：
+  - 模块文档只写总结（定位、从哪读起、子系统一览、重要类型、关键契约要点、测试锚点），重要类型单独成篇，放 `Modules/<模块>/<类型名>.md`。判据：模块的入口或门面类型、跨文件契约落在它身上的类型、新人最常改的类型；小模块可以没有类型文档。
+  - 每篇新文档都有「从哪读起」：一条调用链加入口函数，告诉新人先看哪里。
+  - 之前写的 9 篇原本一篇写全，同批拆成同样的结构：原文每条事实搬进总结或类型文档，搬的时候对照代码改正过时的说法。术语表里按节名引用它们的地方改指类型文档；提案是决策记录，里面的旧节名与旧路径保持原样。
+  - 总索引不重排，只在顶部加阅读路线。
+- **落地**：新增 14 篇模块总结（SwiftIndexing、SwiftPrinting、MachOSwiftSection、MachOSwiftSectionC、SwiftSectionMacros、SwiftInspection、SwiftSpecialization、SwiftAttributeInference、SwiftDeclarationRendering、SwiftDump、SwiftOutputTransformer、SwiftTypeNameResolution、SwiftDiffing、Utilities）与测试支持一篇（TestSupport，含 reader-benchmark），类型文档共 62 篇（含旧文档拆出的 33 篇）；新增 [GettingStarted.md](GettingStarted.md)；[ProjectMap.md](ProjectMap.md) 核对基准前移到 `124a0222`；[Modules/README.md](Modules/README.md) 改写作约定、覆盖表加「类型文档」一列；[Documentations/README.md](../README.md) 顶部加阅读路线并登记全部新文档。
+- **写文档时发现的**：`MetadataRequest.isBlocking` 读写的是运行时的 `NonBlocking_bit` 却没有取反，`.completeAndBlocking` 实际发出非阻塞请求，`GenericSpecializer` 与 `RuntimeMetadataTypeBuilder` 都受影响；已在同批修好，`MetadataRequestTests` 改为对照运行时定义钉住原始值（[MetadataWrapper.md](Modules/MachOSwiftSection/MetadataWrapper.md)）。`CLAUDE.md` 的模块层级图把 `SwiftDump` 画在 `SwiftDeclaration` 之下、把模板模块写成 `OutputTransformer`，也已改正。若干死代码与过时注释没有处理，见各类型文档的「契约与陷阱」。
+- **对应版本**：不涉及代码，不影响版本。
+
+## 167. 读出被 machine outliner 拆开的 accessor thunk
+
+- **时间段**：2026-12-08，本库 `feature/outlined-accessor-thunks` 与 MachOKitExtensions `feature/reexported-dependency-traversal`。在 JHs-Mac-Studio 上写，编译与测试都在 JHs-Mac-Studio-Ultra 上。提案 [outlined-accessor-thunks](../Evolutions/0119-outlined-accessor-thunks.md)，In Progress（编号落地时取）。
+- **动机**：macOS 27.2 的 ControlCenter 是第一个 app 样本，它的 interface 有 5 行 `accessor function at N`，来自 4 个 kind-9 accessor thunk。它按体积优化编出，编译器的 machine outliner 把版本检查的四个参数、给 accessor 传的实参、甚至 opaque 描述符的地址都挪进了没有栈帧的 [outlined helper](../Glossary.md#outlined-helper)；其中一个 thunk 的两支是经 `swift_getOpaqueTypeMetadata2` 取的 SwiftUI opaque 类型，实参还用 128 位的 `q` 寄存器搬运。现编的 `-Osize` 小探针又暴露出第四个阻塞点：只链接 SwiftUI 的 macOS 二进制找不到 SwiftUICore 导出的符号，连不经 outliner 的 `-O` 构建也读不出。进度看板写的「kind-9 剩 0 处」只覆盖了 Apple 框架。
+- **关键决策**：
+  - 版本检查经 helper 认：thunk 里的 `bl H` 前面没有四个立即数时，解码 `H`；`H` 不写栈指针、以 `b X` 离开、那条 `b` 之前（跳过 arm64e 的返回地址校验）是四条写 `w0`–`w3` 的立即数，就认定是版本检查。不跟的是 `X`，`H` 照常跟进，它在立即数之前取的实参保留下来。只解码环境认不出名字的目标。
+  - 跟进被调函数后按它动没动过栈指针分两种：没动过的整份采纳寄存器、SIMD 字与栈模型，动过的照旧按 AAPCS64 只取 `x0`。不全部采纳，因为开栈帧的函数用写回式 `stp` 保存寄存器，求值器会作废整个栈模型，采纳反而丢掉 AAPCS 保证不变的值。尾调用到既认不出也跟不进的目标、或跟进到开过栈帧的函数时，也改为先作废调用方保存的寄存器，否则被整份采纳的 helper 会把过时的 `x1`–`x17` 带回来。整份采纳只限被调方经 `ret` 或尾调用离开的那次求值：撞上 `brk`、建模不了的条件分支、跳出解码范围或步数用完的半途状态不是调用方会处在的状态，先换相反策略重跑，两次都没离开就按 AAPCS 处理（代码审查发现：只看栈指针时，这类半途状态会被采纳，印出真实但错误的类型）。
+  - opaque 描述符的实参槽位去掉最后一层：描述符的泛型上下文含 opaque 结果类型自己那一层和挂在它上面的见证表，运行时的实参缓冲区不含。提案原写直接沿用 accessor 的槽位数法，实测会数错（非泛型 struct 的 `body` 读出一个类型加一张见证表，实际为空）。
+  - opaque 类型节点的分层从命名声明推，不从描述符层次推：编译器给声明链上每个泛型上下文都写一个实参列表，没有参数的写空列表，描述符层次表达不了空层（协议扩展里的非泛型函数按描述符得 `[[Text]]`，编译器写 `[[Text], []]`）。推断不了的形状留占位。这也是对提案的偏离。
+  - 依赖查找跟随 re-export 放进 MachOKitExtensions（`DependencyTraversal.directAndReexported`），本库只选遍历方式：依赖解析是 `MachODependencies` 那一份共享实现的职责。不用 `.transitive`，因为 SwiftUI 的传递闭包有几百个镜像，而 dyld 解析 bind 只搜 re-export 链。代价是多一轮 MachOKitExtensions 发版（3.7.0）。
+  - 顺带补上漏掉的入口名 `___swift_instantiateConcreteTypeFromMangledNameAbstractV2`（探针 `background` 那一支经它实例化类型）。
+- **落地模块**：MachOKitExtensions 的 `MachODependencies`（`DependencyTraversal.directAndReexported`）；本库 `SwiftThunkAnalysis`（`CapstoneThunkDecoder` 与 `ThunkInstruction` 的 SIMD 寄存器、`ThunkTypeEvaluator`、`AccessorThunkAnalyzer`、`ThunkTypeExpression` 的 `opaqueType` 与 `ThunkCallee.opaqueTypeMetadata`、`MachOThunkEnvironment`、`DependencyImageResolver`、`ThunkTypeNodeBuilder`），`SwiftInspection` 的 `SymbolicDemangler.opaqueTypeDescriptorReferenceIndex` 改为 package 可见。渲染层不改代码。
+- **文档**：[AccessorThunkResolutionExplained.md](AccessorThunkResolutionExplained.md) 新增「按体积优化编出的 thunk」一节与「只链接 SwiftUI 的根：跟随 re-export」一小节，更新代码地图、验证、已知降级与术语对照；[OpaqueTypeResolutionProgress.md](OpaqueTypeResolutionProgress.md) 加三行样本与第 8 批；[Modules/SwiftThunkAnalysis.md](Modules/SwiftThunkAnalysis.md) 的能力表与解码契约；术语表登记 outlined helper；MachOKitExtensions 的 `DependencyResolution.md` 讲三种遍历。CLI 没有新 flag，agent 插件 skill 不用改。
+- **验证**（JHs-Mac-Studio-Ultra，macOS 27.2，Xcode 27.2；候选经 `swift package edit` 指向 MachOKitExtensions 功能分支）：每一步先只提交测试、跑红再实现，见提案落地步骤。ControlCenter `interface -a arm64e`：占位 5 行 / 7 处 → 0，分支注释 1 → 6 组。渲染 A/B 84 对里 82 对逐字节相同，不同的 2 对是 iOS 26.5 模拟器 WidgetKit 的 dump 与 interface，各 7 行 `typealias Body` 从未展开的按名引用变成具体类型；cache 与 `MachOImage` 两条腿全部相同。全量 `swift test --skip IntegrationTests` 2,718 条全过，原始退出码 0。
+- **对应版本**：MachOKitExtensions 3.7.0（本库下限 `from: "3.7.0"`）；0.29.0。发版说明要写：按体积优化编出的 app 里，availability-conditional 的 opaque `Body` 不再印成 `accessor function at N`，并带上 SE-0360 分支注释；只链接 SwiftUI 的独立二进制里，按名字引用的 SwiftUI opaque 类型会展开成具体类型。
+
+## 168. 普查 517 个二进制：opaque 展开的代换越过声明边界、ObjC 读取耗尽文件描述符
+
+- **时间段**：2026-12-09，本库 `fix/opaque-substitution-scope`，MachOObjCSection `fix/shared-file-mapping`（已发 0.10.104）。在 JHs-Mac-Studio 上写，编译、测试与普查都在 JHs-Mac-Studio-Ultra（macOS 27.2）上。
+- **动机**：提案 [0119](../Evolutions/0119-outlined-accessor-thunks.md) 落地后，用 `next` 的 release CLI 对宿主上链接 SwiftUI 的 247 个独立 app 与扩展、dyld cache 里 270 个框架跑 `interface`，看还有没有同类问题。系统 app 的占位全部清零；另外查出两个与 thunk 无关的缺陷，以及第三方 app 里一批同类的 thunk 缺口（另写提案）。
+- **关键决策**：
+  - 泛型参数代换只作用在类型实参上，不进它所在类型提到的声明：`opaqueReturnTypeOf` 下的声明、函数 / 构造器 / subscript / 属性 / 闭包声明里除 context 以外的部分、extension context 的泛型签名。边界判断写成一处（`Node+GenericSubstitutionScope.swift`，SwiftInspection），五个做代换的地方共用：opaque 展开、特化打印的 `GenericArgumentBinding`、静态布局的 `GenericArgumentEnvironment`、property wrapper 实参代换、进程内字段布局。越界时 SwiftUI 的 `popover` / `popoverCore` 一类展开到下一层，把嵌套引用所指函数签名里的 `qd__` 换成了具体类型，重新 mangle 出一个不存在的描述符名，按名查不到而停在未展开，打印出的 `@_opaqueReturnTypeOf("$s…")` 也是错的。
+  - MachOObjCSection 读 ObjC 元数据改走 MachOKit 打开文件时的那份映射（`fileBytes`），删掉自己的第二份映射与三处 `try!`：一个 macOS 27 的 dyld cache 有 80 多个文件，每个文件多占一个描述符，默认上限 256 下读 AVKit、PaperKit 等 10 个框架的 interface 必然以 SIGTRAP 退出。本库下限抬到 `"0.10.104" ..< "0.11.0"`。
+- **验证**：普查里独立二进制的未展开引用以 Luma（46 → 0）、VMPal（43 → 0）为准核对；opaque 修复的渲染 A/B 84 对逐字节相同；ObjC 修复下 10 个框架在默认上限下全部退出码 0、与放宽上限时的输出逐字节相同，AppKit、Foundation、SwiftUI、WebKit 与两个独立 app 的 `objc dump` 改动前后逐字节相同。回归测试：`NestedOpaqueDeclarationInterfaceTests`、四个模块各一份的 `…DeclarationScopeTests` / `WrappedPropertySubstitutionScopeTests`，MachOObjCSection 的 `SharedFileMappingTests`。
+- **留下的**：第三方 app 里约 1079 处 kind-9 占位（函数类型、元组、关联类型、旧版按名实例化、按名 bind 的 metadata 符号、栈保护、没认出的版本检查形状）另写提案；几处「树里是否还有泛型参数」的判断也会数进声明签名（`GenericInstantiation.containsGenericParameter` 等），未验证。
+- **对应版本**：MachOObjCSection 0.10.104；0.29.0。
+
+## 169. importer 合成的错误结构体在引用处丢了名字
+
+- **时间段**：2026-12-09，本库 `fix/related-entity-type-names`。在 JHs-Mac-Studio 上写，编译与测试在 JHs-Mac-Studio-Ultra（macOS 27.2）上。
+- **动机**：RuntimeViewer 里看 macOS 27.2 的 AppState，importer 为 `NS_ERROR_ENUM` 合成的 `ASDError` 的扩展头印成 `extension __C_Synthesized.: @retroactive Swift.Equatable {}`，错误码枚举的 `_ErrorCodeProtocol` 见证印成 `typealias _ErrorType = __C_Synthesized.`。这个结构体的 mangling 借枚举名包成 `relatedEntityDeclName`（`related decl 'e' for ASDErrorCode`），类型打印器（`TypeNodePrintable.printType`）只认名字位置上的普通标识符，把它交给 `printName`，后者没有这种节点的分支，什么也不写。typealias 那处从提案 [0023](../Evolutions/0023-type-import-info-identity.md) 让描述符推出的树带上这个节点起就是空的；扩展头从提案 [0106](../Evolutions/0106-c-imported-type-name-spelling.md) 让 C 导入类型的扩展头改走类型打印器起也空了（之前经 Demangling 打印器，印得出 `related decl …`）。
+- **关键决策**：
+  - 拼 Swift 名时写描述符的名字（`ASDError`），与声明行同名（用户定的）：C 导入类型的名字表收直接位于 `__C_Synthesized` 的相关实体，撤回 0106 的非目标「相关实体不改」与 [0109](../Evolutions/0109-consistent-c-imported-type-spelling.md) 的「相关实体不收」。相关实体的 ABI 名是枚举的，不是对结构体的改名；0023 以为要靠 importer 的命名规则（去掉 `Code` 后缀）才能得到 Swift 名，其实本镜像的描述符就带着它。
+  - 拼 C 名、或本镜像没有它的描述符时，照 Demangling 打印器写 `__C_Synthesized.related decl 'e' for ASDErrorCode`，枚举名带实体种类，RuntimeViewer 照旧把整段当作这个类型的引用。`printNameInBase` 也补上这个节点，别的路径遇到它不再印成空。
+- **落地模块**：SwiftPrinting（`CImportedTypeSwiftNameTable.knownSwiftName`、`TypeNodePrintable.printType`、`NodePrintable.printRelatedEntityDeclName`）。
+- **文档**：提案 0023、0106、0109 的决策日志各加一行后续修正，0106 的非目标标注撤回；术语表「C-imported type name spelling」与 [Modules/SwiftPrinting/SwiftDeclarationPrinter.md](Modules/SwiftPrinting/SwiftDeclarationPrinter.md) 补上相关实体的拼法。
+- **验证**（JHs-Mac-Studio-Ultra，macOS 27.2，Xcode 27.2）：新套件 `CImportedRelatedEntitySpellingTests`（fixture 是带 `NS_ERROR_ENUM` 的 Swift 库，用到合成结构体的 `Hashable` 与错误码枚举的 `_ErrorCodeProtocol`）先单独提交、跑红，输出与 AppState 的现象一致，字段类型与构造器参数也缺名字；修复后与 C 导入类型的另外四个套件一起全过，`swift test --skip IntegrationTests` 退出码 0。AppState 的 `interface` 修复前后整体对比，只有缺名字的 14 行变了（`extension ASDError: …`、`typealias _ErrorType = ASDServerError` 等）；拼 C 名时没有一处名字停在 `__C_Synthesized.`。
+- **对应版本**：0.29.0。发版说明要写：`NS_ERROR_ENUM` 合成的错误结构体在扩展头与类型引用里不再缺名字，拼 Swift 名时与它的声明同名。
+
+## 170. 读出第三方 app 里在运行时拼类型的 accessor thunk
+
+- **时间段**：2026-12-09，本库 `feature/runtime-built-thunk-types`；依赖的两个 MachOKitExtensions 修复各走一条 bug 修复分支、各发一版。在 JHs-Mac-Studio 上写，编译、测试与普查都在 JHs-Mac-Studio-Ultra（macOS 27.2，Xcode 27.2）上。提案 [runtime-built-thunk-types](../Evolutions/0120-runtime-built-thunk-types.md)，Implemented。
+- **动机**：第 168 节的普查之后，系统 app 的 kind-9 占位已经清零，但第三方 app 与扩展里还有成片的 `accessor function at N`（Paste、Context、RuntimeViewer 各一百多处），cache 框架里也还有。RuntimeViewer 的离线模式读的正是这类 `MachOFile`。这些 thunk 多半不是「版本二选一」，而是在运行时把类型拼出来：函数类型、元组、关联类型、ObjC 类、按名 bind 来的 metadata 数据符号，以及被剥了符号的 `__swift_instantiateConcreteTypeFromMangledName*` 本地副本；cache 里另有 opaque 描述符与常量 metadata 落在别的镜像、`fmov` 搬运。
+- **关键决策**：
+  - 普查做成脚本 `Scripts/AccessorThunkSurvey/survey.py`，作为每一步的验收工具：按二进制计数，`--compare` 逐行归类，出现「读出变占位」或「换了类型」就失败。第一次重跑就改了基线：上一轮普查的 CLI 在 110 多个 cache 镜像上耗尽文件描述符、输出被截断，cache 的占位其实是 231 处而不是 48；第三方按修好 lazy bind 之后算是 1051 处。
+  - 两个读取器缺口当作 MachOKitExtensions 的 bug 修复、各发一版，不进提案：3.7.1 补读 `LC_DYLD_INFO` 的 lazy bind 流，3.7.2 补读没有链式 fixup 的文件的 rebase opcode（`resolveRebase(fileOffset:)` 答出与链式 fixup 同含义的偏移）。部署目标低于 macOS 12 的 app 用旧格式记录指针，没有它们，调用目标与本镜像常量 metadata 都读不出；元组建模之后，LinearMouse、Ducky、UTM 剩下的约 49 处正卡在 rebase opcode 上。
+  - 剥了符号的 helper 副本按形状认，不去建模它内部的相对指针算术与 `swift_getTypeByMangledNameInContext*`：建模一遍也只是回到「`x1` 指向一条 mangled name」这个已有路径早就会读的事实。global actor 兼容垫片（经 `dispatch_once` 与 `dlsym` 找入口）同样按整条链的形状认。判据全部精确，任何一处不符就不认。
+  - 每一类都守「认不出就留占位」：flags 字的任何一个未定义位、可微函数、inverted protocols、raw identifier 的标签、不属于同一协议的两个描述符，整个结果答 `nil`，不给「去掉那一位的类型」。full metadata 的 +8 只对 runtime 自己定义的几个符号（`$sytN`、`$sypN`、`$syXlN`、builtin）成立，编译器发的 `…N` 只认 +0，否则会读成真实但错误的类型。
+  - 公开 API 只做加法：`ThunkTypeExpression`、`ThunkCallee`、`ThunkOperation`、`ThunkTypeEvaluator.Value` 加 case，`ThunkEvaluationEnvironment` 加带默认实现的要求，新增 `ThunkBoundDataSymbol`；`.boundSymbol` 保留给 opaque 描述符。下游没有人 switch 这些枚举。
+  - 跟进规则：同一个函数只有带着完全相同的 `x0`–`x7` 再进入才算递归，深度上限 3 → 4；序言里往栈上的前序写回按位移挪栈指针、保留栈内容（提案没写，开了栈帧的 Extended 回部署 helper 要读调用方栈上的参数数组）。
+  - cache 里别的镜像按它的导出名命名，不建那个镜像的符号索引；数据地址的持有镜像不能只问 `CacheImageLocator`（它只看 `__TEXT`），改为核对 segment、再到依赖镜像里按 segment 找。
+  - 没认出版本检查的 thunk，两遍求值读出不同类型时整个答空（`selectionNotRecognized`），不再取先跑的那一遍：那是给一个没人判定过的条件印出真实的类型。唯一认得出的二选一是 noncopyable 字段的门，直接答 `$sytN + 8` 的那支是编译器给旧 runtime 的替身，取另一支。
+- **实现中加的修复步骤**：
+  - 剥了符号的副本先 `mov x8, x0` 再读缓存字（Context），第一版判据不收：识别时把 `x0` 的拷贝也当缓存参数，读之前被改写就不认（提案步骤 7a）。
+  - 解码器的函数边界：往回跳的 `b` 结束函数——剥了符号的 V1 副本把慢路径放在 `ret` 之后、`b` 回共用收尾，旧规则读进了下一个函数（Ducky；C1 检查点的修复）。
+  - 有版本检查的 thunk 只读出一支时，旧输出把那一支印成不带条件的 `typealias`（Eudic 把 macOS 13 以前的类型当成了答案）。改为整个留占位，这条规则在 `AccessorThunkReader` 起名之后统一执行（提案步骤 7b）。
+  - 上一条让 14 个系统 widget 扩展暂时变回占位，回退支是 `ldr q0, [sp]; fmov x0, d0`；`fmov` 的建模从原定的 cache 那一步提前（提案步骤 7c）。
+  - 静态链接又被剥了符号的库（swift-sharing）里，关联类型描述符没有符号：从本镜像协议描述符的要求表与关联类型名表认出它，拼成编译器本来会给的符号名再交给求值器（提案步骤 8a，新类型 `ProtocolRequirementDescriptorIndex`）。
+  - cache 对比里 NotesUI 一行 `@objc static func shared()` 丢了 `@objc`：二分到函数边界那条修复，基线的 `@objc` 是旧边界读过函数结尾、碰巧撞上一个页基址得来的假证据，判为不是回归、不修，守护测试钉住、裁决记入 [ReviewAdjudications A112](ReviewAdjudications.md)（提案步骤 12a）。
+  - 版本检查的形状识别不看被调函数与平台值，UTM 一次函数类型调用的四个立即数被认成「platform 1946157056」的检查：现在要求平台是 Mach-O 认得的、被调函数不是已认出的运行时入口。
+  - 整体自审第 1 轮修了 8 条，每条都先有变红的测试：
+    - 没认出版本检查、两遍读出不同类型时整个 thunk 答空；求值器跟进叫不出名的函数时同理，被调函数在两个类型之间选就按未知处理；noncopyable 标志槽为 0 的门认出旧 runtime 的替身、取另一支，为此 `dataSymbol(at:)` 改成按 segment 找别的 cache 镜像。
+    - thunk 第一条是 `b X`、`X` 无名时一律改读 `X`：`X` 在解码窗口内时，解码器会把中间的相邻函数连同它的版本检查读进来；ObjC IMP 的引用读取同样只引用 `X`。
+    - 一条 `fmov` 测试原来测不到低位字未知的情形，改成真能变红。
+    - `survey.py --compare` 遇到渲染失败（基线退出码 0、这次非 0）、只在一边、缺输出文件的二进制也算失败：被截断的输出看上去只是占位变少了。
+    - 泛型值类型的 metadata record（编译器预特化的 `Box<Int>`）答 `nil`：经描述符只读得出 `Box`。
+    - 读探针镜像的套件都声明 `ExclusiveImageAccess`，加源码扫描 `ProbeImageExclusivityScanTests`。
+    - `@objc(Name)` 改过名的 Swift 类经 `ObjCRuntimeNames.classNode(forRuntimeName:in:)` 回退到 Swift 名，不再印成不存在的 `__C.Name`。
+    - 依赖镜像只认与根出自同一份 cache 的：根在归档 cache、依赖被找到宿主 cache 时，两份 cache 的地址范围重叠。
+  - 另有两条不修、一条误报：`movk` 一律按 64 位合并（读 flags 的一方只取低 32 位），实现时就这样定的，不修（提案正文随后改）；全局 actor 垫片预筛的嵌套识别实测最多两层、不到渲染时间的 1%，不修（[ReviewAdjudications](ReviewAdjudications.md) A114）；`offset(forAddress:)` 遇到最高位置位的地址会 trap 是误报，本包依赖的 MachOKitExtensions 版本早已答 `nil`（A113）。
+  - 上面「没认出版本检查就答空」一加，14 个 thunk 变回占位（Ghostty、Photos、cache 里 7 个镜像）：都是真实的版本检查，之前印出的是不带条件的满足支。加提案步骤 11a，调用已认出名字的检查函数时按求值器当时的寄存器值读四个参数（outlined helper 写 `w0`、`w1` 后 `ret`、thunk 再写 `w2`、`w3` 的写法，与 Ghostty 在共用函数体里检查的写法），读回其中 11 个；剩下 3 个（Photos 两个、AgenticFeedbackUI 一个）的检查函数没有名字，不猜，留占位。
+- **落地模块**：`SwiftThunkAnalysis`（`CapstoneThunkDecoder` 与 `ThunkInstruction` 的 `movk` / `fmov`、`ThunkTypeExpression`、`ThunkTypeEvaluator`、新的 `ThunkFunctionTypeDecoding` 与 `RuntimeHelperShapes`、`AccessorThunkAnalyzer`、`AccessorThunkReader`、`MachOThunkEnvironment`、`DependencyImageResolver`、新的 `ProtocolRequirementDescriptorIndex`、`ThunkTypeNodeBuilder` 与 `MetadataNaming`）；`SwiftObjCInterop` 加 `ObjCRuntimeNames.classRuntimeNamesByClassObjectOffset(in:)`（package）。渲染层不改代码。顺带修了两个测试的剥符号副本：`cp` 加 `strip -x` 做出的副本与原件同一个 install name 与 `LC_UUID`，每镜像缓存把两份当成一个镜像，剥了符号那份借到了完整版的符号名（[FixtureTestingAndContinuousIntegration.md](FixtureTestingAndContinuousIntegration.md)）。
+- **文档**：[AccessorThunkResolutionExplained.md](AccessorThunkResolutionExplained.md) 新增「在运行时拼类型的 thunk」一节（每种形状认什么、读成什么、认不出时怎样，带真实样本），改写第二至四步、frameless callee、代码地图、验证、已知降级与术语对照；[OpaqueTypeResolutionProgress.md](OpaqueTypeResolutionProgress.md) 加第 9 批、三行普查与探针样本、待办；自审第 1 轮与第 11a 步之后，导读补了「没认出的选择：两遍读出不同类型」与「在调用处按寄存器值认」，已知降级、看板与模块文档同步；[Modules/SwiftThunkAnalysis.md](Modules/SwiftThunkAnalysis.md) 与 `AccessorThunkAnalyzer`、`AccessorThunkReader`、`CapstoneThunkDecoder` 三篇类型文档；`ObjCClassHierarchy` 类型文档提一句新函数；术语表登记 runtime helper copy。CLI 没有新 flag、输出格式不变，agent 插件 skill 不用改。
+- **验证**（JHs-Mac-Studio-Ultra）：每一步先只提交测试、跑红再实现，见提案落地步骤。普查对基线：第三方 app 与扩展 1051 → 2（剩 Telegram 内嵌的 `SharedCore.framework`，默认搜索路径推不出；TestFlight 1142412 是三支嵌套的版本检查，自审第 2 轮起按首要原则不认——旧读法丢了中间那支，碰巧对），cache 框架 231 → 1（AgenticFeedbackUI，检查函数被剥了名），系统 app 0 → 2（Photos 两处，同一原因；原来的 0 处是把满足支印成了不带条件的 `typealias`）；每次对比的 `retyped` 行都逐条对着机器码判读过，新读法全对（旧读法是只剩一支的无条件类型，或自相矛盾的「always:」注释），没有 `regressed`。现编探针带符号与剥了符号两份的全部字段读出，非泛型字段与 runtime 的答案一致。总检查点 C3（自审之前）：渲染 A/B 84 对逐字节一致（归档 cache、模拟器运行时、`MachOImage` 三条读取路径），全量 `swift test --skip IntegrationTests` 2874 个测试全部通过。C3 之后的自审修复与第 11a 步只跑了 `SwiftThunkAnalysisTests` 等相关套件与三个语料，渲染 A/B 与全量测试在最终验证时重跑。
+- **留下的**：app 内嵌框架不在默认搜索路径里；检查函数被剥了名的版本检查认不出（Photos、AgenticFeedbackUI，可以按函数体的形状认）；ObjC 成员的 IMP 内联了实现、两边只共有一个无名地址时联结不上（NotesUI，需要新的证据种类，另立提案）；MachOKitExtensions 的 `SharedCacheRegistry` 不认领晚注册的缓存组，第一个镜像的每镜像缓存留到进程结束；一个 `Body` 里多处带条件的引用时，分支注释多出一行「always:」；Keyboard Cowboy 两个同名私有 `@objc protocol SBApp` 共用一张成员表，输出随哈希种子变；自审第 3 轮登记不修的四处分析层读法，都只会多留占位（[ReviewAdjudications](ReviewAdjudications.md) A116）。
+- **对应版本**：MachOKitExtensions 3.7.1（lazy bind）、3.7.2（rebase opcode，本库下限在功能分支上抬到 3.7.2）；0.29.0。发版说明要写：第三方 app 里存闭包、元组、关联类型、ObjC 类的字段与 witness，不再印成 `accessor function at N`。
+
+## 171. 索引瘦身：Swift 符号索引紧凑存放，ObjC 一侧跟上按需解析
+
+- **时间段**：2026-12-09，本库 `feature/index-memory-slimming`，同名分支横跨 swift-demangling、MachOKitExtensions、MachOObjCSection 与 RuntimeViewer。在 JHs-Mac-Studio 上写，编译与测试都在 JHs-Mac-Studio-Ultra 上。提案在 RuntimeViewer：`0127-index-memory-slimming`「索引瘦身：ObjC 成员打印时才解析，Swift 符号索引紧凑存放」，In Progress（编号落地时取）。
+- **动机**：RuntimeViewer 的语料优先（它的提案 0124）之后，仍保留索引的镜像每个都还很大；主程序往下 5 层依赖全部保留索引时，引擎进程常驻约 364 MB。
+- **关键决策**：
+  - 符号索引三处只改存放、不改结果：按偏移的行索引冻结时平铺成 MachOKitExtensions 的 `SymbolRowOffsetTable`；每行的根节点下标存成 `RootNodeIndexTable`（`UInt32`，`UInt32.max` 表示没有树，靠 swift-demangling 的 `@_spi(Storage)` `NodeIndex(rawValue:)`）；`symbolRowsByKind` 冻结时按元素数重建。单行符号表的一次分配做在 MachOKitExtensions，本库的拆表调用点不用改。
+  - `ExtensionDefinition` 与 `TypeDefinition` 把少用的成员数组装进按需分配的盒子，第一次写入非空值时才分配；属性保留 `public package(set)`，源码兼容。判据是「写入过成员」而不是「`index(in:)` 过」：indexer 在 `prepare()` 阶段就会往扩展里写成员。
+  - MachOObjCSection 的索引器改为只留记录、成员打印时按需解析之后，删掉没有宿主注册过的 `ObjCInterfaceIndexerClassHierarchyProvider` 与 `SwiftDeclarationIndexer.registerObjCClassHierarchyProvider(_:)`；`ObjCClassHierarchy.init(classInfoChain:categoryInfos:isAncestorChainComplete:)` 是有测试的公开接口，留下并移进 `ObjCClassHierarchy+ClassInfoChain.swift`，SwiftIndexing 不再依赖 `ObjCMetadataSource`。`swift-section objc dump` 整次命令共用一个 `ObjCResolutionSession`，输出不变。
+- **落地模块**：`SwiftSymbols`（`SwiftSymbolIndexStore`、`RootNodeIndexTable`）、`SwiftDeclaration`（两个定义的成员盒子）、`SwiftIndexing`、`SwiftSectionKit`（`ObjCDumpRequest`、`ObjCInterfaceSession`）。
+- **文档**：[`SwiftSymbolIndexStore`「紧凑存放」](Modules/SwiftSymbols/SwiftSymbolIndexStore.md#紧凑存放)、[`TypeDefinition`](Modules/SwiftDeclaration/TypeDefinition.md) 与 [`ExtensionDefinition`](Modules/SwiftDeclaration/ExtensionDefinition.md) 的成员盒子一节；[SymbolIndexStoreMemoryOptimization.md](SymbolIndexStoreMemoryOptimization.md) 补记；provider 删除后 [ObjCMemberRecovery.md](ObjCMemberRecovery.md)、[ClassesWithoutClassObjects.md](ClassesWithoutClassObjects.md)、[Modules/SwiftIndexing.md](Modules/SwiftIndexing.md)、[ObjCClassHierarchy.md](Modules/SwiftObjCInterop/ObjCClassHierarchy.md) 跟着改；术语表的 bucket 一条。CLI 的输出与 flag 不变，agent 插件 skill 不用改。
+- **验证**：RuntimeViewer 的验收（Ultra，Release）：5 层依赖、457 个镜像全部保留索引时，引擎进程结束读数从约 364 MB 降到约 227 MB（含 MachOObjCSection 一侧）。本库全量 `swift test --skip IntegrationTests` 在本地依赖模式下 21 个测试包全过；新测试 `SymbolIndexCompactStorageTests`、`DefinitionMemberStorageTests`、`ObjCDumpResolutionSessionTests`，`DeclarationModelInstanceSizeTests` 的上限收紧到 336 / 176 字节。
+- **对应版本**：0.29.0。2026-12-11 依赖下限抬到 swift-demangling 0.7.5、MachOKitExtensions 3.8.0、MachOObjCSection 0.10.105（各自带上这次的改动）；2026-12-12 收尾时补上本节节号。发版说明要写：`registerObjCClassHierarchyProvider(_:)` 与 `ObjCInterfaceIndexerClassHierarchyProvider` 已删除（源码破坏性）；符号索引与声明模型更省内存，输出不变。
+
+## 172. 注解汇编对比 Hex-Rays 伪代码的测量
+
+- **时间段**：2026-12-13，直接在 `next` 上，JHs-Mac-Studio-Ultra。提案 0118 落地时留下的第 13 步。
+- **动机**：愿景《不依赖 IDA 的逆向》规定改 `reverse-engineering` skill 的默认流程之前先量一次：注解汇编与 Hex-Rays 伪代码各多长、各把函数里的名字说对多少。
+- **关键决策**：
+  - 标准答案只数四类事实（调用、selector、字符串、ObjC 类引用），由两方独立分析共同决定：本库的 `disassemble --json` 与 IDA 反汇编器的引用（不是被测的反编译器）；ControlCenter 另用 `otool -tV` 的调用注释作第三方。同一地址上的不同符号都算对；IDA 把消息发送解析到的方法实现只作佐证，不单独算事实。分歧由人裁决，记在 `adjudications.tsv`；结构性错误由脚本列候选、人确认，记在 `structural-verdicts.tsv`。
+  - Hex-Rays 一侧的文本用 MCP 插件自己的函数在 APFS 克隆的库上生成，与 agent 经 MCP 调 `decompile` 拿到的一字不差；原库不写，脚本会核对它在测量期间没被改动。
+  - 27.2 没有 SwiftUI 与 CoreFoundation 的 IDA 库，用户同意用 SwiftUICore 与 Foundation 的 C 函数代替。
+  - 用户看过结果后决定暂不切换 skill 的默认流程（第 7 阶段搁置）。
+- **落地位置**：`Scripts/AnnotatedDisassemblyMeasurement/`（取样、两侧采集、标准答案、计分，`samples.json` 与两份裁决表随脚本提交）。
+- **文档**：结果写进 愿景「我们选的方向」第 1 条，并划掉「待确认」那一项；0118 的后续项与决策日志、[文档索引](../README.md) 的 0118 一行跟着更新；脚本的 `README.md` 记方法与结果。没有新术语。
+- **验证**：40 个函数，标准答案 945 条事实（两方一致 898 条、单一来源 45 条、人工裁决 2 条）。名字类事实注解汇编 945/945；Hex-Rays 对 870、错 1（IDA 给 cache 共用的 selector 存根起错名）、缺 74（45 条在 IDA 切出函数的异常落地块里）。Hex-Rays 的结构性错误 6 个：丢 2 处 `@catch`，3 个浮点返回值被压成一个或整个丢失，1 个反编译失败。篇幅：注解汇编约 7.8 万 token，Hex-Rays 按 MCP 默认约 5.3 万、整个 MCP 响应约 6.5 万。
+- **对应版本**：只有脚本与文档，不进发版说明。
+
+## 173. 注解反汇编的紧凑写法
+
+- **时间段**：2026-12-13，本库与 RuntimeViewer 的 `feature/compact-annotated-disassembly`，JHs-Mac-Studio-Ultra。提案 0121-compact-annotated-disassembly，愿景《不依赖 IDA 的逆向》下的一步。
+- **动机**：第 172 节的测量里注解反汇编名字全对，但篇幅是 Hex-Rays 伪代码（MCP 默认输出）的 1.46 倍；用户暂不切换默认流程，先把篇幅压下来再重测。
+- **关键决策**：
+  - 加一种文本样式而不是改默认：`FunctionDisassembly.AnnotatedTextStyle`（`aligned` 默认、`compact`），`annotatedText(swiftSymbols:style:context:)`。紧凑样式每行以函数内偏移开头（`+0x1c`，带 `0x` 免得被读成十进制）、不补齐列，函数内的跳转写成偏移，函数外的照旧是完整地址；发送注释里 `-[X sel]` 前重复的 `_objc_msgSend$sel` 去掉。这是 0118「Capstone 原文一字不改」在紧凑样式下唯一的例外。
+  - 用户在「每行偏移」与「只在跳转目标处标签」之间选了前者：任一条指令都能按位置引用，起点加偏移就是 `refs` 报的绝对地址。
+  - `swift-section disassemble --compact` 与 `--json` 同用是用法错误（JSON 每条指令的 `text` 始终是对齐样式）；RuntimeViewer 的 `--compact` 可与它的 `--json` 同用（那里只有一个 `text` 字段）。
+  - RuntimeViewer 同批接上：`RuntimeEngine.disassembly(of:inImageAt:style:)`、引擎命令缺省为对齐、命令行协议升到 5、MCP `Disassemble(compact:)`。
+- **落地模块**：`CrossReferenceAnalysis`（渲染器）、`SwiftSectionKit`（`DisassembleRequest.textStyle`）、`swift-section`；测量脚本 `Scripts/AnnotatedDisassemblyMeasurement/` 加紧凑一栏。
+- **文档**：agent skill 的 `references/disassembly.md` 紧凑一节，`FunctionDisassembly.md`「紧凑样式」，SwiftSectionKit 指南，术语表「compact annotated text（紧凑注解文本）」，愿景第 1 条的实测；RuntimeViewer 的指南、Wiki、模块地图、`runtime-viewer-cli` skill 与插件 1.6.0。
+- **验证**：紧凑文本 220,663 字符，是 Hex-Rays 带行地址的 1.04 倍、MCP 完整响应的 0.85 倍，945 条事实按行首偏移全部找到；对齐输出不变。本库全量 `swift test --skip IntegrationTests` 通过；RuntimeViewer 的命令行与 MCP 测试通过，独立 host 下两边入口逐字相同。三轮独立自审：修了 3 条（2 条带回归测试），1 条（RuntimeViewer 规则要求命令行改动与 skill、插件版本同一提交）留到它的合并方式。
+- **对应版本**：没有随本库发布：0.29.0 发版前移出了本仓库（第 178 节）。发版说明要写：`swift-section disassemble --compact`。RuntimeViewer 一侧已合进它本地的 `next`、待推送，锁文件随之更新。
+
+## 174. 拆分 CrossReferenceAnalysis：Swift 识别层与注解反汇编各成一个 target
+
+- **时间段**：2026-12-13 至 2026-12-14，本库与 RuntimeViewer 的 `feature/split-cross-reference-analysis`，JHs-Mac-Studio-Ultra。提案 0122-split-cross-reference-analysis，愿景《不依赖 IDA 的逆向》「我们选的方向」第 6 条的分层。
+- **动机**：紧凑写法（第 173 节）之后，交叉引用的门面、Swift 的引用识别与单函数反汇编的呈现全在 `CrossReferenceAnalysis` 一个 target 里，只查交叉引用的使用方也得链接 Capstone。
+- **关键决策**：
+  - 拆成三块：`SwiftCodeReferences`（Swift 识别层，包内 target、没有 product，与 MachOObjCSection 的 `ObjCCodeReferences` 平级、不 import 它）、`CrossReferenceAnalysis`（门面）、`AnnotatedDisassembly`（`disassembly(of:)`、`FunctionDisassembly` 与注解文本，新 product，Capstone 依赖跟着移过去）。用户在两块、三块、四块之间选了三块。
+  - 使用方多写一行 `import AnnotatedDisassembly`，不把门面做成转出一切的伞模块：伞模块会让只查引用的使用方继续链接 Capstone。
+  - 识别层录下的公开枚举 `SwiftTypeName` 随识别层搬走，门面 `@_exported import` 转出，`import CrossReferenceAnalysis` 照样拼得出。门面以 `@_spi(Internals) import SwiftCodeReferences` 引入识别层：扩展 SPI 类型 `CodeImage` 的成员本身也是 SPI。
+  - 函数清单与名字拼写（`DisplayNameSpeller`、`SwiftSymbolSpelling`）留在门面的 `Naming/`，反汇编经 `package` 成员用它们；测试跟着被测代码拆出 `AnnotatedDisassemblyTests`，两个测试目标共用的分析器进新的 `CrossReferenceTestingSupport`。
+- **落地模块**：`SwiftCodeReferences`（新）、`CrossReferenceAnalysis`、`AnnotatedDisassembly`（新）、`CrossReferenceTestingSupport`（新）、`SwiftSectionKit`、`swift-section`、`Tuist/CommandLine/Project.swift`；RuntimeViewer 的 `RuntimeViewerCore/Package.swift`、三处 import 与 `Tuist.swift`。
+- **文档**：模块总结 SwiftCodeReferences、AnnotatedDisassembly（新），FunctionDisassembly 搬进新模块的目录；`AGENTS.md` 的模块关系、CrossReferenceAnalysis、[模块索引](Modules/README.md)、[TestSupport](Modules/TestSupport.md)、[ProjectMap](ProjectMap.md)、`README.md` 的 product 表、SwiftSectionKit 指南跟上；已裁决清单 A117、A118。没有新术语。
+- **验证**：拆分前用 release CLI 记下 `refs` / `functions` / `symbolicate` 与 40 个函数的反汇编（对齐、紧凑、JSON），每步之后与最终代码重跑，156 个文件逐字节相同；单编门面不再编 Capstone。全量 `swift test --skip IntegrationTests` 22 个测试包 2,941 条通过，与 Utilities 改名合在一起再跑 2,944 条通过。RuntimeViewer 在沙盒里对着本库功能分支编过，`runtime-viewer-cli` 与 `swift-section` 的反汇编逐字相同。三轮独立自审共 22 条，全是文档、依赖声明与注释对不上：修 18 条，2 条登记已裁决清单，2 条记为提案后续项；第 3 轮的修复没有复审。
+- **对应版本**：没有随本库发布：0.29.0 发版前移出了本仓库（第 178 节）。发版说明的 Breaking 一节要写：`CrossReferenceAnalyzer.disassembly(of:)` 与 `FunctionDisassembly` 移到新 product `AnnotatedDisassembly`，用到的文件要 `import AnnotatedDisassembly`；`SwiftTypeName` 改由 `SwiftCodeReferences` 定义、门面转出，写成 `CrossReferenceAnalysis.SwiftTypeName` 的要改；`CrossReferenceAnalysis` 不再依赖 Capstone。RuntimeViewer 随本库 `next` 改钉，同批推送。
+
+## 175. 工具模块改名 SwiftSectionUtilities，只给本包用
+
+- **时间段**：2026-12-13 至 2026-12-14，`feature/package-scoped-utilities`，JHs-Mac-Studio-Ultra；12-14 与第 174 节的拆分一起推上 `next`。改动小，用户决定直接做、不写提案。
+- **动机**：`Utilities` 还有 5 个 `public` 接口（`offsetEnumerated()`、`or(_:_:)`、两个 `concurrentMap`、`@Layout` 宏），经 `MachOSwiftSection` 的 `@_exported import Utilities` 进了每个 `import MachOSwiftSection` 的下游模块。这个 target 名字也太通用：SwiftPM 要求整张依赖图里的 target 名字互不相同，`Utilities` 很容易和别的包撞上。
+- **关键决策**：
+  - 改名 `SwiftSectionUtilities`，照 `SwiftSectionMacros`、`SwiftSectionKit` 的前缀；目录随之改成 `Sources/Support/SwiftSectionUtilities/`。日志 subsystem `com.machoswiftsection.utilities` 不改，RuntimeViewer 按它过滤日志流。
+  - 剩下的 `public` 全部改成 `package`，删掉 `MachOSwiftSection` 的再导出，用到它的文件各自 import。SwiftPM 拦不住下游写 `import SwiftSectionUtilities`（模块就在构建目录里），能做到的是导入了也什么都用不了。
+  - `@Layout` 改成 `package` 后仍贴在 ABI 层的 `public` 布局协议上，编译通过，这些文件保持普通的 `import`。试过只把其中一个文件改成 `package import`，编译器报 `ambiguous implicit access level`（同一模块的其余文件是普通 `import`），所以没有改用按文件的访问级别 import。
+  - 新增 `PackageScopedUtilitiesScanTests` 守住两条：模块里没有 `public` / `open` 声明，`Sources/` 里没有模块再导出它。
+- **落地模块**：`SwiftSectionUtilities`（原 `Utilities`）、`MachOSwiftSection` 的 `Exported.swift`，以及用到它的各模块的 import。
+- **文档**：[SwiftSectionUtilities.md](Modules/SwiftSectionUtilities.md)（由 `Utilities.md` 改名并重写「谁能用它」与契约），[模块索引](Modules/README.md)、[文档索引](../README.md)、[MachOSwiftSection.md](Modules/MachOSwiftSection.md)、[SwiftSectionMacros.md](Modules/SwiftSectionMacros.md)、[ProjectMap.md](ProjectMap.md)、[SelfContainedABILayer.md](SelfContainedABILayer.md) 的 0.25.0 更新注、体检账本的模块表和 `AGENTS.md` 跟着改。没有新术语。
+- **验证**：JHs-Mac-Studio-Ultra，Xcode 27.2，按远端版本解析依赖。`swift build --build-tests` 全部目标编过（去掉再导出后补了 11 个文件的 import）；全量 `swift test --skip IntegrationTests` 21 个测试包全过，变基到 2026-12-13 的 `next` 之后重跑是 2944 条，其中 1 条是测试里登记过的已知问题。RuntimeViewerCore（删掉那 4 处 import 之后）在沙盒里对着这次的本库编过，其余依赖按远端解析。
+- **对应版本**：0.29.0。发版说明的 Breaking 一节要写：`Utilities` 模块改名 `SwiftSectionUtilities`，且不再对外可用，`import MachOSwiftSection` 不再带出 `offsetEnumerated()`、`or(_:_:)`、`concurrentMap` 与 `@Layout`。下游 RuntimeViewer 已跟上：`RuntimeViewerCore` 里 4 处没用到的 `import Utilities` 在它的 `feature/swift-section-utilities-rename` 上删掉，新旧版本的本库都能编；`Tuist.swift` 的 `sourceDependencyTargetNames` 里的 `"Utilities"` 改成了 `"SwiftSectionUtilities"`，与它把本库的 pin 移到含这次改名的 `next` 同批推送（随第 174 节的拆分一起）。这一处不能早于改钉：`./TuistScript.sh check` 对照的是钉住版本的清单。
+
+## 176. 泛型类型 extension 里的类型归回被扩展类型
+
+- **时间段**：2026-12-13，本库 `fix/extension-extended-type-unbound`，JHs-Mac-Studio-Ultra。显而易见的 bug 修复，没有提案。
+- **动机**：RuntimeViewer 的 SwiftUI 侧边栏里有一个名为 `A?` 的 Swift Enum Extension，装着 7 个私有类型（`Child`、`ChildTableColumn`、`MakeList`……），旁边另有一个 `Swift.Optional`。它们是 SwiftUI 在 `extension Optional where Wrapped: Commands`（以及 `TableColumnContent`、`ToolbarContent` 等）里声明的类型。同一原因还让 `ForEach`、`TupleContent`、`_ConditionalContent`、`ReorderableStyleConfiguration` 的 extension 各出现两条，让 SwiftUI 自己的 `Section`、`Tab`、`OutlineGroup` 等多出一条 extension、嵌套类型不在类型自己的页面上，`MutableBox`（class）被归成 enum extension。
+- **关键决策**：
+  - 根因是 extension 描述符的 extended context：IRGen 写的是 `getSelfInterfaceType()`，泛型类型带着自己的参数（`Optional<A>`、`Outer<A>.Inner`、`Box<Int?>`）。索引器拿它直接当 synthetic extension 的键，而成员符号和类型描述符给的是不带实参的名字，`ExtensionName` 按树结构比较，于是拆成两组。打印时 `Optional` 先套语法糖，`removeBoundGeneric` 管不到，名字就成了 `A?`。改为建键前去掉每一层的泛型实参（嵌套类型与嵌套协议两处），约束留在泛型签名里，`where` 子句照旧。
+  - 去实参的逻辑原本是 `GenericSpecializer` 的私有函数，搬到 SwiftDeclaration 作 `Node.unboundNominal()`，两边共用。`SymbolicDemangler.extendedNominalNode(fromExtendedContext:)` 照运行时只剥最外层，`Outer<A>.Inner` 剥不干净，没有用它。
+  - `Node.typeKind` 改为只看最外层的 nominal。它原先在整棵树里找第一个 enum，`MutableBox<Optional<…>>` 和嵌在 enum 里的 struct（`Swift.Unicode.Scalar`）都判成 enum；`GenericSpecializer` 与 `ConformanceProvider` 两处为绕开它而写的注释一并改掉。
+  - 侧边栏里嵌套类型名字中的 `<>`（`Swift.Optional<>.Child`）是打印 extension 上下文时另一处问题，没在这次修，见第 177 节。
+- **落地模块**：`SwiftDeclaration`（`Node+UnboundNominal`、`Node+TypeKind`）、`SwiftIndexing`（`SwiftDeclarationIndexer.extendedTypeNode(forExtendedContext:)`）、`SwiftSpecialization`（改用共用实现）。
+- **文档**：[SwiftDeclarationIndexer](Modules/SwiftIndexing/SwiftDeclarationIndexer.md)「类型与嵌套」与测试表、[SwiftDeclaration](Modules/SwiftDeclaration.md) 的扩展文件列表。没有新术语。
+- **验证**：新测试 `ExtendedTypeExtensionKeyTests`（即时编译的 dylib 加手搭树；落在索引上的 7 条修复前全红、修复后全绿）。macOS 27.2.1 上与 `next` 对比 `interface`：SwiftUI 只有 6 个 `extension A? where …` 改成 `extension Swift.Optional where …`；SwiftUICore 另有 `extension [A] where …` 改成 `extension Swift.Array where …`；SwiftUICore 的一个 `_ConditionalContent` extension 与 Foundation 的一个 `Synchronization.Mutex` extension 原先被嵌套类型那一趟和符号扫描各建一块、键不同合不上，现在并成一块（提案 0007 的同容器合并）。其余逐行相同，只是同一类型的 extension 排到了一起。SwiftFixture 的 interface 快照随之重录，只有 `GenericRequirementTest` 的约束 extension 挪到它的同类旁边。
+- **对应版本**：0.29.0。发版说明要写：嵌在泛型类型约束 extension 里的类型不再单列在 `A?`、`[A]` 一类名字下，而是归到被扩展的类型，同一个 extension 也不再分成两块打印；extension 的 struct / enum / class 归类不再被上下文或泛型实参带偏。
+
+## 177. extension 上下文的名字不再带空尖括号
+
+- **时间段**：2026-12-14，本库 `fix/extension-context-names-without-signature`，修复在 swift-demangling 的 `fix/remove-bound-generic-extension-signature`，JHs-Mac-Studio-Ultra。显而易见的 bug 修复，没有提案。
+- **动机**：约束 extension 里声明的类型，名字印成 `Swift.Optional<>.Child`：RuntimeViewer 侧边栏里如此，`interface` 的 extension 头部也是（`extension Swift.Optional<>.ChildTableColumn: AttributeGraph._AttributeBody {}`）。修复前 SwiftUI 有 72 处、SwiftUICore 98 处、Foundation 63 处。[PrinterNodeKindParity](PrinterNodeKindParity.md) 2026-09-14 就把它记成「确认为真、该修、等单独批次」。
+- **关键决策**：
+  - 根因：`SymbolicDemangler` 从描述符拼 extension 上下文时，签名里只有约束、没有 `DependentGenericParamCount`；`.interfaceTypeBuilderOnly` 隐藏 where 子句，签名就只剩 `<>`。编译器自己的符号带参数个数，同一个类型从符号打印是 `Swift.Optional<A>.Child`。
+  - 修在 swift-demangling：`removeBoundGeneric` 打印 extension 上下文时连签名一起不印，与它对 bound generic 去掉实参是同一个意思。两种来源都印成 `Swift.Optional.Child`，与上一节按不带实参的类型建键一致。这个选项上游没有，只在 interfaceType 系列预设里，`.default` 与 `.simplified` 跟工具链逐字比对的结果不变（swift-demangling 的新测试钉住）。
+  - 没有改成给拼出来的签名补参数个数：那样名字会变成 `Swift.Optional<A>.Child`，仍然和类型自己的名字、上一节的键对不上。
+  - 名字对上以后，SwiftUI 里这类类型的一致性 extension 也拿到了成员。见证按「符号里一致性节点的第一个子节点（`.interfaceTypeBuilderOnly` 打印）等于 extension 名」挑选，extension 名带 `<>` 时永远挑不中；协议要求在别的镜像时会退回用要求自己的名字顶上，在同一镜像（SwiftUI 在共享缓存里，`Hashable` 也是）就什么都不留，extension 只印 `{}`。小夹具只复现得出修复前的空块：`-O` 夹具修复后仍为空，它的见证 thunk 把一致性类型印成 `Container<A><A where …>.Nested`，没查下去。同一夹具里类型自己的计算属性（`label`）修复前后都不显示，是另一处既有缺口，也没查。
+  - `dump` 不用 `removeBoundGeneric`，快照里同来源的 `GenericRequirementTest<>.init` 一类名字没变，不在这次范围。
+- **落地模块**：swift-demangling 的 `NodePrinter.printExtension` 与 `DemangleOptions.removeBoundGeneric` 的文档注释；本库没有源码改动，只加了测试和文档。
+- **文档**：[PrinterNodeKindParity](PrinterNodeKindParity.md)「不在这一批里的」改成已修，上一节补了指向本节的说明。没有新术语。
+- **验证**：swift-demangling 的 `RemoveBoundGenericExtensionSignatureTests` 修复前 3 条红 2 条，修复后全绿，整套测试（含语料对照）通过。本库新增 `ConstrainedExtensionNestedTypeNameTests`（即时编译的 dylib：`Optional` 与本镜像泛型类型的约束 extension 里各一个遵循本镜像协议的类型），在一棵依赖链接指向修复前 swift-demangling 的临时树里 3 处断言全红，修复后全绿。全量 `swift test --skip IntegrationTests` 通过，快照没有变化。macOS 27.2.1 上与修复前对比 `interface`：Foundation 只有 63 处 `<>.` 去掉；SwiftUI 与 SwiftUICore 另有 67 个原先为 `{}` 的一致性 extension 和 6 个只差成员的 extension 拿到了成员（`hashValue`、`hash(into:)`、`PropertyKey` 的 `defaultValue` 等），它们的类型名修复前都带 `<>`；没有内容丢失或挪位。SwiftUICore 剩下 1 处 `<>`，是空参数包 `AnimatableValues<>`，本来就该这样。
+- **对应版本**：0.29.0 与 swift-demangling 0.7.6（写下时两边都还没发版）。本库钉的 swift-demangling 版本还不含修复，抬到含修复的版本之前，用远端依赖跑 `ConstrainedExtensionNestedTypeNameTests` 会失败；CI 的测试清单里没有它。发版说明要写：约束 extension 里的类型不再印成 `Optional<>.Child` 这样的名字，它们的一致性 extension 也列出成员了。下游 RuntimeViewer 的 Swift 关系快照里 4 个 `Foundation.Measurement<>…` 名字随之变化，已在它的 `fix/relationships-baseline-extension-names` 上重录。
+
+## 178. 反汇编与代码交叉引用移出本仓库
+
+- **时间段**：2026-12-14 至 2026-12-15，本库 `feature/remove-disassembly`，代码在 JHs-Mac-Studio 改，编译与测试先在 JHs-Mac-Studio-Ultra、后在 JHs-Mac-Studio；12-15 合进 `next`。随一份在本仓库之外的提案落地。
+- **动机**：反汇编、代码交叉引用与地址符号化不再作为开源库的能力维护，整块移出本仓库。dump / interface 读 thunk 与渲染注释所需的地址解析、指令解码与 Capstone 是它们自己要用的，留在本库，行为不变。
+- **关键决策**：
+  - 删掉四个模块 `CrossReferenceAnalysis`、`SwiftCodeReferences`、`AnnotatedDisassembly`、`CrossReferenceTestingSupport`，`CrossReferenceAnalysis` 与 `AnnotatedDisassembly` 两个 product，`SwiftSectionKit` 里的 `ReferencesRequest`、`SymbolicateRequest`、`FunctionsRequest`、`DisassembleRequest` 与 witness 实现提供者，`swift-section` 的 `refs`、`symbolicate`、`functions`、`disassemble` 四个子命令，以及对应的测试目标、`Scripts/CrossReferenceRecall/`、`Scripts/AnnotatedDisassemblyMeasurement/` 与插件 skill 的 `references/cross-references.md`、`references/disassembly.md`。本库因此不再依赖 MachOKitExtensions 的 `MachOCodeReferences`、`MachODisassembly` 与 MachOObjCSection 的 `ObjCCodeReferences`。
+  - dump 列 witness 实现的那一行留下注入口：`DumpRequest` 的布尔开关 `emitsWitnessImplementations` 换成公开的工厂闭包 `witnessImplementationProviderFactory`，由宿主提供实现，本库不带；工厂抛错时报一条警告、照常打印，抛 `CancellationError` 时 dump 随之停下。`swift-section dump` 去掉 `--emit-witness-implementations`。witness 位置的几个成员（`WitnessSite`、`WitnessRecordKind`、`ConformanceWitnessSites`）与 `SymbolicDemangler.processScopedMemoHoldsType` 从 `package` 开成 `@_spi(Internals) public`，供本仓库之外的实现读取。
+  - 文档按代码同一规则处理：模块文档随代码移出；已发版功能的提案 0097、0098、0113 留作历史，正文不改；只在 `next` 上的 0116、0118、0121、0122 与 Deferred 的注解反汇编异常范围草案从本库删除，编号不再复用。账本、历史提案与已裁决清单里指向已删文件的链接改成纯文字。
+- **落地模块**：`Package.swift`、`SwiftSectionKit`、`swift-section`、`SwiftDeclarationRendering`（`WitnessImplementations.swift`）、`SwiftInspection`（`SymbolicDemangler`）、`SwiftSectionTestingSupport`（删 `StrippedWitnessFixture`）、`SwiftThunkAnalysisTests`（接下原在 `CrossReferenceAnalysisTests` 的 `ARM64InstructionDecodingTests`，补 `ARM64InstructionDecoding` 与 `Capstone` 依赖：这个模块仍在本库的 thunk 读取里用着）、`Tuist/Package.swift`、`Tuist/CommandLine/Project.swift`、插件 skill。
+- **文档**：`AGENTS.md` 的模块关系与模块条目、[文档索引](../README.md)、[提案索引](../Evolutions/README.md)、[模块索引](Modules/README.md)、[SwiftSectionKit](Modules/SwiftSectionKit.md)、[ProjectMap](ProjectMap.md)、[术语表](../Glossary.md)、[SwiftSectionKit 调用指南](../SwiftSectionKit.md)（含中文版）、[FixtureTestingAndContinuousIntegration](FixtureTestingAndContinuousIntegration.md)、[TuistDevelopment](TuistDevelopment.md)、仓库 `README.md`；术语表删掉只属于交叉引用与反汇编的词条。
+- **验证**：Ultra 全新 scratch 全量 `swift test --skip IntegrationTests` 通过（新增 `DumpRequestWitnessProviderTests` 的五个工厂测试——含返回 `nil` 与 `CancellationError` 两条——以及 `SubcommandTableTests`、`WitnessSitesInternalsInterfaceTests`）；`swift-section --help` 不再列出四个子命令，`dump --emit-witness-implementations` 以退出码 64 报未知选项。文档链接检查对比 `next` 没有新增断链，插件 skill 里的每个标志都出现在对应子命令的 `--help` 里。合进 `next` 前在 JHs-Mac-Studio 上对最终代码再跑一次全量（按远端版本解析依赖）：2,696 个测试、失败 0、跳过 24；并入当时最新的 `next` 后重跑，2,697 个里只有 `next` 新加的 `ConstrainedExtensionNestedTypeNameTests` 红——第 177 节写明远端 swift-demangling 不含修复时它会红，不含本次改动的 `next` 上同样 3 处失败。
+- **对应版本**：0.29.0。发版说明的 Breaking 一节要写：`CrossReferenceAnalysis`、`AnnotatedDisassembly` 两个 product 与 `refs`、`symbolicate`、`functions`、`disassemble` 四个子命令不再提供；`DumpRequest.emitsWitnessImplementations` 换成 `witnessImplementationProviderFactory`，`swift-section dump --emit-witness-implementations` 删除。RuntimeViewer 用着这些 product，它钉住的提交仍在 `next` 的历史里、照常可解析；它一旦更新依赖就会拉到删过的 `next` 而编不过，那时要钉回删除之前的提交。
+
+## 179. 源码构建只编 arm64，经带预编译 swift-syntax 的 workspace
+
+- **时间段**：2026-12-15，本库 `feature/distribution-workspace-install`，代码在 JHs-Mac-Studio 改，构建在 JHs-Mac-Studio-Ultra 试跑；当天合进 `next`。
+- **动机**：`build-executable-product.sh` / `install.sh` 从头编要先编 swift-syntax（宏依赖它），是整次构建里最慢的一段；通用二进制又要把整张依赖图编两遍，而用到它的机器都是 Apple 芯片。
+- **关键决策**：
+  - 新增 `MachOSwiftSection-Distribution.xcworkspace`，只放本包和 `PrecompiledLibraries/swift-syntax`（预编译的 swift-syntax 本地包，顶替依赖图里的 swift-syntax），叫法照 RuntimeViewer 的 `-Distribution`。不挂兄弟仓库：`MachOSwiftSection.xcworkspace` 挂的兄弟主检出版本对不上，安装用的构建只按 `Package.swift` 解析远端版本，脚本也会 `unset USING_LOCAL_DEPENDENCIES`。
+  - 构建脚本默认用这个 workspace 跑 xcodebuild（Release、只编 arm64、跳过宏与插件校验），每次先删掉 workspace 的 `Package.resolved` 重新解析，相当于原来的 `swift package update`；`--swift-build` 或只装了 Command Line Tools 的机器改走 SwiftPM。workspace 编失败就报错退出，不自动改走 SwiftPM 再编一遍。产物都要过 `lipo -archs` 等于 `arm64` 的检查，再 ad hoc 签名；构建目录默认在 `.build/`，`BUILD_DIRECTORY` 可改。
+  - GitHub 发版工作流不变，照旧发通用二进制：只有 Intel 机器下载的二进制受影响，Homebrew 在用户机器上从源码编。
+- **落地模块**：`build-executable-product.sh`、`install.sh`（转发 `--swift-build`）、`MachOSwiftSection-Distribution.xcworkspace`。
+- **文档**：`README.md` 的「Build from Source」、`AGENTS.md` 的构建命令（agent 用 `BUILD_DIRECTORY` 指到自己的目录）。
+- **验证**：Ultra 上全新构建目录各跑一次，workspace 方式 226 秒、`--swift-build` 339 秒，产物都只含 arm64，`--help` 退出码 0；workspace 那次没有拉 swift-syntax 源码，也没有编 `SwiftParser`。
+- **对应版本**：只改源码构建方式，不影响库与 CLI 的行为，不进发版说明。
+
+## 180. 0.28.1 与 0.29.0 发版，修 dump 与 interface 的两处输出错误
+
+- **时间段**：2026-12-22。在 JHs-Mac-Studio 上改、提交与发版，在 JHs-Mac-Studio-Ultra 上编译、测试。显而易见的 bug 修复，没有提案。
+- **动机**：梳理未完成的工作时，发现已发布的 0.28.0 出了兼容问题，issue #139、#140 在 macOS 27.2 的系统框架上仍能复现；0.28.0 之后又攒下第 162–179 节，下游要等它们发版。
+- **关键决策**：
+  - **① 0.28.0 全新解析依赖后编不过，用 0.28.1 修**：它用到的 `SweptSymbolTable.rowsByOffset` 在 MachOKitExtensions 3.8.0 里没了，`ObjCInterfaceIndexer.classGroup` 在 MachOObjCSection 0.10.105 里没了，两个依赖的上限却都放得很宽；swift-demangling 0.7.5 又开始拒绝空类型名，能编过的组合，`interface` 也会丢掉带无关联值 case 的枚举。0.28.1 从 0.28.0 的 tag 切出，只把三个依赖的上限收到这些版本以下。没有改回 swift-demangling 的行为：那是照上游补的守卫，而且改了它 0.28.0 仍然编不过。0.29.0 要求 Swift 6.4，还在用 Xcode 26 的人只能停在 0.28.x，所以这一版不能省。
+  - **② 类级别槽位的关键字只印一次**：`dump` 的 vtable 段从描述符得出 `class`，成员名的 mangling 又带着 `static`，方法印成 `class func static`、getter 印成 `class static`。不只是 issue 里说的空槽位，有实现的也一样；现在打印槽位的成员名前去掉那个 `static`，成员列表不变。三份 dump 快照记着错的写法，一并改正。
+  - **③ 别的模块加的 `wrappedValue` 不算 property wrapper 的证据**：SwiftUICore 给 `Swift.Optional` 写了带 `wrappedValue` 的 extension，于是镜像里每个 `_x: T?` 都被当成 wrapper 的存储。规则放在 `WrappedValueAccessorSymbol`，本镜像符号与跨镜像导出表两条路共用；声明在 extension 里的 wrapper（AppKit 的 `NSView.Invalidating`）照旧认得。
+  - **④ 发版工作流改为一次编两个架构**：换到 Xcode 27.2 之后，原来「先编 x86_64、再编 arm64、按架构各自的目录合成」走不通。Swift 6.4 默认的构建系统把各架构的产物放进同一个 `.build/out/Products/Release`，旧路径不存在；单独编 x86_64 时又把宏也按 x86_64 编，在 Apple 芯片的机器上直接失败。改成 `swift build --arch arm64 --arch x86_64` 一次编出通用二进制，按 `--show-bin-path` 取产物并核对两个架构都在；`--build-system native` 也能编，但 Swift 6.4 已标为弃用，没有采用。PR 的 CI 不跑这个工作流，是发版 PR 上的自动审查提醒后在 Ultra 上照着跑出来的。
+- **落地模块**：`.github/workflows/release.yml`、`SwiftDump`（`ClassDumper`）、`SwiftDeclarationRendering`（`PropertyWrapperTypeCatalog.swift`）、`Package.swift`（swift-demangling 下限抬到 0.7.6，带第 177 节的修复）、版本号与两个 `plugin.json`、`Changelogs/0.28.1.md`、`Changelogs/0.29.0.md`；0.28.1 只有清单、版本号与更新日志，不合进 `main`。
+- **文档**：[ClassDumper](Modules/SwiftDump/ClassDumper.md)、[SwiftDeclarationRendering](Modules/SwiftDeclarationRendering.md)，提案 [0041](../Evolutions/0041-interface-hides-compiler-synthesized-members.md) 与 [0117](../Evolutions/0117-fixture-walk-snapshots.md) 各补一条后续情况；第 162–179 节的「对应版本」改成 0.29.0。没有新术语；插件 skill 只改了一处版本号。
+- **验证**：（JHs-Mac-Studio-Ultra，macOS 27.2）0.28.0 按最新依赖全新解析编译失败；0.28.1 的三条上限在 Xcode 26.6 上编过，只放开 swift-demangling 的上限时，小夹具的 `interface` 三个枚举全部打不出来（`unexpected(at: 0)`）。新增 `TypeLevelVTableSlotKeywordTests`、`WrappedValueAccessorSymbolTests`，扩充 `WrappedPropertyRecoveryTests`、`StrippedWrappedPropertyRenderingTests`，在只缺两处修复的源码上跑红，修复后全绿。全量 `swift test --skip IntegrationTests`（Xcode 27.2，远端依赖）2,703 个测试通过。修复前后对比 SwiftUICore、SwiftUI、AppKit、Foundation 的 `dump` 与 `interface`：`dump` 只有 87 处重复关键字去掉（73 / 13 / 0 / 1），`interface` 只有 SwiftUICore 变了，去掉的 32 个 wrapper 标注全是 `Optional`。
+- **对应版本**：0.28.1、0.29.0。
 
 ## 维护约定
 

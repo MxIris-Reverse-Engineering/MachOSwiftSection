@@ -1,0 +1,32 @@
+// MARK: - Types
+
+enum SwiftFixture.ObjCResilientStubFixtures {}
+class SwiftFixture.ObjCResilientStubFixtures.ResilientObjCStubChild: SwiftFixtureDependency.Object {
+    var stubField: Swift.Int
+
+    /* [Getter] */ SwiftFixture.ObjCResilientStubFixtures.ResilientObjCStubChild.stubField.getter : Swift.Int
+    /* [Setter] */ SwiftFixture.ObjCResilientStubFixtures.ResilientObjCStubChild.stubField.setter : Swift.Int
+    /* [Modify] */ SwiftFixture.ObjCResilientStubFixtures.ResilientObjCStubChild.stubField.modify : Swift.Int
+
+    override SwiftFixture.ObjCResilientStubFixtures.ResilientObjCStubChild.__allocating_init() -> SwiftFixture.ObjCResilientStubFixtures.ResilientObjCStubChild
+
+    /* Allocator */
+    SwiftFixture.ObjCResilientStubFixtures.ResilientObjCStubChild.__allocating_init() -> SwiftFixture.ObjCResilientStubFixtures.ResilientObjCStubChild
+
+    /* Deallocator */
+    SwiftFixture.ObjCResilientStubFixtures.ResilientObjCStubChild.__deallocating_deinit
+
+    /* Constructor */
+    SwiftFixture.ObjCResilientStubFixtures.ResilientObjCStubChild.init() -> SwiftFixture.ObjCResilientStubFixtures.ResilientObjCStubChild
+
+    /* Destructor */
+    SwiftFixture.ObjCResilientStubFixtures.ResilientObjCStubChild.deinit
+
+    /* Variable */
+    SwiftFixture.ObjCResilientStubFixtures.ResilientObjCStubChild.stubField.getter : Swift.Int
+    SwiftFixture.ObjCResilientStubFixtures.ResilientObjCStubChild.stubField.setter : Swift.Int
+
+    /* [Method] Variable */
+    method descriptor for SwiftFixture.ObjCResilientStubFixtures.ResilientObjCStubChild.stubField.getter : Swift.Int
+    method descriptor for SwiftFixture.ObjCResilientStubFixtures.ResilientObjCStubChild.stubField.setter : Swift.Int
+}

@@ -1,0 +1,63 @@
+// MARK: - Types
+
+enum SwiftFixture.StringInterpolations {}
+struct SwiftFixture.StringInterpolations.CustomStringInterpolationTest {
+    var storage: Swift.String
+
+    /* Allocator */
+    SwiftFixture.StringInterpolations.CustomStringInterpolationTest.init(stringInterpolation: SwiftFixture.StringInterpolations.CustomStringInterpolationTest.StringInterpolation) -> SwiftFixture.StringInterpolations.CustomStringInterpolationTest
+    SwiftFixture.StringInterpolations.CustomStringInterpolationTest.init(stringLiteral: Swift.String) -> SwiftFixture.StringInterpolations.CustomStringInterpolationTest
+
+    /* Variable */
+    SwiftFixture.StringInterpolations.CustomStringInterpolationTest.storage.getter : Swift.String
+    SwiftFixture.StringInterpolations.CustomStringInterpolationTest.storage.setter : Swift.String
+}
+struct SwiftFixture.StringInterpolations.CustomStringInterpolationTest.StringInterpolation {
+    var accumulator: Swift.String
+
+    /* Allocator */
+    SwiftFixture.StringInterpolations.CustomStringInterpolationTest.StringInterpolation.init(literalCapacity: Swift.Int, interpolationCount: Swift.Int) -> SwiftFixture.StringInterpolations.CustomStringInterpolationTest.StringInterpolation
+
+    /* Variable */
+    SwiftFixture.StringInterpolations.CustomStringInterpolationTest.StringInterpolation.accumulator.getter : Swift.String
+    SwiftFixture.StringInterpolations.CustomStringInterpolationTest.StringInterpolation.accumulator.setter : Swift.String
+
+    /* Function */
+    SwiftFixture.StringInterpolations.CustomStringInterpolationTest.StringInterpolation.appendInterpolation(Swift.Int) -> ()
+    SwiftFixture.StringInterpolations.CustomStringInterpolationTest.StringInterpolation.appendInterpolation(Swift.String) -> ()
+    SwiftFixture.StringInterpolations.CustomStringInterpolationTest.StringInterpolation.appendInterpolation<A>(A) -> ()
+    SwiftFixture.StringInterpolations.CustomStringInterpolationTest.StringInterpolation.appendInterpolation(formatted: Swift.Double, precision: Swift.Int) -> ()
+    SwiftFixture.StringInterpolations.CustomStringInterpolationTest.StringInterpolation.appendLiteral(Swift.String) -> ()
+}
+
+// MARK: - Protocol Conformances
+
+extension SwiftFixture.StringInterpolations.CustomStringInterpolationTest.StringInterpolation: Swift.StringInterpolationProtocol {
+    associated conformance descriptor for Swift.StringInterpolationProtocol.Swift.StringInterpolationProtocol.StringLiteralType: Swift._ExpressibleByBuiltinStringLiteral
+    associated type descriptor for Swift.StringInterpolationProtocol.StringLiteralType
+    protocol witness for Swift.StringInterpolationProtocol.init(literalCapacity: Swift.Int, interpolationCount: Swift.Int) -> A in conformance SwiftFixture.StringInterpolations.CustomStringInterpolationTest.StringInterpolation : Swift.StringInterpolationProtocol in SwiftFixture
+    protocol witness for Swift.StringInterpolationProtocol.appendLiteral(A.StringLiteralType) -> () in conformance SwiftFixture.StringInterpolations.CustomStringInterpolationTest.StringInterpolation : Swift.StringInterpolationProtocol in SwiftFixture
+}
+extension SwiftFixture.StringInterpolations.CustomStringInterpolationTest: Swift.ExpressibleByStringLiteral {
+    base conformance descriptor for Swift.ExpressibleByStringLiteral: Swift.ExpressibleByExtendedGraphemeClusterLiteral
+    associated conformance descriptor for Swift.ExpressibleByStringLiteral.Swift.ExpressibleByStringLiteral.StringLiteralType: Swift._ExpressibleByBuiltinStringLiteral
+    associated type descriptor for Swift.ExpressibleByStringLiteral.StringLiteralType
+    protocol witness for Swift.ExpressibleByStringInterpolation.init(stringInterpolation: A.StringInterpolation) -> A in conformance SwiftFixture.StringInterpolations.CustomStringInterpolationTest : Swift.ExpressibleByStringInterpolation in SwiftFixture
+}
+extension SwiftFixture.StringInterpolations.CustomStringInterpolationTest: Swift.ExpressibleByStringInterpolation {
+    base conformance descriptor for Swift.ExpressibleByStringInterpolation: Swift.ExpressibleByStringLiteral
+    associated conformance descriptor for Swift.ExpressibleByStringInterpolation.Swift.ExpressibleByStringInterpolation.StringInterpolation: Swift.StringInterpolationProtocol
+    associated type descriptor for Swift.ExpressibleByStringInterpolation.StringInterpolation
+    protocol witness for Swift.ExpressibleByStringInterpolation.init(stringInterpolation: A.StringInterpolation) -> A in conformance SwiftFixture.StringInterpolations.CustomStringInterpolationTest : Swift.ExpressibleByStringInterpolation in SwiftFixture
+}
+extension SwiftFixture.StringInterpolations.CustomStringInterpolationTest: Swift.ExpressibleByExtendedGraphemeClusterLiteral {
+    base conformance descriptor for Swift.ExpressibleByExtendedGraphemeClusterLiteral: Swift.ExpressibleByUnicodeScalarLiteral
+    associated conformance descriptor for Swift.ExpressibleByExtendedGraphemeClusterLiteral.Swift.ExpressibleByExtendedGraphemeClusterLiteral.ExtendedGraphemeClusterLiteralType: Swift._ExpressibleByBuiltinExtendedGraphemeClusterLiteral
+    associated type descriptor for Swift.ExpressibleByExtendedGraphemeClusterLiteral.ExtendedGraphemeClusterLiteralType
+    protocol witness for Swift.ExpressibleByStringInterpolation.init(stringInterpolation: A.StringInterpolation) -> A in conformance SwiftFixture.StringInterpolations.CustomStringInterpolationTest : Swift.ExpressibleByStringInterpolation in SwiftFixture
+}
+extension SwiftFixture.StringInterpolations.CustomStringInterpolationTest: Swift.ExpressibleByUnicodeScalarLiteral {
+    associated conformance descriptor for Swift.ExpressibleByUnicodeScalarLiteral.Swift.ExpressibleByUnicodeScalarLiteral.UnicodeScalarLiteralType: Swift._ExpressibleByBuiltinUnicodeScalarLiteral
+    associated type descriptor for Swift.ExpressibleByUnicodeScalarLiteral.UnicodeScalarLiteralType
+    protocol witness for Swift.ExpressibleByStringInterpolation.init(stringInterpolation: A.StringInterpolation) -> A in conformance SwiftFixture.StringInterpolations.CustomStringInterpolationTest : Swift.ExpressibleByStringInterpolation in SwiftFixture
+}

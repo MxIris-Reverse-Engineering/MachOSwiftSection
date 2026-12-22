@@ -2,7 +2,7 @@ import Foundation
 import MachOKit
 import MachOSwiftSection
 import Semantic
-import Utilities
+import SwiftSectionUtilities
 @_spi(Internals) import Demangling
 @_spi(Internals) import SwiftSymbols
 @_spi(Internals) import SwiftInspection

@@ -9,15 +9,15 @@ import MachOKit
 struct MachOSourceTests {
     @Test("A thin file loads, whatever architecture is asked for")
     func thinFileIgnoresTheArchitecture() throws {
-        let machOFile = try MachOSource.file(path: FixtureFiles.symbolTestsCore, architecture: .x86_64).load()
-        #expect(machOFile.imagePath.hasSuffix("SymbolTestsCore"))
+        let machOFile = try MachOSource.file(path: FixtureFiles.swiftFixture, architecture: .x86_64).load()
+        #expect(machOFile.imagePath.hasSuffix("SwiftFixture"))
     }
 
     @Test("A fat file without an architecture names the slices it has")
     func fatFileRequiresAnArchitecture() throws {
         let directoryURL = try FixtureFiles.makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directoryURL) }
-        let fatPath = try FixtureFiles.makeSingleSliceFatFile(wrapping: FixtureFiles.symbolTestsCore, in: directoryURL)
+        let fatPath = try FixtureFiles.makeSingleSliceFatFile(wrapping: FixtureFiles.swiftFixture, in: directoryURL)
 
         #expect(throws: MachOSourceError.fatBinaryRequiresArchitecture(availableArchitectures: ["arm64"])) {
             try MachOSource.file(path: fatPath, architecture: nil).load()
@@ -28,10 +28,10 @@ struct MachOSourceTests {
     func fatFileSliceSelection() throws {
         let directoryURL = try FixtureFiles.makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directoryURL) }
-        let fatPath = try FixtureFiles.makeSingleSliceFatFile(wrapping: FixtureFiles.symbolTestsCore, in: directoryURL)
+        let fatPath = try FixtureFiles.makeSingleSliceFatFile(wrapping: FixtureFiles.swiftFixture, in: directoryURL)
 
         let machOFile = try MachOSource.file(path: fatPath, architecture: .arm64).load()
-        #expect(machOFile.imagePath.hasSuffix("SymbolTestsCore"))
+        #expect(machOFile.imagePath.hasSuffix("SwiftFixture"))
         #expect(throws: MachOSourceError.architectureNotFound(.arm64e)) {
             try MachOSource.file(path: fatPath, architecture: .arm64e).load()
         }

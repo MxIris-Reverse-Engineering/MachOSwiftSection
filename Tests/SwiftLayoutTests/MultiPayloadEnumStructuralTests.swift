@@ -45,7 +45,7 @@ final class MultiPayloadEnumStructuralTests: MachOSwiftSectionFixtureTests, @unc
             guard
                 let node = try? SymbolicDemangler.demangleContext(for: contextDescriptor, in: imageContext),
                 let qualifiedTypeName = NodeTypeNaming.nominalQualifiedName(of: node),
-                qualifiedTypeName.hasPrefix("SymbolTests")
+                qualifiedTypeName.hasPrefix("SwiftFixture")
             else { continue }
 
             // The structural method may legitimately fail to resolve a payload

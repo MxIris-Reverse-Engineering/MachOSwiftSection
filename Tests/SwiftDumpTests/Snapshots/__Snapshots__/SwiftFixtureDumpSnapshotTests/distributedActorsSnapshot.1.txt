@@ -1,0 +1,162 @@
+// MARK: - Types
+
+enum SwiftFixture.DistributedActors {}
+distributed actor SwiftFixture.DistributedActors.DistributedActorTest {
+    var $defaultActor: Builtin.DefaultActorStorage
+    let id: Distributed.LocalTestingActorID
+    let actorSystem: Distributed.LocalTestingDistributedActorSystem
+
+    /* [Method] */ func SwiftFixture.DistributedActors.DistributedActorTest.remoteMethod(value: Swift.Int) -> Swift.Int
+    /* [Method] */ func SwiftFixture.DistributedActors.DistributedActorTest.remoteThrowingMethod() throws -> Swift.String
+    /* [Getter] */ SwiftFixture.DistributedActors.DistributedActorTest.nonisolatedProperty.getter : Swift.String
+    /* [Method] */ func SwiftFixture.DistributedActors.DistributedActorTest.parameterizedMethod(label: Swift.String, count: Swift.Int) -> Swift.String
+    /* [Getter] */ SwiftFixture.DistributedActors.DistributedActorTest.hashValue.getter : Swift.Int
+    /* [ Init ] */ SwiftFixture.DistributedActors.DistributedActorTest.__allocating_init(actorSystem: Distributed.LocalTestingDistributedActorSystem) -> SwiftFixture.DistributedActors.DistributedActorTest
+
+    /* Allocator */
+    merged SwiftFixture.DistributedActors.DistributedActorTest.__allocating_init(actorSystem: Distributed.LocalTestingDistributedActorSystem) -> SwiftFixture.DistributedActors.DistributedActorTest
+    SwiftFixture.DistributedActors.DistributedActorTest.__allocating_init(actorSystem: Distributed.LocalTestingDistributedActorSystem) -> SwiftFixture.DistributedActors.DistributedActorTest
+
+    /* Deallocator */
+    SwiftFixture.DistributedActors.DistributedActorTest.__deallocating_deinit
+
+    /* Constructor */
+    SwiftFixture.DistributedActors.DistributedActorTest.init(actorSystem: Distributed.LocalTestingDistributedActorSystem) -> SwiftFixture.DistributedActors.DistributedActorTest
+
+    /* Destructor */
+    merged SwiftFixture.DistributedActors.DistributedActorTest.deinit
+    SwiftFixture.DistributedActors.DistributedActorTest.deinit
+
+    /* Variable */
+    SwiftFixture.DistributedActors.DistributedActorTest.nonisolatedProperty.getter : Swift.String
+    SwiftFixture.DistributedActors.DistributedActorTest.hashValue.getter : Swift.Int
+    merged SwiftFixture.DistributedActors.DistributedActorTest.id.getter : Distributed.LocalTestingActorID
+    SwiftFixture.DistributedActors.DistributedActorTest.id.getter : Distributed.LocalTestingActorID
+    SwiftFixture.DistributedActors.DistributedActorTest.actorSystem.getter : Distributed.LocalTestingDistributedActorSystem
+    SwiftFixture.DistributedActors.DistributedActorTest.unownedExecutor.getter : Swift.UnownedSerialExecutor
+
+    /* Function */
+    SwiftFixture.DistributedActors.DistributedActorTest.remoteMethod(value: Swift.Int) -> Swift.Int
+    SwiftFixture.DistributedActors.DistributedActorTest.remoteThrowingMethod() throws -> Swift.String
+    SwiftFixture.DistributedActors.DistributedActorTest.parameterizedMethod(label: Swift.String, count: Swift.Int) -> Swift.String
+
+    /* Static Function */
+    static SwiftFixture.DistributedActors.DistributedActorTest.resolve(id: Distributed.LocalTestingActorID, using: Distributed.LocalTestingDistributedActorSystem) throws -> SwiftFixture.DistributedActors.DistributedActorTest
+
+    /* [Method] Allocator */
+    method descriptor for SwiftFixture.DistributedActors.DistributedActorTest.__allocating_init(actorSystem: Distributed.LocalTestingDistributedActorSystem) -> SwiftFixture.DistributedActors.DistributedActorTest
+
+    /* [Method] Variable */
+    method descriptor for SwiftFixture.DistributedActors.DistributedActorTest.nonisolatedProperty.getter : Swift.String
+    method descriptor for SwiftFixture.DistributedActors.DistributedActorTest.hashValue.getter : Swift.Int
+
+    /* [Method] Function */
+    method descriptor for SwiftFixture.DistributedActors.DistributedActorTest.remoteMethod(value: Swift.Int) -> Swift.Int
+    method descriptor for SwiftFixture.DistributedActors.DistributedActorTest.remoteThrowingMethod() throws -> Swift.String
+    method descriptor for SwiftFixture.DistributedActors.DistributedActorTest.parameterizedMethod(label: Swift.String, count: Swift.Int) -> Swift.String
+}
+distributed actor SwiftFixture.DistributedActors.GenericDistributedActorTest<A> where A: Swift.Decodable, A: Swift.Encodable {
+    var $defaultActor: Builtin.DefaultActorStorage
+    let id: Distributed.LocalTestingActorID
+    let actorSystem: Distributed.LocalTestingDistributedActorSystem
+
+    /* [Method] */ func SwiftFixture.DistributedActors.GenericDistributedActorTest.process(element: A) -> A
+    /* [Getter] */ SwiftFixture.DistributedActors.GenericDistributedActorTest.hashValue.getter : Swift.Int
+    /* [ Init ] */ SwiftFixture.DistributedActors.GenericDistributedActorTest.__allocating_init(actorSystem: Distributed.LocalTestingDistributedActorSystem) -> SwiftFixture.DistributedActors.GenericDistributedActorTest<A>
+
+    /* Allocator */
+    SwiftFixture.DistributedActors.GenericDistributedActorTest.__allocating_init(actorSystem: Distributed.LocalTestingDistributedActorSystem) -> SwiftFixture.DistributedActors.GenericDistributedActorTest<A>
+
+    /* Deallocator */
+    SwiftFixture.DistributedActors.GenericDistributedActorTest.__deallocating_deinit
+
+    /* Constructor */
+    SwiftFixture.DistributedActors.GenericDistributedActorTest.init(actorSystem: Distributed.LocalTestingDistributedActorSystem) -> SwiftFixture.DistributedActors.GenericDistributedActorTest<A>
+
+    /* Destructor */
+    SwiftFixture.DistributedActors.GenericDistributedActorTest.deinit
+
+    /* Variable */
+    SwiftFixture.DistributedActors.GenericDistributedActorTest.hashValue.getter : Swift.Int
+    SwiftFixture.DistributedActors.GenericDistributedActorTest.id.getter : Distributed.LocalTestingActorID
+    SwiftFixture.DistributedActors.GenericDistributedActorTest.actorSystem.getter : Distributed.LocalTestingDistributedActorSystem
+    SwiftFixture.DistributedActors.GenericDistributedActorTest.unownedExecutor.getter : Swift.UnownedSerialExecutor
+
+    /* Function */
+    SwiftFixture.DistributedActors.GenericDistributedActorTest.process(element: A) -> A
+
+    /* Static Function */
+    static SwiftFixture.DistributedActors.GenericDistributedActorTest.resolve(id: Distributed.LocalTestingActorID, using: Distributed.LocalTestingDistributedActorSystem) throws -> SwiftFixture.DistributedActors.GenericDistributedActorTest<A>
+
+    /* [Method] Allocator */
+    method descriptor for SwiftFixture.DistributedActors.GenericDistributedActorTest.__allocating_init(actorSystem: Distributed.LocalTestingDistributedActorSystem) -> SwiftFixture.DistributedActors.GenericDistributedActorTest<A>
+
+    /* [Method] Variable */
+    method descriptor for SwiftFixture.DistributedActors.GenericDistributedActorTest.hashValue.getter : Swift.Int
+
+    /* [Method] Function */
+    method descriptor for SwiftFixture.DistributedActors.GenericDistributedActorTest.process(element: A) -> A
+}
+
+// MARK: - Protocol Conformances
+
+extension SwiftFixture.DistributedActors.DistributedActorTest: Distributed.DistributedActor {
+    base conformance descriptor for Distributed.DistributedActor: Swift.Hashable
+    base conformance descriptor for Distributed.DistributedActor: Swift.Identifiable
+    associated conformance descriptor for Distributed.DistributedActor.Distributed.DistributedActor.ActorSystem: Distributed.DistributedActorSystem
+    associated type descriptor for Distributed.DistributedActor.ActorSystem
+    associated type descriptor for Distributed.DistributedActor.SerializationRequirement
+    protocol witness for Distributed.DistributedActor.actorSystem.getter : A.ActorSystem in conformance SwiftFixture.DistributedActors.DistributedActorTest : Distributed.DistributedActor in SwiftFixture
+    protocol witness for Distributed.DistributedActor.unownedExecutor.getter : Swift.UnownedSerialExecutor in conformance SwiftFixture.DistributedActors.DistributedActorTest : Distributed.DistributedActor in SwiftFixture
+    protocol witness for static Distributed.DistributedActor.resolve(id: A.ID, using: A.ActorSystem) throws -> A in conformance SwiftFixture.DistributedActors.DistributedActorTest : Distributed.DistributedActor in SwiftFixture
+}
+extension SwiftFixture.DistributedActors.DistributedActorTest: Swift.Hashable {
+    base conformance descriptor for Swift.Hashable: Swift.Equatable
+    protocol witness for Swift.Hashable.hashValue.getter : Swift.Int in conformance SwiftFixture.DistributedActors.DistributedActorTest : Swift.Hashable in SwiftFixture
+    protocol witness for Swift.Hashable.hash(into: inout Swift.Hasher) -> () in conformance SwiftFixture.DistributedActors.DistributedActorTest : Swift.Hashable in SwiftFixture
+    protocol witness for Swift.Hashable._rawHashValue(seed: Swift.Int) -> Swift.Int in conformance SwiftFixture.DistributedActors.DistributedActorTest : Swift.Hashable in SwiftFixture
+}
+extension SwiftFixture.DistributedActors.DistributedActorTest: Swift.Identifiable {
+    associated conformance descriptor for Swift.Identifiable.Swift.Identifiable.ID: Swift.Hashable
+    associated type descriptor for Swift.Identifiable.ID
+    protocol witness for Swift.Identifiable.id.getter : A.ID in conformance SwiftFixture.DistributedActors.DistributedActorTest : Swift.Identifiable in SwiftFixture
+}
+extension SwiftFixture.DistributedActors.DistributedActorTest: Swift.Equatable {
+    protocol witness for static Swift.Equatable.== infix(A, A) -> Swift.Bool in conformance SwiftFixture.DistributedActors.DistributedActorTest : Swift.Equatable in SwiftFixture
+}
+extension SwiftFixture.DistributedActors.DistributedActorTest: Swift.Encodable {
+    protocol witness for Swift.Encodable.encode(to: any Swift.Encoder) throws -> () in conformance SwiftFixture.DistributedActors.DistributedActorTest : Swift.Encodable in SwiftFixture
+}
+extension SwiftFixture.DistributedActors.DistributedActorTest: Swift.Decodable {
+    protocol witness for Swift.Decodable.init(from: any Swift.Decoder) throws -> A in conformance SwiftFixture.DistributedActors.DistributedActorTest : Swift.Decodable in SwiftFixture
+}
+extension SwiftFixture.DistributedActors.GenericDistributedActorTest: Distributed.DistributedActor {
+    base conformance descriptor for Distributed.DistributedActor: Swift.Hashable
+    base conformance descriptor for Distributed.DistributedActor: Swift.Identifiable
+    associated conformance descriptor for Distributed.DistributedActor.Distributed.DistributedActor.ActorSystem: Distributed.DistributedActorSystem
+    associated type descriptor for Distributed.DistributedActor.ActorSystem
+    associated type descriptor for Distributed.DistributedActor.SerializationRequirement
+    protocol witness for Distributed.DistributedActor.actorSystem.getter : A.ActorSystem in conformance SwiftFixture.DistributedActors.GenericDistributedActorTest<A> : Distributed.DistributedActor in SwiftFixture
+    protocol witness for Distributed.DistributedActor.unownedExecutor.getter : Swift.UnownedSerialExecutor in conformance SwiftFixture.DistributedActors.GenericDistributedActorTest<A> : Distributed.DistributedActor in SwiftFixture
+    protocol witness for static Distributed.DistributedActor.resolve(id: A.ID, using: A.ActorSystem) throws -> A in conformance SwiftFixture.DistributedActors.GenericDistributedActorTest<A> : Distributed.DistributedActor in SwiftFixture
+}
+extension SwiftFixture.DistributedActors.GenericDistributedActorTest: Swift.Hashable {
+    base conformance descriptor for Swift.Hashable: Swift.Equatable
+    protocol witness for Swift.Hashable.hashValue.getter : Swift.Int in conformance SwiftFixture.DistributedActors.GenericDistributedActorTest<A> : Swift.Hashable in SwiftFixture
+    protocol witness for Swift.Hashable.hash(into: inout Swift.Hasher) -> () in conformance SwiftFixture.DistributedActors.GenericDistributedActorTest<A> : Swift.Hashable in SwiftFixture
+    protocol witness for Swift.Hashable._rawHashValue(seed: Swift.Int) -> Swift.Int in conformance SwiftFixture.DistributedActors.GenericDistributedActorTest<A> : Swift.Hashable in SwiftFixture
+}
+extension SwiftFixture.DistributedActors.GenericDistributedActorTest: Swift.Identifiable {
+    associated conformance descriptor for Swift.Identifiable.Swift.Identifiable.ID: Swift.Hashable
+    associated type descriptor for Swift.Identifiable.ID
+    protocol witness for Swift.Identifiable.id.getter : A.ID in conformance SwiftFixture.DistributedActors.GenericDistributedActorTest<A> : Swift.Identifiable in SwiftFixture
+}
+extension SwiftFixture.DistributedActors.GenericDistributedActorTest: Swift.Equatable {
+    protocol witness for static Swift.Equatable.== infix(A, A) -> Swift.Bool in conformance SwiftFixture.DistributedActors.GenericDistributedActorTest<A> : Swift.Equatable in SwiftFixture
+}
+extension SwiftFixture.DistributedActors.GenericDistributedActorTest: Swift.Encodable {
+    protocol witness for Swift.Encodable.encode(to: any Swift.Encoder) throws -> () in conformance SwiftFixture.DistributedActors.GenericDistributedActorTest<A> : Swift.Encodable in SwiftFixture
+}
+extension SwiftFixture.DistributedActors.GenericDistributedActorTest: Swift.Decodable {
+    protocol witness for Swift.Decodable.init(from: any Swift.Decoder) throws -> A in conformance SwiftFixture.DistributedActors.GenericDistributedActorTest<A> : Swift.Decodable in SwiftFixture
+}

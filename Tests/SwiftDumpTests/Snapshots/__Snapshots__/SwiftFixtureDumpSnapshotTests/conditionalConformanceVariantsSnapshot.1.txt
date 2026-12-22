@@ -1,0 +1,51 @@
+// MARK: - Types
+
+enum SwiftFixture.ConditionalConformanceVariants {}
+struct SwiftFixture.ConditionalConformanceVariants.ConditionalContainerTest<A> {
+    var element: A
+
+    /* Allocator */
+    SwiftFixture.ConditionalConformanceVariants.ConditionalContainerTest.init(element: A) -> SwiftFixture.ConditionalConformanceVariants.ConditionalContainerTest<A>
+
+    /* Variable */
+    SwiftFixture.ConditionalConformanceVariants.ConditionalContainerTest.element.getter : A
+    SwiftFixture.ConditionalConformanceVariants.ConditionalContainerTest.element.setter : A
+
+    /* Variable (In Extension) */
+    SwiftFixture.ConditionalConformanceVariants.ConditionalContainerTest<A>.hashValue.getter : Swift.Int
+
+    /* Function (In Extension) */
+    SwiftFixture.ConditionalConformanceVariants.ConditionalContainerTest<A>.hash(into: inout Swift.Hasher) -> ()
+
+    /* Static Function (In Extension) */
+    static SwiftFixture.ConditionalConformanceVariants.ConditionalContainerTest<A>.== infix(SwiftFixture.ConditionalConformanceVariants.ConditionalContainerTest<A>, SwiftFixture.ConditionalConformanceVariants.ConditionalContainerTest<A>) -> Swift.Bool
+    static SwiftFixture.ConditionalConformanceVariants.ConditionalContainerTest<A>.< infix(SwiftFixture.ConditionalConformanceVariants.ConditionalContainerTest<A>, SwiftFixture.ConditionalConformanceVariants.ConditionalContainerTest<A>) -> Swift.Bool
+}
+
+// MARK: - Protocols
+
+protocol SwiftFixture.ConditionalConformanceVariants.ConditionalFirstProtocol {}
+protocol SwiftFixture.ConditionalConformanceVariants.ConditionalSecondProtocol {}
+protocol SwiftFixture.ConditionalConformanceVariants.ConditionalThirdProtocol {}
+
+// MARK: - Protocol Conformances
+
+extension SwiftFixture.ConditionalConformanceVariants.ConditionalContainerTest: Swift.Equatable where A: Swift.Equatable {
+    method descriptor for static Swift.Equatable.== infix(A, A) -> Swift.Bool
+}
+extension SwiftFixture.ConditionalConformanceVariants.ConditionalContainerTest: Swift.Hashable where A: Swift.Hashable {
+    base conformance descriptor for Swift.Hashable: Swift.Equatable
+    method descriptor for Swift.Hashable.hashValue.getter : Swift.Int
+    method descriptor for Swift.Hashable.hash(into: inout Swift.Hasher) -> ()
+    method descriptor for Swift.Hashable._rawHashValue(seed: Swift.Int) -> Swift.Int
+}
+extension SwiftFixture.ConditionalConformanceVariants.ConditionalContainerTest: Swift.Comparable where A: Swift.Comparable {
+    base conformance descriptor for Swift.Comparable: Swift.Equatable
+    method descriptor for static Swift.Comparable.< infix(A, A) -> Swift.Bool
+    method descriptor for static Swift.Comparable.<= infix(A, A) -> Swift.Bool
+    method descriptor for static Swift.Comparable.>= infix(A, A) -> Swift.Bool
+    method descriptor for static Swift.Comparable.> infix(A, A) -> Swift.Bool
+}
+extension SwiftFixture.ConditionalConformanceVariants.ConditionalContainerTest: SwiftFixture.ConditionalConformanceVariants.ConditionalFirstProtocol where A: SwiftFixture.ConditionalConformanceVariants.ConditionalFirstProtocol {}
+extension SwiftFixture.ConditionalConformanceVariants.ConditionalContainerTest: SwiftFixture.ConditionalConformanceVariants.ConditionalSecondProtocol where A: SwiftFixture.ConditionalConformanceVariants.ConditionalFirstProtocol, A: SwiftFixture.ConditionalConformanceVariants.ConditionalSecondProtocol {}
+extension SwiftFixture.ConditionalConformanceVariants.ConditionalContainerTest: SwiftFixture.ConditionalConformanceVariants.ConditionalThirdProtocol where A: SwiftFixture.ConditionalConformanceVariants.ConditionalFirstProtocol, A: SwiftFixture.ConditionalConformanceVariants.ConditionalSecondProtocol, A: SwiftFixture.ConditionalConformanceVariants.ConditionalThirdProtocol {}

@@ -1,6 +1,7 @@
 import Foundation
 import MachOKit
 import MachOBase
+import SwiftSectionUtilities
 
 // using TrailingObjects
 //  = swift::ABI::TrailingObjects<

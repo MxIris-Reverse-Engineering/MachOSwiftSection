@@ -139,21 +139,53 @@ public final class TypeDefinition: Definition, @unchecked Sendable {
     /// as well, and the Swift conformance already says so.
     public package(set) var objcProtocolNames: [ProtocolName] = []
 
-    public package(set) var variables: [VariableDefinition] = []
+    public package(set) var variables: [VariableDefinition] {
+        get { memberStorage?.variables ?? [] }
+        set { self[memberStorage: \.variables] = newValue }
+        _modify { yield &self[memberStorage: \.variables] }
+    }
 
-    public package(set) var functions: [FunctionDefinition] = []
+    public package(set) var functions: [FunctionDefinition] {
+        get { memberStorage?.functions ?? [] }
+        set { self[memberStorage: \.functions] = newValue }
+        _modify { yield &self[memberStorage: \.functions] }
+    }
 
-    public package(set) var subscripts: [SubscriptDefinition] = []
+    public package(set) var subscripts: [SubscriptDefinition] {
+        get { memberStorage?.subscripts ?? [] }
+        set { self[memberStorage: \.subscripts] = newValue }
+        _modify { yield &self[memberStorage: \.subscripts] }
+    }
 
-    public package(set) var staticVariables: [VariableDefinition] = []
+    public package(set) var staticVariables: [VariableDefinition] {
+        get { memberStorage?.staticVariables ?? [] }
+        set { self[memberStorage: \.staticVariables] = newValue }
+        _modify { yield &self[memberStorage: \.staticVariables] }
+    }
 
-    public package(set) var staticFunctions: [FunctionDefinition] = []
+    public package(set) var staticFunctions: [FunctionDefinition] {
+        get { memberStorage?.staticFunctions ?? [] }
+        set { self[memberStorage: \.staticFunctions] = newValue }
+        _modify { yield &self[memberStorage: \.staticFunctions] }
+    }
 
-    public package(set) var staticSubscripts: [SubscriptDefinition] = []
+    public package(set) var staticSubscripts: [SubscriptDefinition] {
+        get { memberStorage?.staticSubscripts ?? [] }
+        set { self[memberStorage: \.staticSubscripts] = newValue }
+        _modify { yield &self[memberStorage: \.staticSubscripts] }
+    }
 
-    public package(set) var allocators: [FunctionDefinition] = []
+    public package(set) var allocators: [FunctionDefinition] {
+        get { memberStorage?.allocators ?? [] }
+        set { self[memberStorage: \.allocators] = newValue }
+        _modify { yield &self[memberStorage: \.allocators] }
+    }
 
-    public package(set) var constructors: [FunctionDefinition] = []
+    public package(set) var constructors: [FunctionDefinition] {
+        get { memberStorage?.constructors ?? [] }
+        set { self[memberStorage: \.constructors] = newValue }
+        _modify { yield &self[memberStorage: \.constructors] }
+    }
 
     /// The deallocator symbol (`fD`) that backs the dump's `deinit` line.
     ///
@@ -165,7 +197,13 @@ public final class TypeDefinition: Definition, @unchecked Sendable {
     ///   demangler prints it as plain `deinit`).
     /// - Regular (copyable) structs/enums have no deallocator, so this is
     ///   nil and `deinit` is suppressed in the dump.
-    public package(set) var deallocatorSymbol: DemangledSymbol? = nil
+    public package(set) var deallocatorSymbol: DemangledSymbol? {
+        get { memberStorage?.deallocatorSymbol }
+        set {
+            guard memberStorage != nil || newValue != nil else { return }
+            allocatedMemberStorage().deallocatorSymbol = newValue
+        }
+    }
 
     /// The destructor symbol (`fd`) on classes — the actual Swift `deinit`
     /// body the user wrote (or a shared empty implementation when there is
@@ -177,11 +215,86 @@ public final class TypeDefinition: Definition, @unchecked Sendable {
     /// uniform anchor — but its address is exposed alongside the
     /// deallocator address so reverse engineers can jump directly to the
     /// user code.
-    public package(set) var destructorSymbol: DemangledSymbol? = nil
+    public package(set) var destructorSymbol: DemangledSymbol? {
+        get { memberStorage?.destructorSymbol }
+        set {
+            guard memberStorage != nil || newValue != nil else { return }
+            allocatedMemberStorage().destructorSymbol = newValue
+        }
+    }
+
+    /// What `index(in:)` fills for the type's members — the member arrays,
+    /// the ordered members, the deallocator and destructor symbols — held
+    /// apart from the definition and allocated on the first write of
+    /// anything but an empty value (RuntimeViewer's index-memory-slimming
+    /// proposal). Most definitions of an image are never indexed, and many
+    /// that are have no members of these kinds, so they carry one reference
+    /// instead of eleven values. Reading a member of a definition without
+    /// storage gives the empty value it was declared with.
+    private var memberStorage: MemberStorage?
+
+    private final class MemberStorage {
+        var variables: [VariableDefinition] = []
+        var functions: [FunctionDefinition] = []
+        var subscripts: [SubscriptDefinition] = []
+        var staticVariables: [VariableDefinition] = []
+        var staticFunctions: [FunctionDefinition] = []
+        var staticSubscripts: [SubscriptDefinition] = []
+        var allocators: [FunctionDefinition] = []
+        var constructors: [FunctionDefinition] = []
+        var orderedMembers: [OrderedMember] = []
+        var deallocatorSymbol: DemangledSymbol? = nil
+        var destructorSymbol: DemangledSymbol? = nil
+    }
+
+    private func allocatedMemberStorage() -> MemberStorage {
+        if let memberStorage {
+            return memberStorage
+        }
+        let allocatedMemberStorage = MemberStorage()
+        memberStorage = allocatedMemberStorage
+        return allocatedMemberStorage
+    }
+
+    /// One member array of the storage, read as empty while there is no
+    /// storage. Writing an empty array leaves a definition without storage
+    /// as it is; a modification in place goes to the storage's own array,
+    /// so appending to a member never copies it.
+    private subscript<Element>(memberStorage keyPath: ReferenceWritableKeyPath<MemberStorage, [Element]>) -> [Element] {
+        get {
+            memberStorage?[keyPath: keyPath] ?? []
+        }
+        set {
+            guard memberStorage != nil || !newValue.isEmpty else { return }
+            allocatedMemberStorage()[keyPath: keyPath] = newValue
+        }
+        _modify {
+            if let memberStorage {
+                yield &memberStorage[keyPath: keyPath]
+            } else {
+                var members: [Element] = []
+                defer {
+                    if !members.isEmpty {
+                        allocatedMemberStorage()[keyPath: keyPath] = members
+                    }
+                }
+                yield &members
+            }
+        }
+    }
+
+    /// Whether anything has been written to the member storage yet.
+    package var hasAllocatedMemberStorageForTesting: Bool {
+        memberStorage != nil
+    }
 
     public var hasDeallocator: Bool { deallocatorSymbol != nil }
 
-    public package(set) var orderedMembers: [OrderedMember] = []
+    public package(set) var orderedMembers: [OrderedMember] {
+        get { memberStorage?.orderedMembers ?? [] }
+        set { self[memberStorage: \.orderedMembers] = newValue }
+        _modify { yield &self[memberStorage: \.orderedMembers] }
+    }
 
     public package(set) var conformingProtocolNames: Set<String> = []
 

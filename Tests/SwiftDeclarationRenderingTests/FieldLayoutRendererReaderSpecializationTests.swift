@@ -61,7 +61,7 @@ final class FieldLayoutRendererReaderSpecializationTests: MachOSwiftSectionFixtu
         for type in try machOFile.swift.types {
             let info = descriptorWrapper(of: type)
             guard info.isAggregate, !info.isGeneric else { continue }
-            guard let name = qualifiedName(of: info.wrapper, in: machOFile), name.hasPrefix("SymbolTests") else { continue }
+            guard let name = qualifiedName(of: info.wrapper, in: machOFile), name.hasPrefix("SwiftFixture") else { continue }
 
             let renderer = FieldLayoutRenderer(type: type, metadata: nil, machO: machOFile, configuration: configuration, autoResolveAccessorMetadata: false)
             let renderedOffsets = renderer.fieldOffsets ?? []

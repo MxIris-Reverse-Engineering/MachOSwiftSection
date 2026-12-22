@@ -52,7 +52,7 @@ AppKit 只留导出、导入与 `_symbolic` 符号，未导出描述符上没有
 `installExportFilterScope` 只筛 `isDefinitelyNotExported`——`printRoot()` 原先那趟全镜像重算随之消失。
 枚举把原本压在 `nil` 里的两个原因分开了：`imageHasNoExportInformation` 是**镜像级**的（没有 export trie，任何声明都无从判断），
 `descriptorSymbolNameUnresolvable` 是**声明级**的（trie 正常，只是这一条的名字重整不可信）。
-实测四个真实镜像（dyld shared cache 与 iOS 18.5 模拟器的 SwiftUICore、进程内 libswiftCore、`SymbolTestsCore`）共 8171 条类型 / 协议声明
+实测四个真实镜像（dyld shared cache 与 iOS 18.5 模拟器的 SwiftUICore、进程内 libswiftCore、`SwiftFixture`）共 8171 条类型 / 协议声明
 **全部走第 1 腿**、无一落到这两个 case，裁决总耗时占 `prepare()` 的 0.15% 以内——所以它是无条件填充，没有配置开关。
 这四个镜像都留着本地符号；没留本地符号的镜像（上文的 AppKit）里，未导出声明全靠第 2、3 腿。
 
@@ -158,16 +158,16 @@ Sources/Executables/swift-section/Commands/InterfaceCommand.swift # --exported-o
 
 ## 验证
 
-- `Tests/SwiftInterfaceTests/ExportedOnlyInterfaceTests.swift`（`SymbolTestsCore`，12 例）：私有类型 / 私有协议及其默认实现扩展 /
+- `Tests/SwiftInterfaceTests/ExportedOnlyInterfaceTests.swift`（`SwiftFixture`，12 例）：私有类型 / 私有协议及其默认实现扩展 /
   私有类型的 conformance 扩展 / 嵌套私有类型（父级与公开兄弟保留）各一例删除；带约束扩展里的公开嵌套类型保留（回归）；
   未导出成员删而类型留；未导出全局删；`Tj` 导出、`@objc`、`override` 三类保留；清空的 conformance 扩展留 `{}`；
   双 flag 同开零标注；无空行残留；默认输出与从未听说过该开关的 builder 逐字节相同。每条否定断言都先在默认输出上断言其存在。
 - `Tests/SwiftInterfaceTests/ExportedOnlyLibraryEvolutionFixtureTests.swift`（8 例，跑在即时编译的 `ExportedOnlyFixture` 上——`Sources/TestSupport/SwiftSectionTestingSupport/ExportedOnlyFixture.swift`，`-enable-library-evolution` 且无 `-enable-testing`）：
-  `SymbolTestsCore` 因 `ENABLE_TESTABILITY` 导出全部 `internal`，所以 `internal` 形态在这里钉：类型（顶层 + 嵌套）、协议及其默认实现、
+  `SwiftFixture` 因 `ENABLE_TESTABILITY` 导出全部 `internal`，所以 `internal` 形态在这里钉：类型（顶层 + 嵌套）、协议及其默认实现、
   公开类型对内部协议的 conformance 扩展、方法、存储属性（accessor 以本地符号 join 上）、全局；被清空的普通扩展容器整块删、有公开成员的容器保留；枚举 case 保留；C 导入类型 `CGPoint` 本身、本镜像给它写的公开扩展与 conformance 保留。
 - `Tests/SwiftSectionCommandTests/ExportedOnlyFlagTests.swift`：flag 解析、默认关、`dump` 无此 flag。
 - `Tests/SwiftInterfaceTests/VisibilityRegionProjectionTests.swift`：标记打印按某组配置投影 == 按该配置直接打印（文本、span、identifier），
-  每个打印器都装同一个 scope。SymbolTestsCore 进程内覆盖全关、全开与每个选项单开、单关（含 `printExportedDeclarationsOnly`），从文件打印变动四个布局选项；
+  每个打印器都装同一个 scope。SwiftFixture 进程内覆盖全关、全开与每个选项单开、单关（含 `printExportedDeclarationsOnly`），从文件打印变动四个布局选项；
   `ExportedOnlyFixture`（即时编译，`internal` 不导出）逐个定义与整份 `printRoot()` 各对开关开、关投影一次。
   两个探针确认它们会红：标记模式退回不管导出过滤时三条都红；不去掉 body 末尾的换行时，`Holder` / `FieldHolder` / `Namespace` / `extension Int`
   投影到开关打开都印成 `}}`。

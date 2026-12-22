@@ -60,7 +60,7 @@ final class OpaqueTypeDyldCacheTests: DyldCacheTests, nonisolated OpaqueTypeTest
 }
 
 final class OpaqueTypeMachOFileTests: MachOFileTests, nonisolated OpaqueTypeTests, @unchecked Sendable {
-    override class var fileName: MachOFileName { .SymbolTestsCore }
+    override class var fileName: MachOFileName { .SwiftFixture }
 
     @MainActor
     @Test func opaqueTypes() async throws {

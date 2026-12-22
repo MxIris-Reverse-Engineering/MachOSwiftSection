@@ -20,12 +20,27 @@ import SwiftSectionFixtureSupport
 /// assertions strong: a mis-computed offset by even one word lands on
 /// something else entirely.
 @Suite
-@FixtureSuite
-final class FunctionTypeMetadataTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
+final class FunctionTypeMetadataTests: MachOSwiftSectionFixtureTests, HandWrittenCoverage, @unchecked Sendable {
+    static let testedTypeName = "FunctionTypeMetadata"
+    static let coveredMemberNames: Set<String> = ["differentiabilityKind", "differentiabilityKindOffset", "extendedFlags", "extendedFlagsOffset", "globalActorOffset", "globalActorType", "layout", "numberOfParameters", "offset", "parameterFlags", "parameterFlagsOffset", "parameters", "parametersOffset", "thrownErrorType", "thrownErrorTypeOffset"]
+
+    /// What the runtime reports for one carrier's function type.
+    private struct Expectation {
+        let kindRawValue: UInt32
+        let flagsRawValue: UInt64
+        let numberOfParameters: Int
+        let hasParameterFlags: Bool
+        let isDifferentiable: Bool
+        let hasGlobalActor: Bool
+        let hasExtendedFlags: Bool
+        let extendedFlagsRawValue: UInt32?
+        let isTypedThrows: Bool
+    }
+
     private struct Carrier {
         let label: String
         let pointer: UnsafeRawPointer
-        let expected: FunctionTypeMetadataBaseline.Entry
+        let expected: Expectation
     }
 
     /// The carriers that exist at every deployment target. The typed-throws
@@ -35,28 +50,67 @@ final class FunctionTypeMetadataTests: MachOSwiftSectionFixtureTests, @unchecked
             Carrier(
                 label: "intToVoid",
                 pointer: InProcessMetadataPicker.stdlibFunctionIntToVoid,
-                expected: FunctionTypeMetadataBaseline.stdlibFunctionIntToVoid
+                expected: Expectation(
+                    kindRawValue: 0x302,
+                    flagsRawValue: 0x400_0001,
+                    numberOfParameters: 1,
+                    hasParameterFlags: false,
+                    isDifferentiable: false,
+                    hasGlobalActor: false,
+                    hasExtendedFlags: false,
+                    extendedFlagsRawValue: nil,
+                    isTypedThrows: false
+                )
             ),
             Carrier(
                 label: "intStringToBool",
                 pointer: InProcessMetadataPicker.stdlibFunctionIntStringToBool,
-                expected: FunctionTypeMetadataBaseline.stdlibFunctionIntStringToBool
+                expected: Expectation(
+                    kindRawValue: 0x302,
+                    flagsRawValue: 0x400_0002,
+                    numberOfParameters: 2,
+                    hasParameterFlags: false,
+                    isDifferentiable: false,
+                    hasGlobalActor: false,
+                    hasExtendedFlags: false,
+                    extendedFlagsRawValue: nil,
+                    isTypedThrows: false
+                )
             ),
             Carrier(
                 label: "inOutIntToVoid",
                 pointer: InProcessMetadataPicker.stdlibFunctionInOutIntToVoid,
-                expected: FunctionTypeMetadataBaseline.stdlibFunctionInOutIntToVoid
+                expected: Expectation(
+                    kindRawValue: 0x302,
+                    flagsRawValue: 0x600_0001,
+                    numberOfParameters: 1,
+                    hasParameterFlags: true,
+                    isDifferentiable: false,
+                    hasGlobalActor: false,
+                    hasExtendedFlags: false,
+                    extendedFlagsRawValue: nil,
+                    isTypedThrows: false
+                )
             ),
         ]
     }
 
     private var typedThrowsCarrier: Carrier? {
-        guard #available(macOS 15.0, *),
-              let expected = FunctionTypeMetadataBaseline.stdlibFunctionMainActorTypedThrows else { return nil }
+        guard #available(macOS 15.0, *) else { return nil }
         return Carrier(
             label: "mainActorTypedThrows",
             pointer: InProcessMetadataPicker.stdlibFunctionMainActorTypedThrows,
-            expected: expected
+            expected: Expectation(
+                kindRawValue: 0x302,
+                flagsRawValue: 0xD500_0000,
+                numberOfParameters: 0,
+                hasParameterFlags: false,
+                isDifferentiable: false,
+                hasGlobalActor: true,
+                hasExtendedFlags: true,
+                extendedFlagsRawValue: 0x1,
+                isTypedThrows: true
+            )
         )
     }
 

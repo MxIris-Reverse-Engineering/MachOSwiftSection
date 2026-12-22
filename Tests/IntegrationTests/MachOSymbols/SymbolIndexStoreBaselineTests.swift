@@ -66,7 +66,7 @@ final class SymbolIndexStoreBaselineTests: MachOImageTests {
         print("methodDescriptorMember entries     : \(methodDescriptorEntryCount)")
         print("protocolWitnessMember entries      : \(protocolWitnessEntryCount)")
         print("globalSymbols entries              : \(globalEntryCount)")
-        print("symbolsByOffset entries            : \(storage.symbolRowsByOffset.count)")
+        print("symbolsByOffset entries            : \(storage.symbolRowsByOffset.offsetCount)")
         let bucketStatistics = storage.bucketFormStatisticsForTesting()
         let totalBucketCount = bucketStatistics.singleRowBucketCount + bucketStatistics.multipleRowBucketCount
         let singleRowBucketRatio = totalBucketCount > 0 ? Double(bucketStatistics.singleRowBucketCount) / Double(totalBucketCount) : 0

@@ -10,6 +10,22 @@ public enum MachOSwiftSectionError: LocalizedError, Sendable {
     /// than any compiler emits — `ContextDescriptorParentChain.maximumLength`
     /// — which only a parent leading back into its own chain gives.
     case parentChainTooLong(contextDescriptorOffset: Int)
+    /// The conformance descriptor at `conformanceDescriptorOffset` names its
+    /// conforming type by a reference kind no compiler this reader knows
+    /// emits (`ProtocolConformanceFlags.typeReferenceKind` is `nil`).
+    case unknownTypeReferenceKind(conformanceDescriptorOffset: Int)
+    /// The generic requirement at `requirementOffset` is of a kind — or a
+    /// layout requirement of a layout — this reader does not know, so what
+    /// its content field holds is unknown.
+    case unknownGenericRequirement(requirementOffset: Int)
+    /// A symbolic reference in the mangled name at `mangledNameOffset` has a
+    /// relative offset no 32-bit field can hold once measured from the
+    /// reference's tag byte.
+    case symbolicReferenceOutOfRange(mangledNameOffset: Int)
+    /// The multi-payload enum descriptor at `descriptorOffset` says it
+    /// uses payload spare bits, but its contents are too short to hold the
+    /// spare-bit mask's header.
+    case multiPayloadEnumContentsTooShort(descriptorOffset: Int)
 
     public var errorDescription: String? {
         switch self {
@@ -21,6 +37,14 @@ public enum MachOSwiftSectionError: LocalizedError, Sendable {
             return "Unknown metadata kind: 0x\(String(rawValue, radix: 16)). MetadataWrapper cannot resolve metadata of an unrecognized kind."
         case .parentChainTooLong(let contextDescriptorOffset):
             return "The context descriptor at 0x\(String(contextDescriptorOffset, radix: 16)) has more than \(ContextDescriptorParentChain.maximumLength) parents: its parent chain leads back into itself."
+        case .unknownTypeReferenceKind(let conformanceDescriptorOffset):
+            return "The protocol conformance descriptor at 0x\(String(conformanceDescriptorOffset, radix: 16)) names its conforming type by an unknown reference kind."
+        case .unknownGenericRequirement(let requirementOffset):
+            return "The generic requirement at 0x\(String(requirementOffset, radix: 16)) is of an unknown kind or layout."
+        case .symbolicReferenceOutOfRange(let mangledNameOffset):
+            return "The mangled name at 0x\(String(mangledNameOffset, radix: 16)) has a symbolic reference whose offset is out of range."
+        case .multiPayloadEnumContentsTooShort(let descriptorOffset):
+            return "The multi-payload enum descriptor at 0x\(String(descriptorOffset, radix: 16)) uses payload spare bits but its contents hold no spare-bit mask header."
         }
     }
 }

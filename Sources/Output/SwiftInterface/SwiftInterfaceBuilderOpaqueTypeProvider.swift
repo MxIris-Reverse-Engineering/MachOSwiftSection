@@ -11,6 +11,7 @@ import SwiftStdlibToolbox
 import SwiftDeclarationRendering
 @_spi(Internals) import SwiftInspection
 import Semantic
+import SwiftSectionUtilities
 
 /// Carries the logging floor onto the provider.
 ///
@@ -105,7 +106,7 @@ public struct SwiftInterfaceBuilderOpaqueTypeProvider<MachO: MachOSwiftSectionRe
                 return nil
             }
             let protocolRequirements = parameterConstraints.protocols
-            let typeRequirements = requirements.filter(\.content.isType)
+            let typeRequirements = requirements.filter { $0.content?.isType == true }
             let typeRequirementNodes = try typeRequirements.compactMap { try SymbolicDemangler.buildGenericSignature(for: $0, in: machO.context) }
             var substitutionMap: SubstitutionMap<Node> = .init()
             var constraintsByParamType: [String: [OpaqueSameTypeConstraint]] = [:]

@@ -1,0 +1,60 @@
+// MARK: - Types
+
+enum SwiftFixture.FunctionTypes {}
+struct SwiftFixture.FunctionTypes.FunctionFieldTest {
+    var simpleFunction: (Swift.Int) -> Swift.Int
+    var multiArgumentFunction: (Swift.Int, Swift.String, Swift.Bool) -> Swift.Double
+    var throwingFunction: () throws -> Swift.Int
+    var asyncFunction: nonisolated(nonsending) () async -> Swift.String
+    var asyncThrowingFunction: nonisolated(nonsending) () async throws -> Swift.Int
+
+    /* Allocator */
+    SwiftFixture.FunctionTypes.FunctionFieldTest.init(simpleFunction: (Swift.Int) -> Swift.Int, multiArgumentFunction: (Swift.Int, Swift.String, Swift.Bool) -> Swift.Double, throwingFunction: () throws -> Swift.Int, asyncFunction: nonisolated(nonsending) () async -> Swift.String, asyncThrowingFunction: nonisolated(nonsending) () async throws -> Swift.Int) -> SwiftFixture.FunctionTypes.FunctionFieldTest
+
+    /* Variable */
+    SwiftFixture.FunctionTypes.FunctionFieldTest.multiArgumentFunction.getter : (Swift.Int, Swift.String, Swift.Bool) -> Swift.Double
+    SwiftFixture.FunctionTypes.FunctionFieldTest.multiArgumentFunction.setter : (Swift.Int, Swift.String, Swift.Bool) -> Swift.Double
+    SwiftFixture.FunctionTypes.FunctionFieldTest.throwingFunction.getter : () throws -> Swift.Int
+    SwiftFixture.FunctionTypes.FunctionFieldTest.throwingFunction.setter : () throws -> Swift.Int
+    SwiftFixture.FunctionTypes.FunctionFieldTest.asyncFunction.getter : nonisolated(nonsending) () async -> Swift.String
+    SwiftFixture.FunctionTypes.FunctionFieldTest.asyncFunction.setter : nonisolated(nonsending) () async -> Swift.String
+    SwiftFixture.FunctionTypes.FunctionFieldTest.asyncThrowingFunction.getter : nonisolated(nonsending) () async throws -> Swift.Int
+    SwiftFixture.FunctionTypes.FunctionFieldTest.asyncThrowingFunction.setter : nonisolated(nonsending) () async throws -> Swift.Int
+    SwiftFixture.FunctionTypes.FunctionFieldTest.simpleFunction.getter : (Swift.Int) -> Swift.Int
+    SwiftFixture.FunctionTypes.FunctionFieldTest.simpleFunction.setter : (Swift.Int) -> Swift.Int
+}
+struct SwiftFixture.FunctionTypes.OptionalFunctionFieldTest {
+    var callback: ((Swift.Int) -> Swift.Int)?
+    var trailingMarker: Swift.Int8
+
+    /* Allocator */
+    SwiftFixture.FunctionTypes.OptionalFunctionFieldTest.init(callback: ((Swift.Int) -> Swift.Int)?, trailingMarker: Swift.Int8) -> SwiftFixture.FunctionTypes.OptionalFunctionFieldTest
+
+    /* Variable */
+    SwiftFixture.FunctionTypes.OptionalFunctionFieldTest.callback.getter : ((Swift.Int) -> Swift.Int)?
+    SwiftFixture.FunctionTypes.OptionalFunctionFieldTest.callback.setter : ((Swift.Int) -> Swift.Int)?
+    SwiftFixture.FunctionTypes.OptionalFunctionFieldTest.trailingMarker.getter : Swift.Int8
+    SwiftFixture.FunctionTypes.OptionalFunctionFieldTest.trailingMarker.setter : Swift.Int8
+}
+struct SwiftFixture.FunctionTypes.HigherOrderFunctionTest {
+    /* Function */
+    SwiftFixture.FunctionTypes.HigherOrderFunctionTest.acceptFunctionReturningFunction((Swift.Int) -> (Swift.Double) -> Swift.String) -> Swift.String
+    SwiftFixture.FunctionTypes.HigherOrderFunctionTest.returnFunctionReturningFunction() -> (Swift.Int) -> (Swift.Double) -> Swift.String
+    SwiftFixture.FunctionTypes.HigherOrderFunctionTest.curriedFunction(Swift.Int) -> (Swift.Double) -> (Swift.String) -> Swift.Bool
+}
+struct SwiftFixture.FunctionTypes.FunctionTypealiasTest {
+    var transformer: (Swift.Int) -> Swift.String
+    var predicate: (Swift.Int) -> Swift.Bool
+    var biFunction: (Swift.Int, Swift.String) -> Swift.Bool
+
+    /* Allocator */
+    SwiftFixture.FunctionTypes.FunctionTypealiasTest.init(transformer: (Swift.Int) -> Swift.String, predicate: (Swift.Int) -> Swift.Bool, biFunction: (Swift.Int, Swift.String) -> Swift.Bool) -> SwiftFixture.FunctionTypes.FunctionTypealiasTest
+
+    /* Variable */
+    SwiftFixture.FunctionTypes.FunctionTypealiasTest.biFunction.getter : (Swift.Int, Swift.String) -> Swift.Bool
+    SwiftFixture.FunctionTypes.FunctionTypealiasTest.biFunction.setter : (Swift.Int, Swift.String) -> Swift.Bool
+    SwiftFixture.FunctionTypes.FunctionTypealiasTest.transformer.getter : (Swift.Int) -> Swift.String
+    SwiftFixture.FunctionTypes.FunctionTypealiasTest.transformer.setter : (Swift.Int) -> Swift.String
+    SwiftFixture.FunctionTypes.FunctionTypealiasTest.predicate.getter : (Swift.Int) -> Swift.Bool
+    SwiftFixture.FunctionTypes.FunctionTypealiasTest.predicate.setter : (Swift.Int) -> Swift.Bool
+}

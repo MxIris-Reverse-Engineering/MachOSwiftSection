@@ -10,7 +10,8 @@ public struct GenericValueDescriptor {
 }
 
 extension GenericValueDescriptor {
-    public var type: GenericValueType {
-        .init(rawValue: layout.type)!
+    /// The value's type, or `nil` for one this reader does not know.
+    public var type: GenericValueType? {
+        .init(rawValue: layout.type)
     }
 }

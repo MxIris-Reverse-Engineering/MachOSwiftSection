@@ -38,7 +38,7 @@ final class MetatypeAndGenericEnumProjectionLayoutTests: MachOSwiftSectionFixtur
     @MainActor
     @Test func concreteMetatypeFieldsMatchCompilerLowering() async throws {
         let machO = machOImage
-        let qualifiedTypeName = "SymbolTestsCore.GenericFieldLayout.ConcreteMetatypeFieldStruct"
+        let qualifiedTypeName = "SwiftFixture.GenericFieldLayout.ConcreteMetatypeFieldStruct"
         let runtimeOffsets = try #require(
             try runtimeFieldOffsets(ofQualifiedTypeName: qualifiedTypeName, in: machO),
             "no runtime field-offset vector for \(qualifiedTypeName)"
@@ -64,7 +64,7 @@ final class MetatypeAndGenericEnumProjectionLayoutTests: MachOSwiftSectionFixtur
     @MainActor
     @Test func genericParameterMetatypeFieldsResolveUnspecialized() async throws {
         let machO = machOImage
-        let qualifiedTypeName = "SymbolTestsCore.GenericFieldLayout.GenericMetatypeFieldStruct"
+        let qualifiedTypeName = "SwiftFixture.GenericFieldLayout.GenericMetatypeFieldStruct"
         // Ground truth: a concrete instantiation's runtime offsets. The static
         // layout is computed *unspecialized* and must match — a
         // parameter's metatype is thick in every instantiation.
@@ -98,7 +98,7 @@ final class MetatypeAndGenericEnumProjectionLayoutTests: MachOSwiftSectionFixtur
     @MainActor
     @Test func genericParameterMetatypeIsArgumentIndependent() async throws {
         let machO = machOImage
-        let qualifiedTypeName = "SymbolTestsCore.GenericFieldLayout.GenericMetatypeFieldStruct"
+        let qualifiedTypeName = "SwiftFixture.GenericFieldLayout.GenericMetatypeFieldStruct"
         let offsetsWithClass = try #require(
             try runtimeFieldOffsets(ofGenericQualifiedTypeName: qualifiedTypeName, argumentMetatype: RuntimeProbeElement.self, in: machO)
         )
@@ -122,7 +122,7 @@ final class MetatypeAndGenericEnumProjectionLayoutTests: MachOSwiftSectionFixtur
         let fileCalculator = try StaticLayoutCalculator(machO: machOFile)
 
         let enumDescriptor = try #require(
-            try Self.findEnumDescriptor(named: "SymbolTestsCore.GenericFieldLayout.ClassBoundContent", in: machO)
+            try Self.findEnumDescriptor(named: "SwiftFixture.GenericFieldLayout.ClassBoundContent", in: machO)
         )
         let projection = calculator.enumCaseLayoutResult(forDescriptor: enumDescriptor)
         #expect(projection != nil, "a class-bound generic multi-payload enum must project unspecialized")
@@ -131,7 +131,7 @@ final class MetatypeAndGenericEnumProjectionLayoutTests: MachOSwiftSectionFixtur
         #expect((projection?.cases.count ?? 0) >= 2, "both payload cases must be projected")
 
         let fileEnumDescriptor = try #require(
-            try Self.findEnumDescriptor(named: "SymbolTestsCore.GenericFieldLayout.ClassBoundContent", in: machOFile)
+            try Self.findEnumDescriptor(named: "SwiftFixture.GenericFieldLayout.ClassBoundContent", in: machOFile)
         )
         let fileProjection = fileCalculator.enumCaseLayoutResult(forDescriptor: fileEnumDescriptor)
         #expect(fileProjection != nil, "the MachOFile reader must project it too")

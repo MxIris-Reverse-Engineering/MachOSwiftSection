@@ -562,7 +562,7 @@
 - **与 main 基线对比**：基线既有，0.19.0 的 dump 已经这样调用。
 - **为什么本批不修**：根在另一个包。正确的修法是让 `address(forOffset:)` 对任何 offset 都给出结果（按位回绕相加），或者返回可失败的值，都要发 MachOKitExtensions 的新版本再抬下限；在本库二十处调用点逐个加判断只是绕开它。输入必须是畸形二进制才会触发。
 - **既往修复**：同一类问题修过：PR #103 review M3（`00d81c69`，符号名的几何超出预算时跳过而不是 trap）；本批的 `5d44a0e0`。
-- **复审条件**：MachOKitExtensions 下一次发版时一起修，并在本库加一条链接畸形二进制的回归测试（`MalformedSymbolValueTests` 的 fixture 可以复用）。**追记（2026-09-27）**：MachOKitExtensions 0.1.2 只修了 A51，用户决定这次不带 A50，顺延到 0.1.2 之后的下一个版本。
+- **复审条件**：MachOKitExtensions 下一次发版时一起修，并在本库加一条链接畸形二进制的回归测试（`MalformedSymbolValueTests` 的 fixture 可以复用）。**追记（2026-09-27）**：MachOKitExtensions 0.1.2 只修了 A51，用户决定这次不带 A50，顺延到 0.1.2 之后的下一个版本。**追记（2026-12-04）**：已在 MachOKitExtensions 修掉（它 2026-12-04 代码库体检第 9 条）：`address(forOffset:)` 改为按位相加，任何偏移都有答案，负偏移落在镜像起点之前；回归测试是那边的 `NegativeOffsetTests`。本库这边的调用点不用改，随依赖的下一个版本生效。
 
 ---
 
@@ -744,7 +744,7 @@
 - **与 main 基线对比**：模块是 `feature/cross-reference-analysis` 新写的，main 上没有。
 - **为什么不修**：这些缓存都属于一个 `CrossReferenceAnalyzer` 实例，随实例释放；宿主想放掉内存就丢掉分析器（RuntimeViewer 的会话在镜像变化或起名过的镜像超过 64 个时换新的）。`SharedCache` 管的是进程级、按镜像键、要靠注册表统一淘汰的缓存，套在实例级的缓存上反而让它们比分析器活得久。
 - **既往修复**：无。模块文档「缓存、内存与生命周期」从第一批起就这样写。
-- **代码锚点**：`CrossReferenceAnalyzer.swift` 的存储属性注释；模块文档 [CrossReferenceAnalysis.md](Modules/CrossReferenceAnalysis.md)。
+- **代码锚点**：`CrossReferenceAnalyzer.swift` 的存储属性注释；模块文档 CrossReferenceAnalysis.md。
 - **复审条件**：分析器改成进程级单例，或这些缓存改由别的长寿对象持有。
 
 ---
@@ -1125,7 +1125,7 @@
 ## A93 — 交叉引用扫描在原始内存上手写 context descriptor 的 kind 掩码与名字指针（2026-11-29 代码库体检，结构类，**有意如此**）
 
 - **裁决**：不修（2026-11-29，用户确认）。
-- **发现**：`Sources/Analysis/CrossReferenceAnalysis/Scanning/SwiftTypeIndex.swift:240-251` 读 `flags & 0x1F` 判断 kind 是否在 16…31，再在 +8 处手算相对指针取名字，是 ABI 层之外的又一份布局知识；`ContextDescriptorFlags` 或名字指针的位置变了，这里不会跟着变。
+- **发现**：`Sources/Analysis/SwiftCodeReferences/SwiftTypeIndex.swift`（当时在 `CrossReferenceAnalysis/Scanning/` 下，行 240-251） 读 `flags & 0x1F` 判断 kind 是否在 16…31，再在 +8 处手算相对指针取名字，是 ABI 层之外的又一份布局知识；`ContextDescriptorFlags` 或名字指针的位置变了，这里不会跟着变。
 - **复现 / 是否误报**：写法属实，没有错误输出。
 - **与 main 基线对比**：`f1e9fcce`（2026-11-19）引入，已随 0.26.0 发布。
 - **为什么不修**：这是扫描热路径，读取必须经 `CrossReferenceMemory`（文件模式与进程内共用一套读取），ABI 模型的读取 API 走的是 `ReadingContext`，接不上；这两项布局自 Swift 5 起没变过。
@@ -1171,3 +1171,305 @@
 - **既往修复**：无。
 - **代码锚点**：`SpareBitAnalyzer.printAnalysis`；体检报告 [CodebaseAudit20261129](Reviews/CodebaseAudits/CodebaseAudit20261129.md)。
 - **复审条件**：库代码开始调用它，或它开始输出诊断信息。
+
+---
+
+## A97 — 事件派发持着进程级锁同步调用宿主 handler（2026-12-04 代码库体检第 14 条，**不修，改为写明约束**）
+
+- **裁决**：不改派发机制（2026-12-04，用户确认），在 `SwiftIndexEvents.Handler` 的文档注释与 [EventBasedDegradationReporting](EventBasedDegradationReporting.md) 里写明 handler 不得阻塞、不得回调库。
+- **发现**：`Sources/Declaration/SwiftDeclaration/Events/SwiftIndexEvents.swift` 的 `Dispatcher.dispatch` 持着进程级 `NSRecursiveLock`（`deliveryLock`）同步调用每个 handler；有的派发点自己还持着锁（`SwiftDeclarationIndexer` 依赖闭包的构建闭包、`ConformanceProvider` 建类层级时）。宿主的 handler 若同步等主线程，而主线程正在调同步打印入口并派发事件，两边互等；handler 一阻塞，所有并行索引都卡在这把锁上。
+- **复现 / 是否误报**：机制属实，复核判 PLAUSIBLE。现有 handler（CLI 的 `ConsoleEventHandler`、`OSLogEventHandler`，RuntimeViewer 的 `ProgressEventHandler`）都只记录、不阻塞，造不出卡死。
+- **与 main 基线对比**：`94a3d1c1`（2026-09-04，有意把事件派发串行化），main 上也有。
+- **为什么不修**：串行派发是为了让同一个 handler 实例在多个版本并行准备时保持单线程、控制台的行不被交错；换成异步投递会丢掉「派发返回时 handler 已看到事件」与单个派发器内的顺序，而真正的风险只在宿主写出阻塞的 handler 时出现，约束写清楚即可。
+- **既往修复**：无。同一族问题还有 2026-11-29 体检第 14 条（`ConformanceProvider` 锁内派发），仍待确认。
+- **代码锚点**：`SwiftIndexEvents.Dispatcher.dispatch`、`SwiftIndexEvents.Handler`；体检报告 [CodebaseAudit20261204](Reviews/CodebaseAudits/CodebaseAudit20261204.md)。
+- **复审条件**：出现会同步等待或回调库的宿主 handler，或某个宿主报告卡在 `deliveryLock` 上。
+
+---
+
+## A98 — `Node+TypeKind` 在整棵树里搜 `.enum` / `.structure` / `.class`（2026-12-04 代码库体检，**不修**）
+
+- **裁决**：不修（2026-12-04，用户确认）。
+- **发现**：`Sources/Declaration/SwiftDeclaration/Extensions/Node+TypeKind.swift:15-19` 的 `typeKind` 是整树搜索，命中的是第一个外层上下文的种类：`enum Namespace { struct X }` 里 X 读成 `.enum`，`Foo<Optional<Int>>` 因 `boundGenericEnum` 读成 `.enum`。违反 `CLAUDE.md`「On a member's tree it rarely is [the intent]」。
+- **复现 / 是否误报**：复核确认 kind 会算错。
+- **与 main 基线对比**：main 上也有。
+- **为什么不修**：`TypeName` / `ExtensionName` 的相等性不含 kind，dump 与 interface 打印时 kind 只进 `TypeDeclaration(kind:)` 的语义着色，纯文本不变；读 kind 做判断的 ObjC 成员恢复用的是另一个准确的 `typeInfo.kind.typeKind`；`ABIDiffer` 拿它拼 extension 桶键，两边算法一致，不产生假差异。剩下的后果只在宿主的分组与着色上。
+- **既往修复**：无。
+- **代码锚点**：`Node.typeKind`，用在 `ProtocolConformance+Names.swift:20`、`SwiftDeclarationIndexer.swift:612/645/688`、`AssociatedType+Names.swift:9`；体检报告 [CodebaseAudit20261204](Reviews/CodebaseAudits/CodebaseAudit20261204.md)。
+- **复审条件**：有消费者开始按这个 kind 做判断，或宿主报告分组、着色错误。
+
+---
+
+## A99 — 代码折叠把两个改名成员的 `To` thunk 叠到一处，`@objc(selector)` 归错（2026-12-04 代码库体检第 5 条，**误报**）
+
+- **裁决**：误报（2026-12-04，用户确认），不修。
+- **发现**：`Sources/Analysis/SwiftThunkAnalysis/ObjCMembers/ObjCMembers.swift:121-125` 在 IMP 上没有任何符号与 selector 一致时，把这个地址上的全部符号都归给这个方法、后写覆盖先写。若两个改名的 `@objc` getter 的 `To` thunk 被折叠到同一地址，两个成员会记成同一个 selector。
+- **复现 / 是否误报**：机制读码成立，但前提不成立。用 Xcode 27.2 的 `swiftc` 以 `-O` 与 `-Osize` 编译两个同体的改名 getter、两个空的 `@objc` 方法，四个 `To` thunk 各占一个地址；被合并到同一地址的是两个 Swift getter 本体。`To` thunk 的地址被 ObjC 方法表取用，编译器与链接器的去重都不合并取过地址的函数，所以 IMP 上不会出现两个 `To` 符号。代码注释「identical code folding can put several members' thunks at one address」也找不到实测出处。
+- **与 main 基线对比**：`c031f6f2`（2026-09-21）引入，main 上也有。
+- **为什么不修**：默认工具链下走不到；为一个造不出来的情形写防御，测试只能手工改写二进制字节。
+- **既往修复**：无。
+- **代码锚点**：`ObjCMembers.table(for:ownerQualifiedName:in:)` 的第一层；体检报告 [CodebaseAudit20261204](Reviews/CodebaseAudits/CodebaseAudit20261204.md) 第 5 条。
+- **复审条件**：见到一个真实二进制里两个 `To` 符号落在同一地址（例如换了链接器、开了更激进的折叠选项）。
+
+---
+
+## A100 — 覆盖扫描把只以真假值进快照的读取也算作覆盖（2026-12-05 fixture-walk-snapshots 自审第 1 轮，**不修**）
+
+- **裁决**：不修（2026-12-05）。
+- **发现**：`WalkerCoverageScanner` 把 `describe…(_:)` 函数体里在参数上的任何读取都算作覆盖，包括只写出 `true` / `false` 的往返比较与 guard 条件；`ExtensionContext.extendedContextMangledName`、`AnonymousContext.mangledName`、`MetadataProtocol.createInProcess` / `asMetatype` 就只以布尔值进快照（`ContextKindDescribers.swift`、`RuntimeMetadataDescribers.swift`）。
+- **复现 / 是否误报**：属实。
+- **与基线对比**：新引入（旧的 `SuiteBehaviorScanner` 按测试函数体里出现的调用痕迹判定，同样不看值是否被断言）。
+- **为什么不修**：这些成员要么返回同一份数据的另一种形式（前两项的值由描述符那条记录完整打印），要么是只在进程内有意义的工厂；往返比较能抓到它们读错或抛错，把整个值再写一遍只会让快照更大。要求「值必须进快照」需要类型推断，扫描器读源码做不到。
+- **既往修复**：无。
+- **代码锚点**：`Sources/TestSupport/SwiftSectionFixtureSupport/Coverage/WalkerCoverageScanner.swift`；提案 [0117-fixture-walk-snapshots](../Evolutions/0117-fixture-walk-snapshots.md)。
+- **复审条件**：发现某个只以布尔值覆盖的成员读错了值却没被抓到。
+
+---
+
+## A101 — `runtimeMetadata` 快照随宿主 OS 变化，覆盖文件只按编译器版本区分（2026-12-05 fixture-walk-snapshots 自审第 1 轮，**第 2 轮改判：已修**）
+
+- **裁决**：第 1 轮判不修；第 2 轮审查指出 CI 跑在 `macos-26` 上、快照却录在 macOS 27.2，「两台 Mac 都是 27.2」的理由不成立，改判已修（2026-12-05）：快照旁记下录制时的 macOS 大版本（`runtimeMetadata.host-macos.txt`），宿主大版本不同时只检查两次遍历相同、没有失败的读取、标题唯一，不比快照。
+- **发现**：`runtimeMetadata` 族经 metadata accessor 读宿主进程里的 Swift 运行时，换宿主 OS 大版本时值可能不同，而 `ABIModelSnapshotStore` 的覆盖文件只按 fixture 的编译器版本命名。
+- **复现 / 是否误报**：属实——CI 跑在 `macos-26` 上，快照录在 macOS 27.2；第 1 轮误以为录制与比对都在 27.2 上。
+- **与基线对比**：新引入（旧体系的运行时 metadata 套件同样依赖宿主运行时，只是样本更少）。
+- **怎么修的**：这一族只写 fixture 决定的值（kind、flags、大小、步长、对齐、字段偏移），宿主相关的指针与 ObjC 运行时改写的字已经剔除；但运行时算出的值仍可能随 OS 变，而本机录不了 CI 的 OS，所以在别的 macOS 大版本上不比快照，只做不依赖宿主的检查（`ABIModelSnapshotTests.runtimeMetadata()`）。
+- **既往修复**：无。
+- **代码锚点**：`Families/ABIRecordWalker+RuntimeMetadata.swift`、`ABIModelSnapshotStore.swift`；AGENTS.md「a snapshot test just went red」第 1 条。
+- **复审条件**：想在 CI 上也比对 `runtimeMetadata` 快照时（需要在 CI 的 macOS 上录一份），或宿主大版本闸门挡掉了真实的回归。
+
+---
+
+## A102 — CI 名单里的 `MultiPayloadEnumTests` 只匹配到 IntegrationTests 里的同名套件（2026-12-05 fixture-walk-snapshots 自审第 1 轮，**不在本分支修**）
+
+- **裁决**：基线上早已存在，不在本分支修（2026-12-05）。
+- **发现**：`.github/workflows/macOS.yml` 的 `--filter` 列着 `MultiPayloadEnumTests`，而带断言的测试目标里没有这个名字的套件，它只匹配到 `Tests/IntegrationTests/` 的手检套件；`ContinuousIntegrationTestFilterTests` 只查「名字存在」，不查「存在于会断言的目标里」。
+- **复现 / 是否误报**：属实（审查者核对，未在 CI 上实跑）。
+- **与基线对比**：`next` 上本来就有，与本分支无关。
+- **为什么不在本分支修**：与 fixture 测试的重构无关；要么从名单里删掉，要么改名指向真正的套件，另起改动处理。
+- **既往修复**：无。
+- **代码锚点**：`.github/workflows/macOS.yml` 的 `--filter`；`Tests/SwiftSectionTestingSupportTests/ContinuousIntegrationTestFilterTests.swift`。
+- **复审条件**：下一次调整 CI 名单时。
+
+---
+
+## A103 — 指向一条记录末尾之后的位置写成下一条记录（2026-12-05 fixture-walk-snapshots 自审第 3 轮，**不修**）
+
+- **裁决**：不修（2026-12-05）。
+- **发现**：`FixturePositionSymbolizer` 只看位置落在哪条记录里；一个空的尾随列表的起点（例如没有 metadata source 的捕获描述符的 `metadataSourceRecordsOffset`）正好在本记录末尾，于是写成紧跟着的下一条记录（`__swift5_capture[N+1]`，段里最后一条时写成下一个段，如 `__swift5_acfuncs`）。
+- **复现 / 是否误报**：属实（`captureDescriptors.txt`）。
+- **与基线对比**：新引入（旧基线写的是裸偏移，更不稳定）。
+- **为什么不修**：符号化只拿到一个偏移，分不出「下一条的开头」与「这一条的末尾之后」；要分清得让描述函数把这类位置写成「本记录 + 尺寸」，逐个改描述函数而收益只是在相邻记录增删时少变几行。术语表已写明这一限制。
+- **既往修复**：无。
+- **代码锚点**：`Sources/TestSupport/SwiftSectionFixtureSupport/ABIRecordWalk/FixturePositionSymbolizer.swift`；`Documentations/Glossary.md`「fixture position」。
+- **复审条件**：这类位置让工具链覆盖文件明显变大，或成为快照噪声的主要来源。
+
+---
+
+## A104 — `bl` 之后反汇编作废全部调用者保存的寄存器，扫描器按会话掩码可保留 x0（2026-12-07 function-catalog-and-annotated-disassembly 自审第 2 轮，**不修**）
+
+- **裁决**：不修（2026-12-07），记为提案后续项。
+- **发现**：MachOKitExtensions 的 `OperandAddressTracking` 在 `bl` 之后调 `clobberCallerSavedRegisters` 作废 x0–x18；扫描器 `ReferenceScanner` 按识别会话 `noteCallMade` 返回的掩码保留一部分，本库 `SwiftCodeReferenceRecognizer` 对「返回类参数」的调用（`objc_opt_self` 一类）返回 1，保留 x0。`DisassemblyScanAgreementTests` 的探针会话固定返回 0，测不到这条差异。
+- **复现 / 是否误报**：规则差异属实（读代码）；没有找到真实镜像里「调用之后从 x0 再取地址」的实例，审查者标为推测。
+- **与基线对比**：本分支新引入（`MachODisassembly` 是新模块）。
+- **为什么不修**：受影响的只有「类返回之后又从 x0 经 `add` / 载入算出地址」的指令，它的地址操作数会缺失；这类调用之后 x0 多半作为消息接收者用，名字来自扫描器的引用（`references(madeBy:)`），不靠反汇编的地址操作数。补上要让核心层向语言层要调用后的保留掩码，等于在 `MachODisassembly` 里再接一套识别会话，代价与收益不相称。
+- **既往修复**：无。
+- **代码锚点**：MachOKitExtensions `Sources/Analysis/MachODisassembly/OperandAddressTracking.swift`（`bl` 一支）；本库 `Tests/AnnotatedDisassemblyTests/DisassemblyScanAgreementTests.swift`（探针会话；拆分前在 `CrossReferenceAnalysisTests`）。
+- **复审条件**：注解汇编里出现成片「调用之后经 x0 的取址没有注释」的反例，或语言层另有需要把保留掩码交给反汇编。
+
+---
+
+## A105 — 本分支没有追加演进账本的一节（2026-12-07 function-catalog-and-annotated-disassembly 自审第 2 轮，**误报**）
+
+- **裁决**：误报（2026-12-07）。
+- **发现**：审查者引用 `AGENTS.md`「ProjectEvolutionLog.md — the chronological ledger; append or update a section every non-trivial batch」，指出功能分支没有改 `Documentations/Internal/ProjectEvolutionLog.md`。
+- **复现 / 是否误报**：分支确实没改账本，但这不违反规则：`Documentations/Evolutions/README.md` 规定「演进账本 ProjectEvolutionLog 的节号同规则落地时取」，账本的一节在功能合进共享分支、取提案编号的那次一起写，由收尾流程（`finish-feature`）负责。审查者自己也注明「如果计划在收尾时补，可以不算违反」。
+- **与基线对比**：不适用。
+- **为什么不修**：现在写就得预留节号，正是编号规则要避免的。
+- **既往修复**：无。
+- **代码锚点**：`Documentations/Evolutions/README.md` 的编号规则段。
+- **复审条件**：功能合进 `next` 时账本仍没有对应的一节。
+
+
+---
+
+## A106 — `.boundSymbol` 在条件判断里一律当作非零（2026-12-08 outlined-accessor-thunks 自审第 1 轮，**第 2 轮改判：已修**）
+
+- **裁决**：第 1 轮判不修；第 2 轮复核指出原理由写窄了，改判已修（2026-12-08）。修法：环境新增 `opaqueTypeDescriptorName(boundInSlotAt:)`，`loaded(fromSlotAt:)` 只在 bind 名 demangle 出来是 opaque 类型描述符时给 `.boundSymbol`，其余 bind 照旧读成未知、交给策略；回归测试 `aBindTheEnvironmentCannotClassifyIsLeftToThePolicy`（修复前红 9 处）。下面保留第 1 轮的原始记录。
+- **发现**：`ThunkTypeEvaluator.loaded(fromSlotAt:)` 对按名 bind、又不是可分类函数的 GOT 槽返回 `.boundSymbol`，`isZero` / `isEqual` 对它答「非零」。weak import 的数据符号运行时可能是 0，原本由策略两边都走的 `cbz` / `cmp` 会被当成已经决定，另一支不再被探索。
+- **复现 / 是否误报**：规则属实（读代码）；没有找到对 bind 槽本身判空的 kind-9 thunk，审查者标为推测。
+- **与基线对比**：本分支新引入（`.boundSymbol` 是新值）；改动前这种槽读成未知。
+- **第 1 轮为什么不修（已被推翻）**：`.boundSymbol` 只作为 `swift_getOpaqueTypeMetadata2` 的描述符实参被用到；按名 bind 的 opaque 描述符只在版本检查守住的那一支里读，编译器不在它前面判空——版本检查已经保证符号存在。已有的 `.functionReference`（按名 bind 的函数）也按非零处理，这是同一个约定。
+- **既往修复**：无。
+- **代码锚点**：`Sources/Analysis/SwiftThunkAnalysis/Analysis/ThunkTypeEvaluator.swift` 的 `loaded(fromSlotAt:)`、`isZero(_:)`。
+- **推翻的理由**：第 2 轮复核核对代码发现，`loaded(fromSlotAt:)` 对一切环境分类不了的 bind 都返回 `.boundSymbol`——定位不到镜像的函数 bind、不在名单里的新能力标志、普通 weak 数据符号都算——这些槽上的 `cbz` 原来交给策略，第 1 轮的版本一律当已决定，等于猜了值。
+- **复审条件**：无（已修）。
+
+---
+
+## A107 — 经 outlined helper 认版本检查时不校验平台与版本号的取值（2026-12-08 outlined-accessor-thunks 自审第 1 轮，**不修**）
+
+- **裁决**：不修（2026-12-08）。
+- **发现**：`AccessorThunkAnalyzer` 解码 thunk 里每个没有名字的 `bl` 目标，helper 以「四个依次写 `w0`–`w3` 的立即数加一条 `b X`」结尾就认作版本检查，不检查 platform、major 是否合理。识别面比只看 thunk 自身的指令大，误判会印出错误的版本条件注释。
+- **复现 / 是否误报**：没有找到误判样本，审查者标为推测。
+- **与基线对比**：本分支新引入。
+- **为什么不修**：与原有的内联规则暴露面相同——原规则同样只看四个立即数的写入顺序，理由写在 `availabilityCallSite(in:environment:)` 的文档注释里。此外认出的调用之后，第一个由策略决定的条件还必须是对它结果的 `cbz` / `cbnz` / `csel`，否则整段按 `selectionNotRecognized` 放弃。加平台取值范围就要在不依赖 MachOKit 的分析层里另抄一份平台表，收益没有证据支撑。
+- **既往修复**：无。
+- **代码锚点**：`Sources/Analysis/SwiftThunkAnalysis/Analysis/AccessorThunkAnalyzer.swift` 的 `availabilityCallSite(in:environment:)` 一带。
+- **复审条件**：出现一个被误认成版本检查的 helper 样本。
+
+---
+
+## A108 — 分析器与求值器对「动过栈指针」的判法不一致（2026-12-08 outlined-accessor-thunks 自审第 2 轮，**不修**）
+
+- **裁决**：不修（2026-12-08）。
+- **发现**：`AccessorThunkAnalyzer` 判断 helper 是否动过栈指针时，只把基址是 `sp` 的 write-back 算进去；`ThunkTypeEvaluator` 遇到任何 write-back 都清空栈模型，从而置位「动过栈指针」。helper 里有一条对非 `sp` 基址的 write-back（`ldp x0, x1, [x8], #16`）时，分析器认作 outlined 版本检查，求值器却按 AAPCS 丢掉 helper 取出的实参。
+- **复现 / 是否误报**：规则差异属实（读代码）；没有这种形状的样本，审查者标为推测。
+- **与基线对比**：本分支新引入。
+- **为什么不修**：两边不一致时结果只会退回占位或少读一支，不会印出错误的类型；求值器那一侧的保守是既有设计（write-back 一律清空栈模型）。为一个没见过的形状改其中任一侧都不划算。
+- **既往修复**：无。
+- **代码锚点**：`Sources/Analysis/SwiftThunkAnalysis/Analysis/AccessorThunkAnalyzer.swift` 的 helper 识别；`ThunkTypeEvaluator.swift` 的 `forgetStack()`。
+- **复审条件**：出现一个 helper 里有非 `sp` 基址 write-back、因此读不出的样本。
+
+---
+
+## A109 — 检查函数紧挨 helper 时，helper 的 `b` 被当成函数内跳转（2026-12-08 outlined-accessor-thunks 自审第 2 轮，**不修**）
+
+- **裁决**：不修（2026-12-08）。
+- **发现**：剥了符号的 `__isPlatformVersionAtLeast` 若落在 outlined helper 之后 1024 字节以内，`CapstoneThunkDecoder.decodeFunction` 会把 helper 的 `b X` 当成函数内跳转、接着往下解码，于是 helper 的最后一条指令不是那条 `b`，版本检查认不出；求值器还会经跳转直接跑进检查函数的代码，绕开 `callTargetsLeftOpaque`。
+- **复现 / 是否误报**：推测。ControlCenter 里 helper 在 `0x10000d750`、检查函数在 `0x1006ac34c`，相距很远；保留本地符号的现编探针里 `isKnownFunction` 会截断，也碰不到。
+- **与基线对比**：本分支新引入（经 helper 认版本检查是新规则）。
+- **为什么不修**：最坏结果是退回按无版本检查读出（只给满足的一支、没有分支注释），或在被调方没有正常离开时按 AAPCS 退回未知，不会给出错误的类型。要修就得让解码器在不知道函数边界的情况下猜尾调用，代价与收益不相称。
+- **既往修复**：无。
+- **代码锚点**：`Sources/Analysis/SwiftThunkAnalysis/Instructions/CapstoneThunkDecoder.swift` 的 `decodeFunction`；`AccessorThunkAnalyzer.swift` 的 helper 识别。
+- **复审条件**：出现一个 helper 与检查函数相邻、版本检查因此认不出的样本。
+
+---
+
+## A110 — 环境与节点构造器判断描述符符号时取子节点的写法不一致（2026-12-08 outlined-accessor-thunks 自审第 3 轮，**不修**）
+
+- **裁决**：不修（2026-12-08）。
+- **发现**：`MachOThunkEnvironment.isOpaqueTypeDescriptorSymbol(named:)` 取 `.global` 节点的最后一个直接子节点判断是不是 `opaqueTypeDescriptor`，`ThunkTypeNodeBuilder` 从同一个 bind 名取 `opaqueReturnTypeOf` 时用的是第一个子节点。`.global` 下不止一个子节点的 bind 名，会被环境认作描述符、却被构造器拒绝。
+- **复现 / 是否误报**：推测；没见过 `.global` 下有多个子节点的 `…QOMQ` 符号。
+- **与基线对比**：本分支新引入。
+- **为什么不修**：两边不一致时构造器答 `nil`，读取器报 `selectionNotRecognized`，输出退回占位，不会给出错误类型。审查已在第 3 轮结束，为一个没见过的形状改代码会留下没复审的修改。
+- **既往修复**：无。
+- **代码锚点**：`Sources/Analysis/SwiftThunkAnalysis/Resolution/MachOThunkEnvironment.swift` 的 `isOpaqueTypeDescriptorSymbol(named:)`；`ThunkTypeNodeBuilder.swift` 的 `.boundSymbol` 分支。
+- **复审条件**：出现 `.global` 下有多个子节点的描述符 bind 名；或下次改这两处时顺手统一成同一个判断。
+
+---
+
+## A111 — `follow` 换方向时把 `x0` 恰为地址的另一支当作「读出了类型」（2026-12-08 outlined-accessor-thunks 自审第 3 轮，**不修**）
+
+- **裁决**：不修（2026-12-08）。
+- **发现**：`ThunkTypeEvaluator.follow` 在策略那一次没读出类型、但判定过条件时改跑相反方向，条件里的「读出了类型」用的是 `typeExpression(of:)`，它把 `.address` 也当作常量 metadata。本分支起被跟进的 frameless helper 的整份状态都随这次选择采纳，于是一个两支都正常离开、另一支的 `x0` 恰好留着 `adrp` 算出的地址（比如 cache 变量的指针）的 helper，会让调用方采纳那一支设的寄存器与栈槽。
+- **复现 / 是否误报**：推测；没有这种 helper 的样本，也没有能区分两支实参的实测。
+- **与基线对比**：换方向规则本身是提案 merged-accessor-inline-evaluation 定的（取 `x0` 的依据），本分支扩大了它决定的范围（整份状态）。
+- **为什么不修**：outlined helper 只是搬运寄存器与栈槽、尾调用检查函数，样本里没有判定条件后两支都返回的 helper；真正判定条件的被跟进函数是合并 accessor 的缓存探测：命中缓存的快速路径可能不开栈帧，但那一支读不出类型，换方向后取的是建类型、开栈帧的那一支，按 AAPCS 只取 `x0`，不会被整份采纳。没有样本时改换方向规则有回归已有读法的风险。
+- **既往修复**：无。
+- **代码锚点**：`Sources/Analysis/SwiftThunkAnalysis/Analysis/ThunkTypeEvaluator.swift` 的 `follow(functionAt:calledFrom:policy:)`。
+- **复审条件**：出现一个判定条件、两支都正常离开且不动栈指针的被跟进函数样本。
+
+---
+
+## A112 — NotesUI 的 `@objc static func shared()` 在功能分支上丢了 `@objc`（2026-12-09 runtime-built-thunk-types 第 12 步普查，**不是回归、不修**）
+
+- **裁决**：不修（2026-12-09）。
+- **发现**：macOS 27.2.1 宿主 cache 里 NotesUI 的 interface，`@objc @implementation` 类 `ICPaperSearchIndexer` 的 `@objc static func shared() -> __C.ICPaperSearchIndexer` 在 `next` 上带 `@objc`，在功能分支 `feature/runtime-built-thunk-types` 上不带；dump 里 `+[ICPaperSearchIndexer shared]` 从「the IMP's code references the implementation」变成「no Swift member tied to this IMP」。第一个丢掉它的提交是 C1 的修复 `0d4f55a9`（`b` 跳回函数内部时结束解码出的函数），父提交 `621245dc` 还带。
+- **复现 / 是否误报**：属实，各编 release CLI 实测，两次结果一致。原因是基线的证据是假的：IMP（`0x1cd8ff05c`，92 字节）把 `static shared()` 整个内联进来，慢路径调完 `swift_once` 后以 `b 0x1cd8ff06c` 跳回前面结束。旧规则下这条 `b` 不结束函数，`ObjCMethodThunkReferences` 一直读进下一个函数 `needsToUpdateIndex(with:)`（`0x1cd8ff0b8`），那里给异步续体算地址的 `adrp x16, 0x1cd8ff000` 的页基址，恰好是页对齐的 `static shared()`（`$sSo20ICPaperSearchIndexerC7NotesUIE6sharedAByFZ`）的入口，所属类与 selector 两道守卫都过，于是被当成「IMP 的代码引用了实现」联结上。带调试输出实测：`621245dc` 解出 65 条指令、止于 `0x1cd8ff15c`，唯一带名字的引用就是 `0x1cd8ff000`；`0d4f55a9` 解出 23 条、止于 `0x1cd8ff0b4`，引用的 `0x1ee756000`、`0x1ee756bb0`、`0x1cd8fe000`、`0x1cd8feed8` 都没有名字。
+- **与基线对比**：输出差异是本分支引入的，但基线的 `@objc` 来自读过函数结尾、撞上邻居函数里 `adrp` 页基址的巧合，答案碰巧对、证据不成立。
+- **为什么不修**：C1 的边界规则对 ObjC 路径同样正确——IMP 到 `0x1cd8ff0b4` 就结束了，读进邻居函数得到的引用不属于它。退回旧规则只能靠同样的巧合找回这一行，违反「认不出就留空」。IMP 与 `static shared()` 自己的代码唯一共有的是那个没有符号的一次性初始化函数 `0x1cd8feed8`（两边都取了它的地址），现有三档联结证据（`To` thunk 符号、代码引用实现、只给覆写用的按名推断）都认不出。要找回它，需要新的证据种类：IMP 与本类唯一一个名字合 selector 的成员各自解码，引用同一个镜像内没有名字的地址，就判为 IMP 内联了实现——这属于 ObjC 成员推断的新提案。累计对比三个普查语料（cache、system、third-party）对 runtime-built 基线，只差 `@objc` / `override` / `final` 一类关键字的行只有这一行。
+- **既往修复**：无。`ObjCMethodThunkReferences` 把 `adrp` 的页基址也记作引用，是这次巧合的另一半；在 IMP 自己的代码里有两道守卫兜着，没有改。
+- **代码锚点**：`Sources/Analysis/SwiftThunkAnalysis/Instructions/CapstoneThunkDecoder.swift` 的 `decodeFunction`；`Sources/Analysis/SwiftThunkAnalysis/ObjCMembers/ObjCMethodThunkReferences.swift` 的 `referencedAddresses`。守护测试 `ObjCMethodThunkReferencesTests.referencesEndAtTheBranchBackIntoTheThunk`（真实机器码，断言引用含 `0x1cd8feed8`、不含 `0x1cd8ff000` 与 `0x1cd8ff160`）；门控样本 `CacheFrameworkObjCMemberSampleTests.notesUIPaperSearchIndexerSharedIsObjC` 用 `withKnownIssue` 记着这个缺口。
+- **复审条件**：新增「两边引用同一个无名地址」这类联结证据的提案落地时，门控样本应转绿，去掉 `withKnownIssue`。
+
+---
+
+## A113 — 求值器给出的带最高位地址经 `offset(forAddress:)` 在 cache 分支 trap（2026-12-09 runtime-built-thunk-types 自审第 1 轮 R1-B6，**误报**）
+
+- **裁决**：误报（2026-12-09）。
+- **发现**：`MetadataNaming.typeNode(forMetadataAt:addressSpace:in:owningImage:)` 对本镜像以外、又找不到持有镜像的地址直接调 `addressSpace.offset(forAddress:)`；审查者据 MachOKitExtensions 的旧写法 `Int(address - sharedRegionStart)` 判断，cache 镜像上一个带最高位的地址（求值器从镜像数据里读出的字）会让它 trap。同类调用还有 `ThunkTypeNodeBuilder.typeNode(forMangledNamePointerAt:)`。
+- **复现 / 是否误报**：误报。本包要求 MachOKitExtensions 3.7.2 起（`Package.swift`），3.7.1、3.7.2 的 `ImageAddressSpace.offset(forAddress:)` 在 cache 分支都是 `Int(exactly: address - sharedRegionStart)`，2026-12-04 的上游提交 `3f6b66e` 改的（3.5.0 之前）。实测：把本轮加的守卫去掉，对宿主 cache 的 SwiftUI 以 `0xFFFF_FFF0_0000_1000`（减去 shared region 起点后仍超过 `Int.max`）命名 metadata、按 mangled name 指针读，两条 exit test 都正常退出、答 `nil`。审查依据的是本机兄弟检出 `../MachOKitExtensions` 的旧代码（停在 3.4.0 附近）与提案「后续项」里那条已过时的记录。
+- **与基线对比**：不适用；当前依赖下不存在这个 trap。
+- **处理**：不加守卫（加过一个 `offset(forUntrustedAddress:)`，确认多余后删掉）；两条 exit test 留作回归守护：`MalformedThunkInputTests.metadataAtAnAddressCarryingTheTopBitNamesNoType`、`mangledNameReferenceAtAnAddressCarryingTheTopBitNamesNoType`。横向核对过本库其余 `offset(forAddress:)` 调用：要么先过 `containsAddress` / `isInTextSegment`，要么地址出自导出表或指令的静态目标。
+- **既往修复**：上游 `3f6b66e`。
+- **代码锚点**：`Sources/Analysis/SwiftThunkAnalysis/Resolution/ThunkTypeNodeBuilder.swift` 的 `MetadataNaming.typeNode(forMetadataAt:addressSpace:in:owningImage:)` 与 `typeNode(forMangledNamePointerAt:)`。
+- **复审条件**：MachOKitExtensions 的 `offset(forAddress:)` 改回会 trap 的换算（两条 exit test 会先红）。
+
+---
+
+## A114 — 全局 actor 垫片的预筛放行太多函数，整段解码又会嵌套识别（2026-12-09 runtime-built-thunk-types 自审第 1 轮 R1-A5，**不修**）
+
+- **裁决**：不修（2026-12-09）。
+- **发现**：`RuntimeHelperShapes.mayBeGlobalActorFunctionTypeShim` 在前 12 条指令里见到条件分支就放行，常见的 `cbz x0` 也算；放行的函数要整段解码再识别，而整段解码时 `isKnownFunction` 会问每条向前 `b` 的目标是什么，目标又可能过预筛、再整段解码，一层层嵌套下去。
+- **复现 / 是否误报**：属实，但代价有界且很小。在 `RuntimeHelperRecognition.callee(ofFunctionAt:in:)` 临时加计数（`[DEBUG-a5]`，测完删掉），用 release CLI 在 Ultra 上对三个 app 跑 `interface -a arm64`：Paste 识别 90 次、最大嵌套深度 2、顶层识别合计 30 ms，整次渲染 7 秒；Context 78 次、深度 2、26 ms，6 秒；RuntimeViewer 110 次、深度 1、34 ms，10 秒。嵌套靠「正在识别的函数再被问到时答 `nil`」挡住环，每一层又只往后跳到上一层 1 KB 解码窗口之内，实测不超过两层。
+- **与基线对比**：预筛与识别都是本分支（第 3、7 步）加的；基线没有这条路径。
+- **为什么不修**：占渲染时间不到 1%，深度实测最多 2；收紧预筛（比如要求条件分支之前先从固定槽读 token）有漏认真垫片的风险，换来的只有几十毫秒。
+- **既往修复**：无。
+- **代码锚点**：`Sources/Analysis/SwiftThunkAnalysis/Analysis/RuntimeHelperShapes.swift` 的 `mayBeGlobalActorFunctionTypeShim(_:)` 与 `RuntimeHelperRecognition`；`Sources/Analysis/SwiftThunkAnalysis/Resolution/MachOThunkEnvironment.swift` 的 `recognizedRuntimeHelperCopy(at:)`、`decodeFunction(at:)`。
+- **复审条件**：某个二进制的渲染里识别耗时或嵌套深度明显增长（普查 `--compare` 里某个二进制的秒数成倍上涨时先查这里），再给嵌套识别加上界：识别进行中时，嵌套的被调函数分类不再触发形状识别。
+
+---
+
+## A115 — ObjC 类名表的键与查表用的偏移口径不一（2026-12-09 runtime-built-thunk-types 自审第 2 轮 R2-B4，**误报**）
+
+- **裁决**：误报（2026-12-09）。
+- **发现**：`ObjCRuntimeNames.classRuntimeNamesByClassObjectOffset(in:)` 以 MachOObjCSection 的 `classObject.offset` 作键，`MachOThunkEnvironment.objCClassRuntimeName(at:)` 用 `ImageAddressSpace.offset(forAddress:)` 换出的偏移查表。审查者担心两边口径不同——前者可能是相对 `__TEXT` 的虚拟偏移、后者是文件偏移——段前有零填充（`vmsize > filesize`）时错位，撞上另一个类对象就给错名。
+- **查证**：
+  - 查表一侧：独立文件上 `offset(forAddress:)` 是文件偏移（`segment.fileOffset + (address - vmaddr)`，只在段的文件内容范围内答）；cache 镜像上是 `address - sharedRegionStart`。
+  - 建表一侧：MachOObjCSection 的 `_readClasses` 把类列表的每个槽经 `resolveRebase` 解出 `ResolvedValue`，`classObject.offset` 是它的 `offset`，按 `fileHandleAndOffset(forResolvedValue:)` 的约定就是文件偏移（cache 镜像上是相对 shared region 起点的偏移），类对象的字节也从这个偏移读。cache 镜像两边一致。独立文件上，链式 fixup 的 rebase 目标是相对首选加载地址的运行时偏移（MachOKit `rebaseTargetRuntimeOffset`），MachOObjCSection 却把它当地址交给 `fileOffset(of:)`：`__TEXT` 在 0 的 dylib 上运行时偏移就是地址，结果是真正的文件偏移，两边一致；`__TEXT` 在 0x100000000 的可执行文件上它落进 `__PAGEZERO`，原样返回，得到的是虚拟偏移——段的文件布局与内存布局同步时（链接器的常规产物）它等于文件偏移，不同步时两边才不一致。
+  - 不一致时也给不出错名：表里每一项的名字都是从**它的键那个文件偏移上的字节**读出来的（类对象、`class_ro_t` 的槽都按 `classObject.offset` 读）。查表拿真实的文件偏移去找，命中的那一项读的正是这个地址上的字节，也就是被问的那个类；对不上就是查不到，答 `nil`、留占位，符合「认不出就留占位」。只有一种情况会叫出不该叫的名字：查的地址上根本不是类对象、它的文件偏移又恰好等于某个错位的键——这要求 thunk 把一个不是类的地址交给 `swift_getObjCClassMetadata`，编译器不会这样生成。
+- **与基线对比**：表是本分支第 10 步加的；口径问题本身在 MachOObjCSection。
+- **处理**：本库不改。顺带记下上游问题：MachOObjCSection 对链式 fixup、`__TEXT` 不在 0、文件布局与内存布局不同步的可执行文件，会从错误的文件偏移读类对象（应先把运行时偏移加上首选加载地址再换文件偏移），`objc dump` 也受影响；本库的读法在那种文件上只会少认出类，不会认错。
+- **既往修复**：无。
+- **代码锚点**：`Sources/Analysis/SwiftObjCInterop/ObjCRuntimeNames.swift` 的 `classRuntimeNamesByClassObjectOffset(in:)`；`Sources/Analysis/SwiftThunkAnalysis/Resolution/MachOThunkEnvironment.swift` 的 `objCClassRuntimeName(at:)`；MachOObjCSection `MachOFile+ObjectiveC.swift` 的 `_readClasses`、`Extension/MachOFile+.swift` 的 `resolveRebase(_:)`。
+- **复审条件**：表的名字改成不从键所在的字节读（例如改由别的来源配对名字），或 MachOObjCSection 修了上游问题之后 `classObject.offset` 的口径变成虚拟偏移——那时两边要统一成地址作键。
+
+---
+
+## A116 — 分析层四条只会多留占位的建议（2026-12-09 runtime-built-thunk-types 自审第 3 轮 R3-A1 至 R3-A4，**不修**）
+
+- **裁决**：不修（2026-12-09）。
+- **发现**（每条一句）：
+  - R3-A1：求值器把 `movk wN` 按 64 位合并，不像硬件那样清掉高 32 位；按整个寄存器读值的两处（不是只取低 32 位的那些）在寄存器原先有高位时会读到残留的高位，可能因此拒认、留占位。
+  - R3-A2：形状静态认出了版本检查、而判定发生在被跟进的函数里时，`AccessorThunkAnalyzer` 找不到判定指令，整个 thunk 答空；求值器已经把这次判定记进 `availabilityArms`（记在进入被跟进函数的那条指令上），可以从那里读回两支。
+  - R3-A3（推测）：被跟进的函数里同一条指令被判定两次时，`decidedAvailabilityArmFirst` 只比判定指令的下标，可能把第二次判定当作版本检查那一支。
+  - R3-A4（推测）：`ObjCMethodThunkReferences.referencedAddresses` 见到函数第一条是 `b X` 就只收 `X`；若这条 `b` 其实跳到同一函数体内（不是转跳），后面的引用就没收。
+- **复现 / 是否误报**：R3-A1、R3-A2 按代码读属实，但 2026-12 的三个普查语料（第三方 133、系统 114、cache 270 个镜像）里没有触发它们的样本——剩下的 5 处占位都是别的原因（app 内嵌框架、剥了名的检查函数）。R3-A3、R3-A4 没构造出编译器会生成的触发形状，标疑似误报。
+- **与基线对比**：四处代码都是本分支加的（`movk` 建模、在调用处与被跟进函数里认版本检查、ObjC 引用读取对开头 `b` 的处理）；基线上没有这些路径。
+- **为什么不修**：四条的后果都是少认、多留占位，不会给出错的类型，符合「认不出就留占位」的首要原则；改它们要么没有真实样本可验证（R3-A1、R3-A3、R3-A4），要么是给一种普查里没出现过的形状加新读法（R3-A2），风险大于收益。
+- **既往修复**：无。
+- **代码锚点**：`Sources/Analysis/SwiftThunkAnalysis/Analysis/ThunkTypeEvaluator.swift` 的 `mergingSixteenBits(_:shiftedBy:into:)`、`follow(functionAt:calledFrom:policy:)` 里的 `decidedAvailabilityArmFirst`；`Sources/Analysis/SwiftThunkAnalysis/Analysis/AccessorThunkAnalyzer.swift` 里取两支的 `arm(of:)`；`Sources/Analysis/SwiftThunkAnalysis/ObjCMembers/ObjCMethodThunkReferences.swift` 的 `referencedAddresses(machineCode:startAddress:)`。
+- **复审条件**：普查 `--compare` 或渲染对照里出现能归到其中一条的占位或少收的 `@objc` 证据时，拿那个样本先写变红的测试再修；R3-A2 若在新语料里出现判定在被跟进函数里的静态检查，优先从 `availabilityArms` 读回。
+
+## A117 — RuntimeViewer 的 MCP 测试目标不声明 `AnnotatedDisassembly`（2026-12-14 split-cross-reference-analysis 自审第 1 轮 R1-2，**不修**）
+
+- **裁决**：不修（2026-12-14）。
+- **发现**：提案改动地图写了要给 RuntimeViewer `RuntimeViewerMCP` 的测试目标加依赖，实际没加；`MCPCrossReferenceToolTests.swift` 的 `import AnnotatedDisassembly` 靠 `RuntimeViewerCrossReferences` 的传递依赖拿到，只认直接依赖的构建方式下可能找不到模块。
+- **复现 / 是否误报**：偏离提案属实；编不过是推测，没有构造出来——沙盒里 `RuntimeViewerMCP` 整包测试通过（102 条）。
+- **与基线对比**：基线上同一个文件的 `import CrossReferenceAnalysis` 就是这样拿到的，`RuntimeViewerMCP/Package.swift` 根本不依赖 MachOSwiftSection 这个包。
+- **为什么不修**：要声明这条依赖，得先让 `RuntimeViewerMCP` 直接依赖 MachOSwiftSection 包，连带它的本地 / 远端两套写法，改动大于这次拆分；照现有写法与 `CrossReferenceAnalysis` 一致。提案改动地图已改成不加。
+- **既往修复**：无。
+- **代码锚点**：RuntimeViewer `RuntimeViewerMCP/Package.swift` 的 `RuntimeViewerMCPBridgeTests`；`RuntimeViewerMCP/Tests/RuntimeViewerMCPBridgeTests/MCPCrossReferenceToolTests.swift` 的 import。
+- **复审条件**：RuntimeViewer 的 Tuist 构建或别的只认直接依赖的构建方式报这个测试目标找不到 `AnnotatedDisassembly` 或 `CrossReferenceAnalysis` 时，给 `RuntimeViewerMCP` 加上 MachOSwiftSection 包依赖、两个 product 一起声明。
+
+## A118 — RuntimeViewer 的功能分支提交时没跑 `./TuistScript.sh check`（2026-12-14 split-cross-reference-analysis 自审第 1 轮 R1-5、第 2 轮 R2-9，**推迟到钉版本**）
+
+- **裁决**：推迟（2026-12-14）：`check` 作为第 7 步（本库落地、RuntimeViewer 锁文件改钉新版本之后）的验收，通过之前 RuntimeViewer 的这条分支不正式落地（不推送进它共享的 `next`；为了让用户就地看效果在本地合进常驻检出不算）。
+- **发现**：RuntimeViewer `AGENTS.md` 规定改了原生工程的 target 或依赖的提交要同批改 Tuist 描述，且提交前 `./TuistScript.sh check` 通过；功能分支的提交改了 `RuntimeViewerCore/Package.swift` 与 `Tuist.swift`，没跑 `check`。
+- **复现 / 是否误报**：偏离属实。`check` 只对着锁文件钉住的本库版本读清单，本库 `next` 还没有 `SwiftCodeReferences`、`AnnotatedDisassembly`、`CrossReferenceTestingSupport` 时，它必然报 `Tuist.swift` 列的这三个名字不存在——这条规则在「下游先改、上游后发」的跨仓库拆分里没法在提交时满足。
+- **与基线对比**：本分支引入；基线上没有这个情况。
+- **为什么推迟**：先在 RuntimeViewer 一侧提交、等本库落地再钉版本，是跨仓库改动的正常顺序（紧凑写法 0121 也是这样落地的）；规则要守的是「合进共享分支的 Tuist 描述与清单一致」，把 `check` 放进合并前的钉版本一步就守住了。
+- **既往修复**：无。
+- **代码锚点**：RuntimeViewer `Tuist.swift` 的 `sourceDependencyTargetNames`；本库提案 split-cross-reference-analysis 的第 7 步。
+- **复审条件**：第 7 步跑 `check` 报错时，先修到通过再合并。
+
+
+## A119 — `DumpRequest` 手写的 `==` 没有防漏字段的守卫（2026-12-14 反汇编与交叉引用移出本仓库，自审第 1 轮 R1-B7 后半，**不修**）
+
+- **裁决**：不修（2026-12-14）。
+- **发现**：`DumpRequest` 加了闭包字段 `witnessImplementationProviderFactory` 之后不能自动合成 `Equatable`，`==` 改为手写（`Sources/Commands/SwiftSectionKit/Swift/DumpRequest.swift` 末尾）；以后给它加存储属性而忘了加进 `==`，没有测试或扫描会发现。
+- **复现 / 是否误报**：推测。当前 18 个存储属性都在 `==` 里，已逐一核对；只有将来加字段时才可能漏。
+- **与基线对比**：本分支引入（基线上是自动合成的）。
+- **为什么不修**：`==` 只给 `CommandRequestMappingTests` 比较命令行映射出的请求用，漏一个字段的后果是测试里两个不同的请求被判相等、某条映射测试失去区分力，不影响产品行为；用 `Mirror` 数存储属性的绊线测试要随字段数改，维护成本不比它防的错小。
+- **既往修复**：无。
+- **复审条件**：`DumpRequest` 的 `Equatable` 被测试以外的代码用上（例如宿主拿它判断请求是否变化、要不要重跑），就改成按字段分组的结构，让编译器再合成 `==`。

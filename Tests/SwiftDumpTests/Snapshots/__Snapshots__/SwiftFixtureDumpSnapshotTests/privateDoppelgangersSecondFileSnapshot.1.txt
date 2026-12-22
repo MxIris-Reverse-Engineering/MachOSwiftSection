@@ -1,0 +1,8 @@
+// MARK: - Types
+
+enum SwiftFixture.PrivateDoppelgangerSecondFileAnchors {
+    /* Static Function */
+    static SwiftFixture.PrivateDoppelgangerSecondFileAnchors.materializeSecondDoppelganger() -> Any
+    static SwiftFixture.PrivateDoppelgangerSecondFileAnchors.materializeSecondProtocolWitness() -> Any
+    static SwiftFixture.PrivateDoppelgangerSecondFileAnchors.materializeSecondDoppelgangerClass() -> Any
+}

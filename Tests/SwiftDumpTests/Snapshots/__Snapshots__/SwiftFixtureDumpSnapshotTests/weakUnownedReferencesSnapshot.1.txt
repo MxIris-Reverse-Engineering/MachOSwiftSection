@@ -1,0 +1,359 @@
+// MARK: - Types
+
+enum SwiftFixture.WeakUnownedReferences {}
+class SwiftFixture.WeakUnownedReferences.ReferenceTargetTest {
+    var value: Swift.Int
+
+    /* [Getter] */ SwiftFixture.WeakUnownedReferences.ReferenceTargetTest.value.getter : Swift.Int
+    /* [Setter] */ SwiftFixture.WeakUnownedReferences.ReferenceTargetTest.value.setter : Swift.Int
+    /* [Modify] */ SwiftFixture.WeakUnownedReferences.ReferenceTargetTest.value.modify : Swift.Int
+    /* [ Init ] */ SwiftFixture.WeakUnownedReferences.ReferenceTargetTest.__allocating_init() -> SwiftFixture.WeakUnownedReferences.ReferenceTargetTest
+
+    /* Allocator */
+    SwiftFixture.WeakUnownedReferences.ReferenceTargetTest.__allocating_init() -> SwiftFixture.WeakUnownedReferences.ReferenceTargetTest
+
+    /* Deallocator */
+    SwiftFixture.WeakUnownedReferences.ReferenceTargetTest.__deallocating_deinit
+
+    /* Constructor */
+    SwiftFixture.WeakUnownedReferences.ReferenceTargetTest.init() -> SwiftFixture.WeakUnownedReferences.ReferenceTargetTest
+
+    /* Destructor */
+    SwiftFixture.WeakUnownedReferences.ReferenceTargetTest.deinit
+
+    /* Variable */
+    SwiftFixture.WeakUnownedReferences.ReferenceTargetTest.value.getter : Swift.Int
+    SwiftFixture.WeakUnownedReferences.ReferenceTargetTest.value.setter : Swift.Int
+
+    /* [Method] Allocator */
+    method descriptor for SwiftFixture.WeakUnownedReferences.ReferenceTargetTest.__allocating_init() -> SwiftFixture.WeakUnownedReferences.ReferenceTargetTest
+
+    /* [Method] Variable */
+    method descriptor for SwiftFixture.WeakUnownedReferences.ReferenceTargetTest.value.getter : Swift.Int
+    method descriptor for SwiftFixture.WeakUnownedReferences.ReferenceTargetTest.value.setter : Swift.Int
+}
+class SwiftFixture.WeakUnownedReferences.WeakReferenceHolderTest {
+    weak var weakReference: SwiftFixture.WeakUnownedReferences.ReferenceTargetTest?
+    weak var weakAnyObject: Swift.AnyObject?
+
+    /* [Getter] */ SwiftFixture.WeakUnownedReferences.WeakReferenceHolderTest.weakReference.getter : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest?
+    /* [Setter] */ SwiftFixture.WeakUnownedReferences.WeakReferenceHolderTest.weakReference.setter : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest?
+    /* [Modify] */ SwiftFixture.WeakUnownedReferences.WeakReferenceHolderTest.weakReference.modify : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest?
+    /* [Getter] */ SwiftFixture.WeakUnownedReferences.WeakReferenceHolderTest.weakAnyObject.getter : Swift.AnyObject?
+    /* [Setter] */ SwiftFixture.WeakUnownedReferences.WeakReferenceHolderTest.weakAnyObject.setter : Swift.AnyObject?
+    /* [Modify] */ SwiftFixture.WeakUnownedReferences.WeakReferenceHolderTest.weakAnyObject.modify : Swift.AnyObject?
+    /* [ Init ] */ SwiftFixture.WeakUnownedReferences.WeakReferenceHolderTest.__allocating_init() -> SwiftFixture.WeakUnownedReferences.WeakReferenceHolderTest
+
+    /* Allocator */
+    SwiftFixture.WeakUnownedReferences.WeakReferenceHolderTest.__allocating_init() -> SwiftFixture.WeakUnownedReferences.WeakReferenceHolderTest
+
+    /* Deallocator */
+    SwiftFixture.WeakUnownedReferences.WeakReferenceHolderTest.__deallocating_deinit
+
+    /* Constructor */
+    SwiftFixture.WeakUnownedReferences.WeakReferenceHolderTest.init() -> SwiftFixture.WeakUnownedReferences.WeakReferenceHolderTest
+
+    /* Destructor */
+    SwiftFixture.WeakUnownedReferences.WeakReferenceHolderTest.deinit
+
+    /* Variable */
+    SwiftFixture.WeakUnownedReferences.WeakReferenceHolderTest.weakReference.getter : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest?
+    SwiftFixture.WeakUnownedReferences.WeakReferenceHolderTest.weakReference.setter : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest?
+    SwiftFixture.WeakUnownedReferences.WeakReferenceHolderTest.weakAnyObject.getter : Swift.AnyObject?
+    SwiftFixture.WeakUnownedReferences.WeakReferenceHolderTest.weakAnyObject.setter : Swift.AnyObject?
+    merged SwiftFixture.WeakUnownedReferences.WeakReferenceHolderTest.weakReference.getter : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest?
+    merged SwiftFixture.WeakUnownedReferences.WeakReferenceHolderTest.weakReference.setter : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest?
+
+    /* [Method] Allocator */
+    method descriptor for SwiftFixture.WeakUnownedReferences.WeakReferenceHolderTest.__allocating_init() -> SwiftFixture.WeakUnownedReferences.WeakReferenceHolderTest
+
+    /* [Method] Variable */
+    method descriptor for SwiftFixture.WeakUnownedReferences.WeakReferenceHolderTest.weakReference.getter : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest?
+    method descriptor for SwiftFixture.WeakUnownedReferences.WeakReferenceHolderTest.weakReference.setter : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest?
+    method descriptor for SwiftFixture.WeakUnownedReferences.WeakReferenceHolderTest.weakAnyObject.getter : Swift.AnyObject?
+    method descriptor for SwiftFixture.WeakUnownedReferences.WeakReferenceHolderTest.weakAnyObject.setter : Swift.AnyObject?
+}
+class SwiftFixture.WeakUnownedReferences.UnownedReferenceHolderTest {
+    unowned var unownedReference: SwiftFixture.WeakUnownedReferences.ReferenceTargetTest
+    unowned var unownedSafeReference: SwiftFixture.WeakUnownedReferences.ReferenceTargetTest
+    unowned(unsafe) var unownedUnsafeReference: SwiftFixture.WeakUnownedReferences.ReferenceTargetTest
+
+    /* [Getter] */ SwiftFixture.WeakUnownedReferences.UnownedReferenceHolderTest.unownedReference.getter : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest
+    /* [Setter] */ SwiftFixture.WeakUnownedReferences.UnownedReferenceHolderTest.unownedReference.setter : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest
+    /* [Modify] */ SwiftFixture.WeakUnownedReferences.UnownedReferenceHolderTest.unownedReference.modify : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest
+    /* [Getter] */ SwiftFixture.WeakUnownedReferences.UnownedReferenceHolderTest.unownedSafeReference.getter : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest
+    /* [Setter] */ SwiftFixture.WeakUnownedReferences.UnownedReferenceHolderTest.unownedSafeReference.setter : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest
+    /* [Modify] */ SwiftFixture.WeakUnownedReferences.UnownedReferenceHolderTest.unownedSafeReference.modify : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest
+    /* [Getter] */ SwiftFixture.WeakUnownedReferences.UnownedReferenceHolderTest.unownedUnsafeReference.getter : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest
+    /* [Setter] */ SwiftFixture.WeakUnownedReferences.UnownedReferenceHolderTest.unownedUnsafeReference.setter : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest
+    /* [Modify] */ SwiftFixture.WeakUnownedReferences.UnownedReferenceHolderTest.unownedUnsafeReference.modify : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest
+    /* [ Init ] */ SwiftFixture.WeakUnownedReferences.UnownedReferenceHolderTest.__allocating_init(target: SwiftFixture.WeakUnownedReferences.ReferenceTargetTest) -> SwiftFixture.WeakUnownedReferences.UnownedReferenceHolderTest
+
+    /* Allocator */
+    SwiftFixture.WeakUnownedReferences.UnownedReferenceHolderTest.__allocating_init(target: SwiftFixture.WeakUnownedReferences.ReferenceTargetTest) -> SwiftFixture.WeakUnownedReferences.UnownedReferenceHolderTest
+
+    /* Deallocator */
+    SwiftFixture.WeakUnownedReferences.UnownedReferenceHolderTest.__deallocating_deinit
+
+    /* Constructor */
+    SwiftFixture.WeakUnownedReferences.UnownedReferenceHolderTest.init(target: SwiftFixture.WeakUnownedReferences.ReferenceTargetTest) -> SwiftFixture.WeakUnownedReferences.UnownedReferenceHolderTest
+
+    /* Destructor */
+    SwiftFixture.WeakUnownedReferences.UnownedReferenceHolderTest.deinit
+
+    /* Variable */
+    SwiftFixture.WeakUnownedReferences.UnownedReferenceHolderTest.unownedReference.getter : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest
+    SwiftFixture.WeakUnownedReferences.UnownedReferenceHolderTest.unownedReference.setter : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest
+    SwiftFixture.WeakUnownedReferences.UnownedReferenceHolderTest.unownedSafeReference.getter : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest
+    SwiftFixture.WeakUnownedReferences.UnownedReferenceHolderTest.unownedSafeReference.setter : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest
+    SwiftFixture.WeakUnownedReferences.UnownedReferenceHolderTest.unownedUnsafeReference.getter : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest
+    SwiftFixture.WeakUnownedReferences.UnownedReferenceHolderTest.unownedUnsafeReference.setter : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest
+    merged SwiftFixture.WeakUnownedReferences.UnownedReferenceHolderTest.unownedSafeReference.getter : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest
+    merged SwiftFixture.WeakUnownedReferences.UnownedReferenceHolderTest.unownedSafeReference.setter : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest
+    merged SwiftFixture.WeakUnownedReferences.UnownedReferenceHolderTest.unownedUnsafeReference.getter : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest
+
+    /* [Method] Allocator */
+    method descriptor for SwiftFixture.WeakUnownedReferences.UnownedReferenceHolderTest.__allocating_init(target: SwiftFixture.WeakUnownedReferences.ReferenceTargetTest) -> SwiftFixture.WeakUnownedReferences.UnownedReferenceHolderTest
+
+    /* [Method] Variable */
+    method descriptor for SwiftFixture.WeakUnownedReferences.UnownedReferenceHolderTest.unownedReference.getter : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest
+    method descriptor for SwiftFixture.WeakUnownedReferences.UnownedReferenceHolderTest.unownedReference.setter : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest
+    method descriptor for SwiftFixture.WeakUnownedReferences.UnownedReferenceHolderTest.unownedSafeReference.getter : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest
+    method descriptor for SwiftFixture.WeakUnownedReferences.UnownedReferenceHolderTest.unownedSafeReference.setter : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest
+    method descriptor for SwiftFixture.WeakUnownedReferences.UnownedReferenceHolderTest.unownedUnsafeReference.getter : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest
+    method descriptor for SwiftFixture.WeakUnownedReferences.UnownedReferenceHolderTest.unownedUnsafeReference.setter : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest
+}
+class SwiftFixture.WeakUnownedReferences.MixedReferenceHolderTest {
+    weak var weakReference: SwiftFixture.WeakUnownedReferences.ReferenceTargetTest?
+    unowned var unownedReference: SwiftFixture.WeakUnownedReferences.ReferenceTargetTest
+    var strongReference: SwiftFixture.WeakUnownedReferences.ReferenceTargetTest
+
+    /* [Getter] */ SwiftFixture.WeakUnownedReferences.MixedReferenceHolderTest.weakReference.getter : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest?
+    /* [Setter] */ SwiftFixture.WeakUnownedReferences.MixedReferenceHolderTest.weakReference.setter : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest?
+    /* [Modify] */ SwiftFixture.WeakUnownedReferences.MixedReferenceHolderTest.weakReference.modify : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest?
+    /* [Getter] */ SwiftFixture.WeakUnownedReferences.MixedReferenceHolderTest.unownedReference.getter : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest
+    /* [Setter] */ SwiftFixture.WeakUnownedReferences.MixedReferenceHolderTest.unownedReference.setter : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest
+    /* [Modify] */ SwiftFixture.WeakUnownedReferences.MixedReferenceHolderTest.unownedReference.modify : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest
+    /* [Getter] */ SwiftFixture.WeakUnownedReferences.MixedReferenceHolderTest.strongReference.getter : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest
+    /* [Setter] */ SwiftFixture.WeakUnownedReferences.MixedReferenceHolderTest.strongReference.setter : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest
+    /* [Modify] */ SwiftFixture.WeakUnownedReferences.MixedReferenceHolderTest.strongReference.modify : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest
+    /* [ Init ] */ SwiftFixture.WeakUnownedReferences.MixedReferenceHolderTest.__allocating_init(target: SwiftFixture.WeakUnownedReferences.ReferenceTargetTest) -> SwiftFixture.WeakUnownedReferences.MixedReferenceHolderTest
+
+    /* Allocator */
+    SwiftFixture.WeakUnownedReferences.MixedReferenceHolderTest.__allocating_init(target: SwiftFixture.WeakUnownedReferences.ReferenceTargetTest) -> SwiftFixture.WeakUnownedReferences.MixedReferenceHolderTest
+
+    /* Deallocator */
+    SwiftFixture.WeakUnownedReferences.MixedReferenceHolderTest.__deallocating_deinit
+
+    /* Constructor */
+    SwiftFixture.WeakUnownedReferences.MixedReferenceHolderTest.init(target: SwiftFixture.WeakUnownedReferences.ReferenceTargetTest) -> SwiftFixture.WeakUnownedReferences.MixedReferenceHolderTest
+
+    /* Destructor */
+    SwiftFixture.WeakUnownedReferences.MixedReferenceHolderTest.deinit
+
+    /* Variable */
+    SwiftFixture.WeakUnownedReferences.MixedReferenceHolderTest.strongReference.setter : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest
+    SwiftFixture.WeakUnownedReferences.MixedReferenceHolderTest.weakReference.setter : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest?
+    SwiftFixture.WeakUnownedReferences.MixedReferenceHolderTest.unownedReference.setter : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest
+    SwiftFixture.WeakUnownedReferences.MixedReferenceHolderTest.weakReference.getter : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest?
+    SwiftFixture.WeakUnownedReferences.MixedReferenceHolderTest.unownedReference.getter : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest
+    SwiftFixture.WeakUnownedReferences.MixedReferenceHolderTest.strongReference.getter : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest
+
+    /* [Method] Allocator */
+    method descriptor for SwiftFixture.WeakUnownedReferences.MixedReferenceHolderTest.__allocating_init(target: SwiftFixture.WeakUnownedReferences.ReferenceTargetTest) -> SwiftFixture.WeakUnownedReferences.MixedReferenceHolderTest
+
+    /* [Method] Variable */
+    method descriptor for SwiftFixture.WeakUnownedReferences.MixedReferenceHolderTest.weakReference.getter : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest?
+    method descriptor for SwiftFixture.WeakUnownedReferences.MixedReferenceHolderTest.weakReference.setter : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest?
+    method descriptor for SwiftFixture.WeakUnownedReferences.MixedReferenceHolderTest.unownedReference.getter : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest
+    method descriptor for SwiftFixture.WeakUnownedReferences.MixedReferenceHolderTest.unownedReference.setter : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest
+    method descriptor for SwiftFixture.WeakUnownedReferences.MixedReferenceHolderTest.strongReference.getter : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest
+    method descriptor for SwiftFixture.WeakUnownedReferences.MixedReferenceHolderTest.strongReference.setter : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest
+}
+struct SwiftFixture.WeakUnownedReferences.WeakReferenceStructTest {
+    weak var object: SwiftFixture.WeakUnownedReferences.ReferenceTargetTest?
+
+    /* Allocator */
+    SwiftFixture.WeakUnownedReferences.WeakReferenceStructTest.init(object: SwiftFixture.WeakUnownedReferences.ReferenceTargetTest?) -> SwiftFixture.WeakUnownedReferences.WeakReferenceStructTest
+
+    /* Variable */
+    SwiftFixture.WeakUnownedReferences.WeakReferenceStructTest.object.getter : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest?
+    SwiftFixture.WeakUnownedReferences.WeakReferenceStructTest.object.setter : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest?
+}
+struct SwiftFixture.WeakUnownedReferences.UnownedReferenceStructTest {
+    unowned var object: SwiftFixture.WeakUnownedReferences.ReferenceTargetTest
+
+    /* Allocator */
+    SwiftFixture.WeakUnownedReferences.UnownedReferenceStructTest.init(object: SwiftFixture.WeakUnownedReferences.ReferenceTargetTest) -> SwiftFixture.WeakUnownedReferences.UnownedReferenceStructTest
+
+    /* Variable */
+    SwiftFixture.WeakUnownedReferences.UnownedReferenceStructTest.object.getter : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest
+    SwiftFixture.WeakUnownedReferences.UnownedReferenceStructTest.object.setter : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest
+}
+enum SwiftFixture.WeakUnownedReferences.EnumOverWeakReferenceStructTest {
+    case payload(SwiftFixture.WeakUnownedReferences.WeakReferenceStructTest)
+    case first
+    case second
+}
+enum SwiftFixture.WeakUnownedReferences.EnumOverUnownedReferenceStructTest {
+    case payload(SwiftFixture.WeakUnownedReferences.UnownedReferenceStructTest)
+    case first
+    case second
+}
+struct SwiftFixture.WeakUnownedReferences.WeakExistentialStructTest {
+    weak var delegate: (any SwiftFixture.WeakUnownedReferences.ReferenceDelegateTest)?
+
+    /* Allocator */
+    SwiftFixture.WeakUnownedReferences.WeakExistentialStructTest.init(delegate: (any SwiftFixture.WeakUnownedReferences.ReferenceDelegateTest)?) -> SwiftFixture.WeakUnownedReferences.WeakExistentialStructTest
+
+    /* Variable */
+    SwiftFixture.WeakUnownedReferences.WeakExistentialStructTest.delegate.getter : (any SwiftFixture.WeakUnownedReferences.ReferenceDelegateTest)?
+    SwiftFixture.WeakUnownedReferences.WeakExistentialStructTest.delegate.setter : (any SwiftFixture.WeakUnownedReferences.ReferenceDelegateTest)?
+}
+struct SwiftFixture.WeakUnownedReferences.WeakCompositionExistentialStructTest {
+    weak var delegate: (any SwiftFixture.WeakUnownedReferences.ReferenceDelegateTest & SwiftFixture.WeakUnownedReferences.SecondaryDelegateTest)?
+
+    /* Allocator */
+    SwiftFixture.WeakUnownedReferences.WeakCompositionExistentialStructTest.init(delegate: (any SwiftFixture.WeakUnownedReferences.ReferenceDelegateTest & SwiftFixture.WeakUnownedReferences.SecondaryDelegateTest)?) -> SwiftFixture.WeakUnownedReferences.WeakCompositionExistentialStructTest
+
+    /* Variable */
+    SwiftFixture.WeakUnownedReferences.WeakCompositionExistentialStructTest.delegate.getter : (any SwiftFixture.WeakUnownedReferences.ReferenceDelegateTest & SwiftFixture.WeakUnownedReferences.SecondaryDelegateTest)?
+    SwiftFixture.WeakUnownedReferences.WeakCompositionExistentialStructTest.delegate.setter : (any SwiftFixture.WeakUnownedReferences.ReferenceDelegateTest & SwiftFixture.WeakUnownedReferences.SecondaryDelegateTest)?
+}
+struct SwiftFixture.WeakUnownedReferences.WeakAnyObjectStructTest {
+    weak var object: Swift.AnyObject?
+
+    /* Allocator */
+    merged SwiftFixture.WeakUnownedReferences.WeakAnyObjectStructTest.init(object: Swift.AnyObject?) -> SwiftFixture.WeakUnownedReferences.WeakAnyObjectStructTest
+    SwiftFixture.WeakUnownedReferences.WeakAnyObjectStructTest.init(object: Swift.AnyObject?) -> SwiftFixture.WeakUnownedReferences.WeakAnyObjectStructTest
+
+    /* Variable */
+    SwiftFixture.WeakUnownedReferences.WeakAnyObjectStructTest.object.getter : Swift.AnyObject?
+    SwiftFixture.WeakUnownedReferences.WeakAnyObjectStructTest.object.setter : Swift.AnyObject?
+}
+struct SwiftFixture.WeakUnownedReferences.WeakObjCExistentialStructTest {
+    weak var delegate: (any SwiftFixture.WeakUnownedObjCDelegateTest)?
+
+    /* Allocator */
+    SwiftFixture.WeakUnownedReferences.WeakObjCExistentialStructTest.init(delegate: (any SwiftFixture.WeakUnownedObjCDelegateTest)?) -> SwiftFixture.WeakUnownedReferences.WeakObjCExistentialStructTest
+
+    /* Variable */
+    SwiftFixture.WeakUnownedReferences.WeakObjCExistentialStructTest.delegate.getter : (any SwiftFixture.WeakUnownedObjCDelegateTest)?
+    SwiftFixture.WeakUnownedReferences.WeakObjCExistentialStructTest.delegate.setter : (any SwiftFixture.WeakUnownedObjCDelegateTest)?
+}
+struct SwiftFixture.WeakUnownedReferences.UnownedObjCExistentialStructTest {
+    unowned var delegate: any SwiftFixture.WeakUnownedObjCDelegateTest
+
+    /* Allocator */
+    SwiftFixture.WeakUnownedReferences.UnownedObjCExistentialStructTest.init(delegate: any SwiftFixture.WeakUnownedObjCDelegateTest) -> SwiftFixture.WeakUnownedReferences.UnownedObjCExistentialStructTest
+
+    /* Variable */
+    SwiftFixture.WeakUnownedReferences.UnownedObjCExistentialStructTest.delegate.getter : any SwiftFixture.WeakUnownedObjCDelegateTest
+    SwiftFixture.WeakUnownedReferences.UnownedObjCExistentialStructTest.delegate.setter : any SwiftFixture.WeakUnownedObjCDelegateTest
+}
+struct SwiftFixture.WeakUnownedReferences.UnownedExistentialStructTest {
+    unowned var delegate: any SwiftFixture.WeakUnownedReferences.ReferenceDelegateTest
+
+    /* Allocator */
+    SwiftFixture.WeakUnownedReferences.UnownedExistentialStructTest.init(delegate: any SwiftFixture.WeakUnownedReferences.ReferenceDelegateTest) -> SwiftFixture.WeakUnownedReferences.UnownedExistentialStructTest
+
+    /* Variable */
+    SwiftFixture.WeakUnownedReferences.UnownedExistentialStructTest.delegate.getter : any SwiftFixture.WeakUnownedReferences.ReferenceDelegateTest
+    SwiftFixture.WeakUnownedReferences.UnownedExistentialStructTest.delegate.setter : any SwiftFixture.WeakUnownedReferences.ReferenceDelegateTest
+}
+struct SwiftFixture.WeakUnownedReferences.UnmanagedExistentialStructTest {
+    unowned(unsafe) var delegate: any SwiftFixture.WeakUnownedReferences.ReferenceDelegateTest
+
+    /* Allocator */
+    SwiftFixture.WeakUnownedReferences.UnmanagedExistentialStructTest.init(delegate: any SwiftFixture.WeakUnownedReferences.ReferenceDelegateTest) -> SwiftFixture.WeakUnownedReferences.UnmanagedExistentialStructTest
+
+    /* Variable */
+    SwiftFixture.WeakUnownedReferences.UnmanagedExistentialStructTest.delegate.setter : any SwiftFixture.WeakUnownedReferences.ReferenceDelegateTest
+    SwiftFixture.WeakUnownedReferences.UnmanagedExistentialStructTest.delegate.getter : any SwiftFixture.WeakUnownedReferences.ReferenceDelegateTest
+}
+class SwiftFixture.WeakUnownedReferences.WeakExistentialHolderTest {
+    weak var delegate: (any SwiftFixture.WeakUnownedReferences.ReferenceDelegateTest)?
+    weak var parent: SwiftFixture.WeakUnownedReferences.ReferenceTargetTest?
+    var marker: Swift.Int
+
+    /* [Getter] */ SwiftFixture.WeakUnownedReferences.WeakExistentialHolderTest.delegate.getter : (any SwiftFixture.WeakUnownedReferences.ReferenceDelegateTest)?
+    /* [Setter] */ SwiftFixture.WeakUnownedReferences.WeakExistentialHolderTest.delegate.setter : (any SwiftFixture.WeakUnownedReferences.ReferenceDelegateTest)?
+    /* [Modify] */ SwiftFixture.WeakUnownedReferences.WeakExistentialHolderTest.delegate.modify : (any SwiftFixture.WeakUnownedReferences.ReferenceDelegateTest)?
+    /* [Getter] */ SwiftFixture.WeakUnownedReferences.WeakExistentialHolderTest.parent.getter : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest?
+    /* [Setter] */ SwiftFixture.WeakUnownedReferences.WeakExistentialHolderTest.parent.setter : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest?
+    /* [Modify] */ SwiftFixture.WeakUnownedReferences.WeakExistentialHolderTest.parent.modify : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest?
+    /* [Getter] */ SwiftFixture.WeakUnownedReferences.WeakExistentialHolderTest.marker.getter : Swift.Int
+    /* [Setter] */ SwiftFixture.WeakUnownedReferences.WeakExistentialHolderTest.marker.setter : Swift.Int
+    /* [Modify] */ SwiftFixture.WeakUnownedReferences.WeakExistentialHolderTest.marker.modify : Swift.Int
+    /* [ Init ] */ SwiftFixture.WeakUnownedReferences.WeakExistentialHolderTest.__allocating_init() -> SwiftFixture.WeakUnownedReferences.WeakExistentialHolderTest
+
+    /* Allocator */
+    SwiftFixture.WeakUnownedReferences.WeakExistentialHolderTest.__allocating_init() -> SwiftFixture.WeakUnownedReferences.WeakExistentialHolderTest
+
+    /* Deallocator */
+    merged SwiftFixture.WeakUnownedReferences.WeakExistentialHolderTest.__deallocating_deinit
+    SwiftFixture.WeakUnownedReferences.WeakExistentialHolderTest.__deallocating_deinit
+
+    /* Constructor */
+    SwiftFixture.WeakUnownedReferences.WeakExistentialHolderTest.init() -> SwiftFixture.WeakUnownedReferences.WeakExistentialHolderTest
+
+    /* Destructor */
+    SwiftFixture.WeakUnownedReferences.WeakExistentialHolderTest.deinit
+
+    /* Variable */
+    SwiftFixture.WeakUnownedReferences.WeakExistentialHolderTest.delegate.getter : (any SwiftFixture.WeakUnownedReferences.ReferenceDelegateTest)?
+    SwiftFixture.WeakUnownedReferences.WeakExistentialHolderTest.delegate.setter : (any SwiftFixture.WeakUnownedReferences.ReferenceDelegateTest)?
+    SwiftFixture.WeakUnownedReferences.WeakExistentialHolderTest.parent.getter : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest?
+    SwiftFixture.WeakUnownedReferences.WeakExistentialHolderTest.parent.setter : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest?
+    SwiftFixture.WeakUnownedReferences.WeakExistentialHolderTest.marker.getter : Swift.Int
+    SwiftFixture.WeakUnownedReferences.WeakExistentialHolderTest.marker.setter : Swift.Int
+
+    /* [Method] Allocator */
+    method descriptor for SwiftFixture.WeakUnownedReferences.WeakExistentialHolderTest.__allocating_init() -> SwiftFixture.WeakUnownedReferences.WeakExistentialHolderTest
+
+    /* [Method] Variable */
+    method descriptor for SwiftFixture.WeakUnownedReferences.WeakExistentialHolderTest.delegate.getter : (any SwiftFixture.WeakUnownedReferences.ReferenceDelegateTest)?
+    method descriptor for SwiftFixture.WeakUnownedReferences.WeakExistentialHolderTest.delegate.setter : (any SwiftFixture.WeakUnownedReferences.ReferenceDelegateTest)?
+    method descriptor for SwiftFixture.WeakUnownedReferences.WeakExistentialHolderTest.parent.getter : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest?
+    method descriptor for SwiftFixture.WeakUnownedReferences.WeakExistentialHolderTest.parent.setter : SwiftFixture.WeakUnownedReferences.ReferenceTargetTest?
+    method descriptor for SwiftFixture.WeakUnownedReferences.WeakExistentialHolderTest.marker.getter : Swift.Int
+    method descriptor for SwiftFixture.WeakUnownedReferences.WeakExistentialHolderTest.marker.setter : Swift.Int
+}
+class SwiftFixture.WeakUnownedReferences.WeakExistentialSubclassTest: SwiftFixture.WeakUnownedReferences.WeakExistentialHolderTest {
+    var trailing: Swift.Int
+
+    /* [Getter] */ SwiftFixture.WeakUnownedReferences.WeakExistentialSubclassTest.trailing.getter : Swift.Int
+    /* [Setter] */ SwiftFixture.WeakUnownedReferences.WeakExistentialSubclassTest.trailing.setter : Swift.Int
+    /* [Modify] */ SwiftFixture.WeakUnownedReferences.WeakExistentialSubclassTest.trailing.modify : Swift.Int
+
+    /* [ Init ] */ override SwiftFixture.WeakUnownedReferences.WeakExistentialSubclassTest.__allocating_init() -> SwiftFixture.WeakUnownedReferences.WeakExistentialSubclassTest
+
+    /* Allocator */
+    SwiftFixture.WeakUnownedReferences.WeakExistentialSubclassTest.__allocating_init() -> SwiftFixture.WeakUnownedReferences.WeakExistentialSubclassTest
+
+    /* Deallocator */
+    SwiftFixture.WeakUnownedReferences.WeakExistentialSubclassTest.__deallocating_deinit
+
+    /* Constructor */
+    SwiftFixture.WeakUnownedReferences.WeakExistentialSubclassTest.init() -> SwiftFixture.WeakUnownedReferences.WeakExistentialSubclassTest
+
+    /* Destructor */
+    SwiftFixture.WeakUnownedReferences.WeakExistentialSubclassTest.deinit
+
+    /* Variable */
+    SwiftFixture.WeakUnownedReferences.WeakExistentialSubclassTest.trailing.getter : Swift.Int
+    SwiftFixture.WeakUnownedReferences.WeakExistentialSubclassTest.trailing.setter : Swift.Int
+
+    /* [Method] Variable */
+    method descriptor for SwiftFixture.WeakUnownedReferences.WeakExistentialSubclassTest.trailing.getter : Swift.Int
+    method descriptor for SwiftFixture.WeakUnownedReferences.WeakExistentialSubclassTest.trailing.setter : Swift.Int
+}
+
+// MARK: - Protocols
+
+protocol SwiftFixture.WeakUnownedReferences.ReferenceDelegateTest: AnyObject {
+    method descriptor for SwiftFixture.WeakUnownedReferences.ReferenceDelegateTest.notify() -> ()
+}
+protocol SwiftFixture.WeakUnownedReferences.SecondaryDelegateTest: AnyObject {
+    method descriptor for SwiftFixture.WeakUnownedReferences.SecondaryDelegateTest.isReady.getter : Swift.Bool
+}

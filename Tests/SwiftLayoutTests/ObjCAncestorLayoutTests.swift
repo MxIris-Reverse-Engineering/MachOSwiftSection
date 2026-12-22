@@ -21,9 +21,9 @@ import SwiftSectionFixtureSupport
 @Suite
 final class ObjCAncestorLayoutTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
 
-    private static let objCMembersTestName = "SymbolTestsCore.Classes.ObjCMembersTest"
-    private static let objCBridgeName = "SymbolTestsCore.ObjCClassWrapperFixtures.ObjCBridge"
-    private static let objCBridgeWithProtoName = "SymbolTestsCore.ObjCClassWrapperFixtures.ObjCBridgeWithProto"
+    private static let objCMembersTestName = "SwiftFixture.Classes.ObjCMembersTest"
+    private static let objCBridgeName = "SwiftFixture.ObjCClassWrapperFixtures.ObjCBridge"
+    private static let objCBridgeWithProtoName = "SwiftFixture.ObjCClassWrapperFixtures.ObjCBridgeWithProto"
 
     /// ObjC-rooted classes with at least one stored field. Each field lands right
     /// after `NSObject`'s instance size (8): `ObjCMembersTest.property` (`Int`)

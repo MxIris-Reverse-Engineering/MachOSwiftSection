@@ -59,7 +59,11 @@ package enum ObjCMethodThunkReferences {
     }
 
     private static func referencedSwiftSymbolNames(atImplementationOffset implementationOffset: Int, in machO: MachOImage) -> [String] {
-        guard machO.header.cpuType == .arm64 else { return [] }
+        // An implementation below the image — a category method another
+        // image adds, loaded lower — resolves to a negative offset, and it
+        // trapped on its way to an unsigned address (2026-12-04 codebase
+        // audit, finding 13). It is no code of this image's.
+        guard machO.header.cpuType == .arm64, implementationOffset >= 0 else { return [] }
         let imageBase = UInt64(UInt(bitPattern: machO.ptr))
         let startAddress = imageBase &+ UInt64(implementationOffset)
         // Read only what the containing segment maps: a thunk near the end of
@@ -86,10 +90,19 @@ package enum ObjCMethodThunkReferences {
     /// The addresses one function's code refers to: `bl` targets, tail-call
     /// `b` targets (a `b` leaving the decoded function), and every address a
     /// register is seen to hold after an `adrp` / `add` pair or an `adr`.
+    ///
+    /// A function that begins with `b X` references `X` and nothing else:
+    /// nothing after the `b` runs. The decoder reads a `b` to an address
+    /// ahead within the window as a jump inside the function and decodes
+    /// on through whatever lies between, so those instructions — another
+    /// function's — are not looked at.
     package static func referencedAddresses(machineCode: Data, startAddress: UInt64) -> [UInt64] {
         guard let instructions = try? CapstoneThunkDecoder.decodeFunction(machineCode: machineCode, startAddress: startAddress, maximumInstructionCount: maximumInstructionCount),
               let lastInstruction = instructions.last
         else { return [] }
+        if case .branch(let target) = instructions[0].operation {
+            return [target]
+        }
         let functionEnd = lastInstruction.address &+ 4
         var tracker = ThunkRegisterTracker()
         var addresses: [UInt64] = []

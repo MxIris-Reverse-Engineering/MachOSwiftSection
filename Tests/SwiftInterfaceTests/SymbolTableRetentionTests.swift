@@ -31,7 +31,7 @@ import OrderedCollections
 /// the export below is what creates the population under test.
 @Suite(.serialized)
 final class SymbolTableRetentionTests: MachOFileTests, @unchecked Sendable {
-    override class var fileName: MachOFileName { .SymbolTestsCore }
+    override class var fileName: MachOFileName { .SwiftFixture }
 
     @Test func storedDeclarationSymbolsDoNotRetainTheSharedTable() async throws {
         let builder = try SwiftInterfaceBuilder(

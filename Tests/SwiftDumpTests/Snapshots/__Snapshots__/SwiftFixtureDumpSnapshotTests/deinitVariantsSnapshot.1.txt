@@ -1,0 +1,135 @@
+// MARK: - Types
+
+enum SwiftFixture.DeinitVariants {}
+class SwiftFixture.DeinitVariants.SimpleDeinitTest {
+    var value: Swift.Int
+
+    /* [Getter] */ SwiftFixture.DeinitVariants.SimpleDeinitTest.value.getter : Swift.Int
+    /* [Setter] */ SwiftFixture.DeinitVariants.SimpleDeinitTest.value.setter : Swift.Int
+    /* [Modify] */ SwiftFixture.DeinitVariants.SimpleDeinitTest.value.modify : Swift.Int
+    /* [ Init ] */ SwiftFixture.DeinitVariants.SimpleDeinitTest.__allocating_init() -> SwiftFixture.DeinitVariants.SimpleDeinitTest
+
+    /* Allocator */
+    SwiftFixture.DeinitVariants.SimpleDeinitTest.__allocating_init() -> SwiftFixture.DeinitVariants.SimpleDeinitTest
+
+    /* Deallocator */
+    SwiftFixture.DeinitVariants.SimpleDeinitTest.__deallocating_deinit
+
+    /* Constructor */
+    SwiftFixture.DeinitVariants.SimpleDeinitTest.init() -> SwiftFixture.DeinitVariants.SimpleDeinitTest
+
+    /* Destructor */
+    SwiftFixture.DeinitVariants.SimpleDeinitTest.deinit
+
+    /* Variable */
+    SwiftFixture.DeinitVariants.SimpleDeinitTest.value.getter : Swift.Int
+    SwiftFixture.DeinitVariants.SimpleDeinitTest.value.setter : Swift.Int
+
+    /* [Method] Allocator */
+    method descriptor for SwiftFixture.DeinitVariants.SimpleDeinitTest.__allocating_init() -> SwiftFixture.DeinitVariants.SimpleDeinitTest
+
+    /* [Method] Variable */
+    method descriptor for SwiftFixture.DeinitVariants.SimpleDeinitTest.value.getter : Swift.Int
+    method descriptor for SwiftFixture.DeinitVariants.SimpleDeinitTest.value.setter : Swift.Int
+}
+class SwiftFixture.DeinitVariants.DeinitWithWorkTest {
+    var resource: Swift.Int
+
+    /* [Getter] */ SwiftFixture.DeinitVariants.DeinitWithWorkTest.resource.getter : Swift.Int
+    /* [Setter] */ SwiftFixture.DeinitVariants.DeinitWithWorkTest.resource.setter : Swift.Int
+    /* [Modify] */ SwiftFixture.DeinitVariants.DeinitWithWorkTest.resource.modify : Swift.Int
+    /* [ Init ] */ SwiftFixture.DeinitVariants.DeinitWithWorkTest.__allocating_init() -> SwiftFixture.DeinitVariants.DeinitWithWorkTest
+
+    /* Allocator */
+    SwiftFixture.DeinitVariants.DeinitWithWorkTest.__allocating_init() -> SwiftFixture.DeinitVariants.DeinitWithWorkTest
+
+    /* Deallocator */
+    SwiftFixture.DeinitVariants.DeinitWithWorkTest.__deallocating_deinit
+
+    /* Constructor */
+    SwiftFixture.DeinitVariants.DeinitWithWorkTest.init() -> SwiftFixture.DeinitVariants.DeinitWithWorkTest
+
+    /* Destructor */
+    SwiftFixture.DeinitVariants.DeinitWithWorkTest.deinit
+
+    /* Variable */
+    SwiftFixture.DeinitVariants.DeinitWithWorkTest.resource.getter : Swift.Int
+    SwiftFixture.DeinitVariants.DeinitWithWorkTest.resource.setter : Swift.Int
+
+    /* [Method] Allocator */
+    method descriptor for SwiftFixture.DeinitVariants.DeinitWithWorkTest.__allocating_init() -> SwiftFixture.DeinitVariants.DeinitWithWorkTest
+
+    /* [Method] Variable */
+    method descriptor for SwiftFixture.DeinitVariants.DeinitWithWorkTest.resource.getter : Swift.Int
+    method descriptor for SwiftFixture.DeinitVariants.DeinitWithWorkTest.resource.setter : Swift.Int
+}
+actor SwiftFixture.DeinitVariants.ActorDeinitTest {
+    var $defaultActor: Builtin.DefaultActorStorage
+    var state: Swift.Int
+
+    /* [Getter] */ SwiftFixture.DeinitVariants.ActorDeinitTest.state.getter : Swift.Int
+    /* [Setter] */ SwiftFixture.DeinitVariants.ActorDeinitTest.state.setter : Swift.Int
+    /* [Modify] */ SwiftFixture.DeinitVariants.ActorDeinitTest.state.modify : Swift.Int
+    /* [ Init ] */ SwiftFixture.DeinitVariants.ActorDeinitTest.__allocating_init() -> SwiftFixture.DeinitVariants.ActorDeinitTest
+
+    /* Allocator */
+    SwiftFixture.DeinitVariants.ActorDeinitTest.__allocating_init() -> SwiftFixture.DeinitVariants.ActorDeinitTest
+
+    /* Deallocator */
+    SwiftFixture.DeinitVariants.ActorDeinitTest.__deallocating_deinit
+
+    /* Constructor */
+    SwiftFixture.DeinitVariants.ActorDeinitTest.init() -> SwiftFixture.DeinitVariants.ActorDeinitTest
+
+    /* Destructor */
+    SwiftFixture.DeinitVariants.ActorDeinitTest.deinit
+
+    /* Variable */
+    SwiftFixture.DeinitVariants.ActorDeinitTest.state.getter : Swift.Int
+    SwiftFixture.DeinitVariants.ActorDeinitTest.state.setter : Swift.Int
+    SwiftFixture.DeinitVariants.ActorDeinitTest.unownedExecutor.getter : Swift.UnownedSerialExecutor
+
+    /* [Method] Allocator */
+    method descriptor for SwiftFixture.DeinitVariants.ActorDeinitTest.__allocating_init() -> SwiftFixture.DeinitVariants.ActorDeinitTest
+
+    /* [Method] Variable */
+    method descriptor for SwiftFixture.DeinitVariants.ActorDeinitTest.state.getter : Swift.Int
+    method descriptor for SwiftFixture.DeinitVariants.ActorDeinitTest.state.setter : Swift.Int
+}
+class SwiftFixture.DeinitVariants.GenericDeinitTest<A> {
+    var element: A
+
+    /* [Getter] */ SwiftFixture.DeinitVariants.GenericDeinitTest.element.getter : A
+    /* [Setter] */ SwiftFixture.DeinitVariants.GenericDeinitTest.element.setter : A
+    /* [Modify] */ SwiftFixture.DeinitVariants.GenericDeinitTest.element.modify : A
+    /* [ Init ] */ SwiftFixture.DeinitVariants.GenericDeinitTest.__allocating_init(element: A) -> SwiftFixture.DeinitVariants.GenericDeinitTest<A>
+
+    /* Allocator */
+    SwiftFixture.DeinitVariants.GenericDeinitTest.__allocating_init(element: A) -> SwiftFixture.DeinitVariants.GenericDeinitTest<A>
+
+    /* Deallocator */
+    SwiftFixture.DeinitVariants.GenericDeinitTest.__deallocating_deinit
+
+    /* Constructor */
+    SwiftFixture.DeinitVariants.GenericDeinitTest.init(element: A) -> SwiftFixture.DeinitVariants.GenericDeinitTest<A>
+
+    /* Destructor */
+    SwiftFixture.DeinitVariants.GenericDeinitTest.deinit
+
+    /* Variable */
+    SwiftFixture.DeinitVariants.GenericDeinitTest.element.getter : A
+    SwiftFixture.DeinitVariants.GenericDeinitTest.element.setter : A
+
+    /* [Method] Allocator */
+    method descriptor for SwiftFixture.DeinitVariants.GenericDeinitTest.__allocating_init(element: A) -> SwiftFixture.DeinitVariants.GenericDeinitTest<A>
+
+    /* [Method] Variable */
+    method descriptor for SwiftFixture.DeinitVariants.GenericDeinitTest.element.getter : A
+    method descriptor for SwiftFixture.DeinitVariants.GenericDeinitTest.element.setter : A
+}
+
+// MARK: - Protocol Conformances
+
+extension SwiftFixture.DeinitVariants.ActorDeinitTest: Swift.Actor {
+    protocol witness for Swift.Actor.unownedExecutor.getter : Swift.UnownedSerialExecutor in conformance SwiftFixture.DeinitVariants.ActorDeinitTest : Swift.Actor in SwiftFixture
+}

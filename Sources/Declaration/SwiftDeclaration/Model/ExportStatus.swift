@@ -24,7 +24,7 @@ import MachOSwiftSection
 /// second depends on how they were stripped. An image that keeps its local
 /// symbols carries one at every descriptor: over SwiftUICore (dyld shared
 /// cache and iOS 18.5 simulator runtime), in-process libswiftCore and the
-/// `SymbolTestsCore` fixture, all 8171 declarations resolved to ``exported``
+/// `SwiftFixture` fixture, all 8171 declarations resolved to ``exported``
 /// or ``notExported``. One that does not — AppKit in the macOS 27.2 dyld
 /// shared cache keeps only its exported, imported and `_symbolic` symbols —
 /// has nothing at a non-exported descriptor, and every Swift type it
@@ -103,7 +103,7 @@ extension ExportStatus {
 extension ExportStatus {
     /// A type's status, ruled by its nominal type descriptor symbol (`…Mn`).
     /// The descriptor is the one symbol every nominal type owns regardless of
-    /// what else got exported — on the `SymbolTestsCore` fixture the exported
+    /// what else got exported — on the `SwiftFixture` fixture the exported
     /// `Mn` and `Ma` (metadata accessor) sets coincide exactly.
     package static func resolve(
         forNominalTypeDescriptor descriptor: some ContextDescriptorProtocol,

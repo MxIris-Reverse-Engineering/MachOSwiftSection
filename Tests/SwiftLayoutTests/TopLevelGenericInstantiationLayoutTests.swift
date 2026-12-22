@@ -21,7 +21,7 @@ import Demangling
 final class TopLevelGenericInstantiationLayoutTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
 
     /// A concrete instantiation to check: the generic type's short name under
-    /// `SymbolTestsCore.GenericFieldLayout`, the static substitution argument
+    /// `SwiftFixture.GenericFieldLayout`, the static substitution argument
     /// (a `.type`-wrapped type node), and the matching runtime metatype passed
     /// to the metadata accessor for the ground truth.
     private struct Instantiation {
@@ -54,7 +54,7 @@ final class TopLevelGenericInstantiationLayoutTests: MachOSwiftSectionFixtureTes
         ]
 
         for instantiation in instantiations {
-            let qualifiedTypeName = "SymbolTestsCore.GenericFieldLayout.\(instantiation.shortName)"
+            let qualifiedTypeName = "SwiftFixture.GenericFieldLayout.\(instantiation.shortName)"
             let label = "\(qualifiedTypeName)<\(instantiation.runtimeArgument)>"
             let aggregate = try fieldLayout(
                 ofGenericQualifiedTypeName: qualifiedTypeName,
@@ -86,7 +86,7 @@ final class TopLevelGenericInstantiationLayoutTests: MachOSwiftSectionFixtureTes
         let aggregate = try calculator.fieldLayout(forInstantiationMangledName: mangledName)
         let runtimeOffsets = try #require(
             try runtimeFieldOffsets(
-                ofGenericQualifiedTypeName: "SymbolTestsCore.GenericFieldLayout.GenericStructNonRequirement",
+                ofGenericQualifiedTypeName: "SwiftFixture.GenericFieldLayout.GenericStructNonRequirement",
                 argumentMetatype: Int.self,
                 in: machO
             ),
@@ -106,7 +106,7 @@ final class TopLevelGenericInstantiationLayoutTests: MachOSwiftSectionFixtureTes
 
         let valueArgument = Node.create(kind: .type, child: Node.create(kind: .integer, index: 4))
         let aggregate = try fieldLayout(
-            ofGenericQualifiedTypeName: "SymbolTestsCore.GenericFieldLayout.GenericStructNonRequirement",
+            ofGenericQualifiedTypeName: "SwiftFixture.GenericFieldLayout.GenericStructNonRequirement",
             genericArguments: [valueArgument],
             with: calculator,
             in: machO
@@ -129,7 +129,7 @@ final class TopLevelGenericInstantiationLayoutTests: MachOSwiftSectionFixtureTes
         fieldName: String,
         in machO: MachOImage
     ) throws -> MangledName? {
-        let qualifiedTypeName = "SymbolTestsCore.GenericFieldLayout.\(holderShortName)"
+        let qualifiedTypeName = "SwiftFixture.GenericFieldLayout.\(holderShortName)"
         for contextDescriptor in try machO.swift.contextDescriptors {
             guard let descriptor = contextDescriptor.typeContextDescriptorWrapper, descriptor.isStruct || descriptor.isClass else { continue }
             guard

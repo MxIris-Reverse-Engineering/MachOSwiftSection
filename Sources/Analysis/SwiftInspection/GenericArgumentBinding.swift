@@ -65,38 +65,16 @@ public struct GenericArgumentBinding: Sendable, Hashable {
     /// to — a concern of layout, not of naming.
     public func substituting(in node: Node) -> Node {
         guard !isEmpty else { return node }
-        var rewrittenNodes: [ObjectIdentifier: Node] = [:]
-        return substitute(node, rewrittenNodes: &rewrittenNodes)
-    }
-
-    // The tree a demangler hands back is a DAG — every back-reference to a
-    // substitution is the same instance — so the walk is memoized by identity
-    // and stays linear in the unique nodes. A subtree with nothing to
-    // substitute comes back as the same instance.
-    private func substitute(_ node: Node, rewrittenNodes: inout [ObjectIdentifier: Node]) -> Node {
-        if let rewrittenNode = rewrittenNodes[ObjectIdentifier(node)] {
-            return rewrittenNode
-        }
-        let rewrittenNode: Node
-        if node.kind == .dependentGenericParamType, let argument = boundArgument(of: node) {
+        // Never inside a declaration the tree names — an opaque type's
+        // defining function, a local type's enclosing method, a constrained
+        // extension's signature: their parameters are their own
+        // (`substitutingGenericParameters(_:)`).
+        return node.substitutingGenericParameters { parameterNode in
+            guard let argument = boundArgument(of: parameterNode) else { return nil }
             // The parameter node sits inside a `.type` wrapper already, so the
             // argument's own wrapper is dropped to leave exactly one.
-            rewrittenNode = argument.firstChild ?? argument
-        } else {
-            var rewrittenChildren: [Node] = []
-            rewrittenChildren.reserveCapacity(node.children.count)
-            var hasRewrittenChild = false
-            for child in node.children {
-                let rewrittenChild = substitute(child, rewrittenNodes: &rewrittenNodes)
-                hasRewrittenChild = hasRewrittenChild || rewrittenChild !== child
-                rewrittenChildren.append(rewrittenChild)
-            }
-            // A node's children and contents are mutually exclusive, so a node
-            // rebuilt from its children alone loses nothing.
-            rewrittenNode = hasRewrittenChild ? Node.createTransient(kind: node.kind, children: rewrittenChildren) : node
+            return argument.firstChild ?? argument
         }
-        rewrittenNodes[ObjectIdentifier(node)] = rewrittenNode
-        return rewrittenNode
     }
 
     private func boundArgument(of parameterNode: Node) -> Node? {

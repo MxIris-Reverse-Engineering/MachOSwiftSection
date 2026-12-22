@@ -27,7 +27,7 @@ import OrderedCollections
 /// "this class has no usable parent" case, which most classes take).
 @Suite(.serialized)
 final class SubclassMapMaterializationFailureTests: MachOFileTests, @unchecked Sendable {
-    override class var fileName: MachOFileName { .SymbolTestsCore }
+    override class var fileName: MachOFileName { .SwiftFixture }
 
     private func preparedIndexer(
         eventHandlers: [any SwiftIndexEvents.Handler] = []

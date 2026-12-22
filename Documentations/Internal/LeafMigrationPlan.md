@@ -243,7 +243,7 @@ helpers in Phase 7.
 
 ## After everything builds (tests)
 
-- Regenerate baselines: build the SymbolTests fixture, run
+- Regenerate baselines: build the SwiftFixture fixture, run
   `swift package --allow-writing-to-package-directory regen-baselines`, review
   `git diff Tests/.../__Baseline__/` and the SnapshotTesting `__Snapshots__/` diffs for
   drift. The migration is orchestration-only (who-calls-whom); comment content,

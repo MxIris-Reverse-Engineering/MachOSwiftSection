@@ -14,7 +14,7 @@ import MachOKit
 /// `Tj`/`Tq`/`Tu` derived entry-point forms — the query the `not exported`
 /// annotation rides on.
 ///
-/// The fixture (`SymbolTestsCore`, a library-evolution Release build) has
+/// The fixture (`SwiftFixture`, a library-evolution Release build) has
 /// exactly the shape that motivated the derived-form query: public members'
 /// implementation symbols are trie-absent while their dispatch thunks are
 /// exported, so the bare query alone would flag every public member.
@@ -22,7 +22,7 @@ import MachOKit
 /// Serialized: several tests share the cached per-file storage.
 @Suite(.serialized)
 final class ExportedSymbolFactsTests: MachOFileTests, @unchecked Sendable {
-    override class var fileName: MachOFileName { .SymbolTestsCore }
+    override class var fileName: MachOFileName { .SwiftFixture }
 
     private var storage: SwiftSymbolIndexStore.Storage {
         get throws {
@@ -65,7 +65,7 @@ final class ExportedSymbolFactsTests: MachOFileTests, @unchecked Sendable {
     /// query recognizes the exported thunk and answers `true`.
     @Test func derivedFormQueryRecognizesThunkOnlyExportedMember() throws {
         let unsafeMachOFile = machOFile
-        let implementationName = "_$s15SymbolTestsCore6ActorsO9ActorTestC11mutateStateyyF"
+        let implementationName = "_$s12SwiftFixture6ActorsO9ActorTestC11mutateStateyyF"
         #expect(SwiftSymbolIndexStore.shared.isExported(name: implementationName, in: unsafeMachOFile) == false)
         #expect(SwiftSymbolIndexStore.shared.isExported(name: implementationName + "Tj", in: unsafeMachOFile) == true)
         #expect(SwiftSymbolIndexStore.shared.isExportedIncludingDerivedSymbols(name: implementationName, in: unsafeMachOFile) == true)
@@ -81,7 +81,7 @@ final class ExportedSymbolFactsTests: MachOFileTests, @unchecked Sendable {
     /// implicit init emits no implementation symbol at all).
     @Test func internalSynthesizedInitStaysNotExportedUnderDerivedFormQuery() throws {
         let unsafeMachOFile = machOFile
-        let implementationName = "_$s15SymbolTestsCore013AsyncSequenceB0O07GenericdE4TestV0D8IteratorVAGy_x_GycfC"
+        let implementationName = "_$s12SwiftFixture18AsyncSequenceTestsO07GenericcD4TestV0C8IteratorVAGy_x_GycfC"
         #expect(SwiftSymbolIndexStore.shared.isExported(name: implementationName, in: unsafeMachOFile) == false)
         #expect(SwiftSymbolIndexStore.shared.isExportedIncludingDerivedSymbols(name: implementationName, in: unsafeMachOFile) == false)
     }

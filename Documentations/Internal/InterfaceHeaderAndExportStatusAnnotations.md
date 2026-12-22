@@ -24,7 +24,7 @@
 
 ## 派生符号形态：裸查名字是错的
 
-第一版按成员实现符号裸查导出集，SymbolTestsCore（library-evolution Release 构建）当场全军覆没：**public 成员的实现符号照例不在 trie 里**——外部调用方经导出的 `Tj` dispatch thunk 派发，实现符号保持 local。裸查会把整个 resilient 库标满。
+第一版按成员实现符号裸查导出集，SwiftFixture（library-evolution Release 构建）当场全军覆没：**public 成员的实现符号照例不在 trie 里**——外部调用方经导出的 `Tj` dispatch thunk 派发，实现符号保持 local。裸查会把整个 resilient 库标满。
 
 issue #106 作者的验证法是「该成员的**任何**符号在导出表零命中」，对应实现 `isExportedIncludingDerivedSymbols(name:)`：查 `name` 本身 + `Tj` / `Tq` / `Tu` / `TjTu` 四个追加后缀形态（Swift mangling 的派生符号恰好是原名追加后缀）。每查一次是一次 permutation 二分，O(5·log n)。
 

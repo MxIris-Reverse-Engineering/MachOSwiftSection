@@ -23,7 +23,7 @@ import Semantic
 /// through sourcekitd (tens of seconds) and caches the extraction under
 /// `Application Support/swift-type-indexing/SDKIndexer/`.
 final class TypeNameProviderMachOFileTests: MachOFileTests, @unchecked Sendable {
-    override class var fileName: MachOFileName { .SymbolTestsCore }
+    override class var fileName: MachOFileName { .SwiftFixture }
 
     @available(macOS 13.0, *)
     private func buildInterface(resolvingCModuleNames: Bool) async throws -> String {

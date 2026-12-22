@@ -70,7 +70,7 @@ enum Interface {
 
     /// A file on disk.
     class File: SwiftSectionTestingSupport.MachOFileTests, nonisolated InterfaceDumpTests, @unchecked Sendable {
-        override class var fileName: MachOFileName { .SymbolTestsCore }
+        override class var fileName: MachOFileName { .SwiftFixture }
 
         @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
         @Test func swiftInterfaceFile() async throws {

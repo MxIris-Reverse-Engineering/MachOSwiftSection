@@ -14,7 +14,7 @@ import OrderedCollections
 
 /// The shapes RuntimeViewer draws its comment tags and folds from (evolution
 /// proposal `comment-structure`), read from the table a marked print of the
-/// SymbolTestsCore fixture separates to: a field offset and the tree under
+/// SwiftFixture fixture separates to: a field offset and the tree under
 /// it, an enum's layout summary and one case's block, a tuple's type layout,
 /// and the segments of the one-line comments.
 @Suite(.serialized)
@@ -76,8 +76,8 @@ final class CommentStructureShapeTests: MachOSwiftSectionFixtureTests, @unchecke
     @Test(arguments: [false, true])
     func aFieldOffsetHoldsItsTreeAsNestedRegions(inProcess: Bool) async throws {
         let printed = inProcess
-            ? try await Self.markedPrint(ofTypeNamed: "SymbolTestsCore.BuiltinTypeFields.PrimitiveTypesTest", in: machOImage)
-            : try await Self.markedPrint(ofTypeNamed: "SymbolTestsCore.BuiltinTypeFields.PrimitiveTypesTest", in: machOFile)
+            ? try await Self.markedPrint(ofTypeNamed: "SwiftFixture.BuiltinTypeFields.PrimitiveTypesTest", in: machOImage)
+            : try await Self.markedPrint(ofTypeNamed: "SwiftFixture.BuiltinTypeFields.PrimitiveTypesTest", in: machOFile)
         let rootIndex = try #require(printed.regionIndices(ofKind: .fieldOffset).first { printed.text(ofRegionAt: $0).hasPrefix("// Field offset: 0x8\n") })
         #expect(printed.segments(ofRegionAt: rootIndex).map(\.role) == ["marker", "label", "separator", "value"])
 
@@ -110,7 +110,7 @@ final class CommentStructureShapeTests: MachOSwiftSectionFixtureTests, @unchecke
     /// the payload area, a summary of five facts, and for each case a block
     /// of one region per line.
     @Test func anEnumLayoutIsASummaryAndOneBlockPerCase() async throws {
-        let printed = try await Self.markedPrint(ofTypeNamed: "SymbolTestsCore.CodableTests.CodableEnumTest", in: machOFile)
+        let printed = try await Self.markedPrint(ofTypeNamed: "SwiftFixture.CodableTests.CodableEnumTest", in: machOFile)
         let summaryIndex = try #require(printed.regionIndices(ofKind: .enumLayoutSummary).first)
         #expect(printed.firstSegmentText(ofRegionAt: summaryIndex, role: .label) == "Tagged Multi-Payload (tag bytes after the payload area)")
         #expect(printed.segments(ofRegionAt: summaryIndex).filter { $0.role == "key" }.map(\.text) == [
@@ -140,7 +140,7 @@ final class CommentStructureShapeTests: MachOSwiftSectionFixtureTests, @unchecke
     /// In process, a tuple field's layout is a block: one region over all of
     /// it, a region for each element.
     @Test func aTupleTypeLayoutIsOneRegionWithARegionPerElement() async throws {
-        let printed = try await Self.markedPrint(ofTypeNamed: "SymbolTestsCore.BuiltinTypeFields.TupleBuiltinTest", in: machOImage)
+        let printed = try await Self.markedPrint(ofTypeNamed: "SwiftFixture.BuiltinTypeFields.TupleBuiltinTest", in: machOImage)
         let blockIndex = try #require(printed.regionIndices(ofKind: .typeLayout).first { printed.text(ofRegionAt: $0).hasPrefix("/* Type Layout */\n") })
         let elementIndices = printed.childRegionIndices(of: blockIndex)
         #expect(elementIndices.count == 2)
@@ -150,7 +150,7 @@ final class CommentStructureShapeTests: MachOSwiftSectionFixtureTests, @unchecke
     }
 
     @Test func anOffsetThatCouldNotBeComputedSaysWhy() async throws {
-        let printed = try await Self.markedPrint(ofTypeNamed: "SymbolTestsCore.AccessorFunctionReferences.NoncopyableGenericBoxTest", in: machOFile)
+        let printed = try await Self.markedPrint(ofTypeNamed: "SwiftFixture.AccessorFunctionReferences.NoncopyableGenericBoxTest", in: machOFile)
         let unknownIndex = try #require(printed.regionIndices(ofKind: .fieldOffsetUnknown).first)
         #expect(printed.segments(ofRegionAt: unknownIndex).map(\.text) == ["// ", "Field offset", ": ", "unknown", " (", "generic parameter not substituted", ")"])
         #expect(printed.segments(ofRegionAt: unknownIndex).map(\.role) == ["marker", "label", "separator", "value", "separator", "text", "separator"])

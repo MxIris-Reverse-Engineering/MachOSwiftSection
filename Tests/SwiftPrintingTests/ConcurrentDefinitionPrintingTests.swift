@@ -11,7 +11,7 @@ import SwiftDeclarationRendering
 import SwiftSectionFixtureSupport
 import OrderedCollections
 
-/// Printing the SymbolTestsCore fixture's definitions from several tasks at
+/// Printing the SwiftFixture fixture's definitions from several tasks at
 /// once reads byte for byte as printing them one after another (evolution
 /// proposal `concurrent-definition-printing`).
 ///

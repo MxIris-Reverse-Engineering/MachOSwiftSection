@@ -4,12 +4,12 @@ import MachO
 import SwiftDiffing
 import SwiftSectionKit
 
-/// `snapshot`, `diff` and `evolution` against the SymbolTestsCore fixture:
+/// `snapshot`, `diff` and `evolution` against the SwiftFixture fixture:
 /// what each produces, how a snapshot document and a binary mix as inputs,
 /// and the verdict a CI gate reads.
 @Suite
 struct ABIRequestTests {
-    private static let fixture = SnapshotSource.path(FixtureFiles.symbolTestsCore)
+    private static let fixture = SnapshotSource.path(FixtureFiles.swiftFixture)
 
     /// The fixture indexed once for the whole suite: every test that only
     /// needs a snapshot document starts from this one instead of indexing the
@@ -37,10 +37,10 @@ struct ABIRequestTests {
 
         let provenance = try #require(document.provenance)
         #expect(provenance.label == "1.0")
-        #expect(provenance.binaryPath == FixtureFiles.symbolTestsCore)
+        #expect(provenance.binaryPath == FixtureFiles.swiftFixture)
         #expect(provenance.generatorVersion == "9.9.9")
         #expect(provenance.createdAt == Date(timeIntervalSince1970: 1_800_000_000))
-        #expect(output.messages(of: .progress) == ["Indexing \(FixtureFiles.symbolTestsCore)…"])
+        #expect(output.messages(of: .progress) == ["Indexing \(FixtureFiles.swiftFixture)…"])
         #expect(output.indexingLabels == ["1.0"])
     }
 
@@ -278,7 +278,7 @@ struct ABIRequestTests {
     func annotatedEvolutionRefusesConflictingPlatforms(buildPlatform: Int32, expectedPlatforms: [String]) async throws {
         let directoryURL = try FixtureFiles.makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directoryURL) }
-        let copyPath = try FixtureFiles.makeCopy(of: FixtureFiles.symbolTestsCore, buildPlatform: buildPlatform, in: directoryURL)
+        let copyPath = try FixtureFiles.makeCopy(of: FixtureFiles.swiftFixture, buildPlatform: buildPlatform, in: directoryURL)
 
         let output = RecordingOutput()
         await #expect(throws: AvailabilityPlatformInferenceError.conflictingPlatforms(expectedPlatforms)) {
@@ -294,7 +294,7 @@ struct ABIRequestTests {
     func annotatedEvolutionRefusesAnUnspellablePlatform() async throws {
         let directoryURL = try FixtureFiles.makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directoryURL) }
-        let copyPath = try FixtureFiles.makeCopy(of: FixtureFiles.symbolTestsCore, buildPlatform: PLATFORM_DRIVERKIT, in: directoryURL)
+        let copyPath = try FixtureFiles.makeCopy(of: FixtureFiles.swiftFixture, buildPlatform: PLATFORM_DRIVERKIT, in: directoryURL)
 
         let output = RecordingOutput()
         await #expect(throws: AvailabilityPlatformInferenceError.noPlatform(path: copyPath)) {

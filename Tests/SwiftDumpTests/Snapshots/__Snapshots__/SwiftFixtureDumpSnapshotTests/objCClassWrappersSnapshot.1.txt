@@ -1,0 +1,53 @@
+// MARK: - Types
+
+enum SwiftFixture.ObjCClassWrapperFixtures {}
+@objc(SwiftFixtureObjCBridgeClass)
+class SwiftFixture.ObjCClassWrapperFixtures.ObjCBridge: NSObject {
+    // ObjC ancestor chain: NSObject
+
+    var label: Swift.String
+
+    /* [Getter] */ SwiftFixture.ObjCClassWrapperFixtures.ObjCBridge.label.getter : Swift.String
+    /* [Setter] */ SwiftFixture.ObjCClassWrapperFixtures.ObjCBridge.label.setter : Swift.String
+    /* [Modify] */ SwiftFixture.ObjCClassWrapperFixtures.ObjCBridge.label.modify : Swift.String
+
+    /* Allocator */
+    SwiftFixture.ObjCClassWrapperFixtures.ObjCBridge.__allocating_init() -> SwiftFixture.ObjCClassWrapperFixtures.ObjCBridge // overrides -[NSObject init] (To thunk symbol at the IMP)
+
+    /* Deallocator */
+    merged SwiftFixture.ObjCClassWrapperFixtures.ObjCBridge.__deallocating_deinit
+    SwiftFixture.ObjCClassWrapperFixtures.ObjCBridge.__deallocating_deinit
+
+    /* Constructor */
+    SwiftFixture.ObjCClassWrapperFixtures.ObjCBridge.init() -> SwiftFixture.ObjCClassWrapperFixtures.ObjCBridge // overrides -[NSObject init] (To thunk symbol at the IMP)
+
+    /* Variable */
+    SwiftFixture.ObjCClassWrapperFixtures.ObjCBridge.label.getter : Swift.String // @objc -[SwiftFixtureObjCBridgeClass label] (To thunk symbol at the IMP)
+    SwiftFixture.ObjCClassWrapperFixtures.ObjCBridge.label.setter : Swift.String // @objc -[SwiftFixtureObjCBridgeClass setLabel:] (To thunk symbol at the IMP)
+
+    /* [Method] Variable */
+    method descriptor for SwiftFixture.ObjCClassWrapperFixtures.ObjCBridge.label.getter : Swift.String
+    method descriptor for SwiftFixture.ObjCClassWrapperFixtures.ObjCBridge.label.setter : Swift.String
+}
+@objc(SwiftFixtureObjCBridgeWithProto)
+class SwiftFixture.ObjCClassWrapperFixtures.ObjCBridgeWithProto: NSObject {
+    // ObjC ancestor chain: NSObject
+    // ObjC protocols: SwiftFixture.ObjCClassWrapperFixtures.ObjCProto
+
+    /* [Method] */ func SwiftFixture.ObjCClassWrapperFixtures.ObjCBridgeWithProto.ping() -> ()
+
+    /* Allocator */
+    SwiftFixture.ObjCClassWrapperFixtures.ObjCBridgeWithProto.__allocating_init() -> SwiftFixture.ObjCClassWrapperFixtures.ObjCBridgeWithProto // overrides -[NSObject init] (To thunk symbol at the IMP)
+
+    /* Deallocator */
+    SwiftFixture.ObjCClassWrapperFixtures.ObjCBridgeWithProto.__deallocating_deinit
+
+    /* Constructor */
+    SwiftFixture.ObjCClassWrapperFixtures.ObjCBridgeWithProto.init() -> SwiftFixture.ObjCClassWrapperFixtures.ObjCBridgeWithProto // overrides -[NSObject init] (To thunk symbol at the IMP)
+
+    /* Function */
+    SwiftFixture.ObjCClassWrapperFixtures.ObjCBridgeWithProto.ping() -> () // @objc -[SwiftFixtureObjCBridgeWithProto ping] (To thunk symbol at the IMP)
+
+    /* [Method] Function */
+    method descriptor for SwiftFixture.ObjCClassWrapperFixtures.ObjCBridgeWithProto.ping() -> ()
+}

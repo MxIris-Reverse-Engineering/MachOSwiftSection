@@ -1,0 +1,1067 @@
+// MARK: - Types
+
+enum SwiftFixture.GenericFieldLayout {}
+struct SwiftFixture.GenericFieldLayout.GenericStructNonRequirement<A> {
+    var field1: Swift.Double
+    var field2: A
+    var field3: Swift.Int
+
+    /* Variable */
+    SwiftFixture.GenericFieldLayout.GenericStructNonRequirement.field1.setter : Swift.Double
+    SwiftFixture.GenericFieldLayout.GenericStructNonRequirement.field2.getter : A
+    SwiftFixture.GenericFieldLayout.GenericStructNonRequirement.field2.setter : A
+    SwiftFixture.GenericFieldLayout.GenericStructNonRequirement.field3.getter : Swift.Int
+    SwiftFixture.GenericFieldLayout.GenericStructNonRequirement.field3.setter : Swift.Int
+    SwiftFixture.GenericFieldLayout.GenericStructNonRequirement.field1.getter : Swift.Double
+}
+struct SwiftFixture.GenericFieldLayout.GenericStructLayoutRequirement<A> where A: AnyObject {
+    var field1: Swift.Double
+    var field2: A
+    var field3: Swift.Int
+
+    /* Variable */
+    SwiftFixture.GenericFieldLayout.GenericStructLayoutRequirement.field3.getter : Swift.Int
+    SwiftFixture.GenericFieldLayout.GenericStructLayoutRequirement.field3.setter : Swift.Int
+    SwiftFixture.GenericFieldLayout.GenericStructLayoutRequirement.field2.setter : A
+    SwiftFixture.GenericFieldLayout.GenericStructLayoutRequirement.field2.getter : A
+    SwiftFixture.GenericFieldLayout.GenericStructLayoutRequirement.field1.getter : Swift.Double
+    SwiftFixture.GenericFieldLayout.GenericStructLayoutRequirement.field1.setter : Swift.Double
+}
+struct SwiftFixture.GenericFieldLayout.GenericStructSwiftProtocolRequirement<A> where A: Swift.Equatable {
+    var field1: Swift.Double
+    var field2: A
+    var field3: Swift.Int
+
+    /* Variable */
+    SwiftFixture.GenericFieldLayout.GenericStructSwiftProtocolRequirement.field2.getter : A
+    SwiftFixture.GenericFieldLayout.GenericStructSwiftProtocolRequirement.field2.setter : A
+    SwiftFixture.GenericFieldLayout.GenericStructSwiftProtocolRequirement.field3.getter : Swift.Int
+    SwiftFixture.GenericFieldLayout.GenericStructSwiftProtocolRequirement.field3.setter : Swift.Int
+    SwiftFixture.GenericFieldLayout.GenericStructSwiftProtocolRequirement.field1.getter : Swift.Double
+    SwiftFixture.GenericFieldLayout.GenericStructSwiftProtocolRequirement.field1.setter : Swift.Double
+}
+struct SwiftFixture.GenericFieldLayout.GenericStructObjCProtocolRequirement<A> where A: NSCopying {
+    var field1: Swift.Double
+    var field2: A
+    var field3: Swift.Int
+
+    /* Variable */
+    SwiftFixture.GenericFieldLayout.GenericStructObjCProtocolRequirement.field2.getter : A
+    SwiftFixture.GenericFieldLayout.GenericStructObjCProtocolRequirement.field2.setter : A
+    SwiftFixture.GenericFieldLayout.GenericStructObjCProtocolRequirement.field1.getter : Swift.Double
+    SwiftFixture.GenericFieldLayout.GenericStructObjCProtocolRequirement.field1.setter : Swift.Double
+    SwiftFixture.GenericFieldLayout.GenericStructObjCProtocolRequirement.field3.getter : Swift.Int
+    SwiftFixture.GenericFieldLayout.GenericStructObjCProtocolRequirement.field3.setter : Swift.Int
+}
+class SwiftFixture.GenericFieldLayout.GenericClassNonRequirement<A> {
+    var field1: Swift.Double
+    var field2: A
+    var field3: Swift.Int
+
+    /* [Getter] */ SwiftFixture.GenericFieldLayout.GenericClassNonRequirement.field1.getter : Swift.Double
+    /* [Setter] */ SwiftFixture.GenericFieldLayout.GenericClassNonRequirement.field1.setter : Swift.Double
+    /* [Modify] */ SwiftFixture.GenericFieldLayout.GenericClassNonRequirement.field1.modify : Swift.Double
+    /* [Getter] */ SwiftFixture.GenericFieldLayout.GenericClassNonRequirement.field2.getter : A
+    /* [Setter] */ SwiftFixture.GenericFieldLayout.GenericClassNonRequirement.field2.setter : A
+    /* [Modify] */ SwiftFixture.GenericFieldLayout.GenericClassNonRequirement.field2.modify : A
+    /* [Getter] */ SwiftFixture.GenericFieldLayout.GenericClassNonRequirement.field3.getter : Swift.Int
+    /* [Setter] */ SwiftFixture.GenericFieldLayout.GenericClassNonRequirement.field3.setter : Swift.Int
+    /* [Modify] */ SwiftFixture.GenericFieldLayout.GenericClassNonRequirement.field3.modify : Swift.Int
+    /* [ Init ] */ SwiftFixture.GenericFieldLayout.GenericClassNonRequirement.__allocating_init(field1: Swift.Double, field2: A, field3: Swift.Int) -> SwiftFixture.GenericFieldLayout.GenericClassNonRequirement<A>
+
+    /* Allocator */
+    SwiftFixture.GenericFieldLayout.GenericClassNonRequirement.__allocating_init(field1: Swift.Double, field2: A, field3: Swift.Int) -> SwiftFixture.GenericFieldLayout.GenericClassNonRequirement<A>
+
+    /* Deallocator */
+    SwiftFixture.GenericFieldLayout.GenericClassNonRequirement.__deallocating_deinit
+
+    /* Constructor */
+    SwiftFixture.GenericFieldLayout.GenericClassNonRequirement.init(field1: Swift.Double, field2: A, field3: Swift.Int) -> SwiftFixture.GenericFieldLayout.GenericClassNonRequirement<A>
+
+    /* Destructor */
+    SwiftFixture.GenericFieldLayout.GenericClassNonRequirement.deinit
+
+    /* Variable */
+    SwiftFixture.GenericFieldLayout.GenericClassNonRequirement.field1.getter : Swift.Double
+    SwiftFixture.GenericFieldLayout.GenericClassNonRequirement.field1.setter : Swift.Double
+    SwiftFixture.GenericFieldLayout.GenericClassNonRequirement.field2.getter : A
+    SwiftFixture.GenericFieldLayout.GenericClassNonRequirement.field2.setter : A
+    SwiftFixture.GenericFieldLayout.GenericClassNonRequirement.field3.getter : Swift.Int
+    SwiftFixture.GenericFieldLayout.GenericClassNonRequirement.field3.setter : Swift.Int
+
+    /* [Method] Allocator */
+    method descriptor for SwiftFixture.GenericFieldLayout.GenericClassNonRequirement.__allocating_init(field1: Swift.Double, field2: A, field3: Swift.Int) -> SwiftFixture.GenericFieldLayout.GenericClassNonRequirement<A>
+
+    /* [Method] Variable */
+    method descriptor for SwiftFixture.GenericFieldLayout.GenericClassNonRequirement.field1.getter : Swift.Double
+    method descriptor for SwiftFixture.GenericFieldLayout.GenericClassNonRequirement.field1.setter : Swift.Double
+    method descriptor for SwiftFixture.GenericFieldLayout.GenericClassNonRequirement.field2.getter : A
+    method descriptor for SwiftFixture.GenericFieldLayout.GenericClassNonRequirement.field2.setter : A
+    method descriptor for SwiftFixture.GenericFieldLayout.GenericClassNonRequirement.field3.getter : Swift.Int
+    method descriptor for SwiftFixture.GenericFieldLayout.GenericClassNonRequirement.field3.setter : Swift.Int
+}
+class SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirement<A> where A: AnyObject {
+    var field1: Swift.Double
+    var field2: A
+    var field3: Swift.Int
+
+    /* [Getter] */ SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirement.field1.getter : Swift.Double
+    /* [Setter] */ SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirement.field1.setter : Swift.Double
+    /* [Modify] */ SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirement.field1.modify : Swift.Double
+    /* [Getter] */ SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirement.field2.getter : A
+    /* [Setter] */ SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirement.field2.setter : A
+    /* [Modify] */ SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirement.field2.modify : A
+    /* [Getter] */ SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirement.field3.getter : Swift.Int
+    /* [Setter] */ SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirement.field3.setter : Swift.Int
+    /* [Modify] */ SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirement.field3.modify : Swift.Int
+    /* [ Init ] */ SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirement.__allocating_init(field1: Swift.Double, field2: A, field3: Swift.Int) -> SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirement<A>
+
+    /* Allocator */
+    SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirement.__allocating_init(field1: Swift.Double, field2: A, field3: Swift.Int) -> SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirement<A>
+
+    /* Deallocator */
+    SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirement.__deallocating_deinit
+
+    /* Constructor */
+    SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirement.init(field1: Swift.Double, field2: A, field3: Swift.Int) -> SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirement<A>
+
+    /* Destructor */
+    SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirement.deinit
+
+    /* Variable */
+    SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirement.field2.getter : A
+    merged SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirement.field2.setter : A
+    SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirement.field1.getter : Swift.Double
+    SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirement.field3.getter : Swift.Int
+    SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirement.field2.setter : A
+    SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirement.field1.setter : Swift.Double
+    SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirement.field3.setter : Swift.Int
+
+    /* [Method] Allocator */
+    method descriptor for SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirement.__allocating_init(field1: Swift.Double, field2: A, field3: Swift.Int) -> SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirement<A>
+
+    /* [Method] Variable */
+    method descriptor for SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirement.field1.getter : Swift.Double
+    method descriptor for SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirement.field1.setter : Swift.Double
+    method descriptor for SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirement.field2.getter : A
+    method descriptor for SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirement.field2.setter : A
+    method descriptor for SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirement.field3.getter : Swift.Int
+    method descriptor for SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirement.field3.setter : Swift.Int
+}
+class SwiftFixture.GenericFieldLayout.GenericClassNonRequirementInheritNSObject<A>: NSObject {
+    // ObjC ancestor chain: NSObject
+
+    var field1: Swift.Double
+    var field2: A
+    var field3: Swift.Int
+
+    /* [Getter] */ SwiftFixture.GenericFieldLayout.GenericClassNonRequirementInheritNSObject.field1.getter : Swift.Double
+    /* [Setter] */ SwiftFixture.GenericFieldLayout.GenericClassNonRequirementInheritNSObject.field1.setter : Swift.Double
+    /* [Modify] */ SwiftFixture.GenericFieldLayout.GenericClassNonRequirementInheritNSObject.field1.modify : Swift.Double
+    /* [Getter] */ SwiftFixture.GenericFieldLayout.GenericClassNonRequirementInheritNSObject.field2.getter : A
+    /* [Setter] */ SwiftFixture.GenericFieldLayout.GenericClassNonRequirementInheritNSObject.field2.setter : A
+    /* [Modify] */ SwiftFixture.GenericFieldLayout.GenericClassNonRequirementInheritNSObject.field2.modify : A
+    /* [Getter] */ SwiftFixture.GenericFieldLayout.GenericClassNonRequirementInheritNSObject.field3.getter : Swift.Int
+    /* [Setter] */ SwiftFixture.GenericFieldLayout.GenericClassNonRequirementInheritNSObject.field3.setter : Swift.Int
+    /* [Modify] */ SwiftFixture.GenericFieldLayout.GenericClassNonRequirementInheritNSObject.field3.modify : Swift.Int
+    /* [ Init ] */ SwiftFixture.GenericFieldLayout.GenericClassNonRequirementInheritNSObject.__allocating_init(field1: Swift.Double, field2: A, field3: Swift.Int) -> SwiftFixture.GenericFieldLayout.GenericClassNonRequirementInheritNSObject<A>
+
+    /* Allocator */
+    SwiftFixture.GenericFieldLayout.GenericClassNonRequirementInheritNSObject.__allocating_init(field1: Swift.Double, field2: A, field3: Swift.Int) -> SwiftFixture.GenericFieldLayout.GenericClassNonRequirementInheritNSObject<A>
+    SwiftFixture.GenericFieldLayout.GenericClassNonRequirementInheritNSObject.__allocating_init() -> SwiftFixture.GenericFieldLayout.GenericClassNonRequirementInheritNSObject<A> // overrides -[NSObject init] (To thunk symbol at the IMP)
+
+    /* Deallocator */
+    merged SwiftFixture.GenericFieldLayout.GenericClassNonRequirementInheritNSObject.__deallocating_deinit
+    SwiftFixture.GenericFieldLayout.GenericClassNonRequirementInheritNSObject.__deallocating_deinit
+
+    /* Constructor */
+    SwiftFixture.GenericFieldLayout.GenericClassNonRequirementInheritNSObject.init(field1: Swift.Double, field2: A, field3: Swift.Int) -> SwiftFixture.GenericFieldLayout.GenericClassNonRequirementInheritNSObject<A>
+    SwiftFixture.GenericFieldLayout.GenericClassNonRequirementInheritNSObject.init() -> SwiftFixture.GenericFieldLayout.GenericClassNonRequirementInheritNSObject<A> // overrides -[NSObject init] (To thunk symbol at the IMP)
+
+    /* Variable */
+    SwiftFixture.GenericFieldLayout.GenericClassNonRequirementInheritNSObject.field1.getter : Swift.Double
+    SwiftFixture.GenericFieldLayout.GenericClassNonRequirementInheritNSObject.field1.setter : Swift.Double
+    SwiftFixture.GenericFieldLayout.GenericClassNonRequirementInheritNSObject.field2.getter : A
+    SwiftFixture.GenericFieldLayout.GenericClassNonRequirementInheritNSObject.field2.setter : A
+    SwiftFixture.GenericFieldLayout.GenericClassNonRequirementInheritNSObject.field3.getter : Swift.Int
+    SwiftFixture.GenericFieldLayout.GenericClassNonRequirementInheritNSObject.field3.setter : Swift.Int
+
+    /* [Method] Allocator */
+    method descriptor for SwiftFixture.GenericFieldLayout.GenericClassNonRequirementInheritNSObject.__allocating_init(field1: Swift.Double, field2: A, field3: Swift.Int) -> SwiftFixture.GenericFieldLayout.GenericClassNonRequirementInheritNSObject<A>
+
+    /* [Method] Variable */
+    method descriptor for SwiftFixture.GenericFieldLayout.GenericClassNonRequirementInheritNSObject.field1.getter : Swift.Double
+    method descriptor for SwiftFixture.GenericFieldLayout.GenericClassNonRequirementInheritNSObject.field1.setter : Swift.Double
+    method descriptor for SwiftFixture.GenericFieldLayout.GenericClassNonRequirementInheritNSObject.field2.getter : A
+    method descriptor for SwiftFixture.GenericFieldLayout.GenericClassNonRequirementInheritNSObject.field2.setter : A
+    method descriptor for SwiftFixture.GenericFieldLayout.GenericClassNonRequirementInheritNSObject.field3.getter : Swift.Int
+    method descriptor for SwiftFixture.GenericFieldLayout.GenericClassNonRequirementInheritNSObject.field3.setter : Swift.Int
+}
+class SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirementInheritNSObject<A>: NSObject where A: AnyObject {
+    // ObjC ancestor chain: NSObject
+
+    var field1: Swift.Double
+    var field2: A
+    var field3: Swift.Int
+
+    /* [Getter] */ SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirementInheritNSObject.field1.getter : Swift.Double
+    /* [Setter] */ SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirementInheritNSObject.field1.setter : Swift.Double
+    /* [Modify] */ SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirementInheritNSObject.field1.modify : Swift.Double
+    /* [Getter] */ SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirementInheritNSObject.field2.getter : A
+    /* [Setter] */ SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirementInheritNSObject.field2.setter : A
+    /* [Modify] */ SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirementInheritNSObject.field2.modify : A
+    /* [Getter] */ SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirementInheritNSObject.field3.getter : Swift.Int
+    /* [Setter] */ SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirementInheritNSObject.field3.setter : Swift.Int
+    /* [Modify] */ SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirementInheritNSObject.field3.modify : Swift.Int
+    /* [ Init ] */ SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirementInheritNSObject.__allocating_init(field1: Swift.Double, field2: A, field3: Swift.Int) -> SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirementInheritNSObject<A>
+
+    /* Allocator */
+    SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirementInheritNSObject.__allocating_init(field1: Swift.Double, field2: A, field3: Swift.Int) -> SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirementInheritNSObject<A>
+    SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirementInheritNSObject.__allocating_init() -> SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirementInheritNSObject<A> // overrides -[NSObject init] (To thunk symbol at the IMP)
+
+    /* Deallocator */
+    SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirementInheritNSObject.__deallocating_deinit
+
+    /* Constructor */
+    SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirementInheritNSObject.init(field1: Swift.Double, field2: A, field3: Swift.Int) -> SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirementInheritNSObject<A>
+    SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirementInheritNSObject.init() -> SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirementInheritNSObject<A> // overrides -[NSObject init] (To thunk symbol at the IMP)
+
+    /* Variable */
+    SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirementInheritNSObject.field1.getter : Swift.Double
+    SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirementInheritNSObject.field1.setter : Swift.Double
+    SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirementInheritNSObject.field2.getter : A
+    SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirementInheritNSObject.field2.setter : A
+    SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirementInheritNSObject.field3.getter : Swift.Int
+    SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirementInheritNSObject.field3.setter : Swift.Int
+    merged SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirementInheritNSObject.field2.setter : A
+
+    /* [Method] Allocator */
+    method descriptor for SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirementInheritNSObject.__allocating_init(field1: Swift.Double, field2: A, field3: Swift.Int) -> SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirementInheritNSObject<A>
+
+    /* [Method] Variable */
+    method descriptor for SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirementInheritNSObject.field1.getter : Swift.Double
+    method descriptor for SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirementInheritNSObject.field1.setter : Swift.Double
+    method descriptor for SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirementInheritNSObject.field2.getter : A
+    method descriptor for SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirementInheritNSObject.field2.setter : A
+    method descriptor for SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirementInheritNSObject.field3.getter : Swift.Int
+    method descriptor for SwiftFixture.GenericFieldLayout.GenericClassLayoutRequirementInheritNSObject.field3.setter : Swift.Int
+}
+struct SwiftFixture.GenericFieldLayout.Box<A> {
+    var value: A
+
+    /* Variable */
+    SwiftFixture.GenericFieldLayout.Box.value.getter : A
+    SwiftFixture.GenericFieldLayout.Box.value.setter : A
+}
+struct SwiftFixture.GenericFieldLayout.Pair<A, B> {
+    var first: A
+    var second: B
+
+    /* Variable */
+    merged SwiftFixture.GenericFieldLayout.Pair.second.getter : B
+    merged SwiftFixture.GenericFieldLayout.Pair.second.setter : B
+    SwiftFixture.GenericFieldLayout.Pair.second.getter : B
+    SwiftFixture.GenericFieldLayout.Pair.second.setter : B
+    SwiftFixture.GenericFieldLayout.Pair.first.getter : A
+    SwiftFixture.GenericFieldLayout.Pair.first.setter : A
+}
+enum SwiftFixture.GenericFieldLayout.SecondParameterPayloadEnum<A, B> {
+    case payload(B)
+    case empty
+}
+enum SwiftFixture.GenericFieldLayout.TwoPayloadGenericEnum<A, B> {
+    case first(A)
+    case second(B)
+}
+class SwiftFixture.GenericFieldLayout.GenericBaseClass<A> {
+    var baseValue: A
+
+    /* [Getter] */ SwiftFixture.GenericFieldLayout.GenericBaseClass.baseValue.getter : A
+    /* [Setter] */ SwiftFixture.GenericFieldLayout.GenericBaseClass.baseValue.setter : A
+    /* [Modify] */ SwiftFixture.GenericFieldLayout.GenericBaseClass.baseValue.modify : A
+    /* [ Init ] */ SwiftFixture.GenericFieldLayout.GenericBaseClass.__allocating_init(baseValue: A) -> SwiftFixture.GenericFieldLayout.GenericBaseClass<A>
+
+    /* Allocator */
+    SwiftFixture.GenericFieldLayout.GenericBaseClass.__allocating_init(baseValue: A) -> SwiftFixture.GenericFieldLayout.GenericBaseClass<A>
+
+    /* Deallocator */
+    SwiftFixture.GenericFieldLayout.GenericBaseClass.__deallocating_deinit
+
+    /* Constructor */
+    SwiftFixture.GenericFieldLayout.GenericBaseClass.init(baseValue: A) -> SwiftFixture.GenericFieldLayout.GenericBaseClass<A>
+
+    /* Destructor */
+    SwiftFixture.GenericFieldLayout.GenericBaseClass.deinit
+
+    /* Variable */
+    SwiftFixture.GenericFieldLayout.GenericBaseClass.baseValue.getter : A
+    SwiftFixture.GenericFieldLayout.GenericBaseClass.baseValue.setter : A
+
+    /* [Method] Allocator */
+    method descriptor for SwiftFixture.GenericFieldLayout.GenericBaseClass.__allocating_init(baseValue: A) -> SwiftFixture.GenericFieldLayout.GenericBaseClass<A>
+
+    /* [Method] Variable */
+    method descriptor for SwiftFixture.GenericFieldLayout.GenericBaseClass.baseValue.getter : A
+    method descriptor for SwiftFixture.GenericFieldLayout.GenericBaseClass.baseValue.setter : A
+}
+struct SwiftFixture.GenericFieldLayout.ConcreteGenericStructFieldHolder {
+    var leading: Swift.Int
+    var intInstance: SwiftFixture.GenericFieldLayout.GenericStructNonRequirement<Swift.Int>
+    var stringInstance: SwiftFixture.GenericFieldLayout.GenericStructNonRequirement<Swift.String>
+    var trailing: Swift.Int
+
+    /* Variable */
+    SwiftFixture.GenericFieldLayout.ConcreteGenericStructFieldHolder.intInstance.getter : SwiftFixture.GenericFieldLayout.GenericStructNonRequirement<Swift.Int>
+    SwiftFixture.GenericFieldLayout.ConcreteGenericStructFieldHolder.intInstance.setter : SwiftFixture.GenericFieldLayout.GenericStructNonRequirement<Swift.Int>
+    SwiftFixture.GenericFieldLayout.ConcreteGenericStructFieldHolder.stringInstance.getter : SwiftFixture.GenericFieldLayout.GenericStructNonRequirement<Swift.String>
+    SwiftFixture.GenericFieldLayout.ConcreteGenericStructFieldHolder.stringInstance.setter : SwiftFixture.GenericFieldLayout.GenericStructNonRequirement<Swift.String>
+    SwiftFixture.GenericFieldLayout.ConcreteGenericStructFieldHolder.trailing.getter : Swift.Int
+    SwiftFixture.GenericFieldLayout.ConcreteGenericStructFieldHolder.trailing.setter : Swift.Int
+    SwiftFixture.GenericFieldLayout.ConcreteGenericStructFieldHolder.leading.getter : Swift.Int
+    SwiftFixture.GenericFieldLayout.ConcreteGenericStructFieldHolder.leading.setter : Swift.Int
+}
+struct SwiftFixture.GenericFieldLayout.NestedGenericFieldHolder {
+    var leading: Swift.Int
+    var nested: SwiftFixture.GenericFieldLayout.Pair<SwiftFixture.GenericFieldLayout.Box<Swift.Int>, Swift.Int>
+    var trailing: Swift.Int
+
+    /* Variable */
+    SwiftFixture.GenericFieldLayout.NestedGenericFieldHolder.nested.getter : SwiftFixture.GenericFieldLayout.Pair<SwiftFixture.GenericFieldLayout.Box<Swift.Int>, Swift.Int>
+    SwiftFixture.GenericFieldLayout.NestedGenericFieldHolder.nested.setter : SwiftFixture.GenericFieldLayout.Pair<SwiftFixture.GenericFieldLayout.Box<Swift.Int>, Swift.Int>
+    SwiftFixture.GenericFieldLayout.NestedGenericFieldHolder.leading.getter : Swift.Int
+    SwiftFixture.GenericFieldLayout.NestedGenericFieldHolder.leading.setter : Swift.Int
+    SwiftFixture.GenericFieldLayout.NestedGenericFieldHolder.trailing.getter : Swift.Int
+    SwiftFixture.GenericFieldLayout.NestedGenericFieldHolder.trailing.setter : Swift.Int
+}
+struct SwiftFixture.GenericFieldLayout.OptionalGenericFieldHolder {
+    var leading: Swift.Int
+    var optional: SwiftFixture.GenericFieldLayout.Box<Swift.Int>?
+    var trailing: Swift.Int
+
+    /* Variable */
+    SwiftFixture.GenericFieldLayout.OptionalGenericFieldHolder.optional.setter : SwiftFixture.GenericFieldLayout.Box<Swift.Int>?
+    SwiftFixture.GenericFieldLayout.OptionalGenericFieldHolder.optional.getter : SwiftFixture.GenericFieldLayout.Box<Swift.Int>?
+    SwiftFixture.GenericFieldLayout.OptionalGenericFieldHolder.trailing.setter : Swift.Int
+    SwiftFixture.GenericFieldLayout.OptionalGenericFieldHolder.leading.setter : Swift.Int
+    SwiftFixture.GenericFieldLayout.OptionalGenericFieldHolder.trailing.getter : Swift.Int
+    SwiftFixture.GenericFieldLayout.OptionalGenericFieldHolder.leading.getter : Swift.Int
+}
+struct SwiftFixture.GenericFieldLayout.TupleGenericFieldHolder {
+    var leading: Swift.Int
+    var tuple: (SwiftFixture.GenericFieldLayout.Box<Swift.Int>, SwiftFixture.GenericFieldLayout.Box<Swift.String>)
+    var trailing: Swift.Int
+
+    /* Variable */
+    SwiftFixture.GenericFieldLayout.TupleGenericFieldHolder.tuple.getter : (SwiftFixture.GenericFieldLayout.Box<Swift.Int>, SwiftFixture.GenericFieldLayout.Box<Swift.String>)
+    SwiftFixture.GenericFieldLayout.TupleGenericFieldHolder.tuple.setter : (SwiftFixture.GenericFieldLayout.Box<Swift.Int>, SwiftFixture.GenericFieldLayout.Box<Swift.String>)
+    SwiftFixture.GenericFieldLayout.TupleGenericFieldHolder.trailing.setter : Swift.Int
+    SwiftFixture.GenericFieldLayout.TupleGenericFieldHolder.trailing.getter : Swift.Int
+    SwiftFixture.GenericFieldLayout.TupleGenericFieldHolder.leading.getter : Swift.Int
+    SwiftFixture.GenericFieldLayout.TupleGenericFieldHolder.leading.setter : Swift.Int
+}
+struct SwiftFixture.GenericFieldLayout.SinglePayloadGenericEnumFieldHolder {
+    var leading: Swift.Int
+    var enumField: SwiftFixture.GenericFieldLayout.SecondParameterPayloadEnum<Swift.Bool, Swift.Int64>
+    var trailing: Swift.Int
+
+    /* Variable */
+    SwiftFixture.GenericFieldLayout.SinglePayloadGenericEnumFieldHolder.enumField.getter : SwiftFixture.GenericFieldLayout.SecondParameterPayloadEnum<Swift.Bool, Swift.Int64>
+    SwiftFixture.GenericFieldLayout.SinglePayloadGenericEnumFieldHolder.enumField.setter : SwiftFixture.GenericFieldLayout.SecondParameterPayloadEnum<Swift.Bool, Swift.Int64>
+    SwiftFixture.GenericFieldLayout.SinglePayloadGenericEnumFieldHolder.leading.getter : Swift.Int
+    SwiftFixture.GenericFieldLayout.SinglePayloadGenericEnumFieldHolder.leading.setter : Swift.Int
+    SwiftFixture.GenericFieldLayout.SinglePayloadGenericEnumFieldHolder.trailing.getter : Swift.Int
+    SwiftFixture.GenericFieldLayout.SinglePayloadGenericEnumFieldHolder.trailing.setter : Swift.Int
+}
+struct SwiftFixture.GenericFieldLayout.MultiPayloadGenericEnumFieldHolder {
+    var leading: Swift.Int
+    var enumField: SwiftFixture.GenericFieldLayout.TwoPayloadGenericEnum<Swift.Int, Swift.Double>
+    var trailing: Swift.Int
+
+    /* Variable */
+    SwiftFixture.GenericFieldLayout.MultiPayloadGenericEnumFieldHolder.enumField.getter : SwiftFixture.GenericFieldLayout.TwoPayloadGenericEnum<Swift.Int, Swift.Double>
+    SwiftFixture.GenericFieldLayout.MultiPayloadGenericEnumFieldHolder.enumField.setter : SwiftFixture.GenericFieldLayout.TwoPayloadGenericEnum<Swift.Int, Swift.Double>
+    SwiftFixture.GenericFieldLayout.MultiPayloadGenericEnumFieldHolder.leading.getter : Swift.Int
+    SwiftFixture.GenericFieldLayout.MultiPayloadGenericEnumFieldHolder.leading.setter : Swift.Int
+    SwiftFixture.GenericFieldLayout.MultiPayloadGenericEnumFieldHolder.trailing.getter : Swift.Int
+    SwiftFixture.GenericFieldLayout.MultiPayloadGenericEnumFieldHolder.trailing.setter : Swift.Int
+}
+struct SwiftFixture.GenericFieldLayout.ClassReferenceGenericFieldHolder {
+    var leading: Swift.Int
+    var classReference: SwiftFixture.GenericFieldLayout.GenericClassNonRequirement<Swift.Int>
+    var trailing: Swift.Int
+
+    /* Variable */
+    SwiftFixture.GenericFieldLayout.ClassReferenceGenericFieldHolder.classReference.getter : SwiftFixture.GenericFieldLayout.GenericClassNonRequirement<Swift.Int>
+    SwiftFixture.GenericFieldLayout.ClassReferenceGenericFieldHolder.classReference.setter : SwiftFixture.GenericFieldLayout.GenericClassNonRequirement<Swift.Int>
+    SwiftFixture.GenericFieldLayout.ClassReferenceGenericFieldHolder.leading.getter : Swift.Int
+    SwiftFixture.GenericFieldLayout.ClassReferenceGenericFieldHolder.leading.setter : Swift.Int
+    SwiftFixture.GenericFieldLayout.ClassReferenceGenericFieldHolder.trailing.getter : Swift.Int
+    SwiftFixture.GenericFieldLayout.ClassReferenceGenericFieldHolder.trailing.setter : Swift.Int
+}
+struct SwiftFixture.GenericFieldLayout.FrozenGenericFieldHolder {
+    var leading: Swift.Int
+    var array: [Swift.Int]
+    var pointer: Swift.UnsafePointer<Swift.Double>
+    var trailing: Swift.Int
+
+    /* Variable */
+    SwiftFixture.GenericFieldLayout.FrozenGenericFieldHolder.array.setter : [Swift.Int]
+    SwiftFixture.GenericFieldLayout.FrozenGenericFieldHolder.array.getter : [Swift.Int]
+    SwiftFixture.GenericFieldLayout.FrozenGenericFieldHolder.leading.getter : Swift.Int
+    SwiftFixture.GenericFieldLayout.FrozenGenericFieldHolder.leading.setter : Swift.Int
+    SwiftFixture.GenericFieldLayout.FrozenGenericFieldHolder.pointer.getter : Swift.UnsafePointer<Swift.Double>
+    SwiftFixture.GenericFieldLayout.FrozenGenericFieldHolder.pointer.setter : Swift.UnsafePointer<Swift.Double>
+    SwiftFixture.GenericFieldLayout.FrozenGenericFieldHolder.trailing.getter : Swift.Int
+    SwiftFixture.GenericFieldLayout.FrozenGenericFieldHolder.trailing.setter : Swift.Int
+}
+class SwiftFixture.GenericFieldLayout.ConcreteGenericSuperclassSubclass: SwiftFixture.GenericFieldLayout.GenericBaseClass<Swift.Int> {
+    var ownValue: Swift.Int
+
+    /* [Getter] */ SwiftFixture.GenericFieldLayout.ConcreteGenericSuperclassSubclass.ownValue.getter : Swift.Int
+    /* [Setter] */ SwiftFixture.GenericFieldLayout.ConcreteGenericSuperclassSubclass.ownValue.setter : Swift.Int
+    /* [Modify] */ SwiftFixture.GenericFieldLayout.ConcreteGenericSuperclassSubclass.ownValue.modify : Swift.Int
+    /* [ Init ] */ SwiftFixture.GenericFieldLayout.ConcreteGenericSuperclassSubclass.__allocating_init(baseValue: Swift.Int, ownValue: Swift.Int) -> SwiftFixture.GenericFieldLayout.ConcreteGenericSuperclassSubclass
+
+    /* [ Init ] */ override vtable thunk for SwiftFixture.GenericFieldLayout.GenericBaseClass.__allocating_init(baseValue: A) -> SwiftFixture.GenericFieldLayout.GenericBaseClass<A> dispatching to SwiftFixture.GenericFieldLayout.ConcreteGenericSuperclassSubclass.__allocating_init(baseValue: Swift.Int) -> SwiftFixture.GenericFieldLayout.ConcreteGenericSuperclassSubclass
+
+    /* Allocator */
+    SwiftFixture.GenericFieldLayout.ConcreteGenericSuperclassSubclass.__allocating_init(baseValue: Swift.Int, ownValue: Swift.Int) -> SwiftFixture.GenericFieldLayout.ConcreteGenericSuperclassSubclass
+    SwiftFixture.GenericFieldLayout.ConcreteGenericSuperclassSubclass.__allocating_init(baseValue: Swift.Int) -> SwiftFixture.GenericFieldLayout.ConcreteGenericSuperclassSubclass
+
+    /* Deallocator */
+    SwiftFixture.GenericFieldLayout.ConcreteGenericSuperclassSubclass.__deallocating_deinit
+
+    /* Constructor */
+    SwiftFixture.GenericFieldLayout.ConcreteGenericSuperclassSubclass.init(baseValue: Swift.Int, ownValue: Swift.Int) -> SwiftFixture.GenericFieldLayout.ConcreteGenericSuperclassSubclass
+    SwiftFixture.GenericFieldLayout.ConcreteGenericSuperclassSubclass.init(baseValue: Swift.Int) -> SwiftFixture.GenericFieldLayout.ConcreteGenericSuperclassSubclass
+
+    /* Destructor */
+    SwiftFixture.GenericFieldLayout.ConcreteGenericSuperclassSubclass.deinit
+
+    /* Variable */
+    SwiftFixture.GenericFieldLayout.ConcreteGenericSuperclassSubclass.ownValue.getter : Swift.Int
+    SwiftFixture.GenericFieldLayout.ConcreteGenericSuperclassSubclass.ownValue.setter : Swift.Int
+
+    /* [Method] Allocator */
+    method descriptor for SwiftFixture.GenericFieldLayout.ConcreteGenericSuperclassSubclass.__allocating_init(baseValue: Swift.Int, ownValue: Swift.Int) -> SwiftFixture.GenericFieldLayout.ConcreteGenericSuperclassSubclass
+
+    /* [Method] Variable */
+    method descriptor for SwiftFixture.GenericFieldLayout.ConcreteGenericSuperclassSubclass.ownValue.getter : Swift.Int
+    method descriptor for SwiftFixture.GenericFieldLayout.ConcreteGenericSuperclassSubclass.ownValue.setter : Swift.Int
+}
+struct SwiftFixture.GenericFieldLayout.VariadicPack<each A> {
+    var values: (repeat A)
+
+    /* Variable */
+    SwiftFixture.GenericFieldLayout.VariadicPack.values.getter : (repeat A)
+    SwiftFixture.GenericFieldLayout.VariadicPack.values.setter : (repeat A)
+}
+struct SwiftFixture.GenericFieldLayout.MixedScalarAndPack<A, each B> {
+    var first: A
+    var rest: (repeat B?)
+
+    /* Variable */
+    SwiftFixture.GenericFieldLayout.MixedScalarAndPack.first.getter : A
+    SwiftFixture.GenericFieldLayout.MixedScalarAndPack.first.setter : A
+    SwiftFixture.GenericFieldLayout.MixedScalarAndPack.rest.getter : (repeat B?)
+    SwiftFixture.GenericFieldLayout.MixedScalarAndPack.rest.setter : (repeat B?)
+}
+struct SwiftFixture.GenericFieldLayout.VariadicForwarder<each A> {
+    var forwarded: SwiftFixture.GenericFieldLayout.VariadicPack<Pack{repeat A}>
+    var wrapped: (repeat SwiftFixture.GenericFieldLayout.Box<A>)
+
+    /* Variable */
+    SwiftFixture.GenericFieldLayout.VariadicForwarder.forwarded.getter : SwiftFixture.GenericFieldLayout.VariadicPack<Pack{repeat A}>
+    SwiftFixture.GenericFieldLayout.VariadicForwarder.forwarded.setter : SwiftFixture.GenericFieldLayout.VariadicPack<Pack{repeat A}>
+    SwiftFixture.GenericFieldLayout.VariadicForwarder.wrapped.getter : (repeat SwiftFixture.GenericFieldLayout.Box<A>)
+    SwiftFixture.GenericFieldLayout.VariadicForwarder.wrapped.setter : (repeat SwiftFixture.GenericFieldLayout.Box<A>)
+}
+struct SwiftFixture.GenericFieldLayout.ValueGenericBuffer<let a: Int> {
+    var storage: Swift.InlineArray<A, Swift.Int8>
+    var tail: Swift.Int32
+
+    /* Variable */
+    SwiftFixture.GenericFieldLayout.ValueGenericBuffer.storage.getter : Swift.InlineArray<A, Swift.Int8>
+    SwiftFixture.GenericFieldLayout.ValueGenericBuffer.storage.setter : Swift.InlineArray<A, Swift.Int8>
+    SwiftFixture.GenericFieldLayout.ValueGenericBuffer.tail.getter : Swift.Int32
+    SwiftFixture.GenericFieldLayout.ValueGenericBuffer.tail.setter : Swift.Int32
+}
+struct SwiftFixture.GenericFieldLayout.PackExpansionFieldHolder {
+    var leading: Swift.Int
+    var triple: SwiftFixture.GenericFieldLayout.VariadicPack<Pack{Swift.Int32, Swift.Int8, Swift.Int64}>
+    var single: SwiftFixture.GenericFieldLayout.VariadicPack<Pack{Swift.Int16}>
+    var empty: SwiftFixture.GenericFieldLayout.VariadicPack<Pack{}>
+    var trailing: Swift.Int
+
+    /* Variable */
+    SwiftFixture.GenericFieldLayout.PackExpansionFieldHolder.triple.getter : SwiftFixture.GenericFieldLayout.VariadicPack<Pack{Swift.Int32, Swift.Int8, Swift.Int64}>
+    SwiftFixture.GenericFieldLayout.PackExpansionFieldHolder.triple.setter : SwiftFixture.GenericFieldLayout.VariadicPack<Pack{Swift.Int32, Swift.Int8, Swift.Int64}>
+    SwiftFixture.GenericFieldLayout.PackExpansionFieldHolder.single.getter : SwiftFixture.GenericFieldLayout.VariadicPack<Pack{Swift.Int16}>
+    SwiftFixture.GenericFieldLayout.PackExpansionFieldHolder.single.setter : SwiftFixture.GenericFieldLayout.VariadicPack<Pack{Swift.Int16}>
+    SwiftFixture.GenericFieldLayout.PackExpansionFieldHolder.trailing.getter : Swift.Int
+    SwiftFixture.GenericFieldLayout.PackExpansionFieldHolder.trailing.setter : Swift.Int
+    SwiftFixture.GenericFieldLayout.PackExpansionFieldHolder.empty.getter : SwiftFixture.GenericFieldLayout.VariadicPack<Pack{}>
+    SwiftFixture.GenericFieldLayout.PackExpansionFieldHolder.empty.setter : SwiftFixture.GenericFieldLayout.VariadicPack<Pack{}>
+    SwiftFixture.GenericFieldLayout.PackExpansionFieldHolder.leading.getter : Swift.Int
+    SwiftFixture.GenericFieldLayout.PackExpansionFieldHolder.leading.setter : Swift.Int
+}
+struct SwiftFixture.GenericFieldLayout.MixedPackFieldHolder {
+    var leading: Swift.Int
+    var mixed: SwiftFixture.GenericFieldLayout.MixedScalarAndPack<Swift.Int, Pack{Swift.Bool, Swift.Int8}>
+    var trailing: Swift.Int
+
+    /* Variable */
+    SwiftFixture.GenericFieldLayout.MixedPackFieldHolder.mixed.getter : SwiftFixture.GenericFieldLayout.MixedScalarAndPack<Swift.Int, Pack{Swift.Bool, Swift.Int8}>
+    SwiftFixture.GenericFieldLayout.MixedPackFieldHolder.mixed.setter : SwiftFixture.GenericFieldLayout.MixedScalarAndPack<Swift.Int, Pack{Swift.Bool, Swift.Int8}>
+    SwiftFixture.GenericFieldLayout.MixedPackFieldHolder.leading.getter : Swift.Int
+    SwiftFixture.GenericFieldLayout.MixedPackFieldHolder.leading.setter : Swift.Int
+    SwiftFixture.GenericFieldLayout.MixedPackFieldHolder.trailing.getter : Swift.Int
+    SwiftFixture.GenericFieldLayout.MixedPackFieldHolder.trailing.setter : Swift.Int
+}
+struct SwiftFixture.GenericFieldLayout.PackForwardingFieldHolder {
+    var leading: Swift.Int
+    var forwarder: SwiftFixture.GenericFieldLayout.VariadicForwarder<Pack{Swift.Int32, Swift.Bool}>
+    var trailing: Swift.Int
+
+    /* Variable */
+    SwiftFixture.GenericFieldLayout.PackForwardingFieldHolder.forwarder.getter : SwiftFixture.GenericFieldLayout.VariadicForwarder<Pack{Swift.Int32, Swift.Bool}>
+    SwiftFixture.GenericFieldLayout.PackForwardingFieldHolder.forwarder.setter : SwiftFixture.GenericFieldLayout.VariadicForwarder<Pack{Swift.Int32, Swift.Bool}>
+    SwiftFixture.GenericFieldLayout.PackForwardingFieldHolder.leading.getter : Swift.Int
+    SwiftFixture.GenericFieldLayout.PackForwardingFieldHolder.leading.setter : Swift.Int
+    SwiftFixture.GenericFieldLayout.PackForwardingFieldHolder.trailing.getter : Swift.Int
+    SwiftFixture.GenericFieldLayout.PackForwardingFieldHolder.trailing.setter : Swift.Int
+}
+struct SwiftFixture.GenericFieldLayout.FixedArrayPayloadEnumFieldHolder {
+    var leading: Swift.Int
+    var enumField: SwiftFixture.GenericFieldLayout.SecondParameterPayloadEnum<Swift.Bool, Swift.InlineArray<3, Swift.Bool>>
+    var trailing: Swift.Int8
+
+    /* Variable */
+    SwiftFixture.GenericFieldLayout.FixedArrayPayloadEnumFieldHolder.enumField.getter : SwiftFixture.GenericFieldLayout.SecondParameterPayloadEnum<Swift.Bool, Swift.InlineArray<3, Swift.Bool>>
+    SwiftFixture.GenericFieldLayout.FixedArrayPayloadEnumFieldHolder.enumField.setter : SwiftFixture.GenericFieldLayout.SecondParameterPayloadEnum<Swift.Bool, Swift.InlineArray<3, Swift.Bool>>
+    SwiftFixture.GenericFieldLayout.FixedArrayPayloadEnumFieldHolder.trailing.setter : Swift.Int8
+    SwiftFixture.GenericFieldLayout.FixedArrayPayloadEnumFieldHolder.trailing.getter : Swift.Int8
+    SwiftFixture.GenericFieldLayout.FixedArrayPayloadEnumFieldHolder.leading.getter : Swift.Int
+    SwiftFixture.GenericFieldLayout.FixedArrayPayloadEnumFieldHolder.leading.setter : Swift.Int
+}
+struct SwiftFixture.GenericFieldLayout.ValueGenericFieldHolder {
+    var leading: Swift.Int
+    var buffer: SwiftFixture.GenericFieldLayout.ValueGenericBuffer<5>
+    var inline: Swift.InlineArray<3, Swift.Int64>
+    var optionalInline: Swift.InlineArray<3, Swift.Bool>?
+    var trailing: Swift.Int
+
+    /* Variable */
+    SwiftFixture.GenericFieldLayout.ValueGenericFieldHolder.buffer.getter : SwiftFixture.GenericFieldLayout.ValueGenericBuffer<5>
+    SwiftFixture.GenericFieldLayout.ValueGenericFieldHolder.buffer.setter : SwiftFixture.GenericFieldLayout.ValueGenericBuffer<5>
+    SwiftFixture.GenericFieldLayout.ValueGenericFieldHolder.inline.getter : Swift.InlineArray<3, Swift.Int64>
+    SwiftFixture.GenericFieldLayout.ValueGenericFieldHolder.inline.setter : Swift.InlineArray<3, Swift.Int64>
+    SwiftFixture.GenericFieldLayout.ValueGenericFieldHolder.optionalInline.getter : Swift.InlineArray<3, Swift.Bool>?
+    SwiftFixture.GenericFieldLayout.ValueGenericFieldHolder.optionalInline.setter : Swift.InlineArray<3, Swift.Bool>?
+    SwiftFixture.GenericFieldLayout.ValueGenericFieldHolder.trailing.getter : Swift.Int
+    SwiftFixture.GenericFieldLayout.ValueGenericFieldHolder.trailing.setter : Swift.Int
+    SwiftFixture.GenericFieldLayout.ValueGenericFieldHolder.leading.getter : Swift.Int
+    SwiftFixture.GenericFieldLayout.ValueGenericFieldHolder.leading.setter : Swift.Int
+}
+struct SwiftFixture.GenericFieldLayout.TupleExtraInhabitantFieldHolder {
+    var leading: Swift.Int
+    var optionalTuple: (Swift.Int16, Swift.Bool)?
+    var trailing: Swift.Int8
+
+    /* Variable */
+    SwiftFixture.GenericFieldLayout.TupleExtraInhabitantFieldHolder.optionalTuple.getter : (Swift.Int16, Swift.Bool)?
+    SwiftFixture.GenericFieldLayout.TupleExtraInhabitantFieldHolder.optionalTuple.setter : (Swift.Int16, Swift.Bool)?
+    SwiftFixture.GenericFieldLayout.TupleExtraInhabitantFieldHolder.trailing.getter : Swift.Int8
+    SwiftFixture.GenericFieldLayout.TupleExtraInhabitantFieldHolder.trailing.setter : Swift.Int8
+    SwiftFixture.GenericFieldLayout.TupleExtraInhabitantFieldHolder.leading.getter : Swift.Int
+    SwiftFixture.GenericFieldLayout.TupleExtraInhabitantFieldHolder.leading.setter : Swift.Int
+}
+struct SwiftFixture.GenericFieldLayout.GenericOuter<A> {
+    var value: A
+
+    /* Variable */
+    SwiftFixture.GenericFieldLayout.GenericOuter.value.getter : A
+    SwiftFixture.GenericFieldLayout.GenericOuter.value.setter : A
+}
+struct SwiftFixture.GenericFieldLayout.GenericOuter.Inner {
+    var flag: Swift.Bool
+    var count: Swift.Int32
+
+    /* Variable */
+    SwiftFixture.GenericFieldLayout.GenericOuter.Inner.count.getter : Swift.Int32
+    SwiftFixture.GenericFieldLayout.GenericOuter.Inner.count.setter : Swift.Int32
+    SwiftFixture.GenericFieldLayout.GenericOuter.Inner.flag.getter : Swift.Bool
+    SwiftFixture.GenericFieldLayout.GenericOuter.Inner.flag.setter : Swift.Bool
+}
+enum SwiftFixture.GenericFieldLayout.GenericOuter.InnerEnum {
+    case some(Swift.Int16)
+    case none
+}
+struct SwiftFixture.GenericFieldLayout.NestedInSpecializedParentFieldHolder {
+    var leading: Swift.Int
+    var innerStruct: SwiftFixture.GenericFieldLayout.GenericOuter<Swift.Int>.Inner
+    var innerEnum: SwiftFixture.GenericFieldLayout.GenericOuter<Swift.String>.InnerEnum
+    var trailing: Swift.Int8
+
+    /* Variable */
+    SwiftFixture.GenericFieldLayout.NestedInSpecializedParentFieldHolder.innerStruct.getter : SwiftFixture.GenericFieldLayout.GenericOuter<Swift.Int>.Inner
+    SwiftFixture.GenericFieldLayout.NestedInSpecializedParentFieldHolder.innerStruct.setter : SwiftFixture.GenericFieldLayout.GenericOuter<Swift.Int>.Inner
+    SwiftFixture.GenericFieldLayout.NestedInSpecializedParentFieldHolder.innerEnum.getter : SwiftFixture.GenericFieldLayout.GenericOuter<Swift.String>.InnerEnum
+    SwiftFixture.GenericFieldLayout.NestedInSpecializedParentFieldHolder.innerEnum.setter : SwiftFixture.GenericFieldLayout.GenericOuter<Swift.String>.InnerEnum
+    SwiftFixture.GenericFieldLayout.NestedInSpecializedParentFieldHolder.trailing.getter : Swift.Int8
+    SwiftFixture.GenericFieldLayout.NestedInSpecializedParentFieldHolder.trailing.setter : Swift.Int8
+    SwiftFixture.GenericFieldLayout.NestedInSpecializedParentFieldHolder.leading.getter : Swift.Int
+    SwiftFixture.GenericFieldLayout.NestedInSpecializedParentFieldHolder.leading.setter : Swift.Int
+}
+struct SwiftFixture.GenericFieldLayout.AssociatedTypeStorage<A> where A: Swift.Collection {
+    var index: A.Collection.Index
+    var element: A.Sequence.Element
+
+    /* Variable */
+    SwiftFixture.GenericFieldLayout.AssociatedTypeStorage.index.getter : A.Index
+    SwiftFixture.GenericFieldLayout.AssociatedTypeStorage.index.setter : A.Index
+    SwiftFixture.GenericFieldLayout.AssociatedTypeStorage.element.getter : A.Element
+    SwiftFixture.GenericFieldLayout.AssociatedTypeStorage.element.setter : A.Element
+}
+struct SwiftFixture.GenericFieldLayout.AssociatedTypeFieldHolder {
+    var leading: Swift.Int
+    var storage: SwiftFixture.GenericFieldLayout.AssociatedTypeStorage<[Swift.Int16]>
+    var trailing: Swift.Int8
+
+    /* Variable */
+    SwiftFixture.GenericFieldLayout.AssociatedTypeFieldHolder.storage.getter : SwiftFixture.GenericFieldLayout.AssociatedTypeStorage<[Swift.Int16]>
+    SwiftFixture.GenericFieldLayout.AssociatedTypeFieldHolder.storage.setter : SwiftFixture.GenericFieldLayout.AssociatedTypeStorage<[Swift.Int16]>
+    SwiftFixture.GenericFieldLayout.AssociatedTypeFieldHolder.trailing.getter : Swift.Int8
+    SwiftFixture.GenericFieldLayout.AssociatedTypeFieldHolder.trailing.setter : Swift.Int8
+    SwiftFixture.GenericFieldLayout.AssociatedTypeFieldHolder.leading.getter : Swift.Int
+    SwiftFixture.GenericFieldLayout.AssociatedTypeFieldHolder.leading.setter : Swift.Int
+}
+struct SwiftFixture.GenericFieldLayout.ConstrainedExistentialFieldHolder {
+    var leading: Swift.Int
+    var boxed: any SwiftFixture.GenericFieldLayout.Boxed<Self.Boxed.Wrapped == Swift.Int>
+    var optionalBoxed: (any SwiftFixture.GenericFieldLayout.Boxed<Self.Boxed.Wrapped == Swift.String>)?
+    var trailing: Swift.Int8
+
+    /* Variable */
+    SwiftFixture.GenericFieldLayout.ConstrainedExistentialFieldHolder.boxed.getter : any SwiftFixture.GenericFieldLayout.Boxed<Self.Boxed.Wrapped == Swift.Int>
+    SwiftFixture.GenericFieldLayout.ConstrainedExistentialFieldHolder.boxed.setter : any SwiftFixture.GenericFieldLayout.Boxed<Self.Boxed.Wrapped == Swift.Int>
+    SwiftFixture.GenericFieldLayout.ConstrainedExistentialFieldHolder.optionalBoxed.getter : (any SwiftFixture.GenericFieldLayout.Boxed<Self.Boxed.Wrapped == Swift.String>)?
+    SwiftFixture.GenericFieldLayout.ConstrainedExistentialFieldHolder.optionalBoxed.setter : (any SwiftFixture.GenericFieldLayout.Boxed<Self.Boxed.Wrapped == Swift.String>)?
+    SwiftFixture.GenericFieldLayout.ConstrainedExistentialFieldHolder.trailing.getter : Swift.Int8
+    SwiftFixture.GenericFieldLayout.ConstrainedExistentialFieldHolder.trailing.setter : Swift.Int8
+    SwiftFixture.GenericFieldLayout.ConstrainedExistentialFieldHolder.leading.getter : Swift.Int
+    SwiftFixture.GenericFieldLayout.ConstrainedExistentialFieldHolder.leading.setter : Swift.Int
+}
+struct SwiftFixture.GenericFieldLayout.ParentArgumentUser<A> {
+    var content: SwiftFixture.GenericFieldLayout.ParentArgumentUser<A>.Content
+
+    /* Variable */
+    SwiftFixture.GenericFieldLayout.ParentArgumentUser.content.getter : SwiftFixture.GenericFieldLayout.ParentArgumentUser<A>.Content
+    SwiftFixture.GenericFieldLayout.ParentArgumentUser.content.setter : SwiftFixture.GenericFieldLayout.ParentArgumentUser<A>.Content
+}
+enum SwiftFixture.GenericFieldLayout.ParentArgumentUser.Content {
+    case keyPath(Swift.KeyPath<Swift.Int, A>)
+    case value(A)
+}
+struct SwiftFixture.GenericFieldLayout.ParentArgumentUser.Storage {
+    var stored: A
+    var flag: Swift.Bool
+
+    /* Variable */
+    SwiftFixture.GenericFieldLayout.ParentArgumentUser.Storage.flag.getter : Swift.Bool
+    SwiftFixture.GenericFieldLayout.ParentArgumentUser.Storage.flag.setter : Swift.Bool
+    SwiftFixture.GenericFieldLayout.ParentArgumentUser.Storage.stored.getter : A
+    SwiftFixture.GenericFieldLayout.ParentArgumentUser.Storage.stored.setter : A
+}
+enum SwiftFixture.GenericFieldLayout.ParentArgumentUser.SingleContent {
+    case some(A)
+    case none
+}
+struct SwiftFixture.GenericFieldLayout.NestedParentArgumentFieldHolder {
+    var leading: Swift.Int
+    var wholeParent: SwiftFixture.GenericFieldLayout.ParentArgumentUser<Swift.Bool>
+    var content: SwiftFixture.GenericFieldLayout.ParentArgumentUser<Swift.Bool>.Content
+    var optionalContent: SwiftFixture.GenericFieldLayout.ParentArgumentUser<Swift.Bool>.Content?
+    var storage: SwiftFixture.GenericFieldLayout.ParentArgumentUser<Swift.Int32>.Storage
+    var singleContent: SwiftFixture.GenericFieldLayout.ParentArgumentUser<Swift.Int16>.SingleContent
+    var wideContent: SwiftFixture.GenericFieldLayout.ParentArgumentUser<Swift.String>.Content
+    var trailing: Swift.Int8
+
+    /* Variable */
+    SwiftFixture.GenericFieldLayout.NestedParentArgumentFieldHolder.wholeParent.getter : SwiftFixture.GenericFieldLayout.ParentArgumentUser<Swift.Bool>
+    SwiftFixture.GenericFieldLayout.NestedParentArgumentFieldHolder.wholeParent.setter : SwiftFixture.GenericFieldLayout.ParentArgumentUser<Swift.Bool>
+    SwiftFixture.GenericFieldLayout.NestedParentArgumentFieldHolder.content.getter : SwiftFixture.GenericFieldLayout.ParentArgumentUser<Swift.Bool>.Content
+    SwiftFixture.GenericFieldLayout.NestedParentArgumentFieldHolder.content.setter : SwiftFixture.GenericFieldLayout.ParentArgumentUser<Swift.Bool>.Content
+    SwiftFixture.GenericFieldLayout.NestedParentArgumentFieldHolder.optionalContent.getter : SwiftFixture.GenericFieldLayout.ParentArgumentUser<Swift.Bool>.Content?
+    SwiftFixture.GenericFieldLayout.NestedParentArgumentFieldHolder.optionalContent.setter : SwiftFixture.GenericFieldLayout.ParentArgumentUser<Swift.Bool>.Content?
+    SwiftFixture.GenericFieldLayout.NestedParentArgumentFieldHolder.storage.getter : SwiftFixture.GenericFieldLayout.ParentArgumentUser<Swift.Int32>.Storage
+    SwiftFixture.GenericFieldLayout.NestedParentArgumentFieldHolder.storage.setter : SwiftFixture.GenericFieldLayout.ParentArgumentUser<Swift.Int32>.Storage
+    SwiftFixture.GenericFieldLayout.NestedParentArgumentFieldHolder.singleContent.getter : SwiftFixture.GenericFieldLayout.ParentArgumentUser<Swift.Int16>.SingleContent
+    SwiftFixture.GenericFieldLayout.NestedParentArgumentFieldHolder.singleContent.setter : SwiftFixture.GenericFieldLayout.ParentArgumentUser<Swift.Int16>.SingleContent
+    SwiftFixture.GenericFieldLayout.NestedParentArgumentFieldHolder.wideContent.getter : SwiftFixture.GenericFieldLayout.ParentArgumentUser<Swift.String>.Content
+    SwiftFixture.GenericFieldLayout.NestedParentArgumentFieldHolder.wideContent.setter : SwiftFixture.GenericFieldLayout.ParentArgumentUser<Swift.String>.Content
+    SwiftFixture.GenericFieldLayout.NestedParentArgumentFieldHolder.trailing.getter : Swift.Int8
+    SwiftFixture.GenericFieldLayout.NestedParentArgumentFieldHolder.trailing.setter : Swift.Int8
+    SwiftFixture.GenericFieldLayout.NestedParentArgumentFieldHolder.leading.getter : Swift.Int
+    SwiftFixture.GenericFieldLayout.NestedParentArgumentFieldHolder.leading.setter : Swift.Int
+}
+struct SwiftFixture.GenericFieldLayout.MultiLevelOuter<A> {
+    var value: A
+
+    /* Variable */
+    SwiftFixture.GenericFieldLayout.MultiLevelOuter.value.getter : A
+    SwiftFixture.GenericFieldLayout.MultiLevelOuter.value.setter : A
+}
+struct SwiftFixture.GenericFieldLayout.MultiLevelOuter.Inner<A1> {
+    var outerStored: A
+    var innerStored: A1
+
+    /* Variable */
+    SwiftFixture.GenericFieldLayout.MultiLevelOuter.Inner.innerStored.getter : A1
+    SwiftFixture.GenericFieldLayout.MultiLevelOuter.Inner.innerStored.setter : A1
+    SwiftFixture.GenericFieldLayout.MultiLevelOuter.Inner.outerStored.getter : A
+    SwiftFixture.GenericFieldLayout.MultiLevelOuter.Inner.outerStored.setter : A
+}
+struct SwiftFixture.GenericFieldLayout.MultiLevelNestedFieldHolder {
+    var leading: Swift.Int
+    var inner: SwiftFixture.GenericFieldLayout.MultiLevelOuter<Swift.Int8>.Inner<Swift.Int64>
+    var trailing: Swift.Int8
+
+    /* Variable */
+    SwiftFixture.GenericFieldLayout.MultiLevelNestedFieldHolder.inner.getter : SwiftFixture.GenericFieldLayout.MultiLevelOuter<Swift.Int8>.Inner<Swift.Int64>
+    SwiftFixture.GenericFieldLayout.MultiLevelNestedFieldHolder.inner.setter : SwiftFixture.GenericFieldLayout.MultiLevelOuter<Swift.Int8>.Inner<Swift.Int64>
+    SwiftFixture.GenericFieldLayout.MultiLevelNestedFieldHolder.trailing.getter : Swift.Int8
+    SwiftFixture.GenericFieldLayout.MultiLevelNestedFieldHolder.trailing.setter : Swift.Int8
+    SwiftFixture.GenericFieldLayout.MultiLevelNestedFieldHolder.leading.getter : Swift.Int
+    SwiftFixture.GenericFieldLayout.MultiLevelNestedFieldHolder.leading.setter : Swift.Int
+}
+struct SwiftFixture.GenericFieldLayout.ObjCProtocolExistentialFieldHolder {
+    var leading: Swift.Int
+    var bareElement: any SwiftFixture.ObjCOnlyElementProtocol
+    var anchoredElement: any NSObject & SwiftFixture.ObjCOnlyElementProtocol
+    var optionalElement: (any SwiftFixture.ObjCOnlyElementProtocol)?
+    var composedElement: any SwiftFixture.DescriptorBackedSwiftProtocol & SwiftFixture.ObjCOnlyElementProtocol
+    var trailing: Swift.Int8
+
+    /* Variable */
+    SwiftFixture.GenericFieldLayout.ObjCProtocolExistentialFieldHolder.anchoredElement.getter : any NSObject & SwiftFixture.ObjCOnlyElementProtocol
+    SwiftFixture.GenericFieldLayout.ObjCProtocolExistentialFieldHolder.anchoredElement.setter : any NSObject & SwiftFixture.ObjCOnlyElementProtocol
+    SwiftFixture.GenericFieldLayout.ObjCProtocolExistentialFieldHolder.optionalElement.getter : (any SwiftFixture.ObjCOnlyElementProtocol)?
+    SwiftFixture.GenericFieldLayout.ObjCProtocolExistentialFieldHolder.optionalElement.setter : (any SwiftFixture.ObjCOnlyElementProtocol)?
+    SwiftFixture.GenericFieldLayout.ObjCProtocolExistentialFieldHolder.composedElement.getter : any SwiftFixture.DescriptorBackedSwiftProtocol & SwiftFixture.ObjCOnlyElementProtocol
+    SwiftFixture.GenericFieldLayout.ObjCProtocolExistentialFieldHolder.composedElement.setter : any SwiftFixture.DescriptorBackedSwiftProtocol & SwiftFixture.ObjCOnlyElementProtocol
+    SwiftFixture.GenericFieldLayout.ObjCProtocolExistentialFieldHolder.trailing.getter : Swift.Int8
+    SwiftFixture.GenericFieldLayout.ObjCProtocolExistentialFieldHolder.trailing.setter : Swift.Int8
+    SwiftFixture.GenericFieldLayout.ObjCProtocolExistentialFieldHolder.bareElement.getter : any SwiftFixture.ObjCOnlyElementProtocol
+    SwiftFixture.GenericFieldLayout.ObjCProtocolExistentialFieldHolder.bareElement.setter : any SwiftFixture.ObjCOnlyElementProtocol
+    SwiftFixture.GenericFieldLayout.ObjCProtocolExistentialFieldHolder.leading.getter : Swift.Int
+    SwiftFixture.GenericFieldLayout.ObjCProtocolExistentialFieldHolder.leading.setter : Swift.Int
+}
+class SwiftFixture.GenericFieldLayout.LayoutAncestorClass {
+    var ancestorIdentifier: Swift.Int
+
+    /* [Getter] */ SwiftFixture.GenericFieldLayout.LayoutAncestorClass.ancestorIdentifier.getter : Swift.Int
+    /* [Setter] */ SwiftFixture.GenericFieldLayout.LayoutAncestorClass.ancestorIdentifier.setter : Swift.Int
+    /* [Modify] */ SwiftFixture.GenericFieldLayout.LayoutAncestorClass.ancestorIdentifier.modify : Swift.Int
+    /* [ Init ] */ SwiftFixture.GenericFieldLayout.LayoutAncestorClass.__allocating_init() -> SwiftFixture.GenericFieldLayout.LayoutAncestorClass
+
+    /* Allocator */
+    SwiftFixture.GenericFieldLayout.LayoutAncestorClass.__allocating_init() -> SwiftFixture.GenericFieldLayout.LayoutAncestorClass
+
+    /* Deallocator */
+    SwiftFixture.GenericFieldLayout.LayoutAncestorClass.__deallocating_deinit
+
+    /* Constructor */
+    SwiftFixture.GenericFieldLayout.LayoutAncestorClass.init() -> SwiftFixture.GenericFieldLayout.LayoutAncestorClass
+
+    /* Destructor */
+    SwiftFixture.GenericFieldLayout.LayoutAncestorClass.deinit
+
+    /* Variable */
+    SwiftFixture.GenericFieldLayout.LayoutAncestorClass.ancestorIdentifier.getter : Swift.Int
+    SwiftFixture.GenericFieldLayout.LayoutAncestorClass.ancestorIdentifier.setter : Swift.Int
+
+    /* [Method] Allocator */
+    method descriptor for SwiftFixture.GenericFieldLayout.LayoutAncestorClass.__allocating_init() -> SwiftFixture.GenericFieldLayout.LayoutAncestorClass
+
+    /* [Method] Variable */
+    method descriptor for SwiftFixture.GenericFieldLayout.LayoutAncestorClass.ancestorIdentifier.getter : Swift.Int
+    method descriptor for SwiftFixture.GenericFieldLayout.LayoutAncestorClass.ancestorIdentifier.setter : Swift.Int
+}
+struct SwiftFixture.GenericFieldLayout.GenericStructClassBoundSwiftProtocolRequirement<A> where A: SwiftFixture.GenericFieldLayout.ClassBoundElementProtocol {
+    var field1: Swift.Double
+    var field2: A
+    var field3: Swift.Int
+
+    /* Variable */
+    SwiftFixture.GenericFieldLayout.GenericStructClassBoundSwiftProtocolRequirement.field1.getter : Swift.Double
+    SwiftFixture.GenericFieldLayout.GenericStructClassBoundSwiftProtocolRequirement.field1.setter : Swift.Double
+    SwiftFixture.GenericFieldLayout.GenericStructClassBoundSwiftProtocolRequirement.field2.getter : A
+    SwiftFixture.GenericFieldLayout.GenericStructClassBoundSwiftProtocolRequirement.field2.setter : A
+    SwiftFixture.GenericFieldLayout.GenericStructClassBoundSwiftProtocolRequirement.field3.getter : Swift.Int
+    SwiftFixture.GenericFieldLayout.GenericStructClassBoundSwiftProtocolRequirement.field3.setter : Swift.Int
+}
+struct SwiftFixture.GenericFieldLayout.GenericStructBaseClassRequirement<A> where A: SwiftFixture.GenericFieldLayout.LayoutAncestorClass {
+    var field1: Swift.Double
+    var field2: A
+    var field3: Swift.Int
+
+    /* Variable */
+    SwiftFixture.GenericFieldLayout.GenericStructBaseClassRequirement.field1.getter : Swift.Double
+    SwiftFixture.GenericFieldLayout.GenericStructBaseClassRequirement.field1.setter : Swift.Double
+    SwiftFixture.GenericFieldLayout.GenericStructBaseClassRequirement.field2.getter : A
+    SwiftFixture.GenericFieldLayout.GenericStructBaseClassRequirement.field2.setter : A
+    SwiftFixture.GenericFieldLayout.GenericStructBaseClassRequirement.field3.getter : Swift.Int
+    SwiftFixture.GenericFieldLayout.GenericStructBaseClassRequirement.field3.setter : Swift.Int
+}
+struct SwiftFixture.GenericFieldLayout.PartiallyClassBoundGenericStruct<A, B> where A: AnyObject {
+    var firstReference: A
+    var counter: Swift.Int64
+    var storedValue: B
+    var trailingReference: A
+
+    /* Variable */
+    SwiftFixture.GenericFieldLayout.PartiallyClassBoundGenericStruct.counter.getter : Swift.Int64
+    SwiftFixture.GenericFieldLayout.PartiallyClassBoundGenericStruct.counter.setter : Swift.Int64
+    SwiftFixture.GenericFieldLayout.PartiallyClassBoundGenericStruct.storedValue.getter : B
+    SwiftFixture.GenericFieldLayout.PartiallyClassBoundGenericStruct.storedValue.setter : B
+    SwiftFixture.GenericFieldLayout.PartiallyClassBoundGenericStruct.trailingReference.getter : A
+    SwiftFixture.GenericFieldLayout.PartiallyClassBoundGenericStruct.trailingReference.setter : A
+    SwiftFixture.GenericFieldLayout.PartiallyClassBoundGenericStruct.firstReference.getter : A
+    SwiftFixture.GenericFieldLayout.PartiallyClassBoundGenericStruct.firstReference.setter : A
+}
+struct SwiftFixture.GenericFieldLayout.ClassBoundWrappedFieldStruct<A> where A: AnyObject {
+    var optionalElement: A?
+    var elementPair: (A, Swift.Int32)
+    var elementArray: [A]
+    var elementClosure: (A) -> A
+    var trailingMarker: Swift.Int8
+
+    /* Variable */
+    SwiftFixture.GenericFieldLayout.ClassBoundWrappedFieldStruct.elementPair.getter : (A, Swift.Int32)
+    SwiftFixture.GenericFieldLayout.ClassBoundWrappedFieldStruct.elementPair.setter : (A, Swift.Int32)
+    SwiftFixture.GenericFieldLayout.ClassBoundWrappedFieldStruct.elementArray.getter : [A]
+    SwiftFixture.GenericFieldLayout.ClassBoundWrappedFieldStruct.elementArray.setter : [A]
+    SwiftFixture.GenericFieldLayout.ClassBoundWrappedFieldStruct.elementClosure.getter : (A) -> A
+    SwiftFixture.GenericFieldLayout.ClassBoundWrappedFieldStruct.elementClosure.setter : (A) -> A
+    SwiftFixture.GenericFieldLayout.ClassBoundWrappedFieldStruct.trailingMarker.getter : Swift.Int8
+    SwiftFixture.GenericFieldLayout.ClassBoundWrappedFieldStruct.trailingMarker.setter : Swift.Int8
+    SwiftFixture.GenericFieldLayout.ClassBoundWrappedFieldStruct.optionalElement.getter : A?
+    SwiftFixture.GenericFieldLayout.ClassBoundWrappedFieldStruct.optionalElement.setter : A?
+}
+enum SwiftFixture.GenericFieldLayout.ClassBoundContent<A> where A: AnyObject {
+    case first(A)
+    case second(A, Swift.Int32)
+    case none
+}
+struct SwiftFixture.GenericFieldLayout.GenericStructWithClassBoundEnumField<A> where A: AnyObject {
+    var content: SwiftFixture.GenericFieldLayout.ClassBoundContent<A>
+    var trailingMarker: Swift.Int8
+
+    /* Variable */
+    SwiftFixture.GenericFieldLayout.GenericStructWithClassBoundEnumField.content.getter : SwiftFixture.GenericFieldLayout.ClassBoundContent<A>
+    SwiftFixture.GenericFieldLayout.GenericStructWithClassBoundEnumField.content.setter : SwiftFixture.GenericFieldLayout.ClassBoundContent<A>
+    SwiftFixture.GenericFieldLayout.GenericStructWithClassBoundEnumField.trailingMarker.getter : Swift.Int8
+    SwiftFixture.GenericFieldLayout.GenericStructWithClassBoundEnumField.trailingMarker.setter : Swift.Int8
+}
+struct SwiftFixture.GenericFieldLayout.SpareBitsNativeStorage<A, B> {
+    var storage: SwiftFixture.GenericFieldLayout.GenericBaseClass<A>
+    var bucketIndex: Swift.Int
+    var elementCount: Swift.Int
+
+    /* Allocator */
+    SwiftFixture.GenericFieldLayout.SpareBitsNativeStorage.init(storage: SwiftFixture.GenericFieldLayout.GenericBaseClass<A>, bucketIndex: Swift.Int, elementCount: Swift.Int) -> SwiftFixture.GenericFieldLayout.SpareBitsNativeStorage<A, B>
+
+    /* Variable */
+    SwiftFixture.GenericFieldLayout.SpareBitsNativeStorage.bucketIndex.getter : Swift.Int
+    SwiftFixture.GenericFieldLayout.SpareBitsNativeStorage.bucketIndex.setter : Swift.Int
+    SwiftFixture.GenericFieldLayout.SpareBitsNativeStorage.elementCount.getter : Swift.Int
+    SwiftFixture.GenericFieldLayout.SpareBitsNativeStorage.elementCount.setter : Swift.Int
+    SwiftFixture.GenericFieldLayout.SpareBitsNativeStorage.storage.getter : SwiftFixture.GenericFieldLayout.GenericBaseClass<A>
+    SwiftFixture.GenericFieldLayout.SpareBitsNativeStorage.storage.setter : SwiftFixture.GenericFieldLayout.GenericBaseClass<A>
+}
+enum SwiftFixture.GenericFieldLayout.SpareBitsVariantEnum<A, B> {
+    case native(SwiftFixture.GenericFieldLayout.SpareBitsNativeStorage<A, B>)
+    case bridged(SwiftFixture.GenericFieldLayout.GenericBaseClass<B>)
+    case exhausted
+}
+struct SwiftFixture.GenericFieldLayout.SpareBitsVariantEnumFieldHolder {
+    var leading: Swift.Int
+    var enumField: SwiftFixture.GenericFieldLayout.SpareBitsVariantEnum<Swift.Int64, Swift.Bool>
+    var trailing: Swift.Int8
+
+    /* Variable */
+    SwiftFixture.GenericFieldLayout.SpareBitsVariantEnumFieldHolder.enumField.getter : SwiftFixture.GenericFieldLayout.SpareBitsVariantEnum<Swift.Int64, Swift.Bool>
+    SwiftFixture.GenericFieldLayout.SpareBitsVariantEnumFieldHolder.enumField.setter : SwiftFixture.GenericFieldLayout.SpareBitsVariantEnum<Swift.Int64, Swift.Bool>
+    SwiftFixture.GenericFieldLayout.SpareBitsVariantEnumFieldHolder.leading.getter : Swift.Int
+    SwiftFixture.GenericFieldLayout.SpareBitsVariantEnumFieldHolder.leading.setter : Swift.Int
+    SwiftFixture.GenericFieldLayout.SpareBitsVariantEnumFieldHolder.trailing.getter : Swift.Int8
+    SwiftFixture.GenericFieldLayout.SpareBitsVariantEnumFieldHolder.trailing.setter : Swift.Int8
+}
+class SwiftFixture.GenericFieldLayout.ClassBoundGenericBaseClass<A> where A: AnyObject {
+    var baseElement: A
+
+    /* [Getter] */ SwiftFixture.GenericFieldLayout.ClassBoundGenericBaseClass.baseElement.getter : A
+    /* [Setter] */ SwiftFixture.GenericFieldLayout.ClassBoundGenericBaseClass.baseElement.setter : A
+    /* [Modify] */ SwiftFixture.GenericFieldLayout.ClassBoundGenericBaseClass.baseElement.modify : A
+    /* [ Init ] */ SwiftFixture.GenericFieldLayout.ClassBoundGenericBaseClass.__allocating_init(baseElement: A) -> SwiftFixture.GenericFieldLayout.ClassBoundGenericBaseClass<A>
+
+    /* Allocator */
+    SwiftFixture.GenericFieldLayout.ClassBoundGenericBaseClass.__allocating_init(baseElement: A) -> SwiftFixture.GenericFieldLayout.ClassBoundGenericBaseClass<A>
+
+    /* Deallocator */
+    SwiftFixture.GenericFieldLayout.ClassBoundGenericBaseClass.__deallocating_deinit
+
+    /* Constructor */
+    SwiftFixture.GenericFieldLayout.ClassBoundGenericBaseClass.init(baseElement: A) -> SwiftFixture.GenericFieldLayout.ClassBoundGenericBaseClass<A>
+
+    /* Destructor */
+    SwiftFixture.GenericFieldLayout.ClassBoundGenericBaseClass.deinit
+
+    /* Variable */
+    SwiftFixture.GenericFieldLayout.ClassBoundGenericBaseClass.baseElement.getter : A
+    SwiftFixture.GenericFieldLayout.ClassBoundGenericBaseClass.baseElement.setter : A
+
+    /* [Method] Allocator */
+    method descriptor for SwiftFixture.GenericFieldLayout.ClassBoundGenericBaseClass.__allocating_init(baseElement: A) -> SwiftFixture.GenericFieldLayout.ClassBoundGenericBaseClass<A>
+
+    /* [Method] Variable */
+    method descriptor for SwiftFixture.GenericFieldLayout.ClassBoundGenericBaseClass.baseElement.getter : A
+    method descriptor for SwiftFixture.GenericFieldLayout.ClassBoundGenericBaseClass.baseElement.setter : A
+}
+class SwiftFixture.GenericFieldLayout.ClassBoundGenericSubclass<A>: SwiftFixture.GenericFieldLayout.ClassBoundGenericBaseClass<A> where A: AnyObject {
+    final var subclassElement: A
+    final var subclassIdentifier: Swift.Int64
+
+    /* [ Init ] */ SwiftFixture.GenericFieldLayout.ClassBoundGenericSubclass.__allocating_init(baseElement: A, subclassElement: A, subclassIdentifier: Swift.Int64) -> SwiftFixture.GenericFieldLayout.ClassBoundGenericSubclass<A>
+
+    /* [ Init ] */ override function signature specialization <Arg[0] = Dead, Arg[1] = Dead> of SwiftFixture.GenericFieldLayout.ClassBoundGenericSubclass.init(baseElement: A) -> SwiftFixture.GenericFieldLayout.ClassBoundGenericSubclass<A>
+
+    /* Allocator */
+    SwiftFixture.GenericFieldLayout.ClassBoundGenericSubclass.__allocating_init(baseElement: A, subclassElement: A, subclassIdentifier: Swift.Int64) -> SwiftFixture.GenericFieldLayout.ClassBoundGenericSubclass<A>
+    SwiftFixture.GenericFieldLayout.ClassBoundGenericSubclass.__allocating_init(baseElement: A) -> SwiftFixture.GenericFieldLayout.ClassBoundGenericSubclass<A>
+
+    /* Deallocator */
+    SwiftFixture.GenericFieldLayout.ClassBoundGenericSubclass.__deallocating_deinit
+
+    /* Constructor */
+    SwiftFixture.GenericFieldLayout.ClassBoundGenericSubclass.init(baseElement: A, subclassElement: A, subclassIdentifier: Swift.Int64) -> SwiftFixture.GenericFieldLayout.ClassBoundGenericSubclass<A>
+    SwiftFixture.GenericFieldLayout.ClassBoundGenericSubclass.init(baseElement: A) -> SwiftFixture.GenericFieldLayout.ClassBoundGenericSubclass<A>
+
+    /* Destructor */
+    SwiftFixture.GenericFieldLayout.ClassBoundGenericSubclass.deinit
+
+    /* Variable */
+    SwiftFixture.GenericFieldLayout.ClassBoundGenericSubclass.subclassElement.getter : A
+    SwiftFixture.GenericFieldLayout.ClassBoundGenericSubclass.subclassElement.setter : A
+    SwiftFixture.GenericFieldLayout.ClassBoundGenericSubclass.subclassIdentifier.getter : Swift.Int64
+    SwiftFixture.GenericFieldLayout.ClassBoundGenericSubclass.subclassIdentifier.setter : Swift.Int64
+
+    /* [Method] Allocator */
+    method descriptor for SwiftFixture.GenericFieldLayout.ClassBoundGenericSubclass.__allocating_init(baseElement: A, subclassElement: A, subclassIdentifier: Swift.Int64) -> SwiftFixture.GenericFieldLayout.ClassBoundGenericSubclass<A>
+}
+class SwiftFixture.GenericFieldLayout.ClassBoundGenericNSObjectSubclass<A>: NSObject where A: AnyObject {
+    // ObjC ancestor chain: NSObject
+
+    final var element: A
+    final var identifier: Swift.Int
+
+    /* [ Init ] */ SwiftFixture.GenericFieldLayout.ClassBoundGenericNSObjectSubclass.__allocating_init(element: A, identifier: Swift.Int) -> SwiftFixture.GenericFieldLayout.ClassBoundGenericNSObjectSubclass<A>
+
+    /* Allocator */
+    SwiftFixture.GenericFieldLayout.ClassBoundGenericNSObjectSubclass.__allocating_init(element: A, identifier: Swift.Int) -> SwiftFixture.GenericFieldLayout.ClassBoundGenericNSObjectSubclass<A>
+    SwiftFixture.GenericFieldLayout.ClassBoundGenericNSObjectSubclass.__allocating_init() -> SwiftFixture.GenericFieldLayout.ClassBoundGenericNSObjectSubclass<A> // overrides -[NSObject init] (To thunk symbol at the IMP)
+
+    /* Deallocator */
+    SwiftFixture.GenericFieldLayout.ClassBoundGenericNSObjectSubclass.__deallocating_deinit
+
+    /* Constructor */
+    SwiftFixture.GenericFieldLayout.ClassBoundGenericNSObjectSubclass.init(element: A, identifier: Swift.Int) -> SwiftFixture.GenericFieldLayout.ClassBoundGenericNSObjectSubclass<A>
+    SwiftFixture.GenericFieldLayout.ClassBoundGenericNSObjectSubclass.init() -> SwiftFixture.GenericFieldLayout.ClassBoundGenericNSObjectSubclass<A> // overrides -[NSObject init] (To thunk symbol at the IMP)
+
+    /* Variable */
+    SwiftFixture.GenericFieldLayout.ClassBoundGenericNSObjectSubclass.element.getter : A
+    SwiftFixture.GenericFieldLayout.ClassBoundGenericNSObjectSubclass.element.setter : A
+    SwiftFixture.GenericFieldLayout.ClassBoundGenericNSObjectSubclass.identifier.getter : Swift.Int
+    SwiftFixture.GenericFieldLayout.ClassBoundGenericNSObjectSubclass.identifier.setter : Swift.Int
+
+    /* [Method] Allocator */
+    method descriptor for SwiftFixture.GenericFieldLayout.ClassBoundGenericNSObjectSubclass.__allocating_init(element: A, identifier: Swift.Int) -> SwiftFixture.GenericFieldLayout.ClassBoundGenericNSObjectSubclass<A>
+}
+struct SwiftFixture.GenericFieldLayout.ClassBoundOuter<A> where A: AnyObject {
+    var anchor: A
+
+    /* Variable */
+    SwiftFixture.GenericFieldLayout.ClassBoundOuter.anchor.getter : A
+    SwiftFixture.GenericFieldLayout.ClassBoundOuter.anchor.setter : A
+}
+struct SwiftFixture.GenericFieldLayout.ClassBoundOuter.ClassBoundInner<A1> where A1: AnyObject {
+    var outerStored: A
+    var innerStored: A1
+    var marker: Swift.Int16
+
+    /* Variable */
+    SwiftFixture.GenericFieldLayout.ClassBoundOuter.ClassBoundInner.marker.getter : Swift.Int16
+    SwiftFixture.GenericFieldLayout.ClassBoundOuter.ClassBoundInner.marker.setter : Swift.Int16
+    SwiftFixture.GenericFieldLayout.ClassBoundOuter.ClassBoundInner.innerStored.getter : A1
+    SwiftFixture.GenericFieldLayout.ClassBoundOuter.ClassBoundInner.innerStored.setter : A1
+    SwiftFixture.GenericFieldLayout.ClassBoundOuter.ClassBoundInner.outerStored.getter : A
+    SwiftFixture.GenericFieldLayout.ClassBoundOuter.ClassBoundInner.outerStored.setter : A
+}
+struct SwiftFixture.GenericFieldLayout.ConcreteMetatypeFieldStruct {
+    var valueKind: Swift.Int64.Type
+    var leadingMarker: Swift.Int8
+    var classKind: SwiftFixture.GenericFieldLayout.LayoutAncestorClass.Type
+    var optionalValueKind: Swift.Int64.Type?
+    var trailingMarker: Swift.Int8
+
+    /* Variable */
+    SwiftFixture.GenericFieldLayout.ConcreteMetatypeFieldStruct.trailingMarker.getter : Swift.Int8
+    SwiftFixture.GenericFieldLayout.ConcreteMetatypeFieldStruct.trailingMarker.setter : Swift.Int8
+    SwiftFixture.GenericFieldLayout.ConcreteMetatypeFieldStruct.leadingMarker.getter : Swift.Int8
+    SwiftFixture.GenericFieldLayout.ConcreteMetatypeFieldStruct.leadingMarker.setter : Swift.Int8
+    SwiftFixture.GenericFieldLayout.ConcreteMetatypeFieldStruct.optionalValueKind.getter : Swift.Int64.Type?
+    SwiftFixture.GenericFieldLayout.ConcreteMetatypeFieldStruct.optionalValueKind.setter : Swift.Int64.Type?
+    SwiftFixture.GenericFieldLayout.ConcreteMetatypeFieldStruct.classKind.getter : SwiftFixture.GenericFieldLayout.LayoutAncestorClass.Type
+    SwiftFixture.GenericFieldLayout.ConcreteMetatypeFieldStruct.classKind.setter : SwiftFixture.GenericFieldLayout.LayoutAncestorClass.Type
+    SwiftFixture.GenericFieldLayout.ConcreteMetatypeFieldStruct.valueKind.getter : Swift.Int64.Type
+    SwiftFixture.GenericFieldLayout.ConcreteMetatypeFieldStruct.valueKind.setter : Swift.Int64.Type
+}
+struct SwiftFixture.GenericFieldLayout.GenericMetatypeFieldStruct<A> {
+    var parameterKind: A.Type
+    var leadingMarker: Swift.Int8
+    var concreteKind: Swift.Int64.Type
+    var optionalParameterKind: A.Type?
+    var trailingMarker: Swift.Int8
+
+    /* Variable */
+    SwiftFixture.GenericFieldLayout.GenericMetatypeFieldStruct.concreteKind.getter : Swift.Int64.Type
+    SwiftFixture.GenericFieldLayout.GenericMetatypeFieldStruct.concreteKind.setter : Swift.Int64.Type
+    SwiftFixture.GenericFieldLayout.GenericMetatypeFieldStruct.leadingMarker.getter : Swift.Int8
+    SwiftFixture.GenericFieldLayout.GenericMetatypeFieldStruct.leadingMarker.setter : Swift.Int8
+    SwiftFixture.GenericFieldLayout.GenericMetatypeFieldStruct.parameterKind.getter : A.Type
+    SwiftFixture.GenericFieldLayout.GenericMetatypeFieldStruct.parameterKind.setter : A.Type
+    SwiftFixture.GenericFieldLayout.GenericMetatypeFieldStruct.trailingMarker.getter : Swift.Int8
+    SwiftFixture.GenericFieldLayout.GenericMetatypeFieldStruct.trailingMarker.setter : Swift.Int8
+    SwiftFixture.GenericFieldLayout.GenericMetatypeFieldStruct.optionalParameterKind.getter : A.Type?
+    SwiftFixture.GenericFieldLayout.GenericMetatypeFieldStruct.optionalParameterKind.setter : A.Type?
+}
+struct SwiftFixture.GenericFieldLayout.SameTypePinnedOuter<A> {
+    var anchor: A
+
+    /* Variable */
+    SwiftFixture.GenericFieldLayout.SameTypePinnedOuter.anchor.getter : A
+    SwiftFixture.GenericFieldLayout.SameTypePinnedOuter.anchor.setter : A
+}
+
+// MARK: - Protocols
+
+protocol SwiftFixture.GenericFieldLayout.Boxed {
+    associatedtype Wrapped
+
+    associated type descriptor for SwiftFixture.GenericFieldLayout.Boxed.Wrapped
+    method descriptor for SwiftFixture.GenericFieldLayout.Boxed.wrapped.getter : A.Wrapped
+}
+protocol SwiftFixture.GenericFieldLayout.ClassBoundElementProtocol: AnyObject {
+    method descriptor for SwiftFixture.GenericFieldLayout.ClassBoundElementProtocol.classBoundIdentity() -> Swift.Int
+}

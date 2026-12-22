@@ -12,7 +12,9 @@ public struct PlatformAvailabilityCheck: Sendable, Hashable {
     public let minor: UInt32
     public let patch: UInt32
 
-    /// The address the thunk calls to perform the check.
+    /// The address of the function that performs the check: the one the
+    /// thunk calls, or — when the machine outliner moved the four arguments
+    /// into a helper — the one that helper tail-calls. Never the helper's.
     ///
     /// Kept because it is verifiable without symbols: every thunk in one image
     /// calls the same one, so a caller comparing them across thunks can tell a
@@ -78,7 +80,9 @@ public enum ThunkAnalysisLimitation: Sendable, Hashable {
     /// No version check and no selection — the shape is not one of the
     /// recognized ones.
     case noRecognizedShape
-    /// The version check was found, but what it selects between was not.
+    /// The version check was found, but what it selects between was not;
+    /// or no version check was recognized, and a conditional the analysis
+    /// cannot read selects between two different types.
     case selectionNotRecognized
     /// A branch was located but neither reduces to a single lookup nor
     /// evaluates symbolically — a call it makes is one the environment does

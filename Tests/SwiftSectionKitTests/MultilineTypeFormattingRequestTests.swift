@@ -11,13 +11,13 @@ import Semantic
 /// nothing changes.
 @Suite
 struct MultilineTypeFormattingRequestTests {
-    private static let fixture = MachOSource.file(path: FixtureFiles.symbolTestsCore, architecture: nil)
+    private static let fixture = MachOSource.file(path: FixtureFiles.swiftFixture, architecture: nil)
 
     /// Narrow enough that the fixture's long generic field types break.
     private static let formatting = MultilineTypeFormatting(maximumLineWidth: 30)
 
     /// A field the formatting breaks, as printed on one line.
-    private static let oneLineField = "var nested: SymbolTestsCore.GenericFieldLayout.Pair<SymbolTestsCore.GenericFieldLayout.Box<Swift.Int>, Swift.Int>"
+    private static let oneLineField = "var nested: SwiftFixture.GenericFieldLayout.Pair<SwiftFixture.GenericFieldLayout.Box<Swift.Int>, Swift.Int>"
 
     private static func declarations(of output: RecordingOutput) -> [SemanticString] {
         output.products.compactMap { product in

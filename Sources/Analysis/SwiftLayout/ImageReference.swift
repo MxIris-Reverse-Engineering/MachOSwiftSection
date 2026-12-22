@@ -28,7 +28,7 @@ public final class ImageReference<MachO: MachOSwiftSectionRepresentableWithCache
     private let objCClassInstanceSizesSlot = LazilyBuiltIndex<[String: (instanceSize: Int, alignmentMask: Int)]>()
     private let associatedTypeWitnessRecordsSlot = LazilyBuiltIndex<[String: AssociatedTypeRecord]>()
     private let objCProtocolQualifiedNamesSlot = LazilyBuiltIndex<Set<String>>()
-    private let swiftClassInstanceStartsSlot = LazilyBuiltIndex<[String: Int]>()
+    private let swiftClassInstanceStartsSlot = LazilyBuiltIndex<SwiftClassInstanceStartIndex>()
 
     /// Never throws: the indexes are built when first read. Kept throwing so
     /// existing `try ImageReference(machO:)` call sites stay valid.
@@ -211,8 +211,9 @@ public final class ImageReference<MachO: MachOSwiftSectionRepresentableWithCache
     /// initialization mode: generic and singleton-initialized classes are
     /// absent and keep the Swift-runtime rule (exact superclass size).
     /// Queried only for classes defined in this image, so it never merges
-    /// into the closure-wide index.
-    var swiftClassInstanceStartsByQualifiedName: [String: Int] {
+    /// into the closure-wide index. Keyed with each class's private
+    /// discriminator, which its runtime name spells (`SwiftClassInstanceStartIndex`).
+    var swiftClassInstanceStartsByQualifiedName: SwiftClassInstanceStartIndex {
         swiftClassInstanceStartsSlot.index {
             Self.swiftClassInstanceStarts(in: machO)
         }
@@ -252,14 +253,14 @@ public final class ImageReference<MachO: MachOSwiftSectionRepresentableWithCache
     /// Builds the Swift-qualified-name → own-`instanceStart` index for the
     /// image's statically-emitted Swift classes, dispatching to the
     /// `MachOImage` / `MachOFile` ObjC reader the reader reads through.
-    private static func swiftClassInstanceStarts(in machO: MachO) -> [String: Int] {
+    private static func swiftClassInstanceStarts(in machO: MachO) -> SwiftClassInstanceStartIndex {
         if let inProcessImage = machO.asMachOImage {
             return ObjCClassIndex.swiftClassInstanceStartsByQualifiedName(in: inProcessImage)
         }
         if let fileImage = machO.asMachOFile {
             return ObjCClassIndex.swiftClassInstanceStartsByQualifiedName(in: fileImage)
         }
-        return [:]
+        return SwiftClassInstanceStartIndex()
     }
 
     /// Builds the Swift-qualified-name index of the image's `@objc` protocol

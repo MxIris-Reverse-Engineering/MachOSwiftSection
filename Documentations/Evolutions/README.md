@@ -6,6 +6,8 @@
 
 **编号在落地时分配**（2026-08-24 起，成因：多线并行下创建期取号必撞——0008→0009、0009→0010 各让位一次，opaque 归属提案 0005→0006→0011 两次改号）：创建期文件名用 `draft-<slug>.md` 不占号、状态表编号列写 `draft`；合入长寿命共享分支（main / next）的落地 commit 里 fetch 全部远程共享分支、取 `Evolutions/` 编号全局最大值 +1，改名与互链同批完成。残余撞号以先推上共享分支者为准。in-flight 提案用 slug 引用；**代码与 fixture 注释引用提案只用 slug，不写编号**。演进账本 ProjectEvolutionLog 的节号同规则落地时取。存量 0001–0011 不动。
 
+0116、0118、0121、0122 四份提案与 Deferred 的注解反汇编异常范围草案已随反汇编与代码交叉引用移出本仓库，这四个编号不再复用；早于它们、已随版本发布的 0097、0098、0113 留在这里作历史。
+
 | # | 标题 | 状态 |
 |---|------|------|
 | [cross-repository draft](https://github.com/MxIris-Reverse-Engineering/swift-decompiler/blob/fix/microcode-operand-pairs/docs/evolutions/draft-nested-coordinate-field-extents.md) | 嵌套坐标字段的精确访问大小：由 swift-decompiler 维护唯一提案；本库补充经校验的字段大小 | In Progress |
@@ -106,8 +108,8 @@
 | [0094](0094-init-accessor-recovery.md) | 还原 SE-0400 的 init accessor | Implemented |
 | [0095](0095-observable-nested-expansion.md) | `@Observable` 的展开分两层：先出 `@ObservationTracked`，再展开它 | Implemented |
 | [0096](0096-swift-first-imported-declarations.md) | Swift 实现的类，导入声明以 Swift 一侧为准 | Implemented |
-| [0097](0097-offline-cross-references-and-symbolication.md) | 交叉引用与地址符号化扩展到磁盘文件和归档 dyld cache（所属愿景：[不依赖 IDA 的逆向](../Visions/ReverseEngineeringWithoutIDA.md)） | Implemented |
-| [0098](0098-move-cross-reference-layers.md) | 交叉引用的核心层与 ObjC 层迁出本库，进 MachOKitExtensions 与 MachOObjCSection（所属愿景：[不依赖 IDA 的逆向](../Visions/ReverseEngineeringWithoutIDA.md)） | Implemented |
+| [0097](0097-offline-cross-references-and-symbolication.md) | 交叉引用与地址符号化扩展到磁盘文件和归档 dyld cache（所属愿景：不依赖 IDA 的逆向） | Implemented |
+| [0098](0098-move-cross-reference-layers.md) | 交叉引用的核心层与 ObjC 层迁出本库，进 MachOKitExtensions 与 MachOObjCSection（所属愿景：不依赖 IDA 的逆向） | Implemented |
 | [cross-repository MachOKitExtensions 0002](https://github.com/MxIris-Reverse-Engineering/MachOKitExtensions/blob/main/Documentations/Evolutions/0002-move-reading-and-resolving-modules.md) | 把 MachOReading 与 MachOResolving 迁入 MachOKitExtensions 2.0.0：由那边维护唯一提案；本库删掉这两个 target，同时删掉 0057 废弃的读取写法 | Implemented |
 | [cross-repository MachOKitExtensions 0003](https://github.com/MxIris-Reverse-Engineering/MachOKitExtensions/blob/main/Documentations/Evolutions/0003-move-macho-infrastructure-modules.md) | 其余 MachO 基础模块迁入 MachOKitExtensions 2.0.0，`MachOSymbols` 拆出 C/C++ 符号索引：由那边维护唯一提案；本库的 Swift 符号索引改名 `SwiftSymbols` / `SwiftSymbolIndexStore` | Implemented |
 | [cross-repository MachOKitExtensions 0004](https://github.com/MxIris-Reverse-Engineering/MachOKitExtensions/blob/main/Documentations/Evolutions/0004-split-symbol-language.md) | 符号语言的判断归各自的包：由那边维护唯一提案；本库在 `SwiftSymbols` 定义 `SymbolLanguage.swift` 与 Swift 名字的判断，新 C target `SwiftSymbolsRegistration` 在镜像加载时注册；MachOKitExtensions 下限抬到 3.0.0 | Implemented |
@@ -125,6 +127,10 @@
 | [0110](0110-unify-evolution-integration-suites.md) | IntegrationTests 的演进套件合并：Swift 与 ObjC 共用一套版本轴 | Implemented |
 | [0111](0111-unify-diff-and-interface-integration-suites.md) | IntegrationTests 的 diff 与接口套件合并：三类手检输出共用一套骨架 | Implemented |
 | [0112](0112-objc-ivar-type-recovery.md) | `@objc @implementation` 只剩 ivar 的存储属性按 ObjC 类型还原 Swift 类型 | Implemented |
-| [0113](0113-cross-reference-recall-gaps.md) | 交叉引用补漏：按 Swift 类型查询、GOT 槽地址、selector 引用与 ivar 读法（所属愿景：[不依赖 IDA 的逆向](../Visions/ReverseEngineeringWithoutIDA.md)） | Implemented |
+| [0113](0113-cross-reference-recall-gaps.md) | 交叉引用补漏：按 Swift 类型查询、GOT 槽地址、selector 引用与 ivar 读法（所属愿景：不依赖 IDA 的逆向） | Implemented |
 | [0114](0114-swift-declaration-model-indexing-layout.md) | SwiftDeclaration 的目录分成公开模型与索引代码两块（2026-11-06 落地，2026-12-01 补记编号） | Implemented |
 | [0115](0115-swift-declaration-type-naming.md) | SwiftDeclaration 的类型名按角色统一后缀（2026-11-06 落地，2026-12-01 补记编号） | Implemented |
+| [0117](0117-fixture-walk-snapshots.md) | fixture 测试改为遍历快照与测试时现编，fixture 改名 SwiftFixture，基准换 Xcode 27.2 | Implemented |
+| [0119](0119-outlined-accessor-thunks.md) | 读出被 machine outliner 拆开的 accessor thunk：outlined helper、opaque 类型分支与 re-export 依赖 | Implemented |
+| [0120](0120-runtime-built-thunk-types.md) | 读出第三方 app 里在运行时拼类型的 accessor thunk | Implemented |
+| [cross-repository RuntimeViewer 0127](https://github.com/MxIris-Reverse-Engineering/RuntimeViewer/blob/next/Documentations/Evolutions/0127-index-memory-slimming.md) | 索引瘦身：ObjC 成员打印时才解析，Swift 符号索引紧凑存放：由 RuntimeViewer 维护唯一提案；本库的部分是 Swift 符号索引改用平铺的偏移表（`SymbolRowOffsetTable`）与每行 4 字节的根节点下标（`RootNodeIndexTable`）、`symbolRowsByKind` 冻结时收紧容量，`TypeDefinition` / `ExtensionDefinition` 的成员装进按需分配的盒子；跟上 MachOObjCSection 的按需解析，删掉没有调用方的 `ObjCInterfaceIndexerClassHierarchyProvider` 与 `registerObjCClassHierarchyProvider(_:)`，`objc dump` 共用一个解析会话 | In Progress |

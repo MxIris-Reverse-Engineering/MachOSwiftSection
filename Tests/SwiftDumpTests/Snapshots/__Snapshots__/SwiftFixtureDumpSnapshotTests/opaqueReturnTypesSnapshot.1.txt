@@ -1,0 +1,110 @@
+// MARK: - Types
+
+enum SwiftFixture.OpaqueReturnTypes {}
+struct SwiftFixture.OpaqueReturnTypes.OpaqueReturnTypeTest {
+    /* Variable */
+    SwiftFixture.OpaqueReturnTypes.OpaqueReturnTypeTest.variable.getter : some
+
+    /* Function */
+    SwiftFixture.OpaqueReturnTypes.OpaqueReturnTypeTest.function<A>() -> some
+    SwiftFixture.OpaqueReturnTypes.OpaqueReturnTypeTest.functionTuple<A>() -> (some, A?)
+    SwiftFixture.OpaqueReturnTypes.OpaqueReturnTypeTest.functionWhere<A, B>() -> (some, (some)?, some)?
+    SwiftFixture.OpaqueReturnTypes.OpaqueReturnTypeTest.functionNested<A, B>(A, B) -> (some, (some)?, some)?
+    SwiftFixture.OpaqueReturnTypes.OpaqueReturnTypeTest.functionNameFallbackGuard<A>(A) -> some
+    SwiftFixture.OpaqueReturnTypes.OpaqueReturnTypeTest.functionOptional<A>() -> (some)?
+    SwiftFixture.OpaqueReturnTypes.OpaqueReturnTypeTest.functionModuleRefineClosure() -> some
+    SwiftFixture.OpaqueReturnTypes.OpaqueReturnTypeTest.functionCrossImageRefineClosure() -> some
+}
+struct SwiftFixture.OpaqueReturnTypes.OpaqueReturnTypeTest.NameFallbackGuardWitness<A> {
+    /* Allocator */
+    SwiftFixture.OpaqueReturnTypes.OpaqueReturnTypeTest.NameFallbackGuardWitness.init() -> SwiftFixture.OpaqueReturnTypes.OpaqueReturnTypeTest.NameFallbackGuardWitness<A>
+
+    /* Static Function */
+    static SwiftFixture.OpaqueReturnTypes.OpaqueReturnTypeTest.NameFallbackGuardWitness.== infix(SwiftFixture.OpaqueReturnTypes.OpaqueReturnTypeTest.NameFallbackGuardWitness<A>, SwiftFixture.OpaqueReturnTypes.OpaqueReturnTypeTest.NameFallbackGuardWitness<A>) -> Swift.Bool
+}
+struct SwiftFixture.OpaqueReturnTypes.OpaqueReturnTypeTest.ModuleRefineClosureWitness {
+    /* Static Function */
+    static SwiftFixture.OpaqueReturnTypes.OpaqueReturnTypeTest.ModuleRefineClosureWitness.== infix(SwiftFixture.OpaqueReturnTypes.OpaqueReturnTypeTest.ModuleRefineClosureWitness, SwiftFixture.OpaqueReturnTypes.OpaqueReturnTypeTest.ModuleRefineClosureWitness) -> Swift.Bool
+}
+struct SwiftFixture.OpaqueReturnTypes.OpaqueReturnTypeTest.CrossImageRefineClosureWitness {
+    /* Static Function */
+    static SwiftFixture.OpaqueReturnTypes.OpaqueReturnTypeTest.CrossImageRefineClosureWitness.== infix(SwiftFixture.OpaqueReturnTypes.OpaqueReturnTypeTest.CrossImageRefineClosureWitness, SwiftFixture.OpaqueReturnTypes.OpaqueReturnTypeTest.CrossImageRefineClosureWitness) -> Swift.Bool
+}
+struct SwiftFixture.OpaqueReturnTypes.OpaqueReturnTypeTest.AnyProtocolTest<A, B> where A: SwiftFixture.Protocols.ProtocolTest, B == B.ProtocolTest.Body, A.ProtocolTest.Body == SwiftFixture.Generics.GenericRequirementTest<B> {
+    /* Allocator */
+    SwiftFixture.OpaqueReturnTypes.OpaqueReturnTypeTest.AnyProtocolTest.init() -> SwiftFixture.OpaqueReturnTypes.OpaqueReturnTypeTest.AnyProtocolTest<A, B>
+
+    /* Variable */
+    SwiftFixture.OpaqueReturnTypes.OpaqueReturnTypeTest.AnyProtocolTest.body.getter : A
+}
+enum SwiftFixture.OpaqueReturnTypes.ProtocolPrimaryAssociatedTypeFirst {
+    /* Variable */
+    SwiftFixture.OpaqueReturnTypes.ProtocolPrimaryAssociatedTypeFirst.body.getter : SwiftFixture.OpaqueReturnTypes.ProtocolPrimaryAssociatedTypeFirst
+}
+enum SwiftFixture.OpaqueReturnTypes.ProtocolPrimaryAssociatedTypeSecond {
+    /* Variable */
+    SwiftFixture.OpaqueReturnTypes.ProtocolPrimaryAssociatedTypeSecond.body.getter : SwiftFixture.OpaqueReturnTypes.ProtocolPrimaryAssociatedTypeFirst
+}
+enum SwiftFixture.OpaqueReturnTypes.UnderlyingPrimaryAssociatedTypeTest<A, B> where A: SwiftFixture.Protocols.ProtocolTest, B: SwiftFixture.Protocols.ProtocolTest, A.ProtocolTest.Body.ProtocolTest.Body.ProtocolTest.Body.ProtocolTest.Body.ProtocolTest.Body.ProtocolTest.Body == B.ProtocolTest.Body.ProtocolTest.Body.ProtocolTest.Body.ProtocolTest.Body.ProtocolTest.Body.ProtocolTest.Body {
+    case none
+
+    /* Variable */
+    SwiftFixture.OpaqueReturnTypes.UnderlyingPrimaryAssociatedTypeTest.hashValue.getter : Swift.Int
+
+    /* Function */
+    SwiftFixture.OpaqueReturnTypes.UnderlyingPrimaryAssociatedTypeTest.hash(into: inout Swift.Hasher) -> ()
+
+    /* Static Function */
+    static SwiftFixture.OpaqueReturnTypes.UnderlyingPrimaryAssociatedTypeTest.== infix(SwiftFixture.OpaqueReturnTypes.UnderlyingPrimaryAssociatedTypeTest<A, B>, SwiftFixture.OpaqueReturnTypes.UnderlyingPrimaryAssociatedTypeTest<A, B>) -> Swift.Bool
+}
+struct SwiftFixture.OpaqueReturnTypes.OpaquePrimaryAssociatedTypeReturnTypeTest {
+    /* Variable */
+    SwiftFixture.OpaqueReturnTypes.OpaquePrimaryAssociatedTypeReturnTypeTest.body.getter : some
+}
+
+// MARK: - Protocols
+
+protocol SwiftFixture.OpaqueReturnTypes.ProtocolPrimaryAssociatedTypeTest where Self.First: SwiftFixture.Protocols.ProtocolTest, Self.Second: SwiftFixture.Protocols.ProtocolTest, Self.First.Body.Body.Body.Body.Body.Body == Self.Second.Body.Body.Body.Body.Body.Body {
+    associatedtype First
+    associatedtype Second
+
+    associated conformance descriptor for SwiftFixture.OpaqueReturnTypes.ProtocolPrimaryAssociatedTypeTest.SwiftFixture.OpaqueReturnTypes.ProtocolPrimaryAssociatedTypeTest.First: SwiftFixture.Protocols.ProtocolTest
+    associated conformance descriptor for SwiftFixture.OpaqueReturnTypes.ProtocolPrimaryAssociatedTypeTest.SwiftFixture.OpaqueReturnTypes.ProtocolPrimaryAssociatedTypeTest.Second: SwiftFixture.Protocols.ProtocolTest
+    associated type descriptor for SwiftFixture.OpaqueReturnTypes.ProtocolPrimaryAssociatedTypeTest.First
+    associated type descriptor for SwiftFixture.OpaqueReturnTypes.ProtocolPrimaryAssociatedTypeTest.Second
+}
+
+// MARK: - Protocol Conformances
+
+extension SwiftFixture.OpaqueReturnTypes.OpaqueReturnTypeTest.NameFallbackGuardWitness: SwiftFixture.Protocols.TestCollection {}
+extension SwiftFixture.OpaqueReturnTypes.OpaqueReturnTypeTest.NameFallbackGuardWitness: SwiftFixture.Protocols.UnpinnedElementProtocol {}
+extension SwiftFixture.OpaqueReturnTypes.OpaqueReturnTypeTest.NameFallbackGuardWitness: Swift.Equatable {
+    protocol witness for static Swift.Equatable.== infix(A, A) -> Swift.Bool in conformance SwiftFixture.OpaqueReturnTypes.OpaqueReturnTypeTest.NameFallbackGuardWitness<A> : Swift.Equatable in SwiftFixture
+}
+extension SwiftFixture.OpaqueReturnTypes.OpaqueReturnTypeTest.ModuleRefineClosureWitness: SwiftFixture.Protocols.ModuleRefinedProtocol {}
+extension SwiftFixture.OpaqueReturnTypes.OpaqueReturnTypeTest.ModuleRefineClosureWitness: Swift.Equatable {
+    protocol witness for static Swift.Equatable.== infix(A, A) -> Swift.Bool in conformance SwiftFixture.OpaqueReturnTypes.OpaqueReturnTypeTest.ModuleRefineClosureWitness : Swift.Equatable in SwiftFixture
+}
+extension SwiftFixture.OpaqueReturnTypes.OpaqueReturnTypeTest.ModuleRefineClosureWitness: SwiftFixture.Protocols.ModuleBaseProtocol {}
+extension SwiftFixture.OpaqueReturnTypes.OpaqueReturnTypeTest.CrossImageRefineClosureWitness: SwiftFixtureDependency.HelperRefinedProtocol {
+    base conformance descriptor for SwiftFixtureDependency.HelperRefinedProtocol: SwiftFixtureDependency.HelperBaseProtocol
+}
+extension SwiftFixture.OpaqueReturnTypes.OpaqueReturnTypeTest.CrossImageRefineClosureWitness: Swift.Equatable {
+    protocol witness for static Swift.Equatable.== infix(A, A) -> Swift.Bool in conformance SwiftFixture.OpaqueReturnTypes.OpaqueReturnTypeTest.CrossImageRefineClosureWitness : Swift.Equatable in SwiftFixture
+}
+extension SwiftFixture.OpaqueReturnTypes.OpaqueReturnTypeTest.CrossImageRefineClosureWitness: SwiftFixtureDependency.HelperBaseProtocol {
+    associated type descriptor for SwiftFixtureDependency.HelperBaseProtocol.Item
+}
+extension SwiftFixture.OpaqueReturnTypes.OpaqueReturnTypeTest.AnyProtocolTest: SwiftFixture.Protocols.ProtocolTest {}
+extension SwiftFixture.OpaqueReturnTypes.ProtocolPrimaryAssociatedTypeFirst: SwiftFixture.Protocols.ProtocolTest {}
+extension SwiftFixture.OpaqueReturnTypes.ProtocolPrimaryAssociatedTypeSecond: SwiftFixture.Protocols.ProtocolTest {}
+extension SwiftFixture.OpaqueReturnTypes.UnderlyingPrimaryAssociatedTypeTest: Swift.Equatable {
+    protocol witness for static Swift.Equatable.== infix(A, A) -> Swift.Bool in conformance SwiftFixture.OpaqueReturnTypes.UnderlyingPrimaryAssociatedTypeTest<A, B> : Swift.Equatable in SwiftFixture
+}
+extension SwiftFixture.OpaqueReturnTypes.UnderlyingPrimaryAssociatedTypeTest: Swift.Hashable {
+    base conformance descriptor for Swift.Hashable: Swift.Equatable
+    protocol witness for Swift.Hashable.hashValue.getter : Swift.Int in conformance SwiftFixture.OpaqueReturnTypes.UnderlyingPrimaryAssociatedTypeTest<A, B> : Swift.Hashable in SwiftFixture
+    protocol witness for Swift.Hashable.hash(into: inout Swift.Hasher) -> () in conformance SwiftFixture.OpaqueReturnTypes.UnderlyingPrimaryAssociatedTypeTest<A, B> : Swift.Hashable in SwiftFixture
+    protocol witness for Swift.Hashable._rawHashValue(seed: Swift.Int) -> Swift.Int in conformance SwiftFixture.OpaqueReturnTypes.UnderlyingPrimaryAssociatedTypeTest<A, B> : Swift.Hashable in SwiftFixture
+}
+extension SwiftFixture.OpaqueReturnTypes.UnderlyingPrimaryAssociatedTypeTest: SwiftFixture.OpaqueReturnTypes.ProtocolPrimaryAssociatedTypeTest {}

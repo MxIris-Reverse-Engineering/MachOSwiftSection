@@ -5,7 +5,7 @@ import SwiftLayout
 import Testing
 import MachODependencies
 
-/// Real compiler-emitted records, independent of the shared SymbolTestsCore
+/// Real compiler-emitted records, independent of the shared SwiftFixture
 /// binary. The source layouts below are the expected values, not a snapshot of
 /// the layout calculator's own output.
 @Suite(.serialized)

@@ -23,8 +23,10 @@ import SwiftSectionFixtureSupport
 /// (reached via `Foundation`'s in-process metadata) is the canonical
 /// `ObjCClassWrapperMetadata` carrier.
 @Suite
-@FixtureSuite
-final class ObjCClassWrapperMetadataTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
+final class ObjCClassWrapperMetadataTests: MachOSwiftSectionFixtureTests, HandWrittenCoverage, @unchecked Sendable {
+    static let testedTypeName = "ObjCClassWrapperMetadata"
+    static let coveredMemberNames: Set<String> = ["layout", "offset"]
+
     @Test func layout() async throws {
         let kindRaw = try usingInProcessOnly { context in
             let metadata = try ObjCClassWrapperMetadata.resolve(
@@ -35,7 +37,7 @@ final class ObjCClassWrapperMetadataTests: MachOSwiftSectionFixtureTests, @unche
         }
         // The runtime-allocated ObjCClassWrapperMetadata for NSObject
         // carries kind 0x305 (`MetadataKind.objcClassWrapper`).
-        #expect(kindRaw == ObjCClassWrapperMetadataBaseline.foundationNSObject.kindRawValue)
+        #expect(kindRaw == 0x305)
     }
 
     @Test func offset() async throws {

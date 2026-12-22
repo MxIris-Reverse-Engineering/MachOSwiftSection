@@ -168,7 +168,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <div><dt>创建日期</dt><dd>2026-11-18</dd></div>
     <div><dt>作者</dt><dd>JH</dd></div>
     <div><dt>项目类型</dt><dd>库</dd></div>
-    <div><dt>所属愿景</dt><dd><a href="../Visions/ReverseEngineeringWithoutIDA.md">不依赖 IDA 的逆向</a>（第 1 阶段）</dd></div>
+    <div><dt>所属愿景</dt><dd>不依赖 IDA 的逆向（第 1 阶段）</dd></div>
     <div><dt>原文</dt><dd><code>0097-offline-cross-references-and-symbolication.md</code></dd></div>
   </dl>
 </header>
@@ -216,7 +216,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
         <li>MachOKitExtensions <a href="https://github.com/MxIris-Reverse-Engineering/MachOKitExtensions/blob/main/Documentations/Evolutions/0002-move-reading-and-resolving-modules.md">0002 move-reading-and-resolving-modules</a> 与 <a href="https://github.com/MxIris-Reverse-Engineering/MachOKitExtensions/blob/main/Documentations/Evolutions/0003-move-macho-infrastructure-modules.md">0003 move-macho-infrastructure-modules</a>（两份都已 Accepted）：把本库的读取层、<code>MachOPointers</code> / <code>MachOCaches</code> / <code>MachODependencies</code> 与语言无关的 <code>MachOSymbols</code> 迁进 MachOKitExtensions 2.0.0。本提案拆出的核心层与 ObjC 层照同样的走法，<strong>之后另写一份迁移提案</strong>搬到 MachOKitExtensions 与 MachOObjCSection（见「提议方案」第 2 节）。</li>
       </ul>
       <p><strong>实现分支 / PR</strong>：本库与 RuntimeViewer 都是 <code>feature/offline-cross-references-and-symbolication</code>（从各自的 <code>next</code> 切出），本地合进各自的 <code>next</code>，没开 PR。</p>
-      <p><strong>配套文档</strong>：用法与契约在 <a href="../../README.md">README</a> 的 <code>refs</code> / <code>symbolicate</code> 两节、<code>swift-section</code> 插件的 <a href="../../AgentPlugins/swift-section/skills/swift-section-cli/references/cross-references.md">references/cross-references.md</a> 与 RuntimeViewer 的 <code>Documentations/Guides/CommandLineInterface.md</code>；实现说明在模块文档 <a href="../Internal/Modules/CrossReferenceAnalysis.md">CrossReferenceAnalysis</a>、<a href="../Internal/Modules/CrossReferenceCore.md">CrossReferenceCore</a>、<a href="../Internal/Modules/CrossReferenceObjC.md">CrossReferenceObjC</a>、<a href="../Internal/Modules/CodeAddressResolution.md">CodeAddressResolution</a>。</p>
+      <p><strong>配套文档</strong>：用法与契约在 <a href="../../README.md">README</a> 的 <code>refs</code> / <code>symbolicate</code> 两节、<code>swift-section</code> 插件的 references/cross-references.md 与 RuntimeViewer 的 <code>Documentations/Guides/CommandLineInterface.md</code>；实现说明在模块文档 CrossReferenceAnalysis、<a href="../Internal/Modules/CrossReferenceCore.md">CrossReferenceCore</a>、<a href="../Internal/Modules/CrossReferenceObjC.md">CrossReferenceObjC</a>、<a href="../Internal/Modules/CodeAddressResolution.md">CodeAddressResolution</a>。</p>
       <p><strong>网页版</strong>：<a href="0097-offline-cross-references-and-symbolication.html">0097-offline-cross-references-and-symbolication.html</a></p>
     </div>
   </details>
@@ -475,7 +475,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 
 <section id="motivation">
   <h2>动机</h2>
-  <p>完整动机见愿景《<a href="../Visions/ReverseEngineeringWithoutIDA.md">不依赖 IDA 的逆向</a>》的「现状与代价」。这一步特有的部分：</p>
+  <p>完整动机见愿景《不依赖 IDA 的逆向》的「现状与代价」。这一步特有的部分：</p>
   <ul>
     <li><strong>最常卡住的就是这一块。</strong>逆向 agent 的笔记里约 15 条用「扫 selref / GOT 字节 → 换算子 cache 偏移 → 反汇编 stub island → <code>a2s</code> 起名」这条手工链路回答「谁调用了它」，13 条涉及 selref，12 条涉及 GOT（<code>~/.claude/agent-memory/reverse-explorer/cross-cache-caller-search.md</code>、全局 <code>reverse-engineering</code> skill 的 <code>references/ipsw-cache-recipes.md</code>）。现成工具都会静默漏：<code>ipsw dyld xref</code> 不跟进 stub island，<code>dyld_info -imports</code> 漏掉大部分 bind。2026-10-29 有一次因此判错：<code>UINSPasteboardWritingItemProvider</code> 在 27.0 和 27.2 上都有两个调用者，它们经 <code>__DATA_CONST.__got</code> 读<strong>本镜像自己</strong>的类对象，<code>ipsw dyld disass</code> 只显示 <code>ldr x0, [x23, #0x590]</code>，没有类名。</li>
     <li><strong>分析器已经有了，只是够不着这些目标。</strong><code>CrossReferenceAnalyzer</code> 在进程内 1.6–3.0 秒扫完 macOS 27.2 的整个 cache，认得 27 的 cache 共用 selector 桩与 GOT 桩、stub island 多跳（<code>Internal/Modules/CrossReferenceAnalysis.md</code>「吞吐」节）。但它的构造器用 <code>DyldCacheLoaded.current</code> 与 <code>_dyld_get_image_header</code>，只看得到正在运行的系统；卷上归档的 7 个 macOS 版本（15.5 到 27.2）和 <code>/Volumes/RE</code> 下的 app 都够不着。0072 把 <code>MachOFile</code> 与 <code>swift-section</code> 子命令明确留给了后续提案。</li>

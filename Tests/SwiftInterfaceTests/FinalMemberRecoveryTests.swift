@@ -19,7 +19,7 @@ import Demangling
 /// methods, and subscripts.
 @Suite(.serialized)
 final class FinalMemberRecoveryTests: MachOFileTests, @unchecked Sendable {
-    override class var fileName: MachOFileName { .SymbolTestsCore }
+    override class var fileName: MachOFileName { .SwiftFixture }
 
     private func buildOutput() async throws -> String {
         let configuration = SwiftInterfaceBuilderConfiguration(

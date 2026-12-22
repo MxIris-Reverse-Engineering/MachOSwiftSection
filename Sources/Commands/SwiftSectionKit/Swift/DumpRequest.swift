@@ -43,7 +43,21 @@ public enum FieldOffsetComments: Sendable, Hashable {
 
 /// `swift-section dump`: print the Swift declarations a binary's metadata
 /// describes, section by section, as they are read.
-public struct DumpRequest: Sendable, Equatable {
+public struct DumpRequest: Sendable {
+    /// Builds what lists, under every function-kind protocol witness, where
+    /// its witness table slot or resilient record leads. Called once, before
+    /// the first declaration prints, with the request's source and the image
+    /// it loaded. Returns `nil` when the input carries nothing to read; a
+    /// thrown error prints a warning carrying its description, and the dump
+    /// without witness lines — except `CancellationError`, which stops the
+    /// dump.
+    ///
+    /// This package supplies no factory: the provider that reads arm64 code
+    /// lives with the cross-reference analysis, which moved out of this
+    /// repository.
+    public typealias WitnessImplementationProviderFactory =
+        @Sendable (_ source: MachOSource, _ machOFile: MachOFile) async throws -> (any WitnessImplementationProviding)?
+
     public enum SectionSelection: Sendable, Hashable {
         /// Every section. One the binary does not carry is skipped silently —
         /// most binaries lack one or two.
@@ -94,6 +108,10 @@ public struct DumpRequest: Sendable, Equatable {
     /// every discriminator it declares once, before the first declaration
     /// prints: seconds to minutes for a framework the size of SwiftUI.
     public var emitsPrivateDeclarationSourceFiles: Bool
+    /// Builds the provider of the lines that say, under every function-kind
+    /// protocol witness, where its witness table slot or resilient record
+    /// leads. `nil` prints no witness lines.
+    public var witnessImplementationProviderFactory: WitnessImplementationProviderFactory?
     /// A leading header comment: generator, image path, UUID, architecture,
     /// library-evolution detection, unrecoverable-facts notes.
     public var emitsHeader: Bool
@@ -120,6 +138,7 @@ public struct DumpRequest: Sendable, Equatable {
         emitsEnumLayout: Bool = false,
         emitsExportStatus: Bool = false,
         emitsPrivateDeclarationSourceFiles: Bool = false,
+        witnessImplementationProviderFactory: WitnessImplementationProviderFactory? = nil,
         emitsHeader: Bool = false,
         multilineTypeFormatting: MultilineTypeFormatting? = nil,
         commentTransformers: Transformer.SwiftConfiguration? = nil,
@@ -138,6 +157,7 @@ public struct DumpRequest: Sendable, Equatable {
         self.emitsEnumLayout = emitsEnumLayout
         self.emitsExportStatus = emitsExportStatus
         self.emitsPrivateDeclarationSourceFiles = emitsPrivateDeclarationSourceFiles
+        self.witnessImplementationProviderFactory = witnessImplementationProviderFactory
         self.emitsHeader = emitsHeader
         self.multilineTypeFormatting = multilineTypeFormatting
         self.commentTransformers = commentTransformers
@@ -209,6 +229,19 @@ public struct DumpRequest: Sendable, Equatable {
             privateDeclarationIndexer = indexer
         }
         defer { withExtendedLifetime(privateDeclarationIndexer) {} }
+
+        if let witnessImplementationProviderFactory {
+            session.output.reportProgress("Reading the code of every protocol witness...")
+            do {
+                configuration.witnessImplementationProvider = try await witnessImplementationProviderFactory(source, machOFile)
+            } catch let cancellation as CancellationError {
+                // The host cancelled the dump while the factory read the
+                // code: stop, rather than warn and print the whole dump.
+                throw cancellation
+            } catch {
+                session.output.reportWarning("warning: \(String(describing: error)); the dump prints no witness lines")
+            }
+        }
 
         if emitsHeader {
             let headerInfo = InterfaceHeaderInfo(
@@ -385,6 +418,34 @@ public struct DumpRequest: Sendable, Equatable {
         } catch {
             session.reportError(error)
         }
+    }
+}
+
+extension DumpRequest: Equatable {
+    /// Every field compared by value, except the witness implementation
+    /// provider factory: a closure has no identity to compare, so two
+    /// requests agree there when both have one or neither does.
+    public static func == (lhs: DumpRequest, rhs: DumpRequest) -> Bool {
+        guard lhs.source == rhs.source,
+            lhs.dependencySearchPaths == rhs.dependencySearchPaths,
+            lhs.sections == rhs.sections,
+            lhs.ordering == rhs.ordering,
+            lhs.demangleOptions == rhs.demangleOptions,
+            lhs.fieldOffsetComments == rhs.fieldOffsetComments,
+            lhs.emitsMemberAddresses == rhs.emitsMemberAddresses,
+            lhs.emitsVTableOffsets == rhs.emitsVTableOffsets,
+            lhs.emitsProtocolWitnessTableAddresses == rhs.emitsProtocolWitnessTableAddresses,
+            lhs.emitsTypeLayout == rhs.emitsTypeLayout,
+            lhs.emitsEnumLayout == rhs.emitsEnumLayout,
+            lhs.emitsExportStatus == rhs.emitsExportStatus,
+            lhs.emitsPrivateDeclarationSourceFiles == rhs.emitsPrivateDeclarationSourceFiles,
+            (lhs.witnessImplementationProviderFactory == nil) == (rhs.witnessImplementationProviderFactory == nil),
+            lhs.emitsHeader == rhs.emitsHeader,
+            lhs.multilineTypeFormatting == rhs.multilineTypeFormatting,
+            lhs.commentTransformers == rhs.commentTransformers,
+            lhs.destination == rhs.destination
+        else { return false }
+        return true
     }
 }
 

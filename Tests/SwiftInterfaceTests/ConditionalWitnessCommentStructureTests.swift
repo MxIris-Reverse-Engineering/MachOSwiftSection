@@ -17,7 +17,7 @@ import SwiftSectionTestingSupport
 /// The comment above an availability-conditional witness (SE-0360) — the
 /// associated type's line and one line per branch — marked as one
 /// `conditionalWitness` region holding a `conditionalWitnessBranch` for each
-/// branch (evolution proposal `comment-structure`). SymbolTestsCore keeps no
+/// branch (evolution proposal `comment-structure`). SwiftFixture keeps no
 /// such witness: a conformance whose underlying type the compiler can see is
 /// written into the witness record, so the fixture here is built for it.
 @Suite

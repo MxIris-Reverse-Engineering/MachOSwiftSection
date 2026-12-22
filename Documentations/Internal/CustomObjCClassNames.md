@@ -57,6 +57,6 @@
 
 - 现场编译的 fixture（`RenamedObjCClassFixture`，三个镜像：library evolution 的 Swift kit、隐藏 ivar 的 ObjC 父类、客户端；客户端有 `.full` 与 `strip -x` 后的 `.strippedLocals` 两个变体）覆盖改名到别名、改名到自身、嵌套、原生对象模型、resilient 父类、`@objc` actor、未改名的对照，文件与进程内两条腿。测试在修复前的 `next` 上逐条失败（未改名的对照除外），修复后全部通过。后加的 `PrivateTwin` 用例（两个同名 private 类、一个改过名）在「查不到才回退」的第一版上失败——查到的是没改名那个的表——改成合并后通过。
 - `.strippedLocals` 是 OS 框架的形态：修复前 `description`、`copy()` 被 `final` 还原误标成 `final`（`@objc` 证据缺失），修复后是 `@objc override`。
-- SymbolTestsCore 快照：`ObjCClassWrapperFixtures` 的两个 `@objc(…)` 类多出属性行，`init()` 补上 `override`，dump 多出祖先链与成员注释。
+- SwiftFixture 快照：`ObjCClassWrapperFixtures` 的两个 `@objc(…)` 类多出属性行，`init()` 补上 `override`，dump 多出祖先链与成员注释。
 - 渲染 A/B（`Scripts/run-rendering-ab-verification.py`，基线为 `next` @ `3b6672ed` 的导出快照；六个框架 × 归档 cache 15.5 / 26.6、模拟器运行时 15.5 至 26.5、进程内当前系统）：96 对里 48 对逐字节一致（Combine、SwiftData、ActivityKit，以及没有改名类的场景），另外 48 对的差异逐行归类后只有四种——新增的属性行 136 行、改名类成员补上的 `@objc` / `override` / 显式 selector 60 处、dump 新增的祖先链注释 42 条与成员注释 92 条，意料之外的改动为 0；进程内的文件与镜像两种读取器差异完全一致。显式 selector 那一例是 SwiftUICore 的 `@objc(SwiftUICoreGlue2) class CoreGlue2` 的 `makeSummarySymbolHost(isOn:font:foregroundColor:)`：IMP 处有 `To` 符号，编译器按 Swift 名默认推出的 selector 应带 `With`，实际没有，源码必然写了 `@objc(…)`，与 `_TtC…` 类一直以来的判定相同。
 - 系统 AppKit（macOS 26 起）：`NSScrollPocket` 在系统 cache 与进程内都识别为 `@objc(NSScrollPocket)`，成员表的第一个祖先是 `NSView`。macOS 27（26A428）的 AppKit interface 新增 74 行 `@objc(…)`，其余差异全是这些类恢复出的 `@objc` / `override`，没有删除或改坏的行；嵌套在 `NSScrollPocket` 里的 private 类（运行时名仍是 `_TtCC6AppKit14NSScrollPocket…`）不带属性。

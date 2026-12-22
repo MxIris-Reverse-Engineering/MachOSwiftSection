@@ -13,13 +13,12 @@ public struct ProtocolConformanceDescriptor {
 }
 
 extension ProtocolConformanceDescriptor {
-    /// The conforming type. A reference kind this reader does not know stops
-    /// the program, as it always has: `TypeReference` has no case to hold it.
-    public var typeReference: TypeReference {
-        guard let typeReferenceKind = layout.flags.typeReferenceKind else {
-            preconditionFailure("conformance flags 0x\(String(layout.flags.rawValue, radix: 16)) name a type reference kind this reader does not know")
-        }
-        return .forKind(typeReferenceKind, at: layout.typeReference)
+    /// The conforming type, or `nil` for a reference kind this reader does
+    /// not know — a malformed binary's, or a future compiler's. It used to
+    /// stop the program, and every read of the image's conformances with it
+    /// (2026-12-04 codebase audit, finding 9).
+    public var typeReference: TypeReference? {
+        layout.flags.typeReferenceKind.map { .forKind($0, at: layout.typeReference) }
     }
 }
 
@@ -31,6 +30,7 @@ extension ProtocolConformanceDescriptor {
     }
 
     public func resolvedTypeReference(in context: some ReadingContext) throws -> ResolvedTypeReference {
+        guard let typeReference else { throw MachOSwiftSectionError.unknownTypeReferenceKind(conformanceDescriptorOffset: offset) }
         return try typeReference.resolve(at: offset(of: \.typeReference), in: context)
     }
 

@@ -38,7 +38,7 @@ package enum MemberDefinitionBuilder {
         isGlobalOrStatic: Bool
     ) -> VariablesBuildProduct {
         var variables: [VariableDefinition] = []
-        var accessorsByName: [String: [Accessor]] = [:]
+        var accessorsByVariable: [VariableIdentity: [Accessor]] = [:]
         for memberSymbol in memberSymbols {
             let memberSubtree = memberSymbol.demangledNode.memberSubtree
             guard let variableNode = memberSubtree.first(of: .variable) else { continue }
@@ -47,11 +47,13 @@ package enum MemberDefinitionBuilder {
             let node = memberSymbol.demangledNode
             let symbolOffset = memberSymbol.offset
             let (descriptor, vtableOffset) = dispatchLookups.dispatch(forMemberNode: node, implementationOffset: symbolOffset)
-            accessorsByName[name, default: []].append(.init(kind: kind, symbol: memberSymbol.base.detachedFromSharedTable(), methodDescriptor: descriptor, offset: memberSymbol.protocolWitnessTableOffset, vtableOffset: vtableOffset))
+            let identity = VariableIdentity(name: name, privateDiscriminator: privateDiscriminator(ofVariable: variableNode))
+            accessorsByVariable[identity, default: []].append(.init(kind: kind, symbol: memberSymbol.base.detachedFromSharedTable(), methodDescriptor: descriptor, offset: memberSymbol.protocolWitnessTableOffset, vtableOffset: vtableOffset))
         }
 
         var storedPropertyAccessorsByFieldName: [String: [Accessor]] = [:]
-        for (name, symbolOrderedAccessors) in accessorsByName.sorted(by: { $0.key < $1.key }) {
+        for (identity, symbolOrderedAccessors) in accessorsByVariable.sorted(by: { ($0.key.name, $0.key.privateDiscriminator ?? "") < ($1.key.name, $1.key.privateDiscriminator ?? "") }) {
+            let name = identity.name
             // A SE-0400 init accessor goes last (evolution proposal
             // `init-accessor-recovery`): `accessors.first` answers for the
             // property's witness table offset, which an init accessor never
@@ -74,6 +76,24 @@ package enum MemberDefinitionBuilder {
             variables.append(variableDefinition)
         }
         return VariablesBuildProduct(variables: variables, storedPropertyAccessorsByFieldName: storedPropertyAccessorsByFieldName)
+    }
+
+    /// What tells one variable's accessors from another's: its name, and the
+    /// discriminator of the file a private one was declared in. By name
+    /// alone, the `private var counter` of two files — global, or static in
+    /// two files' extensions of one type — were one variable carrying both
+    /// accessor sets, and the other was printed nowhere (2026-12-04 codebase
+    /// audit, finding 4).
+    private struct VariableIdentity: Hashable {
+        let name: String
+        let privateDiscriminator: String?
+    }
+
+    /// The discriminator a private variable's name carries, read from the
+    /// variable's own name child — its first child is its context, which
+    /// may be private too.
+    private static func privateDiscriminator(ofVariable variableNode: NodeReference) -> String? {
+        variableNode.children.first { $0.kind == .privateDeclName }?.children.first?.text
     }
 
     package static func subscripts(

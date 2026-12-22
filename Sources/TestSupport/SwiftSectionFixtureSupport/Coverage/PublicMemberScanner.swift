@@ -21,13 +21,12 @@ import SwiftParser
 /// - `layout` / `offset` on a struct carrying `@ResolvableLocatableLayoutWrapper`. This
 ///   scanner reads source, not macro expansions, and those two properties were
 ///   spelled out by hand in every wrapper until the macro absorbed them — so
-///   they are re-added here to keep the coverage contract (and the 96 baseline
-///   files registering them) exactly as it was.
+///   they are re-added here to keep the coverage contract exactly as it was.
 ///
 /// Identifier normalization: backtick-quoted identifiers (e.g.,
 /// `` `Protocol` ``, `` `protocol` ``) appear without the backticks in
-/// emitted MethodKeys so they align with `Suite.testedTypeName` /
-/// `registeredTestMethodNames` (which are plain Strings).
+/// emitted MethodKeys so they align with the plain-String names the walk's
+/// describers and `HandWrittenCoverage` declarations produce.
 package struct PublicMemberScanner {
     package let sourceRoot: URL
 
@@ -243,8 +242,8 @@ private final class PublicMemberVisitor: SyntaxVisitor {
     /// Identifiers that collide with Swift keywords (e.g., `protocol`,
     /// `Protocol`) appear in source as backtick-quoted (`` `protocol` ``). The
     /// token text retains those backticks; strip them so MethodKey lookups
-    /// align with the unquoted form Suites use in `testedTypeName` /
-    /// `registeredTestMethodNames`.
+    /// align with the unquoted form `HandWrittenCoverage` declarations use in
+    /// `testedTypeName` / `coveredMemberNames`.
     private func stripBackticks(_ identifier: String) -> String {
         var stripped = identifier
         if stripped.hasPrefix("`") { stripped.removeFirst() }

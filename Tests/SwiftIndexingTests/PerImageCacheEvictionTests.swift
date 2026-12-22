@@ -29,7 +29,7 @@ import SwiftSectionFixtureSupport
 ///    store alone evicted caches that non-indexer work had built and was still
 ///    using — the follow-up round of the same finding.
 ///
-/// Runs against `SymbolTestsHelper` under `ExclusiveImageAccess`, which
+/// Runs against `SwiftFixtureDependency` under `ExclusiveImageAccess`, which
 /// serializes every suite declaring that image — including ones in other test
 /// targets. The prose this replaces claimed the image was one "no other suite
 /// indexes", which was false: `SwiftLayoutTests.DependencyClosureLayoutTests`
@@ -44,9 +44,9 @@ import SwiftSectionFixtureSupport
 /// decide the claims under test. It does nothing across suites — its own
 /// documentation says it "does not affect the execution of a test relative to
 /// its peers or to unrelated tests".
-@Suite(.serialized, ExclusiveImageAccess(.SymbolTestsHelper))
+@Suite(.serialized, ExclusiveImageAccess(.SwiftFixtureDependency))
 final class PerImageCacheEvictionTests: MachOFileTests, @unchecked Sendable {
-    override class var fileName: MachOFileName { .SymbolTestsHelper }
+    override class var fileName: MachOFileName { .SwiftFixtureDependency }
 
     private func clearAllPerImageCaches(for machOFile: MachOFile) {
         @Dependency(\.swiftSymbolIndexStore)

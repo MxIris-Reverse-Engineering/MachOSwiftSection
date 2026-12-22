@@ -750,8 +750,11 @@ final class StaticTypeLayoutResolver<MachO: MachOSwiftSectionRepresentableWithCa
             for: TypeContextDescriptorWrapper.class(descriptor).asContextDescriptorWrapper,
             in: image.machO.context
         ))
-            .flatMap { NodeTypeNaming.nominalQualifiedName(of: $0) }
-            .flatMap { image.swiftClassInstanceStartsByQualifiedName[$0] }
+            .flatMap { LayoutTypeNaming.nominalQualifiedName(of: $0) }
+            // A name the image's descriptors share — same-named private
+            // classes a stripped image no longer tells apart — finds no
+            // class of its own.
+            .flatMap { image.ambiguousQualifiedTypeNames.contains($0) ? nil : image.swiftClassInstanceStartsByQualifiedName[$0] }
         guard let ownInstanceStart = classListInstanceStart
             ?? SwiftClassObjectIndex.shared.renamedClassInstanceStart(forClassDescriptorOffset: descriptor.offset, in: image.machO)
         else { return superclassInstanceSize }

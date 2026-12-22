@@ -1,0 +1,54 @@
+// MARK: - Types
+
+enum SwiftFixture.Attributes {}
+struct SwiftFixture.Attributes.PropertyWrapperStruct<A> where A: Swift.Comparable {
+    var wrappedValue: A
+    var projectedValue: Swift.ClosedRange<A>
+
+    /* Allocator */
+    SwiftFixture.Attributes.PropertyWrapperStruct.init(wrappedValue: A, range: Swift.ClosedRange<A>) -> SwiftFixture.Attributes.PropertyWrapperStruct<A>
+
+    /* Variable */
+    SwiftFixture.Attributes.PropertyWrapperStruct.wrappedValue.getter : A
+    SwiftFixture.Attributes.PropertyWrapperStruct.wrappedValue.setter : A
+    SwiftFixture.Attributes.PropertyWrapperStruct.projectedValue.getter : Swift.ClosedRange<A>
+    SwiftFixture.Attributes.PropertyWrapperStruct.projectedValue.setter : Swift.ClosedRange<A>
+}
+struct SwiftFixture.Attributes.ResultBuilderStruct<A> {
+    /* Static Function */
+    static SwiftFixture.Attributes.ResultBuilderStruct.buildBlock(A...) -> [A]
+    static SwiftFixture.Attributes.ResultBuilderStruct.buildOptional([A]?) -> [A]
+}
+struct SwiftFixture.Attributes.DynamicMemberLookupStruct {
+    /* Subscript */
+    SwiftFixture.Attributes.DynamicMemberLookupStruct.subscript.getter : (dynamicMember: Swift.String) -> Swift.Int
+}
+struct SwiftFixture.Attributes.DynamicCallableStruct {
+    /* Function */
+    SwiftFixture.Attributes.DynamicCallableStruct.dynamicallyCall(withArguments: [Swift.Int]) -> Swift.Int
+    SwiftFixture.Attributes.DynamicCallableStruct.dynamicallyCall(withKeywordArguments: Swift.KeyValuePairs<Swift.String, Swift.Int>) -> Swift.Int
+}
+class SwiftFixture.Attributes.ObjCAttributeClass: NSObject {
+    // ObjC ancestor chain: NSObject
+
+    /* [Method] */ func SwiftFixture.Attributes.ObjCAttributeClass.objcMethod() -> ()
+    /* [Method] */ func SwiftFixture.Attributes.ObjCAttributeClass.nonobjcMethod() -> ()
+
+    /* Allocator */
+    SwiftFixture.Attributes.ObjCAttributeClass.__allocating_init() -> SwiftFixture.Attributes.ObjCAttributeClass // overrides -[NSObject init] (To thunk symbol at the IMP)
+
+    /* Deallocator */
+    SwiftFixture.Attributes.ObjCAttributeClass.__deallocating_deinit
+
+    /* Constructor */
+    SwiftFixture.Attributes.ObjCAttributeClass.init() -> SwiftFixture.Attributes.ObjCAttributeClass // overrides -[NSObject init] (To thunk symbol at the IMP)
+
+    /* Function */
+    SwiftFixture.Attributes.ObjCAttributeClass.objcMethod() -> () // @objc -[SwiftFixture.Attributes.ObjCAttributeClass objcMethod] (To thunk symbol at the IMP)
+    SwiftFixture.Attributes.ObjCAttributeClass.nonobjcMethod() -> ()
+    SwiftFixture.Attributes.ObjCAttributeClass.objcDynamicMethod() -> () // @objc -[SwiftFixture.Attributes.ObjCAttributeClass objcDynamicMethod] (To thunk symbol at the IMP)
+
+    /* [Method] Function */
+    method descriptor for SwiftFixture.Attributes.ObjCAttributeClass.objcMethod() -> ()
+    method descriptor for SwiftFixture.Attributes.ObjCAttributeClass.nonobjcMethod() -> ()
+}

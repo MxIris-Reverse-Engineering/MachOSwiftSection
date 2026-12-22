@@ -2,16 +2,38 @@
 
 set -e  # Exit on any error
 
-# Builds `swift-section` with build-executable-product.sh and installs the
-# resulting binary on this machine.
+# Builds an arm64 `swift-section` with build-executable-product.sh and installs
+# the resulting binary on this machine.
 #
-#     ./install.sh [install-directory]
+#     ./install.sh [--swift-build] [install-directory]
 #
-# The install directory defaults to /usr/local/bin, which macOS puts on PATH
-# through /etc/paths. sudo is used only when that directory is not writable.
+# The build goes through MachOSwiftSection-Distribution.xcworkspace, with
+# prebuilt swift-syntax; --swift-build builds with SwiftPM instead (see
+# build-executable-product.sh). The install directory defaults to
+# /usr/local/bin, which macOS puts on PATH through /etc/paths. sudo is used only
+# when that directory is not writable.
 PRODUCT_NAME="swift-section"
 PACKAGE_DIRECTORY="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-INSTALL_DIRECTORY="${1:-/usr/local/bin}"
+
+BUILD_ARGUMENTS=()
+INSTALL_DIRECTORY=""
+for ARGUMENT in "$@"; do
+    case "${ARGUMENT}" in
+        --swift-build) BUILD_ARGUMENTS+=("${ARGUMENT}") ;;
+        -*)
+            echo "Usage: $0 [--swift-build] [install-directory]"
+            exit 64
+            ;;
+        *)
+            if [ -n "${INSTALL_DIRECTORY}" ]; then
+                echo "Usage: $0 [--swift-build] [install-directory]"
+                exit 64
+            fi
+            INSTALL_DIRECTORY="${ARGUMENT}"
+            ;;
+    esac
+done
+INSTALL_DIRECTORY="${INSTALL_DIRECTORY:-/usr/local/bin}"
 
 # A relative install directory means relative to where the script was invoked,
 # so it is made absolute before the build changes the working directory.
@@ -24,7 +46,7 @@ INSTALL_PATH="${INSTALL_DIRECTORY}/${PRODUCT_NAME}"
 
 # build-executable-product.sh works relative to the current directory.
 cd "${PACKAGE_DIRECTORY}"
-./build-executable-product.sh
+./build-executable-product.sh "${BUILD_ARGUMENTS[@]}"
 
 PRODUCT_PATH="${PACKAGE_DIRECTORY}/Products/${PRODUCT_NAME}"
 if [ ! -f "${PRODUCT_PATH}" ]; then

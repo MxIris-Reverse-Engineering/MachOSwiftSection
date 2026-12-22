@@ -604,15 +604,9 @@ extension GenericSpecializer {
     /// `ConformanceProvider.subclasses(of:)`. Returns nil when the
     /// parameter has no baseClass constraint.
     ///
-    /// `kind` is hardcoded to `.class` rather than derived from
-    /// `Node.typeKind`. The latter scans the entire subtree and matches
-    /// the *first* of `.enum`/`.structure`/`.class` it finds, which means
-    /// a class nested inside a struct (`Outer.InnerClass`) is mis-tagged
-    /// as `.struct`. baseClass requirements only ever resolve to a class
-    /// at the binary level (Swift rejects `<T: SomeStruct>` in Sema), so
-    /// we can safely commit to the correct kind without inspecting the
-    /// node — and dodging `Node.typeKind` makes nested class hierarchies
-    /// (like the test fixtures) work.
+    /// `kind` is `.class` without inspecting the node: baseClass
+    /// requirements only ever resolve to a class at the binary level
+    /// (Swift rejects `<T: SomeStruct>` in Sema).
     static func baseClassConstraintTypeName(
         in requirements: [SpecializationRequest.Requirement]
     ) -> TypeName? {

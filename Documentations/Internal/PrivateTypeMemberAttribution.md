@@ -60,9 +60,9 @@ dump 路径从未做过区分（0.14.0 即有此病，非回归）；interface �
 
 ## 复现与回归防线
 
-- fixture：`SymbolTestsCore` 的 `PrivateDoppelgangers.swift` + `PrivateDoppelgangersSecondFile.swift`——两个文件各声明一个顶层 `private struct PrivateDoppelganger`，成员集合刻意不相交（`alpha*` vs `beta*`）。注意其中的防优化手段：`@_optimize(none)` 保住未特化的成员符号（否则 Release 只剩 `Tf4nd_n` 特化 thunk，成员索引不识别），anchor 把实例装箱成 `Any` 保住 descriptor 与 field descriptor（否则整个类型被优化掉——首版 fixture 实测如此）。
+- fixture：`SwiftFixture` 的 `PrivateDoppelgangers.swift` + `PrivateDoppelgangersSecondFile.swift`——两个文件各声明一个顶层 `private struct PrivateDoppelganger`，成员集合刻意不相交（`alpha*` vs `beta*`）。注意其中的防优化手段：`@_optimize(none)` 保住未特化的成员符号（否则 Release 只剩 `Tf4nd_n` 特化 thunk，成员索引不识别），anchor 把实例装箱成 `Any` 保住 descriptor 与 field descriptor（否则整个类型被优化掉——首版 fixture 实测如此）。
 - 断言测试：`SwiftDumpTests.PrivateTypeMemberAttributionTests`（修复前双向混入、修复后各归各，红→绿验证过）。
 - 协议对（2026-08-27 追加）：`SwiftInterfaceTests.ExtensionContainerUnificationTests.sameNamedPrivateProtocolsKeepTheirOwnDefaultImplementations` / `…ResolveToDistinctDefinitions`，红→绿验证过。
 - 类对（2026-08-27 追加）：`SwiftInterfaceTests.FinalMemberRecoveryTests.sameNamedPrivateClassesGetIndependentFinalVerdicts` —— **防回归钉子，不是复现**，理由见 A22。
-- 快照：`SymbolTestsCoreDumpSnapshotTests.privateDoppelgangersSnapshot` 把两个声明并排钉死；全模块 interface 快照同时钉住 interface 路径的正确归属。
+- 快照：`SwiftFixtureDumpSnapshotTests.privateDoppelgangersSnapshot` 把两个声明并排钉死；全模块 interface 快照同时钉住 interface 路径的正确归属。
 - 索引层：`SymbolIndexStoreFixtureTests.typeInfoLookupMatchesIndexedNames` 同时校验 name-only（first-wins）与 node 匹配两条路径。

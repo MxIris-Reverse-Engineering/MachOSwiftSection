@@ -37,7 +37,7 @@ final class NestedParentArgumentAndObjCProtocolLayoutTests: MachOSwiftSectionFix
         let fileCalculator = try StaticLayoutCalculator(machO: machOFile)
 
         for shortName in Self.fullyResolvingHolders {
-            let qualifiedTypeName = "SymbolTestsCore.GenericFieldLayout.\(shortName)"
+            let qualifiedTypeName = "SwiftFixture.GenericFieldLayout.\(shortName)"
             let runtimeOffsets = try #require(
                 try runtimeFieldOffsets(ofQualifiedTypeName: qualifiedTypeName, in: machO),
                 "no runtime field-offset vector for \(qualifiedTypeName)"
@@ -108,8 +108,8 @@ final class NestedParentArgumentAndObjCProtocolLayoutTests: MachOSwiftSectionFix
         )
         #expect(
             ObjCProtocolIndex.swiftQualifiedName(
-                fromLegacyProtocolMangledName: "_TtP15SymbolTestsCore23ObjCOnlyElementProtocol_"
-            ) == "SymbolTestsCore.ObjCOnlyElementProtocol"
+                fromLegacyProtocolMangledName: "_TtP12SwiftFixture23ObjCOnlyElementProtocol_"
+            ) == "SwiftFixture.ObjCOnlyElementProtocol"
         )
         #expect(ObjCProtocolIndex.swiftQualifiedName(fromLegacyProtocolMangledName: "NSCopying") == nil)
         #expect(ObjCProtocolIndex.swiftQualifiedName(fromLegacyProtocolMangledName: "_TtP7SwiftUI99Truncated_") == nil)

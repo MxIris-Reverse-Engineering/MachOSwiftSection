@@ -9,7 +9,7 @@ import Semantic
 import SwiftDeclarationRendering
 
 final class ProtocolGenericContextTests: MachOFileTests, @unchecked Sendable {
-    override class var fileName: MachOFileName { .SymbolTestsCore }
+    override class var fileName: MachOFileName { .SwiftFixture }
 
     @Test func test() async throws {
         let machO = machOFile

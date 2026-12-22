@@ -78,8 +78,9 @@ extension SymbolicDemangler {
     /// Non-creating membership probe for the process-wide memo that
     /// `demangleType(for:in:)` fills for an in-process context, which is
     /// never evicted — test-support surface for the callers that must not
-    /// leave a tree in it (`CrossReferenceAnalyzer.swiftTypeKeys(in:)`).
-    package static func processScopedMemoHoldsType(for mangledName: MangledName) -> Bool {
+    /// leave a tree in it (`CrossReferenceAnalyzer.swiftTypeKeys(in:)`, which
+    /// moved out of this repository with the cross-reference analysis).
+    @_spi(Internals) public static func processScopedMemoHoldsType(for mangledName: MangledName) -> Bool {
         SymbolicDemanglerCache.shared.processScopedMemoHoldsType(for: mangledName)
     }
 }
@@ -401,6 +402,9 @@ extension SymbolicDemangler {
                 }
             case .conformance:
                 break
+            case nil:
+                // A requirement of a kind this reader does not know.
+                failed = true
             case .invertedProtocols(let invertedProtocols):
                 if invertedProtocols.protocols.hasCopyable {
                     requirementNodes.append(Node.createTransient(kind: .dependentGenericInverseConformanceRequirement, children: [
@@ -440,7 +444,11 @@ extension SymbolicDemangler {
     /// `nil` when the offset can be no index: a negative one, which only a
     /// reader of this process's memory that never says so produces — the
     /// reference is left unresolved rather than trapping.
-    private static func opaqueTypeDescriptorReferenceIndex(forDescriptorAt offset: Int, in context: some ReadingContext) throws -> UInt64? {
+    ///
+    /// Package-visible for `SwiftThunkAnalysis`, whose node builder names an
+    /// opaque type a thunk computes from its descriptor's address and must
+    /// spell the reference exactly as this reader does.
+    package static func opaqueTypeDescriptorReferenceIndex(forDescriptorAt offset: Int, in context: some ReadingContext) throws -> UInt64? {
         if let runtimePointer = try context.runtimePointer(at: context.addressFromOffset(offset)) {
             return UInt64(UInt(bitPattern: runtimePointer))
         }

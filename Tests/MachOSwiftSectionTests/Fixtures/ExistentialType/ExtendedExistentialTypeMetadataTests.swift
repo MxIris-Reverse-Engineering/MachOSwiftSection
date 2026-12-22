@@ -14,8 +14,8 @@ import SwiftSectionFixtureSupport
 /// historical name; the underlying type is the parameterized
 /// `Sequence<Int>` because `Equatable` is not parameterized) and assert
 /// the wrapper's observable `layout` (kind + shape pointer) and `offset`
-/// (runtime metadata pointer bit-pattern) against ABI literals pinned in
-/// the regenerated baseline.
+/// (runtime metadata pointer bit-pattern) against ABI literals written in
+/// the suite.
 ///
 /// `init(layout:offset:)` is filtered as memberwise-synthesized.
 ///
@@ -23,8 +23,10 @@ import SwiftSectionFixtureSupport
 /// at the language-runtime level. Tests guard the in-process metadata
 /// access with `if #available` rather than annotating the suite class.
 @Suite
-@FixtureSuite
-final class ExtendedExistentialTypeMetadataTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
+final class ExtendedExistentialTypeMetadataTests: MachOSwiftSectionFixtureTests, HandWrittenCoverage, @unchecked Sendable {
+    static let testedTypeName = "ExtendedExistentialTypeMetadata"
+    static let coveredMemberNames: Set<String> = ["layout", "offset"]
+
     @Test func layout() async throws {
         guard #available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *) else { return }
         // Returning a struct directly as a tuple is not Equatable, so
@@ -42,7 +44,7 @@ final class ExtendedExistentialTypeMetadataTests: MachOSwiftSectionFixtureTests,
         // The shape's exact address is non-deterministic across process
         // invocations (runtime allocates lazily on first access), so we
         // assert the pointer is non-null rather than pinning the literal.
-        #expect(kindRaw == ExtendedExistentialTypeMetadataBaseline.stdlibAnyEquatable.kindRawValue)
+        #expect(kindRaw == 0x307)
         #expect(shapeIsNonZero == true)
     }
 

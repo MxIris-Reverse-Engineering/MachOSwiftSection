@@ -30,6 +30,13 @@
 - **主要出现在**：`Scripts/run-rendering-ab-verification.py`
 - **延伸阅读**：[SystemFrameworkRenderingVerification.md](Internal/SystemFrameworkRenderingVerification.md)
 
+### ABI record walk（ABI 记录遍历，`ABIRecordWalker`）
+
+ABI 层的测试方式：把 SwiftFixture fixture 里 ABI 层读得到的**每条**记录、每个公开成员的值读成 `ABIRecord`，文件与镜像两种读取器各读一遍、要求相同，再渲染成文本与入库快照比对。每个模型类型一个 `describe…(_:)`，覆盖检查读这些函数的源码判断哪些成员被测到。它取代了 2026-05 起每个类型一个生成器、一份基线、一个套件的做法。
+
+- **主要出现在**：`Sources/TestSupport/SwiftSectionFixtureSupport/ABIRecordWalk/`、`Tests/MachOSwiftSectionTests/ABIModelSnapshots/`
+- **延伸阅读**：[提案 0117](Evolutions/0117-fixture-walk-snapshots.md)、[FixtureTestingAndContinuousIntegration.md](Internal/FixtureTestingAndContinuousIntegration.md)
+
 ### ABI 墓碑（ABI tombstone）
 
 实现体已被优化器删除、槽位仍保留在 vtable 里的槽。**被删的是函数体，不是声明**——源码、`Tq` 符号、method descriptor 都还在，所以「被删掉实现的是哪个成员」仍然可知；`Tq` 也没有时才退化为 `<unnamed vtable slot>`。
@@ -47,13 +54,6 @@
 - **主要出现在**：`ClassDumper` 的 vtable 循环、`DeclarationRenderConfiguration.deletedMethodSlotComment`
 - **延伸阅读**：[提案 vtable-slot-attribution](Evolutions/0020-vtable-slot-attribution-via-method-descriptor-symbols.md)、[PR #123 review findings 第 1 条](../Roadmaps/2026-09-06-pr123-review-findings.md)
 
-### address symbolication（地址符号化）
-
-回答「这个未滑动地址是什么」：落在哪个镜像的哪个段与节，以及在那里的意思——某个函数体里、离起点多远（函数名的来源与列函数时相同，含 ObjC 方法表与 Swift 元数据给的后备名），一个桩或一串 stub island 以及最终通向哪里，一个指针槽（GOT、selector / class / superclass / protocol 引用、ivar 偏移变量）以及里面装的东西，一个 C 字符串或 `CFString`，或者最近的符号加偏移。结构由核心层的 `AddressPlace` 判断，语言层知道的（selector、类、ivar、Swift 类型）由门面补上。`dyld_info` 在 macOS 26 的 SwiftUICore 上给两千多个桩标错名，原因是它按间接符号表认桩，而符号化按桩实际加载的槽认。
-
-- **主要出现在**：`CrossReferenceAnalyzer.symbolication(of:)`、`swift-section symbolicate`、RuntimeViewer 的 `symbolicate` 命令与 `Symbolicate` MCP 工具
-- **延伸阅读**：[0097-offline-cross-references-and-symbolication](Evolutions/0097-offline-cross-references-and-symbolication.md)、[Modules/CrossReferenceAnalysis.md](Internal/Modules/CrossReferenceAnalysis.md)「地址符号化」
-
 ### anchor 协议（anchor protocol）
 
 一条 same-type 约束的 subject 里，关联类型所**限定的声明协议**——`τ_1_0.[Swift.Sequence]Element == [A]` 的 anchor 是 `Swift.Sequence`（mangling 层限定形式，demangle 后保留在 `dependentAssociatedTypeRef` 的第二个 child）。注意 anchor 是 canonicalization 后**继承链最上层的原始声明者**，不一定是源码 sugar 写在哪个协议上（`Collection<[A]>` 的约束 anchor 是 Sequence），也不一定在 opaque 组合成员之内。opaque 尖括号参数的归属裁决以它为第一信号。
@@ -70,14 +70,14 @@
 
 ### bucket（桶）
 
-分类索引里「一个键对应的一组符号表行号」（如 `symbolRowsByOffset` 的值、`MemberSymbolRows` 的叶子）。旧形态是 `[UInt32]` 小数组——绝大多数桶只有一个元素，却各付一次堆分配；提案 0003 落地后值形态为 `SymbolRowBucket`（单元素内联于字典槽，第二个元素起才落堆数组），迭代序保持插入序。
+分类索引里「一个键对应的一组符号表行号」（如 `MemberSymbolRows` 的叶子；按偏移的行索引在采集阶段也是，冻结后平铺成 `SymbolRowOffsetTable`，见 [`SwiftSymbolIndexStore`「紧凑存放」](Internal/Modules/SwiftSymbols/SwiftSymbolIndexStore.md#紧凑存放)）。旧形态是 `[UInt32]` 小数组——绝大多数桶只有一个元素，却各付一次堆分配；提案 0003 落地后值形态为 `SymbolRowBucket`（单元素内联于字典槽，第二个元素起才落堆数组），迭代序保持插入序。
 
 - **主要出现在**：`Sources/Symbols/SwiftSymbols/SwiftSymbolIndexStore.swift`、MachOKitExtensions `Sources/MachOSymbols/SymbolRowBucket.swift`
 - **延伸阅读**：[提案 0003](Evolutions/0003-symbol-row-bucket-flattening.md)
 
 ### C-imported type name spelling（C 导入类型名拼写，`CImportedTypeNameSpelling`）
 
-C 导入类型（mangling 放在 `__C` / `__C_Synthesized` 里的 C 结构体、枚举、typedef、CF 类型与 ObjC 类）在打印里写哪个名字。它有两个名字：描述符记着 Swift 代码用的（`AnyWeakAttribute`），每处 mangled 引用记着 C 声明自己的（`__C.AGWeakAttribute`）。`.swiftName`（默认）让声明、成员类型、扩展头与 interface 的展开字段偏移注释都写 Swift 名：解析器找得到模块就带模块；本镜像有描述符、且描述符的名字已知就是 Swift 名的写裸名——改过名的（`AnyWeakAttribute`），以及没有 ABI 名、即 Swift 名就是 C 名的（`AGDescriptionOption`，编译器只在两个名字不同时才写 ABI 名）；其余保留 mangled 拼写（本镜像没有它的描述符，或描述符的名字可能只是成员导入的叶子）。`.cName` 一律照 mangling 写 C 名，不问解析器。改过名的描述符名字只在**可信**时采用：ABI 名以描述符名字结尾的不信——导入成成员的类型（`NSAttributedStringKey` 的描述符只存 `Key`，父路径不在二进制里）由此退回 C 名，代价是 `NSDecimal` → `Decimal` 这类顶层改名也退回。`marksCImportedTypeNames` 打开时，打印器在每个这样的名字上标出另一种写法，宿主（RuntimeViewer 的行尾标签）据此显示与切换；`swift-section interface` 的开关是 `--c-imported-type-name-spelling`。
+C 导入类型（mangling 放在 `__C` / `__C_Synthesized` 里的 C 结构体、枚举、typedef、CF 类型与 ObjC 类）在打印里写哪个名字。它有两个名字：描述符记着 Swift 代码用的（`AnyWeakAttribute`），每处 mangled 引用记着 C 声明自己的（`__C.AGWeakAttribute`）。`.swiftName`（默认）让声明、成员类型、扩展头与 interface 的展开字段偏移注释都写 Swift 名：解析器找得到模块就带模块；本镜像有描述符、且描述符的名字已知就是 Swift 名的写裸名——改过名的（`AnyWeakAttribute`），没有 ABI 名、即 Swift 名就是 C 名的（`AGDescriptionOption`，编译器只在两个名字不同时才写 ABI 名），以及 importer 为 `NS_ERROR_ENUM` 合成的错误结构体（mangling 写 `__C_Synthesized.related decl 'e' for CKErrorCode`，描述符名字是 `CKError`）；其余保留 mangled 拼写（本镜像没有它的描述符，或描述符的名字可能只是成员导入的叶子）。`.cName` 一律照 mangling 写 C 名，不问解析器。改过名的描述符名字只在**可信**时采用：ABI 名以描述符名字结尾的不信——导入成成员的类型（`NSAttributedStringKey` 的描述符只存 `Key`，父路径不在二进制里）由此退回 C 名，代价是 `NSDecimal` → `Decimal` 这类顶层改名也退回。`marksCImportedTypeNames` 打开时，打印器在每个这样的名字上标出另一种写法，宿主（RuntimeViewer 的行尾标签）据此显示与切换；`swift-section interface` 的开关是 `--c-imported-type-name-spelling`。
 
 - **主要出现在**：`Sources/Output/SwiftPrinting/CImportedTypeNameSpelling.swift`、`CImportedTypeSwiftNameTable.swift`（`knownSwiftName(ofDescriptorNamed:importInfo:isDirectlyInImportedModule:)`、`trustsUserFacingName(_:importInfo:)`）、`AnnotationRegionKind+CImportedTypeName.swift`、`SwiftDeclarationPrintConfiguration`；展开字段偏移注释经 `DeclarationRenderConfiguration.fieldLayoutTypeName(printedName:typeNode:)`
 - **延伸阅读**：[提案 0106](Evolutions/0106-c-imported-type-name-spelling.md)、[提案 0109](Evolutions/0109-consistent-c-imported-type-spelling.md)、[TypeImportInfo](#typeimportinfoc-导入类型身份)
@@ -93,8 +93,8 @@ C 导入类型（mangling 放在 `__C` / `__C_Synthesized` 里的 C 结构体、
 
 macOS 27 与 iOS 27 的 dyld shared cache 不再给每个镜像留自己的 `__objc_stubs` / `__auth_stubs`（这两个段在镜像里大小为 0），而是把桩收成整个缓存共用的一份，放在不属于任何镜像的区域：ObjC 消息走 selector 桩（`adrp x1; add x1; b <objc_msgSend 副本>`，`x1` 就是 selector 字符串），跨库调用走 GOT 桩（`adrp x17; add x17; ldr x16, [x17]; braa x16, x17`）。同一个 selector 在不同子缓存里各有一份桩，所以认 selector 要以字符串地址为键。与 stub island 的区别：island 自己算出目标、不读槽位。macOS 26、iOS 26 及更早，以及 Simulator 的缓存仍是镜像自带的桩。
 
-- **主要出现在**：MachOKitExtensions 的 `Sources/ARM64InstructionDecoding/ARM64Trampoline.swift`、MachOKitExtensions 的 `Sources/MachOCodeReferences/Scanning/ReferenceScanner.swift`
-- **延伸阅读**：[Modules/CrossReferenceAnalysis.md](Internal/Modules/CrossReferenceAnalysis.md)、[0072-cross-reference-analysis](Evolutions/0072-cross-reference-analysis.md)
+- **主要出现在**：MachOKitExtensions 的 `Sources/ARM64InstructionDecoding/ARM64Trampoline.swift`；本库读 accessor thunk 时经 `MachOAddressResolution` 的 `StubChainResolver` 跟过它
+- **延伸阅读**：[Modules/SwiftThunkAnalysis/AccessorThunkReader.md](Internal/Modules/SwiftThunkAnalysis/AccessorThunkReader.md)、[0072-cross-reference-analysis](Evolutions/0072-cross-reference-analysis.md)
 
 ### category conformance（category 遵循，`ObjCCategoryConformance`）
 
@@ -205,6 +205,13 @@ diff / evolution 两条对比渲染路共享结构遍历核心（`InterfaceUnion
 - **主要出现在**：`Sources/Output/SwiftInterface/InterfaceUnionWalker.swift`（协议与遍历器）、`SwiftDiffableInterfaceRenderer.swift`（`DiffUnionStrategy`）、`SwiftEvolutionInterfaceRenderer.swift`（evolution 策略）
 - **延伸阅读**：[提案 0014](Evolutions/0014-unify-interface-renderers.md)
 
+### fixture position（符号位置，`FixturePosition`）
+
+ABI 记录快照里位置的写法：不写裸偏移，而写包含它的那条记录的符号加偏移（`_$s12SwiftFixture7StructsO10StructTestVMn + 0x1c`）；所在段的记录没有自己的符号时写「段名[第几条] + 偏移」（`__swift5_capture[3] + 0x4`）。裸偏移只对一次构建有效——前面任何一条记录变了、换一个编译器，后面的全都挪动，旧基线因此每次升级工具链都整片变红。写成符号的位置只在那条记录本身变了时才变；写成段内序号的，在同一段前面增删一条记录时会整体平移；指向一条记录末尾之后的位置（比如一个空的尾随列表的起点）会写成紧跟着的下一条记录。
+
+- **主要出现在**：`Sources/TestSupport/SwiftSectionFixtureSupport/ABIRecordWalk/FixturePosition.swift`、`FixturePositionSymbolizer.swift`
+- **延伸阅读**：[提案 0117](Evolutions/0117-fixture-walk-snapshots.md)、[FixtureTestingAndContinuousIntegration.md](Internal/FixtureTestingAndContinuousIntegration.md)
+
 ### identical code folding（ICF，相同代码折叠）
 
 linker 把字节相同的函数体合并到同一地址的优化。后果是「地址 → 符号」不再是单射：SwiftUICore 里空 `ret` 那一个地址上挂着 **2878** 个符号。任何「拿实现地址反查这是谁」的逻辑在折叠面前都没有逆——vtable 槽归属因此改用 method descriptor 自身的 `Tq` 符号（每成员一个、位于 descriptor 自身地址，折叠够不着它），实现地址反查只作回退，且回退撞上折叠地址时输出会注明归属不确定。同一事实也是 `final` 关键字还原（提案 0006）必须用 `Tq` 作否定证据的原因。fixture 里可用 `-Xlinker -deduplicate` 强制触发。
@@ -288,6 +295,13 @@ interface 把一个 attached macro 生成的东西收回成源码里的写法：
 
 - **延伸阅读**：[提案 0001](Evolutions/0001-symbol-name-offsetization.md)、[提案 0002](Evolutions/0002-declaration-model-descriptor-slimming.md)
 
+### member storage box（成员盒子，`MemberStorage`）
+
+`TypeDefinition` 与 `ExtensionDefinition` 把少用的成员数组（以及扩展的 `generatingMacro`、`objcImplementation`，类型的两个 `DemangledSymbol?`）装进的一个按需分配的 `final class`：第一次写入非空值时才分配，没有盒子时 getter 返回空值；属性保留 `public package(set)` 的写法，源码兼容。大多数扩展在整个镜像里从不写入成员，所以多数定义不带盒子，省下的是每个定义一组空数组的内联存储。判据是「写入过成员」，不是「索引过」：indexer 在 `prepare()` 阶段就会往扩展里写成员。
+
+- **主要出现在**：`Sources/Declaration/SwiftDeclaration/Model/Definitions/TypeDefinition.swift`、`ExtensionDefinition.swift`，`DeclarationModelInstanceSizeTests`、`DefinitionMemberStorageTests`
+- **延伸阅读**：[TypeDefinition.md](Internal/Modules/SwiftDeclaration/TypeDefinition.md)、[ExtensionDefinition.md](Internal/Modules/SwiftDeclaration/ExtensionDefinition.md)；RuntimeViewer 的提案 `0127-index-memory-slimming`（索引瘦身）
+
 ### moved type（搬家的类型，`@_originallyDefinedIn`）
 
 被 SDK 从一个模块搬进另一个模块的 Swift 类型：声明上带 `@_originallyDefinedIn(module: "旧模块", 平台 版本)`，编译器在每个部署目标上都继续按旧模块做 mangling，嵌套在它里面的类型也一样，所以二进制只写得出 `CoreGraphics.CGFloat`、`SwiftUI.View`，而 SDK 的接口写的是 `CoreFoundation::CGFloat`、`SwiftUICore.View`。swift-type-indexing 从 SDK 的文本 `.swiftinterface` 读出这些记录；打印器经 `MovedTypeModuleResolving` 角色按最外层类型的名字提问，`interface --resolve-moved-type-modules` 打开。是否改写看二进制编译所用的 SDK 版本（`LC_BUILD_VERSION` 的 `sdk`）是否不早于搬家版本，所以 macOS 14 的 SwiftUI 仍印 `SwiftUI.View`。只改显示：diff、snapshot、evolution 与一切查找键照旧用 mangling 的模块。
@@ -344,26 +358,21 @@ opaque 尖括号参数归属的第三条规则：协议无任何 anchor 命中�
 - **主要出现在**：`Sources/Analysis/SwiftObjCInterop/ObjCImportedContainerIndex.swift`、`ObjCImportedMemberBuilder.swift`，`Sources/Declaration/SwiftDeclaration/Model/Definitions/ObjCImported*Definition.swift`，`swift-section objc interface --swift`
 - **延伸阅读**：[0090-objc-imported-declarations](Evolutions/0090-objc-imported-declarations.md)
 
-### recognizer（识别器，`CodeReferenceRecognitionSession`）
-
-交叉引用扫描里认某一种语言的那一层。核心层只认与语言无关的东西（调用、桩、槽、寄存器跟踪、字符串），在五个时机问各语言层的识别会话：进入函数、遇到只有它认得的调用目标、调用点、算出一个地址、读一个槽，扫完函数时再告诉它一声。ObjC 层认发送、类与 ivar，Swift 层认类型元数据与 mangled name。核心不 import 任何语言层，新语言加识别器即可，不改核心。
-
-- **主要出现在**：MachOKitExtensions 的 `Sources/MachOCodeReferences/Recognition/`、MachOObjCSection 的 `ObjCCodeReferences`、`CrossReferenceAnalysis/Scanning/SwiftCodeReferenceRecognizer.swift`
-- **延伸阅读**：[0097-offline-cross-references-and-symbolication](Evolutions/0097-offline-cross-references-and-symbolication.md)、MachOKitExtensions 的 [MachOCodeReferences.md](https://github.com/MxIris-Reverse-Engineering/MachOKitExtensions/blob/main/Documentations/Internal/MachOCodeReferences.md)
-
-### reference route（引用路线，`CodeReferenceRoute`）
-
-一条交叉引用是怎么到达目标的，与目标是什么无关：直接 `bl` / `b`（`direct`）、本镜像的桩（`imageStub`）、cache 镜像之间的 stub island（`stubIsland`）、全缓存共用桩（`cacheSharedStub`）、经指针槽（`pointerSlot`）、算出地址（`addressMaterialization`）、近距离的字面量 `ldr`（`literalLoad`）、经寄存器（`indirect`）。经桩的调用和直接调用一样真；路线是读者在采信之前核对、或亲自去看时顺着走的那条路。
-
-- **主要出现在**：`CodeReference.route`、`swift-section refs` 每行的第五列与 JSON 的 `route`
-- **延伸阅读**：[0097-offline-cross-references-and-symbolication](Evolutions/0097-offline-cross-references-and-symbolication.md)、[Modules/CrossReferenceAnalysis.md](Internal/Modules/CrossReferenceAnalysis.md)「引用种类与路线」
-
 ### refined member（改名成员，`NS_REFINED_FOR_SWIFT`）
 
 头文件标了 `NS_REFINED_FOR_SWIFT` 的 ObjC 成员：Swift 导入它时名字前加 `__`（属性名、方法基名、初始化器的第一个标签），原名留给一个包装它的纯 Swift 声明。二进制不记这个宏，本库从 Swift 一侧认：有凭据的是配上了 `__` 开头的 Swift 成员（`layerFilter` ↔ `__layerFilter`）；推断的是没有 Swift 成员回答的 ObjC 属性，而同名的 Swift 属性类型明显不可能是它（`settings` 对上本模块的 struct）——Swift 不允许一个类型里有两个同名属性。方法只认前者：方法能按参数类型重载，同名说明不了改过名。导入声明把推断出的这种属性打成 `// NS_REFINED_FOR_SWIFT: var __name: …` 注释，挂在占了它原名的 Swift 属性正上方；`SwiftDeclarationPrinter.objcMembersRefinedForSwift(in:)` 交给宿主，由它在 ObjC 头文件里打回这个宏。
 
 - **主要出现在**：`Sources/Output/SwiftPrinting/ObjCImplementingSwiftMembers.swift`、`ObjCRefinedForSwiftMember.swift`，`Sources/Analysis/SwiftObjCInterop/ObjCSwiftTypeCompatibility.swift`
 - **延伸阅读**：[0096-swift-first-imported-declarations](Evolutions/0096-swift-first-imported-declarations.md)
+
+### runtime helper copy（运行时 helper 副本）
+
+编译器复制进每个镜像的运行时 helper 函数，而不是从 libswiftCore 导入的那一份。kind-9 accessor thunk 里最常见的是 `__swift_instantiateConcreteTypeFromMangledName` 的四种写法（无后缀、`V2`、`Abstract`、`AbstractV2`）：thunk 把缓存槽与一条 mangled name 的引用交给它，它查缓存、没命中就调 `swift_getTypeByMangledNameInContext*` 实例化。未剥符号时它带一个本地符号，按名字就认得；App Store 上的 app 都 `strip -x` 过，它成了一个没有名字的函数，这时按指令形状认（`RuntimeHelperShapes.isMangledNameInstantiationCopy`）。兼容库 `libswiftCompatibilityConcurrency.a` 链进 app 的 global actor 函数类型垫片也按同样的办法认。
+
+- **为什么要有这个词**：它决定了一个没有名字的被调函数该不该跟进。普通的没名字函数（合并 accessor、outlined helper）跟进去算；helper 副本跟进去只会撞上求值器不建模的相对指针算术和运行时入口，认出它、当成有名字的 helper，thunk 交给它的参数就走已有的 mangled name 路径。
+- **不要混淆**：outlined helper 是 machine outliner 从某个函数体里抽出的一段，没有固定的样子；runtime helper copy 是一个完整的函数，形状由编译器固定生成。
+- **主要出现在**：`Sources/Analysis/SwiftThunkAnalysis/Analysis/RuntimeHelperShapes.swift`、`Resolution/MachOThunkEnvironment.swift`（给调用目标起名的第二步）
+- **延伸阅读**：[专题导读](Internal/AccessorThunkResolutionExplained.md)「剥了符号的 mangled-name 副本」一节、[提案 runtime-built-thunk-types](Evolutions/0120-runtime-built-thunk-types.md)
 
 ### ObjC ancestor override（ObjC 祖先覆写）
 
@@ -392,6 +401,15 @@ opaque 尖括号参数归属的第三条规则：协议无任何 anchor 命中�
 
 - **主要出现在**：`GenericSpecializer+StaticSpecialization.swift`、`StaticSpecializationResult`、`TypeDefinition.staticSpecialization`
 - **延伸阅读**：[OfflineGenericSpecialization.md](Internal/OfflineGenericSpecialization.md)
+
+### outlined helper
+
+编译器后端的 **machine outliner**（体积优化，`-Osize` 下常见）把二进制里重复出现的指令序列抽成的小函数，原处换成一条 `bl` 调过去；未剥符号时名字是 `_OUTLINED_FUNCTION_<n>`。它不开栈帧、不动栈指针，在调用方的栈帧里替调用方设寄存器、写栈槽，然后 `ret` 回来或用 `b` 尾调用别处。kind-9 accessor thunk 里被抽走的往往是分析最依赖的几段：版本检查的四个立即数（helper 设好后尾调用 `__isPlatformVersionAtLeast`）、给 accessor 传的实参、opaque 描述符的地址。
+
+- **为什么要有这个词**：它决定了跟进一个被调函数之后该信什么。按 AAPCS64，被调函数离开后只有 `x0` 可信、`x1`–`x17` 作废；outlined helper 恰好相反，它存在的意义就是设那些寄存器和栈槽。求值器因此把「一次也没动过栈指针、并经 `ret` 或尾调用正常离开」的被调函数当作调用方的一段、整份采纳它的状态；开过栈帧的，或走进 `brk`、碰到建模不了的条件分支、跳出解码范围而没有正常离开的，照旧按 AAPCS 处理。
+- **不要混淆**：merged function（`…Tm`，编译器把若干字节相同的完整函数合并成一份）有自己的栈帧，是正常的被调函数；outlined helper 只是某个函数体里的一段。
+- **主要出现在**：`Sources/Analysis/SwiftThunkAnalysis/Analysis/AccessorThunkAnalyzer.swift`（经 helper 的版本检查）、`ThunkTypeEvaluator.swift`（整份采纳 frameless callee 的状态）
+- **延伸阅读**：[专题导读](Internal/AccessorThunkResolutionExplained.md)「按体积优化编出的 thunk」一节、[提案 outlined-accessor-thunks](Evolutions/0119-outlined-accessor-thunks.md)
 
 ### permutation 二分（permutation binary search）
 
@@ -434,13 +452,6 @@ opaque 尖括号参数归属的第三条规则：协议无任何 anchor 命中�
 
 - **主要出现在**：MachOKitExtensions `Sources/MachOSymbols/SymbolTable.swift`
 
-### selector reference（selector 引用，`CodeReferenceTarget.selector`）
-
-代码从 `__objc_selrefs` 载入了一个 selector，却没有用它发送消息：交给 `respondsToSelector:` 或 `performSelector:`、作为返回值、设成控件的 action。与这个 selector 的发送归在同一个表键下，`refs --selector` 两者都列。发送自己载入的 selector（经典的 `objc_msgSend` 在 `x1` 里用的那个）不算；dyld cache 的构建器把 selref 载入改写成取字符串地址，所以 cache 里的镜像没有。
-
-- **主要出现在**：`CodeReferenceTarget.selector`、`ObjCCodeReferenceRecording.recordSelectorReference(selector:at:)`、`swift-section refs` 的 `selector <名字>` 行
-- **延伸阅读**：[0113-cross-reference-recall-gaps](Evolutions/0113-cross-reference-recall-gaps.md)、[Modules/CrossReferenceAnalysis.md](Internal/Modules/CrossReferenceAnalysis.md)「引用种类与路线」
-
 ### stand-in member symbol（替身成员符号）
 
 为镜像里没有实现符号的成员造的成员符号，照它顶替的那个实现符号的样子造：mangled 名与成员树都与实现符号相同，偏移是镜像里留下的那个入口。下游按名字推导的东西（导出判定、ObjC 方法表联结、`@objc` 标记）和按树推导的东西（vtable 联结、ABI 身份）因此都把它当成实现符号来读，不用分支。来源有三种：vtable 槽的 `Tq`（descriptor-only member）、`@objc` thunk（thunk-only member）、只剩 initializing entry point 的 initializer（`…fc` 改写成 allocator 的形状）。只补真实符号没有声明的成员，按成员实体节点结构相等判断。
@@ -456,9 +467,9 @@ opaque 尖括号参数归属的第三条规则：协议无任何 anchor 命中�
 
 ### stub island（桩岛）
 
-dyld shared cache 在子缓存之间放的跳板：`bl` 只能跳 ±128 MB，跨子缓存的调用先落到 island，由 island 用 `adrp` / `add` / `br` 算出目标再跳过去。island 不属于任何镜像，也不读槽位——这是它与 [cache-shared stub](#cache-shared-stub全缓存共用桩) 的区别。一串调用可能连过几个 island，交叉引用把整串记作一跳路线 `stubIsland`，符号化列出经过的每一个。
+dyld shared cache 在子缓存之间放的跳板：`bl` 只能跳 ±128 MB，跨子缓存的调用先落到 island，由 island 用 `adrp` / `add` / `br` 算出目标再跳过去。island 不属于任何镜像，也不读槽位——这是它与 [cache-shared stub](#cache-shared-stub全缓存共用桩) 的区别。一串调用可能连过几个 island，`StubChainResolver` 一跳一跳跟到底。
 
-- **主要出现在**：`ARM64Trampoline`、`StubChainResolver`、`CodeReferenceRoute.stubIsland`
+- **主要出现在**：`ARM64Trampoline`、`StubChainResolver`
 - **延伸阅读**：[0097-offline-cross-references-and-symbolication](Evolutions/0097-offline-cross-references-and-symbolication.md)
 
 ### supplementary APINotes（补充映射）
@@ -481,6 +492,13 @@ Swift 源码里声明的 `@objc protocol`。它没有 protocol descriptor（不�
 
 - **主要出现在**：`Sources/Analysis/SwiftObjCInterop/SwiftDeclaredObjCProtocolIndex.swift`、`Sources/Declaration/SwiftDeclaration/Model/Definitions/ObjCProtocolDefinition.swift`
 - **延伸阅读**：[SwiftDeclaredObjCProtocols.md](Internal/SwiftDeclaredObjCProtocols.md)、[0079-swift-declared-objc-protocols](Evolutions/0079-swift-declared-objc-protocols.md)
+
+### SwiftFixture（测试 fixture，旧名 SymbolTests）
+
+测试共用的那个 fixture：`Tests/Projects/SwiftFixture/` 下的源码，按语言与 ABI 特性分文件，由测试在运行时现编成 `SwiftFixture.framework`，里面嵌着它依赖的 `SwiftFixtureDependency.framework`（放跨模块继承与遵循要用到的父类和协议，如 resilient 父类）。ABI 记录快照、dump 与 interface 快照、索引与 interface 的结构化断言都读它；测试里经 `MachOFileName.SwiftFixture` / `.SwiftFixtureDependency` 与 `MachOImageName.SwiftFixture` 取到。2026-12-06 之前叫 SymbolTests，模块是 `SymbolTestsCore` / `SymbolTestsHelper`，旧文档、任务报告和已落地的提案里仍是旧名。
+
+- **主要出现在**：`Tests/Projects/SwiftFixture/`、`Sources/TestSupport/SwiftSectionFixtureSupport/SwiftFixtureBuild.swift`
+- **延伸阅读**：[FixtureTestingAndContinuousIntegration.md](Internal/FixtureTestingAndContinuousIntegration.md)
 
 ### symbolic-mangling symbol（`_symbolic` 符号）与被引用者（referent）
 

@@ -1,0 +1,44 @@
+// MARK: - Types
+
+enum SwiftFixture.Extensions {}
+struct SwiftFixture.Extensions.ExtensionBaseStruct<A> {
+    var element: A
+
+    /* Allocator */
+    SwiftFixture.Extensions.ExtensionBaseStruct.init(element: A) -> SwiftFixture.Extensions.ExtensionBaseStruct<A>
+
+    /* Variable */
+    SwiftFixture.Extensions.ExtensionBaseStruct.element.getter : A
+    SwiftFixture.Extensions.ExtensionBaseStruct.element.setter : A
+
+    /* Function (In Extension) */
+    SwiftFixture.Extensions.ExtensionBaseStruct<A>.isEqualTo(SwiftFixture.Extensions.ExtensionBaseStruct<A>) -> Swift.Bool
+    SwiftFixture.Extensions.ExtensionBaseStruct<A>.isLessThan(SwiftFixture.Extensions.ExtensionBaseStruct<A>) -> Swift.Bool
+    SwiftFixture.Extensions.ExtensionBaseStruct<A>.computeHash() -> Swift.Int
+}
+struct SwiftFixture.Extensions.ExtensionConstrainedStruct<A> {
+    var element: A
+
+    /* Allocator */
+    SwiftFixture.Extensions.ExtensionConstrainedStruct.init(element: A) -> SwiftFixture.Extensions.ExtensionConstrainedStruct<A>
+
+    /* Variable */
+    SwiftFixture.Extensions.ExtensionConstrainedStruct.element.setter : A
+    SwiftFixture.Extensions.ExtensionConstrainedStruct.element.getter : A
+
+    /* Variable (In Extension) */
+    SwiftFixture.Extensions.ExtensionConstrainedStruct<A>.item.getter : A
+}
+
+// MARK: - Protocols
+
+protocol SwiftFixture.Extensions.ExtensionProtocol {
+    associatedtype Item
+
+    associated type descriptor for SwiftFixture.Extensions.ExtensionProtocol.Item
+    method descriptor for SwiftFixture.Extensions.ExtensionProtocol.item.getter : A.Item
+}
+
+// MARK: - Protocol Conformances
+
+extension SwiftFixture.Extensions.ExtensionConstrainedStruct: SwiftFixture.Extensions.ExtensionProtocol where A: Swift.Hashable {}

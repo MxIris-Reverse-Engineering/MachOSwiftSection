@@ -115,7 +115,7 @@ public struct ResolvedAssociatedTypeWitness: Sendable, Codable, Equatable {
   where 变更报 removed+added；同名成员分属两个条件块不再碰撞（且不再进诊断）；
   witness 换绑报 modified；retroactive 切换报 removed+added；typealias-only 归并
   不回退；formatVersion 3 拒绝 v2。
-- fixture 端到端：SymbolTestsCore `CollectionConformances`（多 conformance 类型）
+- fixture 端到端：SwiftFixture `CollectionConformances`（多 conformance 类型）
   自比对为空且容器拆分正确。
 
 ## 已知局限（继承）

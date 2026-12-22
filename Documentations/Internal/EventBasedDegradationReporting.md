@@ -118,6 +118,10 @@ private final class OpaqueTypeRewriter<MachO: …>: Node.Rewriter, OpaqueTypeRew
 
 **这是这套分层的固有代价，值得单独记：** 地板保证「不至于全哑」，但**它不替代正确配置**。新增一条 CLI 入口时，装 sink 是必做项 —— 忘了不会报错，只会安静地把诊断挪进统一日志。
 
+### handler 不得阻塞、不得回调库
+
+`Dispatcher.dispatch` 在派发事件的线程上同步调用 handler，并且持着进程级的递归锁 `deliveryLock`（让同一个 handler 实例被多个版本并行准备时仍是单线程的）；有的派发点自己还持着锁，例如依赖闭包的构建闭包、`ConformanceProvider` 建类层级时。所以宿主的 handler 只能记下事件就返回：同步等主线程或别的任务，或者在 handler 里回调库（再去索引、再查 provider），都可能和等着这些锁的线程互等而卡死。现有的 handler（CLI 的 `ConsoleEventHandler`、`OSLogEventHandler`，RuntimeViewer 的进度 handler）都只记录、不阻塞。2026-12-04 代码库体检第 14 条讨论过把派发改成串行队列异步投递，代价是事件顺序与「派发返回时 handler 已看到事件」这两条保证，决定不改，只把约束写进 `SwiftIndexEvents.Handler` 的文档注释，见已裁决清单 A97。
+
 ## 顺带修掉的两个行为 bug
 
 **`ConsoleEventHandler` 原本写 stdout。** 它是 CLI 的默认 handler，却用 `print(...)` —— 装上它，issue #102 的第三条诉求当场破功。现在所有输出收敛到一个私有 `report(_:)`，落 stderr。

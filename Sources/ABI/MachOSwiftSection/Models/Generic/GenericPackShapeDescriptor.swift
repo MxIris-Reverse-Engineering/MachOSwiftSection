@@ -12,7 +12,8 @@ public struct GenericPackShapeDescriptor {
 }
 
 extension GenericPackShapeDescriptor {
-    public var kind: GenericPackKind {
-        .init(rawValue: layout.kind)!
+    /// The kind, or `nil` for one this reader does not know.
+    public var kind: GenericPackKind? {
+        .init(rawValue: layout.kind)
     }
 }

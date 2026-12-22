@@ -2,17 +2,17 @@ import Foundation
 import MachOTestingSupport
 import SwiftSectionFixtureSupport
 
-/// A suite that reads the SymbolTestsCore fixture both from its file and as
+/// A suite that reads the SwiftFixture fixture both from its file and as
 /// this process loaded it.
 ///
 /// The readers, the reading contexts and `acrossAllReaders` /
 /// `acrossAllContexts` / `usingInProcessOnly` come from MachOKitExtensions'
 /// `MachOFixtureTests`; this class says which fixture to read and turns a
-/// fixture that cannot be read into a `FixtureLoadError` that tells how to
-/// rebuild it.
+/// fixture that cannot be read into a `FixtureLoadError` — carrying the
+/// compiler's output when the fixture could not be built.
 package class MachOSwiftSectionFixtureTests: MachOFixtureTests {
-    package class var fixtureFileName: MachOFileName { .SymbolTestsCore }
-    package class var fixtureImageName: MachOImageName { .SymbolTestsCore }
+    package class var fixtureFileName: MachOFileName { .SwiftFixture }
+    package class var fixtureImageName: MachOImageName { .SwiftFixture }
 
     /// The file of ``fixtureFileName``, found in this process by
     /// ``fixtureImageName`` after loading it.

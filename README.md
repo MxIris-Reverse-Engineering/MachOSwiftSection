@@ -9,8 +9,8 @@ On top of that model it generates complete Swift interfaces, diffs a module's AB
 
 ## Requirements
 
-- Swift 6.3+
-- Xcode 26.4+
+- Swift 6.4+
+- Xcode 27+
 - macOS 10.15+ / iOS 13+ / tvOS 13+ / watchOS 6+ / visionOS 1+
 
 ## MachOSwiftSection Library
@@ -33,7 +33,7 @@ Add the package to your `Package.swift`:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/MxIris-Reverse-Engineering/MachOSwiftSection", from: "0.28.0"),
+    .package(url: "https://github.com/MxIris-Reverse-Engineering/MachOSwiftSection", from: "0.29.0"),
 ],
 targets: [
     .target(
@@ -71,7 +71,6 @@ Since 0.25.0 the Mach-O layer underneath — `MachOBase`, `MachOFoundation`, `Ma
 | `SwiftObjCInterop` | The Objective-C side of Swift types: `@objc @implementation` classes, Swift classes renamed for the ObjC runtime, `@objc` protocols declared in Swift, ObjC method tables and ancestor chains, `ClassHierarchyDumper`. Split out of `SwiftInspection` in 0.25.0. |
 | `SwiftLayout` | The static layout engine: field offsets, type layouts and enum layouts computed offline, the way the runtime computes them at load time. |
 | `SwiftThunkAnalysis` | Reads a type stored behind a metadata accessor thunk (availability-conditional opaque types, noncopyable fields) by evaluating its ARM64 code instead of running it, and ties a class's ObjC method table to its Swift members. |
-| `CrossReferenceAnalysis` | What each function of a loaded arm64 image calls and references — functions, Objective-C classes, Swift types — read from its machine code. `MachOImage` only. |
 | `SwiftSpecialization` | Runtime specialization of generic types (`GenericSpecializer`). |
 | `SwiftTypeNameResolution` | Resolves `__C` types to their real module and Swift name (`__C.NSString` → `Foundation.NSString`, `__C.UICellConfigurationState` → `UIKit.__UICellConfigurationState`) through [swift-type-indexing](https://github.com/MxIris-Reverse-Engineering/swift-type-indexing), which reads the SDK's module interfaces and API notes. macOS only. |
 
@@ -216,11 +215,11 @@ You can get the swift-section CLI tool in three ways:
 
 - **GitHub Releases**: Download from [GitHub releases](https://github.com/MxIris-Reverse-Engineering/MachOSwiftSection/releases)
 - **Homebrew**: Install via `brew install swift-section`
-- **Build from Source**: Build with `./build-executable-product.sh` (requires Xcode 26.4 / Swift 6.3+ toolchain), or build and install in one step with `./install.sh [install-directory]` (defaults to `/usr/local/bin`, using `sudo` only when that directory is not writable)
+- **Build from Source**: Build an arm64 binary into `Products/` with `./build-executable-product.sh` (requires Xcode 27 / Swift 6.4+ toolchain), or build and install in one step with `./install.sh [install-directory]` (defaults to `/usr/local/bin`, using `sudo` only when that directory is not writable). Both build through `MachOSwiftSection-Distribution.xcworkspace`, which takes swift-syntax prebuilt instead of compiling it; `--swift-build` builds with SwiftPM instead, and is what a machine without Xcode (Command Line Tools only) falls back to
 
 ### Usage
 
-The swift-section CLI tool provides nine subcommands: `dump`, `interface`, `diff`, `snapshot`, `evolution`, `transformer`, `objc` — the Objective-C side, with five subcommands of its own — and `refs` and `symbolicate`, which read arm64 machine code across a whole dyld shared cache or a set of files.
+The swift-section CLI tool provides seven subcommands: `dump`, `interface`, `diff`, `snapshot`, `evolution`, `transformer` and `objc` — the Objective-C side, with five subcommands of its own. As of 0.29.0, disassembly and code cross-references (`refs`, `symbolicate`, `functions`, `disassemble`) are no longer part of this repository.
 
 > [!IMPORTANT]
 > As of 0.10.0, when the input is a fat / universal binary you must pass `--architecture <arch>`. The tool no longer picks a default slice silently.
@@ -751,79 +750,6 @@ The contracts that neither the signatures nor `--help` show — how file mode tr
 superclass chain, why pure-Swift classes' ivar records do not line up, and the rest — are in
 [Objective-C Command Line](Documentations/ObjCCommandLine.md).
 
-#### refs - Find Cross References
-
-Who sends a selector, calls a function or takes its address, or references a class, an instance variable, a string or a Swift type — across every image of a dyld shared cache (an archived one, another device's, or the running system's, read from its files) or across a set of Mach-O files read together, such as an app's executable and its frameworks. No disassembler and no process: the code is read from the files, through image stubs, the stub islands between a cache's images, and the selector and GOT stubs macOS 27 shares across a cache. Only the images that can reference the subject are scanned — the ones whose selector references, imports or linkage allow it.
-
-```bash
-# Every send of a selector across a whole cache
-swift-section refs --selector makeKeyAndOrderFront: \
-  --dyld-shared-cache /path/to/dyld_shared_cache_arm64e
-
-# The running system's cache, only in the images named (by path or file name)
-swift-section refs --class NSWindow --uses-system-dyld-shared-cache --in-image AppKit
-
-# The callers of a symbol: a C function, a Swift mangled name,
-# _OBJC_CLASS_$_<class> or _OBJC_IVAR_$_<class>.<ivar>
-swift-section refs --symbol _objc_autoreleasePoolPush --uses-system-dyld-shared-cache
-
-# What one function references, in instruction order
-swift-section refs --function 0x18a403858 --callees --uses-system-dyld-shared-cache
-
-# Every reference to a Swift type, by its mangling or a $s…Mn / $s…Ma / $s…N symbol of it;
-# --type-image names the image of a type no image of a cache exports
-swift-section refs --type 7SwiftUI4TextV --uses-system-dyld-shared-cache --in-image SwiftUICore
-
-# An app's files; a fat file needs --architecture, as everywhere
-swift-section refs --string NSWindowDidBecomeKeyNotification \
-  Foo.app/Contents/MacOS/Foo Foo.app/Contents/Frameworks/Bar.framework/Bar -a arm64e
-```
-
-Each line is one reference: the referencing instruction, its image, its function and the offset into it, the kind (`call`, `tailCall`, `reference`), the route the code took to the target (`direct`, `imageStub`, `stubIsland`, `cacheSharedStub`, `pointerSlot`, `addressMaterialization`, `literalLoad`, `indirect`), and the target. A summary line goes to stderr.
-
-```
-0x18a403a08  AppKit  -[NSApplication _sendFinishLaunchingNotification]+0x1b0  call  cacheSharedStub  send makeKeyAndOrderFront:
-0x18a521430  AppKit  -[NSApplication _handleAppKitDefinedEvent:]+0x264  tailCall  cacheSharedStub  send makeKeyAndOrderFront:
-0x18a6ca864  AppKit  -[NSApplication reportException:]+0x38c  reference  addressMaterialization  CFString @"NSApplicationCrashOnExceptions"
-```
-
-Addresses in and out are unslid — the ones IDA, `ipsw` and `dyld_info` show. A function no symbol names is named from the export trie, the Objective-C method lists or the Swift metadata. `--limit <n>` keeps the first references in image and address order; `--json` prints one document whose addresses are all hexadecimal strings and whose `isTruncated` says whether `--limit` cut it short:
-
-```json
-{
-  "input" : { "imageCount" : 4115, "systemDyldSharedCache" : "/System/Volumes/Preboot/Cryptexes/OS/System/Library/dyld/dyld_shared_cache_arm64e" },
-  "isTruncated" : true,
-  "query" : { "selector" : "makeKeyAndOrderFront:" },
-  "references" : [
-    {
-      "function" : { "address" : "0x18a403858", "name" : "-[NSApplication _sendFinishLaunchingNotification]" },
-      "image" : "/System/Library/Frameworks/AppKit.framework/Versions/C/AppKit",
-      "isRuntimeHelperCall" : false,
-      "kind" : "call",
-      "route" : "cacheSharedStub",
-      "site" : "0x18a403a08",
-      "target" : { "messageSend" : { "receiver" : "unknown", "selector" : "makeKeyAndOrderFront:" } }
-    }
-  ],
-  "scannedImageCount" : 1
-}
-```
-
-On a 28-core Mac a whole macOS 27.2 cache answers `--selector makeKeyAndOrderFront:` in about a second and `--selector init` (334,624 sends in 2,853 images) in about two.
-
-#### symbolicate - Say What an Address Is
-
-```bash
-swift-section symbolicate 0x18a403a08 0x10 --uses-system-dyld-shared-cache
-```
-
-```
-0x18a403a08  AppKit  __TEXT,__text  -[NSApplication _sendFinishLaunchingNotification]+0x1b0
-0x10  -  -  unmapped
-```
-
-Each address is read as a function and the offset into it, a stub or a chain of stub islands and where it leads, a pointer slot (GOT, selector, class, superclass or protocol reference, an instance variable's offset) and what it holds, a C string or `CFString`, or the nearest symbol. Files take `--file <path>`, repeatable; each file keeps its own addresses, so `--in-image` names the one they belong to. `--json` prints `{"symbolications": [ … ]}`.
-
 ## Agent Plugin
 
 The `swift-section` plugin teaches coding agents to drive the CLI: which subcommand answers
@@ -860,42 +786,29 @@ then `claude plugin update swift-section@machoswiftsection` for Claude Code,
 
 ## Running Tests
 
-The snapshot and baseline tests rely on a fixture framework (`SymbolTestsCore`) built from an Xcode project in `Tests/Projects/SymbolTests/`. The framework binary is not checked in — build it once after cloning, and again whenever the fixture's sources change:
+The snapshot tests read a fixture framework (`SwiftFixture`) compiled from the sources in `Tests/Projects/SwiftFixture/`. Nothing needs building by hand: the first test that reads it compiles it with the toolchain `xcrun swiftc` resolves to — the one running the tests, unless `DEVELOPER_DIR` or `TOOLCHAINS` says otherwise — and caches it under `Tests/Projects/SwiftFixture/.build/` (or wherever `SWIFT_FIXTURE_CACHE` points), again whenever a fixture source or the toolchain changes. The last build is linked at `Tests/Projects/SwiftFixture/.build/latest/`, for running `swift-section` on it by hand.
 
-```bash
-xcodebuild -project Tests/Projects/SymbolTests/SymbolTests.xcodeproj \
-    -scheme SymbolTestsCore -configuration Release \
-    -destination 'generic/platform=macOS' \
-    -derivedDataPath Tests/Projects/SymbolTests/DerivedData/SymbolTests \
-    CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO \
-    build
-```
-
-Build it ad-hoc signed, as above and as CI does. The ABI baselines pin absolute implementation offsets, and an unsigned build (`CODE_SIGNING_ALLOWED=NO`) shifts every one of them, turning several suites red with no code change.
-
-Then run the tests, skipping `IntegrationTests` — a manual-inspection target that prints results without asserting anything:
+Run the tests, skipping `IntegrationTests` — a manual-inspection target that prints results without asserting anything:
 
 ```bash
 swift test --skip IntegrationTests
 ```
 
-Without the fixture, every fixture-bound test fails within milliseconds with `The file 'SymbolTestsCore' doesn't exist`.
+If the fixture cannot be compiled, every fixture-bound test fails with the compiler's output.
 
-To regenerate the output snapshots after a legitimate Swift-compiler / metadata change:
+To record the snapshots again after a legitimate Swift-compiler or metadata change: the dump and interface snapshot suites record only the snapshots that are missing, so delete their files first; the ABI model snapshots, which walk every record of the fixture, record on `SNAPSHOT_TESTING_RECORD=all`:
 
 ```bash
+rm Tests/SwiftDumpTests/Snapshots/__Snapshots__/SwiftFixtureDumpSnapshotTests/*.txt \
+   Tests/SwiftInterfaceTests/Snapshots/__Snapshots__/SwiftFixtureInterfaceSnapshotTests/*.txt
 SNAPSHOT_TESTING_RECORD=all swift test \
-    --filter SymbolTestsCoreDumpSnapshotTests \
-    --filter SymbolTestsCoreInterfaceSnapshotTests
+    --filter SwiftFixtureDumpSnapshotTests \
+    --filter SwiftFixtureInterfaceSnapshotTests \
+    --filter ABIModelSnapshotTests \
+    --skip IntegrationTests
 ```
 
-To regenerate the ABI baselines under `Tests/MachOSwiftSectionTests/Fixtures/__Baseline__/` after a fixture rebuild or a toolchain upgrade (run it from the package directory):
-
-```bash
-swift package --allow-writing-to-package-directory regen-baselines
-```
-
-Review the diff, then commit the updated `__Snapshots__/` and `__Baseline__/` files alongside the change that prompted the regeneration.
+The snapshots are recorded with Xcode 27.2 (Swift 6.4), the toolchain CI uses; on another toolchain, recording the ABI model snapshots writes only the records that differ into an override file of that toolchain (`<family>.swift-<major>.<minor>.txt`). Review the diff, then commit the updated `__Snapshots__/` files alongside the change that prompted the recording.
 
 ## Acknowledgements
 

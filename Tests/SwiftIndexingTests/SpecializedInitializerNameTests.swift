@@ -35,6 +35,6 @@ struct SpecializedInitializerNameTests {
         // The initializing entry point itself.
         #expect(StandInMemberSymbolBuilder.specializedInitializerName(of: try demangledSymbol(named: Self.initializingEntryPointName)) == nil)
         // A method's specialization.
-        #expect(StandInMemberSymbolBuilder.specializedInitializerName(of: try demangledSymbol(named: "_$s15SymbolTestsCore3FooC3baryyFTf4n_n")) == nil)
+        #expect(StandInMemberSymbolBuilder.specializedInitializerName(of: try demangledSymbol(named: "_$s12SwiftFixture3FooC3baryyFTf4n_n")) == nil)
     }
 }

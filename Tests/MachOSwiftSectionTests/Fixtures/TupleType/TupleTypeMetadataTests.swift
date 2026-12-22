@@ -12,13 +12,15 @@ import SwiftSectionFixtureSupport
 /// `InProcessMetadataPicker.stdlibTupleIntString` and assert its
 /// observable `layout` (kind + numberOfElements + labels), `offset`
 /// (runtime metadata pointer bit-pattern), and `elements(in:)` (the
-/// per-element record array) against ABI literals pinned in the
-/// regenerated baseline.
+/// per-element record array) against ABI literals written in the
+/// suite.
 ///
 /// `init(layout:offset:)` is filtered as memberwise-synthesized.
 @Suite
-@FixtureSuite
-final class TupleTypeMetadataTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
+final class TupleTypeMetadataTests: MachOSwiftSectionFixtureTests, HandWrittenCoverage, @unchecked Sendable {
+    static let testedTypeName = "TupleTypeMetadata"
+    static let coveredMemberNames: Set<String> = ["elements", "layout", "offset"]
+
     @Test func layout() async throws {
         let resolved = try usingInProcessOnly { context in
             try TupleTypeMetadata.resolve(at: InProcessMetadataPicker.stdlibTupleIntString, in: context)
@@ -26,9 +28,9 @@ final class TupleTypeMetadataTests: MachOSwiftSectionFixtureTests, @unchecked Se
         // The runtime tuple metadata's layout: kind decodes to
         // MetadataKind.tuple (0x301); numberOfElements is 2 (Int + String);
         // labels is null because the tuple has no labels.
-        #expect(resolved.kind.rawValue == TupleTypeMetadataBaseline.stdlibTupleIntString.kindRawValue)
-        #expect(resolved.layout.numberOfElements == TupleTypeMetadataBaseline.stdlibTupleIntString.numberOfElements)
-        #expect(resolved.layout.labels.address == TupleTypeMetadataBaseline.stdlibTupleIntString.labelsAddress)
+        #expect(resolved.kind.rawValue == 0x301)
+        #expect(resolved.layout.numberOfElements == 2)
+        #expect(resolved.layout.labels.address == 0)
     }
 
     @Test func offset() async throws {
@@ -47,6 +49,6 @@ final class TupleTypeMetadataTests: MachOSwiftSectionFixtureTests, @unchecked Se
             return try tuple.elements(in: context).count
         }
         // `(Int, String)` has 2 elements.
-        #expect(elementCount == Int(TupleTypeMetadataBaseline.stdlibTupleIntString.numberOfElements))
+        #expect(elementCount == 2)
     }
 }

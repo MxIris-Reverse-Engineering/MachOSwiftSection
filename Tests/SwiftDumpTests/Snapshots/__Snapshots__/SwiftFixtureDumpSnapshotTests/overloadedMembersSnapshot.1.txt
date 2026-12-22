@@ -1,0 +1,21 @@
+// MARK: - Types
+
+enum SwiftFixture.OverloadedMembers {}
+struct SwiftFixture.OverloadedMembers.OverloadedMethodTest {
+    /* Function */
+    SwiftFixture.OverloadedMembers.OverloadedMethodTest.process(Swift.String) -> Swift.String
+    SwiftFixture.OverloadedMembers.OverloadedMethodTest.process<A>(A) -> A
+    SwiftFixture.OverloadedMembers.OverloadedMethodTest.process<A>(equatable: A) -> Swift.Bool
+    SwiftFixture.OverloadedMembers.OverloadedMethodTest.process(_: Swift.Int, label: Swift.String) -> Swift.String
+    SwiftFixture.OverloadedMembers.OverloadedMethodTest.process(Swift.Double) -> Swift.Double
+    SwiftFixture.OverloadedMembers.OverloadedMethodTest.process(Swift.Int) -> Swift.Int
+    SwiftFixture.OverloadedMembers.OverloadedMethodTest.process(Swift.Int, Swift.Int) -> Swift.Int
+}
+struct SwiftFixture.OverloadedMembers.OverloadedInitializerTest {
+    /* Allocator */
+    SwiftFixture.OverloadedMembers.OverloadedInitializerTest.init(Swift.String) -> SwiftFixture.OverloadedMembers.OverloadedInitializerTest
+    SwiftFixture.OverloadedMembers.OverloadedInitializerTest.init<A>(element: A) -> SwiftFixture.OverloadedMembers.OverloadedInitializerTest
+    SwiftFixture.OverloadedMembers.OverloadedInitializerTest.init(first: Swift.Int, second: Swift.Int) -> SwiftFixture.OverloadedMembers.OverloadedInitializerTest
+    SwiftFixture.OverloadedMembers.OverloadedInitializerTest.init(Swift.Double) -> SwiftFixture.OverloadedMembers.OverloadedInitializerTest
+    SwiftFixture.OverloadedMembers.OverloadedInitializerTest.init(Swift.Int) -> SwiftFixture.OverloadedMembers.OverloadedInitializerTest
+}

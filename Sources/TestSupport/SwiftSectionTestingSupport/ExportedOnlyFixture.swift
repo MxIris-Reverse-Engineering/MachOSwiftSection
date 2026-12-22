@@ -5,7 +5,7 @@ import Testing
 
 /// An on-the-fly fixture for the exported-only filter (evolution proposals
 /// `exported-only-interface` and `exported-only-marking-mode`) over
-/// `internal` declarations — the shape `SymbolTestsCore` cannot pin, because
+/// `internal` declarations — the shape `SwiftFixture` cannot pin, because
 /// that fixture is built with `ENABLE_TESTABILITY` and exports its
 /// internals. This module is compiled with `-enable-library-evolution` and
 /// WITHOUT `-enable-testing`, so every `internal` declaration is a local

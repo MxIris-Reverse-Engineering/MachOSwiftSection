@@ -33,11 +33,11 @@ final class SymbolOwnerGroupingSwiftUITests: MachOImageTests, @unchecked Sendabl
     ])
     func groupingAnswersLikeTheOneByOneRule(ownerKind: SwiftSymbolIndexStore.SymbolOwnerKind, options: DemangleOptions) throws {
         let storage = try #require(SwiftSymbolIndexStore.shared.storage(in: machOImage))
-        let sharedOffsets = storage.symbolRowsByOffset.filter { $0.value.count > 1 }.keys.sorted()
+        let sharedOffsets = storage.symbolRowsByOffset.filter { $0.rows.count > 1 }.map(\.offset)
         // Not vacuous: the image really folds, at the scale that made the
         // one-by-one rule quadratic.
         #expect(sharedOffsets.count > 100)
-        #expect((storage.symbolRowsByOffset.values.map(\.count).max() ?? 0) > 100)
+        #expect((storage.symbolRowsByOffset.map(\.rows.count).max() ?? 0) > 100)
 
         var comparedOwnerCount = 0
         var mismatchCount = 0
@@ -70,7 +70,7 @@ final class SymbolOwnerGroupingSwiftUITests: MachOImageTests, @unchecked Sendabl
     /// yet.
     @Test func concurrentFirstQuestionsAgree() async throws {
         let storage = try #require(SwiftSymbolIndexStore.shared.buildStorage(for: machOImage))
-        let (offset, rows) = try #require(storage.symbolRowsByOffset.max { $0.value.count < $1.value.count })
+        let (offset, rows) = try #require(storage.symbolRowsByOffset.max { $0.rows.count < $1.rows.count })
         let expectedMatchesByOwnerName = OneByOneOwnerRule.matchesByOwnerName(at: offset, ownerKind: .conformingType, options: .interfaceTypeBuilderOnly, in: machOImage)
         let ownerName = try #require(expectedMatchesByOwnerName.max { $0.value.count < $1.value.count }?.key)
         let expectedNames = try #require(expectedMatchesByOwnerName[ownerName]).map(\.name)

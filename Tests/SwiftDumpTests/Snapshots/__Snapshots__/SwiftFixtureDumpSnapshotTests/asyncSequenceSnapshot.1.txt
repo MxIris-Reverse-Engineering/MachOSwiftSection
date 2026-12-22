@@ -1,0 +1,75 @@
+// MARK: - Types
+
+enum SwiftFixture.AsyncSequenceTests {}
+struct SwiftFixture.AsyncSequenceTests.AsyncSequenceTest {
+    /* Function */
+    SwiftFixture.AsyncSequenceTests.AsyncSequenceTest.makeAsyncIterator() -> SwiftFixture.AsyncSequenceTests.AsyncSequenceTest.AsyncIterator
+}
+struct SwiftFixture.AsyncSequenceTests.AsyncSequenceTest.AsyncIterator {
+    /* Function */
+    SwiftFixture.AsyncSequenceTests.AsyncSequenceTest.AsyncIterator.next() async -> Swift.Int?
+}
+struct SwiftFixture.AsyncSequenceTests.ThrowingAsyncSequenceTest {
+    /* Function */
+    SwiftFixture.AsyncSequenceTests.ThrowingAsyncSequenceTest.makeAsyncIterator() -> SwiftFixture.AsyncSequenceTests.ThrowingAsyncSequenceTest.AsyncIterator
+}
+struct SwiftFixture.AsyncSequenceTests.ThrowingAsyncSequenceTest.AsyncIterator {
+    /* Function */
+    SwiftFixture.AsyncSequenceTests.ThrowingAsyncSequenceTest.AsyncIterator.next() async throws -> Swift.String?
+}
+struct SwiftFixture.AsyncSequenceTests.GenericAsyncSequenceTest<A> {
+    /* Function */
+    SwiftFixture.AsyncSequenceTests.GenericAsyncSequenceTest.makeAsyncIterator() -> SwiftFixture.AsyncSequenceTests.GenericAsyncSequenceTest<A>.AsyncIterator
+}
+struct SwiftFixture.AsyncSequenceTests.GenericAsyncSequenceTest.AsyncIterator {
+    /* Allocator */
+    SwiftFixture.AsyncSequenceTests.GenericAsyncSequenceTest.AsyncIterator.init() -> SwiftFixture.AsyncSequenceTests.GenericAsyncSequenceTest<A>.AsyncIterator
+
+    /* Function */
+    SwiftFixture.AsyncSequenceTests.GenericAsyncSequenceTest.AsyncIterator.next() async -> A?
+}
+
+// MARK: - Protocol Conformances
+
+extension SwiftFixture.AsyncSequenceTests.AsyncSequenceTest.AsyncIterator: Swift.AsyncIteratorProtocol {
+    associated conformance descriptor for Swift.AsyncIteratorProtocol.Swift.AsyncIteratorProtocol.Failure: Swift.Error
+    associated type descriptor for Swift.AsyncIteratorProtocol.Element
+    associated type descriptor for Swift.AsyncIteratorProtocol.Failure
+    async function pointer to protocol witness for Swift.AsyncIteratorProtocol.next() async throws -> A.Element? in conformance SwiftFixture.AsyncSequenceTests.AsyncSequenceTest.AsyncIterator : Swift.AsyncIteratorProtocol in SwiftFixture
+    async function pointer to protocol witness for Swift.AsyncIteratorProtocol.next(isolation: isolated (any Swift.Actor)?) async throws(A.Failure) -> A.Element? in conformance SwiftFixture.AsyncSequenceTests.AsyncSequenceTest.AsyncIterator : Swift.AsyncIteratorProtocol in SwiftFixture
+}
+extension SwiftFixture.AsyncSequenceTests.AsyncSequenceTest: Swift.AsyncSequence {
+    associated conformance descriptor for Swift.AsyncSequence.Swift.AsyncSequence.AsyncIterator: Swift.AsyncIteratorProtocol
+    associated type descriptor for Swift.AsyncSequence.AsyncIterator
+    associated type descriptor for Swift.AsyncSequence.Element
+    associated type descriptor for Swift.AsyncSequence.Failure
+    protocol witness for Swift.AsyncSequence.makeAsyncIterator() -> A.AsyncIterator in conformance SwiftFixture.AsyncSequenceTests.AsyncSequenceTest : Swift.AsyncSequence in SwiftFixture
+}
+extension SwiftFixture.AsyncSequenceTests.ThrowingAsyncSequenceTest.AsyncIterator: Swift.AsyncIteratorProtocol {
+    associated conformance descriptor for Swift.AsyncIteratorProtocol.Swift.AsyncIteratorProtocol.Failure: Swift.Error
+    associated type descriptor for Swift.AsyncIteratorProtocol.Element
+    associated type descriptor for Swift.AsyncIteratorProtocol.Failure
+    async function pointer to protocol witness for Swift.AsyncIteratorProtocol.next() async throws -> A.Element? in conformance SwiftFixture.AsyncSequenceTests.ThrowingAsyncSequenceTest.AsyncIterator : Swift.AsyncIteratorProtocol in SwiftFixture
+    async function pointer to protocol witness for Swift.AsyncIteratorProtocol.next(isolation: isolated (any Swift.Actor)?) async throws(A.Failure) -> A.Element? in conformance SwiftFixture.AsyncSequenceTests.ThrowingAsyncSequenceTest.AsyncIterator : Swift.AsyncIteratorProtocol in SwiftFixture
+}
+extension SwiftFixture.AsyncSequenceTests.ThrowingAsyncSequenceTest: Swift.AsyncSequence {
+    associated conformance descriptor for Swift.AsyncSequence.Swift.AsyncSequence.AsyncIterator: Swift.AsyncIteratorProtocol
+    associated type descriptor for Swift.AsyncSequence.AsyncIterator
+    associated type descriptor for Swift.AsyncSequence.Element
+    associated type descriptor for Swift.AsyncSequence.Failure
+    protocol witness for Swift.AsyncSequence.makeAsyncIterator() -> A.AsyncIterator in conformance SwiftFixture.AsyncSequenceTests.ThrowingAsyncSequenceTest : Swift.AsyncSequence in SwiftFixture
+}
+extension SwiftFixture.AsyncSequenceTests.GenericAsyncSequenceTest.AsyncIterator: Swift.AsyncIteratorProtocol {
+    associated conformance descriptor for Swift.AsyncIteratorProtocol.Swift.AsyncIteratorProtocol.Failure: Swift.Error
+    associated type descriptor for Swift.AsyncIteratorProtocol.Element
+    associated type descriptor for Swift.AsyncIteratorProtocol.Failure
+    async function pointer to protocol witness for Swift.AsyncIteratorProtocol.next() async throws -> A.Element? in conformance SwiftFixture.AsyncSequenceTests.GenericAsyncSequenceTest<A>.AsyncIterator : Swift.AsyncIteratorProtocol in SwiftFixture
+    async function pointer to protocol witness for Swift.AsyncIteratorProtocol.next(isolation: isolated (any Swift.Actor)?) async throws(A.Failure) -> A.Element? in conformance SwiftFixture.AsyncSequenceTests.GenericAsyncSequenceTest<A>.AsyncIterator : Swift.AsyncIteratorProtocol in SwiftFixture
+}
+extension SwiftFixture.AsyncSequenceTests.GenericAsyncSequenceTest: Swift.AsyncSequence {
+    associated conformance descriptor for Swift.AsyncSequence.Swift.AsyncSequence.AsyncIterator: Swift.AsyncIteratorProtocol
+    associated type descriptor for Swift.AsyncSequence.AsyncIterator
+    associated type descriptor for Swift.AsyncSequence.Element
+    associated type descriptor for Swift.AsyncSequence.Failure
+    protocol witness for Swift.AsyncSequence.makeAsyncIterator() -> A.AsyncIterator in conformance SwiftFixture.AsyncSequenceTests.GenericAsyncSequenceTest<A> : Swift.AsyncSequence in SwiftFixture
+}

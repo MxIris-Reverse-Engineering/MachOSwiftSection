@@ -17,7 +17,11 @@ public struct FieldDescriptor: TopLevelDescriptor {
 }
 
 extension FieldDescriptor {
-    public var kind: FieldDescriptorKind { .init(rawValue: layout.kind)! }
+    /// The kind, or `nil` for one this reader does not know — a malformed
+    /// binary's, or a future compiler's. A force-unwrap here stopped every
+    /// walk of `__swift5_fieldmd` at such a record (2026-12-04 codebase
+    /// audit, finding 9).
+    public var kind: FieldDescriptorKind? { .init(rawValue: layout.kind) }
 
     /// Total length in bytes of the descriptor including its trailing
     /// records, which is how the section walk advances to the next one.

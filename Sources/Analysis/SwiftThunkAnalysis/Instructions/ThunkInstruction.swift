@@ -1,7 +1,8 @@
 import Foundation
 
-/// One general-purpose ARM64 register, with the 32-bit and 64-bit spellings of
-/// the same register folded together.
+/// One ARM64 register, with the spellings of the same register at different
+/// widths folded together: a general-purpose register, the stack pointer, or
+/// a SIMD&FP register.
 ///
 /// A thunk sets up the availability check's arguments as `w0`–`w3` and reads
 /// the result back as `w0`, while the candidate addresses it selects between
@@ -9,7 +10,9 @@ import Foundation
 /// so an analysis that kept `w0` and `x0` apart would lose the connection
 /// between "the call returned into `w0`" and "the `cmp` reads `x0`".
 public struct ThunkRegister: Sendable, Hashable, CustomStringConvertible {
-    /// `0`–`30` for `x0`–`x30`; ``zeroRegister``'s `31` for `xzr` / `wzr`.
+    /// `0`–`30` for `x0`–`x30`; ``zeroRegister``'s `31` for `xzr` / `wzr`;
+    /// ``stackPointer``'s `32`; `64`–`95` for the SIMD&FP registers
+    /// (``simd(_:)``).
     public let number: Int
 
     public init(number: Int) {
@@ -27,13 +30,38 @@ public struct ThunkRegister: Sendable, Hashable, CustomStringConvertible {
     /// reads back an argument buffer it just built.
     public static let stackPointer = ThunkRegister(number: 32)
 
+    /// The first number of the SIMD&FP registers, past the general-purpose
+    /// file and the stack pointer.
+    private static let firstSIMDNumber = 64
+
+    /// The number of SIMD&FP registers, `v0`–`v31`.
+    private static let simdRegisterCount = 32
+
+    /// `v<number>` — a SIMD&FP register, every width (`b`, `h`, `s`, `d`,
+    /// `q`, `v`) folded onto one, numbered past the general-purpose file and
+    /// the stack pointer.
+    ///
+    /// Folded because the widths name the same storage: an outlined thunk
+    /// loads two generic arguments into `q0` and stores the low one back with
+    /// `str d0`, and an analysis that kept `q0` and `d0` apart would not see
+    /// the second instruction read what the first wrote.
+    public static func simd(_ number: Int) -> ThunkRegister {
+        ThunkRegister(number: firstSIMDNumber + number)
+    }
+
     public var isZeroRegister: Bool { number == ThunkRegister.zeroRegister.number }
 
     public var isStackPointer: Bool { number == ThunkRegister.stackPointer.number }
 
+    /// Whether this is one of the SIMD&FP registers ``simd(_:)`` names.
+    public var isSIMD: Bool {
+        number >= Self.firstSIMDNumber && number < Self.firstSIMDNumber + Self.simdRegisterCount
+    }
+
     public var description: String {
         if isZeroRegister { return "zr" }
         if isStackPointer { return "sp" }
+        if isSIMD { return "v\(number - Self.firstSIMDNumber)" }
         return "x\(number)"
     }
 }
@@ -83,6 +111,12 @@ public enum ThunkOperation: Sendable, Hashable {
     /// `mov <destination>, <source>`.
     case moveRegister(destination: ThunkRegister, source: ThunkRegister)
 
+    /// `movk <destination>, #<value>, lsl #<shift>`: replaces the 16 bits
+    /// at `shift` of a register and keeps the rest — how a function type's
+    /// flags word is built (`mov w0, #2; movk w0, #0x6500, lsl #16`).
+    /// `value` is the unshifted 16-bit immediate.
+    case moveImmediateKeepingOtherBits(destination: ThunkRegister, value: Int64, shift: Int)
+
     /// `ldr <destination>, [<base>, #<displacement>]` — the value is in the
     /// binary, not in the instruction, so the tracker marks the destination
     /// unknown and leaves the read to a caller that has the Mach-O.
@@ -106,6 +140,28 @@ public enum ThunkOperation: Sendable, Hashable {
     /// `stp <first>, <second>, [<base>, #<displacement>]`; `adjustsBase` as
     /// for ``loadPairFromMemory(first:second:base:displacement:adjustsBase:)``.
     case storePairToMemory(first: ThunkRegister, second: ThunkRegister, base: ThunkRegister, displacement: Int64, adjustsBase: Bool)
+
+    /// `ldr q0, [x0]`, `ldr d0, [sp, #8]`, `ldp q0, q1, [sp]` — SIMD&FP
+    /// registers loaded from consecutive memory, each one (`d`) or two (`q`)
+    /// 64-bit words wide: the `i`th register's `k`th word comes from
+    /// `displacement + (i * wordsPerRegister + k) * 8`. Narrower widths and
+    /// the write-back forms stay ``unmodelled(writtenRegisters:)``.
+    case loadSIMDRegistersFromMemory(destinations: [ThunkRegister], base: ThunkRegister, displacement: Int64, wordsPerRegister: Int)
+
+    /// `str q0, [sp]`, `str d0, [sp, #0x10]`, `stp q0, q1, [sp]` — the
+    /// reverse of
+    /// ``loadSIMDRegistersFromMemory(destinations:base:displacement:wordsPerRegister:)``.
+    case storeSIMDRegistersToMemory(sources: [ThunkRegister], base: ThunkRegister, displacement: Int64, wordsPerRegister: Int)
+
+    /// `fmov xN, dM` / `fmov dM, xN`: the low 64-bit word of a SIMD&FP
+    /// register to or from a general-purpose register. Writing `dM` zeroes
+    /// its high word. Exactly one of `destination` and `source` is a SIMD&FP
+    /// register (``ThunkRegister/simd(_:)``) — how an outlined thunk returns
+    /// a generic argument it carried on the stack in a `q` register
+    /// (`ldr q0, [sp]; fmov x0, d0`). The other widths (`s`, `h`), the upper
+    /// half (`v0.d[1]`), a register-to-register `fmov d0, d1` and the
+    /// immediate form stay ``unmodelled(writtenRegisters:)``.
+    case moveLowSIMDWord(destination: ThunkRegister, source: ThunkRegister)
 
     /// `bl #<target>`.
     case call(target: UInt64)
@@ -171,9 +227,10 @@ public enum ThunkOperation: Sendable, Hashable {
     case trap
 
     /// Anything else. Stepped over, but not ignored: the registers it
-    /// writes (from the disassembler's register-access list) are forgotten,
-    /// so a value computed by an instruction the analysis cannot read is
-    /// never mistaken for the one that was there before.
+    /// writes (from the disassembler's register-access list, SIMD&FP
+    /// registers included) are forgotten, so a value computed by an
+    /// instruction the analysis cannot read is never mistaken for the one
+    /// that was there before.
     case unmodelled(writtenRegisters: [ThunkRegister])
 }
 

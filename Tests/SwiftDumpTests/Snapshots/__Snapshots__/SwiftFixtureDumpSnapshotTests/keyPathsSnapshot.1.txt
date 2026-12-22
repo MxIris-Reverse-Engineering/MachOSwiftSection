@@ -1,0 +1,80 @@
+// MARK: - Types
+
+enum SwiftFixture.KeyPaths {}
+struct SwiftFixture.KeyPaths.KeyPathHolderTest {
+    var readOnlyKeyPath: Swift.KeyPath<SwiftFixture.KeyPaths.KeyPathHolderTest, Swift.Int>
+    var writableKeyPath: Swift.WritableKeyPath<SwiftFixture.KeyPaths.KeyPathHolderTest, Swift.Int>
+    var referenceWritableKeyPath: Swift.ReferenceWritableKeyPath<SwiftFixture.KeyPaths.KeyPathReferenceTest, Swift.String>
+    var partialKeyPath: Swift.PartialKeyPath<SwiftFixture.KeyPaths.KeyPathHolderTest>
+    var anyKeyPath: Swift.AnyKeyPath
+    var value: Swift.Int
+    var text: Swift.String
+
+    /* Allocator */
+    SwiftFixture.KeyPaths.KeyPathHolderTest.init(readOnlyKeyPath: Swift.KeyPath<SwiftFixture.KeyPaths.KeyPathHolderTest, Swift.Int>, writableKeyPath: Swift.WritableKeyPath<SwiftFixture.KeyPaths.KeyPathHolderTest, Swift.Int>, referenceWritableKeyPath: Swift.ReferenceWritableKeyPath<SwiftFixture.KeyPaths.KeyPathReferenceTest, Swift.String>, partialKeyPath: Swift.PartialKeyPath<SwiftFixture.KeyPaths.KeyPathHolderTest>, anyKeyPath: Swift.AnyKeyPath, value: Swift.Int, text: Swift.String) -> SwiftFixture.KeyPaths.KeyPathHolderTest
+
+    /* Variable */
+    SwiftFixture.KeyPaths.KeyPathHolderTest.referenceWritableKeyPath.getter : Swift.ReferenceWritableKeyPath<SwiftFixture.KeyPaths.KeyPathReferenceTest, Swift.String>
+    SwiftFixture.KeyPaths.KeyPathHolderTest.referenceWritableKeyPath.setter : Swift.ReferenceWritableKeyPath<SwiftFixture.KeyPaths.KeyPathReferenceTest, Swift.String>
+    SwiftFixture.KeyPaths.KeyPathHolderTest.partialKeyPath.getter : Swift.PartialKeyPath<SwiftFixture.KeyPaths.KeyPathHolderTest>
+    SwiftFixture.KeyPaths.KeyPathHolderTest.partialKeyPath.setter : Swift.PartialKeyPath<SwiftFixture.KeyPaths.KeyPathHolderTest>
+    SwiftFixture.KeyPaths.KeyPathHolderTest.anyKeyPath.getter : Swift.AnyKeyPath
+    SwiftFixture.KeyPaths.KeyPathHolderTest.anyKeyPath.setter : Swift.AnyKeyPath
+    SwiftFixture.KeyPaths.KeyPathHolderTest.text.setter : Swift.String
+    SwiftFixture.KeyPaths.KeyPathHolderTest.readOnlyKeyPath.getter : Swift.KeyPath<SwiftFixture.KeyPaths.KeyPathHolderTest, Swift.Int>
+    SwiftFixture.KeyPaths.KeyPathHolderTest.readOnlyKeyPath.setter : Swift.KeyPath<SwiftFixture.KeyPaths.KeyPathHolderTest, Swift.Int>
+    SwiftFixture.KeyPaths.KeyPathHolderTest.writableKeyPath.getter : Swift.WritableKeyPath<SwiftFixture.KeyPaths.KeyPathHolderTest, Swift.Int>
+    SwiftFixture.KeyPaths.KeyPathHolderTest.writableKeyPath.setter : Swift.WritableKeyPath<SwiftFixture.KeyPaths.KeyPathHolderTest, Swift.Int>
+    SwiftFixture.KeyPaths.KeyPathHolderTest.text.getter : Swift.String
+    SwiftFixture.KeyPaths.KeyPathHolderTest.value.getter : Swift.Int
+    SwiftFixture.KeyPaths.KeyPathHolderTest.value.setter : Swift.Int
+}
+class SwiftFixture.KeyPaths.KeyPathReferenceTest {
+    var mutableText: Swift.String
+    var mutableInteger: Swift.Int
+
+    /* [Getter] */ SwiftFixture.KeyPaths.KeyPathReferenceTest.mutableText.getter : Swift.String
+    /* [Setter] */ SwiftFixture.KeyPaths.KeyPathReferenceTest.mutableText.setter : Swift.String
+    /* [Modify] */ SwiftFixture.KeyPaths.KeyPathReferenceTest.mutableText.modify : Swift.String
+    /* [Getter] */ SwiftFixture.KeyPaths.KeyPathReferenceTest.mutableInteger.getter : Swift.Int
+    /* [Setter] */ SwiftFixture.KeyPaths.KeyPathReferenceTest.mutableInteger.setter : Swift.Int
+    /* [Modify] */ SwiftFixture.KeyPaths.KeyPathReferenceTest.mutableInteger.modify : Swift.Int
+    /* [ Init ] */ SwiftFixture.KeyPaths.KeyPathReferenceTest.__allocating_init() -> SwiftFixture.KeyPaths.KeyPathReferenceTest
+
+    /* Allocator */
+    SwiftFixture.KeyPaths.KeyPathReferenceTest.__allocating_init() -> SwiftFixture.KeyPaths.KeyPathReferenceTest
+
+    /* Deallocator */
+    SwiftFixture.KeyPaths.KeyPathReferenceTest.__deallocating_deinit
+
+    /* Constructor */
+    SwiftFixture.KeyPaths.KeyPathReferenceTest.init() -> SwiftFixture.KeyPaths.KeyPathReferenceTest
+
+    /* Destructor */
+    SwiftFixture.KeyPaths.KeyPathReferenceTest.deinit
+
+    /* Variable */
+    SwiftFixture.KeyPaths.KeyPathReferenceTest.mutableInteger.getter : Swift.Int
+    SwiftFixture.KeyPaths.KeyPathReferenceTest.mutableInteger.setter : Swift.Int
+    SwiftFixture.KeyPaths.KeyPathReferenceTest.mutableText.getter : Swift.String
+    SwiftFixture.KeyPaths.KeyPathReferenceTest.mutableText.setter : Swift.String
+
+    /* [Method] Allocator */
+    method descriptor for SwiftFixture.KeyPaths.KeyPathReferenceTest.__allocating_init() -> SwiftFixture.KeyPaths.KeyPathReferenceTest
+
+    /* [Method] Variable */
+    method descriptor for SwiftFixture.KeyPaths.KeyPathReferenceTest.mutableText.getter : Swift.String
+    method descriptor for SwiftFixture.KeyPaths.KeyPathReferenceTest.mutableText.setter : Swift.String
+    method descriptor for SwiftFixture.KeyPaths.KeyPathReferenceTest.mutableInteger.getter : Swift.Int
+    method descriptor for SwiftFixture.KeyPaths.KeyPathReferenceTest.mutableInteger.setter : Swift.Int
+}
+struct SwiftFixture.KeyPaths.KeyPathFactoryTest<A, B> {
+    var keyPathProducer: (A) -> Swift.KeyPath<A, B>
+
+    /* Allocator */
+    SwiftFixture.KeyPaths.KeyPathFactoryTest.init(keyPathProducer: (A) -> Swift.KeyPath<A, B>) -> SwiftFixture.KeyPaths.KeyPathFactoryTest<A, B>
+
+    /* Variable */
+    SwiftFixture.KeyPaths.KeyPathFactoryTest.keyPathProducer.getter : (A) -> Swift.KeyPath<A, B>
+    SwiftFixture.KeyPaths.KeyPathFactoryTest.keyPathProducer.setter : (A) -> Swift.KeyPath<A, B>
+}

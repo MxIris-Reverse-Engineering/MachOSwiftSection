@@ -31,7 +31,7 @@ import OrderedCollections
 /// descriptor.
 @Suite(.serialized)
 final class DiffRendererHeaderFailureTests: MachOFileTests, @unchecked Sendable {
-    override class var fileName: MachOFileName { .SymbolTestsCore }
+    override class var fileName: MachOFileName { .SwiftFixture }
 
     private func preparedBuilder(
         eventHandlers: [any SwiftIndexEvents.Handler] = []

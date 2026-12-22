@@ -1,0 +1,91 @@
+// MARK: - Types
+
+enum SwiftFixture.BuiltinTypeFields {}
+struct SwiftFixture.BuiltinTypeFields.IntegerTypesTest {
+    var intField: Swift.Int
+    var int8Field: Swift.Int8
+    var int16Field: Swift.Int16
+    var int32Field: Swift.Int32
+    var int64Field: Swift.Int64
+    var uintField: Swift.UInt
+    var uint8Field: Swift.UInt8
+    var uint16Field: Swift.UInt16
+    var uint32Field: Swift.UInt32
+    var uint64Field: Swift.UInt64
+
+    /* Allocator */
+    SwiftFixture.BuiltinTypeFields.IntegerTypesTest.init(intField: Swift.Int, int8Field: Swift.Int8, int16Field: Swift.Int16, int32Field: Swift.Int32, int64Field: Swift.Int64, uintField: Swift.UInt, uint8Field: Swift.UInt8, uint16Field: Swift.UInt16, uint32Field: Swift.UInt32, uint64Field: Swift.UInt64) -> SwiftFixture.BuiltinTypeFields.IntegerTypesTest
+
+    /* Variable */
+    SwiftFixture.BuiltinTypeFields.IntegerTypesTest.int8Field.getter : Swift.Int8
+    SwiftFixture.BuiltinTypeFields.IntegerTypesTest.int8Field.setter : Swift.Int8
+    SwiftFixture.BuiltinTypeFields.IntegerTypesTest.int16Field.getter : Swift.Int16
+    SwiftFixture.BuiltinTypeFields.IntegerTypesTest.int16Field.setter : Swift.Int16
+    SwiftFixture.BuiltinTypeFields.IntegerTypesTest.int32Field.getter : Swift.Int32
+    SwiftFixture.BuiltinTypeFields.IntegerTypesTest.int32Field.setter : Swift.Int32
+    SwiftFixture.BuiltinTypeFields.IntegerTypesTest.uintField.getter : Swift.UInt
+    SwiftFixture.BuiltinTypeFields.IntegerTypesTest.uintField.setter : Swift.UInt
+    SwiftFixture.BuiltinTypeFields.IntegerTypesTest.uint8Field.getter : Swift.UInt8
+    SwiftFixture.BuiltinTypeFields.IntegerTypesTest.uint8Field.setter : Swift.UInt8
+    SwiftFixture.BuiltinTypeFields.IntegerTypesTest.uint16Field.getter : Swift.UInt16
+    SwiftFixture.BuiltinTypeFields.IntegerTypesTest.uint16Field.setter : Swift.UInt16
+    SwiftFixture.BuiltinTypeFields.IntegerTypesTest.uint32Field.getter : Swift.UInt32
+    SwiftFixture.BuiltinTypeFields.IntegerTypesTest.uint32Field.setter : Swift.UInt32
+    SwiftFixture.BuiltinTypeFields.IntegerTypesTest.uint64Field.getter : Swift.UInt64
+    SwiftFixture.BuiltinTypeFields.IntegerTypesTest.uint64Field.setter : Swift.UInt64
+    SwiftFixture.BuiltinTypeFields.IntegerTypesTest.int64Field.getter : Swift.Int64
+    SwiftFixture.BuiltinTypeFields.IntegerTypesTest.int64Field.setter : Swift.Int64
+    SwiftFixture.BuiltinTypeFields.IntegerTypesTest.intField.getter : Swift.Int
+    SwiftFixture.BuiltinTypeFields.IntegerTypesTest.intField.setter : Swift.Int
+}
+struct SwiftFixture.BuiltinTypeFields.FloatingTypesTest {
+    var floatField: Swift.Float
+    var doubleField: Swift.Double
+    var float32Field: Swift.Float
+    var float64Field: Swift.Double
+
+    /* Allocator */
+    SwiftFixture.BuiltinTypeFields.FloatingTypesTest.init(floatField: Swift.Float, doubleField: Swift.Double, float32Field: Swift.Float, float64Field: Swift.Double) -> SwiftFixture.BuiltinTypeFields.FloatingTypesTest
+
+    /* Variable */
+    SwiftFixture.BuiltinTypeFields.FloatingTypesTest.floatField.getter : Swift.Float
+    SwiftFixture.BuiltinTypeFields.FloatingTypesTest.floatField.setter : Swift.Float
+    SwiftFixture.BuiltinTypeFields.FloatingTypesTest.doubleField.getter : Swift.Double
+    SwiftFixture.BuiltinTypeFields.FloatingTypesTest.doubleField.setter : Swift.Double
+    SwiftFixture.BuiltinTypeFields.FloatingTypesTest.float32Field.getter : Swift.Float
+    SwiftFixture.BuiltinTypeFields.FloatingTypesTest.float32Field.setter : Swift.Float
+    SwiftFixture.BuiltinTypeFields.FloatingTypesTest.float64Field.getter : Swift.Double
+    SwiftFixture.BuiltinTypeFields.FloatingTypesTest.float64Field.setter : Swift.Double
+}
+struct SwiftFixture.BuiltinTypeFields.PrimitiveTypesTest {
+    var boolField: Swift.Bool
+    var characterField: Swift.Character
+    var stringField: Swift.String
+
+    /* Allocator */
+    SwiftFixture.BuiltinTypeFields.PrimitiveTypesTest.init(boolField: Swift.Bool, characterField: Swift.Character, stringField: Swift.String) -> SwiftFixture.BuiltinTypeFields.PrimitiveTypesTest
+
+    /* Variable */
+    SwiftFixture.BuiltinTypeFields.PrimitiveTypesTest.boolField.getter : Swift.Bool
+    SwiftFixture.BuiltinTypeFields.PrimitiveTypesTest.boolField.setter : Swift.Bool
+    SwiftFixture.BuiltinTypeFields.PrimitiveTypesTest.characterField.getter : Swift.Character
+    SwiftFixture.BuiltinTypeFields.PrimitiveTypesTest.characterField.setter : Swift.Character
+    SwiftFixture.BuiltinTypeFields.PrimitiveTypesTest.stringField.getter : Swift.String
+    SwiftFixture.BuiltinTypeFields.PrimitiveTypesTest.stringField.setter : Swift.String
+}
+struct SwiftFixture.BuiltinTypeFields.TupleBuiltinTest {
+    var pairField: (Swift.Int, Swift.Double)
+    var tripleField: (Swift.Int, Swift.Double, Swift.Bool)
+    var quadrupleField: (Swift.Int8, Swift.Int16, Swift.Int32, Swift.Int64)
+
+    /* Allocator */
+    SwiftFixture.BuiltinTypeFields.TupleBuiltinTest.init(pairField: (Swift.Int, Swift.Double), tripleField: (Swift.Int, Swift.Double, Swift.Bool), quadrupleField: (Swift.Int8, Swift.Int16, Swift.Int32, Swift.Int64)) -> SwiftFixture.BuiltinTypeFields.TupleBuiltinTest
+
+    /* Variable */
+    SwiftFixture.BuiltinTypeFields.TupleBuiltinTest.pairField.getter : (Swift.Int, Swift.Double)
+    SwiftFixture.BuiltinTypeFields.TupleBuiltinTest.pairField.setter : (Swift.Int, Swift.Double)
+    SwiftFixture.BuiltinTypeFields.TupleBuiltinTest.tripleField.getter : (Swift.Int, Swift.Double, Swift.Bool)
+    SwiftFixture.BuiltinTypeFields.TupleBuiltinTest.tripleField.setter : (Swift.Int, Swift.Double, Swift.Bool)
+    SwiftFixture.BuiltinTypeFields.TupleBuiltinTest.quadrupleField.getter : (Swift.Int8, Swift.Int16, Swift.Int32, Swift.Int64)
+    SwiftFixture.BuiltinTypeFields.TupleBuiltinTest.quadrupleField.setter : (Swift.Int8, Swift.Int16, Swift.Int32, Swift.Int64)
+}

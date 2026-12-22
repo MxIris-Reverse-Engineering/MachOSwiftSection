@@ -24,8 +24,10 @@ import SwiftSectionFixtureSupport
 ///
 /// `init(layout:offset:)` is filtered as memberwise-synthesized.
 @Suite
-@FixtureSuite
-final class ExistentialTypeMetadataTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
+final class ExistentialTypeMetadataTests: MachOSwiftSectionFixtureTests, HandWrittenCoverage, @unchecked Sendable {
+    static let testedTypeName = "ExistentialTypeMetadata"
+    static let coveredMemberNames: Set<String> = ["isClassBounded", "isObjC", "layout", "offset", "protocols", "representation", "superclassConstraint"]
+
     @Test func layout() async throws {
         let resolved = try usingInProcessOnly { context in
             try ExistentialTypeMetadata.resolve(at: InProcessMetadataPicker.stdlibAnyExistential, in: context)
@@ -33,9 +35,9 @@ final class ExistentialTypeMetadataTests: MachOSwiftSectionFixtureTests, @unchec
         // The runtime existential metadata's layout: kind decodes to
         // MetadataKind.existential (0x303); flags raw value encodes
         // `classConstraint == .any`; numberOfProtocols is 0.
-        #expect(resolved.kind.rawValue == ExistentialTypeMetadataBaseline.stdlibAnyExistential.kindRawValue)
-        #expect(resolved.layout.flags.rawValue == ExistentialTypeMetadataBaseline.stdlibAnyExistential.flagsRawValue)
-        #expect(resolved.layout.numberOfProtocols == ExistentialTypeMetadataBaseline.stdlibAnyExistential.numberOfProtocols)
+        #expect(resolved.kind.rawValue == 0x303)
+        #expect(resolved.layout.flags.rawValue == 0x8000_0000)
+        #expect(resolved.layout.numberOfProtocols == 0)
     }
 
     @Test func offset() async throws {
@@ -54,7 +56,7 @@ final class ExistentialTypeMetadataTests: MachOSwiftSectionFixtureTests, @unchec
         }
         // `AnyObject.self` flags raw is `0x0` — bit 31 clear means
         // `classConstraint == .class`, so `isClassBounded == true`.
-        #expect(result == ExistentialTypeMetadataBaseline.stdlibAnyObjectExistential.isClassBounded)
+        #expect(result == true)
     }
 
     @Test func isObjC() async throws {
@@ -62,7 +64,7 @@ final class ExistentialTypeMetadataTests: MachOSwiftSectionFixtureTests, @unchec
             try ExistentialTypeMetadata.resolve(at: InProcessMetadataPicker.stdlibAnyObjectExistential, in: context).isObjC
         }
         // `AnyObject` is class-bounded with zero witness tables → ObjC.
-        #expect(result == ExistentialTypeMetadataBaseline.stdlibAnyObjectExistential.isObjC)
+        #expect(result == true)
     }
 
     @Test func representation() async throws {

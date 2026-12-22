@@ -26,7 +26,7 @@ import OrderedCollections
 /// class). The handler records the stack of the thread it is called on.
 @Suite
 final class ClassHierarchyBuildStackTests: MachOFileTests, @unchecked Sendable {
-    override class var fileName: MachOFileName { .SymbolTestsCore }
+    override class var fileName: MachOFileName { .SwiftFixture }
 
     private static let largeStackSize = 8 * 1024 * 1024
 

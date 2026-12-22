@@ -1,0 +1,35 @@
+// MARK: - Types
+
+enum SwiftFixture.Structs {}
+struct SwiftFixture.Structs.StructTest {
+    /* Variable */
+    SwiftFixture.Structs.StructTest.body.getter : some
+
+    /* Static Variable */
+    static SwiftFixture.Structs.StructTest.body.getter : some
+
+    /* Function */
+    SwiftFixture.Structs.StructTest.a() -> ()
+    SwiftFixture.Structs.StructTest.b() -> ()
+    SwiftFixture.Structs.StructTest.c() -> ()
+    SwiftFixture.Structs.StructTest.d() -> ()
+    SwiftFixture.Structs.StructTest.e() -> ()
+}
+enum SwiftFixture.Structs.PrivateProtocolTest {
+    case empty
+}
+
+// MARK: - Protocol Conformances
+
+extension SwiftFixture.Structs.StructTest: SwiftFixture.Protocols.ProtocolTest {}
+extension SwiftFixture.Structs.StructTest: SwiftFixture.Protocols.ProtocolWitnessTableTest {}
+extension SwiftFixture.Structs.PrivateProtocolTest: Swift.Hashable {
+    base conformance descriptor for Swift.Hashable: Swift.Equatable
+    protocol witness for Swift.Hashable.hashValue.getter : Swift.Int in conformance SwiftFixture.Structs.PrivateProtocolTest : Swift.Hashable in SwiftFixture
+    protocol witness for Swift.Hashable.hash(into: inout Swift.Hasher) -> () in conformance SwiftFixture.Structs.PrivateProtocolTest : Swift.Hashable in SwiftFixture
+    protocol witness for Swift.Hashable._rawHashValue(seed: Swift.Int) -> Swift.Int in conformance SwiftFixture.Structs.PrivateProtocolTest : Swift.Hashable in SwiftFixture
+}
+extension SwiftFixture.Structs.PrivateProtocolTest: Swift.Equatable {
+    protocol witness for static Swift.Equatable.== infix(A, A) -> Swift.Bool in conformance SwiftFixture.Structs.PrivateProtocolTest : Swift.Equatable in SwiftFixture
+}
+extension SwiftFixture.Structs.PrivateProtocolTest: SwiftFixture.Protocols.ProtocolTest {}

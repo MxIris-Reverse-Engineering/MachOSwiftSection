@@ -4,13 +4,11 @@ description: >-
   Recovering Swift and Objective-C declarations and ABI facts from a Mach-O binary or a dyld
   shared cache with the `swift-section` CLI — dumping types / protocols / conformances,
   generating a .swiftinterface offline, Objective-C headers with IMP addresses, diffing the API
-  of two builds, tracking it across OS versions, the static field-offset / type-layout /
-  enum-layout comments, and — from arm64 code — the callers of a selector, symbol, class or
-  function across a whole dyld shared cache and what an address is. Read before running
-  swift-section, and whenever a task needs type information or cross references out of a binary
-  without loading it into a process. Triggers on swift-section, swift-section objc,
-  objc-section, swift-section refs, swift-section symbolicate, MachOSwiftSection,
-  __swift5_types, swiftinterface, ABI diff, ABI baseline, xrefs, callers.
+  of two builds, tracking it across OS versions, and the static field-offset / type-layout /
+  enum-layout comments. Read before running swift-section, and whenever a task needs type
+  information out of a binary without loading it into a process. Triggers on swift-section,
+  swift-section objc, objc-section, MachOSwiftSection, __swift5_types, swiftinterface, ABI
+  diff, ABI baseline.
 ---
 
 # swift-section
@@ -25,11 +23,12 @@ a stripped OS framework, a third-party app binary, or an image inside a dyld sha
 of the library [RuntimeViewer](https://github.com/MxIris-Reverse-Engineering/RuntimeViewer)
 uses. Reach for it when the target is a file rather than something loadable, when the build is
 not the one running on this machine (an archived cache, another OS version, another platform),
-or when the answer must be diffed or committed. swift-section recovers *declarations, layout
-and addresses*, never instruction-level behaviour: for what a method actually does, take its
-address from here (`--emit-member-addresses`, or the IMP comments of `objc`) and hand that
-address to a disassembler or decompiler opened on **the same build**. An address from one build
-means nothing in another.
+or when the answer must be diffed or committed. Its metadata subcommands recover
+*declarations, layout and addresses*. For what a method actually does, take its address from
+here (`--emit-member-addresses`, or the IMP comments of `objc`) and read the code at that
+address in **the same build**, with a disassembler or a decompiler opened on that build. An
+address from one build means nothing in another. `swift-section` itself reads no machine code
+for you: as of 0.29.0 it has no cross-reference or disassembly subcommand.
 
 ## 0. Confirm the version before trusting a flag
 
@@ -50,10 +49,11 @@ Flags added comparatively late, and therefore worth checking: `--emit-header`,
 `interface --requirements-on-associated-types` and `--emit-private-source-files`, and from
 0.25.0 `objc evolution --interface` / `--emit-available` / `--platform`,
 `objc interface --swift`, `interface --no-existential-any` / `dump --disable-existential-any`,
-`interface --expand-macros` and the `refs` and `symbolicate` subcommands, and after 0.26.0
-`--multiline-types` / `--maximum-line-width` on `dump` and `interface`,
-`objc interface --mark-sdk-swift-names`, and `refs --type` / `--type-image` (with `refs`
-listing selector references and function address references).
+`interface --expand-macros`, and after 0.26.0
+`--multiline-types` / `--maximum-line-width` on `dump` and `interface` and
+`objc interface --mark-sdk-swift-names`. Going the other way, 0.29.0 removed the `refs` and
+`symbolicate` subcommands, which 0.24.0 through 0.28.1 list; an older build still has them, but
+this skill no longer covers them.
 When one is
 missing, say so rather than silently producing a weaker answer — the alternative is usually
 "upgrade (`brew upgrade swift-section`), or do without that annotation".
@@ -69,8 +69,6 @@ missing, say so rather than silently producing a weaker answer — the alternati
 | How did this API evolve across N OS versions? | `evolution` |
 | Reformat the memory-layout comments the two above emit | `transformer` |
 | Objective-C headers, IMP addresses, or an Objective-C API diff (0.20.0+, formerly the separate `objc-section` executable) | `objc` — read `references/objc.md` first |
-| Who calls this selector / symbol / function, who references this class, ivar, string or Swift type — across a whole dyld shared cache or an app's files | `refs` — read `references/cross-references.md` first |
-| What is this address: which function and how far into it, a stub and where it leads, a slot and what it holds | `symbolicate` — same reference |
 
 `dump` is the default subcommand: `swift-section <path>` is `swift-section dump <path>`.
 
@@ -210,9 +208,8 @@ image names `y` or gives `_y` an initial value or accessors of its own, an
 `@Model` classes are not folded. `dump` keeps every generated member and adds
 `@Observation.Observable` to the class's header line.
 
-Only `dump` has: `--sections`, `--preferred-binary-order`, and the demangler option group
-(`--demangle-options default|simplified|interface` plus ~22 `--enable-…` / `--disable-…`
-switches).
+Only `dump` has: `--sections`, `--preferred-binary-order`, and the demangler option group (`--demangle-options default|simplified|interface` plus ~22
+`--enable-…` / `--disable-…` switches).
 
 Only `interface` has: `--exported-only`, `--sort-members-by-offset`,
 `--parse-opaque-return-type`, `--show-c-imported-types`, `--resolve-c-module-names`,
@@ -501,5 +498,4 @@ The repository is [MachOSwiftSection](https://github.com/MxIris-Reverse-Engineer
 | How to read an enum-layout comment | `Documentations/SwiftEnumLayout.md` (`_zh` companion) |
 | Writing supplementary `.apinotes` for a private framework | `Documentations/SupplementaryTypeMappings.md` |
 | The `objc` subcommands in full, including the snapshot / diff / evolution workflow | `Documentations/ObjCCommandLine.md` (`_zh` companion); the traps are in `references/objc.md` beside this file |
-| `refs` and `symbolicate`: the line format, the routes, the traps | `references/cross-references.md` beside this file |
 | What each flag does, authoritatively | `swift-section <subcommand> --help` (and `swift-section objc <subcommand> --help`) — generated from the code, so it cannot drift |

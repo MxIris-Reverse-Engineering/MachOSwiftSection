@@ -53,6 +53,11 @@ public struct ThunkRegisterTracker: Sendable {
             }
         case .moveImmediate(let destination, let value):
             assign(.immediate(value), to: destination)
+        case .moveImmediateKeepingOtherBits(let destination, _, _):
+            // The tracker reads small integers and addresses; a word built
+            // in pieces is the evaluator's to merge. Forgotten, never left
+            // holding the bits it had before.
+            forget(destination)
         case .moveRegister(let destination, let source):
             if let value = valuesByRegister[source] {
                 assign(value, to: destination)
@@ -71,6 +76,17 @@ public struct ThunkRegisterTracker: Sendable {
             forget(second)
         case .storePairToMemory(_, _, let base, _, let adjustsBase):
             if adjustsBase { forget(base) }
+        case .loadSIMDRegistersFromMemory(let destinations, _, _, _):
+            // The tracker follows addresses and immediates in general-purpose
+            // registers; what a SIMD&FP register holds is not one of them.
+            for destination in destinations { forget(destination) }
+        case .storeSIMDRegistersToMemory:
+            break
+        case .moveLowSIMDWord(let destination, _):
+            // Neither side of an `fmov` is something this tracker follows
+            // into the other: a SIMD&FP word is not tracked here, so the
+            // general-purpose register it lands in is unknown.
+            forget(destination)
         case .storeToMemory, .indirectBranch:
             break
         case .call, .indirectCall:

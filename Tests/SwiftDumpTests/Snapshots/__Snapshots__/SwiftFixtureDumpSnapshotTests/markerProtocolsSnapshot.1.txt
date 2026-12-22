@@ -1,0 +1,84 @@
+// MARK: - Types
+
+enum SwiftFixture.MarkerProtocols {}
+struct SwiftFixture.MarkerProtocols.MarkerConformingStructTest {
+    var value: Swift.Int
+
+    /* Allocator */
+    SwiftFixture.MarkerProtocols.MarkerConformingStructTest.init(value: Swift.Int) -> SwiftFixture.MarkerProtocols.MarkerConformingStructTest
+
+    /* Variable */
+    SwiftFixture.MarkerProtocols.MarkerConformingStructTest.value.getter : Swift.Int
+    SwiftFixture.MarkerProtocols.MarkerConformingStructTest.value.setter : Swift.Int
+}
+class SwiftFixture.MarkerProtocols.MarkerConformingClassTest {
+    var label: Swift.String
+
+    /* [Getter] */ SwiftFixture.MarkerProtocols.MarkerConformingClassTest.label.getter : Swift.String
+    /* [Setter] */ SwiftFixture.MarkerProtocols.MarkerConformingClassTest.label.setter : Swift.String
+    /* [Modify] */ SwiftFixture.MarkerProtocols.MarkerConformingClassTest.label.modify : Swift.String
+    /* [ Init ] */ SwiftFixture.MarkerProtocols.MarkerConformingClassTest.__allocating_init(label: Swift.String) -> SwiftFixture.MarkerProtocols.MarkerConformingClassTest
+
+    /* Allocator */
+    SwiftFixture.MarkerProtocols.MarkerConformingClassTest.__allocating_init(label: Swift.String) -> SwiftFixture.MarkerProtocols.MarkerConformingClassTest
+
+    /* Deallocator */
+    SwiftFixture.MarkerProtocols.MarkerConformingClassTest.__deallocating_deinit
+
+    /* Constructor */
+    SwiftFixture.MarkerProtocols.MarkerConformingClassTest.init(label: Swift.String) -> SwiftFixture.MarkerProtocols.MarkerConformingClassTest
+
+    /* Destructor */
+    SwiftFixture.MarkerProtocols.MarkerConformingClassTest.deinit
+
+    /* Variable */
+    SwiftFixture.MarkerProtocols.MarkerConformingClassTest.label.getter : Swift.String
+    SwiftFixture.MarkerProtocols.MarkerConformingClassTest.label.setter : Swift.String
+
+    /* [Method] Allocator */
+    method descriptor for SwiftFixture.MarkerProtocols.MarkerConformingClassTest.__allocating_init(label: Swift.String) -> SwiftFixture.MarkerProtocols.MarkerConformingClassTest
+
+    /* [Method] Variable */
+    method descriptor for SwiftFixture.MarkerProtocols.MarkerConformingClassTest.label.getter : Swift.String
+    method descriptor for SwiftFixture.MarkerProtocols.MarkerConformingClassTest.label.setter : Swift.String
+}
+enum SwiftFixture.MarkerProtocols.MarkerConformingEnumTest {
+    case first
+    case second
+
+    /* Variable */
+    SwiftFixture.MarkerProtocols.MarkerConformingEnumTest.hashValue.getter : Swift.Int
+
+    /* Function */
+    SwiftFixture.MarkerProtocols.MarkerConformingEnumTest.hash(into: inout Swift.Hasher) -> ()
+
+    /* Static Function */
+    static SwiftFixture.MarkerProtocols.MarkerConformingEnumTest.== infix(SwiftFixture.MarkerProtocols.MarkerConformingEnumTest, SwiftFixture.MarkerProtocols.MarkerConformingEnumTest) -> Swift.Bool
+}
+
+// MARK: - Protocols
+
+protocol SwiftFixture.MarkerProtocols.MarkerProtocolTest {}
+protocol SwiftFixture.MarkerProtocols.EmptyMarkerProtocolTest {}
+protocol SwiftFixture.MarkerProtocols.ClassBoundMarkerProtocol: AnyObject {}
+protocol SwiftFixture.MarkerProtocols.InheritingMarkerProtocol: SwiftFixture.MarkerProtocols.MarkerProtocolTest {
+    base conformance descriptor for SwiftFixture.MarkerProtocols.InheritingMarkerProtocol: SwiftFixture.MarkerProtocols.MarkerProtocolTest
+}
+
+// MARK: - Protocol Conformances
+
+extension SwiftFixture.MarkerProtocols.MarkerConformingStructTest: SwiftFixture.MarkerProtocols.MarkerProtocolTest {}
+extension SwiftFixture.MarkerProtocols.MarkerConformingStructTest: SwiftFixture.MarkerProtocols.EmptyMarkerProtocolTest {}
+extension SwiftFixture.MarkerProtocols.MarkerConformingClassTest: SwiftFixture.MarkerProtocols.ClassBoundMarkerProtocol {}
+extension SwiftFixture.MarkerProtocols.MarkerConformingClassTest: SwiftFixture.MarkerProtocols.InheritingMarkerProtocol {}
+extension SwiftFixture.MarkerProtocols.MarkerConformingClassTest: SwiftFixture.MarkerProtocols.MarkerProtocolTest {}
+extension SwiftFixture.MarkerProtocols.MarkerConformingEnumTest: Swift.Equatable {
+    protocol witness for static Swift.Equatable.== infix(A, A) -> Swift.Bool in conformance SwiftFixture.MarkerProtocols.MarkerConformingEnumTest : Swift.Equatable in SwiftFixture
+}
+extension SwiftFixture.MarkerProtocols.MarkerConformingEnumTest: Swift.Hashable {
+    base conformance descriptor for Swift.Hashable: Swift.Equatable
+    protocol witness for Swift.Hashable.hashValue.getter : Swift.Int in conformance SwiftFixture.MarkerProtocols.MarkerConformingEnumTest : Swift.Hashable in SwiftFixture
+    protocol witness for Swift.Hashable.hash(into: inout Swift.Hasher) -> () in conformance SwiftFixture.MarkerProtocols.MarkerConformingEnumTest : Swift.Hashable in SwiftFixture
+    protocol witness for Swift.Hashable._rawHashValue(seed: Swift.Int) -> Swift.Int in conformance SwiftFixture.MarkerProtocols.MarkerConformingEnumTest : Swift.Hashable in SwiftFixture
+}
+extension SwiftFixture.MarkerProtocols.MarkerConformingEnumTest: SwiftFixture.MarkerProtocols.MarkerProtocolTest {}

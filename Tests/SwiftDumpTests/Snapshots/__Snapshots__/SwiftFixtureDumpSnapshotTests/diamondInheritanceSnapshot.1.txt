@@ -1,0 +1,60 @@
+// MARK: - Types
+
+enum SwiftFixture.DiamondInheritance {}
+struct SwiftFixture.DiamondInheritance.DiamondImplementationTest {
+    /* Allocator */
+    SwiftFixture.DiamondInheritance.DiamondImplementationTest.init() -> SwiftFixture.DiamondInheritance.DiamondImplementationTest
+
+    /* Function */
+    SwiftFixture.DiamondInheritance.DiamondImplementationTest.baseMethod() -> Swift.String
+    SwiftFixture.DiamondInheritance.DiamondImplementationTest.leftMethod() -> Swift.Int
+    SwiftFixture.DiamondInheritance.DiamondImplementationTest.rightMethod() -> Swift.Double
+    SwiftFixture.DiamondInheritance.DiamondImplementationTest.bottomMethod() -> Swift.Bool
+}
+
+// MARK: - Protocols
+
+protocol SwiftFixture.DiamondInheritance.DiamondBaseProtocol {
+    method descriptor for SwiftFixture.DiamondInheritance.DiamondBaseProtocol.baseMethod() -> Swift.String
+}
+protocol SwiftFixture.DiamondInheritance.DiamondLeftProtocol: SwiftFixture.DiamondInheritance.DiamondBaseProtocol {
+    base conformance descriptor for SwiftFixture.DiamondInheritance.DiamondLeftProtocol: SwiftFixture.DiamondInheritance.DiamondBaseProtocol
+    method descriptor for SwiftFixture.DiamondInheritance.DiamondLeftProtocol.leftMethod() -> Swift.Int
+}
+protocol SwiftFixture.DiamondInheritance.DiamondRightProtocol: SwiftFixture.DiamondInheritance.DiamondBaseProtocol {
+    base conformance descriptor for SwiftFixture.DiamondInheritance.DiamondRightProtocol: SwiftFixture.DiamondInheritance.DiamondBaseProtocol
+    method descriptor for SwiftFixture.DiamondInheritance.DiamondRightProtocol.rightMethod() -> Swift.Double
+}
+protocol SwiftFixture.DiamondInheritance.DiamondBottomProtocol: SwiftFixture.DiamondInheritance.DiamondLeftProtocol, SwiftFixture.DiamondInheritance.DiamondRightProtocol {
+    base conformance descriptor for SwiftFixture.DiamondInheritance.DiamondBottomProtocol: SwiftFixture.DiamondInheritance.DiamondLeftProtocol
+    base conformance descriptor for SwiftFixture.DiamondInheritance.DiamondBottomProtocol: SwiftFixture.DiamondInheritance.DiamondRightProtocol
+    method descriptor for SwiftFixture.DiamondInheritance.DiamondBottomProtocol.bottomMethod() -> Swift.Bool
+}
+protocol SwiftFixture.DiamondInheritance.TriDiamondRootProtocol {
+    method descriptor for SwiftFixture.DiamondInheritance.TriDiamondRootProtocol.root() -> Swift.String
+}
+protocol SwiftFixture.DiamondInheritance.TriDiamondFirstProtocol: SwiftFixture.DiamondInheritance.TriDiamondRootProtocol {
+    base conformance descriptor for SwiftFixture.DiamondInheritance.TriDiamondFirstProtocol: SwiftFixture.DiamondInheritance.TriDiamondRootProtocol
+    method descriptor for SwiftFixture.DiamondInheritance.TriDiamondFirstProtocol.first() -> Swift.Int
+}
+protocol SwiftFixture.DiamondInheritance.TriDiamondSecondProtocol: SwiftFixture.DiamondInheritance.TriDiamondRootProtocol {
+    base conformance descriptor for SwiftFixture.DiamondInheritance.TriDiamondSecondProtocol: SwiftFixture.DiamondInheritance.TriDiamondRootProtocol
+    method descriptor for SwiftFixture.DiamondInheritance.TriDiamondSecondProtocol.second() -> Swift.Int
+}
+protocol SwiftFixture.DiamondInheritance.TriDiamondThirdProtocol: SwiftFixture.DiamondInheritance.TriDiamondRootProtocol {
+    base conformance descriptor for SwiftFixture.DiamondInheritance.TriDiamondThirdProtocol: SwiftFixture.DiamondInheritance.TriDiamondRootProtocol
+    method descriptor for SwiftFixture.DiamondInheritance.TriDiamondThirdProtocol.third() -> Swift.Int
+}
+protocol SwiftFixture.DiamondInheritance.TriDiamondLeafProtocol: SwiftFixture.DiamondInheritance.TriDiamondFirstProtocol, SwiftFixture.DiamondInheritance.TriDiamondSecondProtocol, SwiftFixture.DiamondInheritance.TriDiamondThirdProtocol {
+    base conformance descriptor for SwiftFixture.DiamondInheritance.TriDiamondLeafProtocol: SwiftFixture.DiamondInheritance.TriDiamondFirstProtocol
+    base conformance descriptor for SwiftFixture.DiamondInheritance.TriDiamondLeafProtocol: SwiftFixture.DiamondInheritance.TriDiamondSecondProtocol
+    base conformance descriptor for SwiftFixture.DiamondInheritance.TriDiamondLeafProtocol: SwiftFixture.DiamondInheritance.TriDiamondThirdProtocol
+    method descriptor for SwiftFixture.DiamondInheritance.TriDiamondLeafProtocol.leaf() -> Swift.Int
+}
+
+// MARK: - Protocol Conformances
+
+extension SwiftFixture.DiamondInheritance.DiamondImplementationTest: SwiftFixture.DiamondInheritance.DiamondBottomProtocol {}
+extension SwiftFixture.DiamondInheritance.DiamondImplementationTest: SwiftFixture.DiamondInheritance.DiamondLeftProtocol {}
+extension SwiftFixture.DiamondInheritance.DiamondImplementationTest: SwiftFixture.DiamondInheritance.DiamondRightProtocol {}
+extension SwiftFixture.DiamondInheritance.DiamondImplementationTest: SwiftFixture.DiamondInheritance.DiamondBaseProtocol {}

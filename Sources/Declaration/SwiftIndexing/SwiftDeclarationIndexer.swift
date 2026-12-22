@@ -12,7 +12,7 @@ import SwiftStdlibToolbox
 import MachOKit
 import MachOFoundation
 import Dependencies
-import Utilities
+import SwiftSectionUtilities
 @_spi(Internals) import SwiftSymbols
 @_spi(Internals) import MachOCaches
 @_spi(Internals) import SwiftInspection
@@ -216,17 +216,6 @@ public final class SwiftDeclarationIndexer<MachO: MachOSwiftSectionRepresentable
             isPrepared = false
             try await prepare()
         }
-    }
-
-    /// Installs the ObjC class hierarchies a host already indexed for this
-    /// image (evolution proposal `objc-ancestor-override-recovery`), so the
-    /// `override` recovery of ObjC-inherited members reads them instead of
-    /// the image's ObjC metadata a second time. Register before the classes
-    /// are indexed — they index lazily, on first print or browse — and the
-    /// library's own reader stays the fallback for any class the provider
-    /// answers `nil` about. Held weakly; evicted with the image's caches.
-    public func registerObjCClassHierarchyProvider(_ provider: any ObjCClassHierarchyProviding) {
-        ObjCClassHierarchyProviderStore.shared.register(provider, for: machO)
     }
 
     public func addSubIndexer(_ subIndexer: SwiftDeclarationIndexer<MachO>) {
@@ -589,7 +578,7 @@ public final class SwiftDeclarationIndexer<MachO: MachOSwiftSectionRepresentable
                 switch parentContext {
                 case .extension(let extensionContext):
                     guard let extendedContextMangledName = extensionContext.extendedContextMangledName else { continue }
-                    guard let extensionTypeNode = try SymbolicDemangler.demangleType(for: extendedContextMangledName, in: machO.context).first(of: .type) else { continue }
+                    guard let extensionTypeNode = try extendedTypeNode(forExtendedContext: extendedContextMangledName) else { continue }
                     guard let extensionTypeKind = try extendedTypeKind(of: extensionTypeNode, extendedContext: extendedContextMangledName) else { continue }
 
                     let extensionTypeName = TypeName(node: InternedNodeReferenceCache.shared.reference(interning: extensionTypeNode, in: machO), kind: extensionTypeKind)
@@ -622,6 +611,28 @@ public final class SwiftDeclarationIndexer<MachO: MachOSwiftSectionRepresentable
         currentStorage.allTypeDefinitions = currentModuleTypeDefinitions
 
         eventDispatcher.dispatch(.typeIndexingCompleted(result: SwiftIndexEvents.TypeIndexingResult(totalProcessed: currentStorage.types.count, successful: successfulCount, failed: failedCount, cImportedSkipped: cImportedCount, nestedTypes: nestedTypeCount, extensionTypes: extensionTypeCount)))
+    }
+
+    /// The extended type of the extension whose descriptor's extended
+    /// context is `mangledName`, unbound — the tree its synthetic extension
+    /// is keyed and named by.
+    ///
+    /// IRGen (`addExtendedContext`) mangles the extension's
+    /// `getSelfInterfaceType()`, which binds a generic type to its own
+    /// parameters: `Optional<A>`, `Outer<A>.Inner`, or `Box<Int?>` under a
+    /// same-type requirement. Member symbols and a type's own descriptor name
+    /// the unbound nominal, and `ExtensionName` compares trees structurally,
+    /// so a bound key split one type's extensions in two — SwiftUI's
+    /// `extension Optional where Wrapped: Commands { struct Child }` was
+    /// listed as an extension of `A?` beside `Swift.Optional` — and a type
+    /// nested in a constrained extension of this image's own generic type
+    /// never reached that type. The requirements stay in the extension's
+    /// generic signature. A tree that names no nominal (a protocol
+    /// extension's `Self`) is returned as demangled.
+    private func extendedTypeNode(forExtendedContext mangledName: MangledName) throws -> Node? {
+        guard let typeNode = try SymbolicDemangler.demangleType(for: mangledName, in: machO.context).first(of: .type) else { return nil }
+        guard let nominal = typeNode.unboundNominal() else { return typeNode }
+        return Node.createTransient(kind: .type, child: nominal)
     }
 
     /// The kind a synthetic extension of the extended type `node` spells is
@@ -684,7 +695,7 @@ public final class SwiftDeclarationIndexer<MachO: MachOSwiftSectionRepresentable
                     if isRoot {
                         rootProtocolDefinitions[protocolName] = protocolDefinition
                     } else if let extensionContext = protocolDefinition.extensionContext, let extendedContextMangledName = extensionContext.extendedContextMangledName {
-                        guard let typeNode = try SymbolicDemangler.demangleType(for: extendedContextMangledName, in: machO.context).first(of: .type) else { continue }
+                        guard let typeNode = try extendedTypeNode(forExtendedContext: extendedContextMangledName) else { continue }
                         guard let typeKind = try extendedTypeKind(of: typeNode, extendedContext: extendedContextMangledName) else { continue }
                         let typeName = TypeName(node: InternedNodeReferenceCache.shared.reference(interning: typeNode, in: machO), kind: typeKind)
                         var genericSignature: NodeReference?

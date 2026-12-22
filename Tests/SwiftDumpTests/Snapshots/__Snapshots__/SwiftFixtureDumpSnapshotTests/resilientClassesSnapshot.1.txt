@@ -1,0 +1,32 @@
+// MARK: - Types
+
+enum SwiftFixture.ResilientClassFixtures {}
+class SwiftFixture.ResilientClassFixtures.ResilientChild: SwiftFixtureDependency.ResilientBase {
+    var extraField: Swift.Int
+
+    /* [Getter] */ SwiftFixture.ResilientClassFixtures.ResilientChild.extraField.getter : Swift.Int
+    /* [Setter] */ SwiftFixture.ResilientClassFixtures.ResilientChild.extraField.setter : Swift.Int
+    /* [Modify] */ SwiftFixture.ResilientClassFixtures.ResilientChild.extraField.modify : Swift.Int
+
+    override SwiftFixture.ResilientClassFixtures.ResilientChild.__allocating_init() -> SwiftFixture.ResilientClassFixtures.ResilientChild
+
+    /* Allocator */
+    SwiftFixture.ResilientClassFixtures.ResilientChild.__allocating_init() -> SwiftFixture.ResilientClassFixtures.ResilientChild
+
+    /* Deallocator */
+    SwiftFixture.ResilientClassFixtures.ResilientChild.__deallocating_deinit
+
+    /* Constructor */
+    SwiftFixture.ResilientClassFixtures.ResilientChild.init() -> SwiftFixture.ResilientClassFixtures.ResilientChild
+
+    /* Destructor */
+    SwiftFixture.ResilientClassFixtures.ResilientChild.deinit
+
+    /* Variable */
+    SwiftFixture.ResilientClassFixtures.ResilientChild.extraField.getter : Swift.Int
+    SwiftFixture.ResilientClassFixtures.ResilientChild.extraField.setter : Swift.Int
+
+    /* [Method] Variable */
+    method descriptor for SwiftFixture.ResilientClassFixtures.ResilientChild.extraField.getter : Swift.Int
+    method descriptor for SwiftFixture.ResilientClassFixtures.ResilientChild.extraField.setter : Swift.Int
+}

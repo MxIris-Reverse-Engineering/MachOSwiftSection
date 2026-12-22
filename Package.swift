@@ -1,4 +1,4 @@
-// swift-tools-version: 6.3
+// swift-tools-version: 6.4
 // The swift-tools-version declares the minimum version of Swift required to build this package.
 
 @preconcurrency import PackageDescription
@@ -166,7 +166,7 @@ extension Package.Dependency {
         remote: .package(
             url: "https://github.com/MxIris-Reverse-Engineering/MachOKitExtensions",
             // 1.0.0 no longer exports the throwing `init(bitPattern:)`, which
-            // Utilities now declares; an earlier release would make every
+            // SwiftSectionUtilities now declares; an earlier release would make every
             // call ambiguous. 1.1.0 keys an image read from a dyld cache by
             // its cache too (`dyldCacheImage`), which `SharedCacheKey` hashes.
             // 1.1.1 builds each dyld sub-cache once instead of on every read
@@ -195,7 +195,27 @@ extension Package.Dependency {
             // a recognition session where each function ends, which the
             // cross-reference analysis builds on (proposal
             // cross-reference-recall-gaps).
-            from: "3.4.0",
+            // 3.5.0 adds `CompiledFixtureCopies` to `MachOFixtureSupport`,
+            // which the tests reading stripped and byte-rewritten copies of a
+            // compiled fixture take.
+            // 3.6.0 adds `MachODisassembly`, which the cross-reference
+            // analysis decodes one function with (proposal
+            // function-catalog-and-annotated-disassembly).
+            // 3.7.0 adds `DependencyTraversal.directAndReexported`, which the
+            // accessor-thunk reader looks bound names up through, so a root
+            // linking only SwiftUI finds what SwiftUICore exports (proposal
+            // outlined-accessor-thunks). 3.7.1 also reads the lazy-bind
+            // stream of an `LC_DYLD_INFO` file, without which every stub of
+            // a binary linked for macOS 11 or earlier stays unnamed. 3.7.2
+            // answers the slots such a file rebases through its rebase
+            // opcodes, which the accessor-thunk reader names a constant
+            // metadata record's descriptor through (proposal
+            // runtime-built-thunk-types).
+            // 3.8.0 freezes the offset index of a swept symbol table into the
+            // flat `SymbolRowOffsetTable` and keeps a single-row symbol table
+            // in one allocation, which the compact symbol index reads
+            // (RuntimeViewer's proposal 0127-index-memory-slimming).
+            from: "3.8.0",
         ),
     )
 
@@ -253,8 +273,19 @@ extension Package.Dependency {
             // upstream version start at its patch 100, so the range starts
             // there and leaves out upstream's own 0.10.0 tag. 0.10.102
             // requires MachOKitExtensions 3.4.0, without which those selector
-            // references go missing.
-            "0.10.102" ..< "0.11.0",
+            // references go missing. 0.10.103 annotates each named field of a
+            // struct or union ivar in the header `objc evolution --interface`
+            // prints, rather than the whole struct on one line (its proposal
+            // 0019), and reads a damaged binary as less instead of trapping or
+            // hanging on it. 0.10.104 reads Objective-C metadata through
+            // MachOKit's own file mapping instead of a second mapping per file,
+            // which at the default limit of 256 descriptors ran a dyld cache
+            // image's interface out of them and trapped (AVKit, PaperKit, …).
+            // 0.10.105 keeps only records after `prepare()` and resolves a
+            // class's members when it is printed, through the
+            // `ObjCResolutionSession` that `objc dump` shares across a run
+            // (RuntimeViewer's proposal 0127-index-memory-slimming).
+            "0.10.105" ..< "0.11.0",
         ),
     )
 }
@@ -280,7 +311,13 @@ extension Package.Dependency {
             // 0.7.4 spells existentials with `any` on request
             // (`DemangleOptions.useExistentialAny`), which `interface` and
             // `dump` print with by default.
-            "0.7.4" ..< "0.8.0",
+            // 0.7.5 opens `NodeIndex(rawValue:)` and `rawValue` as
+            // `@_spi(Storage)`, through which the symbol index stores each
+            // row's root node in four bytes (RuntimeViewer's proposal
+            // 0127-index-memory-slimming). 0.7.6 leaves an extension's generic
+            // signature out under `.removeBoundGeneric`, which a type declared
+            // in a constrained extension is matched to its conformances by.
+            "0.7.6" ..< "0.8.0",
         ),
     )
 
@@ -335,10 +372,6 @@ extension Target.Dependency {
         name: "MachOObjCSection",
         package: "MachOObjCSection",
     )
-    static let ObjCCodeReferences = Target.Dependency.product(
-        name: "ObjCCodeReferences",
-        package: "MachOObjCSection",
-    )
     static let MachOKitExtensions = Target.Dependency.product(
         name: "MachOKitExtensions",
         package: "MachOKitExtensions",
@@ -374,16 +407,15 @@ extension Target.Dependency {
         name: "MachOSymbols",
         package: "MachOKitExtensions",
     )
-    static let ARM64InstructionDecoding = Target.Dependency.product(
-        name: "ARM64InstructionDecoding",
-        package: "MachOKitExtensions",
-    )
     static let MachOAddressResolution = Target.Dependency.product(
         name: "MachOAddressResolution",
         package: "MachOKitExtensions",
     )
-    static let MachOCodeReferences = Target.Dependency.product(
-        name: "MachOCodeReferences",
+    // The A64 readers `MachOAddressResolution`'s trampoline recognition is
+    // built on; only `SwiftThunkAnalysisTests` imports it, to check them
+    // against Capstone.
+    static let ARM64InstructionDecoding = Target.Dependency.product(
+        name: "ARM64InstructionDecoding",
         package: "MachOKitExtensions",
     )
     static let MachOBase = Target.Dependency.product(
@@ -455,14 +487,6 @@ extension Target.Dependency {
         name: "SwiftSyntaxBuilder",
         package: "swift-syntax",
     )
-    static let SwiftSyntaxMacroExpansion = Target.Dependency.product(
-        name: "SwiftSyntaxMacroExpansion",
-        package: "swift-syntax",
-    )
-    static let SwiftSyntaxMacrosGenericTestSupport = Target.Dependency.product(
-        name: "SwiftSyntaxMacrosGenericTestSupport",
-        package: "swift-syntax",
-    )
     static let SwiftTUI = Target.Dependency.product(
         name: "SwiftTUI",
         package: "SwiftTUI",
@@ -475,8 +499,8 @@ extension Target.Dependency {
 
 @MainActor
 extension Target {
-    static let Utilities = Target.target(
-        name: "Utilities",
+    static let SwiftSectionUtilities = Target.target(
+        name: "SwiftSectionUtilities",
         dependencies: [
             .target(.SwiftSectionMacros),
             .product(name: "FoundationToolbox", package: "FrameworkToolbox"),
@@ -486,7 +510,7 @@ extension Target {
             .product(name: "Dependencies", package: "swift-dependencies"),
             .product(name: "AsyncAlgorithms", package: "swift-async-algorithms"),
         ],
-        path: "Sources/Support/Utilities",
+        path: "Sources/Support/SwiftSectionUtilities",
     )
 
     /// The Swift symbol index: every Swift name of an image demangled and
@@ -502,7 +526,7 @@ extension Target {
             .product(.MachOResolving),
             .product(.MachOSymbols),
             .product(.MachOCaches),
-            .target(.Utilities),
+            .target(.SwiftSectionUtilities),
             .target(.SwiftSymbolsRegistration),
         ],
         path: "Sources/Symbols/SwiftSymbols",
@@ -530,7 +554,7 @@ extension Target {
         dependencies: [
             .product(.MachOKit),
             .product(.MachOBase),
-            .target(.Utilities),
+            .target(.SwiftSectionUtilities),
             .target(.MachOSwiftSectionC),
             .target(.SwiftSectionMacros),
         ],
@@ -564,7 +588,7 @@ extension Target {
             .product(.Semantic),
             .product(.Demangling),
             .product(name: "FoundationToolbox", package: "FrameworkToolbox"),
-            .target(.Utilities),
+            .target(.SwiftSectionUtilities),
             .product(.MachOCaches),
             .product(.MachOFoundation),
             .target(.SwiftSymbols),
@@ -589,7 +613,7 @@ extension Target {
             .product(.MachOObjCSection),
             .product(.Demangling),
             .product(name: "FoundationToolbox", package: "FrameworkToolbox"),
-            .target(.Utilities),
+            .target(.SwiftSectionUtilities),
             .product(.MachOCaches),
             .product(.MachOFoundation),
             .target(.SwiftSymbols),
@@ -611,7 +635,7 @@ extension Target {
             .product(.MachOKit),
             .product(.MachOObjCSection),
             .product(.Demangling),
-            .target(.Utilities),
+            .target(.SwiftSectionUtilities),
             .product(.MachOCaches),
             .product(.MachODependencies),
             .product(.MachOFoundation),
@@ -637,7 +661,7 @@ extension Target {
             .product(.Semantic),
             .product(.Demangling),
             .product(name: "FoundationToolbox", package: "FrameworkToolbox"),
-            .target(.Utilities),
+            .target(.SwiftSectionUtilities),
             .product(.MachOCaches),
             .product(.MachODependencies),
             .product(.MachOFoundation),
@@ -673,7 +697,7 @@ extension Target {
             .product(.Demangling),
             .product(.Capstone),
             .product(name: "FoundationToolbox", package: "FrameworkToolbox"),
-            .target(.Utilities),
+            .target(.SwiftSectionUtilities),
             .product(.MachOCaches),
             .product(.MachOFoundation),
             .target(.SwiftSymbols),
@@ -684,29 +708,6 @@ extension Target {
         path: "Sources/Analysis/SwiftThunkAnalysis",
     )
 
-    /// What each function of an image references, read from its arm64
-    /// machine code (evolution proposals `cross-reference-analysis`,
-    /// `offline-cross-references-and-symbolication`): the Swift layer and
-    /// the public facade over the two layers below it.
-    static let CrossReferenceAnalysis = Target.target(
-        name: "CrossReferenceAnalysis",
-        dependencies: [
-            .product(.MachOKit),
-            .product(.MachOObjCSection),
-            .product(.Demangling),
-            .product(.ARM64InstructionDecoding),
-            .product(.MachOFoundation),
-            .target(.SwiftSymbols),
-            .target(.MachOSwiftSection),
-            // `SymbolicDemangler`: a type's name from its descriptor when no
-            // symbol spells it.
-            .target(.SwiftInspection),
-            .product(.MachOCodeReferences),
-            .product(.ObjCCodeReferences),
-        ],
-        path: "Sources/Analysis/CrossReferenceAnalysis",
-    )
-
     static let SwiftDump = Target.target(
         name: "SwiftDump",
         dependencies: [
@@ -714,7 +715,7 @@ extension Target {
             .product(.MachOObjCSection),
             .product(.Semantic),
             .product(.Demangling),
-            .target(.Utilities),
+            .target(.SwiftSectionUtilities),
             .product(.MachOFoundation),
             .target(.SwiftSymbols),
             .target(.MachOSwiftSection),
@@ -743,7 +744,7 @@ extension Target {
             // `os_log` that a bare `os.Logger` would need here — this package
             // deploys to macOS 10.15, below `Logger`'s macOS 11.
             .product(name: "FoundationToolbox", package: "FrameworkToolbox"),
-            .target(.Utilities),
+            .target(.SwiftSectionUtilities),
             .product(.MachOFoundation),
             .target(.SwiftSymbols),
             .target(.MachOSwiftSection),
@@ -763,14 +764,13 @@ extension Target {
         dependencies: [
             .product(.MachOKit),
             .product(.MachOObjCSection),
-            // The adapter that hands `ObjCIndexing.ObjCInterfaceIndexer`'s class
-            // groups to the ObjC-ancestor override recovery
-            // (`ObjCInterfaceIndexerClassHierarchyProvider`).
+            // `ObjCSuppliedClass`, which
+            // `ObjCSuppliedClass.swiftClassesWithoutClassObjects(in:)` builds
+            // for `ObjCIndexing.ObjCInterfaceIndexer`.
             .product(name: "ObjCIndexing", package: "MachOObjCSection"),
-            .product(name: "ObjCMetadataSource", package: "MachOObjCSection"),
             .product(.Semantic),
             .product(.Demangling),
-            .target(.Utilities),
+            .target(.SwiftSectionUtilities),
             .product(.MachOFoundation),
             .target(.SwiftSymbols),
             .target(.MachOSwiftSection),
@@ -816,7 +816,7 @@ extension Target {
             .product(.MachOObjCSection),
             .product(.Semantic),
             .product(.Demangling),
-            .target(.Utilities),
+            .target(.SwiftSectionUtilities),
             .target(.MachOSwiftSection),
             .target(.SwiftInspection),
             .target(.SwiftDeclaration),
@@ -848,7 +848,7 @@ extension Target {
             .product(.MachOObjCSection),
             .product(.Semantic),
             .product(.Demangling),
-            .target(.Utilities),
+            .target(.SwiftSectionUtilities),
             .product(.MachOFoundation),
             .target(.SwiftSymbols),
             .target(.MachOSwiftSection),
@@ -878,7 +878,7 @@ extension Target {
             .product(.MachOObjCSection),
             .product(.Semantic),
             .product(.Demangling),
-            .target(.Utilities),
+            .target(.SwiftSectionUtilities),
             .target(.SwiftSymbols),
             .target(.MachOSwiftSection),
             .target(.SwiftInspection),
@@ -901,7 +901,7 @@ extension Target {
             .product(.MachOObjCSection),
             .product(.Semantic),
             .product(.Demangling),
-            .target(.Utilities),
+            .target(.SwiftSectionUtilities),
             .product(.MachODependencies),
             .product(.MachOFoundation),
             .target(.SwiftSymbols),
@@ -969,9 +969,7 @@ extension Target {
             .product(name: "TypeIndexing", package: "swift-type-indexing", condition: .when(platforms: [.macOS])),
             // `objc interface --mark-sdk-swift-names`.
             .product(name: "ObjCTypeIndexing", package: "MachOObjCSection", condition: .when(platforms: [.macOS])),
-            .target(.Utilities),
-            // `refs` and `symbolicate`.
-            .target(.CrossReferenceAnalysis),
+            .target(.SwiftSectionUtilities),
             .product(.MachOKit),
             .product(.MachOKitExtensions),
             .product(.Semantic),
@@ -1036,39 +1034,6 @@ extension Target {
         path: "Sources/Executables/reader-benchmark",
     )
 
-    static let baseline_generator = Target.executableTarget(
-        name: "baseline-generator",
-        dependencies: [
-            .target(.SwiftSectionFixtureSupport),
-            .product(name: "ArgumentParser", package: "swift-argument-parser"),
-        ],
-        path: "Sources/Executables/baseline-generator",
-        swiftSettings: testSettings,
-    )
-
-    // MARK: - Plugins
-
-    /// `swift package regen-baselines` — regenerates the auto-generated
-    /// `__Baseline__/<File>Baseline.swift` files consumed by the fixture-based
-    /// test coverage suites. Replaces the legacy `Scripts/regen-baselines.sh`.
-    static let RegenerateBaselinesPlugin = Target.plugin(
-        name: "RegenerateBaselinesPlugin",
-        capability: .command(
-            intent: .custom(
-                verb: "regen-baselines",
-                description: "Regenerate MachOSwiftSection fixture-test ABI baselines.",
-            ),
-            permissions: [
-                .writeToPackageDirectory(
-                    reason: "Writes regenerated baselines under Tests/MachOSwiftSectionTests/Fixtures/__Baseline__/.",
-                ),
-            ],
-        ),
-        dependencies: [
-            .target(.baseline_generator),
-        ],
-    )
-
     // MARK: - Macros
 
     static let SwiftSectionMacros = Target.macro(
@@ -1082,25 +1047,11 @@ extension Target {
         path: "Sources/Support/SwiftSectionMacros",
     )
 
-    /// The test support's macros: `@FixtureSuite`. Kept apart from
-    /// `SwiftSectionMacros`, so the plugin the production targets load
-    /// carries no test-only macro.
-    static let SwiftSectionTestingMacros = Target.macro(
-        name: "SwiftSectionTestingMacros",
-        dependencies: [
-            .product(.SwiftSyntax),
-            .product(.SwiftSyntaxMacros),
-            .product(.SwiftCompilerPlugin),
-            .product(.SwiftSyntaxBuilder),
-        ],
-        path: "Sources/TestSupport/SwiftSectionTestingMacros",
-    )
-
     // MARK: - Testing
 
-    /// Fixture-loading helpers, baseline generators, coverage scanners, and
-    /// non-Testing-dependent code. Importable from non-test targets (e.g.
-    /// `baseline-generator`) without dragging in `Testing.framework`.
+    /// Fixture-loading helpers, the ABI record walk, coverage scanners, and
+    /// other non-Testing-dependent code. Importable without dragging in
+    /// `Testing.framework`.
     /// Re-exports MachOKitExtensions' `MachOFixtureSupport`, which it adds
     /// this package's fixture names and named caches to.
     static let SwiftSectionFixtureSupport = Target.target(
@@ -1152,7 +1103,6 @@ extension Target {
             .target(.SwiftPrinting),
             .target(.SwiftSpecialization),
             .target(.SwiftInterface),
-            .target(.SwiftSectionTestingMacros),
             .product(.Semantic),
         ],
         path: "Sources/TestSupport/SwiftSectionTestingSupport",
@@ -1191,6 +1141,7 @@ extension Target {
             .target(.SwiftSymbols),
             .product(.Demangling),
         ],
+        exclude: ["ABIModelSnapshots/__Snapshots__"],
         swiftSettings: testSettings,
     )
 
@@ -1346,6 +1297,10 @@ extension Target {
         name: "SwiftThunkAnalysisTests",
         dependencies: [
             .product(.MachOAddressResolution),
+            // `ARM64InstructionDecodingTests`: the hand readers checked
+            // against Capstone.
+            .product(.ARM64InstructionDecoding),
+            .product(.Capstone),
             .target(.SwiftThunkAnalysis),
             .target(.SwiftDeclarationRendering),
             .target(.SwiftDump),
@@ -1354,25 +1309,6 @@ extension Target {
             .product(.MachOFoundation),
             .target(.SwiftSymbols),
             .product(.Demangling),
-        ],
-        swiftSettings: testSettings,
-    )
-
-    static let CrossReferenceAnalysisTests = Target.testTarget(
-        name: "CrossReferenceAnalysisTests",
-        dependencies: [
-            .target(.CrossReferenceAnalysis),
-            .product(.MachOCodeReferences),
-            .product(.MachOAddressResolution),
-            .product(.ObjCCodeReferences),
-            .product(.ARM64InstructionDecoding),
-            .product(.MachOKit),
-            .product(.Capstone),
-            .product(.Demangling),
-            .target(.MachOSwiftSection),
-            .product(.MachOReading),
-            .target(.SwiftInspection),
-            .target(.SwiftSectionFixtureSupport),
         ],
         swiftSettings: testSettings,
     )
@@ -1439,11 +1375,14 @@ extension Target {
             // `MultilineTypeFormatting`, which the `dump` and `interface`
             // requests take.
             .target(.SwiftDeclarationRendering),
-            // What `refs` and `symbolicate` return.
-            .target(.CrossReferenceAnalysis),
             .product(.Semantic),
             .product(.OutputTransformer),
             .product(name: "ObjCDiffing", package: "MachOObjCSection"),
+            // `ObjCResolutionSession`, which an `objc dump` shares across its
+            // declarations, and the generation options an
+            // `ObjCInterfaceSession` is made with.
+            .product(name: "ObjCIndexing", package: "MachOObjCSection"),
+            .product(name: "ObjCDeclarationRendering", package: "MachOObjCSection"),
             .product(name: "ObjCOutputTransformer", package: "MachOObjCSection"),
         ],
         swiftSettings: testSettings,
@@ -1495,19 +1434,6 @@ extension Target {
         swiftSettings: testSettings,
     )
 
-    static let SwiftSectionTestingMacrosTests = Target.testTarget(
-        name: "SwiftSectionTestingMacrosTests",
-        dependencies: [
-            .target(.SwiftSectionTestingMacros),
-            .product(.SwiftSyntax),
-            .product(.SwiftSyntaxBuilder),
-            .product(.SwiftSyntaxMacros),
-            .product(.SwiftSyntaxMacroExpansion),
-            .product(.SwiftSyntaxMacrosGenericTestSupport),
-        ],
-        swiftSettings: testSettings,
-    )
-
     static let SwiftSectionTestingSupportTests = Target.testTarget(
         name: "SwiftSectionTestingSupportTests",
         dependencies: [
@@ -1518,7 +1444,6 @@ extension Target {
         ],
         exclude: [
             "Coverage/Fixtures/SampleSource.swift.txt",
-            "Coverage/Fixtures/SuiteSampleSource.swift.txt",
         ],
         swiftSettings: testSettings,
     )
@@ -1581,7 +1506,6 @@ let package = Package(
         .library(.SwiftLayout),
         .library(.SwiftDeclarationRendering),
         .library(.SwiftThunkAnalysis),
-        .library(.CrossReferenceAnalysis),
         .library(.SwiftDump),
         .library(.SwiftDeclaration),
         .library(.SwiftAttributeInference),
@@ -1598,7 +1522,7 @@ let package = Package(
     dependencies: dependencies,
     targets: [
         // Library
-        .Utilities,
+        .SwiftSectionUtilities,
         .SwiftOutputTransformer,
         .SwiftSymbols,
         .SwiftSymbolsRegistration,
@@ -1609,7 +1533,6 @@ let package = Package(
         .SwiftLayout,
         .SwiftDeclarationRendering,
         .SwiftThunkAnalysis,
-        .CrossReferenceAnalysis,
         .SwiftDump,
         .SwiftDeclaration,
         .SwiftAttributeInference,
@@ -1622,7 +1545,6 @@ let package = Package(
         .SwiftTypeNameResolution,
         .SwiftSectionKit,
         .SwiftSectionMacros,
-        .SwiftSectionTestingMacros,
         .SwiftSectionFixtureSupport,
         .SwiftSectionTestingSupport,
         .SwiftSectionTestingSupportC,
@@ -1630,10 +1552,6 @@ let package = Package(
         // Executable
         .swift_section,
         .reader_benchmark,
-        .baseline_generator,
-
-        // Plugins
-        .RegenerateBaselinesPlugin,
 
         // Testing
         .SwiftSymbolsTests,
@@ -1647,7 +1565,6 @@ let package = Package(
         .SwiftPrintingTests,
         .SwiftDeclarationRenderingTests,
         .SwiftThunkAnalysisTests,
-        .CrossReferenceAnalysisTests,
         .SwiftAttributeInferenceTests,
         .SwiftDiffingTests,
         .SwiftSectionCommandTests,
@@ -1656,7 +1573,6 @@ let package = Package(
         .SwiftPrivateDiscriminatorsTests,
         .SwiftSpecializationTests,
         .SwiftInterfaceTests,
-        .SwiftSectionTestingMacrosTests,
         .SwiftSectionTestingSupportTests,
         .IntegrationTests,
     ],

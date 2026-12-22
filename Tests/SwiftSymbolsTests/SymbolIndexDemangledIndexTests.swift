@@ -24,7 +24,7 @@ import OrderedCollections
 /// suite's queries can have built its demangled index already.
 @Suite
 final class SymbolIndexDemangledIndexTests: MachOFileTests, @unchecked Sendable {
-    override class var fileName: MachOFileName { .SymbolTestsCore }
+    override class var fileName: MachOFileName { .SwiftFixture }
 
     @Test func offsetLookupsLeaveTheNamesUndemangled() throws {
         let storage = try #require(SwiftSymbolIndexStore.shared.buildStorageWithoutDemangledIndexForTesting(for: machOFile))
@@ -140,7 +140,7 @@ final class SymbolIndexDemangledIndexTests: MachOFileTests, @unchecked Sendable 
             }.start()
             let machOFile: MachOFile
             do {
-                machOFile = try HostSlice.machOFile(in: try loadFromFile(named: .SymbolTestsCore))
+                machOFile = try HostSlice.machOFile(in: try loadFromFile(named: .SwiftFixture))
             } catch {
                 exit(EXIT_FAILURE)
             }

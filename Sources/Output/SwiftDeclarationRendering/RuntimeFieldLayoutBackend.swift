@@ -5,7 +5,7 @@ import Semantic
 import MachOKit
 import MachOSwiftSection
 import SwiftLayout
-import Utilities
+import SwiftSectionUtilities
 @_spi(Internals) import SwiftInspection
 
 /// `MachOImage` renders field comments from **in-process runtime metadata**.
@@ -528,8 +528,13 @@ struct RuntimeFieldLayoutBackend {
                 break
             }
         }
-        let substitutedChildren = node.children.map {
-            substitutingGenericParameters(in: $0, parentMetadata: parentMetadata, layout: layout)
+        // Never into a declaration the type names — an opaque type's defining
+        // function, a local type's enclosing method, a constrained
+        // extension's signature: their parameters are their own.
+        let substitutedChildren = node.children.enumerated().map { childIndex, child in
+            node.admitsGenericSubstitution(intoChildAt: childIndex)
+                ? substitutingGenericParameters(in: child, parentMetadata: parentMetadata, layout: layout)
+                : child
         }
         // Contents and children are mutually exclusive in a node's payload, so
         // the two cases take different factories. A leaf (an identifier's text,

@@ -82,6 +82,14 @@ public enum SwiftIndexEvents {
     }
 
     /// A protocol for types that can handle events dispatched from `SwiftInterfaceBuilder`.
+    ///
+    /// `handle(event:)` runs synchronously, on whatever thread dispatched the
+    /// event, inside the process-wide delivery lock — and some dispatchers
+    /// hold a lock of their own around it. It must neither block (wait for
+    /// the main thread, for another task) nor call back into the library
+    /// that dispatched to it: either can deadlock with a thread that waits
+    /// on one of those locks. Record the event and return; act on it
+    /// elsewhere (2026-12-04 codebase audit, finding 14).
     public protocol Handler {
         func handle(event: Payload)
     }

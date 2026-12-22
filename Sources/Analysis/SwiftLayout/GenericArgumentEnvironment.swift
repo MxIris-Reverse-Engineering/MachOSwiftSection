@@ -226,11 +226,20 @@ struct GenericArgumentEnvironment {
         ])
     }
 
+    /// Never enters a declaration the tree names — an opaque type's defining
+    /// function, a local type's enclosing method, a constrained extension's
+    /// signature (`admitsGenericSubstitution(intoChildAt:)`): their
+    /// parameters are their own, and a declaration rewritten with the
+    /// instantiation's arguments names one no image has.
     private func substitutingChildren(of node: Node) -> Node {
         var rewrittenChildren: [Node] = []
         rewrittenChildren.reserveCapacity(node.children.count)
         var hasChildrenChanged = false
-        for child in node.children {
+        for (childIndex, child) in node.children.enumerated() {
+            guard node.admitsGenericSubstitution(intoChildAt: childIndex) else {
+                rewrittenChildren.append(child)
+                continue
+            }
             let rewrittenChild = substitute(child)
             if rewrittenChild !== child { hasChildrenChanged = true }
             rewrittenChildren.append(rewrittenChild)

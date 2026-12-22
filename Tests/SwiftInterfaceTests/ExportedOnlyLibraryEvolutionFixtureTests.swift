@@ -14,7 +14,7 @@ import OrderedCollections
 /// The exported-only filter (evolution proposal
 /// `exported-only-interface`) over `internal` declarations, on the
 /// on-the-fly `ExportedOnlyFixture` module (see its documentation for the
-/// shapes it carries and why `SymbolTestsCore` cannot pin them).
+/// shapes it carries and why `SwiftFixture` cannot pin them).
 @Suite(.serialized)
 struct ExportedOnlyLibraryEvolutionFixtureTests {
     private func makePreparedBuilder(exportedOnly: Bool, showsCImportedTypes: Bool = false) async throws -> SwiftInterfaceBuilder<MachOFile> {

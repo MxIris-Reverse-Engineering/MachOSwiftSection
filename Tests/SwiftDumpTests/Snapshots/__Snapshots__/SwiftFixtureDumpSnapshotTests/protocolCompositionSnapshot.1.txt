@@ -1,0 +1,40 @@
+// MARK: - Types
+
+enum SwiftFixture.ProtocolComposition {}
+struct SwiftFixture.ProtocolComposition.ProtocolCompositionFieldTest {
+    var twoComposition: any SwiftFixture.ProtocolComposition.ComposeFirstProtocol & SwiftFixture.ProtocolComposition.ComposeSecondProtocol
+    var threeComposition: any SwiftFixture.ProtocolComposition.ComposeFirstProtocol & SwiftFixture.ProtocolComposition.ComposeSecondProtocol & SwiftFixture.ProtocolComposition.ComposeThirdProtocol
+    var classBoundComposition: any SwiftFixture.ProtocolComposition.ComposeFirstProtocol & Swift.AnyObject
+    var sendableComposition: any SwiftFixture.ProtocolComposition.ComposeFirstProtocol
+
+    /* Allocator */
+    SwiftFixture.ProtocolComposition.ProtocolCompositionFieldTest.init(twoComposition: any SwiftFixture.ProtocolComposition.ComposeFirstProtocol & SwiftFixture.ProtocolComposition.ComposeSecondProtocol, threeComposition: any SwiftFixture.ProtocolComposition.ComposeFirstProtocol & SwiftFixture.ProtocolComposition.ComposeSecondProtocol & SwiftFixture.ProtocolComposition.ComposeThirdProtocol, classBoundComposition: any SwiftFixture.ProtocolComposition.ComposeFirstProtocol & Swift.AnyObject, sendableComposition: any Swift.Sendable & SwiftFixture.ProtocolComposition.ComposeFirstProtocol) -> SwiftFixture.ProtocolComposition.ProtocolCompositionFieldTest
+
+    /* Variable */
+    SwiftFixture.ProtocolComposition.ProtocolCompositionFieldTest.twoComposition.getter : any SwiftFixture.ProtocolComposition.ComposeFirstProtocol & SwiftFixture.ProtocolComposition.ComposeSecondProtocol
+    SwiftFixture.ProtocolComposition.ProtocolCompositionFieldTest.twoComposition.setter : any SwiftFixture.ProtocolComposition.ComposeFirstProtocol & SwiftFixture.ProtocolComposition.ComposeSecondProtocol
+    SwiftFixture.ProtocolComposition.ProtocolCompositionFieldTest.threeComposition.getter : any SwiftFixture.ProtocolComposition.ComposeFirstProtocol & SwiftFixture.ProtocolComposition.ComposeSecondProtocol & SwiftFixture.ProtocolComposition.ComposeThirdProtocol
+    SwiftFixture.ProtocolComposition.ProtocolCompositionFieldTest.threeComposition.setter : any SwiftFixture.ProtocolComposition.ComposeFirstProtocol & SwiftFixture.ProtocolComposition.ComposeSecondProtocol & SwiftFixture.ProtocolComposition.ComposeThirdProtocol
+    SwiftFixture.ProtocolComposition.ProtocolCompositionFieldTest.classBoundComposition.getter : any SwiftFixture.ProtocolComposition.ComposeFirstProtocol & Swift.AnyObject
+    SwiftFixture.ProtocolComposition.ProtocolCompositionFieldTest.classBoundComposition.setter : any SwiftFixture.ProtocolComposition.ComposeFirstProtocol & Swift.AnyObject
+    SwiftFixture.ProtocolComposition.ProtocolCompositionFieldTest.sendableComposition.getter : any Swift.Sendable & SwiftFixture.ProtocolComposition.ComposeFirstProtocol
+    SwiftFixture.ProtocolComposition.ProtocolCompositionFieldTest.sendableComposition.setter : any Swift.Sendable & SwiftFixture.ProtocolComposition.ComposeFirstProtocol
+}
+struct SwiftFixture.ProtocolComposition.ProtocolCompositionFunctionTest {
+    /* Function */
+    SwiftFixture.ProtocolComposition.ProtocolCompositionFunctionTest.returnComposition() -> any SwiftFixture.ProtocolComposition.ComposeFirstProtocol & SwiftFixture.ProtocolComposition.ComposeSecondProtocol
+    SwiftFixture.ProtocolComposition.ProtocolCompositionFunctionTest.acceptComposition(any SwiftFixture.ProtocolComposition.ComposeFirstProtocol & SwiftFixture.ProtocolComposition.ComposeSecondProtocol) -> ()
+    SwiftFixture.ProtocolComposition.ProtocolCompositionFunctionTest.genericCompositionParameter<A>(A) -> ()
+}
+
+// MARK: - Protocols
+
+protocol SwiftFixture.ProtocolComposition.ComposeFirstProtocol {
+    method descriptor for SwiftFixture.ProtocolComposition.ComposeFirstProtocol.first() -> Swift.Int
+}
+protocol SwiftFixture.ProtocolComposition.ComposeSecondProtocol {
+    method descriptor for SwiftFixture.ProtocolComposition.ComposeSecondProtocol.second() -> Swift.String
+}
+protocol SwiftFixture.ProtocolComposition.ComposeThirdProtocol {
+    method descriptor for SwiftFixture.ProtocolComposition.ComposeThirdProtocol.third() -> Swift.Double
+}

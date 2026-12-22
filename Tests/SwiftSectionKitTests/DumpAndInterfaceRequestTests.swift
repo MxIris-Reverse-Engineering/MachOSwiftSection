@@ -6,13 +6,13 @@ import SwiftSectionKit
 import SwiftPrinting
 import Semantic
 
-/// `dump` and `interface` against the SymbolTestsCore fixture: which sections
+/// `dump` and `interface` against the SwiftFixture fixture: which sections
 /// are read and how a failure surfaces, where the product goes, and the
 /// progress a host hears. What the rendered declarations say is pinned by the
 /// snapshot suites; these pin what the requests add around them.
 @Suite
 struct DumpAndInterfaceRequestTests {
-    private static let fixture = MachOSource.file(path: FixtureFiles.symbolTestsCore, architecture: nil)
+    private static let fixture = MachOSource.file(path: FixtureFiles.swiftFixture, architecture: nil)
 
     /// A plain C tool: a Mach-O with no Swift section at all.
     private static let nonSwiftBinaryPath = "/usr/bin/true"
@@ -30,7 +30,7 @@ struct DumpAndInterfaceRequestTests {
         let written = RecordingOutput()
         try await DumpRequest(source: Self.fixture, destination: .file(path: dumpPath)).run(output: written, environment: .testing)
 
-        #expect(printed.printedProduct.contains("@objc(SymbolTestsCoreObjCBridgeClass)"))
+        #expect(printed.printedProduct.contains("@objc(SwiftFixtureObjCBridgeClass)"))
         #expect(printed.diagnostics.isEmpty)
         #expect(written.events.isEmpty)
         #expect(try String(contentsOfFile: dumpPath, encoding: .utf8) == printed.printedProduct)
@@ -127,14 +127,14 @@ struct DumpAndInterfaceRequestTests {
     /// What a host files one type's pieces together by.
     @Test("A type and its conformances share one name", arguments: [
         TypeAndConformance(
-            typeName: "SymbolTestsCore.Enums.NoPayloadEnumTest",
-            typeLinePrefix: "enum SymbolTestsCore.Enums.NoPayloadEnumTest {",
-            conformanceLinePrefix: "extension SymbolTestsCore.Enums.NoPayloadEnumTest: Swift.Equatable"
+            typeName: "SwiftFixture.Enums.NoPayloadEnumTest",
+            typeLinePrefix: "enum SwiftFixture.Enums.NoPayloadEnumTest {",
+            conformanceLinePrefix: "extension SwiftFixture.Enums.NoPayloadEnumTest: Swift.Equatable"
         ),
         TypeAndConformance(
-            typeName: "SymbolTestsCore.Generics.GenericRequirementTest",
-            typeLinePrefix: "struct SymbolTestsCore.Generics.GenericRequirementTest<",
-            conformanceLinePrefix: "extension SymbolTestsCore.Generics.GenericRequirementTest: Swift.Equatable"
+            typeName: "SwiftFixture.Generics.GenericRequirementTest",
+            typeLinePrefix: "struct SwiftFixture.Generics.GenericRequirementTest<",
+            conformanceLinePrefix: "extension SwiftFixture.Generics.GenericRequirementTest: Swift.Equatable"
         ),
     ])
     func typeAndConformancesShareName(_ typeAndConformance: TypeAndConformance) async throws {
@@ -173,7 +173,7 @@ struct DumpAndInterfaceRequestTests {
         let output = DeclarationRecordingOutput()
         try await DumpRequest(source: Self.fixture, sections: .only([.protocols])).run(output: output, environment: .testing)
 
-        #expect(output.declaration(ofPieceStartingWith: "protocol SymbolTestsCore.Protocols.ProtocolTest ") == .swift(.protocols, name: "SymbolTestsCore.Protocols.ProtocolTest"))
+        #expect(output.declaration(ofPieceStartingWith: "protocol SwiftFixture.Protocols.ProtocolTest ") == .swift(.protocols, name: "SwiftFixture.Protocols.ProtocolTest"))
     }
 
     @Test("An associated type is named after the type that witnesses it")
@@ -182,8 +182,8 @@ struct DumpAndInterfaceRequestTests {
         try await DumpRequest(source: Self.fixture, sections: .only([.associatedTypes])).run(output: output, environment: .testing)
 
         #expect(
-            output.declaration(ofPieceStartingWith: "extension SymbolTestsCore.Generics.GenericRequirementTest: SymbolTestsCore.Protocols.ProtocolTest")
-                == .swift(.associatedTypes, name: "SymbolTestsCore.Generics.GenericRequirementTest")
+            output.declaration(ofPieceStartingWith: "extension SwiftFixture.Generics.GenericRequirementTest: SwiftFixture.Protocols.ProtocolTest")
+                == .swift(.associatedTypes, name: "SwiftFixture.Generics.GenericRequirementTest")
         )
     }
 
@@ -248,7 +248,7 @@ struct DumpAndInterfaceRequestTests {
     func interfaceWithHeaderToFile() async throws {
         let directoryURL = try FixtureFiles.makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directoryURL) }
-        let interfacePath = directoryURL.appendingPathComponent("SymbolTestsCore.swiftinterface").path
+        let interfacePath = directoryURL.appendingPathComponent("SwiftFixture.swiftinterface").path
 
         let printed = RecordingOutput()
         try await InterfaceRequest(source: Self.fixture, emitsHeader: true).run(output: printed, environment: .testing)

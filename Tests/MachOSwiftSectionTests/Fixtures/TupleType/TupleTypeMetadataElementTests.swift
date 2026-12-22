@@ -11,15 +11,17 @@ import SwiftSectionFixtureSupport
 /// `(Int, String).self`'s `TupleTypeMetadata`. We resolve the
 /// runtime-allocated tuple metadata, read its element records, and
 /// assert the first element's `type`/`offset` against ABI literals
-/// pinned in the regenerated baseline.
+/// written in the suite.
 ///
 /// `Element` is the nested struct describing a single tuple element
 /// (its metadata pointer plus byte offset). `PublicMemberScanner`
 /// keys nested types by their inner struct name, so the
 /// `testedTypeName` here is `"Element"`.
 @Suite
-@FixtureSuite(testedTypeName: "Element")
-final class TupleTypeMetadataElementTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
+final class TupleTypeMetadataElementTests: MachOSwiftSectionFixtureTests, HandWrittenCoverage, @unchecked Sendable {
+    static let testedTypeName = "Element"
+    static let coveredMemberNames: Set<String> = ["offset", "type"]
+
     @Test func type() async throws {
         let address = try usingInProcessOnly { context in
             let tuple = try TupleTypeMetadata.resolve(at: InProcessMetadataPicker.stdlibTupleIntString, in: context)
@@ -36,6 +38,6 @@ final class TupleTypeMetadataElementTests: MachOSwiftSectionFixtureTests, @unche
             let tuple = try TupleTypeMetadata.resolve(at: InProcessMetadataPicker.stdlibTupleIntString, in: context)
             return try tuple.elements(in: context).first!.offset
         }
-        #expect(result == TupleTypeMetadataElementBaseline.firstElementOfIntStringTuple.offset)
+        #expect(result == 0)
     }
 }

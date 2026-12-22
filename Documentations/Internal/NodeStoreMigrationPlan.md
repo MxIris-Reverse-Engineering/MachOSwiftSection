@@ -141,7 +141,7 @@ RuntimeViewer 与 MachOSwiftSection 的内存大头在 `MachOSymbols/SymbolIndex
 
 按用户决定，`IntegrationTests` 整体退出验收路径。直接原因：其中三个 suite 硬编码了 `/Applications/Xcode-26.4.0.app` 路径，本机 Xcode 已升级到 26.5.0，glob 失败后 `fatalError` 直接崩掉测试进程。该问题在未改动的 main 上同样存在，属于测试基建债，不在本迁移范围内修复。验收改为「快照对比 + fixture 单元测试」：
 
-1. **快照以 main 为基准逐字节对比**。先在 main（`7f7fe48`，旧管线）上运行 `SymbolTestsCoreInterfaceSnapshotTests` + `SymbolTestsCoreDumpSnapshotTests`（共 60 个快照测试），确认已提交的基准与 main 输出一致；再在迁移 worktree 上跑同一套——**60/60 逐字节一致**。fixture 是自建的 `SymbolTestsCore.framework`，无外部 Xcode 依赖；worktree 经符号链接复用主检出 `Tests/Projects/SymbolTests/DerivedData` 的构建产物。
+1. **快照以 main 为基准逐字节对比**。先在 main（`7f7fe48`，旧管线）上运行 `SwiftFixtureInterfaceSnapshotTests` + `SwiftFixtureDumpSnapshotTests`（共 60 个快照测试），确认已提交的基准与 main 输出一致；再在迁移 worktree 上跑同一套——**60/60 逐字节一致**。fixture 是自建的 `SwiftFixture.framework`，无外部 Xcode 依赖；worktree 经符号链接复用主检出 `Tests/Projects/SwiftFixture/DerivedData` 的构建产物。
 2. **启用 `MachOSymbolsTests` target**（Package.swift 里原本已定义但被注释掉）并新增 `SymbolIndexStoreFixtureTests`（8 个用例），覆盖：build 管线的 cache-free 不变量——这里有个口径调整：所有测试 target 共享单进程，全局 `NodeCache` 的计数断言天然竞态，所以改用「transient demangle 两次得到结构相等但 `!==` 的叶实例」这一并发免疫口径做叶身份断言，进程级零增长量测留在手动运行的 `SymbolIndexStoreBaselineTests`；全符号零物化打印与 `demangleAsNode` 管线逐字节对齐；`memberSymbols(of:for:node:)` 对每个 `NodeReference` 键桶经 `structurallyEquals` 命中；`symbols(of:)`/`typeInfo`/`opaqueTypeDescriptorSymbol` 与 storage 桶一致；`demangledNode`/`demangledNodeReference` 互证；迟到符号 mini store 回退与缓存稳定性。
 3. **修复 `SharedCache` 的并发时序 flake**。`concurrentCallsForDifferentKeysRunInParallel` 原来以墙钟阈值断言并行性，CPU 一饱和就假失败。改为确定性的并行证据：所有 build 经信号量互相等待进入闭包——若 resolve 对不同 key 是串行的（锁跨 build），就会死锁，由宽松超时转为失败而不是挂死。
 
@@ -171,7 +171,7 @@ RuntimeViewer 与 MachOSwiftSection 的内存大头在 `MachOSymbols/SymbolIndex
 
 - 构建耗时的下降来自三处：populate 转换 pass 删除；每符号双份 `Symbol` 构造与 existential 装箱消失；索引累积只搬 4 B 行号。
 - 构建期增量从 302 MB 收敛到 68 MB：双索引瞬态窗口消除加 Symbol 复本与 existential 盒清零是主贡献；残余的 68 MB 是 NodeStore + 表 + 索引 + malloc 未归还页。
-- 验收测试：`SymbolTestsCore` 快照 60/60 逐字节一致 + `SymbolIndexStoreFixtureTests` 10/10 + `SharedCacheTests` 全绿（**79 tests / 5 suites passed**，Stage 3 代码加本地 feature 分支解析口径复跑确认）。
+- 验收测试：`SwiftFixture` 快照 60/60 逐字节一致 + `SymbolIndexStoreFixtureTests` 10/10 + `SharedCacheTests` 全绿（**79 tests / 5 suites passed**，Stage 3 代码加本地 feature 分支解析口径复跑确认）。
 
 ## Stage 5 提案 — 声明层零物化（Definition/富文本打印迁移到 `NodeReference`）
 
@@ -217,7 +217,7 @@ RuntimeViewer 与 MachOSwiftSection 的内存大头在 `MachOSymbols/SymbolIndex
 
 ### 验收
 
-- 既有三件套全绿且逐字节一致：`SymbolTestsCore` interface 快照 60/60（该快照走 SwiftInterface → SwiftPrinting 富文本引擎 → 字符串投影，恰好兜住 5b 的文本回归）+ `SymbolIndexStoreFixtureTests` + `SharedCacheTests`。
+- 既有三件套全绿且逐字节一致：`SwiftFixture` interface 快照 60/60（该快照走 SwiftInterface → SwiftPrinting 富文本引擎 → 字符串投影，恰好兜住 5b 的文本回归）+ `SymbolIndexStoreFixtureTests` + `SharedCacheTests`。
 - **补语义 token 抽查**：字符串投影盖不住 `pushTypeReferenceScope` 的身份作用域——它只影响 token 元数据、不影响文本——所以对若干典型声明断言 `SemanticString` 的 identifier scope 序列与 `Node` 路径一致。
 - 同口径内存复测：目标是 `Node` 常驻 336k → 5 万以内（残余应只剩 `.builder` 桥的瞬态与 RV 显式物化点）；`NodeCache` 增长维持 0/0 且**存量不再随浏览增长**；进程 footprint 复测记录在案。
 

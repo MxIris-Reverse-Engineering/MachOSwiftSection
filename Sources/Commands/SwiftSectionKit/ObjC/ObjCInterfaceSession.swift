@@ -88,7 +88,18 @@ struct ObjCInterfaceSession {
     /// The declaration of `kind` named `name`, with `swiftImportNotes` printed
     /// as their macros on a class, protocol or category (structs and unions
     /// take none).
-    func interface(of kind: ObjCDeclarationKind, named name: String, swiftImportNotes: ObjCSwiftImportNotes = ObjCSwiftImportNotes()) -> SemanticString? {
+    ///
+    /// The index keeps only light records; a class, protocol or category is
+    /// parsed as it is rendered. A request rendering many declarations in a
+    /// row passes one `resolutionSession` to every call, so the superclasses
+    /// and protocols they share are parsed once for the batch; the session
+    /// changes no output.
+    func interface(
+        of kind: ObjCDeclarationKind,
+        named name: String,
+        swiftImportNotes: ObjCSwiftImportNotes = ObjCSwiftImportNotes(),
+        resolutionSession: ObjCResolutionSession? = nil
+    ) -> SemanticString? {
         switch kind {
         case .classes:
             builder.classInterface(
@@ -96,7 +107,8 @@ struct ObjCInterfaceSession {
                 options: options,
                 cTypeReplacements: cTypeReplacements,
                 ivarOffsetCommentBuilder: ivarOffsetCommentBuilder,
-                swiftImportNotes: swiftImportNotes
+                swiftImportNotes: swiftImportNotes,
+                session: resolutionSession
             )
         case .protocols:
             builder.protocolInterface(
@@ -104,7 +116,8 @@ struct ObjCInterfaceSession {
                 options: options,
                 cTypeReplacements: cTypeReplacements,
                 ivarOffsetCommentBuilder: ivarOffsetCommentBuilder,
-                swiftImportNotes: swiftImportNotes
+                swiftImportNotes: swiftImportNotes,
+                session: resolutionSession
             )
         case .categories:
             builder.categoryInterface(
@@ -112,7 +125,8 @@ struct ObjCInterfaceSession {
                 options: options,
                 cTypeReplacements: cTypeReplacements,
                 ivarOffsetCommentBuilder: ivarOffsetCommentBuilder,
-                swiftImportNotes: swiftImportNotes
+                swiftImportNotes: swiftImportNotes,
+                session: resolutionSession
             )
         case .structs:
             builder.structInterface(

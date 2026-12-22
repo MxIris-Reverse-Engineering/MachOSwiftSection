@@ -12,12 +12,12 @@ import Testing
 /// macho-dependencies-module): direct-only semantics for both readers,
 /// and an image initializer that actually resolves something.
 ///
-/// Declares `SymbolTestsHelper` for the same reason `DependencyClosureTests`
+/// Declares `SwiftFixtureDependency` for the same reason `DependencyClosureTests`
 /// does: the image initializer resolves the fixture's `@rpath` sibling through
 /// `MachOImage(name:)`. Nothing here indexes it or touches a per-image cache —
 /// the declaration is what makes the sharing greppable, as AGENTS.md asks of
 /// every suite touching that image.
-@Suite(ExclusiveImageAccess(.SymbolTestsHelper))
+@Suite(ExclusiveImageAccess(.SwiftFixtureDependency))
 final class SwiftInterfaceBuilderDependenciesTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
     private func bareImageNames<MachO: MachORepresentableWithCache>(of images: [MachO]) -> Set<String> {
         Set(images.map { DependencyLoadName.bareImageName(of: $0.imagePath) })
@@ -51,7 +51,7 @@ final class SwiftInterfaceBuilderDependenciesTests: MachOSwiftSectionFixtureTest
         let resolved = bareImageNames(of: dependencies.dependencies)
         #expect(resolved.contains("libswiftCore"))
         #expect(resolved.isSubset(of: directBareImageNames(of: root)), "the cache-backed initializer never walks a dependency's own load commands")
-        #expect(dependencies.unresolvedLoadNames.contains("@rpath/SymbolTestsHelper.framework/Versions/A/SymbolTestsHelper"), "the @rpath sibling is not in the cache and must be named, not dropped")
+        #expect(dependencies.unresolvedLoadNames.contains("@rpath/SwiftFixtureDependency.framework/Versions/A/SwiftFixtureDependency"), "the @rpath sibling is not in the cache and must be named, not dropped")
     }
 
     /// A host that resolved a transitive closure once can hand it over

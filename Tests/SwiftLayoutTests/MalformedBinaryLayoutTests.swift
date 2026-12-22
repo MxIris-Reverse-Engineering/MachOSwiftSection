@@ -105,8 +105,25 @@ struct MalformedBinaryLayoutTests {
     // MARK: - Sizes (finding 8)
 
     /// `(InlineArray<9223372036854775807, Int8>, Int8)`: the array's bytes
-    /// fit an `Int`, the next element's offset does not.
-    private static let overflowingTupleMangling = "s11InlineArrayVy$9223372036854775806_s4Int8VG_s4Int8Vt"
+    /// fit an `Int`, the next element's offset does not. The demangler reads
+    /// no number past `Int32.max`, as upstream's does, so the mangling carries
+    /// a count of 1 and `InlineArrayCountRewriter` puts the real one in.
+    private static let overflowingTupleMangling = "s11InlineArrayVy$0_s4Int8VG_s4Int8Vt"
+
+    private static let overflowingInlineArrayCount = UInt64(Int.max)
+
+    /// Replaces the count of every `InlineArray` in a type with `count`.
+    private final class InlineArrayCountRewriter: Node.Rewriter {
+        private let count: UInt64
+
+        init(count: UInt64) {
+            self.count = count
+        }
+
+        override func visit(_ node: Node) -> Node {
+            node.kind == .integer ? Node.create(kind: .integer, contents: .index(count)) : node
+        }
+    }
 
     @Test func aTupleWhoseElementOffsetOverflowsReadsAsUnknown() async {
         await #expect(processExitsWith: .success) {
@@ -114,11 +131,19 @@ struct MalformedBinaryLayoutTests {
         }
     }
 
+    /// The tuple the test lays out: one `InlineArray` count, and it is the
+    /// overflowing one.
+    @Test func theOverflowingTupleCarriesTheOverflowingCount() throws {
+        let typeNode = InlineArrayCountRewriter(count: Self.overflowingInlineArrayCount).rewrite(try demangleAsNode(Self.overflowingTupleMangling, isType: true))
+        #expect(typeNode.all(of: .integer).map(\.index) == [Self.overflowingInlineArrayCount])
+    }
+
     private static func layOutTheOverflowingTuple() -> Int32 {
         guard let libswiftCore = MachOImage(name: "libswiftCore"),
               let universe = try? ImageUniverse.singleImage(libswiftCore),
-              let typeNode = try? demangleAsNode(overflowingTupleMangling, isType: true)
+              let demangledNode = try? demangleAsNode(overflowingTupleMangling, isType: true)
         else { return EXIT_FAILURE }
+        let typeNode = InlineArrayCountRewriter(count: overflowingInlineArrayCount).rewrite(demangledNode)
         let resolver = StaticTypeLayoutResolver(imageUniverse: universe)
         do {
             _ = try resolver.layout(forTypeNode: typeNode, in: universe.rootImage)

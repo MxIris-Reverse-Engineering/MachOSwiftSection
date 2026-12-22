@@ -1,0 +1,267 @@
+// MARK: - Types
+
+enum SwiftFixture.Enums {}
+enum SwiftFixture.Enums.MultiPayloadEnumTests {
+    case closure(() -> ())
+    case object(NSObject)
+    case tuple(a: Swift.Int, b: Swift.Double)
+    case empty
+}
+enum SwiftFixture.Enums.MultiPayloadEnumTests1 {
+    case string(Swift.String)
+    case data(Foundation.Data)
+    case nsNumber(NSDecimal)
+    case date(Foundation.Date)
+    case url(Foundation.URL)
+    case attributedString(Foundation.AttributedString)
+}
+enum SwiftFixture.Enums.MultiPayloadEnumTests2 {
+    case string(Swift.String)
+    case data(Foundation.Data)
+    case nsNumber(NSNumber)
+    case nsNumber1(NSNumber)
+    case nsNumber2(NSNumber)
+    case nsNumber3(NSNumber)
+    case nsNumber4(NSNumber)
+    case nsNumber5(NSNumber)
+}
+enum SwiftFixture.Enums.NoPayloadEnumTest {
+    case north
+    case south
+    case east
+    case west
+
+    /* Variable */
+    SwiftFixture.Enums.NoPayloadEnumTest.hashValue.getter : Swift.Int
+
+    /* Function */
+    SwiftFixture.Enums.NoPayloadEnumTest.hash(into: inout Swift.Hasher) -> ()
+
+    /* Static Function */
+    static SwiftFixture.Enums.NoPayloadEnumTest.== infix(SwiftFixture.Enums.NoPayloadEnumTest, SwiftFixture.Enums.NoPayloadEnumTest) -> Swift.Bool
+}
+enum SwiftFixture.Enums.SinglePayloadEnumTest {
+    case value(Swift.String)
+    case none
+    case error
+}
+class SwiftFixture.Enums.SinglePayloadBoxClass {
+    final var value: Swift.Int
+
+    /* [ Init ] */ SwiftFixture.Enums.SinglePayloadBoxClass.__allocating_init(value: Swift.Int) -> SwiftFixture.Enums.SinglePayloadBoxClass
+
+    /* Allocator */
+    SwiftFixture.Enums.SinglePayloadBoxClass.__allocating_init(value: Swift.Int) -> SwiftFixture.Enums.SinglePayloadBoxClass
+
+    /* Deallocator */
+    SwiftFixture.Enums.SinglePayloadBoxClass.__deallocating_deinit
+
+    /* Constructor */
+    SwiftFixture.Enums.SinglePayloadBoxClass.init(value: Swift.Int) -> SwiftFixture.Enums.SinglePayloadBoxClass
+
+    /* Destructor */
+    SwiftFixture.Enums.SinglePayloadBoxClass.deinit
+
+    /* Variable */
+    SwiftFixture.Enums.SinglePayloadBoxClass.value.getter : Swift.Int
+    SwiftFixture.Enums.SinglePayloadBoxClass.value.setter : Swift.Int
+
+    /* [Method] Allocator */
+    method descriptor for SwiftFixture.Enums.SinglePayloadBoxClass.__allocating_init(value: Swift.Int) -> SwiftFixture.Enums.SinglePayloadBoxClass
+}
+struct SwiftFixture.Enums.SinglePayloadBoxStruct {
+    var box: SwiftFixture.Enums.SinglePayloadBoxClass
+
+    /* Variable */
+    SwiftFixture.Enums.SinglePayloadBoxStruct.box.getter : SwiftFixture.Enums.SinglePayloadBoxClass
+    SwiftFixture.Enums.SinglePayloadBoxStruct.box.setter : SwiftFixture.Enums.SinglePayloadBoxClass
+}
+enum SwiftFixture.Enums.SinglePayloadOverStructTest {
+    case wrapped(SwiftFixture.Enums.SinglePayloadBoxStruct)
+    case first
+    case second
+}
+enum SwiftFixture.Enums.IndirectEnumTest {
+    indirect case leaf(Swift.Int)
+    indirect case node(SwiftFixture.Enums.IndirectEnumTest, SwiftFixture.Enums.IndirectEnumTest)
+}
+enum SwiftFixture.Enums.IndirectSinglePayloadEnumTest {
+    indirect case node(SwiftFixture.Enums.IndirectSinglePayloadEnumTest)
+    case leaf
+    case sentinel
+}
+enum SwiftFixture.Enums.PartialIndirectEnumTest {
+    case leaf(Swift.Int)
+    indirect case node(SwiftFixture.Enums.PartialIndirectEnumTest, SwiftFixture.Enums.PartialIndirectEnumTest)
+    indirect case chain(SwiftFixture.Enums.PartialIndirectEnumTest)
+}
+enum SwiftFixture.Enums.RawValueEnumTest {
+    case first
+    case second
+    case third
+
+    /* Allocator */
+    SwiftFixture.Enums.RawValueEnumTest.init(rawValue: Swift.Int) -> SwiftFixture.Enums.RawValueEnumTest?
+
+    /* Variable */
+    SwiftFixture.Enums.RawValueEnumTest.description.getter : Swift.String
+    SwiftFixture.Enums.RawValueEnumTest.rawValue.getter : Swift.Int
+
+    /* Function */
+    SwiftFixture.Enums.RawValueEnumTest.doubled() -> Swift.Int
+
+    /* Static Function */
+    static SwiftFixture.Enums.RawValueEnumTest.fromString(Swift.String) -> SwiftFixture.Enums.RawValueEnumTest?
+}
+enum SwiftFixture.Enums.StringRawValueEnumTest {
+    case hello
+    case world
+
+    /* Allocator */
+    SwiftFixture.Enums.StringRawValueEnumTest.init(rawValue: Swift.String) -> SwiftFixture.Enums.StringRawValueEnumTest?
+
+    /* Variable */
+    SwiftFixture.Enums.StringRawValueEnumTest.rawValue.getter : Swift.String
+}
+enum SwiftFixture.Enums.CaseIterableEnumTest {
+    case alpha
+    case beta
+    case gamma
+
+    /* Allocator */
+    SwiftFixture.Enums.CaseIterableEnumTest.init(rawValue: Swift.String) -> SwiftFixture.Enums.CaseIterableEnumTest?
+
+    /* Variable */
+    SwiftFixture.Enums.CaseIterableEnumTest.rawValue.getter : Swift.String
+
+    /* Static Variable */
+    static SwiftFixture.Enums.CaseIterableEnumTest.allCases.getter : [SwiftFixture.Enums.CaseIterableEnumTest]
+}
+enum SwiftFixture.Enums.ObjCEnumTest {
+    /* Allocator */
+    SwiftFixture.Enums.ObjCEnumTest.init(rawValue: Swift.Int) -> SwiftFixture.Enums.ObjCEnumTest?
+
+    /* Variable */
+    SwiftFixture.Enums.ObjCEnumTest.rawValue.getter : Swift.Int
+}
+enum SwiftFixture.Enums.LargeFrozenEnumTest {
+    case alpha
+    case beta
+    case gamma
+    case delta
+    case epsilon
+    case zeta
+    case eta
+    case theta
+    case iota
+    case kappa
+
+    /* Variable */
+    SwiftFixture.Enums.LargeFrozenEnumTest.hashValue.getter : Swift.Int
+
+    /* Function */
+    SwiftFixture.Enums.LargeFrozenEnumTest.hash(into: inout Swift.Hasher) -> ()
+
+    /* Static Function */
+    static SwiftFixture.Enums.LargeFrozenEnumTest.== infix(SwiftFixture.Enums.LargeFrozenEnumTest, SwiftFixture.Enums.LargeFrozenEnumTest) -> Swift.Bool
+}
+enum SwiftFixture.Enums.GenericPayloadEnumTest<A> {
+    case first(A)
+    case second(A, A)
+    case empty
+}
+enum SwiftFixture.Enums.FunctionReferenceCaseTest {
+    case first(Swift.Int)
+    case second(Swift.String)
+
+    /* Static Function */
+    static SwiftFixture.Enums.FunctionReferenceCaseTest.selectFirst() -> (Swift.Int) -> SwiftFixture.Enums.FunctionReferenceCaseTest
+}
+enum SwiftFixture.Enums.VoidPayloadEnumTest {
+    indirect case indirectUnitPayload()
+    case intPayload(Swift.Int)
+    case unitPayload()
+    case plain
+}
+
+// MARK: - Protocol Conformances
+
+extension SwiftFixture.Enums.NoPayloadEnumTest: Swift.Equatable {
+    protocol witness for static Swift.Equatable.== infix(A, A) -> Swift.Bool in conformance SwiftFixture.Enums.NoPayloadEnumTest : Swift.Equatable in SwiftFixture
+}
+extension SwiftFixture.Enums.NoPayloadEnumTest: Swift.Hashable {
+    base conformance descriptor for Swift.Hashable: Swift.Equatable
+    protocol witness for Swift.Hashable.hashValue.getter : Swift.Int in conformance SwiftFixture.Enums.NoPayloadEnumTest : Swift.Hashable in SwiftFixture
+    protocol witness for Swift.Hashable.hash(into: inout Swift.Hasher) -> () in conformance SwiftFixture.Enums.NoPayloadEnumTest : Swift.Hashable in SwiftFixture
+    protocol witness for Swift.Hashable._rawHashValue(seed: Swift.Int) -> Swift.Int in conformance SwiftFixture.Enums.NoPayloadEnumTest : Swift.Hashable in SwiftFixture
+}
+extension SwiftFixture.Enums.RawValueEnumTest: Swift.Equatable {
+    protocol witness for static Swift.Equatable.== infix(A, A) -> Swift.Bool in conformance SwiftFixture.Enums.RawValueEnumTest : Swift.Equatable in SwiftFixture
+}
+extension SwiftFixture.Enums.RawValueEnumTest: Swift.Hashable {
+    base conformance descriptor for Swift.Hashable: Swift.Equatable
+    protocol witness for Swift.Hashable.hashValue.getter : Swift.Int in conformance SwiftFixture.Enums.RawValueEnumTest : Swift.Hashable in SwiftFixture
+    protocol witness for Swift.Hashable.hash(into: inout Swift.Hasher) -> () in conformance SwiftFixture.Enums.RawValueEnumTest : Swift.Hashable in SwiftFixture
+    protocol witness for Swift.Hashable._rawHashValue(seed: Swift.Int) -> Swift.Int in conformance SwiftFixture.Enums.RawValueEnumTest : Swift.Hashable in SwiftFixture
+}
+extension SwiftFixture.Enums.RawValueEnumTest: Swift.RawRepresentable {
+    associated type descriptor for Swift.RawRepresentable.RawValue
+    protocol witness for Swift.RawRepresentable.init(rawValue: A.RawValue) -> A? in conformance SwiftFixture.Enums.RawValueEnumTest : Swift.RawRepresentable in SwiftFixture
+    protocol witness for Swift.RawRepresentable.rawValue.getter : A.RawValue in conformance SwiftFixture.Enums.RawValueEnumTest : Swift.RawRepresentable in SwiftFixture
+}
+extension SwiftFixture.Enums.StringRawValueEnumTest: Swift.Equatable {
+    protocol witness for static Swift.Equatable.== infix(A, A) -> Swift.Bool in conformance SwiftFixture.Enums.StringRawValueEnumTest : Swift.Equatable in SwiftFixture
+}
+extension SwiftFixture.Enums.StringRawValueEnumTest: Swift.Hashable {
+    base conformance descriptor for Swift.Hashable: Swift.Equatable
+    protocol witness for Swift.Hashable.hashValue.getter : Swift.Int in conformance SwiftFixture.Enums.StringRawValueEnumTest : Swift.Hashable in SwiftFixture
+    protocol witness for Swift.Hashable.hash(into: inout Swift.Hasher) -> () in conformance SwiftFixture.Enums.StringRawValueEnumTest : Swift.Hashable in SwiftFixture
+    protocol witness for Swift.Hashable._rawHashValue(seed: Swift.Int) -> Swift.Int in conformance SwiftFixture.Enums.StringRawValueEnumTest : Swift.Hashable in SwiftFixture
+}
+extension SwiftFixture.Enums.StringRawValueEnumTest: Swift.RawRepresentable {
+    associated type descriptor for Swift.RawRepresentable.RawValue
+    protocol witness for Swift.RawRepresentable.init(rawValue: A.RawValue) -> A? in conformance SwiftFixture.Enums.StringRawValueEnumTest : Swift.RawRepresentable in SwiftFixture
+    protocol witness for Swift.RawRepresentable.rawValue.getter : A.RawValue in conformance SwiftFixture.Enums.StringRawValueEnumTest : Swift.RawRepresentable in SwiftFixture
+}
+extension SwiftFixture.Enums.CaseIterableEnumTest: Swift.Equatable {
+    protocol witness for static Swift.Equatable.== infix(A, A) -> Swift.Bool in conformance SwiftFixture.Enums.CaseIterableEnumTest : Swift.Equatable in SwiftFixture
+}
+extension SwiftFixture.Enums.CaseIterableEnumTest: Swift.Hashable {
+    base conformance descriptor for Swift.Hashable: Swift.Equatable
+    protocol witness for Swift.Hashable.hashValue.getter : Swift.Int in conformance SwiftFixture.Enums.CaseIterableEnumTest : Swift.Hashable in SwiftFixture
+    protocol witness for Swift.Hashable.hash(into: inout Swift.Hasher) -> () in conformance SwiftFixture.Enums.CaseIterableEnumTest : Swift.Hashable in SwiftFixture
+    protocol witness for Swift.Hashable._rawHashValue(seed: Swift.Int) -> Swift.Int in conformance SwiftFixture.Enums.CaseIterableEnumTest : Swift.Hashable in SwiftFixture
+}
+extension SwiftFixture.Enums.CaseIterableEnumTest: Swift.RawRepresentable {
+    associated type descriptor for Swift.RawRepresentable.RawValue
+    protocol witness for Swift.RawRepresentable.init(rawValue: A.RawValue) -> A? in conformance SwiftFixture.Enums.CaseIterableEnumTest : Swift.RawRepresentable in SwiftFixture
+    protocol witness for Swift.RawRepresentable.rawValue.getter : A.RawValue in conformance SwiftFixture.Enums.CaseIterableEnumTest : Swift.RawRepresentable in SwiftFixture
+}
+extension SwiftFixture.Enums.CaseIterableEnumTest: Swift.CaseIterable {
+    associated conformance descriptor for Swift.CaseIterable.Swift.CaseIterable.AllCases: Swift.Collection
+    associated type descriptor for Swift.CaseIterable.AllCases
+    protocol witness for static Swift.CaseIterable.allCases.getter : A.AllCases in conformance SwiftFixture.Enums.CaseIterableEnumTest : Swift.CaseIterable in SwiftFixture
+}
+extension SwiftFixture.Enums.ObjCEnumTest: Swift.Equatable {
+    protocol witness for static Swift.Equatable.== infix(A, A) -> Swift.Bool in conformance SwiftFixture.Enums.ObjCEnumTest : Swift.Equatable in SwiftFixture
+}
+extension SwiftFixture.Enums.ObjCEnumTest: Swift.Hashable {
+    base conformance descriptor for Swift.Hashable: Swift.Equatable
+    protocol witness for Swift.Hashable.hashValue.getter : Swift.Int in conformance SwiftFixture.Enums.ObjCEnumTest : Swift.Hashable in SwiftFixture
+    protocol witness for Swift.Hashable.hash(into: inout Swift.Hasher) -> () in conformance SwiftFixture.Enums.ObjCEnumTest : Swift.Hashable in SwiftFixture
+    protocol witness for Swift.Hashable._rawHashValue(seed: Swift.Int) -> Swift.Int in conformance SwiftFixture.Enums.ObjCEnumTest : Swift.Hashable in SwiftFixture
+}
+extension SwiftFixture.Enums.ObjCEnumTest: Swift.RawRepresentable {
+    associated type descriptor for Swift.RawRepresentable.RawValue
+    protocol witness for Swift.RawRepresentable.init(rawValue: A.RawValue) -> A? in conformance SwiftFixture.Enums.ObjCEnumTest : Swift.RawRepresentable in SwiftFixture
+    protocol witness for Swift.RawRepresentable.rawValue.getter : A.RawValue in conformance SwiftFixture.Enums.ObjCEnumTest : Swift.RawRepresentable in SwiftFixture
+}
+extension SwiftFixture.Enums.LargeFrozenEnumTest: Swift.Equatable {
+    protocol witness for static Swift.Equatable.== infix(A, A) -> Swift.Bool in conformance SwiftFixture.Enums.LargeFrozenEnumTest : Swift.Equatable in SwiftFixture
+}
+extension SwiftFixture.Enums.LargeFrozenEnumTest: Swift.Hashable {
+    base conformance descriptor for Swift.Hashable: Swift.Equatable
+    protocol witness for Swift.Hashable.hashValue.getter : Swift.Int in conformance SwiftFixture.Enums.LargeFrozenEnumTest : Swift.Hashable in SwiftFixture
+    protocol witness for Swift.Hashable.hash(into: inout Swift.Hasher) -> () in conformance SwiftFixture.Enums.LargeFrozenEnumTest : Swift.Hashable in SwiftFixture
+    protocol witness for Swift.Hashable._rawHashValue(seed: Swift.Int) -> Swift.Int in conformance SwiftFixture.Enums.LargeFrozenEnumTest : Swift.Hashable in SwiftFixture
+}

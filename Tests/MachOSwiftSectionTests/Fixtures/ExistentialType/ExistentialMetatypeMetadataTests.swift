@@ -12,13 +12,15 @@ import SwiftSectionFixtureSupport
 /// points at `Any.self`). We resolve via
 /// `InProcessMetadataPicker.stdlibAnyMetatype` and assert the wrapper's
 /// observable `layout` (kind + instanceType pointer + flags) and `offset`
-/// (runtime metadata pointer bit-pattern) against ABI literals pinned in
-/// the regenerated baseline.
+/// (runtime metadata pointer bit-pattern) against ABI literals written in
+/// the suite.
 ///
 /// `init(layout:offset:)` is filtered as memberwise-synthesized.
 @Suite
-@FixtureSuite
-final class ExistentialMetatypeMetadataTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
+final class ExistentialMetatypeMetadataTests: MachOSwiftSectionFixtureTests, HandWrittenCoverage, @unchecked Sendable {
+    static let testedTypeName = "ExistentialMetatypeMetadata"
+    static let coveredMemberNames: Set<String> = ["layout", "offset"]
+
     @Test func layout() async throws {
         let resolved = try usingInProcessOnly { context in
             try ExistentialMetatypeMetadata.resolve(at: InProcessMetadataPicker.stdlibAnyMetatype, in: context)
@@ -27,10 +29,10 @@ final class ExistentialMetatypeMetadataTests: MachOSwiftSectionFixtureTests, @un
         // to `MetadataKind.existentialMetatype` (0x306); `instanceType`
         // points to `Any.self`'s metadata; flags raw value matches
         // `Any.self`'s flags (mirrored into the metatype layout).
-        #expect(resolved.kind.rawValue == ExistentialMetatypeMetadataBaseline.stdlibAnyMetatype.kindRawValue)
+        #expect(resolved.kind.rawValue == 0x306)
         let expectedInstanceTypeAddress = UInt64(UInt(bitPattern: InProcessMetadataPicker.stdlibAnyExistential))
         #expect(resolved.layout.instanceType.address == expectedInstanceTypeAddress)
-        #expect(resolved.layout.flags.rawValue == ExistentialMetatypeMetadataBaseline.stdlibAnyMetatype.flagsRawValue)
+        #expect(resolved.layout.flags.rawValue == 0x8000_0000)
     }
 
     @Test func offset() async throws {

@@ -1,0 +1,48 @@
+// MARK: - Types
+
+enum SwiftFixture.SameTypeRequirements {}
+struct SwiftFixture.SameTypeRequirements.SameTypeElementTest<A, B> where A: Swift.Sequence, B: Swift.Sequence, A.Sequence.Element == B.Sequence.Element {
+    var first: A
+    var second: B
+
+    /* Allocator */
+    merged SwiftFixture.SameTypeRequirements.SameTypeElementTest.init(first: A, second: B) -> SwiftFixture.SameTypeRequirements.SameTypeElementTest<A, B>
+    SwiftFixture.SameTypeRequirements.SameTypeElementTest.init(first: A, second: B) -> SwiftFixture.SameTypeRequirements.SameTypeElementTest<A, B>
+
+    /* Variable */
+    merged SwiftFixture.SameTypeRequirements.SameTypeElementTest.second.getter : B
+    merged SwiftFixture.SameTypeRequirements.SameTypeElementTest.second.setter : B
+    SwiftFixture.SameTypeRequirements.SameTypeElementTest.second.getter : B
+    SwiftFixture.SameTypeRequirements.SameTypeElementTest.second.setter : B
+    SwiftFixture.SameTypeRequirements.SameTypeElementTest.first.getter : A
+    SwiftFixture.SameTypeRequirements.SameTypeElementTest.first.setter : A
+}
+struct SwiftFixture.SameTypeRequirements.NestedSameTypeTest<A, B> where A: Swift.Collection, B: Swift.Collection, A.Sequence.Element == B.Sequence.Element, A.Collection.Index == Swift.Int, B.Collection.Index == Swift.Int {
+    var first: A
+    var second: B
+
+    /* Allocator */
+    SwiftFixture.SameTypeRequirements.NestedSameTypeTest.init(first: A, second: B) -> SwiftFixture.SameTypeRequirements.NestedSameTypeTest<A, B>
+
+    /* Variable */
+    SwiftFixture.SameTypeRequirements.NestedSameTypeTest.second.getter : B
+    SwiftFixture.SameTypeRequirements.NestedSameTypeTest.second.setter : B
+    SwiftFixture.SameTypeRequirements.NestedSameTypeTest.first.getter : A
+    SwiftFixture.SameTypeRequirements.NestedSameTypeTest.first.setter : A
+}
+struct SwiftFixture.SameTypeRequirements.ChainedSameTypeTest<A, B, C> where A: SwiftFixture.Protocols.ProtocolTest, B == A.ProtocolTest.Body, C == B.ProtocolTest.Body {
+    var first: A
+    var second: B
+    var third: C
+
+    /* Allocator */
+    SwiftFixture.SameTypeRequirements.ChainedSameTypeTest.init(first: A, second: B, third: C) -> SwiftFixture.SameTypeRequirements.ChainedSameTypeTest<A, B, C>
+
+    /* Variable */
+    SwiftFixture.SameTypeRequirements.ChainedSameTypeTest.third.getter : C
+    SwiftFixture.SameTypeRequirements.ChainedSameTypeTest.third.setter : C
+    SwiftFixture.SameTypeRequirements.ChainedSameTypeTest.first.getter : A
+    SwiftFixture.SameTypeRequirements.ChainedSameTypeTest.first.setter : A
+    SwiftFixture.SameTypeRequirements.ChainedSameTypeTest.second.getter : B
+    SwiftFixture.SameTypeRequirements.ChainedSameTypeTest.second.setter : B
+}

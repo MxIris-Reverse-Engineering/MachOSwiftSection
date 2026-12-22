@@ -8,15 +8,15 @@ import SwiftInspection
 /// source files its private declarations come from (evolution proposal
 /// `private-declaration-source-files`).
 ///
-/// The `SymbolTestsCore` manglings are the fixture's own symbols; `md5 -s
-/// 'SymbolTestsCoreCodable.swift'`, computed outside this code base, is
+/// The `SwiftFixture` manglings are the fixture's own symbols; `md5 -s
+/// 'SwiftFixtureCodable.swift'`, computed outside this code base, is
 /// `b89e435df71e951d297eee1adcd6ddd8`. The `Main` ones are written for these
 /// tests — no source declares a type with two discriminators, but a
 /// specialized definition's name reads its arguments' — and `swift-demangle`
 /// prints them as the comments above them say.
 @Suite
 struct PrivateDeclarationSourceFileCommentsTests {
-    private static let codableDiscriminator = "_B89E435DF71E951D297EEE1ADCD6DDD8"
+    private static let codableDiscriminator = "_09D5C7ACAB703928B4E17E165985C4DE"
 
     private static let firstDiscriminator = "_0123456789ABCDEF0123456789ABCDEF"
 
@@ -33,7 +33,7 @@ struct PrivateDeclarationSourceFileCommentsTests {
     }
 
     private static let recoveredSourceFiles = RecoveredSourceFiles(sourceFileByDiscriminator: [
-        codableDiscriminator: .init(fileName: "Codable.swift", moduleName: "SymbolTestsCore", isSynthesized: false),
+        codableDiscriminator: .init(fileName: "Codable.swift", moduleName: "SwiftFixture", isSynthesized: false),
         firstDiscriminator: .init(fileName: "Box.swift", moduleName: "Main", isSynthesized: false),
         secondDiscriminator: .init(fileName: "Payload.swift", moduleName: "Main", isSynthesized: false),
     ])
@@ -49,8 +49,8 @@ struct PrivateDeclarationSourceFileCommentsTests {
     @Test func recoveredFileIsNamed() {
         let line = PrivateDeclarationSourceFileComments.line(
             for: PrivateDeclaration(name: "CodingKeys", discriminator: Self.codableDiscriminator),
-            sourceFile: .init(fileName: "Codable.swift", moduleName: "SymbolTestsCore", isSynthesized: false),
-            printedModuleName: "SymbolTestsCore"
+            sourceFile: .init(fileName: "Codable.swift", moduleName: "SwiftFixture", isSynthesized: false),
+            printedModuleName: "SwiftFixture"
         )
         #expect(line == "CodingKeys is declared in Codable.swift")
     }
@@ -79,11 +79,11 @@ struct PrivateDeclarationSourceFileCommentsTests {
     /// the only place a reader finds it.
     @Test func unrecoveredFileIsSaidSoWithTheDiscriminator() {
         let line = PrivateDeclarationSourceFileComments.line(
-            for: PrivateDeclaration(name: "PrivateDoppelganger", discriminator: "_1282F137F8790A6AF4B7E2738A640142"),
+            for: PrivateDeclaration(name: "PrivateDoppelganger", discriminator: "_3904CDF7BDA99662322B2B662591CC42"),
             sourceFile: nil,
-            printedModuleName: "SymbolTestsCore"
+            printedModuleName: "SwiftFixture"
         )
-        #expect(line == "PrivateDoppelganger is declared in a source file whose name could not be recovered (private discriminator _1282F137F8790A6AF4B7E2738A640142)")
+        #expect(line == "PrivateDoppelganger is declared in a source file whose name could not be recovered (private discriminator _3904CDF7BDA99662322B2B662591CC42)")
     }
 
     @Test func declarationWithoutANameIsLeftUnnamed() {
@@ -98,8 +98,8 @@ struct PrivateDeclarationSourceFileCommentsTests {
     // MARK: - Which discriminators get a line
 
     @Test func privateTypeGetsALine() throws {
-        // nominal type descriptor for SymbolTestsCore.CodableTests.GenericCodableTest.(CodingKeys in _B89E…)
-        #expect(try Self.lines(for: ["$s15SymbolTestsCore12CodableTestsO07GenericC4TestV10CodingKeys33_B89E435DF71E951D297EEE1ADCD6DDD8LLOMn"]) == [
+        // nominal type descriptor for SwiftFixture.CodableTests.GenericCodableTest.(CodingKeys in _09D5…)
+        #expect(try Self.lines(for: ["$s12SwiftFixture12CodableTestsO07GenericC4TestV10CodingKeys33_09D5C7ACAB703928B4E17E165985C4DELLOMn"]) == [
             "CodingKeys is declared in Codable.swift",
         ])
     }
@@ -124,10 +124,10 @@ struct PrivateDeclarationSourceFileCommentsTests {
     /// A member of a private type is declared in the type's file: the type's
     /// own line already says so.
     @Test func discriminatorOfTheEnclosingDeclarationGetsNoLine() throws {
-        // SymbolTestsCore.CodableTests.GenericCodableTest.(CodingKeys in _B89E…).stringValue.getter : Swift.String
+        // SwiftFixture.CodableTests.GenericCodableTest.(CodingKeys in _09D5…).stringValue.getter : Swift.String
         #expect(try Self.lines(
-            for: ["$s15SymbolTestsCore12CodableTestsO07GenericC4TestV10CodingKeys33_B89E435DF71E951D297EEE1ADCD6DDD8LLO11stringValueSSvg"],
-            enclosedBy: "$s15SymbolTestsCore12CodableTestsO07GenericC4TestV10CodingKeys33_B89E435DF71E951D297EEE1ADCD6DDD8LLOMn"
+            for: ["$s12SwiftFixture12CodableTestsO07GenericC4TestV10CodingKeys33_09D5C7ACAB703928B4E17E165985C4DELLO11stringValueSSvg"],
+            enclosedBy: "$s12SwiftFixture12CodableTestsO07GenericC4TestV10CodingKeys33_09D5C7ACAB703928B4E17E165985C4DELLOMn"
         ).isEmpty)
     }
 

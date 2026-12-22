@@ -251,15 +251,13 @@ package final class SwiftDeclaredObjCProtocolIndex: @unchecked Sendable {
         return moduleNames
     }
 
+    /// Through the ABI layer's own walk, which stops at
+    /// `ContextDescriptorParentChain.maximumLength` parents: this one had no
+    /// bound, and a parent leading back into its chain kept it going for ever
+    /// (2026-12-04 codebase audit, finding 8).
     private static func moduleName(of descriptor: ContextDescriptorWrapper, in context: some ReadingContext) -> String? {
-        var current: ContextDescriptorWrapper? = descriptor
-        while let currentContext = current {
-            if case .module(let moduleDescriptor) = currentContext {
-                return try? moduleDescriptor.name(in: context)
-            }
-            current = try? currentContext.parent(in: context)?.resolved
-        }
-        return nil
+        guard let moduleDescriptor = try? descriptor.contextDescriptor.moduleContextDescriptor(in: context) else { return nil }
+        return try? moduleDescriptor.name(in: context)
     }
 
     /// `DVTFoundation.DVTTeamCredential` from the field descriptor's

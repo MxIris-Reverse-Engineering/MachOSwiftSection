@@ -5,7 +5,7 @@ import MachOFoundation
 import SwiftSymbols
 import Semantic
 import Demangling
-import Utilities
+import SwiftSectionUtilities
 import SwiftDeclarationRendering
 import OrderedCollections
 

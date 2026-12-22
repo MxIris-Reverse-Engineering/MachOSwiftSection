@@ -4,7 +4,7 @@
 - **作者**: JH
 - **创建日期**: 2026-11-18
 - **最后更新**: 2026-11-19
-- **所属愿景**: [不依赖 IDA 的逆向](../Visions/ReverseEngineeringWithoutIDA.md)（第 1 阶段）
+- **所属愿景**: 不依赖 IDA 的逆向（第 1 阶段）
 - **关联提案**:
   - [0072 cross-reference-analysis](0072-cross-reference-analysis.md)：进程内的交叉引用分析，本提案在它上面扩展。
   - [0076 objc-runtime-send-entry-points](0076-objc-runtime-send-entry-points.md)：libobjc 的专用发送入口。
@@ -12,7 +12,7 @@
   - RuntimeViewer [0056 cross-references](https://github.com/MxIris-Reverse-Engineering/RuntimeViewer/blob/next/Documentations/Evolutions/0056-cross-references.md)：界面里的交叉引用；它暂缓的第 4 步「CLI 与 MCP」由本提案接手。
   - MachOKitExtensions [0002 move-reading-and-resolving-modules](https://github.com/MxIris-Reverse-Engineering/MachOKitExtensions/blob/main/Documentations/Evolutions/0002-move-reading-and-resolving-modules.md) 与 [0003 move-macho-infrastructure-modules](https://github.com/MxIris-Reverse-Engineering/MachOKitExtensions/blob/main/Documentations/Evolutions/0003-move-macho-infrastructure-modules.md)（两份都已 Accepted）：把本库的读取层、`MachOPointers` / `MachOCaches` / `MachODependencies` 与语言无关的 `MachOSymbols` 迁进 MachOKitExtensions 2.0.0。本提案拆出的核心层与 ObjC 层照同样的走法，**之后另写一份迁移提案**搬到 MachOKitExtensions 与 MachOObjCSection（见「提议方案」第 2 节）。
 - **实现分支 / PR**: 本库与 RuntimeViewer 都是 `feature/offline-cross-references-and-symbolication`（从各自的 `next` 切出），本地合进各自的 `next`，没开 PR
-- **配套文档**: 用法与契约在 [README](../../README.md) 的 `refs` / `symbolicate` 两节、`swift-section` 插件的 [references/cross-references.md](../../AgentPlugins/swift-section/skills/swift-section-cli/references/cross-references.md) 与 RuntimeViewer 的 `Documentations/Guides/CommandLineInterface.md`；实现说明在模块文档 [CrossReferenceAnalysis](../Internal/Modules/CrossReferenceAnalysis.md)、[CrossReferenceCore](../Internal/Modules/CrossReferenceCore.md)、[CrossReferenceObjC](../Internal/Modules/CrossReferenceObjC.md)、[CodeAddressResolution](../Internal/Modules/CodeAddressResolution.md)
+- **配套文档**: 用法与契约在 [README](../../README.md) 的 `refs` / `symbolicate` 两节、`swift-section` 插件的 references/cross-references.md 与 RuntimeViewer 的 `Documentations/Guides/CommandLineInterface.md`；实现说明在模块文档 CrossReferenceAnalysis、[CrossReferenceCore](../Internal/Modules/CrossReferenceCore.md)、[CrossReferenceObjC](../Internal/Modules/CrossReferenceObjC.md)、[CodeAddressResolution](../Internal/Modules/CodeAddressResolution.md)
 - **网页版**: [0097-offline-cross-references-and-symbolication.html](0097-offline-cross-references-and-symbolication.html)
 
 ## 摘要
@@ -28,7 +28,7 @@
 
 ## 动机
 
-完整动机见愿景《[不依赖 IDA 的逆向](../Visions/ReverseEngineeringWithoutIDA.md)》的「现状与代价」。这一步特有的部分：
+完整动机见愿景《不依赖 IDA 的逆向》的「现状与代价」。这一步特有的部分：
 
 - **最常卡住的就是这一块。** 逆向 agent 的笔记里约 15 条用「扫 selref / GOT 字节 → 换算子 cache 偏移 → 反汇编 stub island → `a2s` 起名」这条手工链路回答「谁调用了它」，13 条涉及 selref，12 条涉及 GOT（`~/.claude/agent-memory/reverse-explorer/cross-cache-caller-search.md`、全局 `reverse-engineering` skill 的 `references/ipsw-cache-recipes.md`）。现成工具都会静默漏：`ipsw dyld xref` 不跟进 stub island，`dyld_info -imports` 漏掉大部分 bind。2026-10-29 有一次因此判错：`UINSPasteboardWritingItemProvider` 在 27.0 和 27.2 上都有两个调用者，它们经 `__DATA_CONST.__got` 读**本镜像自己**的类对象，`ipsw dyld disass` 只显示 `ldr x0, [x23, #0x590]`，没有类名。
 - **分析器已经有了，只是够不着这些目标。** `CrossReferenceAnalyzer` 在进程内 1.6–3.0 秒扫完 macOS 27.2 的整个 cache，认得 27 的 cache 共用 selector 桩与 GOT 桩、stub island 多跳（`Internal/Modules/CrossReferenceAnalysis.md`「吞吐」节）。但它的构造器用 `DyldCacheLoaded.current` 与 `_dyld_get_image_header`，只看得到正在运行的系统；卷上归档的 7 个 macOS 版本（15.5 到 27.2）和 `/Volumes/RE` 下的 app 都够不着。0072 把 `MachOFile` 与 `swift-section` 子命令明确留给了后续提案。

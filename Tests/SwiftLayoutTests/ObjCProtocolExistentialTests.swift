@@ -80,13 +80,13 @@ final class ObjCProtocolExistentialTests: MachOSwiftSectionFixtureTests, @unchec
         ])
     }
 
-    /// `SymbolTestsCore.Protocols.ProtocolTest` — a nested (enum-namespaced)
+    /// `SwiftFixture.Protocols.ProtocolTest` — a nested (enum-namespaced)
     /// opaque Swift protocol the fixture defines, resolvable via the image's
     /// `__swift5_protos` class-constraint index.
     private static func swiftProtocolTestNode() -> Node {
         Node.create(kind: .protocol, children: [
             Node.create(kind: .enum, children: [
-                Node.create(kind: .module, text: "SymbolTestsCore"),
+                Node.create(kind: .module, text: "SwiftFixture"),
                 Node.create(kind: .identifier, text: "Protocols"),
             ]),
             Node.create(kind: .identifier, text: "ProtocolTest"),

@@ -6,12 +6,12 @@ import ObjCOutputTransformer
 import OutputTransformer
 import SwiftSectionKit
 
-/// The `objc` requests against the SymbolTestsCore fixture, whose
+/// The `objc` requests against the SwiftFixture fixture, whose
 /// `@objc`-exposed classes give it a small Objective-C side.
 @Suite
 struct ObjCRequestTests {
-    private static let fixture = MachOSource.file(path: FixtureFiles.symbolTestsCore, architecture: nil)
-    private static let bridgeClassName = "SymbolTestsCoreObjCBridgeClass"
+    private static let fixture = MachOSource.file(path: FixtureFiles.swiftFixture, architecture: nil)
+    private static let bridgeClassName = "SwiftFixtureObjCBridgeClass"
 
     @Test("A filtered dump prints the matching declaration, each followed by an empty line")
     func filteredDump() async throws {
@@ -20,7 +20,7 @@ struct ObjCRequestTests {
             .run(output: output)
 
         #expect(outcome.emittedCount == 1)
-        #expect(output.printedProduct.hasPrefix("@interface SymbolTestsCoreObjCBridgeClass : NSObject {\n"))
+        #expect(output.printedProduct.hasPrefix("@interface SwiftFixtureObjCBridgeClass : NSObject {\n"))
         #expect(output.printedProduct.hasSuffix("@end\n\n"))
         #expect(output.diagnostics.isEmpty)
     }
@@ -35,7 +35,7 @@ struct ObjCRequestTests {
 
         let declarationPieces = output.declarationPieces
         #expect(declarationPieces.map(\.declaration) == [.objc(.classes, name: Self.bridgeClassName)])
-        #expect(declarationPieces.first?.declarationText?.hasPrefix("@interface SymbolTestsCoreObjCBridgeClass : NSObject {\n") == true)
+        #expect(declarationPieces.first?.declarationText?.hasPrefix("@interface SwiftFixtureObjCBridgeClass : NSObject {\n") == true)
         #expect(output.pieces.count == 2)
         #expect(output.pieces.last?.declaration == nil)
     }
@@ -44,11 +44,11 @@ struct ObjCRequestTests {
     func emptyRequestedKindIsNoted() async throws {
         let derived = RecordingOutput()
         try await ObjCDumpRequest(source: Self.fixture, kinds: [.unions]).run(output: derived)
-        #expect(derived.messages(of: .note) == ["no unions found in \(FixtureFiles.symbolTestsCore)"])
+        #expect(derived.messages(of: .note) == ["no unions found in \(FixtureFiles.swiftFixture)"])
 
         let described = RecordingOutput()
-        try await ObjCDumpRequest(source: Self.fixture, kinds: [.unions], imageDescription: "SymbolTestsCore").run(output: described)
-        #expect(described.messages(of: .note) == ["no unions found in SymbolTestsCore"])
+        try await ObjCDumpRequest(source: Self.fixture, kinds: [.unions], imageDescription: "SwiftFixture").run(output: described)
+        #expect(described.messages(of: .note) == ["no unions found in SwiftFixture"])
     }
 
     /// A custom ivar-offset wording on its own would otherwise be silently
@@ -76,7 +76,7 @@ struct ObjCRequestTests {
     }
 
     /// The bridge class is a Swift class renamed for Objective-C
-    /// (`@objc(SymbolTestsCoreObjCBridgeClass)`), so its Swift view is the
+    /// (`@objc(SwiftFixtureObjCBridgeClass)`), so its Swift view is the
     /// Swift class itself rather than names the importer's rules derive.
     @Test("The Swift view prints a Swift class as the Swift class")
     func swiftViewOfASwiftClass() async throws {
@@ -94,13 +94,13 @@ struct ObjCRequestTests {
         defer { try? FileManager.default.removeItem(at: directoryURL) }
         let documentPath = directoryURL.appendingPathComponent("baseline.json").path
         let snapshotOutput = RecordingOutput()
-        let document = try await ObjCAPISnapshotRequest(source: .path(FixtureFiles.symbolTestsCore), label: "1.0", destination: .file(path: documentPath))
+        let document = try await ObjCAPISnapshotRequest(source: .path(FixtureFiles.swiftFixture), label: "1.0", destination: .file(path: documentPath))
             .run(output: snapshotOutput, environment: .testing)
         #expect(document.provenance?.generatorVersion == "9.9.9")
         #expect(snapshotOutput.messages(of: .progress).last == "Snapshot written to \(documentPath)")
 
         let output = RecordingOutput()
-        let outcome = try await ObjCAPIDiffRequest(old: .path(documentPath), new: .path(FixtureFiles.symbolTestsCore), report: .summary)
+        let outcome = try await ObjCAPIDiffRequest(old: .path(documentPath), new: .path(FixtureFiles.swiftFixture), report: .summary)
             .run(output: output, environment: .testing)
         #expect(!outcome.hasBreakingChange)
         #expect(output.printedProduct == "API-breaking: false · backward-compatible: true\n")
@@ -120,7 +120,7 @@ struct ObjCRequestTests {
     func annotatedEvolutionOfOneBinaryAnnotatesNothing() async throws {
         let output = RecordingOutput()
         let outcome = try await ObjCAPIEvolutionRequest(
-            inputs: [.path(FixtureFiles.symbolTestsCore), .path(FixtureFiles.symbolTestsCore)],
+            inputs: [.path(FixtureFiles.swiftFixture), .path(FixtureFiles.swiftFixture)],
             labels: ["1.0", "2.0"],
             report: .annotatedInterface(availabilityAttributes: .none)
         ).run(output: output, environment: .testing)
@@ -145,7 +145,7 @@ struct ObjCRequestTests {
     func annotatedEvolutionAvailabilityLegend(availabilityAttributes: ObjCAPIEvolutionRequest.AvailabilityAttributes, expectsLegend: Bool) async throws {
         let output = RecordingOutput()
         _ = try await ObjCAPIEvolutionRequest(
-            inputs: [.path(FixtureFiles.symbolTestsCore), .path(FixtureFiles.symbolTestsCore)],
+            inputs: [.path(FixtureFiles.swiftFixture), .path(FixtureFiles.swiftFixture)],
             labels: ["1.0", "2.0"],
             report: .annotatedInterface(availabilityAttributes: availabilityAttributes)
         ).run(output: output, environment: .testing)
@@ -163,7 +163,7 @@ struct ObjCRequestTests {
         let directoryURL = try FixtureFiles.makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directoryURL) }
         let headerPath = directoryURL.appendingPathComponent("evolution.h").path
-        let inputs: [SnapshotSource] = [.path(FixtureFiles.symbolTestsCore), .path(FixtureFiles.symbolTestsCore)]
+        let inputs: [SnapshotSource] = [.path(FixtureFiles.swiftFixture), .path(FixtureFiles.swiftFixture)]
 
         let printed = RecordingOutput()
         _ = try await ObjCAPIEvolutionRequest(inputs: inputs, labels: ["1.0", "2.0"], report: .annotatedInterface(availabilityAttributes: .none))
@@ -182,13 +182,13 @@ struct ObjCRequestTests {
         let directoryURL = try FixtureFiles.makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directoryURL) }
         let documentPath = directoryURL.appendingPathComponent("baseline.json").path
-        _ = try await ObjCAPISnapshotRequest(source: .path(FixtureFiles.symbolTestsCore), destination: .file(path: documentPath))
+        _ = try await ObjCAPISnapshotRequest(source: .path(FixtureFiles.swiftFixture), destination: .file(path: documentPath))
             .run(output: RecordingOutput(), environment: .testing)
 
         let output = RecordingOutput()
         await #expect(throws: SnapshotSourceError.binaryRequired(path: documentPath)) {
             _ = try await ObjCAPIEvolutionRequest(
-                inputs: [.path(FixtureFiles.symbolTestsCore), .path(documentPath)],
+                inputs: [.path(FixtureFiles.swiftFixture), .path(documentPath)],
                 report: .annotatedInterface(availabilityAttributes: .none)
             ).run(output: output, environment: .testing)
         }
@@ -210,12 +210,12 @@ struct ObjCRequestTests {
     func annotatedEvolutionRefusesConflictingPlatforms(buildPlatform: Int32, expectedPlatforms: [String]) async throws {
         let directoryURL = try FixtureFiles.makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directoryURL) }
-        let copyPath = try FixtureFiles.makeCopy(of: FixtureFiles.symbolTestsCore, buildPlatform: buildPlatform, in: directoryURL)
+        let copyPath = try FixtureFiles.makeCopy(of: FixtureFiles.swiftFixture, buildPlatform: buildPlatform, in: directoryURL)
 
         let output = RecordingOutput()
         await #expect(throws: ObjCAvailabilityPlatformInferenceError.conflictingPlatforms(expectedPlatforms)) {
             _ = try await ObjCAPIEvolutionRequest(
-                inputs: [.path(FixtureFiles.symbolTestsCore), .path(copyPath)],
+                inputs: [.path(FixtureFiles.swiftFixture), .path(copyPath)],
                 report: .annotatedInterface(availabilityAttributes: .inferredPlatform)
             ).run(output: output, environment: .testing)
         }
@@ -226,12 +226,12 @@ struct ObjCRequestTests {
     func annotatedEvolutionRefusesAnUnspellablePlatform() async throws {
         let directoryURL = try FixtureFiles.makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directoryURL) }
-        let copyPath = try FixtureFiles.makeCopy(of: FixtureFiles.symbolTestsCore, buildPlatform: PLATFORM_BRIDGEOS, in: directoryURL)
+        let copyPath = try FixtureFiles.makeCopy(of: FixtureFiles.swiftFixture, buildPlatform: PLATFORM_BRIDGEOS, in: directoryURL)
 
         let output = RecordingOutput()
         await #expect(throws: ObjCAvailabilityPlatformInferenceError.noPlatform(path: copyPath)) {
             _ = try await ObjCAPIEvolutionRequest(
-                inputs: [.path(FixtureFiles.symbolTestsCore), .path(copyPath)],
+                inputs: [.path(FixtureFiles.swiftFixture), .path(copyPath)],
                 report: .annotatedInterface(availabilityAttributes: .inferredPlatform)
             ).run(output: output, environment: .testing)
         }
@@ -267,7 +267,7 @@ struct ObjCRequestTests {
     func missingSDKWarnsAndPrintsUnmarkedOutput() async throws {
         let directoryURL = try FixtureFiles.makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directoryURL) }
-        let copyPath = try FixtureFiles.makeCopy(of: FixtureFiles.symbolTestsCore, buildPlatform: PLATFORM_BRIDGEOS, in: directoryURL)
+        let copyPath = try FixtureFiles.makeCopy(of: FixtureFiles.swiftFixture, buildPlatform: PLATFORM_BRIDGEOS, in: directoryURL)
         let source = MachOSource.file(path: copyPath, architecture: nil)
 
         let plain = RecordingOutput()

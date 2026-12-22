@@ -18,8 +18,10 @@ jobs:
       matrix:
         # Apple Silicon runners only: MachOFileTests.preferredArchitecture == .arm64.
         # Adding an Intel runner would load a different arch slice and drift snapshots.
-        os: [macos-26]
-        xcode-version: ["26.6"]
+        # `xcode-27` is GitHub's macOS 27 image with the Xcode 27 releases;
+        # 27.2 is the toolchain the snapshots are recorded with.
+        os: [xcode-27]
+        xcode-version: ["27.2"]
         # debug and release run as parallel jobs — sequentially they doubled
         # the wall clock (14m + 21m cold). Release stays in the matrix on
         # purpose: optimizer-sensitive pointer bugs only surface there.
@@ -42,69 +44,6 @@ jobs:
       - name: Resolve SPM dependencies
         run: swift package update
 
-      - name: Cache SymbolTests DerivedData
-        uses: actions/cache@v4
-        with:
-          path: Tests/Projects/SymbolTests/DerivedData
-          key: symboltests-${{ matrix.xcode-version }}-${{ hashFiles('Tests/Projects/SymbolTests/**/*.swift', 'Tests/Projects/SymbolTests/**/*.pbxproj', '.github/workflows/macOS.yml') }}
-
-      - name: Build SymbolTestsCore fixture
-        working-directory: ${{ github.workspace }}
-        run: |
-          set -o pipefail
-          xcodebuild \
-            -project Tests/Projects/SymbolTests/SymbolTests.xcodeproj \
-            -scheme SymbolTestsCore \
-            -configuration Release \
-            -derivedDataPath Tests/Projects/SymbolTests/DerivedData \
-            -destination 'generic/platform=macOS' \
-            -quiet \
-            ARCHS=arm64 \
-            CODE_SIGN_IDENTITY=- \
-            CODE_SIGNING_REQUIRED=NO \
-            build
-
-      - name: Normalize fixture framework paths
-        run: |
-          set -eo pipefail
-          # The tests look for the frameworks under DerivedData/SymbolTests/...,
-          # while xcodebuild writes them to DerivedData/Build/Products/Release.
-          # Link every framework the tests need, not just SymbolTestsCore:
-          # DependencyClosureTests resolves SymbolTestsHelper through the same
-          # expected path, and omitting it fails that suite with
-          # "The file SymbolTestsHelper doesn't exist".
-          root="Tests/Projects/SymbolTests/DerivedData"
-          expected_dir="$root/SymbolTests/Build/Products/Release"
-          echo "--- frameworks found under DerivedData ---"
-          find "$root" -path '*/Build/Products/Release/*.framework' -maxdepth 6 -type d 2>/dev/null || true
-          mkdir -p "$expected_dir"
-          for framework in SymbolTestsCore SymbolTestsHelper; do
-            expected="$expected_dir/$framework.framework"
-            if [ -d "$expected" ] && [ ! -L "$expected" ]; then
-              echo "$framework already at expected path; nothing to do."
-              continue
-            fi
-            # Prefer a Release build product (skip Intermediates and Debug).
-            found=$(find "$root" -path "*/Build/Products/Release/$framework.framework" -type d 2>/dev/null | head -1)
-            if [ -z "$found" ]; then
-              echo "ERROR: $framework.framework not found at any Build/Products/Release/ path."
-              echo "--- DerivedData top 3 levels ---"
-              find "$root" -maxdepth 3 -type d
-              exit 1
-            fi
-            ln -sfn "$(realpath "$found")" "$expected"
-            echo "Linked $found -> $expected"
-            ls -la "$expected/Versions/A/$framework"
-          done
-
-      - name: Upload xcodebuild logs on failure
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: symboltests-derived-data-logs-${{ matrix.configuration }}
-          path: Tests/Projects/SymbolTests/DerivedData/Logs
-          if-no-files-found: ignore
-
       - name: Cache SwiftPM build directory
         uses: actions/cache@v4
         with:
@@ -123,7 +62,17 @@ jobs:
             -c ${{ matrix.configuration }} \
             --enable-experimental-prebuilts \
             --build-path .build-test-${{ matrix.configuration }} \
-            --filter '\.(SymbolTestsCoreDumpSnapshotTests|SymbolTestsCoreInterfaceSnapshotTests|SymbolTestsCoreCoverageInvariantTests|STCoreE2ETests|STCoreTests|GenericSpecializationTests|ClassHierarchyBuildStackTests|SpecializationEntryPointExecutorTests|MultiPayloadEnumTests|SymbolicDemanglerDemanglingTests|MalformedSymbolValueTests|ContinuousIntegrationTestFilterTests|DependencyClosureTests|SwiftInterfaceBuilderDependenciesTests|ManglingPrefixTests|MethodDescriptorTests|MethodOverrideDescriptorTests|MethodDefaultOverrideDescriptorTests|ProtocolRequirementTests|ResilientWitnessTests|LargeStackTaskExecutionTests|BoundedConcurrentMapTests|SwiftEvolutionInterfaceBuilderTests|EvolutionCommandValidationTests|DiffCommandValidationTests|ObjCSectionCommandTests|ObjCAPICommandParsingTests|ObjCDumpDiagnosticsTests|MachOSourceTests|InterfaceAnnotationStyleTests|TransformerRequestTests|ABIRequestTests|DumpAndInterfaceRequestTests|ObjCRequestTests|CommandRequestMappingTests|CommandLineErrorTranslationTests|StandardStreamOutputTests|CommandLineStreamWriteScanTests|ConcurrentDefinitionPrintingTests|NestedFieldOffsetMemoizationTests|NestedDefinitionRegionContractTests|ProtocolInExtensionTests|OfflineSpecializationTests|OfflineSpecializationParityTests|InstantiatedTypeNameTests|CanonicalParameterDepthTests|GenericParameterDepthNamingTests|GenericParameterDepthDumpTests|BoundInstantiationLayoutTests|ExtensionContextInstantiationLayoutTests|AccessorThunkOwnerLayoutDepthTests|OpaqueTypeArgumentDepthTests|OfflineObjectiveCBaseClassTests|TiedParameterInstantiationTests|ProtocolInExtensionDefaultWitnessTests|OfflineConditionalConformanceTests|NestedFieldOffsetOpaqueWitnessTests|ConcurrentSpecializationTests|OpaqueParameterInMultiDepthExtensionTests|AccessorThunkTypeInGenericExtensionTests|FileMappingTests|LocalTypeContextNameTests|LocalTypeInterfaceTests|LocalTypeDumpTests|RuntimeTypeNameLocalTypeTests|PrivateDeclarationsTests|PrivateDeclarationsWholeTreeTests|LocalTypeDisplayNameTests|PrivateDiscriminatorSourceFilesTests|PrivateDiscriminatorSourceFileIndexTests|StandardLibraryLeafLayoutTests|ProtocolRequirementPlacementInterfaceTests|ProtocolRequirementRightHandSideDumpTests|PrivateDeclarationSourceFileCommentsTests|PrivateDeclarationSourceFileRequestTests|ReaderKindCastScanTests|WrappedReaderInterfaceTests|StructuredCommentTests|CommentConstructionScanTests|CommentStructureContractTests|CommentStructureShapeTests|ConditionalWitnessCommentStructureTests|StaticFieldLayoutProviderReuseTests|StandaloneFileReadingTests|ThunkEnvironmentImageTablesTests|ConsoleEventHandlerLineTests|SymbolIndexDemangledIndexTests)(/|$)'
+            --filter '\.(SwiftFixtureDumpSnapshotTests|SwiftFixtureInterfaceSnapshotTests|SwiftFixtureCoverageInvariantTests|SwiftFixtureEndToEndTests|SwiftFixtureIndexingTests|GenericSpecializationTests|ClassHierarchyBuildStackTests|SpecializationEntryPointExecutorTests|MultiPayloadEnumTests|SymbolicDemanglerDemanglingTests|MalformedSymbolValueTests|ContinuousIntegrationTestFilterTests|DependencyClosureTests|SwiftInterfaceBuilderDependenciesTests|ManglingPrefixTests|ABIModelSnapshotTests|ABIModelCoverageTests|SwiftFixtureBuildTests|RecordLayoutRelationTests|ImplementationAddressTests|FlagDecodingTests|MetadataPredicateTests|InProcessContextReadingTests|LargeStackTaskExecutionTests|BoundedConcurrentMapTests|SwiftEvolutionInterfaceBuilderTests|EvolutionCommandValidationTests|DiffCommandValidationTests|ObjCSectionCommandTests|ObjCAPICommandParsingTests|ObjCDumpDiagnosticsTests|MachOSourceTests|InterfaceAnnotationStyleTests|TransformerRequestTests|ABIRequestTests|DumpAndInterfaceRequestTests|ObjCRequestTests|CommandRequestMappingTests|CommandLineErrorTranslationTests|StandardStreamOutputTests|CommandLineStreamWriteScanTests|ConcurrentDefinitionPrintingTests|NestedFieldOffsetMemoizationTests|NestedDefinitionRegionContractTests|ProtocolInExtensionTests|OfflineSpecializationTests|OfflineSpecializationParityTests|InstantiatedTypeNameTests|CanonicalParameterDepthTests|GenericParameterDepthNamingTests|GenericParameterDepthDumpTests|BoundInstantiationLayoutTests|ExtensionContextInstantiationLayoutTests|AccessorThunkOwnerLayoutDepthTests|OpaqueTypeArgumentDepthTests|OfflineObjectiveCBaseClassTests|TiedParameterInstantiationTests|ProtocolInExtensionDefaultWitnessTests|OfflineConditionalConformanceTests|NestedFieldOffsetOpaqueWitnessTests|ConcurrentSpecializationTests|OpaqueParameterInMultiDepthExtensionTests|AccessorThunkTypeInGenericExtensionTests|FileMappingTests|LocalTypeContextNameTests|LocalTypeInterfaceTests|LocalTypeDumpTests|RuntimeTypeNameLocalTypeTests|PrivateDeclarationsTests|PrivateDeclarationsWholeTreeTests|LocalTypeDisplayNameTests|PrivateDiscriminatorSourceFilesTests|PrivateDiscriminatorSourceFileIndexTests|StandardLibraryLeafLayoutTests|ProtocolRequirementPlacementInterfaceTests|ProtocolRequirementRightHandSideDumpTests|PrivateDeclarationSourceFileCommentsTests|PrivateDeclarationSourceFileRequestTests|ReaderKindCastScanTests|WrappedReaderInterfaceTests|StructuredCommentTests|CommentConstructionScanTests|CommentStructureContractTests|CommentStructureShapeTests|ConditionalWitnessCommentStructureTests|StaticFieldLayoutProviderReuseTests|StandaloneFileReadingTests|ThunkEnvironmentImageTablesTests|ConsoleEventHandlerLineTests|SymbolIndexDemangledIndexTests)(/|$)'
+
+      - name: Upload what the ABI model walk read on failure (${{ matrix.configuration }})
+        # What the walk read on the runner, to compare with the recorded base
+        # when only CI goes red (another macOS, another Xcode 27 release).
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: abi-model-snapshot-actual-${{ matrix.configuration }}
+          path: Tests/MachOSwiftSectionTests/ABIModelSnapshots/__Snapshots__/ABIModelSnapshotTests/*.actual.txt
+          if-no-files-found: ignore
 
       - name: Run the concurrent printing suite on a one-thread cooperative pool (${{ matrix.configuration }})
         # The SharedCache suites this step was written for moved to

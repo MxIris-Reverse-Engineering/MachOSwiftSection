@@ -8,19 +8,19 @@ import SwiftSectionKit
 ///
 /// The files' discriminators were computed outside this code base, with
 /// `md5 -s` over the module name followed by the file name:
-/// `SymbolTestsCoreCodable.swift` is `b89e435d…`, `SymbolTestsCoreStructs.swift`
-/// `930e68b5…`, `SymbolTestsCorePrivateDoppelgangers.swift` `82f1a700…`,
-/// `SymbolTestsCorePrivateDoppelgangersSecondFile.swift` `1282f137…` — a name
+/// `SwiftFixtureCodable.swift` is `b89e435d…`, `SwiftFixtureStructs.swift`
+/// `930e68b5…`, `SwiftFixturePrivateDoppelgangers.swift` `82f1a700…`,
+/// `SwiftFixturePrivateDoppelgangersSecondFile.swift` `1282f137…` — a name
 /// no candidate spells, its plural sitting inside it — and
 /// `LocalTypeFixtureUnstrippedFixture.swift` `2ea5a000…`.
 @Suite
 struct PrivateDeclarationSourceFileRequestTests {
-    private static let symbolTestsCore = MachOSource.file(path: FixtureFiles.symbolTestsCore, architecture: nil)
+    private static let swiftFixture = MachOSource.file(path: FixtureFiles.swiftFixture, architecture: nil)
 
     /// One dump of the fixture with the option, which the tests reading it
     /// share: indexing the image and searching its discriminators is what
     /// takes the time.
-    private static let symbolTestsCoreDump = Task { try await dump(symbolTestsCore) }
+    private static let swiftFixtureDump = Task { try await dump(swiftFixture) }
 
     private static func dump(_ source: MachOSource, emitsPrivateDeclarationSourceFiles: Bool = true) async throws -> String {
         let output = RecordingOutput()
@@ -29,7 +29,7 @@ struct PrivateDeclarationSourceFileRequestTests {
     }
 
     /// One interface of the fixture with the option, shared like the dump.
-    private static let symbolTestsCoreInterface = Task { try await interface(symbolTestsCore) }
+    private static let swiftFixtureInterface = Task { try await interface(swiftFixture) }
 
     private static func interface(_ source: MachOSource, emitsPrivateDeclarationSourceFiles: Bool = true) async throws -> String {
         let output = RecordingOutput()
@@ -54,38 +54,38 @@ struct PrivateDeclarationSourceFileRequestTests {
 
     @Test("dump names the file above a private type")
     func dumpNamesTheFileOfAPrivateType() async throws {
-        let product = try await Self.symbolTestsCoreDump.value
-        #expect(Self.line(above: "enum SymbolTestsCore.CodableTests.GenericCodableTest.(CodingKeys in _B89E435DF71E951D297EEE1ADCD6DDD8) {", in: product) == "// CodingKeys is declared in Codable.swift")
+        let product = try await Self.swiftFixtureDump.value
+        #expect(Self.line(above: "enum SwiftFixture.CodableTests.GenericCodableTest.(CodingKeys in _09D5C7ACAB703928B4E17E165985C4DE) {", in: product) == "// CodingKeys is declared in Codable.swift")
     }
 
     /// Two files each declare a `private struct PrivateDoppelganger`; the
     /// second file's name is one no candidate spells.
     @Test("dump tells same-named private types apart, and says when a file could not be recovered")
     func dumpTellsSameNamedPrivateTypesApart() async throws {
-        let product = try await Self.symbolTestsCoreDump.value
-        #expect(Self.line(above: "struct SymbolTestsCore.(PrivateDoppelganger in _82F1A700CE81FEBE6E5E3FC5D7722250) {", in: product) == "// PrivateDoppelganger is declared in PrivateDoppelgangers.swift")
-        #expect(Self.line(above: "struct SymbolTestsCore.(PrivateDoppelganger in _1282F137F8790A6AF4B7E2738A640142) {", in: product) == "// PrivateDoppelganger is declared in a source file whose name could not be recovered (private discriminator _1282F137F8790A6AF4B7E2738A640142)")
+        let product = try await Self.swiftFixtureDump.value
+        #expect(Self.line(above: "struct SwiftFixture.(PrivateDoppelganger in _0575D8BB2CB65EFDCDA5135C71695A4C) {", in: product) == "// PrivateDoppelganger is declared in PrivateDoppelgangers.swift")
+        #expect(Self.line(above: "struct SwiftFixture.(PrivateDoppelganger in _3904CDF7BDA99662322B2B662591CC42) {", in: product) == "// PrivateDoppelganger is declared in a source file whose name could not be recovered (private discriminator _3904CDF7BDA99662322B2B662591CC42)")
     }
 
     @Test("dump names the file above a private protocol and above a conformance of a private type")
     func dumpNamesTheFileOfAPrivateProtocolAndConformance() async throws {
-        let product = try await Self.symbolTestsCoreDump.value
-        #expect(Self.line(above: "protocol SymbolTestsCore.(PrivateDoppelgangerProtocol in _82F1A700CE81FEBE6E5E3FC5D7722250)", in: product) == "// PrivateDoppelgangerProtocol is declared in PrivateDoppelgangers.swift")
-        #expect(Self.line(above: "extension SymbolTestsCore.Structs.(PrivateProtocolTest in _930E68B58AC9D850D1A6B7A3A1786E37): Swift.Hashable {", in: product) == "// PrivateProtocolTest is declared in Structs.swift")
+        let product = try await Self.swiftFixtureDump.value
+        #expect(Self.line(above: "protocol SwiftFixture.(PrivateDoppelgangerProtocol in _0575D8BB2CB65EFDCDA5135C71695A4C)", in: product) == "// PrivateDoppelgangerProtocol is declared in PrivateDoppelgangers.swift")
+        #expect(Self.line(above: "extension SwiftFixture.Structs.(PrivateProtocolTest in _5446EA5D34B7CC1408068766E36B7816): Swift.Hashable {", in: product) == "// PrivateProtocolTest is declared in Structs.swift")
     }
 
     /// The fixture's private declarations are all types, so every member
     /// that reads a discriminator is a member of one.
     @Test("dump does not repeat a private type's file on its members")
     func dumpDoesNotRepeatTheFileOnMembersOfAPrivateType() async throws {
-        let product = try await Self.symbolTestsCoreDump.value
-        #expect(Self.line(above: "SymbolTestsCore.CodableTests.GenericCodableTest.(CodingKeys in _B89E435DF71E951D297EEE1ADCD6DDD8).stringValue.getter", in: product)?.hasPrefix("//") == false)
+        let product = try await Self.swiftFixtureDump.value
+        #expect(Self.line(above: "SwiftFixture.CodableTests.GenericCodableTest.(CodingKeys in _09D5C7ACAB703928B4E17E165985C4DE).stringValue.getter", in: product)?.hasPrefix("//") == false)
     }
 
     @Test("dump only adds comment lines, and adds none without the option")
     func dumpOnlyAddsCommentLines() async throws {
-        let withSourceFiles = try await Self.symbolTestsCoreDump.value
-        let withoutSourceFiles = try await Self.dump(Self.symbolTestsCore, emitsPrivateDeclarationSourceFiles: false)
+        let withSourceFiles = try await Self.swiftFixtureDump.value
+        let withoutSourceFiles = try await Self.dump(Self.swiftFixture, emitsPrivateDeclarationSourceFiles: false)
         let sourceFileLines = withSourceFiles.components(separatedBy: "\n").filter { $0.contains(" is declared in ") }
         #expect(!sourceFileLines.isEmpty)
         #expect(!withoutSourceFiles.contains(" is declared in "))
@@ -110,32 +110,32 @@ struct PrivateDeclarationSourceFileRequestTests {
     /// read the same but for the comment above them.
     @Test("interface tells same-named private types apart, and says when a file could not be recovered")
     func interfaceTellsSameNamedPrivateTypesApart() async throws {
-        let product = try await Self.symbolTestsCoreInterface.value
+        let product = try await Self.swiftFixtureInterface.value
         #expect(Self.lines(above: "struct PrivateDoppelganger {", in: product) == [
             "// PrivateDoppelganger is declared in PrivateDoppelgangers.swift",
-            "// PrivateDoppelganger is declared in a source file whose name could not be recovered (private discriminator _1282F137F8790A6AF4B7E2738A640142)",
+            "// PrivateDoppelganger is declared in a source file whose name could not be recovered (private discriminator _3904CDF7BDA99662322B2B662591CC42)",
         ])
     }
 
     @Test("interface names the file above a private type nested in a public one, and above an extension of a private type")
     func interfaceNamesTheFileOfNestedTypesAndExtensions() async throws {
-        let product = try await Self.symbolTestsCoreInterface.value
+        let product = try await Self.swiftFixtureInterface.value
         #expect(Self.line(above: "enum PrivateProtocolTest {", in: product) == "// PrivateProtocolTest is declared in Structs.swift")
-        #expect(Self.line(above: "extension SymbolTestsCore.Structs.PrivateProtocolTest: Swift.Hashable {", in: product) == "// PrivateProtocolTest is declared in Structs.swift")
+        #expect(Self.line(above: "extension SwiftFixture.Structs.PrivateProtocolTest: Swift.Hashable {", in: product) == "// PrivateProtocolTest is declared in Structs.swift")
     }
 
     @Test("interface does not repeat a private type's file on its members")
     func interfaceDoesNotRepeatTheFileOnMembersOfAPrivateType() async throws {
-        let product = try await Self.symbolTestsCoreInterface.value
+        let product = try await Self.swiftFixtureInterface.value
         let membersOfPrivateTypes = product.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
-        let hashableExtension = try #require(membersOfPrivateTypes.firstIndex(of: "extension SymbolTestsCore.Structs.PrivateProtocolTest: Swift.Hashable {"))
+        let hashableExtension = try #require(membersOfPrivateTypes.firstIndex(of: "extension SwiftFixture.Structs.PrivateProtocolTest: Swift.Hashable {"))
         #expect(membersOfPrivateTypes[hashableExtension + 1] == "var hashValue: Swift.Int {")
     }
 
     @Test("interface only adds comment lines, and adds none without the option")
     func interfaceOnlyAddsCommentLines() async throws {
-        let withSourceFiles = try await Self.symbolTestsCoreInterface.value
-        let withoutSourceFiles = try await Self.interface(Self.symbolTestsCore, emitsPrivateDeclarationSourceFiles: false)
+        let withSourceFiles = try await Self.swiftFixtureInterface.value
+        let withoutSourceFiles = try await Self.interface(Self.swiftFixture, emitsPrivateDeclarationSourceFiles: false)
         #expect(withSourceFiles.contains(" is declared in "))
         #expect(!withoutSourceFiles.contains(" is declared in "))
         #expect(withSourceFiles.components(separatedBy: "\n").filter { !$0.contains(" is declared in ") } == withoutSourceFiles.components(separatedBy: "\n"))

@@ -27,10 +27,10 @@ import Semantic
 /// queries names that never exist, degrading to the bare-name query).
 @Suite(.serialized)
 final class ExportStatusDumpAnnotationTests: MachOFileTests, SnapshotDumpableTests, @unchecked Sendable {
-    override class var fileName: MachOFileName { .SymbolTestsCore }
+    override class var fileName: MachOFileName { .SwiftFixture }
 
-    private static let overrideImplementationName = "_$s15SymbolTestsCore7ClassesO12SubclassTestC14instanceMethodAEXDyF"
-    private static let objcDynamicImplementationName = "_$s15SymbolTestsCore10AttributesO18ObjCAttributeClassC17objcDynamicMethodyyF"
+    private static let overrideImplementationName = "_$s12SwiftFixture7ClassesO12SubclassTestC14instanceMethodAEXDyF"
+    private static let objcDynamicImplementationName = "_$s12SwiftFixture10AttributesO18ObjCAttributeClassC17objcDynamicMethodyyF"
 
     private func dumpClasses(printExportStatus: Bool, inNamespace namespace: String) async throws -> String {
         var configuration = DumperConfiguration.demangleOptions(.test)
@@ -93,7 +93,7 @@ final class ExportStatusDumpAnnotationTests: MachOFileTests, SnapshotDumpableTes
     @Test func internalInitMethodDescriptorRowStaysAnnotated() async throws {
         let output = try await dumpClasses(printExportStatus: true, inNamespace: "Classes")
         let annotated = try isAnnotated(in: output) { line in
-            line.contains("method descriptor for SymbolTestsCore.Classes.ClassTest.__allocating_init()")
+            line.contains("method descriptor for SwiftFixture.Classes.ClassTest.__allocating_init()")
         }
         #expect(annotated)
     }

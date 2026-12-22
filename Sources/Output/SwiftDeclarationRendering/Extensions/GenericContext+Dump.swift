@@ -1,7 +1,7 @@
 import Semantic
 import MachOKit
 import MachOSwiftSection
-import Utilities
+import SwiftSectionUtilities
 @_spi(Internals) import Demangling
 @_spi(Internals) import SwiftInspection
 import SwiftStdlibToolbox
@@ -99,6 +99,9 @@ extension TargetGenericContext {
                     switch value.type {
                     case .int:
                         TypeName(kind: .other, "Int")
+                    case nil:
+                        // A value type this reader does not know.
+                        Standard("_")
                     }
                 }
                 valueIndex += 1

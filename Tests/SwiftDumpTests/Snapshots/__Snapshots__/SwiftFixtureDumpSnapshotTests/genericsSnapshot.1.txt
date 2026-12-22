@@ -1,0 +1,63 @@
+// MARK: - Types
+
+enum SwiftFixture.Generics {}
+struct SwiftFixture.Generics.GenericRequirementTest<A> where A: SwiftFixture.Protocols.ProtocolTest {
+    var content: A
+
+    /* Allocator */
+    SwiftFixture.Generics.GenericRequirementTest.init(content: A) -> SwiftFixture.Generics.GenericRequirementTest<A>
+
+    /* Allocator (In Extension) */
+    SwiftFixture.Generics.GenericRequirementTest<>.init(rawValue: A) -> SwiftFixture.Generics.GenericRequirementTest<A>?
+
+    /* Variable */
+    SwiftFixture.Generics.GenericRequirementTest.body.getter : A
+    SwiftFixture.Generics.GenericRequirementTest.content.getter : A
+
+    /* Variable (In Extension) */
+    SwiftFixture.Generics.GenericRequirementTest<>.rawValue.getter : A
+
+    /* Static Function */
+    static SwiftFixture.Generics.GenericRequirementTest.test(lhs: A, rhs: SwiftFixture.Generics.GenericRequirementTest<A>) -> Swift.Bool
+
+    /* Static Function (In Extension) */
+    static SwiftFixture.Generics.GenericRequirementTest<>.== infix(SwiftFixture.Generics.GenericRequirementTest<A>, SwiftFixture.Generics.GenericRequirementTest<A>) -> Swift.Bool
+}
+struct SwiftFixture.Generics.GenericPackTest<A, each B, C> where repeat each B: SwiftFixture.Protocols.ProtocolTest {
+    var _content: (repeat B)
+
+    /* Variable */
+    SwiftFixture.Generics.GenericPackTest.body.getter : Swift.Never
+}
+struct SwiftFixture.Generics.GenericValueTest<A, let b: Int, C> {
+    var content: C
+
+    /* Variable */
+    SwiftFixture.Generics.GenericValueTest.content.getter : C
+    SwiftFixture.Generics.GenericValueTest.content.setter : C
+    SwiftFixture.Generics.GenericValueTest.body.getter : Swift.Never
+
+    /* Function */
+    SwiftFixture.Generics.GenericValueTest.function(value: C) -> Swift.Bool
+}
+struct SwiftFixture.Generics.GenericNestedFunction<A, B> {
+    let a: A
+    let b: B
+
+    /* Function */
+    SwiftFixture.Generics.GenericNestedFunction.function<A, B>(a: A1, b: B1) -> ()
+}
+
+// MARK: - Protocol Conformances
+
+extension SwiftFixture.Generics.GenericRequirementTest: SwiftFixture.Protocols.ProtocolTest {}
+extension SwiftFixture.Generics.GenericPackTest: SwiftFixture.Protocols.ProtocolTest {}
+extension SwiftFixture.Generics.GenericValueTest: SwiftFixture.Protocols.ProtocolTest {}
+extension SwiftFixture.Generics.GenericRequirementTest: Swift.RawRepresentable where A: Swift.RawRepresentable {
+    associated type descriptor for Swift.RawRepresentable.RawValue
+    method descriptor for Swift.RawRepresentable.init(rawValue: A.RawValue) -> A?
+    protocol witness for SwiftFixture.Protocols.ProtocolTest.body.getter : A.Body in conformance SwiftFixture.Generics.GenericRequirementTest<A> : SwiftFixture.Protocols.ProtocolTest in SwiftFixture
+}
+extension SwiftFixture.Generics.GenericRequirementTest: Swift.Equatable where A: Swift.Equatable {
+    method descriptor for static Swift.Equatable.== infix(A, A) -> Swift.Bool
+}

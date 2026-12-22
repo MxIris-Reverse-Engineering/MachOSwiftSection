@@ -63,29 +63,26 @@ enum ObjCClassIndex {
         return instanceSizesByBareName
     }
 
-    /// Swift qualified name → own `class_ro_t.instanceStart` for every
-    /// **Swift** class in an in-process image's `__objc_classlist`. Only
-    /// statically-emitted non-generic classes appear there (generic and
-    /// singleton-initialized classes are realized from patterns at runtime), so
-    /// membership itself discriminates the initialization mode the layout
-    /// engine keys on. The runtime name is the legacy `_TtC…` (or `$s…`)
-    /// mangling; it demangles to the same class node the descriptor's context
-    /// does, so both sides share the `nominalQualifiedName` key format. For a
-    /// class dyld has realized in-process the realized `class_rw_t` form is
-    /// resolved first — its `instanceStart` is the slid (final) value.
-    static func swiftClassInstanceStartsByQualifiedName(in machO: MachOImage) -> [String: Int] {
-        guard let objCClasses = machO.objc.classes64 else { return [:] }
-        var instanceStartsByQualifiedName: [String: Int] = [:]
+    /// Every **Swift** class in an in-process image's `__objc_classlist`,
+    /// with its own `class_ro_t.instanceStart`. Only statically-emitted
+    /// non-generic classes appear there (generic and singleton-initialized
+    /// classes are realized from patterns at runtime), so membership itself
+    /// discriminates the initialization mode the layout engine keys on. The
+    /// runtime name is the legacy `_TtC…` (or `$s…`) mangling; it demangles
+    /// to the same class node the descriptor's context does. For a class dyld
+    /// has realized in-process the realized `class_rw_t` form is resolved
+    /// first — its `instanceStart` is the slid (final) value.
+    static func swiftClassInstanceStartsByQualifiedName(in machO: MachOImage) -> SwiftClassInstanceStartIndex {
+        guard let objCClasses = machO.objc.classes64 else { return SwiftClassInstanceStartIndex() }
+        var index = SwiftClassInstanceStartIndex()
         for objCClass in objCClasses {
             guard
                 let readOnlyData = instanceReadOnlyData(of: objCClass, in: machO),
-                let className = readOnlyData.name(in: machO),
-                let qualifiedName = swiftClassQualifiedName(fromRuntimeName: className),
-                instanceStartsByQualifiedName[qualifiedName] == nil
+                let className = readOnlyData.name(in: machO)
             else { continue }
-            instanceStartsByQualifiedName[qualifiedName] = Int(readOnlyData.layout.instanceStart)
+            index.insert(instanceStart: Int(readOnlyData.layout.instanceStart), forClassWithRuntimeName: className)
         }
-        return instanceStartsByQualifiedName
+        return index
     }
 
     /// File-backed counterpart of `swiftClassInstanceStartsByQualifiedName(in:)`.
@@ -94,26 +91,17 @@ enum ObjCClassIndex {
     /// value; for an ordinary on-disk binary it is the compile-time value the
     /// ObjC runtime slides against the actual superclass size (which the
     /// engine reproduces via the `moveIvars` formula).
-    static func swiftClassInstanceStartsByQualifiedName(in machO: MachOFile) -> [String: Int] {
-        guard let objCClasses = machO.objc.classes64 else { return [:] }
-        var instanceStartsByQualifiedName: [String: Int] = [:]
+    static func swiftClassInstanceStartsByQualifiedName(in machO: MachOFile) -> SwiftClassInstanceStartIndex {
+        guard let objCClasses = machO.objc.classes64 else { return SwiftClassInstanceStartIndex() }
+        var index = SwiftClassInstanceStartIndex()
         for objCClass in objCClasses {
             guard
                 let readOnlyData = objCClass.classROData(in: machO),
-                let className = readOnlyData.name(in: machO),
-                let qualifiedName = swiftClassQualifiedName(fromRuntimeName: className),
-                instanceStartsByQualifiedName[qualifiedName] == nil
+                let className = readOnlyData.name(in: machO)
             else { continue }
-            instanceStartsByQualifiedName[qualifiedName] = Int(readOnlyData.layout.instanceStart)
+            index.insert(instanceStart: Int(readOnlyData.layout.instanceStart), forClassWithRuntimeName: className)
         }
-        return instanceStartsByQualifiedName
-    }
-
-    /// The engine's qualified-name key for a Swift class's ObjC runtime name;
-    /// the demangle itself lives in `SwiftInspection.NodeTypeNaming` so the
-    /// ObjC-side indexes key their Swift classes the same way.
-    private static func swiftClassQualifiedName(fromRuntimeName runtimeName: String) -> String? {
-        NodeTypeNaming.swiftClassQualifiedName(fromRuntimeName: runtimeName)
+        return index
     }
 
     /// The instance `class_ro_t` of an in-process ObjC class, resolving the

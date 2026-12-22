@@ -12,7 +12,11 @@ public struct GenericRequirementDescriptor {
 }
 
 extension GenericRequirementDescriptor {
-    public var content: GenericRequirementContent {
+    /// What the content field holds, or `nil` for a requirement kind — or a
+    /// layout requirement's layout — this reader does not know: what the
+    /// field holds depends on the kind. Both used to stop the program
+    /// (2026-12-04 codebase audit, finding 9).
+    public var content: GenericRequirementContent? {
         switch layout.flags.kind {
         case .protocol:
             let ptr = RelativeIndirectableRawPointerIntPair<Bit>(relativeOffsetPlusIndirectAndInt: layout.content)
@@ -33,12 +37,9 @@ extension GenericRequirementDescriptor {
                 $0.load(as: GenericRequirementContent.InvertedProtocols.self)
             })
         case .layout:
-            return .layout(.init(rawValue: layout.content.cast())!)
+            return GenericRequirementLayoutKind(rawValue: layout.content.cast()).map { .layout($0) }
         case nil:
-            // What the content field holds depends on the kind, and
-            // `GenericRequirementContent` has no case for one this reader
-            // does not know; this stops the program, as it always has.
-            preconditionFailure("generic requirement flags 0x\(String(layout.flags.rawValue, radix: 16)) name a kind this reader does not know")
+            return nil
         }
     }
 }
@@ -65,6 +66,7 @@ extension GenericRequirementDescriptor {
     public func resolvedContent(in context: some ReadingContext) throws -> ResolvedGenericRequirementContent {
         let contentOffset = offset(of: \.content)
         let baseAddress = try context.addressFromOffset(contentOffset)
+        guard let content else { throw MachOSwiftSectionError.unknownGenericRequirement(requirementOffset: offset) }
         switch content {
         case .type(let relativeDirectPointer):
             return try .type(relativeDirectPointer.resolve(at: baseAddress, in: context))
