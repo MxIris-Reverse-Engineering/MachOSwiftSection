@@ -27,12 +27,13 @@ let diff = ABIDiffer().diff(old: baseline, new: document)
 
 ## 格式版本
 
-解码先读 `formatVersion`：没有这个键抛 `ABISnapshotDocumentError.missingFormatVersion`；**不等于** `currentFormatVersion` 抛 `unsupportedFormatVersion(found:supported:)`，提示用当前工具重新生成。只认相等，不做迁移、不向后兼容：旧基线按新规则比，会把规则变化报成 ABI 变化，宁可直接拒绝。当前是 13。
+解码先读 `formatVersion`：没有这个键抛 `ABISnapshotDocumentError.missingFormatVersion`；**不等于** `currentFormatVersion` 抛 `unsupportedFormatVersion(found:supported:)`，提示用当前工具重新生成。只认相等，不做迁移、不向后兼容：旧基线按新规则比，会把规则变化报成 ABI 变化，宁可直接拒绝。当前是 14。
 
 每一版在 `currentFormatVersion` 的文档注释里有一条记录，下面是导读：
 
 | 版本 | 变了什么 | 出处 |
 |---|---|---|
+| 14 | 真机 dyld shared cache 的镜像用上 `.symbols` 里的本地符号名：私有类型带上区分标记，非导出协议的 `pwtslot:` 变成具名要求 | MachOKitExtensions 提案 `device-cache-local-symbols` |
 | 13 | 属性的 SE-0400 init accessor 进 `\|acc:` 标记 | [0094-init-accessor-recovery](../../../Evolutions/0094-init-accessor-recovery.md) |
 | 12 | 字段里的带约束 existential 按它代表的类型记录，不再是指向 shape 的 symbolic reference | [0092-existential-any](../../../Evolutions/0092-existential-any.md) |
 | 11 | 优化镜像里只剩 function signature specialization 的类初始化器被收录 | [ThunkOnlyObjCMembers.md](../../ThunkOnlyObjCMembers.md)（提案 0077 的后续） |

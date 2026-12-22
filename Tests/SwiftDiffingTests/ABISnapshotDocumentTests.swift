@@ -55,6 +55,19 @@ struct ABISnapshotDocumentTests {
         #expect(try document.encoded() == document.encoded())
     }
 
+    /// Version 13 read a device cache's images without the names in the
+    /// cache's `.symbols` file: compared with a baseline that has them, every
+    /// private type of an unchanged image was removed and added.
+    @Test("a baseline from before device caches' local symbols were read is rejected")
+    func baselineWithoutDeviceCacheLocalSymbols() throws {
+        var jsonObject = try #require(try JSONSerialization.jsonObject(with: sampleDocument().encoded()) as? [String: Any])
+        jsonObject["formatVersion"] = 13
+        let data = try JSONSerialization.data(withJSONObject: jsonObject)
+        #expect(throws: ABISnapshotDocumentError.unsupportedFormatVersion(found: 13, supported: ABISnapshotDocument.currentFormatVersion)) {
+            try ABISnapshotDocument.decode(from: data)
+        }
+    }
+
     @Test("a file without formatVersion is rejected with a typed error")
     func missingFormatVersion() throws {
         var jsonObject = try JSONSerialization.jsonObject(with: sampleDocument().encoded()) as! [String: Any]

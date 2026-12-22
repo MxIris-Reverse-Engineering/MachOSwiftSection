@@ -16,6 +16,14 @@ public struct ABISnapshotDocument: Sendable, Codable, Equatable {
     /// `ABIDiffer.extensionBucketKey(for:)`).
     ///
     /// History:
+    /// - 14: an image of a device's dyld shared cache is read with the names
+    ///   the cache's `.symbols` file gives its local symbols (MachOKitExtensions
+    ///   proposal `device-cache-local-symbols`): its private types gain their
+    ///   discriminators, its unexported protocols' stripped witness-table slots
+    ///   (`pwtslot:`) become named requirements, and members nothing exported
+    ///   named are recorded. Key scheme unchanged; an older baseline of such an
+    ///   image would misreport every private type and every such requirement as
+    ///   removed and added.
     /// - 13: a property's SE-0400 init accessor is one of its accessors, so
     ///   the `|acc:` tag of a property with one gains `init` (evolution
     ///   proposal `init-accessor-recovery`). An older baseline, which never
@@ -91,7 +99,7 @@ public struct ABISnapshotDocument: Sendable, Codable, Equatable {
     ///   (`tag:N|indirect|…`), so a version-1 baseline would silently miss
     ///   that transition.
     /// - 1: initial versioned format.
-    public static let currentFormatVersion = 13
+    public static let currentFormatVersion = 14
 
     public let formatVersion: Int
     public var provenance: ABIProvenance?
