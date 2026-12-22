@@ -107,6 +107,10 @@ swift-section dump --dyld-shared-cache --cache-image-path /System/Library/.../Sw
   `--uses-system-dyld-shared-cache`, and `snapshot` rejects it on purpose (a baseline needs a
   stable recorded path).
 - Neither `-n` nor `-p` does anything without one of the cache flags.
+- An iOS or watchOS device's cache needs its `.symbols` file beside it
+  (`dyld_shared_cache_arm64e.symbols`): the images list unexported symbols as `<redacted>` and the
+  names are only there. Without it the output loses what symbols say, with no error. macOS and
+  simulator caches have no such file and need none.
 - **A standalone file's dependencies are looked for, not given.** Some facts live in another
   image: a type behind a metadata accessor (an availability-conditional `some View`), a
   cross-module type's layout, an Objective-C superclass (`override`, explicit selectors). By

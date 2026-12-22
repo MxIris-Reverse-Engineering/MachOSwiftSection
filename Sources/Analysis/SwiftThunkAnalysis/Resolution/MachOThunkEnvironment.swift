@@ -222,7 +222,7 @@ package final class MachOThunkEnvironment: ThunkEvaluationEnvironment, MachOThun
 
     private static let ownRuntimeSymbolNamesCache = SharedCache<[UInt64: String]>(evictionGroup: .thunkResolution)
 
-    private static func ownRuntimeSymbolNamesByAddress(in machO: MachOFile) -> [UInt64: String] {
+    static func ownRuntimeSymbolNamesByAddress(in machO: MachOFile) -> [UInt64: String] {
         let addressSpace = ImageAddressSpace(of: machO)
         var namesByAddress: [UInt64: String] = [:]
         let wanted = Set(namedRuntimeSymbols)
@@ -236,6 +236,11 @@ package final class MachOThunkEnvironment: ThunkEvaluationEnvironment, MachOThun
             for symbol in symbols where wanted.contains(symbol.name) && !symbol.nlist.isDebuggingEntry {
                 if let address = addressSpace.address(forSymbolValue: symbol.offset) { namesByAddress[address] = symbol.name }
             }
+        }
+        // A device's dyld cache lists the image's local symbols as
+        // `<redacted>` there and keeps their names apart.
+        for symbol in machO.unmappedLocalSymbols where wanted.contains(symbol.name) {
+            namesByAddress[symbol.address] = symbol.name
         }
         return namesByAddress
     }

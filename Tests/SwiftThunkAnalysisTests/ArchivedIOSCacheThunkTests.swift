@@ -6,7 +6,7 @@ import MachOSwiftSection
 import Demangling
 @_spi(Internals) import SwiftInspection
 import SwiftDeclarationRendering
-import SwiftThunkAnalysis
+@testable import SwiftThunkAnalysis
 import SwiftDump
 
 /// Where the archived-device-cache-gated suite below finds its cache. A
@@ -17,6 +17,23 @@ enum ArchivedIOSCacheFixtures {
     /// through stub islands rather than GOT-loading stubs.
     static let cachePath = "/Volumes/DyldSharedCaches/iOS/26.3.1/dyld_shared_cache_arm64e"
     static var hasCache: Bool { FileManager.default.fileExists(atPath: cachePath) }
+
+    /// iOS 26.0, arm64e, archived with the `.symbols` file that keeps its
+    /// images' local symbol names; the 26.3.1 archive has none.
+    static let cacheWithSymbolsPath = "/Volumes/DyldSharedCaches/iOS/26.0/dyld_shared_cache_arm64e"
+    static var hasCacheWithSymbols: Bool { FileManager.default.fileExists(atPath: cacheWithSymbolsPath + ".symbols") }
+}
+
+@Suite(.enabled(if: ArchivedIOSCacheFixtures.hasCacheWithSymbols))
+struct ArchivedIOSCacheRuntimeHelperNameTests {
+    /// The compiler's per-image copies are local symbols, whose names a device
+    /// cache keeps in its `.symbols` file.
+    @Test func theImagesOwnRuntimeHelpersAreNamed() throws {
+        let cache = try FullDyldCache(url: URL(fileURLWithPath: ArchivedIOSCacheFixtures.cacheWithSymbolsPath))
+        let widgetKit = try #require(cache.machOFile(by: .path("/System/Library/Frameworks/WidgetKit.framework/WidgetKit")))
+        let names = MachOThunkEnvironment.ownRuntimeSymbolNamesByAddress(in: widgetKit)
+        #expect(names[0x1_91CF_87E0] == "___swift_instantiateConcreteTypeFromMangledName")
+    }
 }
 
 /// SwiftUI and SwiftUICore as an iOS device cache ships them. Measured

@@ -344,6 +344,8 @@ swift-section dump --uses-system-dyld-shared-cache --cache-image-name SwiftUICor
 swift-section dump --dyld-shared-cache --cache-image-path /path/to/cache /path/to/dyld_shared_cache
 ```
 
+Keep the `.symbols` file of an iOS, watchOS, tvOS or visionOS device's cache beside it (`dyld_shared_cache_arm64e.symbols`): its images list the symbols they do not export as `<redacted>`, and their names are only in that file.
+
 **Types read out of other images' metadata accessors:** an availability-conditional
 opaque result type (SE-0360) and a noncopyable field type are stored as a pointer
 to a metadata accessor thunk, which `dump` and `interface` read without executing
