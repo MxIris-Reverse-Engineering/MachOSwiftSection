@@ -68,6 +68,17 @@ enum WrappedPropertyFixture {
         @Boxed public var label: String = ""
         public init() {}
     }
+
+    extension Optional {
+        public var wrappedValue: Any? { self }
+    }
+
+    public struct OptionalStorage {
+        var _highlighted: Bool?
+        var _phase: String?
+        public var phase: String? { _phase }
+        public init() {}
+    }
     """
 
     private static let clientSource = """
@@ -200,6 +211,17 @@ struct WrappedPropertyRecoveryTests {
         #expect(attributeSpelling(of: label) == "ProbeWrapperKit.Boxed")
         // The model keeps what the binary has; only the interface hides it.
         #expect(owner.fields.contains { $0.name == "_secret" })
+    }
+
+    /// The kit extends `Swift.Optional` with a `wrappedValue`, as SwiftUICore
+    /// does. That makes no property wrapper of `Optional`: `_highlighted` and
+    /// the `_phase` behind a computed `phase` stay the stored properties they
+    /// are (issue #139).
+    @Test func anOptionalFieldIsNoWrapperStorageWhereOptionalHasAWrappedValueExtension() async throws {
+        let products = try WrappedPropertyFixture.compilationResult.get()
+        let optionalStorage = try await WrappedPropertyFixture.indexedTypeDefinition(named: "OptionalStorage", in: try WrappedPropertyFixture.machOFile(at: products.kitURL))
+        #expect(optionalStorage.fields.map(\.name) == ["_highlighted", "_phase"])
+        #expect(optionalStorage.wrappedProperties.map(\.name) == [])
     }
 
     @Test func aWrapperFromAnotherImageIsRecognizedThroughThatImagesExports() async throws {
