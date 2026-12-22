@@ -298,7 +298,7 @@ class SwiftFixture.Classes.RequiredInitClassTest {
 }
 class SwiftFixture.Classes.DefaultParameterClassTest {
     /* [Method] */ func SwiftFixture.Classes.DefaultParameterClassTest.method(first: Swift.Int, second: Swift.String) -> Swift.Int
-    /* [Method] */ class func static SwiftFixture.Classes.DefaultParameterClassTest.classMethod(value: Swift.Int) -> Swift.Int
+    /* [Method] */ class func SwiftFixture.Classes.DefaultParameterClassTest.classMethod(value: Swift.Int) -> Swift.Int
     /* [ Init ] */ SwiftFixture.Classes.DefaultParameterClassTest.__allocating_init() -> SwiftFixture.Classes.DefaultParameterClassTest
 
     /* Allocator */

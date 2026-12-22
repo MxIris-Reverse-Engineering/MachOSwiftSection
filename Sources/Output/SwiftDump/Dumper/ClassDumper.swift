@@ -695,10 +695,27 @@ package struct ClassDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
         }
     }
 
+    /// Whether the slot's member is declared `class`: every entry here has a
+    /// vtable method descriptor, so a type-level one was.
+    private func printsClassKeyword(for descriptor: MethodDescriptor) -> Bool {
+        !descriptor.flags.isInstance && descriptor.flags.kind != .`init`
+    }
+
+    /// The member `memberNode` names, without the `static` a type-level
+    /// member's mangling wraps it in; `nil` when it carries none. The slot's
+    /// `class` says it already, and both would read `class func static` (issue
+    /// #140).
+    private static func removingStatic(from memberNode: NodeReference) -> Node? {
+        guard memberNode.kind == .global, memberNode.children.contains(where: { $0.kind == .static }) else { return nil }
+        let children = memberNode.materialize().children.map { child in
+            child.kind == .static ? child.firstChild ?? child : child
+        }
+        return Node.createTransient(kind: .global, children: children)
+    }
+
     @SemanticStringBuilder
     private func dumpMethodKeyword(for descriptor: MethodDescriptor, isDistributed: Bool = false) -> SemanticString {
-        if !descriptor.flags.isInstance, descriptor.flags.kind != .`init` {
-            // Every entry here has a vtable method descriptor, so a type-level one was declared `class`.
+        if printsClassKeyword(for: descriptor) {
             Keyword(.class)
             Space()
         }
@@ -738,7 +755,11 @@ package struct ClassDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
         }
 
         if let node {
-            try await demangleResolver.resolve(for: node)
+            if printsClassKeyword(for: descriptor), let nodeWithoutStatic = Self.removingStatic(from: node) {
+                try await demangleResolver.resolve(for: nodeWithoutStatic)
+            } else {
+                try await demangleResolver.resolve(for: node)
+            }
             _ = visitedNodes.append(StructuralNodeReferenceKey(node))
         } else if let implementationOffset = descriptor.implementationOffset {
             FunctionDeclaration(machO.addressString(forOffset: implementationOffset).insertSubFunctionPrefix)

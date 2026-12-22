@@ -60,6 +60,7 @@ body
 ## 契约与陷阱
 
 - 按名字查成员、`final` 的两组证据，都带上下文节点（`…(of:for:node:in:)`）：同名 private 类型共用一个打印名的桶（issue #115），`final` 的判定也会串。
+- 类级别成员的 vtable 槽位，关键字由描述符给出（`class` / `class func`），打印成员名之前先去掉 demangle 树里的 `static`（`removingStatic(from:)`）；少了这一步会印成 `class func static …`（issue #140）。vtable 之后按种类列出的成员没有描述符关键字，`static` 照留。
 - `vtableAccessorFieldNames` 与 `storedAccessorFieldNames` 用 `first(of: .variable)` 整树搜变量名。成员树的第一个子节点是上下文，局部类型的上下文可能是声明它的 getter，这里理论上会拿到外层变量的名字；没见过触发它的用例，改这里时注意。
 - `ProtocolConformanceDumper` 和 `ProtocolDumper` 的归属走 `SwiftSymbolIndexStore.symbols(for:ownedBy:…)` 的分组；`ClassDumper.validNode` 仍是逐个 demangle 再打印比较，输入是一个地址上的符号，量小，但不要拿它去扫整张表。
 
@@ -68,6 +69,7 @@ body
 | 套件（`Tests/SwiftDumpTests/`） | 钉住什么 |
 |---|---|
 | `VTableSlotAttributionTests` | folding 后每个槽位仍是自己的成员；嵌套类型的成员不占外层类的槽位 |
+| `TypeLevelVTableSlotKeywordTests` | 类方法、类属性、`async` 类方法与实现被删的槽位都只印一次关键字；成员列表里的 `static` 照留 |
 | `GraphHostVTableAttributionTests` | 模拟器 SwiftUICore 上 folding 的槽位与 `Tq` 符号一致、被删的槽位标成墓碑（无模拟器 runtime 时跳过） |
 | `ExportStatusDumpAnnotationTests` | override 与 `@objc dynamic` 的实现符号豁免、`[Method]` 行仍会标注、默认不标 |
 | `ObjCMemberDumpTests` | 祖先链、override 的 selector、链断时的写法、只按名字的推断、剥掉 thunk 后仍能命名 selector |

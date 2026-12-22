@@ -139,7 +139,7 @@ class SwiftFixture.VTableEntryVariants.FinalMembersTest {
     /* [Getter] */ SwiftFixture.VTableEntryVariants.FinalMembersTest.subscript.getter : (plainIndex: Swift.Int) -> Swift.Int
     /* [Setter] */ SwiftFixture.VTableEntryVariants.FinalMembersTest.subscript.setter : (plainIndex: Swift.Int) -> Swift.Int
     /* [Modify] */ SwiftFixture.VTableEntryVariants.FinalMembersTest.subscript.modify : (plainIndex: Swift.Int) -> Swift.Int
-    /* [Method] */ class func static SwiftFixture.VTableEntryVariants.FinalMembersTest.classMethod() -> ()
+    /* [Method] */ class func SwiftFixture.VTableEntryVariants.FinalMembersTest.classMethod() -> ()
     /* [ Init ] */ SwiftFixture.VTableEntryVariants.FinalMembersTest.__allocating_init() -> SwiftFixture.VTableEntryVariants.FinalMembersTest
 
     /* Allocator */
