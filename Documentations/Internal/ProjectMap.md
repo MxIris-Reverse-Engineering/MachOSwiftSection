@@ -132,7 +132,7 @@ SwiftDeclaration                        shared declaration model: Model/ (public
 - **等批准**：[静态布局引擎读取 accessor thunk 背后的字段类型](../Evolutions/draft-static-layout-through-accessor-thunks.md)（2026-09-16 起草，没开始实现）。
 - **跨仓库进行中**：嵌套坐标字段的精确访问大小，由 swift-decompiler 维护唯一的提案（链接见 [提案索引](../Evolutions/README.md)）。
 - **开着的 PR**：没有。没合进 `next` 的远端分支只有上面那个功能分支，以及只多了发版合并提交的 `origin/main`。
-- **开着的 issue**：#137（成员只剩 `@objc` thunk 时被丢掉；修复已随 0.25.0 发出，issue 还没关）、#83（个别框架生成 interface 失败；修复早已发出，issue 还没关）。#99、#139、#140 随 0.29.0 修好。
+- **开着的 issue**：没有（2026-12-22）。最近关掉的：#83（SnippetUI 等框架生成 interface 时卡住，0.12.0 修好）、#137（成员只剩 `@objc` thunk 时被丢掉，0.25.0 修好），#99、#139、#140 随 0.29.0 修好。
 - **已知没做**：image group 演进还没接命令行（[提案 0082](../Evolutions/0082-image-group-evolution.md) 的后续项，`SwiftSectionKit` 与 CLI 里都还没有它的入口）；只带上下文 `where` 子句的方法，函数头会多印一个泛型参数表（[演进账本](ProjectEvolutionLog.md)第 118 节记录，现在是否仍如此未核对）。
 - **文档缺口**：[模块参考](Modules/README.md) 正在补写，哪些模块还没有以它的索引为准。
 - **审查记录**：全仓体检报告在 `Documentations/Internal/Reviews/CodebaseAudits/`（最近一次 2026-12-04），不修与误报的裁决在 [ReviewAdjudications.md](ReviewAdjudications.md)；仓库根 `Roadmaps/` 下还有更早几轮 review 的发现清单。
