@@ -2,9 +2,11 @@ import Foundation
 import Testing
 import MachOKit
 import MachOFoundation
+import Demangling
 import MachOSwiftSection
 @testable import SwiftDump
 import SwiftDeclarationRendering
+import Semantic
 import SwiftSectionTestingSupport
 import SwiftSectionFixtureSupport
 
