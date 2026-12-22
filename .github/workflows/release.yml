@@ -51,22 +51,22 @@ jobs:
           fi
           echo "Version matches tag: $value"
 
-      - name: Build x86_64
-        run: swift build -c release --arch x86_64 --product swift-section
-
-      - name: Build arm64
-        run: swift build -c release --arch arm64 --product swift-section
-
-      - name: Create universal binary
+      # One build for both architectures. Swift 6.4's build system builds the
+      # macros for the architectures asked for, so an x86_64-only build fails on
+      # an Apple silicon runner, and it puts the products of every architecture
+      # in one directory, so two builds would overwrite each other.
+      - name: Build universal binary
         run: |
+          set -euo pipefail
+          swift build -c release --arch arm64 --arch x86_64 --product swift-section
           mkdir -p Products
-          lipo -create \
-            .build/x86_64-apple-macosx/release/swift-section \
-            .build/arm64-apple-macosx/release/swift-section \
-            -output ./Products/swift-section
-          codesign --force --sign - ./Products/swift-section
-          lipo -info ./Products/swift-section
-          file ./Products/swift-section
+          cp "$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/swift-section" Products/swift-section
+          for architecture in x86_64 arm64; do
+            lipo Products/swift-section -verify_arch "$architecture"
+          done
+          codesign --force --sign - Products/swift-section
+          lipo -info Products/swift-section
+          file Products/swift-section
 
       - name: Compress binary
         run: |
