@@ -61,7 +61,9 @@ jobs:
           swift build -c release --arch arm64 --arch x86_64 --product swift-section
           mkdir -p Products
           cp "$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/swift-section" Products/swift-section
-          lipo Products/swift-section -verify_arch x86_64 arm64
+          for architecture in x86_64 arm64; do
+            lipo Products/swift-section -verify_arch "$architecture"
+          done
           codesign --force --sign - Products/swift-section
           lipo -info Products/swift-section
           file Products/swift-section
