@@ -69,7 +69,12 @@ struct StrippedWrappedPropertyRenderingTests {
         @ReadOnly var revision: Int = 0
         var _manual: Int = 0
         var manual: Int { _manual }
+        var _highlighted: Bool?
         public init() {}
+    }
+
+    extension Optional {
+        public var wrappedValue: Any? { self }
     }
     """
 
@@ -181,6 +186,10 @@ struct StrippedWrappedPropertyRenderingTests {
         #expect(!interface.contains("var _revision"), "\(interface)")
         // A hand-written `_manual` keeps rendering: `Int` is no wrapper.
         #expect(interface.contains("var _manual: Swift.Int"), "\(interface)")
+        // Neither is `Optional`, which the client only extends with a
+        // `wrappedValue` (issue #139).
+        #expect(interface.contains("var _highlighted: Swift.Bool?"), "\(interface)")
+        #expect(!interface.contains("var highlighted"), "\(interface)")
     }
 
     @Test func theOfflineReaderRecoversWrappedPropertiesThroughTheSearchPath() async throws {

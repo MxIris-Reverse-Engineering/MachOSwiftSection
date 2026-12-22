@@ -52,7 +52,7 @@ Flags added comparatively late, and therefore worth checking: `--emit-header`,
 `interface --expand-macros`, and after 0.26.0
 `--multiline-types` / `--maximum-line-width` on `dump` and `interface` and
 `objc interface --mark-sdk-swift-names`. Going the other way, 0.29.0 removed the `refs` and
-`symbolicate` subcommands, which 0.24.0 through 0.28.0 list; an older build still has them, but
+`symbolicate` subcommands, which 0.24.0 through 0.28.1 list; an older build still has them, but
 this skill no longer covers them.
 When one is
 missing, say so rather than silently producing a weaker answer — the alternative is usually

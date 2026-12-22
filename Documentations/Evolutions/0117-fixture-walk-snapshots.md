@@ -436,7 +436,7 @@ AGENTS.md 四处（构建命令块、快照变红的排查、给 `Models/` 加�
 
 - `ProtocolConformanceDescriptor.witnessTablePattern(in:)` 没有把空的相对指针读成 nil：191 条遵循里有 152 条在描述符自己的字段处（`…Mc + 0x8`）读出一张「见证表」；在镜像上沿这张表的第一个字继续解析会解引用空指针、整个测试进程 SIGSEGV（遍历器因此不读它的内容）。
 - `FinalClassMetadataProtocol.fieldOffsets(for:in:)` 对父类 resilient 的类读出空数组（`ResilientClassFixtures.ResilientChild`、`ObjCResilientStubFixtures.ResilientObjCStubChild`），疑为 `fieldOffsetVectorOffset` 相对父类 metadata 边界、值为 0 时直接返回空。
-- swift-demangling 的 `next` 按上游规则拒绝空的类型 mangling 与超过 `Int32.max` 的数字（2026-12-05 体检）。本仓库已按第 5 步适配，但已发布的 0.28.0 接受 swift-demangling `..< 0.8.0`：那批改动要按 0.8.0 发，否则 0.28.0 的用户一升级就丢掉所有带无关联值 case 的枚举。
+- swift-demangling 的 `next` 按上游规则拒绝空的类型 mangling 与超过 `Int32.max` 的数字（2026-12-05 体检）。本仓库已按第 5 步适配，但已发布的 0.28.0 接受 swift-demangling `..< 0.8.0`：那批改动要按 0.8.0 发，否则 0.28.0 的用户一升级就丢掉所有带无关联值 case 的枚举。（2026-12-22：它实际随 0.7.5 发出，0.28.1 改为把依赖上限收到 0.7.5 以下。）
 - RuntimeViewer 的 release 工作流还在 macOS 26 runner 与 Xcode 26.4 上；本仓库下次发版要求 Swift 6.4 以后，它要跟着换到 Xcode 27。
 - ~~`main` 的 ruleset（12611062）按名字要求 `Execute tests on macOS (macos-26, 26.6, debug)` 与 `release` 两项检查；矩阵改成 `xcode-27` / `27.2` 后检查名变成 `(xcode-27, 27.2, …)`。~~ 收尾时（2026-12-06）已改成新名字。CI 在 `xcode-27` runner 上还没跑过，第一次是下一个进 `main` 的 PR。
 

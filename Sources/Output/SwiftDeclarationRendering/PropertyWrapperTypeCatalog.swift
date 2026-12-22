@@ -32,7 +32,12 @@ public enum WrappedValueAccessorSymbol {
     }
 
     /// `nil` when `symbolNode` is not an accessor of a variable named
-    /// `wrappedValue`.
+    /// `wrappedValue`, or is one another module added to the type.
+    ///
+    /// `@propertyWrapper` is written on the type's declaration and needs a
+    /// `wrappedValue` from the declaring module, so an extension elsewhere
+    /// makes no wrapper: SwiftUICore extends `Swift.Optional` with one, and
+    /// every stored `_x: T?` of the image read as wrapper storage.
     public static func shape(of symbolNode: Node) -> Shape? {
         var node = symbolNode
         var isSetter = false
@@ -52,8 +57,35 @@ public enum WrappedValueAccessorSymbol {
                 return nil
             }
         }
-        guard node.kind == .variable, node.children.first(where: { $0.kind == .identifier })?.text == "wrappedValue" else { return nil }
+        guard node.kind == .variable, node.children.first(where: { $0.kind == .identifier })?.text == "wrappedValue",
+              !isDeclaredInExtensionOfAnotherModulesType(node)
+        else { return nil }
         return Shape(isSetter: isSetter, typeNode: node.children.first(where: { $0.kind == .type }))
+    }
+
+    /// Whether the variable's context is an `extension(module, extendedType,
+    /// ?genericSignature)` written outside the module declaring the extended
+    /// type. A type whose module the tree does not say counts as the
+    /// extension's own.
+    private static func isDeclaredInExtensionOfAnotherModulesType(_ variableNode: Node) -> Bool {
+        guard let extensionNode = variableNode.firstChild, extensionNode.kind == .extension,
+              let extendingModuleName = extensionNode.firstChild?.text,
+              let extendedTypeNode = extensionNode.children.at(1),
+              let extendedTypeModuleName = moduleName(declaring: extendedTypeNode)
+        else { return false }
+        return extendedTypeModuleName != extendingModuleName
+    }
+
+    /// The module a type is declared in, through its enclosing contexts; a
+    /// type declared in an extension belongs to the extension's module, which
+    /// is that node's first child too.
+    private static func moduleName(declaring typeNode: Node) -> String? {
+        var context: Node? = typeNode
+        while let current = context {
+            if current.kind == .module { return current.text }
+            context = current.firstChild
+        }
+        return nil
     }
 }
 

@@ -20,8 +20,8 @@ struct SwiftFixture.StaticMembers.StaticMemberStructTest {
     static SwiftFixture.StaticMembers.StaticMemberStructTest.staticGenericMethod<A>(A) -> A
 }
 class SwiftFixture.StaticMembers.StaticMemberClassTest {
-    /* [Getter] */ class static SwiftFixture.StaticMembers.StaticMemberClassTest.classComputed.getter : Swift.Int
-    /* [Method] */ class func static SwiftFixture.StaticMembers.StaticMemberClassTest.classMethod() -> Swift.Int
+    /* [Getter] */ class SwiftFixture.StaticMembers.StaticMemberClassTest.classComputed.getter : Swift.Int
+    /* [Method] */ class func SwiftFixture.StaticMembers.StaticMemberClassTest.classMethod() -> Swift.Int
     /* [ Init ] */ SwiftFixture.StaticMembers.StaticMemberClassTest.__allocating_init() -> SwiftFixture.StaticMembers.StaticMemberClassTest
 
     /* Allocator */
