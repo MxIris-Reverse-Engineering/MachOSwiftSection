@@ -4,7 +4,7 @@
 
 所有非平凡变更以提案形式落盘，一次改动 = 一份提案文件，从调研到落地全生命周期原地更新。状态机：`Draft` → `In Review` → `Accepted` → `In Progress` → `Implemented`，另有 `Rejected` / `Deferred` / `Withdrawn`；被否的提案保留不删。
 
-**编号在落地时分配**（2026-08-24 起，成因：多线并行下创建期取号必撞——0008→0009、0009→0010 各让位一次，opaque 归属提案 0005→0006→0011 两次改号）：创建期文件名用 `draft-<slug>.md` 不占号、状态表编号列写 `draft`；合入长寿命共享分支（main / next）的落地 commit 里 fetch 全部远程共享分支、取 `Evolutions/` 编号全局最大值 +1，改名与互链同批完成。残余撞号以先推上共享分支者为准。in-flight 提案用 slug 引用；**代码与 fixture 注释引用提案只用 slug，不写编号**。演进账本 ProjectEvolutionLog 的节号同规则落地时取。存量 0001–0011 不动。
+**编号在落地时分配**（2026-08-24 起，成因：多线并行下创建期取号必撞——0008→0009、0009→0010 各让位一次，opaque 归属提案 0005→0006→0011 两次改号）：创建期文件名用 `draft-<slug>.md` 不占号、状态表编号列写 `draft`；合入长寿命共享分支（main / next）的落地 commit 里 fetch 全部远程共享分支、取 `Evolutions/` 编号全局最大值 +1，改名与互链同批完成。残余撞号以先推上共享分支者为准。0116、0118、0121、0122 随反汇编移出本仓库，号不再复用（原文在 swift-disassembler 的历史副本里）。in-flight 提案用 slug 引用；**代码与 fixture 注释引用提案只用 slug，不写编号**。演进账本 ProjectEvolutionLog 的节号同规则落地时取。存量 0001–0011 不动。
 
 0116、0118、0121、0122 四份提案与 Deferred 的注解反汇编异常范围草案已随反汇编与代码交叉引用移出本仓库，这四个编号不再复用；早于它们、已随版本发布的 0097、0098、0113 留在这里作历史。
 
@@ -67,7 +67,6 @@
 | [0054](0054-interface-descriptor-only-vtable-members.md) | interface 按 vtable 槽位顺序打印类成员，补上只剩 method descriptor 符号的成员 | Implemented |
 | [0055](0055-group-sources-by-layer.md) | `Sources/` 按层分组 | Implemented |
 | draft | [静态布局引擎读取 accessor thunk 背后的字段类型](draft-static-layout-through-accessor-thunks.md) | Draft |
-| draft | [进程内也读出泛型 View 的 `Body`：从镜像的磁盘文件读 accessor thunk](draft-in-process-accessor-thunks-from-file.md) | In Progress |
 | [0056](0056-visibility-regions.md) | 标记模式：一次打印全量 interface，并标出每段内容受哪个开关控制 | Implemented |
 | [0057](0057-reading-context-migration.md) | 读取接口统一到 ReadingContext：传 machO 与直接用指针的旧接口废弃 | Implemented |
 | [0058](0058-swift-section-kit.md) | 把 swift-section 的功能抽成 SwiftSectionKit 库，CLI 只剩一层包装 | Implemented |
@@ -134,4 +133,5 @@
 | [0117](0117-fixture-walk-snapshots.md) | fixture 测试改为遍历快照与测试时现编，fixture 改名 SwiftFixture，基准换 Xcode 27.2 | Implemented |
 | [0119](0119-outlined-accessor-thunks.md) | 读出被 machine outliner 拆开的 accessor thunk：outlined helper、opaque 类型分支与 re-export 依赖 | Implemented |
 | [0120](0120-runtime-built-thunk-types.md) | 读出第三方 app 里在运行时拼类型的 accessor thunk | Implemented |
+| [0123](0123-in-process-accessor-thunks-from-file.md) | 进程内也读出泛型 View 的 `Body`：从镜像的磁盘文件读 accessor thunk | Implemented |
 | [cross-repository RuntimeViewer 0127](https://github.com/MxIris-Reverse-Engineering/RuntimeViewer/blob/next/Documentations/Evolutions/0127-index-memory-slimming.md) | 索引瘦身：ObjC 成员打印时才解析，Swift 符号索引紧凑存放：由 RuntimeViewer 维护唯一提案；本库的部分是 Swift 符号索引改用平铺的偏移表（`SymbolRowOffsetTable`）与每行 4 字节的根节点下标（`RootNodeIndexTable`）、`symbolRowsByKind` 冻结时收紧容量，`TypeDefinition` / `ExtensionDefinition` 的成员装进按需分配的盒子；跟上 MachOObjCSection 的按需解析，删掉没有调用方的 `ObjCInterfaceIndexerClassHierarchyProvider` 与 `registerObjCClassHierarchyProvider(_:)`，`objc dump` 共用一个解析会话 | In Progress |

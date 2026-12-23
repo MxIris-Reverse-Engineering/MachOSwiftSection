@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Draft - 进程内也读出泛型 View 的 Body</title>
+<title>0123 - 进程内也读出泛型 View 的 Body</title>
 <style id="proposal-page-style">
 /* Evolution proposal page, shared style (style A, "Apple documentation").
    The source is ProposalPage.css next to the proposals. Pages do not link it: Quick Look
@@ -177,15 +177,15 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <div class="page">
 
 <header class="doc-header">
-  <p class="eyebrow"><span class="crumb">MachOSwiftSection</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
-  <h1><span class="proposal-number">Draft</span> 进程内也读出泛型 View 的 <code>Body</code>：从镜像的磁盘文件读 accessor thunk</h1>
+  <p class="eyebrow"><span class="crumb">MachOSwiftSection</span><span class="crumb">Evolutions</span><span class="crumb">0123</span></p>
+  <h1><span class="proposal-number">0123</span> 进程内也读出泛型 View 的 <code>Body</code>：从镜像的磁盘文件读 accessor thunk</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
+    <div><dt>状态</dt><dd><span class="status status-implemented">Implemented</span></dd></div>
     <div><dt>最后更新</dt><dd>2026-12-23</dd></div>
     <div><dt>项目类型</dt><dd>库</dd></div>
     <div><dt>分支</dt><dd><code>feature/in-process-accessor-thunks-from-file</code>；MachOKit fork <code>fix/release-descriptors-after-mapping</code></dd></div>
     <div><dt>关联提案</dt><dd><a href="0028-offline-opaque-accessor-thunk-resolution.md">0028</a>、<a href="0119-outlined-accessor-thunks.md">0119</a>、<a href="0120-runtime-built-thunk-types.md">0120</a>、<a href="0066-concurrent-definition-printing.md">0066</a>、<a href="draft-static-layout-through-accessor-thunks.md">静态布局草案</a></dd></div>
-    <div><dt>原文</dt><dd><code>draft-in-process-accessor-thunks-from-file.md</code></dd></div>
+    <div><dt>原文</dt><dd><code>0123-in-process-accessor-thunks-from-file.md</code></dd></div>
   </dl>
 </header>
 
@@ -584,7 +584,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>20 条，最近一条：实现完成，待用户看过后收尾</summary>
+    <summary>21 条，最近一条：状态改为 Implemented，编号取 0123</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -610,6 +610,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
           <tr><td class="numeric">2026-12-23</td><td>晚注册的缓存组由结果表自己清</td><td>注册表只认领登记时已有的组；改注册表要动 MachOKitExtensions 并发版（0120 的后续项），这里不等它。</td></tr>
           <tr><td class="numeric">2026-12-23</td><td>不写使用指南，不登记新术语</td><td>宿主不用改代码；实现说明与模块文档已同批更新，新类型都是内部的。</td></tr>
           <tr><td class="numeric">2026-12-23</td><td>实现完成，待用户看过后收尾</td><td>功能分支已推送，在本地合进 <code>next</code>，未推送。</td></tr>
+          <tr><td class="numeric">2026-12-23</td><td>状态改为 Implemented，编号取 0123</td><td>用户看过改动前后的输出，合进 <code>next</code> 并推送。0121、0122 随反汇编移出本仓库时说明不再复用，所以跳过。不配使用指南，没有新术语。</td></tr>
         </tbody>
       </table>
       </div>

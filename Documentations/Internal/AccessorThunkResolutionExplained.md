@@ -500,7 +500,7 @@ cache 里的 GOT 槽是 dyld 填好的地址，指向的东西可能在别的镜
 
 ## 进程内怎么读
 
-在进程内读（`MachOImage`）有两个来源，各答各能答的（提案 [in-process-accessor-thunks-from-file](../Evolutions/draft-in-process-accessor-thunks-from-file.md)）：
+在进程内读（`MachOImage`）有两个来源，各答各能答的（提案 [in-process-accessor-thunks-from-file](../Evolutions/0123-in-process-accessor-thunks-from-file.md)）：
 
 | 问什么 | 谁来答 |
 |---|---|
