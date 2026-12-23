@@ -55,7 +55,7 @@ SwiftDeclarationRendering 是 dump 与 interface **共用的渲染引擎**：两
 - **类型名经 `DemangleResolver` 打印，不拼文本**：模块选择器和 `any` 只有走 resolver 才能到达注释里的类型名。
 - **长类型拆行只在最终输出上做一次**，不在打印器内部做。见 [`MultilineTypeFormatting`](SwiftDeclarationRendering/MultilineTypeFormatting.md#契约与陷阱)。
 - **runtime metatype 只经 `RuntimeTypeNameDemangling.node(forMetatype:)` 变成 node**，不直接 demangle `_mangledTypeName`。
-- **进程内借用文件读取器只经 `LoadedImageThunkAnswers`**：同一个镜像可以并行打印，`MachOFile` 不行，所以读文件都在它的锁里，换大栈线程在拿锁之前。它读出的树不带文件的坐标。
+- **进程内借用文件读取器只经 `LoadedImageThunkAnswers`**：同一个镜像可以并行打印，`MachOFile` 不行，所以读文件都在它那把全进程的锁里，换大栈线程在拿锁之前。它读出的树不带文件的坐标。
 - **本模块的四个每镜像缓存都是 `SharedCache`**，清除组在 `SharedCacheEvictionGroup+SwiftDeclarationRendering.swift`：`propertyWrapperCatalog`、`multiPayloadEnumDescriptors`、`dependentMemberProjection` 不 `follows` 别的组；`loadedImageThunkAnswers` 跟着 `swiftSymbolStore`，因为它在碰到第一个 thunk 时才注册，晚于 indexer 认领的时刻。进程内嵌套偏移树的记忆（`RuntimeFieldLayoutMemo`）是全进程的，不按镜像清。
 
 ## 测试锚点

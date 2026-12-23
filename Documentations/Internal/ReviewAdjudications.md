@@ -1473,3 +1473,33 @@
 - **为什么不修**：`==` 只给 `CommandRequestMappingTests` 比较命令行映射出的请求用，漏一个字段的后果是测试里两个不同的请求被判相等、某条映射测试失去区分力，不影响产品行为；用 `Mirror` 数存储属性的绊线测试要随字段数改，维护成本不比它防的错小。
 - **既往修复**：无。
 - **复审条件**：`DumpRequest` 的 `Equatable` 被测试以外的代码用上（例如宿主拿它判断请求是否变化、要不要重跑），就改成按字段分组的结构，让编译器再合成 `==`。
+
+---
+
+## A120 — 读进程内 thunk 时，按依赖文件的键建的缓存没有主人（2026-12-23 in-process-accessor-thunks-from-file 自审第 1 轮 R1-2，**不修**）
+
+- **裁决**：属实，不在这条分支上修；提案后续项里记着。
+- **发现**：`LoadedImageThunkAnswers` 只为 thunk 所在的文件登记主人。读 thunk 途中，`MachOThunkEnvironment.exportedSymbolNames(atAddress:in:)`、外部描述符的展开会按别的文件的键建导出名表和符号表，提问镜像释放后没人清。
+- **复现**：读代码可证。进程内读 SwiftUI 的 13 条泛型 conformer，会留下 SwiftUICore 等文件的条目。
+- **与基线对比**：离线读法在基线上就有同样的缺口（indexer 只认领自己准备的镜像）；进程内以前不读文件，所以在进程内是新出现的。
+- **为什么不修**：条目按文件的键存，再读还是用这一份，所以总量以「被引用到的依赖文件数」为限，不随打开的镜像增长；宿主在内存压力下调 `evictImagesWithoutLiveOwners()` 就会清掉。要精确归属，得让 `SharedCacheRegistry` 能列出一段时间里新建的条目，这要改 MachOKitExtensions 并发版。
+- **复审条件**：有宿主实测到这部分内存成为问题；或 `SharedCacheRegistry` 为「晚注册的组」改设计时，一并处理。
+
+---
+
+## A121 — `AccessorThunkIdentity` 不含是哪个文件，两个独立文件的 thunk 偏移相同会串（2026-12-23 in-process-accessor-thunks-from-file 自审第 1 轮 R1-7，**不修**）
+
+- **裁决**：属实，概率极低，不修。
+- **发现**：候选账本与分支选择以「坐标种类加数字」认 thunk。一次改写若碰到两个都不在 cache 里的文件各自的嵌套 thunk，而它们的文件偏移恰好相同，第二个的候选不入账，分支选择也会同时作用到两个。
+- **复现**：只能构造，没有真实样本。cache 里的镜像不会撞：偏移都从共享区起点算。
+- **与基线对比**：基线的账本只以偏移为键，离线展开外部镜像时同样如此；这次加上坐标种类，已经比基线多分出一层。
+- **复审条件**：普查里出现两个独立文件互相嵌套 opaque 类型的样本。
+
+---
+
+## A122 — 文件与答案按加载地址记住，镜像卸载后地址被复用会答错（2026-12-23 in-process-accessor-thunks-from-file 自审第 1 轮 R1-8，**误报**）
+
+- **裁决**：触发条件不成立。
+- **发现**：`dlclose` 掉 thunk 所在的镜像，另一个镜像加载到同一地址，旧答案会用到新镜像上。
+- **为什么是误报**：dyld 从不卸载带 ObjC 数据的镜像（dyld 源码 `Loader.h` 的 `neverUnload`：「part of launch or has non-unloadable data (e.g. objc, tlv)」），而编译器给每个 Swift 镜像都写 `__objc_imageinfo`，有 thunk 的镜像一定是 Swift 镜像。
+- **复审条件**：Swift 编译器在 Darwin 上不再写 `__objc_imageinfo`，或 dyld 改了卸载规则。

@@ -203,6 +203,10 @@ extension Node {
 
         private(set) var didResolveAnyReference = false
 
+        /// Whether a branch put in place was expanded already; see
+        /// ``AccessorThunkBranch/holdsExpansion``.
+        private(set) var didTakeExpansion = false
+
         init(
             reader: AccessorThunkReferenceReader<MachO>,
             ownerLayout: AccessorThunkOwnerLayout = .unknown,
@@ -222,14 +226,16 @@ extension Node {
             state.candidateLedger?.record(underlyingTypes, for: thunk)
             // Index 0 is the branch the current platform takes; a caller
             // rendering the other branches selects one by index.
-            guard let typeNode = reader.typeNode(
-                ofBranchAt: state.branchSelection[thunk] ?? 0,
+            guard let branch = reader.branch(
+                at: state.branchSelection[thunk] ?? 0,
                 among: underlyingTypes,
                 ofReferenceAt: index,
                 ownerLayout: ownerLayout,
                 rewriteState: state
             ) else { return node }
             didResolveAnyReference = true
+            if branch.holdsExpansion { didTakeExpansion = true }
+            let typeNode = branch.typeNode
             // Unwrapped so the result composes where a type belongs — a
             // `.type` envelope nested inside a generic argument list renders
             // as an extra level.
@@ -293,7 +299,7 @@ extension Node {
         /// answer and the **first** — the branch the current OS takes — is
         /// substituted here. The others are not lost: they are what
         /// ``AccessorThunkResolving`` vends to a host that wants to show them.
-        private func resolvingAccessorFunctionReferences(in node: Node, ownerLayout: AccessorThunkOwnerLayout) -> Node? {
+        private func resolvingAccessorFunctionReferences(in node: Node, ownerLayout: AccessorThunkOwnerLayout) -> UnderlyingTypeContent? {
             guard node.contains(Node.Kind.accessorFunctionReference) else { return nil }
 
             // The tree is an opaque type's underlying type, which
@@ -309,8 +315,17 @@ extension Node {
             guard rewriter.didResolveAnyReference else { return nil }
             // Unwrap the `.type` envelope the way the pre-existing path does,
             // so both feed the parameter substitution the same shape.
-            if rewritten.kind == .type, let firstChild = rewritten.firstChild { return firstChild.copy() }
-            return rewritten
+            let content = if rewritten.kind == .type, let firstChild = rewritten.firstChild { firstChild.copy() } else { rewritten }
+            return UnderlyingTypeContent(node: content, holdsExpansion: rewriter.didTakeExpansion)
+        }
+
+        /// An opaque type's underlying type, ready for its parameters to be
+        /// bound.
+        private struct UnderlyingTypeContent {
+            let node: Node
+            /// Whether part of it was expanded already; see
+            /// ``AccessorThunkBranch/holdsExpansion``.
+            var holdsExpansion = false
         }
 
         /// The underlying type an opaque type expands to, or `nil` when the
@@ -327,21 +342,26 @@ extension Node {
         /// argument thrown away. Kept, the reference prints as
         /// `accessor function at N` (the wording both printers already use for
         /// a kind-9 field record) inside an otherwise complete type.
-        private func underlyingTypeContent(of underlyingTypeArgumentNode: Node, ownerLayout: AccessorThunkOwnerLayout) -> Node? {
-            if let resolvedNode = resolvingAccessorFunctionReferences(in: underlyingTypeArgumentNode, ownerLayout: ownerLayout) {
-                return resolvedNode
+        private func underlyingTypeContent(of underlyingTypeArgumentNode: Node, ownerLayout: AccessorThunkOwnerLayout) -> UnderlyingTypeContent? {
+            if let resolved = resolvingAccessorFunctionReferences(in: underlyingTypeArgumentNode, ownerLayout: ownerLayout) {
+                return resolved
             }
             if underlyingTypeArgumentNode.kind == .type, let firstChild = underlyingTypeArgumentNode.firstChild {
-                return firstChild.copy()
+                return UnderlyingTypeContent(node: firstChild.copy())
             }
             if underlyingTypeArgumentNode.contains(Node.Kind.accessorFunctionReference) {
-                return underlyingTypeArgumentNode.copy()
+                return UnderlyingTypeContent(node: underlyingTypeArgumentNode.copy())
             }
             return nil
         }
 
-        fileprivate func expandingNestedOpaqueTypes(in node: Node) -> Node {
-            guard node.contains(Node.Kind.opaqueType) else { return node }
+        ///
+        /// `holdsExpansion` says that some were expanded before the
+        /// substitution (``AccessorThunkBranch/holdsExpansion``): the rewrite
+        /// that expands them afterwards also reduces the members the
+        /// substitution made concrete, so it runs all the same.
+        fileprivate func expandingNestedOpaqueTypes(in node: Node, holdsExpansion: Bool = false) -> Node {
+            guard holdsExpansion || node.contains(Node.Kind.opaqueType) else { return node }
             guard state.expansionDepth < Self.maximumNestedExpansionDepth else {
                 #log(.info, "opaque type expansion reached the nesting limit \(Self.maximumNestedExpansionDepth, privacy: .public) — leaving the innermost reference unexpanded")
                 return node
@@ -464,10 +484,10 @@ extension Node {
             // context is what names an argument the thunk reads.
             let ownerLayout = readOpaqueType.ownerLayout
             guard let underlyingTypeArgumentNode,
-                  let resolvedNode = underlyingTypeContent(of: underlyingTypeArgumentNode, ownerLayout: ownerLayout)
+                  let content = underlyingTypeContent(of: underlyingTypeArgumentNode, ownerLayout: ownerLayout)
             else { return nil }
-            let substituted = OpaqueTypeGenericParameterRewriter(machO: machO, typeList: allTypeList).rewrite(resolvedNode)
-            return expandingNestedOpaqueTypes(in: substituted)
+            let substituted = OpaqueTypeGenericParameterRewriter(machO: machO, typeList: allTypeList).rewrite(content.node)
+            return expandingNestedOpaqueTypes(in: substituted, holdsExpansion: content.holdsExpansion)
         }
 
         /// Whether `baseTypeNode` is a nominal type a projection can start

@@ -78,7 +78,7 @@
 | 低 | 只剩 metadata record 可读时，class 类型的 metadata 实参不命名（`MetadataNaming` 读 record 只认 struct / enum / optional） | 求值器命名层 | 有符号（本镜像的 `…CN`）或导出名（cache 里别的镜像，第 9 批）时 class 也能命名 |
 | 已修 | 进程内路径拒绝泛型 conformer、class conformer 没接，也没有分支注释与字段 | `SwiftDeclarationRendering`、`SwiftThunkAnalysis` | 第 10 批：去镜像的磁盘文件里用离线读法读。以前写着「离线路径已覆盖这些」，而 RuntimeViewer 默认只走进程内，那边一直是占位 |
 | 中 | 离线读法漏写别的镜像里私有类型的标识 | 未定 | SwiftUI 的 13 条泛型 conformer 里有 9 条，离线印 `SwiftUI.StaticSourceWriter`，进程内带着 `in _C74F…`；原因没查 |
-| 低 | 关联类型没化简到底 | `DependentMemberProjection` | GameControllerSettingsUI 有一条停在 `PickerOption<…>.PickerContent._IdentifiedView`，runtime 能再化简一步 |
+| 低 | 关联类型没化简到底 | `ThunkTypeNodeBuilder`、`OpaqueTypeRewriter` | GameControllerSettingsUI 有一条停在 `PickerOption<…>.PickerContent._IdentifiedView`，runtime 能再化简一步。参数只遵循一个协议时，编译器写成员不带协议名（`7ElementQz`），thunk 里拼出的成员（`associatedTypeNode`）也不带，`projectedAssociatedTypeWitness` 不查这种；离线展开之后也不再回头看里层刚变具体的成员 |
 | 低 | 模拟器里的第三方 app 推断不到运行时的 cache，要靠 `--dependency-search-path` | CLI / 宿主 | 宿主（RuntimeViewer）知道设备对应的运行时，可以自己传 |
 | 记录 | `_swift_runtimeSupportsNoncopyableTypes` 的 GOT 槽在 cache 文件里是 0，标志判定不了 | `AccessorThunkAnalyzer` | 第 9 批起两遍各读出一个类型时，认出「什么都不调、直接答 `$sytN + 8`」那支是给旧 runtime 的替身、取另一支（以前靠「条件为假先跑」碰巧拿到支持那一支）；改成读 cache 的 patch table 才能真正判定，不值得 |
 | 记录 | `CacheImageResolver.image(containing:)` 按「最大不超过的加载地址」归属，会把镜像间区域归给前一个镜像 | `SwiftThunkAnalysis` | 无害，索引落空后走跳板识别 |

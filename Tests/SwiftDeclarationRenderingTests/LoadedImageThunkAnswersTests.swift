@@ -80,7 +80,7 @@ struct LoadedImageThunkAnswersTests {
         // An owner of the image, as an indexer is one.
         let owner = NSObject()
         registry.registerLiveOwner(ObjectIdentifier(owner), for: SharedCacheKey(machOImage))
-        weak var answers = LoadedImageThunkAnswers.answers(for: machOImage)
+        weak let answers = LoadedImageThunkAnswers.answers(for: machOImage)
         try #require(answers != nil, "the cache keeps the answers")
         #expect(answers?.underlyingTypes(of: thunk).isEmpty == false)
         #expect(!registry.presentGroups(for: fileKey).isEmpty)
@@ -92,6 +92,73 @@ struct LoadedImageThunkAnswersTests {
         #expect(!registry.hasLiveOwners(for: fileKey))
         #expect(registry.presentGroups(for: fileKey).isEmpty, "\(registry.presentGroups(for: fileKey))")
         withExtendedLifetime(owner) {}
+    }
+
+    /// Two images may refer to thunks of a third: SwiftUI and SwiftUICore
+    /// both to SwiftUICore's. A cache first used while one of them reads
+    /// registers after the other's table knows the file, and whichever goes
+    /// last has to take it along.
+    @Test func aFileTwoTablesReadLosesItsCachesWithTheLastOfThem() throws {
+        let machOImage = try LoadedThunkProbe.loadedImage()
+        let thunk = try #require(try LoadedThunkProbe.thunks().first)
+        let machOFile = try #require(LoadedImageFile(of: machOImage)).machO
+        let fileKey = SharedCacheKey(machOFile)
+        LoadedImageFileCacheOwnership.waitUntilRelinquished()
+        try #require(!SharedCacheRegistry.shared.hasLiveOwners(for: fileKey))
+
+        var first: LoadedImageThunkAnswers? = LoadedImageThunkAnswers()
+        #expect(first?.underlyingTypes(of: thunk).isEmpty == false)
+        let lateCache = SharedCache<NSObject>(evictionGroup: SharedCacheEvictionGroup("LoadedImageThunkAnswersTests.late"))
+        _ = lateCache.storage(in: machOFile) { _ in NSObject() }
+        var second: LoadedImageThunkAnswers? = LoadedImageThunkAnswers()
+        #expect(second?.underlyingTypes(of: thunk).isEmpty == false)
+
+        first = nil
+        LoadedImageFileCacheOwnership.waitUntilRelinquished()
+        #expect(lateCache.contains(in: machOFile), "the second table still reads the file")
+        second = nil
+        LoadedImageFileCacheOwnership.waitUntilRelinquished()
+        #expect(!lateCache.contains(in: machOFile))
+        #expect(!SharedCacheRegistry.shared.hasLiveOwners(for: fileKey))
+    }
+
+    /// A file's readers are not cleared for concurrent use, and two images'
+    /// tables may read the same file, or files whose caches they share.
+    @Test func noTwoTablesReadAtOnce() async throws {
+        let thunks = try LoadedThunkProbe.thunks()
+        let resolver = OverlapCountingResolver()
+        await AccessorThunkResolution.$taskResolver.withValue(resolver) {
+            await withTaskGroup(of: Void.self) { group in
+                for _ in 0 ..< 8 {
+                    let answers = LoadedImageThunkAnswers()
+                    for thunk in thunks {
+                        group.addTask { _ = answers.underlyingTypes(of: thunk) }
+                    }
+                }
+            }
+        }
+        #expect(resolver.readCount == 8 * thunks.count)
+        #expect(resolver.greatestOverlap == 1)
+    }
+}
+
+/// Counts how many of its readings run at once, each kept up long enough for
+/// another to start.
+private final class OverlapCountingResolver: AccessorThunkResolving, @unchecked Sendable {
+    private let lock = NSLock()
+    private var runningCount = 0
+    private(set) var readCount = 0
+    private(set) var greatestOverlap = 0
+
+    func underlyingTypes(forAccessorThunkAt offset: Int, in machO: MachOFile, ownerLayout: AccessorThunkOwnerLayout) -> [ConditionalUnderlyingType] {
+        lock.withLock {
+            runningCount += 1
+            readCount += 1
+            greatestOverlap = max(greatestOverlap, runningCount)
+        }
+        Thread.sleep(forTimeInterval: 0.002)
+        lock.withLock { runningCount -= 1 }
+        return []
     }
 }
 

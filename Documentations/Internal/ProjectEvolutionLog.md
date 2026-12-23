@@ -4047,8 +4047,8 @@
 - **关键决策**：
   - **从文件读，不另写读内存的环境**：离线读取器靠 bind 名与 rebase 认出 thunk 调了谁，内存里这些已经是地址。按地址找到已加载镜像，再找到 UUID 相同的磁盘文件，把地址换成文件里的偏移，之后走同一段代码。
   - **runtime 答得出的以 runtime 为准**，文件补另一支：它化简得更彻底，也是程序真正拿到的类型。
-  - **文件读取串行**：进程内打印允许并行，`MachOFile` 不行。`LoadedImageThunkAnswers` 每个镜像一把锁，每个 thunk 只读一次，换大栈线程在拿锁之前。
-  - **文件一侧的缓存由它登记成主人**，随镜像的符号索引一起清掉；放手要转到一个队列上做，因为注册表是在自己的锁里清除的。
+  - **文件读取串行**：进程内打印允许并行，`MachOFile` 不行。`LoadedImageThunkAnswers` 用全进程一把锁，每个 thunk 只读一次，换大栈线程在拿锁之前。最初是每个镜像一把，自审指出两个镜像的表会同时读同一个文件。
+  - **文件一侧的缓存有主人**：每个已加载镜像的文件在进程里只开一份，由用到它的各张表共有，最后一张没了就清掉；放手要转到一个队列上做，因为注册表是在自己的锁里清除的。
   - **先让 MachOKit 映射完就关描述符**：打开系统缓存原来常驻 82 个，注入别的 app 时占的是那个 app 的 256 个额度。
   - **给常量 metadata 起名只解那一个名字**：以前为它建整个镜像的反混淆索引，SwiftUI 要两秒。
 - **落地模块**：`SwiftThunkAnalysis`（`LoadedImageFile`、`MetadataNaming`、`MachOThunkEnvironment`）、`SwiftDeclarationRendering`（`AccessorThunkReferenceReader`、`LoadedImageThunkAnswers`、`InProcessAccessorFunctionResolution`、`Node+OpaqueType`）、`Package.swift`（MachOKit 下限 0.55.107）、CI 的单线程池步骤。

@@ -27,6 +27,15 @@ struct AccessorThunkIdentity: Hashable {
     let index: Int
 }
 
+/// One branch of a thunk, as a rewrite puts it in the reference's place.
+struct AccessorThunkBranch {
+    let typeNode: Node
+    /// Whether opaque types the thunk yielded were expanded already, before
+    /// the rewrite binds the parameters of the thunk's owner. Whatever it
+    /// does with an expansion once they are bound is then still to be done.
+    let holdsExpansion: Bool
+}
+
 /// Reads the thunks the kind-9 references of one tree point at, from
 /// whichever reader the tree came from: a file's are read there, a loaded
 /// image's in the file the image was loaded from
@@ -58,25 +67,26 @@ struct AccessorThunkReferenceReader<MachO: MachOSwiftSectionRepresentableWithCac
         return answers.underlyingTypes(ofThunkAtLoadedAddress: loadedAddress, ownerLayout: ownerLayout)
     }
 
-    /// The type of one branch, as a tree the rest of the rewrite can go on
-    /// with. `underlyingTypes` is what the thunk was read as.
+    /// One branch, as a tree the rest of the rewrite can go on with, or `nil`
+    /// when there is no such branch or it cannot be told. `underlyingTypes`
+    /// is what the thunk was read as.
     ///
     /// A file's branch may refer to opaque types of the same file, which the
     /// rewrite expands next. A loaded image's comes back expanded: its
     /// references count the file's offsets, which mean nothing to a rewrite
     /// that reads the process.
-    func typeNode(
-        ofBranchAt branchIndex: Int,
+    func branch(
+        at branchIndex: Int,
         among underlyingTypes: [ConditionalUnderlyingType],
         ofReferenceAt index: Int,
         ownerLayout: AccessorThunkOwnerLayout,
         rewriteState: Node.OpaqueTypeRewriteState
-    ) -> Node? {
+    ) -> AccessorThunkBranch? {
         guard underlyingTypes.indices.contains(branchIndex) else { return nil }
         guard machO.asMachOFile == nil, let (answers, loadedAddress) = loadedThunk(ofReferenceAt: index) else {
-            return underlyingTypes[branchIndex].typeNode
+            return AccessorThunkBranch(typeNode: underlyingTypes[branchIndex].typeNode, holdsExpansion: false)
         }
-        return answers.expandedTypeNode(ofBranchAt: branchIndex, ofThunkAtLoadedAddress: loadedAddress, ownerLayout: ownerLayout, rewriteState: rewriteState)
+        return answers.branch(at: branchIndex, ofThunkAtLoadedAddress: loadedAddress, ownerLayout: ownerLayout, rewriteState: rewriteState)
     }
 
     private func loadedThunk(ofReferenceAt index: Int) -> (answers: LoadedImageThunkAnswers, loadedAddress: UInt)? {
