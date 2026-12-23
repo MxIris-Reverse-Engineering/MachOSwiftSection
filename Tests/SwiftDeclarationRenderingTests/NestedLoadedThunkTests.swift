@@ -77,6 +77,16 @@ struct NestedLoadedThunkTests {
         #expect(outer.loaded.conditionalCandidates.count == 4, "\(Self.branchTexts(outer.loaded))")
     }
 
+    /// `Both` holds `inner(_:)` twice: once itself, read in the process, and
+    /// once inside `Outer`'s thunk, read in the file. It is one thunk all the
+    /// same. Told apart, it was listed twice, and asking for its other branch
+    /// changed one of the two places, for a type no system has.
+    @Test func aThunkMetByBothReadersIsOneThunk() throws {
+        let both = try witness(of: "Both")
+        #expect(Self.branchTexts(both.loaded) == Self.branchTexts(both.file))
+        #expect(both.loaded.conditionalCandidates.count == 4, "\(Self.branchTexts(both.loaded))")
+    }
+
     /// `middle(_:)` and `plain(_:)`, which no thunk decides, both name
     /// `Content.Member`, and `Client` binds `Content` to `Leaf`, whose
     /// `Member` is `Int`. In the file they are expanded before `Content` is
@@ -165,6 +175,12 @@ private enum NestedThunkProbe {
         public var body: some Shape {
             if #available(macOS 26.0, *) { return Pair(inner(content), middle(content)) } else { return MemberBox<Content>() }
         }
+    }
+    public struct Both<Content: Shape & Tagged>: Shape {
+        public typealias Member = Content
+        let content: Content
+        public init(content: Content) { self.content = content }
+        public var body: some Shape { Pair(inner(content), Outer(content: content).body) }
     }
     public struct Client: Shape {
         public typealias Member = Never

@@ -63,7 +63,7 @@ final class AccessorFunctionReferenceRewriterTests: MachOSwiftSectionFixtureTest
         AccessorThunkReferenceReader(machO: machOFile, position: .imageOffset, resolver: resolver)
     }
 
-    private static let thunk = AccessorThunkIdentity(position: .imageOffset, index: thunkOffset)
+    private var thunk: AccessorThunkIdentity { AccessorThunkIdentity(ofThunkAt: Self.thunkOffset, in: machOFile) }
 
     @MainActor
     @Test func substitutesTheCurrentBranchByDefault() throws {
@@ -77,7 +77,7 @@ final class AccessorFunctionReferenceRewriterTests: MachOSwiftSectionFixtureTest
     @Test func honorsABranchSelection() throws {
         let rewriter = Node.AccessorFunctionReferenceRewriter(
             reader: reader(resolvedBy: twoBranchResolver()),
-            state: Node.OpaqueTypeRewriteState(branchSelection: [Self.thunk: 1])
+            state: Node.OpaqueTypeRewriteState(branchSelection: [thunk: 1])
         )
         let rewritten = rewriter.rewrite(boxTypeNodeAroundAccessorReference())
         #expect(rewritten.print(using: .default) == "M.Box<Swift.String>")
@@ -91,7 +91,7 @@ final class AccessorFunctionReferenceRewriterTests: MachOSwiftSectionFixtureTest
             state: Node.OpaqueTypeRewriteState(candidateLedger: ledger)
         )
         _ = rewriter.rewrite(boxTypeNodeAroundAccessorReference())
-        let recorded = try #require(ledger.candidatesByThunk[Self.thunk])
+        let recorded = try #require(ledger.candidatesByThunk[thunk])
         #expect(recorded.map { $0.typeNode.print(using: .default) } == ["Swift.Int", "Swift.String"])
         #expect(recorded.map { $0.availability?.isSatisfiedBranch } == [true, false])
     }
@@ -112,7 +112,7 @@ final class AccessorFunctionReferenceRewriterTests: MachOSwiftSectionFixtureTest
     @Test func aSelectionBeyondTheBranchesLeavesTheReferenceInPlace() throws {
         let rewriter = Node.AccessorFunctionReferenceRewriter(
             reader: reader(resolvedBy: twoBranchResolver()),
-            state: Node.OpaqueTypeRewriteState(branchSelection: [Self.thunk: 5])
+            state: Node.OpaqueTypeRewriteState(branchSelection: [thunk: 5])
         )
         let rewritten = rewriter.rewrite(boxTypeNodeAroundAccessorReference())
         #expect(rewritten.print(using: .default) == "M.Box<accessor function at \(Self.thunkOffset)>")

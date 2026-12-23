@@ -50,6 +50,31 @@ struct LoadedImageThunkAnswersTests {
         #expect(answers.readThunkCount == thunks.count)
     }
 
+    /// Reading a framework's first thunk takes half a second. A print that
+    /// needs only what was read before does not wait for it.
+    @Test func aKeptAnswerIsFoundWhileAnotherTableReads() throws {
+        let thunk = try #require(try LoadedThunkProbe.thunks().first)
+        let answers = LoadedImageThunkAnswers()
+        #expect(!answers.underlyingTypes(of: thunk).isEmpty)
+
+        let resolver = HoldingResolver()
+        Thread {
+            AccessorThunkResolution.$taskResolver.withValue(resolver) {
+                _ = LoadedImageThunkAnswers().underlyingTypes(of: thunk)
+            }
+        }.start()
+        defer { resolver.release.signal() }
+        try #require(resolver.isReading.wait(timeout: .now() + 30) == .success)
+
+        let hasAnswered = DispatchSemaphore(value: 0)
+        Thread {
+            _ = answers.underlyingTypes(of: thunk)
+            _ = answers.branch(at: 0, ofThunkAtLoadedAddress: thunk.loadedAddress, ownerLayout: LoadedThunkProbe.ownerLayout, rewriteState: Node.OpaqueTypeRewriteState())
+            hasAnswered.signal()
+        }.start()
+        #expect(hasAnswered.wait(timeout: .now() + 5) == .success)
+    }
+
     /// A stand-in resolver belongs to the task that set it: its answers are
     /// not left for others, and it is not handed theirs.
     @Test func aTasksOwnResolverNeitherReadsNorFillsTheTable() throws {
@@ -116,7 +141,9 @@ struct LoadedImageThunkAnswersTests {
         first = nil
         LoadedImageFileCacheOwnership.waitUntilRelinquished()
         #expect(lateCache.contains(in: machOFile), "the second table still reads the file")
+        #expect(SharedLoadedImageFile.lists(machOImage))
         second = nil
+        #expect(!SharedLoadedImageFile.lists(machOImage))
         LoadedImageFileCacheOwnership.waitUntilRelinquished()
         #expect(!lateCache.contains(in: machOFile))
         #expect(!SharedCacheRegistry.shared.hasLiveOwners(for: fileKey))
@@ -162,6 +189,18 @@ private final class OverlapCountingResolver: AccessorThunkResolving, @unchecked 
     }
 }
 
+/// Goes on reading until it is told to stop.
+private final class HoldingResolver: AccessorThunkResolving {
+    let isReading = DispatchSemaphore(value: 0)
+    let release = DispatchSemaphore(value: 0)
+
+    func underlyingTypes(forAccessorThunkAt offset: Int, in machO: MachOFile, ownerLayout: AccessorThunkOwnerLayout) -> [ConditionalUnderlyingType] {
+        isReading.signal()
+        _ = release.wait(timeout: .now() + 60)
+        return []
+    }
+}
+
 private struct ConstantAccessorThunkResolver: AccessorThunkResolving {
     let typeName: String
 
@@ -174,7 +213,7 @@ private struct ConstantAccessorThunkResolver: AccessorThunkResolving {
 
 extension LoadedImageThunkAnswers {
     fileprivate func underlyingTypes(of thunk: LoadedThunkProbe.Thunk) -> [ConditionalUnderlyingType] {
-        underlyingTypes(ofThunkAtLoadedAddress: thunk.loadedAddress, ownerLayout: AccessorThunkOwnerLayout(genericContext: nil as GenericContext?))
+        reading(ofThunkAtLoadedAddress: thunk.loadedAddress, ownerLayout: LoadedThunkProbe.ownerLayout).underlyingTypes
     }
 }
 
@@ -183,6 +222,9 @@ extension LoadedImageThunkAnswers {
 /// test process.
 private enum LoadedThunkProbe {
     static let moduleName = "LoadedThunkProbe"
+
+    /// `Holder`'s, which is not generic.
+    static let ownerLayout = AccessorThunkOwnerLayout(genericContext: nil as GenericContext?)
 
     struct Thunk: Sendable {
         let fieldName: String

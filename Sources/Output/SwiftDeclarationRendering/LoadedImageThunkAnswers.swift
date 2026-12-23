@@ -44,13 +44,23 @@ final class LoadedImageThunkAnswers: @unchecked Sendable {
     }
 
     private struct Answer {
-        /// As the resolver gave them, references into the file included.
+        /// The thunk, and its types with every reference into the file
+        /// expanded — an opaque type a thunk decides as on a system that
+        /// passes that thunk's version check, which is the branch listed
+        /// first everywhere.
+        let reading: AccessorThunkReading
+        /// The types as the resolver gave them, those references included.
         let fileSideTypes: [ConditionalUnderlyingType]
-        /// The same with those references expanded, each opaque type's thunk
-        /// taking the current platform's branch.
-        let underlyingTypes: [ConditionalUnderlyingType]
 
-        static let unread = Answer(fileSideTypes: [], underlyingTypes: [])
+        static func unread(_ thunk: AccessorThunkIdentity) -> Answer {
+            Answer(reading: AccessorThunkReading(thunk: thunk, underlyingTypes: []), fileSideTypes: [])
+        }
+
+        /// The branch at `index` when nothing in it refers into the file.
+        func branchWithoutOpaqueTypes(at index: Int) -> AccessorThunkBranch? {
+            guard fileSideTypes.indices.contains(index), !fileSideTypes[index].typeNode.contains(Node.Kind.opaqueType) else { return nil }
+            return AccessorThunkBranch(typeNode: fileSideTypes[index].typeNode, holdsExpansion: false)
+        }
     }
 
     private struct State {
@@ -85,17 +95,21 @@ final class LoadedImageThunkAnswers: @unchecked Sendable {
 
     // MARK: - Asking
 
-    /// The types the thunk loaded at `loadedAddress` yields, or none when its
-    /// image has no file, the thunk cannot be read, or what it yields cannot
-    /// be told without the file.
-    func underlyingTypes(ofThunkAtLoadedAddress loadedAddress: UInt, ownerLayout: AccessorThunkOwnerLayout) -> [ConditionalUnderlyingType] {
+    /// The thunk loaded at `loadedAddress` and the types it yields, none when
+    /// its image has no file, the thunk cannot be read, or what it yields
+    /// cannot be told without the file.
+    func reading(ofThunkAtLoadedAddress loadedAddress: UInt, ownerLayout: AccessorThunkOwnerLayout) -> AccessorThunkReading {
         let question = Question(loadedAddress: loadedAddress, ownerLayout: ownerLayout)
-        if AccessorThunkResolution.taskResolver == nil, let known = state.withLockUnchecked({ $0.answersByQuestion[question] }) {
-            return known.underlyingTypes
-        }
+        if let known = keptAnswer(to: question) { return known.reading }
         return readingFiles { answers in
-            answers.answer(to: question).underlyingTypes
+            answers.answer(to: question).reading
         }
+    }
+
+    /// The answer a reading left, unless the task reads thunks its own way.
+    private func keptAnswer(to question: Question) -> Answer? {
+        guard AccessorThunkResolution.taskResolver == nil else { return nil }
+        return state.withLockUnchecked { $0.answersByQuestion[question] }
     }
 
     /// One branch of the thunk as a tree with nothing of the file left in it,
@@ -111,17 +125,15 @@ final class LoadedImageThunkAnswers: @unchecked Sendable {
         rewriteState: Node.OpaqueTypeRewriteState
     ) -> AccessorThunkBranch? {
         let question = Question(loadedAddress: loadedAddress, ownerLayout: ownerLayout)
+        if let branch = keptAnswer(to: question)?.branchWithoutOpaqueTypes(at: branchIndex) { return branch }
         // The rewrite waits for the answer, so its ledgers are in use on one
         // thread at a time.
         nonisolated(unsafe) let rewriteState = rewriteState
         return readingFiles { answers -> AccessorThunkBranch? in
             let answer = answers.answer(to: question)
-            guard answer.underlyingTypes.indices.contains(branchIndex) else { return nil }
-            let fileSideTypeNode = answer.fileSideTypes[branchIndex].typeNode
-            guard fileSideTypeNode.contains(Node.Kind.opaqueType), let file = answers.file(ofImageHolding: loadedAddress) else {
-                return AccessorThunkBranch(typeNode: fileSideTypeNode, holdsExpansion: false)
-            }
-            let typeNode = fileSideTypeNode.expandingNestedOpaqueTypes(in: file.machO, rewriteState: rewriteState)
+            if let branch = answer.branchWithoutOpaqueTypes(at: branchIndex) { return branch }
+            guard answer.fileSideTypes.indices.contains(branchIndex), let file = answers.file(ofImageHolding: loadedAddress) else { return nil }
+            let typeNode = answer.fileSideTypes[branchIndex].typeNode.expandingNestedOpaqueTypes(in: file.machO, rewriteState: rewriteState)
             return typeNode.holdsPositionInImage ? nil : AccessorThunkBranch(typeNode: typeNode, holdsExpansion: true)
         }
     }
@@ -150,17 +162,17 @@ final class LoadedImageThunkAnswers: @unchecked Sendable {
     /// The kept answer, or a new one, kept unless the task reads thunks its
     /// own way: a stand-in's answer is for that task alone.
     private func answer(to question: Question) -> Answer {
-        let isTaskScoped = AccessorThunkResolution.taskResolver != nil
-        if !isTaskScoped, let known = state.withLockUnchecked({ $0.answersByQuestion[question] }) { return known }
+        if let known = keptAnswer(to: question) { return known }
         let answer = read(question)
-        if !isTaskScoped { state.withLockUnchecked { $0.answersByQuestion[question] = answer } }
+        if AccessorThunkResolution.taskResolver == nil { state.withLockUnchecked { $0.answersByQuestion[question] = answer } }
         return answer
     }
 
     private func read(_ question: Question) -> Answer {
         guard let file = file(ofImageHolding: question.loadedAddress),
               let offset = file.offset(forLoadedAddress: question.loadedAddress)
-        else { return .unread }
+        else { return .unread(AccessorThunkIdentity(ofThunkAtLoadedAddress: question.loadedAddress)) }
+        let thunk = AccessorThunkIdentity(ofThunkAt: offset, in: file.machO)
         state.withLockUnchecked { $0.readThunkCount += 1 }
         let fileSideTypes = AccessorThunkResolution.effectiveResolver.underlyingTypes(forAccessorThunkAt: offset, in: file.machO, ownerLayout: question.ownerLayout)
         let underlyingTypes = fileSideTypes.map { fileSideType in
@@ -172,8 +184,8 @@ final class LoadedImageThunkAnswers: @unchecked Sendable {
         // All or nothing, as the reader itself decides for a thunk with one
         // arm unread: the arm that is left would print as the thunk's only
         // type.
-        guard !underlyingTypes.contains(where: { $0.typeNode.holdsPositionInImage }) else { return .unread }
-        return Answer(fileSideTypes: fileSideTypes, underlyingTypes: underlyingTypes)
+        guard !underlyingTypes.contains(where: { $0.typeNode.holdsPositionInImage }) else { return .unread(thunk) }
+        return Answer(reading: AccessorThunkReading(thunk: thunk, underlyingTypes: underlyingTypes), fileSideTypes: fileSideTypes)
     }
 }
 
@@ -202,8 +214,14 @@ extension Node {
 /// One owner for all of them: two would each know only the caches that
 /// registered while they were the one reading, and whichever went last could
 /// leave the other's behind.
+///
+/// The files are found through a table of weak references, not through a
+/// `SharedCache`: that one keeps its entries until the image they are filed
+/// under is evicted, and an image whose thunks another refers to — SwiftUI's
+/// to SwiftUICore's — need never have an owner to evict it for.
 final class SharedLoadedImageFile: @unchecked Sendable {
     let file: LoadedImageFile
+    private let imageHeader: UnsafeRawPointer
     private let ownership: LoadedImageFileCacheOwnership
 
     private struct WeakFile {
@@ -212,13 +230,24 @@ final class SharedLoadedImageFile: @unchecked Sendable {
 
     private static let filesByImageHeader = Mutex<[UnsafeRawPointer: WeakFile]>([:])
 
-    private init(file: LoadedImageFile) {
+    private init(file: LoadedImageFile, imageHeader: UnsafeRawPointer) {
         self.file = file
+        self.imageHeader = imageHeader
         self.ownership = LoadedImageFileCacheOwnership(of: file.machO)
     }
 
     deinit {
         ownership.relinquishLater()
+        // Unless the image's file was opened anew in the meantime.
+        Self.filesByImageHeader.withLockUnchecked { filesByImageHeader in
+            if let entry = filesByImageHeader[imageHeader], entry.file == nil { filesByImageHeader[imageHeader] = nil }
+        }
+    }
+
+    /// Whether the table still lists the image, for the test that an entry
+    /// goes with its file.
+    static func lists(_ machOImage: MachOImage) -> Bool {
+        filesByImageHeader.withLockUnchecked { $0[machOImage.ptr] != nil }
     }
 
     /// Called while a file may be read, so by one caller at a time. `nil`
@@ -229,7 +258,7 @@ final class SharedLoadedImageFile: @unchecked Sendable {
         // An owner that is on its way out would still count as one, and the
         // caches it is about to drop would look like somebody else's.
         LoadedImageFileCacheOwnership.waitUntilRelinquished()
-        let sharedFile = SharedLoadedImageFile(file: file)
+        let sharedFile = SharedLoadedImageFile(file: file, imageHeader: machOImage.ptr)
         filesByImageHeader.withLockUnchecked { $0[machOImage.ptr] = WeakFile(file: sharedFile) }
         return sharedFile
     }

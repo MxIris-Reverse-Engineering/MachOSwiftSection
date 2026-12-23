@@ -1,11 +1,14 @@
+import Foundation
 import MachOKit
+import MachOFoundation
+@_spi(Internals) import MachOCaches
 import MachOSwiftSection
 import Demangling
 import SwiftThunkAnalysis
 
 /// What the index of a kind-9 reference counts, which depends on how the
 /// tree holding it was read.
-enum AccessorThunkReferencePosition: Hashable {
+enum AccessorThunkReferencePosition {
     /// The offset a reader of the image takes. Every tree read through an
     /// image's own context: a field record's type, and all of a file's.
     case imageOffset
@@ -17,18 +20,53 @@ enum AccessorThunkReferencePosition: Hashable {
     case processAddress
 }
 
-/// Tells the thunks one rewrite meets apart.
+/// Tells the thunks one rewrite meets apart, and one thunk from no other,
+/// however it is met.
 ///
-/// The position is part of it: reading the thunk of a loaded image goes on in
-/// that image's file, whose own thunks are met by offset, and an offset in a
-/// file and an address in the process can be the same number.
-struct AccessorThunkIdentity: Hashable {
-    let position: AccessorThunkReferencePosition
-    let index: Int
+/// A rewrite of a loaded image meets a thunk by its address in the process,
+/// and the same one by its offset in a file once it goes on reading there. So
+/// a thunk is where its code lies on disk: the file and the offset in it. In
+/// a dyld cache that is the cache and not the image, because a reader of one
+/// image follows a reference into another and reads the thunk there, at the
+/// offset both images' readers count the same way.
+struct AccessorThunkIdentity: Hashable, Sendable {
+    private enum Place: Hashable, Sendable {
+        case dyldCache(uuid: UUID)
+        case file(uuid: UUID)
+        /// A file without an `LC_UUID`.
+        case identified(SharedCacheKey)
+        /// This process: a thunk of a loaded image that has no file to read.
+        case process
+    }
+
+    private let place: Place
+    private let position: Int
+
+    init(ofThunkAt offset: Int, in machOFile: MachOFile) {
+        place = switch machOFile.identifier {
+        case .dyldCacheImage(_, _, let cacheUUID): .dyldCache(uuid: cacheUUID)
+        case .uuidFile(_, let uuid): .file(uuid: uuid)
+        case let identifier: .identified(SharedCacheKey(identifier: identifier))
+        }
+        position = offset
+    }
+
+    init(ofThunkAtLoadedAddress loadedAddress: UInt) {
+        place = .process
+        position = Int(bitPattern: loadedAddress)
+    }
+}
+
+/// What a kind-9 reference's thunk was read as.
+struct AccessorThunkReading: Sendable {
+    let thunk: AccessorThunkIdentity
+    /// The types the thunk yields — the one for a system that passes its
+    /// version check first — or none when it could not be read.
+    let underlyingTypes: [ConditionalUnderlyingType]
 }
 
 /// One branch of a thunk, as a rewrite puts it in the reference's place.
-struct AccessorThunkBranch {
+struct AccessorThunkBranch: Sendable {
     let typeNode: Node
     /// Whether opaque types the thunk yielded were expanded already, before
     /// the rewrite binds the parameters of the thunk's owner. Whatever it
@@ -53,23 +91,23 @@ struct AccessorThunkReferenceReader<MachO: MachOSwiftSectionRepresentableWithCac
         self.resolver = resolver
     }
 
-    func identity(ofReferenceAt index: Int) -> AccessorThunkIdentity {
-        AccessorThunkIdentity(position: position, index: index)
-    }
-
-    /// The types the thunk yields, the current platform's first, or none when
-    /// it could not be read.
-    func underlyingTypes(ofReferenceAt index: Int, ownerLayout: AccessorThunkOwnerLayout) -> [ConditionalUnderlyingType] {
+    /// The thunk the reference points at, or `nil` when it points at none:
+    /// the reader is neither a file nor a loaded image, or the index is no
+    /// address.
+    func reading(ofReferenceAt index: Int, ownerLayout: AccessorThunkOwnerLayout) -> AccessorThunkReading? {
         if let machOFile = machO.asMachOFile {
-            return resolver.underlyingTypes(forAccessorThunkAt: index, in: machOFile, ownerLayout: ownerLayout)
+            return AccessorThunkReading(
+                thunk: AccessorThunkIdentity(ofThunkAt: index, in: machOFile),
+                underlyingTypes: resolver.underlyingTypes(forAccessorThunkAt: index, in: machOFile, ownerLayout: ownerLayout)
+            )
         }
-        guard let (answers, loadedAddress) = loadedThunk(ofReferenceAt: index) else { return [] }
-        return answers.underlyingTypes(ofThunkAtLoadedAddress: loadedAddress, ownerLayout: ownerLayout)
+        guard let (answers, loadedAddress) = loadedThunk(ofReferenceAt: index) else { return nil }
+        return answers.reading(ofThunkAtLoadedAddress: loadedAddress, ownerLayout: ownerLayout)
     }
 
-    /// One branch, as a tree the rest of the rewrite can go on with, or `nil`
-    /// when there is no such branch or it cannot be told. `underlyingTypes`
-    /// is what the thunk was read as.
+    /// One branch of what ``reading(ofReferenceAt:ownerLayout:)`` gave, as a
+    /// tree the rest of the rewrite can go on with, or `nil` when there is no
+    /// such branch or it cannot be told.
     ///
     /// A file's branch may refer to opaque types of the same file, which the
     /// rewrite expands next. A loaded image's comes back expanded: its
@@ -77,14 +115,14 @@ struct AccessorThunkReferenceReader<MachO: MachOSwiftSectionRepresentableWithCac
     /// that reads the process.
     func branch(
         at branchIndex: Int,
-        among underlyingTypes: [ConditionalUnderlyingType],
+        of reading: AccessorThunkReading,
         ofReferenceAt index: Int,
         ownerLayout: AccessorThunkOwnerLayout,
         rewriteState: Node.OpaqueTypeRewriteState
     ) -> AccessorThunkBranch? {
-        guard underlyingTypes.indices.contains(branchIndex) else { return nil }
+        guard reading.underlyingTypes.indices.contains(branchIndex) else { return nil }
         guard machO.asMachOFile == nil, let (answers, loadedAddress) = loadedThunk(ofReferenceAt: index) else {
-            return AccessorThunkBranch(typeNode: underlyingTypes[branchIndex].typeNode, holdsExpansion: false)
+            return AccessorThunkBranch(typeNode: reading.underlyingTypes[branchIndex].typeNode, holdsExpansion: false)
         }
         return answers.branch(at: branchIndex, ofThunkAtLoadedAddress: loadedAddress, ownerLayout: ownerLayout, rewriteState: rewriteState)
     }

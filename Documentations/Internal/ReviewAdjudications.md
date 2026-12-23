@@ -1483,17 +1483,16 @@
 - **复现**：读代码可证。进程内读 SwiftUI 的 13 条泛型 conformer，会留下 SwiftUICore 等文件的条目。
 - **与基线对比**：离线读法在基线上就有同样的缺口（indexer 只认领自己准备的镜像）；进程内以前不读文件，所以在进程内是新出现的。
 - **为什么不修**：条目按文件的键存，再读还是用这一份，所以总量以「被引用到的依赖文件数」为限，不随打开的镜像增长；宿主在内存压力下调 `evictImagesWithoutLiveOwners()` 就会清掉。要精确归属，得让 `SharedCacheRegistry` 能列出一段时间里新建的条目，这要改 MachOKitExtensions 并发版。
+- **同一根源的另一种（第 2 轮 R2-6，推测）**：某个缓存组在读文件途中才首次注册，随后宿主又用 `MachOFile` 的 indexer 打开同一个文件；进程内的表先释放时看到还有主人、跳过清理，indexer 后释放时又只清自己认领的组，这一条就留下了。没有实际命中的例子，同样要等注册表改设计。
 - **复审条件**：有宿主实测到这部分内存成为问题；或 `SharedCacheRegistry` 为「晚注册的组」改设计时，一并处理。
 
 ---
 
-## A121 — `AccessorThunkIdentity` 不含是哪个文件，两个独立文件的 thunk 偏移相同会串（2026-12-23 in-process-accessor-thunks-from-file 自审第 1 轮 R1-7，**不修**）
+## A121 — `AccessorThunkIdentity` 不含是哪个文件，两个独立文件的 thunk 偏移相同会串（2026-12-23 in-process-accessor-thunks-from-file 自审第 1 轮 R1-7，**先判不修，同日已修**）
 
-- **裁决**：属实，概率极低，不修。
-- **发现**：候选账本与分支选择以「坐标种类加数字」认 thunk。一次改写若碰到两个都不在 cache 里的文件各自的嵌套 thunk，而它们的文件偏移恰好相同，第二个的候选不入账，分支选择也会同时作用到两个。
-- **复现**：只能构造，没有真实样本。cache 里的镜像不会撞：偏移都从共享区起点算。
-- **与基线对比**：基线的账本只以偏移为键，离线展开外部镜像时同样如此；这次加上坐标种类，已经比基线多分出一层。
-- **复审条件**：普查里出现两个独立文件互相嵌套 opaque 类型的样本。
+- **裁决**：第 1 轮判「属实、概率极低、不修」；第 2 轮 R2-1 指出同一个身份还会反过来出错（一个 thunk 有两个身份），两处一并修掉。
+- **发现**：候选账本与分支选择以「坐标种类加数字」认 thunk。① 两个独立文件的 thunk 偏移恰好相同时会被当成一个；② 同一个 thunk 先按进程地址、后按文件偏移碰到时会被当成两个，注释多出一组，选另一支时只换一处，印出哪个系统上都不存在的类型。
+- **处理**：身份改为「代码在磁盘上的位置」：cache 里的是哪份 cache 加偏移（一个镜像的读取器会跟着引用读到别的镜像里的 thunk，所以不能用镜像），独立文件是文件的 UUID 加偏移；没有文件可读的才用进程地址。回归测试 `NestedLoadedThunkTests.aThunkMetByBothReadersIsOneThunk`。
 
 ---
 
@@ -1501,5 +1500,15 @@
 
 - **裁决**：触发条件不成立。
 - **发现**：`dlclose` 掉 thunk 所在的镜像，另一个镜像加载到同一地址，旧答案会用到新镜像上。
-- **为什么是误报**：dyld 从不卸载带 ObjC 数据的镜像（dyld 源码 `Loader.h` 的 `neverUnload`：「part of launch or has non-unloadable data (e.g. objc, tlv)」），而编译器给每个 Swift 镜像都写 `__objc_imageinfo`，有 thunk 的镜像一定是 Swift 镜像。
-- **复审条件**：Swift 编译器在 Darwin 上不再写 `__objc_imageinfo`，或 dyld 改了卸载规则。
+- **为什么是误报**：dyld 从不卸载带 Swift 的镜像，`MH_BUNDLE` 也不例外（dyld 源码 `common/MachOAnalyzer.cpp` 的 `MachOAnalyzer::neverUnload()`：「Policy: images with ObjC or Swift are never unloaded except MH_BUNDLE *without* Swift can be unloaded」），而有 thunk 的镜像一定是 Swift 镜像。
+- **复审条件**：dyld 改了这条策略；或有宿主用私有的 `RTLD_UNLOADABLE` 标志加载 Swift 镜像。
+
+---
+
+## A123 — `SharedLoadedImageFile` 用锁加弱引用字典找文件，不用 `SharedCache`（2026-12-23 in-process-accessor-thunks-from-file 自审第 2 轮 R2-3，**有意设计**）
+
+- **裁决**：不改用 `SharedCache`；字典里的空表项已改为随文件一起删掉。
+- **发现**：`AGENTS.md` 要求「Every per-image cache is a `SharedCache` … never a hand-written lock plus `[key: value]` dictionary」，而 `SharedLoadedImageFile.filesByImageHeader` 是一把锁加 `[镜像 header: 弱引用]`。
+- **与基线对比**：本分支引入。
+- **为什么不改**：那条规则防的是「没人清的强引用」。`SharedCache` 的条目由键对应镜像的主人清掉，而这里的键是 thunk 所在的镜像，往往没有主人：SwiftUI 的 witness 用到 SwiftUICore 的 thunk，而 SwiftUICore 可能从没被打开过，条目就会留到进程结束，正是这个类型要避免的。这张表只用来让几张答案表找到同一个对象，自己不让它活着；最后一张答案表没了，对象析构，表项随之删掉（`LoadedImageThunkAnswersTests.aFileTwoTablesReadLosesItsCachesWithTheLastOfThem`）。
+- **复审条件**：`SharedCache` 支持弱引用条目，或支持「由使用者共同持有」的条目。

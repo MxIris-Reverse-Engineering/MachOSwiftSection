@@ -143,8 +143,8 @@ extension Node {
     /// Which branch of each availability-conditional accessor thunk to
     /// substitute, by thunk.
     ///
-    /// A thunk absent from the selection takes index 0 — the branch the
-    /// current platform takes, which is what ``AccessorThunkResolving`` puts
+    /// A thunk absent from the selection takes index 0 — the branch for a
+    /// system that passes the check, which is what ``AccessorThunkResolving`` puts
     /// first. A caller rendering "what this reads as on the other OS" names
     /// the other index.
     typealias AccessorThunkBranchSelection = [AccessorThunkIdentity: Int]
@@ -221,14 +221,13 @@ extension Node {
             guard node.isKind(of: .accessorFunctionReference),
                   let index: Int = node.index?.cast()
             else { return node }
-            let thunk = reader.identity(ofReferenceAt: index)
-            let underlyingTypes = reader.underlyingTypes(ofReferenceAt: index, ownerLayout: ownerLayout)
-            state.candidateLedger?.record(underlyingTypes, for: thunk)
-            // Index 0 is the branch the current platform takes; a caller
+            guard let reading = reader.reading(ofReferenceAt: index, ownerLayout: ownerLayout) else { return node }
+            state.candidateLedger?.record(reading.underlyingTypes, for: reading.thunk)
+            // Index 0 is the branch for a system that passes the check; a caller
             // rendering the other branches selects one by index.
             guard let branch = reader.branch(
-                at: state.branchSelection[thunk] ?? 0,
-                among: underlyingTypes,
+                at: state.branchSelection[reading.thunk] ?? 0,
+                of: reading,
                 ofReferenceAt: index,
                 ownerLayout: ownerLayout,
                 rewriteState: state
@@ -269,17 +268,6 @@ extension Node {
             return nestedState
         }
 
-        /// Expands opaque types that the substitution just brought in.
-        ///
-        /// `Node.Rewriter` walks bottom-up and never re-visits what `visit`
-        /// returns, so an expansion whose underlying type mentions another
-        /// `some` type stopped one layer short: the inner reference reached the
-        /// reader as `opaque type symbolic reference 0x…`, a raw address where
-        /// a type name belongs. Nested `some` is the norm rather than the
-        /// exception — a SwiftUI `body` is one opaque type per modifier link.
-        ///
-        /// At the ceiling the innermost reference is left as it is, which is
-        /// the same honest degradation an unresolvable descriptor already gets.
         /// Replaces every kind-9 accessor-function reference in an opaque
         /// type's underlying type with the type the thunk actually yields, or
         /// answers `nil` when there is nothing to replace or nothing to
@@ -296,7 +284,8 @@ extension Node {
         /// which is why this is a rewrite rather than a root check.
         ///
         /// When a thunk is availability-conditional it has more than one
-        /// answer and the **first** — the branch the current OS takes — is
+        /// answer and the **first** — the branch for a system that passes the
+        /// version check, whichever system this is — is
         /// substituted here. The others are not lost: they are what
         /// ``AccessorThunkResolving`` vends to a host that wants to show them.
         private func resolvingAccessorFunctionReferences(in node: Node, ownerLayout: AccessorThunkOwnerLayout) -> UnderlyingTypeContent? {
@@ -355,6 +344,17 @@ extension Node {
             return nil
         }
 
+        /// Expands opaque types that the substitution just brought in.
+        ///
+        /// `Node.Rewriter` walks bottom-up and never re-visits what `visit`
+        /// returns, so an expansion whose underlying type mentions another
+        /// `some` type stopped one layer short: the inner reference reached the
+        /// reader as `opaque type symbolic reference 0x…`, a raw address where
+        /// a type name belongs. Nested `some` is the norm rather than the
+        /// exception — a SwiftUI `body` is one opaque type per modifier link.
+        ///
+        /// At the ceiling the innermost reference is left as it is, which is
+        /// the same honest degradation an unresolvable descriptor already gets.
         ///
         /// `holdsExpansion` says that some were expanded before the
         /// substitution (``AccessorThunkBranch/holdsExpansion``): the rewrite
@@ -691,7 +691,8 @@ extension Node {
     /// produces, plus every branch of every availability-conditional accessor
     /// thunk the resolution met and every member projection it made.
     package struct OpaqueTypeResolution {
-        /// The tree with the current platform's branch taken at every thunk —
+        /// The tree with the first branch taken at every thunk, the one for a
+        /// system that passes its version check —
         /// byte-identical to `resolveOpaqueType(in:)`'s answer.
         package let node: Node
         /// Empty when no thunk was met, or none could be read.

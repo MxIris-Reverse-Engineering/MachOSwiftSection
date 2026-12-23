@@ -521,7 +521,7 @@ cache 里的 GOT 槽是 dyld 填好的地址，指向的东西可能在别的镜
 
 - **找文件**（`LoadedImageFile`）：先用 `dladdr` 问这个地址属于哪个已加载镜像。镜像在系统缓存里，从 `FullDyldCache.cachedHost` 按路径取；不在，就打开 dyld 加载它的那个路径（不是 install name，`@rpath/…` 找不到文件）。文件的 `LC_UUID` 必须与镜像一致：app 运行时被更新，那个路径上就是另一次构建了。FairPlay 加密的文件磁盘上是密文，也不用。
 - **两种坐标**：opaque 类型的底层类型经 `.inProcess` demangle，引用里是 thunk 的绝对地址，而且常常落在别的镜像里（witness 在 SwiftUI，描述符在 SwiftUICore）；字段记录经镜像自己的上下文 demangle，引用里是到 header 的偏移。两者看数字分不出来，由调用处用 `AccessorThunkReferencePosition` 说明。
-- **答案不能带着文件的坐标出去**：读出的类型里可能还有 opaque 引用，它的编号是文件偏移，进程内的 rewriter 会当成地址去读。所以先在文件一侧展开完再交出去，展开后仍带着这类编号的，整个 thunk 留占位符。答案里嵌套的 opaque 类型自己也可能带版本检查，它的两支照样记进同一个候选账本；要的那一支展不干净就留占位符，绝不拿默认那一支顶替。
+- **答案不能带着文件的坐标出去**：读出的类型里可能还有 opaque 引用，它的编号是文件偏移，进程内的 rewriter 会当成地址去读。所以先在文件一侧展开完再交出去，展开后仍带着这类编号的，整个 thunk 留占位符。答案里嵌套的 opaque 类型自己也可能带版本检查，它的两支照样记进同一个候选账本，同一个 thunk 不论从进程地址还是从文件偏移碰到都算一个（`AccessorThunkIdentity`：哪份 cache 或哪个文件，加偏移）；要的那一支展不干净就留占位符，绝不拿默认那一支顶替。
 - **展开早于代入**：离线是先把引用处的实参代进答案、再展开里面的 opaque 类型，进程内反过来。展开时还是 `A.Member` 的，代入之后才变成 `Leaf.Member`，所以带着展开结果的答案（`AccessorThunkBranch.holdsExpansion`）代入后要再改写一遍，把这类成员化简掉。
 - **串行**：同一个镜像可以被许多任务同时打印，`MachOFile` 的读取器没有放开并发。所有文件读取都在 `LoadedImageThunkAnswers` 的一把锁里做，每个 thunk 只读一次。锁是全进程一把，不是每个镜像一把：SwiftUI 与 SwiftUICore 的 thunk 都会读 SwiftUICore 的文件，读 cache 里的一个文件还会碰到相邻镜像。已有的答案不用拿这把锁。demangle 要大栈，换线程在拿锁之前完成，等锁的人不会等到一次换线程。
 - **缓存归谁**：读文件会按文件的键建缓存（符号表、accessor 索引），而没有哪个 indexer 会 `prepare` 那个文件。每个已加载镜像的文件在进程里只开一份（`SharedLoadedImageFile`），由用到它的各张表共有，并登记成这些缓存的主人；表随镜像的符号索引一起被清掉，最后一张表没了就放手。放手要转到一个队列上做：清除是在注册表的锁里进行的，析构时直接再调注册表会卡死。读 thunk 途中按**别的**文件的键建的缓存（例如 SwiftUICore 的导出名表）没有主人，和离线读法一样：每个文件至多一份，留到宿主调 `evictImagesWithoutLiveOwners()`。

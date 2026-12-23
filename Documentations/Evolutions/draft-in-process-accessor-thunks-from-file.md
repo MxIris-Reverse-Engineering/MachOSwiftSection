@@ -186,11 +186,13 @@ struct AccessorThunkReferenceReader<MachO: MachOSwiftSectionRepresentableWithCac
     let machO: MachO
     let position: AccessorThunkReferencePosition
 
-    func underlyingTypes(ofReferenceAt index: Int, ownerLayout: AccessorThunkOwnerLayout) -> [ConditionalUnderlyingType]
+    /// The thunk, told apart from every other however it is met, and the
+    /// types it yields.
+    func reading(ofReferenceAt index: Int, ownerLayout: AccessorThunkOwnerLayout) -> AccessorThunkReading?
 
     /// One branch as a tree the rewrite can go on with: a loaded image's
     /// comes back expanded.
-    func branch(at branchIndex: Int, among underlyingTypes: [ConditionalUnderlyingType], ofReferenceAt index: Int, ownerLayout: AccessorThunkOwnerLayout, rewriteState: Node.OpaqueTypeRewriteState) -> AccessorThunkBranch?
+    func branch(at branchIndex: Int, of reading: AccessorThunkReading, ofReferenceAt index: Int, ownerLayout: AccessorThunkOwnerLayout, rewriteState: Node.OpaqueTypeRewriteState) -> AccessorThunkBranch?
 }
 
 /// One branch of a thunk, as a rewrite puts it in the reference's place.
@@ -206,7 +208,7 @@ struct AccessorThunkBranch {
 final class LoadedImageThunkAnswers: @unchecked Sendable {
     static func answers(for machOImage: MachOImage) -> LoadedImageThunkAnswers
 
-    func underlyingTypes(ofThunkAtLoadedAddress loadedAddress: UInt, ownerLayout: AccessorThunkOwnerLayout) -> [ConditionalUnderlyingType]
+    func reading(ofThunkAtLoadedAddress loadedAddress: UInt, ownerLayout: AccessorThunkOwnerLayout) -> AccessorThunkReading
 
     func branch(at branchIndex: Int, ofThunkAtLoadedAddress loadedAddress: UInt, ownerLayout: AccessorThunkOwnerLayout, rewriteState: Node.OpaqueTypeRewriteState) -> AccessorThunkBranch?
 }
@@ -222,7 +224,7 @@ final class SharedLoadedImageFile: @unchecked Sendable {
 - **坐标由调用处说明，不看数字大小猜。** 展开 opaque 类型的那条路在进程内一律是 `processAddress`，字段入口一律是 `imageOffset`。
 - **`LoadedImageThunkAnswers` 的一次提问**：换到大栈线程 → 拿锁 → 查表 → 没有就按地址所属镜像取 `LoadedImageFile`（取不到也记住）→ `effectiveResolver` → 在文件一侧展开每一支 → 含 `accessorFunctionReference` 或 `opaqueTypeDescriptorSymbolicReference` 的一支作废，两支缺一就整条答空（与 `AccessorThunkReader.resolve` 的规则一致）→ 存表。
 - **`taskResolver` 不进表**：任务换了读取器时直接问它、不查也不存，免得测试用的替身答案留给别人。
-- **thunk 的身份是坐标种类加数字**（`AccessorThunkIdentity`）：同一次改写里，外层的 thunk 用进程地址，文件里嵌套的用文件偏移，两个数可能相同。
+- **thunk 的身份是它的代码在磁盘上的位置**（`AccessorThunkIdentity`）：同一次改写里，同一个 thunk 可能先按进程地址、后按文件偏移碰到，必须认成一个，否则分支注释会重复，选另一支时只换一处。cache 里的用「哪份 cache 加偏移」，因为一个镜像的读取器会跟着引用读到别的镜像里；独立文件用「文件的 UUID 加偏移」；没有文件可读的才用进程地址。
 - **主人登记**：`SharedLoadedImageFile` 持有一个 `LoadedImageFileCacheOwnership`，打开文件时以它的 `ObjectIdentifier` 登记；析构时交给一个私有串行队列去注销，它活到注销完成，标识不会被复用。再次打开同一个文件之前先等队列清空，免得把正要清掉的缓存当成别人的。
 - **运行时优先的判断**：由候选账本给出「这棵树碰到过 thunk」，不再看树里是否还留着引用，因为文件一侧读出之后引用已经不在了。
 
@@ -271,20 +273,23 @@ Release note 一条：在进程内读取时，泛型 SwiftUI View 的 `Body` 与
 4. ✅ **结果表** —— `LoadedImageThunkAnswers` 与缓存组
    - 依赖：步骤 3
    - 行为：
-     - 同一个 thunk 问两次只读一次
+     - 同一个 thunk 问两次只读一次；已有的答案不用等别人正在进行的读取
+     - 两张表不会同时读文件；共用的文件在最后一张表释放后才清掉缓存
      - 许多任务同时问，答案一致，在只有一个线程的线程池上也能结束
      - 镜像的索引释放之后，文件一侧的缓存也不在了
      - 任务换了读取器时不读也不写结果表
    - 验收：`swift test --filter LoadedImageThunkAnswersTests --skip IntegrationTests`，另以 `LIBDISPATCH_COOPERATIVE_POOL_STRICT=1` 再跑一次 → 两次退出码 0
-   - 证据：`LoadedImageThunkAnswersTests` 4 条通过，`LIBDISPATCH_COOPERATIVE_POOL_STRICT=1` 下再跑同样 4 条通过，两次退出码 0。
+   - 证据：`LoadedImageThunkAnswersTests` 7 条通过，`LIBDISPATCH_COOPERATIVE_POOL_STRICT=1` 下再跑同样 7 条通过，两次退出码 0（自审改过锁与归属之后重跑的结果）。
 5. ✅ **接上两个入口** —— `AccessorThunkReferenceReader`、`Node+OpaqueType.swift`
    - 依赖：步骤 4
    - 行为：
      - 进程内读 SwiftFixture 的 `~Copyable` 字段，得到源码里声明的类型
      - 进程内读泛型 conformer 的 `Body`，类型里没有占位
      - 答案还带着文件坐标时整条留占位
-   - 验收：`FieldRecordThunkResolutionTests`、`AccessorFunctionReferenceRewriterTests` → 退出码 0
-   - 证据：`FieldRecordThunkResolutionTests`、`AccessorFunctionReferenceRewriterTests` 通过，退出码 0。
+     - 答案里嵌套的 thunk，分支与离线一样全；同一个 thunk 从两种坐标碰到只算一个
+     - 要的那一支展不干净时留占位，不用另一支顶替
+   - 验收：`FieldRecordThunkResolutionTests`、`AccessorFunctionReferenceRewriterTests`、`NestedLoadedThunkTests` → 退出码 0
+   - 证据：`FieldRecordThunkResolutionTests`、`AccessorFunctionReferenceRewriterTests`、`NestedLoadedThunkTests` 通过，退出码 0；嵌套那组的四条在自审修复前各自变红过。
 6. ✅ **运行时优先，分支注释由文件补** —— `InProcessAccessorFunctionResolution`
    - 依赖：步骤 5
    - 行为：
@@ -335,5 +340,7 @@ C1. **检查点：进程内整份 interface** —— 依赖：步骤 6
 | 2026-12-23 | 可选工序补充：在当前会话里实现，不逐步交给 subagent | 用户选定。 |
 | 2026-12-23 | 嵌套 thunk 的分支也收集 | 只在文件一侧展开、不记账的话，进程内会比离线少几组分支注释。 |
 | 2026-12-23 | 读文件改用全进程一把锁，文件由各张表共有 | 自审指出：SwiftUI 与 SwiftUICore 的表会同时读 SwiftUICore 的文件；各自登记时，晚注册的缓存会因释放次序漏清。 |
+| 2026-12-23 | thunk 的身份改为磁盘上的位置 | 自审指出：按坐标种类加数字认，同一个 thunk 会被当成两个，注释里印出哪个系统上都不存在的类型。 |
+| 2026-12-23 | 泛型 conformer 印「满足版本检查」那一支，不按当前系统挑 | 与离线一致，两支的条件都在注释里；运行时答得出的 conformer 印的是当前系统实际拿到的那一支，系统较旧时两者会不同。 |
 | 2026-12-23 | 展不干净的分支留占位，不退回默认那一支 | 自审指出：退回会把当前系统的类型印在「旧系统」那一行。 |
 | 2026-12-23 | 晚注册的缓存组由结果表自己清 | 注册表只认领登记时已有的组；改注册表要动 MachOKitExtensions 并发版（0120 的后续项），这里不等它。 |
