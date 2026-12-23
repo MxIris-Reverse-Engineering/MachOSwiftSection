@@ -106,7 +106,7 @@ accessor thunk 是编译器生成的一小段函数，调用它才知道某处 `
 | `Tests/SwiftThunkAnalysisTests/ConstructedThunkOracleTests.swift` | 修改 | 挑样本改看「碰到过 thunk」，不看进程内还剩占位 | 占位没有了 | 6 |
 | `Tests/SwiftDeclarationRenderingTests/InProcessAccessorFunctionResolutionTests.swift` | 修改 | 泛型 conformer 从「保持原样」改为「与离线一致」；两支都在；运行时优先 | 行为变了 | 6 |
 | `Documentations/Internal/AccessorThunkResolutionExplained.md`、`AccessorFunctionReferenceRendering.md`、`OpaqueTypeResolutionProgress.md` | 修改 | 重写进程内一节，改掉「回落离线读法」「离线路径已覆盖」两处错误，更新看板 | 文档写反了 | 7 |
-| `Documentations/Internal/Modules/SwiftDeclarationRendering.md`、`Modules/SwiftThunkAnalysis.md`、`ProjectEvolutionLog.md`、`ProjectMap.md`、`Glossary.md`、`AGENTS.md` | 修改 | 登记新类型与缓存组、账本一节、并发与回收两条约定 | 同批次落地 | 7 |
+| `Documentations/Internal/Modules/SwiftDeclarationRendering.md`、`Modules/SwiftThunkAnalysis.md`、`ProjectEvolutionLog.md`、`ProjectMap.md`、`AGENTS.md` | 修改 | 登记新类型与缓存组、账本一节、并发与回收两条约定 | 同批次落地 | 7 |
 
 ## 架构图
 
@@ -194,6 +194,10 @@ struct AccessorThunkReferenceReader<MachO: MachOSwiftSectionRepresentableWithCac
     /// One branch as a tree the rewrite can go on with: a loaded image's
     /// comes back expanded.
     func branch(at branchIndex: Int, of reading: AccessorThunkReading, ofReferenceAt index: Int, ownerLayout: AccessorThunkOwnerLayout, rewriteState: Node.OpaqueTypeRewriteState) -> AccessorThunkBranch?
+
+    /// The branches as the candidate ledger keeps them, expanded where the
+    /// thunk was read, so that none carries a file's offset.
+    func candidates(of reading: AccessorThunkReading) -> [ConditionalUnderlyingType]
 }
 
 /// One branch of a thunk, as a rewrite puts it in the reference's place.
@@ -226,7 +230,7 @@ final class SharedLoadedImageFile: @unchecked Sendable {
 - **`LoadedImageThunkAnswers` 的一次提问**：换到大栈线程 → 拿锁 → 查表 → 没有就按地址所属镜像取 `LoadedImageFile`（取不到也记住）→ `effectiveResolver` → 在文件一侧展开每一支 → 含 `accessorFunctionReference` 或 `opaqueTypeDescriptorSymbolicReference` 的一支作废，两支缺一就整条答空（与 `AccessorThunkReader.resolve` 的规则一致）→ 存表。
 - **`taskResolver` 不进表**：任务换了读取器时直接问它、不查也不存，免得测试用的替身答案留给别人。
 - **thunk 的身份是它的代码在磁盘上的位置**（`AccessorThunkIdentity`）：同一次改写里，同一个 thunk 可能先按进程地址、后按文件偏移碰到，必须认成一个，否则分支注释会重复，选另一支时只换一处。cache 里的用「哪份 cache 加偏移」，因为一个镜像的读取器会跟着引用读到别的镜像里；独立文件用「文件的 UUID 加偏移」；没有文件可读的才用进程地址。
-- **主人登记**：`SharedLoadedImageFile` 持有一个 `LoadedImageFileCacheOwnership`，打开文件时以它的 `ObjectIdentifier` 登记；析构时交给一个私有串行队列去注销，它活到注销完成，标识不会被复用。再次打开同一个文件之前先等队列清空，免得把正要清掉的缓存当成别人的。
+- **主人登记**：`SharedLoadedImageFile` 持有一个 `LoadedImageFileCacheOwnership`，打开文件时以它的 `ObjectIdentifier` 登记；析构时交给一个私有串行队列去注销，它活到注销完成，标识不会被复用。再次打开同一个文件之前先等队列清空，免得把正要清掉的缓存当成别人的；表里还留着旧主人时，先替它排上注销。
 - **运行时优先的判断**：由候选账本给出「这棵树碰到过 thunk」，不再看树里是否还留着引用，因为文件一侧读出之后引用已经不在了。
 
 ## 影响
@@ -305,17 +309,38 @@ Release note 一条：在进程内读取时，泛型 SwiftUI View 的 `Body` 与
 
 C1. **检查点：进程内整份 interface** —— 依赖：步骤 6
    - 验收：在进程内生成 SwiftUI、AppleMediaServicesUIKitInternal、ImagePlaygroundInternal、`_RealityKit_SwiftUI` 的 interface，与 `next` 逐行对比 → 含 `accessor function at` 的行全部消失（现在是 19 条 witness），其余差异只有新增的分支注释；进程常驻描述符数不变
-   - 证据：
+   - 证据：渲染 A/B 的 `machoimage-current`：19 行占位全部换成真实类型，其余差异只有新增的分支注释（187 行）。渲染 SwiftUI 期间进程稳定在 7 个描述符，没有一个指向系统缓存。
 
-7. **文档与收尾** —— 改动地图最后两行
+7. ✅ **文档与收尾** —— 改动地图最后两行
    - 依赖：检查点 C1
    - 行为：两处写反的说明已改正；看板、模块文档、账本、`AGENTS.md` 与代码一致
    - 验收：全量测试（Xcode 27.2）与 `next` 对照 → 没有新增失败；渲染 A/B 三种读取方式 → 文件两组 0 处不同，进程内一组只有目标行变化
-   - 证据：
+   - 证据：全量 `swift test --skip IntegrationTests` 退出码 0；渲染 A/B 文件两组 72 对逐字节相同，进程内一组 24 对里只有预期的 4 份 interface 不同。
 
 ## 实测结果
 
-实现后填写。
+都在 JHs-Mac-Studio-Ultra（macOS 27.2，Xcode 27.2）上对最终代码跑，基线是 `next`。
+
+- **全量测试**：`swift test --skip IntegrationTests`，2728 个测试，退出码 0。
+- **渲染 A/B，从文件读**：归档的 macOS 15.5、26.6 系统缓存与五个 iOS 模拟器版本（15.5–26.5）的文件，72 对 `dump` 与 `interface` 逐字节相同。
+- **渲染 A/B，进程内**：六个框架 24 对，20 对相同，不同的 4 份都是 interface：
+
+  | 框架 | 占位的行 | 改后 | 新增分支注释 |
+  |---|---|---|---|
+  | SwiftUI | 13 | 0 | 54 行 |
+  | ImagePlaygroundInternal | 3 | 0 | 111 行 |
+  | AppleMediaServicesUIKitInternal | 2 | 0 | 17 行 |
+  | _RealityKit_SwiftUI | 1 | 0 | 5 行 |
+
+- **描述符**：在进程内渲染整份 SwiftUI 时每秒数一次，两边都稳定在 7 个，没有一个指向系统缓存。基线那边也已解析到 MachOKit 0.55.107；用更早的 MachOKit，打开系统缓存会常驻 82 个。
+- **耗时与内存**（写提案前的小实验）：首次读 SwiftUI 的 thunk 约多 0.47 秒、20.6 MB，之后查表。
+
+没做的验证：
+
+- 在 RuntimeViewer 里看效果，要等它改钉到新版本。
+- 注入到真实的沙盒 app 里读。小实验只证明沙盒进程打得开系统缓存与别的 app 的二进制。
+- 模拟器进程内读取：启动模拟器要单独授权。
+- 进程内的 `dump`：对比用的这份 `dump` 两边都不含关联类型，没有覆盖到。
 
 ## 后续项
 
@@ -349,3 +374,5 @@ C1. **检查点：进程内整份 interface** —— 依赖：步骤 6
 | 2026-12-23 | 单独报出的分支类型一律先展开，离线也改 | 自审指出进程内会漏出文件偏移；离线本来就漏，是同一处代码的同一个问题，一并修。 |
 | 2026-12-23 | 展不干净的分支留占位，不退回默认那一支 | 自审指出：退回会把当前系统的类型印在「旧系统」那一行。 |
 | 2026-12-23 | 晚注册的缓存组由结果表自己清 | 注册表只认领登记时已有的组；改注册表要动 MachOKitExtensions 并发版（0120 的后续项），这里不等它。 |
+| 2026-12-23 | 不写使用指南，不登记新术语 | 宿主不用改代码；实现说明与模块文档已同批更新，新类型都是内部的。 |
+| 2026-12-23 | 实现完成，待用户看过后收尾 | 功能分支已推送，在本地合进 `next`，未推送。 |
