@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Draft - 进程内也读出泛型 View 的 Body</title>
+<style id="proposal-page-style">
+/* Evolution proposal page, shared style (style A, "Apple documentation").
+   The source is ProposalPage.css next to the proposals. Pages do not link it: Quick Look
+   previews run sandboxed and read only the previewed file, so each page carries a copy in
+   <style id="proposal-page-style">, written by sync_proposal_styles.py (evolution skill).
+   Edit ProposalPage.css, then run the script; never edit the copy inside a page.
+   Page-specific rules go in a separate <style> block in the page, never here. */
+:root {
+  --background: #ffffff; --foreground: #1d1d1f; --secondary: #6e6e73; --separator: #d2d2d7;
+  --panel: #f5f5f7; --code-background: #f2f2f4; --accent: #0071e3;
+  --added: #1f8a4c; --added-fill: #e3f5ea;
+  --changed: #b26a00; --changed-fill: #fdf0db;
+  --removed: #c62828; --removed-fill: #fbe4e4;
+  --moved: #0066cc; --moved-fill: #e5f0fc;
+  --kept: #6e6e73; --kept-fill: #ececef;
+  --token-keyword: #ad3da4; --token-type: #3900a0; --token-string: #c41a16; --token-number: #1c00cf;
+  --token-comment: #707f8c; --token-macro: #643820;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #1c1c1e; --foreground: #f2f2f7; --secondary: #a1a1a6; --separator: #3a3a3c;
+    --panel: #2c2c2e; --code-background: #2a2a2d; --accent: #4ea1ff;
+    --added: #4cd281; --added-fill: #183826;
+    --changed: #ffb340; --changed-fill: #3d2c10;
+    --removed: #ff6b6b; --removed-fill: #3d1a1a;
+    --moved: #5aa9ff; --moved-fill: #142b45;
+    --kept: #b0b0b5; --kept-fill: #333336;
+    --token-keyword: #fc5fa3; --token-type: #d0a8ff; --token-string: #fc6a5d; --token-number: #d0bf69;
+    --token-comment: #7f8c98; --token-macro: #fd8f3f;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--background); color: var(--foreground);
+  font: 15px/1.65 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased; }
+.page { max-width: 1080px; margin: 0 auto; padding: 28px 24px 72px; }
+.svg-definitions { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* Header */
+.eyebrow { margin: 0 0 6px; font-size: 13px; color: var(--secondary); }
+.crumb + .crumb::before { content: " / "; }
+h1 { font-size: 28px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 12px; }
+h1 code { font-size: 0.8em; }
+.proposal-number { color: var(--secondary); margin-right: 4px; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0; font-size: 13px; color: var(--secondary); }
+.meta div { display: flex; gap: 6px; align-items: baseline; }
+.meta dd { margin: 0; color: var(--foreground); }
+.meta dd code { font-size: 12px; }
+.status { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.status-accepted { color: var(--moved); background: var(--moved-fill); }
+.status-in-progress { color: var(--changed); background: var(--changed-fill); }
+.status-implemented { color: var(--added); background: var(--added-fill); }
+.status-rejected, .status-withdrawn { color: var(--removed); background: var(--removed-fill); }
+
+/* Table of contents */
+.toc { margin: 22px 0 8px; padding: 8px 10px; background: var(--panel); border-radius: 12px; }
+.toc ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 4px; }
+.toc li { margin: 0; }
+.toc a { display: inline-block; padding: 3px 11px; border-radius: 999px; color: var(--accent); text-decoration: none; font-size: 14px; }
+.toc a:hover { background: var(--background); }
+
+/* Text */
+section { scroll-margin-top: 16px; }
+h2 { font-size: 21px; margin: 40px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--separator); }
+h3 { font-size: 16px; margin: 22px 0 8px; }
+h4 { font-size: 15px; margin: 18px 0 6px; }
+p { margin: 10px 0; }
+a { color: var(--accent); }
+ul, ol { padding-left: 22px; }
+li { margin: 4px 0; }
+blockquote { margin: 12px 0; padding: 2px 14px; border-left: 3px solid var(--separator); color: var(--secondary); }
+hr { border: none; border-top: 1px solid var(--separator); margin: 24px 0; }
+
+/* Code */
+code { font: 0.86em/1.4 ui-monospace, "SF Mono", Menlo, monospace; background: var(--code-background); padding: 1px 5px; border-radius: 5px; }
+pre { background: var(--code-background); border-radius: 10px; padding: 14px 16px; overflow-x: auto; -webkit-overflow-scrolling: touch; font: 12.5px/1.6 ui-monospace, "SF Mono", Menlo, monospace; }
+pre code { font: inherit; background: none; padding: 0; border-radius: 0; }
+.token-keyword { color: var(--token-keyword); font-weight: 600; }
+.token-type { color: var(--token-type); }
+.token-string { color: var(--token-string); }
+.token-number { color: var(--token-number); }
+.token-comment { color: var(--token-comment); }
+.token-macro { color: var(--token-macro); }
+
+/* Callouts */
+.callout { background: var(--panel); border-left: 4px solid var(--accent); border-radius: 10px; padding: 12px 16px; margin: 14px 0; }
+.callout-note { border-left-color: var(--secondary); }
+.callout-warning { border-left-color: var(--changed); }
+.callout-title { margin: 0 0 6px; font-weight: 600; }
+.callout > :last-child { margin-bottom: 0; }
+.callout ol, .callout ul { margin: 6px 0 0; }
+
+/* Diagrams */
+.legend { list-style: none; padding: 0; margin: 8px 0 12px; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--secondary); }
+.legend li { margin: 0; }
+.swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid; vertical-align: -2px; margin-right: 6px; }
+.swatch-added { background: var(--added-fill); border-color: var(--added); }
+.swatch-changed { background: var(--changed-fill); border-color: var(--changed); }
+.swatch-removed { background: var(--removed-fill); border-color: var(--removed); border-style: dashed; }
+.swatch-moved { background: var(--moved-fill); border-color: var(--moved); }
+.swatch-kept { background: var(--kept-fill); border-color: var(--kept); }
+.figure { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 12px; margin: 12px 0; }
+.figure svg { display: block; width: 100%; min-width: 760px; height: auto; }
+.figure-narrow svg { min-width: 0; max-width: 640px; margin: 0 auto; }
+.figure-caption { font-size: 13px; color: var(--secondary); margin-top: 8px; }
+svg text { font: 12px ui-monospace, "SF Mono", Menlo, monospace; fill: var(--foreground); }
+svg .group-label { font-size: 13px; font-weight: 700; }
+svg .caption { font-size: 10.5px; fill: var(--secondary); }
+svg .strike { text-decoration: line-through; }
+svg .group { fill: none; stroke: var(--separator); stroke-width: 1.5; stroke-dasharray: 5 4; }
+svg .box-added { fill: var(--added-fill); stroke: var(--added); stroke-width: 1.5; }
+svg .box-changed { fill: var(--changed-fill); stroke: var(--changed); stroke-width: 1.5; }
+svg .box-removed { fill: var(--removed-fill); stroke: var(--removed); stroke-width: 1.5; stroke-dasharray: 4 3; }
+svg .box-moved { fill: var(--moved-fill); stroke: var(--moved); stroke-width: 1.5; }
+svg .box-kept { fill: var(--kept-fill); stroke: var(--kept); stroke-width: 1.2; }
+svg .arrow { fill: none; stroke: var(--secondary); stroke-width: 1.4; marker-end: url(#arrowhead); }
+svg .arrow-weak { stroke-dasharray: 4 3; }
+svg .arrow-removed { stroke: var(--removed); stroke-dasharray: 4 3; }
+svg .arrowhead { fill: var(--secondary); }
+
+/* Hierarchy trees: nested ul/li drawn with connector lines; never a text tree in a pre */
+.tree { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 10px 14px; margin: 12px 0;
+  font: 12.5px/1.5 ui-monospace, "SF Mono", Menlo, monospace; }
+.tree ul { list-style: none; margin: 0; padding: 0; }
+.tree li { position: relative; margin: 0; padding: 3px 0; }
+.tree li li { padding-left: 24px; }
+.tree li li::before { content: ""; position: absolute; left: 8px; top: 0; bottom: 0; border-left: 1px solid var(--kept); }
+.tree li li:last-child::before { bottom: auto; height: 15px; }
+.tree li li::after { content: ""; position: absolute; left: 8px; top: 15px; width: 12px; border-top: 1px solid var(--kept); }
+.tree .node { display: inline-block; white-space: nowrap; padding: 1px 8px; border-radius: 6px; border: 1.2px solid var(--kept); background: var(--kept-fill); }
+.tree .node-added { border: 1.5px solid var(--added); background: var(--added-fill); }
+.tree .node-changed { border: 1.5px solid var(--changed); background: var(--changed-fill); }
+.tree .node-removed { border: 1.5px dashed var(--removed); background: var(--removed-fill); text-decoration: line-through; }
+.tree .node-moved { border: 1.5px solid var(--moved); background: var(--moved-fill); }
+.tree .type { color: var(--secondary); }
+.tree .note { margin-left: 10px; font-size: 11.5px; color: var(--secondary); overflow-wrap: anywhere; }
+
+/* Tables */
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 10px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { border: 1px solid var(--separator); padding: 7px 9px; text-align: left; vertical-align: top; }
+th { background: var(--panel); font-weight: 600; }
+.numeric { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tag { display: inline-block; white-space: nowrap; padding: 0 7px; border-radius: 5px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.tag-added { color: var(--added); background: var(--added-fill); }
+.tag-changed { color: var(--changed); background: var(--changed-fill); }
+.tag-removed { color: var(--removed); background: var(--removed-fill); }
+.tag-moved { color: var(--moved); background: var(--moved-fill); }
+
+/* Collapsible sections */
+details { border: 1px solid var(--separator); border-radius: 12px; margin: 12px 0; overflow: hidden; }
+summary { cursor: pointer; list-style: none; padding: 11px 16px; font-weight: 600; background: var(--panel); }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: "›"; display: inline-block; width: 1em; color: var(--secondary); -webkit-transition: -webkit-transform 0.15s; transition: transform 0.15s; }
+details[open] > summary::before { -webkit-transform: rotate(90deg); transform: rotate(90deg); }
+details[open] > summary { border-bottom: 1px solid var(--separator); }
+.details-body { padding: 4px 16px 12px; }
+
+@media (max-width: 640px) {
+  .page { padding: 20px 16px 56px; }
+  h1 { font-size: 23px; }
+}
+</style>
+</head>
+<body>
+<svg class="svg-definitions" aria-hidden="true" focusable="false">
+  <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M 0 0 L 10 5 L 0 10 z"/></marker></defs>
+</svg>
+<div class="page">
+
+<header class="doc-header">
+  <p class="eyebrow"><span class="crumb">MachOSwiftSection</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
+  <h1><span class="proposal-number">Draft</span> 进程内也读出泛型 View 的 <code>Body</code>：从镜像的磁盘文件读 accessor thunk</h1>
+  <dl class="meta">
+    <div><dt>状态</dt><dd><span class="status status-accepted">Accepted</span></dd></div>
+    <div><dt>最后更新</dt><dd>2026-12-23</dd></div>
+    <div><dt>项目类型</dt><dd>库</dd></div>
+    <div><dt>分支</dt><dd><code>feature/in-process-accessor-thunks-from-file</code>；MachOKit fork <code>fix/release-descriptors-after-mapping</code></dd></div>
+    <div><dt>关联提案</dt><dd><a href="0028-offline-opaque-accessor-thunk-resolution.md">0028</a>、<a href="0119-outlined-accessor-thunks.md">0119</a>、<a href="0120-runtime-built-thunk-types.md">0120</a>、<a href="0066-concurrent-definition-printing.md">0066</a>、<a href="draft-static-layout-through-accessor-thunks.md">静态布局草案</a></dd></div>
+    <div><dt>原文</dt><dd><code>draft-in-process-accessor-thunks-from-file.md</code></dd></div>
+  </dl>
+</header>
+
+<nav class="toc" aria-label="目录">
+  <ol>
+    <li><a href="#summary">摘要</a></li>
+    <li><a href="#architecture">架构图</a></li>
+    <li><a href="#motivation">动机</a></li>
+    <li><a href="#solution">提议方案</a></li>
+    <li><a href="#map">改动地图</a></li>
+    <li><a href="#steps">落地步骤</a></li>
+    <li><a href="#research">前期调研</a></li>
+    <li><a href="#design">详细设计</a></li>
+    <li><a href="#impact">影响</a></li>
+    <li><a href="#results">实测结果</a></li>
+    <li><a href="#follow-ups">后续项</a></li>
+    <li><a href="#log">决策日志</a></li>
+  </ol>
+</nav>
+
+<main class="content">
+
+<section id="summary">
+  <h2>摘要</h2>
+  <p>RuntimeViewer 在进程内读 SwiftUI 时，<code>Slider</code>、<code>Toggle</code>、<code>TextField</code> 等泛型 View 的 <code>Body</code> 印成 <code>accessor function at N</code>；同一个二进制用 <code>swift-section</code> 离线读却能印出真实类型。本提案让进程内读取在碰到这种引用时，去磁盘上找到同一个镜像的文件，用现成的离线读取器读出类型，并补上进程内一直没有的「macOS 26.0 or later:」分支注释。</p>
+  <p>为了注入别的 app 时不占用那个 app 的文件描述符额度，先在 MachOKit 的 fork 里改成映射完文件就关掉描述符。<code>swift-section</code> 的输出不变。</p>
+</section>
+
+<section id="architecture">
+  <h2>架构图</h2>
+  <ul class="legend">
+    <li><i class="swatch swatch-added"></i>新增</li>
+    <li><i class="swatch swatch-changed"></i>修改</li>
+    <li><i class="swatch swatch-kept"></i>不变</li>
+  </ul>
+  <div class="figure">
+  <svg viewBox="0 0 1000 470" role="img" aria-label="How a thunk reference is read in-process">
+    <rect class="group" x="10" y="10" width="980" height="290" rx="10"/>
+    <text class="group-label" x="22" y="30">SwiftDeclarationRendering/</text>
+    <rect class="box-changed" x="25" y="44" width="300" height="48" rx="6"/><text x="35" y="63">Node+OpaqueType</text><text class="caption" x="35" y="81">AccessorFunctionReferenceRewriter</text>
+    <rect class="box-changed" x="560" y="40" width="415" height="66" rx="6"/><text x="570" y="59">InProcessAccessorFunctionResolution</text><text class="caption" x="570" y="77">runtime answers: its type, the file's branches</text><text class="caption" x="570" y="94">runtime cannot: the file's type and branches</text>
+    <rect class="box-added" x="25" y="136" width="300" height="48" rx="6"/><text x="35" y="155">AccessorThunkReferenceReader</text><text class="caption" x="35" y="173">one place that picks the source</text>
+    <rect class="box-added" x="560" y="136" width="415" height="66" rx="6"/><text x="570" y="155">LoadedImageThunkAnswers</text><text class="caption" x="570" y="173">per asking image: memo, lock, files</text><text class="caption" x="570" y="190">expands opaque types file-side</text>
+    <rect class="box-kept" x="25" y="232" width="300" height="48" rx="6"/><text x="35" y="251">AccessorThunkResolution</text><text class="caption" x="35" y="269">effectiveResolver</text>
+    <path class="arrow arrow-weak" d="M 325 68 L 558 68"/><text class="caption" x="345" y="60">after the rewrite, in-process</text>
+    <path class="arrow" d="M 175 92 L 175 134"/>
+    <path class="arrow" d="M 175 184 L 175 230"/><text class="caption" x="185" y="212">MachOFile</text>
+    <path class="arrow" d="M 325 160 L 558 160"/><text class="caption" x="345" y="152">MachOImage</text>
+    <path class="arrow" d="M 620 202 L 620 256 L 327 256"/><text class="caption" x="345" y="248">offset in the file</text>
+    <rect class="group" x="10" y="320" width="640" height="140" rx="10"/>
+    <text class="group-label" x="22" y="340">SwiftThunkAnalysis/</text>
+    <rect class="box-kept" x="25" y="354" width="190" height="48" rx="6"/><text x="35" y="373">AccessorThunkReader</text><text class="caption" x="35" y="391">reads the instructions</text>
+    <rect class="box-changed" x="235" y="354" width="190" height="66" rx="6"/><text x="245" y="373">MetadataNaming</text><text class="caption" x="245" y="391">MachOThunkEnvironment</text><text class="caption" x="245" y="408">one symbol, not the index</text>
+    <rect class="box-added" x="445" y="354" width="195" height="66" rx="6"/><text x="455" y="373">LoadedImageFile</text><text class="caption" x="455" y="391">address to file + offset</text><text class="caption" x="455" y="408">UUID checked</text>
+    <path class="arrow" d="M 200 280 L 200 352"/>
+    <path class="arrow" d="M 635 202 L 635 352"/>
+    <path class="arrow arrow-weak" d="M 215 378 L 233 378"/>
+    <rect class="group" x="670" y="320" width="320" height="140" rx="10"/>
+    <text class="group-label" x="682" y="340">MachOKit (fork)</text>
+    <rect class="box-changed" x="685" y="354" width="290" height="66" rx="6"/><text x="695" y="373">DyldCache · FullDyldCache</text><text x="695" y="390">MachOFile · AotCache</text><text class="caption" x="695" y="409">close the descriptor once mapped</text>
+    <path class="arrow" d="M 640 387 L 683 387"/>
+  </svg>
+  </div>
+  <p class="figure-caption">进程内的引用经 <code>LoadedImageThunkAnswers</code> 换到文件一侧，之后与离线走同一段代码。改动前，进程内在 rewriter 那里就停了。</p>
+</section>
+
+<section id="motivation">
+  <h2>动机</h2>
+  <p>accessor thunk 是编译器生成的一小段函数，调用它才知道某处 <code>some View</code> 或某个字段到底是什么类型。进程内现在的做法是让 Swift 运行时去调用它，这条路有三个缺口：</p>
+  <ul>
+    <li><strong>泛型类型问不出来。</strong>泛型类型没有实参就没有 metadata，运行时答不了，占位符原样留下。2026-12-23 在 macOS 27.2.1 上实测，SwiftUI 的 18 条 thunk witness 里有 13 条因此读不出；第三方 app 里这种 thunk 更多（离线普查过 1051 处，见 0120）。</li>
+    <li><strong>看不到另一支。</strong><code>if #available</code> 的两支里，运行时只走当前系统那一支，所以 RuntimeViewer 从来不印分支注释。</li>
+    <li><strong>字段完全没接。</strong><code>~Copyable</code> 字段的类型也藏在 thunk 后面，<code>resolvingAccessorFunctionReferences(in:ownerLayout:)</code> 遇到进程内读取器直接原样返回。</li>
+  </ul>
+  <p>离线读取器在 0119、0120 之后已经能读出系统与第三方二进制里的绝大多数 thunk，缺的只是把它接给进程内。内部文档还把这一点写反了：<a href="../Internal/AccessorThunkResolutionExplained.md">AccessorThunkResolutionExplained.md</a> 说泛型 conformer 会「回落离线读法」，<a href="../Internal/OpaqueTypeResolutionProgress.md">OpaqueTypeResolutionProgress.md</a> 以「离线路径已覆盖」为由把它列为低优先级；代码里没有这个回落，而 RuntimeViewer 默认只走进程内。</p>
+</section>
+
+<section id="solution">
+  <h2>提议方案</h2>
+  <ul>
+    <li><strong>从内存地址找到文件。</strong>碰到一个 thunk 引用时，先把它换成绝对地址，问 dyld 它属于哪个已加载镜像。镜像在系统缓存里，就按安装路径从 <code>FullDyldCache.cachedHost</code> 取文件；不在，就打开它加载自的那个路径，在通用二进制里挑 UUID 相同的那一片。找到的文件必须 UUID 与内存里的镜像一致、没有加密，否则当作没有文件。地址减去镜像的 slide，再经 <code>ImageAddressSpace</code> 换成文件里的偏移。</li>
+    <li><strong>用现成的离线读取器读。</strong>偏移和主人的泛型参数布局交给 <code>AccessorThunkResolution.effectiveResolver</code>，和离线走同一段代码。答案里可能还有指向文件偏移的 opaque 引用，先在文件一侧展开完；展开后仍带着文件坐标的答案整条作废，因为那些数字在进程内没有意义。</li>
+    <li><strong>系统答得出的以系统为准。</strong>非泛型 conformer 继续问运行时，类型用运行时的答案；文件一侧只补分支注释。运行时答不出的，类型和注释都用文件的。两边都读不出就留占位，绝不猜。</li>
+    <li><strong>串行读取，记住结果。</strong>每个提问的镜像一份结果表，按「thunk 地址加主人布局」记住答案。文件读取在表的锁里进行；demangle 需要大栈，所以先换到大栈线程再拿锁，不在持锁时换线程。</li>
+    <li><strong>文件一侧的缓存跟着镜像一起回收。</strong>结果表为它打开的每个文件登记成主人。表随提问镜像的索引一起被清掉时，再注销这些文件，文件一侧的符号表等缓存随之释放。注销不能在析构里直接做（会在注册表自己的锁里重入），要转到另一个队列。</li>
+    <li><strong>先让 MachOKit 不占描述符。</strong>只读映射完成后立刻关掉描述符，<code>DyldCache</code>、<code>FullDyldCache</code>、<code>MachOFile</code>、<code>AotCache</code> 四处打开都改。这样打开系统缓存后常驻的描述符从 82 个变成 0 个，RuntimeViewer 离线读缓存也一起受益。</li>
+    <li><strong>给常量 metadata 起名只解一个符号。</strong>两处为了解一个名字触发整份索引的地方，改成直接 demangle 那个名字。离线输出不变。</li>
+  </ul>
+  <h3>非目标</h3>
+  <ul>
+    <li><strong>不改 <code>swift-section</code> 的输出</strong>：命令行只读文件，不走进程内这条路。</li>
+    <li><strong>不从内存读指令</strong>：加密的 app 与没有缓存文件的系统上仍留占位。那要另写一套读内存的环境，这次用不上。</li>
+    <li><strong>不做 x86_64</strong>：离线读取器只有 ARM64。</li>
+    <li><strong>不给宿主加开关</strong>：描述符问题解决后没有关掉它的理由；要替换读取器，现成的 <code>AccessorThunkResolution.taskResolver</code> 照样管用。</li>
+    <li><strong>不改字段偏移的计算</strong>：进程内的偏移来自运行时，不受影响；离线那份缺口是另一份草案。</li>
+  </ul>
+</section>
+
+<section id="map">
+  <h2>改动地图</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>文件 / 类型</th><th>动作</th><th>改什么</th><th>为什么</th><th>步骤</th></tr></thead>
+    <tbody>
+      <tr><td>MachOKit <code>Sources/MachOKit/Util/MemoryMappedFile+Descriptor.swift</code> · <code>closeDescriptorAfterMapping()</code></td><td><span class="tag tag-added">新增</span></td><td>只读映射关掉描述符，置 <code>-1</code></td><td>映射不依赖它</td><td class="numeric">1</td></tr>
+      <tr><td>MachOKit <code>DyldCache.swift</code>、<code>FullDyldCache.swift</code>、<code>MachOFile.swift</code>、<code>AotCache.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>打开后调用上面的方法</td><td>四处打开文件的地方</td><td class="numeric">1</td></tr>
+      <tr><td>MachOKit <code>Tests/MachOKitTests/FileDescriptorReleaseTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>打开缓存与文件后描述符数不变，读取照常</td><td>钉住行为</td><td class="numeric">1</td></tr>
+      <tr><td><code>Package.swift</code> · <code>MachOKit</code></td><td><span class="tag tag-changed">修改</span></td><td>下限抬到上一步发的版本，注释写原因</td><td>没有它就会占额度</td><td class="numeric">2</td></tr>
+      <tr><td><code>Sources/Analysis/SwiftThunkAnalysis/Resolution/ThunkTypeNodeBuilder.swift</code> · <code>MetadataNaming.typeNodeFromMetadataSymbol</code></td><td><span class="tag tag-changed">修改</span></td><td>只 demangle 这一个符号</td><td>不触发整份索引</td><td class="numeric">2</td></tr>
+      <tr><td><code>Sources/Analysis/SwiftThunkAnalysis/Resolution/MachOThunkEnvironment.swift</code> · <code>concreteTypeAccessorSymbolName</code></td><td><span class="tag tag-changed">修改</span></td><td>同上</td><td>同上</td><td class="numeric">2</td></tr>
+      <tr><td><code>Sources/Analysis/SwiftThunkAnalysis/Resolution/LoadedImageFile.swift</code> · <code>LoadedImageFile</code></td><td><span class="tag tag-added">新增</span></td><td>已加载镜像 → 磁盘文件与 slide；地址 → 文件偏移</td><td>进程内接离线的那座桥</td><td class="numeric">3</td></tr>
+      <tr><td><code>Sources/Output/SwiftDeclarationRendering/LoadedImageThunkAnswers.swift</code> · <code>LoadedImageThunkAnswers</code></td><td><span class="tag tag-added">新增</span></td><td>每个提问镜像一份：打开的文件、结果表、锁、主人登记</td><td>串行、只算一次、能回收</td><td class="numeric">4</td></tr>
+      <tr><td><code>Sources/Output/SwiftDeclarationRendering/SharedCacheEvictionGroup+SwiftDeclarationRendering.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>新增 <code>loadedImageThunkAnswers</code> 组</td><td>每镜像缓存的规矩</td><td class="numeric">4</td></tr>
+      <tr><td><code>Sources/Output/SwiftDeclarationRendering/AccessorThunkReferenceReader.swift</code> · <code>AccessorThunkReferenceReader</code>、<code>AccessorThunkReferencePosition</code></td><td><span class="tag tag-added">新增</span></td><td>一处决定「文件读取器直接读，进程内经 <code>LoadedImageThunkAnswers</code> 读」</td><td>两个入口不各写一遍判断</td><td class="numeric">5</td></tr>
+      <tr><td><code>Sources/Output/SwiftDeclarationRendering/Extensions/Node+OpaqueType.swift</code> · <code>AccessorFunctionReferenceRewriter</code> 与两个入口</td><td><span class="tag tag-changed">修改</span></td><td>rewriter 改拿 <code>AccessorThunkReferenceReader</code>；去掉只认 <code>MachOFile</code> 的判断</td><td>进程内到得了读取器</td><td class="numeric">5</td></tr>
+      <tr><td><code>Sources/Output/SwiftDeclarationRendering/InProcessAccessorFunctionResolution.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>碰到过 thunk 就先问运行时，答得出用它的类型、保留文件给的两支；文件头注释改写</td><td>系统的答案优先</td><td class="numeric">6</td></tr>
+      <tr><td><code>Tests/SwiftThunkAnalysisTests/LoadedImageFileTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>缓存镜像、独立镜像的偏移换算；UUID 不符、文件不在、加密时答 <code>nil</code></td><td>步骤 3</td><td class="numeric">3</td></tr>
+      <tr><td><code>Tests/SwiftDeclarationRenderingTests/LoadedImageThunkAnswersTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>结果只算一次、并发一致、随索引回收</td><td>步骤 4</td><td class="numeric">4</td></tr>
+      <tr><td><code>Tests/SwiftThunkAnalysisTests/FieldRecordThunkResolutionTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>加进程内读 SwiftFixture 字段的一条</td><td>字段与独立镜像</td><td class="numeric">5</td></tr>
+      <tr><td><code>Tests/SwiftDeclarationRenderingTests/InProcessAccessorFunctionResolutionTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>泛型 conformer 从「保持原样」改为「与离线一致」；两支都在；运行时优先</td><td>行为变了</td><td class="numeric">6</td></tr>
+      <tr><td><code>Documentations/Internal/AccessorThunkResolutionExplained.md</code>、<code>AccessorFunctionReferenceRendering.md</code>、<code>OpaqueTypeResolutionProgress.md</code></td><td><span class="tag tag-changed">修改</span></td><td>重写进程内一节，改掉「回落离线读法」「离线路径已覆盖」两处错误，更新看板</td><td>文档写反了</td><td class="numeric">7</td></tr>
+      <tr><td><code>Documentations/Internal/Modules/SwiftDeclarationRendering.md</code>、<code>Modules/SwiftThunkAnalysis.md</code>、<code>ProjectEvolutionLog.md</code>、<code>ProjectMap.md</code>、<code>Glossary.md</code>、<code>AGENTS.md</code></td><td><span class="tag tag-changed">修改</span></td><td>登记新类型与缓存组、账本一节、并发与回收两条约定</td><td>同批次落地</td><td class="numeric">7</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="steps">
+  <h2>落地步骤</h2>
+  <ol>
+    <li><strong>MachOKit：映射完就关描述符</strong>（改动地图前三行；在 fork 的 <code>next</code> 上做，推 <code>main</code>，发补丁版）
+      <ul>
+        <li>依赖：无</li>
+        <li>行为：打开系统缓存之后，进程的描述符数与打开之前相同；打开一个独立文件、一个通用二进制之后，描述符数不变；关掉之后读 header、符号、<code>fileBytes</code> 的结果与之前一致；只读映射之外的文件不受影响</li>
+        <li>验收：<code>swift test --skip AotCachePrintTests</code> → 新测试在改之前红（<code>+82</code>）、改之后绿，其余与基线相同</li>
+      </ul></li>
+    <li><strong>抬下限；起名只解一个符号</strong>（<code>Package.swift</code>、<code>MetadataNaming</code>、<code>MachOThunkEnvironment</code>）
+      <ul>
+        <li>依赖：步骤 1</li>
+        <li>行为：从文件读 SwiftUI 的全部 thunk witness 之后，那个文件的完整符号索引没有被建出来；离线 <code>dump</code> 与 <code>interface</code> 的输出逐字节不变</li>
+        <li>验收：渲染 A/B 脚本，macOS 27.2 宿主缓存与 iOS 模拟器两组 → 0 处不同；<code>SwiftThunkAnalysisTests</code> 全绿</li>
+      </ul></li>
+    <li><strong>从已加载镜像找到文件</strong>（<code>LoadedImageFile</code>）
+      <ul>
+        <li>依赖：步骤 2</li>
+        <li>行为：缓存镜像里每个类型描述符，换算后在文件里读出同一个名字；独立镜像（SwiftFixture）同上，<code>__DATA</code> 里的地址也对；文件被换成另一个构建、被删掉、或标着加密时答 <code>nil</code></li>
+        <li>验收：<code>swift test --filter LoadedImageFileTests --skip IntegrationTests</code> → 退出码 0</li>
+      </ul></li>
+    <li><strong>结果表</strong>（<code>LoadedImageThunkAnswers</code> 与缓存组）
+      <ul>
+        <li>依赖：步骤 3</li>
+        <li>行为：同一个 thunk 问两次只读一次；许多任务同时问，答案一致，在只有一个线程的线程池上也能结束；镜像的索引释放之后，文件一侧的缓存也不在了；任务换了读取器时不读也不写结果表</li>
+        <li>验收：<code>swift test --filter LoadedImageThunkAnswersTests --skip IntegrationTests</code>，另以 <code>LIBDISPATCH_COOPERATIVE_POOL_STRICT=1</code> 再跑一次 → 两次退出码 0</li>
+      </ul></li>
+    <li><strong>接上两个入口</strong>（<code>AccessorThunkReferenceReader</code>、<code>Node+OpaqueType.swift</code>）
+      <ul>
+        <li>依赖：步骤 4</li>
+        <li>行为：进程内读 SwiftFixture 的 <code>~Copyable</code> 字段，得到源码里声明的类型；进程内读泛型 conformer 的 <code>Body</code>，类型里没有占位；答案还带着文件坐标时整条留占位</li>
+        <li>验收：<code>FieldRecordThunkResolutionTests</code>、<code>AccessorFunctionReferenceRewriterTests</code> → 退出码 0</li>
+      </ul></li>
+    <li><strong>运行时优先，分支注释由文件补</strong>（<code>InProcessAccessorFunctionResolution</code>）
+      <ul>
+        <li>依赖：步骤 5</li>
+        <li>行为：非泛型 conformer 的类型与运行时的答案逐字相同；泛型 conformer 的类型与离线读法相同（私有类型写法归一后）；两类 conformer 都带两支的条件与类型；找不到文件时，结果与改动之前相同</li>
+        <li>验收：<code>InProcessAccessorFunctionResolutionTests</code>、<code>ConstructedThunkOracleTests</code> → 退出码 0；SwiftUI 的占位数打印为 0</li>
+      </ul></li>
+  </ol>
+  <div class="callout callout-note">
+    <p class="callout-title">检查点 C1：进程内整份 interface（依赖步骤 6）</p>
+    <p>在进程内生成 SwiftUI、AppleMediaServicesUIKitInternal、ImagePlaygroundInternal、<code>_RealityKit_SwiftUI</code> 的 interface，与 <code>next</code> 逐行对比 → 含 <code>accessor function at</code> 的行全部消失（现在是 19 条 witness），其余差异只有新增的分支注释；进程常驻描述符数不变。</p>
+  </div>
+  <ol start="7">
+    <li><strong>文档与收尾</strong>（改动地图最后两行）
+      <ul>
+        <li>依赖：检查点 C1</li>
+        <li>行为：两处写反的说明已改正；看板、模块文档、账本、<code>AGENTS.md</code> 与代码一致</li>
+        <li>验收：全量测试（Xcode 27.2）与 <code>next</code> 对照 → 没有新增失败；渲染 A/B 三种读取方式 → 文件两组 0 处不同，进程内一组只有目标行变化</li>
+      </ul></li>
+  </ol>
+  <p>各步的「证据」实现时填。</p>
+</section>
+
+<section id="research">
+  <h2>前期调研</h2>
+  <h3>实验数字</h3>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>框架</th><th>占位 → 读出</th><th>首次额外耗时</th><th>再读一遍</th><th>内存</th></tr></thead>
+    <tbody>
+      <tr><td>SwiftUI</td><td class="numeric">13 → 0</td><td class="numeric">0.47 s</td><td class="numeric">0.04 s</td><td class="numeric">+20.6 MB</td></tr>
+      <tr><td>ImagePlaygroundInternal</td><td class="numeric">3 → 0</td><td class="numeric">0.07 s</td><td class="numeric">0.02 s</td><td class="numeric">+6.9 MB</td></tr>
+      <tr><td>AppleMediaServicesUIKitInternal</td><td class="numeric">2 → 0</td><td class="numeric">0.17 s</td><td class="numeric">0.01 s</td><td class="numeric">+7.7 MB</td></tr>
+      <tr><td><code>_RealityKit_SwiftUI</code></td><td class="numeric">1 → 0</td><td class="numeric">0.17 s</td><td class="numeric">0.01 s</td><td class="numeric">+10.2 MB</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>每个进程另有一次性的 82 个文件描述符。SwiftUI 自己的进程内符号索引要 2.1 秒，作为对照。</p>
+  <details>
+    <summary>现状代码、依赖能力与约束</summary>
+    <div class="details-body">
+      <ul>
+        <li><code>Sources/Output/SwiftDeclarationRendering/Extensions/Node+OpaqueType.swift</code> 的两个入口（<code>OpaqueTypeRewriter.resolvingAccessorFunctionReferences(in:ownerLayout:)</code> 与 <code>Node.resolvingAccessorFunctionReferences(in:ownerLayout:)</code>）都先判 <code>machO.asMachOFile</code>，进程内读取器到不了 <code>AccessorThunkReader</code>。</li>
+        <li><code>InProcessAccessorFunctionResolution.swift</code> 把整条 witness 交给 <code>swift_getTypeByMangledNameInContext</code>，泛型与 class conformer 答 <code>nil</code>。</li>
+        <li><strong>进程内有两种坐标</strong>：opaque 类型的底层类型经 <code>.inProcess</code> demangle，引用里存的是 thunk 的绝对地址，而且可能落在别的镜像里（描述符在 SwiftUICore，witness 在 SwiftUI）；字段记录经镜像的读取上下文 demangle，存的是相对本镜像 header 的偏移。</li>
+        <li><code>FullDyldCache.cachedHost</code>（MachOKitExtensions）每进程只打开一次系统缓存；<code>machOFile(by: .path(_:))</code> 按安装路径取镜像。</li>
+        <li><code>ImageAddressSpace.offset(forAddress:)</code>（<code>MachOAddressResolution</code>）把未滑动的地址换成离线读取器用的偏移，缓存镜像与独立文件都覆盖。</li>
+        <li><code>MachOFile.isEncrypted</code>（MachOKit）能认出 FairPlay 加密的文件，这种文件磁盘上的指令是密文。</li>
+        <li><code>SharedCacheRegistry.registerLiveOwner(_:for:)</code> 能让一个对象成为某个镜像缓存的主人，主人没了缓存就回收。它的注释写明「no cache calls back into the registry」：回收在它自己的锁里进行，缓存条目析构时不能再调它。</li>
+        <li><strong>并发约束</strong>：0066 之后，同一个 <code>MachOImage</code> 的打印允许并行，<code>MachOFile</code> 读取器没有放开（<code>AGENTS.md</code>）。所以进程内借用文件读取器时必须串行。</li>
+        <li><strong>描述符额度</strong>：<code>launchctl limit maxfiles</code> 的软上限是 256，这是图形界面 app 的默认额度；<code>MemoryMappedFile</code>（swift-fileio 0.16.1）映射后一直持有描述符，直到对象析构。它只在写入时改文件大小才用到描述符，而 MachOKit 全部只读打开；<code>fileDescriptor</code> 是 <code>@_spi(Core)</code> 的可写属性，<code>-1</code> 表示没有。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>验证过什么</summary>
+    <div class="details-body">
+      <ul>
+        <li><strong>小实验：沙盒进程能不能打开磁盘上的系统缓存</strong>。做法：给一个小程序加 <code>com.apple.security.app-sandbox</code>，打开并映射缓存主文件、三个子缓存和另一个 app 的二进制；结论：都能；证据：同一进程读 <code>~/.zshrc</code> 得到 <code>Operation not permitted</code>，说明沙盒生效，缓存与 app 二进制全部 <code>ok</code>。没有测自带沙盒规则的系统守护进程。</li>
+        <li><strong>小实验：从文件读出来的对不对、贵不贵</strong>。做法：在 <code>next</code> 上搭最小实现，在进程内加载 10 个框架，逐条比较；结论：可行，读不出的 19 条全部读出、两支都有；证据：<code>spike-probe &lt;框架路径&gt;</code>，macOS 27.2.1、release 构建，数字见上表；分支 <code>spike/in-process-accessor-thunks-file-counterpart</code>（本地，未推送）。</li>
+        <li><strong>与运行时对照</strong>：同一批框架里运行时答得出的 53 条，文件读法有 52 条逐字相同。不同的 1 条（GameControllerSettingsUI）是同一个类型的两种写法：运行时把关联类型化简成了 <code>ModifiedContent&lt;VStack&lt;…&gt;, …&gt;</code>，文件一侧停在 <code>PickerOption&lt;…&gt;.PickerContent._IdentifiedView</code>。</li>
+        <li><strong>与离线读法对照</strong>：19 条在私有类型写法归一之后全部相同；其中 12 条进程内多带着私有类型的标识（<code>(StaticSourceWriter in _C74F…)</code>），离线那边漏写了。</li>
+        <li><strong>被证伪的担心</strong>：以为要给文件再建一份完整的符号索引（文档记过 SwiftUI 那份要多花约 10 秒）。实际只有「给常量 metadata 起名」一处会触发耗时的那一段，因为它为了解一个名字去查整份索引；改成只解那一个名字后，SwiftUI 其余 12 条从 1.93 秒降到 0.04 秒。</li>
+      </ul>
+    </div>
+  </details>
+  <div class="callout callout-warning">
+    <p class="callout-title">没有验证的（推测）</p>
+    <p>不在系统缓存里的独立镜像、<code>~Copyable</code> 字段、模拟器进程，实验都没覆盖；前两项由步骤 3、5 用 SwiftFixture 验，模拟器进程靠 UUID 核对兜底，读不出就留占位。</p>
+  </div>
+</section>
+
+<section id="design">
+  <h2>详细设计</h2>
+  <details>
+    <summary>类型与签名</summary>
+    <div class="details-body">
+<pre><code><span class="token-comment">// SwiftThunkAnalysis</span>
+
+<span class="token-comment">/// The file a loaded image was mapped from, and how its addresses read there.</span>
+<span class="token-keyword">package struct</span> <span class="token-type">LoadedImageFile</span> {
+    <span class="token-keyword">package let</span> machO: <span class="token-type">MachOFile</span>
+
+    <span class="token-comment">/// `nil` when the image has no file this process can read, the file's
+    /// UUID is not the image's, or its code is encrypted on disk.</span>
+    <span class="token-keyword">package init</span>?(of image: <span class="token-type">MachOImage</span>)
+
+    <span class="token-comment">/// The offset, in the file readers' accounting, of an address inside the
+    /// loaded image.</span>
+    <span class="token-keyword">package func</span> offset(forLoadedAddress address: <span class="token-type">UInt</span>) -&gt; <span class="token-type">Int</span>?
+}</code></pre>
+<pre><code><span class="token-comment">// SwiftDeclarationRendering</span>
+
+<span class="token-comment">/// How a kind-9 reference met in a tree says where its thunk is.</span>
+<span class="token-keyword">enum</span> <span class="token-type">AccessorThunkReferencePosition</span> {
+    <span class="token-comment">/// An offset in the image the tree was read from: a field record's.</span>
+    <span class="token-keyword">case</span> imageOffset
+    <span class="token-comment">/// An address in this process, of a thunk in any loaded image: an opaque
+    /// type's underlying type, demangled through `.inProcess`.</span>
+    <span class="token-keyword">case</span> processAddress
+}
+
+<span class="token-comment">/// Reads the thunk a kind-9 reference stands for, whichever reader the tree
+/// came from.</span>
+<span class="token-keyword">struct</span> <span class="token-type">AccessorThunkReferenceReader</span>&lt;<span class="token-type">MachO</span>: <span class="token-type">MachOSwiftSectionRepresentableWithCache</span>&gt; {
+    <span class="token-keyword">let</span> machO: <span class="token-type">MachO</span>
+    <span class="token-keyword">let</span> position: <span class="token-type">AccessorThunkReferencePosition</span>
+
+    <span class="token-keyword">func</span> underlyingTypes(ofReferenceAt index: <span class="token-type">Int</span>, ownerLayout: <span class="token-type">AccessorThunkOwnerLayout</span>) -&gt; [<span class="token-type">ConditionalUnderlyingType</span>]
+}
+
+<span class="token-comment">/// What the thunks an in-process image refers to yield, read from the files
+/// the thunks' images were loaded from.</span>
+<span class="token-keyword">final class</span> <span class="token-type">LoadedImageThunkAnswers</span>: <span class="token-type">Sendable</span> {
+    <span class="token-keyword">static func</span> answers(for image: <span class="token-type">MachOImage</span>) -&gt; <span class="token-type">LoadedImageThunkAnswers</span>?
+
+    <span class="token-keyword">func</span> underlyingTypes(ofThunkAtLoadedAddress address: <span class="token-type">UInt</span>, ownerLayout: <span class="token-type">AccessorThunkOwnerLayout</span>) -&gt; [<span class="token-type">ConditionalUnderlyingType</span>]
+}</code></pre>
+    </div>
+  </details>
+  <ul>
+    <li><strong>坐标由调用处说明，不看数字大小猜。</strong>展开 opaque 类型的那条路在进程内一律是 <code>processAddress</code>，字段入口一律是 <code>imageOffset</code>。</li>
+    <li><strong><code>LoadedImageThunkAnswers</code> 的一次提问</strong>：换到大栈线程 → 拿锁 → 查表 → 没有就按地址所属镜像取 <code>LoadedImageFile</code>（取不到也记住）→ <code>effectiveResolver</code> → 在文件一侧展开每一支 → 含 <code>accessorFunctionReference</code> 或 <code>opaqueTypeDescriptorSymbolicReference</code> 的一支作废，两支缺一就整条答空（与 <code>AccessorThunkReader.resolve</code> 的规则一致）→ 存表。</li>
+    <li><strong><code>taskResolver</code> 不进表</strong>：任务换了读取器时直接问它、不查也不存，免得测试用的替身答案留给别人。</li>
+    <li><strong>主人登记</strong>：表持有一个 <code>FileCacheOwner</code> 令牌，打开文件时以它的 <code>ObjectIdentifier</code> 登记。表析构时把令牌交给一个私有串行队列去注销，令牌活到注销完成，标识不会被复用。</li>
+    <li><strong>运行时优先的判断</strong>：由候选账本给出「这棵树碰到过 thunk」，不再看树里是否还留着引用，因为文件一侧读出之后引用已经不在了。</li>
+  </ul>
+</section>
+
+<section id="impact">
+  <h2>影响</h2>
+  <h3>源码兼容性</h3>
+  <p>纯新增。新类型都是 <code>package</code> 或内部的，公开 API 的签名不变；行为变化是进程内读取的占位变成真实类型，并多出分支注释。</p>
+  <h3>下游影响</h3>
+  <ul>
+    <li>本库：<code>SwiftDump</code>、<code>SwiftPrinting</code>、<code>SwiftIndexing</code>、<code>SwiftDeclaration</code> 四个调用方不改代码，进程内结果变好。</li>
+    <li>RuntimeViewer：跟到新版本即可，不改代码；存着进程内 interface 的导出与查找语料会变，需要重建。</li>
+    <li>MachOKit 的其他使用方（MachOKitUI、swift-disassembler 等）：描述符不再常驻，接口不变。</li>
+  </ul>
+  <h3>文档与示例</h3>
+  <p>Release note 一条：在进程内读取时，泛型 SwiftUI View 的 <code>Body</code> 与 <code>~Copyable</code> 字段现在印出真实类型，并列出各系统版本的分支。</p>
+  <h3>界面原型图</h3>
+  <p>无：不涉及界面，RuntimeViewer 照旧显示打印出的 interface。</p>
+</section>
+
+<section id="results">
+  <h2>实测结果</h2>
+  <p>实现后填写。</p>
+</section>
+
+<section id="follow-ups">
+  <h2>后续项</h2>
+  <ul>
+    <li><strong>RuntimeViewer 跟版本</strong>：本库落地后给 RuntimeViewer 改钉，确认 <code>SwiftUI.Slider</code> 的 <code>Body</code> 显示正常。</li>
+    <li><strong>离线漏写私有类型的标识</strong>：SwiftUI 的 13 条里有 9 条，离线把 SwiftUICore 的私有类型印成 <code>SwiftUI.StaticSourceWriter</code>，进程内带着 <code>in _C74F…</code>。原因没查，另行处理。</li>
+    <li><strong>关联类型没化简到底</strong>：文件一侧停在 <code>PickerOption&lt;…&gt;.PickerContent._IdentifiedView</code>，运行时能再化简一步；离线 interface 同样如此。</li>
+    <li><strong>从内存读指令</strong>：加密的 app、没有缓存文件的系统要靠它，等有真实需求再做。</li>
+    <li><strong>app 内嵌框架的默认搜索路径</strong>：0120 留下的后续项，与本提案无关，仍未做。</li>
+  </ul>
+</section>
+
+<section id="log">
+  <h2>决策日志</h2>
+  <details>
+    <summary>9 条，最近一条：用户批准，开始实现</summary>
+    <div class="details-body">
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>日期</th><th>变更</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td class="numeric">2026-12-23</td><td>Created as Draft</td><td>RuntimeViewer 里泛型 View 的 <code>Body</code> 仍是占位，而离线能读；上一批离线能力（0119、0120）落地后，这是同一条线上收益最大的缺口。</td></tr>
+          <tr><td class="numeric">2026-12-23</td><td>先于「静态布局读 accessor thunk」那份草案</td><td>在 24 个第三方 app 的约 3.9 万处字段偏移里，那份草案直接受阻的只有 22 处，连带的不超过 388 处。</td></tr>
+          <tr><td class="numeric">2026-12-23</td><td>可选工序：用了带验收、做小实验，没用独立方案对比</td><td>用户选定。</td></tr>
+          <tr><td class="numeric">2026-12-23</td><td>从磁盘文件读，不另写读内存的环境</td><td>复用现成读取器，实验里 19 条全部读出；读内存的环境要重写约一千行，只多覆盖加密 app 与没有缓存文件的系统。</td></tr>
+          <tr><td class="numeric">2026-12-23</td><td>先改 MachOKit 关掉描述符，再到处默认开启</td><td>用户选定。否掉了「注入时关掉」（注入的 app 仍是占位）与「直接占用 82 个」（图形界面 app 的默认上限只有 256）。</td></tr>
+          <tr><td class="numeric">2026-12-23</td><td>不为文件一侧复用进程内的符号索引</td><td>实验表明只要不触发整份索引，额外耗时不到 0.5 秒；复用要在两套坐标之间换算，不值得。</td></tr>
+          <tr><td class="numeric">2026-12-23</td><td>运行时答得出的以运行时为准</td><td>它是真的会发生的事，化简也更彻底；文件只补分支注释。</td></tr>
+          <tr><td class="numeric">2026-12-23</td><td>状态改为 In Review</td><td>提案写完，等用户批准。</td></tr>
+          <tr><td class="numeric">2026-12-23</td><td>状态改为 Accepted</td><td>用户批准，开始实现；MachOKit 的补丁版照步骤 1 发出。</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </div>
+  </details>
+</section>
+
+</main>
+</div>
+</body>
+</html>
