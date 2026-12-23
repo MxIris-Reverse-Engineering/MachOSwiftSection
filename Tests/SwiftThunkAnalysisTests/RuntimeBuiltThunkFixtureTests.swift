@@ -8,6 +8,7 @@ import Demangling
 import SwiftDeclarationRendering
 import SwiftSectionFixtureSupport
 import SwiftSectionTestingSupport
+@_spi(Internals) @testable import SwiftSymbols
 import SwiftThunkAnalysis
 
 /// The probe the runtime-built-thunk-types proposal is measured on: a
@@ -322,6 +323,21 @@ struct RuntimeBuiltThunkFixtureTests {
             mangledTypes.append(await typeNode.print(using: .default))
         }
         #expect(mangledTypes == [field.expectedType])
+    }
+
+    /// Naming what a thunk calls or returns by a symbol takes that one name.
+    /// Asked of the image's demangled index instead, the first question
+    /// demangled every name of the image: two seconds for SwiftUI, which an
+    /// in-process read would spend on a file it reads a dozen thunks of
+    /// (evolution proposal `in-process-accessor-thunks-from-file`).
+    @Test func readingEveryThunkDemanglesNoOtherSymbol() throws {
+        let machOFile = try RuntimeBuiltProbe.machOFile(.unstripped)
+        SwiftSymbolIndexStore.shared.remove(for: machOFile)
+        for field in RuntimeBuiltProbeField.allFields {
+            #expect(try readType(of: field, in: machOFile) == field.expectedType)
+        }
+        let storage = try #require(SwiftSymbolIndexStore.shared.storage(in: machOFile))
+        #expect(!storage.hasBuiltDemangledIndex)
     }
 
     // MARK: - What reads today

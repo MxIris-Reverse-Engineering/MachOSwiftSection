@@ -825,7 +825,9 @@ package final class MachOThunkEnvironment: ThunkEvaluationEnvironment, MachOThun
     private func concreteTypeAccessorSymbolName(atOffset offset: Int) -> String? {
         guard let symbols = machO.symbols(offset: offset) else { return nil }
         for symbol in symbols {
-            guard let symbolNode = try? SymbolicDemangler.demangleSymbol(for: symbol, in: machO) ?? nil,
+            // The one name, without the image's demangled index (see
+            // `MetadataNaming.typeNodeFromMetadataSymbol`).
+            guard let symbolNode = try? demangleAsNodeTransient(symbol.name),
                   Self.isConcreteTypeAccessorSymbol(symbolNode)
             else { continue }
             return symbol.name

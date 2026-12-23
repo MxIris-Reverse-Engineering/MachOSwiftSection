@@ -799,7 +799,11 @@ package enum MetadataNaming {
     private static func typeNodeFromMetadataSymbol(atOffset offset: Int, in machO: MachOFile) -> Node? {
         guard let symbols = machO.symbols(offset: offset) else { return nil }
         for symbol in symbols {
-            guard let symbolNode = try? SymbolicDemangler.demangleSymbol(for: symbol, in: machO) ?? nil else { continue }
+            // The one name, not `SymbolicDemangler.demangleSymbol(for:in:)`:
+            // that asks the image's demangled index, which its first question
+            // builds by demangling every name of the image — two seconds for
+            // SwiftUI, to name one constant.
+            guard let symbolNode = try? demangleAsNodeTransient(symbol.name) else { continue }
             // `…VN` demangles to a `typeMetadata` node wrapping the type.
             guard let metadataNode = symbolNode.first(of: Node.Kind.typeMetadata),
                   let typeNode = metadataNode.firstChild
