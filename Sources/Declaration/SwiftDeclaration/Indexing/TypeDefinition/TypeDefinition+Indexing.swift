@@ -122,9 +122,9 @@ extension TypeDefinition: OnceIndexedDefinition {
         // deduplicate within one type.
         // A field whose type is a kind-9 accessor reference (its mangling
         // needs a runtime the deployment target predates — a `~Copyable`
-        // generic, say) is read offline through the same thunk reader the
-        // opaque-type path uses; the thunk's arguments are this type's own
-        // generic arguments.
+        // generic, say) is read through the same thunk reader the opaque-type
+        // path uses, a loaded image's in the file it was loaded from; the
+        // thunk's arguments are this type's own generic arguments.
         let ownerGenericContext = try typeContextDescriptor.genericContext(in: machO.context)
         let accessorThunkOwnerLayout = AccessorThunkOwnerLayout(
             genericContext: ownerGenericContext,

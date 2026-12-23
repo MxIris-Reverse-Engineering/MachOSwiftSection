@@ -180,7 +180,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <p class="eyebrow"><span class="crumb">MachOSwiftSection</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
   <h1><span class="proposal-number">Draft</span> 进程内也读出泛型 View 的 <code>Body</code>：从镜像的磁盘文件读 accessor thunk</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-accepted">Accepted</span></dd></div>
+    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
     <div><dt>最后更新</dt><dd>2026-12-23</dd></div>
     <div><dt>项目类型</dt><dd>库</dd></div>
     <div><dt>分支</dt><dd><code>feature/in-process-accessor-thunks-from-file</code>；MachOKit fork <code>fix/release-descriptors-after-mapping</code></dd></div>
@@ -228,7 +228,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <rect class="box-changed" x="25" y="44" width="300" height="48" rx="6"/><text x="35" y="63">Node+OpaqueType</text><text class="caption" x="35" y="81">AccessorFunctionReferenceRewriter</text>
     <rect class="box-changed" x="560" y="40" width="415" height="66" rx="6"/><text x="570" y="59">InProcessAccessorFunctionResolution</text><text class="caption" x="570" y="77">runtime answers: its type, the file's branches</text><text class="caption" x="570" y="94">runtime cannot: the file's type and branches</text>
     <rect class="box-added" x="25" y="136" width="300" height="48" rx="6"/><text x="35" y="155">AccessorThunkReferenceReader</text><text class="caption" x="35" y="173">one place that picks the source</text>
-    <rect class="box-added" x="560" y="136" width="415" height="66" rx="6"/><text x="570" y="155">LoadedImageThunkAnswers</text><text class="caption" x="570" y="173">per asking image: memo, lock, files</text><text class="caption" x="570" y="190">expands opaque types file-side</text>
+    <rect class="box-added" x="560" y="136" width="415" height="66" rx="6"/><text x="570" y="155">LoadedImageThunkAnswers</text><text class="caption" x="570" y="173">per asking image: answers; one lock</text><text class="caption" x="570" y="190">expands opaque types file-side</text>
     <rect class="box-kept" x="25" y="232" width="300" height="48" rx="6"/><text x="35" y="251">AccessorThunkResolution</text><text class="caption" x="35" y="269">effectiveResolver</text>
     <path class="arrow arrow-weak" d="M 325 68 L 558 68"/><text class="caption" x="345" y="60">after the rewrite, in-process</text>
     <path class="arrow" d="M 175 92 L 175 134"/>
@@ -249,7 +249,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <path class="arrow" d="M 640 387 L 683 387"/>
   </svg>
   </div>
-  <p class="figure-caption">进程内的引用经 <code>LoadedImageThunkAnswers</code> 换到文件一侧，之后与离线走同一段代码。改动前，进程内在 rewriter 那里就停了。</p>
+  <p class="figure-caption">进程内的引用经 <code>LoadedImageThunkAnswers</code> 换到文件一侧，之后与离线走同一段代码。改动前，进程内在 rewriter 那里就停了。读文件全进程一把锁，每个镜像的文件只开一份。</p>
 </section>
 
 <section id="motivation">
@@ -266,13 +266,13 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="solution">
   <h2>提议方案</h2>
   <ul>
-    <li><strong>从内存地址找到文件。</strong>碰到一个 thunk 引用时，先把它换成绝对地址，问 dyld 它属于哪个已加载镜像。镜像在系统缓存里，就按安装路径从 <code>FullDyldCache.cachedHost</code> 取文件；不在，就打开它加载自的那个路径，在通用二进制里挑 UUID 相同的那一片。找到的文件必须 UUID 与内存里的镜像一致、没有加密，否则当作没有文件。地址减去镜像的 slide，再经 <code>ImageAddressSpace</code> 换成文件里的偏移。</li>
-    <li><strong>用现成的离线读取器读。</strong>偏移和主人的泛型参数布局交给 <code>AccessorThunkResolution.effectiveResolver</code>，和离线走同一段代码。答案里可能还有指向文件偏移的 opaque 引用，先在文件一侧展开完；展开后仍带着文件坐标的答案整条作废，因为那些数字在进程内没有意义。</li>
-    <li><strong>系统答得出的以系统为准。</strong>非泛型 conformer 继续问运行时，类型用运行时的答案；文件一侧只补分支注释。运行时答不出的，类型和注释都用文件的。两边都读不出就留占位，绝不猜。</li>
-    <li><strong>串行读取，记住结果。</strong>每个提问的镜像一份结果表，按「thunk 地址加主人布局」记住答案。文件读取在表的锁里进行；demangle 需要大栈，所以先换到大栈线程再拿锁，不在持锁时换线程。</li>
-    <li><strong>文件一侧的缓存跟着镜像一起回收。</strong>结果表为它打开的每个文件登记成主人。表随提问镜像的索引一起被清掉时，再注销这些文件，文件一侧的符号表等缓存随之释放。注销不能在析构里直接做（会在注册表自己的锁里重入），要转到另一个队列。</li>
-    <li><strong>先让 MachOKit 不占描述符。</strong>只读映射完成后立刻关掉描述符，<code>DyldCache</code>、<code>FullDyldCache</code>、<code>MachOFile</code>、<code>AotCache</code> 四处打开都改。这样打开系统缓存后常驻的描述符从 82 个变成 0 个，RuntimeViewer 离线读缓存也一起受益。</li>
-    <li><strong>给常量 metadata 起名只解一个符号。</strong>两处为了解一个名字触发整份索引的地方，改成直接 demangle 那个名字。离线输出不变。</li>
+    <li><strong>从内存地址找到文件。</strong> 碰到一个 thunk 引用时，先把它换成绝对地址，问 dyld 它属于哪个已加载镜像。镜像在系统缓存里，就按安装路径从 <code>FullDyldCache.cachedHost</code> 取文件；不在，就打开它加载自的那个路径，在通用二进制里挑 UUID 相同的那一片。找到的文件必须 UUID 与内存里的镜像一致、没有加密，否则当作没有文件。地址减去镜像的 slide，再经 <code>ImageAddressSpace</code> 换成文件里的偏移。</li>
+    <li><strong>用现成的离线读取器读。</strong> 偏移和主人的泛型参数布局交给 <code>AccessorThunkResolution.effectiveResolver</code>，和离线走同一段代码。答案里可能还有指向文件偏移的 opaque 引用，先在文件一侧展开完；展开后仍带着文件坐标的答案整条作废，因为那些数字在进程内没有意义。展开时碰到的嵌套 thunk，它的分支照样记进同一个候选账本，分支注释才和离线一样全；要的那一支展不干净就留占位，不拿默认那一支顶替。记进账本的每一支也在它所在的文件里展开完再记，进程内与离线都是如此，对外报出的分支类型里不留文件偏移。展开早于代入引用处的实参，代入之后再改写一遍，把刚变具体的关联类型成员化简掉。</li>
+    <li><strong>系统答得出的以系统为准。</strong> 非泛型 conformer 继续问运行时，类型用运行时的答案；文件一侧只补分支注释。运行时答不出的，类型和注释都用文件的。两边都读不出就留占位，绝不猜。</li>
+    <li><strong>串行读取，记住结果。</strong> 每个提问的镜像一份结果表，按「thunk 地址加主人布局」记住答案。文件读取在全进程一把锁里进行，因为两个镜像的表会读到同一个文件；demangle 需要大栈，所以先换到大栈线程再拿锁，不在持锁时换线程。</li>
+    <li><strong>文件一侧的缓存跟着镜像一起回收。</strong> 每个已加载镜像的文件在进程里只开一份，由读过它的各张表共有，并登记成这个文件的缓存的主人。表随提问镜像的索引一起被清掉，最后一张表没了就注销，文件一侧的符号表等缓存随之释放。注销不能在析构里直接做（会在注册表自己的锁里重入），要转到另一个队列。注册表只认领登记时已有的缓存组，读文件途中才首次用到的组在注销时补着清掉；结果表自己的组也晚于索引认领，所以跟着符号索引那一组走。</li>
+    <li><strong>先让 MachOKit 不占描述符。</strong> 只读映射完成后立刻关掉描述符，<code>DyldCache</code>、<code>FullDyldCache</code>、<code>MachOFile</code>、<code>AotCache</code> 四处打开都改。这样打开系统缓存后常驻的描述符从 82 个变成 0 个，RuntimeViewer 离线读缓存也一起受益。</li>
+    <li><strong>给常量 metadata 起名只解一个符号。</strong> 两处为了解一个名字触发整份索引的地方，改成直接 demangle 那个名字。离线输出不变。</li>
   </ul>
   <h3>非目标</h3>
   <ul>
@@ -297,17 +297,24 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
       <tr><td><code>Sources/Analysis/SwiftThunkAnalysis/Resolution/ThunkTypeNodeBuilder.swift</code> · <code>MetadataNaming.typeNodeFromMetadataSymbol</code></td><td><span class="tag tag-changed">修改</span></td><td>只 demangle 这一个符号</td><td>不触发整份索引</td><td class="numeric">2</td></tr>
       <tr><td><code>Sources/Analysis/SwiftThunkAnalysis/Resolution/MachOThunkEnvironment.swift</code> · <code>concreteTypeAccessorSymbolName</code></td><td><span class="tag tag-changed">修改</span></td><td>同上</td><td>同上</td><td class="numeric">2</td></tr>
       <tr><td><code>Sources/Analysis/SwiftThunkAnalysis/Resolution/LoadedImageFile.swift</code> · <code>LoadedImageFile</code></td><td><span class="tag tag-added">新增</span></td><td>已加载镜像 → 磁盘文件与 slide；地址 → 文件偏移</td><td>进程内接离线的那座桥</td><td class="numeric">3</td></tr>
-      <tr><td><code>Sources/Output/SwiftDeclarationRendering/LoadedImageThunkAnswers.swift</code> · <code>LoadedImageThunkAnswers</code></td><td><span class="tag tag-added">新增</span></td><td>每个提问镜像一份：打开的文件、结果表、锁、主人登记</td><td>串行、只算一次、能回收</td><td class="numeric">4</td></tr>
+      <tr><td><code>Sources/Output/SwiftDeclarationRendering/LoadedImageThunkAnswers.swift</code> · <code>LoadedImageThunkAnswers</code></td><td><span class="tag tag-added">新增</span></td><td>每个提问镜像一份结果表；全进程的读取锁；<code>SharedLoadedImageFile</code> 与 <code>LoadedImageFileCacheOwnership</code> 管文件与它的缓存</td><td>串行、只算一次、能回收</td><td class="numeric">4</td></tr>
       <tr><td><code>Sources/Output/SwiftDeclarationRendering/SharedCacheEvictionGroup+SwiftDeclarationRendering.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>新增 <code>loadedImageThunkAnswers</code> 组</td><td>每镜像缓存的规矩</td><td class="numeric">4</td></tr>
-      <tr><td><code>Sources/Output/SwiftDeclarationRendering/AccessorThunkReferenceReader.swift</code> · <code>AccessorThunkReferenceReader</code>、<code>AccessorThunkReferencePosition</code></td><td><span class="tag tag-added">新增</span></td><td>一处决定「文件读取器直接读，进程内经 <code>LoadedImageThunkAnswers</code> 读」</td><td>两个入口不各写一遍判断</td><td class="numeric">5</td></tr>
-      <tr><td><code>Sources/Output/SwiftDeclarationRendering/Extensions/Node+OpaqueType.swift</code> · <code>AccessorFunctionReferenceRewriter</code> 与两个入口</td><td><span class="tag tag-changed">修改</span></td><td>rewriter 改拿 <code>AccessorThunkReferenceReader</code>；去掉只认 <code>MachOFile</code> 的判断</td><td>进程内到得了读取器</td><td class="numeric">5</td></tr>
+      <tr><td><code>Sources/Output/SwiftDeclarationRendering/AccessorThunkReferenceReader.swift</code> · <code>AccessorThunkReferenceReader</code>、<code>AccessorThunkReferencePosition</code>、<code>AccessorThunkIdentity</code></td><td><span class="tag tag-added">新增</span></td><td>一处决定「文件读取器直接读，进程内经 <code>LoadedImageThunkAnswers</code> 读」</td><td>两个入口不各写一遍判断</td><td class="numeric">5</td></tr>
+      <tr><td><code>Sources/Output/SwiftDeclarationRendering/Extensions/Node+OpaqueType.swift</code> · <code>AccessorFunctionReferenceRewriter</code>、<code>OpaqueTypeRewriteState</code> 与两个入口</td><td><span class="tag tag-changed">修改</span></td><td>rewriter 改拿 <code>AccessorThunkReferenceReader</code>；去掉只认 <code>MachOFile</code> 的判断；一路传下去的五个参数收成 <code>OpaqueTypeRewriteState</code></td><td>进程内到得了读取器</td><td class="numeric">5</td></tr>
       <tr><td><code>Sources/Output/SwiftDeclarationRendering/InProcessAccessorFunctionResolution.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>碰到过 thunk 就先问运行时，答得出用它的类型、保留文件给的两支；文件头注释改写</td><td>系统的答案优先</td><td class="numeric">6</td></tr>
+      <tr><td><code>.github/workflows/macOS.yml</code></td><td><span class="tag tag-changed">修改</span></td><td>单线程池那一步加上 <code>LoadedImageThunkAnswersTests</code></td><td>等锁的套件要在只有一个线程时也能结束</td><td class="numeric">4</td></tr>
+      <tr><td><code>Tests/SwiftDeclarationRenderingTests/AccessorFunctionReferenceRewriterTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>跟着 rewriter 的新接口；加两种坐标与「答案仍带文件坐标」两条</td><td>步骤 5</td><td class="numeric">5</td></tr>
+      <tr><td><code>Tests/SwiftDeclarationRenderingTests/NestedLoadedThunkTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>现编一个嵌套版本检查的库：分支齐全、代入后化简、展不干净留占位</td><td>宿主 SwiftUI 不保证碰到这些形状</td><td class="numeric">5</td></tr>
+      <tr><td><code>Tests/SwiftThunkAnalysisTests/RuntimeBuiltThunkFixtureTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>读完全部 thunk 后没有建出完整符号索引</td><td>步骤 2</td><td class="numeric">2</td></tr>
+      <tr><td><code>Sources/Output/SwiftDump/Protocols/TypedDumper.swift</code>、<code>Sources/Declaration/SwiftDeclaration/Indexing/TypeDefinition/TypeDefinition+Indexing.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>只改注释：进程内也读</td><td>原注释说只读文件</td><td class="numeric">5</td></tr>
+      <tr><td><code>Sources/Declaration/SwiftDeclaration/Model/ResolvedAssociatedTypeWitness.swift</code> · <code>substitutedTypeText</code>、<code>conditionalCandidates</code></td><td><span class="tag tag-changed">修改</span></td><td>只改注释：进程内也填两支；默认印的是满足版本检查的那一支</td><td>原注释写着只有离线才填</td><td class="numeric">6</td></tr>
       <tr><td><code>Tests/SwiftThunkAnalysisTests/LoadedImageFileTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>缓存镜像、独立镜像的偏移换算；UUID 不符、文件不在、加密时答 <code>nil</code></td><td>步骤 3</td><td class="numeric">3</td></tr>
       <tr><td><code>Tests/SwiftDeclarationRenderingTests/LoadedImageThunkAnswersTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>结果只算一次、并发一致、随索引回收</td><td>步骤 4</td><td class="numeric">4</td></tr>
       <tr><td><code>Tests/SwiftThunkAnalysisTests/FieldRecordThunkResolutionTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>加进程内读 SwiftFixture 字段的一条</td><td>字段与独立镜像</td><td class="numeric">5</td></tr>
+      <tr><td><code>Tests/SwiftThunkAnalysisTests/ConstructedThunkOracleTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>挑样本改看「碰到过 thunk」，不看进程内还剩占位</td><td>占位没有了</td><td class="numeric">6</td></tr>
       <tr><td><code>Tests/SwiftDeclarationRenderingTests/InProcessAccessorFunctionResolutionTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>泛型 conformer 从「保持原样」改为「与离线一致」；两支都在；运行时优先</td><td>行为变了</td><td class="numeric">6</td></tr>
       <tr><td><code>Documentations/Internal/AccessorThunkResolutionExplained.md</code>、<code>AccessorFunctionReferenceRendering.md</code>、<code>OpaqueTypeResolutionProgress.md</code></td><td><span class="tag tag-changed">修改</span></td><td>重写进程内一节，改掉「回落离线读法」「离线路径已覆盖」两处错误，更新看板</td><td>文档写反了</td><td class="numeric">7</td></tr>
-      <tr><td><code>Documentations/Internal/Modules/SwiftDeclarationRendering.md</code>、<code>Modules/SwiftThunkAnalysis.md</code>、<code>ProjectEvolutionLog.md</code>、<code>ProjectMap.md</code>、<code>Glossary.md</code>、<code>AGENTS.md</code></td><td><span class="tag tag-changed">修改</span></td><td>登记新类型与缓存组、账本一节、并发与回收两条约定</td><td>同批次落地</td><td class="numeric">7</td></tr>
+      <tr><td><code>Documentations/Internal/Modules/SwiftDeclarationRendering.md</code>、<code>Modules/SwiftThunkAnalysis.md</code>、<code>ProjectEvolutionLog.md</code>、<code>ProjectMap.md</code>、<code>AGENTS.md</code></td><td><span class="tag tag-changed">修改</span></td><td>登记新类型与缓存组、账本一节、并发与回收两条约定</td><td>同批次落地</td><td class="numeric">7</td></tr>
     </tbody>
   </table>
   </div>
@@ -316,56 +323,63 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="steps">
   <h2>落地步骤</h2>
   <ol>
-    <li><strong>MachOKit：映射完就关描述符</strong>（改动地图前三行；在 fork 的 <code>next</code> 上做，推 <code>main</code>，发补丁版）
+    <li>✅ <strong>MachOKit：映射完就关描述符</strong>（改动地图前三行；在 fork 的 <code>next</code> 上做，推 <code>main</code>，发补丁版）
       <ul>
         <li>依赖：无</li>
         <li>行为：打开系统缓存之后，进程的描述符数与打开之前相同；打开一个独立文件、一个通用二进制之后，描述符数不变；关掉之后读 header、符号、<code>fileBytes</code> 的结果与之前一致；只读映射之外的文件不受影响</li>
         <li>验收：<code>swift test --skip AotCachePrintTests</code> → 新测试在改之前红（<code>+82</code>）、改之后绿，其余与基线相同</li>
+        <li>证据：<code>FileDescriptorReleaseTests</code> 三条在修复前全红、修复后全绿；全套 244 个测试只剩 5 条红，与改动前的提交同样 5 条。以 0.55.107 发布，CI 两项通过。</li>
       </ul></li>
-    <li><strong>抬下限；起名只解一个符号</strong>（<code>Package.swift</code>、<code>MetadataNaming</code>、<code>MachOThunkEnvironment</code>）
+    <li>✅ <strong>抬下限；起名只解一个符号</strong>（<code>Package.swift</code>、<code>MetadataNaming</code>、<code>MachOThunkEnvironment</code>）
       <ul>
         <li>依赖：步骤 1</li>
         <li>行为：从文件读 SwiftUI 的全部 thunk witness 之后，那个文件的完整符号索引没有被建出来；离线 <code>dump</code> 与 <code>interface</code> 的输出逐字节不变</li>
         <li>验收：渲染 A/B 脚本，macOS 27.2 宿主缓存与 iOS 模拟器两组 → 0 处不同；<code>SwiftThunkAnalysisTests</code> 全绿</li>
+        <li>证据：<code>readingEveryThunkDemanglesNoOtherSymbol</code> 撤掉两处修改时红、带着时绿。渲染 A/B 的结果见检查点 C1 之后的「实测结果」。</li>
       </ul></li>
-    <li><strong>从已加载镜像找到文件</strong>（<code>LoadedImageFile</code>）
+    <li>✅ <strong>从已加载镜像找到文件</strong>（<code>LoadedImageFile</code>）
       <ul>
         <li>依赖：步骤 2</li>
         <li>行为：缓存镜像里每个类型描述符，换算后在文件里读出同一个名字；独立镜像（SwiftFixture）同上，<code>__DATA</code> 里的地址也对；文件被换成另一个构建、被删掉、或标着加密时答 <code>nil</code></li>
         <li>验收：<code>swift test --filter LoadedImageFileTests --skip IntegrationTests</code> → 退出码 0</li>
+        <li>证据：<code>LoadedImageFileTests</code> 5 条通过，退出码 0。</li>
       </ul></li>
-    <li><strong>结果表</strong>（<code>LoadedImageThunkAnswers</code> 与缓存组）
+    <li>✅ <strong>结果表</strong>（<code>LoadedImageThunkAnswers</code> 与缓存组）
       <ul>
         <li>依赖：步骤 3</li>
-        <li>行为：同一个 thunk 问两次只读一次；许多任务同时问，答案一致，在只有一个线程的线程池上也能结束；镜像的索引释放之后，文件一侧的缓存也不在了；任务换了读取器时不读也不写结果表</li>
+        <li>行为：同一个 thunk 问两次只读一次；已有的答案不用等别人正在进行的读取；两张表不会同时读文件；共用的文件在最后一张表释放后才清掉缓存；许多任务同时问，答案一致，在只有一个线程的线程池上也能结束；镜像的索引释放之后，文件一侧的缓存也不在了；任务换了读取器时不读也不写结果表</li>
         <li>验收：<code>swift test --filter LoadedImageThunkAnswersTests --skip IntegrationTests</code>，另以 <code>LIBDISPATCH_COOPERATIVE_POOL_STRICT=1</code> 再跑一次 → 两次退出码 0</li>
+        <li>证据：<code>LoadedImageThunkAnswersTests</code> 8 条通过，<code>LIBDISPATCH_COOPERATIVE_POOL_STRICT=1</code> 下再跑同样 8 条通过，两次退出码 0（自审改过锁与归属之后重跑的结果）。</li>
       </ul></li>
-    <li><strong>接上两个入口</strong>（<code>AccessorThunkReferenceReader</code>、<code>Node+OpaqueType.swift</code>）
+    <li>✅ <strong>接上两个入口</strong>（<code>AccessorThunkReferenceReader</code>、<code>Node+OpaqueType.swift</code>）
       <ul>
         <li>依赖：步骤 4</li>
-        <li>行为：进程内读 SwiftFixture 的 <code>~Copyable</code> 字段，得到源码里声明的类型；进程内读泛型 conformer 的 <code>Body</code>，类型里没有占位；答案还带着文件坐标时整条留占位</li>
-        <li>验收：<code>FieldRecordThunkResolutionTests</code>、<code>AccessorFunctionReferenceRewriterTests</code> → 退出码 0</li>
+        <li>行为：进程内读 SwiftFixture 的 <code>~Copyable</code> 字段，得到源码里声明的类型；进程内读泛型 conformer 的 <code>Body</code>，类型里没有占位；答案还带着文件坐标时整条留占位；答案里嵌套的 thunk，分支与离线一样全；同一个 thunk 从两种坐标碰到只算一个；要的那一支展不干净时留占位，不用另一支顶替；单独报出的每一支里没有文件偏移；已加载镜像自己声明的 opaque 类型，按名字引用时也展开得了</li>
+        <li>验收：<code>FieldRecordThunkResolutionTests</code>、<code>AccessorFunctionReferenceRewriterTests</code>、<code>NestedLoadedThunkTests</code> → 退出码 0</li>
+        <li>证据：<code>FieldRecordThunkResolutionTests</code>、<code>AccessorFunctionReferenceRewriterTests</code>、<code>NestedLoadedThunkTests</code> 通过，退出码 0；嵌套那组 6 条里有 5 条在自审修复前变红过（按名字引用的那条是让进程崩溃），<code>theInnerThunksBranchesAreToldAsTheyAreOffline</code> 是补的覆盖。</li>
       </ul></li>
-    <li><strong>运行时优先，分支注释由文件补</strong>（<code>InProcessAccessorFunctionResolution</code>）
+    <li>✅ <strong>运行时优先，分支注释由文件补</strong>（<code>InProcessAccessorFunctionResolution</code>）
       <ul>
         <li>依赖：步骤 5</li>
-        <li>行为：非泛型 conformer 的类型与运行时的答案逐字相同；泛型 conformer 的类型与离线读法相同（私有类型写法归一后）；两类 conformer 都带两支的条件与类型；找不到文件时，结果与改动之前相同</li>
+        <li>行为：非泛型 conformer 的类型与运行时的答案逐字相同；泛型 conformer 的类型与离线读法相同（私有类型写法归一后）；代入后才变具体的关联类型成员可以化简得比离线更彻底，与运行时一致；两类 conformer 都带两支的条件与类型；找不到文件时，结果与改动之前相同</li>
         <li>验收：<code>InProcessAccessorFunctionResolutionTests</code>、<code>ConstructedThunkOracleTests</code> → 退出码 0；SwiftUI 的占位数打印为 0</li>
+        <li>证据：<code>InProcessAccessorFunctionResolutionTests</code> 4 条、<code>ConstructedThunkOracleTests</code> 通过，退出码 0；SwiftUI 的泛型 conformer 全部读出、与离线一致，两支逐条一致。</li>
       </ul></li>
   </ol>
   <div class="callout callout-note">
-    <p class="callout-title">检查点 C1：进程内整份 interface（依赖步骤 6）</p>
-    <p>在进程内生成 SwiftUI、AppleMediaServicesUIKitInternal、ImagePlaygroundInternal、<code>_RealityKit_SwiftUI</code> 的 interface，与 <code>next</code> 逐行对比 → 含 <code>accessor function at</code> 的行全部消失（现在是 19 条 witness），其余差异只有新增的分支注释；进程常驻描述符数不变。</p>
+    <p class="callout-title">✅ 检查点 C1：进程内整份 interface（依赖步骤 6）</p>
+    <p>在进程内生成 SwiftUI、AppleMediaServicesUIKitInternal、ImagePlaygroundInternal、<code>_RealityKit_SwiftUI</code> 的 interface，与 <code>next</code> 逐行对比 → 含 <code>accessor function at</code> 的行全部消失（现在是 19 条 witness），其余差异只有新增的分支注释；进程常驻描述符数不变</p>
+    <p>证据：渲染 A/B 的 <code>machoimage-current</code>：19 行占位全部换成真实类型，其余差异只有新增的分支注释（187 行）。渲染 SwiftUI 期间进程稳定在 7 个描述符，没有一个指向系统缓存。</p>
   </div>
   <ol start="7">
-    <li><strong>文档与收尾</strong>（改动地图最后两行）
+    <li>✅ <strong>文档与收尾</strong>（改动地图最后两行）
       <ul>
         <li>依赖：检查点 C1</li>
         <li>行为：两处写反的说明已改正；看板、模块文档、账本、<code>AGENTS.md</code> 与代码一致</li>
         <li>验收：全量测试（Xcode 27.2）与 <code>next</code> 对照 → 没有新增失败；渲染 A/B 三种读取方式 → 文件两组 0 处不同，进程内一组只有目标行变化</li>
+        <li>证据：全量 <code>swift test --skip IntegrationTests</code> 退出码 0；渲染 A/B 文件两组 72 对逐字节相同，进程内一组 24 对里只有预期的 4 份 interface 不同。</li>
       </ul></li>
   </ol>
-  <p>各步的「证据」实现时填。</p>
 </section>
 
 <section id="research">
@@ -425,16 +439,19 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <pre><code><span class="token-comment">// SwiftThunkAnalysis</span>
 
 <span class="token-comment">/// The file a loaded image was mapped from, and how its addresses read there.</span>
-<span class="token-keyword">package struct</span> <span class="token-type">LoadedImageFile</span> {
-    <span class="token-keyword">package let</span> machO: <span class="token-type">MachOFile</span>
+<span class="token-keyword">package</span> <span class="token-keyword">struct</span> <span class="token-type">LoadedImageFile</span> {
+    <span class="token-keyword">package</span> <span class="token-keyword">let</span> machO: <span class="token-type">MachOFile</span>
 
-    <span class="token-comment">/// `nil` when the image has no file this process can read, the file's
-    /// UUID is not the image's, or its code is encrypted on disk.</span>
-    <span class="token-keyword">package init</span>?(of image: <span class="token-type">MachOImage</span>)
+    <span class="token-comment">/// `nil` when the image has no file this process can read, the file's</span>
+    <span class="token-comment">/// UUID is not the image's, or its code is encrypted on disk.</span>
+    <span class="token-keyword">package</span> <span class="token-keyword">init</span>?(of image: <span class="token-type">MachOImage</span>)
 
-    <span class="token-comment">/// The offset, in the file readers' accounting, of an address inside the
-    /// loaded image.</span>
-    <span class="token-keyword">package func</span> offset(forLoadedAddress address: <span class="token-type">UInt</span>) -&gt; <span class="token-type">Int</span>?
+    <span class="token-comment">/// The loaded image `address` lies in.</span>
+    <span class="token-keyword">package</span> <span class="token-keyword">static</span> <span class="token-keyword">func</span> loadedImage(containing address: <span class="token-type">UInt</span>) -&gt; <span class="token-type">MachOImage</span>?
+
+    <span class="token-comment">/// The offset, in the file readers' accounting, of an address inside the</span>
+    <span class="token-comment">/// loaded image.</span>
+    <span class="token-keyword">package</span> <span class="token-keyword">func</span> offset(forLoadedAddress address: <span class="token-type">UInt</span>) -&gt; <span class="token-type">Int</span>?
 }</code></pre>
 <pre><code><span class="token-comment">// SwiftDeclarationRendering</span>
 
@@ -442,34 +459,62 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <span class="token-keyword">enum</span> <span class="token-type">AccessorThunkReferencePosition</span> {
     <span class="token-comment">/// An offset in the image the tree was read from: a field record's.</span>
     <span class="token-keyword">case</span> imageOffset
-    <span class="token-comment">/// An address in this process, of a thunk in any loaded image: an opaque
-    /// type's underlying type, demangled through `.inProcess`.</span>
+    <span class="token-comment">/// An address in this process, of a thunk in any loaded image: an opaque</span>
+    <span class="token-comment">/// type's underlying type, demangled through `.inProcess`.</span>
     <span class="token-keyword">case</span> processAddress
 }
 
-<span class="token-comment">/// Reads the thunk a kind-9 reference stands for, whichever reader the tree
-/// came from.</span>
+<span class="token-comment">/// Reads the thunk a kind-9 reference stands for, whichever reader the tree</span>
+<span class="token-comment">/// came from.</span>
 <span class="token-keyword">struct</span> <span class="token-type">AccessorThunkReferenceReader</span>&lt;<span class="token-type">MachO</span>: <span class="token-type">MachOSwiftSectionRepresentableWithCache</span>&gt; {
     <span class="token-keyword">let</span> machO: <span class="token-type">MachO</span>
     <span class="token-keyword">let</span> position: <span class="token-type">AccessorThunkReferencePosition</span>
 
-    <span class="token-keyword">func</span> underlyingTypes(ofReferenceAt index: <span class="token-type">Int</span>, ownerLayout: <span class="token-type">AccessorThunkOwnerLayout</span>) -&gt; [<span class="token-type">ConditionalUnderlyingType</span>]
+    <span class="token-comment">/// The thunk, told apart from every other however it is met, and the</span>
+    <span class="token-comment">/// types it yields.</span>
+    <span class="token-keyword">func</span> reading(ofReferenceAt index: <span class="token-type">Int</span>, ownerLayout: <span class="token-type">AccessorThunkOwnerLayout</span>) -&gt; <span class="token-type">AccessorThunkReading</span>?
+
+    <span class="token-comment">/// One branch as a tree the rewrite can go on with: a loaded image's</span>
+    <span class="token-comment">/// comes back expanded.</span>
+    <span class="token-keyword">func</span> branch(at branchIndex: <span class="token-type">Int</span>, of reading: <span class="token-type">AccessorThunkReading</span>, ofReferenceAt index: <span class="token-type">Int</span>, ownerLayout: <span class="token-type">AccessorThunkOwnerLayout</span>, rewriteState: <span class="token-type">Node</span>.<span class="token-type">OpaqueTypeRewriteState</span>) -&gt; <span class="token-type">AccessorThunkBranch</span>?
+
+    <span class="token-comment">/// The branches as the candidate ledger keeps them, expanded where the</span>
+    <span class="token-comment">/// thunk was read, so that none carries a file's offset.</span>
+    <span class="token-keyword">func</span> candidates(of reading: <span class="token-type">AccessorThunkReading</span>) -&gt; [<span class="token-type">ConditionalUnderlyingType</span>]
 }
 
-<span class="token-comment">/// What the thunks an in-process image refers to yield, read from the files
-/// the thunks' images were loaded from.</span>
-<span class="token-keyword">final class</span> <span class="token-type">LoadedImageThunkAnswers</span>: <span class="token-type">Sendable</span> {
-    <span class="token-keyword">static func</span> answers(for image: <span class="token-type">MachOImage</span>) -&gt; <span class="token-type">LoadedImageThunkAnswers</span>?
+<span class="token-comment">/// One branch of a thunk, as a rewrite puts it in the reference's place.</span>
+<span class="token-keyword">struct</span> <span class="token-type">AccessorThunkBranch</span> {
+    <span class="token-keyword">let</span> typeNode: <span class="token-type">Node</span>
+    <span class="token-comment">/// Whether opaque types the thunk yielded were expanded already, before</span>
+    <span class="token-comment">/// the rewrite binds the parameters of the thunk's owner.</span>
+    <span class="token-keyword">let</span> holdsExpansion: <span class="token-type">Bool</span>
+}
 
-    <span class="token-keyword">func</span> underlyingTypes(ofThunkAtLoadedAddress address: <span class="token-type">UInt</span>, ownerLayout: <span class="token-type">AccessorThunkOwnerLayout</span>) -&gt; [<span class="token-type">ConditionalUnderlyingType</span>]
+<span class="token-comment">/// What the thunks an in-process image refers to yield, read from the files</span>
+<span class="token-comment">/// the thunks' images were loaded from.</span>
+<span class="token-keyword">final</span> <span class="token-keyword">class</span> <span class="token-type">LoadedImageThunkAnswers</span>: @unchecked <span class="token-type">Sendable</span> {
+    <span class="token-keyword">static</span> <span class="token-keyword">func</span> answers(for machOImage: <span class="token-type">MachOImage</span>) -&gt; <span class="token-type">LoadedImageThunkAnswers</span>
+
+    <span class="token-keyword">func</span> reading(ofThunkAtLoadedAddress loadedAddress: <span class="token-type">UInt</span>, ownerLayout: <span class="token-type">AccessorThunkOwnerLayout</span>) -&gt; <span class="token-type">AccessorThunkReading</span>
+
+    <span class="token-keyword">func</span> branch(at branchIndex: <span class="token-type">Int</span>, ofThunkAtLoadedAddress loadedAddress: <span class="token-type">UInt</span>, ownerLayout: <span class="token-type">AccessorThunkOwnerLayout</span>, rewriteState: <span class="token-type">Node</span>.<span class="token-type">OpaqueTypeRewriteState</span>) -&gt; <span class="token-type">AccessorThunkBranch</span>?
+}
+
+<span class="token-comment">/// One loaded image's file, the same one for every table that reads it, and</span>
+<span class="token-comment">/// with it the caches read from the file.</span>
+<span class="token-keyword">final</span> <span class="token-keyword">class</span> <span class="token-type">SharedLoadedImageFile</span>: @unchecked <span class="token-type">Sendable</span> {
+    <span class="token-keyword">let</span> file: <span class="token-type">LoadedImageFile</span>
+    <span class="token-keyword">static</span> <span class="token-keyword">func</span> file(of machOImage: <span class="token-type">MachOImage</span>) -&gt; <span class="token-type">SharedLoadedImageFile</span>?
 }</code></pre>
     </div>
   </details>
   <ul>
-    <li><strong>坐标由调用处说明，不看数字大小猜。</strong>展开 opaque 类型的那条路在进程内一律是 <code>processAddress</code>，字段入口一律是 <code>imageOffset</code>。</li>
+    <li><strong>坐标由调用处说明，不看数字大小猜。</strong> 展开 opaque 类型的那条路在进程内一律是 <code>processAddress</code>，字段入口一律是 <code>imageOffset</code>。</li>
     <li><strong><code>LoadedImageThunkAnswers</code> 的一次提问</strong>：换到大栈线程 → 拿锁 → 查表 → 没有就按地址所属镜像取 <code>LoadedImageFile</code>（取不到也记住）→ <code>effectiveResolver</code> → 在文件一侧展开每一支 → 含 <code>accessorFunctionReference</code> 或 <code>opaqueTypeDescriptorSymbolicReference</code> 的一支作废，两支缺一就整条答空（与 <code>AccessorThunkReader.resolve</code> 的规则一致）→ 存表。</li>
     <li><strong><code>taskResolver</code> 不进表</strong>：任务换了读取器时直接问它、不查也不存，免得测试用的替身答案留给别人。</li>
-    <li><strong>主人登记</strong>：表持有一个 <code>FileCacheOwner</code> 令牌，打开文件时以它的 <code>ObjectIdentifier</code> 登记。表析构时把令牌交给一个私有串行队列去注销，令牌活到注销完成，标识不会被复用。</li>
+    <li><strong>thunk 的身份是它的代码在磁盘上的位置</strong>（<code>AccessorThunkIdentity</code>）：同一次改写里，同一个 thunk 可能先按进程地址、后按文件偏移碰到，必须认成一个，否则分支注释会重复，选另一支时只换一处。cache 里的用「哪份 cache 加偏移」，因为一个镜像的读取器会跟着引用读到别的镜像里；独立文件用「文件的 UUID 加偏移」；没有文件可读的才用进程地址。</li>
+    <li><strong>主人登记</strong>：<code>SharedLoadedImageFile</code> 持有一个 <code>LoadedImageFileCacheOwnership</code>，打开文件时以它的 <code>ObjectIdentifier</code> 登记；析构时交给一个私有串行队列去注销，它活到注销完成，标识不会被复用。再次打开同一个文件之前先等队列清空，免得把正要清掉的缓存当成别人的；表里还留着旧主人时，先替它排上注销。</li>
     <li><strong>运行时优先的判断</strong>：由候选账本给出「这棵树碰到过 thunk」，不再看树里是否还留着引用，因为文件一侧读出之后引用已经不在了。</li>
   </ul>
 </section>
@@ -477,7 +522,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="impact">
   <h2>影响</h2>
   <h3>源码兼容性</h3>
-  <p>纯新增。新类型都是 <code>package</code> 或内部的，公开 API 的签名不变；行为变化是进程内读取的占位变成真实类型，并多出分支注释。</p>
+  <p>纯新增。新类型都是 <code>package</code> 或内部的，公开 API 的签名不变；行为变化是进程内读取的占位变成真实类型，并多出分支注释。另外，模型里单独报出的分支类型（<code>ConditionalCandidate.candidateTypeText</code>）不再带 <code>opaque type symbolic reference 0x…</code>，离线读法同样；<code>dump</code>、<code>interface</code> 与 diff 都不用这个字段，输出不变。</p>
   <h3>下游影响</h3>
   <ul>
     <li>本库：<code>SwiftDump</code>、<code>SwiftPrinting</code>、<code>SwiftIndexing</code>、<code>SwiftDeclaration</code> 四个调用方不改代码，进程内结果变好。</li>
@@ -492,7 +537,35 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 
 <section id="results">
   <h2>实测结果</h2>
-  <p>实现后填写。</p>
+  <p>都在 JHs-Mac-Studio-Ultra（macOS 27.2，Xcode 27.2）上对最终代码跑，基线是 <code>next</code>。</p>
+  <ul>
+    <li><strong>全量测试</strong>：<code>swift test --skip IntegrationTests</code>，2728 个测试，退出码 0。</li>
+    <li><strong>渲染 A/B，从文件读</strong>：归档的 macOS 15.5、26.6 系统缓存与五个 iOS 模拟器版本（15.5–26.5）的文件，72 对 <code>dump</code> 与 <code>interface</code> 逐字节相同。</li>
+    <li><strong>渲染 A/B，进程内</strong>：六个框架 24 对，20 对相同，不同的 4 份都是 interface：
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>框架</th><th>占位的行</th><th>改后</th><th>新增分支注释</th></tr></thead>
+      <tbody>
+        <tr><td>SwiftUI</td><td class="numeric">13</td><td class="numeric">0</td><td class="numeric">54 行</td></tr>
+        <tr><td>ImagePlaygroundInternal</td><td class="numeric">3</td><td class="numeric">0</td><td class="numeric">111 行</td></tr>
+        <tr><td>AppleMediaServicesUIKitInternal</td><td class="numeric">2</td><td class="numeric">0</td><td class="numeric">17 行</td></tr>
+        <tr><td>_RealityKit_SwiftUI</td><td class="numeric">1</td><td class="numeric">0</td><td class="numeric">5 行</td></tr>
+      </tbody>
+    </table>
+    </div>
+    </li>
+    <li><strong>描述符</strong>：在进程内渲染整份 SwiftUI 时每秒数一次，两边都稳定在 7 个，没有一个指向系统缓存。基线那边也已解析到 MachOKit 0.55.107；用更早的 MachOKit，打开系统缓存会常驻 82 个。</li>
+    <li><strong>耗时与内存</strong>（写提案前的小实验）：首次读 SwiftUI 的 thunk 约多 0.47 秒、20.6 MB，之后查表。</li>
+  </ul>
+  <div class="callout callout-warning">
+    <p class="callout-title">没做的验证</p>
+    <ul>
+      <li>在 RuntimeViewer 里看效果，要等它改钉到新版本。</li>
+      <li>注入到真实的沙盒 app 里读。小实验只证明沙盒进程打得开系统缓存与别的 app 的二进制。</li>
+      <li>模拟器进程内读取：启动模拟器要单独授权。</li>
+      <li>进程内的 <code>dump</code>：对比用的这份 <code>dump</code> 两边都不含关联类型，没有覆盖到。</li>
+    </ul>
+  </div>
 </section>
 
 <section id="follow-ups">
@@ -500,8 +573,10 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <ul>
     <li><strong>RuntimeViewer 跟版本</strong>：本库落地后给 RuntimeViewer 改钉，确认 <code>SwiftUI.Slider</code> 的 <code>Body</code> 显示正常。</li>
     <li><strong>离线漏写私有类型的标识</strong>：SwiftUI 的 13 条里有 9 条，离线把 SwiftUICore 的私有类型印成 <code>SwiftUI.StaticSourceWriter</code>，进程内带着 <code>in _C74F…</code>。原因没查，另行处理。</li>
-    <li><strong>关联类型没化简到底</strong>：文件一侧停在 <code>PickerOption&lt;…&gt;.PickerContent._IdentifiedView</code>，运行时能再化简一步；离线 interface 同样如此。</li>
+    <li><strong>关联类型没化简到底</strong>：文件一侧停在 <code>PickerOption&lt;…&gt;.PickerContent._IdentifiedView</code>，运行时能再化简一步；离线 interface 同样如此。原因有两个：参数只遵循一个协议时成员不带协议名（thunk 里拼出的也不带），按遵循记录查不到；离线展开之后不再回头看里层刚变具体的成员。</li>
+    <li><strong>别的文件的缓存没有主人</strong>：读 thunk 途中按依赖文件的键建的表（例如 SwiftUICore 的导出名表）留到进程结束或宿主主动清理，每个文件至多一份，离线读法同样如此。要让注册表能列出「这段时间里新建的条目」，得改 MachOKitExtensions 并发版，和 0120 留下的「晚注册的组」一起做。</li>
     <li><strong>从内存读指令</strong>：加密的 app、没有缓存文件的系统要靠它，等有真实需求再做。</li>
+    <li><strong>只有不可拷贝类型的镜像读不出类型</strong>：它们全在 <code>__swift5_types2</code> 段，<code>typeContextDescriptors</code> 找不到 <code>__swift5_types</code> 就抛错。写夹具时碰到，基线上就有，与本提案无关。</li>
     <li><strong>app 内嵌框架的默认搜索路径</strong>：0120 留下的后续项，与本提案无关，仍未做。</li>
   </ul>
 </section>
@@ -509,7 +584,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>9 条，最近一条：用户批准，开始实现</summary>
+    <summary>20 条，最近一条：实现完成，待用户看过后收尾</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -524,6 +599,17 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
           <tr><td class="numeric">2026-12-23</td><td>运行时答得出的以运行时为准</td><td>它是真的会发生的事，化简也更彻底；文件只补分支注释。</td></tr>
           <tr><td class="numeric">2026-12-23</td><td>状态改为 In Review</td><td>提案写完，等用户批准。</td></tr>
           <tr><td class="numeric">2026-12-23</td><td>状态改为 Accepted</td><td>用户批准，开始实现；MachOKit 的补丁版照步骤 1 发出。</td></tr>
+          <tr><td class="numeric">2026-12-23</td><td>可选工序补充：在当前会话里实现，不逐步交给 subagent</td><td>用户选定。</td></tr>
+          <tr><td class="numeric">2026-12-23</td><td>嵌套 thunk 的分支也收集</td><td>只在文件一侧展开、不记账的话，进程内会比离线少几组分支注释。</td></tr>
+          <tr><td class="numeric">2026-12-23</td><td>读文件改用全进程一把锁，文件由各张表共有</td><td>自审指出：SwiftUI 与 SwiftUICore 的表会同时读 SwiftUICore 的文件；各自登记时，晚注册的缓存会因释放次序漏清。</td></tr>
+          <tr><td class="numeric">2026-12-23</td><td>thunk 的身份改为磁盘上的位置</td><td>自审指出：按坐标种类加数字认，同一个 thunk 会被当成两个，注释里印出哪个系统上都不存在的类型。</td></tr>
+          <tr><td class="numeric">2026-12-23</td><td>泛型 conformer 印「满足版本检查」那一支，不按当前系统挑</td><td>与离线一致，两支的条件都在注释里；运行时答得出的 conformer 印的是当前系统实际拿到的那一支，系统较旧时两者会不同。</td></tr>
+          <tr><td class="numeric">2026-12-23</td><td>已加载镜像里按名字找到的 opaque 类型改用地址读</td><td>自审指出偏移会被当成地址，测试证实进程会崩溃；以前进程内碰不到按名字的引用，读文件之后才会碰到。</td></tr>
+          <tr><td class="numeric">2026-12-23</td><td>单独报出的分支类型一律先展开，离线也改</td><td>自审指出进程内会漏出文件偏移；离线本来就漏，是同一处代码的同一个问题，一并修。</td></tr>
+          <tr><td class="numeric">2026-12-23</td><td>展不干净的分支留占位，不退回默认那一支</td><td>自审指出：退回会把当前系统的类型印在「旧系统」那一行。</td></tr>
+          <tr><td class="numeric">2026-12-23</td><td>晚注册的缓存组由结果表自己清</td><td>注册表只认领登记时已有的组；改注册表要动 MachOKitExtensions 并发版（0120 的后续项），这里不等它。</td></tr>
+          <tr><td class="numeric">2026-12-23</td><td>不写使用指南，不登记新术语</td><td>宿主不用改代码；实现说明与模块文档已同批更新，新类型都是内部的。</td></tr>
+          <tr><td class="numeric">2026-12-23</td><td>实现完成，待用户看过后收尾</td><td>功能分支已推送，在本地合进 <code>next</code>，未推送。</td></tr>
         </tbody>
       </table>
       </div>

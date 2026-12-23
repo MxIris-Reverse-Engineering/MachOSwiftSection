@@ -141,27 +141,50 @@ extension Node {
     }
 
     /// Which branch of each availability-conditional accessor thunk to
-    /// substitute, keyed by the thunk's offset.
+    /// substitute, by thunk.
     ///
-    /// A thunk absent from the selection takes index 0 — the branch the
-    /// current platform takes, which is what ``AccessorThunkResolving`` puts
+    /// A thunk absent from the selection takes index 0 — the branch for a
+    /// system that passes the check, which is what ``AccessorThunkResolving`` puts
     /// first. A caller rendering "what this reads as on the other OS" names
     /// the other index.
-    typealias AccessorThunkBranchSelection = [Int: Int]
+    typealias AccessorThunkBranchSelection = [AccessorThunkIdentity: Int]
 
     /// Records what every accessor thunk met during a rewrite resolved to.
     ///
     /// A class rather than a value so the nested rewriters — one per opaque
-    /// expansion level — all write into the same ledger. Keyed by thunk
-    /// offset because that is the thunk's identity: the same thunk reached
-    /// through two records is one thunk with one candidate list.
+    /// expansion level — all write into the same ledger. Keyed by the
+    /// thunk: the same thunk reached through two records is one thunk with
+    /// one candidate list.
     final class AccessorThunkCandidateLedger {
-        private(set) var candidatesByThunkOffset: OrderedDictionary<Int, [ConditionalUnderlyingType]> = [:]
+        private(set) var candidatesByThunk: OrderedDictionary<AccessorThunkIdentity, [ConditionalUnderlyingType]> = [:]
 
-        func record(_ candidates: [ConditionalUnderlyingType], forThunkAt thunkOffset: Int) {
-            guard candidatesByThunkOffset[thunkOffset] == nil else { return }
-            candidatesByThunkOffset[thunkOffset] = candidates
+        /// Whether the rewrite met a thunk at all, read or not.
+        var hasMetThunk: Bool { !candidatesByThunk.isEmpty }
+
+        /// `candidates` is asked for once per thunk: telling them takes a
+        /// rewrite of its own.
+        func record(for thunk: AccessorThunkIdentity, _ candidates: () -> [ConditionalUnderlyingType]) {
+            guard candidatesByThunk[thunk] == nil else { return }
+            candidatesByThunk[thunk] = candidates()
         }
+    }
+
+    /// What one rewrite hands to the rewrites it starts: the nested ones of
+    /// an expansion, and the one a loaded image's thunk goes on with in its
+    /// file.
+    struct OpaqueTypeRewriteState {
+        var reportDegradation: OpaqueTypeDegradationReporter?
+        /// How many expansions deep the rewrite is; see
+        /// `OpaqueTypeRewriter.expandingNestedOpaqueTypes(in:)`.
+        var expansionDepth = 0
+        /// Which branch to take at each accessor thunk.
+        var branchSelection: AccessorThunkBranchSelection = [:]
+        /// Where the thunks met during the rewrite leave their candidates,
+        /// when a caller asked for them.
+        var candidateLedger: AccessorThunkCandidateLedger?
+        /// Where the member projections made during the rewrite are recorded,
+        /// when a caller asked for them.
+        var projectionLedger: DependentMemberProjectionLedger?
     }
 
     /// Replaces kind-9 accessor-function references with the type the thunk
@@ -175,41 +198,45 @@ extension Node {
     /// tested with a stand-in resolver: reaching it through
     /// `resolveOpaqueType(in:)` needs a binary that carries an
     /// availability-conditional opaque type, which the fixture does not.
-    final class AccessorFunctionReferenceRewriter: Node.Rewriter {
-        private let resolver: any AccessorThunkResolving
-        private let machO: MachOFile
+    final class AccessorFunctionReferenceRewriter<MachO: MachOSwiftSectionRepresentableWithCache>: Node.Rewriter {
+        private let reader: AccessorThunkReferenceReader<MachO>
         private let ownerLayout: AccessorThunkOwnerLayout
-        private let branchSelection: AccessorThunkBranchSelection
-        private let candidateLedger: AccessorThunkCandidateLedger?
+        private let state: OpaqueTypeRewriteState
 
         private(set) var didResolveAnyReference = false
 
+        /// Whether a branch put in place was expanded already; see
+        /// ``AccessorThunkBranch/holdsExpansion``.
+        private(set) var didTakeExpansion = false
+
         init(
-            resolver: any AccessorThunkResolving,
-            machO: MachOFile,
+            reader: AccessorThunkReferenceReader<MachO>,
             ownerLayout: AccessorThunkOwnerLayout = .unknown,
-            branchSelection: AccessorThunkBranchSelection = [:],
-            candidateLedger: AccessorThunkCandidateLedger? = nil
+            state: OpaqueTypeRewriteState = OpaqueTypeRewriteState()
         ) {
-            self.resolver = resolver
-            self.machO = machO
+            self.reader = reader
             self.ownerLayout = ownerLayout
-            self.branchSelection = branchSelection
-            self.candidateLedger = candidateLedger
+            self.state = state
         }
 
         override func visit(_ node: Node) -> Node {
             guard node.isKind(of: .accessorFunctionReference),
-                  let thunkOffset: Int = node.index?.cast()
+                  let index: Int = node.index?.cast()
             else { return node }
-            let underlyingTypes = resolver.underlyingTypes(forAccessorThunkAt: thunkOffset, in: machO, ownerLayout: ownerLayout)
-            candidateLedger?.record(underlyingTypes, forThunkAt: thunkOffset)
-            // Index 0 is the branch the current platform takes; a caller
+            guard let reading = reader.reading(ofReferenceAt: index, ownerLayout: ownerLayout) else { return node }
+            state.candidateLedger?.record(for: reading.thunk) { reader.candidates(of: reading) }
+            // Index 0 is the branch for a system that passes the check; a caller
             // rendering the other branches selects one by index.
-            let branchIndex = branchSelection[thunkOffset] ?? 0
-            guard let chosenBranch = underlyingTypes[safe: branchIndex] else { return node }
-            let typeNode = chosenBranch.typeNode
+            guard let branch = reader.branch(
+                at: state.branchSelection[reading.thunk] ?? 0,
+                of: reading,
+                ofReferenceAt: index,
+                ownerLayout: ownerLayout,
+                rewriteState: state
+            ) else { return node }
             didResolveAnyReference = true
+            if branch.holdsExpansion { didTakeExpansion = true }
+            let typeNode = branch.typeNode
             // Unwrapped so the result composes where a type belongs — a
             // `.type` envelope nested inside a generic argument list renders
             // as an extra level.
@@ -229,51 +256,20 @@ extension Node {
 
         let machO: MachO
 
-        let reportDegradation: OpaqueTypeDegradationReporter?
+        let state: OpaqueTypeRewriteState
 
-        /// How many expansions deep this rewriter already is; see
-        /// ``expandingNestedOpaqueTypes(in:)``.
-        let expansionDepth: Int
-
-        /// Which branch to take at each accessor thunk; see
-        /// ``AccessorThunkBranchSelection``.
-        let branchSelection: AccessorThunkBranchSelection
-
-        /// Where the thunks met during this rewrite leave their candidates,
-        /// when a caller asked for them.
-        let candidateLedger: AccessorThunkCandidateLedger?
-
-        /// Where the member projections made during this rewrite are
-        /// recorded, when a caller asked for them.
-        let projectionLedger: DependentMemberProjectionLedger?
-
-        init(
-            machO: MachO,
-            reportDegradation: OpaqueTypeDegradationReporter?,
-            expansionDepth: Int = 0,
-            branchSelection: AccessorThunkBranchSelection = [:],
-            candidateLedger: AccessorThunkCandidateLedger? = nil,
-            projectionLedger: DependentMemberProjectionLedger? = nil
-        ) {
+        init(machO: MachO, state: OpaqueTypeRewriteState) {
             self.machO = machO
-            self.reportDegradation = reportDegradation
-            self.expansionDepth = expansionDepth
-            self.branchSelection = branchSelection
-            self.candidateLedger = candidateLedger
-            self.projectionLedger = projectionLedger
+            self.state = state
         }
 
-        /// Expands opaque types that the substitution just brought in.
-        ///
-        /// `Node.Rewriter` walks bottom-up and never re-visits what `visit`
-        /// returns, so an expansion whose underlying type mentions another
-        /// `some` type stopped one layer short: the inner reference reached the
-        /// reader as `opaque type symbolic reference 0x…`, a raw address where
-        /// a type name belongs. Nested `some` is the norm rather than the
-        /// exception — a SwiftUI `body` is one opaque type per modifier link.
-        ///
-        /// At the ceiling the innermost reference is left as it is, which is
-        /// the same honest degradation an unresolvable descriptor already gets.
+        /// The state of a rewrite one nesting level further in.
+        private var nestedState: OpaqueTypeRewriteState {
+            var nestedState = state
+            nestedState.expansionDepth += 1
+            return nestedState
+        }
+
         /// Replaces every kind-9 accessor-function reference in an opaque
         /// type's underlying type with the type the thunk actually yields, or
         /// answers `nil` when there is nothing to replace or nothing to
@@ -290,26 +286,37 @@ extension Node {
         /// which is why this is a rewrite rather than a root check.
         ///
         /// When a thunk is availability-conditional it has more than one
-        /// answer and the **first** — the branch the current OS takes — is
+        /// answer and the **first** — the branch for a system that passes the
+        /// version check, whichever system this is — is
         /// substituted here. The others are not lost: they are what
         /// ``AccessorThunkResolving`` vends to a host that wants to show them.
-        private func resolvingAccessorFunctionReferences(in node: Node, ownerLayout: AccessorThunkOwnerLayout) -> Node? {
+        private func resolvingAccessorFunctionReferences(in node: Node, ownerLayout: AccessorThunkOwnerLayout) -> UnderlyingTypeContent? {
             guard node.contains(Node.Kind.accessorFunctionReference) else { return nil }
-            guard let machOFile = machO.asMachOFile else { return nil }
 
+            // The tree is an opaque type's underlying type, which
+            // `expansion(of:forNode:)` demangles through the process for a
+            // loaded image.
+            let position: AccessorThunkReferencePosition = machO.asMachOImage == nil ? .imageOffset : .processAddress
             let rewriter = AccessorFunctionReferenceRewriter(
-                resolver: AccessorThunkResolution.effectiveResolver,
-                machO: machOFile,
+                reader: AccessorThunkReferenceReader(machO: machO, position: position),
                 ownerLayout: ownerLayout,
-                branchSelection: branchSelection,
-                candidateLedger: candidateLedger
+                state: state
             )
             let rewritten = rewriter.rewrite(node.copy())
             guard rewriter.didResolveAnyReference else { return nil }
             // Unwrap the `.type` envelope the way the pre-existing path does,
             // so both feed the parameter substitution the same shape.
-            if rewritten.kind == .type, let firstChild = rewritten.firstChild { return firstChild.copy() }
-            return rewritten
+            let content = if rewritten.kind == .type, let firstChild = rewritten.firstChild { firstChild.copy() } else { rewritten }
+            return UnderlyingTypeContent(node: content, holdsExpansion: rewriter.didTakeExpansion)
+        }
+
+        /// An opaque type's underlying type, ready for its parameters to be
+        /// bound.
+        private struct UnderlyingTypeContent {
+            let node: Node
+            /// Whether part of it was expanded already; see
+            /// ``AccessorThunkBranch/holdsExpansion``.
+            var holdsExpansion = false
         }
 
         /// The underlying type an opaque type expands to, or `nil` when the
@@ -326,33 +333,42 @@ extension Node {
         /// argument thrown away. Kept, the reference prints as
         /// `accessor function at N` (the wording both printers already use for
         /// a kind-9 field record) inside an otherwise complete type.
-        private func underlyingTypeContent(of underlyingTypeArgumentNode: Node, ownerLayout: AccessorThunkOwnerLayout) -> Node? {
-            if let resolvedNode = resolvingAccessorFunctionReferences(in: underlyingTypeArgumentNode, ownerLayout: ownerLayout) {
-                return resolvedNode
+        private func underlyingTypeContent(of underlyingTypeArgumentNode: Node, ownerLayout: AccessorThunkOwnerLayout) -> UnderlyingTypeContent? {
+            if let resolved = resolvingAccessorFunctionReferences(in: underlyingTypeArgumentNode, ownerLayout: ownerLayout) {
+                return resolved
             }
             if underlyingTypeArgumentNode.kind == .type, let firstChild = underlyingTypeArgumentNode.firstChild {
-                return firstChild.copy()
+                return UnderlyingTypeContent(node: firstChild.copy())
             }
             if underlyingTypeArgumentNode.contains(Node.Kind.accessorFunctionReference) {
-                return underlyingTypeArgumentNode.copy()
+                return UnderlyingTypeContent(node: underlyingTypeArgumentNode.copy())
             }
             return nil
         }
 
-        private func expandingNestedOpaqueTypes(in node: Node) -> Node {
-            guard node.contains(Node.Kind.opaqueType) else { return node }
-            guard expansionDepth < Self.maximumNestedExpansionDepth else {
+        /// Expands opaque types that the substitution just brought in.
+        ///
+        /// `Node.Rewriter` walks bottom-up and never re-visits what `visit`
+        /// returns, so an expansion whose underlying type mentions another
+        /// `some` type stopped one layer short: the inner reference reached the
+        /// reader as `opaque type symbolic reference 0x…`, a raw address where
+        /// a type name belongs. Nested `some` is the norm rather than the
+        /// exception — a SwiftUI `body` is one opaque type per modifier link.
+        ///
+        /// At the ceiling the innermost reference is left as it is, which is
+        /// the same honest degradation an unresolvable descriptor already gets.
+        ///
+        /// `holdsExpansion` says that some were expanded before the
+        /// substitution (``AccessorThunkBranch/holdsExpansion``): the rewrite
+        /// that expands them afterwards also reduces the members the
+        /// substitution made concrete, so it runs all the same.
+        fileprivate func expandingNestedOpaqueTypes(in node: Node, holdsExpansion: Bool = false) -> Node {
+            guard holdsExpansion || node.contains(Node.Kind.opaqueType) else { return node }
+            guard state.expansionDepth < Self.maximumNestedExpansionDepth else {
                 #log(.info, "opaque type expansion reached the nesting limit \(Self.maximumNestedExpansionDepth, privacy: .public) — leaving the innermost reference unexpanded")
                 return node
             }
-            return OpaqueTypeRewriter(
-                machO: machO,
-                reportDegradation: reportDegradation,
-                expansionDepth: expansionDepth + 1,
-                branchSelection: branchSelection,
-                candidateLedger: candidateLedger,
-                projectionLedger: projectionLedger
-            ).rewrite(node)
+            return OpaqueTypeRewriter(machO: machO, state: nestedState).rewrite(node)
         }
 
         /// The opaque type an `opaqueType` node's first child refers to when
@@ -381,16 +397,26 @@ extension Node {
         private func opaqueType(referencedBy reference: Node) throws -> ReadOpaqueType? {
             if reference.isKind(of: .opaqueTypeDescriptorSymbolicReference), let offset: Int = reference.index?.cast() {
                 if machO.asMachOImage != nil, let absolutePointer = UnsafeRawPointer(bitPattern: offset) {
-                    let opaqueTypeDescriptor: OpaqueTypeDescriptor = try absolutePointer.readWrapperElement()
-                    return try ReadOpaqueType(OpaqueType(descriptor: opaqueTypeDescriptor, in: .inProcess), in: .inProcess)
+                    return try loadedOpaqueType(at: absolutePointer)
                 }
                 return try ReadOpaqueType(OpaqueType(descriptor: OpaqueTypeDescriptor.resolve(at: offset, in: machO.context), in: machO.context), in: machO.context)
             }
             if reference.isKind(of: .opaqueReturnTypeOf), let memberNode = reference.firstChild,
                let descriptorSymbol = SwiftSymbolIndexStore.shared.opaqueTypeDescriptorSymbol(for: memberNode, in: machO) {
+                // By pointer here too: ``expansion(of:forNode:)`` reads what a
+                // loaded descriptor holds through the process, where an offset
+                // in the image would be taken for an address.
+                if let machOImage = machO.asMachOImage {
+                    return try loadedOpaqueType(at: machOImage.ptr.advanced(by: descriptorSymbol.offset))
+                }
                 return try ReadOpaqueType(OpaqueType(descriptor: OpaqueTypeDescriptor.resolve(at: descriptorSymbol.offset, in: machO.context), in: machO.context), in: machO.context)
             }
             return nil
+        }
+
+        private func loadedOpaqueType(at descriptorPointer: UnsafeRawPointer) throws -> ReadOpaqueType {
+            let opaqueTypeDescriptor: OpaqueTypeDescriptor = try descriptorPointer.readWrapperElement()
+            return try ReadOpaqueType(OpaqueType(descriptor: opaqueTypeDescriptor, in: .inProcess), in: .inProcess)
         }
 
         /// The opaque type a by-name reference names in ANOTHER image, and
@@ -470,10 +496,10 @@ extension Node {
             // context is what names an argument the thunk reads.
             let ownerLayout = readOpaqueType.ownerLayout
             guard let underlyingTypeArgumentNode,
-                  let resolvedNode = underlyingTypeContent(of: underlyingTypeArgumentNode, ownerLayout: ownerLayout)
+                  let content = underlyingTypeContent(of: underlyingTypeArgumentNode, ownerLayout: ownerLayout)
             else { return nil }
-            let substituted = OpaqueTypeGenericParameterRewriter(machO: machO, typeList: allTypeList).rewrite(resolvedNode)
-            return expandingNestedOpaqueTypes(in: substituted)
+            let substituted = OpaqueTypeGenericParameterRewriter(machO: machO, typeList: allTypeList).rewrite(content.node)
+            return expandingNestedOpaqueTypes(in: substituted, holdsExpansion: content.holdsExpansion)
         }
 
         /// Whether `baseTypeNode` is a nominal type a projection can start
@@ -505,11 +531,11 @@ extension Node {
                   let associatedTypeReference = node[safeChild: 1]
             else { return nil }
             guard let projection = DependentMemberProjection.project(base: baseTypeNode, associatedTypeReference: associatedTypeReference, in: machO) else { return nil }
-            guard expansionDepth < Self.maximumNestedExpansionDepth else {
+            guard state.expansionDepth < Self.maximumNestedExpansionDepth else {
                 #log(.info, "member projection reached the nesting limit \(Self.maximumNestedExpansionDepth, privacy: .public) — leaving the innermost member unprojected")
                 return nil
             }
-            projectionLedger?.record(ProjectedDependentMember(
+            state.projectionLedger?.record(ProjectedDependentMember(
                 originNode: node,
                 witnessNode: projection.witnessNode,
                 conformingQualifiedName: projection.conformingQualifiedName,
@@ -528,14 +554,7 @@ extension Node {
         /// whatever reader type `image` is — passing the projection's
         /// existential opens it (SE-0352).
         private func rewriteOneLevelDown<Image: MachOSwiftSectionRepresentableWithCache>(_ node: Node, in image: Image) -> Node {
-            OpaqueTypeRewriter<Image>(
-                machO: image,
-                reportDegradation: reportDegradation,
-                expansionDepth: expansionDepth + 1,
-                branchSelection: branchSelection,
-                candidateLedger: candidateLedger,
-                projectionLedger: projectionLedger
-            ).rewrite(node)
+            OpaqueTypeRewriter<Image>(machO: image, state: nestedState).rewrite(node)
         }
 
         override func visit(_ node: Node) -> Node {
@@ -555,14 +574,7 @@ extension Node {
                     // image's. The generic arguments substituted into the
                     // result are this node's, plain trees either way.
                     if let foreign = try foreignOpaqueType(referencedBy: firstChild) {
-                        let foreignRewriter = OpaqueTypeRewriter<MachOFile>(
-                            machO: foreign.image,
-                            reportDegradation: reportDegradation,
-                            expansionDepth: expansionDepth,
-                            branchSelection: branchSelection,
-                            candidateLedger: candidateLedger,
-                            projectionLedger: projectionLedger
-                        )
+                        let foreignRewriter = OpaqueTypeRewriter<MachOFile>(machO: foreign.image, state: state)
                         if let expanded = foreignRewriter.expansion(of: foreign.opaqueType, forNode: node) {
                             return expanded
                         }
@@ -578,7 +590,7 @@ extension Node {
                 // The un-rewritten node is returned regardless, so an
                 // unresolvable opaque type degrades to its own printing rather
                 // than failing the declaration.
-                if let reportDegradation {
+                if let reportDegradation = state.reportDegradation {
                     reportDegradation(error)
                 } else {
                     #log(.error, "opaque type rewrite failed: \(String(describing: error), privacy: .public)")
@@ -608,18 +620,34 @@ extension Node {
         spelling: OpaqueReferenceSpelling = .textualInterface,
         reportingDegradationTo reportDegradation: OpaqueTypeDegradationReporter? = nil
     ) throws -> Node {
-        OpaqueTypeRewriter(machO: machO, reportDegradation: reportDegradation)
+        resolveOpaqueType(in: machO, spelling: spelling, rewriteState: OpaqueTypeRewriteState(reportDegradation: reportDegradation))
+    }
+
+    /// The same, leaving what the rewrite met in the ledgers of `rewriteState`.
+    func resolveOpaqueType(
+        in machO: some MachOSwiftSectionRepresentableWithCache,
+        spelling: OpaqueReferenceSpelling,
+        rewriteState: OpaqueTypeRewriteState
+    ) -> Node {
+        OpaqueTypeRewriter(machO: machO, state: rewriteState)
             .rewrite(self)
             .spellingUnexpandedOpaqueReferences(as: spelling, in: machO)
     }
 
+    /// The tree with its opaque types expanded in `machOFile`, the file its
+    /// references count offsets of. One that cannot be expanded stays as it
+    /// is, not respelled.
+    func expandingNestedOpaqueTypes(in machOFile: MachOFile, rewriteState: OpaqueTypeRewriteState) -> Node {
+        OpaqueTypeRewriter(machO: machOFile, state: rewriteState).expandingNestedOpaqueTypes(in: self)
+    }
+
     /// Replaces the kind-9 accessor-function references a *field record's*
-    /// type carries with the types their thunks yield — offline, through
-    /// ``AccessorThunkResolution/effectiveResolver``, with `ownerLayout`
-    /// describing the generic parameters of the type the field belongs to (the
-    /// thunk's argument buffer is that type's generic arguments). Answers
-    /// `self` unchanged when there is nothing to replace or the reader is
-    /// in-process.
+    /// type carries with the types their thunks yield — through
+    /// ``AccessorThunkResolution/effectiveResolver``, a loaded image's in the
+    /// file it was loaded from — with `ownerLayout` describing the generic
+    /// parameters of the type the field belongs to (the thunk's argument
+    /// buffer is that type's generic arguments). Answers `self` unchanged
+    /// when there is nothing to replace, or nothing to replace it with.
     ///
     /// The opaque-type path reaches the same rewriter through
     /// ``resolveOpaqueType(in:reportingDegradationTo:)``; this is the entry
@@ -628,10 +656,9 @@ extension Node {
         in machO: some MachOSwiftSectionRepresentableWithCache,
         ownerLayout: AccessorThunkOwnerLayout
     ) -> Node {
-        guard contains(Node.Kind.accessorFunctionReference),
-              let machOFile = machO.asMachOFile
-        else { return self }
-        let rewriter = AccessorFunctionReferenceRewriter(resolver: AccessorThunkResolution.effectiveResolver, machO: machOFile, ownerLayout: ownerLayout)
+        guard contains(Node.Kind.accessorFunctionReference) else { return self }
+        // A field record's type is read through the image's own context.
+        let rewriter = AccessorFunctionReferenceRewriter(reader: AccessorThunkReferenceReader(machO: machO, position: .imageOffset), ownerLayout: ownerLayout)
         let rewritten = rewriter.rewrite(copy())
         return rewriter.didResolveAnyReference ? rewritten : self
     }
@@ -676,20 +703,23 @@ extension Node {
     /// produces, plus every branch of every availability-conditional accessor
     /// thunk the resolution met and every member projection it made.
     package struct OpaqueTypeResolution {
-        /// The tree with the current platform's branch taken at every thunk —
+        /// The tree with the first branch taken at every thunk, the one for a
+        /// system that passes its version check —
         /// byte-identical to `resolveOpaqueType(in:)`'s answer.
         package let node: Node
-        /// Empty when no thunk was met, when none resolved, or when reading
-        /// in-process (the runtime answers for this OS alone).
+        /// Empty when no thunk was met, or none could be read.
         package let conditionalCandidates: [ResolvedConditionalCandidate]
         /// Every projection hop, in the order they were made; empty when no
         /// member of an expanded archetype was met or none could be projected.
         package let projectedMembers: [ProjectedDependentMember]
+        /// Whether a thunk decides any of the tree, read or not.
+        package let hasMetAccessorThunk: Bool
 
-        package init(node: Node, conditionalCandidates: [ResolvedConditionalCandidate], projectedMembers: [ProjectedDependentMember] = []) {
+        package init(node: Node, conditionalCandidates: [ResolvedConditionalCandidate], projectedMembers: [ProjectedDependentMember] = [], hasMetAccessorThunk: Bool = false) {
             self.node = node
             self.conditionalCandidates = conditionalCandidates
             self.projectedMembers = projectedMembers
+            self.hasMetAccessorThunk = hasMetAccessorThunk
         }
     }
 
@@ -708,18 +738,14 @@ extension Node {
     ) -> OpaqueTypeResolution {
         let candidateLedger = AccessorThunkCandidateLedger()
         let projectionLedger = DependentMemberProjectionLedger()
-        let node = OpaqueTypeRewriter(machO: machO, reportDegradation: reportDegradation, candidateLedger: candidateLedger, projectionLedger: projectionLedger)
-            .rewrite(self)
-            .spellingUnexpandedOpaqueReferences(as: spelling, in: machO)
+        let node = resolveOpaqueType(in: machO, spelling: spelling, rewriteState: OpaqueTypeRewriteState(reportDegradation: reportDegradation, candidateLedger: candidateLedger, projectionLedger: projectionLedger))
 
         var conditionalCandidates: [ResolvedConditionalCandidate] = []
-        for (thunkOffset, thunkCandidates) in candidateLedger.candidatesByThunkOffset {
+        for (thunk, thunkCandidates) in candidateLedger.candidatesByThunk {
             for (branchIndex, candidate) in thunkCandidates.enumerated() {
                 let substitutedNode = branchIndex == 0
                     ? node
-                    : OpaqueTypeRewriter(machO: machO, reportDegradation: reportDegradation, branchSelection: [thunkOffset: branchIndex])
-                        .rewrite(self)
-                        .spellingUnexpandedOpaqueReferences(as: spelling, in: machO)
+                    : resolveOpaqueType(in: machO, spelling: spelling, rewriteState: OpaqueTypeRewriteState(reportDegradation: reportDegradation, branchSelection: [thunk: branchIndex]))
                 conditionalCandidates.append(ResolvedConditionalCandidate(
                     availability: candidate.availability,
                     candidateTypeNode: candidate.typeNode,
@@ -727,7 +753,7 @@ extension Node {
                 ))
             }
         }
-        return OpaqueTypeResolution(node: node, conditionalCandidates: conditionalCandidates, projectedMembers: projectionLedger.projections)
+        return OpaqueTypeResolution(node: node, conditionalCandidates: conditionalCandidates, projectedMembers: projectionLedger.projections, hasMetAccessorThunk: candidateLedger.hasMetThunk)
     }
 }
 

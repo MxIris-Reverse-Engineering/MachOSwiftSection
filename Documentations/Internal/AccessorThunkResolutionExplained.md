@@ -498,18 +498,41 @@ cache 里的 GOT 槽是 dyld 填好的地址，指向的东西可能在别的镜
 
 `_RealityKit_SwiftUI` 的 `3720132280` 现在是「macOS 26.0 or later」`rootEntityGestureResponder()` 的 opaque 返回类型与回退支 `A`；AppleMediaServicesUIKitInternal 的 `3788272724` 是「macOS 14.5 or later」`SwiftUI.LimitedAvailabilityToolbarContent`，回退支含 `TupleToolbarContent<()>`。
 
-## 进程内的另一条路
+## 进程内怎么读
 
-在进程内读（`MachOImage`）时不需要这套推演：runtime 就在手边，直接让它执行 thunk。做法是把整条 witness 的 mangled name 连同 conforming type 的描述符和它 metadata 里的泛型实参区一起交给 `swift_getTypeByMangledNameInContext`——这正是 runtime 自己解析关联类型 witness 时的调用方式，thunk 第一条指令 `ldr x19, [x0]` 读的就是那块实参区，所以必须传真实的区，不能传空。答案通过 `_mangledTypeName` 拿回来再 demangle。
+在进程内读（`MachOImage`）有两个来源，各答各能答的（提案 [in-process-accessor-thunks-from-file](../Evolutions/draft-in-process-accessor-thunks-from-file.md)）：
 
-这条路的限制：只能得到**当前系统这一支**（runtime 只会走一条），带泛型参数的 conformer 没有实参就没有 metadata、runtime 会答 nil，class conformer 的实参区偏移不是常量也没接。SwiftUI 的 17 条 witness 里它能答 5 条。
+| 问什么 | 谁来答 |
+|---|---|
+| 非泛型的 struct / enum conformer，当前系统这一支的类型 | runtime 执行 thunk |
+| 泛型 conformer、class conformer 的类型 | 镜像所在的磁盘文件，走前文的离线读法 |
+| `if #available` 的两支 | 磁盘文件 |
+| 字段记录的类型 | 磁盘文件 |
 
-两条路互为验证：进程内的答案是权威的（那就是真的会发生的事），离线的答案必须和它逐字相等——见下面的 oracle 测试。
+两边都答不出就留占位符。runtime 答得出的以 runtime 为准：那就是程序真正拿到的类型，关联类型也化简得最彻底（GameControllerSettingsUI 有一条，离线读法停在 `PickerOption<…>.PickerContent._IdentifiedView`，runtime 给出它代表的 `ModifiedContent<VStack<…>, …>`）。
+
+### 问 runtime
+
+把整条 witness 的 mangled name 连同 conforming type 的描述符和它 metadata 里的泛型实参区一起交给 `swift_getTypeByMangledNameInContext`——这正是 runtime 自己解析关联类型 witness 时的调用方式，thunk 第一条指令 `ldr x19, [x0]` 读的就是那块实参区，所以必须传真实的区，不能传空。答案通过 `_mangledTypeName` 拿回来再 demangle。它只答得出当前系统这一支；带泛型参数的 conformer 没有实参就没有 metadata，答 nil；class conformer 的实参区偏移不是常量，没接。macOS 27.2 上 SwiftUI 的 18 条 witness 里它能答 5 条。
+
+### 从磁盘文件读
+
+离线读取器要靠文件里的 bind 名与 rebase 认出 thunk 调了谁，进程内存里这些槽已经被 dyld 换成了地址。所以不去读内存，而是找到镜像对应的文件，把 thunk 的地址换成文件里的偏移，交给同一个读取器。
+
+- **找文件**（`LoadedImageFile`）：先用 `dladdr` 问这个地址属于哪个已加载镜像。镜像在系统缓存里，从 `FullDyldCache.cachedHost` 按路径取；不在，就打开 dyld 加载它的那个路径（不是 install name，`@rpath/…` 找不到文件）。文件的 `LC_UUID` 必须与镜像一致：app 运行时被更新，那个路径上就是另一次构建了。FairPlay 加密的文件磁盘上是密文，也不用。
+- **两种坐标**：opaque 类型的底层类型经 `.inProcess` demangle，引用里是 thunk 的绝对地址，而且常常落在别的镜像里（witness 在 SwiftUI，描述符在 SwiftUICore）；字段记录经镜像自己的上下文 demangle，引用里是到 header 的偏移。两者看数字分不出来，由调用处用 `AccessorThunkReferencePosition` 说明。
+- **答案不能带着文件的坐标出去**：读出的类型里可能还有 opaque 引用，它的编号是文件偏移，进程内的 rewriter 会当成地址去读。所以先在文件一侧展开完再交出去，展开后仍带着这类编号的，整个 thunk 留占位符。答案里嵌套的 opaque 类型自己也可能带版本检查，它的两支照样记进同一个候选账本，同一个 thunk 不论从进程地址还是从文件偏移碰到都算一个（`AccessorThunkIdentity`：哪份 cache 或哪个文件，加偏移）；要的那一支展不干净就留占位符，绝不拿默认那一支顶替。
+- **展开早于代入**：离线是先把引用处的实参代进答案、再展开里面的 opaque 类型，进程内反过来。展开时还是 `A.Member` 的，代入之后才变成 `Leaf.Member`，所以带着展开结果的答案（`AccessorThunkBranch.holdsExpansion`）代入后要再改写一遍，把这类成员化简掉。
+- **串行**：同一个镜像可以被许多任务同时打印，`MachOFile` 的读取器没有放开并发。所有文件读取都在 `LoadedImageThunkAnswers` 的一把锁里做，每个 thunk 只读一次。锁是全进程一把，不是每个镜像一把：SwiftUI 与 SwiftUICore 的 thunk 都会读 SwiftUICore 的文件，读 cache 里的一个文件还会碰到相邻镜像。已有的答案不用拿这把锁。demangle 要大栈，换线程在拿锁之前完成，等锁的人不会等到一次换线程。
+- **缓存归谁**：读文件会按文件的键建缓存（符号表、accessor 索引），而没有哪个 indexer 会 `prepare` 那个文件。每个已加载镜像的文件在进程里只开一份（`SharedLoadedImageFile`），由用到它的各张表共有，并登记成这些缓存的主人；表随镜像的符号索引一起被清掉，最后一张表没了就放手。放手要转到一个队列上做：清除是在注册表的锁里进行的，析构时直接再调注册表会卡死。读 thunk 途中按**别的**文件的键建的缓存（例如 SwiftUICore 的导出名表）没有主人，和离线读法一样：每个文件至多一份，留到宿主调 `evictImagesWithoutLiveOwners()`。
+- **代价**：打开系统缓存每进程一次，约 10 毫秒，映射之后不占文件描述符（MachOKit 0.55.107 起）。SwiftUI 首次读 13 条约 0.5 秒、多占约 20 MB，主要是文件一侧的符号表。
+
+两条路互为验证：runtime 的答案是权威的，离线的答案必须和它逐字相等——见下面的 oracle 测试。
 
 ## 读出来的答案怎么进输出
 
 - **原位替换**。kind-9 引用可以嵌在类型树的任何位置（`FeedbackGenerator.Body` 的引用在 `ModifiedContent<ModifiedContent<…>, _AppearanceActionModifier>` 的中间），所以渲染侧是一个 `Node` 的 rewriter（`AccessorFunctionReferenceRewriter`），在树里找到引用、换成答案，外面的 `ModifiedContent<…>` 链和泛型实参照常保留。关联类型 witness 和 field record 走同一个 rewriter。
-- **两支都保留**。rewriter 用当前平台那支（版本满足支）替换，同时把每个 thunk 的全部候选记进一个账本；要另一支时用「选第 n 支」再跑一遍 rewriter，得到整条 witness 按那一支替换后的全文。这就是模型里 `ResolvedAssociatedTypeWitness.conditionalCandidates` 的来源（每支带平台版本条件、thunk 那一支的类型、整条 witness 全文），也是 `interface` / `dump` 里 `typealias` 上方那几行注释的来源（`ConditionalWitnessComment`）。
+- **两支都保留**。rewriter 用满足版本检查的那一支替换（不看当前系统是哪个版本），同时把每个 thunk 的全部候选记进一个账本；要另一支时用「选第 n 支」再跑一遍 rewriter，得到整条 witness 按那一支替换后的全文。这就是模型里 `ResolvedAssociatedTypeWitness.conditionalCandidates` 的来源（每支带平台版本条件、thunk 那一支的类型、整条 witness 全文），也是 `interface` / `dump` 里 `typealias` 上方那几行注释的来源（`ConditionalWitnessComment`）。
 - **diff 不看它**。哪个系统上读的二进制不是 ABI 事实，所以候选不进 ABI diff 的 key。
 - **失败时**：树保留，引用位置打 `accessor function at N`（这句来自上游 `NodePrinter`，快照归一化认识它）。之前的做法是整棵树放弃、只打一个裸的描述符地址，把实参全丢了。
 
@@ -532,6 +555,7 @@ Sources/Analysis/SwiftThunkAnalysis/
 └── Resolution/
     ├── AccessorThunkReader.swift               # 入口：偏移 → 反汇编 → 分析 → 每支的类型节点
     ├── MachOThunkEnvironment.swift             # 第二步：给调用目标起名（accessor 索引、本地符号、形状识别、stub、槽位、跨镜像、bind 槽 → 函数引用）；数据符号分类；解码被跟进的函数；opaque 描述符的位置与实参槽位；cache 里别的镜像的导出名与持有镜像
+    ├── LoadedImageFile.swift                   # 已加载镜像 → 它的磁盘文件；地址 → 文件里的偏移
     ├── DependencyImageResolver.swift           # 独立文件：bind 名 → 按搜索路径找到的依赖镜像（直接依赖加它们 re-export 的库）→ 它导出表里的位置（按根镜像共享）；按 segment 找持有某地址的依赖镜像
     ├── ProtocolRequirementDescriptorIndex.swift # 偏移 → 本镜像某协议的要求基址或关联类型要求（剥了符号的描述符靠它命名）
     ├── MetadataAccessorIndex.swift             # accessor 地址 → 类型描述符（按镜像缓存）
@@ -552,7 +576,9 @@ MachOKitExtensions: Sources/Images/MachODependencies/（0.25.0 起在 MachOKitEx
 Sources/Output/SwiftDeclarationRendering/
 ├── AccessorThunkResolution.swift               # 渲染层用的 resolver（默认就是反汇编读取器，可带搜索路径）与宿主 / 测试注入点
 ├── ConditionalWitnessComment.swift             # `typealias` 上方那几行分支注释
-├── InProcessAccessorFunctionResolution.swift   # 进程内那条路
+├── AccessorThunkReferenceReader.swift          # 引用在哪种坐标里；文件的直接读，进程内的转给下一个
+├── LoadedImageThunkAnswers.swift               # 进程内：每个镜像一份，在锁里从磁盘文件读，记住答案，管文件一侧缓存的去留
+├── InProcessAccessorFunctionResolution.swift   # 进程内问 runtime，答得出就用它的类型
 └── Extensions/Node+OpaqueType.swift            # rewriter、候选账本、按支重跑
 ```
 
@@ -564,6 +590,7 @@ Sources/Output/SwiftDeclarationRendering/
 - **真实框架**（`AccessorThunkReaderTests`、`OpaqueTypeRenderingIntegrationTests`，归档 cache 门控的 `ArchivedMacOSCacheSwiftUICoreMergedAccessorTests` 与 `ArchivedIOSCacheThunkTests`）：SwiftUI 的 17 条 witness 全部解出、两支都在、注释打出来；SwiftUICore 两个合并 accessor 字段在 macOS 26.6 的 cache 上读成 `Mutex<…>`；iOS 26.3.1 设备 cache 上经 stub island 的字段与 witness 全部解出。合并 accessor 那组原名 `HostCacheSwiftUICoreMergedAccessorTests`，读的是宿主 cache。宿主升到 macOS 26.7 / 27.0 后，SwiftUICore 这两个字段的 mangled name 直接写出 `Synchronization.Mutex<…>`，不再经 accessor，测试便无字段可读、一直红着（2026-09-17 起）。2026-09-26 改为固定读 26.6 归档并改名。
 - **解码器**（`CapstoneThunkDecoderTests`，真实编码）：条件跳转带目标、`brk` 是陷阱、不认识的指令报它写的寄存器、PAC 指令保值。
 - **oracle 测试**（`ConstructedThunkOracleTests`）：这是整套功能里最重要的一条。对 SwiftUI 每个非泛型 conformer 的每条 kind-9 witness，离线读出的答案必须和进程内 runtime 执行 thunk 得到的答案逐字相等（私有上下文的拼写做归一化）。它抓的正是「真实、全限定、错误」的读法——0028 第一版的两处误读（漏掉尾调用、把中间结果当答案）都是它揪出来的。
+- **进程内从文件读**：`LoadedImageFileTests` 对缓存镜像与独立镜像的每个类型描述符核对「内存里的地址」与「换算出的文件偏移」读出同一个名字，并钉住文件被删、换成别的构建、加密时不用；`LoadedImageThunkAnswersTests` 钉只读一次、并发、随镜像释放；`InProcessAccessorFunctionResolutionTests` 拿 SwiftUI 的每条 witness 与离线读法、runtime 逐条比；`FieldRecordThunkResolutionTests` 比 fixture 的字段。
 - **按体积优化编出的 thunk**：合成指令序列钉规则——`CapstoneThunkDecoderTests` 用 ControlCenter 里的真实编码测 SIMD 读写、用 Mist 与 widget 扩展里的真实编码测 `fmov`，`ThunkTypeEvaluatorTests` 测 SIMD 字经栈往返与经 `fmov` 进出通用寄存器、没动过栈指针的 helper 整份采纳而开栈帧的照旧作废、半途结束的 helper 不采纳（换方向重跑，两个方向都没离开就按 AAPCS）、尾调用到认不出的目标先作废寄存器、opaque 元数据调用，`AccessorThunkAnalyzerTests` 测经 helper 的版本检查（helper 先取实参、形状不对或动了栈指针时不认）。`OpaqueTypeDescriptorEnvironmentTests` 测描述符的定位与槽位数法，`OpaqueTypeNodeBuilderTests` 拿编译器自己写的引用对照节点形状（按名 bind、本镜像地址、分层），`AbstractMangledNameInstantiationTests` 钉 `AbstractV2` 入口。端到端：`OutlinedAccessorThunkFixtureTests` 把同一份探针按 `-Osize` 与 `-O` 现编两份（前提断言两份真的不同：一份经 helper、一份直接调检查函数），两个 `Body` 两支都要读出且两份一致；`ReexportedDependencyResolutionTests` 钉 SwiftUICore 里的 accessor 与 `onChange` 描述符经 re-export 找得到；`OutlinedAccessorThunkInterfaceTests`（`SwiftInterfaceTests`）看 interface 文本与分支注释；`ControlCenterOutlinedThunkTests` 按 arm64e slice 的 `LC_UUID` 门控，逐个核对四个 thunk 的版本与两支，别的构建直接跳过。
 - **在运行时拼类型的 thunk**：`RuntimeBuiltThunkFixtureTests` 把一份小探针按 `-O`、macOS 15 目标现编成 dylib，再出一份 `strip -x` 的副本，每个字段（`Mutex<()>`、函数类型、元组、关联类型、ObjC 类……）一条断言，两份都要读出；非泛型字段的离线读法要与 `dlopen` 后 runtime 给的答案一致（`concreteFieldsMatchTheRuntime`），期望类型的字面量用编译器自己的 `…vpfi` 符号核对（`expectedTypeIsTheTypeTheCompilerMangled`）。规则用合成序列钉：`RuntimeHelperShapesTests`（四种写法的副本、别名、递归、垫片）、`BoundDataSymbolTests`（数据符号分类与 +8）、`ThunkTypeEvaluatorTests`（重入、`movk`、各入口、拒绝条件）、`StrippedProtocolDescriptorTests`（从协议描述符认出剥了符号的描述符）、`AccessorThunkAnalyzerTests`（拆开的版本检查、在调用处按寄存器值认的检查与它的拒绝条件、转跳 thunk 与第一条是 `b X` 的 thunk、不是版本检查的调用、没认出的二选一答空、noncopyable 字段的门、被跟进的函数在两个类型之间选）、`ForeignCacheMetadataNamingTests`（别的 cache 镜像里的常量 metadata 与 ObjC 类；别的 cache 的镜像不算持有者）、`PrespecializedMetadataNamingTests`（泛型类型预特化的 record 不命名）；节点形状由 `RuntimeBuiltTypeNodeTests` 拿真实 mangled name 对照（含用 `@objc(Name)` 改了名的 Swift 类）；读探针镜像的套件都要声明 `ExclusiveImageAccess(RuntimeBuiltProbe.moduleName)`，`ProbeImageExclusivityScanTests` 扫源码查漏。只有真实样本才有的形状（重入、垫片、拆开的检查、Ghostty 那种在共用函数体里的检查、cache 里别的镜像）由 `ThirdPartyAppThunkSampleTests` 与 `CacheFrameworkThunkSampleTests` 钉，按文件路径与 `LC_UUID` 门控，对不上就跳过。普查本身是 `Scripts/AccessorThunkSurvey/survey.py`，它的 `--compare` 把两次运行里变了的行逐行归类（`resolved`、`regressed`、`retyped`……），出现「读出变占位」（`regressed`）或「换了类型」（`retyped`）就以退出码 1 结束——这两种是改动绝不能带来的，出现了要逐条对着机器码判读；一个二进制渲染失败（基线退出码 0、这次非 0，比如崩溃或超时）、只在一边、或缺了输出文件，同样算失败，因为被截断的输出看上去只是占位变少了。
 - **调查用探针**（`RealThunkShapeProbe`、`ThunkResolutionSurveyProbe`，默认禁用）：把 SwiftUI 每个不同形态的 thunk 或每条引用的解析结果打印出来，遇到新形态时临时启用看一眼。
@@ -576,8 +603,8 @@ Sources/Output/SwiftDeclarationRendering/
 |---|---|
 | x86_64 | 不做，只有 ARM64 解码器；那一支留占位符 |
 | thunk 调了认不出的函数 | 整个 thunk 留占位符：有版本检查时，只读出一支分不清那是不是当前平台的类型；限制列表照旧记原因 |
-| 泛型 conformer 的进程内解析 | runtime 答 nil，回落离线读法。outlined helper 与 opaque 类型分支只关离线读法的事，进程内这条路不受影响，也没为它们改动 |
-| class conformer 的进程内解析 | 没接（实参区偏移不是常量，也没有实测样本） |
+| 进程内，镜像没有可读的文件（路径上没有文件或已换成别的构建、FairPlay 加密、系统没有缓存文件） | 只剩 runtime 能答的那些，其余留占位符，没有分支注释 |
+| 进程内的 class conformer | 不问 runtime（实参区偏移不是常量，也没有实测样本），从文件读 |
 | `csel` 的条件码没建模 | 那一支留占位符（在两个真类型之间抛硬币比占位符更糟） |
 | 被跟进的函数又调了认不出、也解码不了的东西；或跟进深度超过 4；或递归（同一入口、进入时 `x0`–`x7` 完全相同） | 那一支留占位符。合并 accessor 的符号名（`merged type metadata accessor for Any?`）是合并前某一份的名字，仍然绝不当答案——曾把 `Mutex<Storage>` 印成 `Array<LayoutDirection>` |
 | 写回式访存里，往栈上的前序写回（`stp x29, x30, [sp, #-16]!`）以外的形式：后序写回、基址不在栈上 | 栈指针变未知、整个栈模型作废，靠栈上值的那一支留占位符。前序写回按位移挪栈指针、保留栈内容（开了栈帧的回部署 helper 靠它读到调用方的参数数组）；普查里没有遇到别的形式 |

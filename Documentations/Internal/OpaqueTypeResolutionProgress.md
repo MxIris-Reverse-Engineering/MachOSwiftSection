@@ -53,6 +53,7 @@
 | 7 | [0033](../Evolutions/0033-by-name-opaque-reference-expansion.md) | 跨镜像 bind 的描述符重新 mangle、定位镜像、在那个镜像里展开；顺带消掉 interface 把 conformer 印成 witness 的错误 | iOS 26.5 SwiftUI dump 215 → 6，interface 189 条 witness 改对 | 已合并 `next`（2026-09-14） |
 | 8 | [outlined-accessor-thunks](../Evolutions/0119-outlined-accessor-thunks.md) | 认出 outlined helper 里的版本检查；跟进没动过栈指针的被调函数时整份采纳它的效果；建模 `swift_getOpaqueTypeMetadata2` 选出的 opaque 类型分支与 SIMD 寄存器的 `q` / `d` 读写；依赖查找跟随 re-export（MachOKitExtensions 新增 `DependencyTraversal.directAndReexported`） | ControlCenter 占位 5 行 / 7 处 → 0、分支注释 1 → 6 组；iOS 26.5 WidgetKit 未展开的按名引用 14 行 → 0；其余 82 对 A/B 输出逐字节不变 | 已合并 `next`（MachOKitExtensions 3.7.0） |
 | 9 | [runtime-built-thunk-types](../Evolutions/0120-runtime-built-thunk-types.md) | 第三方 app 里在运行时拼类型的 thunk：剥了符号的 mangled-name 副本按形状认；bind 来的数据符号（`$sytN + 8`）；函数类型的四类入口（含 `movk` 拼 flags、Extended 回部署、global actor 垫片）；关联类型（含从协议描述符认出剥了符号的描述符）；元组；ObjC 类；同一 helper 带不同参数重入、深度 4；拆开的版本检查、在调用处按寄存器值认出的版本检查与转跳 thunk；`fmov`；cache 里别的镜像的 opaque 描述符与常量 metadata；有版本检查而一支读不出时整个留占位，没认出版本检查而两遍读出不同类型时也整个留占位（noncopyable 字段给旧 runtime 的替身那支除外） | 第三方 1051 → 2、cache 231 → 1、系统 0 → 2（第三方剩 Telegram 的 app 内嵌框架与 TestFlight 的三支嵌套检查；后两项都是检查函数被剥了名的版本检查）；依赖 MachOKitExtensions 3.7.1（lazy bind）与 3.7.2（rebase opcode） | 功能分支 `feature/runtime-built-thunk-types` |
+| 10 | [in-process-accessor-thunks-from-file](../Evolutions/draft-in-process-accessor-thunks-from-file.md) | 进程内的引用换算到镜像的磁盘文件里，用离线读法读：泛型 conformer、另一支、字段记录；runtime 答得出的仍以它为准 | 进程内 SwiftUI 占位 13 → 0，AppleMediaServicesUIKitInternal 2 → 0，ImagePlaygroundInternal 3 → 0，`_RealityKit_SwiftUI` 1 → 0 | 功能分支 `feature/in-process-accessor-thunks-from-file`；依赖 MachOKit 0.55.107 |
 
 第 4–7 批于 2026-09-14 按顺序合进 `next`（合并提交 `90541b34` / `3936e64a` / `c385f942` / `66ef730a`），提案编号 0030–0033，分支已删。
 
@@ -75,7 +76,9 @@
 | 低 | 开栈帧的 outlined helper 设的寄存器与栈槽不采纳 | 求值器 | 照旧按 AAPCS 处理；第 9 批普查的 517 个二进制里没有这种形状 |
 | 已修 | opaque 类型分支的描述符地址落在 cache 里另一个镜像时不跟 | `MachOThunkEnvironment` | 第 9 批：按那个镜像的导出名读（cache 普查 49 个 thunk 都有导出名）；常量 metadata 同样按持有它的镜像命名 |
 | 低 | 只剩 metadata record 可读时，class 类型的 metadata 实参不命名（`MetadataNaming` 读 record 只认 struct / enum / optional） | 求值器命名层 | 有符号（本镜像的 `…CN`）或导出名（cache 里别的镜像，第 9 批）时 class 也能命名 |
-| 低 | 进程内路径拒绝泛型 conformer、class conformer 没接 | `InProcessAccessorFunctionResolution` | 离线路径已覆盖这些，进程内只是补充 |
+| 已修 | 进程内路径拒绝泛型 conformer、class conformer 没接，也没有分支注释与字段 | `SwiftDeclarationRendering`、`SwiftThunkAnalysis` | 第 10 批：去镜像的磁盘文件里用离线读法读。以前写着「离线路径已覆盖这些」，而 RuntimeViewer 默认只走进程内，那边一直是占位 |
+| 中 | 离线读法漏写别的镜像里私有类型的标识 | 未定 | SwiftUI 的 13 条泛型 conformer 里有 9 条，离线印 `SwiftUI.StaticSourceWriter`，进程内带着 `in _C74F…`；原因没查 |
+| 低 | 关联类型没化简到底 | `ThunkTypeNodeBuilder`、`OpaqueTypeRewriter` | GameControllerSettingsUI 有一条停在 `PickerOption<…>.PickerContent._IdentifiedView`，runtime 能再化简一步。参数只遵循一个协议时，编译器写成员不带协议名（`7ElementQz`），thunk 里拼出的成员（`associatedTypeNode`）也不带，`projectedAssociatedTypeWitness` 不查这种；离线展开之后也不再回头看里层刚变具体的成员 |
 | 低 | 模拟器里的第三方 app 推断不到运行时的 cache，要靠 `--dependency-search-path` | CLI / 宿主 | 宿主（RuntimeViewer）知道设备对应的运行时，可以自己传 |
 | 记录 | `_swift_runtimeSupportsNoncopyableTypes` 的 GOT 槽在 cache 文件里是 0，标志判定不了 | `AccessorThunkAnalyzer` | 第 9 批起两遍各读出一个类型时，认出「什么都不调、直接答 `$sytN + 8`」那支是给旧 runtime 的替身、取另一支（以前靠「条件为假先跑」碰巧拿到支持那一支）；改成读 cache 的 patch table 才能真正判定，不值得 |
 | 记录 | `CacheImageResolver.image(containing:)` 按「最大不超过的加载地址」归属，会把镜像间区域归给前一个镜像 | `SwiftThunkAnalysis` | 无害，索引落空后走跳板识别 |

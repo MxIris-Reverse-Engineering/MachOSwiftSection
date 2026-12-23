@@ -7,100 +7,143 @@ import MachOFoundation
 import Demangling
 @_spi(Internals) import SwiftInspection
 import SwiftSectionFixtureSupport
+import SwiftThunkAnalysis
 
-/// The in-process leg of kind-9 resolution (evolution proposal
-/// `offline-opaque-accessor-thunk-resolution`): a witness whose underlying
-/// type is an accessor thunk is answered by the runtime running that thunk,
-/// exactly as it would for the program itself.
+/// The in-process reading of a witness an accessor thunk decides: the
+/// runtime's answer where it has one (evolution proposal
+/// `offline-opaque-accessor-thunk-resolution`), the reading of the file the
+/// image was loaded from for the rest and for the branches
+/// (`in-process-accessor-thunks-from-file`).
 ///
-/// Driven against SwiftUI loaded into the test process — the only binary at
-/// hand that carries availability-conditional opaque types — and asserting
-/// SHAPE, not type names, which drift with every OS release: an answered
-/// witness carries no kind-9 reference and no erased opaque type, a generic
-/// conformer is left exactly as the offline rewrite produced it.
+/// Driven against SwiftUI loaded into the test process and compared with the
+/// offline reading of the same cache image, not with type names, which drift
+/// with every OS release.
 @Suite(.serialized)
 struct InProcessAccessorFunctionResolutionTests {
-    private struct Outcome {
-        var answered: [String] = []
-        var unchanged: [String] = []
+    /// One witness an accessor thunk decides, as this process has it and as
+    /// the cache's file has it.
+    private struct ThunkWitness {
+        let loadedName: MangledName
+        let loadedConformingTypeName: MangledName
+        let loadedNode: Node
+        let fileNode: Node
+        let runtimeAnswer: Node?
     }
 
-    private func loadedSwiftUI() throws -> MachOImage? {
-        guard dlopen("/System/Library/Frameworks/SwiftUI.framework/Versions/A/SwiftUI", RTLD_LAZY) != nil else { return nil }
-        return MachOImage(name: "SwiftUI")
+    private struct LoadedSwiftUI {
+        let machOImage: MachOImage
+        let machOFile: MachOFile
+        let witnesses: [ThunkWitness]
     }
 
-    private func resolveEveryAccessorWitness(in image: MachOImage) async throws -> Outcome {
-        var outcome = Outcome()
-        for associatedType in try image.swift.associatedTypes {
-            for record in associatedType.records {
-                let witnessMangledName = try record.substitutedTypeName(in: image.context)
-                guard let node = try? SymbolicDemangler.demangleType(for: witnessMangledName, in: image.context),
-                      node.contains(Node.Kind.opaqueType),
-                      let offlineResolved = try? node.resolveOpaqueType(in: image),
-                      offlineResolved.contains(Node.Kind.accessorFunctionReference)
+    private static let swiftUIPath = "/System/Library/Frameworks/SwiftUI.framework/Versions/A/SwiftUI"
+
+    private func loadedSwiftUI() throws -> LoadedSwiftUI {
+        try #require(dlopen(Self.swiftUIPath, RTLD_LAZY) != nil)
+        let (machOFile, machOImage) = try ProcessImages.cacheFileAndLoadedImage(path: Self.swiftUIPath)
+        // The image and the file are the same binary, so the records pair up
+        // by position.
+        let fileAssociatedTypes = try machOFile.swift.associatedTypes
+        let imageAssociatedTypes = try machOImage.swift.associatedTypes
+        try #require(fileAssociatedTypes.count == imageAssociatedTypes.count)
+        var witnesses: [ThunkWitness] = []
+        for (fileAssociatedType, imageAssociatedType) in zip(fileAssociatedTypes, imageAssociatedTypes) {
+            for (fileRecord, imageRecord) in zip(fileAssociatedType.records, imageAssociatedType.records) {
+                let loadedName = try imageRecord.substitutedTypeName(in: machOImage.context)
+                guard let loadedNode = try? SymbolicDemangler.demangleType(for: loadedName, in: machOImage.context),
+                      loadedNode.contains(Node.Kind.opaqueType)
                 else { continue }
-                let resolved = try node.resolveOpaqueType(
-                    witnessMangledName: witnessMangledName,
-                    conformingTypeName: associatedType.conformingTypeName,
-                    in: image
-                )
-                let text = await resolved.print(using: DemangleOptions.default)
-                if resolved.contains(Node.Kind.accessorFunctionReference) {
-                    outcome.unchanged.append(text)
-                } else {
-                    outcome.answered.append(text)
-                }
+                let ledger = Node.AccessorThunkCandidateLedger()
+                _ = loadedNode.resolveOpaqueType(in: machOImage, spelling: .textualInterface, rewriteState: Node.OpaqueTypeRewriteState(candidateLedger: ledger))
+                guard ledger.hasMetThunk else { continue }
+                witnesses.append(ThunkWitness(
+                    loadedName: loadedName,
+                    loadedConformingTypeName: imageAssociatedType.conformingTypeName,
+                    loadedNode: loadedNode,
+                    fileNode: try SymbolicDemangler.demangleType(for: fileRecord.substitutedTypeName(in: machOFile.context), in: machOFile.context),
+                    runtimeAnswer: InProcessAccessorFunctionResolution.witnessNode(witnessMangledName: loadedName, conformingTypeName: imageAssociatedType.conformingTypeName, in: machOImage)
+                ))
             }
         }
-        return outcome
+        return LoadedSwiftUI(machOImage: machOImage, machOFile: machOFile, witnesses: witnesses)
     }
 
-    @Test func theRuntimeAnswersAValueTypeConformersWitness() async throws {
-        guard let image = try loadedSwiftUI() else { return }
-        let outcome = try await resolveEveryAccessorWitness(in: image)
+    /// The two readers spell a private type's context differently, the
+    /// runtime a third way; every spelling names the same type.
+    private static func normalizingPrivateContexts(_ text: String) -> String {
+        text
+            .replacingOccurrences(of: #"\((\w+) in _[0-9A-F]+\)"#, with: "$1", options: .regularExpression)
+            .replacingOccurrences(of: #"\(unknown context at \$[0-9a-fA-F]+\)\."#, with: "", options: .regularExpression)
+    }
 
-        print("kind-9 witnesses answered in-process: \(outcome.answered.count), left to the offline reader: \(outcome.unchanged.count)")
-        for text in outcome.answered { print("  runtime: \(text.prefix(160))") }
+    private func resolved(_ witness: ThunkWitness, in machOImage: MachOImage) throws -> Node {
+        try witness.loadedNode.resolveOpaqueType(witnessMangledName: witness.loadedName, conformingTypeName: witness.loadedConformingTypeName, in: machOImage)
+    }
 
-        #expect(!outcome.answered.isEmpty, "SwiftUI is expected to carry a kind-9 witness on a non-generic value type the runtime can instantiate")
-        #expect(outcome.answered.allSatisfy { !$0.contains("symbolic reference") && !$0.contains("accessor function at") })
-        #expect(outcome.answered.allSatisfy { $0.hasPrefix("SwiftUI.") }, "the runtime's answer demangles to a fully qualified type")
+    @Test func theRuntimesAnswerIsTaken() throws {
+        let swiftUI = try loadedSwiftUI()
+        var answeredCount = 0
+        for witness in swiftUI.witnesses {
+            guard let runtimeAnswer = witness.runtimeAnswer else { continue }
+            #expect(try resolved(witness, in: swiftUI.machOImage).print(using: .default) == runtimeAnswer.print(using: .default))
+            answeredCount += 1
+        }
+        #expect(answeredCount > 0, "SwiftUI is expected to carry a kind-9 witness on a non-generic value type the runtime can instantiate")
     }
 
     /// A generic conformer has no metadata without arguments, so the runtime
-    /// cannot answer and the tree comes back as the offline rewrite left it —
-    /// the reference inside its type, never an erased opaque type.
-    @Test func aGenericConformersWitnessIsLeftAsTheOfflineRewriteMadeIt() async throws {
-        guard let image = try loadedSwiftUI() else { return }
-        let outcome = try await resolveEveryAccessorWitness(in: image)
-
-        #expect(!outcome.unchanged.isEmpty, "SwiftUI is expected to carry kind-9 witnesses on generic conformers (Slider, Toggle, …)")
-        #expect(outcome.unchanged.allSatisfy { !$0.hasPrefix("opaque type ") })
+    /// has no answer: its witness printed `accessor function at N` in this
+    /// process while the same binary's file gave the type.
+    @Test func aGenericConformersWitnessReadsAsItDoesOffline() throws {
+        let swiftUI = try loadedSwiftUI()
+        var comparedCount = 0
+        for witness in swiftUI.witnesses where witness.runtimeAnswer == nil {
+            let loadedText = try resolved(witness, in: swiftUI.machOImage).print(using: .default)
+            let fileText = try witness.fileNode.resolveOpaqueType(in: swiftUI.machOFile).print(using: .default)
+            #expect(!loadedText.contains("accessor function at"))
+            #expect(Self.normalizingPrivateContexts(loadedText) == Self.normalizingPrivateContexts(fileText))
+            comparedCount += 1
+        }
+        #expect(comparedCount > 0, "SwiftUI is expected to carry kind-9 witnesses on generic conformers (Slider, Toggle, …)")
     }
 
-    /// The candidate-collecting entry takes the same in-process leg and
-    /// reports no candidates: the runtime answers for this OS alone.
-    @Test func theCandidateCollectingEntryTakesTheSameLegWithNoCandidates() async throws {
-        guard let image = try loadedSwiftUI() else { return }
-        var comparedWitnesses = 0
-        for associatedType in try image.swift.associatedTypes {
-            for record in associatedType.records {
-                let witnessMangledName = try record.substitutedTypeName(in: image.context)
-                guard let node = try? SymbolicDemangler.demangleType(for: witnessMangledName, in: image.context),
-                      node.contains(Node.Kind.opaqueType),
-                      let offlineResolved = try? node.resolveOpaqueType(in: image),
-                      offlineResolved.contains(Node.Kind.accessorFunctionReference)
-                else { continue }
-                let single = try node.resolveOpaqueType(witnessMangledName: witnessMangledName, conformingTypeName: associatedType.conformingTypeName, in: image)
-                let collecting = node.resolveOpaqueTypeCollectingConditionalCandidates(witnessMangledName: witnessMangledName, conformingTypeName: associatedType.conformingTypeName, in: image)
-                let singleText = await single.print(using: DemangleOptions.default)
-                let collectingText = await collecting.node.print(using: DemangleOptions.default)
-                #expect(singleText == collectingText)
-                #expect(collecting.conditionalCandidates.isEmpty)
-                comparedWitnesses += 1
+    /// The runtime runs one branch; the other is the file's to tell, for a
+    /// witness it answers as for one it does not.
+    @Test func everyBranchIsReportedAsItIsOffline() throws {
+        let swiftUI = try loadedSwiftUI()
+        var branchCounts: [Bool: Int] = [:]
+        for witness in swiftUI.witnesses {
+            let loaded = witness.loadedNode.resolveOpaqueTypeCollectingConditionalCandidates(witnessMangledName: witness.loadedName, conformingTypeName: witness.loadedConformingTypeName, in: swiftUI.machOImage)
+            let file = witness.fileNode.resolveOpaqueTypeCollectingConditionalCandidates(in: swiftUI.machOFile)
+            #expect(loaded.node.print(using: .default) == (try resolved(witness, in: swiftUI.machOImage).print(using: .default)))
+            #expect(loaded.conditionalCandidates.map(\.availability) == file.conditionalCandidates.map(\.availability))
+            #expect(
+                loaded.conditionalCandidates.map { Self.normalizingPrivateContexts($0.substitutedNode.print(using: .default)) }
+                    == file.conditionalCandidates.map { Self.normalizingPrivateContexts($0.substitutedNode.print(using: .default)) }
+            )
+            branchCounts[witness.runtimeAnswer != nil, default: 0] += loaded.conditionalCandidates.count
+        }
+        #expect(branchCounts[true, default: 0] > 0 && branchCounts[false, default: 0] > 0, "\(branchCounts)")
+    }
+
+    /// An image without a readable file: the runtime's answers stay and the
+    /// rest keep their placeholder, as before there was a file to read.
+    @Test func withoutAFileOnlyTheRuntimeAnswers() throws {
+        let swiftUI = try loadedSwiftUI()
+        for witness in swiftUI.witnesses {
+            let text = try AccessorThunkResolution.$taskResolver.withValue(UnansweringAccessorThunkResolver()) {
+                try resolved(witness, in: swiftUI.machOImage).print(using: .default)
+            }
+            if let runtimeAnswer = witness.runtimeAnswer {
+                #expect(text == runtimeAnswer.print(using: .default))
+            } else {
+                #expect(text.contains("accessor function at"))
             }
         }
-        #expect(comparedWitnesses > 0)
     }
+}
+
+/// Reads no thunk, which is all an image without a file amounts to.
+private struct UnansweringAccessorThunkResolver: AccessorThunkResolving {
+    func underlyingTypes(forAccessorThunkAt offset: Int, in machO: MachOFile, ownerLayout: AccessorThunkOwnerLayout) -> [ConditionalUnderlyingType] { [] }
 }

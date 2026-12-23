@@ -88,7 +88,9 @@ jobs:
         # `ConcurrentDefinitionPrintingTests` is here because a definition's
         # first print blocks every other print of it until its one indexing
         # pass ends (`DefinitionIndexing`); that pass must never need a pool
-        # thread to finish.
+        # thread to finish. `LoadedImageThunkAnswersTests` is, because every
+        # print of a loaded image waits on the one lock its files are read
+        # under.
         timeout-minutes: 5
         env:
           LIBDISPATCH_COOPERATIVE_POOL_STRICT: 1
@@ -98,7 +100,7 @@ jobs:
             --skip-build \
             --enable-experimental-prebuilts \
             --build-path .build-test-${{ matrix.configuration }} \
-            --filter '\.(ConcurrentDefinitionPrintingTests)/'
+            --filter '\.(ConcurrentDefinitionPrintingTests|LoadedImageThunkAnswersTests)/'
 
       - name: Run the concurrent printing suite on a one-thread pool without the large-stack executor (${{ matrix.configuration }})
         # The step above cannot catch an indexing pass that needs a pool

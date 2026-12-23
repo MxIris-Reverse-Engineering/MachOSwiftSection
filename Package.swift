@@ -153,8 +153,12 @@ extension Package.Dependency {
             // `MachOFile` read now goes through, and remembers a dyld cache's
             // mapping tables and its main, full and symbol caches safely when
             // several threads first read one image at once: two indexes built
-            // on one image crashed in `mappingInfo(for:)`.
-            from: "0.55.102",
+            // on one image crashed in `mappingInfo(for:)`. 0.55.107 closes a
+            // file's descriptor once it is mapped: an in-process read opens
+            // the host's dyld cache for the accessor thunks of a loaded
+            // image, and 82 descriptors held for good are a third of what
+            // the application a client is injected into may have open.
+            from: "0.55.107",
         ),
     )
 
@@ -1287,6 +1291,7 @@ extension Target {
             .target(.SwiftSectionFixtureSupport),
             .product(.Semantic),
             .product(.Demangling),
+            .product(.MachOCaches),
             .product(.MachOFoundation),
             .target(.SwiftSymbols),
         ],

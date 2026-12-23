@@ -4040,6 +4040,21 @@
 - **验证**：（JHs-Mac-Studio-Ultra，macOS 27.2）0.28.0 按最新依赖全新解析编译失败；0.28.1 的三条上限在 Xcode 26.6 上编过，只放开 swift-demangling 的上限时，小夹具的 `interface` 三个枚举全部打不出来（`unexpected(at: 0)`）。新增 `TypeLevelVTableSlotKeywordTests`、`WrappedValueAccessorSymbolTests`，扩充 `WrappedPropertyRecoveryTests`、`StrippedWrappedPropertyRenderingTests`，在只缺两处修复的源码上跑红，修复后全绿。全量 `swift test --skip IntegrationTests`（Xcode 27.2，远端依赖）2,703 个测试通过。修复前后对比 SwiftUICore、SwiftUI、AppKit、Foundation 的 `dump` 与 `interface`：`dump` 只有 87 处重复关键字去掉（73 / 13 / 0 / 1），`interface` 只有 SwiftUICore 变了，去掉的 32 个 wrapper 标注全是 `Optional`。
 - **对应版本**：0.28.1、0.29.0。
 
+## 2026-12-23 进程内也读出泛型 View 的 `Body`：从镜像的磁盘文件读 accessor thunk
+
+- **时间段**：2026-12-23，本库 `feature/in-process-accessor-thunks-from-file` 与 MachOKit fork `fix/release-descriptors-after-mapping`。在 JHs-Mac-Studio 上写，编译与测试在 JHs-Mac-Studio-Ultra 与 JHs-MacBook-Pro 上。提案 [in-process-accessor-thunks-from-file](../Evolutions/draft-in-process-accessor-thunks-from-file.md)，编号落地时取。
+- **动机**：RuntimeViewer 在进程内读，泛型 View 的 `Body` 印成 `accessor function at N`，而 `swift-section` 离线读得出。进程内只会让 runtime 执行 thunk：泛型类型没有 metadata 可问，另一支看不到，字段记录没接。两份内部文档还写着「会回落离线读法」，代码里没有这回事。
+- **关键决策**：
+  - **从文件读，不另写读内存的环境**：离线读取器靠 bind 名与 rebase 认出 thunk 调了谁，内存里这些已经是地址。按地址找到已加载镜像，再找到 UUID 相同的磁盘文件，把地址换成文件里的偏移，之后走同一段代码。
+  - **runtime 答得出的以 runtime 为准**，文件补另一支：它化简得更彻底，也是程序真正拿到的类型。
+  - **文件读取串行**：进程内打印允许并行，`MachOFile` 不行。`LoadedImageThunkAnswers` 用全进程一把锁，每个 thunk 只读一次，换大栈线程在拿锁之前。最初是每个镜像一把，自审指出两个镜像的表会同时读同一个文件。
+  - **文件一侧的缓存有主人**：每个已加载镜像的文件在进程里只开一份，由用到它的各张表共有，最后一张没了就清掉；放手要转到一个队列上做，因为注册表是在自己的锁里清除的。
+  - **先让 MachOKit 映射完就关描述符**：打开系统缓存原来常驻 82 个，注入别的 app 时占的是那个 app 的 256 个额度。
+  - **给常量 metadata 起名只解那一个名字**：以前为它建整个镜像的反混淆索引，SwiftUI 要两秒。
+- **落地模块**：`SwiftThunkAnalysis`（`LoadedImageFile`、`MetadataNaming`、`MachOThunkEnvironment`）、`SwiftDeclarationRendering`（`AccessorThunkReferenceReader`、`LoadedImageThunkAnswers`、`InProcessAccessorFunctionResolution`、`Node+OpaqueType`）、`Package.swift`（MachOKit 下限 0.55.107）、CI 的单线程池步骤。
+- **文档**：[AccessorThunkResolutionExplained](AccessorThunkResolutionExplained.md)「进程内怎么读」重写，[AccessorFunctionReferenceRendering](AccessorFunctionReferenceRendering.md)、[OpaqueTypeResolutionProgress](OpaqueTypeResolutionProgress.md) 改正写反的两处，[SwiftDeclarationRendering](Modules/SwiftDeclarationRendering.md) 与 [SwiftThunkAnalysis](Modules/SwiftThunkAnalysis.md) 登记新类型，`AGENTS.md` 补三条约定。没有新术语；`swift-section` 的行为不变，插件 skill 不用改。
+- **对应版本**：下一个版本。
+
 ## 维护约定
 
 1. **每个非平凡批次结束时必须在本文追加/更新一节**（新工作弧新增一节；延续既有弧则在该节

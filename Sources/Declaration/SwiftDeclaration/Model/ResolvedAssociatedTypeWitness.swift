@@ -16,16 +16,19 @@ public struct ResolvedAssociatedTypeWitness: Sendable, Codable, Equatable {
     ///
     /// When the witness's underlying type is decided by an
     /// availability-conditional accessor thunk (evolution proposal
-    /// `offline-opaque-accessor-thunk-resolution`), this is the branch the
-    /// current platform takes; the other branches are in
-    /// ``conditionalCandidates``.
+    /// `offline-opaque-accessor-thunk-resolution`), this is the branch for a
+    /// system that passes the version check, whichever system this is; every
+    /// branch is in ``conditionalCandidates``. Only a loaded image's witness
+    /// the runtime could answer for — the conforming type is not generic — is
+    /// what this system takes.
     public let substitutedTypeText: String
     /// Every answer an availability-conditional accessor thunk inside the
     /// witness can give, one entry per branch; empty when the witness carries
     /// no such thunk or its shape could not be read.
     ///
-    /// Filled by the offline reader only: in-process the runtime executes the
-    /// thunk and answers for this OS alone, so there is nothing to list.
+    /// A loaded image's thunks are read in the file it was loaded from
+    /// (evolution proposal `in-process-accessor-thunks-from-file`), so this
+    /// is empty as well for an image that has no file this process can read.
     public let conditionalCandidates: [ConditionalCandidate]
 
     public init(name: String, substitutedTypeText: String, conditionalCandidates: [ConditionalCandidate] = []) {
