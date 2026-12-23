@@ -75,6 +75,33 @@ struct LoadedImageThunkAnswersTests {
         #expect(hasAnswered.wait(timeout: .now() + 5) == .success)
     }
 
+    /// A file may be given up while the next reader already asks for it anew.
+    /// Whichever way the two fall, nothing of the file is left in the end.
+    @Test func aFileGivenUpWhileItIsOpenedAnewLeavesNothingBehind() throws {
+        let machOImage = try LoadedThunkProbe.loadedImage()
+        let machOFile = try #require(LoadedImageFile(of: machOImage)).machO
+        let fileKey = SharedCacheKey(machOFile)
+        LoadedImageFileCacheOwnership.waitUntilRelinquished()
+        try #require(!SharedCacheRegistry.shared.hasLiveOwners(for: fileKey))
+
+        let releasing = DispatchQueue(label: "LoadedImageThunkAnswersTests.releasing")
+        for round in 0 ..< 200 {
+            var file = try #require(SharedLoadedImageFile.file(of: machOImage)) as SharedLoadedImageFile?
+            // Registered while the file is read, like a cache first used then.
+            let lateCache = SharedCache<NSObject>(evictionGroup: SharedCacheEvictionGroup("LoadedImageThunkAnswersTests.round\(round % 4)"))
+            _ = lateCache.storage(in: machOFile) { _ in NSObject() }
+            let handedOver = Unmanaged.passRetained(try #require(file))
+            file = nil
+            nonisolated(unsafe) let released = handedOver
+            releasing.async { released.release() }
+        }
+        releasing.sync {}
+        LoadedImageFileCacheOwnership.waitUntilRelinquished()
+        #expect(!SharedLoadedImageFile.lists(machOImage))
+        #expect(!SharedCacheRegistry.shared.hasLiveOwners(for: fileKey))
+        #expect(SharedCacheRegistry.shared.presentGroups(for: fileKey).isEmpty, "\(SharedCacheRegistry.shared.presentGroups(for: fileKey))")
+    }
+
     /// A stand-in resolver belongs to the task that set it: its answers are
     /// not left for others, and it is not handed theirs.
     @Test func aTasksOwnResolverNeitherReadsNorFillsTheTable() throws {

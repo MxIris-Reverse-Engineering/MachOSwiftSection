@@ -105,6 +105,20 @@ struct AccessorThunkReferenceReader<MachO: MachOSwiftSectionRepresentableWithCac
         return answers.reading(ofThunkAtLoadedAddress: loadedAddress, ownerLayout: ownerLayout)
     }
 
+    /// The types of `reading` as a caller of the rewrite is told them, with
+    /// nothing left that only a reader of the thunk's image could follow: a
+    /// file's refer to its own opaque types by their offsets, which are
+    /// expanded here, where the file is at hand. What cannot be expanded stays.
+    func candidates(of reading: AccessorThunkReading) -> [ConditionalUnderlyingType] {
+        guard let machOFile = machO.asMachOFile else { return reading.underlyingTypes }
+        return reading.underlyingTypes.map { underlyingType in
+            ConditionalUnderlyingType(
+                availability: underlyingType.availability,
+                typeNode: underlyingType.typeNode.expandingNestedOpaqueTypes(in: machOFile, rewriteState: Node.OpaqueTypeRewriteState())
+            )
+        }
+    }
+
     /// One branch of what ``reading(ofReferenceAt:ownerLayout:)`` gave, as a
     /// tree the rest of the rewrite can go on with, or `nil` when there is no
     /// such branch or it cannot be told.

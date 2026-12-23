@@ -87,6 +87,44 @@ struct NestedLoadedThunkTests {
         #expect(both.loaded.conditionalCandidates.count == 4, "\(Self.branchTexts(both.loaded))")
     }
 
+    /// A branch is also told on its own, apart from the witness. `wrapped(_:)`
+    /// is met in the file, inside `Deep`'s thunk, and its branch refers to
+    /// `inner(_:)` by an offset there, which means nothing to whoever is told.
+    @Test func aBranchToldOnItsOwnRefersToNoFile() throws {
+        let deep = try witness(of: "Deep")
+        #expect(deep.loaded.conditionalCandidates.count == 6, "\(Self.branchTexts(deep.loaded))")
+        for resolution in [deep.loaded, deep.file] {
+            for candidate in resolution.conditionalCandidates {
+                #expect(!candidate.candidateTypeNode.holdsPositionInImage, "\(candidate.candidateTypeNode.print(using: .default))")
+            }
+        }
+        #expect(deep.loaded.conditionalCandidates.map { $0.candidateTypeNode.print(using: .default) } == deep.file.conditionalCandidates.map { $0.candidateTypeNode.print(using: .default) })
+    }
+
+    /// The tree a file leaves may name an opaque type instead of pointing at
+    /// it, and the image that asks may be the one declaring it: here the core
+    /// library is asked about what the client's file says. The descriptor is
+    /// found by an offset in the loaded image, and what it holds is read by
+    /// address.
+    @Test func anOpaqueTypeALoadedImageDeclaresIsExpandedByName() throws {
+        let clientFile = try NestedThunkProbe.machOFile()
+        let coreImage = try NestedThunkProbe.loadedCoreImage()
+        let record = try #require(try clientFile.swift.associatedTypes
+            .first { try SymbolicDemangler.demangleType(for: $0.conformingTypeName, in: clientFile.context).print(using: .default) == "\(NestedThunkProbe.moduleName).Named" }?
+            .records.first { try $0.name(in: clientFile.context) == "Body" })
+        let witnessNode = try SymbolicDemangler.demangleType(for: record.substitutedTypeName(in: clientFile.context), in: clientFile.context)
+        // Told of no search path, the file's reader finds the core library
+        // nowhere and leaves the name.
+        let namingNode = AccessorThunkResolution.$taskResolver.withValue(DisassemblingAccessorThunkResolver(searchPaths: [])) {
+            witnessNode.expandingNestedOpaqueTypes(in: clientFile, rewriteState: Node.OpaqueTypeRewriteState())
+        }
+        try #require(namingNode.contains(Node.Kind.opaqueReturnTypeOf), "\(namingNode.print(using: .default))")
+        let loadedText = try namingNode.resolveOpaqueType(in: coreImage).print(using: .default)
+        let fileText = try namingNode.resolveOpaqueType(in: NestedThunkProbe.coreMachOFile()).print(using: .default)
+        #expect(loadedText == fileText)
+        #expect(loadedText.hasPrefix("NestedThunkCore.MemberBox<"), "\(loadedText)")
+    }
+
     /// `middle(_:)` and `plain(_:)`, which no thunk decides, both name
     /// `Content.Member`, and `Client` binds `Content` to `Leaf`, whose
     /// `Member` is `Int`. In the file they are expanded before `Content` is
@@ -182,6 +220,22 @@ private enum NestedThunkProbe {
         public init(content: Content) { self.content = content }
         public var body: some Shape { Pair(inner(content), Outer(content: content).body) }
     }
+    public func wrapped<Content: Shape & Tagged>(_ content: Content) -> some Shape {
+        if #available(macOS 26.2, *) { return Pair(inner(content), Circle<Content>()) } else { return MemberBox<Content>() }
+    }
+    public struct Deep<Content: Shape & Tagged>: Shape {
+        public typealias Member = Content
+        let content: Content
+        public init(content: Content) { self.content = content }
+        public var body: some Shape {
+            if #available(macOS 26.0, *) { return Pair(wrapped(content), Circle<Content>()) } else { return MemberBox<Content>() }
+        }
+    }
+    public struct Named: Shape {
+        public typealias Member = Never
+        public init() {}
+        public var body: some Shape { plain(Leaf()) }
+    }
     public struct Client: Shape {
         public typealias Member = Never
         public init() {}
@@ -225,8 +279,20 @@ private enum NestedThunkProbe {
         try HostSlice.machOFile(at: try librariesResult.get().client)
     }
 
+    static func coreMachOFile() throws -> MachOFile {
+        try HostSlice.machOFile(at: try librariesResult.get().core)
+    }
+
     static func loadedImage() throws -> MachOImage {
-        let libraryURL = try librariesResult.get().client
+        try loadedImage(of: librariesResult.get().client)
+    }
+
+    static func loadedCoreImage() throws -> MachOImage {
+        _ = try loadedImage()
+        return try loadedImage(of: librariesResult.get().core)
+    }
+
+    private static func loadedImage(of libraryURL: URL) throws -> MachOImage {
         _ = libraryURL.path.withCString { dlopen($0, RTLD_NOW) }
         return try #require(MachOImage(name: libraryURL.deletingPathExtension().lastPathComponent), "the probe library did not load in-process: \(dlerror().map { String(cString: $0) } ?? "")")
     }

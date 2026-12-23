@@ -224,11 +224,15 @@ final class SharedLoadedImageFile: @unchecked Sendable {
     private let imageHeader: UnsafeRawPointer
     private let ownership: LoadedImageFileCacheOwnership
 
-    private struct WeakFile {
+    /// An open file, known by its ownership: nothing asks for the file itself
+    /// under the lock, where giving it back could be what releases it, and
+    /// its `deinit` takes the same lock.
+    private struct Entry {
         weak var file: SharedLoadedImageFile?
+        let ownership: LoadedImageFileCacheOwnership
     }
 
-    private static let filesByImageHeader = Mutex<[UnsafeRawPointer: WeakFile]>([:])
+    private static let entriesByImageHeader = Mutex<[UnsafeRawPointer: Entry]>([:])
 
     private init(file: LoadedImageFile, imageHeader: UnsafeRawPointer) {
         self.file = file
@@ -239,27 +243,30 @@ final class SharedLoadedImageFile: @unchecked Sendable {
     deinit {
         ownership.relinquishLater()
         // Unless the image's file was opened anew in the meantime.
-        Self.filesByImageHeader.withLockUnchecked { filesByImageHeader in
-            if let entry = filesByImageHeader[imageHeader], entry.file == nil { filesByImageHeader[imageHeader] = nil }
+        Self.entriesByImageHeader.withLockUnchecked { entriesByImageHeader in
+            if entriesByImageHeader[imageHeader]?.ownership === ownership { entriesByImageHeader[imageHeader] = nil }
         }
     }
 
     /// Whether the table still lists the image, for the test that an entry
     /// goes with its file.
     static func lists(_ machOImage: MachOImage) -> Bool {
-        filesByImageHeader.withLockUnchecked { $0[machOImage.ptr] != nil }
+        entriesByImageHeader.withLockUnchecked { $0[machOImage.ptr] != nil }
     }
 
     /// Called while a file may be read, so by one caller at a time. `nil`
     /// when the image has no file to read.
     static func file(of machOImage: MachOImage) -> SharedLoadedImageFile? {
-        if let known = filesByImageHeader.withLockUnchecked({ $0[machOImage.ptr]?.file }) { return known }
+        let entry = entriesByImageHeader.withLockUnchecked { $0[machOImage.ptr] }
+        if let known = entry?.file { return known }
         guard let file = LoadedImageFile(of: machOImage) else { return nil }
         // An owner that is on its way out would still count as one, and the
-        // caches it is about to drop would look like somebody else's.
+        // caches it is about to drop would look like somebody else's. One
+        // still listed may not have come to giving them up yet.
+        entry?.ownership.relinquishLater()
         LoadedImageFileCacheOwnership.waitUntilRelinquished()
         let sharedFile = SharedLoadedImageFile(file: file, imageHeader: machOImage.ptr)
-        filesByImageHeader.withLockUnchecked { $0[machOImage.ptr] = WeakFile(file: sharedFile) }
+        entriesByImageHeader.withLockUnchecked { $0[machOImage.ptr] = Entry(file: sharedFile, ownership: sharedFile.ownership) }
         return sharedFile
     }
 }
@@ -277,6 +284,7 @@ final class LoadedImageFileCacheOwnership: Sendable {
 
     private let key: SharedCacheKey
     private let registeredGroups: Set<SharedCacheEvictionGroup>
+    private let isRelinquished = Mutex(false)
 
     init(of machOFile: MachOFile) {
         self.key = SharedCacheKey(machOFile)
@@ -286,7 +294,7 @@ final class LoadedImageFileCacheOwnership: Sendable {
 
     /// Gives the file up once whatever is evicting its reader is done. The
     /// ownership lives until then, so that no other object takes over its
-    /// identity in the registry.
+    /// identity in the registry. Asked again, it does nothing.
     func relinquishLater() {
         Self.relinquishingQueue.async { self.relinquish() }
     }
@@ -297,6 +305,11 @@ final class LoadedImageFileCacheOwnership: Sendable {
     }
 
     private func relinquish() {
+        let isFirstTime = isRelinquished.withLock { isRelinquished in
+            defer { isRelinquished = true }
+            return !isRelinquished
+        }
+        guard isFirstTime else { return }
         let registry = SharedCacheRegistry.shared
         registry.deregisterLiveOwner(ObjectIdentifier(self), for: key)
         // The registry has an owner claim the groups registered by the time

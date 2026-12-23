@@ -58,7 +58,7 @@ accessor thunk 是编译器生成的一小段函数，调用它才知道某处 `
 
 **从内存地址找到文件。** 碰到一个 thunk 引用时，先把它换成绝对地址，问 dyld 它属于哪个已加载镜像。镜像在系统缓存里，就按安装路径从 `FullDyldCache.cachedHost` 取文件；不在，就打开它加载自的那个路径，在通用二进制里挑 UUID 相同的那一片。找到的文件必须 UUID 与内存里的镜像一致、没有加密，否则当作没有文件。地址减去镜像的 slide，再经 `ImageAddressSpace` 换成文件里的偏移。
 
-**用现成的离线读取器读。** 偏移和主人的泛型参数布局交给 `AccessorThunkResolution.effectiveResolver`，和离线走同一段代码。答案里可能还有指向文件偏移的 opaque 引用，先在文件一侧展开完；展开后仍带着文件坐标的答案整条作废，因为那些数字在进程内没有意义。展开时碰到的嵌套 thunk，它的分支照样记进同一个候选账本，分支注释才和离线一样全；要的那一支展不干净就留占位，不拿默认那一支顶替。展开早于代入引用处的实参，代入之后再改写一遍，把刚变具体的关联类型成员化简掉。
+**用现成的离线读取器读。** 偏移和主人的泛型参数布局交给 `AccessorThunkResolution.effectiveResolver`，和离线走同一段代码。答案里可能还有指向文件偏移的 opaque 引用，先在文件一侧展开完；展开后仍带着文件坐标的答案整条作废，因为那些数字在进程内没有意义。展开时碰到的嵌套 thunk，它的分支照样记进同一个候选账本，分支注释才和离线一样全；要的那一支展不干净就留占位，不拿默认那一支顶替。记进账本的每一支也在它所在的文件里展开完再记，进程内与离线都是如此，对外报出的分支类型里不留文件偏移。展开早于代入引用处的实参，代入之后再改写一遍，把刚变具体的关联类型成员化简掉。
 
 **系统答得出的以系统为准。** 非泛型 conformer 继续问运行时，类型用运行时的答案；文件一侧只补分支注释。运行时答不出的，类型和注释都用文件的。两边都读不出就留占位，绝不猜。
 
@@ -99,6 +99,7 @@ accessor thunk 是编译器生成的一小段函数，调用它才知道某处 `
 | `Tests/SwiftDeclarationRenderingTests/NestedLoadedThunkTests.swift` | 新增 | 现编一个嵌套版本检查的库：分支齐全、代入后化简、展不干净留占位 | 宿主 SwiftUI 不保证碰到这些形状 | 5 |
 | `Tests/SwiftThunkAnalysisTests/RuntimeBuiltThunkFixtureTests.swift` | 修改 | 读完全部 thunk 后没有建出完整符号索引 | 步骤 2 | 2 |
 | `Sources/Output/SwiftDump/Protocols/TypedDumper.swift`、`Sources/Declaration/SwiftDeclaration/Indexing/TypeDefinition/TypeDefinition+Indexing.swift` | 修改 | 只改注释：进程内也读 | 原注释说只读文件 | 5 |
+| `Sources/Declaration/SwiftDeclaration/Model/ResolvedAssociatedTypeWitness.swift` · `substitutedTypeText`、`conditionalCandidates` | 修改 | 只改注释：进程内也填两支；默认印的是满足版本检查的那一支 | 原注释写着只有离线才填 | 6 |
 | `Tests/SwiftThunkAnalysisTests/LoadedImageFileTests.swift` | 新增 | 缓存镜像、独立镜像的偏移换算；UUID 不符、文件不在、加密时答 `nil` | 步骤 3 | 3 |
 | `Tests/SwiftDeclarationRenderingTests/LoadedImageThunkAnswersTests.swift` | 新增 | 结果只算一次、并发一致、随索引回收 | 步骤 4 | 4 |
 | `Tests/SwiftThunkAnalysisTests/FieldRecordThunkResolutionTests.swift` | 修改 | 加进程内读 SwiftFixture 字段的一条 | 字段与独立镜像 | 5 |
@@ -232,7 +233,7 @@ final class SharedLoadedImageFile: @unchecked Sendable {
 
 ### 源码兼容性（source compatibility）
 
-纯新增。新类型都是 `package` 或内部的，公开 API 的签名不变；行为变化是进程内读取的占位变成真实类型，并多出分支注释。
+纯新增。新类型都是 `package` 或内部的，公开 API 的签名不变；行为变化是进程内读取的占位变成真实类型，并多出分支注释。另外，模型里单独报出的分支类型（`ConditionalCandidate.candidateTypeText`）不再带 `opaque type symbolic reference 0x…`，离线读法同样；`dump`、`interface` 与 diff 都不用这个字段，输出不变。
 
 ### 下游影响
 
@@ -279,7 +280,7 @@ Release note 一条：在进程内读取时，泛型 SwiftUI View 的 `Body` 与
      - 镜像的索引释放之后，文件一侧的缓存也不在了
      - 任务换了读取器时不读也不写结果表
    - 验收：`swift test --filter LoadedImageThunkAnswersTests --skip IntegrationTests`，另以 `LIBDISPATCH_COOPERATIVE_POOL_STRICT=1` 再跑一次 → 两次退出码 0
-   - 证据：`LoadedImageThunkAnswersTests` 7 条通过，`LIBDISPATCH_COOPERATIVE_POOL_STRICT=1` 下再跑同样 7 条通过，两次退出码 0（自审改过锁与归属之后重跑的结果）。
+   - 证据：`LoadedImageThunkAnswersTests` 8 条通过，`LIBDISPATCH_COOPERATIVE_POOL_STRICT=1` 下再跑同样 8 条通过，两次退出码 0（自审改过锁与归属之后重跑的结果）。
 5. ✅ **接上两个入口** —— `AccessorThunkReferenceReader`、`Node+OpaqueType.swift`
    - 依赖：步骤 4
    - 行为：
@@ -288,8 +289,10 @@ Release note 一条：在进程内读取时，泛型 SwiftUI View 的 `Body` 与
      - 答案还带着文件坐标时整条留占位
      - 答案里嵌套的 thunk，分支与离线一样全；同一个 thunk 从两种坐标碰到只算一个
      - 要的那一支展不干净时留占位，不用另一支顶替
+     - 单独报出的每一支里没有文件偏移
+     - 已加载镜像自己声明的 opaque 类型，按名字引用时也展开得了
    - 验收：`FieldRecordThunkResolutionTests`、`AccessorFunctionReferenceRewriterTests`、`NestedLoadedThunkTests` → 退出码 0
-   - 证据：`FieldRecordThunkResolutionTests`、`AccessorFunctionReferenceRewriterTests`、`NestedLoadedThunkTests` 通过，退出码 0；嵌套那组的四条在自审修复前各自变红过。
+   - 证据：`FieldRecordThunkResolutionTests`、`AccessorFunctionReferenceRewriterTests`、`NestedLoadedThunkTests` 通过，退出码 0；嵌套那组 6 条里有 5 条在自审修复前变红过（按名字引用的那条是让进程崩溃），`theInnerThunksBranchesAreToldAsTheyAreOffline` 是补的覆盖。
 6. ✅ **运行时优先，分支注释由文件补** —— `InProcessAccessorFunctionResolution`
    - 依赖：步骤 5
    - 行为：
@@ -342,5 +345,7 @@ C1. **检查点：进程内整份 interface** —— 依赖：步骤 6
 | 2026-12-23 | 读文件改用全进程一把锁，文件由各张表共有 | 自审指出：SwiftUI 与 SwiftUICore 的表会同时读 SwiftUICore 的文件；各自登记时，晚注册的缓存会因释放次序漏清。 |
 | 2026-12-23 | thunk 的身份改为磁盘上的位置 | 自审指出：按坐标种类加数字认，同一个 thunk 会被当成两个，注释里印出哪个系统上都不存在的类型。 |
 | 2026-12-23 | 泛型 conformer 印「满足版本检查」那一支，不按当前系统挑 | 与离线一致，两支的条件都在注释里；运行时答得出的 conformer 印的是当前系统实际拿到的那一支，系统较旧时两者会不同。 |
+| 2026-12-23 | 已加载镜像里按名字找到的 opaque 类型改用地址读 | 自审指出偏移会被当成地址，测试证实进程会崩溃；以前进程内碰不到按名字的引用，读文件之后才会碰到。 |
+| 2026-12-23 | 单独报出的分支类型一律先展开，离线也改 | 自审指出进程内会漏出文件偏移；离线本来就漏，是同一处代码的同一个问题，一并修。 |
 | 2026-12-23 | 展不干净的分支留占位，不退回默认那一支 | 自审指出：退回会把当前系统的类型印在「旧系统」那一行。 |
 | 2026-12-23 | 晚注册的缓存组由结果表自己清 | 注册表只认领登记时已有的组；改注册表要动 MachOKitExtensions 并发版（0120 的后续项），这里不等它。 |

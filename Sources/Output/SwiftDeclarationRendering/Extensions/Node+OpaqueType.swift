@@ -161,9 +161,11 @@ extension Node {
         /// Whether the rewrite met a thunk at all, read or not.
         var hasMetThunk: Bool { !candidatesByThunk.isEmpty }
 
-        func record(_ candidates: [ConditionalUnderlyingType], for thunk: AccessorThunkIdentity) {
+        /// `candidates` is asked for once per thunk: telling them takes a
+        /// rewrite of its own.
+        func record(for thunk: AccessorThunkIdentity, _ candidates: () -> [ConditionalUnderlyingType]) {
             guard candidatesByThunk[thunk] == nil else { return }
-            candidatesByThunk[thunk] = candidates
+            candidatesByThunk[thunk] = candidates()
         }
     }
 
@@ -222,7 +224,7 @@ extension Node {
                   let index: Int = node.index?.cast()
             else { return node }
             guard let reading = reader.reading(ofReferenceAt: index, ownerLayout: ownerLayout) else { return node }
-            state.candidateLedger?.record(reading.underlyingTypes, for: reading.thunk)
+            state.candidateLedger?.record(for: reading.thunk) { reader.candidates(of: reading) }
             // Index 0 is the branch for a system that passes the check; a caller
             // rendering the other branches selects one by index.
             guard let branch = reader.branch(
@@ -395,16 +397,26 @@ extension Node {
         private func opaqueType(referencedBy reference: Node) throws -> ReadOpaqueType? {
             if reference.isKind(of: .opaqueTypeDescriptorSymbolicReference), let offset: Int = reference.index?.cast() {
                 if machO.asMachOImage != nil, let absolutePointer = UnsafeRawPointer(bitPattern: offset) {
-                    let opaqueTypeDescriptor: OpaqueTypeDescriptor = try absolutePointer.readWrapperElement()
-                    return try ReadOpaqueType(OpaqueType(descriptor: opaqueTypeDescriptor, in: .inProcess), in: .inProcess)
+                    return try loadedOpaqueType(at: absolutePointer)
                 }
                 return try ReadOpaqueType(OpaqueType(descriptor: OpaqueTypeDescriptor.resolve(at: offset, in: machO.context), in: machO.context), in: machO.context)
             }
             if reference.isKind(of: .opaqueReturnTypeOf), let memberNode = reference.firstChild,
                let descriptorSymbol = SwiftSymbolIndexStore.shared.opaqueTypeDescriptorSymbol(for: memberNode, in: machO) {
+                // By pointer here too: ``expansion(of:forNode:)`` reads what a
+                // loaded descriptor holds through the process, where an offset
+                // in the image would be taken for an address.
+                if let machOImage = machO.asMachOImage {
+                    return try loadedOpaqueType(at: machOImage.ptr.advanced(by: descriptorSymbol.offset))
+                }
                 return try ReadOpaqueType(OpaqueType(descriptor: OpaqueTypeDescriptor.resolve(at: descriptorSymbol.offset, in: machO.context), in: machO.context), in: machO.context)
             }
             return nil
+        }
+
+        private func loadedOpaqueType(at descriptorPointer: UnsafeRawPointer) throws -> ReadOpaqueType {
+            let opaqueTypeDescriptor: OpaqueTypeDescriptor = try descriptorPointer.readWrapperElement()
+            return try ReadOpaqueType(OpaqueType(descriptor: opaqueTypeDescriptor, in: .inProcess), in: .inProcess)
         }
 
         /// The opaque type a by-name reference names in ANOTHER image, and

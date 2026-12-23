@@ -1512,3 +1512,13 @@
 - **与基线对比**：本分支引入。
 - **为什么不改**：那条规则防的是「没人清的强引用」。`SharedCache` 的条目由键对应镜像的主人清掉，而这里的键是 thunk 所在的镜像，往往没有主人：SwiftUI 的 witness 用到 SwiftUICore 的 thunk，而 SwiftUICore 可能从没被打开过，条目就会留到进程结束，正是这个类型要避免的。这张表只用来让几张答案表找到同一个对象，自己不让它活着；最后一张答案表没了，对象析构，表项随之删掉（`LoadedImageThunkAnswersTests.aFileTwoTablesReadLosesItsCachesWithTheLastOfThem`）。
 - **复审条件**：`SharedCache` 支持弱引用条目，或支持「由使用者共同持有」的条目。
+
+---
+
+## A124 — `SharedLoadedImageFile` 析构与重新打开之间的两处时序（2026-12-23 in-process-accessor-thunks-from-file 自审第 3 轮 R3-3、R3-4，**推测、无法复现，已从结构上排除**）
+
+- **裁决**：两处都只由读代码推出，没有能变红的测试；因为改法就是换一个判断依据，一并改了。
+- **发现**：① `deinit` 在表锁内把弱引用取成强引用，若那恰好是新对象的最后一份引用，会在锁内析构并重入同一把锁，进程被系统终止；② 旧文件的引用已归零、`deinit` 还没把注销排进队列时，另一线程重新打开同一文件，等不到旧主人注销，晚注册的缓存组会漏清。
+- **处理**：表项改为带着文件的主人（`LoadedImageFileCacheOwnership`），`deinit` 按主人认自己的表项，不碰文件的引用；重新打开时替旧主人先排上注销，再等它完成，注销只生效一次。
+- **测试**：`LoadedImageThunkAnswersTests.aFileGivenUpWhileItIsOpenedAnewLeavesNothingBehind` 让释放与重新打开并发 200 次，它在改之前也通过，只作防护，不算复现。
+- **复审条件**：有人在这两处实际遇到崩溃或缓存残留。
