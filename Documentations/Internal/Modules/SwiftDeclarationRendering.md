@@ -22,7 +22,7 @@ SwiftDeclarationRendering 是 dump 与 interface **共用的渲染引擎**：两
 | 渲染配置 | `DeclarationRenderConfiguration.swift`、`DemangleResolver.swift`、`SwiftVisibilityOption.swift`、`TransformerClosureFactory.swift` | 开关、transformer 闭包槽、静态布局 provider，以及每种注释的拼装方法 |
 | 字段与 enum 布局注释 | `FieldLayoutRenderer.swift`、`RuntimeFieldLayoutBackend.swift`、`StaticFieldLayoutBackend.swift`、`StaticFieldLayoutProvider.swift`、`NestedFieldOffsetLevel.swift`、`FieldLayoutRenderable+MachOReaderWrapper.swift`、`MultiPayloadEnumDescriptorCache.swift` | 按读者类型在编译期选后端：进程内读 live metadata，离线经 SwiftLayout 计算 |
 | 注释结构 | `StructuredComment.swift`、`StructuredComment+Factories.swift`、`StructuredComment+EnumLayoutCase.swift`、`AnnotationRegionKind+SwiftComments.swift`、`FieldRecordRendering.swift` | 每条注释的文字只在工厂里写一次，带上各段的角色与注释种类 |
-| opaque type 改写 | `Extensions/Node+OpaqueType.swift`、`OpaqueReferenceSpelling.swift`、`DependentMemberProjection.swift`、`AccessorThunkResolution.swift`、`InProcessAccessorFunctionResolution.swift`、`ConditionalWitnessComment.swift` | 把 `some` 引用展开成底层类型，读不出的拼成 `@_opaqueReturnTypeOf` |
+| opaque type 改写 | `Extensions/Node+OpaqueType.swift`、`OpaqueReferenceSpelling.swift`、`DependentMemberProjection.swift`、`AccessorThunkResolution.swift`、`AccessorThunkReferenceReader.swift`、`LoadedImageThunkAnswers.swift`、`InProcessAccessorFunctionResolution.swift`、`ConditionalWitnessComment.swift` | 把 `some` 引用展开成底层类型，读不出的拼成 `@_opaqueReturnTypeOf` |
 | 特化替换 | `SpecializedMetadataNodeSubstitution.swift`、`StaticSpecializationNodeSubstitution.swift`、`BoundDumpedTypeNameRenderer.swift`、`RuntimeTypeNameDemangling.swift` | 特化定义的名字与字段类型代入实参：进程内问 runtime，离线用 `GenericArgumentBinding` |
 | 长类型拆行 | `MultilineTypeFormatting.swift`、`+Lines`、`+BracketTree`、`+Layout` | 对打印完成的 `SemanticString` 按括号结构把超宽的类型拆成多行 |
 | dump 专用的事实 | `PrivateDeclarationSourceFiles.swift`、`WitnessImplementations.swift`、`ParentClassVTableCache.swift` | 私有声明的源文件名、witness 跑到哪段代码、override 的 vtable 槽位 |
@@ -44,7 +44,7 @@ SwiftDeclarationRendering 是 dump 与 interface **共用的渲染引擎**：两
 
 `Node.resolveOpaqueType(in:spelling:reportingDegradationTo:)` 用私有的 `OpaqueTypeRewriter` 自底向上改写一棵类型树：`opaqueType` 引用按 ordinal 取描述符里的底层类型，代入引用自带的实参（实参表按描述符的 `GenericParameterDepthLayout` 重新分到各 depth，不按位置），展开结果里新出现的 `some`（最多 8 层），把 kind-9 accessor 引用交给 `AccessorThunkResolution.effectiveResolver` 读 thunk，再把已经变具体的 `(some P).Element` 经 conformance 记录投影成 type witness（`DependentMemberProjection`）。描述符在别的镜像（按名字引用）时，换一个对那个镜像的 rewriter 来展开。仍展不开的引用最后由 `spellingUnexpandedOpaqueReferences(as:in:)` 拼成 `@_opaqueReturnTypeOf(...)`，interface 用 `.textualInterface`，dump 用带注释的 `.annotated`（提案 [0045](../../Evolutions/0045-opaque-reference-spelling-and-member-projection.md)）。
 
-带 `witnessMangledName:conformingTypeName:` 的重载在进程内多走一步：树里还剩 kind-9 引用时，把整个 witness 交给 runtime 解析（`InProcessAccessorFunctionResolution`），泛型 conformer 与 class conformer 不走这条路。`resolveOpaqueTypeCollectingConditionalCandidates` 还会交出每个 availability 条件 thunk 的其他分支，`ConditionalWitnessComment` 把它们印成注释。来龙去脉见 [AccessorThunkResolutionExplained.md](../AccessorThunkResolutionExplained.md)、[AccessorFunctionReferenceRendering.md](../AccessorFunctionReferenceRendering.md)、[OpaqueTypeResolutionProgress.md](../OpaqueTypeResolutionProgress.md)，提案 [0028](../../Evolutions/0028-offline-opaque-accessor-thunk-resolution.md)、[0033](../../Evolutions/0033-by-name-opaque-reference-expansion.md)。
+带 `witnessMangledName:conformingTypeName:` 的重载在进程内多走一步：碰到过 kind-9 引用时，把整个 witness 交给 runtime 解析（`InProcessAccessorFunctionResolution`），答得出就用它的类型。进程内的引用本身也读得出来：`AccessorThunkReferenceReader` 把它转给 `LoadedImageThunkAnswers`，到镜像的磁盘文件里用同一个离线读取器读，泛型 conformer 的类型、`if #available` 的另一支和字段记录都靠它。`resolveOpaqueTypeCollectingConditionalCandidates` 还会交出每个 availability 条件 thunk 的其他分支，`ConditionalWitnessComment` 把它们印成注释。来龙去脉见 [AccessorThunkResolutionExplained.md](../AccessorThunkResolutionExplained.md)、[AccessorFunctionReferenceRendering.md](../AccessorFunctionReferenceRendering.md)、[OpaqueTypeResolutionProgress.md](../OpaqueTypeResolutionProgress.md)，提案 [0028](../../Evolutions/0028-offline-opaque-accessor-thunk-resolution.md)、[0033](../../Evolutions/0033-by-name-opaque-reference-expansion.md)。
 
 ## 关键契约
 
@@ -55,7 +55,8 @@ SwiftDeclarationRendering 是 dump 与 interface **共用的渲染引擎**：两
 - **类型名经 `DemangleResolver` 打印，不拼文本**：模块选择器和 `any` 只有走 resolver 才能到达注释里的类型名。
 - **长类型拆行只在最终输出上做一次**，不在打印器内部做。见 [`MultilineTypeFormatting`](SwiftDeclarationRendering/MultilineTypeFormatting.md#契约与陷阱)。
 - **runtime metatype 只经 `RuntimeTypeNameDemangling.node(forMetatype:)` 变成 node**，不直接 demangle `_mangledTypeName`。
-- **本模块的三个每镜像缓存都是 `SharedCache`**，清除组在 `SharedCacheEvictionGroup+SwiftDeclarationRendering.swift`：`propertyWrapperCatalog`、`multiPayloadEnumDescriptors`、`dependentMemberProjection`，彼此不 `follows`。进程内嵌套偏移树的记忆（`RuntimeFieldLayoutMemo`）是全进程的，不按镜像清。
+- **进程内借用文件读取器只经 `LoadedImageThunkAnswers`**：同一个镜像可以并行打印，`MachOFile` 不行，所以读文件都在它的锁里，换大栈线程在拿锁之前。它读出的树不带文件的坐标。
+- **本模块的四个每镜像缓存都是 `SharedCache`**，清除组在 `SharedCacheEvictionGroup+SwiftDeclarationRendering.swift`：`propertyWrapperCatalog`、`multiPayloadEnumDescriptors`、`dependentMemberProjection` 不 `follows` 别的组；`loadedImageThunkAnswers` 跟着 `swiftSymbolStore`，因为它在碰到第一个 thunk 时才注册，晚于 indexer 认领的时刻。进程内嵌套偏移树的记忆（`RuntimeFieldLayoutMemo`）是全进程的，不按镜像清。
 
 ## 测试锚点
 
