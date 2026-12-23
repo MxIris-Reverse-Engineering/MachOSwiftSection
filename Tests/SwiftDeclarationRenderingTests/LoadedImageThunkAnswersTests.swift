@@ -1,0 +1,172 @@
+import Foundation
+import Testing
+import MachOKit
+import MachOFoundation
+@_spi(Internals) import MachOCaches
+@testable import MachOSwiftSection
+@testable import SwiftDeclarationRendering
+import Demangling
+@_spi(Internals) import SwiftInspection
+import SwiftSectionFixtureSupport
+import SwiftSectionTestingSupport
+import SwiftThunkAnalysis
+
+/// What a loaded image's thunks were read as, kept per asking image
+/// (evolution proposal `in-process-accessor-thunks-from-file`).
+///
+/// Over a library of its own: the tests assert on what the process keeps for
+/// the library's file, so nothing else may read it.
+@Suite(.serialized, ExclusiveImageAccess(LoadedThunkProbe.moduleName))
+struct LoadedImageThunkAnswersTests {
+    @Test func readsAThunkOnce() throws {
+        let thunks = try LoadedThunkProbe.thunks()
+        let answers = LoadedImageThunkAnswers()
+        for _ in 0 ..< 3 {
+            for thunk in thunks {
+                #expect(answers.underlyingTypes(of: thunk).map { $0.typeNode.print(using: .default) } == [thunk.expectedType], "\(thunk.fieldName)")
+            }
+        }
+        #expect(answers.readThunkCount == thunks.count)
+    }
+
+    /// A loaded image is printed by any number of tasks at once, each from a
+    /// cooperative thread with a small stack, and they all wait on one lock.
+    /// CI runs this on a pool of one thread as well.
+    @Test func answersManyTasksAtOnce() async throws {
+        let thunks = try LoadedThunkProbe.thunks()
+        let answers = LoadedImageThunkAnswers()
+        let texts = await withTaskGroup(of: [String].self) { group in
+            for taskIndex in 0 ..< 64 {
+                group.addTask {
+                    (0 ..< thunks.count).map { thunkIndex in
+                        let thunk = thunks[(thunkIndex + taskIndex) % thunks.count]
+                        return "\(thunk.fieldName): " + answers.underlyingTypes(of: thunk).map { $0.typeNode.print(using: .default) }.joined(separator: ", ")
+                    }.sorted()
+                }
+            }
+            return await group.reduce(into: Set<[String]>()) { $0.insert($1) }
+        }
+        #expect(texts == [thunks.map { "\($0.fieldName): \($0.expectedType)" }.sorted()])
+        #expect(answers.readThunkCount == thunks.count)
+    }
+
+    /// A stand-in resolver belongs to the task that set it: its answers are
+    /// not left for others, and it is not handed theirs.
+    @Test func aTasksOwnResolverNeitherReadsNorFillsTheTable() throws {
+        let thunk = try #require(try LoadedThunkProbe.thunks().first)
+        let answers = LoadedImageThunkAnswers()
+        let standIn = ConstantAccessorThunkResolver(typeName: "StandIn")
+        func text() -> [String] { answers.underlyingTypes(of: thunk).map { $0.typeNode.print(using: .default) } }
+
+        #expect(AccessorThunkResolution.$taskResolver.withValue(standIn) { text() } == ["Swift.StandIn"])
+        #expect(text() == [thunk.expectedType])
+        #expect(AccessorThunkResolution.$taskResolver.withValue(standIn) { text() } == ["Swift.StandIn"])
+        #expect(text() == [thunk.expectedType])
+    }
+
+    /// The file is nobody's image: no indexer prepares it, so no indexer
+    /// would ever evict what reading it built.
+    @Test func theFilesCachesGoWithTheImages() throws {
+        let machOImage = try LoadedThunkProbe.loadedImage()
+        let thunk = try #require(try LoadedThunkProbe.thunks().first)
+        let fileKey = SharedCacheKey(try #require(LoadedImageFile(of: machOImage)).machO)
+        let registry = SharedCacheRegistry.shared
+        // What the suite's other tests left behind.
+        LoadedImageFileCacheOwnership.waitUntilRelinquished()
+        try #require(!registry.hasLiveOwners(for: fileKey))
+        registry.evict(groups: registry.registeredGroups, for: fileKey)
+        registry.evict(groups: registry.registeredGroups, for: SharedCacheKey(machOImage))
+
+        // An owner of the image, as an indexer is one.
+        let owner = NSObject()
+        registry.registerLiveOwner(ObjectIdentifier(owner), for: SharedCacheKey(machOImage))
+        weak var answers = LoadedImageThunkAnswers.answers(for: machOImage)
+        try #require(answers != nil, "the cache keeps the answers")
+        #expect(answers?.underlyingTypes(of: thunk).isEmpty == false)
+        #expect(!registry.presentGroups(for: fileKey).isEmpty)
+        #expect(registry.hasLiveOwners(for: fileKey))
+
+        registry.deregisterLiveOwner(ObjectIdentifier(owner), for: SharedCacheKey(machOImage))
+        #expect(answers == nil)
+        LoadedImageFileCacheOwnership.waitUntilRelinquished()
+        #expect(!registry.hasLiveOwners(for: fileKey))
+        #expect(registry.presentGroups(for: fileKey).isEmpty, "\(registry.presentGroups(for: fileKey))")
+        withExtendedLifetime(owner) {}
+    }
+}
+
+private struct ConstantAccessorThunkResolver: AccessorThunkResolving {
+    let typeName: String
+
+    func underlyingTypes(forAccessorThunkAt offset: Int, in machO: MachOFile, ownerLayout: AccessorThunkOwnerLayout) -> [ConditionalUnderlyingType] {
+        let moduleNode = Node.create(kind: .module, contents: .text("Swift"))
+        let identifierNode = Node.create(kind: .identifier, contents: .text(typeName))
+        return [ConditionalUnderlyingType(availability: nil, typeNode: Node.create(kind: .type, children: [Node.create(kind: .structure, children: [moduleNode, identifierNode])]))]
+    }
+}
+
+extension LoadedImageThunkAnswers {
+    fileprivate func underlyingTypes(of thunk: LoadedThunkProbe.Thunk) -> [ConditionalUnderlyingType] {
+        underlyingTypes(ofThunkAtLoadedAddress: thunk.loadedAddress, ownerLayout: AccessorThunkOwnerLayout(genericContext: nil as GenericContext?))
+    }
+}
+
+/// A library with noncopyable stored fields, whose types a deployment target
+/// this old makes the compiler hide behind accessor thunks, loaded into the
+/// test process.
+private enum LoadedThunkProbe {
+    static let moduleName = "LoadedThunkProbe"
+
+    struct Thunk: Sendable {
+        let fieldName: String
+        let loadedAddress: UInt
+        let expectedType: String
+    }
+
+    /// `Ordinary` puts something in `__swift5_types`: noncopyable types go to
+    /// `__swift5_types2` alone.
+    private static let source = """
+    public struct Ordinary { public var value: Int }
+    public struct Resource: ~Copyable { public var value: Int }
+    public struct Box<Wrapped: ~Copyable>: ~Copyable { public var wrapped: Wrapped }
+    public struct Holder: ~Copyable {
+        public var resource: Resource
+        public var boxedInteger: Box<Int>
+        public var boxedString: Box<String>
+    }
+    """
+
+    private static let expectedTypesByFieldName = [
+        "resource": "LoadedThunkProbe.Resource",
+        "boxedInteger": "LoadedThunkProbe.Box<Swift.Int>",
+        "boxedString": "LoadedThunkProbe.Box<Swift.String>",
+    ]
+
+    private static let libraryResult: Result<URL, any Error> = Result {
+        try FixtureCompiler.shared.dynamicLibrary(named: moduleName, language: .swift, source: source, arguments: ["-target", "arm64-apple-macos15.0"])
+    }
+
+    static func loadedImage() throws -> MachOImage {
+        let libraryURL = try libraryResult.get()
+        _ = libraryURL.path.withCString { dlopen($0, RTLD_NOW) }
+        return try #require(MachOImage(name: libraryURL.deletingPathExtension().lastPathComponent), "the probe library did not load in-process")
+    }
+
+    static func thunks() throws -> [Thunk] {
+        let machOImage = try loadedImage()
+        var thunks: [Thunk] = []
+        for descriptor in try machOImage.swift.typeContextDescriptors {
+            guard let fieldDescriptor = try? descriptor.typeContextDescriptor.fieldDescriptor(in: machOImage.context) else { continue }
+            for record in try fieldDescriptor.records(in: machOImage.context) {
+                let fieldName = try record.fieldName(in: machOImage.context)
+                guard let expectedType = expectedTypesByFieldName[fieldName],
+                      let typeNode = try? SymbolicDemangler.demangleType(for: record.mangledTypeName(in: machOImage.context), in: machOImage.context),
+                      let index: UInt = typeNode.first(of: Node.Kind.accessorFunctionReference)?.index?.cast()
+                else { continue }
+                thunks.append(Thunk(fieldName: fieldName, loadedAddress: UInt(bitPattern: machOImage.ptr) + index, expectedType: expectedType))
+            }
+        }
+        try #require(thunks.count == expectedTypesByFieldName.count, "\(thunks)")
+        return thunks
+    }
+}

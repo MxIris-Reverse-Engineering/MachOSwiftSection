@@ -1291,6 +1291,7 @@ extension Target {
             .target(.SwiftSectionFixtureSupport),
             .product(.Semantic),
             .product(.Demangling),
+            .product(.MachOCaches),
             .product(.MachOFoundation),
             .target(.SwiftSymbols),
         ],
