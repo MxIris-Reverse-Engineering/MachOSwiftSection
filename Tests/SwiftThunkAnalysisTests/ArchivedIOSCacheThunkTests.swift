@@ -4,6 +4,7 @@ import MachOKit
 import MachOFoundation
 import MachOSwiftSection
 import Demangling
+@_spi(Internals) import MachOAddressResolution
 @_spi(Internals) import SwiftInspection
 import SwiftDeclarationRendering
 @testable import SwiftThunkAnalysis
@@ -23,6 +24,12 @@ enum ArchivedIOSCacheFixtures {
     /// version's.
     static let cacheWithSymbolsPath = "/Volumes/DyldSharedCaches/iOS/26.0/dyld_shared_cache_arm64e"
     static var hasCacheWithSymbols: Bool { FileManager.default.fileExists(atPath: cacheWithSymbolsPath + ".symbols") }
+
+    /// iOS 27.0, arm64e: a device cache of more than the 4 GB an `adrp`
+    /// reaches either way, whose calls between images farther apart go
+    /// through far jumps (`adr` / `mov` / `add` or `sub` / `br`).
+    static let cacheWithFarJumpsPath = "/Volumes/DyldSharedCaches/iOS/27.0/dyld_shared_cache_arm64e"
+    static var hasCacheWithFarJumps: Bool { FileManager.default.fileExists(atPath: cacheWithFarJumpsPath) }
 }
 
 @Suite(.enabled(if: ArchivedIOSCacheFixtures.hasCacheWithSymbols))
@@ -106,5 +113,49 @@ struct ArchivedIOSCacheThunkTests {
         }
         #expect(unread.isEmpty, "still unread:\n\(unread.joined(separator: "\n"))")
         #expect(conditionalWitnessCount > 0, "the iOS 26.3 SwiftUI is expected to carry availability-conditional witnesses")
+    }
+}
+
+/// Welcome lies more than 4 GB from SwiftUI, SwiftUICore and libswiftCore, so
+/// every call its one availability-conditional thunk makes goes through a far
+/// jump.
+@Suite(.enabled(if: ArchivedIOSCacheFixtures.hasCacheWithFarJumps))
+struct ArchivedIOSCacheFarJumpThunkTests {
+    private func image(at path: String) throws -> MachOFile {
+        let cache = try DyldCache(url: URL(fileURLWithPath: ArchivedIOSCacheFixtures.cacheWithFarJumpsPath))
+        return try #require(cache.machOFile(by: .path(path)), "the archived cache has no \(path)")
+    }
+
+    /// `task(priority:_:)` returns one modifier from iOS 26.4 on and another
+    /// before it. While a far jump was taken for no trampoline, the accessors
+    /// of both were functions nobody knew.
+    @Test func bothBranchesOfAWitnessResolveThroughFarJumps() throws {
+        let welcome = try image(at: "/System/Library/PrivateFrameworks/Welcome.framework/Welcome")
+        let swiftUI = try image(at: "/System/Library/Frameworks/SwiftUI.framework/SwiftUI")
+        let welcomeAddress = try #require(ImageAddressSpace(of: welcome).address(forHeaderOffset: 0))
+        let swiftUIAddress = try #require(ImageAddressSpace(of: swiftUI).address(forHeaderOffset: 0))
+        try #require(welcomeAddress > swiftUIAddress + (4 << 30), "an adrp reaches SwiftUI from Welcome: the thunk needs no far jump")
+
+        var witnessTexts: [String] = []
+        var branchTexts: [String] = []
+        for associatedType in try welcome.swift.associatedTypes {
+            for record in associatedType.records {
+                guard let mangledName = try? record.substitutedTypeName(in: welcome.context),
+                      let node = try? SymbolicDemangler.demangleType(for: mangledName, in: welcome.context),
+                      node.contains(Node.Kind.opaqueType)
+                else { continue }
+                let resolution = node.resolveOpaqueTypeCollectingConditionalCandidates(in: welcome)
+                guard resolution.hasMetAccessorThunk else { continue }
+                witnessTexts.append(resolution.node.print(using: .default))
+                branchTexts += resolution.conditionalCandidates.map { $0.substitutedNode.print(using: .default) }
+            }
+        }
+
+        let content = "SwiftUI.ModifiedContent<SwiftUI._ViewModifier_Content<Welcome.SymbolAppearanceEffect<A>>, SwiftUI._IndefiniteSymbolEffectModifier>"
+        #expect(witnessTexts == ["SwiftUI.ModifiedContent<\(content), SwiftUI._TaskModifier2>"])
+        #expect(branchTexts == [
+            "SwiftUI.ModifiedContent<\(content), SwiftUI._TaskModifier2>",
+            "SwiftUI.ModifiedContent<\(content), SwiftUI._TaskModifier>",
+        ])
     }
 }
