@@ -223,9 +223,9 @@ extension Package.Dependency {
             // (RuntimeViewer's proposal 0127-index-memory-slimming).
             // 3.11.1 follows the far jump of an iOS 27 device cache. Such a
             // cache is larger than the 4 GB an `adrp` reaches either way, so
-            // its builder jumps to a far image through `adrp` / `mov` /
-            // `add` or `sub` / `br`, which earlier releases took for no
-            // trampoline: a call made through one led nowhere.
+            // its builder jumps to a far image through `adr` / `mov` / `add`
+            // or `sub` / `br`, which earlier releases took for no trampoline:
+            // a call made through one led nowhere.
             from: "3.11.1",
         ),
     )
