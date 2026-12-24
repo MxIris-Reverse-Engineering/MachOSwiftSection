@@ -4055,6 +4055,19 @@
 - **文档**：[AccessorThunkResolutionExplained](AccessorThunkResolutionExplained.md)「进程内怎么读」重写，[AccessorFunctionReferenceRendering](AccessorFunctionReferenceRendering.md)、[OpaqueTypeResolutionProgress](OpaqueTypeResolutionProgress.md) 改正写反的两处，[SwiftDeclarationRendering](Modules/SwiftDeclarationRendering.md) 与 [SwiftThunkAnalysis](Modules/SwiftThunkAnalysis.md) 登记新类型，`AGENTS.md` 补三条约定。没有新术语；`swift-section` 的行为不变，插件 skill 不用改。
 - **对应版本**：下一个版本。
 
+## 2026-12-24 存储属性也带上 `@objc`
+
+- **时间段**：2026-12-24，`fix/stored-property-objc-attribute`。在 JHs-Mac-Studio 上写，编译与测试在远端。显而易见的 bug 修复，没有提案。
+- **动机**：核对 RuntimeViewer 里 ShaderGraph 的 `SGInput` 时发现，`create(name:type:)` 的 `@objc(inputWithName:type:)` 是对的，同一个类的 `type` 与 `name` 却没有 `@objc`，而方法表里有 `-type`、`-setType:`、`-name`。`dump` 的 accessor 行一直标着，只有 interface 漏。
+- **关键决策**：
+  - **旧的理由是错的**：`FieldDefinition.objcMember` 写死为 `nil`，注释说存储属性不以字段名进 ObjC 方法表。它的 accessor 就是以属性名进表的，于是方法表的事实 join 给了每一种成员，唯独漏了字段。
+  - **字段自己带 `attributes` 与 `objcMember`**，按折回字段的 accessor 符号 join，手写的 selector 也一样还原。不参加名字档：那一档只推断覆写，而 Swift 不许用存储属性覆写；祖先有同名 selector 也不算覆写。
+  - **同一个缺口的另外三处一并补上**：剥过符号的镜像里，`@objc dynamic var` 没有 vtable 条目、又没有 `@objc` 证据，被标成 `final`；`@Observable` 折叠印出的属性丢了 `@objc`；Swift 类按 ObjC 声明打印时，存储属性的 accessor 被列进「没有 Swift 成员对应的 ObjC 方法」。
+  - **导出判定改读字段的 `attributes`**，不再各自查一遍 `To` 符号：符号被剥掉时，方法表那一档的证据它原来看不到。
+- **落地模块**：`SwiftDeclaration`（`FieldDefinition`、`ObjCMemberMatcher`、`ThunkAttributeMatcher`、`TypeDefinition` 的索引步骤）、`SwiftPrinting`（字段打印、`@Observable` 折叠、`+ExportFilter`、`ObjCImplementingSwiftMembers`）。
+- **文档**：[ObjCMemberRecovery](ObjCMemberRecovery.md)、[InterfaceHeaderAndExportStatusAnnotations](InterfaceHeaderAndExportStatusAnnotations.md)、[TypeDefinition](Modules/SwiftDeclaration/TypeDefinition.md)。没有新术语；插件 skill 没有写到这一点，不用改。
+- **对应版本**：下一个版本。
+
 ## 维护约定
 
 1. **每个非平凡批次结束时必须在本文追加/更新一节**（新工作弧新增一节；延续既有弧则在该节
