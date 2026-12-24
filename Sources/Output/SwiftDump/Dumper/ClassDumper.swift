@@ -828,13 +828,16 @@ package struct ClassDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
             guard let variableName = symbol.demangledNode.first(of: .variable)?.identifier else { continue }
             names.insert(variableName)
         }
-        let objcMembers = if let contextNode {
-            symbolIndexStore.thunkAttributeMembers(of: .objCAttribute, for: interfaceNameString, node: contextNode, in: machO)
+        // The thunks of the class's variables only: an `@objc` method may share
+        // a property's name (`operationQueue(for:)`) and says nothing of it.
+        let accessorThunkSymbols = if let contextNode {
+            symbolIndexStore.objcThunkMemberSymbols(of: variableKind, for: interfaceNameString, node: contextNode, in: machO)
         } else {
-            symbolIndexStore.thunkAttributeMembers(of: .objCAttribute, for: interfaceNameString, in: machO)
+            symbolIndexStore.objcThunkMemberSymbols(of: variableKind, for: interfaceNameString, in: machO)
         }
-        for objcMember in objcMembers where !objcMember.isStatic {
-            names.remove(objcMember.memberName)
+        for thunkSymbol in accessorThunkSymbols {
+            guard let variableName = thunkSymbol.demangledNode.first(of: .variable)?.identifier else { continue }
+            names.remove(variableName)
         }
         // A stripped image keeps no `To` thunk symbol: there the class's ObjC
         // method table is the only witness that a property is `@objc`.
