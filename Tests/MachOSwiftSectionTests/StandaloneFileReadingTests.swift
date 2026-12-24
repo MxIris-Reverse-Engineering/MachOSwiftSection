@@ -55,11 +55,19 @@ struct StandaloneFileReadingTests {
         #expect(try machOFile.context.readElements(at: 0, numberOfElements: 64) as [UInt8] == headerBytes)
     }
 
-    /// The first bytes of the host's dyld cache: enough for MachOKit to accept
-    /// a file as a cache.
+    /// The first bytes of the host's dyld cache, made to name no mapping and no
+    /// sub-cache: enough for MachOKit to accept a file as a cache.
     private static func hostCacheHeaderBytes() throws -> Data {
         let fileHandle = try FileHandle(forReadingFrom: URL(fileURLWithPath: DyldSharedCachePath.current.path))
         defer { try? fileHandle.close() }
-        return try #require(try fileHandle.read(upToCount: 0x10000))
+        var headerBytes = try #require(try fileHandle.read(upToCount: 0x10000))
+        // These bytes end before what the header leads to, and MachOKit opens
+        // no cache that was cut off, so the header says there is nothing:
+        // `mappingCount`, `mappingWithSlideCount` and `subCacheArrayCount` of
+        // `dyld_cache_header`.
+        for countOffset in [0x14, 0x13C, 0x18C] {
+            headerBytes.replaceSubrange(countOffset ..< countOffset + 4, with: Data(count: 4))
+        }
+        return headerBytes
     }
 }
