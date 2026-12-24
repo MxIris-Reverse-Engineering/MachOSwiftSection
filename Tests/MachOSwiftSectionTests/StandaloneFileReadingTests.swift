@@ -47,9 +47,11 @@ struct StandaloneFileReadingTests {
         // fixture's bytes.
         let cacheHeaderBytes = try Self.hostCacheHeaderBytes()
         try cacheHeaderBytes.write(to: copyURL, options: .atomic)
-        // The reads below rule a trip to the path out only while the path
-        // opens as a cache.
-        #expect(throws: Never.self) { try DyldCache(url: copyURL) }
+        // The reads below rule a trip to the path out only while one would come
+        // back with the header: the path opens as a cache, and that cache maps
+        // offset 0 to its first byte.
+        let cacheAtPath = try DyldCache(url: copyURL)
+        #expect(cacheAtPath.fileOffset(of: cacheAtPath.mainCacheHeader.sharedRegionStart) == 0)
 
         #expect(try machOFile.context.readElement(at: 0) as UInt32 == magic)
         #expect(try machOFile.context.readElements(at: 0, numberOfElements: 64) as [UInt8] == headerBytes)
