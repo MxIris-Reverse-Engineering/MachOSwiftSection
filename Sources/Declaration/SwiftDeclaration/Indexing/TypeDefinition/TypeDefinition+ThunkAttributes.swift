@@ -27,6 +27,19 @@ extension TypeDefinition {
         )
     }
 
+    /// `@objc` on each stored property one of whose accessors has an `@objc`
+    /// thunk. A class's only: no other type's property can be `@objc`.
+    func applyObjCThunkAttributes(
+        to fields: inout [FieldDefinition],
+        symbolIndexStore: SwiftSymbolIndexStore,
+        in machO: some MachORepresentableWithCache
+    ) {
+        guard typeName.kind == .class else { return }
+        for (_, attribute, mangledSuffix) in ThunkAttributeMatcher.thunkKindsAndAttributes where attribute == .objc {
+            ThunkAttributeMatcher.apply(attribute, toFieldsWithThunkSuffix: mangledSuffix, in: &fields, symbolIndexStore: symbolIndexStore, in: machO)
+        }
+    }
+
     func applyAttributeToFunction(name: String, attribute: SwiftAttribute, in definitions: inout [FunctionDefinition]) {
         ThunkAttributeMatcher.apply(attribute, toFunctionNamed: name, in: &definitions)
     }

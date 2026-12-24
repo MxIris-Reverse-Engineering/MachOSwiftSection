@@ -87,12 +87,19 @@ extension SwiftDeclarationPrinter {
     /// space.
     @SemanticStringBuilder
     func objcAttributes(_ objcFacts: ResolvedObjCMemberFacts) -> SemanticString {
-        for attribute in objcFacts.attributes {
+        objcAttributes(objcFacts.attributes, explicitSelector: objcFacts.explicitSelector)
+    }
+
+    /// `attributes`, each followed by a space, `explicitSelector` inside the
+    /// `@objc`.
+    @SemanticStringBuilder
+    func objcAttributes(_ attributes: [SwiftAttribute], explicitSelector: String?) -> SemanticString {
+        for attribute in attributes {
             Keyword(attribute.keyword)
             // An `@objc(name)` the source spelled out (evolution proposal
             // `objc-member-selector-recovery`): the selector the ObjC method
             // table carries is not the one the compiler derives from the name.
-            if attribute == .objc, let explicitSelector = objcFacts.explicitSelector {
+            if attribute == .objc, let explicitSelector {
                 Standard("(\(explicitSelector))")
             }
             Space()
