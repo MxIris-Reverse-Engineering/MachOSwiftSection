@@ -136,6 +136,8 @@ struct ArchivedIOSCacheFarJumpThunkTests {
         let swiftUIAddress = try #require(ImageAddressSpace(of: swiftUI).address(forHeaderOffset: 0))
         try #require(welcomeAddress > swiftUIAddress + (4 << 30), "an adrp reaches SwiftUI from Welcome: the thunk needs no far jump")
 
+        // `SymbolAppearanceEffect` is private to one of Welcome's source files.
+        let printOptions = DemangleOptions.default.subtracting(.showPrivateDiscriminators)
         var witnessTexts: [String] = []
         var branchTexts: [String] = []
         var branchConditions: [PlatformAvailabilityCondition?] = []
@@ -147,8 +149,8 @@ struct ArchivedIOSCacheFarJumpThunkTests {
                 else { continue }
                 let resolution = node.resolveOpaqueTypeCollectingConditionalCandidates(in: welcome)
                 guard resolution.hasMetAccessorThunk else { continue }
-                witnessTexts.append(resolution.node.print(using: .default))
-                branchTexts += resolution.conditionalCandidates.map { $0.substitutedNode.print(using: .default) }
+                witnessTexts.append(resolution.node.print(using: printOptions))
+                branchTexts += resolution.conditionalCandidates.map { $0.substitutedNode.print(using: printOptions) }
                 branchConditions += resolution.conditionalCandidates.map(\.availability)
             }
         }
