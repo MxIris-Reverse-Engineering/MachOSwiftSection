@@ -57,19 +57,37 @@ struct StandaloneFileReadingTests {
         #expect(try machOFile.context.readElements(at: 0, numberOfElements: 64) as [UInt8] == headerBytes)
     }
 
-    /// The first bytes of the host's dyld cache, made to name no mapping and no
-    /// sub-cache: enough for MachOKit to accept a file as a cache.
+    /// The first bytes of the host's dyld cache, made a whole cache of their own:
+    /// its first mapping, cut down to these bytes, and no sub-cache.
+    ///
+    /// MachOKit opens no cache that was cut off, so the header may name nothing
+    /// past the end. The one mapping stays for the reads: in a cache that maps
+    /// nothing, a read that went back to the path would find its offset
+    /// nowhere, fall back to the file's own mapping, and pass.
     private static func hostCacheHeaderBytes() throws -> Data {
-        let fileHandle = try FileHandle(forReadingFrom: URL(fileURLWithPath: DyldSharedCachePath.current.path))
+        let hostCacheURL = URL(fileURLWithPath: DyldSharedCachePath.current.path)
+        let hostCache = try DyldCache(url: hostCacheURL)
+        let fileHandle = try FileHandle(forReadingFrom: hostCacheURL)
         defer { try? fileHandle.close() }
         var headerBytes = try #require(try fileHandle.read(upToCount: 0x10000))
-        // These bytes end before what the header leads to, and MachOKit opens
-        // no cache that was cut off, so the header says there is nothing:
-        // `mappingCount`, `mappingWithSlideCount` and `subCacheArrayCount` of
-        // `dyld_cache_header`.
-        for countOffset in [0x14, 0x13C, 0x18C] {
-            headerBytes.replaceSubrange(countOffset ..< countOffset + 4, with: Data(count: 4))
+
+        var header = hostCache.header.layout
+        header.mappingCount = 1
+        header.mappingWithSlideCount = 1
+        header.subCacheArrayCount = 0
+        var mapping = try #require(hostCache.mappingInfos?.first).layout
+        mapping.size = UInt64(headerBytes.count)
+        var mappingAndSlide = try #require(hostCache.mappingAndSlideInfos?.first).layout
+        mappingAndSlide.size = UInt64(headerBytes.count)
+
+        func overwrite<Layout>(at offset: Int, with layout: Layout) {
+            withUnsafeBytes(of: layout) { layoutBytes in
+                headerBytes.replaceSubrange(offset ..< offset + layoutBytes.count, with: layoutBytes)
+            }
         }
+        overwrite(at: 0, with: header)
+        overwrite(at: Int(header.mappingOffset), with: mapping)
+        overwrite(at: Int(header.mappingWithSlideOffset), with: mappingAndSlide)
         return headerBytes
     }
 }
