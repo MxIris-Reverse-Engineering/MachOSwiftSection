@@ -13,13 +13,14 @@ import SwiftDump
 /// separate type on purpose: a `@Suite(.enabled(if:))` condition that reads
 /// a static of the suite it decorates is a circular macro reference.
 enum ArchivedIOSCacheFixtures {
-    /// iOS 26.3.1, arm64e: a device cache, whose cross-image calls go
+    /// iOS 26.3, arm64e: a device cache, whose cross-image calls go
     /// through stub islands rather than GOT-loading stubs.
-    static let cachePath = "/Volumes/DyldSharedCaches/iOS/26.3.1/dyld_shared_cache_arm64e"
+    static let cachePath = "/Volumes/DyldSharedCaches/iOS/26.3/dyld_shared_cache_arm64e"
     static var hasCache: Bool { FileManager.default.fileExists(atPath: cachePath) }
 
     /// iOS 26.0, arm64e, archived with the `.symbols` file that keeps its
-    /// images' local symbol names; the 26.3.1 archive has none.
+    /// images' local symbol names. The address the suite reads is this
+    /// version's.
     static let cacheWithSymbolsPath = "/Volumes/DyldSharedCaches/iOS/26.0/dyld_shared_cache_arm64e"
     static var hasCacheWithSymbols: Bool { FileManager.default.fileExists(atPath: cacheWithSymbolsPath + ".symbols") }
 }
@@ -104,6 +105,6 @@ struct ArchivedIOSCacheThunkTests {
             }
         }
         #expect(unread.isEmpty, "still unread:\n\(unread.joined(separator: "\n"))")
-        #expect(conditionalWitnessCount > 0, "the iOS 26.3.1 SwiftUI is expected to carry availability-conditional witnesses")
+        #expect(conditionalWitnessCount > 0, "the iOS 26.3 SwiftUI is expected to carry availability-conditional witnesses")
     }
 }
