@@ -136,7 +136,8 @@ struct ArchivedIOSCacheFarJumpThunkTests {
         let swiftUIAddress = try #require(ImageAddressSpace(of: swiftUI).address(forHeaderOffset: 0))
         try #require(welcomeAddress > swiftUIAddress + (4 << 30), "an adrp reaches SwiftUI from Welcome: the thunk needs no far jump")
 
-        // `SymbolAppearanceEffect` is private to one of Welcome's source files.
+        // Welcome declares `SymbolAppearanceEffect` privately: the default options
+        // print the discriminator of its source file with it.
         let printOptions = DemangleOptions.default.subtracting(.showPrivateDiscriminators)
         var witnessTexts: [String] = []
         var branchTexts: [String] = []
