@@ -117,8 +117,8 @@ struct ArchivedIOSCacheThunkTests {
 }
 
 /// Welcome lies more than 4 GB from SwiftUI, SwiftUICore and libswiftCore, so
-/// every call its one availability-conditional thunk makes goes through a far
-/// jump.
+/// every call its availability-conditional thunk makes into another image goes
+/// through a far jump.
 @Suite(.enabled(if: ArchivedIOSCacheFixtures.hasCacheWithFarJumps))
 struct ArchivedIOSCacheFarJumpThunkTests {
     private func image(at path: String) throws -> MachOFile {
@@ -138,6 +138,7 @@ struct ArchivedIOSCacheFarJumpThunkTests {
 
         var witnessTexts: [String] = []
         var branchTexts: [String] = []
+        var branchConditions: [PlatformAvailabilityCondition?] = []
         for associatedType in try welcome.swift.associatedTypes {
             for record in associatedType.records {
                 guard let mangledName = try? record.substitutedTypeName(in: welcome.context),
@@ -148,6 +149,7 @@ struct ArchivedIOSCacheFarJumpThunkTests {
                 guard resolution.hasMetAccessorThunk else { continue }
                 witnessTexts.append(resolution.node.print(using: .default))
                 branchTexts += resolution.conditionalCandidates.map { $0.substitutedNode.print(using: .default) }
+                branchConditions += resolution.conditionalCandidates.map(\.availability)
             }
         }
 
@@ -156,6 +158,11 @@ struct ArchivedIOSCacheFarJumpThunkTests {
         #expect(branchTexts == [
             "SwiftUI.ModifiedContent<\(content), SwiftUI._TaskModifier2>",
             "SwiftUI.ModifiedContent<\(content), SwiftUI._TaskModifier>",
+        ])
+        // Platform 2 is iOS.
+        #expect(branchConditions == [
+            PlatformAvailabilityCondition(platform: 2, major: 26, minor: 4, patch: 0, isSatisfiedBranch: true),
+            PlatformAvailabilityCondition(platform: 2, major: 26, minor: 4, patch: 0, isSatisfiedBranch: false),
         ])
     }
 }
