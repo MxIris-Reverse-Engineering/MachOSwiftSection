@@ -2353,7 +2353,7 @@ enum ObjCClassWrapperFixtures {
     class ObjCBridge: __C.NSObject {
         // Field offset: 0x8
         // Type Layout: (size: 16, stride: 16, alignment: 8, extraInhabitantCount: 2147483647)
-        var label: Swift.String
+        @objc var label: Swift.String
 
         @objc override init()
 
