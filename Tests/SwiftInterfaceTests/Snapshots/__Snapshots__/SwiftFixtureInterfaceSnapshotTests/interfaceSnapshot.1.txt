@@ -404,7 +404,7 @@ enum Classes {
     class ObjCMembersTest: __C.NSObject {
         // Field offset: 0x8
         // Type Layout: (size: 8, stride: 8, alignment: 8, extraInhabitantCount: 0)
-        var property: Swift.Int
+        @objc var property: Swift.Int
 
         @objc func method() -> Swift.Int
 
