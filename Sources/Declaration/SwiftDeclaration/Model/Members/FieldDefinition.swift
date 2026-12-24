@@ -55,14 +55,35 @@ public struct FieldDefinition: AccessorRepresentable, Sendable {
     // callers read it as a field-level fact.
     public var hasVTableAccessor: Bool { accessors.contains { $0.methodDescriptor != nil } }
 
-    /// A stored property's accessors are not in the ObjC method table under
-    /// the field's own name, and a stored property cannot override anything
-    /// (Swift forbids overriding with storage), so the ObjC-side fact never
-    /// applies to a field.
-    public var objcMember: ObjCMember? { nil }
+    /// `@objc`, when the property's accessors are entries of the class's ObjC
+    /// method table: a `To` thunk symbol beside one of them, or the table's
+    /// own join. Set at index time; empty for enum cases and value types.
+    public var attributes: [SwiftAttribute] = []
+
+    /// The ObjC method one of this property's accessors implements, set at
+    /// index time from the class's ObjC method table. Always joined evidence:
+    /// the name-only tier infers overrides, and a stored property is none.
+    /// See `FunctionDefinition.objcMember`.
+    public var objcMember: ObjCMember? = nil
 }
 
 extension FieldDefinition {
+    /// Swift forbids overriding with storage, so an ancestor implementing the
+    /// property's selector is a method Swift does not know of (a private one),
+    /// never something this property overrides. Shadows the
+    /// `AccessorRepresentable` answer, which counts that ancestor.
+    public var isOverride: Bool { hasVTableOverrideAccessor }
+
+    /// Whether the property's accessors are reached through the ObjC runtime.
+    public var isObjC: Bool { attributes.contains(.objc) }
+
+    /// The selector to print inside `@objc(…)`, or `nil` when the compiler
+    /// derives it from the property's name.
+    public var explicitObjCSelector: String? {
+        guard let objcMember, objcMember.hasExplicitSelector else { return nil }
+        return objcMember.selector
+    }
+
     /// Whether this is the artificial `_rawLayout` record a Swift 6.4 compiler
     /// emits for a `@_rawLayout(like:)` struct — the like type, recorded so
     /// offline tools can size the struct; not a stored property. Both

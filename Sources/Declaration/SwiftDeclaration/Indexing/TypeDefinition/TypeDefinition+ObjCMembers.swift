@@ -19,9 +19,12 @@ extension TypeDefinition {
     /// acting on that one is the consumer's call, taken through
     /// ``ResolvedObjCMemberFacts``.
     ///
+    /// `fields` are the stored properties, not yet assigned to the definition:
+    /// their accessors are entries of the table like any other member's.
+    ///
     /// Returns the table when one applied, so the caller can report it.
     @discardableResult
-    package func applyObjCMembers(in machO: some MachORepresentableWithCache) -> ObjCMemberTable? {
+    package func applyObjCMembers(fields: inout [FieldDefinition], in machO: some MachORepresentableWithCache) -> ObjCMemberTable? {
         guard typeName.kind == .class else { return nil }
         // `materialize()` builds one transient tree per class indexed; the
         // qualified name is the same key the static layout engine and the
@@ -38,6 +41,7 @@ extension TypeDefinition {
             staticSubscripts: &staticSubscripts,
             allocators: &allocators
         )
+        ObjCMemberMatcher.apply(table, toFields: &fields)
         return table
     }
 }
