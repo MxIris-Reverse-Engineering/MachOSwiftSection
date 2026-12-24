@@ -4055,7 +4055,7 @@
 - **文档**：[AccessorThunkResolutionExplained](AccessorThunkResolutionExplained.md)「进程内怎么读」重写，[AccessorFunctionReferenceRendering](AccessorFunctionReferenceRendering.md)、[OpaqueTypeResolutionProgress](OpaqueTypeResolutionProgress.md) 改正写反的两处，[SwiftDeclarationRendering](Modules/SwiftDeclarationRendering.md) 与 [SwiftThunkAnalysis](Modules/SwiftThunkAnalysis.md) 登记新类型，`AGENTS.md` 补三条约定。没有新术语；`swift-section` 的行为不变，插件 skill 不用改。
 - **对应版本**：下一个版本。
 
-## 2026-12-24 存储属性也带上 `@objc`
+## 182. 存储属性也带上 `@objc`
 
 - **时间段**：2026-12-24，`fix/stored-property-objc-attribute`。在 JHs-Mac-Studio 上写，编译与测试在远端。显而易见的 bug 修复，没有提案。
 - **动机**：核对 RuntimeViewer 里 ShaderGraph 的 `SGInput` 时发现，`create(name:type:)` 的 `@objc(inputWithName:type:)` 是对的，同一个类的 `type` 与 `name` 却没有 `@objc`，而方法表里有 `-type`、`-setType:`、`-name`。`dump` 的 accessor 行一直标着，只有 interface 漏。
