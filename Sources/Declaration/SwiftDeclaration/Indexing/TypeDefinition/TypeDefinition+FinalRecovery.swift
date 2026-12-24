@@ -33,46 +33,40 @@ extension TypeDefinition {
         // pair descriptors with members and every folded member would
         // read as `final`). A member name with a `Tq` symbol provably has
         // a vtable entry — never `final`, even when the join missed it.
-        var methodDescriptorSymbolMemberNames: Set<String> = []
-        var subscriptMethodDescriptorNodeKeys: Set<StructuralNodeReferenceKey> = []
-        let instanceMemberKinds: [SwiftSymbolIndexStore.MemberKind] = [
-            .function(inExtension: false, isStatic: false),
-            .variable(inExtension: false, isStatic: false, isStorage: false),
-            .subscript(inExtension: false, isStatic: false),
-        ]
-        for kind in instanceMemberKinds {
-            // Node-matched, like `applyThunkAttributes`: this gate
-            // SUPPRESSES `final`, and a same-named private sibling's `Tq`
-            // descriptor under the stripped name would read as this type's
-            // vtable evidence (issue #115's family).
-            for descriptorSymbol in symbolIndexStore.methodDescriptorMemberSymbols(of: kind, for: name, node: node, in: machO) {
-                if let functionName = descriptorSymbol.demangledNode.first(of: .function)?.identifier {
-                    methodDescriptorSymbolMemberNames.insert(functionName)
-                } else if let variableName = descriptorSymbol.demangledNode.first(of: .variable)?.identifier {
-                    methodDescriptorSymbolMemberNames.insert(variableName)
-                } else if let subscriptNode = descriptorSymbol.demangledNode.first(of: .subscript) {
-                    // Overloaded subscripts share one name, so they key on
-                    // the subscript subtree — the same extraction
-                    // `MemberDefinitionBuilder.subscripts` groups accessors by.
-                    subscriptMethodDescriptorNodeKeys.insert(StructuralNodeReferenceKey(subscriptNode))
-                }
-            }
+        //
+        // One set per kind: a method and a property may share a name
+        // (`queue` and `queue(for:)`), and the slot of one says nothing of
+        // the other. Reading each kind for its own entity also keeps a member
+        // of a function-local type from being filed under that function.
+        //
+        // Node-matched, like `applyThunkAttributes`: this gate SUPPRESSES
+        // `final`, and a same-named private sibling's `Tq` descriptor under
+        // the stripped name would read as this type's vtable evidence (issue
+        // #115's family).
+        func descriptorSymbols(of kind: SwiftSymbolIndexStore.MemberKind) -> [DemangledSymbol] {
+            symbolIndexStore.methodDescriptorMemberSymbols(of: kind, for: name, node: node, in: machO)
         }
-        for index in functions.indices where functions[index].methodDescriptor == nil && !functions[index].attributes.contains(.objc) && !methodDescriptorSymbolMemberNames.contains(functions[index].name) {
+        let functionNamesWithDescriptorSymbol = Set(descriptorSymbols(of: .function(inExtension: false, isStatic: false)).compactMap { $0.demangledNode.first(of: .function)?.identifier })
+        let variableNamesWithDescriptorSymbol = Set(descriptorSymbols(of: .variable(inExtension: false, isStatic: false, isStorage: false)).compactMap { $0.demangledNode.first(of: .variable)?.identifier })
+        // Overloaded subscripts share one name, so they key on the subscript
+        // subtree — the same extraction `MemberDefinitionBuilder.subscripts`
+        // groups accessors by.
+        let subscriptNodeKeysWithDescriptorSymbol = Set(descriptorSymbols(of: .subscript(inExtension: false, isStatic: false)).compactMap { $0.demangledNode.first(of: .subscript).map { StructuralNodeReferenceKey($0) } })
+        for index in functions.indices where functions[index].methodDescriptor == nil && !functions[index].attributes.contains(.objc) && !functionNamesWithDescriptorSymbol.contains(functions[index].name) {
             functions[index].isFinal = true
         }
-        for index in variables.indices where variables[index].hasDispatchableAccessorSymbol && !variables[index].hasVTableAccessor && !variables[index].attributes.contains(.objc) && !methodDescriptorSymbolMemberNames.contains(variables[index].name) {
+        for index in variables.indices where variables[index].hasDispatchableAccessorSymbol && !variables[index].hasVTableAccessor && !variables[index].attributes.contains(.objc) && !variableNamesWithDescriptorSymbol.contains(variables[index].name) {
             variables[index].isFinal = true
         }
         for index in subscripts.indices where !subscripts[index].accessors.isEmpty && !subscripts[index].hasVTableAccessor && !subscripts[index].attributes.contains(.objc) {
             let subscriptNodeKey = subscripts[index].node.first(of: .subscript).map { StructuralNodeReferenceKey($0) }
-            if let subscriptNodeKey, subscriptMethodDescriptorNodeKeys.contains(subscriptNodeKey) { continue }
+            if let subscriptNodeKey, subscriptNodeKeysWithDescriptorSymbol.contains(subscriptNodeKey) { continue }
             subscripts[index].isFinal = true
         }
         // Stored `let`s are not overridable to begin with, so `final` on
         // them is pure noise — only stored `var`s (field records carrying
         // the IsVar flag) participate.
-        for index in fields.indices where fields[index].flags.contains(.isVariable) && fields[index].hasDispatchableAccessorSymbol && !fields[index].hasVTableAccessor && !fields[index].attributes.contains(.objc) && !methodDescriptorSymbolMemberNames.contains(fields[index].name) {
+        for index in fields.indices where fields[index].flags.contains(.isVariable) && fields[index].hasDispatchableAccessorSymbol && !fields[index].hasVTableAccessor && !fields[index].attributes.contains(.objc) && !variableNamesWithDescriptorSymbol.contains(fields[index].name) {
             fields[index].isFinal = true
         }
     }
