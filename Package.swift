@@ -158,7 +158,9 @@ extension Package.Dependency {
             // the host's dyld cache for the accessor thunks of a loaded
             // image, and 82 descriptors held for good are a third of what
             // the application a client is injected into may have open.
-            from: "0.55.107",
+            // 0.55.108 throws where opening a dyld cache that was cut off
+            // trapped, and MachOKitExtensions 3.11.1 requires it.
+            from: "0.55.108",
         ),
     )
 
@@ -219,7 +221,12 @@ extension Package.Dependency {
             // flat `SymbolRowOffsetTable` and keeps a single-row symbol table
             // in one allocation, which the compact symbol index reads
             // (RuntimeViewer's proposal 0127-index-memory-slimming).
-            from: "3.8.0",
+            // 3.11.1 follows the far jump of an iOS 27 device cache. Such a
+            // cache is larger than the 4 GB an `adrp` reaches either way, so
+            // its builder jumps to a far image through `adrp` / `mov` /
+            // `add` or `sub` / `br`, which earlier releases took for no
+            // trampoline: a call made through one led nowhere.
+            from: "3.11.1",
         ),
     )
 
