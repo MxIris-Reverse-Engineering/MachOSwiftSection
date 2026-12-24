@@ -711,15 +711,10 @@ extension SwiftDeclarationPrinter {
                 // stays silent — "not checked", never "confirmed exported"; the
                 // header digest states this explicitly. The same two exemptions
                 // as `renderMember`: `override` accessors link through the
-                // parent's dispatch thunk, and an `@objc` accessor (identified
-                // by its `To` thunk's presence in the symbol population)
-                // dispatches through objc_msgSend.
-                if !isEnum, configuration.printExportStatus, !field.accessors.isEmpty, !field.isOverride {
-                    @Dependency(\.swiftSymbolIndexStore) var symbolIndexStore
-                    let hasObjCEntryPoint = field.accessors.contains { symbolIndexStore.containsSymbol(named: $0.symbol.name + "To", in: machO) }
-                    if !hasObjCEntryPoint, exportVerdict(forSymbolNames: field.accessors.map(\.symbol.name)) == false {
-                        renderConfiguration.exportStatusComment()
-                    }
+                // parent's dispatch thunk, and an `@objc` accessor dispatches
+                // through objc_msgSend.
+                if !isEnum, configuration.printExportStatus, !field.accessors.isEmpty, !field.isOverride, !field.isObjC, exportVerdict(forSymbolNames: field.accessors.map(\.symbol.name)) == false {
+                    renderConfiguration.exportStatusComment()
                 }
             }
             let substitutedTypeNode: Node? = {

@@ -33,6 +33,9 @@ struct ObjCImplementingSwiftMembers {
     enum Member {
         case function(FunctionDefinition)
         case variable(VariableDefinition)
+        /// A stored property of a Swift class, which keeps its accessors on
+        /// its field rather than in a variable of its own.
+        case storedProperty(FieldDefinition)
         case `subscript`(SubscriptDefinition)
     }
 
@@ -59,7 +62,8 @@ struct ObjCImplementingSwiftMembers {
     private struct Candidate {
         let member: Member
         /// What its symbols demangle to: a function's own, a property's
-        /// getter and setter.
+        /// getter and setter. A stored property's come from its field record,
+        /// which survives a strip its accessors do not.
         let shapes: [ObjCMemberShape]
         /// A function's function type, a property's declared type.
         let typeNode: Node?
@@ -116,7 +120,20 @@ struct ObjCImplementingSwiftMembers {
                 _ = record(`subscript`.objcMember, as: .subscript(`subscript`))
             }
         }
+        /// The stored properties of a class: the accessors the compiler gives
+        /// an `@objc` one answer to the class's Objective-C methods.
+        func add(storedPropertiesOf typeDefinition: TypeDefinition) {
+            guard typeDefinition.typeName.kind == .class else { return }
+            for field in typeDefinition.fields where !field.flags.contains(.isArtificial) && !record(field.objcMember, as: .storedProperty(field)) {
+                var shapes = [ObjCMemberShape(kind: .getter(propertyName: field.name), isStatic: false, ownerQualifiedName: nil)]
+                if field.flags.contains(.isVariable) {
+                    shapes.append(ObjCMemberShape(kind: .setter(propertyName: field.name), isStatic: false, ownerQualifiedName: nil))
+                }
+                candidates.append(Candidate(member: .storedProperty(field), shapes: shapes, typeNode: (field.accessorTypeNode ?? field.typeNode).materialize(), moduleName: typeDefinition.typeName.node.first(of: .module)?.text))
+            }
+        }
         for typeDefinition in typeDefinitions {
+            add(storedPropertiesOf: typeDefinition)
             add(
                 functions: typeDefinition.functions + typeDefinition.staticFunctions + typeDefinition.allocators,
                 constructors: typeDefinition.constructors,
@@ -284,7 +301,9 @@ struct ObjCImplementingSwiftMembers {
             nodes = [function.node.materialize()]
         case .variable(let variable):
             nodes = variable.accessors.map { $0.symbol.demangledNode.materialize() }
-        case .subscript:
+        case .storedProperty, .subscript:
+            // An implementation's stored properties are variables of its
+            // extension; a Swift class's own imports no header.
             return false
         }
         return nodes.contains { node in

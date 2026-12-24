@@ -53,6 +53,7 @@ extension TypeDefinition: OnceIndexedDefinition {
 
         // Cross-reference @objc and @nonobjc thunk symbols with built definitions
         applyThunkAttributes(symbolIndexStore: symbolIndexStore, typeName: typeName.name, typeNode: typeName.node, in: machO)
+        applyObjCThunkAttributes(to: &indexedFields, symbolIndexStore: symbolIndexStore, in: machO)
 
         // The ObjC runtime name the source chose, if it chose one (evolution
         // proposal `objc-custom-class-name`): no symbol carries it, the class
@@ -70,7 +71,7 @@ extension TypeDefinition: OnceIndexedDefinition {
         // before it — plus `override` where an ancestor implements the
         // selector and the explicit selector where the compiler would have
         // derived another.
-        applyObjCMembers(in: machO)
+        applyObjCMembers(fields: &indexedFields, in: machO)
 
         if dispatchLookups.canRecoverFinalMembers {
             recoverFinalMembers(fields: &indexedFields, symbolIndexStore: symbolIndexStore, in: machO)
