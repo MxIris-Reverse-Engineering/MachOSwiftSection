@@ -39,6 +39,9 @@ struct StoredPropertyObjCMemberTests {
         // The negative controls.
         public var swiftOnlyCount: Int = 0
         public final var finalCount: Int = 0
+        // Shares its name with an `@objc` method, and is none itself.
+        public final var queue: Int = 0
+        @objc public func queue(for provider: Int) -> Int { provider }
         public override init() { super.init() }
     }
 
@@ -108,6 +111,7 @@ struct StoredPropertyObjCMemberTests {
             "@objc weak var owner: __C.NSObject?",
             "var swiftOnlyCount: Swift.Int",
             "final var finalCount: Swift.Int",
+            "final var queue: Swift.Int",
         ] {
             #expect(widgetLines.contains(declaration), "\(declaration) not in:\n\(interface)")
         }
