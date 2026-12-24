@@ -4062,9 +4062,9 @@
 - **关键决策**：
   - **旧的理由是错的**：`FieldDefinition.objcMember` 写死为 `nil`，注释说存储属性不以字段名进 ObjC 方法表。它的 accessor 就是以属性名进表的，于是方法表的事实 join 给了每一种成员，唯独漏了字段。
   - **字段自己带 `attributes` 与 `objcMember`**，按折回字段的 accessor 符号 join，手写的 selector 也一样还原。不参加名字档：那一档只推断覆写，而 Swift 不许用存储属性覆写；祖先有同名 selector 也不算覆写。
-  - **同一个缺口的另外三处一并补上**：剥过符号的镜像里，`@objc dynamic var` 没有 vtable 条目、又没有 `@objc` 证据，被标成 `final`；`@Observable` 折叠印出的属性丢了 `@objc`；Swift 类按 ObjC 声明打印时，存储属性的 accessor 被列进「没有 Swift 成员对应的 ObjC 方法」。
+  - **同一个缺口的另外三处一并补上**：剥过符号的镜像里，`@objc dynamic var` 没有 vtable 条目、又没有 `@objc` 证据，被标成 `final`（`dump` 自己算 `final`，有同样的误标，也改为查 ObjC 方法表）；`@Observable` 折叠印出的属性丢了 `@objc`；Swift 类按 ObjC 声明打印时，存储属性的 accessor 被列进「没有 Swift 成员对应的 ObjC 方法」。
   - **导出判定改读字段的 `attributes`**，不再各自查一遍 `To` 符号：符号被剥掉时，方法表那一档的证据它原来看不到。
-- **落地模块**：`SwiftDeclaration`（`FieldDefinition`、`ObjCMemberMatcher`、`ThunkAttributeMatcher`、`TypeDefinition` 的索引步骤）、`SwiftPrinting`（字段打印、`@Observable` 折叠、`+ExportFilter`、`ObjCImplementingSwiftMembers`）。
+- **落地模块**：`SwiftDeclaration`（`FieldDefinition`、`ObjCMemberMatcher`、`ThunkAttributeMatcher`、`TypeDefinition` 的索引步骤）、`SwiftPrinting`（字段打印、`@Observable` 折叠、`+ExportFilter`、`ObjCImplementingSwiftMembers`）、`SwiftDump`（`ClassDumper`）。
 - **文档**：[ObjCMemberRecovery](ObjCMemberRecovery.md)、[InterfaceHeaderAndExportStatusAnnotations](InterfaceHeaderAndExportStatusAnnotations.md)、[TypeDefinition](Modules/SwiftDeclaration/TypeDefinition.md)。没有新术语；插件 skill 没有写到这一点，不用改。
 - **对应版本**：下一个版本。
 

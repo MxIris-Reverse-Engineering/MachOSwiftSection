@@ -836,6 +836,16 @@ package struct ClassDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
         for objcMember in objcMembers where !objcMember.isStatic {
             names.remove(objcMember.memberName)
         }
+        // A stripped image keeps no `To` thunk symbol: there the class's ObjC
+        // method table is the only witness that a property is `@objc`.
+        if !names.isEmpty,
+           let qualifiedName = contextNode.flatMap({ NodeTypeNaming.nominalQualifiedName(ofDemangledRoot: $0) }),
+           let objcMemberTable = ObjCMembers.table(forSwiftClassQualifiedName: qualifiedName, in: machO) {
+            for symbol in accessorSymbols where objcMemberTable.member(forMemberSymbolNamed: symbol.name) != nil {
+                guard let variableName = symbol.demangledNode.first(of: .variable)?.identifier else { continue }
+                names.remove(variableName)
+            }
+        }
         return names
     }
 
