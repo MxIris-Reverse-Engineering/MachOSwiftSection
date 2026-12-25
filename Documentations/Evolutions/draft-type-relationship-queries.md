@@ -1,6 +1,6 @@
 # Draft - 类型关系查询下沉：继承链、子类、遵守者只留一份实现
 
-- **状态**: Accepted
+- **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2026-12-25
 - **最后更新**: 2026-12-25
@@ -42,9 +42,9 @@ RV 能查一个类型的继承链、子类、遵守者，并画成跨镜像、�
 - **0003 当时为什么移走**：表在 `prepare()` 里无条件建，只印接口的调用方也要付钱；跨镜像聚合没人读，又没有注销操作，造成内存泄漏。两条都不妨碍「调用方要才建、聚合放在别处」。
 - **为什么表不从记录重建**：记录存在字典里，迭代顺序每个进程不同；`categoryRecords` 以 `类名(分类名)` 为键，同名分类会互相覆盖。走查时按 `__objc_classlist` 的顺序记，才能与 RV 现在的结果一致。
 - **RV 现有结果的毛病**（读代码得出，步骤 1 录基准时逐条确认）
-  1. **漏掉由别的镜像的 category 加上的遵守**：这类事件带的是 category 所在镜像的路径，`materializeObjCReference(_:)` 按它去找类，找不到就丢弃。实例：AppKit 的 category 让 Foundation 的 `NSString`、`NSURL`、`NSAttributedString` 采纳 `NSPasteboardWriting`（`swift-section objc dump --cache-image-name AppKit --sections categories` 可见），查 `NSPasteboardWriting` 的遵守者时它们不出现。
+  1. **漏掉由别的镜像的 category 加上的遵守**：这类事件带的是 category 所在镜像的路径，`materializeObjCReference(_:)` 按它去找类，找不到就丢弃。实例：AppKit 的 category 让 Foundation 的 `NSString`、`NSAttributedString` 与 CoreFoundation 的 `NSURL` 采纳 `NSPasteboardWriting`（`swift-section objc dump --cache-image-name AppKit --sections categories` 可见），查 `NSPasteboardWriting` 的遵守者时它们不出现。
   2. **漏掉泛型 Swift 子类**：对 ObjC 父类只查 ObjC 表，依据是「每个 `class Foo: NSObject` 都有 class_t 记录」，泛型类没有。实例：`SwiftUI.NSHostingView<A> : NSView` 不出现在 `NSView` 的子类里。
-  3. **继承链有两套实现**：`RuntimeEngine.hierarchy(for:)`（RV 命令行的 `hierarchy` 与旧版对端的回退在用）与 `superclassChain(for:)`（Inspector 在用）走不同的代码，类自身一个印短名、一个印限定名。
+  3. **继承链有两套实现**：`RuntimeEngine.hierarchy(for:)`（RV 命令行的 `hierarchy` 与旧版对端的回退在用）与 `superclassChain(for:)`（Inspector 在用）走不同的代码。前者以类自身的短名开头，后者不含类自身；前者在两种读取器之间也不一致：进程内跑 metadata accessor，泛型类返回空；离线走父类名，碰到第一个 ObjC 父类就停。
 - **索引一个镜像的开销**（Mac Studio Ultra，三条命令同时跑，粗量）：AppKit 的 ObjC 索引 4.2 秒，Foundation 的 ObjC 索引 2.4 秒，Foundation 的 Swift 遵守记录导出 2.3 秒，峰值内存都在 125 MB 以内。整个系统缓存要索引几千个镜像，没有实测。
 - **并行工作**：RV 的 `feature/generation-options-completion` 也改了 `RuntimeSwiftSection.swift`（+86 行，生成选项相关），不碰关系与配对的代码，2026-12-25 已合进 RV 的 `next`，本提案从它之后切分支。
 - **下游**：在 MachOKitUI、swift-disassembler、swift-decompiler、REAgent 的主检出里按相关符号名搜索，没有调用方；没有查它们的 worktree 与已发布版本。
@@ -567,8 +567,8 @@ C2. **检查点：搬迁完成且没有变慢变大** —— 依赖：步骤 7�
     - 行为：
       - `hierarchy(for:)` 仍以类自身开头，其后与 `superclassChain` 逐层一致，两种读取器相同
       - C++ 类的链不变
-      - 泛型类也给出父类链（旧路径对泛型类返回空）
-    - 验收：`RuntimeInspectorHierarchyTests` 与新增的一致性用例退出码 0；与旧路径在 AppKit、SwiftUI 上逐类对比，差异只有类名写法与泛型类两种
+      - 泛型类在进程内也给出父类链（旧路径返回空），离线读取器越过第一个 ObjC 父类继续往上（旧路径停在那里）
+    - 验收：`RuntimeInspectorHierarchyTests` 与新增的一致性用例退出码 0；与旧路径在 AppKit、SwiftUI 上逐类对比，差异只有三种：类名写法、进程内的泛型类、离线越过 ObjC 父类之后的几层
     - 证据：（实现时填）
 11. **`swift-section hierarchy`** —— `TypeHierarchyRequest`、`HierarchyCommand`
     - 依赖：9
