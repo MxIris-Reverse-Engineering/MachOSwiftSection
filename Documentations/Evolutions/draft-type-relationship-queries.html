@@ -1,0 +1,943 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Draft - 类型关系查询下沉：继承链、子类、遵守者只留一份实现</title>
+<style id="proposal-page-style">
+/* Evolution proposal page, shared style (style A, "Apple documentation").
+   The source is ProposalPage.css next to the proposals. Pages do not link it: Quick Look
+   previews run sandboxed and read only the previewed file, so each page carries a copy in
+   <style id="proposal-page-style">, written by sync_proposal_styles.py (evolution skill).
+   Edit ProposalPage.css, then run the script; never edit the copy inside a page.
+   Page-specific rules go in a separate <style> block in the page, never here. */
+:root {
+  --background: #ffffff; --foreground: #1d1d1f; --secondary: #6e6e73; --separator: #d2d2d7;
+  --panel: #f5f5f7; --code-background: #f2f2f4; --accent: #0071e3;
+  --added: #1f8a4c; --added-fill: #e3f5ea;
+  --changed: #b26a00; --changed-fill: #fdf0db;
+  --removed: #c62828; --removed-fill: #fbe4e4;
+  --moved: #0066cc; --moved-fill: #e5f0fc;
+  --kept: #6e6e73; --kept-fill: #ececef;
+  --token-keyword: #ad3da4; --token-type: #3900a0; --token-string: #c41a16; --token-number: #1c00cf;
+  --token-comment: #707f8c; --token-macro: #643820;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #1c1c1e; --foreground: #f2f2f7; --secondary: #a1a1a6; --separator: #3a3a3c;
+    --panel: #2c2c2e; --code-background: #2a2a2d; --accent: #4ea1ff;
+    --added: #4cd281; --added-fill: #183826;
+    --changed: #ffb340; --changed-fill: #3d2c10;
+    --removed: #ff6b6b; --removed-fill: #3d1a1a;
+    --moved: #5aa9ff; --moved-fill: #142b45;
+    --kept: #b0b0b5; --kept-fill: #333336;
+    --token-keyword: #fc5fa3; --token-type: #d0a8ff; --token-string: #fc6a5d; --token-number: #d0bf69;
+    --token-comment: #7f8c98; --token-macro: #fd8f3f;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--background); color: var(--foreground);
+  font: 15px/1.65 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased; }
+.page { max-width: 1080px; margin: 0 auto; padding: 28px 24px 72px; }
+.svg-definitions { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* Header */
+.eyebrow { margin: 0 0 6px; font-size: 13px; color: var(--secondary); }
+.crumb + .crumb::before { content: " / "; }
+h1 { font-size: 28px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 12px; }
+h1 code { font-size: 0.8em; }
+.proposal-number { color: var(--secondary); margin-right: 4px; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0; font-size: 13px; color: var(--secondary); }
+.meta div { display: flex; gap: 6px; align-items: baseline; }
+.meta dd { margin: 0; color: var(--foreground); }
+.meta dd code { font-size: 12px; }
+.status { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.status-accepted { color: var(--moved); background: var(--moved-fill); }
+.status-in-progress { color: var(--changed); background: var(--changed-fill); }
+.status-implemented { color: var(--added); background: var(--added-fill); }
+.status-rejected, .status-withdrawn { color: var(--removed); background: var(--removed-fill); }
+
+/* Table of contents */
+.toc { margin: 22px 0 8px; padding: 8px 10px; background: var(--panel); border-radius: 12px; }
+.toc ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 4px; }
+.toc li { margin: 0; }
+.toc a { display: inline-block; padding: 3px 11px; border-radius: 999px; color: var(--accent); text-decoration: none; font-size: 14px; }
+.toc a:hover { background: var(--background); }
+
+/* Text */
+section { scroll-margin-top: 16px; }
+h2 { font-size: 21px; margin: 40px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--separator); }
+h3 { font-size: 16px; margin: 22px 0 8px; }
+h4 { font-size: 15px; margin: 18px 0 6px; }
+p { margin: 10px 0; }
+a { color: var(--accent); }
+ul, ol { padding-left: 22px; }
+li { margin: 4px 0; }
+blockquote { margin: 12px 0; padding: 2px 14px; border-left: 3px solid var(--separator); color: var(--secondary); }
+hr { border: none; border-top: 1px solid var(--separator); margin: 24px 0; }
+
+/* Code */
+code { font: 0.86em/1.4 ui-monospace, "SF Mono", Menlo, monospace; background: var(--code-background); padding: 1px 5px; border-radius: 5px; }
+pre { background: var(--code-background); border-radius: 10px; padding: 14px 16px; overflow-x: auto; -webkit-overflow-scrolling: touch; font: 12.5px/1.6 ui-monospace, "SF Mono", Menlo, monospace; }
+pre code { font: inherit; background: none; padding: 0; border-radius: 0; }
+.token-keyword { color: var(--token-keyword); font-weight: 600; }
+.token-type { color: var(--token-type); }
+.token-string { color: var(--token-string); }
+.token-number { color: var(--token-number); }
+.token-comment { color: var(--token-comment); }
+.token-macro { color: var(--token-macro); }
+
+/* Callouts */
+.callout { background: var(--panel); border-left: 4px solid var(--accent); border-radius: 10px; padding: 12px 16px; margin: 14px 0; }
+.callout-note { border-left-color: var(--secondary); }
+.callout-warning { border-left-color: var(--changed); }
+.callout-title { margin: 0 0 6px; font-weight: 600; }
+.callout > :last-child { margin-bottom: 0; }
+.callout ol, .callout ul { margin: 6px 0 0; }
+
+/* Diagrams */
+.legend { list-style: none; padding: 0; margin: 8px 0 12px; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--secondary); }
+.legend li { margin: 0; }
+.swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid; vertical-align: -2px; margin-right: 6px; }
+.swatch-added { background: var(--added-fill); border-color: var(--added); }
+.swatch-changed { background: var(--changed-fill); border-color: var(--changed); }
+.swatch-removed { background: var(--removed-fill); border-color: var(--removed); border-style: dashed; }
+.swatch-moved { background: var(--moved-fill); border-color: var(--moved); }
+.swatch-kept { background: var(--kept-fill); border-color: var(--kept); }
+.figure { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 12px; margin: 12px 0; }
+.figure svg { display: block; width: 100%; min-width: 760px; height: auto; }
+.figure-narrow svg { min-width: 0; max-width: 640px; margin: 0 auto; }
+.figure-caption { font-size: 13px; color: var(--secondary); margin-top: 8px; }
+svg text { font: 12px ui-monospace, "SF Mono", Menlo, monospace; fill: var(--foreground); }
+svg .group-label { font-size: 13px; font-weight: 700; }
+svg .caption { font-size: 10.5px; fill: var(--secondary); }
+svg .strike { text-decoration: line-through; }
+svg .group { fill: none; stroke: var(--separator); stroke-width: 1.5; stroke-dasharray: 5 4; }
+svg .box-added { fill: var(--added-fill); stroke: var(--added); stroke-width: 1.5; }
+svg .box-changed { fill: var(--changed-fill); stroke: var(--changed); stroke-width: 1.5; }
+svg .box-removed { fill: var(--removed-fill); stroke: var(--removed); stroke-width: 1.5; stroke-dasharray: 4 3; }
+svg .box-moved { fill: var(--moved-fill); stroke: var(--moved); stroke-width: 1.5; }
+svg .box-kept { fill: var(--kept-fill); stroke: var(--kept); stroke-width: 1.2; }
+svg .arrow { fill: none; stroke: var(--secondary); stroke-width: 1.4; marker-end: url(#arrowhead); }
+svg .arrow-weak { stroke-dasharray: 4 3; }
+svg .arrow-removed { stroke: var(--removed); stroke-dasharray: 4 3; }
+svg .arrowhead { fill: var(--secondary); }
+
+/* Hierarchy trees: nested ul/li drawn with connector lines; never a text tree in a pre */
+.tree { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 10px 14px; margin: 12px 0;
+  font: 12.5px/1.5 ui-monospace, "SF Mono", Menlo, monospace; }
+.tree ul { list-style: none; margin: 0; padding: 0; }
+.tree li { position: relative; margin: 0; padding: 3px 0; }
+.tree li li { padding-left: 24px; }
+.tree li li::before { content: ""; position: absolute; left: 8px; top: 0; bottom: 0; border-left: 1px solid var(--kept); }
+.tree li li:last-child::before { bottom: auto; height: 15px; }
+.tree li li::after { content: ""; position: absolute; left: 8px; top: 15px; width: 12px; border-top: 1px solid var(--kept); }
+.tree .node { display: inline-block; white-space: nowrap; padding: 1px 8px; border-radius: 6px; border: 1.2px solid var(--kept); background: var(--kept-fill); }
+.tree .node-added { border: 1.5px solid var(--added); background: var(--added-fill); }
+.tree .node-changed { border: 1.5px solid var(--changed); background: var(--changed-fill); }
+.tree .node-removed { border: 1.5px dashed var(--removed); background: var(--removed-fill); text-decoration: line-through; }
+.tree .node-moved { border: 1.5px solid var(--moved); background: var(--moved-fill); }
+.tree .type { color: var(--secondary); }
+.tree .note { margin-left: 10px; font-size: 11.5px; color: var(--secondary); overflow-wrap: anywhere; }
+
+/* Tables */
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 10px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { border: 1px solid var(--separator); padding: 7px 9px; text-align: left; vertical-align: top; }
+th { background: var(--panel); font-weight: 600; }
+.numeric { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tag { display: inline-block; white-space: nowrap; padding: 0 7px; border-radius: 5px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.tag-added { color: var(--added); background: var(--added-fill); }
+.tag-changed { color: var(--changed); background: var(--changed-fill); }
+.tag-removed { color: var(--removed); background: var(--removed-fill); }
+.tag-moved { color: var(--moved); background: var(--moved-fill); }
+
+/* Collapsible sections */
+details { border: 1px solid var(--separator); border-radius: 12px; margin: 12px 0; overflow: hidden; }
+summary { cursor: pointer; list-style: none; padding: 11px 16px; font-weight: 600; background: var(--panel); }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: "›"; display: inline-block; width: 1em; color: var(--secondary); -webkit-transition: -webkit-transform 0.15s; transition: transform 0.15s; }
+details[open] > summary::before { -webkit-transform: rotate(90deg); transform: rotate(90deg); }
+details[open] > summary { border-bottom: 1px solid var(--separator); }
+.details-body { padding: 4px 16px 12px; }
+
+@media (max-width: 640px) {
+  .page { padding: 20px 16px 56px; }
+  h1 { font-size: 23px; }
+}
+</style>
+</head>
+<body>
+<svg class="svg-definitions" aria-hidden="true" focusable="false">
+  <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M 0 0 L 10 5 L 0 10 z"/></marker></defs>
+</svg>
+<div class="page">
+
+<header class="doc-header">
+  <p class="eyebrow"><span class="crumb">MachOSwiftSection</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
+  <h1><span class="proposal-number">Draft</span> 类型关系查询下沉：继承链、子类、遵守者只留一份实现</h1>
+  <dl class="meta">
+    <div><dt>状态</dt><dd><span class="status status-accepted">Accepted</span></dd></div>
+    <div><dt>最后更新</dt><dd>2026-12-25</dd></div>
+    <div><dt>项目类型</dt><dd>库</dd></div>
+    <div><dt>原文</dt><dd><code>draft-type-relationship-queries.md</code></dd></div>
+  </dl>
+</header>
+
+<nav class="toc" aria-label="目录">
+  <ol>
+    <li><a href="#summary">摘要</a></li>
+    <li><a href="#decide">要你定</a></li>
+    <li><a href="#architecture">架构图</a></li>
+    <li><a href="#approach">提议方案</a></li>
+    <li><a href="#map">改动地图</a></li>
+    <li><a href="#steps">落地步骤</a></li>
+    <li><a href="#motivation">动机</a></li>
+    <li><a href="#research">调研</a></li>
+    <li><a href="#design">详细设计</a></li>
+    <li><a href="#impact">影响</a></li>
+    <li><a href="#results">实测结果</a></li>
+    <li><a href="#follow-ups">后续项</a></li>
+    <li><a href="#log">决策日志</a></li>
+  </ol>
+</nav>
+
+<main class="content">
+
+<section id="summary">
+  <h2>摘要</h2>
+  <p>RV 能查一个类型的继承链、子类、遵守者，并画成跨镜像、跨 ObjC 与 Swift 的层级树，<code>swift-section</code> 不能，MSS 与 MOS 也没有对应的接口。本提案把这套查询移进两个库，RV 改为调用库、删掉自己的实现，行为先保持逐条不变，再单独修掉三处已知的毛病。<code>swift-section</code> 新增 <code>hierarchy</code> 与 <code>relationships</code> 两个命令，写法与 RV 的命令行一致。</p>
+  <p>本提案涉及三个仓库，由本库维护唯一一份；MachOObjCSection 与 RuntimeViewer 的提案索引只放链接。简称：MOS = MachOObjCSection，MSS = MachOSwiftSection，RV = RuntimeViewer。</p>
+  <p>关联提案：</p>
+  <ul>
+    <li>MachOObjCSection <a href="https://github.com/MxIris-Reverse-Engineering/MachOObjCSection/blob/main/Documentations/Evolutions/0003-objc-relationship-tables-return-to-application.md">0003</a>：把 ObjC 反向表退回应用；本提案以「调用方要才建」的形式放回库，修订它的结论。</li>
+    <li>RuntimeViewer 0007、0008：反向表在应用侧的重建与两个包装索引器的由来；本提案取代它们的关系表部分。</li>
+    <li>第二份《成员地址与单类型接口下沉》：排在本提案之后，尚未起草，范围见「后续项」。</li>
+  </ul>
+</section>
+
+<section id="decide">
+  <h2>要你定</h2>
+  <div class="callout">
+    <p class="callout-title">没有。2026-12-25 已批准，按下面的 14 个步骤实现。</p>
+  </div>
+</section>
+
+<section id="architecture">
+  <h2>架构图</h2>
+  <ul class="legend">
+    <li><i class="swatch swatch-added"></i>新增</li>
+    <li><i class="swatch swatch-changed"></i>修改</li>
+    <li><i class="swatch swatch-removed"></i>删除</li>
+    <li><i class="swatch swatch-kept"></i>不变</li>
+  </ul>
+  <div class="figure">
+  <svg viewBox="0 0 1000 690" role="img" aria-label="What moves and where the single implementation ends up">
+    <rect class="group" x="10" y="10" width="980" height="220" rx="10"/>
+    <text class="group-label" x="22" y="30">RuntimeViewer</text>
+    <rect class="box-changed" x="25" y="44" width="300" height="48" rx="6"/><text x="35" y="63">RuntimeRelationshipsResolver</text><text class="caption" x="35" y="81">maps RelatedType to RuntimeObject</text>
+    <rect class="box-changed" x="25" y="104" width="300" height="48" rx="6"/><text x="35" y="123">RuntimeTypeRelationshipsResolver</text><text class="caption" x="35" y="141">candidate matching + mapping</text>
+    <rect class="box-added" x="25" y="164" width="300" height="48" rx="6"/><text x="35" y="183">RuntimeRelationshipGraphStore</text><text class="caption" x="35" y="201">holds one RelationshipGraph</text>
+    <rect class="box-changed" x="350" y="44" width="300" height="48" rx="6"/><text x="360" y="63">RuntimeObjCInterfaceIndexer</text><text class="caption" x="360" y="81">thin wrapper</text>
+    <rect class="box-changed" x="350" y="104" width="300" height="48" rx="6"/><text x="360" y="123">RuntimeSwiftInterfaceIndexer</text><text class="caption" x="360" y="141">thin wrapper</text>
+    <rect class="box-removed" x="675" y="44" width="300" height="34" rx="6"/><text class="strike" x="685" y="66">RuntimeObjCRelationshipTables</text>
+    <rect class="box-removed" x="675" y="90" width="300" height="48" rx="6"/><text class="strike" x="685" y="109">nine Swift tables</text><text class="caption" x="685" y="127">in RuntimeSwiftInterfaceIndexer</text>
+    <rect class="box-removed" x="675" y="150" width="300" height="62" rx="6"/><text class="strike" x="685" y="170">makeObjCClassPairs</text><text class="strike" x="685" y="187">makeObjCProtocolPairs</text><text class="caption" x="685" y="204">in RuntimeSwiftSection</text>
+
+    <rect class="group" x="10" y="250" width="980" height="310" rx="10"/>
+    <text class="group-label" x="22" y="270">MachOSwiftSection</text>
+    <rect class="group" x="25" y="282" width="300" height="130" rx="10"/><text class="group-label" x="35" y="300">SwiftSectionKit</text>
+    <rect class="box-added" x="38" y="312" width="274" height="36" rx="6"/><text x="48" y="335">TypeHierarchyRequest</text>
+    <rect class="box-added" x="38" y="360" width="274" height="36" rx="6"/><text x="48" y="383">TypeRelationshipsRequest</text>
+    <rect class="group" x="350" y="282" width="625" height="130" rx="10"/><text class="group-label" x="360" y="300">TypeRelationships (new module, product)</text>
+    <rect class="box-added" x="363" y="316" width="290" height="60" rx="6"/><text x="373" y="337">RelationshipGraph</text><text class="caption" x="373" y="357">cross-image, cross-language walks</text>
+    <rect class="box-added" x="672" y="316" width="290" height="60" rx="6"/><text x="682" y="337">SwiftRelationshipTable</text><text class="caption" x="682" y="357">one image, Swift side + ObjC pairing</text>
+    <rect class="group" x="25" y="426" width="300" height="118" rx="10"/><text class="group-label" x="35" y="444">SwiftSpecialization</text>
+    <rect class="box-changed" x="38" y="456" width="274" height="70" rx="6"/><text x="48" y="475">IndexerConformanceProvider</text><text class="caption" x="48" y="494">reads ClassInheritanceTable</text><text class="caption" x="48" y="512">drops its own superclass walk</text>
+    <rect class="group" x="350" y="426" width="300" height="118" rx="10"/><text class="group-label" x="360" y="444">SwiftIndexing</text>
+    <rect class="box-added" x="363" y="456" width="274" height="34" rx="6"/><text x="373" y="478">ClassInheritanceTable</text>
+    <rect class="box-added" x="363" y="498" width="274" height="34" rx="6"/><text x="373" y="520">MangledNameTable</text>
+    <rect class="group" x="675" y="426" width="300" height="118" rx="10"/><text class="group-label" x="685" y="444">SwiftObjCInterop</text>
+    <rect class="box-changed" x="688" y="456" width="274" height="70" rx="6"/><text x="698" y="475">SwiftClassObjectIndex</text><text class="caption" x="698" y="494">names every non-generic</text><text class="caption" x="698" y="512">Swift class object</text>
+
+    <rect class="group" x="10" y="580" width="980" height="100" rx="10"/>
+    <text class="group-label" x="22" y="600">MachOObjCSection / ObjCIndexing</text>
+    <rect class="box-changed" x="25" y="612" width="460" height="52" rx="6"/><text x="35" y="632">ObjCInterfaceIndexer</text><text class="caption" x="35" y="651">recordsRelationships, off by default</text>
+    <rect class="box-added" x="515" y="612" width="460" height="52" rx="6"/><text x="525" y="632">ObjCRelationshipTable</text><text class="caption" x="525" y="651">one image, ObjC side</text>
+
+    <path class="arrow" d="M 485 638 L 513 638"/>
+  </svg>
+  </div>
+  <p class="figure-caption">改了什么。单镜像的表各归各的库，跨镜像、跨语言的走查只在 <code>RelationshipGraph</code> 里有一份。</p>
+
+  <div class="figure">
+  <svg viewBox="0 0 1000 430" role="img" aria-label="One query from an image to an answer">
+    <rect class="box-kept" x="20" y="150" width="140" height="48" rx="6"/><text x="30" y="169">MachOImage</text><text x="30" y="187">MachOFile</text>
+    <rect class="box-changed" x="200" y="40" width="230" height="48" rx="6"/><text x="210" y="59">ObjCInterfaceIndexer</text><text class="caption" x="210" y="77">prepare()</text>
+    <rect class="box-added" x="470" y="40" width="210" height="48" rx="6"/><text x="480" y="69">ObjCRelationshipTable</text>
+    <rect class="box-kept" x="200" y="150" width="230" height="48" rx="6"/><text x="210" y="169">SwiftDeclarationIndexer</text><text class="caption" x="210" y="187">prepare()</text>
+    <rect class="box-added" x="200" y="222" width="230" height="30" rx="6"/><text x="210" y="242">ClassInheritanceTable</text>
+    <rect class="box-added" x="200" y="260" width="230" height="30" rx="6"/><text x="210" y="280">MangledNameTable</text>
+    <rect class="box-changed" x="200" y="298" width="230" height="30" rx="6"/><text x="210" y="318">SwiftClassObjectIndex</text>
+    <rect class="box-added" x="470" y="236" width="210" height="48" rx="6"/><text x="480" y="265">SwiftRelationshipTable</text>
+    <rect class="box-added" x="740" y="130" width="240" height="66" rx="6"/><text x="750" y="152">RelationshipGraph</text><text class="caption" x="750" y="170">a value: copy it, then walk</text><text class="caption" x="750" y="186">the copy without a lock</text>
+    <rect class="box-added" x="740" y="236" width="240" height="66" rx="6"/><text x="750" y="258">RelatedType</text><text x="750" y="276">RelationshipNode</text><text class="caption" x="750" y="293">names and image paths only</text>
+    <rect class="box-changed" x="600" y="360" width="180" height="48" rx="6"/><text x="610" y="379">RuntimeViewer</text><text class="caption" x="610" y="397">RuntimeObject</text>
+    <rect class="box-changed" x="800" y="360" width="180" height="48" rx="6"/><text x="810" y="379">SwiftSectionKit</text><text class="caption" x="810" y="397">text / JSON</text>
+    <path class="arrow" d="M 90 150 L 90 64 L 198 64"/>
+    <path class="arrow" d="M 160 174 L 198 174"/>
+    <path class="arrow" d="M 430 64 L 468 64"/>
+    <path class="arrow" d="M 315 198 L 315 220"/>
+    <path class="arrow" d="M 430 237 L 468 252"/>
+    <path class="arrow" d="M 430 275 L 468 264"/>
+    <path class="arrow" d="M 430 313 L 500 313 L 540 286"/>
+    <path class="arrow" d="M 680 64 L 860 64 L 860 128"/><text class="caption" x="700" y="56">insert(_:)</text>
+    <path class="arrow" d="M 680 260 L 710 260 L 710 164 L 738 164"/><text class="caption" x="640" y="226">insert(_:)</text>
+    <path class="arrow" d="M 860 196 L 860 234"/>
+    <path class="arrow" d="M 810 302 L 710 358"/>
+    <path class="arrow" d="M 880 302 L 890 358"/>
+  </svg>
+  </div>
+  <p class="figure-caption">一次查询的数据流。表建好以后不再需要索引器，所以搜整个缓存时每个镜像的索引用完即放。</p>
+  <p>界面原型图：无。RV 的界面不变，命令行输出样例见「详细设计」。</p>
+</section>
+
+<section id="approach">
+  <h2>提议方案</h2>
+  <p><strong>每个库只放自己看得见的事实。</strong>单个镜像的 ObjC 关系表放 MOS，单个镜像的 Swift 关系表放 MSS，把两种表合成一张图、跨镜像跨语言走查也放 MSS，因为只有它同时看得见两边。RV 与 <code>swift-section</code> 都是这张图的使用者。</p>
+  <p><strong>ObjC 表由调用方点名才建。</strong><code>ObjCInterfaceIndexer</code> 多一个默认关闭的 <code>recordsRelationships</code>；打开后 <code>prepare()</code> 在原有走查里顺带记下关系，完成后从 <code>relationshipTable</code> 取。没打开的调用方不多付时间和内存。调用方不再需要自己装事件处理器，RV 包装器里「处理器忘了装，关系就全空」的隐患随之消失。事件流保持原样，它还承担进度汇报。</p>
+  <p><strong>Swift 表从索引好的 <code>SwiftDeclarationIndexer</code> 建一次。</strong>内容是每个类型遵守的协议、每个类的父类、协议细化关系，以及 ObjC 与 Swift 两面的配对。读父类的那趟走查单独放在 <code>SwiftIndexing</code>，泛型特化也改用它，不再自己走一遍。</p>
+  <p><strong>图是值类型。</strong>宿主把表插入、按镜像移除；查询前取一份副本，之后同步走完，不持锁，也不受期间载入新镜像的影响。表里只有名字，不持有索引器，所以命令行搜整个缓存时，每个镜像建完表就能放掉索引。</p>
+  <p><strong>结果用名字和镜像表示，不带宿主的类型。</strong>每个结果是「种类 + 名字 + 限定名 + 声明它的镜像」；没有已索引镜像声明它的，镜像为空，仍然留在链和树里。RV 拿结果回自己的 section 换成 <code>RuntimeObject</code>，图标、属性标记、显示名都由 RV 决定。</p>
+  <p><strong>RV 的走查规则原样搬，每条规则有名字、有测试：</strong></p>
+  <ul>
+    <li>同一条路径上重复出现的类型剪掉，不同路径上的都保留；深度上限 64；任务取消时抛 <code>CancellationError</code>，不返回走了一半的结果。</li>
+    <li>每个编译时见过某 ObjC 协议的镜像都带一份它的完整拷贝，图里只算一个；代表哪一份，先看引用它的镜像自己有没有，再看查询限定的镜像，最后按路径取第一个。</li>
+    <li>一个注册给 ObjC runtime 的 Swift 类只算一个，以 Swift 一面为准；<code>@objc</code> 协议反过来，以 ObjC 一面为准，因为采纳它的记录只在 ObjC 元数据里。</li>
+    <li>找不到 Swift 一面时，列表丢掉这一条，祖先链退回 ObjC 一面，否则链会断。</li>
+    <li>父类没有任何已索引镜像声明时，用子类自己的 class object 记录的父类链把上面几层名字补齐。</li>
+  </ul>
+  <p><strong>留在 RV 的：</strong>按名字搜候选（带正则时间预算的匹配器属于全文搜索，还要匹配侧边栏的显示名）、进度、借用共享缓存镜像时的跨引擎拼接、线上消息。候选选出以后，「它代表哪个类型」交给图。</p>
+  <p><strong>先搬后修。</strong>搬迁阶段以 RV 现有结果为准，差一条都算搬错；全部对上之后，再逐条修「前期调研」列出的三处毛病，每处先有变红的测试。继承链那套重复实现在这一步删除。</p>
+  <p><strong>命令行：</strong></p>
+  <ul>
+    <li><code>swift-section hierarchy &lt;类型&gt;</code>：类印父类链，协议印它细化的协议树，struct 与 enum 印遵守的协议；<code>--protocols</code> 让类的每一层也列出采纳的协议。往上查始终跟到依赖镜像：链断在某个父类时，在依赖闭包里用导出表找到声明它的镜像，只索引那一个。</li>
+    <li><code>swift-section relationships &lt;类型&gt;</code>：类印直接子类，协议印遵守者；<code>--recursive</code> 展开成树（类的传递子类，协议的细化协议与各自的遵守者）。
+      <ul>
+        <li>默认只搜命令指定的镜像；<code>--search-image &lt;名字或路径&gt;</code> 可重复，追加镜像；<code>--search-entire-cache</code> 搜整个 dyld 共享缓存。</li>
+        <li>输出开头写明搜了哪些镜像，免得把「这个镜像里没有」读成「没有」。</li>
+      </ul>
+    </li>
+    <li>类型可以写 ObjC runtime 名、Swift 限定名、单独的类型名或 mangled 名，按这个顺序取第一种有命中的；同名的有几个就全部列出，各标所在镜像。被查的类型不必声明在被搜的镜像里（在 AppKit 里查 <code>NSObject</code> 的子类）。</li>
+    <li>两个命令都支持 <code>--json</code> 与 <code>--output-path</code>。</li>
+  </ul>
+  <h3>非目标</h3>
+  <ul>
+    <li>C++ 类的层级：RV 从 MachOKitExtensions 读，归宿不是这两个库。</li>
+    <li>调用者、被调用者、反汇编：已移到私有的 swift-disassembler。</li>
+    <li>RV 的界面、线上消息、建表时机：不变，避免与旧版对端不兼容。</li>
+    <li>按正则或子串搜类型名的命令：属于全文搜索，<code>dump</code> 与 <code>grep</code> 已够用。</li>
+    <li>把协议遵守按细化关系向上推导（遵守子协议即遵守父协议）：RV 现在不推导，有测试钉住，保持一致。</li>
+  </ul>
+</section>
+
+<section id="map">
+  <h2>改动地图</h2>
+  <h3>RuntimeViewer</h3>
+  <p><code>RVC</code> = <code>RuntimeViewerCore/Sources/RuntimeViewerCore</code></p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>文件 / 类型</th><th>动作</th><th>改什么</th><th>为什么</th><th>步骤</th></tr></thead>
+    <tbody>
+      <tr><td><code>RuntimeViewerCoreTests/RelationshipBaselineTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>录下两种读取器的祖先树、后代树、遵守者、父类链、配对、镜像裁剪</td><td>搬迁前后的等价依据</td><td class="numeric">1</td></tr>
+      <tr><td><code>RVC/Relationships/RuntimeRelationshipGraphStore.swift</code></td><td><span class="tag tag-added">新增</span></td><td>持有一份 <code>RelationshipGraph</code>，供两个 factory 登记、两个 resolver 取副本</td><td>两种语言的表要进同一张图</td><td class="numeric">7</td></tr>
+      <tr><td><code>RVC/Relationships/RuntimeRelationshipsResolver.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>改为查图，只做 <code>RelatedType</code> → <code>RuntimeObject</code></td><td>只留映射</td><td class="numeric">7</td></tr>
+      <tr><td><code>RVC/Relationships/RuntimeTypeRelationshipsResolver.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>删走查、身份、拷贝选择、裁剪；保留候选匹配与映射</td><td>同上</td><td class="numeric">7</td></tr>
+      <tr><td><code>RVC/Sections/ObjC/RuntimeObjCInterfaceIndexer.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>删反向表与跨镜像查询，<code>recordsRelationships: true</code> 建上游</td><td>表由库提供</td><td class="numeric">7</td></tr>
+      <tr><td><code>RVC/Sections/Swift/RuntimeSwiftInterfaceIndexer.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>删九张表，<code>prepare()</code> 末尾建 <code>SwiftRelationshipTable</code>；保留特化用的汇总</td><td>同上</td><td class="numeric">7</td></tr>
+      <tr><td><code>RuntimeObjCRelationshipTables</code>、<code>RuntimeObjCClassReference</code>、<code>RuntimeObjCProtocolReference</code>、<code>RuntimeSwiftTypeReference</code>、<code>RuntimeSwiftProtocolReference</code>、<code>RuntimeSwiftRefinedProtocol</code></td><td><span class="tag tag-removed">删除</span></td><td>整个文件</td><td>被库里的类型取代</td><td class="numeric">7</td></tr>
+      <tr><td><code>RuntimeObjCRelationshipTablesTests.swift</code></td><td><span class="tag tag-removed">删除</span></td><td>用例移到 MOS</td><td>被测代码搬走</td><td class="numeric">2、7</td></tr>
+      <tr><td><code>RVC/Sections/ObjC/RuntimeObjCSectionFactory.swift</code>、<code>RVC/Sections/Swift/RuntimeSwiftSectionFactory.swift</code>、<code>RVC/Engine/RuntimeEngine.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>登记、移除时同步到 graph store</td><td>图的生命周期跟随 section</td><td class="numeric">7</td></tr>
+      <tr><td><code>RVC/Sections/Swift/RuntimeSwiftSection.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>删 <code>makeObjCClassPairs</code> / <code>makeObjCProtocolPairs</code>，配对查 <code>SwiftRelationshipTable</code></td><td>配对只留一份</td><td class="numeric">8</td></tr>
+      <tr><td><code>RVC/Images/RuntimeImageReading.swift</code> 及两个实现</td><td><span class="tag tag-changed">修改</span></td><td>删 <code>objcRuntimeName</code>（步骤 8）、<code>classHierarchy</code>（步骤 10）</td><td>不再需要按读取器区分</td><td class="numeric">8、10</td></tr>
+      <tr><td><code>RVC/Engine/RuntimeEngine.swift</code> · <code>_hierarchy(for:)</code></td><td><span class="tag tag-changed">修改</span></td><td>ObjC 与 Swift 类改由 <code>superclassChain</code> 得出</td><td>继承链只留一套</td><td class="numeric">10</td></tr>
+      <tr><td><code>RuntimeViewerCore/Package.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>依赖 <code>TypeRelationships</code>，抬高两个库的下限</td><td>接入新版</td><td class="numeric">14</td></tr>
+      <tr><td><code>Documentations/Evolutions/README.md</code>、0007、0008</td><td><span class="tag tag-changed">修改</span></td><td>加指向本提案的链接</td><td>读旧提案的人知道后续</td><td class="numeric">14</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <h3>MachOObjCSection</h3>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>文件 / 类型</th><th>动作</th><th>改什么</th><th>为什么</th><th>步骤</th></tr></thead>
+    <tbody>
+      <tr><td><code>Sources/ObjCIndexing/ObjCRelationshipTable.swift</code></td><td><span class="tag tag-added">新增</span></td><td>单镜像关系表与它的构造器</td><td>ObjC 事实归 MOS</td><td class="numeric">2</td></tr>
+      <tr><td><code>Sources/ObjCIndexing/ObjCInterfaceIndexer.swift</code></td><td><span class="tag tag-changed">修改</span></td><td><code>init</code> 加 <code>recordsRelationships</code>，<code>prepare()</code> 走查时记录，新增 <code>relationshipTable</code></td><td>点名才建</td><td class="numeric">2</td></tr>
+      <tr><td><code>Tests/ObjCIndexingTests/ObjCRelationshipTableTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>从 RV 移来的等价性质，加「默认不建」</td><td>固定行为</td><td class="numeric">2</td></tr>
+      <tr><td><code>Documentations/</code>（提案索引、0003 的后续链接、索引层实现说明、术语表）</td><td><span class="tag tag-changed">修改</span></td><td>说明表为什么又回来、怎么用</td><td>0003 的结论被修订</td><td class="numeric">14</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <h3>MachOSwiftSection</h3>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>文件 / 类型</th><th>动作</th><th>改什么</th><th>为什么</th><th>步骤</th></tr></thead>
+    <tbody>
+      <tr><td><code>Sources/Declaration/SwiftIndexing/ClassInheritanceTable.swift</code></td><td><span class="tag tag-added">新增</span></td><td>单镜像父类表，惰性建、随 <code>prepare()</code> 重置</td><td>父类只解一次</td><td class="numeric">3</td></tr>
+      <tr><td><code>Sources/Declaration/SwiftIndexing/MangledNameTable.swift</code></td><td><span class="tag tag-added">新增</span></td><td>mangled 名 → <code>TypeName</code> / <code>ProtocolName</code></td><td>RV 与关系表都要按 mangled 名查</td><td class="numeric">4</td></tr>
+      <tr><td><code>Sources/Declaration/SwiftIndexing/SwiftDeclarationIndexer.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>挂上面两张表</td><td>与索引同寿命</td><td class="numeric">3、4</td></tr>
+      <tr><td><code>Sources/Declaration/SwiftSpecialization/ConformanceProvider.swift</code> · <code>IndexerConformanceProvider</code></td><td><span class="tag tag-changed">修改</span></td><td><code>buildClassHierarchy()</code> 改为合并各镜像的 <code>ClassInheritanceTable</code></td><td>删掉第二份走查</td><td class="numeric">3</td></tr>
+      <tr><td><code>Sources/Analysis/SwiftObjCInterop/SwiftClassObjectIndex.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>加一张惰性表：非泛型 Swift 类的 descriptor 偏移 → runtime 名</td><td>配对只走一趟 class list</td><td class="numeric">4</td></tr>
+      <tr><td><code>Sources/Declaration/TypeRelationships/</code> · <code>SwiftRelationshipTable</code>、<code>RelatedType</code>、<code>RelationshipNode</code>、<code>RelationshipGraph</code>（含 <code>+Queries</code>、<code>+Trees</code>、<code>+Scope</code>）</td><td><span class="tag tag-added">新增</span></td><td>新模块，对外 product</td><td>跨语言、跨镜像的唯一实现</td><td class="numeric">5、6、9</td></tr>
+      <tr><td><code>Sources/Analysis/SwiftObjCInterop/ClassHierarchyDumper.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>标 <code>deprecated</code>，指向 <code>RelationshipGraph.superclassChain(of:)</code></td><td>已随版本发布的 SPI，不在小版本里删</td><td class="numeric">10</td></tr>
+      <tr><td><code>Sources/Commands/SwiftSectionKit/Relationships/</code> · <code>TypeHierarchyRequest</code>、<code>TypeRelationshipsRequest</code>、<code>RelationshipSearchScope</code>、<code>RelationshipReport</code>、<code>RelationshipGraphLoader</code></td><td><span class="tag tag-added">新增</span></td><td>两个命令的逻辑：载入、补依赖镜像、渲染文本与 JSON</td><td>命令逻辑一律在库里</td><td class="numeric">11、12、13</td></tr>
+      <tr><td><code>Sources/Executables/swift-section/Commands/HierarchyCommand.swift</code>、<code>RelationshipsCommand.swift</code>、<code>SwiftSectionCommand.swift</code></td><td><span class="tag tag-added">新增</span> <span class="tag tag-changed">修改</span></td><td>flag 声明与映射，登记子命令</td><td>命令行入口</td><td class="numeric">11、12、13</td></tr>
+      <tr><td><code>Package.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>新 target、product、测试 target，抬高 MOS 下限</td><td>—</td><td class="numeric">5、14</td></tr>
+      <tr><td><code>Tests/TypeRelationshipsTests/</code>、<code>Tests/SwiftSectionKitTests/RelationshipRequestTests.swift</code>、<code>Tests/SwiftSectionCommandTests/</code></td><td><span class="tag tag-added">新增</span> <span class="tag tag-changed">修改</span></td><td>见各步行为清单</td><td>—</td><td class="numeric">3–13</td></tr>
+      <tr><td><code>AGENTS.md</code>、<code>Documentations/Internal/Modules/TypeRelationships.md</code>、<code>SwiftIndexing.md</code>、<code>SwiftSpecialization.md</code>、<code>SwiftSectionKit.md</code>、两份 <code>SwiftSectionKit</code> 指南、<code>Glossary.md</code>、<code>ProjectEvolutionLog.md</code>、<code>README.md</code>、<code>AgentPlugins/swift-section</code> 的 skill</td><td><span class="tag tag-added">新增</span> <span class="tag tag-changed">修改</span></td><td>模块清单、依赖树、用法、「关系图」「关系表」两个术语</td><td>文档与代码同批</td><td class="numeric">5、14</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="steps">
+  <h2>落地步骤</h2>
+  <p>三个仓库各开功能分支，用本地依赖联调；全部做完再按 MOS → MSS → RV 的顺序发版改钉，中途不发带已知毛病的版本。每步的「证据」在实现时填。</p>
+  <ol>
+    <li><strong>RV 录基准</strong> —— <code>RelationshipBaselineTests</code>。依赖：无
+      <ul>
+        <li>进程内与离线两种读取器各录一份</li>
+        <li>锚点覆盖 ObjC 类、注册给 ObjC 的 Swift 类、泛型父类、ObjC 协议、<code>@objc</code> 协议、Swift 协议、struct</li>
+        <li>每个锚点录祖先树、后代树、直接子类、遵守者、父类链、配对，另录一组限定镜像的查询</li>
+        <li>「前期调研」的三处毛病各有一条用例，写明现在的错误结果</li>
+        <li>验收：未改实现的 <code>next</code> 上跑该套件两遍 → 退出码 0，两遍的快照文件逐字节相同</li>
+      </ul>
+    </li>
+    <li><strong>MOS 的 ObjC 关系表</strong> —— <code>ObjCRelationshipTable</code>、<code>ObjCInterfaceIndexer</code>。依赖：无
+      <ul>
+        <li>不打开 <code>recordsRelationships</code> 时 <code>relationshipTable</code> 为 <code>nil</code></li>
+        <li>类内声明的采纳排在分类加上的之前，两者在同一次查询里返回</li>
+        <li>只有 <code>isSwiftStable</code> 不同的两条都保留，三个字段全同的合成一条</li>
+        <li>分类加上的采纳记分类所在镜像的路径</li>
+        <li><code>superclassNamesBeyondImage</code> 对父类就在本镜像的类，返回越过镜像之后的那几层</li>
+        <li>打开与不打开，<code>objc</code> 接口渲染的输出相同</li>
+        <li>验收：<code>swift test --filter ObjCIndexingTests</code> 退出码 0；对 AppKit 建表，<code>NSView</code> 的直接子类数与事件流折叠出的一致</li>
+      </ul>
+    </li>
+    <li><strong>MSS 的父类表，特化改用它</strong> —— <code>ClassInheritanceTable</code>、<code>IndexerConformanceProvider</code>。依赖：无
+      <ul>
+        <li>根类、读不出、有父类三种状态分得开</li>
+        <li>绑定了泛型实参的父类同时给出绑定名与泛型类本身的名字</li>
+        <li>wrapper 读不出的类仍发降级事件，且走查仍在大栈上</li>
+        <li>特化候选、<code>subclasses(of:)</code>、<code>superclassLink(of:)</code> 与改前相同</li>
+        <li>加入新的 sub-indexer 后结果包含它的类</li>
+        <li>验收：<code>swift test --filter SwiftSpecializationTests --filter SwiftIndexingTests --skip IntegrationTests</code> 退出码 0，已有用例不改断言</li>
+      </ul>
+    </li>
+    <li><strong>MSS 的名字表与 class object 名表</strong> —— <code>MangledNameTable</code>、<code>SwiftClassObjectIndex</code>。依赖：无
+      <ul>
+        <li>按 mangled 名查回类型与协议，<code>@objc</code> 协议也在内</li>
+        <li>非泛型 Swift 类按 descriptor 查到 runtime 名，<code>@objc(自定义名)</code> 的类也查得到</li>
+        <li>泛型类与它的静态特化不进表</li>
+        <li><code>MachOImage</code> 与 <code>MachOFile</code> 答案相同</li>
+        <li>验收：<code>swift test --filter SwiftObjCInteropTests --filter SwiftIndexingTests --skip IntegrationTests</code> 退出码 0</li>
+      </ul>
+    </li>
+    <li><strong>新模块骨架：Swift 关系表与图的增删查名</strong> —— <code>TypeRelationships</code>、<code>Package.swift</code>、模块文档。依赖：2、3、4
+      <ul>
+        <li>建表不持有索引器：表还在，索引器可以释放</li>
+        <li>插入同一镜像的表替换旧表，移除一种语言不影响另一种</li>
+        <li><code>types(named:)</code> 依次按 runtime / mangled 名、限定名、末段名命中</li>
+        <li>只被引用、没有镜像声明的类型也查得到，镜像为空</li>
+        <li><code>counterpart</code> 来回各走一次得到自己</li>
+        <li>验收：<code>swift test --filter TypeRelationshipsTests --skip IntegrationTests</code> 退出码 0</li>
+      </ul>
+    </li>
+    <li><strong>图的走查与裁剪</strong> —— <code>RelationshipGraph+Queries</code>、<code>+Trees</code>、<code>+Scope</code>。依赖：5
+      <ul>
+        <li>从 RV 搬来的规则各一条用例：环剪断、两条路径各保留、深度上限、取消时抛错</li>
+        <li>协议多份拷贝只算一个，选哪份与镜像插入顺序无关</li>
+        <li>列表丢掉找不到 Swift 一面的类，祖先链保留它的 ObjC 一面</li>
+        <li>Swift 类越过 ObjC 父类继续往上，父类未索引时用 class object 的记录补齐</li>
+        <li>裁剪后只留目标镜像的类型和通向它们的节点</li>
+        <li>验收：同上套件退出码 0；用现编的双镜像 fixture，不依赖系统框架</li>
+      </ul>
+    </li>
+  </ol>
+  <div class="callout callout-note">
+    <p class="callout-title">C1 检查点：库能独立回答 RV 的全部关系问题（依赖步骤 6）</p>
+    <p>验收：写一个只用两个库的测试，在 Foundation、AppKit、SwiftUI 上重放步骤 1 的锚点 → 与基准逐条相同。</p>
+  </div>
+  <ol start="7">
+    <li><strong>RV 改查图</strong> —— graph store、两个 resolver、两个包装索引器、两个 factory。依赖：C1
+      <ul>
+        <li>基准套件逐条相同，已有的关系与 Inspector 测试不改断言</li>
+        <li>载入中的镜像不影响正在进行的查询</li>
+        <li>卸载镜像后它的类型不再出现，表随之释放</li>
+        <li>验收：RV 核心包中名字含 <code>Relationship</code>、<code>Hierarchy</code>、<code>IndexAggregate</code> 的套件退出码 0</li>
+      </ul>
+    </li>
+    <li><strong>RV 的配对改用库</strong> —— <code>RuntimeSwiftSection</code>、<code>RuntimeImageReading</code>。依赖：7
+      <ul>
+        <li>侧边栏两面互跳、<code>isObjCProtocol</code> 标记、关系行的 Swift 一面都与改前相同</li>
+        <li>验收：<code>RuntimeObjectCounterpartTests</code>、<code>SwiftDefinedObjCProtocolTests</code>、基准套件退出码 0</li>
+      </ul>
+    </li>
+  </ol>
+  <div class="callout callout-note">
+    <p class="callout-title">C2 检查点：搬迁完成且没有变慢变大（依赖步骤 7、8）</p>
+    <p>验收：RV 核心包全量测试没有新增失败；载入 Foundation、AppKit、SwiftUI 后的常驻内存与载入时间，和基准提交各跑三次对比 → 增幅都不超过 5%。</p>
+  </div>
+  <ol start="9">
+    <li><strong>修：漏掉的遵守者与泛型子类</strong> —— <code>RelationshipGraph+Queries</code>。依赖：C2
+      <ul>
+        <li>分类给别的镜像的类加上协议，该类出现在遵守者里</li>
+        <li>泛型 Swift 类出现在它的 ObjC 父类的子类里</li>
+        <li>同一个类经两张表都查到时只列一次</li>
+        <li>声明该类的镜像没有索引时仍不列</li>
+        <li>验收：先在 RV 看到步骤 1 里那两条用例变红，修后变绿；实测 <code>NSPasteboardWriting</code> 的遵守者含 <code>NSString</code>，<code>NSView</code> 的子类含 <code>NSHostingView</code></li>
+      </ul>
+    </li>
+    <li><strong>修：继承链只留一套</strong> —— RV 的 <code>_hierarchy(for:)</code>、<code>RuntimeImageReading.classHierarchy</code>；MSS 的 <code>ClassHierarchyDumper</code> 标废弃。依赖：C2
+      <ul>
+        <li><code>hierarchy(for:)</code> 仍以类自身开头，其后与 <code>superclassChain</code> 逐层一致，两种读取器相同</li>
+        <li>C++ 类的链不变</li>
+        <li>泛型类也给出父类链（旧路径对泛型类返回空）</li>
+        <li>验收：<code>RuntimeInspectorHierarchyTests</code> 与新增的一致性用例退出码 0；与旧路径在 AppKit、SwiftUI 上逐类对比，差异只有类名写法与泛型类两种</li>
+      </ul>
+    </li>
+    <li><strong><code>swift-section hierarchy</code></strong> —— <code>TypeHierarchyRequest</code>、<code>HierarchyCommand</code>。依赖：9
+      <ul>
+        <li>类、协议、struct、enum 各印各的形状，<code>--protocols</code> 加上每层采纳的协议</li>
+        <li>父类在依赖镜像里时只索引声明它的那个镜像</li>
+        <li>依赖找不到时这一层只印名字，命令照样成功</li>
+        <li>同名类型全部列出，各标镜像</li>
+        <li>验收：<code>swift run swift-section hierarchy NSButton --uses-system-dyld-shared-cache -n AppKit</code> → 末行为 <code>NSObject  libobjc.A.dylib</code>，退出码 0</li>
+      </ul>
+    </li>
+    <li><strong><code>swift-section relationships</code></strong> —— <code>TypeRelationshipsRequest</code>、<code>RelationshipsCommand</code>。依赖：9
+      <ul>
+        <li>输出写明搜了哪些镜像</li>
+        <li><code>--search-image</code> 按名字在同一缓存里找，按路径读文件，找不到报错</li>
+        <li>被查类型可以不在被搜镜像里声明</li>
+        <li><code>--json</code> 可以解码回 <code>RelatedType</code> 与 <code>RelationshipNode</code></li>
+        <li>类型找不到时退出码非零</li>
+        <li>验收：<code>swift run swift-section relationships NSView --uses-system-dyld-shared-cache -n AppKit --search-image SwiftUI --json</code> → <code>results</code> 里有 <code>NSHostingView</code></li>
+      </ul>
+    </li>
+    <li><strong>搜整个缓存</strong> —— <code>RelationshipSearchScope.entireDyldSharedCache</code>。依赖：12
+      <ul>
+        <li>单个镜像读失败只跳过它并报诊断</li>
+        <li>任一时刻只有一个镜像的索引在内存里</li>
+        <li>进度写到 stderr，不混进产物</li>
+        <li>验收：在 Ultra 上搜 <code>NSControl</code> 的子类 → 跑完、退出码 0、峰值内存不超过 4 GB；耗时记进「实测结果」。超过 10 分钟就停下，把数字交给用户决定要不要先做更轻的只读关系的走查</li>
+      </ul>
+    </li>
+  </ol>
+  <div class="callout callout-note">
+    <p class="callout-title">C3 检查点：同一个问题，RV 与命令行答案相同（依赖步骤 10、12）</p>
+    <p>验收：步骤 1 的锚点分别问 RV 核心包与 <code>swift-section relationships --recursive --json</code>，镜像集合相同 → 类型集合相同。</p>
+  </div>
+  <ol start="14">
+    <li><strong>文档、skill、发版改钉</strong> —— 各仓库的文档行与 <code>Package.swift</code>。依赖：C3、13
+      <ul>
+        <li>skill 里写到的 flag 都能在 <code>--help</code> 里找到；两个库的模块清单与索引有新模块</li>
+        <li>验收：MSS 全量测试（跳过 IntegrationTests）与渲染 A/B 通过，已有命令输出逐字节相同；RV 改钉后全新解析依赖能编过</li>
+      </ul>
+    </li>
+  </ol>
+</section>
+
+<section id="motivation">
+  <h2>动机</h2>
+  <ul>
+    <li><strong>命令行做不到</strong>：<code>swift-section</code> 的七个子命令都是导出、对比、跨版本演变。想知道「谁遵守某协议」，现在只能 <code>dump --sections protocolConformances</code> 再 <code>grep</code>，查不到传递子类，也看不到 ObjC 一侧。</li>
+    <li><strong>同一件事已经有几份实现</strong>：父类到子类的 Swift 反向表，RV 有一份（<code>RuntimeSwiftInterfaceIndexer.prepare()</code>），MSS 的泛型特化里还有一份（<code>IndexerConformanceProvider.buildClassHierarchy()</code>）；Swift 类的继承链在 RV 里有两套（进程内跑 metadata accessor 的 <code>ClassHierarchyDumper</code>，以及静态走父类名的 <code>superclassChain</code>）。</li>
+    <li><strong>RV 的这部分只是二进制分析</strong>：约 2,200 行代码里，和引擎、通信、界面有关的只有把结果换成 <code>RuntimeObject</code> 的那一层，其余任何使用 MSS 的程序都用得上。</li>
+  </ul>
+</section>
+
+<section id="research">
+  <h2>前期调研</h2>
+  <details open>
+    <summary>RV 现有结果的三处毛病</summary>
+    <div class="details-body">
+      <p>读代码得出，步骤 1 录基准时逐条确认。</p>
+      <ol>
+        <li><strong>漏掉由别的镜像的 category 加上的遵守</strong>：这类事件带的是 category 所在镜像的路径，<code>materializeObjCReference(_:)</code> 按它去找类，找不到就丢弃。实例：AppKit 的 category 让 Foundation 的 <code>NSString</code>、<code>NSURL</code>、<code>NSAttributedString</code> 采纳 <code>NSPasteboardWriting</code>（<code>swift-section objc dump --cache-image-name AppKit --sections categories</code> 可见），查 <code>NSPasteboardWriting</code> 的遵守者时它们不出现。</li>
+        <li><strong>漏掉泛型 Swift 子类</strong>：对 ObjC 父类只查 ObjC 表，依据是「每个 <code>class Foo: NSObject</code> 都有 class_t 记录」，泛型类没有。实例：<code>SwiftUI.NSHostingView&lt;A&gt; : NSView</code> 不出现在 <code>NSView</code> 的子类里。</li>
+        <li><strong>继承链有两套实现</strong>：<code>RuntimeEngine.hierarchy(for:)</code>（RV 命令行的 <code>hierarchy</code> 与旧版对端的回退在用）与 <code>superclassChain(for:)</code>（Inspector 在用）走不同的代码，类自身一个印短名、一个印限定名。</li>
+      </ol>
+    </div>
+  </details>
+  <details>
+    <summary>RV、MSS、MOS 的现状</summary>
+    <div class="details-body">
+      <p><strong>RV</strong>（<code>next</code> 58599487）</p>
+      <ul>
+        <li><code>RVC/Sections/Swift/RuntimeSwiftInterfaceIndexer.swift</code>（691 行）：包装 <code>SwiftDeclarationIndexer</code>，在 <code>prepare()</code> 里急切地建九张按 mangled 名或限定名作键的表，再经 <code>subIndexers</code> 跨镜像汇总。</li>
+        <li><code>RVC/Sections/ObjC/RuntimeObjCInterfaceIndexer.swift</code>（436 行）与 <code>RuntimeObjCRelationshipTables.swift</code>（89 行）：包装 <code>ObjCInterfaceIndexer</code>，从 <code>ObjCIndexingEvent</code> 事件流折叠出子类表与采纳者表，另建协议细化表。</li>
+        <li><code>RVC/Relationships/RuntimeRelationshipsResolver.swift</code>（189 行）答一层（直接子类、直接遵守者）；<code>RuntimeTypeRelationshipsResolver.swift</code>（857 行）答树，内含跨语言边界、协议多份拷贝的选择、按名字找候选、按镜像裁剪。</li>
+        <li>ObjC 与 Swift 两面的配对在 <code>RVC/Sections/Swift/RuntimeSwiftSection.swift</code> 的 <code>makeObjCClassPairs()</code> 与 <code>makeObjCProtocolPairs()</code>：class object 就是 Swift 类的 metadata，经它指向的 nominal type descriptor 找到 Swift 类型，所以 <code>@objc(自定义名)</code> 的类也配得上。</li>
+        <li>两个 section factory 在镜像载入、卸载时登记与注销；引擎总是成对调用（<code>RVC/Engine/RuntimeEngine.swift:657</code>）。</li>
+      </ul>
+      <p><strong>MSS 已有的部分</strong></p>
+      <ul>
+        <li><code>SwiftDeclarationIndexer.conformingTypesByProtocolName</code>：协议到遵守类型，按镜像。</li>
+        <li><code>Class.superclassNode(in:)</code>（<code>Sources/Output/SwiftDeclarationRendering/Extensions/ResilientSuperclass+Dump.swift:35</code>）：先读 mangled 父类名，读不到再读 resilient superclass。RV 只读前者。</li>
+        <li><code>SwiftClassObjectIndex</code>（<code>Sources/Analysis/SwiftObjCInterop/</code>）走过同一条「class object → descriptor」的路，但只记改过名的类。</li>
+        <li><code>SwiftSectionKit</code> 已依赖 MOS 的 <code>ObjCIndexing</code>；<code>ObjCInterfaceSession</code> 建 ObjC 索引时会传 <code>suppliedClasses</code>（泛型 Swift 类等没有 class object 的类），RV 不传。</li>
+      </ul>
+      <p><strong>MOS 已有的部分</strong>：<code>prepare()</code> 走查类与 category 时已经读出父类名、采纳的协议、<code>isSwiftStable</code>，并留在 <code>ObjCClassRecord</code> 等轻量记录里。缺的只是反向表。</p>
+    </div>
+  </details>
+  <details>
+    <summary>0003 当时的理由，以及表为什么在走查时记</summary>
+    <div class="details-body">
+      <p><strong>0003 当时为什么移走</strong>：表在 <code>prepare()</code> 里无条件建，只印接口的调用方也要付钱；跨镜像聚合没人读，又没有注销操作，造成内存泄漏。两条都不妨碍「调用方要才建、聚合放在别处」。</p>
+      <p><strong>为什么表不从记录重建</strong>：记录存在字典里，迭代顺序每个进程不同；<code>categoryRecords</code> 以 <code>类名(分类名)</code> 为键，同名分类会互相覆盖。走查时按 <code>__objc_classlist</code> 的顺序记，才能与 RV 现在的结果一致。</p>
+    </div>
+  </details>
+  <details>
+    <summary>开销、并行工作与下游</summary>
+    <div class="details-body">
+      <ul>
+        <li><strong>索引一个镜像的开销</strong>（Mac Studio Ultra，三条命令同时跑，粗量）：AppKit 的 ObjC 索引 4.2 秒，Foundation 的 ObjC 索引 2.4 秒，Foundation 的 Swift 遵守记录导出 2.3 秒，峰值内存都在 125 MB 以内。整个系统缓存要索引几千个镜像，没有实测。</li>
+        <li><strong>并行工作</strong>：RV 的 <code>feature/generation-options-completion</code> 也改了 <code>RuntimeSwiftSection.swift</code>（+86 行，生成选项相关），不碰关系与配对的代码，2026-12-25 已合进 RV 的 <code>next</code>，本提案从它之后切分支。</li>
+        <li><strong>下游</strong>：在 MachOKitUI、swift-disassembler、swift-decompiler、REAgent 的主检出里按相关符号名搜索，没有调用方；没有查它们的 worktree 与已发布版本。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="design">
+  <h2>详细设计</h2>
+  <details>
+    <summary>MachOObjCSection · ObjCIndexing</summary>
+    <div class="details-body">
+<pre><code>extension ObjCInterfaceIndexer {
+    // The existing initializer gains one defaulted parameter:
+    //   recordsRelationships: Bool = false
+}
+
+public final class ObjCInterfaceIndexer&lt;MachO: ObjCMetadataSource&gt;: @unchecked Sendable {
+    /// The image's class inheritance and protocol adoption, complete once
+    /// `prepare()` returns; `nil` unless the indexer was created with
+    /// `recordsRelationships: true`.
+    public private(set) var relationshipTable: ObjCRelationshipTable?
+}
+
+/// What one image's Objective-C metadata says about how its classes and
+/// protocols relate, by runtime name, both ways round.
+public struct ObjCRelationshipTable: Sendable {
+    /// A class on the subclass or adopter side of a relationship.
+    public struct ClassReference: Hashable, Sendable {
+        public let className: String
+        /// The image that recorded the relationship. For an adoption a category
+        /// adds, that is the category's image, not the class's.
+        public let imagePath: String
+        /// Whether the class object marks a Swift class of the stable ABI.
+        public let isSwiftStable: Bool
+    }
+
+    public let imagePath: String
+
+    /// In `__objc_classlist` and `__objc_protolist` order.
+    public var classNames: [String] { get }
+    public var protocolNames: [String] { get }
+
+    public func containsClass(named className: String) -&gt; Bool
+    public func isSwiftStableClass(named className: String) -&gt; Bool
+    public func superclassName(ofClassNamed className: String) -&gt; String?
+    public func adoptedProtocolNames(ofClassNamed className: String) -&gt; [String]
+    /// `nil` when the image carries no copy of the protocol.
+    public func adoptedProtocolNames(ofProtocolNamed protocolName: String) -&gt; [String]?
+    /// The class's superclasses past the last one this image declares, nearest
+    /// first, read off the class objects.
+    public func superclassNamesBeyondImage(ofClassNamed className: String) -&gt; [String]
+
+    public func directSubclasses(ofClassNamed className: String) -&gt; [ClassReference]
+    /// Inline adoptions first, then those categories add.
+    public func adopters(ofProtocolNamed protocolName: String) -&gt; [ClassReference]
+    public func refiningProtocolNames(ofProtocolNamed protocolName: String) -&gt; [String]
+}</code></pre>
+      <ul>
+        <li>记录点就是现有三种事件的发射点，顺序相同；<code>ClassReference</code> 按三个字段去重，不按类名去重。</li>
+        <li><code>superclassNamesBeyondImage</code> 只对父类不在本镜像的类读一次指针链，不解析成员。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>MachOSwiftSection · SwiftIndexing（package / SPI）</summary>
+    <div class="details-body">
+<pre><code>/// The superclass of every class one image declares, read once.
+package struct ClassInheritanceTable: Sendable {
+    package enum Superclass: Sendable {
+        case root
+        /// The class's superclass reference could not be read.
+        case unreadable
+        case inherits(InheritedClass)
+    }
+
+    package struct InheritedClass: Sendable {
+        /// The superclass as the class spells it, generic arguments included.
+        package let typeName: TypeName
+        package let mangledName: String
+        /// The mangled name without generic arguments: the generic class itself.
+        package let nominalMangledName: String
+        package let qualifiedName: String
+        /// The runtime name, for a superclass imported from Objective-C.
+        package let objcClassName: String?
+    }
+
+    package let superclassesByClassName: OrderedDictionary&lt;TypeName, Superclass&gt;
+}
+
+extension SwiftDeclarationIndexer {
+    package var classInheritanceTable: ClassInheritanceTable { get }
+
+    @_spi(Support) public func typeName(forMangledName mangledName: String) -&gt; TypeName?
+    @_spi(Support) public func protocolName(forMangledName mangledName: String) -&gt; ProtocolName?
+}</code></pre>
+      <ul>
+        <li>惰性建、加锁一次：先经一次 <code>StackSafeExecutor.withLargeStack</code> 换到大栈，再拿锁走查，持锁期间不再换线程。沿用 <code>IndexerConformanceProvider.classHierarchy()</code> 现在的写法与理由。</li>
+        <li>父类统一用 <code>Class.superclassNode(in:)</code> 读。wrapper 读不出时照旧发 <code>.renderingDegraded(source: .subclassMap)</code> 事件。</li>
+        <li><code>IndexerConformanceProvider</code> 合并自己与各 sub-indexer 的表，键仍是打印名；镜像增减时不必重走全部类。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>MachOSwiftSection · TypeRelationships（新的公开 product）</summary>
+    <div class="details-body">
+<pre><code>/// A class, protocol, struct or enum as a relationship names it.
+public struct RelatedType: Hashable, Sendable, Codable {
+    public enum Kind: String, Hashable, Sendable, Codable, CaseIterable {
+        case objcClass, objcProtocol
+        case swiftClass, swiftStruct, swiftEnum, swiftProtocol
+    }
+
+    public let kind: Kind
+    /// The runtime name of an Objective-C type, the mangled name of a Swift one.
+    public let name: String
+    /// The name as source spells it, qualified by its module (`SwiftUI.View`);
+    /// the runtime name of an Objective-C type.
+    public let qualifiedName: String
+    /// The image declaring the type; `nil` when no image of the graph does.
+    public let imagePath: String?
+}
+
+public struct RelationshipNode: Hashable, Sendable, Codable {
+    public let type: RelatedType
+    public let children: [RelationshipNode]
+}
+
+/// What one image's Swift metadata says about how its types relate, and which
+/// of its types are also Objective-C ones.
+public struct SwiftRelationshipTable: Sendable {
+    public let imagePath: String
+
+    /// Reads a prepared indexer. `imagePath` is the path the host knows the
+    /// image by, which is the key a graph files the table under.
+    public init&lt;MachO&gt;(indexer: SwiftDeclarationIndexer&lt;MachO&gt;, imagePath: String) async throws
+
+    public func objcClassName(ofSwiftClassNamed mangledName: String) -&gt; String?
+    public func swiftClassName(ofObjCClassNamed runtimeName: String) -&gt; String?
+    public func objcProtocolName(ofSwiftProtocolNamed mangledName: String) -&gt; String?
+    public func swiftProtocolName(ofObjCProtocolNamed runtimeName: String) -&gt; String?
+    /// The runtime names of the `@objc` protocols the image declares in Swift.
+    public var objcProtocolNames: [String] { get }
+}
+
+/// The type relationships of a set of images, across images and across the
+/// boundary between Objective-C and Swift.
+///
+/// A value: copy it and query the copy, and images added meanwhile change
+/// nothing about the answer.
+public struct RelationshipGraph: Sendable {
+    public init()
+
+    /// Files a table under its image path, in place of the one already there.
+    public mutating func insert(_ table: ObjCRelationshipTable)
+    public mutating func insert(_ table: SwiftRelationshipTable)
+    public mutating func removeObjCTable(forImagePath imagePath: String)
+    public mutating func removeSwiftTable(forImagePath imagePath: String)
+    public var imagePaths: [String] { get }
+
+    /// The types `name` names: by runtime or mangled name, else by qualified
+    /// name, else by the last component of it. A type the images only refer to
+    /// is included, with no image path.
+    public func types(named name: String) -&gt; [RelatedType]
+
+    /// The type a node of the graph stands for `type` with: one copy of an
+    /// Objective-C protocol, the Swift side of a Swift class, the Objective-C
+    /// side of an `@objc` protocol.
+    public func representative(of type: RelatedType, preferring imagePaths: Set&lt;String&gt;? = nil) -&gt; RelatedType
+    /// The same class or protocol on the other side of the language boundary.
+    public func counterpart(of type: RelatedType) -&gt; RelatedType?
+
+    public func directSubclasses(of type: RelatedType) -&gt; [RelatedType]
+    /// The types that declare a conformance to `type` themselves. A conformance
+    /// to a protocol refining it does not count.
+    public func conformers(to type: RelatedType) -&gt; [RelatedType]
+
+    /// Nearest first; a superclass no image declares keeps its name.
+    public func superclassChain(of type: RelatedType) throws -&gt; [RelatedType]
+    /// A class's superclasses and the protocols each level adopts, a protocol's
+    /// refined protocols, or the protocols a struct or enum conforms to.
+    public func ancestors(of type: RelatedType) throws -&gt; [RelationshipNode]
+    public func refinedProtocols(of type: RelatedType) throws -&gt; [RelationshipNode]
+    /// Every transitive subclass of a class, or every protocol refining a
+    /// protocol, nested by level.
+    public func descendants(of type: RelatedType) throws -&gt; [RelationshipNode]
+
+    /// The nodes for types of `imagePaths`, and those leading to one.
+    public func nodes(_ nodes: [RelationshipNode], leadingInto imagePaths: Set&lt;String&gt;) -&gt; [RelationshipNode]
+}</code></pre>
+      <ul>
+        <li><code>throws</code> 只抛 <code>CancellationError</code>；走查是同步函数，每下一层查一次 <code>Task.checkCancellation()</code>。</li>
+        <li>每层按限定名排序（不分大小写，同名再比原文）；RV 映射后按自己的显示名重排，因为嵌套协议在侧边栏里印短名。</li>
+        <li>图逐镜像查表，与 RV 现在的扇出相同。步骤 13 量整个缓存时，如果走查时间超过建索引时间的一成，再加一张跨镜像合并索引。</li>
+        <li>修完毛病之后（步骤 9）的两条规则：
+          <ul>
+            <li>采纳记录指的类不在记录所在镜像时，到图里其他镜像找声明它的那个；都没有才丢掉。</li>
+            <li>查 ObjC 类的子类时，除 ObjC 表外再并入 Swift 表里父类 runtime 名相同的类，同一个类型只留一条。</li>
+          </ul>
+        </li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>MachOSwiftSection · SwiftSectionKit 与命令行输出</summary>
+    <div class="details-body">
+<pre><code>public enum RelationshipSearchScope: Sendable, Hashable {
+    /// The request's own image, and these.
+    case images(additional: [MachOSource] = [])
+    /// Every image of the dyld shared cache the request's image comes from, or
+    /// of the running system's when it is a file, which is searched as well.
+    case entireDyldSharedCache
+}
+
+public enum RelationshipReport: Sendable, Hashable {
+    case text
+    case json
+}
+
+public struct TypeHierarchyRequest: Sendable, Equatable {
+    public var typeName: String
+    public var source: MachOSource
+    public var dependencySearchPaths: [DependencySearchPath]
+    public var includesAdoptedProtocols: Bool
+    public var report: RelationshipReport
+    public var destination: ProductDestination
+
+    public func run(output: some SwiftSectionOutput, environment: SwiftSectionEnvironment) async throws
+}
+
+public struct TypeRelationshipsRequest: Sendable, Equatable {
+    public var typeName: String
+    public var source: MachOSource
+    public var searchScope: RelationshipSearchScope
+    public var isRecursive: Bool
+    public var report: RelationshipReport
+    public var destination: ProductDestination
+
+    public func run(output: some SwiftSectionOutput, environment: SwiftSectionEnvironment) async throws
+}
+
+public enum TypeRelationshipsRequestError: Error, Sendable, Equatable {
+    case typeNotFound(name: String, searchedImagePaths: [String])
+}</code></pre>
+      <ul>
+        <li>ObjC 索引照 <code>ObjCInterfaceSession</code> 传 <code>suppliedClasses</code>，RV 维持不传。泛型类在步骤 9 之后由 Swift 表给出，两边结果一致。</li>
+        <li>搜整个缓存时一次只处理一个镜像：同一缓存里的 <code>MachOFile</code> 没有放开并行读。没有 ObjC 类、协议、分类列表也没有 Swift 类型与遵守记录的镜像直接跳过。进度走 <code>reportProgress</code>。</li>
+        <li>类型没找到时退出码非零，错误里带上搜过的镜像。</li>
+      </ul>
+      <p>输出样例（名字取自 macOS 27.2，内容为示意）：</p>
+<pre><code>$ swift-section hierarchy NSButton --uses-system-dyld-shared-cache -n AppKit
+NSButton                       AppKit
+  NSControl                    AppKit
+    NSView                     AppKit
+      NSResponder              AppKit
+        NSObject               libobjc.A.dylib
+
+$ swift-section relationships NSView --uses-system-dyld-shared-cache -n AppKit --search-image SwiftUI
+// Searched 2 images: AppKit, SwiftUI
+NSView (Objective-C class, AppKit)
+  NSControl                    AppKit
+  SwiftUI.NSHostingView        SwiftUI
+  ...</code></pre>
+      <p>JSON 是一个对象：<code>formatVersion</code>、<code>searchedImagePaths</code>、<code>results</code>；每个结果有 <code>type</code>（<code>RelatedType</code> 的编码）与 <code>nodes</code>（<code>RelationshipNode</code> 的编码）。</p>
+    </div>
+  </details>
+</section>
+
+<section id="impact">
+  <h2>影响</h2>
+  <h3>源码兼容性</h3>
+  <ul>
+    <li><strong>MOS、MSS：纯新增。</strong><code>ObjCInterfaceIndexer.init</code> 只多一个带默认值的参数；把它当函数值传的写法会受影响，已知下游没有这种用法。</li>
+    <li><strong>RV：内部重构。</strong><code>RuntimeEngine</code> 的公开方法、命令与线上消息的编码都不变。</li>
+  </ul>
+  <h3>下游影响</h3>
+  <ul>
+    <li>RV：步骤 7、8、10 改写，步骤 14 改钉。</li>
+    <li><code>swift-section</code> 用户：多两个子命令；已有命令的输出逐字节不变。</li>
+    <li>MachOKitUI、swift-disassembler、swift-decompiler、REAgent：不用改。</li>
+  </ul>
+  <h3>文档与示例</h3>
+  <p>Release note 要写：<code>swift-section</code> 新增 <code>hierarchy</code> 与 <code>relationships</code>；新 product <code>TypeRelationships</code>；<code>ClassHierarchyDumper</code> 废弃。</p>
+  <h3>API 演进与废弃策略</h3>
+  <ul>
+    <li><code>ClassHierarchyDumper</code>（<code>@_spi(Internals)</code>，已随版本发布）标 <code>@available(*, deprecated, message:)</code>，下一个破坏性版本删除。</li>
+    <li>MOS 的三种关系事件保留，不标废弃：外部调用方可能在用，保留没有成本。</li>
+  </ul>
+</section>
+
+<section id="results">
+  <h2>实测结果</h2>
+  <p>实现后填写。</p>
+</section>
+
+<section id="follow-ups">
+  <h2>后续项</h2>
+  <ul>
+    <li><strong>第二份提案《成员地址与单类型接口下沉》</strong>：<code>memberAddresses(for:)</code>、<code>printedDefinitions(for:)</code> 的归组规则、<code>SwiftDefinedObjCProtocols</code> 的标记，以及 <code>swift-section members</code> 与 <code>interface --type</code>。与关系查询没有依赖，分开做能先交付本提案，每份的改动也更小。</li>
+    <li><strong>只读关系的轻量 ObjC 走查</strong>：完整 <code>prepare()</code> 会解析全部方法与 ivar，搜整个缓存只需要名字。等步骤 13 的数字再决定。</li>
+    <li><strong>RV 用上搜整个缓存</strong>：RV 只搜已载入的镜像，要不要提供入口是产品问题，不在本提案内。</li>
+  </ul>
+</section>
+
+<section id="log">
+  <h2>决策日志</h2>
+  <details>
+    <summary>11 条，最近一条：Accepted</summary>
+    <div class="details-body">
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>日期</th><th>变更</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td class="numeric">2026-12-25</td><td>Created as Draft</td><td>用户问 <code>swift-section</code> 有没有 RV 那样的继承与遵守查询，随后决定把 RV 有而两个库没有的二进制分析功能下沉，只维护一份实现</td></tr>
+          <tr><td class="numeric">2026-12-25</td><td>范围</td><td>二进制分析全部下沉；引擎、通信、全文搜索、注入、界面留在 RV；C++ 与整镜像导出不做</td></tr>
+          <tr><td class="numeric">2026-12-25</td><td>拆成两份提案</td><td>先做关系查询，成员地址与单类型接口随后；否了一份全包，步骤太多、中途不好单独交付</td></tr>
+          <tr><td class="numeric">2026-12-25</td><td>可选工序</td><td>用了带验收、独立方案对比，没用小实验</td></tr>
+          <tr><td class="numeric">2026-12-25</td><td>独立方案对比</td><td>差异 9 处：查证吸收 5 处，问用户 3 处，用户的要求已回答 1 处；没有转小实验的</td></tr>
+          <tr><td class="numeric">2026-12-25</td><td>表与图分属两库</td><td>ObjC 表放 MOS、Swift 表与图放 MSS；否了全放 MSS，只用 MOS 的下游会拿不到 ObjC 关系</td></tr>
+          <tr><td class="numeric">2026-12-25</td><td>ObjC 表在走查时记录</td><td>否了从轻量记录事后重建：记录的迭代顺序不稳定，同名分类会互相覆盖</td></tr>
+          <tr><td class="numeric">2026-12-25</td><td>搜索范围默认只有指定镜像</td><td>另可追加镜像或搜整个缓存；否了默认带上依赖闭包，子类与遵守者多半在依赖它的镜像里而不是它依赖的镜像里</td></tr>
+          <tr><td class="numeric">2026-12-25</td><td>命令与 RV 命令行同名</td><td>否了 <code>ancestors</code> / <code>descendants</code> / <code>conformers</code> 三个命令，两个工具保持一套记法</td></tr>
+          <tr><td class="numeric">2026-12-25</td><td>先等价搬迁再修毛病</td><td>否了边搬边改：结果有差异时分不清是修好了还是搬坏了</td></tr>
+          <tr><td class="numeric">2026-12-25</td><td>Accepted</td><td>用户批准，开始实现；每步交给 subagent，互不依赖的步骤同时做</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </div>
+  </details>
+</section>
+
+</main>
+</div>
+</body>
+</html>
