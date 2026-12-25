@@ -3,7 +3,7 @@
 - **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2026-12-25
-- **最后更新**: 2026-12-25
+- **最后更新**: 2026-12-26
 - **所属愿景**: 无
 - **关联提案**:
   - MachOObjCSection [0003](https://github.com/MxIris-Reverse-Engineering/MachOObjCSection/blob/main/Documentations/Evolutions/0003-objc-relationship-tables-return-to-application.md)（把 ObjC 反向表退回应用；本提案以「调用方要才建」的形式放回库，修订它的结论）
@@ -259,9 +259,11 @@ package struct ClassInheritanceTable: Sendable {
     package struct InheritedClass: Sendable {
         /// The superclass as the class spells it, generic arguments included.
         package let typeName: TypeName
-        package let mangledName: String
+        /// `nil` for a name the remangler does not accept.
+        package let mangledName: String?
         /// The mangled name without generic arguments: the generic class itself.
-        package let nominalMangledName: String
+        package let nominalMangledName: String?
+        /// The printed name, which leaves generic arguments out.
         package let qualifiedName: String
         /// The runtime name, for a superclass imported from Objective-C.
         package let objcClassName: String?
@@ -272,6 +274,8 @@ package struct ClassInheritanceTable: Sendable {
 
 extension SwiftDeclarationIndexer {
     package var classInheritanceTable: ClassInheritanceTable { get }
+    /// This image's table and those of the sub-indexers at any depth, unbuilt.
+    package var allClassInheritanceTableSources: [ClassInheritanceTableSource] { get }
 
     @_spi(Support) public func typeName(forMangledName mangledName: String) -> TypeName?
     @_spi(Support) public func protocolName(forMangledName mangledName: String) -> ProtocolName?
@@ -279,8 +283,8 @@ extension SwiftDeclarationIndexer {
 ```
 
 - 惰性建、加锁一次：先经一次 `StackSafeExecutor.withLargeStack` 换到大栈，再拿锁走查，持锁期间不再换线程。沿用 `IndexerConformanceProvider.classHierarchy()` 现在的写法与理由。
-- 父类统一用 `Class.superclassNode(in:)` 读。wrapper 读不出时照旧发 `.renderingDegraded(source: .subclassMap)` 事件。
-- `IndexerConformanceProvider` 合并自己与各 sub-indexer 的表，键仍是打印名；镜像增减时不必重走全部类。
+- 父类统一用 `Class.superclassNode(in:)` 读。wrapper 读不出时照旧发 `.renderingDegraded(source: .subclassMap)` 事件，由声明这个类的镜像自己的 indexer 发，每张表一次。
+- `IndexerConformanceProvider` 合并自己与各 sub-indexer 的表，键仍是打印名。每张表放在一个有身份的存储里，重新索引就换新的；provider 比较存储的身份决定要不要重新合并，镜像增减时不必重走全部类。
 
 ### MachOSwiftSection · `TypeRelationships`（新的公开 product）
 
@@ -490,7 +494,7 @@ Release note 要写：`swift-section` 新增 `hierarchy` 与 `relationships`；�
      - `superclassNamesBeyondImage` 对父类就在本镜像的类，返回越过镜像之后的那几层
      - 打开与不打开，`objc` 接口渲染的输出相同
    - 验收：`swift test --filter ObjCIndexingTests` 退出码 0；对 AppKit 建表，`NSView` 的直接子类数与事件流折叠出的一致
-   - 证据：（实现时填）
+   - 证据：`swift test --filter ObjCIndexingTests` 退出码 0，58 个用例；AppKit 的全部类与协议，从缓存文件与已加载镜像各读一遍，都与事件流折叠的结果一致，`NSView` 的直接子类 326 个
 3. **MSS 的父类表，特化改用它** —— `ClassInheritanceTable`、`IndexerConformanceProvider`
    - 依赖：无
    - 行为：
@@ -500,7 +504,7 @@ Release note 要写：`swift-section` 新增 `hierarchy` 与 `relationships`；�
      - 特化候选、`subclasses(of:)`、`superclassLink(of:)` 与改前相同
      - 加入新的 sub-indexer 后结果包含它的类
    - 验收：`swift test --filter SwiftSpecializationTests --filter SwiftIndexingTests --skip IntegrationTests` 退出码 0，已有用例不改断言
-   - 证据：（实现时填）
+   - 证据：同一条命令退出码 0，157 与 136 个用例；fixture 70 个类与四个系统框架 1,425 个类改前改后逐字节相同；937 个父类的四个名字与 RV 的算法差异 0
 4. **MSS 的名字表与 class object 名表** —— `MangledNameTable`、`SwiftClassObjectIndex`
    - 依赖：无
    - 行为：
@@ -633,3 +637,5 @@ C3. **检查点：同一个问题，RV 与命令行答案相同** —— 依赖�
 | 2026-12-25 | 命令与 RV 命令行同名 | 否了 `ancestors` / `descendants` / `conformers` 三个命令，两个工具保持一套记法 |
 | 2026-12-25 | 先等价搬迁再修毛病 | 否了边搬边改：结果有差异时分不清是修好了还是搬坏了 |
 | 2026-12-25 | Accepted | 用户批准，开始实现；每步交给 subagent，互不依赖的步骤同时做 |
+| 2026-12-26 | 父类的 mangled 名可以为空 | remangle 失败时留空而不是丢掉这个父类；在 AppKit、SwiftUI、SwiftUICore、Foundation 上一个都没有 |
+| 2026-12-26 | 读不出的类由声明它的镜像上报 | 表按镜像建，降级事件跟着走；只在聚合 indexer 上挂处理器的宿主收不到 sub-indexer 的这类事件 |
