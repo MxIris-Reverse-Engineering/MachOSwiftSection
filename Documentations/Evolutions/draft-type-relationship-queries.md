@@ -41,10 +41,11 @@ RV 能查一个类型的继承链、子类、遵守者，并画成跨镜像、�
 - **MOS 已有的部分**：`prepare()` 走查类与 category 时已经读出父类名、采纳的协议、`isSwiftStable`，并留在 `ObjCClassRecord` 等轻量记录里。缺的只是反向表。
 - **0003 当时为什么移走**：表在 `prepare()` 里无条件建，只印接口的调用方也要付钱；跨镜像聚合没人读，又没有注销操作，造成内存泄漏。两条都不妨碍「调用方要才建、聚合放在别处」。
 - **为什么表不从记录重建**：记录存在字典里，迭代顺序每个进程不同；`categoryRecords` 以 `类名(分类名)` 为键，同名分类会互相覆盖。走查时按 `__objc_classlist` 的顺序记，才能与 RV 现在的结果一致。
-- **RV 现有结果的毛病**（读代码得出，步骤 1 录基准时逐条确认）
+- **RV 现有结果的毛病**（前三条读代码得出，步骤 1 录基准时逐条确认）
   1. **漏掉由别的镜像的 category 加上的遵守**：这类事件带的是 category 所在镜像的路径，`materializeObjCReference(_:)` 按它去找类，找不到就丢弃。实例：AppKit 的 category 让 Foundation 的 `NSString`、`NSAttributedString` 与 CoreFoundation 的 `NSURL` 采纳 `NSPasteboardWriting`（`swift-section objc dump --cache-image-name AppKit --sections categories` 可见），查 `NSPasteboardWriting` 的遵守者时它们不出现。
   2. **漏掉泛型 Swift 子类**：对 ObjC 父类只查 ObjC 表，依据是「每个 `class Foo: NSObject` 都有 class_t 记录」，泛型类没有。实例：`SwiftUI.NSHostingView<A> : NSView` 不出现在 `NSView` 的子类里。
   3. **继承链有两套实现**：`RuntimeEngine.hierarchy(for:)`（RV 命令行的 `hierarchy` 与旧版对端的回退在用）与 `superclassChain(for:)`（Inspector 在用）走不同的代码。前者以类自身的短名开头，后者不含类自身；前者在两种读取器之间也不一致：进程内跑 metadata accessor，泛型类返回空；离线走父类名，碰到第一个 ObjC 父类就停。
+  4. **离线时 Swift 类配不上它的 ObjC 一面**（步骤 1 录基准时发现）：`makeObjCClassPairs()` 从缓存文件读 class object 里的 descriptor 指针时没有解码，一个都对不上。于是 `counterpart(for:)` 没有答案，注册给 ObjC 的 Swift 类从子类与遵守者里消失。两种读取器的基准只差这一处和第 3 条。
 - **索引一个镜像的开销**（Mac Studio Ultra，三条命令同时跑，粗量）：AppKit 的 ObjC 索引 4.2 秒，Foundation 的 ObjC 索引 2.4 秒，Foundation 的 Swift 遵守记录导出 2.3 秒，峰值内存都在 125 MB 以内。整个系统缓存要索引几千个镜像，没有实测。
 - **并行工作**：RV 的 `feature/generation-options-completion` 也改了 `RuntimeSwiftSection.swift`（+86 行，生成选项相关），不碰关系与配对的代码，2026-12-25 已合进 RV 的 `next`，本提案从它之后切分支。
 - **下游**：在 MachOKitUI、swift-disassembler、swift-decompiler、REAgent 的主检出里按相关符号名搜索，没有调用方；没有查它们的 worktree 与已发布版本。
@@ -71,7 +72,7 @@ RV 能查一个类型的继承链、子类、遵守者，并画成跨镜像、�
 
 **留在 RV 的**：按名字搜候选（带正则时间预算的匹配器属于全文搜索，还要匹配侧边栏的显示名）、进度、借用共享缓存镜像时的跨引擎拼接、线上消息。候选选出以后，「它代表哪个类型」交给图。
 
-**先搬后修。** 搬迁阶段以 RV 现有结果为准，差一条都算搬错；全部对上之后，再逐条修「前期调研」列出的三处毛病，每处先有变红的测试。继承链那套重复实现在这一步删除。
+**先搬后修。** 搬迁阶段以 RV 现有结果为准，差一条都算搬错；全部对上之后，再逐条修「前期调研」列出的前三处毛病，每处先有变红的测试。继承链那套重复实现在这一步删除。第四处（离线配不上）是读指针的错，不搬：新表两种读取器都读得对，换上去离线结果就变对了。所以搬迁时进程内基准必须逐条不变；离线基准重录一次，重录后与进程内基准只许差 `hierarchy` 一节。
 
 **命令行：**
 
@@ -481,9 +482,10 @@ Release note 要写：`swift-section` 新增 `hierarchy` 与 `relationships`；�
      - 进程内与离线两种读取器各录一份
      - 锚点覆盖 ObjC 类、注册给 ObjC 的 Swift 类、泛型父类、ObjC 协议、`@objc` 协议、Swift 协议、struct
      - 每个锚点录祖先树、后代树、直接子类、遵守者、父类链、配对，另录一组限定镜像的查询
-     - 「前期调研」的三处毛病各有一条用例，写明现在的错误结果
+     - 「前期调研」的四处毛病各有一条用例，写明现在的错误结果
+     - 快照只在录制时的 macOS 版本上比较，别的版本上取消并报警告
    - 验收：未改实现的 `next` 上跑该套件两遍 → 退出码 0，两遍的快照文件逐字节相同
-   - 证据：（实现时填）
+   - 证据：`swift test --filter RelationshipBaselineTests` 录制之后又跑两遍，退出码都是 0，各 5 个用例，六份快照逐字节未变；故意改坏一份快照后退出码 1，指出文件、行号与差异
 2. **MOS 的 ObjC 关系表** —— `ObjCRelationshipTable`、`ObjCInterfaceIndexer`
    - 依赖：无
    - 行为：
@@ -536,20 +538,23 @@ Release note 要写：`swift-section` 新增 `hierarchy` 与 `relationships`；�
    - 证据：（实现时填）
 
 C1. **检查点：库能独立回答 RV 的全部关系问题** —— 依赖：步骤 6
-   - 验收：写一个只用两个库的测试，在 Foundation、AppKit、SwiftUI 上重放步骤 1 的锚点 → 与基准逐条相同
+   - 验收：写一个只用两个库的测试，在 Foundation、AppKit、SwiftUI 上重放步骤 1 的锚点 → 两种读取器都与进程内基准逐条相同（`hierarchy` 一节除外）
    - 证据：（实现时填）
 
 7. **RV 改查图** —— RV 的 graph store、两个 resolver、两个包装索引器、两个 factory
    - 依赖：C1
    - 行为：
-     - 基准套件逐条相同，已有的关系与 Inspector 测试不改断言
+     - 进程内基准逐条相同，已有的关系与 Inspector 测试不改断言
+     - 离线基准重录，与进程内基准只差 `hierarchy` 与还没换掉的 `counterpart`
      - 载入中的镜像不影响正在进行的查询
      - 卸载镜像后它的类型不再出现，表随之释放
    - 验收：RV 核心包中名字含 `Relationship`、`Hierarchy`、`IndexAggregate` 的套件退出码 0
    - 证据：（实现时填）
 8. **RV 的配对改用库** —— `RuntimeSwiftSection`、`RuntimeImageReading`
    - 依赖：7
-   - 行为：侧边栏两面互跳、`isObjCProtocol` 标记、关系行的 Swift 一面都与改前相同
+   - 行为：
+     - 进程内的侧边栏两面互跳、`isObjCProtocol` 标记、关系行的 Swift 一面都与改前相同
+     - 离线也配得上：重录后与进程内基准只差 `hierarchy`，步骤 1 里那条用例改成两种读取器同一个答案
    - 验收：`RuntimeObjectCounterpartTests`、`SwiftDefinedObjCProtocolTests`、基准套件退出码 0
    - 证据：（实现时填）
 
@@ -639,3 +644,4 @@ C3. **检查点：同一个问题，RV 与命令行答案相同** —— 依赖�
 | 2026-12-25 | Accepted | 用户批准，开始实现；每步交给 subagent，互不依赖的步骤同时做 |
 | 2026-12-26 | 父类的 mangled 名可以为空 | remangle 失败时留空而不是丢掉这个父类；在 AppKit、SwiftUI、SwiftUICore、Foundation 上一个都没有 |
 | 2026-12-26 | 读不出的类由声明它的镜像上报 | 表按镜像建，降级事件跟着走；只在聚合 indexer 上挂处理器的宿主收不到 sub-indexer 的这类事件 |
+| 2026-12-26 | 离线配不上的毛病不搬 | 录基准时发现的第四处毛病出在读指针，新表本来就读得对；离线基准在搬迁时重录，改以进程内基准为准 |
