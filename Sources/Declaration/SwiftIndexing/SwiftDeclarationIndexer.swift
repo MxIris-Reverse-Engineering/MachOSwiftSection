@@ -159,6 +159,10 @@ public final class SwiftDeclarationIndexer<MachO: MachOSwiftSectionRepresentable
         var allConformanceExtensionDefinitions: OrderedDictionary<ExtensionName, [MachOIndexedValue<MachO, ExtensionDefinition>]>?
         var allGlobalVariableDefinitions: [MachOIndexedValue<MachO, VariableDefinition>]?
         var allGlobalFunctionDefinitions: [MachOIndexedValue<MachO, FunctionDefinition>]?
+
+        /// The one entry derived from this image alone, so it outlives a
+        /// change of sub-indexers (`resetAggregatedStorageCache()`).
+        var classInheritanceTableStorage: ClassInheritanceTableStorage = .init()
     }
 
     public let machO: MachO
@@ -220,12 +224,20 @@ public final class SwiftDeclarationIndexer<MachO: MachOSwiftSectionRepresentable
 
     public func addSubIndexer(_ subIndexer: SwiftDeclarationIndexer<MachO>) {
         subIndexers.append(subIndexer)
-        allStorageCache = AllStorageCache()
+        resetAggregatedStorageCache()
     }
 
     public func removeSubIndexer(at index: Int) {
         subIndexers.remove(at: index)
-        allStorageCache = AllStorageCache()
+        resetAggregatedStorageCache()
+    }
+
+    /// Drops what was merged from the sub-indexers and keeps what describes
+    /// this image alone. `prepare()` replaces the whole cache instead.
+    private func resetAggregatedStorageCache() {
+        _allStorageCache.withLock { cache in
+            cache = AllStorageCache(classInheritanceTableStorage: cache.classInheritanceTableStorage)
+        }
     }
 
     /// Detaches a previously registered sub-indexer by identity, the inverse of
@@ -251,7 +263,7 @@ public final class SwiftDeclarationIndexer<MachO: MachOSwiftSectionRepresentable
             return true
         }
         guard didRemoveSubIndexer else { return }
-        allStorageCache = AllStorageCache()
+        resetAggregatedStorageCache()
     }
 
     /// Indexes the image (section extraction, per-definition construction,

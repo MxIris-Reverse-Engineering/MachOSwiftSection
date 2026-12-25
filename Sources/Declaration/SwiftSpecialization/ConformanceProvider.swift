@@ -4,10 +4,8 @@ import Foundation
 import MachOSwiftSection
 import OrderedCollections
 @_spi(Internals) import Demangling
-@_spi(Internals) import SwiftSymbols
 @_spi(Internals) import SwiftInspection
 import BinaryParseSupport
-import SwiftDeclarationRendering
 
 // MARK: - ConformanceProvider Protocol
 
@@ -145,17 +143,25 @@ public final class IndexerConformanceProvider<MachO: MachOSwiftSectionRepresenta
     /// side resolves a symbolic reference and the other doesn't, or
     /// when caches keep distinct `Node` instances. The print string
     /// (`TypeName.name`, "Module.Type") is stable across both paths.
+    ///
+    /// Merged from the inheritance table of every image the indexer reaches,
+    /// and kept together with the storages those tables came from: a
+    /// sub-indexer added or removed, or an image prepared again, changes the
+    /// storages, and the next query merges anew.
     private final class SubclassCache: @unchecked Sendable {
-        var directChildrenByParentName: [String: [TypeName]]?
-        /// Every indexed class's direct superclass by the class's name: the
-        /// same links, read the other way, built in the same walk.
-        var superclassLinkByClassName: [String: SuperclassLink]?
+        private var mergedHierarchy: ClassHierarchy?
+        private var mergedTableStorages: [ClassInheritanceTableStorage] = []
         private let lock = NSLock()
 
-        /// Both maps, once a build has stored them.
-        var builtHierarchy: ClassHierarchy? {
-            guard let directChildrenByParentName, let superclassLinkByClassName else { return nil }
-            return (directChildrenByParentName, superclassLinkByClassName)
+        /// The hierarchy, if it was merged from exactly `tableStorages`.
+        func hierarchy(mergedFrom tableStorages: [ClassInheritanceTableStorage]) -> ClassHierarchy? {
+            guard mergedTableStorages.elementsEqual(tableStorages, by: ===) else { return nil }
+            return mergedHierarchy
+        }
+
+        func store(_ hierarchy: ClassHierarchy, mergedFrom tableStorages: [ClassInheritanceTableStorage]) {
+            mergedHierarchy = hierarchy
+            mergedTableStorages = tableStorages
         }
 
         func withLock<Value>(_ body: (SubclassCache) -> Value) -> Value {
@@ -165,6 +171,8 @@ public final class IndexerConformanceProvider<MachO: MachOSwiftSectionRepresenta
         }
     }
 
+    /// The direct subclasses of a class by its name, and every indexed class's
+    /// direct superclass by the class's name: the same links, read both ways.
     private typealias ClassHierarchy = (directChildrenByParentName: [String: [TypeName]], superclassLinkByClassName: [String: SuperclassLink])
 
     private let subclassCache = SubclassCache()
@@ -241,100 +249,61 @@ extension IndexerConformanceProvider: ConformanceProvider {
         }
     }
 
-    /// Build (or fetch from cache) the parent-name → direct-subclasses
-    /// map, and the class-name → superclass map that reads the same links
-    /// the other way, by walking every indexed `.class` definition's
-    /// `superclassType` link. Lock-protected so concurrent first-callers
-    /// don't both pay the O(n) build cost.
+    /// Merge (or fetch from cache) the parent-name → direct-subclasses map,
+    /// and the class-name → superclass map that reads the same links the other
+    /// way, from the `ClassInheritanceTable` of every image the indexer
+    /// reaches. Lock-protected so concurrent first-callers don't both pay for
+    /// the merge.
     ///
-    /// The walk demangles every class's superclass and prints two names per
-    /// class, and a host calls the specializer synchronously — RuntimeViewer
-    /// from an actor, on a 512 KB cooperative thread, where each of those calls
-    /// would hop to a large-stack worker on its own with the lock held. So a
-    /// miss moves to a large stack first, in one hop, and takes the lock
-    /// there: the walk runs inline under it and nothing hops while it is held.
-    /// A hit takes the lock briefly and never hops.
+    /// Building a missing table demangles and prints for every class of its
+    /// image, the merge prints every class's name, and a host calls the
+    /// specializer synchronously — RuntimeViewer from an actor, on a 512 KB
+    /// cooperative thread, where each of those calls would hop to a large-stack
+    /// worker on its own with a lock held. So a miss moves to a large stack
+    /// first, in one hop, and takes the locks there: the work runs inline under
+    /// them and nothing hops while one is held. A hit takes the locks briefly
+    /// and never hops.
     private func classHierarchy() -> ClassHierarchy {
-        if let cachedHierarchy = subclassCache.withLock({ $0.builtHierarchy }) {
+        let tableSources = indexer.allClassInheritanceTableSources
+        let tableStorages = tableSources.map(\.storage)
+        if let cachedHierarchy = subclassCache.withLock({ $0.hierarchy(mergedFrom: tableStorages) }) {
             return cachedHierarchy
         }
         return StackSafeExecutor.withLargeStack {
-            self.subclassCache.withLock { cache in
-                if let builtHierarchy = cache.builtHierarchy {
-                    return builtHierarchy
+            let tables = tableSources.map(\.table)
+            return self.subclassCache.withLock { cache in
+                if let mergedHierarchy = cache.hierarchy(mergedFrom: tableStorages) {
+                    return mergedHierarchy
                 }
-                let builtHierarchy = self.buildClassHierarchy()
-                cache.directChildrenByParentName = builtHierarchy.directChildrenByParentName
-                cache.superclassLinkByClassName = builtHierarchy.superclassLinkByClassName
-                return builtHierarchy
+                let mergedHierarchy = Self.mergedHierarchy(of: tables)
+                cache.store(mergedHierarchy, mergedFrom: tableStorages)
+                return mergedHierarchy
             }
         }
     }
 
-    /// One walk over the indexed classes, building both maps.
-    private func buildClassHierarchy() -> ClassHierarchy {
-        var map: [String: [TypeName]] = [:]
-        var links: [String: SuperclassLink] = [:]
-        for (childTypeName, entry) in indexer.allAllTypeDefinitions {
-            guard childTypeName.kind == .class else { continue }
-            guard case .class(let classDescriptor) = entry.value.typeContextDescriptorWrapper else { continue }
-
-            // The superclass reference can live in the wrapper's trailing
-            // objects (resilient superclass), so this map build materializes
-            // the class wrapper — once per class, cached with the map
-            // (materialization discipline, proposal 0002).
-            //
-            // Caught separately from the `superclassNode` read below. Before
-            // proposal 0002 the wrapper came from a stored property and could
-            // not fail here, so the single `catch` that follows was written for
-            // one cause only; folding the new one into it drops the class from
-            // the subclass map with no trace, and `subclasses(of:)` then narrows
-            // a specialization search by a candidate that silently went missing.
-            let classWrapper: Class
-            do {
-                classWrapper = try Class(descriptor: classDescriptor, in: entry.machO.context)
-            } catch {
-                indexer.eventDispatcher.dispatch(
-                    .renderingDegraded(
-                        context: .init(source: .subclassMap, subject: childTypeName.name),
-                        error: error
-                    )
-                )
-                continue
+    /// Both maps over `tables`. A class two images list counts once, as the
+    /// first of them describes it — the rule `allAllTypeDefinitions` merges by.
+    private static func mergedHierarchy(of tables: [ClassInheritanceTable]) -> ClassHierarchy {
+        var directChildrenByParentName: [String: [TypeName]] = [:]
+        var superclassLinkByClassName: [String: SuperclassLink] = [:]
+        var mergedClassNames: Set<TypeName> = []
+        for table in tables {
+            for (className, superclass) in table.superclassesByClassName {
+                guard mergedClassNames.insert(className).inserted else { continue }
+                switch superclass {
+                case .root:
+                    superclassLinkByClassName[className.name] = .root
+                case .unreadable:
+                    // No entry: the link stays unknown, proving nothing.
+                    continue
+                case .inherits(let inheritedClass):
+                    directChildrenByParentName[inheritedClass.qualifiedName, default: []].append(className)
+                    superclassLinkByClassName[className.name] = .inherits(from: inheritedClass.typeName)
+                }
             }
-
-            // A missing / unreadable superclass link is the ordinary "this class
-            // has no usable parent" case and stays silent. Missing is a root
-            // class; unreadable stays unknown, proving nothing.
-            var superNode: Node?
-            do {
-                superNode = try classWrapper.superclassNode(in: entry.machO.context)
-            } catch {
-                continue
-            }
-            guard let superNode else {
-                links[childTypeName.name] = .root
-                continue
-            }
-
-            // `SymbolicDemangler.demangleType` may wrap the result in a
-            // `.type` node or return a deeper tree depending on the
-            // mangled shape. `.first(of: .type)` mirrors how
-            // `SwiftDeclarationIndexer` itself extracts the type node when
-            // it indexes extensions/protocol conformances.
-            //
-            // Kind is `.class` without inspecting the node, as in
-            // `baseClassConstraintTypeName`: a `superclassType` link is
-            // class-by-construction (the `superclassTypeMangledName` ABI
-            // slot only exists on class descriptors).
-            guard let superNode = superNode.first(of: .type) else {
-                continue
-            }
-            let superTypeName = TypeName(node: InternedNodeReferenceCache.shared.reference(interning: superNode, in: entry.machO), kind: .class)
-            map[superTypeName.name, default: []].append(childTypeName)
-            links[childTypeName.name] = .inherits(from: superTypeName)
         }
-        return (map, links)
+        return (directChildrenByParentName, superclassLinkByClassName)
     }
 }
 
