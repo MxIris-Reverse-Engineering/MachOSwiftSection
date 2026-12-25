@@ -160,7 +160,9 @@ extension Package.Dependency {
             // the application a client is injected into may have open.
             // 0.55.108 throws where opening a dyld cache that was cut off
             // trapped, and MachOKitExtensions 3.11.1 requires it.
-            from: "0.55.108",
+            // 0.57.100, over upstream 0.57.0, opens a file from bytes in memory
+            // too, so `MachOFile.url` is optional.
+            from: "0.57.100",
         ),
     )
 
@@ -226,7 +228,8 @@ extension Package.Dependency {
             // its builder jumps to a far image through `adr` / `mov` / `add`
             // or `sub` / `br`, which earlier releases took for no trampoline:
             // a call made through one led nowhere.
-            from: "3.11.1",
+            // 3.13.0 is the first release built against MachOKit 0.57.100.
+            from: "3.13.0",
         ),
     )
 

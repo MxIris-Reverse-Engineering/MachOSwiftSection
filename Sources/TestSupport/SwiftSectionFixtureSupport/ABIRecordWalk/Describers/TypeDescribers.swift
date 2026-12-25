@@ -361,7 +361,8 @@ extension ABIRecordWalker {
     func requiredLoadedImage() throws -> MachOImage {
         if let image = machO.asMachOImage { return image }
         guard let file = machO.asMachOFile,
-              let image = MachOImage(name: file.url.deletingPathExtension().lastPathComponent)
+              let fileURL = file.url,
+              let image = MachOImage(name: fileURL.deletingPathExtension().lastPathComponent)
         else { throw ABIRecordWalkerInProcessError.fixtureImageNotLoaded }
         return image
     }

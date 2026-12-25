@@ -18,11 +18,13 @@ final class ReadingContextRelocationTests: MachOSwiftSectionFixtureTests, @unche
     private func rebasedSlots() throws -> [(offset: Int, target: UInt64)] {
         let chainedFixups = try #require(machOFile.dyldChainedFixups)
         let startsInImage = try #require(chainedFixups.startsInImage)
+        let slotOffsets = ChainedFixupSlotOffsets(of: machOFile)
         var slots: [(offset: Int, target: UInt64)] = []
         for startsInSegment in chainedFixups.startsInSegments(of: startsInImage) {
             for fixupPointer in chainedFixups.pointers(of: startsInSegment, in: machOFile) where fixupPointer.fixupInfo.rebase != nil {
-                guard let target = machOFile.resolveRebase(fileOffset: fixupPointer.offset) else { continue }
-                slots.append((fixupPointer.offset, target))
+                guard let slotOffset = slotOffsets.fileOffset(of: fixupPointer),
+                      let target = machOFile.resolveRebase(fileOffset: slotOffset) else { continue }
+                slots.append((slotOffset, target))
             }
         }
         return slots

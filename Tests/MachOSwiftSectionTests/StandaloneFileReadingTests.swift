@@ -34,7 +34,7 @@ struct StandaloneFileReadingTests {
             return
         }
         let copyURL = temporaryDirectory.appendingPathComponent("SwiftFixture")
-        try FileManager.default.copyItem(at: fixture.url, to: copyURL)
+        try FileManager.default.copyItem(at: #require(fixture.url), to: copyURL)
         guard case .machO(let machOFile) = try MachOKit.loadFromFile(url: copyURL) else {
             Issue.record("the copy is expected to be a thin file")
             return
