@@ -102,14 +102,16 @@ let memberSymbols = symbolIndexStore.memberSymbols(
 | 类型只有一个无约束的泛型参数 | 完整签名，多一个参数个数 | 只有约束 |
 | extension 在类型已有约束上再加一条 | 只写新加的 | 全部列出 |
 | 约束是 `Sendable` 这类标记协议 | 有这条约束 | 不记 |
-| 同类型约束（`where Element == Int`） | 外层是裸名 | 外层带实参 |
+| 被扩展的类型嵌在另一个泛型类型里（`extension Outer.Middle where Value == Int`） | 外层是裸名 `Outer.Middle` | 外层带实参 `Outer<Int>.Middle` |
 | 约束落在关联类型上 | `A.Stride` | `A.Strideable.Stride` |
 | 参数是 `~Copyable`，extension 写了 `where Value: ~Copyable` | 在 extension 里 | 直接挂在类型下 |
 | 同上，extension 没写 | 直接挂在类型下 | 在 extension 里 |
 
 按结构比，这样的类型一个成员都查不到，而且不报错：查询返回空数组，输出里只剩存储字段。所以比较走 `NodeReference.namesSameDeclaration(as:)`：去掉每层的泛型实参；extension 所在的模块就是声明被扩展类型的模块时，把它当成那个类型本身，否则比模块名、不比签名；名字、private discriminator、种类逐字比较；函数、闭包这类上下文按结构比较。忽略签名不会认错类型：同一个模块不能在两个约束不同的 extension 里声明同名类型，编译器报重复声明。
 
-查找只写在 `entries(for:among:in:)` 一处：桶里只有一项且结构相等时直接返回，否则取桶里所有同一声明的项。**在别处拿类型节点对应类型，也用 `namesSameDeclaration(as:)`，不要写 `structurallyEquals`**；`OverrideSymbolMatcher`、`@Observable` 的识别和合成 `==` 的判断都是这样。它不看泛型实参：要比的是带实参的类型时（字段记录的类型对访问器的类型，`MemberDefinitionBuilder.storedPropertyIdentities`），先看结构相等，再退到它。
+查找只写在 `entries(for:named:in:bucket:)` 一处：桶里只有一项且结构相等时直接返回，否则取桶里所有同一声明的项。外层是 `Array`、`Optional`、`Dictionary` 时，描述符一侧带着实参的名字印成语法糖（`[A].Segment.X`），和键 `Swift.Array.Segment.X` 不同，第一次没查到就去掉语法糖再查。**在别处拿类型节点对应类型，也用 `namesSameDeclaration(as:)`，不要写 `structurallyEquals`**；`OverrideSymbolMatcher`、`@Observable` 的识别和合成 `==` 的判断都是这样。它不看泛型实参：要比的是带实参的类型时（字段记录的类型对访问器的类型，`MemberDefinitionBuilder.storedPropertyIdentities`），先看结构相等，再看逐个比较实参的 `namesSameType(as:)`。
+
+还有一种对不上：带 `@_originallyDefinedIn` 的类型，约束 extension 也标了这个属性时，符号里 extension 的模块是旧的，描述符里是新的。光看两棵树分不清它和别的模块声明的同名类型，所以没有放宽，这样的类型仍然没有成员。
 
 `protocolWitnessMemberSymbols` 没有带 node 的重载。批量消费者用 `…(of:excluding:in:)` 一次拿全部类型，结果按 `StructuralNodeReferenceKey` 分组（见 [`StructuralNodeReferenceKey`](StructuralNodeReferenceKey.md)）。
 

@@ -42,7 +42,7 @@
   | 1 | 类型只有一个无约束的泛型参数 | 完整签名，多一个参数个数 | 只有约束 |
   | 2 | extension 在类型已有约束上再加一条 | 只写新加的 | 全部列出 |
   | 3 | 约束是 `Sendable` 这类标记协议 | 有这条约束 | 根本不记 |
-  | 4 | 外层类型绑着泛型实参（`where Element == Int`） | 外层是裸名 | 外层带实参 |
+  | 4 | 被扩展的类型嵌在另一个泛型类型里（`extension Outer.Middle where Value == Int`、`where Value: Marker`） | 外层是裸名 `Outer.Middle` | 外层带实参 `Outer<Int>.Middle`、`Outer<A>.Middle` |
   | 5 | 约束落在关联类型上 | `A.Stride`，不带协议 | `A.Strideable.Stride`，带协议 |
   | 6 | 泛型参数是 `~Copyable` 的类型，`where Value: ~Copyable` 的 extension 里的类型 | 写成在 extension 里 | 直接挂在类型下 |
   | 7 | 同一类型，不写 `~Copyable` 的 extension 里的类型 | 直接挂在类型下 | 写成在 extension 里 |
@@ -67,6 +67,8 @@
 
 **查找时先精确比，再按上面的规则比。** 一个堆里只有一项、又精确相等，直接返回，绝大多数查找止于此。否则把堆里所有「同一声明」的项合起来返回：它们既然是同一个类型，合并就是对的。
 
+**名字印成语法糖时换一个名字再查**：`extension Array.Segment where …` 里的类型，描述符给 `Array` 绑着实参，名字印成 `[A].Segment.X`，符号那边是 `Swift.Array.Segment.X`，两边连堆都不同。只在名字里有 `[` 或 `?`、第一次又没查到时，去掉语法糖再查一次。
+
 **所有按类型节点对应的地方共用这一条规则**，包括查找、`override` 的归属、`@Observable` 的识别，以及判断 `==` 是不是编译器合成的那一处。
 
 **`dump` 用索引的键查成员**：三个 dumper 的查找名改按 `.interfaceTypeBuilderOnly` 印。顺带找回导入的 ObjC 类的 extension 里那些类型的成员。
@@ -81,15 +83,15 @@
 
 | 文件 / 类型 | 动作 | 改什么 | 为什么 | 步骤 |
 |---|---|---|---|---|
-| `Sources/Symbols/SwiftSymbols/NodeReference+SameDeclaration.swift` | 新增 | `namesSameDeclaration(as:)` | 一条规则，所有模块共用 | 1 |
+| `Sources/Symbols/SwiftSymbols/NodeReference+SameDeclaration.swift` | 新增 | `namesSameDeclaration(as:)`，以及逐个比较实参的 `namesSameType(as:)` | 一条规则，所有模块共用 | 1、3 |
 | `Sources/Symbols/SwiftSymbols/StructuralNodeReferenceKey.swift` | 修改 | 加 `namesSameDeclaration(as:)` | 查找函数只写一份，`Node` 与 `NodeReference` 两种查询都走它 | 1 |
 | `Tests/SwiftSymbolsTests/SameDeclarationTests.swift` | 新增 | 七种写法判为同一声明；不同模块、不同判别符、不同名字判为不同 | 钉住规则的两面 | 1 |
-| `Sources/Symbols/SwiftSymbols/SwiftSymbolIndexStore.swift` | 修改 | 10 处 `first(where: structurallyEquals)` 换成一个私有查找函数 | 找回成员；消掉重复 | 2 |
+| `Sources/Symbols/SwiftSymbols/SwiftSymbolIndexStore.swift` | 修改 | 10 处 `first(where: structurallyEquals)` 换成一个私有查找函数；名字印成语法糖时换名再查 | 找回成员；消掉重复 | 2 |
 | `Sources/Output/SwiftDump/Dumper/{Struct,Enum,Class}Dumper.swift` | 修改 | 查找名改按 `.interfaceTypeBuilderOnly` 印 | 和索引的键一致，否则 `dump` 仍然查不到 | 2 |
 | `Tests/SwiftSectionKitTests/ConstrainedExtensionTypeMembersTests.swift` | 新增 | 现编样本，`interface` 与 `dump` 里七种类型的成员都在；第 3 步的三条也在这里 | 端到端，两条输出路径用同一份样本 | 2、3 |
 | `Sources/Declaration/SwiftDeclaration/Indexing/Building/OverrideSymbolMatcher.swift` | 修改 | 声明上下文与类的比较改用共用规则 | 这类类里的 `override` 一样认不出 | 3 |
 | `Sources/Declaration/SwiftDeclaration/Indexing/TypeDefinition/TypeDefinition+ObservableMacro.swift` | 修改 | 同上 | 这类 `@Observable` 类会把源码自己的 `_x` 当成宏生成的存储 | 3 |
-| `Sources/Declaration/SwiftDeclaration/Indexing/Building/MemberDefinitionBuilder.swift` | 修改 | 同名变量里挑存储属性时，类型先看结构相等，再看是不是同一声明 | 字段类型声明在这类 extension 里时挑错，存储属性印两遍、计算属性不印 | 3 |
+| `Sources/Declaration/SwiftDeclaration/Indexing/Building/MemberDefinitionBuilder.swift` | 修改 | 同名变量里挑存储属性时，类型先看结构相等，再看 `namesSameType(as:)` | 字段类型声明在这类 extension 里时挑错，存储属性印两遍、计算属性不印 | 3 |
 | `Tests/SwiftIndexingTests/MemberIdentityRecoveryTests.swift` | 修改 | 加上一行的回归测试 | — | 3 |
 | `Sources/Declaration/SwiftDeclaration/Indexing/TypeDefinition/TypeDefinition+SynthesizedMembers.swift` | 修改 | 删掉局部的 `namesSameDeclaration`、`unboundNode`，改用共用的 | 去重；合成的 `==` 在这类类型里也认得出 | 3 |
 | `Documentations/Internal/Modules/SwiftSymbols.md` 与 `SwiftSymbols/SwiftSymbolIndexStore.md`、`SwiftDump/TypedDumper.md`、`ProjectEvolutionLog.md`、`AGENTS.md` | 修改 | 写明两边写法的七种差异与比较规则 | 下一个写查找的人别再用 `structurallyEquals` 比类型 | 4 |
@@ -148,14 +150,22 @@ extension NodeReference {
     package func namesSameDeclaration(as other: Node) -> Bool
 }
 
+extension NodeReference {
+    /// Whether two types are one, arguments, tuple elements and the like
+    /// compared one by one, the declarations in them by `namesSameDeclaration`.
+    package func namesSameType(as other: NodeReference) -> Bool
+}
+
 extension SwiftSymbolIndexStore {
-    /// What `entriesByTypeNodeIndex` files under the type `typeNode` names.
-    /// The one entry of an exact match is the common case; past it, every
-    /// spelling of the declaration counts.
+    /// What the index files under the type `typeNode` names. `bucket` holds the
+    /// entries of every type printed with a name. The one entry of an exact
+    /// match is the common case; past it, every spelling of the declaration
+    /// counts; and where `typeName` prints as sugar, so does the name without it.
     private func entries<Entry>(
         for typeNode: StructuralNodeReferenceKey,
-        among entriesByTypeNodeIndex: OrderedDictionary<NodeStore.NodeIndex, Entry>,
-        in storage: Storage
+        named typeName: String,
+        in storage: Storage,
+        bucket: (_ typeName: String) -> OrderedDictionary<NodeStore.NodeIndex, Entry>?
     ) -> [Entry]
 }
 ```
@@ -199,7 +209,8 @@ release note 写一句：在带约束的 extension 里声明的类型不再丢�
 2. **查找改用它**（待验证） —— 第 4、5、6 行
    - 依赖：步骤 1
    - 行为：
-     - 七种类型的 `init`、方法、计算属性都印在 `interface` 的类型体里
+     - 七种类型的 `init`、方法、计算属性都印在 `interface` 的类型体里，struct、enum、class 都一样
+     - 嵌在 `Array`、`Optional` 里的类型，它的约束 extension 里的类型也一样
      - `dump` 同样列出它们，导入的 ObjC 类的 extension 里的类型也一样
      - 两个文件里同名的私有类型仍各印各的成员
    - 验收：先在只有测试的提交上跑 `ConstrainedExtensionTypeMembersTests`，看到失败；改后退出码 0
@@ -232,6 +243,7 @@ C1. **检查点：系统库的公开成员回来了** —— 依赖：步骤 2
 
 - **标记协议的约束补回 extension 头**：`extension Free where Element: Sendable` 现在印成没有约束。符号里有这条约束，可以从同一类型的符号取回；它会改变 extension 的分组与快照的键，另起一份。
 - **extension 块的归并**：非目标里说的「分成两块」，等上一条一起做更省事，它们改的是同一个键。
+- **搬过模块的类型**：带 `@_originallyDefinedIn` 的类型，它的约束 extension 也标了这个属性时，符号里 extension 的模块是旧的、描述符里是新的，里面声明的类型仍然没有成员。样本复现成立，基线上就有。光看两棵树，分不清这种情形和「别的模块在 extension 里声明了同名类型」，放宽会把别人的成员印进来；要修得让描述符一侧知道被扩展的类型就在本镜像里。
 - **另外两处同类比较**，都很窄、没有真实样本，基线上就有：`init(rawValue:)` 的参数类型与存储字段的类型按结构比（`TypeDefinition+SynthesizedMembers`），`rawValue` 的类型声明在这类 extension 里、访问器符号又没了时，合成的初始化器会多印一份；别的镜像里、声明在约束 extension 中的 property wrapper（`PropertyWrapperTypeCatalog.wrappedValueSymbolPrefix`），拿描述符的写法拼符号前缀，查不到。
 - **折叠地址上的槽位认错名字**：同一地址上既有类自己的方法、又有这个类的约束 extension 里的方法时（链接器合并了相同的函数体），`declarationContextNode` 去掉了 extension 这一层，槽位可能记到 extension 的方法上，类自己的 `override` 就丢了。改前就有，与本次无关；修的时候要留意 `~Copyable` 泛型类，它自己的方法在符号里也带着 extension。
 
@@ -247,3 +259,5 @@ C1. **检查点：系统库的公开成员回来了** —— 依赖：步骤 2
 | 2026-12-26 | 比较写在 `NodeReference` 上，不写成 `DemanglingNode` 的泛型扩展 | 叶子比较直接用现成的 `structurallyEquals`，不必再写一份逐节点比较；查询用 `StructuralNodeReferenceKey` 带进来 |
 | 2026-12-26 | 端到端测试放 `SwiftSectionKitTests` | 那里能用同一份样本同时跑 `dump` 与 `interface` 请求 |
 | 2026-12-27 | 存储属性的归属也改用同一声明比较 | 审查指出漏了一处同类比较，样本复现成立；这里要分辨泛型实参，所以结构相等优先 |
+| 2026-12-27 | 名字印成语法糖时换名再查 | 审查指出 `Array`、`Optional` 里嵌着的类型连堆都找不到，样本复现成立；只在查找时处理，不改名字和键 |
+| 2026-12-27 | 搬过模块的类型不在本次修 | 放宽比较会认错别的模块的同名类型，正确的修法要改描述符一侧，见后续项 |

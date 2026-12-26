@@ -28,6 +28,30 @@ extension NodeReference {
     package func namesSameDeclaration(as other: Node) -> Bool {
         nameSameDeclaration(self, other) { $0.structurallyEquals($1) }
     }
+
+    /// Whether this type and `other` are one type, the declarations in either
+    /// compared by ``namesSameDeclaration(as:)`` and the generic arguments,
+    /// tuple elements and the like one by one.
+    ///
+    /// Two types that differ only in the arguments of a type AROUND a nested
+    /// one (`Box<Int>.Inner`, `Box<String>.Inner`) still pass for one, so a
+    /// caller holding several candidates asks for structural equality first.
+    package func namesSameType(as other: NodeReference) -> Bool {
+        switch (kind, other.kind) {
+        case (.type, _):
+            guard let child = children.first else { return other.kind == .type && other.children.isEmpty }
+            return child.namesSameType(as: other)
+        case (_, .type):
+            guard let child = other.children.first else { return false }
+            return namesSameType(as: child)
+        case (.structure, _), (.enum, _), (.class, _), (.protocol, _), (.otherNominalType, _), (.typeAlias, _):
+            // A bound type has arguments the other lacks.
+            return kind == other.kind && namesSameDeclaration(as: other)
+        default:
+            guard kind == other.kind, text == other.text, index == other.index, children.count == other.children.count else { return false }
+            return zip(children, other.children).allSatisfy { $0.namesSameType(as: $1) }
+        }
+    }
 }
 
 /// Walks both names outward, one declaration at a time. `areEqual` compares

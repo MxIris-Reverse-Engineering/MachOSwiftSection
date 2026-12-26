@@ -132,11 +132,9 @@ package enum MemberDefinitionBuilder {
             }
             func resemblance(of identity: VariableIdentity) -> (Int, Int) {
                 // A type declared in a constrained extension is spelled one way
-                // by the field record and another by the accessor. That both name
-                // one declaration counts for less than the same type: it says
-                // nothing of generic arguments.
+                // by the field record and another by the accessor.
                 let typeResemblances = typeNodes(of: identity).map { typeNode in
-                    typeNode.structurallyEquals(storedTypeNode) ? 2 : typeNode.namesSameDeclaration(as: storedTypeNode) ? 1 : 0
+                    typeNode.structurallyEquals(storedTypeNode) ? 2 : typeNode.namesSameType(as: storedTypeNode) ? 1 : 0
                 }
                 return (typeResemblances.max() ?? 0, Set((accessorsByVariable[identity] ?? []).map(\.kind)).count)
             }

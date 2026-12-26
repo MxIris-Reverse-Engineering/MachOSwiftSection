@@ -114,6 +114,15 @@ public struct StructuralNodeReferenceKey: Hashable {
         }
     }
 
+    package func print(using options: DemangleOptions) -> String {
+        switch storage {
+        case .reference(let reference):
+            return reference.print(using: options)
+        case .queryNode(let node):
+            return node.print(using: options)
+        }
+    }
+
     @_spi(Internals)
     public func hash(into hasher: inout Hasher) {
         switch storage {
