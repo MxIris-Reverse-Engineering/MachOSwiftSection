@@ -455,6 +455,7 @@ C1. **检查点：真实框架上没有一个答错** —— 依赖：步骤 2�
 - **x86_64**：类引用那一行的步长改成 2 即可，等有人要。
 - **给可选字段打印 `nil` 的字节**：等反编译器用下来觉得有用，再加进 `--emit-type-layout`。
 - **没有 field descriptor 的 struct，字段照样会被读**：用 `-disable-reflection-metadata` 编的镜像里，描述符的 field descriptor 是空指针，`fieldDescriptor(in:)` 会把描述符自己的字节当成记录读。新接口已经拒绝这种类型；`dump` 等别处的读取是老问题，另行处理。
+- **只有不可复制类型的镜像，一个类型都读不出**：编译器把 `~Copyable` 类型的记录放进 `__swift5_types2`，而读取类型列表时先要求有 `__swift5_types`，没有就抛 `sectionNotFound`，两个节都不读了（`MachOFile+Swift.swift:50`、`MachOImage+Swift.swift:50`）。老问题，写测试时遇到，另行处理。
 - **编译器缺陷存档：可选的 `unowned(unsafe)` 引用**：Swift 6.4.2（Xcode 27.2，arm64，`-Onone`）上，泛型代码写出的 `nil` 会被具体类型的代码当成「有值」。这里只存复现与依据，没有对外提交；要不要给 Swift 提 issue 由用户以后决定。
 
   ```swift

@@ -56,6 +56,7 @@ final class StaticEnumCaseBytesTests: MachOSwiftSectionFixtureTests, @unchecked 
             named: "UnrecordedPayloadFixture",
             language: .swift,
             source: """
+            public final class Referent {}
             public struct Token<Element>: ~Copyable {}
             public enum TokenOrNone: ~Copyable { case token(Token<Int>), none }
             """,
