@@ -115,6 +115,7 @@ enum ExtraInhabitantFixture {
     static let allShapes = resolvedShapes + shapesWithoutExtraInhabitants + refusedShapes
 
     private static let source = """
+    import CoreGraphics
     import Foundation
 
     public final class Referent { public init() {} }
