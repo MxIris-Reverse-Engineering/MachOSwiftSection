@@ -98,6 +98,9 @@ struct MemberIdentityRecoveryTests {
     /// `Identifier` and `Key` declare an overload with the labels of a
     /// synthesized initializer and another parameter type. It is no witness,
     /// so dropping it from the body left it printed nowhere.
+    ///
+    /// `Bookmark`'s extension is constrained, so a signature stands in every
+    /// spelling of its name too.
     private static let genericContextSource = """
     public final class FixtureAnchor {}
 
@@ -105,6 +108,18 @@ struct MemberIdentityRecoveryTests {
         public struct Cursor: Equatable {
             public var index: Int
             public static func == (left: Cursor, right: Cursor) -> Bool { left.index == right.index }
+            public func advance() -> Int { index + 1 }
+        }
+    }
+
+    public protocol Marker {}
+
+    public struct Pair<First, Second> {}
+
+    extension Pair where First: Marker {
+        public struct Bookmark: Equatable {
+            public var index: Int
+            public static func == (left: Bookmark, right: Bookmark) -> Bool { left.index == right.index }
             public func advance() -> Int { index + 1 }
         }
     }
@@ -134,11 +149,12 @@ struct MemberIdentityRecoveryTests {
         return try await indexedDefinitions(of: library)
     }
 
-    @Test func theEqualityWitnessOfATypeInAGenericContextLeavesTheBody() async throws {
+    @Test(arguments: ["Cursor", "Bookmark"])
+    func theEqualityWitnessOfATypeInAGenericContextLeavesTheBody(typeName: String) async throws {
         let indexer = try await Self.genericContextIndexer()
-        let cursor = try Self.typeDefinition(named: "Cursor", in: indexer)
-        #expect(cursor.functions.contains { $0.name == "advance" }, "the type's members were read")
-        let equalityOperators = cursor.staticFunctions.filter { $0.name == "==" }.map { $0.node.print(using: .default) }
+        let typeDefinition = try Self.typeDefinition(named: typeName, in: indexer)
+        #expect(typeDefinition.functions.contains { $0.name == "advance" }, "the type's members were read")
+        let equalityOperators = typeDefinition.staticFunctions.filter { $0.name == "==" }.map { $0.node.print(using: .default) }
         #expect(equalityOperators.isEmpty, "\(equalityOperators)")
     }
 
@@ -302,6 +318,41 @@ struct MemberIdentityRecoveryTests {
         let lazyField = try #require(store.fields.first { $0.name == "cache" })
         let lazyFieldType = await lazyField.accessorTypeNode?.print(using: .default)
         #expect(lazyFieldType == "Swift.Array<Swift.Int>")
+    }
+
+    /// Optimized, the stored properties are read in place and their accessors
+    /// are gone, so the other file's computed ones are the only variables of
+    /// the name left — and are still not the stored ones.
+    @Test func aPrivateComputedPropertyIsPrintedWhenTheStoredOnesAccessorsAreGone() async throws {
+        let library = try FixtureCompiler.shared.dynamicLibrary(
+            named: "OptimizedSameNamedPrivateMemberFixture",
+            language: .swift,
+            sourceFiles: [
+                FixtureSourceFile(name: "Anchor.swift", contents: "public final class FixtureAnchor {}"),
+                FixtureSourceFile(name: "Alpha.swift", contents: """
+                public final class OptimizedStore {
+                    private var cache: [Int] = []
+                    private var plain: [Int] = []
+                    public init() {}
+                    @inline(never) public func fill(_ value: Int) { cache.append(value); plain.append(value) }
+                    @inline(never) public func total() -> Int { cache.count + plain.count }
+                }
+                """),
+                FixtureSourceFile(name: "Beta.swift", contents: """
+                extension OptimizedStore {
+                    private var cache: String { @inline(never) get { "computed " + String(total()) } }
+                    public func describeComputed() -> String { cache }
+                }
+                """),
+            ],
+            arguments: ["-swift-version", "5", "-O", "-wmo", "-target", "arm64-apple-macosx15.0"]
+        )
+        let indexer = try await Self.indexedDefinitions(of: library)
+        let store = try Self.typeDefinition(named: "OptimizedStore", in: indexer)
+        let computed = store.variables.map { $0.node.print(using: .default) }
+        #expect(computed.count == 1 && computed.first?.contains("Swift.String") == true, "\(computed)")
+        let field = try #require(store.fields.first { $0.name == "cache" })
+        #expect(field.accessors.isEmpty, "\(field.accessors.map { $0.symbol.demangledNode.print(using: .default) })")
     }
 
     // MARK: - Extension variables

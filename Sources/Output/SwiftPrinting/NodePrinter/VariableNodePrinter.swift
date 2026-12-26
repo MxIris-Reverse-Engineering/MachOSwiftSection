@@ -34,7 +34,7 @@ struct VariableNodePrinter<Target: NodePrinterTarget>: MemberDeclarationNodePrin
 
     static var declarationNodeKinds: Set<Node.Kind> { variableDeclarationNodeKinds }
 
-    init(isStored: Bool, isOverride: Bool, isClassMember: Bool = false, isFinal: Bool = false, accessorKeywords: AccessorBlockKeywords, indentation: Int, delegate: (any NodePrintableDelegate)? = nil) {
+    init(isStored: Bool, isOverride: Bool, isClassMember: Bool = false, isFinal: Bool = false, accessorKeywords: AccessorBlockKeywords, indentation: Int, parameterPackNames: Set<String> = [], delegate: (any NodePrintableDelegate)? = nil) {
         self.isStored = isStored
         self.isOverride = isOverride
         self.isClassMember = isClassMember
@@ -45,6 +45,7 @@ struct VariableNodePrinter<Target: NodePrinterTarget>: MemberDeclarationNodePrin
         context.usesModuleSelectors = delegate?.usesModuleSelectors ?? false
         context.usesExistentialAny = delegate?.usesExistentialAny ?? false
         context.cImportedTypeNameSpelling = delegate?.cImportedTypeNameSpelling ?? .swiftName
+        context.knownPackParameterNames = parameterPackNames
     }
 
     init(isStored: Bool, isOverride: Bool, isClassMember: Bool = false, isFinal: Bool = false, hasSetter: Bool, indentation: Int, delegate: (any NodePrintableDelegate)? = nil) {

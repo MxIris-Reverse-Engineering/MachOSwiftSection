@@ -2,7 +2,7 @@
 @_spi(Support) @testable import SwiftIndexing
 @_spi(Support) @testable import SwiftPrinting
 import Foundation
-import Demangling
+@_spi(Internals) import Demangling
 import Testing
 import Dependencies
 @testable import MachOSwiftSection
@@ -43,6 +43,32 @@ struct NodePrinterUnitTests {
         var printer = SemanticFunctionNodePrinter(isOverride: false)
         let printed = try await printer.printRoot(node).string
         #expect(printed == "func unconstrained() -> Swift.Int")
+    }
+
+    /// A private operator's name stands inside its private name:
+    /// `fileprivate static prefix func -` and `fileprivate static postfix func -`.
+    @Test(arguments: [
+        ("$s1M1TV1sop33_0123456789ABCDEF0123456789ABCDEFLLyA2CFZ", "static prefix func -"),
+        ("$s1M1TV1soP33_0123456789ABCDEF0123456789ABCDEFLLyA2CFZ", "static postfix func -"),
+    ])
+    func aPrivateUnaryOperatorSaysWhichSideItStandsOn(mangled: String, expectedPrefix: String) async throws {
+        var printer = SemanticFunctionNodePrinter(isOverride: false)
+        let printed = try await printer.printRoot(demangleAsNodeTransient(mangled)).string
+        #expect(printed.hasPrefix(expectedPrefix), "\(printed)")
+    }
+
+    /// Three node kinds no printer layer knew, each around `Int`: the type
+    /// went with the node.
+    @Test(arguments: [
+        (Node.Kind.constValue, "@const Swift.Int"),
+        (.noDerivative, "@noDerivative Swift.Int"),
+        (.builtinBorrow, "Builtin.Borrow<Swift.Int>"),
+    ])
+    func aNodeAroundATypeKeepsTheType(kind: Node.Kind, expected: String) async throws {
+        let integerType = try demangleAsNodeTransient("$sSiD").first(of: .type)
+        let node = Node.createTransient(kind: .type, child: .createTransient(kind: kind, child: try #require(integerType)))
+        var printer = SemanticTypeNodePrinter()
+        #expect(try await printer.printRoot(node).string == expected)
     }
 
     @Test func functionNodePrinterWithOverride() async throws {
@@ -262,10 +288,10 @@ struct NodePrinterUnitTests {
     }
 }
 
-// MARK: - Integration Tests (Depend on dyld cache)
+// MARK: - Tests reading the dyld cache
 
 @Suite
-final class NodePrinterIntegrationTests: DyldCacheTests, @unchecked Sendable {
+final class NodePrinterDyldCacheTests: DyldCacheTests, @unchecked Sendable {
     @Dependency(\.swiftSymbolIndexStore)
     private var symbolIndexStore
 

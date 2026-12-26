@@ -13,6 +13,17 @@ import SwiftSectionFixtureSupport
 /// where a record sits in the fixture.
 @Suite
 final class RecordLayoutRelationTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
+    // MARK: - Metadata extent
+
+    /// `ClassMetadataBounds::adjustForSubclass`: members in front of the
+    /// address point start at the subclass's own negative end, members behind
+    /// it where the superclass ended.
+    @Test func aSubclassesMembersStartWhereTheRuntimePutsThem() {
+        let superclassExtent = Class.MetadataExtent(negativeSize: 3, positiveSize: 10, immediateMembersOffset: 8)
+        #expect(superclassExtent.extended(byMemberCount: 4, areNegative: true) == Class.MetadataExtent(negativeSize: 7, positiveSize: 10, immediateMembersOffset: -7))
+        #expect(superclassExtent.extended(byMemberCount: 4, areNegative: false) == Class.MetadataExtent(negativeSize: 3, positiveSize: 14, immediateMembersOffset: 10))
+    }
+
     // MARK: - Layout sizes
 
     @Test func layoutStructsHaveTheRuntimeSizes() {

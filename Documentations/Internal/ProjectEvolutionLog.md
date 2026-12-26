@@ -4075,9 +4075,11 @@
 - **动机**：三个输出模块第一次整模块深审，发现 interface 与 dump 在正常的系统框架上静默印错，另有一处让宿主崩溃；其中一条半是上一轮体检的修复带来的。
 - **关键决策**：
   - **vtable 槽号分两种起点**，新增 `VTableOffsetBase` 与模型上的 `vtableOffsetBase`：父类来自 resilient 模块时，沿父类描述符加出起点；单独的文件里只有父类的名字、加不出来，注释写明是相对值，而不是删掉注释——相对值仍然说明方法的先后。起点不读运行时存下的那个字：它在类第一次被用到之前是空的，第一版这样写，同一个镜像并行打印与逐个打印的结果就不一样。
-  - **extension 签名里补上参数包标记**，而不是在定义上另外记一份名字：符号里的签名本来就带这个标记，打印器两边用同一个办法认。代价是 ABI snapshot 的键变了，格式版本升到 15。
+  - **哪些参数是 pack 从类型的描述符读**（`ParameterPackIndex`），打印时交给打印器。第一版把标记补进从描述符还原的签名，审查时发现签名也是嵌套类型名字的一部分，补了标记的类型和自己成员的符号对不上、成员全丢，已撤回；符号里的约束多半也不带这个标记，靠它本来就不够。
+  - **ABI snapshot 格式版本升到 15**：几类原来丢掉的成员现在记进快照，约束 extension 里的类型的变量换了归属，拿旧基线比会误报。
   - **存储属性按类型认自己的访问器**：字段记录没有 private 判别符，只有名字，所以同名的几组访问器按类型比，比不出时看访问器种类。
-  - **thunk 分析给「调用返回了什么没人知道」单独一个值**（`unreadCallResult`）：缓存探测测的是读出来的字，没认出的版本检查测的是调用的返回值，两者从此分得开；单次查找的回退也靠它确认返回值没被换掉。
+  - **thunk 分析给「调用返回了什么没人知道」单独一个值**（`unreadCallResult`）：缓存探测测的是读出来的字，没认出的版本检查测的是调用的返回值，两者从此分得开；单次查找的回退也靠它确认返回值没被换掉。跟进的函数在调用方栈帧里返回一个读出来的字，另记成 `wordReturnedByCall`：对条件它仍是一个字，对返回它是这次调用的结果。
+  - **「不是存储属性的访问器」只在类型能断定不同时才判**：优化后存储属性自己的访问器会消失，剩下的同名计算属性只能靠类型认；字段记录与符号对同一类型的写法可能不同，所以只比普通具名类型的名字，其余照旧归给字段。判错的代价不对称：漏判少印一个计算属性，错判会把存储属性印两遍。
 - **落地模块**：`MachOSwiftSection`、`SwiftInspection`、`SwiftLayout`、`SwiftThunkAnalysis`、`SwiftDeclaration`、`SwiftIndexing`、`SwiftDeclarationRendering`、`SwiftPrinting`、`SwiftDump`、`SwiftDiffing`。
 - **关联文档**：[CodebaseAudit20261225](Reviews/CodebaseAudits/CodebaseAudit20261225.md)、[PrinterNodeKindParity](PrinterNodeKindParity.md)、[ClassDumper](Modules/SwiftDump/ClassDumper.md)、[GenericArgumentSubstitution](GenericArgumentSubstitution.md)
 - **对应版本**：0.29.0 之后，未发版

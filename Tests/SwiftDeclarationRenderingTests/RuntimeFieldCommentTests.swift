@@ -15,12 +15,13 @@ import SwiftSectionTestingSupport
 @Suite(.serialized, ExclusiveImageAccess(FieldCommentProbe.moduleName))
 struct RuntimeFieldCommentTests {
     /// Every field's comments, by `type.field`.
-    private static func fieldComments(expandingOffsets: Bool = false) async throws -> [String: String] {
+    private static func fieldComments(expandingOffsets: Bool = false, typeLayoutTransformer: TypeLayoutTransformer? = nil) async throws -> [String: String] {
         let machOImage = try FieldCommentProbe.loadedImage()
         var configuration = DeclarationRenderConfiguration.demangleOptions(.default)
         configuration.printFieldOffset = true
         configuration.printExpandedFieldOffsets = expandingOffsets
         configuration.printTypeLayout = true
+        configuration.typeLayoutTransformer = typeLayoutTransformer
         var comments: [String: String] = [:]
         for descriptorWrapper in try machOImage.swift.typeContextDescriptors {
             let type: TypeContextWrapper
@@ -55,6 +56,15 @@ struct RuntimeFieldCommentTests {
         }
     }
 
+    /// A type with no generic arguments has none for a thunk to read, and
+    /// what the thunk names expands like any other field: `Shelf.locked`, met
+    /// inside `Cupboard.shelf`, is one the compiler refers to by a thunk.
+    @Test func expandingAFieldOfATypeWithoutParametersGoesThroughAnAccessorThunk() async throws {
+        try #require(try FieldCommentProbe.hasAccessorThunkField(named: "locked"))
+        let comment = try #require(try await Self.fieldComments(expandingOffsets: true)["Cupboard.shelf"])
+        #expect(comment.contains("locked") && comment.contains("guarded"), "\(comment)")
+    }
+
     /// The class's own members start behind a superclass whose length another
     /// module decides, and its descriptor counts from there: the field offset
     /// vector of `Child` is at 0. Taken for "no vector", the fields had no
@@ -85,6 +95,47 @@ struct RuntimeFieldCommentTests {
         let typeLayoutLine = try #require(comment.components(separatedBy: "\n").first { $0.contains("Type Layout") }, "\(comment)")
         #expect(typeLayoutLine.contains("extraInhabitantCount: \(extraInhabitantCount))"), "\(typeLayoutLine)")
     }
+
+    /// Whether the storage can be moved bitwise depends on who counts the
+    /// referent: an object the Objective-C runtime may count cannot. A struct
+    /// of the one field is laid out like it, so its metadata is the answer.
+    @Test func anUnownedReferencesStorageIsMovedAsTheRuntimeMovesIt() async throws {
+        let comments = try await Self.fieldComments(typeLayoutTransformer: TypeLayoutTransformer { typeLayout in
+            SemanticString(components: AtomicComponent(string: "takable: \(typeLayout.flags.isBitwiseTakable), extra inhabitants: \(typeLayout.extraInhabitantCount)", type: .comment))
+        })
+        let machOImage = try FieldCommentProbe.loadedImage()
+        var checkedHolderCount = 0
+        for descriptor in try machOImage.swift.typeContextDescriptors {
+            let typeName = try descriptor.typeContextDescriptor.name(in: machOImage.context)
+            guard typeName.hasPrefix("Unowned") else { continue }
+            let accessor = try #require(try descriptor.typeContextDescriptor.metadataAccessorFunction(in: machOImage.context))
+            let typeLayout = try accessor(request: .init()).value.resolve(in: machOImage.context).valueWitnessTable(in: machOImage.context).typeLayout
+            let comment = try #require(comments["\(typeName).reference"])
+            #expect(comment.contains("takable: \(typeLayout.flags.isBitwiseTakable), extra inhabitants: \(typeLayout.extraInhabitantCount)"), "\(typeName): \(comment)")
+            checkedHolderCount += 1
+        }
+        #expect(checkedHolderCount == 6)
+    }
+
+    /// A generic type's storage is chosen before its argument is known, so an
+    /// `unowned` parameter is moved by the runtime whatever class it is bound
+    /// to.
+    @Test func anUnownedGenericParameterIsMovedLikeAnyObject() async throws {
+        let machOImage = try FieldCommentProbe.loadedImage()
+        let metadata = try StructMetadata.createInProcess(FieldCommentProbe.specializedGenericUnowned())
+        var configuration = DeclarationRenderConfiguration.demangleOptions(.default)
+        configuration.printTypeLayout = true
+        configuration.typeLayoutTransformer = TypeLayoutTransformer { typeLayout in
+            SemanticString(components: AtomicComponent(string: "takable: \(typeLayout.flags.isBitwiseTakable)", type: .comment))
+        }
+        let descriptorWrapper = try #require(try machOImage.swift.typeContextDescriptors.first { try $0.typeContextDescriptor.name(in: machOImage.context) == "GenericUnowned" })
+        guard case .struct(let descriptor) = descriptorWrapper else { throw CocoaError(.featureUnsupported) }
+        let renderer = FieldLayoutRenderer(type: try .struct(Struct(descriptor: descriptor, in: machOImage.context)), metadata: .struct(metadata), machO: machOImage, configuration: configuration)
+        let record = try #require(try descriptor.fieldDescriptor(in: machOImage.context).records(in: machOImage.context).first)
+        let comment = try await renderer.storedFieldComments(forFieldAtIndex: 0, mangledTypeName: record.mangledTypeName(in: machOImage.context), fieldOffsets: nil).string
+        let isBitwiseTakable = try metadata.asMetadataWrapper(in: .inProcess).valueWitnessTable(in: .inProcess).typeLayout.flags.isBitwiseTakable
+        #expect(comment.contains("takable: \(isBitwiseTakable)"), "\(comment)")
+    }
 }
 
 /// A library whose classes inherit from another library's, built with library
@@ -103,10 +154,12 @@ private enum FieldCommentProbe {
 
     private static let source = """
     import FieldCommentBase
+    import Foundation
 
     public struct Guarded<Value>: ~Copyable { public var value: Value }
     public struct Locked<Value>: ~Copyable { public var guarded: Guarded<Value> }
     public struct Shelf: ~Copyable { public var locked: Locked<Int> }
+    public struct Cupboard: ~Copyable { public var shelf: Shelf }
 
     public final class Referent { public init() {} }
 
@@ -115,6 +168,19 @@ private enum FieldCommentProbe {
         public unowned var unownedReference: Referent
         public unowned var optionalUnownedReference: Referent?
     }
+
+    public protocol Bound: AnyObject {}
+    open class NativeBase { public init() {} }
+    public struct UnownedNativeObject { public unowned var reference: Referent }
+    public struct UnownedObjectiveCObject { public unowned var reference: NSObject }
+    public struct UnownedAnyObject { public unowned var reference: AnyObject }
+    public struct UnownedExistential { public unowned var reference: any Bound }
+    public struct UnownedOptionalExistential { public unowned var reference: (any Bound)? }
+    public struct UnownedNativeExistential { public unowned var reference: any NativeBase & Bound }
+    public struct GenericUnowned<Element: AnyObject> { public unowned var reference: Element }
+
+    @_cdecl("fieldCommentProbeSpecializedGenericUnowned")
+    public func specializedGenericUnowned() -> UnsafeRawPointer { unsafeBitCast(GenericUnowned<Referent>.self as Any.Type, to: UnsafeRawPointer.self) }
 
     public class Child: ResilientBase { public var own: Int = 3 }
     public class GenericChild<Element>: ResilientBase { public var own: Int = 4 }
@@ -184,6 +250,10 @@ private enum FieldCommentProbe {
 
     static func specializedGenericChild() throws -> Any.Type {
         unsafeBitCast(try call("fieldCommentProbeSpecializedGenericChild", as: (@convention(c) () -> UnsafeRawPointer).self)(), to: Any.Type.self)
+    }
+
+    static func specializedGenericUnowned() throws -> Any.Type {
+        unsafeBitCast(try call("fieldCommentProbeSpecializedGenericUnowned", as: (@convention(c) () -> UnsafeRawPointer).self)(), to: Any.Type.self)
     }
 
     private static func call<Function>(_ name: String, as functionType: Function.Type) throws -> Function {

@@ -50,6 +50,6 @@ package struct ParentClassVTableCache {
             return nil
         }
 
-        return cached.vtableStart.slot(at: index)
+        return cached.vtableStart.overriddenSlot(at: index)
     }
 }

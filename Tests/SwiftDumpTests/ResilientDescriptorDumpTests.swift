@@ -17,15 +17,20 @@ import Semantic
 @Suite(.serialized, ExclusiveImageAccess(ResilientDescriptorProbe.moduleName))
 struct ResilientDescriptorDumpTests {
     private static let relativeQualifier = "relative to the class's own members"
+    private static let overriddenQualifier = "relative to the overridden class's own members"
 
     private func dumpOfChild(in machO: some MachOSwiftSectionRepresentableWithCache & FieldLayoutRenderable) async throws -> String {
+        try await dump(ofClassNamed: "Child", in: machO)
+    }
+
+    private func dump(ofClassNamed className: String, in machO: some MachOSwiftSectionRepresentableWithCache & FieldLayoutRenderable) async throws -> String {
         var configuration = DumperConfiguration.demangleOptions(.test)
         configuration.printVTableOffset = true
         for descriptorWrapper in try machO.swift.typeContextDescriptors {
-            guard case .class(let descriptor) = descriptorWrapper, try descriptor.name(in: machO.context) == "Child" else { continue }
+            guard case .class(let descriptor) = descriptorWrapper, try descriptor.name(in: machO.context) == className else { continue }
             return try await Class(descriptor: descriptor, in: machO.context).dump(using: configuration, in: machO).string
         }
-        Issue.record("no class named Child")
+        Issue.record("no class named \(className)")
         return ""
     }
 
@@ -66,6 +71,30 @@ struct ResilientDescriptorDumpTests {
         #expect(printed.contains { $0.qualifier.contains(Self.relativeQualifier) }, "\(printed)")
         // `Plain` has no superclass, and its slots are the metadata's.
         #expect(printed.contains { !$0.qualifier.contains(Self.relativeQualifier) }, "\(printed)")
+    }
+
+    /// An override fills a slot of the class that declares the method, and
+    /// that is whose members its number counts from: `Grandchild` has a slot 1
+    /// of `Child`'s and one of its own.
+    @Test func anOverridesSlotReadFromAFileNamesTheClassItIsCountedFrom() async throws {
+        let machOFile = try ResilientDescriptorProbe.machOFile()
+        let slots = vtableOffsets(in: try await dump(ofClassNamed: "Grandchild", in: machOFile))
+        #expect(slots.filter { $0.qualifier.contains(Self.overriddenQualifier) }.count == 1, "\(slots)")
+        #expect(slots.contains { $0.qualifier.contains(Self.relativeQualifier) }, "\(slots)")
+
+        var configuration = SwiftInterfaceBuilderConfiguration()
+        configuration.printConfiguration.printVTableOffset = true
+        let builder = try SwiftInterfaceBuilder(configuration: configuration, eventHandlers: [], in: machOFile)
+        try await builder.prepare()
+        let interface = try await builder.printRoot().string
+        let printed = vtableOffsets(in: interface)
+        #expect(printed.filter { $0.qualifier.contains(Self.overriddenQualifier) }.count == 1, "\(printed)")
+
+        // The superclass's slots come before the class's own in the metadata,
+        // and so do the members in them, whatever number each is given.
+        let overrideRange = try #require(interface.range(of: "override func otherMethod()"))
+        let ownMethodRange = try #require(interface.range(of: "func grandchildMethod()"))
+        #expect(overrideRange.lowerBound < ownMethodRange.lowerBound, "\(interface)")
     }
 
     /// In-process the superclass's descriptor is at hand, so the slot is the
@@ -136,6 +165,11 @@ private enum ResilientDescriptorProbe {
     open class Child: ResilientBase {
         open func ownMethod() -> Int { 7 }
         open func otherMethod() -> Int { 8 }
+    }
+
+    open class Grandchild: Child {
+        open override func otherMethod() -> Int { 9 }
+        open func grandchildMethod() -> Int { 10 }
     }
 
     struct Conformer: Described {

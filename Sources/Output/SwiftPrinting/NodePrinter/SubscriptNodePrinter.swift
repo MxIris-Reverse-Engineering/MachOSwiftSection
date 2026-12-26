@@ -32,7 +32,7 @@ struct SubscriptNodePrinter<Target: NodePrinterTarget>: MemberDeclarationNodePri
 
     static var declarationNodeKinds: Set<Node.Kind> { subscriptDeclarationNodeKinds }
 
-    init(isOverride: Bool, isClassMember: Bool = false, isFinal: Bool = false, accessorKeywords: AccessorBlockKeywords, indentation: Int, delegate: (any NodePrintableDelegate)? = nil) {
+    init(isOverride: Bool, isClassMember: Bool = false, isFinal: Bool = false, accessorKeywords: AccessorBlockKeywords, indentation: Int, parameterPackNames: Set<String> = [], delegate: (any NodePrintableDelegate)? = nil) {
         self.isOverride = isOverride
         self.isClassMember = isClassMember
         self.isFinal = isFinal
@@ -42,6 +42,7 @@ struct SubscriptNodePrinter<Target: NodePrinterTarget>: MemberDeclarationNodePri
         context.usesModuleSelectors = delegate?.usesModuleSelectors ?? false
         context.usesExistentialAny = delegate?.usesExistentialAny ?? false
         context.cImportedTypeNameSpelling = delegate?.cImportedTypeNameSpelling ?? .swiftName
+        context.knownPackParameterNames = parameterPackNames
     }
 
     init(isOverride: Bool, isClassMember: Bool = false, isFinal: Bool = false, hasSetter: Bool, indentation: Int, delegate: (any NodePrintableDelegate)? = nil) {

@@ -8,6 +8,11 @@ extension SharedCacheEvictionGroup {
     /// table, so it follows `swiftSymbolStore`.
     package static let symbolicMangling = SharedCacheEvictionGroup("symbolicMangling")
 
+    /// `ParameterPackIndex`: holds names alone. It is first built while
+    /// printing, when the indexer can no longer claim its group, so it goes
+    /// with `swiftSymbolStore`.
+    package static let parameterPacks = SharedCacheEvictionGroup("parameterPacks")
+
     /// `SymbolicDemanglerCache` and `AnonymousContextNameIndex`:
     /// the memo's values are references into the interned arena, so the
     /// group follows `internedNames`.
