@@ -32,6 +32,7 @@ TypeRelationships 回答「类型之间是什么关系」：一个类继承谁�
 | Swift 关系表 | `SwiftRelationshipTable.swift` | 表的存储与查询；对外只公开两种语言的配对，关系查询供图使用 |
 | 建表 | `SwiftRelationshipTable+Builder.swift` | 从一个 `prepare()` 过的 `SwiftDeclarationIndexer` 读声明、父类、遵守、协议细化、配对 |
 | 图的增删 | `RelationshipGraph.swift` | 按镜像路径排序存放，一种语言一张表 |
+| 名字索引 | `RecordedNameIndex.swift` | 一个名字在哪些镜像的表里有记录；查询只问这些镜像 |
 | 身份 | `RelationshipGraph+Identity.swift` | `representative(of:preferring:)`、`counterpart(of:)`、协议拷贝的选择 |
 | 查名 | `RelationshipGraph+Names.swift` | `types(named:)` |
 | 一层与继承链 | `RelationshipGraph+Queries.swift` | `directSubclasses(of:)`、`conformers(to:)`、`superclassChain(of:)` |
@@ -45,7 +46,7 @@ TypeRelationships 回答「类型之间是什么关系」：一个类继承谁�
 - **`name` 是标识，`qualifiedName` 给人看**。Objective-C 类型的两个字段都是 runtime 名；Swift 类型的 `name` 是 `mangleAsString(_:)` 的写法，不带 `$s`。
 - **没有镜像声明的 Objective-C 父类用 runtime 名**（`NSOperationQueue`），不带导入模块 `__C.`。
 - **remangle 不了的 Swift 名字拿限定名顶替**，所以父类仍留在继承链里，只是按 mangled 名查不到它。
-- **协议之间的关系按限定名对应**。遵守记录、细化记录与声明分别从不同镜像读出，限定名是三者共有的写法；`NodeReference` 不能跨 store 比较，不作键。代价是同一镜像里两个同名的私有协议会合在一起（macOS 27.2 的 SwiftUI 有四个这样的名字，AppKit 没有）。
+- **协议之间的关系按 mangled 名对应**。遵守记录、细化记录与声明分别从不同镜像读出，`NodeReference` 不能跨 store 比较，不作键；限定名分不清同一镜像里两个同名的私有协议（macOS 27.2 的 SwiftUI 有这样的名字，例如两个 `RootRendererHost`），只在 mangled 名没有任何镜像声明时才用，见「走查规则」。
 - **绑定了泛型实参的父类记两个键**：绑定后的名字与泛型类本身的名字。`superclass(ofClassNamed:)` 给的是泛型类本身，那才是类型清单里有的名字。
 
 ### 表
@@ -58,6 +59,7 @@ TypeRelationships 回答「类型之间是什么关系」：一个类继承谁�
 ### 图
 
 - **镜像按路径排序**，几个镜像都能回答时取第一个，所以答案与插入顺序无关。
+- **查询只问记有这个名字的镜像**。每一层都要到所有镜像里找子类、分类与扩展，逐张表问的话，搜整个共享缓存时类型数和镜像数一起涨，时间成平方。`RecordedNameIndex` 随表增删，`recordedNames` 必须列出表能回答的每一种键：给表加查询时漏加键，图里的镜像就会被跳过，不报错。（`namesFollowTheTables`）
 - **一个类型只有一个代表**（`representative(of:preferring:)`）：
   - 注册给 Objective-C runtime 的 Swift 类以 Swift 一面为准，模块与遵守关系都在那一面；
   - `@objc` 协议以 Objective-C 一面为准，采纳它的类与它细化的协议只记在 Objective-C metadata 里；图里没有 Objective-C 表时才退回 Swift 一面；
@@ -73,19 +75,23 @@ TypeRelationships 回答「类型之间是什么关系」：一个类继承谁�
 
 **从哪一面回答**
 
-- **列表按给定的那一面回答**：`directSubclasses`、`conformers`、`superclassChain`、`refinedProtocols` 不先换代表。`@objc` 协议的采纳者与细化的协议只记在 Objective-C 一面，从 Swift 一面问是空的，要先取 `representative(of:)`。（`conformersOfAnObjCProtocol`、`refinedProtocolsOfAnObjCProtocol`）
-- **树先换到代表**：`ancestors`、`descendants` 从代表开始走，哪一面问答案都相同。给定的是某个镜像里的协议拷贝时从那一份开始，因为调用方已经选过了。（`ancestorsOfAClass`、`descendantsOfAClass`、`protocolCopies`）
-- **图里没有镜像声明的类型照样按名字回答**：`imagePath` 为 `nil` 或指向图外的镜像时，子类、遵守者、后代仍从已有的表里查。宿主会拿别处的类型来问「我这些镜像里谁继承它」。（`typesOutsideTheGraph`）
+- **从哪一面问，答案都相同**。类与 `@objc` 协议各有两面，记录分散在两种表里：`directSubclasses` 与 `conformers` 用两面的名字查两种表，树从代表开始走。`@objc` 协议的遵守与细化只记在 Objective-C metadata 里，所以从 Swift 一面问时换到 Objective-C 一面去查。（`directSubclassesOfTheObjCSide`、`conformersOfAnObjCProtocol`、`refinedProtocolsOfAnObjCProtocol`、`descendantsOfAClass`）
+- **给定某个镜像里的协议拷贝时从那一份开始**，不换成代表，因为调用方已经选过了。（`protocolCopies`）
+- **图里没有镜像声明的类型照样按名字回答**：`imagePath` 为 `nil` 或指向图外的镜像时，子类、遵守者、后代，以及图里的镜像给它加的协议，仍从已有的表里查。宿主会拿别处的类型来问「我这些镜像里谁继承它」。这时只有给定的那一面的名字可用，另一面的名字要靠声明它的镜像配对。（`typesOutsideTheGraph`、`categoryOnAnUndeclaredSwiftClass`）
 
 **列表里有谁**
 
 - **找不到 Swift 一面的 Swift 类不进列表，留在祖先链里**。列表少一条只是少一条；链断一层，上面的全都没了，所以祖先链退回 Objective-C 一面。（`classesWithoutASwiftSide`）
-- **只列记录所在镜像自己声明的类型**。别的镜像的扩展或分类加上的遵守目前不列，祖先树也只看声明该类型的镜像记录的遵守。（`conformersOfASwiftProtocol`、`conformersOfAnObjCProtocol`、`conformancesOfAnotherImage`）
-- **Objective-C 类的子类只从 class object 读**，没有 class object 的泛型 Swift 子类目前不列。（`directSubclassesOfTheObjCSide`）
+- **别的镜像用分类或 Swift 扩展加上的遵守也算**，两个方向都有：（`conformancesOfAnotherImage`、`categoryOnAnotherImagesClass`、`categoryOnAnotherImagesSwiftClass`、`conformersAndAncestorsAgree`）
+  - `conformers` 里，记录指的类型不在记录所在的镜像时，到图里找声明它的镜像；都没有就按名字列出，`imagePath` 为 `nil`。记录在被搜的镜像里，丢掉等于瞒报。
+  - `ancestors` 的每一层先列声明镜像记录的协议，再按路径列其他镜像加的。同一层里一个协议只列一次，哪怕类自己采纳、几个分类又各加一次。
+  - Objective-C 类也有 Swift 遵守（`extension NSDate: Marking`），按 runtime 名记在 Swift 表里。
+- **单独的文件里，分类以 metadata 符号（`_$s…CN`）指别的镜像的 Swift 类**。有镜像声明就用它；没有时，记录镜像的 Swift 表若也提到这个类，就用那里的名字；再没有就不列，符号不能当成类名交出去。已加载的镜像里读到的是 runtime 名，照列。（`categoryOnAnUndeclaredSwiftClass`）
+- **两个镜像各有一个同名的 Objective-C 类时，镜像加的东西归它自己的那个**。（`categoryOnAHomonymousClass`）
+- **类的子类从 class object 与 Swift metadata 两处读，合起来去重**。泛型 Swift 类没有 class object，只有 Swift 表里有它。（`genericSubclassOfAnObjCClass`）
 - **遵守子协议不算遵守父协议**，不向上推导。（`conformanceIsNotDerived`）
-- **同一镜像里限定名相同的几个私有协议当成一个**：祖先树里每条记录都显示成最后声明的那个，遵守者合在一起。实例是 macOS 27.2 的 `SwiftUI.NSHostingView`，它分别遵守两个都叫 `RootRendererHost` 的私有协议，祖先树里却是同一个出现两次。（`protocolsOfOneQualifiedName`）
-
-「目前不列」的几种与同名协议合一，都是照 RuntimeViewer 原来的答案搬来的，由提案 `type-relationship-queries` 的第 9 步一起改正。同名协议的改法是让 `declaration(of:referencedFrom:)` 先按 mangled 名找协议，记录里的 mangled 名分得清。
+- **同一镜像里限定名相同的几个私有协议各算各的**：祖先、遵守者、细化、后代都按 mangled 名认，判环也是。实例是 macOS 27.2 的 `SwiftUI.NSHostingView`，它分别遵守两个都叫 `RootRendererHost` 的私有协议。（`protocolsOfOneQualifiedName`、`protocolRefiningItsHomonym`）
+- **记录里的协议 mangled 名没有任何镜像声明时，才按限定名找**，两个方向用同一条规则。限定名对应几个协议时只取一个（最后声明的那个），不会把它们又并到一起。（`protocolFoundByQualifiedName`）
 
 **走到哪为止**
 
@@ -96,7 +102,7 @@ TypeRelationships 回答「类型之间是什么关系」：一个类继承谁�
 **没有镜像声明的父类**
 
 - `superclassChain` 用最后一个有声明的类的 class object 补齐上面几层：每个 class object 都指向父类的 class object，不管那个镜像有没有索引。补出来的层如果有镜像声明，就是那个镜像的类。Swift 自己的根类 `_TtCs12_SwiftObject` 不算。没有 class object 的类补不了，单独的文件也只读得到最近的一个名字。（`levelsAboveAnUndeclaredSuperclass`）
-- `ancestors` 在这样的父类处结束，不补。
+- `ancestors` 在这样的父类处结束，不补上面几层；它底下只有图里的镜像给它加的协议。
 
 **名字指向哪个镜像**
 
@@ -107,7 +113,7 @@ TypeRelationships 回答「类型之间是什么关系」：一个类继承谁�
 **顺序**
 
 - 子类、遵守者、后代的每一层按限定名排序，不分大小写，同名再比原文。
-- 祖先树与细化的协议保持 metadata 里的记录顺序：先 Swift 遵守，再 Objective-C 采纳，父类在最后。这个顺序排序之后就找不回来了，宿主要按别的次序显示可以自己排。
+- 祖先树与细化的协议保持 metadata 里的记录顺序：先是声明镜像的 Swift 遵守、类自己的 Objective-C 采纳、同镜像分类加的，再是其他镜像加的（按路径，每个镜像内同样先 Swift 后 Objective-C），父类在最后。这个顺序排序之后就找不回来了，宿主要按别的次序显示可以自己排。
 
 ## 测试锚点
 
@@ -115,7 +121,7 @@ TypeRelationships 回答「类型之间是什么关系」：一个类继承谁�
 
 - `SwiftRelationshipTableTests`：建表后索引器可以释放、取消时抛错、五种来源各自的内容、配对。
 - `RelationshipGraphTests`：插入与移除、三档查名、只被引用的类型、代表与配对来回。
-- `RelationshipQueryTests`：上面「走查规则」的每一条。环与深度上限用手填的表，编译器写不出那样的镜像。
+- `RelationshipQueryTests`：上面「走查规则」的每一条。环、深度上限与退回限定名用手填的表，编译器写不出那样的镜像；分类用 `CategoryImage` 的三个 Objective-C 镜像，其中同镜像的分类靠链接选项留着不并进类里。
 
 ## 相关文档
 

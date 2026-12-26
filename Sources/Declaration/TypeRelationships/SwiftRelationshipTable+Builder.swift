@@ -89,7 +89,7 @@ extension SwiftRelationshipTable.Builder {
             for typeName in typeNames {
                 let conformer = typesByTypeName[typeName] ?? conformingType(named: typeName)
                 typesByTypeName[typeName] = conformer
-                conformersByProtocolQualifiedName[conformedProtocol.qualifiedName, default: []].append(conformer)
+                conformersByProtocolName[conformedProtocol.name, default: []].append(conformer)
             }
         }
         for (typeName, protocolNames) in indexer.conformingProtocolNamesByTypeName {
@@ -126,12 +126,12 @@ extension SwiftRelationshipTable.Builder {
                 continue
             }
             for refinedProtocol in refinedProtocols(of: protocolType, in: indexer.machO) {
-                refinedProtocolsByProtocolQualifiedName[refiningProtocol.qualifiedName, default: []].append(refinedProtocol)
+                refinedProtocolsByProtocolName[refiningProtocol.name, default: []].append(refinedProtocol)
                 switch refinedProtocol.kind {
                 case .objcProtocol:
                     refiningProtocolsByObjCProtocolName[refinedProtocol.name, default: []].append(refiningProtocol)
                 default:
-                    refiningProtocolsBySwiftProtocolQualifiedName[refinedProtocol.qualifiedName, default: []].append(refiningProtocol)
+                    refiningProtocolsBySwiftProtocolName[refinedProtocol.name, default: []].append(refiningProtocol)
                 }
             }
         }

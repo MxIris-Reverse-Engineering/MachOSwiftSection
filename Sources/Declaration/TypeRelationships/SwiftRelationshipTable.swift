@@ -49,6 +49,8 @@ public struct SwiftRelationshipTable: Sendable {
 
     private let declaredProtocolsByQualifiedName: [String: RelatedType]
 
+    private let referencedProtocolsByQualifiedName: [String: [RelatedType]]
+
     private let superclassesByClassName: [String: RelatedType]
 
     private let subclassesBySwiftClassName: [String: [RelatedType]]
@@ -57,11 +59,11 @@ public struct SwiftRelationshipTable: Sendable {
 
     private let conformedProtocolsByTypeName: [String: [RelatedType]]
 
-    private let conformersByProtocolQualifiedName: [String: [RelatedType]]
+    private let conformersByProtocolName: [String: [RelatedType]]
 
-    private let refinedProtocolsByProtocolQualifiedName: [String: [RelatedType]]
+    private let refinedProtocolsByProtocolName: [String: [RelatedType]]
 
-    private let refiningProtocolsBySwiftProtocolQualifiedName: [String: [RelatedType]]
+    private let refiningProtocolsBySwiftProtocolName: [String: [RelatedType]]
 
     private let refiningProtocolsByObjCProtocolName: [String: [RelatedType]]
 
@@ -102,12 +104,28 @@ public struct SwiftRelationshipTable: Sendable {
 
     // MARK: - Relationships
 
+    /// Every name the table has an answer about: runtime, mangled and, for a
+    /// protocol, qualified ones.
+    var recordedNames: Set<String> {
+        var names = Set(declaredEntriesByName.keys)
+        names.formUnion(declaredProtocolsByQualifiedName.keys)
+        names.formUnion(referencedProtocolsByQualifiedName.keys)
+        names.formUnion(subclassesBySwiftClassName.keys)
+        names.formUnion(subclassesByObjCClassName.keys)
+        names.formUnion(conformedProtocolsByTypeName.keys)
+        names.formUnion(conformersByProtocolName.keys)
+        names.formUnion(refiningProtocolsBySwiftProtocolName.keys)
+        names.formUnion(refiningProtocolsByObjCProtocolName.keys)
+        names.formUnion(swiftClassNamesByObjCClassName.keys)
+        names.formUnion(swiftProtocolNamesByObjCProtocolName.keys)
+        return names
+    }
+
     // A type of another image, and any Objective-C one, comes without an image
     // path: which image declares it is for the graph to find.
     //
-    // Types are asked about by mangled name and protocols by qualified name,
-    // the one spelling a conformance, a refinement and a declaration share
-    // whichever image each of them is read from.
+    // Types and protocols are asked about by mangled name, which tells two
+    // private ones of one qualified name apart.
 
     /// The type or protocol the image declares under this mangled name.
     func declaredType(named mangledName: String) -> RelatedType? {
@@ -118,6 +136,12 @@ public struct SwiftRelationshipTable: Sendable {
     /// last of them when the image has two private ones of one name.
     func declaredProtocol(withQualifiedName qualifiedName: String) -> RelatedType? {
         declaredProtocolsByQualifiedName[qualifiedName]
+    }
+
+    /// The Swift protocols of this qualified name that a relationship of the
+    /// image names by a mangled name the image does not declare.
+    func referencedProtocols(withQualifiedName qualifiedName: String) -> [RelatedType] {
+        referencedProtocolsByQualifiedName[qualifiedName] ?? []
     }
 
     /// The superclass of a class the image declares: the generic class itself
@@ -140,27 +164,28 @@ public struct SwiftRelationshipTable: Sendable {
     }
 
     /// The Swift protocols this image makes the type conform to, in record
-    /// order. The type can be another image's.
+    /// order. The type can be another image's; an Objective-C class goes by its
+    /// runtime name.
     func conformedProtocols(ofTypeNamed name: String) -> [RelatedType] {
         conformedProtocolsByTypeName[name] ?? []
     }
 
     /// The types this image makes conform to a Swift protocol, in record
     /// order, another image's included.
-    func conformers(toProtocolWithQualifiedName qualifiedName: String) -> [RelatedType] {
-        conformersByProtocolQualifiedName[qualifiedName] ?? []
+    func conformers(toProtocolNamed mangledName: String) -> [RelatedType] {
+        conformersByProtocolName[mangledName] ?? []
     }
 
     /// The protocols a Swift protocol of the image refines, Objective-C ones
     /// included. Empty for an `@objc` protocol, whose refinements are in its
     /// Objective-C metadata.
-    func refinedProtocols(ofProtocolWithQualifiedName qualifiedName: String) -> [RelatedType] {
-        refinedProtocolsByProtocolQualifiedName[qualifiedName] ?? []
+    func refinedProtocols(ofProtocolNamed mangledName: String) -> [RelatedType] {
+        refinedProtocolsByProtocolName[mangledName] ?? []
     }
 
     /// The image's Swift protocols refining a Swift protocol.
-    func protocols(refiningSwiftProtocolWithQualifiedName qualifiedName: String) -> [RelatedType] {
-        refiningProtocolsBySwiftProtocolQualifiedName[qualifiedName] ?? []
+    func protocols(refiningSwiftProtocolNamed mangledName: String) -> [RelatedType] {
+        refiningProtocolsBySwiftProtocolName[mangledName] ?? []
     }
 
     /// The image's Swift protocols refining an Objective-C protocol.
@@ -213,11 +238,11 @@ extension SwiftRelationshipTable {
 
         var conformedProtocolsByTypeName: [String: OrderedSet<RelatedType>] = [:]
 
-        var conformersByProtocolQualifiedName: [String: OrderedSet<RelatedType>] = [:]
+        var conformersByProtocolName: [String: OrderedSet<RelatedType>] = [:]
 
-        var refinedProtocolsByProtocolQualifiedName: [String: OrderedSet<RelatedType>] = [:]
+        var refinedProtocolsByProtocolName: [String: OrderedSet<RelatedType>] = [:]
 
-        var refiningProtocolsBySwiftProtocolQualifiedName: [String: OrderedSet<RelatedType>] = [:]
+        var refiningProtocolsBySwiftProtocolName: [String: OrderedSet<RelatedType>] = [:]
 
         var refiningProtocolsByObjCProtocolName: [String: OrderedSet<RelatedType>] = [:]
 
@@ -239,13 +264,14 @@ extension SwiftRelationshipTable {
                 referencedObjCClassNames: referencedObjCClassNames,
                 referencedObjCProtocolNames: referencedObjCProtocolNames,
                 declaredProtocolsByQualifiedName: declaredProtocolsByQualifiedName,
+                referencedProtocolsByQualifiedName: Dictionary(grouping: referencedEntriesByName.values.map(\.type).filter { $0.kind == .swiftProtocol }, by: \.qualifiedName),
                 superclassesByClassName: superclassesByClassName,
                 subclassesBySwiftClassName: subclassesBySwiftClassName.mapValues(\.elements),
                 subclassesByObjCClassName: subclassesByObjCClassName.mapValues(\.elements),
                 conformedProtocolsByTypeName: conformedProtocolsByTypeName.mapValues(\.elements),
-                conformersByProtocolQualifiedName: conformersByProtocolQualifiedName.mapValues(\.elements),
-                refinedProtocolsByProtocolQualifiedName: refinedProtocolsByProtocolQualifiedName.mapValues(\.elements),
-                refiningProtocolsBySwiftProtocolQualifiedName: refiningProtocolsBySwiftProtocolQualifiedName.mapValues(\.elements),
+                conformersByProtocolName: conformersByProtocolName.mapValues(\.elements),
+                refinedProtocolsByProtocolName: refinedProtocolsByProtocolName.mapValues(\.elements),
+                refiningProtocolsBySwiftProtocolName: refiningProtocolsBySwiftProtocolName.mapValues(\.elements),
                 refiningProtocolsByObjCProtocolName: refiningProtocolsByObjCProtocolName.mapValues(\.elements),
                 objcClassNamesBySwiftClassName: Dictionary(objcClassNamesBySwiftClassName.map { ($0.key, $0.value) }) { first, _ in first },
                 swiftClassNamesByObjCClassName: Dictionary(objcClassNamesBySwiftClassName.map { ($0.value, $0.key) }) { first, _ in first },

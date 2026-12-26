@@ -32,8 +32,7 @@ extension RelationshipGraph {
         var classes: [RelatedType] = []
         var protocols: [RelatedType] = []
         for (imagePath, tables) in tablesByImagePath {
-            let isClass = tables.objcTable?.containsClass(named: name) == true || tables.swiftTable?.swiftClassName(ofObjCClassNamed: name) != nil
-            if isClass {
+            if tables.declaresClass(withRuntimeName: name) {
                 classes.append(.objcClass(named: name, imagePath: imagePath))
             }
             if let protocolName = tables.swiftTable?.swiftProtocolName(ofObjCProtocolNamed: name),

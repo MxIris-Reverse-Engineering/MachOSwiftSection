@@ -9,37 +9,24 @@ extension RelationshipGraph {
 
     /// The classes whose superclass is `type`, by qualified name.
     ///
-    /// Answered for the side of the class that `type` is: an Objective-C class
-    /// from the class objects of the images, a Swift class from their Swift
-    /// metadata. A generic Swift class has no class object, so one deriving
-    /// from an Objective-C class is not listed. A class without the Swift side
-    /// its class object promises is left out, as when its image has no Swift
-    /// table.
+    /// The same for either side of a class: read from the class objects of the
+    /// images and from their Swift metadata, which also has the classes without
+    /// a class object, as a generic one. A class without the Swift side its
+    /// class object promises is left out, as when its image has no Swift table.
     ///
     /// - Returns: Empty for a type that is not a class.
     public func directSubclasses(of type: RelatedType) -> [RelatedType] {
+        guard type.kind == .objcClass || type.kind == .swiftClass else { return [] }
+        let names = classNames(of: type)
         var subclasses: OrderedSet<RelatedType> = []
-        switch type.kind {
-        case .objcClass:
-            var classNames = [type.name]
-            if let swiftClass = counterpart(of: type) {
-                // What a standalone file records for another image's class.
-                classNames.append(Self.classMetadataSymbol(ofClassNamed: swiftClass.name))
+        for (imagePath, tables) in tables(recordingAnyOf: names.allNames) {
+            if let objcTable = tables.objcTable {
+                subclasses.append(contentsOf: listedClasses(names.namesInObjCTables.flatMap(objcTable.directSubclasses(ofClassNamed:)), referencedFrom: imagePath))
             }
-            for tables in tablesByImagePath.values {
-                guard let objcTable = tables.objcTable else { continue }
-                subclasses.append(contentsOf: classNames.flatMap(objcTable.directSubclasses(ofClassNamed:)).compactMap { listedClass($0, in: tables) })
+            if let swiftTable = tables.swiftTable {
+                subclasses.append(contentsOf: names.mangledName.map(swiftTable.directSubclasses(ofSwiftClassNamed:)) ?? [])
+                subclasses.append(contentsOf: names.runtimeName.map(swiftTable.directSubclasses(ofObjCClassNamed:)) ?? [])
             }
-        case .swiftClass:
-            for tables in tablesByImagePath.values {
-                guard let swiftTable = tables.swiftTable else { continue }
-                subclasses.append(contentsOf: swiftTable.directSubclasses(ofSwiftClassNamed: type.name))
-            }
-        case .objcProtocol,
-             .swiftProtocol,
-             .swiftStruct,
-             .swiftEnum:
-            break
         }
         return subclasses.sortedByQualifiedName()
     }
@@ -47,48 +34,73 @@ extension RelationshipGraph {
     /// The types that declare a conformance to `type` themselves, by qualified
     /// name. A conformance to a protocol refining it does not count.
     ///
-    /// Answered for the side of the protocol that `type` is. The adopters of an
-    /// `@objc` protocol are recorded for its Objective-C side only, which
-    /// ``representative(of:preferring:)`` leads to. A conformance another image
-    /// than the type's own declares is left out, by a category as well as by an
-    /// extension.
+    /// The same for either side of an `@objc` protocol. A conformance that
+    /// another image than the type's own adds, by a category or an extension,
+    /// counts; a type no image of the graph declares is listed with no image
+    /// path. Two cases are left out: a class without the Swift side its class
+    /// object promises, as in ``directSubclasses(of:)``, and a Swift class that
+    /// a standalone file's category knows by nothing but a symbol.
     ///
     /// - Returns: Empty for a type that is not a protocol.
     public func conformers(to type: RelatedType) -> [RelatedType] {
-        var conformers: OrderedSet<RelatedType> = []
         switch type.kind {
         case .objcProtocol:
-            for tables in tablesByImagePath.values {
-                guard let objcTable = tables.objcTable else { continue }
-                conformers.append(contentsOf: objcTable.adopters(ofProtocolNamed: type.name).compactMap { listedClass($0, in: tables) })
-            }
+            return conformers(toObjCProtocolNamed: type.name)
         case .swiftProtocol:
-            let qualifiedName = declaredSwiftType(named: type.name, inImageAt: type.imagePath)?.type.qualifiedName ?? type.qualifiedName
-            for tables in tablesByImagePath.values {
-                guard let swiftTable = tables.swiftTable else { continue }
-                conformers.append(contentsOf: swiftTable.conformers(toProtocolWithQualifiedName: qualifiedName).filter { $0.imagePath != nil })
+            let swiftProtocol = declaration(of: type, referencedFrom: type.imagePath)
+            if let objcProtocol = counterpart(of: swiftProtocol) {
+                // Adopting an @objc protocol leaves no Swift conformance record.
+                return conformers(toObjCProtocolNamed: objcProtocol.name)
             }
+            var conformers: OrderedSet<RelatedType> = []
+            // By the qualified name for images that spell the mangled one in
+            // another way.
+            for (imagePath, tables) in tables(recordingAnyOf: [swiftProtocol.name, swiftProtocol.qualifiedName]) {
+                guard let swiftTable = tables.swiftTable else { continue }
+                conformers.append(contentsOf: recordedNames(ofSwiftProtocol: swiftProtocol, in: swiftTable)
+                    .flatMap(swiftTable.conformers(toProtocolNamed:))
+                    .compactMap { listedType(for: $0, referencedFrom: imagePath) })
+            }
+            return conformers.sortedByQualifiedName()
         case .objcClass,
              .swiftClass,
              .swiftStruct,
              .swiftEnum:
-            break
+            return []
+        }
+    }
+
+    private func conformers(toObjCProtocolNamed runtimeName: String) -> [RelatedType] {
+        var conformers: OrderedSet<RelatedType> = []
+        for (imagePath, tables) in tables(recordingAnyOf: [runtimeName]) {
+            guard let objcTable = tables.objcTable else { continue }
+            conformers.append(contentsOf: listedClasses(objcTable.adopters(ofProtocolNamed: runtimeName), referencedFrom: imagePath))
         }
         return conformers.sortedByQualifiedName()
     }
 
-    /// The class an Objective-C relationship of `tables`' image names, when
-    /// that image declares it: by its Swift side if it is a Swift class, and
-    /// not at all when that side is missing. A list loses one row that way; an
-    /// ancestor chain would lose every level above, so ``superclass(of:)``
-    /// falls back to the Objective-C side instead.
-    private func listedClass(_ reference: ObjCRelationshipTable.ClassReference, in tables: ImageTables) -> RelatedType? {
-        guard let objcTable = tables.objcTable, objcTable.containsClass(named: reference.className) else { return nil }
-        if let swiftTable = tables.swiftTable,
-           let swiftClass = swiftTable.swiftClassName(ofObjCClassNamed: reference.className).flatMap(swiftTable.declaredType(named:)) {
-            return swiftClass
+    private func listedClasses(_ references: [ObjCRelationshipTable.ClassReference], referencedFrom imagePath: String) -> [RelatedType] {
+        references.compactMap { listedType(for: .objcClass(named: $0.className, imagePath: nil), referencedFrom: imagePath) }
+    }
+
+    /// What a list shows for a type that a relationship recorded by the image
+    /// at `imagePath` names: its declaration, whichever image has it, or the
+    /// bare name when none does.
+    ///
+    /// Not at all for a class object whose image does not give its Swift side.
+    /// A list loses one row that way; an ancestor chain would lose every level
+    /// above, so ``superclass(of:)`` falls back to the Objective-C side instead.
+    private func listedType(for type: RelatedType, referencedFrom imagePath: String) -> RelatedType? {
+        let declaredType = declaration(of: type, referencedFrom: imagePath)
+        guard declaredType.kind == .objcClass else { return declaredType }
+        if let declaringImagePath = declaredType.imagePath {
+            let isSwiftClass = tablesByImagePath[declaringImagePath]?.objcTable?.isSwiftStableClass(named: declaredType.name) == true
+            return isSwiftClass ? nil : declaredType
         }
-        return reference.isSwiftStable ? nil : .objcClass(named: reference.className, imagePath: objcTable.imagePath)
+        // A symbol is no name to give out; the image may know the class by a
+        // proper one from its Swift metadata.
+        guard let mangledName = Self.mangledName(ofClassMetadataSymbol: declaredType.name) else { return declaredType }
+        return tablesByImagePath[imagePath]?.swiftTable?.referencedEntriesByName[mangledName]?.type
     }
 
     // MARK: - Superclasses

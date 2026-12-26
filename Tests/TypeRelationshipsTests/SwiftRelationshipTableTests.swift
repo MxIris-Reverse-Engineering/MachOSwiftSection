@@ -63,6 +63,8 @@ struct SwiftRelationshipTableTests {
         }
         #expect(table.declaredProtocol(withQualifiedName: "RelationshipDependent.Marking") == .dependent(.swiftProtocol, "Marking"))
         #expect(table.declaredType(named: RelatedType.base(.swiftClass, "Root").name) == nil)
+        #expect(table.referencedProtocols(withQualifiedName: "RelationshipBase.Writable") == [.undeclaredBase(.swiftProtocol, "Writable")])
+        #expect(table.referencedProtocols(withQualifiedName: "RelationshipDependent.Marking").isEmpty)
     }
 
     // MARK: - Superclasses
@@ -103,7 +105,7 @@ struct SwiftRelationshipTableTests {
 
     @Test("a protocol's conformers include the types of other images this one extends", arguments: Reader.allCases)
     func conformers(reader: Reader) async throws {
-        let conformers = try await table(of: .dependent, readBy: reader).conformers(toProtocolWithQualifiedName: "RelationshipDependent.Marking")
+        let conformers = try await table(of: .dependent, readBy: reader).conformers(toProtocolNamed: RelatedType.dependent(.swiftProtocol, "Marking").name)
         let localTypes = conformers.filter { $0.qualifiedName.contains("Visitor") }
 
         #expect(localTypes.map(\.kind) == [.swiftStruct])
@@ -136,15 +138,37 @@ struct SwiftRelationshipTableTests {
         let table = try await table(of: .dependent, readBy: reader)
         let observingRuntimeName = "_TtP16RelationshipBase9Observing_"
 
-        #expect(table.refinedProtocols(ofProtocolWithQualifiedName: "RelationshipDependent.Marking") == [.undeclaredBase(.swiftProtocol, "Writable")])
-        #expect(Set(table.refinedProtocols(ofProtocolWithQualifiedName: "RelationshipDependent.Watching")) == [
+        #expect(table.refinedProtocols(ofProtocolNamed: RelatedType.dependent(.swiftProtocol, "Marking").name) == [.undeclaredBase(.swiftProtocol, "Writable")])
+        #expect(Set(table.refinedProtocols(ofProtocolNamed: RelatedType.dependent(.swiftProtocol, "Watching").name)) == [
             .objcProtocol(observingRuntimeName), .undeclaredBase(.swiftProtocol, "Readable"),
         ])
-        #expect(table.protocols(refiningSwiftProtocolWithQualifiedName: "RelationshipBase.Writable") == [.dependent(.swiftProtocol, "Marking")])
+        #expect(table.protocols(refiningSwiftProtocolNamed: RelatedType.base(.swiftProtocol, "Writable").name) == [.dependent(.swiftProtocol, "Marking")])
         #expect(table.protocols(refiningObjCProtocolNamed: observingRuntimeName) == [.dependent(.swiftProtocol, "Watching")])
 
         let baseTable = try await self.table(of: .base, readBy: reader)
-        #expect(baseTable.refinedProtocols(ofProtocolWithQualifiedName: "RelationshipBase.Writable") == [.base(.swiftProtocol, "Readable")])
+        #expect(baseTable.refinedProtocols(ofProtocolNamed: RelatedType.base(.swiftProtocol, "Writable").name) == [.base(.swiftProtocol, "Readable")])
+    }
+
+    // MARK: - Recorded Names
+
+    /// Each of them is a key of one kind of relationship. A graph passes over
+    /// an image for a name its table does not list.
+    @Test("the names a table answers about include those of every kind of relationship", arguments: Reader.allCases)
+    func recordedNames(reader: Reader) async throws {
+        let names = try await table(of: .dependent, readBy: reader).recordedNames
+
+        #expect(names.isSuperset(of: [
+            RelatedType.dependent(.swiftStruct, "Token").name,
+            // Superclasses.
+            RelatedType.base(.swiftClass, "Root").name, "NSFormatter",
+            // A type of another image and a protocol conformed to.
+            "NSDate", "s23CustomStringConvertibleP",
+            // Refined protocols, and a protocol by its qualified name.
+            RelatedType.base(.swiftProtocol, "Writable").name, "_TtP16RelationshipBase9Observing_", "RelationshipBase.Writable",
+            // The runtime name of a class.
+            "RDButton",
+        ]))
+        #expect(!names.contains("NSOperation"))
     }
 
     // MARK: - Objective-C Pairs

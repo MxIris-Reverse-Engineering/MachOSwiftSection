@@ -9,21 +9,22 @@ struct RelationshipWalkPath {
     /// a damaged image; no real hierarchy comes near it.
     static let maximumDepth = 64
 
-    /// What tells one type from another along a path. A class and a protocol of
-    /// one name are two types. Swift protocols go by qualified name, the
-    /// spelling their relationships are recorded under.
-    private enum Identity: Hashable {
+    /// What tells one type from another along a path, and on one level of a
+    /// tree. A class and a protocol of one runtime name are two types, while
+    /// the copies of an Objective-C protocol are one. Swift types go by mangled
+    /// name: two private ones of one qualified name are two.
+    enum Identity: Hashable {
         case objcClass(name: String)
         case objcProtocol(name: String)
         case swiftType(name: String)
-        case swiftProtocol(qualifiedName: String)
+        case swiftProtocol(name: String)
 
         init(_ type: RelatedType) {
             switch type.kind {
             case .objcClass: self = .objcClass(name: type.name)
             case .objcProtocol: self = .objcProtocol(name: type.name)
             case .swiftClass, .swiftStruct, .swiftEnum: self = .swiftType(name: type.name)
-            case .swiftProtocol: self = .swiftProtocol(qualifiedName: type.qualifiedName)
+            case .swiftProtocol: self = .swiftProtocol(name: type.name)
             }
         }
     }

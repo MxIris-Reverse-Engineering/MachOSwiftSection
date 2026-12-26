@@ -46,6 +46,8 @@ enum TypeRelationshipsFixture {
     open class PlainView: NSObject { public override init() { super.init() } }
     @objc(RBPanel) open class RenamedPanel: PlainView {}
     open class Box<Element> { public init() {} }
+    open class Cabinet { public init() {} }
+    open class Drawer { public init() {} }
 
     public struct Value: Writable {}
     public struct Token {}
@@ -65,12 +67,17 @@ enum TypeRelationshipsFixture {
     public class IntegerBox: Box<Int> {}
     public class Queue: OperationQueue, @unchecked Sendable {}
     public class AttributedText: NSMutableAttributedString, @unchecked Sendable {}
+    public class PlainFormatter: Formatter, @unchecked Sendable {}
+    public class GenericFormatter<Content>: Formatter, @unchecked Sendable {}
+    public class OakCabinet: Cabinet {}
 
     public struct Token: Marking {}
     public enum Choice: Marking { case first }
     extension Value: Marking {}
     extension NSDate: Marking {}
     extension NSData: Observing { public func observe() {} }
+    extension Cabinet: RBDelegating {}
+    extension Drawer: RBDelegating {}
 
     public struct Holder {
         public func makeVisitor(of value: Swift.Int) -> Any {
@@ -181,6 +188,100 @@ enum TypeRelationshipsFixture {
         """)
     }
 
+    // MARK: - Categories
+
+    /// The images of a class written in Objective-C, `RODocument`.
+    enum CategoryImage: String, CaseIterable {
+        /// Declares the class and extends it by a category the linker was told
+        /// to leave apart, as the compiler driver does not by default.
+        case declaring = "RelationshipObjCDeclaring"
+
+        /// Extends the class of the declaring image.
+        case extending = "RelationshipObjCExtending"
+
+        /// Declares another class by the name and extends that one.
+        case homonymous = "RelationshipObjCHomonymous"
+
+        var path: String { "/Fixture/\(rawValue)" }
+
+        fileprivate var source: String {
+            let declarations = """
+            #import <Foundation/Foundation.h>
+            @protocol ROArchiving
+            @end
+            @protocol ROExporting
+            @end
+            @protocol ROSharing
+            @end
+            @protocol ROUnrelated
+            @end
+            """
+            let classInterface = """
+            @interface RODocument : NSObject <ROArchiving>
+            @end
+            """
+            let implementation = switch self {
+            case .declaring: """
+                \(classInterface)
+                @implementation RODocument
+                @end
+                @interface RODocument (Exporting) <ROExporting>
+                @end
+                @implementation RODocument (Exporting)
+                @end
+                """
+            case .extending: """
+                \(classInterface)
+                @interface RODocument (Sharing) <ROSharing, ROArchiving>
+                @end
+                @implementation RODocument (Sharing)
+                @end
+                """
+            case .homonymous: """
+                @interface RODocument : NSObject
+                @end
+                @implementation RODocument
+                @end
+                @interface RODocument (Unrelated) <ROUnrelated>
+                @end
+                @implementation RODocument (Unrelated)
+                @end
+                """
+            }
+            return declarations + "\n" + implementation
+        }
+
+        fileprivate func libraryURL() throws -> URL {
+            var arguments = ["-framework", "Foundation", "-Wl,-no_objc_category_merging"]
+            if self == .extending {
+                let declaringDirectory = try Self.declaring.libraryURL().deletingLastPathComponent().path
+                arguments += ["-L", declaringDirectory, "-l\(Self.declaring.rawValue)", "-Wl,-rpath,\(declaringDirectory)"]
+            }
+            return try FixtureCompiler.shared.dynamicLibrary(
+                named: rawValue,
+                language: .c,
+                sourceFiles: [FixtureSourceFile(name: "\(rawValue).m", contents: source)],
+                arguments: arguments
+            )
+        }
+    }
+
+    /// The graph of `images`, whose tables are Objective-C ones only.
+    static func graph(ofCategoryImages images: [CategoryImage], readBy reader: Reader) async throws -> RelationshipGraph {
+        var graph = RelationshipGraph()
+        for image in images {
+            let libraryURL = try image.libraryURL()
+            switch reader {
+            case .file:
+                try await graph.insert(objcTable(of: HostSlice.machOFile(at: libraryURL), imagePath: image.path))
+            case .loadedImage:
+                try #require(dlopen(libraryURL.path, RTLD_NOW) != nil, "\(image.rawValue) does not load")
+                try await graph.insert(objcTable(of: #require(MachOImage(name: "lib\(image.rawValue)")), imagePath: image.path))
+            }
+        }
+        return graph
+    }
+
     private static func objcTable(ofLibraryNamed libraryName: String, imagePath: String, source: String) async throws -> ObjCRelationshipTable {
         let libraryURL = try FixtureCompiler.shared.dynamicLibrary(
             named: libraryName,
@@ -192,14 +293,26 @@ enum TypeRelationshipsFixture {
     }
 
     /// The table of a library with two private protocols of one name, one in
-    /// each source file, and a class conforming to both.
+    /// each source file: a class conforms to both, a struct to the first alone,
+    /// each refines a protocol of its own, and the first is refined by another.
     static func swiftTableOfHomonymousProtocols() async throws -> SwiftRelationshipTable {
         let libraryURL = try FixtureCompiler.shared.dynamicLibrary(
             named: "RelationshipHomonyms",
             language: .swift,
             sourceFiles: [
-                FixtureSourceFile(name: "First.swift", contents: "public class Conformer {}\nprivate protocol Homonym {}\nextension Conformer: Homonym {}"),
-                FixtureSourceFile(name: "Second.swift", contents: "private protocol Homonym {}\nextension Conformer: Homonym {}"),
+                FixtureSourceFile(name: "First.swift", contents: """
+                public class Conformer {}
+                public protocol OfFirst {}
+                private protocol Homonym: OfFirst {}
+                private protocol Refining: Homonym {}
+                extension Conformer: Homonym {}
+                public struct FirstOnly: Homonym {}
+                """),
+                FixtureSourceFile(name: "Second.swift", contents: """
+                public protocol OfSecond {}
+                private protocol Homonym: OfSecond {}
+                extension Conformer: Homonym {}
+                """),
             ]
         )
         return try await swiftTable(of: HostSlice.machOFile(at: libraryURL), imagePath: "/Fixture/Homonyms")

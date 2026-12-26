@@ -11,14 +11,15 @@ extension RelationshipGraph {
     ///
     /// Starts from the ``representative(of:preferring:)`` of `type`, or from
     /// the image's own copy when `type` is an Objective-C protocol its image
-    /// carries. A level lists the protocols in the order the metadata records
-    /// them, the Objective-C ones of a Swift class after the Swift ones, and
-    /// the superclass last, with its own ancestors underneath.
+    /// carries. A level lists each protocol once: first those the image
+    /// declaring the type records, in the order of the metadata and the
+    /// Objective-C ones of a class after the Swift ones, then those the other
+    /// images' extensions and categories add, by image path. The superclass is
+    /// last, with its own ancestors underneath.
     ///
-    /// The protocols of a type are those the image declaring it records; one
-    /// that another image's extension or category adds is not listed. A
-    /// superclass no image declares ends the tree;
-    /// ``superclassChain(of:)`` names the ones above it as well.
+    /// A superclass no image declares ends the tree, with nothing but the
+    /// protocols the images add to it underneath; ``superclassChain(of:)``
+    /// names the ones above it as well.
     ///
     /// - Throws: `CancellationError` when the task is cancelled, and nothing
     ///   else.
@@ -29,20 +30,18 @@ extension RelationshipGraph {
     }
 
     /// The protocols a protocol refines, each with the ones it refines
-    /// underneath, in the order the metadata records them.
-    ///
-    /// Answered for the side of the protocol that `type` is: the refinements
-    /// of an `@objc` protocol are recorded for its Objective-C side only, which
-    /// ``representative(of:preferring:)`` leads to.
+    /// underneath, in the order the metadata records them. The same for either
+    /// side of an `@objc` protocol, and the same as ``ancestors(of:)``.
     ///
     /// - Returns: Empty for a type that is not a protocol.
     /// - Throws: `CancellationError` when the task is cancelled, and nothing
     ///   else.
     public func refinedProtocols(of type: RelatedType) throws -> [RelationshipNode] {
-        try Task.checkCancellation()
-        guard type.kind == .objcProtocol || type.kind == .swiftProtocol else { return [] }
-        let declaredProtocol = type.kind == .objcProtocol ? startingType(for: type) : declaredSwiftType(named: type.name, inImageAt: type.imagePath)?.type ?? type
-        return try refinedProtocolNodes(of: declaredProtocol, path: RelationshipWalkPath(startingAt: declaredProtocol))
+        guard type.kind == .objcProtocol || type.kind == .swiftProtocol else {
+            try Task.checkCancellation()
+            return []
+        }
+        return try ancestors(of: type)
     }
 
     /// Every transitive subclass of a class, or every protocol refining a
@@ -64,10 +63,20 @@ extension RelationshipGraph {
     /// The type a walk from `type` starts at. A caller that holds one image's
     /// copy of an Objective-C protocol chose it, so it is kept.
     private func startingType(for type: RelatedType) -> RelatedType {
-        guard type.kind == .objcProtocol, let imagePath = type.imagePath,
-              tablesByImagePath[imagePath]?.objcTable?.adoptedProtocolNames(ofProtocolNamed: type.name) != nil
-        else { return representative(of: type) }
-        return type
+        switch type.kind {
+        case .objcProtocol:
+            if let imagePath = type.imagePath, tablesByImagePath[imagePath]?.objcTable?.adoptedProtocolNames(ofProtocolNamed: type.name) != nil {
+                return type
+            }
+            return representative(of: type)
+        case .swiftProtocol:
+            return representative(of: declaration(of: type, referencedFrom: type.imagePath))
+        case .objcClass,
+             .swiftClass,
+             .swiftStruct,
+             .swiftEnum:
+            return representative(of: type)
+        }
     }
 
     // MARK: - Ancestors
@@ -89,21 +98,46 @@ extension RelationshipGraph {
         }
     }
 
-    /// The protocols of a class, struct or enum. Adopting an Objective-C
-    /// protocol leaves no Swift conformance record: a Swift class's are written
-    /// into its class object.
+    /// The protocols of a class, struct or enum: those the image declaring it
+    /// records, then those the other images add. Adopting an Objective-C
+    /// protocol leaves no Swift conformance record; it is written into the
+    /// class object or into a category.
     private func adoptedProtocolNodes(of type: RelatedType, path: RelationshipWalkPath) throws -> [RelationshipNode] {
-        guard type.kind != .objcClass else {
-            guard let objcTable = objcTable(declaringClassNamed: type.name, inImageAt: type.imagePath) else { return [] }
-            return try protocolNodes(for: objcTable.adoptedProtocols(ofClassNamed: type.name), referencedFrom: objcTable.imagePath, path: path)
+        let isClass = type.kind == .objcClass || type.kind == .swiftClass
+        let names = isClass ? classNames(of: type) : ClassNames(mangledName: type.name)
+        var nodes: [RelationshipNode] = []
+        var listedProtocols: Set<RelationshipWalkPath.Identity> = []
+
+        func appendProtocols(recordedBy tables: ImageTables, ofImageAt imagePath: String) throws {
+            let isDeclaringImage = imagePath == type.imagePath
+            var namesHere = names
+            if !isDeclaringImage, let runtimeName = names.runtimeName, tables.declaresClass(withRuntimeName: runtimeName) {
+                // The image means its own class by the name.
+                namesHere.runtimeName = nil
+            }
+
+            var protocols: [RelatedType] = []
+            if let swiftTable = tables.swiftTable {
+                protocols += namesHere.namesInSwiftTables.flatMap(swiftTable.conformedProtocols(ofTypeNamed:))
+            }
+            if isClass, let objcTable = tables.objcTable {
+                var protocolNames: [String] = []
+                if isDeclaringImage, let runtimeName = namesHere.runtimeName {
+                    protocolNames += objcTable.adoptedProtocolNames(ofClassNamed: runtimeName)
+                }
+                protocolNames += namesHere.namesInObjCTables.flatMap(objcTable.categoryAdoptedProtocolNames(ofClassNamed:))
+                protocols += protocolNames.map { .objcProtocol(named: $0, imagePath: nil) }
+            }
+            nodes += try protocolNodes(for: protocols, referencedFrom: imagePath, path: path, listing: &listedProtocols)
         }
 
-        guard let swiftTable = declaredSwiftType(named: type.name, inImageAt: type.imagePath)?.table else { return [] }
-        var adoptedProtocols = swiftTable.conformedProtocols(ofTypeNamed: type.name)
-        if let runtimeName = swiftTable.objcClassName(ofSwiftClassNamed: type.name), let objcTable = tablesByImagePath[swiftTable.imagePath]?.objcTable {
-            adoptedProtocols += objcTable.adoptedProtocols(ofClassNamed: runtimeName)
+        if let declaringImagePath = type.imagePath, let tables = tablesByImagePath[declaringImagePath] {
+            try appendProtocols(recordedBy: tables, ofImageAt: declaringImagePath)
         }
-        return try protocolNodes(for: adoptedProtocols, referencedFrom: swiftTable.imagePath, path: path)
+        for (imagePath, tables) in tables(recordingAnyOf: isClass ? names.allNames : [type.name]) where imagePath != type.imagePath {
+            try appendProtocols(recordedBy: tables, ofImageAt: imagePath)
+        }
+        return nodes
     }
 
     private func refinedProtocolNodes(of type: RelatedType, path: RelationshipWalkPath) throws -> [RelationshipNode] {
@@ -112,21 +146,34 @@ extension RelationshipGraph {
         if type.kind == .objcProtocol {
             refinedProtocols = (tables.objcTable?.adoptedProtocolNames(ofProtocolNamed: type.name) ?? []).map { .objcProtocol(named: $0, imagePath: nil) }
         } else {
-            refinedProtocols = tables.swiftTable?.refinedProtocols(ofProtocolWithQualifiedName: type.qualifiedName) ?? []
+            refinedProtocols = tables.swiftTable?.refinedProtocols(ofProtocolNamed: type.name) ?? []
         }
-        return try protocolNodes(for: refinedProtocols, referencedFrom: imagePath, path: path)
+        var listedProtocols: Set<RelationshipWalkPath.Identity> = []
+        return try protocolNodes(for: refinedProtocols, referencedFrom: imagePath, path: path, listing: &listedProtocols)
     }
 
     /// The protocols the image at `imagePath` names, each with the ones it
     /// refines underneath. Which image names a protocol changes from node to
     /// node: a protocol's copy names the protocols it refines, not the class
     /// above it.
-    private func protocolNodes(for protocols: [RelatedType], referencedFrom imagePath: String, path: RelationshipWalkPath) throws -> [RelationshipNode] {
-        try protocols.compactMap { referencedProtocol in
+    ///
+    /// - Parameter listedProtocols: The protocols the level has already, which
+    ///   are left out; those added join them.
+    private func protocolNodes(
+        for protocols: [RelatedType],
+        referencedFrom imagePath: String,
+        path: RelationshipWalkPath,
+        listing listedProtocols: inout Set<RelationshipWalkPath.Identity>
+    ) throws -> [RelationshipNode] {
+        var nodes: [RelationshipNode] = []
+        for referencedProtocol in protocols {
             let declaredProtocol = declaration(of: referencedProtocol, referencedFrom: imagePath)
-            guard let protocolPath = try path.descending(into: declaredProtocol) else { return nil }
-            return try RelationshipNode(type: declaredProtocol, children: refinedProtocolNodes(of: declaredProtocol, path: protocolPath))
+            guard listedProtocols.insert(RelationshipWalkPath.Identity(declaredProtocol)).inserted,
+                  let protocolPath = try path.descending(into: declaredProtocol)
+            else { continue }
+            try nodes.append(RelationshipNode(type: declaredProtocol, children: refinedProtocolNodes(of: declaredProtocol, path: protocolPath)))
         }
+        return nodes
     }
 
     // MARK: - Descendants
@@ -150,7 +197,7 @@ extension RelationshipGraph {
         if type.kind == .objcProtocol {
             // Every image carrying a refining protocol reports it.
             var carrierImagePathsByProtocolName: OrderedDictionary<String, [String]> = [:]
-            for (imagePath, tables) in tablesByImagePath {
+            for (imagePath, tables) in tables(recordingAnyOf: [type.name]) {
                 for protocolName in tables.objcTable?.refiningProtocolNames(ofProtocolNamed: type.name) ?? [] {
                     carrierImagePathsByProtocolName[protocolName, default: []].append(imagePath)
                 }
@@ -160,20 +207,14 @@ extension RelationshipGraph {
                 refiningProtocols.append(.objcProtocol(named: protocolName, imagePath: imagePath))
             }
         }
-        for swiftTable in tablesByImagePath.values.compactMap(\.swiftTable) {
+        for (_, tables) in tables(recordingAnyOf: [type.name, type.qualifiedName]) {
+            guard let swiftTable = tables.swiftTable else { continue }
             if type.kind == .objcProtocol {
                 refiningProtocols.append(contentsOf: swiftTable.protocols(refiningObjCProtocolNamed: type.name))
             } else {
-                refiningProtocols.append(contentsOf: swiftTable.protocols(refiningSwiftProtocolWithQualifiedName: type.qualifiedName))
+                refiningProtocols.append(contentsOf: recordedNames(ofSwiftProtocol: type, in: swiftTable).flatMap(swiftTable.protocols(refiningSwiftProtocolNamed:)))
             }
         }
         return refiningProtocols.sortedByQualifiedName()
-    }
-}
-
-extension ObjCRelationshipTable {
-    /// The protocols the class itself adopts, for a graph to find a copy of.
-    fileprivate func adoptedProtocols(ofClassNamed className: String) -> [RelatedType] {
-        adoptedProtocolNames(ofClassNamed: className).map { .objcProtocol(named: $0, imagePath: nil) }
     }
 }

@@ -13,11 +13,20 @@ public struct RelationshipGraph: Sendable {
         var objcTable: ObjCRelationshipTable?
 
         var swiftTable: SwiftRelationshipTable?
+
+        /// Whether the image has a class the runtime knows by this name, on
+        /// either side of the language boundary.
+        func declaresClass(withRuntimeName runtimeName: String) -> Bool {
+            objcTable?.containsClass(named: runtimeName) == true || swiftTable?.swiftClassName(ofObjCClassNamed: runtimeName) != nil
+        }
     }
 
     /// Sorted by image path. Where several images could answer for a type, the
     /// first of them does.
     private(set) var tablesByImagePath: OrderedDictionary<String, ImageTables> = [:]
+
+    /// Where to look a name up among them.
+    private(set) var nameIndex = RecordedNameIndex()
 
     public init() {}
 
@@ -30,23 +39,29 @@ public struct RelationshipGraph: Sendable {
 
     /// Files a table under its image path, in place of the one already there.
     public mutating func insert(_ table: ObjCRelationshipTable) {
+        removeObjCTable(forImagePath: table.imagePath)
         updateTables(ofImageAt: table.imagePath) { $0.objcTable = table }
+        nameIndex.insert(table.recordedNames, ofImageAt: table.imagePath)
     }
 
     /// Files a table under its image path, in place of the one already there.
     public mutating func insert(_ table: SwiftRelationshipTable) {
+        removeSwiftTable(forImagePath: table.imagePath)
         updateTables(ofImageAt: table.imagePath) { $0.swiftTable = table }
+        nameIndex.insert(table.recordedNames, ofImageAt: table.imagePath)
     }
 
     /// Removes the image's Objective-C table and leaves its Swift one.
     public mutating func removeObjCTable(forImagePath imagePath: String) {
-        guard tablesByImagePath[imagePath] != nil else { return }
+        guard let table = tablesByImagePath[imagePath]?.objcTable else { return }
+        nameIndex.remove(table.recordedNames, ofImageAt: imagePath)
         updateTables(ofImageAt: imagePath) { $0.objcTable = nil }
     }
 
     /// Removes the image's Swift table and leaves its Objective-C one.
     public mutating func removeSwiftTable(forImagePath imagePath: String) {
-        guard tablesByImagePath[imagePath] != nil else { return }
+        guard let table = tablesByImagePath[imagePath]?.swiftTable else { return }
+        nameIndex.remove(table.recordedNames, ofImageAt: imagePath)
         updateTables(ofImageAt: imagePath) { $0.swiftTable = nil }
     }
 
@@ -58,23 +73,15 @@ public struct RelationshipGraph: Sendable {
         } else if tablesByImagePath[imagePath] != nil {
             tablesByImagePath[imagePath] = tables
         } else {
-            tablesByImagePath.updateValue(tables, forKey: imagePath, insertingAt: insertionIndex(ofImagePath: imagePath))
+            tablesByImagePath.updateValue(tables, forKey: imagePath, insertingAt: tablesByImagePath.keys.elements.sortedInsertionIndex(of: imagePath))
         }
     }
 
-    /// Where a path the graph does not hold yet belongs among the sorted ones.
-    private func insertionIndex(ofImagePath imagePath: String) -> Int {
-        let sortedImagePaths = tablesByImagePath.keys
-        var lowerBound = sortedImagePaths.startIndex
-        var upperBound = sortedImagePaths.endIndex
-        while lowerBound < upperBound {
-            let middleIndex = lowerBound + (upperBound - lowerBound) / 2
-            if sortedImagePaths[middleIndex] < imagePath {
-                lowerBound = middleIndex + 1
-            } else {
-                upperBound = middleIndex
-            }
+    /// The tables of the images that have anything under one of `names`, by
+    /// image path. A query about a name asks these and no others.
+    func tables(recordingAnyOf names: [String]) -> some Sequence<(imagePath: String, tables: ImageTables)> {
+        nameIndex.imagePaths(recordingAnyOf: names).lazy.compactMap { imagePath in
+            tablesByImagePath[imagePath].map { (imagePath, $0) }
         }
-        return lowerBound
     }
 }

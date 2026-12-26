@@ -30,16 +30,28 @@ struct RelationshipQueryTests {
         #expect(graph.directSubclasses(of: .dependent(.swiftClass, "SidePanel")).isEmpty)
     }
 
-    /// Found through the class object of the superclass or not at all: a
-    /// generic class has none of its own.
-    @Test("the subclasses of an Objective-C class are those with a class object", arguments: Reader.allCases)
+    /// `GenericView` has no class object; Swift metadata alone tells of it.
+    @Test("a class has the same subclasses on either side", arguments: Reader.allCases)
     func directSubclassesOfTheObjCSide(reader: Reader) async throws {
         let graph = try await TypeRelationshipsFixture.graph(readBy: reader)
+        let subclasses = graph.directSubclasses(of: .objcClass(plainView, in: .base))
 
-        #expect(graph.directSubclasses(of: .objcClass(plainView, in: .base)) == [
+        #expect(subclasses == [
             .base(.swiftClass, "RenamedPanel"),
+            .dependent(.swiftClass, "GenericView"),
             .dependent(.swiftClass, "RenamedButton"),
         ])
+        #expect(graph.directSubclasses(of: .base(.swiftClass, "PlainView")) == subclasses)
+    }
+
+    /// Both tables have `PlainFormatter`, the Swift one alone the generic class.
+    @Test("a generic Swift class is a subclass of its Objective-C superclass, and one in both tables is listed once", arguments: Reader.allCases)
+    func genericSubclassOfAnObjCClass(reader: Reader) async throws {
+        let graph = try await TypeRelationshipsFixture.graph(readBy: reader)
+        let formatters: [RelatedType] = [.dependent(.swiftClass, "GenericFormatter"), .dependent(.swiftClass, "PlainFormatter")]
+
+        #expect(graph.directSubclasses(of: .objcClass("NSFormatter")) == formatters)
+        #expect(try graph.descendants(of: .objcClass("NSFormatter")).map(\.type) == formatters)
     }
 
     @Test("a generic class lists the classes deriving from it bound to arguments", arguments: Reader.allCases)
@@ -52,28 +64,107 @@ struct RelationshipQueryTests {
 
     // MARK: - Conformers
 
-    @Test("a Swift protocol lists the conformers that their own image makes conform", arguments: Reader.allCases)
+    @Test("a Swift protocol lists its conformers in every image, whichever image makes them conform", arguments: Reader.allCases)
     func conformersOfASwiftProtocol(reader: Reader) async throws {
         let graph = try await TypeRelationshipsFixture.graph(readBy: reader)
         let conformers = graph.conformers(to: .dependent(.swiftProtocol, "Marking"))
 
-        // `Value` and `NSDate` conform as well, by an extension in an image
-        // that does not declare them.
-        #expect(conformers.prefix(3) == [.dependent(.swiftEnum, "Choice"), .dependent(.swiftClass, "SidePanel"), .dependent(.swiftStruct, "Token")])
+        // `NSDate` and `Value` conform by an extension in an image that does
+        // not declare them, and no image of the graph declares `NSDate`.
+        #expect(conformers.prefix(5) == [
+            .objcClass("NSDate"),
+            .base(.swiftStruct, "Value"),
+            .dependent(.swiftEnum, "Choice"),
+            .dependent(.swiftClass, "SidePanel"),
+            .dependent(.swiftStruct, "Token"),
+        ])
         // Declared in a function, whose name its own goes on with.
-        #expect(conformers.dropFirst(3).map(\.kind) == [.swiftStruct])
+        #expect(conformers.dropFirst(5).map(\.kind) == [.swiftStruct])
         #expect(conformers.last?.qualifiedName.contains("Visitor") == true)
     }
 
-    @Test("an @objc protocol has its adopters on its Objective-C side", arguments: Reader.allCases)
+    @Test("an @objc protocol has the same adopters on either side", arguments: Reader.allCases)
     func conformersOfAnObjCProtocol(reader: Reader) async throws {
         let graph = try await TypeRelationshipsFixture.graph(readBy: reader)
+        // The first adopts it by a category in another image than its own.
+        let adopters: [RelatedType] = [.objcClass("NSData"), .dependent(.swiftClass, "SidePanel")]
 
-        // `NSData` adopts it as well, through a category in an image that does
-        // not declare the class.
-        #expect(graph.conformers(to: .objcProtocol(observing, in: .base)) == [.dependent(.swiftClass, "SidePanel")])
-        #expect(graph.conformers(to: .base(.swiftProtocol, "Observing")).isEmpty)
-        #expect(graph.conformers(to: graph.representative(of: .base(.swiftProtocol, "Observing"))) == [.dependent(.swiftClass, "SidePanel")])
+        #expect(graph.conformers(to: .objcProtocol(observing, in: .base)) == adopters)
+        #expect(graph.conformers(to: .objcProtocol(observing, in: .dependent)) == adopters)
+        #expect(graph.conformers(to: .base(.swiftProtocol, "Observing")) == adopters)
+    }
+
+    @Test("a class adopts what a category of another image adds, once that image is in the graph", arguments: Reader.allCases)
+    func categoryOnAnotherImagesClass(reader: Reader) async throws {
+        let document = RelatedType(kind: .objcClass, name: "RODocument", qualifiedName: "RODocument", imagePath: "/Fixture/RelationshipObjCDeclaring")
+        for images: [TypeRelationshipsFixture.CategoryImage] in [[.declaring, .extending], [.extending, .declaring]] {
+            let graph = try await TypeRelationshipsFixture.graph(ofCategoryImages: images, readBy: reader)
+
+            #expect(graph.conformers(to: .objcProtocol("ROSharing")) == [document])
+            // The class adopts it itself, and a category of each image as well.
+            #expect(graph.conformers(to: .objcProtocol("ROArchiving")) == [document])
+            // Its own first, then its image's category, then the other image.
+            #expect(try graph.ancestors(of: document).map(\.type.name) == ["ROArchiving", "ROExporting", "ROSharing", "NSObject"])
+        }
+
+        let declaringGraph = try await TypeRelationshipsFixture.graph(ofCategoryImages: [.declaring], readBy: reader)
+        #expect(try declaringGraph.ancestors(of: document).map(\.type.name) == ["ROArchiving", "ROExporting", "NSObject"])
+
+        // Without the image declaring it, the class is a name.
+        let extendingGraph = try await TypeRelationshipsFixture.graph(ofCategoryImages: [.extending], readBy: reader)
+        #expect(extendingGraph.conformers(to: .objcProtocol("ROSharing")) == [.objcClass("RODocument")])
+        #expect(try extendingGraph.ancestors(of: .objcClass("RODocument")).map(\.type.name) == ["ROSharing", "ROArchiving"])
+    }
+
+    /// Read as files: the runtime would take one class for the other.
+    @Test("what an image adds to a class of its own is not added to another image's class of the name")
+    func categoryOnAHomonymousClass() async throws {
+        let graph = try await TypeRelationshipsFixture.graph(ofCategoryImages: [.declaring, .homonymous], readBy: .file)
+        func document(in image: TypeRelationshipsFixture.CategoryImage) -> RelatedType {
+            RelatedType(kind: .objcClass, name: "RODocument", qualifiedName: "RODocument", imagePath: image.path)
+        }
+
+        #expect(try graph.ancestors(of: document(in: .declaring)).map(\.type.name) == ["ROArchiving", "ROExporting", "NSObject"])
+        #expect(try graph.ancestors(of: document(in: .homonymous)).map(\.type.name) == ["ROUnrelated", "NSObject"])
+        #expect(graph.conformers(to: .objcProtocol("ROUnrelated")) == [document(in: .homonymous)])
+    }
+
+    /// A standalone file names such a class by the symbol of its metadata, a
+    /// loaded image by its runtime name.
+    @Test("a category on another image's Swift class counts for the class", arguments: Reader.allCases, [Image.allCases, Image.allCases.reversed()])
+    func categoryOnAnotherImagesSwiftClass(reader: Reader, insertionOrder: [Image]) async throws {
+        let graph = try await TypeRelationshipsFixture.graph(of: insertionOrder, readBy: reader)
+        let adopters: [RelatedType] = [.base(.swiftClass, "Cabinet"), .base(.swiftClass, "Drawer")]
+
+        #expect(graph.conformers(to: .objcProtocol("RBDelegating", in: .base)) == adopters)
+        #expect(graph.conformers(to: .base(.swiftProtocol, "RBDelegating")) == adopters)
+        for adopter in adopters {
+            #expect(try graph.ancestors(of: adopter).map(\.type) == [.objcProtocol("RBDelegating", in: .dependent)])
+        }
+    }
+
+    /// `Drawer` is nowhere else in the dependent image: a symbol is all a
+    /// standalone file has of it, and `OakCabinet`'s superclass names `Cabinet`.
+    @Test("a Swift class whose image is not in the graph is listed by a name, never by a symbol")
+    func categoryOnAnUndeclaredSwiftClass() async throws {
+        let fileGraph = try await TypeRelationshipsFixture.graph(of: [.dependent], readBy: .file)
+        #expect(fileGraph.conformers(to: .objcProtocol("RBDelegating")) == [.undeclaredBase(.swiftClass, "Cabinet")])
+        #expect(try fileGraph.ancestors(of: .undeclaredBase(.swiftClass, "Cabinet")).map(\.type) == [.objcProtocol("RBDelegating", in: .dependent)])
+
+        let imageGraph = try await TypeRelationshipsFixture.graph(of: [.dependent], readBy: .loadedImage)
+        #expect(imageGraph.conformers(to: .objcProtocol("RBDelegating")) == [
+            .objcClass("_TtC16RelationshipBase6Drawer"),
+            .objcClass("_TtC16RelationshipBase7Cabinet"),
+        ])
+    }
+
+    /// The image declaring the class is there, and its Swift table is not.
+    @Test("a category on a Swift class without its Swift side is left out")
+    func categoryOnAClassWithoutItsSwiftSide() async throws {
+        var graph = try await TypeRelationshipsFixture.graph(readBy: .loadedImage)
+        graph.removeSwiftTable(forImagePath: Image.base.path)
+
+        #expect(graph.conformers(to: .objcProtocol("RBDelegating")).isEmpty)
     }
 
     @Test("adopting a protocol is not adopting the ones it refines", arguments: Reader.allCases)
@@ -99,6 +190,32 @@ struct RelationshipQueryTests {
         #expect(try graph.descendants(of: .base(.swiftStruct, "Value")).isEmpty)
     }
 
+    /// Its Swift metadata then has the runtime name for the class, as for one
+    /// written in Objective-C.
+    @Test("a Swift class another module sees through an Objective-C header is the one class")
+    func swiftClassKnownByItsRuntimeName() throws {
+        let swiftClass = Self.type(.swiftClass, "Panel")
+        var declaring = SwiftRelationshipTable.Builder(imagePath: "/Fixture/Handmade")
+        declaring.declare([swiftClass])
+        declaring.objcClassNamesBySwiftClassName[swiftClass.name] = "HMPanel"
+        let marking = RelatedType(kind: .swiftProtocol, name: "marking", qualifiedName: "Referring.Marking", imagePath: "/Fixture/Referring")
+        let subclass = RelatedType(kind: .swiftClass, name: "subclass", qualifiedName: "Referring.Subclass", imagePath: "/Fixture/Referring")
+        var referring = SwiftRelationshipTable.Builder(imagePath: "/Fixture/Referring")
+        referring.declare([marking, subclass])
+        referring.conformedProtocolsByTypeName["HMPanel"] = [marking]
+        referring.conformersByProtocolName[marking.name] = [.objcClass("HMPanel")]
+        referring.superclassesByClassName[subclass.name] = .objcClass("HMPanel")
+        referring.subclassesByObjCClassName["HMPanel"] = [subclass]
+        var graph = RelationshipGraph()
+        graph.insert(declaring.makeTable())
+        graph.insert(referring.makeTable())
+
+        #expect(graph.conformers(to: marking) == [swiftClass])
+        #expect(try graph.ancestors(of: swiftClass).map(\.type) == [marking])
+        #expect(graph.directSubclasses(of: swiftClass) == [subclass])
+        #expect(try graph.superclassChain(of: subclass) == [swiftClass])
+    }
+
     // MARK: - A Missing Swift Side
 
     /// A list without a row is a list; an ancestor chain without a level has
@@ -112,7 +229,8 @@ struct RelationshipQueryTests {
 
         #expect(graph.directSubclasses(of: .objcClass("NSObject")).isEmpty)
         #expect(graph.directSubclasses(of: .objcClass(plainView, in: .base)).isEmpty)
-        #expect(graph.conformers(to: .objcProtocol(observing, in: .base)).isEmpty)
+        // `SidePanel` is left out; the category's class has no Swift side.
+        #expect(graph.conformers(to: .objcProtocol(observing, in: .base)) == [.objcClass("NSData")])
         #expect(try graph.superclassChain(of: .objcClass("RBPanel", in: .base)) == [.objcClass(plainView, in: .base), .objcClass("NSObject")])
         #expect(try outline(graph.ancestors(of: .objcClass("RBPanel", in: .base))) == [
             "objcClass \(plainView) base",
@@ -196,17 +314,58 @@ struct RelationshipQueryTests {
         let readable = RelatedType.base(.swiftProtocol, "Readable")
         let nodes = try graph.ancestors(of: .base(.swiftStruct, "Value"))
 
-        #expect(Set(nodes.map(\.type)) == [.base(.swiftProtocol, "Writable"), readable])
-        #expect(nodes.first { $0.type != readable }?.children == [RelationshipNode(type: readable)])
+        let writableNode = RelationshipNode(type: .base(.swiftProtocol, "Writable"), children: [RelationshipNode(type: readable)])
+        #expect(nodes.contains(writableNode))
+        #expect(nodes.contains(RelationshipNode(type: readable)))
+        #expect(nodes.contains(RelationshipNode(type: .dependent(.swiftProtocol, "Marking"), children: [writableNode])))
     }
 
-    @Test("the ancestors of a type are the ones its own image records", arguments: Reader.allCases)
+    /// The dependent image makes each of them conform to `Marking`, and `Value`
+    /// conforms to the protocols it refines in both images.
+    @Test("what another image's extension adds comes after what the type's own image records", arguments: Reader.allCases)
     func conformancesOfAnotherImage(reader: Reader) async throws {
         let graph = try await TypeRelationshipsFixture.graph(readBy: reader)
+        let marking = RelatedType.dependent(.swiftProtocol, "Marking")
 
-        // The dependent image makes it conform to `Marking`.
-        #expect(try !graph.ancestors(of: .base(.swiftStruct, "Value")).contains { $0.type.qualifiedName.hasSuffix("Marking") })
-        #expect(try graph.ancestors(of: .dependent(.swiftEnum, "Choice")).contains { $0.type == .dependent(.swiftProtocol, "Marking") })
+        let protocols = try graph.ancestors(of: .base(.swiftStruct, "Value")).map(\.type)
+        #expect(Set(protocols.dropLast()) == [.base(.swiftProtocol, "Writable"), .base(.swiftProtocol, "Readable")])
+        #expect(protocols.count == 3)
+        #expect(protocols.last == marking)
+        // An Objective-C class has its Swift conformances as well.
+        #expect(try graph.ancestors(of: .objcClass("NSDate")).contains { $0.type == marking })
+
+        let baseGraph = try await TypeRelationshipsFixture.graph(of: [.base], readBy: reader)
+        #expect(try baseGraph.ancestors(of: .base(.swiftStruct, "Value")).count == 2)
+    }
+
+    /// The other images follow by path, the declaring one does not take part in
+    /// that order.
+    @Test("a type's own image comes first, even when its path sorts last")
+    func declaringImageComesFirst() async throws {
+        var graph = try await TypeRelationshipsFixture.graph(of: [.dependent], readBy: .file)
+        let baseFile = try TypeRelationshipsFixture.machOFile(of: .base)
+        graph.insert(try await TypeRelationshipsFixture.swiftTable(of: baseFile, imagePath: "/Fixture/ZDeclaring"))
+
+        let protocols = try graph.ancestors(of: .undeclaredBase(.swiftStruct, "Value")).map(\.type)
+        #expect(protocols.map(\.imagePath) == ["/Fixture/ZDeclaring", "/Fixture/ZDeclaring", Image.dependent.path])
+    }
+
+    /// The two directions read different tables.
+    @Test("a type is among a protocol's conformers exactly when the protocol is on the first level of its ancestors", arguments: Reader.allCases)
+    func conformersAndAncestorsAgree(reader: Reader) async throws {
+        let graph = try await TypeRelationshipsFixture.graph(readBy: reader)
+        let declaredTypes = graph.tablesByImagePath.values.flatMap { $0.swiftTable?.declaredEntriesByName.values.map(\.type) ?? [] }
+        let isProtocol = { (type: RelatedType) in type.kind == .swiftProtocol || type.kind == .objcProtocol }
+        let types = declaredTypes.filter { !isProtocol($0) } + [.objcClass("NSDate"), .objcClass("NSData")]
+        let protocols = Set(declaredTypes.filter(isProtocol).map { graph.representative(of: $0) })
+
+        var conformanceCount = 0
+        for type in types {
+            let adopted = try Set(graph.ancestors(of: type).map(\.type).filter(isProtocol).map { graph.representative(of: $0) }).intersection(protocols)
+            #expect(adopted == protocols.filter { graph.conformers(to: $0).contains(type) }, "\(type.qualifiedName)")
+            conformanceCount += adopted.count
+        }
+        #expect(conformanceCount > 15)
     }
 
     // MARK: - Refined Protocols
@@ -226,34 +385,91 @@ struct RelationshipQueryTests {
         #expect(try graph.refinedProtocols(of: .base(.swiftProtocol, "Readable")).isEmpty)
     }
 
-    @Test("an @objc protocol's refined protocols are on its Objective-C side, where its ancestors start", arguments: Reader.allCases)
+    @Test("an @objc protocol refines the same protocols on either side", arguments: Reader.allCases)
     func refinedProtocolsOfAnObjCProtocol(reader: Reader) async throws {
         let graph = try await TypeRelationshipsFixture.graph(readBy: reader)
-        let swiftSide = RelatedType.base(.swiftProtocol, "Observing")
+        let refinedProtocols = [RelationshipNode(type: .objcProtocol("NSObject", in: .base))]
 
-        #expect(try graph.refinedProtocols(of: swiftSide).isEmpty)
-        #expect(try graph.refinedProtocols(of: .objcProtocol(observing, in: .base)) == [RelationshipNode(type: .objcProtocol("NSObject", in: .base))])
-        #expect(try graph.ancestors(of: swiftSide) == [RelationshipNode(type: .objcProtocol("NSObject", in: .base))])
+        for side: RelatedType in [.base(.swiftProtocol, "Observing"), .objcProtocol(observing, in: .base)] {
+            #expect(try graph.refinedProtocols(of: side) == refinedProtocols)
+            #expect(try graph.ancestors(of: side) == refinedProtocols)
+        }
     }
 
-    /// RuntimeViewer files a protocol under its qualified name, and so does
-    /// everything recorded about one here.
-    @Test("two private protocols of one qualified name are one, the last declared standing for both")
+    // MARK: - Protocols of One Qualified Name
+
+    /// A mangled name tells them apart by a digest of the module and the file,
+    /// for the first one the MD5 of `RelationshipHomonymsFirst.swift`.
+    @Test("two private protocols of one qualified name have relationships of their own")
     func protocolsOfOneQualifiedName() async throws {
         let table = try await TypeRelationshipsFixture.swiftTableOfHomonymousProtocols()
         let types = table.declaredEntriesByName.values.map(\.type)
-        let homonyms = types.filter { $0.kind == .swiftProtocol }
-        let conformer = try #require(types.first { $0.kind == .swiftClass })
-        try #require(Set(homonyms.map(\.name)).count == 2 && Set(homonyms.map(\.qualifiedName)).count == 1)
-        try #require(Set(table.conformedProtocols(ofTypeNamed: conformer.name)) == Set(homonyms))
+        func type(_ declaredName: String) throws -> RelatedType {
+            try #require(types.first { $0.qualifiedName == "RelationshipHomonyms.\(declaredName)" })
+        }
+        let homonyms = types.filter { $0.qualifiedName == "RelationshipHomonyms.Homonym" }
+        try #require(homonyms.count == 2)
+        let first = try #require(homonyms.first { $0.name.contains("2FA6BA93C513BD031C9B5F630CD4E454") })
+        let second = try #require(homonyms.first { $0 != first })
+        let conformer = try type("Conformer")
         var graph = RelationshipGraph()
         graph.insert(table)
 
-        #expect(try graph.ancestors(of: conformer).map(\.type) == [homonyms[1], homonyms[1]])
-        for homonym in homonyms {
+        #expect(try Set(graph.ancestors(of: conformer).map(\.type)) == [first, second, type("OfFirst"), type("OfSecond")])
+        #expect(try graph.conformers(to: first) == [conformer, type("FirstOnly")])
+        #expect(graph.conformers(to: second) == [conformer])
+        #expect(try graph.refinedProtocols(of: first).map(\.type) == [type("OfFirst")])
+        #expect(try graph.refinedProtocols(of: second).map(\.type) == [type("OfSecond")])
+        #expect(try graph.descendants(of: first).map(\.type) == [type("Refining")])
+        #expect(try graph.descendants(of: second).isEmpty)
+        for homonym in [first, second] {
             #expect(graph.representative(of: homonym) == homonym)
-            #expect(graph.conformers(to: homonym) == [conformer])
         }
+    }
+
+    @Test("a protocol refining another of its qualified name is no cycle")
+    func protocolRefiningItsHomonym() throws {
+        let (outer, inner) = (Self.homonym("outer"), Self.homonym("inner"))
+        var builder = SwiftRelationshipTable.Builder(imagePath: "/Fixture/Handmade")
+        builder.declare([outer, inner])
+        builder.refinedProtocolsByProtocolName[outer.name] = [inner]
+        builder.refiningProtocolsBySwiftProtocolName[inner.name] = [outer]
+        var graph = RelationshipGraph()
+        graph.insert(builder.makeTable())
+
+        #expect(try graph.refinedProtocols(of: outer) == [RelationshipNode(type: inner)])
+        #expect(try graph.descendants(of: inner) == [RelationshipNode(type: outer)])
+    }
+
+    /// An image can spell a protocol's mangled name in a way its declaring image
+    /// does not. The qualified name then leads to one protocol, never to two.
+    @Test("a mangled name no image declares is looked up by the qualified name, in both directions")
+    func protocolFoundByQualifiedName() throws {
+        let (first, last) = (Self.homonym("first"), Self.homonym("last"))
+        var declaring = SwiftRelationshipTable.Builder(imagePath: "/Fixture/Handmade")
+        declaring.declare([first, last])
+        let reference = RelatedType(kind: .swiftProtocol, name: "another spelling", qualifiedName: first.qualifiedName, imagePath: nil)
+        let conformer = RelatedType(kind: .swiftStruct, name: "conformer", qualifiedName: "Referring.Conformer", imagePath: "/Fixture/Referring")
+        let refining = RelatedType(kind: .swiftProtocol, name: "refining", qualifiedName: "Referring.Refining", imagePath: "/Fixture/Referring")
+        var referring = SwiftRelationshipTable.Builder(imagePath: "/Fixture/Referring")
+        referring.declare([conformer, refining])
+        referring.referencedEntriesByName[reference.name] = SwiftRelationshipTable.Entry(type: reference, ownName: "Homonym")
+        referring.conformedProtocolsByTypeName[conformer.name] = [reference]
+        referring.conformersByProtocolName[reference.name] = [conformer]
+        referring.refinedProtocolsByProtocolName[refining.name] = [reference]
+        referring.refiningProtocolsBySwiftProtocolName[reference.name] = [refining]
+        var graph = RelationshipGraph()
+        graph.insert(referring.makeTable())
+        graph.insert(declaring.makeTable())
+
+        #expect(try graph.ancestors(of: conformer).map(\.type) == [last])
+        #expect(try graph.refinedProtocols(of: refining).map(\.type) == [last])
+        for spelling in [last, reference] {
+            #expect(graph.conformers(to: spelling) == [conformer])
+            #expect(try graph.descendants(of: spelling).map(\.type) == [refining])
+        }
+        #expect(graph.conformers(to: first).isEmpty)
+        #expect(try graph.descendants(of: first).isEmpty)
     }
 
     // MARK: - Descendants
@@ -317,7 +533,7 @@ struct RelationshipQueryTests {
         #expect(graph.conformers(to: swiftProtocol).contains(.dependent(.swiftEnum, "Choice")))
         #expect(try graph.descendants(of: swiftProtocol).map(\.type) == [.dependent(.swiftProtocol, "Marking")])
         let objcProtocol = outside(.objcProtocol(observing))
-        #expect(graph.conformers(to: objcProtocol) == [.dependent(.swiftClass, "SidePanel")])
+        #expect(graph.conformers(to: objcProtocol) == [.objcClass("NSData"), .dependent(.swiftClass, "SidePanel")])
         #expect(try graph.descendants(of: objcProtocol).map(\.type) == [.dependent(.swiftProtocol, "Watching")])
     }
 
@@ -534,18 +750,32 @@ extension RelationshipQueryTests {
     private static func swiftTable(ofHierarchy names: [String]) -> SwiftRelationshipTable {
         var builder = SwiftRelationshipTable.Builder(imagePath: "/Fixture/Handmade")
         for name in names {
-            for kind in [RelatedType.Kind.swiftClass, .swiftProtocol] {
-                let handmadeType = Self.type(kind, name)
-                builder.declaredEntriesByName[handmadeType.name] = SwiftRelationshipTable.Entry(type: handmadeType, ownName: name)
-            }
-            builder.declaredProtocolsByQualifiedName["Handmade.\(name)"] = Self.type(.swiftProtocol, name)
+            builder.declare([type(.swiftClass, name), type(.swiftProtocol, name)])
         }
         for (name, nextName) in zip(names, names.dropFirst()) {
             builder.superclassesByClassName[Self.type(.swiftClass, name).name] = Self.type(.swiftClass, nextName)
             builder.subclassesBySwiftClassName[Self.type(.swiftClass, nextName).name, default: []].append(Self.type(.swiftClass, name))
-            builder.refinedProtocolsByProtocolQualifiedName["Handmade.\(name)", default: []].append(Self.type(.swiftProtocol, nextName))
-            builder.refiningProtocolsBySwiftProtocolQualifiedName["Handmade.\(nextName)", default: []].append(Self.type(.swiftProtocol, name))
+            builder.refinedProtocolsByProtocolName[Self.type(.swiftProtocol, name).name, default: []].append(Self.type(.swiftProtocol, nextName))
+            builder.refiningProtocolsBySwiftProtocolName[Self.type(.swiftProtocol, nextName).name, default: []].append(Self.type(.swiftProtocol, name))
         }
         return builder.makeTable()
+    }
+
+    /// One of several protocols of the qualified name `Handmade.Homonym`.
+    private static func homonym(_ name: String) -> RelatedType {
+        RelatedType(kind: .swiftProtocol, name: name, qualifiedName: "Handmade.Homonym", imagePath: "/Fixture/Handmade")
+    }
+}
+
+extension SwiftRelationshipTable.Builder {
+    /// Adds declarations as reading an image does: the last protocol of a
+    /// qualified name is the one found by it.
+    fileprivate mutating func declare(_ types: [RelatedType]) {
+        for type in types {
+            declaredEntriesByName[type.name] = SwiftRelationshipTable.Entry(type: type, ownName: type.qualifiedName.components(separatedBy: ".").last ?? type.qualifiedName)
+            if type.kind == .swiftProtocol {
+                declaredProtocolsByQualifiedName[type.qualifiedName] = type
+            }
+        }
     }
 }

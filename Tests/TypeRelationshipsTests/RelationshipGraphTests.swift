@@ -68,6 +68,26 @@ struct RelationshipGraphTests {
         #expect(graph.types(named: "RelationshipBase.Value") == [.base(.swiftStruct, "Value")])
     }
 
+    /// A query asks the images a name leads to, so a name left behind costs
+    /// time and one missing loses answers.
+    @Test("the names of a table leave with it, and those of the image's other table stay")
+    func namesFollowTheTables() async throws {
+        let tables = try await TypeRelationshipsFixture.tables(of: .base, readBy: .file)
+        var graph = RelationshipGraph()
+        graph.insert(tables.objcTable)
+        graph.insert(tables.swiftTable)
+        // Filed anew, a table is not there twice.
+        graph.insert(tables.swiftTable)
+        #expect(graph.nameIndex.imagePaths(recordingAnyOf: ["RBPanel"]) == [Image.base.path])
+
+        graph.removeSwiftTable(forImagePath: Image.base.path)
+        #expect(graph.nameIndex.imagePaths(recordingAnyOf: ["RBPanel"]) == [Image.base.path])
+        #expect(graph.nameIndex.imagePaths(recordingAnyOf: [RelatedType.base(.swiftStruct, "Value").name]).isEmpty)
+
+        graph.removeObjCTable(forImagePath: Image.base.path)
+        #expect(graph.nameIndex.isEmpty)
+    }
+
     // MARK: - Names
 
     @Test("a runtime or mangled name finds the type it belongs to", arguments: Reader.allCases)
