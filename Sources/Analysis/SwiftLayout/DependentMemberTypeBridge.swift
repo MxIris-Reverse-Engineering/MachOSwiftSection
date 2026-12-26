@@ -85,6 +85,7 @@ extension StaticTypeLayoutResolver {
         }
         dependentMemberTypeDepth += 1
         defer { dependentMemberTypeDepth -= 1 }
-        return try body(substitutedWitnessNode, witness.image)
+        // It stands for a type parameter's member, so its metatypes are thick.
+        return try body(GenericArgumentEnvironment.markingMetatypesThick(in: substitutedWitnessNode), witness.image)
     }
 }

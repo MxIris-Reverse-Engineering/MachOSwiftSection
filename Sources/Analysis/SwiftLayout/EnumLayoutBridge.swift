@@ -308,7 +308,7 @@ extension StaticTypeLayoutResolver {
             } catch {
                 throw LayoutResolutionError.unknown(.demangleFailure)
             }
-            return .type(environment.substituting(in: payloadTypeNode))
+            return .type(environment.substitutingForLayout(in: payloadTypeNode))
         }
         throw LayoutResolutionError.unknown(.unsupportedTypeKind(nodeKindName: "singlePayloadNoType"))
     }

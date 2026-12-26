@@ -72,7 +72,7 @@ extension StaticLayoutCalculator {
         genericArgumentBinding binding: GenericArgumentBinding? = nil
     ) throws(ExtraInhabitantError) -> StaticOptionalLayout {
         let environment = environment(inContextOfDescriptor: contextDescriptor, genericArgumentBinding: binding)
-        return try optionalLayout(forSubstitutedWrappedTypeNode: environment.substituting(in: wrappedTypeNode))
+        return try optionalLayout(forSubstitutedWrappedTypeNode: environment.substitutingForLayout(in: wrappedTypeNode))
     }
 
     /// The layout of the type `mangledTypeName` names, as a field record spells
@@ -93,7 +93,7 @@ extension StaticLayoutCalculator {
             throw .layoutUnknown(.demangleFailure)
         }
         let environment = environment(inContextOfDescriptor: contextDescriptor, genericArgumentBinding: binding)
-        guard let wrappedTypeNode = resolver.wrappedTypeNode(ofOptional: environment.substituting(in: typeNode)) else { return nil }
+        guard let wrappedTypeNode = resolver.wrappedTypeNode(ofOptional: environment.substitutingForLayout(in: typeNode)) else { return nil }
         return try optionalLayout(forSubstitutedWrappedTypeNode: wrappedTypeNode)
     }
 
@@ -118,7 +118,7 @@ extension StaticLayoutCalculator {
         let environment = environment(inContextOfDescriptor: contextDescriptor, genericArgumentBinding: binding)
         let run: ExtraInhabitantRun?
         do {
-            run = try resolver.extraInhabitantRun(forTypeNode: environment.substituting(in: typeNode), in: imageUniverse.rootImage)
+            run = try resolver.extraInhabitantRun(forTypeNode: environment.substitutingForLayout(in: typeNode), in: imageUniverse.rootImage)
         } catch {
             throw ExtraInhabitantError(error)
         }

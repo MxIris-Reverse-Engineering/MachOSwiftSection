@@ -70,9 +70,9 @@ struct ExtraInhabitantVsRuntimeTests {
     @Test(arguments: zip(ExtraInhabitantFixture.refusedShapes, [
         .multiPayloadEnum(qualifiedTypeName: "ExtraInhabitantFixture.Choice"),
         .multiPayloadEnum(qualifiedTypeName: "ExtraInhabitantFixture.Choice"),
-        .unsupportedTypeKind(nodeKindName: "unmanaged(optional)"),
-        .unsupportedTypeKind(nodeKindName: "unowned"),
-        .unsupportedTypeKind(nodeKindName: "weak(optional)"),
+        .unsupportedTypeKind(nodeKindName: "Unmanaged(optional)"),
+        .unsupportedTypeKind(nodeKindName: "Unowned"),
+        .unsupportedTypeKind(nodeKindName: "Weak(optional)"),
         .importedType(qualifiedTypeName: "__C.ImportedFlag"),
     ] as [ExtraInhabitantError]))
     func aTypeNoRuleCoversIsRefusedWithItsReason(shape: ExtraInhabitantShape, reason: ExtraInhabitantError) throws {

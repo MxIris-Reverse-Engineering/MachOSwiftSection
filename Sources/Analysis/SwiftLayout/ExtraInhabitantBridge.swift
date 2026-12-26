@@ -10,15 +10,18 @@ import Demangling
 /// which the runtime's value witnesses repeat; they are part of the ABI, the same
 /// from Swift 5.0 on. This walks the type a second time instead of carrying the
 /// bytes along in `StaticTypeLayout`, and answers only when it counts as many as
-/// the layout does: a rule that goes wrong on either side costs an answer, it does
-/// not give a wrong one. The two cannot disagree about a type whose compiler
-/// disagrees with itself (`referenceStorageRun(forNode:in:)`), so such a type is
-/// refused by name.
+/// the layout does. That catches a leaf rule that does not fit its type, on either
+/// side. It does **not** catch a layout that is wrong itself: field offsets and
+/// the choice of the field that lends its extra inhabitants come from the layout,
+/// and move with it. Nor does it catch a type whose compiler disagrees with itself
+/// (`referenceStorageRun(forNode:in:)`), or one whose storage left no record
+/// (`refuseUnrecordedStorage(ofNode:in:)`); those are refused by name.
 extension StaticTypeLayoutResolver {
     /// The extra inhabitants of a type, `nil` for one that has none. Throws an
     /// `ExtraInhabitantError` or a `LayoutResolutionError` when they are not known.
     func extraInhabitantRun(forTypeNode typeNode: Node, in originImage: ImageReference<MachO>) throws -> ExtraInhabitantRun? {
         let layoutCount = try layout(forTypeNode: typeNode, in: originImage).extraInhabitantCount
+        try refuseUnrecordedStorage(ofNode: unwrappedType(typeNode), in: originImage)
         guard layoutCount > 0 else { return nil }
         guard originImage.machO.header.cpuType == .arm64 else { throw ExtraInhabitantError.unsupportedArchitecture }
         let run = try derivedRun(forNode: unwrappedType(typeNode), in: originImage)
@@ -69,6 +72,24 @@ extension StaticTypeLayoutResolver {
         default:
             throw ExtraInhabitantError.unsupportedTypeKind(nodeKindName: String(describing: node.kind))
         }
+    }
+
+    /// Refuses a noncopyable generic struct whose descriptor lists no field. It
+    /// may be empty, and it may be a `@_rawLayout` type: before Swift 6.4 the
+    /// compiler recorded nothing of a generic one's storage, and it still does not
+    /// for `likeArrayOf:`, so the layout engine takes both for empty.
+    private func refuseUnrecordedStorage(ofNode node: Node, in originImage: ImageReference<MachO>) throws {
+        guard node.kind == .structure || node.kind == .boundGenericStructure,
+              let qualifiedTypeName = LayoutTypeNaming.nominalQualifiedName(of: node),
+              KnownLayoutTable.layout(forFullyQualifiedTypeName: qualifiedTypeName) == nil,
+              originImage.builtinLayoutIndex.layout(forTypeName: qualifiedTypeName) == nil,
+              let resolved = imageUniverse.resolveType(byQualifiedTypeName: qualifiedTypeName),
+              let descriptor = resolved.descriptor.struct,
+              descriptor.isGeneric, descriptor.flags.hasInvertibleProtocols
+        else { return }
+        let context = resolved.image.machO.context
+        guard try descriptor.fieldDescriptor(in: context).records(in: context).isEmpty else { return }
+        throw ExtraInhabitantError.unrecordedStorage(qualifiedTypeName: qualifiedTypeName)
     }
 
     // MARK: - Leaves
@@ -148,7 +169,7 @@ extension StaticTypeLayoutResolver {
         // does not reach.
         if qualifiedTypeName == "Swift.InlineArray",
            let elementTypeNode = node.children.first(where: { $0.kind == .typeList })?.children.at(1) {
-            return try extraInhabitantRun(forTypeNode: elementTypeNode, in: originImage)
+            return try extraInhabitantRun(forTypeNode: GenericArgumentEnvironment.markingMetatypesThick(in: elementTypeNode), in: originImage)
         }
         guard let resolved = imageUniverse.resolveType(byQualifiedTypeName: qualifiedTypeName) else {
             // Laid out all the same, so from the record the using image keeps of
@@ -165,7 +186,7 @@ extension StaticTypeLayoutResolver {
         var fieldTypeNodes: [Node] = []
         for record in try descriptor.fieldDescriptor(in: context).records(in: context) {
             guard try !Self.isRawLayoutStorageRecord(record, in: resolved.image) else { return nil }
-            fieldTypeNodes.append(environment.substituting(in: try SymbolicDemangler.demangleType(for: record.mangledTypeName(in: context), in: context)))
+            fieldTypeNodes.append(environment.substitutingForLayout(in: try SymbolicDemangler.demangleType(for: record.mangledTypeName(in: context), in: context)))
         }
         let fieldOffsets = try computeStructLayout(descriptor, in: resolved.image, environment: environment).fieldOffsets
         return try providingFieldRun(fieldTypeNodes: fieldTypeNodes, fieldOffsets: fieldOffsets, in: resolved.image)

@@ -165,6 +165,11 @@ final class StaticTypeLayoutResolver<MachO: MachOSwiftSectionRepresentableWithCa
         guard let instanceType = node.firstChild else {
             throw LayoutResolutionError.unknown(.unsupportedTypeKind(nodeKindName: "metatype(no-instance)"))
         }
+        // A generic argument's: thick whatever its instance
+        // (`GenericArgumentEnvironment.substitutingForLayout(in:)`).
+        if instanceType.kind == .metatypeRepresentation, instanceType.text == GenericArgumentEnvironment.thickMetatypeRepresentation {
+            return .pointerSized
+        }
         let instance = unwrappedType(instanceType)
         switch instance.kind {
         case .class, .boundGenericClass,
@@ -560,7 +565,11 @@ final class StaticTypeLayoutResolver<MachO: MachOSwiftSectionRepresentableWithCa
            let typeList = node.children.first(where: { $0.kind == .typeList }),
            let countNode = typeList.firstChild,
            let elementTypeNode = typeList.children.at(1) {
-            return try fixedArrayLayout(countNode: countNode, elementTypeNode: elementTypeNode, in: originImage)
+            return try fixedArrayLayout(
+                countNode: countNode,
+                elementTypeNode: GenericArgumentEnvironment.markingMetatypesThick(in: elementTypeNode),
+                in: originImage
+            )
         }
         // For a concrete generic instantiation (`Foo<Int>`, or a nested
         // `Parent<Int>.Inner` whose arguments ride the parent chain) capture
@@ -666,7 +675,7 @@ final class StaticTypeLayoutResolver<MachO: MachOSwiftSectionRepresentableWithCa
         } catch {
             throw LayoutResolutionError.unknown(.demangleFailure)
         }
-        return try layout(forTypeNode: environment.substituting(in: typeNode), in: originImage)
+        return try layout(forTypeNode: environment.substitutingForLayout(in: typeNode), in: originImage)
     }
 
     /// Computes the full aggregate layout (field offsets + size/stride) of a
