@@ -1,0 +1,453 @@
+# Draft - 离线算出 `nil` 的具体字节：`Optional` 的布局与 extra inhabitant 的取值
+
+- **状态**: Draft
+- **作者**: JH
+- **创建日期**: 2026-12-26
+- **最后更新**: 2026-12-26
+- **所属愿景**: 无
+- **关联提案**: [draft-static-layout-through-accessor-thunks](draft-static-layout-through-accessor-thunks.md)（同一个布局引擎上的另一份草案，互不依赖）、[0069-offline-generic-specialization](0069-offline-generic-specialization.md)（本提案沿用它的泛型实参绑定）
+- **实现分支 / PR**: 未开始；文档在 `docs/optional-none-encoding`
+- **配套文档**: 落地时更新 [RuntimeEnumCaseProjection.md](../Internal/RuntimeEnumCaseProjection.md) 与 [Modules/SwiftLayout.md](../Internal/Modules/SwiftLayout.md)
+- **网页版**: 同目录同名的 `.html`
+
+## 摘要
+
+反编译器看到「读出来的值和 0 比」时，需要知道这是不是在判断 `nil`。本提案让静态布局引擎多回答两个问题：给一个类型 `T`，`Optional<T>` 多大、靠哪几个字节区分 `nil`、`nil` 具体是什么值；以及 `T` 的第 k 个 extra inhabitant（这个类型自己永远用不到、所以能借给外层枚举当标记的取值）是哪几个字节、各是什么值。算不出就给出原因，不猜。`swift-section` 不加新选项，`--emit-enum-layout` 里现在写着「fixed bytes: not computed」的那些行会变成具体字节。
+
+## 动机
+
+- **反编译器要用，现在问不到。** swift-decompiler 想把「和某个数比」还原成 `if let` / `== nil`。引擎里 `Optional` 的布局是私有方法 `optionalLayout(forNode:in:)`（`Sources/Analysis/SwiftLayout/EnumLayoutBridge.swift:242`），只算出大小和 extra inhabitant 的个数；公开的 `enumCaseLayoutResult(forDescriptor:)` 只收枚举的描述符，而 `Optional` 的描述符在标准库里，调用方手上没有。
+- **知道个数，不知道取值。** `EnumLayoutCalculator.calculateSinglePayload`（`Sources/Analysis/SwiftInspection/EnumLayoutCalculator.swift:815`）对借用 extra inhabitant 的 case 只标 `.unresolvedExtraInhabitant`。离线打印的枚举注释因此写着「fixed bytes: not computed」；进程内读同一个枚举却有具体字节，因为那条路让运行时真写了一遍。[RuntimeEnumCaseProjection.md](../Internal/RuntimeEnumCaseProjection.md) 早把离线这一半记成后续工作，本提案就是做它。
+- **真实代码里到处都是。** 下面六处来自 macOS 26.6 的 arm64e dyld shared cache，已用 `swift-disassembler` 逐条核对：
+
+| 类型 | 位置 | 指令 | 说明 |
+|---|---|---|---|
+| `Color?` | `0x1b69b9dcc` | `cbz x0` | 比 0；`Color` 是只装一个类引用的 struct |
+| `PlatformItemList?` | `0x1b5f68aa8` | `cmp x23, #0` | 比 0 |
+| `String?` | `0x1b6683e24` | `cbz x1` | 比 0，但比的是**第二个**字，前 8 个字节不看 |
+| `AnyHashable?` | `0x1b5f0e9b8` | `cbz x8`，值在 `sp + 0x58`，读的是 `sp + 0x70` | 比偏移 24 的字，前 24 个字节不看；里面是一个协议值，这个字是它的 metadata |
+| `AnySource?` | `0x1d94a6740` | `cbz x26`，读的是值的第一个字 | 值有 29 个字节，只看前 8 个；第一个字段是 `any P.Type` |
+| `CGFloat?` | `0x22ddc0bcc` | `cmp w23, #1` | 没有 extra inhabitant，比的是 `+8` 处的 tag byte；写 `nil` 在 `0x22ddc0a04`：先往 payload 写 0，再往 tag byte 写 1 |
+
+命令行现在答不出的也不少：macOS 26.6 上用 `swift-section` 0.24.0 加 `--emit-enum-layout` 读三个框架，写着「not computed」的 case 有 SwiftUI 134 处（共 744 个带布局注释的 case）、SwiftUICore 69 处（共 795 个带布局注释的 case）、Foundation 27 处（共 341 个带布局注释的 case）。
+
+反过来，`Bool?` 里的 0 是 `false`，不是 `nil`；没有关联值的枚举 `E?` 里的 0 是第一个 case。把 0 一律当 `nil` 会写错代码，所以需要按类型给出准确答案。
+
+## 前期调研
+
+源码出处都是 `/Volumes/SwiftProjects/swift-project/swift` 的 `swift-6.4.0-RELEASE`。
+
+### 引擎现状
+
+- `StaticTypeLayout` 只有 `extraInhabitantCount`，没有取值。struct 取各字段的最大值（`BasicLayout.compute`），个数已经对，但没记下是哪个字段。
+- `EnumLayoutBridge` 的整体布局、按 case 投影、`Optional` 三处都从同一个公式出发，个数与运行时的 value witness table 对得上（`WholeTypeLayoutVsRuntimeTests` 逐类型核对）。
+- 进程内的 `RuntimeEnumCaseProjector` 已有可靠的取证办法：在全 0 和全 1 两块内存上各让 value witness 写一次，两边一致的字节就是它写的。`MachOSwiftSectionC` 里 `swift_section_vwt_storeEnumTagSinglePayload` 这个 C 桩也已存在，目前没人调用。
+
+### 取值规则
+
+每一种都能写成同一个形状：**某个偏移上一个 N 字节的小端整数，第 k 个 extra inhabitant 的值是「起点 + k」**。
+
+| 类型 | 偏移 | N | 起点 | 个数 | 依据 |
+|---|---|---|---|---|---|
+| `Bool`（`Builtin.Int1`） | 0 | 1 | 2 | 254 | `lib/IRGen/GenType.cpp:306` `getSpareBitFixedExtraInhabitantValue`：7 个空闲 bit 的值从 1 起，低位放 k |
+| 没有关联值的枚举，n 个 case（n ≥ 2） | 0 | 1 / 2 / 4 | n | `2^(8N) − n`，封顶 `0x7FFFFFFF` | `lib/IRGen/GenEnum.cpp:1238`：`index + ElementsWithNoPayload.size()` |
+| 类引用、`Array` / `Dictionary` / `Set` | 0 | 8 | 0 | `0x7FFFFFFF` | `lib/IRGen/ExtraInhabitants.cpp:72`；运行时 `include/swift/Runtime/Metadata.h:928` `swift_storeHeapObjectExtraInhabitant` |
+| `String`、`Character` | 8 | 8 | 0 | `0x7FFFFFFF` | `stdlib/public/core/StringObject.swift:99`：`_countAndFlagsBits: UInt64` 没有 extra inhabitant，`_object: Builtin.BridgeObject` 有 |
+| `UnsafePointer` 一族、`OpaquePointer` | 0 | 8 | 0 | 1 | `GenType.cpp:1091` `RawPointerTypeInfo`：只有空指针 |
+| 函数值 `() -> Void` | 0 | 8 | 0 | `0x7FFFFFFF` | `lib/IRGen/GenFunc.cpp:432`：只看函数指针，不看 context |
+| 协议值 `any P`、`Any` | 24 | 8 | 0 | `0x7FFFFFFF` | `lib/IRGen/GenExistential.cpp:1027`：只看 metadata 那个字 |
+| 只能装类的协议值、`any Error`、`any P.Type`、带存储的 metatype | 0 | 8 | 0 | `0x7FFFFFFF` | `GenExistential.cpp:566` |
+| `unowned` 引用 | 0 | 8 | 0 | 1 | `lib/IRGen/GenHeap.cpp:702` `getReferenceStorageExtraInhabitantValue` |
+| `unowned(unsafe)` 引用（本身不可选）、`Unmanaged` | 0 | 8 | 0 | `0x7FFFFFFF` | `GenHeap.cpp:233` `UNCHECKED_REF_STORAGE` |
+
+组合规则也只有三条：
+
+- **struct 与 tuple 借哪个字段**：取 extra inhabitant **个数最多**的字段，个数相同取**最前面**的那个，偏移加上这个字段的偏移。不是「第一个有 extra inhabitant 的字段」。编译器在 `lib/IRGen/GenRecord.h:498` `getFixedExtraInhabitantProvidingField` 里用严格大于来挑，运行时在 `stdlib/public/runtime/Metadata.cpp:3230`（struct）和 `:2822`（tuple）同样，tuple 那处注释写明「favoring the earliest element in a tie」。平手很常见，因为指针类的个数都封顶在 `0x7FFFFFFF`：`(类引用, String)` 借偏移 0，`(String, 类引用)` 借偏移 8，`(Bool, String)` 借偏移 16 而不是 `Bool`。
+- **单 payload 枚举（含 `Optional`）**：e 个 empty case 先用掉 payload 的前 e 个，剩下的顺延，起点加 e。所以 `Bool??` 外层的 `nil` 是 3，`Bool?` 的是 2（`GenEnum.cpp:3458`）。
+- **payload 的不够用**：`Optional<T>` 的 `T` 一个都没有时，payload 后面追加一个 tag byte，`nil` 是 1，有值是 0（`include/swift/ABI/Enum.h` `getEnumTagCounts`、`stdlib/public/runtime/EnumImpl.h:141` `storeEnumTagSinglePayloadImpl`）。
+
+### 判断时看的字节，和写入时写的字节，不是一回事
+
+- **判断**只看编译器给的掩码盖住的位（`GenEnum.cpp:2341` 取 `getFixedExtraInhabitantMask` 再比较）。`String?` 的掩码只盖后 8 个字节。用 tag byte 且只有一个 empty case 时，只看 tag byte；优化后有时只测它的最低一位，引擎按整个字节给，这种对应由反编译器负责。
+- **写入** `nil` 时，编译时就知道布局的代码把整个值都写掉，规则没管到的字节写 0（`GenEnum.cpp:3323` `storeTag` 存的是整个 payload 的常量，常量由 `padWithClearBitsTo` 补 0）。
+- 编译时不知道布局的代码经 value witness 写入：借用 extra inhabitant 时只写规则管到的那几个字节，其余是旧值；走 tag byte 时整个值照样写满。泛型代码是这样，用到别的模块里没标 `@frozen` 的 library evolution 类型时也是这样。实测 `URL?` 写完 `nil`，前 8 个字节是 0，后 8 个字节是残留的旧值。反编译器从常数 store 认出来的写入都属于上一条，不受影响。
+
+反编译器两种都要：认比较用前者，认「这几条 store 合起来是写 `nil`」用后者。
+
+### 哪些平台、哪些版本会不同
+
+- **arm64、arm64e 上，Swift 5.0 到 6.4 完全相同。** 上表用到的每条规则都在 `swift-5.0-RELEASE` 与 `swift-6.4.0-RELEASE` 两个 tag 里逐项比过。它们也不可能再变：`nil` 的取值直接编进了调用方的机器码，而泛型类型的 metadata 由系统运行时现算，两边必须一致，源码里多处注释写着「must be consistent with」。
+- **macOS 的 x86_64 不同**：类引用的第 k 个是 `k × 2`，因为那里 ObjC 占用最低位（`stdlib/public/SwiftShims/swift/shims/System.h:128` `NUM_RESERVED_LOW_BITS 1`）；函数指针仍是 k；x86_64 模拟器是 k。k 为 0 时没有区别。
+- **32 位（armv7k、arm64_32）不同**：指针 4 字节、保留的低地址只有 4096、`String` 的字段完全不一样。
+- **Swift 5.0 之前不同**：struct 只借第一个字段（2018-08 的 `9f02ecd1a5c` 才改成任意字段）、`String` 是另一种布局。那时没有稳定 ABI，整个引擎都不支持。
+- **resilient 类型**：开了 library evolution 的模块里的类型，客户端代码不会内联比较常数，走 value witness，不会拿这个答案去比；按本次读的那个二进制算出来的取值对那个版本成立。
+
+### 说不准的
+
+- **多 payload 枚举**：取值从全 1 往下数，还要按 spare bit 掩码打散，规则清楚（`GenEnum.cpp:5850`），但字节里有的位算、有的位不算，验证量明显更大。本次返回「不知道」，见后续项。
+- **从 C 导入的类型**：二进制里只有整体布局记录（`__swift5_builtin`），有个数，没有取值，字段记录也可能缺 C 才有的部分。个数为 0 的照样能答，因为走 tag byte；个数不为 0 的返回「不知道」。
+- **`@objc` 枚举**：个数是 0（`GenEnum.cpp:1378`），走 tag byte。它和原生枚举在描述符上分不出来，但编译器从不给它发 field descriptor（`lib/IRGen/GenReflection.cpp:1864`），所以没有 field descriptor 的枚举一律返回「不知道」，不当成原生枚举算。
+- **可选的 `unowned(unsafe)` 引用**（`unowned(unsafe) var x: C?`）：编译器自己的两条路不一致。含这种字段的 struct 再套一层 `Optional`，字面量 `nil` 写的是 1，value witness 写的是 0，实测如此。原因在 `GenHeap.cpp`：算常量时给序号加了「引用是否可选」（`:252`），读写内存时没加（`:257`、`:262`）。个数两边相同，对个数拦不住，所以点名排除，返回「不知道」。
+
+### 官方有没有现成的
+
+标准库自带的离线反射库做的是反方向：给一段内存，认出是第几个 extra inhabitant（`stdlib/public/RemoteInspection/TypeLowering.cpp` 的一组 `readExtraInhabitantIndex`）。它的递归规则和上面一致，struct 用 `std::max_element`，平手同样取第一个。可以当第二份依据，但它要读内存，不能直接给出取值。
+
+### 验证过什么
+
+- 「动机」里的六处机器码与规则一致，已逐条核对。它们覆盖了五条规则：只装一个引用的 struct、`String`、不透明协议值、带存储的 `any P.Type`、tag byte。
+- 规则两头的 tag（5.0 与 6.4）逐项比过，相同。
+- 用真的 value witness 写了一遍（Swift 6.4、macOS 27.2、arm64，43 种类型，其中 `MultiPayload` 与 `Data` 是多 payload 枚举、不在规则内）：**其余 41 种的偏移、字节数、起点和个数都与上面的规则一致**，包括 `(类引用, String)` 借偏移 0、`(String, 类引用)` 借偏移 8、`(Bool, String)` 借偏移 16、`Bool??` 外层的 `nil` 是 3、`@objc` 枚举走 tag byte。
+- 同一个探针的 x86_64 版在 Rosetta 下跑过：类引用、`String`、协议值、metatype 的第 1 个是 2，函数值的第 1 个是 1，与源码所说相同。
+- 写 `nil` 字面量的整段字节也对过，除了 `URL?`（没标 `@frozen`，见上）其余都是「规则管到的字节加上全 0」。
+- 多 payload 枚举的第 0 个确实按 bit 打散：两个类引用加一个 empty case 的是 `07 00 00 00 00 00 00 f0`，说明这次不猜它是对的。
+- 第二个探针补了 21 种类型：单独的 `unowned`、`unowned(unsafe)`、`weak`、300 个 case 的枚举、indirect 枚举、`InlineArray`、带 witness table 的协议值与 `any P.Type`、`AnyHashable` 等。**19 种与规则一致，另外 2 种不能给答案**：可选的 `unowned(unsafe)` 引用，编译器自相矛盾（见上）；带 witness table 的 `unowned` 协议值，两个字都写（前一个是 k，后一个是 1），规则表里没有这种形状。
+
+## 提议方案
+
+新增一个**取值求解器**，和现有的布局求解器并排：输入同样是类型的节点树，输出是上表那个形状——偏移、字节数、起点、个数。它对每种类型查叶子规则，对 struct、tuple、枚举按组合规则递归；大小和字段偏移一律问现有的布局求解器，不自己算。
+
+它和布局求解器独立走一遍，算完把个数和布局求解器给的个数对一次，**不一致就返回「不知道」**。这样两边任何一边以后改错，结果是少答一个，不是答错一个。
+
+在它之上给三样东西：
+
+1. **第 k 个 extra inhabitant 的字节**：直接暴露求解器的答案。
+2. **`Optional<T>` 的布局**：整体大小、包着的类型的布局，以及 `nil` 的编码。编码分两种：追加的 tag byte，或者借用 extra inhabitant。每种都分开给「判断时看哪几个字节」和「写 `nil` 时整个值写成什么」。整体大小算得出、取值算不出时，大小照给，编码标成未知并带原因。
+3. **枚举按 case 投影**：离线路径里借用 extra inhabitant 的 case 换成具体字节，和进程内那条路给出同样的结果。反编译器现有代码读的就是这个结构，几乎不用改。
+
+命令行的建议：**不加新选项**。`--emit-enum-layout` 原本就承诺打印每个 case 的字节，补上缺的那部分即可，`dump` 与 `interface` 同时生效。没有这个选项时输出一字不变。
+
+### 非目标
+
+- **多 payload 枚举的取值**：见上，规则清楚但要按 bit 验证，单独做。
+- **x86_64 与 32 位**：反编译器只读 arm64 / arm64e；引擎在 x86_64 上照旧给大小，取值返回「不知道」。
+- **给每个可选字段打印 `nil` 的字节**：`dump` 会长很多，先看反编译器用下来的反馈。
+- **判断一条比较指令是不是在判 `nil`**：寄存器和内存偏移怎么对应、优化器把比较改写成什么样，由反编译器负责。
+- **改进程内那条路**：它已经是真值。
+
+## 改动地图
+
+有两条没合的分支要避开。体检修复分支正在改 `StaticTypeLayoutResolver.swift`、`Package.swift` 与 `ProjectEvolutionLog.md`，类型关系查询分支正在改 `Package.swift`、`AGENTS.md`、`Documentations/README.md`、`Documentations/Glossary.md` 与 `Documentations/Evolutions/README.md`。本提案不改前两个 Swift 文件；文档里重叠的几个放到最后一步，等那两条分支落地再改，本草案也因此暂时没登记进索引。
+
+| 文件 / 类型 | 动作 | 改什么 | 为什么 | 步骤 |
+|---|---|---|---|---|
+| `Sources/Analysis/SwiftLayout/FixedBytePattern.swift` · `FixedBytePattern`、`ExtraInhabitantError` | 新增 | 公开的结果类型与原因 | 两个查询共用 | 1 |
+| `Sources/Analysis/SwiftLayout/ExtraInhabitantRun.swift` · `ExtraInhabitantRun` | 新增 | 内部类型：偏移、字节数、起点、个数，以及「第 k 个是哪些字节」 | 所有规则的共同形状 | 1 |
+| `Sources/Analysis/SwiftLayout/ExtraInhabitantBridge.swift` · `StaticTypeLayoutResolver` 扩展 | 新增 | 取值求解器：叶子规则、组合规则、和布局的个数对账 | 与 `EnumLayoutBridge`、`ExistentialLayoutBridge` 同一种放法，不进正被改的主文件 | 1、3 |
+| `Sources/Analysis/SwiftLayout/StaticLayoutCalculator+OptionalLayout.swift` · `StaticLayoutCalculator` 扩展、`StaticOptionalLayout` | 新增 | 公开入口 | 主文件已有五百行，新入口单独放 | 1、2 |
+| `Sources/Analysis/SwiftLayout/EnumLayoutBridge.swift` · `enumCaseLayoutResult(of:in:environment:)` | 修改 | 借用 extra inhabitant 的 case 换成具体字节 | 离线与进程内给出同样的结果 | 4 |
+| `Sources/Analysis/SwiftInspection/Transformer+EnumLayoutProjection.swift` · `CaseInput.init(_:)` | 修改 | 未解析时的说明改成「这个 payload 类型的取值算不出」，不再说离线都算不出 | 原句不再成立 | 4 |
+| `Tests/SwiftLayoutTests/ExtraInhabitantVsRuntimeTests.swift` | 新增 | 和真的 value witness 逐字节对 | 见落地步骤 | 1、3 |
+| `Tests/SwiftLayoutTests/OptionalLayoutTests.swift` | 新增 | `Optional` 的两组字节、反例、算不出的情形 | 同上 | 2 |
+| `Tests/SwiftLayoutTests/Support/ExtraInhabitantWitness.swift` | 新增 | 用 `storeEnumTagSinglePayload` 取真值的测试工具 | 两个套件共用 | 1 |
+| `Tests/SwiftDeclarationRenderingTests/` 里离线枚举注释的套件 | 修改 | 断言具体字节 | 输出变了 | 4 |
+| `Documentations/Internal/RuntimeEnumCaseProjection.md` | 修改 | 离线那一半已做，写规则表与出处 | 原文记着是后续工作 | 5 |
+| `Documentations/Internal/Modules/SwiftLayout.md`、`Modules/SwiftLayout/StaticLayoutCalculator.md`、`Modules/SwiftInspection/EnumLayoutCalculator.md` | 修改 | 新入口、新文件、未解析的新含义 | 模块参考与代码同步 | 5 |
+| `Documentations/SwiftEnumLayout.md`、`SwiftEnumLayout_zh.md` | 修改 | 离线也有具体字节；struct 借哪个字段的规则 | 公开文档 | 5 |
+| `AgentPlugins/swift-section/skills/swift-section-cli/SKILL.md` | 修改 | 枚举注释里什么时候仍是未知 | 输出变了，skill 同批更新 | 5 |
+| `Documentations/Internal/ProjectEvolutionLog.md`、`Documentations/Evolutions/README.md`、`Documentations/README.md`、`Documentations/Glossary.md`、`Changelogs/<version>.md` | 修改 | 账本、索引、术语（extra inhabitant、provider field）、更新说明 | 落地时一起 | 5 |
+
+## 架构图
+
+改了什么：
+
+```text
+SwiftLayout
+  StaticLayoutCalculator
+    typeLayout(…)                       -> StaticTypeLayout
+    enumCaseLayoutResult(…)             -> LayoutResult
++   optionalLayout(forWrappedTypeNode:) -> StaticOptionalLayout
++   extraInhabitantPattern(at:ofTypeNode:) -> FixedBytePattern
+  StaticTypeLayoutResolver
+    layout(forTypeNode:in:)                          size, stride, count
+    EnumLayoutBridge
+~     enumCaseLayoutResult(of:in:environment:)       fills exact bytes
+    ExistentialLayoutBridge
++   ExtraInhabitantBridge
++     extraInhabitantRun(forTypeNode:in:)            offset, width, first value, count
++ ExtraInhabitantRun
++ FixedBytePattern
+```
+
+问一次 `String?`：
+
+```text
+optionalLayout(forWrappedTypeNode: String)
+├─ layout(forTypeNode: String)              size 16, count 0x7FFFFFFF
+├─ extraInhabitantRun(forTypeNode: String)
+│    └─ leaf rule                           offset 8, width 8, first 0, count 0x7FFFFFFF
+├─ counts agree?  ── no ──> noneEncoding = .unresolved(.countMismatch)
+└─ yes, index 0
+     ├─ testedNonePattern   bytes[8..<16] = 0      bytes[0..<8] ignored
+     └─ storedNoneBytes     16 bytes, all 0
+```
+
+一个 struct 怎么挑字段：
+
+```text
+struct { flag: Bool; text: String; object: SomeClass }
+
+field    offset  count        candidate?
+flag     0       254          254 > 0            -> best = flag
+text     8       0x7FFFFFFF   0x7FFFFFFF > 254   -> best = text
+object   24      0x7FFFFFFF   not greater        -> keep text
+
+run(String) = offset 8  ──shift by field offset 8──>  offset 16
+```
+
+## 界面原型图
+
+无——不涉及界面。
+
+## 详细设计
+
+调用点：
+
+```swift
+let calculator = try StaticLayoutCalculator(machO: image)
+
+// Is `cbz x1` after a call returning `String?` a test for nil?
+let optional = try calculator.optionalLayout(forWrappedTypeNode: stringNode)
+optional.layout.size                                  // 16
+optional.testedNonePattern?.bitMask(atByteOffset: 0)  // 0x00: the first word is not looked at
+optional.testedNonePattern?.bytes[8]                  // 0x00
+
+// `Bool?`: 0 is `false`.
+try calculator.optionalLayout(forWrappedTypeNode: boolNode).testedNonePattern?.bytes  // [0: 0x02]
+```
+
+公开类型与入口：
+
+```swift
+/// The bytes of a value a pattern fixes, by offset within the value.
+public struct FixedBytePattern: Sendable, Hashable {
+    /// The fixed bytes. An offset that is absent is not part of the pattern.
+    public let bytes: [Int: UInt8]
+
+    /// Which bits of the byte at `offset` the pattern fixes: every bit of a
+    /// byte in ``bytes``, none of any other.
+    public func bitMask(atByteOffset offset: Int) -> UInt8
+}
+
+/// Why the bytes of an extra inhabitant are not known.
+public enum ExtraInhabitantError: Error, Sendable, Hashable {
+    /// The type's own layout is not known.
+    case layoutUnknown(LayoutUnknownReason)
+    /// The type has only `count` extra inhabitants.
+    case indexOutOfRange(count: Int)
+    /// The image is not arm64 or arm64e, the only architectures the values are verified on.
+    case unsupportedArchitecture
+    /// A multi-payload enum, whose extra inhabitants are spread over spare bits.
+    case multiPayloadEnum(qualifiedTypeName: String)
+    /// A type imported from C: the image records how many there are, not which.
+    case importedType(qualifiedTypeName: String)
+    /// An enum without a field descriptor, which may be an `@objc` one.
+    case missingFieldDescriptor(qualifiedTypeName: String)
+    /// A type of a kind no rule covers.
+    case unsupportedTypeKind(nodeKindName: String)
+    /// The rules and the layout engine disagree on how many there are.
+    case countMismatch(derivedCount: Int, layoutCount: Int)
+}
+
+/// The layout of `Optional<Wrapped>` and how it spells `nil`.
+public struct StaticOptionalLayout: Sendable, Hashable {
+    public enum NoneEncoding: Sendable, Hashable {
+        /// `Wrapped` has no extra inhabitant: a tag byte follows it, 1 for `nil`, 0 otherwise.
+        case tagByte(offset: Int)
+        /// `nil` is the first extra inhabitant of `Wrapped`.
+        case extraInhabitant(FixedBytePattern)
+        /// The size is known, the bytes are not.
+        case unresolved(ExtraInhabitantError)
+    }
+
+    public let layout: StaticTypeLayout
+    public let wrappedLayout: StaticTypeLayout
+    public let noneEncoding: NoneEncoding
+
+    /// The bytes compiled code looks at to tell `nil` from a value.
+    public var testedNonePattern: FixedBytePattern? { get }
+
+    /// Every byte of the value after code that knows its layout stored `nil`.
+    /// Generic code, and another module's code handling a resilient type,
+    /// stores through a value witness, which writes the tested bytes alone
+    /// when `nil` is an extra inhabitant.
+    public var storedNoneBytes: [UInt8]? { get }
+}
+
+extension StaticLayoutCalculator {
+    /// The layout of `Optional` around the type `wrappedTypeNode` names.
+    ///
+    /// Throws ``ExtraInhabitantError/layoutUnknown(_:)`` when that type's own
+    /// layout is not known.
+    public func optionalLayout(
+        forWrappedTypeNode wrappedTypeNode: Node,
+        genericArgumentBinding binding: GenericArgumentBinding? = nil
+    ) throws -> StaticOptionalLayout
+
+    public func optionalLayout(
+        forWrappedMangledTypeName mangledTypeName: MangledName,
+        genericArgumentBinding binding: GenericArgumentBinding? = nil
+    ) throws -> StaticOptionalLayout
+
+    /// The bytes of extra inhabitant number `index` of the type `typeNode`
+    /// names, counted from 0. Throws an ``ExtraInhabitantError`` when they
+    /// are not known.
+    public func extraInhabitantPattern(
+        at index: Int,
+        ofTypeNode typeNode: Node,
+        genericArgumentBinding binding: GenericArgumentBinding? = nil
+    ) throws -> FixedBytePattern
+}
+```
+
+内部的共同形状与对账：
+
+```swift
+/// Consecutive extra inhabitants of a type: number `index` is the little-endian
+/// integer `firstValue + index`, `byteCount` bytes wide, at `byteOffset`.
+struct ExtraInhabitantRun: Hashable {
+    var byteOffset: Int
+    var byteCount: Int
+    var firstValue: UInt64
+    var count: Int
+
+    /// What a single-payload enum leaves after `emptyCaseCount` empty cases took theirs.
+    func droppingFirst(_ emptyCaseCount: Int) -> ExtraInhabitantRun
+    func shifted(byFieldOffset fieldOffset: Int) -> ExtraInhabitantRun
+    func pattern(at index: Int) -> FixedBytePattern
+}
+
+extension StaticTypeLayoutResolver {
+    /// `nil` for a type without extra inhabitants.
+    func extraInhabitantRun(forTypeNode typeNode: Node, in image: ImageReference<MachO>) throws -> ExtraInhabitantRun?
+}
+```
+
+- 挑字段只比个数，用布局求解器给的 `extraInhabitantCount`；只有被挑中的字段才需要求取值。所以别的字段里有多 payload 枚举不碍事，被挑中的恰好是它才返回「不知道」。
+- 从 C 导入的 struct 用 `hasForeignMetadataInitialization` 认；带 `@_alignment` 的原生 struct 也有整体布局记录，但它有完整的字段记录，照常按字段算。
+- `Optional<T>` 的个数为 0 时根本不问取值求解器，所以 `@objc` 枚举、从 C 导入且没有 extra inhabitant 的 struct 都能直接答 tag byte。这条路不涉及指针规则，不受架构限制。
+- 枚举投影把 `FixedBytePattern.bytes` 与追加的 tag byte（为 0）合起来交给现有的 `applyingExactCasePatterns(_:)`，`EnumCaseProjection` 不改。
+
+`--emit-enum-layout` 改前与改后（`SwiftFixture.Enums.SinglePayloadEnumTest`，payload 是 `String`）：
+
+```text
+  // Case 1 (0x01) `none` — empty case #0
+  //   encoding: stored as the payload's extra-inhabitant pattern #0 (an invalid payload bit pattern)
+- //   note: the exact bytes depend on the payload type's extra-inhabitant scheme and were not resolved offline (the in-process runtime path resolves them)
+- //   fixed bytes: not computed
++ //   fixed bytes: bytes[0x8..<0x10] = 0x0
++ //       offset 0x08 = 0x00 (0b00000000)
++ //       … one line for each of the eight bytes
+  case none
+```
+
+## 影响
+
+### 源码兼容性（source compatibility）
+
+**纯新增**。`EnumCaseProjection.PatternResolution` 不加也不减 case；离线结果里原来是 `.unresolvedExtraInhabitant` 的，现在多半是 `.exactBytes`，两种本来就都要处理。
+
+### 下游影响
+
+- **swift-decompiler**：第三批用新入口；它读 `EnumCaseProjection` 的现有代码不用改，升级后直接多出具体字节。
+- **RuntimeViewer**：离线读取时枚举注释从「not computed」变成具体字节，不用改代码。
+- **swift-disassembler**、**MachOKitUI**：不受影响。
+
+### 文档与示例（条件项）
+
+更新说明写一句：离线读取时，`--emit-enum-layout` 会给出借用 payload 空闲取值的 case 的具体字节。
+
+## 落地步骤
+
+前提：体检修复分支先合进 `next`。它改了 `unowned` 可选引用的 extra inhabitant 个数（`unowned var x: SomeClass?` 从 1 改成 0），struct 挑哪个字段会跟着变，先做会算错。
+
+**怎么避免自己对自己。** 真值一律来自编译器和运行时，不来自本库的公式：
+
+- **甲**：对类型 `T` 调它自己的 `storeEnumTagSinglePayload` 写第 k 个，在全 0 和全 1 两块内存上各写一次，两边一致的字节就是写入的字节。静态答案的字节集合与值必须**完全相同**，多一个少一个都算错。
+- **乙**：现场用 `swiftc` 编一个夹具，导出「返回 `nil` 字面量的整段字节」的函数。这条走的是编译器自己的常量路径，和甲是两份独立的实现，用来核对「写 `nil` 时整个值写成什么」。两份都要留：可选的 `unowned(unsafe)` 引用就是靠它们互相对不上才发现的；以后再有不一致，测试会红，该类型改成返回「不知道」。
+- 同一个夹具分别经 `MachOFile` 与 `MachOImage` 问一遍，答案必须相同。
+- 每个套件都断言「至少答出多少个」和「这几种点名的类型必须答出」，防止全返回「不知道」也算通过。
+
+1. **第 k 个 extra inhabitant 的字节：叶子、struct、单 payload 枚举** —— 改动地图标 1 的行
+   - 依赖：体检修复分支已合入
+   - 行为：
+     - `Bool` 从 2 起，最后一个是 255
+     - 三个 case 的枚举从 3 起；case 超过 256 个时取两个字节
+     - 类引用、`Array`、`Dictionary`、`Set` 的第 0 个是 8 字节的 0，第 1 个是 1
+     - `String` 只固定后 8 个字节
+     - struct 借个数最多的字段，平手取最前面的
+     - 单 payload 枚举剩下的从用掉的之后接着数
+     - 泛型 struct 按代入的实参算；实参没代全时报布局未知
+     - 多 payload 枚举、从 C 导入的类型、没有 field descriptor 的枚举、x86_64 镜像各报各的原因
+     - 序号越界报 `indexOutOfRange`
+   - 验收：`swift test --filter ExtraInhabitantVsRuntimeTests --skip IntegrationTests` → 退出码 0；夹具里每个类型对 k = 0、1、2 和最后一个逐字节与甲相同，点名的类型全部答出
+   - 证据：
+
+2. **`Optional<T>` 的布局** —— 改动地图标 2 的行
+   - 依赖：步骤 1
+   - 行为：
+     - `Int?` 用偏移 8 的 tag byte；判断只看它，写 `nil` 时前 8 个字节写 0
+     - `String?` 判断只看后 8 个字节，写 `nil` 时 16 个字节全是 0
+     - `URL?` 判断只看前 8 个字节；别的模块写 `nil` 时只写这 8 个，测试按这一条断言，不要求整段相同
+     - `Bool?` 的 `nil` 是 2，`Bool??` 外层的是 3，0 都不是 `nil`
+     - `Void?` 是一个字节，`nil` 是 1
+     - 大小知道而取值不知道时，照给大小，编码标未知并带原因
+   - 验收：`swift test --filter OptionalLayoutTests --skip IntegrationTests` → 退出码 0；写入的整段字节与乙逐字节相同，大小与 `MemoryLayout<T?>.size` 相同
+   - 证据：
+
+3. **其余的指针类型** —— `ExtraInhabitantBridge.swift` 的叶子表
+   - 依赖：步骤 1
+   - 行为：
+     - 函数值只固定前 8 个字节
+     - `any P` 与 `Any` 固定偏移 24 的 8 个字节
+     - 只能装类的协议值、`any Error`、`any P.Type`、带存储的 metatype 固定前 8 个字节
+     - unsafe 指针与 `unowned` 引用只有第 0 个
+     - tuple 与 struct 同一条规则；`InlineArray` 看第一个元素
+     - `weak` 与可选的 `unowned` 类引用一个都没有，外层 `Optional` 走 tag byte
+     - 可选的 `unowned(unsafe)` 引用、带 witness table 的 `weak` / `unowned` 协议值报不支持
+   - 验收：同步骤 1 的命令，新增的类型逐字节与甲相同
+   - 证据：
+
+C1. **检查点：真实框架上没有一个答错** —— 依赖：步骤 2、3
+   - 验收一：在进程内把 `libswiftCore`、Foundation、SwiftUICore 的全部非泛型 struct 与枚举过一遍，k = 0、1 与甲对 → 答错 0 个，并记下答出多少、不知道多少、各自的原因；前两个框架留在测试套件里，SwiftUICore 只跑一次记数
+   - 验收二：对 macOS 26.6 cache 里「动机」表格的六个类型各问一次 → `Color?`、`PlatformItemList?`、`AnySource?` 看前 8 个字节比 0，`String?` 看后 8 个字节比 0，`AnyHashable?` 看偏移 24 起的 8 个字节比 0，`CGFloat?` 看偏移 8 比 1，与表中指令一致
+   - 证据：
+
+4. **枚举注释给出具体字节** —— 改动地图标 4 的行
+   - 依赖：步骤 1、3
+   - 行为：
+     - 离线读到的单 payload 枚举，借用 extra inhabitant 的 case 有具体字节
+     - 与进程内读同一个枚举的字节相同
+     - 仍算不出的 case 保留原来的写法，说明改成「这个 payload 类型的取值算不出」
+     - 不带 `--emit-enum-layout` 时输出一字不变
+   - 验收：`swift-section dump <SwiftFixture> --emit-enum-layout` → 现在的 6 处「not computed」（payload 分别是 `String`、struct 和 indirect 的三个枚举）全部变成具体字节；渲染 A/B 验证（默认选项）逐字节相同；带上 `--emit-enum-layout` 再比一次，差异只有「未解析 → 具体字节」这一类
+   - 证据：
+
+5. **文档、skill 与更新说明** —— 改动地图标 5 的行
+   - 依赖：步骤 4；类型关系查询分支已合入（索引与术语表和它重叠）
+   - 行为：无代码
+   - 验收：`swift-section dump --help` 里每个 skill 提到的选项仍存在；文档的规则表逐行对得上 `ExtraInhabitantBridge.swift`
+   - 证据：
+
+## 实测结果
+
+实现后填写。
+
+## 后续项
+
+- **多 payload 枚举的取值**：规则在 `GenEnum.cpp:5850`，spare bit 掩码 `__swift5_mpenum` 里有；届时 `FixedBytePattern.bitMask(atByteOffset:)` 会出现不是 0 也不是 `0xFF` 的值，接口不用改。等反编译器碰到真实例子再做。
+- **x86_64**：类引用那一行的步长改成 2 即可，等有人要。
+- **给可选字段打印 `nil` 的字节**：等反编译器用下来觉得有用，再加进 `--emit-type-layout`。
+
+## 决策日志
+
+| 日期 | 变更 | 说明 |
+|------|------|------|
+| 2026-12-26 | Created as Draft | swift-decompiler 需要判断一次比较是不是在判 `nil`；用户提出由本库提供，接口形状待批准 |
+| 2026-12-26 | 取值求解器独立于布局求解器，算完对个数 | 否了「给 `StaticTypeLayout` 加取值字段」：那要改正被体检分支修改的主文件，每个构造处都得填，填错也看不出来 |
+| 2026-12-26 | 判断与写入的字节分开给 | 反编译器两种用法都有；`String?` 只比第二个字，写的时候却写满 16 个字节 |
+| 2026-12-26 | 入口收 `Node`，字节沿用「偏移到字节」的字典 | 反编译器建索引时手上就是 `Node`，现有代码读的就是 `EnumCaseProjection` 的这种写法 |
+| 2026-12-26 | 只在 arm64 / arm64e 上给取值 | 反编译器只读这两种；x86_64 的指针规则不同，不给没验证过的答案 |
+| 2026-12-26 | 命令行不加新选项 | `--emit-enum-layout` 原本就承诺这些字节 |
+| 2026-12-26 | 可选工序：每步带验收，没做独立方案对比 | 验收方式由提出需求的一方点名要求 |
+| 2026-12-26 | 可选的 `unowned(unsafe)` 引用返回「不知道」 | 实测编译器的常量路径与 value witness 对不上（1 与 0），没有唯一正确的答案 |
