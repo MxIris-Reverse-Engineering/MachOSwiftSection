@@ -85,7 +85,7 @@ flags 的校验集中在内部的 `ThunkFunctionTypeDecoding`（函数类型，�
 |---|---|
 | `AccessorThunkAnalyzerTests` | 合成序列上的三种形状、版本检查的三种写法与平台 / 被调函数约束、在调用处按寄存器值认出的检查（含两次检查答空、无名检查函数不认、寄存器不全已知不认、形状与运行时认出的是同一次）、看不到的第二次检查（`twoVersionCheckCallsToAStrippedCheckAnswerNothing`、`twoVersionCheckCallsToANamedCheckAnswerNothing`、`unreadableCallToANamedCheckAnswersNothing`）、转跳 thunk 与第一条是向前 `b X` 的 thunk（`leadingBranchAheadReadsItsTargetNotTheFunctionInBetween`）、没认出的二选一答空（`unreadConditionBetweenTwoTypesAnswersNothing`）、noncopyable 字段的门（`noncopyableFieldGateAnswersTheSupportedArm`、`emptyTupleArmThatCallsSomethingIsNoStandIn`）、被跟进的函数在两个类型之间选（`followedCalleeSelectingBetweenTwoTypesReturnsNothingKnown`）、单次查找回退（含拒绝运行时入口）、局限 |
 | `ThunkTypeEvaluatorTests` | 栈模型（含前序写回）、跟进（含 frameless callee 的采纳与半途结束、带不同参数的重入、深度 4）、SIMD 字（含 `fmov`）、`movk`、opaque 元数据调用、在运行时拼类型的各入口与拒绝条件、能力标志、步数上限 |
-| `ThunkUnreadValueTests` | 读不出的值旁边的类型不能拿来作答：剥了名字的版本检查只有一支读得出（分支与 `csel` 两种）、返回值在单次查找之后被换掉；缓存探测照旧作答；`ldp` 的目标就是基址；每次调用翻倍的类型被放弃 |
+| `ThunkUnreadValueTests` | 读不出的值旁边的类型不能拿来作答：剥了名字的版本检查只有一支读得出（分支与 `csel` 两种，直接调用与经 helper 尾调用两种）、返回值在单次查找之后被换掉，换成更早一次调用的结果也算；缓存探测照旧作答；`ldp` 的目标就是基址；每次调用翻倍的类型被放弃 |
 | `RuntimeHelperShapesTests` | 四种写法的剥符号副本、别名、递归保护；垫片认与不认 |
 | `BoundDataSymbolTests` | 数据符号的分类、+0 / +8、常量字的读取 |
 | `StrippedProtocolDescriptorTests` | 从协议描述符认出剥了符号的关联类型描述符 |

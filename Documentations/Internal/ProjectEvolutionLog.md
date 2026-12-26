@@ -4078,6 +4078,7 @@
   - **extension 签名里补上参数包标记**，而不是在定义上另外记一份名字：符号里的签名本来就带这个标记，打印器两边用同一个办法认。代价是 ABI snapshot 的键变了，格式版本升到 15。
   - **存储属性按类型认自己的访问器**：字段记录没有 private 判别符，只有名字，所以同名的几组访问器按类型比，比不出时看访问器种类。
   - **thunk 分析给「调用返回了什么没人知道」单独一个值**（`unreadCallResult`）：缓存探测测的是读出来的字，没认出的版本检查测的是调用的返回值，两者从此分得开；单次查找的回退也靠它确认返回值没被换掉。
+  - **「不是存储属性的访问器」只在类型能断定不同时才判**：优化后存储属性自己的访问器会消失，剩下的同名计算属性只能靠类型认；字段记录与符号对同一类型的写法可能不同，所以只比普通具名类型的名字，其余照旧归给字段。判错的代价不对称：漏判少印一个计算属性，错判会把存储属性印两遍。
 - **落地模块**：`MachOSwiftSection`、`SwiftInspection`、`SwiftLayout`、`SwiftThunkAnalysis`、`SwiftDeclaration`、`SwiftIndexing`、`SwiftDeclarationRendering`、`SwiftPrinting`、`SwiftDump`、`SwiftDiffing`。
 - **关联文档**：[CodebaseAudit20261225](Reviews/CodebaseAudits/CodebaseAudit20261225.md)、[PrinterNodeKindParity](PrinterNodeKindParity.md)、[ClassDumper](Modules/SwiftDump/ClassDumper.md)、[GenericArgumentSubstitution](GenericArgumentSubstitution.md)
 - **对应版本**：0.29.0 之后，未发版

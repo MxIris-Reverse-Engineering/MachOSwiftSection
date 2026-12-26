@@ -190,7 +190,7 @@ extension Class {
         /// the address point or behind what is there.
         func extended(byMemberCount memberCount: Int, areNegative: Bool) -> MetadataExtent {
             areNegative
-                ? MetadataExtent(negativeSize: negativeSize + memberCount, positiveSize: positiveSize, immediateMembersOffset: -negativeSize)
+                ? MetadataExtent(negativeSize: negativeSize + memberCount, positiveSize: positiveSize, immediateMembersOffset: -(negativeSize + memberCount))
                 : MetadataExtent(negativeSize: negativeSize, positiveSize: positiveSize + memberCount, immediateMembersOffset: positiveSize)
         }
     }

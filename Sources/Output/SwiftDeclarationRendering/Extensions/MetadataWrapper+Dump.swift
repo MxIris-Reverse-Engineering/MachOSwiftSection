@@ -8,7 +8,10 @@ import MachOSwiftSection
 /// reference's own in what bit patterns it leaves free.
 package enum ReferenceStorage: Sendable, Hashable {
     case weak
-    case unowned
+    /// Storage that a move copies bit by bit when Swift's runtime alone
+    /// counts the referent; one the Objective-C runtime may count is moved by
+    /// the runtime.
+    case unowned(isBitwiseTakable: Bool)
 
     /// The layout of a field storing a reference whose type is laid out as
     /// `typeLayout`; `isOptional` when that type is an `Optional`.
@@ -24,8 +27,11 @@ package enum ReferenceStorage: Sendable, Hashable {
         switch self {
         case .weak:
             return typeLayout.replacingExtraInhabitantCount(with: holdsWitnessTables ? ValueWitnessFlags.maxNumExtraInhabitants : 0, adding: .isNonBitwiseTakable)
-        case .unowned:
-            return typeLayout.replacingExtraInhabitantCount(with: holdsWitnessTables ? ValueWitnessFlags.maxNumExtraInhabitants : isOptional ? 0 : 1)
+        case .unowned(let isBitwiseTakable):
+            return typeLayout.replacingExtraInhabitantCount(
+                with: holdsWitnessTables ? ValueWitnessFlags.maxNumExtraInhabitants : isOptional ? 0 : 1,
+                adding: isBitwiseTakable ? [] : .isNonBitwiseTakable
+            )
         }
     }
 }

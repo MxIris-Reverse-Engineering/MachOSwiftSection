@@ -146,7 +146,7 @@ struct RuntimeFieldLayoutBackend {
         if configuration.producesContent(for: .printTypeLayout),
            let fieldMetatype,
            let resolvedMetadata = try? StructMetadata.createInProcess(fieldMetatype) {
-            let referenceStorage = referenceStorage(ofFieldNamed: mangledTypeName)
+            let referenceStorage = referenceStorage(ofFieldNamed: mangledTypeName, storing: fieldMetatype)
             try await configuration.optionalContent(.printTypeLayout) {
                 try await resolvedMetadata.asMetadataWrapper(in: .inProcess).dumpTypeLayout(using: configuration, storedAs: referenceStorage)
             }
@@ -160,13 +160,60 @@ struct RuntimeFieldLayoutBackend {
     /// The runtime resolves such a field's name to the type of the reference
     /// alone: the qualifier comes back beside the metadata from the lookup
     /// inside, and the entry point drops it.
-    private func referenceStorage(ofFieldNamed mangledTypeName: MangledName) -> ReferenceStorage? {
+    private func referenceStorage(ofFieldNamed mangledTypeName: MangledName, storing referenceMetatype: Any.Type) -> ReferenceStorage? {
         guard var typeNode = try? SymbolicDemangler.demangleTypeUncached(for: mangledTypeName, in: machO.context) else { return nil }
         while typeNode.kind == .type, let child = typeNode.firstChild { typeNode = child }
         switch typeNode.kind {
         case .weak: return .weak
-        case .unowned: return .unowned
+        case .unowned:
+            return .unowned(isBitwiseTakable: !isGenericParameter(referentOf: typeNode) && isReferenceCountedBySwiftAlone(referenceMetatype))
         default: return nil
+        }
+    }
+
+    /// Whether an `unowned` field's type node says no more of the referent
+    /// than a generic parameter does. The compiler chose the storage from the
+    /// declaration, and there it could be any object — unless the parameter
+    /// is confined to a Swift class's subclasses, which the name does not say.
+    private func isGenericParameter(referentOf storageNode: Node) -> Bool {
+        var referentNode = storageNode.firstChild
+        while let node = referentNode {
+            switch node.kind {
+            case .type:
+                referentNode = node.firstChild
+            case .boundGenericEnum:
+                // `Optional`, the one enum there can be here.
+                referentNode = node.children.at(1)?.firstChild
+            case .dependentGenericParamType, .dependentMemberType:
+                return true
+            default:
+                return false
+            }
+        }
+        return false
+    }
+
+    /// Whether every object a reference of the type can refer to is counted
+    /// by Swift's own runtime, and none by the Objective-C one: a class that
+    /// does not descend from an Objective-C class, or an existential confined
+    /// to such a class's subclasses. An `Optional` answers for its payload.
+    private func isReferenceCountedBySwiftAlone(_ metatype: Any.Type) -> Bool {
+        if let optionalMetatype = metatype as? any WrappingMetatype.Type {
+            return isReferenceCountedBySwiftAlone(optionalMetatype.wrappedMetatype)
+        }
+        guard let metadata = try? StructMetadata.createInProcess(metatype).asMetadataWrapper(in: .inProcess) else { return false }
+        return isReferenceCountedBySwiftAlone(metadata)
+    }
+
+    private func isReferenceCountedBySwiftAlone(_ metadata: MetadataWrapper) -> Bool {
+        switch metadata {
+        case .class(let classMetadata):
+            return ClassFlags(rawValue: classMetadata.layout.flags).contains(.usesSwiftRefcounting)
+        case .existential(let existentialMetadata):
+            guard let superclassMetadata = try? existentialMetadata.superclassConstraint(in: .inProcess)?.resolve(in: .inProcess).asMetadataWrapper(in: .inProcess) else { return false }
+            return isReferenceCountedBySwiftAlone(superclassMetadata)
+        default:
+            return false
         }
     }
 
@@ -235,11 +282,11 @@ struct RuntimeFieldLayoutBackend {
     /// runtime cannot resolve without the generic arguments of the type
     /// declaring the field.
     ///
-    /// `nil` too for a name that is a reference to an accessor thunk: the
-    /// runtime runs the thunk on the argument vector it is given, here a null
-    /// one, and a thunk whose type names a parameter reads it.
+    /// `nil` too for a generic type's name that is a reference to an accessor
+    /// thunk: the runtime runs the thunk on the argument vector it is given,
+    /// here a null one, and a thunk whose type names a parameter reads it.
     private func metatypeIndependentOfGenericArguments(for mangledTypeName: MangledName) -> Any.Type? {
-        guard let node = try? SymbolicDemangler.demangleTypeUncached(for: mangledTypeName, in: machO.context), !needsGenericArguments(node) else { return nil }
+        guard let node = try? SymbolicDemangler.demangleTypeUncached(for: mangledTypeName, in: machO.context), !needsGenericArguments(node, declaredInGenericType: isGeneric) else { return nil }
         return try? RuntimeFunctions.getTypeByMangledNameInContext(mangledTypeName, in: machO)
     }
 
@@ -426,7 +473,7 @@ struct RuntimeFieldLayoutBackend {
             return boundType
         }
         guard let node = try? SymbolicDemangler.demangleTypeUncached(for: mangledTypeName, in: .inProcess),
-              !needsGenericArguments(node)
+              !needsGenericArguments(node, declaredInGenericType: isGeneric(parentMetadata))
         else { return nil }
         return try? RuntimeFunctions.getTypeByMangledNameInContext(mangledTypeName)
     }
@@ -699,14 +746,24 @@ struct RuntimeFieldLayoutBackend {
     /// compiler refers to a thunk where the deployment target's runtime could
     /// not resolve the name: `let lock: Mutex<T>` of a generic type is one.
     /// Asked without the arguments, the runtime calls the thunk with none and
-    /// the process ends in it.
-    private func needsGenericArguments(_ node: Node) -> Bool {
+    /// the process ends in it. A type that is not generic has no parameter a
+    /// thunk of its fields could read.
+    private func needsGenericArguments(_ node: Node, declaredInGenericType isDeclaredInGenericType: Bool) -> Bool {
         switch node.kind {
-        case .dependentGenericParamType, .dependentMemberType, .dependentAssociatedTypeRef, .accessorFunctionReference:
+        case .dependentGenericParamType, .dependentMemberType, .dependentAssociatedTypeRef:
             return true
+        case .accessorFunctionReference:
+            return isDeclaredInGenericType
         default:
-            return node.children.contains { needsGenericArguments($0) }
+            return node.children.contains { needsGenericArguments($0, declaredInGenericType: isDeclaredInGenericType) }
         }
+    }
+
+    /// Whether the type has generic arguments, its own or those of a type
+    /// around it; taken to have when its descriptor cannot be read.
+    private func isGeneric(_ metadata: some ValueMetadataProtocol) -> Bool {
+        guard let descriptor = try? metadata.descriptor(in: .inProcess) else { return true }
+        return descriptor.contextDescriptor.layout.flags.isGeneric
     }
 
     // MARK: - Enum layout (runtime)
@@ -928,4 +985,13 @@ struct RuntimeFieldLayoutBackend {
         }
         return nil
     }
+}
+
+/// `Optional`, asked for the type it wraps through its metatype.
+private protocol WrappingMetatype {
+    static var wrappedMetatype: Any.Type { get }
+}
+
+extension Optional: WrappingMetatype {
+    fileprivate static var wrappedMetatype: Any.Type { Wrapped.self }
 }
