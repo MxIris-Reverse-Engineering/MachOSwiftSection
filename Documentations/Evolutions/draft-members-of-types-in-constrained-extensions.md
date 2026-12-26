@@ -89,6 +89,8 @@
 | `Tests/SwiftSectionKitTests/ConstrainedExtensionTypeMembersTests.swift` | 新增 | 现编样本，`interface` 与 `dump` 里七种类型的成员都在；第 3 步的三条也在这里 | 端到端，两条输出路径用同一份样本 | 2、3 |
 | `Sources/Declaration/SwiftDeclaration/Indexing/Building/OverrideSymbolMatcher.swift` | 修改 | 声明上下文与类的比较改用共用规则 | 这类类里的 `override` 一样认不出 | 3 |
 | `Sources/Declaration/SwiftDeclaration/Indexing/TypeDefinition/TypeDefinition+ObservableMacro.swift` | 修改 | 同上 | 这类 `@Observable` 类会把源码自己的 `_x` 当成宏生成的存储 | 3 |
+| `Sources/Declaration/SwiftDeclaration/Indexing/Building/MemberDefinitionBuilder.swift` | 修改 | 同名变量里挑存储属性时，类型先看结构相等，再看是不是同一声明 | 字段类型声明在这类 extension 里时挑错，存储属性印两遍、计算属性不印 | 3 |
+| `Tests/SwiftIndexingTests/MemberIdentityRecoveryTests.swift` | 修改 | 加上一行的回归测试 | — | 3 |
 | `Sources/Declaration/SwiftDeclaration/Indexing/TypeDefinition/TypeDefinition+SynthesizedMembers.swift` | 修改 | 删掉局部的 `namesSameDeclaration`、`unboundNode`，改用共用的 | 去重；合成的 `==` 在这类类型里也认得出 | 3 |
 | `Documentations/Internal/Modules/SwiftSymbols.md` 与 `SwiftSymbols/SwiftSymbolIndexStore.md`、`SwiftDump/TypedDumper.md`、`ProjectEvolutionLog.md`、`AGENTS.md` | 修改 | 写明两边写法的七种差异与比较规则 | 下一个写查找的人别再用 `structurallyEquals` 比类型 | 4 |
 
@@ -207,15 +209,16 @@ C1. **检查点：系统库的公开成员回来了** —— 依赖：步骤 2
    - 验收：`swift-section interface --uses-system-dyld-shared-cache -n Foundation` → 两个 `struct ByteCount` 体内都有 `init(` 与 `func format(_:`；SwiftUICore 的 `struct IndexSequence` 有 `func makeIterator()`；libswiftCore 的 `struct BorrowingIterator` 有 `init(`
    - 证据：（实现时填）
 
-3. **其余三处比较**（待验证） —— 第 7、8、9 行
+3. **其余几处比较**（待验证） —— 第 7–11 行
    - 依赖：步骤 1
    - 行为：
      - 这类类里覆盖父类方法的成员带 `override`
      - 这类 `@Observable` 类照常折叠，源码自己写的 `_x` 不当成宏生成的存储
      - 这类类型合成的 `==` 不印在类型体里，手写的照印
-   - 验收：对应三条新测试先失败、改后通过；`MemberIdentityRecoveryTests` 全过
+     - 存储属性的类型是这类类型、另一个文件里又有同名的私有计算属性时，各归各的
+   - 验收：对应的新测试先失败、改后通过；`MemberIdentityRecoveryTests` 全过
    - 证据：（实现时填）
-4. **真实框架对比与文档** —— 第 10 行
+4. **真实框架对比与文档** —— 第 12 行
    - 依赖：步骤 2、3
    - 行为：除了多出成员，系统框架的输出与改前逐字节相同
    - 验收：Foundation、SwiftUICore、SwiftUI、AppKit、AppIntents、Combine、libswiftCore 改前改后各跑 `dump` 与 `interface`，差异全是这类类型新增的成员；SwiftUICore 的 `interface` 用时变化在 3% 以内；全量测试退出码 0
@@ -229,6 +232,7 @@ C1. **检查点：系统库的公开成员回来了** —— 依赖：步骤 2
 
 - **标记协议的约束补回 extension 头**：`extension Free where Element: Sendable` 现在印成没有约束。符号里有这条约束，可以从同一类型的符号取回；它会改变 extension 的分组与快照的键，另起一份。
 - **extension 块的归并**：非目标里说的「分成两块」，等上一条一起做更省事，它们改的是同一个键。
+- **另外两处同类比较**，都很窄、没有真实样本，基线上就有：`init(rawValue:)` 的参数类型与存储字段的类型按结构比（`TypeDefinition+SynthesizedMembers`），`rawValue` 的类型声明在这类 extension 里、访问器符号又没了时，合成的初始化器会多印一份；别的镜像里、声明在约束 extension 中的 property wrapper（`PropertyWrapperTypeCatalog.wrappedValueSymbolPrefix`），拿描述符的写法拼符号前缀，查不到。
 - **折叠地址上的槽位认错名字**：同一地址上既有类自己的方法、又有这个类的约束 extension 里的方法时（链接器合并了相同的函数体），`declarationContextNode` 去掉了 extension 这一层，槽位可能记到 extension 的方法上，类自己的 `override` 就丢了。改前就有，与本次无关；修的时候要留意 `~Copyable` 泛型类，它自己的方法在符号里也带着 extension。
 
 ## 决策日志
@@ -242,3 +246,4 @@ C1. **检查点：系统库的公开成员回来了** —— 依赖：步骤 2
 | 2026-12-26 | `dump` 的查找名一并改 | 实现时发现只放宽比较，`dump` 仍然查不到：它的查找名和索引的键印法不同。提案本来就要 `dump` 列出成员，不算扩大范围 |
 | 2026-12-26 | 比较写在 `NodeReference` 上，不写成 `DemanglingNode` 的泛型扩展 | 叶子比较直接用现成的 `structurallyEquals`，不必再写一份逐节点比较；查询用 `StructuralNodeReferenceKey` 带进来 |
 | 2026-12-26 | 端到端测试放 `SwiftSectionKitTests` | 那里能用同一份样本同时跑 `dump` 与 `interface` 请求 |
+| 2026-12-27 | 存储属性的归属也改用同一声明比较 | 审查指出漏了一处同类比较，样本复现成立；这里要分辨泛型实参，所以结构相等优先 |
