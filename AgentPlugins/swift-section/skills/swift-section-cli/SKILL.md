@@ -422,6 +422,10 @@ the class's or protocol's `NS_SWIFT_NAME(...)` / `NS_REFINED_FOR_SWIFT` on a lin
   parameter metatypes do resolve unspecialized.
 - **`pwtslot:` records in a protocol diff** are the fallback view used when requirement symbols
   are stripped — see the strip-state warning in §7.
+- **`VTable offset (relative to the class's own members)` is not a metadata slot.** A class whose
+  superclass lives in another library-evolution module counts its slots from its own first member,
+  and a standalone file does not say how long the superclass's part is (an image in a dyld shared
+  cache does); the slots still order the class's own methods. An override of such a class's method carries the same note.
 - **A class's members print in vtable slot order**, not grouped by kind: for the class's own
   members that is the source's declaration order, so an `init` can sit between two methods.
   Only the members that own no slot (`final`, `static`, `@objc dynamic`, an ObjC-inherited
