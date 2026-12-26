@@ -5,9 +5,9 @@ import OrderedCollections
 
 package enum MemberDefinitionBuilder {
     /// The output of `variablesProduct(...)`: the computed-variable definitions
-    /// plus the accessor groups that were suppressed because their name matches
-    /// a stored field record (the property renders once, from the field
-    /// descriptor, not from the accessor symbols). The suppressed groups carry
+    /// plus the accessor groups that were suppressed because they are a stored
+    /// property's (the property renders once, from the field descriptor, not
+    /// from the accessor symbols). The suppressed groups carry
     /// the resolved method descriptors / vtable slots, so the caller can fold
     /// the dispatch facts (`final`, vtable comments, the lazy getter's
     /// caller-facing type) onto the matching `FieldDefinition` instead of
@@ -19,21 +19,22 @@ package enum MemberDefinitionBuilder {
 
     package static func variables(
         for memberSymbols: [MemberSymbol],
-        fieldNames: borrowing Set<String> = [],
         dispatchLookups: ClassDispatchLookups = .init(),
         isGlobalOrStatic: Bool
     ) -> [VariableDefinition] {
         variablesProduct(
             for: memberSymbols,
-            fieldNames: fieldNames,
+            storedIn: [],
             dispatchLookups: dispatchLookups,
             isGlobalOrStatic: isGlobalOrStatic
         ).variables
     }
 
+    /// `fields` are the stored properties the type's field descriptor lists:
+    /// their accessors come back apart from the variables.
     package static func variablesProduct(
         for memberSymbols: [MemberSymbol],
-        fieldNames: borrowing Set<String> = [],
+        storedIn fields: [FieldDefinition],
         dispatchLookups: ClassDispatchLookups = .init(),
         isGlobalOrStatic: Bool
     ) -> VariablesBuildProduct {
@@ -51,6 +52,7 @@ package enum MemberDefinitionBuilder {
             accessorsByVariable[identity, default: []].append(.init(kind: kind, symbol: memberSymbol.base.detachedFromSharedTable(), methodDescriptor: descriptor, offset: memberSymbol.protocolWitnessTableOffset, vtableOffset: vtableOffset))
         }
 
+        let storedPropertyIdentities = storedPropertyIdentities(among: accessorsByVariable, storedIn: fields)
         var storedPropertyAccessorsByFieldName: [String: [Accessor]] = [:]
         for (identity, symbolOrderedAccessors) in accessorsByVariable.sorted(by: { ($0.key.name, $0.key.privateDiscriminator ?? "") < ($1.key.name, $1.key.privateDiscriminator ?? "") }) {
             let name = identity.name
@@ -61,7 +63,7 @@ package enum MemberDefinitionBuilder {
             // a function under a stored property's init accessor name for the
             // clients that inlined a call to it.
             let accessors = symbolOrderedAccessors.filter { $0.kind != .initAccessor } + symbolOrderedAccessors.filter { $0.kind == .initAccessor }
-            guard !fieldNames.contains(name) else {
+            guard !storedPropertyIdentities.contains(identity) else {
                 storedPropertyAccessorsByFieldName[name] = accessors
                 continue
             }
@@ -82,11 +84,70 @@ package enum MemberDefinitionBuilder {
     /// discriminator of the file a private one was declared in. By name
     /// alone, the `private var counter` of two files — global, or static in
     /// two files' extensions of one type — were one variable carrying both
-    /// accessor sets, and the other was printed nowhere (2026-12-04 codebase
-    /// audit, finding 4).
+    /// accessor sets, and the other was printed nowhere.
     private struct VariableIdentity: Hashable {
         let name: String
         let privateDiscriminator: String?
+    }
+
+    /// Which of the variables are the stored properties `fields` lists: one
+    /// for each field that has any of its name.
+    ///
+    /// A field record carries the name and no discriminator, and the name can
+    /// be shared: a `private var cache` stored in the type beside a `private
+    /// var cache` computed in another file's extension of it, which mangles
+    /// as a member of the type itself. Taking every variable of the name for
+    /// the stored one left the computed one printed nowhere, and gave the
+    /// field whichever accessors came last — for a `lazy` property, whose
+    /// type is read off its getter, a wrong type. Of several, the stored
+    /// property is the one of the field's type; should that not tell them
+    /// apart, the one with more kinds of accessor, a stored `var` having a
+    /// setter and a `modify` beside its getter.
+    private static func storedPropertyIdentities(among accessorsByVariable: [VariableIdentity: [Accessor]], storedIn fields: [FieldDefinition]) -> Set<VariableIdentity> {
+        guard !fields.isEmpty else { return [] }
+        let fieldsByName = Dictionary(fields.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
+        let identitiesByName = Dictionary(grouping: accessorsByVariable.keys.filter { fieldsByName[$0.name] != nil }, by: \.name)
+        var storedPropertyIdentities: Set<VariableIdentity> = []
+        for (name, identities) in identitiesByName {
+            guard identities.count > 1, let field = fieldsByName[name] else {
+                storedPropertyIdentities.formUnion(identities)
+                continue
+            }
+            let storedTypeNode = declaredTypeNode(of: field)
+            func resemblance(of identity: VariableIdentity) -> (Int, Int) {
+                let accessors = accessorsByVariable[identity] ?? []
+                let hasFieldType = accessors.contains { accessor in
+                    guard let typeNode = accessor.symbol.demangledNode.memberSubtree.first(of: .variable)?.children.first(of: .type) else { return false }
+                    return unwrappedTypeNode(of: typeNode).structurallyEquals(storedTypeNode)
+                }
+                return (hasFieldType ? 1 : 0, Set(accessors.map(\.kind)).count)
+            }
+            // Sorted first, so that two the evidence cannot tell apart are
+            // decided the same way on every run.
+            let identitiesInOrder = identities.sorted { ($0.privateDiscriminator ?? "") < ($1.privateDiscriminator ?? "") }
+            if let storedPropertyIdentity = identitiesInOrder.max(by: { resemblance(of: $0) < resemblance(of: $1) }) {
+                storedPropertyIdentities.insert(storedPropertyIdentity)
+            }
+        }
+        return storedPropertyIdentities
+    }
+
+    /// The type a stored property is declared with, as its accessors spell
+    /// it: the field record's without the `weak` or `unowned` around it, and
+    /// for a `lazy` property the payload of its storage's `Optional`.
+    private static func declaredTypeNode(of field: FieldDefinition) -> NodeReference {
+        var typeNode = unwrappedTypeNode(of: field.typeNode)
+        while [.weak, .unowned, .unmanaged].contains(typeNode.kind), let referentNode = typeNode.children.first {
+            typeNode = unwrappedTypeNode(of: referentNode)
+        }
+        if field.flags.contains(.isLazy), typeNode.kind == .boundGenericEnum, let payloadNode = typeNode.children.at(1)?.children.first {
+            typeNode = unwrappedTypeNode(of: payloadNode)
+        }
+        return typeNode
+    }
+
+    private static func unwrappedTypeNode(of typeNode: NodeReference) -> NodeReference {
+        typeNode.kind == .type ? (typeNode.children.first ?? typeNode) : typeNode
     }
 
     /// The discriminator a private variable's name carries, read from the

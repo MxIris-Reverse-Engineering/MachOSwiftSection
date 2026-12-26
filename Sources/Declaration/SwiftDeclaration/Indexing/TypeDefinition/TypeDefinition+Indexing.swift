@@ -36,11 +36,10 @@ extension TypeDefinition: OnceIndexedDefinition {
         var symbolIndexStore
 
         var indexedFields = try indexedFieldDefinitions(in: machO)
-        let fieldNames = Set(indexedFields.map(\.name))
         let dispatchLookups = try classDispatchLookups(in: machO)
 
         let storedPropertyAccessorsByFieldName = indexMembers(
-            fieldNames: fieldNames,
+            fields: indexedFields,
             dispatchLookups: dispatchLookups,
             symbolIndexStore: symbolIndexStore,
             in: machO
