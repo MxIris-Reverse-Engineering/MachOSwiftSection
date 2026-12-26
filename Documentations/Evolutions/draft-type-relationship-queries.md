@@ -599,7 +599,7 @@ C2. **检查点：搬迁完成且没有变慢变大** —— 依赖：步骤 7�
      - 同一镜像里限定名相同的两个私有协议各算各的，`NSHostingView` 的祖先树里两个 `RootRendererHost` 都在
      - 声明该类的镜像不在图里时，库给出名字、镜像为空；RV 造不出对象，仍不列
    - 验收：先在 RV 看到步骤 1 里那两条用例变红，修后变绿；实测 `NSPasteboardWriting` 的遵守者含 `NSString`，`NSView` 的子类含 `NSHostingView`
-   - 证据：（实现时填）
+   - 证据：库的套件与 RV 的关系套件退出码 0，改坏二十九处都有用例变红；`NSPasteboardWriting` 的遵守者含 `NSString`，`NSView` 的子类含 `SwiftUI.NSHostingView`。RV 里五个镜像全部类型的答案新旧对比，差异都归得进这几条，剩余 0 条
 10. **修：继承链只留一套** —— RV 的 `_hierarchy(for:)`、`RuntimeImageReading.classHierarchy`；MSS 的 `ClassHierarchyDumper` 标废弃
     - 依赖：C2
     - 行为：
@@ -607,7 +607,7 @@ C2. **检查点：搬迁完成且没有变慢变大** —— 依赖：步骤 7�
       - C++ 类的链不变
       - 泛型类在进程内也给出父类链（旧路径返回空），离线读取器越过第一个 ObjC 父类继续往上（旧路径停在那里）
     - 验收：`RuntimeInspectorHierarchyTests` 与新增的一致性用例退出码 0；与旧路径在 AppKit、SwiftUI 上逐类对比，差异只有七种：类名写法、进程内的泛型类、进程内 C 导入的 CF 类（原来为空，现在给出自身）、进程内纯 Swift 类少一层 `Swift._SwiftObject`、同样的类从 ObjC 一面问少一层 `_TtCs12_SwiftObject`、离线越过 ObjC 父类之后的几层、进程内没有 class object 的类在父类镜像没索引时停在那个父类
-    - 证据：（实现时填）
+    - 证据：`RuntimeInspectorHierarchyTests`、`RelationshipBaselineTests` 等 188 个用例退出码 0；逐类查五个镜像的全部类，`hierarchy` 与父类链逐层一致。5,772 个类里进程内变了 1,612 个、离线 988 个，都在七种之内
 11. **`swift-section hierarchy`** —— `TypeHierarchyRequest`、`HierarchyCommand`
     - 依赖：C1
     - 行为：
@@ -665,6 +665,8 @@ C3. **检查点：同一个问题，RV 与命令行答案相同** —— 依赖�
 - **读不全的镜像在点名搜索时没有提示**：`hierarchy` 与 `--search-image` 遇到读不出的节，索引照样继续，命令行什么也不说；只有搜整个缓存时会报。命令行的事件处理器不印这类事件，别的命令也一样。
 - **「一个协议细化了哪些协议」有三份相近的读取代码**：`ProtocolFactsResolver`、`ObjCProtocolAdoptionIndex` 与这次的 `SwiftRelationshipTable+Builder`。前两份各有自己的输出形状，这次没有合并。
 - **聚合 indexer 的合并缓存可能过期**：`allAllTypeDefinitions` 等缓存不会因为某个 sub-indexer 自己再加 sub-indexer 而失效。基线就有，与本提案无关。
+- **RV 的 Find 关系树里，两个同名类型的先后不固定**：候选类型只按显示名排，相同时按扫描先后，而那个次序来自字典。实例是 `SwiftUI.Coordinator`。基线就有；排序里再比一次 `name` 就行。
+- **RV 有一条计时用例会偶尔变红**：`RuntimeDriverKitSharedCacheTests.mainFileURLIsCachedWithoutReopeningHostSharedCache` 要求 1,000 次调用不超过 5 毫秒，机器忙时实测 5.1–5.6 毫秒。与本提案无关。
 - **RV 用上搜整个缓存**：RV 只搜已载入的镜像，要不要提供入口是产品问题，不在本提案内。
 
 ## 决策日志
@@ -713,3 +715,4 @@ C3. **检查点：同一个问题，RV 与命令行答案相同** —— 依赖�
 | 2026-12-27 | 搜整个缓存时不主动清缓存 | 为被链接的镜像建的缓存约 250 MB，每 100 个镜像清一次只省 90 MB、多花 30 秒，还会清掉宿主自己的条目 |
 | 2026-12-27 | 继承链再放行一种差异 | 旧路径跑 metadata accessor，不管父类的镜像索引没索引都走得到顶；没有 class object 的类，新路径只读得到第一个没有镜像声明的父类。只索引 AppKit 与 SwiftUI 时 4,098 个类里有 28 个变短，与 Inspector 一直以来的答案一致 |
 | 2026-12-27 | 类的两面答案相同也算在步骤 9 里 | 原来从 Swift 一面问，看不到以 ObjC 类身份继承它的子类；与 `@objc` 协议的两面是同一类毛病 |
+| 2026-12-27 | Swift 的根类从哪一面问都不算父类 | 直接继承它的类，从 ObjC 一面问原来仍会列出 `_TtCs12_SwiftObject`，两面不一致 |
