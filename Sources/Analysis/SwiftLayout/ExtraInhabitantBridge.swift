@@ -14,16 +14,20 @@ import Demangling
 /// side. It does **not** catch a layout that is wrong itself: field offsets and
 /// the choice of the field that lends its extra inhabitants come from the layout,
 /// and move with it. Nor does it catch a type whose compiler disagrees with itself
-/// (`referenceStorageRun(forNode:in:)`), or one whose storage left no record
-/// (`refuseUnrecordedStorage(ofNode:in:)`); those are refused by name.
+/// (`referenceStorageRun(forNode:in:)`), or one that stores something no record
+/// describes (`refuseUnrecordedStorage(inTypeNode:in:)`); those are refused by
+/// name.
 extension StaticTypeLayoutResolver {
     /// The extra inhabitants of a type, `nil` for one that has none. Throws an
     /// `ExtraInhabitantError` or a `LayoutResolutionError` when they are not known.
     func extraInhabitantRun(forTypeNode typeNode: Node, in originImage: ImageReference<MachO>) throws -> ExtraInhabitantRun? {
+        let cpuType = originImage.machO.header.cpuType
+        // The layout engine counts a word as eight bytes.
+        guard cpuType == .arm64 || cpuType == .x86_64 else { throw ExtraInhabitantError.unsupportedArchitecture }
         let layoutCount = try layout(forTypeNode: typeNode, in: originImage).extraInhabitantCount
-        try refuseUnrecordedStorage(ofNode: unwrappedType(typeNode), in: originImage)
+        try refuseUnrecordedStorage(inTypeNode: typeNode, in: originImage)
         guard layoutCount > 0 else { return nil }
-        guard originImage.machO.header.cpuType == .arm64 else { throw ExtraInhabitantError.unsupportedArchitecture }
+        guard cpuType == .arm64 else { throw ExtraInhabitantError.unsupportedArchitecture }
         let run = try derivedRun(forNode: unwrappedType(typeNode), in: originImage)
         guard let run, run.count == layoutCount else {
             throw ExtraInhabitantError.countMismatch(derivedCount: run?.count ?? 0, layoutCount: layoutCount)
@@ -74,22 +78,81 @@ extension StaticTypeLayoutResolver {
         }
     }
 
-    /// Refuses a noncopyable generic struct whose descriptor lists no field. It
-    /// may be empty, and it may be a `@_rawLayout` type: before Swift 6.4 the
-    /// compiler recorded nothing of a generic one's storage, and it still does not
-    /// for `likeArrayOf:`, so the layout engine takes both for empty.
-    private func refuseUnrecordedStorage(ofNode node: Node, in originImage: ImageReference<MachO>) throws {
-        guard node.kind == .structure || node.kind == .boundGenericStructure,
-              let qualifiedTypeName = LayoutTypeNaming.nominalQualifiedName(of: node),
-              KnownLayoutTable.layout(forFullyQualifiedTypeName: qualifiedTypeName) == nil,
-              originImage.builtinLayoutIndex.layout(forTypeName: qualifiedTypeName) == nil,
+    // MARK: - Storage without a record
+
+    /// Refuses a type that stores, however deep, something the image keeps no
+    /// record of. The layout engine takes it for empty, so its own size and the
+    /// offset of all that follows it are wrong, and with them any byte named here.
+    ///
+    /// Walks what the layout walked — the caller laid the type out before — and
+    /// stops where a layout comes from a table or a record of its own.
+    private func refuseUnrecordedStorage(inTypeNode typeNode: Node, in originImage: ImageReference<MachO>) throws {
+        let node = unwrappedType(typeNode)
+        switch node.kind {
+        case .structure, .boundGenericStructure, .enum, .boundGenericEnum:
+            guard let qualifiedTypeName = LayoutTypeNaming.nominalQualifiedName(of: node) else { return }
+            let key = node.kind == .structure || node.kind == .enum ? qualifiedTypeName : Self.instantiationKey(of: node, qualifiedTypeName: qualifiedTypeName)
+            guard !fullyRecordedTypeKeys.contains(key) else { return }
+            try refuseUnrecordedStorage(inNominalTypeNode: node, qualifiedTypeName: qualifiedTypeName, in: originImage)
+            fullyRecordedTypeKeys.insert(key)
+        case .tuple:
+            for elementTypeNode in node.children.compactMap({ $0.first(of: .type) }) {
+                try refuseUnrecordedStorage(inTypeNode: elementTypeNode, in: originImage)
+            }
+        case .builtinFixedArray:
+            guard let elementTypeNode = node.children.at(1) else { return }
+            try refuseUnrecordedStorage(inTypeNode: elementTypeNode, in: originImage)
+        case .dependentMemberType:
+            try withAssociatedTypeWitness(forNode: node) { witnessNode, witnessImage in
+                try refuseUnrecordedStorage(inTypeNode: witnessNode, in: witnessImage)
+            }
+        default:
+            // A pointer, a function, an existential or a builtin type.
+            return
+        }
+    }
+
+    private func refuseUnrecordedStorage(inNominalTypeNode node: Node, qualifiedTypeName: String, in originImage: ImageReference<MachO>) throws {
+        if let wrappedTypeNode = wrappedTypeNode(ofOptional: node) {
+            return try refuseUnrecordedStorage(inTypeNode: wrappedTypeNode, in: originImage)
+        }
+        guard KnownLayoutTable.layout(forFullyQualifiedTypeName: qualifiedTypeName) == nil else { return }
+        if qualifiedTypeName == "Swift.InlineArray" {
+            guard let elementTypeNode = node.children.first(where: { $0.kind == .typeList })?.children.at(1) else { return }
+            return try refuseUnrecordedStorage(inTypeNode: GenericArgumentEnvironment.markingMetatypesThick(in: elementTypeNode), in: originImage)
+        }
+        guard originImage.builtinLayoutIndex.layout(forTypeName: qualifiedTypeName) == nil,
+              // One that does not resolve was laid out from the record of a C type.
               let resolved = imageUniverse.resolveType(byQualifiedTypeName: qualifiedTypeName),
-              let descriptor = resolved.descriptor.struct,
-              descriptor.isGeneric, descriptor.flags.hasInvertibleProtocols
+              resolved.image.builtinLayoutIndex.layout(forTypeName: qualifiedTypeName) == nil
         else { return }
+        let descriptor = resolved.descriptor.typeContextDescriptor
+        guard !descriptor.hasForeignMetadataInitialization else { return }
+        // Compiled without reflection metadata. An `@objc` enum has none either
+        // way, and is the one above with a record of its own.
+        guard descriptor.layout.fieldDescriptor.relativeOffset != 0 else {
+            throw resolved.descriptor.isEnum
+                ? ExtraInhabitantError.missingFieldDescriptor(qualifiedTypeName: qualifiedTypeName)
+                : ExtraInhabitantError.unrecordedStorage(qualifiedTypeName: qualifiedTypeName)
+        }
         let context = resolved.image.machO.context
-        guard try descriptor.fieldDescriptor(in: context).records(in: context).isEmpty else { return }
-        throw ExtraInhabitantError.unrecordedStorage(qualifiedTypeName: qualifiedTypeName)
+        let records = try descriptor.fieldDescriptor(in: context).records(in: context)
+        // A generic struct that suppresses a protocol, `Copyable` as a rule, and
+        // lists no field may be empty, and may be a `@_rawLayout` type: before
+        // Swift 6.4 the compiler recorded nothing of a generic one's storage, and
+        // it still does not for `likeArrayOf:`.
+        if resolved.descriptor.isStruct, records.isEmpty, descriptor.layout.flags.isGeneric, descriptor.layout.flags.hasInvertibleProtocols {
+            throw ExtraInhabitantError.unrecordedStorage(qualifiedTypeName: qualifiedTypeName)
+        }
+        let environment = GenericArgumentEnvironment.make(forInstantiatedTypeNode: node).augmented(
+            withRequirementFacts: ClassBoundGenericParameterAnalysis.layoutFacts(of: descriptor, in: resolved.image, imageUniverse: imageUniverse)
+        )
+        for record in records where !record.layout.flags.contains(.isIndirectCase) {
+            let mangledTypeName = try record.mangledTypeName(in: context)
+            guard !mangledTypeName.isEmpty else { continue }
+            let storedTypeNode = environment.substitutingForLayout(in: try SymbolicDemangler.demangleType(for: mangledTypeName, in: context))
+            try refuseUnrecordedStorage(inTypeNode: storedTypeNode, in: resolved.image)
+        }
     }
 
     // MARK: - Leaves

@@ -43,11 +43,13 @@ public enum ExtraInhabitantError: Error, Sendable, Hashable {
     /// A type imported from C: the image records how many extra inhabitants it
     /// has, not which.
     case importedType(qualifiedTypeName: String)
-    /// An enum without a field descriptor, which may be an `@objc` one.
-    case missingFieldDescriptor(qualifiedTypeName: String)
-    /// A noncopyable generic struct without a field record. It may be a
-    /// `@_rawLayout` type whose storage the compiler did not record, so its size
+    /// An enum without a field descriptor, which may be an `@objc` one. Its size
     /// is not certain either.
+    case missingFieldDescriptor(qualifiedTypeName: String)
+    /// A struct, the type itself or one it stores, whose storage the image keeps
+    /// no record of: a generic one listing no field that may be a `@_rawLayout`
+    /// type, or one compiled without reflection metadata. The size of the type is
+    /// not certain either.
     case unrecordedStorage(qualifiedTypeName: String)
     /// A type of a kind no rule covers.
     case unsupportedTypeKind(nodeKindName: String)

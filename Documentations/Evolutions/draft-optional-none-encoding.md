@@ -88,7 +88,7 @@
 - **从 C 导入的类型**：二进制里只有整体布局记录（`__swift5_builtin`），有个数，没有取值，字段记录也可能缺 C 才有的部分。个数为 0 的照样能答，因为走 tag byte；个数不为 0 的返回「不知道」。
 - **`@objc` 枚举**：个数是 0（`GenEnum.cpp:1378`），走 tag byte。它和原生枚举在描述符上分不出来，但编译器从不给它发 field descriptor（`lib/IRGen/GenReflection.cpp:1864`），所以没有 field descriptor 的枚举一律返回「不知道」，不当成原生枚举算。
 - **可选的 `unowned(unsafe)` 引用**（`unowned(unsafe) var x: C?`）：编译器自己的两条路不一致。含这种字段的 struct 再套一层 `Optional`，字面量 `nil` 写的是 1，value witness 写的是 0，实测如此。原因在 `GenHeap.cpp`：算常量时给序号加了「引用是否可选」（`:252`），读写内存时没加（`:257`、`:262`）。个数两边相同，对个数拦不住，所以点名排除，返回「不知道」。
-- **没有字段记录的泛型 `~Copyable` struct**：可能是空的，也可能是 `@_rawLayout` 类型——Swift 6.4 之前编译器什么都不记录，`likeArrayOf:` 至今不记录——布局引擎两种都当成 0 字节。所以 `Optional` 的编码返回「不知道」。
+- **存储没有留下记录的类型，藏在多深都算**：布局引擎把它当成 0 字节，外面一层的大小、后面字段的偏移就都不对，所以沿 struct、枚举、tuple、定长数组一路查下去，碰到一个就返回「不知道」。有两种：没有字段记录的泛型 `~Copyable` struct，可能是空的，也可能是 `@_rawLayout` 类型（Swift 6.4 之前编译器什么都不记录，`likeArrayOf:` 至今不记录）；以及用 `-disable-reflection-metadata` 编的类型，描述符里根本没有 field descriptor。
 
 ### 官方有没有现成的
 
@@ -121,14 +121,14 @@
 ### 非目标
 
 - **多 payload 枚举的取值**：见上，规则清楚但要按 bit 验证，单独做。
-- **x86_64 与 32 位**：反编译器只读 arm64 / arm64e；引擎在 x86_64 上照旧给大小，取值返回「不知道」。
+- **x86_64 与 32 位**：反编译器只读 arm64 / arm64e。x86_64 上照旧给大小与 tag byte 的位置，取值返回「不知道」；32 位镜像一律返回「不知道」，引擎按 8 字节算一个字，那里连大小都不对。
 - **给每个可选字段打印 `nil` 的字节**：`dump` 会长很多，先看反编译器用下来的反馈。
 - **判断一条比较指令是不是在判 `nil`**：寄存器和内存偏移怎么对应、优化器把比较改写成什么样，由反编译器负责。
 - **改进程内那条路**：它已经是真值。
 
 ## 改动地图
 
-有两条没合的分支要避开。体检修复分支正在改 `StaticTypeLayoutResolver.swift`、`Package.swift` 与 `ProjectEvolutionLog.md`，类型关系查询分支正在改 `Package.swift`、`AGENTS.md`、`Documentations/README.md`、`Documentations/Glossary.md` 与 `Documentations/Evolutions/README.md`。本提案不改前两个 Swift 文件；文档里重叠的几个放到最后一步，等那两条分支落地再改，本草案也因此暂时没登记进索引。
+有两条没合的分支要避开。体检修复分支正在改 `StaticTypeLayoutResolver.swift`、`Package.swift` 与 `ProjectEvolutionLog.md`，类型关系查询分支正在改 `Package.swift`、`AGENTS.md`、`Documentations/README.md`、`Documentations/Glossary.md` 与 `Documentations/Evolutions/README.md`。本提案不改 `Package.swift`，在 `StaticTypeLayoutResolver.swift` 里只改 struct 与 metatype 几处，不碰体检分支改的引用存储；文档里重叠的几个放到最后一步，等那两条分支落地再改，本草案也因此暂时没登记进索引。
 
 | 文件 / 类型 | 动作 | 改什么 | 为什么 | 步骤 |
 |---|---|---|---|---|
@@ -143,6 +143,9 @@
 | `Sources/TestSupport/SwiftSectionFixtureSupport/InProcess/ExtraInhabitantWitness.swift`、`Tests/SwiftLayoutTests/Support/ExtraInhabitantFixture.swift` | 新增 | 用 `storeEnumTagSinglePayload` 取真值的测试工具；放在能用 C 桩的测试支持库里 | 两个套件共用 | 1 |
 | `Tests/SwiftLayoutTests/StaticEnumCaseBytesTests.swift` | 新增 | 离线给 empty case 的字节与枚举自己的 value witness 写的相同 | 见落地步骤 | 4 |
 | `ExistentialLayoutBridge.swift` · `existentialComposition(of:in:)`；`DependentMemberTypeBridge.swift` · `withAssociatedTypeWitness(forNode:_:)`；`EnumLayoutBridge.swift` · `singlePayload(of:in:environment:)` | 修改 | 从现有代码里各拆出一个能共用的函数 | 取值求解器要用同一份判断，不另抄 | 1、3 |
+| `StaticTypeLayoutResolver.swift` · `metatypeLayout`、`structureLayout`；`GenericArgumentEnvironment.swift` · `substitutingForLayout(in:)`、`markingMetatypesThick(in:)` | 修改 | 布局本身的两处老错误：作泛型实参的 metatype 按指针算；别的镜像里带 `@_alignment`、`@_rawLayout` 的 struct 按声明它的镜像里的记录算 | 偏移取自布局，布局错了字节就跟着错，个数对账拦不住 | 1 |
+| `Tests/SwiftLayoutTests/CrossImageStructLayoutTests.swift` | 新增 | 两个镜像各编一份，核对用到别家 struct 时的偏移与大小 | 见上一行 | 1 |
+| `Tests/SwiftLayoutTests/ExtraInhabitantHostFrameworkTests.swift` | 新增 | 系统框架里全部非泛型 struct 与枚举，逐个和 value witness 对 | 检查点 C1 | 1、3 |
 | `Documentations/Internal/RuntimeEnumCaseProjection.md` | 修改 | 离线那一半已做，写规则表与出处 | 原文记着是后续工作 | 5 |
 | `Documentations/Internal/Modules/SwiftLayout.md`、`Modules/SwiftLayout/StaticLayoutCalculator.md`、`Modules/SwiftInspection/EnumLayoutCalculator.md` | 修改 | 新入口、新文件、未解析的新含义 | 模块参考与代码同步 | 5 |
 | `Documentations/SwiftEnumLayout.md`、`SwiftEnumLayout_zh.md` | 修改 | 离线也有具体字节；struct 借哪个字段的规则 | 公开文档 | 5 |
@@ -167,6 +170,8 @@ SwiftLayout
     ExistentialLayoutBridge
 +   ExtraInhabitantBridge
 +     extraInhabitantRun(forTypeNode:in:)            offset, width, first value, count
++     refuseUnrecordedStorage(inTypeNode:in:)        walks what is stored inline
+~   structureLayout, metatypeLayout                  two wrong layouts corrected
 + ExtraInhabitantRun
 + FixedBytePattern
 ```
@@ -342,7 +347,7 @@ extension StaticTypeLayoutResolver {
 
 ### 源码兼容性（source compatibility）
 
-**纯新增**。`EnumCaseProjection.PatternResolution` 不加也不减 case；离线结果里原来是 `.unresolvedExtraInhabitant` 的，现在多半是 `.exactBytes`，两种本来就都要处理。
+**公开接口只增不改**。既有输出有两类会变，都是把算错的改对：metatype 作泛型实参的字段（`Pair<Int.Type>` 原来少算 8 个字节），以及用到别的镜像里带 `@_alignment`、`@_rawLayout` 的 struct 时，它本身与后面字段的偏移。`EnumCaseProjection.PatternResolution` 不加也不减 case；离线结果里原来是 `.unresolvedExtraInhabitant` 的，现在多半是 `.exactBytes`，两种本来就都要处理。
 
 ### 下游影响
 
@@ -389,6 +394,9 @@ extension StaticTypeLayoutResolver {
      - `Bool?` 的 `nil` 是 2，`Bool??` 外层的是 3，0 都不是 `nil`
      - `Void?` 是一个字节，`nil` 是 1
      - 大小知道而取值不知道时，照给大小，编码标未知并带原因
+     - 里面任何一层的存储没有记录时，编码标未知，原因写明是哪个类型
+     - 用到别的镜像里带 `@_alignment`、`@_rawLayout` 的 struct 时，大小与偏移和编译器一致
+     - 32 位镜像报不支持的架构
    - 验收：`swift test --filter OptionalLayoutTests --skip IntegrationTests` → 退出码 0；写入的整段字节与乙逐字节相同，大小与 `MemoryLayout<T?>.size` 相同
    - 证据：
 
@@ -435,6 +443,7 @@ C1. **检查点：真实框架上没有一个答错** —— 依赖：步骤 2�
 - **多 payload 枚举的取值**：规则在 `GenEnum.cpp:5850`，spare bit 掩码 `__swift5_mpenum` 里有；届时 `FixedByte.bitMask` 会出现不是 `0xFF` 的值，接口不用改；但它的取值不是连续整数，`extraInhabitantPattern(at:)` 文档里「第 k 个是起点加 k」那句要跟着改。等反编译器碰到真实例子再做。
 - **x86_64**：类引用那一行的步长改成 2 即可，等有人要。
 - **给可选字段打印 `nil` 的字节**：等反编译器用下来觉得有用，再加进 `--emit-type-layout`。
+- **没有 field descriptor 的 struct，字段照样会被读**：用 `-disable-reflection-metadata` 编的镜像里，描述符的 field descriptor 是空指针，`fieldDescriptor(in:)` 会把描述符自己的字节当成记录读。新接口已经拒绝这种类型；`dump` 等别处的读取是老问题，另行处理。
 - **编译器缺陷存档：可选的 `unowned(unsafe)` 引用**：Swift 6.4.2（Xcode 27.2，arm64，`-Onone`）上，泛型代码写出的 `nil` 会被具体类型的代码当成「有值」。这里只存复现与依据，没有对外提交；要不要给 Swift 提 issue 由用户以后决定。
 
   ```swift
@@ -480,3 +489,5 @@ C1. **检查点：真实框架上没有一个答错** —— 依赖：步骤 2�
 | 2026-12-26 | `FixedBytePattern` 改成按偏移排好的字节数组，每个字节自带掩码；入口写成 `throws(ExtraInhabitantError)` | 使用方提出：以后加多 payload 枚举时含义不用变；原因与 `.unresolved` 是同一个类型，不必再转 |
 | 2026-12-26 | 测试都在本机跑，不发到公司那台 | 发过去要先推功能分支，会把 `next` 上还没推送的提交一起公开 |
 | 2026-12-26 | 泛型实参里的 metatype 在布局里标成 thick | 审查发现的老错误：`Pair<Int.Type>` 少算 8 个字节，会让新接口给出错误字节；不修就只能对所有带 metatype 实参的类型不答 |
+| 2026-12-26 | 没有记录的存储按「藏在里面也算」拒绝，不只看最外层 | 第二轮审查指出 `Optional<Atomic<Int>>` 再套一层会得到具体而错误的 tag 位置；答错比不答严重 |
+| 2026-12-26 | 别的镜像里带布局属性的 struct 改用声明方的记录 | 同一轮审查指出的老错误：`@_alignment(16)` 的字段会让后面的偏移都偏小，枚举那边早就这样查 |

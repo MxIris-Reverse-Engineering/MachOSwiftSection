@@ -90,7 +90,7 @@ for field in layout.fields {
 
 ## 泛型实参从哪来
 
-`GenericArgumentEnvironment` 做具体 bound generic 的字段代换。**实参按 nominal parent 链逐层收集**，所以特化父类型的嵌套类型（`Environment<Bool>.Content` 这种自身没有实参列表的节点）也能绑上父层的实参。遇到 extension 上下文会走进它的被扩展类型继续收集（约束 extension 里声明的类型，外层实参挂在那里），遍历与 SwiftInspection 的 `GenericArgumentBinding.argumentListsByLevel(ofInstantiatedTypeNode:)` 共用；`make(forBinding:)` 直接从按层分组的实参建环境。代换是手写的自顶向下递归，不是 `Node.Rewriter` 的自底向上：pack expansion 是上下文相关的，展开第 `i` 份时 pack 参数指的是 pack 的第 `i` 个元素。细节见 [GenericArgumentSubstitution.md](../../GenericArgumentSubstitution.md)。
+`GenericArgumentEnvironment` 做具体 bound generic 的字段代换。**实参按 nominal parent 链逐层收集**，所以特化父类型的嵌套类型（`Environment<Bool>.Content` 这种自身没有实参列表的节点）也能绑上父层的实参。遇到 extension 上下文会走进它的被扩展类型继续收集（约束 extension 里声明的类型，外层实参挂在那里），遍历与 SwiftInspection 的 `GenericArgumentBinding.argumentListsByLevel(ofInstantiatedTypeNode:)` 共用；`make(forBinding:)` 直接从按层分组的实参建环境。代换是手写的自顶向下递归，不是 `Node.Rewriter` 的自底向上：pack expansion 是上下文相关的，展开第 `i` 份时 pack 参数指的是 pack 的第 `i` 个元素。拿去算布局的代换一律用 `substitutingForLayout(in:)`：它把实参里的 metatype 标成 thick，用了 `substituting(in:)`，`Pair<Int.Type>` 会少算 8 个字节。细节见 [GenericArgumentSubstitution.md](../../GenericArgumentSubstitution.md)。
 
 `ClassBoundGenericParameterAnalysis` 管**完全不给实参**的情形：从 requirement signature 里挖出签名本身就钉死的事实——类约束参数（`T: AnyObject`、`T: SomeClass`、类约束协议，必是一个对象引用）与具体 same-type 约束（`Value == Date`，来自受约束的 extension）。加上「参数的 metatype 字段永远是 thick」这条，泛型类型在无特化的情况下也能解出可观比例的字段。这些事实经 `augmented(withRequirementFacts:)` 加进环境，struct、class 两个入口都在算之前加上。
 

@@ -167,12 +167,17 @@ struct GenericArgumentEnvironment {
 
     /// `node` with the representation every metatype in it has when it stands for
     /// a type parameter.
+    ///
+    /// Stops where a substitution does (`admitsGenericSubstitution(intoChildAt:)`):
+    /// a local type is looked up by the spelling of the function declaring it, and
+    /// a `Value.Type` among that function's parameters is no storage.
     static func markingMetatypesThick(in node: Node) -> Node {
         if node.kind == .metatype, node.children.count == 1 {
             return Node.create(kind: .metatype, children: [Node.create(kind: .metatypeRepresentation, text: thickMetatypeRepresentation)] + node.children)
         }
         var hasChildrenChanged = false
-        let markedChildren = node.children.map { child in
+        let markedChildren = node.children.enumerated().map { childIndex, child in
+            guard node.admitsGenericSubstitution(intoChildAt: childIndex) else { return child }
             let markedChild = markingMetatypesThick(in: child)
             if markedChild !== child { hasChildrenChanged = true }
             return markedChild

@@ -19,6 +19,9 @@ final class StaticTypeLayoutResolver<MachO: MachOSwiftSectionRepresentableWithCa
     let imageUniverse: ImageUniverse<MachO>
     private var memoizationCache: [String: StaticTypeLayout] = [:]
     private var inProgressKeys: Set<String> = []
+    /// Types found to store nothing the image kept no record of
+    /// (`refuseUnrecordedStorage(inTypeNode:in:)`), by the keys above.
+    var fullyRecordedTypeKeys: Set<String> = []
     /// The classes whose layouts are being computed, each by the image and
     /// offset of its descriptor: a class's layout is no memoized value
     /// layout, so the value guard above never saw it, and a superclass chain
@@ -583,9 +586,9 @@ final class StaticTypeLayoutResolver<MachO: MachOSwiftSectionRepresentableWithCa
         // An imported C value type (e.g. `__C.CGRect`) has no Swift type
         // descriptor, but the using image carries its whole-type layout in a
         // `__swift5_builtin` descriptor. Restricted to non-instantiated
-        // structures — the builtin key is generic-argument-free. Normal Swift
-        // structs emit no builtin descriptor and fall through to the
-        // structural path below.
+        // structures — the builtin key is generic-argument-free. Most Swift
+        // structs have no such record and fall through to the structural path
+        // below.
         if node.kind == .structure, environment.isEmpty,
            let builtinLayout = originImage.builtinLayoutIndex.layout(forTypeName: qualifiedTypeName) {
             return builtinLayout
@@ -596,6 +599,13 @@ final class StaticTypeLayoutResolver<MachO: MachOSwiftSectionRepresentableWithCa
             }
             guard let structDescriptor = resolved.descriptor.struct else {
                 throw LayoutResolutionError.unknown(.unsupportedTypeKind(nodeKindName: "non-struct:\(qualifiedTypeName)"))
+            }
+            // A Swift struct whose layout its attributes decide — `@_alignment`,
+            // `@_rawLayout` — has a record too, in the image declaring it and not
+            // in one using it. Its fields say nothing of either.
+            if node.kind == .structure, environment.isEmpty,
+               let definingBuiltinLayout = resolved.image.builtinLayoutIndex.layout(forTypeName: qualifiedTypeName) {
+                return definingBuiltinLayout
             }
             return try self.computeStructLayout(structDescriptor, in: resolved.image, environment: environment).asStaticTypeLayout()
         }

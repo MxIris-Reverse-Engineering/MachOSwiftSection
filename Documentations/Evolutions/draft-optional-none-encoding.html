@@ -269,7 +269,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <h3>非目标</h3>
   <ul>
     <li><strong>多 payload 枚举的取值</strong>：规则清楚但要按 bit 验证，单独做。</li>
-    <li><strong>x86_64 与 32 位</strong>：反编译器只读 arm64 / arm64e；引擎在 x86_64 上照旧给大小，取值返回「不知道」。</li>
+    <li><strong>x86_64 与 32 位</strong>：反编译器只读 arm64 / arm64e。x86_64 上照旧给大小与 tag byte 的位置，取值返回「不知道」；32 位镜像一律返回「不知道」，引擎按 8 字节算一个字，那里连大小都不对。</li>
     <li><strong>给每个可选字段打印 <code>nil</code> 的字节</strong>：<code>dump</code> 会长很多，先看反编译器用下来的反馈。</li>
     <li><strong>判断一条比较指令是不是在判 <code>nil</code></strong>：寄存器和内存偏移怎么对应、优化器把比较改写成什么样，由反编译器负责。</li>
     <li><strong>改进程内那条路</strong>：它已经是真值。</li>
@@ -374,7 +374,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <h2>改动地图</h2>
   <div class="callout callout-note">
     <p class="callout-title">有两条没合的分支要避开</p>
-    <p>体检修复分支正在改 <code>StaticTypeLayoutResolver.swift</code>、<code>Package.swift</code> 与 <code>ProjectEvolutionLog.md</code>，类型关系查询分支正在改 <code>Package.swift</code>、<code>AGENTS.md</code>、<code>Documentations/README.md</code>、<code>Documentations/Glossary.md</code> 与 <code>Documentations/Evolutions/README.md</code>。本提案不改前两个 Swift 文件；文档里重叠的几个放到最后一步，等那两条分支落地再改，本草案也因此暂时没登记进索引。</p>
+    <p>体检修复分支正在改 <code>StaticTypeLayoutResolver.swift</code>、<code>Package.swift</code> 与 <code>ProjectEvolutionLog.md</code>，类型关系查询分支正在改 <code>Package.swift</code>、<code>AGENTS.md</code>、<code>Documentations/README.md</code>、<code>Documentations/Glossary.md</code> 与 <code>Documentations/Evolutions/README.md</code>。本提案不改 <code>Package.swift</code>，在 <code>StaticTypeLayoutResolver.swift</code> 里只改 struct 与 metatype 几处，不碰体检分支改的引用存储；文档里重叠的几个放到最后一步，等那两条分支落地再改，本草案也因此暂时没登记进索引。</p>
   </div>
   <div class="table-wrap">
   <table>
@@ -391,6 +391,9 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
       <tr><td><code>Sources/TestSupport/SwiftSectionFixtureSupport/InProcess/ExtraInhabitantWitness.swift</code>、<code>Tests/SwiftLayoutTests/Support/ExtraInhabitantFixture.swift</code></td><td><span class="tag tag-added">新增</span></td><td>用 <code>storeEnumTagSinglePayload</code> 取真值的测试工具；放在能用 C 桩的测试支持库里</td><td>两个套件共用</td><td class="numeric">1</td></tr>
       <tr><td><code>Tests/SwiftLayoutTests/StaticEnumCaseBytesTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>离线给 empty case 的字节与枚举自己的 value witness 写的相同</td><td>见落地步骤</td><td class="numeric">4</td></tr>
       <tr><td><code>ExistentialLayoutBridge.swift</code> · <code>existentialComposition(of:in:)</code>；<code>DependentMemberTypeBridge.swift</code> · <code>withAssociatedTypeWitness(forNode:_:)</code>；<code>EnumLayoutBridge.swift</code> · <code>singlePayload(of:in:environment:)</code></td><td><span class="tag tag-changed">修改</span></td><td>从现有代码里各拆出一个能共用的函数</td><td>取值求解器要用同一份判断，不另抄</td><td class="numeric">1、3</td></tr>
+      <tr><td><code>StaticTypeLayoutResolver.swift</code> · <code>metatypeLayout</code>、<code>structureLayout</code>；<code>GenericArgumentEnvironment.swift</code> · <code>substitutingForLayout(in:)</code>、<code>markingMetatypesThick(in:)</code></td><td><span class="tag tag-changed">修改</span></td><td>布局本身的两处老错误：作泛型实参的 metatype 按指针算；别的镜像里带 <code>@_alignment</code>、<code>@_rawLayout</code> 的 struct 按声明它的镜像里的记录算</td><td>偏移取自布局，布局错了字节就跟着错，个数对账拦不住</td><td class="numeric">1</td></tr>
+      <tr><td><code>Tests/SwiftLayoutTests/CrossImageStructLayoutTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>两个镜像各编一份，核对用到别家 struct 时的偏移与大小</td><td>见上一行</td><td class="numeric">1</td></tr>
+      <tr><td><code>Tests/SwiftLayoutTests/ExtraInhabitantHostFrameworkTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>系统框架里全部非泛型 struct 与枚举，逐个和 value witness 对</td><td>检查点 C1</td><td class="numeric">1、3</td></tr>
       <tr><td><code>Documentations/Internal/RuntimeEnumCaseProjection.md</code></td><td><span class="tag tag-changed">修改</span></td><td>离线那一半已做，写规则表与出处</td><td>原文记着是后续工作</td><td class="numeric">5</td></tr>
       <tr><td><code>Documentations/Internal/Modules/SwiftLayout.md</code>、<code>Modules/SwiftLayout/StaticLayoutCalculator.md</code>、<code>Modules/SwiftInspection/EnumLayoutCalculator.md</code></td><td><span class="tag tag-changed">修改</span></td><td>新入口、新文件、未解析的新含义</td><td>模块参考与代码同步</td><td class="numeric">5</td></tr>
       <tr><td><code>Documentations/SwiftEnumLayout.md</code>、<code>SwiftEnumLayout_zh.md</code></td><td><span class="tag tag-changed">修改</span></td><td>离线也有具体字节；struct 借哪个字段的规则</td><td>公开文档</td><td class="numeric">5</td></tr>
@@ -572,7 +575,7 @@ try calculator.optionalLayout(forMangledTypeName: fieldTypeName)?.storedNoneByte
         <li><strong>从 C 导入的类型</strong>：二进制里只有整体布局记录（<code>__swift5_builtin</code>），有个数，没有取值，字段记录也可能缺 C 才有的部分。个数为 0 的照样能答，因为走 tag byte；个数不为 0 的返回「不知道」。</li>
         <li><strong><code>@objc</code> 枚举</strong>：个数是 0（<code>GenEnum.cpp:1378</code>），走 tag byte。它和原生枚举在描述符上分不出来，但编译器从不给它发 field descriptor（<code>lib/IRGen/GenReflection.cpp:1864</code>），所以没有 field descriptor 的枚举一律返回「不知道」，不当成原生枚举算。</li>
         <li><strong>可选的 <code>unowned(unsafe)</code> 引用</strong>（<code>unowned(unsafe) var x: C?</code>）：编译器自己的两条路不一致。含这种字段的 struct 再套一层 <code>Optional</code>，字面量 <code>nil</code> 写的是 1，value witness 写的是 0，实测如此。原因在 <code>GenHeap.cpp</code>：算常量时给序号加了「引用是否可选」（<code>:252</code>），读写内存时没加（<code>:257</code>、<code>:262</code>）。个数两边相同，对个数拦不住，所以点名排除，返回「不知道」。</li>
-        <li><strong>没有字段记录的泛型 <code>~Copyable</code> struct</strong>：可能是空的，也可能是 <code>@_rawLayout</code> 类型——Swift 6.4 之前编译器什么都不记录，<code>likeArrayOf:</code> 至今不记录——布局引擎两种都当成 0 字节。所以 <code>Optional</code> 的编码返回「不知道」。</li>
+        <li><strong>存储没有留下记录的类型，藏在多深都算</strong>：布局引擎把它当成 0 字节，外面一层的大小、后面字段的偏移就都不对，所以沿 struct、枚举、tuple、定长数组一路查下去，碰到一个就返回「不知道」。有两种：没有字段记录的泛型 <code>~Copyable</code> struct，可能是空的，也可能是 <code>@_rawLayout</code> 类型（Swift 6.4 之前编译器什么都不记录，<code>likeArrayOf:</code> 至今不记录）；以及用 <code>-disable-reflection-metadata</code> 编的类型，描述符里根本没有 field descriptor。</li>
       </ul>
     </div>
   </details>
@@ -609,7 +612,7 @@ try calculator.optionalLayout(forMangledTypeName: fieldTypeName)?.storedNoneByte
 <section id="impact">
   <h2>影响</h2>
   <h3>源码兼容性</h3>
-  <p><strong>纯新增</strong>。<code>EnumCaseProjection.PatternResolution</code> 不加也不减 case；离线结果里原来是 <code>.unresolvedExtraInhabitant</code> 的，现在多半是 <code>.exactBytes</code>，两种本来就都要处理。</p>
+  <p><strong>公开接口只增不改</strong>。既有输出有两类会变，都是把算错的改对：metatype 作泛型实参的字段（<code>Pair&lt;Int.Type&gt;</code> 原来少算 8 个字节），以及用到别的镜像里带 <code>@_alignment</code>、<code>@_rawLayout</code> 的 struct 时，它本身与后面字段的偏移。<code>EnumCaseProjection.PatternResolution</code> 不加也不减 case；离线结果里原来是 <code>.unresolvedExtraInhabitant</code> 的，现在多半是 <code>.exactBytes</code>，两种本来就都要处理。</p>
   <h3>下游影响</h3>
   <ul>
     <li><strong>swift-decompiler</strong>：第三批用新入口；它读 <code>EnumCaseProjection</code> 的现有代码不用改，升级后直接多出具体字节。</li>
@@ -727,6 +730,7 @@ try calculator.optionalLayout(forMangledTypeName: fieldTypeName)?.storedNoneByte
     <li><strong>多 payload 枚举的取值</strong>：规则在 <code>GenEnum.cpp:5850</code>，spare bit 掩码 <code>__swift5_mpenum</code> 里有；届时 <code>FixedByte.bitMask</code> 会出现不是 <code>0xFF</code> 的值，接口不用改；但它的取值不是连续整数，<code>extraInhabitantPattern(at:)</code> 文档里「第 k 个是起点加 k」那句要跟着改。等反编译器碰到真实例子再做。</li>
     <li><strong>x86_64</strong>：类引用那一行的步长改成 2 即可，等有人要。</li>
     <li><strong>给可选字段打印 <code>nil</code> 的字节</strong>：等反编译器用下来觉得有用，再加进 <code>--emit-type-layout</code>。</li>
+    <li><strong>没有 field descriptor 的 struct，字段照样会被读</strong>：用 <code>-disable-reflection-metadata</code> 编的镜像里，描述符的 field descriptor 是空指针，<code>fieldDescriptor(in:)</code> 会把描述符自己的字节当成记录读。新接口已经拒绝这种类型；<code>dump</code> 等别处的读取是老问题，另行处理。</li>
     <li><strong>编译器缺陷存档：可选的 <code>unowned(unsafe)</code> 引用</strong>：Swift 6.4.2（Xcode 27.2，arm64，<code>-Onone</code>）上，泛型代码写出的 <code>nil</code> 会被具体类型的代码当成「有值」。这里只存复现与依据，没有对外提交；要不要给 Swift 提 issue 由用户以后决定。
 <pre><code>final class Referent {}
 struct Holder { unowned(unsafe) var reference: Referent? }
@@ -753,7 +757,7 @@ literal nil: [1, 0, 0, 0, 0, 0, 0, 0]</code></pre>
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>13 条，最近一条：泛型实参里的 metatype 在布局里标成 thick</summary>
+    <summary>15 条，最近一条：别的镜像里带布局属性的 struct 改用声明方的记录</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -772,6 +776,8 @@ literal nil: [1, 0, 0, 0, 0, 0, 0, 0]</code></pre>
           <tr><td class="numeric">2026-12-26</td><td><code>FixedBytePattern</code> 改成按偏移排好的字节数组，每个字节自带掩码；入口写成 <code>throws(ExtraInhabitantError)</code></td><td>使用方提出：以后加多 payload 枚举时含义不用变；原因与 <code>.unresolved</code> 是同一个类型，不必再转</td></tr>
           <tr><td class="numeric">2026-12-26</td><td>测试都在本机跑，不发到公司那台</td><td>发过去要先推功能分支，会把 <code>next</code> 上还没推送的提交一起公开</td></tr>
           <tr><td class="numeric">2026-12-26</td><td>泛型实参里的 metatype 在布局里标成 thick</td><td>审查发现的老错误：<code>Pair&lt;Int.Type&gt;</code> 少算 8 个字节，会让新接口给出错误字节；不修就只能对所有带 metatype 实参的类型不答</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>没有记录的存储按「藏在里面也算」拒绝，不只看最外层</td><td>第二轮审查指出 <code>Optional&lt;Atomic&lt;Int&gt;&gt;</code> 再套一层会得到具体而错误的 tag 位置；答错比不答严重</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>别的镜像里带布局属性的 struct 改用声明方的记录</td><td>同一轮审查指出的老错误：<code>@_alignment(16)</code> 的字段会让后面的偏移都偏小，枚举那边早就这样查</td></tr>
         </tbody>
       </table>
       </div>
