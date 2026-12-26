@@ -6,6 +6,7 @@ import MachOFoundation
 import MachOSwiftSection
 @_spi(Support) @testable import SwiftDeclaration
 @_spi(Support) @testable import SwiftIndexing
+@_spi(Internals) import SwiftSymbols
 import OrderedCollections
 import SwiftSectionFixtureSupport
 
@@ -13,7 +14,9 @@ import SwiftSectionFixtureSupport
 /// (2026-12-04 codebase audit, findings 3 and 4): by name and labels alone,
 /// a hand-written overload passed for the member the compiler synthesizes
 /// for a conformance; by name alone, the same-named private variables of
-/// two files were one variable.
+/// two files were one variable. The later cases are what that fix left open or
+/// broke: a type in a generic context, an initializer told by its labels
+/// alone, and a stored property beside a same-named private computed one.
 @Suite
 struct MemberIdentityRecoveryTests {
     private static func indexedDefinitions(of library: URL) async throws -> SwiftDeclarationIndexer<MachOFile> {
@@ -86,6 +89,73 @@ struct MemberIdentityRecoveryTests {
         #expect(tagged.functions.contains { $0.name == "hash" }, "\(tagged.functions.map { $0.name })")
     }
 
+    /// `Cursor` is declared in an extension of a generic type. The parameters
+    /// of its `==` name it through the BOUND outer type (`Array<A>.Cursor`),
+    /// the member's context through the unbound one, and the two read as
+    /// different types: the body kept its `==` beside the conformance
+    /// extension's.
+    ///
+    /// `Identifier` and `Key` declare an overload with the labels of a
+    /// synthesized initializer and another parameter type. It is no witness,
+    /// so dropping it from the body left it printed nowhere.
+    private static let genericContextSource = """
+    public final class FixtureAnchor {}
+
+    extension Array {
+        public struct Cursor: Equatable {
+            public var index: Int
+            public static func == (left: Cursor, right: Cursor) -> Bool { left.index == right.index }
+            public func advance() -> Int { index + 1 }
+        }
+    }
+
+    public struct Identifier: RawRepresentable {
+        public var rawValue: String
+        public init(rawValue: String) { self.rawValue = rawValue }
+        public init(rawValue: Int) { self.rawValue = "\\(rawValue)" }
+    }
+
+    public struct Key: CodingKey {
+        public var stringValue: String
+        public var intValue: Int? { nil }
+        public init?(stringValue: String) { self.stringValue = stringValue }
+        public init?(intValue: Int) { return nil }
+        public init(stringValue: Character) { self.stringValue = String(stringValue) }
+    }
+    """
+
+    private static func genericContextIndexer() async throws -> SwiftDeclarationIndexer<MachOFile> {
+        let library = try FixtureCompiler.shared.dynamicLibrary(
+            named: "SynthesizedMemberContextFixture",
+            language: .swift,
+            source: genericContextSource,
+            arguments: ["-swift-version", "5", "-Onone", "-target", "arm64-apple-macosx15.0"]
+        )
+        return try await indexedDefinitions(of: library)
+    }
+
+    @Test func theEqualityWitnessOfATypeInAGenericContextLeavesTheBody() async throws {
+        let indexer = try await Self.genericContextIndexer()
+        let cursor = try Self.typeDefinition(named: "Cursor", in: indexer)
+        #expect(cursor.functions.contains { $0.name == "advance" }, "the type's members were read")
+        let equalityOperators = cursor.staticFunctions.filter { $0.name == "==" }.map { $0.node.print(using: .default) }
+        #expect(equalityOperators.isEmpty, "\(equalityOperators)")
+    }
+
+    @Test func anOverloadOfARawValueOrCodingKeyInitializerStaysInTheBody() async throws {
+        let indexer = try await Self.genericContextIndexer()
+
+        let identifier = try Self.typeDefinition(named: "Identifier", in: indexer)
+        let identifierInitializers = (identifier.allocators + identifier.constructors).map { $0.node.print(using: .default) }
+        #expect(identifierInitializers.contains { $0.contains("init(rawValue: Swift.Int)") }, "\(identifierInitializers)")
+        #expect(!identifierInitializers.contains { $0.contains("init(rawValue: Swift.String)") }, "the witness stays in the body: \(identifierInitializers)")
+
+        let key = try Self.typeDefinition(named: "Key", in: indexer)
+        let keyInitializers = (key.allocators + key.constructors).map { $0.node.print(using: .default) }
+        #expect(keyInitializers.contains { $0.contains("init(stringValue: Swift.Character)") }, "\(keyInitializers)")
+        #expect(!keyInitializers.contains { $0.contains("Swift.String)") || $0.contains("Swift.Int)") }, "a witness stays in the body: \(keyInitializers)")
+    }
+
     // MARK: - Same-named private variables
 
     private static let firstCounterFile = """
@@ -121,5 +191,99 @@ struct MemberIdentityRecoveryTests {
         let indexer = try await Self.indexedDefinitions(of: library)
         let counters = indexer.globalVariableDefinitions.filter { $0.name == "counter" }
         #expect(counters.count == 2, "\(counters.map { $0.node.print(using: .default) })")
+    }
+
+    /// Two files, each with a `private` member named `cache`: one a stored
+    /// property of the type, the other a computed property of an extension —
+    /// which, in the type's own module and unconstrained, mangles as a member
+    /// of the type itself. Both orders, because the groups were told apart by
+    /// the discriminator's hash: whichever came last took the field.
+    private static func storeFile(typeName: String) -> String {
+        """
+        public final class \(typeName) {
+            private lazy var cache: [Int] = [1]
+            private var limit: Int = 1
+            public init() {}
+            public func bump() -> Int {
+                cache.append(limit)
+                limit += 1
+                return cache.count
+            }
+        }
+        """
+    }
+
+    private static func storeExtensionFile(typeName: String) -> String {
+        """
+        extension \(typeName) {
+            private var cache: String { "computed" }
+            private var limit: String { "computed" }
+            public func describeComputed() -> String { cache + limit }
+        }
+        """
+    }
+
+    @Test(arguments: ["FirstStore", "SecondStore"])
+    func aStoredPropertyKeepsItsAccessorsBesideASameNamedPrivateComputedOne(typeName: String) async throws {
+        let library = try FixtureCompiler.shared.dynamicLibrary(
+            named: "SameNamedPrivateMemberFixture",
+            language: .swift,
+            sourceFiles: [
+                FixtureSourceFile(name: "Anchor.swift", contents: "public final class FixtureAnchor {}"),
+                FixtureSourceFile(name: "Alpha.swift", contents: Self.storeFile(typeName: "FirstStore") + "\n" + Self.storeExtensionFile(typeName: "SecondStore")),
+                FixtureSourceFile(name: "Beta.swift", contents: Self.storeExtensionFile(typeName: "FirstStore") + "\n" + Self.storeFile(typeName: "SecondStore")),
+            ],
+            arguments: ["-swift-version", "5", "-Onone", "-target", "arm64-apple-macosx15.0"]
+        )
+        let indexer = try await Self.indexedDefinitions(of: library)
+        let store = try Self.typeDefinition(named: typeName, in: indexer)
+
+        for propertyName in ["cache", "limit"] {
+            let computed = store.variables.filter { $0.name == propertyName }.map { $0.node.print(using: .default) }
+            #expect(computed.count == 1 && computed.first?.contains("Swift.String") == true, "\(propertyName): \(computed)")
+            let field = try #require(store.fields.first { $0.name == propertyName })
+            let accessors = field.accessors.map { $0.symbol.demangledNode.print(using: .default) }
+            #expect(!accessors.isEmpty && !accessors.contains { $0.contains("Swift.String") }, "\(propertyName): \(accessors)")
+        }
+        let lazyField = try #require(store.fields.first { $0.name == "cache" })
+        let lazyFieldType = await lazyField.accessorTypeNode?.print(using: .default)
+        #expect(lazyFieldType == "Swift.Array<Swift.Int>")
+    }
+
+    // MARK: - Extension variables
+
+    /// A variable of a constrained extension goes under its OWN extension's
+    /// constraints. `Slot` is declared in a constrained extension itself, so
+    /// its context carries another signature, which comes first in the
+    /// member's tree.
+    private static let nestedExtensionSource = """
+    public final class FixtureAnchor {}
+
+    public struct Holder<Element> {
+        public init() {}
+    }
+
+    extension Holder where Element: Equatable {
+        public struct Slot {
+            public init() {}
+        }
+    }
+
+    extension Holder.Slot where Element: Comparable {
+        public var comparableCount: Int { 1 }
+    }
+    """
+
+    @Test func anExtensionVariableIsFiledUnderItsOwnExtensionsConstraints() async throws {
+        let library = try FixtureCompiler.shared.dynamicLibrary(
+            named: "NestedExtensionConstraintFixture",
+            language: .swift,
+            source: Self.nestedExtensionSource,
+            arguments: ["-swift-version", "5", "-Onone", "-target", "arm64-apple-macosx15.0"]
+        )
+        let indexer = try await Self.indexedDefinitions(of: library)
+        let extensionDefinition = try #require(indexer.typeExtensionDefinitions.values.joined().first { $0.variables.contains { $0.name == "comparableCount" } })
+        let requirements = await extensionDefinition.genericSignature?.print(using: .default) ?? "none"
+        #expect(requirements.contains("Swift.Comparable"), "\(requirements)")
     }
 }
