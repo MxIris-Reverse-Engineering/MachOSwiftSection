@@ -65,6 +65,7 @@ extension KeyPathComputedPropertyBody {
     /// Note this is only the location the pointer names; whether the identity
     /// value IS that location, or has to be loaded from it or produced by
     /// calling it, is `header.computedIdentifierResolution`.
+    @available(*, deprecated, message: "Use identifierAddress(in:), which also reaches a target behind zero-filled memory in a standalone file")
     public var identifierOffset: Int? {
         guard header.computedIdentifierKind == .pointer, rawIdentifier != 0 else { return nil }
         return identifierFieldOffset + Int(rawIdentifier)
@@ -73,6 +74,7 @@ extension KeyPathComputedPropertyBody {
     /// Where the getter's implementation lives, `nil` for a null pointer.
     /// Pure relative-pointer arithmetic, like
     /// `MethodDescriptor.implementationOffset`.
+    @available(*, deprecated, message: "Use getterAddress(in:), which also reaches a target behind zero-filled memory in a standalone file")
     public var getterOffset: Int? {
         guard getter.isValid else { return nil }
         return getter.resolveDirectOffset(from: getterFieldOffset)
@@ -80,8 +82,35 @@ extension KeyPathComputedPropertyBody {
 
     /// Where the setter's implementation lives, `nil` when the component is
     /// not settable or the pointer is null.
+    @available(*, deprecated, message: "Use setterAddress(in:), which also reaches a target behind zero-filled memory in a standalone file")
     public var setterOffset: Int? {
         guard let setter, setter.isValid, let setterFieldOffset else { return nil }
         return setter.resolveDirectOffset(from: setterFieldOffset)
+    }
+
+    /// Where the identifier's relative pointer lands as an address in `context`,
+    /// or `nil` when the identifier is not a pointer at all (a stored-property or
+    /// vtable offset) or the pointer is null.
+    ///
+    /// Note this is only the location the pointer names; whether the identity
+    /// value IS that location, or has to be loaded from it or produced by calling
+    /// it, is `header.computedIdentifierResolution`.
+    public func identifierAddress<Context: ReadingContext>(in context: Context) throws -> Context.Address? {
+        guard header.computedIdentifierKind == .pointer, rawIdentifier != 0 else { return nil }
+        return try context.advanceAddress(context.addressFromOffset(identifierFieldOffset), by: Int(rawIdentifier))
+    }
+
+    /// The getter's implementation as an address in `context`, `nil` for a null
+    /// pointer.
+    public func getterAddress<Context: ReadingContext>(in context: Context) throws -> Context.Address? {
+        guard getter.isValid else { return nil }
+        return try getter.resolveDirectAddress(at: context.addressFromOffset(getterFieldOffset), in: context)
+    }
+
+    /// The setter's implementation as an address in `context`, `nil` when the
+    /// component is not settable or the pointer is null.
+    public func setterAddress<Context: ReadingContext>(in context: Context) throws -> Context.Address? {
+        guard let setter, setter.isValid, let setterFieldOffset else { return nil }
+        return try setter.resolveDirectAddress(at: context.addressFromOffset(setterFieldOffset), in: context)
     }
 }

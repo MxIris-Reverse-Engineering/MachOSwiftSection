@@ -289,12 +289,12 @@ package final class SwiftClassWithoutClassObjectIndex: @unchecked Sendable {
             var classStubOffset: Int?
             if descriptor.layout.flags.isGeneric {
                 guard let genericContext = try descriptor.typeGenericContext(in: context),
-                      let patternOffset = genericContext.header.resolvedDirectOffset(from: \.defaultInstantiationPattern)
+                      let patternOffset = genericContext.header.resolvedDirectOffset(from: \.defaultInstantiationPattern, in: machO)
                 else { return nil }
                 let pattern = try GenericClassMetadataPattern.resolve(at: patternOffset, in: context)
                 // No extra-data pattern: a build without Objective-C interop.
                 guard let extraDataPattern = try pattern.extraDataPattern(in: context),
-                      let extraDataOffset = extraDataPattern.resolvedDirectOffset(from: \.pattern)
+                      let extraDataOffset = extraDataPattern.resolvedDirectOffset(from: \.pattern, in: machO)
                 else { return nil }
                 func offset(ofExtraDataWordAt wordOffset: UInt16) -> Int? {
                     let wordIndex = Int(wordOffset) - Int(extraDataPattern.layout.offsetInWords)
@@ -314,17 +314,17 @@ package final class SwiftClassWithoutClassObjectIndex: @unchecked Sendable {
                 // record; transient, like every other materialization.
                 let classWrapper = try Class(descriptor: descriptor, in: context)
                 guard let initialization = classWrapper.singletonMetadataInitialization,
-                      let metadataOffset = initialization.resolvedDirectOffset(from: \.incompleteMetadata)
+                      let metadataOffset = initialization.resolvedDirectOffset(from: \.incompleteMetadata, in: machO)
                 else { return nil }
                 if descriptor.hasResilientSuperclass {
                     // The field names the resilient pattern instead.
                     let pattern = try ResilientClassMetadataPattern.resolve(at: metadataOffset, in: context)
-                    guard let readOnlyDataOffset = pattern.resolvedDirectOffset(from: \.data) else { return nil }
+                    guard let readOnlyDataOffset = pattern.resolvedDirectOffset(from: \.data, in: machO) else { return nil }
                     kind = .resilientAncestry
                     classFlags = pattern.layout.classFlags
                     readOnlyData = try readOnlyDataTemplate(at: readOnlyDataOffset, in: machO)
-                    metaclassReadOnlyData = try pattern.resolvedDirectOffset(from: \.metaclass).flatMap { try instanceReadOnlyData(ofClassObjectAt: $0, in: machO) }
-                    classStubOffset = classWrapper.objcResilientClassStubInfo?.resolvedDirectOffset(from: \.stub)
+                    metaclassReadOnlyData = try pattern.resolvedDirectOffset(from: \.metaclass, in: machO).flatMap { try instanceReadOnlyData(ofClassObjectAt: $0, in: machO) }
+                    classStubOffset = classWrapper.objcResilientClassStubInfo?.resolvedDirectOffset(from: \.stub, in: machO)
                 } else {
                     guard !classObjectOffsets.contains(metadataOffset) else { return nil }
                     let classObject = try classObject(at: metadataOffset, in: machO)
@@ -361,7 +361,7 @@ package final class SwiftClassWithoutClassObjectIndex: @unchecked Sendable {
                 name = runtimeName
             }
             let usesSwiftReferenceCounting = classFlags & ClassFlags.usesSwiftRefcounting.rawValue != 0
-            let isNSObjectActor = descriptor.isActor && descriptor.resolvedDirectOffset(from: \.superclassType) != nil
+            let isNSObjectActor = descriptor.isActor && descriptor.layout.superclassType.isValid
             return Reading(
                 descriptor: descriptor,
                 kind: kind,

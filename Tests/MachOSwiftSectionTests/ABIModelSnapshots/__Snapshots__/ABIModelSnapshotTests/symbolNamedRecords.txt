@@ -825,6 +825,8 @@ PropertyDescriptor @ _$s12SwiftFixture10SubscriptsO18ClassSubscriptTestCyS2icipM
     identifierOffset: _$s12SwiftFixture10SubscriptsO18ClassSubscriptTestCyS2icigTq
     getterOffset: _$s12SwiftFixture10SubscriptsO22SubscriptStringKeyTestVySiSgSSciM.resume.0 + 0x7c
     setterOffset: _$s12SwiftFixture10SubscriptsO22SubscriptStringKeyTestVySiSgSSciM.resume.0 + 0x80
+    getterAddress: _$s12SwiftFixture10SubscriptsO22SubscriptStringKeyTestVySiSgSSciM.resume.0 + 0x7c
+    setterAddress: _$s12SwiftFixture10SubscriptsO22SubscriptStringKeyTestVySiSgSSciM.resume.0 + 0x80
 
 PropertyDescriptor @ _$s12SwiftFixture10SubscriptsO19SubscriptGetSetTestVyS2icipMV
   offset: _$s12SwiftFixture10SubscriptsO19SubscriptGetSetTestVyS2icipMV
@@ -868,6 +870,8 @@ PropertyDescriptor @ _$s12SwiftFixture10SubscriptsO19SubscriptGetSetTestVyS2icip
     identifierOffset: _$s12SwiftFixture5EnumsOwui
     getterOffset: _$s12SwiftFixture10SubscriptsO22SubscriptStringKeyTestVySiSgSSciM.resume.0 + 0x5c
     setterOffset: _$s12SwiftFixture10SubscriptsO22SubscriptStringKeyTestVySiSgSSciM.resume.0 + 0x68
+    getterAddress: _$s12SwiftFixture10SubscriptsO22SubscriptStringKeyTestVySiSgSSciM.resume.0 + 0x5c
+    setterAddress: _$s12SwiftFixture10SubscriptsO22SubscriptStringKeyTestVySiSgSSciM.resume.0 + 0x68
 
 PropertyDescriptor @ _$s12SwiftFixture10SubscriptsO19SubscriptStaticTestVySSSicipZMV
   offset: _$s12SwiftFixture10SubscriptsO19SubscriptStaticTestVySSSicipZMV
@@ -942,6 +946,8 @@ PropertyDescriptor @ _$s12SwiftFixture10SubscriptsO22SubscriptStringKeyTestVySiS
     identifierOffset: _$s12SwiftFixture10SubscriptsO22SubscriptStringKeyTestVySiSgSScig
     getterOffset: _$s12SwiftFixture10SubscriptsO22SubscriptStringKeyTestVySiSgSSciM.resume.0 + 0x94
     setterOffset: _$s12SwiftFixture10SubscriptsO22SubscriptStringKeyTestVySiSgSSciM.resume.0 + 0xd4
+    getterAddress: _$s12SwiftFixture10SubscriptsO22SubscriptStringKeyTestVySiSgSSciM.resume.0 + 0x94
+    setterAddress: _$s12SwiftFixture10SubscriptsO22SubscriptStringKeyTestVySiSgSSciM.resume.0 + 0xd4
 
 PropertyDescriptor @ _$s12SwiftFixture11ConcurrencyO12SendableTestV4nameSSvpMV
   offset: _$s12SwiftFixture11ConcurrencyO12SendableTestV4nameSSvpMV
@@ -1063,6 +1069,8 @@ PropertyDescriptor @ _$s12SwiftFixture11ConcurrencyO19SendableClosureTestV08send
     identifierOffset: nil
     getterOffset: _$s12SwiftFixture13FunctionTypesO0C9FieldTestV06simpleC0yS2icvs + 0x34
     setterOffset: _$s12SwiftFixture13FunctionTypesO0C9FieldTestV06simpleC0yS2icvs + 0x84
+    getterAddress: _$s12SwiftFixture13FunctionTypesO0C9FieldTestV06simpleC0yS2icvs + 0x34
+    setterAddress: _$s12SwiftFixture13FunctionTypesO0C9FieldTestV06simpleC0yS2icvs + 0x84
 
 PropertyDescriptor @ _$s12SwiftFixture11ConcurrencyO20TypedThrowsErrorTestV7messageSSvpMV
   offset: _$s12SwiftFixture11ConcurrencyO20TypedThrowsErrorTestV7messageSSvpMV
@@ -1410,6 +1418,8 @@ PropertyDescriptor @ _$s12SwiftFixture12CodableTestsO0C9ClassTestC10identifierSi
     identifierOffset: _$s12SwiftFixture12CodableTestsO0C9ClassTestC10identifierSivgTq
     getterOffset: _$s12SwiftFixture12CodableTestsO07GenericC4TestVy_xGSEAASE6encode2toys7Encoder_p_tKFTW + 0x14
     setterOffset: _$s12SwiftFixture12CodableTestsO07GenericC4TestVy_xGSEAASE6encode2toys7Encoder_p_tKFTW + 0x58
+    getterAddress: _$s12SwiftFixture12CodableTestsO07GenericC4TestVy_xGSEAASE6encode2toys7Encoder_p_tKFTW + 0x14
+    setterAddress: _$s12SwiftFixture12CodableTestsO07GenericC4TestVy_xGSEAASE6encode2toys7Encoder_p_tKFTW + 0x58
 
 PropertyDescriptor @ _$s12SwiftFixture12CodableTestsO0C9ClassTestC5labelSSvpMV
   offset: _$s12SwiftFixture12CodableTestsO0C9ClassTestC5labelSSvpMV
@@ -1453,6 +1463,8 @@ PropertyDescriptor @ _$s12SwiftFixture12CodableTestsO0C9ClassTestC5labelSSvpMV
     identifierOffset: _$s12SwiftFixture12CodableTestsO0C9ClassTestC5labelSSvgTq
     getterOffset: _$s12SwiftFixture12CodableTestsO07GenericC4TestVy_xGSEAASE6encode2toys7Encoder_p_tKFTW + 0x98
     setterOffset: _$s12SwiftFixture12CodableTestsO07GenericC4TestVy_xGSEAASE6encode2toys7Encoder_p_tKFTW + 0xe0
+    getterAddress: _$s12SwiftFixture12CodableTestsO07GenericC4TestVy_xGSEAASE6encode2toys7Encoder_p_tKFTW + 0x98
+    setterAddress: _$s12SwiftFixture12CodableTestsO07GenericC4TestVy_xGSEAASE6encode2toys7Encoder_p_tKFTW + 0xe0
 
 PropertyDescriptor @ _$s12SwiftFixture12InitializersO22CustomInitializerErrorV6reasonSSvpMV
   offset: _$s12SwiftFixture12InitializersO22CustomInitializerErrorV6reasonSSvpMV
@@ -1878,6 +1890,8 @@ PropertyDescriptor @ _$s12SwiftFixture13FunctionTypesO08OptionalC9FieldTestV8cal
     identifierOffset: nil
     getterOffset: _$s12SwiftFixture13FunctionTypesO0C13TypealiasTestV11transformer9predicate02biC0AESSSic_SbSicSbSi_SStctcfC + 0x1b4
     setterOffset: _$s12SwiftFixture13FunctionTypesO0C13TypealiasTestV11transformer9predicate02biC0AESSSic_SbSicSbSi_SStctcfC + 0x1b8
+    getterAddress: _$s12SwiftFixture13FunctionTypesO0C13TypealiasTestV11transformer9predicate02biC0AESSSic_SbSicSbSi_SStctcfC + 0x1b4
+    setterAddress: _$s12SwiftFixture13FunctionTypesO0C13TypealiasTestV11transformer9predicate02biC0AESSSic_SbSicSbSi_SStctcfC + 0x1b8
 
 PropertyDescriptor @ _$s12SwiftFixture13FunctionTypesO0C13TypealiasTestV02biC0ySbSi_SStcvpMV
   offset: _$s12SwiftFixture13FunctionTypesO0C13TypealiasTestV02biC0ySbSi_SStcvpMV
@@ -1921,6 +1935,8 @@ PropertyDescriptor @ _$s12SwiftFixture13FunctionTypesO0C13TypealiasTestV02biC0yS
     identifierOffset: nil
     getterOffset: _$s12SwiftFixture13FunctionTypesO0C13TypealiasTestV11transformer9predicate02biC0AESSSic_SbSicSbSi_SStctcfC + 0x264
     setterOffset: _$s12SwiftFixture13FunctionTypesO0C13TypealiasTestV11transformer9predicate02biC0AESSSic_SbSicSbSi_SStctcfC + 0x2b4
+    getterAddress: _$s12SwiftFixture13FunctionTypesO0C13TypealiasTestV11transformer9predicate02biC0AESSSic_SbSicSbSi_SStctcfC + 0x264
+    setterAddress: _$s12SwiftFixture13FunctionTypesO0C13TypealiasTestV11transformer9predicate02biC0AESSSic_SbSicSbSi_SStctcfC + 0x2b4
 
 PropertyDescriptor @ _$s12SwiftFixture13FunctionTypesO0C13TypealiasTestV11transformerySSSicvpMV
   offset: _$s12SwiftFixture13FunctionTypesO0C13TypealiasTestV11transformerySSSicvpMV
@@ -1964,6 +1980,8 @@ PropertyDescriptor @ _$s12SwiftFixture13FunctionTypesO0C13TypealiasTestV11transf
     identifierOffset: nil
     getterOffset: _$s12SwiftFixture13FunctionTypesO0C13TypealiasTestV11transformer9predicate02biC0AESSSic_SbSicSbSi_SStctcfC + 0x1bc
     setterOffset: _$s12SwiftFixture13FunctionTypesO0C13TypealiasTestV11transformer9predicate02biC0AESSSic_SbSicSbSi_SStctcfC + 0x20c
+    getterAddress: _$s12SwiftFixture13FunctionTypesO0C13TypealiasTestV11transformer9predicate02biC0AESSSic_SbSicSbSi_SStctcfC + 0x1bc
+    setterAddress: _$s12SwiftFixture13FunctionTypesO0C13TypealiasTestV11transformer9predicate02biC0AESSSic_SbSicSbSi_SStctcfC + 0x20c
 
 PropertyDescriptor @ _$s12SwiftFixture13FunctionTypesO0C13TypealiasTestV9predicateySbSicvpMV
   offset: _$s12SwiftFixture13FunctionTypesO0C13TypealiasTestV9predicateySbSicvpMV
@@ -2007,6 +2025,8 @@ PropertyDescriptor @ _$s12SwiftFixture13FunctionTypesO0C13TypealiasTestV9predica
     identifierOffset: nil
     getterOffset: _$s12SwiftFixture13FunctionTypesO0C13TypealiasTestV11transformer9predicate02biC0AESSSic_SbSicSbSi_SStctcfC + 0x210
     setterOffset: _$s12SwiftFixture13FunctionTypesO0C13TypealiasTestV11transformer9predicate02biC0AESSSic_SbSicSbSi_SStctcfC + 0x260
+    getterAddress: _$s12SwiftFixture13FunctionTypesO0C13TypealiasTestV11transformer9predicate02biC0AESSSic_SbSicSbSi_SStctcfC + 0x210
+    setterAddress: _$s12SwiftFixture13FunctionTypesO0C13TypealiasTestV11transformer9predicate02biC0AESSSic_SbSicSbSi_SStctcfC + 0x260
 
 PropertyDescriptor @ _$s12SwiftFixture13FunctionTypesO0C9FieldTestV013asyncThrowingC0SiyYaKYCcvpMV
   offset: _$s12SwiftFixture13FunctionTypesO0C9FieldTestV013asyncThrowingC0SiyYaKYCcvpMV
@@ -2050,6 +2070,8 @@ PropertyDescriptor @ _$s12SwiftFixture13FunctionTypesO0C9FieldTestV013asyncThrow
     identifierOffset: nil
     getterOffset: _$s12SwiftFixture13FunctionTypesO0C13TypealiasTestV11transformer9predicate02biC0AESSSic_SbSicSbSi_SStctcfC + 0x160
     setterOffset: _$s12SwiftFixture13FunctionTypesO0C13TypealiasTestV11transformer9predicate02biC0AESSSic_SbSicSbSi_SStctcfC + 0x1b0
+    getterAddress: _$s12SwiftFixture13FunctionTypesO0C13TypealiasTestV11transformer9predicate02biC0AESSSic_SbSicSbSi_SStctcfC + 0x160
+    setterAddress: _$s12SwiftFixture13FunctionTypesO0C13TypealiasTestV11transformer9predicate02biC0AESSSic_SbSicSbSi_SStctcfC + 0x1b0
 
 PropertyDescriptor @ _$s12SwiftFixture13FunctionTypesO0C9FieldTestV013multiArgumentC0ySdSi_SSSbtcvpMV
   offset: _$s12SwiftFixture13FunctionTypesO0C9FieldTestV013multiArgumentC0ySdSi_SSSbtcvpMV
@@ -2093,6 +2115,8 @@ PropertyDescriptor @ _$s12SwiftFixture13FunctionTypesO0C9FieldTestV013multiArgum
     identifierOffset: nil
     getterOffset: _$s12SwiftFixture13FunctionTypesO0C13TypealiasTestV11transformer9predicate02biC0AESSSic_SbSicSbSi_SStctcfC + 0x64
     setterOffset: _$s12SwiftFixture13FunctionTypesO0C13TypealiasTestV11transformer9predicate02biC0AESSSic_SbSicSbSi_SStctcfC + 0xb4
+    getterAddress: _$s12SwiftFixture13FunctionTypesO0C13TypealiasTestV11transformer9predicate02biC0AESSSic_SbSicSbSi_SStctcfC + 0x64
+    setterAddress: _$s12SwiftFixture13FunctionTypesO0C13TypealiasTestV11transformer9predicate02biC0AESSSic_SbSicSbSi_SStctcfC + 0xb4
 
 PropertyDescriptor @ _$s12SwiftFixture13FunctionTypesO0C9FieldTestV05asyncC0SSyYaYCcvpMV
   offset: _$s12SwiftFixture13FunctionTypesO0C9FieldTestV05asyncC0SSyYaYCcvpMV
@@ -2136,6 +2160,8 @@ PropertyDescriptor @ _$s12SwiftFixture13FunctionTypesO0C9FieldTestV05asyncC0SSyY
     identifierOffset: nil
     getterOffset: _$s12SwiftFixture13FunctionTypesO0C13TypealiasTestV11transformer9predicate02biC0AESSSic_SbSicSbSi_SStctcfC + 0x10c
     setterOffset: _$s12SwiftFixture13FunctionTypesO0C13TypealiasTestV11transformer9predicate02biC0AESSSic_SbSicSbSi_SStctcfC + 0x15c
+    getterAddress: _$s12SwiftFixture13FunctionTypesO0C13TypealiasTestV11transformer9predicate02biC0AESSSic_SbSicSbSi_SStctcfC + 0x10c
+    setterAddress: _$s12SwiftFixture13FunctionTypesO0C13TypealiasTestV11transformer9predicate02biC0AESSSic_SbSicSbSi_SStctcfC + 0x15c
 
 PropertyDescriptor @ _$s12SwiftFixture13FunctionTypesO0C9FieldTestV06simpleC0yS2icvpMV
   offset: _$s12SwiftFixture13FunctionTypesO0C9FieldTestV06simpleC0yS2icvpMV
@@ -2179,6 +2205,8 @@ PropertyDescriptor @ _$s12SwiftFixture13FunctionTypesO0C9FieldTestV06simpleC0yS2
     identifierOffset: nil
     getterOffset: _$s12SwiftFixture13FunctionTypesO0C13TypealiasTestV11transformer9predicate02biC0AESSSic_SbSicSbSi_SStctcfC + 0x10
     setterOffset: _$s12SwiftFixture13FunctionTypesO0C13TypealiasTestV11transformer9predicate02biC0AESSSic_SbSicSbSi_SStctcfC + 0x60
+    getterAddress: _$s12SwiftFixture13FunctionTypesO0C13TypealiasTestV11transformer9predicate02biC0AESSSic_SbSicSbSi_SStctcfC + 0x10
+    setterAddress: _$s12SwiftFixture13FunctionTypesO0C13TypealiasTestV11transformer9predicate02biC0AESSSic_SbSicSbSi_SStctcfC + 0x60
 
 PropertyDescriptor @ _$s12SwiftFixture13FunctionTypesO0C9FieldTestV08throwingC0SiyKcvpMV
   offset: _$s12SwiftFixture13FunctionTypesO0C9FieldTestV08throwingC0SiyKcvpMV
@@ -2222,6 +2250,8 @@ PropertyDescriptor @ _$s12SwiftFixture13FunctionTypesO0C9FieldTestV08throwingC0S
     identifierOffset: nil
     getterOffset: _$s12SwiftFixture13FunctionTypesO0C13TypealiasTestV11transformer9predicate02biC0AESSSic_SbSicSbSi_SStctcfC + 0xb8
     setterOffset: _$s12SwiftFixture13FunctionTypesO0C13TypealiasTestV11transformer9predicate02biC0AESSSic_SbSicSbSi_SStctcfC + 0x108
+    getterAddress: _$s12SwiftFixture13FunctionTypesO0C13TypealiasTestV11transformer9predicate02biC0AESSSic_SbSicSbSi_SStctcfC + 0xb8
+    setterAddress: _$s12SwiftFixture13FunctionTypesO0C13TypealiasTestV11transformer9predicate02biC0AESSSic_SbSicSbSi_SStctcfC + 0x108
 
 PropertyDescriptor @ _$s12SwiftFixture13MetatypeUsageO0C9FieldTestV03anyC0ypXpvpMV
   offset: _$s12SwiftFixture13MetatypeUsageO0C9FieldTestV03anyC0ypXpvpMV
@@ -2304,6 +2334,8 @@ PropertyDescriptor @ _$s12SwiftFixture13MetatypeUsageO0C9FieldTestV08concreteC0S
     identifierOffset: nil
     getterOffset: _$s12SwiftFixture13MetatypeUsageO0C12FunctionTestV11dynamicType2ofxmx_tlF + 0x8
     setterOffset: _$s12SwiftFixture13MetatypeUsageO0C12FunctionTestV11dynamicType2ofxmx_tlF + 0x18
+    getterAddress: _$s12SwiftFixture13MetatypeUsageO0C12FunctionTestV11dynamicType2ofxmx_tlF + 0x8
+    setterAddress: _$s12SwiftFixture13MetatypeUsageO0C12FunctionTestV11dynamicType2ofxmx_tlF + 0x18
 
 PropertyDescriptor @ _$s12SwiftFixture13MetatypeUsageO0C9FieldTestV08protocolC0AA9ProtocolsO08ProtocolF0_pXpvpMV
   offset: _$s12SwiftFixture13MetatypeUsageO0C9FieldTestV08protocolC0AA9ProtocolsO08ProtocolF0_pXpvpMV
@@ -2425,6 +2457,8 @@ PropertyDescriptor @ _$s12SwiftFixture13StaticMembersO0C15MemberClassTestC13stor
     identifierOffset: _$s12SwiftFixture13StaticMembersO0C15MemberClassTestC13storedMutableSSvgZ
     getterOffset: _$s12SwiftFixture13StaticMembersO0C16MemberStructTestV13storedMutableSSvpZAEmTkTm + 0xa8
     setterOffset: _keypath_getTm + 0x58
+    getterAddress: _$s12SwiftFixture13StaticMembersO0C16MemberStructTestV13storedMutableSSvpZAEmTkTm + 0xa8
+    setterAddress: _keypath_getTm + 0x58
 
 PropertyDescriptor @ _$s12SwiftFixture13StaticMembersO0C16MemberStructTestV13storedMutableSSvpZMV
   offset: _$s12SwiftFixture13StaticMembersO0C16MemberStructTestV13storedMutableSSvpZMV
@@ -2468,6 +2502,8 @@ PropertyDescriptor @ _$s12SwiftFixture13StaticMembersO0C16MemberStructTestV13sto
     identifierOffset: _$s12SwiftFixture13StaticMembersO0C16MemberStructTestV13storedMutableSSvgZ
     getterOffset: _$s12SwiftFixture13StaticMembersO0C16MemberStructTestV13storedMutableSSvpZAEmTkTm + 0x6c
     setterOffset: _$s12SwiftFixture13StaticMembersO0C16MemberStructTestV13storedMutableSSvpZAEmTkTm + 0x7c
+    getterAddress: _$s12SwiftFixture13StaticMembersO0C16MemberStructTestV13storedMutableSSvpZAEmTkTm + 0x6c
+    setterAddress: _$s12SwiftFixture13StaticMembersO0C16MemberStructTestV13storedMutableSSvpZAEmTkTm + 0x7c
 
 PropertyDescriptor @ _$s12SwiftFixture13StaticMembersO0C16MemberStructTestV16computedPropertySivpZMV
   offset: _$s12SwiftFixture13StaticMembersO0C16MemberStructTestV16computedPropertySivpZMV
@@ -2511,6 +2547,8 @@ PropertyDescriptor @ _$s12SwiftFixture13StaticMembersO0C16MemberStructTestV16com
     identifierOffset: _$ss5NeverOST12SwiftFixtureST19underestimatedCountSivgTW
     getterOffset: _$s12SwiftFixture13StaticMembersO0C16MemberStructTestV13storedMutableSSvpZAEmTkTm + 0x9c
     setterOffset: _$s12SwiftFixture13StaticMembersO0C16MemberStructTestV13storedMutableSSvpZAEmTkTm + 0xa4
+    getterAddress: _$s12SwiftFixture13StaticMembersO0C16MemberStructTestV13storedMutableSSvpZAEmTkTm + 0x9c
+    setterAddress: _$s12SwiftFixture13StaticMembersO0C16MemberStructTestV13storedMutableSSvpZAEmTkTm + 0xa4
 
 PropertyDescriptor @ _$s12SwiftFixture13StaticMembersO0C16MemberStructTestVySSSicipZMV
   offset: _$s12SwiftFixture13StaticMembersO0C16MemberStructTestVySSSicipZMV
@@ -2850,6 +2888,8 @@ PropertyDescriptor @ _$s12SwiftFixture14DeinitVariantsO05ActorC4TestC5stateSivpM
     identifierOffset: _$s12SwiftFixture14DeinitVariantsO05ActorC4TestC5stateSivgTq
     getterOffset: _$s12SwiftFixture14DeinitVariantsO07GenericC4TestCfD + 0xbc
     setterOffset: _$s12SwiftFixture14DeinitVariantsO07GenericC4TestCfD + 0x100
+    getterAddress: _$s12SwiftFixture14DeinitVariantsO07GenericC4TestCfD + 0xbc
+    setterAddress: _$s12SwiftFixture14DeinitVariantsO07GenericC4TestCfD + 0x100
 
 PropertyDescriptor @ _$s12SwiftFixture14DeinitVariantsO06SimpleC4TestC5valueSivpMV
   offset: _$s12SwiftFixture14DeinitVariantsO06SimpleC4TestC5valueSivpMV
@@ -2893,6 +2933,8 @@ PropertyDescriptor @ _$s12SwiftFixture14DeinitVariantsO06SimpleC4TestC5valueSivp
     identifierOffset: _$s12SwiftFixture14DeinitVariantsO06SimpleC4TestC5valueSivgTq
     getterOffset: _$s12SwiftFixture14DeinitVariantsO07GenericC4TestCfD + 0x38
     setterOffset: _$s12SwiftFixture14DeinitVariantsO07GenericC4TestCfD + 0x7c
+    getterAddress: _$s12SwiftFixture14DeinitVariantsO07GenericC4TestCfD + 0x38
+    setterAddress: _$s12SwiftFixture14DeinitVariantsO07GenericC4TestCfD + 0x7c
 
 PropertyDescriptor @ _$s12SwiftFixture14DeinitVariantsO07GenericC4TestC7elementxvpMV
   offset: _$s12SwiftFixture14DeinitVariantsO07GenericC4TestC7elementxvpMV
@@ -2936,6 +2978,8 @@ PropertyDescriptor @ _$s12SwiftFixture14DeinitVariantsO07GenericC4TestC7elementx
     identifierOffset: _$s12SwiftFixture14DeinitVariantsO07GenericC4TestC7elementxvgTq
     getterOffset: _$s12SwiftFixture14DeinitVariantsO07GenericC4TestCfD + 0x140
     setterOffset: _$s12SwiftFixture14DeinitVariantsO07GenericC4TestCfD + 0x160
+    getterAddress: _$s12SwiftFixture14DeinitVariantsO07GenericC4TestCfD + 0x140
+    setterAddress: _$s12SwiftFixture14DeinitVariantsO07GenericC4TestCfD + 0x160
 
 PropertyDescriptor @ _$s12SwiftFixture14DeinitVariantsO0C12WithWorkTestC8resourceSivpMV
   offset: _$s12SwiftFixture14DeinitVariantsO0C12WithWorkTestC8resourceSivpMV
@@ -2979,6 +3023,8 @@ PropertyDescriptor @ _$s12SwiftFixture14DeinitVariantsO0C12WithWorkTestC8resourc
     identifierOffset: _$s12SwiftFixture14DeinitVariantsO0C12WithWorkTestC8resourceSivgTq
     getterOffset: _$s12SwiftFixture14DeinitVariantsO07GenericC4TestC7elementxvMTj + 0x4
     setterOffset: _$s12SwiftFixture14DeinitVariantsO07GenericC4TestC7elementxvgTj + 0xc
+    getterAddress: _$s12SwiftFixture14DeinitVariantsO07GenericC4TestC7elementxvMTj + 0x4
+    setterAddress: _$s12SwiftFixture14DeinitVariantsO07GenericC4TestC7elementxvgTj + 0xc
 
 PropertyDescriptor @ _$s12SwiftFixture14ExistentialAnyO0C14ClassBoundTestV05classF0AA9ProtocolsO0ef8ProtocolG0_pvpMV
   offset: _$s12SwiftFixture14ExistentialAnyO0C14ClassBoundTestV05classF0AA9ProtocolsO0ef8ProtocolG0_pvpMV
@@ -3256,6 +3302,8 @@ PropertyDescriptor @ _$s12SwiftFixture14ExistentialAnyO0C9FieldTestV19existentia
     identifierOffset: nil
     getterOffset: _$s12SwiftFixture14ExistentialAnyO0C14ClassBoundTestV18anyObjectReferenceyXlvs + 0x28
     setterOffset: _$s12SwiftFixture14ExistentialAnyO0C14ClassBoundTestV18anyObjectReferenceyXlvs + 0x78
+    getterAddress: _$s12SwiftFixture14ExistentialAnyO0C14ClassBoundTestV18anyObjectReferenceyXlvs + 0x28
+    setterAddress: _$s12SwiftFixture14ExistentialAnyO0C14ClassBoundTestV18anyObjectReferenceyXlvs + 0x78
 
 PropertyDescriptor @ _$s12SwiftFixture14ExistentialAnyO0C9FieldTestV21existentialDictionarySDySSAA9ProtocolsO08ProtocolF0_pGvpMV
   offset: _$s12SwiftFixture14ExistentialAnyO0C9FieldTestV21existentialDictionarySDySSAA9ProtocolsO08ProtocolF0_pGvpMV
@@ -4156,6 +4204,8 @@ PropertyDescriptor @ _$s12SwiftFixture15MarkerProtocolsO0C19ConformingClassTestC
     identifierOffset: _$s12SwiftFixture15MarkerProtocolsO0C19ConformingClassTestC5labelSSvgTq
     getterOffset: _$s12SwiftFixture15MarkerProtocolsO0C18ConformingEnumTestOAESQAAWl + 0x40
     setterOffset: _$s12SwiftFixture15MarkerProtocolsO0C18ConformingEnumTestOAESQAAWl + 0x88
+    getterAddress: _$s12SwiftFixture15MarkerProtocolsO0C18ConformingEnumTestOAESQAAWl + 0x40
+    setterAddress: _$s12SwiftFixture15MarkerProtocolsO0C18ConformingEnumTestOAESQAAWl + 0x88
 
 PropertyDescriptor @ _$s12SwiftFixture15MarkerProtocolsO0C20ConformingStructTestV5valueSivpMV
   offset: _$s12SwiftFixture15MarkerProtocolsO0C20ConformingStructTestV5valueSivpMV
@@ -4316,6 +4366,8 @@ PropertyDescriptor @ _$s12SwiftFixture16FunctionFeaturesO20ClosureParameterTestC
     identifierOffset: _$s12SwiftFixture16FunctionFeaturesO20ClosureParameterTestC15storedCallbacksSayyycGvgTq
     getterOffset: _$s12SwiftFixture7StructsO10StructTestVAeA9ProtocolsO08ProtocolE0AAWl + 0x40
     setterOffset: _$s12SwiftFixture7StructsO10StructTestVAeA9ProtocolsO08ProtocolE0AAWl + 0x88
+    getterAddress: _$s12SwiftFixture7StructsO10StructTestVAeA9ProtocolsO08ProtocolE0AAWl + 0x40
+    setterAddress: _$s12SwiftFixture7StructsO10StructTestVAeA9ProtocolsO08ProtocolE0AAWl + 0x88
 
 PropertyDescriptor @ _$s12SwiftFixture16FunctionFeaturesO22OwnershipParameterTestV3BoxC5valueSivpMV
   offset: _$s12SwiftFixture16FunctionFeaturesO22OwnershipParameterTestV3BoxC5valueSivpMV
@@ -4359,6 +4411,8 @@ PropertyDescriptor @ _$s12SwiftFixture16FunctionFeaturesO22OwnershipParameterTes
     identifierOffset: _$s12SwiftFixture16FunctionFeaturesO22OwnershipParameterTestV3BoxC5valueSivgTq
     getterOffset: _$s12SwiftFixture7StructsO10StructTestVAeA9ProtocolsO08ProtocolE0AAWl + 0x8c
     setterOffset: _$s12SwiftFixture7StructsO10StructTestVAeA9ProtocolsO08ProtocolE0AAWl + 0xd0
+    getterAddress: _$s12SwiftFixture7StructsO10StructTestVAeA9ProtocolsO08ProtocolE0AAWl + 0x8c
+    setterAddress: _$s12SwiftFixture7StructsO10StructTestVAeA9ProtocolsO08ProtocolE0AAWl + 0xd0
 
 PropertyDescriptor @ _$s12SwiftFixture17BuiltinTypeFieldsO05TupleC4TestV11tripleFieldSi_SdSbtvpMV
   offset: _$s12SwiftFixture17BuiltinTypeFieldsO05TupleC4TestV11tripleFieldSi_SdSbtvpMV
@@ -5462,6 +5516,8 @@ PropertyDescriptor @ _$s12SwiftFixture18ClassBoundGenericsO0cd7GenericC4TestC7el
     identifierOffset: _$s12SwiftFixture18ClassBoundGenericsO0cd7GenericC4TestC7elementxvgTq
     getterOffset: _$s12SwiftFixture18ClassBoundGenericsO0cD12FunctionTestV06acceptcD0yxxRlzClF + 0x4
     setterOffset: _$s12SwiftFixture18ClassBoundGenericsO0cD12FunctionTestV06acceptcD0yxxRlzClF + 0x2c
+    getterAddress: _$s12SwiftFixture18ClassBoundGenericsO0cD12FunctionTestV06acceptcD0yxxRlzClF + 0x4
+    setterAddress: _$s12SwiftFixture18ClassBoundGenericsO0cD12FunctionTestV06acceptcD0yxxRlzClF + 0x2c
 
 PropertyDescriptor @ _$s12SwiftFixture18GenericFieldLayoutO010ClassBoundC16NSObjectSubclassC10identifierSivpMV
   offset: _$s12SwiftFixture18GenericFieldLayoutO010ClassBoundC16NSObjectSubclassC10identifierSivpMV
@@ -5653,6 +5709,8 @@ PropertyDescriptor @ _$s12SwiftFixture18GenericFieldLayoutO010ClassBoundc4BaseF0
     identifierOffset: _$s12SwiftFixture18GenericFieldLayoutO010ClassBoundc4BaseF0C11baseElementxvgTq
     getterOffset: _keypath_set.14Tm + 0x254
     setterOffset: _keypath_get.13Tm + 0x28
+    getterAddress: _keypath_set.14Tm + 0x254
+    setterAddress: _keypath_get.13Tm + 0x28
 
 PropertyDescriptor @ _$s12SwiftFixture18GenericFieldLayoutO012MultiPayloadc4EnumD6HolderV04enumD0AC03TwogcH0Oy_SiSdGvpMV
   offset: _$s12SwiftFixture18GenericFieldLayoutO012MultiPayloadc4EnumD6HolderV04enumD0AC03TwogcH0Oy_SiSdGvpMV
@@ -6554,6 +6612,8 @@ PropertyDescriptor @ _$s12SwiftFixture18GenericFieldLayoutO016ConcreteMetatypeD6
     identifierOffset: nil
     getterOffset: _keypath_get.13Tm + 0x54
     setterOffset: _keypath_get.13Tm + 0x70
+    getterAddress: _keypath_get.13Tm + 0x54
+    setterAddress: _keypath_get.13Tm + 0x70
 
 PropertyDescriptor @ _$s12SwiftFixture18GenericFieldLayoutO016ConcreteMetatypeD6StructV9classKindAC0E13AncestorClassCmvpMV
   offset: _$s12SwiftFixture18GenericFieldLayoutO016ConcreteMetatypeD6StructV9classKindAC0E13AncestorClassCmvpMV
@@ -6636,6 +6696,8 @@ PropertyDescriptor @ _$s12SwiftFixture18GenericFieldLayoutO016ConcreteMetatypeD6
     identifierOffset: nil
     getterOffset: _keypath_get.13Tm + 0x40
     setterOffset: _keypath_get.13Tm + 0x50
+    getterAddress: _keypath_get.13Tm + 0x40
+    setterAddress: _keypath_get.13Tm + 0x50
 
 PropertyDescriptor @ _$s12SwiftFixture18GenericFieldLayoutO016MultiLevelNestedD6HolderV5innerAC0fG5OuterV5InnerVy_s4Int8V_s5Int64VGvpMV
   offset: _$s12SwiftFixture18GenericFieldLayoutO016MultiLevelNestedD6HolderV5innerAC0fG5OuterV5InnerVy_s4Int8V_s5Int64VGvpMV
@@ -6874,6 +6936,8 @@ PropertyDescriptor @ _$s12SwiftFixture18GenericFieldLayoutO017ClassBoundWrappedD
     identifierOffset: nil
     getterOffset: _keypath_set.14Tm + 0x1e0
     setterOffset: _keypath_set.14Tm + 0x244
+    getterAddress: _keypath_set.14Tm + 0x1e0
+    setterAddress: _keypath_set.14Tm + 0x244
 
 PropertyDescriptor @ _$s12SwiftFixture18GenericFieldLayoutO017ClassBoundWrappedD6StructV14trailingMarkers4Int8VvpMV
   offset: _$s12SwiftFixture18GenericFieldLayoutO017ClassBoundWrappedD6StructV14trailingMarkers4Int8VvpMV
@@ -9085,6 +9149,8 @@ PropertyDescriptor @ _$s12SwiftFixture18GenericFieldLayoutO08ConcreteC18Supercla
     identifierOffset: _$s12SwiftFixture18GenericFieldLayoutO08ConcreteC18SuperclassSubclassC8ownValueSivgTq
     getterOffset: _keypath_set.14Tm + 0xd8
     setterOffset: _keypath_set.14Tm + 0x11c
+    getterAddress: _keypath_set.14Tm + 0xd8
+    setterAddress: _keypath_set.14Tm + 0x11c
 
 PropertyDescriptor @ _$s12SwiftFixture18GenericFieldLayoutO08Concretec6StructD6HolderV11intInstanceAC0cG14NonRequirementVy_SiGvpMV
   offset: _$s12SwiftFixture18GenericFieldLayoutO08Concretec6StructD6HolderV11intInstanceAC0cG14NonRequirementVy_SiGvpMV
@@ -9518,6 +9584,8 @@ PropertyDescriptor @ _$s12SwiftFixture18GenericFieldLayoutO0C19ClassNonRequireme
     identifierOffset: _$s12SwiftFixture18GenericFieldLayoutO0C19ClassNonRequirementC6field1SdvgTq
     getterOffset: _$s12SwiftFixture18GenericFieldLayoutO010ClassBoundC16NSObjectSubclassCAEy_xGycfcTf4d_n + 0x2c
     setterOffset: _$s12SwiftFixture18GenericFieldLayoutO010ClassBoundC16NSObjectSubclassCAEy_xGycfcTf4d_n + 0x54
+    getterAddress: _$s12SwiftFixture18GenericFieldLayoutO010ClassBoundC16NSObjectSubclassCAEy_xGycfcTf4d_n + 0x2c
+    setterAddress: _$s12SwiftFixture18GenericFieldLayoutO010ClassBoundC16NSObjectSubclassCAEy_xGycfcTf4d_n + 0x54
 
 PropertyDescriptor @ _$s12SwiftFixture18GenericFieldLayoutO0C19ClassNonRequirementC6field2xvpMV
   offset: _$s12SwiftFixture18GenericFieldLayoutO0C19ClassNonRequirementC6field2xvpMV
@@ -9561,6 +9629,8 @@ PropertyDescriptor @ _$s12SwiftFixture18GenericFieldLayoutO0C19ClassNonRequireme
     identifierOffset: _$s12SwiftFixture18GenericFieldLayoutO0C19ClassNonRequirementC6field2xvgTq
     getterOffset: _$s12SwiftFixture18GenericFieldLayoutO010ClassBoundC16NSObjectSubclassCAEy_xGycfcTf4d_n + 0x90
     setterOffset: _$s12SwiftFixture18GenericFieldLayoutO010ClassBoundC16NSObjectSubclassCAEy_xGycfcTf4d_n + 0xb0
+    getterAddress: _$s12SwiftFixture18GenericFieldLayoutO010ClassBoundC16NSObjectSubclassCAEy_xGycfcTf4d_n + 0x90
+    setterAddress: _$s12SwiftFixture18GenericFieldLayoutO010ClassBoundC16NSObjectSubclassCAEy_xGycfcTf4d_n + 0xb0
 
 PropertyDescriptor @ _$s12SwiftFixture18GenericFieldLayoutO0C19ClassNonRequirementC6field3SivpMV
   offset: _$s12SwiftFixture18GenericFieldLayoutO0C19ClassNonRequirementC6field3SivpMV
@@ -9604,6 +9674,8 @@ PropertyDescriptor @ _$s12SwiftFixture18GenericFieldLayoutO0C19ClassNonRequireme
     identifierOffset: _$s12SwiftFixture18GenericFieldLayoutO0C19ClassNonRequirementC6field3SivgTq
     getterOffset: _$s12SwiftFixture18GenericFieldLayoutO010ClassBoundC16NSObjectSubclassCAEy_xGycfcTf4d_n + 0xd8
     setterOffset: _$s12SwiftFixture18GenericFieldLayoutO010ClassBoundC16NSObjectSubclassCAEy_xGycfcTf4d_n + 0x100
+    getterAddress: _$s12SwiftFixture18GenericFieldLayoutO010ClassBoundC16NSObjectSubclassCAEy_xGycfcTf4d_n + 0xd8
+    setterAddress: _$s12SwiftFixture18GenericFieldLayoutO010ClassBoundC16NSObjectSubclassCAEy_xGycfcTf4d_n + 0x100
 
 PropertyDescriptor @ _$s12SwiftFixture18GenericFieldLayoutO0C20StructNonRequirementV6field1SdvpMV
   offset: _$s12SwiftFixture18GenericFieldLayoutO0C20StructNonRequirementV6field1SdvpMV
@@ -9990,6 +10062,8 @@ PropertyDescriptor @ _$s12SwiftFixture18GenericFieldLayoutO0C34ClassNonRequireme
     identifierOffset: _$s12SwiftFixture18GenericFieldLayoutO0C34ClassNonRequirementInheritNSObjectC6field1SdvgTq
     getterOffset: _$s12SwiftFixture18GenericFieldLayoutO010ClassBoundC16NSObjectSubclassCAEy_xGycfcTf4d_n + 0x1b8
     setterOffset: _$s12SwiftFixture18GenericFieldLayoutO010ClassBoundC16NSObjectSubclassCAEy_xGycfcTf4d_n + 0x1e0
+    getterAddress: _$s12SwiftFixture18GenericFieldLayoutO010ClassBoundC16NSObjectSubclassCAEy_xGycfcTf4d_n + 0x1b8
+    setterAddress: _$s12SwiftFixture18GenericFieldLayoutO010ClassBoundC16NSObjectSubclassCAEy_xGycfcTf4d_n + 0x1e0
 
 PropertyDescriptor @ _$s12SwiftFixture18GenericFieldLayoutO0C34ClassNonRequirementInheritNSObjectC6field2xvpMV
   offset: _$s12SwiftFixture18GenericFieldLayoutO0C34ClassNonRequirementInheritNSObjectC6field2xvpMV
@@ -10033,6 +10107,8 @@ PropertyDescriptor @ _$s12SwiftFixture18GenericFieldLayoutO0C34ClassNonRequireme
     identifierOffset: _$s12SwiftFixture18GenericFieldLayoutO0C34ClassNonRequirementInheritNSObjectC6field2xvgTq
     getterOffset: _$s12SwiftFixture18GenericFieldLayoutO010ClassBoundC16NSObjectSubclassCAEy_xGycfcTf4d_n + 0x210
     setterOffset: _$s12SwiftFixture18GenericFieldLayoutO010ClassBoundC16NSObjectSubclassCAEy_xGycfcTf4d_n + 0x230
+    getterAddress: _$s12SwiftFixture18GenericFieldLayoutO010ClassBoundC16NSObjectSubclassCAEy_xGycfcTf4d_n + 0x210
+    setterAddress: _$s12SwiftFixture18GenericFieldLayoutO010ClassBoundC16NSObjectSubclassCAEy_xGycfcTf4d_n + 0x230
 
 PropertyDescriptor @ _$s12SwiftFixture18GenericFieldLayoutO0C34ClassNonRequirementInheritNSObjectC6field3SivpMV
   offset: _$s12SwiftFixture18GenericFieldLayoutO0C34ClassNonRequirementInheritNSObjectC6field3SivpMV
@@ -10076,6 +10152,8 @@ PropertyDescriptor @ _$s12SwiftFixture18GenericFieldLayoutO0C34ClassNonRequireme
     identifierOffset: _$s12SwiftFixture18GenericFieldLayoutO0C34ClassNonRequirementInheritNSObjectC6field3SivgTq
     getterOffset: _$s12SwiftFixture18GenericFieldLayoutO010ClassBoundC16NSObjectSubclassCAEy_xGycfcTf4d_n + 0x258
     setterOffset: _$s12SwiftFixture18GenericFieldLayoutO010ClassBoundC16NSObjectSubclassCAEy_xGycfcTf4d_n + 0x280
+    getterAddress: _$s12SwiftFixture18GenericFieldLayoutO010ClassBoundC16NSObjectSubclassCAEy_xGycfcTf4d_n + 0x258
+    setterAddress: _$s12SwiftFixture18GenericFieldLayoutO010ClassBoundC16NSObjectSubclassCAEy_xGycfcTf4d_n + 0x280
 
 PropertyDescriptor @ _$s12SwiftFixture18GenericFieldLayoutO0C5OuterV5InnerV4flagSbvpMV
   offset: _$s12SwiftFixture18GenericFieldLayoutO0C5OuterV5InnerV4flagSbvpMV
@@ -10232,6 +10310,8 @@ PropertyDescriptor @ _$s12SwiftFixture18GenericFieldLayoutO0C9BaseClassC9baseVal
     identifierOffset: _$s12SwiftFixture18GenericFieldLayoutO0C9BaseClassC9baseValuexvgTq
     getterOffset: _keypath_set.14Tm + 0x90
     setterOffset: _keypath_set.14Tm + 0xb0
+    getterAddress: _keypath_set.14Tm + 0x90
+    setterAddress: _keypath_set.14Tm + 0xb0
 
 PropertyDescriptor @ _$s12SwiftFixture18GenericFieldLayoutO0E13AncestorClassC18ancestorIdentifierSivpMV
   offset: _$s12SwiftFixture18GenericFieldLayoutO0E13AncestorClassC18ancestorIdentifierSivpMV
@@ -10275,6 +10355,8 @@ PropertyDescriptor @ _$s12SwiftFixture18GenericFieldLayoutO0E13AncestorClassC18a
     identifierOffset: _$s12SwiftFixture18GenericFieldLayoutO0E13AncestorClassC18ancestorIdentifierSivgTq
     getterOffset: _keypath_set.14Tm + 0x15c
     setterOffset: _keypath_set.14Tm + 0x1a0
+    getterAddress: _keypath_set.14Tm + 0x15c
+    setterAddress: _keypath_set.14Tm + 0x1a0
 
 PropertyDescriptor @ _$s12SwiftFixture18GenericFieldLayoutO0c16StructClassBoundA19ProtocolRequirementV6field1SdvpMV
   offset: _$s12SwiftFixture18GenericFieldLayoutO0c16StructClassBoundA19ProtocolRequirementV6field1SdvpMV
@@ -10513,6 +10595,8 @@ PropertyDescriptor @ _$s12SwiftFixture18GenericFieldLayoutO0c5ClassE11Requiremen
     identifierOffset: _$s12SwiftFixture18GenericFieldLayoutO0c5ClassE11RequirementC6field1SdvgTq
     getterOffset: _$s12SwiftFixture18GenericFieldLayoutO15ClassBoundOuterV0fG5InnerVwCP + 0x4
     setterOffset: _$s12SwiftFixture18GenericFieldLayoutO0c5ClassE11RequirementC6field3Sivs + 0x40
+    getterAddress: _$s12SwiftFixture18GenericFieldLayoutO15ClassBoundOuterV0fG5InnerVwCP + 0x4
+    setterAddress: _$s12SwiftFixture18GenericFieldLayoutO0c5ClassE11RequirementC6field3Sivs + 0x40
 
 PropertyDescriptor @ _$s12SwiftFixture18GenericFieldLayoutO0c5ClassE11RequirementC6field2xvpMV
   offset: _$s12SwiftFixture18GenericFieldLayoutO0c5ClassE11RequirementC6field2xvpMV
@@ -10556,6 +10640,8 @@ PropertyDescriptor @ _$s12SwiftFixture18GenericFieldLayoutO0c5ClassE11Requiremen
     identifierOffset: _$s12SwiftFixture18GenericFieldLayoutO0c5ClassE11RequirementC6field2xvgTq
     getterOffset: _$s12SwiftFixture18GenericFieldLayoutO010ClassBoundC16NSObjectSubclassCAEy_xGycfcTf4d_n + 0x13c
     setterOffset: _$s12SwiftFixture18GenericFieldLayoutO010ClassBoundC16NSObjectSubclassCAEy_xGycfcTf4d_n + 0x148
+    getterAddress: _$s12SwiftFixture18GenericFieldLayoutO010ClassBoundC16NSObjectSubclassCAEy_xGycfcTf4d_n + 0x13c
+    setterAddress: _$s12SwiftFixture18GenericFieldLayoutO010ClassBoundC16NSObjectSubclassCAEy_xGycfcTf4d_n + 0x148
 
 PropertyDescriptor @ _$s12SwiftFixture18GenericFieldLayoutO0c5ClassE11RequirementC6field3SivpMV
   offset: _$s12SwiftFixture18GenericFieldLayoutO0c5ClassE11RequirementC6field3SivpMV
@@ -10599,6 +10685,8 @@ PropertyDescriptor @ _$s12SwiftFixture18GenericFieldLayoutO0c5ClassE11Requiremen
     identifierOffset: _$s12SwiftFixture18GenericFieldLayoutO0c5ClassE11RequirementC6field3SivgTq
     getterOffset: _$s12SwiftFixture18GenericFieldLayoutO010ClassBoundC16NSObjectSubclassCAEy_xGycfcTf4d_n + 0x160
     setterOffset: _$s12SwiftFixture18GenericFieldLayoutO010ClassBoundC16NSObjectSubclassCAEy_xGycfcTf4d_n + 0x188
+    getterAddress: _$s12SwiftFixture18GenericFieldLayoutO010ClassBoundC16NSObjectSubclassCAEy_xGycfcTf4d_n + 0x160
+    setterAddress: _$s12SwiftFixture18GenericFieldLayoutO010ClassBoundC16NSObjectSubclassCAEy_xGycfcTf4d_n + 0x188
 
 PropertyDescriptor @ _$s12SwiftFixture18GenericFieldLayoutO0c5ClassE26RequirementInheritNSObjectC6field1SdvpMV
   offset: _$s12SwiftFixture18GenericFieldLayoutO0c5ClassE26RequirementInheritNSObjectC6field1SdvpMV
@@ -10642,6 +10730,8 @@ PropertyDescriptor @ _$s12SwiftFixture18GenericFieldLayoutO0c5ClassE26Requiremen
     identifierOffset: _$s12SwiftFixture18GenericFieldLayoutO0c5ClassE26RequirementInheritNSObjectC6field1SdvgTq
     getterOffset: _$s12SwiftFixture18GenericFieldLayoutO010ClassBoundC16NSObjectSubclassCAEy_xGycfcTf4d_n + 0x2b0
     setterOffset: _$s12SwiftFixture18GenericFieldLayoutO010ClassBoundC16NSObjectSubclassCAEy_xGycfcTf4d_n + 0x2d8
+    getterAddress: _$s12SwiftFixture18GenericFieldLayoutO010ClassBoundC16NSObjectSubclassCAEy_xGycfcTf4d_n + 0x2b0
+    setterAddress: _$s12SwiftFixture18GenericFieldLayoutO010ClassBoundC16NSObjectSubclassCAEy_xGycfcTf4d_n + 0x2d8
 
 PropertyDescriptor @ _$s12SwiftFixture18GenericFieldLayoutO0c5ClassE26RequirementInheritNSObjectC6field2xvpMV
   offset: _$s12SwiftFixture18GenericFieldLayoutO0c5ClassE26RequirementInheritNSObjectC6field2xvpMV
@@ -10685,6 +10775,8 @@ PropertyDescriptor @ _$s12SwiftFixture18GenericFieldLayoutO0c5ClassE26Requiremen
     identifierOffset: _$s12SwiftFixture18GenericFieldLayoutO0c5ClassE26RequirementInheritNSObjectC6field2xvgTq
     getterOffset: _$s12SwiftFixture18GenericFieldLayoutO010ClassBoundC16NSObjectSubclassCAEy_xGycfcTf4d_n + 0x308
     setterOffset: _$s12SwiftFixture18GenericFieldLayoutO010ClassBoundC16NSObjectSubclassCAEy_xGycfcTf4d_n + 0x314
+    getterAddress: _$s12SwiftFixture18GenericFieldLayoutO010ClassBoundC16NSObjectSubclassCAEy_xGycfcTf4d_n + 0x308
+    setterAddress: _$s12SwiftFixture18GenericFieldLayoutO010ClassBoundC16NSObjectSubclassCAEy_xGycfcTf4d_n + 0x314
 
 PropertyDescriptor @ _$s12SwiftFixture18GenericFieldLayoutO0c5ClassE26RequirementInheritNSObjectC6field3SivpMV
   offset: _$s12SwiftFixture18GenericFieldLayoutO0c5ClassE26RequirementInheritNSObjectC6field3SivpMV
@@ -10728,6 +10820,8 @@ PropertyDescriptor @ _$s12SwiftFixture18GenericFieldLayoutO0c5ClassE26Requiremen
     identifierOffset: _$s12SwiftFixture18GenericFieldLayoutO0c5ClassE26RequirementInheritNSObjectC6field3SivgTq
     getterOffset: _keypath_set.14Tm + 0x38
     setterOffset: _keypath_set.14Tm + 0x60
+    getterAddress: _keypath_set.14Tm + 0x38
+    setterAddress: _keypath_set.14Tm + 0x60
 
 PropertyDescriptor @ _$s12SwiftFixture18GenericFieldLayoutO0c6StructA19ProtocolRequirementV6field1SdvpMV
   offset: _$s12SwiftFixture18GenericFieldLayoutO0c6StructA19ProtocolRequirementV6field1SdvpMV
@@ -10997,6 +11091,8 @@ PropertyDescriptor @ _$s12SwiftFixture18GenericFieldLayoutO0c8MetatypeD6StructV1
     identifierOffset: nil
     getterOffset: _$s12SwiftFixture18GenericFieldLayoutO19SameTypePinnedOuterVAASnySiGRszlE05RangeH5InnerV14trailingMarkers4Int8Vvs + 0x4
     setterOffset: _keypath_get.13Tm + 0x84
+    getterAddress: _$s12SwiftFixture18GenericFieldLayoutO19SameTypePinnedOuterVAASnySiGRszlE05RangeH5InnerV14trailingMarkers4Int8Vvs + 0x4
+    setterAddress: _keypath_get.13Tm + 0x84
 
 PropertyDescriptor @ _$s12SwiftFixture18GenericFieldLayoutO0c8MetatypeD6StructV13leadingMarkers4Int8VvpMV
   offset: _$s12SwiftFixture18GenericFieldLayoutO0c8MetatypeD6StructV13leadingMarkers4Int8VvpMV
@@ -12446,6 +12542,8 @@ PropertyDescriptor @ _$s12SwiftFixture19VTableEntryVariantsO0C8BaseTestC14normal
     identifierOffset: _$s12SwiftFixture19VTableEntryVariantsO0C8BaseTestC14normalPropertySivgTq
     getterOffset: _$s12SwiftFixture19VTableEntryVariantsO16FinalMembersTestCfD + 0x2c
     setterOffset: _$s12SwiftFixture19VTableEntryVariantsO16FinalMembersTestCfD + 0x34
+    getterAddress: _$s12SwiftFixture19VTableEntryVariantsO16FinalMembersTestCfD + 0x2c
+    setterAddress: _$s12SwiftFixture19VTableEntryVariantsO16FinalMembersTestCfD + 0x34
 
 PropertyDescriptor @ _$s12SwiftFixture19VTableEntryVariantsO16FinalMembersTestC10plainIndexS2i_tcipMV
   offset: _$s12SwiftFixture19VTableEntryVariantsO16FinalMembersTestC10plainIndexS2i_tcipMV
@@ -12489,6 +12587,8 @@ PropertyDescriptor @ _$s12SwiftFixture19VTableEntryVariantsO16FinalMembersTestC1
     identifierOffset: _$s12SwiftFixture19VTableEntryVariantsO16FinalMembersTestC10plainIndexS2i_tcigTq
     getterOffset: _$s12SwiftFixture19VTableEntryVariantsO16FinalMembersTestCAEycfCTj + 0xc
     setterOffset: _$s12SwiftFixture19VTableEntryVariantsO16FinalMembersTestCfD + 0x170
+    getterAddress: _$s12SwiftFixture19VTableEntryVariantsO16FinalMembersTestCAEycfCTj + 0xc
+    setterAddress: _$s12SwiftFixture19VTableEntryVariantsO16FinalMembersTestCfD + 0x170
 
 PropertyDescriptor @ _$s12SwiftFixture19VTableEntryVariantsO16FinalMembersTestC17finalLazyPropertySSvpMV
   offset: _$s12SwiftFixture19VTableEntryVariantsO16FinalMembersTestC17finalLazyPropertySSvpMV
@@ -12532,6 +12632,8 @@ PropertyDescriptor @ _$s12SwiftFixture19VTableEntryVariantsO16FinalMembersTestC1
     identifierOffset: _$s12SwiftFixture19VTableEntryVariantsO16FinalMembersTestC17finalLazyPropertySSvg
     getterOffset: _$s12SwiftFixture19VTableEntryVariantsO16FinalMembersTestCfD + 0xbc
     setterOffset: _$s12SwiftFixture19VTableEntryVariantsO16FinalMembersTestCfD + 0xe4
+    getterAddress: _$s12SwiftFixture19VTableEntryVariantsO16FinalMembersTestCfD + 0xbc
+    setterAddress: _$s12SwiftFixture19VTableEntryVariantsO16FinalMembersTestCfD + 0xe4
 
 PropertyDescriptor @ _$s12SwiftFixture19VTableEntryVariantsO16FinalMembersTestC17plainLazyPropertySSvpMV
   offset: _$s12SwiftFixture19VTableEntryVariantsO16FinalMembersTestC17plainLazyPropertySSvpMV
@@ -12575,6 +12677,8 @@ PropertyDescriptor @ _$s12SwiftFixture19VTableEntryVariantsO16FinalMembersTestC1
     identifierOffset: _$s12SwiftFixture19VTableEntryVariantsO16FinalMembersTestC17plainLazyPropertySSvgTq
     getterOffset: _$s12SwiftFixture19VTableEntryVariantsO16FinalMembersTestCfD + 0x114
     setterOffset: _$s12SwiftFixture19VTableEntryVariantsO16FinalMembersTestCfD + 0x13c
+    getterAddress: _$s12SwiftFixture19VTableEntryVariantsO16FinalMembersTestCfD + 0x114
+    setterAddress: _$s12SwiftFixture19VTableEntryVariantsO16FinalMembersTestCfD + 0x13c
 
 PropertyDescriptor @ _$s12SwiftFixture19VTableEntryVariantsO16FinalMembersTestC19finalStoredPropertySivpMV
   offset: _$s12SwiftFixture19VTableEntryVariantsO16FinalMembersTestC19finalStoredPropertySivpMV
@@ -12657,6 +12761,8 @@ PropertyDescriptor @ _$s12SwiftFixture19VTableEntryVariantsO16FinalMembersTestC1
     identifierOffset: _$s12SwiftFixture19VTableEntryVariantsO16FinalMembersTestC19plainStoredPropertySivgTq
     getterOffset: _$s12SwiftFixture19VTableEntryVariantsO16FinalMembersTestCfD + 0x38
     setterOffset: _$s12SwiftFixture19VTableEntryVariantsO16FinalMembersTestCfD + 0x7c
+    getterAddress: _$s12SwiftFixture19VTableEntryVariantsO16FinalMembersTestCfD + 0x38
+    setterAddress: _$s12SwiftFixture19VTableEntryVariantsO16FinalMembersTestCfD + 0x7c
 
 PropertyDescriptor @ _$s12SwiftFixture19VTableEntryVariantsO16FinalMembersTestC21plainComputedPropertySivpMV
   offset: _$s12SwiftFixture19VTableEntryVariantsO16FinalMembersTestC21plainComputedPropertySivpMV
@@ -12700,6 +12806,8 @@ PropertyDescriptor @ _$s12SwiftFixture19VTableEntryVariantsO16FinalMembersTestC2
     identifierOffset: _$s12SwiftFixture19VTableEntryVariantsO16FinalMembersTestC21plainComputedPropertySivgTq
     getterOffset: _$s12SwiftFixture19VTableEntryVariantsO16FinalMembersTestCAEycfCTj + 0x8
     setterOffset: _$s12SwiftFixture19VTableEntryVariantsO16FinalMembersTestCfD + 0x16c
+    getterAddress: _$s12SwiftFixture19VTableEntryVariantsO16FinalMembersTestCAEycfCTj + 0x8
+    setterAddress: _$s12SwiftFixture19VTableEntryVariantsO16FinalMembersTestCfD + 0x16c
 
 PropertyDescriptor @ _$s12SwiftFixture19VTableEntryVariantsO16FinalMembersTestC22constantStoredPropertySivpMV
   offset: _$s12SwiftFixture19VTableEntryVariantsO16FinalMembersTestC22constantStoredPropertySivpMV
@@ -13105,6 +13213,8 @@ PropertyDescriptor @ _$s12SwiftFixture21WeakUnownedReferencesO0C19AnyObjectStruc
     identifierOffset: nil
     getterOffset: _keypath_get.9Tm + 0x12c
     setterOffset: _keypath_get.9Tm + 0x140
+    getterAddress: _keypath_get.9Tm + 0x12c
+    setterAddress: _keypath_get.9Tm + 0x140
 
 PropertyDescriptor @ _$s12SwiftFixture21WeakUnownedReferencesO0C19ReferenceHolderTestC04weakF0AC0f6TargetH0CSgvpMV
   offset: _$s12SwiftFixture21WeakUnownedReferencesO0C19ReferenceHolderTestC04weakF0AC0f6TargetH0CSgvpMV
@@ -13148,6 +13258,8 @@ PropertyDescriptor @ _$s12SwiftFixture21WeakUnownedReferencesO0C19ReferenceHolde
     identifierOffset: _$s12SwiftFixture21WeakUnownedReferencesO0C19ReferenceHolderTestC04weakF0AC0f6TargetH0CSgvgTq
     getterOffset: _$s12SwiftFixture21WeakUnownedReferencesO0C21ExistentialHolderTestCfDTm + 0xbc
     setterOffset: _$s12SwiftFixture21WeakUnownedReferencesO08EnumOverC19ReferenceStructTestOwst + 0xc
+    getterAddress: _$s12SwiftFixture21WeakUnownedReferencesO0C21ExistentialHolderTestCfDTm + 0xbc
+    setterAddress: _$s12SwiftFixture21WeakUnownedReferencesO08EnumOverC19ReferenceStructTestOwst + 0xc
 
 PropertyDescriptor @ _$s12SwiftFixture21WeakUnownedReferencesO0C19ReferenceHolderTestC13weakAnyObjectyXlSgvpMV
   offset: _$s12SwiftFixture21WeakUnownedReferencesO0C19ReferenceHolderTestC13weakAnyObjectyXlSgvpMV
@@ -13191,6 +13303,8 @@ PropertyDescriptor @ _$s12SwiftFixture21WeakUnownedReferencesO0C19ReferenceHolde
     identifierOffset: _$s12SwiftFixture21WeakUnownedReferencesO0C19ReferenceHolderTestC13weakAnyObjectyXlSgvgTq
     getterOffset: _$s12SwiftFixture21WeakUnownedReferencesO0C21ExistentialHolderTestCfDTm + 0xc0
     setterOffset: _$s12SwiftFixture21WeakUnownedReferencesO0C21ExistentialHolderTestCfDTm + 0x108
+    getterAddress: _$s12SwiftFixture21WeakUnownedReferencesO0C21ExistentialHolderTestCfDTm + 0xc0
+    setterAddress: _$s12SwiftFixture21WeakUnownedReferencesO0C21ExistentialHolderTestCfDTm + 0x108
 
 PropertyDescriptor @ _$s12SwiftFixture21WeakUnownedReferencesO0C19ReferenceStructTestV6objectAC0f6TargetH0CSgvpMV
   offset: _$s12SwiftFixture21WeakUnownedReferencesO0C19ReferenceStructTestV6objectAC0f6TargetH0CSgvpMV
@@ -13234,6 +13348,8 @@ PropertyDescriptor @ _$s12SwiftFixture21WeakUnownedReferencesO0C19ReferenceStruc
     identifierOffset: nil
     getterOffset: _keypath_get.9Tm + 0x4c
     setterOffset: _keypath_get.9Tm + 0x90
+    getterAddress: _keypath_get.9Tm + 0x4c
+    setterAddress: _keypath_get.9Tm + 0x90
 
 PropertyDescriptor @ _$s12SwiftFixture21WeakUnownedReferencesO0C21ExistentialHolderTestC6markerSivpMV
   offset: _$s12SwiftFixture21WeakUnownedReferencesO0C21ExistentialHolderTestC6markerSivpMV
@@ -13277,6 +13393,8 @@ PropertyDescriptor @ _$s12SwiftFixture21WeakUnownedReferencesO0C21ExistentialHol
     identifierOffset: _$s12SwiftFixture21WeakUnownedReferencesO0C21ExistentialHolderTestC6markerSivgTq
     getterOffset: _keypath_get.25Tm + 0x208
     setterOffset: _keypath_get.25Tm + 0x24c
+    getterAddress: _keypath_get.25Tm + 0x208
+    setterAddress: _keypath_get.25Tm + 0x24c
 
 PropertyDescriptor @ _$s12SwiftFixture21WeakUnownedReferencesO0C21ExistentialHolderTestC6parentAC015ReferenceTargetH0CSgvpMV
   offset: _$s12SwiftFixture21WeakUnownedReferencesO0C21ExistentialHolderTestC6parentAC015ReferenceTargetH0CSgvpMV
@@ -13320,6 +13438,8 @@ PropertyDescriptor @ _$s12SwiftFixture21WeakUnownedReferencesO0C21ExistentialHol
     identifierOffset: _$s12SwiftFixture21WeakUnownedReferencesO0C21ExistentialHolderTestC6parentAC015ReferenceTargetH0CSgvgTq
     getterOffset: _keypath_get.25Tm + 0x178
     setterOffset: _keypath_get.25Tm + 0x1c0
+    getterAddress: _keypath_get.25Tm + 0x178
+    setterAddress: _keypath_get.25Tm + 0x1c0
 
 PropertyDescriptor @ _$s12SwiftFixture21WeakUnownedReferencesO0C21ExistentialHolderTestC8delegateAC017ReferenceDelegateH0_pSgvpMV
   offset: _$s12SwiftFixture21WeakUnownedReferencesO0C21ExistentialHolderTestC8delegateAC017ReferenceDelegateH0_pSgvpMV
@@ -13363,6 +13483,8 @@ PropertyDescriptor @ _$s12SwiftFixture21WeakUnownedReferencesO0C21ExistentialHol
     identifierOffset: _$s12SwiftFixture21WeakUnownedReferencesO0C21ExistentialHolderTestC8delegateAC017ReferenceDelegateH0_pSgvgTq
     getterOffset: _keypath_get.25Tm + 0xd8
     setterOffset: _keypath_get.25Tm + 0x124
+    getterAddress: _keypath_get.25Tm + 0xd8
+    setterAddress: _keypath_get.25Tm + 0x124
 
 PropertyDescriptor @ _$s12SwiftFixture21WeakUnownedReferencesO0C21ExistentialStructTestV8delegateAC017ReferenceDelegateH0_pSgvpMV
   offset: _$s12SwiftFixture21WeakUnownedReferencesO0C21ExistentialStructTestV8delegateAC017ReferenceDelegateH0_pSgvpMV
@@ -13406,6 +13528,8 @@ PropertyDescriptor @ _$s12SwiftFixture21WeakUnownedReferencesO0C21ExistentialStr
     identifierOffset: nil
     getterOffset: _keypath_get.9Tm + 0xf8
     setterOffset: _keypath_get.9Tm + 0xfc
+    getterAddress: _keypath_get.9Tm + 0xf8
+    setterAddress: _keypath_get.9Tm + 0xfc
 
 PropertyDescriptor @ _$s12SwiftFixture21WeakUnownedReferencesO0C23ExistentialSubclassTestC8trailingSivpMV
   offset: _$s12SwiftFixture21WeakUnownedReferencesO0C23ExistentialSubclassTestC8trailingSivpMV
@@ -13449,6 +13573,8 @@ PropertyDescriptor @ _$s12SwiftFixture21WeakUnownedReferencesO0C23ExistentialSub
     identifierOffset: _$s12SwiftFixture21WeakUnownedReferencesO0C23ExistentialSubclassTestC8trailingSivgTq
     getterOffset: _keypath_get.25Tm + 0x28c
     setterOffset: _keypath_get.25Tm + 0x2d0
+    getterAddress: _keypath_get.25Tm + 0x28c
+    setterAddress: _keypath_get.25Tm + 0x2d0
 
 PropertyDescriptor @ _$s12SwiftFixture21WeakUnownedReferencesO0C25ObjCExistentialStructTestV8delegateAA0cdf9CDelegateI0_pSgvpMV
   offset: _$s12SwiftFixture21WeakUnownedReferencesO0C25ObjCExistentialStructTestV8delegateAA0cdf9CDelegateI0_pSgvpMV
@@ -13492,6 +13618,8 @@ PropertyDescriptor @ _$s12SwiftFixture21WeakUnownedReferencesO0C25ObjCExistentia
     identifierOffset: nil
     getterOffset: _keypath_get.9Tm + 0x150
     setterOffset: _$s12SwiftFixture21WeakUnownedReferencesO08EnumOverC19ReferenceStructTestOwst + 0x4
+    getterAddress: _keypath_get.9Tm + 0x150
+    setterAddress: _$s12SwiftFixture21WeakUnownedReferencesO08EnumOverC19ReferenceStructTestOwst + 0x4
 
 PropertyDescriptor @ _$s12SwiftFixture21WeakUnownedReferencesO0C32CompositionExistentialStructTestV8delegateAC017ReferenceDelegateI0_AC09SecondarylI0pSgvpMV
   offset: _$s12SwiftFixture21WeakUnownedReferencesO0C32CompositionExistentialStructTestV8delegateAC017ReferenceDelegateI0_AC09SecondarylI0pSgvpMV
@@ -13535,6 +13663,8 @@ PropertyDescriptor @ _$s12SwiftFixture21WeakUnownedReferencesO0C32CompositionExi
     identifierOffset: nil
     getterOffset: _keypath_get.9Tm + 0x110
     setterOffset: _keypath_get.9Tm + 0x114
+    getterAddress: _keypath_get.9Tm + 0x110
+    setterAddress: _keypath_get.9Tm + 0x114
 
 PropertyDescriptor @ _$s12SwiftFixture21WeakUnownedReferencesO0D19ReferenceHolderTestC011unownedSafeF0AC0f6TargetH0CvpMV
   offset: _$s12SwiftFixture21WeakUnownedReferencesO0D19ReferenceHolderTestC011unownedSafeF0AC0f6TargetH0CvpMV
@@ -13578,6 +13708,8 @@ PropertyDescriptor @ _$s12SwiftFixture21WeakUnownedReferencesO0D19ReferenceHolde
     identifierOffset: _$s12SwiftFixture21WeakUnownedReferencesO0D19ReferenceHolderTestC011unownedSafeF0AC0f6TargetH0CvgTq
     getterOffset: _$s12SwiftFixture21WeakUnownedReferencesO08EnumOverC19ReferenceStructTestOwst + 0x10
     setterOffset: _$s12SwiftFixture21WeakUnownedReferencesO08EnumOverC19ReferenceStructTestOwst + 0x14
+    getterAddress: _$s12SwiftFixture21WeakUnownedReferencesO08EnumOverC19ReferenceStructTestOwst + 0x10
+    setterAddress: _$s12SwiftFixture21WeakUnownedReferencesO08EnumOverC19ReferenceStructTestOwst + 0x14
 
 PropertyDescriptor @ _$s12SwiftFixture21WeakUnownedReferencesO0D19ReferenceHolderTestC013unownedUnsafeF0AC0f6TargetH0CvpMV
   offset: _$s12SwiftFixture21WeakUnownedReferencesO0D19ReferenceHolderTestC013unownedUnsafeF0AC0f6TargetH0CvpMV
@@ -13621,6 +13753,8 @@ PropertyDescriptor @ _$s12SwiftFixture21WeakUnownedReferencesO0D19ReferenceHolde
     identifierOffset: _$s12SwiftFixture21WeakUnownedReferencesO0D19ReferenceHolderTestC013unownedUnsafeF0AC0f6TargetH0CvgTq
     getterOffset: _$s12SwiftFixture21WeakUnownedReferencesO08EnumOverC19ReferenceStructTestOwst + 0x18
     setterOffset: _$s12SwiftFixture21WeakUnownedReferencesO0C21ExistentialHolderTestCfDTm + 0x19c
+    getterAddress: _$s12SwiftFixture21WeakUnownedReferencesO08EnumOverC19ReferenceStructTestOwst + 0x18
+    setterAddress: _$s12SwiftFixture21WeakUnownedReferencesO0C21ExistentialHolderTestCfDTm + 0x19c
 
 PropertyDescriptor @ _$s12SwiftFixture21WeakUnownedReferencesO0D19ReferenceHolderTestC07unownedF0AC0f6TargetH0CvpMV
   offset: _$s12SwiftFixture21WeakUnownedReferencesO0D19ReferenceHolderTestC07unownedF0AC0f6TargetH0CvpMV
@@ -13664,6 +13798,8 @@ PropertyDescriptor @ _$s12SwiftFixture21WeakUnownedReferencesO0D19ReferenceHolde
     identifierOffset: _$s12SwiftFixture21WeakUnownedReferencesO0D19ReferenceHolderTestC07unownedF0AC0f6TargetH0CvgTq
     getterOffset: _$s12SwiftFixture21WeakUnownedReferencesO0C21ExistentialHolderTestCfDTm + 0x150
     setterOffset: _$s12SwiftFixture21WeakUnownedReferencesO0C21ExistentialHolderTestCfDTm + 0x198
+    getterAddress: _$s12SwiftFixture21WeakUnownedReferencesO0C21ExistentialHolderTestCfDTm + 0x150
+    setterAddress: _$s12SwiftFixture21WeakUnownedReferencesO0C21ExistentialHolderTestCfDTm + 0x198
 
 PropertyDescriptor @ _$s12SwiftFixture21WeakUnownedReferencesO0D19ReferenceStructTestV6objectAC0f6TargetH0CvpMV
   offset: _$s12SwiftFixture21WeakUnownedReferencesO0D19ReferenceStructTestV6objectAC0f6TargetH0CvpMV
@@ -13707,6 +13843,8 @@ PropertyDescriptor @ _$s12SwiftFixture21WeakUnownedReferencesO0D19ReferenceStruc
     identifierOffset: nil
     getterOffset: _keypath_get.9Tm + 0xa0
     setterOffset: _keypath_get.9Tm + 0xc8
+    getterAddress: _keypath_get.9Tm + 0xa0
+    setterAddress: _keypath_get.9Tm + 0xc8
 
 PropertyDescriptor @ _$s12SwiftFixture21WeakUnownedReferencesO0D21ExistentialStructTestV8delegateAC017ReferenceDelegateH0_pvpMV
   offset: _$s12SwiftFixture21WeakUnownedReferencesO0D21ExistentialStructTestV8delegateAC017ReferenceDelegateH0_pvpMV
@@ -13750,6 +13888,8 @@ PropertyDescriptor @ _$s12SwiftFixture21WeakUnownedReferencesO0D21ExistentialStr
     identifierOffset: nil
     getterOffset: _keypath_get.25Tm + 0xa4
     setterOffset: _keypath_get.25Tm + 0xa8
+    getterAddress: _keypath_get.25Tm + 0xa4
+    setterAddress: _keypath_get.25Tm + 0xa8
 
 PropertyDescriptor @ _$s12SwiftFixture21WeakUnownedReferencesO0D25ObjCExistentialStructTestV8delegateAA0cdf9CDelegateI0_pvpMV
   offset: _$s12SwiftFixture21WeakUnownedReferencesO0D25ObjCExistentialStructTestV8delegateAA0cdf9CDelegateI0_pvpMV
@@ -13793,6 +13933,8 @@ PropertyDescriptor @ _$s12SwiftFixture21WeakUnownedReferencesO0D25ObjCExistentia
     identifierOffset: nil
     getterOffset: _keypath_get.25Tm + 0x50
     setterOffset: _keypath_get.25Tm + 0x94
+    getterAddress: _keypath_get.25Tm + 0x50
+    setterAddress: _keypath_get.25Tm + 0x94
 
 PropertyDescriptor @ _$s12SwiftFixture21WeakUnownedReferencesO19ReferenceTargetTestC5valueSivpMV
   offset: _$s12SwiftFixture21WeakUnownedReferencesO19ReferenceTargetTestC5valueSivpMV
@@ -13836,6 +13978,8 @@ PropertyDescriptor @ _$s12SwiftFixture21WeakUnownedReferencesO19ReferenceTargetT
     identifierOffset: _$s12SwiftFixture21WeakUnownedReferencesO19ReferenceTargetTestC5valueSivgTq
     getterOffset: _$s12SwiftFixture21WeakUnownedReferencesO0C21ExistentialHolderTestCfDTm + 0x38
     setterOffset: _$s12SwiftFixture21WeakUnownedReferencesO0C21ExistentialHolderTestCfDTm + 0x7c
+    getterAddress: _$s12SwiftFixture21WeakUnownedReferencesO0C21ExistentialHolderTestCfDTm + 0x38
+    setterAddress: _$s12SwiftFixture21WeakUnownedReferencesO0C21ExistentialHolderTestCfDTm + 0x7c
 
 PropertyDescriptor @ _$s12SwiftFixture21WeakUnownedReferencesO24MixedReferenceHolderTestC04weakG0AC0g6TargetI0CSgvpMV
   offset: _$s12SwiftFixture21WeakUnownedReferencesO24MixedReferenceHolderTestC04weakG0AC0g6TargetI0CSgvpMV
@@ -13879,6 +14023,8 @@ PropertyDescriptor @ _$s12SwiftFixture21WeakUnownedReferencesO24MixedReferenceHo
     identifierOffset: _$s12SwiftFixture21WeakUnownedReferencesO24MixedReferenceHolderTestC04weakG0AC0g6TargetI0CSgvgTq
     getterOffset: _$s12SwiftFixture21WeakUnownedReferencesO08EnumOverC19ReferenceStructTestOwst + 0x8
     setterOffset: _keypath_get.1Tm + 0x48
+    getterAddress: _$s12SwiftFixture21WeakUnownedReferencesO08EnumOverC19ReferenceStructTestOwst + 0x8
+    setterAddress: _keypath_get.1Tm + 0x48
 
 PropertyDescriptor @ _$s12SwiftFixture21WeakUnownedReferencesO24MixedReferenceHolderTestC06strongG0AC0g6TargetI0CvpMV
   offset: _$s12SwiftFixture21WeakUnownedReferencesO24MixedReferenceHolderTestC06strongG0AC0g6TargetI0CvpMV
@@ -13922,6 +14068,8 @@ PropertyDescriptor @ _$s12SwiftFixture21WeakUnownedReferencesO24MixedReferenceHo
     identifierOffset: _$s12SwiftFixture21WeakUnownedReferencesO24MixedReferenceHolderTestC06strongG0AC0g6TargetI0CvgTq
     getterOffset: _keypath_get.7Tm + 0x5c
     setterOffset: _keypath_get.9Tm + 0x48
+    getterAddress: _keypath_get.7Tm + 0x5c
+    setterAddress: _keypath_get.9Tm + 0x48
 
 PropertyDescriptor @ _$s12SwiftFixture21WeakUnownedReferencesO24MixedReferenceHolderTestC07unownedG0AC0g6TargetI0CvpMV
   offset: _$s12SwiftFixture21WeakUnownedReferencesO24MixedReferenceHolderTestC07unownedG0AC0g6TargetI0CvpMV
@@ -13965,6 +14113,8 @@ PropertyDescriptor @ _$s12SwiftFixture21WeakUnownedReferencesO24MixedReferenceHo
     identifierOffset: _$s12SwiftFixture21WeakUnownedReferencesO24MixedReferenceHolderTestC07unownedG0AC0g6TargetI0CvgTq
     getterOffset: _keypath_set.2Tm + 0x48
     setterOffset: _keypath_get.7Tm + 0x48
+    getterAddress: _keypath_set.2Tm + 0x48
+    setterAddress: _keypath_get.7Tm + 0x48
 
 PropertyDescriptor @ _$s12SwiftFixture21WeakUnownedReferencesO30UnmanagedExistentialStructTestV8delegateAC017ReferenceDelegateI0_pvpMV
   offset: _$s12SwiftFixture21WeakUnownedReferencesO30UnmanagedExistentialStructTestV8delegateAC017ReferenceDelegateI0_pvpMV
@@ -14008,6 +14158,8 @@ PropertyDescriptor @ _$s12SwiftFixture21WeakUnownedReferencesO30UnmanagedExisten
     identifierOffset: nil
     getterOffset: _keypath_get.25Tm + 0xbc
     setterOffset: _keypath_get.25Tm + 0xcc
+    getterAddress: _keypath_get.25Tm + 0xbc
+    setterAddress: _keypath_get.25Tm + 0xcc
 
 PropertyDescriptor @ _$s12SwiftFixture22CollectionConformancesO06CustomC4TestVyS2icipMV
   offset: _$s12SwiftFixture22CollectionConformancesO06CustomC4TestVyS2icipMV
@@ -14082,6 +14234,8 @@ PropertyDescriptor @ _$s12SwiftFixture22ResilientClassFixturesO0C5ChildC10extraF
     identifierOffset: _$s12SwiftFixture22ResilientClassFixturesO0C5ChildC10extraFieldSivgTq
     getterOffset: _$s12SwiftFixture22ResilientClassFixturesO0C5ChildCfD + 0x1c
     setterOffset: _$s12SwiftFixture22ResilientClassFixturesO0C5ChildCfD + 0x70
+    getterAddress: _$s12SwiftFixture22ResilientClassFixturesO0C5ChildCfD + 0x1c
+    setterAddress: _$s12SwiftFixture22ResilientClassFixturesO0C5ChildCfD + 0x70
 
 PropertyDescriptor @ _$s12SwiftFixture23FieldDescriptorVariantsO011MangledNameE4TestV05tupleC0Si_xtvpMV
   offset: _$s12SwiftFixture23FieldDescriptorVariantsO011MangledNameE4TestV05tupleC0Si_xtvpMV
@@ -14160,6 +14314,8 @@ PropertyDescriptor @ _$s12SwiftFixture23FieldDescriptorVariantsO011MangledNameE4
     identifierOffset: nil
     getterOffset: _$s12SwiftFixture23FieldDescriptorVariantsO011MangledNameE4TestVMa + 0x200
     setterOffset: _$s12SwiftFixture23FieldDescriptorVariantsO011MangledNameE4TestVMa + 0x204
+    getterAddress: _$s12SwiftFixture23FieldDescriptorVariantsO011MangledNameE4TestVMa + 0x200
+    setterAddress: _$s12SwiftFixture23FieldDescriptorVariantsO011MangledNameE4TestVMa + 0x204
 
 PropertyDescriptor @ _$s12SwiftFixture23FieldDescriptorVariantsO011MangledNameE4TestV11concreteIntSivpMV
   offset: _$s12SwiftFixture23FieldDescriptorVariantsO011MangledNameE4TestV11concreteIntSivpMV
@@ -14577,6 +14733,8 @@ PropertyDescriptor @ _$s12SwiftFixture23FieldDescriptorVariantsO09ReferenceC4Tes
     identifierOffset: _$s12SwiftFixture23FieldDescriptorVariantsO09ReferenceC4TestC010unownedVarC0yXlvgTq
     getterOffset: _$s12SwiftFixture23FieldDescriptorVariantsO011MangledNameE4TestVMa + 0x9c
     setterOffset: _$s12SwiftFixture23FieldDescriptorVariantsO011MangledNameE4TestVMa + 0xe4
+    getterAddress: _$s12SwiftFixture23FieldDescriptorVariantsO011MangledNameE4TestVMa + 0x9c
+    setterAddress: _$s12SwiftFixture23FieldDescriptorVariantsO011MangledNameE4TestVMa + 0xe4
 
 PropertyDescriptor @ _$s12SwiftFixture23FieldDescriptorVariantsO09ReferenceC4TestC016unownedUnsafeVarC0yXlvpMV
   offset: _$s12SwiftFixture23FieldDescriptorVariantsO09ReferenceC4TestC016unownedUnsafeVarC0yXlvpMV
@@ -14620,6 +14778,8 @@ PropertyDescriptor @ _$s12SwiftFixture23FieldDescriptorVariantsO09ReferenceC4Tes
     identifierOffset: _$s12SwiftFixture23FieldDescriptorVariantsO09ReferenceC4TestC016unownedUnsafeVarC0yXlvgTq
     getterOffset: _$s12SwiftFixture23FieldDescriptorVariantsO011MangledNameE4TestVMa + 0x12c
     setterOffset: _$s12SwiftFixture23FieldDescriptorVariantsO011MangledNameE4TestVMa + 0x174
+    getterAddress: _$s12SwiftFixture23FieldDescriptorVariantsO011MangledNameE4TestVMa + 0x12c
+    setterAddress: _$s12SwiftFixture23FieldDescriptorVariantsO011MangledNameE4TestVMa + 0x174
 
 PropertyDescriptor @ _$s12SwiftFixture23FieldDescriptorVariantsO09ReferenceC4TestC07weakLetC0yXlSgvpMV
   offset: _$s12SwiftFixture23FieldDescriptorVariantsO09ReferenceC4TestC07weakLetC0yXlSgvpMV
@@ -14694,6 +14854,8 @@ PropertyDescriptor @ _$s12SwiftFixture23FieldDescriptorVariantsO09ReferenceC4Tes
     identifierOffset: _$s12SwiftFixture23FieldDescriptorVariantsO09ReferenceC4TestC07weakVarC0yXlSgvgTq
     getterOffset: _$s12SwiftFixture23FieldDescriptorVariantsO011MangledNameE4TestVMa + 0xc
     setterOffset: _$s12SwiftFixture23FieldDescriptorVariantsO011MangledNameE4TestVMa + 0x54
+    getterAddress: _$s12SwiftFixture23FieldDescriptorVariantsO011MangledNameE4TestVMa + 0xc
+    setterAddress: _$s12SwiftFixture23FieldDescriptorVariantsO011MangledNameE4TestVMa + 0x54
 
 PropertyDescriptor @ _$s12SwiftFixture23FieldDescriptorVariantsO09ReferenceC4TestC09strongLetC0yXlvpMV
   offset: _$s12SwiftFixture23FieldDescriptorVariantsO09ReferenceC4TestC09strongLetC0yXlvpMV
@@ -14776,6 +14938,8 @@ PropertyDescriptor @ _$s12SwiftFixture23FieldDescriptorVariantsO09ReferenceC4Tes
     identifierOffset: _$s12SwiftFixture23FieldDescriptorVariantsO09ReferenceC4TestC09strongVarC0yXlvgTq
     getterOffset: _$s12SwiftFixture23FieldDescriptorVariantsO011MangledNameE4TestVMa + 0x1b4
     setterOffset: _$s12SwiftFixture23FieldDescriptorVariantsO011MangledNameE4TestVMa + 0x1fc
+    getterAddress: _$s12SwiftFixture23FieldDescriptorVariantsO011MangledNameE4TestVMa + 0x1b4
+    setterAddress: _$s12SwiftFixture23FieldDescriptorVariantsO011MangledNameE4TestVMa + 0x1fc
 
 PropertyDescriptor @ _$s12SwiftFixture23PropertyWrapperVariantsO014ProjectedValueD4TestV07wrappedG0xvpMV
   offset: _$s12SwiftFixture23PropertyWrapperVariantsO014ProjectedValueD4TestV07wrappedG0xvpMV
@@ -14819,6 +14983,8 @@ PropertyDescriptor @ _$s12SwiftFixture23PropertyWrapperVariantsO014ProjectedValu
     identifierOffset: _$s12SwiftFixture18GenericFieldLayoutO0C5OuterV5valuexvg
     getterOffset: _$s12SwiftFixture23PropertyWrapperVariantsO015StaticSubscriptD4TestV12wrappedValueq_vsTf4dn_n + 0x48
     setterOffset: _$s12SwiftFixture23PropertyWrapperVariantsO015StaticSubscriptD4TestV12wrappedValueq_vsTf4dn_n + 0x80
+    getterAddress: _$s12SwiftFixture23PropertyWrapperVariantsO015StaticSubscriptD4TestV12wrappedValueq_vsTf4dn_n + 0x48
+    setterAddress: _$s12SwiftFixture23PropertyWrapperVariantsO015StaticSubscriptD4TestV12wrappedValueq_vsTf4dn_n + 0x80
 
 PropertyDescriptor @ _$s12SwiftFixture23PropertyWrapperVariantsO014ProjectedValueD4TestV09projectedG0AEy_xGvpMV
   offset: _$s12SwiftFixture23PropertyWrapperVariantsO014ProjectedValueD4TestV09projectedG0AEy_xGvpMV
@@ -14893,6 +15059,8 @@ PropertyDescriptor @ _$s12SwiftFixture23PropertyWrapperVariantsO015StaticSubscri
     identifierOffset: _$s12SwiftFixture23PropertyWrapperVariantsO015StaticSubscriptD4TestV12wrappedValueq_vM
     getterOffset: _$s12SwiftFixture23PropertyWrapperVariantsO015StaticSubscriptD4TestV12wrappedValueq_vsTf4dn_n + 0xc8
     setterOffset: _$s12SwiftFixture23PropertyWrapperVariantsO015StaticSubscriptD4TestV12wrappedValueq_vsTf4dn_n + 0xd4
+    getterAddress: _$s12SwiftFixture23PropertyWrapperVariantsO015StaticSubscriptD4TestV12wrappedValueq_vsTf4dn_n + 0xc8
+    setterAddress: _$s12SwiftFixture23PropertyWrapperVariantsO015StaticSubscriptD4TestV12wrappedValueq_vsTf4dn_n + 0xd4
 
 PropertyDescriptor @ _$s12SwiftFixture23PropertyWrapperVariantsO015StaticSubscriptD4TestV18_enclosingInstance7wrapped7storageq_x_s24ReferenceWritableKeyPathCyxq_GAJyxAEy_xq_GGtcipZMV
   offset: _$s12SwiftFixture23PropertyWrapperVariantsO015StaticSubscriptD4TestV18_enclosingInstance7wrapped7storageq_x_s24ReferenceWritableKeyPathCyxq_GAJyxAEy_xq_GGtcipZMV
@@ -14936,6 +15104,8 @@ PropertyDescriptor @ _$s12SwiftFixture23PropertyWrapperVariantsO015StaticSubscri
     identifierOffset: _$s12SwiftFixture23PropertyWrapperVariantsO015StaticSubscriptD4TestV18_enclosingInstance7wrapped7storageq_x_s24ReferenceWritableKeyPathCyxq_GAJyxAEy_xq_GGtcigZ
     getterOffset: _$s12SwiftFixture23PropertyWrapperVariantsO015StaticSubscriptD4TestV12wrappedValueq_vsTf4dn_n + 0x9c
     setterOffset: _$s12SwiftFixture23PropertyWrapperVariantsO015StaticSubscriptD4TestV12wrappedValueq_vsTf4dn_n + 0xac
+    getterAddress: _$s12SwiftFixture23PropertyWrapperVariantsO015StaticSubscriptD4TestV12wrappedValueq_vsTf4dn_n + 0x9c
+    setterAddress: _$s12SwiftFixture23PropertyWrapperVariantsO015StaticSubscriptD4TestV12wrappedValueq_vsTf4dn_n + 0xac
 
 PropertyDescriptor @ _$s12SwiftFixture23PropertyWrapperVariantsO020DefaultInitializableD4TestV12wrappedValueSivpMV
   offset: _$s12SwiftFixture23PropertyWrapperVariantsO020DefaultInitializableD4TestV12wrappedValueSivpMV
@@ -15018,6 +15188,8 @@ PropertyDescriptor @ _$s12SwiftFixture24ObjCClassWrapperFixturesO0C7CBridgeC5lab
     identifierOffset: _$s12SwiftFixture24ObjCClassWrapperFixturesO0C7CBridgeC5labelSSvgTq
     getterOffset: _$s12SwiftFixture24ObjCClassWrapperFixturesO0C16CBridgeWithProtoCfD + 0xc
     setterOffset: _$s12SwiftFixture24ObjCClassWrapperFixturesO0C16CBridgeWithProtoCfD + 0x60
+    getterAddress: _$s12SwiftFixture24ObjCClassWrapperFixturesO0C16CBridgeWithProtoCfD + 0xc
+    setterAddress: _$s12SwiftFixture24ObjCClassWrapperFixturesO0C16CBridgeWithProtoCfD + 0x60
 
 PropertyDescriptor @ _$s12SwiftFixture25ObjCResilientStubFixturesO09ResilientC10CStubChildC9stubFieldSivpMV
   offset: _$s12SwiftFixture25ObjCResilientStubFixturesO09ResilientC10CStubChildC9stubFieldSivpMV
@@ -15061,6 +15233,8 @@ PropertyDescriptor @ _$s12SwiftFixture25ObjCResilientStubFixturesO09ResilientC10
     identifierOffset: _$s12SwiftFixture25ObjCResilientStubFixturesO09ResilientC10CStubChildC9stubFieldSivgTq
     getterOffset: _$s12SwiftFixture25ObjCResilientStubFixturesO09ResilientC10CStubChildCfD + 0x1c
     setterOffset: _$s12SwiftFixture25ObjCResilientStubFixturesO09ResilientC10CStubChildCfD + 0x70
+    getterAddress: _$s12SwiftFixture25ObjCResilientStubFixturesO09ResilientC10CStubChildCfD + 0x1c
+    setterAddress: _$s12SwiftFixture25ObjCResilientStubFixturesO09ResilientC10CStubChildCfD + 0x70
 
 PropertyDescriptor @ _$s12SwiftFixture26ForeignPackedTimeContainerV05startE0So6CMTimeavpMV
   offset: _$s12SwiftFixture26ForeignPackedTimeContainerV05startE0So6CMTimeavpMV
@@ -15365,6 +15539,8 @@ PropertyDescriptor @ _$s12SwiftFixture26GenericRequirementVariantsO0c12BaseClass
     identifierOffset: _$s12SwiftFixture26GenericRequirementVariantsO0c12BaseClassForD4TestC9baseFieldSivgTq
     getterOffset: _$s12SwiftFixture26GenericRequirementVariantsO013ParameterPackD4TestV8elementsAEy_xxQp_QPGxxQp_t_tcfC + 0x158
     setterOffset: _$s12SwiftFixture26GenericRequirementVariantsO013ParameterPackD4TestV8elementsAEy_xxQp_QPGxxQp_t_tcfC + 0x19c
+    getterAddress: _$s12SwiftFixture26GenericRequirementVariantsO013ParameterPackD4TestV8elementsAEy_xxQp_QPGxxQp_t_tcfC + 0x158
+    setterAddress: _$s12SwiftFixture26GenericRequirementVariantsO013ParameterPackD4TestV8elementsAEy_xxQp_QPGxxQp_t_tcfC + 0x19c
 
 PropertyDescriptor @ _$s12SwiftFixture28OptionSetAndRawRepresentableO03IntfG4TestV8rawValueSivpMV
   offset: _$s12SwiftFixture28OptionSetAndRawRepresentableO03IntfG4TestV8rawValueSivpMV
@@ -16187,6 +16363,8 @@ PropertyDescriptor @ _$s12SwiftFixture6ActorsO22MainActorAnnotatedTestC5valueSiv
     identifierOffset: _$s12SwiftFixture6ActorsO22MainActorAnnotatedTestC5valueSivgTq
     getterOffset: _$s12SwiftFixture6ActorsO9ActorTestC5stateSivM.resume.0 + 0x4
     setterOffset: _$s12SwiftFixture6ActorsO22MainActorAnnotatedTestC6methodSiyF + 0x4
+    getterAddress: _$s12SwiftFixture6ActorsO9ActorTestC5stateSivM.resume.0 + 0x4
+    setterAddress: _$s12SwiftFixture6ActorsO22MainActorAnnotatedTestC6methodSiyF + 0x4
 
 PropertyDescriptor @ _$s12SwiftFixture6ActorsO25GlobalActorAnnotatedClassC5valueSivpMV
   offset: _$s12SwiftFixture6ActorsO25GlobalActorAnnotatedClassC5valueSivpMV
@@ -16230,6 +16408,8 @@ PropertyDescriptor @ _$s12SwiftFixture6ActorsO25GlobalActorAnnotatedClassC5value
     identifierOffset: _$s12SwiftFixture6ActorsO25GlobalActorAnnotatedClassC5valueSivgTq
     getterOffset: _$s12SwiftFixture6ActorsO17CustomGlobalActorCMa + 0xa4
     setterOffset: _$s12SwiftFixture6ActorsO17CustomGlobalActorCMa + 0xe8
+    getterAddress: _$s12SwiftFixture6ActorsO17CustomGlobalActorCMa + 0xa4
+    setterAddress: _$s12SwiftFixture6ActorsO17CustomGlobalActorCMa + 0xe8
 
 PropertyDescriptor @ _$s12SwiftFixture6ActorsO9ActorTestC5stateSivpMV
   offset: _$s12SwiftFixture6ActorsO9ActorTestC5stateSivpMV
@@ -16273,6 +16453,8 @@ PropertyDescriptor @ _$s12SwiftFixture6ActorsO9ActorTestC5stateSivpMV
     identifierOffset: _$s12SwiftFixture6ActorsO9ActorTestC5stateSivgTq
     getterOffset: _$s12SwiftFixture6ActorsO17CustomGlobalActorCMa + 0x20
     setterOffset: _$s12SwiftFixture6ActorsO17CustomGlobalActorCMa + 0x64
+    getterAddress: _$s12SwiftFixture6ActorsO17CustomGlobalActorCMa + 0x20
+    setterAddress: _$s12SwiftFixture6ActorsO17CustomGlobalActorCMa + 0x64
 
 PropertyDescriptor @ _$s12SwiftFixture6TuplesO14TupleFieldTestV05namedD0Si5first_SS6secondtvpMV
   offset: _$s12SwiftFixture6TuplesO14TupleFieldTestV05namedD0Si5first_SS6secondtvpMV
@@ -16503,6 +16685,8 @@ PropertyDescriptor @ _$s12SwiftFixture7ClassesO14OpenAccessTestC12openPropertySi
     identifierOffset: _$s12SwiftFixture7ClassesO14OpenAccessTestC12openPropertySivgTq
     getterOffset: _$s12SwiftFixture7ClassesO24ExternalObjCSubclassTestCfDTm + 0x25c
     setterOffset: _$s12SwiftFixture7ClassesO24ExternalObjCSubclassTestCfDTm + 0x28c
+    getterAddress: _$s12SwiftFixture7ClassesO24ExternalObjCSubclassTestCfDTm + 0x25c
+    setterAddress: _$s12SwiftFixture7ClassesO24ExternalObjCSubclassTestCfDTm + 0x28c
 
 PropertyDescriptor @ _$s12SwiftFixture7ClassesO15ObjCMembersTestC8propertySivpMV
   offset: _$s12SwiftFixture7ClassesO15ObjCMembersTestC8propertySivpMV
@@ -16546,6 +16730,8 @@ PropertyDescriptor @ _$s12SwiftFixture7ClassesO15ObjCMembersTestC8propertySivpMV
     identifierOffset: _$s12SwiftFixture7ClassesO15ObjCMembersTestC8propertySivgTq
     getterOffset: _$s12SwiftFixture7ClassesO24ExternalObjCSubclassTestCfDTm + 0x2b8
     setterOffset: _$s12SwiftFixture7ClassesO24ExternalObjCSubclassTestCfDTm + 0x30c
+    getterAddress: _$s12SwiftFixture7ClassesO24ExternalObjCSubclassTestCfDTm + 0x2b8
+    setterAddress: _$s12SwiftFixture7ClassesO24ExternalObjCSubclassTestCfDTm + 0x30c
 
 PropertyDescriptor @ _$s12SwiftFixture7ClassesO20StoredPropertiesTestC12lazyPropertySSvpMV
   offset: _$s12SwiftFixture7ClassesO20StoredPropertiesTestC12lazyPropertySSvpMV
@@ -16589,6 +16775,8 @@ PropertyDescriptor @ _$s12SwiftFixture7ClassesO20StoredPropertiesTestC12lazyProp
     identifierOffset: _$s12SwiftFixture7ClassesO20StoredPropertiesTestC12lazyPropertySSvgTq
     getterOffset: _$s12SwiftFixture7ClassesO24ExternalObjCSubclassTestCfDTm + 0x204
     setterOffset: _$s12SwiftFixture7ClassesO24ExternalObjCSubclassTestCfDTm + 0x22c
+    getterAddress: _$s12SwiftFixture7ClassesO24ExternalObjCSubclassTestCfDTm + 0x204
+    setterAddress: _$s12SwiftFixture7ClassesO24ExternalObjCSubclassTestCfDTm + 0x22c
 
 PropertyDescriptor @ _$s12SwiftFixture7ClassesO20StoredPropertiesTestC12weakDelegateyXlSgvpMV
   offset: _$s12SwiftFixture7ClassesO20StoredPropertiesTestC12weakDelegateyXlSgvpMV
@@ -16632,6 +16820,8 @@ PropertyDescriptor @ _$s12SwiftFixture7ClassesO20StoredPropertiesTestC12weakDele
     identifierOffset: _$s12SwiftFixture7ClassesO20StoredPropertiesTestC12weakDelegateyXlSgvgTq
     getterOffset: _$s12SwiftFixture7ClassesO24ExternalObjCSubclassTestCfDTm + 0x174
     setterOffset: _$s12SwiftFixture7ClassesO24ExternalObjCSubclassTestCfDTm + 0x1bc
+    getterAddress: _$s12SwiftFixture7ClassesO24ExternalObjCSubclassTestCfDTm + 0x174
+    setterAddress: _$s12SwiftFixture7ClassesO24ExternalObjCSubclassTestCfDTm + 0x1bc
 
 PropertyDescriptor @ _$s12SwiftFixture7ClassesO20StoredPropertiesTestC16constantPropertySSvpMV
   offset: _$s12SwiftFixture7ClassesO20StoredPropertiesTestC16constantPropertySSvpMV
@@ -16714,6 +16904,8 @@ PropertyDescriptor @ _$s12SwiftFixture7ClassesO20StoredPropertiesTestC16variable
     identifierOffset: _$s12SwiftFixture7ClassesO20StoredPropertiesTestC16variablePropertySivgTq
     getterOffset: _$s12SwiftFixture7ClassesO24ExternalObjCSubclassTestCfDTm + 0xf0
     setterOffset: _$s12SwiftFixture7ClassesO24ExternalObjCSubclassTestCfDTm + 0x134
+    getterAddress: _$s12SwiftFixture7ClassesO24ExternalObjCSubclassTestCfDTm + 0xf0
+    setterAddress: _$s12SwiftFixture7ClassesO24ExternalObjCSubclassTestCfDTm + 0x134
 
 PropertyDescriptor @ _$s12SwiftFixture7ClassesO21RequiredInitClassTestC10identifierSivpMV
   offset: _$s12SwiftFixture7ClassesO21RequiredInitClassTestC10identifierSivpMV
@@ -16796,6 +16988,8 @@ PropertyDescriptor @ _$s12SwiftFixture7ClassesO9ClassTestC15dynamicVariableSbvpM
     identifierOffset: _$s12SwiftFixture7ClassesO9ClassTestC15dynamicVariableSbvgTq
     getterOffset: _$s12SwiftFixture7ClassesO24ExternalObjCSubclassTestCfDTm + 0x90
     setterOffset: _$s12SwiftFixture7ClassesO24ExternalObjCSubclassTestCfDTm + 0xc4
+    getterAddress: _$s12SwiftFixture7ClassesO24ExternalObjCSubclassTestCfDTm + 0x90
+    setterAddress: _$s12SwiftFixture7ClassesO24ExternalObjCSubclassTestCfDTm + 0xc4
 
 PropertyDescriptor @ _$s12SwiftFixture7ClassesO9ClassTestC16instanceVariableSbvpMV
   offset: _$s12SwiftFixture7ClassesO9ClassTestC16instanceVariableSbvpMV
@@ -16839,6 +17033,8 @@ PropertyDescriptor @ _$s12SwiftFixture7ClassesO9ClassTestC16instanceVariableSbvp
     identifierOffset: _$s12SwiftFixture7ClassesO9ClassTestC16instanceVariableSbvgTq
     getterOffset: _$s12SwiftFixture7ClassesO24ExternalObjCSubclassTestCfDTm + 0x30
     setterOffset: _$s12SwiftFixture7ClassesO24ExternalObjCSubclassTestCfDTm + 0x64
+    getterAddress: _$s12SwiftFixture7ClassesO24ExternalObjCSubclassTestCfDTm + 0x30
+    setterAddress: _$s12SwiftFixture7ClassesO24ExternalObjCSubclassTestCfDTm + 0x64
 
 PropertyDescriptor @ _$s12SwiftFixture7StructsO10StructTestV4bodyQrvpMV
   offset: _$s12SwiftFixture7StructsO10StructTestV4bodyQrvpMV
@@ -17287,6 +17483,8 @@ PropertyDescriptor @ _$s12SwiftFixture8KeyPathsO0C15PathFactoryTestV03keyE8Produ
     identifierOffset: nil
     getterOffset: _$s12SwiftFixture8KeyPathsO0C15PathFactoryTestV03keyE8Producerys0cE0Cyxq_Gxcvpr0_lAEy_xq_GTk + 0x140
     setterOffset: _$s12SwiftFixture8KeyPathsO0C15PathFactoryTestV03keyE8Producerys0cE0Cyxq_Gxcvpr0_lAEy_xq_GTk + 0x144
+    getterAddress: _$s12SwiftFixture8KeyPathsO0C15PathFactoryTestV03keyE8Producerys0cE0Cyxq_Gxcvpr0_lAEy_xq_GTk + 0x140
+    setterAddress: _$s12SwiftFixture8KeyPathsO0C15PathFactoryTestV03keyE8Producerys0cE0Cyxq_Gxcvpr0_lAEy_xq_GTk + 0x144
 
 PropertyDescriptor @ _$s12SwiftFixture8KeyPathsO0C17PathReferenceTestC11mutableTextSSvpMV
   offset: _$s12SwiftFixture8KeyPathsO0C17PathReferenceTestC11mutableTextSSvpMV
@@ -17330,6 +17528,8 @@ PropertyDescriptor @ _$s12SwiftFixture8KeyPathsO0C17PathReferenceTestC11mutableT
     identifierOffset: _$s12SwiftFixture8KeyPathsO0C17PathReferenceTestC11mutableTextSSvgTq
     getterOffset: _$s12SwiftFixture8KeyPathsO0C15PathFactoryTestV03keyE8Producerys0cE0Cyxq_Gxcvpr0_lAEy_xq_GTk + 0x70
     setterOffset: _$s12SwiftFixture8KeyPathsO0C15PathFactoryTestV03keyE8Producerys0cE0Cyxq_Gxcvpr0_lAEy_xq_GTk + 0xb8
+    getterAddress: _$s12SwiftFixture8KeyPathsO0C15PathFactoryTestV03keyE8Producerys0cE0Cyxq_Gxcvpr0_lAEy_xq_GTk + 0x70
+    setterAddress: _$s12SwiftFixture8KeyPathsO0C15PathFactoryTestV03keyE8Producerys0cE0Cyxq_Gxcvpr0_lAEy_xq_GTk + 0xb8
 
 PropertyDescriptor @ _$s12SwiftFixture8KeyPathsO0C17PathReferenceTestC14mutableIntegerSivpMV
   offset: _$s12SwiftFixture8KeyPathsO0C17PathReferenceTestC14mutableIntegerSivpMV
@@ -17373,6 +17573,8 @@ PropertyDescriptor @ _$s12SwiftFixture8KeyPathsO0C17PathReferenceTestC14mutableI
     identifierOffset: _$s12SwiftFixture8KeyPathsO0C17PathReferenceTestC14mutableIntegerSivgTq
     getterOffset: _$s12SwiftFixture8KeyPathsO0C15PathFactoryTestV03keyE8Producerys0cE0Cyxq_Gxcvpr0_lAEy_xq_GTk + 0xbc
     setterOffset: _$s12SwiftFixture8KeyPathsO0C15PathFactoryTestV03keyE8Producerys0cE0Cyxq_Gxcvpr0_lAEy_xq_GTk + 0x100
+    getterAddress: _$s12SwiftFixture8KeyPathsO0C15PathFactoryTestV03keyE8Producerys0cE0Cyxq_Gxcvpr0_lAEy_xq_GTk + 0xbc
+    setterAddress: _$s12SwiftFixture8KeyPathsO0C15PathFactoryTestV03keyE8Producerys0cE0Cyxq_Gxcvpr0_lAEy_xq_GTk + 0x100
 
 PropertyDescriptor @ _$s12SwiftFixture9OperatorsO16OperatorTestTypeV5valueSivpMV
   offset: _$s12SwiftFixture9OperatorsO16OperatorTestTypeV5valueSivpMV
