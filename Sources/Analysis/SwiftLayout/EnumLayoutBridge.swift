@@ -360,6 +360,7 @@ extension StaticTypeLayoutResolver {
         ) { resolver in
             ProjectionAnswer(
                 projection: try resolver.projectedCases(of: descriptor, node: node, in: image, environment: environment),
+                payloadSize: try resolver.multiPayloadArea(of: descriptor, in: image, environment: environment).size,
                 payloadRun: payloadCaseCount == 1 ? (try? resolver.payloadRun(of: descriptor, in: image, environment: environment)) : nil
             )
         }.projection
@@ -559,11 +560,14 @@ extension StaticTypeLayoutResolver {
 
 private struct ProjectionAnswer {
     let projection: EnumLayoutCalculator.LayoutResult
+    /// Where a tag byte goes, and what the explanation of a case spells out.
+    let payloadSize: Int
     let payloadRun: ExtraInhabitantRun?
 
-    /// Whether both write every case as the same bytes.
+    /// Whether both write every case as the same bytes of a value of the same size.
     func hasSameCases(as other: ProjectionAnswer) -> Bool {
-        projection.cases.count == other.projection.cases.count
+        payloadSize == other.payloadSize
+            && projection.cases.count == other.projection.cases.count
             && zip(projection.cases, other.projection.cases).allSatisfy { ownCase, otherCase in
                 ownCase.memoryChanges == otherCase.memoryChanges
                     && ownCase.fixedBitMasks == otherCase.fixedBitMasks
