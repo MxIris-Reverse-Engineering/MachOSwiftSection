@@ -49,4 +49,19 @@ final class StaticEnumCaseBytesTests: MachOSwiftSectionFixtureTests, @unchecked 
         let layoutResult = try #require(calculator.enumCaseLayoutResult(forDescriptor: calculator.descriptor(named: "ChoiceOrState")))
         #expect(layoutResult.cases.last?.patternResolution == .unresolvedExtraInhabitant(extraInhabitantIndex: 0))
     }
+
+    /// The tag byte lies behind a payload whose size nobody recorded.
+    @Test func aPayloadWithoutARecordIsNotProjected() throws {
+        let library = try FixtureCompiler.shared.dynamicLibrary(
+            named: "UnrecordedPayloadFixture",
+            language: .swift,
+            source: """
+            public struct Token<Element>: ~Copyable {}
+            public enum TokenOrNone: ~Copyable { case token(Token<Int>), none }
+            """,
+            arguments: ["-swift-version", "5", "-target", "arm64-apple-macosx27.0"]
+        )
+        let calculator = try StaticLayoutCalculator(machO: MachOFile(url: library))
+        #expect(try calculator.enumCaseLayoutResult(forDescriptor: calculator.descriptor(named: "TokenOrNone")) == nil)
+    }
 }

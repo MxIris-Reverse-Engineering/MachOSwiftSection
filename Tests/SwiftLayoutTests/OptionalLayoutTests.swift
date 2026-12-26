@@ -113,7 +113,7 @@ struct OptionalLayoutTests {
     @Test func aNoncopyableGenericStructWithoutFieldsIsUnresolved() throws {
         let calculator = try StaticLayoutCalculator(machO: ExtraInhabitantFixture.machOFile())
         let typeNode = try SymbolicDemangler.demangleContext(for: calculator.descriptor(named: "EmptyToken").asContextDescriptorWrapper, in: calculator.imageUniverse.rootImage.machO.context)
-        #expect(try calculator.optionalLayout(forWrappedTypeNode: typeNode).noneEncoding == .unresolved(.unrecordedStorage(qualifiedTypeName: "ExtraInhabitantFixture.EmptyToken")))
+        #expect(throws: ExtraInhabitantError.unrecordedStorage(qualifiedTypeName: "ExtraInhabitantFixture.EmptyToken")) { try calculator.optionalLayout(forWrappedTypeNode: typeNode) }
     }
 
     /// However deep the storage nobody recorded lies, everything behind it is at
@@ -126,8 +126,8 @@ struct OptionalLayoutTests {
     ])
     func storageWithoutARecordIsFoundInside(container: String, mangledTypeName: String) throws {
         let calculator = try StaticLayoutCalculator(machO: ExtraInhabitantFixture.machOFile())
-        let optionalLayout = try calculator.optionalLayout(forWrappedTypeNode: demangleAsNode(mangledTypeName, isType: true))
-        #expect(optionalLayout.noneEncoding == .unresolved(.unrecordedStorage(qualifiedTypeName: "ExtraInhabitantFixture.EmptyToken")))
+        let typeNode = try demangleAsNode(mangledTypeName, isType: true)
+        #expect(throws: ExtraInhabitantError.unrecordedStorage(qualifiedTypeName: "ExtraInhabitantFixture.EmptyToken")) { try calculator.optionalLayout(forWrappedTypeNode: typeNode) }
     }
 
     /// The same calculator, asked about another argument first.
@@ -135,8 +135,8 @@ struct OptionalLayoutTests {
         let calculator = try StaticLayoutCalculator(machO: ExtraInhabitantFixture.machOFile())
         let overInteger = try calculator.optionalLayout(forWrappedTypeNode: demangleAsNode("22ExtraInhabitantFixture8OuterBoxV5InnerVySi_G", isType: true))
         #expect(overInteger.noneEncoding == .tagByte(offset: 8))
-        let overToken = try calculator.optionalLayout(forWrappedTypeNode: demangleAsNode("22ExtraInhabitantFixture8OuterBoxV5InnerVyAA10EmptyTokenVySiG_G", isType: true))
-        #expect(overToken.noneEncoding == .unresolved(.unrecordedStorage(qualifiedTypeName: "ExtraInhabitantFixture.EmptyToken")))
+        let overToken = try demangleAsNode("22ExtraInhabitantFixture8OuterBoxV5InnerVyAA10EmptyTokenVySiG_G", isType: true)
+        #expect(throws: ExtraInhabitantError.unrecordedStorage(qualifiedTypeName: "ExtraInhabitantFixture.EmptyToken")) { try calculator.optionalLayout(forWrappedTypeNode: overToken) }
     }
 
     /// For macOS 27 a noncopyable field's type is named in its record, where an
@@ -156,7 +156,7 @@ struct OptionalLayoutTests {
         )
         let calculator = try StaticLayoutCalculator(machO: MachOFile(url: library))
         let typeNode = try SymbolicDemangler.demangleContext(for: calculator.descriptor(named: typeName).asContextDescriptorWrapper, in: calculator.imageUniverse.rootImage.machO.context)
-        #expect(try calculator.optionalLayout(forWrappedTypeNode: typeNode).noneEncoding == .unresolved(.unrecordedStorage(qualifiedTypeName: "NoncopyableFieldsFixture.Token")))
+        #expect(throws: ExtraInhabitantError.unrecordedStorage(qualifiedTypeName: "NoncopyableFieldsFixture.Token")) { try calculator.optionalLayout(forWrappedTypeNode: typeNode) }
     }
 
     @Test func anEmptyArrayStoresNoElement() throws {
@@ -169,13 +169,20 @@ struct OptionalLayoutTests {
     /// referent no record carries.
     @Test func aBorrowIsRefused() throws {
         let calculator = try StaticLayoutCalculator(machO: ExtraInhabitantFixture.machOFile())
-        #expect(try calculator.optionalLayout(forWrappedTypeNode: demangleAsNode("SiBW", isType: true)).noneEncoding == .unresolved(.unsupportedTypeKind(nodeKindName: "BuiltinBorrow")))
+        let borrow = try demangleAsNode("SiBW", isType: true)
+        #expect(throws: ExtraInhabitantError.unsupportedTypeKind(nodeKindName: "BuiltinBorrow")) { try calculator.optionalLayout(forWrappedTypeNode: borrow) }
     }
 
     /// Compiled without reflection metadata a descriptor names no field record at
-    /// all. Whatever the layout engine makes of that, no byte may be named.
-    @Test(arguments: ["Plain", "Sole", "Crowded", "Boxed", "Lone"])
-    func aTypeWithoutAFieldDescriptorIsNeverAnswered(typeName: String) throws {
+    /// all, and a C type has no record of its layout either.
+    @Test(arguments: [
+        ("Plain", .unrecordedStorage(qualifiedTypeName: "UnreflectedTypesFixture.Plain")),
+        ("Sole", .missingFieldDescriptor(qualifiedTypeName: "UnreflectedTypesFixture.Sole")),
+        ("Crowded", .missingFieldDescriptor(qualifiedTypeName: "UnreflectedTypesFixture.Crowded")),
+        ("Boxed", .missingFieldDescriptor(qualifiedTypeName: "UnreflectedTypesFixture.Boxed")),
+        ("Lone", .importedType(qualifiedTypeName: "__C.Lone")),
+    ] as [(String, ExtraInhabitantError)])
+    func aTypeWithoutAFieldDescriptorIsNeverAnswered(typeName: String, reason: ExtraInhabitantError) throws {
         let header = FixtureCompiler.shared.productsDirectory.appendingPathComponent("UnreflectedTypesFixture-Bridging.h")
         try FileManager.default.createDirectory(at: header.deletingLastPathComponent(), withIntermediateDirectories: true)
         try "typedef enum __attribute__((enum_extensibility(closed))) Lone : long { LoneOnly } Lone;\n".write(to: header, atomically: true, encoding: .utf8)
@@ -194,9 +201,47 @@ struct OptionalLayoutTests {
         )
         let calculator = try StaticLayoutCalculator(machO: MachOFile(url: library))
         let typeNode = try SymbolicDemangler.demangleContext(for: calculator.descriptor(named: typeName).asContextDescriptorWrapper, in: calculator.imageUniverse.rootImage.machO.context)
-        let optionalLayout = try? calculator.optionalLayout(forWrappedTypeNode: typeNode)
-        #expect(optionalLayout?.testedNonePattern == nil)
-        #expect(throws: ExtraInhabitantError.self) { try calculator.extraInhabitantPattern(at: 0, ofTypeNode: typeNode) }
+        #expect(throws: reason) { try calculator.optionalLayout(forWrappedTypeNode: typeNode) }
+        #expect(throws: reason) { try calculator.extraInhabitantPattern(at: 0, ofTypeNode: typeNode) }
+    }
+
+    /// Three function values, where any other function is one.
+    @Test func aDifferentiableFunctionIsRefused() throws {
+        let calculator = try StaticLayoutCalculator(machO: ExtraInhabitantFixture.machOFile())
+        let typeNode = try demangleAsNode("S2fYjrc", isType: true)
+        #expect(typeNode.print(using: .default) == "@differentiable(reverse) (Swift.Float) -> Swift.Float")
+        #expect(throws: ExtraInhabitantError.layoutUnknown(.unsupportedTypeKind(nodeKindName: "DifferentiableFunctionType"))) {
+            try calculator.optionalLayout(forWrappedTypeNode: typeNode)
+        }
+    }
+
+    /// A malformed image, whose struct has a record of its layout and a field of
+    /// its own type.
+    @Test func aStructStoringItselfIsCyclic() throws {
+        let library = try FixtureCompiler.shared.dynamicLibrary(
+            named: "SelfStoringFixture",
+            language: .swift,
+            source: """
+            public final class Referent {}
+            public struct Twin { public var object: Referent }
+            @_alignment(16) public struct Loop { public var other: Twin }
+            public struct HoldsLoop { public var loop: Loop }
+            """,
+            arguments: ["-swift-version", "5", "-target", "arm64-apple-macosx15.0"]
+        )
+        let patched = try CompiledFixtureCopies.patchedCopy(of: library) { bytes, file in
+            let calculator = try StaticLayoutCalculator(machO: file)
+            func typeNamePosition(ofFirstFieldOf typeName: String) throws -> Int {
+                try #require(calculator.descriptor(named: typeName).typeContextDescriptor.fieldDescriptor(in: file.context).records(in: file.context).first).offset + 4
+            }
+            let holderPosition = try typeNamePosition(ofFirstFieldOf: "HoldsLoop")
+            let loopPosition = try typeNamePosition(ofFirstFieldOf: "Loop")
+            let relativeOffset = bytes[holderPosition ..< holderPosition + 4].enumerated().reduce(UInt32(0)) { $0 | UInt32($1.element) << (8 * UInt32($1.offset)) }
+            CompiledFixtureCopies.write(Int32(holderPosition + Int(Int32(bitPattern: relativeOffset)) - loopPosition), at: loopPosition, in: &bytes)
+        }
+        let calculator = try StaticLayoutCalculator(machO: MachOFile(url: patched))
+        let typeNode = try demangleAsNode("18SelfStoringFixture4LoopV", isType: true)
+        #expect(throws: ExtraInhabitantError.layoutUnknown(.cyclicLayout)) { try calculator.optionalLayout(forWrappedTypeNode: typeNode) }
     }
 
     /// The fields behind one whose argument is a metatype move by the pointer it

@@ -51,6 +51,10 @@ public enum ExtraInhabitantError: Error, Sendable, Hashable {
     /// type, or one compiled without reflection metadata. The size of the type is
     /// not certain either.
     case unrecordedStorage(qualifiedTypeName: String)
+    /// The type stores a field recorded as `OpaquePointer`, and the answer depends
+    /// on whether it is one: the compiler records a C++ foreign reference the same
+    /// way, which has more extra inhabitants. `fields` names them, sorted.
+    case ambiguousOpaquePointer(fields: [String])
     /// A type of a kind no rule covers.
     case unsupportedTypeKind(nodeKindName: String)
     /// The rules and the layout engine disagree on how many there are.
