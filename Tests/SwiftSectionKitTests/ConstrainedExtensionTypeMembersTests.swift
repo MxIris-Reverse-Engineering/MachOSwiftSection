@@ -47,7 +47,7 @@ struct ConstrainedExtensionTypeMembersTests {
     extension Free where Value: Sendable {
         public class MarkerProtocol { public init() {}; public func present() {}; public var label: Int { 1 }; public final var fixed = 1; public var moving = 1 }
     }
-    // The same, beside a same-type requirement.
+    // Likewise, with a same-type requirement added.
     extension Tied where Other == Int {
         public struct SameType { public init() {}; public func present() {}; public var label: Int { 1 } }
     }
@@ -127,7 +127,7 @@ struct ConstrainedExtensionTypeMembersTests {
         var bodies: [String] = []
         for (lineIndex, line) in lines.enumerated() {
             let words = line.split(separator: " ")
-            guard let keywordIndex = words.firstIndex(where: { ["struct", "enum", "class"].contains($0) }),
+            guard let keywordIndex = words.firstIndex(where: { ["struct", "enum", "class", "actor"].contains($0) }),
                   !words[..<keywordIndex].contains("extension"),
                   let declaredName = words.dropFirst(keywordIndex + 1).first(where: { word in
                       word.split(whereSeparator: { ".:<>".contains($0) }).last.map(String.init) == name
@@ -225,6 +225,7 @@ struct ConstrainedExtensionTypeMembersTests {
     // MARK: - What else is read off the type's name
 
     private static let classesSource = """
+    import Distributed
     import Observation
 
     public final class FixtureAnchor {}
@@ -252,14 +253,52 @@ struct ConstrainedExtensionTypeMembersTests {
             public static func == (left: Entry, right: Int) -> Bool { left.position == right }
         }
     }
+
+    // Named `[A].Segment.…` by their descriptors.
+    extension Array { public struct Segment {} }
+    open class PlainBase {
+        public init() {}
+        open func work() {}
+    }
+    extension Array.Segment where Element: Marker {
+        open class DerivedUnderSugar: PlainBase {
+            open override func work() {}
+        }
+        public distributed actor Speaker {
+            public typealias ActorSystem = LocalTestingDistributedActorSystem
+            public distributed func speak() {}
+        }
+    }
     """
 
-    private static func classesInterface(arguments: [String]) async throws -> String {
-        try await interface(of: source(
+    private static func classesLibrary(arguments: [String]) throws -> MachOSource {
+        try source(
             named: "ConstrainedExtensionClasses",
             files: [FixtureSourceFile(name: "Classes.swift", contents: classesSource)],
             arguments: arguments
-        ))
+        )
+    }
+
+    private static func classesInterface(arguments: [String]) async throws -> String {
+        try await interface(of: classesLibrary(arguments: arguments))
+    }
+
+    /// `dump` names an override's slot by the symbol at its implementation, and
+    /// prints the address where it finds none.
+    @Test(arguments: ["Derived", "DerivedUnderSugar"])
+    func theDumpNamesAnOverridingMember(typeName: String) async throws {
+        let body = try Self.body(ofTypeNamed: typeName, in: try await Self.dump(of: try Self.classesLibrary(arguments: ["-Onone"])))
+        #expect(body.split(separator: "\n").contains { $0.contains("override") && $0.contains(".\(typeName).work() -> ()") }, "\(body)")
+        #expect(!body.contains("sub_"), "\(body)")
+    }
+
+    @Test func aDistributedActorSaysSo() async throws {
+        let library = try Self.classesLibrary(arguments: ["-Onone"])
+        let interface = try await Self.interface(of: library)
+        #expect(interface.contains("distributed actor Speaker {"), "\(interface)")
+        let dump = try await Self.dump(of: library)
+        #expect(dump.split(separator: "\n").contains { $0.hasPrefix("distributed actor ") && $0.contains(".Speaker {") }, "\(dump)")
+        #expect(try Self.body(ofTypeNamed: "Speaker", in: dump).contains("distributed func"), "\(dump)")
     }
 
     @Test(arguments: ["-Onone", "-O"])
