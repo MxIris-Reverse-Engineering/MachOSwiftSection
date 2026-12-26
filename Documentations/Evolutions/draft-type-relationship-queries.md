@@ -120,6 +120,7 @@ RV 能查一个类型的继承链、子类、遵守者，并画成跨镜像、�
 | **MachOSwiftSection** | | | | |
 | `Sources/Declaration/SwiftIndexing/ClassInheritanceTable.swift` | 新增 | 单镜像父类表，惰性建、随 `prepare()` 重置 | 父类只解一次 | 3 |
 | `Sources/Declaration/SwiftIndexing/MangledNameTable.swift` | 新增 | mangled 名 → `TypeName` / `ProtocolName` | RV 与关系表都要按 mangled 名查 | 4 |
+| `Sources/Declaration/SwiftIndexing/ImageTableStorage.swift` | 新增 | 两张惰性表共用的存储：首次使用时建、重新索引就换新 | 换大栈与加锁的顺序只写一次 | 4 |
 | `Sources/Declaration/SwiftIndexing/SwiftDeclarationIndexer.swift` | 修改 | 挂上面两张表 | 与索引同寿命 | 3、4 |
 | `Sources/Declaration/SwiftSpecialization/ConformanceProvider.swift` · `IndexerConformanceProvider` | 修改 | `buildClassHierarchy()` 改为合并各镜像的 `ClassInheritanceTable` | 删掉第二份走查 | 3 |
 | `Sources/Analysis/SwiftObjCInterop/SwiftClassObjectIndex.swift` | 修改 | 加一张惰性表：非泛型 Swift 类的 descriptor 偏移 → runtime 名 | 配对只走一趟 class list | 4 |
@@ -280,6 +281,9 @@ extension SwiftDeclarationIndexer {
     /// This image's table and those of the sub-indexers at any depth, unbuilt.
     package var allClassInheritanceTableSources: [ClassInheritanceTableSource] { get }
 
+    /// Every type and protocol of the image with its mangled name, both ways.
+    package var mangledNameTable: MangledNameTable { get }
+
     @_spi(Support) public func typeName(forMangledName mangledName: String) -> TypeName?
     @_spi(Support) public func protocolName(forMangledName mangledName: String) -> ProtocolName?
 }
@@ -287,6 +291,7 @@ extension SwiftDeclarationIndexer {
 
 - 惰性建、加锁一次：先经一次 `StackSafeExecutor.withLargeStack` 换到大栈，再拿锁走查，持锁期间不再换线程。沿用 `IndexerConformanceProvider.classHierarchy()` 现在的写法与理由。
 - 父类统一用 `Class.superclassNode(in:)` 读。wrapper 读不出时照旧发 `.renderingDegraded(source: .subclassMap)` 事件，由声明这个类的镜像自己的 indexer 发，每张表一次。
+- `SwiftClassObjectIndex.runtimeNamesByClassDescriptorOffset(in:)`（`package`，`SwiftObjCInterop`）给出每个非泛型 Swift 类的 runtime 名。筛选用 `isSwift` 而不是 RV 的 `isSwiftStable`：为旧系统编的文件，class object 带的是旧 ABI 标记，RV 的写法离线会漏掉它们。
 - `IndexerConformanceProvider` 合并自己与各 sub-indexer 的表，键仍是打印名。每张表放在一个有身份的存储里，重新索引就换新的；provider 比较存储的身份决定要不要重新合并，镜像增减时不必重走全部类。
 
 ### MachOSwiftSection · `TypeRelationships`（新的公开 product）
@@ -517,7 +522,7 @@ Release note 要写：`swift-section` 新增 `hierarchy` 与 `relationships`；�
      - 泛型类与它的静态特化不进表
      - `MachOImage` 与 `MachOFile` 答案相同
    - 验收：`swift test --filter SwiftObjCInteropTests --filter SwiftIndexingTests --skip IntegrationTests` 退出码 0
-   - 证据：（实现时填）
+   - 证据：同一条命令退出码 0，67 与 145 个用例；AppKit、SwiftUI、Foundation 的 817 个类两种读取器答案相同，进程内与 RV 的算法差异 0；系统缓存里 52,890 个 Swift 类与参考实现差异 0；名字表与 RV 的算法逐条相同
 5. **新模块骨架：Swift 关系表与图的增删查名** —— `TypeRelationships`、`Package.swift`、模块文档
    - 依赖：2、3、4
    - 行为：
@@ -649,3 +654,4 @@ C3. **检查点：同一个问题，RV 与命令行答案相同** —— 依赖�
 | 2026-12-26 | 读不出的类由声明它的镜像上报 | 表按镜像建，降级事件跟着走；只在聚合 indexer 上挂处理器的宿主收不到 sub-indexer 的这类事件 |
 | 2026-12-26 | 离线配不上的毛病不搬 | 录基准时发现的第四处毛病出在读指针，新表本来就读得对；离线基准在搬迁时重录，改以进程内基准为准 |
 | 2026-12-26 | 录基准发现的另外两处 | `@objc` 协议两面答案不同，先照搬、步骤 9 修；没索引的父类写成 `__C.` 开头，不搬，图里统一用 runtime 名 |
+| 2026-12-26 | 旧 ABI 标记的 Swift 类也算 | RV 只认 `isSwiftStable`，离线读为旧系统编的二进制会漏类；本机系统缓存里没有这种类，不影响基准 |
