@@ -267,7 +267,7 @@ struct ConstrainedExtensionTypeMembersTests {
         }
         public distributed actor Speaker {
             public typealias ActorSystem = LocalTestingDistributedActorSystem
-            public distributed func speak() {}
+            public distributed func speak() async throws {}
         }
     }
     """
