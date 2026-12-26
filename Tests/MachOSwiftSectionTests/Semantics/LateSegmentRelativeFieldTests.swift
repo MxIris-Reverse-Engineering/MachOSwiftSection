@@ -71,4 +71,24 @@ struct LateSegmentRelativeFieldTests {
         #expect(!defaults.isEmpty)
         #expect(defaults.allSatisfy { functions.contains($0) }, "\(defaults.map { String($0, radix: 16) })")
     }
+
+    @Test func aKeyPathsAccessorsAreFunctions() throws {
+        let file = try Self.library()
+        let functions = try Self.functionAddresses(of: file)
+        let symbol = try #require(file.symbols.first { $0.name.hasSuffix("4legsSivpMV") })
+        let descriptor: PropertyDescriptor = try PropertyDescriptor.resolve(at: file.resolveOffset(at: UInt64(symbol.offset)), in: file.context)
+        let body = try #require(try descriptor.computedPropertyBody(in: file.context))
+        let getter = try #require(try body.getterAddress(in: file.context))
+        let setter = try #require(try body.setterAddress(in: file.context))
+        #expect(functions.contains(getter) && functions.contains(setter), "\(String(getter, radix: 16)), \(String(setter, radix: 16))")
+    }
+
+    @Test func aGenericStructsPatternLeadsToItsValueWitnessTable() throws {
+        let file = try Self.library()
+        let box = try #require(try file.swift.typeContextDescriptors.compactMap(\.struct).first { try $0.name(in: file.context) == "Box" })
+        let header = try #require(try box.typeGenericContext(in: file.context)).header
+        let pattern: GenericValueMetadataPattern = try GenericValueMetadataPattern.resolve(at: #require(header.resolvedDirectOffset(from: \.defaultInstantiationPattern, in: file)), in: file.context)
+        let table = try #require(file.symbols.first { $0.name.hasSuffix("3BoxVWV") })
+        #expect(try pattern.valueWitnessesAddress(in: file.context) == file.resolveOffset(at: UInt64(table.offset)))
+    }
 }

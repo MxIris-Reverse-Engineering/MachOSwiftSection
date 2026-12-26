@@ -53,4 +53,11 @@ struct LateSegmentMetadataNamingTests {
         let node = try #require(MetadataNaming.typeNode(forMetadataAt: address, addressSpace: ImageAddressSpace(of: stripped), in: stripped))
         #expect(node.print(using: .default).hasSuffix(".Hidden"), "\(node.print(using: .default))")
     }
+
+    @Test func anAccessorNamesItsDescriptor() throws {
+        let file = try MachOFile(url: Self.image(.library))
+        let accessor = try #require(file.symbols.first { $0.name.hasSuffix("6HiddenVMa") })
+        let descriptor = try #require(file.symbols.first { $0.name.hasSuffix("6HiddenVMn") })
+        #expect(MetadataAccessorIndex.index(for: file).descriptorOffset(forAccessorOffset: accessor.offset) == file.resolveOffset(at: UInt64(descriptor.offset)))
+    }
 }
