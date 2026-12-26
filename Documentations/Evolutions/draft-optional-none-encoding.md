@@ -447,7 +447,7 @@ C1. **检查点：真实框架上没有一个答错** —— 依赖：步骤 2�
 
 ## 实测结果
 
-- **最终验证**：Ultra，macOS 27.2，Xcode 27.2（Swift 6.4.2），debug。与最新的 `next` 和同期的字段地址修复合到一起后，全量 `swift test --skip IntegrationTests` 2,839 条全过。
+- **最终验证**：Ultra，macOS 27.2，Xcode 27.2（Swift 6.4.2），debug。与最新的 `next` 和同期的字段地址修复合到一起后，全量 `swift test --skip IntegrationTests` 2,842 条全过。
 - **系统框架对账**：macOS 27.2 上三个框架的全部非泛型 struct 与枚举，k = 0、1：答出 4,131 个，与 value witness 不符的 0 个。不答的 806 个：多 payload 枚举 709、C 导入类型 77、没有规则的类型 14、`OpaquePointer` 字段两种读法不一致 6。
 - **输出变化**：对比前后的 `swift-section`（夹具、macOS 26.6 的 Foundation 与 SwiftUICore）：默认输出不变；`--emit-enum-layout` 里 102 处「not computed」全部有了具体字节。
 - **审查查出的错误答案**：三轮审查与其后的一次复审在实现里找到 9 种会给出具体但错误的字节的情形，都先写出会失败的测试再修：泛型实参里的 metatype、没有记录的存储（直接与嵌套）、别的镜像与带实参的固定布局 struct、按父类型实参混用的缓存、`Builtin.Borrow`、C++ 引用、payload 存储没有记录的枚举投影、自己有布局记录的枚举（字节仍取自 payload）、没有字段名的镜像里两个 `OpaquePointer` 字段被数成一个。
