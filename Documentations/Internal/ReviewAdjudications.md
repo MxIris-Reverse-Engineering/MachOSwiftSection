@@ -1523,3 +1523,15 @@
 - **处理**：表项改为带着文件的主人（`LoadedImageFileCacheOwnership`），`deinit` 按主人认自己的表项，不碰文件的引用；重新打开时替旧主人先排上注销，再等它完成，注销只生效一次。
 - **测试**：`LoadedImageThunkAnswersTests.aFileGivenUpWhileItIsOpenedAnewLeavesNothingBehind` 让释放与重新打开并发 200 次，它在改之前也通过，只作防护，不算复现。
 - **复审条件**：有人在这两处实际遇到崩溃或缓存残留。
+
+---
+
+## A125 — 函数类型参数的 `@autoclosure` 经 accessor thunk 读出时丢掉（2026-12-25 代码库体检，**有意设计**）
+
+- **裁决**：不修（2026-12-26，用户确认）。
+- **发现**：`ThunkFunctionTypeDecoding` 已经把这一位读进 `Parameter.isAutoclosure`，`ThunkTypeNodeBuilder.swift:247-255` 建节点时不用它，字段类型 `(@autoclosure () -> Int) -> Void` 经 thunk 读出时印成 `(() -> Int) -> Void`。
+- **复现 / 是否误报**：属实。同一类型直接从 mangled name 读时会印 `@autoclosure`，两条路径不一致。
+- **与 main 基线对比**：`6fee530e`（2026-12-09，提案 0120）引入，`main` 与 0.29.0 都有。
+- **为什么不修**：提案 0120 有意照运行时的写法：运行时把函数类型的 metadata 变回名字时也不留这一位（`Demangle.cpp` 的 `MetadataKind::Function` 分支）。进程内路径采用运行时的答案，离线单独保留它，两条路径的结果就会不同。要触发它，字段类型得既由 thunk 构造、又含 `@autoclosure` 参数，极少见。
+- **既往修复**：无。
+- **复审条件**：遇到真实样本，或进程内路径不再采用运行时的答案。
