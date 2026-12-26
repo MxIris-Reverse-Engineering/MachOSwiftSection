@@ -389,7 +389,7 @@ extension StaticTypeLayoutResolver {
      - 多 payload 枚举、从 C 导入的类型、没有 field descriptor 的枚举、x86_64 镜像各报各的原因
      - 序号越界报 `indexOutOfRange`
    - 验收：`swift test --filter ExtraInhabitantVsRuntimeTests --skip IntegrationTests` → 退出码 0；夹具里每个类型对 k = 0、1、2 和最后一个逐字节与甲相同，点名的类型全部答出
-   - 证据：
+   - 证据：已通过。`SwiftLayoutTests` 整个目标 199 条退出码 0；`ExtraInhabitantVsRuntimeTests` 里 56 种类型（含 metatype 作实参、参数包、关联类型）k = 0、1、2 与最后一个逐字节与甲相同，文件与已加载镜像各一遍
 
 2. **`Optional<T>` 的布局** —— 改动地图标 2 的行
    - 依赖：步骤 1
@@ -408,7 +408,7 @@ extension StaticTypeLayoutResolver {
      - `InlineArray<0, …>` 不存元素，走 tag byte
      - 32 位镜像报不支持的架构
    - 验收：`swift test --filter OptionalLayoutTests --skip IntegrationTests` → 退出码 0；写入的整段字节与乙逐字节相同，大小与 `MemoryLayout<T?>.size` 相同
-   - 证据：
+   - 证据：已通过。`OptionalLayoutTests` 里 65 种类型写入的整段字节与乙相同，大小与 `MemoryLayout<T?>.size` 相同；`CrossImageStructLayoutTests`、`ForeignReferenceLayoutTests` 用另编的库核对用到别的镜像与 C++ 引用时的情形
 
 3. **其余的指针类型** —— `ExtraInhabitantBridge.swift` 的叶子表
    - 依赖：步骤 1
@@ -421,12 +421,12 @@ extension StaticTypeLayoutResolver {
      - `weak` 与可选的 `unowned` 类引用一个都没有，外层 `Optional` 走 tag byte
      - 可选的 `unowned(unsafe)` 引用、带 witness table 的 `weak` / `unowned` 协议值报不支持
    - 验收：同步骤 1 的命令，新增的类型逐字节与甲相同
-   - 证据：
+   - 证据：已通过，同步骤 1 的命令
 
 C1. **检查点：真实框架上没有一个答错** —— 依赖：步骤 2、3
    - 验收一：在进程内把 `libswiftCore`、Foundation、SwiftUICore 的全部非泛型 struct 与枚举过一遍，k = 0、1 与甲对 → 答错 0 个，并记下答出多少、不知道多少、各自的原因；前两个框架留在测试套件里，SwiftUICore 只跑一次记数
    - 验收二：对 macOS 26.6 cache 里「动机」表格的六个类型各问一次 → `Color?`、`PlatformItemList?`、`AnySource?` 看前 8 个字节比 0，`String?` 看后 8 个字节比 0，`AnyHashable?` 看偏移 24 起的 8 个字节比 0，`CGFloat?` 看偏移 8 比 1，与表中指令一致
-   - 证据：
+   - 证据：验收一通过：libswiftCore 答 144 个、Foundation 1060 个、SwiftUICore 2927 个，**答错 0 个**；不答的绝大多数是多 payload 枚举与 C 导入类型。验收二：待补跑
 
 4. **枚举注释给出具体字节** —— 改动地图标 4 的行
    - 依赖：步骤 1、3
@@ -437,7 +437,7 @@ C1. **检查点：真实框架上没有一个答错** —— 依赖：步骤 2�
      - 仍算不出的 case 保留原来的写法，说明改成「这个 payload 类型的取值算不出」
      - 不带 `--emit-enum-layout` 时输出一字不变
    - 验收：`swift-section dump <SwiftFixture> --emit-enum-layout` → 现在的 6 处「not computed」（payload 分别是 `String`、struct 和 indirect 的三个枚举）全部变成具体字节；渲染 A/B 验证（默认选项）逐字节相同；带上 `--emit-enum-layout` 再比一次，差异只有「未解析 → 具体字节」这一类
-   - 证据：
+   - 证据：已通过。`not computed` 夹具 6 处、Foundation 27 处、SwiftUICore 69 处，全部变成具体字节，剩 0 处。14 组输出对比：默认选项、字段偏移、类型布局都逐字节相同；带 `--emit-enum-layout` 的差异只有「未解析 → 具体字节」这一类
 
 5. **文档、skill 与更新说明** —— 改动地图标 5 的行
    - 依赖：步骤 4；类型关系查询分支已合入（索引与术语表和它重叠）
@@ -447,7 +447,11 @@ C1. **检查点：真实框架上没有一个答错** —— 依赖：步骤 2�
 
 ## 实测结果
 
-实现后填写。
+- **最终验证**：Ultra，macOS 27.2，Xcode 27.2（Swift 6.4.2），debug。全量 `swift test --skip IntegrationTests`：除 `SwiftLayoutTests` 外 2,606 条全过；`SwiftLayoutTests` 199 条在随后只改测试的提交上全过。
+- **系统框架对账**：macOS 27.2 上三个框架的全部非泛型 struct 与枚举，k = 0、1：答出 4,131 个，与 value witness 不符的 0 个。不答的 806 个：多 payload 枚举 709、C 导入类型 77、没有规则的类型 14、`OpaquePointer` 字段两种读法不一致 6。
+- **输出变化**：对比前后的 `swift-section`（夹具、macOS 26.6 的 Foundation 与 SwiftUICore）：默认输出不变；`--emit-enum-layout` 里 102 处「not computed」全部有了具体字节。
+- **审查查出的错误答案**：三轮审查在实现里找到 7 种会给出具体但错误的字节的情形，都先写出会失败的测试再修：泛型实参里的 metatype、没有记录的存储（直接与嵌套）、别的镜像与带实参的固定布局 struct、按父类型实参混用的缓存、`Builtin.Borrow`、C++ 引用、payload 存储没有记录的枚举投影。
+- **没做的**：渲染 A/B 的整套脚本（模拟器 runtime、进程内两条读取路径）没有跑，只比了命令行读夹具与 dyld cache 的输出。
 
 ## 后续项
 
