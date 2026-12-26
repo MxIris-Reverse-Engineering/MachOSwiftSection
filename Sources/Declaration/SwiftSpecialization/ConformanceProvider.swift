@@ -150,16 +150,16 @@ public final class IndexerConformanceProvider<MachO: MachOSwiftSectionRepresenta
     /// storages, and the next query merges anew.
     private final class SubclassCache: @unchecked Sendable {
         private var mergedHierarchy: ClassHierarchy?
-        private var mergedTableStorages: [ClassInheritanceTableStorage] = []
+        private var mergedTableStorages: [ImageTableStorage<ClassInheritanceTable>] = []
         private let lock = NSLock()
 
         /// The hierarchy, if it was merged from exactly `tableStorages`.
-        func hierarchy(mergedFrom tableStorages: [ClassInheritanceTableStorage]) -> ClassHierarchy? {
+        func hierarchy(mergedFrom tableStorages: [ImageTableStorage<ClassInheritanceTable>]) -> ClassHierarchy? {
             guard mergedTableStorages.elementsEqual(tableStorages, by: ===) else { return nil }
             return mergedHierarchy
         }
 
-        func store(_ hierarchy: ClassHierarchy, mergedFrom tableStorages: [ClassInheritanceTableStorage]) {
+        func store(_ hierarchy: ClassHierarchy, mergedFrom tableStorages: [ImageTableStorage<ClassInheritanceTable>]) {
             mergedHierarchy = hierarchy
             mergedTableStorages = tableStorages
         }

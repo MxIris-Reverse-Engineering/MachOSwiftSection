@@ -179,6 +179,25 @@ final class PerImageCacheEvictionTests: MachOFileTests, @unchecked Sendable {
         )
     }
 
+    /// The runtime names of every class are a table of their own in the same
+    /// index, with the same lifetime.
+    @Test func classRuntimeNamesGoWithTheObjCClassHierarchies() async throws {
+        let unsafeMachOFile = machOFile
+        clearAllPerImageCaches(for: unsafeMachOFile)
+
+        var indexer: SwiftDeclarationIndexer<MachOFile>? = SwiftDeclarationIndexer(in: unsafeMachOFile)
+        try await indexer?.prepare()
+        _ = SwiftClassObjectIndex.shared.runtimeNamesByClassDescriptorOffset(in: unsafeMachOFile)
+        try #require(SwiftClassObjectIndex.shared.containsRuntimeNames(in: unsafeMachOFile))
+
+        indexer = nil
+
+        #expect(
+            !SwiftClassObjectIndex.shared.containsRuntimeNames(in: unsafeMachOFile),
+            "the runtime names outlived the indexer that reclaims the image's ObjC-side state"
+        )
+    }
+
     /// `SwiftClassWithoutClassObjectIndex` is ObjC-side per-image state of the
     /// same lifetime (evolution proposal `objc-classes-without-class-objects`).
     @Test func classesWithoutClassObjectsIndexGoesWithTheObjCClassHierarchies() async throws {

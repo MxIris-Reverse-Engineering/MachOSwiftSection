@@ -160,9 +160,10 @@ public final class SwiftDeclarationIndexer<MachO: MachOSwiftSectionRepresentable
         var allGlobalVariableDefinitions: [MachOIndexedValue<MachO, VariableDefinition>]?
         var allGlobalFunctionDefinitions: [MachOIndexedValue<MachO, FunctionDefinition>]?
 
-        /// The one entry derived from this image alone, so it outlives a
-        /// change of sub-indexers (`resetAggregatedStorageCache()`).
-        var classInheritanceTableStorage: ClassInheritanceTableStorage = .init()
+        // The two entries derived from this image alone, so they outlive a
+        // change of sub-indexers (`resetAggregatedStorageCache()`).
+        var classInheritanceTableStorage: ImageTableStorage<ClassInheritanceTable> = .init()
+        var mangledNameTableStorage: ImageTableStorage<MangledNameTable> = .init()
     }
 
     public let machO: MachO
@@ -236,7 +237,10 @@ public final class SwiftDeclarationIndexer<MachO: MachOSwiftSectionRepresentable
     /// this image alone. `prepare()` replaces the whole cache instead.
     private func resetAggregatedStorageCache() {
         _allStorageCache.withLock { cache in
-            cache = AllStorageCache(classInheritanceTableStorage: cache.classInheritanceTableStorage)
+            cache = AllStorageCache(
+                classInheritanceTableStorage: cache.classInheritanceTableStorage,
+                mangledNameTableStorage: cache.mangledNameTableStorage
+            )
         }
     }
 

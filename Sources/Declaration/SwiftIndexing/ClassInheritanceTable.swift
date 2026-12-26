@@ -5,7 +5,6 @@ import OrderedCollections
 @_spi(Internals) import SwiftSymbols
 import SwiftDeclaration
 import SwiftDeclarationRendering
-import SwiftStdlibToolbox
 
 /// The superclass of every class one image declares, read once.
 ///
@@ -45,44 +44,12 @@ package struct ClassInheritanceTable: Sendable {
     package let superclassesByClassName: OrderedDictionary<TypeName, Superclass>
 }
 
-/// Holds one image's `ClassInheritanceTable` from its first use until the
-/// indexer is prepared again, which starts a new storage. A storage therefore
-/// stands for one state of the image's index: a reader that derived something
-/// from a table compares storages by identity to learn whether it still holds,
-/// and a build that outlives a preparation fills a storage nobody asks again.
-package final class ClassInheritanceTableStorage: Sendable {
-    @Mutex
-    private var builtTable: ClassInheritanceTable? = nil
-
-    init() {}
-
-    /// The table, built by `build` on first use.
-    ///
-    /// The walk demangles, prints and mangles for every class, and a host may
-    /// ask on a 512 KB cooperative thread, where each of those calls would hop
-    /// to a large-stack worker on its own with the lock held. So a miss moves
-    /// to a large stack first, in one hop, and takes the lock there: the walk
-    /// runs inline under it and nothing hops while it is held. A hit takes the
-    /// lock briefly and never hops.
-    fileprivate func table(buildUsing build: @escaping @Sendable () -> ClassInheritanceTable) -> ClassInheritanceTable {
-        if let builtTable { return builtTable }
-        return StackSafeExecutor.withLargeStack {
-            self._builtTable.withLock { builtTable in
-                if let existingTable = builtTable { return existingTable }
-                let newTable = build()
-                builtTable = newTable
-                return newTable
-            }
-        }
-    }
-}
-
 extension SwiftDeclarationIndexer {
     /// One image's table, built when it is first asked for.
     package struct ClassInheritanceTableSource: Sendable {
         fileprivate let indexer: SwiftDeclarationIndexer<MachO>
 
-        package let storage: ClassInheritanceTableStorage
+        package let storage: ImageTableStorage<ClassInheritanceTable>
 
         package var table: ClassInheritanceTable {
             storage.table { [indexer] in indexer.makeClassInheritanceTable() }

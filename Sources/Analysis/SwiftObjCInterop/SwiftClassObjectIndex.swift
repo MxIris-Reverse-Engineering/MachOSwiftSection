@@ -45,13 +45,25 @@ import Demangling
 /// shared-cache machinery — the name-keyed indexes consult it only when a
 /// Swift-class lookup misses, so an image that is merely an ObjC ancestor
 /// never builds one — and evicted with the other ObjC-side per-image state
-/// (`ObjCClassHierarchies.removeCache(for:)`). This module sits below the
-/// event layer, so a class that could not be read is only logged.
+/// (`ObjCClassHierarchies.removeCache(for:)`).
+///
+/// The runtime name of EVERY non-generic class with a class object, renamed or
+/// not, is a table of its own (``runtimeNamesByClassDescriptorOffset(in:)``):
+/// it reads a descriptor and a name per class, which the callers above must
+/// not pay for, so each table is built when it is first asked for and neither
+/// builds the other.
+///
+/// This module sits below the event layer, so a class that could not be read
+/// is only logged.
 @Loggable(.private, subsystem: "com.machoswiftsection.swift-inspection", category: "SwiftClassObjectIndex")
 package final class SwiftClassObjectIndex: @unchecked Sendable {
     package static let shared = SwiftClassObjectIndex()
 
     private let cache = SharedCache<Storage>(evictionGroup: .objcHierarchy, follows: [.swiftSymbolStore])
+
+    /// The runtime name of every non-generic class in the class list, by the
+    /// offset of its nominal type descriptor.
+    private let runtimeNameCache = SharedCache<[Int: String]>(evictionGroup: .objcHierarchy, follows: [.swiftSymbolStore])
 
     private init() {}
 
@@ -94,8 +106,15 @@ package final class SwiftClassObjectIndex: @unchecked Sendable {
         cache.contains(in: machO)
     }
 
+    /// Whether ``runtimeNamesByClassDescriptorOffset(in:)`` is built, which
+    /// ``contains(in:)`` does not tell.
+    package func containsRuntimeNames(in machO: some MachORepresentableWithCache) -> Bool {
+        runtimeNameCache.contains(in: machO)
+    }
+
     package func remove(for machO: some MachORepresentableWithCache) {
         cache.remove(for: machO)
+        runtimeNameCache.remove(for: machO)
     }
 
     // MARK: - Queries
@@ -130,6 +149,21 @@ package final class SwiftClassObjectIndex: @unchecked Sendable {
         return offsets.count == 1 ? offsets[0] : nil
     }
 
+    /// The name the Objective-C runtime knows each class of `__objc_classlist`
+    /// by — the one `@objc(Name)` gave it, or its `_TtC…` mangling — keyed by
+    /// the offset of the class's nominal type descriptor. Built on first use.
+    ///
+    /// A class without a class object in the list is not in it: a generic class
+    /// (a prespecialized instantiation listed there is left out too), one with
+    /// generic ancestry, and one with a resilient superclass — whose given name
+    /// ``customObjCClassName(forClassDescriptorOffset:in:)`` still answers.
+    package func runtimeNamesByClassDescriptorOffset(in machO: some MachORepresentableWithCache) -> [Int: String] {
+        let runtimeNames = runtimeNameCache.storage(in: machO) { machO in
+            machO.objcImplementationClassReader.map { Self.buildRuntimeNames(in: $0) }
+        }
+        return runtimeNames ?? [:]
+    }
+
     // MARK: - Build
 
     /// `IsStaticSpecialization | IsCanonicalStaticSpecialization`: metadata
@@ -151,24 +185,9 @@ package final class SwiftClassObjectIndex: @unchecked Sendable {
                   classFlags & ClassFlags.hasCustomObjCName.rawValue != 0,
                   classFlags & staticSpecializationClassFlags == 0
             else { continue }
-            let descriptor: ClassDescriptor
-            do {
-                let descriptorPointer = try Pointer<ClassDescriptor?>.resolve(at: classObject.offset + ClassMetadataObjCInterop.descriptorOffset, in: machO.context)
-                guard let resolvedDescriptor = try descriptorPointer.resolve(in: machO.context), resolvedDescriptor.layout.flags.kind == .class else {
-                    #log(.error, "skipped a renamed class object at offset \(classObject.offset, privacy: .public): its metadata names no class descriptor")
-                    continue
-                }
-                descriptor = resolvedDescriptor
-            } catch {
-                #log(.error, "skipped a renamed class object at offset \(classObject.offset, privacy: .public): descriptor unreadable: \(String(describing: error), privacy: .public)")
-                continue
-            }
-            guard let readOnlyData = machO.instanceReadOnlyData(of: classObject), !readOnlyData.isMetaClass,
-                  let runtimeName = machO.className(of: readOnlyData), !runtimeName.isEmpty
-            else {
-                #log(.error, "skipped a renamed class object at offset \(classObject.offset, privacy: .public): class name unreadable")
-                continue
-            }
+            guard let descriptor = classDescriptor(of: classObject, in: machO),
+                  let (runtimeName, readOnlyData) = namedReadOnlyData(of: classObject, in: machO)
+            else { continue }
             renamedClassesByDescriptorOffset[descriptor.offset] = RenamedClass(
                 customObjCClassName: customObjCClassName(runtimeName: runtimeName, classFlags: classFlags, descriptor: descriptor),
                 instanceStart: Int(readOnlyData.layout.instanceStart)
@@ -190,6 +209,45 @@ package final class SwiftClassObjectIndex: @unchecked Sendable {
         }
 
         return Storage(renamedClassesByDescriptorOffset: renamedClassesByDescriptorOffset, customRuntimeNamesBySwiftQualifiedName: customRuntimeNamesBySwiftQualifiedName)
+    }
+
+    private static func buildRuntimeNames<MachO: ObjCImplementationClassReading & MachOSwiftSectionRepresentableWithCache>(in machO: MachO) -> [Int: String] {
+        var runtimeNamesByDescriptorOffset: [Int: String] = [:]
+        for classObject in machO.objcImplementationClassObjects() ?? [] where classObject.isSwift {
+            // A class object with a generic descriptor is a prespecialized
+            // instantiation, and its name that instantiation's.
+            guard let descriptor = classDescriptor(of: classObject, in: machO), !descriptor.layout.flags.isGeneric,
+                  let runtimeName = namedReadOnlyData(of: classObject, in: machO)?.runtimeName
+            else { continue }
+            runtimeNamesByDescriptorOffset[descriptor.offset] = runtimeName
+        }
+        return runtimeNamesByDescriptorOffset
+    }
+
+    /// The nominal type descriptor a Swift class object's metadata points at.
+    private static func classDescriptor<MachO: ObjCImplementationClassReading & MachOSwiftSectionRepresentableWithCache>(of classObject: ObjCClass64, in machO: MachO) -> ClassDescriptor? {
+        do {
+            let descriptorPointer = try Pointer<ClassDescriptor?>.resolve(at: classObject.offset + ClassMetadataObjCInterop.descriptorOffset, in: machO.context)
+            guard let descriptor = try descriptorPointer.resolve(in: machO.context), descriptor.layout.flags.kind == .class else {
+                #log(.error, "skipped the class object at offset \(classObject.offset, privacy: .public): its metadata names no class descriptor")
+                return nil
+            }
+            return descriptor
+        } catch {
+            #log(.error, "skipped the class object at offset \(classObject.offset, privacy: .public): descriptor unreadable: \(String(describing: error), privacy: .public)")
+            return nil
+        }
+    }
+
+    /// A class object's own `class_ro_t`, with the name it carries.
+    private static func namedReadOnlyData(of classObject: ObjCClass64, in machO: some ObjCImplementationClassReading) -> (runtimeName: String, readOnlyData: ObjCClassROData64)? {
+        guard let readOnlyData = machO.instanceReadOnlyData(of: classObject), !readOnlyData.isMetaClass,
+              let runtimeName = machO.className(of: readOnlyData), !runtimeName.isEmpty
+        else {
+            #log(.error, "skipped the class object at offset \(classObject.offset, privacy: .public): class name unreadable")
+            return nil
+        }
+        return (runtimeName, readOnlyData)
     }
 
     /// Reads the flag word and the `class_ro_t` name from the
