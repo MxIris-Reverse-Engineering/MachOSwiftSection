@@ -28,7 +28,7 @@ size、stride、alignment（以 mask 存）、extra inhabitant 数、bitwise-tak
 | `builtinFixedArray`、`Swift.InlineArray` | `fixedArrayLayout`；`InlineArray` 与它唯一的存储字段布局相同，直接算，单镜像也能答 |
 | `builtinBorrow` | `borrowLayout`，见 [`Builtin.Borrow`](#builtinborrow) |
 | `class`、`boundGenericClass` | 一个指针，不往下展开；这也是切断布局环路的地方 |
-| `structure`、`boundGenericStructure` | `structureLayout`：冻结表、`InlineArray`、非实例化节点先查 builtin 记录（先查使用方镜像，那里有 C 类型的；再查声明方镜像，那里有带 `@_alignment`、`@_rawLayout` 的 Swift struct 的），再按描述符结构化地算 |
+| `structure`、`boundGenericStructure` | `structureLayout`：冻结表、`InlineArray`，再查 builtin 记录，最后按描述符结构化地算。记录先查使用方镜像，那里有 C 类型的；再查声明方镜像，那里有带 `@_alignment`、`@_rawLayout` 的 Swift struct 的。带泛型实参的照查：编译器只在布局与实参无关时才给泛型 struct 发记录 |
 | `enum`、`boundGenericEnum` | `EnumLayoutBridge` |
 | `typeAlias` | 被 ClangImporter 提升的 C typedef，按它的描述符算 |
 | `tuple` | 逐元素累加；替换后仍残留的 pack expansion 降级 |

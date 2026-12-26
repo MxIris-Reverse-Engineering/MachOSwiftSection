@@ -64,8 +64,10 @@ extension StaticLayoutCalculator {
     ///     the `Element` of `enum Content<Element: AnyObject>` is one reference.
     ///   - binding: The arguments for the generic parameters the node names.
     /// - Throws: ``ExtraInhabitantError/layoutUnknown(_:)`` when the layout of the
-    ///   wrapped type is not known. Bytes alone that are not known leave
-    ///   ``StaticOptionalLayout/noneEncoding`` unresolved.
+    ///   wrapped type is not known, and
+    ///   ``ExtraInhabitantError/unsupportedArchitecture`` for a 32-bit image. Bytes
+    ///   alone that are not known leave ``StaticOptionalLayout/noneEncoding``
+    ///   unresolved.
     public func optionalLayout(
         forWrappedTypeNode wrappedTypeNode: Node,
         inContextOfDescriptor contextDescriptor: TypeContextDescriptorWrapper? = nil,
@@ -143,6 +145,7 @@ extension StaticLayoutCalculator {
 
     private func optionalLayout(forSubstitutedWrappedTypeNode wrappedTypeNode: Node) throws(ExtraInhabitantError) -> StaticOptionalLayout {
         let image = imageUniverse.rootImage
+        guard StaticTypeLayoutResolver<MachO>.layoutEngineCovers(image.machO.header.cpuType) else { throw .unsupportedArchitecture }
         let wrappedLayout: StaticTypeLayout
         do {
             wrappedLayout = try resolver.layout(forTypeNode: wrappedTypeNode, in: image)

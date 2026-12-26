@@ -22,8 +22,7 @@ extension StaticTypeLayoutResolver {
     /// `ExtraInhabitantError` or a `LayoutResolutionError` when they are not known.
     func extraInhabitantRun(forTypeNode typeNode: Node, in originImage: ImageReference<MachO>) throws -> ExtraInhabitantRun? {
         let cpuType = originImage.machO.header.cpuType
-        // The layout engine counts a word as eight bytes.
-        guard cpuType == .arm64 || cpuType == .x86_64 else { throw ExtraInhabitantError.unsupportedArchitecture }
+        guard Self.layoutEngineCovers(cpuType) else { throw ExtraInhabitantError.unsupportedArchitecture }
         let layoutCount = try layout(forTypeNode: typeNode, in: originImage).extraInhabitantCount
         try refuseUnrecordedStorage(inTypeNode: typeNode, in: originImage)
         guard layoutCount > 0 else { return nil }
@@ -33,6 +32,11 @@ extension StaticTypeLayoutResolver {
             throw ExtraInhabitantError.countMismatch(derivedCount: run?.count ?? 0, layoutCount: layoutCount)
         }
         return run
+    }
+
+    /// The layout engine counts a word as eight bytes.
+    static func layoutEngineCovers(_ cpuType: CPUType?) -> Bool {
+        cpuType == .arm64 || cpuType == .x86_64
     }
 
     private func derivedRun(forNode node: Node, in originImage: ImageReference<MachO>) throws -> ExtraInhabitantRun? {
@@ -89,19 +93,31 @@ extension StaticTypeLayoutResolver {
     private func refuseUnrecordedStorage(inTypeNode typeNode: Node, in originImage: ImageReference<MachO>) throws {
         let node = unwrappedType(typeNode)
         switch node.kind {
-        case .structure, .boundGenericStructure, .enum, .boundGenericEnum:
+        case .structure, .boundGenericStructure, .enum, .boundGenericEnum, .typeAlias:
             guard let qualifiedTypeName = LayoutTypeNaming.nominalQualifiedName(of: node) else { return }
-            let key = node.kind == .structure || node.kind == .enum ? qualifiedTypeName : Self.instantiationKey(of: node, qualifiedTypeName: qualifiedTypeName)
-            guard !fullyRecordedTypeKeys.contains(key) else { return }
-            try refuseUnrecordedStorage(inNominalTypeNode: node, qualifiedTypeName: qualifiedTypeName, in: originImage)
-            fullyRecordedTypeKeys.insert(key)
+            let environment = GenericArgumentEnvironment.make(forInstantiatedTypeNode: node)
+            let key = environment.isEmpty ? qualifiedTypeName : Self.instantiationKey(of: node, qualifiedTypeName: qualifiedTypeName)
+            // Entered before the walk, so that a malformed type storing itself
+            // ends it, and withdrawn when the type is refused.
+            guard fullyRecordedTypeKeys.insert(key).inserted else { return }
+            do {
+                try refuseUnrecordedStorage(inNominalTypeNode: node, qualifiedTypeName: qualifiedTypeName, environment: environment, in: originImage)
+            } catch {
+                fullyRecordedTypeKeys.remove(key)
+                throw error
+            }
         case .tuple:
             for elementTypeNode in node.children.compactMap({ $0.first(of: .type) }) {
                 try refuseUnrecordedStorage(inTypeNode: elementTypeNode, in: originImage)
             }
         case .builtinFixedArray:
-            guard let elementTypeNode = node.children.at(1) else { return }
-            try refuseUnrecordedStorage(inTypeNode: elementTypeNode, in: originImage)
+            try refuseUnrecordedStorage(inArrayOf: node.children.at(1), countNode: node.firstChild, in: originImage)
+        case .builtinBorrow:
+            // Either the referent itself or a pointer to it, by attributes of the
+            // referent (`borrowLayout(referentTypeNode:in:)`): a raw layout, for
+            // one, is always borrowed by pointer, and a record does not say that
+            // a type has one.
+            throw ExtraInhabitantError.unsupportedTypeKind(nodeKindName: String(describing: node.kind))
         case .dependentMemberType:
             try withAssociatedTypeWitness(forNode: node) { witnessNode, witnessImage in
                 try refuseUnrecordedStorage(inTypeNode: witnessNode, in: witnessImage)
@@ -112,24 +128,49 @@ extension StaticTypeLayoutResolver {
         }
     }
 
-    private func refuseUnrecordedStorage(inNominalTypeNode node: Node, qualifiedTypeName: String, in originImage: ImageReference<MachO>) throws {
+    /// An array of no elements stores none, whatever they are.
+    private func refuseUnrecordedStorage(inArrayOf elementTypeNode: Node?, countNode: Node?, in originImage: ImageReference<MachO>) throws {
+        guard let elementTypeNode, let count = countNode.map({ unwrappedType($0) }),
+              count.kind != .negativeInteger, count.index != 0
+        else { return }
+        try refuseUnrecordedStorage(inTypeNode: elementTypeNode, in: originImage)
+    }
+
+    private func refuseUnrecordedStorage(
+        inNominalTypeNode node: Node,
+        qualifiedTypeName: String,
+        environment: GenericArgumentEnvironment,
+        in originImage: ImageReference<MachO>
+    ) throws {
         if let wrappedTypeNode = wrappedTypeNode(ofOptional: node) {
             return try refuseUnrecordedStorage(inTypeNode: wrappedTypeNode, in: originImage)
         }
         guard KnownLayoutTable.layout(forFullyQualifiedTypeName: qualifiedTypeName) == nil else { return }
         if qualifiedTypeName == "Swift.InlineArray" {
-            guard let elementTypeNode = node.children.first(where: { $0.kind == .typeList })?.children.at(1) else { return }
-            return try refuseUnrecordedStorage(inTypeNode: GenericArgumentEnvironment.markingMetatypesThick(in: elementTypeNode), in: originImage)
+            let typeList = node.children.first { $0.kind == .typeList }
+            return try refuseUnrecordedStorage(
+                inArrayOf: typeList?.children.at(1).map { GenericArgumentEnvironment.markingMetatypesThick(in: $0) },
+                countNode: typeList?.firstChild,
+                in: originImage
+            )
         }
-        guard originImage.builtinLayoutIndex.layout(forTypeName: qualifiedTypeName) == nil,
-              // One that does not resolve was laid out from the record of a C type.
-              let resolved = imageUniverse.resolveType(byQualifiedTypeName: qualifiedTypeName),
-              resolved.image.builtinLayoutIndex.layout(forTypeName: qualifiedTypeName) == nil
-        else { return }
+        // One that does not resolve was laid out from the record of a C type.
+        guard let resolved = imageUniverse.resolveType(byQualifiedTypeName: qualifiedTypeName) else { return }
+        if case .class = resolved.descriptor { return }
         let descriptor = resolved.descriptor.typeContextDescriptor
-        guard !descriptor.hasForeignMetadataInitialization else { return }
+        let hasRecordOfItsOwn = originImage.builtinLayoutIndex.layout(forTypeName: qualifiedTypeName) != nil
+            || resolved.image.builtinLayoutIndex.layout(forTypeName: qualifiedTypeName) != nil
+        guard !descriptor.hasForeignMetadataInitialization else {
+            // A C type, whose fields and cases do not tell its layout.
+            guard hasRecordOfItsOwn else { throw ExtraInhabitantError.importedType(qualifiedTypeName: qualifiedTypeName) }
+            return
+        }
+        // An enum with one is laid out from it whole. A struct's fields are looked
+        // at all the same: which of them lends its extra inhabitants, and where it
+        // lies, is still computed.
+        if hasRecordOfItsOwn, resolved.descriptor.isEnum { return }
         // Compiled without reflection metadata. An `@objc` enum has none either
-        // way, and is the one above with a record of its own.
+        // way, and is one of those above.
         guard descriptor.layout.fieldDescriptor.relativeOffset != 0 else {
             throw resolved.descriptor.isEnum
                 ? ExtraInhabitantError.missingFieldDescriptor(qualifiedTypeName: qualifiedTypeName)
@@ -139,18 +180,21 @@ extension StaticTypeLayoutResolver {
         let records = try descriptor.fieldDescriptor(in: context).records(in: context)
         // A generic struct that suppresses a protocol, `Copyable` as a rule, and
         // lists no field may be empty, and may be a `@_rawLayout` type: before
-        // Swift 6.4 the compiler recorded nothing of a generic one's storage, and
-        // it still does not for `likeArrayOf:`.
-        if resolved.descriptor.isStruct, records.isEmpty, descriptor.layout.flags.isGeneric, descriptor.layout.flags.hasInvertibleProtocols {
+        // Swift 6.4 the compiler recorded nothing of a generic one's storage
+        // unless its size was fixed, and it still does not for `likeArrayOf:`.
+        if resolved.descriptor.isStruct, records.isEmpty, !hasRecordOfItsOwn,
+           descriptor.layout.flags.isGeneric, descriptor.layout.flags.hasInvertibleProtocols {
             throw ExtraInhabitantError.unrecordedStorage(qualifiedTypeName: qualifiedTypeName)
         }
-        let environment = GenericArgumentEnvironment.make(forInstantiatedTypeNode: node).augmented(
+        let fieldEnvironment = environment.augmented(
             withRequirementFacts: ClassBoundGenericParameterAnalysis.layoutFacts(of: descriptor, in: resolved.image, imageUniverse: imageUniverse)
         )
         for record in records where !record.layout.flags.contains(.isIndirectCase) {
+            // Raw storage is what the record says, not what the type it is like is.
+            if hasRecordOfItsOwn, try Self.isRawLayoutStorageRecord(record, in: resolved.image) { continue }
             let mangledTypeName = try record.mangledTypeName(in: context)
             guard !mangledTypeName.isEmpty else { continue }
-            let storedTypeNode = environment.substitutingForLayout(in: try SymbolicDemangler.demangleType(for: mangledTypeName, in: context))
+            let storedTypeNode = fieldEnvironment.substitutingForLayout(in: try SymbolicDemangler.demangleType(for: mangledTypeName, in: context))
             try refuseUnrecordedStorage(inTypeNode: storedTypeNode, in: resolved.image)
         }
     }

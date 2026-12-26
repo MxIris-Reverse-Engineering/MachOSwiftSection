@@ -88,7 +88,8 @@
 - **从 C 导入的类型**：二进制里只有整体布局记录（`__swift5_builtin`），有个数，没有取值，字段记录也可能缺 C 才有的部分。个数为 0 的照样能答，因为走 tag byte；个数不为 0 的返回「不知道」。
 - **`@objc` 枚举**：个数是 0（`GenEnum.cpp:1378`），走 tag byte。它和原生枚举在描述符上分不出来，但编译器从不给它发 field descriptor（`lib/IRGen/GenReflection.cpp:1864`），所以没有 field descriptor 的枚举一律返回「不知道」，不当成原生枚举算。
 - **可选的 `unowned(unsafe)` 引用**（`unowned(unsafe) var x: C?`）：编译器自己的两条路不一致。含这种字段的 struct 再套一层 `Optional`，字面量 `nil` 写的是 1，value witness 写的是 0，实测如此。原因在 `GenHeap.cpp`：算常量时给序号加了「引用是否可选」（`:252`），读写内存时没加（`:257`、`:262`）。个数两边相同，对个数拦不住，所以点名排除，返回「不知道」。
-- **存储没有留下记录的类型，藏在多深都算**：布局引擎把它当成 0 字节，外面一层的大小、后面字段的偏移就都不对，所以沿 struct、枚举、tuple、定长数组一路查下去，碰到一个就返回「不知道」。有两种：没有字段记录的泛型 `~Copyable` struct，可能是空的，也可能是 `@_rawLayout` 类型（Swift 6.4 之前编译器什么都不记录，`likeArrayOf:` 至今不记录）；以及用 `-disable-reflection-metadata` 编的类型，描述符里根本没有 field descriptor。
+- **存储没有留下记录的类型，藏在多深都算**：布局引擎把它当成 0 字节，外面一层的大小、后面字段的偏移就都不对，所以沿 struct、枚举、tuple、定长数组一路查下去，碰到一个就返回「不知道」。有两种：没有字段记录的泛型 `~Copyable` struct，可能是空的，也可能是 `@_rawLayout` 类型（Swift 6.4 之前编译器什么都不记录，`likeArrayOf:` 至今不记录）；以及用 `-disable-reflection-metadata` 编的类型，描述符里根本没有 field descriptor，C 的枚举与 struct 这时也没有整体布局记录。
+- **`Builtin.Borrow`**（Swift 6.4 的 `Ref` 存的就是它）：借用是把值直接放进来还是只放一个指针，要看被借类型的两个属性，记录里没有，比如 raw layout 的类型一律按指针借。所以外层 `Optional` 的编码返回「不知道」。
 
 ### 官方有没有现成的
 
@@ -143,7 +144,7 @@
 | `Sources/TestSupport/SwiftSectionFixtureSupport/InProcess/ExtraInhabitantWitness.swift`、`Tests/SwiftLayoutTests/Support/ExtraInhabitantFixture.swift` | 新增 | 用 `storeEnumTagSinglePayload` 取真值的测试工具；放在能用 C 桩的测试支持库里 | 两个套件共用 | 1 |
 | `Tests/SwiftLayoutTests/StaticEnumCaseBytesTests.swift` | 新增 | 离线给 empty case 的字节与枚举自己的 value witness 写的相同 | 见落地步骤 | 4 |
 | `ExistentialLayoutBridge.swift` · `existentialComposition(of:in:)`；`DependentMemberTypeBridge.swift` · `withAssociatedTypeWitness(forNode:_:)`；`EnumLayoutBridge.swift` · `singlePayload(of:in:environment:)` | 修改 | 从现有代码里各拆出一个能共用的函数 | 取值求解器要用同一份判断，不另抄 | 1、3 |
-| `StaticTypeLayoutResolver.swift` · `metatypeLayout`、`structureLayout`；`GenericArgumentEnvironment.swift` · `substitutingForLayout(in:)`、`markingMetatypesThick(in:)` | 修改 | 布局本身的两处老错误：作泛型实参的 metatype 按指针算；别的镜像里带 `@_alignment`、`@_rawLayout` 的 struct 按声明它的镜像里的记录算 | 偏移取自布局，布局错了字节就跟着错，个数对账拦不住 | 1 |
+| `StaticTypeLayoutResolver.swift` · `metatypeLayout`、`structureLayout`；`GenericArgumentEnvironment.swift` · `substitutingForLayout(in:)`、`markingMetatypesThick(in:)` | 修改 | 布局本身的两处老错误：作泛型实参的 metatype 按指针算；struct 的整体布局记录在声明它的镜像里、或它带泛型实参时，原先查不到，现在照样采用 | 偏移取自布局，布局错了字节就跟着错，个数对账拦不住 | 1 |
 | `Tests/SwiftLayoutTests/CrossImageStructLayoutTests.swift` | 新增 | 两个镜像各编一份，核对用到别家 struct 时的偏移与大小 | 见上一行 | 1 |
 | `Tests/SwiftLayoutTests/ExtraInhabitantHostFrameworkTests.swift` | 新增 | 系统框架里全部非泛型 struct 与枚举，逐个和 value witness 对 | 检查点 C1 | 1、3 |
 | `Documentations/Internal/RuntimeEnumCaseProjection.md` | 修改 | 离线那一半已做，写规则表与出处 | 原文记着是后续工作 | 5 |
@@ -347,7 +348,7 @@ extension StaticTypeLayoutResolver {
 
 ### 源码兼容性（source compatibility）
 
-**公开接口只增不改**。既有输出有两类会变，都是把算错的改对：metatype 作泛型实参的字段（`Pair<Int.Type>` 原来少算 8 个字节），以及用到别的镜像里带 `@_alignment`、`@_rawLayout` 的 struct 时，它本身与后面字段的偏移。`EnumCaseProjection.PatternResolution` 不加也不减 case；离线结果里原来是 `.unresolvedExtraInhabitant` 的，现在多半是 `.exactBytes`，两种本来就都要处理。
+**公开接口只增不改**。既有输出有两类会变，都是把算错的改对：metatype 作泛型实参的字段（`Pair<Int.Type>` 原来少算 8 个字节）；以及大小要看整体布局记录、而记录原先没查到的 struct，它本身与后面字段的偏移都会变——声明在别的镜像里或带泛型实参的 `@_alignment`、`@_rawLayout` struct，和作为别的镜像里泛型类型实参的 C struct。`EnumCaseProjection.PatternResolution` 不加也不减 case；离线结果里原来是 `.unresolvedExtraInhabitant` 的，现在多半是 `.exactBytes`，两种本来就都要处理。
 
 ### 下游影响
 
@@ -395,7 +396,9 @@ extension StaticTypeLayoutResolver {
      - `Void?` 是一个字节，`nil` 是 1
      - 大小知道而取值不知道时，照给大小，编码标未知并带原因
      - 里面任何一层的存储没有记录时，编码标未知，原因写明是哪个类型
-     - 用到别的镜像里带 `@_alignment`、`@_rawLayout` 的 struct 时，大小与偏移和编译器一致
+     - 用到别的镜像里带 `@_alignment`、`@_rawLayout` 的 struct 时，大小与偏移和编译器一致，带泛型实参的也一样
+     - 先问过 `Outer<Int>.Inner`，不影响 `Outer<别的实参>.Inner` 的答案
+     - `InlineArray<0, …>` 不存元素，走 tag byte
      - 32 位镜像报不支持的架构
    - 验收：`swift test --filter OptionalLayoutTests --skip IntegrationTests` → 退出码 0；写入的整段字节与乙逐字节相同，大小与 `MemoryLayout<T?>.size` 相同
    - 证据：
@@ -491,3 +494,4 @@ C1. **检查点：真实框架上没有一个答错** —— 依赖：步骤 2�
 | 2026-12-26 | 泛型实参里的 metatype 在布局里标成 thick | 审查发现的老错误：`Pair<Int.Type>` 少算 8 个字节，会让新接口给出错误字节；不修就只能对所有带 metatype 实参的类型不答 |
 | 2026-12-26 | 没有记录的存储按「藏在里面也算」拒绝，不只看最外层 | 第二轮审查指出 `Optional<Atomic<Int>>` 再套一层会得到具体而错误的 tag 位置；答错比不答严重 |
 | 2026-12-26 | 别的镜像里带布局属性的 struct 改用声明方的记录 | 同一轮审查指出的老错误：`@_alignment(16)` 的字段会让后面的偏移都偏小，枚举那边早就这样查 |
+| 2026-12-26 | `Builtin.Borrow` 一律返回「不知道」 | 借用占一个指针还是整个值，取决于记录里没有的属性；`Ref` 刚随 Swift 6.4 出现，不值得为它猜 |
