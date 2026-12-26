@@ -826,8 +826,12 @@ package enum MetadataNaming {
     /// reads go through *relative* pointers, which are pure arithmetic inside
     /// one accounting and so never hit it.
     ///
-    /// `resolveRebase(fileOffset:)` sidesteps it: it answers directly in the
-    /// accounting the rest of the read path uses.
+    /// `resolveRebasedPointer(fileOffset:)` sidesteps it: for a cache image it
+    /// answers in the accounting the rest of the read path uses, which
+    /// `resolveOffset(at:)` hands back unchanged. For a standalone file it answers
+    /// the target's address, which the segments convert: the distance from the
+    /// image's start that `resolveRebase(fileOffset:)` answers is no place in the
+    /// file once zero-filled memory lies in between.
     private static func typeNodeFromMetadataRecord(atOffset offset: Int, in machO: MachOFile) -> Node? {
         do {
             let kind: StoredPointer = try machO.readElement(offset: offset)
@@ -847,9 +851,10 @@ package enum MetadataNaming {
             // A target carrying the top bit — a Swift string object's
             // pointer has it — is answered as an offset of 2^63 or more,
             // which no descriptor lies at and `Int(_:)` traps on.
-            guard let descriptorTarget = machO.resolveRebase(fileOffset: descriptorFieldOffset),
-                  let descriptorOffset = Int(exactly: descriptorTarget)
+            guard let descriptorTarget = machO.resolveRebasedPointer(fileOffset: descriptorFieldOffset),
+                  Int(exactly: descriptorTarget) != nil
             else { return nil }
+            let descriptorOffset = machO.resolveOffset(at: descriptorTarget)
             // Annotated because `ContextDescriptorWrapper` vends both a
             // `Self`- and a `Self?`-returning `resolve(at:in:)`.
             let descriptor: ContextDescriptorWrapper = try ContextDescriptorWrapper.resolve(at: descriptorOffset, in: machO.context)
