@@ -142,8 +142,29 @@ tag 值/位数 + tag/occupied-bit 区域 + 「留给外层 enum 的剩余 XI」�
   `InProcessContext`，offset 即绝对地址）。投影失败（无 enum witness、round-trip 失败）
   自动退回公式图样。
 - **Static（`MachOFile`，`EnumLayoutBridge.enumCaseLayoutResult`）**：同样附加真实 case 名；
-  XI 空 case 保持 `.unresolvedExtraInhabitant` 的诚实标注。离线解析指针型 XI 图样
-  （静态推导「XI 落在哪个 offset、值序列如何」）留作后续工作。
+  XI 空 case 的字节由 `ExtraInhabitantBridge` 按 payload 类型的规则推导（见下一节「离线怎么知道字节」），
+  没有规则的保持 `.unresolvedExtraInhabitant`。
+
+### 4. 离线怎么知道字节（提案 optional-none-encoding）
+
+离线没有 witness 可跑，但 extra inhabitant 的取值是 ABI 的一部分，每种类型的规则都写在 IRGen 里，从 Swift 5.0 起没有变过。全部规则是同一个形状：某个偏移上一个 N 字节的小端整数，第 k 个的值是起点加 k（`ExtraInhabitantRun`）。
+
+| 类型 | 偏移 | N | 起点 | 个数 |
+|---|---|---|---|---|
+| `Bool` | 0 | 1 | 2 | 254 |
+| 没有关联值的枚举，n 个 case | 0 | 1 / 2 / 4 | n | 余下的取值 |
+| 类引用、标准库容器、函数、metatype、class-bound existential、`any Error` | 0 | 8 | 0 | `0x7FFFFFFF` |
+| `String`、`Character` | 8 | 8 | 0 | `0x7FFFFFFF` |
+| opaque existential | 24 | 8 | 0 | `0x7FFFFFFF` |
+| unsafe 指针、`unowned` 引用 | 0 | 8 | 0 | 1 |
+
+struct 与 tuple 借个数最多的字段，一样多取最前面的；single-payload enum 用掉 payload 的前几个，余下的顺延。出处与逐条依据见提案。
+
+- **不改 `StaticTypeLayout`，另走一遍类型**：`StaticTypeLayoutResolver.extraInhabitantRun(forTypeNode:in:)` 与 `layout(forTypeNode:in:)` 各算各的，最后对个数，对不上就不答。以后哪一边改错，结果是少一个答案，不是一个错的答案。
+- **对个数拦不住的，点名排除**：可选的 `unowned(unsafe)` 引用，编译器的常量从 1 起、value witness 从 0 起，个数却相同（`GenHeap.cpp` 的 `UNCHECKED_REF_STORAGE`）。`theCompilerDisagreesWithItselfOnAnOptionalUnmanagedReference` 盯着这件事：编译器修好那天它会红。
+- **`@objc` 枚举与原生枚举在描述符上分不出**，但编译器从不给前者发 field descriptor，所以没有 field descriptor 的枚举不答。
+- **判断与写入看的字节不同**：编译器判断 `nil` 只看规则管到的字节（`String?` 只看第二个字），写 `nil` 时把其余字节也写成 0。`StaticOptionalLayout` 因此分开给 `testedNonePattern` 与 `storedNoneBytes`。
+- **测试的真值有两份**：value witness 写出的字节（`ExtraInhabitantWitness`，做法同本文第 1 节），和现编夹具里 `nil` 字面量的字节。两份来自编译器的两条路，上面那处不一致就是靠它们对不上发现的。
 
 ## 验证
 

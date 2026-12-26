@@ -1,7 +1,7 @@
 # `StaticLayoutCalculator`
 
 > 类型参考文档（type reference），属于 [SwiftLayout 模块](../SwiftLayout.md)，随代码维护。读者：维护者。
-> 文件：`Sources/Analysis/SwiftLayout/StaticLayoutCalculator.swift`，配套 `AggregateFieldLayout.swift`、`LayoutResolutionError.swift`、`BasicLayout.swift`、`GenericArgumentEnvironment.swift`、`ClassBoundGenericParameterAnalysis.swift`、`NestedFieldOffsetTree.swift`。
+> 文件：`Sources/Analysis/SwiftLayout/StaticLayoutCalculator.swift`，配套 `AggregateFieldLayout.swift`、`LayoutResolutionError.swift`、`BasicLayout.swift`、`GenericArgumentEnvironment.swift`、`ClassBoundGenericParameterAnalysis.swift`、`NestedFieldOffsetTree.swift`、`StaticLayoutCalculator+OptionalLayout.swift`、`FixedBytePattern.swift`。
 
 ## 它是什么
 
@@ -45,6 +45,16 @@ for field in layout.fields {
 | `fieldLayout(of:genericArgumentBinding:)` | 按 `GenericArgumentBinding` 绑定了全部层的实例化，离线泛型特化用；嵌套在特化父类型里的类型（`Outer<Int>.Inner<String>`）只有这个入口能算 |
 
 整体布局与投影的入口：`typeLayout(ofStruct:)`、`typeLayout(forMangledTypeName:)`、`typeLayout(forDescriptor:)`、`typeLayout(forMangledTypeName:inContextOfDescriptor:)`（在描述符的上下文里算，带上 requirement signature 的事实），`enumCaseLayoutResult(forDescriptor:)`，`nestedFieldOffsetTree(forMangledTypeName:baseOffset:depthLimit:)`，以及 `projectingConcreteMembers(in:)`（转给 universe，见 [`ImageUniverse`](ImageUniverse.md#关联类型-witness-投影)）。按 binding 的那一种另有三个配套入口：`typeLayout(forMangledTypeName:inContextOfDescriptor:genericArgumentBinding:)`、`enumCaseLayoutResult(forDescriptor:genericArgumentBinding:)`、`nestedFieldOffsetTree(…genericArgumentBinding:)`，渲染层据此给特化后的定义出全部布局注释（[OfflineGenericSpecialization.md](../../OfflineGenericSpecialization.md)）。
+
+问「`nil` 是哪几个字节」的入口（`StaticLayoutCalculator+OptionalLayout.swift`，反编译器用）：
+
+| 入口 | 用途 |
+|---|---|
+| `optionalLayout(forMangledTypeName:inContextOfDescriptor:genericArgumentBinding:)` | 收字段记录里的类型名；不是 `Optional` 返回 `nil` |
+| `optionalLayout(forWrappedTypeNode:inContextOfDescriptor:genericArgumentBinding:)` | 收 `Optional` 里面那个类型的节点 |
+| `extraInhabitantPattern(at:ofTypeNode:inContextOfDescriptor:genericArgumentBinding:)` | 一个类型的第 k 个 extra inhabitant |
+
+`StaticOptionalLayout` 分开给两样：`testedNonePattern` 是编译器判断 `nil` 时看的字节，`storedNoneBytes` 是知道布局的代码写 `nil` 后整个值的字节。大小算得出而字节算不出时，大小照给，`noneEncoding` 是 `.unresolved(原因)`；大小也算不出才抛 `ExtraInhabitantError.layoutUnknown`，里面带着 `LayoutUnknownReason`。规则与依据见 [RuntimeEnumCaseProjection.md](../../RuntimeEnumCaseProjection.md) 第 4 节。
 
 ## 逐字段降级
 

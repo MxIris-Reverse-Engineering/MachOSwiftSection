@@ -462,8 +462,11 @@ the class's or protocol's `NS_SWIFT_NAME(...)` / `NS_REFINED_FOR_SWIFT` on a lin
   is `@usableFromInline`, so an optimized, dead-stripped image (most OS frameworks, shipped
   apps) keeps only the exported ones. `dump` lists each one it finds as `X.x.init : T`, with the
   inference on the line above.
-- **Enum-layout patterns marked "not resolved offline"** mean only the extra-inhabitant *index*
-  is derivable statically; the concrete bytes need the live metadata.
+- **An enum case whose layout comment says `fixed bytes: not computed`** is stored as an extra
+  inhabitant — a bit pattern the payload type never holds — of a payload no static rule covers: a
+  multi-payload enum, a type imported from C, or one that did not resolve (name its image with
+  `--dependency-search-path`). Only its index is known; the bytes need the live metadata. Every
+  other empty case gives its exact bytes, on arm64 and arm64e.
 - **An `@objc protocol` whose requirements carry `@objc(selector)`, under the comment
   "Swift names follow the ClangImporter's rules for these selectors"**, is declared in Swift,
   but the binary keeps no Swift name for any requirement of an `@objc` protocol. When no class

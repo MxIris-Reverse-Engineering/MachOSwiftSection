@@ -1,12 +1,12 @@
 # Draft - 离线算出 `nil` 的具体字节：`Optional` 的布局与 extra inhabitant 的取值
 
-- **状态**: Draft
+- **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2026-12-26
 - **最后更新**: 2026-12-26
 - **所属愿景**: 无
 - **关联提案**: [draft-static-layout-through-accessor-thunks](draft-static-layout-through-accessor-thunks.md)（同一个布局引擎上的另一份草案，互不依赖）、[0069-offline-generic-specialization](0069-offline-generic-specialization.md)（本提案沿用它的泛型实参绑定）
-- **实现分支 / PR**: 未开始；文档在 `docs/optional-none-encoding`
+- **实现分支 / PR**: `feature/optional-none-encoding`（从 `next` 切，未推送）
 - **配套文档**: 落地时更新 [RuntimeEnumCaseProjection.md](../Internal/RuntimeEnumCaseProjection.md) 与 [Modules/SwiftLayout.md](../Internal/Modules/SwiftLayout.md)
 - **网页版**: 同目录同名的 `.html`
 
@@ -139,8 +139,9 @@
 | `Sources/Analysis/SwiftInspection/Transformer+EnumLayoutProjection.swift` · `CaseInput.init(_:)` | 修改 | 未解析时的说明改成「这个 payload 类型的取值算不出」，不再说离线都算不出 | 原句不再成立 | 4 |
 | `Tests/SwiftLayoutTests/ExtraInhabitantVsRuntimeTests.swift` | 新增 | 和真的 value witness 逐字节对 | 见落地步骤 | 1、3 |
 | `Tests/SwiftLayoutTests/OptionalLayoutTests.swift` | 新增 | `Optional` 的两组字节、反例、算不出的情形 | 同上 | 2 |
-| `Tests/SwiftLayoutTests/Support/ExtraInhabitantWitness.swift` | 新增 | 用 `storeEnumTagSinglePayload` 取真值的测试工具 | 两个套件共用 | 1 |
-| `Tests/SwiftDeclarationRenderingTests/` 里离线枚举注释的套件 | 修改 | 断言具体字节 | 输出变了 | 4 |
+| `Sources/TestSupport/SwiftSectionFixtureSupport/InProcess/ExtraInhabitantWitness.swift`、`Tests/SwiftLayoutTests/Support/ExtraInhabitantFixture.swift` | 新增 | 用 `storeEnumTagSinglePayload` 取真值的测试工具；放在能用 C 桩的测试支持库里 | 两个套件共用 | 1 |
+| `Tests/SwiftLayoutTests/StaticEnumCaseBytesTests.swift` | 新增 | 离线给 empty case 的字节与枚举自己的 value witness 写的相同 | 见落地步骤 | 4 |
+| `ExistentialLayoutBridge.swift` · `existentialComposition(of:in:)`；`DependentMemberTypeBridge.swift` · `withAssociatedTypeWitness(forNode:_:)`；`EnumLayoutBridge.swift` · `singlePayload(of:in:environment:)` | 修改 | 从现有代码里各拆出一个能共用的函数 | 取值求解器要用同一份判断，不另抄 | 1、3 |
 | `Documentations/Internal/RuntimeEnumCaseProjection.md` | 修改 | 离线那一半已做，写规则表与出处 | 原文记着是后续工作 | 5 |
 | `Documentations/Internal/Modules/SwiftLayout.md`、`Modules/SwiftLayout/StaticLayoutCalculator.md`、`Modules/SwiftInspection/EnumLayoutCalculator.md` | 修改 | 新入口、新文件、未解析的新含义 | 模块参考与代码同步 | 5 |
 | `Documentations/SwiftEnumLayout.md`、`SwiftEnumLayout_zh.md` | 修改 | 离线也有具体字节；struct 借哪个字段的规则 | 公开文档 | 5 |
@@ -209,54 +210,49 @@ let calculator = try StaticLayoutCalculator(machO: image)
 // Is `cbz x1` after a call returning `String?` a test for nil?
 let optional = try calculator.optionalLayout(forWrappedTypeNode: stringNode)
 optional.layout.size                                  // 16
-optional.testedNonePattern?.bitMask(atByteOffset: 0)  // 0x00: the first word is not looked at
-optional.testedNonePattern?.bytes[8]                  // 0x00
+optional.testedNonePattern?.bytes.map(\.offset)       // 8 ... 15: the first word is not looked at
+optional.testedNonePattern?.bytes.first?.value        // 0x00
 
-// `Bool?`: 0 is `false`.
-try calculator.optionalLayout(forWrappedTypeNode: boolNode).testedNonePattern?.bytes  // [0: 0x02]
+// A field record spells the whole `Bool?`. 0 is `false` there, `nil` is 2.
+try calculator.optionalLayout(forMangledTypeName: fieldTypeName)?.storedNoneBytes  // [0x02]
 ```
 
 公开类型与入口：
 
 ```swift
-/// The bytes of a value a pattern fixes, by offset within the value.
+/// The bits of a value a pattern fixes: which bytes, what they hold, and which
+/// bits of each count.
 public struct FixedBytePattern: Sendable, Hashable {
-    /// The fixed bytes. An offset that is absent is not part of the pattern.
-    public let bytes: [Int: UInt8]
+    public struct FixedByte: Sendable, Hashable {
+        public let offset: Int
+        public let value: UInt8
+        public let bitMask: UInt8
+    }
 
-    /// Which bits of the byte at `offset` the pattern fixes: every bit of a
-    /// byte in ``bytes``, none of any other.
-    public func bitMask(atByteOffset offset: Int) -> UInt8
+    /// The fixed bytes, by ascending offset. The pattern says nothing about a
+    /// byte that is not listed.
+    public let bytes: [FixedByte]
 }
 
 /// Why the bytes of an extra inhabitant are not known.
 public enum ExtraInhabitantError: Error, Sendable, Hashable {
-    /// The type's own layout is not known.
     case layoutUnknown(LayoutUnknownReason)
-    /// The type has only `count` extra inhabitants.
     case indexOutOfRange(count: Int)
-    /// The image is not arm64 or arm64e, the only architectures the values are verified on.
     case unsupportedArchitecture
-    /// A multi-payload enum, whose extra inhabitants are spread over spare bits.
     case multiPayloadEnum(qualifiedTypeName: String)
-    /// A type imported from C: the image records how many there are, not which.
     case importedType(qualifiedTypeName: String)
-    /// An enum without a field descriptor, which may be an `@objc` one.
     case missingFieldDescriptor(qualifiedTypeName: String)
-    /// A type of a kind no rule covers.
     case unsupportedTypeKind(nodeKindName: String)
-    /// The rules and the layout engine disagree on how many there are.
     case countMismatch(derivedCount: Int, layoutCount: Int)
+    case unreadableRecord(description: String)
 }
 
 /// The layout of `Optional<Wrapped>` and how it spells `nil`.
 public struct StaticOptionalLayout: Sendable, Hashable {
     public enum NoneEncoding: Sendable, Hashable {
-        /// `Wrapped` has no extra inhabitant: a tag byte follows it, 1 for `nil`, 0 otherwise.
+        /// A tag byte follows the wrapped value, 1 for `nil` and 0 otherwise.
         case tagByte(offset: Int)
-        /// `nil` is the first extra inhabitant of `Wrapped`.
         case extraInhabitant(FixedBytePattern)
-        /// The size is known, the bytes are not.
         case unresolved(ExtraInhabitantError)
     }
 
@@ -264,39 +260,38 @@ public struct StaticOptionalLayout: Sendable, Hashable {
     public let wrappedLayout: StaticTypeLayout
     public let noneEncoding: NoneEncoding
 
-    /// The bytes compiled code looks at to tell `nil` from a value.
+    /// The bytes compiled code looks at to tell `nil` from a value. A value
+    /// other than `nil` never holds them.
     public var testedNonePattern: FixedBytePattern? { get }
 
     /// Every byte of the value after code that knows its layout stored `nil`.
-    /// Generic code, and another module's code handling a resilient type,
-    /// stores through a value witness, which writes the tested bytes alone
-    /// when `nil` is an extra inhabitant.
     public var storedNoneBytes: [UInt8]? { get }
 }
 
 extension StaticLayoutCalculator {
-    /// The layout of `Optional` around the type `wrappedTypeNode` names.
-    ///
-    /// Throws ``ExtraInhabitantError/layoutUnknown(_:)`` when that type's own
-    /// layout is not known.
+    /// `wrappedTypeNode` is the type inside the `Optional`.
     public func optionalLayout(
         forWrappedTypeNode wrappedTypeNode: Node,
+        inContextOfDescriptor contextDescriptor: TypeContextDescriptorWrapper? = nil,
         genericArgumentBinding binding: GenericArgumentBinding? = nil
-    ) throws -> StaticOptionalLayout
+    ) throws(ExtraInhabitantError) -> StaticOptionalLayout
 
+    /// `mangledTypeName` names the `Optional` itself; `nil` when it names
+    /// something else.
     public func optionalLayout(
-        forWrappedMangledTypeName mangledTypeName: MangledName,
+        forMangledTypeName mangledTypeName: MangledName,
+        inContextOfDescriptor contextDescriptor: TypeContextDescriptorWrapper? = nil,
         genericArgumentBinding binding: GenericArgumentBinding? = nil
-    ) throws -> StaticOptionalLayout
+    ) throws(ExtraInhabitantError) -> StaticOptionalLayout?
 
-    /// The bytes of extra inhabitant number `index` of the type `typeNode`
-    /// names, counted from 0. Throws an ``ExtraInhabitantError`` when they
-    /// are not known.
+    /// The extra inhabitants of a type are consecutive little-endian integers in
+    /// the same bytes: number `index` is number 0 plus `index`.
     public func extraInhabitantPattern(
         at index: Int,
         ofTypeNode typeNode: Node,
+        inContextOfDescriptor contextDescriptor: TypeContextDescriptorWrapper? = nil,
         genericArgumentBinding binding: GenericArgumentBinding? = nil
-    ) throws -> FixedBytePattern
+    ) throws(ExtraInhabitantError) -> FixedBytePattern
 }
 ```
 
@@ -326,7 +321,7 @@ extension StaticTypeLayoutResolver {
 - 挑字段只比个数，用布局求解器给的 `extraInhabitantCount`；只有被挑中的字段才需要求取值。所以别的字段里有多 payload 枚举不碍事，被挑中的恰好是它才返回「不知道」。
 - 从 C 导入的 struct 用 `hasForeignMetadataInitialization` 认；带 `@_alignment` 的原生 struct 也有整体布局记录，但它有完整的字段记录，照常按字段算。
 - `Optional<T>` 的个数为 0 时根本不问取值求解器，所以 `@objc` 枚举、从 C 导入且没有 extra inhabitant 的 struct 都能直接答 tag byte。这条路不涉及指针规则，不受架构限制。
-- 枚举投影把 `FixedBytePattern.bytes` 与追加的 tag byte（为 0）合起来交给现有的 `applyingExactCasePatterns(_:)`，`EnumCaseProjection` 不改。
+- 枚举投影把求出的字节与追加的 tag byte（为 0）合起来交给现有的 `applyingExactCasePatterns(_:)`，`EnumCaseProjection` 不改。
 
 `--emit-enum-layout` 改前与改后（`SwiftFixture.Enums.SinglePayloadEnumTest`，payload 是 `String`）：
 
@@ -435,7 +430,7 @@ C1. **检查点：真实框架上没有一个答错** —— 依赖：步骤 2�
 
 ## 后续项
 
-- **多 payload 枚举的取值**：规则在 `GenEnum.cpp:5850`，spare bit 掩码 `__swift5_mpenum` 里有；届时 `FixedBytePattern.bitMask(atByteOffset:)` 会出现不是 0 也不是 `0xFF` 的值，接口不用改。等反编译器碰到真实例子再做。
+- **多 payload 枚举的取值**：规则在 `GenEnum.cpp:5850`，spare bit 掩码 `__swift5_mpenum` 里有；届时 `FixedByte.bitMask` 会出现不是 `0xFF` 的值，接口不用改；但它的取值不是连续整数，`extraInhabitantPattern(at:)` 文档里「第 k 个是起点加 k」那句要跟着改。等反编译器碰到真实例子再做。
 - **x86_64**：类引用那一行的步长改成 2 即可，等有人要。
 - **给可选字段打印 `nil` 的字节**：等反编译器用下来觉得有用，再加进 `--emit-type-layout`。
 
@@ -451,3 +446,7 @@ C1. **检查点：真实框架上没有一个答错** —— 依赖：步骤 2�
 | 2026-12-26 | 命令行不加新选项 | `--emit-enum-layout` 原本就承诺这些字节 |
 | 2026-12-26 | 可选工序：每步带验收，没做独立方案对比 | 验收方式由提出需求的一方点名要求 |
 | 2026-12-26 | 可选的 `unowned(unsafe)` 引用返回「不知道」 | 实测编译器的常量路径与 value witness 对不上（1 与 0），没有唯一正确的答案 |
+| 2026-12-26 | 用户批准，开始实现 | 选「做，常见的都带上」：步骤 3 一起做，命令行不加新选项；每步带验收，在当前会话里做 |
+| 2026-12-26 | 按名字查的入口收 `Optional` 本身，两个入口都带上下文描述符 | 使用方提出：字段记录里存的就是 `X?`，剥不掉外层；`Element?` 要靠声明它的类型才知道是引用。否了 `forWrappedMangledTypeName` |
+| 2026-12-26 | `FixedBytePattern` 改成按偏移排好的字节数组，每个字节自带掩码；入口写成 `throws(ExtraInhabitantError)` | 使用方提出：以后加多 payload 枚举时含义不用变；原因与 `.unresolved` 是同一个类型，不必再转 |
+| 2026-12-26 | 测试都在本机跑，不发到公司那台 | 发过去要先推功能分支，会把 `next` 上还没推送的提交一起公开 |

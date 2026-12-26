@@ -1,7 +1,7 @@
 # `StaticTypeLayoutResolver`
 
 > 类型参考文档（type reference），属于 [SwiftLayout 模块](../SwiftLayout.md)，随代码维护。读者：维护者。
-> 文件：`Sources/Analysis/SwiftLayout/StaticTypeLayoutResolver.swift`，配套 `StaticTypeLayout.swift`、`KnownLayoutTable.swift`、`BuiltinTypeLayoutIndex.swift`、`EnumLayoutBridge.swift`、`ExistentialLayoutBridge.swift`、`DependentMemberTypeBridge.swift`。
+> 文件：`Sources/Analysis/SwiftLayout/StaticTypeLayoutResolver.swift`，配套 `StaticTypeLayout.swift`、`KnownLayoutTable.swift`、`BuiltinTypeLayoutIndex.swift`、`EnumLayoutBridge.swift`、`ExistentialLayoutBridge.swift`、`DependentMemberTypeBridge.swift`、`ExtraInhabitantBridge.swift`、`ExtraInhabitantRun.swift`。
 
 ## 它是什么
 
