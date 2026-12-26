@@ -11,4 +11,11 @@ public enum RelationshipSearchScope: Sendable, Hashable {
     /// An image goes by its path. Of two with one path, as two slices of a fat
     /// file or two caches' builds of a framework, the first is searched.
     case images(additional: [MachOSource] = [])
+    /// Every image of the dyld shared cache the request's image comes from; for
+    /// a file, the file and every image of the running system's cache.
+    ///
+    /// Takes minutes: there are thousands. One that cannot be read is reported
+    /// and passed over instead of ending the search, and the report says how
+    /// many there were.
+    case entireDyldSharedCache
 }

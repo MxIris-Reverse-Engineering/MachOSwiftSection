@@ -627,6 +627,9 @@ swift-section relationships NSView --uses-system-dyld-shared-cache -n AppKit
 # In several; the first line of the output says which were searched
 swift-section relationships NSView --uses-system-dyld-shared-cache -n AppKit --search-image SwiftUI --search-image WebKit
 
+# In every image of the system's dyld shared cache
+swift-section relationships NSControl --uses-system-dyld-shared-cache -n AppKit --search-entire-cache
+
 # Everything below a protocol, as JSON
 swift-section relationships NSTableViewDataSource --recursive --json --uses-system-dyld-shared-cache -n AppKit
 
@@ -634,7 +637,11 @@ swift-section relationships NSTableViewDataSource --recursive --json --uses-syst
 swift-section relationships MyApp.Panel --search-image /path/to/Kit.framework/Kit /path/to/MyApp
 ```
 
-Only the images named are searched, not the ones they link, so finding nothing means nothing in those. `--search-image` takes a name when the image comes from a dyld shared cache, and otherwise a path (anything with a slash in it); an image that cannot be found is an error rather than one image fewer. The type is named as for `hierarchy`, and need not be declared in an image searched: `relationships NSObject -n AppKit` lists AppKit's subclasses of it. A type conforming to a refining protocol is not listed for the protocol it refines unless its metadata records that conformance as well, which it does for a Swift conformance and not for an Objective-C class adopting a protocol; `--recursive` shows both.
+Only the images named are searched, not the ones they link, so finding nothing means nothing in those. `--search-image` takes a name when the image comes from a dyld shared cache, and otherwise a path (anything with a slash in it); an image that cannot be found is an error rather than one image fewer.
+
+`--search-entire-cache` searches every image of the dyld shared cache the image comes from; for a standalone binary, the binary and the running system's cache. It cannot be combined with `--search-image`. It takes 7 to 9 minutes and 650 MB of memory for the 4,115 images of macOS 27.2 on an M3 Ultra. The first line then has the number of images and the path of the cache, `--json` every image, and progress goes to stderr. An image that cannot be read does not end the search: it is named on stderr, and the first line counts it (`; 2 more could not be read in full`).
+
+The type is named as for `hierarchy`, and need not be declared in an image searched: `relationships NSObject -n AppKit` lists AppKit's subclasses of it. A type conforming to a refining protocol is not listed for the protocol it refines unless its metadata records that conformance as well, which it does for a Swift conformance and not for an Objective-C class adopting a protocol; `--recursive` shows both.
 
 #### transformer - Customize Comment Formats
 

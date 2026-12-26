@@ -12,7 +12,9 @@ public enum TypeRelationshipsRequestError: Error, LocalizedError, Sendable, Equa
     public var errorDescription: String? {
         switch self {
         case .typeNotFound(let name, let searchedImagePaths):
-            "No class, protocol, struct or enum named '\(name)' in \(searchedImagePaths.count == 1 ? "the image" : "the \(searchedImagePaths.count) images") searched: \(searchedImagePaths.joined(separator: ", "))"
+            "No class, protocol, struct or enum named '\(name)' in \(searchedImagePaths.count == 1 ? "the image" : "the \(searchedImagePaths.count) images") searched"
+                // Not an entire dyld shared cache's thousands.
+                + (searchedImagePaths.count > 20 ? "." : ": \(searchedImagePaths.joined(separator: ", "))")
         case .searchImageNotReadable(let source, let reason):
             "The image to search '\(source.imageDescription)' could not be read: \(reason)"
         }

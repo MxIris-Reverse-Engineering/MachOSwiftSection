@@ -106,6 +106,8 @@ let request = TypeRelationshipsRequest(
 try await request.run(output: output)
 ```
 
+`.entireDyldSharedCache` 搜 `source` 所在 cache 的全部镜像；`source` 是文件时，搜这个文件加上运行系统 cache 的全部镜像。镜像一次读一个，放掉索引才打开下一个，所以一个镜像留在内存里的是它的类型名与关系。为别的镜像所链接的镜像建的缓存也会留着，直到宿主调用 `SharedCacheRegistry.shared.evictImagesWithoutLiveOwners()`（`@_spi(Internals) import MachOCaches`）。macOS 27.2 的 4,115 个镜像在 M3 Ultra 上要 7 到 9 分钟、650 MB 内存。每一百个镜像报一条进度；取消 task 时抛 `CancellationError`。这个范围里某个镜像读不出来不算错误：警告里点名，文本报告的头一行计数，JSON 里列出。JSON 多一个键 `searchedDyldSharedCache`，含 cache 的 `path` 与 `incompletelyReadImagePaths`；列在那里的不在 `searchedImagePaths` 里。索引事件的处理器在这个范围里只收到出错的事件，不收每个镜像的小结。
+
 二进制用 `MachOSource` 指明：瘦或胖的文件、dyld shared cache 文件里的一个镜像、或运行系统 cache 里的一个镜像。`snapshot`、`diff`、`evolution` 收 `SnapshotSource.path`，它可以指向二进制，也可以指向 snapshot 文档；和命令行一样，按文件第一个非空白字节区分。
 
 ## 输出端契约

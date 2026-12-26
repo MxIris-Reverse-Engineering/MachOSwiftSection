@@ -3,7 +3,7 @@
 import Foundation
 import MachOFoundation
 import MachOKit
-import SwiftSectionKit
+@testable import SwiftSectionKit
 import Testing
 import TypeRelationships
 
@@ -121,6 +121,21 @@ struct TypeRelationshipsRequestTests {
         """)
     }
 
+    /// Written by hand, for one image searched and for several.
+    @Test("A listed type none of the images searched declares says so, which is no failed lookup as in a hierarchy", arguments: [
+        (["/a/libBase.dylib"], "- (not declared in the image searched)"),
+        (["/a/libBase.dylib", "/b/libOther.dylib"], "- (not declared in the images searched)"),
+    ])
+    func undeclaredType(searchedImagePaths: [String], expectedImage: String) {
+        let listedType = RelatedType(kind: .objcClass, name: "NSURL", qualifiedName: "NSURL", imagePath: nil)
+        let document = RelationshipReportDocument(
+            searchedImagePaths: searchedImagePaths,
+            results: [.init(type: RelatedType(kind: .objcProtocol, name: "Writing", qualifiedName: "Writing", imagePath: "/a/libBase.dylib"), nodes: [RelationshipNode(type: listedType)])]
+        )
+        #expect(document.relationshipsText(isRecursive: false).hasSuffix("\nWriting (Objective-C protocol, libBase.dylib)\n  NSURL  \(expectedImage)"))
+        #expect(document.hierarchyText.hasSuffix("\n  NSURL           - (declaring image not found)"))
+    }
+
     // MARK: - Images
 
     @Test("A type another image declares is found, and that image is not indexed for it")
@@ -219,6 +234,7 @@ struct TypeRelationshipsRequestTests {
         let product = try await Self.output(of: "Writable", and: [.dependent, .unrelated], isRecursive: true, report: .json).printedProduct
         let document = try JSONDecoder().decode(DecodedRelationshipReport.self, from: Data(product.utf8))
         #expect(document.formatVersion == 1)
+        #expect(document.searchedDyldSharedCache == nil)
         #expect(Set(document.searchedImagePaths) == Set(try TypeHierarchyFixture.Image.allCases.map(TypeHierarchyFixture.path(of:))))
 
         let result = try #require(document.results.first)

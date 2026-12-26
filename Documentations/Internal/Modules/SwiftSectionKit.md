@@ -34,7 +34,7 @@ SwiftSectionKit 是 `swift-section` 每个子命令的库版本：一个子命�
 | 输入 | `Inputs/`：`Architecture`、`MachOSource`、`SnapshotSource` | 唯一的镜像加载器；snapshot 文档或二进制 |
 | Swift 侧请求 | `Swift/`：`DumpRequest`、`InterfaceRequest`、`ABISnapshotRequest`、`ABIDiffRequest`、`ABIEvolutionRequest`、`TransformerRequests`；共用的 `ABISnapshotLoading`、`DependencySearchPathUsage`、`CommentTransformerApplication`、`PrivateDeclarationSourceFileRecovery` | `dump`、`interface`、`snapshot`、`diff`、`evolution`、`transformer` |
 | ObjC 侧请求 | `ObjC/`：`ObjCInterfaceSession`（含 `ObjCDeclarationKind`）、`ObjCDumpRequest`、`ObjCInterfaceRequest`、`ObjCAPIRequests`（snapshot / diff / evolution 与 `ObjCAPISnapshotLoading`）、`SDKSwiftImportNotesSource` | `objc` 的五个子命令；`--mark-sdk-swift-names` 读 SDK 的 API notes |
-| 类型关系请求 | `Relationships/`：`TypeHierarchyRequest`、`TypeRelationshipsRequest`（含 `RelationshipSearchScope`）；共用的 `RelationshipReport`（含 `RelationshipReportDocument`）、`RelationshipGraphLoader`、`TypeRelationshipsRequestError` | `hierarchy`、`relationships` |
+| 类型关系请求 | `Relationships/`：`TypeHierarchyRequest`、`TypeRelationshipsRequest`（含 `RelationshipSearchScope`，搜整个 cache 用的 `DyldSharedCacheImages`、`IndexingFailureHandler`）；共用的 `RelationshipReport`（含 `RelationshipReportDocument`）、`RelationshipGraphLoader`、`TypeRelationshipsRequestError` | `hierarchy`、`relationships` |
 | CLI 包装层 | `Sources/Executables/swift-section/`：`Commands/`、`ObjC/`（各命令的 `makeRequest()` + `run()`）、`Models/`（选项组、`CommandLineSupport`：flag → `MachOSource`、错误翻译、`ExpressibleByArgument`）、`Output/StandardStreamOutput` | flag 映射、错误翻译、流路由、退出码 |
 
 ## 重要类型
@@ -45,7 +45,7 @@ SwiftSectionKit 是 `swift-section` 每个子命令的库版本：一个子命�
 
 ## 类型关系请求
 
-两个请求方向相反。往上有尽头，所以 `TypeHierarchyRequest` 跟到依赖里去：载入给定镜像、按名字选类型、补上依赖里声明的层级，然后渲染。往下没有尽头，任何镜像都可能有一个子类，所以 `TypeRelationshipsRequest` 只搜调用方点名的镜像，不补依赖，并在报告里写明搜了哪些。
+两个请求方向相反。往上有尽头，所以 `TypeHierarchyRequest` 跟到依赖里去：载入给定镜像、按名字选类型、补上依赖里声明的层级，然后渲染。往下没有尽头，任何镜像都可能有一个子类，所以 `TypeRelationshipsRequest` 只搜调用方点名的镜像或一整个 cache，不补依赖，并在报告里写明搜了哪些。
 
 两边共用的：
 
@@ -63,6 +63,12 @@ SwiftSectionKit 是 `swift-section` 每个子命令的库版本：一个子命�
 
 - **名字在全部搜过的镜像里查，索引完再查**。被查的类型只被引用、没有镜像声明时照样回答（在 AppKit 里查 `NSObject` 的子类），报告的头一行写 `not declared in the images searched`，不为它去索引依赖。
 - **要搜的镜像先全部打开，再开始索引**。有一个打不开就抛 `searchImageNotReadable`，不会先白白索引完前面的，也不会少搜一个却给出看似完整的报告。
+- **搜整个 cache（`.entireDyldSharedCache`）时镜像逐个打开**：`DyldSharedCacheImages` 只列路径与打开的办法，`RelationshipGraphLoader.searchImages(_:)` 处理完一个、放掉索引和 `MachOFile` 才打开下一个。点名搜的镜像要先全部打开（见上一条），几千个不能这样做。旧系统（iOS 12 及以前）的 cache 会把同一个镜像按符号链接的路径重复列出，按地址去重。
+- **没有任何关系元数据的镜像不建索引**，但算搜过：`hasRelationshipMetadata` 看的是 ObjC 类、协议、分类列表与 Swift 类型、协议、遵守记录这几个节。图里没有它们的表，所以搜过哪些镜像由 loader 自己记，不问图。
+- **读失败不只看有没有抛错**：索引器读不出某个节时照样继续，只发一个 `extractionFailed` 事件，表里就悄悄少一块。`IndexingFailureHandler` 听着这些事件，这样的镜像保留读到的部分，计入「没读全」。它只把出错的事件转给宿主，不然每个镜像十来行小结，几千个镜像就是几万行。
+- **没读全的镜像不算搜过**：文本首行写 `; N more could not be read in full`，JSON 里 `searchedDyldSharedCache.incompletelyReadImagePaths` 与 `searchedImagePaths` 不重叠。
+- **实测**：macOS 27.2 的 4,115 个镜像在 M3 Ultra 上 396 到 527 秒，随机器忙闲变化（CPU 时间 430 到 475 秒）；其中 798 个没有元数据、直接跳过，没有读不全的。一趟 396 秒的分布：建 Swift 索引 345 秒、ObjC 索引 37 秒、Swift 建表 12 秒，查询与打印 0.01 秒，`--recursive --json` 也只有 1.6 秒，所以图不需要跨镜像的合并索引。最慢的 UIKitCore（Catalyst）6 秒。
+- **内存**：peak memory footprint 590 到 665 MB。前 200 个镜像后 142 MB、1,000 个后 305 MB、2,000 个后 429 MB、4,000 个后约 560 MB，越往后越平。结尾的约 560 MB 里 300 MB 上下是图里的名字表；另外约 250 MB 是缓存：索引一个镜像时会去读它链接的镜像，为那些镜像建的符号表、demangle 结果与布局索引不属于任何 indexer，`SharedCacheRegistry` 照规矩不淘汰（1,368 个镜像有这样的条目）。声明索引本身没有留下的。每 100 个镜像调一次 `evictImagesWithoutLiveOwners()`，峰值少约 90 MB、多花约 30 秒，还会清掉宿主自己的条目，所以没有这样做。常驻内存有 6 GB 多，那是映射进来的 cache 文件，不是分配的内存。
 - **请求的镜像来自 cache 时，`.file` 的路径先当 install path 在那个 cache 里找**，找不到才读文件：系统框架在磁盘上没有自己的文件。同一个 cache 文件不重复打开。
 - **`isRecursive` 对协议是两种关系叠在一起**：每个协议下面先列遵守它的类型，再列细化它的协议。细化关系来自 `descendants(of:)`，遵守者每个协议各问一次 `conformers(to:)`。
 - **遵守不沿细化关系向上推导**：只列记录里写着遵守这个协议的类型。编译器会替 Swift 类型把隐含的遵守也写成记录，Objective-C 的类只记自己写出的协议，所以采纳了子协议的类要在 `--recursive` 的树里那个子协议下面找。
@@ -88,7 +94,7 @@ SwiftSectionKit 是 `swift-section` 每个子命令的库版本：一个子命�
 
 ## 测试锚点
 
-- `Tests/SwiftSectionKitTests/`：每个请求对 SwiftFixture 或现编 fixture 端到端跑，加纯逻辑（`MachOSourceTests`、`InterfaceAnnotationStyleTests`、从 CLI 搬来的 `ObjCDumpDiagnosticsTests`）。测试用的输出端 `RecordingOutput` / `DeclarationRecordingOutput` 在 `Support/`。`RelationshipRequestTests`（`hierarchy`）与 `TypeRelationshipsRequestTests`（`relationships`）共用现编的三个镜像（`TypeHierarchyFixture`），断言报告全文与索引了哪几个镜像。各套件钉住什么列在类型文档里：请求的见 [`DumpRequest`](SwiftSectionKit/DumpRequest.md#测试)。
+- `Tests/SwiftSectionKitTests/`：每个请求对 SwiftFixture 或现编 fixture 端到端跑，加纯逻辑（`MachOSourceTests`、`InterfaceAnnotationStyleTests`、从 CLI 搬来的 `ObjCDumpDiagnosticsTests`）。测试用的输出端 `RecordingOutput` / `DeclarationRecordingOutput` 在 `Support/`。`RelationshipRequestTests`（`hierarchy`）与 `TypeRelationshipsRequestTests`（`relationships`）共用现编的三个镜像（`TypeHierarchyFixture`），断言报告全文与索引了哪几个镜像。`EntireDyldSharedCacheSearchTests` 把现编的镜像当作 cache 里的来搜，本机 cache 只搜头几个镜像。各套件钉住什么列在类型文档里：请求的见 [`DumpRequest`](SwiftSectionKit/DumpRequest.md#测试)。
 - `Tests/SwiftSectionCommandTests/`：包装层。`CommandRequestMappingTests`（flag → 请求）、`CommandLineErrorTranslationTests`（库错误 → 历史文案与退出码）、`StandardStreamOutputTests` 与同文件的 `CommandLineStreamWriteScanTests`（见 [`SwiftSectionOutput`](SwiftSectionKit/SwiftSectionOutput.md#测试)），以及各 `…FlagTests` / `…ValidationTests` 与原有的解析测试。
 - `PrintFailureEventTests.libraryModulesWriteToNoProcessStream`（SwiftInterfaceTests）：豁免名单只有 `swift-section` 和 `SwiftSectionTestingSupport`，`SwiftSectionKit` 自动被扫描。
 

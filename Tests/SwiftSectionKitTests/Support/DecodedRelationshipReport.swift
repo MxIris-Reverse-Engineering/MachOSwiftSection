@@ -8,7 +8,13 @@ struct DecodedRelationshipReport: Decodable {
         let nodes: [RelationshipNode]
     }
 
+    struct SearchedDyldSharedCache: Decodable, Equatable {
+        let path: String
+        let incompletelyReadImagePaths: [String]
+    }
+
     let formatVersion: Int
     let searchedImagePaths: [String]
+    let searchedDyldSharedCache: SearchedDyldSharedCache?
     let results: [Result]
 }

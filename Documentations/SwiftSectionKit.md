@@ -106,6 +106,8 @@ let request = TypeRelationshipsRequest(
 try await request.run(output: output)
 ```
 
+`.entireDyldSharedCache` searches every image of the cache `source` comes from; for a file, the file and every image of the running system's cache. The images are read one at a time, and an index is released before the next image is opened, so what stays in memory of an image is the names of its types and what they derive from. The per-image caches built for the images other images link stay as well, until a host calls `SharedCacheRegistry.shared.evictImagesWithoutLiveOwners()` (`@_spi(Internals) import MachOCaches`). It takes 7 to 9 minutes and 650 MB of memory for the 4,115 images of macOS 27.2 on an M3 Ultra. Progress arrives as a diagnostic every hundred images; cancelling the task ends the search with a `CancellationError`. An image that cannot be read is no error in this scope: a warning names it, the first line of the text report counts it, and the JSON lists it. That JSON has one more key, `searchedDyldSharedCache`, with the `path` of the cache and the `incompletelyReadImagePaths`; what is listed there is not in `searchedImagePaths`. An indexing-event handler hears only what goes wrong in this scope, not the summary of every image.
+
 A binary is named by a `MachOSource` — a thin or fat file, an image inside a dyld shared cache file, or an image of the running system's cache. `snapshot`, `diff` and `evolution` take `SnapshotSource.path`, which may name a binary or a snapshot document; the file's first non-whitespace byte tells them apart, as on the command line.
 
 ## The output contract

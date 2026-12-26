@@ -15,6 +15,8 @@ struct RelationshipsCommand: AsyncParsableCommand {
         Only the named image is searched, and the ones added with \
         --search-image: the images it links are not. The first line of the \
         output says which were, and finding nothing means nothing in those.
+        --search-entire-cache searches every image of a dyld shared cache, \
+        which takes minutes.
         """
     )
 
@@ -31,6 +33,9 @@ struct RelationshipsCommand: AsyncParsableCommand {
     @Option(name: .customLong("search-image"), help: "Another image to search, repeatable. A name, spelled as for --cache-image-name, is looked up in the dyld shared cache the image comes from; anything with a slash in it is a path, of an image of that cache or else of a Mach-O file, whose slice --architecture picks.", completion: .file())
     var searchImages: [String] = []
 
+    @Flag(name: .long, help: "Search every image of the dyld shared cache the image comes from; for a Mach-O file, the file and every image of the current system's cache. Takes minutes, with progress on stderr. An image that cannot be read is reported there and skipped, and the first line of the output counts those.")
+    var searchEntireCache: Bool = false
+
     @Flag(name: .long, help: "Print the result as JSON.")
     var json: Bool = false
 
@@ -38,6 +43,9 @@ struct RelationshipsCommand: AsyncParsableCommand {
     var outputPath: String?
 
     mutating func validate() throws {
+        guard !searchEntireCache || searchImages.isEmpty else {
+            throw ValidationError("--search-image cannot be used with --search-entire-cache: one adds single images to the one named, the other searches every image of the dyld shared cache instead.")
+        }
         // Without an image at all the usual error says what is missing.
         guard machOOptions.filePath != nil, !machOOptions.isDyldSharedCache, !machOOptions.usesSystemDyldSharedCache else { return }
         for searchImage in searchImages where !Self.isPath(searchImage) {
@@ -51,7 +59,9 @@ struct RelationshipsCommand: AsyncParsableCommand {
         return TypeRelationshipsRequest(
             typeName: typeName,
             source: source,
-            searchScope: .images(additional: searchImages.map { searchImageSource(for: $0, besides: source) }),
+            searchScope: searchEntireCache
+                ? .entireDyldSharedCache
+                : .images(additional: searchImages.map { searchImageSource(for: $0, besides: source) }),
             isRecursive: recursive,
             report: json ? .json : .text,
             destination: outputPath.map { .file(path: $0) } ?? .output

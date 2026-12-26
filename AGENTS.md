@@ -113,7 +113,7 @@ swift run swift-section snapshot <binary>             # persist an ABI baseline 
 swift run swift-section diff <old> <new>              # two-sided ABI diff; either side may be a snapshot
 swift run swift-section evolution <v1> <v2> …         # N-version lineage
 swift run swift-section hierarchy <type> <binary>      # superclasses / refined / conformed protocols, across images
-swift run swift-section relationships <type> <binary>  # subclasses / conforming types, in the images named only
+swift run swift-section relationships <type> <binary>  # subclasses / conforming types, in the images named only, or --search-entire-cache
 swift run swift-section transformer tokens            # also: templates | config — the discovery surface
 swift run swift-section objc dump <binary>            # the Objective-C side: dump | interface | snapshot | diff | evolution
 

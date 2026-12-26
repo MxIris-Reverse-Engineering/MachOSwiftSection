@@ -1,0 +1,49 @@
+import MachOSwiftSection
+import SwiftDeclaration
+
+/// Hears what indexing one of many images dispatches, and passes on to the
+/// host only what went wrong: a dozen lines on every image that went well would
+/// bury it.
+///
+/// It also keeps what a relationship table comes out short for. Indexing goes
+/// on without a list it cannot read, so nothing else tells such a table from
+/// that of an image with fewer types.
+///
+/// Without a lock of its own: events are delivered one at a time, and
+/// `relationshipFailureDescriptions` is read once indexing is over.
+final class IndexingFailureHandler: SwiftIndexEvents.Handler {
+    /// Logs a failure when the host has no handler, as an indexer's own does.
+    private let hostDispatcher = SwiftIndexEvents.Dispatcher()
+
+    private(set) var relationshipFailureDescriptions: [String] = []
+
+    init(hostHandlers: [any SwiftIndexEvents.Handler]) {
+        hostDispatcher.addHandlers(hostHandlers)
+    }
+
+    func handle(event: SwiftIndexEvents.Payload) {
+        // Not having a section is no failure: most images lack some.
+        if case .extractionFailed(_, MachOSwiftSectionError.sectionNotFound) = event { return }
+        guard let failureDescription = event.unhandledFailureDescription else { return }
+        if event.leavesOutRelationships {
+            relationshipFailureDescriptions.append(failureDescription)
+        }
+        hostDispatcher.dispatch(event)
+    }
+}
+
+extension SwiftIndexEvents.Payload {
+    /// Whether the event reports the loss of a type, a protocol or a
+    /// conformance, rather than of something a relationship does not depend on.
+    fileprivate var leavesOutRelationships: Bool {
+        switch self {
+        case .extractionFailed(.swiftTypes, _), .extractionFailed(.swiftProtocols, _), .extractionFailed(.protocolConformances, _),
+             .typeProcessingFailed, .protocolProcessingFailed, .conformanceProcessingFailed:
+            true
+        case .renderingDegraded(let context, _):
+            context.source == .subclassMap
+        default:
+            false
+        }
+    }
+}

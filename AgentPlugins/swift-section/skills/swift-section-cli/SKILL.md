@@ -69,7 +69,7 @@ missing, say so rather than silently producing a weaker answer — the alternati
 | Freeze today's ABI so a future build can be compared without keeping the binary | `snapshot` |
 | How did this API evolve across N OS versions? | `evolution` |
 | What does this class inherit from, what does this protocol refine, what does this struct or enum conform to — across images? | `hierarchy` |
-| Who subclasses this class, who conforms to this protocol — in these images? | `relationships` |
+| Who subclasses this class, who conforms to this protocol — in these images, or in the whole system? | `relationships` |
 | Reformat the memory-layout comments the two above emit | `transformer` |
 | Objective-C headers, IMP addresses, or an Objective-C API diff (0.20.0+, formerly the separate `objc-section` executable) | `objc` — read `references/objc.md` first |
 
@@ -538,11 +538,12 @@ swift-section hierarchy MyApp.SidePanel /path/MyApp --json -o side-panel.json
 swift-section relationships NSView --uses-system-dyld-shared-cache -n AppKit --search-image SwiftUI
 swift-section relationships NSTableViewDataSource --recursive --uses-system-dyld-shared-cache -n AppKit
 swift-section relationships MyApp.Panel /path/MyApp --search-image /path/Kit.framework/Kit --json
+swift-section relationships NSControl --uses-system-dyld-shared-cache -n AppKit --search-entire-cache --json -o controls.json
 ```
 
 - The opposite of `hierarchy`: a class's direct subclasses, a protocol's conforming types. The type is
   named the same way and comes first, and every type of the name gets a block headed by its kind.
-- **It searches the images you name and no others, by default one.** The images they link are not
+- **Without `--search-entire-cache` it searches the images you name and no others, by default one.** The images they link are not
   added, so "No subclasses in the image searched" says nothing about the rest of the system. The first
   line of the output (`searchedImagePaths` in the JSON) lists what was searched; repeat that list when
   you report an answer. Add images with `--search-image`, repeatable.
@@ -550,6 +551,16 @@ swift-section relationships MyApp.Panel /path/MyApp --search-image /path/Kit.fra
   `-n` does. Anything with a slash is a path: the install path of an image of that cache, else a file.
   A name beside a standalone file is a usage error (exit status 64); an image that is not found is an
   error (1), before anything is indexed.
+- **`--search-entire-cache` answers for the whole system**: every image of the cache the named image
+  comes from (which one you name does not matter then, but one is required), or for a standalone file
+  that file and the running system's cache. It takes minutes (7 to 9, and 650 MB of memory, for the
+  4,115 images of macOS 27.2 on an M3 Ultra; longer on a slower Mac). Run it in the background, write the
+  result with `-o`, and query the JSON instead of searching again. Together with `--search-image` it is
+  a usage error (64). When a few images will do, name them instead.
+- With it the first line has a count and the cache's path, not the names. If it ends in
+  `; N more could not be read in full`, the answer may lack types of those N images: stderr names them,
+  and the JSON has them in `searchedDyldSharedCache.incompletelyReadImagePaths`. Progress on stderr is a
+  line per hundred images.
 - The type need not be declared in an image searched, only referred to by one: `NSObject` with
   `-n AppKit` works, and its header says `not declared in the image searched`. A name no image has is an
   error (exit status 1) listing them.

@@ -1,6 +1,7 @@
 import Foundation
 import MachOFoundation
 import MachOKit
+import MachOKitExtensions
 import TypeRelationships
 
 /// `swift-section relationships`: print what derives from a type — a class's
@@ -8,7 +9,7 @@ import TypeRelationships
 ///
 /// The opposite direction of `TypeHierarchyRequest`, and one that has no end of
 /// its own: any image can subclass a class. The answer is that of the images
-/// searched, which the report names.
+/// searched, which the report names; see ``RelationshipSearchScope``.
 public struct TypeRelationshipsRequest: Sendable, Equatable {
     /// A runtime name (`NSView`) or mangled name, else a Swift type's
     /// qualified name (`SwiftUI.View`), else its own name (`View`). The first
@@ -49,21 +50,68 @@ public struct TypeRelationshipsRequest: Sendable, Equatable {
     ///
     /// Throws `TypeRelationshipsRequestError`: `typeNotFound` when no image
     /// searched has a type by the name, and `searchImageNotReadable` before
-    /// anything is indexed when one of the additional images cannot be read.
+    /// anything is indexed when one of the additional images cannot be read. An
+    /// image of `.entireDyldSharedCache` that cannot be read is no error; a
+    /// warning names it.
     public func run(output: some SwiftSectionOutput) async throws {
-        var loader = RelationshipGraphLoader(output: output)
-        for machOFile in try loadSearchedImages() {
-            try await loader.insertImage(machOFile)
+        let machOFile = try source.load()
+        switch searchScope {
+        case .images(let additionalSources):
+            // All of them before the first is indexed, so that a mistyped image
+            // is an error at once rather than after the ones before it.
+            let machOFiles = try [machOFile] + additionalSources.map { try loadAdditionalImage(from: $0, besides: machOFile) }
+            var loader = RelationshipGraphLoader(output: output)
+            for machOFile in machOFiles {
+                try await loader.insertImage(machOFile)
+            }
+            try deliverReport(on: loader, to: output)
+        case .entireDyldSharedCache:
+            if let dyldCache = machOFile.fullCache {
+                try await search(DyldSharedCacheImages(of: dyldCache), output: output)
+            } else if let dyldCache = FullDyldCache.cachedHost {
+                try await search(DyldSharedCacheImages(of: dyldCache), besides: machOFile, output: output)
+            } else {
+                throw MachOSourceError.systemDyldSharedCacheUnavailable
+            }
         }
+    }
 
+    /// Searches `cacheImages` and the file the request names when that is none
+    /// of them, and delivers the report.
+    func search(_ cacheImages: DyldSharedCacheImages, besides standaloneFile: MachOFile? = nil, output: some SwiftSectionOutput) async throws {
+        var loader = RelationshipGraphLoader(output: output)
+        if let standaloneFile {
+            try await loader.insertImage(standaloneFile)
+        }
+        // The file is the one image there can be so far.
+        let standaloneFilePath = loader.searchedImagePaths.first
+        try await loader.searchImages(cacheImages.images)
+        try deliverReport(
+            on: loader,
+            searchedDyldSharedCache: RelationshipReportDocument.SearchedDyldSharedCache(
+                path: cacheImages.cachePath,
+                incompletelyReadImagePaths: loader.incompletelyReadImagePaths.sorted(),
+                standaloneFilePath: standaloneFilePath
+            ),
+            to: output
+        )
+    }
+
+    private func deliverReport(
+        on loader: RelationshipGraphLoader,
+        searchedDyldSharedCache: RelationshipReportDocument.SearchedDyldSharedCache? = nil,
+        to output: some SwiftSectionOutput
+    ) throws {
         let graph = loader.graph
+        let searchedImagePaths = loader.searchedImagePaths.sorted()
         let types = graph.types(named: typeName)
         guard !types.isEmpty else {
-            throw TypeRelationshipsRequestError.typeNotFound(name: typeName, searchedImagePaths: graph.imagePaths)
+            throw TypeRelationshipsRequestError.typeNotFound(name: typeName, searchedImagePaths: searchedImagePaths)
         }
 
         let document = RelationshipReportDocument(
-            searchedImagePaths: graph.imagePaths,
+            searchedImagePaths: searchedImagePaths,
+            searchedDyldSharedCache: searchedDyldSharedCache,
             results: try types.map { RelationshipReportDocument.Result(type: $0, nodes: try nodes(derivingFrom: $0, in: graph)) }
         )
         let text = try document.rendered(as: report) { $0.relationshipsText(isRecursive: isRecursive) }
@@ -71,16 +119,6 @@ public struct TypeRelationshipsRequest: Sendable, Equatable {
     }
 
     // MARK: - Images
-
-    /// All of them before the first is indexed, so that a mistyped image is an
-    /// error at once rather than after the ones before it.
-    private func loadSearchedImages() throws -> [MachOFile] {
-        let machOFile = try source.load()
-        switch searchScope {
-        case .images(let additionalSources):
-            return try [machOFile] + additionalSources.map { try loadAdditionalImage(from: $0, besides: machOFile) }
-        }
-    }
 
     private func loadAdditionalImage(from additionalSource: MachOSource, besides machOFile: MachOFile) throws -> MachOFile {
         let dyldCache = machOFile.fullCache

@@ -5,11 +5,17 @@ import TypeRelationships
 public enum RelationshipReport: Sendable, Hashable {
     /// One line per type: its name, indented by its distance from the type
     /// asked about, then the image declaring it. A `TypeRelationshipsRequest`
-    /// begins with a line naming the images searched.
+    /// begins with a line naming the images searched, or the dyld shared cache
+    /// and the number of its images.
     case text
     /// One object: `formatVersion`, `searchedImagePaths`, and `results` with a
     /// `type` and its `nodes` each, which decode as `TypeRelationships`'
     /// `RelatedType` and `RelationshipNode`.
+    ///
+    /// When an entire dyld shared cache was searched there is a
+    /// `searchedDyldSharedCache` as well, with its `path` and the
+    /// `incompletelyReadImagePaths`: the images that could not be read, or not
+    /// all of them. Those are not among `searchedImagePaths`.
     case json
 }
 
@@ -21,10 +27,30 @@ struct RelationshipReportDocument: Encodable {
         var nodes: [RelationshipNode]
     }
 
+    /// The cache a search went through all images of.
+    struct SearchedDyldSharedCache: Encodable {
+        var path: String
+        /// The images that could not be read, or not all of them. A type of
+        /// theirs can be missing from the results.
+        var incompletelyReadImagePaths: [String]
+        /// The request's own image when it is a file beside the cache.
+        var standaloneFilePath: String?
+
+        // The file is among the paths searched already.
+        private enum CodingKeys: CodingKey {
+            case path
+            case incompletelyReadImagePaths
+        }
+    }
+
     /// Raised when a reader of the current format could not read the new one.
     let formatVersion = 1
 
+    /// Those read in full.
     var searchedImagePaths: [String]
+
+    /// `nil` when the images searched were named one by one.
+    var searchedDyldSharedCache: SearchedDyldSharedCache?
 
     var results: [Result]
 }
@@ -51,7 +77,7 @@ extension RelationshipReportDocument {
     /// nodes underneath.
     var hierarchyText: String {
         results
-            .map { [RelationshipNode(type: $0.type, children: $0.nodes)].text(startingAtDepth: 0) }
+            .map { [RelationshipNode(type: $0.type, children: $0.nodes)].text(startingAtDepth: 0, undeclaredTypeImage: "- (declaring image not found)") }
             .joined(separator: "\n\n")
     }
 
@@ -59,29 +85,42 @@ extension RelationshipReportDocument {
     /// headed by its kind and image. A block without nodes says so, and where:
     /// an image that was not searched may well have some.
     func relationshipsText(isRecursive: Bool) -> String {
-        let imageCount = searchedImagePaths.count
-        let searchedImages = imageCount == 1 ? "the image searched" : "the images searched"
+        let searchedImages = searchedImagePaths.count == 1 ? "the image searched" : "the images searched"
         let blocks = results.map { result in
             let image = result.type.imagePath?.lastPathComponent ?? "not declared in \(searchedImages)"
             let header = "\(result.type.qualifiedName) (\(result.type.kind.reportDescription), \(image))"
             let body = result.nodes.isEmpty
                 ? "  // \(result.type.kind.emptinessDescription(isRecursive: isRecursive, searchedImages: searchedImages))"
-                : result.nodes.text(startingAtDepth: 1)
+                : result.nodes.text(startingAtDepth: 1, undeclaredTypeImage: "- (not declared in \(searchedImages))")
             return header + "\n" + body
         }
-        return "// Searched \(imageCount) \(imageCount == 1 ? "image" : "images"): \(searchedImagePaths.map(\.lastPathComponent).joined(separator: ", "))\n"
-            + blocks.joined(separator: "\n\n")
+        return "// \(searchDescription)\n" + blocks.joined(separator: "\n\n")
+    }
+
+    /// Which images were searched: each by its name, but a cache's by their
+    /// number.
+    private var searchDescription: String {
+        let imageCount = searchedImagePaths.count
+        let images = "Searched \(imageCount) \(imageCount == 1 ? "image" : "images"): "
+        guard let searchedDyldSharedCache else {
+            return images + searchedImagePaths.map(\.lastPathComponent).joined(separator: ", ")
+        }
+        let standaloneFile = searchedDyldSharedCache.standaloneFilePath.map { "\($0.lastPathComponent) and " } ?? ""
+        let incompletelyReadImageCount = searchedDyldSharedCache.incompletelyReadImagePaths.count
+        let incompletelyReadImages = incompletelyReadImageCount == 0 ? "" : "; \(incompletelyReadImageCount) more could not be read in full"
+        return images + standaloneFile + searchedDyldSharedCache.path + incompletelyReadImages
     }
 }
 
 extension [RelationshipNode] {
     /// A line per node, two spaces further in per level, with the images lined
-    /// up in a second column.
-    fileprivate func text(startingAtDepth startingDepth: Int) -> String {
+    /// up in a second column. `undeclaredTypeImage` stands there for a type
+    /// without one.
+    fileprivate func text(startingAtDepth startingDepth: Int, undeclaredTypeImage: String) -> String {
         var rows: [(name: String, image: String)] = []
         func appendRows(for nodes: [RelationshipNode], atDepth depth: Int) {
             for node in nodes {
-                rows.append((String(repeating: "  ", count: depth) + node.type.reportName, node.type.reportImageName))
+                rows.append((String(repeating: "  ", count: depth) + node.type.reportName, node.type.imagePath?.lastPathComponent ?? undeclaredTypeImage))
                 appendRows(for: node.children, atDepth: depth + 1)
             }
         }
@@ -126,10 +165,6 @@ extension RelatedType {
         case .objcProtocol, .swiftProtocol: "protocol \(qualifiedName)"
         case .objcClass, .swiftClass, .swiftStruct, .swiftEnum: qualifiedName
         }
-    }
-
-    fileprivate var reportImageName: String {
-        imagePath?.lastPathComponent ?? "- (declaring image not found)"
     }
 }
 

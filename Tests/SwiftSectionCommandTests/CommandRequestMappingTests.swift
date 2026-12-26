@@ -369,6 +369,26 @@ struct CommandRequestMappingTests {
         })
     }
 
+    @Test("--search-entire-cache searches the cache the image comes from, or a file and the system's")
+    func relationshipsSearchEntireCache() throws {
+        for arguments in [
+            ["NSView", "--uses-system-dyld-shared-cache", "-n", "AppKit", "--search-entire-cache"],
+            ["NSView", "/tmp/dyld_shared_cache_arm64e", "--dyld-shared-cache", "-n", "AppKit", "--search-entire-cache"],
+            ["NSView", "/tmp/Sample", "--search-entire-cache"],
+        ] {
+            #expect(try RelationshipsCommand.parse(arguments).makeRequest().searchScope == .entireDyldSharedCache)
+        }
+    }
+
+    @Test("--search-image beside --search-entire-cache is a usage error that says what each searches", arguments: ["SwiftUI", "/tmp/Kit"])
+    func relationshipsSearchImageBesideTheEntireCache(searchImage: String) {
+        let arguments = ["NSView", "--uses-system-dyld-shared-cache", "-n", "AppKit", "--search-entire-cache", "--search-image", searchImage]
+        #expect(performing: { try RelationshipsCommand.parse(arguments) }, throws: { error in
+            RelationshipsCommand.exitCode(for: error) == .validationFailure
+                && RelationshipsCommand.message(for: error).contains("--search-image cannot be used with --search-entire-cache: one adds single images")
+        })
+    }
+
     @Test("relationships without a type name is a usage error, without an image the usual one")
     func relationshipsRequiredArguments() throws {
         #expect(throws: (any Error).self) { try RelationshipsCommand.parse([]) }

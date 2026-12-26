@@ -4,6 +4,7 @@ import MachOFoundation
 import MachOKit
 import ObjCIndexing
 import ObjCMetadataSource
+import SwiftDeclaration
 @_spi(Support) import SwiftIndexing
 @_spi(Support) import TypeRelationships
 
@@ -15,11 +16,23 @@ import ObjCMetadataSource
 struct RelationshipGraphLoader {
     private(set) var graph = RelationshipGraph()
 
+    /// The images that were read in full, those without a type among them: the
+    /// graph has nothing of such an image and does not know its path.
+    private(set) var searchedImagePaths: Set<String> = []
+
+    /// The images ``searchImages(_:)`` could not read, or not all of. The graph
+    /// has what could be read.
+    private(set) var incompletelyReadImagePaths: [String] = []
+
+    /// How many images ``searchImages(_:)`` goes through from one progress line
+    /// to the next.
+    private static let imagesPerProgressLine = 100
+
     private let dependencySearchPaths: [DependencySearchPath]
 
     private let output: any SwiftSectionOutput
 
-    /// The images inserted on request, whose dependencies are looked in.
+    /// The images whose dependencies are looked in.
     private var rootImages: [MachOFile] = []
 
     /// The files inserted on request, symbolic links resolved: one named by two
@@ -45,25 +58,32 @@ struct RelationshipGraphLoader {
     /// Inserts the image `source` names. Its dependencies become ones
     /// ``insertImages(declaring:)`` looks in.
     mutating func insertImage(from source: MachOSource) async throws {
-        try await insertImage(source.load())
-    }
-
-    /// Inserts an image that is loaded already, as ``insertImage(from:)`` does.
-    /// One the graph has already is left as it is.
-    mutating func insertImage(_ machOFile: MachOFile) async throws {
-        let imagePath = Self.imagePath(of: machOFile)
-        guard !graph.imagePaths.contains(imagePath) else { return }
-        // An install name is no path to follow links along: the cache can be
-        // another system's.
-        if !machOFile.isLoadedFromDyldCache {
-            guard resolvedRootFilePaths.insert(URL(fileURLWithPath: imagePath).resolvingSymlinksInPath().path).inserted else { return }
-        }
-        output.reportProgress("Indexing \(imagePath.lastPathComponent)…")
-        try await insertTables(of: machOFile, imagePath: imagePath)
+        let machOFile = try source.load()
+        guard try await insertImage(machOFile) else { return }
         rootImages.append(machOFile)
         dependencyImages = nil
         // The new image's dependencies may have what the others' do not.
         soughtTypes = []
+    }
+
+    /// Inserts an image that is loaded already, and does not keep it: its
+    /// dependencies are not looked in.
+    ///
+    /// - Returns: `false` for an image the graph has already, which is left as
+    ///   it is.
+    @discardableResult
+    mutating func insertImage(_ machOFile: MachOFile) async throws -> Bool {
+        let imagePath = Self.imagePath(of: machOFile)
+        guard !searchedImagePaths.contains(imagePath) else { return false }
+        // An install name is no path to follow links along: the cache can be
+        // another system's.
+        if !machOFile.isLoadedFromDyldCache {
+            guard resolvedRootFilePaths.insert(URL(fileURLWithPath: imagePath).resolvingSymlinksInPath().path).inserted else { return false }
+        }
+        output.reportProgress("Indexing \(imagePath.lastPathComponent)…")
+        try await insertTables(of: machOFile, imagePath: imagePath, eventHandlers: output.indexEventHandlers(forInputLabeled: imagePath.lastPathComponent))
+        searchedImagePaths.insert(imagePath)
+        return true
     }
 
     /// Inserts, for each of `types` no image of the graph declares, the one
@@ -84,10 +104,11 @@ struct RelationshipGraphLoader {
                   let machOFile = dependencyImage(declaring: type)
             else { continue }
             let imagePath = Self.imagePath(of: machOFile)
-            guard !graph.imagePaths.contains(imagePath) else { continue }
+            guard !searchedImagePaths.contains(imagePath) else { continue }
             output.reportProgress("Indexing \(imagePath.lastPathComponent), which declares \(type.qualifiedName)…")
             do {
-                try await insertTables(of: machOFile, imagePath: imagePath)
+                try await insertTables(of: machOFile, imagePath: imagePath, eventHandlers: output.indexEventHandlers(forInputLabeled: imagePath.lastPathComponent))
+                searchedImagePaths.insert(imagePath)
                 hasInsertedImage = true
             } catch let error as CancellationError {
                 throw error
@@ -96,6 +117,37 @@ struct RelationshipGraphLoader {
             }
         }
         return hasInsertedImage
+    }
+
+    /// Goes through `images` one at a time, and lets go of each before the next
+    /// is opened. One without relationship metadata is searched without being
+    /// indexed; one that cannot be read, or not all of it, is reported and
+    /// ends up in ``incompletelyReadImagePaths``.
+    ///
+    /// - Throws: `CancellationError` when the task is cancelled, and nothing
+    ///   else.
+    mutating func searchImages(_ images: [SearchableImage]) async throws {
+        for (imageIndex, image) in images.enumerated() {
+            try Task.checkCancellation()
+            if imageIndex.isMultiple(of: Self.imagesPerProgressLine) {
+                output.reportProgress("Searching image \(imageIndex + 1) of \(images.count), \(image.imagePath.lastPathComponent)…")
+            }
+            guard !searchedImagePaths.contains(image.imagePath) else { continue }
+            do {
+                let failureDescriptions = try await insertTables(of: image)
+                if failureDescriptions.isEmpty {
+                    searchedImagePaths.insert(image.imagePath)
+                } else {
+                    incompletelyReadImagePaths.append(image.imagePath)
+                    output.reportWarning("warning: \(image.imagePath) could not be read in full: \(failureDescriptions.joined(separator: "; "))")
+                }
+            } catch {
+                // Whatever a cancelled read throws, the image is not at fault.
+                try Task.checkCancellation()
+                incompletelyReadImagePaths.append(image.imagePath)
+                output.reportWarning("warning: \(image.imagePath) could not be read: \(error)")
+            }
+        }
     }
 
     /// What the graph files an image under and a report names it by: where a
@@ -109,13 +161,23 @@ struct RelationshipGraphLoader {
 
     // MARK: - Tables
 
-    private mutating func insertTables(of machOFile: MachOFile, imagePath: String) async throws {
+    /// - Returns: What could not be read of the image and is missing from its
+    ///   tables.
+    private mutating func insertTables(of image: SearchableImage) async throws -> [String] {
+        let machOFile = try image.open()
+        guard machOFile.hasRelationshipMetadata else { return [] }
+        let failureHandler = IndexingFailureHandler(hostHandlers: output.indexEventHandlers(forInputLabeled: image.imagePath.lastPathComponent))
+        try await insertTables(of: machOFile, imagePath: image.imagePath, eventHandlers: [failureHandler])
+        return failureHandler.relationshipFailureDescriptions
+    }
+
+    private mutating func insertTables(of machOFile: MachOFile, imagePath: String, eventHandlers: [any SwiftIndexEvents.Handler]) async throws {
         // No search paths: what an index reads from a dependency are facts
         // about members (property wrappers, overrides), which no relationship
         // depends on.
         let swiftIndexer = SwiftDeclarationIndexer(
             configuration: SwiftDeclarationIndexConfiguration(showCImportedTypes: true, dependencySearchPaths: []),
-            eventHandlers: output.indexEventHandlers(forInputLabeled: imagePath.lastPathComponent),
+            eventHandlers: eventHandlers,
             in: machOFile
         )
         try await swiftIndexer.prepare()
