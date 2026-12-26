@@ -14,6 +14,13 @@ public enum VTableOffsetBase: Sendable, Hashable {
     /// length is the superclass's own to say.
     case immediateMembers
 
+    /// The first member of the class that declares the overridden method:
+    /// ``immediateMembers`` of that class, seen from one overriding it.
+    ///
+    /// Two slots of one class then count from two places, and the same number
+    /// is not the same slot.
+    case overriddenClassImmediateMembers
+
     /// The qualifier a printed slot offset carries, with `label` — the
     /// accessor owning the slot — in front: a relative offset printed like an
     /// absolute one names a slot of the metadata's header.
@@ -21,6 +28,7 @@ public enum VTableOffsetBase: Sendable, Hashable {
         switch self {
         case .metadata: label
         case .immediateMembers: [label, "relative to the class's own members"].compactMap { $0 }.joined(separator: ", ")
+        case .overriddenClassImmediateMembers: [label, "relative to the overridden class's own members"].compactMap { $0 }.joined(separator: ", ")
         }
     }
 }
@@ -61,5 +69,10 @@ package struct VTableStart: Sendable, Hashable {
     /// The slot of the class's method descriptor at `index`.
     package func slot(at index: Int) -> VTableSlot {
         VTableSlot(offset: offset + index, base: base)
+    }
+
+    /// The same slot, described from a class overriding the method in it.
+    package func overriddenSlot(at index: Int) -> VTableSlot {
+        VTableSlot(offset: offset + index, base: base == .immediateMembers ? .overriddenClassImmediateMembers : base)
     }
 }

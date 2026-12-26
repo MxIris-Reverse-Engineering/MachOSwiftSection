@@ -1,4 +1,5 @@
 import MachOSwiftSection
+import SwiftDeclarationRendering
 import SwiftSymbols
 
 public enum OrderedMember: Sendable {
@@ -16,6 +17,27 @@ public enum OrderedMember: Sendable {
             return v.accessors.compactMap(\.vtableOffset).min()
         case .subscript(let s):
             return s.accessors.compactMap(\.vtableOffset).min()
+        }
+    }
+
+    /// Where the member's first vtable slot lies among the class's.
+    ///
+    /// The numbers alone say so when they all count from the metadata's
+    /// address point. Read from a file, a class under a resilient superclass
+    /// counts its own slots from its first member and those it overrides from
+    /// the overridden class's: two scales, and a superclass's part of the
+    /// metadata is the one in front.
+    private var firstVTableSlotPosition: (isAmongOwnMembers: Int, offset: Int)? {
+        func position(_ offset: Int?, _ base: VTableOffsetBase) -> (isAmongOwnMembers: Int, offset: Int)? {
+            offset.map { (isAmongOwnMembers: base == .immediateMembers ? 1 : 0, offset: $0) }
+        }
+        switch self {
+        case .allocator(let function), .function(let function):
+            return position(function.vtableOffset, function.vtableOffsetBase)
+        case .variable(let variable):
+            return variable.accessors.compactMap { position($0.vtableOffset, $0.vtableOffsetBase) }.min { $0 < $1 }
+        case .subscript(let subscriptDefinition):
+            return subscriptDefinition.accessors.compactMap { position($0.vtableOffset, $0.vtableOffsetBase) }.min { $0 < $1 }
         }
     }
 
@@ -59,8 +81,9 @@ public enum OrderedMember: Sendable {
     /// class metadata lays its vtable out in, which for the class's own slots
     /// is the source's declaration order. Members without a slot are left out.
     package static func vtableOrdered(_ members: [OrderedMember]) -> [OrderedMember] {
-        members.filter { $0.minVTableOffset != nil }
-            .sorted { ($0.minVTableOffset ?? 0) < ($1.minVTableOffset ?? 0) }
+        members.compactMap { member in member.firstVTableSlotPosition.map { (member: member, position: $0) } }
+            .sorted { $0.position < $1.position }
+            .map(\.member)
     }
 
     /// Sort by MachO symbol file offset.

@@ -131,7 +131,7 @@ AccessorThunkResolution.$taskResolver.withValue(UnreadableAccessorThunkResolver(
 | `AvailabilityArmCompletenessTests` | 有版本检查的 thunk 两支都读出才答，否则整个答空；无版本检查的不受影响 |
 | `ThunkEnvironmentImageTablesTests` | 新环境第一次查调用目标必须比直接读一遍对应大表快 5 倍以上；两边交替各量 10 轮、各取最快一轮再比（只量一次时，CI 的 3 核机器上被一次偶然变慢的测量打红过） |
 | `MalformedThunkInputTests` | 坏输入不崩 |
-| `OpaqueTypeRenderingIntegrationTests` | 经渲染层的端到端 |
+| `OpaqueTypeRenderingTests` | 经渲染层的端到端 |
 
 ## 相关文档
 

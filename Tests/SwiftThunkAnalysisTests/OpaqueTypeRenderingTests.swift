@@ -18,7 +18,7 @@ import Semantic
 /// be. The disassembling resolver is the default for every task; the
 /// "cannot be read" side is pinned by scoping a resolver that answers nothing.
 @Suite(.serialized)
-struct OpaqueTypeRenderingIntegrationTests {
+struct OpaqueTypeRenderingTests {
     private static let unreadReferenceMarker = "accessor function at"
     private static let erasedTypeMarker = "symbolic reference"
 

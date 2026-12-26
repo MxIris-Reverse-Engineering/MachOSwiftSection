@@ -1106,7 +1106,7 @@ struct ThunkTypeEvaluatorTests {
                 var evaluator = ThunkTypeEvaluator(environment: environment, instructions: constantMetadataThunk(calling: Self.abandoningHelper))
                 let outcome = evaluator.run(policy: policy)
                 #expect(outcome.result == nil, "\(shape), \(policy)")
-                #expect(evaluator.value(of: register(0)) == .unreadCallResult, "\(shape), \(policy)")
+                #expect(evaluator.value(of: register(0)) == .unreadCallResult(callNumber: 1), "\(shape), \(policy)")
             }
         }
     }
