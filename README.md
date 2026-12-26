@@ -176,7 +176,7 @@ Generated interfaces reflect a wide range of Swift language features:
 The Objective-C side of Swift types lives in `SwiftObjCInterop` (part of `SwiftInspection` before 0.25.0 — add `import SwiftObjCInterop` and the product when upgrading):
 
 - `ObjCImplementationClasses` — the `@objc @implementation` classes an image defines, with their instance variables and method tables.
-- `ClassHierarchyDumper` — walk a class's inheritance chain across Swift/ObjC boundaries (requires `@_spi(Internals) import SwiftObjCInterop`, `MachOImage` only).
+- `ClassHierarchyDumper` — deprecated: use `RelationshipGraph.superclassChain(of:)` in `TypeRelationships`, which reads files as well as loaded images and answers for generic classes.
 
 #### Run a swift-section Command from Code
 

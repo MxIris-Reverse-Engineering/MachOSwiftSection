@@ -32,7 +32,7 @@
 两块没有单独成篇的：
 
 - **`@objc @implementation` 类**（提案 [0046](../../Evolutions/0046-objc-implementation-class-recognition.md)）：SE-0436 的这种类编出来是纯 ObjC class object，没有 Swift 的 nominal type descriptor 与 field descriptor。`ObjCImplementationClassIndex` 联合 `__objc_classlist` 与符号表认出它们，给出 `ObjCImplementationClassFacts`：证据分 definitive 与 inferred 两档，ivar 按偏移值与 `Wvd` 符号配对，还有方法表。`Wvd` 被剥掉的存储属性由 `ObjCInstanceVariableSwiftType` 还原类型（见 [`ObjCImportedContainerIndex`](SwiftObjCInterop/ObjCImportedContainerIndex.md#类型objctypeencoding-与-objcimportedtypes)）。实现说明 [ObjCImplementationClassRecognition.md](../ObjCImplementationClassRecognition.md)。
-- **`ClassHierarchyDumper`**（`@_spi(Internals)`，只用于进程内的 `MachOImage`）：沿 Swift 类的元数据一路走进 ObjC 父类，列出整条继承链，RuntimeViewer 用它。
+- **`ClassHierarchyDumper`**（`@_spi(Internals)`，已废弃）：沿 Swift 类的元数据一路走进 ObjC 父类，列出整条继承链，只用于进程内的 `MachOImage`，泛型类没有答案。改用 [TypeRelationships](TypeRelationships.md) 的 `RelationshipGraph.superclassChain(of:)`。同一文件里 `ObjCClass64` 的几个协议遵守不属于它，照常使用。
 
 ## 重要类型
 
