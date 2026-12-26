@@ -312,6 +312,9 @@ public struct RelatedType: Hashable, Sendable, Codable {
     public let qualifiedName: String
     /// The image declaring the type; `nil` when no image of the graph does.
     public let imagePath: String?
+
+    /// A type as a host knows it, to ask a graph about.
+    public init(kind: Kind, name: String, qualifiedName: String, imagePath: String?)
 }
 
 public struct RelationshipNode: Hashable, Sendable, Codable {
@@ -326,7 +329,7 @@ public struct SwiftRelationshipTable: Sendable {
 
     /// Reads a prepared indexer. `imagePath` is the path the host knows the
     /// image by, which is the key a graph files the table under.
-    public init<MachO>(indexer: SwiftDeclarationIndexer<MachO>, imagePath: String) async throws
+    @_spi(Support) public init<MachO>(indexer: SwiftDeclarationIndexer<MachO>, imagePath: String) async throws
 
     public func objcClassName(ofSwiftClassNamed mangledName: String) -> String?
     public func swiftClassName(ofObjCClassNamed runtimeName: String) -> String?
@@ -352,8 +355,9 @@ public struct RelationshipGraph: Sendable {
     public var imagePaths: [String] { get }
 
     /// The types `name` names: by runtime or mangled name, else by qualified
-    /// name, else by the last component of it. A type the images only refer to
-    /// is included, with no image path.
+    /// name, else by the last component of it. Every type is returned once, as
+    /// its representative. A type the images only refer to is included, with no
+    /// image path.
     public func types(named name: String) -> [RelatedType]
 
     /// The type a node of the graph stands for `type` with: one copy of an
@@ -532,7 +536,7 @@ Release note 要写：`swift-section` 新增 `hierarchy` 与 `relationships`；�
      - 只被引用、没有镜像声明的类型也查得到，镜像为空
      - `counterpart` 来回各走一次得到自己
    - 验收：`swift test --filter TypeRelationshipsTests --skip IntegrationTests` 退出码 0
-   - 证据：（实现时填）
+   - 证据：同一条命令退出码 0，27 个用例；改坏六处实现后退出码 1，六处都有用例变红；AppKit 与 SwiftUI 的表两种读取器逐条相同（6,082 与 34,837 行），类配对与步骤 4 的名表一条不差（356 与 346）。依赖升到 MachOKit 0.57.100 之后待重跑，随步骤 6 验证
 6. **图的走查与裁剪** —— `RelationshipGraph+Queries`、`+Trees`、`+Scope`
    - 依赖：5
    - 行为：
@@ -633,6 +637,8 @@ C3. **检查点：同一个问题，RV 与命令行答案相同** —— 依赖�
 
 - **第二份提案《成员地址与单类型接口下沉》**：`memberAddresses(for:)`、`printedDefinitions(for:)` 的归组规则、`SwiftDefinedObjCProtocols` 的标记，以及 `swift-section members` 与 `interface --type`。与关系查询没有依赖，分开做能先交付本提案，每份的改动也更小。
 - **只读关系的轻量 ObjC 走查**：完整 `prepare()` 会解析全部方法与 ivar，搜整个缓存只需要名字。等步骤 13 的数字再决定。
+- **「一个协议细化了哪些协议」有三份相近的读取代码**：`ProtocolFactsResolver`、`ObjCProtocolAdoptionIndex` 与这次的 `SwiftRelationshipTable+Builder`。前两份各有自己的输出形状，这次没有合并。
+- **聚合 indexer 的合并缓存可能过期**：`allAllTypeDefinitions` 等缓存不会因为某个 sub-indexer 自己再加 sub-indexer 而失效。基线就有，与本提案无关。
 - **RV 用上搜整个缓存**：RV 只搜已载入的镜像，要不要提供入口是产品问题，不在本提案内。
 
 ## 决策日志
@@ -655,3 +661,7 @@ C3. **检查点：同一个问题，RV 与命令行答案相同** —— 依赖�
 | 2026-12-26 | 离线配不上的毛病不搬 | 录基准时发现的第四处毛病出在读指针，新表本来就读得对；离线基准在搬迁时重录，改以进程内基准为准 |
 | 2026-12-26 | 录基准发现的另外两处 | `@objc` 协议两面答案不同，先照搬、步骤 9 修；没索引的父类写成 `__C.` 开头，不搬，图里统一用 runtime 名 |
 | 2026-12-26 | 旧 ABI 标记的 Swift 类也算 | RV 只认 `isSwiftStable`，离线读为旧系统编的二进制会漏类；本机系统缓存里没有这种类，不影响基准 |
+| 2026-12-26 | 建表入口标 `@_spi(Support)` | `SwiftDeclarationIndexer` 本身在这个 SPI 里，公开的 init 用不了它；宿主写 `@_spi(Support) import TypeRelationships` |
+| 2026-12-26 | `RelatedType` 有公开的逐字段 init | 宿主要拿自己手里的名字去问图 |
+| 2026-12-26 | `types(named:)` 每个类型只返回代表 | 协议不按拷贝各列一条，Swift 类给 Swift 一面，与 RV 选候选的规则一致 |
+| 2026-12-26 | 图里的镜像按路径排序 | 几个镜像都能回答时取路径最小的，答案与载入顺序无关；RV 取先登记的那个，只在两个镜像声明同名类时不同 |
