@@ -371,3 +371,10 @@ extension RelatedType {
         )
     }
 }
+
+extension SwiftRelationshipTable {
+    /// The types and protocols the image declares, in the table's order.
+    var declaredTypes: [RelatedType] {
+        types.declaredNames.compactMap(declaredType(named:))
+    }
+}

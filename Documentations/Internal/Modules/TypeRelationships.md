@@ -30,6 +30,7 @@ TypeRelationships 回答「类型之间是什么关系」：一个类继承谁�
 |---|---|---|
 | 结果类型 | `RelatedType.swift`、`RelationshipNode.swift` | 种类、名字、限定名、声明它的镜像；树节点；每层的排序规则 |
 | Swift 关系表 | `SwiftRelationshipTable.swift` | 表的存储与查询；对外只公开两种语言的配对，关系查询供图使用 |
+| 表里的类型 | `RelatedTypeCatalog.swift` | 一张表提到的每个类型只存一份，关系只存它的位置 |
 | 建表 | `SwiftRelationshipTable+Builder.swift` | 从一个 `prepare()` 过的 `SwiftDeclarationIndexer` 读声明、父类、遵守、协议细化、配对 |
 | 图的增删 | `RelationshipGraph.swift` | 按镜像路径排序存放，一种语言一张表 |
 | 名字索引 | `RecordedNameIndex.swift` | 一个名字在哪些镜像的表里有记录；查询只问这些镜像 |
@@ -54,12 +55,14 @@ TypeRelationships 回答「类型之间是什么关系」：一个类继承谁�
 - **一张表只说自己的镜像**。关系里提到别的镜像的类型时，`RelatedType.imagePath` 为 `nil`，由图去找谁声明了它；子 indexer 的内容不进表。
 - **配对经 descriptor，不经名字**。Swift 类的 class object 就是它的 metadata，指向 nominal type descriptor，`@objc(自定义名)` 的类因此也配得上。泛型类和有泛型祖先或 resilient 父类的类没有 class object，配不上。
 - **`@objc` 协议只在声明它的镜像里配对**。别的镜像里的拷贝不算；源码改成与 Swift 名不同的 runtime 名时，镜像里没有依据把两者对上，也不配对。
+- **表按常驻内存来存，宿主会一直留着它**。每个类型在 `RelatedTypeCatalog` 里只存一份，关系存 `Position`；一种关系的全部列表首尾相接放在一个数组里（`RelatedTypeLists`），因为多数列表只有一两项，各占一个数组时头部比内容还大。`RelatedType` 在查询返回时才拼出来。`Position` 只对造它的那张表有意义，不能拿到别的表里用。建表过程（`Builder`）仍用完整的 `RelatedType`，到 `makeTable()` 才换成位置。全部内容放在一个不可变的私有对象里，表对外仍是值类型：查询会反复传递整张表，逐个复制二十多个集合的引用计数曾占祖先走查约三分之一的时间。（`RelatedTypeCatalogTests`）
 - **建表整段在大栈上跑**，取消时抛 `CancellationError`；读不出的单条关系略去，不让整张表失败。
 
 ### 图
 
 - **镜像按路径排序**，几个镜像都能回答时取第一个，所以答案与插入顺序无关。
 - **查询只问记有这个名字的镜像**。每一层都要到所有镜像里找子类、分类与扩展，逐张表问的话，搜整个共享缓存时类型数和镜像数一起涨，时间成平方。`RecordedNameIndex` 随表增删，`recordedNames` 必须列出表能回答的每一种键：给表加查询时漏加键，图里的镜像就会被跳过，不报错。（`namesFollowTheTables`）
+- **名字索引允许多报，不允许漏报**。它存的是名字哈希的低 32 位，两个名字偶尔会撞在一起，所以索引点到的镜像仍要由表自己确认有没有。因为会撞，移除一张表的名字时可能连带移除同一镜像另一张表的，图在移除之后要把另一张表的名字重新登记一遍。（`namesOfOneKey`、`repeatedInsertion`）
 - **一个类型只有一个代表**（`representative(of:preferring:)`）：
   - 注册给 Objective-C runtime 的 Swift 类以 Swift 一面为准，模块与遵守关系都在那一面；
   - `@objc` 协议以 Objective-C 一面为准，采纳它的类与它细化的协议只记在 Objective-C metadata 里；图里没有 Objective-C 表时才退回 Swift 一面；
@@ -120,6 +123,7 @@ TypeRelationships 回答「类型之间是什么关系」：一个类继承谁�
 `Tests/TypeRelationshipsTests/`，用 `TypeRelationshipsFixture` 现编的两个镜像，与语言边界有关的用例在两种读取器（文件与已加载镜像）上各跑一遍：
 
 - `SwiftRelationshipTableTests`：建表后索引器可以释放、取消时抛错、五种来源各自的内容、配对。
+- `RelatedTypeCatalogTests`、`RecordedNameIndexTests`：两种紧凑存储各自存进去与取出来一致，不需要镜像。
 - `RelationshipGraphTests`：插入与移除、三档查名、只被引用的类型、代表与配对来回。
 - `RelationshipQueryTests`：上面「走查规则」的每一条。环、深度上限与退回限定名用手填的表，编译器写不出那样的镜像；分类用 `CategoryImage` 的三个 Objective-C 镜像，其中同镜像的分类靠链接选项留着不并进类里。
 

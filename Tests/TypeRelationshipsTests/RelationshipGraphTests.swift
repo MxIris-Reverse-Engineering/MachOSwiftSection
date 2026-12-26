@@ -84,7 +84,11 @@ struct RelationshipGraphTests {
         #expect(graph.nameIndex.imagePaths(recordingAnyOf: ["RBPanel"]) == [Image.base.path])
         #expect(graph.nameIndex.imagePaths(recordingAnyOf: [RelatedType.base(.swiftStruct, "Value").name]).isEmpty)
 
+        graph.insert(tables.swiftTable)
         graph.removeObjCTable(forImagePath: Image.base.path)
+        #expect(graph.nameIndex.imagePaths(recordingAnyOf: ["RBPanel"]) == [Image.base.path])
+
+        graph.removeSwiftTable(forImagePath: Image.base.path)
         #expect(graph.nameIndex.isEmpty)
     }
 

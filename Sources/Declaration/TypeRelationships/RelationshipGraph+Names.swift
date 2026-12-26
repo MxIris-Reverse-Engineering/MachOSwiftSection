@@ -18,10 +18,10 @@ extension RelationshipGraph {
         guard !name.isEmpty else { return [] }
         var types = typesWithRuntimeOrMangledName(name)
         if types.isEmpty {
-            types = swiftTypes { $0.values.filter { $0.type.qualifiedName == name } }
+            types = swiftTypes { $0.swiftTypes(withQualifiedName: name) }
         }
         if types.isEmpty {
-            types = swiftTypes { $0.values.filter { $0.ownName == name } }
+            types = swiftTypes { $0.swiftTypes(withOwnName: name) }
         }
         return OrderedSet(types.map { representative(of: $0) }).sortedByQualifiedName()
     }
@@ -51,20 +51,20 @@ extension RelationshipGraph {
         }
 
         let mangledName = Self.mangledNameWithoutPrefix(name)
-        return classes + protocols + swiftTypes { entriesByName in entriesByName[mangledName].map { [$0] } ?? [] }
+        return classes + protocols + swiftTypes { $0.swiftType(named: mangledName).map { [$0] } ?? [] }
     }
 
     /// The Swift types and protocols `find` picks among those the images
     /// declare and those they only refer to.
-    private func swiftTypes(foundBy find: (OrderedDictionary<String, SwiftRelationshipTable.Entry>) -> [SwiftRelationshipTable.Entry]) -> [RelatedType] {
-        let swiftTables = tablesByImagePath.values.compactMap(\.swiftTable)
-        var types = swiftTables.flatMap { find($0.declaredEntriesByName) }.map(\.type)
+    private func swiftTypes(foundBy find: (RelatedTypeCatalog) -> [RelatedType]) -> [RelatedType] {
+        let foundTypes = tablesByImagePath.values.compactMap(\.swiftTable).flatMap { find($0.types) }
+        var types = foundTypes.filter { $0.imagePath != nil }
         // Two images can disagree on the kind of a type neither declares, and
         // `representative(of:)` turns a reference to a declared type into its
         // declaration: a reference is added for a name nothing else has.
         var foundNames = Set(types.map(\.name))
-        for entry in swiftTables.flatMap({ find($0.referencedEntriesByName) }) where foundNames.insert(entry.type.name).inserted {
-            types.append(entry.type)
+        for type in foundTypes where type.imagePath == nil && foundNames.insert(type.name).inserted {
+            types.append(type)
         }
         return types
     }
@@ -83,7 +83,7 @@ extension RelationshipGraph {
     /// extension.
     private func refersToObjCClass(named className: String) -> Bool {
         tablesByImagePath.values.contains { tables in
-            if tables.swiftTable?.referencedObjCClassNames.contains(className) == true {
+            if tables.swiftTable?.types.objcClassNames.contains(className) == true {
                 return true
             }
             guard let objcTable = tables.objcTable else { return false }
@@ -98,7 +98,7 @@ extension RelationshipGraph {
     /// Whether a relationship of any image names the Objective-C protocol.
     private func refersToObjCProtocol(named protocolName: String) -> Bool {
         tablesByImagePath.values.contains { tables in
-            if tables.swiftTable?.referencedObjCProtocolNames.contains(protocolName) == true {
+            if tables.swiftTable?.types.objcProtocolNames.contains(protocolName) == true {
                 return true
             }
             guard let objcTable = tables.objcTable else { return false }

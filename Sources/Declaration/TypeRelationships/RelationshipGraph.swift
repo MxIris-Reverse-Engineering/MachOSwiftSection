@@ -54,15 +54,23 @@ public struct RelationshipGraph: Sendable {
     /// Removes the image's Objective-C table and leaves its Swift one.
     public mutating func removeObjCTable(forImagePath imagePath: String) {
         guard let table = tablesByImagePath[imagePath]?.objcTable else { return }
-        nameIndex.remove(table.recordedNames, ofImageAt: imagePath)
         updateTables(ofImageAt: imagePath) { $0.objcTable = nil }
+        nameIndex.remove(table.recordedNames, ofImageAt: imagePath)
+        if let swiftTable = tablesByImagePath[imagePath]?.swiftTable {
+            // Some of its names were removed along with the other table's.
+            nameIndex.insert(swiftTable.recordedNames, ofImageAt: imagePath)
+        }
     }
 
     /// Removes the image's Swift table and leaves its Objective-C one.
     public mutating func removeSwiftTable(forImagePath imagePath: String) {
         guard let table = tablesByImagePath[imagePath]?.swiftTable else { return }
-        nameIndex.remove(table.recordedNames, ofImageAt: imagePath)
         updateTables(ofImageAt: imagePath) { $0.swiftTable = nil }
+        nameIndex.remove(table.recordedNames, ofImageAt: imagePath)
+        if let objcTable = tablesByImagePath[imagePath]?.objcTable {
+            // Some of its names were removed along with the other table's.
+            nameIndex.insert(objcTable.recordedNames, ofImageAt: imagePath)
+        }
     }
 
     private mutating func updateTables(ofImageAt imagePath: String, _ update: (inout ImageTables) -> Void) {

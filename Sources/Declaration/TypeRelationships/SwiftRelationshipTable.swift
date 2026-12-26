@@ -12,8 +12,8 @@ import OrderedCollections
 /// It holds names and nothing of the image or its index, so the indexer it was
 /// read from can go as soon as the table exists.
 public struct SwiftRelationshipTable: Sendable {
-    /// A type or protocol the table knows, declared by the image or only
-    /// referred to by it.
+    /// A type or protocol as reading an image finds it, declared by the image
+    /// or only referred to by it.
     struct Entry: Sendable {
         let type: RelatedType
 
@@ -23,57 +23,23 @@ public struct SwiftRelationshipTable: Sendable {
         let ownName: String
     }
 
+    /// What the table holds, in an object that never changes. A graph's queries
+    /// hand tables around by the hundred thousand, and copying two dozen
+    /// collections each time took a third of a walk over the ancestors.
+    private let contents: Contents
+
     /// The path the host knows the image by, which is the key a
     /// ``RelationshipGraph`` files the table under.
-    public let imagePath: String
+    public var imagePath: String { contents.imagePath }
 
     /// The runtime names of the `@objc` protocols the image declares in Swift.
     /// One the source renamed to something else than its Swift name is left
     /// out: nothing in the image says which Objective-C protocol it became.
-    public let objcProtocolNames: [String]
+    public var objcProtocolNames: [String] { contents.objcProtocolNames }
 
-    /// The types and protocols the image declares by ``RelatedType/name``,
-    /// types first, each kind in the order the indexer lists it. The mangled
-    /// name of a type is never that of a protocol.
-    let declaredEntriesByName: OrderedDictionary<String, Entry>
-
-    /// The Swift types and protocols of other images that a relationship of
-    /// this one names, by ``RelatedType/name``.
-    let referencedEntriesByName: OrderedDictionary<String, Entry>
-
-    /// The runtime names of the Objective-C classes and protocols a Swift
-    /// relationship of this image names.
-    let referencedObjCClassNames: Set<String>
-
-    let referencedObjCProtocolNames: Set<String>
-
-    private let declaredProtocolsByQualifiedName: [String: RelatedType]
-
-    private let referencedProtocolsByQualifiedName: [String: [RelatedType]]
-
-    private let superclassesByClassName: [String: RelatedType]
-
-    private let subclassesBySwiftClassName: [String: [RelatedType]]
-
-    private let subclassesByObjCClassName: [String: [RelatedType]]
-
-    private let conformedProtocolsByTypeName: [String: [RelatedType]]
-
-    private let conformersByProtocolName: [String: [RelatedType]]
-
-    private let refinedProtocolsByProtocolName: [String: [RelatedType]]
-
-    private let refiningProtocolsBySwiftProtocolName: [String: [RelatedType]]
-
-    private let refiningProtocolsByObjCProtocolName: [String: [RelatedType]]
-
-    private let objcClassNamesBySwiftClassName: [String: String]
-
-    private let swiftClassNamesByObjCClassName: [String: String]
-
-    private let objcProtocolNamesBySwiftProtocolName: [String: String]
-
-    private let swiftProtocolNamesByObjCProtocolName: [String: String]
+    /// The types and protocols the image declares and those its relationships
+    /// name.
+    var types: RelatedTypeCatalog { contents.types }
 
     // MARK: - Pairs
 
@@ -81,25 +47,25 @@ public struct SwiftRelationshipTable: Sendable {
     /// the image declares no such class or keeps no class object for it, as for
     /// a generic class and one with a generic or resilient superclass.
     public func objcClassName(ofSwiftClassNamed mangledName: String) -> String? {
-        objcClassNamesBySwiftClassName[mangledName]
+        contents.objcClassNamesBySwiftClassName[mangledName]
     }
 
     /// The mangled name of the image's Swift class the Objective-C runtime
     /// knows as `runtimeName`, whether the source chose that name or not.
     public func swiftClassName(ofObjCClassNamed runtimeName: String) -> String? {
-        swiftClassNamesByObjCClassName[runtimeName]
+        contents.swiftClassNamesByObjCClassName[runtimeName]
     }
 
     /// The runtime name of the `@objc` protocol with this mangled name.
     public func objcProtocolName(ofSwiftProtocolNamed mangledName: String) -> String? {
-        objcProtocolNamesBySwiftProtocolName[mangledName]
+        contents.objcProtocolNamesBySwiftProtocolName[mangledName]
     }
 
     /// The mangled name of the `@objc` protocol the image declares in Swift
     /// that the Objective-C runtime knows as `runtimeName`. `nil` for a copy
     /// the image holds of another module's protocol.
     public func swiftProtocolName(ofObjCProtocolNamed runtimeName: String) -> String? {
-        swiftProtocolNamesByObjCProtocolName[runtimeName]
+        contents.swiftProtocolNamesByObjCProtocolName[runtimeName]
     }
 
     // MARK: - Relationships
@@ -107,17 +73,17 @@ public struct SwiftRelationshipTable: Sendable {
     /// Every name the table has an answer about: runtime, mangled and, for a
     /// protocol, qualified ones.
     var recordedNames: Set<String> {
-        var names = Set(declaredEntriesByName.keys)
-        names.formUnion(declaredProtocolsByQualifiedName.keys)
-        names.formUnion(referencedProtocolsByQualifiedName.keys)
-        names.formUnion(subclassesBySwiftClassName.keys)
-        names.formUnion(subclassesByObjCClassName.keys)
-        names.formUnion(conformedProtocolsByTypeName.keys)
-        names.formUnion(conformersByProtocolName.keys)
-        names.formUnion(refiningProtocolsBySwiftProtocolName.keys)
-        names.formUnion(refiningProtocolsByObjCProtocolName.keys)
-        names.formUnion(swiftClassNamesByObjCClassName.keys)
-        names.formUnion(swiftProtocolNamesByObjCProtocolName.keys)
+        var names = Set(contents.types.declaredNames)
+        names.formUnion(contents.declaredProtocolsByQualifiedName.keys)
+        names.formUnion(contents.referencedProtocolsByQualifiedName.names)
+        names.formUnion(contents.subclassesBySwiftClassName.names)
+        names.formUnion(contents.subclassesByObjCClassName.names)
+        names.formUnion(contents.conformedProtocolsByTypeName.names)
+        names.formUnion(contents.conformersByProtocolName.names)
+        names.formUnion(contents.refiningProtocolsBySwiftProtocolName.names)
+        names.formUnion(contents.refiningProtocolsByObjCProtocolName.names)
+        names.formUnion(contents.swiftClassNamesByObjCClassName.keys)
+        names.formUnion(contents.swiftProtocolNamesByObjCProtocolName.keys)
         return names
     }
 
@@ -129,68 +95,143 @@ public struct SwiftRelationshipTable: Sendable {
 
     /// The type or protocol the image declares under this mangled name.
     func declaredType(named mangledName: String) -> RelatedType? {
-        declaredEntriesByName[mangledName]?.type
+        contents.types.swiftType(named: mangledName).flatMap { $0.imagePath == nil ? nil : $0 }
+    }
+
+    /// The type or protocol of another image that a relationship of this one
+    /// names by this mangled name.
+    func referencedType(named mangledName: String) -> RelatedType? {
+        contents.types.swiftType(named: mangledName).flatMap { $0.imagePath == nil ? $0 : nil }
     }
 
     /// The Swift protocol the image declares under this qualified name; the
     /// last of them when the image has two private ones of one name.
     func declaredProtocol(withQualifiedName qualifiedName: String) -> RelatedType? {
-        declaredProtocolsByQualifiedName[qualifiedName]
+        contents.declaredProtocolsByQualifiedName[qualifiedName].map(contents.types.type(at:))
     }
 
     /// The Swift protocols of this qualified name that a relationship of the
     /// image names by a mangled name the image does not declare.
     func referencedProtocols(withQualifiedName qualifiedName: String) -> [RelatedType] {
-        referencedProtocolsByQualifiedName[qualifiedName] ?? []
+        contents.referencedProtocolsByQualifiedName.types(under: qualifiedName, in: contents.types)
     }
 
     /// The superclass of a class the image declares: the generic class itself
     /// when it is bound to arguments. `nil` for a root class, one whose
     /// superclass cannot be read, and one of another image.
     func superclass(ofClassNamed mangledName: String) -> RelatedType? {
-        superclassesByClassName[mangledName]
+        contents.superclassesByClassName[mangledName].map(contents.types.type(at:))
     }
 
     /// The image's direct subclasses of a Swift class. A subclass of a bound
     /// generic class is found under the bound name and under the class's own.
     func directSubclasses(ofSwiftClassNamed mangledName: String) -> [RelatedType] {
-        subclassesBySwiftClassName[mangledName] ?? []
+        contents.subclassesBySwiftClassName.types(under: mangledName, in: contents.types)
     }
 
     /// The image's direct Swift subclasses of an Objective-C class, those
     /// without a class object included.
     func directSubclasses(ofObjCClassNamed runtimeName: String) -> [RelatedType] {
-        subclassesByObjCClassName[runtimeName] ?? []
+        contents.subclassesByObjCClassName.types(under: runtimeName, in: contents.types)
     }
 
     /// The Swift protocols this image makes the type conform to, in record
     /// order. The type can be another image's; an Objective-C class goes by its
     /// runtime name.
     func conformedProtocols(ofTypeNamed name: String) -> [RelatedType] {
-        conformedProtocolsByTypeName[name] ?? []
+        contents.conformedProtocolsByTypeName.types(under: name, in: contents.types)
     }
 
     /// The types this image makes conform to a Swift protocol, in record
     /// order, another image's included.
     func conformers(toProtocolNamed mangledName: String) -> [RelatedType] {
-        conformersByProtocolName[mangledName] ?? []
+        contents.conformersByProtocolName.types(under: mangledName, in: contents.types)
     }
 
     /// The protocols a Swift protocol of the image refines, Objective-C ones
     /// included. Empty for an `@objc` protocol, whose refinements are in its
     /// Objective-C metadata.
     func refinedProtocols(ofProtocolNamed mangledName: String) -> [RelatedType] {
-        refinedProtocolsByProtocolName[mangledName] ?? []
+        contents.refinedProtocolsByProtocolName.types(under: mangledName, in: contents.types)
     }
 
     /// The image's Swift protocols refining a Swift protocol.
     func protocols(refiningSwiftProtocolNamed mangledName: String) -> [RelatedType] {
-        refiningProtocolsBySwiftProtocolName[mangledName] ?? []
+        contents.refiningProtocolsBySwiftProtocolName.types(under: mangledName, in: contents.types)
     }
 
     /// The image's Swift protocols refining an Objective-C protocol.
     func protocols(refiningObjCProtocolNamed runtimeName: String) -> [RelatedType] {
-        refiningProtocolsByObjCProtocolName[runtimeName] ?? []
+        contents.refiningProtocolsByObjCProtocolName.types(under: runtimeName, in: contents.types)
+    }
+}
+
+// MARK: - Storage
+
+extension SwiftRelationshipTable {
+    private final class Contents: Sendable {
+        let imagePath: String
+
+        let objcProtocolNames: [String]
+
+        /// What the relationships below refer to by position.
+        let types: RelatedTypeCatalog
+
+        let declaredProtocolsByQualifiedName: [String: RelatedTypeCatalog.Position]
+
+        let referencedProtocolsByQualifiedName: RelatedTypeLists
+
+        let superclassesByClassName: [String: RelatedTypeCatalog.Position]
+
+        let subclassesBySwiftClassName: RelatedTypeLists
+
+        let subclassesByObjCClassName: RelatedTypeLists
+
+        let conformedProtocolsByTypeName: RelatedTypeLists
+
+        let conformersByProtocolName: RelatedTypeLists
+
+        let refinedProtocolsByProtocolName: RelatedTypeLists
+
+        let refiningProtocolsBySwiftProtocolName: RelatedTypeLists
+
+        let refiningProtocolsByObjCProtocolName: RelatedTypeLists
+
+        let objcClassNamesBySwiftClassName: [String: String]
+
+        let swiftClassNamesByObjCClassName: [String: String]
+
+        let objcProtocolNamesBySwiftProtocolName: [String: String]
+
+        let swiftProtocolNamesByObjCProtocolName: [String: String]
+
+        init(_ builder: Builder) {
+            var types = RelatedTypeCatalog(
+                imagePath: builder.imagePath,
+                declaredEntries: builder.declaredEntriesByName.values,
+                referencedEntries: builder.referencedEntriesByName.values,
+                objcClassNames: builder.referencedObjCClassNames,
+                objcProtocolNames: builder.referencedObjCProtocolNames
+            )
+            let referencedProtocols = builder.referencedEntriesByName.values.map(\.type).filter { $0.kind == .swiftProtocol }
+            imagePath = builder.imagePath
+            objcProtocolNames = Array(builder.objcProtocolNamesBySwiftProtocolName.values)
+            declaredProtocolsByQualifiedName = builder.declaredProtocolsByQualifiedName.mapValues { types.position(of: $0) }
+            referencedProtocolsByQualifiedName = RelatedTypeLists(Dictionary(grouping: referencedProtocols, by: \.qualifiedName), positionedIn: &types)
+            superclassesByClassName = builder.superclassesByClassName.mapValues { types.position(of: $0) }
+            subclassesBySwiftClassName = RelatedTypeLists(builder.subclassesBySwiftClassName, positionedIn: &types)
+            subclassesByObjCClassName = RelatedTypeLists(builder.subclassesByObjCClassName, positionedIn: &types)
+            conformedProtocolsByTypeName = RelatedTypeLists(builder.conformedProtocolsByTypeName, positionedIn: &types)
+            conformersByProtocolName = RelatedTypeLists(builder.conformersByProtocolName, positionedIn: &types)
+            refinedProtocolsByProtocolName = RelatedTypeLists(builder.refinedProtocolsByProtocolName, positionedIn: &types)
+            refiningProtocolsBySwiftProtocolName = RelatedTypeLists(builder.refiningProtocolsBySwiftProtocolName, positionedIn: &types)
+            refiningProtocolsByObjCProtocolName = RelatedTypeLists(builder.refiningProtocolsByObjCProtocolName, positionedIn: &types)
+            self.types = types
+            objcClassNamesBySwiftClassName = Dictionary(builder.objcClassNamesBySwiftClassName.map { ($0.key, $0.value) }) { first, _ in first }
+            swiftClassNamesByObjCClassName = Dictionary(builder.objcClassNamesBySwiftClassName.map { ($0.value, $0.key) }) { first, _ in first }
+            objcProtocolNamesBySwiftProtocolName = Dictionary(builder.objcProtocolNamesBySwiftProtocolName.map { ($0.key, $0.value) }) { first, _ in first }
+            swiftProtocolNamesByObjCProtocolName = Dictionary(builder.objcProtocolNamesBySwiftProtocolName.map { ($0.value, $0.key) }) { first, _ in first }
+        }
     }
 }
 
@@ -214,16 +255,22 @@ extension SwiftRelationshipTable {
         }
     }
 
-    /// Declared here because it fills the private tables; the extension that
+    /// Declared here because it makes the private contents; the extension that
     /// reads an indexer is in a file of its own.
     @Loggable(.internal, subsystem: "com.machoswiftsection.type-relationships", category: "SwiftRelationshipTable")
     struct Builder {
         let imagePath: String
 
+        /// The types and protocols the image declares by ``RelatedType/name``,
+        /// types first, each kind in the order the indexer lists it.
         var declaredEntriesByName: OrderedDictionary<String, Entry> = [:]
 
+        /// The Swift types and protocols of other images that a relationship of
+        /// this one names, by ``RelatedType/name``.
         var referencedEntriesByName: OrderedDictionary<String, Entry> = [:]
 
+        /// The runtime names of the Objective-C classes and protocols a Swift
+        /// relationship of this image names.
         var referencedObjCClassNames: Set<String> = []
 
         var referencedObjCProtocolNames: Set<String> = []
@@ -256,28 +303,7 @@ extension SwiftRelationshipTable {
         }
 
         func makeTable() -> SwiftRelationshipTable {
-            SwiftRelationshipTable(
-                imagePath: imagePath,
-                objcProtocolNames: Array(objcProtocolNamesBySwiftProtocolName.values),
-                declaredEntriesByName: declaredEntriesByName,
-                referencedEntriesByName: referencedEntriesByName,
-                referencedObjCClassNames: referencedObjCClassNames,
-                referencedObjCProtocolNames: referencedObjCProtocolNames,
-                declaredProtocolsByQualifiedName: declaredProtocolsByQualifiedName,
-                referencedProtocolsByQualifiedName: Dictionary(grouping: referencedEntriesByName.values.map(\.type).filter { $0.kind == .swiftProtocol }, by: \.qualifiedName),
-                superclassesByClassName: superclassesByClassName,
-                subclassesBySwiftClassName: subclassesBySwiftClassName.mapValues(\.elements),
-                subclassesByObjCClassName: subclassesByObjCClassName.mapValues(\.elements),
-                conformedProtocolsByTypeName: conformedProtocolsByTypeName.mapValues(\.elements),
-                conformersByProtocolName: conformersByProtocolName.mapValues(\.elements),
-                refinedProtocolsByProtocolName: refinedProtocolsByProtocolName.mapValues(\.elements),
-                refiningProtocolsBySwiftProtocolName: refiningProtocolsBySwiftProtocolName.mapValues(\.elements),
-                refiningProtocolsByObjCProtocolName: refiningProtocolsByObjCProtocolName.mapValues(\.elements),
-                objcClassNamesBySwiftClassName: Dictionary(objcClassNamesBySwiftClassName.map { ($0.key, $0.value) }) { first, _ in first },
-                swiftClassNamesByObjCClassName: Dictionary(objcClassNamesBySwiftClassName.map { ($0.value, $0.key) }) { first, _ in first },
-                objcProtocolNamesBySwiftProtocolName: Dictionary(objcProtocolNamesBySwiftProtocolName.map { ($0.key, $0.value) }) { first, _ in first },
-                swiftProtocolNamesByObjCProtocolName: Dictionary(objcProtocolNamesBySwiftProtocolName.map { ($0.value, $0.key) }) { first, _ in first }
-            )
+            SwiftRelationshipTable(contents: Contents(self))
         }
     }
 }

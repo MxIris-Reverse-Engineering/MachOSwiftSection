@@ -357,7 +357,7 @@ struct RelationshipQueryTests {
     @Test("a type is among a protocol's conformers exactly when the protocol is on the first level of its ancestors", arguments: Reader.allCases)
     func conformersAndAncestorsAgree(reader: Reader) async throws {
         let graph = try await TypeRelationshipsFixture.graph(readBy: reader)
-        let declaredTypes = graph.tablesByImagePath.values.flatMap { $0.swiftTable?.declaredEntriesByName.values.map(\.type) ?? [] }
+        let declaredTypes = graph.tablesByImagePath.values.flatMap { $0.swiftTable?.declaredTypes ?? [] }
         let isProtocol = { (type: RelatedType) in type.kind == .swiftProtocol || type.kind == .objcProtocol }
         let types = declaredTypes.filter { !isProtocol($0) } + [.objcClass("NSDate"), .objcClass("NSData")]
         let protocols = Set(declaredTypes.filter(isProtocol).map { graph.representative(of: $0) })
@@ -406,7 +406,7 @@ struct RelationshipQueryTests {
     @Test("two private protocols of one qualified name have relationships of their own")
     func protocolsOfOneQualifiedName() async throws {
         let table = try await TypeRelationshipsFixture.swiftTableOfHomonymousProtocols()
-        let types = table.declaredEntriesByName.values.map(\.type)
+        let types = table.declaredTypes
         func type(_ declaredName: String) throws -> RelatedType {
             try #require(types.first { $0.qualifiedName == "RelationshipHomonyms.\(declaredName)" })
         }
@@ -594,7 +594,7 @@ struct RelationshipQueryTests {
     func answersDoNotFollowInsertionOrder(reader: Reader) async throws {
         let graph = try await TypeRelationshipsFixture.graph(of: Image.allCases, readBy: reader)
         let reversedGraph = try await TypeRelationshipsFixture.graph(of: Image.allCases.reversed(), readBy: reader)
-        let swiftTypes = graph.tablesByImagePath.values.flatMap { $0.swiftTable?.declaredEntriesByName.values.map(\.type) ?? [] }
+        let swiftTypes = graph.tablesByImagePath.values.flatMap { $0.swiftTable?.declaredTypes ?? [] }
         let types = swiftTypes + swiftTypes.compactMap { graph.counterpart(of: $0) } + [.objcClass("NSObject"), .objcProtocol("NSObject")]
         try #require(types.count > 20)
 

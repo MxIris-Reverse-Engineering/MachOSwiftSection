@@ -100,7 +100,7 @@ extension RelationshipGraph {
         // A symbol is no name to give out; the image may know the class by a
         // proper one from its Swift metadata.
         guard let mangledName = Self.mangledName(ofClassMetadataSymbol: declaredType.name) else { return declaredType }
-        return tablesByImagePath[imagePath]?.swiftTable?.referencedEntriesByName[mangledName]?.type
+        return tablesByImagePath[imagePath]?.swiftTable?.referencedType(named: mangledName)
     }
 
     // MARK: - Superclasses

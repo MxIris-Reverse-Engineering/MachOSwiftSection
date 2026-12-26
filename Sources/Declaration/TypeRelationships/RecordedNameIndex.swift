@@ -11,46 +11,96 @@ import ObjCIndexing
 /// protocol's, and an image listed for the one has nothing to answer about the
 /// other. What the index leaves out is what no table could answer.
 struct RecordedNameIndex: Sendable {
-    /// Sorted, with an image once for each of its tables that has the name.
-    private var imagePathsByName: [String: [String]] = [:]
+    /// Half of a name's hash, in place of the name.
+    ///
+    /// Two names can share it, and then an image is asked in vain about the
+    /// one it does not have. A key takes a quarter of the room of a string.
+    private struct NameKey: Hashable {
+        let rawValue: UInt32
 
-    var isEmpty: Bool { imagePathsByName.isEmpty }
+        init(_ name: String) {
+            rawValue = UInt32(truncatingIfNeeded: name.hashValue)
+        }
+    }
+
+    /// An image's number is its place here. It keeps the number when its
+    /// tables are removed.
+    private var imagePaths: [String] = []
+
+    private var imageNumbersByPath: [String: Int32] = [:]
+
+    /// The names of one image only, which are most: an array for each would
+    /// take several times the room of the rest of the index.
+    private var soleImageNumbersByName: [NameKey: Int32] = [:]
+
+    /// The names of two images and more, the images sorted by path.
+    private var imageNumbersByName: [NameKey: [Int32]] = [:]
+
+    var isEmpty: Bool { soleImageNumbersByName.isEmpty && imageNumbersByName.isEmpty }
 
     /// The images with something under any of `names`, sorted, each once.
     func imagePaths(recordingAnyOf names: [String]) -> [String] {
         if names.count == 1, let name = names.first {
-            var imagePaths = imagePathsByName[name] ?? []
-            // Sorted, so the two tables of one image are neighbors.
-            var previousImagePath: String?
-            imagePaths.removeAll { imagePath in
-                defer { previousImagePath = imagePath }
-                return imagePath == previousImagePath
-            }
-            return imagePaths
+            return imagePaths(recording: name)
         }
-        return Set(names.flatMap { imagePathsByName[$0] ?? [] }).sorted()
+        return Set(names.flatMap(imagePaths(recording:))).sorted()
     }
 
-    /// Adds one table's names.
+    private func imagePaths(recording name: String) -> [String] {
+        let nameKey = NameKey(name)
+        if let imageNumber = soleImageNumbersByName[nameKey] {
+            return [imagePaths[Int(imageNumber)]]
+        }
+        return imageNumbersByName[nameKey]?.map { imagePaths[Int($0)] } ?? []
+    }
+
+    /// Adds the names of one of the image's tables. The image's other table can
+    /// have some of them as well; the index does not count how many do.
     mutating func insert(_ names: Set<String>, ofImageAt imagePath: String) {
+        let imageNumber = number(ofImageAt: imagePath)
+        let imagePaths = imagePaths
         for name in names {
-            let index = imagePathsByName[name]?.sortedInsertionIndex(of: imagePath) ?? 0
-            imagePathsByName[name, default: []].insert(imagePath, at: index)
+            let nameKey = NameKey(name)
+            if let imageNumbers = imageNumbersByName[nameKey] {
+                let index = imageNumbers.lazy.map { imagePaths[Int($0)] }.sortedInsertionIndex(of: imagePath)
+                if index == imageNumbers.endIndex || imageNumbers[index] != imageNumber {
+                    imageNumbersByName[nameKey]?.insert(imageNumber, at: index)
+                }
+            } else if let otherImageNumber = soleImageNumbersByName.updateValue(imageNumber, forKey: nameKey), otherImageNumber != imageNumber {
+                soleImageNumbersByName[nameKey] = nil
+                imageNumbersByName[nameKey] = imagePaths[Int(otherImageNumber)] < imagePath ? [otherImageNumber, imageNumber] : [imageNumber, otherImageNumber]
+            }
         }
     }
 
-    /// Takes out the names ``insert(_:ofImageAt:)`` added for the same table.
+    /// Takes the image out from under `names`, and from under any name sharing
+    /// a key with one of them: the names of a table the image keeps have to be
+    /// inserted again afterwards.
     mutating func remove(_ names: Set<String>, ofImageAt imagePath: String) {
+        guard let imageNumber = imageNumbersByPath[imagePath] else { return }
         for name in names {
-            guard var imagePaths = imagePathsByName.removeValue(forKey: name) else { continue }
-            let index = imagePaths.sortedInsertionIndex(of: imagePath)
-            if imagePaths.indices.contains(index), imagePaths[index] == imagePath {
-                imagePaths.remove(at: index)
-            }
-            if !imagePaths.isEmpty {
-                imagePathsByName[name] = imagePaths
+            let nameKey = NameKey(name)
+            if soleImageNumbersByName[nameKey] == imageNumber {
+                soleImageNumbersByName[nameKey] = nil
+            } else if var imageNumbers = imageNumbersByName.removeValue(forKey: nameKey) {
+                imageNumbers.removeAll { $0 == imageNumber }
+                if imageNumbers.count == 1 {
+                    soleImageNumbersByName[nameKey] = imageNumbers[0]
+                } else {
+                    imageNumbersByName[nameKey] = imageNumbers
+                }
             }
         }
+    }
+
+    private mutating func number(ofImageAt imagePath: String) -> Int32 {
+        if let imageNumber = imageNumbersByPath[imagePath] {
+            return imageNumber
+        }
+        let imageNumber = Int32(imagePaths.count)
+        imagePaths.append(imagePath)
+        imageNumbersByPath[imagePath] = imageNumber
+        return imageNumber
     }
 }
 
