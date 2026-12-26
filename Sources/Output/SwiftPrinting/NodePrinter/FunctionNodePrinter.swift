@@ -52,6 +52,12 @@ struct FunctionNodePrinter<Target: NodePrinterTarget>: MemberDeclarationNodePrin
                 break
             }
         } else {
+            // A unary operator is declared with the side it stands on; an
+            // infix one is not.
+            if let fixity = function.children.first(of: .prefixOperator) != nil ? "prefix" : function.children.first(of: .postfixOperator) != nil ? "postfix" : nil {
+                target.write(fixity, context: .context(state: .printKeyword))
+                target.writeSpace()
+            }
             target.write("func", context: .context(state: .printKeyword))
             target.writeSpace()
             if let identifier = function.children.first(of: .identifier) {

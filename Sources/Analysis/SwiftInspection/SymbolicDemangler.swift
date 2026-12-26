@@ -363,6 +363,7 @@ extension SymbolicDemangler {
     public static func buildGenericSignature(for requirements: [GenericRequirementDescriptor], in context: some ReadingContext) throws -> Node? {
         guard !requirements.isEmpty else { return nil }
         var requirementNodes: [Node] = []
+        var packParameterNodes: [Node] = []
         var failed = false
         for requirement in requirements {
             if failed {
@@ -370,6 +371,11 @@ extension SymbolicDemangler {
             }
             let paramMangledName = try requirement.paramMangledName(in: context)
             let subject = try demangle(for: paramMangledName, kind: .type, in: context)
+            if requirement.flags.contains(.isPackRequirement),
+               let parameterNode = subject.first(of: .dependentGenericParamType),
+               !packParameterNodes.contains(parameterNode) {
+                packParameterNodes.append(parameterNode)
+            }
             let contentOffset = requirement.offset(of: \.content)
             switch requirement.content {
             case .protocol(let relativeProtocolDescriptorPointer):
@@ -423,8 +429,20 @@ extension SymbolicDemangler {
         if failed || requirementNodes.isEmpty {
             return nil
         } else {
-            return Node.createTransient(kind: .dependentGenericSignature, children: requirementNodes)
+            return Node.createTransient(kind: .dependentGenericSignature, children: packParameterNodes.map(packMarker(for:)) + requirementNodes)
         }
+    }
+
+    /// The marker a mangled signature carries for a parameter that is a pack
+    /// (`Rv`). A requirement names its subject the same way for a pack as for
+    /// an ordinary parameter, so the marker is what tells a printer to write
+    /// `repeat each A: P`. It goes in front of the requirements, where the
+    /// demangler puts it. The parameter counts a symbol's signature opens with
+    /// are still missing here.
+    private static func packMarker(for parameterNode: Node) -> Node {
+        Node.createTransient(kind: .dependentGenericParamPackMarker, children: [
+            Node.createTransient(kind: .type, children: [parameterNode]),
+        ])
     }
 
     /// The `Node.index` an `opaqueTypeDescriptorSymbolicReference` carries for

@@ -122,6 +122,13 @@ extension NodePrintable {
             await printFirstChild(name, prefix: "borrowing ", prefixContext: .context(for: name, state: .printKeyword))
         case .isolated:
             await printFirstChild(name, prefix: "isolated ", prefixContext: .context(for: name, state: .printKeyword))
+        case .compileTimeLiteral:
+            // `_const String`: a parameter that takes a compile-time constant.
+            await printFirstChild(name, prefix: "_const ", prefixContext: .context(for: name, state: .printKeyword))
+        case .constValue:
+            await printFirstChild(name, prefix: "@const ", prefixContext: .context(for: name, state: .printKeyword))
+        case .noDerivative:
+            await printFirstChild(name, prefix: "@noDerivative ", prefixContext: .context(for: name, state: .printKeyword))
         case .isolatedAnyFunctionType:
             target.write("@isolated(any) ", context: .context(for: name, state: .printKeyword))
         case .dynamicSelf:

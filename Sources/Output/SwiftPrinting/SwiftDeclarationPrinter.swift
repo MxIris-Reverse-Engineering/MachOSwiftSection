@@ -748,7 +748,7 @@ public final class SwiftDeclarationPrinter<MachO: MachOFieldLayoutRenderable>: S
             protocolName
         }
 
-        if let genericSignature = extensionDefinition.genericSignature {
+        if let genericSignature = extensionDefinition.genericSignature?.materialize() {
             let nodes = genericSignature.all(of: .printableRequirementKinds)
             for (index, node) in nodes.enumerated() {
                 if index == 0 {
@@ -757,7 +757,7 @@ public final class SwiftDeclarationPrinter<MachO: MachOFieldLayoutRenderable>: S
                     Space()
                 }
 
-                try await printThrowingType(node.materialize(), isProtocol: extensionDefinition.extensionName.isProtocol, level: level)
+                try await printRequirement(node, of: genericSignature, isProtocol: extensionDefinition.extensionName.isProtocol)
 
                 if index < nodes.count - 1 {
                     Standard(",")
@@ -1216,6 +1216,15 @@ public final class SwiftDeclarationPrinter<MachO: MachOFieldLayoutRenderable>: S
     public func printThrowingType(_ typeNode: Node, isProtocol: Bool, level: Int) async throws -> SemanticString {
         var printer = SemanticTypeNodePrinter(delegate: self, isProtocol: isProtocol)
         try await printer.printRoot(typeNode)
+    }
+
+    /// One requirement of an extension's `where` clause. Printed with the
+    /// signature it belongs to: a requirement names a pack parameter like any
+    /// other, and `repeat each A: P` came out as `A: P`.
+    @SemanticStringBuilder
+    private func printRequirement(_ requirement: Node, of genericSignature: Node, isProtocol: Bool) async throws -> SemanticString {
+        var printer = SemanticTypeNodePrinter(delegate: self, isProtocol: isProtocol, requirementOf: genericSignature)
+        try await printer.printRoot(requirement)
     }
 
     /// Routes an opaque-type rewrite failure into this printer's event stream.
