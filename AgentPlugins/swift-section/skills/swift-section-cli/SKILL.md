@@ -522,9 +522,10 @@ swift-section hierarchy MyApp.SidePanel /path/MyApp --json -o side-panel.json
 - The name is looked up in the image given, never in its dependencies; a type it merely refers to
   is found. For an Objective-C protocol the column names the image whose copy was read — every
   image compiled against a protocol carries one — not the framework that owns it.
-- A level lists what the declaring image itself records. A conformance another image's extension
-  or category adds is not there. A protocol can appear twice for one type, on its own and under a
-  protocol refining it: the compiler records the implied conformance as well.
+- A level lists the protocols the images that were read record for the type: the declaring image's
+  first, then those the other ones add by an extension or a category. One added by an image nothing
+  led to is not there. A protocol can appear twice for one type, on its own and under a protocol
+  refining it: the compiler records the implied conformance as well.
 - Every image it reads is indexed in full, one at a time, and `--protocols`, a struct or a protocol
   can pull in more (libswiftCore, SwiftUICore). Measured on macOS 27.2 with a release build: 5 s for
   `NSButton`, 10 s for `SwiftUI.NSHostingView`, which reads SwiftUI, AppKit and libobjc.
