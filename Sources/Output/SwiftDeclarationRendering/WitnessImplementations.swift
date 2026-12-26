@@ -229,7 +229,7 @@ public protocol WitnessImplementationProviding: Sendable {
             }
         }
         return conformance.resilientWitnesses.compactMap { resilientWitness in
-            guard let implementationOffset = resilientWitness.implementationOffset,
+            guard let implementationOffset = try? resilientWitness.implementationAddress(in: machO.context),
                   let recordKind = recordKind(of: try? resilientWitness.requirement(in: machO.context), in: machO)
             else { return nil }
             return WitnessSite(location: .record(address: machO.address(forOffset: implementationOffset)), recordKind: recordKind)
@@ -251,7 +251,7 @@ public protocol WitnessImplementationProviding: Sendable {
             // code, so the pointer may be any four bytes: one that leads
             // before the image is no function of it, and an offset that
             // negative cannot become an address.
-            guard let functionOffset = record.resolvedDirectOffset(from: \.function), functionOffset >= 0 else { return nil }
+            guard let functionOffset = try record.functionAddress(in: machO.context), functionOffset >= 0 else { return nil }
             return machO.address(forOffset: functionOffset)
         } catch {
             return nil

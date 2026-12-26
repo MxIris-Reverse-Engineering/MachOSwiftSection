@@ -73,6 +73,7 @@ extension KeyPathComputedPropertyBody {
     /// Where the getter's implementation lives, `nil` for a null pointer.
     /// Pure relative-pointer arithmetic, like
     /// `MethodDescriptor.implementationOffset`.
+    @available(*, deprecated, message: "Use getterAddress(in:), which also reaches a target behind zero-filled memory in a standalone file")
     public var getterOffset: Int? {
         guard getter.isValid else { return nil }
         return getter.resolveDirectOffset(from: getterFieldOffset)
@@ -80,8 +81,23 @@ extension KeyPathComputedPropertyBody {
 
     /// Where the setter's implementation lives, `nil` when the component is
     /// not settable or the pointer is null.
+    @available(*, deprecated, message: "Use setterAddress(in:), which also reaches a target behind zero-filled memory in a standalone file")
     public var setterOffset: Int? {
         guard let setter, setter.isValid, let setterFieldOffset else { return nil }
         return setter.resolveDirectOffset(from: setterFieldOffset)
+    }
+
+    /// The getter's implementation as an address in `context`, `nil` for a null
+    /// pointer.
+    public func getterAddress<Context: ReadingContext>(in context: Context) throws -> Context.Address? {
+        guard getter.isValid else { return nil }
+        return try getter.resolveDirectAddress(at: context.addressFromOffset(getterFieldOffset), in: context)
+    }
+
+    /// The setter's implementation as an address in `context`, `nil` when the
+    /// component is not settable or the pointer is null.
+    public func setterAddress<Context: ReadingContext>(in context: Context) throws -> Context.Address? {
+        guard let setter, setter.isValid, let setterFieldOffset else { return nil }
+        return try setter.resolveDirectAddress(at: context.addressFromOffset(setterFieldOffset), in: context)
     }
 }
