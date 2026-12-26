@@ -647,9 +647,12 @@ C3. **检查点：同一个问题，RV 与命令行答案相同** —— 依赖�
 
 - **第二份提案《成员地址与单类型接口下沉》**：`memberAddresses(for:)`、`printedDefinitions(for:)` 的归组规则、`SwiftDefinedObjCProtocols` 的标记，以及 `swift-section members` 与 `interface --type`。与关系查询没有依赖，分开做能先交付本提案，每份的改动也更小。
   - 起草时一并考虑另一个只读离线文件的宿主提的三样需求，范围由用户定：
-    - 成员带名字、种类、是否静态、未加 slide 的代码地址；重载分得开，同一地址的几个成员都列出来。
-    - interface 文本里每个成员占的范围由库直接给，不靠调用方解析注释。
-    - 一个镜像的类型列表：Objective-C 与 Swift 合成一份，配对的只算一个，带嵌套与分类。
+    - 成员带名字、种类、是否静态、未加 slide 的虚拟地址（不减 shared region 起点）；重载分得开，同一地址的几个成员都列出来，getter 与 setter 各算一个。身份用「所属条目 + 符号名」，Objective-C 用正负号加 selector，地址只当属性。
+    - interface 文本里每个成员占的范围由库直接给，不靠调用方解析注释：用现有的 `AnnotationRegion` 标记，默认关闭，标识与成员列表用同一个键。
+    - 一个镜像的类型列表：Objective-C 与 Swift 合成一份，配对的只算一个，带嵌套与分类。库给事实，排序、分组、显示名与图标留给宿主。
+  - 起草前要在 RV 里核实的两处（读代码得出，没有运行验证）：
+    - 归组规则分在两处：「一个条目印哪些定义」与「镜像里有哪些条目」，某个 extension 可能印两遍或一遍都没有，应当一起下沉。
+    - `memberAddresses(for:)` 没走归组规则：类型条目不收 extension 与 conformance 里的成员，协议不收默认实现，析构函数也不在，而 interface 都会印。
 - **只读关系的轻量 ObjC 走查**：完整 `prepare()` 会解析全部方法与 ivar，搜整个缓存只需要名字。等步骤 13 的数字再决定。
 - **「一个协议细化了哪些协议」有三份相近的读取代码**：`ProtocolFactsResolver`、`ObjCProtocolAdoptionIndex` 与这次的 `SwiftRelationshipTable+Builder`。前两份各有自己的输出形状，这次没有合并。
 - **聚合 indexer 的合并缓存可能过期**：`allAllTypeDefinitions` 等缓存不会因为某个 sub-indexer 自己再加 sub-indexer 而失效。基线就有，与本提案无关。
