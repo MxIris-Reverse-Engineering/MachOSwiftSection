@@ -117,6 +117,7 @@ RV 能查一个类型的继承链、子类、遵守者，并画成跨镜像、�
 | **MachOObjCSection** | | | | |
 | `Sources/ObjCIndexing/ObjCRelationshipTable.swift` | 新增 | 单镜像关系表与它的构造器 | ObjC 事实归 MOS | 2 |
 | `Sources/ObjCIndexing/ObjCInterfaceIndexer.swift` | 修改 | `init` 加 `recordsRelationships`，`prepare()` 走查时记录，新增 `relationshipTable` | 点名才建 | 2 |
+| `Sources/ObjCIndexing/ObjCRelationshipTable.swift` | 修改 | 加一个查询：本镜像的分类给某个类加了哪些协议 | 祖先树要并入别的镜像加的遵守 | 9 |
 | `Tests/ObjCIndexingTests/ObjCRelationshipTableTests.swift` | 新增 | 从 RV 移来的等价性质，加「默认不建」 | 固定行为 | 2 |
 | `Documentations/`（提案索引、0003 的后续链接、索引层实现说明、术语表） | 修改 | 说明表为什么又回来、怎么用 | 0003 的结论被修订 | 14 |
 | **MachOSwiftSection** | | | | |
@@ -399,7 +400,7 @@ public struct RelationshipGraph: Sendable {
 - `ancestors` 在没有镜像声明的父类处结束；`superclassChain` 用最后一个有声明的类的 class object 往上补齐，单独的文件只读得到最近的一个名字。
 - 单独的文件里，父类是别的镜像的 Swift 类时，class object 绑定的是它的 metadata 符号（`_$s…CN`），图从中取出 mangled 名找 Swift 一面。
 - 修完毛病之后（步骤 9）的三条规则：
-  - 采纳记录指的类不在记录所在镜像时，到图里其他镜像找声明它的那个；都没有才丢掉。
+  - 遵守记录指的类型不在记录所在镜像时，到图里其他镜像找声明它的那个；都没有就留下名字、镜像为空。祖先树的每一层也并入其他镜像给它加的遵守。
   - 查 ObjC 类的子类时，除 ObjC 表外再并入 Swift 表里父类 runtime 名相同的类，同一个类型只留一条。
   - 一条关系指向的 Swift 协议先按 mangled 名找，找不到才按限定名；祖先树与遵守者两个方向的答案一致。
 
@@ -591,7 +592,7 @@ C2. **检查点：搬迁完成且没有变慢变大** —— 依赖：步骤 7�
      - `@objc` 协议从哪一面问，遵守者与细化协议都相同
      - 别的镜像用 Swift 扩展或分类加上的遵守，在遵守者与祖先树两个方向都出现
      - 同一镜像里限定名相同的两个私有协议各算各的，`NSHostingView` 的祖先树里两个 `RootRendererHost` 都在
-     - 声明该类的镜像没有索引时仍不列
+     - 声明该类的镜像不在图里时，库给出名字、镜像为空；RV 造不出对象，仍不列
    - 验收：先在 RV 看到步骤 1 里那两条用例变红，修后变绿；实测 `NSPasteboardWriting` 的遵守者含 `NSString`，`NSView` 的子类含 `NSHostingView`
    - 证据：（实现时填）
 10. **修：继承链只留一套** —— RV 的 `_hierarchy(for:)`、`RuntimeImageReading.classHierarchy`；MSS 的 `ClassHierarchyDumper` 标废弃
@@ -692,3 +693,5 @@ C3. **检查点：同一个问题，RV 与命令行答案相同** —— 依赖�
 | 2026-12-26 | 名字只在给定镜像里查一次 | 在补依赖之前查；补完再查，依赖里的同名类型会混进来，结果随碰巧载入了谁而变 |
 | 2026-12-26 | RV 的 ObjC 聚合索引删掉 | 它只服务关系查询；Swift 一侧的聚合留给泛型特化 |
 | 2026-12-26 | 搬迁允许的差异多四类 | 对照全部类型时发现：没索引的 ObjC 父类一律去掉 `__C.`；几个镜像都有描述符的 C 类型按自己镜像的记录回答；不限镜像时 `@objc` 协议的代表是声明它的镜像那份；显示名完全相同的几项先后不同。都比原来合理，不加补丁去还原 |
+| 2026-12-26 | 遵守者找不到声明镜像时留下名字 | 名字就记在被搜的镜像里，丢掉等于瞒报；命令行默认只搜一个镜像时最常遇到。RV 的列表造不出对象会自己略过，显示不变 |
+| 2026-12-26 | 步骤 9 的库部分提前在单独的分支上做 | 与步骤 8、12 没有共同的文件；迁移检查点 C2 通过之后才合进来，不影响等价对照 |
