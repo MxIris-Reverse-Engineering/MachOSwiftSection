@@ -262,10 +262,10 @@ struct NodePrinterUnitTests {
     }
 }
 
-// MARK: - Integration Tests (Depend on dyld cache)
+// MARK: - Tests reading the dyld cache
 
 @Suite
-final class NodePrinterIntegrationTests: DyldCacheTests, @unchecked Sendable {
+final class NodePrinterDyldCacheTests: DyldCacheTests, @unchecked Sendable {
     @Dependency(\.swiftSymbolIndexStore)
     private var symbolIndexStore
 
