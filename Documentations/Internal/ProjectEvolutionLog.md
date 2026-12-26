@@ -4098,6 +4098,21 @@
 - **关联文档**：[SelfContainedABILayer](SelfContainedABILayer.md)，MachOKitExtensions 的 `Documentations/Internal/ReadingContextAbstraction.md`。没有新术语；命令行没有变化，插件 skill 不用改。
 - **对应版本**：0.29.0 之后，未发版
 
+## 2026-12-26 离线算出 `nil` 的具体字节
+
+- **时间段**：2026-12-26，`feature/optional-none-encoding`。在 JHs-Mac-Studio-Ultra 上写与测。提案 [draft-optional-none-encoding](../Evolutions/draft-optional-none-encoding.md)。
+- **动机**：swift-decompiler 要把「和某个数比」还原成 `if let` / `== nil`，需要知道 `Optional<T>` 靠哪几个字节区分 `nil`、`nil` 是什么值。静态布局引擎只数得出 extra inhabitant 有几个，不知道是哪些取值，离线的枚举布局注释因此写着「fixed bytes: not computed」。
+- **关键决策**：
+  - **答错比不答严重**：使用方会照着字节改写代码，所以每一种说不准的情形都返回原因。取值按 IRGen 的规则另走一遍类型，和布局引擎对个数；对个数拦不住布局本身算错，于是另有 `StoredFieldRecords.swift` 在回答之前检查记录够不够。
+  - **没有记录的存储，藏在多深都拒绝**，连大小也不给：布局引擎会不声不响地把它当成空的。
+  - **记成 `OpaquePointer` 的字段两种读法都算**：编译器把 C++ foreign reference 也记成它，两种答案一致才给。
+  - **顺带改对布局引擎的两处老错误**：泛型实参里的 metatype 按指针算；struct 的整体布局记录在声明它的镜像里、或它带泛型实参时也采用。
+  - **命令行不加选项**：`--emit-enum-layout` 原本就承诺这些字节。
+- **落地模块**：`SwiftLayout`（`ExtraInhabitantBridge`、`ExtraInhabitantRun`、`FixedBytePattern`、`StoredFieldRecords`、`StaticLayoutCalculator+OptionalLayout`、`StaticTypeLayoutResolver`、`GenericArgumentEnvironment`、`EnumLayoutBridge`）、`SwiftInspection`（投影说明的措辞）、`SwiftSectionFixtureSupport`（`ExtraInhabitantWitness`）。
+- **文档**：[RuntimeEnumCaseProjection](RuntimeEnumCaseProjection.md) 第 4 节、[StaticTypeLayoutResolver](Modules/SwiftLayout/StaticTypeLayoutResolver.md)、[StaticLayoutCalculator](Modules/SwiftLayout/StaticLayoutCalculator.md)，公开的 [SwiftEnumLayout](../SwiftEnumLayout.md) 中英两份，插件 skill；不修的两条见 [ReviewAdjudications](ReviewAdjudications.md) A127、A128。
+- **验证**：标准库、Foundation、SwiftUICore 的全部非泛型 struct 与枚举答出 4,131 个，与运行时的 value witness 不符的 0 个；Foundation 与 SwiftUICore 的输出里 96 处「not computed」全部有了具体字节，默认输出逐字节不变。
+- **对应版本**：0.29.0 之后，未发版
+
 ## 维护约定
 
 1. **每个非平凡批次结束时必须在本文追加/更新一节**（新工作弧新增一节；延续既有弧则在该节
