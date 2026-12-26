@@ -65,6 +65,7 @@ extension KeyPathComputedPropertyBody {
     /// Note this is only the location the pointer names; whether the identity
     /// value IS that location, or has to be loaded from it or produced by
     /// calling it, is `header.computedIdentifierResolution`.
+    @available(*, deprecated, message: "Use identifierAddress(in:), which also reaches a target behind zero-filled memory in a standalone file")
     public var identifierOffset: Int? {
         guard header.computedIdentifierKind == .pointer, rawIdentifier != 0 else { return nil }
         return identifierFieldOffset + Int(rawIdentifier)
@@ -85,6 +86,18 @@ extension KeyPathComputedPropertyBody {
     public var setterOffset: Int? {
         guard let setter, setter.isValid, let setterFieldOffset else { return nil }
         return setter.resolveDirectOffset(from: setterFieldOffset)
+    }
+
+    /// Where the identifier's relative pointer lands as an address in `context`,
+    /// or `nil` when the identifier is not a pointer at all (a stored-property or
+    /// vtable offset) or the pointer is null.
+    ///
+    /// Note this is only the location the pointer names; whether the identity
+    /// value IS that location, or has to be loaded from it or produced by calling
+    /// it, is `header.computedIdentifierResolution`.
+    public func identifierAddress<Context: ReadingContext>(in context: Context) throws -> Context.Address? {
+        guard header.computedIdentifierKind == .pointer, rawIdentifier != 0 else { return nil }
+        return try context.advanceAddress(context.addressFromOffset(identifierFieldOffset), by: Int(rawIdentifier))
     }
 
     /// The getter's implementation as an address in `context`, `nil` for a null

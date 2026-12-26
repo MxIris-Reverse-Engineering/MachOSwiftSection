@@ -81,6 +81,10 @@ struct LateSegmentRelativeFieldTests {
         let getter = try #require(try body.getterAddress(in: file.context))
         let setter = try #require(try body.setterAddress(in: file.context))
         #expect(functions.contains(getter) && functions.contains(setter), "\(String(getter, radix: 16)), \(String(setter, radix: 16))")
+        // The identifier is the property's descriptor in the class's vtable, as late
+        // as the property descriptor is.
+        let identifier = try #require(try body.identifierAddress(in: file.context))
+        #expect(file.symbols.contains { $0.name.contains("4legsSiv") && file.resolveOffset(at: UInt64($0.offset)) == identifier }, "\(String(identifier, radix: 16))")
     }
 
     @Test func aGenericStructsPatternLeadsToItsValueWitnessTable() throws {

@@ -294,6 +294,7 @@
 - **与 main 基线对比**：旧写法在 `next` 上就存在，本 PR 只是新增了权威取值口而没有收编。
 - **为什么延后**：14 处分布在三个模块的热路径上，每处都要过一遍渲染 A/B 才敢合；与本 PR 的目标（分层）无关，捆进来只会拖大 review 面。已确认不产生功能分裂：两种写法等价，分裂只是「读代码时要认两种形状」。
 - **复审条件**：单独开一个「收编 `implementationOffset`」的清理批次（轻量档提案即可），逐字节 A/B 后合入；届时本条关闭。
+- **2026-12-26 补记**：`implementationOffset` 一族已标弃用（不带读取器，算不对排在零填充内存之后的目标），收编的目标改为 `implementationAddress(in:)`。
 
 ---
 
@@ -1421,6 +1422,7 @@
   - 不一致时也给不出错名：表里每一项的名字都是从**它的键那个文件偏移上的字节**读出来的（类对象、`class_ro_t` 的槽都按 `classObject.offset` 读）。查表拿真实的文件偏移去找，命中的那一项读的正是这个地址上的字节，也就是被问的那个类；对不上就是查不到，答 `nil`、留占位，符合「认不出就留占位」。只有一种情况会叫出不该叫的名字：查的地址上根本不是类对象、它的文件偏移又恰好等于某个错位的键——这要求 thunk 把一个不是类的地址交给 `swift_getObjCClassMetadata`，编译器不会这样生成。
 - **与基线对比**：表是本分支第 10 步加的；口径问题本身在 MachOObjCSection。
 - **处理**：本库不改。顺带记下上游问题：MachOObjCSection 对链式 fixup、`__TEXT` 不在 0、文件布局与内存布局不同步的可执行文件，会从错误的文件偏移读类对象（应先把运行时偏移加上首选加载地址再换文件偏移），`objc dump` 也受影响；本库的读法在那种文件上只会少认出类，不会认错。
+- **2026-12-26 补记**：这个上游问题已修（MachOObjCSection `fix/late-segment-method-lists-implementation`，下一个版本带上），`classObject.offset` 在这种文件上也是真正的文件偏移，两边口径一致；误报的结论不变。
 - **既往修复**：无。
 - **代码锚点**：`Sources/Analysis/SwiftObjCInterop/ObjCRuntimeNames.swift` 的 `classRuntimeNamesByClassObjectOffset(in:)`；`Sources/Analysis/SwiftThunkAnalysis/Resolution/MachOThunkEnvironment.swift` 的 `objCClassRuntimeName(at:)`；MachOObjCSection `MachOFile+ObjectiveC.swift` 的 `_readClasses`、`Extension/MachOFile+.swift` 的 `resolveRebase(_:)`。
 - **复审条件**：表的名字改成不从键所在的字节读（例如改由别的来源配对名字），或 MachOObjCSection 修了上游问题之后 `classObject.offset` 的口径变成虚拟偏移——那时两边要统一成地址作键。

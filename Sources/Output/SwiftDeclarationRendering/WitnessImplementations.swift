@@ -244,7 +244,10 @@ public protocol WitnessImplementationProviding: Sendable {
         // can make any address, and one past 2^63 trapped on its way to an
         // `Int` (2026-12-04 codebase audit, finding 7).
         let imageStart = machO.address(forOffset: 0)
-        guard address >= imageStart, let recordOffset = Int(exactly: address - imageStart) else { return nil }
+        guard address >= imageStart, let distance = Int(exactly: address - imageStart) else { return nil }
+        // A distance in memory: no place in a standalone file once zero-filled
+        // memory lies in between.
+        let recordOffset = machO.context.advanceAddress(0, by: distance)
         do {
             let record: AsyncFunctionPointer = try AsyncFunctionPointer.resolve(at: recordOffset, in: machO.context)
             // An `.unknown` witness is decoded as a record even where it is

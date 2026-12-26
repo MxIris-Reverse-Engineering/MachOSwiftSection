@@ -827,11 +827,10 @@ package enum MetadataNaming {
     /// one accounting and so never hit it.
     ///
     /// `resolveRebasedPointer(fileOffset:)` sidesteps it: for a cache image it
-    /// answers in the accounting the rest of the read path uses, which
-    /// `resolveOffset(at:)` hands back unchanged. For a standalone file it answers
-    /// the target's address, which the segments convert: the distance from the
-    /// image's start that `resolveRebase(fileOffset:)` answers is no place in the
-    /// file once zero-filled memory lies in between.
+    /// answers in the accounting the rest of the read path uses. For a standalone
+    /// file it answers the target's address, which the segments convert: the
+    /// distance from the image's start that `resolveRebase(fileOffset:)` answers is
+    /// no place in the file once zero-filled memory lies in between.
     private static func typeNodeFromMetadataRecord(atOffset offset: Int, in machO: MachOFile) -> Node? {
         do {
             let kind: StoredPointer = try machO.readElement(offset: offset)
@@ -854,7 +853,9 @@ package enum MetadataNaming {
             guard let descriptorTarget = machO.resolveRebasedPointer(fileOffset: descriptorFieldOffset),
                   Int(exactly: descriptorTarget) != nil
             else { return nil }
-            let descriptorOffset = machO.resolveOffset(at: descriptorTarget)
+            // A cache image's offset is not to be taken for an address: a cache is
+            // larger than the address it starts at, so the two overlap.
+            let descriptorOffset = machO.isLoadedFromDyldCache ? Int(descriptorTarget) : machO.resolveOffset(at: descriptorTarget)
             // Annotated because `ContextDescriptorWrapper` vends both a
             // `Self`- and a `Self?`-returning `resolve(at:in:)`.
             let descriptor: ContextDescriptorWrapper = try ContextDescriptorWrapper.resolve(at: descriptorOffset, in: machO.context)
