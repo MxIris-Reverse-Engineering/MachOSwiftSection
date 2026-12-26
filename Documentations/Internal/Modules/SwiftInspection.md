@@ -24,7 +24,7 @@ SwiftInspection 是 ABI 模型（`MachOSwiftSection`）之上的第一层，干�
 | 带上下文的 demangle | `SymbolicDemangler.swift` | 解析 mangled name 里的 symbolic reference，从 context descriptor 直接建名字树，按镜像或按进程 memo |
 | 匿名上下文的名字来源 | `SymbolicManglingIndex.swift`、`AnonymousContextNameIndex.swift`、`SharedCacheEvictionGroup+SwiftInspection.swift` | 把 `_symbolic` 符号里编译器写全的被引用者配回引用位置，给匿名上下文找回函数名与 discriminator |
 | 名字的形状 | `LocalTypeNaming.swift`、`PrivateDeclarations.swift`、`NodeTypeNaming.swift`、`Extensions/Node+DeclarationContext.swift` | 局部类型怎么命名、名字里读到哪些私有声明、类型节点到限定名 key、成员符号声明在哪个类型里 |
-| 泛型层号与实参 | `GenericParameterDepthLayout.swift`、`GenericArgumentBinding.swift` | 一个泛型上下文的参数怎么分层；一次实例化的实参按层存放并代换进节点 |
+| 泛型层号与实参 | `GenericParameterDepthLayout.swift`、`GenericArgumentBinding.swift`、`ParameterPackIndex.swift` | 一个泛型上下文的参数怎么分层；一次实例化的实参按层存放并代换进节点；镜像里哪些类型的哪些参数是 pack（符号里的约束多半不说，见 [PrinterNodeKindParity](../PrinterNodeKindParity.md)） |
 | 进程内 metadata | `RuntimeMetadataTypeBuilder.swift`、`ExtendedExistentialTypeResolution.swift` | 节点树 → 进程内活的 metadata；constrained existential 的 shape 还原成 existential 类型 |
 | enum 布局 | `EnumLayoutCalculator.swift`、`RuntimeEnumCaseProjector.swift`、`SpareBitAnalyzer.swift`、`BitMask.swift`、`Transformer+EnumLayoutProjection.swift` | 三种策略的 case 图样公式；进程内用 value witness 求精确图样；spare bit 分析；接 OutputTransformer 模板 |
 | 符号归属 | `Extensions/Descriptor+ImplementationSymbols.swift`、`Extensions/Descriptor+MethodDescriptorSymbols.swift` | ABI 层只给实现的偏移，这里查偏移上的符号；vtable 槽位按描述符自己的 `Tq` 符号归属 |

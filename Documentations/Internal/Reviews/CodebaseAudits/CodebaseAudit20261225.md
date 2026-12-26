@@ -388,7 +388,7 @@ witness 站点的走法写两份、父链上限手抄、`SwiftDeclarationPrinter
 - **第 2 条**：`FinalClassMetadataProtocol` 读字段偏移时，父类来自 resilient 模块的类用运行时写下的 immediate members 起点加上描述符里的相对值。测试 `RuntimeFieldCommentTests` 的 `aFieldUnderAResilientSuperclassHasItsOffset`、`aFieldOfASpecializedClassUnderAResilientSuperclassHasItsOffset`；ABI 快照 `runtimeMetadata` 里两个这样的类从读不到偏移变成有值。
 - **第 3 条**：`_const`、`@const`、`@noDerivative` 三种参数修饰印出来并保留类型。测试 `DeclarationSpellingInterfaceTests.aCompileTimeConstantParameterKeepsItsType`。
 - **第 4 条**：`where` 子句先印成员所在 extension 的签名，再印成员自己的，不再在整棵树里取第一个签名。测试 `DeclarationSpellingInterfaceTests.aMemberOfAConstrainedExtensionKeepsItsOwnConstraints`，以及反过来的 `NodePrinterUnitTests.aMemberOfATypeNestedInAConstrainedExtensionTakesNoneOfTheExtensionsConstraints`。
-- **第 5 条**：从描述符还原的签名补上参数包标记，打印时据此写 `repeat each`。标记进了 extension 的键，ABI snapshot 格式版本升到 15。测试 `DeclarationSpellingInterfaceTests.aPackConstraintOfAnExtensionIsAnExpansion`。
+- **第 5 条**：哪些参数是 pack 从被扩展类型的描述符读（`ParameterPackIndex`），打印时据此写 `repeat each`；同类型约束两边放进同一次展开。测试 `DeclarationSpellingInterfaceTests` 的 `aPackConstraintOfAnExtensionIsAnExpansion`、`aPackConstraintIsAnExpansionWhereTheSymbolDoesNotSaySo`、`aPackSameTypeRequirementExpandsBothSides`。
 - **第 6 条**：沿父类描述符把槽号的起点加出来（`Class.immediateMembersOffsetInWords(in:)`，算法照运行时的 `computeMetadataBoundsFromSuperclass`）；单独的文件里父类只有名字，注释写明是相对值（`VTableOffsetBase`）。第一版读的是运行时存下的起点，那个字在类第一次被用到之前是空的，同一个镜像并行打印与逐个打印的结果不一样，被 `ConcurrentDefinitionPrintingTests` 抓到，已改。测试 `ResilientDescriptorDumpTests` 的 `aSlotUnderAResilientSuperclassReadFromAFileIsMarkedRelative`、`aSlotUnderAResilientSuperclassReadInProcessIsTheMetadatas`。
 - **第 7 条**：一元运算符按节点种类印 `prefix` / `postfix`。测试 `DeclarationSpellingInterfaceTests.aUnaryOperatorSaysWhichSideItStandsOn`；interface 快照随之变一行。
 - **第 8 条**：同名的几组访问器按字段类型认出哪组属于存储属性，类型相同时再看访问器种类。测试 `MemberIdentityRecoveryTests.aStoredPropertyKeepsItsAccessorsBesideASameNamedPrivateComputedOne`。
@@ -412,6 +412,14 @@ witness 站点的走法写两份、父链上限手抄、`SwiftDeclarationPrinter
   - 第 15 条漏了经无栈帧的 helper 尾调用的版本检查，第 16 条漏了返回值来自更早一次调用的情况（`ThunkUnreadValueTests` 两条测试各加了参数）。
   - 第 10 条漏了 `unowned` 引用能否按位搬移：Objective-C 运行时可能计数的对象不能（`anUnownedReferencesStorageIsMovedAsTheRuntimeMovesIt`、`anUnownedGenericParameterIsMovedLikeAnyObject`）；离线引擎里 `Optional` 的 `unowned(unsafe)` existential 多算一个 extra inhabitant（`theStaticLayoutIsTheRuntimes` 加了参数）。
   - 成员排在 metadata 地址点之前的类，起点算错；现在的编译器不会产出这种类（`aSubclassesMembersStartWhereTheRuntimePutsThem`）。
+- **独立审查第 2 轮**：换一个审查者重审全部改动，并复核第 1 轮的 8 条，都算修好。新报 10 条，修了 9 条：
+  - 第 5 条的第一版把参数包标记补进了从描述符还原的签名，约束参数包的 extension 里声明的类型因此和成员的符号对不上、成员全丢，是这次修复带来的回归。改法见上面第 5 条（`aTypeInAnExtensionConstrainingAPackKeepsItsMembers`）。
+  - 同一条只覆盖了「类型只有一个无约束的 pack 参数」，别的写法仍丢 `repeat each`；同类型约束只有左边展开。
+  - 第 1 轮修复改了 `unreadCallResult` 的形状，一处测试没跟上，测试目标编不过。
+  - 第 16 条的判据会误拒正确的情形：没有名字的 accessor 走热路径返回缓存字时，不再按调用命名（`anArmReturningItsCallsCachedWordIsNamedAfterTheCall`）。
+  - 从单独的文件读时，override 与自有方法的相对槽号不是一个起点，却混在一起排序；现在 override 在前（`anOverridesSlotReadFromAFileNamesTheClassItIsCountedFrom`）。
+  - 补上缺的测试：`@const`、`@noDerivative`、`Builtin.Borrow`（`aNodeAroundATypeKeepsTheType`），以及第 11 条的约束 extension 写法。
+  - 不修 1 条：父类约束写在协议上的 `unowned` existential 仍说成不可按位搬移（A126）。
 - **验证**：Ultra，macOS 27.2.1，Xcode 27.2，MachOKit 0.57.100、MachOKitExtensions 3.13.0、MachOObjCSection 0.10.107。全量 `swift test --skip IntegrationTests` 2,761 条全部通过（1 条登记过的已知问题）。真实框架用修复前后的 release CLI 各跑 18 份 `dump` / `interface`（系统 cache 的 AppIntents、SwiftUICore、SwiftUI、libswiftCore、Combine、AppKit、Foundation，macOS 26.6 归档 cache 的 SwiftUICore、AppIntents，注释选项全开），差异都归得到上面各条：AppIntents 里 1,944 处空白的参数类型全部补上；枚举一处的修复让 SwiftUI 与 SwiftUICore 找回 6 个与 case 同名的计算属性，地址上确实是它们的 getter。进程内（`RenderingVerificationTests`）对 AppIntents、SwiftUICore、AppKit、Combine、Foundation 也做了修复前后对比，其中 AppIntents、Combine、Foundation 另开展开字段偏移再跑一遍：两边都没有崩溃，差异与离线读取相同，只多出 197 个 `weak` / `unowned` 字段的 `Type Layout`（extra inhabitant 数改为存储本身的）和 AppKit 一个 resilient 父类之后的字段偏移，后者与离线读取一致。修复前也没有崩溃，所以第 1 条的崩溃在这三个框架上不触发，它的证据是专门的测试。
 
 ## 下一轮
