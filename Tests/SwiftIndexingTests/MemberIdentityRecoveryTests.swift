@@ -304,6 +304,41 @@ struct MemberIdentityRecoveryTests {
         #expect(lazyFieldType == "Swift.Array<Swift.Int>")
     }
 
+    /// Optimized, the stored properties are read in place and their accessors
+    /// are gone, so the other file's computed ones are the only variables of
+    /// the name left — and are still not the stored ones.
+    @Test func aPrivateComputedPropertyIsPrintedWhenTheStoredOnesAccessorsAreGone() async throws {
+        let library = try FixtureCompiler.shared.dynamicLibrary(
+            named: "OptimizedSameNamedPrivateMemberFixture",
+            language: .swift,
+            sourceFiles: [
+                FixtureSourceFile(name: "Anchor.swift", contents: "public final class FixtureAnchor {}"),
+                FixtureSourceFile(name: "Alpha.swift", contents: """
+                public final class OptimizedStore {
+                    private var cache: [Int] = []
+                    private var plain: [Int] = []
+                    public init() {}
+                    @inline(never) public func fill(_ value: Int) { cache.append(value); plain.append(value) }
+                    @inline(never) public func total() -> Int { cache.count + plain.count }
+                }
+                """),
+                FixtureSourceFile(name: "Beta.swift", contents: """
+                extension OptimizedStore {
+                    private var cache: String { @inline(never) get { "computed \(total())" } }
+                    public func describeComputed() -> String { cache }
+                }
+                """),
+            ],
+            arguments: ["-swift-version", "5", "-O", "-wmo", "-target", "arm64-apple-macosx15.0"]
+        )
+        let indexer = try await Self.indexedDefinitions(of: library)
+        let store = try Self.typeDefinition(named: "OptimizedStore", in: indexer)
+        let computed = store.variables.map { $0.node.print(using: .default) }
+        #expect(computed.count == 1 && computed.first?.contains("Swift.String") == true, "\(computed)")
+        let field = try #require(store.fields.first { $0.name == "cache" })
+        #expect(field.accessors.isEmpty, "\(field.accessors.map { $0.symbol.demangledNode.print(using: .default) })")
+    }
+
     // MARK: - Extension variables
 
     /// A variable of a constrained extension goes under its OWN extension's

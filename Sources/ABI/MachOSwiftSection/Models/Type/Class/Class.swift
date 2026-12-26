@@ -174,7 +174,7 @@ extension Class {
 extension Class {
     /// How far a class's metadata reaches on both sides of its address point,
     /// and where the class's own members start in it, all in words.
-    private struct MetadataExtent {
+    struct MetadataExtent: Equatable {
         var negativeSize: Int
         var positiveSize: Int
         var immediateMembersOffset: Int
@@ -186,9 +186,10 @@ extension Class {
             return MetadataExtent(negativeSize: headerSize, positiveSize: totalSize - headerSize, immediateMembersOffset: totalSize - headerSize)
         }
 
-        func extended(byMembersOf descriptor: ClassDescriptor) -> MetadataExtent {
-            let memberCount = Int(descriptor.numImmediateMembers)
-            return descriptor.areImmediateMembersNegative
+        /// The extent of a subclass adding `memberCount` words, in front of
+        /// the address point or behind what is there.
+        func extended(byMemberCount memberCount: Int, areNegative: Bool) -> MetadataExtent {
+            areNegative
                 ? MetadataExtent(negativeSize: negativeSize + memberCount, positiveSize: positiveSize, immediateMembersOffset: -negativeSize)
                 : MetadataExtent(negativeSize: negativeSize, positiveSize: positiveSize + memberCount, immediateMembersOffset: positiveSize)
         }
@@ -221,7 +222,7 @@ extension Class {
         }
         guard remainingSuperclassCount > 0, let resilientSuperclass, let referenceKind = descriptor.resilientSuperclassReferenceKind else { return nil }
         if resilientSuperclass.layout.superclass.relativeOffset == 0 {
-            return MetadataExtent.rootClass.extended(byMembersOf: descriptor)
+            return MetadataExtent.rootClass.extended(byMemberCount: Int(descriptor.numImmediateMembers), areNegative: descriptor.areImmediateMembersNegative)
         }
         let superclassReference = try? TypeReference.forKind(referenceKind, at: resilientSuperclass.layout.superclass.relativeOffset)
             .resolve(at: resilientSuperclass.offset(of: \.superclass), in: context)
@@ -236,6 +237,6 @@ extension Class {
               let superclass = try? Class(descriptor: superclassDescriptor, in: context),
               let superclassExtent = superclass.metadataExtent(in: context, remainingSuperclassCount: remainingSuperclassCount - 1)
         else { return nil }
-        return superclassExtent.extended(byMembersOf: descriptor)
+        return superclassExtent.extended(byMemberCount: Int(descriptor.numImmediateMembers), areNegative: descriptor.areImmediateMembersNegative)
     }
 }
