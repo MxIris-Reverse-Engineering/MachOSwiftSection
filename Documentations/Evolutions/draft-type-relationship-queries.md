@@ -581,7 +581,7 @@ C1. **检查点：库能独立回答 RV 的全部关系问题** —— 依赖：
      - 进程内的侧边栏两面互跳、`isObjCProtocol` 标记、关系行的 Swift 一面都与改前相同
      - 离线也配得上：重录后与进程内基准只差 `hierarchy`，步骤 1 里那条用例改成两种读取器同一个答案
    - 验收：`RuntimeObjectCounterpartTests`、`SwiftDefinedObjCProtocolTests`、基准套件退出码 0
-   - 证据：（实现时填）
+   - 证据：`swift test --filter Counterpart --filter SwiftDefinedObjCProtocol --filter Relationship --filter Hierarchy`（另加索引、接口快照与全文搜索几组）退出码 0，113 个用例；五个镜像的 2,276 对配对两种读取器逐条相同；离线与进程内的快照只差 `hierarchy`。改坏五处都有用例变红。源码加 23 行、删 133 行
 
 C2. **检查点：搬迁完成且没有变慢变大** —— 依赖：步骤 7、8
    - 验收：RV 核心包全量测试没有新增失败；载入 Foundation、AppKit、SwiftUI 后的常驻内存与载入时间，和基准提交各跑三次对比 → 增幅都不超过 5%
