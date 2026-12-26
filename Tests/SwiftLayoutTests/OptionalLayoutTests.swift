@@ -116,9 +116,66 @@ struct OptionalLayoutTests {
         #expect(try calculator.optionalLayout(forWrappedTypeNode: typeNode).noneEncoding == .unresolved(.unrecordedStorage(qualifiedTypeName: "ExtraInhabitantFixture.EmptyToken")))
     }
 
+    /// However deep the storage nobody recorded lies, everything behind it is at
+    /// an offset nobody knows.
+    @Test(arguments: [
+        ("an Optional", "22ExtraInhabitantFixture10EmptyTokenVySiGSg"),
+        ("an array", "s11InlineArrayVy$3_22ExtraInhabitantFixture10EmptyTokenVySiGG"),
+        ("a struct with a reference after it", "22ExtraInhabitantFixture8WrappingVyAA10EmptyTokenVySiGG"),
+        ("an Optional of that struct", "22ExtraInhabitantFixture8WrappingVyAA10EmptyTokenVySiGGSg"),
+    ])
+    func storageWithoutARecordIsFoundInside(container: String, mangledTypeName: String) throws {
+        let calculator = try StaticLayoutCalculator(machO: ExtraInhabitantFixture.machOFile())
+        let optionalLayout = try calculator.optionalLayout(forWrappedTypeNode: demangleAsNode(mangledTypeName, isType: true))
+        #expect(optionalLayout.noneEncoding == .unresolved(.unrecordedStorage(qualifiedTypeName: "ExtraInhabitantFixture.EmptyToken")))
+    }
+
+    /// Compiled without reflection metadata a descriptor names no field record at
+    /// all. Whatever the layout engine makes of that, no byte may be named.
+    @Test(arguments: ["Plain", "Sole", "Crowded", "Boxed"])
+    func aTypeWithoutAFieldDescriptorIsNeverAnswered(typeName: String) throws {
+        let library = try FixtureCompiler.shared.dynamicLibrary(
+            named: "UnreflectedTypesFixture",
+            language: .swift,
+            source: """
+            import Foundation
+            public struct Plain { public var number: Int; public var text: String }
+            @objc public enum Sole: Int { case only }
+            public enum Crowded { case \((0 ..< 256).map { "case\($0)" }.joined(separator: ", ")) }
+            public enum Boxed { case text(String), none }
+            """,
+            arguments: ["-swift-version", "5", "-disable-reflection-metadata", "-target", "arm64-apple-macosx15.0"]
+        )
+        let calculator = try StaticLayoutCalculator(machO: MachOFile(url: library))
+        let typeNode = try SymbolicDemangler.demangleContext(for: calculator.descriptor(named: typeName).asContextDescriptorWrapper, in: calculator.imageUniverse.rootImage.machO.context)
+        let optionalLayout = try? calculator.optionalLayout(forWrappedTypeNode: typeNode)
+        #expect(optionalLayout?.testedNonePattern == nil)
+        #expect(throws: ExtraInhabitantError.self) { try calculator.extraInhabitantPattern(at: 0, ofTypeNode: typeNode) }
+    }
+
+    /// The fields behind one whose argument is a metatype move by the pointer it
+    /// is stored as.
+    @Test func aClassStoresAMetatypeArgumentAsAPointer() throws {
+        let machOImage = try ExtraInhabitantFixture.machOImage()
+        let calculator = try StaticLayoutCalculator(machO: machOImage)
+        let ownerClass: AnyClass = try #require(NSClassFromString("ExtraInhabitantFixture.MetatypeOwner"))
+        let runtimeOffsets = try ["box", "flag"].map { try ivar_getOffset(#require(class_getInstanceVariable(ownerClass, $0))) }
+        #expect(try calculator.fieldLayout(of: calculator.descriptor(named: "MetatypeOwner")).computedFieldOffsets == runtimeOffsets)
+    }
+
     // MARK: - Another architecture
 
-    @Test func aTagByteIsKnownOnEveryArchitecture() throws {
+    /// The layout engine counts a word as eight bytes.
+    @Test func aThirtyTwoBitImageIsRefused() throws {
+        let library = try CompiledFixtureCopies.patchedCopy(of: #require(ExtraInhabitantFixture.machOFile().url)) { bytes, _ in
+            CompiledFixtureCopies.write(UInt32(0x0200_000C), at: 4, in: &bytes) // CPU_TYPE_ARM64_32
+        }
+        let calculator = try StaticLayoutCalculator(machO: MachOFile(url: library))
+        let integer = try demangleAsNode("Si", isType: true)
+        #expect(try calculator.optionalLayout(forWrappedTypeNode: integer).noneEncoding == .unresolved(.unsupportedArchitecture))
+    }
+
+    @Test func aTagByteIsKnownOnBoth64BitArchitectures() throws {
         let calculator = try StaticLayoutCalculator(machO: ExtraInhabitantFixture.x86MachOFile())
         let shapes = ExtraInhabitantFixture.allShapes
         let integer = try #require(shapes.first { $0.fieldName == "integer" })

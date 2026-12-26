@@ -87,6 +87,8 @@ enum ExtraInhabitantFixture {
         .init("pairOfOptionalMetatype", "Pair<Int.Type?>"),
         .init("inlineArrayOfMetatype", "InlineArray<2, Int.Type>"),
         .init("metatypeHolder", "MetatypeHolder"),
+        .init("metatypeInPack", "Packed<Int.Type, Bool>"),
+        .init("metatypeFromAssociatedType", "HoldsAssociated<MetatypeSource>"),
     ]
 
     /// Types without an extra inhabitant: an `Optional` of them takes a tag byte.
@@ -153,8 +155,15 @@ enum ExtraInhabitantFixture {
     public struct HoldsWeakProtocol { public weak var reference: (any ClassProtocol)? }
     public struct Box<Element> { public var element: Element; public var text: String }
     public struct MetatypeHolder { public var thin: Int.Type; public var optional: Int.Type?; public var text: String }
+    public struct Packed<each Element> { public var elements: (repeat each Element) }
+    public protocol Source { associatedtype Value }
+    public enum MetatypeSource: Source { public typealias Value = Int.Type }
+    public struct HoldsAssociated<Origin: Source> { public var flag: Bool; public var value: Origin.Value }
+    /// Its last field moves with the size of the one before.
+    public final class MetatypeOwner { public var box: Box<Int.Type>; public var flag = true; init(box: Box<Int.Type>) { self.box = box } }
     /// No field record, like a `@_rawLayout` type compiled before Swift 6.4.
     public struct EmptyToken<Element>: ~Copyable {}
+    public struct Wrapping<Content: ~Copyable>: ~Copyable { public let content: Content; public let object: Referent }
 
     /// Fields that only mean something in the context of the type declaring them.
     public struct ClassBoundContent<Element: AnyObject> { public var element: Element? }
