@@ -250,7 +250,7 @@ struct OptionalLayoutTests {
         let machOImage = try ExtraInhabitantFixture.machOImage()
         let calculator = try StaticLayoutCalculator(machO: machOImage)
         let ownerClass: AnyClass = try #require(NSClassFromString("ExtraInhabitantFixture.MetatypeOwner"))
-        let runtimeOffsets = try ["box", "flag"].map { try ivar_getOffset(#require(class_getInstanceVariable(ownerClass, $0))) }
+        let runtimeOffsets = try ["box", "flag"].map { (name: String) in try ivar_getOffset(#require(class_getInstanceVariable(ownerClass, name))) }
         #expect(try calculator.fieldLayout(of: calculator.descriptor(named: "MetatypeOwner")).computedFieldOffsets == runtimeOffsets)
     }
 
