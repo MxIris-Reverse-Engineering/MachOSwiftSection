@@ -130,7 +130,7 @@
 
 ## 改动地图
 
-有两条没合的分支要避开。体检修复分支正在改 `StaticTypeLayoutResolver.swift`、`Package.swift` 与 `ProjectEvolutionLog.md`，类型关系查询分支正在改 `Package.swift`、`AGENTS.md`、`Documentations/README.md`、`Documentations/Glossary.md` 与 `Documentations/Evolutions/README.md`。本提案不改 `Package.swift`，在 `StaticTypeLayoutResolver.swift` 里只改 struct 与 metatype 几处，不碰体检分支改的引用存储；文档里重叠的几个放到最后一步，等那两条分支落地再改，本草案也因此暂时没登记进索引。
+有两条没合的分支要避开。体检修复分支正在改 `StaticTypeLayoutResolver.swift`、`Package.swift` 与 `ProjectEvolutionLog.md`，类型关系查询分支正在改 `Package.swift`、`AGENTS.md`、`Documentations/README.md`、`Documentations/Glossary.md` 与 `Documentations/Evolutions/README.md`。本提案不改 `Package.swift`，在 `StaticTypeLayoutResolver.swift` 里只改 struct 与 metatype 几处，不碰体检分支改的引用存储；文档里重叠的几个放到最后一步。
 
 | 文件 / 类型 | 动作 | 改什么 | 为什么 | 步骤 |
 |---|---|---|---|---|
