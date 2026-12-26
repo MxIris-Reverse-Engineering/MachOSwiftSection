@@ -17,7 +17,7 @@
 
 ## 摘要
 
-RV 能查一个类型的继承链、子类、遵守者，并画成跨镜像、跨 ObjC 与 Swift 的层级树，`swift-section` 不能，MSS 与 MOS 也没有对应的接口。本提案把这套查询移进两个库，RV 改为调用库、删掉自己的实现，行为先保持逐条不变，再单独修掉三处已知的毛病。`swift-section` 新增 `hierarchy` 与 `relationships` 两个命令，写法与 RV 的命令行一致。
+RV 能查一个类型的继承链、子类、遵守者，并画成跨镜像、跨 ObjC 与 Swift 的层级树，`swift-section` 不能，MSS 与 MOS 也没有对应的接口。本提案把这套查询移进两个库，RV 改为调用库、删掉自己的实现，行为先保持逐条不变，再单独修掉已知的毛病。`swift-section` 新增 `hierarchy` 与 `relationships` 两个命令，写法与 RV 的命令行一致。
 
 ## 动机
 
@@ -41,13 +41,14 @@ RV 能查一个类型的继承链、子类、遵守者，并画成跨镜像、�
 - **MOS 已有的部分**：`prepare()` 走查类与 category 时已经读出父类名、采纳的协议、`isSwiftStable`，并留在 `ObjCClassRecord` 等轻量记录里。缺的只是反向表。
 - **0003 当时为什么移走**：表在 `prepare()` 里无条件建，只印接口的调用方也要付钱；跨镜像聚合没人读，又没有注销操作，造成内存泄漏。两条都不妨碍「调用方要才建、聚合放在别处」。
 - **为什么表不从记录重建**：记录存在字典里，迭代顺序每个进程不同；`categoryRecords` 以 `类名(分类名)` 为键，同名分类会互相覆盖。走查时按 `__objc_classlist` 的顺序记，才能与 RV 现在的结果一致。
-- **RV 现有结果的毛病**（前三条读代码得出、录基准时逐条确认，后三条是录基准时发现的）
+- **RV 现有结果的毛病**（前三条读代码得出、录基准时逐条确认，第 4–6 条是录基准时发现的，第 7 条是用库重放基准时发现的）
   1. **漏掉由别的镜像的 category 加上的遵守**：这类事件带的是 category 所在镜像的路径，`materializeObjCReference(_:)` 按它去找类，找不到就丢弃。实例：AppKit 的 category 让 Foundation 的 `NSString`、`NSAttributedString` 与 CoreFoundation 的 `NSURL` 采纳 `NSPasteboardWriting`（`swift-section objc dump --cache-image-name AppKit --sections categories` 可见），查 `NSPasteboardWriting` 的遵守者时它们不出现。
   2. **漏掉泛型 Swift 子类**：对 ObjC 父类只查 ObjC 表，依据是「每个 `class Foo: NSObject` 都有 class_t 记录」，泛型类没有。实例：`SwiftUI.NSHostingView<A> : NSView` 不出现在 `NSView` 的子类里。
   3. **继承链有两套实现**：`RuntimeEngine.hierarchy(for:)`（RV 命令行的 `hierarchy` 与旧版对端的回退在用）与 `superclassChain(for:)`（Inspector 在用）走不同的代码。前者以类自身的短名开头，后者不含类自身；前者在两种读取器之间也不一致：进程内跑 metadata accessor，泛型类返回空；离线走父类名，碰到第一个 ObjC 父类就停。进程内还给纯 Swift 类多列一层 runtime 的根类 `Swift._SwiftObject`。
   4. **离线时 Swift 类配不上它的 ObjC 一面**（步骤 1 录基准时发现）：`makeObjCClassPairs()` 从缓存文件读 class object 里的 descriptor 指针时没有解码，一个都对不上。于是 `counterpart(for:)` 没有答案，注册给 ObjC 的 Swift 类从子类与遵守者里消失。两种读取器的基准只差这一处和第 3 条。
   5. **`@objc` 协议两面的答案不同**（步骤 1 录基准时发现）：从 Swift 一面问，`relationships(for:)` 与 `refinedProtocolTree(for:)` 返回空，同一个协议的树查询却有结果，因为只有树查询会先换到 ObjC 一面。实例：`AppKit.NSRefreshControlHosting`。
   6. **没索引的 ObjC 父类有两种写法**（同上）：祖先树里叫 `__C.CALayer`，父类链里叫 `CALayer`。
+  7. **同一镜像里限定名相同的两个私有协议当成一个**（步骤 6 重放基准时发现）：RV 按限定名找协议，后登记的盖掉先登记的。实例：SwiftUI 有两个都叫 `RootRendererHost` 的私有协议，`NSHostingView` 两个都遵守，祖先树里却是同一个出现两次，另一个从不出现。
 - **索引一个镜像的开销**（Mac Studio Ultra，三条命令同时跑，粗量）：AppKit 的 ObjC 索引 4.2 秒，Foundation 的 ObjC 索引 2.4 秒，Foundation 的 Swift 遵守记录导出 2.3 秒，峰值内存都在 125 MB 以内。整个系统缓存要索引几千个镜像，没有实测。
 - **并行工作**：RV 的 `feature/generation-options-completion` 也改了 `RuntimeSwiftSection.swift`（+86 行，生成选项相关），不碰关系与配对的代码，2026-12-25 已合进 RV 的 `next`，本提案从它之后切分支。
 - **下游**：在 MachOKitUI、swift-disassembler、swift-decompiler、REAgent 的主检出里按相关符号名搜索，没有调用方；没有查它们的 worktree 与已发布版本。
@@ -74,7 +75,7 @@ RV 能查一个类型的继承链、子类、遵守者，并画成跨镜像、�
 
 **留在 RV 的**：按名字搜候选（带正则时间预算的匹配器属于全文搜索，还要匹配侧边栏的显示名）、进度、借用共享缓存镜像时的跨引擎拼接、线上消息。候选选出以后，「它代表哪个类型」交给图。
 
-**先搬后修。** 搬迁阶段以 RV 现有结果为准，差一条都算搬错；全部对上之后，再逐条修「前期调研」列出的第 1、2、3、5 处毛病，每处先有变红的测试。继承链那套重复实现在这一步删除。另外两处不搬，换上新表就没有了：第 4 处是读指针的错，新表两种读取器都读得对；第 6 处只是写法，图里统一用 runtime 名。所以搬迁时进程内基准只许差 `__C.CALayer` 那一行，其余逐条不变；离线基准重录一次，重录后与进程内基准只许差 `hierarchy` 一节。
+**先搬后修。** 搬迁阶段以 RV 现有结果为准，差一条都算搬错；全部对上之后，再逐条修「前期调研」列出的第 1、2、3、5、7 处毛病，每处先有变红的测试。继承链那套重复实现在这一步删除。另外两处不搬，换上新表就没有了：第 4 处是读指针的错，新表两种读取器都读得对；第 6 处只是写法，图里统一用 runtime 名。所以搬迁时进程内基准只许差 `__C.CALayer` 那一行，其余逐条不变；离线基准重录一次，重录后与进程内基准只许差 `hierarchy` 一节。
 
 **命令行：**
 
@@ -88,7 +89,7 @@ RV 能查一个类型的继承链、子类、遵守者，并画成跨镜像、�
 ### 非目标
 
 - C++ 类的层级：RV 从 MachOKitExtensions 读，归宿不是这两个库。
-- 调用者、被调用者、反汇编：已移到私有的 swift-disassembler。
+- 调用者、被调用者、反汇编：已移出本仓库。
 - RV 的界面、线上消息、建表时机：不变，避免与旧版对端不兼容。
 - 按正则或子串搜类型名的命令：属于全文搜索，`dump` 与 `grep` 已够用。
 - 把协议遵守按细化关系向上推导（遵守子协议即遵守父协议）：RV 现在不推导，有测试钉住，保持一致。
@@ -388,11 +389,16 @@ public struct RelationshipGraph: Sendable {
 ```
 
 - `throws` 只抛 `CancellationError`；走查是同步函数，每下一层查一次 `Task.checkCancellation()`。
-- 每层按限定名排序（不分大小写，同名再比原文）；RV 映射后按自己的显示名重排，因为嵌套协议在侧边栏里印短名。
+- 子类、遵守者、后代每层按限定名排序（不分大小写，同名再比原文）；RV 映射后按自己的显示名重排，因为嵌套协议在侧边栏里印短名。祖先树与细化协议保持 metadata 的记录顺序，父类在最后：排过之后这个顺序就找不回来了，RV 现在也不排。
 - 图逐镜像查表，与 RV 现在的扇出相同。步骤 13 量整个缓存时，如果走查时间超过建索引时间的一成，再加一张跨镜像合并索引。
-- 修完毛病之后（步骤 9）的两条规则：
+- 列表按给定的那一面回答，树先换到代表再走；没有镜像声明的类型照样按名字回答。
+- 用 Swift 声明的 `@objc` 协议，没有偏好的镜像时代表取声明它的镜像那份；Objective-C 写的协议看不出出自哪个镜像，按路径取第一份。
+- `ancestors` 在没有镜像声明的父类处结束；`superclassChain` 用最后一个有声明的类的 class object 往上补齐，单独的文件只读得到最近的一个名字。
+- 单独的文件里，父类是别的镜像的 Swift 类时，class object 绑定的是它的 metadata 符号（`_$s…CN`），图从中取出 mangled 名找 Swift 一面。
+- 修完毛病之后（步骤 9）的三条规则：
   - 采纳记录指的类不在记录所在镜像时，到图里其他镜像找声明它的那个；都没有才丢掉。
   - 查 ObjC 类的子类时，除 ObjC 表外再并入 Swift 表里父类 runtime 名相同的类，同一个类型只留一条。
+  - 一条关系指向的 Swift 协议先按 mangled 名找，找不到才按限定名；祖先树与遵守者两个方向的答案一致。
 
 ### MachOSwiftSection · `SwiftSectionKit`
 
@@ -580,6 +586,8 @@ C2. **检查点：搬迁完成且没有变慢变大** —— 依赖：步骤 7�
      - 泛型 Swift 类出现在它的 ObjC 父类的子类里
      - 同一个类经两张表都查到时只列一次
      - `@objc` 协议从哪一面问，遵守者与细化协议都相同
+     - 别的镜像用 Swift 扩展或分类加上的遵守，在遵守者与祖先树两个方向都出现
+     - 同一镜像里限定名相同的两个私有协议各算各的，`NSHostingView` 的祖先树里两个 `RootRendererHost` 都在
      - 声明该类的镜像没有索引时仍不列
    - 验收：先在 RV 看到步骤 1 里那两条用例变红，修后变绿；实测 `NSPasteboardWriting` 的遵守者含 `NSString`，`NSView` 的子类含 `NSHostingView`
    - 证据：（实现时填）
@@ -665,3 +673,6 @@ C3. **检查点：同一个问题，RV 与命令行答案相同** —— 依赖�
 | 2026-12-26 | `RelatedType` 有公开的逐字段 init | 宿主要拿自己手里的名字去问图 |
 | 2026-12-26 | `types(named:)` 每个类型只返回代表 | 协议不按拷贝各列一条，Swift 类给 Swift 一面，与 RV 选候选的规则一致 |
 | 2026-12-26 | 图里的镜像按路径排序 | 几个镜像都能回答时取路径最小的，答案与载入顺序无关；RV 取先登记的那个，只在两个镜像声明同名类时不同 |
+| 2026-12-26 | 祖先树与细化协议不排序 | 保持 metadata 的记录顺序，与 RV 相同；其余列表与层级照旧按限定名排 |
+| 2026-12-26 | 同名私有协议先照搬、步骤 9 修 | 重放基准时发现的第 7 处毛病；库按 mangled 名找本来就分得清，搬迁时改成与 RV 相同，免得基准多一处例外 |
+| 2026-12-26 | 第 1 处毛病两个方向一起修 | 别的镜像加上的遵守不只来自分类，也来自 Swift 扩展，祖先树同样漏；只修遵守者会让两个方向的答案不一致 |
