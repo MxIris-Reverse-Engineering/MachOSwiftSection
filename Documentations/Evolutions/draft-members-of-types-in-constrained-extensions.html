@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Draft - 找回约束 extension 里的类型丢掉的成员</title>
+<style id="proposal-page-style">
+/* Evolution proposal page, shared style (style A, "Apple documentation").
+   The source is ProposalPage.css next to the proposals. Pages do not link it: Quick Look
+   previews run sandboxed and read only the previewed file, so each page carries a copy in
+   <style id="proposal-page-style">, written by sync_proposal_styles.py (evolution skill).
+   Edit ProposalPage.css, then run the script; never edit the copy inside a page.
+   Page-specific rules go in a separate <style> block in the page, never here. */
+:root {
+  --background: #ffffff; --foreground: #1d1d1f; --secondary: #6e6e73; --separator: #d2d2d7;
+  --panel: #f5f5f7; --code-background: #f2f2f4; --accent: #0071e3;
+  --added: #1f8a4c; --added-fill: #e3f5ea;
+  --changed: #b26a00; --changed-fill: #fdf0db;
+  --removed: #c62828; --removed-fill: #fbe4e4;
+  --moved: #0066cc; --moved-fill: #e5f0fc;
+  --kept: #6e6e73; --kept-fill: #ececef;
+  --token-keyword: #ad3da4; --token-type: #3900a0; --token-string: #c41a16; --token-number: #1c00cf;
+  --token-comment: #707f8c; --token-macro: #643820;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #1c1c1e; --foreground: #f2f2f7; --secondary: #a1a1a6; --separator: #3a3a3c;
+    --panel: #2c2c2e; --code-background: #2a2a2d; --accent: #4ea1ff;
+    --added: #4cd281; --added-fill: #183826;
+    --changed: #ffb340; --changed-fill: #3d2c10;
+    --removed: #ff6b6b; --removed-fill: #3d1a1a;
+    --moved: #5aa9ff; --moved-fill: #142b45;
+    --kept: #b0b0b5; --kept-fill: #333336;
+    --token-keyword: #fc5fa3; --token-type: #d0a8ff; --token-string: #fc6a5d; --token-number: #d0bf69;
+    --token-comment: #7f8c98; --token-macro: #fd8f3f;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--background); color: var(--foreground);
+  font: 15px/1.65 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased; }
+.page { max-width: 1080px; margin: 0 auto; padding: 28px 24px 72px; }
+.svg-definitions { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* Header */
+.eyebrow { margin: 0 0 6px; font-size: 13px; color: var(--secondary); }
+.crumb + .crumb::before { content: " / "; }
+h1 { font-size: 28px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 12px; }
+h1 code { font-size: 0.8em; }
+.proposal-number { color: var(--secondary); margin-right: 4px; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0; font-size: 13px; color: var(--secondary); }
+.meta div { display: flex; gap: 6px; align-items: baseline; }
+.meta dd { margin: 0; color: var(--foreground); }
+.meta dd code { font-size: 12px; }
+.status { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.status-accepted { color: var(--moved); background: var(--moved-fill); }
+.status-in-progress { color: var(--changed); background: var(--changed-fill); }
+.status-implemented { color: var(--added); background: var(--added-fill); }
+.status-rejected, .status-withdrawn { color: var(--removed); background: var(--removed-fill); }
+
+/* Table of contents */
+.toc { margin: 22px 0 8px; padding: 8px 10px; background: var(--panel); border-radius: 12px; }
+.toc ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 4px; }
+.toc li { margin: 0; }
+.toc a { display: inline-block; padding: 3px 11px; border-radius: 999px; color: var(--accent); text-decoration: none; font-size: 14px; }
+.toc a:hover { background: var(--background); }
+
+/* Text */
+section { scroll-margin-top: 16px; }
+h2 { font-size: 21px; margin: 40px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--separator); }
+h3 { font-size: 16px; margin: 22px 0 8px; }
+h4 { font-size: 15px; margin: 18px 0 6px; }
+p { margin: 10px 0; }
+a { color: var(--accent); }
+ul, ol { padding-left: 22px; }
+li { margin: 4px 0; }
+blockquote { margin: 12px 0; padding: 2px 14px; border-left: 3px solid var(--separator); color: var(--secondary); }
+hr { border: none; border-top: 1px solid var(--separator); margin: 24px 0; }
+
+/* Code */
+code { font: 0.86em/1.4 ui-monospace, "SF Mono", Menlo, monospace; background: var(--code-background); padding: 1px 5px; border-radius: 5px; }
+pre { background: var(--code-background); border-radius: 10px; padding: 14px 16px; overflow-x: auto; -webkit-overflow-scrolling: touch; font: 12.5px/1.6 ui-monospace, "SF Mono", Menlo, monospace; }
+pre code { font: inherit; background: none; padding: 0; border-radius: 0; }
+.token-keyword { color: var(--token-keyword); font-weight: 600; }
+.token-type { color: var(--token-type); }
+.token-string { color: var(--token-string); }
+.token-number { color: var(--token-number); }
+.token-comment { color: var(--token-comment); }
+.token-macro { color: var(--token-macro); }
+
+/* Callouts */
+.callout { background: var(--panel); border-left: 4px solid var(--accent); border-radius: 10px; padding: 12px 16px; margin: 14px 0; }
+.callout-note { border-left-color: var(--secondary); }
+.callout-warning { border-left-color: var(--changed); }
+.callout-title { margin: 0 0 6px; font-weight: 600; }
+.callout > :last-child { margin-bottom: 0; }
+.callout ol, .callout ul { margin: 6px 0 0; }
+
+/* Diagrams */
+.legend { list-style: none; padding: 0; margin: 8px 0 12px; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--secondary); }
+.legend li { margin: 0; }
+.swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid; vertical-align: -2px; margin-right: 6px; }
+.swatch-added { background: var(--added-fill); border-color: var(--added); }
+.swatch-changed { background: var(--changed-fill); border-color: var(--changed); }
+.swatch-removed { background: var(--removed-fill); border-color: var(--removed); border-style: dashed; }
+.swatch-moved { background: var(--moved-fill); border-color: var(--moved); }
+.swatch-kept { background: var(--kept-fill); border-color: var(--kept); }
+.figure { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 12px; margin: 12px 0; }
+.figure svg { display: block; width: 100%; min-width: 760px; height: auto; }
+.figure-narrow svg { min-width: 0; max-width: 640px; margin: 0 auto; }
+.figure-caption { font-size: 13px; color: var(--secondary); margin-top: 8px; }
+svg text { font: 12px ui-monospace, "SF Mono", Menlo, monospace; fill: var(--foreground); }
+svg .group-label { font-size: 13px; font-weight: 700; }
+svg .caption { font-size: 10.5px; fill: var(--secondary); }
+svg .strike { text-decoration: line-through; }
+svg .group { fill: none; stroke: var(--separator); stroke-width: 1.5; stroke-dasharray: 5 4; }
+svg .box-added { fill: var(--added-fill); stroke: var(--added); stroke-width: 1.5; }
+svg .box-changed { fill: var(--changed-fill); stroke: var(--changed); stroke-width: 1.5; }
+svg .box-removed { fill: var(--removed-fill); stroke: var(--removed); stroke-width: 1.5; stroke-dasharray: 4 3; }
+svg .box-moved { fill: var(--moved-fill); stroke: var(--moved); stroke-width: 1.5; }
+svg .box-kept { fill: var(--kept-fill); stroke: var(--kept); stroke-width: 1.2; }
+svg .arrow { fill: none; stroke: var(--secondary); stroke-width: 1.4; marker-end: url(#arrowhead); }
+svg .arrow-weak { stroke-dasharray: 4 3; }
+svg .arrow-removed { stroke: var(--removed); stroke-dasharray: 4 3; }
+svg .arrowhead { fill: var(--secondary); }
+
+/* Hierarchy trees: nested ul/li drawn with connector lines; never a text tree in a pre */
+.tree { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 10px 14px; margin: 12px 0;
+  font: 12.5px/1.5 ui-monospace, "SF Mono", Menlo, monospace; }
+.tree ul { list-style: none; margin: 0; padding: 0; }
+.tree li { position: relative; margin: 0; padding: 3px 0; }
+.tree li li { padding-left: 24px; }
+.tree li li::before { content: ""; position: absolute; left: 8px; top: 0; bottom: 0; border-left: 1px solid var(--kept); }
+.tree li li:last-child::before { bottom: auto; height: 15px; }
+.tree li li::after { content: ""; position: absolute; left: 8px; top: 15px; width: 12px; border-top: 1px solid var(--kept); }
+.tree .node { display: inline-block; white-space: nowrap; padding: 1px 8px; border-radius: 6px; border: 1.2px solid var(--kept); background: var(--kept-fill); }
+.tree .node-added { border: 1.5px solid var(--added); background: var(--added-fill); }
+.tree .node-changed { border: 1.5px solid var(--changed); background: var(--changed-fill); }
+.tree .node-removed { border: 1.5px dashed var(--removed); background: var(--removed-fill); text-decoration: line-through; }
+.tree .node-moved { border: 1.5px solid var(--moved); background: var(--moved-fill); }
+.tree .type { color: var(--secondary); }
+.tree .note { margin-left: 10px; font-size: 11.5px; color: var(--secondary); overflow-wrap: anywhere; }
+
+/* Tables */
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 10px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { border: 1px solid var(--separator); padding: 7px 9px; text-align: left; vertical-align: top; }
+th { background: var(--panel); font-weight: 600; }
+.numeric { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tag { display: inline-block; white-space: nowrap; padding: 0 7px; border-radius: 5px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.tag-added { color: var(--added); background: var(--added-fill); }
+.tag-changed { color: var(--changed); background: var(--changed-fill); }
+.tag-removed { color: var(--removed); background: var(--removed-fill); }
+.tag-moved { color: var(--moved); background: var(--moved-fill); }
+
+/* Collapsible sections */
+details { border: 1px solid var(--separator); border-radius: 12px; margin: 12px 0; overflow: hidden; }
+summary { cursor: pointer; list-style: none; padding: 11px 16px; font-weight: 600; background: var(--panel); }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: "›"; display: inline-block; width: 1em; color: var(--secondary); -webkit-transition: -webkit-transform 0.15s; transition: transform 0.15s; }
+details[open] > summary::before { -webkit-transform: rotate(90deg); transform: rotate(90deg); }
+details[open] > summary { border-bottom: 1px solid var(--separator); }
+.details-body { padding: 4px 16px 12px; }
+
+@media (max-width: 640px) {
+  .page { padding: 20px 16px 56px; }
+  h1 { font-size: 23px; }
+}
+</style>
+</head>
+<body>
+<svg class="svg-definitions" aria-hidden="true" focusable="false">
+  <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M 0 0 L 10 5 L 0 10 z"/></marker></defs>
+</svg>
+<div class="page">
+
+<header class="doc-header">
+  <p class="eyebrow"><span class="crumb">MachOSwiftSection</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
+  <h1><span class="proposal-number">Draft</span> 找回约束 extension 里的类型丢掉的成员</h1>
+  <dl class="meta">
+    <div><dt>状态</dt><dd><span class="status status-accepted">Accepted</span></dd></div>
+    <div><dt>最后更新</dt><dd>2026-12-26</dd></div>
+    <div><dt>项目类型</dt><dd>库</dd></div>
+    <div><dt>原文</dt><dd><code>draft-members-of-types-in-constrained-extensions.md</code></dd></div>
+  </dl>
+</header>
+
+<nav class="toc" aria-label="目录">
+  <ol>
+    <li><a href="#summary">摘要</a></li>
+    <li><a href="#decide">要你定</a></li>
+    <li><a href="#motivation">动机</a></li>
+    <li><a href="#proposal">提议方案</a></li>
+    <li><a href="#architecture">架构图</a></li>
+    <li><a href="#map">改动地图</a></li>
+    <li><a href="#steps">落地步骤</a></li>
+    <li><a href="#research">调研</a></li>
+    <li><a href="#design">详细设计</a></li>
+    <li><a href="#impact">影响</a></li>
+    <li><a href="#results">实测结果</a></li>
+    <li><a href="#follow-ups">后续项</a></li>
+    <li><a href="#log">决策日志</a></li>
+  </ol>
+</nav>
+
+<main class="content">
+
+<section id="summary">
+  <h2>摘要</h2>
+  <p>在带约束的 extension 里声明的类型，<code>interface</code> 与 <code>dump</code> 会漏掉它的方法、初始化器和计算属性，类型体里只剩存储字段。Foundation 的 <code>Measurement.FormatStyle.ByteCount</code> 就少了公开的 <code>init</code> 与 <code>format(_:)</code>。改好之后这些成员照常印在类型体里，已有的输出不变。</p>
+</section>
+
+<section id="decide">
+  <h2>要你定</h2>
+  <div class="callout">
+    <p class="callout-title">批准后开工</p>
+    <ol>
+      <li>是否按这份方案实现？没有别的未决问题。</li>
+    </ol>
+  </div>
+</section>
+
+<section id="motivation">
+  <h2>动机</h2>
+  <ul>
+    <li><strong>公开 API 静默缺失</strong>：输出里没有任何提示，读的人会以为这个类型就只有这些成员。至少从 0.24.0 起就是这样，2026-12-25 体检的修复没有动它。</li>
+    <li><strong>系统库里查得到的例子</strong>（macOS 27.2，把导出符号与 0.24.0 的 <code>interface</code> 输出逐个类型对照）：</li>
+  </ul>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>镜像</th><th>类型</th><th>缺的公开成员</th></tr></thead>
+    <tbody>
+      <tr><td>Foundation</td><td><code>Measurement.FormatStyle.ByteCount</code></td><td><code>init(style:…)</code>、<code>format(_:)</code>、<code>attributed</code></td></tr>
+      <tr><td>Foundation</td><td><code>Measurement.AttributedStyle.ByteCount</code></td><td><code>init(…)</code>、<code>format(_:)</code></td></tr>
+      <tr><td>SwiftUICore</td><td><code>RangeSet.IndexSequence</code></td><td><code>makeIterator()</code></td></tr>
+      <tr><td>libswiftCore</td><td><code>Span.BorrowingIterator</code></td><td><code>init(…)</code></td></tr>
+    </tbody>
+  </table>
+  </div>
+  <ul>
+    <li><strong>自己编的程序受影响更大</strong>：系统库剥掉了非公开符号，只看得见公开的那几个；没剥符号的二进制里，非公开的类型也会丢。两个小样本共 14 个类型，丢了 11 个。</li>
+  </ul>
+</section>
+
+<section id="proposal">
+  <h2>提议方案</h2>
+  <p><strong>比较类型时，只比「是不是同一个声明」，不比两边怎么写它的约束。</strong>规则：</p>
+  <ol>
+    <li>去掉每一层的泛型实参。</li>
+    <li>extension 与它扩展的类型在同一个模块时，把它当成那个类型本身。</li>
+    <li>extension 在别的模块时，比模块名和被扩展的类型，不比签名。</li>
+    <li>名字、私有判别符、类型种类、最外层模块照旧逐字比较；函数、闭包这类局部上下文照旧按结构比较。</li>
+  </ol>
+  <p><strong>查找时先精确比，再按上面的规则比。</strong>一个堆里只有一项、又精确相等，直接返回，绝大多数查找止于此。否则把堆里所有「同一声明」的项合起来返回：它们既然是同一个类型，合并就是对的。</p>
+  <p><strong>所有按类型节点对应的地方共用这一条规则</strong>，包括查找、<code>override</code> 的归属、<code>@Observable</code> 的识别，以及判断 <code>==</code> 是不是编译器合成的那一处。</p>
+  <h3>非目标</h3>
+  <ul>
+    <li><strong>不改类型的名字和键</strong>：<code>TypeName</code>、ABI 快照的键都保持原样，只有查找变宽。</li>
+    <li><strong>不改从描述符还原签名的方式</strong>：它决定 extension 头怎么印，也进快照的键。</li>
+    <li><strong>不合并 extension 块</strong>：给这类类型另写的 extension，块的键仍按符号的写法，可能与遵循声明分成两块；成员都在，只是分开印。</li>
+  </ul>
+</section>
+
+<section id="architecture">
+  <h2>架构图</h2>
+  <ul class="legend">
+    <li><i class="swatch swatch-added"></i>新增</li>
+    <li><i class="swatch swatch-changed"></i>修改</li>
+    <li><i class="swatch swatch-removed"></i>删除</li>
+    <li><i class="swatch swatch-kept"></i>不变</li>
+  </ul>
+  <div class="figure">
+  <svg viewBox="0 0 1000 470" role="img" aria-label="How a type's members are looked up">
+    <rect class="box-kept" x="40" y="20" width="400" height="48" rx="6"/><text x="52" y="40">SymbolicDemangler.demangleContext</text><text class="caption" x="52" y="58">descriptor: extension(M, Box, &lt;A: P, A: Q&gt;)</text>
+    <rect class="box-kept" x="560" y="20" width="400" height="48" rx="6"/><text x="572" y="40">processMemberSymbol</text><text class="caption" x="572" y="58">symbol: extension(M, Box, &lt;A: Q&gt;)</text>
+    <rect class="box-kept" x="40" y="118" width="400" height="48" rx="6"/><text x="52" y="138">printed name</text><text class="caption" x="52" y="156">M.Box.Inner, no signature in it</text>
+    <rect class="box-kept" x="560" y="118" width="400" height="48" rx="6"/><text x="572" y="138">bucket</text><text class="caption" x="572" y="156">M.Box.Inner, the same text</text>
+    <path class="arrow" d="M 240 68 L 240 118"/>
+    <path class="arrow" d="M 760 68 L 760 118"/>
+    <path class="arrow" d="M 240 166 L 240 216"/>
+    <path class="arrow" d="M 760 166 L 760 216"/>
+    <rect class="group" x="40" y="216" width="920" height="164" rx="10"/>
+    <text class="group-label" x="54" y="238">SwiftSymbolIndexStore: 10 lookups, one helper</text>
+    <rect class="box-removed" x="60" y="252" width="270" height="110" rx="6"/><text class="strike" x="72" y="274">structurallyEquals only</text><text class="caption" x="72" y="296">no match: [] without a word</text>
+    <rect class="box-added" x="360" y="252" width="270" height="110" rx="6"/><text x="372" y="274">1. structurallyEquals</text><text class="caption" x="372" y="296">the only entry of the bucket: done</text>
+    <rect class="box-added" x="660" y="252" width="280" height="110" rx="6"/><text x="672" y="274">2. namesSameDeclaration(as:)</text><text class="caption" x="672" y="296">every entry naming the declaration</text>
+    <path class="arrow" d="M 630 307 L 660 307"/>
+    <path class="arrow" d="M 500 380 L 500 414"/>
+    <rect class="box-changed" x="300" y="414" width="400" height="44" rx="6"/><text x="312" y="441">members of M.Box.Inner</text>
+  </svg>
+  </div>
+  <p class="figure-caption">两边的印刷名一直相同，问题只在堆里那次逐字比较。</p>
+  <div class="figure">
+  <svg viewBox="0 0 1000 250" role="img" aria-label="Types that share the comparison">
+    <rect class="group" x="10" y="10" width="470" height="230" rx="10"/>
+    <text class="group-label" x="24" y="32">SwiftSymbols</text>
+    <rect class="box-added" x="28" y="46" width="430" height="48" rx="6"/><text x="40" y="66">DemanglingNode.namesSameDeclaration(as:)</text><text class="caption" x="40" y="84">the one rule</text>
+    <rect class="box-changed" x="28" y="130" width="430" height="92" rx="6"/><text x="40" y="152">SwiftSymbolIndexStore</text><text class="caption" x="40" y="172">memberSymbols, methodDescriptorMemberSymbols</text><text class="caption" x="40" y="190">objcThunkMemberSymbols, specializedInitializerSymbols</text><text class="caption" x="40" y="208">thunkAttributeMembers, typeInfo</text>
+    <path class="arrow" d="M 243 130 L 243 94"/>
+    <rect class="group" x="520" y="10" width="470" height="230" rx="10"/>
+    <text class="group-label" x="534" y="32">SwiftDeclaration</text>
+    <rect class="box-changed" x="538" y="46" width="430" height="34" rx="6"/><text x="550" y="68">OverrideSymbolMatcher</text>
+    <rect class="box-changed" x="538" y="90" width="430" height="34" rx="6"/><text x="550" y="112">TypeDefinition+ObservableMacro</text>
+    <rect class="box-changed" x="538" y="134" width="430" height="34" rx="6"/><text x="550" y="156">TypeDefinition+SynthesizedMembers</text>
+    <rect class="box-removed" x="538" y="178" width="430" height="44" rx="6"/><text class="strike" x="550" y="198">namesSameDeclaration, unboundNode</text><text class="caption" x="550" y="214">local functions</text>
+    <path class="arrow" d="M 538 63 L 458 63"/>
+    <path class="arrow" d="M 538 107 L 458 76"/>
+    <path class="arrow" d="M 538 151 L 458 88"/>
+  </svg>
+  </div>
+  <p class="figure-caption">改了什么：一条规则放在 SwiftSymbols，四处共用。</p>
+</section>
+
+<section id="map">
+  <h2>改动地图</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>文件 / 类型</th><th>动作</th><th>改什么</th><th>为什么</th><th>步骤</th></tr></thead>
+    <tbody>
+      <tr><td><code>Sources/Symbols/SwiftSymbols/DemanglingNode+SameDeclaration.swift</code></td><td><span class="tag tag-added">新增</span></td><td><code>namesSameDeclaration(as:)</code></td><td>一条规则，所有模块共用</td><td class="numeric">1</td></tr>
+      <tr><td><code>Tests/SwiftSymbolsTests/SameDeclarationTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>七种写法判为同一声明；不同模块、不同判别符、不同名字判为不同</td><td>钉住规则的两面</td><td class="numeric">1</td></tr>
+      <tr><td><code>Sources/Symbols/SwiftSymbols/SwiftSymbolIndexStore.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>10 处 <code>first(where: structurallyEquals)</code> 换成一个私有查找函数</td><td>找回成员；消掉重复</td><td class="numeric">2</td></tr>
+      <tr><td><code>Tests/SwiftInterfaceTests/ConstrainedExtensionTypeMembersTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>现编样本，<code>interface</code> 与 <code>dump</code> 里七种类型的成员都在</td><td>端到端</td><td class="numeric">2</td></tr>
+      <tr><td><code>…/Indexing/Building/OverrideSymbolMatcher.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>声明上下文与类的比较改用共用规则</td><td>这类类里的 <code>override</code> 一样认不出</td><td class="numeric">3</td></tr>
+      <tr><td><code>…/Indexing/TypeDefinition/TypeDefinition+ObservableMacro.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>同上</td><td>这类 <code>@Observable</code> 类折叠不了</td><td class="numeric">3</td></tr>
+      <tr><td><code>…/Indexing/TypeDefinition/TypeDefinition+SynthesizedMembers.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>删掉局部的 <code>namesSameDeclaration</code>、<code>unboundNode</code>，改用共用的</td><td>去重；合成的 <code>==</code> 在这类类型里也认得出</td><td class="numeric">3</td></tr>
+      <tr><td><code>Documentations/Internal/Modules/SwiftSymbols.md</code>、<code>ProjectEvolutionLog.md</code>、<code>CLAUDE.md</code></td><td><span class="tag tag-changed">修改</span></td><td>写明两边写法的七种差异与比较规则</td><td>下一个写查找的人别再用 <code>structurallyEquals</code> 比类型</td><td class="numeric">4</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="steps">
+  <h2>落地步骤</h2>
+  <h3>1. 共用的同一声明比较</h3>
+  <p>改动地图第 1、2 行。依赖：无。</p>
+  <ul>
+    <li>七种写法差异各一对节点，判为同一声明</li>
+    <li>两个模块各自的 extension 里的同名类型，判为不同</li>
+    <li>两个文件里同名的私有类型，判为不同</li>
+    <li>名字相同、种类不同（struct 与 enum），判为不同</li>
+  </ul>
+  <p>验收：<code>swift test --skip IntegrationTests --filter SameDeclarationTests</code>，退出码 0。</p>
+  <h3>2. 查找改用它</h3>
+  <p>第 3、4 行。依赖：步骤 1。</p>
+  <ul>
+    <li>七种类型的 <code>init</code>、方法、计算属性都印在 <code>interface</code> 的类型体里</li>
+    <li><code>dump</code> 同样列出它们</li>
+    <li>两个文件里同名的私有类型仍各印各的成员</li>
+  </ul>
+  <p>验收：先在没有第 3 行改动的提交上跑 <code>ConstrainedExtensionTypeMembersTests</code>，看到失败；改后退出码 0。</p>
+  <h3>C1. 检查点：系统库的公开成员回来了</h3>
+  <p>依赖：步骤 2。验收：<code>swift-section interface --uses-system-dyld-shared-cache -n Foundation</code>，两个 <code>struct ByteCount</code> 体内都有 <code>init(</code> 与 <code>func format(_:</code>；SwiftUICore 的 <code>struct IndexSequence</code> 有 <code>func makeIterator()</code>；libswiftCore 的 <code>struct BorrowingIterator</code> 有 <code>init(</code>。</p>
+  <h3>3. 其余三处比较</h3>
+  <p>第 5、6、7 行。依赖：步骤 1。</p>
+  <ul>
+    <li>这类类里覆盖父类方法的成员带 <code>override</code></li>
+    <li>这类 <code>@Observable</code> 类照常折叠</li>
+    <li>这类类型合成的 <code>==</code> 不印在类型体里，手写的照印</li>
+  </ul>
+  <p>验收：对应三条新测试先失败、改后通过；<code>MemberIdentityRecoveryTests</code> 全过。</p>
+  <h3>4. 真实框架对比与文档</h3>
+  <p>第 8 行。依赖：步骤 2、3。</p>
+  <ul>
+    <li>除了多出成员，系统框架的输出与改前逐字节相同</li>
+  </ul>
+  <p>验收：Foundation、SwiftUICore、SwiftUI、AppKit、AppIntents、Combine、libswiftCore 改前改后各跑 <code>dump</code> 与 <code>interface</code>，差异全是这类类型新增的成员；SwiftUICore 的 <code>interface</code> 用时变化在 3% 以内；全量测试退出码 0。</p>
+</section>
+
+<section id="research">
+  <h2>调研</h2>
+  <details open>
+    <summary>两边的写法有七种不同</summary>
+    <div class="details-body">
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>#</th><th>情形</th><th>符号</th><th>描述符</th></tr></thead>
+        <tbody>
+          <tr><td class="numeric">1</td><td>类型只有一个无约束的泛型参数</td><td>完整签名，多一个参数个数</td><td>只有约束</td></tr>
+          <tr><td class="numeric">2</td><td>extension 在类型已有约束上再加一条</td><td>只写新加的</td><td>全部列出</td></tr>
+          <tr><td class="numeric">3</td><td>约束是 <code>Sendable</code> 这类标记协议</td><td>有这条约束</td><td>根本不记</td></tr>
+          <tr><td class="numeric">4</td><td>外层类型绑着泛型实参（<code>where Element == Int</code>）</td><td>外层是裸名</td><td>外层带实参</td></tr>
+          <tr><td class="numeric">5</td><td>约束落在关联类型上</td><td><code>A.Stride</code>，不带协议</td><td><code>A.Strideable.Stride</code>，带协议</td></tr>
+          <tr><td class="numeric">6</td><td>泛型参数是 <code>~Copyable</code> 的类型，<code>where Value: ~Copyable</code> 的 extension 里的类型</td><td>写成在 extension 里</td><td>直接挂在类型下</td></tr>
+          <tr><td class="numeric">7</td><td>同一类型，不写 <code>~Copyable</code> 的 extension 里的类型</td><td>直接挂在类型下</td><td>写成在 extension 里</td></tr>
+        </tbody>
+      </table>
+      </div>
+      <p>第 5 种出自 SwiftUICore 的 <code>RangeSet.IndexSequence</code>，其余用小样本逐一确认。</p>
+    </div>
+  </details>
+  <details>
+    <summary>现状代码怎么走的</summary>
+    <div class="details-body">
+      <ul>
+        <li>符号这边：<code>SwiftSymbolIndexStore.processMemberSymbol</code> 把成员按「类型的印刷名 → 类型节点」两级归堆。印刷名用 <code>.interfaceTypeBuilderOnly</code>，它不印 extension 的签名和绑定的泛型实参（<code>NodePrinter.printExtension</code> 的注释写明了），所以两边的印刷名一样。</li>
+        <li>描述符这边：<code>SymbolicDemangler.demangleContext</code> 从 extension 描述符拼出节点，签名由 <code>buildGenericSignature</code> 逐条还原。</li>
+        <li>查找时先按印刷名找到堆，再用 <code>structurallyEquals</code> 逐个比节点。节点里带着签名，写法差一点就整个查不到，返回空数组，不报错。同样的比较在 <code>SwiftSymbolIndexStore.swift</code> 里写了 10 处，<code>OverrideSymbolMatcher</code> 与 <code>TypeDefinition+ObservableMacro</code> 各有一处。</li>
+        <li>已有的可用代码：<code>TypeDefinition+SynthesizedMembers.swift</code> 里的局部函数 <code>namesSameDeclaration</code> 沿每层上下文比较、去掉泛型实参，差的只是签名还要逐字相同。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>为什么不照编译器的规则重写签名，为什么忽略签名不会认错</summary>
+    <div class="details-body">
+      <ul>
+        <li>编译器的规则（<code>lib/AST/ASTMangler.cpp</code> 的 <code>gatherGenericSignatureParts</code>、<code>appendExtension</code>，Swift 6.4）：签名只写父类型签名推不出的那几条，父类型恰好只有一个无约束参数时例外、写完整签名；<code>IRGen</code> 的 <code>addGenericRequirements</code> 对标记协议直接跳过。</li>
+        <li>重写签名走不通：第 3 种的约束描述符里没有，还原不出来；第 2 种要判断「一条约束能否由父类型的签名推出」，等于重写类型检查器的一部分。</li>
+        <li>忽略签名不会认错类型：Swift 不允许同一个模块在两个约束不同的 extension 里声明同名类型，<code>swiftc -typecheck</code> 报 <code>invalid redeclaration of 'Inner'</code>。不同模块的 extension 可以各有一个，所以模块名必须参与比较；不同文件的同名私有类型靠私有判别符区分，它也照旧参与。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>验证过什么</summary>
+    <div class="details-body">
+      <ul>
+        <li>小样本 <code>Causes</code>（情形 1、2、3、4，另加两个对照）：对照的两个类型成员都在，其余 6 个全空；<code>dump</code> 与 <code>interface</code> 表现一致。</li>
+        <li>小样本 <code>Inverse</code>（情形 6、7，另加关联类型、<code>==</code>、<code>AnyObject</code> 三种约束）：<code>InExtension</code>、<code>InCopyableExtension</code>、<code>Deep</code>、<code>Same</code>、<code>Layout</code> 全空；直接写在类型体里的 <code>InBody</code> 成员没丢，但被当成 extension 的成员列出。</li>
+        <li><strong>推测</strong>：<code>Span.BorrowingIterator</code> 属于情形 6（它在 <code>where Element: ~Copyable</code> 的 extension 里），没有单独拆开看它的描述符。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="design">
+  <h2>详细设计</h2>
+  <details>
+    <summary>接口与比较步骤</summary>
+    <div class="details-body">
+<pre><code><span class="token-keyword">extension</span> <span class="token-type">DemanglingNode</span> {
+    <span class="token-comment">/// Whether this type and `other` are one declaration, whatever either says
+    /// about the extension it is declared in.
+    ///
+    /// A symbol and a context descriptor spell that extension differently: the
+    /// mangler leaves out what the extended type's own signature implies, the
+    /// descriptor leaves out marker protocols, and either may put a type of a
+    /// noncopyable generic in an extension where the other does not. Swift
+    /// lets one module declare a name once in all its extensions of a type, so
+    /// the extending module and the names decide.</span>
+    <span class="token-keyword">package func</span> namesSameDeclaration(as other: <span class="token-keyword">some</span> <span class="token-type">DemanglingNode</span>) -&gt; <span class="token-type">Bool</span>
+}
+
+<span class="token-keyword">extension</span> <span class="token-type">SwiftSymbolIndexStore</span> {
+    <span class="token-comment">/// What is filed under the type `node` names, among the types printed
+    /// alike. The one entry of an exact match is the common case; past it,
+    /// every spelling of the declaration counts.</span>
+    <span class="token-keyword">private func</span> entries&lt;<span class="token-type">Entry</span>&gt;(
+        for node: <span class="token-keyword">some</span> <span class="token-type">DemanglingNode</span>,
+        among entriesByTypeNodeIndex: <span class="token-type">OrderedDictionary</span>&lt;<span class="token-type">NodeStore.NodeIndex</span>, <span class="token-type">Entry</span>&gt;,
+        in storage: <span class="token-type">Storage</span>
+    ) -&gt; [<span class="token-type">Entry</span>]
+}</code></pre>
+      <p>比较沿上下文由内向外走，每一步先规整两边的节点再比：</p>
+      <ul>
+        <li><code>type</code>、<code>boundGeneric…</code> 取它包着的声明；</li>
+        <li><code>extension(M, T, 签名?)</code> 里 <code>T</code> 的最外层模块就是 <code>M</code> 时，取 <code>T</code>；否则比 <code>M</code>，再比 <code>T</code>；</li>
+        <li><code>structure</code> / <code>enum</code> / <code>class</code> 等具名声明：种类相同、名字节点结构相同，再走到各自的上下文；</li>
+        <li>其余种类（模块、函数、闭包、匿名上下文）：结构相同。</li>
+      </ul>
+      <p>最外层模块从 <code>T</code> 一路取到 <code>module</code> 节点；取不到（局部类型）时按别的模块处理，照样比较 <code>M</code>。</p>
+    </div>
+  </details>
+</section>
+
+<section id="impact">
+  <h2>影响</h2>
+  <ul>
+    <li><strong>源码兼容性</strong>：纯新增。公开的查找接口签名不变，原来返回空的情形现在返回成员。</li>
+    <li><strong>本仓库</strong>：<code>SwiftSymbols</code>、<code>SwiftDeclaration</code>，经它们到 <code>SwiftDump</code>、<code>SwiftPrinting</code>、<code>SwiftInterface</code>、<code>SwiftDiffing</code>。</li>
+    <li><strong>下游</strong>：RuntimeViewer、swift-decompiler、MachOKitUI 重新编译即可，这类类型的成员会多出来。</li>
+    <li><strong>ABI 对比</strong>：类型的键不变，但旧快照里没有这些成员，拿旧快照与新二进制比会报「新增」。体检的修复已经把快照格式版本升到 15，还没发版；两者进同一个版本就不用再升，否则要升到 16。</li>
+    <li><strong>release note</strong> 写一句：在带约束的 extension 里声明的类型不再丢成员。</li>
+  </ul>
+</section>
+
+<section id="results">
+  <h2>实测结果</h2>
+  <p>实现后填写。</p>
+</section>
+
+<section id="follow-ups">
+  <h2>后续项</h2>
+  <ul>
+    <li><strong>标记协议的约束补回 extension 头</strong>：<code>extension Free where Element: Sendable</code> 现在印成没有约束。符号里有这条约束，可以从同一类型的符号取回；它会改变 extension 的分组与快照的键，另起一份。</li>
+    <li><strong>extension 块的归并</strong>：非目标里说的「分成两块」，等上一条一起做更省事，它们改的是同一个键。</li>
+  </ul>
+</section>
+
+<section id="log">
+  <h2>决策日志</h2>
+  <details>
+    <summary>4 条，最近一条：Accepted</summary>
+    <div class="details-body">
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>日期</th><th>变更</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td class="numeric">2026-12-26</td><td>Created as Draft</td><td>修体检发现时撞见，用户决定单独立提案。可选工序：用了带验收，没用独立方案对比、做小实验</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>否掉「照编译器规则重写签名」</td><td>标记协议的约束描述符里没有，还原不出；省略规则要做约束推理</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>标记协议的约束不在本次补</td><td>用户决定列为后续项，本次只找回成员</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>Accepted</td><td>用户批准，体检修复推送后接着实现。可选工序：带验收照提案跑；四步都小，在当前会话里逐步做，不派 subagent、不并行</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </div>
+  </details>
+</section>
+
+</main>
+</div>
+</body>
+</html>
