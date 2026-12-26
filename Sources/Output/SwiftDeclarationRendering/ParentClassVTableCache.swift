@@ -1,11 +1,12 @@
 import MachOSwiftSection
 
-/// Resolves vtable slot indices for `MethodOverrideDescriptor` values by looking up
-/// the original method in the parent class's vtable, caching each parent class's
-/// base offset and method-descriptor offsets so that sibling overrides share work.
+/// Resolves vtable slots for `MethodOverrideDescriptor` values by looking up
+/// the original method in the parent class's vtable, caching where each parent
+/// class's vtable starts and its method-descriptor offsets so that sibling
+/// overrides share work.
 package struct ParentClassVTableCache {
     private struct Entry {
-        let baseOffset: Int
+        let vtableStart: VTableStart
         let methodDescriptorOffsets: [Int]
     }
 
@@ -13,14 +14,14 @@ package struct ParentClassVTableCache {
 
     package init() {}
 
-    /// Returns the absolute vtable slot index for `descriptor`, or `nil` if the
+    /// Returns the vtable slot of `descriptor`, or `nil` if the
     /// override cannot be resolved (missing original method, missing parent class
     /// context, parent class without a vtable, or original method not found in
     /// the parent's vtable).
-    package mutating func slotIndex(
+    package mutating func slot(
         for descriptor: MethodOverrideDescriptor,
         in context: some ReadingContext
-    ) throws -> Int? {
+    ) throws -> VTableSlot? {
         guard let methodResult = try descriptor.methodDescriptor(in: context),
               case .element(let originalMethod) = methodResult else {
             return nil
@@ -36,9 +37,9 @@ package struct ParentClassVTableCache {
 
         if entriesByParentOffset[parentOffset] == nil {
             let parentClass = try Class(descriptor: parentClassDescriptor, in: context)
-            if let header = parentClass.vTableDescriptorHeader {
+            if let vtableStart = VTableStart(of: parentClass, in: context) {
                 entriesByParentOffset[parentOffset] = Entry(
-                    baseOffset: Int(header.layout.vTableOffset),
+                    vtableStart: vtableStart,
                     methodDescriptorOffsets: parentClass.methodDescriptors.map(\.offset)
                 )
             }
@@ -49,6 +50,6 @@ package struct ParentClassVTableCache {
             return nil
         }
 
-        return cached.baseOffset + index
+        return cached.vtableStart.slot(at: index)
     }
 }

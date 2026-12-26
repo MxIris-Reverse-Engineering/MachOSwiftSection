@@ -1,6 +1,7 @@
 import Demangling
 @_spi(Internals) import SwiftSymbols
 import MachOSwiftSection
+import SwiftDeclarationRendering
 import OrderedCollections
 
 package enum MemberDefinitionBuilder {
@@ -47,9 +48,9 @@ package enum MemberDefinitionBuilder {
             let kind = memberSubtree.accessorKind
             let node = memberSymbol.demangledNode
             let symbolOffset = memberSymbol.offset
-            let (descriptor, vtableOffset) = dispatchLookups.dispatch(forMemberNode: node, implementationOffset: symbolOffset)
+            let (descriptor, vtableSlot) = dispatchLookups.dispatch(forMemberNode: node, implementationOffset: symbolOffset)
             let identity = VariableIdentity(name: name, privateDiscriminator: privateDiscriminator(ofVariable: variableNode))
-            accessorsByVariable[identity, default: []].append(.init(kind: kind, symbol: memberSymbol.base.detachedFromSharedTable(), methodDescriptor: descriptor, offset: memberSymbol.protocolWitnessTableOffset, vtableOffset: vtableOffset))
+            accessorsByVariable[identity, default: []].append(.init(kind: kind, symbol: memberSymbol.base.detachedFromSharedTable(), methodDescriptor: descriptor, offset: memberSymbol.protocolWitnessTableOffset, vtableOffset: vtableSlot?.offset, vtableOffsetBase: vtableSlot?.base ?? .metadata))
         }
 
         let storedPropertyIdentities = storedPropertyIdentities(among: accessorsByVariable, storedIn: fields)
@@ -183,8 +184,8 @@ package enum MemberDefinitionBuilder {
             let kind = memberSubtree.accessorKind
             let node = memberSymbol.demangledNode
             let symbolOffset = memberSymbol.offset
-            let (descriptor, vtableOffset) = dispatchLookups.dispatch(forMemberNode: node, implementationOffset: symbolOffset)
-            accessorsByNode[subscriptNode, default: []].append(.init(kind: kind, symbol: memberSymbol.base.detachedFromSharedTable(), methodDescriptor: descriptor, offset: memberSymbol.protocolWitnessTableOffset, vtableOffset: vtableOffset))
+            let (descriptor, vtableSlot) = dispatchLookups.dispatch(forMemberNode: node, implementationOffset: symbolOffset)
+            accessorsByNode[subscriptNode, default: []].append(.init(kind: kind, symbol: memberSymbol.base.detachedFromSharedTable(), methodDescriptor: descriptor, offset: memberSymbol.protocolWitnessTableOffset, vtableOffset: vtableSlot?.offset, vtableOffsetBase: vtableSlot?.base ?? .metadata))
         }
 
         for (_, accessors) in accessorsByNode {
@@ -238,8 +239,8 @@ package enum MemberDefinitionBuilder {
     ) -> FunctionDefinition {
         let node = memberSymbol.demangledNode
         let symbolOffset = memberSymbol.offset
-        let (descriptor, vtableOffset) = dispatchLookups.dispatch(forMemberNode: node, implementationOffset: symbolOffset)
-        var functionDefinition = FunctionDefinition(node: node, name: "", kind: .allocator, symbol: memberSymbol.base.detachedFromSharedTable(), isGlobalOrStatic: true, methodDescriptor: descriptor, offset: memberSymbol.protocolWitnessTableOffset, vtableOffset: vtableOffset)
+        let (descriptor, vtableSlot) = dispatchLookups.dispatch(forMemberNode: node, implementationOffset: symbolOffset)
+        var functionDefinition = FunctionDefinition(node: node, name: "", kind: .allocator, symbol: memberSymbol.base.detachedFromSharedTable(), isGlobalOrStatic: true, methodDescriptor: descriptor, offset: memberSymbol.protocolWitnessTableOffset, vtableOffset: vtableSlot?.offset, vtableOffsetBase: vtableSlot?.base ?? .metadata)
         if let methodDescriptor = descriptor?.method, methodDescriptor.layout.flags.isDynamic {
             functionDefinition.attributes.append(.dynamic)
         }
@@ -291,8 +292,8 @@ package enum MemberDefinitionBuilder {
     ) -> FunctionDefinition {
         let node = memberSymbol.demangledNode
         let symbolOffset = memberSymbol.offset
-        let (descriptor, vtableOffset) = dispatchLookups.dispatch(forMemberNode: node, implementationOffset: symbolOffset)
-        var functionDefinition = FunctionDefinition(node: node, name: name, kind: .function, symbol: memberSymbol.base.detachedFromSharedTable(), isGlobalOrStatic: isGlobalOrStatic, methodDescriptor: descriptor, offset: memberSymbol.protocolWitnessTableOffset, vtableOffset: vtableOffset)
+        let (descriptor, vtableSlot) = dispatchLookups.dispatch(forMemberNode: node, implementationOffset: symbolOffset)
+        var functionDefinition = FunctionDefinition(node: node, name: name, kind: .function, symbol: memberSymbol.base.detachedFromSharedTable(), isGlobalOrStatic: isGlobalOrStatic, methodDescriptor: descriptor, offset: memberSymbol.protocolWitnessTableOffset, vtableOffset: vtableSlot?.offset, vtableOffsetBase: vtableSlot?.base ?? .metadata)
         if let methodDescriptor = descriptor?.method, methodDescriptor.layout.flags.isDynamic {
             functionDefinition.attributes.append(.dynamic)
         }

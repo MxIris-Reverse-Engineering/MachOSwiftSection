@@ -986,7 +986,7 @@ public final class SwiftDeclarationPrinter<MachO: MachOFieldLayoutRenderable>: S
                     OffsetComment(prefix: offsetCommentPrefix, kind: offsetCommentKind, offset: function.offset, emit: true, marksStructure: marksCommentStructure)
                 }
                 optionalContent(.printVTableOffset) {
-                    VTableOffsetComment(vtableOffset: function.vtableOffset, emit: true, transformer: vtableTransformerClosure, marksStructure: marksCommentStructure)
+                    VTableOffsetComment(vtableOffset: function.vtableOffset, label: function.vtableOffsetBase.qualifier(), emit: true, transformer: vtableTransformerClosure, marksStructure: marksCommentStructure)
                 }
                 optionalContent(.printMemberAddress) {
                     AddressComment(addressString: memberAddressString(forOffset: function.symbol.offset), emit: true, marksStructure: marksCommentStructure)
@@ -1035,7 +1035,7 @@ public final class SwiftDeclarationPrinter<MachO: MachOFieldLayoutRenderable>: S
                 }
                 for accessor in variable.accessors {
                     optionalContent(.printVTableOffset) {
-                        VTableOffsetComment(vtableOffset: accessor.vtableOffset, label: accessor.kind.addressLabel, emit: true, transformer: vtableTransformerClosure, marksStructure: marksCommentStructure)
+                        VTableOffsetComment(vtableOffset: accessor.vtableOffset, label: accessor.vtableOffsetBase.qualifier(with: accessor.kind.addressLabel), emit: true, transformer: vtableTransformerClosure, marksStructure: marksCommentStructure)
                     }
                     optionalContent(.printMemberAddress) {
                         AddressComment(addressString: memberAddressString(forOffset: accessor.symbol.offset), label: accessor.kind.addressLabel, emit: true, marksStructure: marksCommentStructure)
@@ -1073,7 +1073,7 @@ public final class SwiftDeclarationPrinter<MachO: MachOFieldLayoutRenderable>: S
                 }
                 for accessor in `subscript`.accessors {
                     optionalContent(.printVTableOffset) {
-                        VTableOffsetComment(vtableOffset: accessor.vtableOffset, label: accessor.kind.addressLabel, emit: true, transformer: vtableTransformerClosure, marksStructure: marksCommentStructure)
+                        VTableOffsetComment(vtableOffset: accessor.vtableOffset, label: accessor.vtableOffsetBase.qualifier(with: accessor.kind.addressLabel), emit: true, transformer: vtableTransformerClosure, marksStructure: marksCommentStructure)
                     }
                     optionalContent(.printMemberAddress) {
                         AddressComment(addressString: memberAddressString(forOffset: accessor.symbol.offset), label: accessor.kind.addressLabel, emit: true, marksStructure: marksCommentStructure)

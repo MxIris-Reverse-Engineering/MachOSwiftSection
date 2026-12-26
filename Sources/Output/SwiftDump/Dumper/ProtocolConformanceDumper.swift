@@ -164,10 +164,13 @@ package struct ProtocolConformanceDumper<MachO: MachOFieldLayoutRenderable>: Con
                                     Space()
                                 }
                                 try await demangleResolver.resolve(for: node)
+                            } else if let implementationOffset = resilientWitness.implementationOffset {
+                                // The witness's own code before the
+                                // requirement's default: the default is what
+                                // a conformance providing no witness gets.
+                                FunctionDeclaration(machO.addressString(forOffset: implementationOffset).insertSubFunctionPrefix)
                             } else if let defaultImplementationOffset = element.defaultImplementationOffset {
                                 FunctionDeclaration(machO.addressString(forOffset: defaultImplementationOffset).insertSubFunctionPrefix)
-                            } else if let implementationOffset = resilientWitness.implementationOffset {
-                                FunctionDeclaration(machO.addressString(forOffset: implementationOffset).insertSubFunctionPrefix)
                             } else {
                                 Error("Symbol not found")
                             }

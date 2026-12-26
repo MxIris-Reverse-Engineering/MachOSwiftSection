@@ -129,10 +129,11 @@ struct RuntimeFieldLayoutBackend {
                     // Expanded offsets hang off the field offset: printed only
                     // when both are on. A field whose specialized resolution
                     // failed may still resolve by its bare name, so the expansion
-                    // keeps that second try.
+                    // keeps that second try — for a name that needs no generic
+                    // arguments.
                     await configuration.optionalContent(.printExpandedFieldOffsets) {
                         await expandedFieldOffsets(
-                            of: fieldMetatype ?? (try? RuntimeFunctions.getTypeByMangledNameInContext(mangledTypeName, in: machO)),
+                            of: fieldMetatype ?? metatypeIndependentOfGenericArguments(for: mangledTypeName),
                             baseOffset: startOffset,
                             baseIndentation: configuration.indentation,
                             ancestors: []
@@ -145,9 +146,27 @@ struct RuntimeFieldLayoutBackend {
         if configuration.producesContent(for: .printTypeLayout),
            let fieldMetatype,
            let resolvedMetadata = try? StructMetadata.createInProcess(fieldMetatype) {
+            let referenceStorage = referenceStorage(ofFieldNamed: mangledTypeName)
             try await configuration.optionalContent(.printTypeLayout) {
-                try await resolvedMetadata.asMetadataWrapper(in: .inProcess).dumpTypeLayout(using: configuration)
+                try await resolvedMetadata.asMetadataWrapper(in: .inProcess).dumpTypeLayout(using: configuration, storedAs: referenceStorage)
             }
+        }
+    }
+
+    /// How a `weak` or `unowned` field stores its reference, or `nil` for a
+    /// field that stores its type as it is — an `unowned(unsafe)` one too,
+    /// whose storage is laid out like a plain reference.
+    ///
+    /// The runtime resolves such a field's name to the type of the reference
+    /// alone: the qualifier comes back beside the metadata from the lookup
+    /// inside, and the entry point drops it.
+    private func referenceStorage(ofFieldNamed mangledTypeName: MangledName) -> ReferenceStorage? {
+        guard var typeNode = try? SymbolicDemangler.demangleTypeUncached(for: mangledTypeName, in: machO.context) else { return nil }
+        while typeNode.kind == .type, let child = typeNode.firstChild { typeNode = child }
+        switch typeNode.kind {
+        case .weak: return .weak
+        case .unowned: return .unowned
+        default: return nil
         }
     }
 
@@ -210,6 +229,18 @@ struct RuntimeFieldLayoutBackend {
             return try? RuntimeFunctions.getTypeByMangledNameInContext(mangledTypeName, specializedFrom: classMetadata, in: machOImage)
         }
         return nil
+    }
+
+    /// The type a field's bare name resolves to, or `nil` for a name the
+    /// runtime cannot resolve without the generic arguments of the type
+    /// declaring the field.
+    ///
+    /// `nil` too for a name that is a reference to an accessor thunk: the
+    /// runtime runs the thunk on the argument vector it is given, here a null
+    /// one, and a thunk whose type names a parameter reads it.
+    private func metatypeIndependentOfGenericArguments(for mangledTypeName: MangledName) -> Any.Type? {
+        guard let node = try? SymbolicDemangler.demangleTypeUncached(for: mangledTypeName, in: machO.context), !needsGenericArguments(node) else { return nil }
+        return try? RuntimeFunctions.getTypeByMangledNameInContext(mangledTypeName, in: machO)
     }
 
     // MARK: - Expanded nested field offsets
@@ -395,7 +426,7 @@ struct RuntimeFieldLayoutBackend {
             return boundType
         }
         guard let node = try? SymbolicDemangler.demangleTypeUncached(for: mangledTypeName, in: .inProcess),
-              !nodeContainsDependentReference(node)
+              !needsGenericArguments(node)
         else { return nil }
         return try? RuntimeFunctions.getTypeByMangledNameInContext(mangledTypeName)
     }
@@ -662,12 +693,19 @@ struct RuntimeFieldLayoutBackend {
         return node
     }
 
-    private func nodeContainsDependentReference(_ node: Node) -> Bool {
+    /// Whether resolving the type takes the generic arguments of the type it
+    /// was read in: it names a parameter, or it is — or holds — a reference to
+    /// an accessor thunk, which does not say whether it reads one. The
+    /// compiler refers to a thunk where the deployment target's runtime could
+    /// not resolve the name: `let lock: Mutex<T>` of a generic type is one.
+    /// Asked without the arguments, the runtime calls the thunk with none and
+    /// the process ends in it.
+    private func needsGenericArguments(_ node: Node) -> Bool {
         switch node.kind {
-        case .dependentGenericParamType, .dependentMemberType, .dependentAssociatedTypeRef:
+        case .dependentGenericParamType, .dependentMemberType, .dependentAssociatedTypeRef, .accessorFunctionReference:
             return true
         default:
-            return node.children.contains { nodeContainsDependentReference($0) }
+            return node.children.contains { needsGenericArguments($0) }
         }
     }
 

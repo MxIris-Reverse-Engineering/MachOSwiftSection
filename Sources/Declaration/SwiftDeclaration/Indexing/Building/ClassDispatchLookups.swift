@@ -1,5 +1,6 @@
 import Demangling
 import MachOSwiftSection
+import SwiftDeclarationRendering
 @_spi(Internals) import SwiftSymbols
 
 /// The dynamic-dispatch facts a class's vtable and override tables give up,
@@ -23,16 +24,16 @@ package struct ClassDispatchLookups {
     /// keys and the look-ups come from different node stores.
     package var methodDescriptorLookup: [StructuralNodeReferenceKey: MethodDescriptorWrapper] = [:]
 
-    /// Member node → its vtable slot index.
-    package var vtableOffsetLookup: [StructuralNodeReferenceKey: Int] = [:]
+    /// Member node → its vtable slot.
+    package var vtableSlotLookup: [StructuralNodeReferenceKey: VTableSlot] = [:]
 
     /// Implementation file offset → method descriptor, the fallback route for
     /// members whose node-based match failed. Only globally unique addresses
     /// are entered.
     package var implementationOffsetDescriptorLookup: [Int: MethodDescriptorWrapper] = [:]
 
-    /// Implementation file offset → vtable slot index, same fallback.
-    package var implementationOffsetVTableSlotLookup: [Int: Int] = [:]
+    /// Implementation file offset → vtable slot, same fallback.
+    package var implementationOffsetVTableSlotLookup: [Int: VTableSlot] = [:]
 
     /// The `final` recovery evidence gate (evolution proposal 0006): only a
     /// non-actor class whose vtable trailing objects are present can testify
@@ -108,11 +109,11 @@ package struct ClassDispatchLookups {
     package func dispatch(
         forMemberNode node: NodeReference,
         implementationOffset: Int
-    ) -> (methodDescriptor: MethodDescriptorWrapper?, vtableOffset: Int?) {
+    ) -> (methodDescriptor: MethodDescriptorWrapper?, vtableSlot: VTableSlot?) {
         let nodeKey = StructuralNodeReferenceKey(node)
         return (
             methodDescriptorLookup[nodeKey] ?? implementationOffsetDescriptorLookup[implementationOffset],
-            vtableOffsetLookup[nodeKey] ?? implementationOffsetVTableSlotLookup[implementationOffset]
+            vtableSlotLookup[nodeKey] ?? implementationOffsetVTableSlotLookup[implementationOffset]
         )
     }
 }

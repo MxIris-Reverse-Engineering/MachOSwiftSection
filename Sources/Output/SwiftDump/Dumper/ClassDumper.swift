@@ -304,7 +304,7 @@ package struct ClassDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
             let distributedFunctionNodes = (try? self.distributedFunctionNodes) ?? []
 
             var methodVisitedNodes: OrderedSet<StructuralNodeReferenceKey> = []
-            let vtableBaseOffset = dumped.vTableDescriptorHeader.map { Int($0.layout.vTableOffset) }
+            let vtableStart = VTableStart(of: dumped, in: machO.context)
             for (offset, descriptor) in dumped.methodDescriptors.offsetEnumerated() {
                 BreakLine()
 
@@ -325,8 +325,8 @@ package struct ClassDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
 
                 configuration.privateDeclarationSourceFileComments(for: resolvedMethodNode.map { [$0] } ?? [], enclosedBy: contextNodes, indentationLevel: configuration.indentation)
 
-                if configuration.printVTableOffset, let vtableBaseOffset {
-                    configuration.vtableOffsetComment(slotOffset: vtableBaseOffset + offset.index)
+                if configuration.printVTableOffset, let vtableStart {
+                    configuration.vtableOffsetComment(slot: vtableStart.slot(at: offset.index))
                 }
 
                 if configuration.printMemberAddress, let implementationOffset = descriptor.implementationOffset {
@@ -365,8 +365,8 @@ package struct ClassDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
                 BreakLine()
 
                 if configuration.printVTableOffset {
-                    if let vtableSlot = try? parentVTableCache.slotIndex(for: descriptor, in: machO.context) {
-                        configuration.vtableOffsetComment(slotOffset: vtableSlot)
+                    if let vtableSlot = try? parentVTableCache.slot(for: descriptor, in: machO.context) {
+                        configuration.vtableOffsetComment(slot: vtableSlot)
                     }
                 }
 
