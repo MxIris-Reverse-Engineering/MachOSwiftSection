@@ -58,7 +58,7 @@ dumper 是值类型，用完即弃，不缓存任何东西；每次读 `body` �
 
 - **头部的名字**：`boundDumpedMetatype()` 把 metadata 指针按位转成 `Any.Type`，`boundDumpedTypeNode()` 经 `RuntimeTypeNameDemangling.node(forMetatype:)` 得到绑定后的节点，交给 `BoundDumpedTypeNameRenderer`（在 `SwiftDeclarationRendering`）。它只把类型自己的骨架标成声明，`<…>` 里的类型参数保持引用样式。三个 dumper 的 `declaration` 在绑定时跳过泛型签名子句，否则会印出 `Foo<Int><A: Hashable>`。
 - **字段类型**：`fieldDemangledTypeNode(for:)` 先试 `substitutedFieldNode`：仅在泛型、读取器是 `MachOImage`、`resolveFieldMetatype` 解得出时，用运行时的 `getTypeByMangledNameInContext` 带着特化 metadata 解析字段的 mangled name。否则退回 `SymbolicDemangler.demangleType` 读二进制里的原始字节；结果里有 kind-9 的 accessor function reference 时，再按本类型的 `GenericParameterDepthLayout` 离线读 thunk。
-- **成员符号查找**不代入：按名字查符号用的 interface 名永远走未绑定的那条路。
+- **成员符号查找**不代入：按名字查符号用的 interface 名永远走未绑定的那条路，并且按索引的键印（`.interfaceTypeBuilderOnly`）。按 `.interface` 印会带上约束 extension 的签名、漏掉 `__C`，这两类类型在 `dump` 里就没有成员。
 
 `resolveFieldMetatype` 与 `boundDumpedMetatype` 是**协议要求**而不只是扩展方法，默认实现返回 nil，`Metadata` 是值类型 metadata 或 `ClassMetadataObjCInterop` 的受约束扩展各给一份实现。做成要求是为了经 `Self` 调用时动态派发到受约束的实现；只写成扩展方法，`fieldDemangledTypeNode` 永远调到返回 nil 的默认版本，代入悄悄失效。
 

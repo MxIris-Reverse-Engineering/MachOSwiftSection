@@ -95,6 +95,22 @@ let memberSymbols = symbolIndexStore.memberSymbols(
 
 > 解析**某一个**类型的成员、信息、属性，必须用带 node 的重载：`memberSymbols(of:for:node:in:)`、`methodDescriptorMemberSymbols(of:for:node:in:)`、`objcThunkMemberSymbols(of:for:node:in:)`、`specializedInitializerSymbols(of:for:node:in:)`、`typeInfo(for:node:in:)`、`thunkAttributeMembers(of:for:node:in:)`。只带名字的那几个重载会故意把所有子桶摊平，只用于「所有打印成这个名字的类型」这种聚合查询。
 
+**带 node 的重载按「是不是同一个声明」找，不按结构相等。** 约束 extension 里声明的类型，符号和描述符对外层 extension 的写法有七种不同（提案 [`members-of-types-in-constrained-extensions`](../../../Evolutions/draft-members-of-types-in-constrained-extensions.md)）：
+
+| 情形 | 符号 | 描述符 |
+|---|---|---|
+| 类型只有一个无约束的泛型参数 | 完整签名，多一个参数个数 | 只有约束 |
+| extension 在类型已有约束上再加一条 | 只写新加的 | 全部列出 |
+| 约束是 `Sendable` 这类标记协议 | 有这条约束 | 不记 |
+| 同类型约束（`where Element == Int`） | 外层是裸名 | 外层带实参 |
+| 约束落在关联类型上 | `A.Stride` | `A.Strideable.Stride` |
+| 参数是 `~Copyable`，extension 写了 `where Value: ~Copyable` | 在 extension 里 | 直接挂在类型下 |
+| 同上，extension 没写 | 直接挂在类型下 | 在 extension 里 |
+
+按结构比，这样的类型一个成员都查不到，而且不报错：查询返回空数组，输出里只剩存储字段。所以比较走 `NodeReference.namesSameDeclaration(as:)`：去掉每层的泛型实参；extension 所在的模块就是声明被扩展类型的模块时，把它当成那个类型本身，否则比模块名、不比签名；名字、private discriminator、种类逐字比较；函数、闭包这类上下文按结构比较。忽略签名不会认错类型：同一个模块不能在两个约束不同的 extension 里声明同名类型，编译器报重复声明。
+
+查找只写在 `entries(for:among:in:)` 一处：桶里只有一项且结构相等时直接返回，否则取桶里所有同一声明的项。**在别处拿类型节点对应类型，也用 `namesSameDeclaration(as:)`，不要写 `structurallyEquals`**；`OverrideSymbolMatcher`、`@Observable` 的识别和合成 `==` 的判断都是这样。
+
 `protocolWitnessMemberSymbols` 没有带 node 的重载。批量消费者用 `…(of:excluding:in:)` 一次拿全部类型，结果按 `StructuralNodeReferenceKey` 分组（见 [`StructuralNodeReferenceKey`](StructuralNodeReferenceKey.md)）。
 
 ## 同一地址上的符号按归属分组

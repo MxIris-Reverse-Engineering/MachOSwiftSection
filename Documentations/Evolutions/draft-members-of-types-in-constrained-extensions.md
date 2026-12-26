@@ -90,7 +90,7 @@
 | `Sources/Declaration/SwiftDeclaration/Indexing/Building/OverrideSymbolMatcher.swift` | 修改 | 声明上下文与类的比较改用共用规则 | 这类类里的 `override` 一样认不出 | 3 |
 | `Sources/Declaration/SwiftDeclaration/Indexing/TypeDefinition/TypeDefinition+ObservableMacro.swift` | 修改 | 同上 | 这类 `@Observable` 类会把源码自己的 `_x` 当成宏生成的存储 | 3 |
 | `Sources/Declaration/SwiftDeclaration/Indexing/TypeDefinition/TypeDefinition+SynthesizedMembers.swift` | 修改 | 删掉局部的 `namesSameDeclaration`、`unboundNode`，改用共用的 | 去重；合成的 `==` 在这类类型里也认得出 | 3 |
-| `Documentations/Internal/Modules/SwiftSymbols.md`、`ProjectEvolutionLog.md`、`CLAUDE.md` | 修改 | 写明两边写法的七种差异与比较规则 | 下一个写查找的人别再用 `structurallyEquals` 比类型 | 4 |
+| `Documentations/Internal/Modules/SwiftSymbols.md` 与 `SwiftSymbols/SwiftSymbolIndexStore.md`、`SwiftDump/TypedDumper.md`、`ProjectEvolutionLog.md`、`AGENTS.md` | 修改 | 写明两边写法的七种差异与比较规则 | 下一个写查找的人别再用 `structurallyEquals` 比类型 | 4 |
 
 ## 架构图
 
