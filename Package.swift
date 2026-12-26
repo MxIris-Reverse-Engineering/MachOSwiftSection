@@ -1482,6 +1482,7 @@ extension Target {
             .target(.SwiftSectionTestingSupport),
             .target(.SwiftSectionFixtureSupport),
             .product(.MachOKit),
+            .product(name: "OrderedCollections", package: "swift-collections"),
             .product(name: "ObjCIndexing", package: "MachOObjCSection"),
             // `ObjCInterfaceIndexer` reads through conformances that live here.
             .product(name: "ObjCMetadataSource", package: "MachOObjCSection"),

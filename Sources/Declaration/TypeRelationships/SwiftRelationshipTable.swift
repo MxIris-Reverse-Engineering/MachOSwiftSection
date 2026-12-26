@@ -115,7 +115,7 @@ public struct SwiftRelationshipTable: Sendable {
     }
 
     /// The Swift protocol the image declares under this qualified name; the
-    /// first of them when the image has two private ones of one name.
+    /// last of them when the image has two private ones of one name.
     func declaredProtocol(withQualifiedName qualifiedName: String) -> RelatedType? {
         declaredProtocolsByQualifiedName[qualifiedName]
     }

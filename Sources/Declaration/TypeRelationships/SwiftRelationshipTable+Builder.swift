@@ -31,9 +31,7 @@ extension SwiftRelationshipTable.Builder {
         for (protocolName, mangledName) in mangledNameTable.mangledNamesByProtocolName {
             try Task.checkCancellation()
             let type = recordDeclaration(kind: .swiftProtocol, mangledName: mangledName, node: protocolName.node)
-            if declaredProtocolsByQualifiedName[type.qualifiedName] == nil {
-                declaredProtocolsByQualifiedName[type.qualifiedName] = type
-            }
+            declaredProtocolsByQualifiedName[type.qualifiedName] = type
         }
     }
 

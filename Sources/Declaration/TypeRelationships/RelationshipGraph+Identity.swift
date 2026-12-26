@@ -18,21 +18,23 @@ extension RelationshipGraph {
     ///
     /// - Parameter imagePaths: Images whose copy of an Objective-C protocol is
     ///   chosen over the others'. Every image compiled against a protocol
-    ///   carries a full copy and none of them owns it, so without a preference
-    ///   the copy is the first by path.
+    ///   carries a full copy, and nothing in an Objective-C one says which image
+    ///   it comes from. Without a preference the copy is that of the image
+    ///   declaring the protocol in Swift when there is one, else the first by
+    ///   path.
     /// - Returns: `type` itself when no image of the graph declares it.
     public func representative(of type: RelatedType, preferring imagePaths: Set<String>? = nil) -> RelatedType {
         switch type.kind {
         case .objcClass:
             return declaredClass(withRuntimeName: type.name, inImageAt: type.imagePath) ?? type
         case .objcProtocol:
-            return objcProtocolCopy(named: type.name, preferring: imagePaths) ?? type
+            return objcProtocolCopy(named: type.name, referencedFrom: swiftDeclaration(ofObjCProtocolNamed: type.name, inImageAt: type.imagePath)?.imagePath, preferring: imagePaths) ?? type
         case .swiftProtocol:
             guard let (declaredProtocol, table) = declaredSwiftType(named: type.name, inImageAt: type.imagePath) else { return type }
             guard let runtimeName = table.objcProtocolName(ofSwiftProtocolNamed: type.name) else { return declaredProtocol }
             // Without an Objective-C table there is nothing to read on the
             // other side.
-            return objcProtocolCopy(named: runtimeName, preferring: imagePaths) ?? declaredProtocol
+            return objcProtocolCopy(named: runtimeName, referencedFrom: declaredProtocol.imagePath, preferring: imagePaths) ?? declaredProtocol
         case .swiftClass,
              .swiftStruct,
              .swiftEnum:
@@ -57,10 +59,7 @@ extension RelationshipGraph {
             guard let declaredClass = declaredClass(withRuntimeName: type.name, inImageAt: type.imagePath), declaredClass.kind != .objcClass else { return nil }
             return declaredClass
         case .objcProtocol:
-            return firstAnswer(startingWithImageAt: type.imagePath) { _, tables in
-                guard let swiftTable = tables.swiftTable else { return nil }
-                return swiftTable.swiftProtocolName(ofObjCProtocolNamed: type.name).flatMap(swiftTable.declaredType(named:))
-            }
+            return swiftDeclaration(ofObjCProtocolNamed: type.name, inImageAt: type.imagePath)
         case .swiftClass:
             guard let table = declaredSwiftType(named: type.name, inImageAt: type.imagePath)?.table else { return nil }
             return table.objcClassName(ofSwiftClassNamed: type.name).map { .objcClass(named: $0, imagePath: table.imagePath) }
@@ -94,8 +93,14 @@ extension RelationshipGraph {
     /// The class the runtime knows as `runtimeName`, from the image at
     /// `imagePath` when it declares it, else from the first that does: its
     /// Swift side when the image pairs one, else its Objective-C side.
+    ///
+    /// A standalone file knows another image's Swift class by the symbol its
+    /// class object is bound to instead, which names the Swift side.
     func declaredClass(withRuntimeName runtimeName: String, inImageAt imagePath: String? = nil) -> RelatedType? {
-        firstAnswer(startingWithImageAt: imagePath) { imagePath, tables in
+        if let mangledName = Self.mangledName(ofClassMetadataSymbol: runtimeName) {
+            return declaredSwiftType(named: mangledName, inImageAt: imagePath)?.type
+        }
+        return firstAnswer(startingWithImageAt: imagePath) { imagePath, tables in
             if let swiftTable = tables.swiftTable,
                let swiftClass = swiftTable.swiftClassName(ofObjCClassNamed: runtimeName).flatMap(swiftTable.declaredType(named:)) {
                 return swiftClass
@@ -105,12 +110,62 @@ extension RelationshipGraph {
         }
     }
 
+    /// The symbol of a Swift class's metadata, which is its class object.
+    static func classMetadataSymbol(ofClassNamed mangledName: String) -> String {
+        "_$s\(mangledName)N"
+    }
+
+    private static func mangledName(ofClassMetadataSymbol symbol: String) -> String? {
+        guard symbol.hasPrefix("_$s"), symbol.hasSuffix("CN") else { return nil }
+        return String(symbol.dropFirst("_$s".count).dropLast("N".count))
+    }
+
     /// The Swift type or protocol with this mangled name and the table of the
     /// image declaring it, the image at `imagePath` asked first.
     func declaredSwiftType(named mangledName: String, inImageAt imagePath: String? = nil) -> (type: RelatedType, table: SwiftRelationshipTable)? {
         firstAnswer(startingWithImageAt: imagePath) { _, tables in
             guard let swiftTable = tables.swiftTable, let type = swiftTable.declaredType(named: mangledName) else { return nil }
             return (type, swiftTable)
+        }
+    }
+
+    /// The table recording what the class with this runtime name derives from
+    /// and adopts, the image at `imagePath` asked first.
+    func objcTable(declaringClassNamed runtimeName: String, inImageAt imagePath: String? = nil) -> ObjCRelationshipTable? {
+        firstAnswer(startingWithImageAt: imagePath) { _, tables in
+            tables.objcTable.flatMap { $0.containsClass(named: runtimeName) ? $0 : nil }
+        }
+    }
+
+    /// The Swift side of an `@objc` protocol, from the image declaring it.
+    private func swiftDeclaration(ofObjCProtocolNamed runtimeName: String, inImageAt imagePath: String?) -> RelatedType? {
+        firstAnswer(startingWithImageAt: imagePath) { _, tables in
+            guard let swiftTable = tables.swiftTable else { return nil }
+            return swiftTable.swiftProtocolName(ofObjCProtocolNamed: runtimeName).flatMap(swiftTable.declaredType(named:))
+        }
+    }
+
+    /// The type a relationship recorded by the image at `imagePath` names, as
+    /// the graph knows it: the declaration, that image's before another's, or
+    /// the bare name when no image declares the type. The name alone cannot
+    /// tell two images' types apart, but an image means its own.
+    func declaration(of type: RelatedType, referencedFrom imagePath: String?) -> RelatedType {
+        switch type.kind {
+        case .objcClass:
+            return declaredClass(withRuntimeName: type.name, inImageAt: imagePath) ?? type
+        case .objcProtocol:
+            return objcProtocolCopy(named: type.name, referencedFrom: imagePath) ?? type
+        case .swiftProtocol:
+            // Not by its mangled name, which would tell two private protocols of
+            // one qualified name apart: everything recorded about a protocol
+            // goes by the qualified name, and either answers for both.
+            return firstAnswer(startingWithImageAt: imagePath) { _, tables in
+                tables.swiftTable?.declaredProtocol(withQualifiedName: type.qualifiedName)
+            } ?? type
+        case .swiftClass,
+             .swiftStruct,
+             .swiftEnum:
+            return declaredSwiftType(named: type.name, inImageAt: imagePath)?.type ?? type
         }
     }
 
@@ -128,7 +183,7 @@ extension RelationshipGraph {
     /// whose metadata named the protocol, when it carries a copy and is not
     /// outside the preferred images; then the first preferred one; then the
     /// first of all. `carrierImagePaths` is sorted.
-    private static func preferredCarrierImagePath(among carrierImagePaths: [String], referencedFrom referencingImagePath: String?, preferring imagePaths: Set<String>?) -> String? {
+    static func preferredCarrierImagePath(among carrierImagePaths: [String], referencedFrom referencingImagePath: String?, preferring imagePaths: Set<String>?) -> String? {
         if let referencingImagePath, carrierImagePaths.contains(referencingImagePath), imagePaths?.contains(referencingImagePath) ?? true {
             return referencingImagePath
         }

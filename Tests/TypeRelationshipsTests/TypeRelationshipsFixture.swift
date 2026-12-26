@@ -152,7 +152,7 @@ enum TypeRelationshipsFixture {
         return try await SwiftRelationshipTable(indexer: indexer, imagePath: imagePath)
     }
 
-    private static func objcTable(of machO: some ObjCMetadataSource, imagePath: String) async throws -> ObjCRelationshipTable {
+    static func objcTable(of machO: some ObjCMetadataSource, imagePath: String) async throws -> ObjCRelationshipTable {
         let indexer = ObjCInterfaceIndexer(machO: machO, imagePath: imagePath, recordsRelationships: true)
         try await indexer.prepare()
         return try #require(indexer.relationshipTable)
@@ -160,21 +160,49 @@ enum TypeRelationshipsFixture {
 
     /// The table of a library with one class, written in Objective-C.
     static func objcTable(declaringClassNamed className: String, imagePath: String) async throws -> ObjCRelationshipTable {
+        try await objcTable(ofLibraryNamed: "RelationshipObjC\(className)", imagePath: imagePath, source: """
+        #import <Foundation/Foundation.h>
+        @interface \(className) : NSObject
+        @end
+        @implementation \(className)
+        @end
+        """)
+    }
+
+    /// The table of a library with a root class of its own by this name, to
+    /// stand in for the image that declares the real one. Read as a file and
+    /// never loaded.
+    static func objcTable(declaringRootClassNamed className: String, imagePath: String) async throws -> ObjCRelationshipTable {
+        try await objcTable(ofLibraryNamed: "RelationshipRoot\(className)", imagePath: imagePath, source: """
+        __attribute__((objc_root_class)) @interface \(className)
+        @end
+        @implementation \(className)
+        @end
+        """)
+    }
+
+    private static func objcTable(ofLibraryNamed libraryName: String, imagePath: String, source: String) async throws -> ObjCRelationshipTable {
         let libraryURL = try FixtureCompiler.shared.dynamicLibrary(
-            named: "RelationshipObjC\(className)",
+            named: libraryName,
             language: .c,
-            sourceFiles: [
-                FixtureSourceFile(name: "\(className).m", contents: """
-                #import <Foundation/Foundation.h>
-                @interface \(className) : NSObject
-                @end
-                @implementation \(className)
-                @end
-                """),
-            ],
+            sourceFiles: [FixtureSourceFile(name: "\(libraryName).m", contents: source)],
             arguments: ["-framework", "Foundation"]
         )
         return try await objcTable(of: HostSlice.machOFile(at: libraryURL), imagePath: imagePath)
+    }
+
+    /// The table of a library with two private protocols of one name, one in
+    /// each source file, and a class conforming to both.
+    static func swiftTableOfHomonymousProtocols() async throws -> SwiftRelationshipTable {
+        let libraryURL = try FixtureCompiler.shared.dynamicLibrary(
+            named: "RelationshipHomonyms",
+            language: .swift,
+            sourceFiles: [
+                FixtureSourceFile(name: "First.swift", contents: "public class Conformer {}\nprivate protocol Homonym {}\nextension Conformer: Homonym {}"),
+                FixtureSourceFile(name: "Second.swift", contents: "private protocol Homonym {}\nextension Conformer: Homonym {}"),
+            ]
+        )
+        return try await swiftTable(of: HostSlice.machOFile(at: libraryURL), imagePath: "/Fixture/Homonyms")
     }
 
     /// The graph of `images`, both languages each.

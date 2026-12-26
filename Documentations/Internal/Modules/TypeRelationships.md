@@ -22,6 +22,7 @@ TypeRelationships 回答「类型之间是什么关系」：一个类继承谁�
 2. 想知道某条关系从哪读来，看 `SwiftRelationshipTable+Builder.swift` 的 `recordRelationships(of:)`，五步各读一种来源。
 3. 想知道「同一个类型的几种样子怎么认成一个」，看 `RelationshipGraph+Identity.swift`。
 4. 想知道一个名字怎么找到类型，看 `RelationshipGraph+Names.swift` 的 `types(named:)`。
+5. 想知道一棵树怎么走出来，看 `RelationshipGraph+Trees.swift`，再对照下面的「走查规则」。
 
 ## 子系统一览
 
@@ -33,6 +34,9 @@ TypeRelationships 回答「类型之间是什么关系」：一个类继承谁�
 | 图的增删 | `RelationshipGraph.swift` | 按镜像路径排序存放，一种语言一张表 |
 | 身份 | `RelationshipGraph+Identity.swift` | `representative(of:preferring:)`、`counterpart(of:)`、协议拷贝的选择 |
 | 查名 | `RelationshipGraph+Names.swift` | `types(named:)` |
+| 一层与继承链 | `RelationshipGraph+Queries.swift` | `directSubclasses(of:)`、`conformers(to:)`、`superclassChain(of:)` |
+| 树 | `RelationshipGraph+Trees.swift`、`RelationshipWalkPath.swift` | `ancestors(of:)`、`refinedProtocols(of:)`、`descendants(of:)`；从起点到当前类型的路径 |
+| 裁剪 | `RelationshipGraph+Scope.swift` | `nodes(_:leadingInto:)`：只留某些镜像的类型和通向它们的节点 |
 
 ## 关键契约
 
@@ -57,11 +61,53 @@ TypeRelationships 回答「类型之间是什么关系」：一个类继承谁�
 - **一个类型只有一个代表**（`representative(of:preferring:)`）：
   - 注册给 Objective-C runtime 的 Swift 类以 Swift 一面为准，模块与遵守关系都在那一面；
   - `@objc` 协议以 Objective-C 一面为准，采纳它的类与它细化的协议只记在 Objective-C metadata 里；图里没有 Objective-C 表时才退回 Swift 一面；
-  - Objective-C 协议在每个编译时见过它的镜像里都有完整拷贝，没有哪个镜像拥有它。先选调用方偏好的镜像，再按路径取第一个。
+  - Objective-C 协议在每个编译时见过它的镜像里都有完整拷贝，Objective-C 写的协议看不出出自哪个镜像。先选调用方偏好的镜像，再按路径取第一个。用 Swift 声明的 `@objc` 协议例外，没有偏好时取声明它的镜像那份。
 - **`counterpart(of:)` 来回走一次得到自己**，唯一的例外是别的镜像里的协议拷贝：它回到声明该协议的那个镜像。
 - **`types(named:)` 三档，命中一档就不看下一档**：runtime 名或 mangled 名、限定名、类型自己的名字。每个类型只返回一次，返回的是它的代表。
   - 只被引用、没有镜像声明的类型也返回，`imagePath` 为 `nil`。类与协议分开判断，所以 `NSObject` 协议的拷贝不会挡住没被索引的 `NSObject` 类。
   - 类型自己的名字从节点读，不是限定名的末段：函数里声明的类型，限定名以函数签名结尾。
+
+### 走查规则
+
+查询都是同步函数，不加锁、不碰索引器、不解名字。每条规则对应 `RelationshipQueryTests` 里的用例，写在行末。
+
+**从哪一面回答**
+
+- **列表按给定的那一面回答**：`directSubclasses`、`conformers`、`superclassChain`、`refinedProtocols` 不先换代表。`@objc` 协议的采纳者与细化的协议只记在 Objective-C 一面，从 Swift 一面问是空的，要先取 `representative(of:)`。（`conformersOfAnObjCProtocol`、`refinedProtocolsOfAnObjCProtocol`）
+- **树先换到代表**：`ancestors`、`descendants` 从代表开始走，哪一面问答案都相同。给定的是某个镜像里的协议拷贝时从那一份开始，因为调用方已经选过了。（`ancestorsOfAClass`、`descendantsOfAClass`、`protocolCopies`）
+- **图里没有镜像声明的类型照样按名字回答**：`imagePath` 为 `nil` 或指向图外的镜像时，子类、遵守者、后代仍从已有的表里查。宿主会拿别处的类型来问「我这些镜像里谁继承它」。（`typesOutsideTheGraph`）
+
+**列表里有谁**
+
+- **找不到 Swift 一面的 Swift 类不进列表，留在祖先链里**。列表少一条只是少一条；链断一层，上面的全都没了，所以祖先链退回 Objective-C 一面。（`classesWithoutASwiftSide`）
+- **只列记录所在镜像自己声明的类型**。别的镜像的扩展或分类加上的遵守目前不列，祖先树也只看声明该类型的镜像记录的遵守。（`conformersOfASwiftProtocol`、`conformersOfAnObjCProtocol`、`conformancesOfAnotherImage`）
+- **Objective-C 类的子类只从 class object 读**，没有 class object 的泛型 Swift 子类目前不列。（`directSubclassesOfTheObjCSide`）
+- **遵守子协议不算遵守父协议**，不向上推导。（`conformanceIsNotDerived`）
+- **同一镜像里限定名相同的几个私有协议当成一个**：祖先树里每条记录都显示成最后声明的那个，遵守者合在一起。实例是 macOS 27.2 的 `SwiftUI.NSHostingView`，它分别遵守两个都叫 `RootRendererHost` 的私有协议，祖先树里却是同一个出现两次。（`protocolsOfOneQualifiedName`）
+
+「目前不列」的几种与同名协议合一，都是照 RuntimeViewer 原来的答案搬来的，由提案 `type-relationship-queries` 的第 9 步一起改正。同名协议的改法是让 `declaration(of:referencedFrom:)` 先按 mangled 名找协议，记录里的 mangled 名分得清。
+
+**走到哪为止**
+
+- **只剪同一条路径上重复的类型**：同一个协议从两条路径走到，两处都保留；一条路径上又遇到自己才是环，只有损坏的镜像才有。（`protocolOnTwoPaths`、`cycles`）
+- **最多往下 64 层**，防损坏的镜像。（`depthLimit`）
+- **任务取消时抛 `CancellationError`**，每下一层查一次，不返回走了一半的结果。（`cancellation`、`cancellationDuringAWalk`）
+
+**没有镜像声明的父类**
+
+- `superclassChain` 用最后一个有声明的类的 class object 补齐上面几层：每个 class object 都指向父类的 class object，不管那个镜像有没有索引。补出来的层如果有镜像声明，就是那个镜像的类。Swift 自己的根类 `_TtCs12_SwiftObject` 不算。没有 class object 的类补不了，单独的文件也只读得到最近的一个名字。（`levelsAboveAnUndeclaredSuperclass`）
+- `ancestors` 在这样的父类处结束，不补。
+
+**名字指向哪个镜像**
+
+- 一条关系只写名字，先找记录它的镜像自己有没有，再看查询限定的镜像，最后按路径取第一个，所以答案与镜像插入顺序无关。协议的每个节点各用自己的镜像往下找：类下面的协议看类的镜像，协议拷贝细化的协议看那份拷贝的镜像。（`protocolCopies`、`protocolCopyChoice`、`answersDoNotFollowInsertionOrder`）
+- 单独的文件里，父类是别的镜像的 Swift 类时，class object 绑定的是那个类的 metadata 符号（`_$s…CN`），不是 runtime 名。图从符号里取出 mangled 名找 Swift 一面，反过来找子类时两种名字都查。dyld cache 与已加载的镜像没有这种情况。（`directSubclassesOfTheObjCSide`、`superclassChain`）
+- 裁剪时，落在范围外的协议拷贝先换成范围内按路径的第一份，再判断留不留，因为一个镜像带着拷贝就算有这个协议。（`scopedNodes`、`scopedProtocolCopies`）
+
+**顺序**
+
+- 子类、遵守者、后代的每一层按限定名排序，不分大小写，同名再比原文。
+- 祖先树与细化的协议保持 metadata 里的记录顺序：先 Swift 遵守，再 Objective-C 采纳，父类在最后。这个顺序排序之后就找不回来了，宿主要按别的次序显示可以自己排。
 
 ## 测试锚点
 
@@ -69,6 +115,7 @@ TypeRelationships 回答「类型之间是什么关系」：一个类继承谁�
 
 - `SwiftRelationshipTableTests`：建表后索引器可以释放、取消时抛错、五种来源各自的内容、配对。
 - `RelationshipGraphTests`：插入与移除、三档查名、只被引用的类型、代表与配对来回。
+- `RelationshipQueryTests`：上面「走查规则」的每一条。环与深度上限用手填的表，编译器写不出那样的镜像。
 
 ## 相关文档
 
