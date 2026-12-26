@@ -357,6 +357,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture10AttributesO19ResultBuilderStructVM
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture10AttributesO19ResultBuilderStructVWV
+          valueWitnessesAddress: _$s12SwiftFixture10AttributesO19ResultBuilderStructVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture10AttributesO19ResultBuilderStructVMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -714,6 +715,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture10AttributesO21PropertyWrapperStruct
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture10AttributesO21PropertyWrapperStructVWV
+          valueWitnessesAddress: _$s12SwiftFixture10AttributesO21PropertyWrapperStructVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture10AttributesO21PropertyWrapperStructVMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -2296,6 +2298,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture10ExtensionsO19ExtensionBaseStructVM
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture10ExtensionsO19ExtensionBaseStructVWV
+          valueWitnessesAddress: _$s12SwiftFixture10ExtensionsO19ExtensionBaseStructVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture10ExtensionsO19ExtensionBaseStructVMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -2495,6 +2498,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture10ExtensionsO26ExtensionConstrainedS
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture10ExtensionsO26ExtensionConstrainedStructVWV
+          valueWitnessesAddress: _$s12SwiftFixture10ExtensionsO26ExtensionConstrainedStructVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture10ExtensionsO26ExtensionConstrainedStructVMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -3359,6 +3363,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture10SubscriptsO20SubscriptGenericTestV
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture10SubscriptsO20SubscriptGenericTestVWV
+          valueWitnessesAddress: _$s12SwiftFixture10SubscriptsO20SubscriptGenericTestVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture10SubscriptsO20SubscriptGenericTestVMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -4782,6 +4787,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture11NoncopyableO0C11GenericTestVMn
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture11NoncopyableO0C11GenericTestVWV
+          valueWitnessesAddress: _$s12SwiftFixture11NoncopyableO0C11GenericTestVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture11NoncopyableO0C11GenericTestVMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -6272,6 +6278,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture12CodableTestsO07GenericC4TestV10Cod
           metadataKind: "enum"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture12CodableTestsO07GenericC4TestV10CodingKeys33_09D5C7ACAB703928B4E17E165985C4DELLOWV
+          valueWitnessesAddress: _$s12SwiftFixture12CodableTestsO07GenericC4TestV10CodingKeys33_09D5C7ACAB703928B4E17E165985C4DELLOWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture12CodableTestsO07GenericC4TestV10CodingKeys33_09D5C7ACAB703928B4E17E165985C4DELLOMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -6527,6 +6534,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture12CodableTestsO07GenericC4TestVMn
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture12CodableTestsO07GenericC4TestVWV
+          valueWitnessesAddress: _$s12SwiftFixture12CodableTestsO07GenericC4TestVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture12CodableTestsO07GenericC4TestVMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -13720,6 +13728,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture14NestedGenericsO0C20TypealiasGeneri
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture14NestedGenericsO0C20TypealiasGenericTestVWV
+          valueWitnessesAddress: _$s12SwiftFixture14NestedGenericsO0C20TypealiasGenericTestVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture14NestedGenericsO0C20TypealiasGenericTestVMP
             hasExtraDataPattern: true
             hasTrailingFlags: false
@@ -13985,6 +13994,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture14NestedGenericsO0C26GenericWithCons
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture14NestedGenericsO0C26GenericWithConstraintsTestV016InnerConstrainedH0VWV
+          valueWitnessesAddress: _$s12SwiftFixture14NestedGenericsO0C26GenericWithConstraintsTestV016InnerConstrainedH0VWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture14NestedGenericsO0C26GenericWithConstraintsTestV016InnerConstrainedH0VMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -14212,6 +14222,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture14NestedGenericsO0C26GenericWithCons
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture14NestedGenericsO0C26GenericWithConstraintsTestVWV
+          valueWitnessesAddress: _$s12SwiftFixture14NestedGenericsO0C26GenericWithConstraintsTestVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture14NestedGenericsO0C26GenericWithConstraintsTestVMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -14505,6 +14516,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture14NestedGenericsO0C31GenericThreeLev
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture14NestedGenericsO0C31GenericThreeLevelConstraintTestV017MiddleConstrainedI0V09InnerMostkI0VWV
+          valueWitnessesAddress: _$s12SwiftFixture14NestedGenericsO0C31GenericThreeLevelConstraintTestV017MiddleConstrainedI0V09InnerMostkI0VWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture14NestedGenericsO0C31GenericThreeLevelConstraintTestV017MiddleConstrainedI0V09InnerMostkI0VMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -14765,6 +14777,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture14NestedGenericsO0C31GenericThreeLev
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture14NestedGenericsO0C31GenericThreeLevelConstraintTestV017MiddleConstrainedI0VWV
+          valueWitnessesAddress: _$s12SwiftFixture14NestedGenericsO0C31GenericThreeLevelConstraintTestV017MiddleConstrainedI0VWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture14NestedGenericsO0C31GenericThreeLevelConstraintTestV017MiddleConstrainedI0VMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -14992,6 +15005,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture14NestedGenericsO0C31GenericThreeLev
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture14NestedGenericsO0C31GenericThreeLevelConstraintTestVWV
+          valueWitnessesAddress: _$s12SwiftFixture14NestedGenericsO0C31GenericThreeLevelConstraintTestVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture14NestedGenericsO0C31GenericThreeLevelConstraintTestVMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -15201,6 +15215,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture14NestedGenericsO16OuterGenericTestV
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture14NestedGenericsO16OuterGenericTestV05InnerfG0V0h4MostfG0VWV
+          valueWitnessesAddress: _$s12SwiftFixture14NestedGenericsO16OuterGenericTestV05InnerfG0V0h4MostfG0VWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture14NestedGenericsO16OuterGenericTestV05InnerfG0V0h4MostfG0VMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -15405,6 +15420,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture14NestedGenericsO16OuterGenericTestV
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture14NestedGenericsO16OuterGenericTestV05InnerfG0VWV
+          valueWitnessesAddress: _$s12SwiftFixture14NestedGenericsO16OuterGenericTestV05InnerfG0VWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture14NestedGenericsO16OuterGenericTestV05InnerfG0VMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -15604,6 +15620,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture14NestedGenericsO16OuterGenericTestV
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture14NestedGenericsO16OuterGenericTestVWV
+          valueWitnessesAddress: _$s12SwiftFixture14NestedGenericsO16OuterGenericTestVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture14NestedGenericsO16OuterGenericTestVMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -19756,6 +19773,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture16ResultBuilderDSLO07GenericcD4TestV
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture16ResultBuilderDSLO07GenericcD4TestVWV
+          valueWitnessesAddress: _$s12SwiftFixture16ResultBuilderDSLO07GenericcD4TestVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture16ResultBuilderDSLO07GenericcD4TestVMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -21931,6 +21949,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture17OpaqueReturnTypesO0cD8TypeTestV011
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture17OpaqueReturnTypesO0cD8TypeTestV011AnyProtocolG0VWV
+          valueWitnessesAddress: _$s12SwiftFixture17OpaqueReturnTypesO0cD8TypeTestV011AnyProtocolG0VWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture17OpaqueReturnTypesO0cD8TypeTestV011AnyProtocolG0VMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -24314,6 +24333,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture17OpaqueReturnTypesO0cD8TypeTestV24N
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture17OpaqueReturnTypesO0cD8TypeTestV24NameFallbackGuardWitnessVWV
+          valueWitnessesAddress: _$s12SwiftFixture17OpaqueReturnTypesO0cD8TypeTestV24NameFallbackGuardWitnessVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture17OpaqueReturnTypesO0cD8TypeTestV24NameFallbackGuardWitnessVMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -26657,6 +26677,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture17OpaqueReturnTypesO35UnderlyingPrim
           metadataKind: "enum"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture17OpaqueReturnTypesO35UnderlyingPrimaryAssociatedTypeTestOWV
+          valueWitnessesAddress: _$s12SwiftFixture17OpaqueReturnTypesO35UnderlyingPrimaryAssociatedTypeTestOWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture17OpaqueReturnTypesO35UnderlyingPrimaryAssociatedTypeTestOMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -27396,6 +27417,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture18AsyncSequenceTestsO07GenericcD4Tes
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture18AsyncSequenceTestsO07GenericcD4TestV0C8IteratorVWV
+          valueWitnessesAddress: _$s12SwiftFixture18AsyncSequenceTestsO07GenericcD4TestV0C8IteratorVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture18AsyncSequenceTestsO07GenericcD4TestV0C8IteratorVMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -27595,6 +27617,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture18AsyncSequenceTestsO07GenericcD4Tes
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture18AsyncSequenceTestsO07GenericcD4TestVWV
+          valueWitnessesAddress: _$s12SwiftFixture18AsyncSequenceTestsO07GenericcD4TestVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture18AsyncSequenceTestsO07GenericcD4TestVMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -28510,6 +28533,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture18ClassBoundGenericsO020AnyObjectAnd
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture18ClassBoundGenericsO020AnyObjectAndProtocolD4TestVWV
+          valueWitnessesAddress: _$s12SwiftFixture18ClassBoundGenericsO020AnyObjectAndProtocolD4TestVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture18ClassBoundGenericsO020AnyObjectAndProtocolD4TestVMP
             hasExtraDataPattern: true
             hasTrailingFlags: false
@@ -28742,6 +28766,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture18ClassBoundGenericsO09AnyObjectD4Te
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture18ClassBoundGenericsO09AnyObjectD4TestVWV
+          valueWitnessesAddress: _$s12SwiftFixture18ClassBoundGenericsO09AnyObjectD4TestVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture18ClassBoundGenericsO09AnyObjectD4TestVMP
             hasExtraDataPattern: true
             hasTrailingFlags: false
@@ -30712,6 +30737,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture18GenericFieldLayoutO010TwoPayloadC4
           metadataKind: "enum"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture18GenericFieldLayoutO010TwoPayloadC4EnumOWV
+          valueWitnessesAddress: _$s12SwiftFixture18GenericFieldLayoutO010TwoPayloadC4EnumOWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture18GenericFieldLayoutO010TwoPayloadC4EnumOMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -31979,6 +32005,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture18GenericFieldLayoutO017ClassBoundWr
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture18GenericFieldLayoutO017ClassBoundWrappedD6StructVWV
+          valueWitnessesAddress: _$s12SwiftFixture18GenericFieldLayoutO017ClassBoundWrappedD6StructVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture18GenericFieldLayoutO017ClassBoundWrappedD6StructVMP
             hasExtraDataPattern: true
             hasTrailingFlags: false
@@ -32216,6 +32243,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture18GenericFieldLayoutO019PartiallyCla
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture18GenericFieldLayoutO019PartiallyClassBoundC6StructVWV
+          valueWitnessesAddress: _$s12SwiftFixture18GenericFieldLayoutO019PartiallyClassBoundC6StructVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture18GenericFieldLayoutO019PartiallyClassBoundC6StructVMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -33491,6 +33519,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture18GenericFieldLayoutO05ValueC6Buffer
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture18GenericFieldLayoutO05ValueC6BufferVAASiRVz$4_RszlE0F11PinnedInnerVWV
+          valueWitnessesAddress: _$s12SwiftFixture18GenericFieldLayoutO05ValueC6BufferVAASiRVz$4_RszlE0F11PinnedInnerVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture18GenericFieldLayoutO05ValueC6BufferVAASiRVz$4_RszlE0F11PinnedInnerVMP
             hasExtraDataPattern: true
             hasTrailingFlags: false
@@ -33846,6 +33875,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture18GenericFieldLayoutO05ValueC6Buffer
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture18GenericFieldLayoutO05ValueC6BufferVWV
+          valueWitnessesAddress: _$s12SwiftFixture18GenericFieldLayoutO05ValueC6BufferVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture18GenericFieldLayoutO05ValueC6BufferVMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -35457,6 +35487,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture18GenericFieldLayoutO0C20StructNonRe
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture18GenericFieldLayoutO0C20StructNonRequirementVWV
+          valueWitnessesAddress: _$s12SwiftFixture18GenericFieldLayoutO0C20StructNonRequirementVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture18GenericFieldLayoutO0C20StructNonRequirementVMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -35692,6 +35723,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture18GenericFieldLayoutO0C26StructBaseC
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture18GenericFieldLayoutO0C26StructBaseClassRequirementVWV
+          valueWitnessesAddress: _$s12SwiftFixture18GenericFieldLayoutO0C26StructBaseClassRequirementVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture18GenericFieldLayoutO0C26StructBaseClassRequirementVMP
             hasExtraDataPattern: true
             hasTrailingFlags: false
@@ -35924,6 +35956,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture18GenericFieldLayoutO0C29StructObjCP
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture18GenericFieldLayoutO0C29StructObjCProtocolRequirementVWV
+          valueWitnessesAddress: _$s12SwiftFixture18GenericFieldLayoutO0C29StructObjCProtocolRequirementVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture18GenericFieldLayoutO0C29StructObjCProtocolRequirementVMP
             hasExtraDataPattern: true
             hasTrailingFlags: false
@@ -36532,6 +36565,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture18GenericFieldLayoutO0C5OuterV5Inner
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture18GenericFieldLayoutO0C5OuterV5InnerVWV
+          valueWitnessesAddress: _$s12SwiftFixture18GenericFieldLayoutO0C5OuterV5InnerVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture18GenericFieldLayoutO0C5OuterV5InnerVMP
             hasExtraDataPattern: true
             hasTrailingFlags: false
@@ -36746,6 +36780,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture18GenericFieldLayoutO0C5OuterV9Inner
           metadataKind: "enum"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture18GenericFieldLayoutO0C5OuterV9InnerEnumOWV
+          valueWitnessesAddress: _$s12SwiftFixture18GenericFieldLayoutO0C5OuterV9InnerEnumOWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture18GenericFieldLayoutO0C5OuterV9InnerEnumOMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -36945,6 +36980,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture18GenericFieldLayoutO0C5OuterVMn
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture18GenericFieldLayoutO0C5OuterVWV
+          valueWitnessesAddress: _$s12SwiftFixture18GenericFieldLayoutO0C5OuterVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture18GenericFieldLayoutO0C5OuterVMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -37680,6 +37716,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture18GenericFieldLayoutO0c16StructClass
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture18GenericFieldLayoutO0c16StructClassBoundA19ProtocolRequirementVWV
+          valueWitnessesAddress: _$s12SwiftFixture18GenericFieldLayoutO0c16StructClassBoundA19ProtocolRequirementVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture18GenericFieldLayoutO0c16StructClassBoundA19ProtocolRequirementVMP
             hasExtraDataPattern: true
             hasTrailingFlags: false
@@ -37912,6 +37949,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture18GenericFieldLayoutO0c24StructWithC
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture18GenericFieldLayoutO0c24StructWithClassBoundEnumD0VWV
+          valueWitnessesAddress: _$s12SwiftFixture18GenericFieldLayoutO0c24StructWithClassBoundEnumD0VWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture18GenericFieldLayoutO0c24StructWithClassBoundEnumD0VMP
             hasExtraDataPattern: true
             hasTrailingFlags: false
@@ -39000,6 +39038,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture18GenericFieldLayoutO0c6StructA19Pro
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture18GenericFieldLayoutO0c6StructA19ProtocolRequirementVWV
+          valueWitnessesAddress: _$s12SwiftFixture18GenericFieldLayoutO0c6StructA19ProtocolRequirementVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture18GenericFieldLayoutO0c6StructA19ProtocolRequirementVMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -39227,6 +39266,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture18GenericFieldLayoutO0c6StructE11Req
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture18GenericFieldLayoutO0c6StructE11RequirementVWV
+          valueWitnessesAddress: _$s12SwiftFixture18GenericFieldLayoutO0c6StructE11RequirementVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture18GenericFieldLayoutO0c6StructE11RequirementVMP
             hasExtraDataPattern: true
             hasTrailingFlags: false
@@ -39431,6 +39471,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture18GenericFieldLayoutO0c8MetatypeD6St
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture18GenericFieldLayoutO0c8MetatypeD6StructVWV
+          valueWitnessesAddress: _$s12SwiftFixture18GenericFieldLayoutO0c8MetatypeD6StructVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture18GenericFieldLayoutO0c8MetatypeD6StructVMP
             hasExtraDataPattern: true
             hasTrailingFlags: false
@@ -39646,6 +39687,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture18GenericFieldLayoutO12VariadicPackV
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture18GenericFieldLayoutO12VariadicPackVWV
+          valueWitnessesAddress: _$s12SwiftFixture18GenericFieldLayoutO12VariadicPackVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture18GenericFieldLayoutO12VariadicPackVMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -39906,6 +39948,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture18GenericFieldLayoutO15ClassBoundOut
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture18GenericFieldLayoutO15ClassBoundOuterV0fG5InnerVWV
+          valueWitnessesAddress: _$s12SwiftFixture18GenericFieldLayoutO15ClassBoundOuterV0fG5InnerVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture18GenericFieldLayoutO15ClassBoundOuterV0fG5InnerVMP
             hasExtraDataPattern: true
             hasTrailingFlags: false
@@ -40138,6 +40181,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture18GenericFieldLayoutO15ClassBoundOut
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture18GenericFieldLayoutO15ClassBoundOuterVWV
+          valueWitnessesAddress: _$s12SwiftFixture18GenericFieldLayoutO15ClassBoundOuterVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture18GenericFieldLayoutO15ClassBoundOuterVMP
             hasExtraDataPattern: true
             hasTrailingFlags: false
@@ -40347,6 +40391,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture18GenericFieldLayoutO15MultiLevelOut
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture18GenericFieldLayoutO15MultiLevelOuterV5InnerVWV
+          valueWitnessesAddress: _$s12SwiftFixture18GenericFieldLayoutO15MultiLevelOuterV5InnerVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture18GenericFieldLayoutO15MultiLevelOuterV5InnerVMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -40546,6 +40591,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture18GenericFieldLayoutO15MultiLevelOut
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture18GenericFieldLayoutO15MultiLevelOuterVWV
+          valueWitnessesAddress: _$s12SwiftFixture18GenericFieldLayoutO15MultiLevelOuterVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture18GenericFieldLayoutO15MultiLevelOuterVMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -40783,6 +40829,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture18GenericFieldLayoutO17ClassBoundCon
           metadataKind: "enum"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture18GenericFieldLayoutO17ClassBoundContentOWV
+          valueWitnessesAddress: _$s12SwiftFixture18GenericFieldLayoutO17ClassBoundContentOWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture18GenericFieldLayoutO17ClassBoundContentOMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -40993,6 +41040,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture18GenericFieldLayoutO17VariadicForwa
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture18GenericFieldLayoutO17VariadicForwarderVWV
+          valueWitnessesAddress: _$s12SwiftFixture18GenericFieldLayoutO17VariadicForwarderVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture18GenericFieldLayoutO17VariadicForwarderVMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -41208,6 +41256,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture18GenericFieldLayoutO18MixedScalarAn
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture18GenericFieldLayoutO18MixedScalarAndPackVWV
+          valueWitnessesAddress: _$s12SwiftFixture18GenericFieldLayoutO18MixedScalarAndPackVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture18GenericFieldLayoutO18MixedScalarAndPackVMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -41417,6 +41466,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture18GenericFieldLayoutO18ParentArgumen
           metadataKind: "enum"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture18GenericFieldLayoutO18ParentArgumentUserV13SingleContentOWV
+          valueWitnessesAddress: _$s12SwiftFixture18GenericFieldLayoutO18ParentArgumentUserV13SingleContentOWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture18GenericFieldLayoutO18ParentArgumentUserV13SingleContentOMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -41626,6 +41676,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture18GenericFieldLayoutO18ParentArgumen
           metadataKind: "enum"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture18GenericFieldLayoutO18ParentArgumentUserV7ContentOWV
+          valueWitnessesAddress: _$s12SwiftFixture18GenericFieldLayoutO18ParentArgumentUserV7ContentOWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture18GenericFieldLayoutO18ParentArgumentUserV7ContentOMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -41825,6 +41876,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture18GenericFieldLayoutO18ParentArgumen
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture18GenericFieldLayoutO18ParentArgumentUserV7StorageVWV
+          valueWitnessesAddress: _$s12SwiftFixture18GenericFieldLayoutO18ParentArgumentUserV7StorageVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture18GenericFieldLayoutO18ParentArgumentUserV7StorageVMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -42024,6 +42076,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture18GenericFieldLayoutO18ParentArgumen
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture18GenericFieldLayoutO18ParentArgumentUserVWV
+          valueWitnessesAddress: _$s12SwiftFixture18GenericFieldLayoutO18ParentArgumentUserVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture18GenericFieldLayoutO18ParentArgumentUserVMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -42259,6 +42312,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture18GenericFieldLayoutO19SameTypePinne
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture18GenericFieldLayoutO19SameTypePinnedOuterVAASnySiGRszlE05RangeH5InnerVWV
+          valueWitnessesAddress: _$s12SwiftFixture18GenericFieldLayoutO19SameTypePinnedOuterVAASnySiGRszlE05RangeH5InnerVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture18GenericFieldLayoutO19SameTypePinnedOuterVAASnySiGRszlE05RangeH5InnerVMP
             hasExtraDataPattern: true
             hasTrailingFlags: false
@@ -42643,6 +42697,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture18GenericFieldLayoutO19SameTypePinne
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture18GenericFieldLayoutO19SameTypePinnedOuterVAAs5Int64VRszlE06ScalarH5InnerVWV
+          valueWitnessesAddress: _$s12SwiftFixture18GenericFieldLayoutO19SameTypePinnedOuterVAAs5Int64VRszlE06ScalarH5InnerVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture18GenericFieldLayoutO19SameTypePinnedOuterVAAs5Int64VRszlE06ScalarH5InnerVMP
             hasExtraDataPattern: true
             hasTrailingFlags: false
@@ -42991,6 +43046,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture18GenericFieldLayoutO19SameTypePinne
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture18GenericFieldLayoutO19SameTypePinnedOuterVWV
+          valueWitnessesAddress: _$s12SwiftFixture18GenericFieldLayoutO19SameTypePinnedOuterVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture18GenericFieldLayoutO19SameTypePinnedOuterVMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -43205,6 +43261,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture18GenericFieldLayoutO20SpareBitsVari
           metadataKind: "enum"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture18GenericFieldLayoutO20SpareBitsVariantEnumOWV
+          valueWitnessesAddress: _$s12SwiftFixture18GenericFieldLayoutO20SpareBitsVariantEnumOWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture18GenericFieldLayoutO20SpareBitsVariantEnumOMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -43432,6 +43489,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture18GenericFieldLayoutO21AssociatedTyp
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture18GenericFieldLayoutO21AssociatedTypeStorageVWV
+          valueWitnessesAddress: _$s12SwiftFixture18GenericFieldLayoutO21AssociatedTypeStorageVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture18GenericFieldLayoutO21AssociatedTypeStorageVMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -43636,6 +43694,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture18GenericFieldLayoutO22SpareBitsNati
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture18GenericFieldLayoutO22SpareBitsNativeStorageVWV
+          valueWitnessesAddress: _$s12SwiftFixture18GenericFieldLayoutO22SpareBitsNativeStorageVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture18GenericFieldLayoutO22SpareBitsNativeStorageVMP
             hasExtraDataPattern: true
             hasTrailingFlags: false
@@ -43855,6 +43914,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture18GenericFieldLayoutO26SecondParamet
           metadataKind: "enum"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture18GenericFieldLayoutO26SecondParameterPayloadEnumOWV
+          valueWitnessesAddress: _$s12SwiftFixture18GenericFieldLayoutO26SecondParameterPayloadEnumOWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture18GenericFieldLayoutO26SecondParameterPayloadEnumOMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -44054,6 +44114,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture18GenericFieldLayoutO3BoxVMn
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture18GenericFieldLayoutO3BoxVWV
+          valueWitnessesAddress: _$s12SwiftFixture18GenericFieldLayoutO3BoxVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture18GenericFieldLayoutO3BoxVMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -44258,6 +44319,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture18GenericFieldLayoutO4PairVMn
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture18GenericFieldLayoutO4PairVWV
+          valueWitnessesAddress: _$s12SwiftFixture18GenericFieldLayoutO4PairVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture18GenericFieldLayoutO4PairVMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -44813,6 +44875,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture19DependentTypeAccessO04DeepcE4TestV
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture19DependentTypeAccessO04DeepcE4TestVWV
+          valueWitnessesAddress: _$s12SwiftFixture19DependentTypeAccessO04DeepcE4TestVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture19DependentTypeAccessO04DeepcE4TestVMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -45170,6 +45233,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture19DependentTypeAccessO0cE4TestVMn
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture19DependentTypeAccessO0cE4TestVWV
+          valueWitnessesAddress: _$s12SwiftFixture19DependentTypeAccessO0cE4TestVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture19DependentTypeAccessO0cE4TestVMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -48012,6 +48076,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture20GenericValueFixturesO14FixedSizeAr
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture20GenericValueFixturesO14FixedSizeArrayVWV
+          valueWitnessesAddress: _$s12SwiftFixture20GenericValueFixturesO14FixedSizeArrayVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture20GenericValueFixturesO14FixedSizeArrayVMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -48520,6 +48585,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture20SameTypeRequirementsO06NestedcD4Te
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture20SameTypeRequirementsO06NestedcD4TestVWV
+          valueWitnessesAddress: _$s12SwiftFixture20SameTypeRequirementsO06NestedcD4TestVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture20SameTypeRequirementsO06NestedcD4TestVMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -48829,6 +48895,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture20SameTypeRequirementsO07ChainedcD4T
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture20SameTypeRequirementsO07ChainedcD4TestVWV
+          valueWitnessesAddress: _$s12SwiftFixture20SameTypeRequirementsO07ChainedcD4TestVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture20SameTypeRequirementsO07ChainedcD4TestVMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -49125,6 +49192,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture20SameTypeRequirementsO0cD11ElementT
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture20SameTypeRequirementsO0cD11ElementTestVWV
+          valueWitnessesAddress: _$s12SwiftFixture20SameTypeRequirementsO0cD11ElementTestVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture20SameTypeRequirementsO0cD11ElementTestVMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -54262,6 +54330,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture23FieldDescriptorVariantsO011Mangled
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture23FieldDescriptorVariantsO011MangledNameE4TestVWV
+          valueWitnessesAddress: _$s12SwiftFixture23FieldDescriptorVariantsO011MangledNameE4TestVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture23FieldDescriptorVariantsO011MangledNameE4TestVMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -55098,6 +55167,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture23PropertyWrapperVariantsO014Project
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture23PropertyWrapperVariantsO014ProjectedValueD4TestVWV
+          valueWitnessesAddress: _$s12SwiftFixture23PropertyWrapperVariantsO014ProjectedValueD4TestVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture23PropertyWrapperVariantsO014ProjectedValueD4TestVMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -55330,6 +55400,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture23PropertyWrapperVariantsO015StaticS
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture23PropertyWrapperVariantsO015StaticSubscriptD4TestVWV
+          valueWitnessesAddress: _$s12SwiftFixture23PropertyWrapperVariantsO015StaticSubscriptD4TestVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture23PropertyWrapperVariantsO015StaticSubscriptD4TestVMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -57451,6 +57522,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture26AccessorFunctionReferencesO25Nonco
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture26AccessorFunctionReferencesO25NoncopyableGenericBoxTestVWV
+          valueWitnessesAddress: _$s12SwiftFixture26AccessorFunctionReferencesO25NoncopyableGenericBoxTestVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture26AccessorFunctionReferencesO25NoncopyableGenericBoxTestVMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -58201,6 +58273,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture26GenericRequirementVariantsO013Para
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture26GenericRequirementVariantsO013ParameterPackD4TestVWV
+          valueWitnessesAddress: _$s12SwiftFixture26GenericRequirementVariantsO013ParameterPackD4TestVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture26GenericRequirementVariantsO013ParameterPackD4TestVMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -58428,6 +58501,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture26GenericRequirementVariantsO015Layo
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture26GenericRequirementVariantsO015LayoutAnyObjectD4TestVWV
+          valueWitnessesAddress: _$s12SwiftFixture26GenericRequirementVariantsO015LayoutAnyObjectD4TestVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture26GenericRequirementVariantsO015LayoutAnyObjectD4TestVMP
             hasExtraDataPattern: true
             hasTrailingFlags: false
@@ -58666,6 +58740,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture26GenericRequirementVariantsO018Inve
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture26GenericRequirementVariantsO018InvertibleProtocolD4TestVWV
+          valueWitnessesAddress: _$s12SwiftFixture26GenericRequirementVariantsO018InvertibleProtocolD4TestVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture26GenericRequirementVariantsO018InvertibleProtocolD4TestVMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -58893,6 +58968,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture26GenericRequirementVariantsO08Proto
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture26GenericRequirementVariantsO08ProtocolD4TestVWV
+          valueWitnessesAddress: _$s12SwiftFixture26GenericRequirementVariantsO08ProtocolD4TestVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture26GenericRequirementVariantsO08ProtocolD4TestVMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -59133,6 +59209,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture26GenericRequirementVariantsO08SameT
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture26GenericRequirementVariantsO08SameTypeD4TestVWV
+          valueWitnessesAddress: _$s12SwiftFixture26GenericRequirementVariantsO08SameTypeD4TestVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture26GenericRequirementVariantsO08SameTypeD4TestVMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -59368,6 +59445,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture26GenericRequirementVariantsO09BaseC
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture26GenericRequirementVariantsO09BaseClassD4TestVWV
+          valueWitnessesAddress: _$s12SwiftFixture26GenericRequirementVariantsO09BaseClassD4TestVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture26GenericRequirementVariantsO09BaseClassD4TestVMP
             hasExtraDataPattern: true
             hasTrailingFlags: false
@@ -59832,6 +59910,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture26GenericRequirementVariantsO28Const
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture26GenericRequirementVariantsO28ConstrainedParameterPackTestVWV
+          valueWitnessesAddress: _$s12SwiftFixture26GenericRequirementVariantsO28ConstrainedParameterPackTestVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture26GenericRequirementVariantsO28ConstrainedParameterPackTestVMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -60459,6 +60538,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture28OptionSetAndRawRepresentableO07Gen
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture28OptionSetAndRawRepresentableO07GenericfG4TestVWV
+          valueWitnessesAddress: _$s12SwiftFixture28OptionSetAndRawRepresentableO07GenericfG4TestVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture28OptionSetAndRawRepresentableO07GenericfG4TestVMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -61598,6 +61678,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture28RecursiveIndirectFieldLayoutO9Valu
           metadataKind: "enum"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture28RecursiveIndirectFieldLayoutO9ValueSpecOWV
+          valueWitnessesAddress: _$s12SwiftFixture28RecursiveIndirectFieldLayoutO9ValueSpecOWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture28RecursiveIndirectFieldLayoutO9ValueSpecOMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -61937,6 +62018,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture29AssociatedTypeWitnessPatternsO016G
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture29AssociatedTypeWitnessPatternsO016GenericParameterE4TestVWV
+          valueWitnessesAddress: _$s12SwiftFixture29AssociatedTypeWitnessPatternsO016GenericParameterE4TestVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture29AssociatedTypeWitnessPatternsO016GenericParameterE4TestVMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -62684,6 +62766,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture29AssociatedTypeWitnessPatternsO09De
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture29AssociatedTypeWitnessPatternsO09DependentE4TestVWV
+          valueWitnessesAddress: _$s12SwiftFixture29AssociatedTypeWitnessPatternsO09DependentE4TestVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture29AssociatedTypeWitnessPatternsO09DependentE4TestVMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -63293,6 +63376,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture30ConditionalConformanceVariantsO0C1
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture30ConditionalConformanceVariantsO0C13ContainerTestVWV
+          valueWitnessesAddress: _$s12SwiftFixture30ConditionalConformanceVariantsO0C13ContainerTestVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture30ConditionalConformanceVariantsO0C13ContainerTestVMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -65345,6 +65429,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture5EnumsO22GenericPayloadEnumTestOMn
           metadataKind: "enum"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture5EnumsO22GenericPayloadEnumTestOWV
+          valueWitnessesAddress: _$s12SwiftFixture5EnumsO22GenericPayloadEnumTestOWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture5EnumsO22GenericPayloadEnumTestOMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -68144,6 +68229,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture6TuplesO16GenericTupleTestVMn
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture6TuplesO16GenericTupleTestVWV
+          valueWitnessesAddress: _$s12SwiftFixture6TuplesO16GenericTupleTestVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture6TuplesO16GenericTupleTestVMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -72068,6 +72154,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture8GenericsO15GenericPackTestVMn
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture8GenericsO15GenericPackTestVWV
+          valueWitnessesAddress: _$s12SwiftFixture8GenericsO15GenericPackTestVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture8GenericsO15GenericPackTestVMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -72284,6 +72371,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture8GenericsO16GenericValueTestVMn
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture8GenericsO16GenericValueTestVWV
+          valueWitnessesAddress: _$s12SwiftFixture8GenericsO16GenericValueTestVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture8GenericsO16GenericValueTestVMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -72488,6 +72576,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture8GenericsO21GenericNestedFunctionVMn
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture8GenericsO21GenericNestedFunctionVWV
+          valueWitnessesAddress: _$s12SwiftFixture8GenericsO21GenericNestedFunctionVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture8GenericsO21GenericNestedFunctionVMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -72743,6 +72832,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture8GenericsO22GenericRequirementTestVA
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture8GenericsO22GenericRequirementTestVAASYRzrlE28RawRepresentableNestedStructV0iJ0VWV
+          valueWitnessesAddress: _$s12SwiftFixture8GenericsO22GenericRequirementTestVAASYRzrlE28RawRepresentableNestedStructV0iJ0VWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture8GenericsO22GenericRequirementTestVAASYRzrlE28RawRepresentableNestedStructV0iJ0VMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -72998,6 +73088,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture8GenericsO22GenericRequirementTestVA
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture8GenericsO22GenericRequirementTestVAASYRzrlE28RawRepresentableNestedStructVWV
+          valueWitnessesAddress: _$s12SwiftFixture8GenericsO22GenericRequirementTestVAASYRzrlE28RawRepresentableNestedStructVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture8GenericsO22GenericRequirementTestVAASYRzrlE28RawRepresentableNestedStructVMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -73389,6 +73480,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture8GenericsO22GenericRequirementTestVM
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture8GenericsO22GenericRequirementTestVWV
+          valueWitnessesAddress: _$s12SwiftFixture8GenericsO22GenericRequirementTestVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture8GenericsO22GenericRequirementTestVMP
             hasExtraDataPattern: false
             hasTrailingFlags: false
@@ -73863,6 +73955,7 @@ ContextDescriptorWrapper @ _$s12SwiftFixture8KeyPathsO0C15PathFactoryTestVMn
           metadataKind: "struct"
           valueWitnessesIsIndirect: false
           valueWitnessesOffset: _$s12SwiftFixture8KeyPathsO0C15PathFactoryTestVWV
+          valueWitnessesAddress: _$s12SwiftFixture8KeyPathsO0C15PathFactoryTestVWV
           GenericMetadataPatternProtocol @ _$s12SwiftFixture8KeyPathsO0C15PathFactoryTestVMP
             hasExtraDataPattern: true
             hasTrailingFlags: false
