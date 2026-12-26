@@ -120,7 +120,7 @@
 
 - **位置**: `Sources/Declaration/SwiftDeclaration/Indexing/TypeDefinition/TypeDefinition+SynthesizedMembers.swift:135-147`（用在 `:158-168`）
 - **判定**: CONFIRMED
-- **失败场景**: `extension Array { struct Cursor: Equatable { … } }`、`extension Box where T: P { struct Nested: Equatable { … } }`，以及泛型类型方法里的 `Equatable` 局部类型。`namesSameDeclaration` 只逐层拆 structure / enum / class，到 `.extension` 或 `.function` 上下文就退回结构比较；参数类型的上下文带着泛型实参（`Array<A>`），成员上下文不带，于是不等，类型体里的 `==` 不再去掉，与 conformance extension 里的一份重复。
+- **失败场景**: `extension Array { struct Cursor: Equatable { … } }`、`extension Box where T: P { struct Nested: Equatable { … } }`，以及泛型类型方法里的 `Equatable` 局部类型（这一种后来证明不成立，见「修复」）。`namesSameDeclaration` 只逐层拆 structure / enum / class，到 `.extension` 或 `.function` 上下文就退回结构比较；参数类型的上下文带着泛型实参（`Array<A>`），成员上下文不带，于是不等，类型体里的 `==` 不再去掉，与 conformance extension 里的一份重复。
 - **能复现吗**: 能。合成的 `==` 只在开了 library evolution 的模块里叫 `==`，系统框架都是这样；手写的 `==` 在任何模块里都会触发。复核用 `swift-demangle -expand` 核对过三种写法，两棵树确实不同。
 - **新的还是旧的**: 新的。`6c9bd6ea`（2026-12-04，修上轮第 3 条），`main` 与 0.29.0 都有。
 - **值不值得修**: 修，是回归而且改动小：同一批提交新增的 `Node.unboundNominal()` 已经处理了 extension 上下文，照它的走法即可，局部类型的函数上下文要另外补。
@@ -379,6 +379,33 @@ witness 站点的走法写两份、父链上限手抄、`SwiftDeclarationPrinter
 | 发现 | 理由 | 重新判断的条件 |
 |------|------|---------------|
 | `ThunkTypeNodeBuilder.swift:247-255`：函数类型参数的 `@autoclosure` 经 thunk 读出时丢掉（`6fee530e`，2026-12-09） | 提案 0120 有意照运行时的写法，运行时把 metadata 变回名字时也不留这一位，保留它会让离线与进程内两条路径的答案不同；字段类型既经 thunk 构造、又含 `@autoclosure` 参数的情形极少 | 遇到真实样本，或进程内路径不再采用运行时的答案 |
+
+## 修复（2026-12-26）
+
+体检报告写完后，用户批准 18 条全修，`@autoclosure` 一条登记为不修（A125）。分支 `fix/codebase-audit-2026-12-25`。每条都先写测试，在只加了测试的 `next` 上跑红，修复后转绿；第 1 条红的样子是子进程里的 SIGSEGV，第 18 条是 30 秒看门狗的 SIGALRM，其余是断言失败。
+
+- **第 1 条**：字段类型里有 accessor thunk 引用，也算「需要泛型实参」（`needsGenericArguments`），没有实参就不展开；原来展开时去掉实参、按裸名再试一次的退路换成 `metatypeIndependentOfGenericArguments(for:)`，只对确实不靠实参的类型试。测试 `RuntimeFieldCommentTests.expandingAFieldBehindAnAccessorThunkDoesNotRunItWithoutArguments`。
+- **第 2 条**：`FinalClassMetadataProtocol` 读字段偏移时，父类来自 resilient 模块的类用运行时写下的 immediate members 起点加上描述符里的相对值。测试 `RuntimeFieldCommentTests` 的 `aFieldUnderAResilientSuperclassHasItsOffset`、`aFieldOfASpecializedClassUnderAResilientSuperclassHasItsOffset`；ABI 快照 `runtimeMetadata` 里两个这样的类从读不到偏移变成有值。
+- **第 3 条**：`_const`、`@const`、`@noDerivative` 三种参数修饰印出来并保留类型。测试 `DeclarationSpellingInterfaceTests.aCompileTimeConstantParameterKeepsItsType`。
+- **第 4 条**：`where` 子句先印成员所在 extension 的签名，再印成员自己的，不再在整棵树里取第一个签名。测试 `DeclarationSpellingInterfaceTests.aMemberOfAConstrainedExtensionKeepsItsOwnConstraints`，以及反过来的 `NodePrinterUnitTests.aMemberOfATypeNestedInAConstrainedExtensionTakesNoneOfTheExtensionsConstraints`。
+- **第 5 条**：从描述符还原的签名补上参数包标记，打印时据此写 `repeat each`。标记进了 extension 的键，ABI snapshot 格式版本升到 15。测试 `DeclarationSpellingInterfaceTests.aPackConstraintOfAnExtensionIsAnExpansion`。
+- **第 6 条**：沿父类描述符把槽号的起点加出来（`Class.immediateMembersOffsetInWords(in:)`，算法照运行时的 `computeMetadataBoundsFromSuperclass`）；单独的文件里父类只有名字，注释写明是相对值（`VTableOffsetBase`）。第一版读的是运行时存下的起点，那个字在类第一次被用到之前是空的，同一个镜像并行打印与逐个打印的结果不一样，被 `ConcurrentDefinitionPrintingTests` 抓到，已改。测试 `ResilientDescriptorDumpTests` 的 `aSlotUnderAResilientSuperclassReadFromAFileIsMarkedRelative`、`aSlotUnderAResilientSuperclassReadInProcessIsTheMetadatas`。
+- **第 7 条**：一元运算符按节点种类印 `prefix` / `postfix`。测试 `DeclarationSpellingInterfaceTests.aUnaryOperatorSaysWhichSideItStandsOn`；interface 快照随之变一行。
+- **第 8 条**：同名的几组访问器按字段类型认出哪组属于存储属性，类型相同时再看访问器种类。测试 `MemberIdentityRecoveryTests.aStoredPropertyKeepsItsAccessorsBesideASameNamedPrivateComputedOne`。
+- **第 9 条**：witness 自己的实现地址排在协议默认实现之前。测试 `ResilientDescriptorDumpTests.aWitnessWithoutASymbolShowsItsOwnAddress`。
+- **第 10 条**：`weak` / `unowned` 字段印存储本身的布局。测试 `RuntimeFieldCommentTests.aQualifiedReferenceShowsItsStoragesLayout`。
+- **第 11 条**：比较两个类型是否同一声明时沿每一层上下文走，extension 也算一层。测试 `MemberIdentityRecoveryTests.theEqualityWitnessOfATypeInAGenericContextLeavesTheBody`。
+- **第 12 条**：`init(rawValue:)` 只在参数是该类型的 `RawValue` 时当合成成员去掉，`init(stringValue:)` / `init(intValue:)` 只认标准库的 `String` / `Int`。测试 `MemberIdentityRecoveryTests.anOverloadOfARawValueOrCodingKeyInitializerStaysInTheBody`。
+- **第 13 条**：变量按自己所在 extension 的签名归堆。测试 `MemberIdentityRecoveryTests.anExtensionVariableIsFiledUnderItsOwnExtensionsConstraints`。
+- **第 14 条**：`Builtin.FixedArray`、`Builtin.Borrow` 有了拼写。测试 `DeclarationSpellingInterfaceTests.aBuiltinFixedArrayFieldKeepsItsType`。
+- **第 15、16 条**：调用返回了什么没人知道时，求值器给单独一个值（`unreadCallResult`）；靠它判定的分支、把它当答案返回的结果都不算数，单次查找的回退也据此确认返回值没被换掉。测试 `ThunkUnreadValueTests` 的 `aStrippedVersionCheckWithOneReadableArmAnswersNothing`、`anArmReturningAnotherValueThanItsCallsIsNotNamedAfterTheCall`；`aCacheProbeIsAnsweredByTheArmThatFillsIt` 保住原来就对的缓存探测。
+- **第 17 条**：`ldp` 先读两个字再写寄存器。测试 `ThunkUnreadValueTests.aPairLoadedOverItsBaseReadsBothWords`。
+- **第 18 条**：类型表达式超过 1024 个节点就放弃。测试 `ThunkUnreadValueTests.aTypeThatDoublesWithEveryCallIsGivenUp`。
+- **更正第 11 条**：原文列的第三种写法「泛型类型方法里的 `Equatable` 局部类型」不成立，Swift 不允许在泛型类型的方法里声明类型，写测试时编译器直接拒绝。前两种写法成立。
+- **横向排查**：第 8 条的同一处还把枚举的 case 当存储属性：`case title` 旁边的 `var title` 被归给 case，哪里都不印；枚举不再参加认领，一并修。第 12 条的第一版也踩了同一个坑，名为 `rawValue` 的 case 被当成说明原始类型的属性，合成的 `init(rawValue:)` 留在类型体里，由 Foundation 的 `SortDescriptor.AllowedComparison.CodingKeys` 对比发现（测试 `MemberIdentityRecoveryTests` 的 `aPropertySharingItsNameWithACaseStaysAProperty`、`aCaseNamedRawValueSaysNothingOfTheRawType`）。第 10 条在离线布局引擎里有同类，`Optional` 的 `unowned` / `unowned(unsafe)` 引用没有减去 `nil` 占掉的那个 extra inhabitant，外面再套一层枚举时大小算错，已一并修（测试 `OptionalUnownedReferenceLayoutTests.theStaticLayoutIsTheRuntimes`）。
+- **修复时发现、没有修**：约束 extension 里声明的类型，有一部分在 interface 里丢掉全部成员，0.24.0 就是这样。成员按类型的节点查，而 extension 签名在符号里与从描述符还原的写法不总一样：唯一的泛型参数没有约束时（`extension Box where Element: Marker { struct Inner { … } }`），符号里的签名多一个参数个数；extension 在类型已有的约束上再加一条时，符号里只写新加的那条，描述符列出全部。用两个参数的类型、或新约束蕴含旧约束时（`Measurement.FormatStyle`、`EnumeratedSequence.Index`）两边相等，成员都在。补齐要照编译器的省略规则改 `SymbolicDemangler` 还原签名的方式，会改变这类类型的键，牵涉面比这一批大，留给用户决定。
+- **顺带看到**：`--skip IntegrationTests` 按名字匹配，`NodePrinterIntegrationTests` 与 `OpaqueTypeRenderingIntegrationTests` 两套有断言的测试因此从不在标准的全量命令里跑；这次单独跑过，都通过。
+- **验证**：Ultra，macOS 27.2.1，Xcode 27.2，MachOKit 0.57.100、MachOKitExtensions 3.13.0、MachOObjCSection 0.10.107。全量 `swift test --skip IntegrationTests` 2,761 条全部通过（1 条登记过的已知问题）。真实框架用修复前后的 release CLI 各跑 18 份 `dump` / `interface`（系统 cache 的 AppIntents、SwiftUICore、SwiftUI、libswiftCore、Combine、AppKit、Foundation，macOS 26.6 归档 cache 的 SwiftUICore、AppIntents，注释选项全开），差异都归得到上面各条：AppIntents 里 1,944 处空白的参数类型全部补上；枚举一处的修复让 SwiftUI 与 SwiftUICore 找回 6 个与 case 同名的计算属性，地址上确实是它们的 getter。
 
 ## 下一轮
 
