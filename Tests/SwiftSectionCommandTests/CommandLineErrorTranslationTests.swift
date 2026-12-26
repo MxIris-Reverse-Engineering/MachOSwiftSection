@@ -73,6 +73,14 @@ struct CommandLineErrorTranslationTests {
         #expect(SwiftSectionCommand.message(for: translated) == "No class, protocol, struct or enum named 'Missing' in the image searched: /usr/lib/libobjc.A.dylib")
     }
 
+    @Test("An image to search that cannot be read is a plain failure whose message says which")
+    func searchImageNotReadable() {
+        let source = MachOSource.systemDyldSharedCache(image: .name("Missing"))
+        let translated = CommandLineErrorTranslation.translated(TypeRelationshipsRequestError.searchImageNotReadable(source, reason: "There is none."))
+        #expect(SwiftSectionCommand.exitCode(for: translated) == .failure)
+        #expect(SwiftSectionCommand.message(for: translated) == "The image to search 'Missing' could not be read: There is none.")
+    }
+
     @Test("Errors the command line never reworded pass through unchanged")
     func unrelatedErrorsPassThrough() {
         let translated = CommandLineErrorTranslation.translated(ObjCDeclarationLookupError.declarationNotFound("NSString"))

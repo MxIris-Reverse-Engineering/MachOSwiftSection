@@ -4,7 +4,8 @@ import TypeRelationships
 /// How a request about how types relate writes what it found.
 public enum RelationshipReport: Sendable, Hashable {
     /// One line per type: its name, indented by its distance from the type
-    /// asked about, then the image declaring it.
+    /// asked about, then the image declaring it. A `TypeRelationshipsRequest`
+    /// begins with a line naming the images searched.
     case text
     /// One object: `formatVersion`, `searchedImagePaths`, and `results` with a
     /// `type` and its `nodes` each, which decode as `TypeRelationships`'
@@ -17,24 +18,7 @@ struct RelationshipReportDocument: Encodable {
     /// One type a name stood for, and what was found about it.
     struct Result: Encodable {
         var type: RelatedType
-        var nodes: [Node]
-    }
-
-    /// Encodes as a `RelationshipNode` does. A type of its own because a
-    /// report also has levels no walk returns as nodes: a list of types, a
-    /// chain of superclasses.
-    struct Node: Encodable {
-        var type: RelatedType
-        var children: [Node]
-
-        init(type: RelatedType, children: [Node] = []) {
-            self.type = type
-            self.children = children
-        }
-
-        init(_ node: RelationshipNode) {
-            self.init(type: node.type, children: node.children.map(Node.init))
-        }
+        var nodes: [RelationshipNode]
     }
 
     /// Raised when a reader of the current format could not read the new one.
@@ -46,11 +30,12 @@ struct RelationshipReportDocument: Encodable {
 }
 
 extension RelationshipReportDocument {
-    /// The document as `report` writes it, without a trailing newline.
-    func rendered(as report: RelationshipReport) throws -> String {
+    /// The document as `report` writes it, without a trailing newline. The two
+    /// requests share the JSON and differ in their text, which `text` makes.
+    func rendered(as report: RelationshipReport, text: (RelationshipReportDocument) -> String) throws -> String {
         switch report {
         case .text:
-            return results.map(\.text).joined(separator: "\n\n")
+            return text(self)
         case .json:
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
@@ -61,27 +46,74 @@ extension RelationshipReportDocument {
 
 // MARK: - Text
 
-extension RelationshipReportDocument.Result {
-    /// The type on the first line, then its nodes, two spaces further in per
-    /// level, with the images lined up in a second column.
-    var text: String {
-        var rows: [(name: String, image: String)] = []
-        func appendRow(for type: RelatedType, atDepth depth: Int) {
-            rows.append((String(repeating: "  ", count: depth) + type.reportName, type.reportImageName))
+extension RelationshipReportDocument {
+    /// What the types derive from: each on the first line of a block, its
+    /// nodes underneath.
+    var hierarchyText: String {
+        results
+            .map { [RelationshipNode(type: $0.type, children: $0.nodes)].text(startingAtDepth: 0) }
+            .joined(separator: "\n\n")
+    }
+
+    /// What derives from the types: the images searched, then a block per type,
+    /// headed by its kind and image. A block without nodes says so, and where:
+    /// an image that was not searched may well have some.
+    func relationshipsText(isRecursive: Bool) -> String {
+        let imageCount = searchedImagePaths.count
+        let searchedImages = imageCount == 1 ? "the image searched" : "the images searched"
+        let blocks = results.map { result in
+            let image = result.type.imagePath?.lastPathComponent ?? "not declared in \(searchedImages)"
+            let header = "\(result.type.qualifiedName) (\(result.type.kind.reportDescription), \(image))"
+            let body = result.nodes.isEmpty
+                ? "  // \(result.type.kind.emptinessDescription(isRecursive: isRecursive, searchedImages: searchedImages))"
+                : result.nodes.text(startingAtDepth: 1)
+            return header + "\n" + body
         }
-        func appendRows(for nodes: [RelationshipReportDocument.Node], atDepth depth: Int) {
+        return "// Searched \(imageCount) \(imageCount == 1 ? "image" : "images"): \(searchedImagePaths.map(\.lastPathComponent).joined(separator: ", "))\n"
+            + blocks.joined(separator: "\n\n")
+    }
+}
+
+extension [RelationshipNode] {
+    /// A line per node, two spaces further in per level, with the images lined
+    /// up in a second column.
+    fileprivate func text(startingAtDepth startingDepth: Int) -> String {
+        var rows: [(name: String, image: String)] = []
+        func appendRows(for nodes: [RelationshipNode], atDepth depth: Int) {
             for node in nodes {
-                appendRow(for: node.type, atDepth: depth)
+                rows.append((String(repeating: "  ", count: depth) + node.type.reportName, node.type.reportImageName))
                 appendRows(for: node.children, atDepth: depth + 1)
             }
         }
-        appendRow(for: type, atDepth: 0)
-        appendRows(for: nodes, atDepth: 1)
+        appendRows(for: self, atDepth: startingDepth)
 
         let nameColumnWidth = rows.map(\.name.count).max() ?? 0
         return rows
             .map { $0.name + String(repeating: " ", count: nameColumnWidth + 2 - $0.name.count) + $0.image }
             .joined(separator: "\n")
+    }
+}
+
+extension RelatedType.Kind {
+    fileprivate var reportDescription: String {
+        switch self {
+        case .objcClass: "Objective-C class"
+        case .objcProtocol: "Objective-C protocol"
+        case .swiftClass: "Swift class"
+        case .swiftStruct: "Swift struct"
+        case .swiftEnum: "Swift enum"
+        case .swiftProtocol: "Swift protocol"
+        }
+    }
+
+    /// Why a type of this kind has nothing listed under it.
+    fileprivate func emptinessDescription(isRecursive: Bool, searchedImages: String) -> String {
+        switch self {
+        case .objcClass, .swiftClass: "No subclasses in \(searchedImages)"
+        case .objcProtocol, .swiftProtocol: "No conforming types\(isRecursive ? " or refining protocols" : "") in \(searchedImages)"
+        case .swiftStruct: "A struct has neither subclasses nor conforming types"
+        case .swiftEnum: "An enum has neither subclasses nor conforming types"
+        }
     }
 }
 

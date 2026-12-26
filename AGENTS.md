@@ -36,7 +36,7 @@ SwiftInspection and everything above it in this tree also import
                     └── MachOCaches (external, MachOKitExtensions), MachOBase
 ```
 
-`TypeRelationships` sits on `SwiftIndexing` + `SwiftObjCInterop` (+ MachOObjCSection's `ObjCIndexing`), beside `SwiftSpecialization`; `SwiftSectionKit`'s `hierarchy` request and hosts consume it.
+`TypeRelationships` sits on `SwiftIndexing` + `SwiftObjCInterop` (+ MachOObjCSection's `ObjCIndexing`), beside `SwiftSpecialization`; `SwiftSectionKit`'s `hierarchy` and `relationships` requests and hosts consume it.
 
 `SwiftLayout` is a peer of that spine: it depends on `SwiftObjCInterop` + `SwiftInspection` + `MachOSwiftSection` (+ `MachOObjCSection` for ObjC-ancestor instance sizes) and is consumed by `SwiftDeclarationRendering`; `SwiftThunkAnalysis` depends on `SwiftObjCInterop` too. `TypeIndexing`, `SwiftDiffing`, `SwiftPrivateDiscriminators` and `SwiftOutputTransformer` hang off the same level as the modules that use them. `reader-benchmark` (`Sources/Executables/`) is a maintainer's timing tool over `SwiftSectionKit`, not a product ([Modules/TestSupport.md](Documentations/Internal/Modules/TestSupport.md)). `SwiftThunkAnalysis` and `SwiftDeclarationRendering` also read MachOKitExtensions' `MachOAddressResolution` (offline address resolution), which decodes trampolines with its `ARM64InstructionDecoding`. Disassembly and code cross-references are not in this package: they moved out of this repository as of 0.29.0.
 
@@ -113,6 +113,7 @@ swift run swift-section snapshot <binary>             # persist an ABI baseline 
 swift run swift-section diff <old> <new>              # two-sided ABI diff; either side may be a snapshot
 swift run swift-section evolution <v1> <v2> …         # N-version lineage
 swift run swift-section hierarchy <type> <binary>      # superclasses / refined / conformed protocols, across images
+swift run swift-section relationships <type> <binary>  # subclasses / conforming types, in the images named only
 swift run swift-section transformer tokens            # also: templates | config — the discovery surface
 swift run swift-section objc dump <binary>            # the Objective-C side: dump | interface | snapshot | diff | evolution
 

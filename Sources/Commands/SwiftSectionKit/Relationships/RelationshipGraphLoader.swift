@@ -22,6 +22,10 @@ struct RelationshipGraphLoader {
     /// The images inserted on request, whose dependencies are looked in.
     private var rootImages: [MachOFile] = []
 
+    /// The files inserted on request, symbolic links resolved: one named by two
+    /// paths is one image.
+    private var resolvedRootFilePaths: Set<String> = []
+
     /// The dependencies of `rootImages`, located on first use.
     private var dependencyImages: [MachOFile]?
 
@@ -45,9 +49,15 @@ struct RelationshipGraphLoader {
     }
 
     /// Inserts an image that is loaded already, as ``insertImage(from:)`` does.
+    /// One the graph has already is left as it is.
     mutating func insertImage(_ machOFile: MachOFile) async throws {
         let imagePath = Self.imagePath(of: machOFile)
         guard !graph.imagePaths.contains(imagePath) else { return }
+        // An install name is no path to follow links along: the cache can be
+        // another system's.
+        if !machOFile.isLoadedFromDyldCache {
+            guard resolvedRootFilePaths.insert(URL(fileURLWithPath: imagePath).resolvingSymlinksInPath().path).inserted else { return }
+        }
         output.reportProgress("Indexing \(imagePath.lastPathComponent)…")
         try await insertTables(of: machOFile, imagePath: imagePath)
         rootImages.append(machOFile)

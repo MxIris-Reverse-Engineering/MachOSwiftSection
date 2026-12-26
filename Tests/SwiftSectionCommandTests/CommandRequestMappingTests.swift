@@ -316,6 +316,76 @@ struct CommandRequestMappingTests {
         }
     }
 
+    // MARK: - relationships
+
+    @Test("relationships takes the type name, then the image, and searches that image alone")
+    func relationshipsDefaults() throws {
+        let request = try RelationshipsCommand.parse(["NSView", "--uses-system-dyld-shared-cache", "-n", "AppKit"]).makeRequest()
+        #expect(request == TypeRelationshipsRequest(typeName: "NSView", source: .systemDyldSharedCache(image: .name("AppKit"))))
+        #expect(request.searchScope == .images(additional: []))
+        #expect(!request.isRecursive)
+    }
+
+    @Test("relationships flags reach their fields, --architecture the files to search as well")
+    func relationshipsFlags() throws {
+        let request = try RelationshipsCommand.parse([
+            "SwiftUI.View", "/tmp/Sample", "-a", "arm64e", "--search-image", "./Kit", "--search-image", "/tmp/Other",
+            "--recursive", "--json", "--output-path", "out.json",
+        ]).makeRequest()
+        #expect(request == TypeRelationshipsRequest(
+            typeName: "SwiftUI.View",
+            source: .file(path: "/tmp/Sample", architecture: .arm64e),
+            searchScope: .images(additional: [.file(path: "./Kit", architecture: .arm64e), .file(path: "/tmp/Other", architecture: .arm64e)]),
+            isRecursive: true,
+            report: .json,
+            destination: .file(path: "out.json")
+        ))
+    }
+
+    @Test("--search-image without a slash names an image of the cache searched")
+    func relationshipsSearchImageNames() throws {
+        let systemCacheRequest = try RelationshipsCommand.parse([
+            "NSView", "--uses-system-dyld-shared-cache", "-n", "AppKit", "--search-image", "SwiftUI", "--search-image", "/usr/lib/libobjc.A.dylib",
+        ]).makeRequest()
+        #expect(systemCacheRequest.searchScope == .images(additional: [
+            .systemDyldSharedCache(image: .name("SwiftUI")),
+            .file(path: "/usr/lib/libobjc.A.dylib", architecture: nil),
+        ]))
+
+        let cacheFileRequest = try RelationshipsCommand.parse([
+            "NSView", "/tmp/dyld_shared_cache_arm64e", "--dyld-shared-cache", "-n", "AppKit", "--search-image", "SwiftUI",
+        ]).makeRequest()
+        #expect(cacheFileRequest.searchScope == .images(additional: [
+            .dyldSharedCache(cachePath: "/tmp/dyld_shared_cache_arm64e", image: .name("SwiftUI")),
+        ]))
+    }
+
+    @Test("--search-image by name beside a file is a usage error that says to pass a path")
+    func relationshipsSearchImageNameBesideAFile() {
+        #expect(performing: { try RelationshipsCommand.parse(["NSView", "/tmp/Sample", "--search-image", "Kit"]) }, throws: { error in
+            RelationshipsCommand.exitCode(for: error) == .validationFailure
+                && RelationshipsCommand.message(for: error).contains("--search-image Kit")
+                && RelationshipsCommand.message(for: error).contains("./Kit")
+        })
+    }
+
+    @Test("relationships without a type name is a usage error, without an image the usual one")
+    func relationshipsRequiredArguments() throws {
+        #expect(throws: (any Error).self) { try RelationshipsCommand.parse([]) }
+        let command = try RelationshipsCommand.parse(["NSView", "--search-image", "Kit"])
+        #expect(performing: { _ = try command.makeRequest() }, throws: { error in
+            (error as? SwiftSectionCommandError)?.errorDescription?.hasPrefix("The filePath is required") == true
+        })
+    }
+
+    /// It reads no dependency, so the option would be accepted and do nothing.
+    @Test("relationships has no --dependency-search-path")
+    func relationshipsHasNoDependencySearchPath() {
+        #expect(throws: (any Error).self) {
+            try RelationshipsCommand.parse(["NSView", "/tmp/Sample", "--dependency-search-path", FileManager.default.temporaryDirectory.path])
+        }
+    }
+
     // MARK: - objc
 
     @Test("objc dump passes the image description the caller typed")

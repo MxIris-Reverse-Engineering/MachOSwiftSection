@@ -56,6 +56,7 @@ if outcome.hasBreakingChange == true {
 | `ABIDiffRequest` | `swift-section diff` | `ABIDiffOutcome` (the diff, `hasBreakingChange`) |
 | `ABIEvolutionRequest` | `swift-section evolution` | `ABIEvolutionOutcome` (the evolution, `hasBreakingChange`) |
 | `TypeHierarchyRequest` | `swift-section hierarchy` | — |
+| `TypeRelationshipsRequest` | `swift-section relationships` | — |
 | `TransformerTokensRequest`, `TransformerTemplatesRequest`, `TransformerConfigurationRequest` | `swift-section transformer tokens / templates / config` | — |
 | `ObjCDumpRequest` | `swift-section objc dump` | `ObjCDumpRequest.Outcome` (what was found) |
 | `ObjCInterfaceRequest` | `swift-section objc interface` | — |
@@ -81,7 +82,7 @@ Formatting only adds line breaks and indentation; text, semantic types, identifi
 ```swift
 import TypeRelationships
 
-struct HierarchyDocument: Decodable {
+struct RelationshipDocument: Decodable {
     struct Result: Decodable {
         let type: RelatedType
         let nodes: [RelationshipNode]
@@ -91,6 +92,18 @@ struct HierarchyDocument: Decodable {
     let searchedImagePaths: [String]
     let results: [Result]
 }
+```
+
+`TypeRelationshipsRequest` asks the opposite question: the direct subclasses of a class or the types conforming to a protocol, and with `isRecursive` the whole tree below — for a protocol the ones refining it, each with its own conforming types. Any image can add to that answer, so `searchScope` says which are searched: the request's own, plus the ones in `.images(additional:)`. Finding nothing means nothing in those; their dependencies are not looked in, and the report names every image searched. The type itself may be declared elsewhere, as `NSObject` is when AppKit is searched. A conformance to a refining protocol does not count as one to the protocol it refines. An additional image that cannot be read is an error, thrown before anything is indexed. The report is the same `RelationshipReport`, and its JSON decodes with the declaration above:
+
+```swift
+let request = TypeRelationshipsRequest(
+    typeName: "NSView",
+    source: .systemDyldSharedCache(image: .name("AppKit")),
+    searchScope: .images(additional: [.systemDyldSharedCache(image: .name("SwiftUI"))]),
+    isRecursive: true
+)
+try await request.run(output: output)
 ```
 
 A binary is named by a `MachOSource` — a thin or fat file, an image inside a dyld shared cache file, or an image of the running system's cache. `snapshot`, `diff` and `evolution` take `SnapshotSource.path`, which may name a binary or a snapshot document; the file's first non-whitespace byte tells them apart, as on the command line.

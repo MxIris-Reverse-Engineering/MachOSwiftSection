@@ -220,7 +220,7 @@ You can get the swift-section CLI tool in three ways:
 
 ### Usage
 
-The swift-section CLI tool provides eight subcommands: `dump`, `interface`, `diff`, `snapshot`, `evolution`, `hierarchy`, `transformer` and `objc` — the Objective-C side, with five subcommands of its own. As of 0.29.0, disassembly and code cross-references (`refs`, `symbolicate`, `functions`, `disassemble`) are no longer part of this repository.
+The swift-section CLI tool provides nine subcommands: `dump`, `interface`, `diff`, `snapshot`, `evolution`, `hierarchy`, `relationships`, `transformer` and `objc` — the Objective-C side, with five subcommands of its own. As of 0.29.0, disassembly and code cross-references (`refs`, `symbolicate`, `functions`, `disassemble`) are no longer part of this repository.
 
 > [!IMPORTANT]
 > As of 0.10.0, when the input is a fat / universal binary you must pass `--architecture <arch>`. The tool no longer picks a default slice silently.
@@ -615,6 +615,26 @@ swift-section hierarchy MyApp.SidePanel --json --dependency-search-path /path/to
 ```
 
 The name is an Objective-C runtime name, a Swift type's qualified name or its own name, or a mangled name; every type of that name is printed. The type may be one the image only refers to. `-` in place of an image means the image declaring that level was not found: name it with `--dependency-search-path`. A name the image does not have at all is an error.
+
+#### relationships - Show What Derives From a Type
+
+Print a class's direct subclasses, or the types conforming to a protocol, each beside the image declaring it. `--recursive` prints the tree below: the subclasses of the subclasses, or the protocols refining the protocol, each with its own conforming types.
+
+```bash
+# In one image
+swift-section relationships NSView --uses-system-dyld-shared-cache -n AppKit
+
+# In several; the first line of the output says which were searched
+swift-section relationships NSView --uses-system-dyld-shared-cache -n AppKit --search-image SwiftUI --search-image WebKit
+
+# Everything below a protocol, as JSON
+swift-section relationships NSTableViewDataSource --recursive --json --uses-system-dyld-shared-cache -n AppKit
+
+# A standalone binary and a framework beside it
+swift-section relationships MyApp.Panel --search-image /path/to/Kit.framework/Kit /path/to/MyApp
+```
+
+Only the images named are searched, not the ones they link, so finding nothing means nothing in those. `--search-image` takes a name when the image comes from a dyld shared cache, and otherwise a path (anything with a slash in it); an image that cannot be found is an error rather than one image fewer. The type is named as for `hierarchy`, and need not be declared in an image searched: `relationships NSObject -n AppKit` lists AppKit's subclasses of it. A type conforming to a refining protocol is not listed for the protocol it refines unless its metadata records that conformance as well, which it does for a Swift conformance and not for an Objective-C class adopting a protocol; `--recursive` shows both.
 
 #### transformer - Customize Comment Formats
 

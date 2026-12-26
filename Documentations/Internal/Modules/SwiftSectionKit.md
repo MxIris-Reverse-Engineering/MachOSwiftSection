@@ -34,7 +34,7 @@ SwiftSectionKit 是 `swift-section` 每个子命令的库版本：一个子命�
 | 输入 | `Inputs/`：`Architecture`、`MachOSource`、`SnapshotSource` | 唯一的镜像加载器；snapshot 文档或二进制 |
 | Swift 侧请求 | `Swift/`：`DumpRequest`、`InterfaceRequest`、`ABISnapshotRequest`、`ABIDiffRequest`、`ABIEvolutionRequest`、`TransformerRequests`；共用的 `ABISnapshotLoading`、`DependencySearchPathUsage`、`CommentTransformerApplication`、`PrivateDeclarationSourceFileRecovery` | `dump`、`interface`、`snapshot`、`diff`、`evolution`、`transformer` |
 | ObjC 侧请求 | `ObjC/`：`ObjCInterfaceSession`（含 `ObjCDeclarationKind`）、`ObjCDumpRequest`、`ObjCInterfaceRequest`、`ObjCAPIRequests`（snapshot / diff / evolution 与 `ObjCAPISnapshotLoading`）、`SDKSwiftImportNotesSource` | `objc` 的五个子命令；`--mark-sdk-swift-names` 读 SDK 的 API notes |
-| 类型关系请求 | `Relationships/`：`TypeHierarchyRequest`、`RelationshipReport`（含 `RelationshipReportDocument`）、`RelationshipGraphLoader`、`TypeRelationshipsRequestError` | `hierarchy`；载入与报告两部分写成后面的关系命令也能用的样子 |
+| 类型关系请求 | `Relationships/`：`TypeHierarchyRequest`、`TypeRelationshipsRequest`（含 `RelationshipSearchScope`）；共用的 `RelationshipReport`（含 `RelationshipReportDocument`）、`RelationshipGraphLoader`、`TypeRelationshipsRequestError` | `hierarchy`、`relationships` |
 | CLI 包装层 | `Sources/Executables/swift-section/`：`Commands/`、`ObjC/`（各命令的 `makeRequest()` + `run()`）、`Models/`（选项组、`CommandLineSupport`：flag → `MachOSource`、错误翻译、`ExpressibleByArgument`）、`Output/StandardStreamOutput` | flag 映射、错误翻译、流路由、退出码 |
 
 ## 重要类型
@@ -45,14 +45,28 @@ SwiftSectionKit 是 `swift-section` 每个子命令的库版本：一个子命�
 
 ## 类型关系请求
 
-`TypeHierarchyRequest.run` 分三步：载入给定镜像、按名字选类型、补上依赖里声明的层级，然后渲染。
+两个请求方向相反。往上有尽头，所以 `TypeHierarchyRequest` 跟到依赖里去：载入给定镜像、按名字选类型、补上依赖里声明的层级，然后渲染。往下没有尽头，任何镜像都可能有一个子类，所以 `TypeRelationshipsRequest` 只搜调用方点名的镜像，不补依赖，并在报告里写明搜了哪些。
+
+两边共用的：
 
 - **`RelationshipGraphLoader` 一次只留一个镜像的索引**：索引完把两张表放进 `RelationshipGraph` 就放掉。Swift indexer 要活到 ObjC 表建完，因为 `swiftClassesWithoutClassObjects(in:)` 填的缓存跟着它回收。
+- **镜像的键**：cache 镜像用 install name，单独的文件用磁盘路径，因为文件的 install name 可能是 `@rpath/…`，可执行文件则没有。点名要搜的文件再按解开符号链接后的路径去重，同一个文件换个路径写两次只索引一次；cache 镜像不解链接，那个 cache 可能是别的系统的。
+- **JSON 里的树直接是 `RelationshipNode`**，走查返回的和请求自己拼的（父类链、一层列表、协议树里的遵守者）都是它。文本两边不同，由各自的 `hierarchyText` / `relationshipsText(isRecursive:)` 写。
+
+`TypeHierarchyRequest`：
+
 - **依赖靠导出表找，不靠索引找**：ObjC 类查 `_OBJC_CLASS_$_<名>`，Swift 类型查 `_$s…Mn`，Swift 协议查 `_$s…Mp`（协议的 mangled 名去掉末尾的 `P`）。没有偏移的条目是转出口，跳过，声明在别的镜像里。ObjC 协议不找，引用它的镜像都带拷贝。
 - **名字只在给定镜像里查一次，在补依赖之前**。补完再查，依赖里的同名类型会混进来，结果就随「恰好载入了谁」变。
 - **类的层级从 `superclassChain(of:)` 拼，不直接用 `ancestors(of:)`**：后者停在没有镜像声明的父类，前者还能给出它上面几层。协议部分取 `ancestors(of:)` 里的协议节点。
-- **镜像的键**：cache 镜像用 install name，单独的文件用磁盘路径，因为文件的 install name 可能是 `@rpath/…`，可执行文件则没有。
-- **JSON 用 `RelationshipReportDocument.Node` 编码**，形状与 `RelationshipNode` 相同：报告里有走查不产出的层级（拼出来的父类链），而 `RelationshipNode` 的构造器不对外。测试把 JSON 解码回 `RelationshipNode`，两者走样会变红。
+
+`TypeRelationshipsRequest`：
+
+- **名字在全部搜过的镜像里查，索引完再查**。被查的类型只被引用、没有镜像声明时照样回答（在 AppKit 里查 `NSObject` 的子类），报告的头一行写 `not declared in the images searched`，不为它去索引依赖。
+- **要搜的镜像先全部打开，再开始索引**。有一个打不开就抛 `searchImageNotReadable`，不会先白白索引完前面的，也不会少搜一个却给出看似完整的报告。
+- **请求的镜像来自 cache 时，`.file` 的路径先当 install path 在那个 cache 里找**，找不到才读文件：系统框架在磁盘上没有自己的文件。同一个 cache 文件不重复打开。
+- **`isRecursive` 对协议是两种关系叠在一起**：每个协议下面先列遵守它的类型，再列细化它的协议。细化关系来自 `descendants(of:)`，遵守者每个协议各问一次 `conformers(to:)`。
+- **遵守不沿细化关系向上推导**：只列记录里写着遵守这个协议的类型。编译器会替 Swift 类型把隐含的遵守也写成记录，Objective-C 的类只记自己写出的协议，所以采纳了子协议的类要在 `--recursive` 的树里那个子协议下面找。
+- **没有结果也是结果**：块里写一行 `// No subclasses in the image searched` 之类，「没有」只对搜过的镜像成立。struct 与 enum 不报错，写明它们没有这两种关系：同一个名字可以既是类又是 struct，报不报错不该看有没有同名的类。
 
 ## 关键契约
 
@@ -74,7 +88,7 @@ SwiftSectionKit 是 `swift-section` 每个子命令的库版本：一个子命�
 
 ## 测试锚点
 
-- `Tests/SwiftSectionKitTests/`：每个请求对 SwiftFixture 或现编 fixture 端到端跑，加纯逻辑（`MachOSourceTests`、`InterfaceAnnotationStyleTests`、从 CLI 搬来的 `ObjCDumpDiagnosticsTests`）。测试用的输出端 `RecordingOutput` / `DeclarationRecordingOutput` 在 `Support/`。`RelationshipRequestTests` 用现编的三个镜像（`TypeHierarchyFixture`），断言报告全文与索引了哪几个镜像。各套件钉住什么列在类型文档里：请求的见 [`DumpRequest`](SwiftSectionKit/DumpRequest.md#测试)。
+- `Tests/SwiftSectionKitTests/`：每个请求对 SwiftFixture 或现编 fixture 端到端跑，加纯逻辑（`MachOSourceTests`、`InterfaceAnnotationStyleTests`、从 CLI 搬来的 `ObjCDumpDiagnosticsTests`）。测试用的输出端 `RecordingOutput` / `DeclarationRecordingOutput` 在 `Support/`。`RelationshipRequestTests`（`hierarchy`）与 `TypeRelationshipsRequestTests`（`relationships`）共用现编的三个镜像（`TypeHierarchyFixture`），断言报告全文与索引了哪几个镜像。各套件钉住什么列在类型文档里：请求的见 [`DumpRequest`](SwiftSectionKit/DumpRequest.md#测试)。
 - `Tests/SwiftSectionCommandTests/`：包装层。`CommandRequestMappingTests`（flag → 请求）、`CommandLineErrorTranslationTests`（库错误 → 历史文案与退出码）、`StandardStreamOutputTests` 与同文件的 `CommandLineStreamWriteScanTests`（见 [`SwiftSectionOutput`](SwiftSectionKit/SwiftSectionOutput.md#测试)），以及各 `…FlagTests` / `…ValidationTests` 与原有的解析测试。
 - `PrintFailureEventTests.libraryModulesWriteToNoProcessStream`（SwiftInterfaceTests）：豁免名单只有 `swift-section` 和 `SwiftSectionTestingSupport`，`SwiftSectionKit` 自动被扫描。
 

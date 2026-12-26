@@ -56,6 +56,7 @@ if outcome.hasBreakingChange == true {
 | `ABIDiffRequest` | `swift-section diff` | `ABIDiffOutcome`（diff 本身与 `hasBreakingChange`） |
 | `ABIEvolutionRequest` | `swift-section evolution` | `ABIEvolutionOutcome`（evolution 本身与 `hasBreakingChange`） |
 | `TypeHierarchyRequest` | `swift-section hierarchy` | — |
+| `TypeRelationshipsRequest` | `swift-section relationships` | — |
 | `TransformerTokensRequest`、`TransformerTemplatesRequest`、`TransformerConfigurationRequest` | `swift-section transformer tokens / templates / config` | — |
 | `ObjCDumpRequest` | `swift-section objc dump` | `ObjCDumpRequest.Outcome`（找到了什么） |
 | `ObjCInterfaceRequest` | `swift-section objc interface` | — |
@@ -81,7 +82,7 @@ let interface = formatting.format(try await printer.printTypeDefinition(definiti
 ```swift
 import TypeRelationships
 
-struct HierarchyDocument: Decodable {
+struct RelationshipDocument: Decodable {
     struct Result: Decodable {
         let type: RelatedType
         let nodes: [RelationshipNode]
@@ -91,6 +92,18 @@ struct HierarchyDocument: Decodable {
     let searchedImagePaths: [String]
     let results: [Result]
 }
+```
+
+`TypeRelationshipsRequest` 问的是反方向：一个类的直接子类，或遵守一个协议的类型；给了 `isRecursive` 就是下面的整棵树，协议的树里是细化它的协议，各自带着自己的遵守者。任何镜像都可能给这个答案添一条，所以由 `searchScope` 说明搜哪些：请求自己的镜像，加上 `.images(additional:)` 里的。「没有」只对搜过的镜像成立：不会去看它们的依赖，报告里写明搜过的每个镜像。被查的类型本身可以声明在别处，例如在 AppKit 里查 `NSObject`。遵守子协议不算遵守它细化的协议。追加的镜像读不出来就是错误，在开始索引之前抛出。输出形式同样由 `RelationshipReport` 选，JSON 用上面的声明就能解码：
+
+```swift
+let request = TypeRelationshipsRequest(
+    typeName: "NSView",
+    source: .systemDyldSharedCache(image: .name("AppKit")),
+    searchScope: .images(additional: [.systemDyldSharedCache(image: .name("SwiftUI"))]),
+    isRecursive: true
+)
+try await request.run(output: output)
 ```
 
 二进制用 `MachOSource` 指明：瘦或胖的文件、dyld shared cache 文件里的一个镜像、或运行系统 cache 里的一个镜像。`snapshot`、`diff`、`evolution` 收 `SnapshotSource.path`，它可以指向二进制，也可以指向 snapshot 文档；和命令行一样，按文件第一个非空白字节区分。

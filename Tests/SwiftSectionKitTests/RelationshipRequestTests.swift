@@ -189,22 +189,10 @@ struct RelationshipRequestTests {
 
     // MARK: - JSON and Destinations
 
-    /// What a consumer of the JSON writes to read it.
-    private struct Document: Decodable {
-        struct Result: Decodable {
-            let type: RelatedType
-            let nodes: [RelationshipNode]
-        }
-
-        let formatVersion: Int
-        let searchedImagePaths: [String]
-        let results: [Result]
-    }
-
     @Test("The JSON decodes into the library's types, with the image paths in full")
     func json() async throws {
         let product = try await Self.output(of: "SidePanel", report: .json).printedProduct
-        let document = try JSONDecoder().decode(Document.self, from: Data(product.utf8))
+        let document = try JSONDecoder().decode(DecodedRelationshipReport.self, from: Data(product.utf8))
         let dependentPath = try TypeHierarchyFixture.path(of: .dependent)
         let basePath = try TypeHierarchyFixture.path(of: .base)
 
@@ -236,7 +224,7 @@ struct RelationshipRequestTests {
     @Test("A level without a declaring image has none in the JSON either")
     func jsonOfAMissingDependency() async throws {
         let product = try await Self.output(of: "SidePanel", dependencies: [], report: .json).printedProduct
-        let document = try JSONDecoder().decode(Document.self, from: Data(product.utf8))
+        let document = try JSONDecoder().decode(DecodedRelationshipReport.self, from: Data(product.utf8))
         let superclass = try #require(document.results.first?.nodes.first?.type)
         #expect(superclass.qualifiedName == "HierarchyBase.Panel")
         #expect(superclass.imagePath == nil)

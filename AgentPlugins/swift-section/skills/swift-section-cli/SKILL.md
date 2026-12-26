@@ -51,7 +51,8 @@ Flags added comparatively late, and therefore worth checking: `--emit-header`,
 `objc interface --swift`, `interface --no-existential-any` / `dump --disable-existential-any`,
 `interface --expand-macros`, and after 0.26.0
 `--multiline-types` / `--maximum-line-width` on `dump` and `interface` and
-`objc interface --mark-sdk-swift-names`, and after 0.29.0 the `hierarchy` subcommand. Going the other way, 0.29.0 removed the `refs` and
+`objc interface --mark-sdk-swift-names`, and after 0.29.0 the `hierarchy` and
+`relationships` subcommands. Going the other way, 0.29.0 removed the `refs` and
 `symbolicate` subcommands, which 0.24.0 through 0.28.1 list; an older build still has them, but
 this skill no longer covers them.
 When one is
@@ -68,6 +69,7 @@ missing, say so rather than silently producing a weaker answer — the alternati
 | Freeze today's ABI so a future build can be compared without keeping the binary | `snapshot` |
 | How did this API evolve across N OS versions? | `evolution` |
 | What does this class inherit from, what does this protocol refine, what does this struct or enum conform to — across images? | `hierarchy` |
+| Who subclasses this class, who conforms to this protocol — in these images? | `relationships` |
 | Reformat the memory-layout comments the two above emit | `transformer` |
 | Objective-C headers, IMP addresses, or an Objective-C API diff (0.20.0+, formerly the separate `objc-section` executable) | `objc` — read `references/objc.md` first |
 
@@ -529,7 +531,40 @@ swift-section hierarchy MyApp.SidePanel /path/MyApp --json -o side-panel.json
 - The product is on stdout, progress and warnings on stderr. `--json` gives `formatVersion`,
   `searchedImagePaths`, `results` (`type` and nested `nodes`); a missing `imagePath` is the `-`.
 
-## 11. Where the details live
+## 11. `relationships`
+
+```bash
+swift-section relationships NSView --uses-system-dyld-shared-cache -n AppKit --search-image SwiftUI
+swift-section relationships NSTableViewDataSource --recursive --uses-system-dyld-shared-cache -n AppKit
+swift-section relationships MyApp.Panel /path/MyApp --search-image /path/Kit.framework/Kit --json
+```
+
+- The opposite of `hierarchy`: a class's direct subclasses, a protocol's conforming types. The type is
+  named the same way and comes first, and every type of the name gets a block headed by its kind.
+- **It searches the images you name and no others, by default one.** The images they link are not
+  added, so "No subclasses in the image searched" says nothing about the rest of the system. The first
+  line of the output (`searchedImagePaths` in the JSON) lists what was searched; repeat that list when
+  you report an answer. Add images with `--search-image`, repeatable.
+- `--search-image` takes a bare name only when the image comes from a cache, and looks it up there as
+  `-n` does. Anything with a slash is a path: the install path of an image of that cache, else a file.
+  A name beside a standalone file is a usage error (exit status 64); an image that is not found is an
+  error (1), before anything is indexed.
+- The type need not be declared in an image searched, only referred to by one: `NSObject` with
+  `-n AppKit` works, and its header says `not declared in the image searched`. A name no image has is an
+  error (exit status 1) listing them.
+- `--recursive` goes on to the subclasses of the subclasses. For a protocol it lists, under each
+  protocol, first the conforming types and then the protocols refining it (lines starting with
+  `protocol`), so a type can appear at several places.
+- **A conformance is what the metadata records, not what follows from it.** A type conforming to a
+  protocol that refines the one asked about is listed only if it has a record for the latter too. The
+  compiler writes one for a Swift conformance; an Objective-C class lists only the protocols it was
+  declared with. For an Objective-C protocol use `--recursive` and read the refining protocols as well.
+- A struct or enum has neither relationship; the block says so and the exit status is 0. In the JSON
+  look at `type.kind`: its `nodes` are empty as they are for a class without subclasses.
+- There is no `--dependency-search-path` here: no dependency is read. Every image searched is indexed
+  in full, one at a time, so each costs what it costs `hierarchy` (§10).
+
+## 12. Where the details live
 
 The repository is [MachOSwiftSection](https://github.com/MxIris-Reverse-Engineering/MachOSwiftSection).
 

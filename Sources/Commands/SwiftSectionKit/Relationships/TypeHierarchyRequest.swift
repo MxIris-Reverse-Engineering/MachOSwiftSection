@@ -68,7 +68,7 @@ public struct TypeHierarchyRequest: Sendable, Equatable {
         }
 
         let document = RelationshipReportDocument(searchedImagePaths: loader.graph.imagePaths, results: results)
-        try destination.deliver(document.rendered(as: report), to: output, announcingFileWith: { "Report written to \($0)" })
+        try destination.deliver(document.rendered(as: report, text: \.hierarchyText), to: output, announcingFileWith: { "Report written to \($0)" })
     }
 
     // MARK: - Results
@@ -78,12 +78,12 @@ public struct TypeHierarchyRequest: Sendable, Equatable {
             // A type the image only refers to is known by its declaration as
             // soon as the image declaring it is in the graph.
             let type = foundType.imagePath == nil ? graph.representative(of: foundType) : foundType
-            let nodes: [RelationshipReportDocument.Node]
+            let nodes: [RelationshipNode]
             switch type.kind {
             case .objcClass, .swiftClass:
                 nodes = try classNodes(above: type, superclasses: graph.superclassChain(of: type)[...], in: graph)
             case .objcProtocol, .swiftProtocol, .swiftStruct, .swiftEnum:
-                nodes = try graph.ancestors(of: type).map(RelationshipReportDocument.Node.init)
+                nodes = try graph.ancestors(of: type)
             }
             return RelationshipReportDocument.Result(type: type, nodes: nodes)
         }
@@ -95,15 +95,14 @@ public struct TypeHierarchyRequest: Sendable, Equatable {
     /// Built from the superclass chain rather than taken from the tree
     /// `ancestors(of:)` walks, which ends at a superclass no image declares
     /// where the chain goes on.
-    private func classNodes(above type: RelatedType, superclasses: ArraySlice<RelatedType>, in graph: RelationshipGraph) throws -> [RelationshipReportDocument.Node] {
-        var nodes: [RelationshipReportDocument.Node] = []
+    private func classNodes(above type: RelatedType, superclasses: ArraySlice<RelatedType>, in graph: RelationshipGraph) throws -> [RelationshipNode] {
+        var nodes: [RelationshipNode] = []
         if includesAdoptedProtocols {
             nodes = try graph.ancestors(of: type)
                 .filter { $0.type.kind == .objcProtocol || $0.type.kind == .swiftProtocol }
-                .map(RelationshipReportDocument.Node.init)
         }
         if let superclass = superclasses.first {
-            try nodes.append(RelationshipReportDocument.Node(type: superclass, children: classNodes(above: superclass, superclasses: superclasses.dropFirst(), in: graph)))
+            try nodes.append(RelationshipNode(type: superclass, children: classNodes(above: superclass, superclasses: superclasses.dropFirst(), in: graph)))
         }
         return nodes
     }
@@ -117,7 +116,7 @@ public struct TypeHierarchyRequest: Sendable, Equatable {
                 undeclaredTypes.append(type)
             }
         }
-        func collect(from nodes: [RelationshipReportDocument.Node]) {
+        func collect(from nodes: [RelationshipNode]) {
             for node in nodes {
                 collect(from: node.type)
                 collect(from: node.children)

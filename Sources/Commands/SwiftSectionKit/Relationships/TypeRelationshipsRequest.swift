@@ -1,0 +1,138 @@
+import Foundation
+import MachOFoundation
+import MachOKit
+import TypeRelationships
+
+/// `swift-section relationships`: print what derives from a type — a class's
+/// subclasses, the types conforming to a protocol.
+///
+/// The opposite direction of `TypeHierarchyRequest`, and one that has no end of
+/// its own: any image can subclass a class. The answer is that of the images
+/// searched, which the report names.
+public struct TypeRelationshipsRequest: Sendable, Equatable {
+    /// A runtime name (`NSView`) or mangled name, else a Swift type's
+    /// qualified name (`SwiftUI.View`), else its own name (`View`). The first
+    /// of these that finds a type is the only one tried, and every type it
+    /// finds is reported.
+    public var typeName: String
+    /// The image searched, and looked up the name in. The type may be one the
+    /// image only refers to, as AppKit does to `NSObject`.
+    public var source: MachOSource
+    /// Which images are searched besides `source`.
+    public var searchScope: RelationshipSearchScope
+    /// Whether to go on from what is found: to the subclasses of the
+    /// subclasses, and to the protocols refining a protocol, each with the
+    /// types conforming to it. Without it a class lists its direct subclasses
+    /// and a protocol the types declaring a conformance to it.
+    public var isRecursive: Bool
+    public var report: RelationshipReport
+    public var destination: ProductDestination
+
+    public init(
+        typeName: String,
+        source: MachOSource,
+        searchScope: RelationshipSearchScope = .images(),
+        isRecursive: Bool = false,
+        report: RelationshipReport = .text,
+        destination: ProductDestination = .output
+    ) {
+        self.typeName = typeName
+        self.source = source
+        self.searchScope = searchScope
+        self.isRecursive = isRecursive
+        self.report = report
+        self.destination = destination
+    }
+
+    /// Indexes the images searched, one at a time, and delivers the report. A
+    /// type nothing derives from is reported with nothing under it.
+    ///
+    /// Throws `TypeRelationshipsRequestError`: `typeNotFound` when no image
+    /// searched has a type by the name, and `searchImageNotReadable` before
+    /// anything is indexed when one of the additional images cannot be read.
+    public func run(output: some SwiftSectionOutput) async throws {
+        var loader = RelationshipGraphLoader(output: output)
+        for machOFile in try loadSearchedImages() {
+            try await loader.insertImage(machOFile)
+        }
+
+        let graph = loader.graph
+        let types = graph.types(named: typeName)
+        guard !types.isEmpty else {
+            throw TypeRelationshipsRequestError.typeNotFound(name: typeName, searchedImagePaths: graph.imagePaths)
+        }
+
+        let document = RelationshipReportDocument(
+            searchedImagePaths: graph.imagePaths,
+            results: try types.map { RelationshipReportDocument.Result(type: $0, nodes: try nodes(derivingFrom: $0, in: graph)) }
+        )
+        let text = try document.rendered(as: report) { $0.relationshipsText(isRecursive: isRecursive) }
+        try destination.deliver(text, to: output, announcingFileWith: { "Report written to \($0)" })
+    }
+
+    // MARK: - Images
+
+    /// All of them before the first is indexed, so that a mistyped image is an
+    /// error at once rather than after the ones before it.
+    private func loadSearchedImages() throws -> [MachOFile] {
+        let machOFile = try source.load()
+        switch searchScope {
+        case .images(let additionalSources):
+            return try [machOFile] + additionalSources.map { try loadAdditionalImage(from: $0, besides: machOFile) }
+        }
+    }
+
+    private func loadAdditionalImage(from additionalSource: MachOSource, besides machOFile: MachOFile) throws -> MachOFile {
+        let dyldCache = machOFile.fullCache
+        var isMissingInCache = false
+        do {
+            switch (additionalSource, dyldCache) {
+            case (.file(let path, _), let dyldCache?):
+                if let cacheImage = dyldCache.machOFile(by: .path(path)) { return cacheImage }
+                isMissingInCache = true
+                return try additionalSource.load()
+            case (.dyldSharedCache(let cachePath, let image), let dyldCache?) where source.dyldSharedCachePath == cachePath:
+                // Open already: opening a cache maps every file of it.
+                return try image.machOFile(in: dyldCache)
+            default:
+                return try additionalSource.load()
+            }
+        } catch {
+            let reason = isMissingInCache ? "The dyld shared cache has no image at this path. \(error.localizedDescription)" : error.localizedDescription
+            throw TypeRelationshipsRequestError.searchImageNotReadable(additionalSource, reason: reason)
+        }
+    }
+
+    // MARK: - Results
+
+    private func nodes(derivingFrom type: RelatedType, in graph: RelationshipGraph) throws -> [RelationshipNode] {
+        switch type.kind {
+        case .objcClass, .swiftClass:
+            guard isRecursive else { return graph.directSubclasses(of: type).map { RelationshipNode(type: $0) } }
+            return try graph.descendants(of: type)
+        case .objcProtocol, .swiftProtocol:
+            return conformingTypeNodes(of: type, refiningProtocols: isRecursive ? try graph.descendants(of: type) : [], in: graph)
+        case .swiftStruct, .swiftEnum:
+            return []
+        }
+    }
+
+    /// The types conforming to `type`, then the protocols refining it, each
+    /// with the same underneath.
+    private func conformingTypeNodes(of type: RelatedType, refiningProtocols: [RelationshipNode], in graph: RelationshipGraph) -> [RelationshipNode] {
+        graph.conformers(to: type).map { RelationshipNode(type: $0) }
+            + refiningProtocols.map { refiningProtocol in
+                RelationshipNode(
+                    type: refiningProtocol.type,
+                    children: conformingTypeNodes(of: refiningProtocol.type, refiningProtocols: refiningProtocol.children, in: graph)
+                )
+            }
+    }
+}
+
+extension MachOSource {
+    /// The cache file an image is read from by path.
+    fileprivate var dyldSharedCachePath: String? {
+        if case .dyldSharedCache(let cachePath, _) = self { cachePath } else { nil }
+    }
+}
