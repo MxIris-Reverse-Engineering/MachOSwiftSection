@@ -28,7 +28,7 @@ struct FunctionNodePrinter<Target: NodePrinterTarget>: MemberDeclarationNodePrin
 
     static var declarationNodeKinds: Set<Node.Kind> { functionDeclarationNodeKinds }
 
-    init(isOverride: Bool, isClassMember: Bool = false, isFinal: Bool = false, delegate: (any NodePrintableDelegate)? = nil) {
+    init(isOverride: Bool, isClassMember: Bool = false, isFinal: Bool = false, parameterPackNames: Set<String> = [], delegate: (any NodePrintableDelegate)? = nil) {
         self.isOverride = isOverride
         self.isClassMember = isClassMember
         self.isFinal = isFinal
@@ -36,6 +36,7 @@ struct FunctionNodePrinter<Target: NodePrinterTarget>: MemberDeclarationNodePrin
         context.usesModuleSelectors = delegate?.usesModuleSelectors ?? false
         context.usesExistentialAny = delegate?.usesExistentialAny ?? false
         context.cImportedTypeNameSpelling = delegate?.cImportedTypeNameSpelling ?? .swiftName
+        context.knownPackParameterNames = parameterPackNames
     }
 
     mutating func printDeclaration(_ node: Node) async throws {

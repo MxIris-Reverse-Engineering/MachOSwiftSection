@@ -145,6 +145,12 @@ public struct ThunkTypeEvaluator {
         /// stripped version check's for one, not a word read from memory.
         /// `callNumber` tells one call of a run from another.
         case unreadCallResult(callNumber: Int)
+        /// A word a followed function running in its caller's frame read from
+        /// memory and returned. To a conditional it is that word and no
+        /// call's answer — the function may be the caller's own load, cut out
+        /// by the outliner — and to a caller returning it, what the call
+        /// returned.
+        case wordReturnedByCall(callNumber: Int)
     }
 
     /// How a conditional the evaluator cannot decide is resolved.
@@ -409,7 +415,8 @@ public struct ThunkTypeEvaluator {
             outcome.availabilityArms = availabilityArms
             outcome.unrecognizedAvailabilityCheckCallIndices = unrecognizedAvailabilityCheckCallIndices
             outcome.decidesOnUnreadCallResult = decidesOnUnreadCallResult ?? false
-            outcome.returnsUnreadCallResult = leftFunction && valueOnLeaving == .unreadCallResult(callNumber: lastCallNumber)
+            outcome.returnsUnreadCallResult = leftFunction
+                && (valueOnLeaving == .unreadCallResult(callNumber: lastCallNumber) || valueOnLeaving == .wordReturnedByCall(callNumber: lastCallNumber))
             return outcome
         }
         while index < instructions.count, steps < Self.maximumStepCount, remainingStepCount > 0 {
@@ -720,7 +727,7 @@ public struct ThunkTypeEvaluator {
         switch value {
         case .immediate(let immediate): immediate == 0
         case .runtimeCapabilityFlag, .address, .type, .witnessTable, .argumentBuffer, .stackAddress, .functionReference, .boundSymbol: false
-        case .boundDataSymbol, .availabilityCheckResult, .unreadCallResult, nil: nil
+        case .boundDataSymbol, .availabilityCheckResult, .unreadCallResult, .wordReturnedByCall, nil: nil
         }
     }
 
@@ -728,7 +735,7 @@ public struct ThunkTypeEvaluator {
         switch value {
         case .immediate(let known): known == immediate
         case .runtimeCapabilityFlag, .address, .type, .witnessTable, .argumentBuffer, .stackAddress, .functionReference, .boundSymbol: immediate == 0 ? false : nil
-        case .boundDataSymbol, .availabilityCheckResult, .unreadCallResult, nil: nil
+        case .boundDataSymbol, .availabilityCheckResult, .unreadCallResult, .wordReturnedByCall, nil: nil
         }
     }
 
@@ -937,14 +944,30 @@ public struct ThunkTypeEvaluator {
     /// registers and the caller's stack and clobbers the rest, with its
     /// result in `x0` — unknown when it never left.
     private mutating func takeEffects(of followed: FollowedCall) {
+        let resultRegister = ThunkRegister(number: 0)
+        let valueBeforeCall = valuesByRegister[resultRegister]
         if followed.leftFunction, followed.ranInCallersFrame {
             valuesByRegister = followed.valuesByRegister
             valuesBySIMDWord = followed.valuesBySIMDWord
             valuesByStackOffset = followed.valuesByStackOffset
             lastComparison = nil
+            // A helper that left `x0` as it was returned nothing in it.
+            guard valuesByRegister[resultRegister] != valueBeforeCall else { return }
         } else {
             forgetCallerSavedRegisters()
-            assign(followed.valueOnLeaving ?? .unreadCallResult(callNumber: lastCallNumber), to: ThunkRegister(number: 0))
+            assign(followed.valueOnLeaving ?? .unreadCallResult(callNumber: lastCallNumber), to: resultRegister)
+        }
+        // Whatever call inside the callee the result came from, here it is
+        // this call's, and gets a number no other call's result has.
+        switch valuesByRegister[resultRegister] {
+        case nil, .wordReturnedByCall:
+            lastCallNumber += 1
+            assign(.wordReturnedByCall(callNumber: lastCallNumber), to: resultRegister)
+        case .unreadCallResult(let callNumber) where callNumber != lastCallNumber:
+            lastCallNumber += 1
+            assign(.unreadCallResult(callNumber: lastCallNumber), to: resultRegister)
+        default:
+            break
         }
     }
 
