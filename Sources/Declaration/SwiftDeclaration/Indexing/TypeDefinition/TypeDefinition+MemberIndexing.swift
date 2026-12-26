@@ -27,42 +27,53 @@ extension TypeDefinition {
     /// stored property's, one of `fields`: those carry dispatch facts the field
     /// still needs, and `foldStoredPropertyAccessors(_:into:)` folds them back
     /// on. Every other product is assigned onto the definition in place.
+    ///
+    /// Without `hasMemberSymbols` the definition is a specialization, whose
+    /// name no symbol declares members of: only what the class's vtable gives
+    /// is left to build from.
     func indexMembers(
         fields: [FieldDefinition],
         dispatchLookups: ClassDispatchLookups,
+        hasMemberSymbols: Bool,
         symbolIndexStore: SwiftSymbolIndexStore,
         in machO: some MachOSwiftSectionRepresentableWithCache
     ) -> [String: [Accessor]] {
         let name = typeName.name
         let node = typeName.node
-        let standIns = StandInMemberSymbolBuilder.TypeMembers(typeName: name, typeNode: node, symbolIndexStore: symbolIndexStore, in: machO)
+        let standIns = hasMemberSymbols ? StandInMemberSymbolBuilder.TypeMembers(typeName: name, typeNode: node, symbolIndexStore: symbolIndexStore, in: machO) : nil
+
+        /// The type's own symbols of `kinds`, looked up by name AND node: a
+        /// name-only lookup hands a same-named private sibling's members to
+        /// this type (issue #115's family).
+        func memberSymbols(of kinds: SwiftSymbolIndexStore.MemberKind...) -> [DemangledSymbol] {
+            guard hasMemberSymbols else { return [] }
+            return kinds.flatMap { symbolIndexStore.memberSymbols(of: $0, for: name, node: node, in: machO) }
+        }
 
         /// The builder input of `category`: the real symbols, then the
         /// vtable slots' stand-ins, then the optimized-away entry points'.
         func builderInput(_ realSymbols: [DemangledSymbol], in category: MemberCategory) -> [DemangledSymbol] {
-            standIns.supplementing(dispatchLookups.supplementing(realSymbols, in: category), in: category)
+            let symbols = dispatchLookups.supplementing(realSymbols, in: category)
+            return standIns?.supplementing(symbols, in: category) ?? symbols
         }
 
         allocators = MemberDefinitionBuilder.allocators(
-            for: builderInput(symbolIndexStore.memberSymbols(of: .allocator(inExtension: false), for: name, node: node, in: machO), in: .allocators).mapToAnnotatedSymbols(),
+            for: builderInput(memberSymbols(of: .allocator(inExtension: false)), in: .allocators).mapToAnnotatedSymbols(),
             dispatchLookups: dispatchLookups
         )
 
         // See the property doc comments for the role each symbol plays.
         // The deallocator drives whether `deinit` is printed at all; the
         // destructor (only present on classes) is exposed as an extra
-        // address comment. Both go through the node-matched overload like
-        // every other member kind — a name-only `.first` could hand a
-        // same-named private sibling's deinit address to this type
-        // (issue #115's family).
-        deallocatorSymbol = symbolIndexStore.memberSymbols(of: .deallocator, for: name, node: node, in: machO).first?.detachedFromSharedTable()
-        destructorSymbol = symbolIndexStore.memberSymbols(of: .destructor, for: name, node: node, in: machO).first?.detachedFromSharedTable()
+        // address comment.
+        deallocatorSymbol = memberSymbols(of: .deallocator).first?.detachedFromSharedTable()
+        destructorSymbol = memberSymbols(of: .destructor).first?.detachedFromSharedTable()
 
         // An enum's fields are its cases, which have no accessors: a property
         // that shares a case's name (`case title`, `var title`) is its own.
         let storedProperties = typeName.kind == .enum ? [] : fields
         let variablesProduct = MemberDefinitionBuilder.variablesProduct(
-            for: builderInput(symbolIndexStore.memberSymbols(of: .variable(inExtension: false, isStatic: false, isStorage: false), for: name, node: node, in: machO), in: .variables).mapToAnnotatedSymbols(),
+            for: builderInput(memberSymbols(of: .variable(inExtension: false, isStatic: false, isStorage: false)), in: .variables).mapToAnnotatedSymbols(),
             storedIn: storedProperties,
             dispatchLookups: dispatchLookups,
             isGlobalOrStatic: false
@@ -71,12 +82,9 @@ extension TypeDefinition {
 
         staticVariables = MemberDefinitionBuilder.variables(
             for: builderInput(
-                symbolIndexStore.memberSymbols(
+                memberSymbols(
                     of: .variable(inExtension: false, isStatic: true, isStorage: false),
-                    .variable(inExtension: false, isStatic: true, isStorage: true),
-                    for: name,
-                    node: node,
-                    in: machO
+                    .variable(inExtension: false, isStatic: true, isStorage: true)
                 ),
                 in: .staticVariables
             ).mapToAnnotatedSymbols(),
@@ -85,25 +93,25 @@ extension TypeDefinition {
         )
 
         functions = MemberDefinitionBuilder.functions(
-            for: builderInput(symbolIndexStore.memberSymbols(of: .function(inExtension: false, isStatic: false), for: name, node: node, in: machO), in: .functions).mapToAnnotatedSymbols(),
+            for: builderInput(memberSymbols(of: .function(inExtension: false, isStatic: false)), in: .functions).mapToAnnotatedSymbols(),
             dispatchLookups: dispatchLookups,
             isGlobalOrStatic: false
         )
 
         staticFunctions = MemberDefinitionBuilder.functions(
-            for: builderInput(symbolIndexStore.memberSymbols(of: .function(inExtension: false, isStatic: true), for: name, node: node, in: machO), in: .staticFunctions).mapToAnnotatedSymbols(),
+            for: builderInput(memberSymbols(of: .function(inExtension: false, isStatic: true)), in: .staticFunctions).mapToAnnotatedSymbols(),
             dispatchLookups: dispatchLookups,
             isGlobalOrStatic: true
         )
 
         subscripts = MemberDefinitionBuilder.subscripts(
-            for: builderInput(symbolIndexStore.memberSymbols(of: .subscript(inExtension: false, isStatic: false), for: name, node: node, in: machO), in: .subscripts).mapToAnnotatedSymbols(),
+            for: builderInput(memberSymbols(of: .subscript(inExtension: false, isStatic: false)), in: .subscripts).mapToAnnotatedSymbols(),
             dispatchLookups: dispatchLookups,
             isStatic: false
         )
 
         staticSubscripts = MemberDefinitionBuilder.subscripts(
-            for: builderInput(symbolIndexStore.memberSymbols(of: .subscript(inExtension: false, isStatic: true), for: name, node: node, in: machO), in: .staticSubscripts).mapToAnnotatedSymbols(),
+            for: builderInput(memberSymbols(of: .subscript(inExtension: false, isStatic: true)), in: .staticSubscripts).mapToAnnotatedSymbols(),
             dispatchLookups: dispatchLookups,
             isStatic: true
         )

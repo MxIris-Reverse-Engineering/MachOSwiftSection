@@ -88,6 +88,26 @@ private func nameSameDeclaration<LeftNode: DemanglingNode, RightNode: Demangling
 }
 
 extension DemanglingNode {
+    /// Whether the generic arguments of a type around this one are bound —
+    /// the one way the name of a declaration can hold sugar (`[A].Segment`).
+    package var bindsEnclosingArguments: Bool {
+        var node = self
+        while true {
+            switch node.kind {
+            case .boundGenericStructure, .boundGenericEnum, .boundGenericClass, .boundGenericProtocol, .boundGenericOtherNominalType, .boundGenericTypeAlias:
+                return true
+            case .type, .structure, .enum, .class, .protocol, .otherNominalType, .typeAlias:
+                guard let child = node.children.first else { return false }
+                node = child
+            case .extension:
+                guard node.children.count > 1 else { return false }
+                node = node.children[1]
+            default:
+                return false
+            }
+        }
+    }
+
     /// The declaration this type or context node names: without its `.type`
     /// wrapper, its generic arguments, and an extension by the module that
     /// declares the extended type — which a name may carry or leave out.

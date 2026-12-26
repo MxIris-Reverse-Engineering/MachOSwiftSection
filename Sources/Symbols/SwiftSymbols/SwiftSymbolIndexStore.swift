@@ -1129,7 +1129,9 @@ public final class SwiftSymbolIndexStore: @unchecked Sendable {
             let entries = Self.entries(of: entriesByTypeNodeIndex, naming: typeNode, in: storage)
             if !entries.isEmpty { return entries }
         }
-        guard typeName.utf8.contains(UInt8(ascii: "[")) || typeName.utf8.contains(UInt8(ascii: "?")) else { return [] }
+        // Most queries of a type answer empty, so this asks before it prints:
+        // a local type's name holds its function's whole signature.
+        guard typeNode.bindsEnclosingArguments else { return [] }
         let indexedTypeName = typeNode.print(using: .interfaceTypeBuilderOnly.subtracting(.synthesizeSugarOnTypes))
         guard indexedTypeName != typeName, let entriesByTypeNodeIndex = bucket(indexedTypeName) else { return [] }
         return Self.entries(of: entriesByTypeNodeIndex, naming: typeNode, in: storage)

@@ -114,6 +114,16 @@ public struct StructuralNodeReferenceKey: Hashable {
         }
     }
 
+    /// See ``DemanglingNode/bindsEnclosingArguments``.
+    package var bindsEnclosingArguments: Bool {
+        switch storage {
+        case .reference(let reference):
+            return reference.bindsEnclosingArguments
+        case .queryNode(let node):
+            return node.bindsEnclosingArguments
+        }
+    }
+
     package func print(using options: DemangleOptions) -> String {
         switch storage {
         case .reference(let reference):

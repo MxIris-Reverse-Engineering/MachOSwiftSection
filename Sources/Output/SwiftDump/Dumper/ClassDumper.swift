@@ -102,7 +102,9 @@ package struct ClassDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
             guard dumped.descriptor.isActor else { return [] }
 
             let currentTypeNode = try SymbolicDemangler.demangleContext(for: .type(.class(dumped.descriptor)), in: machO.context)
-            let currentTypeName = currentTypeNode.print(using: .interfaceTypeBuilderOnly)
+            // Without sugar, as in `validNode(for:visitedNodes:)`.
+            let nameOptions = DemangleOptions.interfaceTypeBuilderOnly.subtracting(.synthesizeSugarOnTypes)
+            let currentTypeName = currentTypeNode.print(using: nameOptions)
 
             var nodes: Set<StructuralNodeReferenceKey> = []
 
@@ -110,7 +112,7 @@ package struct ClassDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
                 let rootNode = thunkSymbol.demangledNode
                 guard let functionNode = rootNode.children.first(where: { $0.kind != .distributedThunk }) else { continue }
                 guard let contextNode = functionNode.children.first else { continue }
-                let thunkTypeName = Node.create(kind: .type, child: contextNode.materialize()).print(using: .interfaceTypeBuilderOnly)
+                let thunkTypeName = Node.create(kind: .type, child: contextNode.materialize()).print(using: nameOptions)
                 guard thunkTypeName == currentTypeName else { continue }
                 // Structural key over the store-backed reference: the method
                 // loop probes with reference-form function nodes, and keying
@@ -869,11 +871,14 @@ package struct ClassDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
     /// address' worth of unrelated folded symbols — that is a wrong name, not
     /// merely a missed one.
     package func validNode(for symbols: Symbols, visitedNodes: borrowing OrderedSet<StructuralNodeReferenceKey> = []) async throws -> NodeReference? {
-        let currentInterfaceName = try await _name(using: .options(.interfaceType)).string
+        // Without sugar: the descriptor of a class in an extension of
+        // `Array.Segment` reads as `[A].Segment.…`, a symbol as `Swift.Array.Segment.…`.
+        let nameOptions = DemangleOptions.interfaceType.subtracting(.synthesizeSugarOnTypes)
+        let currentInterfaceName = try await _name(using: .options(nameOptions)).string
         for symbol in symbols {
             guard let node = SymbolicDemangler.demangleSymbolReference(for: symbol, in: machO),
                   let declarationContextNode = node.declarationContextNode,
-                  await declarationContextNode.print(using: .interfaceType) == currentInterfaceName,
+                  await declarationContextNode.print(using: nameOptions) == currentInterfaceName,
                   !visitedNodes.contains(StructuralNodeReferenceKey(node)) else { continue }
             return node
         }

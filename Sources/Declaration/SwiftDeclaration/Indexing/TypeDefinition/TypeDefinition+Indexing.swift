@@ -38,9 +38,11 @@ extension TypeDefinition: OnceIndexedDefinition {
         var indexedFields = try indexedFieldDefinitions(in: machO)
         let dispatchLookups = try classDispatchLookups(in: machO)
 
+        let hasMemberSymbols = try namesDeclaredType(in: machO)
         let storedPropertyAccessorsByFieldName = indexMembers(
             fields: indexedFields,
             dispatchLookups: dispatchLookups,
+            hasMemberSymbols: hasMemberSymbols,
             symbolIndexStore: symbolIndexStore,
             in: machO
         )
@@ -51,7 +53,9 @@ extension TypeDefinition: OnceIndexedDefinition {
         recoverInitAccessorFieldNames(fields: indexedFields)
 
         // Cross-reference @objc and @nonobjc thunk symbols with built definitions
-        applyThunkAttributes(symbolIndexStore: symbolIndexStore, typeName: typeName.name, typeNode: typeName.node, in: machO)
+        if hasMemberSymbols {
+            applyThunkAttributes(symbolIndexStore: symbolIndexStore, typeName: typeName.name, typeNode: typeName.node, in: machO)
+        }
         applyObjCThunkAttributes(to: &indexedFields, symbolIndexStore: symbolIndexStore, in: machO)
 
         // The ObjC runtime name the source chose, if it chose one (evolution
@@ -106,6 +110,20 @@ extension TypeDefinition: OnceIndexedDefinition {
         recoverObservableMacroExpansion(in: machO)
 
         applyObjCProtocolAdoption(in: machO)
+    }
+
+    /// Whether this definition goes by the name its descriptor declares, and
+    /// not by one a specialization bound arguments to.
+    ///
+    /// The image's symbols declare the members of the generic type in terms of
+    /// its parameters: `init(value: A)` says nothing about `Box<Int>`. A
+    /// specialization named by its arguments therefore takes none of them, and
+    /// has its header and stored properties
+    /// (`Documentations/Internal/OfflineGenericSpecialization.md`). One made
+    /// without the arguments' names keeps the generic type's name and members.
+    private func namesDeclaredType(in machO: some MachOSwiftSectionRepresentableWithCache) throws -> Bool {
+        guard isSpecialized else { return true }
+        return try typeContextDescriptorWrapper.typeName(in: machO.context) == typeName
     }
 
     /// The type's stored fields, read from its field descriptor. Carries no

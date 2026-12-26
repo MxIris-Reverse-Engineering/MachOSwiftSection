@@ -109,7 +109,9 @@ let memberSymbols = symbolIndexStore.memberSymbols(
 
 按结构比，这样的类型一个成员都查不到，而且不报错：查询返回空数组，输出里只剩存储字段。所以比较走 `NodeReference.namesSameDeclaration(as:)`：去掉每层的泛型实参；extension 所在的模块就是声明被扩展类型的模块时，把它当成那个类型本身，否则比模块名、不比签名；名字、private discriminator、种类逐字比较；函数、闭包这类上下文按结构比较。忽略签名不会认错类型：同一个模块不能在两个约束不同的 extension 里声明同名类型，编译器报重复声明。
 
-查找只写在 `entries(for:named:in:bucket:)` 一处：桶里只有一项且结构相等时直接返回，否则取桶里所有同一声明的项。外层是 `Array`、`Optional`、`Dictionary` 时，描述符一侧带着实参的名字印成语法糖（`[A].Segment.X`），和键 `Swift.Array.Segment.X` 不同，第一次没查到就去掉语法糖再查。**在别处拿类型节点对应类型，也用 `namesSameDeclaration(as:)`，不要写 `structurallyEquals`**；`OverrideSymbolMatcher`、`@Observable` 的识别和合成 `==` 的判断都是这样。它不看泛型实参：要比的是带实参的类型时（字段记录的类型对访问器的类型，`MemberDefinitionBuilder.storedPropertyIdentities`），先看结构相等，再看逐个比较实参的 `namesSameType(as:)`。
+查找只写在 `entries(for:named:in:bucket:)` 一处：桶里只有一项且结构相等时直接返回，否则取桶里所有同一声明的项。外层是 `Array`、`Optional`、`Dictionary` 时，描述符一侧带着实参的名字印成语法糖（`[A].Segment.X`），和键 `Swift.Array.Segment.X` 不同，第一次没查到、外层又确实绑着实参时，去掉语法糖再查。**在别处拿类型节点对应类型，也用 `namesSameDeclaration(as:)`，不要写 `structurallyEquals`**；`OverrideSymbolMatcher`、`@Observable` 的识别和合成 `==` 的判断都是这样。它不看泛型实参：要比的是带实参的类型时（字段记录的类型对访问器的类型，`MemberDefinitionBuilder.storedPropertyIdentities`），先看结构相等，再看逐个比较实参的 `namesSameType(as:)`。
+
+去掉实参也意味着 `Box<Int>` 与 `Box` 是同一个声明。特化出来的定义因此不能拿自己的名字来查：成员是按泛型参数写的。`TypeDefinition.namesDeclaredType(in:)` 挡住这一条，绑了实参的特化定义不查成员符号。
 
 还有一种对不上：带 `@_originallyDefinedIn` 的类型，约束 extension 也标了这个属性时，符号里 extension 的模块是旧的，描述符里是新的。光看两棵树分不清它和别的模块声明的同名类型，所以没有放宽，这样的类型仍然没有成员。
 
