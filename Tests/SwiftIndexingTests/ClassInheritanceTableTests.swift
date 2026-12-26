@@ -12,7 +12,10 @@ import Testing
 /// `SwiftDeclarationIndexer.classInheritanceTable`: the superclass of every
 /// class the indexer's own image declares, under each name a reader may look
 /// the superclass up by.
-@Suite
+///
+/// Indexes `SwiftFixtureDependency`, whose per-image caches another suite
+/// asserts the eviction of.
+@Suite(ExclusiveImageAccess(.SwiftFixtureDependency))
 struct ClassInheritanceTableTests {
     private func preparedFixtureIndexer(eventHandlers: [any SwiftIndexEvents.Handler] = []) async throws -> SwiftDeclarationIndexer<MachOFile> {
         let indexer = SwiftDeclarationIndexer(eventHandlers: eventHandlers, in: try HostSlice.machOFile(at: MachOFileName.SwiftFixture.url))

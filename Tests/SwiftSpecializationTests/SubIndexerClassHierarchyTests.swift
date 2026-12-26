@@ -14,7 +14,10 @@ import SwiftSectionFixtureSupport
 /// image added after the provider answered once is part of the next answer, and
 /// a removed one no longer is. A provider lives as long as the specializer
 /// holding it, while a host keeps loading images into the aggregate indexer.
-@Suite
+///
+/// Indexes `SwiftFixtureDependency`, whose per-image caches another suite
+/// asserts the eviction of.
+@Suite(ExclusiveImageAccess(.SwiftFixtureDependency))
 struct SubIndexerClassHierarchyTests {
     /// An indexer over `SwiftFixtureDependency`, which declares `Object` and
     /// `ResilientBase`, and one over `SwiftFixture`, which subclasses both.
