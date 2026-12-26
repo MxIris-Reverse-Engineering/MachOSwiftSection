@@ -464,9 +464,12 @@ the class's or protocol's `NS_SWIFT_NAME(...)` / `NS_REFINED_FOR_SWIFT` on a lin
   inference on the line above.
 - **An enum case whose layout comment says `fixed bytes: not computed`** is stored as an extra
   inhabitant — a bit pattern the payload type never holds — of a payload no static rule covers: a
-  multi-payload enum, a type imported from C, or one that did not resolve (name its image with
-  `--dependency-search-path`). Only its index is known; the bytes need the live metadata. Every
-  other empty case gives its exact bytes, on arm64 and arm64e.
+  multi-payload enum, a type imported from C, an optional `unowned(unsafe)` reference, or a `weak`
+  or `unowned` existential with witness tables. Only its index is known; the bytes need the live
+  metadata. Any other empty case with a layout comment gives its exact bytes, on arm64 and arm64e.
+  **An enum with payloads and no layout comment at all** has a payload whose size is in doubt: a
+  type that did not resolve (name its image with `--dependency-search-path`), storage the compiler
+  did not record, or a field recorded as `OpaquePointer` that may be a C++ foreign reference.
 - **An `@objc protocol` whose requirements carry `@objc(selector)`, under the comment
   "Swift names follow the ClangImporter's rules for these selectors"**, is declared in Swift,
   but the binary keeps no Swift name for any requirement of an `@objc` protocol. When no class

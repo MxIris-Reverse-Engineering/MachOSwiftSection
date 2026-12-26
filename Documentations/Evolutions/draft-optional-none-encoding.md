@@ -90,6 +90,7 @@
 - **可选的 `unowned(unsafe)` 引用**（`unowned(unsafe) var x: C?`）：编译器自己的两条路不一致。含这种字段的 struct 再套一层 `Optional`，字面量 `nil` 写的是 1，value witness 写的是 0，实测如此。原因在 `GenHeap.cpp`：算常量时给序号加了「引用是否可选」（`:252`），读写内存时没加（`:257`、`:262`）。个数两边相同，对个数拦不住，所以点名排除，返回「不知道」。
 - **存储没有留下记录的类型，藏在多深都算**：布局引擎把它当成 0 字节，外面一层的大小、后面字段的偏移就都不对，所以沿 struct、枚举、tuple、定长数组一路查下去，碰到一个就返回「不知道」。有两种：没有字段记录的泛型 `~Copyable` struct，可能是空的，也可能是 `@_rawLayout` 类型（Swift 6.4 之前编译器什么都不记录，`likeArrayOf:` 至今不记录）；以及用 `-disable-reflection-metadata` 编的类型，描述符里根本没有 field descriptor，C 的枚举与 struct 这时也没有整体布局记录。
 - **`Builtin.Borrow`**（Swift 6.4 的 `Ref` 存的就是它）：借用是把值直接放进来还是只放一个指针，要看被借类型的两个属性，记录里没有，比如 raw layout 的类型一律按指针借。所以外层 `Optional` 的编码返回「不知道」。
+- **记成 `OpaquePointer` 的字段**：编译器把 C++ 的 foreign reference 也记成它（`GenReflection.cpp` 的 `FieldTypeMetadataBuilder.addField`），两者能借出的取值个数不同（1 与 `0x7FFFFFFF`），struct 挑哪个字段、枚举要不要 tag byte 都可能跟着变。两种读法各算一遍，一致才回答：单独存一个指针的 struct 照常有答案，后面再跟一个 `Bool` 就没有。
 
 ### 官方有没有现成的
 
@@ -114,7 +115,7 @@
 在它之上给三样东西：
 
 1. **第 k 个 extra inhabitant 的字节**：直接暴露求解器的答案。
-2. **`Optional<T>` 的布局**：整体大小、包着的类型的布局，以及 `nil` 的编码。编码分两种：追加的 tag byte，或者借用 extra inhabitant。每种都分开给「判断时看哪几个字节」和「写 `nil` 时整个值写成什么」。整体大小算得出、取值算不出时，大小照给，编码标成未知并带原因。
+2. **`Optional<T>` 的布局**：整体大小、包着的类型的布局，以及 `nil` 的编码。编码分两种：追加的 tag byte，或者借用 extra inhabitant。每种都分开给「判断时看哪几个字节」和「写 `nil` 时整个值写成什么」。整体大小算得出、取值算不出时，大小照给，编码标成未知并带原因；连大小都说不准的（下面「说不准的」里没有记录的几种），直接抛出原因，不给一个可疑的大小。
 3. **枚举按 case 投影**：离线路径里借用 extra inhabitant 的 case 换成具体字节，和进程内那条路给出同样的结果。反编译器现有代码读的就是这个结构，几乎不用改。
 
 命令行的建议：**不加新选项**。`--emit-enum-layout` 原本就承诺打印每个 case 的字节，补上缺的那部分即可，`dump` 与 `interface` 同时生效。没有这个选项时输出一字不变。
@@ -136,6 +137,7 @@
 | `Sources/Analysis/SwiftLayout/FixedBytePattern.swift` · `FixedBytePattern`、`ExtraInhabitantError` | 新增 | 公开的结果类型与原因 | 两个查询共用 | 1 |
 | `Sources/Analysis/SwiftLayout/ExtraInhabitantRun.swift` · `ExtraInhabitantRun` | 新增 | 内部类型：偏移、字节数、起点、个数，以及「第 k 个是哪些字节」 | 所有规则的共同形状 | 1 |
 | `Sources/Analysis/SwiftLayout/ExtraInhabitantBridge.swift` · `StaticTypeLayoutResolver` 扩展 | 新增 | 取值求解器：叶子规则、组合规则、和布局的个数对账 | 与 `EnumLayoutBridge`、`ExistentialLayoutBridge` 同一种放法，不进正被改的主文件 | 1、3 |
+| `Sources/Analysis/SwiftLayout/StoredFieldRecords.swift` · `StaticTypeLayoutResolver` 扩展 | 新增 | 回答之前先沿直接存着的东西走一遍：没有记录的拒绝，记成 `OpaquePointer` 的按两种读法各算一遍 | 这两种记录会让布局引擎不声不响地算错 | 1、2、4 |
 | `Sources/Analysis/SwiftLayout/StaticLayoutCalculator+OptionalLayout.swift` · `StaticLayoutCalculator` 扩展、`StaticOptionalLayout` | 新增 | 公开入口 | 主文件已有五百行，新入口单独放 | 1、2 |
 | `Sources/Analysis/SwiftLayout/EnumLayoutBridge.swift` · `enumCaseLayoutResult(of:in:environment:)` | 修改 | 借用 extra inhabitant 的 case 换成具体字节 | 离线与进程内给出同样的结果 | 4 |
 | `Sources/Analysis/SwiftInspection/Transformer+EnumLayoutProjection.swift` · `CaseInput.init(_:)` | 修改 | 未解析时的说明改成「这个 payload 类型的取值算不出」，不再说离线都算不出 | 原句不再成立 | 4 |
@@ -171,7 +173,9 @@ SwiftLayout
     ExistentialLayoutBridge
 +   ExtraInhabitantBridge
 +     extraInhabitantRun(forTypeNode:in:)            offset, width, first value, count
-+     refuseUnrecordedStorage(inTypeNode:in:)        walks what is stored inline
++   StoredFieldRecords
++     opaquePointerFields(storedIn:in:)              walks what is stored inline, refuses the unrecorded
++     answer(readingOpaquePointerFields:…)           both readings have to agree
 ~   structureLayout, metatypeLayout                  two wrong layouts corrected
 + ExtraInhabitantRun
 + FixedBytePattern
@@ -250,6 +254,7 @@ public enum ExtraInhabitantError: Error, Sendable, Hashable {
     case importedType(qualifiedTypeName: String)
     case missingFieldDescriptor(qualifiedTypeName: String)
     case unrecordedStorage(qualifiedTypeName: String)
+    case ambiguousOpaquePointer(fields: [String])
     case unsupportedTypeKind(nodeKindName: String)
     case countMismatch(derivedCount: Int, layoutCount: Int)
     case unreadableRecord(description: String)
@@ -395,7 +400,9 @@ extension StaticTypeLayoutResolver {
      - `Bool?` 的 `nil` 是 2，`Bool??` 外层的是 3，0 都不是 `nil`
      - `Void?` 是一个字节，`nil` 是 1
      - 大小知道而取值不知道时，照给大小，编码标未知并带原因
-     - 里面任何一层的存储没有记录时，编码标未知，原因写明是哪个类型
+     - 里面任何一层的存储没有记录时，连大小都说不准，直接抛出原因，写明是哪个类型
+     - 记成 `OpaquePointer` 的字段两种读法给出不同答案时，抛出原因并列出字段
+     - 存着自己的畸形类型报循环，不会耗尽栈
      - 用到别的镜像里带 `@_alignment`、`@_rawLayout` 的 struct 时，大小与偏移和编译器一致，带泛型实参的也一样
      - 先问过 `Outer<Int>.Inner`，不影响 `Outer<别的实参>.Inner` 的答案
      - `InlineArray<0, …>` 不存元素，走 tag byte
@@ -426,6 +433,7 @@ C1. **检查点：真实框架上没有一个答错** —— 依赖：步骤 2�
    - 行为：
      - 离线读到的单 payload 枚举，借用 extra inhabitant 的 case 有具体字节
      - 与进程内读同一个枚举的字节相同
+     - payload 的存储没有记录、或两种读法不一致时，整个投影不给
      - 仍算不出的 case 保留原来的写法，说明改成「这个 payload 类型的取值算不出」
      - 不带 `--emit-enum-layout` 时输出一字不变
    - 验收：`swift-section dump <SwiftFixture> --emit-enum-layout` → 现在的 6 处「not computed」（payload 分别是 `String`、struct 和 indirect 的三个枚举）全部变成具体字节；渲染 A/B 验证（默认选项）逐字节相同；带上 `--emit-enum-layout` 再比一次，差异只有「未解析 → 具体字节」这一类
@@ -495,3 +503,5 @@ C1. **检查点：真实框架上没有一个答错** —— 依赖：步骤 2�
 | 2026-12-26 | 没有记录的存储按「藏在里面也算」拒绝，不只看最外层 | 第二轮审查指出 `Optional<Atomic<Int>>` 再套一层会得到具体而错误的 tag 位置；答错比不答严重 |
 | 2026-12-26 | 别的镜像里带布局属性的 struct 改用声明方的记录 | 同一轮审查指出的老错误：`@_alignment(16)` 的字段会让后面的偏移都偏小，枚举那边早就这样查 |
 | 2026-12-26 | `Builtin.Borrow` 一律返回「不知道」 | 借用占一个指针还是整个值，取决于记录里没有的属性；`Ref` 刚随 Swift 6.4 出现，不值得为它猜 |
+| 2026-12-26 | 大小说不准的类型直接抛错，不再给「大小加未知编码」 | 第三轮审查指出 `.unresolved` 的文档承诺大小是对的，而没有记录的存储恰恰是大小不对 |
+| 2026-12-26 | 记成 `OpaquePointer` 的字段两种读法一致才回答 | 同一轮审查指出 C++ foreign reference 的记录与它一样；一律拒绝会让只包着一个指针的常见 struct 也没有答案 |

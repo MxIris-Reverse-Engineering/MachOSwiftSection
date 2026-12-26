@@ -262,7 +262,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <p>在它之上给三样东西：</p>
   <ol>
     <li><strong>第 k 个 extra inhabitant 的字节</strong>：直接暴露求解器的答案。</li>
-    <li><strong><code>Optional&lt;T&gt;</code> 的布局</strong>：整体大小、包着的类型的布局，以及 <code>nil</code> 的编码。编码分两种：追加的 tag byte，或者借用 extra inhabitant。每种都分开给「判断时看哪几个字节」和「写 <code>nil</code> 时整个值写成什么」。整体大小算得出、取值算不出时，大小照给，编码标成未知并带原因。</li>
+    <li><strong><code>Optional&lt;T&gt;</code> 的布局</strong>：整体大小、包着的类型的布局，以及 <code>nil</code> 的编码。编码分两种：追加的 tag byte，或者借用 extra inhabitant。每种都分开给「判断时看哪几个字节」和「写 <code>nil</code> 时整个值写成什么」。整体大小算得出、取值算不出时，大小照给，编码标成未知并带原因；连大小都说不准的（下面「说不准的」里没有记录的几种），直接抛出原因，不给一个可疑的大小。</li>
     <li><strong>枚举按 case 投影</strong>：离线路径里借用 extra inhabitant 的 case 换成具体字节，和进程内那条路给出同样的结果。反编译器现有代码读的就是这个结构，几乎不用改。</li>
   </ol>
   <p>命令行的建议：<strong>不加新选项</strong>。<code>--emit-enum-layout</code> 原本就承诺打印每个 case 的字节，补上缺的那部分即可，<code>dump</code> 与 <code>interface</code> 同时生效。没有这个选项时输出一字不变。</p>
@@ -383,6 +383,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
       <tr><td><code>Sources/Analysis/SwiftLayout/FixedBytePattern.swift</code> · <code>FixedBytePattern</code>、<code>ExtraInhabitantError</code></td><td><span class="tag tag-added">新增</span></td><td>公开的结果类型与原因</td><td>两个查询共用</td><td class="numeric">1</td></tr>
       <tr><td><code>Sources/Analysis/SwiftLayout/ExtraInhabitantRun.swift</code> · <code>ExtraInhabitantRun</code></td><td><span class="tag tag-added">新增</span></td><td>内部类型：偏移、字节数、起点、个数，以及「第 k 个是哪些字节」</td><td>所有规则的共同形状</td><td class="numeric">1</td></tr>
       <tr><td><code>Sources/Analysis/SwiftLayout/ExtraInhabitantBridge.swift</code> · <code>StaticTypeLayoutResolver</code> 扩展</td><td><span class="tag tag-added">新增</span></td><td>取值求解器：叶子规则、组合规则、和布局的个数对账</td><td>与 <code>EnumLayoutBridge</code>、<code>ExistentialLayoutBridge</code> 同一种放法，不进正被改的主文件</td><td class="numeric">1、3</td></tr>
+      <tr><td><code>Sources/Analysis/SwiftLayout/StoredFieldRecords.swift</code> · <code>StaticTypeLayoutResolver</code> 扩展</td><td><span class="tag tag-added">新增</span></td><td>回答之前先沿直接存着的东西走一遍：没有记录的拒绝，记成 <code>OpaquePointer</code> 的按两种读法各算一遍</td><td>这两种记录会让布局引擎不声不响地算错</td><td class="numeric">1、2、4</td></tr>
       <tr><td><code>Sources/Analysis/SwiftLayout/StaticLayoutCalculator+OptionalLayout.swift</code> · <code>StaticLayoutCalculator</code> 扩展、<code>StaticOptionalLayout</code></td><td><span class="tag tag-added">新增</span></td><td>公开入口</td><td>主文件已有五百行，新入口单独放</td><td class="numeric">1、2</td></tr>
       <tr><td><code>Sources/Analysis/SwiftLayout/EnumLayoutBridge.swift</code> · <code>enumCaseLayoutResult(of:in:environment:)</code></td><td><span class="tag tag-changed">修改</span></td><td>借用 extra inhabitant 的 case 换成具体字节</td><td>离线与进程内给出同样的结果</td><td class="numeric">4</td></tr>
       <tr><td><code>Sources/Analysis/SwiftInspection/Transformer+EnumLayoutProjection.swift</code> · <code>CaseInput.init(_:)</code></td><td><span class="tag tag-changed">修改</span></td><td>未解析时的说明改成「这个 payload 类型的取值算不出」，不再说离线都算不出</td><td>原句不再成立</td><td class="numeric">4</td></tr>
@@ -444,6 +445,7 @@ try calculator.optionalLayout(forMangledTypeName: fieldTypeName)?.storedNoneByte
     <span class="token-keyword">case</span> importedType(qualifiedTypeName: String)
     <span class="token-keyword">case</span> missingFieldDescriptor(qualifiedTypeName: String)
     <span class="token-keyword">case</span> unrecordedStorage(qualifiedTypeName: String)
+    <span class="token-keyword">case</span> ambiguousOpaquePointer(fields: [String])
     <span class="token-keyword">case</span> unsupportedTypeKind(nodeKindName: String)
     <span class="token-keyword">case</span> countMismatch(derivedCount: Int, layoutCount: Int)
     <span class="token-keyword">case</span> unreadableRecord(description: String)
@@ -577,6 +579,7 @@ try calculator.optionalLayout(forMangledTypeName: fieldTypeName)?.storedNoneByte
         <li><strong>可选的 <code>unowned(unsafe)</code> 引用</strong>（<code>unowned(unsafe) var x: C?</code>）：编译器自己的两条路不一致。含这种字段的 struct 再套一层 <code>Optional</code>，字面量 <code>nil</code> 写的是 1，value witness 写的是 0，实测如此。原因在 <code>GenHeap.cpp</code>：算常量时给序号加了「引用是否可选」（<code>:252</code>），读写内存时没加（<code>:257</code>、<code>:262</code>）。个数两边相同，对个数拦不住，所以点名排除，返回「不知道」。</li>
         <li><strong>存储没有留下记录的类型，藏在多深都算</strong>：布局引擎把它当成 0 字节，外面一层的大小、后面字段的偏移就都不对，所以沿 struct、枚举、tuple、定长数组一路查下去，碰到一个就返回「不知道」。有两种：没有字段记录的泛型 <code>~Copyable</code> struct，可能是空的，也可能是 <code>@_rawLayout</code> 类型（Swift 6.4 之前编译器什么都不记录，<code>likeArrayOf:</code> 至今不记录）；以及用 <code>-disable-reflection-metadata</code> 编的类型，描述符里根本没有 field descriptor，C 的枚举与 struct 这时也没有整体布局记录。</li>
         <li><strong><code>Builtin.Borrow</code></strong>（Swift 6.4 的 <code>Ref</code> 存的就是它）：借用是把值直接放进来还是只放一个指针，要看被借类型的两个属性，记录里没有，比如 raw layout 的类型一律按指针借。所以外层 <code>Optional</code> 的编码返回「不知道」。</li>
+        <li><strong>记成 <code>OpaquePointer</code> 的字段</strong>：编译器把 C++ 的 foreign reference 也记成它（<code>GenReflection.cpp</code> 的 <code>FieldTypeMetadataBuilder.addField</code>），两者能借出的取值个数不同（1 与 <code>0x7FFFFFFF</code>），struct 挑哪个字段、枚举要不要 tag byte 都可能跟着变。两种读法各算一遍，一致才回答：单独存一个指针的 struct 照常有答案，后面再跟一个 <code>Bool</code> 就没有。</li>
       </ul>
     </div>
   </details>
@@ -758,7 +761,7 @@ literal nil: [1, 0, 0, 0, 0, 0, 0, 0]</code></pre>
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>16 条，最近一条：<code>Builtin.Borrow</code> 一律返回「不知道」</summary>
+    <summary>18 条，最近一条：记成 <code>OpaquePointer</code> 的字段两种读法一致才回答</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -780,6 +783,8 @@ literal nil: [1, 0, 0, 0, 0, 0, 0, 0]</code></pre>
           <tr><td class="numeric">2026-12-26</td><td>没有记录的存储按「藏在里面也算」拒绝，不只看最外层</td><td>第二轮审查指出 <code>Optional&lt;Atomic&lt;Int&gt;&gt;</code> 再套一层会得到具体而错误的 tag 位置；答错比不答严重</td></tr>
           <tr><td class="numeric">2026-12-26</td><td>别的镜像里带布局属性的 struct 改用声明方的记录</td><td>同一轮审查指出的老错误：<code>@_alignment(16)</code> 的字段会让后面的偏移都偏小，枚举那边早就这样查</td></tr>
           <tr><td class="numeric">2026-12-26</td><td><code>Builtin.Borrow</code> 一律返回「不知道」</td><td>借用占一个指针还是整个值，取决于记录里没有的属性；<code>Ref</code> 刚随 Swift 6.4 出现，不值得为它猜</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>大小说不准的类型直接抛错，不再给「大小加未知编码」</td><td>第三轮审查指出 <code>.unresolved</code> 的文档承诺大小是对的，而没有记录的存储恰恰是大小不对</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>记成 <code>OpaquePointer</code> 的字段两种读法一致才回答</td><td>同一轮审查指出 C++ foreign reference 的记录与它一样；一律拒绝会让只包着一个指针的常见 struct 也没有答案</td></tr>
         </tbody>
       </table>
       </div>

@@ -12,7 +12,8 @@ public struct StaticOptionalLayout: Sendable, Hashable {
         /// `nil` is extra inhabitant number 0 of `Wrapped`.
         case extraInhabitant(FixedBytePattern)
         /// `nil` is extra inhabitant number 0 of `Wrapped`, whose bytes are not
-        /// known. The layouts are.
+        /// known. The layouts are: a type whose size is in doubt is not answered
+        /// at all, its question throws.
         case unresolved(ExtraInhabitantError)
     }
 
@@ -63,11 +64,11 @@ extension StaticLayoutCalculator {
     ///     Its requirement signature lays out a parameter `binding` leaves open:
     ///     the `Element` of `enum Content<Element: AnyObject>` is one reference.
     ///   - binding: The arguments for the generic parameters the node names.
-    /// - Throws: ``ExtraInhabitantError/layoutUnknown(_:)`` when the layout of the
-    ///   wrapped type is not known, and
-    ///   ``ExtraInhabitantError/unsupportedArchitecture`` for a 32-bit image. Bytes
-    ///   alone that are not known leave ``StaticOptionalLayout/noneEncoding``
-    ///   unresolved.
+    /// - Throws: The reason when the layout of the wrapped type is not known or in
+    ///   doubt: ``ExtraInhabitantError/layoutUnknown(_:)``, one of the cases about
+    ///   missing records, or ``ExtraInhabitantError/unsupportedArchitecture`` for a
+    ///   32-bit image. Bytes alone that are not known leave
+    ///   ``StaticOptionalLayout/noneEncoding`` unresolved.
     public func optionalLayout(
         forWrappedTypeNode wrappedTypeNode: Node,
         inContextOfDescriptor contextDescriptor: TypeContextDescriptorWrapper? = nil,
@@ -117,10 +118,20 @@ extension StaticLayoutCalculator {
         inContextOfDescriptor contextDescriptor: TypeContextDescriptorWrapper? = nil,
         genericArgumentBinding binding: GenericArgumentBinding? = nil
     ) throws(ExtraInhabitantError) -> FixedBytePattern {
-        let environment = environment(inContextOfDescriptor: contextDescriptor, genericArgumentBinding: binding)
+        let typeNode = environment(inContextOfDescriptor: contextDescriptor, genericArgumentBinding: binding).substitutingForLayout(in: typeNode)
+        let image = imageUniverse.rootImage
         let run: ExtraInhabitantRun?
         do {
-            run = try resolver.extraInhabitantRun(forTypeNode: environment.substitutingForLayout(in: typeNode), in: imageUniverse.rootImage)
+            run = try resolver.answer(
+                readingOpaquePointerFields: resolver.opaquePointerFields(storedIn: typeNode, in: image),
+                isSettled: { (ownRun: ExtraInhabitantRun?, otherRun: ExtraInhabitantRun?) in ownRun == otherRun },
+                isSame: { (ownRun: ExtraInhabitantRun?, otherRun: ExtraInhabitantRun?) in
+                    guard let pattern = try? ownRun?.pattern(at: index) else { return false }
+                    return pattern == (try? otherRun?.pattern(at: index))
+                }
+            ) {
+                try $0.extraInhabitantRun(forTypeNode: typeNode, in: image)
+            }
         } catch {
             throw ExtraInhabitantError(error)
         }
@@ -146,15 +157,37 @@ extension StaticLayoutCalculator {
     private func optionalLayout(forSubstitutedWrappedTypeNode wrappedTypeNode: Node) throws(ExtraInhabitantError) -> StaticOptionalLayout {
         let image = imageUniverse.rootImage
         guard StaticTypeLayoutResolver<MachO>.layoutEngineCovers(image.machO.header.cpuType) else { throw .unsupportedArchitecture }
-        let wrappedLayout: StaticTypeLayout
         do {
-            wrappedLayout = try resolver.layout(forTypeNode: wrappedTypeNode, in: image)
+            return try resolver.answer(
+                readingOpaquePointerFields: resolver.opaquePointerFields(storedIn: wrappedTypeNode, in: image),
+                isSettled: { (ownLayout: StaticOptionalLayout, otherLayout: StaticOptionalLayout) in ownLayout == otherLayout },
+                isSame: { (ownLayout: StaticOptionalLayout, otherLayout: StaticOptionalLayout) in ownLayout.hasSameBytes(as: otherLayout) }
+            ) {
+                try $0.optionalLayout(forWrappedTypeNode: wrappedTypeNode, in: image)
+            }
         } catch {
             throw ExtraInhabitantError(error)
         }
+    }
+}
+
+extension StaticOptionalLayout {
+    /// Whether both place and write `nil` alike, whatever number of extra
+    /// inhabitants is left over.
+    fileprivate func hasSameBytes(as other: Self) -> Bool {
+        noneEncoding == other.noneEncoding
+            && layout.size == other.layout.size && layout.alignmentMask == other.layout.alignmentMask
+            && wrappedLayout.size == other.wrappedLayout.size
+    }
+}
+
+extension StaticTypeLayoutResolver {
+    /// The layout of `Optional` around a type whose records were checked.
+    fileprivate func optionalLayout(forWrappedTypeNode wrappedTypeNode: Node, in image: ImageReference<MachO>) throws -> StaticOptionalLayout {
+        let wrappedLayout = try layout(forTypeNode: wrappedTypeNode, in: image)
         let noneEncoding: StaticOptionalLayout.NoneEncoding
         do {
-            if let run = try resolver.extraInhabitantRun(forTypeNode: wrappedTypeNode, in: image) {
+            if let run = try extraInhabitantRun(forTypeNode: wrappedTypeNode, in: image) {
                 noneEncoding = .extraInhabitant(try run.pattern(at: 0))
             } else {
                 noneEncoding = .tagByte(offset: wrappedLayout.size)
@@ -163,7 +196,7 @@ extension StaticLayoutCalculator {
             noneEncoding = .unresolved(ExtraInhabitantError(error))
         }
         return StaticOptionalLayout(
-            layout: StaticTypeLayoutResolver<MachO>.singlePayloadEnumLayout(payload: wrappedLayout, emptyCaseCount: 1),
+            layout: Self.singlePayloadEnumLayout(payload: wrappedLayout, emptyCaseCount: 1),
             wrappedLayout: wrappedLayout,
             noneEncoding: noneEncoding
         )

@@ -889,7 +889,7 @@ SizeFlags           （高 16 位：内容大小，单位是 32 位字；最低�
 2. **没有就结构化计算**：payload 类型经镜像依赖闭包递归解析，`__swift5_mpenum` 的掩码喂给 `calculateMultiPayload`，而且——比官方离线实现更进一步——**spare-bits 的 XI 数量也结构化推导**（`TypeLowering.cpp` 从来不这么做；没有 builtin 描述符时它直接退回 tagged 的 XI）。
 3. **泛型枚举一律走 tagged 分支**——不管有没有实例化——和运行时对齐（2.7.1）。
 4. **按 payload 类型自己的规则给出模式**：`ExtraInhabitantBridge` 走一遍 payload 类型，给出 single-payload 的 empty case 的具体字节（3.4）——覆盖 `Bool`、引用、`String` 与标准库容器、指针、函数、metatype、existential、no-payload enum，以及由它们组成的结构体、元组和 single-payload enum，限 arm64 与 arm64e。只有它数出的 XI 数量与第 1 或第 2 步相同时才作答。
-5. **其余的诚实降级**：payload 是 multi-payload enum、从 C 导入的类型或没有解析出来的类型时，渲染成 “stored as the payload's extra-inhabitant pattern #N” 并注明字节未知——绝不编造字节。
+5. **其余的诚实降级**：payload 是 multi-payload enum、从 C 导入的类型、可选的 `unowned(unsafe)` 引用，或带 witness table 的 `weak` / `unowned` 协议值时，渲染成 “stored as the payload's extra-inhabitant pattern #N” 并注明字节未知——绝不编造字节。连 payload 的**大小**都说不准时，整个布局都不给：payload 类型没有解析出来；它的存储没有留下记录（Swift 6.4 之前的编译器编出的泛型 `@_rawLayout` struct）；或者里面有个字段记成 `OpaquePointer`，而答案取决于它是不是真的——编译器把 C++ 的 foreign reference 也记成这样。
 
 ### 3.7 实现者的陷阱清单
 

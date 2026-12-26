@@ -1535,3 +1535,24 @@
 - **为什么不修**：提案 0120 有意照运行时的写法：运行时把函数类型的 metadata 变回名字时也不留这一位（`Demangle.cpp` 的 `MetadataKind::Function` 分支）。进程内路径采用运行时的答案，离线单独保留它，两条路径的结果就会不同。要触发它，字段类型得既由 thunk 构造、又含 `@autoclosure` 参数，极少见。
 - **既往修复**：无。
 - **复审条件**：遇到真实样本，或进程内路径不再采用运行时的答案。
+
+---
+
+## A126 — 条件可复制的空泛型 struct 被当成「没有记录的存储」拒绝（2026-12-26 optional-none-encoding 自审第 2 轮，**有意设计**）
+
+- **裁决**：不修。
+- **发现**：`struct Tag<T: ~Copyable>: ~Copyable {}` 加 `extension Tag: Copyable where T: Copyable {}` 确实是空的，问它的 `nil` 或 extra inhabitant 却得到 `unrecordedStorage`。
+- **复现 / 是否误报**：属实。这种类型的描述符同样置 `hasInvertibleProtocols`，又没有字段记录，和 Swift 6.4 之前编译器编出的泛型 `@_rawLayout` struct 分不出来。
+- **与基线对比**：本分支引入，只影响新接口与 `--emit-enum-layout`。
+- **为什么不修**：把 `@_rawLayout` 类型当成空的会给出错误的字节，使用方会照着改写代码；答「不知道」只是少一条信息。
+- **复审条件**：二进制里出现能区分两者的事实。
+
+---
+
+## A127 — 字段记成 `OpaquePointer` 时，枚举注释里的「leftover extra inhabitants」可能偏小（2026-12-26 optional-none-encoding 自审第 3 轮，**接受**）
+
+- **裁决**：不修。
+- **发现**：编译器把 C++ foreign reference 的字段也记成 `OpaquePointer`（`GenReflection.cpp` 的 `FieldTypeMetadataBuilder.addField`）。`enum { case node(该类型), none }` 两种读法给出的字节相同，照常打印，但剩余 extra inhabitant 的个数按 `OpaquePointer` 算成 0，实际是 `0x7FFFFFFE`。
+- **与基线对比**：基线就有。
+- **为什么不修**：这个数只在注释里给人看，字节与大小都是对的；凡是用这个数推字节的地方都已经要求两种读法一致。为它放弃整条布局注释，会让真正存 `OpaquePointer` 的枚举也没有注释。
+- **复审条件**：有使用方拿这个数去推字节。
