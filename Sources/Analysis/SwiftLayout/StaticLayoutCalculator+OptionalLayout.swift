@@ -1,3 +1,4 @@
+import MachOKit
 import MachOSwiftSection
 @_spi(Internals) import SwiftInspection
 import Demangling
