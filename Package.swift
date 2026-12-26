@@ -906,6 +906,29 @@ extension Target {
         path: "Sources/Declaration/SwiftSpecialization",
     )
 
+    /// How types relate, across images and across the boundary between
+    /// Objective-C and Swift (evolution proposal `type-relationship-queries`):
+    /// `SwiftRelationshipTable` is what one image's Swift metadata says, the
+    /// counterpart of `ObjCIndexing`'s `ObjCRelationshipTable`, and
+    /// `RelationshipGraph` answers over the tables of many images.
+    static let TypeRelationships = Target.target(
+        name: "TypeRelationships",
+        dependencies: [
+            .product(name: "FoundationToolbox", package: "FrameworkToolbox"),
+            .product(name: "OrderedCollections", package: "swift-collections"),
+            .product(name: "ObjCIndexing", package: "MachOObjCSection"),
+            .product(.Demangling),
+            .product(.MachOFoundation),
+            .target(.SwiftSymbols),
+            .target(.MachOSwiftSection),
+            .target(.SwiftInspection),
+            .target(.SwiftObjCInterop),
+            .target(.SwiftDeclaration),
+            .target(.SwiftIndexing),
+        ],
+        path: "Sources/Declaration/TypeRelationships",
+    )
+
     /// Orchestrator: `SwiftInterfaceBuilder` ties indexing and printing
     /// together into a full interface dump.
     static let SwiftInterface = Target.target(
@@ -1450,6 +1473,22 @@ extension Target {
         swiftSettings: testSettings,
     )
 
+    static let TypeRelationshipsTests = Target.testTarget(
+        name: "TypeRelationshipsTests",
+        dependencies: [
+            .target(.TypeRelationships),
+            .target(.SwiftIndexing),
+            .target(.MachOSwiftSection),
+            .target(.SwiftSectionTestingSupport),
+            .target(.SwiftSectionFixtureSupport),
+            .product(.MachOKit),
+            .product(name: "ObjCIndexing", package: "MachOObjCSection"),
+            // `ObjCInterfaceIndexer` reads through conformances that live here.
+            .product(name: "ObjCMetadataSource", package: "MachOObjCSection"),
+        ],
+        swiftSettings: testSettings,
+    )
+
     static let SwiftSectionTestingSupportTests = Target.testTarget(
         name: "SwiftSectionTestingSupportTests",
         dependencies: [
@@ -1530,6 +1569,7 @@ let package = Package(
         .library(.SwiftPrivateDiscriminators),
         .library(.SwiftPrinting),
         .library(.SwiftSpecialization),
+        .library(.TypeRelationships),
         .library(.SwiftInterface),
         .library(.SwiftTypeNameResolution),
         .library(.SwiftSectionKit),
@@ -1557,6 +1597,7 @@ let package = Package(
         .SwiftPrivateDiscriminators,
         .SwiftPrinting,
         .SwiftSpecialization,
+        .TypeRelationships,
         .SwiftInterface,
         .SwiftTypeNameResolution,
         .SwiftSectionKit,
@@ -1588,6 +1629,7 @@ let package = Package(
         .SwiftIndexingTests,
         .SwiftPrivateDiscriminatorsTests,
         .SwiftSpecializationTests,
+        .TypeRelationshipsTests,
         .SwiftInterfaceTests,
         .SwiftSectionTestingSupportTests,
         .IntegrationTests,

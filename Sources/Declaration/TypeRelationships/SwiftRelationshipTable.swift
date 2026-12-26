@@ -1,0 +1,257 @@
+import FoundationToolbox
+import MachOSwiftSection
+import OrderedCollections
+@_spi(Support) import SwiftIndexing
+@_spi(Internals) import SwiftSymbols
+
+/// What one image's Swift metadata says about how its types relate, and which
+/// of its types are also Objective-C ones.
+///
+/// The Swift counterpart of `ObjCRelationshipTable`, and like it a table of
+/// its own image only: a relationship can name a type another image declares.
+/// It holds names and nothing of the image or its index, so the indexer it was
+/// read from can go as soon as the table exists.
+public struct SwiftRelationshipTable: Sendable {
+    /// A type or protocol the table knows, declared by the image or only
+    /// referred to by it.
+    struct Entry: Sendable {
+        let type: RelatedType
+
+        /// The name the type is declared under, without what it is nested in.
+        /// Not the end of its qualified name: that of a type declared in a
+        /// function ends with the function's signature.
+        let ownName: String
+    }
+
+    /// The path the host knows the image by, which is the key a
+    /// ``RelationshipGraph`` files the table under.
+    public let imagePath: String
+
+    /// The runtime names of the `@objc` protocols the image declares in Swift.
+    /// One the source renamed to something else than its Swift name is left
+    /// out: nothing in the image says which Objective-C protocol it became.
+    public let objcProtocolNames: [String]
+
+    /// The types and protocols the image declares by ``RelatedType/name``,
+    /// types first, each kind in the order the indexer lists it. The mangled
+    /// name of a type is never that of a protocol.
+    let declaredEntriesByName: OrderedDictionary<String, Entry>
+
+    /// The Swift types and protocols of other images that a relationship of
+    /// this one names, by ``RelatedType/name``.
+    let referencedEntriesByName: OrderedDictionary<String, Entry>
+
+    /// The runtime names of the Objective-C classes and protocols a Swift
+    /// relationship of this image names.
+    let referencedObjCClassNames: Set<String>
+
+    let referencedObjCProtocolNames: Set<String>
+
+    private let declaredProtocolsByQualifiedName: [String: RelatedType]
+
+    private let superclassesByClassName: [String: RelatedType]
+
+    private let subclassesBySwiftClassName: [String: [RelatedType]]
+
+    private let subclassesByObjCClassName: [String: [RelatedType]]
+
+    private let conformedProtocolsByTypeName: [String: [RelatedType]]
+
+    private let conformersByProtocolQualifiedName: [String: [RelatedType]]
+
+    private let refinedProtocolsByProtocolQualifiedName: [String: [RelatedType]]
+
+    private let refiningProtocolsBySwiftProtocolQualifiedName: [String: [RelatedType]]
+
+    private let refiningProtocolsByObjCProtocolName: [String: [RelatedType]]
+
+    private let objcClassNamesBySwiftClassName: [String: String]
+
+    private let swiftClassNamesByObjCClassName: [String: String]
+
+    private let objcProtocolNamesBySwiftProtocolName: [String: String]
+
+    private let swiftProtocolNamesByObjCProtocolName: [String: String]
+
+    // MARK: - Pairs
+
+    /// The runtime name of the Swift class with this mangled name; `nil` when
+    /// the image declares no such class or keeps no class object for it, as for
+    /// a generic class and one with a generic or resilient superclass.
+    public func objcClassName(ofSwiftClassNamed mangledName: String) -> String? {
+        objcClassNamesBySwiftClassName[mangledName]
+    }
+
+    /// The mangled name of the image's Swift class the Objective-C runtime
+    /// knows as `runtimeName`, whether the source chose that name or not.
+    public func swiftClassName(ofObjCClassNamed runtimeName: String) -> String? {
+        swiftClassNamesByObjCClassName[runtimeName]
+    }
+
+    /// The runtime name of the `@objc` protocol with this mangled name.
+    public func objcProtocolName(ofSwiftProtocolNamed mangledName: String) -> String? {
+        objcProtocolNamesBySwiftProtocolName[mangledName]
+    }
+
+    /// The mangled name of the `@objc` protocol the image declares in Swift
+    /// that the Objective-C runtime knows as `runtimeName`. `nil` for a copy
+    /// the image holds of another module's protocol.
+    public func swiftProtocolName(ofObjCProtocolNamed runtimeName: String) -> String? {
+        swiftProtocolNamesByObjCProtocolName[runtimeName]
+    }
+
+    // MARK: - Relationships
+
+    // A type of another image, and any Objective-C one, comes without an image
+    // path: which image declares it is for the graph to find.
+    //
+    // Types are asked about by mangled name and protocols by qualified name,
+    // the one spelling a conformance, a refinement and a declaration share
+    // whichever image each of them is read from.
+
+    /// The type or protocol the image declares under this mangled name.
+    func declaredType(named mangledName: String) -> RelatedType? {
+        declaredEntriesByName[mangledName]?.type
+    }
+
+    /// The Swift protocol the image declares under this qualified name; the
+    /// first of them when the image has two private ones of one name.
+    func declaredProtocol(withQualifiedName qualifiedName: String) -> RelatedType? {
+        declaredProtocolsByQualifiedName[qualifiedName]
+    }
+
+    /// The superclass of a class the image declares: the generic class itself
+    /// when it is bound to arguments. `nil` for a root class, one whose
+    /// superclass cannot be read, and one of another image.
+    func superclass(ofClassNamed mangledName: String) -> RelatedType? {
+        superclassesByClassName[mangledName]
+    }
+
+    /// The image's direct subclasses of a Swift class. A subclass of a bound
+    /// generic class is found under the bound name and under the class's own.
+    func directSubclasses(ofSwiftClassNamed mangledName: String) -> [RelatedType] {
+        subclassesBySwiftClassName[mangledName] ?? []
+    }
+
+    /// The image's direct Swift subclasses of an Objective-C class, those
+    /// without a class object included.
+    func directSubclasses(ofObjCClassNamed runtimeName: String) -> [RelatedType] {
+        subclassesByObjCClassName[runtimeName] ?? []
+    }
+
+    /// The Swift protocols this image makes the type conform to, in record
+    /// order. The type can be another image's.
+    func conformedProtocols(ofTypeNamed name: String) -> [RelatedType] {
+        conformedProtocolsByTypeName[name] ?? []
+    }
+
+    /// The types this image makes conform to a Swift protocol, in record
+    /// order, another image's included.
+    func conformers(toProtocolWithQualifiedName qualifiedName: String) -> [RelatedType] {
+        conformersByProtocolQualifiedName[qualifiedName] ?? []
+    }
+
+    /// The protocols a Swift protocol of the image refines, Objective-C ones
+    /// included. Empty for an `@objc` protocol, whose refinements are in its
+    /// Objective-C metadata.
+    func refinedProtocols(ofProtocolWithQualifiedName qualifiedName: String) -> [RelatedType] {
+        refinedProtocolsByProtocolQualifiedName[qualifiedName] ?? []
+    }
+
+    /// The image's Swift protocols refining a Swift protocol.
+    func protocols(refiningSwiftProtocolWithQualifiedName qualifiedName: String) -> [RelatedType] {
+        refiningProtocolsBySwiftProtocolQualifiedName[qualifiedName] ?? []
+    }
+
+    /// The image's Swift protocols refining an Objective-C protocol.
+    func protocols(refiningObjCProtocolNamed runtimeName: String) -> [RelatedType] {
+        refiningProtocolsByObjCProtocolName[runtimeName] ?? []
+    }
+}
+
+// MARK: - Building
+
+extension SwiftRelationshipTable {
+    /// Reads a prepared indexer's own image; its sub-indexers have tables of
+    /// their own. `imagePath` is the path the host knows the image by, which
+    /// is the key a graph files the table under.
+    ///
+    /// Throws `CancellationError` when the task is cancelled, and nothing
+    /// else: what cannot be read is left out.
+    @_spi(Support)
+    public init<MachO: MachOSwiftSectionRepresentableWithCache>(indexer: SwiftDeclarationIndexer<MachO>, imagePath: String) async throws {
+        // Naming every type of an image demangles, prints and mangles by the
+        // thousand; on the large-stack executor none of it changes threads.
+        self = try await LargeStackTaskExecution.run {
+            var builder = Builder(imagePath: imagePath)
+            try builder.recordRelationships(of: indexer)
+            return builder.makeTable()
+        }
+    }
+
+    /// Declared here because it fills the private tables; the extension that
+    /// reads an indexer is in a file of its own.
+    @Loggable(.internal, subsystem: "com.machoswiftsection.type-relationships", category: "SwiftRelationshipTable")
+    struct Builder {
+        let imagePath: String
+
+        var declaredEntriesByName: OrderedDictionary<String, Entry> = [:]
+
+        var referencedEntriesByName: OrderedDictionary<String, Entry> = [:]
+
+        var referencedObjCClassNames: Set<String> = []
+
+        var referencedObjCProtocolNames: Set<String> = []
+
+        var declaredProtocolsByQualifiedName: [String: RelatedType] = [:]
+
+        var superclassesByClassName: [String: RelatedType] = [:]
+
+        var subclassesBySwiftClassName: [String: OrderedSet<RelatedType>] = [:]
+
+        var subclassesByObjCClassName: [String: OrderedSet<RelatedType>] = [:]
+
+        var conformedProtocolsByTypeName: [String: OrderedSet<RelatedType>] = [:]
+
+        var conformersByProtocolQualifiedName: [String: OrderedSet<RelatedType>] = [:]
+
+        var refinedProtocolsByProtocolQualifiedName: [String: OrderedSet<RelatedType>] = [:]
+
+        var refiningProtocolsBySwiftProtocolQualifiedName: [String: OrderedSet<RelatedType>] = [:]
+
+        var refiningProtocolsByObjCProtocolName: [String: OrderedSet<RelatedType>] = [:]
+
+        /// Swift mangled name → runtime name, in the order declared.
+        var objcClassNamesBySwiftClassName: OrderedDictionary<String, String> = [:]
+
+        var objcProtocolNamesBySwiftProtocolName: OrderedDictionary<String, String> = [:]
+
+        init(imagePath: String) {
+            self.imagePath = imagePath
+        }
+
+        func makeTable() -> SwiftRelationshipTable {
+            SwiftRelationshipTable(
+                imagePath: imagePath,
+                objcProtocolNames: Array(objcProtocolNamesBySwiftProtocolName.values),
+                declaredEntriesByName: declaredEntriesByName,
+                referencedEntriesByName: referencedEntriesByName,
+                referencedObjCClassNames: referencedObjCClassNames,
+                referencedObjCProtocolNames: referencedObjCProtocolNames,
+                declaredProtocolsByQualifiedName: declaredProtocolsByQualifiedName,
+                superclassesByClassName: superclassesByClassName,
+                subclassesBySwiftClassName: subclassesBySwiftClassName.mapValues(\.elements),
+                subclassesByObjCClassName: subclassesByObjCClassName.mapValues(\.elements),
+                conformedProtocolsByTypeName: conformedProtocolsByTypeName.mapValues(\.elements),
+                conformersByProtocolQualifiedName: conformersByProtocolQualifiedName.mapValues(\.elements),
+                refinedProtocolsByProtocolQualifiedName: refinedProtocolsByProtocolQualifiedName.mapValues(\.elements),
+                refiningProtocolsBySwiftProtocolQualifiedName: refiningProtocolsBySwiftProtocolQualifiedName.mapValues(\.elements),
+                refiningProtocolsByObjCProtocolName: refiningProtocolsByObjCProtocolName.mapValues(\.elements),
+                objcClassNamesBySwiftClassName: Dictionary(objcClassNamesBySwiftClassName.map { ($0.key, $0.value) }) { first, _ in first },
+                swiftClassNamesByObjCClassName: Dictionary(objcClassNamesBySwiftClassName.map { ($0.value, $0.key) }) { first, _ in first },
+                objcProtocolNamesBySwiftProtocolName: Dictionary(objcProtocolNamesBySwiftProtocolName.map { ($0.key, $0.value) }) { first, _ in first },
+                swiftProtocolNamesByObjCProtocolName: Dictionary(objcProtocolNamesBySwiftProtocolName.map { ($0.value, $0.key) }) { first, _ in first }
+            )
+        }
+    }
+}

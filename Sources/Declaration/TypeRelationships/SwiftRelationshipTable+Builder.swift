@@ -1,0 +1,244 @@
+@_spi(Internals) import Demangling
+import FoundationToolbox
+import MachOFoundation
+import MachOSwiftSection
+import OrderedCollections
+import SwiftDeclaration
+@_spi(Support) import SwiftIndexing
+@_spi(Internals) import SwiftInspection
+import SwiftObjCInterop
+
+/// Reading the relationships of one image out of its prepared indexer.
+extension SwiftRelationshipTable.Builder {
+    /// Declarations come first: every later step tells the image's own types
+    /// from another image's by looking them up among these.
+    mutating func recordRelationships<MachO: MachOSwiftSectionRepresentableWithCache>(of indexer: SwiftDeclarationIndexer<MachO>) throws {
+        try recordDeclarations(of: indexer)
+        try recordSuperclasses(of: indexer)
+        try recordConformances(of: indexer)
+        try recordRefinedProtocols(of: indexer)
+        try recordObjCPairs(of: indexer)
+    }
+
+    // MARK: - Declarations
+
+    private mutating func recordDeclarations(of indexer: SwiftDeclarationIndexer<some MachOSwiftSectionRepresentableWithCache>) throws {
+        let mangledNameTable = indexer.mangledNameTable
+        for (typeName, mangledName) in mangledNameTable.mangledNamesByTypeName {
+            try Task.checkCancellation()
+            recordDeclaration(kind: RelatedType.Kind(typeName.kind), mangledName: mangledName, node: typeName.node)
+        }
+        for (protocolName, mangledName) in mangledNameTable.mangledNamesByProtocolName {
+            try Task.checkCancellation()
+            let type = recordDeclaration(kind: .swiftProtocol, mangledName: mangledName, node: protocolName.node)
+            if declaredProtocolsByQualifiedName[type.qualifiedName] == nil {
+                declaredProtocolsByQualifiedName[type.qualifiedName] = type
+            }
+        }
+    }
+
+    @discardableResult
+    private mutating func recordDeclaration(kind: RelatedType.Kind, mangledName: String, node: NodeReference) -> RelatedType {
+        let entry = Self.entry(kind: kind, name: mangledName, qualifiedName: node.print(using: .interfaceTypeBuilderOnly), node: node, imagePath: imagePath)
+        declaredEntriesByName[mangledName] = entry
+        return entry.type
+    }
+
+    // MARK: - Superclasses
+
+    private mutating func recordSuperclasses(of indexer: SwiftDeclarationIndexer<some MachOSwiftSectionRepresentableWithCache>) throws {
+        let mangledNamesByTypeName = indexer.mangledNameTable.mangledNamesByTypeName
+        for (className, superclass) in indexer.classInheritanceTable.superclassesByClassName {
+            try Task.checkCancellation()
+            guard case .inherits(let inheritedClass) = superclass,
+                  let mangledClassName = mangledNamesByTypeName[className],
+                  let subclass = declaredEntriesByName[mangledClassName]?.type
+            else { continue }
+
+            if let objcClassName = inheritedClass.objcClassName {
+                superclassesByClassName[mangledClassName] = objcClass(named: objcClassName)
+                subclassesByObjCClassName[objcClassName, default: []].append(subclass)
+                continue
+            }
+
+            // The generic class itself is what the type tables list and what a
+            // caller asks about; the bound name stays for a caller holding a
+            // specialized class, whose name is the bound one.
+            let superclassName = inheritedClass.nominalMangledName ?? inheritedClass.qualifiedName
+            superclassesByClassName[mangledClassName] = relatedType(
+                kind: .swiftClass,
+                name: superclassName,
+                qualifiedName: inheritedClass.qualifiedName,
+                node: inheritedClass.typeName.node
+            )
+            for name in Set([superclassName, inheritedClass.mangledName ?? superclassName]) {
+                subclassesBySwiftClassName[name, default: []].append(subclass)
+            }
+        }
+    }
+
+    // MARK: - Conformances
+
+    private mutating func recordConformances(of indexer: SwiftDeclarationIndexer<some MachOSwiftSectionRepresentableWithCache>) throws {
+        // Naming a type prints and mangles it, and one protocol has thousands
+        // of conformers: each name is spelled once.
+        var typesByTypeName: [TypeName: RelatedType] = [:]
+        var protocolsByProtocolName: [ProtocolName: RelatedType] = [:]
+        for (protocolName, typeNames) in indexer.conformingTypesByProtocolName {
+            try Task.checkCancellation()
+            let conformedProtocol = relatedType(kind: .swiftProtocol, node: protocolName.node)
+            protocolsByProtocolName[protocolName] = conformedProtocol
+            for typeName in typeNames {
+                let conformer = typesByTypeName[typeName] ?? conformingType(named: typeName)
+                typesByTypeName[typeName] = conformer
+                conformersByProtocolQualifiedName[conformedProtocol.qualifiedName, default: []].append(conformer)
+            }
+        }
+        for (typeName, protocolNames) in indexer.conformingProtocolNamesByTypeName {
+            guard let conformer = typesByTypeName[typeName] else { continue }
+            for protocolName in protocolNames {
+                guard let conformedProtocol = protocolsByProtocolName[protocolName] else { continue }
+                conformedProtocolsByTypeName[conformer.name, default: []].append(conformedProtocol)
+            }
+        }
+    }
+
+    private mutating func conformingType(named typeName: TypeName) -> RelatedType {
+        if let objcClassName = NodeTypeNaming.objCClassBareName(of: typeName.node.materialize()) {
+            return objcClass(named: objcClassName)
+        }
+        return relatedType(kind: RelatedType.Kind(typeName.kind), node: typeName.node)
+    }
+
+    // MARK: - Protocol Refinements
+
+    private mutating func recordRefinedProtocols<MachO: MachOSwiftSectionRepresentableWithCache>(of indexer: SwiftDeclarationIndexer<MachO>) throws {
+        let mangledNamesByProtocolName = indexer.mangledNameTable.mangledNamesByProtocolName
+        for (protocolName, protocolDefinition) in indexer.allProtocolDefinitions {
+            try Task.checkCancellation()
+            guard let mangledProtocolName = mangledNamesByProtocolName[protocolName],
+                  let refiningProtocol = declaredEntriesByName[mangledProtocolName]?.type
+            else { continue }
+
+            let protocolType: MachOSwiftSection.`Protocol`
+            do {
+                protocolType = try MachOSwiftSection.`Protocol`(descriptor: protocolDefinition.protocolDescriptor, in: indexer.machO.context)
+            } catch {
+                #log(.error, "the protocols \(refiningProtocol.qualifiedName, privacy: .public) refines are missing: \(String(describing: error), privacy: .public)")
+                continue
+            }
+            for refinedProtocol in refinedProtocols(of: protocolType, in: indexer.machO) {
+                refinedProtocolsByProtocolQualifiedName[refiningProtocol.qualifiedName, default: []].append(refinedProtocol)
+                switch refinedProtocol.kind {
+                case .objcProtocol:
+                    refiningProtocolsByObjCProtocolName[refinedProtocol.name, default: []].append(refiningProtocol)
+                default:
+                    refiningProtocolsBySwiftProtocolQualifiedName[refinedProtocol.qualifiedName, default: []].append(refiningProtocol)
+                }
+            }
+        }
+    }
+
+    /// The protocol entries of the requirement signature whose subject is
+    /// `Self`, mangled `x`. An entry that names nothing is dropped rather than
+    /// guessed at.
+    private mutating func refinedProtocols(of protocolType: MachOSwiftSection.`Protocol`, in machO: some MachOSwiftSectionRepresentableWithCache) -> [RelatedType] {
+        var refinedProtocols: [RelatedType] = []
+        for requirement in protocolType.requirementInSignatures where requirement.paramManagledName.rawString == "x" {
+            guard case .protocol(let reference) = requirement.content else { continue }
+            switch reference {
+            case .symbol(let symbol):
+                guard let node = try? SymbolicDemangler.demangleType(for: symbol, in: machO.context) else { continue }
+                refinedProtocols.append(relatedType(kind: .swiftProtocol, node: node))
+            case .element(.swift(let descriptor)):
+                guard let node = try? SymbolicDemangler.demangleContext(for: .protocol(descriptor), in: machO.context) else { continue }
+                refinedProtocols.append(relatedType(kind: .swiftProtocol, node: node))
+            case .element(.objc(let objcProtocol)):
+                guard let runtimeName = try? objcProtocol.name(in: machO.context), !runtimeName.isEmpty else { continue }
+                referencedObjCProtocolNames.insert(runtimeName)
+                refinedProtocols.append(.objcProtocol(named: runtimeName, imagePath: nil))
+            }
+        }
+        return refinedProtocols
+    }
+
+    // MARK: - Objective-C Pairs
+
+    /// A Swift class's class object is its Swift metadata, which points at the
+    /// nominal type descriptor its definition was built from, so the two are
+    /// paired by that descriptor. The runtime name could not do it: a class
+    /// declared `@objc(Name)` carries neither its module nor its nesting there.
+    private mutating func recordObjCPairs(of indexer: SwiftDeclarationIndexer<some MachOSwiftSectionRepresentableWithCache>) throws {
+        let mangledNameTable = indexer.mangledNameTable
+        let runtimeNamesByDescriptorOffset = SwiftClassObjectIndex.shared.runtimeNamesByClassDescriptorOffset(in: indexer.machO)
+        for (typeName, typeDefinition) in indexer.allTypeDefinitions {
+            try Task.checkCancellation()
+            guard case .class(let classDescriptor) = typeDefinition.typeContextDescriptorWrapper,
+                  let runtimeName = runtimeNamesByDescriptorOffset[classDescriptor.offset],
+                  let mangledName = mangledNameTable.mangledNamesByTypeName[typeName]
+            else { continue }
+            objcClassNamesBySwiftClassName[mangledName] = runtimeName
+        }
+        for (protocolName, protocolDefinition) in indexer.objcProtocolDefinitions {
+            guard let runtimeName = protocolDefinition.objcRuntimeName,
+                  let mangledName = mangledNameTable.mangledNamesByProtocolName[protocolName]
+            else { continue }
+            objcProtocolNamesBySwiftProtocolName[mangledName] = runtimeName
+        }
+    }
+
+    // MARK: - Naming
+
+    private mutating func objcClass(named runtimeName: String) -> RelatedType {
+        referencedObjCClassNames.insert(runtimeName)
+        return .objcClass(named: runtimeName, imagePath: nil)
+    }
+
+    /// The type a relationship names by `node`: the image's own declaration,
+    /// or a type of another image, which is recorded as referred to.
+    private mutating func relatedType(kind: RelatedType.Kind, node: some DemanglingNode) -> RelatedType {
+        guard let mangledName = try? mangleAsString(node) else {
+            let qualifiedName = node.print(using: .interfaceTypeBuilderOnly)
+            return relatedType(kind: kind, name: qualifiedName, qualifiedName: qualifiedName, node: node)
+        }
+        if let entry = declaredEntriesByName[mangledName] ?? referencedEntriesByName[mangledName] {
+            return entry.type
+        }
+        return relatedType(kind: kind, name: mangledName, qualifiedName: node.print(using: .interfaceTypeBuilderOnly), node: node)
+    }
+
+    private mutating func relatedType(kind: RelatedType.Kind, name: String, qualifiedName: String, node: some DemanglingNode) -> RelatedType {
+        if let entry = declaredEntriesByName[name] ?? referencedEntriesByName[name] {
+            return entry.type
+        }
+        let entry = Self.entry(kind: kind, name: name, qualifiedName: qualifiedName, node: node, imagePath: nil)
+        referencedEntriesByName[name] = entry
+        return entry.type
+    }
+
+    private static func entry(kind: RelatedType.Kind, name: String, qualifiedName: String, node: some DemanglingNode, imagePath: String?) -> SwiftRelationshipTable.Entry {
+        SwiftRelationshipTable.Entry(
+            type: RelatedType(kind: kind, name: name, qualifiedName: qualifiedName, imagePath: imagePath),
+            ownName: ownName(ofTypeNamedBy: node) ?? qualifiedName
+        )
+    }
+
+    /// `nil` for a name that is no plain identifier, such as the one the
+    /// importer derives for a C enum's error type.
+    private static func ownName(ofTypeNamedBy node: some DemanglingNode) -> String? {
+        var declarationNode = node
+        while declarationNode.kind == .type || declarationNode.kind == .boundGenericClass, let wrappedNode = declarationNode.children.first {
+            declarationNode = wrappedNode
+        }
+        guard let nameNode = declarationNode.children.at(1) else { return nil }
+        switch nameNode.kind {
+        case .identifier:
+            return nameNode.text
+        case .localDeclName,
+             .privateDeclName:
+            return nameNode.children.last { $0.kind == .identifier }?.text
+        default:
+            return nil
+        }
+    }
+}

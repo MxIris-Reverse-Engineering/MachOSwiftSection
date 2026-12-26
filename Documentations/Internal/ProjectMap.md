@@ -46,6 +46,7 @@ swift-section                           CLI wrapper
       ├─ SwiftSpecialization            generic specialization (uses SwiftIndexing)
       ├─ SwiftIndexing                  image → declaration model
       └─ SwiftDiffing                   ABI comparison over the model, no Mach-O access
+TypeRelationships                       inheritance, conformance, refinement across images and ObjC (uses SwiftIndexing)
 SwiftDeclaration                        shared declaration model: Model/ (public) + Indexing/ (build-time only)
 └─ SwiftDeclarationRendering            comment engine shared by dump and interface
    ├─ SwiftLayout                       static field offsets, type and enum layouts

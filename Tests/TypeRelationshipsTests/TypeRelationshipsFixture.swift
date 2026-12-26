@@ -1,0 +1,232 @@
+import Foundation
+import MachOKit
+import MachOSwiftSection
+import ObjCIndexing
+import ObjCMetadataSource
+@_spi(Support) import SwiftIndexing
+import SwiftSectionFixtureSupport
+import SwiftSectionTestingSupport
+import Testing
+@_spi(Support) @testable import TypeRelationships
+
+/// Two images compiled while the tests run: a base, and one that subclasses,
+/// conforms to and extends what the base declares. Every kind of relationship
+/// is there within one image and across the two, and some name types of images
+/// no test indexes (`NSOperationQueue`, `Swift.CustomStringConvertible`).
+///
+/// No type shares a word with its module's name: a mangled name spells a
+/// repeated word as a reference to the first one, and without any the tests
+/// can write out the names they expect (``RelatedType/base(_:_:)``).
+enum TypeRelationshipsFixture {
+    enum Image: String, CaseIterable {
+        case base = "RelationshipBase"
+        case dependent = "RelationshipDependent"
+
+        /// What the tables are filed under: not where the file is, as for a
+        /// host that knows an image by another path than the reader reports.
+        var path: String { "/Fixture/\(rawValue)" }
+    }
+
+    enum Reader: String, CaseIterable, CustomTestStringConvertible {
+        case file
+        case loadedImage
+
+        var testDescription: String { rawValue }
+    }
+
+    private static let baseSource = """
+    import Foundation
+
+    public protocol Readable {}
+    public protocol Writable: Readable {}
+    @objc public protocol Observing: NSObjectProtocol { func observe() }
+    @objc(RBDelegating) public protocol RBDelegating {}
+
+    open class Root { public init() {} }
+    open class PlainView: NSObject { public override init() { super.init() } }
+    @objc(RBPanel) open class RenamedPanel: PlainView {}
+    open class Box<Element> { public init() {} }
+
+    public struct Value: Writable {}
+    public struct Token {}
+    """
+
+    private static let dependentSource = """
+    import Foundation
+    import RelationshipBase
+
+    public protocol Marking: Writable {}
+    public protocol Watching: Observing, Readable {}
+
+    public class SidePanel: RenamedPanel, Observing, Marking { public func observe() {} }
+    @objc(RDButton) public class RenamedButton: PlainView {}
+    public class Leaf: Root, CustomStringConvertible { public var description: String { "" } }
+    public class GenericView<Content>: PlainView {}
+    public class IntegerBox: Box<Int> {}
+    public class Queue: OperationQueue, @unchecked Sendable {}
+    public class AttributedText: NSMutableAttributedString, @unchecked Sendable {}
+
+    public struct Token: Marking {}
+    public enum Choice: Marking { case first }
+    extension Value: Marking {}
+    extension NSDate: Marking {}
+    extension NSData: Observing { public func observe() {} }
+
+    public struct Holder {
+        public func makeVisitor(of value: Swift.Int) -> Any {
+            struct Visitor: Marking {}
+            return Visitor()
+        }
+    }
+    """
+
+    /// The base's module, which the dependent image is compiled against; its library is
+    /// where `FixtureCompiler` puts it.
+    private static let moduleDirectory: URL = {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("TypeRelationshipsFixture-\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        atexit { try? FileManager.default.removeItem(at: TypeRelationshipsFixture.moduleDirectory) }
+        return directory
+    }()
+
+    static func libraryURL(of image: Image) throws -> URL {
+        switch image {
+        case .base:
+            return try FixtureCompiler.shared.dynamicLibrary(
+                named: image.rawValue,
+                language: .swift,
+                source: baseSource,
+                arguments: ["-swift-version", "5", "-emit-module", "-emit-module-path", moduleDirectory.appendingPathComponent("\(image.rawValue).swiftmodule").path]
+            )
+        case .dependent:
+            let baseDirectory = try libraryURL(of: .base).deletingLastPathComponent().path
+            return try FixtureCompiler.shared.dynamicLibrary(
+                named: image.rawValue,
+                language: .swift,
+                source: dependentSource,
+                arguments: [
+                    "-swift-version", "5",
+                    "-I", moduleDirectory.path,
+                    "-L", baseDirectory, "-l\(Image.base.rawValue)",
+                    "-Xlinker", "-rpath", "-Xlinker", baseDirectory,
+                ]
+            )
+        }
+    }
+
+    static func machOFile(of image: Image) throws -> MachOFile {
+        try HostSlice.machOFile(at: libraryURL(of: image))
+    }
+
+    /// Loading the dependent image loads the base with it.
+    static func loadedImage(of image: Image) throws -> MachOImage {
+        try #require(dlopen(libraryURL(of: .dependent).path, RTLD_NOW) != nil, "the dependent image does not load")
+        return try #require(MachOImage(name: "lib\(image.rawValue)"), "\(image.rawValue) is not loaded")
+    }
+
+    // MARK: - Tables
+
+    /// The two tables of one image.
+    struct Tables {
+        let objcTable: ObjCRelationshipTable
+        let swiftTable: SwiftRelationshipTable
+    }
+
+    static func tables(of image: Image, readBy reader: Reader) async throws -> Tables {
+        switch reader {
+        case .file: try await tables(of: machOFile(of: image), imagePath: image.path)
+        case .loadedImage: try await tables(of: loadedImage(of: image), imagePath: image.path)
+        }
+    }
+
+    private static func tables<MachO: MachOSwiftSectionRepresentableWithCache & ObjCMetadataSource>(of machO: MachO, imagePath: String) async throws -> Tables {
+        try await Tables(
+            objcTable: objcTable(of: machO, imagePath: imagePath),
+            swiftTable: swiftTable(of: machO, imagePath: imagePath)
+        )
+    }
+
+    static func swiftTable(of machO: some MachOSwiftSectionRepresentableWithCache, imagePath: String) async throws -> SwiftRelationshipTable {
+        let indexer = SwiftDeclarationIndexer(in: machO)
+        try await indexer.prepare()
+        return try await SwiftRelationshipTable(indexer: indexer, imagePath: imagePath)
+    }
+
+    private static func objcTable(of machO: some ObjCMetadataSource, imagePath: String) async throws -> ObjCRelationshipTable {
+        let indexer = ObjCInterfaceIndexer(machO: machO, imagePath: imagePath, recordsRelationships: true)
+        try await indexer.prepare()
+        return try #require(indexer.relationshipTable)
+    }
+
+    /// The table of a library with one class, written in Objective-C.
+    static func objcTable(declaringClassNamed className: String, imagePath: String) async throws -> ObjCRelationshipTable {
+        let libraryURL = try FixtureCompiler.shared.dynamicLibrary(
+            named: "RelationshipObjC\(className)",
+            language: .c,
+            sourceFiles: [
+                FixtureSourceFile(name: "\(className).m", contents: """
+                #import <Foundation/Foundation.h>
+                @interface \(className) : NSObject
+                @end
+                @implementation \(className)
+                @end
+                """),
+            ],
+            arguments: ["-framework", "Foundation"]
+        )
+        return try await objcTable(of: HostSlice.machOFile(at: libraryURL), imagePath: imagePath)
+    }
+
+    /// The graph of `images`, both languages each.
+    static func graph(of images: [Image] = Image.allCases, readBy reader: Reader) async throws -> RelationshipGraph {
+        var graph = RelationshipGraph()
+        for image in images {
+            let tables = try await tables(of: image, readBy: reader)
+            graph.insert(tables.objcTable)
+            graph.insert(tables.swiftTable)
+        }
+        return graph
+    }
+}
+
+// MARK: - Expected Types
+
+/// Types of the fixture, spelled as the tests expect the library to.
+extension RelatedType {
+    static func base(_ kind: Kind, _ declaredName: String) -> RelatedType {
+        swift(kind, declaredName, module: .base, isDeclared: true)
+    }
+
+    /// A type of the base as a graph without the base knows it.
+    static func undeclaredBase(_ kind: Kind, _ declaredName: String) -> RelatedType {
+        swift(kind, declaredName, module: .base, isDeclared: false)
+    }
+
+    static func dependent(_ kind: Kind, _ declaredName: String) -> RelatedType {
+        swift(kind, declaredName, module: .dependent, isDeclared: true)
+    }
+
+    static func objcClass(_ runtimeName: String, in image: TypeRelationshipsFixture.Image? = nil) -> RelatedType {
+        RelatedType(kind: .objcClass, name: runtimeName, qualifiedName: runtimeName, imagePath: image?.path)
+    }
+
+    static func objcProtocol(_ runtimeName: String, in image: TypeRelationshipsFixture.Image? = nil) -> RelatedType {
+        RelatedType(kind: .objcProtocol, name: runtimeName, qualifiedName: runtimeName, imagePath: image?.path)
+    }
+
+    private static func swift(_ kind: Kind, _ declaredName: String, module: TypeRelationshipsFixture.Image, isDeclared: Bool) -> RelatedType {
+        let kindSuffix = switch kind {
+        case .swiftClass, .objcClass: "C"
+        case .swiftStruct: "V"
+        case .swiftEnum: "O"
+        case .swiftProtocol, .objcProtocol: "P"
+        }
+        let moduleName = module.rawValue
+        return RelatedType(
+            kind: kind,
+            name: "\(moduleName.count)\(moduleName)\(declaredName.count)\(declaredName)\(kindSuffix)",
+            qualifiedName: "\(moduleName).\(declaredName)",
+            imagePath: isDeclared ? module.path : nil
+        )
+    }
+}

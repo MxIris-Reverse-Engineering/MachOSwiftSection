@@ -439,6 +439,13 @@ opaque 尖括号参数归属的第三条规则：协议无任何 anchor 命中�
 - **主要出现在**：MachOKitExtensions `MachOReaderWrapper.swift` 与 `Sources/MachOReading/ReadingContext/MachOContext.swift`、`Sources/Output/SwiftDeclarationRendering/FieldLayoutRenderable+MachOReaderWrapper.swift`、`Tests/SwiftInterfaceTests/ReaderKindCastScanTests.swift`
 - **延伸阅读**：[提案 0075](Evolutions/0075-wrapped-reader-recognition.md)、[ReadingContextAbstraction.md](Internal/ReadingContextAbstraction.md)
 
+### relationship graph（关系图，`RelationshipGraph`）与 relationship table（关系表）
+
+关系表记一个镜像自己的 metadata 说出的类型关系（父类、遵守、协议细化，以及 ObjC 与 Swift 两面的配对），只装名字：Swift 一侧是 `SwiftRelationshipTable`，Objective-C 一侧是 MachOObjCSection 的 `ObjCRelationshipTable`。关系图按镜像路径收着多个镜像的两种表，回答跨镜像、跨语言的查询。
+
+- **主要出现在**：`Sources/Declaration/TypeRelationships/`
+- **延伸阅读**：[Modules/TypeRelationships.md](Internal/Modules/TypeRelationships.md)
+
 ### renamed class（改名类，`@objc(Name)` / `@_objcRuntimeName(Name)`）
 
 源码给 ObjC 运行时另起了名字的 Swift 类：类对象的 `class_ro_t` 名是源码写的名字（`NSScrollPocket`），而不是 `_TtC6AppKit14NSScrollPocket` 这样的 mangling。二进制里只剩类元数据 flag 字里的 `HasCustomObjCName` 与名字本身，`SwiftClassObjectIndex` 顺着类元数据自带的描述符指针把它们配到 Swift 类上（父类在另一个 resilience domain、不进 classlist 的类读 metadata pattern）。本仓库凡是「demangle 运行时名找 Swift 类」的地方都要为它回退，否则一律配不上——成员恢复与布局引擎以前就是这样漏掉它们的。interface 与 dump 打印 `@objc(Name)`，原生 Swift 对象模型的类打印 `@_objcRuntimeName(Name)`。

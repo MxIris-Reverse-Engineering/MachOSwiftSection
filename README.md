@@ -83,6 +83,7 @@ Since 0.25.0 the Mach-O layer underneath — `MachOBase`, `MachOFoundation`, `Ma
 | `SwiftDiffing` | ABI comparison over the indexed model, with no Mach-O needed: `ABIDiffer`, `ABIEvolution`, `ABISnapshot`. |
 | `SwiftDeclaration` | The declaration model shared by indexing, printing and diffing. |
 | `SwiftIndexing` | Builds the declaration model from an image. |
+| `TypeRelationships` | How types relate across images and across the Objective-C boundary: `SwiftRelationshipTable` for one image, `RelationshipGraph` over many. |
 | `SwiftPrivateDiscriminators` | Recovers the source file a private discriminator was derived from, by hashing candidate file names. |
 | `SwiftPrinting` | Renders the declaration model as Swift source. |
 | `SwiftAttributeInference` | Infers source-level attributes (`@propertyWrapper`, `@resultBuilder`, `@dynamicMemberLookup`, `@objc`, …). |
