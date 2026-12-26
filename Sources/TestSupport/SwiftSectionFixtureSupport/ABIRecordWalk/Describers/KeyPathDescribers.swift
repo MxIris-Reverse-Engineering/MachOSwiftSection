@@ -79,6 +79,8 @@ extension ABIRecordWalker {
             record.position("identifierOffset") { body.identifierOffset }
             record.position("getterOffset") { body.getterOffset }
             record.position("setterOffset") { body.setterOffset }
+            record.position("getterAddress") { try body.getterAddress(in: context) }
+            record.position("setterAddress") { try body.setterAddress(in: context) }
         }
     }
 }

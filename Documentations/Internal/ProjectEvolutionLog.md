@@ -4082,6 +4082,18 @@
 - **关联文档**：[CodebaseAudit20261225](Reviews/CodebaseAudits/CodebaseAudit20261225.md)、[PrinterNodeKindParity](PrinterNodeKindParity.md)、[ClassDumper](Modules/SwiftDump/ClassDumper.md)、[GenericArgumentSubstitution](GenericArgumentSubstitution.md)
 - **对应版本**：0.29.0 之后，未发版
 
+## 2026-12-26 单独文件里排在零填充内存之后的目标
+
+- **时间段**：2026-12-26，本库 `fix/late-segment-relative-offsets-implementation` 与 MachOObjCSection `fix/late-segment-method-lists-implementation`。在 JHs-Mac-Studio-Ultra 上写与测。显而易见的 bug 修复，没有提案。
+- **动机**：Xcode 自带的 GameServices 把 `__DATA_DIRTY` 排在 `__DATA` 后面，而 `__DATA` 末尾有一段零填充内存：它占地址，不占文件字节。从那里往后，「离镜像起点多远」就不再等于「在文件的哪个位置」。本库有两处把前者当成了后者，读到别的函数、或者读不出来。dyld cache 与进程内读取不受影响，它们只有一种算法。
+- **关键决策**：
+  - **相对字段一律经读取器换算**：`ReadingContext.advanceAddress(_:by:)`（MachOKitExtensions 3.13.0）知道跨段怎么走。`implementationAddress(in:)` 一族以前是「先算偏移、再转成地址」，等于没有用到读取器，现在直接由读取器走过去。新增 `KeyPathComputedPropertyBody.getterAddress(in:)` / `setterAddress(in:)` 与 `GenericValueMetadataPattern.valueWitnessesAddress(in:)`。
+  - **不带读取器的偏移属性标弃用，不删**：`implementationOffset`、`defaultImplementationOffset`、`getterOffset`、`setterOffset`、`valueWitnessesOffset`。它们没有读取器可问，改不对；下一个破坏性版本删除。
+  - **绝对指针也有同一个毛病**：rebase 给出的是离镜像起点的距离。常量 metadata 靠描述符起名的那一处改用 `resolveRebasedPointer(fileOffset:)`。MachOObjCSection 里所有指针共用的 `resolveRebase` 更隐蔽：它把距离交给 `fileOffset(of:)`，库从地址 0 起，结果碰巧对；可执行文件开头 4 GB 的 `__PAGEZERO` 盖住了每一个这样的距离，被原样还回来，整个镜像一个类都读不出。
+- **落地模块**：`MachOSwiftSection`、`SwiftInspection`、`SwiftObjCInterop`、`SwiftThunkAnalysis`、`SwiftDeclaration`、`SwiftDeclarationRendering`、`SwiftDump`。
+- **关联文档**：[SelfContainedABILayer](SelfContainedABILayer.md)，MachOKitExtensions 的 `Documentations/Internal/ReadingContextAbstraction.md`。没有新术语；命令行没有变化，插件 skill 不用改。
+- **对应版本**：0.29.0 之后，未发版
+
 ## 维护约定
 
 1. **每个非平凡批次结束时必须在本文追加/更新一节**（新工作弧新增一节；延续既有弧则在该节
