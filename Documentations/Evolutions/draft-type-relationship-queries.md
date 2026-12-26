@@ -321,6 +321,8 @@ public struct RelatedType: Hashable, Sendable, Codable {
 public struct RelationshipNode: Hashable, Sendable, Codable {
     public let type: RelatedType
     public let children: [RelationshipNode]
+
+    public init(type: RelatedType, children: [RelationshipNode] = [])
 }
 
 /// What one image's Swift metadata says about how its types relate, and which
@@ -424,7 +426,7 @@ public struct TypeHierarchyRequest: Sendable, Equatable {
     public var report: RelationshipReport
     public var destination: ProductDestination
 
-    public func run(output: some SwiftSectionOutput, environment: SwiftSectionEnvironment) async throws
+    public func run(output: some SwiftSectionOutput) async throws
 }
 
 public struct TypeRelationshipsRequest: Sendable, Equatable {
@@ -435,7 +437,7 @@ public struct TypeRelationshipsRequest: Sendable, Equatable {
     public var report: RelationshipReport
     public var destination: ProductDestination
 
-    public func run(output: some SwiftSectionOutput, environment: SwiftSectionEnvironment) async throws
+    public func run(output: some SwiftSectionOutput) async throws
 }
 
 public enum TypeRelationshipsRequestError: Error, Sendable, Equatable {
@@ -451,11 +453,11 @@ public enum TypeRelationshipsRequestError: Error, Sendable, Equatable {
 
 ```text
 $ swift-section hierarchy NSButton --uses-system-dyld-shared-cache -n AppKit
-NSButton                       AppKit
-  NSControl                    AppKit
-    NSView                     AppKit
-      NSResponder              AppKit
-        NSObject               libobjc.A.dylib
+NSButton           AppKit
+  NSControl        AppKit
+    NSView         AppKit
+      NSResponder  AppKit
+        NSObject   libobjc.A.dylib
 
 $ swift-section relationships NSView --uses-system-dyld-shared-cache -n AppKit --search-image SwiftUI
 // Searched 2 images: AppKit, SwiftUI
@@ -607,7 +609,7 @@ C2. **检查点：搬迁完成且没有变慢变大** —— 依赖：步骤 7�
       - 依赖找不到时这一层只印名字，命令照样成功
       - 同名类型全部列出，各标镜像
     - 验收：`swift run swift-section hierarchy NSButton --uses-system-dyld-shared-cache -n AppKit` → 末行为 `NSObject  libobjc.A.dylib`，退出码 0
-    - 证据：（实现时填）
+    - 证据：退出码 0，末行 `NSObject   libobjc.A.dylib`；协议、struct、`--protocols`、`--json` 各跑过一次，不存在的类型退出码 1。`SwiftSectionKitTests`、`SwiftSectionCommandTests` 与守卫套件退出码 0，改坏七处都有用例变红。release 构建查 `NSButton` 4.7 秒，`SwiftUI.NSHostingView` 10 秒、峰值 170 MB
 12. **`swift-section relationships`** —— `TypeRelationshipsRequest`、`RelationshipsCommand`
     - 依赖：9
     - 行为：
@@ -677,3 +679,6 @@ C3. **检查点：同一个问题，RV 与命令行答案相同** —— 依赖�
 | 2026-12-26 | 同名私有协议先照搬、步骤 9 修 | 重放基准时发现的第 7 处毛病；库按 mangled 名找本来就分得清，搬迁时改成与 RV 相同，免得基准多一处例外 |
 | 2026-12-26 | 第 1 处毛病两个方向一起修 | 别的镜像加上的遵守不只来自分类，也来自 Swift 扩展，祖先树同样漏；只修遵守者会让两个方向的答案不一致 |
 | 2026-12-26 | 步骤 11 改为依赖 C1 | 它只用步骤 6 定下的接口，与 RV 那几步没有共同的文件，和步骤 7 同时做；步骤 9 只改答案、不改接口 |
+| 2026-12-26 | 两个请求的 `run` 不收 `environment` | 用不到它；库里现有的请求也是用得到才收 |
+| 2026-12-26 | `RelationshipNode` 有公开的 init | 命令行的报告要拼走查不直接产出的层级，否则得另写一个形状相同的类型 |
+| 2026-12-26 | 名字只在给定镜像里查一次 | 在补依赖之前查；补完再查，依赖里的同名类型会混进来，结果随碰巧载入了谁而变 |
