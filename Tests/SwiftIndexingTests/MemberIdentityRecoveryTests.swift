@@ -340,7 +340,7 @@ struct MemberIdentityRecoveryTests {
                 """),
                 FixtureSourceFile(name: "Beta.swift", contents: """
                 extension OptimizedStore {
-                    private var cache: String { @inline(never) get { "computed \(total())" } }
+                    private var cache: String { @inline(never) get { "computed " + String(total()) } }
                     public func describeComputed() -> String { cache }
                 }
                 """),

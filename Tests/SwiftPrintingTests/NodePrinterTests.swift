@@ -2,7 +2,7 @@
 @_spi(Support) @testable import SwiftIndexing
 @_spi(Support) @testable import SwiftPrinting
 import Foundation
-import Demangling
+@_spi(Internals) import Demangling
 import Testing
 import Dependencies
 @testable import MachOSwiftSection
