@@ -19,7 +19,7 @@ struct LateSegmentRelativeFieldTests {
     extension Shape { public func area() -> Int { 1 } }
     public struct Box<Element> { var element: Element }
     extension Box: Sequence, IteratorProtocol where Element: Shape { public mutating func next() -> Int? { nil } }
-    open class Animal { var legs = 4; public init() {}; open func walk() -> Int { legs * 3 } }
+    open class Animal { public var legs = 4; public init() {}; open func walk() -> Int { legs * 3 } }
     open class Dog: Animal { override open func walk() -> Int { 5 } }
     nonisolated(unsafe) public var zeroFilledMemory = InlineArray<0x40000, UInt8>(repeating: 0)
     """
@@ -58,7 +58,8 @@ struct LateSegmentRelativeFieldTests {
     @Test func everyWitnessesImplementationIsAFunction() throws {
         let file = try Self.library()
         let functions = try Self.functionAddresses(of: file)
-        let witnesses = try file.swift.protocolConformances.flatMap(\.resilientWitnesses).compactMap { try $0.implementationAddress(in: file.context) }
+        // An associated type's witness is a mangled name, marked by its lowest bit.
+        let witnesses = try file.swift.protocolConformances.flatMap(\.resilientWitnesses).compactMap { try $0.implementationAddress(in: file.context) }.filter { $0.isMultiple(of: 2) }
         #expect(!witnesses.isEmpty)
         #expect(witnesses.allSatisfy { functions.contains($0) }, "\(witnesses.map { String($0, radix: 16) })")
     }
