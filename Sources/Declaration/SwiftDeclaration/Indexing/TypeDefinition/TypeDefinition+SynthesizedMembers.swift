@@ -117,46 +117,10 @@ extension TypeDefinition {
             return isStandardLibraryType(types[0], named: name)
         }
 
-        // A type or context node without its `.type` wrapper and its generic
-        // arguments: the declaration it names.
-        func unboundNode(of typeNode: NodeReference) -> NodeReference {
-            var node = typeNode
-            while true {
-                switch node.kind {
-                case .type, .boundGenericStructure, .boundGenericEnum, .boundGenericClass, .boundGenericOtherNominalType:
-                    guard let child = node.children.first else { return node }
-                    node = child
-                default:
-                    return node
-                }
-            }
-        }
-
-        // Whether two nodes name one declaration, whatever generic arguments
-        // either binds at any level: a parameter of a type nested in a
-        // generic one is spelled `Outer<A>.Inner`, while the member's context
-        // is the unbound `Outer.Inner`. The arguments sit wherever a generic
-        // type stands on the way out, under the extension declaring the type
-        // included (`(extension in M):Array<A>.Cursor`), so every context is
-        // walked, not nominal types alone. All but the context of a
-        // declaration, its name and signature, is compared as it stands.
-        func namesSameDeclaration(_ left: NodeReference, _ right: NodeReference) -> Bool {
-            let left = unboundNode(of: left)
-            let right = unboundNode(of: right)
-            guard left.kind == right.kind, left.children.count == right.children.count else { return false }
-            // `extension(<extending module>, <extended type>, <signature>?)`;
-            // any other declaration's first child is its context.
-            let contextIndex = left.kind == .extension ? 1 : 0
-            guard left.children.count > contextIndex else { return left.structurallyEquals(right) }
-            for (childIndex, (leftChild, rightChild)) in zip(left.children, right.children).enumerated() {
-                let isSame = childIndex == contextIndex ? namesSameDeclaration(leftChild, rightChild) : leftChild.structurallyEquals(rightChild)
-                guard isSame else { return false }
-            }
-            return true
-        }
-
         // Whether both parameters of an operator are the type declaring it —
         // `==`'s witness shape; the context of an extension is its extended type.
+        // A parameter of a type nested in a generic one is spelled
+        // `Outer<A>.Inner`, while the member's context is `Outer.Inner`.
         func comparesOwnType(_ node: NodeReference) -> Bool {
             guard let declarationNode = declarationNode(of: node),
                   let context = declarationNode.children.first,
@@ -164,7 +128,7 @@ extension TypeDefinition {
             else { return false }
             let ownTypeNode = context.kind == .extension ? context.children.dropFirst().first : context
             guard let ownTypeNode else { return false }
-            return types.allSatisfy { namesSameDeclaration($0, ownTypeNode) }
+            return types.allSatisfy { $0.namesSameDeclaration(as: ownTypeNode) }
         }
 
         // The type of the `rawValue` a `RawRepresentable` type has, which is

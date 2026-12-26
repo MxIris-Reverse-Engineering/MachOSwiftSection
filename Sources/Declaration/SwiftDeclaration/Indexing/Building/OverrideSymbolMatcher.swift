@@ -59,7 +59,7 @@ package enum OverrideSymbolMatcher {
         for symbol in symbols {
             if let node = SwiftSymbolIndexStore.shared.demangledNodeReference(for: symbol, in: machO),
                let declarationContextNode = node.declarationContextNode,
-               declarationContextNode.structurallyEquals(typeClassNode),
+               declarationContextNode.namesSameDeclaration(as: typeClassNode),
                !visitedNodes.contains(StructuralNodeReferenceKey(node)) {
                 return .init(symbol: symbol, demangledNode: node)
             }
