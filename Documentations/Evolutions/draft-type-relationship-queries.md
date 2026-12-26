@@ -542,7 +542,7 @@ Release note 要写：`swift-section` 新增 `hierarchy` 与 `relationships`；�
      - 只被引用、没有镜像声明的类型也查得到，镜像为空
      - `counterpart` 来回各走一次得到自己
    - 验收：`swift test --filter TypeRelationshipsTests --skip IntegrationTests` 退出码 0
-   - 证据：同一条命令退出码 0，27 个用例；改坏六处实现后退出码 1，六处都有用例变红；AppKit 与 SwiftUI 的表两种读取器逐条相同（6,082 与 34,837 行），类配对与步骤 4 的名表一条不差（356 与 346）。依赖升到 MachOKit 0.57.100 之后待重跑，随步骤 6 验证
+   - 证据：同一条命令退出码 0，27 个用例；改坏六处实现后退出码 1，六处都有用例变红；AppKit 与 SwiftUI 的表两种读取器逐条相同（6,082 与 34,837 行），类配对与步骤 4 的名表一条不差（356 与 346）。依赖升到 MachOKit 0.57.100 之后随步骤 6 重跑，仍全部通过
 6. **图的走查与裁剪** —— `RelationshipGraph+Queries`、`+Trees`、`+Scope`
    - 依赖：5
    - 行为：
@@ -552,11 +552,11 @@ Release note 要写：`swift-section` 新增 `hierarchy` 与 `relationships`；�
      - Swift 类越过 ObjC 父类继续往上，父类未索引时用 class object 的记录补齐
      - 裁剪后只留目标镜像的类型和通向它们的节点
    - 验收：同上套件退出码 0；用现编的双镜像 fixture，不依赖系统框架
-   - 证据：（实现时填）
+   - 证据：`swift test --filter TypeRelationshipsTests --filter SwiftIndexingTests --filter SwiftObjCInteropTests --filter SwiftSpecializationTests --filter Scan` 退出码 0，其中新增 29 个用例；改坏十三处实现后退出码 1，每处都有用例变红
 
 C1. **检查点：库能独立回答 RV 的全部关系问题** —— 依赖：步骤 6
    - 验收：写一个只用两个库的测试，在 Foundation、AppKit、SwiftUI 上重放步骤 1 的锚点 → 两种读取器都与进程内基准逐条相同，只有 `hierarchy` 一节与 `__C.CALayer` 那一行例外
-   - 证据：（实现时填）
+   - 证据：主会话重跑 `swift test --filter TypeRelationshipsTests --filter Scan`（含一次性的重放测试）退出码 0；两种读取器各比 125 节、5,525 行，逐条相同，例外只有没比的 `hierarchy` 25 行与 `__C.CALayer` 1 行。五个镜像上查 `NSObject` 的全部后代（3,538 个节点）约 50 毫秒，debug 构建
 
 7. **RV 改查图** —— RV 的 graph store、两个 resolver、两个包装索引器、两个 factory
    - 依赖：C1
@@ -600,7 +600,7 @@ C2. **检查点：搬迁完成且没有变慢变大** —— 依赖：步骤 7�
     - 验收：`RuntimeInspectorHierarchyTests` 与新增的一致性用例退出码 0；与旧路径在 AppKit、SwiftUI 上逐类对比，差异只有四种：类名写法、进程内的泛型类、进程内纯 Swift 类少一层 `Swift._SwiftObject`、离线越过 ObjC 父类之后的几层
     - 证据：（实现时填）
 11. **`swift-section hierarchy`** —— `TypeHierarchyRequest`、`HierarchyCommand`
-    - 依赖：9
+    - 依赖：C1
     - 行为：
       - 类、协议、struct、enum 各印各的形状，`--protocols` 加上每层采纳的协议
       - 父类在依赖镜像里时只索引声明它的那个镜像
@@ -676,3 +676,4 @@ C3. **检查点：同一个问题，RV 与命令行答案相同** —— 依赖�
 | 2026-12-26 | 祖先树与细化协议不排序 | 保持 metadata 的记录顺序，与 RV 相同；其余列表与层级照旧按限定名排 |
 | 2026-12-26 | 同名私有协议先照搬、步骤 9 修 | 重放基准时发现的第 7 处毛病；库按 mangled 名找本来就分得清，搬迁时改成与 RV 相同，免得基准多一处例外 |
 | 2026-12-26 | 第 1 处毛病两个方向一起修 | 别的镜像加上的遵守不只来自分类，也来自 Swift 扩展，祖先树同样漏；只修遵守者会让两个方向的答案不一致 |
+| 2026-12-26 | 步骤 11 改为依赖 C1 | 它只用步骤 6 定下的接口，与 RV 那几步没有共同的文件，和步骤 7 同时做；步骤 9 只改答案、不改接口 |
