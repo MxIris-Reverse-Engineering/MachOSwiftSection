@@ -299,7 +299,8 @@ extension Package.Dependency {
             // class's members when it is printed, through the
             // `ObjCResolutionSession` that `objc dump` shares across a run
             // (RuntimeViewer's proposal 0127-index-memory-slimming).
-            "0.10.105" ..< "0.11.0",
+            // 0.10.107 is the first release that builds with MachOKit 0.57.100.
+            "0.10.107" ..< "0.11.0",
         ),
     )
 }
