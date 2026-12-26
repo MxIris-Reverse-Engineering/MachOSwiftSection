@@ -605,7 +605,7 @@ C2. **检查点：搬迁完成且没有变慢变大** —— 依赖：步骤 7�
       - `hierarchy(for:)` 仍以类自身开头，其后与 `superclassChain` 逐层一致，两种读取器相同
       - C++ 类的链不变
       - 泛型类在进程内也给出父类链（旧路径返回空），离线读取器越过第一个 ObjC 父类继续往上（旧路径停在那里）
-    - 验收：`RuntimeInspectorHierarchyTests` 与新增的一致性用例退出码 0；与旧路径在 AppKit、SwiftUI 上逐类对比，差异只有四种：类名写法、进程内的泛型类、进程内纯 Swift 类少一层 `Swift._SwiftObject`、离线越过 ObjC 父类之后的几层
+    - 验收：`RuntimeInspectorHierarchyTests` 与新增的一致性用例退出码 0；与旧路径在 AppKit、SwiftUI 上逐类对比，差异只有六种：类名写法、进程内的泛型类、进程内 C 导入的 CF 类（原来为空，现在给出自身）、进程内纯 Swift 类少一层 `Swift._SwiftObject`、同样的类从 ObjC 一面问少一层 `_TtCs12_SwiftObject`、离线越过 ObjC 父类之后的几层
     - 证据：（实现时填）
 11. **`swift-section hierarchy`** —— `TypeHierarchyRequest`、`HierarchyCommand`
     - 依赖：C1
@@ -705,3 +705,4 @@ C3. **检查点：同一个问题，RV 与命令行答案相同** —— 依赖�
 | 2026-12-27 | 图里加一张名字索引 | 修完第 1 处毛病后每一层都要问全部镜像，多放 400 个镜像时查 `NSObject` 的后代要 2.3 秒；有了索引降到 0.06 秒，按镜像数线性增长 |
 | 2026-12-27 | 退回限定名只在 mangled 名没有声明时用 | 五个系统镜像里需要退回的是 0 条；留着这条路是防两个镜像把同一个协议的 mangled 名拼得不一样 |
 | 2026-12-27 | MOS 的关系表多两个公开接口 | `categoryAdoptedProtocolNames(ofClassNamed:)` 给祖先树用，`categoryAdopterNames` 给名字索引用 |
+| 2026-12-27 | 继承链合一允许的差异由四种加到六种 | 动手前逐类比出另外两种：进程内的 CF 类原来为空，注册给 ObjC 的纯 Swift 类从 ObjC 一面问也列出 Swift 的根类。两种都直接来自「以类自身开头、其后与父类链一致」这条规则 |
