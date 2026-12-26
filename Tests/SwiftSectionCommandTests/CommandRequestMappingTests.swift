@@ -274,6 +274,48 @@ struct CommandRequestMappingTests {
         #expect(try EvolutionCommand.parse(flags + ["old.dylib", "new.dylib"]).makeRequest().report == expectedReport)
     }
 
+    // MARK: - hierarchy
+
+    @Test("hierarchy takes the type name, then the image, and defaults to text on the output")
+    func hierarchyDefaults() throws {
+        let request = try HierarchyCommand.parse(["NSButton", "--uses-system-dyld-shared-cache", "-n", "AppKit"]).makeRequest()
+        #expect(request == TypeHierarchyRequest(typeName: "NSButton", source: .systemDyldSharedCache(image: .name("AppKit"))))
+        #expect(!request.includesAdoptedProtocols)
+    }
+
+    @Test("hierarchy flags reach their fields")
+    func hierarchyFlags() throws {
+        let directoryPath = FileManager.default.temporaryDirectory.path
+        let request = try HierarchyCommand.parse([
+            "SwiftUI.View", "/tmp/Sample", "-a", "arm64e", "--dependency-search-path", directoryPath,
+            "--protocols", "--json", "--output-path", "out.json",
+        ]).makeRequest()
+        #expect(request == TypeHierarchyRequest(
+            typeName: "SwiftUI.View",
+            source: .file(path: "/tmp/Sample", architecture: .arm64e),
+            dependencySearchPaths: [DependencySearchPath(classifyingPath: directoryPath)],
+            includesAdoptedProtocols: true,
+            report: .json,
+            destination: .file(path: "out.json")
+        ))
+    }
+
+    @Test("hierarchy without a type name is a usage error, without an image the usual one")
+    func hierarchyRequiredArguments() throws {
+        #expect(throws: (any Error).self) { try HierarchyCommand.parse([]) }
+        let command = try HierarchyCommand.parse(["NSButton"])
+        #expect(performing: { _ = try command.makeRequest() }, throws: { error in
+            (error as? SwiftSectionCommandError)?.errorDescription?.hasPrefix("The filePath is required") == true
+        })
+    }
+
+    @Test("hierarchy rejects a search path that does not exist")
+    func hierarchyMissingSearchPath() throws {
+        #expect(throws: (any Error).self) {
+            try HierarchyCommand.parse(["NSButton", "/tmp/Sample", "--dependency-search-path", "/nonexistent/\(UUID().uuidString)"])
+        }
+    }
+
     // MARK: - objc
 
     @Test("objc dump passes the image description the caller typed")

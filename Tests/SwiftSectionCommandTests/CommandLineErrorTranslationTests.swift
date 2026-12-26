@@ -66,6 +66,13 @@ struct CommandLineErrorTranslationTests {
         #expect((CommandLineErrorTranslation.translated(error) as? ValidationError)?.message == expectedMessage)
     }
 
+    @Test("A type hierarchy cannot find is a plain failure whose message lists the images searched")
+    func typeNotFound() {
+        let translated = CommandLineErrorTranslation.translated(TypeRelationshipsRequestError.typeNotFound(name: "Missing", searchedImagePaths: ["/usr/lib/libobjc.A.dylib"]))
+        #expect(SwiftSectionCommand.exitCode(for: translated) == .failure)
+        #expect(SwiftSectionCommand.message(for: translated) == "No class, protocol, struct or enum named 'Missing' in the image searched: /usr/lib/libobjc.A.dylib")
+    }
+
     @Test("Errors the command line never reworded pass through unchanged")
     func unrelatedErrorsPassThrough() {
         let translated = CommandLineErrorTranslation.translated(ObjCDeclarationLookupError.declarationNotFound("NSString"))

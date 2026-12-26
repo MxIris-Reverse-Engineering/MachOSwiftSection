@@ -1002,6 +1002,7 @@ extension Target {
             .target(.SwiftDiffing),
             .target(.SwiftInterface),
             .target(.SwiftPrivateDiscriminators),
+            .target(.TypeRelationships),
             .target(.SwiftTypeNameResolution),
             // `APINotesFile`, which checks `--supplementary-apinotes` paths.
             .product(name: "TypeIndexing", package: "swift-type-indexing", condition: .when(platforms: [.macOS])),
@@ -1414,6 +1415,9 @@ extension Target {
             // `MultilineTypeFormatting`, which the `dump` and `interface`
             // requests take.
             .target(.SwiftDeclarationRendering),
+            // `RelatedType` and `RelationshipNode`, which the JSON of a
+            // relationship request decodes as.
+            .target(.TypeRelationships),
             .product(.Semantic),
             .product(.OutputTransformer),
             .product(name: "ObjCDiffing", package: "MachOObjCSection"),

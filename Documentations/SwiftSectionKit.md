@@ -55,6 +55,7 @@ if outcome.hasBreakingChange == true {
 | `ABISnapshotRequest` | `swift-section snapshot` | the `ABISnapshotDocument` |
 | `ABIDiffRequest` | `swift-section diff` | `ABIDiffOutcome` (the diff, `hasBreakingChange`) |
 | `ABIEvolutionRequest` | `swift-section evolution` | `ABIEvolutionOutcome` (the evolution, `hasBreakingChange`) |
+| `TypeHierarchyRequest` | `swift-section hierarchy` | — |
 | `TransformerTokensRequest`, `TransformerTemplatesRequest`, `TransformerConfigurationRequest` | `swift-section transformer tokens / templates / config` | — |
 | `ObjCDumpRequest` | `swift-section objc dump` | `ObjCDumpRequest.Outcome` (what was found) |
 | `ObjCInterfaceRequest` | `swift-section objc interface` | — |
@@ -74,6 +75,23 @@ let interface = formatting.format(try await printer.printTypeDefinition(definiti
 Formatting only adds line breaks and indentation; text, semantic types, identifiers and every visibility, definition and annotation region stay as printed, and a nested definition taken out of a formatted parent reads as that definition printed and formatted on its own.
 
 `DumpRequest` takes `witnessImplementationProviderFactory`, the seam through which a host adds, under every function-kind protocol witness, lines saying where its witness table slot or resilient record leads. The factory receives the request's `MachOSource` and the loaded `MachOFile` and is called once, before the first declaration prints; the provider it returns is asked once per witness, so it should have read the whole image by then. This package ships no factory and the command line sets none; with none, no slot is read and the dump is unchanged. A factory that throws leaves a warning and a dump without witness lines, except that a `CancellationError` it throws stops the dump.
+
+`TypeHierarchyRequest` reports what a type derives from: a class's superclasses (with the protocols each adopts, given `includesAdoptedProtocols`), the protocols a protocol refines, or the ones a struct or enum conforms to. It indexes the image it is given, then only those dependencies that declare a level, found by their export tries; a level whose image is not found stays in the report without one, and a warning names it. `RelationshipReport` picks the form. The JSON is one object with `formatVersion`, `searchedImagePaths` (every image that was indexed) and `results`, whose `type` and `nodes` decode as `RelatedType` and `RelationshipNode` of the `TypeRelationships` product:
+
+```swift
+import TypeRelationships
+
+struct HierarchyDocument: Decodable {
+    struct Result: Decodable {
+        let type: RelatedType
+        let nodes: [RelationshipNode]
+    }
+
+    let formatVersion: Int
+    let searchedImagePaths: [String]
+    let results: [Result]
+}
+```
 
 A binary is named by a `MachOSource` — a thin or fat file, an image inside a dyld shared cache file, or an image of the running system's cache. `snapshot`, `diff` and `evolution` take `SnapshotSource.path`, which may name a binary or a snapshot document; the file's first non-whitespace byte tells them apart, as on the command line.
 
@@ -96,7 +114,7 @@ Where the command line prints a diagnostic is the command line's business: it wr
 
 ## Errors
 
-Thrown errors are worded without naming command-line options: `MachOSourceError` (a fat binary without an architecture, a missing slice, a cache image that is not there), `SnapshotSourceError.binaryRequired(path:)` (a snapshot document handed to an annotated interface), `AvailabilityPlatformInferenceError` (an annotated evolution asked to infer its `@available` platform, when an input's platform has no `@available` name or the inputs' platforms differ), `ObjCDeclarationLookupError`. Errors from the layers below — a missing file, a snapshot document of an unsupported format version, `ABIEvolutionError.labelCountMismatch` — pass through unchanged.
+Thrown errors are worded without naming command-line options: `MachOSourceError` (a fat binary without an architecture, a missing slice, a cache image that is not there), `SnapshotSourceError.binaryRequired(path:)` (a snapshot document handed to an annotated interface), `AvailabilityPlatformInferenceError` (an annotated evolution asked to infer its `@available` platform, when an input's platform has no `@available` name or the inputs' platforms differ), `ObjCDeclarationLookupError`, `TypeRelationshipsRequestError.typeNotFound(name:searchedImagePaths:)`. Errors from the layers below — a missing file, a snapshot document of an unsupported format version, `ABIEvolutionError.labelCountMismatch` — pass through unchanged.
 
 `swift-section` translates the first group back into the wording it has always printed, and reports a usage mistake as a validation error (exit code 64). A host that wants its own wording does the same.
 
@@ -106,4 +124,4 @@ Thrown errors are worded without naming command-line options: `MachOSourceError`
 
 ## Source compatibility
 
-`SwiftSectionKit` is distributed as source, like the rest of the package. New request fields arrive with default values, so existing calls keep compiling. The enums a caller constructs — `ABIDiffRequest.Report`, `DumpSection`, `ObjCDeclarationKind` and the like — may gain cases in a later release; build them, but do not rely on switching over them exhaustively. So may `DumpedDeclaration`, which a host only receives.
+`SwiftSectionKit` is distributed as source, like the rest of the package. New request fields arrive with default values, so existing calls keep compiling. The enums a caller constructs — `ABIDiffRequest.Report`, `RelationshipReport`, `DumpSection`, `ObjCDeclarationKind` and the like — may gain cases in a later release; build them, but do not rely on switching over them exhaustively. So may `DumpedDeclaration`, which a host only receives.

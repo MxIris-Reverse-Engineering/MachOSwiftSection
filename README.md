@@ -220,7 +220,7 @@ You can get the swift-section CLI tool in three ways:
 
 ### Usage
 
-The swift-section CLI tool provides seven subcommands: `dump`, `interface`, `diff`, `snapshot`, `evolution`, `transformer` and `objc` — the Objective-C side, with five subcommands of its own. As of 0.29.0, disassembly and code cross-references (`refs`, `symbolicate`, `functions`, `disassemble`) are no longer part of this repository.
+The swift-section CLI tool provides eight subcommands: `dump`, `interface`, `diff`, `snapshot`, `evolution`, `hierarchy`, `transformer` and `objc` — the Objective-C side, with five subcommands of its own. As of 0.29.0, disassembly and code cross-references (`refs`, `symbolicate`, `functions`, `disassemble`) are no longer part of this repository.
 
 > [!IMPORTANT]
 > As of 0.10.0, when the input is a fat / universal binary you must pass `--architecture <arch>`. The tool no longer picks a default slice silently.
@@ -594,6 +594,27 @@ Add `--emit-available` to also spell a lifecycle as a genuine attribute: a decla
 swift-section evolution --interface --emit-available v17/Foo.dylib v18/Foo.dylib v26/Foo.dylib --labels 17.0,18.0,26.0
 swift-section evolution --interface --emit-available --platform macCatalyst v17/Foo v18/Foo v26/Foo --labels 17.0,18.0,26.0
 ```
+
+#### hierarchy - Show What a Type Derives From
+
+Print a class's superclasses, the protocols a protocol refines, or the protocols a struct or enum conforms to, each beside the image declaring it. The chain is followed across images and across the boundary between Objective-C and Swift, and only the linked images that declare a level are indexed.
+
+```bash
+swift-section hierarchy NSButton --uses-system-dyld-shared-cache -n AppKit
+# NSButton           AppKit
+#   NSControl        AppKit
+#     NSView         AppKit
+#       NSResponder  AppKit
+#         NSObject   libobjc.A.dylib
+
+# Also the protocols each class adopts, on lines starting with "protocol"
+swift-section hierarchy NSButton --protocols --uses-system-dyld-shared-cache -n AppKit
+
+# JSON, and a standalone binary whose superclasses are in a framework beside it
+swift-section hierarchy MyApp.SidePanel --json --dependency-search-path /path/to/Kit.framework/Kit /path/to/MyApp
+```
+
+The name is an Objective-C runtime name, a Swift type's qualified name or its own name, or a mangled name; every type of that name is printed. The type may be one the image only refers to. `-` in place of an image means the image declaring that level was not found: name it with `--dependency-search-path`. A name the image does not have at all is an error.
 
 #### transformer - Customize Comment Formats
 

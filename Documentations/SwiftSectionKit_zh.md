@@ -55,6 +55,7 @@ if outcome.hasBreakingChange == true {
 | `ABISnapshotRequest` | `swift-section snapshot` | `ABISnapshotDocument` |
 | `ABIDiffRequest` | `swift-section diff` | `ABIDiffOutcome`（diff 本身与 `hasBreakingChange`） |
 | `ABIEvolutionRequest` | `swift-section evolution` | `ABIEvolutionOutcome`（evolution 本身与 `hasBreakingChange`） |
+| `TypeHierarchyRequest` | `swift-section hierarchy` | — |
 | `TransformerTokensRequest`、`TransformerTemplatesRequest`、`TransformerConfigurationRequest` | `swift-section transformer tokens / templates / config` | — |
 | `ObjCDumpRequest` | `swift-section objc dump` | `ObjCDumpRequest.Outcome`（找到了什么） |
 | `ObjCInterfaceRequest` | `swift-section objc interface` | — |
@@ -74,6 +75,23 @@ let interface = formatting.format(try await printer.printTypeDefinition(definiti
 格式化只加换行和缩进；文字、semantic type、identifier 以及各种 visibility / definition / annotation region 都和打印时一样，从格式化过的父定义里取出的嵌套定义，等于这个定义单独打印再格式化。
 
 `DumpRequest` 收 `witnessImplementationProviderFactory`：宿主经它在每个函数类 protocol witness 下面加几行，写出它的 witness table 槽位或 resilient 记录通向哪里。工厂收请求的 `MachOSource` 与加载出的 `MachOFile`，在打印第一个声明之前调用一次；它返回的 provider 每个 witness 问一次，所以此前就该读完整个镜像。本库不带工厂，命令行也不设；不设时不读任何槽位，dump 不变。工厂抛错时报一条 warning，dump 照常打印、不带 witness 行；它抛 `CancellationError` 时 dump 随之停下。
+
+`TypeHierarchyRequest` 报告一个类型从哪来：类的父类链（给了 `includesAdoptedProtocols` 时每一层也列出采纳的协议）、协议细化的协议、struct 或 enum 遵守的协议。它索引给定的镜像，之后只索引声明了某一层的那些依赖，靠导出表找到它们；找不到镜像的那一层仍留在报告里、不带镜像，并有一条警告点名。`RelationshipReport` 选输出形式。JSON 是一个对象，有 `formatVersion`、`searchedImagePaths`（索引过的全部镜像）与 `results`；每个结果的 `type` 与 `nodes` 可以解码成 `TypeRelationships` 这个 product 的 `RelatedType` 与 `RelationshipNode`：
+
+```swift
+import TypeRelationships
+
+struct HierarchyDocument: Decodable {
+    struct Result: Decodable {
+        let type: RelatedType
+        let nodes: [RelationshipNode]
+    }
+
+    let formatVersion: Int
+    let searchedImagePaths: [String]
+    let results: [Result]
+}
+```
 
 二进制用 `MachOSource` 指明：瘦或胖的文件、dyld shared cache 文件里的一个镜像、或运行系统 cache 里的一个镜像。`snapshot`、`diff`、`evolution` 收 `SnapshotSource.path`，它可以指向二进制，也可以指向 snapshot 文档；和命令行一样，按文件第一个非空白字节区分。
 
@@ -96,7 +114,7 @@ let interface = formatting.format(try await printer.printTypeDefinition(definiti
 
 ## 错误
 
-抛出的错误不提命令行选项：`MachOSourceError`（胖二进制没给架构、没有那个切片、cache 里没有那个镜像）、`SnapshotSourceError.binaryRequired(path:)`（把 snapshot 文档交给了 annotated interface）、`AvailabilityPlatformInferenceError`（让 annotated evolution 从输入推断 `@available` 平台，可某个输入的平台在 `@available` 里没有名字，或者输入之间平台不一致）、`ObjCDeclarationLookupError`。来自下层的错误原样透传——文件不存在、snapshot 文档格式版本不支持、`ABIEvolutionError.labelCountMismatch`。
+抛出的错误不提命令行选项：`MachOSourceError`（胖二进制没给架构、没有那个切片、cache 里没有那个镜像）、`SnapshotSourceError.binaryRequired(path:)`（把 snapshot 文档交给了 annotated interface）、`AvailabilityPlatformInferenceError`（让 annotated evolution 从输入推断 `@available` 平台，可某个输入的平台在 `@available` 里没有名字，或者输入之间平台不一致）、`ObjCDeclarationLookupError`、`TypeRelationshipsRequestError.typeNotFound(name:searchedImagePaths:)`。来自下层的错误原样透传——文件不存在、snapshot 文档格式版本不支持、`ABIEvolutionError.labelCountMismatch`。
 
 `swift-section` 把第一类错误翻译回它一直打印的文案，并把用法错误报成 validation error（退出码 64）。宿主想用自己的措辞，也照这样做。
 
@@ -106,4 +124,4 @@ let interface = formatting.format(try await printer.printTypeDefinition(definiti
 
 ## 源码兼容性
 
-`SwiftSectionKit` 和包里其他模块一样以源码分发。请求的新字段一律带默认值，已有的调用照常编译。调用方构造的 enum——`ABIDiffRequest.Report`、`DumpSection`、`ObjCDeclarationKind` 之类——以后的版本可能加 case；可以构造它们，但不要依赖对它们做穷举 `switch`。宿主只接收不构造的 `DumpedDeclaration` 也一样。
+`SwiftSectionKit` 和包里其他模块一样以源码分发。请求的新字段一律带默认值，已有的调用照常编译。调用方构造的 enum——`ABIDiffRequest.Report`、`RelationshipReport`、`DumpSection`、`ObjCDeclarationKind` 之类——以后的版本可能加 case；可以构造它们，但不要依赖对它们做穷举 `switch`。宿主只接收不构造的 `DumpedDeclaration` 也一样。
