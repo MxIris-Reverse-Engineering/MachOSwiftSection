@@ -323,8 +323,10 @@ struct MemberIdentityRecoveryTests {
     /// The stored property's type is declared in a constrained extension: the
     /// field record and the accessor spell its name differently, neither says
     /// for certain that the two variables' types differ, and the computed one,
-    /// having a setter, passed for the stored one.
-    @Test func aStoredPropertyOfATypeInAConstrainedExtensionKeepsItsAccessors() async throws {
+    /// having a setter, passed for the stored one. Within a container the
+    /// containers are the same type and only what they hold differs.
+    @Test(arguments: ["", "?"])
+    func aStoredPropertyOfATypeInAConstrainedExtensionKeepsItsAccessors(suffix: String) async throws {
         let library = try FixtureCompiler.shared.dynamicLibrary(
             named: "SameNamedConstrainedExtensionTypeFixture",
             language: .swift,
@@ -338,15 +340,15 @@ struct MemberIdentityRecoveryTests {
                 """),
                 FixtureSourceFile(name: "Alpha.swift", contents: """
                 public final class Store {
-                    private let cache: Box<Int>.Inner = Box<Int>.Inner()
+                    private let cache: Box<Int>.Inner\(suffix) = Box<Int>.Inner()
                     public init() {}
-                    public func describe() -> Box<Int>.Inner { cache }
+                    public func describe() -> Box<Int>.Inner\(suffix) { cache }
                 }
                 """),
                 FixtureSourceFile(name: "Beta.swift", contents: """
                 extension Store {
-                    private var cache: String { get { "computed" } set { print(newValue) } }
-                    public func describeComputed() -> String { cache = "x"; return cache }
+                    private var cache: String\(suffix) { get { "computed" } set { print(newValue as Any) } }
+                    public func describeComputed() -> String\(suffix) { cache = "x"; return cache }
                 }
                 """),
             ],

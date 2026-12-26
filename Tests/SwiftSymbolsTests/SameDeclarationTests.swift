@@ -5,7 +5,7 @@ import Testing
 /// `namesSameDeclaration(as:)` decides whether a symbol and a context
 /// descriptor speak of one type (evolution proposal
 /// `members-of-types-in-constrained-extensions`). The symbols here are what
-/// the compiler emitted for two small libraries, the descriptor side is built
+/// the compiler emitted for three small libraries, the descriptor side is built
 /// the way `SymbolicDemangler` reads the same type's descriptor.
 @Suite
 struct SameDeclarationTests {
@@ -37,6 +37,10 @@ struct SameDeclarationTests {
             parameter(index),
             Node.create(kind: .type, child: declaration(protocolName, kind: .protocol, in: module(moduleName))),
         ])
+    }
+
+    private static func equality(ofParameter index: UInt64, to type: Node) -> Node {
+        Node.create(kind: .dependentGenericSameTypeRequirement, children: [parameter(index), type])
     }
 
     private static func bound(_ type: Node, to arguments: [Node]) -> Node {
@@ -76,6 +80,7 @@ struct SameDeclarationTests {
     private static let bounded = declaration("Bounded", in: module("Causes"))
     private static let tied = declaration("Tied", in: module("Inverse"))
     private static let owner = declaration("Owner", in: module("Inverse"))
+    private static let outer = declaration("Outer", in: module("Nested"))
     private static let integer = Node.create(kind: .type, child: declaration("Int", in: module("Swift")))
 
     static let spellings = [
@@ -98,9 +103,9 @@ struct SameDeclarationTests {
             descriptorNode: declaration("MarkerProtocol", in: extended(free, in: "Causes"))
         ),
         Spelling(
-            testDescription: "the descriptor binds the extended type's arguments",
-            functionSymbol: "$s7Inverse4TiedVAASiRs_rlE4SameV7presentyyF",
-            descriptorNode: declaration("Same", in: extended(bound(tied, to: [parameter(0), integer]), in: "Inverse"))
+            testDescription: "the descriptor binds the arguments of the type around the extended one",
+            functionSymbol: "$s6Nested5OuterV6MiddleVAASiRszlE7InBoundV7presentyyF",
+            descriptorNode: declaration("InBound", in: extended(declaration("Middle", in: bound(outer, to: [integer])), in: "Nested", where: [equality(ofParameter: 0, to: integer)]))
         ),
         Spelling(
             testDescription: "the constraints are on associated types",
@@ -135,6 +140,37 @@ struct SameDeclarationTests {
         let cursor = Self.declaration("Cursor", in: Self.extended(array, in: "Client"))
         let constrained = Self.extended(cursor, in: "Client", where: [Self.conformance(ofParameter: 0, to: "Hashable", in: "Swift")])
         #expect(Self.nameSameDeclaration(Self.declaration("Mark", in: cursor), Self.declaration("Mark", in: constrained)) == [true, true, true, true])
+    }
+
+    // MARK: - Types with arguments
+
+    /// A field record's type and an accessor's, compared with what the type
+    /// is made of: a container alone says nothing about its element.
+    @Test func typesOfTheSameArgumentsAreOne() async throws {
+        let symbolNode = try await Self.declaringType(ofFunctionSymbol: "$s6Causes4FreeVA2A6MarkerRzlE14WholeSignatureV7presentyyF")
+        let descriptorNode = Self.declaration("WholeSignature", in: Self.extended(Self.free, in: "Causes", where: [Self.conformance(ofParameter: 0, to: "Marker", in: "Causes")]))
+        let array = Self.declaration("Array", in: Self.module("Swift"))
+        let string = Node.create(kind: .type, child: Self.declaration("String", in: Self.module("Swift")))
+        func isSameType(_ left: Node, _ right: Node) -> [Bool] {
+            [
+                NodeReference(interning: left).namesSameType(as: NodeReference(interning: right)),
+                NodeReference(interning: right).namesSameType(as: NodeReference(interning: left)),
+            ]
+        }
+        func arrayOf(_ element: Node) -> Node {
+            Self.bound(array, to: [Node.create(kind: .type, child: element)])
+        }
+        func pair(_ first: Node, _ second: Node) -> Node {
+            Node.create(kind: .tuple, children: [first, second].map { Node.create(kind: .tupleElement, child: Node.create(kind: .type, child: $0)) })
+        }
+        #expect(isSameType(symbolNode, descriptorNode) == [true, true])
+        #expect(isSameType(arrayOf(symbolNode), arrayOf(descriptorNode)) == [true, true])
+        #expect(isSameType(arrayOf(arrayOf(symbolNode)), arrayOf(arrayOf(descriptorNode))) == [true, true])
+        #expect(isSameType(pair(symbolNode, string), pair(descriptorNode, string)) == [true, true])
+        #expect(isSameType(arrayOf(symbolNode), Self.bound(array, to: [string])) == [false, false])
+        #expect(isSameType(arrayOf(symbolNode), descriptorNode) == [false, false])
+        #expect(isSameType(pair(symbolNode, string), pair(string, descriptorNode)) == [false, false])
+        #expect(isSameType(Self.bound(array, to: [string]), Self.bound(array, to: [Self.integer])) == [false, false])
     }
 
     // MARK: - Different declarations

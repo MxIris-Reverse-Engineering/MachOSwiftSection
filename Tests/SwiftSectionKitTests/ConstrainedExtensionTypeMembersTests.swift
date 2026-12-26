@@ -31,6 +31,9 @@ struct ConstrainedExtensionTypeMembersTests {
     public struct Pair<First, Second> { public init() {} }
     public struct Tied<Element: Equatable, Other> { public init() {} }
     public struct Owner<Value: ~Copyable>: ~Copyable { public init() {} }
+    public struct Outer<Value> { public struct Middle {} }
+    extension Array { public struct Segment {} }
+    extension Optional { public struct Segment {} }
 
     // The symbol writes the whole signature, its parameter count included.
     extension Free where Value: Marker {
@@ -44,9 +47,22 @@ struct ConstrainedExtensionTypeMembersTests {
     extension Free where Value: Sendable {
         public class MarkerProtocol { public init() {}; public func present() {}; public var label: Int { 1 }; public final var fixed = 1; public var moving = 1 }
     }
-    // The descriptor binds the extended type's argument.
+    // The same, beside a same-type requirement.
     extension Tied where Other == Int {
-        public struct Bound { public init() {}; public func present() {}; public var label: Int { 1 } }
+        public struct SameType { public init() {}; public func present() {}; public var label: Int { 1 } }
+    }
+    // The extended type is nested, and the descriptor binds the arguments of
+    // the type around it.
+    extension Outer.Middle where Value == Int {
+        public struct BoundOutside { public init() {}; public func present() {}; public var label: Int { 1 } }
+    }
+    // The same around a type printed as sugar, `[A].Segment.UnderSugar`: not
+    // even the printed names agree.
+    extension Array.Segment where Element: Marker {
+        public struct UnderSugar { public init() {}; public func present() {}; public var label: Int { 1 } }
+    }
+    extension Optional.Segment where Wrapped: Marker {
+        public struct UnderOptional { public init() {}; public func present() {}; public var label: Int { 1 } }
     }
     // The descriptor names the protocol of an associated type.
     extension Tied where Other: Holding, Other.Item: Hashable, Other.Rest.Item == Int {
@@ -75,7 +91,8 @@ struct ConstrainedExtensionTypeMembersTests {
     """
 
     private static let spelledTypeNames = [
-        "WholeSignature", "Shortened", "MarkerProtocol", "Bound", "Associated",
+        "WholeSignature", "Shortened", "MarkerProtocol", "SameType", "Associated",
+        "BoundOutside", "UnderSugar", "UnderOptional",
         "InSymbolExtension", "InDescriptorExtension", "Implied", "TwoParameters", "InImportedClass",
     ]
 
