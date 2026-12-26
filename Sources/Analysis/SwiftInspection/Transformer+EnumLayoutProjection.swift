@@ -44,7 +44,7 @@ extension Transformer.SwiftEnumLayout.CaseInput {
             patternNote = ""
         case .unresolvedExtraInhabitant:
             isPatternUnresolved = true
-            patternNote = "the exact bytes depend on the payload type's extra-inhabitant scheme and were not resolved offline (the in-process runtime path resolves them)"
+            patternNote = "the exact bytes depend on the payload type's extra-inhabitant scheme, which is not known for this payload offline (the in-process runtime path resolves them)"
         }
         self.init(
             caseIndex: caseProjection.caseIndex,

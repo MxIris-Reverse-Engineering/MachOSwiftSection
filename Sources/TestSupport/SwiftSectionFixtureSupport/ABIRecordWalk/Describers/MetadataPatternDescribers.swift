@@ -55,6 +55,7 @@ extension ABIRecordWalker {
             record.described("metadataKind") { pattern.metadataKind }
             record.value("valueWitnessesIsIndirect") { pattern.valueWitnessesIsIndirect }
             record.position("valueWitnessesOffset") { pattern.valueWitnessesOffset }
+            record.position("valueWitnessesAddress") { try pattern.valueWitnessesAddress(in: context) }
             record.child { describeGenericMetadataPattern(pattern) }
         }
     }

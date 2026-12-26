@@ -1,0 +1,280 @@
+import MachOKit
+import MachOSwiftSection
+@_spi(Internals) import SwiftInspection
+import Demangling
+
+/// Which bytes a type's extra inhabitants are written in, for the resolver —
+/// `layout(forTypeNode:in:)` only counts them.
+///
+/// The rules are IRGen's (`getFixedExtraInhabitantValue` of each type info),
+/// which the runtime's value witnesses repeat; they are part of the ABI, the same
+/// from Swift 5.0 on. This walks the type a second time instead of carrying the
+/// bytes along in `StaticTypeLayout`, and answers only when it counts as many as
+/// the layout does. That catches a leaf rule that does not fit its type, on either
+/// side. It does **not** catch a layout that is wrong itself: field offsets and
+/// the choice of the field that lends its extra inhabitants come from the layout,
+/// and move with it. Nor does it catch a type whose compiler disagrees with itself
+/// (`referenceStorageRun(forNode:in:)`), which is refused by name, or one whose
+/// records mislead the layout engine: whoever asks here checks them first
+/// (`StoredFieldRecords.swift`).
+extension StaticTypeLayoutResolver {
+    /// The extra inhabitants of a type, `nil` for one that has none. Throws an
+    /// `ExtraInhabitantError` or a `LayoutResolutionError` when they are not known.
+    func extraInhabitantRun(forTypeNode typeNode: Node, in originImage: ImageReference<MachO>) throws -> ExtraInhabitantRun? {
+        let cpuType = originImage.machO.header.cpuType
+        guard Self.layoutEngineCovers(cpuType) else { throw ExtraInhabitantError.unsupportedArchitecture }
+        let layoutCount = try layout(forTypeNode: typeNode, in: originImage).extraInhabitantCount
+        guard layoutCount > 0 else { return nil }
+        guard cpuType == .arm64 else { throw ExtraInhabitantError.unsupportedArchitecture }
+        let run = try derivedRun(forNode: unwrappedType(typeNode), in: originImage)
+        guard let run, run.count == layoutCount else {
+            throw ExtraInhabitantError.countMismatch(derivedCount: run?.count ?? 0, layoutCount: layoutCount)
+        }
+        return run
+    }
+
+    /// The layout engine counts a word as eight bytes.
+    static func layoutEngineCovers(_ cpuType: CPUType?) -> Bool {
+        cpuType == .arm64 || cpuType == .x86_64
+    }
+
+    private func derivedRun(forNode node: Node, in originImage: ImageReference<MachO>) throws -> ExtraInhabitantRun? {
+        switch node.kind {
+        case .builtinTypeName:
+            return try builtinRun(forNode: node)
+        case .class, .boundGenericClass, .cFunctionPointer, .objCBlock, .escapingObjCBlock:
+            return .managedPointer
+        case .functionType:
+            // The function pointer; the context word behind it is not looked at.
+            return .managedPointer
+        case .metatype, .existentialMetatype:
+            // One with storage, or it would have no extra inhabitant: the
+            // metadata pointer comes first.
+            return .managedPointer
+        case .structure, .boundGenericStructure:
+            return try structureRun(forNode: node, in: originImage)
+        case .enum, .boundGenericEnum:
+            return try enumRun(forNode: node, in: originImage)
+        case .typeAlias:
+            return try cImportedTypeAliasRun(forNode: node)
+        case .tuple:
+            return try tupleRun(forNode: node, in: originImage)
+        case .protocolList, .protocolListWithAnyObject, .protocolListWithClass, .constrainedExistential:
+            return try existentialRun(forNode: node, in: originImage)
+        case .symbolicExtendedExistentialType:
+            guard let existentialType = ExtendedExistentialTypeResolution.existentialType(of: node) else {
+                throw ExtraInhabitantError.unsupportedTypeKind(nodeKindName: "extendedExistential(no-shape)")
+            }
+            return try extraInhabitantRun(forTypeNode: existentialType, in: originImage)
+        case .unowned, .unmanaged, .weak:
+            return try referenceStorageRun(forNode: node, in: originImage)
+        case .builtinFixedArray:
+            // The first element's, at the array's start.
+            guard let elementTypeNode = node.children.at(1) else { return nil }
+            return try extraInhabitantRun(forTypeNode: elementTypeNode, in: originImage)
+        case .dependentMemberType:
+            return try withAssociatedTypeWitness(forNode: node) { witnessNode, witnessImage in
+                try extraInhabitantRun(forTypeNode: witnessNode, in: witnessImage)
+            }
+        default:
+            throw ExtraInhabitantError.unsupportedTypeKind(nodeKindName: String(describing: node.kind))
+        }
+    }
+
+    // MARK: - Leaves
+
+    /// `Builtin.Job` and `Builtin.RawUnsafeContinuation` are left out: IRGen
+    /// takes them for aligned pointers, the runtime's own witness tables for raw
+    /// ones.
+    private func builtinRun(forNode node: Node) throws -> ExtraInhabitantRun {
+        switch node.text {
+        case "Builtin.Int1": .bool
+        case "Builtin.NativeObject", "Builtin.BridgeObject", "Builtin.UnknownObject": .managedPointer
+        case "Builtin.RawPointer": .nonNullPointer
+        default: throw ExtraInhabitantError.unsupportedTypeKind(nodeKindName: "builtin:\(node.text ?? "?")")
+        }
+    }
+
+    /// The standard library types `KnownLayoutTable` answers by name.
+    private static func frozenStandardLibraryRun(forQualifiedTypeName qualifiedTypeName: String) -> ExtraInhabitantRun? {
+        switch qualifiedTypeName {
+        case "Swift.Bool":
+            .bool
+        case "Swift.String", "Swift.Character":
+            .string
+        case "Swift.Array", "Swift.ContiguousArray", "Swift.Dictionary", "Swift.Set", "Swift.Unmanaged":
+            .managedPointer
+        case "Swift.UnsafeRawPointer", "Swift.UnsafeMutableRawPointer", "Swift.OpaquePointer",
+             "Swift.UnsafePointer", "Swift.UnsafeMutablePointer", "Swift.AutoreleasingUnsafeMutablePointer",
+             "Swift.CVaListPointer":
+            .nonNullPointer
+        default:
+            nil
+        }
+    }
+
+    /// `unowned` storage of one word holds only null besides a reference, and
+    /// `unowned(unsafe)` whatever a plain reference does.
+    ///
+    /// Two shapes are refused. An **optional** `unowned(unsafe)` reference has
+    /// spent the null address on its own `nil`, and the compiler disagrees with
+    /// itself on what is left: a constant counts from 1 (`GenHeap.cpp`,
+    /// `UNCHECKED_REF_STORAGE`, `index + IsOptional`), a value witness from 0. An
+    /// existential with witness tables spreads the pattern over both words.
+    private func referenceStorageRun(forNode node: Node, in originImage: ImageReference<MachO>) throws -> ExtraInhabitantRun {
+        let referent = node.firstChild.map { unwrappedType($0) }
+        let isOptional = referent.flatMap { LayoutTypeNaming.nominalQualifiedName(of: $0) } == "Swift.Optional"
+        let isSingleWord = try layout(forTypeNode: node, in: originImage).size == 8
+        guard isSingleWord, node.kind != .weak, !(isOptional && node.kind == .unmanaged) else {
+            throw ExtraInhabitantError.unsupportedTypeKind(nodeKindName: "\(node.kind)\(isOptional ? "(optional)" : "")")
+        }
+        return node.kind == .unmanaged ? .managedPointer : .nonNullPointer
+    }
+
+    private func existentialRun(forNode node: Node, in originImage: ImageReference<MachO>) throws -> ExtraInhabitantRun {
+        let composition = try existentialComposition(of: node, in: originImage)
+        return composition.isError || composition.isClassBound ? .managedPointer : .opaqueExistential
+    }
+
+    /// A CF class is an object reference; any other C typedef is a C type.
+    private func cImportedTypeAliasRun(forNode node: Node) throws -> ExtraInhabitantRun {
+        guard let qualifiedTypeName = LayoutTypeNaming.nominalQualifiedName(of: node) else {
+            throw LayoutResolutionError.unknown(.demangleFailure)
+        }
+        guard case .class? = imageUniverse.resolveType(byQualifiedTypeName: qualifiedTypeName)?.descriptor else {
+            throw ExtraInhabitantError.importedType(qualifiedTypeName: qualifiedTypeName)
+        }
+        return .managedPointer
+    }
+
+    // MARK: - Aggregates
+
+    private func structureRun(forNode node: Node, in originImage: ImageReference<MachO>) throws -> ExtraInhabitantRun? {
+        guard let qualifiedTypeName = LayoutTypeNaming.nominalQualifiedName(of: node) else {
+            throw LayoutResolutionError.unknown(.demangleFailure)
+        }
+        if let frozenRun = Self.frozenStandardLibraryRun(forQualifiedTypeName: qualifiedTypeName) { return frozenRun }
+        // Laid out like its only field, whose descriptor a single-image scope
+        // does not reach.
+        if qualifiedTypeName == "Swift.InlineArray",
+           let elementTypeNode = node.children.first(where: { $0.kind == .typeList })?.children.at(1) {
+            return try extraInhabitantRun(forTypeNode: GenericArgumentEnvironment.markingMetatypesThick(in: elementTypeNode), in: originImage)
+        }
+        guard let resolved = imageUniverse.resolveType(byQualifiedTypeName: qualifiedTypeName) else {
+            // Laid out all the same, so from the record the using image keeps of
+            // a C type.
+            throw ExtraInhabitantError.importedType(qualifiedTypeName: qualifiedTypeName)
+        }
+        guard let descriptor = resolved.descriptor.struct, !descriptor.hasForeignMetadataInitialization else {
+            throw ExtraInhabitantError.importedType(qualifiedTypeName: qualifiedTypeName)
+        }
+        let environment = GenericArgumentEnvironment.make(forInstantiatedTypeNode: node).augmented(
+            withRequirementFacts: ClassBoundGenericParameterAnalysis.layoutFacts(of: descriptor, in: resolved.image, imageUniverse: imageUniverse)
+        )
+        let context = resolved.image.machO.context
+        var fieldTypeNodes: [Node] = []
+        for record in try descriptor.fieldDescriptor(in: context).records(in: context) {
+            guard try !Self.isRawLayoutStorageRecord(record, in: resolved.image) else { return nil }
+            fieldTypeNodes.append(environment.substitutingForLayout(in: try recordedTypeNode(forMangledTypeName: record.mangledTypeName(in: context), in: resolved.image)))
+        }
+        let fieldOffsets = try computeStructLayout(descriptor, in: resolved.image, environment: environment).fieldOffsets
+        return try providingFieldRun(fieldTypeNodes: fieldTypeNodes, fieldOffsets: fieldOffsets, in: resolved.image)
+    }
+
+    private func tupleRun(forNode node: Node, in originImage: ImageReference<MachO>) throws -> ExtraInhabitantRun? {
+        let elementTypeNodes = node.children.compactMap { $0.first(of: .type) }
+        let elementLayouts = try elementTypeNodes.map { try layout(forTypeNode: $0, in: originImage) }
+        let elementOffsets = try BasicLayout.computeOrUnknown(startOffset: 0, startAlignmentMask: 0, fieldLayouts: elementLayouts).fieldOffsets
+        return try providingFieldRun(fieldTypeNodes: elementTypeNodes, fieldOffsets: elementOffsets, in: originImage)
+    }
+
+    /// The extra inhabitants of the field an aggregate lends: the one with the
+    /// **most**, the earliest of several with as many — a tie is common, every
+    /// pointer having the same saturated number (IRGen's
+    /// `getFixedExtraInhabitantProvidingField`; the runtime's
+    /// `swift_initStructMetadata` and `TupleCacheEntry`).
+    private func providingFieldRun(fieldTypeNodes: [Node], fieldOffsets: [Int], in image: ImageReference<MachO>) throws -> ExtraInhabitantRun? {
+        var provider: (typeNode: Node, offset: Int, count: Int)?
+        for (fieldTypeNode, fieldOffset) in zip(fieldTypeNodes, fieldOffsets) {
+            let count = try layout(forTypeNode: fieldTypeNode, in: image).extraInhabitantCount
+            if count > provider?.count ?? 0 {
+                provider = (fieldTypeNode, fieldOffset, count)
+            }
+        }
+        guard let provider else { return nil }
+        return try extraInhabitantRun(forTypeNode: provider.typeNode, in: image)?.shifted(byFieldOffset: provider.offset)
+    }
+
+    // MARK: - Enums
+
+    /// The type inside an `Optional`, `nil` for any other type.
+    func wrappedTypeNode(ofOptional typeNode: Node) -> Node? {
+        let node = unwrappedType(typeNode)
+        guard node.kind == .boundGenericEnum, LayoutTypeNaming.nominalQualifiedName(of: node) == "Swift.Optional" else { return nil }
+        return node.children.first { $0.kind == .typeList }?.firstChild
+    }
+
+    private func enumRun(forNode node: Node, in originImage: ImageReference<MachO>) throws -> ExtraInhabitantRun? {
+        guard let qualifiedTypeName = LayoutTypeNaming.nominalQualifiedName(of: node) else {
+            throw LayoutResolutionError.unknown(.demangleFailure)
+        }
+        if qualifiedTypeName == "Swift.Optional" {
+            guard let wrappedTypeNode = wrappedTypeNode(ofOptional: node) else {
+                throw LayoutResolutionError.unknown(.genericParameterUnsubstituted)
+            }
+            return try extraInhabitantRun(forTypeNode: wrappedTypeNode, in: originImage)?.droppingFirst(1)
+        }
+        guard let resolved = imageUniverse.resolveType(byQualifiedTypeName: qualifiedTypeName) else {
+            throw LayoutResolutionError.unknown(imageUniverse.unresolvedTypeReason(forQualifiedTypeName: qualifiedTypeName))
+        }
+        guard let descriptor = resolved.descriptor.enum, !descriptor.hasForeignMetadataInitialization else {
+            throw ExtraInhabitantError.importedType(qualifiedTypeName: qualifiedTypeName)
+        }
+        let environment = GenericArgumentEnvironment.make(forInstantiatedTypeNode: node).augmented(
+            withRequirementFacts: ClassBoundGenericParameterAnalysis.layoutFacts(of: descriptor, in: resolved.image, imageUniverse: imageUniverse)
+        )
+        return try enumRun(of: descriptor, qualifiedTypeName: qualifiedTypeName, in: resolved.image, environment: environment)
+    }
+
+    private func enumRun(
+        of descriptor: EnumDescriptor,
+        qualifiedTypeName: String,
+        in image: ImageReference<MachO>,
+        environment: GenericArgumentEnvironment
+    ) throws -> ExtraInhabitantRun? {
+        // An `@objc` enum is its raw value and has no extra inhabitant; nothing
+        // in its descriptor says so, but the compiler never gives it a field
+        // descriptor (`GenReflection.cpp`, `isReflectable`).
+        guard descriptor.layout.fieldDescriptor.relativeOffset != 0 else {
+            throw ExtraInhabitantError.missingFieldDescriptor(qualifiedTypeName: qualifiedTypeName)
+        }
+        switch descriptor.numberOfPayloadCases {
+        case 0:
+            let layout = Self.noPayloadEnumLayout(emptyCaseCount: descriptor.numberOfEmptyCases)
+            return ExtraInhabitantRun(
+                byteOffset: 0,
+                byteCount: layout.size,
+                firstValue: UInt64(descriptor.numberOfEmptyCases),
+                count: layout.extraInhabitantCount
+            )
+        case 1:
+            return try payloadRun(of: descriptor, in: image, environment: environment)?.droppingFirst(descriptor.numberOfEmptyCases)
+        default:
+            throw ExtraInhabitantError.multiPayloadEnum(qualifiedTypeName: qualifiedTypeName)
+        }
+    }
+
+    /// The extra inhabitants of the payload of an enum with one payload case —
+    /// the ones its empty cases are written as. `environment` binds the
+    /// parameters its payload names.
+    func payloadRun(
+        of descriptor: EnumDescriptor,
+        in image: ImageReference<MachO>,
+        environment: GenericArgumentEnvironment
+    ) throws -> ExtraInhabitantRun? {
+        switch try singlePayload(of: descriptor, in: image, environment: environment) {
+        case .indirect: .managedPointer
+        case .type(let payloadTypeNode): try extraInhabitantRun(forTypeNode: payloadTypeNode, in: image)
+        }
+    }
+}

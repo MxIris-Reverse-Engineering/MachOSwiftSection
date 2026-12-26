@@ -19,6 +19,10 @@ final class StaticTypeLayoutResolver<MachO: MachOSwiftSectionRepresentableWithCa
     let imageUniverse: ImageUniverse<MachO>
     private var memoizationCache: [String: StaticTypeLayout] = [:]
     private var inProgressKeys: Set<String> = []
+    /// What `opaquePointerFields(storedIn:in:)` found in a type, by the keys above.
+    var opaquePointerFieldsByTypeKey: [String: Set<String>] = [:]
+    /// The types it is walking through, by the same keys.
+    var storedTypeKeysInProgress: Set<String> = []
     /// The classes whose layouts are being computed, each by the image and
     /// offset of its descriptor: a class's layout is no memoized value
     /// layout, so the value guard above never saw it, and a superclass chain
@@ -41,8 +45,16 @@ final class StaticTypeLayoutResolver<MachO: MachOSwiftSectionRepresentableWithCa
     /// Deeper than any chain of witnesses a compiler emits.
     static var maximumDependentMemberTypeDepth: Int { 64 }
 
-    init(imageUniverse: ImageUniverse<MachO>) {
+    /// Whether a field recorded as `OpaquePointer` is laid out as the C++ foreign
+    /// reference the compiler also records so (`StoredFieldRecords.swift`).
+    let readsOpaquePointerFieldsAsReferences: Bool
+
+    /// This resolver, reading those fields the other way.
+    lazy var referenceReadingResolver = StaticTypeLayoutResolver(imageUniverse: imageUniverse, readsOpaquePointerFieldsAsReferences: true)
+
+    init(imageUniverse: ImageUniverse<MachO>, readsOpaquePointerFieldsAsReferences: Bool = false) {
         self.imageUniverse = imageUniverse
+        self.readsOpaquePointerFieldsAsReferences = readsOpaquePointerFieldsAsReferences
     }
 
     /// Resolves the layout of a field given its mangled type name.
@@ -95,6 +107,10 @@ final class StaticTypeLayoutResolver<MachO: MachOSwiftSectionRepresentableWithCa
             // pair; its extra inhabitants come from the function-pointer word
             // (saturated on 64-bit Darwin), so `Optional<() -> Void>` stays 16
             // bytes instead of spilling into a tag byte.
+            guard !node.children.contains(where: { $0.kind == .differentiableFunctionType }) else {
+                // The function and its derivatives, three values or two.
+                throw LayoutResolutionError.unknown(.unsupportedTypeKind(nodeKindName: String(describing: Node.Kind.differentiableFunctionType)))
+            }
             return .thickFunction
         case .cFunctionPointer, .objCBlock, .escapingObjCBlock:
             // A C function pointer (`@convention(c)`/`@convention(thin)`) and an
@@ -164,6 +180,11 @@ final class StaticTypeLayoutResolver<MachO: MachOSwiftSectionRepresentableWithCa
     private func metatypeLayout(forNode node: Node) throws -> StaticTypeLayout {
         guard let instanceType = node.firstChild else {
             throw LayoutResolutionError.unknown(.unsupportedTypeKind(nodeKindName: "metatype(no-instance)"))
+        }
+        // A generic argument's: thick whatever its instance
+        // (`GenericArgumentEnvironment.substitutingForLayout(in:)`).
+        if instanceType.kind == .metatypeRepresentation, instanceType.text == GenericArgumentEnvironment.thickMetatypeRepresentation {
+            return .pointerSized
         }
         let instance = unwrappedType(instanceType)
         switch instance.kind {
@@ -564,24 +585,29 @@ final class StaticTypeLayoutResolver<MachO: MachOSwiftSectionRepresentableWithCa
            let typeList = node.children.first(where: { $0.kind == .typeList }),
            let countNode = typeList.firstChild,
            let elementTypeNode = typeList.children.at(1) {
-            return try fixedArrayLayout(countNode: countNode, elementTypeNode: elementTypeNode, in: originImage)
+            return try fixedArrayLayout(
+                countNode: countNode,
+                elementTypeNode: GenericArgumentEnvironment.markingMetatypesThick(in: elementTypeNode),
+                in: originImage
+            )
         }
         // For a concrete generic instantiation (`Foo<Int>`, or a nested
         // `Parent<Int>.Inner` whose arguments ride the parent chain) capture
         // the per-level arguments; the base descriptor's field records
         // reference these by `dependentGenericParamType` and are substituted
         // during field reading. A plain non-instantiated `.structure` node
-        // yields `.empty`. Built before the builtin check so an instantiated
-        // node (whose layout is argument-dependent) can never match the
-        // generic-argument-free builtin key.
+        // yields `.empty`.
         let environment = GenericArgumentEnvironment.make(forInstantiatedTypeNode: node)
         // An imported C value type (e.g. `__C.CGRect`) has no Swift type
         // descriptor, but the using image carries its whole-type layout in a
-        // `__swift5_builtin` descriptor. Restricted to non-instantiated
-        // structures — the builtin key is generic-argument-free. Normal Swift
-        // structs emit no builtin descriptor and fall through to the
+        // `__swift5_builtin` descriptor. So does the declaring image that of a
+        // Swift struct whose layout its attributes decide (`@_alignment`,
+        // `@_rawLayout`); a generic one only when no argument matters to it, so
+        // the generic-argument-free key holds for every instantiation, as for an
+        // enum — once the descriptor resolves, which it does not when two types
+        // share the name. Any other struct has no record and falls through to the
         // structural path below.
-        if node.kind == .structure, environment.isEmpty,
+        if environment.isEmpty || imageUniverse.resolveType(byQualifiedTypeName: qualifiedTypeName) != nil,
            let builtinLayout = originImage.builtinLayoutIndex.layout(forTypeName: qualifiedTypeName) {
             return builtinLayout
         }
@@ -591,6 +617,12 @@ final class StaticTypeLayoutResolver<MachO: MachOSwiftSectionRepresentableWithCa
             }
             guard let structDescriptor = resolved.descriptor.struct else {
                 throw LayoutResolutionError.unknown(.unsupportedTypeKind(nodeKindName: "non-struct:\(qualifiedTypeName)"))
+            }
+            // The record of a Swift struct lies in the image declaring it, not in
+            // one using it, and that of a C struct a generic type of another image
+            // stores lies in the image that names the argument.
+            if let definingBuiltinLayout = resolved.image.builtinLayoutIndex.layout(forTypeName: qualifiedTypeName) {
+                return definingBuiltinLayout
             }
             return try self.computeStructLayout(structDescriptor, in: resolved.image, environment: environment).asStaticTypeLayout()
         }
@@ -664,13 +696,8 @@ final class StaticTypeLayoutResolver<MachO: MachOSwiftSectionRepresentableWithCa
         in originImage: ImageReference<MachO>,
         environment: GenericArgumentEnvironment
     ) throws -> StaticTypeLayout {
-        let typeNode: Node
-        do {
-            typeNode = try SymbolicDemangler.demangleType(for: mangledTypeName, in: originImage.machO.context)
-        } catch {
-            throw LayoutResolutionError.unknown(.demangleFailure)
-        }
-        return try layout(forTypeNode: environment.substituting(in: typeNode), in: originImage)
+        let typeNode = try recordedTypeNode(forMangledTypeName: mangledTypeName, in: originImage)
+        return try layout(forTypeNode: environment.substitutingForLayout(in: typeNode), in: originImage)
     }
 
     /// Computes the full aggregate layout (field offsets + size/stride) of a

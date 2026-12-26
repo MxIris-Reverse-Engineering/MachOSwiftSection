@@ -4084,6 +4084,35 @@
 - **关联文档**：[CodebaseAudit20261225](Reviews/CodebaseAudits/CodebaseAudit20261225.md)、[PrinterNodeKindParity](PrinterNodeKindParity.md)、[ClassDumper](Modules/SwiftDump/ClassDumper.md)、[GenericArgumentSubstitution](GenericArgumentSubstitution.md)
 - **对应版本**：0.29.0 之后，未发版
 
+## 2026-12-26 单独文件里排在零填充内存之后的目标
+
+- **时间段**：2026-12-26，本库 `fix/late-segment-relative-offsets-implementation` 与 MachOObjCSection `fix/late-segment-method-lists-implementation`。在 JHs-Mac-Studio-Ultra 上写与测。显而易见的 bug 修复，没有提案。
+- **动机**：Xcode 自带的 GameServices 把 `__DATA_DIRTY` 排在 `__DATA` 后面，而 `__DATA` 末尾有一段零填充内存：它占地址，不占文件字节。从那里往后，「离镜像起点多远」就不再等于「在文件的哪个位置」。本库有两处把前者当成了后者，读到别的函数、或者读不出来。dyld cache 与进程内读取不受影响，它们只有一种算法。
+- **关键决策**：
+  - **相对字段一律经读取器换算**：`ReadingContext.advanceAddress(_:by:)`（MachOKitExtensions 3.13.0）知道跨段怎么走。`implementationAddress(in:)` 一族以前是「先算偏移、再转成地址」，等于没有用到读取器，现在直接由读取器走过去。`_symbolic` 符号的引用、async 函数记录的入口也走同一条路。新增 `KeyPathComputedPropertyBody.identifierAddress(in:)` / `getterAddress(in:)` / `setterAddress(in:)` 与 `GenericValueMetadataPattern.valueWitnessesAddress(in:)`。
+  - **不带读取器的偏移属性标弃用，不删**：`implementationOffset`、`defaultImplementationOffset`、`identifierOffset`、`getterOffset`、`setterOffset`、`valueWitnessesOffset`。它们没有读取器可问，改不对；下一个破坏性版本删除。
+  - **绝对指针也有同一个毛病**：rebase 给出的是离镜像起点的距离。常量 metadata 靠描述符起名的那一处改用 `resolveRebasedPointer(fileOffset:)`。MachOObjCSection 里所有指针共用的 `resolveRebase` 更隐蔽：它把距离交给 `fileOffset(of:)`，库从地址 0 起，结果碰巧对；可执行文件开头 4 GB 的 `__PAGEZERO` 盖住了每一个这样的距离，被原样还回来，整个镜像一个类都读不出。
+  - **目标自己在零填充内存里的，读成 0**：MachOObjCSection 原来照样换算出一个文件偏移，落在后一个段里。Xcode 27.2 的 IDEFoundation 有 226 个 Swift 字段的偏移变量是这样，ivar 偏移印成了 `__LINKEDIT` 里的字节。
+  - **留给上游的一处**：cache 镜像的偏移与真实地址数值范围重叠（共享区比它的起始地址还大），MachOKitExtensions 的 `Pointer.resolve` 却把偏移交给收地址的 `resolveOffset(at:)`，靠「这个数不落在任何映射里」才对。没有见到真实例子，本库这边已改成不依赖它。
+- **落地模块**：`MachOSwiftSection`、`SwiftInspection`、`SwiftObjCInterop`、`SwiftThunkAnalysis`、`SwiftDeclaration`、`SwiftDeclarationRendering`、`SwiftDump`。
+- **关联文档**：[SelfContainedABILayer](SelfContainedABILayer.md)，MachOKitExtensions 的 `Documentations/Internal/ReadingContextAbstraction.md`。没有新术语；命令行没有变化，插件 skill 不用改。
+- **对应版本**：0.29.0 之后，未发版
+
+## 2026-12-26 离线算出 `nil` 的具体字节
+
+- **时间段**：2026-12-26，`feature/optional-none-encoding`。在 JHs-Mac-Studio-Ultra 上写与测。提案 [draft-optional-none-encoding](../Evolutions/draft-optional-none-encoding.md)。
+- **动机**：swift-decompiler 要把「和某个数比」还原成 `if let` / `== nil`，需要知道 `Optional<T>` 靠哪几个字节区分 `nil`、`nil` 是什么值。静态布局引擎只数得出 extra inhabitant 有几个，不知道是哪些取值，离线的枚举布局注释因此写着「fixed bytes: not computed」。
+- **关键决策**：
+  - **答错比不答严重**：使用方会照着字节改写代码，所以每一种说不准的情形都返回原因。取值按 IRGen 的规则另走一遍类型，和布局引擎对个数；对个数拦不住布局本身算错，于是另有 `StoredFieldRecords.swift` 在回答之前检查记录够不够。
+  - **没有记录的存储，藏在多深都拒绝**，连大小也不给：布局引擎会不声不响地把它当成空的。
+  - **记成 `OpaquePointer` 的字段两种读法都算**：编译器把 C++ foreign reference 也记成它，两种答案一致才给。
+  - **顺带改对布局引擎的两处老错误**：泛型实参里的 metatype 按指针算；struct 的整体布局记录在声明它的镜像里、或它带泛型实参时也采用。
+  - **命令行不加选项**：`--emit-enum-layout` 原本就承诺这些字节。
+- **落地模块**：`SwiftLayout`（`ExtraInhabitantBridge`、`ExtraInhabitantRun`、`FixedBytePattern`、`StoredFieldRecords`、`StaticLayoutCalculator+OptionalLayout`、`StaticTypeLayoutResolver`、`GenericArgumentEnvironment`、`EnumLayoutBridge`）、`SwiftInspection`（投影说明的措辞）、`SwiftSectionFixtureSupport`（`ExtraInhabitantWitness`）。
+- **文档**：[RuntimeEnumCaseProjection](RuntimeEnumCaseProjection.md) 第 4 节、[StaticTypeLayoutResolver](Modules/SwiftLayout/StaticTypeLayoutResolver.md)、[StaticLayoutCalculator](Modules/SwiftLayout/StaticLayoutCalculator.md)，公开的 [SwiftEnumLayout](../SwiftEnumLayout.md) 中英两份，插件 skill；不修的两条见 [ReviewAdjudications](ReviewAdjudications.md) A127、A128。
+- **验证**：标准库、Foundation、SwiftUICore 的全部非泛型 struct 与枚举答出 4,131 个，与运行时的 value witness 不符的 0 个；Foundation 与 SwiftUICore 的输出里 96 处「not computed」全部有了具体字节，默认输出逐字节不变。
+- **对应版本**：0.29.0 之后，未发版
+
 ## 维护约定
 
 1. **每个非平凡批次结束时必须在本文追加/更新一节**（新工作弧新增一节；延续既有弧则在该节

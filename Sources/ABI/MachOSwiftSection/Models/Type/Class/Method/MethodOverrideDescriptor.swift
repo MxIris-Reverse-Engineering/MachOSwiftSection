@@ -14,6 +14,7 @@ public struct MethodOverrideDescriptor {
 extension MethodOverrideDescriptor {
     /// File offset of the overriding implementation, or `nil` for a null
     /// pointer. See `MethodDescriptor.implementationOffset`.
+    @available(*, deprecated, message: "Use implementationAddress(in:), which also reaches a target behind zero-filled memory in a standalone file")
     public var implementationOffset: Int? {
         resolvedDirectOffset(from: \.implementation)
     }
@@ -33,7 +34,6 @@ extension MethodOverrideDescriptor {
     /// The overriding implementation's location as an address in `context`,
     /// or `nil` for a null pointer.
     public func implementationAddress<Context: ReadingContext>(in context: Context) throws -> Context.Address? {
-        guard let implementationOffset else { return nil }
-        return try context.addressFromOffset(implementationOffset)
+        try resolvedDirectAddress(from: \.implementation, in: context)
     }
 }

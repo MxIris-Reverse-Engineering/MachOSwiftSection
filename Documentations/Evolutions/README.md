@@ -66,6 +66,7 @@
 | [0053](0053-shared-cache-composition-and-eviction-registry.md) | 按镜像缓存整治：`SharedCache` 去继承、键去装箱、驱逐收口到注册表 | Implemented |
 | [0054](0054-interface-descriptor-only-vtable-members.md) | interface 按 vtable 槽位顺序打印类成员，补上只剩 method descriptor 符号的成员 | Implemented |
 | [0055](0055-group-sources-by-layer.md) | `Sources/` 按层分组 | Implemented |
+| draft | [离线算出 `nil` 的具体字节：`Optional` 的布局与 extra inhabitant 的取值](draft-optional-none-encoding.md) | In Progress |
 | draft | [静态布局引擎读取 accessor thunk 背后的字段类型](draft-static-layout-through-accessor-thunks.md) | Draft |
 | draft | [找回约束 extension 里的类型丢掉的成员](draft-members-of-types-in-constrained-extensions.md) | Accepted |
 | draft | [类型关系查询下沉：继承链、子类、遵守者只留一份实现（跨仓库，MachOObjCSection 与 RuntimeViewer 参与）](draft-type-relationship-queries.md) | Accepted |
