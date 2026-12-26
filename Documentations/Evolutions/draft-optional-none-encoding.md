@@ -88,6 +88,7 @@
 - **从 C 导入的类型**：二进制里只有整体布局记录（`__swift5_builtin`），有个数，没有取值，字段记录也可能缺 C 才有的部分。个数为 0 的照样能答，因为走 tag byte；个数不为 0 的返回「不知道」。
 - **`@objc` 枚举**：个数是 0（`GenEnum.cpp:1378`），走 tag byte。它和原生枚举在描述符上分不出来，但编译器从不给它发 field descriptor（`lib/IRGen/GenReflection.cpp:1864`），所以没有 field descriptor 的枚举一律返回「不知道」，不当成原生枚举算。
 - **可选的 `unowned(unsafe)` 引用**（`unowned(unsafe) var x: C?`）：编译器自己的两条路不一致。含这种字段的 struct 再套一层 `Optional`，字面量 `nil` 写的是 1，value witness 写的是 0，实测如此。原因在 `GenHeap.cpp`：算常量时给序号加了「引用是否可选」（`:252`），读写内存时没加（`:257`、`:262`）。个数两边相同，对个数拦不住，所以点名排除，返回「不知道」。
+- **没有字段记录的泛型 `~Copyable` struct**：可能是空的，也可能是 `@_rawLayout` 类型——Swift 6.4 之前编译器什么都不记录，`likeArrayOf:` 至今不记录——布局引擎两种都当成 0 字节。所以 `Optional` 的编码返回「不知道」。
 
 ### 官方有没有现成的
 
@@ -107,7 +108,7 @@
 
 新增一个**取值求解器**，和现有的布局求解器并排：输入同样是类型的节点树，输出是上表那个形状——偏移、字节数、起点、个数。它对每种类型查叶子规则，对 struct、tuple、枚举按组合规则递归；大小和字段偏移一律问现有的布局求解器，不自己算。
 
-它和布局求解器独立走一遍，算完把个数和布局求解器给的个数对一次，**不一致就返回「不知道」**。这样两边任何一边以后改错，结果是少答一个，不是答错一个。
+它和布局求解器独立走一遍，算完把个数和布局求解器给的个数对一次，**不一致就返回「不知道」**。这拦得住叶子规则与类型不匹配；拦不住布局本身算错，因为字段偏移和挑哪个字段都取自布局求解器，所以真框架对账不能省。
 
 在它之上给三样东西：
 
@@ -242,6 +243,7 @@ public enum ExtraInhabitantError: Error, Sendable, Hashable {
     case multiPayloadEnum(qualifiedTypeName: String)
     case importedType(qualifiedTypeName: String)
     case missingFieldDescriptor(qualifiedTypeName: String)
+    case unrecordedStorage(qualifiedTypeName: String)
     case unsupportedTypeKind(nodeKindName: String)
     case countMismatch(derivedCount: Int, layoutCount: Int)
     case unreadableRecord(description: String)
@@ -433,6 +435,33 @@ C1. **检查点：真实框架上没有一个答错** —— 依赖：步骤 2�
 - **多 payload 枚举的取值**：规则在 `GenEnum.cpp:5850`，spare bit 掩码 `__swift5_mpenum` 里有；届时 `FixedByte.bitMask` 会出现不是 `0xFF` 的值，接口不用改；但它的取值不是连续整数，`extraInhabitantPattern(at:)` 文档里「第 k 个是起点加 k」那句要跟着改。等反编译器碰到真实例子再做。
 - **x86_64**：类引用那一行的步长改成 2 即可，等有人要。
 - **给可选字段打印 `nil` 的字节**：等反编译器用下来觉得有用，再加进 `--emit-type-layout`。
+- **编译器缺陷存档：可选的 `unowned(unsafe)` 引用**：Swift 6.4.2（Xcode 27.2，arm64，`-Onone`）上，泛型代码写出的 `nil` 会被具体类型的代码当成「有值」。这里只存复现与依据，没有对外提交；要不要给 Swift 提 issue 由用户以后决定。
+
+  ```swift
+  final class Referent {}
+  struct Holder { unowned(unsafe) var reference: Referent? }
+
+  @inline(never)
+  func makeNone<Value>(_: Value.Type) -> Value? { nil }
+
+  let none = makeNone(Holder.self)
+  print(none == nil ? "nil" : "a Holder")
+  extension Holder: Equatable {
+      static func == (left: Holder, right: Holder) -> Bool { left.reference === right.reference }
+  }
+  withUnsafeBytes(of: none) { print("generic nil:", Array($0)) }
+  withUnsafeBytes(of: Holder?.none) { print("literal nil:", Array($0)) }
+  ```
+
+  第一行应当打印 `nil`，实际输出是：
+
+  ```text
+  a Holder
+  generic nil: [0, 0, 0, 0, 0, 0, 0, 0]
+  literal nil: [1, 0, 0, 0, 0, 0, 0, 0]
+  ```
+
+  依据是 `lib/IRGen/GenHeap.cpp`（`swift-6.4.0-RELEASE`）里同一个类型的三个函数：`getFixedExtraInhabitantValue`（`:252`）取的是 `index + IsOptional`，而 `getExtraInhabitantIndex`（`:257`）与 `storeExtraInhabitant`（`:262`）直接用 `index`，差的正好是 1。具体类型的代码走第一个，value witness 走后两个。引用自己是 `nil` 的 `Holder` 也写作 0，所以泛型代码写出的 `nil` 与它无法区分。
 
 ## 决策日志
 
@@ -450,3 +479,4 @@ C1. **检查点：真实框架上没有一个答错** —— 依赖：步骤 2�
 | 2026-12-26 | 按名字查的入口收 `Optional` 本身，两个入口都带上下文描述符 | 使用方提出：字段记录里存的就是 `X?`，剥不掉外层；`Element?` 要靠声明它的类型才知道是引用。否了 `forWrappedMangledTypeName` |
 | 2026-12-26 | `FixedBytePattern` 改成按偏移排好的字节数组，每个字节自带掩码；入口写成 `throws(ExtraInhabitantError)` | 使用方提出：以后加多 payload 枚举时含义不用变；原因与 `.unresolved` 是同一个类型，不必再转 |
 | 2026-12-26 | 测试都在本机跑，不发到公司那台 | 发过去要先推功能分支，会把 `next` 上还没推送的提交一起公开 |
+| 2026-12-26 | 泛型实参里的 metatype 在布局里标成 thick | 审查发现的老错误：`Pair<Int.Type>` 少算 8 个字节，会让新接口给出错误字节；不修就只能对所有带 metatype 实参的类型不答 |

@@ -258,7 +258,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="proposal">
   <h2>提议方案</h2>
   <p>新增一个<strong>取值求解器</strong>，和现有的布局求解器并排：输入同样是类型的节点树，输出是偏移、字节数、起点、个数。它对每种类型查叶子规则，对 struct、tuple、枚举按组合规则递归；大小和字段偏移一律问现有的布局求解器，不自己算。</p>
-  <p>它和布局求解器独立走一遍，算完把个数和布局求解器给的个数对一次，<strong>不一致就返回「不知道」</strong>。这样两边任何一边以后改错，结果是少答一个，不是答错一个。</p>
+  <p>它和布局求解器独立走一遍，算完把个数和布局求解器给的个数对一次，<strong>不一致就返回「不知道」</strong>。这拦得住叶子规则与类型不匹配；拦不住布局本身算错，因为字段偏移和挑哪个字段都取自布局求解器，所以真框架对账不能省。</p>
   <p>在它之上给三样东西：</p>
   <ol>
     <li><strong>第 k 个 extra inhabitant 的字节</strong>：直接暴露求解器的答案。</li>
@@ -440,6 +440,7 @@ try calculator.optionalLayout(forMangledTypeName: fieldTypeName)?.storedNoneByte
     <span class="token-keyword">case</span> multiPayloadEnum(qualifiedTypeName: String)
     <span class="token-keyword">case</span> importedType(qualifiedTypeName: String)
     <span class="token-keyword">case</span> missingFieldDescriptor(qualifiedTypeName: String)
+    <span class="token-keyword">case</span> unrecordedStorage(qualifiedTypeName: String)
     <span class="token-keyword">case</span> unsupportedTypeKind(nodeKindName: String)
     <span class="token-keyword">case</span> countMismatch(derivedCount: Int, layoutCount: Int)
     <span class="token-keyword">case</span> unreadableRecord(description: String)
@@ -571,6 +572,7 @@ try calculator.optionalLayout(forMangledTypeName: fieldTypeName)?.storedNoneByte
         <li><strong>从 C 导入的类型</strong>：二进制里只有整体布局记录（<code>__swift5_builtin</code>），有个数，没有取值，字段记录也可能缺 C 才有的部分。个数为 0 的照样能答，因为走 tag byte；个数不为 0 的返回「不知道」。</li>
         <li><strong><code>@objc</code> 枚举</strong>：个数是 0（<code>GenEnum.cpp:1378</code>），走 tag byte。它和原生枚举在描述符上分不出来，但编译器从不给它发 field descriptor（<code>lib/IRGen/GenReflection.cpp:1864</code>），所以没有 field descriptor 的枚举一律返回「不知道」，不当成原生枚举算。</li>
         <li><strong>可选的 <code>unowned(unsafe)</code> 引用</strong>（<code>unowned(unsafe) var x: C?</code>）：编译器自己的两条路不一致。含这种字段的 struct 再套一层 <code>Optional</code>，字面量 <code>nil</code> 写的是 1，value witness 写的是 0，实测如此。原因在 <code>GenHeap.cpp</code>：算常量时给序号加了「引用是否可选」（<code>:252</code>），读写内存时没加（<code>:257</code>、<code>:262</code>）。个数两边相同，对个数拦不住，所以点名排除，返回「不知道」。</li>
+        <li><strong>没有字段记录的泛型 <code>~Copyable</code> struct</strong>：可能是空的，也可能是 <code>@_rawLayout</code> 类型——Swift 6.4 之前编译器什么都不记录，<code>likeArrayOf:</code> 至今不记录——布局引擎两种都当成 0 字节。所以 <code>Optional</code> 的编码返回「不知道」。</li>
       </ul>
     </div>
   </details>
@@ -725,13 +727,33 @@ try calculator.optionalLayout(forMangledTypeName: fieldTypeName)?.storedNoneByte
     <li><strong>多 payload 枚举的取值</strong>：规则在 <code>GenEnum.cpp:5850</code>，spare bit 掩码 <code>__swift5_mpenum</code> 里有；届时 <code>FixedByte.bitMask</code> 会出现不是 <code>0xFF</code> 的值，接口不用改；但它的取值不是连续整数，<code>extraInhabitantPattern(at:)</code> 文档里「第 k 个是起点加 k」那句要跟着改。等反编译器碰到真实例子再做。</li>
     <li><strong>x86_64</strong>：类引用那一行的步长改成 2 即可，等有人要。</li>
     <li><strong>给可选字段打印 <code>nil</code> 的字节</strong>：等反编译器用下来觉得有用，再加进 <code>--emit-type-layout</code>。</li>
+    <li><strong>编译器缺陷存档：可选的 <code>unowned(unsafe)</code> 引用</strong>：Swift 6.4.2（Xcode 27.2，arm64，<code>-Onone</code>）上，泛型代码写出的 <code>nil</code> 会被具体类型的代码当成「有值」。这里只存复现与依据，没有对外提交；要不要给 Swift 提 issue 由用户以后决定。
+<pre><code>final class Referent {}
+struct Holder { unowned(unsafe) var reference: Referent? }
+
+@inline(never)
+func makeNone&lt;Value&gt;(_: Value.Type) -&gt; Value? { nil }
+
+let none = makeNone(Holder.self)
+print(none == nil ? "nil" : "a Holder")
+extension Holder: Equatable {
+    static func == (left: Holder, right: Holder) -&gt; Bool { left.reference === right.reference }
+}
+withUnsafeBytes(of: none) { print("generic nil:", Array($0)) }
+withUnsafeBytes(of: Holder?.none) { print("literal nil:", Array($0)) }</code></pre>
+      <p>第一行应当打印 <code>nil</code>，实际输出是：</p>
+<pre><code>a Holder
+generic nil: [0, 0, 0, 0, 0, 0, 0, 0]
+literal nil: [1, 0, 0, 0, 0, 0, 0, 0]</code></pre>
+      <p>依据是 <code>lib/IRGen/GenHeap.cpp</code>（<code>swift-6.4.0-RELEASE</code>）里同一个类型的三个函数：<code>getFixedExtraInhabitantValue</code>（<code>:252</code>）取的是 <code>index + IsOptional</code>，而 <code>getExtraInhabitantIndex</code>（<code>:257</code>）与 <code>storeExtraInhabitant</code>（<code>:262</code>）直接用 <code>index</code>，差的正好是 1。具体类型的代码走第一个，value witness 走后两个。引用自己是 <code>nil</code> 的 <code>Holder</code> 也写作 0，所以泛型代码写出的 <code>nil</code> 与它无法区分。</p>
+    </li>
   </ul>
 </section>
 
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>12 条，最近一条：测试都在本机跑</summary>
+    <summary>13 条，最近一条：泛型实参里的 metatype 在布局里标成 thick</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -749,6 +771,7 @@ try calculator.optionalLayout(forMangledTypeName: fieldTypeName)?.storedNoneByte
           <tr><td class="numeric">2026-12-26</td><td>按名字查的入口收 <code>Optional</code> 本身，两个入口都带上下文描述符</td><td>使用方提出：字段记录里存的就是 <code>X?</code>，剥不掉外层；<code>Element?</code> 要靠声明它的类型才知道是引用。否了 <code>forWrappedMangledTypeName</code></td></tr>
           <tr><td class="numeric">2026-12-26</td><td><code>FixedBytePattern</code> 改成按偏移排好的字节数组，每个字节自带掩码；入口写成 <code>throws(ExtraInhabitantError)</code></td><td>使用方提出：以后加多 payload 枚举时含义不用变；原因与 <code>.unresolved</code> 是同一个类型，不必再转</td></tr>
           <tr><td class="numeric">2026-12-26</td><td>测试都在本机跑，不发到公司那台</td><td>发过去要先推功能分支，会把 <code>next</code> 上还没推送的提交一起公开</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>泛型实参里的 metatype 在布局里标成 thick</td><td>审查发现的老错误：<code>Pair&lt;Int.Type&gt;</code> 少算 8 个字节，会让新接口给出错误字节；不修就只能对所有带 metatype 实参的类型不答</td></tr>
         </tbody>
       </table>
       </div>
