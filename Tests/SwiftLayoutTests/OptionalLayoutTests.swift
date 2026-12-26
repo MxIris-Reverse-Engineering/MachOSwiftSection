@@ -130,10 +130,55 @@ struct OptionalLayoutTests {
         #expect(optionalLayout.noneEncoding == .unresolved(.unrecordedStorage(qualifiedTypeName: "ExtraInhabitantFixture.EmptyToken")))
     }
 
+    /// The same calculator, asked about another argument first.
+    @Test func anAnswerForOneArgumentIsNotGivenForAnother() throws {
+        let calculator = try StaticLayoutCalculator(machO: ExtraInhabitantFixture.machOFile())
+        let overInteger = try calculator.optionalLayout(forWrappedTypeNode: demangleAsNode("22ExtraInhabitantFixture8OuterBoxV5InnerVySi_G", isType: true))
+        #expect(overInteger.noneEncoding == .tagByte(offset: 8))
+        let overToken = try calculator.optionalLayout(forWrappedTypeNode: demangleAsNode("22ExtraInhabitantFixture8OuterBoxV5InnerVyAA10EmptyTokenVySiG_G", isType: true))
+        #expect(overToken.noneEncoding == .unresolved(.unrecordedStorage(qualifiedTypeName: "ExtraInhabitantFixture.EmptyToken")))
+    }
+
+    /// For macOS 27 a noncopyable field's type is named in its record, where an
+    /// earlier target hides it behind an accessor function.
+    @Test(arguments: ["Holds", "AlignedHolds"])
+    func aFieldWithoutARecordHidesTheOffsetOfTheNext(typeName: String) throws {
+        let library = try FixtureCompiler.shared.dynamicLibrary(
+            named: "NoncopyableFieldsFixture",
+            language: .swift,
+            source: """
+            public final class Referent {}
+            public struct Token<Element>: ~Copyable {}
+            public struct Holds: ~Copyable { public let token: Token<Int>; public let object: Referent }
+            @_alignment(16) public struct AlignedHolds: ~Copyable { public let token: Token<Int>; public let object: Referent }
+            """,
+            arguments: ["-swift-version", "5", "-target", "arm64-apple-macosx27.0"]
+        )
+        let calculator = try StaticLayoutCalculator(machO: MachOFile(url: library))
+        let typeNode = try SymbolicDemangler.demangleContext(for: calculator.descriptor(named: typeName).asContextDescriptorWrapper, in: calculator.imageUniverse.rootImage.machO.context)
+        #expect(try calculator.optionalLayout(forWrappedTypeNode: typeNode).noneEncoding == .unresolved(.unrecordedStorage(qualifiedTypeName: "NoncopyableFieldsFixture.Token")))
+    }
+
+    @Test func anEmptyArrayStoresNoElement() throws {
+        let calculator = try StaticLayoutCalculator(machO: ExtraInhabitantFixture.machOFile())
+        let typeNode = try demangleAsNode("s11InlineArrayVy$_22ExtraInhabitantFixture10EmptyTokenVySiGG", isType: true)
+        #expect(try calculator.optionalLayout(forWrappedTypeNode: typeNode).noneEncoding == .tagByte(offset: 0))
+    }
+
+    /// Whether a borrow is the value or a pointer to it hangs on attributes of the
+    /// referent no record carries.
+    @Test func aBorrowIsRefused() throws {
+        let calculator = try StaticLayoutCalculator(machO: ExtraInhabitantFixture.machOFile())
+        #expect(try calculator.optionalLayout(forWrappedTypeNode: demangleAsNode("SiBW", isType: true)).noneEncoding == .unresolved(.unsupportedTypeKind(nodeKindName: "BuiltinBorrow")))
+    }
+
     /// Compiled without reflection metadata a descriptor names no field record at
     /// all. Whatever the layout engine makes of that, no byte may be named.
-    @Test(arguments: ["Plain", "Sole", "Crowded", "Boxed"])
+    @Test(arguments: ["Plain", "Sole", "Crowded", "Boxed", "Lone"])
     func aTypeWithoutAFieldDescriptorIsNeverAnswered(typeName: String) throws {
+        let header = FixtureCompiler.shared.productsDirectory.appendingPathComponent("UnreflectedTypesFixture-Bridging.h")
+        try FileManager.default.createDirectory(at: header.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try "typedef enum __attribute__((enum_extensibility(closed))) Lone : long { LoneOnly } Lone;\n".write(to: header, atomically: true, encoding: .utf8)
         let library = try FixtureCompiler.shared.dynamicLibrary(
             named: "UnreflectedTypesFixture",
             language: .swift,
@@ -143,8 +188,9 @@ struct OptionalLayoutTests {
             @objc public enum Sole: Int { case only }
             public enum Crowded { case \((0 ..< 256).map { "case\($0)" }.joined(separator: ", ")) }
             public enum Boxed { case text(String), none }
+            public func lone() -> Any.Type { Lone.self }
             """,
-            arguments: ["-swift-version", "5", "-disable-reflection-metadata", "-target", "arm64-apple-macosx15.0"]
+            arguments: ["-swift-version", "5", "-disable-reflection-metadata", "-target", "arm64-apple-macosx15.0", "-import-objc-header", header.path]
         )
         let calculator = try StaticLayoutCalculator(machO: MachOFile(url: library))
         let typeNode = try SymbolicDemangler.demangleContext(for: calculator.descriptor(named: typeName).asContextDescriptorWrapper, in: calculator.imageUniverse.rootImage.machO.context)
@@ -172,7 +218,7 @@ struct OptionalLayoutTests {
         }
         let calculator = try StaticLayoutCalculator(machO: MachOFile(url: library))
         let integer = try demangleAsNode("Si", isType: true)
-        #expect(try calculator.optionalLayout(forWrappedTypeNode: integer).noneEncoding == .unresolved(.unsupportedArchitecture))
+        #expect(throws: ExtraInhabitantError.unsupportedArchitecture) { try calculator.optionalLayout(forWrappedTypeNode: integer) }
     }
 
     @Test func aTagByteIsKnownOnBoth64BitArchitectures() throws {

@@ -164,6 +164,8 @@ enum ExtraInhabitantFixture {
     /// No field record, like a `@_rawLayout` type compiled before Swift 6.4.
     public struct EmptyToken<Element>: ~Copyable {}
     public struct Wrapping<Content: ~Copyable>: ~Copyable { public let content: Content; public let object: Referent }
+    /// What `Inner` stores depends on an argument its own name does not carry.
+    public struct OuterBox<Content: ~Copyable>: ~Copyable { public struct Inner: ~Copyable { public let content: Content } }
 
     /// Fields that only mean something in the context of the type declaring them.
     public struct ClassBoundContent<Element: AnyObject> { public var element: Element? }
