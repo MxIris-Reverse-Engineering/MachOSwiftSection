@@ -9,7 +9,7 @@ protocol DependentGenericNodePrintableContext: NodePrintableContext {
     /// spelled `Self`. Read here, set by the declaration layer.
     var isProtocol: Bool { get }
     var dependentMemberTypeDepth: Int { get set }
-    var packExpansionDepth: Int { get }
+    var packExpansionDepth: Int { get set }
     var knownPackParameterNames: Set<String> { get set }
 }
 
@@ -247,6 +247,9 @@ extension DependentGenericNodePrintable {
     /// No parentheses here, unlike a use site: the subject is the bare
     /// parameter with nothing suffixed to it, so `each` has nothing to bind
     /// past.
+    ///
+    /// A compound subject is written with parentheses, as at a use site:
+    /// `repeat (each A).Element: P`.
     mutating func printRequirementSubject(of requirement: Node, suffix: String? = nil) async {
         if let subject = requirement.children.first,
            let parameterName = Self.bareGenericParameterName(of: subject),
@@ -259,7 +262,31 @@ extension DependentGenericNodePrintable {
             if let suffix { target.write(suffix) }
             return
         }
+        if let subject = requirement.children.first, mentionsKnownPackParameter(subject) {
+            target.write("repeat", context: .context(state: .printKeyword))
+            target.writeSpace()
+            context.packExpansionDepth += 1
+            await printFirstChild(requirement, suffix: suffix)
+            context.packExpansionDepth -= 1
+            return
+        }
         await printFirstChild(requirement, suffix: suffix)
+    }
+
+    private func mentionsKnownPackParameter(_ node: Node) -> Bool {
+        guard !context.knownPackParameterNames.isEmpty else { return false }
+        return node.contains { $0.kind == .dependentGenericParamType && $0.text.map(context.knownPackParameterNames.contains) == true }
+    }
+
+    /// Remembers which parameters `genericSignature` marks as packs, for the
+    /// requirements printed after it. ``printGenericSignature(_:enclosingGenericType:)``
+    /// does it for a signature that declares its parameters; one that only
+    /// constrains them, an extension's, prints no parameter list.
+    mutating func rememberPackParameters(of genericSignature: Node) {
+        for marker in genericSignature.children where marker.kind == .dependentGenericParamPackMarker {
+            guard let parameterName = marker.first(of: .dependentGenericParamType)?.text else { continue }
+            context.knownPackParameterNames.insert(parameterName)
+        }
     }
 
     /// The parameter's name when this node is exactly a generic parameter

@@ -34,6 +34,17 @@ struct NodePrinterUnitTests {
         #expect(result.contains("func"), "Result should contain 'func' keyword")
     }
 
+    /// `extension Box where A: Marker { struct Inner { func unconstrained() } }`:
+    /// the type is declared in the constrained extension, its member is not.
+    /// The printer looked for a signature anywhere in the member's tree, and
+    /// the only one is the extension's, in the context.
+    @Test func aMemberOfATypeNestedInAConstrainedExtensionTakesNoneOfTheExtensionsConstraints() async throws {
+        let node = try demangleAsNodeTransient("$s1N3BoxVA2A6MarkerRzlE5InnerV13unconstrainedSiyF")
+        var printer = SemanticFunctionNodePrinter(isOverride: false)
+        let printed = try await printer.printRoot(node).string
+        #expect(printed == "func unconstrained() -> Swift.Int")
+    }
+
     @Test func functionNodePrinterWithOverride() async throws {
         let node = try await demangleAsNode("$s4Main3fooyySiF")
         var printer = SemanticFunctionNodePrinter(isOverride: true)

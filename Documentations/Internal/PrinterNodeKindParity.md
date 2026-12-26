@@ -38,6 +38,18 @@
 | `.index` | 1 | 序号数字 | 3337 处 |
 | `.opaqueTypeDescriptorSymbolicReference` | 2 | `opaque type symbolic reference 0x…` | 16 处 |
 
+2026-12-26 又补了五个，都按判据 1，由代码库体检发现：
+
+| kind | 渲染成 | 在哪里出现 |
+|---|---|---|
+| `.compileTimeLiteral` | `_const T` | AppIntents 的参数，一份 interface 里有 1,944 行因此少了参数类型 |
+| `.constValue` | `@const T` | 同一写法的新拼法，未见实例 |
+| `.noDerivative` | `@noDerivative T` | 可微函数的参数，未见实例 |
+| `.builtinFixedArray` | `Builtin.FixedArray<4, Element>` | libswiftCore 的 `InlineArray` |
+| `.builtinBorrow` | `Builtin.Borrow<T>` | libswiftCore 的 `Ref` |
+
+`.builtinFixedArray` 原来归在「没有出现过，不实现」，理由是常驻测试会在它出现时变红。它没有变红：那个测试扫的镜像里没有 libswiftCore。前两个则根本没进过那份候选清单，因为清单是照类型 kind 列的，而它们是参数上的修饰。
+
 另外三处不是 kind 缺失，但属于同一类「interface 独有、dump 正确」的 parity 问题：
 
 - **`printOpaqueType` 印错了孩子**：印 child 2（泛型实参表）而不是引用本身，于是单实参引用渲染成 conforming type 自己（`typealias B = ProbeClient.Outer`）——一个真实、全限定、错误的类型。改为**委托上游 printer**：child 0 是 entity 节点，类型打印器一个都不认，开写会印出 `<<opaque return type of >>`（中间是空的），比原状更糟；委托则天然与 dump 逐字一致。`.opaqueReturnTypeOf` 同理。（2026-09-18 起 `printOpaqueType` 先把按名字的引用拼成 textual interface 的 `@_opaqueReturnTypeOf("$s…", n) __<实参>`——签名里的引用永远是名字形式，不需要镜像——owner 命不了名时才委托上游；见 [OpaqueReturnTypeResolution.md](OpaqueReturnTypeResolution.md) §1.5。）
@@ -55,6 +67,10 @@
 **节点自己就说了哪个是 pack，不需要推断。** `packExpansion` 有两个 children：child 0 是 pattern，child 1 是 **count type**——驱动这次展开的那个 pack。mangling 把三者依次写出来（`x_q_t` `q_` `Qp` = pattern、count type、展开算子）。所以 `repeat (T, each U)` 的 count type 就是 `U`，它正是要加 `each` 的那个，而 `T` 原样不动。
 
 （这一点最初判断错了：第一版按「pattern 里只有一个 distinct 参数时那个必然是 pack」的启发式做，`repeat (T, each U)` 因为有两个参数而整个放弃。用户追问才发现 count type 一直摆在那里。行为上新做法严格更强，且更简单——不用扫 pattern。）
+
+### extension 的约束：标记在签名里，而签名要带着它
+
+extension 头的 `where` 逐条约束打印，每条用一个新的打印器，手里没有名字表，于是 `extension Bundle where repeat each A: P` 印成 `where A: P`。符号里的 extension 签名带 `dependentGenericParamPackMarker`，从描述符还原的签名（`SymbolicDemangler.buildGenericSignature`）原来不带，现在按要求上的 `isPackRequirement` 补上同样的标记；打印一条约束时把它所属的签名一起交给打印器（`TypeNodePrinter.init(requirementOf:)`）。符号里的签名开头还有每层的参数个数，这里仍然没有，所以两棵树还不相等。主语不是裸参数时照使用位置加括号：`repeat (each A).Element: P`。
 
 ### 多个 pack：两个来源正好互补
 

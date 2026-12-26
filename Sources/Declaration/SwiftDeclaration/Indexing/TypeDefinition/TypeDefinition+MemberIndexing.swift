@@ -23,12 +23,12 @@ extension TypeDefinition {
     /// point when the allocating one was inlined away, an `@objc` member from
     /// its Objective-C thunk when its Swift body was inlined into the thunk.
     ///
-    /// Returns the accessor groups that were suppressed because their name
-    /// matches a stored field record: those carry dispatch facts the field
+    /// Returns the accessor groups that were suppressed because they are a
+    /// stored property's, one of `fields`: those carry dispatch facts the field
     /// still needs, and `foldStoredPropertyAccessors(_:into:)` folds them back
     /// on. Every other product is assigned onto the definition in place.
     func indexMembers(
-        fieldNames: Set<String>,
+        fields: [FieldDefinition],
         dispatchLookups: ClassDispatchLookups,
         symbolIndexStore: SwiftSymbolIndexStore,
         in machO: some MachOSwiftSectionRepresentableWithCache
@@ -58,9 +58,12 @@ extension TypeDefinition {
         deallocatorSymbol = symbolIndexStore.memberSymbols(of: .deallocator, for: name, node: node, in: machO).first?.detachedFromSharedTable()
         destructorSymbol = symbolIndexStore.memberSymbols(of: .destructor, for: name, node: node, in: machO).first?.detachedFromSharedTable()
 
+        // An enum's fields are its cases, which have no accessors: a property
+        // that shares a case's name (`case title`, `var title`) is its own.
+        let storedProperties = typeName.kind == .enum ? [] : fields
         let variablesProduct = MemberDefinitionBuilder.variablesProduct(
             for: builderInput(symbolIndexStore.memberSymbols(of: .variable(inExtension: false, isStatic: false, isStorage: false), for: name, node: node, in: machO), in: .variables).mapToAnnotatedSymbols(),
-            fieldNames: fieldNames,
+            storedIn: storedProperties,
             dispatchLookups: dispatchLookups,
             isGlobalOrStatic: false
         )

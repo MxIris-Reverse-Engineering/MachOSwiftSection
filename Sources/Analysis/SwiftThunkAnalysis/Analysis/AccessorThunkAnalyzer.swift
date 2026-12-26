@@ -241,7 +241,11 @@ public enum AccessorThunkAnalyzer {
     /// Without a check, a conditional the policy decided tests something
     /// the evaluator could not read. When one way answers nothing — a cache
     /// probe's warm arm returns the cached word — the other way's type is
-    /// the answer. When both ways leave with a type and the types differ,
+    /// the answer, unless the silent way is an arm of its own whose type
+    /// could not be read (``ThunkTypeEvaluator/Outcome/isAnswered(by:)``):
+    /// a stripped version check in no shape the analysis knows, whose
+    /// fallback type was then presented as the one on every OS.
+    /// When both ways leave with a type and the types differ,
     /// the conditional selects between them, and taking either as the one
     /// answer prints a real type for a condition nobody named: a version
     /// check the analysis did not recognize (a platform out of range, an
@@ -278,8 +282,11 @@ public enum AccessorThunkAnalyzer {
             }
             return AccessorThunkProgram(availabilityCheck: nil, candidates: [], limitations: limitations)
         }
-        for outcome in [conditionFalse, conditionTrue] {
+        for (outcome, otherOutcome) in [(conditionFalse, conditionTrue), (conditionTrue, conditionFalse)] {
             guard let expression = outcome.result else { continue }
+            guard otherOutcome.result != nil || otherOutcome.isAnswered(by: outcome) else {
+                return AccessorThunkProgram(availabilityCheck: nil, candidates: [], limitations: [.selectionNotRecognized])
+            }
             return AccessorThunkProgram(
                 availabilityCheck: nil,
                 candidates: [ThunkCandidate(reference: reference(for: expression), condition: .unconditional)],
@@ -463,7 +470,9 @@ public enum AccessorThunkAnalyzer {
             // The single-lookup reading of that arm: the run made exactly one
             // call after the branch — join point and shared tail included, a
             // tail call counting as a call — to a static target, and left
-            // through `ret` right after, so the callee's identity is the
+            // through `ret` with that call's result still in `x0` — a value
+            // put there since is another one, and the callee's type is not
+            // it — so the callee's identity is the
             // type (an accessor the environment does not know is still an
             // accessor). A `csel` has no arms to read this way, and a call
             // through a register has no target to name. Nor does a call the
@@ -475,7 +484,7 @@ public enum AccessorThunkAnalyzer {
                 continue
             }
             let armCallSites = outcome.callSites.filter { $0.instructionIndex > decidedIndex }
-            guard armCallSites.count == 1, let target = armCallSites[0].target, outcome.leftThroughReturn,
+            guard armCallSites.count == 1, let target = armCallSites[0].target, outcome.leftThroughReturn, outcome.returnsUnreadCallResult,
                   isLookupCallee(environment.callee(at: target))
             else {
                 fallbackLimitations.append(.branchIsNotASingleLookup(condition: condition, callCount: armCallSites.count))

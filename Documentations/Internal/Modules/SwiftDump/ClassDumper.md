@@ -39,6 +39,8 @@ body
 
 三张表各自用一个 `OrderedSet<StructuralNodeReferenceKey>` 记已认领的节点，一个节点只给一个槽位。
 
+**槽号有两种起点。** 父类来自开了 library evolution 的模块时，描述符里的 `vTableOffset` 从本类自己的成员起算，加上父类那一段的长度才是 metadata 里的槽号（`GenMeta.cpp` 写的是 `getRelativeVTableOffset()`）。`VTableStart` 照运行时的算法沿父类描述符把那一段加出来（`Class.immediateMembersOffsetInWords(in:)`），不读运行时算好存下的那个字：它在类第一次被用到之前是空的，同一个镜像前后两次打印会不一样。进程内与 dyld cache 里父类读得到；单独的文件只有父类的名字，这时注释带上 `relative to the class's own members`，不把相对值当槽号印。模型上对应 `vtableOffsetBase`。
+
 ## 从 vtable 推出的关键字
 
 - **`final` 字段**（提案 [0006](../../../Evolutions/0006-final-keyword-and-lazy-accessor-type-recovery.md)）：一个存储 `var` 有访问器符号、而访问器不占 vtable 槽位，才印 `final`。占槽位的证据有两路，描述符的实现符号和本类的 `Tq` 符号（后者不受 folding 影响）。证据缺失时一律不标：actor、没有 vtable 头、符号被剥、`@objc` 成员（经 ObjC 运行时派发，可被 override）、SE-0400 init accessor（从不派发）。与模型路径 `TypeDefinition.index` 用同一套规则。

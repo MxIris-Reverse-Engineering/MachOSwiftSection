@@ -16,6 +16,15 @@ public struct ABISnapshotDocument: Sendable, Codable, Equatable {
     /// `ABIDiffer.extensionBucketKey(for:)`).
     ///
     /// History:
+    /// - 15: an extension's constraint on a parameter pack is keyed with the
+    ///   pack's marker, and a type nested in such an extension is named with
+    ///   it; a variable of an extension of a type that is itself declared in a
+    ///   constrained extension is filed under its own extension's constraints.
+    ///   Members a type's body lost are recorded: an overload of
+    ///   `init(rawValue:)`, `init(stringValue:)` or `init(intValue:)`, and a
+    ///   private computed property sharing a stored one's name; and `==` of a
+    ///   type in a generic context no longer appears in the body beside the
+    ///   conformance's. An older baseline would misreport all of these.
     /// - 14: an image of a device's dyld shared cache is read with the names
     ///   the cache's `.symbols` file gives its local symbols (MachOKitExtensions
     ///   proposal `device-cache-local-symbols`): its private types gain their
@@ -99,7 +108,7 @@ public struct ABISnapshotDocument: Sendable, Codable, Equatable {
     ///   (`tag:N|indirect|…`), so a version-1 baseline would silently miss
     ///   that transition.
     /// - 1: initial versioned format.
-    public static let currentFormatVersion = 14
+    public static let currentFormatVersion = 15
 
     public let formatVersion: Int
     public var provenance: ABIProvenance?

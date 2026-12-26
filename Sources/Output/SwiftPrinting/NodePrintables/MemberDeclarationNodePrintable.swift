@@ -143,11 +143,24 @@ extension MemberDeclarationNodePrintable {
         return (node, nil)
     }
 
-    /// The `where` clause of the declaration's generic signature, if it has
-    /// printable requirements.
+    /// The `where` clause of the declaration, if its constraints have
+    /// printable requirements: those of the constrained extension it is
+    /// declared in, then its own.
+    ///
+    /// The mangling splits them — a member's signature leaves out what its
+    /// extension already says — and the extension's print here because a
+    /// constrained extension's functions, initializers and subscripts share
+    /// one block with the unconstrained ones, which has no `where`. Each is
+    /// read from its own place, never by a search of the whole tree: that met
+    /// the context's signature first, so a member with constraints of its own
+    /// lost them, and a member of a type merely nested in a constrained
+    /// extension took that extension's for its own.
     mutating func printWhereClause(of node: Node) async {
-        guard let genericSignature = node.first(of: .dependentGenericSignature) else { return }
-        let requirements = genericSignature.all(of: .printableRequirementKinds)
+        let extensionSignature = node.children.first.flatMap { $0.kind == .extension ? $0.children.first(of: .dependentGenericSignature) : nil }
+        let declaredType = node.children.first(of: .type)?.children.first
+        let ownSignature = declaredType?.kind == .dependentGenericType ? declaredType?.children.first(of: .dependentGenericSignature) : nil
+        if let extensionSignature { rememberPackParameters(of: extensionSignature) }
+        let requirements = [extensionSignature, ownSignature].compactMap { $0 }.flatMap { $0.all(of: .printableRequirementKinds) }
         for (offset, requirement) in requirements.offsetEnumerated() {
             if offset.isStart {
                 target.writeSpace()

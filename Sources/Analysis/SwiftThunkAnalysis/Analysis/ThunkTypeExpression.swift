@@ -603,3 +603,37 @@ public struct EmptyThunkEvaluationEnvironment: ThunkEvaluationEnvironment {
     public func pointer(at address: UInt64) -> UInt64? { nil }
     public func slotSymbolName(at address: UInt64) -> String? { nil }
 }
+
+extension ThunkTypeExpression {
+    /// Whether the term is made of at most `limit` nodes. Counts no further
+    /// than that, so asking costs no more than the limit whatever the term.
+    func hasAtMost(nodeCount limit: Int) -> Bool {
+        var remainingNodeCount = limit
+        return countsWithin(&remainingNodeCount)
+    }
+
+    private func countsWithin(_ remainingNodeCount: inout Int) -> Bool {
+        guard remainingNodeCount > 0 else { return false }
+        remainingNodeCount -= 1
+        switch self {
+        case .argument, .constantMetadata, .instantiatedFromMangledName, .namedByAccessorSymbol, .namedByMetadataSymbol, .objCClass:
+            return true
+        case .bound(_, let typeArguments), .opaqueType(_, _, let typeArguments):
+            return Self.countWithin(&remainingNodeCount, typeArguments)
+        case .associatedType(let baseType, _):
+            return baseType.countsWithin(&remainingNodeCount)
+        case .tuple(let elements):
+            return Self.countWithin(&remainingNodeCount, elements.map(\.type))
+        case .function(let functionType):
+            var types = functionType.parameters.map(\.type) + [functionType.result]
+            if case .typed(let thrownType) = functionType.throwing { types.append(thrownType) }
+            if case .globalActor(let actorType) = functionType.isolation { types.append(actorType) }
+            return Self.countWithin(&remainingNodeCount, types)
+        }
+    }
+
+    private static func countWithin(_ remainingNodeCount: inout Int, _ expressions: [ThunkTypeExpression]) -> Bool {
+        for expression in expressions where !expression.countsWithin(&remainingNodeCount) { return false }
+        return true
+    }
+}

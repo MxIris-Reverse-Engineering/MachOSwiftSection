@@ -4069,6 +4069,19 @@
 - **文档**：[ObjCMemberRecovery](ObjCMemberRecovery.md)、[InterfaceHeaderAndExportStatusAnnotations](InterfaceHeaderAndExportStatusAnnotations.md)、[TypeDefinition](Modules/SwiftDeclaration/TypeDefinition.md)。没有新术语；插件 skill 没有写到这一点，不用改。
 - **对应版本**：下一个版本。
 
+## 2026-12-26 修复 2026-12-25 代码库体检的 18 条发现
+
+- **时间段**：2026-12-26，`fix/codebase-audit-2026-12-25`。在 JHs-Mac-Studio-Ultra 上写与测。显而易见的 bug 修复，没有提案。
+- **动机**：三个输出模块第一次整模块深审，发现 interface 与 dump 在正常的系统框架上静默印错，另有一处让宿主崩溃；其中一条半是上一轮体检的修复带来的。
+- **关键决策**：
+  - **vtable 槽号分两种起点**，新增 `VTableOffsetBase` 与模型上的 `vtableOffsetBase`：父类来自 resilient 模块时，沿父类描述符加出起点；单独的文件里只有父类的名字、加不出来，注释写明是相对值，而不是删掉注释——相对值仍然说明方法的先后。起点不读运行时存下的那个字：它在类第一次被用到之前是空的，第一版这样写，同一个镜像并行打印与逐个打印的结果就不一样。
+  - **extension 签名里补上参数包标记**，而不是在定义上另外记一份名字：符号里的签名本来就带这个标记，打印器两边用同一个办法认。代价是 ABI snapshot 的键变了，格式版本升到 15。
+  - **存储属性按类型认自己的访问器**：字段记录没有 private 判别符，只有名字，所以同名的几组访问器按类型比，比不出时看访问器种类。
+  - **thunk 分析给「调用返回了什么没人知道」单独一个值**（`unreadCallResult`）：缓存探测测的是读出来的字，没认出的版本检查测的是调用的返回值，两者从此分得开；单次查找的回退也靠它确认返回值没被换掉。
+- **落地模块**：`MachOSwiftSection`、`SwiftInspection`、`SwiftLayout`、`SwiftThunkAnalysis`、`SwiftDeclaration`、`SwiftIndexing`、`SwiftDeclarationRendering`、`SwiftPrinting`、`SwiftDump`、`SwiftDiffing`。
+- **关联文档**：[CodebaseAudit20261225](Reviews/CodebaseAudits/CodebaseAudit20261225.md)、[PrinterNodeKindParity](PrinterNodeKindParity.md)、[ClassDumper](Modules/SwiftDump/ClassDumper.md)、[GenericArgumentSubstitution](GenericArgumentSubstitution.md)
+- **对应版本**：0.29.0 之后，未发版
+
 ## 维护约定
 
 1. **每个非平凡批次结束时必须在本文追加/更新一节**（新工作弧新增一节；延续既有弧则在该节

@@ -34,11 +34,11 @@
 
 调研确认了 resilient 的静态可计算性，这是本阶段最容易出错的地方：
 
-1. **resilient 不等于「无法静态计算」。** `ResilientChild` 的 runtime field-offset vector 为空，是因为父类 `ResilientBase` 以 `BUILD_LIBRARY_FOR_DISTRIBUTION=YES` 编译（`hasResilientSuperclass`，`ClassDescriptor.swift:81-82`），其 metadata bounds **延迟到运行时**算（`Metadata.cpp:273-285` `computeMetadataBoundsFromSuperclass`），子类用 field-offset **全局变量**而非 vector 存偏移。
+1. **resilient 不等于「无法静态计算」。** `ResilientChild` 的父类 `ResilientBase` 以 `BUILD_LIBRARY_FOR_DISTRIBUTION=YES` 编译（`hasResilientSuperclass`），metadata bounds **延迟到运行时**算（`Metadata.cpp:273-285` `computeMetadataBoundsFromSuperclass`）。runtime 的 field-offset vector 是有的，只是描述符里的 `fieldOffsetVectorOffset` 从子类自己的成员起算，要加上运行时才知道的起点；非泛型子类的这个相对值恰好是 0，本库曾把它当成「没有 vector」返回 `[]`（2026-12-26 修正，本文早先「vector 为空」的说法出自这里）。
    - 但子类**自身**字段偏移仍可静态算：读父类**实际二进制**的布局，用 `performBasicLayout` 从父类 `instanceSize` 起累加（`Metadata.cpp:3774` `super->getInstanceSize()`）。`computeClassLayout`（`StaticTypeLayoutResolver.swift:207-214`）已经是这套逻辑——父类一旦被闭包解析，递归即端到端打通。
    - **语义界定**：这算出的是「针对闭包里这组具体二进制版本」的偏移。这正是 ABI 分析想要的（分析特定部署），而非「客户端编译期可假设的偏移」（resilient 类型客户端不可假设）。文档须显式声明此语义。
 
-2. **resilient 类的 runtime vector 为空 → 现有验证 harness 不能直接验证它们。** `StaticLayoutVsRuntimeTests` 以 `metadata.fieldOffsets(in:)` 为真值，对 `ResilientChild` 返回 `[]`。验证策略须扩展（见「验证」）。
+2. **读一个从未被用过的 resilient 子类，或从文件读它，仍然没有真值。** 起点由运行时在建 metadata 时写入，在那之前 `metadata.fieldOffsets(in:)` 对 `ResilientChild` 返回 `[]`。验证策略须扩展（见「验证」）。
 
 3. **ObjC 祖先（`NSObject`）根本无 Swift descriptor**。阶段 3 **不碰**，留阶段 4 接 MachOObjCSection。
    - **阶段 4 更正**：当时此处写「偏移在 `class_ro_t.InstanceStart`」是**错的**。Swift 子类字段起点是 ObjC 父类的 **`instanceSize`**（`Metadata.cpp:3774` `super->getInstanceSize()`，`NSObject` = 8）；`instanceStart` 是 ObjC 类自身首 ivar 起点、cache 上常为 0。且 in-process 的 `NSObject` 是 realized 类，须经 `class_rw_t` 回退才能读到 instance `class_ro_t`。详见 StaticLayoutEngine.md「实测发现」。

@@ -14,12 +14,15 @@ struct TypeNodePrinter<Target: NodePrinterTarget>: InterfaceNodePrintable {
 
     private(set) weak var delegate: (any NodePrintableDelegate)?
 
-    init(delegate: (any NodePrintableDelegate)? = nil, isProtocol: Bool = false) {
+    /// `genericSignature` is the one the printed node is a requirement of,
+    /// which says which parameters are packs.
+    init(delegate: (any NodePrintableDelegate)? = nil, isProtocol: Bool = false, requirementOf genericSignature: Node? = nil) {
         self.delegate = delegate
         context.usesModuleSelectors = delegate?.usesModuleSelectors ?? false
         context.usesExistentialAny = delegate?.usesExistentialAny ?? false
         context.cImportedTypeNameSpelling = delegate?.cImportedTypeNameSpelling ?? .swiftName
         context.isProtocol = isProtocol
+        if let genericSignature { rememberPackParameters(of: genericSignature) }
     }
 
     mutating func printRoot(_ node: Node) async throws -> Target {

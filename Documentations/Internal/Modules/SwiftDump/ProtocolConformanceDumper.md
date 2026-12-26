@@ -26,7 +26,7 @@ let text = try await conformance.dump(using: configuration, in: machOFile).strin
 
 1. 实现地址上的符号，经 `demangledSymbol(for:typeName:visitedNodes:in:)` 挑第一个「遵循类型是本类型、还没被认领」的。
 2. 不行就看 witness 指向的协议要求：要求在别的镜像（`.symbol`）就 demangle 那个符号；在本镜像（`.element`）就先查要求地址上的符号，再查默认实现上的符号。命中默认实现时，`printMemberAddress` 打开的情况下加 `protocol-extension default` 标注：上面的地址注释是协议 extension 里的默认实现，不是遵循类型的代码（提案 [0007](../../../Evolutions/0007-extension-container-dedup-and-default-impl-attribution.md)）。
-3. 还不行就印默认实现或实现的地址（`sub_…`），最后才是 `Symbol not found`。
+3. 还不行就印 witness 自己的实现地址（`sub_…`），没有时才印默认实现的地址，最后才是 `Symbol not found`。顺序不能反：协议要求上的默认实现是给没有提供 witness 的遵循用的，先印它就把别的函数说成了这条 witness 的实现。
 
 第 1 步与第 2 步里的挑选**不是逐个 demangle 再打印比较**，而是 `SwiftSymbolIndexStore.symbols(for:ownedBy:ownerKind: .conformingType, printedWith: .interfaceType, in:)`：索引把一个地址的符号按遵循类型分组一次，之后每个遵循都从分组里取。identical code folding 能在一个 SwiftUI witness 地址上放上千个名字，而每个遵循都会再问这个地址，逐个处理是平方级的；这样的循环曾有四处（两处在索引 extension 与协议时，另两处就是这里和 `ProtocolDumper.validNode`），合起来占整个镜像打印时间的一半（提案 [0065](../../../Evolutions/0065-faster-lazy-definition-indexing.md)）。认领过的节点记在 `OrderedSet<StructuralNodeReferenceKey>` 里，同一个实现不会印给两条 witness。
 

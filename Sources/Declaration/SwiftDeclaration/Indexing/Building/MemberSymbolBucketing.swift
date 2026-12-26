@@ -39,9 +39,9 @@ extension MutableDefinition {
             switch kind {
             case .variable(inExtension, let isStatic, false):
                 if isStatic {
-                    staticVariables = MemberDefinitionBuilder.variables(for: memberSymbols, fieldNames: [], isGlobalOrStatic: true)
+                    staticVariables = MemberDefinitionBuilder.variables(for: memberSymbols, isGlobalOrStatic: true)
                 } else {
-                    variables = MemberDefinitionBuilder.variables(for: memberSymbols, fieldNames: [], isGlobalOrStatic: false)
+                    variables = MemberDefinitionBuilder.variables(for: memberSymbols, isGlobalOrStatic: false)
                 }
             case .allocator:
                 allocators = MemberDefinitionBuilder.allocators(for: memberSymbols)

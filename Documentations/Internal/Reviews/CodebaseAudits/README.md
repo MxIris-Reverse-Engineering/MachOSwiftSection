@@ -9,17 +9,17 @@
 | 模块 | 路径 | 源码行数 | 最近深审 | 深审时的提交 | 未结的严重问题 |
 |------|------|---------|---------|-------------|---------------|
 | SwiftObjCInterop | `Sources/Analysis/SwiftObjCInterop/` | 7,667 | 2026-11-16（2026-11-29、2026-12-04、2026-12-25 又审了改动集） | `1ba927ad` | 0 |
-| SwiftInspection | `Sources/Analysis/SwiftInspection/` | 6,437 | 2026-11-29（2026-12-25 又审了改动集） | `947d5321` | 0 |
+| SwiftInspection | `Sources/Analysis/SwiftInspection/` | 6,437 | 2026-11-29（2026-12-25 又审了改动集） | `947d5321` | 1（2026-12-25 修复时发现：约束 extension 里的一部分类型丢成员） |
 | SwiftLayout | `Sources/Analysis/SwiftLayout/` | 4,975 | 2026-11-29（2026-12-04、2026-12-25 又审了改动集） | `947d5321` | 0 |
 | SwiftSpecialization | `Sources/Declaration/SwiftSpecialization/` | 4,855 | 2026-11-29（2026-12-25 又审了改动集） | `947d5321` | 1（待确认，2026-11-29 第 14 条） |
-| SwiftThunkAnalysis | `Sources/Analysis/SwiftThunkAnalysis/` | 7,580 | 2026-12-04（2026-12-25 又审了改动集，占全模块一半以上） | `4fe7a596` | 4（1 待确认；2026-12-25 第 15–18 条） |
-| SwiftDeclaration | `Sources/Declaration/SwiftDeclaration/` | 7,183 | 2026-12-04（2026-12-25 又审了改动集） | `4fe7a596` | 3（2026-12-25 第 8、11、12 条） |
-| SwiftIndexing | `Sources/Declaration/SwiftIndexing/` | 2,488 | 2026-12-04（2026-12-25 又审了改动集） | `4fe7a596` | 1（2026-12-25 第 13 条） |
+| SwiftThunkAnalysis | `Sources/Analysis/SwiftThunkAnalysis/` | 7,580 | 2026-12-04（2026-12-25 又审了改动集，占全模块一半以上） | `4fe7a596` | 0 |
+| SwiftDeclaration | `Sources/Declaration/SwiftDeclaration/` | 7,183 | 2026-12-04（2026-12-25 又审了改动集） | `4fe7a596` | 0 |
+| SwiftIndexing | `Sources/Declaration/SwiftIndexing/` | 2,488 | 2026-12-04（2026-12-25 又审了改动集） | `4fe7a596` | 0 |
 | SwiftPrivateDiscriminators | `Sources/Declaration/SwiftPrivateDiscriminators/` | 829（不含生成文件） | 从未（改动集审过 2026-11-16、2026-11-29） | — | 0 |
 | SwiftAttributeInference | `Sources/Declaration/SwiftAttributeInference/` | 192 | 从未 | — | — |
-| SwiftPrinting | `Sources/Output/SwiftPrinting/` | 8,803 | 2026-12-25 | `2bfe0921` | 6（1 待确认：2026-11-29 第 12 条；2026-12-25 第 3、4、5、7、14 条） |
-| SwiftDeclarationRendering | `Sources/Output/SwiftDeclarationRendering/` | 8,218 | 2026-12-25 | `2bfe0921` | 4（2026-12-25 第 1、2、6、10 条；第 2 条的根因在 MachOSwiftSection） |
-| SwiftDump | `Sources/Output/SwiftDump/` | 3,587 | 2026-12-25 | `2bfe0921` | 1（2026-12-25 第 9 条） |
+| SwiftPrinting | `Sources/Output/SwiftPrinting/` | 8,803 | 2026-12-25 | `2bfe0921` | 1（待确认，2026-11-29 第 12 条） |
+| SwiftDeclarationRendering | `Sources/Output/SwiftDeclarationRendering/` | 8,218 | 2026-12-25 | `2bfe0921` | 0 |
+| SwiftDump | `Sources/Output/SwiftDump/` | 3,587 | 2026-12-25 | `2bfe0921` | 0 |
 | SwiftInterface | `Sources/Output/SwiftInterface/` | 4,072 | 从未（改动集审过 2026-11-16、2026-11-29、2026-12-25） | — | 0 |
 | SwiftDiffing | `Sources/Output/SwiftDiffing/` | 3,703 | 从未（改动集审过 2026-11-16、2026-12-25） | — | 0 |
 | SwiftOutputTransformer | `Sources/Output/SwiftOutputTransformer/` | 1,527 | 从未 | — | — |
@@ -86,4 +86,4 @@
 | 2026-11-16 | `next` | `1ba927ad` | 首次体检：改动集（自 `42cbf5d4`，2026-10-17 起 443 个文件）；改动集已覆盖大半模块，未轮转 | 9（2 待确认）；同日全部修掉；验证修复时另发现 1 条（卡死），随后也修掉 | 13 | [CodebaseAudit20261116.md](CodebaseAudit20261116.md) |
 | 2026-11-29 | `next` | `947d5321` | 改动集（自 `1ba927ad` 起 265 个提交，`Sources` 与 `Plugins` 新增约 8,000 行）+ 轮转 SwiftInspection、SwiftSpecialization、SwiftLayout | 14（4 待确认；6–10 五条只在畸形二进制上触发）；同日修掉 12 条，第 12、14 条造不出复现、未修 | 19 条新的（规则 3、异味 4、重复 4、死代码 8），上轮 11 条仍未处理 | [CodebaseAudit20261129.md](CodebaseAudit20261129.md) |
 | 2026-12-04 | `next` | `4fe7a596` | 改动集（自 `947d5321` 起 26 个提交，新增 1,647 行：提案 0116 的 `--emit-witness-implementations` 与上轮修复）+ 轮转 MachOSwiftSection（含 MachOSwiftSectionC）、SwiftDeclaration、SwiftIndexing、SwiftThunkAnalysis | 14（2 待确认；7–12 六条只在畸形二进制上触发；第 1、7 条是新功能带来的）；同日修掉 12 条，第 5 条修复时改判为误报（A99），第 14 条登记不修（A97） | 9 条新的（异味 2、重复 2、死代码 5），另识别 17 处老代码的判断类规则违规只计数；上轮 27 条仍未处理 | [CodebaseAudit20261204.md](CodebaseAudit20261204.md) |
-| 2026-12-25 | `next` | `2bfe0921` | 改动集（自 `4fe7a596` 起 434 个提交，生产模块新增约 6,700 行：thunk 分析认更多运行时调用、进程内从镜像文件读 thunk、符号索引紧凑存储、存储属性的 `@objc`；交叉引用与反汇编移出仓库）+ 轮转 SwiftPrinting、SwiftDeclarationRendering、SwiftDump | 18（1 待确认；第 15–18 条需要少见形状或畸形输入；第 11 条与第 8 条的一半是上轮修复带来的） | 新增违规 2 类，另有 22 条新的（异味 6、重复 8、死代码 8）；前几轮的基本仍未处理 | [CodebaseAudit20261225.md](CodebaseAudit20261225.md) |
+| 2026-12-25 | `next` | `2bfe0921` | 改动集（自 `4fe7a596` 起 434 个提交，生产模块新增约 6,700 行：thunk 分析认更多运行时调用、进程内从镜像文件读 thunk、符号索引紧凑存储、存储属性的 `@objc`；交叉引用与反汇编移出仓库）+ 轮转 SwiftPrinting、SwiftDeclarationRendering、SwiftDump | 18（1 待确认；第 15–18 条需要少见形状或畸形输入；第 11 条与第 8 条的一半是上轮修复带来的）；次日 18 条全部修掉，`@autoclosure` 一条登记不修（A125），修复时另发现 1 条未修 | 新增违规 2 类，另有 22 条新的（异味 6、重复 8、死代码 8）；前几轮的基本仍未处理 | [CodebaseAudit20261225.md](CodebaseAudit20261225.md) |

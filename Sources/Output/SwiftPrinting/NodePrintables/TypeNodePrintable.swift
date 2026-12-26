@@ -29,6 +29,17 @@ extension TypeNodePrintable {
             target.write(builtinTypeNameSpelling(name.text ?? ""), context: .context(for: name, state: .printType))
         case .builtinTupleType:
             target.write(builtinTypeNameSpelling("Builtin.TheTupleType"), context: .context(for: name, state: .printType))
+        case .builtinFixedArray:
+            // `Builtin.FixedArray<count, Element>`, what `InlineArray` stores.
+            target.write(builtinTypeNameSpelling("Builtin.FixedArray"), context: .context(for: name, state: .printType))
+            target.write("<")
+            await printChildren(name, separator: ", ")
+            target.write(">")
+        case .builtinBorrow:
+            target.write(builtinTypeNameSpelling("Builtin.Borrow"), context: .context(for: name, state: .printType))
+            target.write("<")
+            await printFirstChild(name)
+            target.write(">")
         case .enum,
              .structure,
              .class,

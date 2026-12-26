@@ -4,19 +4,48 @@ import MachOKit
 import MachOSwiftSection
 @_spi(Internals) import SwiftInspection
 
+/// The storage of a `weak` or `unowned` reference, which differs from the
+/// reference's own in what bit patterns it leaves free.
+package enum ReferenceStorage: Sendable, Hashable {
+    case weak
+    case unowned
+
+    /// The layout of a field storing a reference whose type is laid out as
+    /// `typeLayout`; `isOptional` when that type is an `Optional`.
+    ///
+    /// The reference word of `weak` storage has no extra inhabitant, null
+    /// being a value it takes; the one of `unowned` storage has null alone,
+    /// which `Optional` takes when there is one (IRGen's
+    /// `getReferenceStorageExtraInhabitantCount`). The words behind it, the
+    /// witness tables of a protocol's existential, stay ordinary pointers and
+    /// keep their count.
+    func layout(of typeLayout: TypeLayout, isOptional: Bool) -> TypeLayout {
+        let holdsWitnessTables = typeLayout.size > StoredSize(MemoryLayout<StoredPointer>.size)
+        switch self {
+        case .weak:
+            return typeLayout.replacingExtraInhabitantCount(with: holdsWitnessTables ? ValueWitnessFlags.maxNumExtraInhabitants : 0, adding: .isNonBitwiseTakable)
+        case .unowned:
+            return typeLayout.replacingExtraInhabitantCount(with: holdsWitnessTables ? ValueWitnessFlags.maxNumExtraInhabitants : isOptional ? 0 : 1)
+        }
+    }
+}
+
 extension MetadataWrapper {
     /// The type layout comment, or for a tuple the block of its elements'
     /// layouts and its own. Marking comment structure, the whole of it is one
     /// `typeLayout` region, each element a `typeLayoutElement` inside it.
+    ///
+    /// `referenceStorage` is how a `weak` or `unowned` field stores a value of
+    /// the type.
     @SemanticStringBuilder
-    package func dumpTypeLayout(using configuration: DumperConfiguration) async throws -> SemanticString {
+    package func dumpTypeLayout(using configuration: DumperConfiguration, storedAs referenceStorage: ReferenceStorage? = nil) async throws -> SemanticString {
         try await configuration.commentRegion(.typeLayout) {
-            try await typeLayoutLines(using: configuration)
+            try await typeLayoutLines(using: configuration, storedAs: referenceStorage)
         }
     }
 
     @SemanticStringBuilder
-    private func typeLayoutLines(using configuration: DumperConfiguration) async throws -> SemanticString {
+    private func typeLayoutLines(using configuration: DumperConfiguration, storedAs referenceStorage: ReferenceStorage?) async throws -> SemanticString {
         var isTuple = false
         if let tupleMetadata = tuple {
             configuration.indentString
@@ -46,7 +75,8 @@ extension MetadataWrapper {
             BreakLine()
             isTuple = true
         }
-        let typeLayout = try valueWitnessTable(in: .inProcess).typeLayout
+        let ownTypeLayout = try valueWitnessTable(in: .inProcess).typeLayout
+        let typeLayout = referenceStorage?.layout(of: ownTypeLayout, isOptional: optional != nil) ?? ownTypeLayout
         configuration.indentString
         if let transformer = configuration.typeLayoutTransformer {
             configuration.templatedComment(transformer(typeLayout), as: nil)

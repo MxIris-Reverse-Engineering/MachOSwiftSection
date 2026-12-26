@@ -676,7 +676,7 @@ extension SwiftDeclarationPrinter {
                 for accessor in trackedMemberVariable.accessors {
                     if let accessorVTableOffset = accessor.vtableOffset {
                         renderConfiguration.optionalContent(.printVTableOffset) {
-                            renderConfiguration.vtableOffsetComment(slotOffset: accessorVTableOffset, label: accessor.kind.addressLabel)
+                            renderConfiguration.vtableOffsetComment(slotOffset: accessorVTableOffset, label: accessor.vtableOffsetBase.qualifier(with: accessor.kind.addressLabel))
                         }
                     }
                     if let addressString = memberAddressString(forOffset: accessor.symbol.offset) {
@@ -701,7 +701,7 @@ extension SwiftDeclarationPrinter {
                     for accessor in field.accessors {
                         if let accessorVTableOffset = accessor.vtableOffset {
                             renderConfiguration.optionalContent(.printVTableOffset) {
-                                renderConfiguration.vtableOffsetComment(slotOffset: accessorVTableOffset, label: accessor.kind.addressLabel)
+                                renderConfiguration.vtableOffsetComment(slotOffset: accessorVTableOffset, label: accessor.vtableOffsetBase.qualifier(with: accessor.kind.addressLabel))
                             }
                         }
                     }
