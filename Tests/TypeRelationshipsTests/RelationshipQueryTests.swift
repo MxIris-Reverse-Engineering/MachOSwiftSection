@@ -249,6 +249,9 @@ struct RelationshipQueryTests {
         #expect(try graph.superclassChain(of: .objcClass(sidePanel, in: .dependent)) == sidePanelChain + [.objcClass("NSObject")])
         #expect(try graph.superclassChain(of: .dependent(.swiftClass, "GenericView")) == [.base(.swiftClass, "PlainView"), .objcClass("NSObject")])
         #expect(try graph.superclassChain(of: .base(.swiftClass, "Root")).isEmpty)
+        // Its class object names `Swift._SwiftObject`, which is no superclass
+        // from the other side either.
+        #expect(try graph.superclassChain(of: .objcClass("_TtC16RelationshipBase4Root", in: .base)).isEmpty)
         #expect(try graph.superclassChain(of: .objcClass("NSObject")).isEmpty)
 
         graph.insert(try await TypeRelationshipsFixture.objcTable(declaringRootClassNamed: "NSObject", imagePath: "/Fixture/Root"))

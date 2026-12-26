@@ -144,7 +144,8 @@ extension RelationshipGraph {
         switch type.kind {
         case .objcClass:
             guard let objcTable = objcTable(declaringClassNamed: type.name, inImageAt: type.imagePath),
-                  let superclassName = objcTable.superclassName(ofClassNamed: type.name)
+                  let superclassName = objcTable.superclassName(ofClassNamed: type.name),
+                  superclassName != Self.swiftRootClassName
             else { return nil }
             return declaration(of: .objcClass(named: superclassName, imagePath: nil), referencedFrom: objcTable.imagePath)
         case .swiftClass:
