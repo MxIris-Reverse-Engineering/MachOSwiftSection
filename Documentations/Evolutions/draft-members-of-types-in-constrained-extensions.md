@@ -1,6 +1,6 @@
 # Draft - 找回约束 extension 里的类型丢掉的成员
 
-- **状态**: Accepted
+- **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2026-12-26
 - **最后更新**: 2026-12-26
@@ -34,6 +34,7 @@
   - 符号这边：`SwiftSymbolIndexStore.processMemberSymbol` 把成员按「类型的印刷名 → 类型节点」两级归堆。印刷名用 `.interfaceTypeBuilderOnly`，它不印 extension 的签名和绑定的泛型实参（`NodePrinter.printExtension` 的注释写明了），所以两边的印刷名一样。
   - 描述符这边：`SymbolicDemangler.demangleContext` 从 extension 描述符拼出节点，签名由 `buildGenericSignature` 逐条还原。
   - 查找时先按印刷名找到堆，再用 `structurallyEquals` 逐个比节点。节点里带着签名，写法差一点就整个查不到，返回空数组，不报错。同样的比较在 `SwiftSymbolIndexStore.swift` 里写了 10 处，`OverrideSymbolMatcher` 与 `TypeDefinition+ObservableMacro` 各有一处。
+  - `dump` 还多一层：三个 dumper 查成员用的名字按 `.interface` 印，带着 extension 的签名，C 类型又不带 `__C`，和索引的键（`.interfaceTypeBuilderOnly`）对不上。约束 extension 里的类型，以及导入的 ObjC 类的 extension 里的类型，在 `dump` 里连堆都找不到。
 - **两边的写法有七种不同**，第 5 种出自 SwiftUICore 的 `RangeSet.IndexSequence`，其余用下面的小样本逐一确认：
 
   | # | 情形 | 符号 | 描述符 |
@@ -51,7 +52,7 @@
 - **忽略签名不会认错类型**：Swift 不允许同一个模块在两个约束不同的 extension 里声明同名类型。样本：`extension Box where Element: First { struct Inner {} }` 与 `extension Box where Element: Second { struct Inner {} }` 放在一起，`swiftc -typecheck` 报 `invalid redeclaration of 'Inner'`。不同模块的 extension 可以各有一个，所以模块名必须参与比较；不同文件的同名私有类型靠私有判别符区分，它也照旧参与。
 - **已有的可用代码**：`TypeDefinition+SynthesizedMembers.swift` 里的局部函数 `namesSameDeclaration` 沿每层上下文比较、去掉泛型实参，差的只是签名还要逐字相同。
 - **验证过什么**
-  - 小样本 `Causes`（情形 1、2、3、4，另加两个对照）：对照的两个类型成员都在，其余 6 个全空；`dump` 与 `interface` 表现一致。
+  - 小样本 `Causes`（情形 1、2、3、4，另加两个对照）：`interface` 里对照的两个类型成员都在，其余 6 个全空；`dump` 里 8 个全空，原因见上面多出来的那一层。
   - 小样本 `Inverse`（情形 6、7，另加关联类型、`==`、`AnyObject` 三种约束）：`InExtension`、`InCopyableExtension`、`Deep`、`Same`、`Layout` 全空；直接写在类型体里的 `InBody` 成员没丢，但被当成 extension 的成员列出。
   - **推测**：`Span.BorrowingIterator` 属于情形 6（它在 `where Element: ~Copyable` 的 extension 里），没有单独拆开看它的描述符。
 
@@ -68,6 +69,8 @@
 
 **所有按类型节点对应的地方共用这一条规则**，包括查找、`override` 的归属、`@Observable` 的识别，以及判断 `==` 是不是编译器合成的那一处。
 
+**`dump` 用索引的键查成员**：三个 dumper 的查找名改按 `.interfaceTypeBuilderOnly` 印。顺带找回导入的 ObjC 类的 extension 里那些类型的成员。
+
 ### 非目标
 
 - **不改类型的名字和键**：`TypeName`、ABI 快照的键都保持原样，只有查找变宽。
@@ -78,12 +81,14 @@
 
 | 文件 / 类型 | 动作 | 改什么 | 为什么 | 步骤 |
 |---|---|---|---|---|
-| `Sources/Symbols/SwiftSymbols/DemanglingNode+SameDeclaration.swift` | 新增 | `namesSameDeclaration(as:)` | 一条规则，所有模块共用 | 1 |
+| `Sources/Symbols/SwiftSymbols/NodeReference+SameDeclaration.swift` | 新增 | `namesSameDeclaration(as:)` | 一条规则，所有模块共用 | 1 |
+| `Sources/Symbols/SwiftSymbols/StructuralNodeReferenceKey.swift` | 修改 | 加 `namesSameDeclaration(as:)` | 查找函数只写一份，`Node` 与 `NodeReference` 两种查询都走它 | 1 |
 | `Tests/SwiftSymbolsTests/SameDeclarationTests.swift` | 新增 | 七种写法判为同一声明；不同模块、不同判别符、不同名字判为不同 | 钉住规则的两面 | 1 |
 | `Sources/Symbols/SwiftSymbols/SwiftSymbolIndexStore.swift` | 修改 | 10 处 `first(where: structurallyEquals)` 换成一个私有查找函数 | 找回成员；消掉重复 | 2 |
-| `Tests/SwiftInterfaceTests/ConstrainedExtensionTypeMembersTests.swift` | 新增 | 现编样本，`interface` 与 `dump` 里七种类型的成员都在 | 端到端 | 2 |
+| `Sources/Output/SwiftDump/Dumper/{Struct,Enum,Class}Dumper.swift` | 修改 | 查找名改按 `.interfaceTypeBuilderOnly` 印 | 和索引的键一致，否则 `dump` 仍然查不到 | 2 |
+| `Tests/SwiftSectionKitTests/ConstrainedExtensionTypeMembersTests.swift` | 新增 | 现编样本，`interface` 与 `dump` 里七种类型的成员都在；第 3 步的三条也在这里 | 端到端，两条输出路径用同一份样本 | 2、3 |
 | `Sources/Declaration/SwiftDeclaration/Indexing/Building/OverrideSymbolMatcher.swift` | 修改 | 声明上下文与类的比较改用共用规则 | 这类类里的 `override` 一样认不出 | 3 |
-| `Sources/Declaration/SwiftDeclaration/Indexing/TypeDefinition/TypeDefinition+ObservableMacro.swift` | 修改 | 同上 | 这类 `@Observable` 类折叠不了 | 3 |
+| `Sources/Declaration/SwiftDeclaration/Indexing/TypeDefinition/TypeDefinition+ObservableMacro.swift` | 修改 | 同上 | 这类 `@Observable` 类会把源码自己的 `_x` 当成宏生成的存储 | 3 |
 | `Sources/Declaration/SwiftDeclaration/Indexing/TypeDefinition/TypeDefinition+SynthesizedMembers.swift` | 修改 | 删掉局部的 `namesSameDeclaration`、`unboundNode`，改用共用的 | 去重；合成的 `==` 在这类类型里也认得出 | 3 |
 | `Documentations/Internal/Modules/SwiftSymbols.md`、`ProjectEvolutionLog.md`、`CLAUDE.md` | 修改 | 写明两边写法的七种差异与比较规则 | 下一个写查找的人别再用 `structurallyEquals` 比类型 | 4 |
 
@@ -110,7 +115,8 @@
 
 ```text
   SwiftSymbols
-+   DemanglingNode.namesSameDeclaration(as:)
++   NodeReference.namesSameDeclaration(as:)
+~   StructuralNodeReferenceKey         namesSameDeclaration(as:)
 ~   SwiftSymbolIndexStore              memberSymbols, methodDescriptorMemberSymbols,
                                        objcThunkMemberSymbols, specializedInitializerSymbols,
                                        thunkAttributeMembers, typeInfo
@@ -120,6 +126,8 @@
 ~   TypeDefinition+SynthesizedMembers
 -     namesSameDeclaration (local)
 -     unboundNode (local)
+  SwiftDump
+~   StructDumper, EnumDumper, ClassDumper    interfaceName: the key the index files under
 ```
 
 ## 界面原型图
@@ -129,25 +137,21 @@
 ## 详细设计
 
 ```swift
-extension DemanglingNode {
+extension NodeReference {
     /// Whether this type and `other` are one declaration, whatever either says
-    /// about the extension it is declared in.
-    ///
-    /// A symbol and a context descriptor spell that extension differently: the
-    /// mangler leaves out what the extended type's own signature implies, the
-    /// descriptor leaves out marker protocols, and either may put a type of a
-    /// noncopyable generic in an extension where the other does not. Swift
-    /// lets one module declare a name once in all its extensions of a type, so
-    /// the extending module and the names decide.
-    package func namesSameDeclaration(as other: some DemanglingNode) -> Bool
+    /// about the extensions and the generic arguments it is reached through.
+    package func namesSameDeclaration(as other: NodeReference) -> Bool
+
+    /// The same, for a type demangled outside a store.
+    package func namesSameDeclaration(as other: Node) -> Bool
 }
 
 extension SwiftSymbolIndexStore {
-    /// What is filed under the type `node` names, among the types printed
-    /// alike. The one entry of an exact match is the common case; past it,
-    /// every spelling of the declaration counts.
+    /// What `entriesByTypeNodeIndex` files under the type `typeNode` names.
+    /// The one entry of an exact match is the common case; past it, every
+    /// spelling of the declaration counts.
     private func entries<Entry>(
-        for node: some DemanglingNode,
+        for typeNode: StructuralNodeReferenceKey,
         among entriesByTypeNodeIndex: OrderedDictionary<NodeStore.NodeIndex, Entry>,
         in storage: Storage
     ) -> [Entry]
@@ -157,11 +161,11 @@ extension SwiftSymbolIndexStore {
 比较沿上下文由内向外走，每一步先规整两边的节点再比：
 
 - `type`、`boundGeneric…` 取它包着的声明；
-- `extension(M, T, 签名?)` 里 `T` 的最外层模块就是 `M` 时，取 `T`；否则比 `M`，再比 `T`；
+- `extension(M, T, 签名?)` 里声明 `T` 的模块就是 `M` 时，取 `T`；否则比 `M`，再比 `T`；
 - `structure` / `enum` / `class` 等具名声明：种类相同、名字节点结构相同，再走到各自的上下文；
 - 其余种类（模块、函数、闭包、匿名上下文）：结构相同。
 
-最外层模块从 `T` 一路取到 `module` 节点；取不到（局部类型）时按别的模块处理，照样比较 `M`。
+声明 `T` 的模块沿 `T` 的上下文往外找，先遇到 `extension` 就取它的模块，否则取最外层的 `module` 节点：`Array.Cursor` 写在模块 `Client` 的 extension 里，声明它的就是 `Client`。取不到（局部类型）时按别的模块处理，照样比较 `M`。
 
 ## 影响
 
@@ -181,7 +185,7 @@ release note 写一句：在带约束的 extension 里声明的类型不再丢�
 
 ## 落地步骤
 
-1. **共用的同一声明比较** —— 改动地图第 1、2 行
+1. **共用的同一声明比较**（待验证） —— 改动地图第 1、2、3 行
    - 依赖：无
    - 行为：
      - 七种写法差异各一对节点，判为同一声明
@@ -190,28 +194,28 @@ release note 写一句：在带约束的 extension 里声明的类型不再丢�
      - 名字相同、种类不同（struct 与 enum），判为不同
    - 验收：`swift test --skip IntegrationTests --filter SameDeclarationTests` → 退出码 0
    - 证据：（实现时填）
-2. **查找改用它** —— 第 3、4 行
+2. **查找改用它**（待验证） —— 第 4、5、6 行
    - 依赖：步骤 1
    - 行为：
      - 七种类型的 `init`、方法、计算属性都印在 `interface` 的类型体里
-     - `dump` 同样列出它们
+     - `dump` 同样列出它们，导入的 ObjC 类的 extension 里的类型也一样
      - 两个文件里同名的私有类型仍各印各的成员
-   - 验收：先在没有第 3 行改动的提交上跑 `ConstrainedExtensionTypeMembersTests`，看到失败；改后退出码 0
+   - 验收：先在只有测试的提交上跑 `ConstrainedExtensionTypeMembersTests`，看到失败；改后退出码 0
    - 证据：（实现时填）
 
 C1. **检查点：系统库的公开成员回来了** —— 依赖：步骤 2
    - 验收：`swift-section interface --uses-system-dyld-shared-cache -n Foundation` → 两个 `struct ByteCount` 体内都有 `init(` 与 `func format(_:`；SwiftUICore 的 `struct IndexSequence` 有 `func makeIterator()`；libswiftCore 的 `struct BorrowingIterator` 有 `init(`
    - 证据：（实现时填）
 
-3. **其余三处比较** —— 第 5、6、7 行
+3. **其余三处比较**（待验证） —— 第 7、8、9 行
    - 依赖：步骤 1
    - 行为：
      - 这类类里覆盖父类方法的成员带 `override`
-     - 这类 `@Observable` 类照常折叠
+     - 这类 `@Observable` 类照常折叠，源码自己写的 `_x` 不当成宏生成的存储
      - 这类类型合成的 `==` 不印在类型体里，手写的照印
    - 验收：对应三条新测试先失败、改后通过；`MemberIdentityRecoveryTests` 全过
    - 证据：（实现时填）
-4. **真实框架对比与文档** —— 第 8 行
+4. **真实框架对比与文档** —— 第 10 行
    - 依赖：步骤 2、3
    - 行为：除了多出成员，系统框架的输出与改前逐字节相同
    - 验收：Foundation、SwiftUICore、SwiftUI、AppKit、AppIntents、Combine、libswiftCore 改前改后各跑 `dump` 与 `interface`，差异全是这类类型新增的成员；SwiftUICore 的 `interface` 用时变化在 3% 以内；全量测试退出码 0
@@ -225,6 +229,7 @@ C1. **检查点：系统库的公开成员回来了** —— 依赖：步骤 2
 
 - **标记协议的约束补回 extension 头**：`extension Free where Element: Sendable` 现在印成没有约束。符号里有这条约束，可以从同一类型的符号取回；它会改变 extension 的分组与快照的键，另起一份。
 - **extension 块的归并**：非目标里说的「分成两块」，等上一条一起做更省事，它们改的是同一个键。
+- **折叠地址上的槽位认错名字**：同一地址上既有类自己的方法、又有这个类的约束 extension 里的方法时（链接器合并了相同的函数体），`declarationContextNode` 去掉了 extension 这一层，槽位可能记到 extension 的方法上，类自己的 `override` 就丢了。改前就有，与本次无关；修的时候要留意 `~Copyable` 泛型类，它自己的方法在符号里也带着 extension。
 
 ## 决策日志
 
@@ -234,3 +239,6 @@ C1. **检查点：系统库的公开成员回来了** —— 依赖：步骤 2
 | 2026-12-26 | 否掉「照编译器规则重写签名」 | 标记协议的约束描述符里没有，还原不出；省略规则要做约束推理 |
 | 2026-12-26 | 标记协议的约束不在本次补 | 用户决定列为后续项，本次只找回成员 |
 | 2026-12-26 | Accepted | 用户批准，体检修复推送后接着实现。可选工序：带验收照提案跑；四步都小，在当前会话里逐步做，不派 subagent、不并行 |
+| 2026-12-26 | `dump` 的查找名一并改 | 实现时发现只放宽比较，`dump` 仍然查不到：它的查找名和索引的键印法不同。提案本来就要 `dump` 列出成员，不算扩大范围 |
+| 2026-12-26 | 比较写在 `NodeReference` 上，不写成 `DemanglingNode` 的泛型扩展 | 叶子比较直接用现成的 `structurallyEquals`，不必再写一份逐节点比较；查询用 `StructuralNodeReferenceKey` 带进来 |
+| 2026-12-26 | 端到端测试放 `SwiftSectionKitTests` | 那里能用同一份样本同时跑 `dump` 与 `interface` 请求 |
