@@ -750,8 +750,7 @@ public final class SwiftDeclarationPrinter<MachO: MachOFieldLayoutRenderable>: S
 
         if let genericSignature = extensionDefinition.genericSignature?.materialize() {
             let nodes = genericSignature.all(of: .printableRequirementKinds)
-            let parameterPackNames = ParameterPackIndex.shared.parameterPackNames(ofType: extensionDefinition.extensionName.node, in: machO)
-                .union(ParameterPackIndex.parameterPackNames(constrainedBy: materializedProtocolConformance?.conditionalRequirements ?? [], in: machO.context))
+            let extendedTypePackNames = parameterPackNames(ofTypeExtendedBy: extensionDefinition, conditionalRequirements: materializedProtocolConformance?.conditionalRequirements ?? [])
             for (index, node) in nodes.enumerated() {
                 if index == 0 {
                     Space()
@@ -759,7 +758,7 @@ public final class SwiftDeclarationPrinter<MachO: MachOFieldLayoutRenderable>: S
                     Space()
                 }
 
-                try await printRequirement(node, of: genericSignature, parameterPackNames: parameterPackNames, isProtocol: extensionDefinition.extensionName.isProtocol)
+                try await printRequirement(node, of: genericSignature, parameterPackNames: extendedTypePackNames, isProtocol: extensionDefinition.extensionName.isProtocol)
 
                 if index < nodes.count - 1 {
                     Standard(",")
@@ -1234,6 +1233,21 @@ public final class SwiftDeclarationPrinter<MachO: MachOFieldLayoutRenderable>: S
     private func parameterPackNames(ofTypeDeclaring memberNode: NodeReference) -> Set<String> {
         guard let typeNode = memberNode.declarationContextNode else { return [] }
         return ParameterPackIndex.shared.parameterPackNames(ofType: typeNode, in: machO)
+    }
+
+    /// The packs among the parameters of the type an extension extends.
+    ///
+    /// A type of another image has no descriptor in this one, so what the
+    /// extension brings along answers for it: the conformance's requirements,
+    /// and the types it declares, which have the extended type's parameters
+    /// in scope beside their own.
+    private func parameterPackNames(ofTypeExtendedBy extensionDefinition: ExtensionDefinition, conditionalRequirements: [GenericRequirementDescriptor]) -> Set<String> {
+        var parameterPackNames = ParameterPackIndex.shared.parameterPackNames(ofType: extensionDefinition.extensionName.node, in: machO)
+        parameterPackNames.formUnion(ParameterPackIndex.parameterPackNames(constrainedBy: conditionalRequirements, in: machO.context))
+        for typeDefinition in extensionDefinition.types {
+            parameterPackNames.formUnion(ParameterPackIndex.shared.parameterPackNames(ofType: typeDefinition.typeName.node, in: machO))
+        }
+        return parameterPackNames
     }
 
     /// Routes an opaque-type rewrite failure into this printer's event stream.
