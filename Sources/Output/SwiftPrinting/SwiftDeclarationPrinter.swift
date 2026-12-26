@@ -750,6 +750,7 @@ public final class SwiftDeclarationPrinter<MachO: MachOFieldLayoutRenderable>: S
 
         if let genericSignature = extensionDefinition.genericSignature?.materialize() {
             let nodes = genericSignature.all(of: .printableRequirementKinds)
+            let extendedTypePackNames = parameterPackNames(ofTypeExtendedBy: extensionDefinition, conditionalRequirements: materializedProtocolConformance?.conditionalRequirements ?? [])
             for (index, node) in nodes.enumerated() {
                 if index == 0 {
                     Space()
@@ -757,7 +758,7 @@ public final class SwiftDeclarationPrinter<MachO: MachOFieldLayoutRenderable>: S
                     Space()
                 }
 
-                try await printRequirement(node, of: genericSignature, isProtocol: extensionDefinition.extensionName.isProtocol)
+                try await printRequirement(node, of: genericSignature, parameterPackNames: extendedTypePackNames, isProtocol: extensionDefinition.extensionName.isProtocol)
 
                 if index < nodes.count - 1 {
                     Standard(",")
@@ -1189,7 +1190,7 @@ public final class SwiftDeclarationPrinter<MachO: MachOFieldLayoutRenderable>: S
         }
         try await printUnderObjCVerdicts(of: variable.resolvedObjCMemberFacts(trustingSelectorNameEvidence:)) { objcFacts in
             objcAttributes(objcFacts)
-            var printer = SemanticVariableNodePrinter(isStored: variable.isStored, isOverride: objcFacts.isOverride, isClassMember: objcFacts.isClassMember, isFinal: objcFacts.isFinal, accessorKeywords: AccessorBlockKeywords(of: variable), indentation: level, delegate: self)
+            var printer = SemanticVariableNodePrinter(isStored: variable.isStored, isOverride: objcFacts.isOverride, isClassMember: objcFacts.isClassMember, isFinal: objcFacts.isFinal, accessorKeywords: AccessorBlockKeywords(of: variable), indentation: level, parameterPackNames: parameterPackNames(ofTypeDeclaring: variable.node), delegate: self)
             try await printer.printRoot(variable.node.materialize())
         }
     }
@@ -1198,7 +1199,7 @@ public final class SwiftDeclarationPrinter<MachO: MachOFieldLayoutRenderable>: S
     public func printThrowingFunction(_ function: FunctionDefinition, level: Int) async throws -> SemanticString {
         try await printUnderObjCVerdicts(of: function.resolvedObjCMemberFacts(trustingSelectorNameEvidence:)) { objcFacts in
             objcAttributes(objcFacts)
-            var printer = SemanticFunctionNodePrinter(isOverride: objcFacts.isOverride, isClassMember: objcFacts.isClassMember, isFinal: objcFacts.isFinal, delegate: self)
+            var printer = SemanticFunctionNodePrinter(isOverride: objcFacts.isOverride, isClassMember: objcFacts.isClassMember, isFinal: objcFacts.isFinal, parameterPackNames: parameterPackNames(ofTypeDeclaring: function.node), delegate: self)
             try await printer.printRoot(function.node.materialize())
         }
     }
@@ -1207,7 +1208,7 @@ public final class SwiftDeclarationPrinter<MachO: MachOFieldLayoutRenderable>: S
     public func printThrowingSubscript(_ `subscript`: SubscriptDefinition, level: Int) async throws -> SemanticString {
         try await printUnderObjCVerdicts(of: `subscript`.resolvedObjCMemberFacts(trustingSelectorNameEvidence:)) { objcFacts in
             objcAttributes(objcFacts)
-            var printer = SemanticSubscriptNodePrinter(isOverride: objcFacts.isOverride, isClassMember: objcFacts.isClassMember, isFinal: objcFacts.isFinal, accessorKeywords: AccessorBlockKeywords(of: `subscript`), indentation: level, delegate: self)
+            var printer = SemanticSubscriptNodePrinter(isOverride: objcFacts.isOverride, isClassMember: objcFacts.isClassMember, isFinal: objcFacts.isFinal, accessorKeywords: AccessorBlockKeywords(of: `subscript`), indentation: level, parameterPackNames: parameterPackNames(ofTypeDeclaring: `subscript`.node), delegate: self)
             try await printer.printRoot(`subscript`.node.materialize())
         }
     }
@@ -1222,9 +1223,31 @@ public final class SwiftDeclarationPrinter<MachO: MachOFieldLayoutRenderable>: S
     /// signature it belongs to: a requirement names a pack parameter like any
     /// other, and `repeat each A: P` came out as `A: P`.
     @SemanticStringBuilder
-    private func printRequirement(_ requirement: Node, of genericSignature: Node, isProtocol: Bool) async throws -> SemanticString {
-        var printer = SemanticTypeNodePrinter(delegate: self, isProtocol: isProtocol, requirementOf: genericSignature)
+    private func printRequirement(_ requirement: Node, of genericSignature: Node, parameterPackNames: Set<String>, isProtocol: Bool) async throws -> SemanticString {
+        var printer = SemanticTypeNodePrinter(delegate: self, isProtocol: isProtocol, requirementOf: genericSignature, parameterPackNames: parameterPackNames)
         try await printer.printRoot(requirement)
+    }
+
+    /// The packs among the parameters of the type a member is declared in,
+    /// which the member's own symbol mostly does not mark.
+    private func parameterPackNames(ofTypeDeclaring memberNode: NodeReference) -> Set<String> {
+        guard let typeNode = memberNode.declarationContextNode else { return [] }
+        return ParameterPackIndex.shared.parameterPackNames(ofType: typeNode, in: machO)
+    }
+
+    /// The packs among the parameters of the type an extension extends.
+    ///
+    /// A type of another image has no descriptor in this one, so what the
+    /// extension brings along answers for it: the conformance's requirements,
+    /// and the types it declares, which have the extended type's parameters
+    /// in scope beside their own.
+    private func parameterPackNames(ofTypeExtendedBy extensionDefinition: ExtensionDefinition, conditionalRequirements: [GenericRequirementDescriptor]) -> Set<String> {
+        var parameterPackNames = ParameterPackIndex.shared.parameterPackNames(ofType: extensionDefinition.extensionName.node, in: machO)
+        parameterPackNames.formUnion(ParameterPackIndex.parameterPackNames(constrainedBy: conditionalRequirements, in: machO.context))
+        for typeDefinition in extensionDefinition.types {
+            parameterPackNames.formUnion(ParameterPackIndex.shared.parameterPackNames(ofType: typeDefinition.typeName.node, in: machO))
+        }
+        return parameterPackNames
     }
 
     /// Routes an opaque-type rewrite failure into this printer's event stream.

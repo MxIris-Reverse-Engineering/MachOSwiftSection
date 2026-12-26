@@ -282,10 +282,11 @@ final class StaticTypeLayoutResolver<MachO: MachOSwiftSectionRepresentableWithCa
     ///
     /// Extra inhabitants follow the same split: the reference word contributes
     /// the qualifier's count (`weak` 0, `unowned` 1, `unowned(unsafe)`
-    /// saturated) and each witness-table word the saturated pointer count, with
-    /// the container taking the maximum — so a multi-word `weak` existential
-    /// still has extra inhabitants (`Optional` of it does not grow), while a
-    /// single-word one has none.
+    /// saturated) and each witness-table word the saturated pointer count. The
+    /// container takes a witness table's where the reference word has no more
+    /// than null — so a multi-word `weak` existential still has extra
+    /// inhabitants (`Optional` of it does not grow), while a single-word one
+    /// has none.
     ///
     /// Bitwise-takability, in contrast, is decided by the *referent*: an
     /// existential may hold an Objective-C object, so its refcounting is
@@ -326,13 +327,16 @@ final class StaticTypeLayoutResolver<MachO: MachOSwiftSectionRepresentableWithCa
             return referenceWord
         }
         // Only the leading word is the reference; any trailing witness-table
-        // word is an ordinary pointer and supplies the saturated count.
-        let hasWitnessTableWords = containerSize > referenceWord.size
+        // word is an ordinary pointer and supplies the saturated count —
+        // except under `unowned(unsafe)`, whose reference word has more than
+        // null to give and is the one IRGen counts
+        // (`shouldStoreExtraInhabitantsInRef`).
+        let takesWitnessTableCount = containerSize > referenceWord.size && storage != .unmanaged
         return StaticTypeLayout(
             size: containerSize,
             stride: max(1, containerSize),
             alignmentMask: referenceWord.alignmentMask,
-            extraInhabitantCount: hasWitnessTableWords
+            extraInhabitantCount: takesWitnessTableCount
                 ? max(referenceWord.extraInhabitantCount, StaticTypeLayout.pointerSized.extraInhabitantCount)
                 : referenceWord.extraInhabitantCount,
             isBitwiseTakable: storage.isBitwiseTakableOverUnknownRefcounting

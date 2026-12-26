@@ -60,6 +60,28 @@ struct DeclarationSpellingInterfaceTests {
         public var markedCount: Int { 1 }
         public func marked() -> Int { 1 }
     }
+
+    public struct Table<Key, each Column> {
+        public init() {}
+    }
+
+    extension Table where repeat each Column: Marker {
+        public struct Row {
+            public init() {}
+            public func cells() -> Int { 1 }
+        }
+        public var width: Int { 1 }
+        public func measured() -> Int { 1 }
+    }
+
+    public struct Sheaf<each Item: Marker> {
+        public init() {}
+        public func zipped<each Other: Marker>(with other: repeat each Other) -> Int where repeat (each Other).Mark == (each Item).Mark { 1 }
+    }
+
+    extension Sheaf where repeat each Item: Equatable {
+        public var total: Int { 1 }
+    }
     """
 
     private static func interfaceLines() async throws -> [String] {
@@ -69,6 +91,10 @@ struct DeclarationSpellingInterfaceTests {
             source: "postfix operator ++\n" + source,
             arguments: ["-swift-version", "5", "-Onone", "-enable-library-evolution", "-enable-builtin-module", "-target", "arm64-apple-macosx15.0"]
         )
+        return try await interfaceLines(of: library)
+    }
+
+    private static func interfaceLines(of library: URL) async throws -> [String] {
         let builder = try SwiftInterfaceBuilder(configuration: .init(), eventHandlers: [], in: HostSlice.machOFile(at: library))
         try await builder.prepare()
         return try await builder.printRoot().string.components(separatedBy: "\n")
@@ -115,5 +141,76 @@ struct DeclarationSpellingInterfaceTests {
         #expect(variableExtension.contains("where repeat each A: DeclarationSpellingFixture.Marker"), "\(variableExtension)")
         let function = try line(with: "func marked()", in: lines)
         #expect(function.hasSuffix("where repeat each A: DeclarationSpellingFixture.Marker"), "\(function)")
+    }
+
+    /// The mangling marks a parameter as a pack only in a signature that
+    /// lists the parameters, which an extension's does for a type with one
+    /// unconstrained parameter and for no other: what `Table` and `Sheaf` say
+    /// of theirs has to come from the types.
+    @Test func aPackConstraintIsAnExpansionWhereTheSymbolDoesNotSaySo() async throws {
+        let lines = try await Self.interfaceLines()
+        // One block: the nested type's extension, read from its descriptor,
+        // and the variable's, read from its symbol, are the same one.
+        let tableExtension = try line(with: "extension DeclarationSpellingFixture.Table where", in: lines)
+        #expect(tableExtension.contains("where repeat each B: DeclarationSpellingFixture.Marker"), "\(tableExtension)")
+        #expect(try line(with: "func measured()", in: lines).hasSuffix("where repeat each B: DeclarationSpellingFixture.Marker"))
+        let sheafExtension = try line(with: "extension DeclarationSpellingFixture.Sheaf where", in: lines)
+        #expect(sheafExtension.contains("repeat each A: Swift.Equatable"), "\(sheafExtension)")
+    }
+
+    /// Both sides of a same-type requirement stand in the one expansion.
+    @Test func aPackSameTypeRequirementExpandsBothSides() async throws {
+        let line = try line(with: "func zipped<each A1>", in: await Self.interfaceLines())
+        #expect(line.contains("repeat (each A).Mark == (each A1).Mark"), "\(line)")
+    }
+
+    /// A type nested in an extension constraining a pack is found under the
+    /// name its members' symbols give it.
+    @Test func aTypeInAnExtensionConstrainingAPackKeepsItsMembers() async throws {
+        #expect(try line(with: "func cells() -> Swift.Int", in: await Self.interfaceLines()).hasPrefix("func cells()"))
+    }
+
+    /// SwiftUI declares types in `extension TupleContent where repeat each …`,
+    /// and `TupleContent` is SwiftUICore's: no descriptor of the image is the
+    /// extended type's, and there is no conformance to read either. What has
+    /// the pack in scope is the type the extension declares.
+    @Test func aPackOfATypeOfAnotherImageIsAnExpansionInTheExtensionDeclaringAType() async throws {
+        let lines = try await Self.interfaceLines(of: Self.packClientLibrary())
+        let header = try line(with: "extension PackConstraintCore.Parcel where", in: lines)
+        #expect(header.hasPrefix("extension PackConstraintCore.Parcel where repeat each B: PackConstraintCore.Marker"), "\(header)")
+        #expect(lines.contains { $0.contains("func cells() -> Swift.Int") }, "\(lines.joined(separator: "\n"))")
+    }
+
+    private static func packClientLibrary() throws -> URL {
+        let coreModuleName = "PackConstraintCore"
+        let arguments = ["-swift-version", "5", "-Onone", "-enable-library-evolution", "-target", "arm64-apple-macosx15.0"]
+        let moduleDirectory = FileManager.default.temporaryDirectory.appendingPathComponent("\(coreModuleName)-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: moduleDirectory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: moduleDirectory) }
+        let core = try FixtureCompiler.shared.dynamicLibrary(
+            named: coreModuleName,
+            language: .swift,
+            source: """
+            public final class CoreAnchor {}
+            public protocol Marker {}
+            public struct Parcel<Label, each Item> { public init() {} }
+            """,
+            arguments: arguments + ["-emit-module", "-emit-module-path", moduleDirectory.appendingPathComponent("\(coreModuleName).swiftmodule").path]
+        )
+        return try FixtureCompiler.shared.dynamicLibrary(
+            named: "PackConstraintClient",
+            language: .swift,
+            source: """
+            import PackConstraintCore
+            public final class ClientAnchor {}
+            extension Parcel where repeat each Item: Marker {
+                public struct Row {
+                    public init() {}
+                    public func cells() -> Int { 1 }
+                }
+            }
+            """,
+            arguments: arguments + ["-I", moduleDirectory.path, "-L", core.deletingLastPathComponent().path, "-l\(coreModuleName)"]
+        )
     }
 }

@@ -18,6 +18,11 @@ struct OptionalUnownedReferenceLayoutTests {
     public struct PlainHolder { public unowned var reference: Referent }
     public struct OptionalHolder { public unowned var reference: Referent? }
     public enum OptionalChoice { case holder(OptionalHolder), none }
+    public protocol Bound: AnyObject {}
+    public struct OptionalExistentialHolder { public unowned var reference: (any Bound)? }
+    public struct OptionalUnmanagedHolder { public unowned(unsafe) var reference: Referent? }
+    public struct UnmanagedExistentialHolder { public unowned(unsafe) var reference: any Bound }
+    public struct OptionalUnmanagedExistentialHolder { public unowned(unsafe) var reference: (any Bound)? }
     """
 
     private static func loadedImage() throws -> MachOImage {
@@ -31,7 +36,10 @@ struct OptionalUnownedReferenceLayoutTests {
         return try #require(MachOImage(name: library.deletingPathExtension().lastPathComponent))
     }
 
-    @Test(arguments: ["PlainHolder", "OptionalHolder", "OptionalChoice"])
+    @Test(arguments: [
+        "PlainHolder", "OptionalHolder", "OptionalChoice", "OptionalExistentialHolder",
+        "OptionalUnmanagedHolder", "UnmanagedExistentialHolder", "OptionalUnmanagedExistentialHolder",
+    ])
     func theStaticLayoutIsTheRuntimes(typeName: String) throws {
         let machOImage = try Self.loadedImage()
         let descriptor = try #require(try machOImage.swift.typeContextDescriptors.first { try $0.namedContextDescriptor.name(in: machOImage.context) == typeName })

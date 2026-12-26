@@ -104,33 +104,76 @@ package enum MemberDefinitionBuilder {
     /// property is the one of the field's type; should that not tell them
     /// apart, the one with more kinds of accessor, a stored `var` having a
     /// setter and a `modify` beside its getter.
+    ///
+    /// The stored one need not be among them: the optimizer reads a private
+    /// stored property in place and drops its accessors, which leaves the
+    /// computed one alone with the name. A private variable whose type is
+    /// another than the field's is therefore not the stored one, however few
+    /// there are.
     private static func storedPropertyIdentities(among accessorsByVariable: [VariableIdentity: [Accessor]], storedIn fields: [FieldDefinition]) -> Set<VariableIdentity> {
         guard !fields.isEmpty else { return [] }
         let fieldsByName = Dictionary(fields.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
         let identitiesByName = Dictionary(grouping: accessorsByVariable.keys.filter { fieldsByName[$0.name] != nil }, by: \.name)
         var storedPropertyIdentities: Set<VariableIdentity> = []
         for (name, identities) in identitiesByName {
-            guard identities.count > 1, let field = fieldsByName[name] else {
-                storedPropertyIdentities.formUnion(identities)
+            guard let field = fieldsByName[name] else { continue }
+            let storedTypeNode = declaredTypeNode(of: field)
+            func typeNodes(of identity: VariableIdentity) -> [NodeReference] {
+                (accessorsByVariable[identity] ?? []).compactMap { accessor in
+                    accessor.symbol.demangledNode.memberSubtree.first(of: .variable)?.children.first(of: .type).map { unwrappedTypeNode(of: $0) }
+                }
+            }
+            let candidates = identities.filter { identity in
+                identity.privateDiscriminator == nil || !typeNodes(of: identity).contains { areCertainlyDifferentTypes($0, storedTypeNode) }
+            }
+            guard candidates.count > 1 else {
+                storedPropertyIdentities.formUnion(candidates)
                 continue
             }
-            let storedTypeNode = declaredTypeNode(of: field)
             func resemblance(of identity: VariableIdentity) -> (Int, Int) {
-                let accessors = accessorsByVariable[identity] ?? []
-                let hasFieldType = accessors.contains { accessor in
-                    guard let typeNode = accessor.symbol.demangledNode.memberSubtree.first(of: .variable)?.children.first(of: .type) else { return false }
-                    return unwrappedTypeNode(of: typeNode).structurallyEquals(storedTypeNode)
-                }
-                return (hasFieldType ? 1 : 0, Set(accessors.map(\.kind)).count)
+                let hasFieldType = typeNodes(of: identity).contains { $0.structurallyEquals(storedTypeNode) }
+                return (hasFieldType ? 1 : 0, Set((accessorsByVariable[identity] ?? []).map(\.kind)).count)
             }
             // Sorted first, so that two the evidence cannot tell apart are
             // decided the same way on every run.
-            let identitiesInOrder = identities.sorted { ($0.privateDiscriminator ?? "") < ($1.privateDiscriminator ?? "") }
+            let identitiesInOrder = candidates.sorted { ($0.privateDiscriminator ?? "") < ($1.privateDiscriminator ?? "") }
             if let storedPropertyIdentity = identitiesInOrder.max(by: { resemblance(of: $0) < resemblance(of: $1) }) {
                 storedPropertyIdentities.insert(storedPropertyIdentity)
             }
         }
         return storedPropertyIdentities
+    }
+
+    /// Whether two type trees, one read from a field record and one from a
+    /// symbol, name two types and not one in two spellings.
+    ///
+    /// Certain only between nominal types and tuples of them, by the names
+    /// alone: a descriptor and a symbol may put a type in different modules
+    /// (`@_originallyDefinedIn`), and spell a private name, a constrained
+    /// extension, a type of C's or one behind an accessor thunk differently.
+    private static func areCertainlyDifferentTypes(_ firstTypeNode: NodeReference, _ secondTypeNode: NodeReference) -> Bool {
+        guard let firstNames = plainNominalNames(in: firstTypeNode), let secondNames = plainNominalNames(in: secondTypeNode) else { return false }
+        return firstNames != secondNames
+    }
+
+    /// The names of the nominal types `typeNode` is made of, in order; `nil`
+    /// when it holds anything two spellings may differ in.
+    private static func plainNominalNames(in typeNode: NodeReference) -> [String]? {
+        switch typeNode.kind {
+        case .identifier:
+            return typeNode.text.map { [$0] }
+        case .module:
+            return typeNode.text == "__C" || typeNode.text == "__C_Synthesized" ? nil : []
+        case .type, .typeList, .structure, .enum, .class, .boundGenericStructure, .boundGenericEnum, .boundGenericClass, .tuple, .tupleElement:
+            var names: [String] = []
+            for childNode in typeNode.children {
+                guard let childNames = plainNominalNames(in: childNode) else { return nil }
+                names += childNames
+            }
+            return names
+        default:
+            return nil
+        }
     }
 
     /// The type a stored property is declared with, as its accessors spell

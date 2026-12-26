@@ -241,8 +241,10 @@ extension DependentGenericNodePrintable {
     /// anywhere in the node. Both are recovered from
     /// ``knownPackParameterNames``, which ``printGenericSignature`` filled in
     /// on this same printer a moment earlier while deciding that the
-    /// declaration reads `<each A>`. Without this the constraint printed
-    /// `where A1: P`, which does not compile against a pack parameter.
+    /// declaration reads `<each A>`, and which the declaration layer opened
+    /// with the packs of the type around the declaration. Without this the
+    /// constraint printed `where A1: P`, which does not compile against a
+    /// pack parameter.
     ///
     /// No parentheses here, unlike a use site: the subject is the bare
     /// parameter with nothing suffixed to it, so `each` has nothing to bind
@@ -273,9 +275,19 @@ extension DependentGenericNodePrintable {
         await printFirstChild(requirement, suffix: suffix)
     }
 
+    /// Whether `node` names a pack outside every expansion in it. One inside
+    /// is taken element by element there — `(repeat each A)`,
+    /// `Shape<repeat each A>` — and leaves the requirement a single one.
     private func mentionsKnownPackParameter(_ node: Node) -> Bool {
         guard !context.knownPackParameterNames.isEmpty else { return false }
-        return node.contains { $0.kind == .dependentGenericParamType && $0.text.map(context.knownPackParameterNames.contains) == true }
+        switch node.kind {
+        case .packExpansion:
+            return false
+        case .dependentGenericParamType:
+            return node.text.map(context.knownPackParameterNames.contains) == true
+        default:
+            return node.children.contains { mentionsKnownPackParameter($0) }
+        }
     }
 
     /// Remembers which parameters `genericSignature` marks as packs, for the
@@ -324,9 +336,36 @@ extension DependentGenericNodePrintable {
         }
     }
 
+    /// `A.Element == B`, or for packs `repeat (each A).Element == each B`:
+    /// one expansion holds both sides, and either may be the one naming a
+    /// pack.
     mutating func printDependentGenericSameTypeRequirement(_ name: Node) async {
-        await printRequirementSubject(of: name)
-        await printOptional(name.children.at(1), prefix: " == ")
+        guard let subject = name.children.first, let otherType = name.children.at(1),
+              mentionsKnownPackParameter(subject) || mentionsKnownPackParameter(otherType)
+        else {
+            await printRequirementSubject(of: name)
+            await printOptional(name.children.at(1), prefix: " == ")
+            return
+        }
+        target.write("repeat", context: .context(state: .printKeyword))
+        target.writeSpace()
+        await printExpandedRequirementSide(subject)
+        target.write(" == ")
+        await printExpandedRequirementSide(otherType)
+    }
+
+    /// One side of a requirement already inside its `repeat`: a pack standing
+    /// alone needs no parentheses.
+    private mutating func printExpandedRequirementSide(_ side: Node) async {
+        if let parameterName = Self.bareGenericParameterName(of: side), context.knownPackParameterNames.contains(parameterName) {
+            target.write("each", context: .context(state: .printKeyword))
+            target.writeSpace()
+            await printDependentGenericParamName(parameterName)
+            return
+        }
+        context.packExpansionDepth += 1
+        await printName(side)
+        context.packExpansionDepth -= 1
     }
 
     mutating func printDependentGenericType(_ name: Node) async {

@@ -68,9 +68,15 @@
 
 （这一点最初判断错了：第一版按「pattern 里只有一个 distinct 参数时那个必然是 pack」的启发式做，`repeat (T, each U)` 因为有两个参数而整个放弃。用户追问才发现 count type 一直摆在那里。行为上新做法严格更强，且更简单——不用扫 pattern。）
 
-### extension 的约束：标记在签名里，而签名要带着它
+### 没有列出参数的签名：问类型自己的描述符
 
-extension 头的 `where` 逐条约束打印，每条用一个新的打印器，手里没有名字表，于是 `extension Bundle where repeat each A: P` 印成 `where A: P`。符号里的 extension 签名带 `dependentGenericParamPackMarker`，从描述符还原的签名（`SymbolicDemangler.buildGenericSignature`）原来不带，现在按要求上的 `isPackRequirement` 补上同样的标记；打印一条约束时把它所属的签名一起交给打印器（`TypeNodePrinter.init(requirementOf:)`）。符号里的签名开头还有每层的参数个数，这里仍然没有，所以两棵树还不相等。主语不是裸参数时照使用位置加括号：`repeat (each A).Element: P`。
+extension 头的 `where` 逐条约束打印，每条用一个新的打印器，手里没有名字表，于是 `extension Bundle where repeat each A: P` 印成 `where A: P`。`dependentGenericParamPackMarker` 帮不上忙：编译器只给签名列出来的参数写它，而 extension 的签名只在被扩展类型恰好有一个无约束参数时才列参数（`ASTMangler::gatherGenericSignatureParts`），`extension Table where repeat each Column: P`（`Table<Key, each Column>`）的符号里没有标记，成员在自己的约束里提到外层类型的 pack 时也没有。
+
+所以哪些参数是 pack 从类型自己的描述符读：`ParameterPackIndex`（SwiftInspection）按镜像记下作用域里有 pack 的类型和这些 pack 的名字，按类型的印刷名查；打印 extension 头和成员时把名字交给打印器作名字表的初值。别的镜像的类型查不到，换两处问：conformance 的约束看要求上的 `isPackRequirement`；声明了类型的 extension 查它声明的类型，那些类型的作用域里也有被扩展类型的参数（SwiftUI 在 SwiftUICore 的 `TupleContent` 上就是这样）。extension 里只有方法、属性的，两处都问不到，照普通参数印。
+
+第一版的做法是把标记补进从描述符还原的签名（`SymbolicDemangler.buildGenericSignature`），审查时发现它会丢成员：签名也是嵌套类型名字的一部分，补了标记，`Table` 的约束 extension 里声明的类型就和它成员的符号对不上了。
+
+主语不是裸参数时照使用位置加括号：`repeat (each A).Element: P`。同类型约束两边在同一次展开里，只写一个 `repeat`：`repeat (each A).Mark == (each A1).Mark`。pack 已经在约束里面自己展开的不算（`A.Element == (repeat (each B))`），那是一条约束，不是每个元素一条。
 
 ### 多个 pack：两个来源正好互补
 
@@ -127,7 +133,7 @@ count type 只点名一个 pack，所以 `repeat (each A, each B)` 单靠它不�
 |---|---|---|
 | 声明 | `<each A>` | 签名的 `dependentGenericParamPackMarker` |
 | 使用 | `repeat (each A)` | 展开节点的 count type |
-| where 子句 | `where repeat each A: P` | 签名记下的名字表 |
+| where 子句 | `where repeat each A: P` | 签名记下的名字表，加上外层类型描述符里的 pack |
 
 **where 子句不加括号**，与使用位置不同：subject 是裸参数，后面没有任何后缀，`each` 没有可越过的东西。这也让函数与类型的 where 子句拼写终于一致（类型那侧一直是 `where repeat each A: StyleCtx`）。
 

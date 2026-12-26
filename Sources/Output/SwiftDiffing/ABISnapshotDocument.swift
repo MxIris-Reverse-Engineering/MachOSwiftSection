@@ -16,9 +16,7 @@ public struct ABISnapshotDocument: Sendable, Codable, Equatable {
     /// `ABIDiffer.extensionBucketKey(for:)`).
     ///
     /// History:
-    /// - 15: an extension's constraint on a parameter pack is keyed with the
-    ///   pack's marker, and a type nested in such an extension is named with
-    ///   it; a variable of an extension of a type that is itself declared in a
+    /// - 15: a variable of an extension of a type that is itself declared in a
     ///   constrained extension is filed under its own extension's constraints.
     ///   Members a type's body lost are recorded: an overload of
     ///   `init(rawValue:)`, `init(stringValue:)` or `init(intValue:)`, and a

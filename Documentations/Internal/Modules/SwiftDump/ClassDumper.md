@@ -39,7 +39,7 @@ body
 
 三张表各自用一个 `OrderedSet<StructuralNodeReferenceKey>` 记已认领的节点，一个节点只给一个槽位。
 
-**槽号有两种起点。** 父类来自开了 library evolution 的模块时，描述符里的 `vTableOffset` 从本类自己的成员起算，加上父类那一段的长度才是 metadata 里的槽号（`GenMeta.cpp` 写的是 `getRelativeVTableOffset()`）。`VTableStart` 照运行时的算法沿父类描述符把那一段加出来（`Class.immediateMembersOffsetInWords(in:)`），不读运行时算好存下的那个字：它在类第一次被用到之前是空的，同一个镜像前后两次打印会不一样。进程内与 dyld cache 里父类读得到；单独的文件只有父类的名字，这时注释带上 `relative to the class's own members`，不把相对值当槽号印。模型上对应 `vtableOffsetBase`。
+**槽号有两种起点。** 父类来自开了 library evolution 的模块时，描述符里的 `vTableOffset` 从本类自己的成员起算，加上父类那一段的长度才是 metadata 里的槽号（`GenMeta.cpp` 写的是 `getRelativeVTableOffset()`）。`VTableStart` 照运行时的算法沿父类描述符把那一段加出来（`Class.immediateMembersOffsetInWords(in:)`），不读运行时算好存下的那个字：它在类第一次被用到之前是空的，同一个镜像前后两次打印会不一样。进程内与 dyld cache 里父类读得到；单独的文件只有父类的名字，这时注释带上 `relative to the class's own members`，不把相对值当槽号印。override 占的是声明该方法的那个类的槽位，起算点也是那个类的成员，注释写 `relative to the overridden class's own members`；同一个类里两种注释下的同一个数不是同一个槽位。模型上对应 `vtableOffsetBase`。
 
 ## 从 vtable 推出的关键字
 

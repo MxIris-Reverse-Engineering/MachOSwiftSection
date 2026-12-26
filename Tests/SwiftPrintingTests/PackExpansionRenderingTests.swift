@@ -45,6 +45,17 @@ struct PackExpansionRenderingTests {
         #expect(text.contains("where repeat each A:"), "\(text)")
     }
 
+    /// `func f<S: Sequence, each T>(_: S, _: repeat each T)`
+    /// `where S.Element == (repeat each T)`.
+    ///
+    /// The pack is already expanded inside the tuple, so the requirement is
+    /// one, not one per element: it takes no `repeat` of its own.
+    @Test func aRequirementHoldingAnExpansionIsNotExpandedItself() async throws {
+        let text = try await rendered("$s1M1fyyx_q_q_QptRv_STRzq_q_Qp_t7ElementRtzr0_lF")
+        #expect(text.contains("A.Element == (repeat (each B))"), "\(text)")
+        #expect(!text.contains("repeat A.Element"), "\(text)")
+    }
+
     /// The same shape one level in — `Outer<T>.f<each A1>`.
     ///
     /// Regression for two stacked bugs that were invisible at depth 0, where
