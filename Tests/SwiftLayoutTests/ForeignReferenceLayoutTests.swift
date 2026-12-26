@@ -14,15 +14,19 @@ import SwiftSectionFixtureSupport
 /// recorded so is read both ways, and an answer given only where they agree.
 @Suite
 struct ForeignReferenceLayoutTests {
-    private static let library = Result {
-        let header = FixtureCompiler.shared.productsDirectory.appendingPathComponent("ForeignReferenceFixture-Bridging.h")
+    private static let library = Result { try compile(named: "ForeignReferenceFixture") }
+    /// The same source without the names of its fields and cases.
+    private static let namelessLibrary = Result { try compile(named: "NamelessForeignReferenceFixture", arguments: ["-Xfrontend", "-disable-reflection-names"]) }
+
+    private static func compile(named moduleName: String, arguments: [String] = []) throws -> URL {
+        let header = FixtureCompiler.shared.productsDirectory.appendingPathComponent("\(moduleName)-Bridging.h")
         try FileManager.default.createDirectory(at: header.deletingLastPathComponent(), withIntermediateDirectories: true)
         try """
         struct __attribute__((swift_attr("import_reference"))) __attribute__((swift_attr("retain:immortal"))) __attribute__((swift_attr("release:immortal"))) Node { int value; };
 
         """.write(to: header, atomically: true, encoding: .utf8)
         return try FixtureCompiler.shared.dynamicLibrary(
-            named: "ForeignReferenceFixture",
+            named: moduleName,
             language: .swift,
             source: """
             public struct NodeAlone { public var node: Node }
@@ -30,20 +34,24 @@ struct ForeignReferenceLayoutTests {
             public struct NodeThenFlag { public var node: Node; public var flag: Bool }
             public struct NodeThenText { public var node: Node; public var text: String }
             public struct PointerThenNode { public var pointer: OpaquePointer; public var node: Node }
+            public struct TextThenTwoNodes { public var text: String; public var first: Node; public var second: Node }
+            @_alignment(16) public enum AlignedNodeThenText { case value(NodeThenText), none }
+            public enum TextThenChoice { case value(TextAndChoice), none }
+            public struct TextAndChoice { public var text: String; public var choice: NodeOrState }
             public enum NodeOrNone { case node(Node), none }
             public enum NodeOrState { case node(Node), loading, failed }
             @_cdecl("foreignReferenceOptionalSize") public func optionalSize(_ index: Int) -> Int {
-                [MemoryLayout<NodeAlone?>.size, MemoryLayout<TextThenNode?>.size][index]
+                [MemoryLayout<NodeAlone?>.size, MemoryLayout<TextThenNode?>.size, MemoryLayout<TextThenTwoNodes?>.size][index]
             }
             @_cdecl("foreignReferenceStoreNone") public func storeNone(_ index: Int, _ destination: UnsafeMutableRawPointer) {
-                if index == 0 {
-                    destination.assumingMemoryBound(to: NodeAlone?.self).initialize(to: nil)
-                } else {
-                    destination.assumingMemoryBound(to: TextThenNode?.self).initialize(to: nil)
+                switch index {
+                case 0: destination.assumingMemoryBound(to: NodeAlone?.self).initialize(to: nil)
+                case 1: destination.assumingMemoryBound(to: TextThenNode?.self).initialize(to: nil)
+                default: destination.assumingMemoryBound(to: TextThenTwoNodes?.self).initialize(to: nil)
                 }
             }
             """,
-            arguments: ["-swift-version", "5", "-O", "-target", "arm64-apple-macosx15.0", "-cxx-interoperability-mode=default", "-import-objc-header", header.path]
+            arguments: ["-swift-version", "5", "-O", "-target", "arm64-apple-macosx15.0", "-cxx-interoperability-mode=default", "-import-objc-header", header.path] + arguments
         )
     }
 
@@ -61,7 +69,9 @@ struct ForeignReferenceLayoutTests {
         return unsafeBitCast(try #require(dlsym(handle, name)), to: type)
     }
 
-    @Test(arguments: [("NodeAlone", 0), ("TextThenNode", 1)])
+    /// The last stores two such fields: with more than one, the answers have to be
+    /// equal down to the number of extra inhabitants.
+    @Test(arguments: [("NodeAlone", 0), ("TextThenNode", 1), ("TextThenTwoNodes", 2)])
     func anAnswerBothReadingsGiveIsTheCompilers(typeName: String, index: Int) throws {
         let calculator = try Self.calculator()
         let optionalLayout = try calculator.optionalLayout(forWrappedTypeNode: Self.typeNode(named: typeName, in: calculator))
@@ -79,6 +89,8 @@ struct ForeignReferenceLayoutTests {
         ("NodeThenText", ["NodeThenText.node"]),
         ("PointerThenNode", ["PointerThenNode.node", "PointerThenNode.pointer"]),
         ("NodeOrState", ["NodeOrState.node"]),
+        // Laid out from a record of its own, and still written as its payload is.
+        ("AlignedNodeThenText", ["NodeThenText.node"]),
     ])
     func anAnswerThatDependsOnTheReadingIsRefused(typeName: String, fields: [String]) throws {
         let calculator = try Self.calculator()
@@ -105,5 +117,21 @@ struct ForeignReferenceLayoutTests {
         #expect(throws: ExtraInhabitantError.ambiguousOpaquePointer(fields: ["ForeignReferenceFixture.NodeAlone.node"])) {
             try calculator.extraInhabitantPattern(at: 1, ofTypeNode: typeNode)
         }
+    }
+
+    /// Two fields are two, whether or not the image names them.
+    @Test func fieldsWithoutNamesAreToldApart() throws {
+        let calculator = try StaticLayoutCalculator(machO: MachOFile(url: Self.namelessLibrary.get()))
+        let typeNode = try Self.typeNode(named: "PointerThenNode", in: calculator)
+        #expect(throws: ExtraInhabitantError.ambiguousOpaquePointer(fields: ["NamelessForeignReferenceFixture.PointerThenNode.#0", "NamelessForeignReferenceFixture.PointerThenNode.#1"])) {
+            try calculator.optionalLayout(forWrappedTypeNode: typeNode)
+        }
+    }
+
+    /// The cases are the same bytes in both readings, but the size of the payload,
+    /// which the explanation of each case spells out, is not.
+    @Test func aPayloadOfTwoSizesIsNotProjected() throws {
+        let calculator = try Self.calculator()
+        #expect(try calculator.enumCaseLayoutResult(forDescriptor: calculator.descriptor(named: "TextThenChoice")) == nil)
     }
 }

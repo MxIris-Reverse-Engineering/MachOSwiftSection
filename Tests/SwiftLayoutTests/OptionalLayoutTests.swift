@@ -205,6 +205,24 @@ struct OptionalLayoutTests {
         #expect(throws: reason) { try calculator.extraInhabitantPattern(at: 0, ofTypeNode: typeNode) }
     }
 
+    /// An enum with a layout of its own is still written as its payload is.
+    @Test func aRecordOfTheEnumDoesNotVouchForItsPayload() throws {
+        let library = try FixtureCompiler.shared.dynamicLibrary(
+            named: "AlignedEnumFixture",
+            language: .swift,
+            source: """
+            public final class Referent {}
+            public struct Token<Element>: ~Copyable {}
+            public struct Holds: ~Copyable { public let token: Token<Int>; public let object: Referent }
+            @_alignment(16) public enum AlignedHolds: ~Copyable { case value(Holds), none }
+            """,
+            arguments: ["-swift-version", "5", "-target", "arm64-apple-macosx27.0"]
+        )
+        let calculator = try StaticLayoutCalculator(machO: MachOFile(url: library))
+        let typeNode = try demangleAsNode("18AlignedEnumFixture12AlignedHoldsO", isType: true)
+        #expect(throws: ExtraInhabitantError.unrecordedStorage(qualifiedTypeName: "AlignedEnumFixture.Token")) { try calculator.optionalLayout(forWrappedTypeNode: typeNode) }
+    }
+
     /// Three function values, where any other function is one.
     @Test func aDifferentiableFunctionIsRefused() throws {
         let calculator = try StaticLayoutCalculator(machO: ExtraInhabitantFixture.machOFile())
