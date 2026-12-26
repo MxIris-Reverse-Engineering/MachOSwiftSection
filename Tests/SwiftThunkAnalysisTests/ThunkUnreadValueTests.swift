@@ -21,12 +21,41 @@ struct ThunkUnreadValueTests {
         func slotSymbolName(at address: UInt64) -> String? { nil }
         func callee(boundInSlotAt slotAddress: UInt64) -> ThunkCallee { .unknown }
         func instructions(ofFunctionAt address: UInt64) -> [ThunkInstruction]? {
-            guard address == framelessHelper else { return nil }
-            // `mov w0, #1; b <unnamed>`: outlined, in its caller's frame.
-            return ThunkUnreadValueTests.sequence([
-                .moveImmediate(destination: ThunkRegister(number: 0), value: 1),
-                .branch(target: unnamedFunction),
-            ], startingAt: framelessHelper)
+            let result = ThunkRegister(number: 0)
+            let cacheAddress = ThunkRegister(number: 8)
+            switch address {
+            case framelessHelper:
+                // `mov w0, #1; b <unnamed>`: outlined, in its caller's frame.
+                return ThunkUnreadValueTests.sequence([
+                    .moveImmediate(destination: result, value: 1),
+                    .branch(target: unnamedFunction),
+                ], startingAt: address)
+            case framelessCachedAccessor:
+                // A metadata accessor's warm way needs no frame.
+                return ThunkUnreadValueTests.sequence([
+                    .materializePageAddress(destination: cacheAddress, pageBaseAddress: cachePage),
+                    .loadFromMemory(destination: result, base: cacheAddress, displacement: 0),
+                    .branchIfZero(register: result, target: address + 4 * 4),
+                    .returnFromFunction,
+                    .call(target: unnamedFunction),
+                    .returnFromFunction,
+                ], startingAt: address)
+            case framedCachedAccessor:
+                return ThunkUnreadValueTests.sequence([
+                    .addImmediate(destination: .stackPointer, source: .stackPointer, addend: -16),
+                    .materializePageAddress(destination: cacheAddress, pageBaseAddress: cachePage),
+                    .loadFromMemory(destination: result, base: cacheAddress, displacement: 0),
+                    .branchIfZero(register: result, target: address + 6 * 4),
+                    .addImmediate(destination: .stackPointer, source: .stackPointer, addend: 16),
+                    .returnFromFunction,
+                    .call(target: unnamedFunction),
+                    .call(target: unnamedFunction),
+                    .addImmediate(destination: .stackPointer, source: .stackPointer, addend: 16),
+                    .returnFromFunction,
+                ], startingAt: address)
+            default:
+                return nil
+            }
         }
     }
 
@@ -35,6 +64,8 @@ struct ThunkUnreadValueTests {
     private static let unnamedFunction: UInt64 = 0x3000_0000
     private static let otherUnnamedFunction: UInt64 = 0x3000_0100
     private static let framelessHelper: UInt64 = 0x4000_0000
+    private static let framelessCachedAccessor: UInt64 = 0x4000_0100
+    private static let framedCachedAccessor: UInt64 = 0x4000_0200
     private static let cachePage: UInt64 = 0x5000
 
     private static func register(_ number: Int) -> ThunkRegister { ThunkRegister(number: number) }
@@ -164,6 +195,30 @@ struct ThunkUnreadValueTests {
             + [.metadataAccessor(address: Self.otherUnnamedFunction + 0x40)]
         #expect(program.candidates.map(\.reference) == expectedReferences)
         #expect(program.limitations.isEmpty == !replacesResult, "\(program.limitations)")
+    }
+
+    /// The arm's one call is to a function that decodes and whose type cannot
+    /// be read: an accessor without a name, which returns the word in its
+    /// cache. The word is that call's result, and the call names the type.
+    @Test(arguments: [framelessCachedAccessor, framedCachedAccessor])
+    func anArmReturningItsCallsCachedWordIsNamedAfterTheCall(accessor: UInt64) {
+        let notSatisfiedArm: UInt64 = 0x1000 + 9 * 4
+        let program = AccessorThunkAnalyzer.analyze(instructions: Self.sequence([
+            .moveImmediate(destination: register(0), value: 1),
+            .moveImmediate(destination: register(1), value: 26),
+            .moveImmediate(destination: register(2), value: 0),
+            .moveImmediate(destination: register(3), value: 0),
+            .call(target: Self.unnamedFunction),
+            .branchIfZero(register: register(0), target: notSatisfiedArm),
+            .moveImmediate(destination: register(0), value: 255),
+            .call(target: accessor),
+            .returnFromFunction,
+            // not satisfied
+            .moveImmediate(destination: register(0), value: 255),
+            .call(target: Self.otherUnnamedFunction),
+            .returnFromFunction,
+        ]), environment: Environment())
+        #expect(program.candidates.map(\.reference) == [.metadataAccessor(address: accessor), .metadataAccessor(address: Self.otherUnnamedFunction)], "\(program.limitations)")
     }
 
     // MARK: - A pair loaded over its own base

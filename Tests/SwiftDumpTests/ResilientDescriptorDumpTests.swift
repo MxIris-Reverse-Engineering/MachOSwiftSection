@@ -86,8 +86,15 @@ struct ResilientDescriptorDumpTests {
         configuration.printConfiguration.printVTableOffset = true
         let builder = try SwiftInterfaceBuilder(configuration: configuration, eventHandlers: [], in: machOFile)
         try await builder.prepare()
-        let printed = vtableOffsets(in: try await builder.printRoot().string)
+        let interface = try await builder.printRoot().string
+        let printed = vtableOffsets(in: interface)
         #expect(printed.filter { $0.qualifier.contains(Self.overriddenQualifier) }.count == 1, "\(printed)")
+
+        // The superclass's slots come before the class's own in the metadata,
+        // and so do the members in them, whatever number each is given.
+        let overrideRange = try #require(interface.range(of: "override func otherMethod()"))
+        let ownMethodRange = try #require(interface.range(of: "func grandchildMethod()"))
+        #expect(overrideRange.lowerBound < ownMethodRange.lowerBound, "\(interface)")
     }
 
     /// In-process the superclass's descriptor is at hand, so the slot is the

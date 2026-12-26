@@ -45,6 +45,20 @@ struct NodePrinterUnitTests {
         #expect(printed == "func unconstrained() -> Swift.Int")
     }
 
+    /// Three node kinds no printer layer knew, each around `Int`: the type
+    /// went with the node.
+    @Test(arguments: [
+        (Node.Kind.constValue, "@const Swift.Int"),
+        (.noDerivative, "@noDerivative Swift.Int"),
+        (.builtinBorrow, "Builtin.Borrow<Swift.Int>"),
+    ])
+    func aNodeAroundATypeKeepsTheType(kind: Node.Kind, expected: String) async throws {
+        let integerType = try demangleAsNodeTransient("$sSiD").first(of: .type)
+        let node = Node.createTransient(kind: .type, child: .createTransient(kind: kind, child: try #require(integerType)))
+        var printer = SemanticTypeNodePrinter()
+        #expect(try await printer.printRoot(node).string == expected)
+    }
+
     @Test func functionNodePrinterWithOverride() async throws {
         let node = try await demangleAsNode("$s4Main3fooyySiF")
         var printer = SemanticFunctionNodePrinter(isOverride: true)

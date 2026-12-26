@@ -98,6 +98,9 @@ struct MemberIdentityRecoveryTests {
     /// `Identifier` and `Key` declare an overload with the labels of a
     /// synthesized initializer and another parameter type. It is no witness,
     /// so dropping it from the body left it printed nowhere.
+    ///
+    /// `Bookmark`'s extension is constrained, so a signature stands in every
+    /// spelling of its name too.
     private static let genericContextSource = """
     public final class FixtureAnchor {}
 
@@ -105,6 +108,18 @@ struct MemberIdentityRecoveryTests {
         public struct Cursor: Equatable {
             public var index: Int
             public static func == (left: Cursor, right: Cursor) -> Bool { left.index == right.index }
+            public func advance() -> Int { index + 1 }
+        }
+    }
+
+    public protocol Marker {}
+
+    public struct Pair<First, Second> {}
+
+    extension Pair where First: Marker {
+        public struct Bookmark: Equatable {
+            public var index: Int
+            public static func == (left: Bookmark, right: Bookmark) -> Bool { left.index == right.index }
             public func advance() -> Int { index + 1 }
         }
     }
@@ -134,11 +149,12 @@ struct MemberIdentityRecoveryTests {
         return try await indexedDefinitions(of: library)
     }
 
-    @Test func theEqualityWitnessOfATypeInAGenericContextLeavesTheBody() async throws {
+    @Test(arguments: ["Cursor", "Bookmark"])
+    func theEqualityWitnessOfATypeInAGenericContextLeavesTheBody(typeName: String) async throws {
         let indexer = try await Self.genericContextIndexer()
-        let cursor = try Self.typeDefinition(named: "Cursor", in: indexer)
-        #expect(cursor.functions.contains { $0.name == "advance" }, "the type's members were read")
-        let equalityOperators = cursor.staticFunctions.filter { $0.name == "==" }.map { $0.node.print(using: .default) }
+        let typeDefinition = try Self.typeDefinition(named: typeName, in: indexer)
+        #expect(typeDefinition.functions.contains { $0.name == "advance" }, "the type's members were read")
+        let equalityOperators = typeDefinition.staticFunctions.filter { $0.name == "==" }.map { $0.node.print(using: .default) }
         #expect(equalityOperators.isEmpty, "\(equalityOperators)")
     }
 
