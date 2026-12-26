@@ -250,6 +250,7 @@ struct ConstrainedExtensionTypeMembersTests {
         }
         public struct Entry: Equatable {
             public var position: Int
+            public static func == (left: Entry, right: Entry) -> Bool { left.position == right.position }
             public static func == (left: Entry, right: Int) -> Bool { left.position == right }
         }
     }
@@ -327,13 +328,13 @@ struct ConstrainedExtensionTypeMembersTests {
         }
     }
 
-    /// The synthesized `==` belongs to the conformance, the overload written by
-    /// hand to the type.
-    @Test func onlyTheHandWrittenEqualityStaysInTheBody() async throws {
+    /// The `==` the conformance requires is printed in its extension, and only
+    /// there; the overload beside it is no witness and stays in the type.
+    @Test func theEqualityWitnessLeavesTheBody() async throws {
         let interface = try await Self.classesInterface(arguments: ["-Onone"])
         let entry = try Self.body(ofTypeNamed: "Entry", in: interface)
-        #expect(entry.contains("Swift.Int) -> Swift.Bool"), "\(entry)")
-        #expect(entry.components(separatedBy: "static func ==").count == 2, "\(entry)")
-        #expect(!entry.contains("__derived_struct_equals"), "\(entry)")
+        let operators = entry.split(separator: "\n").filter { $0.contains("static func ==") }
+        #expect(operators.count == 1 && operators.first?.contains(", _: Swift.Int) -> Swift.Bool") == true, "\(entry)")
+        #expect(interface.contains("Free.Entry: Swift.Equatable {"), "\(interface)")
     }
 }
