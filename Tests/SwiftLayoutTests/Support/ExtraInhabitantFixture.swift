@@ -79,6 +79,14 @@ enum ExtraInhabitantFixture {
         .init("tuple", "(Bool, Referent)"),
         .init("integerThenBooleanTuple", "(Int, Bool)"),
         .init("inlineArray", "InlineArray<3, Bool>"),
+        .init("coreFoundationReference", "CGColor"),
+        // A metatype standing for a generic parameter is a pointer, though the
+        // same metatype spelled as a field takes no storage.
+        .init("pairOfMetatype", "Pair<Int.Type>"),
+        .init("boxOfMetatype", "Box<Int.Type>"),
+        .init("pairOfOptionalMetatype", "Pair<Int.Type?>"),
+        .init("inlineArrayOfMetatype", "InlineArray<2, Int.Type>"),
+        .init("metatypeHolder", "MetatypeHolder"),
     ]
 
     /// Types without an extra inhabitant: an `Optional` of them takes a tag byte.
@@ -100,6 +108,8 @@ enum ExtraInhabitantFixture {
         .init("choiceThenInteger", "ChoiceThenInteger"),
         .init("optionalUnmanagedReference", "HoldsOptionalUnmanaged"),
         .init("unownedProtocol", "HoldsUnownedProtocol"),
+        .init("weakProtocol", "HoldsWeakProtocol"),
+        .init("imported", "ImportedFlag"),
     ]
 
     static let allShapes = resolvedShapes + shapesWithoutExtraInhabitants + refusedShapes
@@ -139,6 +149,11 @@ enum ExtraInhabitantFixture {
     public struct HoldsOptionalUnmanaged { public unowned(unsafe) var reference: Referent? }
     public struct HoldsWeak { public weak var reference: Referent? }
     public struct HoldsUnownedProtocol { public unowned var reference: any ClassProtocol }
+    public struct HoldsWeakProtocol { public weak var reference: (any ClassProtocol)? }
+    public struct Box<Element> { public var element: Element; public var text: String }
+    public struct MetatypeHolder { public var thin: Int.Type; public var optional: Int.Type?; public var text: String }
+    /// No field record, like a `@_rawLayout` type compiled before Swift 6.4.
+    public struct EmptyToken<Element>: ~Copyable {}
 
     /// Fields that only mean something in the context of the type declaring them.
     public struct ClassBoundContent<Element: AnyObject> { public var element: Element? }
@@ -179,15 +194,27 @@ enum ExtraInhabitantFixture {
         let handle: UnsafeMutableRawPointer
     }
 
-    private static let library = Result {
+    /// A C struct has a layout record in the image using it and no other trace.
+    private static func bridgingHeader() throws -> URL {
+        let url = FixtureCompiler.shared.productsDirectory.appendingPathComponent("\(moduleName)-Bridging.h")
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try "#include <stdbool.h>\ntypedef struct ImportedFlag { long number; bool flag; } ImportedFlag;\n".write(to: url, atomically: true, encoding: .utf8)
+        return url
+    }
+
+    private static func compile(named name: String, target: String) throws -> URL {
         // `InlineArray` needs macOS 26. Optimized: `storeNone` is then the
         // constant a client's code holds.
-        let url = try FixtureCompiler.shared.dynamicLibrary(
-            named: moduleName,
+        try FixtureCompiler.shared.dynamicLibrary(
+            named: name,
             language: .swift,
             source: source,
-            arguments: ["-swift-version", "5", "-O", "-target", "arm64-apple-macosx26.0"]
+            arguments: ["-swift-version", "5", "-O", "-target", target, "-import-objc-header", bridgingHeader().path]
         )
+    }
+
+    private static let library = Result {
+        let url = try compile(named: moduleName, target: "arm64-apple-macosx26.0")
         return Library(url: url, handle: try #require(dlopen(url.path, RTLD_NOW), "cannot load \(url.path)"))
     }
 
@@ -201,12 +228,7 @@ enum ExtraInhabitantFixture {
 
     /// The same source for x86_64, which this process only reads.
     static func x86MachOFile() throws -> MachOFile {
-        try MachOFile(url: FixtureCompiler.shared.dynamicLibrary(
-            named: moduleName + "X86",
-            language: .swift,
-            source: source,
-            arguments: ["-swift-version", "5", "-O", "-target", "x86_64-apple-macosx26.0"]
-        ))
+        try MachOFile(url: compile(named: moduleName + "X86", target: "x86_64-apple-macosx26.0"))
     }
 
     private static func function<Function>(_ name: String, as type: Function.Type) throws -> Function {

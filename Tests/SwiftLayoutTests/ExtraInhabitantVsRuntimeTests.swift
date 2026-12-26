@@ -72,12 +72,38 @@ struct ExtraInhabitantVsRuntimeTests {
         .multiPayloadEnum(qualifiedTypeName: "ExtraInhabitantFixture.Choice"),
         .unsupportedTypeKind(nodeKindName: "unmanaged(optional)"),
         .unsupportedTypeKind(nodeKindName: "unowned"),
+        .unsupportedTypeKind(nodeKindName: "weak(optional)"),
+        .importedType(qualifiedTypeName: "__C.ImportedFlag"),
     ] as [ExtraInhabitantError]))
     func aTypeNoRuleCoversIsRefusedWithItsReason(shape: ExtraInhabitantShape, reason: ExtraInhabitantError) throws {
         let calculator = try StaticLayoutCalculator(machO: ExtraInhabitantFixture.machOFile())
         #expect(try ExtraInhabitantWitness(of: ExtraInhabitantFixture.metatype(of: shape)).count > 0)
         #expect(throws: reason) {
             try calculator.extraInhabitantPattern(at: 0, ofTypeNode: calculator.typeNode(of: shape))
+        }
+    }
+
+    /// Without reflection metadata an `@objc` enum, which has no extra inhabitant,
+    /// looks like any other.
+    @Test func anEnumWithoutAFieldDescriptorIsRefused() throws {
+        let library = try FixtureCompiler.shared.dynamicLibrary(
+            named: "UnreflectedEnumFixture",
+            language: .swift,
+            source: "public enum Unreflected { case first, second, third }",
+            arguments: ["-swift-version", "5", "-disable-reflection-metadata", "-target", "arm64-apple-macosx15.0"]
+        )
+        let calculator = try StaticLayoutCalculator(machO: MachOFile(url: library))
+        let typeNode = try SymbolicDemangler.demangleContext(for: calculator.descriptor(named: "Unreflected").asContextDescriptorWrapper, in: calculator.imageUniverse.rootImage.machO.context)
+        #expect(throws: ExtraInhabitantError.missingFieldDescriptor(qualifiedTypeName: "UnreflectedEnumFixture.Unreflected")) {
+            try calculator.extraInhabitantPattern(at: 0, ofTypeNode: typeNode)
+        }
+    }
+
+    @Test func aGenericStructWithoutItsArgumentHasNoKnownLayout() throws {
+        let calculator = try StaticLayoutCalculator(machO: ExtraInhabitantFixture.machOFile())
+        let typeNode = try SymbolicDemangler.demangleContext(for: calculator.descriptor(named: "Pair").asContextDescriptorWrapper, in: calculator.imageUniverse.rootImage.machO.context)
+        #expect(throws: ExtraInhabitantError.layoutUnknown(.genericParameterUnsubstituted)) {
+            try calculator.extraInhabitantPattern(at: 0, ofTypeNode: typeNode)
         }
     }
 

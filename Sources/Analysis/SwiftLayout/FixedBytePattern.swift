@@ -45,6 +45,10 @@ public enum ExtraInhabitantError: Error, Sendable, Hashable {
     case importedType(qualifiedTypeName: String)
     /// An enum without a field descriptor, which may be an `@objc` one.
     case missingFieldDescriptor(qualifiedTypeName: String)
+    /// A noncopyable generic struct without a field record. It may be a
+    /// `@_rawLayout` type whose storage the compiler did not record, so its size
+    /// is not certain either.
+    case unrecordedStorage(qualifiedTypeName: String)
     /// A type of a kind no rule covers.
     case unsupportedTypeKind(nodeKindName: String)
     /// The rules and the layout engine disagree on how many there are.

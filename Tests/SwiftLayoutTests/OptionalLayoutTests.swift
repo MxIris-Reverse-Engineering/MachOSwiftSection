@@ -92,6 +92,30 @@ struct OptionalLayoutTests {
         #expect(optionalLayout?.storedNoneBytes == storedNoneBytes)
     }
 
+    /// The argument of a parameter is stored as a pointer, where a field spelled
+    /// `Int.Type?` is one byte.
+    @Test func aMetatypeBoundToAParameterIsAPointer() throws {
+        let calculator = try StaticLayoutCalculator(machO: ExtraInhabitantFixture.machOFile())
+        let contextDescriptor = try calculator.descriptor(named: "Content")
+        let metatypeHolder = try calculator.descriptor(named: "MetatypeHolder")
+        let argument = try SymbolicDemangler.demangleType(for: calculator.fieldTypeName("thin", of: metatypeHolder), in: calculator.imageUniverse.rootImage.machO.context)
+        let optionalLayout = try calculator.optionalLayout(
+            forMangledTypeName: calculator.fieldTypeName("element", of: contextDescriptor),
+            inContextOfDescriptor: contextDescriptor,
+            genericArgumentBinding: GenericArgumentBinding(argumentsByDepth: [[argument]])
+        )
+        #expect(optionalLayout?.storedNoneBytes == [UInt8](repeating: 0, count: 8))
+        #expect(try calculator.optionalLayout(forMangledTypeName: calculator.fieldTypeName("optional", of: metatypeHolder))?.storedNoneBytes == [1])
+    }
+
+    /// A `@_rawLayout` type compiled before Swift 6.4 left no trace of its
+    /// storage: it reads as an empty struct, and a tag byte would be placed at 0.
+    @Test func aNoncopyableGenericStructWithoutFieldsIsUnresolved() throws {
+        let calculator = try StaticLayoutCalculator(machO: ExtraInhabitantFixture.machOFile())
+        let typeNode = try SymbolicDemangler.demangleContext(for: calculator.descriptor(named: "EmptyToken").asContextDescriptorWrapper, in: calculator.imageUniverse.rootImage.machO.context)
+        #expect(try calculator.optionalLayout(forWrappedTypeNode: typeNode).noneEncoding == .unresolved(.unrecordedStorage(qualifiedTypeName: "ExtraInhabitantFixture.EmptyToken")))
+    }
+
     // MARK: - Another architecture
 
     @Test func aTagByteIsKnownOnEveryArchitecture() throws {
