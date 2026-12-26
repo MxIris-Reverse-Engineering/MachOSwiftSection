@@ -1,3 +1,4 @@
+import BinaryParseSupport
 import MachOBase
 
 extension LocatableLayoutWrapper {
