@@ -48,7 +48,7 @@ RV 能查一个类型的继承链、子类、遵守者，并画成跨镜像、�
   4. **离线时 Swift 类配不上它的 ObjC 一面**（步骤 1 录基准时发现）：`makeObjCClassPairs()` 从缓存文件读 class object 里的 descriptor 指针时没有解码，一个都对不上。于是 `counterpart(for:)` 没有答案，注册给 ObjC 的 Swift 类从子类与遵守者里消失。两种读取器的基准只差这一处和第 3 条。
   5. **`@objc` 协议两面的答案不同**（步骤 1 录基准时发现）：从 Swift 一面问，`relationships(for:)` 与 `refinedProtocolTree(for:)` 返回空，同一个协议的树查询却有结果，因为只有树查询会先换到 ObjC 一面。实例：`AppKit.NSRefreshControlHosting`。
   6. **没索引的 ObjC 父类有两种写法**（同上）：祖先树里叫 `__C.CALayer`，父类链里叫 `CALayer`。
-  7. **同一镜像里限定名相同的两个私有协议当成一个**（步骤 6 重放基准时发现）：RV 按限定名找协议，后登记的盖掉先登记的。实例：SwiftUI 有两个都叫 `RootRendererHost` 的私有协议，`NSHostingView` 两个都遵守，祖先树里却是同一个出现两次，另一个从不出现。
+  7. **同一镜像里限定名相同的两个私有协议当成一个**（步骤 6 重放基准时发现）：RV 按限定名找协议，后登记的盖掉先登记的。实例：SwiftUI 有两个都叫 `RootRendererHost` 的私有协议，`NSHostingView` 两个都遵守，祖先树里却是同一个出现两次，另一个从不出现。查遵守者时 RV 每个镜像只取其中一个协议的，库把同名的合在一起；两种都不对，步骤 9 一起改。
 - **索引一个镜像的开销**（Mac Studio Ultra，三条命令同时跑，粗量）：AppKit 的 ObjC 索引 4.2 秒，Foundation 的 ObjC 索引 2.4 秒，Foundation 的 Swift 遵守记录导出 2.3 秒，峰值内存都在 125 MB 以内。整个系统缓存要索引几千个镜像，没有实测。
 - **并行工作**：RV 的 `feature/generation-options-completion` 也改了 `RuntimeSwiftSection.swift`（+86 行，生成选项相关），不碰关系与配对的代码，2026-12-25 已合进 RV 的 `next`，本提案从它之后切分支。
 - **下游**：在 MachOKitUI、swift-disassembler、swift-decompiler、REAgent 的主检出里按相关符号名搜索，没有调用方；没有查它们的 worktree 与已发布版本。
@@ -111,7 +111,8 @@ RV 能查一个类型的继承链、子类、遵守者，并画成跨镜像、�
 | `RVC/Sections/Swift/RuntimeSwiftSection.swift` | 修改 | 删 `makeObjCClassPairs` / `makeObjCProtocolPairs`，配对查 `SwiftRelationshipTable` | 配对只留一份 | 8 |
 | `RVC/Images/RuntimeImageReading.swift` 及两个实现 | 修改 | 删 `objcRuntimeName`（步骤 8）、`classHierarchy`（步骤 10） | 不再需要按读取器区分 | 8、10 |
 | `RVC/Engine/RuntimeEngine.swift` · `_hierarchy(for:)` | 修改 | ObjC 与 Swift 类改由 `superclassChain` 得出 | 继承链只留一套 | 10 |
-| `RuntimeViewerCore/Package.swift` | 修改 | 依赖 `TypeRelationships`，抬高两个库的下限 | 接入新版 | 14 |
+| `RuntimeViewerCore/Package.swift` | 修改 | 依赖 `TypeRelationships`（步骤 7）；抬高两个库的下限，MachOKit 一起改钉到 0.57.100（步骤 14） | 接入新版 | 7、14 |
+| RV 的 `Tuist.swift` | 修改 | 源码依赖清单加 `TypeRelationships` | 不加，Tuist 的检查脚本会报错 | 14 |
 | `Documentations/Evolutions/README.md`、0007、0008 | 修改 | 加指向本提案的链接 | 读旧提案的人知道后续 | 14 |
 | **MachOObjCSection** | | | | |
 | `Sources/ObjCIndexing/ObjCRelationshipTable.swift` | 新增 | 单镜像关系表与它的构造器 | ObjC 事实归 MOS | 2 |
@@ -568,7 +569,7 @@ C1. **检查点：库能独立回答 RV 的全部关系问题** —— 依赖：
      - 载入中的镜像不影响正在进行的查询
      - 卸载镜像后它的类型不再出现，表随之释放
    - 验收：RV 核心包中名字含 `Relationship`、`Hierarchy`、`IndexAggregate` 的套件退出码 0
-   - 证据：（实现时填）
+   - 证据：`swift test --filter Relationship --filter Hierarchy --filter IndexAggregate`（另加接口快照与全文搜索两组）退出码 0，76 个用例；进程内快照只差 `CALayer` 那一行，离线重录后与进程内只差 `hierarchy` 与 `counterpart`；改坏四处都有用例变红。五个镜像 18,448 个类型的全部答案改前改后逐行比过，差异都来自库的选择规则。源码加 595 行、删 2,070 行
 8. **RV 的配对改用库** —— `RuntimeSwiftSection`、`RuntimeImageReading`
    - 依赖：7
    - 行为：
@@ -689,3 +690,5 @@ C3. **检查点：同一个问题，RV 与命令行答案相同** —— 依赖�
 | 2026-12-26 | 两个请求的 `run` 不收 `environment` | 用不到它；库里现有的请求也是用得到才收 |
 | 2026-12-26 | `RelationshipNode` 有公开的 init | 命令行的报告要拼走查不直接产出的层级，否则得另写一个形状相同的类型 |
 | 2026-12-26 | 名字只在给定镜像里查一次 | 在补依赖之前查；补完再查，依赖里的同名类型会混进来，结果随碰巧载入了谁而变 |
+| 2026-12-26 | RV 的 ObjC 聚合索引删掉 | 它只服务关系查询；Swift 一侧的聚合留给泛型特化 |
+| 2026-12-26 | 搬迁允许的差异多四类 | 对照全部类型时发现：没索引的 ObjC 父类一律去掉 `__C.`；几个镜像都有描述符的 C 类型按自己镜像的记录回答；不限镜像时 `@objc` 协议的代表是声明它的镜像那份；显示名完全相同的几项先后不同。都比原来合理，不加补丁去还原 |
