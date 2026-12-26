@@ -444,12 +444,16 @@ public struct TypeRelationshipsRequest: Sendable, Equatable {
 
 public enum TypeRelationshipsRequestError: Error, Sendable, Equatable {
     case typeNotFound(name: String, searchedImagePaths: [String])
+    /// An image to search besides the request's own could not be read.
+    case searchImageNotReadable(MachOSource, reason: String)
 }
 ```
 
 - ObjC 索引照 `ObjCInterfaceSession` 传 `suppliedClasses`，RV 维持不传。泛型类在步骤 9 之后由 Swift 表给出，两边结果一致。
 - 搜整个缓存时一次只处理一个镜像：同一缓存里的 `MachOFile` 没有放开并行读。没有 ObjC 类、协议、分类列表也没有 Swift 类型与遵守记录的镜像直接跳过。进度走 `reportProgress`。
-- 类型没找到时退出码非零，错误里带上搜过的镜像。
+- 类型没找到时退出码非零，错误里带上搜过的镜像。追加的镜像读不出来也是错误，在开始索引之前就报，不悄悄少搜一个。
+- 查 struct 或 enum 不报错，写明它没有这两种关系：同一个名字可以既是类又是 struct。没有结果时写出「没有」，并说明只对搜过的镜像成立。
+- `relationships` 没有 `--dependency-search-path`：它不读依赖。
 
 输出样例（名字取自 macOS 27.2，内容为示意）：
 
@@ -464,8 +468,8 @@ NSButton           AppKit
 $ swift-section relationships NSView --uses-system-dyld-shared-cache -n AppKit --search-image SwiftUI
 // Searched 2 images: AppKit, SwiftUI
 NSView (Objective-C class, AppKit)
-  NSControl                    AppKit
-  SwiftUI.NSHostingView        SwiftUI
+  NSControl              AppKit
+  SwiftUI.NSHostingView  SwiftUI
   ...
 ```
 
@@ -621,7 +625,7 @@ C2. **检查点：搬迁完成且没有变慢变大** —— 依赖：步骤 7�
       - `--json` 可以解码回 `RelatedType` 与 `RelationshipNode`
       - 类型找不到时退出码非零
     - 验收：`swift run swift-section relationships NSView --uses-system-dyld-shared-cache -n AppKit --search-image SwiftUI --json` → `results` 里有 `NSHostingView`
-    - 证据：（实现时填）
+    - 证据：`SwiftSectionKitTests`、`SwiftSectionCommandTests` 与守卫套件退出码 0，改坏八处都有用例变红；查 `NSView`，AppKit 一个镜像 4.7 秒、加 SwiftUI 8.7 秒、343 个直接子类。`NSHostingView` 要等步骤 9 合入后再验
 13. **搜整个缓存** —— `RelationshipSearchScope.entireDyldSharedCache`
     - 依赖：12
     - 行为：
@@ -695,3 +699,5 @@ C3. **检查点：同一个问题，RV 与命令行答案相同** —— 依赖�
 | 2026-12-26 | 搬迁允许的差异多四类 | 对照全部类型时发现：没索引的 ObjC 父类一律去掉 `__C.`；几个镜像都有描述符的 C 类型按自己镜像的记录回答；不限镜像时 `@objc` 协议的代表是声明它的镜像那份；显示名完全相同的几项先后不同。都比原来合理，不加补丁去还原 |
 | 2026-12-26 | 遵守者找不到声明镜像时留下名字 | 名字就记在被搜的镜像里，丢掉等于瞒报；命令行默认只搜一个镜像时最常遇到。RV 的列表造不出对象会自己略过，显示不变 |
 | 2026-12-26 | 步骤 9 的库部分提前在单独的分支上做 | 与步骤 8、12 没有共同的文件；迁移检查点 C2 通过之后才合进来，不影响等价对照 |
+| 2026-12-26 | 搜整个缓存的内存上限按 footprint 算 | 常驻内存把映射进来的缓存页也算进去，搜整个缓存时必然很大，说明不了问题；两个数都记 |
+| 2026-12-26 | `--search-entire-cache` 与 `--search-image` 互斥 | 范围是二选一的枚举；两个都给多半是写错了，报用法错误 |
