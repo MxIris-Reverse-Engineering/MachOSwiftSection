@@ -37,7 +37,8 @@ struct ExtraInhabitantHostFrameworkTests {
                   let accessor = try descriptor.typeContextDescriptor.metadataAccessorFunction(in: context)
             else { continue }
             let metadata = try accessor(request: .init()).value.resolve(in: context).anyMetadata
-            let witness = try ExtraInhabitantWitness(of: unsafeBitCast(UInt(bitPattern: machOImage.ptr) + UInt(bitPattern: metadata.offset), to: Any.Type.self))
+            // Wrapping: the metadata of an imported type may lie in an image below.
+            let witness = try ExtraInhabitantWitness(of: unsafeBitCast(UInt(bitPattern: machOImage.ptr) &+ UInt(bitPattern: metadata.offset), to: Any.Type.self))
             let typeNode = try SymbolicDemangler.demangleContext(for: descriptor.asContextDescriptorWrapper, in: context)
             for index in 0 ..< 2 where index < witness.count {
                 do {
