@@ -420,6 +420,9 @@ witness 站点的走法写两份、父链上限手抄、`SwiftDeclarationPrinter
   - 从单独的文件读时，override 与自有方法的相对槽号不是一个起点，却混在一起排序；现在 override 在前（`anOverridesSlotReadFromAFileNamesTheClassItIsCountedFrom`）。
   - 补上缺的测试：`@const`、`@noDerivative`、`Builtin.Borrow`（`aNodeAroundATypeKeepsTheType`），以及第 11 条的约束 extension 写法。
   - 不修 1 条：父类约束写在协议上的 `unowned` existential 仍说成不可按位搬移（A126）。
+- **独立审查第 3 轮**：再换一个审查者，没有严重问题，报了 2 条，都修了，之后没有再审：
+  - 同类型约束的一边自己带着展开时（`S.Element == (repeat each T)`），整条约束前面多印一个 `repeat`，是第 2 轮的修复带来的（`aRequirementHoldingAnExpansionIsNotExpandedItself`）。
+  - 第 7 条漏了私有的一元运算符，它的名字在私有名节点里面（`aPrivateUnaryOperatorSaysWhichSideItStandsOn`）。
 - **验证**：Ultra，macOS 27.2.1，Xcode 27.2，MachOKit 0.57.100、MachOKitExtensions 3.13.0、MachOObjCSection 0.10.107。全量 `swift test --skip IntegrationTests` 2,761 条全部通过（1 条登记过的已知问题）。真实框架用修复前后的 release CLI 各跑 18 份 `dump` / `interface`（系统 cache 的 AppIntents、SwiftUICore、SwiftUI、libswiftCore、Combine、AppKit、Foundation，macOS 26.6 归档 cache 的 SwiftUICore、AppIntents，注释选项全开），差异都归得到上面各条：AppIntents 里 1,944 处空白的参数类型全部补上；枚举一处的修复让 SwiftUI 与 SwiftUICore 找回 6 个与 case 同名的计算属性，地址上确实是它们的 getter。进程内（`RenderingVerificationTests`）对 AppIntents、SwiftUICore、AppKit、Combine、Foundation 也做了修复前后对比，其中 AppIntents、Combine、Foundation 另开展开字段偏移再跑一遍：两边都没有崩溃，差异与离线读取相同，只多出 197 个 `weak` / `unowned` 字段的 `Type Layout`（extra inhabitant 数改为存储本身的）和 AppKit 一个 resilient 父类之后的字段偏移，后者与离线读取一致。修复前也没有崩溃，所以第 1 条的崩溃在这三个框架上不触发，它的证据是专门的测试。
 
 ## 下一轮

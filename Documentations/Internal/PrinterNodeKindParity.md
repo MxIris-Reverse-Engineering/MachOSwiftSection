@@ -76,7 +76,7 @@ extension 头的 `where` 逐条约束打印，每条用一个新的打印器，�
 
 第一版的做法是把标记补进从描述符还原的签名（`SymbolicDemangler.buildGenericSignature`），审查时发现它会丢成员：签名也是嵌套类型名字的一部分，补了标记，`Table` 的约束 extension 里声明的类型就和它成员的符号对不上了。
 
-主语不是裸参数时照使用位置加括号：`repeat (each A).Element: P`。同类型约束两边在同一次展开里，只写一个 `repeat`：`repeat (each A).Mark == (each A1).Mark`。
+主语不是裸参数时照使用位置加括号：`repeat (each A).Element: P`。同类型约束两边在同一次展开里，只写一个 `repeat`：`repeat (each A).Mark == (each A1).Mark`。pack 已经在约束里面自己展开的不算（`A.Element == (repeat (each B))`），那是一条约束，不是每个元素一条。
 
 ### 多个 pack：两个来源正好互补
 

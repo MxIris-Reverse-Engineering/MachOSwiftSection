@@ -54,8 +54,17 @@ struct FunctionNodePrinter<Target: NodePrinterTarget>: MemberDeclarationNodePrin
             }
         } else {
             // A unary operator is declared with the side it stands on; an
-            // infix one is not.
-            if let fixity = function.children.first(of: .prefixOperator) != nil ? "prefix" : function.children.first(of: .postfixOperator) != nil ? "postfix" : nil {
+            // infix one is not. A private one is named inside its private
+            // name.
+            let nameNodes = function.children.first(of: .privateDeclName)?.children ?? function.children
+            let fixity: String? = if nameNodes.first(of: .prefixOperator) != nil {
+                "prefix"
+            } else if nameNodes.first(of: .postfixOperator) != nil {
+                "postfix"
+            } else {
+                nil
+            }
+            if let fixity {
                 target.write(fixity, context: .context(state: .printKeyword))
                 target.writeSpace()
             }

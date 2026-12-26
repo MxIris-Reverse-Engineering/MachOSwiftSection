@@ -275,9 +275,19 @@ extension DependentGenericNodePrintable {
         await printFirstChild(requirement, suffix: suffix)
     }
 
+    /// Whether `node` names a pack outside every expansion in it. One inside
+    /// is taken element by element there — `(repeat each A)`,
+    /// `Shape<repeat each A>` — and leaves the requirement a single one.
     private func mentionsKnownPackParameter(_ node: Node) -> Bool {
         guard !context.knownPackParameterNames.isEmpty else { return false }
-        return node.contains { $0.kind == .dependentGenericParamType && $0.text.map(context.knownPackParameterNames.contains) == true }
+        switch node.kind {
+        case .packExpansion:
+            return false
+        case .dependentGenericParamType:
+            return node.text.map(context.knownPackParameterNames.contains) == true
+        default:
+            return node.children.contains { mentionsKnownPackParameter($0) }
+        }
     }
 
     /// Remembers which parameters `genericSignature` marks as packs, for the
