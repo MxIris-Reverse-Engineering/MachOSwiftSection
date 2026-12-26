@@ -45,6 +45,18 @@ struct NodePrinterUnitTests {
         #expect(printed == "func unconstrained() -> Swift.Int")
     }
 
+    /// A private operator's name stands inside its private name:
+    /// `fileprivate static prefix func -` and `fileprivate static postfix func -`.
+    @Test(arguments: [
+        ("$s1M1TV1sop33_0123456789ABCDEF0123456789ABCDEFLLyA2CFZ", "static prefix func -"),
+        ("$s1M1TV1soP33_0123456789ABCDEF0123456789ABCDEFLLyA2CFZ", "static postfix func -"),
+    ])
+    func aPrivateUnaryOperatorSaysWhichSideItStandsOn(mangled: String, expectedPrefix: String) async throws {
+        var printer = SemanticFunctionNodePrinter(isOverride: false)
+        let printed = try await printer.printRoot(demangleAsNodeTransient(mangled)).string
+        #expect(printed.hasPrefix(expectedPrefix), "\(printed)")
+    }
+
     /// Three node kinds no printer layer knew, each around `Int`: the type
     /// went with the node.
     @Test(arguments: [
