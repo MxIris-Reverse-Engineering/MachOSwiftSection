@@ -3,10 +3,10 @@
 - **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2026-12-26
-- **最后更新**: 2026-12-26
+- **最后更新**: 2026-12-27
 - **所属愿景**: 无
 - **关联提案**: [draft-static-layout-through-accessor-thunks](draft-static-layout-through-accessor-thunks.md)（同一个布局引擎上的另一份草案，互不依赖）、[0069-offline-generic-specialization](0069-offline-generic-specialization.md)（本提案沿用它的泛型实参绑定）
-- **实现分支 / PR**: `feature/optional-none-encoding`（从 `next` 切，未推送）
+- **实现分支 / PR**: `feature/optional-none-encoding`（从 `next` 切，已合进本机 `next`，未推送）
 - **配套文档**: 落地时更新 [RuntimeEnumCaseProjection.md](../Internal/RuntimeEnumCaseProjection.md) 与 [Modules/SwiftLayout.md](../Internal/Modules/SwiftLayout.md)
 - **网页版**: 同目录同名的 `.html`
 
@@ -426,7 +426,7 @@ extension StaticTypeLayoutResolver {
 C1. **检查点：真实框架上没有一个答错** —— 依赖：步骤 2、3
    - 验收一：在进程内把 `libswiftCore`、Foundation、SwiftUICore 的全部非泛型 struct 与枚举过一遍，k = 0、1 与甲对 → 答错 0 个，并记下答出多少、不知道多少、各自的原因；前两个框架留在测试套件里，SwiftUICore 只跑一次记数
    - 验收二：对 macOS 26.6 cache 里「动机」表格的六个类型各问一次 → `Color?`、`PlatformItemList?`、`AnySource?` 看前 8 个字节比 0，`String?` 看后 8 个字节比 0，`AnyHashable?` 看偏移 24 起的 8 个字节比 0，`CGFloat?` 看偏移 8 比 1，与表中指令一致
-   - 证据：验收一通过：libswiftCore 答 144 个、Foundation 1060 个、SwiftUICore 2927 个，**答错 0 个**；不答的绝大多数是多 payload 枚举与 C 导入类型。验收二：待补跑
+   - 证据：验收一通过：libswiftCore 答 144 个、Foundation 1060 个、SwiftUICore 2927 个，**答错 0 个**；不答的绝大多数是多 payload 枚举与 C 导入类型。验收二通过：macOS 26.6 cache 里 `Color?`、`PlatformItemList?`、`AnySource?`（29 字节）看前 8 个字节比 0，`String?` 看偏移 8 起的 8 个字节比 0，`AnyHashable?` 看偏移 24 起的 8 个字节比 0，`CGFloat?` 看偏移 8 比 1，与表中指令一致
 
 4. **枚举注释给出具体字节** —— 改动地图标 4 的行
    - 依赖：步骤 1、3
@@ -447,7 +447,7 @@ C1. **检查点：真实框架上没有一个答错** —— 依赖：步骤 2�
 
 ## 实测结果
 
-- **最终验证**：Ultra，macOS 27.2，Xcode 27.2（Swift 6.4.2），debug。全量 `swift test --skip IntegrationTests`：除 `SwiftLayoutTests` 外 2,606 条全过；`SwiftLayoutTests` 199 条在随后只改测试的提交上全过。
+- **最终验证**：Ultra，macOS 27.2，Xcode 27.2（Swift 6.4.2），debug。与最新的 `next` 和同期的字段地址修复合到一起后，全量 `swift test --skip IntegrationTests` 2,839 条全过。
 - **系统框架对账**：macOS 27.2 上三个框架的全部非泛型 struct 与枚举，k = 0、1：答出 4,131 个，与 value witness 不符的 0 个。不答的 806 个：多 payload 枚举 709、C 导入类型 77、没有规则的类型 14、`OpaquePointer` 字段两种读法不一致 6。
 - **输出变化**：对比前后的 `swift-section`（夹具、macOS 26.6 的 Foundation 与 SwiftUICore）：默认输出不变；`--emit-enum-layout` 里 102 处「not computed」全部有了具体字节。
 - **审查查出的错误答案**：三轮审查在实现里找到 7 种会给出具体但错误的字节的情形，都先写出会失败的测试再修：泛型实参里的 metatype、没有记录的存储（直接与嵌套）、别的镜像与带实参的固定布局 struct、按父类型实参混用的缓存、`Builtin.Borrow`、C++ 引用、payload 存储没有记录的枚举投影。
@@ -510,3 +510,4 @@ C1. **检查点：真实框架上没有一个答错** —— 依赖：步骤 2�
 | 2026-12-26 | `Builtin.Borrow` 一律返回「不知道」 | 借用占一个指针还是整个值，取决于记录里没有的属性；`Ref` 刚随 Swift 6.4 出现，不值得为它猜 |
 | 2026-12-26 | 大小说不准的类型直接抛错，不再给「大小加未知编码」 | 第三轮审查指出 `.unresolved` 的文档承诺大小是对的，而没有记录的存储恰恰是大小不对 |
 | 2026-12-26 | 记成 `OpaquePointer` 的字段两种读法一致才回答 | 同一轮审查指出 C++ foreign reference 的记录与它一样；一律拒绝会让只包着一个指针的常见 struct 也没有答案 |
+| 2026-12-27 | 实现完成，三轮审查处理完，待用户看过后收尾 | 第三轮审查之后的修复没有再复审，靠复现测试与全量测试把关 |
