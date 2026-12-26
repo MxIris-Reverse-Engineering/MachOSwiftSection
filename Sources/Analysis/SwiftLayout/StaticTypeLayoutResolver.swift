@@ -300,8 +300,20 @@ final class StaticTypeLayoutResolver<MachO: MachOSwiftSectionRepresentableWithCa
         storage: ReferenceStorageKind,
         in originImage: ImageReference<MachO>
     ) throws -> StaticTypeLayout {
-        let referenceWord = storage.referenceWordLayout
-        guard let referent = referentType(of: node) else { return referenceWord }
+        var referenceWord = storage.referenceWordLayout
+        guard let (referent, isOptional) = referentType(of: node) else { return referenceWord }
+        if isOptional, storage != .weak {
+            // `Optional` spells `nil` with one of the word's extra
+            // inhabitants. `weak` storage has none to give: null is a value of
+            // its own.
+            referenceWord = StaticTypeLayout(
+                size: referenceWord.size,
+                stride: referenceWord.stride,
+                alignmentMask: referenceWord.alignmentMask,
+                extraInhabitantCount: referenceWord.extraInhabitantCount - 1,
+                isBitwiseTakable: referenceWord.isBitwiseTakable
+            )
+        }
         let containerSize: Int
         switch referent.kind {
         case .protocolList, .protocolListWithAnyObject, .protocolListWithClass, .constrainedExistential:
@@ -329,8 +341,8 @@ final class StaticTypeLayoutResolver<MachO: MachOSwiftSectionRepresentableWithCa
 
     /// The referent type of a reference-storage node, with the `Optional`
     /// wrapper stripped, so `weak var x: (any P)?` and `unowned var x: any P`
-    /// both reach the bare existential node.
-    private func referentType(of node: Node) -> Node? {
+    /// both reach the bare existential node, and whether there was one.
+    private func referentType(of node: Node) -> (type: Node, isOptional: Bool)? {
         guard let child = node.firstChild else { return nil }
         let referent = unwrappedType(child)
         guard
@@ -339,9 +351,9 @@ final class StaticTypeLayoutResolver<MachO: MachOSwiftSectionRepresentableWithCa
             let typeList = referent.first(of: .typeList),
             let payloadType = typeList.first(of: .type)
         else {
-            return referent
+            return (referent, false)
         }
-        return unwrappedType(payloadType)
+        return (unwrappedType(payloadType), true)
     }
 
     // MARK: - Builtin
