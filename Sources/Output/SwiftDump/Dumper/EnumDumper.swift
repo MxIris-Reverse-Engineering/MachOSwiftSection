@@ -214,9 +214,15 @@ package struct EnumDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
         }
     }
 
+    /// The name the symbol index files the type's members under, which is
+    /// printed with these options. Under `.interface` the name of a type
+    /// declared in a constrained extension carries the extension's signature,
+    /// and that of a type declared in an extension of an imported class lacks
+    /// the module `__C`: no bucket has either name, and the type was dumped
+    /// without members.
     private var interfaceName: SemanticString {
         get async throws {
-            try await _name(using: .options(.interface))
+            try await _name(using: .options(.interfaceTypeBuilderOnly))
         }
     }
 
