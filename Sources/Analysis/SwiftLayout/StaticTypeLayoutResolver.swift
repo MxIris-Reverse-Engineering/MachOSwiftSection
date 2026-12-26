@@ -19,10 +19,10 @@ final class StaticTypeLayoutResolver<MachO: MachOSwiftSectionRepresentableWithCa
     let imageUniverse: ImageUniverse<MachO>
     private var memoizationCache: [String: StaticTypeLayout] = [:]
     private var inProgressKeys: Set<String> = []
-    /// What `opaquePointerFields(storedIn:in:)` found in a type, by the keys above.
-    var opaquePointerFieldsByTypeKey: [String: Set<String>] = [:]
-    /// The types it is walking through, by the same keys.
-    var storedTypeKeysInProgress: Set<String> = []
+    /// What `opaquePointerFields(storedIn:in:)` found in a type.
+    var opaquePointerFieldsByTypeKey: [StoredTypeKey: Set<OpaquePointerField>] = [:]
+    /// The types it is walking through.
+    var storedTypeKeysInProgress: Set<StoredTypeKey> = []
     /// The classes whose layouts are being computed, each by the image and
     /// offset of its descriptor: a class's layout is no memoized value
     /// layout, so the value guard above never saw it, and a superclass chain

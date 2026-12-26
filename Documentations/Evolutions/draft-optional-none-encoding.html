@@ -729,7 +729,7 @@ try calculator.optionalLayout(forMangledTypeName: fieldTypeName)?.storedNoneByte
     <li><strong>最终验证</strong>：Ultra，macOS 27.2，Xcode 27.2（Swift 6.4.2），debug。与最新的 <code>next</code> 和同期的字段地址修复合到一起后，全量 <code>swift test --skip IntegrationTests</code> 2,839 条全过。</li>
     <li><strong>系统框架对账</strong>：macOS 27.2 上三个框架的全部非泛型 struct 与枚举，k = 0、1：答出 4,131 个，与 value witness 不符的 0 个。不答的 806 个：多 payload 枚举 709、C 导入类型 77、没有规则的类型 14、<code>OpaquePointer</code> 字段两种读法不一致 6。</li>
     <li><strong>输出变化</strong>：对比前后的 <code>swift-section</code>（夹具、macOS 26.6 的 Foundation 与 SwiftUICore）：默认输出不变；<code>--emit-enum-layout</code> 里 102 处「not computed」全部有了具体字节。</li>
-    <li><strong>审查查出的错误答案</strong>：三轮审查在实现里找到 7 种会给出具体但错误的字节的情形，都先写出会失败的测试再修：泛型实参里的 metatype、没有记录的存储（直接与嵌套）、别的镜像与带实参的固定布局 struct、按父类型实参混用的缓存、<code>Builtin.Borrow</code>、C++ 引用、payload 存储没有记录的枚举投影。</li>
+    <li><strong>审查查出的错误答案</strong>：三轮审查与其后的一次复审在实现里找到 9 种会给出具体但错误的字节的情形，都先写出会失败的测试再修：泛型实参里的 metatype、没有记录的存储（直接与嵌套）、别的镜像与带实参的固定布局 struct、按父类型实参混用的缓存、<code>Builtin.Borrow</code>、C++ 引用、payload 存储没有记录的枚举投影、自己有布局记录的枚举（字节仍取自 payload）、没有字段名的镜像里两个 <code>OpaquePointer</code> 字段被数成一个。</li>
     <li><strong>没做的</strong>：渲染 A/B 的整套脚本（模拟器 runtime、进程内两条读取路径）没有跑，只比了命令行读夹具与 dyld cache 的输出。</li>
   </ul>
 </section>
@@ -742,6 +742,7 @@ try calculator.optionalLayout(forMangledTypeName: fieldTypeName)?.storedNoneByte
     <li><strong>给可选字段打印 <code>nil</code> 的字节</strong>：等反编译器用下来觉得有用，再加进 <code>--emit-type-layout</code>。</li>
     <li><strong>没有 field descriptor 的 struct，字段照样会被读</strong>：用 <code>-disable-reflection-metadata</code> 编的镜像里，描述符的 field descriptor 是空指针，<code>fieldDescriptor(in:)</code> 会把描述符自己的字节当成记录读。新接口已经拒绝这种类型；<code>dump</code> 等别处的读取是老问题，另行处理。</li>
     <li><strong>只有不可复制类型的镜像，一个类型都读不出</strong>：编译器把 <code>~Copyable</code> 类型的记录放进 <code>__swift5_types2</code>，而读取类型列表时先要求有 <code>__swift5_types</code>，没有就抛 <code>sectionNotFound</code>，两个节都不读了（<code>MachOFile+Swift.swift:50</code>、<code>MachOImage+Swift.swift:50</code>）。老问题，写测试时遇到，另行处理。</li>
+    <li><strong>重名的私有类型会用错布局记录</strong>：剥掉符号的镜像里，两个文件各有一个同名私有类型、其中一个有整体布局记录时，另一个也会用上那条记录。新接口已经拒绝重名的类型；<code>typeLayout</code> 与 <code>fieldLayout</code> 对非泛型 struct 和枚举仍会这样，是老问题，没有见到真实例子。</li>
     <li><strong>编译器缺陷存档：可选的 <code>unowned(unsafe)</code> 引用</strong>：Swift 6.4.2（Xcode 27.2，arm64，<code>-Onone</code>）上，泛型代码写出的 <code>nil</code> 会被具体类型的代码当成「有值」。这里只存复现与依据，没有对外提交；要不要给 Swift 提 issue 由用户以后决定。
 <pre><code>final class Referent {}
 struct Holder { unowned(unsafe) var reference: Referent? }
@@ -768,7 +769,7 @@ literal nil: [1, 0, 0, 0, 0, 0, 0, 0]</code></pre>
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>19 条，最近一条：实现完成，三轮审查处理完，待用户看过后收尾</summary>
+    <summary>20 条，最近一条：第三轮审查之后的修复又复审一次，按结果再改</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -793,6 +794,7 @@ literal nil: [1, 0, 0, 0, 0, 0, 0, 0]</code></pre>
           <tr><td class="numeric">2026-12-26</td><td>大小说不准的类型直接抛错，不再给「大小加未知编码」</td><td>第三轮审查指出 <code>.unresolved</code> 的文档承诺大小是对的，而没有记录的存储恰恰是大小不对</td></tr>
           <tr><td class="numeric">2026-12-26</td><td>记成 <code>OpaquePointer</code> 的字段两种读法一致才回答</td><td>同一轮审查指出 C++ foreign reference 的记录与它一样；一律拒绝会让只包着一个指针的常见 struct 也没有答案</td></tr>
           <tr><td class="numeric">2026-12-27</td><td>实现完成，三轮审查处理完，待用户看过后收尾</td><td>第三轮审查之后的修复没有再复审，靠复现测试与全量测试把关</td></tr>
+          <tr><td class="numeric">2026-12-27</td><td>第三轮审查之后的修复又复审一次，按结果再改</td><td>复审找到两种仍会答错的情形；字段改按记录的位置区分，有布局记录的枚举只要还有一个 payload 就照查</td></tr>
         </tbody>
       </table>
       </div>

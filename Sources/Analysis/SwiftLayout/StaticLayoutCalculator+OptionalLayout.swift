@@ -18,7 +18,12 @@ public struct StaticOptionalLayout: Sendable, Hashable {
         case unresolved(ExtraInhabitantError)
     }
 
+    /// The size, stride and alignment are certain. `extraInhabitantCount` is the
+    /// least there are: a field recorded as `OpaquePointer` counts as one, though it
+    /// may be a C++ foreign reference, which has more. Ask for the layout of the
+    /// outer `Optional` rather than work it out from this number.
     public let layout: StaticTypeLayout
+    /// As for ``layout``.
     public let wrappedLayout: StaticTypeLayout
     public let noneEncoding: NoneEncoding
 

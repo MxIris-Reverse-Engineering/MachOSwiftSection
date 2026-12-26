@@ -20,6 +20,23 @@ import Demangling
 ///
 /// The extra inhabitants themselves are `ExtraInhabitantBridge`'s.
 extension StaticTypeLayoutResolver {
+    /// A field or case payload recorded as `OpaquePointer`. Told apart by its
+    /// record: an image compiled without reflection names gives every field the
+    /// same, empty one.
+    struct OpaquePointerField: Hashable {
+        let image: ObjectIdentifier
+        let recordOffset: Int
+        /// For a message only.
+        let name: String
+    }
+
+    /// A type as one image spells it. The image is part of it: a C type laid out
+    /// from the record of one image may have none in another.
+    struct StoredTypeKey: Hashable {
+        let image: ObjectIdentifier
+        let typeKey: String
+    }
+
     // MARK: - Reading a record
 
     /// The type a field or case record names, its parameters still open.
@@ -52,7 +69,7 @@ extension StaticTypeLayoutResolver {
     /// The fields are to be found first (``opaquePointerFields(storedIn:in:)``),
     /// which refuses what `question` could go wrong or on for ever with.
     func answer<Answer>(
-        readingOpaquePointerFields fields: Set<String>,
+        readingOpaquePointerFields fields: Set<OpaquePointerField>,
         isSettled: (Answer, Answer) -> Bool,
         isSame: (Answer, Answer) -> Bool,
         _ question: (StaticTypeLayoutResolver<MachO>) throws -> Answer
@@ -61,7 +78,7 @@ extension StaticTypeLayoutResolver {
         guard !fields.isEmpty else { return answer }
         let otherAnswer = try question(referenceReadingResolver)
         guard isSettled(answer, otherAnswer) || (fields.count == 1 && isSame(answer, otherAnswer)) else {
-            throw ExtraInhabitantError.ambiguousOpaquePointer(fields: fields.sorted())
+            throw ExtraInhabitantError.ambiguousOpaquePointer(fields: fields.map(\.name).sorted())
         }
         return answer
     }
@@ -74,13 +91,16 @@ extension StaticTypeLayoutResolver {
     ///
     /// Stops where a layout comes from a table or a record of its own, and at every
     /// pointer.
-    func opaquePointerFields(storedIn typeNode: Node, in originImage: ImageReference<MachO>) throws -> Set<String> {
+    func opaquePointerFields(storedIn typeNode: Node, in originImage: ImageReference<MachO>) throws -> Set<OpaquePointerField> {
         let node = unwrappedType(typeNode)
         switch node.kind {
         case .structure, .boundGenericStructure, .enum, .boundGenericEnum, .typeAlias:
             guard let qualifiedTypeName = LayoutTypeNaming.nominalQualifiedName(of: node) else { return [] }
             let environment = GenericArgumentEnvironment.make(forInstantiatedTypeNode: node)
-            let key = environment.isEmpty ? qualifiedTypeName : Self.instantiationKey(of: node, qualifiedTypeName: qualifiedTypeName)
+            let key = StoredTypeKey(
+                image: ObjectIdentifier(originImage),
+                typeKey: environment.isEmpty ? qualifiedTypeName : Self.instantiationKey(of: node, qualifiedTypeName: qualifiedTypeName)
+            )
             if let knownFields = opaquePointerFieldsByTypeKey[key] { return knownFields }
             // A type that stores itself, or itself with ever longer arguments, is a
             // malformed image's, and went on until the stack ran out: with a record
@@ -115,7 +135,7 @@ extension StaticTypeLayoutResolver {
     }
 
     /// An array of no elements stores none, whatever they are.
-    private func opaquePointerFields(storedInArrayOf elementTypeNode: Node?, countNode: Node?, in originImage: ImageReference<MachO>) throws -> Set<String> {
+    private func opaquePointerFields(storedInArrayOf elementTypeNode: Node?, countNode: Node?, in originImage: ImageReference<MachO>) throws -> Set<OpaquePointerField> {
         guard let elementTypeNode, let count = countNode.map({ unwrappedType($0) }),
               count.kind != .negativeInteger, count.index != 0
         else { return [] }
@@ -127,7 +147,7 @@ extension StaticTypeLayoutResolver {
         qualifiedTypeName: String,
         environment: GenericArgumentEnvironment,
         in originImage: ImageReference<MachO>
-    ) throws -> Set<String> {
+    ) throws -> Set<OpaquePointerField> {
         if let wrappedTypeNode = wrappedTypeNode(ofOptional: node) {
             return try opaquePointerFields(storedIn: wrappedTypeNode, in: originImage)
         }
@@ -157,10 +177,15 @@ extension StaticTypeLayoutResolver {
             guard hasRecordOfItsOwn else { throw ExtraInhabitantError.importedType(qualifiedTypeName: qualifiedTypeName) }
             return []
         }
-        // An enum with one is laid out from it whole. A struct's fields are looked
-        // at all the same: which of them lends its extra inhabitants, and where it
-        // lies, is still computed.
-        if hasRecordOfItsOwn, resolved.descriptor.isEnum { return [] }
+        // Of an enum with several payloads no byte is named but the tag byte behind
+        // it, and an `@objc` one, which has no field descriptor, is its raw value:
+        // the size is all that matters, and the record gives it. Of any other type
+        // with a record the fields are looked at all the same: which of them lends
+        // its extra inhabitants, and where it lies, is still computed.
+        if hasRecordOfItsOwn, let enumDescriptor = resolved.descriptor.enum,
+           enumDescriptor.numberOfPayloadCases > 1 || enumDescriptor.layout.fieldDescriptor.relativeOffset == 0 {
+            return []
+        }
         return try opaquePointerFields(
             storedByFieldsOf: resolved.descriptor,
             qualifiedTypeName: qualifiedTypeName,
@@ -178,7 +203,7 @@ extension StaticTypeLayoutResolver {
         hasRecordOfItsOwn: Bool,
         environment: GenericArgumentEnvironment,
         in image: ImageReference<MachO>
-    ) throws -> Set<String> {
+    ) throws -> Set<OpaquePointerField> {
         let descriptor = typeDescriptor.typeContextDescriptor
         // Compiled without reflection metadata. An `@objc` enum has none either
         // way, but a record of its own.
@@ -200,15 +225,20 @@ extension StaticTypeLayoutResolver {
         let fieldEnvironment = environment.augmented(
             withRequirementFacts: ClassBoundGenericParameterAnalysis.layoutFacts(of: descriptor, in: image, imageUniverse: imageUniverse)
         )
-        var fields: Set<String> = []
-        for record in records where !record.layout.flags.contains(.isIndirectCase) {
+        var fields: Set<OpaquePointerField> = []
+        for (recordIndex, record) in records.enumerated() where !record.layout.flags.contains(.isIndirectCase) {
             // Raw storage is what the record says, not what the type it is like is.
             if hasRecordOfItsOwn, try Self.isRawLayoutStorageRecord(record, in: image) { continue }
             let mangledTypeName = try record.mangledTypeName(in: context)
             guard !mangledTypeName.isEmpty else { continue }
             let typeNode = try recordedTypeNode(forMangledTypeName: mangledTypeName, in: image)
             if Self.isOpaquePointer(typeNode) {
-                fields.insert("\(qualifiedTypeName).\(try record.fieldName(in: context))")
+                let fieldName = try record.fieldName(in: context)
+                fields.insert(OpaquePointerField(
+                    image: ObjectIdentifier(image),
+                    recordOffset: record.offset,
+                    name: "\(qualifiedTypeName).\(fieldName.isEmpty ? "#\(recordIndex)" : fieldName)"
+                ))
             } else {
                 fields.formUnion(try opaquePointerFields(storedIn: fieldEnvironment.substitutingForLayout(in: typeNode), in: image))
             }

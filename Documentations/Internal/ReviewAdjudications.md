@@ -1567,6 +1567,7 @@
 
 - **裁决**：不修。
 - **发现**：编译器把 C++ foreign reference 的字段也记成 `OpaquePointer`（`GenReflection.cpp` 的 `FieldTypeMetadataBuilder.addField`）。`enum { case node(该类型), none }` 两种读法给出的字节相同，照常打印，但剩余 extra inhabitant 的个数按 `OpaquePointer` 算成 0，实际是 `0x7FFFFFFE`。
+- **同一情形的另一处**：`StaticOptionalLayout` 的 `layout` 与 `wrappedLayout` 里，`extraInhabitantCount` 同样是下限；公开注释写明了，并提醒要问外层 `Optional` 就直接问，不要拿这个数去推。
 - **与基线对比**：基线就有。
 - **为什么不修**：这个数只在注释里给人看，字节与大小都是对的；凡是用这个数推字节的地方都已经要求两种读法一致。为它放弃整条布局注释，会让真正存 `OpaquePointer` 的枚举也没有注释。
 - **复审条件**：有使用方拿这个数去推字节。
