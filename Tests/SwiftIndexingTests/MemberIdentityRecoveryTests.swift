@@ -156,6 +156,60 @@ struct MemberIdentityRecoveryTests {
         #expect(!keyInitializers.contains { $0.contains("Swift.String)") || $0.contains("Swift.Int)") }, "a witness stays in the body: \(keyInitializers)")
     }
 
+    /// An enum's cases are listed where a struct's stored properties are, and
+    /// a case may share its name with a property. `title` was taken for the
+    /// case's own accessors and printed nowhere.
+    private static let enumCaseSource = """
+    public final class FixtureAnchor {}
+
+    public enum Section {
+        case title
+        case body
+        public var title: String { "title" }
+    }
+
+    enum Keys: String, CodingKey {
+        case rawValue
+        case other
+    }
+
+    public func useKeys() -> String {
+        Keys.other.rawValue + (Keys(rawValue: "other")?.stringValue ?? "")
+    }
+    """
+
+    private static func enumCaseIndexer(arguments: [String] = []) async throws -> SwiftDeclarationIndexer<MachOFile> {
+        let library = try FixtureCompiler.shared.dynamicLibrary(
+            named: "EnumCaseNameFixture",
+            language: .swift,
+            source: enumCaseSource,
+            arguments: ["-swift-version", "5", "-Onone", "-target", "arm64-apple-macosx15.0"] + arguments
+        )
+        return try await indexedDefinitions(of: library)
+    }
+
+    @Test func aPropertySharingItsNameWithACaseStaysAProperty() async throws {
+        let indexer = try await Self.enumCaseIndexer()
+        let section = try Self.typeDefinition(named: "Section", in: indexer)
+        #expect(section.variables.map(\.name) == ["title"])
+    }
+
+    /// `case rawValue` is not the property that says what the raw type is.
+    /// Read so, it said nothing, and the compiler's `init(rawValue:)` stayed
+    /// in the body. The getter does say it; the linker leaves its symbol out
+    /// here, as Foundation's own `CodingKeys` with such a case has none.
+    @Test func aCaseNamedRawValueSaysNothingOfTheRawType() async throws {
+        let getterSymbolName = "_$s19EnumCaseNameFixture4KeysO8rawValueSSvg"
+        let stripListURL = FileManager.default.temporaryDirectory.appending(path: "EnumCaseNameFixture-strip-list.txt")
+        try Data((getterSymbolName + "\n").utf8).write(to: stripListURL, options: .atomic)
+        let indexer = try await Self.enumCaseIndexer(arguments: ["-Xlinker", "-non_global_symbols_strip_list", "-Xlinker", stripListURL.path])
+        #expect(!indexer.machO.symbols.contains { $0.name == getterSymbolName }, "the fixture still has the getter's symbol")
+
+        let keys = try Self.typeDefinition(named: "Keys", in: indexer)
+        let initializers = (keys.allocators + keys.constructors).map { $0.node.print(using: .default) }
+        #expect(!initializers.contains { $0.contains("rawValue") }, "\(initializers)")
+    }
+
     // MARK: - Same-named private variables
 
     private static let firstCounterFile = """

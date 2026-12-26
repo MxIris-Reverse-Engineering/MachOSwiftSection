@@ -58,9 +58,12 @@ extension TypeDefinition {
         deallocatorSymbol = symbolIndexStore.memberSymbols(of: .deallocator, for: name, node: node, in: machO).first?.detachedFromSharedTable()
         destructorSymbol = symbolIndexStore.memberSymbols(of: .destructor, for: name, node: node, in: machO).first?.detachedFromSharedTable()
 
+        // An enum's fields are its cases, which have no accessors: a property
+        // that shares a case's name (`case title`, `var title`) is its own.
+        let storedProperties = typeName.kind == .enum ? [] : fields
         let variablesProduct = MemberDefinitionBuilder.variablesProduct(
             for: builderInput(symbolIndexStore.memberSymbols(of: .variable(inExtension: false, isStatic: false, isStorage: false), for: name, node: node, in: machO), in: .variables).mapToAnnotatedSymbols(),
-            storedIn: fields,
+            storedIn: storedProperties,
             dispatchLookups: dispatchLookups,
             isGlobalOrStatic: false
         )

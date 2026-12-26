@@ -168,7 +168,8 @@ extension TypeDefinition {
         }
 
         // The type of the `rawValue` a `RawRepresentable` type has, which is
-        // its `RawValue`; `nil` when neither a member nor a field gives one.
+        // its `RawValue`; `nil` when neither a member nor a stored property
+        // gives one. A `case rawValue` is a field too, and says nothing.
         // An accessor of a stored property names it the way an initializer's
         // parameter does, so it goes before the field's own record.
         func rawValueTypeNode() -> NodeReference? {
@@ -178,7 +179,7 @@ extension TypeDefinition {
             if let variable = variables.first(where: { $0.name == "rawValue" }) {
                 return typeNode(ofVariableIn: variable.node)
             }
-            guard let field = fields.first(where: { $0.name == "rawValue" }) else { return nil }
+            guard typeName.kind != .enum, let field = fields.first(where: { $0.name == "rawValue" }) else { return nil }
             return field.accessors.first.flatMap { typeNode(ofVariableIn: $0.symbol.demangledNode) } ?? field.typeNode
         }
 
