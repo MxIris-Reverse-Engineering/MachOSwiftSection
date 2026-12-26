@@ -15,8 +15,8 @@ import SwiftSectionKit
 struct ConstrainedExtensionTypeMembersTests {
     // MARK: - Every way the two spell the extension
 
-    /// One type per way the spellings differ. `present()` and `label` of each
-    /// are what went missing.
+    /// One type per way the spellings differ, an enum and a class among them.
+    /// `present()` and `label` of each are what went missing.
     private static let spellingsSource = """
     import ObjectiveC
 
@@ -38,11 +38,11 @@ struct ConstrainedExtensionTypeMembersTests {
     }
     // The symbol writes only what the extension adds.
     extension Bounded where Value: Equatable {
-        public struct Shortened { public init() {}; public func present() {}; public var label: Int { 1 } }
+        public enum Shortened { case only; public init() { self = .only }; public func present() {}; public var label: Int { 1 } }
     }
     // The descriptor does not record a marker protocol.
     extension Free where Value: Sendable {
-        public struct MarkerProtocol { public init() {}; public func present() {}; public var label: Int { 1 } }
+        public class MarkerProtocol { public init() {}; public func present() {}; public var label: Int { 1 }; public final var fixed = 1; public var moving = 1 }
     }
     // The descriptor binds the extended type's argument.
     extension Tied where Other == Int {
@@ -110,7 +110,7 @@ struct ConstrainedExtensionTypeMembersTests {
         var bodies: [String] = []
         for (lineIndex, line) in lines.enumerated() {
             let words = line.split(separator: " ")
-            guard let keywordIndex = words.firstIndex(where: { ["struct", "class"].contains($0) }),
+            guard let keywordIndex = words.firstIndex(where: { ["struct", "enum", "class"].contains($0) }),
                   !words[..<keywordIndex].contains("extension"),
                   let declaredName = words.dropFirst(keywordIndex + 1).first(where: { word in
                       word.split(whereSeparator: { ".:<>".contains($0) }).last.map(String.init) == name
@@ -160,6 +160,14 @@ struct ConstrainedExtensionTypeMembersTests {
             #expect(body.contains(".present() -> ()"), "\(typeName) has no method:\n\(body)")
             #expect(body.contains(".label.getter : Swift.Int"), "\(typeName) has no computed property:\n\(body)")
         }
+    }
+
+    /// Which stored properties of a class are `final` is read off the accessors
+    /// its vtable has, looked up under the same name as its members.
+    @Test func theDumpTellsWhichStoredPropertiesAreFinal() async throws {
+        let body = try Self.body(ofTypeNamed: "MarkerProtocol", in: try await Self.dump(of: try Self.spellingsLibrary()))
+        #expect(body.contains("final var fixed: Swift.Int"), "\(body)")
+        #expect(body.contains("var moving: Swift.Int") && !body.contains("final var moving"), "\(body)")
     }
 
     // MARK: - Same-named private types

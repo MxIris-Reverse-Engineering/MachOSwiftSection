@@ -320,6 +320,47 @@ struct MemberIdentityRecoveryTests {
         #expect(lazyFieldType == "Swift.Array<Swift.Int>")
     }
 
+    /// The stored property's type is declared in a constrained extension: the
+    /// field record and the accessor spell its name differently, neither says
+    /// for certain that the two variables' types differ, and the computed one,
+    /// having a setter, passed for the stored one.
+    @Test func aStoredPropertyOfATypeInAConstrainedExtensionKeepsItsAccessors() async throws {
+        let library = try FixtureCompiler.shared.dynamicLibrary(
+            named: "SameNamedConstrainedExtensionTypeFixture",
+            language: .swift,
+            sourceFiles: [
+                FixtureSourceFile(name: "Anchor.swift", contents: """
+                public final class FixtureAnchor {}
+                public protocol Marker {}
+                extension Int: Marker {}
+                public struct Box<Value> { public init() {} }
+                extension Box where Value: Marker { public struct Inner { public init() {} } }
+                """),
+                FixtureSourceFile(name: "Alpha.swift", contents: """
+                public final class Store {
+                    private let cache: Box<Int>.Inner = Box<Int>.Inner()
+                    public init() {}
+                    public func describe() -> Box<Int>.Inner { cache }
+                }
+                """),
+                FixtureSourceFile(name: "Beta.swift", contents: """
+                extension Store {
+                    private var cache: String { get { "computed" } set { print(newValue) } }
+                    public func describeComputed() -> String { cache = "x"; return cache }
+                }
+                """),
+            ],
+            arguments: ["-swift-version", "5", "-Onone", "-target", "arm64-apple-macosx15.0"]
+        )
+        let store = try Self.typeDefinition(named: "Store", in: try await Self.indexedDefinitions(of: library))
+
+        let computed = store.variables.filter { $0.name == "cache" }.map { $0.node.print(using: .default) }
+        #expect(computed.count == 1 && computed.first?.contains("Swift.String") == true, "\(computed)")
+        let field = try #require(store.fields.first { $0.name == "cache" })
+        let accessors = field.accessors.map { $0.symbol.demangledNode.print(using: .default) }
+        #expect(!accessors.isEmpty && !accessors.contains { $0.contains("Swift.String") }, "\(accessors)")
+    }
+
     /// Optimized, the stored properties are read in place and their accessors
     /// are gone, so the other file's computed ones are the only variables of
     /// the name left — and are still not the stored ones.
