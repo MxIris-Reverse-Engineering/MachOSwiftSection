@@ -278,16 +278,37 @@ extension StaticTypeLayoutResolver {
         in image: ImageReference<MachO>,
         environment: GenericArgumentEnvironment = .empty
     ) throws -> StaticTypeLayout {
-        let fieldDescriptor = try descriptor.fieldDescriptor(in: image.machO.context)
-        let records = try fieldDescriptor.records(in: image.machO.context)
-        for record in records {
-            if record.layout.flags.contains(.isIndirectCase) {
-                return .pointerSized
+        switch try singlePayload(of: descriptor, in: image, environment: environment) {
+        case .indirect: .pointerSized
+        case .type(let payloadTypeNode): try layout(forTypeNode: payloadTypeNode, in: image)
+        }
+    }
+
+    /// What the one payload case of an enum stores.
+    enum SinglePayload {
+        /// A pointer to the box an `indirect` case keeps its payload in.
+        case indirect
+        /// The payload's type, the enum's generic arguments substituted.
+        case type(Node)
+    }
+
+    func singlePayload(
+        of descriptor: EnumDescriptor,
+        in image: ImageReference<MachO>,
+        environment: GenericArgumentEnvironment
+    ) throws -> SinglePayload {
+        let context = image.machO.context
+        for record in try descriptor.fieldDescriptor(in: context).records(in: context) {
+            if record.layout.flags.contains(.isIndirectCase) { return .indirect }
+            let mangledTypeName = try record.mangledTypeName(in: context)
+            guard !mangledTypeName.isEmpty else { continue }
+            let payloadTypeNode: Node
+            do {
+                payloadTypeNode = try SymbolicDemangler.demangleType(for: mangledTypeName, in: context)
+            } catch {
+                throw LayoutResolutionError.unknown(.demangleFailure)
             }
-            let mangledTypeName = try record.mangledTypeName(in: image.machO.context)
-            if !mangledTypeName.isEmpty {
-                return try layout(forMangledTypeName: mangledTypeName, in: image, environment: environment)
-            }
+            return .type(environment.substituting(in: payloadTypeNode))
         }
         throw LayoutResolutionError.unknown(.unsupportedTypeKind(nodeKindName: "singlePayloadNoType"))
     }
@@ -332,7 +353,7 @@ extension StaticTypeLayoutResolver {
                 payloadSize: payload.size,
                 numEmptyCases: emptyCaseCount,
                 numExtraInhabitants: payload.extraInhabitantCount
-            )
+            ).applyingExactCasePatterns(emptyCasePatterns(of: descriptor, payloadSize: payload.size, in: image, environment: environment))
         } else {
             let payloadArea = try multiPayloadArea(of: descriptor, in: image, environment: environment)
             if
@@ -368,6 +389,34 @@ extension StaticTypeLayoutResolver {
             return layoutResult.attachingDeclaredCaseNames(declaredCaseNames)
         }
         return layoutResult
+    }
+
+    /// The bytes of the empty cases written as extra inhabitants of the payload,
+    /// by case index; none when those are not known. The tag bytes the overflow
+    /// of a longer list of empty cases appends are zero for them
+    /// (`storeEnumTagSinglePayloadImpl`).
+    private func emptyCasePatterns(
+        of descriptor: EnumDescriptor,
+        payloadSize: Int,
+        in image: ImageReference<MachO>,
+        environment: GenericArgumentEnvironment
+    ) -> [Int: [Int: UInt8]] {
+        guard let run = try? payloadRun(of: descriptor, in: image, environment: environment) else { return [:] }
+        let overflowCaseCount = descriptor.numberOfEmptyCases - run.count
+        let tagByteCount = overflowCaseCount > 0
+            ? Self.enumTagCounts(payloadSize: payloadSize, emptyCaseCount: overflowCaseCount, payloadCaseCount: 1).numTagBytes
+            : 0
+        var patternsByCaseIndex: [Int: [Int: UInt8]] = [:]
+        for index in 0 ..< min(run.count, descriptor.numberOfEmptyCases) {
+            guard let pattern = try? run.pattern(at: index) else { continue }
+            var fixedBytes = Dictionary(uniqueKeysWithValues: pattern.bytes.map { ($0.offset, $0.value) })
+            for tagByteIndex in 0 ..< tagByteCount {
+                fixedBytes[payloadSize + tagByteIndex] = 0
+            }
+            // The payload case comes first.
+            patternsByCaseIndex[index + 1] = fixedBytes
+        }
+        return patternsByCaseIndex
     }
 
     // MARK: - Layout formulas (ported from the Swift runtime EnumImpl)

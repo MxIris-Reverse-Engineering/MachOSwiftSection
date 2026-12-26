@@ -16,6 +16,18 @@ import Demangling
 /// substituted a second time under an environment built from the base.
 extension StaticTypeLayoutResolver {
     func dependentMemberTypeLayout(forNode node: Node, in originImage: ImageReference<MachO>) throws -> StaticTypeLayout {
+        try withAssociatedTypeWitness(forNode: node) { witnessNode, witnessImage in
+            try layout(forTypeNode: witnessNode, in: witnessImage)
+        }
+    }
+
+    /// Calls `body` with the type a `dependentMemberType` stands for and the
+    /// image that type's symbolic references belong to. Bounded: a witness
+    /// naming itself, a malformed record's, throws `cyclicLayout`.
+    func withAssociatedTypeWitness<Result>(
+        forNode node: Node,
+        _ body: (_ witnessNode: Node, _ witnessImage: ImageReference<MachO>) throws -> Result
+    ) throws -> Result {
         guard
             let baseTypeNode = node.firstChild,
             let associatedTypeReference = node.children.at(1),
@@ -73,6 +85,6 @@ extension StaticTypeLayoutResolver {
         }
         dependentMemberTypeDepth += 1
         defer { dependentMemberTypeDepth -= 1 }
-        return try layout(forTypeNode: substitutedWitnessNode, in: witness.image)
+        return try body(substitutedWitnessNode, witness.image)
     }
 }

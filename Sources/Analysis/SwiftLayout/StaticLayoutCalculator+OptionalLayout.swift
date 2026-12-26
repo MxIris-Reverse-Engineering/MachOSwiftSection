@@ -1,0 +1,168 @@
+import MachOSwiftSection
+@_spi(Internals) import SwiftInspection
+import Demangling
+
+/// The layout of `Optional<Wrapped>` and how it spells `nil`.
+public struct StaticOptionalLayout: Sendable, Hashable {
+    /// How `nil` is told from a value.
+    public enum NoneEncoding: Sendable, Hashable {
+        /// `Wrapped` has no extra inhabitant to lend: a tag byte follows it at
+        /// `offset`, 1 for `nil` and 0 for a value, never anything else.
+        case tagByte(offset: Int)
+        /// `nil` is extra inhabitant number 0 of `Wrapped`.
+        case extraInhabitant(FixedBytePattern)
+        /// `nil` is extra inhabitant number 0 of `Wrapped`, whose bytes are not
+        /// known. The layouts are.
+        case unresolved(ExtraInhabitantError)
+    }
+
+    public let layout: StaticTypeLayout
+    public let wrappedLayout: StaticTypeLayout
+    public let noneEncoding: NoneEncoding
+
+    public init(layout: StaticTypeLayout, wrappedLayout: StaticTypeLayout, noneEncoding: NoneEncoding) {
+        self.layout = layout
+        self.wrappedLayout = wrappedLayout
+        self.noneEncoding = noneEncoding
+    }
+
+    /// The bytes compiled code looks at to tell `nil` from a value. A value
+    /// other than `nil` never holds them, so bytes that differ mean a value.
+    /// `nil` when they are not known.
+    public var testedNonePattern: FixedBytePattern? {
+        switch noneEncoding {
+        case .tagByte(let offset): FixedBytePattern(bytes: [.init(offset: offset, value: 1)])
+        case .extraInhabitant(let pattern): pattern
+        case .unresolved: nil
+        }
+    }
+
+    /// Every byte of the value after code that knows its layout stored `nil`:
+    /// the tested bytes, and zero everywhere else.
+    ///
+    /// Generic code, and another module's code handling a resilient type, stores
+    /// through a value witness instead. That writes the same bytes when `nil` is
+    /// a tag byte, but the tested ones alone when it is an extra inhabitant.
+    public var storedNoneBytes: [UInt8]? {
+        guard let testedNonePattern else { return nil }
+        var storedBytes = [UInt8](repeating: 0, count: layout.size)
+        for byte in testedNonePattern.bytes {
+            storedBytes[byte.offset] = byte.value
+        }
+        return storedBytes
+    }
+}
+
+extension StaticLayoutCalculator {
+    /// The layout of `Optional` around the type `wrappedTypeNode` names.
+    ///
+    /// - Parameters:
+    ///   - wrappedTypeNode: The type inside the `Optional`, with or without its
+    ///     `.type` wrapper.
+    ///   - contextDescriptor: The type whose field or payload the `Optional` is.
+    ///     Its requirement signature lays out a parameter `binding` leaves open:
+    ///     the `Element` of `enum Content<Element: AnyObject>` is one reference.
+    ///   - binding: The arguments for the generic parameters the node names.
+    /// - Throws: ``ExtraInhabitantError/layoutUnknown(_:)`` when the layout of the
+    ///   wrapped type is not known. Bytes alone that are not known leave
+    ///   ``StaticOptionalLayout/noneEncoding`` unresolved.
+    public func optionalLayout(
+        forWrappedTypeNode wrappedTypeNode: Node,
+        inContextOfDescriptor contextDescriptor: TypeContextDescriptorWrapper? = nil,
+        genericArgumentBinding binding: GenericArgumentBinding? = nil
+    ) throws(ExtraInhabitantError) -> StaticOptionalLayout {
+        let environment = environment(inContextOfDescriptor: contextDescriptor, genericArgumentBinding: binding)
+        return try optionalLayout(forSubstitutedWrappedTypeNode: environment.substituting(in: wrappedTypeNode))
+    }
+
+    /// The layout of the type `mangledTypeName` names, as a field record spells
+    /// it, or `nil` when that is no `Optional`.
+    ///
+    /// Takes its context and arguments, and throws, as
+    /// ``optionalLayout(forWrappedTypeNode:inContextOfDescriptor:genericArgumentBinding:)``
+    /// does.
+    public func optionalLayout(
+        forMangledTypeName mangledTypeName: MangledName,
+        inContextOfDescriptor contextDescriptor: TypeContextDescriptorWrapper? = nil,
+        genericArgumentBinding binding: GenericArgumentBinding? = nil
+    ) throws(ExtraInhabitantError) -> StaticOptionalLayout? {
+        let typeNode: Node
+        do {
+            typeNode = try SymbolicDemangler.demangleType(for: mangledTypeName, in: imageUniverse.rootImage.machO.context)
+        } catch {
+            throw .layoutUnknown(.demangleFailure)
+        }
+        let environment = environment(inContextOfDescriptor: contextDescriptor, genericArgumentBinding: binding)
+        guard let wrappedTypeNode = resolver.wrappedTypeNode(ofOptional: environment.substituting(in: typeNode)) else { return nil }
+        return try optionalLayout(forSubstitutedWrappedTypeNode: wrappedTypeNode)
+    }
+
+    /// The bytes of extra inhabitant number `index`, counted from 0, of the type
+    /// `typeNode` names: a bit pattern no value of the type has, which an
+    /// enum around it uses for an empty case.
+    ///
+    /// The extra inhabitants of a type are consecutive little-endian integers in
+    /// the same bytes, number `index` being number 0 plus `index`; the first and
+    /// the last bound the range. A type whose are not, a multi-payload enum, is
+    /// refused.
+    ///
+    /// Takes its context and arguments as
+    /// ``optionalLayout(forWrappedTypeNode:inContextOfDescriptor:genericArgumentBinding:)``
+    /// does.
+    public func extraInhabitantPattern(
+        at index: Int,
+        ofTypeNode typeNode: Node,
+        inContextOfDescriptor contextDescriptor: TypeContextDescriptorWrapper? = nil,
+        genericArgumentBinding binding: GenericArgumentBinding? = nil
+    ) throws(ExtraInhabitantError) -> FixedBytePattern {
+        let environment = environment(inContextOfDescriptor: contextDescriptor, genericArgumentBinding: binding)
+        let run: ExtraInhabitantRun?
+        do {
+            run = try resolver.extraInhabitantRun(forTypeNode: environment.substituting(in: typeNode), in: imageUniverse.rootImage)
+        } catch {
+            throw ExtraInhabitantError(error)
+        }
+        guard let run else { throw .indexOutOfRange(count: 0) }
+        return try run.pattern(at: index)
+    }
+
+    private func environment(
+        inContextOfDescriptor contextDescriptor: TypeContextDescriptorWrapper?,
+        genericArgumentBinding binding: GenericArgumentBinding?
+    ) -> GenericArgumentEnvironment {
+        let environment = binding.map { GenericArgumentEnvironment.make(forBinding: $0) } ?? .empty
+        guard let contextDescriptor else { return environment }
+        return environment.augmented(
+            withRequirementFacts: ClassBoundGenericParameterAnalysis.layoutFacts(
+                of: contextDescriptor.typeContextDescriptor,
+                in: imageUniverse.rootImage,
+                imageUniverse: imageUniverse
+            )
+        )
+    }
+
+    private func optionalLayout(forSubstitutedWrappedTypeNode wrappedTypeNode: Node) throws(ExtraInhabitantError) -> StaticOptionalLayout {
+        let image = imageUniverse.rootImage
+        let wrappedLayout: StaticTypeLayout
+        do {
+            wrappedLayout = try resolver.layout(forTypeNode: wrappedTypeNode, in: image)
+        } catch {
+            throw ExtraInhabitantError(error)
+        }
+        let noneEncoding: StaticOptionalLayout.NoneEncoding
+        do {
+            if let run = try resolver.extraInhabitantRun(forTypeNode: wrappedTypeNode, in: image) {
+                noneEncoding = .extraInhabitant(try run.pattern(at: 0))
+            } else {
+                noneEncoding = .tagByte(offset: wrappedLayout.size)
+            }
+        } catch {
+            noneEncoding = .unresolved(ExtraInhabitantError(error))
+        }
+        return StaticOptionalLayout(
+            layout: StaticTypeLayoutResolver<MachO>.singlePayloadEnumLayout(payload: wrappedLayout, emptyCaseCount: 1),
+            wrappedLayout: wrappedLayout,
+            noneEncoding: noneEncoding
+        )
+    }
+}

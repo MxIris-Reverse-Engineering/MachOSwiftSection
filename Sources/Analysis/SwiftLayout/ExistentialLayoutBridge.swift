@@ -73,7 +73,7 @@ extension StaticTypeLayoutResolver {
 
     // MARK: - Composition analysis
 
-    private struct ExistentialComposition {
+    struct ExistentialComposition {
         var witnessTableCount: Int
         var isClassBound: Bool
         var isError: Bool
@@ -81,7 +81,7 @@ extension StaticTypeLayoutResolver {
 
     /// Parses an existential node into its witness-table count and
     /// representation, resolving each protocol's class constraint.
-    private func existentialComposition(
+    func existentialComposition(
         of node: Node,
         in image: ImageReference<MachO>
     ) throws -> ExistentialComposition {
