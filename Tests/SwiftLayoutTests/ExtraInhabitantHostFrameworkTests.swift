@@ -55,7 +55,7 @@ struct ExtraInhabitantHostFrameworkTests {
         return tally
     }
 
-    @Test(arguments: [("libswiftCore", 60), ("Foundation", 400)])
+    @Test(arguments: [("libswiftCore", 100), ("Foundation", 800)])
     func noAnswerIsWrong(imageName: String, leastAnswered: Int) throws {
         let tally = try Self.tally(of: #require(MachOImage(name: imageName)))
         #expect(tally.wrongAnswers.isEmpty, "\(tally.wrongAnswers.count) wrong:\n\(tally.wrongAnswers.joined(separator: "\n"))")
