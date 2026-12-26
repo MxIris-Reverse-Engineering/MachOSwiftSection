@@ -3,16 +3,16 @@
 - **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2026-12-26
-- **最后更新**: 2026-12-26
+- **最后更新**: 2026-12-27
 - **所属愿景**: 无
 - **关联提案**: 无。排在 2026-12-25 代码库体检的修复之后，用到它写的同一声明比较
 - **实现分支 / PR**: `feature/members-of-types-in-constrained-extensions`，从 `next` 切出
-- **配套文档**: 待定 —— 落地时登记实现说明的链接
+- **配套文档**: [SwiftSymbolIndexStore](../Internal/Modules/SwiftSymbols/SwiftSymbolIndexStore.md#解析某一个类型必须用带-node-的重载)
 - **网页版**: 同目录同名的 `.html`
 
 ## 摘要
 
-在带约束的 extension 里声明的类型，`interface` 与 `dump` 会漏掉它的方法、初始化器和计算属性，类型体里只剩存储字段。Foundation 的 `Measurement.FormatStyle.ByteCount` 就少了公开的 `init` 与 `format(_:)`。改好之后这些成员照常印在类型体里，已有的输出不变。
+在带约束的 extension 里声明的类型，`interface` 与 `dump` 会漏掉它的方法、初始化器和计算属性，类型体里只剩存储字段。Foundation 的 `Measurement.FormatStyle.ByteCount` 就少了公开的 `init` 与 `format(_:)`。改好之后这些成员照常印在类型体里；`dump` 还找回了给 C 类型写的 extension 成员。
 
 ## 动机
 
@@ -54,7 +54,7 @@
 - **验证过什么**
   - 小样本 `Causes`（情形 1、2、3、4，另加两个对照）：`interface` 里对照的两个类型成员都在，其余 6 个全空；`dump` 里 8 个全空，原因见上面多出来的那一层。
   - 小样本 `Inverse`（情形 6、7，另加关联类型、`==`、`AnyObject` 三种约束）：`InExtension`、`InCopyableExtension`、`Deep`、`Same`、`Layout` 全空；直接写在类型体里的 `InBody` 成员没丢，但被当成 extension 的成员列出。
-  - **推测**：`Span.BorrowingIterator` 属于情形 6（它在 `where Element: ~Copyable` 的 extension 里），没有单独拆开看它的描述符。
+  - `Span.BorrowingIterator` 按情形 6 处理后成员找回，与它写在 `where Element: ~Copyable` 的 extension 里相符。
 
 ## 提议方案
 
@@ -134,6 +134,8 @@
 ~   OverrideSymbolMatcher
 ~   TypeDefinition+ObservableMacro
 ~   TypeDefinition+SynthesizedMembers
+~   MemberDefinitionBuilder            which variable a field stores: namesSameType(as:)
+~   TypeDefinition.index(in:)          a specialization named by its arguments asks for no member symbols
 -     namesSameDeclaration (local)
 -     unboundNode (local)
   SwiftDump
@@ -194,7 +196,7 @@ extension SwiftSymbolIndexStore {
 ### 下游影响
 
 - 本仓库：`SwiftSymbols`、`SwiftDeclaration`，经它们到 `SwiftDump`、`SwiftPrinting`、`SwiftInterface`、`SwiftDiffing`。
-- RuntimeViewer、swift-decompiler、MachOKitUI：重新编译即可，这类类型的成员会多出来。
+- RuntimeViewer、swift-decompiler、MachOKitUI：重新编译即可，这类类型的成员会多出来。特化定义照旧只有头部与存储字段。
 - **ABI 对比**：类型的键不变，但旧快照里没有这些成员，拿旧快照与新二进制比会报「新增」。体检的修复已经把快照格式版本升到 15，还没发版；两者进同一个版本就不用再升，否则要升到 16。
 
 ### 文档与示例（条件项）
@@ -203,7 +205,7 @@ release note 写一句：在带约束的 extension 里声明的类型不再丢�
 
 ## 落地步骤
 
-1. **共用的同一声明比较**（待验证） —— 改动地图第 1、2、3 行
+1. **共用的同一声明比较**（完成） —— 改动地图第 1、2、3 行
    - 依赖：无
    - 行为：
      - 七种写法差异各一对节点，判为同一声明
@@ -211,8 +213,8 @@ release note 写一句：在带约束的 extension 里声明的类型不再丢�
      - 两个文件里同名的私有类型，判为不同
      - 名字相同、种类不同（struct 与 enum），判为不同
    - 验收：`swift test --skip IntegrationTests --filter SameDeclarationTests` → 退出码 0
-   - 证据：（实现时填）
-2. **查找改用它**（待验证） —— 第 4–10 行
+   - 证据：`48b6ac74` 的全量测试退出码 0，其中 `SameDeclarationTests` 全过
+2. **查找改用它**（完成） —— 第 4–10 行
    - 依赖：步骤 1
    - 行为：
      - 七种类型的 `init`、方法、计算属性都印在 `interface` 的类型体里，struct、enum、class 都一样
@@ -222,13 +224,13 @@ release note 写一句：在带约束的 extension 里声明的类型不再丢�
      - 嵌在 `Array` 里的类：`dump` 仍写出 `override` 槽位的成员名，`distributed actor` 仍写 `distributed`
      - 特化出来的定义（`Box<Int>`）仍然没有泛型类型的成员
    - 验收：先在只有测试的提交上跑 `ConstrainedExtensionTypeMembersTests`，看到失败；改后退出码 0
-   - 证据：（实现时填）
+   - 证据：只有测试的提交上 `ConstrainedExtensionTypeMembersTests` 失败（退出码 1），`48b6ac74` 上通过。`SpecializedDefinitionMembersTests` 在改前通过、只放宽比较的提交上失败、最后通过
 
-C1. **检查点：系统库的公开成员回来了** —— 依赖：步骤 2
+C1. **检查点：系统库的公开成员回来了**（通过） —— 依赖：步骤 2
    - 验收：`swift-section interface --uses-system-dyld-shared-cache -n Foundation` → 两个 `struct ByteCount` 体内都有 `init(` 与 `func format(_:`；SwiftUICore 的 `struct IndexSequence` 有 `func makeIterator()`；libswiftCore 的 `struct BorrowingIterator` 有 `init(`
-   - 证据：（实现时填）
+   - 证据：两个 `ByteCount` 都有 `init(style:…)` 与 `format(_:)`；`IndexSequence` 有 `makeIterator()`，它的 `Iterator` 有 `next()`；`BorrowingIterator` 有 `init(_: Swift.Span<A>)` 与 `skip(by:)`
 
-3. **其余几处比较**（待验证） —— 第 11–15 行
+3. **其余几处比较**（完成） —— 第 11–15 行
    - 依赖：步骤 1
    - 行为：
      - 这类类里覆盖父类方法的成员带 `override`
@@ -236,16 +238,32 @@ C1. **检查点：系统库的公开成员回来了** —— 依赖：步骤 2
      - 这类类型里满足 `Equatable` 的 `==` 只印在协议遵循的 extension 里，旁边手写的重载留在类型体里
      - 存储属性的类型是这类类型、另一个文件里又有同名的私有计算属性时，各归各的
    - 验收：对应的新测试先失败、改后通过；`MemberIdentityRecoveryTests` 全过
-   - 证据：（实现时填）
-4. **真实框架对比与文档** —— 第 16 行
+   - 证据：改前 `override`、`@Observable`、`==`、同名私有属性四条都失败，`48b6ac74` 上通过；`MemberIdentityRecoveryTests` 全过
+4. **真实框架对比与文档**（完成） —— 第 16 行
    - 依赖：步骤 2、3
-   - 行为：除了多出成员，系统框架的输出与改前逐字节相同
-   - 验收：Foundation、SwiftUICore、SwiftUI、AppKit、AppIntents、Combine、libswiftCore 改前改后各跑 `dump` 与 `interface`，差异全是这类类型新增的成员；SwiftUICore 的 `interface` 用时变化在 3% 以内；全量测试退出码 0
-   - 证据：（实现时填）
+   - 行为：除了多出成员，以及原来找不到访问器、按存储合成的包装属性改印真的访问器，系统框架的输出与改前逐字节相同
+   - 验收：Foundation、SwiftUICore、SwiftUI、AppKit、AppIntents、Combine、libswiftCore 改前改后各跑 `dump` 与 `interface`，差异都归得到上一行；SwiftUICore 的 `interface` 用时变化在 3% 以内；全量测试退出码 0
+   - 证据：18 份输出里 3 份相同，15 份有差异，逐处看过，见「实测结果」。SwiftUICore 的 `interface` 三次平均 CPU 时间 8.82 s → 8.84 s（+0.2%）。全量测试退出码 0
 
 ## 实测结果
 
-实现后填写。
+环境：Ultra，macOS 27.2.1，Xcode 27.2。
+
+- **全量测试**：`swift test --skip IntegrationTests` 在 `48b6ac74` 上 2,805 条、480 个 suite 全过，1 条登记过的已知问题。
+- **离线对比**（release CLI，系统 cache 的七个框架加 macOS 26.6 的 SwiftUICore、AppIntents，注释选项全开）：没有任何成员消失。
+
+  | 框架 | `interface` 多出的行 | `dump` 多出的行 | 找回的例子 |
+  |---|---|---|---|
+  | Foundation | 52 | 1,798 | 两个 `ByteCount`；`NotificationCenter` 一族的消息类型 |
+  | SwiftUICore | 114 | 1,034 | `RangeSet.IndexSequence`；三个时间数据源类的 `override func resolve` |
+  | SwiftUI | 284 | 636 | `ForEach`、`Optional` 里声明的列表与表格行类型 |
+  | Combine | 84 | 140 | `Result.Publisher` 的二十多个运算符 |
+  | libswiftCore | 33 | 174 | `Span.BorrowingIterator`；`ClosedRange.Index` 的 `<` |
+  | AppKit | 0 | 2,890 | 给 `NSAppKitVersion`、`NSCursorFrameResizePosition` 等 C 类型写的 extension 成员 |
+  | AppIntents | 0 | 406 | `NSNull.NullResolver` |
+
+- **`interface` 里换掉的行**：SwiftUI 102 行、SwiftUICore 17 行，都是属性包装器。原来找不到访问器，按 `_x` 合成并注明「访问器已剥掉」；现在印出真的访问器。
+- **进程内对比**：五个框架共 32 份全部正常完成，多出的成员与离线逐份相同，没有成员消失。
 
 ## 后续项
 
@@ -253,6 +271,7 @@ C1. **检查点：系统库的公开成员回来了** —— 依赖：步骤 2
 - **extension 块的归并**：非目标里说的「分成两块」，等上一条一起做更省事，它们改的是同一个键。
 - **搬过模块的类型**：带 `@_originallyDefinedIn` 的类型，它的约束 extension 也标了这个属性时，符号里 extension 的模块是旧的、描述符里是新的，里面声明的类型仍然没有成员。样本复现成立，基线上就有。光看两棵树，分不清这种情形和「别的模块在 extension 里声明了同名类型」，放宽会把别人的成员印进来；要修得让描述符一侧知道被扩展的类型就在本镜像里。
 - **另外三处同类比较**，都很窄、没有真实样本，基线上就有：两个同名私有属性的类型只差外层的实参（`Box<Int>.Inner` 与 `Box<String>.Inner`）时，存储属性仍可能挑错；`init(rawValue:)` 的参数类型与存储字段的类型按结构比（`TypeDefinition+SynthesizedMembers`），`rawValue` 的类型声明在这类 extension 里、访问器符号又没了时，合成的初始化器会多印一份；别的镜像里、声明在约束 extension 中的 property wrapper（`PropertyWrapperTypeCatalog.wrappedValueSymbolPrefix`），拿描述符的写法拼符号前缀，查不到。
+- **`dump` 只给 `async throws` 的方法标 `distributed`**：它拿 thunk 的函数节点对方法的节点，thunk 一律是 `async throws`，别的方法对不上。改前就有，与本次无关。
 - **折叠地址上的槽位认错名字**：同一地址上既有类自己的方法、又有这个类的约束 extension 里的方法时（链接器合并了相同的函数体），`declarationContextNode` 去掉了 extension 这一层，槽位可能记到 extension 的方法上，类自己的 `override` 就丢了。改前就有，与本次无关；修的时候要留意 `~Copyable` 泛型类，它自己的方法在符号里也带着 extension。
 
 ## 决策日志
@@ -270,3 +289,4 @@ C1. **检查点：系统库的公开成员回来了** —— 依赖：步骤 2
 | 2026-12-27 | 名字印成语法糖时换名再查 | 审查指出 `Array`、`Optional` 里嵌着的类型连堆都找不到，样本复现成立；只在查找时处理，不改名字和键 |
 | 2026-12-27 | 搬过模块的类型不在本次修 | 放宽比较会认错别的模块的同名类型，正确的修法要改描述符一侧，见后续项 |
 | 2026-12-27 | 特化定义不取成员写成明确规则 | 审查指出放宽后 `Box<Int>` 会印出 `init(value: A)`；原来的「不取」只是名字碰巧对不上 |
+| 2026-12-27 | 实现完成，待用户看过后收尾 | 四步与检查点都通过；审查三轮，第 3 轮的修复没有再审 |
