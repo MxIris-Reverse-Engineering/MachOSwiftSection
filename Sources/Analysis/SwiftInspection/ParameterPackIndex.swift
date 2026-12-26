@@ -3,7 +3,7 @@ import MachOKit
 import MachOFoundation
 import MachOSwiftSection
 @_spi(Internals) import MachOCaches
-import SwiftSymbols
+@_spi(Internals) import SwiftSymbols
 
 /// Per-image index of the image's generic types that have a parameter pack in
 /// scope, and of the names of those packs.
