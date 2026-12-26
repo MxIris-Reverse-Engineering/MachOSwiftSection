@@ -72,7 +72,7 @@
 
 extension 头的 `where` 逐条约束打印，每条用一个新的打印器，手里没有名字表，于是 `extension Bundle where repeat each A: P` 印成 `where A: P`。`dependentGenericParamPackMarker` 帮不上忙：编译器只给签名列出来的参数写它，而 extension 的签名只在被扩展类型恰好有一个无约束参数时才列参数（`ASTMangler::gatherGenericSignatureParts`），`extension Table where repeat each Column: P`（`Table<Key, each Column>`）的符号里没有标记，成员在自己的约束里提到外层类型的 pack 时也没有。
 
-所以哪些参数是 pack 从类型自己的描述符读：`ParameterPackIndex`（SwiftInspection）按镜像记下作用域里有 pack 的类型和这些 pack 的名字，按类型的印刷名查；打印 extension 头和成员时把名字交给打印器作名字表的初值。别的镜像的类型查不到，conformance 的约束还能从要求上的 `isPackRequirement` 认出来，其余照普通参数印。
+所以哪些参数是 pack 从类型自己的描述符读：`ParameterPackIndex`（SwiftInspection）按镜像记下作用域里有 pack 的类型和这些 pack 的名字，按类型的印刷名查；打印 extension 头和成员时把名字交给打印器作名字表的初值。别的镜像的类型查不到，换两处问：conformance 的约束看要求上的 `isPackRequirement`；声明了类型的 extension 查它声明的类型，那些类型的作用域里也有被扩展类型的参数（SwiftUI 在 SwiftUICore 的 `TupleContent` 上就是这样）。extension 里只有方法、属性的，两处都问不到，照普通参数印。
 
 第一版的做法是把标记补进从描述符还原的签名（`SymbolicDemangler.buildGenericSignature`），审查时发现它会丢成员：签名也是嵌套类型名字的一部分，补了标记，`Table` 的约束 extension 里声明的类型就和它成员的符号对不上了。
 
