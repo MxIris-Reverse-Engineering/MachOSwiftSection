@@ -1216,6 +1216,8 @@ extension Target {
         dependencies: [
             .target(.SwiftThunkAnalysis),
             .target(.SwiftDump),
+            .target(.SwiftInterface),
+            .target(.SwiftPrinting),
             .target(.SwiftObjCInterop),
             .target(.SwiftSectionTestingSupport),
             .target(.SwiftSectionFixtureSupport),
