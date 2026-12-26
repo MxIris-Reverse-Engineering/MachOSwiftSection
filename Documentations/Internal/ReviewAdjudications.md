@@ -1544,6 +1544,6 @@
 - **发现**：`class NativeBase {}`、`protocol Bounded: NativeBase {}`、`unowned var x: any Bounded`，进程内的 `Type Layout` 说这个字段不可按位搬移，实际可以。编译器把协议自己的父类约束也算进去，判为 Swift 原生计数；运行时的 existential metadata 只记写在类型里的父类（`any NativeBase & Bounded`），`RuntimeFieldLayoutBackend.isReferenceCountedBySwiftAlone` 读的是它。
 - **复现 / 是否误报**：由读码与编译器源码（`MetadataRequest.cpp` 的 `explicitSuperclass`）得出，没有实编。
 - **与基线对比**：基线上所有 `unowned` 字段都印引用本身的布局，这一位对 Objective-C 对象是错的；本分支改对了其余写法，只剩这一种。
-- **为什么不修**：大小、步长、extra inhabitant 数都对，默认注释不印这一位，只有自定义模板用了 `${isBitwiseTakable}` 才看得到；要改对得沿每个协议的继承链读父类约束，还要跨镜像。
+- **为什么不修**：大小、步长、extra inhabitant 数都对，默认注释不印这一位，只有内置的 verbose 模板和用了 `${isBitwiseTakable}` 的自定义模板才看得到；要改对得沿每个协议的继承链读父类约束，还要跨镜像。
 - **既往修复**：无。
 - **复审条件**：有宿主靠这一位作判断。
