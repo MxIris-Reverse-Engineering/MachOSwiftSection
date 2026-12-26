@@ -180,8 +180,8 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <p class="eyebrow"><span class="crumb">MachOSwiftSection</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
   <h1><span class="proposal-number">Draft</span> 找回约束 extension 里的类型丢掉的成员</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-accepted">Accepted</span></dd></div>
-    <div><dt>最后更新</dt><dd>2026-12-26</dd></div>
+    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
+    <div><dt>最后更新</dt><dd>2026-12-27</dd></div>
     <div><dt>项目类型</dt><dd>库</dd></div>
     <div><dt>原文</dt><dd><code>draft-members-of-types-in-constrained-extensions.md</code></dd></div>
   </dl>
@@ -208,18 +208,16 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <main class="content">
 
 <section id="summary">
-  <h2>摘要</h2>
-  <p>在带约束的 extension 里声明的类型，<code>interface</code> 与 <code>dump</code> 会漏掉它的方法、初始化器和计算属性，类型体里只剩存储字段。Foundation 的 <code>Measurement.FormatStyle.ByteCount</code> 就少了公开的 <code>init</code> 与 <code>format(_:)</code>。改好之后这些成员照常印在类型体里，已有的输出不变。</p>
+<h2>摘要</h2>
+<p>在带约束的 extension 里声明的类型，<code>interface</code> 与 <code>dump</code> 会漏掉它的方法、初始化器和计算属性，类型体里只剩存储字段。Foundation 的 <code>Measurement.FormatStyle.ByteCount</code> 就少了公开的 <code>init</code> 与 <code>format(_:)</code>。改好之后这些成员照常印在类型体里；<code>dump</code> 还找回了给 C 类型写的 extension 成员。</p>
 </section>
 
 <section id="decide">
-  <h2>要你定</h2>
-  <div class="callout">
-    <p class="callout-title">批准后开工</p>
-    <ol>
-      <li>是否按这份方案实现？没有别的未决问题。</li>
-    </ol>
-  </div>
+<h2>要你定</h2>
+<div class="callout">
+<p class="callout-title">看过后收尾</p>
+<p>四步与检查点都通过，已合进本地 <code>next</code>，没有推送。没有别的未决问题。</p>
+</div>
 </section>
 
 <section id="motivation">
@@ -245,22 +243,30 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 </section>
 
 <section id="proposal">
-  <h2>提议方案</h2>
-  <p><strong>比较类型时，只比「是不是同一个声明」，不比两边怎么写它的约束。</strong>规则：</p>
-  <ol>
-    <li>去掉每一层的泛型实参。</li>
-    <li>extension 与它扩展的类型在同一个模块时，把它当成那个类型本身。</li>
-    <li>extension 在别的模块时，比模块名和被扩展的类型，不比签名。</li>
-    <li>名字、私有判别符、类型种类、最外层模块照旧逐字比较；函数、闭包这类局部上下文照旧按结构比较。</li>
-  </ol>
-  <p><strong>查找时先精确比，再按上面的规则比。</strong>一个堆里只有一项、又精确相等，直接返回，绝大多数查找止于此。否则把堆里所有「同一声明」的项合起来返回：它们既然是同一个类型，合并就是对的。</p>
-  <p><strong>所有按类型节点对应的地方共用这一条规则</strong>，包括查找、<code>override</code> 的归属、<code>@Observable</code> 的识别，以及判断 <code>==</code> 是不是编译器合成的那一处。</p>
-  <h3>非目标</h3>
-  <ul>
-    <li><strong>不改类型的名字和键</strong>：<code>TypeName</code>、ABI 快照的键都保持原样，只有查找变宽。</li>
-    <li><strong>不改从描述符还原签名的方式</strong>：它决定 extension 头怎么印，也进快照的键。</li>
-    <li><strong>不合并 extension 块</strong>：给这类类型另写的 extension，块的键仍按符号的写法，可能与遵循声明分成两块；成员都在，只是分开印。</li>
-  </ul>
+<h2>提议方案</h2>
+<p><strong>比较类型时，只比「是不是同一个声明」，不比两边怎么写它的约束。</strong> 规则：</p>
+<ul>
+<li>去掉每一层的泛型实参。
+</li>
+<li>extension 与它扩展的类型在同一个模块时，把它当成那个类型本身。
+</li>
+<li>extension 在别的模块时，比模块名和被扩展的类型，不比签名。
+</li>
+<li>名字、私有判别符、类型种类、最外层模块照旧逐字比较；函数、闭包这类局部上下文照旧按结构比较。
+</li></ul>
+<p><strong>查找时先精确比，再按上面的规则比。</strong> 一个堆里只有一项、又精确相等，直接返回，绝大多数查找止于此。否则把堆里所有「同一声明」的项合起来返回：它们既然是同一个类型，合并就是对的。</p>
+<p><strong>名字印成语法糖时换一个名字再查</strong>：<code>extension Array.Segment where …</code> 里的类型，描述符给 <code>Array</code> 绑着实参，名字印成 <code>[A].Segment.X</code>，符号那边是 <code>Swift.Array.Segment.X</code>，两边连堆都不同。只在外层绑着实参、第一次又没查到时，去掉语法糖再查一次。<code>dump</code> 与 <code>interface</code> 里另外三处按印刷名对应类型的地方（<code>override</code> 槽位、<code>distributed</code>）两边都改印不带语法糖的名字。</p>
+<p><strong>所有按类型节点对应的地方共用这一条规则</strong>，包括查找、<code>override</code> 的归属、<code>@Observable</code> 的识别，以及判断 <code>==</code> 是不是编译器合成的那一处。</p>
+<p><strong><code>dump</code> 用索引的键查成员</strong>：三个 dumper 的查找名改按 <code>.interfaceTypeBuilderOnly</code> 印。顺带找回导入的 ObjC 类的 extension 里那些类型的成员。</p>
+<p><strong>特化出来的定义照旧不取成员</strong>：<code>Box&lt;Int&gt;</code> 的名字绑着实参，符号里的成员是按泛型参数写的（<code>init(value: A)</code>），印进去是错的。改前靠名字对不上才没有取，放宽之后要明确写出来：特化定义的名字和描述符自己的名字不同时，不查成员符号。</p>
+<h3>非目标</h3>
+<ul>
+<li><strong>不改类型的名字和键</strong>：<code>TypeName</code>、ABI 快照的键都保持原样，只有查找变宽。
+</li>
+<li><strong>不改从描述符还原签名的方式</strong>：它决定 extension 头怎么印，也进快照的键。
+</li>
+<li><strong>不合并 extension 块</strong>：给这类类型另写的 extension，块的键仍按符号的写法，可能与遵循声明分成两块；成员都在，只是分开印。
+</li></ul>
 </section>
 
 <section id="architecture">
@@ -291,82 +297,146 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <rect class="box-changed" x="300" y="414" width="400" height="44" rx="6"/><text x="312" y="441">members of M.Box.Inner</text>
   </svg>
   </div>
-  <p class="figure-caption">两边的印刷名一直相同，问题只在堆里那次逐字比较。</p>
+  <p class="figure-caption">两边的印刷名通常相同，问题在堆里那次逐字比较；外层是 <code>Array</code> 这类会印成语法糖的类型时，名字也不同，去掉语法糖再查一次。</p>
   <div class="figure">
-  <svg viewBox="0 0 1000 250" role="img" aria-label="Types that share the comparison">
+  <svg viewBox="0 0 1000 420" role="img" aria-label="Types that share the comparison">
     <rect class="group" x="10" y="10" width="470" height="230" rx="10"/>
     <text class="group-label" x="24" y="32">SwiftSymbols</text>
-    <rect class="box-added" x="28" y="46" width="430" height="48" rx="6"/><text x="40" y="66">DemanglingNode.namesSameDeclaration(as:)</text><text class="caption" x="40" y="84">the one rule</text>
+    <rect class="box-added" x="28" y="46" width="430" height="48" rx="6"/><text x="40" y="66">NodeReference.namesSameDeclaration(as:)</text><text class="caption" x="40" y="84">the one rule; namesSameType(as:) compares arguments too</text>
     <rect class="box-changed" x="28" y="130" width="430" height="92" rx="6"/><text x="40" y="152">SwiftSymbolIndexStore</text><text class="caption" x="40" y="172">memberSymbols, methodDescriptorMemberSymbols</text><text class="caption" x="40" y="190">objcThunkMemberSymbols, specializedInitializerSymbols</text><text class="caption" x="40" y="208">thunkAttributeMembers, typeInfo</text>
     <path class="arrow" d="M 243 130 L 243 94"/>
-    <rect class="group" x="520" y="10" width="470" height="230" rx="10"/>
+    <rect class="group" x="520" y="10" width="470" height="400" rx="10"/>
     <text class="group-label" x="534" y="32">SwiftDeclaration</text>
     <rect class="box-changed" x="538" y="46" width="430" height="34" rx="6"/><text x="550" y="68">OverrideSymbolMatcher</text>
     <rect class="box-changed" x="538" y="90" width="430" height="34" rx="6"/><text x="550" y="112">TypeDefinition+ObservableMacro</text>
     <rect class="box-changed" x="538" y="134" width="430" height="34" rx="6"/><text x="550" y="156">TypeDefinition+SynthesizedMembers</text>
     <rect class="box-removed" x="538" y="178" width="430" height="44" rx="6"/><text class="strike" x="550" y="198">namesSameDeclaration, unboundNode</text><text class="caption" x="550" y="214">local functions</text>
+    <rect class="box-changed" x="538" y="236" width="430" height="48" rx="6"/><text x="550" y="256">MemberDefinitionBuilder</text><text class="caption" x="550" y="274">which variable a field stores</text>
+    <rect class="box-changed" x="538" y="296" width="430" height="92" rx="6"/><text x="550" y="318">TypeDefinition.index(in:)</text><text class="caption" x="550" y="338">namesDeclaredType(in:): a specialization named by</text><text class="caption" x="550" y="356">its arguments asks for no member symbols</text>
+    <path class="arrow" d="M 538 260 L 500 260 L 500 100 L 458 92"/>
+    <rect class="group" x="10" y="262" width="470" height="148" rx="10"/>
+    <text class="group-label" x="24" y="284">SwiftDump</text>
+    <rect class="box-changed" x="28" y="298" width="430" height="94" rx="6"/><text x="40" y="320">StructDumper, EnumDumper, ClassDumper</text><text class="caption" x="40" y="340">interfaceName: the key the index files under</text><text class="caption" x="40" y="358">override slots, distributed: names without sugar</text>
+    <path class="arrow" d="M 243 298 L 243 222"/>
     <path class="arrow" d="M 538 63 L 458 63"/>
     <path class="arrow" d="M 538 107 L 458 76"/>
     <path class="arrow" d="M 538 151 L 458 88"/>
   </svg>
   </div>
-  <p class="figure-caption">改了什么：一条规则放在 SwiftSymbols，四处共用。</p>
+  <p class="figure-caption">改了什么：一条规则放在 SwiftSymbols，五处共用；<code>dump</code> 用索引的键查成员；特化定义不查成员符号。</p>
 </section>
 
 <section id="map">
-  <h2>改动地图</h2>
-  <div class="table-wrap">
-  <table>
-    <thead><tr><th>文件 / 类型</th><th>动作</th><th>改什么</th><th>为什么</th><th>步骤</th></tr></thead>
-    <tbody>
-      <tr><td><code>Sources/Symbols/SwiftSymbols/DemanglingNode+SameDeclaration.swift</code></td><td><span class="tag tag-added">新增</span></td><td><code>namesSameDeclaration(as:)</code></td><td>一条规则，所有模块共用</td><td class="numeric">1</td></tr>
-      <tr><td><code>Tests/SwiftSymbolsTests/SameDeclarationTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>七种写法判为同一声明；不同模块、不同判别符、不同名字判为不同</td><td>钉住规则的两面</td><td class="numeric">1</td></tr>
-      <tr><td><code>Sources/Symbols/SwiftSymbols/SwiftSymbolIndexStore.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>10 处 <code>first(where: structurallyEquals)</code> 换成一个私有查找函数</td><td>找回成员；消掉重复</td><td class="numeric">2</td></tr>
-      <tr><td><code>Tests/SwiftInterfaceTests/ConstrainedExtensionTypeMembersTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>现编样本，<code>interface</code> 与 <code>dump</code> 里七种类型的成员都在</td><td>端到端</td><td class="numeric">2</td></tr>
-      <tr><td><code>…/Indexing/Building/OverrideSymbolMatcher.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>声明上下文与类的比较改用共用规则</td><td>这类类里的 <code>override</code> 一样认不出</td><td class="numeric">3</td></tr>
-      <tr><td><code>…/Indexing/TypeDefinition/TypeDefinition+ObservableMacro.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>同上</td><td>这类 <code>@Observable</code> 类折叠不了</td><td class="numeric">3</td></tr>
-      <tr><td><code>…/Indexing/TypeDefinition/TypeDefinition+SynthesizedMembers.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>删掉局部的 <code>namesSameDeclaration</code>、<code>unboundNode</code>，改用共用的</td><td>去重；合成的 <code>==</code> 在这类类型里也认得出</td><td class="numeric">3</td></tr>
-      <tr><td><code>Documentations/Internal/Modules/SwiftSymbols.md</code>、<code>ProjectEvolutionLog.md</code>、<code>CLAUDE.md</code></td><td><span class="tag tag-changed">修改</span></td><td>写明两边写法的七种差异与比较规则</td><td>下一个写查找的人别再用 <code>structurallyEquals</code> 比类型</td><td class="numeric">4</td></tr>
-    </tbody>
-  </table>
-  </div>
+<h2>改动地图</h2>
+<div class="table-wrap">
+<table>
+<thead><tr><th>文件 / 类型</th><th>动作</th><th>改什么</th><th>为什么</th><th>步骤</th></tr></thead>
+<tbody>
+<tr><td><code>Sources/Symbols/SwiftSymbols/NodeReference+SameDeclaration.swift</code></td><td><span class="tag tag-added">新增</span></td><td><code>namesSameDeclaration(as:)</code>，以及逐个比较实参的 <code>namesSameType(as:)</code></td><td>一条规则，所有模块共用</td><td class="numeric">1、3</td></tr>
+<tr><td><code>Sources/Symbols/SwiftSymbols/StructuralNodeReferenceKey.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>加 <code>namesSameDeclaration(as:)</code></td><td>查找函数只写一份，<code>Node</code> 与 <code>NodeReference</code> 两种查询都走它</td><td class="numeric">1</td></tr>
+<tr><td><code>Tests/SwiftSymbolsTests/SameDeclarationTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>七种写法判为同一声明；不同模块、不同判别符、不同名字判为不同</td><td>钉住规则的两面</td><td class="numeric">1</td></tr>
+<tr><td><code>Sources/Symbols/SwiftSymbols/SwiftSymbolIndexStore.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>10 处 <code>first(where: structurallyEquals)</code> 换成一个私有查找函数；名字印成语法糖时换名再查</td><td>找回成员；消掉重复</td><td class="numeric">2</td></tr>
+<tr><td><code>Sources/Output/SwiftDump/Dumper/{Struct,Enum,Class}Dumper.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>查找名改按 <code>.interfaceTypeBuilderOnly</code> 印</td><td>和索引的键一致，否则 <code>dump</code> 仍然查不到</td><td class="numeric">2</td></tr>
+<tr><td><code>Sources/Output/SwiftDump/Dumper/ClassDumper.swift</code>、<code>Sources/Output/SwiftPrinting/SwiftDeclarationPrinter+Headers.swift</code></td><td><span class="tag tag-changed">修改</span></td><td><code>override</code> 槽位与 <code>distributed</code> 的类型名改按不带语法糖的写法比</td><td>嵌在 <code>Array</code> 里的类，名字两边印得不一样</td><td class="numeric">2</td></tr>
+<tr><td><code>Sources/Declaration/SwiftDeclaration/Indexing/TypeDefinition/TypeDefinition+Indexing.swift</code>、<code>TypeDefinition+MemberIndexing.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>绑了实参的特化定义不查成员符号</td><td>放宽比较后，未代换的成员会被取回来</td><td class="numeric">2</td></tr>
+<tr><td><code>Tests/SwiftSpecializationTests/SpecializedDefinitionMembersTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>进程内与离线特化、派生的嵌套类型都没有泛型类型的成员</td><td>钉住上一行</td><td class="numeric">2</td></tr>
+<tr><td><code>Sources/Declaration/SwiftIndexing/SwiftDeclarationIndexer.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>只改一处注释</td><td>原来的说法不再成立</td><td class="numeric">2</td></tr>
+<tr><td><code>Tests/SwiftSectionKitTests/ConstrainedExtensionTypeMembersTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>现编样本，<code>interface</code> 与 <code>dump</code> 里七种类型的成员都在；第 3 步的三条也在这里</td><td>端到端，两条输出路径用同一份样本</td><td class="numeric">2、3</td></tr>
+<tr><td><code>Sources/Declaration/SwiftDeclaration/Indexing/Building/OverrideSymbolMatcher.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>声明上下文与类的比较改用共用规则</td><td>这类类里的 <code>override</code> 一样认不出</td><td class="numeric">3</td></tr>
+<tr><td><code>Sources/Declaration/SwiftDeclaration/Indexing/TypeDefinition/TypeDefinition+ObservableMacro.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>同上</td><td>这类 <code>@Observable</code> 类会把源码自己的 <code>_x</code> 当成宏生成的存储</td><td class="numeric">3</td></tr>
+<tr><td><code>Sources/Declaration/SwiftDeclaration/Indexing/Building/MemberDefinitionBuilder.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>同名变量里挑存储属性时，类型先看结构相等，再看 <code>namesSameType(as:)</code></td><td>字段类型声明在这类 extension 里时挑错，存储属性印两遍、计算属性不印</td><td class="numeric">3</td></tr>
+<tr><td><code>Tests/SwiftIndexingTests/MemberIdentityRecoveryTests.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>加上一行的回归测试</td><td>—</td><td class="numeric">3</td></tr>
+<tr><td><code>Sources/Declaration/SwiftDeclaration/Indexing/TypeDefinition/TypeDefinition+SynthesizedMembers.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>删掉局部的 <code>namesSameDeclaration</code>、<code>unboundNode</code>，改用共用的</td><td>去重；合成的 <code>==</code> 在这类类型里也认得出</td><td class="numeric">3</td></tr>
+<tr><td><code>Documentations/Internal/Modules/SwiftSymbols.md</code> 与 <code>SwiftSymbols/SwiftSymbolIndexStore.md</code>、<code>SwiftDump/TypedDumper.md</code>、<code>ProjectEvolutionLog.md</code>、<code>AGENTS.md</code></td><td><span class="tag tag-changed">修改</span></td><td>写明两边写法的七种差异与比较规则</td><td>下一个写查找的人别再用 <code>structurallyEquals</code> 比类型</td><td class="numeric">4</td></tr>
+</tbody>
+</table>
+</div>
 </section>
 
 <section id="steps">
-  <h2>落地步骤</h2>
-  <h3>1. 共用的同一声明比较</h3>
-  <p>改动地图第 1、2 行。依赖：无。</p>
-  <ul>
-    <li>七种写法差异各一对节点，判为同一声明</li>
-    <li>两个模块各自的 extension 里的同名类型，判为不同</li>
-    <li>两个文件里同名的私有类型，判为不同</li>
-    <li>名字相同、种类不同（struct 与 enum），判为不同</li>
-  </ul>
-  <p>验收：<code>swift test --skip IntegrationTests --filter SameDeclarationTests</code>，退出码 0。</p>
-  <h3>2. 查找改用它</h3>
-  <p>第 3、4 行。依赖：步骤 1。</p>
-  <ul>
-    <li>七种类型的 <code>init</code>、方法、计算属性都印在 <code>interface</code> 的类型体里</li>
-    <li><code>dump</code> 同样列出它们</li>
-    <li>两个文件里同名的私有类型仍各印各的成员</li>
-  </ul>
-  <p>验收：先在没有第 3 行改动的提交上跑 <code>ConstrainedExtensionTypeMembersTests</code>，看到失败；改后退出码 0。</p>
-  <h3>C1. 检查点：系统库的公开成员回来了</h3>
-  <p>依赖：步骤 2。验收：<code>swift-section interface --uses-system-dyld-shared-cache -n Foundation</code>，两个 <code>struct ByteCount</code> 体内都有 <code>init(</code> 与 <code>func format(_:</code>；SwiftUICore 的 <code>struct IndexSequence</code> 有 <code>func makeIterator()</code>；libswiftCore 的 <code>struct BorrowingIterator</code> 有 <code>init(</code>。</p>
-  <h3>3. 其余三处比较</h3>
-  <p>第 5、6、7 行。依赖：步骤 1。</p>
-  <ul>
-    <li>这类类里覆盖父类方法的成员带 <code>override</code></li>
-    <li>这类 <code>@Observable</code> 类照常折叠</li>
-    <li>这类类型合成的 <code>==</code> 不印在类型体里，手写的照印</li>
-  </ul>
-  <p>验收：对应三条新测试先失败、改后通过；<code>MemberIdentityRecoveryTests</code> 全过。</p>
-  <h3>4. 真实框架对比与文档</h3>
-  <p>第 8 行。依赖：步骤 2、3。</p>
-  <ul>
-    <li>除了多出成员，系统框架的输出与改前逐字节相同</li>
-  </ul>
-  <p>验收：Foundation、SwiftUICore、SwiftUI、AppKit、AppIntents、Combine、libswiftCore 改前改后各跑 <code>dump</code> 与 <code>interface</code>，差异全是这类类型新增的成员；SwiftUICore 的 <code>interface</code> 用时变化在 3% 以内；全量测试退出码 0。</p>
+<h2>落地步骤</h2>
+<h3>1. 共用的同一声明比较</h3>
+<p>完成。改动地图第 1、2、3 行</p>
+<ul>
+<li>依赖：无
+</li>
+<li>行为：
+<ul>
+<li>七种写法差异各一对节点，判为同一声明
+</li>
+<li>两个模块各自的 extension 里的同名类型，判为不同
+</li>
+<li>两个文件里同名的私有类型，判为不同
+</li>
+<li>名字相同、种类不同（struct 与 enum），判为不同
+</li></ul>
+</li>
+<li>验收：<code>swift test --skip IntegrationTests --filter SameDeclarationTests</code> → 退出码 0
+</li>
+<li>证据：<code>48b6ac74</code> 的全量测试退出码 0，其中 <code>SameDeclarationTests</code> 全过
+</li></ul>
+<h3>2. 查找改用它</h3>
+<p>完成。第 4–10 行</p>
+<ul>
+<li>依赖：步骤 1
+</li>
+<li>行为：
+<ul>
+<li>七种类型的 <code>init</code>、方法、计算属性都印在 <code>interface</code> 的类型体里，struct、enum、class 都一样
+</li>
+<li>嵌在 <code>Array</code>、<code>Optional</code> 里的类型，它的约束 extension 里的类型也一样
+</li>
+<li><code>dump</code> 同样列出它们，导入的 ObjC 类的 extension 里的类型也一样
+</li>
+<li>两个文件里同名的私有类型仍各印各的成员
+</li>
+<li>嵌在 <code>Array</code> 里的类：<code>dump</code> 仍写出 <code>override</code> 槽位的成员名，<code>distributed actor</code> 仍写 <code>distributed</code>
+</li>
+<li>特化出来的定义（<code>Box&lt;Int&gt;</code>）仍然没有泛型类型的成员
+</li></ul>
+</li>
+<li>验收：先在只有测试的提交上跑 <code>ConstrainedExtensionTypeMembersTests</code>，看到失败；改后退出码 0
+</li>
+<li>证据：只有测试的提交上 <code>ConstrainedExtensionTypeMembersTests</code> 失败（退出码 1），<code>48b6ac74</code> 上通过。<code>SpecializedDefinitionMembersTests</code> 在改前通过、只放宽比较的提交上失败、最后通过
+</li></ul>
+<h3>C1. 检查点：系统库的公开成员回来了</h3>
+<p>通过。依赖：步骤 2</p>
+<ul>
+<li>验收：<code>swift-section interface --uses-system-dyld-shared-cache -n Foundation</code> → 两个 <code>struct ByteCount</code> 体内都有 <code>init(</code> 与 <code>func format(_:</code>；SwiftUICore 的 <code>struct IndexSequence</code> 有 <code>func makeIterator()</code>；libswiftCore 的 <code>struct BorrowingIterator</code> 有 <code>init(</code>
+</li>
+<li>证据：两个 <code>ByteCount</code> 都有 <code>init(style:…)</code> 与 <code>format(_:)</code>；<code>IndexSequence</code> 有 <code>makeIterator()</code>，它的 <code>Iterator</code> 有 <code>next()</code>；<code>BorrowingIterator</code> 有 <code>init(_: Swift.Span&lt;A&gt;)</code> 与 <code>skip(by:)</code>
+</li></ul>
+<h3>3. 其余几处比较</h3>
+<p>完成。第 11–15 行</p>
+<ul>
+<li>依赖：步骤 1
+</li>
+<li>行为：
+<ul>
+<li>这类类里覆盖父类方法的成员带 <code>override</code>
+</li>
+<li>这类 <code>@Observable</code> 类照常折叠，源码自己写的 <code>_x</code> 不当成宏生成的存储
+</li>
+<li>这类类型里满足 <code>Equatable</code> 的 <code>==</code> 只印在协议遵循的 extension 里，旁边手写的重载留在类型体里
+</li>
+<li>存储属性的类型是这类类型、另一个文件里又有同名的私有计算属性时，各归各的
+</li></ul>
+</li>
+<li>验收：对应的新测试先失败、改后通过；<code>MemberIdentityRecoveryTests</code> 全过
+</li>
+<li>证据：改前 <code>override</code>、<code>@Observable</code>、<code>==</code>、同名私有属性四条都失败，<code>48b6ac74</code> 上通过；<code>MemberIdentityRecoveryTests</code> 全过
+</li></ul>
+<h3>4. 真实框架对比与文档</h3>
+<p>完成。第 16 行</p>
+<ul>
+<li>依赖：步骤 2、3
+</li>
+<li>行为：除了多出成员，以及原来找不到访问器、按存储合成的包装属性改印真的访问器，系统框架的输出与改前逐字节相同
+</li>
+<li>验收：Foundation、SwiftUICore、SwiftUI、AppKit、AppIntents、Combine、libswiftCore 改前改后各跑 <code>dump</code> 与 <code>interface</code>，差异都归得到上一行；SwiftUICore 的 <code>interface</code> 用时变化在 3% 以内；全量测试退出码 0
+</li>
+<li>证据：18 份输出里 3 份相同，15 份有差异，逐处看过，见「实测结果」。SwiftUICore 的 <code>interface</code> 三次平均 CPU 时间 8.82 s → 8.84 s（+0.2%）。全量测试退出码 0
+</li></ul>
 </section>
 
 <section id="research">
@@ -381,7 +451,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
           <tr><td class="numeric">1</td><td>类型只有一个无约束的泛型参数</td><td>完整签名，多一个参数个数</td><td>只有约束</td></tr>
           <tr><td class="numeric">2</td><td>extension 在类型已有约束上再加一条</td><td>只写新加的</td><td>全部列出</td></tr>
           <tr><td class="numeric">3</td><td>约束是 <code>Sendable</code> 这类标记协议</td><td>有这条约束</td><td>根本不记</td></tr>
-          <tr><td class="numeric">4</td><td>外层类型绑着泛型实参（<code>where Element == Int</code>）</td><td>外层是裸名</td><td>外层带实参</td></tr>
+          <tr><td class="numeric">4</td><td>被扩展的类型嵌在另一个泛型类型里（<code>extension Outer.Middle where Value == Int</code>、<code>where Value: Marker</code>）</td><td>外层是裸名 <code>Outer.Middle</code></td><td>外层带实参 <code>Outer&lt;Int&gt;.Middle</code>、<code>Outer&lt;A&gt;.Middle</code></td></tr>
           <tr><td class="numeric">5</td><td>约束落在关联类型上</td><td><code>A.Stride</code>，不带协议</td><td><code>A.Strideable.Stride</code>，带协议</td></tr>
           <tr><td class="numeric">6</td><td>泛型参数是 <code>~Copyable</code> 的类型，<code>where Value: ~Copyable</code> 的 extension 里的类型</td><td>写成在 extension 里</td><td>直接挂在类型下</td></tr>
           <tr><td class="numeric">7</td><td>同一类型，不写 <code>~Copyable</code> 的 extension 里的类型</td><td>直接挂在类型下</td><td>写成在 extension 里</td></tr>
@@ -398,6 +468,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
         <li>符号这边：<code>SwiftSymbolIndexStore.processMemberSymbol</code> 把成员按「类型的印刷名 → 类型节点」两级归堆。印刷名用 <code>.interfaceTypeBuilderOnly</code>，它不印 extension 的签名和绑定的泛型实参（<code>NodePrinter.printExtension</code> 的注释写明了），所以两边的印刷名一样。</li>
         <li>描述符这边：<code>SymbolicDemangler.demangleContext</code> 从 extension 描述符拼出节点，签名由 <code>buildGenericSignature</code> 逐条还原。</li>
         <li>查找时先按印刷名找到堆，再用 <code>structurallyEquals</code> 逐个比节点。节点里带着签名，写法差一点就整个查不到，返回空数组，不报错。同样的比较在 <code>SwiftSymbolIndexStore.swift</code> 里写了 10 处，<code>OverrideSymbolMatcher</code> 与 <code>TypeDefinition+ObservableMacro</code> 各有一处。</li>
+        <li><code>dump</code> 还多一层：三个 dumper 查成员用的名字按 <code>.interface</code> 印，带着 extension 的签名，C 类型又不带 <code>__C</code>，和索引的键（<code>.interfaceTypeBuilderOnly</code>）对不上。约束 extension 里的类型，以及导入的 ObjC 类的 extension 里的类型，在 <code>dump</code> 里连堆都找不到。</li>
         <li>已有的可用代码：<code>TypeDefinition+SynthesizedMembers.swift</code> 里的局部函数 <code>namesSameDeclaration</code> 沿每层上下文比较、去掉泛型实参，差的只是签名还要逐字相同。</li>
       </ul>
     </div>
@@ -416,9 +487,9 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <summary>验证过什么</summary>
     <div class="details-body">
       <ul>
-        <li>小样本 <code>Causes</code>（情形 1、2、3、4，另加两个对照）：对照的两个类型成员都在，其余 6 个全空；<code>dump</code> 与 <code>interface</code> 表现一致。</li>
+        <li>小样本 <code>Causes</code>（情形 1、2、3、4，另加两个对照）：<code>interface</code> 里对照的两个类型成员都在，其余 6 个全空；<code>dump</code> 里 8 个全空，原因见上面多出来的那一层。</li>
         <li>小样本 <code>Inverse</code>（情形 6、7，另加关联类型、<code>==</code>、<code>AnyObject</code> 三种约束）：<code>InExtension</code>、<code>InCopyableExtension</code>、<code>Deep</code>、<code>Same</code>、<code>Layout</code> 全空；直接写在类型体里的 <code>InBody</code> 成员没丢，但被当成 extension 的成员列出。</li>
-        <li><strong>推测</strong>：<code>Span.BorrowingIterator</code> 属于情形 6（它在 <code>where Element: ~Copyable</code> 的 extension 里），没有单独拆开看它的描述符。</li>
+        <li><code>Span.BorrowingIterator</code> 按情形 6 处理后成员找回，与它写在 <code>where Element: ~Copyable</code> 的 extension 里相符。</li>
       </ul>
     </div>
   </details>
@@ -429,83 +500,135 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <details>
     <summary>接口与比较步骤</summary>
     <div class="details-body">
-<pre><code><span class="token-keyword">extension</span> <span class="token-type">DemanglingNode</span> {
-    <span class="token-comment">/// Whether this type and `other` are one declaration, whatever either says
-    /// about the extension it is declared in.
-    ///
-    /// A symbol and a context descriptor spell that extension differently: the
-    /// mangler leaves out what the extended type's own signature implies, the
-    /// descriptor leaves out marker protocols, and either may put a type of a
-    /// noncopyable generic in an extension where the other does not. Swift
-    /// lets one module declare a name once in all its extensions of a type, so
-    /// the extending module and the names decide.</span>
-    <span class="token-keyword">package func</span> namesSameDeclaration(as other: <span class="token-keyword">some</span> <span class="token-type">DemanglingNode</span>) -&gt; <span class="token-type">Bool</span>
+<pre><code><span class="token-keyword">extension</span> NodeReference {
+<span class="token-comment">    /// Whether this type and `other` are one declaration, whatever either says
+    /// about the extensions and the generic arguments it is reached through.</span>
+    <span class="token-keyword">package func</span> namesSameDeclaration(as other: NodeReference) -&gt; Bool
+
+<span class="token-comment">    /// The same, for a type demangled outside a store.</span>
+    <span class="token-keyword">package func</span> namesSameDeclaration(as other: Node) -&gt; Bool
 }
 
-<span class="token-keyword">extension</span> <span class="token-type">SwiftSymbolIndexStore</span> {
-    <span class="token-comment">/// What is filed under the type `node` names, among the types printed
-    /// alike. The one entry of an exact match is the common case; past it,
-    /// every spelling of the declaration counts.</span>
-    <span class="token-keyword">private func</span> entries&lt;<span class="token-type">Entry</span>&gt;(
-        for node: <span class="token-keyword">some</span> <span class="token-type">DemanglingNode</span>,
-        among entriesByTypeNodeIndex: <span class="token-type">OrderedDictionary</span>&lt;<span class="token-type">NodeStore.NodeIndex</span>, <span class="token-type">Entry</span>&gt;,
-        in storage: <span class="token-type">Storage</span>
-    ) -&gt; [<span class="token-type">Entry</span>]
+<span class="token-keyword">extension</span> NodeReference {
+<span class="token-comment">    /// Whether two types are one, arguments, tuple elements and the like
+    /// compared one by one, the declarations in them by `namesSameDeclaration`.</span>
+    <span class="token-keyword">package func</span> namesSameType(as other: NodeReference) -&gt; Bool
+}
+
+<span class="token-keyword">extension</span> SwiftSymbolIndexStore {
+<span class="token-comment">    /// What the index files under the type `typeNode` names. `bucket` holds the
+    /// entries of every type printed with a name. The one entry of an exact
+    /// match is the common case; past it, every spelling of the declaration
+    /// counts; and where `typeName` prints as sugar, so does the name without it.</span>
+    <span class="token-keyword">private func</span> entries&lt;Entry&gt;(
+        for typeNode: StructuralNodeReferenceKey,
+        named typeName: String,
+        in storage: Storage,
+        bucket: (_ typeName: String) -&gt; OrderedDictionary&lt;NodeStore.NodeIndex, Entry&gt;?
+    ) -&gt; [Entry]
 }</code></pre>
-      <p>比较沿上下文由内向外走，每一步先规整两边的节点再比：</p>
-      <ul>
-        <li><code>type</code>、<code>boundGeneric…</code> 取它包着的声明；</li>
-        <li><code>extension(M, T, 签名?)</code> 里 <code>T</code> 的最外层模块就是 <code>M</code> 时，取 <code>T</code>；否则比 <code>M</code>，再比 <code>T</code>；</li>
-        <li><code>structure</code> / <code>enum</code> / <code>class</code> 等具名声明：种类相同、名字节点结构相同，再走到各自的上下文；</li>
-        <li>其余种类（模块、函数、闭包、匿名上下文）：结构相同。</li>
-      </ul>
-      <p>最外层模块从 <code>T</code> 一路取到 <code>module</code> 节点；取不到（局部类型）时按别的模块处理，照样比较 <code>M</code>。</p>
+<p>比较沿上下文由内向外走，每一步先规整两边的节点再比：</p>
+<ul>
+<li><code>type</code>、<code>boundGeneric…</code> 取它包着的声明；
+</li>
+<li><code>extension(M, T, 签名?)</code> 里声明 <code>T</code> 的模块就是 <code>M</code> 时，取 <code>T</code>；否则比 <code>M</code>，再比 <code>T</code>；
+</li>
+<li><code>structure</code> / <code>enum</code> / <code>class</code> 等具名声明：种类相同、名字节点结构相同，再走到各自的上下文；
+</li>
+<li>其余种类（模块、函数、闭包、匿名上下文）：结构相同。
+</li></ul>
+<p>声明 <code>T</code> 的模块沿 <code>T</code> 的上下文往外找，先遇到 <code>extension</code> 就取它的模块，否则取最外层的 <code>module</code> 节点：<code>Array.Cursor</code> 写在模块 <code>Client</code> 的 extension 里，声明它的就是 <code>Client</code>。取不到（局部类型）时按别的模块处理，照样比较 <code>M</code>。</p>
     </div>
   </details>
 </section>
 
 <section id="impact">
-  <h2>影响</h2>
-  <ul>
-    <li><strong>源码兼容性</strong>：纯新增。公开的查找接口签名不变，原来返回空的情形现在返回成员。</li>
-    <li><strong>本仓库</strong>：<code>SwiftSymbols</code>、<code>SwiftDeclaration</code>，经它们到 <code>SwiftDump</code>、<code>SwiftPrinting</code>、<code>SwiftInterface</code>、<code>SwiftDiffing</code>。</li>
-    <li><strong>下游</strong>：RuntimeViewer、swift-decompiler、MachOKitUI 重新编译即可，这类类型的成员会多出来。</li>
-    <li><strong>ABI 对比</strong>：类型的键不变，但旧快照里没有这些成员，拿旧快照与新二进制比会报「新增」。体检的修复已经把快照格式版本升到 15，还没发版；两者进同一个版本就不用再升，否则要升到 16。</li>
-    <li><strong>release note</strong> 写一句：在带约束的 extension 里声明的类型不再丢成员。</li>
-  </ul>
+<h2>影响</h2>
+<h3>源码兼容性（source compatibility）</h3>
+<p>纯新增。公开的查找接口签名不变，原来返回空的情形现在返回成员。</p>
+<h3>下游影响</h3>
+<ul>
+<li>本仓库：<code>SwiftSymbols</code>、<code>SwiftDeclaration</code>，经它们到 <code>SwiftDump</code>、<code>SwiftPrinting</code>、<code>SwiftInterface</code>、<code>SwiftDiffing</code>。
+</li>
+<li>RuntimeViewer、swift-decompiler、MachOKitUI：重新编译即可，这类类型的成员会多出来。特化定义照旧只有头部与存储字段。
+</li>
+<li><strong>ABI 对比</strong>：类型的键不变，但旧快照里没有这些成员，拿旧快照与新二进制比会报「新增」。体检的修复已经把快照格式版本升到 15，还没发版；两者进同一个版本就不用再升，否则要升到 16。
+</li></ul>
+<h3>文档与示例（条件项）</h3>
+<p>release note 写一句：在带约束的 extension 里声明的类型不再丢成员。</p>
 </section>
 
 <section id="results">
-  <h2>实测结果</h2>
-  <p>实现后填写。</p>
+<h2>实测结果</h2>
+<p>环境：Ultra，macOS 27.2.1，Xcode 27.2。</p>
+<ul>
+<li><strong>全量测试</strong>：<code>swift test --skip IntegrationTests</code> 在 <code>48b6ac74</code> 上 2,805 条、480 个 suite 全过，1 条登记过的已知问题。
+</li>
+<li><strong>离线对比</strong>（release CLI，系统 cache 的七个框架加 macOS 26.6 的 SwiftUICore、AppIntents，注释选项全开）：没有任何成员消失。
+<div class="table-wrap">
+<table>
+<thead><tr><th>框架</th><th><code>interface</code> 多出的行</th><th><code>dump</code> 多出的行</th><th>找回的例子</th></tr></thead>
+<tbody>
+<tr><td>Foundation</td><td>52</td><td>1,798</td><td>两个 <code>ByteCount</code>；<code>NotificationCenter</code> 一族的消息类型</td></tr>
+<tr><td>SwiftUICore</td><td>114</td><td>1,034</td><td><code>RangeSet.IndexSequence</code>；三个时间数据源类的 <code>override func resolve</code></td></tr>
+<tr><td>SwiftUI</td><td>284</td><td>636</td><td><code>ForEach</code>、<code>Optional</code> 里声明的列表与表格行类型</td></tr>
+<tr><td>Combine</td><td>84</td><td>140</td><td><code>Result.Publisher</code> 的二十多个运算符</td></tr>
+<tr><td>libswiftCore</td><td>33</td><td>174</td><td><code>Span.BorrowingIterator</code>；<code>ClosedRange.Index</code> 的 <code>&lt;</code></td></tr>
+<tr><td>AppKit</td><td>0</td><td>2,890</td><td>给 <code>NSAppKitVersion</code>、<code>NSCursorFrameResizePosition</code> 等 C 类型写的 extension 成员</td></tr>
+<tr><td>AppIntents</td><td>0</td><td>406</td><td><code>NSNull.NullResolver</code></td></tr>
+</tbody>
+</table>
+</div>
+</li>
+<li><strong><code>interface</code> 里换掉的行</strong>：SwiftUI 102 行、SwiftUICore 17 行，都是属性包装器。原来找不到访问器，按 <code>_x</code> 合成并注明「访问器已剥掉」；现在印出真的访问器。
+</li>
+<li><strong>进程内对比</strong>：五个框架共 32 份全部正常完成，多出的成员与离线逐份相同，没有成员消失。
+</li></ul>
 </section>
 
 <section id="follow-ups">
-  <h2>后续项</h2>
-  <ul>
-    <li><strong>标记协议的约束补回 extension 头</strong>：<code>extension Free where Element: Sendable</code> 现在印成没有约束。符号里有这条约束，可以从同一类型的符号取回；它会改变 extension 的分组与快照的键，另起一份。</li>
-    <li><strong>extension 块的归并</strong>：非目标里说的「分成两块」，等上一条一起做更省事，它们改的是同一个键。</li>
-  </ul>
+<h2>后续项</h2>
+<ul>
+<li><strong>标记协议的约束补回 extension 头</strong>：<code>extension Free where Element: Sendable</code> 现在印成没有约束。符号里有这条约束，可以从同一类型的符号取回；它会改变 extension 的分组与快照的键，另起一份。
+</li>
+<li><strong>extension 块的归并</strong>：非目标里说的「分成两块」，等上一条一起做更省事，它们改的是同一个键。
+</li>
+<li><strong>搬过模块的类型</strong>：带 <code>@_originallyDefinedIn</code> 的类型，它的约束 extension 也标了这个属性时，符号里 extension 的模块是旧的、描述符里是新的，里面声明的类型仍然没有成员。样本复现成立，基线上就有。光看两棵树，分不清这种情形和「别的模块在 extension 里声明了同名类型」，放宽会把别人的成员印进来；要修得让描述符一侧知道被扩展的类型就在本镜像里。
+</li>
+<li><strong>另外三处同类比较</strong>，都很窄、没有真实样本，基线上就有：两个同名私有属性的类型只差外层的实参（<code>Box&lt;Int&gt;.Inner</code> 与 <code>Box&lt;String&gt;.Inner</code>）时，存储属性仍可能挑错；<code>init(rawValue:)</code> 的参数类型与存储字段的类型按结构比（<code>TypeDefinition+SynthesizedMembers</code>），<code>rawValue</code> 的类型声明在这类 extension 里、访问器符号又没了时，合成的初始化器会多印一份；别的镜像里、声明在约束 extension 中的 property wrapper（<code>PropertyWrapperTypeCatalog.wrappedValueSymbolPrefix</code>），拿描述符的写法拼符号前缀，查不到。
+</li>
+<li><strong><code>dump</code> 只给 <code>async throws</code> 的方法标 <code>distributed</code></strong>：它拿 thunk 的函数节点对方法的节点，thunk 一律是 <code>async throws</code>，别的方法对不上。改前就有，与本次无关。
+</li>
+<li><strong>折叠地址上的槽位认错名字</strong>：同一地址上既有类自己的方法、又有这个类的约束 extension 里的方法时（链接器合并了相同的函数体），<code>declarationContextNode</code> 去掉了 extension 这一层，槽位可能记到 extension 的方法上，类自己的 <code>override</code> 就丢了。改前就有，与本次无关；修的时候要留意 <code>~Copyable</code> 泛型类，它自己的方法在符号里也带着 extension。
+</li></ul>
 </section>
 
 <section id="log">
-  <h2>决策日志</h2>
-  <details>
-    <summary>4 条，最近一条：Accepted</summary>
-    <div class="details-body">
-      <div class="table-wrap">
-      <table>
-        <thead><tr><th>日期</th><th>变更</th><th>说明</th></tr></thead>
-        <tbody>
-          <tr><td class="numeric">2026-12-26</td><td>Created as Draft</td><td>修体检发现时撞见，用户决定单独立提案。可选工序：用了带验收，没用独立方案对比、做小实验</td></tr>
-          <tr><td class="numeric">2026-12-26</td><td>否掉「照编译器规则重写签名」</td><td>标记协议的约束描述符里没有，还原不出；省略规则要做约束推理</td></tr>
-          <tr><td class="numeric">2026-12-26</td><td>标记协议的约束不在本次补</td><td>用户决定列为后续项，本次只找回成员</td></tr>
-          <tr><td class="numeric">2026-12-26</td><td>Accepted</td><td>用户批准，体检修复推送后接着实现。可选工序：带验收照提案跑；四步都小，在当前会话里逐步做，不派 subagent、不并行</td></tr>
-        </tbody>
-      </table>
-      </div>
-    </div>
-  </details>
+<h2>决策日志</h2>
+<details>
+<summary>12 条，最近一条：实现完成，待用户看过后收尾</summary>
+<div class="details-body">
+<div class="table-wrap">
+<table>
+<thead><tr><th>日期</th><th>变更</th><th>说明</th></tr></thead>
+<tbody>
+<tr><td class="numeric">2026-12-26</td><td>Created as Draft</td><td>修体检发现时撞见，用户决定单独立提案。可选工序：用了带验收，没用独立方案对比、做小实验</td></tr>
+<tr><td class="numeric">2026-12-26</td><td>否掉「照编译器规则重写签名」</td><td>标记协议的约束描述符里没有，还原不出；省略规则要做约束推理</td></tr>
+<tr><td class="numeric">2026-12-26</td><td>标记协议的约束不在本次补</td><td>用户决定列为后续项，本次只找回成员</td></tr>
+<tr><td class="numeric">2026-12-26</td><td>Accepted</td><td>用户批准，体检修复推送后接着实现。可选工序：带验收照提案跑；四步都小，在当前会话里逐步做，不派 subagent、不并行</td></tr>
+<tr><td class="numeric">2026-12-26</td><td><code>dump</code> 的查找名一并改</td><td>实现时发现只放宽比较，<code>dump</code> 仍然查不到：它的查找名和索引的键印法不同。提案本来就要 <code>dump</code> 列出成员，不算扩大范围</td></tr>
+<tr><td class="numeric">2026-12-26</td><td>比较写在 <code>NodeReference</code> 上，不写成 <code>DemanglingNode</code> 的泛型扩展</td><td>叶子比较直接用现成的 <code>structurallyEquals</code>，不必再写一份逐节点比较；查询用 <code>StructuralNodeReferenceKey</code> 带进来</td></tr>
+<tr><td class="numeric">2026-12-26</td><td>端到端测试放 <code>SwiftSectionKitTests</code></td><td>那里能用同一份样本同时跑 <code>dump</code> 与 <code>interface</code> 请求</td></tr>
+<tr><td class="numeric">2026-12-27</td><td>存储属性的归属也改用同一声明比较</td><td>审查指出漏了一处同类比较，样本复现成立；这里要分辨泛型实参，所以结构相等优先</td></tr>
+<tr><td class="numeric">2026-12-27</td><td>名字印成语法糖时换名再查</td><td>审查指出 <code>Array</code>、<code>Optional</code> 里嵌着的类型连堆都找不到，样本复现成立；只在查找时处理，不改名字和键</td></tr>
+<tr><td class="numeric">2026-12-27</td><td>搬过模块的类型不在本次修</td><td>放宽比较会认错别的模块的同名类型，正确的修法要改描述符一侧，见后续项</td></tr>
+<tr><td class="numeric">2026-12-27</td><td>特化定义不取成员写成明确规则</td><td>审查指出放宽后 <code>Box&lt;Int&gt;</code> 会印出 <code>init(value: A)</code>；原来的「不取」只是名字碰巧对不上</td></tr>
+<tr><td class="numeric">2026-12-27</td><td>实现完成，待用户看过后收尾</td><td>四步与检查点都通过；审查三轮，第 3 轮的修复没有再审</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</details>
 </section>
 
 </main>

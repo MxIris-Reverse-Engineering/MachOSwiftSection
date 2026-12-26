@@ -4069,7 +4069,7 @@
 - **文档**：[ObjCMemberRecovery](ObjCMemberRecovery.md)、[InterfaceHeaderAndExportStatusAnnotations](InterfaceHeaderAndExportStatusAnnotations.md)、[TypeDefinition](Modules/SwiftDeclaration/TypeDefinition.md)。没有新术语；插件 skill 没有写到这一点，不用改。
 - **对应版本**：下一个版本。
 
-## 2026-12-26 修复 2026-12-25 代码库体检的 18 条发现
+## 183. 修复 2026-12-25 代码库体检的 18 条发现
 
 - **时间段**：2026-12-26，`fix/codebase-audit-2026-12-25`。在 JHs-Mac-Studio-Ultra 上写与测。显而易见的 bug 修复，没有提案。
 - **动机**：三个输出模块第一次整模块深审，发现 interface 与 dump 在正常的系统框架上静默印错，另有一处让宿主崩溃；其中一条半是上一轮体检的修复带来的。
@@ -4111,6 +4111,18 @@
 - **落地模块**：`SwiftLayout`（`ExtraInhabitantBridge`、`ExtraInhabitantRun`、`FixedBytePattern`、`StoredFieldRecords`、`StaticLayoutCalculator+OptionalLayout`、`StaticTypeLayoutResolver`、`GenericArgumentEnvironment`、`EnumLayoutBridge`）、`SwiftInspection`（投影说明的措辞）、`SwiftSectionFixtureSupport`（`ExtraInhabitantWitness`）。
 - **文档**：[RuntimeEnumCaseProjection](RuntimeEnumCaseProjection.md) 第 4 节、[StaticTypeLayoutResolver](Modules/SwiftLayout/StaticTypeLayoutResolver.md)、[StaticLayoutCalculator](Modules/SwiftLayout/StaticLayoutCalculator.md)，公开的 [SwiftEnumLayout](../SwiftEnumLayout.md) 中英两份，插件 skill；不修的两条见 [ReviewAdjudications](ReviewAdjudications.md) A127、A128。
 - **验证**：标准库、Foundation、SwiftUICore 的全部非泛型 struct 与枚举答出 4,131 个，与运行时的 value witness 不符的 0 个；Foundation 与 SwiftUICore 的输出里 96 处「not computed」全部有了具体字节，默认输出逐字节不变。
+- **对应版本**：0.29.0 之后，未发版
+
+## 2026-12-26 找回约束 extension 里的类型丢掉的成员
+
+- **时间段**：2026-12-26，`feature/members-of-types-in-constrained-extensions`。在 JHs-Mac-Studio-Ultra 上写与测。
+- **动机**：修体检发现时撞见的老问题，至少从 0.24.0 起就有：在带约束的 extension 里声明的类型，`interface` 与 `dump` 只印存储字段。Foundation 的 `Measurement.FormatStyle.ByteCount` 少了公开的 `init` 与 `format(_:)`，输出里没有任何提示。
+- **关键决策**：
+  - **比较类型只问是不是同一个声明，不问两边怎么写约束**（`NodeReference.namesSameDeclaration(as:)`）。照编译器的规则重写签名走不通：标记协议的约束描述符里没有，省略规则又要做约束推理。
+  - **只放宽查找，不动名字和键**：`TypeName`、extension 头、ABI 快照的键都不变，快照里只会多出成员。
+  - **`dump` 的查找名改按索引的键印**：原来的印法带着 extension 的签名、不带 `__C`，这类类型在 `dump` 里连桶都找不到；导入的 ObjC 类的 extension 里的类型也因此一并找回。
+- **落地模块**：`SwiftSymbols`、`SwiftDeclaration`、`SwiftDump`。
+- **关联文档**：[提案](../Evolutions/draft-members-of-types-in-constrained-extensions.md)、[SwiftSymbolIndexStore](Modules/SwiftSymbols/SwiftSymbolIndexStore.md)
 - **对应版本**：0.29.0 之后，未发版
 
 ## 维护约定

@@ -113,5 +113,5 @@ extension 上下文有一处有意与运行时不同。运行时只给被扩展�
 - **父类检查比的是去掉实参的类名**：`<S: BaseBox<Int>>` 选 `DerivedBox<String>` 会放行；要比到实参，得沿父类链做实参代换。候选列表也由只连得起 Swift 类的类层级缩小，ObjC 父类下面的 Swift 类不在列表里（RuntimeViewer 的 UI 选不到它），在线路径一样。
 - **带条件的协议遵循不逐条核对**：只给警告。用 binding 检查每个条件留作以后。
 - **class 头部的父类不代换**：`class Sub<Swift.Int>: Base<A>`，在线路径也是这样。
-- **特化后的定义不打印成员**：成员按绑定后的名字查符号查不到，两条路径一致。调用方不传 `typeArgumentNodes` 时，在线路径的定义保持未绑定的名字，会查到并打印未代换的成员（`init(first: A, …)`），这是既有行为。
+- **特化后的定义不打印成员**：符号里的成员按泛型参数书写（`init(first: A, …)`），所以名字绑了实参的定义不查成员符号（`TypeDefinition.namesDeclaredType(in:)`），两条路径一致。2026-12-27 之前是靠绑定后的名字碰巧查不到。调用方不传 `typeArgumentNodes` 时，在线路径的定义保持未绑定的名字，会查到并打印未代换的成员（`init(first: A, …)`），这是既有行为。
 - **未修的旧问题**：引用「嵌套泛型类型的约束 extension 里声明的类型」的字段（`Outer<Int>.SecondMiddle<Bool>.DeepConstrainedInner<String>`）demangle 失败（`unexpected(at: 11)`），引用它的整个类型从 interface 里消失；引用约束 extension 里类型的类型，其 memberwise `init` 后面会多出一个 `where A == Swift.Int`。两者都与本提案无关，记录在提案里。

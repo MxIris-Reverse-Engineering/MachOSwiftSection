@@ -265,13 +265,16 @@ extension SwiftDeclarationPrinter {
         @Dependency(\.swiftSymbolIndexStore) var symbolIndexStore
 
         guard let currentTypeNode = try? SymbolicDemangler.demangleContext(for: .type(.class(dumped.descriptor)), in: machO.context) else { return false }
-        let currentTypeName = currentTypeNode.print(using: .interfaceTypeBuilderOnly)
+        // Without sugar: the descriptor of an actor in an extension of
+        // `Array.Segment` reads as `[A].Segment.…`, a symbol as `Swift.Array.Segment.…`.
+        let nameOptions = DemangleOptions.interfaceTypeBuilderOnly.subtracting(.synthesizeSugarOnTypes)
+        let currentTypeName = currentTypeNode.print(using: nameOptions)
 
         for thunkSymbol in symbolIndexStore.symbols(of: .distributedThunk, in: machO) {
             let rootNode = thunkSymbol.demangledNode
             guard let functionNode = rootNode.children.first(where: { $0.kind != .distributedThunk }) else { continue }
             guard let contextNode = functionNode.children.first else { continue }
-            let thunkTypeName = Node.create(kind: .type, child: contextNode.materialize()).print(using: .interfaceTypeBuilderOnly)
+            let thunkTypeName = Node.create(kind: .type, child: contextNode.materialize()).print(using: nameOptions)
             if thunkTypeName == currentTypeName {
                 return true
             }

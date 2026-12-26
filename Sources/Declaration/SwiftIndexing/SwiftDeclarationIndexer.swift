@@ -965,9 +965,8 @@ public final class SwiftDeclarationIndexer<MachO: MachOSwiftSectionRepresentable
         // standard library's inlinable code emitted into it, the importer's
         // `init?(rawValue:)` for a C enum — and the symbols of its own types
         // and protocols can carry a context their definitions do not gather by
-        // name: a type nested in a constrained extension, a protocol's
-        // requirements. A stored instance property cannot be declared outside
-        // its type's body, so none is taken.
+        // name, a protocol's requirements for one. A stored instance property
+        // cannot be declared outside its type's body, so none is taken.
         let namesDefinedInThisImage = Set(currentStorage.allTypeDefinitions.keys.map(\.name))
             .union(currentStorage.allProtocolDefinitions.keys.map(\.name))
         let swiftModuleNamesOfThisImage = Set(

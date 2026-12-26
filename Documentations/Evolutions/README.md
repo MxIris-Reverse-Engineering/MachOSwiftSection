@@ -68,7 +68,7 @@
 | [0055](0055-group-sources-by-layer.md) | `Sources/` 按层分组 | Implemented |
 | draft | [离线算出 `nil` 的具体字节：`Optional` 的布局与 extra inhabitant 的取值](draft-optional-none-encoding.md) | In Progress |
 | draft | [静态布局引擎读取 accessor thunk 背后的字段类型](draft-static-layout-through-accessor-thunks.md) | Draft |
-| draft | [找回约束 extension 里的类型丢掉的成员](draft-members-of-types-in-constrained-extensions.md) | Accepted |
+| draft | [找回约束 extension 里的类型丢掉的成员](draft-members-of-types-in-constrained-extensions.md) | In Progress |
 | draft | [类型关系查询下沉：继承链、子类、遵守者只留一份实现（跨仓库，MachOObjCSection 与 RuntimeViewer 参与）](draft-type-relationship-queries.md) | Accepted |
 | [0056](0056-visibility-regions.md) | 标记模式：一次打印全量 interface，并标出每段内容受哪个开关控制 | Implemented |
 | [0057](0057-reading-context-migration.md) | 读取接口统一到 ReadingContext：传 machO 与直接用指针的旧接口废弃 | Implemented |

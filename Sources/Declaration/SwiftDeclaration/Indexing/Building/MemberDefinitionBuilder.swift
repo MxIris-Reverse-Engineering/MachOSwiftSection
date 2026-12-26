@@ -131,8 +131,12 @@ package enum MemberDefinitionBuilder {
                 continue
             }
             func resemblance(of identity: VariableIdentity) -> (Int, Int) {
-                let hasFieldType = typeNodes(of: identity).contains { $0.structurallyEquals(storedTypeNode) }
-                return (hasFieldType ? 1 : 0, Set((accessorsByVariable[identity] ?? []).map(\.kind)).count)
+                // A type declared in a constrained extension is spelled one way
+                // by the field record and another by the accessor.
+                let typeResemblances = typeNodes(of: identity).map { typeNode in
+                    typeNode.structurallyEquals(storedTypeNode) ? 2 : typeNode.namesSameType(as: storedTypeNode) ? 1 : 0
+                }
+                return (typeResemblances.max() ?? 0, Set((accessorsByVariable[identity] ?? []).map(\.kind)).count)
             }
             // Sorted first, so that two the evidence cannot tell apart are
             // decided the same way on every run.
