@@ -614,6 +614,8 @@ C2. **检查点：搬迁完成且没有变慢变大** —— 依赖：步骤 7�
       - 类、协议、struct、enum 各印各的形状，`--protocols` 加上每层采纳的协议
       - 父类在依赖镜像里时只索引声明它的那个镜像
       - 依赖找不到时这一层只印名字，命令照样成功
+      - 镜像的 ObjC 一侧没读全时在 stderr 上报，写明漏了哪个列表、几条
+      - 没有 ObjC 元数据的镜像（例如内核）也能查，不会停掉进程
       - 同名类型全部列出，各标镜像
     - 验收：`swift run swift-section hierarchy NSButton --uses-system-dyld-shared-cache -n AppKit` → 末行为 `NSObject  libobjc.A.dylib`，退出码 0
     - 证据：退出码 0，末行 `NSObject   libobjc.A.dylib`；协议、struct、`--protocols`、`--json` 各跑过一次，不存在的类型退出码 1。`SwiftSectionKitTests`、`SwiftSectionCommandTests` 与守卫套件退出码 0，改坏七处都有用例变红。release 构建查 `NSButton` 4.7 秒，`SwiftUI.NSHostingView` 10 秒、峰值 170 MB
@@ -625,12 +627,14 @@ C2. **检查点：搬迁完成且没有变慢变大** —— 依赖：步骤 7�
       - 被查类型可以不在被搜镜像里声明
       - `--json` 可以解码回 `RelatedType` 与 `RelationshipNode`
       - 类型找不到时退出码非零
+      - 输出路径写不进去时，在开始索引之前就报错
     - 验收：`swift run swift-section relationships NSView --uses-system-dyld-shared-cache -n AppKit --search-image SwiftUI --json` → `results` 里有 `NSHostingView`
     - 证据：`SwiftSectionKitTests`、`SwiftSectionCommandTests` 与守卫套件退出码 0，改坏八处都有用例变红；查 `NSView`，AppKit 一个镜像 4.7 秒、加 SwiftUI 8.7 秒、343 个直接子类。步骤 9 合入后重跑，`results` 里有 `SwiftUI.NSHostingView`
 13. **搜整个缓存** —— `RelationshipSearchScope.entireDyldSharedCache`
     - 依赖：12
     - 行为：
       - 单个镜像读失败只跳过它并报诊断
+      - Swift 或 ObjC 任一侧没读全的镜像单独计数，一起搜的单独文件也算
       - 任一时刻只有一个镜像的索引在内存里
       - 进度写到 stderr，不混进产物
     - 验收：在 Ultra 上搜 `NSControl` 的子类 → 跑完、退出码 0、峰值内存不超过 4 GB；耗时记进「实测结果」。超过 10 分钟就停下，把数字交给用户决定要不要先做更轻的只读关系的走查
@@ -662,7 +666,10 @@ C3. **检查点：同一个问题，RV 与命令行答案相同** —— 依赖�
     - `memberAddresses(for:)` 没走归组规则：类型条目不收 extension 与 conformance 里的成员，协议不收默认实现，析构函数也不在，而 interface 都会印。
 - **只读关系的轻量走查**：搜整个缓存七到九分钟，其中建 Swift 索引占近九成，ObjC 索引只占一成。要更快得给 Swift 一侧做一条只读类型名与遵守记录的路，只做 ObjC 的省不了多少。
 - **搜整个缓存时不必点名镜像**：现在仍要用 `-n` 给一个，虽然给哪个都一样。
-- **读不全的镜像在点名搜索时没有提示**：`hierarchy` 与 `--search-image` 遇到读不出的节，索引照样继续，命令行什么也不说；只有搜整个缓存时会报。命令行的事件处理器不印这类事件，别的命令也一样。
+- **点名搜索时，Swift 一侧没读全没有提示**：`hierarchy` 与 `--search-image` 只报 ObjC 一侧漏掉的。Swift 索引器遇到读不出的节会发事件，命令行的事件处理器不印，别的命令也一样；只有搜整个缓存时会报。
+- **点名搜索没读全时，JSON 与首行看不出来**：只有 stderr 上的警告；搜整个缓存时两处都有。
+- **`objc dump` 遇到内核文件会停掉进程**：`ObjCInterfaceIndexer` 把内核的高位段地址当有符号数读。基线就有；`hierarchy` 与 `relationships` 靠「没有 ObjC 元数据就不建索引」避开了，其余 `objc` 子命令没有试。
+- **别的子命令算完才发现输出路径写不进去**：`dump`、`interface`、`snapshot`、`diff`、`evolution` 与 `objc` 的对应命令都是这样。基线就有；`ProductDestination.checkCanBeWritten()` 可以直接拿去用。
 - **「一个协议细化了哪些协议」有三份相近的读取代码**：`ProtocolFactsResolver`、`ObjCProtocolAdoptionIndex` 与这次的 `SwiftRelationshipTable+Builder`。前两份各有自己的输出形状，这次没有合并。
 - **聚合 indexer 的合并缓存可能过期**：`allAllTypeDefinitions` 等缓存不会因为某个 sub-indexer 自己再加 sub-indexer 而失效。基线就有，与本提案无关。
 - **RV 的 Find 关系树里，两个同名类型的先后不固定**：候选类型只按显示名排，相同时按扫描先后，而那个次序来自字典。实例是 `SwiftUI.Coordinator`。基线就有；排序里再比一次 `name` 就行。
@@ -716,3 +723,6 @@ C3. **检查点：同一个问题，RV 与命令行答案相同** —— 依赖�
 | 2026-12-27 | 继承链再放行一种差异 | 旧路径跑 metadata accessor，不管父类的镜像索引没索引都走得到顶；没有 class object 的类，新路径只读得到第一个没有镜像声明的父类。只索引 AppKit 与 SwiftUI 时 4,098 个类里有 28 个变短，与 Inspector 一直以来的答案一致 |
 | 2026-12-27 | 类的两面答案相同也算在步骤 9 里 | 原来从 Swift 一面问，看不到以 ObjC 类身份继承它的子类；与 `@objc` 协议的两面是同一类毛病 |
 | 2026-12-27 | Swift 的根类从哪一面问都不算父类 | 直接继承它的类，从 ObjC 一面问原来仍会列出 `_TtCs12_SwiftObject`，两面不一致 |
+| 2026-12-27 | ObjC 一侧没读全靠对数发现 | `ObjCInterfaceIndexer` 把读不出的列表当空的，不抛错也不发事件；拿列表节放得下的条数与读出的条数比，不必给那个库加接口 |
+| 2026-12-27 | 弱链接的类在系统里不存在时，它的分类不算漏 | 运行时也忽略这种分类；macOS 27.2 里只有 AudioDSPGraph 一个，算进去会让每次搜整个缓存都报「没读全」 |
+| 2026-12-27 | 输出路径先查再索引，看目录能不能加文件 | 报告先写临时文件再替换，目录不许加文件时，已有的可写文件也写不进去 |
