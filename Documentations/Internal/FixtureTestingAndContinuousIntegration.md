@@ -168,7 +168,7 @@ GitHub 的 macOS 机器不够用时，job 一直分不到机器，约 15 分钟�
 - **一次一个 job**：debug 与 release 先后跑，不再并行。
 - **必需检查的名字没变**：`main` 的规则按名字认检查，名字取自 matrix 的 `os`、`xcode-version`、`configuration`，所以 `os: [xcode-27]` 仍留着，改它要连 ruleset 一起改。
 - **fork 来的 PR 仍去 GitHub 的机器，但这只是分流，不是防护**：PR 带着自己的一份 workflow，想要哪台都能写。真正拦住它的是仓库设置「所有外部贡献者的运行都要批准」。批准之前先看它改了什么，尤其是 `.github`。
-- **限时写在排队后面**：那台机器的构建要排队，等待也算进 job 的 `timeout-minutes`，所以 job 放宽到 12 小时，45 分钟的限时由 `gtimeout` 从构建真正开始时算起。
+- **限时写在排队后面**：那台机器的构建要排队，等待也算进 job 的 `timeout-minutes`，所以 job 放宽到 12 小时，45 分钟的限时由 `gtimeout` 从构建真正开始时算起。急着发版时把仓库变量 `QUEUED_BUILD_ALLOW_LOCAL` 设成 1，构建就不排队，发完删掉。
 - **不动那台机器自己的设置**：Xcode 用 `DEVELOPER_DIR` 只给这个 job 选，不跑 `setup-xcode`（它会 `sudo xcode-select`）；`gh` 用 job 自己的配置目录；`actions/cache` 只在 GitHub 的机器上用。
 
 那台机器关着时 job 会一直排队。要退回 GitHub 的机器，把两处 `runs-on` 改回 `xcode-27`，并让 `release.yml` 重新用 `setup-xcode`、去掉 `queued-build`。

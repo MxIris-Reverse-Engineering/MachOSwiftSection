@@ -17,6 +17,10 @@ jobs:
     timeout-minutes: 720
     env:
       GH_TOKEN: ${{ github.token }}
+      # Set the repository variable to 1 to let the maintainer's Mac start the
+      # builds at once instead of in turn, for a release that cannot wait; delete
+      # it afterwards.
+      QUEUED_BUILD_ALLOW_LOCAL: ${{ vars.QUEUED_BUILD_ALLOW_LOCAL }}
     steps:
       - uses: actions/checkout@v4
 

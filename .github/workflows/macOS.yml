@@ -47,6 +47,10 @@ jobs:
       # reads it at run time.
       MACHO_TESTING_SILENT: 1
       GH_TOKEN: ${{ github.token }}
+      # Set the repository variable to 1 to let the maintainer's Mac start the
+      # builds at once instead of in turn, for a release that cannot wait; delete
+      # it afterwards.
+      QUEUED_BUILD_ALLOW_LOCAL: ${{ vars.QUEUED_BUILD_ALLOW_LOCAL }}
     steps:
       - uses: actions/checkout@v4
       - name: Select Xcode on the maintainer's Mac
