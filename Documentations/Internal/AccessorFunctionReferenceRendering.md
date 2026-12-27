@@ -29,7 +29,9 @@ Swift 的 field record 里存的类型名通常是可 demangle 的 mangled name�
 
 明确的限制：`case type(accessor function at 750396)` 依然不是合法 Swift——离线本就还原不出类型名，这是诚实标注（与 dump 的历史行为一致），不是可编译输出。要真类型名需要下面两层。
 
-### 层 1：进程内真解析（关联类型 witness 已实现，2026-09-11，提案 0028 收尾批次；field record 待做）
+### 层 1：进程内真解析（关联类型 witness 2026-09-11 经 runtime 实现，提案 0028 收尾批次；泛型 conformer、另一支与 field record 2026-12-23 起从镜像的磁盘文件读）
+
+> 现状见 [AccessorThunkResolutionExplained.md](AccessorThunkResolutionExplained.md)「进程内怎么读」。下面是 2026-09 的记录：当时设想 field record 也去问 runtime，后来改为和泛型 conformer 一样从磁盘文件读，因为泛型类型的字段同样没有 metadata 可问。
 
 kind-9 的设计意图就是「调函数拿 metadata」，进程内完全可以照做。库里已有同类先例：layout 注释路径的 `resolveFieldMetatype` 对每个非泛型字段都在调 `getTypeByMangledNameInContext`，特化替换路径（`SpecializedMetadataNodeSubstitution`）也在用 `_mangledTypeName` + `demangleAsNode` 回读节点，所以不引入新的风险类别。
 

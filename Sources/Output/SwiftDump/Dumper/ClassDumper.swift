@@ -102,7 +102,9 @@ package struct ClassDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
             guard dumped.descriptor.isActor else { return [] }
 
             let currentTypeNode = try SymbolicDemangler.demangleContext(for: .type(.class(dumped.descriptor)), in: machO.context)
-            let currentTypeName = currentTypeNode.print(using: .interfaceTypeBuilderOnly)
+            // Without sugar, as in `validNode(for:visitedNodes:)`.
+            let nameOptions = DemangleOptions.interfaceTypeBuilderOnly.subtracting(.synthesizeSugarOnTypes)
+            let currentTypeName = currentTypeNode.print(using: nameOptions)
 
             var nodes: Set<StructuralNodeReferenceKey> = []
 
@@ -110,7 +112,7 @@ package struct ClassDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
                 let rootNode = thunkSymbol.demangledNode
                 guard let functionNode = rootNode.children.first(where: { $0.kind != .distributedThunk }) else { continue }
                 guard let contextNode = functionNode.children.first else { continue }
-                let thunkTypeName = Node.create(kind: .type, child: contextNode.materialize()).print(using: .interfaceTypeBuilderOnly)
+                let thunkTypeName = Node.create(kind: .type, child: contextNode.materialize()).print(using: nameOptions)
                 guard thunkTypeName == currentTypeName else { continue }
                 // Structural key over the store-backed reference: the method
                 // loop probes with reference-form function nodes, and keying
@@ -304,7 +306,7 @@ package struct ClassDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
             let distributedFunctionNodes = (try? self.distributedFunctionNodes) ?? []
 
             var methodVisitedNodes: OrderedSet<StructuralNodeReferenceKey> = []
-            let vtableBaseOffset = dumped.vTableDescriptorHeader.map { Int($0.layout.vTableOffset) }
+            let vtableStart = VTableStart(of: dumped, in: machO.context)
             for (offset, descriptor) in dumped.methodDescriptors.offsetEnumerated() {
                 BreakLine()
 
@@ -325,11 +327,11 @@ package struct ClassDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
 
                 configuration.privateDeclarationSourceFileComments(for: resolvedMethodNode.map { [$0] } ?? [], enclosedBy: contextNodes, indentationLevel: configuration.indentation)
 
-                if configuration.printVTableOffset, let vtableBaseOffset {
-                    configuration.vtableOffsetComment(slotOffset: vtableBaseOffset + offset.index)
+                if configuration.printVTableOffset, let vtableStart {
+                    configuration.vtableOffsetComment(slot: vtableStart.slot(at: offset.index))
                 }
 
-                if configuration.printMemberAddress, let implementationOffset = descriptor.implementationOffset {
+                if configuration.printMemberAddress, let implementationOffset = try? descriptor.implementationAddress(in: machO.context) {
                     configuration.memberAddressComment(offset: implementationOffset, addressString: machO.addressString(forOffset: implementationOffset))
                 }
 
@@ -365,12 +367,12 @@ package struct ClassDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
                 BreakLine()
 
                 if configuration.printVTableOffset {
-                    if let vtableSlot = try? parentVTableCache.slotIndex(for: descriptor, in: machO.context) {
-                        configuration.vtableOffsetComment(slotOffset: vtableSlot)
+                    if let vtableSlot = try? parentVTableCache.slot(for: descriptor, in: machO.context) {
+                        configuration.vtableOffsetComment(slot: vtableSlot)
                     }
                 }
 
-                if configuration.printMemberAddress, let implementationOffset = descriptor.implementationOffset {
+                if configuration.printMemberAddress, let implementationOffset = try? descriptor.implementationAddress(in: machO.context) {
                     configuration.memberAddressComment(offset: implementationOffset, addressString: machO.addressString(forOffset: implementationOffset))
                 }
 
@@ -388,7 +390,7 @@ package struct ClassDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
                     Space()
                     try await demangleResolver.resolve(for: node)
                     _ = methodOverrideVisitedNodes.append(StructuralNodeReferenceKey(node))
-                } else if let implementationOffset = descriptor.implementationOffset {
+                } else if let implementationOffset = try? descriptor.implementationAddress(in: machO.context) {
                     dumpMethodKind(for: methodDescriptor?.resolved)
                     Keyword(.override)
                     Space()
@@ -419,7 +421,7 @@ package struct ClassDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
             for (offset, descriptor) in dumped.methodDefaultOverrideDescriptors.offsetEnumerated() {
                 BreakLine()
 
-                if configuration.printMemberAddress, let implementationOffset = descriptor.implementationOffset {
+                if configuration.printMemberAddress, let implementationOffset = try? descriptor.implementationAddress(in: machO.context) {
                     configuration.memberAddressComment(offset: implementationOffset, addressString: machO.addressString(forOffset: implementationOffset))
                 }
 
@@ -434,7 +436,7 @@ package struct ClassDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
                 if let symbols = descriptor.implementationSymbols(in: machO), let node = try await validNode(for: symbols, visitedNodes: methodDefaultOverrideVisitedNodes) {
                     try await demangleResolver.resolve(for: node)
                     _ = methodDefaultOverrideVisitedNodes.append(StructuralNodeReferenceKey(node))
-                } else if let implementationOffset = descriptor.implementationOffset {
+                } else if let implementationOffset = try? descriptor.implementationAddress(in: machO.context) {
                     FunctionDeclaration(machO.addressString(forOffset: implementationOffset).insertSubFunctionPrefix)
                 } else {
                     Error("Symbol not found")
@@ -671,9 +673,15 @@ package struct ClassDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
         }
     }
 
+    /// The name the symbol index files the type's members under, which is
+    /// printed with these options. Under `.interface` the name of a type
+    /// declared in a constrained extension carries the extension's signature,
+    /// and that of a type declared in an extension of an imported class lacks
+    /// the module `__C`: no bucket has either name, and the type was dumped
+    /// without members.
     private var interfaceName: SemanticString {
         get async throws {
-            try await _name(using: .options(.interface))
+            try await _name(using: .options(.interfaceTypeBuilderOnly))
         }
     }
 
@@ -761,7 +769,7 @@ package struct ClassDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
                 try await demangleResolver.resolve(for: node)
             }
             _ = visitedNodes.append(StructuralNodeReferenceKey(node))
-        } else if let implementationOffset = descriptor.implementationOffset {
+        } else if let implementationOffset = try? descriptor.implementationAddress(in: machO.context) {
             FunctionDeclaration(machO.addressString(forOffset: implementationOffset).insertSubFunctionPrefix)
         } else {
             // A null implementation with no `Tq` symbol to name it: the slot is
@@ -828,13 +836,26 @@ package struct ClassDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
             guard let variableName = symbol.demangledNode.first(of: .variable)?.identifier else { continue }
             names.insert(variableName)
         }
-        let objcMembers = if let contextNode {
-            symbolIndexStore.thunkAttributeMembers(of: .objCAttribute, for: interfaceNameString, node: contextNode, in: machO)
+        // The thunks of the class's variables only: an `@objc` method may share
+        // a property's name (`operationQueue(for:)`) and says nothing of it.
+        let accessorThunkSymbols = if let contextNode {
+            symbolIndexStore.objcThunkMemberSymbols(of: variableKind, for: interfaceNameString, node: contextNode, in: machO)
         } else {
-            symbolIndexStore.thunkAttributeMembers(of: .objCAttribute, for: interfaceNameString, in: machO)
+            symbolIndexStore.objcThunkMemberSymbols(of: variableKind, for: interfaceNameString, in: machO)
         }
-        for objcMember in objcMembers where !objcMember.isStatic {
-            names.remove(objcMember.memberName)
+        for thunkSymbol in accessorThunkSymbols {
+            guard let variableName = thunkSymbol.demangledNode.first(of: .variable)?.identifier else { continue }
+            names.remove(variableName)
+        }
+        // A stripped image keeps no `To` thunk symbol: there the class's ObjC
+        // method table is the only witness that a property is `@objc`.
+        if !names.isEmpty,
+           let qualifiedName = contextNode.flatMap({ NodeTypeNaming.nominalQualifiedName(ofDemangledRoot: $0) }),
+           let objcMemberTable = ObjCMembers.table(forSwiftClassQualifiedName: qualifiedName, in: machO) {
+            for symbol in accessorSymbols where objcMemberTable.member(forMemberSymbolNamed: symbol.name) != nil {
+                guard let variableName = symbol.demangledNode.first(of: .variable)?.identifier else { continue }
+                names.remove(variableName)
+            }
         }
         return names
     }
@@ -850,11 +871,14 @@ package struct ClassDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
     /// address' worth of unrelated folded symbols — that is a wrong name, not
     /// merely a missed one.
     package func validNode(for symbols: Symbols, visitedNodes: borrowing OrderedSet<StructuralNodeReferenceKey> = []) async throws -> NodeReference? {
-        let currentInterfaceName = try await _name(using: .options(.interfaceType)).string
+        // Without sugar: the descriptor of a class in an extension of
+        // `Array.Segment` reads as `[A].Segment.…`, a symbol as `Swift.Array.Segment.…`.
+        let nameOptions = DemangleOptions.interfaceType.subtracting(.synthesizeSugarOnTypes)
+        let currentInterfaceName = try await _name(using: .options(nameOptions)).string
         for symbol in symbols {
             guard let node = SymbolicDemangler.demangleSymbolReference(for: symbol, in: machO),
                   let declarationContextNode = node.declarationContextNode,
-                  await declarationContextNode.print(using: .interfaceType) == currentInterfaceName,
+                  await declarationContextNode.print(using: nameOptions) == currentInterfaceName,
                   !visitedNodes.contains(StructuralNodeReferenceKey(node)) else { continue }
             return node
         }

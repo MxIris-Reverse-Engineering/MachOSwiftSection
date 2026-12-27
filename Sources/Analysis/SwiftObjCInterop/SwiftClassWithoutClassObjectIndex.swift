@@ -203,6 +203,38 @@ package final class SwiftClassWithoutClassObjectIndex: @unchecked Sendable {
 
     // MARK: - Queries
 
+    /// The runtime names of the Objective-C protocols each class adopts, by the
+    /// offset of its descriptor: those its class data lists, then those of its
+    /// extensions in the image. A class adopting none has no entry.
+    ///
+    /// Adopting one leaves no Swift conformance record, so this is the only
+    /// trace of it. The compiler puts what an extension of the class's own
+    /// module adopts into the class data, but not for a class with a resilient
+    /// ancestor: that is a category, on the class's stub.
+    package func adoptedProtocolRuntimeNamesByDescriptorOffset(in machO: some MachORepresentableWithCache) -> [Int: [String]] {
+        let classes = classes(in: machO)
+        func protocolNames(readBy reader: some ObjCImplementationClassReading) -> [Int: [String]] {
+            var addedNamesByClassStubOffset: [Int: [String]] = [:]
+            if classes.contains(where: { $0.classStubOffset != nil }) {
+                for (classStubOffset, category) in reader.categoriesOnClassStubs() {
+                    addedNamesByClassStubOffset[classStubOffset, default: []] += reader.protocolNames(of: category)
+                }
+            }
+            var namesByDescriptorOffset: [Int: [String]] = [:]
+            for swiftClass in classes {
+                let declaredNames = swiftClass.readOnlyData(in: reader).map(reader.protocolNames(of:)) ?? []
+                let addedNames = swiftClass.classStubOffset.flatMap { addedNamesByClassStubOffset[$0] } ?? []
+                let names = (declaredNames + addedNames).filter { !$0.isEmpty }
+                if !names.isEmpty {
+                    namesByDescriptorOffset[swiftClass.descriptorOffset] = names
+                }
+            }
+            return namesByDescriptorOffset
+        }
+        guard let reader = machO.objcImplementationClassReader else { return [:] }
+        return protocolNames(readBy: reader)
+    }
+
     /// Every class of the image without a class object, in descriptor order.
     package func classes(in machO: some MachORepresentableWithCache) -> [SwiftClassWithoutClassObject] {
         storage(in: machO)?.classes ?? []
@@ -289,12 +321,12 @@ package final class SwiftClassWithoutClassObjectIndex: @unchecked Sendable {
             var classStubOffset: Int?
             if descriptor.layout.flags.isGeneric {
                 guard let genericContext = try descriptor.typeGenericContext(in: context),
-                      let patternOffset = genericContext.header.resolvedDirectOffset(from: \.defaultInstantiationPattern)
+                      let patternOffset = genericContext.header.resolvedDirectOffset(from: \.defaultInstantiationPattern, in: machO)
                 else { return nil }
                 let pattern = try GenericClassMetadataPattern.resolve(at: patternOffset, in: context)
                 // No extra-data pattern: a build without Objective-C interop.
                 guard let extraDataPattern = try pattern.extraDataPattern(in: context),
-                      let extraDataOffset = extraDataPattern.resolvedDirectOffset(from: \.pattern)
+                      let extraDataOffset = extraDataPattern.resolvedDirectOffset(from: \.pattern, in: machO)
                 else { return nil }
                 func offset(ofExtraDataWordAt wordOffset: UInt16) -> Int? {
                     let wordIndex = Int(wordOffset) - Int(extraDataPattern.layout.offsetInWords)
@@ -314,17 +346,17 @@ package final class SwiftClassWithoutClassObjectIndex: @unchecked Sendable {
                 // record; transient, like every other materialization.
                 let classWrapper = try Class(descriptor: descriptor, in: context)
                 guard let initialization = classWrapper.singletonMetadataInitialization,
-                      let metadataOffset = initialization.resolvedDirectOffset(from: \.incompleteMetadata)
+                      let metadataOffset = initialization.resolvedDirectOffset(from: \.incompleteMetadata, in: machO)
                 else { return nil }
                 if descriptor.hasResilientSuperclass {
                     // The field names the resilient pattern instead.
                     let pattern = try ResilientClassMetadataPattern.resolve(at: metadataOffset, in: context)
-                    guard let readOnlyDataOffset = pattern.resolvedDirectOffset(from: \.data) else { return nil }
+                    guard let readOnlyDataOffset = pattern.resolvedDirectOffset(from: \.data, in: machO) else { return nil }
                     kind = .resilientAncestry
                     classFlags = pattern.layout.classFlags
                     readOnlyData = try readOnlyDataTemplate(at: readOnlyDataOffset, in: machO)
-                    metaclassReadOnlyData = try pattern.resolvedDirectOffset(from: \.metaclass).flatMap { try instanceReadOnlyData(ofClassObjectAt: $0, in: machO) }
-                    classStubOffset = classWrapper.objcResilientClassStubInfo?.resolvedDirectOffset(from: \.stub)
+                    metaclassReadOnlyData = try pattern.resolvedDirectOffset(from: \.metaclass, in: machO).flatMap { try instanceReadOnlyData(ofClassObjectAt: $0, in: machO) }
+                    classStubOffset = classWrapper.objcResilientClassStubInfo?.resolvedDirectOffset(from: \.stub, in: machO)
                 } else {
                     guard !classObjectOffsets.contains(metadataOffset) else { return nil }
                     let classObject = try classObject(at: metadataOffset, in: machO)
@@ -361,7 +393,7 @@ package final class SwiftClassWithoutClassObjectIndex: @unchecked Sendable {
                 name = runtimeName
             }
             let usesSwiftReferenceCounting = classFlags & ClassFlags.usesSwiftRefcounting.rawValue != 0
-            let isNSObjectActor = descriptor.isActor && descriptor.resolvedDirectOffset(from: \.superclassType) != nil
+            let isNSObjectActor = descriptor.isActor && descriptor.layout.superclassType.isValid
             return Reading(
                 descriptor: descriptor,
                 kind: kind,

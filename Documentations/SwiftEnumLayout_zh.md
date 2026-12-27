@@ -350,7 +350,7 @@ Extra inhabitant 是 payload 类型永远不会产生的全宽位模式。**数�
 | `Bool` | 254 | 值 `2 … 255` |
 | 类 / `AnyObject` / 堆引用 | `0x7FFF_FFFF`（饱和） | 小的无效地址 `0x0, 0x1, 0x2, …` |
 | `UnsafeRawPointer` 家族 | 1 | 只有空指针 |
-| `String` | `0x7FFF_FFFF`（饱和） | 预留的 `_StringObject` 判别模式 |
+| `String` | `0x7FFF_FFFF`（饱和） | **第二个**字（`_object`）里的小的无效地址；第一个字（`_countAndFlagsBits`）不参与 |
 | Thick 函数（`() -> Void`） | 代码指针那个字上 `0x7FFF_FFFF` | 无效的函数地址 |
 | `Int`、`UInt8`、`Double`…… | 0 | — |
 | `weak` 引用 | 0 | — |
@@ -844,16 +844,16 @@ value = 0b10（tag 2）→ value 的 bit 0 → bit 6（掩码里最低的置位�
 |---|---|
 | 堆引用 | 递增的无效地址：`0x0`、`0x1`、`0x2`…… |
 | `Bool` | `2`、`3`、`4`…… |
-| `String` | 预留的 `_StringObject` 判别状态——实测：带 2 个 empty case 时，`e0` = 全零，`e1` = 第二个字 = `0x1` |
+| `String` | 第二个字里的堆引用序列——实测：带 2 个 empty case 时，`e0` = 全零，`e1` = 第二个字 = `0x1` |
 | Tagged multi-payload | tag byte 从全 1 往下递减：`0xFF`、`0xFE`…… |
 | Spare-bits multi-payload | tag bits 的模式从全 1 往下递减 |
 | No-payload enum | 从 `caseCount` 往上递增的值 |
 | Single-payload enum | payload 的模式序列，跳过已消耗的数量 |
-| 结构体/元组 | *XI 最多的那一个字段*的模式（见 `findXIElement`，[`Enum.cpp:199-222`](https://github.com/swiftlang/swift/blob/swift-6.3.3-RELEASE/stdlib/public/runtime/Enum.cpp#L199-L222)） |
+| 结构体/元组 | *XI 最多的那一个字段*的模式，一样多时取最前面的——平手很常见，因为指针的数量都饱和在同一个值（见 `findXIElement`，[`Enum.cpp:199-222`](https://github.com/swiftlang/swift/blob/swift-6.3.3-RELEASE/stdlib/public/runtime/Enum.cpp#L199-L222)） |
 
-模式是**递归复合**的：`Optional<Optional<Bool>>.none` 是 Bool 的模式 `#1`（= `3`，实测：`Bool??.none` = `[03]`、`.some(.none)` = `[02]`），因为内层 Optional 消耗了模式 `#0`。只拿着数量的公式生产不出这些字节——你要么持有各类型的具体约定（硬编码一套模型），要么持有活的 witness 代码。
+模式是**递归复合**的：`Optional<Optional<Bool>>.none` 是 Bool 的模式 `#1`（= `3`，实测：`Bool??.none` = `[03]`、`.some(.none)` = `[02]`），因为内层 Optional 消耗了模式 `#0`。只拿着数量的公式生产不出这些字节——你要么持有各类型的具体约定（硬编码一套模型），要么持有活的 witness 代码。本项目两样都有：已加载的镜像跑 witness，文件则按上表的约定推导，只差两行 multi-payload。
 
-这不是假想问题：真实二进制的 dump 里满是 empty case 模式为 `String` 判别状态或嵌套枚举编码的 single-payload enum。凡是从数量*编造*模式的工具，都会打印出貌似可信、实际错误的字节。诚实的选项只有本项目实现的那两条（3.6）：跑 witness（精确），或者明说“离线未解析”（诚实降级）。
+这不是假想问题：真实二进制的 dump 里满是 empty case 模式落在 `String` 第二个字或嵌套枚举编码里的 single-payload enum。凡是从数量*编造*模式的工具，都会打印出貌似可信、实际错误的字节。诚实的选项只有本项目实现的那三条（3.6）：跑 witness，按 payload 类型自己的规则推导，或者明说没有规则覆盖它。
 
 ### 3.5 `__swift5_mpenum` 描述符
 
@@ -888,7 +888,8 @@ SizeFlags           （高 16 位：内容大小，单位是 32 位字；最低�
 1. **优先拿编译器自己的答案**：`__swift5_builtin` 整型布局描述符（IRGen 算出的 size/stride/alignment/XI 原样照录）——和 RemoteInspection 信任的是同一来源。
 2. **没有就结构化计算**：payload 类型经镜像依赖闭包递归解析，`__swift5_mpenum` 的掩码喂给 `calculateMultiPayload`，而且——比官方离线实现更进一步——**spare-bits 的 XI 数量也结构化推导**（`TypeLowering.cpp` 从来不这么做；没有 builtin 描述符时它直接退回 tagged 的 XI）。
 3. **泛型枚举一律走 tagged 分支**——不管有没有实例化——和运行时对齐（2.7.1）。
-4. **对模式诚实降级**：single-payload 的 empty case，如果它具体的 XI 字节需要执行 witness 才能得到，就渲染成 “stored as the payload's extra-inhabitant pattern #N” 并明确标注*离线未解析*——绝不编造字节（3.4）。
+4. **按 payload 类型自己的规则给出模式**：`ExtraInhabitantBridge` 走一遍 payload 类型，给出 single-payload 的 empty case 的具体字节（3.4）——覆盖 `Bool`、引用、`String` 与标准库容器、指针、函数、metatype、existential、no-payload enum，以及由它们组成的结构体、元组和 single-payload enum，限 arm64 与 arm64e。只有它数出的 XI 数量与第 1 或第 2 步相同时才作答。
+5. **其余的诚实降级**：payload 是 multi-payload enum、从 C 导入的类型、可选的 `unowned(unsafe)` 引用，或带 witness table 的 `weak` / `unowned` 协议值时，渲染成 “stored as the payload's extra-inhabitant pattern #N” 并注明字节未知——绝不编造字节。连 payload 的**大小**都说不准时，整个布局都不给：payload 类型没有解析出来；它的存储没有留下记录（Swift 6.4 之前的编译器编出的泛型 `@_rawLayout` struct）；或者里面有个字段记成 `OpaquePointer`，而答案取决于它是不是真的——编译器把 C++ 的 foreign reference 也记成这样。
 
 ### 3.7 实现者的陷阱清单
 

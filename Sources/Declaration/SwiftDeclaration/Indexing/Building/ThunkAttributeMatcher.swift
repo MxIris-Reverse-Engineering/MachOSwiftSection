@@ -77,6 +77,30 @@ package enum ThunkAttributeMatcher {
         }
     }
 
+    /// `attribute` on each of `fields` one of whose accessors has the thunk
+    /// `mangledSuffix` spells. The accessors are the stored property's own, so
+    /// their names settle it without the thunks' member names.
+    package static func apply(
+        _ attribute: SwiftAttribute,
+        toFieldsWithThunkSuffix mangledSuffix: String,
+        in fields: inout [FieldDefinition],
+        symbolIndexStore: SwiftSymbolIndexStore,
+        in machO: some MachORepresentableWithCache
+    ) {
+        for fieldIndex in fields.indices where !fields[fieldIndex].attributes.contains(attribute) {
+            let hasThunk = fields[fieldIndex].accessors.contains { accessor in
+                var accessorSymbolName = accessor.symbol.name
+                if accessorSymbolName.hasSuffix("Tm") {
+                    accessorSymbolName.removeLast(2)
+                }
+                return symbolIndexStore.containsSymbol(named: accessorSymbolName + mangledSuffix, in: machO)
+            }
+            if hasThunk {
+                fields[fieldIndex].attributes.append(attribute)
+            }
+        }
+    }
+
     package static func apply(_ attribute: SwiftAttribute, toFunctionNamed name: String, in definitions: inout [FunctionDefinition]) {
         for definitionIndex in definitions.indices {
             if definitions[definitionIndex].name == name && !definitions[definitionIndex].attributes.contains(attribute) {

@@ -74,7 +74,8 @@ index(in:)
       ├─ recoverInitAccessorFieldNames(...)
       ├─ applyThunkAttributes(...)           // @objc / @nonobjc / distributed
       ├─ customObjCClassName                 // @objc(Name) / @_objcRuntimeName
-      ├─ applyObjCMembers(in:)               // ObjC method table joins
+      ├─ applyObjCThunkAttributes(to:...)    // @objc on the stored fields
+      ├─ applyObjCMembers(fields:in:)        // ObjC method table joins, stored fields included
       ├─ recoverFinalMembers(...)            // only when the dispatch tables allow it
       ├─ deduplicateSynthesizedProtocolMembers()
       ├─ orderedMembers                      // classOrdered or offsetOrdered
@@ -97,7 +98,7 @@ index(in:)
 
 ## ObjC 方法表给出的成员事实
 
-`FunctionDefinition` / `VariableDefinition` / `SubscriptDefinition` 各有一个 `objcMember: ObjCMember?`：这个成员实现的 ObjC 方法，含 selector、是否类方法、覆写的祖先（可空）、证据档位、selector 是否为源码里 `@objc(name)` 写出的。它由 `Building/ObjCMemberMatcher` 从 `SwiftThunkAnalysis.ObjCMembers` 的表 join 上来：函数按自己的符号名，属性与下标先按 getter 再按任一 accessor 符号，`init` 按 allocator 符号换 initializer 后缀。join 发生在两处：这里的 `applyObjCMembers`（`applyThunkAttributes` 之后、`recoverFinalMembers` 之前），以及 `SwiftDeclarationIndexer.indexExtensions()`（`__C` 类的 extension 与本镜像 Swift 类的 extension，见 [`ExtensionDefinition`](ExtensionDefinition.md)）。详见 [ObjCMemberRecovery.md](../../ObjCMemberRecovery.md)。
+`FunctionDefinition` / `VariableDefinition` / `SubscriptDefinition` / `FieldDefinition` 各有一个 `objcMember: ObjCMember?`：这个成员实现的 ObjC 方法，含 selector、是否类方法、覆写的祖先（可空）、证据档位、selector 是否为源码里 `@objc(name)` 写出的。它由 `Building/ObjCMemberMatcher` 从 `SwiftThunkAnalysis.ObjCMembers` 的表 join 上来：函数按自己的符号名，属性与下标先按 getter 再按任一 accessor 符号，`init` 按 allocator 符号换 initializer 后缀。join 发生在两处：这里的 `applyObjCMembers`（`applyThunkAttributes` 之后、`recoverFinalMembers` 之前），以及 `SwiftDeclarationIndexer.indexExtensions()`（`__C` 类的 extension 与本镜像 Swift 类的 extension，见 [`ExtensionDefinition`](ExtensionDefinition.md)）。详见 [ObjCMemberRecovery.md](../../ObjCMemberRecovery.md)。
 
 - **前两档**（`To` thunk 符号、thunk 代码引用到实现）是 join 上的：`isOverride` 与 `isClassMember` 都 OR 上 `objcMember?.isJoinedOverride`（覆写的类方法必须打 `class`）；联结上的成员缺 `.objc` 属性就补上（OS 框架 strip 掉了 `To` thunk 符号，方法表是 `@objc` 的唯一证据）；打印器在 `hasExplicitSelector` 时打 `@objc(selector)`。
 - **第三档**（只按名字）：表联结不上的覆写方法**始终**按名字归属一次，结果照样写进 `objcMember`（`evidence == .selectorName`），但**不写 `attributes`**——紧跟其后的 `final` 还原会把 `@objc` 读成 `@objc dynamic` 的证据，而用不用这一档是消费者还没下的裁决。定义自己的 `isOverride` / `isClassMember` 只认前两档。
@@ -137,7 +138,7 @@ SE-0400 的 init accessor 是 `AccessorKind.initAccessor`（符号后缀 `vi`，
 
 - 编译器把它的访问级别写死为 `internal`，只有 `@usableFromInline` 的才导出，所以优化过、链接时 dead-strip 的镜像里通常只剩导出的那几个，`hasInitAccessor == false` 不说明源码里没有。
 - 它在同名那组 accessor 里排最后（`accessors.first` 代表属性，例如它的 witness table 偏移），不参与成员排序（`OrderedMember.minSymbolOffset`：镜像留不留它随构建而变），也不算 `final` 恢复的证据（它从不进 vtable）。
-- 声明节点照旧取 getter 或 `borrow`；名字与某个存储字段相同的组照旧回折到字段上——SwiftUICore 为兼容旧客户端，在已改回存储属性的 `_GeometryActionModifier.value` 上留了一个同名函数。
+- 声明节点照旧取 getter 或 `borrow`；名字与某个存储字段相同的组照旧回折到字段上（同名的组不止一个时只折一个：两个文件可以各有一个 `private` 的同名属性，字段记录又不带判别符，所以取类型与字段相同的那组，其余仍是计算属性，见 `MemberDefinitionBuilder.storedPropertyIdentities`；枚举的字段是 case，不参加，`case title` 旁边的 `var title` 仍是属性）——SwiftUICore 为兼容旧客户端，在已改回存储属性的 `_GeometryActionModifier.value` 上留了一个同名函数。
 - 二进制不记录 `@storageRestrictions`：`initializedFieldNames` 只在类型有名叫 `_<属性名>`、类型与属性相同的存储字段时给出 `["_<属性名>"]`，其余为 `nil`，`accesses:` 从不还原。类型照 `StoredTypeMatching` 比：`weak` / `unowned` 先剥掉，`sending` 撇开。比较的类型取 init accessor 自己的符号，不取 getter 的：getter 可能被 `@_silgen_name` 钉在旧 mangling 上（SwiftUICore 的 `_GeometryActionModifier2.value` 少了 `@Sendable`）。
 - 规则在 SwiftInspection 的 `InitAccessorFieldInference.initializedFieldNames(ofInitAccessorSymbol:fieldNamed:)`；dump 直接读字段记录、对同一个符号套用同一条规则。`StoredTypeMatching` 也在 SwiftInspection，`@Observable` 展开的恢复与 wrapper attribute 的写法共用它。
 

@@ -265,13 +265,16 @@ extension SwiftDeclarationPrinter {
         @Dependency(\.swiftSymbolIndexStore) var symbolIndexStore
 
         guard let currentTypeNode = try? SymbolicDemangler.demangleContext(for: .type(.class(dumped.descriptor)), in: machO.context) else { return false }
-        let currentTypeName = currentTypeNode.print(using: .interfaceTypeBuilderOnly)
+        // Without sugar: the descriptor of an actor in an extension of
+        // `Array.Segment` reads as `[A].Segment.…`, a symbol as `Swift.Array.Segment.…`.
+        let nameOptions = DemangleOptions.interfaceTypeBuilderOnly.subtracting(.synthesizeSugarOnTypes)
+        let currentTypeName = currentTypeNode.print(using: nameOptions)
 
         for thunkSymbol in symbolIndexStore.symbols(of: .distributedThunk, in: machO) {
             let rootNode = thunkSymbol.demangledNode
             guard let functionNode = rootNode.children.first(where: { $0.kind != .distributedThunk }) else { continue }
             guard let contextNode = functionNode.children.first else { continue }
-            let thunkTypeName = Node.create(kind: .type, child: contextNode.materialize()).print(using: .interfaceTypeBuilderOnly)
+            let thunkTypeName = Node.create(kind: .type, child: contextNode.materialize()).print(using: nameOptions)
             if thunkTypeName == currentTypeName {
                 return true
             }
@@ -676,7 +679,7 @@ extension SwiftDeclarationPrinter {
                 for accessor in trackedMemberVariable.accessors {
                     if let accessorVTableOffset = accessor.vtableOffset {
                         renderConfiguration.optionalContent(.printVTableOffset) {
-                            renderConfiguration.vtableOffsetComment(slotOffset: accessorVTableOffset, label: accessor.kind.addressLabel)
+                            renderConfiguration.vtableOffsetComment(slotOffset: accessorVTableOffset, label: accessor.vtableOffsetBase.qualifier(with: accessor.kind.addressLabel))
                         }
                     }
                     if let addressString = memberAddressString(forOffset: accessor.symbol.offset) {
@@ -701,7 +704,7 @@ extension SwiftDeclarationPrinter {
                     for accessor in field.accessors {
                         if let accessorVTableOffset = accessor.vtableOffset {
                             renderConfiguration.optionalContent(.printVTableOffset) {
-                                renderConfiguration.vtableOffsetComment(slotOffset: accessorVTableOffset, label: accessor.kind.addressLabel)
+                                renderConfiguration.vtableOffsetComment(slotOffset: accessorVTableOffset, label: accessor.vtableOffsetBase.qualifier(with: accessor.kind.addressLabel))
                             }
                         }
                     }
@@ -711,15 +714,10 @@ extension SwiftDeclarationPrinter {
                 // stays silent — "not checked", never "confirmed exported"; the
                 // header digest states this explicitly. The same two exemptions
                 // as `renderMember`: `override` accessors link through the
-                // parent's dispatch thunk, and an `@objc` accessor (identified
-                // by its `To` thunk's presence in the symbol population)
-                // dispatches through objc_msgSend.
-                if !isEnum, configuration.printExportStatus, !field.accessors.isEmpty, !field.isOverride {
-                    @Dependency(\.swiftSymbolIndexStore) var symbolIndexStore
-                    let hasObjCEntryPoint = field.accessors.contains { symbolIndexStore.containsSymbol(named: $0.symbol.name + "To", in: machO) }
-                    if !hasObjCEntryPoint, exportVerdict(forSymbolNames: field.accessors.map(\.symbol.name)) == false {
-                        renderConfiguration.exportStatusComment()
-                    }
+                // parent's dispatch thunk, and an `@objc` accessor dispatches
+                // through objc_msgSend.
+                if !isEnum, configuration.printExportStatus, !field.accessors.isEmpty, !field.isOverride, !field.isObjC, exportVerdict(forSymbolNames: field.accessors.map(\.symbol.name)) == false {
+                    renderConfiguration.exportStatusComment()
                 }
             }
             let substitutedTypeNode: Node? = {

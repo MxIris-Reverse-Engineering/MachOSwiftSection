@@ -38,6 +38,18 @@
 | `.index` | 1 | 序号数字 | 3337 处 |
 | `.opaqueTypeDescriptorSymbolicReference` | 2 | `opaque type symbolic reference 0x…` | 16 处 |
 
+2026-12-26 又补了五个，都按判据 1，由代码库体检发现：
+
+| kind | 渲染成 | 在哪里出现 |
+|---|---|---|
+| `.compileTimeLiteral` | `_const T` | AppIntents 的参数，一份 interface 里有 1,944 行因此少了参数类型 |
+| `.constValue` | `@const T` | 同一写法的新拼法，未见实例 |
+| `.noDerivative` | `@noDerivative T` | 可微函数的参数，未见实例 |
+| `.builtinFixedArray` | `Builtin.FixedArray<4, Element>` | libswiftCore 的 `InlineArray` |
+| `.builtinBorrow` | `Builtin.Borrow<T>` | libswiftCore 的 `Ref` |
+
+`.builtinFixedArray` 原来归在「没有出现过，不实现」，理由是常驻测试会在它出现时变红。它没有变红：那个测试扫的镜像里没有 libswiftCore。前两个则根本没进过那份候选清单，因为清单是照类型 kind 列的，而它们是参数上的修饰。
+
 另外三处不是 kind 缺失，但属于同一类「interface 独有、dump 正确」的 parity 问题：
 
 - **`printOpaqueType` 印错了孩子**：印 child 2（泛型实参表）而不是引用本身，于是单实参引用渲染成 conforming type 自己（`typealias B = ProbeClient.Outer`）——一个真实、全限定、错误的类型。改为**委托上游 printer**：child 0 是 entity 节点，类型打印器一个都不认，开写会印出 `<<opaque return type of >>`（中间是空的），比原状更糟；委托则天然与 dump 逐字一致。`.opaqueReturnTypeOf` 同理。（2026-09-18 起 `printOpaqueType` 先把按名字的引用拼成 textual interface 的 `@_opaqueReturnTypeOf("$s…", n) __<实参>`——签名里的引用永远是名字形式，不需要镜像——owner 命不了名时才委托上游；见 [OpaqueReturnTypeResolution.md](OpaqueReturnTypeResolution.md) §1.5。）
@@ -55,6 +67,16 @@
 **节点自己就说了哪个是 pack，不需要推断。** `packExpansion` 有两个 children：child 0 是 pattern，child 1 是 **count type**——驱动这次展开的那个 pack。mangling 把三者依次写出来（`x_q_t` `q_` `Qp` = pattern、count type、展开算子）。所以 `repeat (T, each U)` 的 count type 就是 `U`，它正是要加 `each` 的那个，而 `T` 原样不动。
 
 （这一点最初判断错了：第一版按「pattern 里只有一个 distinct 参数时那个必然是 pack」的启发式做，`repeat (T, each U)` 因为有两个参数而整个放弃。用户追问才发现 count type 一直摆在那里。行为上新做法严格更强，且更简单——不用扫 pattern。）
+
+### 没有列出参数的签名：问类型自己的描述符
+
+extension 头的 `where` 逐条约束打印，每条用一个新的打印器，手里没有名字表，于是 `extension Bundle where repeat each A: P` 印成 `where A: P`。`dependentGenericParamPackMarker` 帮不上忙：编译器只给签名列出来的参数写它，而 extension 的签名只在被扩展类型恰好有一个无约束参数时才列参数（`ASTMangler::gatherGenericSignatureParts`），`extension Table where repeat each Column: P`（`Table<Key, each Column>`）的符号里没有标记，成员在自己的约束里提到外层类型的 pack 时也没有。
+
+所以哪些参数是 pack 从类型自己的描述符读：`ParameterPackIndex`（SwiftInspection）按镜像记下作用域里有 pack 的类型和这些 pack 的名字，按类型的印刷名查；打印 extension 头和成员时把名字交给打印器作名字表的初值。别的镜像的类型查不到，换两处问：conformance 的约束看要求上的 `isPackRequirement`；声明了类型的 extension 查它声明的类型，那些类型的作用域里也有被扩展类型的参数（SwiftUI 在 SwiftUICore 的 `TupleContent` 上就是这样）。extension 里只有方法、属性的，两处都问不到，照普通参数印。
+
+第一版的做法是把标记补进从描述符还原的签名（`SymbolicDemangler.buildGenericSignature`），审查时发现它会丢成员：签名也是嵌套类型名字的一部分，补了标记，`Table` 的约束 extension 里声明的类型就和它成员的符号对不上了。
+
+主语不是裸参数时照使用位置加括号：`repeat (each A).Element: P`。同类型约束两边在同一次展开里，只写一个 `repeat`：`repeat (each A).Mark == (each A1).Mark`。pack 已经在约束里面自己展开的不算（`A.Element == (repeat (each B))`），那是一条约束，不是每个元素一条。
 
 ### 多个 pack：两个来源正好互补
 
@@ -111,7 +133,7 @@ count type 只点名一个 pack，所以 `repeat (each A, each B)` 单靠它不�
 |---|---|---|
 | 声明 | `<each A>` | 签名的 `dependentGenericParamPackMarker` |
 | 使用 | `repeat (each A)` | 展开节点的 count type |
-| where 子句 | `where repeat each A: P` | 签名记下的名字表 |
+| where 子句 | `where repeat each A: P` | 签名记下的名字表，加上外层类型描述符里的 pack |
 
 **where 子句不加括号**，与使用位置不同：subject 是裸参数，后面没有任何后缀，`each` 没有可越过的东西。这也让函数与类型的 where 子句拼写终于一致（类型那侧一直是 `where repeat each A: StyleCtx`）。
 

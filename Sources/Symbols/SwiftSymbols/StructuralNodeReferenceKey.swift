@@ -102,6 +102,37 @@ public struct StructuralNodeReferenceKey: Hashable {
         }
     }
 
+    /// Whether `reference` names the declaration this key's type is — see
+    /// ``NodeReference/namesSameDeclaration(as:)``. Wider than equality, so it
+    /// is no key relation: it answers a search over the entries of one bucket.
+    package func namesSameDeclaration(as reference: NodeReference) -> Bool {
+        switch storage {
+        case .reference(let ownReference):
+            return reference.namesSameDeclaration(as: ownReference)
+        case .queryNode(let node):
+            return reference.namesSameDeclaration(as: node)
+        }
+    }
+
+    /// See ``DemanglingNode/bindsEnclosingArguments``.
+    package var bindsEnclosingArguments: Bool {
+        switch storage {
+        case .reference(let reference):
+            return reference.bindsEnclosingArguments
+        case .queryNode(let node):
+            return node.bindsEnclosingArguments
+        }
+    }
+
+    package func print(using options: DemangleOptions) -> String {
+        switch storage {
+        case .reference(let reference):
+            return reference.print(using: options)
+        case .queryNode(let node):
+            return node.print(using: options)
+        }
+    }
+
     @_spi(Internals)
     public func hash(into hasher: inout Hasher) {
         switch storage {

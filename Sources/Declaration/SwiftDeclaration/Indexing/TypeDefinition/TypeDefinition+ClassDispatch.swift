@@ -20,7 +20,7 @@ extension TypeDefinition {
         let classWrapper = try Class(descriptor: classDescriptor, in: machO.context)
         var visitedNodes: OrderedSet<StructuralNodeReferenceKey> = []
         let typeNode = try SymbolicDemangler.demangleContext(for: .type(.class(classWrapper.descriptor)), in: machO.context)
-        let vtableBaseOffset = classWrapper.vTableDescriptorHeader.map { Int($0.layout.vTableOffset) }
+        let vtableStart = VTableStart(of: classWrapper, in: machO.context)
         lookups.canRecoverFinalMembers = classWrapper.vTableDescriptorHeader != nil && !classDescriptor.isActor
 
         // Build offset-based fallback lookups. Uniqueness must be checked against
@@ -34,24 +34,24 @@ extension TypeDefinition {
         // without one is SKIPPED, never a reason to abandon the type.
         var implementationOffsetCounts: [Int: Int] = [:]
         for descriptor in classWrapper.methodDescriptors {
-            guard let implementationOffset = descriptor.implementationOffset else { continue }
+            guard let implementationOffset = try? descriptor.implementationAddress(in: machO.context) else { continue }
             implementationOffsetCounts[implementationOffset, default: 0] += 1
         }
         for descriptor in classWrapper.methodOverrideDescriptors {
-            guard let implementationOffset = descriptor.implementationOffset else { continue }
+            guard let implementationOffset = try? descriptor.implementationAddress(in: machO.context) else { continue }
             implementationOffsetCounts[implementationOffset, default: 0] += 1
         }
         for descriptor in classWrapper.methodDefaultOverrideDescriptors {
-            guard let implementationOffset = descriptor.implementationOffset else { continue }
+            guard let implementationOffset = try? descriptor.implementationAddress(in: machO.context) else { continue }
             implementationOffsetCounts[implementationOffset, default: 0] += 1
         }
         for (index, descriptor) in classWrapper.methodDescriptors.enumerated() {
-            guard let implementationOffset = descriptor.implementationOffset else { continue }
+            guard let implementationOffset = try? descriptor.implementationAddress(in: machO.context) else { continue }
             // Only use offset-based fallback for globally unique implementation addresses
             if implementationOffsetCounts[implementationOffset] == 1 {
                 lookups.implementationOffsetDescriptorLookup[implementationOffset] = .method(descriptor)
-                if let vtableBaseOffset {
-                    lookups.implementationOffsetVTableSlotLookup[implementationOffset] = vtableBaseOffset + index
+                if let vtableStart {
+                    lookups.implementationOffsetVTableSlotLookup[implementationOffset] = vtableStart.slot(at: index)
                 }
             }
         }
@@ -78,8 +78,8 @@ extension TypeDefinition {
             visitedNodes.append(StructuralNodeReferenceKey(node))
             let joinKey = OverrideSymbolMatcher.memberJoinKey(for: node, in: machO.context)
             lookups.methodDescriptorLookup[joinKey] = .method(descriptor)
-            if let vtableBaseOffset {
-                lookups.vtableOffsetLookup[joinKey] = vtableBaseOffset + index
+            if let vtableStart {
+                lookups.vtableSlotLookup[joinKey] = vtableStart.slot(at: index)
             }
         }
         var parentVTableCache = ParentClassVTableCache()
@@ -97,8 +97,8 @@ extension TypeDefinition {
             let joinKey = OverrideSymbolMatcher.memberJoinKey(for: node, in: machO.context)
             lookups.methodDescriptorLookup[joinKey] = .methodOverride(descriptor)
 
-            if let vtableSlot = try? parentVTableCache.slotIndex(for: descriptor, in: machO.context) {
-                lookups.vtableOffsetLookup[joinKey] = vtableSlot
+            if let vtableSlot = try? parentVTableCache.slot(for: descriptor, in: machO.context) {
+                lookups.vtableSlotLookup[joinKey] = vtableSlot
             }
         }
         for descriptor in classWrapper.methodDefaultOverrideDescriptors {
@@ -146,7 +146,7 @@ extension TypeDefinition {
              nil:
             return nil
         }
-        guard let implementationOffset = descriptor.implementationOffset,
+        guard let implementationOffset = try? descriptor.implementationAddress(in: machO.context),
               let implementationSymbolName = attributedMember.implementationSymbolName else { return nil }
         // An async method's slot holds its async function pointer — the `Tu`
         // constant a caller reads the context size from — not its code; the
@@ -161,7 +161,7 @@ extension TypeDefinition {
         do {
             // Annotated: the optional-returning overload reads another shape.
             let asyncFunctionPointer: AsyncFunctionPointer = try AsyncFunctionPointer.resolve(at: offset, in: machO.context)
-            return asyncFunctionPointer.resolvedDirectOffset(from: \.function)
+            return try asyncFunctionPointer.functionAddress(in: machO.context)
         } catch {
             return nil
         }

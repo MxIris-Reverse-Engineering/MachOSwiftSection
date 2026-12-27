@@ -36,12 +36,13 @@ extension TypeDefinition: OnceIndexedDefinition {
         var symbolIndexStore
 
         var indexedFields = try indexedFieldDefinitions(in: machO)
-        let fieldNames = Set(indexedFields.map(\.name))
         let dispatchLookups = try classDispatchLookups(in: machO)
 
+        let hasMemberSymbols = try namesDeclaredType(in: machO)
         let storedPropertyAccessorsByFieldName = indexMembers(
-            fieldNames: fieldNames,
+            fields: indexedFields,
             dispatchLookups: dispatchLookups,
+            hasMemberSymbols: hasMemberSymbols,
             symbolIndexStore: symbolIndexStore,
             in: machO
         )
@@ -52,7 +53,10 @@ extension TypeDefinition: OnceIndexedDefinition {
         recoverInitAccessorFieldNames(fields: indexedFields)
 
         // Cross-reference @objc and @nonobjc thunk symbols with built definitions
-        applyThunkAttributes(symbolIndexStore: symbolIndexStore, typeName: typeName.name, typeNode: typeName.node, in: machO)
+        if hasMemberSymbols {
+            applyThunkAttributes(symbolIndexStore: symbolIndexStore, typeName: typeName.name, typeNode: typeName.node, in: machO)
+        }
+        applyObjCThunkAttributes(to: &indexedFields, symbolIndexStore: symbolIndexStore, in: machO)
 
         // The ObjC runtime name the source chose, if it chose one (evolution
         // proposal `objc-custom-class-name`): no symbol carries it, the class
@@ -70,7 +74,7 @@ extension TypeDefinition: OnceIndexedDefinition {
         // before it — plus `override` where an ancestor implements the
         // selector and the explicit selector where the compiler would have
         // derived another.
-        applyObjCMembers(in: machO)
+        applyObjCMembers(fields: &indexedFields, in: machO)
 
         if dispatchLookups.canRecoverFinalMembers {
             recoverFinalMembers(fields: &indexedFields, symbolIndexStore: symbolIndexStore, in: machO)
@@ -108,6 +112,20 @@ extension TypeDefinition: OnceIndexedDefinition {
         applyObjCProtocolAdoption(in: machO)
     }
 
+    /// Whether this definition goes by the name its descriptor declares, and
+    /// not by one a specialization bound arguments to.
+    ///
+    /// The image's symbols declare the members of the generic type in terms of
+    /// its parameters: `init(value: A)` says nothing about `Box<Int>`. A
+    /// specialization named by its arguments therefore takes none of them, and
+    /// has its header and stored properties
+    /// (`Documentations/Internal/OfflineGenericSpecialization.md`). One made
+    /// without the arguments' names keeps the generic type's name and members.
+    private func namesDeclaredType(in machO: some MachOSwiftSectionRepresentableWithCache) throws -> Bool {
+        guard isSpecialized else { return true }
+        return try typeContextDescriptorWrapper.typeName(in: machO.context) == typeName
+    }
+
     /// The type's stored fields, read from its field descriptor. Carries no
     /// accessor facts yet — `foldStoredPropertyAccessors(_:into:)` adds those
     /// once the members are built.
@@ -122,9 +140,9 @@ extension TypeDefinition: OnceIndexedDefinition {
         // deduplicate within one type.
         // A field whose type is a kind-9 accessor reference (its mangling
         // needs a runtime the deployment target predates — a `~Copyable`
-        // generic, say) is read offline through the same thunk reader the
-        // opaque-type path uses; the thunk's arguments are this type's own
-        // generic arguments.
+        // generic, say) is read through the same thunk reader the opaque-type
+        // path uses, a loaded image's in the file it was loaded from; the
+        // thunk's arguments are this type's own generic arguments.
         let ownerGenericContext = try typeContextDescriptor.genericContext(in: machO.context)
         let accessorThunkOwnerLayout = AccessorThunkOwnerLayout(
             genericContext: ownerGenericContext,

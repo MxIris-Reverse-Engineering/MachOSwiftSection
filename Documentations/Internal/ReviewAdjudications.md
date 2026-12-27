@@ -294,6 +294,7 @@
 - **与 main 基线对比**：旧写法在 `next` 上就存在，本 PR 只是新增了权威取值口而没有收编。
 - **为什么延后**：14 处分布在三个模块的热路径上，每处都要过一遍渲染 A/B 才敢合；与本 PR 的目标（分层）无关，捆进来只会拖大 review 面。已确认不产生功能分裂：两种写法等价，分裂只是「读代码时要认两种形状」。
 - **复审条件**：单独开一个「收编 `implementationOffset`」的清理批次（轻量档提案即可），逐字节 A/B 后合入；届时本条关闭。
+- **2026-12-26 补记**：`implementationOffset` 一族已标弃用（不带读取器，算不对排在零填充内存之后的目标），收编的目标改为 `implementationAddress(in:)`。
 
 ---
 
@@ -539,6 +540,7 @@
 - **为什么暂不修**：每个镜像只在进程内第一次遇到它的私有类型时付一次。RuntimeViewer 浏览的镜像本来就会建符号库，额外的代价主要落在「只出现在泛型实参里」的镜像上。没有测量数据就去改缓存策略（按镜像限额、LRU）是盲调。提案 0050 的决策日志接受了首次查询的代价，但没有讨论驻留多久。
 - **既往修复**：无。
 - **复审条件**：① 在 RuntimeViewer 里测到它明显拖慢首次显示或抬高常驻内存；② 核实 iOS 设备 cache 在进程内确实建出空表，那就应当在建库之前先判断镜像有没有本地符号。
+- **追记（2026-12-22）**：条件 ② 的前半已从文件核实：iOS 15 至 27.2 的设备 cache 里，镜像的本地符号名全是 `<redacted>`，真名只在不映射进进程的 `.symbols` 文件里（MachOKitExtensions 提案 `device-cache-local-symbols`）。从文件读时已能取到真名；进程内建出的表有多空、代价多大仍没有在真机上测，裁决不变。
 
 ---
 
@@ -1420,6 +1422,7 @@
   - 不一致时也给不出错名：表里每一项的名字都是从**它的键那个文件偏移上的字节**读出来的（类对象、`class_ro_t` 的槽都按 `classObject.offset` 读）。查表拿真实的文件偏移去找，命中的那一项读的正是这个地址上的字节，也就是被问的那个类；对不上就是查不到，答 `nil`、留占位，符合「认不出就留占位」。只有一种情况会叫出不该叫的名字：查的地址上根本不是类对象、它的文件偏移又恰好等于某个错位的键——这要求 thunk 把一个不是类的地址交给 `swift_getObjCClassMetadata`，编译器不会这样生成。
 - **与基线对比**：表是本分支第 10 步加的；口径问题本身在 MachOObjCSection。
 - **处理**：本库不改。顺带记下上游问题：MachOObjCSection 对链式 fixup、`__TEXT` 不在 0、文件布局与内存布局不同步的可执行文件，会从错误的文件偏移读类对象（应先把运行时偏移加上首选加载地址再换文件偏移），`objc dump` 也受影响；本库的读法在那种文件上只会少认出类，不会认错。
+- **2026-12-26 补记**：这个上游问题已修（MachOObjCSection `fix/late-segment-method-lists-implementation`，下一个版本带上），`classObject.offset` 在这种文件上也是真正的文件偏移，两边口径一致；误报的结论不变。
 - **既往修复**：无。
 - **代码锚点**：`Sources/Analysis/SwiftObjCInterop/ObjCRuntimeNames.swift` 的 `classRuntimeNamesByClassObjectOffset(in:)`；`Sources/Analysis/SwiftThunkAnalysis/Resolution/MachOThunkEnvironment.swift` 的 `objCClassRuntimeName(at:)`；MachOObjCSection `MachOFile+ObjectiveC.swift` 的 `_readClasses`、`Extension/MachOFile+.swift` 的 `resolveRebase(_:)`。
 - **复审条件**：表的名字改成不从键所在的字节读（例如改由别的来源配对名字），或 MachOObjCSection 修了上游问题之后 `classObject.offset` 的口径变成虚拟偏移——那时两边要统一成地址作键。
@@ -1473,3 +1476,162 @@
 - **为什么不修**：`==` 只给 `CommandRequestMappingTests` 比较命令行映射出的请求用，漏一个字段的后果是测试里两个不同的请求被判相等、某条映射测试失去区分力，不影响产品行为；用 `Mirror` 数存储属性的绊线测试要随字段数改，维护成本不比它防的错小。
 - **既往修复**：无。
 - **复审条件**：`DumpRequest` 的 `Equatable` 被测试以外的代码用上（例如宿主拿它判断请求是否变化、要不要重跑），就改成按字段分组的结构，让编译器再合成 `==`。
+
+---
+
+## A120 — 读进程内 thunk 时，按依赖文件的键建的缓存没有主人（2026-12-23 in-process-accessor-thunks-from-file 自审第 1 轮 R1-2，**不修**）
+
+- **裁决**：属实，不在这条分支上修；提案后续项里记着。
+- **发现**：`LoadedImageThunkAnswers` 只为 thunk 所在的文件登记主人。读 thunk 途中，`MachOThunkEnvironment.exportedSymbolNames(atAddress:in:)`、外部描述符的展开会按别的文件的键建导出名表和符号表，提问镜像释放后没人清。
+- **复现**：读代码可证。进程内读 SwiftUI 的 13 条泛型 conformer，会留下 SwiftUICore 等文件的条目。
+- **与基线对比**：离线读法在基线上就有同样的缺口（indexer 只认领自己准备的镜像）；进程内以前不读文件，所以在进程内是新出现的。
+- **为什么不修**：条目按文件的键存，再读还是用这一份，所以总量以「被引用到的依赖文件数」为限，不随打开的镜像增长；宿主在内存压力下调 `evictImagesWithoutLiveOwners()` 就会清掉。要精确归属，得让 `SharedCacheRegistry` 能列出一段时间里新建的条目，这要改 MachOKitExtensions 并发版。
+- **同一根源的另一种（第 2 轮 R2-6，推测）**：某个缓存组在读文件途中才首次注册，随后宿主又用 `MachOFile` 的 indexer 打开同一个文件；进程内的表先释放时看到还有主人、跳过清理，indexer 后释放时又只清自己认领的组，这一条就留下了。没有实际命中的例子，同样要等注册表改设计。
+- **复审条件**：有宿主实测到这部分内存成为问题；或 `SharedCacheRegistry` 为「晚注册的组」改设计时，一并处理。
+
+---
+
+## A121 — `AccessorThunkIdentity` 不含是哪个文件，两个独立文件的 thunk 偏移相同会串（2026-12-23 in-process-accessor-thunks-from-file 自审第 1 轮 R1-7，**先判不修，同日已修**）
+
+- **裁决**：第 1 轮判「属实、概率极低、不修」；第 2 轮 R2-1 指出同一个身份还会反过来出错（一个 thunk 有两个身份），两处一并修掉。
+- **发现**：候选账本与分支选择以「坐标种类加数字」认 thunk。① 两个独立文件的 thunk 偏移恰好相同时会被当成一个；② 同一个 thunk 先按进程地址、后按文件偏移碰到时会被当成两个，注释多出一组，选另一支时只换一处，印出哪个系统上都不存在的类型。
+- **处理**：身份改为「代码在磁盘上的位置」：cache 里的是哪份 cache 加偏移（一个镜像的读取器会跟着引用读到别的镜像里的 thunk，所以不能用镜像），独立文件是文件的 UUID 加偏移；没有文件可读的才用进程地址。回归测试 `NestedLoadedThunkTests.aThunkMetByBothReadersIsOneThunk`。
+
+---
+
+## A122 — 文件与答案按加载地址记住，镜像卸载后地址被复用会答错（2026-12-23 in-process-accessor-thunks-from-file 自审第 1 轮 R1-8，**误报**）
+
+- **裁决**：触发条件不成立。
+- **发现**：`dlclose` 掉 thunk 所在的镜像，另一个镜像加载到同一地址，旧答案会用到新镜像上。
+- **为什么是误报**：dyld 从不卸载带 Swift 的镜像，`MH_BUNDLE` 也不例外（dyld 源码 `common/MachOAnalyzer.cpp` 的 `MachOAnalyzer::neverUnload()`：「Policy: images with ObjC or Swift are never unloaded except MH_BUNDLE *without* Swift can be unloaded」），而有 thunk 的镜像一定是 Swift 镜像。
+- **复审条件**：dyld 改了这条策略；或有宿主用私有的 `RTLD_UNLOADABLE` 标志加载 Swift 镜像。
+
+---
+
+## A123 — `SharedLoadedImageFile` 用锁加弱引用字典找文件，不用 `SharedCache`（2026-12-23 in-process-accessor-thunks-from-file 自审第 2 轮 R2-3，**有意设计**）
+
+- **裁决**：不改用 `SharedCache`；字典里的空表项已改为随文件一起删掉。
+- **发现**：`AGENTS.md` 要求「Every per-image cache is a `SharedCache` … never a hand-written lock plus `[key: value]` dictionary」，而 `SharedLoadedImageFile.filesByImageHeader` 是一把锁加 `[镜像 header: 弱引用]`。
+- **与基线对比**：本分支引入。
+- **为什么不改**：那条规则防的是「没人清的强引用」。`SharedCache` 的条目由键对应镜像的主人清掉，而这里的键是 thunk 所在的镜像，往往没有主人：SwiftUI 的 witness 用到 SwiftUICore 的 thunk，而 SwiftUICore 可能从没被打开过，条目就会留到进程结束，正是这个类型要避免的。这张表只用来让几张答案表找到同一个对象，自己不让它活着；最后一张答案表没了，对象析构，表项随之删掉（`LoadedImageThunkAnswersTests.aFileTwoTablesReadLosesItsCachesWithTheLastOfThem`）。
+- **复审条件**：`SharedCache` 支持弱引用条目，或支持「由使用者共同持有」的条目。
+
+---
+
+## A124 — `SharedLoadedImageFile` 析构与重新打开之间的两处时序（2026-12-23 in-process-accessor-thunks-from-file 自审第 3 轮 R3-3、R3-4，**推测、无法复现，已从结构上排除**）
+
+- **裁决**：两处都只由读代码推出，没有能变红的测试；因为改法就是换一个判断依据，一并改了。
+- **发现**：① `deinit` 在表锁内把弱引用取成强引用，若那恰好是新对象的最后一份引用，会在锁内析构并重入同一把锁，进程被系统终止；② 旧文件的引用已归零、`deinit` 还没把注销排进队列时，另一线程重新打开同一文件，等不到旧主人注销，晚注册的缓存组会漏清。
+- **处理**：表项改为带着文件的主人（`LoadedImageFileCacheOwnership`），`deinit` 按主人认自己的表项，不碰文件的引用；重新打开时替旧主人先排上注销，再等它完成，注销只生效一次。
+- **测试**：`LoadedImageThunkAnswersTests.aFileGivenUpWhileItIsOpenedAnewLeavesNothingBehind` 让释放与重新打开并发 200 次，它在改之前也通过，只作防护，不算复现。
+- **复审条件**：有人在这两处实际遇到崩溃或缓存残留。
+
+---
+
+## A125 — 函数类型参数的 `@autoclosure` 经 accessor thunk 读出时丢掉（2026-12-25 代码库体检，**有意设计**）
+
+- **裁决**：不修（2026-12-26，用户确认）。
+- **发现**：`ThunkFunctionTypeDecoding` 已经把这一位读进 `Parameter.isAutoclosure`，`ThunkTypeNodeBuilder.swift:247-255` 建节点时不用它，字段类型 `(@autoclosure () -> Int) -> Void` 经 thunk 读出时印成 `(() -> Int) -> Void`。
+- **复现 / 是否误报**：属实。同一类型直接从 mangled name 读时会印 `@autoclosure`，两条路径不一致。
+- **与 main 基线对比**：`6fee530e`（2026-12-09，提案 0120）引入，`main` 与 0.29.0 都有。
+- **为什么不修**：提案 0120 有意照运行时的写法：运行时把函数类型的 metadata 变回名字时也不留这一位（`Demangle.cpp` 的 `MetadataKind::Function` 分支）。进程内路径采用运行时的答案，离线单独保留它，两条路径的结果就会不同。要触发它，字段类型得既由 thunk 构造、又含 `@autoclosure` 参数，极少见。
+- **既往修复**：无。
+- **复审条件**：遇到真实样本，或进程内路径不再采用运行时的答案。
+
+---
+
+## A126 — 父类约束写在协议上的 `unowned` existential，`isBitwiseTakable` 说成 false（2026-12-26 体检修复的审查第 2 轮 R2-9，**不修**）
+
+- **裁决**：不修。
+- **发现**：`class NativeBase {}`、`protocol Bounded: NativeBase {}`、`unowned var x: any Bounded`，进程内的 `Type Layout` 说这个字段不可按位搬移，实际可以。编译器把协议自己的父类约束也算进去，判为 Swift 原生计数；运行时的 existential metadata 只记写在类型里的父类（`any NativeBase & Bounded`），`RuntimeFieldLayoutBackend.isReferenceCountedBySwiftAlone` 读的是它。
+- **复现 / 是否误报**：由读码与编译器源码（`MetadataRequest.cpp` 的 `explicitSuperclass`）得出，没有实编。
+- **与基线对比**：基线上所有 `unowned` 字段都印引用本身的布局，这一位对 Objective-C 对象是错的；本分支改对了其余写法，只剩这一种。
+- **为什么不修**：大小、步长、extra inhabitant 数都对，默认注释不印这一位，只有内置的 verbose 模板和用了 `${isBitwiseTakable}` 的自定义模板才看得到；要改对得沿每个协议的继承链读父类约束，还要跨镜像。
+- **既往修复**：无。
+- **复审条件**：有宿主靠这一位作判断。
+
+---
+
+## A127 — 条件可复制的空泛型 struct 被当成「没有记录的存储」拒绝（2026-12-26 optional-none-encoding 自审第 2 轮，**有意设计**）
+
+- **裁决**：不修。
+- **发现**：`struct Tag<T: ~Copyable>: ~Copyable {}` 加 `extension Tag: Copyable where T: Copyable {}` 确实是空的，问它的 `nil` 或 extra inhabitant 却得到 `unrecordedStorage`。
+- **复现 / 是否误报**：属实。这种类型的描述符同样置 `hasInvertibleProtocols`，又没有字段记录，和 Swift 6.4 之前编译器编出的泛型 `@_rawLayout` struct 分不出来。
+- **与基线对比**：本分支引入，只影响新接口与 `--emit-enum-layout`。
+- **为什么不修**：把 `@_rawLayout` 类型当成空的会给出错误的字节，使用方会照着改写代码；答「不知道」只是少一条信息。
+- **复审条件**：二进制里出现能区分两者的事实。
+
+---
+
+## A128 — 字段记成 `OpaquePointer` 时，枚举注释里的「leftover extra inhabitants」可能偏小（2026-12-26 optional-none-encoding 自审第 3 轮，**接受**）
+
+- **裁决**：不修。
+- **发现**：编译器把 C++ foreign reference 的字段也记成 `OpaquePointer`（`GenReflection.cpp` 的 `FieldTypeMetadataBuilder.addField`）。`enum { case node(该类型), none }` 两种读法给出的字节相同，照常打印，但剩余 extra inhabitant 的个数按 `OpaquePointer` 算成 0，实际是 `0x7FFFFFFE`。
+- **同一情形的另一处**：`StaticOptionalLayout` 的 `layout` 与 `wrappedLayout` 里，`extraInhabitantCount` 同样是下限；公开注释写明了，并提醒要问外层 `Optional` 就直接问，不要拿这个数去推。
+- **与基线对比**：基线就有。
+- **为什么不修**：这个数只在注释里给人看，字节与大小都是对的；凡是用这个数推字节的地方都已经要求两种读法一致。为它放弃整条布局注释，会让真正存 `OpaquePointer` 的枚举也没有注释。
+- **复审条件**：有使用方拿这个数去推字节。
+
+---
+
+## A129 — 同一镜像里两个 ObjC 类重名时，关系图的名字索引漏登前一个的父类与协议（2026-12-27 type-relationship-queries 自审第 1 轮 R1-5，**不修**）
+
+- **裁决**：不修。
+- **发现**：`ObjCRelationshipTable` 里先后记下两个都叫 `X` 的类，前一个的父类 `A` 与协议 `P` 在 `directSubclasses(ofClassNamed:)`、`adopters(ofProtocolNamed:)` 里仍有答案，但 `RecordedNameIndex` 收名字时只看后一个类，没有 `A` 与 `P`。从关系图查 `A` 的子类时会跳过这个镜像。
+- **复现 / 是否误报**：属实，由读码得出，没有实编。
+- **与基线对比**：本分支引入，名字索引是新加的。
+- **为什么不修**：正常链接的镜像里没有同名的两个 ObjC 类（MachOObjCSection 已裁决清单 2026-10-27 一条），只剩损坏或手工构造的二进制。
+- **复审条件**：遇到真实镜像里有同名类。
+
+---
+
+## A130 — 层层翻倍的协议图让关系树的节点数指数增长（2026-12-27 type-relationship-queries 自审第 1 轮 R1-6，**不修**）
+
+- **裁决**：不修。
+- **发现**：协议分许多层，每层两个，都细化下一层的两个。图里没有环，按路径判环不起作用，`ancestors(of:)` 与 `descendants(of:)` 的节点数随层数翻倍，64 层的深度上限挡不住。
+- **复现 / 是否误报**：属实，按算法推出。
+- **与基线对比**：基线就有，下沉前 RuntimeViewer 里的走查写法相同。
+- **为什么不修**：真实的协议细化图又浅又窄，只有损坏或故意构造的二进制才是这种形状；走查响应取消，宿主停得下来。加节点总数上限要多一种「结果被截断」的状态，每个使用方都得处理。
+- **复审条件**：真实镜像里有查询因节点太多而明显变慢，或要处理不可信的二进制。
+
+---
+
+## A131 — 跨引擎查关系时只带类型的一面，对方不知道另一面的名字（2026-12-27 type-relationship-queries 自审第 2 轮 R2-2，**不修，记进提案后续项**）
+
+- **裁决**：这次不修。
+- **发现**：RuntimeViewer 附加到别的进程时，系统镜像由另一个引擎回答，被附加进程只收到类型的一面。它的图里没有声明这个类型的镜像，`counterpart(of:)` 答不出另一面，只能按这一面的名字查。三种情形会漏：从 Swift 一面查系统的 `@objc` 协议，漏掉被附加进程里采纳它的类；被附加进程给系统的 Swift 类加 ObjC 协议，祖先树里没有；从 ObjC 一面查系统的 Swift 类，漏掉被附加进程里没有 class object 的子类。
+- **复现 / 是否误报**：属实，由读码得出，没有实际附加进程跑过。
+- **与基线对比**：不是回归。这几种情形在基线上一条都查不到；本分支让拥有该镜像的引擎答得出自己那部分，被附加进程的部分仍缺。
+- **为什么不修**：要么给引擎之间的请求加一个「另一面的名字」，要么从 mangled 名推出 `_TtC…` 这种旧式编码，swift-demangling 没有这个方向的编码器。两条路都比这三种情形的影响面大，也不属于「下沉」。
+- **复审条件**：有人在附加进程时用到；或者库里有了从 mangled 名推 runtime 名的办法，那时在 `RelationshipGraph` 里给没有镜像声明的类型补上另一面的名字，两边一起受益。
+
+---
+
+## A132 — 依赖找到了却索引失败时，`hierarchy` 的两条警告互相矛盾（2026-12-27 type-relationship-queries 自审第 2 轮 R2-4，**不修**）
+
+- **裁决**：不修。
+- **发现**：先报「某镜像声明了 X，但索引不了」，接着又报「没有依赖声明 X，用 `--dependency-search-path` 指出来」。照后一条做没有用。
+- **复现 / 是否误报**：读码属实，构造不出来。要让整个索引抛错才会走到，而读不出的节、类型、协议和遵守记录都各自接住了，不会使索引失败。
+- **与基线对比**：命令是本分支新加的。
+- **为什么不修**：第一条警告已经给出真正的原因，第二条只是多余。
+- **复审条件**：遇到真的会让索引抛错的二进制。
+
+---
+
+## A133 — 归属方认得出的改名 Swift 类，在跨引擎的遵守者里被丢掉（2026-12-27 type-relationship-queries 自审第 3 轮 R3-3，**不修**）
+
+- **裁决**：不修。
+- **发现**：RuntimeViewer 附加到别的进程，目标镜像用分类给系统里一个 `@objc(OtherName) class Name` 加协议，再查这个协议的遵守者。目标进程只知道 runtime 名 `OtherName`；归属方按它找到类，树根换成了 Swift 一面 `Module.Name`，`RuntimeObject.isNamed(_:)` 拿显示名、mangled 名、末段名去比，都对不上，列表就少这一条。
+- **复现 / 是否误报**：由读码得出，没有实际附加进程跑过，系统里有没有这样的类也没查。
+- **与基线对比**：不是回归。目标进程的镜像给系统类加的遵守，基线上一条都不列。
+- **为什么不修**：与 A131 同类：引擎之间只传类型的一个名字。单独给这一处补比对，要让归属方的应答多带一个名字，影响面只有改过名又被别的进程加了协议的系统类。
+- **复审条件**：与 A131 一起处理；或有人遇到。
+
+---
+
+## A134 — 检查输出路径时会不会清空符号链接指向的文件（2026-12-27 type-relationship-queries 自审第 3 轮 R3-6，**误报**）
+
+- **裁决**：误报。
+- **发现**：`-o` 指向不可写目录里的一个符号链接，链接指向可写目录里已有的文件。`ProductDestination.checkCanBeWritten()` 判为写不进去后真的写一次来取错误，如果原子写会先解开链接，旧文件就被清空了。
+- **复现 / 是否误报**：实测不成立。在 0555 的目录里放这样一个链接，跑 `swift-section hierarchy Nowhere … -o <链接>`，报没有写权限、退出码 1，目标文件一个字节没变：原子写在链接所在的目录里建临时文件，那一步就失败了。
+- **复审条件**：Foundation 的原子写改成先解开链接。

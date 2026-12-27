@@ -23,8 +23,7 @@ extension TypeDefinition {
     /// appears in no extension: matched by name and labels alone, `init(from:
     /// Payload)` beside a synthesized `init(from: Decoder)` was dropped and
     /// printed nowhere, and so were the members of a type conforming to
-    /// another module's protocol named `Hashable` (2026-12-04 codebase audit,
-    /// finding 3). See roadmap P1-10.
+    /// another module's protocol named `Hashable`.
     func deduplicateSynthesizedProtocolMembers() {
         // The standard library protocols this type conforms to, by their
         // unqualified names; another module's protocol of the same name
@@ -106,6 +105,11 @@ extension TypeDefinition {
             }
         }
 
+        // A type node without the `.type` wrapper around it.
+        func unwrappedTypeNode(of typeNode: NodeReference) -> NodeReference {
+            typeNode.kind == .type ? (typeNode.children.first ?? typeNode) : typeNode
+        }
+
         // Whether the member takes exactly one parameter, of the standard
         // library type `name`.
         func takesOnlyStandardLibraryType(named name: String, _ node: NodeReference) -> Bool {
@@ -113,41 +117,10 @@ extension TypeDefinition {
             return isStandardLibraryType(types[0], named: name)
         }
 
-        // A type node without its `.type` wrapper and its generic arguments:
-        // the declaration it names.
-        func unboundNode(of typeNode: NodeReference) -> NodeReference {
-            var node = typeNode
-            while true {
-                switch node.kind {
-                case .type, .boundGenericStructure, .boundGenericEnum, .boundGenericClass:
-                    guard let child = node.children.first else { return node }
-                    node = child
-                default:
-                    return node
-                }
-            }
-        }
-
-        // Whether two type nodes name one declaration, whatever generic
-        // arguments either binds at any level: a parameter of a type nested
-        // in a generic one is spelled `Outer<A>.Inner`, while the member's
-        // context is the unbound `Outer.Inner`.
-        func namesSameDeclaration(_ left: NodeReference, _ right: NodeReference) -> Bool {
-            let left = unboundNode(of: left)
-            let right = unboundNode(of: right)
-            switch (left.kind, right.kind) {
-            case (.structure, .structure), (.enum, .enum), (.class, .class):
-                guard let leftContext = left.children.first, let rightContext = right.children.first,
-                      let leftName = left.children.dropFirst().first, let rightName = right.children.dropFirst().first
-                else { return false }
-                return leftName.structurallyEquals(rightName) && namesSameDeclaration(leftContext, rightContext)
-            default:
-                return left.structurallyEquals(right)
-            }
-        }
-
         // Whether both parameters of an operator are the type declaring it —
         // `==`'s witness shape; the context of an extension is its extended type.
+        // A parameter of a type nested in a generic one is spelled
+        // `Outer<A>.Inner`, while the member's context is `Outer.Inner`.
         func comparesOwnType(_ node: NodeReference) -> Bool {
             guard let declarationNode = declarationNode(of: node),
                   let context = declarationNode.children.first,
@@ -155,7 +128,32 @@ extension TypeDefinition {
             else { return false }
             let ownTypeNode = context.kind == .extension ? context.children.dropFirst().first : context
             guard let ownTypeNode else { return false }
-            return types.allSatisfy { namesSameDeclaration($0, ownTypeNode) }
+            return types.allSatisfy { $0.namesSameDeclaration(as: ownTypeNode) }
+        }
+
+        // The type of the `rawValue` a `RawRepresentable` type has, which is
+        // its `RawValue`; `nil` when neither a member nor a stored property
+        // gives one. A `case rawValue` is a field too, and says nothing.
+        // An accessor of a stored property names it the way an initializer's
+        // parameter does, so it goes before the field's own record.
+        func rawValueTypeNode() -> NodeReference? {
+            func typeNode(ofVariableIn node: NodeReference) -> NodeReference? {
+                node.memberSubtree.first(of: .variable)?.children.first(of: .type)
+            }
+            if let variable = variables.first(where: { $0.name == "rawValue" }) {
+                return typeNode(ofVariableIn: variable.node)
+            }
+            guard typeName.kind != .enum, let field = fields.first(where: { $0.name == "rawValue" }) else { return nil }
+            return field.accessors.first.flatMap { typeNode(ofVariableIn: $0.symbol.demangledNode) } ?? field.typeNode
+        }
+
+        // Drops from `initializers` the one the protocol requires, the only
+        // one labelled `label` that `isWitness` accepts. An overload with the
+        // same label and another parameter type is no witness: it appears in
+        // no extension, and dropped here it was printed nowhere.
+        func removeWitnessInitializer(labelled label: String, where isWitness: (NodeReference) -> Bool) {
+            allocators.removeAll { labels(of: $0.node) == [label] && isWitness($0.node) }
+            constructors.removeAll { labels(of: $0.node) == [label] && isWitness($0.node) }
         }
 
         // Hashable implies Equatable, but Swift still emits both conformances,
@@ -187,16 +185,20 @@ extension TypeDefinition {
         }
 
         if standardLibraryProtocolNames.contains("RawRepresentable") {
-            variables.removeAll { variable in
-                variable.name == "rawValue"
-            }
             // `init?(rawValue:)` can appear either as an allocator or a constructor
             // depending on whether the type has its metadata accessor.
-            allocators.removeAll { function in
-                labels(of: function.node) == ["rawValue"]
+            if let rawValueType = rawValueTypeNode().map(unwrappedTypeNode(of:)) {
+                removeWitnessInitializer(labelled: "rawValue") { node in
+                    guard let types = parameterTypes(of: node), types.count == 1 else { return false }
+                    return unwrappedTypeNode(of: types[0]).structurallyEquals(rawValueType)
+                }
+            } else if (allocators + constructors).count(where: { labels(of: $0.node) == ["rawValue"] }) == 1 {
+                // Nothing says what the raw type is; the only candidate is
+                // the witness, and of several nobody can tell which.
+                removeWitnessInitializer(labelled: "rawValue") { _ in true }
             }
-            constructors.removeAll { function in
-                labels(of: function.node) == ["rawValue"]
+            variables.removeAll { variable in
+                variable.name == "rawValue"
             }
         }
 
@@ -219,12 +221,8 @@ extension TypeDefinition {
             variables.removeAll { variable in
                 variable.name == "stringValue" || variable.name == "intValue"
             }
-            allocators.removeAll { function in
-                labels(of: function.node) == ["stringValue"] || labels(of: function.node) == ["intValue"]
-            }
-            constructors.removeAll { function in
-                labels(of: function.node) == ["stringValue"] || labels(of: function.node) == ["intValue"]
-            }
+            removeWitnessInitializer(labelled: "stringValue") { takesOnlyStandardLibraryType(named: "String", $0) }
+            removeWitnessInitializer(labelled: "intValue") { takesOnlyStandardLibraryType(named: "Int", $0) }
         }
     }
 }

@@ -1,7 +1,6 @@
 import Foundation
 import SwiftDeclaration
 @_spi(Internals) import Demangling
-import Dependencies
 import MachOSwiftSection
 @_spi(Internals) import SwiftSymbols
 
@@ -183,15 +182,11 @@ extension SwiftDeclarationPrinter {
 
     /// Stored-field leg, mirroring the annotation's field leg in
     /// `renderModelFields`: a field whose accessor group never joined has no
-    /// evidence and is kept ("not checkable", never "confirmed exported");
-    /// `FieldDefinition` carries no attributes, so `@objc` is recognized by
-    /// the accessor's `To` thunk in the symbol population. Enum cases never
-    /// reach here — they own no symbols.
+    /// evidence and is kept ("not checkable", never "confirmed exported").
+    /// Enum cases never reach here — they own no symbols.
     package func isExcludedByExportFilter(field: FieldDefinition) -> Bool {
-        guard evaluatesExportFilter, !field.accessors.isEmpty, !field.isOverride else { return false }
-        @Dependency(\.swiftSymbolIndexStore) var symbolIndexStore
-        let hasObjCEntryPoint = field.accessors.contains { symbolIndexStore.containsSymbol(named: $0.symbol.name + "To", in: machO) }
-        return !hasObjCEntryPoint && exportVerdict(forSymbolNames: field.accessors.map(\.symbol.name)) == false
+        guard evaluatesExportFilter, !field.accessors.isEmpty, !field.isOverride, !field.isObjC else { return false }
+        return exportVerdict(forSymbolNames: field.accessors.map(\.symbol.name)) == false
     }
 
     /// Top-level globals: no `override` / `@objc` at top level, so the bare

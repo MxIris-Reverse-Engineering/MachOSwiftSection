@@ -153,8 +153,16 @@ extension Package.Dependency {
             // `MachOFile` read now goes through, and remembers a dyld cache's
             // mapping tables and its main, full and symbol caches safely when
             // several threads first read one image at once: two indexes built
-            // on one image crashed in `mappingInfo(for:)`.
-            from: "0.55.102",
+            // on one image crashed in `mappingInfo(for:)`. 0.55.107 closes a
+            // file's descriptor once it is mapped: an in-process read opens
+            // the host's dyld cache for the accessor thunks of a loaded
+            // image, and 82 descriptors held for good are a third of what
+            // the application a client is injected into may have open.
+            // 0.55.108 throws where opening a dyld cache that was cut off
+            // trapped, and MachOKitExtensions 3.11.1 requires it.
+            // 0.57.100, over upstream 0.57.0, opens a file from bytes in memory
+            // too, so `MachOFile.url` is optional.
+            from: "0.57.100",
         ),
     )
 
@@ -215,7 +223,13 @@ extension Package.Dependency {
             // flat `SymbolRowOffsetTable` and keeps a single-row symbol table
             // in one allocation, which the compact symbol index reads
             // (RuntimeViewer's proposal 0127-index-memory-slimming).
-            from: "3.8.0",
+            // 3.11.1 follows the far jump of an iOS 27 device cache. Such a
+            // cache is larger than the 4 GB an `adrp` reaches either way, so
+            // its builder jumps to a far image through `adr` / `mov` / `add`
+            // or `sub` / `br`, which earlier releases took for no trampoline:
+            // a call made through one led nowhere.
+            // 3.13.0 is the first release built against MachOKit 0.57.100.
+            from: "3.13.0",
         ),
     )
 
@@ -285,7 +299,14 @@ extension Package.Dependency {
             // class's members when it is printed, through the
             // `ObjCResolutionSession` that `objc dump` shares across a run
             // (RuntimeViewer's proposal 0127-index-memory-slimming).
-            "0.10.105" ..< "0.11.0",
+            // 0.10.107 is the first release that builds with MachOKit 0.57.100.
+            // 0.10.108 follows what lies behind zero-filled memory in a
+            // standalone file: a relative method list's names, every pointer of
+            // an executable, and an ivar offset only the runtime fills in, which
+            // now prints `offset: unknown` and not the bytes of another segment.
+            // 0.10.109 records an image's type relationships on request
+            // (`ObjCRelationshipTable`), which `TypeRelationships` reads.
+            "0.10.109" ..< "0.11.0",
         ),
     )
 }
@@ -891,6 +912,29 @@ extension Target {
         path: "Sources/Declaration/SwiftSpecialization",
     )
 
+    /// How types relate, across images and across the boundary between
+    /// Objective-C and Swift (evolution proposal `type-relationship-queries`):
+    /// `SwiftRelationshipTable` is what one image's Swift metadata says, the
+    /// counterpart of `ObjCIndexing`'s `ObjCRelationshipTable`, and
+    /// `RelationshipGraph` answers over the tables of many images.
+    static let TypeRelationships = Target.target(
+        name: "TypeRelationships",
+        dependencies: [
+            .product(name: "FoundationToolbox", package: "FrameworkToolbox"),
+            .product(name: "OrderedCollections", package: "swift-collections"),
+            .product(name: "ObjCIndexing", package: "MachOObjCSection"),
+            .product(.Demangling),
+            .product(.MachOFoundation),
+            .target(.SwiftSymbols),
+            .target(.MachOSwiftSection),
+            .target(.SwiftInspection),
+            .target(.SwiftObjCInterop),
+            .target(.SwiftDeclaration),
+            .target(.SwiftIndexing),
+        ],
+        path: "Sources/Declaration/TypeRelationships",
+    )
+
     /// Orchestrator: `SwiftInterfaceBuilder` ties indexing and printing
     /// together into a full interface dump.
     static let SwiftInterface = Target.target(
@@ -964,6 +1008,7 @@ extension Target {
             .target(.SwiftDiffing),
             .target(.SwiftInterface),
             .target(.SwiftPrivateDiscriminators),
+            .target(.TypeRelationships),
             .target(.SwiftTypeNameResolution),
             // `APINotesFile`, which checks `--supplementary-apinotes` paths.
             .product(name: "TypeIndexing", package: "swift-type-indexing", condition: .when(platforms: [.macOS])),
@@ -1201,6 +1246,8 @@ extension Target {
         dependencies: [
             .target(.SwiftThunkAnalysis),
             .target(.SwiftDump),
+            .target(.SwiftInterface),
+            .target(.SwiftPrinting),
             .target(.SwiftObjCInterop),
             .target(.SwiftSectionTestingSupport),
             .target(.SwiftSectionFixtureSupport),
@@ -1287,6 +1334,7 @@ extension Target {
             .target(.SwiftSectionFixtureSupport),
             .product(.Semantic),
             .product(.Demangling),
+            .product(.MachOCaches),
             .product(.MachOFoundation),
             .target(.SwiftSymbols),
         ],
@@ -1375,6 +1423,9 @@ extension Target {
             // `MultilineTypeFormatting`, which the `dump` and `interface`
             // requests take.
             .target(.SwiftDeclarationRendering),
+            // `RelatedType` and `RelationshipNode`, which the JSON of a
+            // relationship request decodes as.
+            .target(.TypeRelationships),
             .product(.Semantic),
             .product(.OutputTransformer),
             .product(name: "ObjCDiffing", package: "MachOObjCSection"),
@@ -1430,6 +1481,23 @@ extension Target {
             .target(.SwiftSectionFixtureSupport),
             .product(.MachOFoundation),
             .target(.SwiftSymbols),
+        ],
+        swiftSettings: testSettings,
+    )
+
+    static let TypeRelationshipsTests = Target.testTarget(
+        name: "TypeRelationshipsTests",
+        dependencies: [
+            .target(.TypeRelationships),
+            .target(.SwiftIndexing),
+            .target(.MachOSwiftSection),
+            .target(.SwiftSectionTestingSupport),
+            .target(.SwiftSectionFixtureSupport),
+            .product(.MachOKit),
+            .product(name: "OrderedCollections", package: "swift-collections"),
+            .product(name: "ObjCIndexing", package: "MachOObjCSection"),
+            // `ObjCInterfaceIndexer` reads through conformances that live here.
+            .product(name: "ObjCMetadataSource", package: "MachOObjCSection"),
         ],
         swiftSettings: testSettings,
     )
@@ -1514,6 +1582,7 @@ let package = Package(
         .library(.SwiftPrivateDiscriminators),
         .library(.SwiftPrinting),
         .library(.SwiftSpecialization),
+        .library(.TypeRelationships),
         .library(.SwiftInterface),
         .library(.SwiftTypeNameResolution),
         .library(.SwiftSectionKit),
@@ -1541,6 +1610,7 @@ let package = Package(
         .SwiftPrivateDiscriminators,
         .SwiftPrinting,
         .SwiftSpecialization,
+        .TypeRelationships,
         .SwiftInterface,
         .SwiftTypeNameResolution,
         .SwiftSectionKit,
@@ -1572,6 +1642,7 @@ let package = Package(
         .SwiftIndexingTests,
         .SwiftPrivateDiscriminatorsTests,
         .SwiftSpecializationTests,
+        .TypeRelationshipsTests,
         .SwiftInterfaceTests,
         .SwiftSectionTestingSupportTests,
         .IntegrationTests,

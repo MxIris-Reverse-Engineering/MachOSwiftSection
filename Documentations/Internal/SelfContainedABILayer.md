@@ -4,6 +4,8 @@
 
 > **0.25.0 更新**：本文涉及的 Mach-O 基础模块——`MachOBase`、`MachOFoundation`、`MachOPointers`、`MachODependencies`，以及 `MachOSymbols` 与语言无关的那一半——已迁到 MachOKitExtensions 2.0.0，模块名不变。`MachOBase` 不再再导出 `Utilities`（`Utilities` 留在本仓库，改由 `MachOSwiftSection` 自己 `@_exported import`；2026-12-13 起它改名 `SwiftSectionUtilities`、全部改成 `package`，`MachOSwiftSection` 也不再导出它）；`MachOSymbols` 的 Swift 部分留在本仓库，改名 `SwiftSymbols`，`SymbolIndexStore` 改名 `SwiftSymbolIndexStore`。ABI 层的边界本身没有变：`MachOSwiftSection` 仍只依赖 `MachOBase`，够不到任何符号索引与 demangler。下表「之后」一列与「下游迁移」按迁移后的模块名写。
 
+> **0.29.0 之后更新**：下文的 `implementationOffset` / `defaultImplementationOffset` 已标弃用，改用同名的 `…Address(in:)`。相对指针里的数按内存算，单独的文件里目标排在零填充内存之后时，内存里的距离不等于文件里的距离，不带读取器就算不对。经过见 [ProjectEvolutionLog](ProjectEvolutionLog.md)「单独文件里排在零填充内存之后的目标」一节。
+
 ## 改了什么
 
 | 之前 | 之后 |

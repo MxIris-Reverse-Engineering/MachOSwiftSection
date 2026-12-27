@@ -318,6 +318,8 @@ extension SwiftDeclarationPrinter {
                         await printFunction(function, level: level)
                     case .variable(let variable):
                         await printVariable(variable, level: level)
+                    case .storedProperty(let field):
+                        await printField(field, level: level)
                     case .subscript(let `subscript`):
                         await printSubscript(`subscript`, level: level)
                     }

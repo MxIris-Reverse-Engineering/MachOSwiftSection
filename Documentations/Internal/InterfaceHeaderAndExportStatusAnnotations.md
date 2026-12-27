@@ -56,7 +56,7 @@ issue #106 作者的验证法是「该成员的**任何**符号在导出表零�
 
 ## 覆盖面（PR #111 review 补齐）
 
-`--emit-export-status` 的覆盖：四种 `OrderedMember`（`renderMember`）+ **存储 `var` 的 accessor 组**（`renderModelFields`，0006 折回的 accessor 有符号可查；同两豁免，`@objc` 用 `To` 存在性口径）+ **两个顶层 globals 块**（`printRoot` 经 `globalExportStatusComment`；顶层无 override/@objc，无需豁免）。没有 accessor 符号的存储属性是「无从标」而非「漏标」（符号驱动的模型构造决定的），头部 digest 里的「stored properties carry no symbol and are not checked」一句把「没检查」与「已确认导出」区分开。
+`--emit-export-status` 的覆盖：四种 `OrderedMember`（`renderMember`）+ **存储 `var` 的 accessor 组**（`renderModelFields`，0006 折回的 accessor 有符号可查；同两豁免，`@objc` 读 `FieldDefinition.attributes`，索引期由 `To` thunk 或 ObjC 方法表得出）+ **两个顶层 globals 块**（`printRoot` 经 `globalExportStatusComment`；顶层无 override/@objc，无需豁免）。没有 accessor 符号的存储属性是「无从标」而非「漏标」（符号驱动的模型构造决定的），头部 digest 里的「stored properties carry no symbol and are not checked」一句把「没检查」与「已确认导出」区分开。
 
 另一处连带修复：`FunctionDefinition.isOverride` 的历史 `??` 链（`a ?? b ?? false` 右结合短路，`.methodDefaultOverride` wrapper 恒 false，引入时就没生效过）改为 `||` 形式——它是 override 豁免的承重判定；`FieldDefinition` 顺势 conform `AccessorRepresentable` 取得正确的 `isOverride`。
 

@@ -25,6 +25,7 @@ SwiftLayout 是**静态聚合布局引擎**：不加载进程、不调用 metada
 | 递归求解 | `StaticTypeLayoutResolver`、`StaticTypeLayout` | mangled name → 整体布局，按 `Node.Kind` 分派，带记忆化与环路保护 |
 | 已知布局表 | `KnownLayoutTable`、`BuiltinTypeLayoutIndex` | 标准库的冻结布局，与镜像 `__swift5_builtin` 段里编译器内嵌的整体布局 |
 | 各类型形态的桥接 | `EnumLayoutBridge`、`ExistentialLayoutBridge`、`DependentMemberTypeBridge` | enum、existential 容器、实例化后剩下的关联类型 |
+| extra inhabitant 的字节 | `ExtraInhabitantBridge`、`ExtraInhabitantRun`、`FixedBytePattern`、`StaticLayoutCalculator+OptionalLayout` | 与布局求解器各走一遍、只对个数；`nil` 与 empty case 是哪几个字节 |
 | 泛型实参环境 | `GenericArgumentEnvironment`、`ClassBoundGenericParameterAnalysis` | 有实参时代换；没有实参时从 requirement signature 挖出钉死的事实 |
 | Objective-C 互操作 | `ObjCClassIndex`、`ObjCProtocolIndex`、`SwiftClassInstanceStartIndex` | ObjC 祖先的实例尺寸与 ivar 滑移，Swift 声明的 `@objc` 协议 |
 | 镜像查找面 | `ImageUniverse`、`ImageUniverse+DependencyClosure`、`ImageUniverse+AssociatedTypeWitnessProjection`、`ImageReference`、`LazilyBuiltIndex`、`SharedCacheEvictionGroup+SwiftLayout` | 四种查找按镜像惰性折叠，每镜像的七张表跨 universe 共用 |
@@ -40,6 +41,7 @@ SwiftLayout 是**静态聚合布局引擎**：不加载进程、不调用 metada
 
 - **降级是产品的一部分，不是失败**：每个字段带可判读的原因独立降级，新情形加原因枚举，不要静默成 0（[逐字段降级](SwiftLayout/StaticLayoutCalculator.md#逐字段降级)）。
 - **实参永远赢过推断**：签名挖出来的 same-type 约束、类约束参数只是无实参时的兜底（[泛型实参从哪来](SwiftLayout/StaticLayoutCalculator.md#泛型实参从哪来)）。
+- **extra inhabitant 的字节只在个数对得上时才答**：加一种新类型要在 `ExtraInhabitantBridge` 加规则，并在 `ExtraInhabitantFixture` 加一个形状，由 value witness 与 `nil` 字面量两份真值核对（[RuntimeEnumCaseProjection.md](../RuntimeEnumCaseProjection.md) 第 4 节）。
 - **官方离线实现不是标准答案**：跟运行时对不上时以活的 value witness table 为准，不以 RemoteInspection 的 `TypeLowering.cpp` 为准（[契约](SwiftLayout/StaticTypeLayoutResolver.md#契约)）。
 - **索引的键带 private discriminator**：一律经 `LayoutTypeNaming` 取名，剥过符号仍重名的报 `.ambiguousTypeName`（[键带 private discriminator](SwiftLayout/ImageUniverse.md#键带-private-discriminator)）。
 - **畸形二进制只降级，不崩溃**：加法带溢出检查，父类链、witness 递归、enum case 数都有上限（[畸形输入](SwiftLayout/StaticTypeLayoutResolver.md#畸形输入)）。
@@ -49,7 +51,7 @@ SwiftLayout 是**静态聚合布局引擎**：不加载进程、不调用 metada
 
 ## 测试锚点
 
-`Tests/SwiftLayoutTests/`。与运行时对账的是 `StaticLayoutVsRuntimeTests`（逐字段）与 `WholeTypeLayoutVsRuntimeTests`（整体五元组）；两张写死的表以二进制为准由 `StandardLibraryLeafLayoutTests` 钉住；其余套件按类型分在三篇类型文档的「测试」一节。
+`Tests/SwiftLayoutTests/`。与运行时对账的是 `StaticLayoutVsRuntimeTests`（逐字段）与 `WholeTypeLayoutVsRuntimeTests`（整体五元组）；两张写死的表以二进制为准由 `StandardLibraryLeafLayoutTests` 钉住；extra inhabitant 的字节由 `ExtraInhabitantVsRuntimeTests`、`OptionalLayoutTests`、`StaticEnumCaseBytesTests` 与编译器、运行时对账；其余套件按类型分在三篇类型文档的「测试」一节。
 
 ## 相关文档
 

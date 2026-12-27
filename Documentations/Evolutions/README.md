@@ -4,7 +4,7 @@
 
 所有非平凡变更以提案形式落盘，一次改动 = 一份提案文件，从调研到落地全生命周期原地更新。状态机：`Draft` → `In Review` → `Accepted` → `In Progress` → `Implemented`，另有 `Rejected` / `Deferred` / `Withdrawn`；被否的提案保留不删。
 
-**编号在落地时分配**（2026-08-24 起，成因：多线并行下创建期取号必撞——0008→0009、0009→0010 各让位一次，opaque 归属提案 0005→0006→0011 两次改号）：创建期文件名用 `draft-<slug>.md` 不占号、状态表编号列写 `draft`；合入长寿命共享分支（main / next）的落地 commit 里 fetch 全部远程共享分支、取 `Evolutions/` 编号全局最大值 +1，改名与互链同批完成。残余撞号以先推上共享分支者为准。in-flight 提案用 slug 引用；**代码与 fixture 注释引用提案只用 slug，不写编号**。演进账本 ProjectEvolutionLog 的节号同规则落地时取。存量 0001–0011 不动。
+**编号在落地时分配**（2026-08-24 起，成因：多线并行下创建期取号必撞——0008→0009、0009→0010 各让位一次，opaque 归属提案 0005→0006→0011 两次改号）：创建期文件名用 `draft-<slug>.md` 不占号、状态表编号列写 `draft`；合入长寿命共享分支（main / next）的落地 commit 里 fetch 全部远程共享分支、取 `Evolutions/` 编号全局最大值 +1，改名与互链同批完成。残余撞号以先推上共享分支者为准。0116、0118、0121、0122 随反汇编移出本仓库，号不再复用（原文在 swift-disassembler 的历史副本里）。in-flight 提案用 slug 引用；**代码与 fixture 注释引用提案只用 slug，不写编号**。演进账本 ProjectEvolutionLog 的节号同规则落地时取。存量 0001–0011 不动。
 
 0116、0118、0121、0122 四份提案与 Deferred 的注解反汇编异常范围草案已随反汇编与代码交叉引用移出本仓库，这四个编号不再复用；早于它们、已随版本发布的 0097、0098、0113 留在这里作历史。
 
@@ -133,4 +133,9 @@
 | [0117](0117-fixture-walk-snapshots.md) | fixture 测试改为遍历快照与测试时现编，fixture 改名 SwiftFixture，基准换 Xcode 27.2 | Implemented |
 | [0119](0119-outlined-accessor-thunks.md) | 读出被 machine outliner 拆开的 accessor thunk：outlined helper、opaque 类型分支与 re-export 依赖 | Implemented |
 | [0120](0120-runtime-built-thunk-types.md) | 读出第三方 app 里在运行时拼类型的 accessor thunk | Implemented |
+| [0123](0123-in-process-accessor-thunks-from-file.md) | 进程内也读出泛型 View 的 `Body`：从镜像的磁盘文件读 accessor thunk | Implemented |
+| [0124](0124-members-of-types-in-constrained-extensions.md) | 找回约束 extension 里的类型丢掉的成员 | Implemented |
+| [0125](0125-optional-none-encoding.md) | 离线算出 `nil` 的具体字节：`Optional` 的布局与 extra inhabitant 的取值 | Implemented |
+| [0126](0126-type-relationship-queries.md) | 类型关系查询下沉：继承链、子类、遵守者只留一份实现（跨仓库，MachOObjCSection 与 RuntimeViewer 参与） | Implemented |
 | [cross-repository RuntimeViewer 0127](https://github.com/MxIris-Reverse-Engineering/RuntimeViewer/blob/next/Documentations/Evolutions/0127-index-memory-slimming.md) | 索引瘦身：ObjC 成员打印时才解析，Swift 符号索引紧凑存放：由 RuntimeViewer 维护唯一提案；本库的部分是 Swift 符号索引改用平铺的偏移表（`SymbolRowOffsetTable`）与每行 4 字节的根节点下标（`RootNodeIndexTable`）、`symbolRowsByKind` 冻结时收紧容量，`TypeDefinition` / `ExtensionDefinition` 的成员装进按需分配的盒子；跟上 MachOObjCSection 的按需解析，删掉没有调用方的 `ObjCInterfaceIndexerClassHierarchyProvider` 与 `registerObjCClassHierarchyProvider(_:)`，`objc dump` 共用一个解析会话 | In Progress |
+| [cross-repository MachOKitExtensions draft](https://github.com/MxIris-Reverse-Engineering/MachOKitExtensions/blob/main/Documentations/Evolutions/draft-device-cache-local-symbols.md) | 读出真机 dyld shared cache 的本地符号名：由 MachOKitExtensions 维护唯一提案；本库的 `SwiftSymbolIndexStore` 经 `SymbolSweep` 自动得到真名，`MachOThunkEnvironment` 认自己镜像里的运行时辅助函数时也读它 | In Progress |

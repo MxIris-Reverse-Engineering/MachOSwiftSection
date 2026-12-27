@@ -64,6 +64,24 @@ package enum ObjCMemberMatcher {
         return markedCount
     }
 
+    /// Applies the table to a class's stored properties, whose accessors are
+    /// folded onto their fields rather than kept as variables, and returns how
+    /// many it tied. The name-only tier has no part here: it infers overrides,
+    /// and Swift forbids overriding with storage.
+    @discardableResult
+    package static func apply(_ table: ObjCMemberTable, toFields fields: inout [FieldDefinition]) -> Int {
+        var markedCount = 0
+        for index in fields.indices {
+            guard fields[index].objcMember == nil,
+                  let member = firstMember(in: table, forAccessors: fields[index].accessors)
+            else { continue }
+            fields[index].objcMember = member
+            addObjCAttribute(to: &fields[index].attributes)
+            markedCount += 1
+        }
+        return markedCount
+    }
+
     /// The third tier: an overriding ObjC method tied to no symbol (its body
     /// was inlined) goes to the ONE still-unmarked member whose name is the
     /// importer's spelling of its selector. Subscripts take no part — an

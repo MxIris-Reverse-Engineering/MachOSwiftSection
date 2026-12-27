@@ -799,7 +799,11 @@ package enum MetadataNaming {
     private static func typeNodeFromMetadataSymbol(atOffset offset: Int, in machO: MachOFile) -> Node? {
         guard let symbols = machO.symbols(offset: offset) else { return nil }
         for symbol in symbols {
-            guard let symbolNode = try? SymbolicDemangler.demangleSymbol(for: symbol, in: machO) ?? nil else { continue }
+            // The one name, not `SymbolicDemangler.demangleSymbol(for:in:)`:
+            // that asks the image's demangled index, which its first question
+            // builds by demangling every name of the image — two seconds for
+            // SwiftUI, to name one constant.
+            guard let symbolNode = try? demangleAsNodeTransient(symbol.name) else { continue }
             // `…VN` demangles to a `typeMetadata` node wrapping the type.
             guard let metadataNode = symbolNode.first(of: Node.Kind.typeMetadata),
                   let typeNode = metadataNode.firstChild
@@ -822,8 +826,11 @@ package enum MetadataNaming {
     /// reads go through *relative* pointers, which are pure arithmetic inside
     /// one accounting and so never hit it.
     ///
-    /// `resolveRebase(fileOffset:)` sidesteps it: it answers directly in the
-    /// accounting the rest of the read path uses.
+    /// `resolveRebasedPointer(fileOffset:)` sidesteps it: for a cache image it
+    /// answers in the accounting the rest of the read path uses. For a standalone
+    /// file it answers the target's address, which the segments convert: the
+    /// distance from the image's start that `resolveRebase(fileOffset:)` answers is
+    /// no place in the file once zero-filled memory lies in between.
     private static func typeNodeFromMetadataRecord(atOffset offset: Int, in machO: MachOFile) -> Node? {
         do {
             let kind: StoredPointer = try machO.readElement(offset: offset)
@@ -843,9 +850,12 @@ package enum MetadataNaming {
             // A target carrying the top bit — a Swift string object's
             // pointer has it — is answered as an offset of 2^63 or more,
             // which no descriptor lies at and `Int(_:)` traps on.
-            guard let descriptorTarget = machO.resolveRebase(fileOffset: descriptorFieldOffset),
-                  let descriptorOffset = Int(exactly: descriptorTarget)
+            guard let descriptorTarget = machO.resolveRebasedPointer(fileOffset: descriptorFieldOffset),
+                  Int(exactly: descriptorTarget) != nil
             else { return nil }
+            // A cache image's offset is not to be taken for an address: a cache is
+            // larger than the address it starts at, so the two overlap.
+            let descriptorOffset = machO.isLoadedFromDyldCache ? Int(descriptorTarget) : machO.resolveOffset(at: descriptorTarget)
             // Annotated because `ContextDescriptorWrapper` vends both a
             // `Self`- and a `Self?`-returning `resolve(at:in:)`.
             let descriptor: ContextDescriptorWrapper = try ContextDescriptorWrapper.resolve(at: descriptorOffset, in: machO.context)

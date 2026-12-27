@@ -59,8 +59,7 @@ struct ConstructedThunkOracleTests {
                 else { continue }
                 let imageMangledName = try imageRecord.substitutedTypeName(in: machOImage.context)
                 guard let imageNode = try? SymbolicDemangler.demangleType(for: imageMangledName, in: machOImage.context),
-                      let offlineUnresolved = try? imageNode.resolveOpaqueType(in: machOImage),
-                      offlineUnresolved.contains(Node.Kind.accessorFunctionReference)
+                      imageNode.resolveOpaqueTypeCollectingConditionalCandidates(in: machOImage).hasMetAccessorThunk
                 else { continue }
                 // The runtime's answer exists only for a conformer it can
                 // instantiate without arguments.

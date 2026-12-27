@@ -14,6 +14,8 @@ struct SubcommandTableTests {
     @Test func swiftSectionListsNoCrossReferenceSubcommand() {
         let subcommandNames = SwiftSectionCommand.configuration.subcommands.map { $0._commandName }
         #expect(subcommandNames.contains("dump"))
+        #expect(subcommandNames.contains("hierarchy"))
+        #expect(subcommandNames.contains("relationships"))
         for removedSubcommandName in Self.removedSubcommandNames {
             #expect(!subcommandNames.contains(removedSubcommandName))
         }

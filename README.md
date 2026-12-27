@@ -33,7 +33,7 @@ Add the package to your `Package.swift`:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/MxIris-Reverse-Engineering/MachOSwiftSection", from: "0.29.0"),
+    .package(url: "https://github.com/MxIris-Reverse-Engineering/MachOSwiftSection", from: "0.30.0"),
 ],
 targets: [
     .target(
@@ -68,7 +68,7 @@ Since 0.25.0 the Mach-O layer underneath — `MachOBase`, `MachOFoundation`, `Ma
 | Product | Purpose |
 | --- | --- |
 | `SwiftInspection` | Symbol attribution and runtime metadata analysis — `SymbolicDemangler` (formerly `MetadataReader`), `EnumLayoutCalculator`. |
-| `SwiftObjCInterop` | The Objective-C side of Swift types: `@objc @implementation` classes, Swift classes renamed for the ObjC runtime, `@objc` protocols declared in Swift, ObjC method tables and ancestor chains, `ClassHierarchyDumper`. Split out of `SwiftInspection` in 0.25.0. |
+| `SwiftObjCInterop` | The Objective-C side of Swift types: `@objc @implementation` classes, Swift classes renamed for the ObjC runtime, `@objc` protocols declared in Swift, ObjC method tables and ancestor chains. Split out of `SwiftInspection` in 0.25.0. |
 | `SwiftLayout` | The static layout engine: field offsets, type layouts and enum layouts computed offline, the way the runtime computes them at load time. |
 | `SwiftThunkAnalysis` | Reads a type stored behind a metadata accessor thunk (availability-conditional opaque types, noncopyable fields) by evaluating its ARM64 code instead of running it, and ties a class's ObjC method table to its Swift members. |
 | `SwiftSpecialization` | Runtime specialization of generic types (`GenericSpecializer`). |
@@ -83,6 +83,7 @@ Since 0.25.0 the Mach-O layer underneath — `MachOBase`, `MachOFoundation`, `Ma
 | `SwiftDiffing` | ABI comparison over the indexed model, with no Mach-O needed: `ABIDiffer`, `ABIEvolution`, `ABISnapshot`. |
 | `SwiftDeclaration` | The declaration model shared by indexing, printing and diffing. |
 | `SwiftIndexing` | Builds the declaration model from an image. |
+| `TypeRelationships` | How types relate across images and across the Objective-C boundary: `SwiftRelationshipTable` for one image, `RelationshipGraph` over many. |
 | `SwiftPrivateDiscriminators` | Recovers the source file a private discriminator was derived from, by hashing candidate file names. |
 | `SwiftPrinting` | Renders the declaration model as Swift source. |
 | `SwiftAttributeInference` | Infers source-level attributes (`@propertyWrapper`, `@resultBuilder`, `@dynamicMemberLookup`, `@objc`, …). |
@@ -175,7 +176,7 @@ Generated interfaces reflect a wide range of Swift language features:
 The Objective-C side of Swift types lives in `SwiftObjCInterop` (part of `SwiftInspection` before 0.25.0 — add `import SwiftObjCInterop` and the product when upgrading):
 
 - `ObjCImplementationClasses` — the `@objc @implementation` classes an image defines, with their instance variables and method tables.
-- `ClassHierarchyDumper` — walk a class's inheritance chain across Swift/ObjC boundaries (requires `@_spi(Internals) import SwiftObjCInterop`, `MachOImage` only).
+- `ClassHierarchyDumper` — deprecated: use `RelationshipGraph.superclassChain(of:)` in `TypeRelationships`, which reads files as well as loaded images and answers for generic classes.
 
 #### Run a swift-section Command from Code
 
@@ -219,7 +220,7 @@ You can get the swift-section CLI tool in three ways:
 
 ### Usage
 
-The swift-section CLI tool provides seven subcommands: `dump`, `interface`, `diff`, `snapshot`, `evolution`, `transformer` and `objc` — the Objective-C side, with five subcommands of its own. As of 0.29.0, disassembly and code cross-references (`refs`, `symbolicate`, `functions`, `disassemble`) are no longer part of this repository.
+The swift-section CLI tool provides nine subcommands: `dump`, `interface`, `diff`, `snapshot`, `evolution`, `hierarchy`, `relationships`, `transformer` and `objc` — the Objective-C side, with five subcommands of its own. As of 0.29.0, disassembly and code cross-references (`refs`, `symbolicate`, `functions`, `disassemble`) are no longer part of this repository.
 
 > [!IMPORTANT]
 > As of 0.10.0, when the input is a fat / universal binary you must pass `--architecture <arch>`. The tool no longer picks a default slice silently.
@@ -343,6 +344,8 @@ swift-section dump --uses-system-dyld-shared-cache --cache-image-name SwiftUICor
 # Dump from specific dyld shared cache
 swift-section dump --dyld-shared-cache --cache-image-path /path/to/cache /path/to/dyld_shared_cache
 ```
+
+Keep the `.symbols` file of an iOS, watchOS, tvOS or visionOS device's cache beside it (`dyld_shared_cache_arm64e.symbols`): its images list the symbols they do not export as `<redacted>`, and their names are only in that file. Before iOS 15 and watchOS 8 the names are at the end of the main cache file, and there is no `.symbols` file.
 
 **Types read out of other images' metadata accessors:** an availability-conditional
 opaque result type (SE-0360) and a noncopyable field type are stored as a pointer
@@ -591,6 +594,54 @@ Add `--emit-available` to also spell a lifecycle as a genuine attribute: a decla
 swift-section evolution --interface --emit-available v17/Foo.dylib v18/Foo.dylib v26/Foo.dylib --labels 17.0,18.0,26.0
 swift-section evolution --interface --emit-available --platform macCatalyst v17/Foo v18/Foo v26/Foo --labels 17.0,18.0,26.0
 ```
+
+#### hierarchy - Show What a Type Derives From
+
+Print a class's superclasses, the protocols a protocol refines, or the protocols a struct or enum conforms to, each beside the image declaring it. The chain is followed across images and across the boundary between Objective-C and Swift, and only the linked images that declare a level are indexed.
+
+```bash
+swift-section hierarchy NSButton --uses-system-dyld-shared-cache -n AppKit
+# NSButton           AppKit
+#   NSControl        AppKit
+#     NSView         AppKit
+#       NSResponder  AppKit
+#         NSObject   libobjc.A.dylib
+
+# Also the protocols each class adopts, on lines starting with "protocol"
+swift-section hierarchy NSButton --protocols --uses-system-dyld-shared-cache -n AppKit
+
+# JSON, and a standalone binary whose superclasses are in a framework beside it
+swift-section hierarchy MyApp.SidePanel --json --dependency-search-path /path/to/Kit.framework/Kit /path/to/MyApp
+```
+
+The name is an Objective-C runtime name, a Swift type's qualified name or its own name, or a mangled name; every type of that name is printed. The type may be one the image only refers to. `-` in place of an image means the image declaring that level was not found: name it with `--dependency-search-path`. A name the image does not have at all is an error.
+
+#### relationships - Show What Derives From a Type
+
+Print a class's direct subclasses, or the types conforming to a protocol, each beside the image declaring it. `--recursive` prints the tree below: the subclasses of the subclasses, or the protocols refining the protocol, each with its own conforming types.
+
+```bash
+# In one image
+swift-section relationships NSView --uses-system-dyld-shared-cache -n AppKit
+
+# In several; the first line of the output says which were searched
+swift-section relationships NSView --uses-system-dyld-shared-cache -n AppKit --search-image SwiftUI --search-image WebKit
+
+# In every image of the system's dyld shared cache
+swift-section relationships NSControl --uses-system-dyld-shared-cache -n AppKit --search-entire-cache
+
+# Everything below a protocol, as JSON
+swift-section relationships NSTableViewDataSource --recursive --json --uses-system-dyld-shared-cache -n AppKit
+
+# A standalone binary and a framework beside it
+swift-section relationships MyApp.Panel --search-image /path/to/Kit.framework/Kit /path/to/MyApp
+```
+
+Only the images named are searched, not the ones they link, so finding nothing means nothing in those. `--search-image` takes a name when the image comes from a dyld shared cache, and otherwise a path (anything with a slash in it); an image that cannot be found is an error rather than one image fewer. One of which only a part can be read, as a truncated file, is searched all the same; at most a warning on stderr says so, not the first line or the JSON.
+
+`--search-entire-cache` searches every image of the dyld shared cache the image comes from; for a standalone binary, the binary and the running system's cache. It cannot be combined with `--search-image`. It takes 7 to 9 minutes and 600 MB of memory for the 4,115 images of macOS 27.2 on an M3 Ultra. The first line then has the number of images and the path of the cache, `--json` every image, and progress goes to stderr. An image that cannot be read, or not all of it, does not end the search: it is named on stderr, and the first line counts it (`; 2 more could not be read in full`).
+
+The type is named as for `hierarchy`, and need not be declared in an image searched: `relationships NSObject -n AppKit` lists AppKit's subclasses of it. A type conforming to a refining protocol is not listed for the protocol it refines unless its metadata records that conformance as well, which it does for a Swift conformance and not for an Objective-C class adopting a protocol; `--recursive` shows both.
 
 #### transformer - Customize Comment Formats
 

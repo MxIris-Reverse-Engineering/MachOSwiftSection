@@ -161,9 +161,21 @@ ObjC class wrapper、canonical specialized metadata、foreign types、value gene
   任何 bump 都应是有意的、可 review 的变更（工具链升级可能合法地改变发出的元数据与 section 顺序，
   后者由 linker 决定，同工具链内稳定）。
 
-### runner 只有 3 核：测试不能拿不设超时的等待占住 cooperative thread（2026-09-29）
+### CI 跑在维护者的 Mac 上（2026-12-27）
 
-GitHub 的 `macos-26` runner 是 3 核、7 GB 内存（CI 现在用的 `xcode-27` 同属标准 arm64 runner，核数等第一次运行时确认）。Swift Concurrency 的 cooperative pool 按核心数开线程，所以 CI 上同一时刻只有 3 个 cooperative thread；本机 10 核就有 10 个。Swift Testing 把所有测试（同步测试也一样）都放在这个 pool 上跑。
+GitHub 的 macOS 机器不够用时，job 一直分不到机器，约 15 分钟后被记成失败；2026-12-27 从下午起连续多次都是这样，发版只能干等。`macOS.yml` 与 `release.yml` 因此改跑维护者 Mac Studio Ultra 上的 self-hosted runner，标签 `machoswiftsection-ci`，只登记在本仓库。
+
+- **一次一个 job**：debug 与 release 先后跑，不再并行。
+- **必需检查的名字没变**：`main` 的规则按名字认检查，名字取自 matrix 的 `os`、`xcode-version`、`configuration`，所以 `os: [xcode-27]` 仍留着，改它要连 ruleset 一起改。
+- **fork 来的 PR 仍去 GitHub 的机器，但这只是分流，不是防护**：PR 带着自己的一份 workflow，想要哪台都能写。真正拦住它的是仓库设置「所有外部贡献者的运行都要批准」。批准之前先看它改了什么，尤其是 `.github`。
+- **限时写在排队后面**：那台机器的构建要排队，等待也算进 job 的 `timeout-minutes`，所以 job 放宽到 12 小时，45 分钟的限时由 `gtimeout` 从构建真正开始时算起。急着发版时把仓库变量 `QUEUED_BUILD_ALLOW_LOCAL` 设成 1，构建就不排队，发完删掉。
+- **不动那台机器自己的设置**：Xcode 用 `DEVELOPER_DIR` 只给这个 job 选，不跑 `setup-xcode`（它会 `sudo xcode-select`）；`gh` 用 job 自己的配置目录；`actions/cache` 只在 GitHub 的机器上用。
+
+那台机器关着时 job 会一直排队。要退回 GitHub 的机器，把两处 `runs-on` 改回 `xcode-27`，并让 `release.yml` 重新用 `setup-xcode`、去掉 `queued-build`。
+
+### GitHub 的 runner 只有 3 核：测试不能拿不设超时的等待占住 cooperative thread（2026-09-29）
+
+GitHub 的 `macos-26` runner 是 3 核、7 GB 内存。Swift Concurrency 的 cooperative pool 按核心数开线程，所以那时 CI 上同一时刻只有 3 个 cooperative thread；本机 10 核就有 10 个，现在跑 CI 的 Ultra 有 28 个，这类问题只剩下面的单线程步骤能发现。Swift Testing 把所有测试（同步测试也一样）都放在这个 pool 上跑。
 
 0.21.0 的发版 PR 上，debug 和 release 两个 job 都在测试开始几秒后整体停住，一直挂到手动取消（约 70 分钟）。诊断 run 用看门狗抓到的现场：所有测试同时开始、一个都没结束，进程 CPU 0%，没有 swap；3 个 cooperative thread 全部停在 `semaphore_wait_trap`，分别来自 `SharedCacheTests.swift` 里的三个测试：
 
@@ -180,7 +192,7 @@ GitHub 的 `macos-26` runner 是 3 核、7 GB 内存（CI 现在用的 `xcode-27
 **CI 上的两道防线**：
 
 - **单线程 pool 跑一遍 SharedCache 套件**：workflow 在主测试之后用 `LIBDISPATCH_COOPERATIVE_POOL_STRICT=1`（libdispatch 把 cooperative pool 压到 1 个线程）复用已编译产物再跑 `SharedCacheResolveTests` 和 `SharedCacheResolveSwiftConcurrencyTests`，几秒钟。违反上面规则的测试在 1 个线程下每次都会卡住，而不是等三个凑巧撞在一起才卡；这一步自己带 5 分钟超时，把卡住变成失败。修复前的 `reentrancyFromTask` 在这个模式下单跑就会卡住，这就是它的复现。两个 `differentKeysParallelVia…` 测试被跳过：它们要证明两个 build 同时在跑，天生需要两个线程，而且等待都设了 30 秒超时。
-- **job 级 `timeout-minutes: 45`**：健康的 job 是 8–26 分钟。以前没有设，卡住的 run 要挂满 GitHub 默认的 360 分钟。
+- **45 分钟的限时**：健康的 job 是 8–26 分钟。以前没有设，卡住的 run 要挂满 GitHub 默认的 360 分钟。
 
 **排查这类卡住的办法**：`swift test` 的控制台输出是分块缓冲后才进日志的，只看日志分不清是哪个测试卡住。当时用的诊断 workflow 在 PR #128 的提交 `e473b89d` 里，可以照搬：测试放后台跑并打开 `--event-stream-output-path`（每个事件单独写一行），超过 12 分钟就列出「已开始但没结束」的测试、内存状态，并对 `swiftpm-testing-helper` 做 `sample`（它带 `get-task-allow`，不需要 sudo）。
 

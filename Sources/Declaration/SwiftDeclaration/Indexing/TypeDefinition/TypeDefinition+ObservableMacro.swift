@@ -93,7 +93,7 @@ extension TypeDefinition {
                 name = nil
             }
             guard let name, candidateNames.contains(name),
-                  let contextNode = variableNode.children.first, contextNode.structurallyEquals(typeContextNode)
+                  let contextNode = variableNode.children.first, contextNode.namesSameDeclaration(as: typeContextNode)
             else { continue }
             names.insert(name)
         }

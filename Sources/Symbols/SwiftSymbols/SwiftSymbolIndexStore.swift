@@ -1100,6 +1100,53 @@ public final class SwiftSymbolIndexStore: @unchecked Sendable {
         return storage.symbolRowsByKind.mapValues { storage.demangledSymbols(atRows: $0) }
     }
 
+    /// What the index files under the type `typeNode` names. `bucket` holds
+    /// the entries of every type printed with a name; `typeName` is
+    /// `typeNode`'s as the caller printed it.
+    ///
+    /// A bucket nearly always holds the one type asked for, now and then the
+    /// same-named private types of several files, and a type declared in a
+    /// constrained extension under the spelling its symbols use, which is not
+    /// the one its descriptor reads as
+    /// (``NodeReference/namesSameDeclaration(as:)``). A type of that last sort
+    /// used to match nothing, and every query about it answered empty. Several
+    /// spellings of one declaration are all its own, so all of them count.
+    ///
+    /// The names themselves differ in one case: the descriptor of a type in an
+    /// extension of `Array.Segment` binds `Array`'s argument, which prints as
+    /// `[A].Segment` where a symbol has `Swift.Array.Segment`.
+    private func entries<Entry>(
+        for typeNode: StructuralNodeReferenceKey,
+        named typeName: String,
+        in storage: Storage,
+        bucket: (_ typeName: String) -> OrderedDictionary<NodeStore.NodeIndex, Entry>?
+    ) -> [Entry] {
+        if let entriesByTypeNodeIndex = bucket(typeName) {
+            if entriesByTypeNodeIndex.count == 1, let (typeNodeIndex, entry) = entriesByTypeNodeIndex.elements.first,
+               StructuralNodeReferenceKey(storage.nodeStore.reference(at: typeNodeIndex)) == typeNode {
+                return [entry]
+            }
+            let entries = Self.entries(of: entriesByTypeNodeIndex, naming: typeNode, in: storage)
+            if !entries.isEmpty { return entries }
+        }
+        // Most queries of a type answer empty, so this asks before it prints:
+        // a local type's name holds its function's whole signature.
+        guard typeNode.bindsEnclosingArguments else { return [] }
+        let indexedTypeName = typeNode.print(using: .interfaceTypeBuilderOnly.subtracting(.synthesizeSugarOnTypes))
+        guard indexedTypeName != typeName, let entriesByTypeNodeIndex = bucket(indexedTypeName) else { return [] }
+        return Self.entries(of: entriesByTypeNodeIndex, naming: typeNode, in: storage)
+    }
+
+    private static func entries<Entry>(
+        of entriesByTypeNodeIndex: OrderedDictionary<NodeStore.NodeIndex, Entry>,
+        naming typeNode: StructuralNodeReferenceKey,
+        in storage: Storage
+    ) -> [Entry] {
+        entriesByTypeNodeIndex.elements.compactMap { typeNodeIndex, entry in
+            typeNode.namesSameDeclaration(as: storage.nodeStore.reference(at: typeNodeIndex)) ? entry : nil
+        }
+    }
+
     /// Name-only lookup: first-wins across the (rare) same-named private
     /// types colliding on the stripped interface print. Prefer the
     /// node-taking overload whenever the caller holds the type's context
@@ -1113,8 +1160,7 @@ public final class SwiftSymbolIndexStore: @unchecked Sendable {
     /// answer with their own kind.
     public func typeInfo(for name: String, node: NodeReference, in machO: some MachORepresentableWithCache) -> TypeInfo? {
         guard let storage = storage(in: machO) else { return nil }
-        guard let typeInfoByTypeNodeIndex = storage.typeInfoByName[name] else { return nil }
-        return typeInfoByTypeNodeIndex.elements.first(where: { storage.nodeStore.reference(at: $0.key).structurallyEquals(node) })?.value
+        return entries(for: StructuralNodeReferenceKey(node), named: name, in: storage) { storage.typeInfoByName[$0] }.first
     }
 
     public func symbols(of kinds: Node.Kind..., in machO: some MachORepresentableWithCache) -> [DemangledSymbol] {
@@ -1255,9 +1301,7 @@ public final class SwiftSymbolIndexStore: @unchecked Sendable {
         in machO: some MachORepresentableWithCache
     ) -> [ThunkAttributeMember] {
         guard let storage = storage(in: machO) else { return [] }
-        guard let membersByTypeNodeIndex = storage.thunkAttributeMembersByKindAndTypeName[thunkKind]?[typeName] else { return [] }
-        guard let matched = membersByTypeNodeIndex.elements.first(where: { storage.nodeStore.reference(at: $0.key).structurallyEquals(node) }) else { return [] }
-        return matched.value
+        return entries(for: StructuralNodeReferenceKey(node), named: typeName, in: storage) { storage.thunkAttributeMembersByKindAndTypeName[thunkKind]?[$0] }.flatMap { $0 }
     }
 
     /// Same lookup as the `NodeReference` overload, for callers holding an
@@ -1270,9 +1314,7 @@ public final class SwiftSymbolIndexStore: @unchecked Sendable {
         in machO: some MachORepresentableWithCache
     ) -> [ThunkAttributeMember] {
         guard let storage = storage(in: machO) else { return [] }
-        guard let membersByTypeNodeIndex = storage.thunkAttributeMembersByKindAndTypeName[thunkKind]?[typeName] else { return [] }
-        guard let matched = membersByTypeNodeIndex.elements.first(where: { storage.nodeStore.reference(at: $0.key).structurallyEquals(node) }) else { return [] }
-        return matched.value
+        return entries(for: StructuralNodeReferenceKey(querying: node), named: typeName, in: storage) { storage.thunkAttributeMembersByKindAndTypeName[thunkKind]?[$0] }.flatMap { $0 }
     }
 
     public func memberSymbols(of kinds: MemberKind..., in machO: some MachORepresentableWithCache) -> [DemangledSymbol] {
@@ -1300,9 +1342,7 @@ public final class SwiftSymbolIndexStore: @unchecked Sendable {
         // structural walk per key is cheap.
         guard let storage = storage(in: machO) else { return [] }
         return kinds.map { kind -> [DemangledSymbol] in
-            guard let rowsByTypeNodeIndex = storage.memberSymbolRowsByKind[kind]?[name] else { return [] }
-            guard let matched = rowsByTypeNodeIndex.elements.first(where: { storage.nodeStore.reference(at: $0.key).structurallyEquals(node) }) else { return [] }
-            return storage.demangledSymbols(atRows: matched.value)
+            entries(for: StructuralNodeReferenceKey(querying: node), named: name, in: storage) { storage.memberSymbolRowsByKind[kind]?[$0] }.flatMap { storage.demangledSymbols(atRows: $0) }
         }.reduce(into: []) { $0 += $1 }
     }
 
@@ -1314,9 +1354,7 @@ public final class SwiftSymbolIndexStore: @unchecked Sendable {
         // keys by a structural walk over the handful of bucket entries.
         guard let storage = storage(in: machO) else { return [] }
         return kinds.map { kind -> [DemangledSymbol] in
-            guard let rowsByTypeNodeIndex = storage.memberSymbolRowsByKind[kind]?[name] else { return [] }
-            guard let matched = rowsByTypeNodeIndex.elements.first(where: { storage.nodeStore.reference(at: $0.key).structurallyEquals(node) }) else { return [] }
-            return storage.demangledSymbols(atRows: matched.value)
+            entries(for: StructuralNodeReferenceKey(node), named: name, in: storage) { storage.memberSymbolRowsByKind[kind]?[$0] }.flatMap { storage.demangledSymbols(atRows: $0) }
         }.reduce(into: []) { $0 += $1 }
     }
 
@@ -1365,9 +1403,7 @@ public final class SwiftSymbolIndexStore: @unchecked Sendable {
         // and only the structural context-node match picks the right one.
         guard let storage = storage(in: machO) else { return [] }
         return kinds.map { kind -> [DemangledSymbol] in
-            guard let rowsByTypeNodeIndex = storage.methodDescriptorMemberSymbolRowsByKind[kind]?[name] else { return [] }
-            guard let matched = rowsByTypeNodeIndex.elements.first(where: { storage.nodeStore.reference(at: $0.key).structurallyEquals(node) }) else { return [] }
-            return storage.demangledSymbols(atRows: matched.value)
+            entries(for: StructuralNodeReferenceKey(querying: node), named: name, in: storage) { storage.methodDescriptorMemberSymbolRowsByKind[kind]?[$0] }.flatMap { storage.demangledSymbols(atRows: $0) }
         }.reduce(into: []) { $0 += $1 }
     }
 
@@ -1379,9 +1415,7 @@ public final class SwiftSymbolIndexStore: @unchecked Sendable {
     public func methodDescriptorMemberSymbols(of kinds: MemberKind..., for name: String, node: NodeReference, in machO: some MachORepresentableWithCache) -> [DemangledSymbol] {
         guard let storage = storage(in: machO) else { return [] }
         return kinds.map { kind -> [DemangledSymbol] in
-            guard let rowsByTypeNodeIndex = storage.methodDescriptorMemberSymbolRowsByKind[kind]?[name] else { return [] }
-            guard let matched = rowsByTypeNodeIndex.elements.first(where: { storage.nodeStore.reference(at: $0.key).structurallyEquals(node) }) else { return [] }
-            return storage.demangledSymbols(atRows: matched.value)
+            entries(for: StructuralNodeReferenceKey(node), named: name, in: storage) { storage.methodDescriptorMemberSymbolRowsByKind[kind]?[$0] }.flatMap { storage.demangledSymbols(atRows: $0) }
         }.reduce(into: []) { $0 += $1 }
     }
 
@@ -1421,9 +1455,7 @@ public final class SwiftSymbolIndexStore: @unchecked Sendable {
     public func objcThunkMemberSymbols(of kinds: MemberKind..., for name: String, node: Node, in machO: some MachORepresentableWithCache) -> [DemangledSymbol] {
         guard let storage = storage(in: machO) else { return [] }
         return kinds.map { kind -> [DemangledSymbol] in
-            guard let rowsByTypeNodeIndex = storage.objcThunkMemberSymbolRowsByKind[kind]?[name] else { return [] }
-            guard let matched = rowsByTypeNodeIndex.elements.first(where: { storage.nodeStore.reference(at: $0.key).structurallyEquals(node) }) else { return [] }
-            return storage.demangledSymbols(atRows: matched.value)
+            entries(for: StructuralNodeReferenceKey(querying: node), named: name, in: storage) { storage.objcThunkMemberSymbolRowsByKind[kind]?[$0] }.flatMap { storage.demangledSymbols(atRows: $0) }
         }.reduce(into: []) { $0 += $1 }
     }
 
@@ -1432,9 +1464,7 @@ public final class SwiftSymbolIndexStore: @unchecked Sendable {
     public func objcThunkMemberSymbols(of kinds: MemberKind..., for name: String, node: NodeReference, in machO: some MachORepresentableWithCache) -> [DemangledSymbol] {
         guard let storage = storage(in: machO) else { return [] }
         return kinds.map { kind -> [DemangledSymbol] in
-            guard let rowsByTypeNodeIndex = storage.objcThunkMemberSymbolRowsByKind[kind]?[name] else { return [] }
-            guard let matched = rowsByTypeNodeIndex.elements.first(where: { storage.nodeStore.reference(at: $0.key).structurallyEquals(node) }) else { return [] }
-            return storage.demangledSymbols(atRows: matched.value)
+            entries(for: StructuralNodeReferenceKey(node), named: name, in: storage) { storage.objcThunkMemberSymbolRowsByKind[kind]?[$0] }.flatMap { storage.demangledSymbols(atRows: $0) }
         }.reduce(into: []) { $0 += $1 }
     }
 
@@ -1475,9 +1505,7 @@ public final class SwiftSymbolIndexStore: @unchecked Sendable {
     public func specializedInitializerSymbols(of kinds: MemberKind..., for name: String, node: NodeReference, in machO: some MachORepresentableWithCache) -> [DemangledSymbol] {
         guard let storage = storage(in: machO) else { return [] }
         return kinds.map { kind -> [DemangledSymbol] in
-            guard let rowsByTypeNodeIndex = storage.specializedInitializerSymbolRowsByKind[kind]?[name] else { return [] }
-            guard let matched = rowsByTypeNodeIndex.elements.first(where: { storage.nodeStore.reference(at: $0.key).structurallyEquals(node) }) else { return [] }
-            return storage.demangledSymbols(atRows: matched.value)
+            entries(for: StructuralNodeReferenceKey(node), named: name, in: storage) { storage.specializedInitializerSymbolRowsByKind[kind]?[$0] }.flatMap { storage.demangledSymbols(atRows: $0) }
         }.reduce(into: []) { $0 += $1 }
     }
 

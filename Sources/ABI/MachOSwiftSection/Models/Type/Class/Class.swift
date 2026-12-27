@@ -168,3 +168,75 @@ extension Class {
         }
     }
 }
+
+// MARK: - Metadata extent
+
+extension Class {
+    /// How far a class's metadata reaches on both sides of its address point,
+    /// and where the class's own members start in it, all in words.
+    struct MetadataExtent: Equatable {
+        var negativeSize: Int
+        var positiveSize: Int
+        var immediateMembersOffset: Int
+
+        /// The metadata of a Swift class with no superclass and no members.
+        static var rootClass: MetadataExtent {
+            let headerSize = ClassMetadataObjCInterop.HeaderType.layoutSize / MemoryLayout<StoredPointer>.size
+            let totalSize = FullMetadata<ClassMetadataObjCInterop>.layoutSize / MemoryLayout<StoredPointer>.size
+            return MetadataExtent(negativeSize: headerSize, positiveSize: totalSize - headerSize, immediateMembersOffset: totalSize - headerSize)
+        }
+
+        /// The extent of a subclass adding `memberCount` words, in front of
+        /// the address point or behind what is there.
+        func extended(byMemberCount memberCount: Int, areNegative: Bool) -> MetadataExtent {
+            areNegative
+                ? MetadataExtent(negativeSize: negativeSize + memberCount, positiveSize: positiveSize, immediateMembersOffset: -(negativeSize + memberCount))
+                : MetadataExtent(negativeSize: negativeSize, positiveSize: positiveSize + memberCount, immediateMembersOffset: positiveSize)
+        }
+    }
+
+    /// Superclasses followed before giving up: a chain no compiler emits
+    /// leads back into itself.
+    private static let maximumSuperclassChainLength = 256
+
+    /// Where the class's own members start in its metadata, in words from the
+    /// address point, or `nil` when a superclass on the way cannot be read —
+    /// another image's, seen from a file that holds its name alone.
+    ///
+    /// Under a resilient superclass the descriptor does not say; the sum is
+    /// the runtime's (`computeMetadataBoundsFromSuperclass`), made from the
+    /// descriptors rather than read from where the runtime leaves it. That
+    /// word is empty until the class is first used, and the answer would
+    /// change in the middle of a process.
+    package func immediateMembersOffsetInWords(in context: some ReadingContext) -> Int? {
+        metadataExtent(in: context, remainingSuperclassCount: Self.maximumSuperclassChainLength)?.immediateMembersOffset
+    }
+
+    private func metadataExtent(in context: some ReadingContext, remainingSuperclassCount: Int) -> MetadataExtent? {
+        guard descriptor.hasResilientSuperclass else {
+            return MetadataExtent(
+                negativeSize: Int(descriptor.layout.metadataNegativeSizeInWordsOrResilientMetadataBounds),
+                positiveSize: Int(descriptor.layout.metadataPositiveSizeInWordsOrExtraClassFlags),
+                immediateMembersOffset: Int(descriptor.nonResilientImmediateMembersOffset)
+            )
+        }
+        guard remainingSuperclassCount > 0, let resilientSuperclass, let referenceKind = descriptor.resilientSuperclassReferenceKind else { return nil }
+        if resilientSuperclass.layout.superclass.relativeOffset == 0 {
+            return MetadataExtent.rootClass.extended(byMemberCount: Int(descriptor.numImmediateMembers), areNegative: descriptor.areImmediateMembersNegative)
+        }
+        let superclassReference = try? TypeReference.forKind(referenceKind, at: resilientSuperclass.layout.superclass.relativeOffset)
+            .resolve(at: resilientSuperclass.offset(of: \.superclass), in: context)
+        let superclassContext: ContextDescriptorWrapper?
+        switch superclassReference {
+        case .directTypeDescriptor(let descriptor): superclassContext = descriptor
+        case .indirectTypeDescriptor(let descriptor): superclassContext = descriptor?.resolved
+        // An Objective-C class says nothing here about being a Swift one too.
+        case .directObjCClassName, .indirectObjCClass, nil: superclassContext = nil
+        }
+        guard case .type(.class(let superclassDescriptor))? = superclassContext,
+              let superclass = try? Class(descriptor: superclassDescriptor, in: context),
+              let superclassExtent = superclass.metadataExtent(in: context, remainingSuperclassCount: remainingSuperclassCount - 1)
+        else { return nil }
+        return superclassExtent.extended(byMemberCount: Int(descriptor.numImmediateMembers), areNegative: descriptor.areImmediateMembersNegative)
+    }
+}

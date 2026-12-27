@@ -196,9 +196,14 @@ extension SwiftDeclarationPrinter {
 
     /// `var x: T` for a tracked property, from its storage `_x`: the storage's
     /// `weak` / `unowned` keyword and type, under the property's own name,
-    /// `final` when the computed property the macro generated is.
+    /// `@objc` and `final` when the computed property the macro generated is.
     @SemanticStringBuilder
     func printThrowingTrackedProperty(_ trackedProperty: ObservableMacroExpansion.TrackedProperty, storedIn field: FieldDefinition, memberVariable: VariableDefinition?, level: Int, substitutedTypeNode: Node?) async throws -> SemanticString {
+        if let memberVariable {
+            // Never on name evidence: that tier infers overrides, and the
+            // source declared this property with storage.
+            objcAttributes(memberVariable.resolvedObjCMemberFacts(trustingSelectorNameEvidence: false))
+        }
         if memberVariable?.isFinal == true {
             Keyword(.final)
             Space()

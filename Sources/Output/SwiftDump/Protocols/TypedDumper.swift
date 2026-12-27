@@ -199,9 +199,9 @@ extension TypedDumper {
         }
         let typeNode = try SymbolicDemangler.demangleType(for: mangledTypeName, in: machO.context)
         guard typeNode.contains(Node.Kind.accessorFunctionReference) else { return typeNode }
-        // A kind-9 field type: read the thunk offline (the registered
-        // resolver, `MachOFile` only), naming its arguments as this type's
-        // generic parameters — the same leg `TypeDefinition.index` takes.
+        // A kind-9 field type: read the thunk, a loaded image's in the file it
+        // was loaded from, naming its arguments as this type's generic
+        // parameters — the same leg `TypeDefinition.index` takes.
         let genericContext = try dumped.descriptor.genericContext(in: machO.context)
         let ownerLayout = AccessorThunkOwnerLayout(
             genericContext: genericContext,
