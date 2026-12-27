@@ -83,8 +83,8 @@ jobs:
         run: |
           set -euo pipefail
           # The maintainer's Mac runs its builds through a queue that shares out the cores.
-          QUEUED_BUILD_SEATS=12 QUEUED_BUILD_NO_SLOT=1 caffeinate -i queued-build \
-            swift build -c release --jobs 12 --arch arm64 --arch x86_64 --product swift-section
+          QUEUED_BUILD_SEATS=5 QUEUED_BUILD_NO_SLOT=1 caffeinate -i queued-build \
+            swift build -c release --jobs 7 --arch arm64 --arch x86_64 --product swift-section
           mkdir -p Products
           cp "$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/swift-section" Products/swift-section
           for architecture in x86_64 arm64; do

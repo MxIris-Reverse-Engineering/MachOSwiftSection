@@ -95,15 +95,16 @@ jobs:
 
       - name: Build and run tests (${{ matrix.configuration }})
         # The maintainer's Mac runs its builds through a queue that shares out
-        # the cores; the time limit starts when the build does. The steps after
+        # the cores: a run asks for the five it uses on average, and builds with
+        # seven at most. The time limit starts when the build does. The steps after
         # this one build nothing and take seconds on one thread, so they do not
         # wait in line again.
         run: |
           QUEUE=()
           JOBS=$(sysctl -n hw.ncpu)
           if [ "$RUNNER_ENVIRONMENT" = self-hosted ]; then
-            JOBS=8
-            export QUEUED_BUILD_SEATS=$JOBS QUEUED_BUILD_NO_SLOT=1
+            JOBS=7
+            export QUEUED_BUILD_SEATS=5 QUEUED_BUILD_NO_SLOT=1
             QUEUE=(caffeinate -i queued-build gtimeout --kill-after=1m 45m)
           fi
           ${QUEUE[@]+"${QUEUE[@]}"} swift test \
