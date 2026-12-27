@@ -9,17 +9,32 @@ on:
 jobs:
   macos_test:
     name: Execute tests on macOS
-    runs-on: ${{ matrix.os }}
-    # A healthy job takes 8-26 minutes. Without a limit a stalled test run
-    # sits until GitHub's 360-minute default (it did on 2026-09-29).
-    timeout-minutes: 45
+    # A self-hosted runner on the maintainer's Mac Studio Ultra, registered to
+    # this repository with the label machoswiftsection-ci: GitHub's macOS images
+    # left jobs unassigned for a whole afternoon on 2026-12-27. It takes one job
+    # at a time, so debug and release run one after the other there.
+    #
+    # A pull request from a fork goes to GitHub's image instead. This only
+    # routes, it protects nothing: a pull request brings its own copy of this
+    # file and can ask for any runner. What keeps a stranger's code off that Mac
+    # is the repository's setting that a run of any outside contributor waits
+    # for approval. Read what such a pull request changes, .github first, before
+    # approving it.
+    runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && matrix.os || 'machoswiftsection-ci' }}
+    # A healthy job takes 8-26 minutes on GitHub's image. Without a limit a
+    # stalled test run sits until GitHub's 360-minute default (it did on
+    # 2026-09-29). On the maintainer's Mac the job also waits in line behind
+    # other builds, so the limit on the tests themselves stands behind the
+    # queue, in the step that runs them.
+    timeout-minutes: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 45 || 720 }}
     strategy:
       fail-fast: false
       matrix:
         # Apple Silicon runners only: MachOFileTests.preferredArchitecture == .arm64.
         # Adding an Intel runner would load a different arch slice and drift snapshots.
         # `xcode-27` is GitHub's macOS 27 image with the Xcode 27 releases;
-        # 27.2 is the toolchain the snapshots are recorded with.
+        # 27.2 is the toolchain the snapshots are recorded with. Both values are
+        # part of the names of the checks `main` requires, on either runner.
         os: [xcode-27]
         xcode-version: ["27.2"]
         # debug and release run as parallel jobs — sequentially they doubled
@@ -32,9 +47,30 @@ jobs:
       # reads it at run time.
       MACHO_TESTING_SILENT: 1
       GH_TOKEN: ${{ github.token }}
+      # Set the repository variable to 1 to let the maintainer's Mac start the
+      # builds at once instead of in turn, for a release that cannot wait; delete
+      # it afterwards.
+      QUEUED_BUILD_ALLOW_LOCAL: ${{ vars.QUEUED_BUILD_ALLOW_LOCAL }}
     steps:
       - uses: actions/checkout@v4
+      - name: Select Xcode on the maintainer's Mac
+        # setup-xcode switches the Xcode of the whole machine with `sudo xcode-select`; this
+        # switches it for the job alone.
+        if: runner.environment == 'self-hosted'
+        run: |
+          for application in /Applications/Xcode*.app; do
+            version=$(defaults read "$application/Contents/version" CFBundleShortVersionString 2> /dev/null || true)
+            if [ "$version" = "${{ matrix.xcode-version }}" ]; then
+              echo "DEVELOPER_DIR=$application/Contents/Developer" >> "$GITHUB_ENV"
+              echo "Using $application"
+              exit 0
+            fi
+          done
+          echo "::error::Xcode ${{ matrix.xcode-version }} is not installed in /Applications on this runner."
+          exit 1
+
       - name: Setup Xcode
+        if: runner.environment == 'github-hosted'
         uses: maxim-lobanov/setup-xcode@v1
         with:
           xcode-version: ${{ matrix.xcode-version }}
@@ -45,6 +81,7 @@ jobs:
         run: swift package update
 
       - name: Cache SwiftPM build directory
+        if: runner.environment == 'github-hosted'
         uses: actions/cache@v4
         with:
           path: .build-test-${{ matrix.configuration }}
@@ -57,9 +94,22 @@ jobs:
             spm-build-${{ matrix.os }}-${{ matrix.xcode-version }}-${{ matrix.configuration }}-
 
       - name: Build and run tests (${{ matrix.configuration }})
+        # The maintainer's Mac runs its builds through a queue that shares out
+        # the cores: a run asks for the five it uses on average, and builds with
+        # seven at most. The time limit starts when the build does. The steps after
+        # this one build nothing and take seconds on one thread, so they do not
+        # wait in line again.
         run: |
-          swift test \
+          QUEUE=()
+          JOBS=$(sysctl -n hw.ncpu)
+          if [ "$RUNNER_ENVIRONMENT" = self-hosted ]; then
+            JOBS=7
+            export QUEUED_BUILD_SEATS=5 QUEUED_BUILD_NO_SLOT=1
+            QUEUE=(caffeinate -i queued-build gtimeout --kill-after=1m 45m)
+          fi
+          ${QUEUE[@]+"${QUEUE[@]}"} swift test \
             -c ${{ matrix.configuration }} \
+            --jobs "$JOBS" \
             --enable-experimental-prebuilts \
             --build-path .build-test-${{ matrix.configuration }} \
             --filter '\.(SwiftFixtureDumpSnapshotTests|SwiftFixtureInterfaceSnapshotTests|SwiftFixtureCoverageInvariantTests|SwiftFixtureEndToEndTests|SwiftFixtureIndexingTests|GenericSpecializationTests|ClassHierarchyBuildStackTests|SpecializationEntryPointExecutorTests|MultiPayloadEnumTests|SymbolicDemanglerDemanglingTests|MalformedSymbolValueTests|ContinuousIntegrationTestFilterTests|DependencyClosureTests|SwiftInterfaceBuilderDependenciesTests|ManglingPrefixTests|ABIModelSnapshotTests|ABIModelCoverageTests|SwiftFixtureBuildTests|RecordLayoutRelationTests|ImplementationAddressTests|FlagDecodingTests|MetadataPredicateTests|InProcessContextReadingTests|LargeStackTaskExecutionTests|BoundedConcurrentMapTests|SwiftEvolutionInterfaceBuilderTests|EvolutionCommandValidationTests|DiffCommandValidationTests|ObjCSectionCommandTests|ObjCAPICommandParsingTests|ObjCDumpDiagnosticsTests|MachOSourceTests|InterfaceAnnotationStyleTests|TransformerRequestTests|ABIRequestTests|DumpAndInterfaceRequestTests|ObjCRequestTests|CommandRequestMappingTests|CommandLineErrorTranslationTests|StandardStreamOutputTests|CommandLineStreamWriteScanTests|ConcurrentDefinitionPrintingTests|NestedFieldOffsetMemoizationTests|NestedDefinitionRegionContractTests|ProtocolInExtensionTests|OfflineSpecializationTests|OfflineSpecializationParityTests|InstantiatedTypeNameTests|CanonicalParameterDepthTests|GenericParameterDepthNamingTests|GenericParameterDepthDumpTests|BoundInstantiationLayoutTests|ExtensionContextInstantiationLayoutTests|AccessorThunkOwnerLayoutDepthTests|OpaqueTypeArgumentDepthTests|OfflineObjectiveCBaseClassTests|TiedParameterInstantiationTests|ProtocolInExtensionDefaultWitnessTests|OfflineConditionalConformanceTests|NestedFieldOffsetOpaqueWitnessTests|ConcurrentSpecializationTests|OpaqueParameterInMultiDepthExtensionTests|AccessorThunkTypeInGenericExtensionTests|FileMappingTests|LocalTypeContextNameTests|LocalTypeInterfaceTests|LocalTypeDumpTests|RuntimeTypeNameLocalTypeTests|PrivateDeclarationsTests|PrivateDeclarationsWholeTreeTests|LocalTypeDisplayNameTests|PrivateDiscriminatorSourceFilesTests|PrivateDiscriminatorSourceFileIndexTests|StandardLibraryLeafLayoutTests|ProtocolRequirementPlacementInterfaceTests|ProtocolRequirementRightHandSideDumpTests|PrivateDeclarationSourceFileCommentsTests|PrivateDeclarationSourceFileRequestTests|ReaderKindCastScanTests|WrappedReaderInterfaceTests|StructuredCommentTests|CommentConstructionScanTests|CommentStructureContractTests|CommentStructureShapeTests|ConditionalWitnessCommentStructureTests|StaticFieldLayoutProviderReuseTests|StandaloneFileReadingTests|ThunkEnvironmentImageTablesTests|ConsoleEventHandlerLineTests|SymbolIndexDemangledIndexTests|ClassInheritanceTableTests|MangledNameTableTests|SubIndexerClassHierarchyTests|SwiftRelationshipTableTests|RelatedTypeCatalogTests|RecordedNameIndexTests|RelationshipGraphTests|RelationshipQueryTests|ClassesWithoutClassObjectsTests|TwinImagesTests|TypeListTests)(/|$)'
@@ -78,10 +128,11 @@ jobs:
         # The SharedCache suites this step was written for moved to
         # MachOKitExtensions with the cache itself and run in that package's
         # own tests now; the incident below is why they existed.
-        # The runner has 3 cores, so the Swift Concurrency cooperative pool is
-        # 3 threads wide. On 2026-09-29 three tests each blocked one of those
-        # threads waiting for work that itself needed a thread, and the whole
-        # test process froze. With the pool forced down to one thread, a test
+        # GitHub's runner has 3 cores, so the Swift Concurrency cooperative pool
+        # is 3 threads wide there; on the maintainer's Mac it is 28 wide, and
+        # only this step would notice what follows. On 2026-09-29 three tests
+        # each blocked one of those threads waiting for work that itself needed
+        # a thread, and the whole test process froze. With the pool forced down to one thread, a test
         # that blocks a pool thread on such work hangs here on every run —
         # rather than only when three of them happen to line up — and the
         # step timeout turns the hang into a failure.
