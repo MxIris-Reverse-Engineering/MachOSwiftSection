@@ -35,6 +35,8 @@ struct RelatedTypeCatalog: Sendable {
     private struct SwiftType {
         let kind: RelatedType.Kind
 
+        let isImportedFromC: Bool
+
         let qualifiedName: String
     }
 
@@ -85,7 +87,7 @@ struct RelatedTypeCatalog: Sendable {
         if Self.lastComponent(of: entry.type.qualifiedName) != entry.ownName {
             ownNamesByIndex[swiftTypes.count] = entry.ownName
         }
-        swiftTypes.append(SwiftType(kind: entry.type.kind, qualifiedName: entry.type.qualifiedName))
+        swiftTypes.append(SwiftType(kind: entry.type.kind, isImportedFromC: entry.isImportedFromC, qualifiedName: entry.type.qualifiedName))
     }
 
     // MARK: - Types
@@ -140,6 +142,14 @@ struct RelatedTypeCatalog: Sendable {
     /// when the image declares it.
     func swiftType(named mangledName: String) -> RelatedType? {
         swiftNames.firstIndex(of: mangledName).map(swiftType(at:))
+    }
+
+    func declaresSwiftType(named mangledName: String) -> Bool {
+        swiftNames.firstIndex(of: mangledName).map { $0 < declaredTypeCount } ?? false
+    }
+
+    func isSwiftTypeImportedFromC(named mangledName: String) -> Bool {
+        swiftNames.firstIndex(of: mangledName).map { swiftTypes[$0].isImportedFromC } ?? false
     }
 
     /// Those with this qualified name, the ones the image declares first.

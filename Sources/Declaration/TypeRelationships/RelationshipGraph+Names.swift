@@ -32,7 +32,10 @@ extension RelationshipGraph {
         var classes: [RelatedType] = []
         var protocols: [RelatedType] = []
         for (imagePath, tables) in tablesByImagePath {
-            if tables.declaresClass(withRuntimeName: name) {
+            // Where two private generic classes share the name, both.
+            if let classesWithoutClassObject = tables.swiftTable?.classesWithoutClassObject(named: name), !classesWithoutClassObject.isEmpty {
+                classes += classesWithoutClassObject
+            } else if tables.declaresClass(withRuntimeName: name) {
                 classes.append(.objcClass(named: name, imagePath: imagePath))
             }
             if let protocolName = tables.swiftTable?.swiftProtocolName(ofObjCProtocolNamed: name),
@@ -87,8 +90,8 @@ extension RelationshipGraph {
                 return true
             }
             guard let objcTable = tables.objcTable else { return false }
-            return !objcTable.directSubclasses(ofClassNamed: className).isEmpty
-                || objcTable.classNames.contains { objcTable.superclassNamesBeyondImage(ofClassNamed: $0).contains(className) }
+            return objcTable.directSubclasses(ofClassNamed: className).contains { tables.isRecordedInObjC(classNamed: $0.className) }
+                || objcTable.classNames.contains { objcTable.superclassNamesBeyondImage(ofClassNamed: $0).contains(className) && tables.isRecordedInObjC(classNamed: $0) }
                 || objcTable.protocolNames.contains { protocolName in
                     objcTable.adopters(ofProtocolNamed: protocolName).contains { $0.className == className }
                 }

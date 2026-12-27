@@ -17,7 +17,22 @@ public struct RelationshipGraph: Sendable {
         /// Whether the image has a class the runtime knows by this name, on
         /// either side of the language boundary.
         func declaresClass(withRuntimeName runtimeName: String) -> Bool {
-            objcTable?.containsClass(named: runtimeName) == true || swiftTable?.swiftClassName(ofObjCClassNamed: runtimeName) != nil
+            objcTable?.containsClass(named: runtimeName) == true || swiftTable?.swiftClass(onObjCSideNamed: runtimeName) != nil
+        }
+
+        /// Whether the image declares the type these are the names of, or
+        /// another one by them.
+        func declaresType(namedAnyOf names: TypeNames) -> Bool {
+            names.mangledName.map { swiftTable?.declaresType(named: $0) == true } == true
+                || names.runtimeName.map(declaresClass(withRuntimeName:)) == true
+        }
+
+        /// Whether the Objective-C table's record of a class of the image is the
+        /// one to go by. For a class without a class object the Swift table's
+        /// is: the Objective-C table has one only when the host told it of the
+        /// class, and calls a Swift superclass by a name that is no runtime name.
+        func isRecordedInObjC(classNamed className: String) -> Bool {
+            swiftTable?.classesWithoutClassObject(named: className).isEmpty ?? true
         }
     }
 

@@ -21,6 +21,10 @@ public struct SwiftRelationshipTable: Sendable {
         /// Not the end of its qualified name: that of a type declared in a
         /// function ends with the function's signature.
         let ownName: String
+
+        /// Whether the type is one the Clang importer brought in, as `CGPoint`.
+        /// Every image using it has a descriptor of its own for the one type.
+        var isImportedFromC = false
     }
 
     /// What the table holds, in an object that never changes. A graph's queries
@@ -68,6 +72,46 @@ public struct SwiftRelationshipTable: Sendable {
         contents.swiftProtocolNamesByObjCProtocolName[runtimeName]
     }
 
+    // MARK: - Classes Without a Class Object
+
+    // A generic class, and one with a generic or resilient superclass, is not
+    // in the image's class list, and so has no Objective-C side to pair it
+    // with. Its class data has a name for it all the same, which other metadata
+    // and an Objective-C table told of the class know it by.
+
+    /// The classes without a class object that go by `name` on the Objective-C
+    /// side: the runtime name in the class data, or for a generic class, whose
+    /// class data has none, the qualified name with its parameters
+    /// (`SwiftUI.NSHostingView<A>`). Two private generic classes can share one.
+    func classesWithoutClassObject(named name: String) -> [RelatedType] {
+        contents.classesWithoutClassObjectByObjCSideName.types(under: name, in: contents.types)
+    }
+
+    /// Whether the class with this mangled name is one of them. What it derives
+    /// from and adopts is in this table then; an Objective-C table told of the
+    /// class has a record of it too, which can name its superclass by a Swift
+    /// name.
+    func isClassWithoutClassObject(named mangledName: String) -> Bool {
+        contents.objcSideNamesByClassNameWithoutClassObject[mangledName] != nil
+    }
+
+    /// The Swift class `name` means on the Objective-C side, with a class
+    /// object or without. The first where two classes share the name.
+    func swiftClass(onObjCSideNamed name: String) -> RelatedType? {
+        swiftClassName(ofObjCClassNamed: name).flatMap(declaredType(named:)) ?? classesWithoutClassObject(named: name).first
+    }
+
+    /// What the class with this mangled name goes by on the Objective-C side,
+    /// with a class object or without; `nil` for a name that another class of
+    /// the image shares.
+    func objcSideName(ofSwiftClassNamed mangledName: String) -> String? {
+        if let runtimeName = objcClassName(ofSwiftClassNamed: mangledName) {
+            return runtimeName
+        }
+        guard let name = contents.objcSideNamesByClassNameWithoutClassObject[mangledName], classesWithoutClassObject(named: name).count == 1 else { return nil }
+        return name
+    }
+
     // MARK: - Relationships
 
     /// Every name the table has an answer about: runtime, mangled and, for a
@@ -82,7 +126,9 @@ public struct SwiftRelationshipTable: Sendable {
         names.formUnion(contents.conformersByProtocolName.names)
         names.formUnion(contents.refiningProtocolsBySwiftProtocolName.names)
         names.formUnion(contents.refiningProtocolsByObjCProtocolName.names)
+        names.formUnion(contents.adoptersByObjCProtocolName.names)
         names.formUnion(contents.swiftClassNamesByObjCClassName.keys)
+        names.formUnion(contents.classesWithoutClassObjectByObjCSideName.names)
         names.formUnion(contents.swiftProtocolNamesByObjCProtocolName.keys)
         return names
     }
@@ -96,6 +142,17 @@ public struct SwiftRelationshipTable: Sendable {
     /// The type or protocol the image declares under this mangled name.
     func declaredType(named mangledName: String) -> RelatedType? {
         contents.types.swiftType(named: mangledName).flatMap { $0.imagePath == nil ? nil : $0 }
+    }
+
+    /// Whether ``declaredType(named:)`` finds one.
+    func declaresType(named mangledName: String) -> Bool {
+        contents.types.declaresSwiftType(named: mangledName)
+    }
+
+    /// Whether the type with this mangled name is a C one, of which the image
+    /// has a copy as others do.
+    func isTypeImportedFromC(named mangledName: String) -> Bool {
+        contents.types.isSwiftTypeImportedFromC(named: mangledName)
     }
 
     /// The type or protocol of another image that a relationship of this one
@@ -148,6 +205,19 @@ public struct SwiftRelationshipTable: Sendable {
         contents.conformersByProtocolName.types(under: mangledName, in: contents.types)
     }
 
+    /// The Objective-C protocols a class of the image adopts itself, in the
+    /// order of its class data. Only for a class without a class object: what
+    /// another adopts is in the image's Objective-C table.
+    func adoptedObjCProtocols(ofClassNamed mangledName: String) -> [RelatedType] {
+        contents.adoptedObjCProtocolsByClassName.types(under: mangledName, in: contents.types)
+    }
+
+    /// The image's classes without a class object that adopt an Objective-C
+    /// protocol themselves.
+    func adopters(ofObjCProtocolNamed runtimeName: String) -> [RelatedType] {
+        contents.adoptersByObjCProtocolName.types(under: runtimeName, in: contents.types)
+    }
+
     /// The protocols a Swift protocol of the image refines, Objective-C ones
     /// included. Empty for an `@objc` protocol, whose refinements are in its
     /// Objective-C metadata.
@@ -197,6 +267,14 @@ extension SwiftRelationshipTable {
 
         let refiningProtocolsByObjCProtocolName: RelatedTypeLists
 
+        let adoptedObjCProtocolsByClassName: RelatedTypeLists
+
+        let adoptersByObjCProtocolName: RelatedTypeLists
+
+        let classesWithoutClassObjectByObjCSideName: RelatedTypeLists
+
+        let objcSideNamesByClassNameWithoutClassObject: [String: String]
+
         let objcClassNamesBySwiftClassName: [String: String]
 
         let swiftClassNamesByObjCClassName: [String: String]
@@ -226,7 +304,15 @@ extension SwiftRelationshipTable {
             refinedProtocolsByProtocolName = RelatedTypeLists(builder.refinedProtocolsByProtocolName, positionedIn: &types)
             refiningProtocolsBySwiftProtocolName = RelatedTypeLists(builder.refiningProtocolsBySwiftProtocolName, positionedIn: &types)
             refiningProtocolsByObjCProtocolName = RelatedTypeLists(builder.refiningProtocolsByObjCProtocolName, positionedIn: &types)
+            adoptedObjCProtocolsByClassName = RelatedTypeLists(builder.adoptedObjCProtocolsByClassName, positionedIn: &types)
+            adoptersByObjCProtocolName = RelatedTypeLists(builder.adoptersByObjCProtocolName, positionedIn: &types)
+            let classesWithoutClassObject = builder.objcSideNamesByClassNameWithoutClassObject.keys.compactMap { builder.declaredEntriesByName[$0]?.type }
+            classesWithoutClassObjectByObjCSideName = RelatedTypeLists(
+                Dictionary(grouping: classesWithoutClassObject) { builder.objcSideNamesByClassNameWithoutClassObject[$0.name] ?? $0.name },
+                positionedIn: &types
+            )
             self.types = types
+            objcSideNamesByClassNameWithoutClassObject = Dictionary(builder.objcSideNamesByClassNameWithoutClassObject.map { ($0.key, $0.value) }) { first, _ in first }
             objcClassNamesBySwiftClassName = Dictionary(builder.objcClassNamesBySwiftClassName.map { ($0.key, $0.value) }) { first, _ in first }
             swiftClassNamesByObjCClassName = Dictionary(builder.objcClassNamesBySwiftClassName.map { ($0.value, $0.key) }) { first, _ in first }
             objcProtocolNamesBySwiftProtocolName = Dictionary(builder.objcProtocolNamesBySwiftProtocolName.map { ($0.key, $0.value) }) { first, _ in first }
@@ -292,6 +378,14 @@ extension SwiftRelationshipTable {
         var refiningProtocolsBySwiftProtocolName: [String: OrderedSet<RelatedType>] = [:]
 
         var refiningProtocolsByObjCProtocolName: [String: OrderedSet<RelatedType>] = [:]
+
+        /// Those a class without a class object adopts, by its mangled name.
+        var adoptedObjCProtocolsByClassName: [String: OrderedSet<RelatedType>] = [:]
+
+        var adoptersByObjCProtocolName: [String: OrderedSet<RelatedType>] = [:]
+
+        /// Mangled name → name on the Objective-C side, in the order declared.
+        var objcSideNamesByClassNameWithoutClassObject: OrderedDictionary<String, String> = [:]
 
         /// Swift mangled name → runtime name, in the order declared.
         var objcClassNamesBySwiftClassName: OrderedDictionary<String, String> = [:]

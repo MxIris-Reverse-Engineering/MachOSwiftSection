@@ -17,7 +17,7 @@ extension SwiftRelationshipTable.Builder {
         try recordSuperclasses(of: indexer)
         try recordConformances(of: indexer)
         try recordRefinedProtocols(of: indexer)
-        try recordObjCPairs(of: indexer)
+        try recordObjCFacts(of: indexer)
     }
 
     // MARK: - Declarations
@@ -160,28 +160,52 @@ extension SwiftRelationshipTable.Builder {
         return refinedProtocols
     }
 
-    // MARK: - Objective-C Pairs
+    // MARK: - Objective-C Facts
 
     /// A Swift class's class object is its Swift metadata, which points at the
     /// nominal type descriptor its definition was built from, so the two are
     /// paired by that descriptor. The runtime name could not do it: a class
     /// declared `@objc(Name)` carries neither its module nor its nesting there.
-    private mutating func recordObjCPairs(of indexer: SwiftDeclarationIndexer<some MachOSwiftSectionRepresentableWithCache>) throws {
+    ///
+    /// A class without a class object is known by its descriptor as well. Its
+    /// name and its protocols are recorded here because the image's Objective-C
+    /// table may not have the class at all.
+    private mutating func recordObjCFacts(of indexer: SwiftDeclarationIndexer<some MachOSwiftSectionRepresentableWithCache>) throws {
         let mangledNameTable = indexer.mangledNameTable
         let runtimeNamesByDescriptorOffset = SwiftClassObjectIndex.shared.runtimeNamesByClassDescriptorOffset(in: indexer.machO)
+        let classesWithoutClassObjectByDescriptorOffset = Dictionary(
+            SwiftClassWithoutClassObjectIndex.shared.classes(in: indexer.machO).map { ($0.descriptorOffset, $0) }
+        ) { first, _ in first }
         for (typeName, typeDefinition) in indexer.allTypeDefinitions {
             try Task.checkCancellation()
             guard case .class(let classDescriptor) = typeDefinition.typeContextDescriptorWrapper,
-                  let runtimeName = runtimeNamesByDescriptorOffset[classDescriptor.offset],
                   let mangledName = mangledNameTable.mangledNamesByTypeName[typeName]
             else { continue }
-            objcClassNamesBySwiftClassName[mangledName] = runtimeName
+            if let runtimeName = runtimeNamesByDescriptorOffset[classDescriptor.offset] {
+                objcClassNamesBySwiftClassName[mangledName] = runtimeName
+            } else if let swiftClass = classesWithoutClassObjectByDescriptorOffset[classDescriptor.offset] {
+                recordClassWithoutClassObject(
+                    named: mangledName,
+                    objcSideName: swiftClass.name,
+                    adoptedProtocolNames: swiftClass.adoptedProtocolRuntimeNames(in: indexer.machO)
+                )
+            }
         }
         for (protocolName, protocolDefinition) in indexer.objcProtocolDefinitions {
             guard let runtimeName = protocolDefinition.objcRuntimeName,
                   let mangledName = mangledNameTable.mangledNamesByProtocolName[protocolName]
             else { continue }
             objcProtocolNamesBySwiftProtocolName[mangledName] = runtimeName
+        }
+    }
+
+    private mutating func recordClassWithoutClassObject(named mangledName: String, objcSideName: String, adoptedProtocolNames: [String]) {
+        guard let swiftClass = declaredEntriesByName[mangledName]?.type else { return }
+        objcSideNamesByClassNameWithoutClassObject[mangledName] = objcSideName
+        for protocolName in adoptedProtocolNames {
+            referencedObjCProtocolNames.insert(protocolName)
+            adoptedObjCProtocolsByClassName[mangledName, default: []].append(.objcProtocol(named: protocolName, imagePath: nil))
+            adoptersByObjCProtocolName[protocolName, default: []].append(swiftClass)
         }
     }
 
@@ -215,19 +239,33 @@ extension SwiftRelationshipTable.Builder {
     }
 
     private static func entry(kind: RelatedType.Kind, name: String, qualifiedName: String, node: some DemanglingNode, imagePath: String?) -> SwiftRelationshipTable.Entry {
-        SwiftRelationshipTable.Entry(
+        let declarationNode = declarationNode(ofTypeNamedBy: node)
+        return SwiftRelationshipTable.Entry(
             type: RelatedType(kind: kind, name: name, qualifiedName: qualifiedName, imagePath: imagePath),
-            ownName: ownName(ofTypeNamedBy: node) ?? qualifiedName
+            ownName: ownName(ofTypeDeclaredBy: declarationNode) ?? qualifiedName,
+            isImportedFromC: isImportedFromC(typeDeclaredBy: declarationNode)
         )
     }
 
-    /// `nil` for a name that is no plain identifier, such as the one the
-    /// importer derives for a C enum's error type.
-    private static func ownName(ofTypeNamedBy node: some DemanglingNode) -> String? {
+    /// The node of the type itself, without its generic arguments.
+    private static func declarationNode<TypeNode: DemanglingNode>(ofTypeNamedBy node: TypeNode) -> TypeNode {
         var declarationNode = node
         while declarationNode.kind == .type || declarationNode.kind == .boundGenericClass, let wrappedNode = declarationNode.children.first {
             declarationNode = wrappedNode
         }
+        return declarationNode
+    }
+
+    /// By the module the type is declared in directly: one a Swift extension
+    /// declares inside a C type is the extending module's.
+    private static func isImportedFromC(typeDeclaredBy declarationNode: some DemanglingNode) -> Bool {
+        guard let contextNode = declarationNode.children.first, contextNode.kind == .module else { return false }
+        return contextNode.text == objcModule || contextNode.text == cModule
+    }
+
+    /// `nil` for a name that is no plain identifier, such as the one the
+    /// importer derives for a C enum's error type.
+    private static func ownName(ofTypeDeclaredBy declarationNode: some DemanglingNode) -> String? {
         guard let nameNode = declarationNode.children.at(1) else { return nil }
         switch nameNode.kind {
         case .identifier:

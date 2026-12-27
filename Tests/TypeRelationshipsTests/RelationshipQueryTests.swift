@@ -287,6 +287,25 @@ struct RelationshipQueryTests {
         #expect(try fileGraph.superclassChain(of: attributedText) == [.objcClass("NSMutableAttributedString")])
     }
 
+    /// `Panel` stands for a class whose Swift superclass reference cannot be
+    /// read; its class object names the superclass all the same.
+    @Test("a superclass only the class object tells of is one on either side")
+    func superclassOfTheClassObject() async throws {
+        let panel = Self.type(.swiftClass, "Panel")
+        var builder = SwiftRelationshipTable.Builder(imagePath: "/Fixture/Handmade")
+        builder.declare([panel])
+        builder.objcClassNamesBySwiftClassName[panel.name] = "HMPanel"
+        var graph = RelationshipGraph()
+        graph.insert(builder.makeTable())
+        graph.insert(try await TypeRelationshipsFixture.objcTable(declaringClassNamed: "HMPanel", imagePath: "/Fixture/Handmade"))
+
+        for side in [panel, RelatedType(kind: .objcClass, name: "HMPanel", qualifiedName: "HMPanel", imagePath: "/Fixture/Handmade")] {
+            #expect(try graph.superclassChain(of: side) == [.objcClass("NSObject")])
+            #expect(try graph.ancestors(of: side) == [RelationshipNode(type: .objcClass("NSObject"))])
+        }
+        #expect(graph.directSubclasses(of: .objcClass("NSObject")) == [panel])
+    }
+
     // MARK: - Ancestors
 
     @Test("a class's ancestors are its protocols, then its superclass with its own", arguments: Reader.allCases)
@@ -473,6 +492,32 @@ struct RelationshipQueryTests {
         }
         #expect(graph.conformers(to: first).isEmpty)
         #expect(try graph.descendants(of: first).isEmpty)
+    }
+
+    /// Each image makes the type conform to the protocol it declares itself, as
+    /// two images built from one source do.
+    @Test("two protocols of one mangled name are two, on one level and in both directions")
+    func protocolsOfOneMangledName() throws {
+        let conformer = RelatedType(kind: .swiftStruct, name: "conformer", qualifiedName: "Handmade.Conformer", imagePath: "/Fixture/First")
+        func marking(in imagePath: String) -> RelatedType {
+            RelatedType(kind: .swiftProtocol, name: "marking", qualifiedName: "Handmade.Marking", imagePath: imagePath)
+        }
+        var graph = RelationshipGraph()
+        for imagePath in ["/Fixture/First", "/Fixture/Second"] {
+            var builder = SwiftRelationshipTable.Builder(imagePath: imagePath)
+            builder.declare([marking(in: imagePath)])
+            if conformer.imagePath == imagePath {
+                builder.declare([conformer])
+            }
+            builder.conformedProtocolsByTypeName[conformer.name] = [marking(in: imagePath)]
+            builder.conformersByProtocolName["marking"] = [conformer]
+            graph.insert(builder.makeTable())
+        }
+
+        #expect(try graph.ancestors(of: conformer).map(\.type) == [marking(in: "/Fixture/First"), marking(in: "/Fixture/Second")])
+        for imagePath in ["/Fixture/First", "/Fixture/Second"] {
+            #expect(graph.conformers(to: marking(in: imagePath)) == [conformer])
+        }
     }
 
     // MARK: - Descendants

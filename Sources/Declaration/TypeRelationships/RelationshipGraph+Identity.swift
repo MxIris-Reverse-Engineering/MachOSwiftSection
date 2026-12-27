@@ -55,8 +55,11 @@ extension RelationshipGraph {
         switch type.kind {
         case .objcClass:
             // The image's own class of that name answers even without a Swift
-            // side: another image's can be a different class.
-            guard let declaredClass = declaredClass(withRuntimeName: type.name, inImageAt: type.imagePath), declaredClass.kind != .objcClass else { return nil }
+            // side: another image's can be a different class. A class without a
+            // class object has a name from its class data, and no such side.
+            guard let declaredClass = declaredClass(withRuntimeName: type.name, inImageAt: type.imagePath), declaredClass.kind != .objcClass,
+                  counterpart(of: declaredClass) != nil
+            else { return nil }
             return declaredClass
         case .objcProtocol:
             return swiftDeclaration(ofObjCProtocolNamed: type.name, inImageAt: type.imagePath)
@@ -92,17 +95,17 @@ extension RelationshipGraph {
 
     /// The class the runtime knows as `runtimeName`, from the image at
     /// `imagePath` when it declares it, else from the first that does: its
-    /// Swift side when the image pairs one, else its Objective-C side.
+    /// Swift side when the image has one, else its Objective-C side. A class
+    /// without a class object has the Swift side alone.
     ///
-    /// A standalone file knows another image's Swift class by the symbol its
-    /// class object is bound to instead, which names the Swift side.
+    /// A standalone file knows another image's Swift class by a symbol instead,
+    /// which names the Swift side.
     func declaredClass(withRuntimeName runtimeName: String, inImageAt imagePath: String? = nil) -> RelatedType? {
-        if let mangledName = Self.mangledName(ofClassMetadataSymbol: runtimeName) {
+        if let mangledName = Self.mangledName(ofClassSymbol: runtimeName) {
             return declaredSwiftType(named: mangledName, inImageAt: imagePath)?.type
         }
         return firstAnswer(about: runtimeName, startingWithImageAt: imagePath) { imagePath, tables in
-            if let swiftTable = tables.swiftTable,
-               let swiftClass = swiftTable.swiftClassName(ofObjCClassNamed: runtimeName).flatMap(swiftTable.declaredType(named:)) {
+            if let swiftClass = tables.swiftTable?.swiftClass(onObjCSideNamed: runtimeName) {
                 return swiftClass
             }
             guard tables.objcTable?.containsClass(named: runtimeName) == true else { return nil }
@@ -110,14 +113,20 @@ extension RelationshipGraph {
         }
     }
 
-    /// The symbol of a Swift class's metadata, which is its class object.
-    static func classMetadataSymbol(ofClassNamed mangledName: String) -> String {
-        "_$s\(mangledName)N"
+    /// The symbols a standalone file can be bound to for another image's Swift
+    /// class: that of its metadata, which is its class object, and that of its
+    /// class stub, which stands in for the metadata of a class with a resilient
+    /// ancestor.
+    static func classSymbols(ofClassNamed mangledName: String) -> [String] {
+        ["_$s\(mangledName)N", "_$s\(mangledName)Ms"]
     }
 
-    static func mangledName(ofClassMetadataSymbol symbol: String) -> String? {
-        guard symbol.hasPrefix("_$s"), symbol.hasSuffix("CN") else { return nil }
-        return String(symbol.dropFirst("_$s".count).dropLast("N".count))
+    static func mangledName(ofClassSymbol symbol: String) -> String? {
+        guard symbol.hasPrefix("_$s") else { return nil }
+        for symbolOperator in ["N", "Ms"] where symbol.hasSuffix("C\(symbolOperator)") {
+            return String(symbol.dropFirst("_$s".count).dropLast(symbolOperator.count))
+        }
+        return nil
     }
 
     /// The Swift type or protocol with this mangled name and the table of the
@@ -149,6 +158,12 @@ extension RelationshipGraph {
     /// the graph knows it: the declaration, that image's before another's, or
     /// the bare name when no image declares the type. The name alone cannot
     /// tell two images' types apart, but an image means its own.
+    ///
+    /// Everything an image records about a name is about the type this leads to
+    /// from there. That keeps the types two images declare under one name apart:
+    /// a list and the walk back from one of its types ask the same question.
+    /// An image declaring no such type leads to the first by path that does,
+    /// which need not be the one it links; a graph knows of no dependencies.
     func declaration(of type: RelatedType, referencedFrom imagePath: String?) -> RelatedType {
         switch type.kind {
         case .objcClass:
@@ -173,23 +188,27 @@ extension RelationshipGraph {
     /// The mangled names by which the relationships of `swiftTable`'s image
     /// mean a Swift protocol: its own, and those that
     /// ``declaration(of:referencedFrom:)`` leads to it by the qualified name.
+    /// `swiftProtocol` is what that gives for it.
     func recordedNames(ofSwiftProtocol swiftProtocol: RelatedType, in swiftTable: SwiftRelationshipTable) -> [String] {
-        [swiftProtocol.name] + swiftTable.referencedProtocols(withQualifiedName: swiftProtocol.qualifiedName)
-            .filter { $0.name != swiftProtocol.name && declaration(of: $0, referencedFrom: swiftTable.imagePath).name == swiftProtocol.name }
+        let sameNamedProtocols = swiftTable.referencedProtocols(withQualifiedName: swiftProtocol.qualifiedName).filter { $0.name != swiftProtocol.name }
+        return ([swiftProtocol] + sameNamedProtocols)
+            .filter { declaration(of: $0, referencedFrom: swiftTable.imagePath) == swiftProtocol }
             .map(\.name)
     }
 
     /// The names a class is recorded under, one for each side of the language
-    /// boundary it is known to have.
-    struct ClassNames {
+    /// boundary it is known on. A struct or enum has the mangled one only.
+    struct TypeNames {
         var mangledName: String?
 
         var runtimeName: String?
 
-        /// What an Objective-C relationship can name the class. A standalone
-        /// file knows another image's Swift class by the symbol of its metadata.
+        /// What a standalone file can know another image's Swift class by.
+        var classSymbols: [String] = []
+
+        /// What an Objective-C relationship can name the class.
         var namesInObjCTables: [String] {
-            [runtimeName, mangledName.map(RelationshipGraph.classMetadataSymbol(ofClassNamed:))].compactMap(\.self)
+            [runtimeName].compactMap(\.self) + classSymbols
         }
 
         /// What a Swift conformance can name the class. A module that sees a
@@ -199,16 +218,75 @@ extension RelationshipGraph {
         }
 
         var allNames: [String] {
-            Array(Set(namesInObjCTables + namesInSwiftTables))
+            namesInSwiftTables + classSymbols
+        }
+
+        mutating func removeMangledName() {
+            mangledName = nil
+            classSymbols = []
         }
     }
 
-    /// The names of a class, whichever side of it `type` is.
-    func classNames(of type: RelatedType) -> ClassNames {
-        let counterpartName = counterpart(of: type)?.name
-        return type.kind == .objcClass
-            ? ClassNames(mangledName: counterpartName, runtimeName: type.name)
-            : ClassNames(mangledName: type.name, runtimeName: counterpartName)
+    private func recordedNames(of type: RelatedType) -> TypeNames {
+        switch type.kind {
+        case .objcClass:
+            TypeNames(runtimeName: type.name)
+        case .swiftClass:
+            TypeNames(
+                mangledName: type.name,
+                runtimeName: declaredSwiftType(named: type.name, inImageAt: type.imagePath)?.table.objcSideName(ofSwiftClassNamed: type.name),
+                classSymbols: Self.classSymbols(ofClassNamed: type.name)
+            )
+        case .objcProtocol,
+             .swiftProtocol,
+             .swiftStruct,
+             .swiftEnum:
+            TypeNames(mangledName: type.name)
+        }
+    }
+
+    /// The images that have anything about a class, struct or enum, by path,
+    /// each with the names by which it means this type and not the one another
+    /// image declares under the same.
+    ///
+    /// Without their tables, which are left for the caller to look up one at a
+    /// time: a walk asks this about every type it meets, and an Objective-C
+    /// table is a dozen collections to copy.
+    ///
+    /// - Parameter type: As ``declaration(of:referencedFrom:)`` gives it.
+    func recordingImages(of type: RelatedType) -> [(imagePath: String, names: TypeNames)] {
+        let names = recordedNames(of: type)
+        let imagePaths = nameIndex.imagePaths(recordingAnyOf: names.allNames)
+        // Most names are declared once, and then nobody can mean another type.
+        let isDeclaredElsewhere = imagePaths.contains { imagePath in
+            imagePath != type.imagePath && tablesByImagePath[imagePath]?.declaresType(namedAnyOf: names) == true
+        }
+        guard isDeclaredElsewhere, isToldApartByImage(type) else {
+            return imagePaths.map { ($0, names) }
+        }
+        return imagePaths.map { imagePath in
+            (imagePath, imagePath == type.imagePath ? names : self.names(names, meaning: type, inImageAt: imagePath))
+        }
+    }
+
+    /// Whether another image's type of the same name is another type. Not for a
+    /// type no image declares, which has nothing but its name, and not for one
+    /// imported from C: every image using `CGPoint` has a descriptor of it, as
+    /// every image compiled against an Objective-C protocol has a copy.
+    private func isToldApartByImage(_ type: RelatedType) -> Bool {
+        guard let imagePath = type.imagePath else { return false }
+        return tablesByImagePath[imagePath]?.swiftTable?.isTypeImportedFromC(named: type.name) != true
+    }
+
+    private func names(_ names: TypeNames, meaning type: RelatedType, inImageAt imagePath: String) -> TypeNames {
+        var names = names
+        if let mangledName = names.mangledName, let declaredType = declaredSwiftType(named: mangledName, inImageAt: imagePath)?.type, declaredType != type {
+            names.removeMangledName()
+        }
+        if let runtimeName = names.runtimeName, let declaredClass = declaredClass(withRuntimeName: runtimeName, inImageAt: imagePath), declaredClass != type {
+            names.runtimeName = nil
+        }
+        return names
     }
 
     /// The copy of an Objective-C protocol that stands for it, or `nil` when no

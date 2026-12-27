@@ -40,10 +40,13 @@ struct RecordedNameIndex: Sendable {
 
     /// The images with something under any of `names`, sorted, each once.
     func imagePaths(recordingAnyOf names: [String]) -> [String] {
-        if names.count == 1, let name = names.first {
-            return imagePaths(recording: name)
+        // Mostly one of the names is recorded at all, and its images are sorted.
+        let imagePathsByName = names.map(imagePaths(recording:)).filter { !$0.isEmpty }
+        guard let firstImagePaths = imagePathsByName.first else { return [] }
+        if imagePathsByName.dropFirst().allSatisfy({ $0 == firstImagePaths }) {
+            return firstImagePaths
         }
-        return Set(names.flatMap(imagePaths(recording:))).sorted()
+        return Set(imagePathsByName.joined()).sorted()
     }
 
     private func imagePaths(recording name: String) -> [String] {

@@ -89,12 +89,15 @@ enum TypeRelationshipsFixture {
 
     /// The base's module, which the dependent image is compiled against; its library is
     /// where `FixtureCompiler` puts it.
-    private static let moduleDirectory: URL = {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("TypeRelationshipsFixture-\(UUID().uuidString)")
+    private static let moduleDirectory = makeModuleDirectory()
+
+    /// A new directory for `.swiftmodule` files, among the libraries, which are
+    /// gone when the process exits.
+    static func makeModuleDirectory() -> URL {
+        let directory = FixtureCompiler.shared.productsDirectory.appendingPathComponent("Modules-\(UUID().uuidString)")
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        atexit { try? FileManager.default.removeItem(at: TypeRelationshipsFixture.moduleDirectory) }
         return directory
-    }()
+    }
 
     static func libraryURL(of image: Image) throws -> URL {
         switch image {
@@ -153,14 +156,14 @@ enum TypeRelationshipsFixture {
         )
     }
 
-    static func swiftTable(of machO: some MachOSwiftSectionRepresentableWithCache, imagePath: String) async throws -> SwiftRelationshipTable {
-        let indexer = SwiftDeclarationIndexer(in: machO)
+    static func swiftTable(of machO: some MachOSwiftSectionRepresentableWithCache, imagePath: String, showsImportedTypes: Bool = false) async throws -> SwiftRelationshipTable {
+        let indexer = SwiftDeclarationIndexer(configuration: SwiftDeclarationIndexConfiguration(showCImportedTypes: showsImportedTypes), in: machO)
         try await indexer.prepare()
         return try await SwiftRelationshipTable(indexer: indexer, imagePath: imagePath)
     }
 
-    static func objcTable(of machO: some ObjCMetadataSource, imagePath: String) async throws -> ObjCRelationshipTable {
-        let indexer = ObjCInterfaceIndexer(machO: machO, imagePath: imagePath, recordsRelationships: true)
+    static func objcTable(of machO: some ObjCMetadataSource, imagePath: String, suppliedClasses: [ObjCSuppliedClass] = []) async throws -> ObjCRelationshipTable {
+        let indexer = ObjCInterfaceIndexer(machO: machO, imagePath: imagePath, suppliedClasses: suppliedClasses, recordsRelationships: true)
         try await indexer.prepare()
         return try #require(indexer.relationshipTable)
     }
@@ -356,18 +359,21 @@ extension RelatedType {
     }
 
     private static func swift(_ kind: Kind, _ declaredName: String, module: TypeRelationshipsFixture.Image, isDeclared: Bool) -> RelatedType {
+        swift(kind, declaredName, moduleName: module.rawValue, imagePath: isDeclared ? module.path : nil)
+    }
+
+    static func swift(_ kind: Kind, _ declaredName: String, moduleName: String, imagePath: String?) -> RelatedType {
         let kindSuffix = switch kind {
         case .swiftClass, .objcClass: "C"
         case .swiftStruct: "V"
         case .swiftEnum: "O"
         case .swiftProtocol, .objcProtocol: "P"
         }
-        let moduleName = module.rawValue
         return RelatedType(
             kind: kind,
             name: "\(moduleName.count)\(moduleName)\(declaredName.count)\(declaredName)\(kindSuffix)",
             qualifiedName: "\(moduleName).\(declaredName)",
-            imagePath: isDeclared ? module.path : nil
+            imagePath: imagePath
         )
     }
 }

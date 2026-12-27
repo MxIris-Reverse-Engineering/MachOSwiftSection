@@ -12,19 +12,32 @@ struct RelationshipWalkPath {
     /// What tells one type from another along a path, and on one level of a
     /// tree. A class and a protocol of one runtime name are two types, while
     /// the copies of an Objective-C protocol are one. Swift types go by mangled
-    /// name: two private ones of one qualified name are two.
+    /// name: two private ones of one qualified name are two. So are the types
+    /// two images declare under one name.
     enum Identity: Hashable {
-        case objcClass(name: String)
+        case objcClass(name: String, imagePath: String?)
         case objcProtocol(name: String)
-        case swiftType(name: String)
-        case swiftProtocol(name: String)
+        case swiftType(name: String, imagePath: String?)
+        case swiftProtocol(name: String, imagePath: String?)
 
         init(_ type: RelatedType) {
             switch type.kind {
-            case .objcClass: self = .objcClass(name: type.name)
+            case .objcClass: self = .objcClass(name: type.name, imagePath: type.imagePath)
             case .objcProtocol: self = .objcProtocol(name: type.name)
-            case .swiftClass, .swiftStruct, .swiftEnum: self = .swiftType(name: type.name)
-            case .swiftProtocol: self = .swiftProtocol(name: type.name)
+            case .swiftClass, .swiftStruct, .swiftEnum: self = .swiftType(name: type.name, imagePath: type.imagePath)
+            case .swiftProtocol: self = .swiftProtocol(name: type.name, imagePath: type.imagePath)
+            }
+        }
+
+        /// By name alone: a walk hashes every type it meets several times, an
+        /// image path is longer than most names, and few names have two images.
+        func hash(into hasher: inout Hasher) {
+            switch self {
+            case .objcClass(let name, _),
+                 .objcProtocol(let name),
+                 .swiftType(let name, _),
+                 .swiftProtocol(let name, _):
+                hasher.combine(name)
             }
         }
     }

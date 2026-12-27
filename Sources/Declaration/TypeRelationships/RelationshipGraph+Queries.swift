@@ -14,14 +14,18 @@ extension RelationshipGraph {
     /// a class object, as a generic one. A class without the Swift side its
     /// class object promises is left out, as when its image has no Swift table.
     ///
+    /// Where two images declare a class of this name, each has the subclasses
+    /// whose own superclass it is.
+    ///
     /// - Returns: Empty for a type that is not a class.
     public func directSubclasses(of type: RelatedType) -> [RelatedType] {
         guard type.kind == .objcClass || type.kind == .swiftClass else { return [] }
-        let names = classNames(of: type)
         var subclasses: OrderedSet<RelatedType> = []
-        for (imagePath, tables) in tables(recordingAnyOf: names.allNames) {
+        for (imagePath, names) in recordingImages(of: declaration(of: type, referencedFrom: type.imagePath)) {
+            guard let tables = tablesByImagePath[imagePath] else { continue }
             if let objcTable = tables.objcTable {
-                subclasses.append(contentsOf: listedClasses(names.namesInObjCTables.flatMap(objcTable.directSubclasses(ofClassNamed:)), referencedFrom: imagePath))
+                let references = names.namesInObjCTables.flatMap(objcTable.directSubclasses(ofClassNamed:)).filter { tables.isRecordedInObjC(classNamed: $0.className) }
+                subclasses.append(contentsOf: listedClasses(references, referencedFrom: imagePath))
             }
             if let swiftTable = tables.swiftTable {
                 subclasses.append(contentsOf: names.mangledName.map(swiftTable.directSubclasses(ofSwiftClassNamed:)) ?? [])
@@ -73,8 +77,12 @@ extension RelationshipGraph {
     private func conformers(toObjCProtocolNamed runtimeName: String) -> [RelatedType] {
         var conformers: OrderedSet<RelatedType> = []
         for (imagePath, tables) in tables(recordingAnyOf: [runtimeName]) {
-            guard let objcTable = tables.objcTable else { continue }
-            conformers.append(contentsOf: listedClasses(objcTable.adopters(ofProtocolNamed: runtimeName), referencedFrom: imagePath))
+            if let objcTable = tables.objcTable {
+                conformers.append(contentsOf: listedClasses(objcTable.adopters(ofProtocolNamed: runtimeName), referencedFrom: imagePath))
+            }
+            if let swiftTable = tables.swiftTable {
+                conformers.append(contentsOf: swiftTable.adopters(ofObjCProtocolNamed: runtimeName))
+            }
         }
         return conformers.sortedByQualifiedName()
     }
@@ -90,16 +98,22 @@ extension RelationshipGraph {
     /// Not at all for a class object whose image does not give its Swift side.
     /// A list loses one row that way; an ancestor chain would lose every level
     /// above, so ``superclass(of:)`` falls back to the Objective-C side instead.
+    /// Nor for a name that two classes without a class object share: an
+    /// Objective-C table told of them keeps one, and does not say which. The
+    /// Swift table of their image lists each of them where it belongs.
     private func listedType(for type: RelatedType, referencedFrom imagePath: String) -> RelatedType? {
         let declaredType = declaration(of: type, referencedFrom: imagePath)
-        guard declaredType.kind == .objcClass else { return declaredType }
+        guard declaredType.kind == .objcClass else {
+            guard type.kind == .objcClass, let declaringImagePath = declaredType.imagePath, let swiftTable = tablesByImagePath[declaringImagePath]?.swiftTable else { return declaredType }
+            return swiftTable.classesWithoutClassObject(named: type.name).count > 1 ? nil : declaredType
+        }
         if let declaringImagePath = declaredType.imagePath {
             let isSwiftClass = tablesByImagePath[declaringImagePath]?.objcTable?.isSwiftStableClass(named: declaredType.name) == true
             return isSwiftClass ? nil : declaredType
         }
         // A symbol is no name to give out; the image may know the class by a
         // proper one from its Swift metadata.
-        guard let mangledName = Self.mangledName(ofClassMetadataSymbol: declaredType.name) else { return declaredType }
+        guard let mangledName = Self.mangledName(ofClassSymbol: declaredType.name) else { return declaredType }
         return tablesByImagePath[imagePath]?.swiftTable?.referencedType(named: mangledName)
     }
 
@@ -119,8 +133,8 @@ extension RelationshipGraph {
     public func superclassChain(of type: RelatedType) throws -> [RelatedType] {
         try Task.checkCancellation()
         var superclasses: [RelatedType] = []
-        var currentClass = type
-        var path = RelationshipWalkPath(startingAt: type)
+        var currentClass = representative(of: type)
+        var path = RelationshipWalkPath(startingAt: currentClass)
         while let superclass = superclass(of: currentClass), let superclassPath = try path.descending(into: superclass) {
             superclasses.append(superclass)
             path = superclassPath
@@ -140,6 +154,10 @@ extension RelationshipGraph {
     /// The superclass as the class's own metadata names it, with the image
     /// declaring it when there is one. `nil` for a root class, a class no image
     /// declares and a type that is not a class.
+    ///
+    /// A Swift class whose Swift metadata does not give one is asked by its
+    /// class object: the reference can be unreadable, and the class would pass
+    /// for a root class.
     func superclass(of type: RelatedType) -> RelatedType? {
         switch type.kind {
         case .objcClass:
@@ -149,10 +167,11 @@ extension RelationshipGraph {
             else { return nil }
             return declaration(of: .objcClass(named: superclassName, imagePath: nil), referencedFrom: objcTable.imagePath)
         case .swiftClass:
-            guard let swiftTable = declaredSwiftType(named: type.name, inImageAt: type.imagePath)?.table,
-                  let superclass = swiftTable.superclass(ofClassNamed: type.name)
-            else { return nil }
-            return declaration(of: superclass, referencedFrom: swiftTable.imagePath)
+            guard let swiftTable = declaredSwiftType(named: type.name, inImageAt: type.imagePath)?.table else { return nil }
+            if let recordedSuperclass = swiftTable.superclass(ofClassNamed: type.name) {
+                return declaration(of: recordedSuperclass, referencedFrom: swiftTable.imagePath)
+            }
+            return counterpart(of: type).flatMap { superclass(of: $0) }
         case .objcProtocol,
              .swiftProtocol,
              .swiftStruct,

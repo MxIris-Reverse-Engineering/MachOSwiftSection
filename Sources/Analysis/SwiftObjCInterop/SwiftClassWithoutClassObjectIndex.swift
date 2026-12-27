@@ -93,6 +93,17 @@ package struct SwiftClassWithoutClassObject: Sendable, Hashable {
 }
 
 extension SwiftClassWithoutClassObject {
+    /// The runtime names of the Objective-C protocols the class data lists, in
+    /// its order. Adopting one leaves no Swift conformance record, so for a
+    /// class without a class object this is the only trace of it.
+    package func adoptedProtocolRuntimeNames(in machO: some MachORepresentableWithCache) -> [String] {
+        func protocolNames(readBy reader: some ObjCImplementationClassReading) -> [String] {
+            readOnlyData(in: reader).map(reader.protocolNames(of:)) ?? []
+        }
+        guard let reader = machO.objcImplementationClassReader else { return [] }
+        return protocolNames(readBy: reader).filter { !$0.isEmpty }
+    }
+
     func readOnlyData(in reader: some ObjCImplementationClassReading) -> ObjCClassROData64? {
         Self.readOnlyData(at: readOnlyDataOffset, in: reader)
     }

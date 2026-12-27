@@ -101,41 +101,33 @@ extension RelationshipGraph {
     /// The protocols of a class, struct or enum: those the image declaring it
     /// records, then those the other images add. Adopting an Objective-C
     /// protocol leaves no Swift conformance record; it is written into the
-    /// class object or into a category.
+    /// class data or into a category.
     private func adoptedProtocolNodes(of type: RelatedType, path: RelationshipWalkPath) throws -> [RelationshipNode] {
         let isClass = type.kind == .objcClass || type.kind == .swiftClass
-        let names = isClass ? classNames(of: type) : ClassNames(mangledName: type.name)
+        var recordingImages = recordingImages(of: type)
+        if let declaringIndex = recordingImages.firstIndex(where: { $0.imagePath == type.imagePath }), declaringIndex > 0 {
+            recordingImages.insert(recordingImages.remove(at: declaringIndex), at: 0)
+        }
         var nodes: [RelationshipNode] = []
         var listedProtocols: Set<RelationshipWalkPath.Identity> = []
 
-        func appendProtocols(recordedBy tables: ImageTables, ofImageAt imagePath: String) throws {
-            let isDeclaringImage = imagePath == type.imagePath
-            var namesHere = names
-            if !isDeclaringImage, let runtimeName = names.runtimeName, tables.declaresClass(withRuntimeName: runtimeName) {
-                // The image means its own class by the name.
-                namesHere.runtimeName = nil
-            }
-
+        for (imagePath, names) in recordingImages {
+            guard let tables = tablesByImagePath[imagePath] else { continue }
             var protocols: [RelatedType] = []
             if let swiftTable = tables.swiftTable {
-                protocols += namesHere.namesInSwiftTables.flatMap(swiftTable.conformedProtocols(ofTypeNamed:))
+                protocols += names.namesInSwiftTables.flatMap(swiftTable.conformedProtocols(ofTypeNamed:))
+            }
+            if isClass, imagePath == type.imagePath {
+                if let mangledName = names.mangledName, let swiftTable = tables.swiftTable, swiftTable.isClassWithoutClassObject(named: mangledName) {
+                    protocols += swiftTable.adoptedObjCProtocols(ofClassNamed: mangledName)
+                } else if let runtimeName = names.runtimeName, let objcTable = tables.objcTable {
+                    protocols += objcTable.adoptedProtocolNames(ofClassNamed: runtimeName).map { .objcProtocol(named: $0, imagePath: nil) }
+                }
             }
             if isClass, let objcTable = tables.objcTable {
-                var protocolNames: [String] = []
-                if isDeclaringImage, let runtimeName = namesHere.runtimeName {
-                    protocolNames += objcTable.adoptedProtocolNames(ofClassNamed: runtimeName)
-                }
-                protocolNames += namesHere.namesInObjCTables.flatMap(objcTable.categoryAdoptedProtocolNames(ofClassNamed:))
-                protocols += protocolNames.map { .objcProtocol(named: $0, imagePath: nil) }
+                protocols += names.namesInObjCTables.flatMap(objcTable.categoryAdoptedProtocolNames(ofClassNamed:)).map { .objcProtocol(named: $0, imagePath: nil) }
             }
             nodes += try protocolNodes(for: protocols, referencedFrom: imagePath, path: path, listing: &listedProtocols)
-        }
-
-        if let declaringImagePath = type.imagePath, let tables = tablesByImagePath[declaringImagePath] {
-            try appendProtocols(recordedBy: tables, ofImageAt: declaringImagePath)
-        }
-        for (imagePath, tables) in tables(recordingAnyOf: isClass ? names.allNames : [type.name]) where imagePath != type.imagePath {
-            try appendProtocols(recordedBy: tables, ofImageAt: imagePath)
         }
         return nodes
     }
