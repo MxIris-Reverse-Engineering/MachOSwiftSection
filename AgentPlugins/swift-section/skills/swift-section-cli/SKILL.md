@@ -572,9 +572,13 @@ swift-section relationships NSControl --uses-system-dyld-shared-cache -n AppKit 
   result with `-o`, and query the JSON instead of searching again. Together with `--search-image` it is
   a usage error (64). When a few images will do, name them instead.
 - With it the first line has a count and the cache's path, not the names. If it ends in
-  `; N more could not be read in full`, the answer may lack types of those N images: stderr names them,
-  and the JSON has them in `searchedDyldSharedCache.incompletelyReadImagePaths`. Progress on stderr is a
-  line per hundred images.
+  `; N more could not be read in full`, the answer may lack types of those N images, a standalone file
+  you named among them: stderr names them, and the JSON has them in
+  `searchedDyldSharedCache.incompletelyReadImagePaths`. Progress on stderr is a line per hundred images.
+- **Without `--search-entire-cache` only stderr says that an image was not read in full**
+  (`warning: … could not be read in full: …`, for its Objective-C lists), here and in `hierarchy`;
+  neither the first line nor the JSON does. Read stderr before you report an answer as complete.
+- An `-o` path that cannot be written is an error (1) before anything is indexed.
 - The type need not be declared in an image searched, only referred to by one: `NSObject` with
   `-n AppKit` works, and its header says `not declared in the image searched`. A name no image has is an
   error (exit status 1) that lists the images searched, or gives only their number when there are
