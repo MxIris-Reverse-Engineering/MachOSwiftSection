@@ -4092,7 +4092,7 @@
   - **相对字段一律经读取器换算**：`ReadingContext.advanceAddress(_:by:)`（MachOKitExtensions 3.13.0）知道跨段怎么走。`implementationAddress(in:)` 一族以前是「先算偏移、再转成地址」，等于没有用到读取器，现在直接由读取器走过去。`_symbolic` 符号的引用、async 函数记录的入口也走同一条路。新增 `KeyPathComputedPropertyBody.identifierAddress(in:)` / `getterAddress(in:)` / `setterAddress(in:)` 与 `GenericValueMetadataPattern.valueWitnessesAddress(in:)`。
   - **不带读取器的偏移属性标弃用，不删**：`implementationOffset`、`defaultImplementationOffset`、`identifierOffset`、`getterOffset`、`setterOffset`、`valueWitnessesOffset`。它们没有读取器可问，改不对；下一个破坏性版本删除。
   - **绝对指针也有同一个毛病**：rebase 给出的是离镜像起点的距离。常量 metadata 靠描述符起名的那一处改用 `resolveRebasedPointer(fileOffset:)`。MachOObjCSection 里所有指针共用的 `resolveRebase` 更隐蔽：它把距离交给 `fileOffset(of:)`，库从地址 0 起，结果碰巧对；可执行文件开头 4 GB 的 `__PAGEZERO` 盖住了每一个这样的距离，被原样还回来，整个镜像一个类都读不出。
-  - **目标自己在零填充内存里的，读成 0**：MachOObjCSection 原来照样换算出一个文件偏移，落在后一个段里。Xcode 27.2 的 IDEFoundation 有 226 个 Swift 字段的偏移变量是这样，ivar 偏移印成了 `__LINKEDIT` 里的字节。
+  - **目标自己在零填充内存里的，读成 0**：MachOObjCSection 原来照样换算出一个文件偏移，落在后一个段里。Xcode 27.2 的 IDEFoundation 有 226 个 Swift 字段的偏移变量是这样，ivar 偏移印成了 `__LINKEDIT` 里的字节。MachOObjCSection 0.10.108 带上了这一处与另两处修复，读不出的偏移印成 `offset: unknown`，本库下限随之抬到 0.10.108。
   - **留给上游的一处**：cache 镜像的偏移与真实地址数值范围重叠（共享区比它的起始地址还大），MachOKitExtensions 的 `Pointer.resolve` 却把偏移交给收地址的 `resolveOffset(at:)`，靠「这个数不落在任何映射里」才对。没有见到真实例子，本库这边已改成不依赖它。
 - **落地模块**：`MachOSwiftSection`、`SwiftInspection`、`SwiftObjCInterop`、`SwiftThunkAnalysis`、`SwiftDeclaration`、`SwiftDeclarationRendering`、`SwiftDump`。
 - **关联文档**：[SelfContainedABILayer](SelfContainedABILayer.md)，MachOKitExtensions 的 `Documentations/Internal/ReadingContextAbstraction.md`。没有新术语；命令行没有变化，插件 skill 不用改。
