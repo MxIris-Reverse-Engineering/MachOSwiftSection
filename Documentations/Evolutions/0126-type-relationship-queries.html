@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Draft - 类型关系查询下沉：继承链、子类、遵守者只留一份实现</title>
+<title>0126 - 类型关系查询下沉：继承链、子类、遵守者只留一份实现</title>
 <style id="proposal-page-style">
 /* Evolution proposal page, shared style (style A, "Apple documentation").
    The source is ProposalPage.css next to the proposals. Pages do not link it: Quick Look
@@ -177,13 +177,13 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <div class="page">
 
 <header class="doc-header">
-  <p class="eyebrow"><span class="crumb">MachOSwiftSection</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
-  <h1><span class="proposal-number">Draft</span> 类型关系查询下沉：继承链、子类、遵守者只留一份实现</h1>
+  <p class="eyebrow"><span class="crumb">MachOSwiftSection</span><span class="crumb">Evolutions</span><span class="crumb">0126</span></p>
+  <h1><span class="proposal-number">0126</span> 类型关系查询下沉：继承链、子类、遵守者只留一份实现</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
+    <div><dt>状态</dt><dd><span class="status status-implemented">Implemented</span></dd></div>
     <div><dt>最后更新</dt><dd>2026-12-27</dd></div>
     <div><dt>项目类型</dt><dd>库</dd></div>
-    <div><dt>原文</dt><dd><code>draft-type-relationship-queries.md</code></dd></div>
+    <div><dt>原文</dt><dd><code>0126-type-relationship-queries.md</code></dd></div>
     <div><dt>实现</dt><dd>三个仓库同名的 <code>feature/type-relationship-queries</code>，都从各自的 <code>next</code> 切</dd></div>
     <div><dt>配套文档</dt><dd>实现说明 <a href="../Internal/Modules/TypeRelationships.md">TypeRelationships</a>、<a href="../Internal/Modules/SwiftSectionKit.md">SwiftSectionKit</a>；使用指南 <a href="../SwiftSectionKit_zh.md">SwiftSectionKit</a>、<a href="../../README.md">README</a></dd></div>
   </dl>
@@ -1040,7 +1040,7 @@ NSView (Objective-C class, AppKit)
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>53 条，最近一条：两个镜像用 Swift 声明的同名 <code>@objc</code> 协议算一个</summary>
+    <summary>55 条，最近一条：状态改为 Implemented，编号取 0126</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -1100,6 +1100,7 @@ NSView (Objective-C class, AppKit)
           <tr><td class="numeric">2026-12-27</td><td>只有不可复制类型的镜像也读得出类型</td><td>读取时先要 <code>__swift5_types</code>，没有就连 <code>__swift5_types2</code> 也不读，命令行却报「读全了」。老毛病，但改动很小，也关系到这两个命令说的话对不对，一起修了；<code>dump</code>、<code>interface</code> 同样受益</td></tr>
           <tr><td class="numeric">2026-12-27</td><td>两个镜像用 Swift 声明的同名 <code>@objc</code> 协议算一个</td><td>运行时一个名字只有一个协议，采纳它的镜像也不说是谁的。macOS 与 iOSSupport 的 WidgetKit、StoreKit、AVKit 里就有；原来按名字查会列两条，下面却是同一份合并的遵守者</td></tr>
           <tr><td class="numeric">2026-12-27</td><td>实现完成</td><td>完整验证通过，待用户看过后收尾；发版与 RV 改钉另等用户决定</td></tr>
+          <tr><td class="numeric">2026-12-27</td><td>状态改为 Implemented，编号取 0126</td><td>用户批准直接收尾，并在 MachOObjCSection 0.10.108 之后依次发两个库的新版本，RV 随后改钉。使用指南与实现说明已随实现写好，不另写；新术语（关系图与关系表、代表与另一面）已登记</td></tr>
         </tbody>
       </table>
       </div>

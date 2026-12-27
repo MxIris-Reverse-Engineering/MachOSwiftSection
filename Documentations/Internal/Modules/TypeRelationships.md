@@ -1,7 +1,7 @@
 # TypeRelationships 模块
 
 > 模块参考文档（module reference），随代码维护。读者：维护者。
-> 来历与取舍见提案 `type-relationship-queries`（落地前是 [draft-type-relationship-queries](../../Evolutions/draft-type-relationship-queries.md)）。
+> 来历与取舍见提案 [0126-type-relationship-queries](../../Evolutions/0126-type-relationship-queries.md)。
 
 ## 模块定位
 

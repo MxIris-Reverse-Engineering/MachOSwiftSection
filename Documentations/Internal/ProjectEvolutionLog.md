@@ -4125,9 +4125,9 @@
 - **关联文档**：提案 [0124](../Evolutions/0124-members-of-types-in-constrained-extensions.md)、[SwiftSymbolIndexStore](Modules/SwiftSymbols/SwiftSymbolIndexStore.md)
 - **对应版本**：0.29.0 之后，未发版
 
-## 2026-12-27 类型关系查询下沉到库里（提案 type-relationship-queries）
+## 187. 类型关系查询下沉到库里
 
-- **时间段**：2026-12-25 至 2026-12-27，MachOObjCSection、本库与 RuntimeViewer 三个仓库同名的 `feature/type-relationship-queries`。提案 [type-relationship-queries](../Evolutions/draft-type-relationship-queries.md) 由本库维护唯一一份。
+- **时间段**：2026-12-25 至 2026-12-27，MachOObjCSection、本库与 RuntimeViewer 三个仓库同名的 `feature/type-relationship-queries`。提案 [0126](../Evolutions/0126-type-relationship-queries.md) 由本库维护唯一一份。
 - **动机**：RuntimeViewer 能查一个类型的继承链、子类与遵守者，跨镜像、跨 ObjC 与 Swift，`swift-section` 不能，两个库也没有对应的接口。同一件事还有几份实现：Swift 类的父类在 RuntimeViewer 和本库的泛型特化里各走查一遍，RuntimeViewer 自己的继承链又有两套，答案不一致。
 - **关键决策**：
   - **每个库只放自己看得见的事实**：单个镜像的 ObjC 关系表放 MachOObjCSection，Swift 关系表与跨镜像的关系图放本库的新模块 `TypeRelationships`。ObjC 表由调用方点名才建，也不做跨镜像聚合，避开它当初被移出那个库的两个原因。

@@ -1,7 +1,7 @@
 # SwiftSectionKit 模块（及 swift-section 可执行文件）
 
 > 模块参考文档（module reference），随代码维护。读者：维护者。
-> 本文是模块的总结；重要类型各有一篇类型文档，在 [`SwiftSectionKit/`](SwiftSectionKit/) 目录下。提案：[0058-swift-section-kit](../../Evolutions/0058-swift-section-kit.md)、[0059-dump-declaration-identity](../../Evolutions/0059-dump-declaration-identity.md)、[0060-evolution-interface-available-annotations](../../Evolutions/0060-evolution-interface-available-annotations.md)（只涉及 `ABIEvolutionRequest`）、`type-relationship-queries`（落地前是 [draft-type-relationship-queries](../../Evolutions/draft-type-relationship-queries.md)，只涉及 `Relationships/`）。调用方指南：[SwiftSectionKit.md](../../SwiftSectionKit.md)。
+> 本文是模块的总结；重要类型各有一篇类型文档，在 [`SwiftSectionKit/`](SwiftSectionKit/) 目录下。提案：[0058-swift-section-kit](../../Evolutions/0058-swift-section-kit.md)、[0059-dump-declaration-identity](../../Evolutions/0059-dump-declaration-identity.md)、[0060-evolution-interface-available-annotations](../../Evolutions/0060-evolution-interface-available-annotations.md)（只涉及 `ABIEvolutionRequest`）、`type-relationship-queries`（落地前是 [0126-type-relationship-queries](../../Evolutions/0126-type-relationship-queries.md)，只涉及 `Relationships/`）。调用方指南：[SwiftSectionKit.md](../../SwiftSectionKit.md)。
 
 ## 模块定位
 
