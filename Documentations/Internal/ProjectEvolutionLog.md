@@ -4100,7 +4100,7 @@
 
 ## 185. 离线算出 `nil` 的具体字节
 
-- **时间段**：2026-12-26，`feature/optional-none-encoding`。在 JHs-Mac-Studio-Ultra 上写与测。提案 [draft-optional-none-encoding](../Evolutions/draft-optional-none-encoding.md)。
+- **时间段**：2026-12-26，`feature/optional-none-encoding`。在 JHs-Mac-Studio-Ultra 上写与测。提案 [0125](../Evolutions/0125-optional-none-encoding.md)。
 - **动机**：swift-decompiler 要把「和某个数比」还原成 `if let` / `== nil`，需要知道 `Optional<T>` 靠哪几个字节区分 `nil`、`nil` 是什么值。静态布局引擎只数得出 extra inhabitant 有几个，不知道是哪些取值，离线的枚举布局注释因此写着「fixed bytes: not computed」。
 - **关键决策**：
   - **答错比不答严重**：使用方会照着字节改写代码，所以每一种说不准的情形都返回原因。取值按 IRGen 的规则另走一遍类型，和布局引擎对个数；对个数拦不住布局本身算错，于是另有 `StoredFieldRecords.swift` 在回答之前检查记录够不够。
