@@ -3,6 +3,7 @@ import SwiftSymbols
 import MachOSwiftSection
 import SwiftInspection
 import SwiftObjCInterop
+import SwiftDeclarationRendering
 
 public protocol AccessorRepresentable: Sendable {
     var accessors: [Accessor] { get }
@@ -49,4 +50,6 @@ public struct Accessor: Sendable {
     public let methodDescriptor: MethodDescriptorWrapper?
     public let offset: Int?
     public let vtableOffset: Int?
+    /// What ``vtableOffset`` is counted from.
+    public var vtableOffsetBase: VTableOffsetBase = .metadata
 }

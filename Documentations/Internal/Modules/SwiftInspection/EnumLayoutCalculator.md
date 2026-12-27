@@ -64,7 +64,7 @@ layoutResult = layoutResult.attachingDeclaredCaseNames(declaredCaseNames)
 `EnumCaseProjection` 是一个 case：tag 序号（payload case 在前、empty case 在后，与字段记录和 runtime 的 `getEnumTag` 同一种编号）、结构名与源码名、固定字节 `memoryChanges`、每字节的固定位掩码 `fixedBitMasks`、一句「怎么编码的」说明，以及 `patternResolution`：
 
 - `.exactBytes`：`memoryChanges` 就是这个 case 的固定图样。可以是空的：single-payload enum 的 payload case 自己不写字节，任何不被 empty case 占用的图样都选中它。
-- `.unresolvedExtraInhabitant(extraInhabitantIndex:)`：这个 case 存成 payload 的第 n 个 extra inhabitant，具体字节取决于 payload 类型，公式**不知道**；`memoryChanges` 只含已知的部分（比如清零的追加 tag byte）。
+- `.unresolvedExtraInhabitant(extraInhabitantIndex:)`：这个 case 存成 payload 的第 n 个 extra inhabitant，具体字节取决于 payload 类型，公式**不知道**；两条路径都会再换成精确字节——进程内由 `RuntimeEnumCaseProjector`，离线由 SwiftLayout 的 `ExtraInhabitantBridge`——换不了的才留着这个标注；`memoryChanges` 只含已知的部分（比如清零的追加 tag byte）。
 
 **部分掩码只出现在一处**：spare bit multi-payload enum 的 payload case，tag 在 payload 的 spare bit 里，同一字节的其它位存着活的 payload，整字节都声明成固定就错了（两个 `Bool` payload 共用第 0 字节）。一个不在 `fixedBitMasks` 里的偏移表示整字节固定。
 

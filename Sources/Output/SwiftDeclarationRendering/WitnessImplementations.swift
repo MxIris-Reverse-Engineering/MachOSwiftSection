@@ -229,7 +229,7 @@ public protocol WitnessImplementationProviding: Sendable {
             }
         }
         return conformance.resilientWitnesses.compactMap { resilientWitness in
-            guard let implementationOffset = resilientWitness.implementationOffset,
+            guard let implementationOffset = try? resilientWitness.implementationAddress(in: machO.context),
                   let recordKind = recordKind(of: try? resilientWitness.requirement(in: machO.context), in: machO)
             else { return nil }
             return WitnessSite(location: .record(address: machO.address(forOffset: implementationOffset)), recordKind: recordKind)
@@ -244,14 +244,17 @@ public protocol WitnessImplementationProviding: Sendable {
         // can make any address, and one past 2^63 trapped on its way to an
         // `Int` (2026-12-04 codebase audit, finding 7).
         let imageStart = machO.address(forOffset: 0)
-        guard address >= imageStart, let recordOffset = Int(exactly: address - imageStart) else { return nil }
+        guard address >= imageStart, let distance = Int(exactly: address - imageStart) else { return nil }
+        // A distance in memory: no place in a standalone file once zero-filled
+        // memory lies in between.
+        let recordOffset = machO.context.advanceAddress(0, by: distance)
         do {
             let record: AsyncFunctionPointer = try AsyncFunctionPointer.resolve(at: recordOffset, in: machO.context)
             // An `.unknown` witness is decoded as a record even where it is
             // code, so the pointer may be any four bytes: one that leads
             // before the image is no function of it, and an offset that
             // negative cannot become an address.
-            guard let functionOffset = record.resolvedDirectOffset(from: \.function), functionOffset >= 0 else { return nil }
+            guard let functionOffset = try record.functionAddress(in: machO.context), functionOffset >= 0 else { return nil }
             return machO.address(forOffset: functionOffset)
         } catch {
             return nil

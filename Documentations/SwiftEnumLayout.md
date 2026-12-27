@@ -350,7 +350,7 @@ An extra inhabitant is a full-width bit pattern the payload type never produces.
 | `Bool` | 254 | values `2 … 255` |
 | Class / `AnyObject` / heap references | `0x7FFF_FFFF` (saturated) | small invalid addresses `0x0, 0x1, 0x2, …` |
 | `UnsafeRawPointer` family | 1 | null only |
-| `String` | `0x7FFF_FFFF` (saturated) | reserved `_StringObject` discriminator patterns |
+| `String` | `0x7FFF_FFFF` (saturated) | small invalid addresses in the **second** word (`_object`); the first word (`_countAndFlagsBits`) plays no part |
 | Thick functions (`() -> Void`) | `0x7FFF_FFFF` on the code-pointer word | invalid function addresses |
 | `Int`, `UInt8`, `Double`, … | 0 | — |
 | `weak` references | 0 | — |
@@ -844,16 +844,16 @@ A recurring trap for offline tooling: the value witness table publishes the XI *
 |---|---|
 | Heap references | ascending invalid addresses: `0x0`, `0x1`, `0x2`, … |
 | `Bool` | `2`, `3`, `4`, … |
-| `String` | reserved `_StringObject` discriminator states — verified: with 2 empty cases, `e0` = all zeros, `e1` = second word `0x1` |
+| `String` | the heap-reference sequence in the second word — verified: with 2 empty cases, `e0` = all zeros, `e1` = second word `0x1` |
 | Tagged multi-payload | tag bytes descending from all-ones: `0xFF`, `0xFE`, … |
 | Spare-bits multi-payload | tag-bit patterns descending from all-ones |
 | No-payload enums | values ascending from `caseCount` |
 | Single-payload enums | the payload's patterns, shifted by the consumed count |
-| Structs/tuples | the patterns of *the one field with the most XI* (see `findXIElement`, [`Enum.cpp:199-222`](https://github.com/swiftlang/swift/blob/swift-6.3.3-RELEASE/stdlib/public/runtime/Enum.cpp#L199-L222)) |
+| Structs/tuples | the patterns of *the one field with the most XI*, the earliest on a tie — which is common, every pointer saturating at the same count (see `findXIElement`, [`Enum.cpp:199-222`](https://github.com/swiftlang/swift/blob/swift-6.3.3-RELEASE/stdlib/public/runtime/Enum.cpp#L199-L222)) |
 
-Patterns compose **recursively**: `Optional<Optional<Bool>>.none` is Bool pattern `#1` (= `3`, verified: `Bool??.none` = `[03]`, `.some(.none)` = `[02]`), because the inner Optional consumed pattern `#0`. A formula over counts alone cannot produce these bytes — you need either the type-specific convention (a hardcoded model) or the live witness code.
+Patterns compose **recursively**: `Optional<Optional<Bool>>.none` is Bool pattern `#1` (= `3`, verified: `Bool??.none` = `[03]`, `.some(.none)` = `[02]`), because the inner Optional consumed pattern `#0`. A formula over counts alone cannot produce these bytes — you need either the type-specific convention (a hardcoded model) or the live witness code. This project has both: the witness for a loaded image, and for a file the conventions of the table above except the two multi-payload rows.
 
-This is not a hypothetical: real-world dumps are full of single-payload enums whose empty-case patterns are `String` discriminator states or nested enum encodings. Any tool that *fabricates* patterns from counts will print convincing, wrong bytes. The honest options are the two this project implements (3.6): run the witness (exact), or say "not resolved offline" (honest degradation).
+This is not a hypothetical: real-world dumps are full of single-payload enums whose empty-case patterns sit in the second word of a `String` or in a nested enum's encoding. Any tool that *fabricates* patterns from counts will print convincing, wrong bytes. The honest options are the three this project implements (3.6): run the witness, derive the bytes from the payload type's own rule, or say that no rule covers it.
 
 ### 3.5 The `__swift5_mpenum` descriptor
 
@@ -888,7 +888,8 @@ Used for `MachOFile` (no process). `EnumLayoutBridge` (`Sources/Analysis/SwiftLa
 1. **The compiler's own answer when available:** the `__swift5_builtin` whole-type descriptor (size/stride/alignment/XI as IRGen computed them) — the same source RemoteInspection trusts.
 2. **Structural computation otherwise:** payload types are resolved recursively (through the image's dependency closure), the `__swift5_mpenum` mask feeds `calculateMultiPayload`, and — going one step beyond the official offline implementation — **spare-bits XI counts are derived structurally** (`TypeLowering.cpp` never does this; it falls back to tagged XI without a builtin descriptor).
 3. **Generic enums always take the tagged branch** — instantiated or not — mirroring the runtime (2.7.1).
-4. **Honest degradation for patterns:** a single-payload empty case whose concrete XI bytes would require witness execution is emitted as "stored as the payload's extra-inhabitant pattern #N" with an explicit *not resolved offline* marker — never fabricated bytes (3.4).
+4. **Patterns from the payload type's own rule:** `ExtraInhabitantBridge` walks the payload type and gives a single-payload empty case its concrete bytes (3.4) — for `Bool`, references, `String` and the standard containers, pointers, functions, metatypes, existentials, no-payload enums, and any struct, tuple or single-payload enum made of them, on arm64 and arm64e. It answers only when it counts as many extra inhabitants as step 1 or 2 did.
+5. **Honest degradation for the rest:** over a multi-payload enum, a type imported from C, an optional `unowned(unsafe)` reference or a `weak` / `unowned` existential with witness tables, the case is emitted as "stored as the payload's extra-inhabitant pattern #N" with a note that the bytes are not known — never fabricated ones. When the payload's *size* is in doubt, no layout is given at all: a payload type that did not resolve, one whose storage left no record (a generic `@_rawLayout` struct of a compiler before Swift 6.4), or a field recorded as `OpaquePointer` where it matters whether it is one — the compiler records a C++ foreign reference the same way.
 
 ### 3.7 The implementer's pitfall checklist
 

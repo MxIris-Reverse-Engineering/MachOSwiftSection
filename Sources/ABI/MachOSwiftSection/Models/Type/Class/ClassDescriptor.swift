@@ -82,6 +82,18 @@ extension ClassDescriptor {
         return try RelativeDirectPointer<StoredClassMetadataBounds>(relativeOffset: Int32(bitPattern: layout.metadataNegativeSizeInWordsOrResilientMetadataBounds)).resolve(at: try context.addressFromOffset(offset(of: \.metadataNegativeSizeInWordsOrResilientMetadataBounds)), in: context)
     }
 
+    /// Where the runtime put the class's own members in the metadata it
+    /// built, in words from the address point, for a class with a resilient
+    /// superclass. `nil` for a class it has not built, and for any class read
+    /// from a file: for whoever reads the metadata itself. What the
+    /// descriptors alone say is ``Class/immediateMembersOffsetInWords(in:)``.
+    package func resilientImmediateMembersOffsetInWords(in context: some ReadingContext) throws -> Int? {
+        guard hasResilientSuperclass else { return nil }
+        let immediateMembersOffset = Int(try resilientMetadataBounds(in: context).layout.immediateMembersOffset)
+        guard immediateMembersOffset != 0 else { return nil }
+        return immediateMembersOffset / MemoryLayout<StoredPointer>.size
+    }
+
     public func superclassTypeMangledName(in context: some ReadingContext) throws -> MangledName? {
         try layout.superclassType.resolve(at: try context.addressFromOffset(offset(of: \.superclassType)), in: context)
     }

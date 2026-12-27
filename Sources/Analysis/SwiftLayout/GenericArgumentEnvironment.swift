@@ -149,6 +149,44 @@ struct GenericArgumentEnvironment {
         return substitute(node)
     }
 
+    /// `substituting(in:)` for a tree that is laid out rather than printed: every
+    /// metatype an argument brings along is marked thick.
+    ///
+    /// A field spelled `Int.Type` is thin and takes no storage. The same type
+    /// standing for a generic parameter is stored the way the parameter is, as a
+    /// metadata pointer (SIL's `TypeLowering.cpp`, `visitMetatypeType` under an
+    /// opaque abstraction pattern), and the substituted tree alone no longer tells
+    /// the two apart: `Pair<Int.Type>` was laid out eight bytes short.
+    func substitutingForLayout(in node: Node) -> Node {
+        guard !isEmpty else { return node }
+        return GenericArgumentEnvironment(
+            substitutions: substitutions.mapValues(Self.markingMetatypesThick),
+            classBoundParameterKeys: classBoundParameterKeys
+        ).substitute(node)
+    }
+
+    /// `node` with the representation every metatype in it has when it stands for
+    /// a type parameter.
+    ///
+    /// Stops where a substitution does (`admitsGenericSubstitution(intoChildAt:)`):
+    /// a local type is looked up by the spelling of the function declaring it, and
+    /// a `Value.Type` among that function's parameters is no storage.
+    static func markingMetatypesThick(in node: Node) -> Node {
+        if node.kind == .metatype, node.children.count == 1 {
+            return Node.create(kind: .metatype, children: [Node.create(kind: .metatypeRepresentation, text: thickMetatypeRepresentation)] + node.children)
+        }
+        var hasChildrenChanged = false
+        let markedChildren = node.children.enumerated().map { childIndex, child in
+            guard node.admitsGenericSubstitution(intoChildAt: childIndex) else { return child }
+            let markedChild = markingMetatypesThick(in: child)
+            if markedChild !== child { hasChildrenChanged = true }
+            return markedChild
+        }
+        return hasChildrenChanged ? Node.create(kind: node.kind, children: markedChildren) : node
+    }
+
+    static let thickMetatypeRepresentation = "@thick"
+
     // MARK: - Top-down substitution
 
     /// The substitution recursion is hand-rolled and top-down (rather than a

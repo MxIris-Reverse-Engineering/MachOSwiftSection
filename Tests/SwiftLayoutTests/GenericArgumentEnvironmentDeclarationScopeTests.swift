@@ -28,4 +28,13 @@ struct GenericArgumentEnvironmentDeclarationScopeTests {
         #expect(substitutedDeclaration == declaration, "the declaration was rewritten into \(substitutedDeclaration.print(using: .default))")
         #expect(substituted.descendant(at: shape.substitutedArgumentPath)?.print(using: .default) == GenericSubstitutionBoundaryShape.substitutedArgumentText)
     }
+
+    /// Marking an argument's metatypes thick stops at the same declarations: the
+    /// `Value.Type` here is a parameter of the function declaring the local type,
+    /// whose spelling is what the type is looked up by.
+    @Test func markingMetatypesLeavesTheFunctionDeclaringALocalTypeAsItIs() throws {
+        let localType = try demangleAsNode("1M6decodeyyxmlF5LocalL_V", isType: true)
+        #expect(localType.print(using: .default) == "Local #1 in M.decode<A>(A.Type) -> ()")
+        #expect(GenericArgumentEnvironment.markingMetatypesThick(in: localType) == localType)
+    }
 }

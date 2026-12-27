@@ -2440,7 +2440,7 @@ enum Operators {
         static func + (_: SwiftFixture.Operators.OperatorTestType, _: SwiftFixture.Operators.OperatorTestType) -> SwiftFixture.Operators.OperatorTestType
         static func - (_: SwiftFixture.Operators.OperatorTestType, _: SwiftFixture.Operators.OperatorTestType) -> SwiftFixture.Operators.OperatorTestType
         static func * (_: SwiftFixture.Operators.OperatorTestType, _: SwiftFixture.Operators.OperatorTestType) -> SwiftFixture.Operators.OperatorTestType
-        static func - (_: SwiftFixture.Operators.OperatorTestType) -> SwiftFixture.Operators.OperatorTestType
+        static prefix func - (_: SwiftFixture.Operators.OperatorTestType) -> SwiftFixture.Operators.OperatorTestType
         static func += (_: inout SwiftFixture.Operators.OperatorTestType, _: SwiftFixture.Operators.OperatorTestType)
         static func < (_: SwiftFixture.Operators.OperatorTestType, _: SwiftFixture.Operators.OperatorTestType) -> Swift.Bool
         static func <=> (_: SwiftFixture.Operators.OperatorTestType, _: SwiftFixture.Operators.OperatorTestType) -> Swift.Int

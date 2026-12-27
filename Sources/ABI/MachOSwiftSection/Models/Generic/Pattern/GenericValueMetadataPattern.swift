@@ -45,9 +45,17 @@ extension GenericValueMetadataPattern {
     /// table from another library by storing a pointer to a pointer, with the
     /// low bit set to say so. Only the direct case yields an offset within
     /// this image; ``valueWitnessesIsIndirect`` distinguishes them.
+    @available(*, deprecated, message: "Use valueWitnessesAddress(in:), which also reaches a target behind zero-filled memory in a standalone file")
     public var valueWitnessesOffset: Int? {
         guard !valueWitnessesIsIndirect else { return nil }
         return resolvedDirectOffset(from: \.valueWitnesses)
+    }
+
+    /// The location of the value witness table as an address in `context`, or
+    /// `nil` when the pointer is null or indirect (``valueWitnessesIsIndirect``).
+    public func valueWitnessesAddress<Context: ReadingContext>(in context: Context) throws -> Context.Address? {
+        guard !valueWitnessesIsIndirect else { return nil }
+        return try resolvedDirectAddress(from: \.valueWitnesses, in: context)
     }
 
     /// Whether the value witness table pointer is indirect — that is, whether

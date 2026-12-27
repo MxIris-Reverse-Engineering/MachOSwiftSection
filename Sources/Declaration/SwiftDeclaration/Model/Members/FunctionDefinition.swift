@@ -6,6 +6,7 @@ import SwiftSymbols
 import SwiftSectionUtilities
 import SwiftInspection
 import SwiftObjCInterop
+import SwiftDeclarationRendering
 
 @MemberwiseInit(.public)
 public struct FunctionDefinition: Sendable {
@@ -17,6 +18,8 @@ public struct FunctionDefinition: Sendable {
     public let methodDescriptor: MethodDescriptorWrapper?
     public let offset: Int?
     public let vtableOffset: Int?
+    /// What ``vtableOffset`` is counted from.
+    public var vtableOffsetBase: VTableOffsetBase = .metadata
     public var attributes: [SwiftAttribute] = []
 
     // `||`, not a `??` chain: `??` is right-associative, so

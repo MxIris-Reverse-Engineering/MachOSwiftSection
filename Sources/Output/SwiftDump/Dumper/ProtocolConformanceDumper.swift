@@ -125,12 +125,12 @@ package struct ProtocolConformanceDumper<MachO: MachOFieldLayoutRenderable>: Con
                 for resilientWitness in dumped.resilientWitnesses {
                     BreakLine()
 
-                    if configuration.printMemberAddress, let implementationOffset = resilientWitness.implementationOffset, let implementationAddressString = resilientWitness.implementationAddressString(in: machO) {
+                    if configuration.printMemberAddress, let implementationOffset = try? resilientWitness.implementationAddress(in: machO.context), let implementationAddressString = resilientWitness.implementationAddressString(in: machO) {
                         configuration.memberAddressComment(offset: implementationOffset, addressString: implementationAddressString)
                     }
 
                     if let witnessImplementationProvider = configuration.witnessImplementationProvider,
-                       let implementationOffset = resilientWitness.implementationOffset,
+                       let implementationOffset = try? resilientWitness.implementationAddress(in: machO.context),
                        let recordKind = ConformanceWitnessSites.recordKind(of: try? resilientWitness.requirement(in: machO.context), in: machO) {
                         await WitnessImplementationLines.lines(
                             for: WitnessImplementationLines.answer(for: WitnessSite(location: .record(address: machO.address(forOffset: implementationOffset)), recordKind: recordKind), provider: witnessImplementationProvider, in: machO),
@@ -164,15 +164,18 @@ package struct ProtocolConformanceDumper<MachO: MachOFieldLayoutRenderable>: Con
                                     Space()
                                 }
                                 try await demangleResolver.resolve(for: node)
-                            } else if let defaultImplementationOffset = element.defaultImplementationOffset {
-                                FunctionDeclaration(machO.addressString(forOffset: defaultImplementationOffset).insertSubFunctionPrefix)
-                            } else if let implementationOffset = resilientWitness.implementationOffset {
+                            } else if let implementationOffset = try? resilientWitness.implementationAddress(in: machO.context) {
+                                // The witness's own code before the
+                                // requirement's default: the default is what
+                                // a conformance providing no witness gets.
                                 FunctionDeclaration(machO.addressString(forOffset: implementationOffset).insertSubFunctionPrefix)
+                            } else if let defaultImplementationOffset = try? element.defaultImplementationAddress(in: machO.context) {
+                                FunctionDeclaration(machO.addressString(forOffset: defaultImplementationOffset).insertSubFunctionPrefix)
                             } else {
                                 Error("Symbol not found")
                             }
                         }
-                    } else if let implementationOffset = resilientWitness.implementationOffset {
+                    } else if let implementationOffset = try? resilientWitness.implementationAddress(in: machO.context) {
                         FunctionDeclaration(machO.addressString(forOffset: implementationOffset).insertSubFunctionPrefix)
                     } else {
                         Error("Symbol not found")

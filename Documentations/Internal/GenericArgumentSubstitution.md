@@ -73,6 +73,12 @@ RuntimeFunctions.getTypeByMangledNameInContext(mangledTypeName, specializedFrom:
 当 mangled name 里仍含**依赖类型**（泛型参数引用、关联类型）却没有上下文去绑定它时，运行期会在
 `createDependentMemberType` 里直接 `fatalError`——同样**不可捕获**、同样进程死亡。
 
+名字里**没有**依赖类型也不等于安全：字段记录可以是一个 kind-9 引用——一个指向 accessor thunk 的指针，
+编译器在部署目标的运行时解不出字段类型时发出它（`~Copyable` 泛型的字段就是）。它的树只有一个
+`accessorFunctionReference` 叶子，看不出 thunk 用不用泛型实参；运行期会直接拿手里的实参向量去执行它，
+没有实参就是空指针，thunk 一读就崩。所以判断「能不能不带实参去问」时，kind-9 引用按需要实参处理
+（`RuntimeFieldLayoutBackend.needsGenericArguments`，2026-12-26 补上）。
+
 **结论**：在注入进程里对第三方泛型类型，“把活干给运行期”这条路两头都是雷，而且都绕不过 `try?`。
 这就是引入手工替换的根本原因。
 

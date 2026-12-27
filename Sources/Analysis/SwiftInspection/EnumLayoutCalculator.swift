@@ -92,7 +92,8 @@ public enum EnumLayoutCalculator {
         /// How ``memoryChanges`` should be read.
         public enum PatternResolution: Sendable, Equatable {
             /// ``memoryChanges`` is the case's authoritative fixed byte
-            /// pattern. It may legitimately be empty: a single-payload
+            /// pattern. A value of another case never holds an empty case's.
+            /// It may legitimately be empty: a single-payload
             /// enum's payload case writes no bytes of its own — any pattern
             /// no empty case claims selects it.
             case exactBytes
@@ -102,7 +103,9 @@ public enum EnumLayoutCalculator {
             /// reference's extra inhabitants are the small invalid addresses
             /// `0x0, 0x1, 0x2, …`) and were not resolved here. Resolving them
             /// requires the payload's extra-inhabitant semantics, which the
-            /// runtime path supplies via `RuntimeEnumCaseProjector`.
+            /// runtime path supplies via `RuntimeEnumCaseProjector` and the
+            /// static one, for most payload types, via SwiftLayout's
+            /// `ExtraInhabitantBridge`.
             /// ``memoryChanges`` carries only what is known without them
             /// (the zeroed extra tag bytes, if the layout has any).
             case unresolvedExtraInhabitant(extraInhabitantIndex: Int)
@@ -792,9 +795,10 @@ public enum EnumLayoutCalculator {
     // The *count* of extra inhabitants comes from the payload's value-witness
     // table, but their concrete *byte patterns* are a per-payload-type detail
     // this formula cannot know. Extra-inhabitant cases are therefore emitted
-    // as `.unresolvedExtraInhabitant`; the runtime path replaces them with
-    // exact bytes via `RuntimeEnumCaseProjector` +
-    // `LayoutResult.applyingExactCasePatterns`.
+    // as `.unresolvedExtraInhabitant`; both callers replace them with exact
+    // bytes via `LayoutResult.applyingExactCasePatterns` — the runtime path
+    // from `RuntimeEnumCaseProjector`, the static one from the payload type's
+    // rule (`StaticTypeLayoutResolver.payloadRun`) where there is one.
     //
     // References:
     //   - Enum.cpp: swift_initEnumMetadataSinglePayload

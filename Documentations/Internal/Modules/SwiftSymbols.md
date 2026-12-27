@@ -42,6 +42,7 @@ SwiftSymbols 是 **Swift 符号索引**层：在 MachOKitExtensions `MachOSymbol
 
 - **Swift 层不要写裸的 `SymbolIndexStore`**：那是 MachOKitExtensions 的 C/C++ store，同名方法照样编译、却查不到 Swift 名字；eviction group 是 `.swiftSymbolStore`，依赖键是 `swiftSymbolIndexStore`（[`SwiftSymbolIndexStore`](SwiftSymbols/SwiftSymbolIndexStore.md#它是什么)）。
 - **解析某一个类型的成员、信息、属性必须用带 node 的重载**，只带名字的会把同名 private 类型摊在一起（[`SwiftSymbolIndexStore`](SwiftSymbols/SwiftSymbolIndexStore.md#解析某一个类型必须用带-node-的重载)）。
+- **拿描述符的类型节点对应符号的类型节点用 `namesSameDeclaration(as:)`**，不用 `structurallyEquals`：约束 extension 里的类型，两边的写法不同，按结构比会静默丢掉全部成员（同上一节）。
 - **在别名里找归属走 `symbols(for:ownedBy:ownerKind:printedWith:in:)`**，不逐个 demangle 比较（[`SwiftSymbolIndexStore`](SwiftSymbols/SwiftSymbolIndexStore.md#同一地址上的符号按归属分组)）。
 - **存进声明模型的 `DemangledSymbol` 先 `detachedFromSharedTable()`**，查询路径上不 detach（[`DemangledSymbol`](SwiftSymbols/DemangledSymbol.md#存进模型前必须-detach)）。
 - **key 与查询可能来自不同 store 的字典用 `StructuralNodeReferenceKey`**；批量路径不裸调 `NodeReference(interning:)`（[`StructuralNodeReferenceKey`](SwiftSymbols/StructuralNodeReferenceKey.md)）。

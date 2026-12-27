@@ -1,0 +1,808 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Draft - 离线算出 nil 的具体字节</title>
+<style id="proposal-page-style">
+/* Evolution proposal page, shared style (style A, "Apple documentation").
+   The source is ProposalPage.css next to the proposals. Pages do not link it: Quick Look
+   previews run sandboxed and read only the previewed file, so each page carries a copy in
+   <style id="proposal-page-style">, written by sync_proposal_styles.py (evolution skill).
+   Edit ProposalPage.css, then run the script; never edit the copy inside a page.
+   Page-specific rules go in a separate <style> block in the page, never here. */
+:root {
+  --background: #ffffff; --foreground: #1d1d1f; --secondary: #6e6e73; --separator: #d2d2d7;
+  --panel: #f5f5f7; --code-background: #f2f2f4; --accent: #0071e3;
+  --added: #1f8a4c; --added-fill: #e3f5ea;
+  --changed: #b26a00; --changed-fill: #fdf0db;
+  --removed: #c62828; --removed-fill: #fbe4e4;
+  --moved: #0066cc; --moved-fill: #e5f0fc;
+  --kept: #6e6e73; --kept-fill: #ececef;
+  --token-keyword: #ad3da4; --token-type: #3900a0; --token-string: #c41a16; --token-number: #1c00cf;
+  --token-comment: #707f8c; --token-macro: #643820;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #1c1c1e; --foreground: #f2f2f7; --secondary: #a1a1a6; --separator: #3a3a3c;
+    --panel: #2c2c2e; --code-background: #2a2a2d; --accent: #4ea1ff;
+    --added: #4cd281; --added-fill: #183826;
+    --changed: #ffb340; --changed-fill: #3d2c10;
+    --removed: #ff6b6b; --removed-fill: #3d1a1a;
+    --moved: #5aa9ff; --moved-fill: #142b45;
+    --kept: #b0b0b5; --kept-fill: #333336;
+    --token-keyword: #fc5fa3; --token-type: #d0a8ff; --token-string: #fc6a5d; --token-number: #d0bf69;
+    --token-comment: #7f8c98; --token-macro: #fd8f3f;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--background); color: var(--foreground);
+  font: 15px/1.65 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased; }
+.page { max-width: 1080px; margin: 0 auto; padding: 28px 24px 72px; }
+.svg-definitions { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* Header */
+.eyebrow { margin: 0 0 6px; font-size: 13px; color: var(--secondary); }
+.crumb + .crumb::before { content: " / "; }
+h1 { font-size: 28px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 12px; }
+h1 code { font-size: 0.8em; }
+.proposal-number { color: var(--secondary); margin-right: 4px; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0; font-size: 13px; color: var(--secondary); }
+.meta div { display: flex; gap: 6px; align-items: baseline; }
+.meta dd { margin: 0; color: var(--foreground); }
+.meta dd code { font-size: 12px; }
+.status { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.status-accepted { color: var(--moved); background: var(--moved-fill); }
+.status-in-progress { color: var(--changed); background: var(--changed-fill); }
+.status-implemented { color: var(--added); background: var(--added-fill); }
+.status-rejected, .status-withdrawn { color: var(--removed); background: var(--removed-fill); }
+
+/* Table of contents */
+.toc { margin: 22px 0 8px; padding: 8px 10px; background: var(--panel); border-radius: 12px; }
+.toc ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 4px; }
+.toc li { margin: 0; }
+.toc a { display: inline-block; padding: 3px 11px; border-radius: 999px; color: var(--accent); text-decoration: none; font-size: 14px; }
+.toc a:hover { background: var(--background); }
+
+/* Text */
+section { scroll-margin-top: 16px; }
+h2 { font-size: 21px; margin: 40px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--separator); }
+h3 { font-size: 16px; margin: 22px 0 8px; }
+h4 { font-size: 15px; margin: 18px 0 6px; }
+p { margin: 10px 0; }
+a { color: var(--accent); }
+ul, ol { padding-left: 22px; }
+li { margin: 4px 0; }
+blockquote { margin: 12px 0; padding: 2px 14px; border-left: 3px solid var(--separator); color: var(--secondary); }
+hr { border: none; border-top: 1px solid var(--separator); margin: 24px 0; }
+
+/* Code */
+code { font: 0.86em/1.4 ui-monospace, "SF Mono", Menlo, monospace; background: var(--code-background); padding: 1px 5px; border-radius: 5px; }
+pre { background: var(--code-background); border-radius: 10px; padding: 14px 16px; overflow-x: auto; -webkit-overflow-scrolling: touch; font: 12.5px/1.6 ui-monospace, "SF Mono", Menlo, monospace; }
+pre code { font: inherit; background: none; padding: 0; border-radius: 0; }
+.token-keyword { color: var(--token-keyword); font-weight: 600; }
+.token-type { color: var(--token-type); }
+.token-string { color: var(--token-string); }
+.token-number { color: var(--token-number); }
+.token-comment { color: var(--token-comment); }
+.token-macro { color: var(--token-macro); }
+
+/* Callouts */
+.callout { background: var(--panel); border-left: 4px solid var(--accent); border-radius: 10px; padding: 12px 16px; margin: 14px 0; }
+.callout-note { border-left-color: var(--secondary); }
+.callout-warning { border-left-color: var(--changed); }
+.callout-title { margin: 0 0 6px; font-weight: 600; }
+.callout > :last-child { margin-bottom: 0; }
+.callout ol, .callout ul { margin: 6px 0 0; }
+
+/* Diagrams */
+.legend { list-style: none; padding: 0; margin: 8px 0 12px; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--secondary); }
+.legend li { margin: 0; }
+.swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid; vertical-align: -2px; margin-right: 6px; }
+.swatch-added { background: var(--added-fill); border-color: var(--added); }
+.swatch-changed { background: var(--changed-fill); border-color: var(--changed); }
+.swatch-removed { background: var(--removed-fill); border-color: var(--removed); border-style: dashed; }
+.swatch-moved { background: var(--moved-fill); border-color: var(--moved); }
+.swatch-kept { background: var(--kept-fill); border-color: var(--kept); }
+.figure { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 12px; margin: 12px 0; }
+.figure svg { display: block; width: 100%; min-width: 760px; height: auto; }
+.figure-narrow svg { min-width: 0; max-width: 640px; margin: 0 auto; }
+.figure-caption { font-size: 13px; color: var(--secondary); margin-top: 8px; }
+svg text { font: 12px ui-monospace, "SF Mono", Menlo, monospace; fill: var(--foreground); }
+svg .group-label { font-size: 13px; font-weight: 700; }
+svg .caption { font-size: 10.5px; fill: var(--secondary); }
+svg .strike { text-decoration: line-through; }
+svg .group { fill: none; stroke: var(--separator); stroke-width: 1.5; stroke-dasharray: 5 4; }
+svg .box-added { fill: var(--added-fill); stroke: var(--added); stroke-width: 1.5; }
+svg .box-changed { fill: var(--changed-fill); stroke: var(--changed); stroke-width: 1.5; }
+svg .box-removed { fill: var(--removed-fill); stroke: var(--removed); stroke-width: 1.5; stroke-dasharray: 4 3; }
+svg .box-moved { fill: var(--moved-fill); stroke: var(--moved); stroke-width: 1.5; }
+svg .box-kept { fill: var(--kept-fill); stroke: var(--kept); stroke-width: 1.2; }
+svg .arrow { fill: none; stroke: var(--secondary); stroke-width: 1.4; marker-end: url(#arrowhead); }
+svg .arrow-weak { stroke-dasharray: 4 3; }
+svg .arrow-removed { stroke: var(--removed); stroke-dasharray: 4 3; }
+svg .arrowhead { fill: var(--secondary); }
+
+/* Hierarchy trees: nested ul/li drawn with connector lines; never a text tree in a pre */
+.tree { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 10px 14px; margin: 12px 0;
+  font: 12.5px/1.5 ui-monospace, "SF Mono", Menlo, monospace; }
+.tree ul { list-style: none; margin: 0; padding: 0; }
+.tree li { position: relative; margin: 0; padding: 3px 0; }
+.tree li li { padding-left: 24px; }
+.tree li li::before { content: ""; position: absolute; left: 8px; top: 0; bottom: 0; border-left: 1px solid var(--kept); }
+.tree li li:last-child::before { bottom: auto; height: 15px; }
+.tree li li::after { content: ""; position: absolute; left: 8px; top: 15px; width: 12px; border-top: 1px solid var(--kept); }
+.tree .node { display: inline-block; white-space: nowrap; padding: 1px 8px; border-radius: 6px; border: 1.2px solid var(--kept); background: var(--kept-fill); }
+.tree .node-added { border: 1.5px solid var(--added); background: var(--added-fill); }
+.tree .node-changed { border: 1.5px solid var(--changed); background: var(--changed-fill); }
+.tree .node-removed { border: 1.5px dashed var(--removed); background: var(--removed-fill); text-decoration: line-through; }
+.tree .node-moved { border: 1.5px solid var(--moved); background: var(--moved-fill); }
+.tree .type { color: var(--secondary); }
+.tree .note { margin-left: 10px; font-size: 11.5px; color: var(--secondary); overflow-wrap: anywhere; }
+
+/* Tables */
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 10px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { border: 1px solid var(--separator); padding: 7px 9px; text-align: left; vertical-align: top; }
+th { background: var(--panel); font-weight: 600; }
+.numeric { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tag { display: inline-block; white-space: nowrap; padding: 0 7px; border-radius: 5px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.tag-added { color: var(--added); background: var(--added-fill); }
+.tag-changed { color: var(--changed); background: var(--changed-fill); }
+.tag-removed { color: var(--removed); background: var(--removed-fill); }
+.tag-moved { color: var(--moved); background: var(--moved-fill); }
+
+/* Collapsible sections */
+details { border: 1px solid var(--separator); border-radius: 12px; margin: 12px 0; overflow: hidden; }
+summary { cursor: pointer; list-style: none; padding: 11px 16px; font-weight: 600; background: var(--panel); }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: "›"; display: inline-block; width: 1em; color: var(--secondary); -webkit-transition: -webkit-transform 0.15s; transition: transform 0.15s; }
+details[open] > summary::before { -webkit-transform: rotate(90deg); transform: rotate(90deg); }
+details[open] > summary { border-bottom: 1px solid var(--separator); }
+.details-body { padding: 4px 16px 12px; }
+
+@media (max-width: 640px) {
+  .page { padding: 20px 16px 56px; }
+  h1 { font-size: 23px; }
+}
+</style>
+</head>
+<body>
+<svg class="svg-definitions" aria-hidden="true" focusable="false">
+  <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M 0 0 L 10 5 L 0 10 z"/></marker></defs>
+</svg>
+<div class="page">
+
+<header class="doc-header">
+  <p class="eyebrow"><span class="crumb">MachOSwiftSection</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
+  <h1><span class="proposal-number">Draft</span> 离线算出 <code>nil</code> 的具体字节：<code>Optional</code> 的布局与 extra inhabitant 的取值</h1>
+  <dl class="meta">
+    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
+    <div><dt>最后更新</dt><dd>2026-12-27</dd></div>
+    <div><dt>项目类型</dt><dd>库</dd></div>
+    <div><dt>原文</dt><dd><code>draft-optional-none-encoding.md</code></dd></div>
+    <div><dt>实现</dt><dd><code>feature/optional-none-encoding</code></dd></div>
+  </dl>
+</header>
+
+<nav class="toc" aria-label="目录">
+  <ol>
+    <li><a href="#summary">摘要</a></li>
+    <li><a href="#decide">已定的事</a></li>
+    <li><a href="#motivation">动机</a></li>
+    <li><a href="#proposal">提议方案</a></li>
+    <li><a href="#rules">取值规则</a></li>
+    <li><a href="#architecture">架构图</a></li>
+    <li><a href="#map">改动地图</a></li>
+    <li><a href="#design">详细设计</a></li>
+    <li><a href="#research">调研</a></li>
+    <li><a href="#impact">影响</a></li>
+    <li><a href="#steps">落地步骤</a></li>
+    <li><a href="#results">实测结果</a></li>
+    <li><a href="#follow-ups">后续项</a></li>
+    <li><a href="#log">决策日志</a></li>
+  </ol>
+</nav>
+
+<main class="content">
+
+<section id="summary">
+  <h2>摘要</h2>
+  <p>反编译器看到「读出来的值和 0 比」时，需要知道这是不是在判断 <code>nil</code>。本提案让静态布局引擎多回答两个问题：</p>
+  <ul>
+    <li>给一个类型 <code>T</code>，<code>Optional&lt;T&gt;</code> 多大、靠哪几个字节区分 <code>nil</code>、<code>nil</code> 具体是什么值；</li>
+    <li><code>T</code> 的第 k 个 extra inhabitant（这个类型自己永远用不到、所以能借给外层枚举当标记的取值）是哪几个字节、各是什么值。</li>
+  </ul>
+  <p>算不出就给出原因，不猜。<code>swift-section</code> 不加新选项，<code>--emit-enum-layout</code> 里现在写着「fixed bytes: not computed」的那些行会变成具体字节。</p>
+</section>
+
+<section id="decide">
+  <h2>已定的事</h2>
+  <div class="callout">
+    <p class="callout-title">用户 2026-12-26 批准</p>
+    <ol>
+      <li>做这组接口。</li>
+      <li>步骤 3 一起做：函数值、协议值、metatype、<code>unowned</code>、tuple。</li>
+      <li>命令行不加新选项，只补全 <code>--emit-enum-layout</code>。</li>
+    </ol>
+  </div>
+</section>
+
+<section id="motivation">
+  <h2>动机</h2>
+  <ul>
+    <li><strong>反编译器要用，现在问不到。</strong>swift-decompiler 想把「和某个数比」还原成 <code>if let</code> / <code>== nil</code>。引擎里 <code>Optional</code> 的布局是私有方法 <code>optionalLayout(forNode:in:)</code>（<code>Sources/Analysis/SwiftLayout/EnumLayoutBridge.swift:242</code>），只算出大小和 extra inhabitant 的个数；公开的 <code>enumCaseLayoutResult(forDescriptor:)</code> 只收枚举的描述符，而 <code>Optional</code> 的描述符在标准库里，调用方手上没有。</li>
+    <li><strong>知道个数，不知道取值。</strong><code>EnumLayoutCalculator.calculateSinglePayload</code>（<code>EnumLayoutCalculator.swift:815</code>）对借用 extra inhabitant 的 case 只标 <code>.unresolvedExtraInhabitant</code>，离线打印的枚举注释因此写着「fixed bytes: not computed」。进程内读同一个枚举却有具体字节，因为那条路让运行时真写了一遍。<a href="../Internal/RuntimeEnumCaseProjection.md">RuntimeEnumCaseProjection.md</a> 早把离线这一半记成后续工作。</li>
+    <li><strong>真实代码里到处都是。</strong>下面六处来自 macOS 26.6 的 arm64e dyld shared cache，已用 <code>swift-disassembler</code> 逐条核对。</li>
+  </ul>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>类型</th><th>位置</th><th>指令</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td><code>Color?</code></td><td><code>0x1b69b9dcc</code></td><td><code>cbz x0</code></td><td>比 0；<code>Color</code> 是只装一个类引用的 struct</td></tr>
+      <tr><td><code>PlatformItemList?</code></td><td><code>0x1b5f68aa8</code></td><td><code>cmp x23, #0</code></td><td>比 0</td></tr>
+      <tr><td><code>String?</code></td><td><code>0x1b6683e24</code></td><td><code>cbz x1</code></td><td>比 0，但比的是<strong>第二个</strong>字，前 8 个字节不看</td></tr>
+      <tr><td><code>AnyHashable?</code></td><td><code>0x1b5f0e9b8</code></td><td><code>cbz x8</code>，值在 <code>sp + 0x58</code>，读的是 <code>sp + 0x70</code></td><td>比偏移 24 的字，前 24 个字节不看；里面是一个协议值，这个字是它的 metadata</td></tr>
+      <tr><td><code>AnySource?</code></td><td><code>0x1d94a6740</code></td><td><code>cbz x26</code>，读的是值的第一个字</td><td>值有 29 个字节，只看前 8 个；第一个字段是 <code>any P.Type</code></td></tr>
+      <tr><td><code>CGFloat?</code></td><td><code>0x22ddc0bcc</code></td><td><code>cmp w23, #1</code></td><td>没有 extra inhabitant，比的是 <code>+8</code> 处的 tag byte；写 <code>nil</code> 在 <code>0x22ddc0a04</code>：先往 payload 写 0，再往 tag byte 写 1</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>命令行现在答不出的也不少：macOS 26.6 上用 <code>swift-section</code> 0.24.0 加 <code>--emit-enum-layout</code> 读三个框架，写着「not computed」的 case 有 SwiftUI 134 处（共 744 个带布局注释的 case）、SwiftUICore 69 处（共 795 个带布局注释的 case）、Foundation 27 处（共 341 个带布局注释的 case）。</p>
+  <p>反过来，<code>Bool?</code> 里的 0 是 <code>false</code>，不是 <code>nil</code>；没有关联值的枚举 <code>E?</code> 里的 0 是第一个 case。把 0 一律当 <code>nil</code> 会写错代码，所以需要按类型给出准确答案。</p>
+</section>
+
+<section id="proposal">
+  <h2>提议方案</h2>
+  <p>新增一个<strong>取值求解器</strong>，和现有的布局求解器并排：输入同样是类型的节点树，输出是偏移、字节数、起点、个数。它对每种类型查叶子规则，对 struct、tuple、枚举按组合规则递归；大小和字段偏移一律问现有的布局求解器，不自己算。</p>
+  <p>它和布局求解器独立走一遍，算完把个数和布局求解器给的个数对一次，<strong>不一致就返回「不知道」</strong>。这拦得住叶子规则与类型不匹配；拦不住布局本身算错，因为字段偏移和挑哪个字段都取自布局求解器，所以真框架对账不能省。</p>
+  <p>在它之上给三样东西：</p>
+  <ol>
+    <li><strong>第 k 个 extra inhabitant 的字节</strong>：直接暴露求解器的答案。</li>
+    <li><strong><code>Optional&lt;T&gt;</code> 的布局</strong>：整体大小、包着的类型的布局，以及 <code>nil</code> 的编码。编码分两种：追加的 tag byte，或者借用 extra inhabitant。每种都分开给「判断时看哪几个字节」和「写 <code>nil</code> 时整个值写成什么」。整体大小算得出、取值算不出时，大小照给，编码标成未知并带原因；连大小都说不准的（下面「说不准的」里没有记录的几种），直接抛出原因，不给一个可疑的大小。</li>
+    <li><strong>枚举按 case 投影</strong>：离线路径里借用 extra inhabitant 的 case 换成具体字节，和进程内那条路给出同样的结果。反编译器现有代码读的就是这个结构，几乎不用改。</li>
+  </ol>
+  <p>命令行的建议：<strong>不加新选项</strong>。<code>--emit-enum-layout</code> 原本就承诺打印每个 case 的字节，补上缺的那部分即可，<code>dump</code> 与 <code>interface</code> 同时生效。没有这个选项时输出一字不变。</p>
+  <h3>非目标</h3>
+  <ul>
+    <li><strong>多 payload 枚举的取值</strong>：规则清楚但要按 bit 验证，单独做。</li>
+    <li><strong>x86_64 与 32 位</strong>：反编译器只读 arm64 / arm64e。x86_64 上照旧给大小与 tag byte 的位置，取值返回「不知道」；32 位镜像一律返回「不知道」，引擎按 8 字节算一个字，那里连大小都不对。</li>
+    <li><strong>给每个可选字段打印 <code>nil</code> 的字节</strong>：<code>dump</code> 会长很多，先看反编译器用下来的反馈。</li>
+    <li><strong>判断一条比较指令是不是在判 <code>nil</code></strong>：寄存器和内存偏移怎么对应、优化器把比较改写成什么样，由反编译器负责。</li>
+    <li><strong>改进程内那条路</strong>：它已经是真值。</li>
+  </ul>
+</section>
+
+<section id="rules">
+  <h2>取值规则</h2>
+  <p>每一种都能写成同一个形状：<strong>某个偏移上一个 N 字节的小端整数，第 k 个 extra inhabitant 的值是「起点 + k」</strong>。出处都是 <code>/Volumes/SwiftProjects/swift-project/swift</code> 的 <code>swift-6.4.0-RELEASE</code>。</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>类型</th><th>偏移</th><th>N</th><th>起点</th><th>个数</th><th>依据</th></tr></thead>
+    <tbody>
+      <tr><td><code>Bool</code>（<code>Builtin.Int1</code>）</td><td>0</td><td>1</td><td>2</td><td>254</td><td><code>lib/IRGen/GenType.cpp:306</code> <code>getSpareBitFixedExtraInhabitantValue</code>：7 个空闲 bit 的值从 1 起，低位放 k</td></tr>
+      <tr><td>没有关联值的枚举，n 个 case（n ≥ 2）</td><td>0</td><td>1 / 2 / 4</td><td>n</td><td><code>2^(8N) − n</code>，封顶 <code>0x7FFFFFFF</code></td><td><code>lib/IRGen/GenEnum.cpp:1238</code>：<code>index + ElementsWithNoPayload.size()</code></td></tr>
+      <tr><td>类引用、<code>Array</code> / <code>Dictionary</code> / <code>Set</code></td><td>0</td><td>8</td><td>0</td><td><code>0x7FFFFFFF</code></td><td><code>lib/IRGen/ExtraInhabitants.cpp:72</code>；运行时 <code>include/swift/Runtime/Metadata.h:928</code> <code>swift_storeHeapObjectExtraInhabitant</code></td></tr>
+      <tr><td><code>String</code>、<code>Character</code></td><td>8</td><td>8</td><td>0</td><td><code>0x7FFFFFFF</code></td><td><code>stdlib/public/core/StringObject.swift:99</code>：<code>_countAndFlagsBits: UInt64</code> 没有 extra inhabitant，<code>_object: Builtin.BridgeObject</code> 有</td></tr>
+      <tr><td><code>UnsafePointer</code> 一族、<code>OpaquePointer</code></td><td>0</td><td>8</td><td>0</td><td>1</td><td><code>GenType.cpp:1091</code> <code>RawPointerTypeInfo</code>：只有空指针</td></tr>
+      <tr><td>函数值 <code>() -&gt; Void</code></td><td>0</td><td>8</td><td>0</td><td><code>0x7FFFFFFF</code></td><td><code>lib/IRGen/GenFunc.cpp:432</code>：只看函数指针，不看 context</td></tr>
+      <tr><td>协议值 <code>any P</code>、<code>Any</code></td><td>24</td><td>8</td><td>0</td><td><code>0x7FFFFFFF</code></td><td><code>lib/IRGen/GenExistential.cpp:1027</code>：只看 metadata 那个字</td></tr>
+      <tr><td>只能装类的协议值、<code>any Error</code>、<code>any P.Type</code>、带存储的 metatype</td><td>0</td><td>8</td><td>0</td><td><code>0x7FFFFFFF</code></td><td><code>GenExistential.cpp:566</code></td></tr>
+      <tr><td><code>unowned</code> 引用</td><td>0</td><td>8</td><td>0</td><td>1</td><td><code>lib/IRGen/GenHeap.cpp:702</code> <code>getReferenceStorageExtraInhabitantValue</code></td></tr>
+      <tr><td><code>unowned(unsafe)</code> 引用（本身不可选）、<code>Unmanaged</code></td><td>0</td><td>8</td><td>0</td><td><code>0x7FFFFFFF</code></td><td><code>GenHeap.cpp:233</code> <code>UNCHECKED_REF_STORAGE</code></td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>组合规则也只有三条：</p>
+  <ul>
+    <li><strong>struct 与 tuple 借哪个字段</strong>：取 extra inhabitant <strong>个数最多</strong>的字段，个数相同取<strong>最前面</strong>的那个，偏移加上这个字段的偏移。不是「第一个有 extra inhabitant 的字段」。编译器在 <code>lib/IRGen/GenRecord.h:498</code> <code>getFixedExtraInhabitantProvidingField</code> 里用严格大于来挑，运行时在 <code>stdlib/public/runtime/Metadata.cpp:3230</code>（struct）和 <code>:2822</code>（tuple）同样，tuple 那处注释写明「favoring the earliest element in a tie」。平手很常见，因为指针类的个数都封顶在 <code>0x7FFFFFFF</code>：<code>(类引用, String)</code> 借偏移 0，<code>(String, 类引用)</code> 借偏移 8，<code>(Bool, String)</code> 借偏移 16 而不是 <code>Bool</code>。</li>
+    <li><strong>单 payload 枚举（含 <code>Optional</code>）</strong>：e 个 empty case 先用掉 payload 的前 e 个，剩下的顺延，起点加 e。所以 <code>Bool??</code> 外层的 <code>nil</code> 是 3，<code>Bool?</code> 的是 2（<code>GenEnum.cpp:3458</code>）。</li>
+    <li><strong>payload 的不够用</strong>：<code>Optional&lt;T&gt;</code> 的 <code>T</code> 一个都没有时，payload 后面追加一个 tag byte，<code>nil</code> 是 1，有值是 0（<code>include/swift/ABI/Enum.h</code> <code>getEnumTagCounts</code>、<code>stdlib/public/runtime/EnumImpl.h:141</code> <code>storeEnumTagSinglePayloadImpl</code>）。</li>
+  </ul>
+  <div class="figure">
+  <svg viewBox="0 0 1000 215" role="img" aria-label="How a struct picks the field that provides extra inhabitants">
+    <text class="group-label" x="10" y="22">struct { flag: Bool; text: String; object: SomeClass }</text>
+    <rect class="box-kept" x="10" y="40" width="90" height="54" rx="6"/><text x="20" y="62">flag</text><text class="caption" x="20" y="80">+0 · 254</text>
+    <rect class="box-kept" x="110" y="40" width="250" height="54" rx="6"/><text x="120" y="62">text: _countAndFlagsBits</text><text class="caption" x="120" y="80">+8 · none</text>
+    <rect class="box-added" x="360" y="40" width="250" height="54" rx="6"/><text x="370" y="62">text: _object</text><text class="caption" x="370" y="80">+16 · 0x7FFFFFFF</text>
+    <rect class="box-kept" x="620" y="40" width="250" height="54" rx="6"/><text x="630" y="62">object</text><text class="caption" x="630" y="80">+24 · 0x7FFFFFFF</text>
+    <path class="arrow" d="M 485 150 L 485 96"/>
+    <rect class="box-added" x="300" y="152" width="370" height="50" rx="6"/><text x="312" y="172">provider: text, nil = bytes[16..&lt;24] == 0</text><text class="caption" x="312" y="190">0x7FFFFFFF &gt; 254; object ties and comes later</text>
+    <path class="arrow arrow-weak" d="M 745 96 L 745 176 L 672 176"/>
+    <text class="caption" x="755" y="150">not greater, so not picked</text>
+  </svg>
+  </div>
+  <p class="figure-caption">一个 struct 怎么挑字段：每格写着偏移与 extra inhabitant 个数，绿色是被借用的那 8 个字节。</p>
+</section>
+
+<section id="architecture">
+  <h2>架构图</h2>
+  <ul class="legend">
+    <li><i class="swatch swatch-added"></i>新增</li>
+    <li><i class="swatch swatch-changed"></i>修改</li>
+    <li><i class="swatch swatch-kept"></i>不变</li>
+  </ul>
+  <div class="figure">
+  <svg viewBox="0 0 1000 430" role="img" aria-label="What changes in SwiftLayout">
+    <rect class="group" x="10" y="10" width="980" height="130" rx="10"/>
+    <text class="group-label" x="22" y="30">StaticLayoutCalculator (public)</text>
+    <rect class="box-kept" x="25" y="44" width="200" height="44" rx="6"/><text x="35" y="62">typeLayout(…)</text><text class="caption" x="35" y="79">StaticTypeLayout</text>
+    <rect class="box-kept" x="235" y="44" width="215" height="44" rx="6"/><text x="245" y="62">enumCaseLayoutResult(…)</text><text class="caption" x="245" y="79">LayoutResult</text>
+    <rect class="box-added" x="460" y="44" width="265" height="44" rx="6"/><text x="470" y="62">optionalLayout(forWrapped…)</text><text class="caption" x="470" y="79">StaticOptionalLayout</text>
+    <rect class="box-added" x="735" y="44" width="240" height="44" rx="6"/><text x="745" y="62">extraInhabitantPattern(at:…)</text><text class="caption" x="745" y="79">FixedBytePattern</text>
+    <rect class="group" x="10" y="190" width="980" height="225" rx="10"/>
+    <text class="group-label" x="22" y="210">StaticTypeLayoutResolver (internal)</text>
+    <rect class="box-kept" x="25" y="225" width="290" height="50" rx="6"/><text x="35" y="245">layout(forTypeNode:in:)</text><text class="caption" x="35" y="263">size, stride, field offsets, count</text>
+    <rect class="box-kept" x="25" y="345" width="290" height="50" rx="6"/><text x="35" y="365">ExistentialLayoutBridge</text><text class="caption" x="35" y="383">unchanged</text>
+    <rect class="box-changed" x="345" y="225" width="290" height="50" rx="6"/><text x="355" y="245">EnumLayoutBridge</text><text class="caption" x="355" y="263">fills the exact bytes of each empty case</text>
+    <rect class="box-added" x="665" y="225" width="310" height="50" rx="6"/><text x="675" y="245">ExtraInhabitantBridge</text><text class="caption" x="675" y="263">extraInhabitantRun(forTypeNode:in:)</text>
+    <rect class="box-added" x="665" y="345" width="310" height="50" rx="6"/><text x="675" y="365">ExtraInhabitantRun</text><text class="caption" x="675" y="383">offset, width, first value, count</text>
+    <path class="arrow" d="M 125 88 L 125 223"/>
+    <path class="arrow" d="M 342 88 L 440 223"/>
+    <path class="arrow" d="M 590 88 L 730 223"/>
+    <path class="arrow" d="M 855 88 L 855 223"/>
+    <path class="arrow" d="M 820 275 L 820 343"/>
+    <path class="arrow" d="M 635 250 L 663 250"/>
+    <path class="arrow arrow-weak" d="M 665 268 L 640 310 L 170 310 L 170 277"/>
+    <text class="caption" x="190" y="304">asks for sizes and field offsets, then compares the counts</text>
+  </svg>
+  </div>
+  <p class="figure-caption">改了什么：新的取值求解器和布局求解器并排，虚线是它向布局求解器要大小、再对个数。</p>
+  <div class="figure">
+  <svg viewBox="0 0 1000 250" role="img" aria-label="Asking for String?">
+    <rect class="box-added" x="10" y="100" width="200" height="50" rx="6"/><text x="20" y="120">optionalLayout</text><text class="caption" x="20" y="138">wrapped type: String</text>
+    <rect class="box-kept" x="260" y="30" width="220" height="50" rx="6"/><text x="270" y="50">layout(String)</text><text class="caption" x="270" y="68">size 16, count 0x7FFFFFFF</text>
+    <rect class="box-added" x="260" y="170" width="220" height="50" rx="6"/><text x="270" y="190">extraInhabitantRun(String)</text><text class="caption" x="270" y="208">+8, 8 bytes, from 0, same count</text>
+    <rect class="box-added" x="530" y="100" width="150" height="50" rx="6"/><text x="540" y="120">counts agree?</text><text class="caption" x="540" y="138">else no answer</text>
+    <rect class="box-added" x="730" y="30" width="260" height="50" rx="6"/><text x="740" y="50">testedNonePattern</text><text class="caption" x="740" y="68">bytes[8..&lt;16] = 0, rest ignored</text>
+    <rect class="box-added" x="730" y="100" width="260" height="50" rx="6"/><text x="740" y="120">storedNoneBytes</text><text class="caption" x="740" y="138">16 bytes, all 0</text>
+    <rect class="box-added" x="730" y="170" width="260" height="50" rx="6"/><text x="740" y="190">.unresolved(.countMismatch)</text><text class="caption" x="740" y="208">size still reported</text>
+    <path class="arrow" d="M 210 115 L 258 60"/><path class="arrow" d="M 210 135 L 258 190"/>
+    <path class="arrow" d="M 480 60 L 528 115"/><path class="arrow" d="M 480 190 L 528 135"/>
+    <path class="arrow" d="M 680 115 L 728 60"/><path class="arrow" d="M 680 125 L 728 125"/><path class="arrow arrow-weak" d="M 680 135 L 728 190"/>
+    <text class="caption" x="672" y="86">yes</text><text class="caption" x="690" y="172">no</text>
+  </svg>
+  </div>
+  <p class="figure-caption">问一次 <code>String?</code>。</p>
+  <p>界面原型图：无，不涉及界面。</p>
+</section>
+
+<section id="map">
+  <h2>改动地图</h2>
+  <div class="callout callout-note">
+    <p class="callout-title">有两条没合的分支要避开</p>
+    <p>体检修复分支正在改 <code>StaticTypeLayoutResolver.swift</code>、<code>Package.swift</code> 与 <code>ProjectEvolutionLog.md</code>，类型关系查询分支正在改 <code>Package.swift</code>、<code>AGENTS.md</code>、<code>Documentations/README.md</code>、<code>Documentations/Glossary.md</code> 与 <code>Documentations/Evolutions/README.md</code>。本提案不改 <code>Package.swift</code>，在 <code>StaticTypeLayoutResolver.swift</code> 里只改 struct 与 metatype 几处，不碰体检分支改的引用存储；文档里重叠的几个放到最后一步。</p>
+  </div>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>文件 / 类型</th><th>动作</th><th>改什么</th><th>为什么</th><th>步骤</th></tr></thead>
+    <tbody>
+      <tr><td><code>Sources/Analysis/SwiftLayout/FixedBytePattern.swift</code> · <code>FixedBytePattern</code>、<code>ExtraInhabitantError</code></td><td><span class="tag tag-added">新增</span></td><td>公开的结果类型与原因</td><td>两个查询共用</td><td class="numeric">1</td></tr>
+      <tr><td><code>Sources/Analysis/SwiftLayout/ExtraInhabitantRun.swift</code> · <code>ExtraInhabitantRun</code></td><td><span class="tag tag-added">新增</span></td><td>内部类型：偏移、字节数、起点、个数，以及「第 k 个是哪些字节」</td><td>所有规则的共同形状</td><td class="numeric">1</td></tr>
+      <tr><td><code>Sources/Analysis/SwiftLayout/ExtraInhabitantBridge.swift</code> · <code>StaticTypeLayoutResolver</code> 扩展</td><td><span class="tag tag-added">新增</span></td><td>取值求解器：叶子规则、组合规则、和布局的个数对账</td><td>与 <code>EnumLayoutBridge</code>、<code>ExistentialLayoutBridge</code> 同一种放法，不进正被改的主文件</td><td class="numeric">1、3</td></tr>
+      <tr><td><code>Sources/Analysis/SwiftLayout/StoredFieldRecords.swift</code> · <code>StaticTypeLayoutResolver</code> 扩展</td><td><span class="tag tag-added">新增</span></td><td>回答之前先沿直接存着的东西走一遍：没有记录的拒绝，记成 <code>OpaquePointer</code> 的按两种读法各算一遍</td><td>这两种记录会让布局引擎不声不响地算错</td><td class="numeric">1、2、4</td></tr>
+      <tr><td><code>Sources/Analysis/SwiftLayout/StaticLayoutCalculator+OptionalLayout.swift</code> · <code>StaticLayoutCalculator</code> 扩展、<code>StaticOptionalLayout</code></td><td><span class="tag tag-added">新增</span></td><td>公开入口</td><td>主文件已有五百行，新入口单独放</td><td class="numeric">1、2</td></tr>
+      <tr><td><code>Sources/Analysis/SwiftLayout/EnumLayoutBridge.swift</code> · <code>enumCaseLayoutResult(of:in:environment:)</code></td><td><span class="tag tag-changed">修改</span></td><td>借用 extra inhabitant 的 case 换成具体字节</td><td>离线与进程内给出同样的结果</td><td class="numeric">4</td></tr>
+      <tr><td><code>Sources/Analysis/SwiftInspection/Transformer+EnumLayoutProjection.swift</code> · <code>CaseInput.init(_:)</code></td><td><span class="tag tag-changed">修改</span></td><td>未解析时的说明改成「这个 payload 类型的取值算不出」，不再说离线都算不出</td><td>原句不再成立</td><td class="numeric">4</td></tr>
+      <tr><td><code>Tests/SwiftLayoutTests/ExtraInhabitantVsRuntimeTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>和真的 value witness 逐字节对</td><td>见落地步骤</td><td class="numeric">1、3</td></tr>
+      <tr><td><code>Tests/SwiftLayoutTests/OptionalLayoutTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td><code>Optional</code> 的两组字节、反例、算不出的情形</td><td>同上</td><td class="numeric">2</td></tr>
+      <tr><td><code>Sources/TestSupport/SwiftSectionFixtureSupport/InProcess/ExtraInhabitantWitness.swift</code>、<code>Tests/SwiftLayoutTests/Support/ExtraInhabitantFixture.swift</code></td><td><span class="tag tag-added">新增</span></td><td>用 <code>storeEnumTagSinglePayload</code> 取真值的测试工具；放在能用 C 桩的测试支持库里</td><td>两个套件共用</td><td class="numeric">1</td></tr>
+      <tr><td><code>Tests/SwiftLayoutTests/StaticEnumCaseBytesTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>离线给 empty case 的字节与枚举自己的 value witness 写的相同</td><td>见落地步骤</td><td class="numeric">4</td></tr>
+      <tr><td><code>ExistentialLayoutBridge.swift</code> · <code>existentialComposition(of:in:)</code>；<code>DependentMemberTypeBridge.swift</code> · <code>withAssociatedTypeWitness(forNode:_:)</code>；<code>EnumLayoutBridge.swift</code> · <code>singlePayload(of:in:environment:)</code></td><td><span class="tag tag-changed">修改</span></td><td>从现有代码里各拆出一个能共用的函数</td><td>取值求解器要用同一份判断，不另抄</td><td class="numeric">1、3</td></tr>
+      <tr><td><code>StaticTypeLayoutResolver.swift</code> · <code>metatypeLayout</code>、<code>structureLayout</code>；<code>GenericArgumentEnvironment.swift</code> · <code>substitutingForLayout(in:)</code>、<code>markingMetatypesThick(in:)</code></td><td><span class="tag tag-changed">修改</span></td><td>布局本身的两处老错误：作泛型实参的 metatype 按指针算；struct 的整体布局记录在声明它的镜像里、或它带泛型实参时，原先查不到，现在照样采用</td><td>偏移取自布局，布局错了字节就跟着错，个数对账拦不住</td><td class="numeric">1</td></tr>
+      <tr><td><code>Tests/SwiftLayoutTests/CrossImageStructLayoutTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>两个镜像各编一份，核对用到别家 struct 时的偏移与大小</td><td>见上一行</td><td class="numeric">1</td></tr>
+      <tr><td><code>Tests/SwiftLayoutTests/ExtraInhabitantHostFrameworkTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>系统框架里全部非泛型 struct 与枚举，逐个和 value witness 对</td><td>检查点 C1</td><td class="numeric">1、3</td></tr>
+      <tr><td><code>Documentations/Internal/RuntimeEnumCaseProjection.md</code></td><td><span class="tag tag-changed">修改</span></td><td>离线那一半已做，写规则表与出处</td><td>原文记着是后续工作</td><td class="numeric">5</td></tr>
+      <tr><td><code>Documentations/Internal/Modules/SwiftLayout.md</code>、<code>Modules/SwiftLayout/StaticLayoutCalculator.md</code>、<code>Modules/SwiftInspection/EnumLayoutCalculator.md</code></td><td><span class="tag tag-changed">修改</span></td><td>新入口、新文件、未解析的新含义</td><td>模块参考与代码同步</td><td class="numeric">5</td></tr>
+      <tr><td><code>Documentations/SwiftEnumLayout.md</code>、<code>SwiftEnumLayout_zh.md</code></td><td><span class="tag tag-changed">修改</span></td><td>离线也有具体字节；struct 借哪个字段的规则</td><td>公开文档</td><td class="numeric">5</td></tr>
+      <tr><td><code>AgentPlugins/swift-section/skills/swift-section-cli/SKILL.md</code></td><td><span class="tag tag-changed">修改</span></td><td>枚举注释里什么时候仍是未知</td><td>输出变了，skill 同批更新</td><td class="numeric">5</td></tr>
+      <tr><td><code>ProjectEvolutionLog.md</code>、<code>Evolutions/README.md</code>、<code>Documentations/README.md</code>、<code>Glossary.md</code>、<code>Changelogs/&lt;version&gt;.md</code></td><td><span class="tag tag-changed">修改</span></td><td>账本、索引、术语（extra inhabitant、provider field）、更新说明</td><td>落地时一起</td><td class="numeric">5</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="design">
+  <h2>详细设计</h2>
+  <h3>调用点</h3>
+<pre><code><span class="token-keyword">let</span> calculator = try StaticLayoutCalculator(machO: image)
+
+<span class="token-comment">// Is `cbz x1` after a call returning `String?` a test for nil?</span>
+<span class="token-keyword">let</span> optional = try calculator.optionalLayout(forWrappedTypeNode: stringNode)
+optional.layout.size                                  <span class="token-comment">// 16</span>
+optional.testedNonePattern?.bytes.map(\.offset)       <span class="token-comment">// 8 ... 15: the first word is not looked at</span>
+optional.testedNonePattern?.bytes.first?.value        <span class="token-comment">// 0x00</span>
+
+<span class="token-comment">// A field record spells the whole `Bool?`. 0 is `false` there, `nil` is 2.</span>
+try calculator.optionalLayout(forMangledTypeName: fieldTypeName)?.storedNoneBytes  <span class="token-comment">// [0x02]</span></code></pre>
+
+  <details>
+    <summary>公开类型与入口</summary>
+    <div class="details-body">
+<pre><code><span class="token-comment">/// The bits of a value a pattern fixes: which bytes, what they hold, and which</span>
+<span class="token-comment">/// bits of each count.</span>
+<span class="token-keyword">public</span> <span class="token-keyword">struct</span> FixedBytePattern: Sendable, Hashable {
+    <span class="token-keyword">public</span> <span class="token-keyword">struct</span> FixedByte: Sendable, Hashable {
+        <span class="token-keyword">public</span> <span class="token-keyword">let</span> offset: Int
+        <span class="token-keyword">public</span> <span class="token-keyword">let</span> value: UInt8
+        <span class="token-keyword">public</span> <span class="token-keyword">let</span> bitMask: UInt8
+    }
+
+    <span class="token-comment">/// The fixed bytes, by ascending offset. The pattern says nothing about a</span>
+    <span class="token-comment">/// byte that is not listed.</span>
+    <span class="token-keyword">public</span> <span class="token-keyword">let</span> bytes: [FixedByte]
+}
+
+<span class="token-comment">/// Why the bytes of an extra inhabitant are not known.</span>
+<span class="token-keyword">public</span> <span class="token-keyword">enum</span> ExtraInhabitantError: Error, Sendable, Hashable {
+    <span class="token-keyword">case</span> layoutUnknown(LayoutUnknownReason)
+    <span class="token-keyword">case</span> indexOutOfRange(count: Int)
+    <span class="token-keyword">case</span> unsupportedArchitecture
+    <span class="token-keyword">case</span> multiPayloadEnum(qualifiedTypeName: String)
+    <span class="token-keyword">case</span> importedType(qualifiedTypeName: String)
+    <span class="token-keyword">case</span> missingFieldDescriptor(qualifiedTypeName: String)
+    <span class="token-keyword">case</span> unrecordedStorage(qualifiedTypeName: String)
+    <span class="token-keyword">case</span> ambiguousOpaquePointer(fields: [String])
+    <span class="token-keyword">case</span> unsupportedTypeKind(nodeKindName: String)
+    <span class="token-keyword">case</span> countMismatch(derivedCount: Int, layoutCount: Int)
+    <span class="token-keyword">case</span> unreadableRecord(description: String)
+}
+
+<span class="token-comment">/// The layout of `Optional&lt;Wrapped&gt;` and how it spells `nil`.</span>
+<span class="token-keyword">public</span> <span class="token-keyword">struct</span> StaticOptionalLayout: Sendable, Hashable {
+    <span class="token-keyword">public</span> <span class="token-keyword">enum</span> NoneEncoding: Sendable, Hashable {
+        <span class="token-comment">/// A tag byte follows the wrapped value, 1 for `nil` and 0 otherwise.</span>
+        <span class="token-keyword">case</span> tagByte(offset: Int)
+        <span class="token-keyword">case</span> extraInhabitant(FixedBytePattern)
+        <span class="token-keyword">case</span> unresolved(ExtraInhabitantError)
+    }
+
+    <span class="token-keyword">public</span> <span class="token-keyword">let</span> layout: StaticTypeLayout
+    <span class="token-keyword">public</span> <span class="token-keyword">let</span> wrappedLayout: StaticTypeLayout
+    <span class="token-keyword">public</span> <span class="token-keyword">let</span> noneEncoding: NoneEncoding
+
+    <span class="token-comment">/// The bytes compiled code looks at to tell `nil` from a value. A value</span>
+    <span class="token-comment">/// other than `nil` never holds them.</span>
+    <span class="token-keyword">public</span> <span class="token-keyword">var</span> testedNonePattern: FixedBytePattern? { <span class="token-keyword">get</span> }
+
+    <span class="token-comment">/// Every byte of the value after code that knows its layout stored `nil`.</span>
+    <span class="token-keyword">public</span> <span class="token-keyword">var</span> storedNoneBytes: [UInt8]? { <span class="token-keyword">get</span> }
+}
+
+<span class="token-keyword">extension</span> StaticLayoutCalculator {
+    <span class="token-comment">/// `wrappedTypeNode` is the type inside the `Optional`.</span>
+    <span class="token-keyword">public</span> <span class="token-keyword">func</span> optionalLayout(
+        forWrappedTypeNode wrappedTypeNode: Node,
+        inContextOfDescriptor contextDescriptor: TypeContextDescriptorWrapper? = <span class="token-keyword">nil</span>,
+        genericArgumentBinding binding: GenericArgumentBinding? = <span class="token-keyword">nil</span>
+    ) <span class="token-keyword">throws</span>(ExtraInhabitantError) -&gt; StaticOptionalLayout
+
+    <span class="token-comment">/// `mangledTypeName` names the `Optional` itself; `nil` when it names</span>
+    <span class="token-comment">/// something else.</span>
+    <span class="token-keyword">public</span> <span class="token-keyword">func</span> optionalLayout(
+        forMangledTypeName mangledTypeName: MangledName,
+        inContextOfDescriptor contextDescriptor: TypeContextDescriptorWrapper? = <span class="token-keyword">nil</span>,
+        genericArgumentBinding binding: GenericArgumentBinding? = <span class="token-keyword">nil</span>
+    ) <span class="token-keyword">throws</span>(ExtraInhabitantError) -&gt; StaticOptionalLayout?
+
+    <span class="token-comment">/// The extra inhabitants of a type are consecutive little-endian integers in</span>
+    <span class="token-comment">/// the same bytes: number `index` is number 0 plus `index`.</span>
+    <span class="token-keyword">public</span> <span class="token-keyword">func</span> extraInhabitantPattern(
+        at index: Int,
+        ofTypeNode typeNode: Node,
+        inContextOfDescriptor contextDescriptor: TypeContextDescriptorWrapper? = <span class="token-keyword">nil</span>,
+        genericArgumentBinding binding: GenericArgumentBinding? = <span class="token-keyword">nil</span>
+    ) <span class="token-keyword">throws</span>(ExtraInhabitantError) -&gt; FixedBytePattern
+}</code></pre>
+    </div>
+  </details>
+
+  <details>
+    <summary>内部的共同形状与对账</summary>
+    <div class="details-body">
+<pre><code><span class="token-comment">/// Consecutive extra inhabitants of a type: number `index` is the little-endian
+/// integer `firstValue + index`, `byteCount` bytes wide, at `byteOffset`.</span>
+<span class="token-keyword">struct</span> <span class="token-type">ExtraInhabitantRun</span>: <span class="token-type">Hashable</span> {
+    <span class="token-keyword">var</span> byteOffset: <span class="token-type">Int</span>
+    <span class="token-keyword">var</span> byteCount: <span class="token-type">Int</span>
+    <span class="token-keyword">var</span> firstValue: <span class="token-type">UInt64</span>
+    <span class="token-keyword">var</span> count: <span class="token-type">Int</span>
+
+    <span class="token-comment">/// What a single-payload enum leaves after `emptyCaseCount` empty cases took theirs.</span>
+    <span class="token-keyword">func</span> droppingFirst(_ emptyCaseCount: <span class="token-type">Int</span>) -&gt; <span class="token-type">ExtraInhabitantRun</span>
+    <span class="token-keyword">func</span> shifted(byFieldOffset fieldOffset: <span class="token-type">Int</span>) -&gt; <span class="token-type">ExtraInhabitantRun</span>
+    <span class="token-keyword">func</span> pattern(at index: <span class="token-type">Int</span>) -&gt; <span class="token-type">FixedBytePattern</span>
+}
+
+<span class="token-keyword">extension</span> <span class="token-type">StaticTypeLayoutResolver</span> {
+    <span class="token-comment">/// `nil` for a type without extra inhabitants.</span>
+    <span class="token-keyword">func</span> extraInhabitantRun(forTypeNode typeNode: <span class="token-type">Node</span>, in image: <span class="token-type">ImageReference</span>&lt;<span class="token-type">MachO</span>&gt;) <span class="token-keyword">throws</span> -&gt; <span class="token-type">ExtraInhabitantRun</span>?
+}</code></pre>
+    </div>
+  </details>
+
+  <ul>
+    <li>挑字段只比个数，用布局求解器给的 <code>extraInhabitantCount</code>；只有被挑中的字段才需要求取值。所以别的字段里有多 payload 枚举不碍事，被挑中的恰好是它才返回「不知道」。</li>
+    <li>从 C 导入的 struct 用 <code>hasForeignMetadataInitialization</code> 认；带 <code>@_alignment</code> 的原生 struct 也有整体布局记录，但它有完整的字段记录，照常按字段算。</li>
+    <li><code>Optional&lt;T&gt;</code> 的个数为 0 时根本不问取值求解器，所以 <code>@objc</code> 枚举、从 C 导入且没有 extra inhabitant 的 struct 都能直接答 tag byte。这条路不涉及指针规则，不受架构限制。</li>
+    <li>枚举投影把求出的字节与追加的 tag byte（为 0）合起来交给现有的 <code>applyingExactCasePatterns(_:)</code>，<code>EnumCaseProjection</code> 不改。</li>
+  </ul>
+
+  <h3><code>--emit-enum-layout</code> 改前与改后</h3>
+  <p><code>SwiftFixture.Enums.SinglePayloadEnumTest</code>，payload 是 <code>String</code>：</p>
+<pre><code>  // Case 1 (0x01) `none` — empty case #0
+  //   encoding: stored as the payload's extra-inhabitant pattern #0 (an invalid payload bit pattern)
+- //   note: the exact bytes depend on the payload type's extra-inhabitant scheme and were not resolved offline (the in-process runtime path resolves them)
+- //   fixed bytes: not computed
++ //   fixed bytes: bytes[0x8..&lt;0x10] = 0x0
++ //       offset 0x08 = 0x00 (0b00000000)
++ //       … one line for each of the eight bytes
+  case none</code></pre>
+</section>
+
+<section id="research">
+  <h2>调研</h2>
+  <p>叶子规则与组合规则见上文「取值规则」。</p>
+  <details open>
+    <summary>判断时看的字节，和写入时写的字节，不是一回事</summary>
+    <div class="details-body">
+      <ul>
+        <li><strong>判断</strong>只看编译器给的掩码盖住的位（<code>GenEnum.cpp:2341</code> 取 <code>getFixedExtraInhabitantMask</code> 再比较）。<code>String?</code> 的掩码只盖后 8 个字节。用 tag byte 且只有一个 empty case 时，只看 tag byte；优化后有时只测它的最低一位，引擎按整个字节给，这种对应由反编译器负责。</li>
+        <li><strong>写入</strong> <code>nil</code> 时，编译时就知道布局的代码把整个值都写掉，规则没管到的字节写 0（<code>GenEnum.cpp:3323</code> <code>storeTag</code> 存的是整个 payload 的常量，常量由 <code>padWithClearBitsTo</code> 补 0）。</li>
+        <li>编译时不知道布局的代码经 value witness 写入：借用 extra inhabitant 时只写规则管到的那几个字节，其余是旧值；走 tag byte 时整个值照样写满。泛型代码是这样，用到别的模块里没标 <code>@frozen</code> 的 library evolution 类型时也是这样。实测 <code>URL?</code> 写完 <code>nil</code>，前 8 个字节是 0，后 8 个字节是残留的旧值。反编译器从常数 store 认出来的写入都属于上一条，不受影响。</li>
+      </ul>
+      <p>反编译器两种都要：认比较用前者，认「这几条 store 合起来是写 <code>nil</code>」用后者。</p>
+    </div>
+  </details>
+  <details open>
+    <summary>哪些平台、哪些版本会不同</summary>
+    <div class="details-body">
+      <ul>
+        <li><strong>arm64、arm64e 上，Swift 5.0 到 6.4 完全相同。</strong>用到的每条规则都在 <code>swift-5.0-RELEASE</code> 与 <code>swift-6.4.0-RELEASE</code> 两个 tag 里逐项比过。它们也不可能再变：<code>nil</code> 的取值直接编进了调用方的机器码，而泛型类型的 metadata 由系统运行时现算，两边必须一致，源码里多处注释写着「must be consistent with」。</li>
+        <li><strong>macOS 的 x86_64 不同</strong>：类引用的第 k 个是 <code>k × 2</code>，因为那里 ObjC 占用最低位（<code>stdlib/public/SwiftShims/swift/shims/System.h:128</code> <code>NUM_RESERVED_LOW_BITS 1</code>）；函数指针仍是 k；x86_64 模拟器是 k。k 为 0 时没有区别。</li>
+        <li><strong>32 位（armv7k、arm64_32）不同</strong>：指针 4 字节、保留的低地址只有 4096、<code>String</code> 的字段完全不一样。</li>
+        <li><strong>Swift 5.0 之前不同</strong>：struct 只借第一个字段（2018-08 的 <code>9f02ecd1a5c</code> 才改成任意字段）、<code>String</code> 是另一种布局。那时没有稳定 ABI，整个引擎都不支持。</li>
+        <li><strong>resilient 类型</strong>：开了 library evolution 的模块里的类型，客户端代码不会内联比较常数，走 value witness，不会拿这个答案去比；按本次读的那个二进制算出来的取值对那个版本成立。</li>
+      </ul>
+    </div>
+  </details>
+  <details open>
+    <summary>说不准的，一律返回「不知道」</summary>
+    <div class="details-body">
+      <ul>
+        <li><strong>多 payload 枚举</strong>：取值从全 1 往下数，还要按 spare bit 掩码打散，规则清楚（<code>GenEnum.cpp:5850</code>），但字节里有的位算、有的位不算，验证量明显更大。本次返回「不知道」，见后续项。</li>
+        <li><strong>从 C 导入的类型</strong>：二进制里只有整体布局记录（<code>__swift5_builtin</code>），有个数，没有取值，字段记录也可能缺 C 才有的部分。个数为 0 的照样能答，因为走 tag byte；个数不为 0 的返回「不知道」。</li>
+        <li><strong><code>@objc</code> 枚举</strong>：个数是 0（<code>GenEnum.cpp:1378</code>），走 tag byte。它和原生枚举在描述符上分不出来，但编译器从不给它发 field descriptor（<code>lib/IRGen/GenReflection.cpp:1864</code>），所以没有 field descriptor 的枚举一律返回「不知道」，不当成原生枚举算。</li>
+        <li><strong>可选的 <code>unowned(unsafe)</code> 引用</strong>（<code>unowned(unsafe) var x: C?</code>）：编译器自己的两条路不一致。含这种字段的 struct 再套一层 <code>Optional</code>，字面量 <code>nil</code> 写的是 1，value witness 写的是 0，实测如此。原因在 <code>GenHeap.cpp</code>：算常量时给序号加了「引用是否可选」（<code>:252</code>），读写内存时没加（<code>:257</code>、<code>:262</code>）。个数两边相同，对个数拦不住，所以点名排除，返回「不知道」。</li>
+        <li><strong>存储没有留下记录的类型，藏在多深都算</strong>：布局引擎把它当成 0 字节，外面一层的大小、后面字段的偏移就都不对，所以沿 struct、枚举、tuple、定长数组一路查下去，碰到一个就返回「不知道」。有两种：没有字段记录的泛型 <code>~Copyable</code> struct，可能是空的，也可能是 <code>@_rawLayout</code> 类型（Swift 6.4 之前编译器什么都不记录，<code>likeArrayOf:</code> 至今不记录）；以及用 <code>-disable-reflection-metadata</code> 编的类型，描述符里根本没有 field descriptor，C 的枚举与 struct 这时也没有整体布局记录。</li>
+        <li><strong><code>Builtin.Borrow</code></strong>（Swift 6.4 的 <code>Ref</code> 存的就是它）：借用是把值直接放进来还是只放一个指针，要看被借类型的两个属性，记录里没有，比如 raw layout 的类型一律按指针借。所以外层 <code>Optional</code> 的编码返回「不知道」。</li>
+        <li><strong>记成 <code>OpaquePointer</code> 的字段</strong>：编译器把 C++ 的 foreign reference 也记成它（<code>GenReflection.cpp</code> 的 <code>FieldTypeMetadataBuilder.addField</code>），两者能借出的取值个数不同（1 与 <code>0x7FFFFFFF</code>），struct 挑哪个字段、枚举要不要 tag byte 都可能跟着变。两种读法各算一遍，一致才回答：单独存一个指针的 struct 照常有答案，后面再跟一个 <code>Bool</code> 就没有。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>引擎现状</summary>
+    <div class="details-body">
+      <ul>
+        <li><code>StaticTypeLayout</code> 只有 <code>extraInhabitantCount</code>，没有取值。struct 取各字段的最大值（<code>BasicLayout.compute</code>），个数已经对，但没记下是哪个字段。</li>
+        <li><code>EnumLayoutBridge</code> 的整体布局、按 case 投影、<code>Optional</code> 三处都从同一个公式出发，个数与运行时的 value witness table 对得上（<code>WholeTypeLayoutVsRuntimeTests</code> 逐类型核对）。</li>
+        <li>进程内的 <code>RuntimeEnumCaseProjector</code> 已有可靠的取证办法：在全 0 和全 1 两块内存上各让 value witness 写一次，两边一致的字节就是它写的。<code>MachOSwiftSectionC</code> 里 <code>swift_section_vwt_storeEnumTagSinglePayload</code> 这个 C 桩也已存在，目前没人调用。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>官方有没有现成的</summary>
+    <div class="details-body">
+      <p>标准库自带的离线反射库做的是反方向：给一段内存，认出是第几个 extra inhabitant（<code>stdlib/public/RemoteInspection/TypeLowering.cpp</code> 的一组 <code>readExtraInhabitantIndex</code>）。它的递归规则和上面一致，struct 用 <code>std::max_element</code>，平手同样取第一个。可以当第二份依据，但它要读内存，不能直接给出取值。</p>
+    </div>
+  </details>
+  <div class="callout callout-warning">
+    <p class="callout-title">验证过什么，还没验证什么</p>
+    <ul>
+      <li>「动机」里的六处机器码与规则一致，已逐条核对。它们覆盖了五条规则：只装一个引用的 struct、<code>String</code>、不透明协议值、带存储的 <code>any P.Type</code>、tag byte。</li>
+      <li>规则两头的 tag（5.0 与 6.4）逐项比过，相同。</li>
+      <li>用真的 value witness 写了一遍（Swift 6.4、macOS 27.2、arm64，43 种类型，其中 <code>MultiPayload</code> 与 <code>Data</code> 是多 payload 枚举、不在规则内）：<strong>其余 41 种的偏移、字节数、起点和个数都与上面的规则一致</strong>，包括 <code>(类引用, String)</code> 借偏移 0、<code>(String, 类引用)</code> 借偏移 8、<code>(Bool, String)</code> 借偏移 16、<code>Bool??</code> 外层的 <code>nil</code> 是 3、<code>@objc</code> 枚举走 tag byte。</li>
+      <li>同一个探针的 x86_64 版在 Rosetta 下跑过：类引用、<code>String</code>、协议值、metatype 的第 1 个是 2，函数值的第 1 个是 1，与源码所说相同。</li>
+      <li>写 <code>nil</code> 字面量的整段字节也对过，除了 <code>URL?</code>（没标 <code>@frozen</code>，见上）其余都是「规则管到的字节加上全 0」。</li>
+      <li>多 payload 枚举的第 0 个确实按 bit 打散：两个类引用加一个 empty case 的是 <code>07 00 00 00 00 00 00 f0</code>，说明这次不猜它是对的。</li>
+      <li>第二个探针补了 21 种类型：单独的 <code>unowned</code>、<code>unowned(unsafe)</code>、<code>weak</code>、300 个 case 的枚举、indirect 枚举、<code>InlineArray</code>、带 witness table 的协议值与 <code>any P.Type</code>、<code>AnyHashable</code> 等。<strong>19 种与规则一致，另外 2 种不能给答案</strong>：可选的 <code>unowned(unsafe)</code> 引用，编译器自相矛盾（见上）；带 witness table 的 <code>unowned</code> 协议值，两个字都写（前一个是 k，后一个是 1），规则表里没有这种形状。</li>
+    </ul>
+  </div>
+</section>
+
+<section id="impact">
+  <h2>影响</h2>
+  <h3>源码兼容性</h3>
+  <p><strong>公开接口只增不改</strong>。既有输出有两类会变，都是把算错的改对：metatype 作泛型实参的字段（<code>Pair&lt;Int.Type&gt;</code> 原来少算 8 个字节）；以及大小要看整体布局记录、而记录原先没查到的 struct，它本身与后面字段的偏移都会变——声明在别的镜像里或带泛型实参的 <code>@_alignment</code>、<code>@_rawLayout</code> struct，和作为别的镜像里泛型类型实参的 C struct。<code>EnumCaseProjection.PatternResolution</code> 不加也不减 case；离线结果里原来是 <code>.unresolvedExtraInhabitant</code> 的，现在多半是 <code>.exactBytes</code>，两种本来就都要处理。</p>
+  <h3>下游影响</h3>
+  <ul>
+    <li><strong>swift-decompiler</strong>：第三批用新入口；它读 <code>EnumCaseProjection</code> 的现有代码不用改，升级后直接多出具体字节。</li>
+    <li><strong>RuntimeViewer</strong>：离线读取时枚举注释从「not computed」变成具体字节，不用改代码。</li>
+    <li><strong>swift-disassembler</strong>、<strong>MachOKitUI</strong>：不受影响。</li>
+  </ul>
+  <h3>文档与示例</h3>
+  <p>更新说明写一句：离线读取时，<code>--emit-enum-layout</code> 会给出借用 payload 空闲取值的 case 的具体字节。</p>
+</section>
+
+<section id="steps">
+  <h2>落地步骤</h2>
+  <div class="callout callout-warning">
+    <p class="callout-title">前提：体检修复分支先合进 <code>next</code></p>
+    <p>它改了 <code>unowned</code> 可选引用的 extra inhabitant 个数（<code>unowned var x: SomeClass?</code> 从 1 改成 0），struct 挑哪个字段会跟着变，先做会算错。</p>
+  </div>
+  <h3>怎么避免自己对自己</h3>
+  <p>真值一律来自编译器和运行时，不来自本库的公式：</p>
+  <ul>
+    <li><strong>甲</strong>：对类型 <code>T</code> 调它自己的 <code>storeEnumTagSinglePayload</code> 写第 k 个，在全 0 和全 1 两块内存上各写一次，两边一致的字节就是写入的字节。静态答案的字节集合与值必须<strong>完全相同</strong>，多一个少一个都算错。</li>
+    <li><strong>乙</strong>：现场用 <code>swiftc</code> 编一个夹具，导出「返回 <code>nil</code> 字面量的整段字节」的函数。这条走的是编译器自己的常量路径，和甲是两份独立的实现，用来核对「写 <code>nil</code> 时整个值写成什么」。两份都要留：可选的 <code>unowned(unsafe)</code> 引用就是靠它们互相对不上才发现的；以后再有不一致，测试会红，该类型改成返回「不知道」。</li>
+    <li>同一个夹具分别经 <code>MachOFile</code> 与 <code>MachOImage</code> 问一遍，答案必须相同。</li>
+    <li>每个套件都断言「至少答出多少个」和「这几种点名的类型必须答出」，防止全返回「不知道」也算通过。</li>
+  </ul>
+
+  <details open>
+    <summary>1. 第 k 个 extra inhabitant 的字节：叶子、struct、单 payload 枚举</summary>
+    <div class="details-body">
+      <p>改动地图标 1 的行。依赖：体检修复分支已合入。</p>
+      <ul>
+        <li><code>Bool</code> 从 2 起，最后一个是 255</li>
+        <li>三个 case 的枚举从 3 起；case 超过 256 个时取两个字节</li>
+        <li>类引用、<code>Array</code>、<code>Dictionary</code>、<code>Set</code> 的第 0 个是 8 字节的 0，第 1 个是 1</li>
+        <li><code>String</code> 只固定后 8 个字节</li>
+        <li>struct 借个数最多的字段，平手取最前面的</li>
+        <li>单 payload 枚举剩下的从用掉的之后接着数</li>
+        <li>泛型 struct 按代入的实参算；实参没代全时报布局未知</li>
+        <li>多 payload 枚举、从 C 导入的类型、没有 field descriptor 的枚举、x86_64 镜像各报各的原因</li>
+        <li>序号越界报 <code>indexOutOfRange</code></li>
+      </ul>
+      <p><strong>验收</strong>：<code>swift test --filter ExtraInhabitantVsRuntimeTests --skip IntegrationTests</code> → 退出码 0；夹具里每个类型对 k = 0、1、2 和最后一个逐字节与甲相同，点名的类型全部答出。</p>
+    </div>
+  </details>
+  <details open>
+    <summary>2. <code>Optional&lt;T&gt;</code> 的布局</summary>
+    <div class="details-body">
+      <p>改动地图标 2 的行。依赖：步骤 1。</p>
+      <ul>
+        <li><code>Int?</code> 用偏移 8 的 tag byte；判断只看它，写 <code>nil</code> 时前 8 个字节写 0</li>
+        <li><code>String?</code> 判断只看后 8 个字节，写 <code>nil</code> 时 16 个字节全是 0</li>
+        <li><code>URL?</code> 判断只看前 8 个字节；别的模块写 <code>nil</code> 时只写这 8 个，测试按这一条断言，不要求整段相同</li>
+        <li><code>Bool?</code> 的 <code>nil</code> 是 2，<code>Bool??</code> 外层的是 3，0 都不是 <code>nil</code></li>
+        <li><code>Void?</code> 是一个字节，<code>nil</code> 是 1</li>
+        <li>大小知道而取值不知道时，照给大小，编码标未知并带原因</li>
+      </ul>
+      <p><strong>验收</strong>：<code>swift test --filter OptionalLayoutTests --skip IntegrationTests</code> → 退出码 0；写入的整段字节与乙逐字节相同，大小与 <code>MemoryLayout&lt;T?&gt;.size</code> 相同。</p>
+    </div>
+  </details>
+  <details open>
+    <summary>3. 其余的指针类型</summary>
+    <div class="details-body">
+      <p><code>ExtraInhabitantBridge.swift</code> 的叶子表。依赖：步骤 1。</p>
+      <ul>
+        <li>函数值只固定前 8 个字节</li>
+        <li><code>any P</code> 与 <code>Any</code> 固定偏移 24 的 8 个字节</li>
+        <li>只能装类的协议值、<code>any Error</code>、<code>any P.Type</code>、带存储的 metatype 固定前 8 个字节</li>
+        <li>unsafe 指针与 <code>unowned</code> 引用只有第 0 个</li>
+        <li>tuple 与 struct 同一条规则；<code>InlineArray</code> 看第一个元素</li>
+        <li><code>weak</code> 与可选的 <code>unowned</code> 类引用一个都没有，外层 <code>Optional</code> 走 tag byte</li>
+        <li>可选的 <code>unowned(unsafe)</code> 引用、带 witness table 的 <code>weak</code> / <code>unowned</code> 协议值报不支持</li>
+      </ul>
+      <p><strong>验收</strong>：同步骤 1 的命令，新增的类型逐字节与甲相同。</p>
+    </div>
+  </details>
+  <details open>
+    <summary>C1. 检查点：真实框架上没有一个答错</summary>
+    <div class="details-body">
+      <p>依赖：步骤 2、3。</p>
+      <ul>
+        <li><strong>验收一</strong>：在进程内把 <code>libswiftCore</code>、Foundation、SwiftUICore 的全部非泛型 struct 与枚举过一遍，k = 0、1 与甲对 → 答错 0 个，并记下答出多少、不知道多少、各自的原因；前两个框架留在测试套件里，SwiftUICore 只跑一次记数。</li>
+        <li><strong>验收二</strong>：对 macOS 26.6 cache 里「动机」表格的六个类型各问一次 → <code>Color?</code>、<code>PlatformItemList?</code>、<code>AnySource?</code> 看前 8 个字节比 0，<code>String?</code> 看后 8 个字节比 0，<code>AnyHashable?</code> 看偏移 24 起的 8 个字节比 0，<code>CGFloat?</code> 看偏移 8 比 1，与表中指令一致。</li>
+      </ul>
+    </div>
+  </details>
+  <details open>
+    <summary>4. 枚举注释给出具体字节</summary>
+    <div class="details-body">
+      <p>改动地图标 4 的行。依赖：步骤 1、3。</p>
+      <ul>
+        <li>离线读到的单 payload 枚举，借用 extra inhabitant 的 case 有具体字节</li>
+        <li>与进程内读同一个枚举的字节相同</li>
+        <li>仍算不出的 case 保留原来的写法，说明改成「这个 payload 类型的取值算不出」</li>
+        <li>不带 <code>--emit-enum-layout</code> 时输出一字不变</li>
+      </ul>
+      <p><strong>验收</strong>：<code>swift-section dump &lt;SwiftFixture&gt; --emit-enum-layout</code> → 现在的 6 处「not computed」（payload 分别是 <code>String</code>、struct 和 indirect 的三个枚举）全部变成具体字节；渲染 A/B 验证（默认选项）逐字节相同；带上 <code>--emit-enum-layout</code> 再比一次，差异只有「未解析 → 具体字节」这一类。</p>
+    </div>
+  </details>
+  <details open>
+    <summary>5. 文档、skill 与更新说明</summary>
+    <div class="details-body">
+      <p>改动地图标 5 的行。依赖：步骤 4；类型关系查询分支已合入（索引与术语表和它重叠）。没有代码。</p>
+      <p><strong>验收</strong>：<code>swift-section dump --help</code> 里每个 skill 提到的选项仍存在；文档的规则表逐行对得上 <code>ExtraInhabitantBridge.swift</code>。</p>
+    </div>
+  </details>
+</section>
+
+<section id="results">
+  <h2>实测结果</h2>
+  <ul>
+    <li><strong>最终验证</strong>：Ultra，macOS 27.2，Xcode 27.2（Swift 6.4.2），debug。与最新的 <code>next</code> 和同期的字段地址修复合到一起后，全量 <code>swift test --skip IntegrationTests</code> 2,842 条全过。</li>
+    <li><strong>系统框架对账</strong>：macOS 27.2 上三个框架的全部非泛型 struct 与枚举，k = 0、1：答出 4,131 个，与 value witness 不符的 0 个。不答的 806 个：多 payload 枚举 709、C 导入类型 77、没有规则的类型 14、<code>OpaquePointer</code> 字段两种读法不一致 6。</li>
+    <li><strong>输出变化</strong>：对比前后的 <code>swift-section</code>（夹具、macOS 26.6 的 Foundation 与 SwiftUICore）：默认输出不变；<code>--emit-enum-layout</code> 里 102 处「not computed」全部有了具体字节。</li>
+    <li><strong>审查查出的错误答案</strong>：三轮审查与其后的一次复审在实现里找到 9 种会给出具体但错误的字节的情形，都先写出会失败的测试再修：泛型实参里的 metatype、没有记录的存储（直接与嵌套）、别的镜像与带实参的固定布局 struct、按父类型实参混用的缓存、<code>Builtin.Borrow</code>、C++ 引用、payload 存储没有记录的枚举投影、自己有布局记录的枚举（字节仍取自 payload）、没有字段名的镜像里两个 <code>OpaquePointer</code> 字段被数成一个。</li>
+    <li><strong>没做的</strong>：渲染 A/B 的整套脚本（模拟器 runtime、进程内两条读取路径）没有跑，只比了命令行读夹具与 dyld cache 的输出。</li>
+  </ul>
+</section>
+
+<section id="follow-ups">
+  <h2>后续项</h2>
+  <ul>
+    <li><strong>多 payload 枚举的取值</strong>：规则在 <code>GenEnum.cpp:5850</code>，spare bit 掩码 <code>__swift5_mpenum</code> 里有；届时 <code>FixedByte.bitMask</code> 会出现不是 <code>0xFF</code> 的值，接口不用改；但它的取值不是连续整数，<code>extraInhabitantPattern(at:)</code> 文档里「第 k 个是起点加 k」那句要跟着改。等反编译器碰到真实例子再做。</li>
+    <li><strong>x86_64</strong>：类引用那一行的步长改成 2 即可，等有人要。</li>
+    <li><strong>给可选字段打印 <code>nil</code> 的字节</strong>：等反编译器用下来觉得有用，再加进 <code>--emit-type-layout</code>。</li>
+    <li><strong>没有 field descriptor 的 struct，字段照样会被读</strong>：用 <code>-disable-reflection-metadata</code> 编的镜像里，描述符的 field descriptor 是空指针，<code>fieldDescriptor(in:)</code> 会把描述符自己的字节当成记录读。新接口已经拒绝这种类型；<code>dump</code> 等别处的读取是老问题，另行处理。</li>
+    <li><strong>只有不可复制类型的镜像，一个类型都读不出</strong>：编译器把 <code>~Copyable</code> 类型的记录放进 <code>__swift5_types2</code>，而读取类型列表时先要求有 <code>__swift5_types</code>，没有就抛 <code>sectionNotFound</code>，两个节都不读了（<code>MachOFile+Swift.swift:50</code>、<code>MachOImage+Swift.swift:50</code>）。老问题，写测试时遇到，另行处理。</li>
+    <li><strong>重名的私有类型会用错布局记录</strong>：剥掉符号的镜像里，两个文件各有一个同名私有类型、其中一个有整体布局记录时，另一个也会用上那条记录。新接口已经拒绝重名的类型；<code>typeLayout</code> 与 <code>fieldLayout</code> 对非泛型 struct 和枚举仍会这样，是老问题，没有见到真实例子。</li>
+    <li><strong>编译器缺陷存档：可选的 <code>unowned(unsafe)</code> 引用</strong>：Swift 6.4.2（Xcode 27.2，arm64，<code>-Onone</code>）上，泛型代码写出的 <code>nil</code> 会被具体类型的代码当成「有值」。这里只存复现与依据，没有对外提交；要不要给 Swift 提 issue 由用户以后决定。
+<pre><code>final class Referent {}
+struct Holder { unowned(unsafe) var reference: Referent? }
+
+@inline(never)
+func makeNone&lt;Value&gt;(_: Value.Type) -&gt; Value? { nil }
+
+let none = makeNone(Holder.self)
+print(none == nil ? "nil" : "a Holder")
+extension Holder: Equatable {
+    static func == (left: Holder, right: Holder) -&gt; Bool { left.reference === right.reference }
+}
+withUnsafeBytes(of: none) { print("generic nil:", Array($0)) }
+withUnsafeBytes(of: Holder?.none) { print("literal nil:", Array($0)) }</code></pre>
+      <p>第一行应当打印 <code>nil</code>，实际输出是：</p>
+<pre><code>a Holder
+generic nil: [0, 0, 0, 0, 0, 0, 0, 0]
+literal nil: [1, 0, 0, 0, 0, 0, 0, 0]</code></pre>
+      <p>依据是 <code>lib/IRGen/GenHeap.cpp</code>（<code>swift-6.4.0-RELEASE</code>）里同一个类型的三个函数：<code>getFixedExtraInhabitantValue</code>（<code>:252</code>）取的是 <code>index + IsOptional</code>，而 <code>getExtraInhabitantIndex</code>（<code>:257</code>）与 <code>storeExtraInhabitant</code>（<code>:262</code>）直接用 <code>index</code>，差的正好是 1。具体类型的代码走第一个，value witness 走后两个。引用自己是 <code>nil</code> 的 <code>Holder</code> 也写作 0，所以泛型代码写出的 <code>nil</code> 与它无法区分。</p>
+    </li>
+  </ul>
+</section>
+
+<section id="log">
+  <h2>决策日志</h2>
+  <details>
+    <summary>20 条，最近一条：第三轮审查之后的修复又复审一次，按结果再改</summary>
+    <div class="details-body">
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>日期</th><th>变更</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td class="numeric">2026-12-26</td><td>Created as Draft</td><td>swift-decompiler 需要判断一次比较是不是在判 <code>nil</code>；用户提出由本库提供，接口形状待批准</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>取值求解器独立于布局求解器，算完对个数</td><td>否了「给 <code>StaticTypeLayout</code> 加取值字段」：那要改正被体检分支修改的主文件，每个构造处都得填，填错也看不出来</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>判断与写入的字节分开给</td><td>反编译器两种用法都有；<code>String?</code> 只比第二个字，写的时候却写满 16 个字节</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>入口收 <code>Node</code>，字节沿用「偏移到字节」的字典</td><td>反编译器建索引时手上就是 <code>Node</code>，现有代码读的就是 <code>EnumCaseProjection</code> 的这种写法</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>只在 arm64 / arm64e 上给取值</td><td>反编译器只读这两种；x86_64 的指针规则不同，不给没验证过的答案</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>命令行不加新选项</td><td><code>--emit-enum-layout</code> 原本就承诺这些字节</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>可选工序：每步带验收，没做独立方案对比</td><td>验收方式由提出需求的一方点名要求</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>可选的 <code>unowned(unsafe)</code> 引用返回「不知道」</td><td>实测编译器的常量路径与 value witness 对不上（1 与 0），没有唯一正确的答案</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>用户批准，开始实现</td><td>选「做，常见的都带上」：步骤 3 一起做，命令行不加新选项；每步带验收，在当前会话里做</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>按名字查的入口收 <code>Optional</code> 本身，两个入口都带上下文描述符</td><td>使用方提出：字段记录里存的就是 <code>X?</code>，剥不掉外层；<code>Element?</code> 要靠声明它的类型才知道是引用。否了 <code>forWrappedMangledTypeName</code></td></tr>
+          <tr><td class="numeric">2026-12-26</td><td><code>FixedBytePattern</code> 改成按偏移排好的字节数组，每个字节自带掩码；入口写成 <code>throws(ExtraInhabitantError)</code></td><td>使用方提出：以后加多 payload 枚举时含义不用变；原因与 <code>.unresolved</code> 是同一个类型，不必再转</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>测试都在本机跑，不发到公司那台</td><td>发过去要先推功能分支，会把 <code>next</code> 上还没推送的提交一起公开</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>泛型实参里的 metatype 在布局里标成 thick</td><td>审查发现的老错误：<code>Pair&lt;Int.Type&gt;</code> 少算 8 个字节，会让新接口给出错误字节；不修就只能对所有带 metatype 实参的类型不答</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>没有记录的存储按「藏在里面也算」拒绝，不只看最外层</td><td>第二轮审查指出 <code>Optional&lt;Atomic&lt;Int&gt;&gt;</code> 再套一层会得到具体而错误的 tag 位置；答错比不答严重</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>别的镜像里带布局属性的 struct 改用声明方的记录</td><td>同一轮审查指出的老错误：<code>@_alignment(16)</code> 的字段会让后面的偏移都偏小，枚举那边早就这样查</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td><code>Builtin.Borrow</code> 一律返回「不知道」</td><td>借用占一个指针还是整个值，取决于记录里没有的属性；<code>Ref</code> 刚随 Swift 6.4 出现，不值得为它猜</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>大小说不准的类型直接抛错，不再给「大小加未知编码」</td><td>第三轮审查指出 <code>.unresolved</code> 的文档承诺大小是对的，而没有记录的存储恰恰是大小不对</td></tr>
+          <tr><td class="numeric">2026-12-26</td><td>记成 <code>OpaquePointer</code> 的字段两种读法一致才回答</td><td>同一轮审查指出 C++ foreign reference 的记录与它一样；一律拒绝会让只包着一个指针的常见 struct 也没有答案</td></tr>
+          <tr><td class="numeric">2026-12-27</td><td>实现完成，三轮审查处理完，待用户看过后收尾</td><td>第三轮审查之后的修复没有再复审，靠复现测试与全量测试把关</td></tr>
+          <tr><td class="numeric">2026-12-27</td><td>第三轮审查之后的修复又复审一次，按结果再改</td><td>复审找到两种仍会答错的情形；字段改按记录的位置区分，有布局记录的枚举只要还有一个 payload 就照查</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </div>
+  </details>
+</section>
+
+</main>
+</div>
+</body>
+</html>

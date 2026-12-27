@@ -1,7 +1,7 @@
 # `StaticLayoutCalculator`
 
 > 类型参考文档（type reference），属于 [SwiftLayout 模块](../SwiftLayout.md)，随代码维护。读者：维护者。
-> 文件：`Sources/Analysis/SwiftLayout/StaticLayoutCalculator.swift`，配套 `AggregateFieldLayout.swift`、`LayoutResolutionError.swift`、`BasicLayout.swift`、`GenericArgumentEnvironment.swift`、`ClassBoundGenericParameterAnalysis.swift`、`NestedFieldOffsetTree.swift`。
+> 文件：`Sources/Analysis/SwiftLayout/StaticLayoutCalculator.swift`，配套 `AggregateFieldLayout.swift`、`LayoutResolutionError.swift`、`BasicLayout.swift`、`GenericArgumentEnvironment.swift`、`ClassBoundGenericParameterAnalysis.swift`、`NestedFieldOffsetTree.swift`、`StaticLayoutCalculator+OptionalLayout.swift`、`FixedBytePattern.swift`。
 
 ## 它是什么
 
@@ -46,6 +46,16 @@ for field in layout.fields {
 
 整体布局与投影的入口：`typeLayout(ofStruct:)`、`typeLayout(forMangledTypeName:)`、`typeLayout(forDescriptor:)`、`typeLayout(forMangledTypeName:inContextOfDescriptor:)`（在描述符的上下文里算，带上 requirement signature 的事实），`enumCaseLayoutResult(forDescriptor:)`，`nestedFieldOffsetTree(forMangledTypeName:baseOffset:depthLimit:)`，以及 `projectingConcreteMembers(in:)`（转给 universe，见 [`ImageUniverse`](ImageUniverse.md#关联类型-witness-投影)）。按 binding 的那一种另有三个配套入口：`typeLayout(forMangledTypeName:inContextOfDescriptor:genericArgumentBinding:)`、`enumCaseLayoutResult(forDescriptor:genericArgumentBinding:)`、`nestedFieldOffsetTree(…genericArgumentBinding:)`，渲染层据此给特化后的定义出全部布局注释（[OfflineGenericSpecialization.md](../../OfflineGenericSpecialization.md)）。
 
+问「`nil` 是哪几个字节」的入口（`StaticLayoutCalculator+OptionalLayout.swift`，反编译器用）：
+
+| 入口 | 用途 |
+|---|---|
+| `optionalLayout(forMangledTypeName:inContextOfDescriptor:genericArgumentBinding:)` | 收字段记录里的类型名；不是 `Optional` 返回 `nil` |
+| `optionalLayout(forWrappedTypeNode:inContextOfDescriptor:genericArgumentBinding:)` | 收 `Optional` 里面那个类型的节点 |
+| `extraInhabitantPattern(at:ofTypeNode:inContextOfDescriptor:genericArgumentBinding:)` | 一个类型的第 k 个 extra inhabitant |
+
+`StaticOptionalLayout` 分开给两样：`testedNonePattern` 是编译器判断 `nil` 时看的字节，`storedNoneBytes` 是知道布局的代码写 `nil` 后整个值的字节。大小算得出而字节算不出时，大小照给，`noneEncoding` 是 `.unresolved(原因)`；大小也算不出才抛 `ExtraInhabitantError.layoutUnknown`，里面带着 `LayoutUnknownReason`。规则与依据见 [RuntimeEnumCaseProjection.md](../../RuntimeEnumCaseProjection.md) 第 4 节。
+
 ## 逐字段降级
 
 **每个字段独立降级，一个字段解不出来不会毁掉整个类型。** 解析失败在内部抛 `LayoutResolutionError.unknown(reason)`，在聚合边界被接住、变成这个字段的 `FieldResolution.unknown(reason:)`。这之后的字段偏移不再可信，一律标 `.precedingFieldUnresolved`，但每个字段**自己的**类型布局仍尽量算出，渲染层还能报出它的 size / stride。渲染层把原因印成 `Field offset: unknown (<reason>)`。
@@ -80,7 +90,7 @@ for field in layout.fields {
 
 ## 泛型实参从哪来
 
-`GenericArgumentEnvironment` 做具体 bound generic 的字段代换。**实参按 nominal parent 链逐层收集**，所以特化父类型的嵌套类型（`Environment<Bool>.Content` 这种自身没有实参列表的节点）也能绑上父层的实参。遇到 extension 上下文会走进它的被扩展类型继续收集（约束 extension 里声明的类型，外层实参挂在那里），遍历与 SwiftInspection 的 `GenericArgumentBinding.argumentListsByLevel(ofInstantiatedTypeNode:)` 共用；`make(forBinding:)` 直接从按层分组的实参建环境。代换是手写的自顶向下递归，不是 `Node.Rewriter` 的自底向上：pack expansion 是上下文相关的，展开第 `i` 份时 pack 参数指的是 pack 的第 `i` 个元素。细节见 [GenericArgumentSubstitution.md](../../GenericArgumentSubstitution.md)。
+`GenericArgumentEnvironment` 做具体 bound generic 的字段代换。**实参按 nominal parent 链逐层收集**，所以特化父类型的嵌套类型（`Environment<Bool>.Content` 这种自身没有实参列表的节点）也能绑上父层的实参。遇到 extension 上下文会走进它的被扩展类型继续收集（约束 extension 里声明的类型，外层实参挂在那里），遍历与 SwiftInspection 的 `GenericArgumentBinding.argumentListsByLevel(ofInstantiatedTypeNode:)` 共用；`make(forBinding:)` 直接从按层分组的实参建环境。代换是手写的自顶向下递归，不是 `Node.Rewriter` 的自底向上：pack expansion 是上下文相关的，展开第 `i` 份时 pack 参数指的是 pack 的第 `i` 个元素。拿去算布局的代换一律用 `substitutingForLayout(in:)`：它把实参里的 metatype 标成 thick，用了 `substituting(in:)`，`Pair<Int.Type>` 会少算 8 个字节。细节见 [GenericArgumentSubstitution.md](../../GenericArgumentSubstitution.md)。
 
 `ClassBoundGenericParameterAnalysis` 管**完全不给实参**的情形：从 requirement signature 里挖出签名本身就钉死的事实——类约束参数（`T: AnyObject`、`T: SomeClass`、类约束协议，必是一个对象引用）与具体 same-type 约束（`Value == Date`，来自受约束的 extension）。加上「参数的 metatype 字段永远是 thick」这条，泛型类型在无特化的情况下也能解出可观比例的字段。这些事实经 `augmented(withRequirementFacts:)` 加进环境，struct、class 两个入口都在算之前加上。
 

@@ -981,9 +981,8 @@ public final class SwiftDeclarationIndexer<MachO: MachOSwiftSectionRepresentable
         // standard library's inlinable code emitted into it, the importer's
         // `init?(rawValue:)` for a C enum — and the symbols of its own types
         // and protocols can carry a context their definitions do not gather by
-        // name: a type nested in a constrained extension, a protocol's
-        // requirements. A stored instance property cannot be declared outside
-        // its type's body, so none is taken.
+        // name, a protocol's requirements for one. A stored instance property
+        // cannot be declared outside its type's body, so none is taken.
         let namesDefinedInThisImage = Set(currentStorage.allTypeDefinitions.keys.map(\.name))
             .union(currentStorage.allProtocolDefinitions.keys.map(\.name))
         let swiftModuleNamesOfThisImage = Set(
@@ -1055,7 +1054,7 @@ public final class SwiftDeclarationIndexer<MachO: MachOSwiftSectionRepresentable
                         extensionDefinition.allocators.append(contentsOf: allocators)
                         memberCount += allocators.count
                     case .variable(inExtension: true, isStatic: false, isStorage: false):
-                        let variables = MemberDefinitionBuilder.variables(for: memberSymbols.mapToAnnotatedSymbols(), fieldNames: [], isGlobalOrStatic: false)
+                        let variables = MemberDefinitionBuilder.variables(for: memberSymbols.mapToAnnotatedSymbols(), isGlobalOrStatic: false)
                         extensionDefinition.variables.append(contentsOf: variables)
                         memberCount += variables.count
                     case .function(inExtension: true, isStatic: false):
@@ -1063,7 +1062,7 @@ public final class SwiftDeclarationIndexer<MachO: MachOSwiftSectionRepresentable
                         extensionDefinition.functions.append(contentsOf: functions)
                         memberCount += functions.count
                     case .variable(inExtension: true, isStatic: true, _):
-                        let staticVariables = MemberDefinitionBuilder.variables(for: memberSymbols.mapToAnnotatedSymbols(), fieldNames: [], isGlobalOrStatic: true)
+                        let staticVariables = MemberDefinitionBuilder.variables(for: memberSymbols.mapToAnnotatedSymbols(), isGlobalOrStatic: true)
                         extensionDefinition.staticVariables.append(contentsOf: staticVariables)
                         memberCount += staticVariables.count
                     case .function(inExtension: true, isStatic: true):
@@ -1138,7 +1137,7 @@ public final class SwiftDeclarationIndexer<MachO: MachOSwiftSectionRepresentable
                     // header visually identical to the catch-all block
                     // (evolution proposal 0007) — those fold into the
                     // catch-all instead of fragmenting.
-                    if let genericSignature = memberSymbol.demangledNode.first(of: .dependentGenericSignature), case .variable = kind, !genericSignature.all(of: .requirementKinds).isEmpty {
+                    if case .variable = kind, let genericSignature = Self.genericSignature(ofExtensionDeclaring: memberSymbol.demangledNode), !genericSignature.all(of: .requirementKinds).isEmpty {
                         memberSymbolsByGenericSignature[genericSignature, default: [:]][kind, default: []].append(memberSymbol)
                     } else {
                         memberSymbolsByKind[kind, default: []].append(memberSymbol)
@@ -1229,6 +1228,19 @@ public final class SwiftDeclarationIndexer<MachO: MachOSwiftSectionRepresentable
         eventDispatcher.dispatch(.extensionIndexingCompleted(result: SwiftIndexEvents.ExtensionIndexingResult(typeExtensions: typeExtensionCount, protocolExtensions: protocolExtensionCount, typeAliasExtensions: typeAliasExtensionCount, failed: failedExtensions)))
     }
 
+    /// The generic signature of the extension a variable is declared in, or
+    /// `nil` when that extension carries none.
+    ///
+    /// Read off the variable's own context. A search of the whole tree meets
+    /// the OUTERMOST signature first, and a type declared in a constrained
+    /// extension brings one of its own: `extension Holder.Slot where Element:
+    /// Comparable` was filed under the `Equatable` that `Slot`'s own
+    /// extension asks for.
+    private static func genericSignature(ofExtensionDeclaring variableSymbolNode: NodeReference) -> NodeReference? {
+        guard let contextNode = variableSymbolNode.memberSubtree.first(of: .variable)?.children.first, contextNode.kind == .extension else { return nil }
+        return contextNode.children.first(of: .dependentGenericSignature)
+    }
+
     /// The module of the struct, class or enum `typeNode` names when its
     /// context is that module, possibly through other structs, classes and
     /// enums — no extension, protocol or function context on the way — and
@@ -1288,7 +1300,7 @@ public final class SwiftDeclarationIndexer<MachO: MachOSwiftSectionRepresentable
         @Dependency(\.swiftSymbolIndexStore)
         var symbolIndexStore
 
-        currentStorage.globalVariableDefinitions = MemberDefinitionBuilder.variables(for: symbolIndexStore.globalSymbols(of: .variable(isStorage: false), .variable(isStorage: true), in: machO).mapToAnnotatedSymbols(), fieldNames: [], isGlobalOrStatic: true)
+        currentStorage.globalVariableDefinitions = MemberDefinitionBuilder.variables(for: symbolIndexStore.globalSymbols(of: .variable(isStorage: false), .variable(isStorage: true), in: machO).mapToAnnotatedSymbols(), isGlobalOrStatic: true)
         currentStorage.globalFunctionDefinitions = MemberDefinitionBuilder.functions(for: symbolIndexStore.globalSymbols(of: .function, in: machO).mapToAnnotatedSymbols(), isGlobalOrStatic: true)
     }
 

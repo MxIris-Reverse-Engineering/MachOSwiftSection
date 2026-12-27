@@ -1,7 +1,7 @@
 # `StaticTypeLayoutResolver`
 
 > 类型参考文档（type reference），属于 [SwiftLayout 模块](../SwiftLayout.md)，随代码维护。读者：维护者。
-> 文件：`Sources/Analysis/SwiftLayout/StaticTypeLayoutResolver.swift`，配套 `StaticTypeLayout.swift`、`KnownLayoutTable.swift`、`BuiltinTypeLayoutIndex.swift`、`EnumLayoutBridge.swift`、`ExistentialLayoutBridge.swift`、`DependentMemberTypeBridge.swift`。
+> 文件：`Sources/Analysis/SwiftLayout/StaticTypeLayoutResolver.swift`，配套 `StaticTypeLayout.swift`、`KnownLayoutTable.swift`、`BuiltinTypeLayoutIndex.swift`、`EnumLayoutBridge.swift`、`ExistentialLayoutBridge.swift`、`DependentMemberTypeBridge.swift`、`ExtraInhabitantBridge.swift`、`StoredFieldRecords.swift`、`ExtraInhabitantRun.swift`。
 
 ## 它是什么
 
@@ -28,14 +28,14 @@ size、stride、alignment（以 mask 存）、extra inhabitant 数、bitwise-tak
 | `builtinFixedArray`、`Swift.InlineArray` | `fixedArrayLayout`；`InlineArray` 与它唯一的存储字段布局相同，直接算，单镜像也能答 |
 | `builtinBorrow` | `borrowLayout`，见 [`Builtin.Borrow`](#builtinborrow) |
 | `class`、`boundGenericClass` | 一个指针，不往下展开；这也是切断布局环路的地方 |
-| `structure`、`boundGenericStructure` | `structureLayout`：冻结表、`InlineArray`、非实例化节点先查 builtin 记录，再按描述符结构化地算 |
+| `structure`、`boundGenericStructure` | `structureLayout`：冻结表、`InlineArray`，再查 builtin 记录，最后按描述符结构化地算。记录先查使用方镜像，那里有 C 类型的；再查声明方镜像，那里有带 `@_alignment`、`@_rawLayout` 的 Swift struct 的。带泛型实参的照查：编译器只在布局与实参无关时才给泛型 struct 发记录 |
 | `enum`、`boundGenericEnum` | `EnumLayoutBridge` |
 | `typeAlias` | 被 ClangImporter 提升的 C typedef，按它的描述符算 |
 | `tuple` | 逐元素累加；替换后仍残留的 pack expansion 降级 |
-| `functionType` | thick function（函数指针加上下文，16 字节） |
+| `functionType` | thick function（函数指针加上下文，16 字节）；`@differentiable` 的函数另带导数，不止一个函数值，报 `.unsupportedTypeKind` |
 | `cFunctionPointer`、`objCBlock`、`escapingObjCBlock` | 一个字，饱和的托管指针 extra inhabitant 数 |
 | `weak`、`unowned`、`unmanaged` | 引用存储，见下一节的叶子数值 |
-| `metatype` | 实例是具体值类型时 thin（0 字节）；是类、泛型参数或关联类型时 thick（一个 metadata 指针），所以未代换参数的 metatype 字段无实参也能算 |
+| `metatype` | 实例是具体值类型时 thin（0 字节）；是类、泛型参数或关联类型时 thick（一个 metadata 指针），所以未代换参数的 metatype 字段无实参也能算。具体值类型的 metatype **顶替一个类型参数**时也是 thick：作泛型实参、`InlineArray` 的元素、关联类型的 witness。代换之后从节点树上看不出这一点，所以 `GenericArgumentEnvironment.substitutingForLayout(in:)` 代换时顺手给它标上 `@thick`；要打印的代换用 `substituting(in:)`，不标 |
 | `protocolList…`、`constrainedExistential`、`symbolicExtendedExistentialType`、`existentialMetatype` | `ExistentialLayoutBridge` |
 | `dependentGenericParamType` | 未代换的泛型参数，报 `.genericParameterUnsubstituted` |
 | `dependentMemberType` | `DependentMemberTypeBridge` |
@@ -45,7 +45,7 @@ size、stride、alignment（以 mask 存）、extra inhabitant 数、bitwise-tak
 
 `KnownLayoutTable` 是标准库类型的冻结布局，按完整限定名查。它在走结构化 struct 路径**之前**查：`Array` / `Dictionary` / `Set` 的内存布局（一个 buffer 指针）与实参无关，绝不能靠展开内部存储字段推出来。
 
-**精度这件事上，叶子的 extra inhabitant 数是最容易出错、后果最隐蔽的一环**：托管指针族（以及 task / job 指针 `Builtin.RawUnsafeContinuation`、`Builtin.Job`）饱和到 `0x7FFF_FFFF`，unsafe pointer 族只保留 null（XI 1），`weak` 引用字 XI 0 且非 bitwise-takable，`unowned`（safe）引用字恰好 XI 1，`unowned(unsafe)` 与托管指针一样饱和。single-payload enum 的大小取决于空 case 能否塞进 payload 的 extra inhabitant，所以数值偏一点就会挪动真实的字段偏移。这些值都逐条对着活的 value witness table 和 IRGen / runtime 源码核过，`WholeTypeLayoutVsRuntimeTests` 对每个 fixture 类型断言完整的五元组。数值本身与推导见 [StaticLayoutEngine.md](../../StaticLayoutEngine.md)。
+**精度这件事上，叶子的 extra inhabitant 数是最容易出错、后果最隐蔽的一环**：托管指针族（以及 task / job 指针 `Builtin.RawUnsafeContinuation`、`Builtin.Job`）饱和到 `0x7FFF_FFFF`，unsafe pointer 族只保留 null（XI 1），`weak` 引用字 XI 0 且非 bitwise-takable，`unowned`（safe）引用字恰好 XI 1，`unowned(unsafe)` 与托管指针一样饱和；带 witness table 的 existential 在前两种下取 witness table 字的饱和值，在 `unowned(unsafe)` 下仍取引用字的，所以 `Optional` 照样少一个。single-payload enum 的大小取决于空 case 能否塞进 payload 的 extra inhabitant，所以数值偏一点就会挪动真实的字段偏移。这些值都逐条对着活的 value witness table 和 IRGen / runtime 源码核过，`WholeTypeLayoutVsRuntimeTests` 对每个 fixture 类型断言完整的五元组。数值本身与推导见 [StaticLayoutEngine.md](../../StaticLayoutEngine.md)。
 
 两张写死的表——`KnownLayoutTable` 和 builtin 叶子的兜底表（`builtinPrimitiveLayout(forName:)`）——都以二进制为准：`StandardLibraryLeafLayoutTests` 用 libswiftCore 自己的字段记录与叶子记录把冻结表的每一项重算一遍，兜底表里 libswiftCore 也有记录的叶子逐个对记录，没有记录的叶子对活的 value witness table，任何一项对不上测试就红。运行时仍然先查冻结表：它不需要找到 libswiftCore，单镜像场景也能回答，而这些 `@frozen` 类型在 64 位 Apple 平台上算出来本来就和表一样。
 

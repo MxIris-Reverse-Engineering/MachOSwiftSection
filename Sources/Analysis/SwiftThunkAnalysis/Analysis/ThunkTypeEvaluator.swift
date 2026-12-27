@@ -138,6 +138,19 @@ public struct ThunkTypeEvaluator {
         /// conditional on it is the policy's, and the arm the policy chose
         /// is recorded as one of the check's.
         case availabilityCheckResult(PlatformAvailabilityCheck)
+        /// What a call returned that nobody can say more about: one to a
+        /// function the environment does not know, or to an accessor whose
+        /// arguments could not be named. As unknown as no value at all — but
+        /// a conditional on it tests an answer somebody was asked for, a
+        /// stripped version check's for one, not a word read from memory.
+        /// `callNumber` tells one call of a run from another.
+        case unreadCallResult(callNumber: Int)
+        /// A word a followed function running in its caller's frame read from
+        /// memory and returned. To a conditional it is that word and no
+        /// call's answer — the function may be the caller's own load, cut out
+        /// by the outliner — and to a caller returning it, what the call
+        /// returned.
+        case wordReturnedByCall(callNumber: Int)
     }
 
     /// How a conditional the evaluator cannot decide is resolved.
@@ -199,6 +212,34 @@ public struct ThunkTypeEvaluator {
         /// function reached through a register. Its answer is unknown, and
         /// the conditional on it is a version check nobody read.
         var unrecognizedAvailabilityCheckCallIndices: [Int] = []
+        /// Whether the first conditional the policy decided tests what a call
+        /// returned (``Value/unreadCallResult``).
+        var decidesOnUnreadCallResult = false
+        /// Whether the function left with the last call's result still in
+        /// `x0`, unread.
+        var returnsUnreadCallResult = false
+        /// Whether the run ended on a trap: a way through the function that
+        /// no program that goes on takes.
+        var endedInTrap = false
+
+        /// Whether `answering`, the way the other policy went, says what the
+        /// function returns although this one named nothing.
+        ///
+        /// It does for a cache probe: this way found the cache filled and
+        /// returned the word in it, and `answering` built what goes in there.
+        /// It does not when the conditional selects between two types and only
+        /// one could be read: a version check nobody recognized, stripped of
+        /// its name, whose readable arm would then print as the type on every
+        /// system. Two things tell such a selection from a probe — the
+        /// conditional tests what a call returned, where a probe tests a word
+        /// it loaded, and this way makes a call the other does not, where a
+        /// probe has nothing to build.
+        func isAnswered(by answering: Outcome) -> Bool {
+            if endedInTrap { return true }
+            guard !decidesOnUnreadCallResult else { return false }
+            let answeringCallIndices = Set(answering.callSites.map(\.instructionIndex))
+            return callSites.allSatisfy { answeringCallIndices.contains($0.instructionIndex) }
+        }
 
         public init(
             result: ThunkTypeExpression?,
@@ -301,6 +342,13 @@ public struct ThunkTypeEvaluator {
     /// with a meaningful `x0`: after `ret`, or after a tail call whose
     /// callee was applied. A tail call to an unknown callee leaves nothing.
     private var valueOnLeaving: Value?
+    /// Whether the first conditional the policy decided tested an unread
+    /// call result; `nil` until it has decided one.
+    private var decidesOnUnreadCallResult: Bool?
+    /// The number of the last call made, those inside followed callees
+    /// counted: handed to each of them and taken back from it, so that no two
+    /// calls whose results one state can hold share a number.
+    private var lastCallNumber = 0
     /// Whether the last run left the function — through `ret` or a tail
     /// call — rather than ending partway. Only such a run's state is one the
     /// function's caller can be in afterwards.
@@ -351,6 +399,7 @@ public struct ThunkTypeEvaluator {
         unrecognizedAvailabilityCheckCallIndices = []
         valueOnLeaving = nil
         leftFunction = false
+        decidesOnUnreadCallResult = nil
         if followedFunctions.isEmpty {
             remainingStepCount = Self.maximumTotalStepCount
         }
@@ -365,6 +414,9 @@ public struct ThunkTypeEvaluator {
             outcome.availabilityCheckCalls = availabilityCheckCalls
             outcome.availabilityArms = availabilityArms
             outcome.unrecognizedAvailabilityCheckCallIndices = unrecognizedAvailabilityCheckCallIndices
+            outcome.decidesOnUnreadCallResult = decidesOnUnreadCallResult ?? false
+            outcome.returnsUnreadCallResult = leftFunction
+                && (valueOnLeaving == .unreadCallResult(callNumber: lastCallNumber) || valueOnLeaving == .wordReturnedByCall(callNumber: lastCallNumber))
             return outcome
         }
         while index < instructions.count, steps < Self.maximumStepCount, remainingStepCount > 0 {
@@ -397,7 +449,9 @@ public struct ThunkTypeEvaluator {
             case .unsupportedCondition:
                 limitations.append(.unsupportedConditionCode)
             case .abandoned:
-                return finishedOutcome(result: nil)
+                var outcome = finishedOutcome(result: nil)
+                if case .trap = instruction.operation { outcome.endedInTrap = true }
+                return outcome
             case .left(let value, let throughReturn):
                 valueOnLeaving = value
                 leftFunction = true
@@ -468,8 +522,12 @@ public struct ThunkTypeEvaluator {
                 forget(first)
                 forget(second)
             } else {
-                assign(loaded(from: base, displacement: displacement), to: first)
-                assign(loaded(from: base, displacement: displacement + 8), to: second)
+                // Both words before either register: the base may be one of
+                // the two (`ldp x0, x1, [x0]`).
+                let firstWord = loaded(from: base, displacement: displacement)
+                let secondWord = loaded(from: base, displacement: displacement + 8)
+                assign(firstWord, to: first)
+                assign(secondWord, to: second)
             }
         case .storeToMemory(let source, let base, let displacement):
             store(valuesByRegister[source], to: base, displacement: displacement)
@@ -532,10 +590,10 @@ public struct ThunkTypeEvaluator {
                 forget(destination)
             }
         case .call(let target):
-            callSites.append(CallSite(instructionIndex: instructionIndex, target: target))
+            recordCall(to: target, at: instructionIndex)
             call(environment.callee(at: target), staticTarget: target, at: instructionIndex, policy: policy)
         case .indirectCall(let register):
-            callSites.append(CallSite(instructionIndex: instructionIndex, target: nil))
+            recordCall(to: nil, at: instructionIndex)
             let (callee, staticTarget) = calleeHeld(by: register)
             call(callee, staticTarget: staticTarget, at: instructionIndex, policy: policy)
         case .branch(let target):
@@ -549,15 +607,16 @@ public struct ThunkTypeEvaluator {
             if case .unknown = callee, indicesByAddress[target] != nil {
                 return .jump(target)
             }
-            callSites.append(CallSite(instructionIndex: instructionIndex, target: target))
+            recordCall(to: target, at: instructionIndex)
             return tailCall(callee, staticTarget: target, at: instructionIndex, policy: policy)
         case .indirectBranch(let register):
-            callSites.append(CallSite(instructionIndex: instructionIndex, target: nil))
+            recordCall(to: nil, at: instructionIndex)
             let (callee, staticTarget) = calleeHeld(by: register)
             return tailCall(callee, staticTarget: staticTarget, at: instructionIndex, policy: policy)
         case .branchIfZero(let register, let target):
             guard let isZero = isZero(valuesByRegister[register]) else {
                 let takesBranch = policy == .assumeConditionTrue
+                noteDecision(on: valuesByRegister[register])
                 // `cbz` jumps when the check answered false.
                 recordAvailabilityArm(ifDecidingOn: valuesByRegister[register], at: instructionIndex, isSatisfied: !takesBranch)
                 return .decided(jumpTarget: takesBranch ? target : nil)
@@ -566,6 +625,7 @@ public struct ThunkTypeEvaluator {
         case .branchIfNotZero(let register, let target):
             guard let isZero = isZero(valuesByRegister[register]) else {
                 let takesBranch = policy == .assumeConditionTrue
+                noteDecision(on: valuesByRegister[register])
                 recordAvailabilityArm(ifDecidingOn: valuesByRegister[register], at: instructionIndex, isSatisfied: takesBranch)
                 return .decided(jumpTarget: takesBranch ? target : nil)
             }
@@ -590,6 +650,7 @@ public struct ThunkTypeEvaluator {
                 return .continue
             }
             let conditionHolds = policy == .assumeConditionTrue
+            noteDecision(on: lastComparison.flatMap { valuesByRegister[$0.register] })
             if let lastComparison, lastComparison.value == 0 {
                 // After `cmp w0, #0`, `eq` holds when the check answered
                 // false and `ne` when it answered true.
@@ -666,7 +727,7 @@ public struct ThunkTypeEvaluator {
         switch value {
         case .immediate(let immediate): immediate == 0
         case .runtimeCapabilityFlag, .address, .type, .witnessTable, .argumentBuffer, .stackAddress, .functionReference, .boundSymbol: false
-        case .boundDataSymbol, .availabilityCheckResult, nil: nil
+        case .boundDataSymbol, .availabilityCheckResult, .unreadCallResult, .wordReturnedByCall, nil: nil
         }
     }
 
@@ -674,7 +735,7 @@ public struct ThunkTypeEvaluator {
         switch value {
         case .immediate(let known): known == immediate
         case .runtimeCapabilityFlag, .address, .type, .witnessTable, .argumentBuffer, .stackAddress, .functionReference, .boundSymbol: immediate == 0 ? false : nil
-        case .boundDataSymbol, .availabilityCheckResult, nil: nil
+        case .boundDataSymbol, .availabilityCheckResult, .unreadCallResult, .wordReturnedByCall, nil: nil
         }
     }
 
@@ -750,6 +811,11 @@ public struct ThunkTypeEvaluator {
         }
     }
 
+    private mutating func recordCall(to target: UInt64?, at instructionIndex: Int) {
+        lastCallNumber += 1
+        callSites.append(CallSite(instructionIndex: instructionIndex, target: target))
+    }
+
     /// A call that returns here: applies a known callee, follows an unknown
     /// one into its body when it can be decoded, and otherwise forgets the
     /// result.
@@ -774,18 +840,19 @@ public struct ThunkTypeEvaluator {
     /// frameless callee being taken in whole: after a tail call it is what
     /// the tail-called function left, by the same rules as a call. A
     /// followed callee that never left counts as one nothing could follow:
-    /// the tail call still leaves, with `x0`–`x17` forgotten.
+    /// the tail call still leaves, with `x0`–`x17` forgotten and an unread
+    /// result in `x0`, like a call's that nobody can say more about.
     private mutating func tailCall(_ callee: ThunkCallee, staticTarget: UInt64?, at instructionIndex: Int, policy: BranchPolicy) -> Step {
         if case .unknown = callee {
             guard let staticTarget, let followed = follow(functionAt: staticTarget, calledFrom: instructionIndex, policy: policy) else {
                 // Unnamed and not followed — left opaque on purpose (the
                 // availability check), or undecodable: it clobbers what any
                 // callee may, and what it returns is unknown.
-                forgetCallerSavedRegisters()
-                return .left(nil, throughReturn: false)
+                apply(callee: callee)
+                return .left(valuesByRegister[ThunkRegister(number: 0)], throughReturn: false)
             }
             takeEffects(of: followed)
-            return .left(followed.valueOnLeaving, throughReturn: followed.leftThroughReturn)
+            return .left(valuesByRegister[ThunkRegister(number: 0)], throughReturn: followed.leftThroughReturn)
         }
         let availabilityCheck = availabilityCheck(madeBy: callee, at: staticTarget)
         apply(callee: callee)
@@ -839,6 +906,16 @@ public struct ThunkTypeEvaluator {
         assign(.availabilityCheckResult(availabilityCheck), to: ThunkRegister(number: 0))
     }
 
+    /// Notes what the first conditional the policy decides tests.
+    private mutating func noteDecision(on value: Value?) {
+        guard decidesOnUnreadCallResult == nil else { return }
+        if case .unreadCallResult = value {
+            decidesOnUnreadCallResult = true
+        } else {
+            decidesOnUnreadCallResult = false
+        }
+    }
+
     /// Records the arm a policy-decided conditional took when what it tests
     /// is a version check's answer.
     private mutating func recordAvailabilityArm(ifDecidingOn value: Value?, at instructionIndex: Int, isSatisfied: Bool) {
@@ -867,14 +944,30 @@ public struct ThunkTypeEvaluator {
     /// registers and the caller's stack and clobbers the rest, with its
     /// result in `x0` — unknown when it never left.
     private mutating func takeEffects(of followed: FollowedCall) {
+        let resultRegister = ThunkRegister(number: 0)
+        let valueBeforeCall = valuesByRegister[resultRegister]
         if followed.leftFunction, followed.ranInCallersFrame {
             valuesByRegister = followed.valuesByRegister
             valuesBySIMDWord = followed.valuesBySIMDWord
             valuesByStackOffset = followed.valuesByStackOffset
             lastComparison = nil
+            // A helper that left `x0` as it was returned nothing in it.
+            guard valuesByRegister[resultRegister] != valueBeforeCall else { return }
         } else {
             forgetCallerSavedRegisters()
-            assign(followed.valueOnLeaving, to: ThunkRegister(number: 0))
+            assign(followed.valueOnLeaving ?? .unreadCallResult(callNumber: lastCallNumber), to: resultRegister)
+        }
+        // Whatever call inside the callee the result came from, here it is
+        // this call's, and gets a number no other call's result has.
+        switch valuesByRegister[resultRegister] {
+        case nil, .wordReturnedByCall:
+            lastCallNumber += 1
+            assign(.wordReturnedByCall(callNumber: lastCallNumber), to: resultRegister)
+        case .unreadCallResult(let callNumber) where callNumber != lastCallNumber:
+            lastCallNumber += 1
+            assign(.unreadCallResult(callNumber: lastCallNumber), to: resultRegister)
+        default:
+            break
         }
     }
 
@@ -895,13 +988,16 @@ public struct ThunkTypeEvaluator {
         var callee = followedEvaluator(instructions: calleeInstructions, followedFunction: followedFunction)
         var outcome = callee.run(policy: policy)
         remainingStepCount = callee.remainingStepCount
+        lastCallNumber = callee.lastCallNumber
         // A callee that had to decide a conditional and answered nothing —
         // a run that never left answers nothing either — may have taken the
         // wrong arm: one that traps (a probe's failure path), or one that
         // returns something unnameable (a cache probe's warm path, where the
         // other arm builds the type). The other way is taken when it names a
         // type, which only a run that left does, or when it left and the
-        // first did not.
+        // first did not — unless the way that named nothing is an arm of its
+        // own (``Outcome/isAnswered(by:)``), which leaves the callee one that
+        // selects between two types.
         //
         // A callee that decided a conditional and named a type is run the
         // other way too: when that way names a different type, the
@@ -925,13 +1021,18 @@ public struct ThunkTypeEvaluator {
             var otherWay = followedEvaluator(instructions: calleeInstructions, followedFunction: followedFunction)
             let otherOutcome = otherWay.run(policy: policy.opposite)
             remainingStepCount = otherWay.remainingStepCount
+            lastCallNumber = max(lastCallNumber, otherWay.lastCallNumber)
             if !otherOutcome.unrecognizedAvailabilityCheckCallIndices.isEmpty {
                 callsUnrecognizedAvailabilityCheck = true
             }
             if let result = outcome.result {
-                if let otherResult = otherOutcome.result, otherResult != result {
-                    selectsBetweenTypes = true
+                if let otherResult = otherOutcome.result {
+                    selectsBetweenTypes = otherResult != result
+                } else {
+                    selectsBetweenTypes = !otherOutcome.isAnswered(by: outcome)
                 }
+            } else if otherOutcome.result != nil, !outcome.isAnswered(by: otherOutcome) {
+                selectsBetweenTypes = true
             } else if otherOutcome.result != nil || (otherWay.leftFunction && !callee.leftFunction) {
                 callee = otherWay
                 outcome = otherOutcome
@@ -984,6 +1085,7 @@ public struct ThunkTypeEvaluator {
         followed.valuesBySIMDWord = valuesBySIMDWord
         followed.valuesByStackOffset = valuesByStackOffset
         followed.remainingStepCount = remainingStepCount
+        followed.lastCallNumber = lastCallNumber
         return followed
     }
 
@@ -991,7 +1093,7 @@ public struct ThunkTypeEvaluator {
         let result: Value?
         switch callee {
         case .metadataAccessor(let address, let argumentSlots):
-            result = boundType(accessorAddress: address, argumentSlots: argumentSlots).map { .type($0) }
+            result = boundType(accessorAddress: address, argumentSlots: argumentSlots).map { .type($0) } ?? .unreadCallResult(callNumber: lastCallNumber)
         case .witnessTableLookup:
             result = .witnessTable
         case .mangledNameInstantiation:
@@ -1018,7 +1120,9 @@ public struct ThunkTypeEvaluator {
             result = valuesByRegister[ThunkRegister(number: 0)]
         case .objCClassMetadata:
             result = objCClass().map { .type($0) }
-        case .availabilityCheck, .typeByMangledNameInContext, .unknown:
+        case .availabilityCheck, .unknown:
+            result = .unreadCallResult(callNumber: lastCallNumber)
+        case .typeByMangledNameInContext:
             result = nil
         }
         forgetCallerSavedRegisters()
@@ -1356,11 +1460,24 @@ public struct ThunkTypeEvaluator {
             forget(register)
             return
         }
-        if let value {
+        if let value, !Self.isUnreasonablyLarge(value) {
             valuesByRegister[register] = value
         } else {
             valuesByRegister.removeValue(forKey: register)
         }
+    }
+
+    /// How many nodes a type may be made of before it counts as unknown.
+    ///
+    /// The step bounds do not bound a type: three instructions that hand an
+    /// accessor its own result twice double it, and thirty rounds, a fraction
+    /// of one function, make a term nothing could compare or print. The
+    /// largest type a real thunk builds has a few dozen.
+    private static let maximumTypeNodeCount = 1024
+
+    private static func isUnreasonablyLarge(_ value: Value) -> Bool {
+        guard case .type(let expression) = value else { return false }
+        return !expression.hasAtMost(nodeCount: maximumTypeNodeCount)
     }
 
     private mutating func forget(_ register: ThunkRegister) {

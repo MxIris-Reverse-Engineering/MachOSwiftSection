@@ -278,16 +278,32 @@ extension StaticTypeLayoutResolver {
         in image: ImageReference<MachO>,
         environment: GenericArgumentEnvironment = .empty
     ) throws -> StaticTypeLayout {
-        let fieldDescriptor = try descriptor.fieldDescriptor(in: image.machO.context)
-        let records = try fieldDescriptor.records(in: image.machO.context)
-        for record in records {
-            if record.layout.flags.contains(.isIndirectCase) {
-                return .pointerSized
-            }
-            let mangledTypeName = try record.mangledTypeName(in: image.machO.context)
-            if !mangledTypeName.isEmpty {
-                return try layout(forMangledTypeName: mangledTypeName, in: image, environment: environment)
-            }
+        switch try singlePayload(of: descriptor, in: image, environment: environment) {
+        case .indirect: .pointerSized
+        case .type(let payloadTypeNode): try layout(forTypeNode: payloadTypeNode, in: image)
+        }
+    }
+
+    /// What the one payload case of an enum stores.
+    enum SinglePayload {
+        /// A pointer to the box an `indirect` case keeps its payload in.
+        case indirect
+        /// The payload's type, the enum's generic arguments substituted.
+        case type(Node)
+    }
+
+    func singlePayload(
+        of descriptor: EnumDescriptor,
+        in image: ImageReference<MachO>,
+        environment: GenericArgumentEnvironment
+    ) throws -> SinglePayload {
+        let context = image.machO.context
+        for record in try descriptor.fieldDescriptor(in: context).records(in: context) {
+            if record.layout.flags.contains(.isIndirectCase) { return .indirect }
+            let mangledTypeName = try record.mangledTypeName(in: context)
+            guard !mangledTypeName.isEmpty else { continue }
+            let payloadTypeNode = try recordedTypeNode(forMangledTypeName: mangledTypeName, in: image)
+            return .type(environment.substitutingForLayout(in: payloadTypeNode))
         }
         throw LayoutResolutionError.unknown(.unsupportedTypeKind(nodeKindName: "singlePayloadNoType"))
     }
@@ -298,7 +314,8 @@ extension StaticTypeLayoutResolver {
     /// payload/tag regions and per-case tag values) of an enum descriptor,
     /// computed statically — the renderer-facing counterpart of the whole-type
     /// `computeEnumLayout`. Returns `nil` for a no-payload enum (nothing to
-    /// project) and throws when a payload type cannot be resolved.
+    /// project) and throws when a payload type cannot be resolved, or its records
+    /// leave its layout open (`StoredFieldRecords.swift`).
     ///
     /// Works for generic enums too: class-bound parameters resolve through the
     /// requirement-signature analysis, and the strategy follows the compiler's
@@ -325,6 +342,38 @@ extension StaticTypeLayoutResolver {
         guard payloadCaseCount > 0, EnumLayoutCalculator.canProjectCases(numPayloadCases: payloadCaseCount, numEmptyCases: emptyCaseCount) else { return nil }
 
         let node = try SymbolicDemangler.demangleContext(for: .type(.enum(descriptor)), in: image.machO.context)
+        let pointerFields = try opaquePointerFields(
+            storedByFieldsOf: .enum(descriptor),
+            qualifiedTypeName: LayoutTypeNaming.nominalQualifiedName(of: node) ?? "",
+            hasRecordOfItsOwn: false,
+            environment: environment,
+            in: image
+        )
+        // Several payloads matter by their sizes alone, one by the extra
+        // inhabitants it lends too.
+        return try answer(
+            readingOpaquePointerFields: pointerFields,
+            isSettled: { (ownAnswer: ProjectionAnswer, otherAnswer: ProjectionAnswer) in
+                ownAnswer.hasSameCases(as: otherAnswer) && ownAnswer.payloadRun == otherAnswer.payloadRun
+            },
+            isSame: { (ownAnswer: ProjectionAnswer, otherAnswer: ProjectionAnswer) in ownAnswer.hasSameCases(as: otherAnswer) }
+        ) { resolver in
+            ProjectionAnswer(
+                projection: try resolver.projectedCases(of: descriptor, node: node, in: image, environment: environment),
+                payloadSize: try resolver.multiPayloadArea(of: descriptor, in: image, environment: environment).size,
+                payloadRun: payloadCaseCount == 1 ? (try? resolver.payloadRun(of: descriptor, in: image, environment: environment)) : nil
+            )
+        }.projection
+    }
+
+    private func projectedCases(
+        of descriptor: EnumDescriptor,
+        node: Node,
+        in image: ImageReference<MachO>,
+        environment: GenericArgumentEnvironment
+    ) throws -> EnumLayoutCalculator.LayoutResult {
+        let payloadCaseCount = descriptor.numberOfPayloadCases
+        let emptyCaseCount = descriptor.numberOfEmptyCases
         let layoutResult: EnumLayoutCalculator.LayoutResult
         if payloadCaseCount == 1 {
             let payload = try singlePayloadType(descriptor: descriptor, node: node, in: image, environment: environment)
@@ -332,7 +381,7 @@ extension StaticTypeLayoutResolver {
                 payloadSize: payload.size,
                 numEmptyCases: emptyCaseCount,
                 numExtraInhabitants: payload.extraInhabitantCount
-            )
+            ).applyingExactCasePatterns(emptyCasePatterns(of: descriptor, payloadSize: payload.size, in: image, environment: environment))
         } else {
             let payloadArea = try multiPayloadArea(of: descriptor, in: image, environment: environment)
             if
@@ -368,6 +417,34 @@ extension StaticTypeLayoutResolver {
             return layoutResult.attachingDeclaredCaseNames(declaredCaseNames)
         }
         return layoutResult
+    }
+
+    /// The bytes of the empty cases written as extra inhabitants of the payload,
+    /// by case index; none when those are not known. The tag bytes the overflow
+    /// of a longer list of empty cases appends are zero for them
+    /// (`storeEnumTagSinglePayloadImpl`).
+    private func emptyCasePatterns(
+        of descriptor: EnumDescriptor,
+        payloadSize: Int,
+        in image: ImageReference<MachO>,
+        environment: GenericArgumentEnvironment
+    ) -> [Int: [Int: UInt8]] {
+        guard let run = try? payloadRun(of: descriptor, in: image, environment: environment) else { return [:] }
+        let overflowCaseCount = descriptor.numberOfEmptyCases - run.count
+        let tagByteCount = overflowCaseCount > 0
+            ? Self.enumTagCounts(payloadSize: payloadSize, emptyCaseCount: overflowCaseCount, payloadCaseCount: 1).numTagBytes
+            : 0
+        var patternsByCaseIndex: [Int: [Int: UInt8]] = [:]
+        for index in 0 ..< min(run.count, descriptor.numberOfEmptyCases) {
+            guard let pattern = try? run.pattern(at: index) else { continue }
+            var fixedBytes = Dictionary(uniqueKeysWithValues: pattern.bytes.map { ($0.offset, $0.value) })
+            for tagByteIndex in 0 ..< tagByteCount {
+                fixedBytes[payloadSize + tagByteIndex] = 0
+            }
+            // The payload case comes first.
+            patternsByCaseIndex[index + 1] = fixedBytes
+        }
+        return patternsByCaseIndex
     }
 
     // MARK: - Layout formulas (ported from the Swift runtime EnumImpl)
@@ -478,5 +555,23 @@ extension StaticTypeLayoutResolver {
             numTagBytes = 4
         }
         return (numTagBytes, numTags)
+    }
+}
+
+private struct ProjectionAnswer {
+    let projection: EnumLayoutCalculator.LayoutResult
+    /// Where a tag byte goes, and what the explanation of a case spells out.
+    let payloadSize: Int
+    let payloadRun: ExtraInhabitantRun?
+
+    /// Whether both write every case as the same bytes of a value of the same size.
+    func hasSameCases(as other: ProjectionAnswer) -> Bool {
+        payloadSize == other.payloadSize
+            && projection.cases.count == other.projection.cases.count
+            && zip(projection.cases, other.projection.cases).allSatisfy { ownCase, otherCase in
+                ownCase.memoryChanges == otherCase.memoryChanges
+                    && ownCase.fixedBitMasks == otherCase.fixedBitMasks
+                    && ownCase.patternResolution == otherCase.patternResolution
+            }
     }
 }

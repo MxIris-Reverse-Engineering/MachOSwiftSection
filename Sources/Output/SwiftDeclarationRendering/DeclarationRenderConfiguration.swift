@@ -367,6 +367,13 @@ extension DeclarationRenderConfiguration {
     ///
     /// The returned ``SemanticString`` includes indentation and a trailing line break.
     @SemanticStringBuilder
+    package func vtableOffsetComment(slot: VTableSlot, label: String? = nil) -> SemanticString {
+        vtableOffsetComment(slotOffset: slot.offset, label: slot.base.qualifier(with: label))
+    }
+
+    /// The comment for a slot offset whose `label` already says what it is
+    /// counted from (``VTableOffsetBase/qualifier(with:)``).
+    @SemanticStringBuilder
     package func vtableOffsetComment(slotOffset: Int, label: String? = nil) -> SemanticString {
         indentString
         if let vtableOffsetTransformer {
