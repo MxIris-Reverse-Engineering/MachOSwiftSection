@@ -51,7 +51,7 @@ RV 能查一个类型的继承链、子类、遵守者，并画成跨镜像、�
   7. **同一镜像里限定名相同的两个私有协议当成一个**（步骤 6 重放基准时发现）：RV 按限定名找协议，后登记的盖掉先登记的。实例：SwiftUI 有两个都叫 `RootRendererHost` 的私有协议，`NSHostingView` 两个都遵守，祖先树里却是同一个出现两次，另一个从不出现。查遵守者时 RV 每个镜像只取其中一个协议的，库把同名的合在一起；两种都不对，步骤 9 一起改。
 - **索引一个镜像的开销**（Mac Studio Ultra，三条命令同时跑，粗量）：AppKit 的 ObjC 索引 4.2 秒，Foundation 的 ObjC 索引 2.4 秒，Foundation 的 Swift 遵守记录导出 2.3 秒，峰值内存都在 125 MB 以内。整个系统缓存要索引几千个镜像，没有实测。
 - **并行工作**：RV 的 `feature/generation-options-completion` 也改了 `RuntimeSwiftSection.swift`（+86 行，生成选项相关），不碰关系与配对的代码，2026-12-25 已合进 RV 的 `next`，本提案从它之后切分支。
-- **下游**：在 MachOKitUI、swift-disassembler、swift-decompiler、REAgent 的主检出里按相关符号名搜索，没有调用方；没有查它们的 worktree 与已发布版本。
+- **下游**：在已知的四个下游项目的主检出里按相关符号名搜索，没有调用方；没有查它们的 worktree 与已发布版本。
 
 ## 提议方案
 
@@ -75,7 +75,7 @@ RV 能查一个类型的继承链、子类、遵守者，并画成跨镜像、�
 
 **留在 RV 的**：按名字搜候选（带正则时间预算的匹配器属于全文搜索，还要匹配侧边栏的显示名）、进度、借用共享缓存镜像时的跨引擎拼接、线上消息。候选选出以后，「它代表哪个类型」交给图。
 
-**先搬后修。** 搬迁阶段以 RV 现有结果为准，差一条都算搬错；全部对上之后，再逐条修「前期调研」列出的第 1、2、3、5、7 处毛病，每处先有变红的测试。继承链那套重复实现在这一步删除。另外两处不搬，换上新表就没有了：第 4 处是读指针的错，新表两种读取器都读得对；第 6 处只是写法，图里统一用 runtime 名。所以搬迁时进程内基准只许差 `__C.CALayer` 那一行，其余逐条不变；离线基准重录一次，重录后与进程内基准只许差 `hierarchy` 一节。
+**先搬后修。** 搬迁阶段以 RV 现有结果为准，差一条都算搬错；全部对上之后，再逐条修「前期调研」列出的第 1、2、3、5、7 处毛病，每处先有变红的测试。继承链那套重复实现在这一步删除。另外两处不搬，换上新表就没有了：第 4 处是读指针的错，新表两种读取器都读得对；第 6 处只是写法，图里统一用 runtime 名。所以搬迁时进程内基准只许差 `__C.CALayer` 那一行，其余逐条不变；离线基准随步骤 7、8 各重录一次，步骤 8 之后与进程内基准只许差 `hierarchy` 一节。
 
 **命令行：**
 
@@ -117,7 +117,7 @@ RV 能查一个类型的继承链、子类、遵守者，并画成跨镜像、�
 | **MachOObjCSection** | | | | |
 | `Sources/ObjCIndexing/ObjCRelationshipTable.swift` | 新增 | 单镜像关系表与它的构造器 | ObjC 事实归 MOS | 2 |
 | `Sources/ObjCIndexing/ObjCInterfaceIndexer.swift` | 修改 | `init` 加 `recordsRelationships`，`prepare()` 走查时记录，新增 `relationshipTable` | 点名才建 | 2 |
-| `Sources/ObjCIndexing/ObjCRelationshipTable.swift` | 修改 | 加一个查询：本镜像的分类给某个类加了哪些协议 | 祖先树要并入别的镜像加的遵守 | 9 |
+| `Sources/ObjCIndexing/ObjCRelationshipTable.swift` | 修改 | 加 `categoryAdoptedProtocolNames(ofClassNamed:)` 与 `categoryAdopterNames`：本镜像的分类给某个类加了哪些协议、给哪些类加了协议 | 祖先树要并入别的镜像加的遵守 | 9 |
 | `Tests/ObjCIndexingTests/ObjCRelationshipTableTests.swift` | 新增 | 从 RV 移来的等价性质，加「默认不建」 | 固定行为 | 2 |
 | `Documentations/`（提案索引、0003 的后续链接、索引层实现说明、术语表） | 修改 | 说明表为什么又回来、怎么用 | 0003 的结论被修订 | 14 |
 | **MachOSwiftSection** | | | | |
@@ -232,11 +232,17 @@ public struct ObjCRelationshipTable: Sendable {
     /// In `__objc_classlist` and `__objc_protolist` order.
     public var classNames: [String] { get }
     public var protocolNames: [String] { get }
+    /// The classes, whichever image declares them, that a category of this image
+    /// makes adopt a protocol.
+    public var categoryAdopterNames: [String] { get }
 
     public func containsClass(named className: String) -> Bool
     public func isSwiftStableClass(named className: String) -> Bool
     public func superclassName(ofClassNamed className: String) -> String?
     public func adoptedProtocolNames(ofClassNamed className: String) -> [String]
+    /// The protocols this image's categories make the class adopt, whichever
+    /// image declares the class.
+    public func categoryAdoptedProtocolNames(ofClassNamed className: String) -> [String]
     /// `nil` when the image carries no copy of the protocol.
     public func adoptedProtocolNames(ofProtocolNamed protocolName: String) -> [String]?
     /// The class's superclasses past the last one this image declares, nearest
@@ -444,7 +450,7 @@ public struct TypeRelationshipsRequest: Sendable, Equatable {
     public func run(output: some SwiftSectionOutput) async throws
 }
 
-public enum TypeRelationshipsRequestError: Error, Sendable, Equatable {
+public enum TypeRelationshipsRequestError: Error, LocalizedError, Sendable, Equatable {
     case typeNotFound(name: String, searchedImagePaths: [String])
     /// An image to search besides the request's own could not be read.
     case searchImageNotReadable(MachOSource, reason: String)
@@ -487,8 +493,8 @@ JSON 是一个对象：`formatVersion`、`searchedImagePaths`、`results`；每�
 ### 下游影响
 
 - RV：步骤 7、8、10 改写，步骤 14 改钉。
-- `swift-section` 用户：多两个子命令；已有命令的输出逐字节不变。
-- MachOKitUI、swift-disassembler、swift-decompiler、REAgent：不用改。
+- `swift-section` 用户：多两个子命令；已有命令的输出逐字节不变，只有一个例外：类型全都不可复制的镜像（只有 `__swift5_types2`），`dump` 与 `interface` 原来一个类型都读不出，现在读得出。
+- 已知的另外四个下游项目：不用改。
 
 ### 文档与示例
 
@@ -509,7 +515,7 @@ Release note 要写：`swift-section` 新增 `hierarchy` 与 `relationships`；�
      - 进程内与离线两种读取器各录一份
      - 锚点覆盖 ObjC 类、注册给 ObjC 的 Swift 类、泛型父类、ObjC 协议、`@objc` 协议、Swift 协议、struct
      - 每个锚点录祖先树、后代树、直接子类、遵守者、父类链、配对，另录一组限定镜像的查询
-     - 「前期调研」的前四处毛病各有一条用例，写明现在的错误结果；后两处录在快照里
+     - 「前期调研」的前四处毛病各有一条用例，写明现在的错误结果；第 5、6 处录在快照里（第 7 处到步骤 6 才发现，用例随步骤 9 补）
      - 快照只在录制时的 macOS 版本上比较，别的版本上取消并报警告
    - 验收：未改实现的 `next` 上跑该套件两遍 → 退出码 0，两遍的快照文件逐字节相同
    - 证据：`swift test --filter RelationshipBaselineTests` 录制之后又跑两遍，退出码都是 0，各 5 个用例，六份快照逐字节未变；故意改坏一份快照后退出码 1，指出文件、行号与差异
@@ -622,7 +628,7 @@ C2. **检查点：搬迁完成且没有变慢变大** —— 依赖：步骤 7�
       - 镜像的 ObjC 一侧没读全时在 stderr 上报，写明漏了哪个列表、几条
       - 没有 ObjC 元数据的镜像（例如内核）也能查，不会停掉进程
       - 同名类型全部列出，各标镜像
-    - 验收：`swift run swift-section hierarchy NSButton --uses-system-dyld-shared-cache -n AppKit` → 末行为 `NSObject  libobjc.A.dylib`，退出码 0
+    - 验收：`swift run swift-section hierarchy NSButton --uses-system-dyld-shared-cache -n AppKit` → 末行为 `NSObject   libobjc.A.dylib`，退出码 0
     - 证据：退出码 0，末行 `NSObject   libobjc.A.dylib`；协议、struct、`--protocols`、`--json` 各跑过一次，不存在的类型退出码 1。`SwiftSectionKitTests`、`SwiftSectionCommandTests` 与守卫套件退出码 0，改坏七处都有用例变红。release 构建查 `NSButton` 4.7 秒，`SwiftUI.NSHostingView` 10 秒、峰值 170 MB
 12. **`swift-section relationships`** —— `TypeRelationshipsRequest`、`RelationshipsCommand`
     - 依赖：9
@@ -650,7 +656,7 @@ C3. **检查点：同一个问题，RV 与命令行答案相同** —— 依赖�
     - 证据：同样五个镜像，release 构建的命令行对照 RV 核心包录下的答案，退出码 0；20 个锚点、30 个问题（子类、细化协议、遵守者，最多的一个 771 条）没有一处不同。命令行另外列出 3 个声明镜像不在这五个里的类型，RV 造不出对象、照步骤 9 的规则不列
 
 14. **文档、skill、发版改钉** —— 各仓库的文档行与 `Package.swift`
-    - 依赖：C3、13
+    - 依赖：C3、11、13
     - 行为：skill 里写到的 flag 都能在 `--help` 里找到；两个库的模块清单与索引有新模块
     - 验收：MSS 全量测试（跳过 IntegrationTests）与渲染 A/B 通过，已有命令输出逐字节相同；RV 改钉后全新解析依赖能编过
     - 证据：（实现时填）
