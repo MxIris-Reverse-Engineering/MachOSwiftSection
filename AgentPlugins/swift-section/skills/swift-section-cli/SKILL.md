@@ -567,7 +567,7 @@ swift-section relationships NSControl --uses-system-dyld-shared-cache -n AppKit 
   error (1), before anything is indexed.
 - **`--search-entire-cache` answers for the whole system**: every image of the cache the named image
   comes from (which one you name does not matter then, but one is required), or for a standalone file
-  that file and the running system's cache. It takes minutes (7 to 9, and 650 MB of memory, for the
+  that file and the running system's cache. It takes minutes (7 to 9, and 600 MB of memory, for the
   4,115 images of macOS 27.2 on an M3 Ultra; longer on a slower Mac). Run it in the background, write the
   result with `-o`, and query the JSON instead of searching again. Together with `--search-image` it is
   a usage error (64). When a few images will do, name them instead.

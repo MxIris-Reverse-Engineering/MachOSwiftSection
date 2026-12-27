@@ -4137,7 +4137,7 @@
   - **往上查跟到依赖，往下查只搜点名的镜像**：父类链有尽头，子类没有。`relationships` 默认只搜一个镜像，可追加，也可搜整个 cache，输出写明搜过哪些，免得把「这个镜像里没有」读成「没有」。
 - **落地模块**：新模块 `TypeRelationships`；`SwiftIndexing`（`ClassInheritanceTable`、`MangledNameTable`、`ImageTableStorage`）、`SwiftObjCInterop`（`SwiftClassObjectIndex` 的运行时名表，`ClassHierarchyDumper` 废弃）、`SwiftSpecialization`（`IndexerConformanceProvider`）、`SwiftSectionKit` 的 `Relationships/`、`swift-section` 的 `hierarchy` 与 `relationships`；CI 名单加十一个套件，都不读系统文件。MachOObjCSection 的 `ObjCRelationshipTable`；RuntimeViewer 删掉自己的关系表与走查，改查图。
 - **文档**：新增 [TypeRelationships](Modules/TypeRelationships.md)；更新 [SwiftDeclarationIndexer](Modules/SwiftIndexing/SwiftDeclarationIndexer.md)、[ConformanceProvider](Modules/SwiftSpecialization/ConformanceProvider.md)、[ObjCClassHierarchy](Modules/SwiftObjCInterop/ObjCClassHierarchy.md)、[SwiftSectionKit](Modules/SwiftSectionKit.md) 与两份 `SwiftSectionKit` 指南、README、插件 skill。新术语：关系图与关系表、代表与另一面。
-- **验证**：每一步的命令与结果记在提案的「落地步骤」里。
+- **验证**：三个仓库的全量测试、渲染 A/B 与开销的数字在提案的「实测结果」，每一步的命令与结果在「落地步骤」。
 - **对应版本**：下一个版本。
 
 ## 维护约定
