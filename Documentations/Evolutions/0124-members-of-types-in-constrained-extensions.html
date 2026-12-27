@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Draft - 找回约束 extension 里的类型丢掉的成员</title>
+<title>0124 - 找回约束 extension 里的类型丢掉的成员</title>
 <style id="proposal-page-style">
 /* Evolution proposal page, shared style (style A, "Apple documentation").
    The source is ProposalPage.css next to the proposals. Pages do not link it: Quick Look
@@ -177,20 +177,19 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <div class="page">
 
 <header class="doc-header">
-  <p class="eyebrow"><span class="crumb">MachOSwiftSection</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
-  <h1><span class="proposal-number">Draft</span> 找回约束 extension 里的类型丢掉的成员</h1>
+  <p class="eyebrow"><span class="crumb">MachOSwiftSection</span><span class="crumb">Evolutions</span><span class="crumb">0124</span></p>
+  <h1><span class="proposal-number">0124</span> 找回约束 extension 里的类型丢掉的成员</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
+    <div><dt>状态</dt><dd><span class="status status-implemented">Implemented</span></dd></div>
     <div><dt>最后更新</dt><dd>2026-12-27</dd></div>
     <div><dt>项目类型</dt><dd>库</dd></div>
-    <div><dt>原文</dt><dd><code>draft-members-of-types-in-constrained-extensions.md</code></dd></div>
+    <div><dt>原文</dt><dd><code>0124-members-of-types-in-constrained-extensions.md</code></dd></div>
   </dl>
 </header>
 
 <nav class="toc" aria-label="目录">
   <ol>
     <li><a href="#summary">摘要</a></li>
-    <li><a href="#decide">要你定</a></li>
     <li><a href="#motivation">动机</a></li>
     <li><a href="#proposal">提议方案</a></li>
     <li><a href="#architecture">架构图</a></li>
@@ -210,14 +209,6 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="summary">
 <h2>摘要</h2>
 <p>在带约束的 extension 里声明的类型，<code>interface</code> 与 <code>dump</code> 会漏掉它的方法、初始化器和计算属性，类型体里只剩存储字段。Foundation 的 <code>Measurement.FormatStyle.ByteCount</code> 就少了公开的 <code>init</code> 与 <code>format(_:)</code>。改好之后这些成员照常印在类型体里；<code>dump</code> 还找回了给 C 类型写的 extension 成员。</p>
-</section>
-
-<section id="decide">
-<h2>要你定</h2>
-<div class="callout">
-<p class="callout-title">看过后收尾</p>
-<p>四步与检查点都通过，已合进本地 <code>next</code>，没有推送。没有别的未决问题。</p>
-</div>
 </section>
 
 <section id="motivation">
@@ -562,7 +553,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <h2>实测结果</h2>
 <p>环境：Ultra，macOS 27.2.1，Xcode 27.2。</p>
 <ul>
-<li><strong>全量测试</strong>：<code>swift test --skip IntegrationTests</code> 在 <code>48b6ac74</code> 上 2,805 条、480 个 suite 全过，1 条登记过的已知问题。
+<li><strong>全量测试</strong>：<code>swift test --skip IntegrationTests</code> 在 <code>48b6ac74</code> 上 2,805 条、480 个 suite 全过，1 条登记过的已知问题。合进 <code>next</code> 之后，在合并提交 <code>376019f7</code> 上又跑一遍，2,862 条、491 个 suite 全过。
 </li>
 <li><strong>离线对比</strong>（release CLI，系统 cache 的七个框架加 macOS 26.6 的 SwiftUICore、AppIntents，注释选项全开）：没有任何成员消失。
 <div class="table-wrap">
@@ -606,7 +597,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="log">
 <h2>决策日志</h2>
 <details>
-<summary>12 条，最近一条：实现完成，待用户看过后收尾</summary>
+<summary>13 条，最近一条：状态改为 Implemented，编号取 0124</summary>
 <div class="details-body">
 <div class="table-wrap">
 <table>
@@ -624,6 +615,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <tr><td class="numeric">2026-12-27</td><td>搬过模块的类型不在本次修</td><td>放宽比较会认错别的模块的同名类型，正确的修法要改描述符一侧，见后续项</td></tr>
 <tr><td class="numeric">2026-12-27</td><td>特化定义不取成员写成明确规则</td><td>审查指出放宽后 <code>Box&lt;Int&gt;</code> 会印出 <code>init(value: A)</code>；原来的「不取」只是名字碰巧对不上</td></tr>
 <tr><td class="numeric">2026-12-27</td><td>实现完成，待用户看过后收尾</td><td>四步与检查点都通过；审查三轮，第 3 轮的修复没有再审</td></tr>
+<tr><td class="numeric">2026-12-27</td><td>状态改为 Implemented，编号取 0124</td><td>用户批准推送，已合进 <code>next</code>。不配使用指南，比较规则写在配套的实现说明里；没有新术语</td></tr>
 </tbody>
 </table>
 </div>

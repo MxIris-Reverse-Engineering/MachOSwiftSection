@@ -95,7 +95,7 @@ let memberSymbols = symbolIndexStore.memberSymbols(
 
 > 解析**某一个**类型的成员、信息、属性，必须用带 node 的重载：`memberSymbols(of:for:node:in:)`、`methodDescriptorMemberSymbols(of:for:node:in:)`、`objcThunkMemberSymbols(of:for:node:in:)`、`specializedInitializerSymbols(of:for:node:in:)`、`typeInfo(for:node:in:)`、`thunkAttributeMembers(of:for:node:in:)`。只带名字的那几个重载会故意把所有子桶摊平，只用于「所有打印成这个名字的类型」这种聚合查询。
 
-**带 node 的重载按「是不是同一个声明」找，不按结构相等。** 约束 extension 里声明的类型，符号和描述符对外层 extension 的写法有七种不同（提案 [`members-of-types-in-constrained-extensions`](../../../Evolutions/draft-members-of-types-in-constrained-extensions.md)）：
+**带 node 的重载按「是不是同一个声明」找，不按结构相等。** 约束 extension 里声明的类型，符号和描述符对外层 extension 的写法有七种不同（提案 [0124](../../../Evolutions/0124-members-of-types-in-constrained-extensions.md)）：
 
 | 情形 | 符号 | 描述符 |
 |---|---|---|

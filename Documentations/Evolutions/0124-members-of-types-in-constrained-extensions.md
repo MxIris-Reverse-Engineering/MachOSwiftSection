@@ -1,12 +1,12 @@
-# Draft - 找回约束 extension 里的类型丢掉的成员
+# 0124 - 找回约束 extension 里的类型丢掉的成员
 
-- **状态**: In Progress
+- **状态**: Implemented
 - **作者**: JH
 - **创建日期**: 2026-12-26
 - **最后更新**: 2026-12-27
 - **所属愿景**: 无
 - **关联提案**: 无。排在 2026-12-25 代码库体检的修复之后，用到它写的同一声明比较
-- **实现分支 / PR**: `feature/members-of-types-in-constrained-extensions`，从 `next` 切出
+- **实现分支 / PR**: `feature/members-of-types-in-constrained-extensions`，从 `next` 切出，已合进 `next`
 - **配套文档**: [SwiftSymbolIndexStore](../Internal/Modules/SwiftSymbols/SwiftSymbolIndexStore.md#解析某一个类型必须用带-node-的重载)
 - **网页版**: 同目录同名的 `.html`
 
@@ -249,7 +249,7 @@ C1. **检查点：系统库的公开成员回来了**（通过） —— 依赖�
 
 环境：Ultra，macOS 27.2.1，Xcode 27.2。
 
-- **全量测试**：`swift test --skip IntegrationTests` 在 `48b6ac74` 上 2,805 条、480 个 suite 全过，1 条登记过的已知问题。
+- **全量测试**：`swift test --skip IntegrationTests` 在 `48b6ac74` 上 2,805 条、480 个 suite 全过，1 条登记过的已知问题。合进 `next` 之后，在合并提交 `376019f7` 上又跑一遍，2,862 条、491 个 suite 全过。
 - **离线对比**（release CLI，系统 cache 的七个框架加 macOS 26.6 的 SwiftUICore、AppIntents，注释选项全开）：没有任何成员消失。
 
   | 框架 | `interface` 多出的行 | `dump` 多出的行 | 找回的例子 |
@@ -290,3 +290,4 @@ C1. **检查点：系统库的公开成员回来了**（通过） —— 依赖�
 | 2026-12-27 | 搬过模块的类型不在本次修 | 放宽比较会认错别的模块的同名类型，正确的修法要改描述符一侧，见后续项 |
 | 2026-12-27 | 特化定义不取成员写成明确规则 | 审查指出放宽后 `Box<Int>` 会印出 `init(value: A)`；原来的「不取」只是名字碰巧对不上 |
 | 2026-12-27 | 实现完成，待用户看过后收尾 | 四步与检查点都通过；审查三轮，第 3 轮的修复没有再审 |
+| 2026-12-27 | 状态改为 Implemented，编号取 0124 | 用户批准推送，已合进 `next`。不配使用指南，比较规则写在配套的实现说明里；没有新术语 |

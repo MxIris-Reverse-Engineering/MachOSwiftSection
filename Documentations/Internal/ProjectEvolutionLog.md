@@ -4084,7 +4084,7 @@
 - **关联文档**：[CodebaseAudit20261225](Reviews/CodebaseAudits/CodebaseAudit20261225.md)、[PrinterNodeKindParity](PrinterNodeKindParity.md)、[ClassDumper](Modules/SwiftDump/ClassDumper.md)、[GenericArgumentSubstitution](GenericArgumentSubstitution.md)
 - **对应版本**：0.29.0 之后，未发版
 
-## 2026-12-26 单独文件里排在零填充内存之后的目标
+## 184. 单独文件里排在零填充内存之后的目标
 
 - **时间段**：2026-12-26，本库 `fix/late-segment-relative-offsets-implementation` 与 MachOObjCSection `fix/late-segment-method-lists-implementation`。在 JHs-Mac-Studio-Ultra 上写与测。显而易见的 bug 修复，没有提案。
 - **动机**：Xcode 自带的 GameServices 把 `__DATA_DIRTY` 排在 `__DATA` 后面，而 `__DATA` 末尾有一段零填充内存：它占地址，不占文件字节。从那里往后，「离镜像起点多远」就不再等于「在文件的哪个位置」。本库有两处把前者当成了后者，读到别的函数、或者读不出来。dyld cache 与进程内读取不受影响，它们只有一种算法。
@@ -4098,7 +4098,7 @@
 - **关联文档**：[SelfContainedABILayer](SelfContainedABILayer.md)，MachOKitExtensions 的 `Documentations/Internal/ReadingContextAbstraction.md`。没有新术语；命令行没有变化，插件 skill 不用改。
 - **对应版本**：0.29.0 之后，未发版
 
-## 2026-12-26 离线算出 `nil` 的具体字节
+## 185. 离线算出 `nil` 的具体字节
 
 - **时间段**：2026-12-26，`feature/optional-none-encoding`。在 JHs-Mac-Studio-Ultra 上写与测。提案 [draft-optional-none-encoding](../Evolutions/draft-optional-none-encoding.md)。
 - **动机**：swift-decompiler 要把「和某个数比」还原成 `if let` / `== nil`，需要知道 `Optional<T>` 靠哪几个字节区分 `nil`、`nil` 是什么值。静态布局引擎只数得出 extra inhabitant 有几个，不知道是哪些取值，离线的枚举布局注释因此写着「fixed bytes: not computed」。
@@ -4113,7 +4113,7 @@
 - **验证**：标准库、Foundation、SwiftUICore 的全部非泛型 struct 与枚举答出 4,131 个，与运行时的 value witness 不符的 0 个；Foundation 与 SwiftUICore 的输出里 96 处「not computed」全部有了具体字节，默认输出逐字节不变。
 - **对应版本**：0.29.0 之后，未发版
 
-## 2026-12-26 找回约束 extension 里的类型丢掉的成员
+## 186. 找回约束 extension 里的类型丢掉的成员
 
 - **时间段**：2026-12-26，`feature/members-of-types-in-constrained-extensions`。在 JHs-Mac-Studio-Ultra 上写与测。
 - **动机**：修体检发现时撞见的老问题，至少从 0.24.0 起就有：在带约束的 extension 里声明的类型，`interface` 与 `dump` 只印存储字段。Foundation 的 `Measurement.FormatStyle.ByteCount` 少了公开的 `init` 与 `format(_:)`，输出里没有任何提示。
@@ -4122,7 +4122,7 @@
   - **只放宽查找，不动名字和键**：`TypeName`、extension 头、ABI 快照的键都不变，快照里只会多出成员。
   - **`dump` 的查找名改按索引的键印**：原来的印法带着 extension 的签名、不带 `__C`，这类类型在 `dump` 里连桶都找不到；导入的 ObjC 类的 extension 里的类型也因此一并找回。
 - **落地模块**：`SwiftSymbols`、`SwiftDeclaration`、`SwiftDump`。
-- **关联文档**：[提案](../Evolutions/draft-members-of-types-in-constrained-extensions.md)、[SwiftSymbolIndexStore](Modules/SwiftSymbols/SwiftSymbolIndexStore.md)
+- **关联文档**：提案 [0124](../Evolutions/0124-members-of-types-in-constrained-extensions.md)、[SwiftSymbolIndexStore](Modules/SwiftSymbols/SwiftSymbolIndexStore.md)
 - **对应版本**：0.29.0 之后，未发版
 
 ## 维护约定
