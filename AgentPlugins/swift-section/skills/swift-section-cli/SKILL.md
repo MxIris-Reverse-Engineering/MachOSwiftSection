@@ -53,7 +53,7 @@ Flags added comparatively late, and therefore worth checking: `--emit-header`,
 `objc interface --swift`, `interface --no-existential-any` / `dump --disable-existential-any`,
 `interface --expand-macros`, and after 0.26.0
 `--multiline-types` / `--maximum-line-width` on `dump` and `interface` and
-`objc interface --mark-sdk-swift-names`, and after 0.29.0 the `hierarchy` and
+`objc interface --mark-sdk-swift-names`, and from 0.30.0 the `hierarchy` and
 `relationships` subcommands. Going the other way, 0.29.0 removed the `refs` and
 `symbolicate` subcommands, which 0.24.0 through 0.28.1 list; an older build still has them, but
 this skill no longer covers them.
@@ -358,10 +358,11 @@ swift-section evolution 17.0.json 18.0.json /path/Foo --labels 17.0,18.0,26.0
   accessor is one of its accessors now, so an old baseline would report every property that has
   one as changed. Formats 8 through 12 only ever existed on the development branch, between those
   changes.
-  Format 14 (after 0.29.0) rejects every earlier baseline: an image of an iOS or watchOS device's
+  Format 14 rejects every earlier baseline: an image of an iOS or watchOS device's
   cache is read with the names in the cache's `.symbols` file now, so its private types carry their
   discriminators and its unexported protocols' requirements their names, and an old baseline would
-  report each of them as removed and added.
+  report each of them as removed and added. Format 15 rejects those too: several members that
+  used to go missing are recorded now. 0.30.0 is the first release with either.
 
 ## 8. `--resolve-c-module-names` and `--resolve-moved-type-modules` (interface, macOS only)
 

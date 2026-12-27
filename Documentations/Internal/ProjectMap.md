@@ -128,10 +128,10 @@ SwiftDeclaration                        shared declaration model: Model/ (public
 
 ## 在做的事
 
+- **0.30.0（2026-12-27）**：[类型关系查询下沉](../Evolutions/0126-type-relationship-queries.md)（提案 0126，`swift-section hierarchy` 与 `relationships`，新 product `TypeRelationships`）、[进程内从磁盘文件读 accessor thunk](../Evolutions/0123-in-process-accessor-thunks-from-file.md)（0123）、[找回约束 extension 里的类型丢掉的成员](../Evolutions/0124-members-of-types-in-constrained-extensions.md)（0124）、[离线算出 `nil` 的具体字节](../Evolutions/0125-optional-none-encoding.md)（0125），以及 2026-12-25 体检的 18 条修复。配套 MachOObjCSection 0.10.109。
 - **0.29.0（2026-12-22）**：0.28.0（2026-12-01）之后的工作，包括提案 0116（dump 沿 witness 找到实现、列出它引用的函数与类型，已随反汇编移出本仓库，dump 只留注入口）、[提案 0117](../Evolutions/0117-fixture-walk-snapshots.md)（ABI 测试改成遍历 fixture 记快照、fixture 测试时现编）、提案 0118（函数清单与带注解的反汇编，即 `functions` / `disassemble` 子命令，已移出本仓库），以及 `objc evolution --interface` 把 struct ivar 的变化标到各字段上（随 MachOObjCSection 0.10.103）。
 - **也随 0.29.0 发出**：[提案 0119](../Evolutions/0119-outlined-accessor-thunks.md)（读出被 machine outliner 拆开的 accessor thunk）已合进 `next`，配套的 MachOKitExtensions 3.7.0 已发布，`next` 的下限是 `from: "3.7.0"`。
 - **等批准**：[静态布局引擎读取 accessor thunk 背后的字段类型](../Evolutions/draft-static-layout-through-accessor-thunks.md)（2026-09-16 起草，没开始实现）。
-- **已合进 `next`、等下一次发版**：[进程内从磁盘文件读 accessor thunk](../Evolutions/0123-in-process-accessor-thunks-from-file.md)（提案 0123，2026-12-23 落地；RuntimeViewer 改钉到新版本后，泛型 View 的 `Body` 才会显示出来）；[找回约束 extension 里的类型丢掉的成员](../Evolutions/0124-members-of-types-in-constrained-extensions.md)（提案 0124，2026-12-27 落地）。
 - **跨仓库进行中**：嵌套坐标字段的精确访问大小，由 swift-decompiler 维护唯一的提案（链接见 [提案索引](../Evolutions/README.md)）。
 - **开着的 PR**：没有。没合进 `next` 的远端分支有三条：`feature/device-cache-local-symbols`（真机 cache 里 helper 名字的来源，2026-12-22 还在推进）、`feature/annotated-disassembly-exceptions-and-branch-sources`（内容已随反汇编移到 swift-disassembler），以及只多了发版合并提交的 `origin/main`。
 - **开着的 issue**：没有（2026-12-22）。最近关掉的：#83（SnippetUI 等框架生成 interface 时卡住，0.12.0 修好）、#137（成员只剩 `@objc` thunk 时被丢掉，0.25.0 修好），#99、#139、#140 随 0.29.0 修好。

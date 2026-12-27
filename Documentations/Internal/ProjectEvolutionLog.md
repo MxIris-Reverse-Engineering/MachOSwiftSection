@@ -4053,7 +4053,7 @@
   - **给常量 metadata 起名只解那一个名字**：以前为它建整个镜像的反混淆索引，SwiftUI 要两秒。
 - **落地模块**：`SwiftThunkAnalysis`（`LoadedImageFile`、`MetadataNaming`、`MachOThunkEnvironment`）、`SwiftDeclarationRendering`（`AccessorThunkReferenceReader`、`LoadedImageThunkAnswers`、`InProcessAccessorFunctionResolution`、`Node+OpaqueType`）、`Package.swift`（MachOKit 下限 0.55.107）、CI 的单线程池步骤。
 - **文档**：[AccessorThunkResolutionExplained](AccessorThunkResolutionExplained.md)「进程内怎么读」重写，[AccessorFunctionReferenceRendering](AccessorFunctionReferenceRendering.md)、[OpaqueTypeResolutionProgress](OpaqueTypeResolutionProgress.md) 改正写反的两处，[SwiftDeclarationRendering](Modules/SwiftDeclarationRendering.md) 与 [SwiftThunkAnalysis](Modules/SwiftThunkAnalysis.md) 登记新类型，`AGENTS.md` 补三条约定。没有新术语；`swift-section` 的行为不变，插件 skill 不用改。
-- **对应版本**：下一个版本。
+- **对应版本**：0.30.0。
 
 ## 182. 存储属性也带上 `@objc`
 
@@ -4067,7 +4067,7 @@
   - **导出判定改读字段的 `attributes`**，不再各自查一遍 `To` 符号：符号被剥掉时，方法表那一档的证据它原来看不到。
 - **落地模块**：`SwiftDeclaration`（`FieldDefinition`、`ObjCMemberMatcher`、`ThunkAttributeMatcher`、`TypeDefinition` 的索引步骤）、`SwiftPrinting`（字段打印、`@Observable` 折叠、`+ExportFilter`、`ObjCImplementingSwiftMembers`）、`SwiftDump`（`ClassDumper`）。
 - **文档**：[ObjCMemberRecovery](ObjCMemberRecovery.md)、[InterfaceHeaderAndExportStatusAnnotations](InterfaceHeaderAndExportStatusAnnotations.md)、[TypeDefinition](Modules/SwiftDeclaration/TypeDefinition.md)。没有新术语；插件 skill 没有写到这一点，不用改。
-- **对应版本**：下一个版本。
+- **对应版本**：0.30.0。
 
 ## 183. 修复 2026-12-25 代码库体检的 18 条发现
 
@@ -4082,7 +4082,7 @@
   - **「不是存储属性的访问器」只在类型能断定不同时才判**：优化后存储属性自己的访问器会消失，剩下的同名计算属性只能靠类型认；字段记录与符号对同一类型的写法可能不同，所以只比普通具名类型的名字，其余照旧归给字段。判错的代价不对称：漏判少印一个计算属性，错判会把存储属性印两遍。
 - **落地模块**：`MachOSwiftSection`、`SwiftInspection`、`SwiftLayout`、`SwiftThunkAnalysis`、`SwiftDeclaration`、`SwiftIndexing`、`SwiftDeclarationRendering`、`SwiftPrinting`、`SwiftDump`、`SwiftDiffing`。
 - **关联文档**：[CodebaseAudit20261225](Reviews/CodebaseAudits/CodebaseAudit20261225.md)、[PrinterNodeKindParity](PrinterNodeKindParity.md)、[ClassDumper](Modules/SwiftDump/ClassDumper.md)、[GenericArgumentSubstitution](GenericArgumentSubstitution.md)
-- **对应版本**：0.29.0 之后，未发版
+- **对应版本**：0.30.0。
 
 ## 184. 单独文件里排在零填充内存之后的目标
 
@@ -4096,7 +4096,7 @@
   - **留给上游的一处**：cache 镜像的偏移与真实地址数值范围重叠（共享区比它的起始地址还大），MachOKitExtensions 的 `Pointer.resolve` 却把偏移交给收地址的 `resolveOffset(at:)`，靠「这个数不落在任何映射里」才对。没有见到真实例子，本库这边已改成不依赖它。
 - **落地模块**：`MachOSwiftSection`、`SwiftInspection`、`SwiftObjCInterop`、`SwiftThunkAnalysis`、`SwiftDeclaration`、`SwiftDeclarationRendering`、`SwiftDump`。
 - **关联文档**：[SelfContainedABILayer](SelfContainedABILayer.md)，MachOKitExtensions 的 `Documentations/Internal/ReadingContextAbstraction.md`。没有新术语；命令行没有变化，插件 skill 不用改。
-- **对应版本**：0.29.0 之后，未发版
+- **对应版本**：0.30.0。
 
 ## 185. 离线算出 `nil` 的具体字节
 
@@ -4111,7 +4111,7 @@
 - **落地模块**：`SwiftLayout`（`ExtraInhabitantBridge`、`ExtraInhabitantRun`、`FixedBytePattern`、`StoredFieldRecords`、`StaticLayoutCalculator+OptionalLayout`、`StaticTypeLayoutResolver`、`GenericArgumentEnvironment`、`EnumLayoutBridge`）、`SwiftInspection`（投影说明的措辞）、`SwiftSectionFixtureSupport`（`ExtraInhabitantWitness`）。
 - **文档**：[RuntimeEnumCaseProjection](RuntimeEnumCaseProjection.md) 第 4 节、[StaticTypeLayoutResolver](Modules/SwiftLayout/StaticTypeLayoutResolver.md)、[StaticLayoutCalculator](Modules/SwiftLayout/StaticLayoutCalculator.md)，公开的 [SwiftEnumLayout](../SwiftEnumLayout.md) 中英两份，插件 skill；不修的两条见 [ReviewAdjudications](ReviewAdjudications.md) A127、A128。
 - **验证**：标准库、Foundation、SwiftUICore 的全部非泛型 struct 与枚举答出 4,131 个，与运行时的 value witness 不符的 0 个；Foundation 与 SwiftUICore 的输出里 96 处「not computed」全部有了具体字节，默认输出逐字节不变。
-- **对应版本**：0.29.0 之后，未发版
+- **对应版本**：0.30.0。
 
 ## 186. 找回约束 extension 里的类型丢掉的成员
 
@@ -4123,7 +4123,7 @@
   - **`dump` 的查找名改按索引的键印**：原来的印法带着 extension 的签名、不带 `__C`，这类类型在 `dump` 里连桶都找不到；导入的 ObjC 类的 extension 里的类型也因此一并找回。
 - **落地模块**：`SwiftSymbols`、`SwiftDeclaration`、`SwiftDump`。
 - **关联文档**：提案 [0124](../Evolutions/0124-members-of-types-in-constrained-extensions.md)、[SwiftSymbolIndexStore](Modules/SwiftSymbols/SwiftSymbolIndexStore.md)
-- **对应版本**：0.29.0 之后，未发版
+- **对应版本**：0.30.0。
 
 ## 187. 类型关系查询下沉到库里
 
@@ -4138,7 +4138,19 @@
 - **落地模块**：新模块 `TypeRelationships`；`SwiftIndexing`（`ClassInheritanceTable`、`MangledNameTable`、`ImageTableStorage`）、`SwiftObjCInterop`（`SwiftClassObjectIndex` 的运行时名表，`ClassHierarchyDumper` 废弃）、`SwiftSpecialization`（`IndexerConformanceProvider`）、`SwiftSectionKit` 的 `Relationships/`、`swift-section` 的 `hierarchy` 与 `relationships`；CI 名单加十一个套件，都不读系统文件。MachOObjCSection 的 `ObjCRelationshipTable`；RuntimeViewer 删掉自己的关系表与走查，改查图。
 - **文档**：新增 [TypeRelationships](Modules/TypeRelationships.md)；更新 [SwiftDeclarationIndexer](Modules/SwiftIndexing/SwiftDeclarationIndexer.md)、[ConformanceProvider](Modules/SwiftSpecialization/ConformanceProvider.md)、[ObjCClassHierarchy](Modules/SwiftObjCInterop/ObjCClassHierarchy.md)、[SwiftSectionKit](Modules/SwiftSectionKit.md) 与两份 `SwiftSectionKit` 指南、README、插件 skill。新术语：关系图与关系表、代表与另一面。
 - **验证**：三个仓库的全量测试、渲染 A/B 与开销的数字在提案的「实测结果」，每一步的命令与结果在「落地步骤」。
-- **对应版本**：下一个版本。
+- **对应版本**：0.30.0。
+
+## 188. 0.30.0 发版，CI 搬到维护者的 Mac 上
+
+- **时间段**：2026-12-27，在 JHs-Mac-Studio-Ultra 上。用户批准直接收尾并依次发两个库的新版本：RuntimeViewer 3.1.0 要等类型关系查询下沉的这一版。CI 的改动是工具链调整，没有提案。
+- **动机**：0.29.0 之后攒下第 181–187 节。发版当天 GitHub 的 macOS 机器一下午都没分到，MachOObjCSection 0.10.108 的 CI 连着 9 次没跑成。
+- **关键决策**：
+  - **上游先发**：MachOObjCSection 0.10.109 带 `ObjCRelationshipTable`，本库下限抬到它。它的 `next` 上另有两批没发过版的功能（借用 struct 字段名、认出类型编码里的 C++ 结构），用户同意一起发；打标签前用它的 CI 所用的 Xcode 26.6 跑了测试，并确认已发布的 0.29.0 换上它仍能编过，因为 0.29.0 的依赖范围是开放的。
+  - **CI 与发版改跑自托管 runner**：做法、为什么 fork 的 PR 只是分流、怎么退回 GitHub 的机器，都写在 [FixtureTestingAndContinuousIntegration](FixtureTestingAndContinuousIntegration.md)。
+  - **ABI snapshot 格式从 13 到 15**：旧基线要重录，写进更新说明的 Breaking 一节。
+- **落地模块**：`.github/workflows/macOS.yml`、`.github/workflows/release.yml`、`Package.swift`（MachOObjCSection 下限 0.10.109）、版本号与两个 `plugin.json`、`Changelogs/0.30.0.md`、插件 skill 里的版本标注。
+- **文档**：[FixtureTestingAndContinuousIntegration](FixtureTestingAndContinuousIntegration.md)、[ProjectMap](ProjectMap.md)、`AGENTS.md`。没有新术语。
+- **对应版本**：0.30.0。
 
 ## 维护约定
 

@@ -304,7 +304,9 @@ extension Package.Dependency {
             // standalone file: a relative method list's names, every pointer of
             // an executable, and an ivar offset only the runtime fills in, which
             // now prints `offset: unknown` and not the bytes of another segment.
-            "0.10.108" ..< "0.11.0",
+            // 0.10.109 records an image's type relationships on request
+            // (`ObjCRelationshipTable`), which `TypeRelationships` reads.
+            "0.10.109" ..< "0.11.0",
         ),
     )
 }
