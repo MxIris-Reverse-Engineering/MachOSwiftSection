@@ -1,7 +1,7 @@
 # `SwiftDeclarationIndexer`
 
 > 类型参考文档（type reference），属于 [SwiftIndexing 模块](../SwiftIndexing.md)，随代码维护。读者：维护者。
-> 文件：`Sources/Declaration/SwiftIndexing/SwiftDeclarationIndexer.swift`、`SwiftDeclarationIndexer+ObjCImportedDefinitions.swift`。
+> 文件：`Sources/Declaration/SwiftIndexing/SwiftDeclarationIndexer.swift`、`SwiftDeclarationIndexer+ObjCImportedDefinitions.swift`；本文连带讲 `ClassInheritanceTable.swift`、`MangledNameTable.swift`、`ImageTableStorage.swift`。
 
 ## 它是什么
 
@@ -113,6 +113,21 @@ extension 没有描述符，**只能从成员符号反推**：向 `SwiftSymbolIn
 
 `removeSubIndexer(_:)` 是释放内存的手段：子 indexer 没人持有就 deinit，它建的缓存随之清掉。所以存进声明模型的 `DemangledSymbol` 必须先 detach，一个幸存的符号就能钉住整张 `SymbolTable`（`SymbolTableRetentionTests`）。
 
+## 按镜像的惰性表
+
+两张表从索引好的模型再推出来，`prepare()` 不建，第一次用到时各建一次：
+
+| 表 | 内容 | 入口 | 谁在读 |
+|---|---|---|---|
+| `ClassInheritanceTable` | 每个类的父类，分三种：没有父类（`.root`）、读不出（`.unreadable`，什么也证明不了）、有父类（`.inherits`）。父类带泛型实参时，绑定后的 mangled 名与泛型类本身的都给；从 ObjC 导入的另给 runtime 名 | `classInheritanceTable`（`package`） | `IndexerConformanceProvider` 的类层级、`SwiftRelationshipTable` |
+| `MangledNameTable` | 每个类型与协议的 mangled 名，两个方向都能查，没有描述符的 `@objc` 协议也在内 | `mangledNameTable`（`package`）；宿主用 SPI 的 `typeName(forMangledName:)`、`protocolName(forMangledName:)` | `SwiftRelationshipTable`、宿主 |
+
+- **只说本镜像**，子 indexer 的不在里面，所以挂上、摘下子 indexer 都不重建。要跨镜像的读者拿 `allClassInheritanceTableSources`：自己的在前，再是各层子 indexer 的，次序与 `allAllTypeDefinitions` 合并时相同；收集它不建任何表。
+- **一个 `ImageTableStorage` 代表索引的一个状态。** 重新 `prepare()` 换一个新的，从表里再推出东西的读者因此只比较存储的身份，就知道自己手里的还算不算数（[`ConformanceProvider`](../SwiftSpecialization/ConformanceProvider.md#类层级缓存) 就这样做）。
+- **建表先换到大栈，再拿锁**：每个声明都要 demangle、打印或 mangle，宿主可能在 512 KB 的协作线程上问。命中只短暂拿锁，不换线程。
+- mangled 名是 `mangleAsString(_:)` 的写法，不带 `$s`；remangler 不接受的名字两个方向都没有。
+- 读不出 class wrapper 的类发 `renderingDegraded`（source 为 `.subclassMap`），由声明它的镜像自己的 indexer 发，每张表一次。
+
 ## ObjC 导入声明的入口
 
 `+ObjCImportedDefinitions` 给出镜像里的 ObjC 类、category、协议「按 Swift 导入的样子」（提案 [0090](../../../Evolutions/0090-objc-imported-declarations.md)）。镜像可能定义上千个类，所以只给名字列表，定义按需造（`objcImportedClassDefinition(named:)` 等），每个第一次打印时索引自己；Swift 实现的类带上它的 Swift 定义和 extension。`objcClassRuntimeNamesExtendedInSwift` 列出本镜像 Swift 代码扩展过的 ObjC 类，宿主只需对这些类问 refined-for-Swift 成员（提案 [0096](../../../Evolutions/0096-swift-first-imported-declarations.md)）。
@@ -134,6 +149,8 @@ extension 没有描述符，**只能从成员符号反推**：向 `SwiftSymbolIn
 | `MemberIdentityRecoveryTests` | 手写重载与合成成员分开、两个文件里同名的 private 全局变量保持两个 |
 | `ObjCWrittenCategoryConformanceTests` | 纯 ObjC 镜像的 category 不产生 conformance extension；有 Swift 的镜像里两边采纳的协议在同一列表 |
 | `ObjCProtocolDefinitionIndexingTests` | Swift 声明的 `@objc` 协议在文件、进程内镜像、剥过符号的文件上读出同一个模型 |
+| `ClassInheritanceTableTests` | 父类的三种状态、父类的几个名字、表只含本镜像的类、重新索引后重建 |
+| `MangledNameTableTests` | 按 mangled 名查回类型与协议（含 `@objc` 协议、同名私有类型）、次序与 indexer 相同、重新索引后重建 |
 
 另有 `SymbolTableRetentionTests`（SwiftInterfaceTests）：存进模型的符号必须 detach。
 

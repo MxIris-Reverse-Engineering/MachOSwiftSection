@@ -50,7 +50,7 @@
 
 - **按全名 `name` 或 `declaredNameForTesting` 找定义，不用 `currentName`**：局部类型的 `currentName` 是外层函数签名的尾巴，曾把一个局部 `Hashable` 枚举当成第二个 `Int`（[ReviewAdjudications A52](../ReviewAdjudications.md)）。
 - **断言镜像级全局状态的套件要声明 `ExclusiveImageAccess`，碰同一镜像的每个套件也都要声明**：只声明一边什么都排斥不了；`.serialized` 只管同一容器内的顺序，不顶用。
-- **不要让 cooperative thread 不设超时地等一件自己也需要线程池才能完成的事**：CI runner 只有 3 核，2026-09-29 三个这样的测试卡死了整个测试进程。
+- **不要让 cooperative thread 不设超时地等一件自己也需要线程池才能完成的事**：当时的 CI runner 只有 3 核，2026-09-29 三个这样的测试卡死了整个测试进程。
 - **Swift Testing 的测试体跑在 512 KB 的 cooperative thread 上**：直接驱动 demangler 或打印器深递归的测试，自己包一层 `LargeStackTaskExecution.run`。
 - **`swift test` 进程从不校验 pointer authentication**，「arm64e 下套件通过」不算验证，要起真的 arm64e 子进程（`Arm64eSignedVWTPointerTests`）。
 - **SwiftFixture 不开 CoroutineAccessors**：它会改写每个属性的 accessor，几乎所有快照都要变；要 `…Twc` 的套件自己编 fixture。

@@ -8,6 +8,7 @@ import MachOSwiftSection
 import ObjCDump
 
 @_spi(Internals)
+@available(*, deprecated, message: "Use RelationshipGraph.superclassChain(of:) (TypeRelationships), which reads files as well as loaded images and answers for generic classes.")
 public struct ClassHierarchyDumper {
     public let machO: MachOImage
 

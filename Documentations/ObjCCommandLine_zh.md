@@ -232,10 +232,12 @@ swift-section objc evolution \
 
 ### 二、纯 Swift 类的 ivar 记录不可靠
 
-编译器给纯 Swift 类（名字形如 `_TtC8ModuleName9TypeName`）生成的 Objective-C 兼容记录里，
-`ivar_t.offset` 的值取决于怎么读：在进程里读到 0，从文件里读、做完 rebase 后是另一个值。个别 ivar
-在进程里读不到偏移，会被整条丢掉，所以两边的 ivar 条数也可能不同。带 `@objc(ExplicitName)` 的 Swift
-类用的是普通的 Objective-C ivar 记录，不受影响。纯 Swift 类的 ivar 偏移不要当准确值用。
+编译器给纯 Swift 类（名字形如 `_TtC8ModuleName9TypeName`）生成 Objective-C 兼容记录。个别 ivar
+在进程里读不到偏移，会被整条丢掉，所以在进程里读和从文件里读，ivar 条数可能不同。
+
+`// offset: unknown` 表示二进制里没有这个偏移：前面有大小可能随别的模块变的字段（例如 `UUID`）时，Swift
+编译器把后面字段的偏移留给运行时填。带 `@objc(ExplicitName)` 的 Swift 类也会有这样的 ivar。要这些偏移，用
+Swift 子命令的 `--emit-field-offsets`。0.29.0 及之前，从文件里读会把不相干的字节印成偏移。
 
 ### 三、基线快照不能跨格式版本使用
 

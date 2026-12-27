@@ -274,6 +274,138 @@ struct CommandRequestMappingTests {
         #expect(try EvolutionCommand.parse(flags + ["old.dylib", "new.dylib"]).makeRequest().report == expectedReport)
     }
 
+    // MARK: - hierarchy
+
+    @Test("hierarchy takes the type name, then the image, and defaults to text on the output")
+    func hierarchyDefaults() throws {
+        let request = try HierarchyCommand.parse(["NSButton", "--uses-system-dyld-shared-cache", "-n", "AppKit"]).makeRequest()
+        #expect(request == TypeHierarchyRequest(typeName: "NSButton", source: .systemDyldSharedCache(image: .name("AppKit"))))
+        #expect(!request.includesAdoptedProtocols)
+    }
+
+    @Test("hierarchy flags reach their fields")
+    func hierarchyFlags() throws {
+        let directoryPath = FileManager.default.temporaryDirectory.path
+        let request = try HierarchyCommand.parse([
+            "SwiftUI.View", "/tmp/Sample", "-a", "arm64e", "--dependency-search-path", directoryPath,
+            "--protocols", "--json", "--output-path", "out.json",
+        ]).makeRequest()
+        #expect(request == TypeHierarchyRequest(
+            typeName: "SwiftUI.View",
+            source: .file(path: "/tmp/Sample", architecture: .arm64e),
+            dependencySearchPaths: [DependencySearchPath(classifyingPath: directoryPath)],
+            includesAdoptedProtocols: true,
+            report: .json,
+            destination: .file(path: "out.json")
+        ))
+    }
+
+    @Test("hierarchy without a type name is a usage error, without an image the usual one")
+    func hierarchyRequiredArguments() throws {
+        #expect(throws: (any Error).self) { try HierarchyCommand.parse([]) }
+        let command = try HierarchyCommand.parse(["NSButton"])
+        #expect(performing: { _ = try command.makeRequest() }, throws: { error in
+            (error as? SwiftSectionCommandError)?.errorDescription?.hasPrefix("The filePath is required") == true
+        })
+    }
+
+    @Test("hierarchy rejects a search path that does not exist")
+    func hierarchyMissingSearchPath() throws {
+        #expect(throws: (any Error).self) {
+            try HierarchyCommand.parse(["NSButton", "/tmp/Sample", "--dependency-search-path", "/nonexistent/\(UUID().uuidString)"])
+        }
+    }
+
+    // MARK: - relationships
+
+    @Test("relationships takes the type name, then the image, and searches that image alone")
+    func relationshipsDefaults() throws {
+        let request = try RelationshipsCommand.parse(["NSView", "--uses-system-dyld-shared-cache", "-n", "AppKit"]).makeRequest()
+        #expect(request == TypeRelationshipsRequest(typeName: "NSView", source: .systemDyldSharedCache(image: .name("AppKit"))))
+        #expect(request.searchScope == .images(additional: []))
+        #expect(!request.isRecursive)
+    }
+
+    @Test("relationships flags reach their fields, --architecture the files to search as well")
+    func relationshipsFlags() throws {
+        let request = try RelationshipsCommand.parse([
+            "SwiftUI.View", "/tmp/Sample", "-a", "arm64e", "--search-image", "./Kit", "--search-image", "/tmp/Other",
+            "--recursive", "--json", "--output-path", "out.json",
+        ]).makeRequest()
+        #expect(request == TypeRelationshipsRequest(
+            typeName: "SwiftUI.View",
+            source: .file(path: "/tmp/Sample", architecture: .arm64e),
+            searchScope: .images(additional: [.file(path: "./Kit", architecture: .arm64e), .file(path: "/tmp/Other", architecture: .arm64e)]),
+            isRecursive: true,
+            report: .json,
+            destination: .file(path: "out.json")
+        ))
+    }
+
+    @Test("--search-image without a slash names an image of the cache searched")
+    func relationshipsSearchImageNames() throws {
+        let systemCacheRequest = try RelationshipsCommand.parse([
+            "NSView", "--uses-system-dyld-shared-cache", "-n", "AppKit", "--search-image", "SwiftUI", "--search-image", "/usr/lib/libobjc.A.dylib",
+        ]).makeRequest()
+        #expect(systemCacheRequest.searchScope == .images(additional: [
+            .systemDyldSharedCache(image: .name("SwiftUI")),
+            .file(path: "/usr/lib/libobjc.A.dylib", architecture: nil),
+        ]))
+
+        let cacheFileRequest = try RelationshipsCommand.parse([
+            "NSView", "/tmp/dyld_shared_cache_arm64e", "--dyld-shared-cache", "-n", "AppKit", "--search-image", "SwiftUI",
+        ]).makeRequest()
+        #expect(cacheFileRequest.searchScope == .images(additional: [
+            .dyldSharedCache(cachePath: "/tmp/dyld_shared_cache_arm64e", image: .name("SwiftUI")),
+        ]))
+    }
+
+    @Test("--search-image by name beside a file is a usage error that says to pass a path")
+    func relationshipsSearchImageNameBesideAFile() {
+        #expect(performing: { try RelationshipsCommand.parse(["NSView", "/tmp/Sample", "--search-image", "Kit"]) }, throws: { error in
+            RelationshipsCommand.exitCode(for: error) == .validationFailure
+                && RelationshipsCommand.message(for: error).contains("--search-image Kit")
+                && RelationshipsCommand.message(for: error).contains("./Kit")
+        })
+    }
+
+    @Test("--search-entire-cache searches the cache the image comes from, or a file and the system's")
+    func relationshipsSearchEntireCache() throws {
+        for arguments in [
+            ["NSView", "--uses-system-dyld-shared-cache", "-n", "AppKit", "--search-entire-cache"],
+            ["NSView", "/tmp/dyld_shared_cache_arm64e", "--dyld-shared-cache", "-n", "AppKit", "--search-entire-cache"],
+            ["NSView", "/tmp/Sample", "--search-entire-cache"],
+        ] {
+            #expect(try RelationshipsCommand.parse(arguments).makeRequest().searchScope == .entireDyldSharedCache)
+        }
+    }
+
+    @Test("--search-image beside --search-entire-cache is a usage error that says what each searches", arguments: ["SwiftUI", "/tmp/Kit"])
+    func relationshipsSearchImageBesideTheEntireCache(searchImage: String) {
+        let arguments = ["NSView", "--uses-system-dyld-shared-cache", "-n", "AppKit", "--search-entire-cache", "--search-image", searchImage]
+        #expect(performing: { try RelationshipsCommand.parse(arguments) }, throws: { error in
+            RelationshipsCommand.exitCode(for: error) == .validationFailure
+                && RelationshipsCommand.message(for: error).contains("--search-image cannot be used with --search-entire-cache: one adds single images")
+        })
+    }
+
+    @Test("relationships without a type name is a usage error, without an image the usual one")
+    func relationshipsRequiredArguments() throws {
+        #expect(throws: (any Error).self) { try RelationshipsCommand.parse([]) }
+        let command = try RelationshipsCommand.parse(["NSView", "--search-image", "Kit"])
+        #expect(performing: { _ = try command.makeRequest() }, throws: { error in
+            (error as? SwiftSectionCommandError)?.errorDescription?.hasPrefix("The filePath is required") == true
+        })
+    }
+
+    /// It reads no dependency, so the option would be accepted and do nothing.
+    @Test("relationships has no --dependency-search-path")
+    func relationshipsHasNoDependencySearchPath() {
+        #expect(throws: (any Error).self) {
+            try RelationshipsCommand.parse(["NSView", "/tmp/Sample", "--dependency-search-path", FileManager.default.temporaryDirectory.path])
+        }
+    }
+
     // MARK: - objc
 
     @Test("objc dump passes the image description the caller typed")

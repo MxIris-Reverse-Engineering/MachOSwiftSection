@@ -11,6 +11,8 @@ struct SwiftSectionCommand: AsyncParsableCommand {
             DiffCommand.self,
             SnapshotCommand.self,
             EvolutionCommand.self,
+            HierarchyCommand.self,
+            RelationshipsCommand.self,
             TransformerCommand.self,
             ObjCCommand.self,
         ],

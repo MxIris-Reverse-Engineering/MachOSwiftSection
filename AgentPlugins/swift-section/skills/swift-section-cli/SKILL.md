@@ -4,11 +4,13 @@ description: >-
   Recovering Swift and Objective-C declarations and ABI facts from a Mach-O binary or a dyld
   shared cache with the `swift-section` CLI — dumping types / protocols / conformances,
   generating a .swiftinterface offline, Objective-C headers with IMP addresses, diffing the API
-  of two builds, tracking it across OS versions, and the static field-offset / type-layout /
-  enum-layout comments. Read before running swift-section, and whenever a task needs type
-  information out of a binary without loading it into a process. Triggers on swift-section,
-  swift-section objc, objc-section, MachOSwiftSection, __swift5_types, swiftinterface, ABI
-  diff, ABI baseline.
+  of two builds, tracking it across OS versions, a type's superclasses, subclasses and
+  conforming types across images (`hierarchy`, `relationships`), and the static field-offset /
+  type-layout / enum-layout comments. Read before running swift-section, and whenever a task
+  needs type information out of a binary without loading it into a process. Triggers on
+  swift-section, swift-section objc, objc-section, MachOSwiftSection, __swift5_types,
+  swiftinterface, ABI diff, ABI baseline, class hierarchy, superclass, who subclasses this
+  class, who conforms to this protocol.
 ---
 
 # swift-section
@@ -51,7 +53,8 @@ Flags added comparatively late, and therefore worth checking: `--emit-header`,
 `objc interface --swift`, `interface --no-existential-any` / `dump --disable-existential-any`,
 `interface --expand-macros`, and after 0.26.0
 `--multiline-types` / `--maximum-line-width` on `dump` and `interface` and
-`objc interface --mark-sdk-swift-names`. Going the other way, 0.29.0 removed the `refs` and
+`objc interface --mark-sdk-swift-names`, and from 0.30.0 the `hierarchy` and
+`relationships` subcommands. Going the other way, 0.29.0 removed the `refs` and
 `symbolicate` subcommands, which 0.24.0 through 0.28.1 list; an older build still has them, but
 this skill no longer covers them.
 When one is
@@ -67,6 +70,8 @@ missing, say so rather than silently producing a weaker answer — the alternati
 | What changed in the ABI between these two builds? | `diff` |
 | Freeze today's ABI so a future build can be compared without keeping the binary | `snapshot` |
 | How did this API evolve across N OS versions? | `evolution` |
+| What does this class inherit from, what does this protocol refine, what does this struct or enum conform to — across images? | `hierarchy` |
+| Who subclasses this class, who conforms to this protocol — in these images, or in the whole system? | `relationships` |
 | Reformat the memory-layout comments the two above emit | `transformer` |
 | Objective-C headers, IMP addresses, or an Objective-C API diff (0.20.0+, formerly the separate `objc-section` executable) | `objc` — read `references/objc.md` first |
 
@@ -117,7 +122,7 @@ swift-section dump --dyld-shared-cache --cache-image-path /System/Library/.../Sw
   cross-module type's layout, an Objective-C superclass (`override`, explicit selectors). By
   default the tool infers paths from where the binary sits and falls back to the running
   system's cache — which never offers an image of another platform. So an iOS binary read on a
-  macOS host needs `--dependency-search-path` (`dump`, `interface`, `snapshot`; repeatable)
+  macOS host needs `--dependency-search-path` (`dump`, `interface`, `snapshot`, `hierarchy`; repeatable)
   naming its runtime: a Mach-O file, a cache file (`dyld_shared_cache_*` /
   `dyld_sim_shared_cache_*`), or a directory used as a system root such as a simulator
   runtime's `RuntimeRoot`. Named paths are consulted before the running system's cache. An
@@ -353,10 +358,11 @@ swift-section evolution 17.0.json 18.0.json /path/Foo --labels 17.0,18.0,26.0
   accessor is one of its accessors now, so an old baseline would report every property that has
   one as changed. Formats 8 through 12 only ever existed on the development branch, between those
   changes.
-  Format 14 (after 0.29.0) rejects every earlier baseline: an image of an iOS or watchOS device's
+  Format 14 rejects every earlier baseline: an image of an iOS or watchOS device's
   cache is read with the names in the cache's `.symbols` file now, so its private types carry their
   discriminators and its unexported protocols' requirements their names, and an old baseline would
-  report each of them as removed and added.
+  report each of them as removed and added. Format 15 rejects those too: several members that
+  used to go missing are recorded now. 0.30.0 is the first release with either.
 
 ## 8. `--resolve-c-module-names` and `--resolve-moved-type-modules` (interface, macOS only)
 
@@ -509,7 +515,89 @@ the class's or protocol's `NS_SWIFT_NAME(...)` / `NS_REFINED_FOR_SWIFT` on a lin
   record of its function: the `$` number is the address of the anonymous context descriptor
   that wraps it — the runtime's own spelling — not a private discriminator.
 
-## 10. Where the details live
+## 10. `hierarchy`
+
+```bash
+swift-section hierarchy NSButton --uses-system-dyld-shared-cache -n AppKit
+swift-section hierarchy SwiftUI.NSHostingView --protocols --uses-system-dyld-shared-cache -n SwiftUI
+swift-section hierarchy MyApp.SidePanel /path/MyApp --json -o side-panel.json
+```
+
+- **The type name comes first, then the usual image arguments.** The name is a runtime name
+  (`NSButton`), a mangled name, a qualified name (`SwiftUI.NSHostingView`) or a type's own name
+  (`NSHostingView`), compared exactly. Every type of that name is printed, blocks separated by an
+  empty line: `NSObject` is a class and a protocol.
+- First line the type, then one level per two spaces; the second column is the declaring image.
+  A line starting with `protocol` is a protocol, any other a type or superclass. A class lists its
+  adopted protocols only with `--protocols`; protocols, structs and enums always list theirs.
+- **`-` in the image column is "declaring image not found", not "no superclass"**: a standalone
+  file's chain can stop there. stderr names the type; pass its image with
+  `--dependency-search-path`. The exit status stays 0. A name the image does not have is an
+  error (exit status 1) listing the images searched.
+- The name is looked up in the image given, never in its dependencies; a type it merely refers to
+  is found. For an Objective-C protocol the column names the image whose copy was read — every
+  image compiled against a protocol carries one — not the framework that owns it.
+- A level lists the protocols the images that were read record for the type: the declaring image's
+  first, then those the other ones add by an extension or a category. One added by an image nothing
+  led to is not there. A protocol can appear twice for one type, on its own and under a protocol
+  refining it: the compiler records the implied conformance as well.
+- Every image it reads is indexed in full, one at a time, and `--protocols`, a struct or a protocol
+  can pull in more (libswiftCore, SwiftUICore). Measured on macOS 27.2 with a release build: 5 s for
+  `NSButton`, 10 s for `SwiftUI.NSHostingView`, which reads SwiftUI, AppKit and libobjc.
+- The product is on stdout, progress and warnings on stderr. `--json` gives `formatVersion`,
+  `searchedImagePaths`, `results` (`type` and nested `nodes`); a missing `imagePath` is the `-`.
+
+## 11. `relationships`
+
+```bash
+swift-section relationships NSView --uses-system-dyld-shared-cache -n AppKit --search-image SwiftUI
+swift-section relationships NSTableViewDataSource --recursive --uses-system-dyld-shared-cache -n AppKit
+swift-section relationships MyApp.Panel /path/MyApp --search-image /path/Kit.framework/Kit --json
+swift-section relationships NSControl --uses-system-dyld-shared-cache -n AppKit --search-entire-cache --json -o controls.json
+```
+
+- The opposite of `hierarchy`: a class's direct subclasses, a protocol's conforming types. The type is
+  named the same way and comes first, and every type of the name gets a block headed by its kind.
+- **Without `--search-entire-cache` it searches the images you name and no others, by default one.** The images they link are not
+  added, so "No subclasses in the image searched" says nothing about the rest of the system. The first
+  line of the output (`searchedImagePaths` in the JSON) lists what was searched; repeat that list when
+  you report an answer. Add images with `--search-image`, repeatable.
+- `--search-image` takes a bare name only when the image comes from a cache, and looks it up there as
+  `-n` does. Anything with a slash is a path: the install path of an image of that cache, else a file.
+  A name beside a standalone file is a usage error (exit status 64); an image that is not found is an
+  error (1), before anything is indexed.
+- **`--search-entire-cache` answers for the whole system**: every image of the cache the named image
+  comes from (which one you name does not matter then, but one is required), or for a standalone file
+  that file and the running system's cache. It takes minutes (7 to 9, and 600 MB of memory, for the
+  4,115 images of macOS 27.2 on an M3 Ultra; longer on a slower Mac). Run it in the background, write the
+  result with `-o`, and query the JSON instead of searching again. Together with `--search-image` it is
+  a usage error (64). When a few images will do, name them instead.
+- With it the first line has a count and the cache's path, not the names. If it ends in
+  `; N more could not be read in full`, the answer may lack types of those N images, a standalone file
+  you named among them: stderr names them, and the JSON has them in
+  `searchedDyldSharedCache.incompletelyReadImagePaths`. Progress on stderr is a line per hundred images.
+- **Without `--search-entire-cache`, here and in `hierarchy`, an image not read in full shows on stderr
+  at most**: `warning: … could not be read in full: …` for its Objective-C lists, and nothing for most
+  of its Swift ones. Neither the first line nor the JSON says so. A sound image is read in full; take an
+  answer about a damaged or truncated one as possibly incomplete.
+- An `-o` path that cannot be written is an error (1) before anything is indexed.
+- The type need not be declared in an image searched, only referred to by one: `NSObject` with
+  `-n AppKit` works, and its header says `not declared in the image searched`. A name no image has is an
+  error (exit status 1) that lists the images searched, or gives only their number when there are
+  more than 20, as with `--search-entire-cache`.
+- `--recursive` goes on to the subclasses of the subclasses. For a protocol it lists, under each
+  protocol, first the conforming types and then the protocols refining it (lines starting with
+  `protocol`), so a type can appear at several places.
+- **A conformance is what the metadata records, not what follows from it.** A type conforming to a
+  protocol that refines the one asked about is listed only if it has a record for the latter too. The
+  compiler writes one for a Swift conformance; an Objective-C class lists only the protocols it was
+  declared with. For an Objective-C protocol use `--recursive` and read the refining protocols as well.
+- A struct or enum has neither relationship; the block says so and the exit status is 0. In the JSON
+  look at `type.kind`: its `nodes` are empty as they are for a class without subclasses.
+- There is no `--dependency-search-path` here: no dependency is read. Every image searched is indexed
+  in full, one at a time, so each costs what it costs `hierarchy` (§10).
+
+## 12. Where the details live
 
 The repository is [MachOSwiftSection](https://github.com/MxIris-Reverse-Engineering/MachOSwiftSection).
 

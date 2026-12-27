@@ -262,11 +262,14 @@ image inside its cache.
 ### 2. Pure-Swift classes' ivar records are not reliable
 
 For a pure-Swift class (a name like `_TtC8ModuleName9TypeName`) the compiler emits an
-Objective-C compatibility record whose `ivar_t.offset` reads differently depending on how the
-binary is read: 0 in-process, another value when read from a file after rebases. Some ivars can
-even drop out in-process when their offset cannot be read, so the ivar counts may differ too.
-Swift classes with `@objc(ExplicitName)` use ordinary Objective-C ivar records and are not
-affected. Do not treat ivar offsets of pure-Swift classes as exact.
+Objective-C compatibility record. Some ivars can drop out in-process when their offset cannot
+be read, so the ivar counts may differ depending on how the binary is read.
+
+`// offset: unknown` marks an offset the binary does not hold: behind a field whose size another
+module may change (a `UUID`, say), the Swift compiler leaves the offset to the runtime. A Swift
+class with an `@objc(ExplicitName)` has such ivars too. Take these offsets from the Swift
+subcommands (`--emit-field-offsets`). Up to 0.29.0, a file read unrelated bytes there and
+printed them as the offset.
 
 ### 3. Baselines do not cross format versions
 

@@ -102,9 +102,11 @@ swift-section objc evolution \
   category on another binary's class is a category. It indexes the binary's Swift side first,
   so it is slower than the header — about 16 seconds for AppKit. Structs and unions have no
   Swift view.
-- **The ivar offsets of pure Swift classes (`_TtC…` names) are unreliable** — file and
-  in-process readings disagree, and some ivars are dropped. Take Swift layout from the Swift
-  subcommands (`--emit-field-offsets`).
+- **`// offset: unknown` on an ivar of a Swift class** means the binary does not hold the
+  offset: the runtime fills it in, behind a field whose size another module may change. Take it
+  from the Swift subcommands (`--emit-field-offsets`). Up to 0.29.0 such an ivar read from a
+  file printed an unrelated number, and pure Swift classes (`_TtC…` names) still drop some
+  ivars in-process.
 - **An API diff cannot tell public from private.** Objective-C has no access control, so a
   renamed private selector is reported as API-breaking just like a public one. A pure change
   of an ivar's offset is deliberately not reported at all.
