@@ -668,7 +668,7 @@ Mac Studio（M3 Ultra），macOS 27.2.1，Xcode 27.2；三个仓库对着彼此�
 | 全量测试 | 用例 | 结果 |
 |---|---|---|
 | MSS（跳过 IntegrationTests） | 3,073 | 退出码 0 |
-| MOS | 497 | 退出码 1，两处红基线就有：一组老的 XCTest 要读仓库外的文件，读不到就停掉进程，同组后面的用例因此没有跑；`cAndCPlusPlusStoreLeavesObjectiveCNamesOut` 的计数对不上 |
+| MOS | 500 | 退出码 1，两处红基线就有：一组老的 XCTest 要读仓库外的文件，读不到就停掉进程，同组后面的用例因此没有跑；`cAndCPlusPlusStoreLeavesObjectiveCNamesOut` 的计数对不上 |
 | RV 核心包 | 1,494 | 退出码 0 |
 
 | RV 载入 Foundation、AppKit、SwiftUI（release，三次平均） | 改前 | 改后 | 变化 |
