@@ -575,9 +575,10 @@ swift-section relationships NSControl --uses-system-dyld-shared-cache -n AppKit 
   `; N more could not be read in full`, the answer may lack types of those N images, a standalone file
   you named among them: stderr names them, and the JSON has them in
   `searchedDyldSharedCache.incompletelyReadImagePaths`. Progress on stderr is a line per hundred images.
-- **Without `--search-entire-cache` only stderr says that an image was not read in full**
-  (`warning: … could not be read in full: …`, for its Objective-C lists), here and in `hierarchy`;
-  neither the first line nor the JSON does. Read stderr before you report an answer as complete.
+- **Without `--search-entire-cache`, here and in `hierarchy`, an image not read in full shows on stderr
+  at most**: `warning: … could not be read in full: …` for its Objective-C lists, and nothing at all for
+  its Swift ones. Neither the first line nor the JSON says so. A sound image is read in full; take an
+  answer about a damaged or truncated one as possibly incomplete.
 - An `-o` path that cannot be written is an error (1) before anything is indexed.
 - The type need not be declared in an image searched, only referred to by one: `NSObject` with
   `-n AppKit` works, and its header says `not declared in the image searched`. A name no image has is an
