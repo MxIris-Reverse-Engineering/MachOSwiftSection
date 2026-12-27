@@ -41,7 +41,7 @@ MachOSwiftSection 是 ABI 模型：把 `__swift5_*` section 里的记录、它�
 - [`TargetGenericContext`](MachOSwiftSection/TargetGenericContext.md)：泛型 context 的读取结果（别名 `GenericContext` / `TypeGenericContext`）。参数与需求是累计的，`depth` 不是参数的层号。
 - `ProtocolConformance`：`__swift5_proto` 的一条遵循，`init(descriptor:in:)` 读出协议、遵循类型、retroactive context、条件需求、resilient witness、generic witness table 与 global actor，读法与 [`ContextDescriptorWrapper`](MachOSwiftSection/ContextDescriptorWrapper.md#trailing-objects-的读法) 里的 trailing objects 相同。`typeReference` 在 kind 认不得时是 `nil`，`resolvedTypeReference(in:)` 抛 `unknownTypeReferenceKind`。
 - `MangledName`：一段带 symbolic reference 的 mangled name，保留每个引用的位置，给上层的 `SymbolicDemangler` 解。
-- `MachOSwiftSectionError`：本模块自己的错误，包括 `parentChainTooLong`、`unknownGenericRequirement` 等读坏数据时的报法。
+- `MachOSwiftSectionError`：本模块自己的错误，包括 `parentChainTooLong`、`unknownGenericRequirement`、`sectionOutOfRange` 等读坏数据时的报法。
 
 ## 关键契约
 

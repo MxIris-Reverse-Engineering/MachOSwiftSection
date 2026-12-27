@@ -125,12 +125,20 @@ extension MachOFile.Swift: SwiftSectionRepresentable {
 extension MachOFile.Swift {
     private func _sectionOffsetAndSize(of swiftMachOSection: MachOSwiftSectionName) throws -> (offset: Int, size: Int) {
         let section = try machO.section(for: swiftMachOSection)
-        let offset = if let cache = machO.cache {
-            section.address - cache.mainCacheHeader.sharedRegionStart.cast()
+        // The header's fields are unsigned, and a damaged one can hold what no
+        // `Int` does; `section.address` and `section.size` trap there.
+        let start = if let cache = machO.cache {
+            section.unsignedAddress &- cache.mainCacheHeader.sharedRegionStart
         } else {
-            section.offset
+            section.unsignedOffset
         }
-        return (offset, section.size)
+        guard let offset = Int(exactly: start),
+              let size = Int(exactly: section.unsignedSize),
+              !offset.addingReportingOverflow(size).overflow
+        else {
+            throw MachOSwiftSectionError.sectionOutOfRange(section: swiftMachOSection, offset: start, size: section.unsignedSize)
+        }
+        return (offset, size)
     }
 
     private func _readDescriptors<Descriptor: TopLevelDescriptor>(from swiftMachOSection: MachOSwiftSectionName) throws -> [Descriptor] {
