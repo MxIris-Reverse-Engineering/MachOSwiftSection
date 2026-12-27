@@ -121,6 +121,24 @@ struct ClassesWithoutClassObjectsTests {
         }
     }
 
+    /// The compiler makes a category of it, on the class's stub, and nothing
+    /// but a local symbol of the category says whose stub that is.
+    @Test("an extension in the image of a class with a resilient ancestor counts, stripped or not", arguments: [false, true], [true, false])
+    func extensionsOfTheSameImage(isStripped: Bool, suppliesClasses: Bool) async throws {
+        let graph = try await TypeRelationshipsFixture.graph(ofClassImages: [.kit, .client], readBy: .file, suppliesClasses: suppliesClasses, isStripped: isStripped)
+        let extendedPanel = client("ExtendedPanel")
+
+        #expect(graph.conformers(to: .objcProtocol("RCResizing")) == [extendedPanel])
+        #expect(try graph.ancestors(of: extendedPanel).map(\.type.qualifiedName) == ["RCResizing", "RelationshipClient.LowerPanel"])
+    }
+
+    @Test("an extension in a loaded image of a class with a resilient ancestor counts", arguments: [true, false])
+    func extensionsOfTheSameLoadedImage(suppliesClasses: Bool) async throws {
+        let graph = try await TypeRelationshipsFixture.graph(ofClassImages: [.kit, .client], readBy: .loadedImage, suppliesClasses: suppliesClasses)
+
+        #expect(graph.conformers(to: .objcProtocol("RCResizing")) == [client("ExtendedPanel")])
+    }
+
     @Test("a category bound to the class stub of an undeclared class is left out, not listed by the symbol")
     func categoriesOnUndeclaredClasses() async throws {
         let graph = try await TypeRelationshipsFixture.graph(ofClassImages: [.guest], readBy: .file, suppliesClasses: false)
@@ -147,6 +165,7 @@ struct ClassesWithoutClassObjectsTests {
         }
         #expect(graph.directSubclasses(of: client("GenericPanel")) == [client("WidePanel")])
         #expect(graph.directSubclasses(of: client("OuterPanel")) == [client("LowerPanel")])
+        #expect(graph.directSubclasses(of: client("LowerPanel")) == [client("ExtendedPanel")])
         #expect(try graph.superclassChain(of: client("LowerPanel")) == [client("OuterPanel"), ClassImage.kit.type(.swiftClass, "ResilientBase"), .objcClass("NSObject")])
     }
 
@@ -183,9 +202,9 @@ struct ClassesWithoutClassObjectsTests {
         }
         // The Swift name is no class of the Objective-C runtime's.
         #expect(graph.directSubclasses(of: .objcClass("RelationshipKit.ResilientBase")).isEmpty)
-        #expect(graph.declaredTypes.allSatisfy { type in
-            graph.types(named: type.qualifiedName).allSatisfy { $0.kind != .objcClass || $0.imagePath != nil }
-        })
+        for type in graph.declaredTypes where type.kind != .objcClass && type.kind != .objcProtocol {
+            #expect(graph.types(named: type.qualifiedName).allSatisfy { $0.kind != .objcClass }, "\(type.qualifiedName)")
+        }
     }
 
     /// As in ``declaredSuperclass(reader:suppliesClasses:)``, without the image

@@ -49,7 +49,7 @@ SwiftSectionKit 是 `swift-section` 每个子命令的库版本：一个子命�
 
 两边共用的：
 
-- **`RelationshipGraphLoader` 一次只留一个镜像的索引**：索引完把表放进 `RelationshipGraph` 就放掉。建 ObjC 索引时不传 `suppliedClasses`，与 `ObjCInterfaceSession` 不同：没有类对象的 Swift 类（泛型类等）由 Swift 表回答，按 `objc dump` 印出的名字也查得到。
+- **`RelationshipGraphLoader` 一次只留一个镜像的索引**：索引完把表放进 `RelationshipGraph` 就放掉。没有类对象的 Swift 类（泛型类等）由 Swift 表回答，按 `objc dump` 印出的名字也查得到；ObjC 索引仍要传 `suppliedClasses`，否则剥掉本地符号的镜像里，指向这些类的 class stub 的分类认不出目标，会被当成没读出来。
 - **镜像有哪种语言的元数据才建哪种索引**：`hasSwiftRelationshipMetadata` 与 `hasObjCRelationshipMetadata` 各看几个节。内核镜像必须这样处理：它没有 ObjC 元数据，而 `ObjCInterfaceIndexer` 会把内核的高位段地址当有符号数读，进程直接停掉（`objc dump` 对内核文件仍是这样）。
 - **ObjC 一侧读漏了什么由 `ObjCIndexingFailureDetector` 对数对出来**：`ObjCInterfaceIndexer` 把读不出的列表当空的、跳过读不出的声明，不抛错也不发事件。所以比两次数：各列表节放得下多少条、库读出多少条；列出多少个类、协议、分类，进度事件报了读出多少个（名字为空的不算：协议名读不出时库照样收下它，名字留空）。目标类为空的分类不算漏：那是弱链接的类在这个系统里没有，运行时也忽略它，例如 macOS 27.2 的 AudioDSPGraph 给 `RPBHost` 加的分类。少了就给一条 `could not be read in full` 警告，点名的镜像与补进来的依赖也给。
 - **Swift 的第二份类型列表单独查**：`~Copyable` 的类型登记在 `__swift5_types2`，`contextDescriptors` 读不出它时当空的，索引器也不发事件，所以由 `RelationshipGraphLoader` 用 `hasUnreadableSecondTypeList` 问一次。

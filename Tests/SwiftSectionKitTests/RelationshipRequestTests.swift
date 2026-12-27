@@ -340,6 +340,38 @@ struct RelationshipRequestTests {
         #expect(output.printedProduct.contains("GenericAlone.Box (Swift class, libGenericAlone.dylib)"))
     }
 
+    /// The extension is a category on the class's stub, and once the local
+    /// symbols are gone nothing in the Objective-C metadata names the class.
+    @Test("An extension's Objective-C protocol is found in a stripped file for a class with a resilient ancestor, and nothing counts as unread")
+    func strippedExtensionOfAClassWithAResilientAncestor() async throws {
+        let moduleDirectory = FileManager.default.temporaryDirectory.appendingPathComponent("StrippedExtension-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: moduleDirectory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: moduleDirectory) }
+        let kitURL = try FixtureCompiler.shared.dynamicLibrary(
+            named: "StrippedExtensionKit",
+            language: .swift,
+            source: "import Foundation\nopen class ResilientBase: NSObject {}",
+            arguments: ["-swift-version", "5", "-enable-library-evolution", "-emit-module", "-emit-module-path", moduleDirectory.appendingPathComponent("StrippedExtensionKit.swiftmodule").path]
+        )
+        let clientURL = try FixtureCompiler.shared.dynamicLibrary(
+            named: "StrippedExtensionClient",
+            language: .swift,
+            source: "import Foundation\nimport StrippedExtensionKit\npublic class Widget: ResilientBase {}\nextension Widget: NSCacheDelegate {}",
+            arguments: ["-swift-version", "5", "-I", moduleDirectory.path, "-L", kitURL.deletingLastPathComponent().path, "-lStrippedExtensionKit"]
+        )
+        let source = try MachOSource.file(path: CompiledFixtureCopies.strippedCopy(of: clientURL).path, architecture: nil)
+
+        let relationshipsOutput = RecordingOutput()
+        try await TypeRelationshipsRequest(typeName: "NSCacheDelegate", source: source).run(output: relationshipsOutput)
+        #expect(relationshipsOutput.printedProduct.contains("  StrippedExtensionClient.Widget  "))
+        #expect(relationshipsOutput.messages(of: .warning).isEmpty)
+
+        let hierarchyOutput = RecordingOutput()
+        try await TypeHierarchyRequest(typeName: "Widget", source: source, includesAdoptedProtocols: true).run(output: hierarchyOutput)
+        #expect(hierarchyOutput.printedProduct.contains("protocol NSCacheDelegate"))
+        #expect(!hierarchyOutput.messages(of: .warning).contains { $0.contains("could not be read in full") })
+    }
+
     // MARK: - Objective-C Lists That Cannot Be Read
 
     /// Events tell a host about the Swift lists of an image it named.

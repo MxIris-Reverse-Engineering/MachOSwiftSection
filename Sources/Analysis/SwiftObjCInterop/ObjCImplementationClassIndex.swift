@@ -408,6 +408,11 @@ protocol ObjCImplementationClassReading: MachORepresentableWithCache, Readable {
     /// image it lives in; `nil` when the pointer is a bind this reader cannot
     /// follow.
     func targetClass(of category: ObjCCategory64) -> (any ObjCImplementationClassReading, ObjCClass64)?
+    /// The categories whose target is a class stub of the image itself, each
+    /// with the stub's offset: the `@objc` extensions of the image's Swift
+    /// classes with a resilient ancestor. A stub names no class, and most of
+    /// these are listed apart, in `__objc_catlist2`.
+    func categoriesOnClassStubs() -> [(classStubOffset: Int, category: ObjCCategory64)]
     /// Whether Swift code went into the image, as its `objc_image_info`
     /// says (``ObjCImageInfo/containsSwift``); `nil` when the image has no
     /// `__objc_imageinfo`.
@@ -541,6 +546,15 @@ extension MachOFile: ObjCImplementationClassReading {
 
     func containsSwift() -> Bool? {
         objc.imageInfo.map(\.containsSwift)
+    }
+
+    /// A stub in another image of a dyld cache is among them, by an offset no
+    /// stub of this image has.
+    func categoriesOnClassStubs() -> [(classStubOffset: Int, category: ObjCCategory64)] {
+        ((objc.categories64 ?? []) + (objc.categories2_64 ?? [])).compactMap { category in
+            let resolved: (MachOFile, ObjCCategory64.ObjCStubClass)? = category.stubClass(in: self)
+            return resolved.map { ($0.1.offset, category) }
+        }
     }
 
     /// The reader names a class bound in from another image for chained
@@ -709,6 +723,16 @@ extension MachOImage: ObjCImplementationClassReading {
 
     func targetClassName(of category: ObjCCategory64) -> String? {
         category.className(in: self)
+    }
+
+    /// A stub in another image is left out: its offset counts from that image's
+    /// header, and could equal one of this image's.
+    func categoriesOnClassStubs() -> [(classStubOffset: Int, category: ObjCCategory64)] {
+        ((objc.categories64 ?? []) + (objc.categories2_64 ?? [])).compactMap { category in
+            let resolved: (MachOImage, ObjCCategory64.ObjCStubClass)? = category.stubClass(in: self)
+            guard let (stubImage, stubClass) = resolved, stubImage.ptr == ptr else { return nil }
+            return (stubClass.offset, category)
+        }
     }
 
     /// In-process every class pointer is real.

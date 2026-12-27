@@ -17,9 +17,10 @@ extension RelationshipGraph {
     /// Where two images declare a class of this name, each has the subclasses
     /// whose own superclass it is.
     ///
-    /// - Returns: Empty for a type that is not a class.
+    /// - Returns: Empty for a type that is not a class, and for Swift's own root
+    ///   class, which is nobody's superclass here.
     public func directSubclasses(of type: RelatedType) -> [RelatedType] {
-        guard type.kind == .objcClass || type.kind == .swiftClass else { return [] }
+        guard type.kind == .objcClass || type.kind == .swiftClass, type.name != Self.swiftRootClassName else { return [] }
         var subclasses: OrderedSet<RelatedType> = []
         for (imagePath, names) in recordingImages(of: declaration(of: type, referencedFrom: type.imagePath)) {
             guard let tables = tablesByImagePath[imagePath] else { continue }
@@ -32,7 +33,18 @@ extension RelationshipGraph {
                 subclasses.append(contentsOf: names.runtimeName.map(swiftTable.directSubclasses(ofObjCClassNamed:)) ?? [])
             }
         }
-        return subclasses.sortedByQualifiedName()
+        return keepingOneCopyOfImportedTypes(in: subclasses, preferringImageAt: type.imagePath).sortedByQualifiedName()
+    }
+
+    /// `types` with a single copy of every type imported from C: that of the
+    /// image at `imagePath` when it is among them, else the first.
+    private func keepingOneCopyOfImportedTypes(in types: OrderedSet<RelatedType>, preferringImageAt imagePath: String?) -> OrderedSet<RelatedType> {
+        var copiesByName: [String: RelatedType] = [:]
+        for type in types where isImportedFromC(type) && (copiesByName[type.name] == nil || type.imagePath == imagePath) {
+            copiesByName[type.name] = type
+        }
+        guard !copiesByName.isEmpty else { return types }
+        return types.filter { type in copiesByName[type.name].map { $0 == type } ?? true }
     }
 
     /// The types that declare a conformance to `type` themselves, by qualified
@@ -65,7 +77,7 @@ extension RelationshipGraph {
                     .flatMap(swiftTable.conformers(toProtocolNamed:))
                     .compactMap { listedType(for: $0, referencedFrom: imagePath) })
             }
-            return conformers.sortedByQualifiedName()
+            return keepingOneCopyOfImportedTypes(in: conformers, preferringImageAt: swiftProtocol.imagePath).sortedByQualifiedName()
         case .objcClass,
              .swiftClass,
              .swiftStruct,
@@ -133,7 +145,7 @@ extension RelationshipGraph {
     public func superclassChain(of type: RelatedType) throws -> [RelatedType] {
         try Task.checkCancellation()
         var superclasses: [RelatedType] = []
-        var currentClass = representative(of: type)
+        var currentClass = startingType(for: type)
         var path = RelationshipWalkPath(startingAt: currentClass)
         while let superclass = superclass(of: currentClass), let superclassPath = try path.descending(into: superclass) {
             superclasses.append(superclass)

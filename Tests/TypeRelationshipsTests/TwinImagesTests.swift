@@ -78,17 +78,48 @@ struct TwinImagesTests {
         #expect(graph.conformers(to: adding).allSatisfy { $0.imagePath == TwinImage.first.path })
     }
 
+    private static func importedType(_ kind: RelatedType.Kind, name: String, qualifiedName: String, in image: TwinImage) -> RelatedType {
+        RelatedType(kind: kind, name: name, qualifiedName: qualifiedName, imagePath: image.path)
+    }
+
     /// There is one `CGPoint`, and what any image adds is added to it.
     @Test("a C type is one type, whichever image's descriptor stands for it")
     func importedType() async throws {
         let graph = try await TypeRelationshipsFixture.graph(ofTwinImages: TwinImage.allCases, showsImportedTypes: true)
+        let points = [TwinImage.first, .second].map { Self.importedType(.swiftStruct, name: "So7CGPointV", qualifiedName: "__C.CGPoint", in: $0) }
 
-        for image in [TwinImage.first, .second] {
-            let point = RelatedType(kind: .swiftStruct, name: "So7CGPointV", qualifiedName: "__C.CGPoint", imagePath: image.path)
-            try #require(graph.representative(of: point) == point)
+        for point in points {
+            #expect(graph.representative(of: point) == points[0])
+            #expect(graph.representative(of: point, preferring: [TwinImage.second.path]) == points[1])
             let protocols = try Set(graph.ancestors(of: point).map(\.type))
             #expect(protocols.isSuperset(of: [TwinImage.first.type(.swiftProtocol, "FirstMeasuring"), TwinImage.second.type(.swiftProtocol, "SecondMeasuring")]))
         }
+        for name in ["So7CGPointV", "__C.CGPoint", "CGPoint"] {
+            #expect(graph.types(named: name) == [points[0]], "\(name)")
+        }
+        // Each protocol's image lists its own copy.
+        #expect(graph.conformers(to: TwinImage.first.type(.swiftProtocol, "FirstMeasuring")) == [points[0]])
+        #expect(graph.conformers(to: TwinImage.second.type(.swiftProtocol, "SecondMeasuring")) == [points[1]])
+
+        let relationshipCount = try graph.expectDirectionsToAgree()
+        #expect(relationshipCount > 30)
+    }
+
+    /// Both images have a descriptor of the two classes, and each says that one
+    /// derives from the other.
+    @Test("a list has a C class once, by the copy of the image asked about, and it counts for every image with one")
+    func importedClasses() async throws {
+        let graph = try await TypeRelationshipsFixture.graph(ofTwinImages: TwinImage.allCases, showsImportedTypes: true)
+        let paths = [TwinImage.first, .second].map { Self.importedType(.swiftClass, name: "So9CGPathRefa", qualifiedName: "__C.CGPathRef", in: $0) }
+        let mutablePaths = [TwinImage.first, .second].map { Self.importedType(.swiftClass, name: "So16CGMutablePathRefa", qualifiedName: "__C.CGMutablePathRef", in: $0) }
+
+        for (path, mutablePath) in zip(paths, mutablePaths) {
+            #expect(graph.directSubclasses(of: path) == [mutablePath])
+            #expect(try graph.superclassChain(of: mutablePath) == [path])
+        }
+        let descendants = try graph.descendants(of: paths[0])
+        #expect(graph.nodes(descendants, leadingInto: [TwinImage.second.path]).map(\.type) == [mutablePaths[1]])
+        #expect(graph.nodes(descendants, leadingInto: [TwinImage.referring.path]).isEmpty)
     }
 
     @Test("two Objective-C classes of one name have subclasses and categories of their own")
@@ -152,17 +183,17 @@ extension RelationshipGraph {
 
         for type in types {
             for subclass in directSubclasses(of: type) {
-                #expect(try superclassChain(of: subclass).first == type, "\(subclass) below \(type)", sourceLocation: sourceLocation)
+                #expect(try superclassChain(of: subclass).first.map { representative(of: $0) } == type, "\(subclass) below \(type)", sourceLocation: sourceLocation)
                 relationshipCount += 1
             }
             if let superclass = try superclassChain(of: type).first {
-                #expect(directSubclasses(of: superclass).contains(type), "\(type) below \(superclass)", sourceLocation: sourceLocation)
+                #expect(directSubclasses(of: superclass).contains { representative(of: $0) == type }, "\(type) below \(superclass)", sourceLocation: sourceLocation)
                 relationshipCount += 1
             }
             let listedProtocols = try Set(ancestors(of: type).map(\.type).filter(isProtocol).map { representative(of: $0) }).intersection(protocols)
             let relatedProtocols = try isProtocol(type)
                 ? protocols.filter { try descendants(of: $0).contains { representative(of: $0.type) == type } }
-                : protocols.filter { conformers(to: $0).contains(type) }
+                : protocols.filter { conformers(to: $0).contains { representative(of: $0) == type } }
             #expect(listedProtocols == relatedProtocols, "\(type)", sourceLocation: sourceLocation)
             relationshipCount += listedProtocols.count
         }

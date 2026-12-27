@@ -176,6 +176,7 @@ extension SwiftRelationshipTable.Builder {
         let classesWithoutClassObjectByDescriptorOffset = Dictionary(
             SwiftClassWithoutClassObjectIndex.shared.classes(in: indexer.machO).map { ($0.descriptorOffset, $0) }
         ) { first, _ in first }
+        let adoptedProtocolNamesByDescriptorOffset = SwiftClassWithoutClassObjectIndex.shared.adoptedProtocolRuntimeNamesByDescriptorOffset(in: indexer.machO)
         for (typeName, typeDefinition) in indexer.allTypeDefinitions {
             try Task.checkCancellation()
             guard case .class(let classDescriptor) = typeDefinition.typeContextDescriptorWrapper,
@@ -187,7 +188,7 @@ extension SwiftRelationshipTable.Builder {
                 recordClassWithoutClassObject(
                     named: mangledName,
                     objcSideName: swiftClass.name,
-                    adoptedProtocolNames: swiftClass.adoptedProtocolRuntimeNames(in: indexer.machO)
+                    adoptedProtocolNames: adoptedProtocolNamesByDescriptorOffset[classDescriptor.offset] ?? []
                 )
             }
         }

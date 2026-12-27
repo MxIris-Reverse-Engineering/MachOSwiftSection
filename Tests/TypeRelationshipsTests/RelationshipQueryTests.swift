@@ -252,6 +252,8 @@ struct RelationshipQueryTests {
         // Its class object names `Swift._SwiftObject`, which is no superclass
         // from the other side either.
         #expect(try graph.superclassChain(of: .objcClass("_TtC16RelationshipBase4Root", in: .base)).isEmpty)
+        #expect(graph.directSubclasses(of: .objcClass("_TtCs12_SwiftObject")).isEmpty)
+        #expect(try graph.descendants(of: .objcClass("_TtCs12_SwiftObject")).isEmpty)
         #expect(try graph.superclassChain(of: .objcClass("NSObject")).isEmpty)
 
         graph.insert(try await TypeRelationshipsFixture.objcTable(declaringRootClassNamed: "NSObject", imagePath: "/Fixture/Root"))

@@ -205,6 +205,7 @@ struct RelationshipGraphLoader {
     ///   Objective-C side, and one list on the Swift side.
     private mutating func insertTables(of machOFile: MachOFile, imagePath: String, eventHandlers: [any SwiftIndexEvents.Handler]) async throws -> [String] {
         var failureDescriptions: [String] = []
+        var classesWithoutClassObject: [ObjCSuppliedClass] = []
         if machOFile.hasSwiftRelationshipMetadata {
             // No search paths: what an index reads from a dependency are facts
             // about members (property wrappers, overrides), which no
@@ -216,17 +217,22 @@ struct RelationshipGraphLoader {
             )
             try await swiftIndexer.prepare()
             try await graph.insert(SwiftRelationshipTable(indexer: swiftIndexer, imagePath: imagePath))
+            // While the indexer lives, because finding them fills caches of the
+            // image that go with it.
+            classesWithoutClassObject = ObjCSuppliedClass.swiftClassesWithoutClassObjects(in: machOFile)
             if machOFile.swift.hasUnreadableSecondTypeList {
                 failureDescriptions.append("__swift5_types2 could not be read")
             }
         }
         if machOFile.hasObjCRelationshipMetadata {
             let failureDetector = ObjCIndexingFailureDetector()
-            // Not told of the Swift classes without a class object: the Swift
-            // table has what there is to know of them.
+            // The Swift table answers for the supplied classes. The index is told
+            // of them for the categories on their stubs, which it could not read
+            // otherwise once the local symbols are stripped.
             let objcIndexer = ObjCInterfaceIndexer(
                 machO: machOFile,
                 imagePath: imagePath,
+                suppliedClasses: classesWithoutClassObject,
                 recordsRelationships: true,
                 eventHandler: { failureDetector.handle($0) }
             )

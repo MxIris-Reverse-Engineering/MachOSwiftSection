@@ -2,26 +2,27 @@ import ObjCIndexing
 import OrderedCollections
 
 // One type can reach a graph in more than one form: a Swift class is also the
-// Objective-C class it is registered as, and an Objective-C protocol has a
-// copy in every image compiled against it. This is what tells which forms are
-// the same type, and which of them stands for it.
+// Objective-C class it is registered as, an Objective-C protocol has a copy in
+// every image compiled against it, and a C type a descriptor in every image
+// using it. This is what tells which forms are the same type, and which of them
+// stands for it.
 
 extension RelationshipGraph {
     /// The type a node of the graph stands for `type` with: one copy of an
-    /// Objective-C protocol, the Swift side of a Swift class, the Objective-C
-    /// side of an `@objc` protocol.
+    /// Objective-C protocol or of a type imported from C, the Swift side of a
+    /// Swift class, the Objective-C side of an `@objc` protocol.
     ///
     /// A class goes by its Swift side because that is the one its module and
     /// its conformances are known by, and an `@objc` protocol by its
     /// Objective-C side because its adopters and the protocols it refines are
     /// recorded in Objective-C metadata only.
     ///
-    /// - Parameter imagePaths: Images whose copy of an Objective-C protocol is
-    ///   chosen over the others'. Every image compiled against a protocol
-    ///   carries a full copy, and nothing in an Objective-C one says which image
-    ///   it comes from. Without a preference the copy is that of the image
-    ///   declaring the protocol in Swift when there is one, else the first by
-    ///   path.
+    /// - Parameter imagePaths: Images whose copy of an Objective-C protocol, or
+    ///   of a type imported from C, is chosen over the others'. Every image
+    ///   compiled against a protocol carries a full copy, and nothing in an
+    ///   Objective-C one says which image it comes from. Without a preference
+    ///   the copy is that of the image declaring the protocol in Swift when
+    ///   there is one, else the first by path.
     /// - Returns: `type` itself when no image of the graph declares it.
     public func representative(of type: RelatedType, preferring imagePaths: Set<String>? = nil) -> RelatedType {
         switch type.kind {
@@ -38,7 +39,8 @@ extension RelationshipGraph {
         case .swiftClass,
              .swiftStruct,
              .swiftEnum:
-            return declaredSwiftType(named: type.name, inImageAt: type.imagePath)?.type ?? type
+            guard let declaredType = declaredSwiftType(named: type.name, inImageAt: type.imagePath)?.type else { return type }
+            return isImportedFromC(declaredType) ? importedTypeCopy(named: type.name, preferring: imagePaths) ?? declaredType : declaredType
         }
     }
 
@@ -261,21 +263,13 @@ extension RelationshipGraph {
         let isDeclaredElsewhere = imagePaths.contains { imagePath in
             imagePath != type.imagePath && tablesByImagePath[imagePath]?.declaresType(namedAnyOf: names) == true
         }
-        guard isDeclaredElsewhere, isToldApartByImage(type) else {
+        // Nor is a type no image declares, which has nothing but its name.
+        guard isDeclaredElsewhere, type.imagePath != nil, !isImportedFromC(type) else {
             return imagePaths.map { ($0, names) }
         }
         return imagePaths.map { imagePath in
             (imagePath, imagePath == type.imagePath ? names : self.names(names, meaning: type, inImageAt: imagePath))
         }
-    }
-
-    /// Whether another image's type of the same name is another type. Not for a
-    /// type no image declares, which has nothing but its name, and not for one
-    /// imported from C: every image using `CGPoint` has a descriptor of it, as
-    /// every image compiled against an Objective-C protocol has a copy.
-    private func isToldApartByImage(_ type: RelatedType) -> Bool {
-        guard let imagePath = type.imagePath else { return false }
-        return tablesByImagePath[imagePath]?.swiftTable?.isTypeImportedFromC(named: type.name) != true
     }
 
     private func names(_ names: TypeNames, meaning type: RelatedType, inImageAt imagePath: String) -> TypeNames {
@@ -287,6 +281,21 @@ extension RelationshipGraph {
             names.runtimeName = nil
         }
         return names
+    }
+
+    /// Whether the type is a C one, as `CGPoint`: every image using it has a
+    /// descriptor of it, as every image compiled against an Objective-C protocol
+    /// has a copy, and which image one comes from tells nothing.
+    func isImportedFromC(_ type: RelatedType) -> Bool {
+        type.imagePath.flatMap { tablesByImagePath[$0]?.swiftTable?.isTypeImportedFromC(named: type.name) } ?? false
+    }
+
+    /// The copy of a C type that stands for it: the first by path among the
+    /// preferred images, else the first of all.
+    func importedTypeCopy(named mangledName: String, preferring imagePaths: Set<String>? = nil) -> RelatedType? {
+        let copies = tables(recordingAnyOf: [mangledName]).compactMap { _, tables in tables.swiftTable?.declaredType(named: mangledName) }
+        let preferredCopy = imagePaths.flatMap { imagePaths in copies.first { $0.imagePath.map(imagePaths.contains) ?? false } }
+        return preferredCopy ?? copies.first
     }
 
     /// The copy of an Objective-C protocol that stands for it, or `nil` when no

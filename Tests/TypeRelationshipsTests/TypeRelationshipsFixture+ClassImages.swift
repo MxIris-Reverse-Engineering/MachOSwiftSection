@@ -48,6 +48,11 @@ extension TypeRelationshipsFixture {
                     @objc(RCRenamedPanel) public class InnerPanel: ResilientBase, RCDropping {}
                     public class LowerPanel: OuterPanel, RCDropping {}
 
+                    // The extension is a category on the class's stub.
+                    @objc(RCResizing) public protocol RCResizing {}
+                    public class ExtendedPanel: LowerPanel {}
+                    extension ExtendedPanel: RCResizing {}
+
                     // Adopts a protocol another image declares.
                     public class GenericOwner<Content>: NSObject, NSCacheDelegate {}
 
@@ -108,8 +113,8 @@ extension TypeRelationshipsFixture {
             .swift(kind, declaredName, moduleName: rawValue, imagePath: path)
         }
 
-        fileprivate func machOFile() throws -> MachOFile {
-            try HostSlice.machOFile(at: libraryURL())
+        fileprivate func machOFile(isStripped: Bool) throws -> MachOFile {
+            try HostSlice.machOFile(at: isStripped ? CompiledFixtureCopies.strippedCopy(of: libraryURL()) : libraryURL())
         }
 
         fileprivate func loadedImage() throws -> MachOImage {
@@ -126,11 +131,13 @@ extension TypeRelationshipsFixture {
     ///   every host.
     /// - Parameter reversesSuppliedClasses: Whether it is told of them last to
     ///   first. It keeps the first of two classes of one name.
-    static func graph(ofClassImages images: [ClassImage] = ClassImage.allCases, readBy reader: Reader, suppliesClasses: Bool, reversesSuppliedClasses: Bool = false) async throws -> RelationshipGraph {
+    /// - Parameter isStripped: Whether the files are without their local
+    ///   symbols, as a system image is. Not for loaded images.
+    static func graph(ofClassImages images: [ClassImage] = ClassImage.allCases, readBy reader: Reader, suppliesClasses: Bool, reversesSuppliedClasses: Bool = false, isStripped: Bool = false) async throws -> RelationshipGraph {
         var graph = RelationshipGraph()
         for image in images {
             switch reader {
-            case .file: try await insertTables(of: image.machOFile(), imagePath: image.path, suppliesClasses: suppliesClasses, reversesSuppliedClasses: reversesSuppliedClasses, into: &graph)
+            case .file: try await insertTables(of: image.machOFile(isStripped: isStripped), imagePath: image.path, suppliesClasses: suppliesClasses, reversesSuppliedClasses: reversesSuppliedClasses, into: &graph)
             case .loadedImage: try await insertTables(of: image.loadedImage(), imagePath: image.path, suppliesClasses: suppliesClasses, reversesSuppliedClasses: reversesSuppliedClasses, into: &graph)
             }
         }
@@ -169,6 +176,7 @@ extension TypeRelationshipsFixture {
             switch self {
             case .first,
                  .second: """
+                import CoreGraphics
                 import Foundation
 
                 public protocol Marking {}
@@ -185,9 +193,10 @@ extension TypeRelationshipsFixture {
                 public class \(rawValue)Box: Box<Int> {}
                 public struct \(rawValue)Value: Marking {}
 
-                // A C type, which each image has a descriptor of.
+                // C types, which each image has a descriptor of.
                 public protocol \(rawValue)Measuring {}
                 extension CGPoint: \(rawValue)Measuring {}
+                public func pathTypes() -> [Any.Type] { [CGPath.self, CGMutablePath.self] }
                 """
             case .referring: """
                 import Foundation

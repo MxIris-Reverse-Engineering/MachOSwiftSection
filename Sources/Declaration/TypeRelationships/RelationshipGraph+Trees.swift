@@ -10,8 +10,8 @@ extension RelationshipGraph {
     /// refined protocols, or the protocols a struct or enum conforms to.
     ///
     /// Starts from the ``representative(of:preferring:)`` of `type`, or from
-    /// the image's own copy when `type` is an Objective-C protocol its image
-    /// carries. A level lists each protocol once: first those the image
+    /// the image's own copy when `type` is an Objective-C protocol or a C type
+    /// its image has one of. A level lists each protocol once: first those the image
     /// declaring the type records, in the order of the metadata and the
     /// Objective-C ones of a class after the Swift ones, then those the other
     /// images' extensions and categories add, by image path. The superclass is
@@ -61,8 +61,8 @@ extension RelationshipGraph {
     }
 
     /// The type a walk from `type` starts at. A caller that holds one image's
-    /// copy of an Objective-C protocol chose it, so it is kept.
-    private func startingType(for type: RelatedType) -> RelatedType {
+    /// copy of an Objective-C protocol or of a C type chose it, so it is kept.
+    func startingType(for type: RelatedType) -> RelatedType {
         switch type.kind {
         case .objcProtocol:
             if let imagePath = type.imagePath, tablesByImagePath[imagePath]?.objcTable?.adoptedProtocolNames(ofProtocolNamed: type.name) != nil {
@@ -75,7 +75,7 @@ extension RelationshipGraph {
              .swiftClass,
              .swiftStruct,
              .swiftEnum:
-            return representative(of: type)
+            return declaration(of: type, referencedFrom: type.imagePath)
         }
     }
 
