@@ -51,6 +51,20 @@ extension MachOFile.Swift: SwiftSectionRepresentable {
         }
     }
 
+    /// Whether `__swift5_types2`, the list of the types that cannot be copied,
+    /// is there and cannot be read. `contextDescriptors` has the types of the
+    /// other list alone then, and does not tell.
+    package var hasUnreadableSecondTypeList: Bool {
+        do {
+            _ = try _readTypeMetadataRecords(from: .__swift5_types2)
+            return false
+        } catch MachOSwiftSectionError.sectionNotFound {
+            return false
+        } catch {
+            return true
+        }
+    }
+
     public var typeContextDescriptors: [TypeContextDescriptorWrapper] {
         get throws {
             return try contextDescriptors.compactMap { $0.typeContextDescriptorWrapper }

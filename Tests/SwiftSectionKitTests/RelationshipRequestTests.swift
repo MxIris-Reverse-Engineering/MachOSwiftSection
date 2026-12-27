@@ -320,9 +320,9 @@ struct RelationshipRequestTests {
         #expect(eventCollector.events.isEmpty)
     }
 
-    /// Its only class is on none of the Objective-C lists. The Objective-C
-    /// side of it, read from its Swift metadata, is what has the name
-    /// `objc dump` prints.
+    /// Its only class is on none of the Objective-C lists, so that no
+    /// Objective-C index is made. The Swift side has the name `objc dump` prints
+    /// as well.
     @Test("A generic class with an Objective-C superclass is found by its Objective-C name in an image without Objective-C lists")
     func genericClassAlone() async throws {
         let path = try FixtureCompiler.shared.dynamicLibrary(
@@ -337,7 +337,7 @@ struct RelationshipRequestTests {
         try #require(lists.isEmpty)
         let output = RecordingOutput()
         try await TypeRelationshipsRequest(typeName: "GenericAlone.Box<A>", source: .file(path: path, architecture: nil)).run(output: output)
-        #expect(output.printedProduct.contains("GenericAlone.Box<A> (Objective-C class, libGenericAlone.dylib)"))
+        #expect(output.printedProduct.contains("GenericAlone.Box (Swift class, libGenericAlone.dylib)"))
     }
 
     // MARK: - Objective-C Lists That Cannot Be Read

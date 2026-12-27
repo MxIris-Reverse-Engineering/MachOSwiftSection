@@ -52,10 +52,7 @@ enum ObjCRelationshipFixture {
     /// A copy whose `sectionName` has its contents beyond the end of the file.
     static func copyWithUnreadableList(in sectionName: String) throws -> URL {
         try CompiledFixtureCopies.patchedCopy(of: libraryURL()) { bytes, _ in
-            // A section's header begins with its name; the offset of its
-            // contents is 48 bytes in.
-            let sectionHeader = try #require(bytes.range(of: Data(sectionName.utf8) + Data(count: 16 - sectionName.utf8.count) + Data("__DATA".utf8)))
-            CompiledFixtureCopies.write(UInt32(Int32.max), at: sectionHeader.lowerBound + 48, in: &bytes)
+            try CompiledFixtureCopies.placeContentsBeyondEnd(ofSection: sectionName, inSegment: "__DATA", in: &bytes)
         }
     }
 

@@ -49,9 +49,11 @@ SwiftSectionKit 是 `swift-section` 每个子命令的库版本：一个子命�
 
 两边共用的：
 
-- **`RelationshipGraphLoader` 一次只留一个镜像的索引**：索引完把两张表放进 `RelationshipGraph` 就放掉。Swift indexer 要活到 ObjC 表建完，因为 `swiftClassesWithoutClassObjects(in:)` 填的缓存跟着它回收。
-- **镜像有哪种语言的元数据才建哪种索引**：`hasSwiftRelationshipMetadata` 与 `hasObjCRelationshipMetadata` 各看几个节。内核镜像必须这样处理：它没有 ObjC 元数据，而 `ObjCInterfaceIndexer` 会把内核的高位段地址当有符号数读，进程直接停掉（`objc dump` 对内核文件仍是这样）。例外是没有类对象的 Swift 类（泛型类等）：它们不在任何 ObjC 列表里，有这样的类就仍建 ObjC 索引，否则按 `objc dump` 印出的名字查不到它们。
+- **`RelationshipGraphLoader` 一次只留一个镜像的索引**：索引完把表放进 `RelationshipGraph` 就放掉。建 ObjC 索引时不传 `suppliedClasses`，与 `ObjCInterfaceSession` 不同：没有类对象的 Swift 类（泛型类等）由 Swift 表回答，按 `objc dump` 印出的名字也查得到。
+- **镜像有哪种语言的元数据才建哪种索引**：`hasSwiftRelationshipMetadata` 与 `hasObjCRelationshipMetadata` 各看几个节。内核镜像必须这样处理：它没有 ObjC 元数据，而 `ObjCInterfaceIndexer` 会把内核的高位段地址当有符号数读，进程直接停掉（`objc dump` 对内核文件仍是这样）。
 - **ObjC 一侧读漏了什么由 `ObjCIndexingFailureDetector` 对数对出来**：`ObjCInterfaceIndexer` 把读不出的列表当空的、跳过读不出的声明，不抛错也不发事件。所以比两次数：各列表节放得下多少条、库读出多少条；列出多少个类、协议、分类，进度事件报了读出多少个（名字为空的不算：协议名读不出时库照样收下它，名字留空）。目标类为空的分类不算漏：那是弱链接的类在这个系统里没有，运行时也忽略它，例如 macOS 27.2 的 AudioDSPGraph 给 `RPBHost` 加的分类。少了就给一条 `could not be read in full` 警告，点名的镜像与补进来的依赖也给。
+- **Swift 的第二份类型列表单独查**：`~Copyable` 的类型登记在 `__swift5_types2`，`contextDescriptors` 读不出它时当空的，索引器也不发事件，所以由 `RelationshipGraphLoader` 用 `hasUnreadableSecondTypeList` 问一次。
+- **遵守记录的类型没有名字，不算漏**：索引器跳过它，只发 `nameExtractionWarning`。那是弱链接的类型在这个系统里没有，运行时也忽略；macOS 27.2 的 868,768 条里有 3 条，都在 CloudAttestation，另有 1 条是 `Error` 遵守自己。
 - **不报的两种**：一个 ObjC 声明读出来了，但它的父类或遵守的协议没读出来，索引里它与本来就没有的一样；一个 Swift 协议的 requirement 读不出，`SwiftRelationshipTable` 只写日志，它就没有 refine 的协议。
 - **输出路径先查再索引**：`ProductDestination.checkCanBeWritten()` 在索引之前就抛出写报告时会抛的那个错误，写得进去时什么也不写。看的是目录能不能加文件：报告是先写临时文件再替换，所以目录不许加文件时，已有的可写文件和 `/dev/null` 也写不进去。
 - **镜像的键**：cache 镜像用 install name，单独的文件用磁盘路径，因为文件的 install name 可能是 `@rpath/…`，可执行文件则没有。点名要搜的文件再按解开符号链接后的路径去重，同一个文件换个路径写两次只索引一次；cache 镜像不解链接，那个 cache 可能是别的系统的。

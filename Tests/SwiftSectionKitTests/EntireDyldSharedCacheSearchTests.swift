@@ -156,6 +156,25 @@ struct EntireDyldSharedCacheSearchTests {
         try await Self.expectIncompletelyRead(damagedImageURL, because: expectedReason)
     }
 
+    /// The compiler lists the types that cannot be copied apart from the others,
+    /// and the reader takes that list for an empty one when it cannot read it.
+    @Test("An image with an unreadable list of noncopyable types is reported and counted, one with a readable list is not", arguments: [true, false])
+    func noncopyableTypeList(isReadable: Bool) async throws {
+        let libraryURL = try FixtureCompiler.shared.dynamicLibrary(
+            named: "NoncopyableTypes",
+            language: .swift,
+            source: "public class Easel {}\npublic struct Handle: ~Copyable {}",
+            arguments: ["-swift-version", "5"]
+        )
+        let imageURL = try CompiledFixtureCopies.patchedCopy(of: libraryURL) { bytes, _ in
+            guard !isReadable else { return }
+            try CompiledFixtureCopies.placeContentsBeyondEnd(ofSection: "__swift5_types2", inSegment: "__TEXT", in: &bytes)
+        }
+        let output = try await Self.output(of: "Easel", in: [Self.searchableImage(at: imageURL.path)])
+        #expect(output.printedProduct.hasPrefix("// Searched \(isReadable ? "1 image: /caches/dyld_shared_cache_arm64e" : "0 images: /caches/dyld_shared_cache_arm64e; 1 more could not be read in full")\nNoncopyableTypes.Easel "))
+        #expect(output.messages(of: .warning) == (isReadable ? [] : ["warning: \(imageURL.path) could not be read in full: __swift5_types2 could not be read"]))
+    }
+
     @Test("An Objective-C image read in full is not reported, however its classes and categories are listed twice")
     func readableObjCImage() async throws {
         let output = try await Self.output(of: "Canvas", in: [Self.searchableImage(at: ObjCRelationshipFixture.libraryURL().path)])
