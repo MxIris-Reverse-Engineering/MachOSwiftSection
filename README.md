@@ -68,7 +68,7 @@ Since 0.25.0 the Mach-O layer underneath — `MachOBase`, `MachOFoundation`, `Ma
 | Product | Purpose |
 | --- | --- |
 | `SwiftInspection` | Symbol attribution and runtime metadata analysis — `SymbolicDemangler` (formerly `MetadataReader`), `EnumLayoutCalculator`. |
-| `SwiftObjCInterop` | The Objective-C side of Swift types: `@objc @implementation` classes, Swift classes renamed for the ObjC runtime, `@objc` protocols declared in Swift, ObjC method tables and ancestor chains, `ClassHierarchyDumper`. Split out of `SwiftInspection` in 0.25.0. |
+| `SwiftObjCInterop` | The Objective-C side of Swift types: `@objc @implementation` classes, Swift classes renamed for the ObjC runtime, `@objc` protocols declared in Swift, ObjC method tables and ancestor chains. Split out of `SwiftInspection` in 0.25.0. |
 | `SwiftLayout` | The static layout engine: field offsets, type layouts and enum layouts computed offline, the way the runtime computes them at load time. |
 | `SwiftThunkAnalysis` | Reads a type stored behind a metadata accessor thunk (availability-conditional opaque types, noncopyable fields) by evaluating its ARM64 code instead of running it, and ties a class's ObjC method table to its Swift members. |
 | `SwiftSpecialization` | Runtime specialization of generic types (`GenericSpecializer`). |

@@ -453,6 +453,13 @@ opaque 尖括号参数归属的第三条规则：协议无任何 anchor 命中�
 - **主要出现在**：`SwiftObjCInterop/SwiftClassObjectIndex.swift`、`SwiftObjCInterop/CustomObjCClassName.swift`
 - **延伸阅读**：[提案 0052-objc-custom-class-name](Evolutions/0052-objc-custom-class-name.md)、[CustomObjCClassNames.md](Internal/CustomObjCClassNames.md)
 
+### representative（代表，`representative(of:preferring:)`）与 counterpart（另一面，`counterpart(of:)`）
+
+关系图里，同一个类型可以有几种样子：注册给 Objective-C runtime 的 Swift 类与 `@objc` 协议各有 Objective-C 和 Swift 两面，Objective-C 协议在每个编译时见过它的镜像里各有一份拷贝。代表是图选出来替整个类型回答的那一种：类取 Swift 一面，`@objc` 协议取 Objective-C 一面，协议拷贝取一份。另一面是同一个类型在另一种语言里的样子。两个类型是不是同一个，先各取代表再比。
+
+- **主要出现在**：`Sources/Declaration/TypeRelationships/RelationshipGraph+Identity.swift`
+- **延伸阅读**：[Modules/TypeRelationships.md](Internal/Modules/TypeRelationships.md)
+
 ### row / `SymbolRow`（行）
 
 `SymbolTable` 的最小单位：每个唯一符号名一行，16 字节（canonical offset + `PackedNameReference`），行号（`UInt32`）是全部分类索引引用符号的方式。「一名一行」意味着按名字查询的语义是纯函数——同名必同行。

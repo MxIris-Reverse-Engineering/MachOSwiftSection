@@ -9,7 +9,7 @@
 
 它紧挨在 SwiftInspection 之上，用到 SwiftInspection 的只有三样：`SymbolicDemangler`（从描述符造类型名）、`NodeTypeNaming`（节点 → 限定名）与 `GenericParameterDepthLayout`（泛型类的参数分层）；SwiftInspection 反过来不用本模块的任何东西。MachOObjCSection 从这一层进入 Swift 侧的模块栈，SwiftInspection 及其以下都不依赖它。
 
-消费方：SwiftThunkAnalysis 的 `ObjCMembers` 造成员表（联结要解码 thunk，所以造表在那里、表在这里）；SwiftLayout 排 Swift 子类的字段时，改过运行时名的类的 `instanceStart` 从 `SwiftClassObjectIndex` 取，existential 布局认 `@objc` 协议时靠 `SwiftDeclaredObjCProtocolIndex` 认出源码改过名的那些；SwiftDeclaration 与 SwiftIndexing 把事实写进声明模型；SwiftDump、SwiftPrinting、SwiftDeclarationRendering 打印它们；SwiftSectionKit 的 `dump` 有自己的 ObjC 段。
+消费方：SwiftThunkAnalysis 的 `ObjCMembers` 造成员表（联结要解码 thunk，所以造表在那里、表在这里）；SwiftLayout 排 Swift 子类的字段时，改过运行时名的类的 `instanceStart` 从 `SwiftClassObjectIndex` 取，existential 布局认 `@objc` 协议时靠 `SwiftDeclaredObjCProtocolIndex` 认出源码改过名的那些；SwiftDeclaration 与 SwiftIndexing 把事实写进声明模型；SwiftDump、SwiftPrinting、SwiftDeclarationRendering 打印它们；TypeRelationships 配对一个类的 ObjC 与 Swift 两面时，Swift 类的运行时名从 `SwiftClassObjectIndex` 取；SwiftSectionKit 的 `dump` 有自己的 ObjC 段。
 
 ## 从哪读起
 
@@ -21,7 +21,7 @@
 
 | 子系统 | 文件 | 一句话 |
 |---|---|---|
-| Swift 类在 ObjC 一侧的样子 | `SwiftClassObjectIndex`、`SwiftClassWithoutClassObjectIndex`、`CustomObjCClassName`、`ObjCRuntimeNames`、`ClassHierarchyDumper` | 改过运行时名的类、没有 class object 的类、运行时名与 Swift 节点互转 |
+| Swift 类在 ObjC 一侧的样子 | `SwiftClassObjectIndex`、`SwiftClassWithoutClassObjectIndex`、`CustomObjCClassName`、`ObjCRuntimeNames`、`ClassHierarchyDumper` | 改过运行时名的类、每个非泛型 Swift 类的运行时名、没有 class object 的类、运行时名与 Swift 节点互转 |
 | `@objc @implementation` 类 | `ObjCImplementationClassIndex`、`ObjCImplementationClassFacts`、`ObjCInstanceVariableSwiftType` | 认出纯 ObjC class object 形态的 Swift 类，配 ivar 与 `Wvd` 符号 |
 | ObjC 协议 | `SwiftDeclaredObjCProtocolIndex`、`ObjCProtocolAdoptionIndex`、`ObjCProtocolRecord`、`ObjCProtocolRequirements` | 没有描述符的 `@objc` 协议、没有 conformance record 的协议遵循 |
 | 方法表、祖先链与成员 | `ObjCClassHierarchy`、`ObjCClassMethodIndex`、`ObjCAncestorResolver`、`ObjCMember`、`ObjCMemberShape` | 宿主接缝与库自己的读取器、依赖闭包里的祖先、成员表的值 |

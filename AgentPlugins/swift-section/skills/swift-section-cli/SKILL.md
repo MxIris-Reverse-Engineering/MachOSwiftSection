@@ -4,11 +4,13 @@ description: >-
   Recovering Swift and Objective-C declarations and ABI facts from a Mach-O binary or a dyld
   shared cache with the `swift-section` CLI — dumping types / protocols / conformances,
   generating a .swiftinterface offline, Objective-C headers with IMP addresses, diffing the API
-  of two builds, tracking it across OS versions, and the static field-offset / type-layout /
-  enum-layout comments. Read before running swift-section, and whenever a task needs type
-  information out of a binary without loading it into a process. Triggers on swift-section,
-  swift-section objc, objc-section, MachOSwiftSection, __swift5_types, swiftinterface, ABI
-  diff, ABI baseline.
+  of two builds, tracking it across OS versions, a type's superclasses, subclasses and
+  conforming types across images (`hierarchy`, `relationships`), and the static field-offset /
+  type-layout / enum-layout comments. Read before running swift-section, and whenever a task
+  needs type information out of a binary without loading it into a process. Triggers on
+  swift-section, swift-section objc, objc-section, MachOSwiftSection, __swift5_types,
+  swiftinterface, ABI diff, ABI baseline, class hierarchy, superclass, who subclasses this
+  class, who conforms to this protocol.
 ---
 
 # swift-section
@@ -563,7 +565,8 @@ swift-section relationships NSControl --uses-system-dyld-shared-cache -n AppKit 
   line per hundred images.
 - The type need not be declared in an image searched, only referred to by one: `NSObject` with
   `-n AppKit` works, and its header says `not declared in the image searched`. A name no image has is an
-  error (exit status 1) listing them.
+  error (exit status 1) that lists the images searched, or gives only their number when there are
+  more than 20, as with `--search-entire-cache`.
 - `--recursive` goes on to the subclasses of the subclasses. For a protocol it lists, under each
   protocol, first the conforming types and then the protocols refining it (lines starting with
   `protocol`), so a type can appear at several places.

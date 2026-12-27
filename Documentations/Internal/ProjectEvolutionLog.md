@@ -4069,6 +4069,21 @@
 - **文档**：[ObjCMemberRecovery](ObjCMemberRecovery.md)、[InterfaceHeaderAndExportStatusAnnotations](InterfaceHeaderAndExportStatusAnnotations.md)、[TypeDefinition](Modules/SwiftDeclaration/TypeDefinition.md)。没有新术语；插件 skill 没有写到这一点，不用改。
 - **对应版本**：下一个版本。
 
+## 2026-12-27 类型关系查询下沉到库里（提案 type-relationship-queries）
+
+- **时间段**：2026-12-25 至 2026-12-27，MachOObjCSection、本库与 RuntimeViewer 三个仓库同名的 `feature/type-relationship-queries`。提案 [type-relationship-queries](../Evolutions/draft-type-relationship-queries.md) 由本库维护唯一一份。
+- **动机**：RuntimeViewer 能查一个类型的继承链、子类与遵守者，跨镜像、跨 ObjC 与 Swift，`swift-section` 不能，两个库也没有对应的接口。同一件事还有几份实现：Swift 类的父类在 RuntimeViewer 和本库的泛型特化里各走查一遍，RuntimeViewer 自己的继承链又有两套，答案不一致。
+- **关键决策**：
+  - **每个库只放自己看得见的事实**：单个镜像的 ObjC 关系表放 MachOObjCSection，Swift 关系表与跨镜像的关系图放本库的新模块 `TypeRelationships`。ObjC 表由调用方点名才建，也不做跨镜像聚合，避开它当初被移出那个库的两个原因。
+  - **图是只装名字的值类型**：宿主取一份副本走完，不持锁；命令行搜整个 cache 时建完一个镜像的表就能放掉索引。
+  - **先等价搬迁再修毛病**：先录下 RuntimeViewer 的全部答案作基准，搬完逐条对上，再修漏掉的遵守者（别的镜像用分类或 extension 加的）、漏掉的泛型 Swift 子类、`@objc` 协议两面答案不同、同名私有协议混成一个。边搬边改的话，出了差异分不清是修好了还是搬坏了。
+  - **父类只走查一遍**：`SwiftIndexing` 的 `ClassInheritanceTable` 每个镜像读一次，泛型特化与关系表都用它。特化的类层级缓存因此会随子 indexer 的增减更新，原来建好就不变。
+  - **往上查跟到依赖，往下查只搜点名的镜像**：父类链有尽头，子类没有。`relationships` 默认只搜一个镜像，可追加，也可搜整个 cache，输出写明搜过哪些，免得把「这个镜像里没有」读成「没有」。
+- **落地模块**：新模块 `TypeRelationships`；`SwiftIndexing`（`ClassInheritanceTable`、`MangledNameTable`、`ImageTableStorage`）、`SwiftObjCInterop`（`SwiftClassObjectIndex` 的运行时名表，`ClassHierarchyDumper` 废弃）、`SwiftSpecialization`（`IndexerConformanceProvider`）、`SwiftSectionKit` 的 `Relationships/`、`swift-section` 的 `hierarchy` 与 `relationships`；CI 名单加八个只读现编 fixture 的套件。MachOObjCSection 的 `ObjCRelationshipTable`；RuntimeViewer 删掉自己的关系表与走查，改查图。
+- **文档**：新增 [TypeRelationships](Modules/TypeRelationships.md)；更新 [SwiftDeclarationIndexer](Modules/SwiftIndexing/SwiftDeclarationIndexer.md)、[ConformanceProvider](Modules/SwiftSpecialization/ConformanceProvider.md)、[ObjCClassHierarchy](Modules/SwiftObjCInterop/ObjCClassHierarchy.md)、[SwiftSectionKit](Modules/SwiftSectionKit.md) 与两份 `SwiftSectionKit` 指南、README、插件 skill。新术语：关系图与关系表、代表与另一面。
+- **验证**：每一步的命令与结果记在提案的「落地步骤」里。
+- **对应版本**：下一个版本。
+
 ## 维护约定
 
 1. **每个非平凡批次结束时必须在本文追加/更新一节**（新工作弧新增一节；延续既有弧则在该节

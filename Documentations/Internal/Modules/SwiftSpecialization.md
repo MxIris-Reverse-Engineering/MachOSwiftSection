@@ -10,7 +10,7 @@ SwiftSpecialization 给一个泛型类型挑实参、造出它的一个实例化
 - **进程内**（`MachO == MachOImage`）：调用类型自己的 metadata accessor，向运行时要真实的特化 metadata 和 witness table，结果是 `SpecializationResult`。
 - **离线**（`MachO == MachOFile`）：不运行目标镜像里的任何代码，每个实参只是一个类型节点，结果是实例化的名字加按层分组的实参（`StaticSpecializationResult`），由打印器和静态布局引擎渲染。设计见 [OfflineGenericSpecialization.md](../OfflineGenericSpecialization.md)。
 
-上游：`SwiftIndexing`（`IndexerConformanceProvider` 从 indexer 及其子 indexer 读遵循关系和类层级）、`SwiftInspection`（`GenericParameterDepthLayout`、`GenericArgumentBinding`、`SymbolicDemangler`）、`SwiftDeclaration`（被特化的 `TypeDefinition`）。下游：`SwiftInterface`（`SwiftInterfaceBuilder` 打印每个定义的 `specializedChildren`）和 RuntimeViewer（交互式特化的主要用户）。整个模块的入口都标着 `@_spi(Support)`，CLI 没有特化入口。
+上游：`SwiftIndexing`（`IndexerConformanceProvider` 从 indexer 及其子 indexer 读遵循关系，类层级由各镜像的 `ClassInheritanceTable` 合并而来）、`SwiftInspection`（`GenericParameterDepthLayout`、`GenericArgumentBinding`、`SymbolicDemangler`）、`SwiftDeclaration`（被特化的 `TypeDefinition`）。下游：`SwiftInterface`（`SwiftInterfaceBuilder` 打印每个定义的 `specializedChildren`）和 RuntimeViewer（交互式特化的主要用户）。整个模块的入口都标着 `@_spi(Support)`，CLI 没有特化入口。
 
 ## 从哪读起
 
