@@ -8,7 +8,7 @@
 - **关联提案**:
   - MachOObjCSection [0003](https://github.com/MxIris-Reverse-Engineering/MachOObjCSection/blob/main/Documentations/Evolutions/0003-objc-relationship-tables-return-to-application.md)（把 ObjC 反向表退回应用；本提案以「调用方要才建」的形式放回库，修订它的结论）
   - RuntimeViewer 0007、0008（反向表在应用侧的重建与两个包装索引器的由来；本提案取代它们的关系表部分）
-  - 第二份《成员地址与单类型接口下沉》：排在本提案之后，尚未起草，范围见「后续项」
+  - 第二份《[成员地址与单类型接口下沉](draft-member-addresses-and-type-interface.md)》：排在本提案之后
 - **实现分支 / PR**: 三个仓库同名的 `feature/type-relationship-queries`，都从各自的 `next` 切
 - **配套文档**: 实现说明 [TypeRelationships](../Internal/Modules/TypeRelationships.md)、[SwiftSectionKit](../Internal/Modules/SwiftSectionKit.md)；使用指南 [SwiftSectionKit](../SwiftSectionKit_zh.md)、[README](../../README.md)
 - **网页版**: 同目录同名的 `.html`
