@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Draft - 离线算出 nil 的具体字节</title>
+<title>0125 - 离线算出 nil 的具体字节</title>
 <style id="proposal-page-style">
 /* Evolution proposal page, shared style (style A, "Apple documentation").
    The source is ProposalPage.css next to the proposals. Pages do not link it: Quick Look
@@ -177,14 +177,14 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <div class="page">
 
 <header class="doc-header">
-  <p class="eyebrow"><span class="crumb">MachOSwiftSection</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
-  <h1><span class="proposal-number">Draft</span> 离线算出 <code>nil</code> 的具体字节：<code>Optional</code> 的布局与 extra inhabitant 的取值</h1>
+  <p class="eyebrow"><span class="crumb">MachOSwiftSection</span><span class="crumb">Evolutions</span><span class="crumb">0125</span></p>
+  <h1><span class="proposal-number">0125</span> 离线算出 <code>nil</code> 的具体字节：<code>Optional</code> 的布局与 extra inhabitant 的取值</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
+    <div><dt>状态</dt><dd><span class="status status-implemented">Implemented</span></dd></div>
     <div><dt>最后更新</dt><dd>2026-12-27</dd></div>
     <div><dt>项目类型</dt><dd>库</dd></div>
-    <div><dt>原文</dt><dd><code>draft-optional-none-encoding.md</code></dd></div>
-    <div><dt>实现</dt><dd><code>feature/optional-none-encoding</code></dd></div>
+    <div><dt>原文</dt><dd><code>0125-optional-none-encoding.md</code></dd></div>
+    <div><dt>实现</dt><dd><code>feature/optional-none-encoding</code>，已合进 <code>next</code></dd></div>
   </dl>
 </header>
 
@@ -658,6 +658,7 @@ try calculator.optionalLayout(forMangledTypeName: fieldTypeName)?.storedNoneByte
         <li>序号越界报 <code>indexOutOfRange</code></li>
       </ul>
       <p><strong>验收</strong>：<code>swift test --filter ExtraInhabitantVsRuntimeTests --skip IntegrationTests</code> → 退出码 0；夹具里每个类型对 k = 0、1、2 和最后一个逐字节与甲相同，点名的类型全部答出。</p>
+      <p><strong>证据</strong>：已通过。<code>SwiftLayoutTests</code> 整个目标 199 条退出码 0；<code>ExtraInhabitantVsRuntimeTests</code> 里 56 种类型（含 metatype 作实参、参数包、关联类型）k = 0、1、2 与最后一个逐字节与甲相同，文件与已加载镜像各一遍。</p>
     </div>
   </details>
   <details open>
@@ -671,8 +672,16 @@ try calculator.optionalLayout(forMangledTypeName: fieldTypeName)?.storedNoneByte
         <li><code>Bool?</code> 的 <code>nil</code> 是 2，<code>Bool??</code> 外层的是 3，0 都不是 <code>nil</code></li>
         <li><code>Void?</code> 是一个字节，<code>nil</code> 是 1</li>
         <li>大小知道而取值不知道时，照给大小，编码标未知并带原因</li>
+        <li>里面任何一层的存储没有记录时，连大小都说不准，直接抛出原因，写明是哪个类型</li>
+        <li>记成 <code>OpaquePointer</code> 的字段两种读法给出不同答案时，抛出原因并列出字段</li>
+        <li>存着自己的畸形类型报循环，不会耗尽栈</li>
+        <li>用到别的镜像里带 <code>@_alignment</code>、<code>@_rawLayout</code> 的 struct 时，大小与偏移和编译器一致，带泛型实参的也一样</li>
+        <li>先问过 <code>Outer&lt;Int&gt;.Inner</code>，不影响 <code>Outer&lt;别的实参&gt;.Inner</code> 的答案</li>
+        <li><code>InlineArray&lt;0, …&gt;</code> 不存元素，走 tag byte</li>
+        <li>32 位镜像报不支持的架构</li>
       </ul>
       <p><strong>验收</strong>：<code>swift test --filter OptionalLayoutTests --skip IntegrationTests</code> → 退出码 0；写入的整段字节与乙逐字节相同，大小与 <code>MemoryLayout&lt;T?&gt;.size</code> 相同。</p>
+      <p><strong>证据</strong>：已通过。<code>OptionalLayoutTests</code> 里 65 种类型写入的整段字节与乙相同，大小与 <code>MemoryLayout&lt;T?&gt;.size</code> 相同；<code>CrossImageStructLayoutTests</code>、<code>ForeignReferenceLayoutTests</code> 用另编的库核对用到别的镜像与 C++ 引用时的情形。</p>
     </div>
   </details>
   <details open>
@@ -689,6 +698,7 @@ try calculator.optionalLayout(forMangledTypeName: fieldTypeName)?.storedNoneByte
         <li>可选的 <code>unowned(unsafe)</code> 引用、带 witness table 的 <code>weak</code> / <code>unowned</code> 协议值报不支持</li>
       </ul>
       <p><strong>验收</strong>：同步骤 1 的命令，新增的类型逐字节与甲相同。</p>
+      <p><strong>证据</strong>：已通过，同步骤 1 的命令。</p>
     </div>
   </details>
   <details open>
@@ -699,6 +709,7 @@ try calculator.optionalLayout(forMangledTypeName: fieldTypeName)?.storedNoneByte
         <li><strong>验收一</strong>：在进程内把 <code>libswiftCore</code>、Foundation、SwiftUICore 的全部非泛型 struct 与枚举过一遍，k = 0、1 与甲对 → 答错 0 个，并记下答出多少、不知道多少、各自的原因；前两个框架留在测试套件里，SwiftUICore 只跑一次记数。</li>
         <li><strong>验收二</strong>：对 macOS 26.6 cache 里「动机」表格的六个类型各问一次 → <code>Color?</code>、<code>PlatformItemList?</code>、<code>AnySource?</code> 看前 8 个字节比 0，<code>String?</code> 看后 8 个字节比 0，<code>AnyHashable?</code> 看偏移 24 起的 8 个字节比 0，<code>CGFloat?</code> 看偏移 8 比 1，与表中指令一致。</li>
       </ul>
+      <p><strong>证据</strong>：验收一通过：libswiftCore 答 144 个、Foundation 1060 个、SwiftUICore 2927 个，<strong>答错 0 个</strong>；不答的绝大多数是多 payload 枚举与 C 导入类型。验收二通过：macOS 26.6 cache 里 <code>Color?</code>、<code>PlatformItemList?</code>、<code>AnySource?</code>（29 字节）看前 8 个字节比 0，<code>String?</code> 看偏移 8 起的 8 个字节比 0，<code>AnyHashable?</code> 看偏移 24 起的 8 个字节比 0，<code>CGFloat?</code> 看偏移 8 比 1，与表中指令一致。</p>
     </div>
   </details>
   <details open>
@@ -708,17 +719,20 @@ try calculator.optionalLayout(forMangledTypeName: fieldTypeName)?.storedNoneByte
       <ul>
         <li>离线读到的单 payload 枚举，借用 extra inhabitant 的 case 有具体字节</li>
         <li>与进程内读同一个枚举的字节相同</li>
+        <li>payload 的存储没有记录、或两种读法不一致时，整个投影不给</li>
         <li>仍算不出的 case 保留原来的写法，说明改成「这个 payload 类型的取值算不出」</li>
         <li>不带 <code>--emit-enum-layout</code> 时输出一字不变</li>
       </ul>
       <p><strong>验收</strong>：<code>swift-section dump &lt;SwiftFixture&gt; --emit-enum-layout</code> → 现在的 6 处「not computed」（payload 分别是 <code>String</code>、struct 和 indirect 的三个枚举）全部变成具体字节；渲染 A/B 验证（默认选项）逐字节相同；带上 <code>--emit-enum-layout</code> 再比一次，差异只有「未解析 → 具体字节」这一类。</p>
+      <p><strong>证据</strong>：已通过。<code>not computed</code> 夹具 6 处、Foundation 27 处、SwiftUICore 69 处，全部变成具体字节，剩 0 处。14 组输出对比：默认选项、字段偏移、类型布局都逐字节相同；带 <code>--emit-enum-layout</code> 的差异只有「未解析 → 具体字节」这一类。</p>
     </div>
   </details>
   <details open>
     <summary>5. 文档、skill 与更新说明</summary>
     <div class="details-body">
-      <p>改动地图标 5 的行。依赖：步骤 4；类型关系查询分支已合入（索引与术语表和它重叠）。没有代码。</p>
+      <p>改动地图标 5 的行。依赖：步骤 4。没有代码。</p>
       <p><strong>验收</strong>：<code>swift-section dump --help</code> 里每个 skill 提到的选项仍存在；文档的规则表逐行对得上 <code>ExtraInhabitantBridge.swift</code>。</p>
+      <p><strong>证据</strong>：已通过。插件 skill 里写到的 64 个完整选项都还在 <code>--help</code> 里；「取值规则」表与 <code>ExtraInhabitantBridge.swift</code> 的叶子规则逐行对过，一致。</p>
     </div>
   </details>
 </section>
@@ -726,7 +740,7 @@ try calculator.optionalLayout(forMangledTypeName: fieldTypeName)?.storedNoneByte
 <section id="results">
   <h2>实测结果</h2>
   <ul>
-    <li><strong>最终验证</strong>：Ultra，macOS 27.2，Xcode 27.2（Swift 6.4.2），debug。与最新的 <code>next</code> 和同期的字段地址修复合到一起后，全量 <code>swift test --skip IntegrationTests</code> 2,842 条全过。</li>
+    <li><strong>最终验证</strong>：Ultra，macOS 27.2，Xcode 27.2（Swift 6.4.2），debug。与最新的 <code>next</code> 和同期的字段地址修复合到一起后，全量 <code>swift test --skip IntegrationTests</code> 2,842 条全过；再合上找回约束 extension 成员的那一批之后，在 <code>next</code> 上又跑一遍，2,862 条全过。</li>
     <li><strong>系统框架对账</strong>：macOS 27.2 上三个框架的全部非泛型 struct 与枚举，k = 0、1：答出 4,131 个，与 value witness 不符的 0 个。不答的 806 个：多 payload 枚举 709、C 导入类型 77、没有规则的类型 14、<code>OpaquePointer</code> 字段两种读法不一致 6。</li>
     <li><strong>输出变化</strong>：对比前后的 <code>swift-section</code>（夹具、macOS 26.6 的 Foundation 与 SwiftUICore）：默认输出不变；<code>--emit-enum-layout</code> 里 102 处「not computed」全部有了具体字节。</li>
     <li><strong>审查查出的错误答案</strong>：三轮审查与其后的一次复审在实现里找到 9 种会给出具体但错误的字节的情形，都先写出会失败的测试再修：泛型实参里的 metatype、没有记录的存储（直接与嵌套）、别的镜像与带实参的固定布局 struct、按父类型实参混用的缓存、<code>Builtin.Borrow</code>、C++ 引用、payload 存储没有记录的枚举投影、自己有布局记录的枚举（字节仍取自 payload）、没有字段名的镜像里两个 <code>OpaquePointer</code> 字段被数成一个。</li>
@@ -769,7 +783,7 @@ literal nil: [1, 0, 0, 0, 0, 0, 0, 0]</code></pre>
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>20 条，最近一条：第三轮审查之后的修复又复审一次，按结果再改</summary>
+    <summary>21 条，最近一条：状态改为 Implemented，编号取 0125</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -795,6 +809,7 @@ literal nil: [1, 0, 0, 0, 0, 0, 0, 0]</code></pre>
           <tr><td class="numeric">2026-12-26</td><td>记成 <code>OpaquePointer</code> 的字段两种读法一致才回答</td><td>同一轮审查指出 C++ foreign reference 的记录与它一样；一律拒绝会让只包着一个指针的常见 struct 也没有答案</td></tr>
           <tr><td class="numeric">2026-12-27</td><td>实现完成，三轮审查处理完，待用户看过后收尾</td><td>第三轮审查之后的修复没有再复审，靠复现测试与全量测试把关</td></tr>
           <tr><td class="numeric">2026-12-27</td><td>第三轮审查之后的修复又复审一次，按结果再改</td><td>复审找到两种仍会答错的情形；字段改按记录的位置区分，有布局记录的枚举只要还有一个 payload 就照查</td></tr>
+          <tr><td class="numeric">2026-12-27</td><td>状态改为 Implemented，编号取 0125</td><td>用户看过后收尾，代码已随 <code>next</code> 推送。不另写使用指南：两个入口的用法与不答的情形写在文档注释和 StaticLayoutCalculator.md；没有新术语，extra inhabitant 是编译器自己的叫法，各文档首次出现处都解释过</td></tr>
         </tbody>
       </table>
       </div>

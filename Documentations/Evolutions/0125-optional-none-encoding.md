@@ -1,13 +1,13 @@
-# Draft - 离线算出 `nil` 的具体字节：`Optional` 的布局与 extra inhabitant 的取值
+# 0125 - 离线算出 `nil` 的具体字节：`Optional` 的布局与 extra inhabitant 的取值
 
-- **状态**: In Progress
+- **状态**: Implemented
 - **作者**: JH
 - **创建日期**: 2026-12-26
 - **最后更新**: 2026-12-27
 - **所属愿景**: 无
 - **关联提案**: [draft-static-layout-through-accessor-thunks](draft-static-layout-through-accessor-thunks.md)（同一个布局引擎上的另一份草案，互不依赖）、[0069-offline-generic-specialization](0069-offline-generic-specialization.md)（本提案沿用它的泛型实参绑定）
-- **实现分支 / PR**: `feature/optional-none-encoding`（从 `next` 切，已合进本机 `next`，未推送）
-- **配套文档**: 落地时更新 [RuntimeEnumCaseProjection.md](../Internal/RuntimeEnumCaseProjection.md) 与 [Modules/SwiftLayout.md](../Internal/Modules/SwiftLayout.md)
+- **实现分支 / PR**: `feature/optional-none-encoding`，从 `next` 切出，已合进 `next`
+- **配套文档**: [RuntimeEnumCaseProjection.md](../Internal/RuntimeEnumCaseProjection.md)（离线怎么得出字节）、[StaticLayoutCalculator.md](../Internal/Modules/SwiftLayout/StaticLayoutCalculator.md)（两个入口）、[StaticTypeLayoutResolver.md](../Internal/Modules/SwiftLayout/StaticTypeLayoutResolver.md)
 - **网页版**: 同目录同名的 `.html`
 
 ## 摘要
@@ -440,14 +440,14 @@ C1. **检查点：真实框架上没有一个答错** —— 依赖：步骤 2�
    - 证据：已通过。`not computed` 夹具 6 处、Foundation 27 处、SwiftUICore 69 处，全部变成具体字节，剩 0 处。14 组输出对比：默认选项、字段偏移、类型布局都逐字节相同；带 `--emit-enum-layout` 的差异只有「未解析 → 具体字节」这一类
 
 5. **文档、skill 与更新说明** —— 改动地图标 5 的行
-   - 依赖：步骤 4；类型关系查询分支已合入（索引与术语表和它重叠）
+   - 依赖：步骤 4
    - 行为：无代码
    - 验收：`swift-section dump --help` 里每个 skill 提到的选项仍存在；文档的规则表逐行对得上 `ExtraInhabitantBridge.swift`
-   - 证据：
+   - 证据：已通过。插件 skill 里写到的 64 个完整选项都还在 `--help` 里；「取值规则」表与 `ExtraInhabitantBridge.swift` 的叶子规则逐行对过，一致
 
 ## 实测结果
 
-- **最终验证**：Ultra，macOS 27.2，Xcode 27.2（Swift 6.4.2），debug。与最新的 `next` 和同期的字段地址修复合到一起后，全量 `swift test --skip IntegrationTests` 2,842 条全过。
+- **最终验证**：Ultra，macOS 27.2，Xcode 27.2（Swift 6.4.2），debug。与最新的 `next` 和同期的字段地址修复合到一起后，全量 `swift test --skip IntegrationTests` 2,842 条全过；再合上找回约束 extension 成员的那一批之后，在 `next` 上又跑一遍，2,862 条全过。
 - **系统框架对账**：macOS 27.2 上三个框架的全部非泛型 struct 与枚举，k = 0、1：答出 4,131 个，与 value witness 不符的 0 个。不答的 806 个：多 payload 枚举 709、C 导入类型 77、没有规则的类型 14、`OpaquePointer` 字段两种读法不一致 6。
 - **输出变化**：对比前后的 `swift-section`（夹具、macOS 26.6 的 Foundation 与 SwiftUICore）：默认输出不变；`--emit-enum-layout` 里 102 处「not computed」全部有了具体字节。
 - **审查查出的错误答案**：三轮审查与其后的一次复审在实现里找到 9 种会给出具体但错误的字节的情形，都先写出会失败的测试再修：泛型实参里的 metatype、没有记录的存储（直接与嵌套）、别的镜像与带实参的固定布局 struct、按父类型实参混用的缓存、`Builtin.Borrow`、C++ 引用、payload 存储没有记录的枚举投影、自己有布局记录的枚举（字节仍取自 payload）、没有字段名的镜像里两个 `OpaquePointer` 字段被数成一个。
@@ -513,3 +513,4 @@ C1. **检查点：真实框架上没有一个答错** —— 依赖：步骤 2�
 | 2026-12-26 | 记成 `OpaquePointer` 的字段两种读法一致才回答 | 同一轮审查指出 C++ foreign reference 的记录与它一样；一律拒绝会让只包着一个指针的常见 struct 也没有答案 |
 | 2026-12-27 | 实现完成，三轮审查处理完，待用户看过后收尾 | 第三轮审查之后的修复没有再复审，靠复现测试与全量测试把关 |
 | 2026-12-27 | 第三轮审查之后的修复又复审一次，按结果再改 | 复审找到两种仍会答错的情形；字段改按记录的位置区分，有布局记录的枚举只要还有一个 payload 就照查 |
+| 2026-12-27 | 状态改为 Implemented，编号取 0125 | 用户看过后收尾，代码已随 `next` 推送。不另写使用指南：两个入口的用法与不答的情形写在文档注释和 StaticLayoutCalculator.md；没有新术语，extra inhabitant 是编译器自己的叫法，各文档首次出现处都解释过 |
