@@ -11,7 +11,10 @@ permissions:
 jobs:
   build-and-release:
     name: Build and publish release
-    runs-on: xcode-27
+    # The self-hosted runner macOS.yml describes. Only a maintainer can push a tag.
+    runs-on: machoswiftsection-ci
+    # On that Mac the build waits in line behind other builds.
+    timeout-minutes: 720
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -28,10 +31,27 @@ jobs:
           fi
           echo "path=$notes_file" >> "$GITHUB_OUTPUT"
 
-      - name: Setup Xcode
-        uses: maxim-lobanov/setup-xcode@v1
-        with:
-          xcode-version: "27.2"
+      - name: Select Xcode on the maintainer's Mac
+        # setup-xcode switches the Xcode of the whole machine with `sudo xcode-select`; this
+        # switches it for the job alone.
+        run: |
+          for application in /Applications/Xcode*.app; do
+            version=$(defaults read "$application/Contents/version" CFBundleShortVersionString 2> /dev/null || true)
+            if [ "$version" = "27.2" ]; then
+              echo "DEVELOPER_DIR=$application/Contents/Developer" >> "$GITHUB_ENV"
+              echo "Using $application"
+              exit 0
+            fi
+          done
+          echo "::error::Xcode 27.2 is not installed in /Applications on this runner."
+          exit 1
+
+      - name: Give gh a configuration of the job's own
+        # gh checks the accounts stored in its configuration beside the token a step gives it,
+        # and a runner's session cannot read the maintainer's from the keychain.
+        run: |
+          mkdir -p "$RUNNER_TEMP/gh"
+          echo "GH_CONFIG_DIR=$RUNNER_TEMP/gh" >> "$GITHUB_ENV"
 
       - name: Swift version
         run: swift --version
@@ -58,7 +78,9 @@ jobs:
       - name: Build universal binary
         run: |
           set -euo pipefail
-          swift build -c release --arch arm64 --arch x86_64 --product swift-section
+          # The maintainer's Mac runs its builds through a queue that shares out the cores.
+          QUEUED_BUILD_SEATS=12 QUEUED_BUILD_NO_SLOT=1 caffeinate -i queued-build \
+            swift build -c release --jobs 12 --arch arm64 --arch x86_64 --product swift-section
           mkdir -p Products
           cp "$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/swift-section" Products/swift-section
           for architecture in x86_64 arm64; do
