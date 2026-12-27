@@ -64,7 +64,7 @@ section 的内容有五种形状，各有一个私有读法：
 
 `TypeMetadataRecord.contextDescriptor(in:)` 照运行时 `getContextDescriptor()` 按 `TypeReferenceKind` 分支：ObjC 的两种 kind 不会出现在这个 section，答 `nil`；间接记录的槽是 **bind** 时也答 `nil`。bind 的槽要等 dyld 加载时才填，离线读出来的是一个偏移 0 处的假 descriptor，它的 `invalidContextDescriptor` 曾让整个 `__swift5_types` 列表一起失败（iOS 26.5 模拟器的 `libswiftSynchronization` 引用 `Swift.Optional`，dump 出来一个类型都没有）。这个判断走 `context.bindRebaseResolver`，不对 reader 做类型转换。
 
-`__swift5_types2` 用 `try?` 读，没有这个 section 是常态；其余 section 读失败就整个属性抛错，由调用方决定当成空的还是中止。
+`__swift5_types2` 装的是不可复制（`~Copyable`）的类型，用 `try?` 读，没有这个 section 是常态；只有它、没有 `__swift5_types` 的镜像，类型全从它来。它在却读不出时这里不说，要知道就问 `MachOFile.Swift.hasUnreadableSecondTypeList`。其余 section 读失败就整个属性抛错，由调用方决定当成空的还是中止。
 
 ## 契约与陷阱
 

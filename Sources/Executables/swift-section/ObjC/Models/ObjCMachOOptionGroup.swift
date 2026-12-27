@@ -1,15 +1,15 @@
 import ArgumentParser
 import SwiftSectionKit
 
-/// How the `objc` subcommands get at the binary: a path on disk, or an image
-/// inside a dyld shared cache (the running system's, or a cache file given by
-/// path).
+/// How the `objc` subcommands and `relationships` get at the binary: a path on
+/// disk, or an image inside a dyld shared cache (the running system's, or a
+/// cache file given by path).
 ///
 /// Spelled exactly like the Swift commands' ``MachOOptionGroup``, so `-p` /
 /// `-n` / `--architecture` mean the same thing on both sides of the tool. It is
 /// a separate type because that one also carries `--dependency-search-path`,
-/// which only the Swift reading paths honor; sharing it would give every
-/// `objc` subcommand an option that does nothing.
+/// which these commands have no use for; sharing it would give each of them an
+/// option that does nothing.
 struct ObjCMachOOptionGroup: ParsableArguments, Sendable {
     @Argument(help: "The path to the Mach-O file or dyld shared cache to dump.", completion: .file())
     var filePath: String?

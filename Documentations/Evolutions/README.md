@@ -67,7 +67,6 @@
 | [0054](0054-interface-descriptor-only-vtable-members.md) | interface 按 vtable 槽位顺序打印类成员，补上只剩 method descriptor 符号的成员 | Implemented |
 | [0055](0055-group-sources-by-layer.md) | `Sources/` 按层分组 | Implemented |
 | draft | [静态布局引擎读取 accessor thunk 背后的字段类型](draft-static-layout-through-accessor-thunks.md) | Draft |
-| draft | [类型关系查询下沉：继承链、子类、遵守者只留一份实现（跨仓库，MachOObjCSection 与 RuntimeViewer 参与）](draft-type-relationship-queries.md) | Accepted |
 | [0056](0056-visibility-regions.md) | 标记模式：一次打印全量 interface，并标出每段内容受哪个开关控制 | Implemented |
 | [0057](0057-reading-context-migration.md) | 读取接口统一到 ReadingContext：传 machO 与直接用指针的旧接口废弃 | Implemented |
 | [0058](0058-swift-section-kit.md) | 把 swift-section 的功能抽成 SwiftSectionKit 库，CLI 只剩一层包装 | Implemented |
@@ -137,5 +136,6 @@
 | [0123](0123-in-process-accessor-thunks-from-file.md) | 进程内也读出泛型 View 的 `Body`：从镜像的磁盘文件读 accessor thunk | Implemented |
 | [0124](0124-members-of-types-in-constrained-extensions.md) | 找回约束 extension 里的类型丢掉的成员 | Implemented |
 | [0125](0125-optional-none-encoding.md) | 离线算出 `nil` 的具体字节：`Optional` 的布局与 extra inhabitant 的取值 | Implemented |
+| [0126](0126-type-relationship-queries.md) | 类型关系查询下沉：继承链、子类、遵守者只留一份实现（跨仓库，MachOObjCSection 与 RuntimeViewer 参与） | Implemented |
 | [cross-repository RuntimeViewer 0127](https://github.com/MxIris-Reverse-Engineering/RuntimeViewer/blob/next/Documentations/Evolutions/0127-index-memory-slimming.md) | 索引瘦身：ObjC 成员打印时才解析，Swift 符号索引紧凑存放：由 RuntimeViewer 维护唯一提案；本库的部分是 Swift 符号索引改用平铺的偏移表（`SymbolRowOffsetTable`）与每行 4 字节的根节点下标（`RootNodeIndexTable`）、`symbolRowsByKind` 冻结时收紧容量，`TypeDefinition` / `ExtensionDefinition` 的成员装进按需分配的盒子；跟上 MachOObjCSection 的按需解析，删掉没有调用方的 `ObjCInterfaceIndexerClassHierarchyProvider` 与 `registerObjCClassHierarchyProvider(_:)`，`objc dump` 共用一个解析会话 | In Progress |
 | [cross-repository MachOKitExtensions draft](https://github.com/MxIris-Reverse-Engineering/MachOKitExtensions/blob/main/Documentations/Evolutions/draft-device-cache-local-symbols.md) | 读出真机 dyld shared cache 的本地符号名：由 MachOKitExtensions 维护唯一提案；本库的 `SwiftSymbolIndexStore` 经 `SymbolSweep` 自动得到真名，`MachOThunkEnvironment` 认自己镜像里的运行时辅助函数时也读它 | In Progress |

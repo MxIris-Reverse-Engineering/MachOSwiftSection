@@ -203,6 +203,38 @@ package final class SwiftClassWithoutClassObjectIndex: @unchecked Sendable {
 
     // MARK: - Queries
 
+    /// The runtime names of the Objective-C protocols each class adopts, by the
+    /// offset of its descriptor: those its class data lists, then those of its
+    /// extensions in the image. A class adopting none has no entry.
+    ///
+    /// Adopting one leaves no Swift conformance record, so this is the only
+    /// trace of it. The compiler puts what an extension of the class's own
+    /// module adopts into the class data, but not for a class with a resilient
+    /// ancestor: that is a category, on the class's stub.
+    package func adoptedProtocolRuntimeNamesByDescriptorOffset(in machO: some MachORepresentableWithCache) -> [Int: [String]] {
+        let classes = classes(in: machO)
+        func protocolNames(readBy reader: some ObjCImplementationClassReading) -> [Int: [String]] {
+            var addedNamesByClassStubOffset: [Int: [String]] = [:]
+            if classes.contains(where: { $0.classStubOffset != nil }) {
+                for (classStubOffset, category) in reader.categoriesOnClassStubs() {
+                    addedNamesByClassStubOffset[classStubOffset, default: []] += reader.protocolNames(of: category)
+                }
+            }
+            var namesByDescriptorOffset: [Int: [String]] = [:]
+            for swiftClass in classes {
+                let declaredNames = swiftClass.readOnlyData(in: reader).map(reader.protocolNames(of:)) ?? []
+                let addedNames = swiftClass.classStubOffset.flatMap { addedNamesByClassStubOffset[$0] } ?? []
+                let names = (declaredNames + addedNames).filter { !$0.isEmpty }
+                if !names.isEmpty {
+                    namesByDescriptorOffset[swiftClass.descriptorOffset] = names
+                }
+            }
+            return namesByDescriptorOffset
+        }
+        guard let reader = machO.objcImplementationClassReader else { return [:] }
+        return protocolNames(readBy: reader)
+    }
+
     /// Every class of the image without a class object, in descriptor order.
     package func classes(in machO: some MachORepresentableWithCache) -> [SwiftClassWithoutClassObject] {
         storage(in: machO)?.classes ?? []

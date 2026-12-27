@@ -61,6 +61,8 @@ ObjCClassHierarchyProviderStore.shared.register(hostIndexer, for: machO)
 
 `ObjCRuntimeNames.classRuntimeNamesByClassObjectOffset(in:)`（package）给出一个镜像 `__objc_classlist` 里每个 class object 的运行时名，按 class object 的偏移索引：SwiftThunkAnalysis 读 accessor thunk 时，类引用 rebase 到本镜像自己的类上，`swift_getObjCClassMetadata` 拿到的只是一个地址，靠它认出是哪个类（提案 [runtime-built-thunk-types](../../../Evolutions/0120-runtime-built-thunk-types.md)）。SwiftThunkAnalysis 因此不直接依赖 MachOObjCSection；表由它按镜像缓存。
 
+`SwiftClassObjectIndex.runtimeNamesByClassDescriptorOffset(in:)`（package）按描述符的偏移给出 `__objc_classlist` 里每个非泛型 Swift 类的运行时名，改没改过名都在内；TypeRelationships 用它配对一个类的两面。它与改名类的索引是两张各自惰性的表：每个类都要读描述符和名字，只查改名类的调用方不该付这笔钱。没有 class object 的类不在里面，静态特化出的泛型类实例也略去。那些类采纳的 Objective-C 协议另由 `SwiftClassWithoutClassObjectIndex.adoptedProtocolRuntimeNamesByDescriptorOffset(in:)`（package）给出，同样按描述符的偏移：先是类数据里列的，再是指向它的 class stub 的分类里列的（类有 resilient 祖先时，同模块的 extension 采纳的协议在那里）。筛选用 `isSwift` 而不是 `isSwiftStable`：为旧系统编的文件里，class object 带的是旧 ABI 的标记。
+
 ## `ObjCAncestorResolver`
 
 按 ObjC 运行时名把独立文件 bind 出去的父类（或 category 的目标类）跟进文件的依赖镜像。bind 名就是类名（`_OBJC_CLASS_$_UIView`、`_OBJC_CLASS_$__TtC7SwiftUI9Something`），依赖镜像正是类的定义处：按闭包的广度优先顺序逐个问，先查 export trie（精确的预检，省掉每个不含这个类的镜像读 class list），再查 `ObjCClassMethodIndex` 的名字表，第一个命中者胜；re-export 条目（伞框架的）过得了预检、查不到 class list，真正的定义镜像在闭包后面。依赖镜像在第一次查找时解析一次，每个结论（命中或落空）按名字记住；一个 resolver 服务整条链的每一跳。它还按名字找依赖镜像里 category 的 selector 和 Swift 声明的 `@objc` 协议。
@@ -84,7 +86,7 @@ ObjCClassHierarchyProviderStore.shared.register(hostIndexer, for: machO)
 
 ## 测试
 
-- SwiftObjCInteropTests：`SwiftClassObjectIndexTests`、`SwiftClassWithoutClassObjectIndexTests`（含同名 private 泛型类的歧义）。
+- SwiftObjCInteropTests：`SwiftClassObjectIndexTests`、`SwiftClassWithoutClassObjectIndexTests`（含同名 private 泛型类的歧义）；运行时名表由 `SwiftClassRuntimeNameTests.swift` 里的三个套件钉住（改名类与 SwiftFixture 的全部类，两种读取器答案相同；现编的静态特化、旧 ABI 标记，以及两张表各建各的）。
 - SwiftInspectionTests 的 `DyldCacheTwinImageTests`：同一构建在两个 dyld cache 里不串用 `ObjCClassMethodIndex` 的缓存。
 - SwiftIndexingTests 的 `PerImageCacheEvictionTests`：淘汰。
 - SwiftLayoutTests 的 `ObjCAncestorLayoutTests`、`SimulatorRuntimeObjCAncestorLayoutTests`、`ObjCAncestorSlideLayoutTests`：独立文件经依赖闭包走到的祖先链给出的 `instanceStart`。

@@ -439,12 +439,26 @@ opaque 尖括号参数归属的第三条规则：协议无任何 anchor 命中�
 - **主要出现在**：MachOKitExtensions `MachOReaderWrapper.swift` 与 `Sources/MachOReading/ReadingContext/MachOContext.swift`、`Sources/Output/SwiftDeclarationRendering/FieldLayoutRenderable+MachOReaderWrapper.swift`、`Tests/SwiftInterfaceTests/ReaderKindCastScanTests.swift`
 - **延伸阅读**：[提案 0075](Evolutions/0075-wrapped-reader-recognition.md)、[ReadingContextAbstraction.md](Internal/ReadingContextAbstraction.md)
 
+### relationship graph（关系图，`RelationshipGraph`）与 relationship table（关系表）
+
+关系表记一个镜像自己的 metadata 说出的类型关系（父类、遵守、协议细化，以及 ObjC 与 Swift 两面的配对），只装名字：Swift 一侧是 `SwiftRelationshipTable`，Objective-C 一侧是 MachOObjCSection 的 `ObjCRelationshipTable`。关系图按镜像路径收着多个镜像的两种表，回答跨镜像、跨语言的查询。
+
+- **主要出现在**：`Sources/Declaration/TypeRelationships/`
+- **延伸阅读**：[Modules/TypeRelationships.md](Internal/Modules/TypeRelationships.md)
+
 ### renamed class（改名类，`@objc(Name)` / `@_objcRuntimeName(Name)`）
 
 源码给 ObjC 运行时另起了名字的 Swift 类：类对象的 `class_ro_t` 名是源码写的名字（`NSScrollPocket`），而不是 `_TtC6AppKit14NSScrollPocket` 这样的 mangling。二进制里只剩类元数据 flag 字里的 `HasCustomObjCName` 与名字本身，`SwiftClassObjectIndex` 顺着类元数据自带的描述符指针把它们配到 Swift 类上（父类在另一个 resilience domain、不进 classlist 的类读 metadata pattern）。本仓库凡是「demangle 运行时名找 Swift 类」的地方都要为它回退，否则一律配不上——成员恢复与布局引擎以前就是这样漏掉它们的。interface 与 dump 打印 `@objc(Name)`，原生 Swift 对象模型的类打印 `@_objcRuntimeName(Name)`。
 
 - **主要出现在**：`SwiftObjCInterop/SwiftClassObjectIndex.swift`、`SwiftObjCInterop/CustomObjCClassName.swift`
 - **延伸阅读**：[提案 0052-objc-custom-class-name](Evolutions/0052-objc-custom-class-name.md)、[CustomObjCClassNames.md](Internal/CustomObjCClassNames.md)
+
+### representative（代表，`representative(of:preferring:)`）与 counterpart（另一面，`counterpart(of:)`）
+
+关系图里，同一个类型可以有几种样子：注册给 Objective-C runtime 的 Swift 类与 `@objc` 协议各有 Objective-C 和 Swift 两面，Objective-C 协议在每个编译时见过它的镜像里各有一份拷贝，从 C 导入的类型（`CGPoint`）在每个用到它的镜像里各有一份描述符。代表是图选出来替整个类型回答的那一种：类取 Swift 一面，`@objc` 协议取 Objective-C 一面，协议拷贝与 C 类型的描述符各取一份。除此之外，两个镜像声明的同名类型是两个类型。另一面是同一个类型在另一种语言里的样子。两个类型是不是同一个，先各取代表再比。
+
+- **主要出现在**：`Sources/Declaration/TypeRelationships/RelationshipGraph+Identity.swift`
+- **延伸阅读**：[Modules/TypeRelationships.md](Internal/Modules/TypeRelationships.md)
 
 ### row / `SymbolRow`（行）
 

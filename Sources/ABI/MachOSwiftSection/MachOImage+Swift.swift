@@ -47,7 +47,13 @@ extension MachOImage.Swift: SwiftSectionRepresentable {
 
     public var contextDescriptors: [ContextDescriptorWrapper] {
         get throws {
-            return try _readTypeMetadataRecords(from: .__swift5_types) + (try? _readTypeMetadataRecords(from: .__swift5_types2))
+            let noncopyableTypes = try? _readTypeMetadataRecords(from: .__swift5_types2)
+            do {
+                return try _readTypeMetadataRecords(from: .__swift5_types) + noncopyableTypes
+            } catch MachOSwiftSectionError.sectionNotFound where noncopyableTypes != nil {
+                // An image none of whose types can be copied.
+                return noncopyableTypes ?? []
+            }
         }
     }
 
