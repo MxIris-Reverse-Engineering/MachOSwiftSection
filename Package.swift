@@ -300,7 +300,11 @@ extension Package.Dependency {
             // `ObjCResolutionSession` that `objc dump` shares across a run
             // (RuntimeViewer's proposal 0127-index-memory-slimming).
             // 0.10.107 is the first release that builds with MachOKit 0.57.100.
-            "0.10.107" ..< "0.11.0",
+            // 0.10.108 follows what lies behind zero-filled memory in a
+            // standalone file: a relative method list's names, every pointer of
+            // an executable, and an ivar offset only the runtime fills in, which
+            // now prints `offset: unknown` and not the bytes of another segment.
+            "0.10.108" ..< "0.11.0",
         ),
     )
 }
