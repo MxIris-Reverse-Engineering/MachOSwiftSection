@@ -4150,6 +4150,8 @@
   - **ABI snapshot 格式从 13 到 15**：旧基线要重录，写进更新说明的 Breaking 一节。
 - **落地模块**：`.github/workflows/macOS.yml`、`.github/workflows/release.yml`、`Package.swift`（MachOObjCSection 下限 0.10.109）、版本号与两个 `plugin.json`、`Changelogs/0.30.0.md`、插件 skill 里的版本标注。
 - **文档**：[FixtureTestingAndContinuousIntegration](FixtureTestingAndContinuousIntegration.md)、[ProjectMap](ProjectMap.md)、`AGENTS.md`。没有新术语。
+- **验证**：新 runner 上发版 PR 的 debug 与 release 各跑 21–23 分钟，全部通过；发布的二进制含两个架构，`--version` 与 `hierarchy` 试跑正确。
+- **后续**：CI 名单里还缺提案 0125 的 `OptionalLayoutTests`（发版 PR 的自动审查指出）。同时被点名的 `RelationshipRequestTests`、`TypeRelationshipsRequestTests` 要读本机系统的 libobjc 与缓存，按名单的规矩不放。
 - **对应版本**：0.30.0。
 
 ## 维护约定
