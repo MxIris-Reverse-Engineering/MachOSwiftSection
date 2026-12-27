@@ -4154,6 +4154,16 @@
 - **后续**：CI 名单里还缺提案 0125 的 `OptionalLayoutTests`（发版 PR 的自动审查指出）。同时被点名的 `RelationshipRequestTests`、`TypeRelationshipsRequestTests` 要读本机系统的 libobjc 与缓存，按名单的规矩不放。
 - **对应版本**：0.30.0。
 
+## 189. 节头里的大小放不进 `Int` 时报错，不再停下进程
+
+- **时间段**：2026-12-27，`fix/section-size-of-damaged-files`。在 JHs-Mac-Studio-Ultra 上写与测。
+- **动机**：swift-disassembler 的体检读一个改坏的文件时崩在本库：`__swift5_types` 的大小写成 `0xffffffffffffffff`，`section.size` 转成 `Int` 时终止进程。同一次体检在 MachOKit 与 MachOObjCSection 里还找到四处，各在自己的仓库修。
+- **关键决策**：
+  - **读 MachOKit 的无符号字段**（`unsignedAddress`、`unsignedOffset`、`unsignedSize`），放不进 `Int`、或起点加大小超过 `Int` 时抛新的 `MachOSwiftSectionError.sectionOutOfRange`。只是超出文件的，照旧在读取时报越界。
+  - **进程内不改**：镜像已由 dyld 装载，节头不会是坏的。
+- **落地模块**：`MachOSwiftSection`（`MachOFile+Swift.swift`、`MachOSwiftSectionError`）。
+- **对应版本**：0.30.0 之后，未发版
+
 ## 维护约定
 
 1. **每个非平凡批次结束时必须在本文追加/更新一节**（新工作弧新增一节；延续既有弧则在该节

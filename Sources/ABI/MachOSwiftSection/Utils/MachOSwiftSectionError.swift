@@ -26,6 +26,10 @@ public enum MachOSwiftSectionError: LocalizedError, Sendable {
     /// uses payload spare bits, but its contents are too short to hold the
     /// spare-bit mask's header.
     case multiPayloadEnumContentsTooShort(descriptorOffset: Int)
+    /// The section's header claims bytes past the last offset an `Int` can
+    /// name, `size` of them from `offset` on, which no file holds: the header
+    /// is damaged.
+    case sectionOutOfRange(section: MachOSwiftSectionName, offset: UInt64, size: UInt64)
 
     public var errorDescription: String? {
         switch self {
@@ -45,6 +49,8 @@ public enum MachOSwiftSectionError: LocalizedError, Sendable {
             return "The mangled name at 0x\(String(mangledNameOffset, radix: 16)) has a symbolic reference whose offset is out of range."
         case .multiPayloadEnumContentsTooShort(let descriptorOffset):
             return "The multi-payload enum descriptor at 0x\(String(descriptorOffset, radix: 16)) uses payload spare bits but its contents hold no spare-bit mask header."
+        case .sectionOutOfRange(let section, let offset, let size):
+            return "Swift section \(section.rawValue) claims 0x\(String(size, radix: 16)) bytes at 0x\(String(offset, radix: 16)), more than any file holds: its header is damaged."
         }
     }
 }
