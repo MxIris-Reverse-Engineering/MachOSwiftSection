@@ -30,13 +30,21 @@ struct EntireDyldSharedCacheSearchTests {
         try searchableImage(at: TypeHierarchyFixture.path(of: image))
     }
 
+    private static func dependentImageWithUnreadableConformances() throws -> URL {
+        try CompiledFixtureCopies.patchedCopy(of: URL(fileURLWithPath: TypeHierarchyFixture.path(of: .dependent))) { bytes, machOFile in
+            let conformances = try #require(machOFile.sections64.first { $0.sectionName == "__swift5_proto" })
+            CompiledFixtureCopies.write(Int32.max, at: Int(conformances.offset), in: &bytes)
+        }
+    }
+
     private static func request(
         for typeName: String,
         source: MachOSource = .systemDyldSharedCache(image: .name("AppKit")),
         isRecursive: Bool = false,
-        report: RelationshipReport = .text
+        report: RelationshipReport = .text,
+        destination: ProductDestination = .output
     ) -> TypeRelationshipsRequest {
-        TypeRelationshipsRequest(typeName: typeName, source: source, searchScope: .entireDyldSharedCache, isRecursive: isRecursive, report: report)
+        TypeRelationshipsRequest(typeName: typeName, source: source, searchScope: .entireDyldSharedCache, isRecursive: isRecursive, report: report, destination: destination)
     }
 
     private static func output(
@@ -111,16 +119,106 @@ struct EntireDyldSharedCacheSearchTests {
     /// handlers alone.
     @Test("An image with an unreadable conformance list is reported and counted, and what else it declares is found")
     func partlyReadableImage() async throws {
-        let damagedImageURL = try CompiledFixtureCopies.patchedCopy(of: URL(fileURLWithPath: TypeHierarchyFixture.path(of: .dependent))) { bytes, machOFile in
-            let conformances = try #require(machOFile.sections64.first { $0.sectionName == "__swift5_proto" })
-            CompiledFixtureCopies.write(Int32.max, at: Int(conformances.offset), in: &bytes)
-        }
+        let damagedImageURL = try Self.dependentImageWithUnreadableConformances()
         let output = try await Self.output(of: "Panel", in: [Self.searchableImage(.base), Self.searchableImage(at: damagedImageURL.path)])
         #expect(output.printedProduct.hasPrefix("// Searched 1 image: /caches/dyld_shared_cache_arm64e; 1 more could not be read in full\n"))
         #expect(output.printedProduct.contains("HierarchyDependent.SidePanel"))
         let warnings = output.messages(of: .warning)
         #expect(warnings.count == 1)
         #expect(warnings.first?.hasPrefix("warning: \(damagedImageURL.path) could not be read in full: extraction failed for protocolConformances: ") == true)
+    }
+
+    /// The library that reads the lists takes one it cannot read for an empty
+    /// one, and tells nobody.
+    @Test("An image with an unreadable Objective-C list is reported and counted", arguments: [
+        "__objc_classlist", "__objc_nlclslist", "__objc_protolist", "__objc_catlist", "__objc_nlcatlist",
+    ])
+    func unreadableObjCList(sectionName: String) async throws {
+        let damagedImageURL = try ObjCRelationshipFixture.copyWithUnreadableList(in: sectionName)
+        try await Self.expectIncompletelyRead(damagedImageURL, because: "\(sectionName) could not be read")
+    }
+
+    @Test("An image with an Objective-C list some entries of which lead nowhere is reported and counted", arguments: [
+        ("__objc_classlist", 2), ("__objc_nlclslist", 1), ("__objc_protolist", 2), ("__objc_catlist", 1), ("__objc_nlcatlist", 1),
+    ])
+    func unreadableObjCListEntry(sectionName: String, entryCount: Int) async throws {
+        let damagedImageURL = try ObjCRelationshipFixture.copyWithUnreadableEntry(in: sectionName)
+        try await Self.expectIncompletelyRead(damagedImageURL, because: "1 of \(entryCount) entries of \(sectionName) could not be read")
+    }
+
+    @Test("An image with a class, protocol or category that cannot be read is reported and counted", arguments: [
+        (ObjCRelationshipFixture.Declaration.class, "1 of 2 Objective-C classes could not be read"),
+        (.protocol, "1 of 2 Objective-C protocols could not be read"),
+        (.category, "1 of 1 Objective-C categories could not be read"),
+    ])
+    func unreadableObjCDeclaration(declaration: ObjCRelationshipFixture.Declaration, expectedReason: String) async throws {
+        let damagedImageURL = try ObjCRelationshipFixture.copyWithUnreadableDeclaration(declaration)
+        try await Self.expectIncompletelyRead(damagedImageURL, because: expectedReason)
+    }
+
+    @Test("An Objective-C image read in full is not reported, however its classes and categories are listed twice")
+    func readableObjCImage() async throws {
+        let output = try await Self.output(of: "Canvas", in: [Self.searchableImage(at: ObjCRelationshipFixture.libraryURL().path)])
+        #expect(output.printedProduct == """
+        // Searched 1 image: /caches/dyld_shared_cache_arm64e
+        Canvas (Objective-C class, libObjCRelationships.dylib)
+          Easel  libObjCRelationships.dylib
+
+        """)
+        #expect(output.messages(of: .warning).isEmpty)
+    }
+
+    /// macOS 27.2 has one: AudioDSPGraph extends a class the system lacks.
+    @Test("A category on a class the system does not have is nothing left unread")
+    func categoryOfMissingClass() async throws {
+        let imageURL = try ObjCRelationshipFixture.copyWithCategoryOfMissingClass()
+        let output = try await Self.output(of: "Canvas", in: [Self.searchableImage(at: imageURL.path)])
+        #expect(output.printedProduct.hasPrefix("// Searched 1 image: /caches/dyld_shared_cache_arm64e\n"))
+        #expect(output.messages(of: .warning).isEmpty)
+    }
+
+    /// Searches the image at `imageURL` for a class every damaged copy of the
+    /// Objective-C fixture still declares or refers to.
+    private static func expectIncompletelyRead(_ imageURL: URL, because expectedReason: String, sourceLocation: SourceLocation = #_sourceLocation) async throws {
+        let output = try await output(of: "NSObject", in: [searchableImage(at: imageURL.path), searchableImage(.base)])
+        #expect(output.printedProduct.hasPrefix("// Searched 1 image: /caches/dyld_shared_cache_arm64e; 1 more could not be read in full\n"), sourceLocation: sourceLocation)
+        #expect(output.messages(of: .warning) == ["warning: \(imageURL.path) could not be read in full: \(expectedReason)"], sourceLocation: sourceLocation)
+    }
+
+    @Test("A standalone file not read in full is reported and counted like an image of the cache")
+    func partlyReadableStandaloneFile() async throws {
+        let damagedImageURL = try Self.dependentImageWithUnreadableConformances()
+        let images = try [Self.searchableImage(.base)]
+        let output = try await Self.output(of: "Panel", in: images, besides: MachOFile(url: damagedImageURL))
+        #expect(output.printedProduct.hasPrefix("// Searched 1 image: /caches/dyld_shared_cache_arm64e; 1 more could not be read in full\n"))
+        #expect(output.printedProduct.contains("HierarchyDependent.SidePanel"))
+        let warnings = output.messages(of: .warning)
+        #expect(warnings.count == 1)
+        #expect(warnings.first?.hasPrefix("warning: \(damagedImageURL.path) could not be read in full: extraction failed for protocolConformances: ") == true)
+
+        let product = try await Self.output(of: "Panel", in: images, besides: MachOFile(url: damagedImageURL), report: .json).printedProduct
+        let document = try JSONDecoder().decode(DecodedRelationshipReport.self, from: Data(product.utf8))
+        #expect(document.searchedImagePaths == images.map(\.imagePath))
+        #expect(document.searchedDyldSharedCache == .init(path: Self.cachePath, incompletelyReadImagePaths: [damagedImageURL.path]))
+    }
+
+    // MARK: - Destination
+
+    /// Cancelled once anything is indexed, so that a check that comes too late
+    /// does not take the minutes a cache does.
+    @Test("A path that cannot be written to is the error writing there is, before anything is indexed", arguments: UnwritableDestination.allCases)
+    func unwritableDestination(_ destination: UnwritableDestination) async throws {
+        try await destination.withPath { path in
+            let expectedError = try #require(UnwritableDestination.writeError(at: path))
+            let request = Self.request(for: "Panel", source: try TypeHierarchyFixture.source(of: .base), destination: .file(path: path))
+            let output = CancellingOutput(progressPrefix: "")
+            let error = await #expect(throws: CocoaError.self) {
+                try await Task { try await request.run(output: output) }.value
+            }
+            #expect(error?.code == expectedError.code)
+            #expect(error?.localizedDescription == expectedError.localizedDescription)
+            #expect(output.recordingOutput.messages(of: .progress).isEmpty)
+        }
     }
 
     // MARK: - One Image at a Time

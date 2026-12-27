@@ -3,7 +3,11 @@
 import Foundation
 import MachODependencies
 import MachOFoundation
+import MachOKit
+import SwiftDeclaration
+import SwiftSectionFixtureSupport
 @testable import SwiftSectionKit
+import SwiftSectionTestingSupport
 import Testing
 import TypeRelationships
 
@@ -246,6 +250,129 @@ struct RelationshipRequestTests {
         #expect(output.products.isEmpty)
         let expectedText = try await Self.output(of: "SidePanel").printedProduct
         #expect(try String(contentsOf: reportURL, encoding: .utf8) + "\n" == expectedText)
+    }
+
+    @Test("A path that cannot be written to is the error writing there is, before anything is indexed", arguments: UnwritableDestination.allCases)
+    func unwritableDestination(_ destination: UnwritableDestination) async throws {
+        try await destination.withPath { path in
+            let expectedError = try #require(UnwritableDestination.writeError(at: path))
+            let request = TypeHierarchyRequest(typeName: "SidePanel", source: try TypeHierarchyFixture.source(of: .dependent), destination: .file(path: path))
+            let output = RecordingOutput()
+            let error = await #expect(throws: CocoaError.self) { try await request.run(output: output) }
+            #expect(error?.code == expectedError.code)
+            #expect(error?.localizedDescription == expectedError.localizedDescription)
+            #expect(output.messages(of: .progress).isEmpty)
+        }
+    }
+
+    @Test("Without a report to write, the file at the path stays as it was, or absent")
+    func destinationWithoutReport() async throws {
+        let directoryURL = try FixtureFiles.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directoryURL) }
+        let existingFileURL = directoryURL.appendingPathComponent("existing.txt")
+        try "earlier report".write(to: existingFileURL, atomically: true, encoding: .utf8)
+        for fileName in ["existing.txt", "absent.txt"] {
+            let destination = ProductDestination.file(path: directoryURL.appendingPathComponent(fileName).path)
+            await #expect(throws: TypeRelationshipsRequestError.self) {
+                try await Self.output(of: "Nowhere", destination: destination)
+            }
+        }
+        #expect(try FileManager.default.contentsOfDirectory(atPath: directoryURL.path) == ["existing.txt"])
+        #expect(try String(contentsOf: existingFileURL, encoding: .utf8) == "earlier report")
+    }
+
+    // MARK: - Images Without Metadata of One Language
+
+    /// Code linked at a kernel's addresses, whose segments the Objective-C
+    /// index cannot count from.
+    private static func kernelAddressLibraryPath() throws -> String {
+        try FixtureCompiler.shared.dynamicLibrary(
+            named: "KernelAddress",
+            language: .c,
+            source: "int answer(void) { return 42; }",
+            arguments: ["-Wl,-image_base,0xfffffe0007004000", "-Wl,-no_fixup_chains"]
+        ).path
+    }
+
+    /// In a process of its own, because the index stops the process.
+    @Test("An image without metadata, at the addresses of a kernel, has no type by any name")
+    func imageAtKernelAddresses() async {
+        await #expect(processExitsWith: .success) {
+            let path = try Self.kernelAddressLibraryPath()
+            let source = MachOSource.file(path: path, architecture: nil)
+            let expectedError = TypeRelationshipsRequestError.typeNotFound(name: "Foo", searchedImagePaths: [path])
+            await #expect(throws: expectedError) {
+                try await TypeHierarchyRequest(typeName: "Foo", source: source).run(output: RecordingOutput())
+            }
+            await #expect(throws: expectedError) {
+                try await TypeRelationshipsRequest(typeName: "Foo", source: source).run(output: RecordingOutput())
+            }
+        }
+    }
+
+    @Test("An image without Swift metadata is not indexed for any")
+    func imageWithoutSwift() async throws {
+        let eventCollector = SwiftIndexEventCollector()
+        let output = IndexingRecordingOutput(eventCollector: eventCollector)
+        let source = MachOSource.file(path: try ObjCRelationshipFixture.libraryURL().path, architecture: nil)
+        try await TypeRelationshipsRequest(typeName: "Canvas", source: source).run(output: output)
+        #expect(output.recordingOutput.printedProduct.contains("  Easel  libObjCRelationships.dylib"))
+        #expect(eventCollector.events.isEmpty)
+    }
+
+    /// Its only class is on none of the Objective-C lists. The Objective-C
+    /// side of it, read from its Swift metadata, is what has the name
+    /// `objc dump` prints.
+    @Test("A generic class with an Objective-C superclass is found by its Objective-C name in an image without Objective-C lists")
+    func genericClassAlone() async throws {
+        let path = try FixtureCompiler.shared.dynamicLibrary(
+            named: "GenericAlone",
+            language: .swift,
+            source: """
+            import Foundation
+            public class Box<Element>: NSObject {}
+            """
+        ).path
+        let lists = try MachOFile(url: URL(fileURLWithPath: path)).sections.map(\.sectionName).filter { $0.hasPrefix("__objc_") && $0.hasSuffix("list") && $0 != "__objc_methlist" }
+        try #require(lists.isEmpty)
+        let output = RecordingOutput()
+        try await TypeRelationshipsRequest(typeName: "GenericAlone.Box<A>", source: .file(path: path, architecture: nil)).run(output: output)
+        #expect(output.printedProduct.contains("GenericAlone.Box<A> (Objective-C class, libGenericAlone.dylib)"))
+    }
+
+    // MARK: - Objective-C Lists That Cannot Be Read
+
+    /// Events tell a host about the Swift lists of an image it named.
+    @Test("An unreadable Objective-C list of a named image is a warning, and what else it declares is found")
+    func unreadableObjCList() async throws {
+        let path = try ObjCRelationshipFixture.copyWithUnreadableList(in: "__objc_catlist").path
+        let source = MachOSource.file(path: path, architecture: nil)
+        let relationshipsOutput = RecordingOutput()
+        try await TypeRelationshipsRequest(typeName: "Canvas", source: source).run(output: relationshipsOutput)
+        let hierarchyOutput = RecordingOutput()
+        try await TypeHierarchyRequest(typeName: "Easel", source: source).run(output: hierarchyOutput)
+        for output in [relationshipsOutput, hierarchyOutput] {
+            #expect(output.messages(of: .warning) == ["warning: \(path) could not be read in full: __objc_catlist could not be read"])
+            #expect(output.printedProduct.contains("Easel"))
+        }
+    }
+}
+
+/// Hands out a handler that keeps the indexing events.
+private struct IndexingRecordingOutput: SwiftSectionOutput {
+    let eventCollector: SwiftIndexEventCollector
+    let recordingOutput = RecordingOutput()
+
+    func write(_ product: SwiftSectionProduct) {
+        recordingOutput.write(product)
+    }
+
+    func report(_ diagnostic: SwiftSectionDiagnostic) {
+        recordingOutput.report(diagnostic)
+    }
+
+    func indexEventHandlers(forInputLabeled label: String?) -> [any SwiftIndexEvents.Handler] {
+        [eventCollector]
     }
 }
 

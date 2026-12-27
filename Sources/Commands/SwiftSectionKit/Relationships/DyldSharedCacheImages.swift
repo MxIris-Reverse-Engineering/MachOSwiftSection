@@ -42,13 +42,18 @@ extension MachOFile {
     /// Whether the image has any list a relationship is read from. Without one
     /// both relationship tables come out empty.
     var hasRelationshipMetadata: Bool {
-        sections.contains { $0.size > 0 && Self.relationshipSectionNames.contains($0.sectionName) }
+        hasObjCRelationshipMetadata || hasSwiftRelationshipMetadata
     }
 
-    private static let relationshipSectionNames: Set<String> = [
-        "__objc_classlist", "__objc_nlclslist",
-        "__objc_catlist", "__objc_nlcatlist", "__objc_catlist2",
-        "__objc_protolist",
-        "__swift5_types", "__swift5_types2", "__swift5_protos", "__swift5_proto",
-    ]
+    var hasObjCRelationshipMetadata: Bool {
+        hasContents(inAnySectionOf: ["__objc_classlist", "__objc_nlclslist", "__objc_catlist", "__objc_nlcatlist", "__objc_catlist2", "__objc_protolist"])
+    }
+
+    var hasSwiftRelationshipMetadata: Bool {
+        hasContents(inAnySectionOf: ["__swift5_types", "__swift5_types2", "__swift5_protos", "__swift5_proto"])
+    }
+
+    private func hasContents(inAnySectionOf sectionNames: Set<String>) -> Bool {
+        sections.contains { $0.size > 0 && sectionNames.contains($0.sectionName) }
+    }
 }

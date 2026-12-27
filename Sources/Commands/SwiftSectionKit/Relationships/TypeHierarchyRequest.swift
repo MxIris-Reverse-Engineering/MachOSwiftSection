@@ -45,8 +45,10 @@ public struct TypeHierarchyRequest: Sendable, Equatable {
     /// found keeps its name, and a warning says so.
     ///
     /// Throws `TypeRelationshipsRequestError.typeNotFound` when the image has
-    /// no type by the name.
+    /// no type by the name, and before anything is indexed what writing to
+    /// `destination` would.
     public func run(output: some SwiftSectionOutput) async throws {
+        try destination.checkCanBeWritten()
         var loader = RelationshipGraphLoader(dependencySearchPaths: dependencySearchPaths, output: output)
         try await loader.insertImage(from: source)
 
@@ -54,7 +56,7 @@ public struct TypeHierarchyRequest: Sendable, Equatable {
         // types of the same name do not join the ones the image has.
         let types = loader.graph.types(named: typeName)
         guard !types.isEmpty else {
-            throw TypeRelationshipsRequestError.typeNotFound(name: typeName, searchedImagePaths: loader.graph.imagePaths)
+            throw TypeRelationshipsRequestError.typeNotFound(name: typeName, searchedImagePaths: loader.searchedImagePaths.sorted())
         }
 
         var results = try self.results(for: types, in: loader.graph)

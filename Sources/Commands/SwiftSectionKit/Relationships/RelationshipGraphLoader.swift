@@ -20,8 +20,8 @@ struct RelationshipGraphLoader {
     /// graph has nothing of such an image and does not know its path.
     private(set) var searchedImagePaths: Set<String> = []
 
-    /// The images ``searchImages(_:)`` could not read, or not all of. The graph
-    /// has what could be read.
+    /// The images ``searchFile(_:)`` and ``searchImages(_:)`` could not read, or
+    /// not all of. The graph has what could be read.
     private(set) var incompletelyReadImagePaths: [String] = []
 
     /// How many images ``searchImages(_:)`` goes through from one progress line
@@ -81,8 +81,7 @@ struct RelationshipGraphLoader {
             guard resolvedRootFilePaths.insert(URL(fileURLWithPath: imagePath).resolvingSymlinksInPath().path).inserted else { return false }
         }
         output.reportProgress("Indexing \(imagePath.lastPathComponent)…")
-        try await insertTables(of: machOFile, imagePath: imagePath, eventHandlers: output.indexEventHandlers(forInputLabeled: imagePath.lastPathComponent))
-        searchedImagePaths.insert(imagePath)
+        try await insertTablesOfNamedImage(machOFile, imagePath: imagePath)
         return true
     }
 
@@ -107,8 +106,7 @@ struct RelationshipGraphLoader {
             guard !searchedImagePaths.contains(imagePath) else { continue }
             output.reportProgress("Indexing \(imagePath.lastPathComponent), which declares \(type.qualifiedName)…")
             do {
-                try await insertTables(of: machOFile, imagePath: imagePath, eventHandlers: output.indexEventHandlers(forInputLabeled: imagePath.lastPathComponent))
-                searchedImagePaths.insert(imagePath)
+                try await insertTablesOfNamedImage(machOFile, imagePath: imagePath)
                 hasInsertedImage = true
             } catch let error as CancellationError {
                 throw error
@@ -117,6 +115,15 @@ struct RelationshipGraphLoader {
             }
         }
         return hasInsertedImage
+    }
+
+    /// Searches a file the way ``searchImages(_:)`` does each of its images, for
+    /// a search of both. Only the ones that can be opened get here, and one that
+    /// then cannot be indexed at all is an error: it was asked for by name.
+    mutating func searchFile(_ machOFile: MachOFile) async throws {
+        let imagePath = Self.imagePath(of: machOFile)
+        output.reportProgress("Indexing \(imagePath.lastPathComponent)…")
+        try await searchImage(machOFile, imagePath: imagePath)
     }
 
     /// Goes through `images` one at a time, and lets go of each before the next
@@ -132,15 +139,9 @@ struct RelationshipGraphLoader {
             if imageIndex.isMultiple(of: Self.imagesPerProgressLine) {
                 output.reportProgress("Searching image \(imageIndex + 1) of \(images.count), \(image.imagePath.lastPathComponent)…")
             }
-            guard !searchedImagePaths.contains(image.imagePath) else { continue }
+            guard !searchedImagePaths.contains(image.imagePath), !incompletelyReadImagePaths.contains(image.imagePath) else { continue }
             do {
-                let failureDescriptions = try await insertTables(of: image)
-                if failureDescriptions.isEmpty {
-                    searchedImagePaths.insert(image.imagePath)
-                } else {
-                    incompletelyReadImagePaths.append(image.imagePath)
-                    output.reportWarning("warning: \(image.imagePath) could not be read in full: \(failureDescriptions.joined(separator: "; "))")
-                }
+                try await searchImage(image.open(), imagePath: image.imagePath)
             } catch {
                 // Whatever a cancelled read throws, the image is not at fault.
                 try Task.checkCancellation()
@@ -161,43 +162,93 @@ struct RelationshipGraphLoader {
 
     // MARK: - Tables
 
-    /// - Returns: What could not be read of the image and is missing from its
-    ///   tables.
-    private mutating func insertTables(of image: SearchableImage) async throws -> [String] {
-        let machOFile = try image.open()
-        guard machOFile.hasRelationshipMetadata else { return [] }
-        let failureHandler = IndexingFailureHandler(hostHandlers: output.indexEventHandlers(forInputLabeled: image.imagePath.lastPathComponent))
-        try await insertTables(of: machOFile, imagePath: image.imagePath, eventHandlers: [failureHandler])
-        return failureHandler.relationshipFailureDescriptions
+    /// Inserts one image of a search, and files it under what could be read of
+    /// it.
+    private mutating func searchImage(_ machOFile: MachOFile, imagePath: String) async throws {
+        guard machOFile.hasRelationshipMetadata else {
+            searchedImagePaths.insert(imagePath)
+            return
+        }
+        let failureHandler = IndexingFailureHandler(hostHandlers: output.indexEventHandlers(forInputLabeled: imagePath.lastPathComponent))
+        let objcFailureDescriptions = try await insertTables(of: machOFile, imagePath: imagePath, eventHandlers: [failureHandler])
+        let failureDescriptions = failureHandler.relationshipFailureDescriptions + objcFailureDescriptions
+        if failureDescriptions.isEmpty {
+            searchedImagePaths.insert(imagePath)
+        } else {
+            incompletelyReadImagePaths.append(imagePath)
+            reportIncompletelyReadImage(at: imagePath, failureDescriptions)
+        }
     }
 
-    private mutating func insertTables(of machOFile: MachOFile, imagePath: String, eventHandlers: [any SwiftIndexEvents.Handler]) async throws {
-        // No search paths: what an index reads from a dependency are facts
-        // about members (property wrappers, overrides), which no relationship
-        // depends on.
-        let swiftIndexer = SwiftDeclarationIndexer(
-            configuration: SwiftDeclarationIndexConfiguration(showCImportedTypes: true, dependencySearchPaths: []),
-            eventHandlers: eventHandlers,
-            in: machOFile
-        )
-        try await swiftIndexer.prepare()
-        let swiftTable = try await SwiftRelationshipTable(indexer: swiftIndexer, imagePath: imagePath)
+    /// Inserts an image named by the request, or a dependency of one. The
+    /// host's handlers hear everything about its Swift side; its Objective-C
+    /// side has no events to hear.
+    private mutating func insertTablesOfNamedImage(_ machOFile: MachOFile, imagePath: String) async throws {
+        let objcFailureDescriptions = try await insertTables(of: machOFile, imagePath: imagePath, eventHandlers: output.indexEventHandlers(forInputLabeled: imagePath.lastPathComponent))
+        if !objcFailureDescriptions.isEmpty {
+            reportIncompletelyReadImage(at: imagePath, objcFailureDescriptions)
+        }
+        searchedImagePaths.insert(imagePath)
+    }
 
-        // While the Swift indexer lives, because finding the classes without
-        // class objects fills caches of the image that go with that indexer.
-        let objcIndexer = ObjCInterfaceIndexer(
-            machO: machOFile,
-            imagePath: imagePath,
-            suppliedClasses: ObjCSuppliedClass.swiftClassesWithoutClassObjects(in: machOFile),
-            recordsRelationships: true
-        )
-        try await objcIndexer.prepare()
+    private func reportIncompletelyReadImage(at imagePath: String, _ failureDescriptions: [String]) {
+        output.reportWarning("warning: \(imagePath) could not be read in full: \(failureDescriptions.joined(separator: "; "))")
+    }
+
+    /// Indexes the image for the languages it has metadata of. A kernel has
+    /// none of Objective-C, and at its addresses that index would stop the
+    /// process.
+    ///
+    /// - Returns: What could not be read of the image's Objective-C side and is
+    ///   missing from its table. What is missing of the Swift side the event
+    ///   handlers are told.
+    private mutating func insertTables(of machOFile: MachOFile, imagePath: String, eventHandlers: [any SwiftIndexEvents.Handler]) async throws -> [String] {
+        var swiftIndexer: SwiftDeclarationIndexer<MachOFile>?
+        var swiftTable: SwiftRelationshipTable?
+        var suppliedClasses: [ObjCSuppliedClass] = []
+        if machOFile.hasSwiftRelationshipMetadata {
+            // No search paths: what an index reads from a dependency are facts
+            // about members (property wrappers, overrides), which no
+            // relationship depends on.
+            let indexer = SwiftDeclarationIndexer(
+                configuration: SwiftDeclarationIndexConfiguration(showCImportedTypes: true, dependencySearchPaths: []),
+                eventHandlers: eventHandlers,
+                in: machOFile
+            )
+            try await indexer.prepare()
+            swiftTable = try await SwiftRelationshipTable(indexer: indexer, imagePath: imagePath)
+            // While the Swift indexer lives, because finding these fills caches
+            // of the image that go with that indexer.
+            suppliedClasses = ObjCSuppliedClass.swiftClassesWithoutClassObjects(in: machOFile)
+            swiftIndexer = indexer
+        }
+
+        var objcTable: ObjCRelationshipTable?
+        var objcFailureDescriptions: [String] = []
+        // A class without a class object is on no Objective-C list, and can be
+        // all there is.
+        if machOFile.hasObjCRelationshipMetadata || !suppliedClasses.isEmpty {
+            let failureDetector = ObjCIndexingFailureDetector()
+            let objcIndexer = ObjCInterfaceIndexer(
+                machO: machOFile,
+                imagePath: imagePath,
+                suppliedClasses: suppliedClasses,
+                recordsRelationships: true,
+                eventHandler: { failureDetector.handle($0) }
+            )
+            try await objcIndexer.prepare()
+            objcTable = objcIndexer.relationshipTable
+            objcFailureDescriptions = failureDetector.failureDescriptions(for: machOFile)
+        }
         withExtendedLifetime(swiftIndexer) {}
 
-        graph.insert(swiftTable)
-        if let objcTable = objcIndexer.relationshipTable {
+        if let swiftTable {
+            graph.insert(swiftTable)
+        }
+        if let objcTable {
             graph.insert(objcTable)
         }
+        return objcFailureDescriptions
     }
 
     // MARK: - Dependencies

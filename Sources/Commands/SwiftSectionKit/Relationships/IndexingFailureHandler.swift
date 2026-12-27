@@ -7,7 +7,11 @@ import SwiftDeclaration
 ///
 /// It also keeps what a relationship table comes out short for. Indexing goes
 /// on without a list it cannot read, so nothing else tells such a table from
-/// that of an image with fewer types.
+/// that of an image with fewer types. The Objective-C side dispatches nothing;
+/// see ``ObjCIndexingFailureDetector``.
+///
+/// One loss is not among these: a Swift protocol whose requirements cannot be
+/// read has no protocols it refines in the table, which only logs that.
 ///
 /// Without a lock of its own: events are delivered one at a time, and
 /// `relationshipFailureDescriptions` is read once indexing is over.

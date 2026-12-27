@@ -34,7 +34,7 @@ SwiftSectionKit 是 `swift-section` 每个子命令的库版本：一个子命�
 | 输入 | `Inputs/`：`Architecture`、`MachOSource`、`SnapshotSource` | 唯一的镜像加载器；snapshot 文档或二进制 |
 | Swift 侧请求 | `Swift/`：`DumpRequest`、`InterfaceRequest`、`ABISnapshotRequest`、`ABIDiffRequest`、`ABIEvolutionRequest`、`TransformerRequests`；共用的 `ABISnapshotLoading`、`DependencySearchPathUsage`、`CommentTransformerApplication`、`PrivateDeclarationSourceFileRecovery` | `dump`、`interface`、`snapshot`、`diff`、`evolution`、`transformer` |
 | ObjC 侧请求 | `ObjC/`：`ObjCInterfaceSession`（含 `ObjCDeclarationKind`）、`ObjCDumpRequest`、`ObjCInterfaceRequest`、`ObjCAPIRequests`（snapshot / diff / evolution 与 `ObjCAPISnapshotLoading`）、`SDKSwiftImportNotesSource` | `objc` 的五个子命令；`--mark-sdk-swift-names` 读 SDK 的 API notes |
-| 类型关系请求 | `Relationships/`：`TypeHierarchyRequest`、`TypeRelationshipsRequest`（含 `RelationshipSearchScope`，搜整个 cache 用的 `DyldSharedCacheImages`、`IndexingFailureHandler`）；共用的 `RelationshipReport`（含 `RelationshipReportDocument`）、`RelationshipGraphLoader`、`TypeRelationshipsRequestError` | `hierarchy`、`relationships` |
+| 类型关系请求 | `Relationships/`：`TypeHierarchyRequest`、`TypeRelationshipsRequest`（含 `RelationshipSearchScope`，搜整个 cache 用的 `DyldSharedCacheImages`、`IndexingFailureHandler`）、`ObjCIndexingFailureDetector`；共用的 `RelationshipReport`（含 `RelationshipReportDocument`）、`RelationshipGraphLoader`、`TypeRelationshipsRequestError` | `hierarchy`、`relationships` |
 | CLI 包装层 | `Sources/Executables/swift-section/`：`Commands/`、`ObjC/`（各命令的 `makeRequest()` + `run()`）、`Models/`（选项组、`CommandLineSupport`：flag → `MachOSource`、错误翻译、`ExpressibleByArgument`）、`Output/StandardStreamOutput` | flag 映射、错误翻译、流路由、退出码 |
 
 ## 重要类型
@@ -50,6 +50,10 @@ SwiftSectionKit 是 `swift-section` 每个子命令的库版本：一个子命�
 两边共用的：
 
 - **`RelationshipGraphLoader` 一次只留一个镜像的索引**：索引完把两张表放进 `RelationshipGraph` 就放掉。Swift indexer 要活到 ObjC 表建完，因为 `swiftClassesWithoutClassObjects(in:)` 填的缓存跟着它回收。
+- **镜像有哪种语言的元数据才建哪种索引**：`hasSwiftRelationshipMetadata` 与 `hasObjCRelationshipMetadata` 各看几个节。内核镜像必须这样处理：它没有 ObjC 元数据，而 `ObjCInterfaceIndexer` 会把内核的高位段地址当有符号数读，进程直接停掉（`objc dump` 对内核文件仍是这样）。例外是没有类对象的 Swift 类（泛型类等）：它们不在任何 ObjC 列表里，有这样的类就仍建 ObjC 索引，否则按 `objc dump` 印出的名字查不到它们。
+- **ObjC 一侧读漏了什么由 `ObjCIndexingFailureDetector` 对数对出来**：`ObjCInterfaceIndexer` 把读不出的列表当空的、跳过读不出的声明，不抛错也不发事件。所以比两次数：各列表节放得下多少条、库读出多少条；列出多少个类、协议、分类，进度事件报了读出多少个（名字为空的不算：协议名读不出时库照样收下它，名字留空）。目标类为空的分类不算漏：那是弱链接的类在这个系统里没有，运行时也忽略它，例如 macOS 27.2 的 AudioDSPGraph 给 `RPBHost` 加的分类。少了就给一条 `could not be read in full` 警告，点名的镜像与补进来的依赖也给。
+- **不报的两种**：一个 ObjC 声明读出来了，但它的父类或遵守的协议没读出来，索引里它与本来就没有的一样；一个 Swift 协议的 requirement 读不出，`SwiftRelationshipTable` 只写日志，它就没有 refine 的协议。
+- **输出路径先查再索引**：`ProductDestination.checkCanBeWritten()` 在索引之前就抛出写报告时会抛的那个错误，写得进去时什么也不写。看的是目录能不能加文件：报告是先写临时文件再替换，所以目录不许加文件时，已有的可写文件和 `/dev/null` 也写不进去。
 - **镜像的键**：cache 镜像用 install name，单独的文件用磁盘路径，因为文件的 install name 可能是 `@rpath/…`，可执行文件则没有。点名要搜的文件再按解开符号链接后的路径去重，同一个文件换个路径写两次只索引一次；cache 镜像不解链接，那个 cache 可能是别的系统的。
 - **JSON 里的树直接是 `RelationshipNode`**，走查返回的和请求自己拼的（父类链、一层列表、协议树里的遵守者）都是它。文本两边不同，由各自的 `hierarchyText` / `relationshipsText(isRecursive:)` 写。
 
@@ -64,9 +68,9 @@ SwiftSectionKit 是 `swift-section` 每个子命令的库版本：一个子命�
 - **名字在全部搜过的镜像里查，索引完再查**。被查的类型只被引用、没有镜像声明时照样回答（在 AppKit 里查 `NSObject` 的子类），报告的头一行写 `not declared in the images searched`，不为它去索引依赖。
 - **要搜的镜像先全部打开，再开始索引**。有一个打不开就抛 `searchImageNotReadable`，不会先白白索引完前面的，也不会少搜一个却给出看似完整的报告。
 - **搜整个 cache（`.entireDyldSharedCache`）时镜像逐个打开**：`DyldSharedCacheImages` 只列路径与打开的办法，`RelationshipGraphLoader.searchImages(_:)` 处理完一个、放掉索引和 `MachOFile` 才打开下一个。点名搜的镜像要先全部打开（见上一条），几千个不能这样做。旧系统（iOS 12 及以前）的 cache 会把同一个镜像按符号链接的路径重复列出，按地址去重。
-- **没有任何关系元数据的镜像不建索引**，但算搜过：`hasRelationshipMetadata` 看的是 ObjC 类、协议、分类列表与 Swift 类型、协议、遵守记录这几个节。图里没有它们的表，所以搜过哪些镜像由 loader 自己记，不问图。
-- **读失败不只看有没有抛错**：索引器读不出某个节时照样继续，只发一个 `extractionFailed` 事件，表里就悄悄少一块。`IndexingFailureHandler` 听着这些事件，这样的镜像保留读到的部分，计入「没读全」。它只把出错的事件转给宿主，不然每个镜像十来行小结，几千个镜像就是几万行。
-- **没读全的镜像不算搜过**：文本首行写 `; N more could not be read in full`，JSON 里 `searchedDyldSharedCache.incompletelyReadImagePaths` 与 `searchedImagePaths` 不重叠。
+- **没有任何关系元数据的镜像不建索引**，但算搜过：`hasRelationshipMetadata` 是上面两个判断合起来，看的是 ObjC 类、协议、分类列表与 Swift 类型、协议、遵守记录这几个节。图里没有它们的表，所以搜过哪些镜像由 loader 自己记，不问图。
+- **读失败不只看有没有抛错**：Swift 索引器读不出某个节时照样继续，只发一个 `extractionFailed` 事件，表里就悄悄少一块。`IndexingFailureHandler` 听着这些事件，这样的镜像保留读到的部分，计入「没读全」；ObjC 一侧的见上面的 `ObjCIndexingFailureDetector`。它只把出错的事件转给宿主，不然每个镜像十来行小结，几千个镜像就是几万行。
+- **没读全的镜像不算搜过**：文本首行写 `; N more could not be read in full`，JSON 里 `searchedDyldSharedCache.incompletelyReadImagePaths` 与 `searchedImagePaths` 不重叠。和 cache 一起搜的单独文件走同一条检查（`searchFile(_:)`），没读全时首行不再写它的名字，只计数。
 - **实测**：macOS 27.2 的 4,115 个镜像在 M3 Ultra 上 396 到 527 秒，随机器忙闲变化（CPU 时间 430 到 475 秒）；其中 798 个没有元数据、直接跳过，没有读不全的。一趟 396 秒的分布：建 Swift 索引 345 秒、ObjC 索引 37 秒、Swift 建表 12 秒，查询与打印 0.01 秒，`--recursive --json` 也只有 1.6 秒，所以图不需要跨镜像的合并索引。最慢的 UIKitCore（Catalyst）6 秒。
 - **内存**：peak memory footprint 590 到 665 MB。前 200 个镜像后 142 MB、1,000 个后 305 MB、2,000 个后 429 MB、4,000 个后约 560 MB，越往后越平。结尾的约 560 MB 里 300 MB 上下是图里的名字表；另外约 250 MB 是缓存：索引一个镜像时会去读它链接的镜像，为那些镜像建的符号表、demangle 结果与布局索引不属于任何 indexer，`SharedCacheRegistry` 照规矩不淘汰（1,368 个镜像有这样的条目）。声明索引本身没有留下的。每 100 个镜像调一次 `evictImagesWithoutLiveOwners()`，峰值少约 90 MB、多花约 30 秒，还会清掉宿主自己的条目，所以没有这样做。常驻内存有 6 GB 多，那是映射进来的 cache 文件，不是分配的内存。
 - **请求的镜像来自 cache 时，`.file` 的路径先当 install path 在那个 cache 里找**，找不到才读文件：系统框架在磁盘上没有自己的文件。同一个 cache 文件不重复打开。

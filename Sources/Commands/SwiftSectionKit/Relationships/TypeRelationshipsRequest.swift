@@ -52,8 +52,10 @@ public struct TypeRelationshipsRequest: Sendable, Equatable {
     /// searched has a type by the name, and `searchImageNotReadable` before
     /// anything is indexed when one of the additional images cannot be read. An
     /// image of `.entireDyldSharedCache` that cannot be read is no error; a
-    /// warning names it.
+    /// warning names it. What writing to `destination` would throw is thrown
+    /// before anything is indexed too.
     public func run(output: some SwiftSectionOutput) async throws {
+        try destination.checkCanBeWritten()
         let machOFile = try source.load()
         switch searchScope {
         case .images(let additionalSources):
@@ -81,9 +83,10 @@ public struct TypeRelationshipsRequest: Sendable, Equatable {
     func search(_ cacheImages: DyldSharedCacheImages, besides standaloneFile: MachOFile? = nil, output: some SwiftSectionOutput) async throws {
         var loader = RelationshipGraphLoader(output: output)
         if let standaloneFile {
-            try await loader.insertImage(standaloneFile)
+            try await loader.searchFile(standaloneFile)
         }
-        // The file is the one image there can be so far.
+        // The file is the one image there can be so far, unless it was not read
+        // in full.
         let standaloneFilePath = loader.searchedImagePaths.first
         try await loader.searchImages(cacheImages.images)
         try deliverReport(

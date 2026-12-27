@@ -33,7 +33,8 @@ struct RelationshipReportDocument: Encodable {
         /// The images that could not be read, or not all of them. A type of
         /// theirs can be missing from the results.
         var incompletelyReadImagePaths: [String]
-        /// The request's own image when it is a file beside the cache.
+        /// The request's own image when it is a file beside the cache and was
+        /// read in full.
         var standaloneFilePath: String?
 
         // The file is among the paths searched already.
