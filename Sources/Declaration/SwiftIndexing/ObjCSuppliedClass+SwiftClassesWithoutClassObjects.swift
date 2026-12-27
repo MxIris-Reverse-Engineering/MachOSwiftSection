@@ -7,7 +7,7 @@ import SwiftObjCInterop
 extension ObjCSuppliedClass {
     /// The Swift classes of `machO` the image keeps no class object for,
     /// read from their Swift metadata, for
-    /// `ObjCInterfaceIndexer(machO:imagePath:suppliedClasses:eventHandler:)`
+    /// `ObjCInterfaceIndexer(machO:imagePath:suppliedClasses:recordsRelationships:eventHandler:)`
     /// (evolution proposal `objc-classes-without-class-objects`): every
     /// generic class, under its qualified name with its generic parameters
     /// (`Xcode_Service.MenuBarPanelWindow<A>`), and every class

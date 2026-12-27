@@ -61,7 +61,7 @@ ObjCClassHierarchyProviderStore.shared.register(hostIndexer, for: machO)
 
 `ObjCRuntimeNames.classRuntimeNamesByClassObjectOffset(in:)`（package）给出一个镜像 `__objc_classlist` 里每个 class object 的运行时名，按 class object 的偏移索引：SwiftThunkAnalysis 读 accessor thunk 时，类引用 rebase 到本镜像自己的类上，`swift_getObjCClassMetadata` 拿到的只是一个地址，靠它认出是哪个类（提案 [runtime-built-thunk-types](../../../Evolutions/0120-runtime-built-thunk-types.md)）。SwiftThunkAnalysis 因此不直接依赖 MachOObjCSection；表由它按镜像缓存。
 
-`SwiftClassObjectIndex.runtimeNamesByClassDescriptorOffset(in:)`（package）按描述符的偏移给出 `__objc_classlist` 里每个非泛型 Swift 类的运行时名，改没改过名都在内；TypeRelationships 用它配对一个类的两面。它与改名类的索引是两张各自惰性的表：每个类都要读描述符和名字，只查改名类的调用方不该付这笔钱。没有 class object 的类不在里面，静态特化出的泛型类实例也略去。筛选用 `isSwift` 而不是 `isSwiftStable`：为旧系统编的文件里，class object 带的是旧 ABI 的标记。
+`SwiftClassObjectIndex.runtimeNamesByClassDescriptorOffset(in:)`（package）按描述符的偏移给出 `__objc_classlist` 里每个非泛型 Swift 类的运行时名，改没改过名都在内；TypeRelationships 用它配对一个类的两面。它与改名类的索引是两张各自惰性的表：每个类都要读描述符和名字，只查改名类的调用方不该付这笔钱。没有 class object 的类不在里面，静态特化出的泛型类实例也略去。那些类采纳的 Objective-C 协议另由 `SwiftClassWithoutClassObjectIndex.adoptedProtocolRuntimeNamesByDescriptorOffset(in:)`（package）给出，同样按描述符的偏移：先是类数据里列的，再是指向它的 class stub 的分类里列的（类有 resilient 祖先时，同模块的 extension 采纳的协议在那里）。筛选用 `isSwift` 而不是 `isSwiftStable`：为旧系统编的文件里，class object 带的是旧 ABI 的标记。
 
 ## `ObjCAncestorResolver`
 

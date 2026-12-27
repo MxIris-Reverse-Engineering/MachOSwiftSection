@@ -637,7 +637,7 @@ swift-section relationships NSTableViewDataSource --recursive --json --uses-syst
 swift-section relationships MyApp.Panel --search-image /path/to/Kit.framework/Kit /path/to/MyApp
 ```
 
-Only the images named are searched, not the ones they link, so finding nothing means nothing in those. `--search-image` takes a name when the image comes from a dyld shared cache, and otherwise a path (anything with a slash in it); an image that cannot be found is an error rather than one image fewer.
+Only the images named are searched, not the ones they link, so finding nothing means nothing in those. `--search-image` takes a name when the image comes from a dyld shared cache, and otherwise a path (anything with a slash in it); an image that cannot be found is an error rather than one image fewer. One of which only a part can be read, as a truncated file, is searched all the same; at most a warning on stderr says so, not the first line or the JSON.
 
 `--search-entire-cache` searches every image of the dyld shared cache the image comes from; for a standalone binary, the binary and the running system's cache. It cannot be combined with `--search-image`. It takes 7 to 9 minutes and 650 MB of memory for the 4,115 images of macOS 27.2 on an M3 Ultra. The first line then has the number of images and the path of the cache, `--json` every image, and progress goes to stderr. An image that cannot be read, or not all of it, does not end the search: it is named on stderr, and the first line counts it (`; 2 more could not be read in full`).
 

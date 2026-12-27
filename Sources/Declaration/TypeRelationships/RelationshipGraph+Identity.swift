@@ -29,13 +29,13 @@ extension RelationshipGraph {
         case .objcClass:
             return declaredClass(withRuntimeName: type.name, inImageAt: type.imagePath) ?? type
         case .objcProtocol:
-            return objcProtocolCopy(named: type.name, referencedFrom: swiftDeclaration(ofObjCProtocolNamed: type.name, inImageAt: type.imagePath)?.imagePath, preferring: imagePaths) ?? type
+            return representativeCopy(ofObjCProtocolNamed: type.name, preferring: imagePaths) ?? type
         case .swiftProtocol:
             guard let (declaredProtocol, table) = declaredSwiftType(named: type.name, inImageAt: type.imagePath) else { return type }
             guard let runtimeName = table.objcProtocolName(ofSwiftProtocolNamed: type.name) else { return declaredProtocol }
             // Without an Objective-C table there is nothing to read on the
             // other side.
-            return objcProtocolCopy(named: runtimeName, referencedFrom: declaredProtocol.imagePath, preferring: imagePaths) ?? declaredProtocol
+            return representativeCopy(ofObjCProtocolNamed: runtimeName, preferring: imagePaths) ?? declaredProtocol
         case .swiftClass,
              .swiftStruct,
              .swiftEnum:
@@ -123,6 +123,9 @@ extension RelationshipGraph {
         ["_$s\(mangledName)N", "_$s\(mangledName)Ms"]
     }
 
+    /// The mangled name inside one of ``classSymbols(ofClassNamed:)``. Taken out
+    /// as text: it is what the Swift tables are keyed by, and a query demangles
+    /// nothing.
     static func mangledName(ofClassSymbol symbol: String) -> String? {
         guard symbol.hasPrefix("_$s") else { return nil }
         for symbolOperator in ["N", "Ms"] where symbol.hasSuffix("C\(symbolOperator)") {
@@ -298,8 +301,15 @@ extension RelationshipGraph {
         return preferredCopy ?? copies.first
     }
 
-    /// The copy of an Objective-C protocol that stands for it, or `nil` when no
-    /// image carries one.
+    /// The copy that stands for an Objective-C protocol whoever asks. Two images
+    /// can declare an `@objc` protocol under one name, as the two builds of
+    /// WidgetKit in a macOS cache do: the runtime has one, and so has the graph.
+    private func representativeCopy(ofObjCProtocolNamed runtimeName: String, preferring imagePaths: Set<String>?) -> RelatedType? {
+        objcProtocolCopy(named: runtimeName, referencedFrom: swiftDeclaration(ofObjCProtocolNamed: runtimeName, inImageAt: nil)?.imagePath, preferring: imagePaths)
+    }
+
+    /// The copy of an Objective-C protocol that an image's mention of it leads
+    /// to, or `nil` when no image carries one.
     func objcProtocolCopy(named protocolName: String, referencedFrom referencingImagePath: String? = nil, preferring imagePaths: Set<String>? = nil) -> RelatedType? {
         let carrierImagePaths = tables(recordingAnyOf: [protocolName]).compactMap { imagePath, tables in
             tables.objcTable?.adoptedProtocolNames(ofProtocolNamed: protocolName) == nil ? nil : imagePath

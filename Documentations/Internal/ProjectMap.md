@@ -11,7 +11,7 @@
 
 | 产物 | 入口 | 是什么 |
 |---|---|---|
-| 20 个库 product | `Package.swift:1493` | 每层一个，下游按需挑；`SwiftSectionKit` 是「CLI 能做的全部事情」那一个 |
+| 20 个库 product | `Package.swift:1557` | 每层一个，下游按需挑；`SwiftSectionKit` 是「CLI 能做的全部事情」那一个 |
 | `swift-section` | `Sources/Executables/swift-section/SwiftSectionCommand.swift:4` | CLI 包装层，9 个子命令（`dump`、`interface`、`diff`、`snapshot`、`evolution`、`hierarchy`、`relationships`、`transformer`、`objc`）；只做 flag 映射、错误措辞、输出流路由和退出码，逻辑都在 `SwiftSectionKit` 的 request 里 |
 | `reader-benchmark` | `Package.swift:1019` | 维护者用的计时工具，不是 product：分别经 `MachOImage` 与 `MachOFile` 给一个 image 建索引、打印 interface |
 | `SwiftFixtureBuild`、`ABIRecordWalker` | `Sources/TestSupport/SwiftSectionFixtureSupport/SwiftFixtureBuild.swift:19`、`Sources/TestSupport/SwiftSectionFixtureSupport/ABIRecordWalk/ABIRecordWalker.swift:17` | 测试时现编 SwiftFixture fixture；把 fixture 的全部 ABI 记录写成快照（`SNAPSHOT_TESTING_RECORD=all` 重录） |

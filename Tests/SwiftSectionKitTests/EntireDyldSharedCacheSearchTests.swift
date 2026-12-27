@@ -175,6 +175,25 @@ struct EntireDyldSharedCacheSearchTests {
         #expect(output.messages(of: .warning) == (isReadable ? [] : ["warning: \(imageURL.path) could not be read in full: __swift5_types2 could not be read"]))
     }
 
+    /// Such an image has the second list alone.
+    @Test("The types of an image are found when none of them can be copied")
+    func noncopyableTypesAlone() async throws {
+        let libraryURL = try FixtureCompiler.shared.dynamicLibrary(
+            named: "NoncopyableTypesAlone",
+            language: .swift,
+            source: "public protocol Closing: ~Copyable {}\npublic struct Handle: ~Copyable, Closing {}",
+            arguments: ["-swift-version", "5"]
+        )
+        let output = try await Self.output(of: "Closing", in: [Self.searchableImage(at: libraryURL.path)])
+        #expect(output.printedProduct == """
+        // Searched 1 image: /caches/dyld_shared_cache_arm64e
+        NoncopyableTypesAlone.Closing (Swift protocol, libNoncopyableTypesAlone.dylib)
+          NoncopyableTypesAlone.Handle  libNoncopyableTypesAlone.dylib
+
+        """)
+        #expect(output.messages(of: .warning).isEmpty)
+    }
+
     @Test("An Objective-C image read in full is not reported, however its classes and categories are listed twice")
     func readableObjCImage() async throws {
         let output = try await Self.output(of: "Canvas", in: [Self.searchableImage(at: ObjCRelationshipFixture.libraryURL().path)])

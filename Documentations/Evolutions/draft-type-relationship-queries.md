@@ -3,14 +3,14 @@
 - **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2026-12-25
-- **最后更新**: 2026-12-26
+- **最后更新**: 2026-12-27
 - **所属愿景**: 无
 - **关联提案**:
   - MachOObjCSection [0003](https://github.com/MxIris-Reverse-Engineering/MachOObjCSection/blob/main/Documentations/Evolutions/0003-objc-relationship-tables-return-to-application.md)（把 ObjC 反向表退回应用；本提案以「调用方要才建」的形式放回库，修订它的结论）
   - RuntimeViewer 0007、0008（反向表在应用侧的重建与两个包装索引器的由来；本提案取代它们的关系表部分）
   - 第二份《成员地址与单类型接口下沉》：排在本提案之后，尚未起草，范围见「后续项」
 - **实现分支 / PR**: 三个仓库同名的 `feature/type-relationship-queries`，都从各自的 `next` 切
-- **配套文档**: 待定 —— 落地时登记实现说明 / 使用指南的链接
+- **配套文档**: 实现说明 [TypeRelationships](../Internal/Modules/TypeRelationships.md)、[SwiftSectionKit](../Internal/Modules/SwiftSectionKit.md)；使用指南 [SwiftSectionKit](../SwiftSectionKit_zh.md)、[README](../../README.md)
 - **网页版**: 同目录同名的 `.html`
 
 本提案涉及三个仓库，由本库维护唯一一份；MachOObjCSection 与 RuntimeViewer 的提案索引只放链接。下文简称：MOS = MachOObjCSection，MSS = MachOSwiftSection，RV = RuntimeViewer。
@@ -127,6 +127,8 @@ RV 能查一个类型的继承链、子类、遵守者，并画成跨镜像、�
 | `Sources/Declaration/SwiftIndexing/SwiftDeclarationIndexer.swift` | 修改 | 挂上面两张表 | 与索引同寿命 | 3、4 |
 | `Sources/Declaration/SwiftSpecialization/ConformanceProvider.swift` · `IndexerConformanceProvider` | 修改 | `buildClassHierarchy()` 改为合并各镜像的 `ClassInheritanceTable` | 删掉第二份走查 | 3 |
 | `Sources/Analysis/SwiftObjCInterop/SwiftClassObjectIndex.swift` | 修改 | 加一张惰性表：非泛型 Swift 类的 descriptor 偏移 → runtime 名 | 配对只走一趟 class list | 4 |
+| `Sources/Analysis/SwiftObjCInterop/SwiftClassWithoutClassObjectIndex.swift`、`ObjCImplementationClassIndex.swift` | 修改 | 给出没有 class object 的类采纳的 ObjC 协议，类数据与指向 class stub 的分类都读 | 这种采纳不留 Swift 遵守记录 | 9 |
+| `Sources/ABI/MachOSwiftSection/MachOFile+Swift.swift`、`MachOImage+Swift.swift` | 修改 | 只有 `__swift5_types2` 的镜像也读得出类型；`__swift5_types2` 读不出时问得到 | 命令行要说得出有没有读全 | 13 |
 | `Sources/Declaration/TypeRelationships/` · `SwiftRelationshipTable`、`RelatedType`、`RelationshipNode`、`RelationshipGraph`（含 `+Queries`、`+Trees`、`+Scope`） | 新增 | 新模块，对外 product | 跨语言、跨镜像的唯一实现 | 5、6、9 |
 | `Sources/Analysis/SwiftObjCInterop/ClassHierarchyDumper.swift` | 修改 | 标 `deprecated`，指向 `RelationshipGraph.superclassChain(of:)` | 已随版本发布的 SPI，不在小版本里删 | 10 |
 | `Sources/Commands/SwiftSectionKit/Relationships/` · `TypeHierarchyRequest`、`TypeRelationshipsRequest`、`RelationshipSearchScope`、`RelationshipReport`、`RelationshipGraphLoader` | 新增 | 两个命令的逻辑：载入、补依赖镜像、渲染文本与 JSON | 命令逻辑一律在库里 | 11、12、13 |
@@ -599,7 +601,7 @@ C2. **检查点：搬迁完成且没有变慢变大** —— 依赖：步骤 7�
      - 同一镜像里限定名相同的两个私有协议各算各的，`NSHostingView` 的祖先树里两个 `RootRendererHost` 都在
      - 声明该类的镜像不在图里时，库给出名字、镜像为空；RV 造不出对象，仍不列
      - 没有 class object 的 Swift 类，采纳的 ObjC 协议在遵守者与祖先树两个方向都出现，写在同一模块的 extension 上、文件剥了本地符号时也一样；按它在 ObjC 一侧的名字问，答案与 Swift 一面相同
-     - 两个镜像声明同名类型时各算各的，子类、遵守者与别的镜像加上的协议都不串；从 C 导入的类型仍算一个
+     - 两个镜像声明同名类型时各算各的，子类、遵守者与别的镜像加上的协议都不串；从 C 导入的类型与同名的 `@objc` 协议仍算一个
      - Swift 一侧读不出父类时，用 class object 记的父类
    - 验收：先在 RV 看到步骤 1 里那两条用例变红，修后变绿；实测 `NSPasteboardWriting` 的遵守者含 `NSString`，`NSView` 的子类含 `NSHostingView`
    - 证据：库的套件与 RV 的关系套件退出码 0，改坏二十九处都有用例变红；`NSPasteboardWriting` 的遵守者含 `NSString`，`NSView` 的子类含 `SwiftUI.NSHostingView`。RV 里五个镜像全部类型的答案新旧对比，差异都归得进这几条，剩余 0 条
@@ -735,3 +737,5 @@ C3. **检查点：同一个问题，RV 与命令行答案相同** —— 依赖�
 | 2026-12-27 | 查祖先慢了约两成，照收 | 每个类型多核对一次同名的是不是自己；走完五个镜像的 18,000 多个类型共 0.28 秒，单个类型约 15 微秒，建表时间与内存基本不变 |
 | 2026-12-27 | 遵守记录里类型没有名字的不算漏读 | 全系统 868,768 条里只有 4 条：3 条是弱链接、系统里没有的类型，1 条是 `Error` 遵守自己，运行时也忽略 |
 | 2026-12-27 | C 类型照 ObjC 协议拷贝的规矩处理 | 用到它的每个镜像都有一份描述符。原来只有祖先树把它们当一个，按名字查、列子类与遵守者时每个镜像各列一条 |
+| 2026-12-27 | 只有不可复制类型的镜像也读得出类型 | 读取时先要 `__swift5_types`，没有就连 `__swift5_types2` 也不读，命令行却报「读全了」。老毛病，但改动很小，也关系到这两个命令说的话对不对，一起修了；`dump`、`interface` 同样受益 |
+| 2026-12-27 | 两个镜像用 Swift 声明的同名 `@objc` 协议算一个 | 运行时一个名字只有一个协议，采纳它的镜像也不说是谁的。macOS 与 iOSSupport 的 WidgetKit、StoreKit、AVKit 里就有；原来按名字查会列两条，下面却是同一份合并的遵守者 |

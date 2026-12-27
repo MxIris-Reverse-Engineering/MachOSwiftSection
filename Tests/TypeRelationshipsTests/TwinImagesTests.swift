@@ -78,6 +78,25 @@ struct TwinImagesTests {
         #expect(graph.conformers(to: adding).allSatisfy { $0.imagePath == TwinImage.first.path })
     }
 
+    /// The runtime has one protocol of a name, whoever registers it, and an
+    /// image adopting one does not say whose it means.
+    @Test("an @objc protocol both images declare is one, from every side of it")
+    func objcProtocol() async throws {
+        let graph = try await TypeRelationshipsFixture.graph(ofTwinImages: TwinImage.allCases)
+        let copies = [TwinImage.first, .second].map { RelatedType.objcProtocol("_TtP16RelationshipTwin9Reporting_", inImageAt: $0.path) }
+        let swiftSides = [TwinImage.first, .second].map { $0.type(.swiftProtocol, "Reporting") }
+        let adopters = [TwinImage.first.type(.swiftClass, "FirstPanel"), TwinImage.second.type(.swiftClass, "SecondPanel")]
+
+        for side in copies + swiftSides {
+            #expect(graph.representative(of: side) == copies[0], "\(side)")
+            #expect(graph.representative(of: side, preferring: [TwinImage.second.path]) == copies[1], "\(side)")
+            #expect(graph.conformers(to: side) == adopters, "\(side)")
+        }
+        for name in [copies[0].name, "RelationshipTwin.Reporting", "Reporting"] {
+            #expect(graph.types(named: name) == [copies[0]], "\(name)")
+        }
+    }
+
     private static func importedType(_ kind: RelatedType.Kind, name: String, qualifiedName: String, in image: TwinImage) -> RelatedType {
         RelatedType(kind: kind, name: name, qualifiedName: qualifiedName, imagePath: image.path)
     }
@@ -100,6 +119,11 @@ struct TwinImagesTests {
         // Each protocol's image lists its own copy.
         #expect(graph.conformers(to: TwinImage.first.type(.swiftProtocol, "FirstMeasuring")) == [points[0]])
         #expect(graph.conformers(to: TwinImage.second.type(.swiftProtocol, "SecondMeasuring")) == [points[1]])
+
+        // Both images record this one.
+        let convertibles = graph.types(named: "Swift.CustomStringConvertible")
+        try #require(convertibles.count == 1)
+        #expect(graph.conformers(to: convertibles[0]).filter { $0.qualifiedName == "__C.CGSize" }.map(\.imagePath) == [TwinImage.first.path])
 
         let relationshipCount = try graph.expectDirectionsToAgree()
         #expect(relationshipCount > 30)

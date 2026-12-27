@@ -33,7 +33,7 @@ struct RelationshipsCommand: AsyncParsableCommand {
     @Option(name: .customLong("search-image"), help: "Another image to search, repeatable. A name, spelled as for --cache-image-name, is looked up in the dyld shared cache the image comes from; anything with a slash in it is a path, of an image of that cache or else of a Mach-O file, whose slice --architecture picks.", completion: .file())
     var searchImages: [String] = []
 
-    @Flag(name: .long, help: "Search every image of the dyld shared cache the image comes from; for a Mach-O file, the file and every image of the current system's cache. Takes minutes, with progress on stderr. An image that cannot be read is reported there and skipped, and the first line of the output counts those.")
+    @Flag(name: .long, help: "Search every image of the dyld shared cache the image comes from; for a Mach-O file, the file and every image of the current system's cache. Takes minutes, with progress on stderr. An image that cannot be read, or not all of it, is reported there and does not end the search; the first line of the output counts those.")
     var searchEntireCache: Bool = false
 
     @Flag(name: .long, help: "Print the result as JSON.")

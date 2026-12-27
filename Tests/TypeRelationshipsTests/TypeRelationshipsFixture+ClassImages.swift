@@ -187,8 +187,10 @@ extension TypeRelationshipsFixture {
                 public struct Value: Marking {}
                 public enum Choice: Marking { case only }
 
+                @objc public protocol Reporting {}
+
                 public protocol \(rawValue)Refining: Refining {}
-                public class \(rawValue)Panel: Panel, Refining {}
+                public class \(rawValue)Panel: Panel, Refining, Reporting {}
                 public class \(rawValue)Root: Root {}
                 public class \(rawValue)Box: Box<Int> {}
                 public struct \(rawValue)Value: Marking {}
@@ -197,6 +199,7 @@ extension TypeRelationshipsFixture {
                 public protocol \(rawValue)Measuring {}
                 extension CGPoint: \(rawValue)Measuring {}
                 public func pathTypes() -> [Any.Type] { [CGPath.self, CGMutablePath.self] }
+                extension CGSize: @retroactive CustomStringConvertible { public var description: String { "" } }
                 """
             case .referring: """
                 import Foundation

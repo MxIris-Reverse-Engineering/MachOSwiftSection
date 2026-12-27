@@ -4,6 +4,9 @@
 public enum RelationshipSearchScope: Sendable, Hashable {
     /// The request's own image, and these.
     ///
+    /// One of which only a part can be read is searched all the same. Only a
+    /// diagnostic says so, and none does for most of its Swift metadata.
+    ///
     /// When the request's image comes from a dyld shared cache, a `.file` whose
     /// path is the install path of an image of that cache is read from there:
     /// a system framework has no file of its own.
@@ -14,8 +17,8 @@ public enum RelationshipSearchScope: Sendable, Hashable {
     /// Every image of the dyld shared cache the request's image comes from; for
     /// a file, the file and every image of the running system's cache.
     ///
-    /// Takes minutes: there are thousands. One that cannot be read is reported
-    /// and passed over instead of ending the search, and the report says how
-    /// many there were.
+    /// Takes minutes: there are thousands. One that cannot be read, or not all
+    /// of it, is reported instead of ending the search. What could be read of it
+    /// is searched, and the report says how many there were.
     case entireDyldSharedCache
 }

@@ -10,10 +10,11 @@ import SwiftDeclaration
 /// that of an image with fewer types. The Objective-C side dispatches nothing;
 /// see ``ObjCIndexingFailureDetector``.
 ///
-/// One loss is not among these: a Swift protocol whose requirements cannot be
-/// read has no protocols it refines in the table, which only logs that. Nor is
-/// `__swift5_types2`, which the indexer cannot tell from an empty list either;
-/// ``RelationshipGraphLoader`` asks for that.
+/// Not among these, since no event says so: the protocols a Swift protocol
+/// refines when its requirements cannot be read, the superclass of a class when
+/// the reference to it cannot, and a conformance whose protocol has no readable
+/// name. Nor is `__swift5_types2`, which the indexer cannot tell from an empty
+/// list either; ``RelationshipGraphLoader`` asks for that.
 ///
 /// A conformance without a name for its type is no loss. It is of a type that
 /// was linked weakly and that the system lacks, which the runtime passes over

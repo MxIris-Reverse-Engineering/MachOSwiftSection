@@ -70,7 +70,7 @@ TypeRelationships 回答「类型之间是什么关系」：一个类继承谁�
   - `@objc` 协议以 Objective-C 一面为准，采纳它的类与它细化的协议只记在 Objective-C metadata 里；图里没有 Objective-C 表时才退回 Swift 一面；
   - Objective-C 协议在每个编译时见过它的镜像里都有完整拷贝，Objective-C 写的协议看不出出自哪个镜像。先选调用方偏好的镜像，再按路径取第一个。用 Swift 声明的 `@objc` 协议例外，没有偏好时取声明它的镜像那份。
 - **`counterpart(of:)` 来回走一次得到自己**，唯一的例外是别的镜像里的协议拷贝：它回到声明该协议的那个镜像。
-- **两个镜像可以各声明一个同名类型，它们是两个类型**。系统缓存里 macOS 的 SwiftUI 与 iOSSupport 的 SwiftUI 就是这样，五千多个类型的 mangled 名完全相同（SwiftUICore 只有一份，两份 SwiftUI 共用）。声明它的镜像是身份的一部分，判环与同层去重也算上它（`RelationshipWalkPath.Identity`）。两种例外，各镜像的那份说的是同一个类型：Objective-C 协议的拷贝；从 C 导入的类型（`CGPoint`、`CGColorRef`），用到它的每个镜像都有一份描述符，宿主以 `showCImportedTypes: true` 建索引时每份都算声明。后者由建表时按节点判断（直接声明在 `__C` 模块里），不看名字的写法。两者的规矩相同：`representative(of:)` 只有一份，默认取按路径的第一份，给了偏好的镜像就取其中的；走查从手上那一份开始；`directSubclasses` 与 `conformers` 里一个类型只列一次，优先用被问类型那个镜像的。（`importedType`、`importedClasses`）
+- **两个镜像可以各声明一个同名类型，它们是两个类型**。系统缓存里 macOS 的 SwiftUI 与 iOSSupport 的 SwiftUI 就是这样，五千多个类型的 mangled 名完全相同（SwiftUICore 只有一份，两份 SwiftUI 共用）。声明它的镜像是身份的一部分，判环与同层去重也算上它（`RelationshipWalkPath.Identity`）。两种例外，各镜像的那份说的是同一个类型：Objective-C 协议的拷贝，几个镜像各自用 Swift 声明的同名 `@objc` 协议也算（macOS 与 iOSSupport 的 WidgetKit、StoreKit 里就有），因为运行时一个名字只有一个协议，采纳它的镜像也不说是谁的；从 C 导入的类型（`CGPoint`、`CGColorRef`），用到它的每个镜像都有一份描述符，宿主以 `showCImportedTypes: true` 建索引时每份都算声明。后者由建表时按节点判断（直接声明在 `__C` 模块里），不看名字的写法。两者的规矩相同：`representative(of:)` 只有一份，默认取按路径的第一份，给了偏好的镜像就取其中的；走查从手上那一份开始；`directSubclasses` 与 `conformers` 里一个类型只列一次，优先用被问类型那个镜像的。（`importedType`、`importedClasses`、`objcProtocol`）
 - **`types(named:)` 三档，命中一档就不看下一档**：runtime 名或 mangled 名、限定名、类型自己的名字。每个类型只返回一次，返回的是它的代表。
   - 只被引用、没有镜像声明的类型也返回，`imagePath` 为 `nil`。类与协议分开判断，所以 `NSObject` 协议的拷贝不会挡住没被索引的 `NSObject` 类。
   - 类型自己的名字从节点读，不是限定名的末段：函数里声明的类型，限定名以函数签名结尾。

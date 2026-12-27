@@ -94,7 +94,7 @@ struct RelationshipDocument: Decodable {
 }
 ```
 
-`TypeRelationshipsRequest` 问的是反方向：一个类的直接子类，或遵守一个协议的类型；给了 `isRecursive` 就是下面的整棵树，协议的树里是细化它的协议，各自带着自己的遵守者。任何镜像都可能给这个答案添一条，所以由 `searchScope` 说明搜哪些：请求自己的镜像，加上 `.images(additional:)` 里的。「没有」只对搜过的镜像成立：不会去看它们的依赖，报告里写明搜过的每个镜像。被查的类型本身可以声明在别处，例如在 AppKit 里查 `NSObject`。遵守子协议不算遵守它细化的协议。追加的镜像读不出来就是错误，在开始索引之前抛出。输出形式同样由 `RelationshipReport` 选，JSON 用上面的声明就能解码：
+`TypeRelationshipsRequest` 问的是反方向：一个类的直接子类，或遵守一个协议的类型；给了 `isRecursive` 就是下面的整棵树，协议的树里是细化它的协议，各自带着自己的遵守者。任何镜像都可能给这个答案添一条，所以由 `searchScope` 说明搜哪些：请求自己的镜像，加上 `.images(additional:)` 里的。「没有」只对搜过的镜像成立：不会去看它们的依赖，报告里写明搜过的每个镜像。被查的类型本身可以声明在别处，例如在 AppKit 里查 `NSObject`。遵守子协议不算遵守它细化的协议。追加的镜像读不出来就是错误，在开始索引之前抛出；只读得到一部分的照样搜，至多有一条警告，报告里看不出来。输出形式同样由 `RelationshipReport` 选，JSON 用上面的声明就能解码：
 
 ```swift
 let request = TypeRelationshipsRequest(
