@@ -481,8 +481,8 @@ SwiftUI.NSHostingView<A> (Objective-C class)
 
 ### 下游影响
 
-- RV：步骤 4、8 改写，步骤 15 改钉。它的命令行与 MCP 的成员列表多出 extension、协议遵守、默认实现与 `deinit` 的行，原有的行不变。
-- `swift-section` 用户：多一个子命令与一个选项，已有命令的输出逐字节不变。
+- RV：步骤 4、8 改写，步骤 15 改钉。它的命令行与 MCP 的成员列表多出 extension、协议遵守、默认实现、`deinit` 与 `static` 存储的行；原有的行一条不少，次序改按声明的先后，initializer 的名字由空串变成 `init`。
+- `swift-section` 用户：多一个子命令与一个选项。已有命令的输出只变两处：`interface` 不再把同一个嵌套类型印好几遍（系统镜像里只有 libswiftCore 有）；`hierarchy` 与 `relationships` 认得只被扩展的类型，原来报找不到。
 - 等着用的宿主：成员列表、文本范围、类型列表、声明镜像四样随同一版发出。
 
 ### 文档与示例
