@@ -124,6 +124,10 @@ struct AccessLevelRecoveryTests {
         #expect(mismatches.isEmpty, "\(mismatches.joined(separator: "\n"))", sourceLocation: sourceLocation)
     }
 
+    /// The overrides: their own symbols not being exported proves nothing,
+    /// and neither does a body exported by a class that exports them all.
+    private static let unjudgedOverrides: Set<String> = ["DerivedClass.openMethod", "DerivedClass.internalMethod", "OverridingClass.internalMethod"]
+
     private static let shapes = ["PublicStruct", "OpenClass", "PublicFinalClass"]
 
     // MARK: Library evolution, every symbol kept
@@ -132,7 +136,7 @@ struct AccessLevelRecoveryTests {
         let levels = try await Self.levels(of: .resilient)
         // `DerivedClass.internalMethod` overrides: its own symbols not being
         // exported proves nothing, and neither does `openMethod`'s.
-        Self.expectNamedLevels(levels, except: ["DerivedClass.openMethod", "DerivedClass.internalMethod"])
+        Self.expectNamedLevels(levels, except: Self.unjudgedOverrides)
         #expect(levels["DerivedClass.openMethod"] == .some(nil))
         #expect(levels["DerivedClass.internalMethod"] == .some(nil))
         // The assertion above is empty for a name nothing recorded.
@@ -190,11 +194,19 @@ struct AccessLevelRecoveryTests {
         #expect(SwiftSymbolIndexStore.shared.isExported(name: internalMethodSymbol, in: machO) == true)
 
         let levels = try await Self.levels(of: .nonresilient)
-        Self.expectNamedLevels(levels, except: ["DerivedClass.openMethod", "DerivedClass.internalMethod"])
+        Self.expectNamedLevels(levels, except: Self.unjudgedOverrides)
         #expect(levels["OpenClass.internalMethod"] == .some(.internal))
         #expect(levels["OpenClass.privateMethod"] == .some(.fileprivate))
         // `internalOwnMethod` shows that `DerivedClass` exports every body.
         #expect(levels["DerivedClass.internalMethod"] == .some(nil))
+        // Nothing shows it of `OverridingClass`, whose only method it is.
+        #expect(levels["OverridingClass.internalMethod"] == .some(nil))
+        #expect(SwiftSymbolIndexStore.shared.isExported(name: "_$s18AccessLevelFixture15OverridingClassC14internalMethodyyF", in: machO) == true)
+        // Exported as well, and without a method descriptor to go by.
+        #expect(SwiftSymbolIndexStore.shared.isExported(name: "_$s18AccessLevelFixture9ObjCClassC18unjudgedObjCMethodyyF", in: machO) == true)
+        #expect(levels["ObjCClass.unjudgedObjCMethod"] == .some(nil))
+        #expect(levels["ObjCClass.unjudgedObjCStored"] == .some(nil))
+        #expect(levels["ObjCClass.publicObjCStored"] == .some(.public))
     }
 
     // MARK: Optimized
@@ -202,7 +214,7 @@ struct AccessLevelRecoveryTests {
     @Test func aStoredPropertyWithoutAccessorsIsOnlyKnownNotToBePublic() async throws {
         let levels = try await Self.levels(of: .optimized)
         let stored = ["internalStored", "internalConstant", "fileprivateStored", "privateStored"]
-        Self.expectNamedLevels(levels, except: Set(stored.map { "PublicStruct.\($0)" } + ["InternalStruct.internalByNesting", "HoldsMoveOnly.internalMoveOnly", "DerivedClass.openMethod", "DerivedClass.internalMethod"]))
+        Self.expectNamedLevels(levels, except: Set(stored.map { "PublicStruct.\($0)" } + ["InternalStruct.internalByNesting", "HoldsMoveOnly.internalMoveOnly", "DerivedClass.openMethod", "DerivedClass.internalMethod", "OverridingClass.internalMethod", "PublicBox.internalValue"]))
         for name in stored {
             #expect(levels["PublicStruct.\(name)"] == .some(.nonpublic), "\(name)")
         }
@@ -235,9 +247,14 @@ struct AccessLevelRecoveryTests {
         for shape in Self.shapes {
             #expect(levels["\(shape).publicStored"] == .some(.public), "\(shape)")
             #expect(levels["\(shape).publicComputed"] == .some(.public), "\(shape)")
-            #expect(levels["\(shape).internalStored"] == .some(.internal), "\(shape)")
+            // A value type's property can be public and have no descriptor.
+            #expect(levels["\(shape).internalStored"] == .some(shape == "PublicStruct" ? .nonpublic : .internal), "\(shape)")
             #expect(levels["\(shape).privateMethod"] == .some(.fileprivate), "\(shape)")
         }
+        // As these two are: neither a `~Copyable` type's properties nor a
+        // property of one has a descriptor.
+        #expect(levels["MoveOnly.publicValue"] == .some(.nonpublic))
+        #expect(levels["HoldsMoveOnly.publicMoveOnly"] == .some(.nonpublic))
         // A dispatch thunk is emitted for a visible method alone.
         #expect(levels["OpenClass.publicMethod"] == .some(.public))
         #expect(levels["OpenClass.internalMethod"] == .some(.internal))
@@ -258,6 +275,30 @@ struct AccessLevelRecoveryTests {
             #expect(lookup.hasExportInformation, "\(build)")
             #expect(!lookup.hidesVisibleDeclarations, "\(build)")
         }
+    }
+
+    // MARK: Stripped
+
+    /// Only what is exported has a name. A class's stored property still has
+    /// its method descriptors, and a private type its anonymous context.
+    @Test func aStrippedImageIsNotJudgedByWhatTheStripRemoved() async throws {
+        let levels = try await Self.levels(of: .stripped)
+        for shape in Self.shapes {
+            for member in ["publicStored", "publicConstant", "packageStored", "usableStored", "publicPrivateSetStored", "publicComputed", "publicMethod"] {
+                #expect(levels["\(shape).\(member)"] == .some(.public), "\(shape).\(member)")
+            }
+            #expect(levels["\(shape).publicPrivateSetStored.set"] == .some(.nonpublic), "\(shape)")
+            #expect(levels["\(shape).publicStored.set"] == nil, "\(shape)")
+            for member in ["internalStored", "internalConstant", "fileprivateStored", "privateStored"] {
+                #expect(levels["\(shape).\(member)"] == .some(.nonpublic), "\(shape).\(member)")
+            }
+        }
+        #expect(levels["PublicStruct"] == .some(.public))
+        #expect(levels["InternalStruct"] == .some(.internal))
+        #expect(levels["PrivateStruct"] == .some(.fileprivate))
+        #expect(levels["PrivateStruct.unjudged"] == .some(nil))
+        #expect(levels["UnjudgedNested"] == .some(nil))
+        #expect(levels["UnjudgedNested.unjudged"] == .some(nil))
     }
 
     // MARK: The loaded image

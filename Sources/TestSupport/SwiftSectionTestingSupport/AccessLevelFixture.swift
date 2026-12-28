@@ -6,7 +6,7 @@ import MachOFoundation
 /// `access-level-recovery`). Every declaration's name starts with the level
 /// its source gives it, so a test compares a recovered level with the name.
 ///
-/// The same source is compiled in the four ways that leave different traces:
+/// The same source is built in the five ways that leave different traces:
 /// see ``Build``.
 package enum AccessLevelFixture {
     package static let moduleName = "AccessLevelFixture"
@@ -28,9 +28,13 @@ package enum AccessLevelFixture {
         /// function: what the compiler made visible is hidden again.
         case hidingExports
 
+        /// ``resilient`` without its local symbols, as many OS frameworks
+        /// ship: nothing that is not exported has a name any more.
+        case stripped
+
         fileprivate var arguments: [String] {
             switch self {
-            case .resilient: ["-enable-library-evolution", "-Onone"]
+            case .resilient, .stripped: ["-enable-library-evolution", "-Onone"]
             case .nonresilient: ["-Onone"]
             case .optimized: ["-enable-library-evolution", "-O", "-wmo"]
             case .hidingExports: ["-enable-library-evolution", "-Onone", "-Xlinker", "-exported_symbol", "-Xlinker", "_$s18AccessLevelFixture14publicFunctionyyF"]
@@ -39,13 +43,22 @@ package enum AccessLevelFixture {
     }
 
     package static func machOFile(_ build: Build) throws -> MachOFile {
-        let libraryURL = try FixtureCompiler.shared.dynamicLibrary(
+        try HostSlice.machOFile(at: build == .stripped ? strippedLibrary.get() : libraryURL(build))
+    }
+
+    private static func libraryURL(_ build: Build) throws -> URL {
+        try FixtureCompiler.shared.dynamicLibrary(
             named: moduleName,
             language: .swift,
             source: source,
             arguments: ["-package-name", "AccessLevelFixturePackage"] + build.arguments
         )
-        return try HostSlice.machOFile(at: libraryURL)
+    }
+
+    /// Made once: every copy has a UUID of its own, and with it caches of its
+    /// own.
+    private static let strippedLibrary = Result {
+        try CompiledFixtureCopies.strippedCopy(of: libraryURL(.stripped))
     }
 
     /// The members every value and class shape repeats. `@inline(never)`
@@ -100,6 +113,7 @@ package enum AccessLevelFixture {
 
     package static var source: String {
         """
+        import ObjectiveC
         public struct PublicStruct {
         \(members(isClass: false))
         }
@@ -160,6 +174,23 @@ package enum AccessLevelFixture {
             open override func openMethod() { print("derived") }
             @inline(never) override func internalMethod() { print("derived internal") }
             @inline(never) func internalOwnMethod() { print("own internal") }
+        }
+        /// Overrides an internal method and declares no other.
+        open class OverridingClass: BaseClass {
+            @inline(never) override func internalMethod() { print("overriding internal") }
+        }
+        /// A method sent through its selector has no slot in the vtable.
+        open class ObjCClass: NSObject {
+            @objc public dynamic var publicObjCStored: Int = Int.random(in: 0 ... 9)
+            @objc dynamic var unjudgedObjCStored: Int = Int.random(in: 0 ... 9)
+            @objc dynamic func unjudgedObjCMethod() { print("internal objc", unjudgedObjCStored) }
+            @inline(never) func internalMethod() { print("internal") }
+        }
+        public struct PublicBox<Element> {
+            public var publicValue: Element
+            var internalValue: Element
+            public internal(set) var publicInternalSetValue: Element
+            public init(_ value: Element) { publicValue = value; internalValue = value; publicInternalSetValue = value }
         }
         public struct MoveOnly: ~Copyable {
             public var publicValue: Int = 1
