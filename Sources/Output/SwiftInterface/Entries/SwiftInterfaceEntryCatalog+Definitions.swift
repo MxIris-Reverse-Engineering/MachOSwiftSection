@@ -47,8 +47,14 @@ extension SwiftInterfaceEntryCatalog {
     /// after the declaration itself: a protocol nested in a type, or declared
     /// in an extension, prints inside braces no extension can go into, so
     /// they follow it as blocks of their own.
+    ///
+    /// The list is complete only once the protocol is indexed: under library
+    /// evolution its own pass finds the default of a requirement the image's
+    /// symbols do not name. A pass that fails is reported when the protocol
+    /// prints.
     private func defaultImplementationExtensionsPrintedApart(from protocolDefinition: ProtocolDefinition) -> [SwiftInterfaceDefinition] {
         guard !protocolDefinition.printsDefaultImplementationExtensionsAfterDeclaration else { return [] }
+        try? protocolDefinition.index(in: indexer.machO)
         return protocolDefinition.defaultImplementationExtensions.map(SwiftInterfaceDefinition.extension)
     }
 
