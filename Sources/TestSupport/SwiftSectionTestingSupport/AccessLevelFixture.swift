@@ -164,8 +164,8 @@ package enum AccessLevelFixture {
             @_alwaysEmitIntoClient public func methodWithDefault() {}
             @_alwaysEmitIntoClient public var propertyWithDefault: Int { 1 }
         }
-        /// Its witness is named after the requirement too, whose default
-        /// implementation's property descriptor says nothing of this one.
+        /// Implements the requirement itself, of which the default
+        /// implementation's property descriptor says nothing.
         struct InternalDefaultedStruct: DefaultedProtocol {
             @inline(never) var propertyWithDefault: Int { Int.random(in: 0 ... 9) }
         }
@@ -189,6 +189,14 @@ package enum AccessLevelFixture {
         }
         extension InternalStruct: InternalProtocol, PrivateProtocol {
             func unjudgedRequirementMethod() { print(2) }
+        }
+        /// Only a conformance to another module's protocol records what its
+        /// witnesses answer to, and is printed with them.
+        extension InternalStruct: CustomStringConvertible {
+            var description: String { "internal" }
+        }
+        extension PrivateStruct: CustomStringConvertible {
+            var description: String { "private" }
         }
         public enum PublicEnum {
             case unjudgedCase

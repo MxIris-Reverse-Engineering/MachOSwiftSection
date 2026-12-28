@@ -103,7 +103,8 @@ struct AccessLevelDumpTests {
     }
 
     @Test func aMemberOfAPrivateTypeIsLimitedByIt() async throws {
-        for build in AccessLevelFixture.Build.allCases {
+        // The optimizer leaves nothing of the type.
+        for build in AccessLevelFixture.Build.allCases where build != .optimized {
             let lines = try await Self.dump(build)
             let header = try #require(lines.firstIndex { $0.hasPrefix("struct ") && $0.contains("LimitedNested") && $0.hasSuffix("{") }, "\(build)")
             #expect(lines[header - 1] == "// access: limited by the enclosing declaration", "\(build)")

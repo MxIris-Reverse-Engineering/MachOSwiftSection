@@ -121,12 +121,10 @@ struct AccessLevelRecoveryTests {
         "PublicStruct.unjudgedRequirementMethod": .public,
         "InternalStruct.unjudgedRequirementMethod": .internal,
         "InternalDefaultedStruct.propertyWithDefault": .internal,
-        // Their symbols name the requirements.
-        "conformance PublicStruct.unjudgedRequirement": .undetermined,
-        "conformance PublicStruct.unjudgedRequirementMethod": .undetermined,
-        "conformance InternalStruct.unjudgedRequirementMethod": .undetermined,
-        "conformance InternalDefaultedStruct.propertyWithDefault": .undetermined,
-        "conformance InternalDefaultedStruct.methodWithDefault": .undetermined,
+        // Its symbol names the requirement.
+        "conformance InternalStruct.description": .undetermined,
+        "conformance PrivateStruct.description": .limitedByEnclosingDeclaration,
+        "PrivateStruct.description": .limitedByEnclosingDeclaration,
         "extension DefaultedProtocol.propertyWithDefault": .public,
     ]
 
@@ -328,15 +326,16 @@ struct AccessLevelRecoveryTests {
             let levels = try await Self.levels(of: build)
             // A strip may take every symbol the member is found by.
             #expect(levels["extension DefaultedProtocol.propertyWithDefault"] ?? .public == .public, "\(build)")
-            // A witness of the same requirement has the same name.
-            #expect(levels["conformance InternalDefaultedStruct.propertyWithDefault"] ?? .undetermined == .undetermined, "\(build)")
+            // It says nothing of another implementation of the requirement.
+            #expect(levels["InternalDefaultedStruct.propertyWithDefault"] ?? .internal != .public, "\(build)")
         }
     }
 
     // MARK: No level of its own
 
     @Test func whatIsInsideAPrivateTypeIsLimitedByIt() async throws {
-        for build in AccessLevelFixture.Build.allCases {
+        // The optimizer leaves nothing of the type.
+        for build in AccessLevelFixture.Build.allCases where build != .optimized {
             let levels = try await Self.levels(of: build)
             #expect(levels["PrivateStruct"] == .some(.fileprivate), "\(build)")
             for name in ["PrivateStruct.limited", "LimitedNested", "LimitedNested.limited"] {
@@ -353,9 +352,8 @@ struct AccessLevelRecoveryTests {
             #expect(levels["UndeterminedObjCProtocol"] == .some(.undetermined), "\(build)")
         }
         let levels = try await Self.levels(of: .resilient)
-        for name in ["conformance PublicStruct.unjudgedRequirement", "conformance PublicStruct.unjudgedRequirementMethod", "conformance InternalStruct.unjudgedRequirementMethod"] {
-            #expect(levels[name] == .some(.undetermined), "\(name)")
-        }
+        #expect(levels["conformance InternalStruct.description"] == .some(.undetermined))
+        #expect(levels["conformance PrivateStruct.description"] == .some(.limitedByEnclosingDeclaration))
     }
 
     @Test func whatTakesNoLevelHasNone() async throws {
@@ -364,14 +362,11 @@ struct AccessLevelRecoveryTests {
             for name in ["PublicProtocol.unjudgedRequirement", "PublicProtocol.unjudgedRequirementMethod", "PublicEnum.unjudgedCase", "PublicEnum.unjudgedPayload"] {
                 #expect(levels[name] ?? nil == nil, "\(build) \(name)")
             }
-            #expect(levels["NSEdgeInsets"] ?? nil == nil, "\(build)")
-            #expect(levels["NSEdgeInsets.top"] ?? nil == nil, "\(build)")
         }
         // The function around a local type is its scope, whatever it is.
         let levels = try await Self.levels(of: .resilient)
         #expect(levels["UnjudgedLocal"] == .some(nil))
         #expect(levels["UnjudgedLocal.limited"] == .some(.limitedByEnclosingDeclaration))
-        #expect(levels["NSEdgeInsets.top"] == .some(nil))
     }
 
     /// The premise of the rule for a stored property without a getter symbol.

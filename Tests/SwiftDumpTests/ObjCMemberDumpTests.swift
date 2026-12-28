@@ -175,7 +175,7 @@ struct ObjCMemberDumpTests {
 
     /// A class that may export the body of every method: what is exported of
     /// an override says nothing of its level, one tied by name only included.
-    @Test func anOverrideTiedByNameOnlyHasNoAccessLevel() async throws {
+    @Test func anOverrideTiedByNameOnlyHasAnUnknownAccessLevel() async throws {
         let machOFile = try ObjCImplementationFixture.machOFile(.optimizedStripped)
         try await withFixtureWorld(for: machOFile) {
             let classType = try Class(descriptor: try classDescriptor(named: "SwiftDerivedWidget", in: machOFile), in: machOFile.context)
@@ -183,7 +183,7 @@ struct ObjCMemberDumpTests {
             configuration.printAccessLevel = true
             let lines = try await classType.dump(using: configuration, in: machOFile).string.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
             let override = try #require(lines.firstIndex { $0.contains("ping() -> () // overrides -[ClangWidget ping] (selector name, no symbol evidence)") })
-            #expect(!lines[override - 1].hasPrefix("// access"), "\(lines[override - 1])")
+            #expect(lines[override - 1] == "// access: unknown")
             // A method of its own has a method descriptor to go by. Its row
             // in the vtable, further up, names no level.
             let method = try #require(lines.lastIndex { $0.hasSuffix("notAnOverride() -> ()") })

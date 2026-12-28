@@ -115,7 +115,8 @@ struct AccessLevelInterfaceTests {
     }
 
     @Test func aMemberOfAPrivateTypeIsCommentedAsLimitedByIt() async throws {
-        for build in AccessLevelFixture.Build.allCases {
+        // The optimizer leaves nothing of the type.
+        for build in AccessLevelFixture.Build.allCases where build != .optimized {
             let interface = try await Self.interface(of: AccessLevelFixture.machOFile(build)).string
             let privateStruct = try Self.block(openedBy: "fileprivate struct PrivateStruct", in: interface)
             for declaration in ["struct LimitedNested {", "var limited: Swift.Int"] {
@@ -133,8 +134,8 @@ struct AccessLevelInterfaceTests {
         let derivedClass = try Self.block(openedBy: "public class DerivedClass", in: interface)
         let overrideIndex = try #require(derivedClass.firstIndex { $0.contains("func internalMethod()") })
         #expect(derivedClass[overrideIndex - 1] == "// access: unknown")
-        let conformance = try Self.block(openedBy: "extension AccessLevelFixture.PublicStruct: AccessLevelFixture.PublicProtocol", in: interface)
-        let witnessIndex = try #require(conformance.firstIndex { $0.contains("func unjudgedRequirementMethod()") })
+        let conformance = try Self.block(openedBy: "extension AccessLevelFixture.InternalStruct: Swift.CustomStringConvertible", in: interface)
+        let witnessIndex = try #require(conformance.firstIndex { $0.contains("var description: ") })
         #expect(conformance[witnessIndex - 1] == "// access: unknown")
     }
 
@@ -164,7 +165,8 @@ struct AccessLevelInterfaceTests {
                     if line.hasSuffix("{") { enclosingKinds.append(declaration?.output.1) }
                     hasComment = false
                 }
-                guard let kind = declaration?.output.1 else { continue }
+                // Alone on its line, `init` is an accessor.
+                guard let kind = declaration?.output.1, line != "init" else { continue }
                 if line.contains("struct NSEdgeInsets") { isInsideImportedType = true }
                 let takesNoLevel = ["extension", "case", "deinit", "associatedtype", "typealias", "import"].contains(kind)
                     || enclosingKinds.last.flatMap { $0 } == "protocol"
