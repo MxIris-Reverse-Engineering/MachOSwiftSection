@@ -1282,6 +1282,7 @@ extension Target {
         dependencies: [
             .target(.SwiftDeclaration),
             .target(.SwiftIndexing),
+            .target(.SwiftInspection),
             .product(name: "ObjCIndexing", package: "MachOObjCSection"),
             .product(name: "ObjCMetadataSource", package: "MachOObjCSection"),
             .target(.SwiftObjCInterop),

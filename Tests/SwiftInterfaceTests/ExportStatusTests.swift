@@ -11,6 +11,7 @@ import MachOKitExtensions
 import OrderedCollections
 import MachOResolving
 import MachOSwiftSection
+import SwiftInspection
 
 /// `TypeDefinition.exportStatus` / `ProtocolDefinition.exportStatus` — the
 /// export fact carried on the declaration model (evolution proposal
@@ -166,7 +167,7 @@ final class ExportStatusTests: MachOFileTests, @unchecked Sendable {
             }
         )
 
-        #expect(ExportStatus.descriptorSymbolName(for: nestedType.typeName.node, descriptorKind: .nominalTypeDescriptor) == nil)
+        #expect(DescriptorExportVerdict.descriptorSymbolName(for: nestedType.typeName.node, descriptorKind: .nominalTypeDescriptor) == nil)
         // …and the descriptor-symbol leg still gets it right.
         #expect(nestedType.exportStatus == .exported)
     }

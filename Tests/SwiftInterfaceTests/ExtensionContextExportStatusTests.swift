@@ -12,6 +12,7 @@ import SwiftPrinting
 import MachOKitExtensions
 import Semantic
 import MachOSwiftSection
+import SwiftInspection
 import OrderedCollections
 
 /// The export verdict of declarations in extensions of another module's
@@ -138,7 +139,7 @@ struct ExtensionContextExportStatusTests {
                 SwiftSymbolIndexStore.shared.symbols(for: descriptorOffset, in: machOFile)?.first { $0.name.isSwiftSymbol && $0.name.hasSuffix("Mn") }?.name,
                 "\(typeDefinition.typeName.name) has no descriptor symbol"
             )
-            #expect(ExportStatus.descriptorSymbolName(for: typeDefinition.typeName.node, descriptorKind: .nominalTypeDescriptor) == descriptorSymbolName, "\(typeDefinition.typeName.name)")
+            #expect(DescriptorExportVerdict.descriptorSymbolName(for: typeDefinition.typeName.node, descriptorKind: .nominalTypeDescriptor) == descriptorSymbolName, "\(typeDefinition.typeName.name)")
             comparedNames.append(typeDefinition.typeName.declaredNameForTesting)
         }
         for protocolDefinition in indexer.allProtocolDefinitions.values {
@@ -148,7 +149,7 @@ struct ExtensionContextExportStatusTests {
                 SwiftSymbolIndexStore.shared.symbols(for: protocolDefinition.protocolDescriptor.offset, in: machOFile)?.first { $0.name.isSwiftSymbol && $0.name.hasSuffix("Mp") }?.name,
                 "\(protocolDefinition.protocolName.name) has no descriptor symbol"
             )
-            #expect(ExportStatus.descriptorSymbolName(for: protocolDefinition.protocolName.node, descriptorKind: .protocolDescriptor) == descriptorSymbolName, "\(protocolDefinition.protocolName.name)")
+            #expect(DescriptorExportVerdict.descriptorSymbolName(for: protocolDefinition.protocolName.node, descriptorKind: .protocolDescriptor) == descriptorSymbolName, "\(protocolDefinition.protocolName.name)")
             comparedNames.append(protocolDefinition.protocolName.declaredNameForTesting)
         }
         // Every shape the fixture declares in an unconstrained extension was compared.

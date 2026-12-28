@@ -274,6 +274,37 @@ public final class SwiftSymbolIndexStore: @unchecked Sendable {
             }
         }
 
+        @Mutex
+        private var knownHidesVisibleDeclarations: Bool?
+
+        /// Whether the linker keeps out of the export trie something the
+        /// compiler made visible outside its module (evolution proposal
+        /// `access-level-recovery`), so that a symbol missing from the trie
+        /// does not prove its declaration internal.
+        ///
+        /// The evidence is a property descriptor or a dispatch thunk the trie
+        /// lacks: the compiler emits both only for a declaration that is
+        /// visible outside. An image that exports no Swift symbol at all, the
+        /// usual shape of an app's executable, says as little.
+        var hidesVisibleDeclarations: Bool {
+            if let known = _knownHidesVisibleDeclarations.withLockUnchecked({ $0 }) {
+                return known
+            }
+            let symbolRowsByKind = symbolRowsByKind
+            let hidesOne = [Node.Kind.propertyDescriptor, .dispatchThunk].contains { kind in
+                (symbolRowsByKind[kind] ?? []).contains { !exportFacts.isExported(row: $0) && isBackedBySymbol(row: $0) }
+            }
+            let hides = hidesOne || !(0 ..< UInt32(symbolTable.rowCount)).contains { exportFacts.isExported(row: $0) }
+            _knownHidesVisibleDeclarations.withLockUnchecked { $0 = hides }
+            return hides
+        }
+
+        /// Whether a symbol stands behind `row`. A debug-map entry reserves a
+        /// row for the name it carries and is no symbol itself.
+        func isBackedBySymbol(row: UInt32) -> Bool {
+            symbolRowsByOffset.containsRow(row, atOffset: symbolTable.canonicalOffset(atRow: row))
+        }
+
         /// Whether the demangled index has been built.
         var hasBuiltDemangledIndex: Bool {
             _builtDemangledIndex.withLockUnchecked { $0 != nil }
@@ -302,6 +333,8 @@ public final class SwiftSymbolIndexStore: @unchecked Sendable {
         var objcThunkMemberSymbolRowsByKind: OrderedDictionary<MemberKind, MemberSymbolRows> { demangledIndex.objcThunkMemberSymbolRowsByKind }
 
         var specializedInitializerSymbolRowsByKind: OrderedDictionary<MemberKind, MemberSymbolRows> { demangledIndex.specializedInitializerSymbolRowsByKind }
+
+        var storedPropertySymbolRowsByTypeName: MemberSymbolRows { demangledIndex.storedPropertySymbolRowsByTypeName }
 
         var symbolRowsByKind: OrderedDictionary<Node.Kind, [UInt32]> { demangledIndex.symbolRowsByKind }
 
@@ -389,6 +422,14 @@ public final class SwiftSymbolIndexStore: @unchecked Sendable {
             /// initializer. Specializations of anything else are not filed.
             let specializedInitializerSymbolRowsByKind: OrderedDictionary<MemberKind, MemberSymbolRows>
 
+            /// The symbols that tell of a stored property without being its
+            /// getter, by the type declaring it: a class's field offset
+            /// (`…Wvd`) and the `read` accessor of a property whose type
+            /// cannot be copied. An optimized image drops the accessors of
+            /// every stored property nothing outside can reach, and these are
+            /// what is left to name it by.
+            let storedPropertySymbolRowsByTypeName: MemberSymbolRows
+
             /// Every row whose tree is a `global`, by the kind of the global's
             /// first child, in row order. Lists nearly every row of the
             /// table; each array is rebuilt to its element count when the
@@ -429,6 +470,7 @@ public final class SwiftSymbolIndexStore: @unchecked Sendable {
                 self.protocolWitnessMemberSymbolRowsByKind = rowIndexes.protocolWitnessMemberSymbolRowsByKind
                 self.objcThunkMemberSymbolRowsByKind = rowIndexes.objcThunkMemberSymbolRowsByKind
                 self.specializedInitializerSymbolRowsByKind = rowIndexes.specializedInitializerSymbolRowsByKind
+                self.storedPropertySymbolRowsByTypeName = rowIndexes.storedPropertySymbolRowsByTypeName
                 self.symbolRowsByKind = rowIndexes.symbolRowsByKind.mapValues { $0.compactedToCount() }
                 self.thunkAttributeMembersByKindAndTypeName = rowIndexes.thunkAttributeMembersByKindAndTypeName
             }
@@ -635,6 +677,7 @@ public final class SwiftSymbolIndexStore: @unchecked Sendable {
         var protocolWitnessMemberSymbolRowsByKind: OrderedDictionary<MemberKind, Storage.MemberSymbolRows> = [:]
         var objcThunkMemberSymbolRowsByKind: OrderedDictionary<MemberKind, Storage.MemberSymbolRows> = [:]
         var specializedInitializerSymbolRowsByKind: OrderedDictionary<MemberKind, Storage.MemberSymbolRows> = [:]
+        var storedPropertySymbolRowsByTypeName: Storage.MemberSymbolRows = [:]
         var symbolRowsByKind: OrderedDictionary<Node.Kind, [UInt32]> = [:]
         var thunkAttributeMembersByKindAndTypeName: [Node.Kind: [String: OrderedDictionary<NodeStore.NodeIndex, [ThunkAttributeMember]>]] = [:]
 
@@ -665,6 +708,10 @@ public final class SwiftSymbolIndexStore: @unchecked Sendable {
         mutating func setSpecializedInitializerSymbols(for result: ProcessMemberSymbolResult) {
             specializedInitializerSymbolRowsByKind[result.memberKind, default: [:]][result.typeName, default: [:]][result.typeNodeIndex, default: .empty].append(result.symbolTableRow)
             typeInfoByName[result.typeName, default: [:]][result.typeNodeIndex] = result.typeInfo
+        }
+
+        mutating func setStoredPropertySymbols(for result: ProcessMemberSymbolResult) {
+            storedPropertySymbolRowsByTypeName[result.typeName, default: [:]][result.typeNodeIndex, default: .empty].append(result.symbolTableRow)
         }
 
         mutating func setGlobalSymbols(for result: ProcessGlobalSymbolResult) {
@@ -818,6 +865,16 @@ public final class SwiftSymbolIndexStore: @unchecked Sendable {
                    entityNode.kind == .constructor,
                    let result = processMemberSymbol(symbolTableRow, node: entityNode, builder: &builder) {
                     rowIndexes.setSpecializedInitializerSymbols(for: result)
+                }
+
+                // See `storedPropertySymbolRowsByTypeName`.
+                if node.isKind(of: .fieldOffset, .readAccessor, .yieldingBorrowAccessor) {
+                    if let variableNode = node.children.first(where: { $0.kind == .variable }),
+                       let typeNode = variableNode.children.first,
+                       let result = processMemberSymbol(symbolTableRow, node: typeNode, memberKind: .variable(inExtension: false, isStatic: false, isStorage: true), builder: &builder) {
+                        rowIndexes.setStoredPropertySymbols(for: result)
+                    }
+                    continue
                 }
 
                 if rootNode.isGlobal {
@@ -1466,6 +1523,20 @@ public final class SwiftSymbolIndexStore: @unchecked Sendable {
         return kinds.map { kind -> [DemangledSymbol] in
             entries(for: StructuralNodeReferenceKey(node), named: name, in: storage) { storage.objcThunkMemberSymbolRowsByKind[kind]?[$0] }.flatMap { storage.demangledSymbols(atRows: $0) }
         }.reduce(into: []) { $0 += $1 }
+    }
+
+    /// The symbols that tell of the type's stored properties without being
+    /// their getters: field offsets and `read` accessors (evolution proposal
+    /// `access-level-recovery`).
+    package func storedPropertySymbols(for name: String, node: NodeReference, in machO: some MachORepresentableWithCache) -> [DemangledSymbol] {
+        guard let storage = storage(in: machO) else { return [] }
+        return entries(for: StructuralNodeReferenceKey(node), named: name, in: storage) { storage.storedPropertySymbolRowsByTypeName[$0] }.flatMap { storage.demangledSymbols(atRows: $0) }
+    }
+
+    /// Same lookup, for a caller holding a tree of its own.
+    package func storedPropertySymbols(for name: String, node: Node, in machO: some MachORepresentableWithCache) -> [DemangledSymbol] {
+        guard let storage = storage(in: machO) else { return [] }
+        return entries(for: StructuralNodeReferenceKey(querying: node), named: name, in: storage) { storage.storedPropertySymbolRowsByTypeName[$0] }.flatMap { storage.demangledSymbols(atRows: $0) }
     }
 
     /// The `@objc` thunks of every type's members, grouped like

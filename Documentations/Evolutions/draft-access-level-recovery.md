@@ -1,6 +1,6 @@
 # Draft - 从二进制恢复访问级别：`public`、`internal`、`fileprivate` 与收窄的 setter
 
-- **状态**: Accepted
+- **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2026-12-28
 - **最后更新**: 2026-12-28
