@@ -287,6 +287,9 @@ public struct InterfaceRequest: Sendable, Equatable {
         let interfaceString = multilineTypeFormatting?.format(printedInterface) ?? printedInterface
 
         output.reportProgress("Swift interface built successfully.")
+        if let typeName, Self.hasNoDeclaration(interfaceString.string) {
+            output.reportWarning("warning: \(RelationshipGraphLoader.imagePath(of: machOFile).lastPathComponent) has nothing to print of \(typeName)\(printsExportedDeclarationsOnly ? " that is exported" : "")")
+        }
 
         switch destination {
         case .file(let path):
@@ -295,6 +298,11 @@ public struct InterfaceRequest: Sendable, Equatable {
         case .output:
             output.write(.declarations(interfaceString))
         }
+    }
+
+    /// Whether `interface` is empty, or the header alone.
+    private static func hasNoDeclaration(_ interface: String) -> Bool {
+        interface.split(separator: "\n").allSatisfy { $0.hasPrefix("//") }
     }
 
     /// Attaches the SDK type-name provider: `__C` resolution when

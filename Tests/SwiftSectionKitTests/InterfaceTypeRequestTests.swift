@@ -67,6 +67,15 @@ struct InterfaceTypeRequestTests {
         #expect(interface.hasSuffix("\n\n" + bareInterface))
     }
 
+    @Test("a type with nothing exported to print is warned about", arguments: [false, true])
+    func nothingExported(emitsHeader: Bool) async throws {
+        let output = RecordingOutput()
+        try await InterfaceRequest(source: MembersFixture.source(), typeName: "NotExported", printsExportedDeclarationsOnly: true, emitsHeader: emitsHeader).run(output: output, environment: .testing)
+        #expect(!output.printedProduct.contains("notExportedEither"))
+        let warnings = output.diagnostics.filter { $0.severity == .warning }.map(\.message)
+        #expect(warnings.contains { $0.contains("NotExported") }, "\(warnings)")
+    }
+
     @Test("a class written in Objective-C alone is an error that names what the header is printed by")
     func objcClass() async throws {
         let librarySource = """

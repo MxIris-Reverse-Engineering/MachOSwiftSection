@@ -110,6 +110,10 @@ enum MembersFixture {
         public func addedToIntegerArrays() {}
     }
 
+    struct NotExported {
+        func notExportedEither() {}
+    }
+
     extension Base {
         @objc public func addedToBase() {}
     }

@@ -135,17 +135,23 @@ extension SwiftRelationshipTable.Builder {
     private mutating func recordExtendedTypes(of indexer: SwiftDeclarationIndexer<some MachOSwiftSectionRepresentableWithCache>) throws {
         // Looked up by declaration, not by name: an extension's symbols spell
         // the signature of a type declared in a constrained extension
-        // otherwise than its descriptor does (`namesSameDeclaration(as:)`).
-        var declaredTypeNodesByOwnName: [String: [NodeReference]] = [:]
-        for typeName in indexer.allTypeDefinitions.keys {
+        // otherwise than its descriptor does (`namesSameDeclaration(as:)`) —
+        // and the descriptor is what a declaration, a conformance and a
+        // superclass are named from.
+        let superclassNames = indexer.classInheritanceTable.superclassesByClassName.values.compactMap { superclass -> TypeName? in
+            guard case .inherits(let inheritedClass) = superclass else { return nil }
+            return inheritedClass.typeName
+        }
+        var recordedTypeNodesByOwnName: [String: [NodeReference]] = [:]
+        for typeName in Array(indexer.allTypeDefinitions.keys) + Array(indexer.conformingProtocolNamesByTypeName.keys) + superclassNames {
             guard let ownName = Self.ownName(ofTypeDeclaredBy: Self.declarationNode(ofTypeNamedBy: typeName.node)) else { continue }
-            declaredTypeNodesByOwnName[ownName, default: []].append(typeName.node)
+            recordedTypeNodesByOwnName[ownName, default: []].append(typeName.node)
         }
         for extensionName in indexer.typeExtensionDefinitions.keys {
             try Task.checkCancellation()
             guard let extendedTypeName = extensionName.typeName, indexer.allTypeDefinitions[extendedTypeName] == nil else { continue }
             let typeName = TypeName(node: Self.unboundTypeNode(of: extendedTypeName.node), kind: extendedTypeName.kind)
-            let homonymNodes = Self.ownName(ofTypeDeclaredBy: Self.declarationNode(ofTypeNamedBy: typeName.node)).flatMap { declaredTypeNodesByOwnName[$0] } ?? []
+            let homonymNodes = Self.ownName(ofTypeDeclaredBy: Self.declarationNode(ofTypeNamedBy: typeName.node)).flatMap { recordedTypeNodesByOwnName[$0] } ?? []
             guard !homonymNodes.contains(where: { $0.namesSameDeclaration(as: typeName.node) }) else { continue }
             _ = conformingType(named: typeName)
         }
