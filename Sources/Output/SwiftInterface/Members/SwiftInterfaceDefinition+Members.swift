@@ -92,9 +92,12 @@ private struct MemberBuilder<MachO: MachOSwiftSectionRepresentableWithCache> {
         )
     }
 
-    /// `nil` when the image keeps no accessor of the property.
+    /// `nil` when the image keeps neither an accessor of the property nor its
+    /// storage.
     private func member(identifier: String, name: String, kind: SwiftInterfaceMember.Kind, isStatic: Bool, isRequirement: Bool, accessors: [Accessor]) -> SwiftInterfaceMember? {
-        let implementations = accessors.filter { $0.kind != .none }.map { implementation($0.symbol, as: .accessor($0.kind)) }
+        let implementations = accessors.map { accessor in
+            implementation(accessor.symbol, as: accessor.kind == .none ? .storage : .accessor(accessor.kind))
+        }
         guard !implementations.isEmpty else { return nil }
         return SwiftInterfaceMember(identifier: identifier, name: name, kind: kind, isStatic: isStatic, isRequirement: isRequirement, implementations: implementations)
     }

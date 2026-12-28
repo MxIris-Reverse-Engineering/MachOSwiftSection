@@ -215,7 +215,7 @@ struct SwiftInterfaceEntryCatalogTests {
     }
 }
 
-private enum FixtureShapeError: Error {
+private enum FixtureShapeError: Swift.Error {
     case noCategoryConformance(className: String)
 }
 

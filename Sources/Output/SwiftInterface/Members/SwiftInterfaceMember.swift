@@ -21,13 +21,16 @@ public struct SwiftInterfaceMember: Hashable, Sendable {
         case deinitializer
     }
 
-    /// One function that implements a member.
+    /// One function that implements a member, or the memory it is stored in.
     public struct Implementation: Hashable, Sendable {
         public enum Role: Hashable, Sendable {
             /// The function itself; for a `deinit`, what frees the instance,
             /// which is the source's own `deinit` for a `~Copyable` type.
             case body
             case accessor(AccessorKind)
+            /// Where the value of a stored `static` property lies: data, not
+            /// code.
+            case storage
             /// The body of a class's `deinit`, which its ``body`` calls.
             case destructor
         }
@@ -63,8 +66,8 @@ public struct SwiftInterfaceMember: Hashable, Sendable {
     /// where no code lies.
     public let isRequirement: Bool
 
-    /// One for a function, one per accessor for a property or subscript, and
-    /// two for a class's `deinit`. Never empty: a member the image keeps no
-    /// symbol of is not listed.
+    /// One for a function, one per accessor for a property or subscript, the
+    /// storage of a `static` one beside them, and two for a class's `deinit`.
+    /// Never empty: a member the image keeps no symbol of is not listed.
     public let implementations: [Implementation]
 }

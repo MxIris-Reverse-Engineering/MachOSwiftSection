@@ -74,7 +74,7 @@ struct SwiftInterfaceMemberTests {
         let members = try await Self.fixture().members(ofDeclarationNamed: "\(Self.moduleName).Container")
         let shared = try #require(members.first { $0.name == "shared" })
         #expect(shared.kind == .variable && shared.isStatic)
-        #expect(shared.implementations.map(\.role).contains(.accessor(.getter)) && shared.implementations.map(\.role).contains(.accessor(.setter)))
+        #expect(Set(shared.implementations.map(\.role)).isSuperset(of: [.storage, .accessor(.getter), .accessor(.setter)]))
         #expect(members.filter { $0.name == "shared" }.count == 1)
 
         let subscriptMember = try #require(members.first { $0.kind == .subscript })
