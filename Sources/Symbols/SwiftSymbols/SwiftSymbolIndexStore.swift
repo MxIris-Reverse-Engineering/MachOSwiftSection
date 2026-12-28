@@ -282,21 +282,38 @@ public final class SwiftSymbolIndexStore: @unchecked Sendable {
         /// `access-level-recovery`), so that a symbol missing from the trie
         /// does not prove its declaration internal.
         ///
-        /// The evidence is a property descriptor or a dispatch thunk the trie
-        /// lacks: the compiler emits both only for a declaration that is
-        /// visible outside. An image that exports no Swift symbol at all, the
-        /// usual shape of an app's executable, says as little.
+        /// The evidence is a property descriptor or a class method's dispatch
+        /// thunk the trie lacks: the compiler emits both only for a
+        /// declaration that is visible outside. A protocol requirement's
+        /// thunk is no evidence, since a module built with library evolution
+        /// has one for every requirement of its internal protocols too. An
+        /// image that exports no Swift symbol at all, the usual shape of an
+        /// app's executable, says as little.
         var hidesVisibleDeclarations: Bool {
             if let known = _knownHidesVisibleDeclarations.withLockUnchecked({ $0 }) {
                 return known
             }
             let symbolRowsByKind = symbolRowsByKind
             let hidesOne = [Node.Kind.propertyDescriptor, .dispatchThunk].contains { kind in
-                (symbolRowsByKind[kind] ?? []).contains { !exportFacts.isExported(row: $0) && isBackedBySymbol(row: $0) }
+                (symbolRowsByKind[kind] ?? []).contains { row in
+                    !exportFacts.isExported(row: row) && isBackedBySymbol(row: row) && !(kind == .dispatchThunk && dispatchesProtocolRequirement(row: row))
+                }
             }
             let hides = hidesOne || !(0 ..< UInt32(symbolTable.rowCount)).contains { exportFacts.isExported(row: $0) }
             _knownHidesVisibleDeclarations.withLockUnchecked { $0 = hides }
             return hides
+        }
+
+        /// Whether the dispatch thunk at `row` calls a protocol requirement
+        /// rather than a class's method: the context of the declaration it
+        /// wraps, at the end of the tree's first children.
+        private func dispatchesProtocolRequirement(row: UInt32) -> Bool {
+            guard let rootNodeIndex = rootNodeIndexByTableRow[Int(row)] else { return false }
+            var node = nodeStore.reference(at: rootNodeIndex)
+            while node.kind != .protocol, node.kind != .class, let firstChild = node.children.first {
+                node = firstChild
+            }
+            return node.kind == .protocol
         }
 
         /// Whether a symbol stands behind `row`. A debug-map entry reserves a

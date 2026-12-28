@@ -90,13 +90,22 @@ struct AccessLevelRecoveryTests {
         if member.hasPrefix("public") || member.hasPrefix("package") || member.hasPrefix("usable") || member.hasPrefix("open") { return .public }
         if member.hasPrefix("internal") || member == "subscript(internal)" || member == "init(internal)" { return .internal }
         if member.hasPrefix("fileprivate") || member.hasPrefix("private") { return .fileprivate }
-        if member == "subscript(public)" || member == "init()" { return .public }
+        if member == "subscript(public)" { return .public }
         return nil
     }
 
-    /// The implementations of protocol requirements, which share the
-    /// requirement's name: these are the type's own members and are judged.
-    private static let requirementImplementations: [String: RecoveredAccessLevel] = [
+    /// The levels of members whose names do not say them: initializers, and
+    /// the implementations of protocol requirements, which share the
+    /// requirement's name.
+    private static let levelsOfOtherNames: [String: RecoveredAccessLevel] = [
+        "PublicStruct.init()": .public,
+        "OpenClass.init()": .public,
+        "PublicFinalClass.init()": .public,
+        "BaseClass.init()": .public,
+        "HoldsMoveOnly.init()": .public,
+        // Implicit, and never wider than `internal`.
+        "InternalStruct.init()": .internal,
+        "MoveOnly.init()": .internal,
         "PublicStruct.unjudgedRequirement": .public,
         "PublicStruct.unjudgedRequirementMethod": .public,
         "InternalStruct.unjudgedRequirementMethod": .internal,
@@ -107,7 +116,7 @@ struct AccessLevelRecoveryTests {
     private static func expectNamedLevels(_ levels: Levels, except exceptions: Set<String> = [], sourceLocation: SourceLocation = #_sourceLocation) {
         var mismatches: [String] = []
         for (name, level) in levels.byName.sorted(by: { $0.key < $1.key }) where !name.hasSuffix(".set") && !exceptions.contains(name) {
-            guard let expected = requirementImplementations[name].map(Optional.some) ?? namedLevel(name) else { continue }
+            guard let expected = levelsOfOtherNames[name].map(Optional.some) ?? namedLevel(name) else { continue }
             if level != expected {
                 mismatches.append("\(name): \(level.map { "\($0)" } ?? "no answer")")
             }
@@ -261,7 +270,7 @@ struct AccessLevelRecoveryTests {
         let file = try AccessLevelFixture.machOFile(.resilient)
         let path = try #require(file.url?.path)
         try #require(dlopen(path, RTLD_NOW | RTLD_LOCAL) != nil)
-        let image = try #require(MachOImage.images.first { $0.path == path })
+        let image = try #require(MachOImage(name: "lib\(AccessLevelFixture.moduleName)"))
         let levelsInImage = try await Self.memberLevels(in: image)
         #expect(!levelsInImage.isEmpty)
         #expect(try await levelsInImage == Self.memberLevels(in: file))

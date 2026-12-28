@@ -53,7 +53,7 @@ struct AccessLevelDumpTests {
         ] {
             #expect(try Self.line(above: header, in: lines) { $0 == header } == comment, "\(header)")
         }
-        #expect(try Self.line(above: "PrivateStruct", in: lines) { $0.hasPrefix("struct ") && $0.contains("PrivateStruct") } == "// access: fileprivate (private discriminator)")
+        #expect(try Self.line(above: "PrivateProtocol", in: lines) { $0.hasPrefix("protocol ") && $0.contains("(PrivateProtocol in ") } == "// access: fileprivate (private discriminator)")
 
         let publicStruct = Array(lines[(try #require(lines.firstIndex(of: "struct AccessLevelFixture.PublicStruct {")))...])
         for (field, comment) in [
