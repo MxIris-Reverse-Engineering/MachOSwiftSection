@@ -74,7 +74,7 @@ struct SwiftInterfaceMemberTests {
         let members = try await Self.fixture().members(ofDeclarationNamed: "\(Self.moduleName).Container")
         let shared = try #require(members.first { $0.name == "shared" })
         #expect(shared.kind == .variable && shared.isStatic)
-        #expect(Set(shared.implementations.map(\.role)).isSuperset(of: [.storage, .accessor(.getter), .accessor(.setter)]))
+        #expect(Set(shared.implementations.map(\.role)).isSuperset(of: [.accessor(.getter), .accessor(.setter)]))
         #expect(members.filter { $0.name == "shared" }.count == 1)
 
         let subscriptMember = try #require(members.first { $0.kind == .subscript })
@@ -121,6 +121,12 @@ struct SwiftInterfaceMemberTests {
         let storedProperty = try #require(members.first { $0.name == "name" && $0.kind == .variable })
         #expect(storedProperty.identifier == "field:name")
         #expect(storedProperty.implementations.map(\.role).contains(.accessor(.getter)))
+        // A stored `static` property has its storage besides, and is listed by
+        // its first accessor.
+        let staticProperty = try #require(members.first { $0.name == "ownerCount" })
+        #expect(staticProperty.isStatic)
+        #expect(Set(staticProperty.implementations.map(\.role)).isSuperset(of: [.storage, .accessor(.getter), .accessor(.setter)]))
+        #expect(staticProperty.implementations.contains { $0.role != .storage && $0.symbolName == staticProperty.identifier })
         #expect(members.filter { $0.kind == .allocator }.count == 1)
         #expect(members.filter { $0.kind == .initializer }.count == 1)
     }

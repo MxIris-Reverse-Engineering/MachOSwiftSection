@@ -92,6 +92,7 @@ package enum InterfaceEntryFixture {
         public var tone: Int { 3 }
     }
     open class Owner {
+        nonisolated(unsafe) public static var ownerCount: Int = 0
         public var name: String
         public init(name: String) { self.name = name }
         open func open() { print(name) }

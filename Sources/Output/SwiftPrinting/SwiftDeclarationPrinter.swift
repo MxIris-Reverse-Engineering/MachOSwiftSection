@@ -879,25 +879,10 @@ public final class SwiftDeclarationPrinter<MachO: MachOFieldLayoutRenderable>: S
                 }
             }
 
-            // Terminal step: emit `deinit` for classes and noncopyable
-            // structs/enums. The deallocator symbol is not a member of the
+            // Terminal step: the deallocator symbol is not a member of the
             // ordered descriptor list because it lives in the symbol table
-            // only, so it is appended after all ordered members.
-            //
-            // Two address comments may be emitted: the unlabeled one points
-            // at the deallocator (the canonical `deinit` entry), and the
-            // labeled `destructor` one points at the actual user `deinit`
-            // body on classes. The destructor variant collapses to nothing
-            // when the type is an actor or value type.
-            if let typeDefinition = definition as? TypeDefinition, let deallocatorSymbol = typeDefinition.deallocatorSymbol {
-                optionalContent(.printMemberAddress) {
-                    AddressComment(addressString: memberAddressString(forOffset: deallocatorSymbol.offset), emit: true, marksStructure: marksCommentStructure)
-                }
-                optionalContent(.printMemberAddress) {
-                    AddressComment(addressString: memberAddressString(forOffset: typeDefinition.destructorSymbol?.offset), label: "destructor", emit: true, marksStructure: marksCommentStructure)
-                }
-                Keyword(.deinit)
-            }
+            // only, so `deinit` is appended after all ordered members.
+            deinitializer(of: definition)
         }
     }
 
@@ -932,20 +917,30 @@ public final class SwiftDeclarationPrinter<MachO: MachOFieldLayoutRenderable>: S
             }
         }
 
-        // Terminal category: emit `deinit` for classes and noncopyable
-        // structs/enums. See `printMembersByOffset` for the parallel path
-        // and the rationale behind the two address comments.
-        if let typeDefinition = definition as? TypeDefinition, let deallocatorSymbol = typeDefinition.deallocatorSymbol {
-            MemberList(level: level) {
-                optionalContent(.printMemberAddress) {
-                    AddressComment(addressString: memberAddressString(forOffset: deallocatorSymbol.offset), emit: true, marksStructure: marksCommentStructure)
-                }
-                optionalContent(.printMemberAddress) {
-                    AddressComment(addressString: memberAddressString(forOffset: typeDefinition.destructorSymbol?.offset), label: "destructor", emit: true, marksStructure: marksCommentStructure)
-                }
-                Keyword(.deinit)
-            }
+        // Terminal category, as `printMembersByOffset`'s terminal step.
+        MemberList(level: level) {
+            deinitializer(of: definition)
         }
+    }
+
+    /// `deinit` and its address comments, each a row of the member list, for
+    /// a class or a noncopyable struct or enum; nothing for any other
+    /// definition.
+    ///
+    /// Two address comments may be emitted: the unlabeled one points at the
+    /// deallocator (the canonical `deinit` entry), and the labeled
+    /// `destructor` one points at the actual user `deinit` body on classes.
+    /// The destructor variant collapses to nothing when the type is an actor
+    /// or value type.
+    private func deinitializer(of definition: some Definition) -> [any SemanticStringComponent] {
+        guard let typeDefinition = definition as? TypeDefinition, let deallocatorSymbol = typeDefinition.deallocatorSymbol else { return [] }
+        let deallocatorComment = optionalContent(.printMemberAddress) {
+            AddressComment(addressString: memberAddressString(forOffset: deallocatorSymbol.offset), emit: true, marksStructure: marksCommentStructure)
+        }
+        let destructorComment = optionalContent(.printMemberAddress) {
+            AddressComment(addressString: memberAddressString(forOffset: typeDefinition.destructorSymbol?.offset), label: "destructor", emit: true, marksStructure: marksCommentStructure)
+        }
+        return memberRegion(MemberIdentifier.deinitializer, rows: [deallocatorComment, destructorComment, Keyword(.deinit)])
     }
 
     /// Renders one `OrderedMember` — its offset / vtable / address comments
@@ -969,8 +964,20 @@ public final class SwiftDeclarationPrinter<MachO: MachOFieldLayoutRenderable>: S
     /// `@Observation.ObservationIgnored` in front of it: a wrapped property of
     /// an `@Observable` class in the folded form (evolution proposal
     /// `observable-macro-folding`).
-    @SemanticStringBuilder
     func renderMember(
+        _ member: OrderedMember,
+        level: Int,
+        context: MemberRenderingContext,
+        marksObservationIgnored: Bool
+    ) async -> SemanticString {
+        await memberRegion(
+            MemberIdentifier.identifier(of: member),
+            content: renderMemberRows(member, level: level, context: context, marksObservationIgnored: marksObservationIgnored)
+        )
+    }
+
+    @SemanticStringBuilder
+    private func renderMemberRows(
         _ member: OrderedMember,
         level: Int,
         context: MemberRenderingContext,

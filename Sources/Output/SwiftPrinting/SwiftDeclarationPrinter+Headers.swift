@@ -326,29 +326,31 @@ extension SwiftDeclarationPrinter {
             for (offset, associatedType) in associatedTypes.offsetEnumerated() {
                 BreakLine()
                 Indent(level: level)
-                Keyword(.associatedtype)
-                Space()
-                TypeDeclaration(kind: .other, associatedType)
-                let inheritanceClause = requirementPartition.associatedTypeInheritanceClauses[associatedType] ?? []
-                for (inheritanceOffset, requirement) in inheritanceClause.offsetEnumerated() {
-                    if inheritanceOffset.isStart {
-                        Standard(":")
-                    } else {
-                        Standard(",")
-                    }
+                try await memberRegion(MemberIdentifier.identifier(ofAssociatedTypeNamed: associatedType)) {
+                    Keyword(.associatedtype)
                     Space()
-                    try await requirement.descriptor.dumpProtocolContent(resolver: resolver, in: machO.context)
-                }
-                if let suppressedInvertibleProtocols = suppressedInvertibleProtocolsByAssociatedTypeName[associatedType] {
-                    if inheritanceClause.isEmpty {
-                        try await suppressedInvertibleProtocols.dumpInvertedProtocolsInheritance(resolver: resolver)
-                    } else if suppressedInvertibleProtocols.hasInvertedProtocols {
-                        Standard(",")
+                    TypeDeclaration(kind: .other, associatedType)
+                    let inheritanceClause = requirementPartition.associatedTypeInheritanceClauses[associatedType] ?? []
+                    for (inheritanceOffset, requirement) in inheritanceClause.offsetEnumerated() {
+                        if inheritanceOffset.isStart {
+                            Standard(":")
+                        } else {
+                            Standard(",")
+                        }
                         Space()
-                        try await suppressedInvertibleProtocols.dumpInvertedProtocolNames(resolver: resolver)
+                        try await requirement.descriptor.dumpProtocolContent(resolver: resolver, in: machO.context)
                     }
+                    if let suppressedInvertibleProtocols = suppressedInvertibleProtocolsByAssociatedTypeName[associatedType] {
+                        if inheritanceClause.isEmpty {
+                            try await suppressedInvertibleProtocols.dumpInvertedProtocolsInheritance(resolver: resolver)
+                        } else if suppressedInvertibleProtocols.hasInvertedProtocols {
+                            Standard(",")
+                            Space()
+                            try await suppressedInvertibleProtocols.dumpInvertedProtocolNames(resolver: resolver)
+                        }
+                    }
+                    try await renderRequirementWhereClause(requirementPartition.associatedTypeWhereClauses[associatedType] ?? [], resolver: resolver)
                 }
-                try await renderRequirementWhereClause(requirementPartition.associatedTypeWhereClauses[associatedType] ?? [], resolver: resolver)
                 if offset.isEnd {
                     BreakLine()
                 }
@@ -394,16 +396,18 @@ extension SwiftDeclarationPrinter {
                     in: machO,
                     reportingDegradationTo: opaqueTypeDegradationReporter(subject: record.name)
                 )
-            conditionalWitnessComment(try await resolution.conditionalWitnessComments(associatedTypeName: record.name, resolvedBy: resolver), level: level)
-            BreakLine()
-            Indent(level: level)
-            Keyword(.typealias)
-            Space()
-            TypeDeclaration(kind: .other, record.name)
-            Space()
-            Standard("=")
-            Space()
-            try await resolver.resolve(for: resolution.node)
+            try await memberRegion(MemberIdentifier.identifier(ofAssociatedTypeNamed: record.name)) {
+                conditionalWitnessComment(try await resolution.conditionalWitnessComments(associatedTypeName: record.name, resolvedBy: resolver), level: level)
+                BreakLine()
+                Indent(level: level)
+                Keyword(.typealias)
+                Space()
+                TypeDeclaration(kind: .other, record.name)
+                Space()
+                Standard("=")
+                Space()
+                try await resolver.resolve(for: resolution.node)
+            }
             if offset.isEnd {
                 BreakLine()
             }
@@ -812,7 +816,8 @@ extension SwiftDeclarationPrinter {
 
         for renderedField in renderedFields {
             let content = try await fieldContent(atIndex: renderedField.index, field: renderedField.field, form: renderedField.form)
-            fieldBlock.fields.append((renderedField.field.name, renderedField.visibility, content))
+            let identifier = memberIdentifier(of: renderedField.field, printedAs: renderedField.form, folding: folding)
+            fieldBlock.fields.append((renderedField.field.name, renderedField.visibility, memberRegion(identifier, content: content)))
         }
         return fieldBlock
     }

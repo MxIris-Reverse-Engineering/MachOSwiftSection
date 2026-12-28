@@ -295,6 +295,31 @@ public struct SwiftDeclarationPrintConfiguration: Equatable, Sendable {
     /// Off by default, and off the output is unchanged byte for byte.
     public var marksCommentStructure: Bool = false
 
+    /// Mark each member of a definition — its declaration and the comments
+    /// above it — with an `AnnotationRegion` of kind
+    /// `AnnotationRegion.Kind.member(_:)` (evolution proposal
+    /// `member-addresses-and-type-interface`), so a host finds the text of a
+    /// member it holds, or the member at a place in the text, without reading
+    /// declarations back.
+    ///
+    /// The kind carries the member's key: `SwiftInterfaceMember.identifier`
+    /// for a member with code, the declared name for a stored property, an
+    /// enum case or an associated type, the selector for a requirement of an
+    /// `@objc` protocol. A key names one member within one definition;
+    /// with `marksNestedDefinitions`, the innermost `DefinitionRegion` around
+    /// a region names the nested type it belongs to. With
+    /// `marksOptionalContent`, a member that prints in two forms — folded
+    /// into a macro attribute and expanded — has a region in each.
+    ///
+    /// In no region: globals, a requirement whose symbol was stripped, which
+    /// prints as a comment, and a member the Generated Interface words from
+    /// an Objective-C method, whose key is the Objective-C side's to give.
+    ///
+    /// `FrozenSemanticString.separatingAnnotationRegions()` of the frozen
+    /// print gives exactly the string printed with this off. Off by default,
+    /// and off the output is unchanged byte for byte.
+    public var marksMembers: Bool = false
+
     /// How the static (`MachOFile`) field-layout path resolves cross-module
     /// types when a layout-bearing flag is on. Defaults to the full transitive
     /// dependency closure over the system dyld shared cache; set `.singleImage`
