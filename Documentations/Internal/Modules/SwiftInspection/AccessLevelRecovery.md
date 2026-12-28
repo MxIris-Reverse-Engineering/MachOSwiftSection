@@ -1,7 +1,7 @@
 # `AccessLevelRecovery`
 
 > 类型参考文档（type reference），属于 [SwiftInspection 模块](../SwiftInspection.md)，随代码维护。读者：维护者。
-> 文件：`Sources/Analysis/SwiftInspection/AccessLevelRecovery.swift`、`RecoveredAccessLevel.swift`、`DescriptorExportVerdict.swift`；符号查询在 `Sources/Symbols/SwiftSymbols/SymbolExportLookup.swift`。
+> 文件：`Sources/Analysis/SwiftInspection/AccessLevelRecovery.swift`、`StoredPropertySymbols.swift`、`RecoveredAccessLevel.swift`、`DescriptorExportVerdict.swift`；符号查询在 `Sources/Symbols/SwiftSymbols/SymbolExportLookup.swift`。
 
 ## 它是什么
 
@@ -10,7 +10,7 @@
 | 结果 | 含义 |
 |---|---|
 | `public` | 模块外可见，是上限：`open`、`package`、`@usableFromInline internal` 与它没有区别，`@_spi` 不留痕迹 |
-| `internal` | 模块内可见 |
+| `internal` | 模块内可见，或者是只编进调用方的公开函数（见「契约与陷阱」） |
 | `fileprivate` | 文件内可见，含 `private`：编译器生成代码之前就把两者合并了 |
 | `nonpublic` | 不公开，分不出是哪一级 |
 | 没有结果（`nil`） | 没有依据，或者这个声明没有自己的级别 |
@@ -19,28 +19,29 @@
 
 ## 依据，从强到弱
 
-1. **自己的名字带私有鉴别符** → `fileprivate`。鉴别符只在最外层的私有声明上，所以私有类型、局部类型里面的成员一律 `nil`。类型没有名字可看时，看描述符是不是直接套在匿名上下文里。
+1. **自己的名字带私有鉴别符** → `fileprivate`。鉴别符只在最外层的私有声明上，所以私有类型、局部类型里面的成员一律 `nil`。剥掉符号的镜像里私有类型的名字不带鉴别符，这时看匿名上下文：描述符直接套在里面的是 `fileprivate`，再往里的不判断，字段也不判断（`hidesMemberAccessLevels(_:named:in:)`）。
 2. **有 property descriptor 符号（`…MV`）** → `public`，**不看它导不导出**。编译器只给模块外能用 key path 写到的属性发它，链接器藏掉导出时符号还在。
-3. **vtable 成员只看 method descriptor（`Tq`）与 dispatch thunk（`Tj`）**，不看方法本体的符号。没开 library evolution 的 `open` 类为了让别的模块能重新生成整张 vtable，把每个方法的本体都导出，`private` 的也一样。`Tj` 只给模块外可见的方法发，存在就够了。
+3. **vtable 成员只看 method descriptor（`Tq`）与 dispatch thunk（`Tj`）**，不看方法本体的符号。没开 library evolution 的 `open` 类为了让别的模块能重新生成整张 vtable，把每个方法的本体都导出，`private` 的也一样。`Tj` 只给模块外可见的方法发，存在就够了。属性的访问器没有自己的槽位时（`init` 访问器），跟着 getter 判断。
 4. **其余成员，自己的符号导出** → `public`。
 5. **有符号、都不导出** → `internal`，除非镜像藏了导出（见下）。
-6. **存储属性一个访问器符号都没有** → `nonpublic`：公开的总有导出的 getter，不公开的在优化后会消失。类留着字段偏移符号（`…Wvd`），`~Copyable` 类型的属性留着 `read` 访问器，能分得更细，由 `SwiftSymbolIndexStore.storedPropertySymbols(for:node:in:)` 给出。
+6. **存储属性一个访问器符号都没有** → `nonpublic`：公开的总有导出的 getter，不公开的在优化后会消失。类留着字段偏移符号（`…Wvd`），`~Copyable` 类型的属性留着 `read` 访问器，能分得更细，由 `SwiftSymbolIndexStore.storedPropertySymbols(for:node:in:)` 给出。类的非 `final` 属性在剥掉符号的镜像里没有访问器的实现符号，但 `Tq` 还在，名字去掉后缀就是访问器：dump 与特化经 `StoredPropertySymbols` 查，声明模型的字段本来就补过。
 
 ## 不接受否定结论的成员
 
 - **`override` 与 `@objc`**（`isReachedThroughAnotherDeclaration`）：它们经父类的 thunk 或 `objc_msgSend` 到达，自己的符号不导出说明不了问题。
-- **覆写所在的类把方法本体全部导出时**（`bodyIsExportedRegardless`）：覆写没有自己的 `Tq`，本体导出也不能算依据。同一个类里有一个「本体导出、`Tq` 不导出」的方法就能认出来，见 `exportsEveryMethodBody(ofClassWithEntryPoints:)`。
+- **它们所在的类可能把方法本体全部导出时**（`bodyIsExportedRegardless`）：两者都没有自己的 `Tq`，本体导出也不能算依据。看 `Tq` 不导出的方法：本体导出，就是这样的类；本体不导出，就不是；一个这样的方法都没有时按「可能」算，见 `mayExportEveryMethodBody(ofClassWithEntryPoints:)`。
 - **协议 witness**：符号写的是协议要求的名字，不是实现的。遵循 extension 里的 `==`、`hash(into:)` 因此没有级别。
 - **别的模块的声明**：编译器把 `@_alwaysEmitIntoClient` 的函数复制进每个调用它的镜像，复制品从不导出，原函数却是公开的（Combine 里有 `Swift.withTaskCancellationHandler`）。镜像没有声明那个模块的任何类型，就算是复制来的（`SymbolExportLookup.isForeign(moduleNamed:)`）。
 
 ## 镜像藏了导出
 
-`SwiftSymbolIndexStore.Storage.hidesVisibleDeclarations`：有一个 property descriptor 或 dispatch thunk 存在却不导出，或者镜像一个 Swift 符号都不导出（App 主程序常见）。这时「不导出」不能证明是 `internal`，类型、自由函数、值类型的方法给 `nonpublic`；实例属性与 resilient 类的方法仍能判 `internal`，因为它们若公开必有第 2、3 条的痕迹。
+`SwiftSymbolIndexStore.Storage.hidesVisibleDeclarations`：有一个 property descriptor 或 dispatch thunk 存在却不导出，或者镜像一个 Swift 符号都不导出（App 主程序常见）。这时「不导出」不能证明是 `internal`，类型、自由函数、值类型的成员给 `nonpublic`；类的实例属性与 resilient 类的方法仍能判 `internal`，因为它们若公开必有第 2、3 条的痕迹。值类型的属性不行：`mutating get`、`~Copyable` 的容器或值，公开了也没有 property descriptor。
 
 Foundation 就是这种镜像：它的 `package` 声明被链接器藏掉。剥掉了本地符号的镜像看不出藏没藏，按没藏处理。
 
 ## 契约与陷阱
 
+- **本模块里只编进调用方的公开函数读成 `internal`**（`@_alwaysEmitIntoClient`、`@export(implementation)`）：编译器给它的符号是 hidden 的弱定义，链接后弱定义的标记也没了，与 `internal` 无从分辨。macOS 27.2 的 SwiftUICore 有两个这样的公开方法，例如 `VectorArithmetic.scaled(by:)`。
 - **`-enable-testing` 的库认不出来**：`internal` 的符号与 `public` 完全相同，全部判成 `public`。Xcode 的 Debug 默认如此。
 - **`node.children.first?.kind == .static` 不够用**：method descriptor 的符号在外面多包一层。判断是不是类型成员用 `first(of: .static, .variable)`。
 - **名字一次只查一遍**：`SymbolExportLookup` 拿着镜像的 storage，不要换回逐个调 `isExported(name:in:)`，那会每个名字取一次缓存锁。
@@ -53,4 +54,4 @@ Foundation 就是这种镜像：它的 `package` 声明被链接器藏掉。剥�
 
 ## 测试
 
-`AccessLevelRecoveryTests`（SwiftIndexingTests）：`AccessLevelFixture` 用四种方式编译同一份源码，声明的名字开头就是它的真实级别，逐个比对。`AccessLevelInterfaceTests`（SwiftInterfaceTests）与 `AccessLevelDumpTests`（SwiftDumpTests）查写在哪里、关掉选项时输出不变。
+`AccessLevelRecoveryTests`（SwiftIndexingTests）：`AccessLevelFixture` 用五种方式做出同一份源码的库，含一份剥掉符号的，声明的名字开头就是它的真实级别，逐个比对。`AccessLevelInterfaceTests`（SwiftInterfaceTests）与 `AccessLevelDumpTests`（SwiftDumpTests）查写在哪里、关掉选项时输出不变；`AccessLevelRequestTests`（SwiftSectionKitTests）查两种输出说法一致；`AccessLevelSpecializationTests`（SwiftSpecializationTests）查特化沿用泛型类型的级别。

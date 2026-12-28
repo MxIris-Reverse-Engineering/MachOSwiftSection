@@ -180,13 +180,16 @@ spelling, and do not feed the output to anything that expects one declaration pe
 
 `--emit-access-levels` writes the access level recovered from the symbols: `interface` as the
 keyword in front of the declaration, `dump` as a comment with the evidence
-(`// access: public (property descriptor)`). Read it with four things in mind:
+(`// access: public (property descriptor)`). Read it with five things in mind:
 
 - `public` is an upper bound. `open`, `package`, `@usableFromInline internal` and `@_spi` read
   the same, so in an OS framework most of what reads `public` is not in the SDK (about 15% of
   SwiftUICore's exported properties are). Check the SDK's `.swiftinterface` before calling
   something public API.
 - `fileprivate` includes `private`.
+- `internal` can also be a public function that is only compiled into its callers
+  (`@_alwaysEmitIntoClient`, `@export(implementation)`): the image keeps a hidden copy. Two of
+  SwiftUICore's public methods read so (`VectorArithmetic.scaled(by:)` is one).
 - `// access: not public (exact level unknown)` and `// setter: not public` are findings; a
   declaration with neither keyword nor comment was not judged (an `override` or `@objc` member
   without evidence, a protocol requirement or witness, a member of a private type).

@@ -46,9 +46,10 @@ package struct AccessLevelRecovery: Sendable {
         /// exported then says nothing.
         package static let isReachedThroughAnotherDeclaration = MemberTraits(rawValue: 1 << 0)
 
-        /// Set on an `override` in a class whose method bodies are all
-        /// exported, whatever their access: see
-        /// ``AccessLevelRecovery/exportsEveryMethodBody(ofClassWithEntryPoints:)``.
+        /// The member is of a class that may export every method body,
+        /// whatever the method's access, and has no method descriptor of its
+        /// own to be judged by instead: see
+        /// ``AccessLevelRecovery/mayExportEveryMethodBody(ofClassWithEntryPoints:)``.
         package static let bodyIsExportedRegardless = MemberTraits(rawValue: 1 << 1)
     }
 
@@ -84,6 +85,7 @@ extension AccessLevelRecovery {
         if let parent = (try? descriptor.parent(in: machO.context))?.resolved, parent.isAnonymous {
             return Answer(.fileprivate, .privateDiscriminator)
         }
+        if DescriptorExportVerdict.isEnclosedByAnonymousContext(descriptor, in: machO) { return nil }
         switch verdict {
         case .exported:
             return Answer(.public, .exportedSymbol)
@@ -98,6 +100,17 @@ extension AccessLevelRecovery {
     /// of its own, so only a private one is told.
     package func accessLevel(ofObjCProtocolNamed nameNode: NodeReference) -> Answer? {
         Self.scope(ofNominalNamed: nameNode) == .ownFile ? Answer(.fileprivate, .privateDiscriminator) : nil
+    }
+
+    /// Whether the type is private or local, or inside one that is: its
+    /// members then have no level recorded anywhere. Read from the contexts
+    /// too, for an image that no longer names them.
+    package static func hidesMemberAccessLevels(
+        _ descriptor: some ContextDescriptorProtocol,
+        named nameNode: NodeReference,
+        in machO: some MachOSwiftSectionRepresentableWithCache
+    ) -> Bool {
+        DescriptorExportVerdict.isPrivateOrLocal(nameNode) || DescriptorExportVerdict.isEnclosedByAnonymousContext(descriptor, in: machO)
     }
 
     private enum NominalScope {
@@ -155,12 +168,15 @@ extension AccessLevelRecovery {
            entryPoints.contains(where: { hasPropertyDescriptor(forAccessorNamed: $0.symbolName) }) {
             return Answer(.public, .propertyDescriptor)
         }
-        for entryPoint in entryPoints {
-            if entersThroughVTable(entryPoint) {
-                if isMethodDescriptorVisible(ofMemberNamed: entryPoint.symbolName) { return Answer(.public, .methodDescriptor) }
-            } else if !traits.contains(.bodyIsExportedRegardless), isExported(entryPoint.symbolName) {
-                return Answer(.public, .exportedSymbol)
-            }
+        let vtableEntryNames = entryPoints.compactMap(vtableEntryName(of:))
+        if vtableEntryNames.contains(where: isMethodDescriptorVisible(ofMemberNamed:)) {
+            return Answer(.public, .methodDescriptor)
+        }
+        // A class member with a slot is judged by its descriptors alone: the
+        // class may export the bodies of its internal and private methods.
+        if vtableEntryNames.isEmpty, !traits.contains(.bodyIsExportedRegardless),
+           entryPoints.contains(where: { isExported($0.symbolName) }) {
+            return Answer(.public, .exportedSymbol)
         }
         guard !traits.contains(.isReachedThroughAnotherDeclaration),
               !isCopiedFromAnotherModule(declaredIn: contextNode),
@@ -169,13 +185,17 @@ extension AccessLevelRecovery {
 
         guard symbols.hidesVisibleDeclarations else { return Answer(.internal, .symbolNotExported) }
         // The linker keeps visible declarations out of the trie. What the
-        // compiler emits for those alone still tells: an instance property
-        // would have its property descriptor, a method of a class in a
-        // resilient module its dispatch thunk.
+        // compiler emits for those alone still tells: a class's instance
+        // property would have its property descriptor, a class's method in a
+        // resilient module its dispatch thunk. A value type's property may
+        // have none for its `mutating get` or for being `~Copyable`, and one
+        // of a `~Copyable` type, which has no getter, never has.
         let wouldLeaveATrace = if isPropertyOrSubscript {
-            declaration.kind == .variable && !isGlobal && node.first(of: .static, .variable)?.kind != .static
+            declaration.kind == .variable && contextNode.isClassOrExtensionOfOne
+                && node.first(of: .static, .variable)?.kind != .static
+                && entryPoints.contains(where: { Self.accessor(named: $0.symbolName)?.letter == "g" })
         } else {
-            symbols.hasDispatchThunks && entryPoints.contains(where: entersThroughVTable)
+            symbols.hasDispatchThunks && !vtableEntryNames.isEmpty
         }
         return Answer(wouldLeaveATrace ? .internal : .nonpublic, .symbolNotExported)
     }
@@ -209,24 +229,10 @@ extension AccessLevelRecovery {
     /// for an accessor that writes a public property and is not public itself.
     package func accessLevel(ofMemberSymbol node: NodeReference, entryPoint: EntryPoint, traits: MemberTraits = []) -> Answer? {
         let answer = accessLevel(ofMember: node, reachedThrough: [entryPoint], traits: traits)
-        guard answer?.level == .public, let accessor = Self.accessor(named: entryPoint.symbolName), "sMzxi".contains(accessor.letter) else { return answer }
+        guard answer?.level == .public, let accessor = Self.accessor(named: entryPoint.symbolName), "sMzx".contains(accessor.letter) else { return answer }
         let getter = EntryPoint(symbolName: accessor.replacingLetter(with: "g"), introducesVTableSlot: entryPoint.introducesVTableSlot)
         let isVisible = entersThroughVTable(getter) ? isMethodDescriptorVisible : isExported
         return isVisible(getter.symbolName) && !isVisible(entryPoint.symbolName) ? Answer(.nonpublic, .symbolNotExported) : answer
-    }
-
-    /// The one symbol for each stored property that tells most of it: its
-    /// `read` accessor over its field offset, which a class keeps for every
-    /// property, since the accessor's linkage is the property's own.
-    package static func storedPropertySymbolsByName(_ symbols: [DemangledSymbol]) -> [String: DemangledSymbol] {
-        var symbolsByName: [String: DemangledSymbol] = [:]
-        for symbol in symbols {
-            guard let name = symbol.demangledNode.first(of: .variable)?.identifier else { continue }
-            if symbolsByName[name] == nil || symbol.demangledNode.children.first?.kind != .fieldOffset {
-                symbolsByName[name] = symbol
-            }
-        }
-        return symbolsByName
     }
 
     /// Whether the setter of a property that reads as `public` is not public
@@ -254,15 +260,23 @@ extension AccessLevelRecovery {
         return isStoredVariable || mutatingAccessorNames.contains(where: isInImage)
     }
 
-    /// Whether the class exports the body of every method in its vtable,
-    /// whatever the method's access. The compiler does this for an `open`
-    /// class of a module without library evolution, because a subclass in
-    /// another module re-emits the whole vtable; one method whose body is
-    /// exported and whose method descriptor is not gives it away.
-    package func exportsEveryMethodBody(ofClassWithEntryPoints entryPoints: some Sequence<EntryPoint>) -> Bool {
-        entryPoints.contains {
-            entersThroughVTable($0) && !isMethodDescriptorVisible(ofMemberNamed: $0.symbolName) && isExported($0.symbolName)
+    /// Whether the class may export the body of every method, whatever the
+    /// method's access. The compiler does this for an `open` class of a
+    /// module without library evolution, because a subclass in another module
+    /// re-emits the whole vtable — and it does not leave out a method that
+    /// has no slot, as an `@objc dynamic` one.
+    ///
+    /// A method whose method descriptor is not exported settles it: its body
+    /// is exported only in such a class. Where the class has none, it may.
+    package func mayExportEveryMethodBody(ofClassWithEntryPoints entryPoints: some Sequence<EntryPoint>) -> Bool {
+        guard !symbols.hasDispatchThunks else { return false }
+        var keepsABodyHidden = false
+        for entryPoint in entryPoints {
+            guard let name = vtableEntryName(of: entryPoint), !isMethodDescriptorVisible(ofMemberNamed: name) else { continue }
+            if isExported(entryPoint.symbolName) { return true }
+            keepsABodyHidden = keepsABodyHidden || isPresent(entryPoint.symbolName)
         }
+        return !keepsABodyHidden
     }
 }
 
@@ -285,6 +299,15 @@ extension AccessLevelRecovery {
 
     private func entersThroughVTable(_ entryPoint: EntryPoint) -> Bool {
         entryPoint.introducesVTableSlot || isPresent(entryPoint.symbolName + "Tq")
+    }
+
+    /// The name whose method descriptor the entry point is judged by, `nil`
+    /// for a member outside the vtable. An accessor without a slot of its own
+    /// (an `init` accessor) goes by its property's getter.
+    private func vtableEntryName(of entryPoint: EntryPoint) -> String? {
+        if entersThroughVTable(entryPoint) { return entryPoint.symbolName }
+        guard let getterName = Self.accessor(named: entryPoint.symbolName)?.replacingLetter(with: "g"), isPresent(getterName + "Tq") else { return nil }
+        return getterName
     }
 
     /// The compiler emits a dispatch thunk only for a method that is visible
@@ -329,6 +352,16 @@ extension AccessLevelRecovery {
         stem = stem.dropLast(staticSuffix.count)
         guard let letter = stem.popLast(), "gsMrxyzbi".contains(letter), let entity = stem.last, entity == "v" || entity == "i" else { return nil }
         return AccessorName(stem: stem, letter: letter, staticSuffix: staticSuffix)
+    }
+}
+
+extension NodeReference {
+    /// For the context of a member.
+    fileprivate var isClassOrExtensionOfOne: Bool {
+        guard kind == .extension else { return kind == .class }
+        var extendedNode = children.dropFirst().first
+        while let node = extendedNode, node.kind == .type { extendedNode = node.children.first }
+        return extendedNode?.kind == .class
     }
 }
 

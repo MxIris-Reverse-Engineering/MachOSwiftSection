@@ -79,7 +79,7 @@ extension TypeDefinition: OnceIndexedDefinition {
         if dispatchLookups.canRecoverFinalMembers {
             recoverFinalMembers(fields: &indexedFields, symbolIndexStore: symbolIndexStore, in: machO)
         }
-        recoverAccessLevels(fields: &indexedFields, symbolIndexStore: symbolIndexStore, in: machO)
+        recoverAccessLevels(fields: &indexedFields, in: machO)
         // Assigned only here, once the accessor groups have been folded in and
         // the `final` verdicts and access levels recorded.
         fields = indexedFields

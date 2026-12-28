@@ -9,7 +9,7 @@
 
 它的选项分三种，改一个选项之前先弄清它属于哪种：
 
-1. **决定印不印的**：偏移、地址、布局注释、stripped symbolic item、导出过滤、宏展开、按 selector 名推断 `@objc override`。每一个都对应 SwiftDeclarationRendering 里的一个 `SwiftVisibilityOption`，标记模式靠这个对应关系工作。
+1. **决定印不印的**：偏移、地址、布局注释、stripped symbolic item、导出过滤、访问级别、宏展开、按 selector 名推断 `@objc override`。每一个都对应 SwiftDeclarationRendering 里的一个 `SwiftVisibilityOption`，标记模式靠这个对应关系工作。
 2. **决定怎么拼写的**：`usesModuleSelectors`、`usesExistentialAny`、`cImportedTypeNameSpelling`、`protocolRequirementPlacement`、`memberSortOrder`。
 3. **给宿主做标记的**：五个 `marks…` 开关。关着时输出逐字节不变。
 
@@ -39,6 +39,7 @@ printer.updateConfiguration(configuration)
 几个选项的语义要留意：
 
 - `printExportStatus` 是 `// not exported` 标注，`printExportedDeclarationsOnly` 是同一事实的过滤形态；两者都只在有确定的否定结论时动手，没有证据就保留（见 [`SwiftDeclarationPrinter`](SwiftDeclarationPrinter.md#导出过滤)）。
+- `printAccessLevel` 写出恢复的访问级别：关键字在声明前，只知道「不公开」或 setter 更窄时在上一行加注释。它读声明模型里已经算好的 `accessLevel`，与前两个选项互不影响（规则见 [`AccessLevelRecovery`](../SwiftInspection/AccessLevelRecovery.md)）。
 - `infersObjCOverridesFromSelectorNames` 默认关：interface 没有地方说明哪个关键字只凭名字推断，而 dump 会标出这种推断，所以总是印。它只会补 `override`，不会凭空造出 `@objc(name)`。
 - `expandsMacros` 打开时 `@Observable` 的类逐字节回到折叠之前的样子；diff 与 evolution 渲染器始终印展开，因为它们比较的是二进制里有什么。
 

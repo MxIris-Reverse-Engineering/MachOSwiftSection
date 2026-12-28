@@ -661,7 +661,13 @@ package struct ClassDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
         let objcMemberTable = contextNode
             .flatMap { NodeTypeNaming.nominalQualifiedName(ofDemangledRoot: $0) }
             .flatMap { ObjCMembers.table(forSwiftClassQualifiedName: $0, in: machO) }
+        let memberSymbols = contextNode.map { contextNode in
+            SwiftSymbolIndexStore.MemberKind.allCases.flatMap { symbolIndexStore.memberSymbols(of: $0, for: interfaceName, node: contextNode, in: machO) }
+        } ?? []
+        let inferredObjCMembers = ObjCMemberRendering.inferredOverrides(for: objcMemberTable, memberSymbols: memberSymbols)
         var facts = DumpedTypeAccessLevels.ClassMemberFacts()
+        facts.methodDescriptors = dumped.methodDescriptors
+        facts.memberSymbols = memberSymbols
         facts.overrideSymbolNames = collectOverrideImplementationSymbolNames()
         for descriptor in dumped.methodDescriptors {
             if let symbols = descriptor.implementationSymbols(in: machO), symbols.count == 1, let symbol = symbols.first {
@@ -672,6 +678,7 @@ package struct ClassDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
             symbolIndexStore.containsSymbol(named: symbolName + "To", in: machO)
                 || objcMemberTable?.member(forMemberSymbolNamed: symbolName) != nil
                 || objcMemberTable?.member(forAllocatorSymbolNamed: symbolName) != nil
+                || inferredObjCMembers[symbolName] != nil
         }
         return DumpedTypeAccessLevels(of: dumped.descriptor, named: contextNode, interfaceName: interfaceName, classMemberFacts: facts, configuration: configuration, in: machO)
     }

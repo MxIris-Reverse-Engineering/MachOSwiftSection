@@ -98,7 +98,7 @@ extension DescriptorExportVerdict {
     /// binary's own structure — and still reads it where no symbol names
     /// the anonymous context and the declaration's name comes out without
     /// its private discriminator.
-    private static func isEnclosedByAnonymousContext(
+    package static func isEnclosedByAnonymousContext(
         _ descriptor: some ContextDescriptorProtocol,
         in machO: some MachOSwiftSectionRepresentableWithCache
     ) -> Bool {

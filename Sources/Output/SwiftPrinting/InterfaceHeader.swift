@@ -209,7 +209,9 @@ public struct InterfaceHeaderBlock: SemanticStringComponent {
         "Access levels are read off the binary's symbols:",
         "  public: visible outside the module; open, package, @usableFromInline and",
         "  @_spi declarations read the same, and so does every internal one of a",
-        "  module built with -enable-testing · fileprivate: private included",
+        "  module built with -enable-testing · internal: or a public function that",
+        "  is only compiled into its callers (@_alwaysEmitIntoClient) ·",
+        "  fileprivate: private included",
     ]
 
     /// ISO-8601 rendering for the optional `Generated at:` line. Formatter

@@ -21,15 +21,21 @@ struct DumpedTypeAccessLevels {
 
         /// Whether the member is an entry of the class's ObjC method table.
         var isObjC: (_ symbolName: String) -> Bool = { _ in false }
+
+        /// The class's own, whose symbols name the accessors a stripped image
+        /// has no implementation symbols for.
+        var methodDescriptors: [MethodDescriptor] = []
+
+        /// Every member symbol of the class.
+        var memberSymbols: [DemangledSymbol] = []
     }
 
     private let recovery: AccessLevelRecovery
     private let typeAnswer: AccessLevelRecovery.Answer?
-    private let accessorsByFieldName: [String: [DemangledSymbol]]
-    private let storedPropertySymbolsByFieldName: [String: DemangledSymbol]
-    private let isEnclosedByPrivateOrLocalDeclaration: Bool
+    /// `nil` for a type whose members have no level of their own.
+    private let storedPropertySymbols: StoredPropertySymbols?
     private let classMemberFacts: ClassMemberFacts
-    private let exportsEveryMethodBody: Bool
+    private let mayExportEveryMethodBody: Bool
 
     /// `nil` when the configuration does not ask, or the type has no name to
     /// look its symbols up by.
@@ -48,22 +54,14 @@ struct DumpedTypeAccessLevels {
         let nameNode = InternedNodeReferenceCache.shared.reference(interning: contextNode, in: machO)
         let verdict = DescriptorExportVerdict.resolve(descriptor: descriptor, nameNode: nameNode, descriptorKind: .nominalTypeDescriptor, in: machO)
         self.typeAnswer = recovery.accessLevel(of: descriptor, named: nameNode, verdict: verdict, in: machO)
-        self.isEnclosedByPrivateOrLocalDeclaration = DescriptorExportVerdict.isPrivateOrLocal(nameNode)
-
-        let symbolIndexStore = SwiftSymbolIndexStore.shared
-        let accessors = symbolIndexStore.memberSymbols(of: .variable(inExtension: false, isStatic: false, isStorage: false), for: interfaceName, node: contextNode, in: machO)
-        self.accessorsByFieldName = Dictionary(grouping: accessors) { $0.demangledNode.first(of: .variable)?.identifier ?? "" }
-        self.storedPropertySymbolsByFieldName = AccessLevelRecovery.storedPropertySymbolsByName(symbolIndexStore.storedPropertySymbols(for: interfaceName, node: contextNode, in: machO))
-
-        if descriptor is ClassDescriptor {
-            let entryPoints = SwiftSymbolIndexStore.MemberKind.allCases
-                .flatMap { symbolIndexStore.memberSymbols(of: $0, for: interfaceName, node: contextNode, in: machO) }
+        self.storedPropertySymbols = AccessLevelRecovery.hidesMemberAccessLevels(descriptor, named: nameNode, in: machO)
+            ? nil
+            : StoredPropertySymbols(ofTypeNamed: interfaceName, node: nameNode, methodDescriptors: classMemberFacts.methodDescriptors, in: machO)
+        self.mayExportEveryMethodBody = descriptor is ClassDescriptor && recovery.mayExportEveryMethodBody(
+            ofClassWithEntryPoints: classMemberFacts.memberSymbols
                 .filter { !classMemberFacts.overrideSymbolNames.contains($0.name) }
-                .map { AccessLevelRecovery.EntryPoint(symbolName: $0.name, introducesVTableSlot: classMemberFacts.vtableSlotSymbolNames.contains($0.name)) }
-            self.exportsEveryMethodBody = recovery.exportsEveryMethodBody(ofClassWithEntryPoints: entryPoints)
-        } else {
-            self.exportsEveryMethodBody = false
-        }
+                .map { .init(symbolName: $0.name, introducesVTableSlot: classMemberFacts.vtableSlotSymbolNames.contains($0.name)) }
+        )
     }
 
     /// The line above the type's declaration.
@@ -77,18 +75,15 @@ struct DumpedTypeAccessLevels {
     /// The lines above a stored property, named as the source names it.
     @SemanticStringBuilder
     func fieldComments(forFieldNamed name: String, isVariable: Bool, using configuration: DumperConfiguration) -> SemanticString {
-        if !isEnclosedByPrivateOrLocalDeclaration {
-            let accessors = accessorsByFieldName[name] ?? []
-            if let node = accessors.first?.demangledNode {
-                let entryPoints = accessors.map { entryPoint(named: $0.name) }
-                if let answer = recovery.accessLevel(ofMember: node, reachedThrough: entryPoints, traits: traits(ofMembersNamed: accessors.map(\.name))) {
-                    configuration.accessLevelComment(answer, indentationLevel: configuration.indentation)
-                    if answer.level == .public, recovery.hasNarrowerSetter(propertyReachedThrough: entryPoints, isStoredVariable: isVariable) {
-                        configuration.setterAccessLevelComment()
-                    }
-                }
-            } else if let answer = recovery.accessLevel(ofStoredPropertyWithoutAccessors: storedPropertySymbolsByFieldName[name]) {
+        if let storedPropertySymbols {
+            let (answer, hasNarrowerSetter) = recovery.accessLevel(ofStoredPropertyNamed: name, isVariable: isVariable, in: storedPropertySymbols) { entryPoints in
+                traits(ofMembersNamed: entryPoints.map(\.symbolName))
+            }
+            if let answer {
                 configuration.accessLevelComment(answer, indentationLevel: configuration.indentation)
+            }
+            if hasNarrowerSetter {
+                configuration.setterAccessLevelComment()
             }
         }
     }
@@ -108,11 +103,9 @@ struct DumpedTypeAccessLevels {
 
     private func traits(ofMembersNamed symbolNames: [String]) -> AccessLevelRecovery.MemberTraits {
         var traits: AccessLevelRecovery.MemberTraits = []
-        let isOverride = symbolNames.contains(where: classMemberFacts.overrideSymbolNames.contains)
-        if isOverride || symbolNames.contains(where: classMemberFacts.isObjC) {
-            traits.insert(.isReachedThroughAnotherDeclaration)
-        }
-        if isOverride, exportsEveryMethodBody {
+        guard symbolNames.contains(where: { classMemberFacts.overrideSymbolNames.contains($0) || classMemberFacts.isObjC($0) }) else { return traits }
+        traits.insert(.isReachedThroughAnotherDeclaration)
+        if mayExportEveryMethodBody {
             traits.insert(.bodyIsExportedRegardless)
         }
         return traits

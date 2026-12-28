@@ -12,25 +12,29 @@ extension TypeDefinition {
     /// before `orderedMembers` copies the members.
     func recoverAccessLevels(
         fields: inout [FieldDefinition],
-        symbolIndexStore: SwiftSymbolIndexStore,
         in machO: some MachOSwiftSectionRepresentableWithCache
     ) {
         guard let recovery = AccessLevelRecovery(in: machO) else { return }
 
-        let exportsEveryMethodBody: Bool
+        let mayExportEveryMethodBody: Bool
         if case .class = typeContextDescriptorWrapper {
             let accessorEntryPoints = (variables + staticVariables).flatMap(\.accessEntryPoints) + (subscripts + staticSubscripts).flatMap(\.accessEntryPoints) + fields.flatMap(\.accessEntryPoints)
-            exportsEveryMethodBody = recovery.exportsEveryMethodBody(ofClassWithEntryPoints: (allocators + functions + staticFunctions).map(\.accessEntryPoint) + accessorEntryPoints)
+            mayExportEveryMethodBody = recovery.mayExportEveryMethodBody(ofClassWithEntryPoints: (allocators + functions + staticFunctions).map(\.accessEntryPoint) + accessorEntryPoints)
         } else {
-            exportsEveryMethodBody = false
+            mayExportEveryMethodBody = false
         }
-        recoverMemberAccessLevels(using: recovery, exportsEveryMethodBody: exportsEveryMethodBody)
+        recoverMemberAccessLevels(using: recovery, mayExportEveryMethodBody: mayExportEveryMethodBody)
 
         // An enum's fields are its cases, which take no access level.
-        guard typeName.kind != .enum, !DescriptorExportVerdict.isPrivateOrLocal(typeName.node) else { return }
-        let storedPropertySymbols = fields.contains(where: \.accessors.isEmpty)
-            ? symbolIndexStore.storedPropertySymbols(for: typeName.name, node: typeName.node, in: machO)
-            : []
-        recovery.fillAccessLevels(ofStoredProperties: &fields, symbolsByFieldName: AccessLevelRecovery.storedPropertySymbolsByName(storedPropertySymbols))
+        let descriptor = typeContextDescriptorWrapper.typeContextDescriptor
+        guard typeName.kind != .enum, !AccessLevelRecovery.hidesMemberAccessLevels(descriptor, named: typeName.node, in: machO) else { return }
+        var storedPropertySymbols: StoredPropertySymbols?
+        if fields.contains(where: \.accessors.isEmpty) {
+            // A specialization goes by its arguments, which no symbol does;
+            // what the generic type's symbols say of a property holds for it.
+            let declaredTypeName = isSpecialized ? (try? typeContextDescriptorWrapper.typeName(in: machO.context)) ?? typeName : typeName
+            storedPropertySymbols = StoredPropertySymbols(ofTypeNamed: declaredTypeName.name, node: declaredTypeName.node, in: machO)
+        }
+        recovery.fillAccessLevels(ofStoredProperties: &fields, symbols: storedPropertySymbols, mayExportEveryMethodBody: mayExportEveryMethodBody)
     }
 }

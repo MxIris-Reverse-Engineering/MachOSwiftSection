@@ -59,6 +59,10 @@ body
 
 `printExportStatus` 打开时，未导出的成员加注释。豁免与 interface 路径一致（提案 [0008](../../../Evolutions/0008-interface-header-and-export-status-annotations.md)）：override 的实现符号（外部调用方链接的是父类的 dispatch thunk）、有 `To` thunk 的 `@objc` 成员、方法表认出或名字推出的 ObjC 成员。`[Method]` 组的行是 `Tq` 数据符号，查导出前先去掉 `Tq` 后缀，按实现名查派生符号。
 
+## 访问级别注释
+
+`printAccessLevel` 打开时，类的头、字段与每个成员行上面多一行 `// access: …`，写级别和依据。三个 dumper 共用 `DumpedTypeAccessLevels`；类另外交给它四样东西：覆写的实现符号、只对应一个函数的 vtable 槽位、方法表认出或名字推出的 ObjC 成员（与上一节的豁免相同），以及 method descriptor——剥掉符号的镜像里，字段的访问器只能从 `Tq` 的名字找回来。
+
 ## 契约与陷阱
 
 - 按名字查成员、`final` 的两组证据，都带上下文节点（`…(of:for:node:in:)`）：同名 private 类型共用一个打印名的桶（issue #115），`final` 的判定也会串。

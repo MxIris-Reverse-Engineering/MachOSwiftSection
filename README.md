@@ -496,7 +496,8 @@ swift-section interface --emit-export-status /path/to/binary
 # above it says so. `public` is an upper bound: `package`,
 # `@usableFromInline` and `@_spi` declarations leave the same traces, and in a
 # module built with `-enable-testing` so does every `internal` one.
-# `fileprivate` includes `private`.
+# `internal` can also be a public function that is only compiled into its
+# callers (`@_alwaysEmitIntoClient`). `fileprivate` includes `private`.
 swift-section interface --emit-access-levels /path/to/binary
 
 # Print only the declarations the image exports — the filtering counterpart of

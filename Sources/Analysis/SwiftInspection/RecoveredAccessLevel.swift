@@ -9,7 +9,9 @@ public enum RecoveredAccessLevel: Sendable, Hashable {
     /// `@_spi` leaves none at all.
     case `public`
 
-    /// Visible inside its module.
+    /// Visible inside its module — or a public function that is only ever
+    /// compiled into its callers (`@_alwaysEmitIntoClient`), whose own symbol
+    /// the compiler hides like an internal one's.
     case `internal`
 
     /// Visible inside its file. `private` reads the same: the compiler

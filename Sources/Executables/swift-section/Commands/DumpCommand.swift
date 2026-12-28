@@ -59,7 +59,7 @@ struct DumpCommand: AsyncParsableCommand, Sendable {
     @Flag(help: "Annotate member-symbol lines whose symbol has no export-trie entry with a `not exported` comment")
     var emitExportStatus: Bool = false
 
-    @Flag(help: "Comment every type, protocol, stored property and member line whose access level the binary tells with the level and what it was read from, as in `access: public (property descriptor)`. `public` is an upper bound: package, @usableFromInline and @_spi declarations read the same, and so does every internal declaration of a module built with -enable-testing (a Debug build, by default). `fileprivate` includes private")
+    @Flag(help: "Comment every type, protocol, stored property and member line whose access level the binary tells with the level and what it was read from, as in `access: public (property descriptor)`. `public` is an upper bound: package, @usableFromInline and @_spi declarations read the same, and so does every internal declaration of a module built with -enable-testing (a Debug build, by default). `internal` can also be a public function that is only compiled into its callers (@_alwaysEmitIntoClient). `fileprivate` includes private")
     var emitAccessLevels: Bool = false
 
     @Flag(help: "Comment each declaration whose name carries a private discriminator with the source file the discriminator was derived from (recovered by hashing candidate file names), or say it could not be recovered. Indexes the image and searches every discriminator once before the first declaration prints, which takes a while for a framework the size of SwiftUI")
