@@ -720,6 +720,25 @@ extension SwiftDeclarationPrinter {
                     renderConfiguration.exportStatusComment()
                 }
             }
+            if !isEnum {
+                let isDeclarationSynthesized = trackedMemberVariable == nil && {
+                    switch form {
+                    case .trackedProperty, .generatedComputedProperty: true
+                    case .asDeclared, .observationIgnored: synthesizedPropertyWrapperMembers.synthesizedDeclaration(inPlaceOfField: field) != nil
+                    }
+                }()
+                if isDeclarationSynthesized {
+                    // Synthesized because the image keeps no accessor of the
+                    // property, and a public one always has an exported getter.
+                    // The storage's own level is the macro's or the wrapper's
+                    // doing, not the property's.
+                    accessLevelCommentLines(for: field.accessLevel == nil ? nil : .nonpublic, indentationLevel: level)
+                } else if let trackedMemberVariable {
+                    accessLevelCommentLines(for: trackedMemberVariable.accessLevel, setter: trackedMemberVariable.setterAccessLevel, indentationLevel: level)
+                } else {
+                    accessLevelCommentLines(for: field.accessLevel, setter: field.setterAccessLevel, indentationLevel: level)
+                }
+            }
             let substitutedTypeNode: Node? = {
                 if let staticSpecialization {
                     return StaticSpecializationNodeSubstitution.substitutedTypeNode(

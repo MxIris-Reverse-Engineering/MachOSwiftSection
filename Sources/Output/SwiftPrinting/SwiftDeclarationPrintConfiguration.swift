@@ -72,6 +72,16 @@ public struct SwiftDeclarationPrintConfiguration: Equatable, Sendable {
     /// carries no export information.
     public var printExportStatus: Bool = false
 
+    /// Print the access level recovered for each declaration (evolution
+    /// proposal `access-level-recovery`): `public`, `internal` or
+    /// `fileprivate` in front of it, or a comment above it where the binary
+    /// tells only that it is not public, or that a property's setter is not.
+    ///
+    /// `public` is an upper bound: `package`, `@usableFromInline` and
+    /// `@_spi` declarations read the same. A declaration without evidence, or
+    /// one that takes no level of its own, prints as without this.
+    public var printAccessLevel: Bool = false
+
     /// Print only the declarations the image EXPORTS (evolution proposal
     /// `exported-only-interface`) — the filtering counterpart of
     /// `printExportStatus`. Types / protocols are ruled by their descriptor
@@ -332,6 +342,7 @@ extension SwiftDeclarationPrintConfiguration {
         case .printExportedDeclarationsOnly: printExportedDeclarationsOnly
         case .opaqueTypeResolution: resolvesOpaqueTypes
         case .expandsMacros: expandsMacros
+        case .printAccessLevel: printAccessLevel
         }
     }
 

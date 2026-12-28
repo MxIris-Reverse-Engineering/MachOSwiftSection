@@ -88,6 +88,7 @@ extension SwiftDeclarationPrinter {
                 Standard("(\(runtimeName))")
             }
             Space()
+            accessLevelKeyword(definition.accessLevel)
             Keyword(.protocol)
             Space()
             objcProtocolLeafName(of: definition)

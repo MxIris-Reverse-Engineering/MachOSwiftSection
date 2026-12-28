@@ -66,6 +66,10 @@ extension AnnotationRegion.Kind {
     /// `// not exported`.
     public static let exportStatus = Self("exportStatus")
 
+    /// `// access: not public (exact level unknown)`, `// setter: not public`,
+    /// and the dump's `// access: public (property descriptor)`.
+    public static let accessLevel = Self("accessLevel")
+
     /// `// protocol-extension default`.
     public static let protocolExtensionDefault = Self("protocolExtensionDefault")
 

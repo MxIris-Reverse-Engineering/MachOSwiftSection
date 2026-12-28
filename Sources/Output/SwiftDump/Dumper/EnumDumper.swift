@@ -153,6 +153,10 @@ package struct EnumDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
 
             configuration.privateDeclarationSourceFileComments(for: contextNodes, indentationLevel: 0)
 
+            let interfaceNameString = try await interfaceName.string
+            let accessLevels = DumpedTypeAccessLevels(of: dumped.descriptor, named: contextNode, interfaceName: interfaceNameString, configuration: configuration, in: machO)
+            accessLevels?.typeComment(using: configuration)
+
             try await declaration
 
             Space()
@@ -160,8 +164,6 @@ package struct EnumDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
             Standard("{")
 
             try await fields
-
-            let interfaceNameString = try await interfaceName.string
 
             for kind in SwiftSymbolIndexStore.MemberKind.allCases {
                 let memberSymbols = if let contextNode {
@@ -189,6 +191,8 @@ package struct EnumDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
                     if configuration.printExportStatus, symbolIndexStore.isExportedIncludingDerivedSymbols(name: symbol.name, in: machO) == false {
                         configuration.exportStatusComment()
                     }
+
+                    accessLevels?.memberComment(forSymbolNamed: symbol.name, node: symbol.demangledNode, using: configuration)
 
                     Indent(level: 1)
 

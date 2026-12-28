@@ -40,7 +40,7 @@ extension SwiftDeclarationPrinter {
 
     @SemanticStringBuilder
     func printThrowingField(_ field: FieldDefinition, level: Int, substitutedTypeNode: Node? = nil) async throws -> SemanticString {
-        objcAttributes(field.attributes, explicitSelector: field.explicitObjCSelector)
+        objcAttributes(field.attributes, explicitSelector: field.explicitObjCSelector, accessLevel: field.accessLevel)
         if field.isFinal {
             Keyword(.final)
             Space()

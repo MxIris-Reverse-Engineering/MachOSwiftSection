@@ -202,7 +202,7 @@ extension SwiftDeclarationPrinter {
         if let memberVariable {
             // Never on name evidence: that tier infers overrides, and the
             // source declared this property with storage.
-            objcAttributes(memberVariable.resolvedObjCMemberFacts(trustingSelectorNameEvidence: false))
+            objcAttributes(memberVariable.resolvedObjCMemberFacts(trustingSelectorNameEvidence: false), accessLevel: memberVariable.accessLevel)
         }
         if memberVariable?.isFinal == true {
             Keyword(.final)

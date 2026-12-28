@@ -71,7 +71,7 @@ final class InterfaceHeaderTests: MachOFileTests, @unchecked Sendable {
         let rendered = render(info).string
         #expect(rendered.contains("Not recoverable from the binary (omitted, not absent):"))
         #expect(rendered.contains("`T!` prints as `T?`"))
-        #expect(rendered.contains("internal vs fileprivate"))
+        #expect(rendered.contains("fileprivate vs private"))
     }
 
     /// The byte-stability contract: no date field, no date line — the

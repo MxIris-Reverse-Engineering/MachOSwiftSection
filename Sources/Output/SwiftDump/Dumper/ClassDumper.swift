@@ -170,6 +170,7 @@ package struct ClassDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
                 autoResolveAccessorMetadata: false
             )
             let fieldOffsets = fieldLayoutRenderer.fieldOffsets
+            let accessLevels = try await accessLevels()
             // `final` recovery for stored `var`s (evolution proposal 0006),
             // mirroring the model path in `TypeDefinition.index`: a stored
             // `var` whose accessors occupy no vtable slot was declared
@@ -194,13 +195,18 @@ package struct ClassDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
 
                 try await fieldLayoutRenderer.storedFieldComments(forFieldAtIndex: offset.index, mangledTypeName: mangledTypeName, fieldOffsets: fieldOffsets)
 
+                let fieldName = try fieldRecord.fieldName(in: machO.context)
+
+                let strippedFieldName = fieldName.stripLazyPrefix
+
+                if !fieldRecord.flags.contains(.isArtificial) {
+                    accessLevels?.fieldComments(forFieldNamed: strippedFieldName, isVariable: fieldRecord.flags.contains(.isVariadic), using: configuration)
+                }
+
                 Indent(level: configuration.indentation)
 
                 let demangledTypeNode = try fieldDemangledTypeNode(for: mangledTypeName)
 
-                let fieldName = try fieldRecord.fieldName(in: machO.context)
-
-                let strippedFieldName = fieldName.stripLazyPrefix
                 let isFinalField = canRecoverFinalFields
                     && fieldRecord.flags.contains(.isVariadic)
                     && storedAccessorNames.contains(strippedFieldName)
@@ -265,6 +271,10 @@ package struct ClassDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
             let contextNodes: [Node] = contextNode.map { [$0] } ?? []
 
             configuration.privateDeclarationSourceFileComments(for: contextNodes, indentationLevel: 0)
+
+            let interfaceNameString = try await interfaceName.string
+            let accessLevels = accessLevels(named: contextNode, interfaceName: interfaceNameString)
+            accessLevels?.typeComment(using: configuration)
 
             // The ObjC runtime name the source chose (evolution proposal
             // `objc-custom-class-name`), as the attribute the interface prints.
@@ -447,8 +457,6 @@ package struct ClassDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
                 }
             }
 
-            let interfaceNameString = try await interfaceName.string
-
             // The same two exemptions the interface path applies (evolution
             // proposal 0008): a member whose only reachability is not its own
             // exported symbol must not be flagged. An `override`'s
@@ -507,6 +515,8 @@ package struct ClassDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
                        symbolIndexStore.isExportedIncludingDerivedSymbols(name: symbol.name, in: machO) == false {
                         configuration.exportStatusComment()
                     }
+
+                    accessLevels?.memberComment(forSymbolNamed: symbol.name, node: symbol.demangledNode, using: configuration)
 
                     initAccessorFieldsComment(for: symbol)
 
@@ -599,12 +609,12 @@ package struct ClassDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
                     // derived suffixes onto it — "…TqTj" etc. never exist —
                     // degrading to the bare-name query this proposal's own
                     // analysis rejects).
-                    if configuration.printExportStatus {
-                        let implementationName = symbol.name.hasSuffix("Tq") ? String(symbol.name.dropLast(2)) : symbol.name
-                        if symbolIndexStore.isExportedIncludingDerivedSymbols(name: implementationName, in: machO) == false {
-                            configuration.exportStatusComment()
-                        }
+                    let implementationName = symbol.name.hasSuffix("Tq") ? String(symbol.name.dropLast(2)) : symbol.name
+                    if configuration.printExportStatus, symbolIndexStore.isExportedIncludingDerivedSymbols(name: implementationName, in: machO) == false {
+                        configuration.exportStatusComment()
                     }
+
+                    accessLevels?.memberComment(forSymbolNamed: implementationName, node: symbol.demangledNode, using: configuration)
 
                     Indent(level: 1)
 
@@ -637,6 +647,33 @@ package struct ClassDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
         return !memberSymbolNames.contains { memberSymbolName in
             symbolIndexStore.containsSymbol(named: memberSymbolName, in: machO) || symbolIndexStore.containsSymbol(named: memberSymbolName + "Tm", in: machO)
         }
+    }
+
+    /// For the fields, which are printed on their own too.
+    private func accessLevels() async throws -> DumpedTypeAccessLevels? {
+        guard configuration.printAccessLevel else { return nil }
+        let contextNode = try? SymbolicDemangler.demangleContext(for: .type(.class(dumped.descriptor)), in: machO.context)
+        return accessLevels(named: contextNode, interfaceName: try await interfaceName.string)
+    }
+
+    private func accessLevels(named contextNode: Node?, interfaceName: String) -> DumpedTypeAccessLevels? {
+        guard configuration.printAccessLevel else { return nil }
+        let objcMemberTable = contextNode
+            .flatMap { NodeTypeNaming.nominalQualifiedName(ofDemangledRoot: $0) }
+            .flatMap { ObjCMembers.table(forSwiftClassQualifiedName: $0, in: machO) }
+        var facts = DumpedTypeAccessLevels.ClassMemberFacts()
+        facts.overrideSymbolNames = collectOverrideImplementationSymbolNames()
+        for descriptor in dumped.methodDescriptors {
+            if let symbols = descriptor.implementationSymbols(in: machO), symbols.count == 1, let symbol = symbols.first {
+                facts.vtableSlotSymbolNames.insert(symbol.name)
+            }
+        }
+        facts.isObjC = { symbolName in
+            symbolIndexStore.containsSymbol(named: symbolName + "To", in: machO)
+                || objcMemberTable?.member(forMemberSymbolNamed: symbolName) != nil
+                || objcMemberTable?.member(forAllocatorSymbolNamed: symbolName) != nil
+        }
+        return DumpedTypeAccessLevels(of: dumped.descriptor, named: contextNode, interfaceName: interfaceName, classMemberFacts: facts, configuration: configuration, in: machO)
     }
 
     /// Implementation-symbol names consumed by the override / default-override

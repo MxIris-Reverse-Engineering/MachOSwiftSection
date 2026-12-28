@@ -172,7 +172,7 @@ extension AccessLevelRecovery {
         // would have its property descriptor, a method of a class in a
         // resilient module its dispatch thunk.
         let wouldLeaveATrace = if isPropertyOrSubscript {
-            declaration.kind == .variable && !isGlobal && node.children.first?.kind != .static
+            declaration.kind == .variable && !isGlobal && node.first(of: .static, .variable)?.kind != .static
         } else {
             symbols.hasDispatchThunks && entryPoints.contains(where: entersThroughVTable)
         }
@@ -188,6 +188,30 @@ extension AccessLevelRecovery {
             return symbols.hasExportInformation ? Answer(.nonpublic, .noAccessorSymbol) : nil
         }
         return accessLevel(ofMember: symbol.demangledNode, reachedThrough: [EntryPoint(symbolName: symbol.name)])
+    }
+
+    /// The level of the one entry point a symbol is: its member's, but not
+    /// for an accessor that writes a public property and is not public itself.
+    package func accessLevel(ofMemberSymbol node: NodeReference, entryPoint: EntryPoint, traits: MemberTraits = []) -> Answer? {
+        let answer = accessLevel(ofMember: node, reachedThrough: [entryPoint], traits: traits)
+        guard answer?.level == .public, let accessor = Self.accessor(named: entryPoint.symbolName), "sMzxi".contains(accessor.letter) else { return answer }
+        let getter = EntryPoint(symbolName: accessor.replacingLetter(with: "g"), introducesVTableSlot: entryPoint.introducesVTableSlot)
+        let isVisible = entersThroughVTable(getter) ? isMethodDescriptorVisible : isExported
+        return isVisible(getter.symbolName) && !isVisible(entryPoint.symbolName) ? Answer(.nonpublic, .symbolNotExported) : answer
+    }
+
+    /// The one symbol for each stored property that tells most of it: its
+    /// `read` accessor over its field offset, which a class keeps for every
+    /// property, since the accessor's linkage is the property's own.
+    package static func storedPropertySymbolsByName(_ symbols: [DemangledSymbol]) -> [String: DemangledSymbol] {
+        var symbolsByName: [String: DemangledSymbol] = [:]
+        for symbol in symbols {
+            guard let name = symbol.demangledNode.first(of: .variable)?.identifier else { continue }
+            if symbolsByName[name] == nil || symbol.demangledNode.children.first?.kind != .fieldOffset {
+                symbolsByName[name] = symbol
+            }
+        }
+        return symbolsByName
     }
 
     /// Whether the setter of a property that reads as `public` is not public

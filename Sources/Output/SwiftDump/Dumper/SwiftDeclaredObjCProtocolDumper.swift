@@ -63,6 +63,12 @@ package struct SwiftDeclaredObjCProtocolDumper<MachO: MachOFieldLayoutRenderable
 
     package var body: SemanticString {
         get async throws {
+            if configuration.printAccessLevel,
+               let protocolNode = (try? demangleAsNodeTransient(dumped.mangledName))?.first(of: .protocol),
+               let answer = AccessLevelRecovery(in: machO)?.accessLevel(ofObjCProtocolNamed: InternedNodeReferenceCache.shared.reference(interning: protocolNode, in: machO)) {
+                configuration.accessLevelComment(answer, indentationLevel: 0)
+            }
+
             try await declaration
 
             Space()

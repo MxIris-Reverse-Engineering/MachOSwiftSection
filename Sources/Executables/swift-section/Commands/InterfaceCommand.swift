@@ -69,6 +69,9 @@ struct InterfaceCommand: AsyncParsableCommand {
     @Flag(help: "Annotate members none of whose symbols have an export-trie entry with a `not exported` comment")
     var emitExportStatus: Bool = false
 
+    @Flag(help: "Write the access level recovered for each declaration in front of it (public, internal or fileprivate), or in a comment where the binary tells only that it is not public, or that a property's setter is not. `public` is an upper bound: package, @usableFromInline and @_spi declarations read the same, and so does every internal declaration of a module built with -enable-testing (a Debug build, by default). `fileprivate` includes private")
+    var emitAccessLevels: Bool = false
+
     @Flag(help: "Comment each declaration whose name carries a private discriminator with the source file the discriminator was derived from (recovered by hashing candidate file names), or say it could not be recovered, with the discriminator. Searches every discriminator of the image once after indexing, which takes a while for a framework the size of SwiftUI")
     var emitPrivateSourceFiles: Bool = false
 
@@ -105,6 +108,7 @@ struct InterfaceCommand: AsyncParsableCommand {
             emitsTypeLayout: emitTypeLayout,
             emitsEnumLayout: emitEnumLayout,
             emitsExportStatus: emitExportStatus,
+            emitsAccessLevels: emitAccessLevels,
             emitsPrivateDeclarationSourceFiles: emitPrivateSourceFiles,
             printsExportedDeclarationsOnly: exportedOnly,
             memberSortOrder: sortMembersByOffset ? .byOffset : .byCategory,

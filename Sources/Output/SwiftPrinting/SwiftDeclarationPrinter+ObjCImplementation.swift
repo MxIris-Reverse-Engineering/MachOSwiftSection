@@ -49,7 +49,7 @@ extension SwiftDeclarationPrinter {
     @SemanticStringBuilder
     func printThrowingObjCImplementationStoredProperty(_ variable: VariableDefinition, storage: ObjCImplementationClassFacts.InstanceVariable, objcProperty: ObjCImplementationClassFacts.Property?, level: Int) async throws -> SemanticString {
         try await printUnderObjCVerdicts(of: variable.resolvedObjCMemberFacts(trustingSelectorNameEvidence:)) { objcFacts in
-            objcAttributes(objcFacts)
+            objcAttributes(objcFacts, accessLevel: variable.accessLevel)
             let isLazy = storage.lazyPropertyName != nil
             // A lazy var renders as a Swift type's own lazy field does: the
             // getter's caller-facing type, not its storage's `Optional`.

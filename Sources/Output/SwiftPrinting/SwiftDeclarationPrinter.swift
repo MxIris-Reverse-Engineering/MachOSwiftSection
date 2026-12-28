@@ -419,7 +419,10 @@ public final class SwiftDeclarationPrinter<MachO: MachOFieldLayoutRenderable>: S
         // 0002), threaded into the header and field renderers below.
         let materializedTypeContext = try typeDefinition.materializedTypeContext(in: machO.context)
 
+        accessLevelCommentLines(for: typeDefinition.accessLevel, indentationLevel: level - 1)
+
         try await DeclarationBlock(level: level) {
+            accessLevelKeyword(typeDefinition.accessLevel)
             // The Objective-C protocols the class adopts print here only: the
             // diff and evolution renderers leave them out, as the ABI
             // snapshot does (evolution proposal `swift-declared-objc-protocols`).
@@ -522,7 +525,10 @@ public final class SwiftDeclarationPrinter<MachO: MachOFieldLayoutRenderable>: S
             BreakLine()
         }
 
+        accessLevelCommentLines(for: protocolDefinition.accessLevel, indentationLevel: level - 1)
+
         try await DeclarationBlock(level: level) {
+            accessLevelKeyword(protocolDefinition.accessLevel)
             try await renderProtocolDeclarationHeader(for: dumpedProtocol, requirementPartition: requirementPartition, displayParentName: displayParentName)
         } body: {
             try await renderProtocolAssociatedTypes(for: dumpedProtocol, requirementPartition: requirementPartition, suppressedInvertibleProtocolsByAssociatedTypeName: protocolDefinition.suppressedInvertibleProtocolsByAssociatedTypeName, level: level)
@@ -1013,6 +1019,9 @@ public final class SwiftDeclarationPrinter<MachO: MachOFieldLayoutRenderable>: S
                 if printExportStatus, !objcFacts.isOverride, !objcFacts.isObjC {
                     ExportStatusComment(isExported: exportVerdict(forSymbolNames: [function.symbol.name]), marksStructure: marksCommentStructure)
                 }
+                for accessLevelComment in accessLevelComments(for: function.accessLevel) {
+                    accessLevelComment
+                }
                 await printFunction(function, level: level)
 
             case .variable(let variable):
@@ -1057,6 +1066,9 @@ public final class SwiftDeclarationPrinter<MachO: MachOFieldLayoutRenderable>: S
                 if variable.hasInitAccessor, variable.initializedFieldNames == nil, variable.objcImplementationStorage == nil, !marksObservationIgnored {
                     comment(.initAccessorFieldsNotRecorded, as: .initAccessorFields)
                 }
+                for accessLevelComment in accessLevelComments(for: variable.accessLevel, setter: variable.setterAccessLevel) {
+                    accessLevelComment
+                }
                 if let storage = variable.objcImplementationStorage {
                     await printObjCImplementationStoredProperty(variable, storage: storage, objcProperty: context.objcImplementation?.objcProperty(storedIn: storage, swiftPropertyName: variable.name), level: level)
                 } else if marksObservationIgnored {
@@ -1088,6 +1100,9 @@ public final class SwiftDeclarationPrinter<MachO: MachOFieldLayoutRenderable>: S
                 let objcFacts = `subscript`.resolvedObjCMemberFacts(trustingSelectorNameEvidence: trustsSelectorNameEvidence)
                 if printExportStatus, !objcFacts.isOverride, !objcFacts.isObjC {
                     ExportStatusComment(isExported: exportVerdict(forSymbolNames: `subscript`.accessors.map(\.symbol.name)), marksStructure: marksCommentStructure)
+                }
+                for accessLevelComment in accessLevelComments(for: `subscript`.accessLevel, setter: `subscript`.setterAccessLevel) {
+                    accessLevelComment
                 }
                 await printSubscript(`subscript`, level: level)
             }
@@ -1189,7 +1204,7 @@ public final class SwiftDeclarationPrinter<MachO: MachOFieldLayoutRenderable>: S
             }
         }
         try await printUnderObjCVerdicts(of: variable.resolvedObjCMemberFacts(trustingSelectorNameEvidence:)) { objcFacts in
-            objcAttributes(objcFacts)
+            objcAttributes(objcFacts, accessLevel: variable.accessLevel)
             var printer = SemanticVariableNodePrinter(isStored: variable.isStored, isOverride: objcFacts.isOverride, isClassMember: objcFacts.isClassMember, isFinal: objcFacts.isFinal, accessorKeywords: AccessorBlockKeywords(of: variable), indentation: level, parameterPackNames: parameterPackNames(ofTypeDeclaring: variable.node), delegate: self)
             try await printer.printRoot(variable.node.materialize())
         }
@@ -1198,7 +1213,7 @@ public final class SwiftDeclarationPrinter<MachO: MachOFieldLayoutRenderable>: S
     @SemanticStringBuilder
     public func printThrowingFunction(_ function: FunctionDefinition, level: Int) async throws -> SemanticString {
         try await printUnderObjCVerdicts(of: function.resolvedObjCMemberFacts(trustingSelectorNameEvidence:)) { objcFacts in
-            objcAttributes(objcFacts)
+            objcAttributes(objcFacts, accessLevel: function.accessLevel)
             var printer = SemanticFunctionNodePrinter(isOverride: objcFacts.isOverride, isClassMember: objcFacts.isClassMember, isFinal: objcFacts.isFinal, parameterPackNames: parameterPackNames(ofTypeDeclaring: function.node), delegate: self)
             try await printer.printRoot(function.node.materialize())
         }
@@ -1207,7 +1222,7 @@ public final class SwiftDeclarationPrinter<MachO: MachOFieldLayoutRenderable>: S
     @SemanticStringBuilder
     public func printThrowingSubscript(_ `subscript`: SubscriptDefinition, level: Int) async throws -> SemanticString {
         try await printUnderObjCVerdicts(of: `subscript`.resolvedObjCMemberFacts(trustingSelectorNameEvidence:)) { objcFacts in
-            objcAttributes(objcFacts)
+            objcAttributes(objcFacts, accessLevel: `subscript`.accessLevel)
             var printer = SemanticSubscriptNodePrinter(isOverride: objcFacts.isOverride, isClassMember: objcFacts.isClassMember, isFinal: objcFacts.isFinal, accessorKeywords: AccessorBlockKeywords(of: `subscript`), indentation: level, parameterPackNames: parameterPackNames(ofTypeDeclaring: `subscript`.node), delegate: self)
             try await printer.printRoot(`subscript`.node.materialize())
         }

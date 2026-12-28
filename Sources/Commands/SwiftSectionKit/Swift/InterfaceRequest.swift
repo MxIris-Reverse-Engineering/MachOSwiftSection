@@ -56,6 +56,12 @@ public struct InterfaceRequest: Sendable, Equatable {
     /// A `not exported` comment on members none of whose symbols has an
     /// export-trie entry.
     public var emitsExportStatus: Bool
+    /// The access level recovered for each declaration, as the keyword in
+    /// front of it, or in a comment where the binary tells only that it is
+    /// not public (evolution proposal `access-level-recovery`). `public` is
+    /// an upper bound: `package`, `@usableFromInline` and `@_spi`
+    /// declarations read the same.
+    public var emitsAccessLevels: Bool
     /// A comment above every declaration whose name brings a private
     /// discriminator the declaration it is printed inside does not carry,
     /// naming the source file the discriminator was derived from — or saying
@@ -122,6 +128,7 @@ public struct InterfaceRequest: Sendable, Equatable {
         emitsTypeLayout: Bool = false,
         emitsEnumLayout: Bool = false,
         emitsExportStatus: Bool = false,
+        emitsAccessLevels: Bool = false,
         emitsPrivateDeclarationSourceFiles: Bool = false,
         printsExportedDeclarationsOnly: Bool = false,
         memberSortOrder: SwiftDeclarationMemberSortOrder = .byCategory,
@@ -148,6 +155,7 @@ public struct InterfaceRequest: Sendable, Equatable {
         self.emitsTypeLayout = emitsTypeLayout
         self.emitsEnumLayout = emitsEnumLayout
         self.emitsExportStatus = emitsExportStatus
+        self.emitsAccessLevels = emitsAccessLevels
         self.emitsPrivateDeclarationSourceFiles = emitsPrivateDeclarationSourceFiles
         self.printsExportedDeclarationsOnly = printsExportedDeclarationsOnly
         self.memberSortOrder = memberSortOrder
@@ -179,6 +187,7 @@ public struct InterfaceRequest: Sendable, Equatable {
             printMemberAddress: emitsMemberAddresses,
             printVTableOffset: emitsVTableOffsets,
             printExportStatus: emitsExportStatus,
+            printAccessLevel: emitsAccessLevels,
             printExportedDeclarationsOnly: printsExportedDeclarationsOnly,
             memberSortOrder: memberSortOrder,
             printTypeLayout: emitsTypeLayout,
@@ -216,7 +225,8 @@ public struct InterfaceRequest: Sendable, Equatable {
             configuration.interfaceHeaderInfo = InterfaceHeaderInfo(
                 machO: machOFile,
                 generatorName: environment.generator.name,
-                generatorVersion: environment.generator.version
+                generatorVersion: environment.generator.version,
+                explainsAccessLevels: emitsAccessLevels
             )
         }
 

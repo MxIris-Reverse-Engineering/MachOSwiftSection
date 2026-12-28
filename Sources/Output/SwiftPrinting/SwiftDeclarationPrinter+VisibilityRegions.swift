@@ -1,5 +1,6 @@
 import SwiftDeclaration
 import SwiftDeclarationRendering
+import SwiftInspection
 import Semantic
 
 // MARK: - Marking Optional Content
@@ -83,18 +84,23 @@ extension SwiftDeclarationPrinter {
         return body.dropLast()
     }
 
-    /// The attributes a member's ObjC facts call for, each followed by a
-    /// space.
+    /// The attributes a member's ObjC facts call for and its access level,
+    /// each followed by a space.
     @SemanticStringBuilder
-    func objcAttributes(_ objcFacts: ResolvedObjCMemberFacts) -> SemanticString {
-        objcAttributes(objcFacts.attributes, explicitSelector: objcFacts.explicitSelector)
+    func objcAttributes(_ objcFacts: ResolvedObjCMemberFacts, accessLevel: RecoveredAccessLevel?) -> SemanticString {
+        objcAttributes(objcFacts.attributes, explicitSelector: objcFacts.explicitSelector, accessLevel: accessLevel)
     }
 
     /// `attributes`, each followed by a space, `explicitSelector` inside the
-    /// `@objc`.
+    /// `@objc`. `accessLevel` goes after the attributes and before the first
+    /// modifier among them: `@objc public dynamic`.
     @SemanticStringBuilder
-    func objcAttributes(_ attributes: [SwiftAttribute], explicitSelector: String?) -> SemanticString {
-        for attribute in attributes {
+    func objcAttributes(_ attributes: [SwiftAttribute], explicitSelector: String?, accessLevel: RecoveredAccessLevel?) -> SemanticString {
+        let firstModifierIndex = attributes.firstIndex { !$0.keyword.rawValue.hasPrefix("@") } ?? attributes.endIndex
+        for (index, attribute) in attributes.enumerated() {
+            if index == firstModifierIndex {
+                accessLevelKeyword(accessLevel)
+            }
             Keyword(attribute.keyword)
             // An `@objc(name)` the source spelled out (evolution proposal
             // `objc-member-selector-recovery`): the selector the ObjC method
@@ -103,6 +109,9 @@ extension SwiftDeclarationPrinter {
                 Standard("(\(explicitSelector))")
             }
             Space()
+        }
+        if firstModifierIndex == attributes.endIndex {
+            accessLevelKeyword(accessLevel)
         }
     }
 }

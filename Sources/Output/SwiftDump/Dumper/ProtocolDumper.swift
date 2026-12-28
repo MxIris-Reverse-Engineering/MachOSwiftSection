@@ -99,6 +99,14 @@ package struct ProtocolDumper<MachO: MachOFieldLayoutRenderable>: NamedDumper {
 
             configuration.privateDeclarationSourceFileComments(for: contextNodes, indentationLevel: 0)
 
+            if configuration.printAccessLevel, let contextNode = contextNodes.first, let recovery = AccessLevelRecovery(in: machO) {
+                let nameNode = InternedNodeReferenceCache.shared.reference(interning: contextNode, in: machO)
+                let verdict = DescriptorExportVerdict.resolve(descriptor: dumped.descriptor, nameNode: nameNode, descriptorKind: .protocolDescriptor, in: machO)
+                if let answer = recovery.accessLevel(of: dumped.descriptor, named: nameNode, verdict: verdict, in: machO) {
+                    configuration.accessLevelComment(answer, indentationLevel: 0)
+                }
+            }
+
             try await declaration
 
             Space()

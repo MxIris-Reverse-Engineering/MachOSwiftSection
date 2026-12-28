@@ -309,6 +309,7 @@ package struct ObjCImplementationClassDumper<MachO: MachOFieldLayoutRenderable>:
 
     @SemanticStringBuilder
     private func swiftMembers(memberTable objcMemberTable: ObjCMemberTable?, inferredMembers: [String: ObjCMember]) async throws -> SemanticString {
+        let accessLevelRecovery = configuration.printAccessLevel ? AccessLevelRecovery(in: machO) : nil
         for (kind, memberSymbols) in memberSymbolsByKind {
             for (offset, symbol) in memberSymbols.offsetEnumerated() {
                 if offset.isStart {
@@ -331,6 +332,15 @@ package struct ObjCImplementationClassDumper<MachO: MachOFieldLayoutRenderable>:
                    inferredMembers[symbol.name] == nil,
                    symbolIndexStore.isExportedIncludingDerivedSymbols(name: symbol.name, in: machO) == false {
                     configuration.exportStatusComment()
+                }
+                if let accessLevelRecovery {
+                    let isObjC = symbolIndexStore.containsSymbol(named: symbol.name + "To", in: machO)
+                        || objcMemberTable?.member(forMemberSymbolNamed: symbol.name) != nil
+                        || objcMemberTable?.member(forAllocatorSymbolNamed: symbol.name) != nil
+                        || inferredMembers[symbol.name] != nil
+                    if let answer = accessLevelRecovery.accessLevel(ofMemberSymbol: symbol.demangledNode, entryPoint: .init(symbolName: symbol.name), traits: isObjC ? .isReachedThroughAnotherDeclaration : []) {
+                        configuration.accessLevelComment(answer, indentationLevel: configuration.indentation)
+                    }
                 }
                 Indent(level: 1)
                 try await demangleResolver.resolve(for: symbol.demangledNode)

@@ -10,6 +10,9 @@ extension Keyword {
         case `struct`
         case `enum`
         case distributed
+        case `public`
+        case `internal`
+        case `fileprivate`
         case final
         case `lazy`
         case `weak`

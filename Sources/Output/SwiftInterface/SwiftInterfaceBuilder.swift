@@ -187,6 +187,9 @@ public final class SwiftInterfaceBuilder<MachO: MachOFieldLayoutRenderable>: Sen
                                 printer.comment(sourceFileComment, as: .privateDeclarationSource)
                             }
                             printer.globalExportStatusComment(forSymbolNames: variable.accessors.map(\.symbol.name))
+                            for accessLevelComment in printer.accessLevelComments(for: variable.accessLevel, setter: variable.setterAccessLevel) {
+                                accessLevelComment
+                            }
                             await printer.printVariable(variable, level: 0)
                         }
                     }
@@ -203,6 +206,9 @@ public final class SwiftInterfaceBuilder<MachO: MachOFieldLayoutRenderable>: Sen
                                 printer.comment(sourceFileComment, as: .privateDeclarationSource)
                             }
                             printer.globalExportStatusComment(forSymbolNames: [function.symbol.name])
+                            for accessLevelComment in printer.accessLevelComments(for: function.accessLevel) {
+                                accessLevelComment
+                            }
                             await printer.printFunction(function, level: 0)
                         }
                     }

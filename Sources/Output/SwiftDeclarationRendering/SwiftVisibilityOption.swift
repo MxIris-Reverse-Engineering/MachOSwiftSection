@@ -34,4 +34,9 @@ public enum SwiftVisibilityOption: String, CaseIterable, Sendable {
     /// wrote — is visible only while the option is OFF; the expansion only
     /// while it is ON.
     case expandsMacros = "swift.expandsMacros"
+
+    /// The access levels recovered from the binary: the keyword in front of a
+    /// declaration, and the comment above one that says what no keyword can
+    /// (evolution proposal `access-level-recovery`).
+    case printAccessLevel = "swift.printAccessLevel"
 }

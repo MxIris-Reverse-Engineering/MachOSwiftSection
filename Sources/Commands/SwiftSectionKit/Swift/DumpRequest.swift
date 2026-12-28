@@ -100,6 +100,12 @@ public struct DumpRequest: Sendable {
     /// A `not exported` comment on member lines whose symbol has no
     /// export-trie entry.
     public var emitsExportStatus: Bool
+    /// An `access: …` comment above every type, protocol, stored property and
+    /// member line whose access level the binary tells, with what it was read
+    /// from (evolution proposal `access-level-recovery`). `public` is an upper
+    /// bound: `package`, `@usableFromInline` and `@_spi` declarations read
+    /// the same.
+    public var emitsAccessLevels: Bool
     /// A comment above every declaration whose name brings a private
     /// discriminator the declaration it is printed inside does not carry,
     /// naming the source file the discriminator was derived from — or saying
@@ -137,6 +143,7 @@ public struct DumpRequest: Sendable {
         emitsTypeLayout: Bool = false,
         emitsEnumLayout: Bool = false,
         emitsExportStatus: Bool = false,
+        emitsAccessLevels: Bool = false,
         emitsPrivateDeclarationSourceFiles: Bool = false,
         witnessImplementationProviderFactory: WitnessImplementationProviderFactory? = nil,
         emitsHeader: Bool = false,
@@ -156,6 +163,7 @@ public struct DumpRequest: Sendable {
         self.emitsTypeLayout = emitsTypeLayout
         self.emitsEnumLayout = emitsEnumLayout
         self.emitsExportStatus = emitsExportStatus
+        self.emitsAccessLevels = emitsAccessLevels
         self.emitsPrivateDeclarationSourceFiles = emitsPrivateDeclarationSourceFiles
         self.witnessImplementationProviderFactory = witnessImplementationProviderFactory
         self.emitsHeader = emitsHeader
@@ -189,6 +197,7 @@ public struct DumpRequest: Sendable {
         configuration.printMemberAddress = emitsMemberAddresses
         configuration.printVTableOffset = emitsVTableOffsets
         configuration.printExportStatus = emitsExportStatus
+        configuration.printAccessLevel = emitsAccessLevels
         configuration.printConformancePWTAddress = emitsProtocolWitnessTableAddresses
         configuration.printFieldOffset = fieldOffsetComments != .none
         configuration.printTypeLayout = emitsTypeLayout
@@ -247,7 +256,8 @@ public struct DumpRequest: Sendable {
             let headerInfo = InterfaceHeaderInfo(
                 machO: machOFile,
                 generatorName: environment.generator.name,
-                generatorVersion: environment.generator.version
+                generatorVersion: environment.generator.version,
+                explainsAccessLevels: emitsAccessLevels
             )
             await session.perform { InterfaceHeaderBlock(headerInfo) }
         }
@@ -438,6 +448,7 @@ extension DumpRequest: Equatable {
             lhs.emitsTypeLayout == rhs.emitsTypeLayout,
             lhs.emitsEnumLayout == rhs.emitsEnumLayout,
             lhs.emitsExportStatus == rhs.emitsExportStatus,
+            lhs.emitsAccessLevels == rhs.emitsAccessLevels,
             lhs.emitsPrivateDeclarationSourceFiles == rhs.emitsPrivateDeclarationSourceFiles,
             (lhs.witnessImplementationProviderFactory == nil) == (rhs.witnessImplementationProviderFactory == nil),
             lhs.emitsHeader == rhs.emitsHeader,

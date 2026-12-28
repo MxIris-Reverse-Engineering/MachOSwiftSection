@@ -69,6 +69,11 @@ public struct DeclarationRenderConfiguration: Sendable {
     /// FACT, not an access-level guess; nothing is emitted when the image
     /// carries no export information.
     public var printExportStatus: Bool = false
+
+    /// Emit a `// access: …` comment on every declaration, field and
+    /// member-symbol line whose access level the binary tells, with what it
+    /// was read from (evolution proposal `access-level-recovery`).
+    public var printAccessLevel: Bool = false
     public var memberAddressTransformer: MemberAddressTransformer? = nil
     public var vtableOffsetTransformer: VTableOffsetTransformer? = nil
     public var fieldOffsetTransformer: FieldOffsetTransformer? = nil
@@ -146,6 +151,7 @@ extension DeclarationRenderConfiguration {
         case .printVTableOffset: printVTableOffset
         case .printTypeLayout: printTypeLayout
         case .printEnumLayout: printEnumLayout
+        case .printAccessLevel: printAccessLevel
         case .printStrippedSymbolicItem, .printPWTOffset, .infersObjCOverridesFromSelectorNames, .printExportedDeclarationsOnly, .opaqueTypeResolution, .expandsMacros: false
         }
     }
@@ -289,6 +295,28 @@ extension DeclarationRenderConfiguration {
     package func exportStatusComment() -> SemanticString {
         indentString
         comment(.exportStatus, as: .exportStatus)
+        BreakLine()
+    }
+
+    /// Builds the `access: …` line the dumpers emit above a declaration, a
+    /// field or a member symbol (evolution proposal `access-level-recovery`).
+    ///
+    /// The returned ``SemanticString`` includes indentation and a trailing line break.
+    @SemanticStringBuilder
+    package func accessLevelComment(_ answer: AccessLevelRecovery.Answer, indentationLevel: Int) -> SemanticString {
+        Indent(level: indentationLevel)
+        comment(.access(answer), as: .accessLevel)
+        BreakLine()
+    }
+
+    /// Builds the `setter: not public` line that follows the one above on a
+    /// public stored property whose setter is narrower.
+    ///
+    /// The returned ``SemanticString`` includes indentation and a trailing line break.
+    @SemanticStringBuilder
+    package func setterAccessLevelComment() -> SemanticString {
+        indentString
+        comment(.nonpublicSetter, as: .accessLevel)
         BreakLine()
     }
 

@@ -59,6 +59,11 @@ public struct InterfaceHeaderInfo: Equatable, Sendable {
     /// does not, so their absence reads as "omitted", not "never written".
     public var includesUnrecoverableNotes: Bool
 
+    /// Whether the declarations below carry recovered access levels, whose
+    /// meaning the header then explains (evolution proposal
+    /// `access-level-recovery`).
+    public var explainsAccessLevels: Bool
+
     public init(
         generatorName: String,
         generatorVersion: String,
@@ -68,7 +73,8 @@ public struct InterfaceHeaderInfo: Equatable, Sendable {
         fileTypeDescription: String? = nil,
         generatedDate: Date? = nil,
         dispatchThunkCount: Int? = nil,
-        includesUnrecoverableNotes: Bool = true
+        includesUnrecoverableNotes: Bool = true,
+        explainsAccessLevels: Bool = false
     ) {
         self.generatorName = generatorName
         self.generatorVersion = generatorVersion
@@ -79,6 +85,7 @@ public struct InterfaceHeaderInfo: Equatable, Sendable {
         self.generatedDate = generatedDate
         self.dispatchThunkCount = dispatchThunkCount
         self.includesUnrecoverableNotes = includesUnrecoverableNotes
+        self.explainsAccessLevels = explainsAccessLevels
     }
 }
 
@@ -91,7 +98,8 @@ extension InterfaceHeaderInfo {
         generatorName: String,
         generatorVersion: String,
         generatedDate: Date? = nil,
-        includesUnrecoverableNotes: Bool = true
+        includesUnrecoverableNotes: Bool = true,
+        explainsAccessLevels: Bool = false
     ) {
         @Dependency(\.swiftSymbolIndexStore)
         var symbolIndexStore
@@ -121,7 +129,8 @@ extension InterfaceHeaderInfo {
             fileTypeDescription: Self.conciseFileTypeDescription(machO.header.fileType),
             generatedDate: generatedDate,
             dispatchThunkCount: symbolIndexStore.symbolCount(of: Node.Kind.dispatchThunk, in: machO),
-            includesUnrecoverableNotes: includesUnrecoverableNotes
+            includesUnrecoverableNotes: includesUnrecoverableNotes,
+            explainsAccessLevels: explainsAccessLevels
         )
     }
 
@@ -188,10 +197,19 @@ public struct InterfaceHeaderBlock: SemanticStringComponent {
     static let unrecoverableNoteLines: [String] = [
         "Not recoverable from the binary (omitted, not absent):",
         "  `T!` prints as `T?` (ABI-identical) · parameter internal names · @available ·",
-        "  @discardableResult · default argument values · internal vs fileprivate ·",
-        "  @frozen · class-level @MainActor · open vs public",
+        "  @discardableResult · default argument values · fileprivate vs private ·",
+        "  @frozen · class-level @MainActor · open, package or @_spi vs public",
         "  (export-status annotations skip stored properties — they carry no symbol",
         "  to check; full catalog: MachOSwiftSection roadmap, \"Known limitations\")",
+    ]
+
+    /// What the recovered access levels mean, for a reader who takes them for
+    /// the source's.
+    static let accessLevelNoteLines: [String] = [
+        "Access levels are read off the binary's symbols:",
+        "  public: visible outside the module; open, package, @usableFromInline and",
+        "  @_spi declarations read the same, and so does every internal one of a",
+        "  module built with -enable-testing · fileprivate: private included",
     ]
 
     /// ISO-8601 rendering for the optional `Generated at:` line. Formatter
@@ -229,6 +247,10 @@ public struct InterfaceHeaderBlock: SemanticStringComponent {
             } else {
                 lines.append("Library evolution: not detected (0 dispatch thunks)")
             }
+        }
+
+        if info.explainsAccessLevels {
+            lines.append(contentsOf: Self.accessLevelNoteLines)
         }
 
         if info.includesUnrecoverableNotes {

@@ -1,4 +1,7 @@
 import MachOFoundation
+import Demangling
+import OrderedCollections
+@_spi(Internals) import MachOSymbols
 
 /// What one image says about a symbol name: whether it has the symbol, and
 /// whether the symbol is exported.

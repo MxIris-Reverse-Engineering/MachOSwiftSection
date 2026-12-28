@@ -68,6 +68,17 @@ package struct StructDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
         }
     }
 
+    /// For the fields, which are printed on their own too.
+    private func accessLevels() async throws -> DumpedTypeAccessLevels? {
+        guard configuration.printAccessLevel else { return nil }
+        let contextNode = try? SymbolicDemangler.demangleContext(for: .type(.struct(dumped.descriptor)), in: machO.context)
+        return accessLevels(named: contextNode, interfaceName: try await interfaceName.string)
+    }
+
+    private func accessLevels(named contextNode: Node?, interfaceName: String) -> DumpedTypeAccessLevels? {
+        DumpedTypeAccessLevels(of: dumped.descriptor, named: contextNode, interfaceName: interfaceName, configuration: configuration, in: machO)
+    }
+
     package var fields: SemanticString {
         get async throws {
             // Per-field metadata comments (offset / type layout / expanded
@@ -83,12 +94,17 @@ package struct StructDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
                 autoResolveAccessorMetadata: false
             )
             let fieldOffsets = fieldLayoutRenderer.fieldOffsets
+            let accessLevels = try await accessLevels()
             for (offset, fieldRecord) in try dumped.descriptor.fieldDescriptor(in: machO.context).records(in: machO.context).offsetEnumerated() {
                 BreakLine()
 
                 let mangledTypeName = try fieldRecord.mangledTypeName(in: machO.context)
 
                 try await fieldLayoutRenderer.storedFieldComments(forFieldAtIndex: offset.index, mangledTypeName: mangledTypeName, fieldOffsets: fieldOffsets)
+
+                if !fieldRecord.flags.contains(.isArtificial) {
+                    accessLevels?.fieldComments(forFieldNamed: try fieldRecord.fieldName(in: machO.context).stripLazyPrefix, isVariable: fieldRecord.flags.contains(.isVariadic), using: configuration)
+                }
 
                 // dump shows what the record says, so a `@_rawLayout(like:)`
                 // struct's artificial `_rawLayout` record (Swift 6.4) still
@@ -141,6 +157,10 @@ package struct StructDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
 
             configuration.privateDeclarationSourceFileComments(for: contextNodes, indentationLevel: 0)
 
+            let interfaceNameString = try await interfaceName.string
+            let accessLevels = accessLevels(named: contextNode, interfaceName: interfaceNameString)
+            accessLevels?.typeComment(using: configuration)
+
             try await declaration
 
             Space()
@@ -148,8 +168,6 @@ package struct StructDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
             Standard("{")
 
             try await fields
-
-            let interfaceNameString = try await interfaceName.string
 
             for kind in SwiftSymbolIndexStore.MemberKind.allCases {
                 let memberSymbols = if let contextNode {
@@ -177,6 +195,8 @@ package struct StructDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
                     if configuration.printExportStatus, symbolIndexStore.isExportedIncludingDerivedSymbols(name: symbol.name, in: machO) == false {
                         configuration.exportStatusComment()
                     }
+
+                    accessLevels?.memberComment(forSymbolNamed: symbol.name, node: symbol.demangledNode, using: configuration)
 
                     initAccessorFieldsComment(for: symbol)
 
