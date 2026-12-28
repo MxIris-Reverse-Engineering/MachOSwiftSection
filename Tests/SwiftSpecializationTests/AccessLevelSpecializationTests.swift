@@ -14,7 +14,7 @@ import Testing
 @Suite(.serialized, ExclusiveImageAccess(AccessLevelFixture.moduleName))
 struct AccessLevelSpecializationTests {
     @Test func aSpecializationKeepsTheLevelsOfTheGenericType() async throws {
-        for build in [AccessLevelFixture.Build.resilient, .stripped] {
+        for build in [AccessLevelFixture.Build.resilient, .stripped, .strippedNonresilient] {
             let machO = try AccessLevelFixture.machOFile(build)
             let indexer = SwiftDeclarationIndexer(in: machO)
             try await indexer.prepare()
@@ -29,7 +29,7 @@ struct AccessLevelSpecializationTests {
             #expect(specialized.typeName.name(using: .default) == "AccessLevelFixture.PublicBox<Swift.Int>", "\(build)")
             #expect(specialized.accessLevel == .public, "\(build)")
             #expect(specialized.fields.map(\.name) == ["publicValue", "internalValue", "publicInternalSetValue"], "\(build)")
-            #expect(specialized.fields.map(\.accessLevel) == [.public, build == .stripped ? .nonpublic : .internal, .public], "\(build)")
+            #expect(specialized.fields.map(\.accessLevel) == [.public, build == .resilient ? .internal : .nonpublic, .public], "\(build)")
             #expect(specialized.fields.map(\.accessLevel) == definition.fields.map(\.accessLevel), "\(build)")
             #expect(specialized.fields.map(\.setterAccessLevel) == [nil, nil, .nonpublic], "\(build)")
         }

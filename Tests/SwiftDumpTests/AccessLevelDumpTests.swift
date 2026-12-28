@@ -92,6 +92,18 @@ struct AccessLevelDumpTests {
         }
     }
 
+    /// A line's own symbol, its property's getter without a name to its method
+    /// descriptor: the slot still says to go by that one.
+    @Test func aStrippedOpenClassIsJudgedByItsVTableSlots() async throws {
+        let lines = try await Self.dump(.strippedNonresilient)
+        for member in ["AccessLevelFixture.OpenClass.internalStored.getter : Swift.Int", "AccessLevelFixture.OpenClass.internalMethod() -> ()"] {
+            #expect(try Self.line(above: member, in: lines) { $0 == member } == "// access: internal (symbol not exported)", "\(member)")
+        }
+        let openClass = Array(lines[(try #require(lines.firstIndex(of: "class AccessLevelFixture.OpenClass {")))...])
+        #expect(try Self.line(above: "internalStored", in: openClass) { $0 == "var internalStored: Swift.Int" } == "// access: internal (symbol not exported)")
+        #expect(try Self.line(above: "publicStored", in: openClass) { $0 == "var publicStored: Swift.Int" } == "// access: public (property descriptor)")
+    }
+
     /// The header declares it, for everyone: that no accessor is left of its
     /// fields says nothing.
     @Test func aTypeImportedFromCIsNotJudged() async throws {

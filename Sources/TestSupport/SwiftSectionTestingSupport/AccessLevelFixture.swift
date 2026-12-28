@@ -6,7 +6,7 @@ import MachOFoundation
 /// `access-level-recovery`). Every declaration's name starts with the level
 /// its source gives it, so a test compares a recovered level with the name.
 ///
-/// The same source is built in the five ways that leave different traces:
+/// The same source is built in the six ways that leave different traces:
 /// see ``Build``.
 package enum AccessLevelFixture {
     package static let moduleName = "AccessLevelFixture"
@@ -32,10 +32,15 @@ package enum AccessLevelFixture {
         /// ship: nothing that is not exported has a name any more.
         case stripped
 
+        /// ``nonresilient`` without its local symbols: an `open` class still
+        /// exports the body of an internal method, and the descriptor that
+        /// tells it is internal has no name.
+        case strippedNonresilient
+
         fileprivate var arguments: [String] {
             switch self {
             case .resilient, .stripped: ["-enable-library-evolution", "-Onone"]
-            case .nonresilient: ["-Onone"]
+            case .nonresilient, .strippedNonresilient: ["-Onone"]
             case .optimized: ["-enable-library-evolution", "-O", "-wmo"]
             case .hidingExports: ["-enable-library-evolution", "-Onone", "-Xlinker", "-exported_symbol", "-Xlinker", "_$s18AccessLevelFixture14publicFunctionyyF"]
             }
@@ -43,7 +48,7 @@ package enum AccessLevelFixture {
     }
 
     package static func machOFile(_ build: Build) throws -> MachOFile {
-        try HostSlice.machOFile(at: build == .stripped ? strippedLibrary.get() : libraryURL(build))
+        try HostSlice.machOFile(at: strippedLibraries[build]?.get() ?? libraryURL(build))
     }
 
     private static func libraryURL(_ build: Build) throws -> URL {
@@ -57,9 +62,11 @@ package enum AccessLevelFixture {
 
     /// Made once: every copy has a UUID of its own, and with it caches of its
     /// own.
-    private static let strippedLibrary = Result {
-        try CompiledFixtureCopies.strippedCopy(of: libraryURL(.stripped))
-    }
+    private static let strippedLibraries: [Build: Result<URL, any Error>] = Dictionary(
+        uniqueKeysWithValues: [Build.stripped, .strippedNonresilient].map { build in
+            (build, Result { try CompiledFixtureCopies.strippedCopy(of: libraryURL(build)) })
+        }
+    )
 
     /// The members every value and class shape repeats. `@inline(never)`
     /// keeps an unused internal method in the optimized build, and the

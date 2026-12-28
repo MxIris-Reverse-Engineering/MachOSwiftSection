@@ -303,6 +303,20 @@ struct AccessLevelRecoveryTests {
         #expect(levels["UnjudgedNested.unjudged"] == .some(nil))
     }
 
+    /// The getter of an `open` class's internal property is exported, and the
+    /// name of its method descriptor gone: its slot still says to go by it.
+    @Test func aStrippedOpenClassIsJudgedByItsVTableSlots() async throws {
+        let machO = try AccessLevelFixture.machOFile(.strippedNonresilient)
+        #expect(SwiftSymbolIndexStore.shared.isExported(name: "_$s18AccessLevelFixture9OpenClassC14internalStoredSivg", in: machO) == true)
+        let levels = try await Self.levels(of: .strippedNonresilient)
+        for member in ["internalStored", "internalComputed", "internalMethod"] {
+            #expect(levels["OpenClass.\(member)"] == .some(.internal), "\(member)")
+        }
+        for member in ["publicStored", "publicComputed", "publicMethod"] {
+            #expect(levels["OpenClass.\(member)"] == .some(.public), "\(member)")
+        }
+    }
+
     // MARK: An image without types
 
     /// The image declares no type to know its own module by; what it exports
