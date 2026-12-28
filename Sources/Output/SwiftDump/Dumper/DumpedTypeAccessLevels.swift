@@ -47,7 +47,7 @@ struct DumpedTypeAccessLevels {
             recovery = recovery.forMembers(
                 ofClassNamed: nameNode,
                 methodDescriptors: classMemberFacts.methodDescriptors,
-                memberSymbolNames: classMemberFacts.memberSymbols.map(\.name),
+                memberSymbolNames: { classMemberFacts.memberSymbols.map(\.name) },
                 in: machO
             )
         }

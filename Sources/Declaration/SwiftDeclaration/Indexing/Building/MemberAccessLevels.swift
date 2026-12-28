@@ -41,7 +41,7 @@ extension AccessLevelRecovery {
             let variable = variables[index]
             let answer = accessLevel(ofMember: variable.node, reachedThrough: variable.accessorSymbolNames, isReachedThroughAnotherDeclaration: variable.isReachedThroughAnotherDeclaration(attributes: variable.attributes))
             variables[index].accessLevel = answer?.level
-            variables[index].setterAccessLevel = setterAccessLevel(ofPropertyAt: answer?.level, reachedThrough: variable.accessorSymbolNames, isStoredVariable: false)
+            variables[index].setterAccessLevel = setterAccessLevel(of: variable.node, at: answer?.level, reachedThrough: variable.accessorSymbolNames, isStoredVariable: false)
         }
     }
 
@@ -50,7 +50,7 @@ extension AccessLevelRecovery {
             let subscriptDefinition = subscripts[index]
             let answer = accessLevel(ofMember: subscriptDefinition.node, reachedThrough: subscriptDefinition.accessorSymbolNames, isReachedThroughAnotherDeclaration: subscriptDefinition.isReachedThroughAnotherDeclaration(attributes: subscriptDefinition.attributes))
             subscripts[index].accessLevel = answer?.level
-            subscripts[index].setterAccessLevel = setterAccessLevel(ofPropertyAt: answer?.level, reachedThrough: subscriptDefinition.accessorSymbolNames, isStoredVariable: false)
+            subscripts[index].setterAccessLevel = setterAccessLevel(of: subscriptDefinition.node, at: answer?.level, reachedThrough: subscriptDefinition.accessorSymbolNames, isStoredVariable: false)
         }
     }
 
@@ -67,12 +67,12 @@ extension AccessLevelRecovery {
             }
             let answer = accessLevel(ofMember: node, reachedThrough: field.accessorSymbolNames, isReachedThroughAnotherDeclaration: field.isReachedThroughAnotherDeclaration(attributes: field.attributes))
             fields[index].accessLevel = answer?.level
-            fields[index].setterAccessLevel = setterAccessLevel(ofPropertyAt: answer?.level, reachedThrough: field.accessorSymbolNames, isStoredVariable: field.flags.contains(.isVariable))
+            fields[index].setterAccessLevel = setterAccessLevel(of: node, at: answer?.level, reachedThrough: field.accessorSymbolNames, isStoredVariable: field.flags.contains(.isVariable))
         }
     }
 
-    private func setterAccessLevel(ofPropertyAt level: RecoveredAccessLevel?, reachedThrough symbolNames: [String], isStoredVariable: Bool) -> RecoveredAccessLevel? {
-        guard level == .public, hasNarrowerSetter(propertyReachedThrough: symbolNames, isStoredVariable: isStoredVariable) else { return nil }
+    private func setterAccessLevel(of node: NodeReference, at level: RecoveredAccessLevel?, reachedThrough symbolNames: [String], isStoredVariable: Bool) -> RecoveredAccessLevel? {
+        guard level == .public, hasNarrowerSetter(ofProperty: node, reachedThrough: symbolNames, isStoredVariable: isStoredVariable) else { return nil }
         return .nonpublic
     }
 }

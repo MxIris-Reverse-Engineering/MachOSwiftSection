@@ -271,14 +271,14 @@ package struct AccessLevelRecovery: Sendable {
     }
 
     /// The same rules for the members of one class, some of which its vtable decides.
-    package func forMembers(ofClassNamed: NodeReference, methodDescriptors: [MethodDescriptor], memberSymbolNames: some Sequence<String>, in: some MachOSwiftSectionRepresentableWithCache) -> AccessLevelRecovery
+    package func forMembers(ofClassNamed: NodeReference, methodDescriptors: [MethodDescriptor], memberSymbolNames: () -> [String], in: some MachOSwiftSectionRepresentableWithCache) -> AccessLevelRecovery
 
     package func accessLevel(of descriptor: some ContextDescriptorProtocol, named: NodeReference, verdict: DescriptorExportVerdict, in: some MachOSwiftSectionRepresentableWithCache) -> Answer?
     package func accessLevel(ofObjCProtocolNamed: NodeReference) -> Answer?
     package func accessLevel(ofMember: NodeReference, reachedThrough: [String], isReachedThroughAnotherDeclaration: Bool) -> Answer?   // true: override, @objc
     package func accessLevel(ofMemberSymbol: NodeReference, named: String, isReachedThroughAnotherDeclaration: Bool) -> Answer?   // one line of the dump
     package func accessLevel(ofStoredPropertyNamed: String, isVariable: Bool, in: StoredPropertySymbols, isReachedThroughAnotherDeclaration: ([String]) -> Bool) -> (answer: Answer?, hasNarrowerSetter: Bool)
-    package func hasNarrowerSetter(propertyReachedThrough: [String], isStoredVariable: Bool) -> Bool
+    package func hasNarrowerSetter(ofProperty: NodeReference, reachedThrough: [String], isStoredVariable: Bool) -> Bool
 }
 
 package enum AccessLevelEvidence: Sendable, Hashable {

@@ -93,6 +93,6 @@ extension AccessLevelRecovery {
             return (accessLevel(ofStoredPropertyWithoutAccessors: symbols.otherSymbol(ofPropertyNamed: name)), false)
         }
         let answer = accessLevel(ofMember: node, reachedThrough: symbolNames, isReachedThroughAnotherDeclaration: isReachedThroughAnotherDeclaration(symbolNames))
-        return (answer, answer?.level == .public && hasNarrowerSetter(propertyReachedThrough: symbolNames, isStoredVariable: isVariable))
+        return (answer, answer?.level == .public && hasNarrowerSetter(ofProperty: node, reachedThrough: symbolNames, isStoredVariable: isVariable))
     }
 }

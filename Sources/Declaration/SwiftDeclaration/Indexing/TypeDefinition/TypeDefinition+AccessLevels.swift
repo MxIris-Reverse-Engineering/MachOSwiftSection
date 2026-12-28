@@ -20,11 +20,16 @@ extension TypeDefinition {
         // the generic type's symbols say of a member holds for it.
         let declaredTypeName = isSpecialized ? (try? typeContextDescriptorWrapper.typeName(in: machO.context)) ?? typeName : typeName
         if case .class = typeContextDescriptorWrapper {
-            let accessorSymbolNames = (variables + staticVariables).flatMap(\.accessorSymbolNames) + (subscripts + staticSubscripts).flatMap(\.accessorSymbolNames) + fields.flatMap(\.accessorSymbolNames)
+            let storedPropertyAccessorNames = fields.flatMap(\.accessorSymbolNames)
             recovery = recovery.forMembers(
                 ofClassNamed: declaredTypeName.node,
                 methodDescriptors: dispatchLookups.methodDescriptors,
-                memberSymbolNames: (allocators + functions + staticFunctions).map(\.symbol.name) + accessorSymbolNames,
+                memberSymbolNames: {
+                    (allocators + functions + staticFunctions).map(\.symbol.name)
+                        + (variables + staticVariables).flatMap(\.accessorSymbolNames)
+                        + (subscripts + staticSubscripts).flatMap(\.accessorSymbolNames)
+                        + storedPropertyAccessorNames
+                },
                 in: machO
             )
         }

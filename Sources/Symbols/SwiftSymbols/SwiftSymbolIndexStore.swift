@@ -784,8 +784,8 @@ public final class SwiftSymbolIndexStore: @unchecked Sendable {
             typeInfoByName[result.typeName, default: [:]][result.typeNodeIndex] = result.typeInfo
         }
 
-        mutating func setStoredPropertySymbols(for result: ProcessMemberSymbolResult) {
-            storedPropertySymbolRowsByTypeName[result.typeName, default: [:]][result.typeNodeIndex, default: .empty].append(result.symbolTableRow)
+        mutating func appendStoredPropertySymbolRow(_ symbolTableRow: UInt32, typeName: String, typeNodeIndex: NodeStore.NodeIndex) {
+            storedPropertySymbolRowsByTypeName[typeName, default: [:]][typeNodeIndex, default: .empty].append(symbolTableRow)
         }
 
         mutating func setGlobalSymbols(for result: ProcessGlobalSymbolResult) {
@@ -896,6 +896,8 @@ public final class SwiftSymbolIndexStore: @unchecked Sendable {
         builder.reserveCapacity(expectedSymbolCount: totalSymbolCount)
         var rootNodeIndexByTableRow = RootNodeIndexTable(rowCount: totalSymbolCount)
         var rowIndexes = RowIndexes()
+        // A type's printed name, once for all its stored properties' rows.
+        var storedPropertyTypeNames: [NodeStore.NodeIndex: String] = [:]
 
         var pendingWave = DemanglingWave.start(rows: 0 ..< min(DemanglingWave.size, totalSymbolCount), of: symbolTable)
         while let wave = pendingWave {
@@ -947,9 +949,11 @@ public final class SwiftSymbolIndexStore: @unchecked Sendable {
                     // (`…vr.resume.0`), which is exported for no property.
                     if !rootNode.children.contains(where: { $0.kind == .suffix }),
                        let variableNode = node.children.first(where: { $0.kind == .variable }),
-                       let typeNode = variableNode.children.first?.typeDeclaringMember,
-                       let result = processMemberSymbol(symbolTableRow, node: typeNode, memberKind: .variable(inExtension: false, isStatic: false, isStorage: true), builder: &builder) {
-                        rowIndexes.setStoredPropertySymbols(for: result)
+                       let typeNode = variableNode.children.first?.typeDeclaringMember, typeNode.kind.typeKind != nil {
+                        let typeNodeIndex = builder.intern(kind: .type, children: [builder.intern(typeNode)])
+                        let typeName = storedPropertyTypeNames[typeNodeIndex] ?? Node.create(kind: .type, child: typeNode).print(using: .interfaceTypeBuilderOnly)
+                        storedPropertyTypeNames[typeNodeIndex] = typeName
+                        rowIndexes.appendStoredPropertySymbolRow(symbolTableRow, typeName: typeName, typeNodeIndex: typeNodeIndex)
                     }
                     continue
                 }

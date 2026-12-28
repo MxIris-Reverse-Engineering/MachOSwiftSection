@@ -47,7 +47,7 @@ package struct AccessLevelRecovery: Sendable {
     package func forMembers(
         ofClassNamed nameNode: NodeReference,
         methodDescriptors: [MethodDescriptor],
-        memberSymbolNames: some Sequence<String>,
+        memberSymbolNames: () -> [String],
         in machO: some MachOSwiftSectionRepresentableWithCache
     ) -> AccessLevelRecovery {
         var recovery = self
@@ -58,7 +58,7 @@ package struct AccessLevelRecovery: Sendable {
             guard let symbols = methodDescriptor.implementationSymbols(in: machO), symbols.count == 1, let symbol = symbols.first else { continue }
             recovery.classFacts?.vtableSlotSymbolNames.insert(Self.implementationName(ofSymbolNamed: symbol.name))
         }
-        let mayExportEveryMethodBody = recovery.mayExportEveryMethodBody(ofClassWithMemberSymbolNames: memberSymbolNames)
+        let mayExportEveryMethodBody = recovery.mayExportEveryMethodBody(ofClassWithMemberSymbolNames: memberSymbolNames())
         recovery.classFacts?.mayExportEveryMethodBody = mayExportEveryMethodBody
         return recovery
     }
@@ -183,7 +183,7 @@ extension AccessLevelRecovery {
         if isPropertyOrSubscript, !isGlobal, symbolNames.contains(where: hasPropertyDescriptor(forAccessorNamed:)) {
             return Answer(.public, .propertyDescriptor)
         }
-        let vtableSlotNames = symbolNames.compactMap(vtableSlotName(forSymbolNamed:))
+        let vtableSlotNames = mayHaveVTableSlots(membersOf: contextNode) ? symbolNames.compactMap(vtableSlotName(forSymbolNamed:)) : []
         if vtableSlotNames.contains(where: isMethodDescriptorVisible(ofMemberNamed:)) {
             return Answer(.public, .methodDescriptor)
         }
@@ -211,13 +211,18 @@ extension AccessLevelRecovery {
         return Answer(wouldLeaveATrace ? .internal : .nonpublic, .symbolNotExported)
     }
 
+    /// Whether the members of this context may be in a vtable: a class's own.
+    private func mayHaveVTableSlots(membersOf contextNode: NodeReference) -> Bool {
+        contextNode.typeDeclaringMember?.kind == .class
+    }
+
     /// Whether the member may be of a class's own body, and which class's is
     /// not known here: the members of one whose parameter may be `~Copyable`
     /// are mangled, and so indexed, as an extension's. Without its vtable an
     /// exported body is no evidence, see
     /// ``forMembers(ofClassNamed:methodDescriptors:memberSymbolNames:in:)``.
     private func mayBelongToAnUnknownClassBody(_ contextNode: NodeReference) -> Bool {
-        classFacts == nil && contextNode.kind == .extension && contextNode.typeDeclaringMember?.kind == .class
+        classFacts == nil && contextNode.kind == .extension && mayHaveVTableSlots(membersOf: contextNode)
             && !isBuiltWithLibraryEvolution(moduleOf: contextNode)
     }
 
@@ -250,7 +255,7 @@ extension AccessLevelRecovery {
         let answer = accessLevel(ofMember: node, reachedThrough: [symbolName], isReachedThroughAnotherDeclaration: isReachedThroughAnotherDeclaration)
         let symbolName = Self.implementationName(ofSymbolNamed: symbolName)
         guard answer?.level == .public, let accessor = Self.accessor(named: symbolName), Self.writingAccessorLetters.contains(accessor.letter),
-              let isVisible = visibilityOfAccessors(ofPropertyReachedThrough: [symbolName])
+              let isVisible = visibilityOfAccessors(ofProperty: node, reachedThrough: [symbolName])
         else { return answer }
         return isVisible(symbolName) ? answer : Answer(.nonpublic, .symbolNotExported)
     }
@@ -258,13 +263,13 @@ extension AccessLevelRecovery {
     /// Whether the setter of a property that reads as `public` is not public
     /// itself: `public private(set)` or `public internal(set)`.
     ///
-    /// `isStoredVariable` says the property is a stored `var`, which always
-    /// has a setter: one without a setter symbol has a setter nothing outside
-    /// can call.
-    package func hasNarrowerSetter(propertyReachedThrough symbolNames: [String], isStoredVariable: Bool) -> Bool {
+    /// `node` is the tree of one of its symbols. `isStoredVariable` says the
+    /// property is a stored `var`, which always has a setter: one without a
+    /// setter symbol has a setter nothing outside can call.
+    package func hasNarrowerSetter(ofProperty node: NodeReference, reachedThrough symbolNames: [String], isStoredVariable: Bool) -> Bool {
         guard symbols.hasExportInformation,
               let accessor = symbolNames.lazy.compactMap({ Self.accessor(named: Self.implementationName(ofSymbolNamed: $0)) }).first,
-              let isVisible = visibilityOfAccessors(ofPropertyReachedThrough: symbolNames)
+              let isVisible = visibilityOfAccessors(ofProperty: node, reachedThrough: symbolNames)
         else { return false }
         let writingAccessorNames = Self.writingAccessorLetters.map(accessor.replacingLetter(with:))
         guard !writingAccessorNames.contains(where: isVisible) else { return false }
@@ -274,9 +279,10 @@ extension AccessLevelRecovery {
     /// How the accessors of the property are told visible from outside: the
     /// way the one it is read through is. `nil` where that one is not, so
     /// that a linker hiding both is not read as a narrower setter.
-    private func visibilityOfAccessors(ofPropertyReachedThrough symbolNames: [String]) -> ((String) -> Bool)? {
+    private func visibilityOfAccessors(ofProperty node: NodeReference, reachedThrough symbolNames: [String]) -> ((String) -> Bool)? {
         guard let readingAccessorName = readingAccessorName(ofPropertyReachedThrough: symbolNames.map(Self.implementationName(ofSymbolNamed:))) else { return nil }
-        if let slotName = vtableSlotName(forSymbolNamed: readingAccessorName) {
+        if let contextNode = node.memberDeclaration?.children.first, mayHaveVTableSlots(membersOf: contextNode),
+           let slotName = vtableSlotName(forSymbolNamed: readingAccessorName) {
             guard isMethodDescriptorVisible(ofMemberNamed: slotName) else { return nil }
             return isMethodDescriptorVisible(ofMemberNamed:)
         }
@@ -287,7 +293,7 @@ extension AccessLevelRecovery {
     /// A method whose method descriptor is not exported settles it: its body
     /// is exported only in a class that exports them all. Where the class has
     /// none, it may.
-    private func mayExportEveryMethodBody(ofClassWithMemberSymbolNames symbolNames: some Sequence<String>) -> Bool {
+    private func mayExportEveryMethodBody(ofClassWithMemberSymbolNames symbolNames: [String]) -> Bool {
         var keepsABodyHidden = false
         for symbolName in symbolNames {
             let symbolName = Self.implementationName(ofSymbolNamed: symbolName)
