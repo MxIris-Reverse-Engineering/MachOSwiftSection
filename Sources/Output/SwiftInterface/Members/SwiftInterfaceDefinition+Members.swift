@@ -53,6 +53,7 @@ private struct MemberBuilder<MachO: MachOSwiftSectionRepresentableWithCache> {
             member(
                 identifier: MemberIdentifier.identifier(ofFieldNamed: field.name),
                 name: field.name,
+                parameterLabels: nil,
                 kind: .variable,
                 isStatic: false,
                 isRequirement: false,
