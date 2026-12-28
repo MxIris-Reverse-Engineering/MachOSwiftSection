@@ -751,7 +751,7 @@ SwiftUI.NSHostingView&lt;A&gt; (Objective-C class)
         <li>开着只印导出时，不导出的分类遵守不印；标记可选内容时带可见条件</li>
         <li>整份 interface 的输出不变</li>
         <li><strong>验收</strong>：渲染 A/B（<code>Scripts/run-rendering-ab-verification.py</code>）→ 退出码 0，逐字节相同</li>
-        <li><strong>证据</strong>：</li>
+        <li><strong>证据</strong>：渲染 A/B 退出码 0，102 组 <code>dump</code> 与 <code>interface</code> 全部逐字节相同：两份系统缓存、五个 iOS 模拟器版本与进程内，基线 <code>39b43d2d</code> 对最终源码（公司那台，release）。空定义与导出过滤的两条有 <code>SwiftInterfaceEntryCatalogTests</code> 用例</li>
       </ul>
     </li>
     <li value="4"><strong>RV：改用条目目录</strong> —— <code>RuntimeSwiftSection</code>
@@ -761,13 +761,13 @@ SwiftUI.NSHostingView&lt;A&gt; (Objective-C class)
         <li>用户做的泛型特化仍能打印</li>
         <li>全文搜索的语料不变</li>
         <li><strong>验收</strong>：基准测试与 <code>RuntimeViewerCore</code> 全量测试 → 退出码 0</li>
-        <li><strong>证据</strong>：改前改后各写出五个镜像、两种读取器的条目、定义与接口文本，<code>diff -rq</code> 没有差异（MacBook，26B131；改后对着步骤 5 之前的库 <code>bbab950</code>）；基准测试退出码 0。全量测试：待跑</li>
+        <li><strong>证据</strong>：改前改后各写出五个镜像、两种读取器的条目、定义与接口文本，<code>diff -rq</code> 没有差异（MacBook，26B131；改后对着步骤 5 之前的库 <code>bbab950</code>）；基准测试退出码 0。<code>RuntimeViewerCore</code> 全量 1,497 条全过，退出码 0（MacBook）</li>
       </ul>
     </li>
     <li style="list-style-type: none">C1 · <strong>检查点：搬迁等价</strong> —— 依赖：步骤 4
       <ul>
         <li><strong>验收</strong>：五个镜像的条目、定义序列与接口文本，对照步骤 1 的基准 → 没有差异；载入三个镜像的时间与内存与改前相差不超过 5%</li>
-        <li><strong>证据</strong>：五个镜像、两种读取器的条目、定义与接口文本，<code>diff -rq</code> 没有差异（MacBook，26B131）。载入时间与内存：待量</li>
+        <li><strong>证据</strong>：五个镜像、两种读取器的条目、定义与接口文本，<code>diff -rq</code> 没有差异（MacBook，26B131）。载入 Foundation、AppKit、SwiftUI，改前改后各跑七次、交替着跑：CPU 14.9 秒对 14.9 秒，堆 123.9 MB 对 123.5 MB，进程占用 273.4 MB 对 274.2 MB</li>
       </ul>
     </li>
     <li value="5"><strong>修：漏印与重复印</strong> —— <code>SwiftInterfaceEntryCatalog+Definitions.swift</code>、<code>SwiftDeclarationIndexer.swift</code>
@@ -812,7 +812,7 @@ SwiftUI.NSHostingView&lt;A&gt; (Objective-C class)
         <li>新增的 <code>deinit</code> 行不会被交叉引用当成变量</li>
         <li><code>SwiftDefinedObjCProtocols</code> 删除后，侧边栏的标记不变</li>
         <li><strong>验收</strong>：成员列表对照步骤 1 的基准 → 只有新增，没有减少与改动；<code>RuntimeViewerCore</code> 全量测试退出码 0</li>
-        <li><strong>证据</strong>：对照同一份基准，十组成员列表共 88,782 行一行不少，新增 105,464 行（SwiftUI 15,380 → 34,800 行），Objective-C 的条目与成员逐字节相同。同一个条目里改按声明的先后排，原来按种类排。全量测试：待跑</li>
+        <li><strong>证据</strong>：对照同一份基准，十组成员列表共 88,782 行一行不少，新增 105,464 行（SwiftUI 15,380 → 34,800 行），Objective-C 的条目与成员逐字节相同。同一个条目里改按声明的先后排，原来按种类排。全量测试同步骤 4</li>
       </ul>
     </li>
     <li style="list-style-type: none">C2 · <strong>检查点：成员列表与接口一致</strong> —— 依赖：步骤 5、8
@@ -830,7 +830,7 @@ SwiftUI.NSHostingView&lt;A&gt; (Objective-C class)
         <li>折叠的宏成员不标，展开时标</li>
         <li>不开时输出逐字节不变</li>
         <li><strong>验收</strong>：SwiftUI 的整份 interface，去掉标记后与不开时比较 → 逐字节相同；渲染 A/B 退出码 0</li>
-        <li><strong>证据</strong>：契约测试在五个镜像上逐块核对：每个印出来的成员恰好一个区域，去掉标记后与不开时逐字节相同；宏成员折叠时不标、展开时标，另有 fixture 用例。渲染 A/B：待跑</li>
+        <li><strong>证据</strong>：契约测试在五个镜像上逐块核对：每个印出来的成员恰好一个区域，去掉标记后与不开时逐字节相同；宏成员折叠时不标、展开时标，另有 fixture 用例。渲染 A/B 同步骤 3，102 组相同</li>
       </ul>
     </li>
     <li value="10"><strong>MOS：成员标记</strong> —— <code>ObjCInterfaceBuilder</code> 与渲染
@@ -840,7 +840,7 @@ SwiftUI.NSHostingView&lt;A&gt; (Objective-C class)
         <li>去掉合成 accessor 的选项下，属性的区域仍能对上 getter 与 setter</li>
         <li>不开时输出逐字节不变</li>
         <li><strong>验收</strong>：AppKit 全部类的头文件，开与不开各印一遍，去掉标记后比较 → 逐字节相同</li>
-        <li><strong>证据</strong>：<code>ObjCMemberRegionTests</code> 对 AppKit 的全部类、分类与协议各印两遍，去掉标记后逐字节相同；去掉合成 accessor 时属性的区域仍对得上 getter 与 setter。退出码 0</li>
+        <li><strong>证据</strong>：<code>ObjCMemberRegionTests</code> 对 AppKit 的全部类、分类与协议各印两遍，去掉标记后逐字节相同；去掉合成 accessor 时属性的区域仍对得上 getter 与 setter。退出码 0；平时只抽十六分之一的类，设 <code>OBJC_SECTION_EVERY_APPKIT_CLASS</code> 才跑全部</li>
       </ul>
     </li>
     <li style="list-style-type: none">C3 · <strong>检查点：文本与成员互相找得到</strong> —— 依赖：步骤 9、10
@@ -857,7 +857,7 @@ SwiftUI.NSHostingView&lt;A&gt; (Objective-C class)
         <li>本镜像的分类跟着类走，别的镜像的类单独列</li>
         <li>从 C 导入的类型也在列</li>
         <li><strong>验收</strong>：AppKit 与 SwiftUI 的列表，对照 <code>__objc_classlist</code> 与 <code>__swift5_types</code> 的条数扣掉配对数 → 相等；关系表增加的内存不超过 5%</li>
-        <li><strong>证据</strong>：<code>DeclaredTypesTests</code> 全过，含 AppKit、SwiftUI 与 CoreTransferable 三个系统镜像：列表条数等于两张类型表的条数减去配对数，分类也一条不少不多。关系表的内存：待量</li>
+        <li><strong>证据</strong>：<code>DeclaredTypesTests</code> 全过，含 AppKit、SwiftUI 与 CoreTransferable 三个系统镜像：列表条数等于两张类型表的条数减去配对数，分类也一条不少不多。关系表随 RV 载入三个镜像一起量：堆 123.9 MB 对 123.5 MB，没有增加</li>
       </ul>
     </li>
     <li value="12"><strong>找声明镜像</strong> —— <code>RelatedType+DeclaringImage.swift</code>、<code>RelationshipGraphLoader</code>
@@ -899,7 +899,7 @@ SwiftUI.NSHostingView&lt;A&gt; (Objective-C class)
         <li><strong>依赖</strong>：C2、C3、11–14</li>
         <li><strong>行为</strong>：skill 里写到的 flag 都能在 <code>--help</code> 里找到；模块清单、索引与术语表有新内容</li>
         <li><strong>验收</strong>：MSS 全量测试（跳过 IntegrationTests）与渲染 A/B 退出码 0；RV 改钉后全新解析依赖能编过</li>
-        <li><strong>证据</strong>：</li>
+        <li><strong>证据</strong>：MSS 全量与渲染 A/B 见「实测结果」。skill 里写的 flag 逐个对过 <code>--help</code>，两条插件校验都通过（<code>claude-isolated plugin validate</code>）。RV 六份锁文件都改钉，<code>RuntimeViewerCore</code> 全新解析后编过并跑完全量；改回版本范围与 <code>next</code> 要等两库发版</li>
       </ul>
     </li>
   </ol>
@@ -907,7 +907,15 @@ SwiftUI.NSHostingView&lt;A&gt; (Objective-C class)
 
 <section id="results">
   <h2>实测结果</h2>
-  <p>实现后填写。</p>
+  <ul>
+    <li><strong>MSS 全量</strong>（跳过 IntegrationTests，带五个大系统镜像的契约测试，MacBook，26B131）：除 <code>SymbolicDemanglerFileTests</code> 的 6 条外全过。那 6 条要读 iOS 26.5 模拟器 runtime，那台没有；在公司那台补跑全过。</li>
+    <li><strong>MOS 全量</strong>（与 CI 同一条命令，另加 <code>OBJC_SECTION_EVERY_APPKIT_CLASS</code>，MacBook）：514 条全过，退出码 0。没跑 <code>MachOObjCSectionTests</code>：它读仓库外的文件，CI 也跳过。</li>
+    <li><strong>RV <code>RuntimeViewerCore</code> 全量</strong>：1,497 条全过，退出码 0（MacBook，空闲时）。先在公司那台满载时跑过一遍，红了 17 条，16 条是满载下的等待与时序断言，单独跑全过；另一条钉死了行首没有访问级别，是改钉带进来的 0127 所致，测试已改。</li>
+    <li><strong>渲染 A/B</strong>：102 组逐字节相同，退出码 0。<code>interface</code> 少印的那 15 处重复只在 libswiftCore，不在 A/B 的框架里，由 RV 基准与契约测试核对。</li>
+    <li><strong>改坏再跑</strong>：归组规则、索引去重、成员与关系表的修复共 18 处，逐处改坏后对应的测试都变红。</li>
+    <li><strong>载入成本</strong>：Foundation、AppKit、SwiftUI 三个镜像，改前改后各七次取平均：CPU 14.9 秒对 14.9 秒，堆 123.9 MB 对 123.5 MB，进程占用 273.4 MB 对 274.2 MB。</li>
+    <li><strong>没做的</strong>：RV 的 App 没有编译、启动，也没有看界面；编过的是 <code>RuntimeViewerCore</code>、命令行（带上 App 包）与 MCP 三处。</li>
+  </ul>
 </section>
 
 <section id="follow-ups">
@@ -925,7 +933,7 @@ SwiftUI.NSHostingView&lt;A&gt; (Objective-C class)
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>29 条，最近一条：<code>interface --type</code> 印不出一条声明时给警告</summary>
+    <summary>32 条，最近一条：实现完成，待用户看过后收尾</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -960,6 +968,9 @@ SwiftUI.NSHostingView&lt;A&gt; (Objective-C class)
           <tr><td class="numeric">2026-12-29</td><td>Swift 类里用 <code>@objc(…)</code> 给 accessor 改了名的属性，不带实现</td><td>编译器不把 accessor 的名字写进属性的 attributes（<code>GenClass.cpp</code> 的 <code>buildPropertyAttributes</code>），无从对上；那两个方法照样单独在列表里，有地址</td></tr>
           <tr><td class="numeric">2026-12-29</td><td>协议索引失败时 <code>members</code> 给警告</td><td>目录取定义时吞掉这个错误、留给打印时报，可 <code>members</code> 不打印</td></tr>
           <tr><td class="numeric">2026-12-29</td><td><code>interface --type</code> 印不出一条声明时给警告</td><td>类型找到了、但 <code>--exported-only</code> 把它全去掉时，输出是空的、退出码 0，用户分不清命令有没有生效；<code>members</code> 遇到同样的情形也是给警告</td></tr>
+          <tr><td class="numeric">2026-12-29</td><td>RV 改钉同时带进 0127</td><td>它在 RV 原来钉的版本之后落地。应用里的接口文本不变；不带选项的成员搜索读的是全部可选内容，那一行开头多了访问级别</td></tr>
+          <tr><td class="numeric">2026-12-29</td><td>自审三轮收工</td><td>三轮共报 35 条（15、13、7），没有严重级。修了 32 条，其中代码问题都补了测试；三条不修：A137、带参数标签的目标记为后续项，换算不成地址的方法登记在 MOS。最后几处小修没有再审</td></tr>
+          <tr><td class="numeric">2026-12-29</td><td>实现完成，待用户看过后收尾</td><td>三个功能分支都已推送，在本地合进各自的 <code>next</code>、没有推送；编号与改 Implemented 留给收尾</td></tr>
         </tbody>
       </table>
       </div>
