@@ -1,6 +1,7 @@
 import Demangling
 import MachOSwiftSection
-import SwiftInspection
+@_spi(Internals) import SwiftInspection
+@_spi(Internals) import SwiftSymbols
 
 extension AccessLevelRecovery {
     /// The level of a stored property of an `@objc @implementation` that left
