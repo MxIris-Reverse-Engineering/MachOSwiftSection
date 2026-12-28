@@ -66,18 +66,15 @@ package struct StoredPropertySymbols {
         self.otherSymbolsByName = otherSymbolsByName
     }
 
-    /// One of the symbols of the property's getter, setter and the like, and
-    /// the names of them all — a class's from its method descriptors where
-    /// nothing else is left.
-    fileprivate func accessors(ofPropertyNamed name: String) -> (node: NodeReference, symbolNames: [String])? {
-        guard let accessors = accessorsByName[name], let node = accessors.first?.node else { return nil }
-        return (node, accessors.map(\.symbolName))
-    }
-
-    /// What the image kept of the property apart from its accessors: its
-    /// property descriptor, its `read` accessor, or its field offset.
-    fileprivate func otherSymbol(ofPropertyNamed name: String) -> DemangledSymbol? {
-        otherSymbolsByName[name]
+    /// The tree of one of the property's symbols, and the names to judge it
+    /// by: its getter, setter and the like, a class's from its method
+    /// descriptors where nothing else is left; without any, its property
+    /// descriptor, its `read` accessor, or its field offset.
+    fileprivate func symbols(ofPropertyNamed name: String) -> (node: NodeReference, symbolNames: [String])? {
+        if let accessors = accessorsByName[name], let node = accessors.first?.node {
+            return (node, accessors.map(\.symbolName))
+        }
+        return otherSymbolsByName[name].map { ($0.demangledNode, [$0.name]) }
     }
 }
 
@@ -89,8 +86,8 @@ extension AccessLevelRecovery {
         in symbols: StoredPropertySymbols,
         isReachedThroughAnotherDeclaration: ([String]) -> Bool = { _ in false }
     ) -> (answer: Answer?, hasNarrowerSetter: Bool) {
-        guard let (node, symbolNames) = symbols.accessors(ofPropertyNamed: name) else {
-            return (accessLevel(ofStoredPropertyWithoutAccessors: symbols.otherSymbol(ofPropertyNamed: name)), false)
+        guard let (node, symbolNames) = symbols.symbols(ofPropertyNamed: name) else {
+            return (answerForAStoredPropertyWithoutSymbols, false)
         }
         let answer = accessLevel(ofMember: node, reachedThrough: symbolNames, isReachedThroughAnotherDeclaration: isReachedThroughAnotherDeclaration(symbolNames))
         return (answer, answer?.level == .public && hasNarrowerSetter(ofProperty: node, reachedThrough: symbolNames, isStoredVariable: isVariable))

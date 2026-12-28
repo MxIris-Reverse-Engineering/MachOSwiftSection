@@ -238,15 +238,10 @@ extension AccessLevelRecovery {
         node.outermostModuleName.map(symbols.hasDispatchThunks(ofModuleNamed:)) ?? false
     }
 
-    /// The level of a stored property none of whose accessors the member
-    /// lookup found. `symbol` is what the image kept of it instead, if
-    /// anything: its property descriptor, field offset or `read` accessor
-    /// (`SwiftSymbolIndexStore.storedPropertySymbols(for:node:in:)`).
-    package func accessLevel(ofStoredPropertyWithoutAccessors symbol: DemangledSymbol?) -> Answer? {
-        guard let symbol else {
-            return symbols.hasExportInformation ? Answer(.nonpublic, .noAccessorSymbol) : nil
-        }
-        return accessLevel(ofMember: symbol.demangledNode, reachedThrough: [symbol.name])
+    /// The level of a stored property the image has no symbol of: a public
+    /// one has an exported accessor it is read through.
+    var answerForAStoredPropertyWithoutSymbols: Answer? {
+        symbols.hasExportInformation ? Answer(.nonpublic, .noAccessorSymbol) : nil
     }
 
     /// The level of the one symbol: its member's, but not for an accessor
