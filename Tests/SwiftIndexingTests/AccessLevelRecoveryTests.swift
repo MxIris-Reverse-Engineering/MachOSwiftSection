@@ -188,6 +188,11 @@ struct AccessLevelRecoveryTests {
             }
             #expect(levels["NoncopyableBox.publicWrappedStored.set"] == nil, "\(build)")
         }
+        // The optimizer leaves its `read` accessor alone.
+        let levels = try await Self.levels(of: .optimized)
+        #expect(levels["NoncopyableBox.publicPrivateSetWrappedStored.set"] == .some(.nonpublic))
+        #expect(levels["NoncopyableBox.publicWrappedStored.set"] == nil)
+        #expect(levels["NoncopyableBox.publicWrappedConstant.set"] == nil)
     }
 
     @Test func aPropertyWithoutANarrowerSetterHasNoSetterLevel() async throws {
