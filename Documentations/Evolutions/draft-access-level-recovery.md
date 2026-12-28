@@ -365,7 +365,7 @@ struct AccessLevelFixture.PublicStruct {
      - `aLoadedImageTellsTheSameLevels`（装载进来的镜像与文件说法相同）
      - `aSpecializationKeepsTheLevelsOfTheGenericType`（`AccessLevelSpecializationTests`）
    - 验收：同上筛选通过；对 macOS 27.2 缓存的 SwiftUICore 各跑三次 `interface`，改动前后取最小耗时 → 变慢不超过 3%
-   - 证据：（Ultra）同一次运行通过。SwiftUICore 的 `interface` 两版交替各跑 6 次，最小墙钟 6.55 → 6.59 秒（+0.6%），用户态 8.24 → 8.33 秒（+1.1%）。
+   - 证据：（Ultra）同一次运行通过。SwiftUICore 的 `interface` 两版交替各跑 6 次，最小墙钟 6.40 → 6.56 秒（+2.5%），用户态 8.07 → 8.26 秒（+2.4%）。
 3. **interface 与命令行**（已完成） —— 改动地图里标 3 的行
    - 依赖：步骤 2
    - 行为（`AccessLevelInterfaceTests`）：
@@ -384,7 +384,7 @@ struct AccessLevelFixture.PublicStruct {
 
 C1. **检查点：拿苹果框架对答案**（已完成） —— 依赖：步骤 3、4
    - 验收：对 Combine、SwiftData、SwiftUICore（macOS 27.2 缓存）跑 `interface --emit-access-levels`，与 SDK 的 symbol graph 逐个比 → 公开接口里、在 `.tbd` 有导出符号的声明，没有一个印成 `internal`、`fileprivate` 或 `nonpublic`；没有导出符号的单独列出并说明原因；印成 `public` 而不在公开接口里的列出数量
-   - 证据：（Ultra）SDK 里公开、`.tbd` 有导出符号的声明：Combine 919 个里 903 个 `public`，SwiftData 404 个全是，SwiftUICore 2,082 个里 1,772 个，WidgetKit 140 个全是；其余都是没有级别的协议 witness，没有一个判成不公开。没有导出符号的里，SwiftUICore 有 2 个读成 `internal`（只编进调用方的函数，见非目标）。印成 `public` 的名字共 981、491、14,318、1,410 个。
+   - 证据：（Ultra）SDK 里公开、`.tbd` 有导出符号的声明：Combine 919 个里 903 个 `public`，SwiftData 404 个全是，SwiftUICore 2,082 个里 1,772 个，WidgetKit 140 个全是；其余都是没有级别的协议 witness，没有一个判成不公开。没有导出符号的里，SwiftUICore 有 2 个读成 `internal`（只编进调用方的函数，见非目标）。印成 `public` 的名字共 981、491、14,313、1,410 个。
 5. **文档**（已完成） —— 改动地图里标 5 的行
    - 依赖：检查点 C1
    - 行为：无（只改文档）
@@ -395,16 +395,16 @@ C1. **检查点：拿苹果框架对答案**（已完成） —— 依赖：步�
 
 都在 JHs-Mac-Studio-Ultra（M3 Ultra、macOS 27.2、Xcode 27.2）上测。
 
-- **全量测试**：`swift test --skip IntegrationTests`，退出码 0，3,120 条。
+- **全量测试**：`swift test --skip IntegrationTests`，退出码 0，3,121 条。
 - **渲染对比**：`run-rendering-ab-verification.py`，与切出分支时的 `next` 比，96 对逐字节一致：macOS 15.5 与 26.6 的归档缓存、iOS 15.5 到 26.5 的模拟器框架、进程内镜像。
-- **耗时**：SwiftUICore 的 `interface` 慢 0.6%（最小墙钟）。
+- **耗时**：SwiftUICore 的 `interface` 慢 2.5%（最小墙钟，6.40 → 6.56 秒）。
 - **四个系统框架里各级别的名字数**（interface）：
 
 | 框架 | `public` | `internal` | `fileprivate` | 不公开 | 没有级别 |
 |---|---|---|---|---|---|
 | Combine | 981 | 196 | 129 | 68 | 535 |
 | SwiftData | 491 | 109 | 43 | 383 | 116 |
-| SwiftUICore | 14,318 | 2,944 | 2,423 | 2,947 | 15,852 |
+| SwiftUICore | 14,313 | 2,945 | 2,423 | 2,946 | 15,852 |
 | WidgetKit | 1,410 | 295 | 127 | 647 | 192 |
 
 没有级别的多半是协议要求、枚举 case、协议 witness 与私有类型里的成员。

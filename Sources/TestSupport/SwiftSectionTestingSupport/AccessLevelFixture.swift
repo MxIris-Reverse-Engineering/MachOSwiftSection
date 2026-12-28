@@ -150,7 +150,14 @@ package enum AccessLevelFixture {
         public protocol PublicProtocol {
             var unjudgedRequirement: Int { get }
             func unjudgedRequirementMethod()
+        }
+        /// The optimizer leaves the thunk that enters the default
+        /// implementation alone, which is named after the requirement.
+        public protocol DefaultedProtocol {
             func methodWithDefault()
+        }
+        extension DefaultedProtocol {
+            @_alwaysEmitIntoClient public func methodWithDefault() {}
         }
         protocol InternalProtocol {
             func unjudgedRequirementMethod()
@@ -159,9 +166,6 @@ package enum AccessLevelFixture {
             func unjudgedRequirementMethod()
         }
         extension PublicProtocol {
-            /// The optimizer leaves the thunk that enters it as the protocol's
-            /// default implementation, which is named after the requirement.
-            @_alwaysEmitIntoClient public func methodWithDefault() {}
             public func publicExtensionMethod() { print("public", unjudgedRequirement) }
             @inline(never) func internalExtensionMethod() { print("internal", unjudgedRequirement) }
         }
