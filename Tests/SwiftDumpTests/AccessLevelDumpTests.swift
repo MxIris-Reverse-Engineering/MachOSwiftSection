@@ -7,6 +7,7 @@ import Semantic
 @testable import SwiftDump
 import SwiftDeclarationRendering
 @testable import SwiftSectionTestingSupport
+import SwiftSectionFixtureSupport
 
 /// The dump's `access: …` lines (evolution proposal `access-level-recovery`):
 /// the level and what it was read from, above every type, protocol, stored
