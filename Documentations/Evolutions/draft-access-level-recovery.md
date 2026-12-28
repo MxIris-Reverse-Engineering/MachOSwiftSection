@@ -93,10 +93,10 @@
 3. 属性或下标有 property descriptor 符号 → `public`，**不管它导不导出**。
 4. 占一个 vtable 槽位的类成员：method descriptor 导出，或 dispatch thunk 存在 → `public`；否则 → 第 6 条，**不看方法本体的符号**，因为没开 library evolution 的 `open` 类会把所有本体导出。属性里没有自己槽位的访问器（`init` 访问器）跟着 getter 判断。
 5. 其余成员，自己的任一符号导出 → `public`。
-6. 有符号而都不导出 → `internal`。镜像藏了导出时，只有类的实例属性、以及开了 library evolution 的类的 vtable 方法仍是 `internal`（它们若公开，必有第 3、4 条的痕迹），其余 → `nonpublic`。值类型的属性不行：`mutating get`、`~Copyable` 的容器或值，公开了也没有 property descriptor。
+6. 有符号而都不导出 → `internal`。镜像藏了导出时，只有开了 library evolution 的类里占 vtable 槽位的成员仍是 `internal`（它若公开，必有 dispatch thunk），其余 → `nonpublic`。没有 property descriptor 说明不了属性不公开：`mutating get`，容器或值是 `~Copyable`、`~Escapable`，公开了也没有。
 7. 存储属性一个访问器符号都没有（剥掉符号的镜像里，类的访问器先从 method descriptor 的名字找回来）：看类留下的字段偏移符号（`Wvd`）或 `~Copyable` 类型属性的 `read` 访问器，照第 2 至 6 条判断；连它们也没有 → `nonpublic`，因为公开的存储属性总有导出的 getter。
 
-`override`、`@objc` 成员与别的模块的声明只接受肯定的依据（第 2 至 5 条），落到第 6 条时不标。前两种经父类的 thunk 或 `objc_msgSend` 就能到达，自己的符号不导出说明不了问题；这与 `// not exported` 的豁免一致。后一种是编译器把 `@_alwaysEmitIntoClient` 的函数体复制进来的，复制品从不导出，原函数却是公开的；镜像没有声明那个模块的任何类型，就这样认。覆写与走 `objc_msgSend` 的成员没有自己的 method descriptor，所以在把方法本体全部导出的类里，本体导出也不算它们的依据。看类里 method descriptor 不导出的方法：本体导出，就是这样的类；本体不导出，就不是；一个这样的方法都没有，按「可能是」处理。
+`override`、`@objc` 成员与别的模块的声明只接受肯定的依据（第 2 至 5 条），落到第 6 条时不标。前两种经父类的 thunk 或 `objc_msgSend` 就能到达，自己的符号不导出说明不了问题；这与 `// not exported` 的豁免一致。后一种是编译器把 `@_alwaysEmitIntoClient` 的函数体复制进来的，复制品从不导出，原函数却是公开的；镜像没有声明那个模块的任何类型，就这样认；一个类型都没声明的镜像，看它导出的函数属于哪个模块。覆写与走 `objc_msgSend` 的成员没有自己的 method descriptor，所以在把方法本体全部导出的类里，本体导出也不算它们的依据。看类里 method descriptor 不导出的方法：本体导出，就是这样的类；本体不导出，就不是；一个这样的方法都没有，按「可能是」处理。
 
 ### 判断类型与协议
 
@@ -431,5 +431,6 @@ C1. **检查点：拿苹果框架对答案** —— 依赖：步骤 3、4
 | 2026-12-28 | 别的模块的函数不下否定结论 | 拿 Combine 对答案时发现，标准库的 `withTaskCancellationHandler` 被印成 `internal`：`@_alwaysEmitIntoClient` 的函数体会复制进调用方，复制品不导出 |
 | 2026-12-28 | 剥掉符号的镜像另补三处 | 审查发现：类的公开属性在 dump 里成了「不公开」，私有类型里的字段与类型被下了判断。改为从 method descriptor 的名字找回访问器，并看匿名上下文 |
 | 2026-12-28 | 特化的字段按泛型类型的名字去查 | 审查发现：没有符号带特化后的名字，公开属性全成了「不公开」 |
-| 2026-12-28 | 藏了导出时值类型的属性改判 `nonpublic` | 审查发现：`mutating get` 与 `~Copyable` 的公开属性也没有 property descriptor |
+| 2026-12-28 | 藏了导出时属性一律改判 `nonpublic`，占 vtable 槽位的除外 | 审查发现：`mutating get`、`~Copyable`、`~Escapable` 的公开属性也没有 property descriptor，类里的也一样 |
+| 2026-12-28 | C 导入类型的成员也不判断 | 镜像里的描述符只是副本，字段没有访问器不说明不公开 |
 | 2026-12-28 | 没有访问器的存储属性再看 `Wvd` 与 `read` | 类优化后仍留着字段偏移符号，能分出 `internal` 与 `fileprivate` |
