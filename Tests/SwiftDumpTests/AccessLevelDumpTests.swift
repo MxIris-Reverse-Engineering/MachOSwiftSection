@@ -92,6 +92,16 @@ struct AccessLevelDumpTests {
         }
     }
 
+    /// The header declares it, for everyone: that no accessor is left of its
+    /// fields says nothing.
+    @Test func aTypeImportedFromCIsNotJudged() async throws {
+        let lines = try await Self.dump(.resilient)
+        let header = try #require(lines.firstIndex { $0.hasPrefix("struct ") && $0.contains("NSEdgeInsets {") })
+        let end = try #require(lines[header...].firstIndex(of: "}"))
+        #expect(lines[header ..< end].contains { $0.hasPrefix("var top: ") })
+        #expect(!lines[(header - 1) ..< end].contains { $0.hasPrefix("// access") })
+    }
+
     @Test func theOptionOffDumpsWhatTheLinesWereAddedTo() async throws {
         for build in AccessLevelFixture.Build.allCases {
             let plain = try await Self.dump(build, printsAccessLevels: false)

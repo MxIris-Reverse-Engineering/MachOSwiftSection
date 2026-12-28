@@ -145,7 +145,7 @@ struct AccessLevelRecoveryTests {
                 #expect(levels["\(shape).\(member)"] != nil, "\(shape).\(member) was not indexed")
             }
         }
-        for name in ["InternalStruct", "PrivateStruct", "UnjudgedNested", "InternalProtocol", "PrivateProtocol", "PublicEnum.unjudgedCase", "PublicProtocol.unjudgedRequirement", "extension PublicProtocol.internalExtensionMethod", "extension Int.privateExtensionMethod", "publicGlobal", "internalGlobal", "privateFunction"] {
+        for name in ["InternalStruct", "PrivateStruct", "UnjudgedNested", "InternalProtocol", "PrivateProtocol", "PublicEnum.unjudgedCase", "PublicProtocol.unjudgedRequirement", "extension PublicProtocol.internalExtensionMethod", "extension Int.privateExtensionMethod", "publicGlobal", "internalGlobal", "privateFunction", "MoveOnlyOwner.publicToken", "MoveOnlyOwner.internalToken"] {
             #expect(levels[name] != nil, "\(name) was not indexed")
         }
     }
@@ -249,8 +249,8 @@ struct AccessLevelRecoveryTests {
         for shape in Self.shapes {
             #expect(levels["\(shape).publicStored"] == .some(.public), "\(shape)")
             #expect(levels["\(shape).publicComputed"] == .some(.public), "\(shape)")
-            // A value type's property can be public and have no descriptor.
-            #expect(levels["\(shape).internalStored"] == .some(shape == "PublicStruct" ? .nonpublic : .internal), "\(shape)")
+            // Only a slot in the vtable would have left a dispatch thunk.
+            #expect(levels["\(shape).internalStored"] == .some(shape == "OpenClass" ? .internal : .nonpublic), "\(shape)")
             #expect(levels["\(shape).privateMethod"] == .some(.fileprivate), "\(shape)")
         }
         // As these two are: neither a `~Copyable` type's properties nor a
@@ -301,6 +301,29 @@ struct AccessLevelRecoveryTests {
         #expect(levels["PrivateStruct.unjudged"] == .some(nil))
         #expect(levels["UnjudgedNested"] == .some(nil))
         #expect(levels["UnjudgedNested.unjudged"] == .some(nil))
+    }
+
+    // MARK: An image without types
+
+    /// The image declares no type to know its own module by; what it exports
+    /// tells it.
+    @Test func aLibraryOfFunctionsTellsItsOwnFromCopiedOnes() async throws {
+        let libraryURL = try FixtureCompiler.shared.dynamicLibrary(
+            named: "AccessLevelFunctions",
+            language: .swift,
+            source: """
+            public func publicFunction() { internalFunction(); print([1, 2]) }
+            @inline(never) func internalFunction() { print("internal") }
+            """,
+            arguments: ["-Onone"]
+        )
+        let indexer = SwiftDeclarationIndexer(in: try HostSlice.machOFile(at: libraryURL))
+        try await indexer.prepare()
+        #expect(indexer.allTypeDefinitions.isEmpty)
+        let levels = Dictionary(indexer.globalFunctionDefinitions.map { ($0.name, $0.accessLevel) }) { first, _ in first }
+        #expect(levels["publicFunction"] == .some(.public))
+        #expect(levels["internalFunction"] == .some(.internal))
+        #expect(levels["_finalizeUninitializedArray"] == .some(nil))
     }
 
     // MARK: The loaded image

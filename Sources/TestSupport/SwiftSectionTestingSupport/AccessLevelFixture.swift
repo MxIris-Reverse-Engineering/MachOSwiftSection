@@ -183,6 +183,7 @@ package enum AccessLevelFixture {
         open class ObjCClass: NSObject {
             @objc public dynamic var publicObjCStored: Int = Int.random(in: 0 ... 9)
             @objc dynamic var unjudgedObjCStored: Int = Int.random(in: 0 ... 9)
+            @objc public dynamic private(set) var publicObjCPrivateSetStored: Int = Int.random(in: 0 ... 9)
             @objc dynamic func unjudgedObjCMethod() { print("internal objc", unjudgedObjCStored) }
             @inline(never) func internalMethod() { print("internal") }
         }
@@ -198,6 +199,18 @@ package enum AccessLevelFixture {
         public struct HoldsMoveOnly: ~Copyable {
             public var publicMoveOnly = MoveOnly()
             var internalMoveOnly = MoveOnly()
+            public init() {}
+        }
+        /// A getter written for a `~Copyable` value has no slot in the vtable:
+        /// the `read` accessor made from it has.
+        open class MoveOnlyOwner {
+            public init() {}
+            public var publicToken: MoveOnly { MoveOnly() }
+            @inline(never) var internalToken: MoveOnly { MoveOnly() }
+        }
+        /// The image gets a descriptor of the C struct.
+        public struct HoldsImported {
+            public var publicInsets = NSEdgeInsets()
             public init() {}
         }
         public var publicGlobal: Int = Int.random(in: 0 ... 9)

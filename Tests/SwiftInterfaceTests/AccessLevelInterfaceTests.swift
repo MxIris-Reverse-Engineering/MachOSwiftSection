@@ -151,6 +151,20 @@ struct AccessLevelInterfaceTests {
         }
     }
 
+    /// The declaration of a class as Objective-C sees it prints its Swift
+    /// members on a path of its own.
+    @Test func aClassPrintedFromItsObjectiveCSideKeepsTheComments() async throws {
+        var printConfiguration = SwiftDeclarationPrintConfiguration()
+        printConfiguration.printAccessLevel = true
+        let builder = try SwiftInterfaceBuilder(configuration: .init(printConfiguration: printConfiguration), eventHandlers: [], in: AccessLevelFixture.machOFile(.resilient))
+        try await builder.prepare()
+        let definition = try #require(builder.indexer.objcImportedClassDefinition(named: "_TtC18AccessLevelFixture9ObjCClass"))
+        let lines = try await builder.printer.printObjCImportedClassDefinition(definition).string.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+        let index = try #require(lines.firstIndex { $0.contains("var publicObjCPrivateSetStored: ") }, "\(lines.joined(separator: "\n"))")
+        #expect(lines[index].contains("public "))
+        #expect(lines[index - 1] == "// setter: not public")
+    }
+
     @Test func theHeaderSaysWhatPublicMeans() async throws {
         let machO = try AccessLevelFixture.machOFile(.resilient)
         func header(explainsAccessLevels: Bool) -> String {
