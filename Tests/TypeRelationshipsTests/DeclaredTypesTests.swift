@@ -3,6 +3,7 @@ import MachOFoundation
 import MachOKit
 import MachOSwiftSection
 import ObjCIndexing
+import OrderedCollections
 @_spi(Support) import SwiftIndexing
 import SwiftSectionFixtureSupport
 import SwiftSectionTestingSupport
