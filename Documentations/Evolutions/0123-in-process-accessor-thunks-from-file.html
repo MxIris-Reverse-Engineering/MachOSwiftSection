@@ -576,7 +576,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <li><strong>关联类型没化简到底</strong>：文件一侧停在 <code>PickerOption&lt;…&gt;.PickerContent._IdentifiedView</code>，运行时能再化简一步；离线 interface 同样如此。原因有两个：参数只遵循一个协议时成员不带协议名（thunk 里拼出的也不带），按遵循记录查不到；离线展开之后不再回头看里层刚变具体的成员。</li>
     <li><strong>别的文件的缓存没有主人</strong>：读 thunk 途中按依赖文件的键建的表（例如 SwiftUICore 的导出名表）留到进程结束或宿主主动清理，每个文件至多一份，离线读法同样如此。要让注册表能列出「这段时间里新建的条目」，得改 MachOKitExtensions 并发版，和 0120 留下的「晚注册的组」一起做。</li>
     <li><strong>从内存读指令</strong>：加密的 app、没有缓存文件的系统要靠它，等有真实需求再做。</li>
-    <li><strong>只有不可拷贝类型的镜像读不出类型</strong>：它们全在 <code>__swift5_types2</code> 段，<code>typeContextDescriptors</code> 找不到 <code>__swift5_types</code> 就抛错。写夹具时碰到，基线上就有，与本提案无关。</li>
+    <li><strong>只有不可拷贝类型的镜像读不出类型</strong>：它们全在 <code>__swift5_types2</code> 段，<code>typeContextDescriptors</code> 找不到 <code>__swift5_types</code> 就抛错。写夹具时碰到，基线上就有，与本提案无关；已另行修好，随 0.30.0 发版。</li>
     <li><strong>app 内嵌框架的默认搜索路径</strong>：0120 留下的后续项，与本提案无关，仍未做。</li>
   </ul>
 </section>

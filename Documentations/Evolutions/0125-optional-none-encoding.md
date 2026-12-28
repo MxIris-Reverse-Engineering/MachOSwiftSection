@@ -458,8 +458,8 @@ C1. **检查点：真实框架上没有一个答错** —— 依赖：步骤 2�
 - **多 payload 枚举的取值**：规则在 `GenEnum.cpp:5850`，spare bit 掩码 `__swift5_mpenum` 里有；届时 `FixedByte.bitMask` 会出现不是 `0xFF` 的值，接口不用改；但它的取值不是连续整数，`extraInhabitantPattern(at:)` 文档里「第 k 个是起点加 k」那句要跟着改。等反编译器碰到真实例子再做。
 - **x86_64**：类引用那一行的步长改成 2 即可，等有人要。
 - **给可选字段打印 `nil` 的字节**：等反编译器用下来觉得有用，再加进 `--emit-type-layout`。
-- **没有 field descriptor 的 struct，字段照样会被读**：用 `-disable-reflection-metadata` 编的镜像里，描述符的 field descriptor 是空指针，`fieldDescriptor(in:)` 会把描述符自己的字节当成记录读。新接口已经拒绝这种类型；`dump` 等别处的读取是老问题，另行处理。
-- **只有不可复制类型的镜像，一个类型都读不出**：编译器把 `~Copyable` 类型的记录放进 `__swift5_types2`，而读取类型列表时先要求有 `__swift5_types`，没有就抛 `sectionNotFound`，两个节都不读了（`MachOFile+Swift.swift:50`、`MachOImage+Swift.swift:50`）。老问题，写测试时遇到，另行处理。
+- **没有 field descriptor 的 struct，字段照样会被读**：用 `-disable-reflection-metadata` 编的镜像里，描述符的 field descriptor 是空指针，`fieldDescriptor(in:)` 会把描述符自己的字节当成记录读。新接口已经拒绝这种类型；布局引擎其余的入口 2026-12-28 起也报不知道（`.fieldRecordsUnavailable`）；`dump` 等别处的读取是老问题，另行处理。
+- **只有不可复制类型的镜像，一个类型都读不出**：编译器把 `~Copyable` 类型的记录放进 `__swift5_types2`，而读取类型列表时先要求有 `__swift5_types`，没有就抛 `sectionNotFound`，两个节都不读了（`MachOFile+Swift.swift:50`、`MachOImage+Swift.swift:50`）。老问题，写测试时遇到；已另行修好，随 0.30.0 发版。
 - **重名的私有类型会用错布局记录**：剥掉符号的镜像里，两个文件各有一个同名私有类型、其中一个有整体布局记录时，另一个也会用上那条记录。新接口已经拒绝重名的类型；`typeLayout` 与 `fieldLayout` 对非泛型 struct 和枚举仍会这样，是老问题，没有见到真实例子。
 - **编译器缺陷存档：可选的 `unowned(unsafe)` 引用**：Swift 6.4.2（Xcode 27.2，arm64，`-Onone`）上，泛型代码写出的 `nil` 会被具体类型的代码当成「有值」。这里只存复现与依据，没有对外提交；要不要给 Swift 提 issue 由用户以后决定。
 

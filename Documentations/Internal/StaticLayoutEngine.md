@@ -182,7 +182,7 @@ Value-generic / pack（阶段 6）由 `ValueGenericAndPackLayoutTests` 验证：
 | pattern 内嵌套 expansion / count 未具体绑定的 expansion | 展开只处理 count 已替换为具体 `.pack` 的 expansion；残留 expansion 在 tuple 布局处按 `genericParameterUnsubstituted` 降级 | 边角，按字段降级 |
 | 无 builtin descriptor 的 multi-payload enum / C 类型 | 编译器未对该类型 emit builtin（如反射裁剪、未被反射性引用） | 罕见，按字段降级 |
 | 关联类型 witness 缺失的 `dependentMemberType` | 已可解（见「已落地」的阶段 7）；仅当 conformance 的 `__swift5_assocty` 记录不在依赖闭包内（反射被裁剪）时才降级 | 罕见残留，按字段降级 |
-| 反射元数据被整体裁剪的二进制 | 无 field descriptor 可读，引擎无从下手 | 本质如此 |
+| 反射元数据被整体裁剪的二进制 | 无 field descriptor 可读，引擎无从下手；别的镜像拿它的类型当字段时，该字段报 `fieldRecordsUnavailable`（此前被当成 0 字节），见 [`StaticTypeLayoutResolver`](Modules/SwiftLayout/StaticTypeLayoutResolver.md#没有字段记录的类型) | 本质如此 |
 | `opaqueType` / `silBoxType` | **防御性兜底，字段描述符不会直接出现**（实测）：同模块 `var x: some P = …` 合法但编译器在 field descriptor 里直接解糖为底层类型（`-enable-library-evolution` 下同样）；引用其他声明的 opaque 返回值作存储属性被编译器拒绝（"involving the 'some' return type of another declaration"）。间接出场只在 `__swift5_assocty` 的 witness 串里（如 SwiftUI `Body`），属 assocty 阶段的后续问题；silBox 是逃逸闭包捕获盒子的 SIL 类型，正常字段不出现 | 兜底，按字段降级 |
 
 > **系统框架实测（5 个框架、5416 个非泛型类型、10954 字段）**：阶段 7 三项修复后总字段降级率从 **10% 降到 4%**。清零的类别：`unsupportedTypeKind` 122 → 0（关联类型 114 + 扩展存在类型 7 + `Builtin.RawUnsafeContinuation` 1）、嵌套类型丢父链导致的 `typeDescriptorNotFound` 279 → 13；连带级联 `precedingFieldUnresolved` 704 → 276。

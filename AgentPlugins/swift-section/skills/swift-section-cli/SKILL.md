@@ -422,7 +422,8 @@ the class's or protocol's `NS_SWIFT_NAME(...)` / `NS_REFINED_FOR_SWIFT` on a lin
   spelling that is always legal.
 - **`Field offset: unknown (<reason>)`** is the layout engine declining to guess, and the
   reason names what it could not resolve. It is distinct from the flag being off (which emits
-  nothing at all).
+  nothing at all). `no field records for X` means the image declaring `X` was built without
+  reflection metadata: its layout is not in the binary, and no search path brings it back.
 - **A generic type printed with unresolved fields** is expected when no arguments were
   supplied: an unconstrained `T` has no layout until it is bound. Class-bound parameters and
   parameter metatypes do resolve unspecialized.

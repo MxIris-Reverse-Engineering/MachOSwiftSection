@@ -153,6 +153,17 @@ public final class ImageUniverse<MachO: MachOSwiftSectionRepresentableWithCache>
         return typeIndex[qualifiedTypeName]
     }
 
+    /// The layout an image in scope records of a C type, looked for in all of
+    /// them. Every image storing such a type records it, and the same; the one
+    /// ``resolveType(byQualifiedTypeName:)`` finds need not, when it only names
+    /// the type and was built without reflection metadata.
+    func recordedLayout(ofImportedTypeNamed qualifiedTypeName: String) -> StaticTypeLayout? {
+        for position in 0 ... dependencyMachOs.count {
+            if let layout = image(atResolutionPosition: position)?.builtinLayoutIndex.layout(forTypeName: qualifiedTypeName) { return layout }
+        }
+        return nil
+    }
+
     /// Why ``resolveType(byQualifiedTypeName:)`` resolved `qualifiedTypeName`
     /// to nothing: no image in the closure defines it, or one image defines
     /// two types the name does not tell apart.

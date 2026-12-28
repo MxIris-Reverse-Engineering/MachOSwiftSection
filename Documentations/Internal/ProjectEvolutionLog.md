@@ -4164,6 +4164,17 @@
 - **落地模块**：`MachOSwiftSection`（`MachOFile+Swift.swift`、`MachOSwiftSectionError`）。
 - **对应版本**：0.30.0 之后，未发版
 
+## 190. 没有字段记录的类型不再当成 0 字节
+
+- **时间段**：2026-12-28，`fix/layout-without-field-records`。在 JHs-Mac-Studio 上写，在 JHs-Mac-Studio-Ultra 上测。
+- **动机**：核对 issue #147（`Binding<Decimal>` 少算 4 字节，0.30.0 已修好）时发现，依赖里有用 `-disable-reflection-metadata` 编的库，它的 struct 被算成 0 字节，后面的字段偏移全错而没有提示；多 payload 的 enum、`@objc` enum 与先在那里找到描述符的 C struct 同样如此。
+- **关键决策**：
+  - **报不知道，不猜**：新增 `LayoutUnknownReason.fieldRecordsUnavailable`。没有 payload 的普通 enum 本来碰巧算对，但与 `@objc` enum 分不开，也报不知道。
+  - **有别的依据就用**：空 struct 看描述符里的字段个数，父类看类对象里的实例大小，C 类型看范围内任何一个镜像的整体记录。
+- **落地模块**：`SwiftLayout`；`SwiftDeclarationRendering` 多一句原因的文字。
+- **关联文档**：[`StaticTypeLayoutResolver`](Modules/SwiftLayout/StaticTypeLayoutResolver.md#没有字段记录的类型)。
+- **对应版本**：0.30.0 之后，未发版
+
 ## 维护约定
 
 1. **每个非平凡批次结束时必须在本文追加/更新一节**（新工作弧新增一节；延续既有弧则在该节
