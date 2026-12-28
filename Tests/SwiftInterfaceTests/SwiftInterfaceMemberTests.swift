@@ -262,7 +262,7 @@ struct SwiftInterfaceMemberTests {
         let kind = AnnotationRegion.Kind.member("$s4Demo3BoxV")
         #expect(kind.rawValue == "member.$s4Demo3BoxV")
         #expect(kind.memberIdentifier == "$s4Demo3BoxV")
-        #expect(AnnotationRegion.Kind.attachedMacro("Observable").memberIdentifier == nil)
+        #expect(AnnotationRegion.Kind.attachedMacro(.observable).memberIdentifier == nil)
     }
 
     @Test("a key a region cannot carry leaves its member unmarked")
