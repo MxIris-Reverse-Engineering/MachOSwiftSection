@@ -531,7 +531,7 @@ Release note 要写：`swift-section members`；`interface --type`；成员标�
 
 C1. **检查点：搬迁等价** —— 依赖：步骤 4
    - 验收：五个镜像的条目、定义序列与接口文本，对照步骤 1 的基准 → 没有差异；载入三个镜像的时间与内存与改前相差不超过 5%
-   - 证据：五个镜像、两种读取器的条目、定义与接口文本，`diff -rq` 没有差异（MacBook，26B131）。载入时间与内存：待量
+   - 证据：五个镜像、两种读取器的条目、定义与接口文本，`diff -rq` 没有差异（MacBook，26B131）。载入 Foundation、AppKit、SwiftUI，改前改后各跑七次、交替着跑：CPU 14.9 秒对 14.9 秒，堆 123.9 MB 对 123.5 MB，进程占用 273.4 MB 对 274.2 MB
 
 5. **修：漏印与重复印** —— `SwiftInterfaceEntryCatalog+Definitions.swift`、`SwiftDeclarationIndexer.swift`
    - 依赖：C1
@@ -596,7 +596,7 @@ C2. **检查点：成员列表与接口一致** —— 依赖：步骤 5、8
       - 去掉合成 accessor 的选项下，属性的区域仍能对上 getter 与 setter
       - 不开时输出逐字节不变
     - 验收：AppKit 全部类的头文件，开与不开各印一遍，去掉标记后比较 → 逐字节相同
-    - 证据：`ObjCMemberRegionTests` 对 AppKit 的全部类、分类与协议各印两遍，去掉标记后逐字节相同；去掉合成 accessor 时属性的区域仍对得上 getter 与 setter。退出码 0
+    - 证据：`ObjCMemberRegionTests` 对 AppKit 的全部类、分类与协议各印两遍，去掉标记后逐字节相同；去掉合成 accessor 时属性的区域仍对得上 getter 与 setter。退出码 0；平时只抽十六分之一的类，设 `OBJC_SECTION_EVERY_APPKIT_CLASS` 才跑全部
 
 C3. **检查点：文本与成员互相找得到** —— 依赖：步骤 9、10
     - 验收：AppKit 与 SwiftUI 的每个条目，由区域的键查成员列表、再由成员查回区域 → 两边都没有落空的
@@ -610,7 +610,7 @@ C3. **检查点：文本与成员互相找得到** —— 依赖：步骤 9、10
       - 本镜像的分类跟着类走，别的镜像的类单独列
       - 从 C 导入的类型也在列
     - 验收：AppKit 与 SwiftUI 的列表，对照 `__objc_classlist` 与 `__swift5_types` 的条数扣掉配对数 → 相等；关系表增加的内存不超过 5%
-    - 证据：`DeclaredTypesTests` 全过，含 AppKit、SwiftUI 与 CoreTransferable 三个系统镜像：列表条数等于两张类型表的条数减去配对数，分类也一条不少不多。关系表的内存：待量
+    - 证据：`DeclaredTypesTests` 全过，含 AppKit、SwiftUI 与 CoreTransferable 三个系统镜像：列表条数等于两张类型表的条数减去配对数，分类也一条不少不多。关系表随 RV 载入三个镜像一起量：堆 123.9 MB 对 123.5 MB，没有增加
 
 12. **找声明镜像** —— `RelatedType+DeclaringImage.swift`、`RelationshipGraphLoader`
     - 依赖：无
@@ -659,7 +659,7 @@ C3. **检查点：文本与成员互相找得到** —— 依赖：步骤 9、10
 - **成员列表带上类的 initializer（`…fc`）**：声明模型的 `constructors` 从没有人填，子类调用的那个函数因此不在列表里，也不在 ABI 比较里。录基准时五个镜像都是 0 条。要先让索引收它，并想好 ABI 快照怎么变，单独做。
 - **带约束的 extension 里声明的类型，它的 extension 归回自己的条目**：符号与描述符对这种类型的写法不同，条目目录按写法比较，本镜像给它写的 extension 因此另成一条（RV 一直如此，整份 interface 不漏也不重）。改成按「同一声明」比较会动侧边栏的条目，单独做。
 - **RV 的 `callers` / `callees` 认带参数标签的目标**：文档以 `updateOutputs(at:)` 为例，实际按不带标签的名字比较，一律报找不到，改之前就这样。库现在给得出带标签的名字，线上消息要多带一个字段。
-- **MOS 的「去掉合成 accessor」一条测试挑错样本**：`stripSynthesizedMethodsRemovesSetters` 找「属性名对得上 `setX:`」的类时不排除只读属性，在 macOS 27.3（26B131）上挑中 `NSProcessInfo.arguments` 旁边手写的 `setArguments:`，那本来就不该去掉。改动前就这样，单独修。
+- **MOS 的「去掉合成 accessor」一条测试偶发红**：`stripSynthesizedMethodsRemovesSetters` 取索引器列出的第一个「有 `setX:` 方法」的类，而 `classNames` 来自字典，次序每次运行都不同；抽中只读属性旁边手写的 setter（`NSProcessInfo.arguments`）就红，那本来就不该去掉。改动前的提交上反复跑，第 7 次变红。测试该排除这类属性，单独修。
 - **成员带上签名**：名字之外给出整行声明，宿主就不必先打印接口。先看等着用的宿主需不需要。
 
 ## 决策日志
