@@ -166,6 +166,8 @@ struct StaticFieldLayoutBackend {
             return "preceding field unresolved"
         case .foreignTypeFieldOffsetsUnavailable:
             return "C-imported type; field offsets not derivable from reflection"
+        case .fieldRecordsUnavailable(let qualifiedTypeName):
+            return "no field records for \(qualifiedTypeName)"
         case .sizeOverflow:
             return "size exceeds what any value can take"
         }

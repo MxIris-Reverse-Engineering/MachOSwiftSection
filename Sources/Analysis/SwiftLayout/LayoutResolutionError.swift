@@ -40,6 +40,10 @@ public enum LayoutUnknownReason: Sendable, Hashable {
     /// per-field offset is derivable; only the builtin whole-type layout is
     /// authoritative.
     case foreignTypeFieldOffsetsUnavailable
+    /// The type's fields or cases were not recorded, so neither its size nor
+    /// what it stores is known: its image was built without reflection
+    /// metadata, and no image in scope records the layout of the whole type.
+    case fieldRecordsUnavailable(qualifiedTypeName: String)
     /// An offset or the size does not fit an `Int`, or a value takes more
     /// than an address space holds (`BasicLayout.maximumValueSize`): only a
     /// malformed binary names such a type.
