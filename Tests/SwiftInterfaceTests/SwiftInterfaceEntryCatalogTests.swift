@@ -157,8 +157,9 @@ struct SwiftInterfaceEntryCatalogTests {
         let container = try #require(image.builder.indexer.allTypeDefinitions.keys.first { $0.name == "\(Self.moduleName).Container" })
         let containerEntries = catalog.entries(for: container)
         #expect(containerEntries.map(\.subjectKind) == ["type"])
-        // `extension Container` and `extension Container where Element == Int`.
-        #expect(containerEntries.flatMap(catalog.definitions(of:)).filter { $0.description == "extension \(Self.moduleName).Container" }.count == 2)
+        // `extension Container where Element == Int`; the members of an
+        // unconstrained one are the type's own.
+        #expect(containerEntries.flatMap(catalog.definitions(of:)).filter { $0.description == "extension \(Self.moduleName).Container" }.count == 1)
 
         let importedType = try #require(image.builder.indexer.allTypeDefinitions.keys.first { $0.name == "__C.ComparisonResult" || $0.name == "__C.NSComparisonResult" })
         #expect(catalog.entries(for: importedType).map(\.subjectKind) == ["type", "typeExtension", "conformance"])

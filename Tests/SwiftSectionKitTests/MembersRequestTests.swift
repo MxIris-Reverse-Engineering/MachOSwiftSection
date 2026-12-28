@@ -36,16 +36,18 @@ struct MembersRequestTests {
         let ownGroup = try #require(result.groups.first)
         #expect(ownGroup.title == nil)
         let ownNames = Set(ownGroup.members.map(\.name))
-        #expect(ownNames.isSuperset(of: ["init(stored:)", "double(by:)", "stored"]), "\(ownNames)")
+        // An unconstrained extension of the type's own module leaves no trace:
+        // `makeDefault()` is one of the type's own.
+        #expect(ownNames.isSuperset(of: ["init(stored:)", "double(by:)", "stored", "makeDefault()"]), "\(ownNames)")
         let titles = result.groups.dropFirst().map(\.title)
-        #expect(titles.contains("extension \(Self.moduleName).Plain"), "\(titles)")
-        #expect(titles.contains("extension \(Self.moduleName).Plain: Swift.CustomStringConvertible"), "\(titles)")
+        #expect(titles == ["extension \(Self.moduleName).Plain: Swift.CustomStringConvertible"])
         #expect(!result.groups.flatMap(\.members).contains { $0.name.hasPrefix("nestedOnly") }, "a nested type's members are its own")
     }
 
     @Test("a class Objective-C knows is listed on both sides, one with no class object as well", arguments: [
         ("Panel", "MFPanel", "-[MFPanel presentWithAnimated:]", "swiftOnly()"),
-        ("GenericPanel", "_TtC\(moduleName.count)\(moduleName)12GenericPanel", "-[_TtC\(moduleName.count)\(moduleName)12GenericPanel refresh]", "refresh()"),
+        // The Objective-C headers name it so too.
+        ("GenericPanel", "\(moduleName).GenericPanel<A>", "-[\(moduleName).GenericPanel<A> refresh]", "refresh()"),
     ])
     func bothSides(typeName: String, objcName: String, objcSymbolName: String, swiftMemberName: String) async throws {
         let results = try await Self.document(of: typeName).results
