@@ -113,7 +113,7 @@ package enum AccessLevelFixture {
 
     package static var source: String {
         """
-        import ObjectiveC
+        import Foundation
         public struct PublicStruct {
         \(members(isClass: false))
         }
