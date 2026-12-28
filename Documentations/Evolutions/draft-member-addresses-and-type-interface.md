@@ -32,10 +32,10 @@ RV 能只看一个类型：把它的声明、extension 与协议遵守一起印�
   - 本镜像声明的类型，它的 extension 与协议遵守并进类型自己的条目。从 C 导入的类型例外：镜像里只有一份描述符拷贝，这个镜像给它写的 extension 与遵守另成条目，Clang importer 合成的遵守留在类型条目里（`typeEntryExtensionDefinitions(of:)`、`listedConformanceDefinitions(for:)`、`isSynthesizedByClangImporter(_:)`）。
   - 只用分类采纳 Objective-C 协议、又没有别的遵守记录的类，单独成条目。
 - **一个条目印什么**：`printedDefinitions(for:)`（`RVS:958`）给出有序的五种定义（类型、协议、extension、`@objc` 协议、分类遵守）；协议的默认实现按 `printsDefaultImplementationExtensionsAfterDeclaration` 决定由打印器带出还是另外印。用户做的泛型特化不在索引器里，RV 按自己的缓存找。
-- **读代码得出的三处不一致**（没有运行验证，步骤 1 录基准时逐条确认）
-  1. 协议遵守条目只认名字是类型的（`listedConformanceDefinitions(for:)` 开头的 `guard`），挂在别的名字上的一条都不列。
-  2. 从 C 导入的类型若同时有本镜像写的遵守与分类遵守，分类遵守在类型条目与遵守条目里各印一次。
-  3. 声明在 extension 里的协议，它的默认实现要等索引过才齐（`SwiftInterfaceBuilder.indexedDefaultImplementationExtensions(of:)` 的注释写明了原因），RV 取定义时没有先索引，第一次看可能少一块。
+- **两处不一致**（步骤 1 在 Foundation、AppKit、SwiftUI、SwiftUICore 与 libswiftCore 上录基准时确认，macOS 26B131，两种读取器结果相同）
+  1. 声明在 extension 里的协议，它的默认实现要等索引过才齐（`SwiftInterfaceBuilder.indexedDefaultImplementationExtensions(of:)` 的注释写明了原因），RV 取定义时没有先索引，第一次看少一块。五个镜像里有两个协议如此，都在 SwiftUICore：`TextRenderer` 与 `CAFilterProvider`。
+  2. 同一个嵌套类型有几条类型记录时，索引器把它挂到父类型下几次，父类型就印它几遍，整份 interface 也一样。只有 libswiftCore 有这样的类型，共 15 处，例如 `Dictionary.Iterator` 有五条记录。
+  - 归组规则本身没有漏印：五个镜像里，整份 interface 印的每一块都有条目印它。
 - **成员地址现在怎么算**：RV 的 `memberAddresses(for:)`（`RVS:1163`）逐类收 `functions`、`staticFunctions`、`constructors`、`allocators`、变量与下标的每个 accessor，地址写成十六进制字符串。`MachORepresentableWithCache.address(forOffset:)`（MachOKitExtensions）给的就是没有加 slide 的虚拟地址，cache 里的镜像已经加回 shared region 起点，库里直接交出数值即可。
 - **Objective-C 一侧**：`RuntimeObjCSection.memberAddresses(for:)` 从 `classInfoChain` / `protocolInfo` / `categoryInfo` 取方法的 IMP，再按 getter、setter 的 selector 配属性；类方法与实例方法分两张表，因为 `-description` 与 `+description` 会重名。没有实现的方法（协议要求）不列。
 - **`SwiftDefinedObjCProtocols`**：协议记录 `flags` 的 bit 0（`ProtocolDescriptorFlags::IsSwift`）或旧式名字 `_TtP…_`，任一成立就是 Swift 写的；同名协议可能有两条记录，所以每条都要看。MOS 的索引器只留最后一条，拿不到这个事实。
@@ -52,7 +52,7 @@ RV 能只看一个类型：把它的声明、extension 与协议遵守一起印�
 
 **RV 的归组规则原样搬。** 包括从 C 导入的类型的例外、`@objc` 协议带着自己的 extension、分类遵守的归属与导出过滤。宿主自己的东西不搬：显示名、图标、属性标记、用户做的泛型特化。特化出来的类型由宿主直接把定义交给库，照样能打印、能列成员。
 
-**先等价搬迁，再修不一致。** RV 换上条目目录之后，条目列表与接口文本必须与基准逐字节相同；对上之后，再修「前期调研」列出的三处，每处先有变红的测试。
+**先等价搬迁，再修不一致。** RV 换上条目目录之后，条目列表与接口文本必须与基准逐字节相同；对上之后，再修「前期调研」列出的两处，每处先有变红的测试。
 
 **成员列表从条目的定义算，直接算对。** 接口里印出来的成员，列表里都有；另外还列出默认折叠掉的宏生成成员，因为它们有真实的代码。每个成员带名字、种类、是否静态、所在的定义，以及一到多份实现：函数一份，变量与下标每个 accessor 一份，类的 `deinit` 两份（释放入口与用户写的函数体）。同一地址的几个成员都列出来，地址只是属性，不当身份。
 
@@ -60,7 +60,7 @@ RV 能只看一个类型：把它的声明、extension 与协议遵守一起印�
 
 **成员在文本里的范围用标记给出，默认关闭。** 两个打印器各加一个开关，打开后每个成员连同它上面的注释包进一个 `AnnotationRegion`，种类里带成员的键，与成员列表里的键是同一个字符串。不开时输出逐字节不变。
 
-**键由所属条目与符号名组成。** 同一个条目里，键取成员第一个符号的 mangled 名，Objective-C 取 `-[类 selector]` 或属性名；没有代码的字段与枚举 case 取名字。跨条目比较时由宿主加上条目。
+**键由所在的那块定义与符号名组成。** 同一块定义里，键取成员第一个函数符号的 mangled 名，Objective-C 取 `-[类 selector]` 或属性名；没有代码的字段与枚举 case 取名字。跨块比较时由宿主加上是哪一块：协议的一个默认实现满足两条要求时，类型的两块遵守都会列它。
 
 **类型列表从关系图取。** 图里已经知道一个镜像声明了哪些 Objective-C 与 Swift 类型、哪两个是同一个。补上嵌套关系与分类归属，就能给出一份合并的列表；排序、分组、显示名、图标留给宿主。
 
@@ -68,8 +68,8 @@ RV 能只看一个类型：把它的声明、extension 与协议遵守一起印�
 
 **命令行：**
 
-- `swift-section members <类型>`：列出一个类型在指定镜像里的成员与地址，Swift 与 Objective-C 两面都列，按所在的定义分组；`--member <文字>` 只留名字里含它的，`--json` 与 `--output-path` 同其他命令。没有实现的成员（协议要求、字段）不列。
-- `swift-section interface --type <类型>`：只印这个类型的条目，其余选项照旧。它在这个镜像里只是 Objective-C 类、又没有 Swift extension 时报错，并指向 `objc interface`。`--type` 与 `--header` 这类整份选项可以同用。
+- `swift-section members <类型>`：列出一个类型在指定镜像里的成员与地址，Swift 与 Objective-C 两面都列，按所在的定义分组；`--member <文字>` 只留名字里含它的，`--json` 与 `--output-path` 同其他命令。没有实现的成员（协议要求、字段）不列。一个类两种语言都认识时，两面各成一段。
+- `swift-section interface --type <类型>`：只印这个类型的条目，不带 import 与全局量，其余选项照旧。它在这个镜像里只是 Objective-C 类、又没有 Swift extension 时报错，并指向 `objc interface`。`--type` 与 `--header` 这类整份选项可以同用。
 
 ### 非目标
 
@@ -90,21 +90,24 @@ RV 能只看一个类型：把它的声明、extension 与协议遵守一起印�
 | MSS `Sources/Output/SwiftInterface/Entries/SwiftDeclarationPrinter+Entries.swift` | 新增 | 打印一块定义、打印一串定义（空的不占空行、分类遵守走导出过滤） | RV 与命令行共用 | 3 |
 | MSS `SwiftInterfaceBuilder` | 修改 | 分类遵守的导出判断改用条目目录里的那份 | 同一规则不写两遍 | 3 |
 | RV `RuntimeSwiftSection` | 修改 | `allObjects()` 把条目换成 `RuntimeObject`；删掉 `InterfaceDefinitionName`、`PrintedDefinition` 与归组的私有函数 | 改用库 | 4 |
-| MSS `Sources/Output/SwiftInterface/Members/SwiftInterfaceMember.swift` | 新增 | 成员与它的实现；从一块定义收成员 | 成员列表 | 6 |
-| MOS `Sources/ObjCIndexing/ObjCMember.swift` | 新增 | 类、协议、分类的成员与实现地址 | Objective-C 的成员归这个库 | 7 |
+| MSS `Sources/Output/SwiftInterface/Members/`：`SwiftInterfaceMember.swift`、`SwiftInterfaceDefinition+Members.swift`、`NodeReference+DeclaredParameterLabels.swift` | 新增 | 成员与它的实现；从一块定义收成员；带参数标签的名字 | 成员列表 | 6 |
+| MSS `Sources/Declaration/SwiftDeclaration/Model/Members/MemberIdentifier.swift` | 新增 | 成员的键 | 打印器与成员列表共用 | 6、9 |
+| MOS `Sources/ObjCIndexing/ObjCInterfaceMember.swift`、`Sources/ObjCDeclarationRendering/ObjCMemberIdentifier.swift` | 新增 | 类、协议、分类的成员与实现地址；成员的键 | Objective-C 的成员归这个库 | 7 |
 | MOS `ObjCInterfaceIndexer` | 修改 | `isSwiftDefinedProtocol(named:)`：走查时每条协议记录都看 | 取代 RV 的 `SwiftDefinedObjCProtocols` | 7 |
 | RV `RuntimeSwiftSection` / `RuntimeObjCSection` · `memberAddresses(for:memberName:)` | 修改 | 改查两个库，只留名字过滤与转换 | 列表与接口一致 | 8 |
+| MSS `SwiftDeclarationIndexer` | 修改 | 一个类型的几条记录只挂到父类型下一次 | 重复印 | 5 |
 | RV `SwiftDefinedObjCProtocols.swift` | 删除 | 由 MOS 回答 | 不留两份 | 8 |
 | RV `MemberAddressMatching.swift` | 修改 | 认得 `deinit` 两种实现，不当成变量 | 新增的种类 | 8 |
 | MSS `SwiftDeclarationPrintConfiguration.marksMembers`、`AnnotationRegionKind+Member.swift` | 新增 | 开关与 `AnnotationRegion.Kind.member(_:)` | 成员范围 | 9 |
-| MSS `SwiftDeclarationPrinter.swift`、`+Members.swift`、`+ObservableMacro.swift` | 修改 | 成员、字段、枚举 case、`deinit`、关联类型各包一层 | 同上 | 9 |
-| MOS `ObjCInterfaceBuilder`、`ObjCDump+SemanticString.swift` | 修改 | `marksMembers`，方法、属性与实例变量各包一层 | 同上 | 10 |
+| MSS `SwiftDeclarationPrinter.swift`、`+Members.swift`、`+MemberRegions.swift`、`+ObservableMacro.swift` | 修改 / 新增 | 成员、字段、枚举 case、`deinit`、关联类型各包一层 | 同上 | 9 |
+| MOS `ObjCInterfaceBuilder`、`ObjCDump+SemanticString.swift`、`AnnotationRegion+ObjCMembers.swift` | 修改 / 新增 | `marksMembers`，方法、属性与实例变量各包一层 | 同上 | 10 |
 | MOS `ObjCRelationshipTable` | 修改 | 记下分类的名字与所属的类 | 类型列表要分类归属 | 11 |
 | MSS `SwiftRelationshipTable` | 修改 | 每个类型记父类型的位置 | 类型列表要嵌套 | 11 |
-| MSS `Sources/Declaration/TypeRelationships/DeclaredType.swift`、`RelationshipGraph+DeclaredTypes.swift` | 新增 | 一个镜像声明的类型 | 合并的类型列表 | 11 |
+| MSS `Sources/Declaration/TypeRelationships/DeclaredType.swift` | 新增 | 一个镜像声明的类型 | 合并的类型列表 | 11 |
 | MSS `Sources/Declaration/TypeRelationships/RelatedType+DeclaringImage.swift` | 新增 | 按导出表找声明镜像 | 公开现成能力 | 12 |
 | MSS `RelationshipGraphLoader` | 修改 | 删掉私有的那份，改用上一行 | 不留两份 | 12 |
-| MSS `Sources/Commands/SwiftSectionKit/Swift/InterfaceRequest.swift` | 修改 | `typeName: String?` | 单类型接口 | 13 |
+| MSS `Sources/Commands/SwiftSectionKit/Swift/InterfaceRequest.swift`、`InterfaceRequestError.swift`，`SwiftInterfaceBuilder.printEntries(_:of:)` | 修改 / 新增 | `typeName: String?`；只印几个条目 | 单类型接口 | 13 |
+| MSS `Sources/Commands/SwiftSectionKit/Members/ImageTypeLookup.swift` | 新增 | 按名字在一个镜像里找类型，对到 Swift 条目与 Objective-C 声明 | 两个命令共用 | 13、14 |
 | MSS `Sources/Commands/SwiftSectionKit/Members/MembersRequest.swift`、`MembersReport.swift` | 新增 | 请求与文本、JSON 报告 | `members` 命令 | 14 |
 | MSS `Sources/Executables/swift-section/Commands/InterfaceCommand.swift`、`MembersCommand.swift`、`SwiftSectionCommand.swift` | 修改 / 新增 | 选项、子命令 | 命令行 | 13、14 |
 | MSS 测试：`SwiftInterfaceTests`、`TypeRelationshipsTests`、`SwiftSectionKitTests`、`SwiftSectionCommandTests` | 新增 / 修改 | 每条规则一条用例；整份与条目的一致性 | 回归 | 2–14 |
@@ -143,7 +146,7 @@ MachOSwiftSection
 
 MachOObjCSection
   ObjCIndexing
-+   ObjCMember                           methods, property accessors, addresses
++   ObjCInterfaceMember                  methods, property accessors, addresses
 ~   ObjCInterfaceIndexer                 isSwiftDefinedProtocol(named:)
 ~   ObjCRelationshipTable                categories
   ObjCInterface
@@ -158,7 +161,7 @@ type name --> RelationshipGraph.types(named:) --> SwiftInterfaceEntryCatalog.ent
                                                           v
                                             definitions(of: entry)   [ordered blocks]
                                                |                 |
-                          SwiftDeclarationPrinter                SwiftInterfaceMember.members(of:)
+                          SwiftDeclarationPrinter                SwiftInterfaceDefinition.members(in:)
                                                |                 |
                       text, .member(identifier) regions   <==>   identifier, implementations
                                                |                 |
@@ -210,7 +213,7 @@ public struct SwiftInterfaceEntryCatalog<MachO: MachOSwiftSectionRepresentableWi
     @_spi(Support) public init(indexer: SwiftDeclarationIndexer<MachO>)
 
     /// The image's top-level entries, in the order the image declares them.
-    public var entries: [SwiftInterfaceEntry] { get }
+    public let entries: [SwiftInterfaceEntry]
 
     /// The blocks of `entry`, in printing order: the declaration first, then
     /// its extensions and conformances. Empty for an entry of another image.
@@ -223,10 +226,16 @@ public struct SwiftInterfaceEntryCatalog<MachO: MachOSwiftSectionRepresentableWi
 }
 
 extension SwiftDeclarationPrinter {
-    public func printDefinition(_ definition: SwiftInterfaceDefinition) async throws -> SemanticString
+    @_spi(Support) public func printDefinition(_ definition: SwiftInterfaceDefinition) async throws -> SemanticString
     /// The blocks one after another, a blank line between two. A block that
     /// prints nothing takes no blank line.
-    public func printDefinitions(_ definitions: [SwiftInterfaceDefinition]) async throws -> SemanticString
+    @_spi(Support) public func printDefinitions(_ definitions: [SwiftInterfaceDefinition]) async throws -> SemanticString
+}
+
+extension SwiftInterfaceBuilder {
+    /// The interface of `entries` alone, under the header when one is
+    /// configured. A block that throws drops only itself.
+    @_spi(Support) public func printEntries(_ entries: [SwiftInterfaceEntry], of catalog: SwiftInterfaceEntryCatalog<MachO>) async -> SemanticString
 }
 ```
 
@@ -243,6 +252,9 @@ public struct SwiftInterfaceMember: Hashable, Sendable {
         public enum Role: Hashable, Sendable {
             case body
             case accessor(AccessorKind)
+            /// Where the value of a stored `static` property lies: data, not
+            /// code.
+            case storage
             /// The body of a class's `deinit`, beside the deallocator that
             /// calls it.
             case destructor
@@ -256,11 +268,17 @@ public struct SwiftInterfaceMember: Hashable, Sendable {
     }
 
     /// The key an `AnnotationRegion.Kind.member(_:)` region carries for this
-    /// member. Unique within its entry, not across entries.
+    /// member. Unique within its block, not among the blocks of an entry.
     public let identifier: String
+    /// Without parameter labels: `insert`, `init`, `subscript`.
     public let name: String
+    /// With them: `insert(_:at:)`, `init(rootView:)`, `subscript(_:)`.
+    public let fullName: String
     public let kind: Kind
     public let isStatic: Bool
+    /// Whether it is a protocol's requirement, whose addresses are those of
+    /// the requirement's records, where no code lies.
+    public let isRequirement: Bool
     public let implementations: [Implementation]
 }
 
@@ -272,9 +290,11 @@ extension SwiftInterfaceDefinition {
 }
 ```
 
-- 键的算法只有一处（`MemberIdentifier`，`package`），打印器与成员列表都调它：有符号的取第一个 accessor 或函数的 mangled 名；字段与枚举 case 取 `field:<名字>`；`deinit` 取 `deinit`；关联类型取 `associatedtype:<名字>`。后两种与字段只出现在标记里，没有代码，不进成员列表（`deinit` 除外）。
+- 键的算法只有一处（`MemberIdentifier`，`package`），打印器与成员列表都调它：有符号的取第一个 accessor 或函数的 mangled 名；字段与枚举 case 取 `field:<名字>`；`deinit` 取 `deinit`；关联类型与遵守里的 `typealias` 取 `associatedtype:<名字>`；`@objc` 协议的要求取 `requirement:-<selector>` 或 `requirement:+<selector>`。没有代码的只出现在标记里，不进成员列表；存储属性留有 accessor 的两边都在。
+- 协议要求的地址是描述符里那条记录的，接口的地址注释印它，所以成员列表也有，用 `isRequirement` 标出来；`static` 存储属性的存储同理，role 是 `storage`。
+- 不标记的：符号被剥掉的协议要求（印成注释，没有键可用）、全局函数与变量（不属于任何条目）、按 Objective-C 方法改写出来的导入声明。
 - 取成员前先让定义完成索引（`index(in:)`），与打印器一样；这一步抛错时整块抛错，不返回半份。
-- RV 的 `kind` 字符串由它自己从 `Kind`、`Role` 与 `isStatic` 拼回，线上消息不变；`deinit` 的两行写成 `deinit` 与 `destructor`。
+- RV 的 `kind` 字符串由它自己从 `Kind`、`Role` 与 `isStatic` 拼回，线上消息不变；新增的行写成 `deinit`、`destructor`，存储写成 `storage` 与 `static storage`。
 
 ### MachOSwiftSection · `SwiftPrinting` 与 `SwiftDeclarationRendering`
 
@@ -294,13 +314,13 @@ extension SwiftDeclarationPrintConfiguration {
 }
 ```
 
-`member(_:)` 的原始值是 `member.` 加键，写法照 `attachedMacro.…`。键里出现控制字符时不标记，与 `DefinitionRegion` 的处理一致。声明放在 `SwiftDeclarationRendering`；MOS 不依赖 MSS，用同一写法声明自己的一份，两边的测试各钉住前缀。
+`member(_:)` 的原始值是 `member.` 加键，写法照 `attachedMacro.…`。键里出现控制字符时不标记，与 `DefinitionRegion` 的处理一致。声明放在 `SwiftDeclarationRendering`；MOS 不依赖 MSS，自己声明一份，名字叫 `objcMember(_:)`、前缀 `objcMember.`，宿主同时 import 两个库时才不会有歧义。两边的测试各钉住前缀。
 
 ### MachOObjCSection · `ObjCIndexing` 与 `ObjCInterface`
 
 ```swift
 /// A method or property an Objective-C class, protocol or category declares.
-public struct ObjCMember: Hashable, Sendable {
+public struct ObjCInterfaceMember: Hashable, Sendable {
     public enum Kind: String, Hashable, Sendable, Codable, CaseIterable {
         case method, property
     }
@@ -330,19 +350,32 @@ public struct ObjCMember: Hashable, Sendable {
 extension ObjCInterfaceIndexer {
     /// `nil` when the image has no such class. The class's own members only,
     /// not its superclasses'.
-    public func members(ofClassNamed name: String, in session: ObjCResolutionSession? = nil) -> [ObjCMember]?
-    public func members(ofProtocolNamed name: String, in session: ObjCResolutionSession? = nil) -> [ObjCMember]?
+    public func members(ofClassNamed name: String) -> [ObjCInterfaceMember]?
+    public func members(ofProtocolNamed name: String) -> [ObjCInterfaceMember]?
     /// `uniqueName` is `ClassName(CategoryName)`.
-    public func members(ofCategoryNamed uniqueName: String, in session: ObjCResolutionSession? = nil) -> [ObjCMember]?
+    public func members(ofCategoryNamed uniqueName: String) -> [ObjCInterfaceMember]?
 
     /// Whether Swift source declares the protocol, as far as the image tells:
     /// one renamed with `@objc(Name)` whose only record here was written by
     /// clang is not recognized.
     public func isSwiftDefinedProtocol(named name: String) -> Bool
 }
+
+extension AnnotationRegion.Kind {
+    /// One member of a class, protocol or category and the comments above it.
+    public static func objcMember(_ identifier: String) -> Self
+    public var objcMemberIdentifier: String? { get }
+}
+
+extension ObjCRelationshipTable {
+    /// The classes, whichever image declares them, this image's categories
+    /// extend, and the unique names of the categories on one.
+    public let categorizedClassNames: [String]
+    public func categoryNames(ofClassNamed className: String) -> [String]
+}
 ```
 
-`ObjCInterfaceBuilder.init` 多一个带默认值的 `marksMembers: Bool = false`，放在 `marksCommentStructure` 之后。属性的键是 `@property -[类 名字]`，与同名方法分得开。
+`ObjCInterfaceBuilder.init` 多一个带默认值的 `marksMembers: Bool = false`，放在 `marksCommentStructure` 之后。方法的键就是 `-[类 selector]`；属性的是 `@property -[类 名字]`，与同名方法分得开；实例变量的是 `@ivar [类 名字]`，只出现在标记里。链接器把分类并进同镜像的类，同一个 selector 会有两条，第二条的键带 ` #2`。
 
 ### MachOSwiftSection · `TypeRelationships`
 
@@ -382,7 +415,7 @@ extension RelatedType {
 }
 ```
 
-列表里的类型按图里的顺序给出（Objective-C 按 `__objc_classlist`，Swift 按类型记录），不承诺排序。`declaringImage(among:)` 只重新导出的镜像不算，这条规则现在就有。
+列表里 Swift 的在前（按类型记录，再是协议），只有 Objective-C 知道的在后（按 `__objc_classlist`，再是协议），不承诺排序。声明在 extension 里的类型挂在被扩展的类型下，被扩展的是别的镜像的类型时放在顶层。只被本镜像扩展、没有任何关系的类型也记进关系表，按名字找得到。`declaringImage(among:)` 只重新导出的镜像不算，这条规则现在就有。
 
 ### MachOSwiftSection · `SwiftSectionKit` 与命令行
 
@@ -398,13 +431,23 @@ public struct MembersRequest: Sendable, Equatable {
 
 public enum MembersReport: Sendable, Hashable {
     case text
+    /// One object, which decodes as `MembersReportDocument`.
     case json
 }
+
+/// `formatVersion`, `searchedImagePaths` and `results`; a result has a `type`
+/// and `groups`, a group a `title` (`nil` for the type's own declaration) and
+/// `members`, a member its implementations with role, symbol name and address.
+public struct MembersReportDocument: Hashable, Sendable, Codable
 
 extension InterfaceRequest {
     /// Only the entries about this type or protocol, looked up as
     /// `TypeHierarchyRequest.typeName` is; `nil` prints the whole image.
     public var typeName: String?
+}
+
+public enum InterfaceRequestError: Error {
+    case noSwiftDeclaration(typeName: String, imagePath: String, objcDeclarationNames: [String])
 }
 ```
 
@@ -426,7 +469,7 @@ _TtC7SwiftUI13NSHostingView (Objective-C class)
 
 - JSON 的外层与 `relationships --json` 一致，有 `formatVersion` 与 `results`；每个结果有 `type` 与 `groups`，每组有标题与成员，成员带 `symbolName`。
 - 名字没有命中：报错写明搜了哪个镜像，与 `hierarchy` 相同。命中了但没有任何带代码的成员：印出类型一行，退出码 0，stderr 说明没有成员。
-- `interface --type` 命中的类型在本镜像没有任何条目：报错「this image has no Swift declaration of NSView; `swift-section objc interface NSView` prints its header」，退出码 1。
+- `interface --type` 命中的类型在本镜像没有任何条目：报错「This image has no Swift declaration of NSView; `swift-section objc interface NSView` prints its header.」，退出码 1。库里的错误只带名字，命令是包装层写的。
 - 单类型接口仍要索引整个镜像，耗时与整份 `interface` 的索引阶段相同，只省打印。
 
 ## 影响
@@ -452,10 +495,9 @@ Release note 要写：`swift-section members`；`interface --type`；成员标�
    - 依赖：无
    - 行为：
      - Foundation、AppKit、SwiftUI、SwiftUICore 与 libswiftCore 五个镜像，两种读取器各录一份：条目与嵌套、每个条目的定义序列、接口文本的摘要、成员列表
-     - 「前期调研」的三处不一致各有一条用例，写明现在的结果；不成立的在提案里删掉
-     - 对照整份 interface，列出印了两遍与一遍都没有的 extension
+     - 对照整份 interface，列出印了两遍与一遍都没有的定义，以及印过之后才补齐的条目；「前期调研」里不成立的不一致删掉
    - 验收：连跑两次 `queued-build swift test --filter InterfaceEntryBaselineTests` → 退出码 0，两次写出的文件逐字节相同
-   - 证据：
+   - 证据：在 MacBook（26B131）上跑两遍，都是「1 test in 1 suite passed」、退出码 0，每遍 10 分半；`diff -rq` 比两遍写出的 70 个文件，没有输出
 
 2. **MSS：条目目录** —— `Entries/` 的前三个文件
    - 依赖：无
@@ -491,7 +533,7 @@ C1. **检查点：搬迁等价** —— 依赖：步骤 4
    - 验收：五个镜像的条目、定义序列与接口文本，对照步骤 1 的基准 → 没有差异；载入三个镜像的时间与内存与改前相差不超过 5%
    - 证据：
 
-5. **修：漏印与重复印** —— `SwiftInterfaceEntryCatalog+Definitions.swift`
+5. **修：漏印与重复印** —— `SwiftInterfaceEntryCatalog+Definitions.swift`、`SwiftDeclarationIndexer.swift`
    - 依赖：C1
    - 行为：
      - 步骤 1 确认的每处不一致各有一条先红后绿的用例
@@ -512,7 +554,7 @@ C1. **检查点：搬迁等价** —— 依赖：步骤 4
    - 验收：现编的 fixture 上，逐个成员的地址与 `nm` 对照 → 全部一致
    - 证据：
 
-7. **MOS：Objective-C 成员与协议来源** —— `ObjCMember.swift`、`ObjCInterfaceIndexer`
+7. **MOS：Objective-C 成员与协议来源** —— `ObjCInterfaceMember.swift`、`ObjCInterfaceIndexer`
    - 依赖：无
    - 行为：
      - 同名的实例方法与类方法各有自己的地址
@@ -631,3 +673,13 @@ C3. **检查点：文本与成员互相找得到** —— 依赖：步骤 9、10
 | 2026-12-29 | In Progress | 用户批准，开始实现。可选工序：用了带验收，没用每步交给 subagent、几步同时做 |
 | 2026-12-29 | MSS 的功能分支从本地 `next` 切 | 它带着还没推送的访问级别恢复，两边改同几个打印器文件，叠在上面免得落地时再解一次冲突；落地顺序排在它之后 |
 | 2026-12-29 | 基准只把摘要入库，全文写到环境变量指定的目录 | 一个 SwiftUI 的条目、接口与成员有几十 MB；入库的是条数、SHA-256 与「漏印、重复印」的清单，要看差在哪就把两版全文 `diff -r` |
+| 2026-12-29 | 不一致从三处改成两处 | 录基准后，协议遵守条目漏列与分类遵守重复印在五个镜像里都不存在；新发现同一类型的几条记录让嵌套类型印好几遍，整份 interface 也有，一并修 |
+| 2026-12-29 | 「改前」基准钉在功能分支起点的库版本上录 | RV 原来钉的 MSS 比起点旧，拿它当基准会把无关的改动算进来 |
+| 2026-12-29 | Objective-C 的成员类型叫 `ObjCInterfaceMember`，查询不带 session | MSS 的 `SwiftObjCInterop` 已有 `ObjCMember`；成员只解析声明自己，没有父类与协议可共用，session 省不了什么 |
+| 2026-12-29 | Objective-C 的成员区域叫 `objcMember(_:)` | 宿主会同时 import 两个库，都叫 `member(_:)` 时 `.member(…)` 有歧义 |
+| 2026-12-29 | 成员列表带上协议要求与 `static` 存储，各有标识 | 接口的地址注释印它们，不列就对不上；`members` 命令仍不列协议要求 |
+| 2026-12-29 | 成员另给一个带参数标签的名字 `fullName` | 文本报告要写 `init(rootView:)`，重载也要分得开；`name` 不变，RV 的消息用它 |
+| 2026-12-29 | 成员的键只保证在一块定义里唯一 | 协议的一个默认实现满足两条要求时，类型的两块遵守列的是同一个符号 |
+| 2026-12-29 | 只被扩展的类型也记进关系表 | `interface --type String -n SwiftUI` 要找得到它；`hierarchy` 与 `relationships` 因此也认得这样的名字，原来报找不到 |
+| 2026-12-29 | 命令名写在包装层，库里的错误只带名字 | 库的错误措辞一向不提命令行选项 |
+| 2026-12-29 | 三个仓库在功能分支上临时互相钉分支或提交 | 新接口还没发版；收尾时换回版本范围与 `next` |
