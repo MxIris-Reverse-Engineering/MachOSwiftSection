@@ -1,4 +1,5 @@
-import MachOFoundation
+import MachOKit
+import MachOKitExtensions
 import Demangling
 import OrderedCollections
 @_spi(Internals) import MachOSymbols
