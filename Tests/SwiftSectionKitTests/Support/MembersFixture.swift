@@ -23,7 +23,10 @@ enum MembersFixture {
         public var stored: Int
         public init(stored: Int) { self.stored = stored }
         public func double(by factor: Int) -> Int { stored * factor }
-        public struct Token { public init() {} public func nestedOnly() {} }
+        public struct Token {
+            public init() {}
+            public func nestedOnly() {}
+        }
     }
     extension Plain: CustomStringConvertible {
         public var description: String { "\\(stored)" }
@@ -31,7 +34,10 @@ enum MembersFixture {
     extension Plain {
         public static func makeDefault() -> Plain { Plain(stored: 1) }
     }
-    public struct Token { public init() {} public func topLevelOnly() {} }
+    public struct Token {
+        public init() {}
+        public func topLevelOnly() {}
+    }
 
     @objc(MFPanel) open class Panel: NSObject {
         @objc open var title: String = ""

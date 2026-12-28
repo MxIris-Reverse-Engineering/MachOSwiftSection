@@ -640,10 +640,9 @@ swift-section interface --type NSHostingView --uses-system-dyld-shared-cache -n 
 - **A class Objective-C knows has two blocks, `(Swift class)` and `(Objective-C class)`.** An `@objc`
   member is in both, at two addresses: the Swift body, and the thunk Objective-C calls. For a breakpoint
   every caller hits, use the Swift one.
-- **`init` and `initializer` are two functions of one `init`**: the first allocates and is what callers
-  reach, the second fills the instance in and is what a subclass calls. A class's `deinit` has a
-  `destructor` beside it in the same way. For an Objective-C property the `getter` line repeats a
-  `method` line's address.
+- A class's `init` is the function that allocates, which callers reach; the one a subclass calls
+  (`…fc` in `nm`) is not listed. A class's `deinit` has a second line, `destructor`, the body the source
+  wrote. For an Objective-C property the `getter` line repeats a `method` line's address.
 - **A member that is not listed may still exist**: one without code is left out, as a protocol's
   requirement, or a stored property whose accessors were inlined away. Read the declaration with
   `interface --type` before concluding that a member is gone.

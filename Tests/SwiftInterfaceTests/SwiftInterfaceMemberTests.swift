@@ -79,9 +79,8 @@ struct SwiftInterfaceMemberTests {
         #expect(containerMembers.first { $0.kind == .subscript }?.fullName == "subscript(_:)")
 
         let ownerMembers = try image.members(ofDeclarationNamed: "\(Self.moduleName).Owner")
-        let initializers = ownerMembers.filter { $0.kind == .allocator || $0.kind == .initializer }
-        #expect(initializers.map(\.name) == ["init", "init"])
-        #expect(initializers.map(\.fullName) == ["init(name:)", "init(name:)"])
+        let allocator = try #require(ownerMembers.first { $0.kind == .allocator })
+        #expect(allocator.name == "init" && allocator.fullName == "init(name:)")
         #expect(ownerMembers.last?.fullName == "deinit")
     }
 
@@ -131,7 +130,7 @@ struct SwiftInterfaceMemberTests {
         #expect(structDeinitializer.implementations.map(\.role) == [.body])
     }
 
-    @Test("a class's stored property is a member through its accessors, and lists both initializers")
+    @Test("a class's stored property is a member through its accessors")
     func classMembers() async throws {
         let members = try await Self.fixture().members(ofDeclarationNamed: "\(Self.moduleName).Owner")
         let storedProperty = try #require(members.first { $0.name == "name" && $0.kind == .variable })
@@ -144,7 +143,6 @@ struct SwiftInterfaceMemberTests {
         #expect(Set(staticProperty.implementations.map(\.role)).isSuperset(of: [.storage, .accessor(.getter), .accessor(.setter)]))
         #expect(staticProperty.implementations.contains { $0.role != .storage && $0.symbolName == staticProperty.identifier })
         #expect(members.filter { $0.kind == .allocator }.count == 1)
-        #expect(members.filter { $0.kind == .initializer }.count == 1)
     }
 
     @Test("what a folded macro attribute stands for is listed")

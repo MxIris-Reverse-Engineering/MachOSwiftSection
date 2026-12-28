@@ -8,8 +8,9 @@ import SwiftSymbols
 public struct SwiftInterfaceMember: Hashable, Sendable {
     public enum Kind: String, Hashable, Sendable, Codable, CaseIterable {
         case function
-        /// The part of a class's `init` that fills in an allocated instance.
-        /// The interface prints the ``allocator`` in its place.
+        /// The part of a class's `init` that fills in an allocated instance,
+        /// which a subclass calls. The declaration model keeps none as of now:
+        /// a class's `init` is listed as its ``allocator``.
         case initializer
         /// `init` as a caller reaches it: it allocates the instance of a
         /// class, and makes the value of any other type.

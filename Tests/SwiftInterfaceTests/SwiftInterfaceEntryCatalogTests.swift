@@ -95,8 +95,9 @@ struct SwiftInterfaceEntryCatalogTests {
     @Test("a class with both kinds of conformance has one entry holding both")
     func bothKindsOfConformanceShareAnEntry() async throws {
         let catalog = try await Self.image().catalog
-        let entries = catalog.entries.filter { $0.lastName == "NSDateComponentsFormatter" }
-        #expect(entries.map(\.subjectKind) == ["conformance"])
+        // The members are in extensions of their own, whose entry is another.
+        let entries = catalog.entries.filter { $0.subjectKind == "conformance" && $0.lastName == "NSDateComponentsFormatter" }
+        #expect(entries.count == 1)
         #expect(try catalog.definitions(of: #require(entries.first)).map(\.description) == [
             "extension __C.NSDateComponentsFormatter: \(Self.moduleName).Greeting",
             "categoryConformance __C.NSDateComponentsFormatter: \(Self.moduleName).ObjCGreeting",
@@ -107,7 +108,7 @@ struct SwiftInterfaceEntryCatalogTests {
     func categoryConformanceCarriesTheExportVerdict() async throws {
         let catalog = try await Self.image().catalog
         func isNotExported(className: String) throws -> Bool {
-            let entry = try #require(catalog.entries.first { $0.lastName == className })
+            let entry = try #require(catalog.entries.first { $0.subjectKind == "conformance" && $0.lastName == className })
             for case .objcCategoryConformance(_, let isNotExported) in catalog.definitions(of: entry) { return isNotExported }
             throw FixtureShapeError.noCategoryConformance(className: className)
         }
@@ -154,7 +155,13 @@ struct SwiftInterfaceEntryCatalogTests {
         let image = try await Self.image()
         let catalog = image.catalog
         let container = try #require(image.builder.indexer.allTypeDefinitions.keys.first { $0.name == "\(Self.moduleName).Container" })
-        #expect(catalog.entries(for: container).map(\.subjectKind) == ["type", "typeExtension"])
+        let containerEntries = catalog.entries(for: container)
+        #expect(containerEntries.map(\.subjectKind) == ["type"])
+        // `extension Container` and `extension Container where Element == Int`.
+        #expect(containerEntries.flatMap(catalog.definitions(of:)).filter { $0.description == "extension \(Self.moduleName).Container" }.count == 2)
+
+        let importedType = try #require(image.builder.indexer.allTypeDefinitions.keys.first { $0.name == "__C.ComparisonResult" || $0.name == "__C.NSComparisonResult" })
+        #expect(catalog.entries(for: importedType).map(\.subjectKind) == ["type", "typeExtension", "conformance"])
 
         let nestedValue = try #require(image.builder.indexer.allTypeDefinitions.keys.first { $0.name == "\(Self.moduleName).Namespace.NestedValue" })
         #expect(catalog.entries(for: nestedValue).map(\.lastName) == ["NestedValue"])
@@ -187,8 +194,9 @@ struct SwiftInterfaceEntryCatalogTests {
         var printConfiguration = SwiftDeclarationPrintConfiguration()
         printConfiguration.printExportedDeclarationsOnly = true
         let image = try await Self.image(printConfiguration: printConfiguration)
-        let exported = try #require(image.catalog.entries.first { $0.lastName == "NSByteCountFormatter" })
-        let notExported = try #require(image.catalog.entries.first { $0.lastName == "NSPersonNameComponentsFormatter" })
+        let conformances = image.catalog.entries.filter { $0.subjectKind == "conformance" }
+        let exported = try #require(conformances.first { $0.lastName == "NSByteCountFormatter" })
+        let notExported = try #require(conformances.first { $0.lastName == "NSPersonNameComponentsFormatter" })
         let printer = image.builder.printer
 
         #expect(try await printer.printDefinitions(image.catalog.definitions(of: notExported)).string.isEmpty)
@@ -203,7 +211,7 @@ struct SwiftInterfaceEntryCatalogTests {
         var printConfiguration = SwiftDeclarationPrintConfiguration()
         printConfiguration.marksOptionalContent = true
         let image = try await Self.image(printConfiguration: printConfiguration)
-        let entry = try #require(image.catalog.entries.first { $0.lastName == "NSPersonNameComponentsFormatter" })
+        let entry = try #require(image.catalog.entries.first { $0.subjectKind == "conformance" && $0.lastName == "NSPersonNameComponentsFormatter" })
 
         let print = try await image.builder.printer.printDefinitions(image.catalog.definitions(of: entry)).frozen()
 

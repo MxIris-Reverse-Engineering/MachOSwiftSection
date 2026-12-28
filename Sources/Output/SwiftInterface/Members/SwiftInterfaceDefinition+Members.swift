@@ -9,10 +9,11 @@ extension SwiftInterfaceDefinition {
     /// declaration order: stored properties, then the other members, then
     /// `deinit`.
     ///
-    /// Every member the block prints an address for is here. So are three
-    /// kinds it does not print, which have code all the same: what a folded
-    /// macro attribute stands for, the storage and projection a property
-    /// wrapper synthesizes, and the initializers a class's allocators call.
+    /// Every member the block prints an address for is here. So are two kinds
+    /// it does not print, which have code all the same: what a folded macro
+    /// attribute stands for, and the storage and projection a property wrapper
+    /// synthesizes. A class's `init` is here by the function that allocates;
+    /// the declaration model does not keep the one a subclass calls.
     /// A member of a nested type belongs to that type's entry. Two members
     /// the linker folded into one function are both listed, with one address.
     ///

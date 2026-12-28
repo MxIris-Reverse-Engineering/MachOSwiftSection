@@ -39,13 +39,15 @@ struct DeclaringImageTests {
         #expect(declaringImage?.imagePath == imagePath)
     }
 
-    /// SwiftUI re-exports `View`, which SwiftUICore declares.
+    /// Foundation re-exports the URL loading classes, which CFNetwork declares.
     @Test("an image that only re-exports the declaration is not the answer")
     func reexportsDoNotCount() throws {
-        let swiftUI = try #require(try Self.cache().mainCache.machOFile(by: .name("SwiftUI")))
-        let symbolName = try #require(Self.view.exportedDeclarationSymbolName)
-        try #require(swiftUI.exportTrie?.search(by: symbolName) != nil, "SwiftUI no longer re-exports View")
-        #expect(Self.view.declaringImage(among: [swiftUI]) == nil)
+        let foundation = try #require(try Self.cache().mainCache.machOFile(by: .name("Foundation")))
+        let type = RelatedType(kind: .objcClass, name: "NSCachedURLResponse", qualifiedName: "NSCachedURLResponse", imagePath: nil)
+        let symbolName = try #require(type.exportedDeclarationSymbolName)
+        try #require(foundation.exportTrie?.search(by: symbolName) != nil, "Foundation no longer re-exports \(type.name)")
+        #expect(type.declaringImage(among: [foundation]) == nil)
+        #expect(type.declaringImage(among: try Self.cache().machOFiles())?.imagePath.hasSuffix("/CFNetwork") == true)
     }
 
     @Test("an Objective-C protocol and a type nobody exports have no answer")
