@@ -13,13 +13,17 @@
 | `internal` | 模块内可见，或者是只编进调用方的公开函数（见「契约与陷阱」） |
 | `fileprivate` | 文件内可见，含 `private`：编译器生成代码之前就把两者合并了 |
 | `nonpublic` | 不公开，分不出是哪一级 |
-| 没有结果（`nil`） | 没有依据，或者这个声明没有自己的级别 |
+| `limitedByEnclosingDeclaration` | 在私有类型或局部类型里面，自己的级别没有记录 |
+| `undetermined` | 源码里能写级别，镜像没有依据 |
+| 没有结果（`nil`） | 这里本来就不写级别：协议要求、枚举 case、`deinit`、extension 头、关联类型、函数里的局部类型本身、C 导入的类型与它的成员 |
 
-`nonpublic` 是结论，`nil` 是没有判断，不要混。
+`nonpublic` 是结论，`undetermined` 是没有判断，不要混。前三种印成关键字，后三种印成注释，`nil` 什么都不印，所以**没有标注只表示本来就不写级别**。新加一条打印声明的路径时，关键字与注释都要接上，`everyDeclarationThatTakesALevelIsMarked` 会扫出漏掉的。
+
+`private` 与 `fileprivate` 分不开：同一份源码只换这个关键字，编出来逐字节相同。私有鉴别符按文件名算，两种级别写法一样。
 
 ## 依据，从强到弱
 
-1. **自己的名字带私有鉴别符** → `fileprivate`。鉴别符只在最外层的私有声明上，所以私有类型、局部类型里面的成员一律 `nil`。剥掉符号的镜像里私有类型的名字不带鉴别符，这时看匿名上下文：描述符直接套在里面的是 `fileprivate`，再往里的不判断，字段也不判断（`leavesMembersUnjudged(in:named:in:)`，C 导入的类型也在内：那是本镜像的副本，头文件里它是公开的）。
+1. **自己的名字带私有鉴别符** → `fileprivate`。鉴别符只在最外层的私有声明上，所以私有类型、局部类型里面的成员一律 `limitedByEnclosingDeclaration`。剥掉符号的镜像里私有类型的名字不带鉴别符，这时看匿名上下文：描述符直接套在里面的是 `fileprivate`，再往里的与字段都由外层限定（`storedPropertyScope(of:named:in:)`）。C 导入的类型与它的成员没有结果：那是本镜像的副本，头文件里它是公开的。
 2. **有 property descriptor 符号（`…MV`）** → `public`，**不看它导不导出**。编译器只给模块外能用 key path 写到的属性发它，链接器藏掉导出时符号还在。
 3. **vtable 成员只看 method descriptor（`Tq`）与 dispatch thunk（`Tj`）**，不看方法本体的符号。没开 library evolution 的 `open` 类为了让别的模块能重新生成整张 vtable，把每个方法的本体都导出，`private` 的也一样。`Tj` 只给模块外可见的方法发，存在就够了。属性的访问器没有自己的槽位时（`init` 访问器、给 `~Copyable` 的值写的 `get`），跟着有槽位的那个读访问器判断。`Tq` 的名字被剥掉时，槽位从 vtable 的实现地址认：地址上只有一个符号才算，`async` 方法的槽位指向它的 async function pointer（`…Tu`），去掉后缀就是方法。判断类的成员之前先调 `forMembers(ofClassNamed:methodDescriptors:memberSymbolNames:in:)`，声明模型与 dump 都经它。
 4. **其余成员，自己的符号导出** → `public`。
@@ -32,11 +36,14 @@
 
 ## 不接受否定结论的成员
 
-- **`@objc @implementation` 类里没有访问器的存储属性**：两种输出都不写级别。它可能是头文件声明的属性，经 ObjC 到达，没有依据说它不公开。
+下面这些拿不到肯定的依据时是 `undetermined`，印成 `// access: unknown`。
+
+- **`@objc @implementation` 类里没有访问器的存储属性**：它可能是头文件声明的属性，经 ObjC 到达，没有依据说它不公开。字段偏移符号还在时看它：带私有鉴别符是 `fileprivate`，导出是 `public`（`accessLevel(ofPropertyStoredIn:in:)`，在 SwiftObjCInterop）。`lazy var` 不看，那个符号是它的存储的，编译器一律做成私有。
 - **`override` 与 `@objc`**（`isReachedThroughAnotherDeclaration`）：它们经父类的 thunk 或 `objc_msgSend` 到达，自己的符号不导出说明不了问题。
 - **它们所在的类可能把方法本体全部导出时**（`mayExportEveryMethodBody`）：两者都没有自己的 `Tq`，本体导出也不能算依据。看 `Tq` 不导出的方法：本体导出，就是这样的类；本体不导出，就不是；一个这样的方法都没有时按「可能」算。只有没开 library evolution 的模块才有这种类，按类所在的模块认（`hasDispatchThunks(ofModuleNamed:)`），不按镜像：一个镜像可以静态链进另一个开了的模块。
 - **泛型参数可以是 `~Copyable` 的类，写在 extension 里的成员**（`mayBelongToAnUnknownClassBody`）：声明模型把它们放在 extension 里，那里不知道类的 vtable，没开 library evolution 时本体导出不算依据。类里的字段与 dump 不受影响。
-- **协议 witness**：符号写的是协议要求的名字，不是实现的。遵循 extension 里的 `==`、`hash(into:)` 因此没有级别。协议的默认实现也会只剩这样一个桩：开了 library evolution 的模块给它做的转发函数以协议要求命名，自己的符号优化后可能没了（SwiftUICore 的 `TextRenderer.displayPadding`）。上下文是协议本身的成员一律不判断。
+- **`@objc` 协议**：没有自己的符号，只有私有的认得出。
+- **协议 witness**：符号写的是协议要求的名字，不是实现的。遵循 extension 里的 `==`、`hash(into:)` 因此判不出（`setWitnessAccessLevels()`）。不要拿 witness 去问默认实现的 property descriptor，两者的名字一样，那是别人的。协议的默认实现也会只剩这样一个桩：开了 library evolution 的模块给它做的转发函数以协议要求命名，自己的符号优化后可能没了（SwiftUICore 的 `TextRenderer.displayPadding`）。上下文是协议本身的成员因此不看符号；是属性时，先问默认实现自己的 property descriptor（名字写在协议的 extension 里），有就是 `public`，`TextRenderer.displayPadding` 就是这样认出来的。带约束的 extension 里的认不出，桩的名字不带约束。
 - **别的模块的声明**：编译器把 `@_alwaysEmitIntoClient` 的函数复制进每个调用它的镜像，复制品从不导出，原函数却是公开的（Combine 里有 `Swift.withTaskCancellationHandler`）。镜像没有声明那个模块的任何类型，就算是复制来的（`SymbolExportLookup.isForeign(moduleNamed:)`）；一个类型都没声明的镜像，看它导出的函数属于哪个模块，复制品从不导出；连导出的函数也没有，就分不出自己的与复制来的，都不下否定结论。
 
 ## 镜像藏了导出

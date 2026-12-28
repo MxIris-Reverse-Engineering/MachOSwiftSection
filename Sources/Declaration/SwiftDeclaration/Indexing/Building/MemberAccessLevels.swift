@@ -22,6 +22,22 @@ extension MutableDefinition {
         if !subscripts.isEmpty { recovery.fillAccessLevels(ofSubscripts: &subscripts) }
         if !staticSubscripts.isEmpty { recovery.fillAccessLevels(ofSubscripts: &staticSubscripts) }
     }
+
+    /// Gives every member the same level. Writes only the lists that have
+    /// members, as ``recoverMemberAccessLevels(using:)`` does, and each once.
+    func setMemberAccessLevels(to accessLevel: RecoveredAccessLevel) {
+        func setAccessLevels<Member>(of members: inout [Member], at accessLevelKeyPath: WritableKeyPath<Member, RecoveredAccessLevel?>) {
+            for index in members.indices { members[index][keyPath: accessLevelKeyPath] = accessLevel }
+        }
+        if !allocators.isEmpty { setAccessLevels(of: &allocators, at: \.accessLevel) }
+        if !constructors.isEmpty { setAccessLevels(of: &constructors, at: \.accessLevel) }
+        if !functions.isEmpty { setAccessLevels(of: &functions, at: \.accessLevel) }
+        if !staticFunctions.isEmpty { setAccessLevels(of: &staticFunctions, at: \.accessLevel) }
+        if !variables.isEmpty { setAccessLevels(of: &variables, at: \.accessLevel) }
+        if !staticVariables.isEmpty { setAccessLevels(of: &staticVariables, at: \.accessLevel) }
+        if !subscripts.isEmpty { setAccessLevels(of: &subscripts, at: \.accessLevel) }
+        if !staticSubscripts.isEmpty { setAccessLevels(of: &staticSubscripts, at: \.accessLevel) }
+    }
 }
 
 extension AccessLevelRecovery {

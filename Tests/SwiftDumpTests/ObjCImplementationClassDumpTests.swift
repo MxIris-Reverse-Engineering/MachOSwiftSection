@@ -2,7 +2,9 @@ import Foundation
 import Testing
 import MachOKit
 import MachOFoundation
-import SwiftDump
+@testable import SwiftDump
+import SwiftInspection
+import SwiftObjCInterop
 import SwiftDeclarationRendering
 @testable import SwiftSectionTestingSupport
 import Semantic
@@ -77,6 +79,23 @@ struct ObjCImplementationClassDumpTests {
             let hiddenTallyIndex = try #require(storedPropertyIndices.first { lines[$0].contains("hiddenTally") })
             #expect(lines[hiddenTallyIndex - 1] == hiddenTallyComment, "\(variant)")
         }
+    }
+
+    /// By the symbol of its field offset alone, as an optimized build leaves
+    /// it (evolution proposal `access-level-recovery`).
+    @Test func aStoredPropertyWithoutAccessorsIsJudgedByItsFieldOffset() async throws {
+        let machOFile = try ObjCImplementationFixture.machOFile(.full)
+        let recovery = try #require(AccessLevelRecovery(in: machOFile))
+        let instanceVariables = ObjCImplementationClass.all(in: machOFile).flatMap(\.facts.instanceVariables)
+        func accessLevel(ofPropertyNamed name: String) throws -> RecoveredAccessLevel {
+            let instanceVariable = try #require(instanceVariables.first { ($0.lazyPropertyName ?? $0.swiftPropertyName) == name }, "\(name)")
+            #expect(instanceVariable.swiftFieldOffsetSymbolName != nil, "\(name)")
+            return recovery.accessLevel(ofPropertyStoredIn: instanceVariable, in: machOFile).level
+        }
+        #expect(try accessLevel(ofPropertyNamed: "hiddenTally") == .fileprivate)
+        #expect(try accessLevel(ofPropertyNamed: "title") == .undetermined)
+        // The storage of a `lazy var` is private, whatever the property is.
+        #expect(try accessLevel(ofPropertyNamed: "summary") == .undetermined)
     }
 
     @Test func fullyStrippedDumpIsHonestAboutWhatIsMissing() async throws {

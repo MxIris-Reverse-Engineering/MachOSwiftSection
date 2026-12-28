@@ -203,15 +203,20 @@ public struct InterfaceHeaderBlock: SemanticStringComponent {
         "  to check; full catalog: MachOSwiftSection roadmap, \"Known limitations\")",
     ]
 
-    /// What the recovered access levels mean, for a reader who takes them for
-    /// the source's.
+    /// What the recovered access levels mean, and what the absence of one
+    /// does, for a reader who takes them for the source's.
     static let accessLevelNoteLines: [String] = [
         "Access levels are read off the binary's symbols:",
         "  public: visible outside the module; open, package, @usableFromInline and",
         "  @_spi declarations read the same, and so does every internal one of a",
         "  module built with -enable-testing · internal: or a public function that",
         "  is only compiled into its callers (@_alwaysEmitIntoClient) ·",
-        "  fileprivate: private included",
+        "  fileprivate: private included, which reads the same",
+        "  access: not public: internal or private, the binary does not tell which ·",
+        "  access: limited by the enclosing declaration: inside a private or local",
+        "  type, no level of its own recorded · access: unknown: nothing tells",
+        "  no mark: takes no level, as a protocol requirement, an enum case, a",
+        "  deinit, an extension or an imported C type; it does not mean internal",
     ]
 
     /// ISO-8601 rendering for the optional `Generated at:` line. Formatter

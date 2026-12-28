@@ -68,8 +68,8 @@ public struct FieldDefinition: AccessorRepresentable, Sendable {
 
     /// How far the declaration can be seen, as far as the binary tells
     /// (evolution proposal `access-level-recovery`), set at index time. `nil`
-    /// for an enum case, an artificial field and a member of a private or
-    /// local type.
+    /// for an enum case, an artificial field and a field of a type imported
+    /// from C.
     public var accessLevel: RecoveredAccessLevel? = nil
 
     /// The setter's level where it is narrower than the property's, as in

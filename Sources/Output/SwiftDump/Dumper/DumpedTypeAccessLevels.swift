@@ -27,7 +27,8 @@ struct DumpedTypeAccessLevels {
 
     private let recovery: AccessLevelRecovery
     private let typeAnswer: AccessLevelRecovery.Answer?
-    /// `nil` for a type whose members have no level of their own.
+    private let storedPropertyScope: AccessLevelRecovery.StoredPropertyScope
+    /// `nil` where the stored properties do not go by symbols of their own.
     private let storedPropertySymbols: StoredPropertySymbols?
     private let classMemberFacts: ClassMemberFacts
 
@@ -56,7 +57,9 @@ struct DumpedTypeAccessLevels {
 
         let verdict = DescriptorExportVerdict.resolve(descriptor: descriptor, nameNode: nameNode, descriptorKind: .nominalTypeDescriptor, in: machO)
         self.typeAnswer = recovery.accessLevel(of: descriptor, named: nameNode, verdict: verdict, in: machO)
-        self.storedPropertySymbols = AccessLevelRecovery.leavesMembersUnjudged(in: descriptor, named: nameNode, in: machO)
+        let storedPropertyScope = AccessLevelRecovery.storedPropertyScope(of: descriptor, named: nameNode, in: machO)
+        self.storedPropertyScope = storedPropertyScope
+        self.storedPropertySymbols = storedPropertyScope != .ownSymbols
             ? nil
             : StoredPropertySymbols(
                 ofTypeNamed: interfaceName,
@@ -77,7 +80,9 @@ struct DumpedTypeAccessLevels {
     /// The lines above a stored property, named as the source names it.
     @SemanticStringBuilder
     func fieldComments(forFieldNamed name: String, isVariable: Bool, using configuration: DumperConfiguration) -> SemanticString {
-        if let storedPropertySymbols {
+        if storedPropertyScope == .enclosingDeclaration {
+            configuration.accessLevelComment(.limitedByEnclosingDeclaration, indentationLevel: configuration.indentation)
+        } else if let storedPropertySymbols {
             let (answer, hasNarrowerSetter) = recovery.accessLevel(ofStoredPropertyNamed: name, isVariable: isVariable, in: storedPropertySymbols, isReachedThroughAnotherDeclaration: isReachedThroughAnotherDeclaration)
             if let answer {
                 configuration.accessLevelComment(answer, indentationLevel: configuration.indentation)

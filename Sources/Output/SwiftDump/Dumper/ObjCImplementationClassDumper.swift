@@ -130,6 +130,7 @@ package struct ObjCImplementationClassDumper<MachO: MachOFieldLayoutRenderable>:
     @SemanticStringBuilder
     private var instanceVariables: SemanticString {
         get async throws {
+        let accessLevelRecovery = configuration.printAccessLevel ? AccessLevelRecovery(in: machO) : nil
         for (offset, instanceVariable) in facts.instanceVariables.offsetEnumerated() {
             if offset.isStart {
                 BreakLine()
@@ -139,6 +140,9 @@ package struct ObjCImplementationClassDumper<MachO: MachOFieldLayoutRenderable>:
             BreakLine()
             if configuration.printFieldOffset {
                 configuration.fieldOffsetComment(startOffset: instanceVariable.offset, endOffset: instanceVariable.offset + instanceVariable.size)
+            }
+            if let accessLevelRecovery {
+                configuration.accessLevelComment(accessLevel(of: instanceVariable, using: accessLevelRecovery), indentationLevel: 1)
             }
             Indent(level: 1)
             let recoveredType = instanceVariable.swiftTypeNode == nil ? recoveredSwiftType(of: instanceVariable) : nil
@@ -183,6 +187,20 @@ package struct ObjCImplementationClassDumper<MachO: MachOFieldLayoutRenderable>:
             }
         }
         }
+    }
+
+    /// The level of the stored property an ivar holds: by its accessors where
+    /// the image has their symbols, as the interface tells it, and otherwise
+    /// by the symbol of its field offset.
+    private func accessLevel(of instanceVariable: ObjCImplementationClassFacts.InstanceVariable, using accessLevelRecovery: AccessLevelRecovery) -> AccessLevelRecovery.Answer {
+        let propertyName = instanceVariable.lazyPropertyName ?? instanceVariable.swiftPropertyName ?? instanceVariable.name
+        let accessors = symbolIndexStore.memberSymbols(of: .variable(inExtension: true, isStatic: false, isStorage: false), for: interfaceNameString, in: machO)
+            .filter { $0.demangledNode.first(of: .variable)?.identifier == propertyName }
+        if let node = accessors.first?.demangledNode,
+           let answer = accessLevelRecovery.accessLevel(ofMember: node, reachedThrough: accessors.map(\.name), isReachedThroughAnotherDeclaration: instanceVariable.isObjCVisible) {
+            return answer
+        }
+        return accessLevelRecovery.accessLevel(ofPropertyStoredIn: instanceVariable, in: machO)
     }
 
     /// The Swift type the Objective-C side gives an ivar with no

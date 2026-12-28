@@ -186,13 +186,16 @@ keyword in front of the declaration, `dump` as a comment with the evidence
   the same, so in an OS framework most of what reads `public` is not in the SDK (about 15% of
   SwiftUICore's exported properties are). Check the SDK's `.swiftinterface` before calling
   something public API.
-- `fileprivate` includes `private`.
+- `fileprivate` includes `private`: the two compile to the same bytes.
 - `internal` can also be a public function that is only compiled into its callers
   (`@_alwaysEmitIntoClient`, `@export(implementation)`): the image keeps a hidden copy. Two of
   SwiftUICore's public methods read so (`VectorArithmetic.scaled(by:)` is one).
-- `// access: not public (exact level unknown)` and `// setter: not public` are findings; a
-  declaration with neither keyword nor comment was not judged (an `override` or `@objc` member
-  without evidence, a protocol requirement or witness, a member of a private type).
+- `// access: not public (exact level unknown)` and `// setter: not public` are findings.
+  `// access: limited by the enclosing declaration` is a member of a private or local type.
+  `// access: unknown` is no finding at all: an `override` or `@objc` member without evidence, a
+  protocol witness, an `@objc` protocol, a stored property of an `@objc @implementation`.
+  A declaration with neither keyword nor comment takes no level (a protocol requirement, an enum
+  case, a `deinit`, an extension, an imported C type); it does not mean `internal`.
 - A module built with `-enable-testing`, the default of a Debug build, reads as all `public`.
 
 `--emit-private-source-files` puts a comment above each declaration whose name carries a

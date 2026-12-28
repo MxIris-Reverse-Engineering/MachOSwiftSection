@@ -294,7 +294,8 @@ swift-section dump --emit-export-status /path/to/binary
 
 # Comment every type, protocol, stored property and member line with its access
 # level and what the level was read from:
-# `// access: public (property descriptor)`.
+# `// access: public (property descriptor)`, or with why there is none:
+# `// access: unknown`. A line without one takes no level.
 swift-section dump --emit-access-levels /path/to/binary
 ```
 
@@ -491,9 +492,12 @@ swift-section interface --emit-header /path/to/binary
 swift-section interface --emit-export-status /path/to/binary
 
 # Write the access level recovered for each declaration in front of it:
-# `public`, `internal` or `fileprivate`. Where the binary tells only that a
-# declaration is not public, or that a property's setter is not, a comment
-# above it says so. `public` is an upper bound: `package`,
+# `public`, `internal` or `fileprivate`. Where no keyword can say it, a comment
+# above the declaration does: the binary tells only that the declaration, or a
+# property's setter, is not public; the private or local declaration around it
+# limits it; or nothing tells (`// access: unknown`). A declaration without
+# either takes no level, as a protocol requirement or an enum case. `public`
+# is an upper bound: `package`,
 # `@usableFromInline` and `@_spi` declarations leave the same traces, and in a
 # module built with `-enable-testing` so does every `internal` one.
 # `internal` can also be a public function that is only compiled into its

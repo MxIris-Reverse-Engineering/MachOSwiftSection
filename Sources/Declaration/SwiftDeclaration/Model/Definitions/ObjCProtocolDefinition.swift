@@ -51,9 +51,11 @@ public final class ObjCProtocolDefinition: @unchecked Sendable {
     /// for any other (evolution proposal `export-verdict-without-local-symbols`).
     public let exportStatus: ExportStatus
 
-    /// ``RecoveredAccessLevel/fileprivate`` for a private protocol; `nil` for
-    /// any other, which no symbol tells anything about (evolution proposal
-    /// `access-level-recovery`).
+    /// ``RecoveredAccessLevel/fileprivate`` for a private protocol, and
+    /// ``RecoveredAccessLevel/undetermined`` for one that no private or local
+    /// declaration is around: no symbol tells anything about it (evolution
+    /// proposal `access-level-recovery`). `nil` for a local one, which takes
+    /// no level.
     public let accessLevel: RecoveredAccessLevel?
 
     /// Whether `index(in:)` has completed a pass over this definition. Safe

@@ -37,7 +37,18 @@ extension TypeDefinition {
 
         // An enum's fields are its cases, which take no access level.
         let descriptor = typeContextDescriptorWrapper.typeContextDescriptor
-        guard typeName.kind != .enum, !AccessLevelRecovery.leavesMembersUnjudged(in: descriptor, named: typeName.node, in: machO) else { return }
+        guard typeName.kind != .enum else { return }
+        switch AccessLevelRecovery.storedPropertyScope(of: descriptor, named: typeName.node, in: machO) {
+        case .importedFromC:
+            return
+        case .enclosingDeclaration:
+            for index in fields.indices where !fields[index].flags.contains(.isArtificial) {
+                fields[index].accessLevel = .limitedByEnclosingDeclaration
+            }
+            return
+        case .ownSymbols:
+            break
+        }
         var storedPropertySymbols: StoredPropertySymbols?
         if fields.contains(where: \.accessors.isEmpty) {
             storedPropertySymbols = StoredPropertySymbols(

@@ -23,7 +23,7 @@ extension SwiftDeclarationPrinter {
     /// say. Each still goes through ``optionalContent(_:content:)``.
     package func accessLevelComments(for accessLevel: RecoveredAccessLevel?, setter setterAccessLevel: RecoveredAccessLevel? = nil) -> [SemanticString] {
         var comments: [StructuredComment] = []
-        if accessLevel == .nonpublic { comments.append(.nonpublicAccess) }
+        if let comment = accessLevel?.comment { comments.append(comment) }
         if setterAccessLevel == .nonpublic { comments.append(.nonpublicSetter) }
         return comments.map { structuredComment in
             optionalContent(.printAccessLevel) { comment(structuredComment, as: .accessLevel) }

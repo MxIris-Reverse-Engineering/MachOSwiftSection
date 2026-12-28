@@ -59,8 +59,8 @@ public final class TypeDefinition: Definition, MutableDefinition, @unchecked Sen
 
     /// How far the type can be seen, as far as the binary tells (evolution
     /// proposal `access-level-recovery`); available as soon as
-    /// ``exportStatus`` is. `nil` when nothing tells, and for a local type or
-    /// a declaration nested in a private one.
+    /// ``exportStatus`` is. `nil` for a local type and one imported from C,
+    /// which take no access level.
     public let accessLevel: RecoveredAccessLevel?
 
     /// The macros the source attached to this type, recognized from what

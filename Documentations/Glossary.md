@@ -193,7 +193,7 @@ Requirement Machine 最小化泛型签名时，把 pin 到同一具体类型的�
 
 ### 恢复的访问级别（recovered access level，`--emit-access-levels`）
 
-从符号读出的声明级别（`RecoveredAccessLevel`）：`public`、`internal`、`fileprivate`，以及只知道「不公开」的 `nonpublic`。`public` 是上限，`open`、`package`、`@usableFromInline` 与 `@_spi` 都读成它；`fileprivate` 含 `private`。没有依据时是 `nil`，不是 `nonpublic`。
+从符号读出的声明级别（`RecoveredAccessLevel`）：`public`、`internal`、`fileprivate`，只知道「不公开」的 `nonpublic`，范围由外层私有或局部声明限定的 `limitedByEnclosingDeclaration`，以及没有依据的 `undetermined`。`public` 是上限，`open`、`package`、`@usableFromInline` 与 `@_spi` 都读成它；`fileprivate` 含 `private`。`nil` 只表示这里本来就不写级别（协议要求、枚举 case 等），不表示 `internal`，也不表示没有依据。
 
 - **不要混淆**：export status 说的是「在不在导出表里」这个事实；访问级别是由它加上私有鉴别符、property descriptor、method descriptor 推出来的。链接器藏掉的公开属性，export status 是未导出，访问级别是 `public`。
 - **主要出现在**：`Sources/Analysis/SwiftInspection/AccessLevelRecovery.swift`、各定义与成员的 `accessLevel` / `setterAccessLevel`

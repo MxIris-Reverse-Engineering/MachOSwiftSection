@@ -82,6 +82,7 @@ extension SwiftDeclarationPrinter {
     @SemanticStringBuilder
     private func objcProtocolDeclaration(_ definition: ObjCProtocolDefinition, level: Int) async throws -> SemanticString {
         let resolver = typeDemangleResolver
+        accessLevelCommentLines(for: definition.accessLevel, indentationLevel: level - 1)
         try await DeclarationBlock(level: level) {
             Keyword(.atObjc)
             if definition.hasExplicitObjCName, let runtimeName = definition.objcRuntimeName {

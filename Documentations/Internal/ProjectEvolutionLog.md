@@ -4180,7 +4180,8 @@
 - **时间段**：2026-12-28，`feature/access-level-recovery`。在 JHs-Mac-Studio 上写，在 JHs-Mac-Studio-Ultra 上测。提案 [访问级别恢复](../Evolutions/draft-access-level-recovery.md)。
 - **动机**：interface 看不出哪些声明能从外面用；文档一直说 `public` 以下的级别恢复不出来，实测不是这样。
 - **关键决策**：
-  - **四种结果，外加没有结果**：`public`、`internal`、`fileprivate`、只知道不公开的 `nonpublic`；没有依据是 `nil`，不与 `nonpublic` 混在一起。`public` 是上限，`package` 与 `@usableFromInline` 分不开，`@_spi` 不留痕迹。
+  - **六种结果，外加没有结果**：`public`、`internal`、`fileprivate`、只知道不公开的 `nonpublic`、范围由外层限定的 `limitedByEnclosingDeclaration`、没有依据的 `undetermined`；`nil` 只表示这里本来就不写级别。第一版把后三种情况都留空，用户试用后分不出，也容易当成 `internal`。`public` 是上限，`package` 与 `@usableFromInline` 分不开，`@_spi` 不留痕迹。
+  - **`private` 与 `fileprivate` 不分**：同一份源码只换这个关键字，编出来逐字节相同。统一印 `fileprivate`。
   - **property descriptor 只看有没有**：链接器会藏掉导出，符号还在。
   - **类成员只看 method descriptor**：没开 library evolution 的 `open` 类连 `private` 方法的本体都导出。
   - **规则放在 `SwiftInspection`**：dump 不依赖声明模型，两边问同一套规则，说法不会不一致。

@@ -732,7 +732,11 @@ extension SwiftDeclarationPrinter {
                     // property, and a public one always has an exported getter.
                     // The storage's own level is the macro's or the wrapper's
                     // doing, not the property's.
-                    accessLevelCommentLines(for: field.accessLevel == nil ? nil : .nonpublic, indentationLevel: level)
+                    let accessLevel: RecoveredAccessLevel? = switch field.accessLevel {
+                    case nil, .limitedByEnclosingDeclaration, .undetermined: field.accessLevel
+                    case .public, .internal, .fileprivate, .nonpublic: .nonpublic
+                    }
+                    accessLevelCommentLines(for: accessLevel, indentationLevel: level)
                 } else if let trackedMemberVariable {
                     accessLevelCommentLines(for: trackedMemberVariable.accessLevel, setter: trackedMemberVariable.setterAccessLevel, indentationLevel: level)
                 } else {

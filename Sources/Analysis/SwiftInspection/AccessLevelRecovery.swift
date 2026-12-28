@@ -6,14 +6,25 @@ import MachOSwiftSection
 /// `access-level-recovery`). The declaration model and the dump both ask
 /// here, so the two cannot disagree.
 package struct AccessLevelRecovery: Sendable {
+    /// What is said of a declaration that takes an access level. One that
+    /// takes none — a protocol requirement, an enum case, a deinitializer, a
+    /// local type, whatever is imported from C — gets no answer at all.
     package struct Answer: Sendable, Hashable {
         package let level: RecoveredAccessLevel
-        package let evidence: AccessLevelEvidence
+        /// `nil` for the two levels that say what is not known.
+        package let evidence: AccessLevelEvidence?
 
         package init(_ level: RecoveredAccessLevel, _ evidence: AccessLevelEvidence) {
+            self.init(level: level, evidence: evidence)
+        }
+
+        private init(level: RecoveredAccessLevel, evidence: AccessLevelEvidence?) {
             self.level = level
             self.evidence = evidence
         }
+
+        package static let undetermined = Answer(level: .undetermined, evidence: nil)
+        package static let limitedByEnclosingDeclaration = Answer(level: .limitedByEnclosingDeclaration, evidence: nil)
     }
 
     /// What a class's members go by besides the names of their own symbols.
@@ -67,10 +78,8 @@ package struct AccessLevelRecovery: Sendable {
 // MARK: - Types and protocols
 
 extension AccessLevelRecovery {
-    /// The level of a nominal type or a protocol. `nil` for a declaration
-    /// whose level the binary does not tell, for one imported from C, for a
-    /// local type, which takes no access level, and for one nested in a
-    /// private or local type, whose own level is recorded nowhere.
+    /// The level of a nominal type or a protocol. `nil` for one imported from
+    /// C and for a local type, which take none.
     package func accessLevel(
         of descriptor: some ContextDescriptorProtocol,
         named nameNode: NodeReference,
@@ -80,7 +89,8 @@ extension AccessLevelRecovery {
         if verdict == .declarationIsCImported { return nil }
         switch Self.scope(ofNominalNamed: nameNode) {
         case .ownFile: return Answer(.fileprivate, .privateDiscriminator)
-        case .insidePrivateOrLocalDeclaration: return nil
+        case .insidePrivateOrLocalDeclaration: return .limitedByEnclosingDeclaration
+        case .functionBody: return nil
         case .undetermined: break
         }
         // Where no symbol names the anonymous context, a private type's name
@@ -88,40 +98,59 @@ extension AccessLevelRecovery {
         if let parent = (try? descriptor.parent(in: machO.context))?.resolved, parent.isAnonymous {
             return Answer(.fileprivate, .privateDiscriminator)
         }
-        if DescriptorExportVerdict.isEnclosedByAnonymousContext(descriptor, in: machO) { return nil }
+        if DescriptorExportVerdict.isEnclosedByAnonymousContext(descriptor, in: machO) { return .limitedByEnclosingDeclaration }
         switch verdict {
         case .exported:
             return Answer(.public, .exportedSymbol)
         case .notExported:
             return Answer(symbols.hidesVisibleDeclarations ? .nonpublic : .internal, .symbolNotExported)
         case .imageHasNoExportInformation, .symbolNameUnresolvable, .declarationIsCImported:
-            return nil
+            return .undetermined
         }
     }
 
     /// The level of an `@objc` protocol declared in Swift. It has no symbol
     /// of its own, so only a private one is told.
     package func accessLevel(ofObjCProtocolNamed nameNode: NodeReference) -> Answer? {
-        Self.scope(ofNominalNamed: nameNode) == .ownFile ? Answer(.fileprivate, .privateDiscriminator) : nil
+        switch Self.scope(ofNominalNamed: nameNode) {
+        case .ownFile: Answer(.fileprivate, .privateDiscriminator)
+        case .insidePrivateOrLocalDeclaration: .limitedByEnclosingDeclaration
+        case .functionBody: nil
+        case .undetermined: .undetermined
+        }
     }
 
-    /// Whether nothing can be said of the type's members. One that is private
-    /// or local, or inside one that is, records no level for them — read from
-    /// the contexts too, for an image that no longer names them. One imported
-    /// from C is this image's copy of what a header declares.
-    package static func leavesMembersUnjudged(
-        in descriptor: some ContextDescriptorProtocol,
+    /// What the levels of a type's stored properties go by.
+    package enum StoredPropertyScope {
+        /// Each one's own symbols.
+        case ownSymbols
+
+        /// The type is private or local, or inside one that is, and records
+        /// no level for them.
+        case enclosingDeclaration
+
+        /// The type is this image's copy of what a C header declares, and
+        /// they take no level.
+        case importedFromC
+    }
+
+    /// Reads the contexts as well as the name, for an image that no longer
+    /// names them.
+    package static func storedPropertyScope(
+        of descriptor: some ContextDescriptorProtocol,
         named nameNode: NodeReference,
         in machO: some MachOSwiftSectionRepresentableWithCache
-    ) -> Bool {
-        DescriptorExportVerdict.isPrivateOrLocal(nameNode)
-            || DescriptorExportVerdict.isEnclosedByAnonymousContext(descriptor, in: machO)
-            || (try? descriptor.isCImportedContextDescriptor(in: machO.context)) == true
+    ) -> StoredPropertyScope {
+        if (try? descriptor.isCImportedContextDescriptor(in: machO.context)) == true { return .importedFromC }
+        let isEnclosed = DescriptorExportVerdict.isPrivateOrLocal(nameNode) || DescriptorExportVerdict.isEnclosedByAnonymousContext(descriptor, in: machO)
+        return isEnclosed ? .enclosingDeclaration : .ownSymbols
     }
 
     private enum NominalScope {
         case ownFile
         case insidePrivateOrLocalDeclaration
+        /// Declared in a function, where a type takes no access level.
+        case functionBody
         case undetermined
     }
 
@@ -131,13 +160,10 @@ extension AccessLevelRecovery {
             nominalNode = wrappedNode
         }
         guard nominalNode.kind.declaresNominal, nominalNode.children.count > 1 else { return .undetermined }
-        if DescriptorExportVerdict.isPrivateOrLocal(nominalNode.children[0]) { return .insidePrivateOrLocalDeclaration }
         let declaredName = nominalNode.children[1]
-        switch declaredName.kind {
-        case .localDeclName: return .insidePrivateOrLocalDeclaration
-        case .privateDeclName: return declaredName.isPositionBasedPrivateName ? .insidePrivateOrLocalDeclaration : .ownFile
-        default: return .undetermined
-        }
+        if declaredName.kind == .localDeclName || declaredName.isPositionBasedPrivateName { return .functionBody }
+        if DescriptorExportVerdict.isPrivateOrLocal(nominalNode.children[0]) { return .insidePrivateOrLocalDeclaration }
+        return declaredName.kind == .privateDeclName ? .ownFile : .undetermined
     }
 }
 
@@ -154,27 +180,32 @@ extension AccessLevelRecovery {
     /// overridden method's dispatch thunk, an `@objc` member through its
     /// selector. That they are not exported then says nothing.
     ///
-    /// `nil` when the image holds no evidence: a protocol witness, whose
-    /// symbol names the requirement and not the implementation, the thunk a
-    /// module built with library evolution makes of a default implementation,
-    /// which is named after the requirement too, a member of a private or
-    /// local type, and a deinitializer, which takes no level.
+    /// `nil` for what takes no level: a deinitializer, a local function, a
+    /// member of a type imported from C. A protocol witness is undetermined,
+    /// as its symbol names the requirement and not the implementation, and so
+    /// is a default implementation known by the thunk that a module built
+    /// with library evolution makes of it, which is named after the
+    /// requirement too.
     package func accessLevel(
         ofMember node: NodeReference,
         reachedThrough symbolNames: [String],
         isReachedThroughAnotherDeclaration: Bool = false
     ) -> Answer? {
-        guard node.children.first?.kind != .protocolWitness,
-              let declaration = node.memberDeclaration,
-              let contextNode = declaration.children.first, contextNode.kind != .protocol,
-              !DescriptorExportVerdict.isPrivateOrLocal(contextNode)
+        guard let declaration = node.memberDeclaration, let contextNode = declaration.children.first,
+              !Self.isTypeImportedFromC(contextNode)
         else { return nil }
-        switch declaration.children.dropFirst().first(where: { $0.kind == .privateDeclName || $0.kind == .localDeclName })?.kind {
-        case .privateDeclName?: return Answer(.fileprivate, .privateDiscriminator)
-        case .localDeclName?: return nil
-        default: break
+        let discriminatedNameKind = declaration.children.dropFirst().first { $0.kind == .privateDeclName || $0.kind == .localDeclName }?.kind
+        if discriminatedNameKind == .localDeclName { return nil }
+        if let witnessNode = node.children.first, witnessNode.kind == .protocolWitness {
+            let conformingTypeNode = witnessNode.children.first?.children.first
+            return conformingTypeNode.map(DescriptorExportVerdict.isPrivateOrLocal) == true ? .limitedByEnclosingDeclaration : .undetermined
         }
-        guard symbols.hasExportInformation else { return nil }
+        if DescriptorExportVerdict.isPrivateOrLocal(contextNode) { return .limitedByEnclosingDeclaration }
+        if discriminatedNameKind == .privateDeclName { return Answer(.fileprivate, .privateDiscriminator) }
+        if contextNode.kind == .protocol {
+            return hasPropertyDescriptor(ofDefaultImplementation: declaration, reachedThrough: symbolNames) ? Answer(.public, .propertyDescriptor) : .undetermined
+        }
+        guard symbols.hasExportInformation else { return .undetermined }
 
         var symbolNames = symbolNames.map(Self.implementationName(ofSymbolNamed:))
         let isPropertyOrSubscript = declaration.kind == .variable || declaration.kind == .subscript
@@ -200,7 +231,7 @@ extension AccessLevelRecovery {
         guard !isReachedThroughAnotherDeclaration,
               !isCopiedFromAnotherModule(declaredIn: contextNode),
               symbolNames.contains(where: isInImage)
-        else { return nil }
+        else { return .undetermined }
 
         guard symbols.hidesVisibleDeclarations else { return Answer(.internal, .symbolNotExported) }
         // The linker keeps visible declarations out of the trie. What the
@@ -211,6 +242,32 @@ extension AccessLevelRecovery {
         // that is `~Copyable` or `~Escapable`, its own or the property's.
         let wouldLeaveATrace = !vtableSlotNames.isEmpty && isBuiltWithLibraryEvolution(moduleOf: contextNode)
         return Answer(wouldLeaveATrace ? .internal : .nonpublic, .symbolNotExported)
+    }
+
+    /// Whether the context is a C type itself, not an extension of one.
+    private static func isTypeImportedFromC(_ contextNode: NodeReference) -> Bool {
+        guard contextNode.kind.declaresNominal, let moduleName = contextNode.outermostModuleName else { return false }
+        return moduleName == CImportedModuleNames.objectiveC || moduleName == CImportedModuleNames.cSynthesized
+    }
+
+    /// Whether the property that a requirement's default implementation is
+    /// has a property descriptor. It is named after the property, a member of
+    /// the protocol's extension; `requirementNode` is the requirement's tree,
+    /// after which its accessors' thunks are named. Finds none of a
+    /// constrained extension, whose constraints the thunk does not name.
+    private func hasPropertyDescriptor(ofDefaultImplementation requirementNode: NodeReference, reachedThrough symbolNames: [String]) -> Bool {
+        guard requirementNode.kind == .variable || requirementNode.kind == .subscript,
+              let moduleName = requirementNode.outermostModuleName
+        else { return false }
+        var children = Array(requirementNode.materialize().children)
+        children[0] = Node.createTransient(kind: .extension, children: [Node.createTransient(kind: .module, contents: .text(moduleName)), children[0]])
+        var propertyNode = Node.createTransient(kind: requirementNode.kind, children: children)
+        if symbolNames.contains(where: { Self.accessor(named: Self.implementationName(ofSymbolNamed: $0))?.staticSuffix == "Z" }) {
+            propertyNode = Node.createTransient(kind: .static, children: [propertyNode])
+        }
+        let descriptorNode = Node.createTransient(kind: .propertyDescriptor, children: [propertyNode])
+        guard let descriptorName = try? mangleAsString(Node.createTransient(kind: .global, children: [descriptorNode])) else { return false }
+        return isPresent(descriptorName)
     }
 
     /// Whether the members of this context may be in a vtable: a class's own.
@@ -242,8 +299,8 @@ extension AccessLevelRecovery {
 
     /// The level of a stored property the image has no symbol of: a public
     /// one has an exported accessor it is read through.
-    var answerForAStoredPropertyWithoutSymbols: Answer? {
-        symbols.hasExportInformation ? Answer(.nonpublic, .noAccessorSymbol) : nil
+    var answerForAStoredPropertyWithoutSymbols: Answer {
+        symbols.hasExportInformation ? Answer(.nonpublic, .noAccessorSymbol) : .undetermined
     }
 
     /// The level of the one symbol: its member's, but not for an accessor

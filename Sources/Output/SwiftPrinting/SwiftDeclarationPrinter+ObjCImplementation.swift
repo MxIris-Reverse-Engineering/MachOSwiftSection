@@ -129,8 +129,10 @@ extension SwiftDeclarationPrinter {
     func renderUnrepresentedObjCImplementationInstanceVariables(_ extensionDefinition: ExtensionDefinition, level: Int, standIns: [ObjectIdentifier: ObjCImportedMemberDefinition] = [:]) async -> SemanticString {
         let instanceVariables = extensionDefinition.unrepresentedObjCImplementationInstanceVariables
         if !instanceVariables.isEmpty {
+            let accessLevelRecovery = AccessLevelRecovery(in: machO)
             await MemberList(level: level) {
                 for instanceVariable in instanceVariables {
+                    let accessLevel = accessLevelRecovery?.accessLevel(ofPropertyStoredIn: instanceVariable, in: machO).level
                     await Rows(level: level) {
                         optionalContent(.printFieldOffset) {
                             ObjCImplementationFieldOffsetComment(instanceVariable: instanceVariable, emit: true, transformer: configuration.fieldOffsetTransformer, marksStructure: marksCommentStructure)
@@ -138,7 +140,11 @@ extension SwiftDeclarationPrinter {
                         if let standIn = standIns[ObjectIdentifier(instanceVariable)] {
                             await printObjCImportedMember(standIn, level: level)
                         } else if let typeNode = instanceVariable.swiftTypeNode, let propertyName = instanceVariable.swiftPropertyName {
+                            for accessLevelComment in accessLevelComments(for: accessLevel) {
+                                accessLevelComment
+                            }
                             SemanticString {
+                                accessLevelKeyword(accessLevel)
                                 // With no getter joined, a `lazy var`'s storage
                                 // type is the honest fallback, as for a Swift
                                 // type's own lazy field.
@@ -158,8 +164,11 @@ extension SwiftDeclarationPrinter {
                             }
                             await printType(typeNode.materialize(), isProtocol: false, level: level)
                         } else if let recoveredType = recoveredSwiftType(of: instanceVariable, in: extensionDefinition) {
+                            for accessLevelComment in accessLevelComments(for: accessLevel) {
+                                accessLevelComment
+                            }
                             // One row: `Rows` puts each component on a line of its own.
-                            await recoveredStoredPropertyDeclaration(named: instanceVariable.name, type: recoveredType, level: level)
+                            await recoveredStoredPropertyDeclaration(named: instanceVariable.name, type: recoveredType, accessLevel: accessLevel, level: level)
                         } else {
                             comment(.note(Self.unrecoverableStoredPropertyComment(for: instanceVariable)), as: .note)
                         }
@@ -181,7 +190,8 @@ extension SwiftDeclarationPrinter {
     /// Objective-C side gave. With an Objective-C property, `readonly` makes
     /// it a `let`; with none, nothing says it cannot be set.
     @SemanticStringBuilder
-    private func recoveredStoredPropertyDeclaration(named name: String, type recoveredType: ObjCInstanceVariableSwiftType, level: Int) async -> SemanticString {
+    private func recoveredStoredPropertyDeclaration(named name: String, type recoveredType: ObjCInstanceVariableSwiftType, accessLevel: RecoveredAccessLevel?, level: Int) async -> SemanticString {
+        accessLevelKeyword(accessLevel)
         if recoveredType.isWeak {
             Keyword(.weak)
             Space()

@@ -109,8 +109,8 @@ public final class ProtocolDefinition: Definition, MutableDefinition, @unchecked
 
     /// How far the protocol can be seen, as far as the binary tells (evolution
     /// proposal `access-level-recovery`); available as soon as
-    /// ``exportStatus`` is. `nil` when nothing tells, and for a local type or
-    /// a declaration nested in a private one.
+    /// ``exportStatus`` is. `nil` for a local type and one imported from C,
+    /// which take no access level.
     public let accessLevel: RecoveredAccessLevel?
 
     public var hasMembers: Bool {

@@ -99,16 +99,25 @@ extension ExtensionDefinition: OnceIndexedDefinition {
         if !defaultImplementationSymbolNames.isEmpty {
             markProtocolExtensionDefaults(named: defaultImplementationSymbolNames)
         }
+        setWitnessAccessLevels()
 
         orderedMembers = OrderedMember.offsetOrdered(OrderedMember.allMembers(from: self))
     }
 
     /// The access levels of the extension's own members (evolution proposal
-    /// `access-level-recovery`). A conformance's witnesses, which `index(in:)`
-    /// adds, get none: their symbols name the requirements.
+    /// `access-level-recovery`). `index(in:)` adds a conformance's witnesses
+    /// later, with levels of their own, see ``setWitnessAccessLevels()``.
     package func recoverAccessLevels(in machO: some MachOSwiftSectionRepresentableWithCache) {
         guard let recovery = AccessLevelRecovery(in: machO) else { return }
         recoverMemberAccessLevels(using: recovery)
+    }
+
+    /// A witness's symbol names the requirement it answers to, which says
+    /// nothing of the implementation; that a private or local type limits it
+    /// is known all the same.
+    private func setWitnessAccessLevels() {
+        let accessLevel: RecoveredAccessLevel = DescriptorExportVerdict.isPrivateOrLocal(extensionName.node) ? .limitedByEnclosingDeclaration : .undetermined
+        setMemberAccessLevels(to: accessLevel)
     }
 
     /// Marks the members whose witness resolved through a protocol
