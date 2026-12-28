@@ -1,3 +1,6 @@
+import ObjCIndexing
+import OrderedCollections
+
 /// A type one image declares, as a host's list shows it: once, however many
 /// forms it has, with what the image nests in it and adds to it.
 public struct DeclaredType: Hashable, Sendable, Codable {

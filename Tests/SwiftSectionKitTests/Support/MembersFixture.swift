@@ -58,6 +58,5 @@ enum MembersFixture {
         @objc public func mf_describe() -> String { "uuid" }
         public func swiftDescribe() -> String { "uuid" }
     }
-    extension NSUUID { public override func value(forUndefinedKey key: String) -> Any? { nil } }
     """
 }

@@ -10,6 +10,7 @@ import SwiftDeclaration
 @_spi(Support) import SwiftPrinting
 @_spi(Support) import SwiftInterface
 @testable import SwiftSectionTestingSupport
+import SwiftSymbols
 
 /// The members an entry's blocks declare and the addresses of the code behind
 /// them (evolution proposal `member-addresses-and-type-interface`), held to
@@ -172,8 +173,10 @@ struct SwiftInterfaceMemberTests {
     func addressesMatchTheSymbolTable() async throws {
         let image = try await Self.fixture()
         var addressesByName: [String: Set<UInt64>] = [:]
-        for symbol in image.machO.symbols64.map(Array.init) ?? [] where !symbol.nlist.isDebuggingEntry && symbol.nlist.sectionNumber != nil {
-            addressesByName[symbol.name, default: []].insert(UInt64(symbol.nlist.layout.n_value))
+        // A file's symbol has its value for an offset. An undefined symbol's is
+        // zero, and so is a debugging entry's for a global.
+        for symbol in image.machO.symbols where symbol.offset != 0 {
+            addressesByName[symbol.name, default: []].insert(UInt64(symbol.offset))
         }
         let implementations = try image.everyMember().flatMap(\.implementations)
         #expect(implementations.count > 40)

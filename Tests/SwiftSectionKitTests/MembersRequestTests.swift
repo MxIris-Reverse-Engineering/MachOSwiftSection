@@ -103,7 +103,7 @@ struct MembersRequestTests {
     @Test("a type without a member to list is reported alone, and a warning says so", arguments: [
         ("OnlyRequirements", nil),
         ("Plain", "nosuchmember"),
-    ])
+    ] as [(String, String?)])
     func nothingToList(typeName: String, memberName: String?) async throws {
         let output = try await Self.output(of: typeName, memberName: memberName)
         #expect(output.printedProduct.split(separator: "\n").count == 1)
