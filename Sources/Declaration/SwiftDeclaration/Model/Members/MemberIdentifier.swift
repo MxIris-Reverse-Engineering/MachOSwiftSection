@@ -1,3 +1,5 @@
+import SwiftSymbols
+
 /// The keys that tell the members of a definition apart (evolution proposal
 /// `member-addresses-and-type-interface`).
 ///
