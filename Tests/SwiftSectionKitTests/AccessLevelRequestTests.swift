@@ -59,6 +59,7 @@ struct AccessLevelRequestTests {
             let interfaceLevels = Self.levels(in: try await Self.interface(build))
             let dumpLevels = Self.levels(in: try await Self.dump(build))
             #expect(interfaceLevels["PublicStruct.publicStored"] == "public", "\(build)")
+            #expect((interfaceLevels["NoncopyableBox.publicWrappedStored"] == "public") == (build != .hidingExports), "\(build)")
             #expect(interfaceLevels.count > 25, "\(build): \(interfaceLevels.count)")
             for (name, level) in interfaceLevels.sorted(by: { $0.key < $1.key }) {
                 #expect(dumpLevels[name] == level, "\(build) \(name)")

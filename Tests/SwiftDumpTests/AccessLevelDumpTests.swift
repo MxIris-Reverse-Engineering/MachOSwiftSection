@@ -79,9 +79,21 @@ struct AccessLevelDumpTests {
             // The setter's line, not the property's.
             ("AccessLevelFixture.PublicStruct.publicPrivateSetStored.getter : Swift.Int", "// access: public (property descriptor)"),
             ("AccessLevelFixture.PublicStruct.publicPrivateSetStored.setter : Swift.Int", "// access: not public (symbol not exported)"),
+            // The same, of a property without a property descriptor.
+            ("AccessLevelFixture.MoveOnly.publicPrivateSetValue.getter : Swift.Int", "// access: public (exported symbol)"),
+            ("AccessLevelFixture.MoveOnly.publicPrivateSetValue.setter : Swift.Int", "// access: not public (symbol not exported)"),
         ] {
             #expect(try Self.line(above: member, in: lines) { $0 == member } == comment, "\(member)")
         }
+    }
+
+    /// The deinitializer's symbols name the function around the class.
+    @Test func aLocalClassIsNotJudgedByTheFunctionDeclaringIt() async throws {
+        let lines = try await Self.dump(.resilient)
+        let header = try #require(lines.firstIndex { $0.hasPrefix("class ") && $0.contains("UnjudgedLocal") && $0.hasSuffix("{") })
+        let end = try #require(lines[header...].firstIndex(of: "}"))
+        #expect(lines[header ..< end].contains { $0.hasSuffix("deinit") }, "\(lines[header ..< end].joined(separator: "\n"))")
+        #expect(!lines[(header - 1) ..< end].contains { $0.hasPrefix("// access") })
     }
 
     @Test func anOverrideWithoutEvidenceHasNoLine() async throws {
@@ -96,7 +108,14 @@ struct AccessLevelDumpTests {
     /// descriptor: the slot still says to go by that one.
     @Test func aStrippedOpenClassIsJudgedByItsVTableSlots() async throws {
         let lines = try await Self.dump(.strippedNonresilient)
-        for member in ["AccessLevelFixture.OpenClass.internalStored.getter : Swift.Int", "AccessLevelFixture.OpenClass.internalMethod() -> ()"] {
+        for member in [
+            "AccessLevelFixture.OpenClass.internalStored.getter : Swift.Int",
+            "AccessLevelFixture.OpenClass.internalMethod() -> ()",
+            "AccessLevelFixture.OpenClass.internalAsyncMethod() async -> ()",
+            // Neither has a slot: each goes by the accessor that has.
+            "AccessLevelFixture.OpenClass.internalInitialized.init : Swift.Int",
+            "AccessLevelFixture.MoveOnlyOwner.internalToken.getter : AccessLevelFixture.MoveOnly",
+        ] {
             #expect(try Self.line(above: member, in: lines) { $0 == member } == "// access: internal (symbol not exported)", "\(member)")
         }
         let openClass = Array(lines[(try #require(lines.firstIndex(of: "class AccessLevelFixture.OpenClass {")))...])

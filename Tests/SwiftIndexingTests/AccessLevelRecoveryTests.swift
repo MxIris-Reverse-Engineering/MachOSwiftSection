@@ -145,8 +145,25 @@ struct AccessLevelRecoveryTests {
                 #expect(levels["\(shape).\(member)"] != nil, "\(shape).\(member) was not indexed")
             }
         }
-        for name in ["InternalStruct", "PrivateStruct", "UnjudgedNested", "InternalProtocol", "PrivateProtocol", "PublicEnum.unjudgedCase", "PublicProtocol.unjudgedRequirement", "extension PublicProtocol.internalExtensionMethod", "extension Int.privateExtensionMethod", "publicGlobal", "internalGlobal", "privateFunction", "MoveOnlyOwner.publicToken", "MoveOnlyOwner.internalToken"] {
+        for name in ["InternalStruct", "PrivateStruct", "UnjudgedNested", "InternalProtocol", "PrivateProtocol", "PublicEnum.unjudgedCase", "PublicProtocol.unjudgedRequirement", "extension PublicProtocol.internalExtensionMethod", "extension Int.privateExtensionMethod", "publicGlobal", "internalGlobal", "privateFunction", "MoveOnlyOwner.publicToken", "MoveOnlyOwner.internalToken", "NoncopyableBox.publicWrappedStored", "NoncopyableBox.publicWrappedConstant", "NoncopyableBox.internalWrappedStored", "NoncopyableOwner.internalWrappedStored", "OpenClass.internalAsyncMethod", "UnjudgedLocal"] {
             #expect(levels[name] != nil, "\(name) was not indexed")
+        }
+    }
+
+    /// Whatever was done to the image, no level contradicts the source: a
+    /// missing answer is no mistake, and neither is the level that only says
+    /// nothing shows the declaration public.
+    @Test func noBuildContradictsTheSource() async throws {
+        for build in AccessLevelFixture.Build.allCases {
+            let levels = try await Self.levels(of: build)
+            var mismatches: [String] = []
+            for (name, level) in levels.byName.sorted(by: { $0.key < $1.key }) where !name.hasSuffix(".set") {
+                guard let level, let expected = Self.levelsOfOtherNames[name].map(Optional.some) ?? Self.namedLevel(name), level != expected else { continue }
+                // Only a linker that hides exports makes a public one look so.
+                if level == .nonpublic, expected != .public || build == .hidingExports { continue }
+                mismatches.append("\(name): \(level)")
+            }
+            #expect(mismatches.isEmpty, "\(build):\n\(mismatches.joined(separator: "\n"))")
         }
     }
 
@@ -158,6 +175,18 @@ struct AccessLevelRecoveryTests {
                 #expect(levels["\(shape).publicInternalSetStored.set"] == .some(.nonpublic), "\(build) \(shape)")
                 #expect(levels["\(shape).publicInternalSetComputed.set"] == .some(.nonpublic), "\(build) \(shape)")
             }
+        }
+    }
+
+    /// Read through a `read` accessor, or without a property descriptor.
+    @Test func aNarrowerSetterOfANoncopyablePropertyIsTold() async throws {
+        for build in [AccessLevelFixture.Build.resilient, .nonresilient] {
+            let levels = try await Self.levels(of: build)
+            for name in ["MoveOnly.publicPrivateSetValue", "MoveOnlyOwner.publicPrivateSetToken", "NoncopyableBox.publicPrivateSetWrappedStored", "NoncopyableBox.publicPrivateSetCountStored"] {
+                #expect(levels[name] == .some(.public), "\(build) \(name)")
+                #expect(levels["\(name).set"] == .some(.nonpublic), "\(build) \(name)")
+            }
+            #expect(levels["NoncopyableBox.publicWrappedStored.set"] == nil, "\(build)")
         }
     }
 
@@ -211,12 +240,37 @@ struct AccessLevelRecoveryTests {
         #expect(levels["ObjCClass.publicObjCStored"] == .some(.public))
     }
 
+    /// The dispatch thunk of a module linked into the image does not say that
+    /// the class's own module was built with library evolution.
+    @Test func aModuleIsNotJudgedByTheOneLinkedIntoItsImage() async throws {
+        let libraryURL = try FixtureCompiler.shared.dynamicLibrary(
+            named: "AccessLevelMixedModules",
+            language: .swift,
+            source: """
+            import Foundation
+            open class ObjCClass: NSObject {
+                @objc dynamic func unjudgedMethod() { print("internal") }
+            }
+            @_silgen_name("$s14ResilientLinked4BaseC6methodyyFTj") public func thunkOfTheLinkedModule() {}
+            """,
+            arguments: ["-Onone"]
+        )
+        let machO = try HostSlice.machOFile(at: libraryURL)
+        let indexer = SwiftDeclarationIndexer(in: machO)
+        try await indexer.prepare()
+        let definition = try #require(indexer.allTypeDefinitions.values.first { $0.typeName.declaredNameForTesting == "ObjCClass" })
+        try definition.index(in: machO)
+        let method = try #require(definition.functions.first { $0.name == "unjudgedMethod" })
+        #expect(SwiftSymbolIndexStore.shared.isExported(name: method.symbol.name, in: machO) == true)
+        #expect(method.accessLevel == nil)
+    }
+
     // MARK: Optimized
 
     @Test func aStoredPropertyWithoutAccessorsIsOnlyKnownNotToBePublic() async throws {
         let levels = try await Self.levels(of: .optimized)
-        let stored = ["internalStored", "internalConstant", "fileprivateStored", "privateStored"]
-        Self.expectNamedLevels(levels, except: Set(stored.map { "PublicStruct.\($0)" } + ["InternalStruct.internalByNesting", "HoldsMoveOnly.internalMoveOnly", "DerivedClass.openMethod", "DerivedClass.internalMethod", "OverridingClass.internalMethod", "PublicBox.internalValue"]))
+        let stored = ["internalStored", "internalConstant", "fileprivateStored", "privateStored", "fileprivateInitialized"]
+        Self.expectNamedLevels(levels, except: Set(stored.map { "PublicStruct.\($0)" } + ["InternalStruct.internalByNesting", "HoldsMoveOnly.internalMoveOnly", "DerivedClass.openMethod", "DerivedClass.internalMethod", "OverridingClass.internalMethod", "PublicBox.internalValue", "NoncopyableBox.internalWrappedStored", "NoncopyableBox.internalCountStored", "NoncopyableBox.fileprivateCountStored"]))
         for name in stored {
             #expect(levels["PublicStruct.\(name)"] == .some(.nonpublic), "\(name)")
         }
@@ -309,8 +363,8 @@ struct AccessLevelRecoveryTests {
         let machO = try AccessLevelFixture.machOFile(.strippedNonresilient)
         #expect(SwiftSymbolIndexStore.shared.isExported(name: "_$s18AccessLevelFixture9OpenClassC14internalStoredSivg", in: machO) == true)
         let levels = try await Self.levels(of: .strippedNonresilient)
-        for member in ["internalStored", "internalComputed", "internalMethod"] {
-            #expect(levels["OpenClass.\(member)"] == .some(.internal), "\(member)")
+        for member in ["OpenClass.internalStored", "OpenClass.internalComputed", "OpenClass.internalMethod", "OpenClass.internalAsyncMethod", "MoveOnlyOwner.internalToken", "NoncopyableOwner.internalWrappedStored"] {
+            #expect(levels[member] == .some(.internal), "\(member)")
         }
         for member in ["publicStored", "publicComputed", "publicMethod"] {
             #expect(levels["OpenClass.\(member)"] == .some(.public), "\(member)")

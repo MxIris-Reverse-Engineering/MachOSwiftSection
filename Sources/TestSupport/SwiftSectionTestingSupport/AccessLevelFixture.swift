@@ -83,6 +83,7 @@ package enum AccessLevelFixture {
             private var privateStored: Int = Int.random(in: 0 ... 9)
             public private(set) var publicPrivateSetStored: Int = Int.random(in: 0 ... 9)
             public internal(set) var publicInternalSetStored: Int = Int.random(in: 0 ... 9)
+            fileprivate var fileprivateInitialized: Int
 
             public var publicComputed: Int { get { publicStored + 1 } set { publicStored = newValue } }
             public var publicReadOnly: Int { publicStored + 2 }
@@ -91,6 +92,11 @@ package enum AccessLevelFixture {
                 @inline(never) set { publicStored = newValue + 3 }
             }
             @inline(never) var internalComputed: Int { internalStored + internalConstant + 4 }
+            var internalInitialized: Int {
+                @storageRestrictions(initializes: fileprivateInitialized) init { fileprivateInitialized = newValue }
+                get { fileprivateInitialized }
+                set { fileprivateInitialized = newValue }
+            }
             @inline(never) fileprivate var fileprivateComputed: Int { fileprivateStored + 5 }
             @inline(never) private var privateComputed: Int { privateStored + 6 }
 
@@ -100,14 +106,16 @@ package enum AccessLevelFixture {
             @inline(never) func internalMethod() { print("internal", internalStored) }
             @inline(never) fileprivate func fileprivateMethod() { print("fileprivate", fileprivateStored) }
             @inline(never) private func privateMethod() { print("private", privateStored) }
+            public func publicAsyncMethod() async { await internalAsyncMethod() }
+            @inline(never) func internalAsyncMethod() async { print("internal async", internalStored) }
             public static func publicStaticMethod() { print("public static") }
             @inline(never) static func internalStaticMethod() { print("internal static") }
 
             public subscript(public index: Int) -> Int { publicStored + index }
             @inline(never) subscript(internal index: Int) -> Int { internalStored + index }
 
-            public init() {}
-            @inline(never) init(internal value: Int) { \(isClass ? "" : "self.init(); ")internalStored = value }
+            public init() { internalInitialized = 1 }
+            @inline(never) init(internal value: Int) { \(isClass ? "internalInitialized = 2" : "self.init()"); internalStored = value }
 
             @inline(never) public \(isClass ? "" : "mutating ")func publicKeepsEverything() {
                 print(internalComputed, fileprivateComputed, privateComputed, self[internal: 1])
@@ -205,8 +213,11 @@ package enum AccessLevelFixture {
             public internal(set) var publicInternalSetValue: Element
             public init(_ value: Element) { publicValue = value; internalValue = value; publicInternalSetValue = value }
         }
+        /// No property of a `~Copyable` type has a property descriptor.
         public struct MoveOnly: ~Copyable {
             public var publicValue: Int = 1
+            public private(set) var publicPrivateSetValue: Int = 2
+            public mutating func publicIncrement() { publicPrivateSetValue += 1 }
         }
         public struct HoldsMoveOnly: ~Copyable {
             public var publicMoveOnly = MoveOnly()
@@ -219,6 +230,42 @@ package enum AccessLevelFixture {
             public init() {}
             public var publicToken: MoveOnly { MoveOnly() }
             @inline(never) var internalToken: MoveOnly { MoveOnly() }
+            public private(set) var publicPrivateSetToken: MoveOnly {
+                get { MoveOnly() }
+                set { print(newValue.publicValue) }
+            }
+            public func publicMethod() { publicPrivateSetToken = MoveOnly() }
+        }
+        /// The mangling puts the members of a type whose parameter may be
+        /// `~Copyable` in an extension constrained by nothing but that.
+        public struct NoncopyableBox<Wrapped: ~Copyable>: ~Copyable {
+            public var publicWrappedStored: Wrapped
+            public let publicWrappedConstant: Wrapped
+            public private(set) var publicPrivateSetWrappedStored: Wrapped
+            var internalWrappedStored: Wrapped
+            public var publicCountStored: Int = 1
+            public private(set) var publicPrivateSetCountStored: Int = 2
+            var internalCountStored: Int = 3
+            fileprivate var fileprivateCountStored: Int = 4
+            public init(_ first: consuming Wrapped, _ second: consuming Wrapped, _ third: consuming Wrapped, _ fourth: consuming Wrapped) {
+                publicWrappedStored = first; publicWrappedConstant = second
+                publicPrivateSetWrappedStored = third; internalWrappedStored = fourth
+            }
+            public mutating func publicMethod(_ wrapped: consuming Wrapped) {
+                publicPrivateSetWrappedStored = wrapped
+                publicPrivateSetCountStored += fileprivateCountStored
+                internalMethod()
+            }
+            @inline(never) mutating func internalMethod() { internalCountStored += 1 }
+        }
+        open class NoncopyableOwner<Wrapped: ~Copyable> {
+            public var publicWrappedStored: Wrapped
+            var internalWrappedStored: Wrapped
+            public var publicCountStored: Int = 1
+            var internalCountStored: Int = 2
+            public init(_ first: consuming Wrapped, _ second: consuming Wrapped) { publicWrappedStored = first; internalWrappedStored = second }
+            open func publicMethod() { internalMethod() }
+            @inline(never) func internalMethod() { print(internalCountStored) }
         }
         /// The image gets a descriptor of the C struct.
         public struct HoldsImported {
@@ -230,13 +277,18 @@ package enum AccessLevelFixture {
         public func publicFunction() { print("public") }
         @inline(never) func internalFunction() { print("internal") }
         @inline(never) private func privateFunction() { print("private") }
+        /// What a local type's symbols name first is the function around it.
+        @inline(never) func internalFunctionWithLocalClass() -> AnyObject {
+            class UnjudgedLocal { var unjudged: Int = Int.random(in: 0 ... 9) }
+            return UnjudgedLocal()
+        }
         @inline(never) public func publicKeepsGlobals() {
             internalFunction(); privateFunction(); internalGlobal += 1; print(internalGlobal)
             InternalStruct().internalMethod(); InternalStruct().unjudgedRequirementMethod()
             print(PublicEnum.unjudgedCase.internalComputed); DerivedClass().internalOwnMethod(); DerivedClass().internalMethod()
             PrivateStruct().unjudgedMethod(); print(PrivateStruct.UnjudgedNested().unjudged)
             print(PublicStruct(internal: 1), OpenClass(internal: 1), PublicFinalClass(internal: 1))
-            PublicStruct().internalExtensionMethod()
+            PublicStruct().internalExtensionMethod(); print(internalFunctionWithLocalClass())
             let requirements: [any InternalProtocol] = [InternalStruct()]
             requirements.forEach { $0.unjudgedRequirementMethod() }
             let privateRequirements: [any PrivateProtocol] = [InternalStruct()]
