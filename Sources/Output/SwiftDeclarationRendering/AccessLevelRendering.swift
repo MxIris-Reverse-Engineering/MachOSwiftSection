@@ -2,14 +2,14 @@ import Semantic
 import SwiftInspection
 
 extension RecoveredAccessLevel {
-    /// The keyword that spells the level; `nil` for ``nonpublic``, which no
-    /// keyword does.
+    /// The keyword that spells the level; `nil` for one that no keyword does,
+    /// which ``comment`` tells instead.
     package var keyword: Keyword.Swift? {
         switch self {
         case .public: .public
         case .internal: .internal
         case .fileprivate: .fileprivate
-        case .nonpublic: nil
+        case .nonpublic, .limitedByEnclosingDeclaration, .undetermined: nil
         }
     }
 }

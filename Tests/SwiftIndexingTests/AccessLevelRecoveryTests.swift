@@ -71,6 +71,15 @@ struct AccessLevelRecoveryTests {
                 levels.record(extensionDefinition, named: "extension \(name)")
             }
         }
+        for definition in indexer.objcProtocolDefinitions.values {
+            levels.record(definition.protocolName.declaredNameForTesting, definition.accessLevel)
+        }
+        for (extensionName, definitions) in indexer.conformanceExtensionDefinitions {
+            for definition in definitions {
+                try definition.index(in: machO)
+                levels.record(definition, named: "conformance \(extensionName.name.split(separator: ".").last ?? "")")
+            }
+        }
         for (extensionName, definitions) in indexer.typeExtensionDefinitions {
             for definition in definitions {
                 try definition.index(in: machO)
@@ -87,6 +96,8 @@ struct AccessLevelRecoveryTests {
     private static func namedLevel(_ name: String) -> RecoveredAccessLevel?? {
         let member = name.split(separator: ".").last.map(String.init)?.lowercased() ?? ""
         if member.hasPrefix("unjudged") { return .some(nil) }
+        if member.hasPrefix("undetermined") { return .undetermined }
+        if member.hasPrefix("limited") { return .limitedByEnclosingDeclaration }
         if member.hasPrefix("public") || member.hasPrefix("package") || member.hasPrefix("usable") || member.hasPrefix("open") { return .public }
         if member.hasPrefix("internal") || member == "subscript(internal)" || member == "init(internal)" { return .internal }
         if member.hasPrefix("fileprivate") || member.hasPrefix("private") { return .fileprivate }
@@ -109,6 +120,14 @@ struct AccessLevelRecoveryTests {
         "PublicStruct.unjudgedRequirement": .public,
         "PublicStruct.unjudgedRequirementMethod": .public,
         "InternalStruct.unjudgedRequirementMethod": .internal,
+        "InternalDefaultedStruct.propertyWithDefault": .internal,
+        // Their symbols name the requirements.
+        "conformance PublicStruct.unjudgedRequirement": .undetermined,
+        "conformance PublicStruct.unjudgedRequirementMethod": .undetermined,
+        "conformance InternalStruct.unjudgedRequirementMethod": .undetermined,
+        "conformance InternalDefaultedStruct.propertyWithDefault": .undetermined,
+        "conformance InternalDefaultedStruct.methodWithDefault": .undetermined,
+        "extension DefaultedProtocol.propertyWithDefault": .public,
     ]
 
     /// Every declaration of `levels` but `exceptions` has the level its name
@@ -126,7 +145,7 @@ struct AccessLevelRecoveryTests {
 
     /// The overrides: their own symbols not being exported proves nothing,
     /// and neither does a body exported by a class that exports them all.
-    private static let unjudgedOverrides: Set<String> = ["DerivedClass.openMethod", "DerivedClass.internalMethod", "OverridingClass.internalMethod"]
+    private static let undeterminedOverrides: Set<String> = ["DerivedClass.openMethod", "DerivedClass.internalMethod", "OverridingClass.internalMethod"]
 
     private static let shapes = ["PublicStruct", "OpenClass", "PublicFinalClass"]
 
@@ -136,29 +155,30 @@ struct AccessLevelRecoveryTests {
         let levels = try await Self.levels(of: .resilient)
         // `DerivedClass.internalMethod` overrides: its own symbols not being
         // exported proves nothing, and neither does `openMethod`'s.
-        Self.expectNamedLevels(levels, except: Self.unjudgedOverrides)
-        #expect(levels["DerivedClass.openMethod"] == .some(nil))
-        #expect(levels["DerivedClass.internalMethod"] == .some(nil))
+        Self.expectNamedLevels(levels, except: Self.undeterminedOverrides)
+        #expect(levels["DerivedClass.openMethod"] == .some(.undetermined))
+        #expect(levels["DerivedClass.internalMethod"] == .some(.undetermined))
         // The assertion above is empty for a name nothing recorded.
         for shape in Self.shapes {
             for member in ["publicStored", "publicConstant", "packageStored", "usableStored", "internalStored", "internalConstant", "fileprivateStored", "privateStored", "publicComputed", "internalComputed", "privateComputed", "publicMethod", "packageMethod", "usableMethod", "internalMethod", "fileprivateMethod", "privateMethod", "publicStaticMethod", "internalStaticMethod", "subscript(public)", "subscript(internal)", "init()", "init(internal)"] {
                 #expect(levels["\(shape).\(member)"] != nil, "\(shape).\(member) was not indexed")
             }
         }
-        for name in ["InternalStruct", "PrivateStruct", "UnjudgedNested", "InternalProtocol", "PrivateProtocol", "PublicEnum.unjudgedCase", "PublicProtocol.unjudgedRequirement", "extension PublicProtocol.internalExtensionMethod", "extension Int.privateExtensionMethod", "publicGlobal", "internalGlobal", "privateFunction", "MoveOnlyOwner.publicToken", "MoveOnlyOwner.internalToken", "NoncopyableBox.publicWrappedStored", "NoncopyableBox.publicWrappedConstant", "NoncopyableBox.internalWrappedStored", "NoncopyableOwner.internalWrappedStored", "OpenClass.internalAsyncMethod", "UnjudgedLocal"] {
+        for name in ["InternalStruct", "PrivateStruct", "PrivateStruct.limited", "PrivateStruct.limitedMethod", "LimitedNested", "LimitedNested.limited", "UnjudgedLocal.limited", "UndeterminedObjCProtocol", "ObjCClass.undeterminedObjCMethod", "InternalProtocol", "PrivateProtocol", "PublicEnum.unjudgedCase", "PublicProtocol.unjudgedRequirement", "extension PublicProtocol.internalExtensionMethod", "extension Int.privateExtensionMethod", "publicGlobal", "internalGlobal", "privateFunction", "MoveOnlyOwner.publicToken", "MoveOnlyOwner.internalToken", "NoncopyableBox.publicWrappedStored", "NoncopyableBox.publicWrappedConstant", "NoncopyableBox.internalWrappedStored", "NoncopyableOwner.internalWrappedStored", "OpenClass.internalAsyncMethod", "UnjudgedLocal"] {
             #expect(levels[name] != nil, "\(name) was not indexed")
         }
     }
 
     /// Whatever was done to the image, no level contradicts the source: a
-    /// missing answer is no mistake, and neither is the level that only says
-    /// nothing shows the declaration public.
+    /// missing answer is no mistake, an undetermined level included, and
+    /// neither is the level that only says nothing shows the declaration
+    /// public.
     @Test func noBuildContradictsTheSource() async throws {
         for build in AccessLevelFixture.Build.allCases {
             let levels = try await Self.levels(of: build)
             var mismatches: [String] = []
             for (name, level) in levels.byName.sorted(by: { $0.key < $1.key }) where !name.hasSuffix(".set") {
-                guard let level, let expected = Self.levelsOfOtherNames[name].map(Optional.some) ?? Self.namedLevel(name), level != expected else { continue }
+                guard let level, level != .undetermined, let expected = Self.levelsOfOtherNames[name].map(Optional.some) ?? Self.namedLevel(name), level != expected else { continue }
                 // Only a linker that hides exports makes a public one look so.
                 if level == .nonpublic, expected != .public || build == .hidingExports { continue }
                 mismatches.append("\(name): \(level)")
@@ -215,7 +235,7 @@ struct AccessLevelRecoveryTests {
         let copy = try #require(SwiftSymbolIndexStore.shared.symbols(of: .function, in: machO).first { $0.demangledNode.first(of: .identifier)?.text == "_finalizeUninitializedArray" })
         #expect(SwiftSymbolIndexStore.shared.isExported(name: copy.name, in: machO) == false)
         let levels = try await Self.levels(of: .resilient)
-        #expect(levels["_finalizeUninitializedArray"] == .some(nil))
+        #expect(levels["_finalizeUninitializedArray"] == .some(.undetermined))
     }
 
     // MARK: Without library evolution
@@ -228,20 +248,20 @@ struct AccessLevelRecoveryTests {
         #expect(SwiftSymbolIndexStore.shared.isExported(name: internalMethodSymbol, in: machO) == true)
 
         let levels = try await Self.levels(of: .nonresilient)
-        Self.expectNamedLevels(levels, except: Self.unjudgedOverrides)
+        Self.expectNamedLevels(levels, except: Self.undeterminedOverrides)
         #expect(levels["OpenClass.internalMethod"] == .some(.internal))
         #expect(levels["OpenClass.privateMethod"] == .some(.fileprivate))
         // `internalOwnMethod` shows that `DerivedClass` exports every body.
-        #expect(levels["DerivedClass.internalMethod"] == .some(nil))
+        #expect(levels["DerivedClass.internalMethod"] == .some(.undetermined))
         // Nothing shows it of `OverridingClass`, whose only method it is.
-        #expect(levels["OverridingClass.internalMethod"] == .some(nil))
+        #expect(levels["OverridingClass.internalMethod"] == .some(.undetermined))
         #expect(SwiftSymbolIndexStore.shared.isExported(name: "_$s18AccessLevelFixture15OverridingClassC14internalMethodyyF", in: machO) == true)
         // Exported as well, and without a method descriptor to go by.
-        let objcMethodSymbol = try #require(SwiftSymbolIndexStore.shared.symbols(of: .function, in: machO).first { $0.demangledNode.first(of: .function)?.identifier == "unjudgedObjCMethod" })
+        let objcMethodSymbol = try #require(SwiftSymbolIndexStore.shared.symbols(of: .function, in: machO).first { $0.demangledNode.first(of: .function)?.identifier == "undeterminedObjCMethod" })
         #expect(SwiftSymbolIndexStore.shared.isExported(name: objcMethodSymbol.name, in: machO) == true)
         #expect(!SwiftSymbolIndexStore.shared.containsSymbol(named: objcMethodSymbol.name + "Tq", in: machO))
-        #expect(levels["ObjCClass.unjudgedObjCMethod"] == .some(nil))
-        #expect(levels["ObjCClass.unjudgedObjCStored"] == .some(nil))
+        #expect(levels["ObjCClass.undeterminedObjCMethod"] == .some(.undetermined))
+        #expect(levels["ObjCClass.undeterminedObjCStored"] == .some(.undetermined))
         #expect(levels["ObjCClass.publicObjCStored"] == .some(.public))
     }
 
@@ -254,7 +274,7 @@ struct AccessLevelRecoveryTests {
             source: """
             import Foundation
             open class ObjCClass: NSObject {
-                @objc dynamic func unjudgedMethod() { print("internal") }
+                @objc dynamic func undeterminedMethod() { print("internal") }
             }
             @_silgen_name("$s14ResilientLinked4BaseC6methodyyFTj") public func thunkOfTheLinkedModule() {}
             """,
@@ -265,9 +285,9 @@ struct AccessLevelRecoveryTests {
         try await indexer.prepare()
         let definition = try #require(indexer.allTypeDefinitions.values.first { $0.typeName.declaredNameForTesting == "ObjCClass" })
         try definition.index(in: machO)
-        let method = try #require(definition.functions.first { $0.name == "unjudgedMethod" })
+        let method = try #require(definition.functions.first { $0.name == "undeterminedMethod" })
         #expect(SwiftSymbolIndexStore.shared.isExported(name: method.symbol.name, in: machO) == true)
-        #expect(method.accessLevel == nil)
+        #expect(method.accessLevel == .undetermined)
     }
 
     // MARK: Optimized
@@ -288,12 +308,70 @@ struct AccessLevelRecoveryTests {
 
     /// What is left of it is a thunk named after the requirement, whose
     /// descriptor is exported with the protocol.
-    @Test func aDefaultImplementationKnownByItsThunkAloneIsNotJudged() async throws {
+    @Test func aDefaultImplementationKnownByItsThunkAloneIsUndetermined() async throws {
         let machO = try AccessLevelFixture.machOFile(.optimized)
         #expect(!SwiftSymbolIndexStore.shared.containsSymbol(named: "_$s18AccessLevelFixture17DefaultedProtocolPAAE17methodWithDefaultyyF", in: machO))
         #expect(SwiftSymbolIndexStore.shared.isExported(name: "_$s18AccessLevelFixture17DefaultedProtocolP17methodWithDefaultyyFTq", in: machO) == true)
         let levels = try await Self.levels(of: .optimized)
-        #expect(levels["extension DefaultedProtocol.methodWithDefault"] == .some(nil))
+        #expect(levels["extension DefaultedProtocol.methodWithDefault"] == .some(.undetermined))
+    }
+
+    /// Its getter is gone like the method, and the property descriptor of the
+    /// property the protocol's extension declares is not.
+    @Test func aDefaultImplementationPropertyIsJudgedByItsOwnPropertyDescriptor() async throws {
+        let machO = try AccessLevelFixture.machOFile(.optimized)
+        let propertyName = "_$s18AccessLevelFixture17DefaultedProtocolPAAE19propertyWithDefaultSivp"
+        #expect(!SwiftSymbolIndexStore.shared.containsSymbol(named: String(propertyName.dropLast()) + "g", in: machO))
+        #expect(SwiftSymbolIndexStore.shared.isExported(name: propertyName + "MV", in: machO) == true)
+        #expect(try await Self.levels(of: .optimized)["extension DefaultedProtocol.propertyWithDefault"] == .some(.public))
+        for build in AccessLevelFixture.Build.allCases {
+            let levels = try await Self.levels(of: build)
+            // A strip may take every symbol the member is found by.
+            #expect(levels["extension DefaultedProtocol.propertyWithDefault"] ?? .public == .public, "\(build)")
+            // A witness of the same requirement has the same name.
+            #expect(levels["conformance InternalDefaultedStruct.propertyWithDefault"] ?? .undetermined == .undetermined, "\(build)")
+        }
+    }
+
+    // MARK: No level of its own
+
+    @Test func whatIsInsideAPrivateTypeIsLimitedByIt() async throws {
+        for build in AccessLevelFixture.Build.allCases {
+            let levels = try await Self.levels(of: build)
+            #expect(levels["PrivateStruct"] == .some(.fileprivate), "\(build)")
+            for name in ["PrivateStruct.limited", "LimitedNested", "LimitedNested.limited"] {
+                #expect(levels[name] == .some(.limitedByEnclosingDeclaration), "\(build) \(name)")
+            }
+            // A strip takes its symbol, and the member with it.
+            #expect(levels["PrivateStruct.limitedMethod"] ?? .limitedByEnclosingDeclaration == .limitedByEnclosingDeclaration, "\(build)")
+        }
+    }
+
+    @Test func whatHasNoEvidenceIsUndetermined() async throws {
+        for build in AccessLevelFixture.Build.allCases {
+            let levels = try await Self.levels(of: build)
+            #expect(levels["UndeterminedObjCProtocol"] == .some(.undetermined), "\(build)")
+        }
+        let levels = try await Self.levels(of: .resilient)
+        for name in ["conformance PublicStruct.unjudgedRequirement", "conformance PublicStruct.unjudgedRequirementMethod", "conformance InternalStruct.unjudgedRequirementMethod"] {
+            #expect(levels[name] == .some(.undetermined), "\(name)")
+        }
+    }
+
+    @Test func whatTakesNoLevelHasNone() async throws {
+        for build in AccessLevelFixture.Build.allCases {
+            let levels = try await Self.levels(of: build)
+            for name in ["PublicProtocol.unjudgedRequirement", "PublicProtocol.unjudgedRequirementMethod", "PublicEnum.unjudgedCase", "PublicEnum.unjudgedPayload"] {
+                #expect(levels[name] ?? nil == nil, "\(build) \(name)")
+            }
+            #expect(levels["NSEdgeInsets"] ?? nil == nil, "\(build)")
+            #expect(levels["NSEdgeInsets.top"] ?? nil == nil, "\(build)")
+        }
+        // The function around a local type is its scope, whatever it is.
+        let levels = try await Self.levels(of: .resilient)
+        #expect(levels["UnjudgedLocal"] == .some(nil))
+        #expect(levels["UnjudgedLocal.limited"] == .some(.limitedByEnclosingDeclaration))
+        #expect(levels["NSEdgeInsets.top"] == .some(nil))
     }
 
     /// The premise of the rule for a stored property without a getter symbol.
@@ -369,9 +447,9 @@ struct AccessLevelRecoveryTests {
         #expect(levels["PublicStruct"] == .some(.public))
         #expect(levels["InternalStruct"] == .some(.internal))
         #expect(levels["PrivateStruct"] == .some(.fileprivate))
-        #expect(levels["PrivateStruct.unjudged"] == .some(nil))
-        #expect(levels["UnjudgedNested"] == .some(nil))
-        #expect(levels["UnjudgedNested.unjudged"] == .some(nil))
+        #expect(levels["PrivateStruct.limited"] == .some(.limitedByEnclosingDeclaration))
+        #expect(levels["LimitedNested"] == .some(.limitedByEnclosingDeclaration))
+        #expect(levels["LimitedNested.limited"] == .some(.limitedByEnclosingDeclaration))
     }
 
     /// The getter of an `open` class's internal property is exported, and the
@@ -408,7 +486,7 @@ struct AccessLevelRecoveryTests {
         let levels = Dictionary(indexer.globalFunctionDefinitions.map { ($0.name, $0.accessLevel) }) { first, _ in first }
         #expect(levels["publicFunction"] == .some(.public))
         #expect(levels["internalFunction"] == .some(.internal))
-        #expect(levels["_finalizeUninitializedArray"] == .some(nil))
+        #expect(levels["_finalizeUninitializedArray"] == .some(.undetermined))
     }
 
     // MARK: The loaded image

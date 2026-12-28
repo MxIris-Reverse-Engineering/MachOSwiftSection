@@ -87,20 +87,35 @@ struct AccessLevelDumpTests {
         }
     }
 
-    /// The deinitializer's symbols name the function around the class.
+    /// The deinitializer's symbols name the function around the class, whose
+    /// level is not the class's.
     @Test func aLocalClassIsNotJudgedByTheFunctionDeclaringIt() async throws {
         let lines = try await Self.dump(.resilient)
         let header = try #require(lines.firstIndex { $0.hasPrefix("class ") && $0.contains("UnjudgedLocal") && $0.hasSuffix("{") })
         let end = try #require(lines[header...].firstIndex(of: "}"))
         #expect(lines[header ..< end].contains { $0.hasPrefix("deinit in ") }, "\(lines[header ..< end].joined(separator: "\n"))")
-        #expect(!lines[(header - 1) ..< end].contains { $0.hasPrefix("// access") })
+        #expect(!lines[header - 1].hasPrefix("// access"))
+        for index in header ..< end where lines[index].hasPrefix("// access") {
+            #expect(lines[index] == "// access: limited by the enclosing declaration")
+            #expect(!lines[index + 1].hasPrefix("deinit "))
+        }
+        #expect(try Self.line(above: "limited", in: Array(lines[header ..< end])) { $0 == "var limited: Swift.Int" } == "// access: limited by the enclosing declaration")
     }
 
-    @Test func anOverrideWithoutEvidenceHasNoLine() async throws {
+    @Test func aMemberOfAPrivateTypeIsLimitedByIt() async throws {
+        for build in AccessLevelFixture.Build.allCases {
+            let lines = try await Self.dump(build)
+            let header = try #require(lines.firstIndex { $0.hasPrefix("struct ") && $0.contains("LimitedNested") && $0.hasSuffix("{") }, "\(build)")
+            #expect(lines[header - 1] == "// access: limited by the enclosing declaration", "\(build)")
+            #expect(try Self.line(above: "limited", in: Array(lines[header...])) { $0 == "var limited: Swift.Int" } == "// access: limited by the enclosing declaration", "\(build)")
+        }
+    }
+
+    @Test func anOverrideWithoutEvidenceIsUnknown() async throws {
         for build in [AccessLevelFixture.Build.resilient, .nonresilient] {
             let lines = try await Self.dump(build)
             let member = "AccessLevelFixture.DerivedClass.internalMethod() -> ()"
-            #expect(try !Self.line(above: member, in: lines) { $0 == member }.hasPrefix("// access"), "\(build)")
+            #expect(try Self.line(above: member, in: lines) { $0 == member } == "// access: unknown", "\(build)")
         }
     }
 

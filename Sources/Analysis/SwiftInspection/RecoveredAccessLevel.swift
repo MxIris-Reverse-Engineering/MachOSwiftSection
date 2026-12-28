@@ -20,6 +20,14 @@ public enum RecoveredAccessLevel: Sendable, Hashable {
 
     /// Not public, and nothing in the image tells which level it is.
     case nonpublic
+
+    /// Not visible outside the declaration it is in, a private or a local
+    /// one: the binary records no level of its own.
+    case limitedByEnclosingDeclaration
+
+    /// The source can spell a level here, and nothing in the image tells
+    /// which one it is.
+    case undetermined
 }
 
 /// What an access level was read from.

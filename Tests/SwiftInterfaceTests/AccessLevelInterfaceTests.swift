@@ -112,10 +112,74 @@ struct AccessLevelInterfaceTests {
             #expect(!interface.contains("\(level) case"))
             #expect(!interface.contains("\(level) deinit"))
         }
-        // Nothing is said of a private type's members.
-        let privateStruct = try Self.block(openedBy: "fileprivate struct PrivateStruct", in: interface)
-        #expect(privateStruct.contains("var unjudged: Swift.Int"))
-        #expect(!privateStruct.contains { $0.hasPrefix("// access") })
+    }
+
+    @Test func aMemberOfAPrivateTypeIsCommentedAsLimitedByIt() async throws {
+        for build in AccessLevelFixture.Build.allCases {
+            let interface = try await Self.interface(of: AccessLevelFixture.machOFile(build)).string
+            let privateStruct = try Self.block(openedBy: "fileprivate struct PrivateStruct", in: interface)
+            for declaration in ["struct LimitedNested {", "var limited: Swift.Int"] {
+                let index = try #require(privateStruct.firstIndex(of: declaration), "\(build) \(declaration)")
+                #expect(privateStruct[index - 1] == "// access: limited by the enclosing declaration", "\(build) \(declaration)")
+            }
+        }
+    }
+
+    @Test func aDeclarationWithoutEvidenceIsCommentedAsUnknown() async throws {
+        let interface = try await Self.interface(of: AccessLevelFixture.machOFile(.resilient)).string
+        let lines = interface.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+        let protocolIndex = try #require(lines.firstIndex { $0.contains("protocol UndeterminedObjCProtocol") })
+        #expect(lines[protocolIndex - 1] == "// access: unknown")
+        let derivedClass = try Self.block(openedBy: "public class DerivedClass", in: interface)
+        let overrideIndex = try #require(derivedClass.firstIndex { $0.contains("func internalMethod()") })
+        #expect(derivedClass[overrideIndex - 1] == "// access: unknown")
+        let conformance = try Self.block(openedBy: "extension AccessLevelFixture.PublicStruct: AccessLevelFixture.PublicProtocol", in: interface)
+        let witnessIndex = try #require(conformance.firstIndex { $0.contains("func unjudgedRequirementMethod()") })
+        #expect(conformance[witnessIndex - 1] == "// access: unknown")
+    }
+
+    /// Without a mark, a declaration takes no level: that is all the absence
+    /// of one says.
+    @Test func everyDeclarationThatTakesALevelIsMarked() async throws {
+        for build in AccessLevelFixture.Build.allCases {
+            let interface = try await Self.interface(of: AccessLevelFixture.machOFile(build)).string
+            var unmarked: [String] = []
+            var markedCount = 0
+            // The kind of every block the line is in; `nil` for accessors.
+            var enclosingKinds: [Substring?] = []
+            var isInsideImportedType = false
+            var hasComment = false
+            for line in interface.split(separator: "\n").map({ $0.trimmingCharacters(in: .whitespaces) }) {
+                if line.hasPrefix("//") {
+                    hasComment = hasComment || line.hasPrefix("// access: ")
+                    continue
+                }
+                if line == "}" {
+                    enclosingKinds.removeLast()
+                    if enclosingKinds.isEmpty { isInsideImportedType = false }
+                    continue
+                }
+                let declaration = line.firstMatch(of: #/\b(struct|class|enum|protocol|extension|actor|func|var|let|init|subscript|case|deinit|associatedtype|typealias|import)\b/#)
+                defer {
+                    if line.hasSuffix("{") { enclosingKinds.append(declaration?.output.1) }
+                    hasComment = false
+                }
+                guard let kind = declaration?.output.1 else { continue }
+                if line.contains("struct NSEdgeInsets") { isInsideImportedType = true }
+                let takesNoLevel = ["extension", "case", "deinit", "associatedtype", "typealias", "import"].contains(kind)
+                    || enclosingKinds.last.flatMap { $0 } == "protocol"
+                    || line.contains("class UnjudgedLocal")
+                    || isInsideImportedType
+                if takesNoLevel { continue }
+                if hasComment || line.contains(#/\b(public|internal|fileprivate) /#) {
+                    markedCount += 1
+                } else {
+                    unmarked.append(line)
+                }
+            }
+            #expect(unmarked.isEmpty, "\(build):\n\(unmarked.joined(separator: "\n"))")
+            #expect(markedCount > 100, "\(build): \(markedCount)")
+        }
     }
 
     @Test func theOptionOffPrintsWhatTheLevelsWereAddedTo() async throws {
@@ -166,12 +230,14 @@ struct AccessLevelInterfaceTests {
         #expect(lines[index - 1] == "// setter: not public")
     }
 
-    @Test func theHeaderSaysWhatPublicMeans() async throws {
+    @Test func theHeaderSaysWhatTheLevelsAndTheirAbsenceMean() async throws {
         let machO = try AccessLevelFixture.machOFile(.resilient)
         func header(explainsAccessLevels: Bool) -> String {
             InterfaceHeaderBlock(InterfaceHeaderInfo(machO: machO, generatorName: "swift-section", generatorVersion: "0", explainsAccessLevels: explainsAccessLevels)).buildComponents().map(\.string).joined()
         }
         #expect(header(explainsAccessLevels: true).contains("public: visible outside the module"))
+        #expect(header(explainsAccessLevels: true).contains("no mark: takes no level"))
+        #expect(!header(explainsAccessLevels: false).contains("no mark"))
         #expect(!header(explainsAccessLevels: false).contains("visible outside the module"))
         for explainsAccessLevels in [true, false] {
             #expect(!header(explainsAccessLevels: explainsAccessLevels).contains("internal vs fileprivate"))

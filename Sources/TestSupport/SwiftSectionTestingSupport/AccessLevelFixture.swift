@@ -4,7 +4,9 @@ import MachOFoundation
 
 /// An on-the-fly fixture for access-level recovery (evolution proposal
 /// `access-level-recovery`). Every declaration's name starts with the level
-/// its source gives it, so a test compares a recovered level with the name.
+/// its source gives it, so a test compares a recovered level with the name:
+/// `limited…` for one inside a private or local type, `undetermined…` for one
+/// no build leaves evidence of, `unjudged…` for one that takes no level.
 ///
 /// The same source is built in the six ways that leave different traces:
 /// see ``Build``.
@@ -143,21 +145,33 @@ package enum AccessLevelFixture {
             @inline(never) func internalMethod() { print("internal", internalByNesting) }
         }
         private struct PrivateStruct {
-            var unjudged: Int = Int.random(in: 0 ... 9)
-            @inline(never) func unjudgedMethod() { print("in a private type", unjudged) }
-            struct UnjudgedNested { var unjudged: Int = Int.random(in: 0 ... 9) }
+            var limited: Int = Int.random(in: 0 ... 9)
+            @inline(never) func limitedMethod() { print("in a private type", limited) }
+            struct LimitedNested { var limited: Int = Int.random(in: 0 ... 9) }
         }
         public protocol PublicProtocol {
             var unjudgedRequirement: Int { get }
             func unjudgedRequirementMethod()
         }
         /// The optimizer leaves the thunk that enters the default
-        /// implementation alone, which is named after the requirement.
+        /// implementation alone, which is named after the requirement. The
+        /// property keeps its own property descriptor as well.
         public protocol DefaultedProtocol {
             func methodWithDefault()
+            var propertyWithDefault: Int { get }
         }
         extension DefaultedProtocol {
             @_alwaysEmitIntoClient public func methodWithDefault() {}
+            @_alwaysEmitIntoClient public var propertyWithDefault: Int { 1 }
+        }
+        /// Its witness is named after the requirement too, whose default
+        /// implementation's property descriptor says nothing of this one.
+        struct InternalDefaultedStruct: DefaultedProtocol {
+            @inline(never) var propertyWithDefault: Int { Int.random(in: 0 ... 9) }
+        }
+        /// It has a record of its own and no symbol.
+        @objc public protocol UndeterminedObjCProtocol {
+            func unjudgedRequirementMethod()
         }
         protocol InternalProtocol {
             func unjudgedRequirementMethod()
@@ -205,9 +219,9 @@ package enum AccessLevelFixture {
         /// A method sent through its selector has no slot in the vtable.
         open class ObjCClass: NSObject {
             @objc public dynamic var publicObjCStored: Int = Int.random(in: 0 ... 9)
-            @objc dynamic var unjudgedObjCStored: Int = Int.random(in: 0 ... 9)
+            @objc dynamic var undeterminedObjCStored: Int = Int.random(in: 0 ... 9)
             @objc public private(set) var publicObjCPrivateSetStored: Int = Int.random(in: 0 ... 9)
-            @objc dynamic func unjudgedObjCMethod() { print("internal objc", unjudgedObjCStored) }
+            @objc dynamic func undeterminedObjCMethod() { print("internal objc", undeterminedObjCStored) }
             @inline(never) func internalMethod() { print("internal") }
         }
         /// A category, for Objective-C: the class is another image's.
@@ -287,16 +301,18 @@ package enum AccessLevelFixture {
         @inline(never) private func privateFunction() { print("private") }
         /// What a local type's symbols name first is the function around it.
         @inline(never) func internalFunctionWithLocalClass() -> AnyObject {
-            class UnjudgedLocal { var unjudged: Int = Int.random(in: 0 ... 9) }
+            class UnjudgedLocal { var limited: Int = Int.random(in: 0 ... 9) }
             return UnjudgedLocal()
         }
         @inline(never) public func publicKeepsGlobals() {
             internalFunction(); privateFunction(); internalGlobal += 1; print(internalGlobal)
             InternalStruct().internalMethod(); InternalStruct().unjudgedRequirementMethod()
             print(PublicEnum.unjudgedCase.internalComputed); DerivedClass().internalOwnMethod(); DerivedClass().internalMethod()
-            PrivateStruct().unjudgedMethod(); print(PrivateStruct.UnjudgedNested().unjudged)
+            PrivateStruct().limitedMethod(); print(PrivateStruct.LimitedNested().limited)
             print(PublicStruct(internal: 1), OpenClass(internal: 1), PublicFinalClass(internal: 1))
             PublicStruct().internalExtensionMethod(); print(internalFunctionWithLocalClass())
+            let defaulted: [any DefaultedProtocol] = [InternalDefaultedStruct()]
+            defaulted.forEach { print($0.propertyWithDefault) }
             let requirements: [any InternalProtocol] = [InternalStruct()]
             requirements.forEach { $0.unjudgedRequirementMethod() }
             let privateRequirements: [any PrivateProtocol] = [InternalStruct()]

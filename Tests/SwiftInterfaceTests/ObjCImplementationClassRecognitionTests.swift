@@ -48,6 +48,27 @@ struct ObjCImplementationClassRecognitionTests {
         #expect(violation == nil, "\(violation ?? "")")
     }
 
+    /// Every stored property is marked with an access level, or with the
+    /// comment that says why there is none (evolution proposal
+    /// `access-level-recovery`): a header may declare it, so that none of its
+    /// symbols is exported says nothing, and only a private one is told.
+    @Test(arguments: ObjCImplementationFixture.Variant.allCases)
+    func everyStoredPropertyIsMarkedWithItsAccessLevel(variant: ObjCImplementationFixture.Variant) async throws {
+        let interface = try await interface(of: variant) { $0.printAccessLevel = true }
+        let widget = try #require(block(named: "@objc @implementation", in: interface)).split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+        var propertyCount = 0
+        for (index, line) in widget.enumerated() where !line.hasPrefix("//") && line.contains(#/\b(var|let) \w+: /#) {
+            propertyCount += 1
+            #expect(line.contains(#/\b(public|internal|fileprivate) /#) || widget[index - 1].hasPrefix("// access: "), "\(line)")
+        }
+        #expect(propertyCount > 1, "\(widget.joined(separator: "\n"))")
+        if variant == .full {
+            #expect(widget.contains { $0.contains("fileprivate ") && $0.contains("var hiddenTally: ") }, "\(widget.joined(separator: "\n"))")
+        } else if variant != .legacyBinds {
+            #expect(widget.contains("// access: unknown"), "\(widget.joined(separator: "\n"))")
+        }
+    }
+
     private func block(named header: String, in interface: String) -> String? {
         guard let headerRange = interface.range(of: header) else { return nil }
         let rest = interface[headerRange.lowerBound...]

@@ -64,6 +64,21 @@ struct ObjCImplementationClassDumpTests {
         #expect(output.contains("    // Address: 0x"))
     }
 
+    /// `hiddenTally` is private, which its symbols say until a strip takes
+    /// them (evolution proposal `access-level-recovery`).
+    @Test func everyStoredPropertyIsMarkedWithItsAccessLevel() async throws {
+        for (variant, hiddenTallyComment) in [(ObjCImplementationFixture.Variant.full, "// access: fileprivate (private discriminator)"), (.strippedEverything, "// access: unknown")] {
+            let lines = try await dump(variant) { $0.printAccessLevel = true }.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+            let storedPropertyIndices = lines.indices.filter { lines[$0].contains(" // offset 0x") }
+            #expect(storedPropertyIndices.count > 3, "\(variant)")
+            for index in storedPropertyIndices {
+                #expect(lines[index - 1].hasPrefix("// access: "), "\(variant): \(lines[index])")
+            }
+            let hiddenTallyIndex = try #require(storedPropertyIndices.first { lines[$0].contains("hiddenTally") })
+            #expect(lines[hiddenTallyIndex - 1] == hiddenTallyComment, "\(variant)")
+        }
+    }
+
     @Test func fullyStrippedDumpIsHonestAboutWhatIsMissing() async throws {
         let output = try await dump(.strippedEverything)
         #expect(output.hasPrefix("@objc @implementation /* inferred from ObjC class data: 4 ivars carry Swift-style type encodings */ extension Widget {"))

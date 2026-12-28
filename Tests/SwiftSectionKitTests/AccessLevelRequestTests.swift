@@ -36,7 +36,7 @@ struct AccessLevelRequestTests {
             // The dump writes a type's whole path and private discriminator.
             let text = line.trimmingCharacters(in: .whitespaces)
                 .replacing(#/\((\w+) in [^)]*\)/#) { $0.output.1 }
-            if let level = text.firstMatch(of: #/^// access: (not public|\w+)/#)?.output.1 {
+            if let level = text.firstMatch(of: #/^// access: (not public|limited|\w+)/#)?.output.1 {
                 comment = String(level)
                 continue
             }
