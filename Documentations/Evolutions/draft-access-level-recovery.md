@@ -347,7 +347,7 @@ struct AccessLevelFixture.PublicStruct {
 
 ## 落地步骤
 
-1. **规则与探针夹具** —— 改动地图里标 1 的行
+1. **规则与探针夹具**（已完成） —— 改动地图里标 1 的行
    - 依赖：无
    - 行为（`AccessLevelRecoveryTests`）：
      - `everyDeclarationHasTheLevelItsSourceGivesIt`（`public`、`open`、`package`、`@usableFromInline`、`internal`、`fileprivate`、`private` 逐个比）
@@ -356,8 +356,8 @@ struct AccessLevelFixture.PublicStruct {
      - `aPublicStoredPropertyAlwaysHasAnExportedGetter`（第 7 条规则的前提）、`aStoredPropertyWithoutAccessorsIsOnlyKnownNotToBePublic`
      - `aStrippedImageIsNotJudgedByWhatTheStripRemoved`、`aFunctionCopiedFromAnotherModuleIsNotCalledInternal`
    - 验收：探针库的六种构建上跑 `swift test --filter AccessLevelRecoveryTests --skip IntegrationTests` → 退出码 0，且每个成员的结果与它名字里写的级别一致
-   - 证据：
-2. **写进声明模型** —— 改动地图里标 2 的行
+   - 证据：（Ultra）`swift test --filter AccessLevelRecoveryTests --skip IntegrationTests` 退出码 0。六种构建里每个成员都与名字写的级别一致，`noBuildContradictsTheSource` 对六种各查一遍。撤掉对应的修复，相应的断言变红。
+2. **写进声明模型**（已完成） —— 改动地图里标 2 的行
    - 依赖：步骤 1
    - 行为：
      - `everyDeclarationHasTheLevelItsSourceGivesIt` 查的就是模型：成员、extension 与默认实现的成员、全局声明各带自己的级别；私有类型的成员、协议要求、没有依据的覆写没有结果
@@ -365,8 +365,8 @@ struct AccessLevelFixture.PublicStruct {
      - `aLoadedImageTellsTheSameLevels`（装载进来的镜像与文件说法相同）
      - `aSpecializationKeepsTheLevelsOfTheGenericType`（`AccessLevelSpecializationTests`）
    - 验收：同上筛选通过；对 macOS 27.2 缓存的 SwiftUICore 各跑三次 `interface`，改动前后取最小耗时 → 变慢不超过 3%
-   - 证据：
-3. **interface 与命令行** —— 改动地图里标 3 的行
+   - 证据：（Ultra）同一次运行通过。SwiftUICore 的 `interface` 两版交替各跑 6 次，最小墙钟 6.55 → 6.59 秒（+0.6%），用户态 8.24 → 8.33 秒（+1.1%）。
+3. **interface 与命令行**（已完成） —— 改动地图里标 3 的行
    - 依赖：步骤 2
    - 行为（`AccessLevelInterfaceTests`）：
      - `aDeclarationIsWrittenAfterItsLevel`、`theLevelStandsBeforeEveryOtherModifier`
@@ -375,25 +375,39 @@ struct AccessLevelFixture.PublicStruct {
      - `theOptionOffPrintsWhatTheLevelsWereAddedTo`、`aMarkedPrintProjectsToBothSettings`
      - `theHeaderSaysWhatPublicMeans`
    - 验收：`swift-section interface --emit-access-levels` 跑探针库 → 输出与详细设计的样例一致；不带选项时，Combine 与 SwiftUICore 的输出与改动前逐字节相同
-   - 证据：
-4. **dump** —— 改动地图里标 4 的行
+   - 证据：（Ultra）对探针库跑 `interface --emit-access-levels` 退出码 0，输出与详细设计的样例一致。不带选项时 Combine 6,764 行、SwiftUICore 111,356 行与改动前逐字节相同。
+4. **dump**（已完成） —— 改动地图里标 4 的行
    - 依赖：步骤 1；注释工厂与区域种类依赖步骤 3
    - 行为：`everyMemberLineNamesItsEvidence`、`fieldsAndHeadersNameTheirEvidence`、`anOverrideWithoutEvidenceHasNoLine`、`theOptionOffDumpsWhatTheLinesWereAddedTo`（`AccessLevelDumpTests`）；`theDumpAndTheInterfaceTellTheSameLevels`（`AccessLevelRequestTests`）
    - 验收：`swift-section dump --emit-access-levels` 跑探针库 → 每条级别与步骤 3 的 interface 一致；不带选项时输出不变
-   - 证据：
+   - 证据：（Ultra）对探针库跑 `dump --emit-access-levels` 退出码 0；`theDumpAndTheInterfaceTellTheSameLevels` 在六种构建上通过。不带选项时 Combine、SwiftData、SwiftUICore、WidgetKit 的 dump 与改动前逐字节相同。
 
-C1. **检查点：拿苹果框架对答案** —— 依赖：步骤 3、4
+C1. **检查点：拿苹果框架对答案**（已完成） —— 依赖：步骤 3、4
    - 验收：对 Combine、SwiftData、SwiftUICore（macOS 27.2 缓存）跑 `interface --emit-access-levels`，与 SDK 的 symbol graph 逐个比 → 公开接口里、在 `.tbd` 有导出符号的声明，没有一个印成 `internal`、`fileprivate` 或 `nonpublic`；没有导出符号的单独列出并说明原因；印成 `public` 而不在公开接口里的列出数量
-   - 证据：
-5. **文档** —— 改动地图里标 5 的行
+   - 证据：（Ultra）SDK 里公开、`.tbd` 有导出符号的声明：Combine 919 个里 903 个 `public`，SwiftData 404 个全是，SwiftUICore 2,082 个里 1,772 个，WidgetKit 140 个全是；其余都是没有级别的协议 witness，没有一个判成不公开。没有导出符号的里，SwiftUICore 有 2 个读成 `internal`（只编进调用方的函数，见非目标）。印成 `public` 的名字共 981、491、14,318、1,410 个。
+5. **文档**（已完成） —— 改动地图里标 5 的行
    - 依赖：检查点 C1
    - 行为：无（只改文档）
    - 验收：`grep` 仓库里「不可恢复」与 `internal vs fileprivate` 的说法 → 只剩历史记录；skill 里提到的选项都在 `--help` 里
-   - 证据：
+   - 证据：`rg` 剩下的「不可恢复」都在讲 `@frozen` 与历史记录；skill 里提到的四个新选项都在 `--help` 里。
 
 ## 实测结果
 
-实现后填写。
+都在 JHs-Mac-Studio-Ultra（M3 Ultra、macOS 27.2、Xcode 27.2）上测。
+
+- **全量测试**：`swift test --skip IntegrationTests`，退出码 0，3,120 条。
+- **渲染对比**：`run-rendering-ab-verification.py`，与切出分支时的 `next` 比，96 对逐字节一致：macOS 15.5 与 26.6 的归档缓存、iOS 15.5 到 26.5 的模拟器框架、进程内镜像。
+- **耗时**：SwiftUICore 的 `interface` 慢 0.6%（最小墙钟）。
+- **四个系统框架里各级别的名字数**（interface）：
+
+| 框架 | `public` | `internal` | `fileprivate` | 不公开 | 没有级别 |
+|---|---|---|---|---|---|
+| Combine | 981 | 196 | 129 | 68 | 535 |
+| SwiftData | 491 | 109 | 43 | 383 | 116 |
+| SwiftUICore | 14,318 | 2,944 | 2,423 | 2,947 | 15,852 |
+| WidgetKit | 1,410 | 295 | 127 | 647 | 192 |
+
+没有级别的多半是协议要求、枚举 case、协议 witness 与私有类型里的成员。
 
 ## 后续项
 
@@ -429,3 +443,5 @@ C1. **检查点：拿苹果框架对答案** —— 依赖：步骤 3、4
 | 2026-12-28 | 类的 vtable 槽位由规则自己从实现地址认，两种输出共用 | 原来声明模型与 dump 各认各的，`async` 方法和给 `~Copyable` 的值写的 getter 两边都漏 |
 | 2026-12-28 | 开没开 library evolution 按模块认，不按镜像 | 一个镜像可以静态链进另一个开了的模块 |
 | 2026-12-28 | 没有访问器的存储属性再看 `Wvd` 与 `read` | 类优化后仍留着字段偏移符号，能分出 `internal` 与 `fileprivate` |
+| 2026-12-28 | 配套文档与术语 | 写了 `AccessLevelRecovery` 参考文档；术语表登记「恢复的访问级别」；使用说明进 README 与插件 skill，不另写指南 |
+| 2026-12-28 | 实现完成，待用户看过后收尾 | 全量测试、渲染对比、苹果框架核对与耗时都通过 |

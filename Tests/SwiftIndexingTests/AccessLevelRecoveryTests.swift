@@ -286,6 +286,16 @@ struct AccessLevelRecoveryTests {
         }
     }
 
+    /// What is left of it is a thunk named after the requirement, whose
+    /// descriptor is exported with the protocol.
+    @Test func aDefaultImplementationKnownByItsThunkAloneIsNotJudged() async throws {
+        let machO = try AccessLevelFixture.machOFile(.optimized)
+        #expect(!SwiftSymbolIndexStore.shared.containsSymbol(named: "_$s18AccessLevelFixture14PublicProtocolPAAE17methodWithDefaultyyF", in: machO))
+        #expect(SwiftSymbolIndexStore.shared.isExported(name: "_$s18AccessLevelFixture14PublicProtocolP17methodWithDefaultyyFTq", in: machO) == true)
+        let levels = try await Self.levels(of: .optimized)
+        #expect(levels["extension PublicProtocol.methodWithDefault"] == .some(nil))
+    }
+
     /// The premise of the rule for a stored property without a getter symbol.
     @Test func aPublicStoredPropertyAlwaysHasAnExportedGetter() async throws {
         for build in [AccessLevelFixture.Build.resilient, .nonresilient, .optimized] {
