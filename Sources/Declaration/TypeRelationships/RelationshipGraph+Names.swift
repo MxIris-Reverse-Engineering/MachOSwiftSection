@@ -90,7 +90,8 @@ extension RelationshipGraph {
                 return true
             }
             guard let objcTable = tables.objcTable else { return false }
-            return objcTable.directSubclasses(ofClassNamed: className).contains { tables.isRecordedInObjC(classNamed: $0.className) }
+            return !objcTable.categoryNames(ofClassNamed: className).isEmpty
+                || objcTable.directSubclasses(ofClassNamed: className).contains { tables.isRecordedInObjC(classNamed: $0.className) }
                 || objcTable.classNames.contains { objcTable.superclassNamesBeyondImage(ofClassNamed: $0).contains(className) && tables.isRecordedInObjC(classNamed: $0) }
                 || objcTable.protocolNames.contains { protocolName in
                     objcTable.adopters(ofProtocolNamed: protocolName).contains { $0.className == className }

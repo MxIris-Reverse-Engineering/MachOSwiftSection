@@ -133,44 +133,46 @@ extension SwiftDeclarationPrinter {
             await MemberList(level: level) {
                 for instanceVariable in instanceVariables {
                     let accessLevel = accessLevelRecovery?.accessLevel(ofPropertyStoredIn: instanceVariable, in: machO).level
-                    await Rows(level: level) {
-                        optionalContent(.printFieldOffset) {
-                            ObjCImplementationFieldOffsetComment(instanceVariable: instanceVariable, emit: true, transformer: configuration.fieldOffsetTransformer, marksStructure: marksCommentStructure)
-                        }
-                        if let standIn = standIns[ObjectIdentifier(instanceVariable)] {
-                            await printObjCImportedMember(standIn, level: level)
-                        } else if let typeNode = instanceVariable.swiftTypeNode, let propertyName = instanceVariable.swiftPropertyName {
-                            for accessLevelComment in accessLevelComments(for: accessLevel) {
-                                accessLevelComment
+                    await memberRegion(memberIdentifier(of: instanceVariable)) {
+                        await Rows(level: level) {
+                            optionalContent(.printFieldOffset) {
+                                ObjCImplementationFieldOffsetComment(instanceVariable: instanceVariable, emit: true, transformer: configuration.fieldOffsetTransformer, marksStructure: marksCommentStructure)
                             }
-                            SemanticString {
-                                accessLevelKeyword(accessLevel)
-                                // With no getter joined, a `lazy var`'s storage
-                                // type is the honest fallback, as for a Swift
-                                // type's own lazy field.
-                                if let lazyPropertyName = instanceVariable.lazyPropertyName {
-                                    Keyword(.lazy)
-                                    Space()
-                                    Keyword(.var)
-                                    Space()
-                                    MemberDeclaration(lazyPropertyName)
-                                } else {
-                                    Keyword(.var)
-                                    Space()
-                                    MemberDeclaration(propertyName)
+                            if let standIn = standIns[ObjectIdentifier(instanceVariable)] {
+                                await printObjCImportedMember(standIn, level: level)
+                            } else if let typeNode = instanceVariable.swiftTypeNode, let propertyName = instanceVariable.swiftPropertyName {
+                                for accessLevelComment in accessLevelComments(for: accessLevel) {
+                                    accessLevelComment
                                 }
-                                Standard(":")
-                                Space()
+                                SemanticString {
+                                    accessLevelKeyword(accessLevel)
+                                    // With no getter joined, a `lazy var`'s storage
+                                    // type is the honest fallback, as for a Swift
+                                    // type's own lazy field.
+                                    if let lazyPropertyName = instanceVariable.lazyPropertyName {
+                                        Keyword(.lazy)
+                                        Space()
+                                        Keyword(.var)
+                                        Space()
+                                        MemberDeclaration(lazyPropertyName)
+                                    } else {
+                                        Keyword(.var)
+                                        Space()
+                                        MemberDeclaration(propertyName)
+                                    }
+                                    Standard(":")
+                                    Space()
+                                }
+                                await printType(typeNode.materialize(), isProtocol: false, level: level)
+                            } else if let recoveredType = recoveredSwiftType(of: instanceVariable, in: extensionDefinition) {
+                                for accessLevelComment in accessLevelComments(for: accessLevel) {
+                                    accessLevelComment
+                                }
+                                // One row: `Rows` puts each component on a line of its own.
+                                await recoveredStoredPropertyDeclaration(named: instanceVariable.name, type: recoveredType, accessLevel: accessLevel, level: level)
+                            } else {
+                                comment(.note(Self.unrecoverableStoredPropertyComment(for: instanceVariable)), as: .note)
                             }
-                            await printType(typeNode.materialize(), isProtocol: false, level: level)
-                        } else if let recoveredType = recoveredSwiftType(of: instanceVariable, in: extensionDefinition) {
-                            for accessLevelComment in accessLevelComments(for: accessLevel) {
-                                accessLevelComment
-                            }
-                            // One row: `Rows` puts each component on a line of its own.
-                            await recoveredStoredPropertyDeclaration(named: instanceVariable.name, type: recoveredType, accessLevel: accessLevel, level: level)
-                        } else {
-                            comment(.note(Self.unrecoverableStoredPropertyComment(for: instanceVariable)), as: .note)
                         }
                     }
                 }

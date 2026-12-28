@@ -107,11 +107,14 @@ extension SwiftDeclarationPrinter {
                     comment(.note("Swift names follow the ClangImporter's rules for these selectors; the binary records no Swift names for them."), as: .note)
                 }
                 for requirement in definition.requirements {
-                    if case .conformer(let className) = requirement.origin {
-                        let printedClassName = try await resolver.resolve(for: className.node.materialize()).string
-                        comment(.note("Taken from the conformer \(printedClassName)."), as: .note)
+                    let origin: SemanticString? = switch requirement.origin {
+                    case .conformer(let className):
+                        try await comment(.note("Taken from the conformer \(resolver.resolve(for: className.node.materialize()).string)."), as: .note)
+                    case .selector:
+                        nil
                     }
-                    await printObjCProtocolRequirement(requirement, level: level)
+                    let declaration = await printObjCProtocolRequirement(requirement, level: level)
+                    memberRegion(MemberIdentifier.identifier(of: requirement), rows: [origin, declaration].compactMap(\.self))
                 }
             }
         }

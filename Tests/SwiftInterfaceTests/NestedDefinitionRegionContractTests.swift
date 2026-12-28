@@ -50,8 +50,9 @@ final class NestedDefinitionRegionContractTests: MachOSwiftSectionFixtureTests, 
         /// nested definition's parent whatever level it prints at.
         case privateDeclarationSourceFiles
         /// Every comment marked with its kind and segments (evolution
-        /// proposal `comment-structure`): the marks of a nested definition's
-        /// comments must not depend on where it prints.
+        /// proposal `comment-structure`), and every member with its key
+        /// (`member-addresses-and-type-interface`): the marks in a nested
+        /// definition must not depend on where it prints.
         case everyOptionMarkingCommentStructure
         /// The marked print with every option, its long types laid out over
         /// several lines (evolution proposal `multiline-type-formatting`) —
@@ -119,6 +120,7 @@ final class NestedDefinitionRegionContractTests: MachOSwiftSectionFixtureTests, 
                 configuration.printExportStatus = true
                 configuration.printAccessLevel = true
                 configuration.marksCommentStructure = true
+                configuration.marksMembers = true
             }
             return configuration
         }

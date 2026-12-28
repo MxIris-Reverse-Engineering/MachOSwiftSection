@@ -24,6 +24,9 @@ struct InterfaceCommand: AsyncParsableCommand {
     @Option(name: .shortAndLong, help: "The output path for the dump. If not specified, the output will be printed to the console.", completion: .file())
     var outputPath: String?
 
+    @Option(name: .customLong("type"), help: "Print only what the image declares of this type or protocol: its declaration, then the image's extensions and conformances of it, without the imports and the image's globals. Takes a type's own name (NSHostingView), its qualified name (SwiftUI.NSHostingView), an Objective-C runtime name (NSView) or a mangled name; every type it names is printed. Of another image's type, only the extensions this image adds. The whole image is indexed either way.")
+    var typeName: String?
+
     @Flag(help: "Show imported C types in the generated Swift interface.")
     var showCImportedTypes: Bool = false
 
@@ -97,6 +100,7 @@ struct InterfaceCommand: AsyncParsableCommand {
     func makeRequest() throws -> InterfaceRequest {
         InterfaceRequest(
             source: try machOOptions.machOSource(),
+            typeName: typeName,
             dependencySearchPaths: machOOptions.dependencySearchPathValues,
             showsCImportedTypes: showCImportedTypes,
             parsesOpaqueReturnTypes: parseOpaqueReturnType,

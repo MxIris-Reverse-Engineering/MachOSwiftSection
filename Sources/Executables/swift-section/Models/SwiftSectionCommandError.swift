@@ -2,7 +2,8 @@ import Foundation
 
 /// The loading failures as the command line has always worded them. The first
 /// three are combinations of options a `MachOSource` cannot express; the rest
-/// translate `MachOSourceError` (see `CommandLineErrorTranslation`).
+/// translate `MachOSourceError` and `InterfaceRequestError` (see
+/// `CommandLineErrorTranslation`).
 enum SwiftSectionCommandError: LocalizedError {
     case missingFilePath
     case ambiguousCacheImageNameAndCacheImagePath
@@ -11,6 +12,7 @@ enum SwiftSectionCommandError: LocalizedError {
     case invalidArchitecture
     case fatBinaryRequiresArchitecture(availableArchitectures: [String])
     case unsupportedSystemVersionForDyldSharedCache
+    case noSwiftDeclaration(typeName: String, objcDeclarationNames: [String])
 
     var errorDescription: String? {
         switch self {
@@ -28,6 +30,14 @@ enum SwiftSectionCommandError: LocalizedError {
             "The file is a fat (universal) binary. You must specify an architecture using --architecture (-a). Available architectures: \(availableArchitectures.joined(separator: ", "))"
         case .unsupportedSystemVersionForDyldSharedCache:
             "The minimum system version that supports the --uses-system-dyld-shared-cache flag is macOS 11.0. Current system version: \(ProcessInfo.processInfo.operatingSystemVersionString)."
+        case .noSwiftDeclaration(let typeName, let objcDeclarationNames):
+            "This image has no Swift declaration of \(typeName)"
+                + (objcDeclarationNames.first.map { "; `swift-section objc interface \(Self.shellQuoted($0))` prints its header." } ?? ".")
         }
+    }
+
+    /// A category's name has parentheses.
+    private static func shellQuoted(_ name: String) -> String {
+        name.contains("(") ? "'\(name)'" : name
     }
 }

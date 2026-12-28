@@ -122,6 +122,8 @@ enum CommandLineErrorTranslation {
             case .systemDyldSharedCacheUnavailable:
                 return SwiftSectionCommandError.unsupportedSystemVersionForDyldSharedCache
             }
+        case InterfaceRequestError.noSwiftDeclaration(let typeName, _, let objcDeclarationNames):
+            return SwiftSectionCommandError.noSwiftDeclaration(typeName: typeName, objcDeclarationNames: objcDeclarationNames)
         case SnapshotSourceError.binaryRequired(let snapshotPath):
             guard let annotatedInterfaceRequiresBinaries else { return error }
             return ValidationError(annotatedInterfaceRequiresBinaries(snapshotPath))

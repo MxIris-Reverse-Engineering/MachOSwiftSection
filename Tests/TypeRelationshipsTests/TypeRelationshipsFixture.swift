@@ -321,6 +321,53 @@ enum TypeRelationshipsFixture {
         return try await swiftTable(of: HostSlice.machOFile(at: libraryURL), imagePath: "/Fixture/Homonyms")
     }
 
+    /// The table of a loaded library that extends two types another library
+    /// declares in an extension constrained by a marker protocol: `Inner`, which
+    /// it conforms as well, and `Unconformed`, which it declares a type in. The
+    /// conformance record and the declared type's context lead to the
+    /// descriptor, which does not name that protocol; the symbols of the
+    /// extension's members do.
+    static func swiftTableOfImageExtendingConstrainedType() async throws -> SwiftRelationshipTable {
+        let declaringModuleName = "RelationshipConstrainedDeclaring"
+        let declaringLibraryURL = try FixtureCompiler.shared.dynamicLibrary(
+            named: declaringModuleName,
+            language: .swift,
+            source: """
+            public struct Free<Value> {}
+            extension Free where Value: Sendable {
+                public struct Inner<Element> {}
+                public struct Unconformed<Element> {}
+            }
+            """,
+            arguments: ["-swift-version", "5", "-emit-module", "-emit-module-path", moduleDirectory.appendingPathComponent("\(declaringModuleName).swiftmodule").path]
+        )
+        let declaringDirectory = declaringLibraryURL.deletingLastPathComponent().path
+        let extendingModuleName = "RelationshipConstrainedExtending"
+        let extendingLibraryURL = try FixtureCompiler.shared.dynamicLibrary(
+            named: extendingModuleName,
+            language: .swift,
+            source: """
+            import \(declaringModuleName)
+
+            public protocol Sorting {}
+            extension Free.Inner: Sorting {}
+            extension Free.Inner { public func added() {} }
+            extension Free.Unconformed {
+                public struct Nested {}
+                public func added() {}
+            }
+            """,
+            arguments: [
+                "-swift-version", "5",
+                "-I", moduleDirectory.path,
+                "-L", declaringDirectory, "-l\(declaringModuleName)",
+                "-Xlinker", "-rpath", "-Xlinker", declaringDirectory,
+            ]
+        )
+        try #require(dlopen(extendingLibraryURL.path, RTLD_NOW) != nil, "\(extendingModuleName) does not load")
+        return try await swiftTable(of: #require(MachOImage(name: "lib\(extendingModuleName)")), imagePath: "/Fixture/\(extendingModuleName)")
+    }
+
     /// The graph of `images`, both languages each.
     static func graph(of images: [Image] = Image.allCases, readBy reader: Reader) async throws -> RelationshipGraph {
         var graph = RelationshipGraph()

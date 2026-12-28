@@ -98,10 +98,13 @@ struct RelationshipGraphLoader {
     mutating func insertImages(declaring types: [RelatedType]) async throws -> Bool {
         var hasInsertedImage = false
         for type in types {
-            // An image inserted for an earlier type may declare this one.
+            // An image inserted for an earlier type may declare this one. Nothing
+            // says which image an Objective-C protocol comes from, so for one the
+            // dependencies need not even be located.
             guard graph.representative(of: type).imagePath == nil,
+                  type.kind != .objcProtocol,
                   soughtTypes.insert(type).inserted,
-                  let machOFile = dependencyImage(declaring: type)
+                  let machOFile = type.declaringImage(among: locatedDependencyImages())
             else { continue }
             let imagePath = Self.imagePath(of: machOFile)
             guard !searchedImagePaths.contains(imagePath) else { continue }
@@ -156,7 +159,7 @@ struct RelationshipGraphLoader {
     /// standalone file is on disk, since its install name can be an `@rpath`
     /// one or, for an executable, missing; the install name of a cache image,
     /// which is no file of its own.
-    private static func imagePath(of machOFile: MachOFile) -> String {
+    static func imagePath(of machOFile: MachOFile) -> String {
         guard !machOFile.isLoadedFromDyldCache, let url = machOFile.url else { return machOFile.imagePath }
         return url.path
     }
@@ -247,16 +250,7 @@ struct RelationshipGraphLoader {
 
     // MARK: - Dependencies
 
-    /// The dependency exporting the declaration of `type`, the nearest first.
-    private mutating func dependencyImage(declaring type: RelatedType) -> MachOFile? {
-        guard let symbolName = type.exportedDeclarationSymbolName else { return nil }
-        return locatedDependencyImages().first { machOFile in
-            // An umbrella framework lists what it re-exports too, without an
-            // offset: the declaration is in another image.
-            machOFile.exportTrie?.search(by: symbolName)?.offset != nil
-        }
-    }
-
+    /// The dependencies of the root images, the nearest first.
     private mutating func locatedDependencyImages() -> [MachOFile] {
         if let dependencyImages { return dependencyImages }
         var locatedImages: [MachOFile] = []
@@ -275,22 +269,5 @@ struct RelationshipGraphLoader {
         }
         dependencyImages = locatedImages
         return locatedImages
-    }
-}
-
-extension RelatedType {
-    /// The symbol the image declaring the type exports for another image to
-    /// name it by. `nil` for an Objective-C protocol, which has none: every
-    /// image naming one carries a copy of it.
-    fileprivate var exportedDeclarationSymbolName: String? {
-        switch kind {
-        case .objcClass: "_OBJC_CLASS_$_\(name)"
-        case .objcProtocol: nil
-        case .swiftClass, .swiftStruct, .swiftEnum: "_$s\(name)Mn"
-        // A protocol descriptor's symbol has no operator for the kind of the
-        // context it describes: `…4ViewP` becomes `…4ViewMp`. The standard
-        // library's short names (`SQ`) have none to drop.
-        case .swiftProtocol: "_$s\(name.hasSuffix("P") ? String(name.dropLast()) : name)Mp"
-        }
     }
 }

@@ -35,6 +35,7 @@ SwiftSectionKit 是 `swift-section` 每个子命令的库版本：一个子命�
 | Swift 侧请求 | `Swift/`：`DumpRequest`、`InterfaceRequest`、`ABISnapshotRequest`、`ABIDiffRequest`、`ABIEvolutionRequest`、`TransformerRequests`；共用的 `ABISnapshotLoading`、`DependencySearchPathUsage`、`CommentTransformerApplication`、`PrivateDeclarationSourceFileRecovery` | `dump`、`interface`、`snapshot`、`diff`、`evolution`、`transformer` |
 | ObjC 侧请求 | `ObjC/`：`ObjCInterfaceSession`（含 `ObjCDeclarationKind`）、`ObjCDumpRequest`、`ObjCInterfaceRequest`、`ObjCAPIRequests`（snapshot / diff / evolution 与 `ObjCAPISnapshotLoading`）、`SDKSwiftImportNotesSource` | `objc` 的五个子命令；`--mark-sdk-swift-names` 读 SDK 的 API notes |
 | 类型关系请求 | `Relationships/`：`TypeHierarchyRequest`、`TypeRelationshipsRequest`（含 `RelationshipSearchScope`，搜整个 cache 用的 `DyldSharedCacheImages`、`IndexingFailureHandler`）、`ObjCIndexingFailureDetector`；共用的 `RelationshipReport`（含 `RelationshipReportDocument`）、`RelationshipGraphLoader`、`TypeRelationshipsRequestError` | `hierarchy`、`relationships` |
+| 单个类型的请求 | `Members/`：`MembersRequest`、`MembersReport`（含 `MembersReportDocument`）、`ImageTypeLookup`；`Swift/InterfaceRequestError` | `members`、`interface --type` |
 | CLI 包装层 | `Sources/Executables/swift-section/`：`Commands/`、`ObjC/`（各命令的 `makeRequest()` + `run()`）、`Models/`（选项组、`CommandLineSupport`：flag → `MachOSource`、错误翻译、`ExpressibleByArgument`）、`Output/StandardStreamOutput` | flag 映射、错误翻译、流路由、退出码 |
 
 ## 重要类型
@@ -42,6 +43,17 @@ SwiftSectionKit 是 `swift-section` 每个子命令的库版本：一个子命�
 - [`SwiftSectionOutput`](SwiftSectionKit/SwiftSectionOutput.md)：输出端协议与命令行实现 `StandardStreamOutput`。三路分开、换行语义、写文件不经过输出端、诊断的流路由只在包装层、`fwrite`、`write(_:declaring:)`。
 - [`MachOSource`](SwiftSectionKit/MachOSource.md)：唯一的镜像加载器，以及 `SnapshotSource` 这种输入；写不进它的 flag 组合留在包装层。
 - [`DumpRequest`](SwiftSectionKit/DumpRequest.md)：以 `dump` 为例讲全部请求的共同约定、环境、`dump` / `interface` 的开关（含 witness 实现的注入口 `witnessImplementationProviderFactory`：本库不带实现，由宿主提供）、对 SwiftInterface 的接线，以及拆分前后的两类行为差异。
+
+## 单个类型的请求
+
+`MembersRequest` 与给了 `typeName` 的 `InterfaceRequest` 都从 `ImageTypeLookup` 起步：在一个镜像的两张关系表上按名字找类型，规则与 `TypeHierarchyRequest` 相同，再把每个类型对到 Swift 条目（`SwiftInterfaceEntryCatalog.entries(for:)`）与 Objective-C 的类、协议、分类。
+
+- **只读这一个镜像。** 别的镜像的类型也找得到，给出的是本镜像给它加的 extension 与分类。
+- **两面各给一个结果。** 注册给 Objective-C 的 Swift 类，Swift 成员与 Objective-C 成员分成两个结果，名字也不同；只有一面的类型，两种语言写的 extension 都归它。没有 class object 的类（泛型类等）在关系图里没有另一面，Objective-C 那个结果的名字取自 `ObjCInterfaceIndexer` 收的补充类。
+- **`interface --type` 找到类型却没有 Swift 条目时抛 `InterfaceRequestError.noSwiftDeclaration`**，带着镜像里它的 Objective-C 声明的名字；包装层据此写出该用哪条 `objc interface`。
+- **没有代码的成员不列**：`members(in:)` 给出的协议要求在这里去掉，它们的地址是描述符里的记录。
+- **协议的默认实现按 extension 分组**，不并进协议那一块，虽然打印器把它们印在一起。
+- **索引要重做一遍整个镜像**，两个命令都是；`interface --type` 只省打印。
 
 ## 类型关系请求
 
@@ -61,7 +73,7 @@ SwiftSectionKit 是 `swift-section` 每个子命令的库版本：一个子命�
 
 `TypeHierarchyRequest`：
 
-- **依赖靠导出表找，不靠索引找**：ObjC 类查 `_OBJC_CLASS_$_<名>`，Swift 类型查 `_$s…Mn`，Swift 协议查 `_$s…Mp`（协议的 mangled 名去掉末尾的 `P`）。没有偏移的条目是转出口，跳过，声明在别的镜像里。ObjC 协议不找，引用它的镜像都带拷贝。
+- **依赖靠导出表找，不靠索引找**：`RelatedType.declaringImage(among:)`，规则见 [TypeRelationships](TypeRelationships.md#哪个镜像声明了一个类型)。ObjC 协议不找，连依赖都不去定位：引用它的镜像都带拷贝。
 - **名字只在给定镜像里查一次，在补依赖之前**。补完再查，依赖里的同名类型会混进来，结果就随「恰好载入了谁」变。
 - **类的层级从 `superclassChain(of:)` 拼，不直接用 `ancestors(of:)`**：后者停在没有镜像声明的父类，前者还能给出它上面几层。协议部分取 `ancestors(of:)` 里的协议节点。
 

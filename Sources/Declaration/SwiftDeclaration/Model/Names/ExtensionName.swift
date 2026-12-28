@@ -53,3 +53,16 @@ extension ExtensionName {
         node.structuralHash(into: &hasher)
     }
 }
+
+extension ExtensionName {
+    /// The type an extension of this name extends; `nil` for a protocol's or
+    /// a type alias's.
+    package var typeName: TypeName? {
+        if case .type(let typeKind) = kind { TypeName(node: node, kind: typeKind) } else { nil }
+    }
+
+    /// The protocol an extension of this name extends; `nil` for any other.
+    package var protocolName: ProtocolName? {
+        if case .protocol = kind { ProtocolName(node: node) } else { nil }
+    }
+}

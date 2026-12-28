@@ -316,6 +316,35 @@ struct CommandRequestMappingTests {
         }
     }
 
+    // MARK: - members
+
+    @Test("members takes the type name, then the image, and lists every member as text")
+    func membersDefaults() throws {
+        let request = try MembersCommand.parse(["NSView", "--uses-system-dyld-shared-cache", "-n", "AppKit"]).makeRequest()
+        #expect(request == MembersRequest(typeName: "NSView", source: .systemDyldSharedCache(image: .name("AppKit"))))
+        #expect(request.memberName == nil && request.report == .text)
+    }
+
+    @Test("members flags reach their fields")
+    func membersFlags() throws {
+        let request = try MembersCommand.parse([
+            "SwiftUI.View", "/tmp/Sample", "-a", "arm64e", "--member", "frame", "--json", "--output-path", "out.json",
+        ]).makeRequest()
+        #expect(request == MembersRequest(
+            typeName: "SwiftUI.View",
+            source: .file(path: "/tmp/Sample", architecture: .arm64e),
+            memberName: "frame",
+            report: .json,
+            destination: .file(path: "out.json")
+        ))
+    }
+
+    @Test("interface prints the whole image unless --type names a type")
+    func interfaceTypeName() throws {
+        #expect(try InterfaceCommand.parse(["/tmp/Sample"]).makeRequest().typeName == nil)
+        #expect(try InterfaceCommand.parse(["/tmp/Sample", "--type", "NSHostingView"]).makeRequest().typeName == "NSHostingView")
+    }
+
     // MARK: - relationships
 
     @Test("relationships takes the type name, then the image, and searches that image alone")

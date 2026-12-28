@@ -7,6 +7,7 @@ import SwiftDeclaration
 @_spi(Support) import SwiftIndexing
 @_spi(Internals) import SwiftInspection
 import SwiftObjCInterop
+import SwiftSymbols
 
 /// Reading the relationships of one image out of its prepared indexer.
 extension SwiftRelationshipTable.Builder {
@@ -18,6 +19,7 @@ extension SwiftRelationshipTable.Builder {
         try recordConformances(of: indexer)
         try recordRefinedProtocols(of: indexer)
         try recordObjCFacts(of: indexer)
+        try recordExtendedTypes(of: indexer)
     }
 
     // MARK: - Declarations
@@ -32,6 +34,31 @@ extension SwiftRelationshipTable.Builder {
             try Task.checkCancellation()
             let type = recordDeclaration(kind: .swiftProtocol, mangledName: mangledName, node: protocolName.node)
             declaredProtocolsByQualifiedName[type.qualifiedName] = type
+        }
+        recordNesting(of: indexer)
+    }
+
+    /// Files each type and protocol under the type it is declared in. One
+    /// declared in an extension has the extension for a parent, and belongs
+    /// under the extended type when the image declares that one.
+    private mutating func recordNesting(of indexer: SwiftDeclarationIndexer<some MachOSwiftSectionRepresentableWithCache>) {
+        let mangledNameTable = indexer.mangledNameTable
+        func enclose(types: [TypeDefinition], protocols: [ProtocolDefinition], in enclosingTypeName: TypeName, recordingInto entriesByName: inout OrderedDictionary<String, SwiftRelationshipTable.Entry>) {
+            guard let enclosingMangledName = mangledNameTable.mangledNamesByTypeName[enclosingTypeName] else { return }
+            let mangledNames = types.compactMap { mangledNameTable.mangledNamesByTypeName[$0.typeName] }
+                + protocols.compactMap { mangledNameTable.mangledNamesByProtocolName[$0.protocolName] }
+            for mangledName in mangledNames where mangledName != enclosingMangledName {
+                entriesByName[mangledName]?.enclosingTypeName = enclosingMangledName
+            }
+        }
+        for (typeName, typeDefinition) in indexer.allTypeDefinitions {
+            enclose(types: typeDefinition.typeChildren, protocols: typeDefinition.protocolChildren, in: typeName, recordingInto: &declaredEntriesByName)
+        }
+        for (extensionName, extensionDefinitions) in indexer.typeExtensionDefinitions {
+            guard let extendedTypeName = extensionName.typeName else { continue }
+            for extensionDefinition in extensionDefinitions {
+                enclose(types: extensionDefinition.types, protocols: extensionDefinition.protocols, in: extendedTypeName, recordingInto: &declaredEntriesByName)
+            }
         }
     }
 
@@ -100,6 +127,73 @@ extension SwiftRelationshipTable.Builder {
             }
         }
     }
+
+    // MARK: - Extended Types
+
+    /// A type the image only extends stands in no relationship here, and is
+    /// one the image refers to all the same: it can be asked about by name.
+    private mutating func recordExtendedTypes(of indexer: SwiftDeclarationIndexer<some MachOSwiftSectionRepresentableWithCache>) throws {
+        // Looked up by declaration, not by name: an extension's symbols spell
+        // the signature of a type declared in a constrained extension
+        // otherwise than its descriptor does (`namesSameDeclaration(as:)`) —
+        // and the descriptor is what a declaration, a conformance, a
+        // superclass and an extension declaring a type are named from.
+        let superclassNames = indexer.classInheritanceTable.superclassesByClassName.values.compactMap { superclass -> TypeName? in
+            guard case .inherits(let inheritedClass) = superclass else { return nil }
+            return inheritedClass.typeName
+        }
+        var recordedTypeNodesByOwnName: [String: [NodeReference]] = [:]
+        for typeName in Array(indexer.allTypeDefinitions.keys) + Array(indexer.conformingProtocolNamesByTypeName.keys) + superclassNames {
+            guard let ownName = Self.ownName(ofTypeDeclaredBy: Self.declarationNode(ofTypeNamedBy: typeName.node)) else { continue }
+            recordedTypeNodesByOwnName[ownName, default: []].append(typeName.node)
+        }
+        for extensionName in indexer.typeExtensionDefinitions.keys {
+            try Task.checkCancellation()
+            guard let extendedTypeName = extensionName.typeName, indexer.allTypeDefinitions[extendedTypeName] == nil else { continue }
+            let typeName = TypeName(node: Self.unboundTypeNode(of: extendedTypeName.node), kind: extendedTypeName.kind)
+            if let ownName = Self.ownName(ofTypeDeclaredBy: Self.declarationNode(ofTypeNamedBy: typeName.node)) {
+                guard recordedTypeNodesByOwnName[ownName]?.contains(where: { $0.namesSameDeclaration(as: typeName.node) }) != true else { continue }
+                recordedTypeNodesByOwnName[ownName, default: []].append(typeName.node)
+            }
+            _ = conformingType(named: typeName)
+        }
+        // A C type imported under a `typedef` of its own (`NSNotificationName`)
+        // is mangled as the alias, which does not say what it is: a struct for
+        // all but the Core Foundation types. One the image has a descriptor or
+        // a conformance of is recorded by now, as what those say.
+        for extensionName in indexer.typeAliasExtensionDefinitions.keys {
+            try Task.checkCancellation()
+            _ = relatedType(kind: .swiftStruct, node: extensionName.node)
+        }
+        for extensionName in indexer.protocolExtensionDefinitions.keys {
+            try Task.checkCancellation()
+            guard let protocolName = extensionName.protocolName else { continue }
+            if let runtimeName = Self.objcProtocolName(of: protocolName.node) {
+                referencedObjCProtocolNames.insert(runtimeName)
+            } else {
+                _ = relatedType(kind: .swiftProtocol, node: protocolName.node)
+            }
+        }
+    }
+
+    /// The generic type itself for one bound to arguments, as
+    /// `extension Array where Element == Int` names it.
+    private static func unboundTypeNode(of node: NodeReference) -> NodeReference {
+        guard node.kind == .type, let boundNode = node.children.first else { return node }
+        switch boundNode.kind {
+        case .boundGenericClass, .boundGenericStructure, .boundGenericEnum, .boundGenericOtherNominalType: return boundNode.children.first ?? node
+        default: return node
+        }
+    }
+
+    /// The runtime name of a protocol imported from Objective-C.
+    private static func objcProtocolName(of node: some DemanglingNode) -> String? {
+        let declarationNode = declarationNode(ofTypeNamedBy: node)
+        guard declarationNode.kind == .protocol, isImportedFromC(typeDeclaredBy: declarationNode) else { return nil }
+        return ownName(ofTypeDeclaredBy: declarationNode)
+    }
+
+    // MARK: - Conforming Types
 
     private mutating func conformingType(named typeName: TypeName) -> RelatedType {
         if let objcClassName = NodeTypeNaming.objCClassBareName(of: typeName.node.materialize()) {

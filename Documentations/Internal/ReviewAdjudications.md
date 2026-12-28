@@ -1658,3 +1658,14 @@
 - **与基线对比**：新选项的行为，不是回归。
 - **为什么不修**：这种类的公开属性由 Objective-C 头文件声明，经 `objc_msgSend` 到达，优化后只剩 ObjC thunk、没有 Swift 访问器是正常的，「没有访问器」说明不了它不公开。照普通类的规则写，会把头文件里公开的属性写错。
 - **复审条件**：索引能告诉哪些属性是头文件声明的，剩下的就可以下结论。
+
+---
+
+## A137 — 带约束的 extension 里声明的类型，它的 extension 不在自己的条目里（2026-12-29 member-addresses-and-type-interface 自审第 2 轮 R2-5，**不修**）
+
+- **裁决**：这次不修，记为该提案的后续项。
+- **发现**：`extension Free where Value: Sendable { struct Inner<Element> {} }` 再加 `extension Free.Inner where Element == Int { … }` 时，`SwiftInterfaceEntryCatalog` 给后者单列一个 `typeExtension` 条目，而不是并进 `Inner` 的条目：归组按键的写法查表，符号写出 `Sendable`，描述符不记。
+- **复现 / 是否误报**：属实，现编两段源码即可看到。
+- **与基线对比**：RuntimeViewer 的 `allObjects()` 一直如此，搬进库时原样保留；整份 interface 不漏也不重，契约测试照样通过。
+- **为什么不修**：改成按「同一声明」比较会让宿主侧边栏的条目变少、类型条目变长，要另行核对全部系统镜像；按名字查一个类型（`entries(for:)`）已经两条都找得到。
+- **复审条件**：做这个后续项时；或有宿主因为多出的条目报问题。

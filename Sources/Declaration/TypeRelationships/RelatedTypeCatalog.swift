@@ -37,6 +37,10 @@ struct RelatedTypeCatalog: Sendable {
 
         let isImportedFromC: Bool
 
+        /// Where in the catalog the type is that this one is declared in; -1
+        /// for none. Four bytes, in what would be padding before the name.
+        var enclosingTypeIndex: Int32 = -1
+
         let qualifiedName: String
     }
 
@@ -79,6 +83,13 @@ struct RelatedTypeCatalog: Sendable {
         swiftNames.reserveCapacity(declaredEntries.count + referencedEntries.count)
         swiftTypes.reserveCapacity(declaredEntries.count + referencedEntries.count)
         for entry in declaredEntries { append(entry) }
+        for entry in declaredEntries {
+            guard let enclosingTypeName = entry.enclosingTypeName,
+                  let index = swiftNames.firstIndex(of: entry.type.name),
+                  let enclosingTypeIndex = swiftNames.firstIndex(of: enclosingTypeName)
+            else { continue }
+            swiftTypes[index].enclosingTypeIndex = Int32(enclosingTypeIndex)
+        }
         for entry in referencedEntries { append(entry) }
     }
 
@@ -136,6 +147,15 @@ struct RelatedTypeCatalog: Sendable {
     /// first, each kind in the order the indexer lists it.
     var declaredNames: some RandomAccessCollection<String> {
         swiftNames.elements.prefix(declaredTypeCount)
+    }
+
+    /// The types and protocols of ``declaredNames``, each with the index of the
+    /// one it is declared in.
+    var declaredTypes: [(type: RelatedType, enclosingTypeIndex: Int?)] {
+        (0 ..< declaredTypeCount).map { index in
+            let enclosingTypeIndex = swiftTypes[index].enclosingTypeIndex
+            return (swiftType(at: index), enclosingTypeIndex < 0 ? nil : Int(enclosingTypeIndex))
+        }
     }
 
     /// The Swift type or protocol with this mangled name, with an image path

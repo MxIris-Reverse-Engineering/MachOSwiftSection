@@ -232,6 +232,16 @@ extension RelationshipGraph {
         }
     }
 
+    /// What an Objective-C table can know the class by: its runtime name, and
+    /// for a Swift one the symbols a standalone file binds it by. Empty for a
+    /// type that is no class.
+    package func objcNames(ofClass type: RelatedType) -> [String] {
+        switch type.kind {
+        case .objcClass, .swiftClass: recordedNames(of: type).namesInObjCTables
+        case .objcProtocol, .swiftProtocol, .swiftStruct, .swiftEnum: []
+        }
+    }
+
     private func recordedNames(of type: RelatedType) -> TypeNames {
         switch type.kind {
         case .objcClass:

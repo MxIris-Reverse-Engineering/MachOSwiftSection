@@ -543,8 +543,13 @@ public final class SwiftDeclarationIndexer<MachO: MachOSwiftSectionRepresentable
         // the definition's lifetime with no reader after this function.
         var unlinkedParentContextsByTypeName: [TypeName: UnlinkedParentContext] = [:]
 
+        // One type can have several records: libswiftCore lists
+        // `Dictionary.Iterator` five times. They make one definition, which
+        // its parent holds once.
+        var nestedTypeNames: Set<TypeName> = []
+
         for type in currentStorage.types {
-            guard let typeName = try? type.typeName(in: machO.context), let childDefinition = currentModuleTypeDefinitions[typeName] else {
+            guard let typeName = try? type.typeName(in: machO.context), let childDefinition = currentModuleTypeDefinitions[typeName], nestedTypeNames.insert(typeName).inserted else {
                 continue
             }
 

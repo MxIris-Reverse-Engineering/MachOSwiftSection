@@ -57,6 +57,7 @@ if outcome.hasBreakingChange == true {
 | `ABIEvolutionRequest` | `swift-section evolution` | `ABIEvolutionOutcome`（evolution 本身与 `hasBreakingChange`） |
 | `TypeHierarchyRequest` | `swift-section hierarchy` | — |
 | `TypeRelationshipsRequest` | `swift-section relationships` | — |
+| `MembersRequest` | `swift-section members` | — |
 | `TransformerTokensRequest`、`TransformerTemplatesRequest`、`TransformerConfigurationRequest` | `swift-section transformer tokens / templates / config` | — |
 | `ObjCDumpRequest` | `swift-section objc dump` | `ObjCDumpRequest.Outcome`（找到了什么） |
 | `ObjCInterfaceRequest` | `swift-section objc interface` | — |
@@ -108,6 +109,20 @@ try await request.run(output: output)
 
 `.entireDyldSharedCache` 搜 `source` 所在 cache 的全部镜像；`source` 是文件时，搜这个文件加上运行系统 cache 的全部镜像。镜像一次读一个，放掉索引才打开下一个，所以一个镜像留在内存里的是它的类型名与关系。为别的镜像所链接的镜像建的缓存也会留着，直到宿主调用 `SharedCacheRegistry.shared.evictImagesWithoutLiveOwners()`（`@_spi(Internals) import MachOCaches`）。macOS 27.2 的 4,115 个镜像在 M3 Ultra 上要 7 到 9 分钟、600 MB 内存。每一百个镜像报一条进度；取消 task 时抛 `CancellationError`。这个范围里某个镜像读不出来或只读到一部分都不算错误，`source` 是文件而只读到一部分时也一样：警告里点名，文本报告的头一行计数，JSON 里列出。JSON 多一个键 `searchedDyldSharedCache`，含 cache 的 `path` 与 `incompletelyReadImagePaths`；列在那里的不在 `searchedImagePaths` 里。索引事件的处理器在这个范围里只收到出错的事件，不收每个镜像的小结。
 
+`InterfaceRequest.typeName` 只印一个类型，不印整个镜像：它的声明，再是这个镜像给它写的 extension 与遵守，不带 import 与镜像的全局量。`MembersRequest` 列出一个类型的成员背后的函数与地址，按所在的声明分组。两者按名字找类型的规则与 `TypeHierarchyRequest` 相同，只在这一个镜像里找；别的镜像的类型，给出的是这个镜像给它加的东西。镜像在 Swift 里没有声明任何东西的类型，`InterfaceRequest` 抛 `InterfaceRequestError.noSwiftDeclaration(typeName:imagePath:objcDeclarationNames:)`，里面的名字可以交给 `ObjCInterfaceRequest`。没有成员可列时 `MembersRequest` 不算出错：报告里只有类型，另有一条警告说明。它的 JSON 解码成 `MembersReportDocument`；两种语言都认识的类在里面是两个结果，Swift 一面在前。
+
+```swift
+let request = MembersRequest(
+    typeName: "SwiftUI.NSHostingView",
+    source: .systemDyldSharedCache(image: .name("SwiftUI")),
+    memberName: "layout",
+    report: .json
+)
+try await request.run(output: output)
+```
+
+宿主若一直留着索引好的镜像，就不必一个类型发一次请求：`SwiftInterface` product 的 `SwiftInterfaceEntryCatalog` 与 `SwiftInterfaceDefinition.members(in:)` 用手上的索引就能回答。
+
 二进制用 `MachOSource` 指明：瘦或胖的文件、dyld shared cache 文件里的一个镜像、或运行系统 cache 里的一个镜像。`snapshot`、`diff`、`evolution` 收 `SnapshotSource.path`，它可以指向二进制，也可以指向 snapshot 文档；和命令行一样，按文件第一个非空白字节区分。
 
 ## 输出端契约
@@ -117,7 +132,7 @@ try await request.run(output: output)
 - **会被并发调用。** `diff` 和 `evolution` 并行索引多个输入，每个进行中的输入都通过同一个输出端汇报。内部状态要加锁。
 - **三路分开。** `write(_:)` 只收产物；`report(_:)` 收进度、警告、提示和单个声明的错误；`indexEventHandlers(forInputLabeled:)` 返回接收索引降级事件的 handler，默认一个都不返回，这些事件就落到 `os_log`。请求索引多个输入时，label 指明是哪一个（`"old"`、`"new"`、版本标签）。
 - **每块产物打印时后面跟一个换行。** 要逐字节复现 `swift-section` 的 stdout，就把每个 `.declarations(_:)`（取 `.string`，或按语义类型着色）、`.text(_:)`、`.annotatedInterface(_:style:)`、`.data(_:)` 后面各补一个 `"\n"` 打印出来。
-- **文件目的地不经过输出端。** `destination: .file(path:)` 时由请求自己写文件，写法和命令行的 `-o` 一样，输出端只收诊断。唯一例外：`.summary` 报告的结论行即使在这种情况下也写给输出端，命令行一直如此。`TypeHierarchyRequest` 与 `TypeRelationshipsRequest` 在开始索引之前就抛出写这个文件会抛的错误。
+- **文件目的地不经过输出端。** `destination: .file(path:)` 时由请求自己写文件，写法和命令行的 `-o` 一样，输出端只收诊断。唯一例外：`.summary` 报告的结论行即使在这种情况下也写给输出端，命令行一直如此。`TypeHierarchyRequest`、`TypeRelationshipsRequest` 与 `MembersRequest` 在开始索引之前就抛出写这个文件会抛的错误。
 - **`.annotatedInterface` 自带着色规则。** `InterfaceAnnotationStyle.lineKinds(of:)` 把每一行归为 added、removed、modified、header、plain 之一，`swift-section` 就按这个着色。
 - **`dump` 和 `objc dump` 会说明每个声明是什么。** 它们交出的每个顶层声明都经 `write(_:declaring:)` 到达，附一个 `DumpedDeclaration`：来自哪个 Swift section 或哪种 Objective-C 声明，以及名字。conformance 和 associated type 以它们所扩展的类型命名，拼法与那个类型自己的名字相同，所以同一个类型的几块可以归到一起；解析不出名字的 Swift 声明，名字为 `nil`。默认实现转给 `write(_:)`，只管打印的输出端什么都不用加。其余的产物——header、每个 Objective-C 声明后面的空行、`interface` 的那一整块——照旧经 `write(_:)` 到达。
 
@@ -129,7 +144,7 @@ try await request.run(output: output)
 
 ## 错误
 
-抛出的错误不提命令行选项：`MachOSourceError`（胖二进制没给架构、没有那个切片、cache 里没有那个镜像）、`SnapshotSourceError.binaryRequired(path:)`（把 snapshot 文档交给了 annotated interface）、`AvailabilityPlatformInferenceError`（让 annotated evolution 从输入推断 `@available` 平台，可某个输入的平台在 `@available` 里没有名字，或者输入之间平台不一致）、`ObjCDeclarationLookupError`、`TypeRelationshipsRequestError`（搜过的镜像里没有哪个声明或引用这个名字的类型时是 `typeNotFound(name:searchedImagePaths:)`，`.images(additional:)` 里的某个镜像读不出来时是 `searchImageNotReadable(_:reason:)`）。来自下层的错误原样透传——文件不存在、snapshot 文档格式版本不支持、`ABIEvolutionError.labelCountMismatch`。
+抛出的错误不提命令行选项：`MachOSourceError`（胖二进制没给架构、没有那个切片、cache 里没有那个镜像）、`SnapshotSourceError.binaryRequired(path:)`（把 snapshot 文档交给了 annotated interface）、`AvailabilityPlatformInferenceError`（让 annotated evolution 从输入推断 `@available` 平台，可某个输入的平台在 `@available` 里没有名字，或者输入之间平台不一致）、`ObjCDeclarationLookupError`、`TypeRelationshipsRequestError`（搜过的镜像里没有哪个声明或引用这个名字的类型时是 `typeNotFound(name:searchedImagePaths:)`，`.images(additional:)` 里的某个镜像读不出来时是 `searchImageNotReadable(_:reason:)`）、`InterfaceRequestError`（见上文）。来自下层的错误原样透传——文件不存在、snapshot 文档格式版本不支持、`ABIEvolutionError.labelCountMismatch`。
 
 `swift-section` 把第一类错误翻译回它一直打印的文案，并把用法错误报成 validation error（退出码 64）。宿主想用自己的措辞，也照这样做。
 

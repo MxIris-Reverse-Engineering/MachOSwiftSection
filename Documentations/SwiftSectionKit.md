@@ -57,6 +57,7 @@ if outcome.hasBreakingChange == true {
 | `ABIEvolutionRequest` | `swift-section evolution` | `ABIEvolutionOutcome` (the evolution, `hasBreakingChange`) |
 | `TypeHierarchyRequest` | `swift-section hierarchy` | — |
 | `TypeRelationshipsRequest` | `swift-section relationships` | — |
+| `MembersRequest` | `swift-section members` | — |
 | `TransformerTokensRequest`, `TransformerTemplatesRequest`, `TransformerConfigurationRequest` | `swift-section transformer tokens / templates / config` | — |
 | `ObjCDumpRequest` | `swift-section objc dump` | `ObjCDumpRequest.Outcome` (what was found) |
 | `ObjCInterfaceRequest` | `swift-section objc interface` | — |
@@ -108,6 +109,20 @@ try await request.run(output: output)
 
 `.entireDyldSharedCache` searches every image of the cache `source` comes from; for a file, the file and every image of the running system's cache. The images are read one at a time, and an index is released before the next image is opened, so what stays in memory of an image is the names of its types and what they derive from. The per-image caches built for the images other images link stay as well, until a host calls `SharedCacheRegistry.shared.evictImagesWithoutLiveOwners()` (`@_spi(Internals) import MachOCaches`). It takes 7 to 9 minutes and 600 MB of memory for the 4,115 images of macOS 27.2 on an M3 Ultra. Progress arrives as a diagnostic every hundred images; cancelling the task ends the search with a `CancellationError`. An image that cannot be read, or not all of it, is no error in this scope, and neither is a `source` file of which only a part can be read: a warning names it, the first line of the text report counts it, and the JSON lists it. That JSON has one more key, `searchedDyldSharedCache`, with the `path` of the cache and the `incompletelyReadImagePaths`; what is listed there is not in `searchedImagePaths`. An indexing-event handler hears only what goes wrong in this scope, not the summary of every image.
 
+`InterfaceRequest.typeName` prints one type instead of the whole image: its declaration, then the image's extensions and conformances of it, without the imports and the image's globals. `MembersRequest` lists the functions behind a type's members with their addresses, by the declaration holding them. Both look the name up as `TypeHierarchyRequest` does, in the image alone, and of another image's type they give what this image adds to it. An `InterfaceRequest` for a type the image declares nothing of in Swift throws `InterfaceRequestError.noSwiftDeclaration(typeName:imagePath:objcDeclarationNames:)`, whose names an `ObjCInterfaceRequest` takes. A `MembersRequest` for a type without a member to list is no error: the report has the type alone, and a warning says so. Its JSON decodes as `MembersReportDocument`; a class both languages know is two results there, the Swift side first.
+
+```swift
+let request = MembersRequest(
+    typeName: "SwiftUI.NSHostingView",
+    source: .systemDyldSharedCache(image: .name("SwiftUI")),
+    memberName: "layout",
+    report: .json
+)
+try await request.run(output: output)
+```
+
+A host that keeps an indexed image open does not need a request per type: `SwiftInterfaceEntryCatalog` and `SwiftInterfaceDefinition.members(in:)` of the `SwiftInterface` product answer from the index it has.
+
 A binary is named by a `MachOSource` — a thin or fat file, an image inside a dyld shared cache file, or an image of the running system's cache. `snapshot`, `diff` and `evolution` take `SnapshotSource.path`, which may name a binary or a snapshot document; the file's first non-whitespace byte tells them apart, as on the command line.
 
 ## The output contract
@@ -117,7 +132,7 @@ These are the rules an implementation of `SwiftSectionOutput` must honour. None 
 - **It is called concurrently.** `diff` and `evolution` index their inputs side by side, and each in-flight input reports through the same output. Protect any state with a lock.
 - **Three channels, kept apart.** `write(_:)` receives the product only. `report(_:)` receives progress lines, warnings, notes and per-declaration errors. `indexEventHandlers(forInputLabeled:)` returns the handlers that hear about indexing degradations; the default returns none, which leaves those to `os_log`. The label names the input when a request indexes several (`"old"`, `"new"`, a version label).
 - **Every product piece is followed by a newline when printed.** To reproduce `swift-section`'s stdout byte for byte, print each `.declarations(_:)` (its `.string`, or colored by its semantic types), `.text(_:)`, `.annotatedInterface(_:style:)` and `.data(_:)` followed by `"\n"`.
-- **A file destination bypasses the output.** With `destination: .file(path:)`, the request writes the file itself, the way the command line writes `-o`, and the output receives diagnostics only. One exception: the verdict line of a `.summary` diff report goes to the output even then, as it always has on the command line. `TypeHierarchyRequest` and `TypeRelationshipsRequest` throw what writing the file would before they index anything.
+- **A file destination bypasses the output.** With `destination: .file(path:)`, the request writes the file itself, the way the command line writes `-o`, and the output receives diagnostics only. One exception: the verdict line of a `.summary` diff report goes to the output even then, as it always has on the command line. `TypeHierarchyRequest`, `TypeRelationshipsRequest` and `MembersRequest` throw what writing the file would before they index anything.
 - **`.annotatedInterface` lines carry their own coloring rule.** `InterfaceAnnotationStyle.lineKinds(of:)` classifies each line as added, removed, modified, header or plain — the rule `swift-section` colors by.
 - **`dump` and `objc dump` say what each declaration is.** Every top-level declaration they hand over arrives through `write(_:declaring:)` with a `DumpedDeclaration`: the Swift section or the Objective-C kind it comes from, and its name. A conformance and an associated type are named after the type they extend, spelled as that type's own name is, so the pieces of one type can be filed together; a Swift name that could not be rendered is `nil`. The default implementation forwards to `write(_:)`, so an output that only prints needs nothing more. Everything else — a header, the empty line after each Objective-C declaration, the single piece of an `interface` — comes through `write(_:)`.
 
@@ -129,7 +144,7 @@ Where the command line prints a diagnostic is the command line's business: it wr
 
 ## Errors
 
-Thrown errors are worded without naming command-line options: `MachOSourceError` (a fat binary without an architecture, a missing slice, a cache image that is not there), `SnapshotSourceError.binaryRequired(path:)` (a snapshot document handed to an annotated interface), `AvailabilityPlatformInferenceError` (an annotated evolution asked to infer its `@available` platform, when an input's platform has no `@available` name or the inputs' platforms differ), `ObjCDeclarationLookupError`, `TypeRelationshipsRequestError` (`typeNotFound(name:searchedImagePaths:)` when no image searched declares or refers to a type by the name, `searchImageNotReadable(_:reason:)` when an image in `.images(additional:)` cannot be read). Errors from the layers below — a missing file, a snapshot document of an unsupported format version, `ABIEvolutionError.labelCountMismatch` — pass through unchanged.
+Thrown errors are worded without naming command-line options: `MachOSourceError` (a fat binary without an architecture, a missing slice, a cache image that is not there), `SnapshotSourceError.binaryRequired(path:)` (a snapshot document handed to an annotated interface), `AvailabilityPlatformInferenceError` (an annotated evolution asked to infer its `@available` platform, when an input's platform has no `@available` name or the inputs' platforms differ), `ObjCDeclarationLookupError`, `TypeRelationshipsRequestError` (`typeNotFound(name:searchedImagePaths:)` when no image searched declares or refers to a type by the name, `searchImageNotReadable(_:reason:)` when an image in `.images(additional:)` cannot be read), `InterfaceRequestError` (above). Errors from the layers below — a missing file, a snapshot document of an unsupported format version, `ABIEvolutionError.labelCountMismatch` — pass through unchanged.
 
 `swift-section` translates the first group back into the wording it has always printed, and reports a usage mistake as a validation error (exit code 64). A host that wants its own wording does the same.
 

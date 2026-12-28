@@ -180,11 +180,11 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <p class="eyebrow"><span class="crumb">MachOSwiftSection</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
   <h1><span class="proposal-number">Draft</span> 成员地址与单类型接口下沉：一个类型印什么、有哪些成员只留一份规则</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-accepted">Accepted</span></dd></div>
-    <div><dt>最后更新</dt><dd>2026-12-27</dd></div>
+    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
+    <div><dt>最后更新</dt><dd>2026-12-29</dd></div>
     <div><dt>项目类型</dt><dd>库</dd></div>
     <div><dt>原文</dt><dd><code>draft-member-addresses-and-type-interface.md</code></dd></div>
-    <div><dt>实现</dt><dd>三个仓库同名的 <code>feature/member-addresses-and-type-interface</code>，从各自的 <code>next</code> 切，尚未建</dd></div>
+    <div><dt>实现</dt><dd>三个仓库同名的 <code>feature/member-addresses-and-type-interface</code>，从各自的 <code>next</code> 切</dd></div>
   </dl>
 </header>
 
@@ -233,18 +233,18 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <ul>
     <li><strong>一个镜像的 Swift 声明分成条目，规则只写一处。</strong>MSS 新增条目目录：从索引好的 <code>SwiftDeclarationIndexer</code> 列出全部条目，并回答每个条目由哪些定义组成。<code>SwiftInterfaceBuilder</code> 的分块顺序不变，但用测试钉住：所有条目的定义合起来，恰好是整份 interface 印的那些，每个一次。</li>
     <li><strong>RV 的归组规则原样搬。</strong>包括从 C 导入的类型的例外、<code>@objc</code> 协议带着自己的 extension、分类遵守的归属与导出过滤。宿主自己的东西不搬：显示名、图标、属性标记、用户做的泛型特化。特化出来的类型由宿主直接把定义交给库，照样能打印、能列成员。</li>
-    <li><strong>先等价搬迁，再修不一致。</strong>RV 换上条目目录之后，条目列表与接口文本必须与基准逐字节相同；对上之后，再修「前期调研」列出的三处，每处先有变红的测试。</li>
+    <li><strong>先等价搬迁，再修不一致。</strong>RV 换上条目目录之后，条目列表与接口文本必须与基准逐字节相同；对上之后，再修「前期调研」列出的两处，每处先有变红的测试。</li>
     <li><strong>成员列表从条目的定义算，直接算对。</strong>接口里印出来的成员，列表里都有；另外还列出默认折叠掉的宏生成成员，因为它们有真实的代码。每个成员带名字、种类、是否静态、所在的定义，以及一到多份实现：函数一份，变量与下标每个 accessor 一份，类的 <code>deinit</code> 两份（释放入口与用户写的函数体）。同一地址的几个成员都列出来，地址只是属性，不当身份。</li>
     <li><strong>Objective-C 的成员归 MOS。</strong>索引器按类、协议、分类给出成员，方法一份实现，属性按 getter 与 setter 各一份。「协议是不是 Swift 写的」也由它回答，走查时每条记录都看。</li>
     <li><strong>成员在文本里的范围用标记给出，默认关闭。</strong>两个打印器各加一个开关，打开后每个成员连同它上面的注释包进一个 <code>AnnotationRegion</code>，种类里带成员的键，与成员列表里的键是同一个字符串。不开时输出逐字节不变。</li>
-    <li><strong>键由所属条目与符号名组成。</strong>同一个条目里，键取成员第一个符号的 mangled 名，Objective-C 取 <code>-[类 selector]</code> 或属性名；没有代码的字段与枚举 case 取名字。跨条目比较时由宿主加上条目。</li>
+    <li><strong>键由所在的那块定义与符号名组成。</strong> 同一块定义里，键取成员第一个函数符号的 mangled 名，Objective-C 取 <code>-[类 selector]</code> 或属性名；没有代码的字段与枚举 case 取名字。跨块比较时由宿主加上是哪一块：协议的一个默认实现满足两条要求时，类型的两块遵守都会列它。</li>
     <li><strong>类型列表从关系图取。</strong>图里已经知道一个镜像声明了哪些 Objective-C 与 Swift 类型、哪两个是同一个。补上嵌套关系与分类归属，就能给出一份合并的列表；排序、分组、显示名、图标留给宿主。</li>
     <li><strong>找声明镜像的那段代码公开出来。</strong>给一个 <code>RelatedType</code> 和一组候选镜像，按导出表回答是哪一个，不建索引；没有导出的类型与 Objective-C 协议答不出，返回空。</li>
   </ul>
   <h3>命令行</h3>
   <ul>
-    <li><code>swift-section members &lt;类型&gt;</code>：列出一个类型在指定镜像里的成员与地址，Swift 与 Objective-C 两面都列，按所在的定义分组；<code>--member &lt;文字&gt;</code> 只留名字里含它的，<code>--json</code> 与 <code>--output-path</code> 同其他命令。没有实现的成员（协议要求、字段）不列。</li>
-    <li><code>swift-section interface --type &lt;类型&gt;</code>：只印这个类型的条目，其余选项照旧。它在这个镜像里只是 Objective-C 类、又没有 Swift extension 时报错，并指向 <code>objc interface</code>。<code>--type</code> 与 <code>--header</code> 这类整份选项可以同用。</li>
+    <li><code>swift-section members &lt;类型&gt;</code>：列出一个类型在指定镜像里的成员与地址，Swift 与 Objective-C 两面都列，按所在的定义分组；<code>--member &lt;文字&gt;</code> 只留名字里含它的，<code>--json</code> 与 <code>--output-path</code> 同其他命令。没有实现的成员（协议要求、字段）不列。一个类两种语言都认识时，两面各成一段。</li>
+    <li><code>swift-section interface --type &lt;类型&gt;</code>：只印这个类型的条目，不带 import 与全局量，其余选项照旧。它在这个镜像里只是 Objective-C 类、又没有 Swift extension 时报错，并指向 <code>objc interface</code>。<code>--type</code> 与 <code>--header</code> 这类整份选项可以同用。</li>
   </ul>
   <h3>非目标</h3>
   <ul>
@@ -289,7 +289,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 
     <rect class="group" x="390" y="424" width="600" height="206" rx="10"/>
     <text class="group-label" x="402" y="444">MachOObjCSection</text>
-    <rect class="box-added" x="405" y="456" width="280" height="50" rx="6"/><text x="415" y="476">ObjCMember</text><text class="caption" x="415" y="494">methods, property accessors</text>
+    <rect class="box-added" x="405" y="456" width="280" height="50" rx="6"/><text x="415" y="476">ObjCInterfaceMember</text><text class="caption" x="415" y="494">methods, property accessors</text>
     <rect class="box-changed" x="405" y="516" width="280" height="50" rx="6"/><text x="415" y="536">ObjCInterfaceIndexer</text><text class="caption" x="415" y="554">isSwiftDefinedProtocol(named:)</text>
     <rect class="box-changed" x="700" y="456" width="275" height="50" rx="6"/><text x="710" y="476">ObjCRelationshipTable</text><text class="caption" x="710" y="494">categories and their classes</text>
     <rect class="box-changed" x="700" y="516" width="275" height="50" rx="6"/><text x="710" y="536">ObjCInterfaceBuilder</text><text class="caption" x="710" y="554">marksMembers, off by default</text>
@@ -334,32 +334,35 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <table>
     <thead><tr><th>文件 / 类型</th><th>动作</th><th>改什么</th><th>为什么</th><th>步骤</th></tr></thead>
     <tbody>
-      <tr><td>RV <code>InterfaceEntryBaselineTests.swift</code> 与 <code>Snapshots/interface-entry-*</code></td><td><span class="tag tag-added">新增</span></td><td>录下固定镜像的条目、每个条目的定义与接口文本摘要、成员列表，两种读取器各一份</td><td>搬迁的对照基准</td><td class="numeric">1</td></tr>
-      <tr><td>MSS <code>SwiftInterface/Entries/SwiftInterfaceEntry.swift</code></td><td><span class="tag tag-added">新增</span></td><td>条目：主体、种类、子条目</td><td>给宿主列一个镜像</td><td class="numeric">2</td></tr>
-      <tr><td>MSS <code>SwiftInterface/Entries/SwiftInterfaceDefinition.swift</code></td><td><span class="tag tag-added">新增</span></td><td>一个条目印的一块：五种定义</td><td>打印与成员共用</td><td class="numeric">2</td></tr>
-      <tr><td>MSS <code>SwiftInterface/Entries/SwiftInterfaceEntryCatalog.swift</code>、<code>+Definitions.swift</code></td><td><span class="tag tag-added">新增</span></td><td>从索引器列条目；条目到定义的规则</td><td>归组规则唯一一份</td><td class="numeric">2、5</td></tr>
-      <tr><td>MSS <code>SwiftInterface/Entries/SwiftDeclarationPrinter+Entries.swift</code></td><td><span class="tag tag-added">新增</span></td><td>打印一块定义、打印一串定义（空的不占空行、分类遵守走导出过滤）</td><td>RV 与命令行共用</td><td class="numeric">3</td></tr>
+      <tr><td>RV <code>Tests/RuntimeViewerCoreTests/InterfaceEntryBaselineTests.swift</code> 与 <code>Snapshots/interface-entry-*</code></td><td><span class="tag tag-added">新增</span></td><td>录下固定镜像的条目、每个条目的定义与接口文本摘要、成员列表，两种读取器各一份</td><td>搬迁的对照基准</td><td class="numeric">1</td></tr>
+      <tr><td>MSS <code>Sources/Output/SwiftInterface/Entries/SwiftInterfaceEntry.swift</code></td><td><span class="tag tag-added">新增</span></td><td>条目：主体、种类、子条目</td><td>给宿主列一个镜像</td><td class="numeric">2</td></tr>
+      <tr><td>MSS <code>Sources/Output/SwiftInterface/Entries/SwiftInterfaceDefinition.swift</code></td><td><span class="tag tag-added">新增</span></td><td>一个条目印的一块：五种定义</td><td>打印与成员共用</td><td class="numeric">2</td></tr>
+      <tr><td>MSS <code>Sources/Output/SwiftInterface/Entries/SwiftInterfaceEntryCatalog.swift</code>、<code>+Definitions.swift</code></td><td><span class="tag tag-added">新增</span></td><td>从索引器列条目；条目到定义的规则</td><td>归组规则唯一一份</td><td class="numeric">2、5</td></tr>
+      <tr><td>MSS <code>Sources/Output/SwiftInterface/Entries/SwiftDeclarationPrinter+Entries.swift</code></td><td><span class="tag tag-added">新增</span></td><td>打印一块定义、打印一串定义（空的不占空行、分类遵守走导出过滤）</td><td>RV 与命令行共用</td><td class="numeric">3</td></tr>
       <tr><td>MSS <code>SwiftInterfaceBuilder</code></td><td><span class="tag tag-changed">修改</span></td><td>分类遵守的导出判断改用条目目录里的那份</td><td>同一规则不写两遍</td><td class="numeric">3</td></tr>
       <tr><td>RV <code>RuntimeSwiftSection</code></td><td><span class="tag tag-changed">修改</span></td><td><code>allObjects()</code> 把条目换成 <code>RuntimeObject</code>；删掉 <code>InterfaceDefinitionName</code>、<code>PrintedDefinition</code> 与归组的私有函数</td><td>改用库</td><td class="numeric">4</td></tr>
-      <tr><td>MSS <code>SwiftInterface/Members/SwiftInterfaceMember.swift</code></td><td><span class="tag tag-added">新增</span></td><td>成员与它的实现；从一块定义收成员</td><td>成员列表</td><td class="numeric">6</td></tr>
-      <tr><td>MOS <code>ObjCIndexing/ObjCMember.swift</code></td><td><span class="tag tag-added">新增</span></td><td>类、协议、分类的成员与实现地址</td><td>Objective-C 的成员归这个库</td><td class="numeric">7</td></tr>
+      <tr><td>MSS <code>Sources/Output/SwiftInterface/Members/</code>：<code>SwiftInterfaceMember.swift</code>、<code>SwiftInterfaceDefinition+Members.swift</code>、<code>NodeReference+DeclaredParameterLabels.swift</code></td><td><span class="tag tag-added">新增</span></td><td>成员与它的实现；从一块定义收成员；带参数标签的名字</td><td>成员列表</td><td class="numeric">6</td></tr>
+      <tr><td>MSS <code>Sources/Declaration/SwiftDeclaration/Model/Members/MemberIdentifier.swift</code></td><td><span class="tag tag-added">新增</span></td><td>成员的键</td><td>打印器与成员列表共用</td><td class="numeric">6、9</td></tr>
+      <tr><td>MOS <code>Sources/ObjCIndexing/ObjCInterfaceMember.swift</code>、<code>Sources/ObjCDeclarationRendering/ObjCMemberIdentifier.swift</code></td><td><span class="tag tag-added">新增</span></td><td>类、协议、分类的成员与实现地址；成员的键</td><td>Objective-C 的成员归这个库</td><td class="numeric">7</td></tr>
       <tr><td>MOS <code>ObjCInterfaceIndexer</code></td><td><span class="tag tag-changed">修改</span></td><td><code>isSwiftDefinedProtocol(named:)</code>：走查时每条协议记录都看</td><td>取代 RV 的 <code>SwiftDefinedObjCProtocols</code></td><td class="numeric">7</td></tr>
-      <tr><td>RV <code>RuntimeSwiftSection</code> / <code>RuntimeObjCSection</code> 的 <code>memberAddresses(for:memberName:)</code></td><td><span class="tag tag-changed">修改</span></td><td>改查两个库，只留名字过滤与转换</td><td>列表与接口一致</td><td class="numeric">8</td></tr>
+      <tr><td>RV <code>RuntimeSwiftSection</code> / <code>RuntimeObjCSection</code> · <code>memberAddresses(for:memberName:)</code></td><td><span class="tag tag-changed">修改</span></td><td>改查两个库，只留名字过滤与转换</td><td>列表与接口一致</td><td class="numeric">8</td></tr>
+      <tr><td>MSS <code>SwiftDeclarationIndexer</code></td><td><span class="tag tag-changed">修改</span></td><td>一个类型的几条记录只挂到父类型下一次</td><td>重复印</td><td class="numeric">5</td></tr>
       <tr><td>RV <code>SwiftDefinedObjCProtocols.swift</code></td><td><span class="tag tag-removed">删除</span></td><td>由 MOS 回答</td><td>不留两份</td><td class="numeric">8</td></tr>
       <tr><td>RV <code>MemberAddressMatching.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>认得 <code>deinit</code> 两种实现，不当成变量</td><td>新增的种类</td><td class="numeric">8</td></tr>
       <tr><td>MSS <code>SwiftDeclarationPrintConfiguration.marksMembers</code>、<code>AnnotationRegionKind+Member.swift</code></td><td><span class="tag tag-added">新增</span></td><td>开关与 <code>AnnotationRegion.Kind.member(_:)</code></td><td>成员范围</td><td class="numeric">9</td></tr>
-      <tr><td>MSS <code>SwiftDeclarationPrinter.swift</code>、<code>+Members.swift</code>、<code>+ObservableMacro.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>成员、字段、枚举 case、<code>deinit</code>、关联类型各包一层</td><td>同上</td><td class="numeric">9</td></tr>
-      <tr><td>MOS <code>ObjCInterfaceBuilder</code>、<code>ObjCDump+SemanticString.swift</code></td><td><span class="tag tag-changed">修改</span></td><td><code>marksMembers</code>，方法、属性与实例变量各包一层</td><td>同上</td><td class="numeric">10</td></tr>
+      <tr><td>MSS <code>SwiftDeclarationPrinter.swift</code>、<code>+MemberRegions.swift</code>、<code>+Headers.swift</code>、<code>+ObjCImplementation.swift</code>、<code>+ObjCProtocols.swift</code></td><td><span class="tag tag-changed">修改</span> / <span class="tag tag-added">新增</span></td><td>成员、字段、枚举 case、<code>deinit</code>、关联类型各包一层</td><td>同上</td><td class="numeric">9</td></tr>
+      <tr><td>MOS <code>ObjCInterfaceBuilder</code>、<code>ObjCDump+SemanticString.swift</code>、<code>AnnotationRegion+ObjCMembers.swift</code></td><td><span class="tag tag-changed">修改</span> / <span class="tag tag-added">新增</span></td><td><code>marksMembers</code>，方法、属性与实例变量各包一层</td><td>同上</td><td class="numeric">10</td></tr>
       <tr><td>MOS <code>ObjCRelationshipTable</code></td><td><span class="tag tag-changed">修改</span></td><td>记下分类的名字与所属的类</td><td>类型列表要分类归属</td><td class="numeric">11</td></tr>
-      <tr><td>MSS <code>SwiftRelationshipTable</code></td><td><span class="tag tag-changed">修改</span></td><td>每个类型记父类型的位置</td><td>类型列表要嵌套</td><td class="numeric">11</td></tr>
-      <tr><td>MSS <code>TypeRelationships/DeclaredType.swift</code>、<code>RelationshipGraph+DeclaredTypes.swift</code></td><td><span class="tag tag-added">新增</span></td><td>一个镜像声明的类型</td><td>合并的类型列表</td><td class="numeric">11</td></tr>
-      <tr><td>MSS <code>TypeRelationships/RelatedType+DeclaringImage.swift</code></td><td><span class="tag tag-added">新增</span></td><td>按导出表找声明镜像</td><td>公开现成能力</td><td class="numeric">12</td></tr>
+      <tr><td>MSS <code>SwiftRelationshipTable</code>、<code>RelatedTypeCatalog</code>、<code>RelationshipGraph+Names.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>每个类型记父类型的位置；只被扩展的类型也记下、按名字找得到</td><td>类型列表要嵌套；<code>--type</code> 要找得到别的镜像的类型</td><td class="numeric">11、13</td></tr>
+      <tr><td>MSS <code>Sources/Declaration/TypeRelationships/DeclaredType.swift</code></td><td><span class="tag tag-added">新增</span></td><td>一个镜像声明的类型</td><td>合并的类型列表</td><td class="numeric">11</td></tr>
+      <tr><td>MSS <code>Sources/Declaration/TypeRelationships/RelatedType+DeclaringImage.swift</code></td><td><span class="tag tag-added">新增</span></td><td>按导出表找声明镜像</td><td>公开现成能力</td><td class="numeric">12</td></tr>
       <tr><td>MSS <code>RelationshipGraphLoader</code></td><td><span class="tag tag-changed">修改</span></td><td>删掉私有的那份，改用上一行</td><td>不留两份</td><td class="numeric">12</td></tr>
-      <tr><td>MSS <code>SwiftSectionKit/Swift/InterfaceRequest.swift</code></td><td><span class="tag tag-changed">修改</span></td><td><code>typeName: String?</code></td><td>单类型接口</td><td class="numeric">13</td></tr>
-      <tr><td>MSS <code>SwiftSectionKit/Members/MembersRequest.swift</code>、<code>MembersReport.swift</code></td><td><span class="tag tag-added">新增</span></td><td>请求与文本、JSON 报告</td><td><code>members</code> 命令</td><td class="numeric">14</td></tr>
-      <tr><td>MSS <code>InterfaceCommand.swift</code>、<code>MembersCommand.swift</code>、<code>SwiftSectionCommand.swift</code></td><td><span class="tag tag-changed">修改</span> <span class="tag tag-added">新增</span></td><td>选项、子命令</td><td>命令行</td><td class="numeric">13、14</td></tr>
-      <tr><td>MSS 测试：<code>SwiftInterfaceTests</code>、<code>TypeRelationshipsTests</code>、<code>SwiftSectionKitTests</code>、<code>SwiftSectionCommandTests</code></td><td><span class="tag tag-added">新增</span> <span class="tag tag-changed">修改</span></td><td>每条规则一条用例；整份与条目的一致性</td><td>回归</td><td class="numeric">2–14</td></tr>
-      <tr><td>MOS 测试：<code>ObjCIndexingTests</code>、<code>ObjCInterfaceTests</code></td><td><span class="tag tag-added">新增</span> <span class="tag tag-changed">修改</span></td><td>成员、标记、协议来源</td><td>回归</td><td class="numeric">7、10、11</td></tr>
+      <tr><td>MSS <code>Sources/Commands/SwiftSectionKit/Swift/InterfaceRequest.swift</code>、<code>InterfaceRequestError.swift</code>，<code>SwiftInterfaceBuilder.printEntries(_:of:)</code></td><td><span class="tag tag-changed">修改</span> / <span class="tag tag-added">新增</span></td><td><code>typeName: String?</code>；只印几个条目</td><td>单类型接口</td><td class="numeric">13</td></tr>
+      <tr><td>MSS <code>Sources/Commands/SwiftSectionKit/Members/ImageTypeLookup.swift</code></td><td><span class="tag tag-added">新增</span></td><td>按名字在一个镜像里找类型，对到 Swift 条目与 Objective-C 声明</td><td>两个命令共用</td><td class="numeric">13、14</td></tr>
+      <tr><td>MSS <code>Sources/Commands/SwiftSectionKit/Members/MembersRequest.swift</code>、<code>MembersReport.swift</code></td><td><span class="tag tag-added">新增</span></td><td>请求与文本、JSON 报告</td><td><code>members</code> 命令</td><td class="numeric">14</td></tr>
+      <tr><td>MSS <code>Sources/Executables/swift-section/Commands/InterfaceCommand.swift</code>、<code>MembersCommand.swift</code>、<code>SwiftSectionCommand.swift</code></td><td><span class="tag tag-changed">修改</span> / <span class="tag tag-added">新增</span></td><td>选项、子命令</td><td>命令行</td><td class="numeric">13、14</td></tr>
+      <tr><td>MSS 测试：<code>SwiftInterfaceTests</code>、<code>TypeRelationshipsTests</code>、<code>SwiftSectionKitTests</code>、<code>SwiftSectionCommandTests</code></td><td><span class="tag tag-added">新增</span> / <span class="tag tag-changed">修改</span></td><td>每条规则一条用例；整份与条目的一致性</td><td>回归</td><td class="numeric">2–14</td></tr>
+      <tr><td>MOS 测试：<code>ObjCIndexingTests</code>、<code>ObjCInterfaceTests</code></td><td><span class="tag tag-added">新增</span> / <span class="tag tag-changed">修改</span></td><td>成员、标记、协议来源</td><td>回归</td><td class="numeric">7、10、11</td></tr>
       <tr><td>三个仓库的模块文档、<code>SwiftSectionKit</code> 指南、README、插件 skill、<code>AGENTS.md</code>、术语表</td><td><span class="tag tag-changed">修改</span></td><td>新命令、新类型、条目与成员键两个术语</td><td>同批文档</td><td class="numeric">各步、15</td></tr>
     </tbody>
   </table>
@@ -369,7 +372,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="design">
   <h2>详细设计</h2>
   <details open>
-    <summary>MSS · SwiftInterface：条目与定义</summary>
+    <summary>MSS · <code>SwiftInterface</code>：条目与定义</summary>
     <div class="details-body">
 <pre><code>/// One item of the list a host shows for an image: a type or protocol the
 /// image declares, or what it adds to one of another image.
@@ -407,7 +410,7 @@ public struct SwiftInterfaceEntryCatalog&lt;MachO: MachOSwiftSectionRepresentabl
     @_spi(Support) public init(indexer: SwiftDeclarationIndexer&lt;MachO&gt;)
 
     /// The image's top-level entries, in the order the image declares them.
-    public var entries: [SwiftInterfaceEntry] { get }
+    public let entries: [SwiftInterfaceEntry]
 
     /// The blocks of `entry`, in printing order: the declaration first, then
     /// its extensions and conformances. Empty for an entry of another image.
@@ -420,15 +423,21 @@ public struct SwiftInterfaceEntryCatalog&lt;MachO: MachOSwiftSectionRepresentabl
 }
 
 extension SwiftDeclarationPrinter {
-    public func printDefinition(_ definition: SwiftInterfaceDefinition) async throws -&gt; SemanticString
+    @_spi(Support) public func printDefinition(_ definition: SwiftInterfaceDefinition) async throws -&gt; SemanticString
     /// The blocks one after another, a blank line between two. A block that
     /// prints nothing takes no blank line.
-    public func printDefinitions(_ definitions: [SwiftInterfaceDefinition]) async throws -&gt; SemanticString
+    @_spi(Support) public func printDefinitions(_ definitions: [SwiftInterfaceDefinition]) async throws -&gt; SemanticString
+}
+
+extension SwiftInterfaceBuilder {
+    /// The interface of `entries` alone, under the header when one is
+    /// configured. A block that throws drops only itself.
+    @_spi(Support) public func printEntries(_ entries: [SwiftInterfaceEntry], of catalog: SwiftInterfaceEntryCatalog&lt;MachO&gt;) async -&gt; SemanticString
 }</code></pre>
     </div>
   </details>
   <details>
-    <summary>MSS · SwiftInterface：成员</summary>
+    <summary>MSS · <code>SwiftInterface</code>：成员</summary>
     <div class="details-body">
 <pre><code>/// A member an entry's interface declares, with the code behind it.
 public struct SwiftInterfaceMember: Hashable, Sendable {
@@ -440,6 +449,9 @@ public struct SwiftInterfaceMember: Hashable, Sendable {
         public enum Role: Hashable, Sendable {
             case body
             case accessor(AccessorKind)
+            /// Where the value of a stored `static` property lies: data, not
+            /// code.
+            case storage
             /// The body of a class's `deinit`, beside the deallocator that
             /// calls it.
             case destructor
@@ -453,11 +465,17 @@ public struct SwiftInterfaceMember: Hashable, Sendable {
     }
 
     /// The key an `AnnotationRegion.Kind.member(_:)` region carries for this
-    /// member. Unique within its entry, not across entries.
+    /// member. Unique within its block, not among the blocks of an entry.
     public let identifier: String
+    /// Without parameter labels: `insert`, `init`, `subscript`.
     public let name: String
+    /// With them: `insert(_:at:)`, `init(rootView:)`, `subscript(_:)`.
+    public let fullName: String
     public let kind: Kind
     public let isStatic: Bool
+    /// Whether it is a protocol's requirement, whose addresses are those of
+    /// the requirement's records, where no code lies.
+    public let isRequirement: Bool
     public let implementations: [Implementation]
 }
 
@@ -468,14 +486,16 @@ extension SwiftInterfaceDefinition {
     public func members&lt;MachO: MachOSwiftSectionRepresentableWithCache&gt;(in machO: MachO) throws -&gt; [SwiftInterfaceMember]
 }</code></pre>
       <ul>
-        <li>键的算法只有一处（<code>MemberIdentifier</code>，<code>package</code>），打印器与成员列表都调它：有符号的取第一个 accessor 或函数的 mangled 名；字段与枚举 case 取 <code>field:&lt;名字&gt;</code>；<code>deinit</code> 取 <code>deinit</code>；关联类型取 <code>associatedtype:&lt;名字&gt;</code>。后两种与字段只出现在标记里，没有代码，不进成员列表（<code>deinit</code> 除外）。</li>
+        <li>键的算法只有一处（<code>MemberIdentifier</code>，<code>package</code>），打印器与成员列表都调它：有符号的取第一个 accessor 或函数的 mangled 名；字段与枚举 case 取 <code>field:&lt;名字&gt;</code>；<code>deinit</code> 取 <code>deinit</code>；关联类型与遵守里的 <code>typealias</code> 取 <code>associatedtype:&lt;名字&gt;</code>；<code>@objc</code> 协议的要求取 <code>requirement:-&lt;selector&gt;</code> 或 <code>requirement:+&lt;selector&gt;</code>。没有代码的只出现在标记里，不进成员列表；存储属性留有 accessor 的两边都在。</li>
+        <li>协议要求的地址是描述符里那条记录的，接口的地址注释印它，所以成员列表也有，用 <code>isRequirement</code> 标出来；<code>static</code> 存储属性的存储同理，role 是 <code>storage</code>。</li>
+        <li>不标记的：符号被剥掉的协议要求（印成注释，没有键可用）、全局函数与变量（不属于任何条目）、按 Objective-C 方法改写出来的导入声明。</li>
         <li>取成员前先让定义完成索引（<code>index(in:)</code>），与打印器一样；这一步抛错时整块抛错，不返回半份。</li>
-        <li>RV 的 <code>kind</code> 字符串由它自己从 <code>Kind</code>、<code>Role</code> 与 <code>isStatic</code> 拼回，线上消息不变；<code>deinit</code> 的两行写成 <code>deinit</code> 与 <code>destructor</code>。</li>
+        <li>RV 的 <code>kind</code> 字符串由它自己从 <code>Kind</code>、<code>Role</code> 与 <code>isStatic</code> 拼回，线上消息不变；新增的行写成 <code>deinit</code>、<code>destructor</code>，存储写成 <code>storage</code> 与 <code>static storage</code>。</li>
       </ul>
     </div>
   </details>
   <details>
-    <summary>MSS · SwiftPrinting 与 SwiftDeclarationRendering：成员标记</summary>
+    <summary>MSS · <code>SwiftPrinting</code> 与 <code>SwiftDeclarationRendering</code></summary>
     <div class="details-body">
 <pre><code>extension AnnotationRegion.Kind {
     /// One member of a definition and the comments above it, named by the
@@ -490,14 +510,14 @@ extension SwiftDeclarationPrintConfiguration {
     /// default, and off the output is unchanged byte for byte.
     public var marksMembers: Bool
 }</code></pre>
-      <p><code>member(_:)</code> 的原始值是 <code>member.</code> 加键，写法照 <code>attachedMacro.…</code>。键里出现控制字符时不标记，与 <code>DefinitionRegion</code> 的处理一致。声明放在 <code>SwiftDeclarationRendering</code>；MOS 不依赖 MSS，用同一写法声明自己的一份，两边的测试各钉住前缀。</p>
+      <p><code>member(_:)</code> 的原始值是 <code>member.</code> 加键，写法照 <code>attachedMacro.…</code>。键里出现控制字符时不标记，与 <code>DefinitionRegion</code> 的处理一致。声明放在 <code>SwiftDeclarationRendering</code>；MOS 不依赖 MSS，自己声明一份，名字叫 <code>objcMember(_:)</code>、前缀 <code>objcMember.</code>，宿主同时 import 两个库时才不会有歧义。两边的测试各钉住前缀。</p>
     </div>
   </details>
   <details>
-    <summary>MOS · ObjCIndexing 与 ObjCInterface</summary>
+    <summary>MOS · <code>ObjCIndexing</code> 与 <code>ObjCInterface</code></summary>
     <div class="details-body">
 <pre><code>/// A method or property an Objective-C class, protocol or category declares.
-public struct ObjCMember: Hashable, Sendable {
+public struct ObjCInterfaceMember: Hashable, Sendable {
     public enum Kind: String, Hashable, Sendable, Codable, CaseIterable {
         case method, property
     }
@@ -527,21 +547,34 @@ public struct ObjCMember: Hashable, Sendable {
 extension ObjCInterfaceIndexer {
     /// `nil` when the image has no such class. The class's own members only,
     /// not its superclasses'.
-    public func members(ofClassNamed name: String, in session: ObjCResolutionSession? = nil) -&gt; [ObjCMember]?
-    public func members(ofProtocolNamed name: String, in session: ObjCResolutionSession? = nil) -&gt; [ObjCMember]?
+    public func members(ofClassNamed name: String) -&gt; [ObjCInterfaceMember]?
+    public func members(ofProtocolNamed name: String) -&gt; [ObjCInterfaceMember]?
     /// `uniqueName` is `ClassName(CategoryName)`.
-    public func members(ofCategoryNamed uniqueName: String, in session: ObjCResolutionSession? = nil) -&gt; [ObjCMember]?
+    public func members(ofCategoryNamed uniqueName: String) -&gt; [ObjCInterfaceMember]?
 
     /// Whether Swift source declares the protocol, as far as the image tells:
     /// one renamed with `@objc(Name)` whose only record here was written by
     /// clang is not recognized.
     public func isSwiftDefinedProtocol(named name: String) -&gt; Bool
+}
+
+extension AnnotationRegion.Kind {
+    /// One member of a class, protocol or category and the comments above it.
+    public static func objcMember(_ identifier: String) -&gt; Self
+    public var objcMemberIdentifier: String? { get }
+}
+
+extension ObjCRelationshipTable {
+    /// The classes, whichever image declares them, this image's categories
+    /// extend, and the unique names of the categories on one.
+    public let categorizedClassNames: [String]
+    public func categoryNames(ofClassNamed className: String) -&gt; [String]
 }</code></pre>
-      <p><code>ObjCInterfaceBuilder.init</code> 多一个带默认值的 <code>marksMembers: Bool = false</code>，放在 <code>marksCommentStructure</code> 之后。属性的键是 <code>@property -[类 名字]</code>，与同名方法分得开。</p>
+      <p><code>ObjCInterfaceBuilder.init</code> 多一个带默认值的 <code>marksMembers: Bool = false</code>，放在 <code>marksCommentStructure</code> 之后。方法的键就是 <code>-[类 selector]</code>；属性的是 <code>@property -[类 名字]</code>，与同名方法分得开；实例变量的是 <code>@ivar [类 名字]</code>，只出现在标记里。链接器把分类并进同镜像的类，同一个 selector 会有两条，第二条的键带 <code> #2</code>。</p>
     </div>
   </details>
   <details>
-    <summary>MSS · TypeRelationships：类型列表与声明镜像</summary>
+    <summary>MSS · <code>TypeRelationships</code></summary>
     <div class="details-body">
 <pre><code>/// A type one image declares, as a host's list shows it.
 public struct DeclaredType: Hashable, Sendable {
@@ -576,11 +609,11 @@ extension RelatedType {
     /// has a copy of.
     public func declaringImage(among images: some Sequence&lt;MachOFile&gt;) -&gt; MachOFile?
 }</code></pre>
-      <p>列表里的类型按图里的顺序给出（Objective-C 按 <code>__objc_classlist</code>，Swift 按类型记录），不承诺排序。<code>declaringImage(among:)</code> 只重新导出的镜像不算，这条规则现在就有。</p>
+      <p>列表里 Swift 的在前（按类型记录，再是协议），只有 Objective-C 知道的在后（按 <code>__objc_classlist</code>，再是协议），不承诺排序。声明在 extension 里的类型挂在被扩展的类型下，被扩展的是别的镜像的类型时放在顶层。只被本镜像扩展、没有任何关系的类型也记进关系表，按名字找得到。<code>declaringImage(among:)</code> 只重新导出的镜像不算，这条规则现在就有。</p>
     </div>
   </details>
-  <details open>
-    <summary>MSS · SwiftSectionKit 与命令行</summary>
+  <details>
+    <summary>MSS · <code>SwiftSectionKit</code> 与命令行</summary>
     <div class="details-body">
 <pre><code>public struct MembersRequest: Sendable, Equatable {
     public var typeName: String
@@ -593,13 +626,23 @@ extension RelatedType {
 
 public enum MembersReport: Sendable, Hashable {
     case text
+    /// One object, which decodes as `MembersReportDocument`.
     case json
 }
+
+/// `formatVersion`, `searchedImagePaths` and `results`; a result has a `type`
+/// and `groups`, a group a `title` (`nil` for the type's own declaration) and
+/// `members`, a member its implementations with role, symbol name and address.
+public struct MembersReportDocument: Hashable, Sendable, Codable
 
 extension InterfaceRequest {
     /// Only the entries about this type or protocol, looked up as
     /// `TypeHierarchyRequest.typeName` is; `nil` prints the whole image.
     public var typeName: String?
+}
+
+public enum InterfaceRequestError: Error {
+    case noSwiftDeclaration(typeName: String, imagePath: String, objcDeclarationNames: [String])
 }</code></pre>
       <p>文本报告（地址仅为示意）：</p>
 <pre><code>SwiftUI.NSHostingView (Swift class)
@@ -611,12 +654,12 @@ extension InterfaceRequest {
   extension SwiftUI.NSHostingView: AppKit.NSUserInterfaceValidations
   0x1A2B3D120  func     validateUserInterfaceItem(_:)
 
-_TtC7SwiftUI13NSHostingView (Objective-C class)
-  0x1A2B3E000  method   -[_TtC7SwiftUI13NSHostingView layout]</code></pre>
+SwiftUI.NSHostingView&lt;A&gt; (Objective-C class)
+  0x1A2B3E000  method   -[SwiftUI.NSHostingView&lt;A&gt; layout]</code></pre>
       <ul>
         <li>JSON 的外层与 <code>relationships --json</code> 一致，有 <code>formatVersion</code> 与 <code>results</code>；每个结果有 <code>type</code> 与 <code>groups</code>，每组有标题与成员，成员带 <code>symbolName</code>。</li>
         <li>名字没有命中：报错写明搜了哪个镜像，与 <code>hierarchy</code> 相同。命中了但没有任何带代码的成员：印出类型一行，退出码 0，stderr 说明没有成员。</li>
-        <li><code>interface --type</code> 命中的类型在本镜像没有任何条目：报错「this image has no Swift declaration of NSView; <code>swift-section objc interface NSView</code> prints its header」，退出码 1。</li>
+        <li><code>interface --type</code> 命中的类型在本镜像没有任何条目：报错「This image has no Swift declaration of NSView; <code>swift-section objc interface NSView</code> prints its header.」，退出码 1。库里的错误只带名字，命令是包装层写的。</li>
         <li>单类型接口仍要索引整个镜像，耗时与整份 <code>interface</code> 的索引阶段相同，只省打印。</li>
       </ul>
     </div>
@@ -629,7 +672,7 @@ _TtC7SwiftUI13NSHostingView (Objective-C class)
     <summary>动手前查到的事实（RV <code>next</code> 2b2fd63e，<code>RVS</code> = <code>RuntimeSwiftSection.swift</code>）</summary>
     <div class="details-body">
       <ul>
-        <li><strong>条目怎么来的</strong>
+        <li><strong>条目怎么来的</strong>（RV <code>next</code> 2b2fd63e，<code>RVS</code> = <code>RuntimeViewerCore/Sources/RuntimeViewerCore/Sections/Swift/RuntimeSwiftSection.swift</code>）
           <ul>
             <li><code>allObjects()</code>（<code>RVS:268</code>）列出根类型、根协议、<code>@objc</code> 协议、四种 extension 条目与协议遵守条目；嵌套的类型与协议挂在父条目下。</li>
             <li>本镜像声明的类型，它的 extension 与协议遵守并进类型自己的条目。从 C 导入的类型例外：镜像里只有一份描述符拷贝，这个镜像给它写的 extension 与遵守另成条目，Clang importer 合成的遵守留在类型条目里（<code>typeEntryExtensionDefinitions(of:)</code>、<code>listedConformanceDefinitions(for:)</code>、<code>isSynthesizedByClangImporter(_:)</code>）。</li>
@@ -637,11 +680,11 @@ _TtC7SwiftUI13NSHostingView (Objective-C class)
           </ul>
         </li>
         <li><strong>一个条目印什么</strong>：<code>printedDefinitions(for:)</code>（<code>RVS:958</code>）给出有序的五种定义（类型、协议、extension、<code>@objc</code> 协议、分类遵守）；协议的默认实现按 <code>printsDefaultImplementationExtensionsAfterDeclaration</code> 决定由打印器带出还是另外印。用户做的泛型特化不在索引器里，RV 按自己的缓存找。</li>
-        <li><strong>读代码得出的三处不一致</strong>（没有运行验证，步骤 1 录基准时逐条确认）
+        <li><strong>两处不一致</strong>（步骤 1 在 Foundation、AppKit、SwiftUI、SwiftUICore 与 libswiftCore 上录基准时确认，macOS 26B131，两种读取器结果相同）
           <ol>
-            <li>协议遵守条目只认名字是类型的（<code>listedConformanceDefinitions(for:)</code> 开头的 <code>guard</code>），挂在别的名字上的一条都不列。</li>
-            <li>从 C 导入的类型若同时有本镜像写的遵守与分类遵守，分类遵守在类型条目与遵守条目里各印一次。</li>
-            <li>声明在 extension 里的协议，它的默认实现要等索引过才齐（<code>SwiftInterfaceBuilder.indexedDefaultImplementationExtensions(of:)</code> 的注释写明了原因），RV 取定义时没有先索引，第一次看可能少一块。</li>
+            <li>协议的默认实现要等协议自己索引过才齐（<code>SwiftInterfaceBuilder.indexedDefaultImplementationExtensions(of:)</code> 的注释写明了原因），RV 取定义时没有先索引。顶层协议打印时由打印器先索引，文本不缺，打印之前列成员却缺；声明在 extension 里的协议连文本也缺一块。五个镜像里有两个协议的默认实现是后来才补上的，都在 SwiftUICore 的顶层：<code>TextRenderer</code> 与 <code>CAFilterProvider</code>；声明在 extension 里的那种只在 fixture 里造得出。</li>
+            <li>同一个嵌套类型有几条类型记录时，索引器把它挂到父类型下几次，父类型就印它几遍，整份 interface 也一样。只有 libswiftCore 有这样的类型，共 15 处，例如 <code>Dictionary.Iterator</code> 有五条记录。</li>
+            <li>归组规则本身没有漏印：五个镜像里，整份 interface 印的每一块都有条目印它。</li>
           </ol>
         </li>
         <li><strong>成员地址现在怎么算</strong>：RV 的 <code>memberAddresses(for:)</code>（<code>RVS:1163</code>）逐类收 <code>functions</code>、<code>staticFunctions</code>、<code>constructors</code>、<code>allocators</code>、变量与下标的每个 accessor，地址写成十六进制字符串。<code>MachORepresentableWithCache.address(forOffset:)</code>（MachOKitExtensions）给的就是没有加 slide 的虚拟地址，cache 里的镜像已经加回 shared region 起点，库里直接交出数值即可。</li>
@@ -662,13 +705,13 @@ _TtC7SwiftUI13NSHostingView (Objective-C class)
   <h2>影响</h2>
   <h3>源码兼容性</h3>
   <ul>
-    <li><strong>MOS、MSS：纯新增。</strong>两个打印配置各多一个默认关闭的字段，<code>ObjCInterfaceBuilder.init</code> 多一个带默认值的参数。</li>
-    <li><strong>RV：内部重构。</strong>公开方法与线上消息的编码不变；成员列表会变长。</li>
+    <li><strong>MOS、MSS：纯新增。</strong> 两个打印配置各多一个默认关闭的字段，<code>ObjCInterfaceBuilder.init</code> 多一个带默认值的参数。</li>
+    <li><strong>RV：内部重构。</strong> 公开方法与线上消息的编码不变；成员列表会变长。</li>
   </ul>
   <h3>下游影响</h3>
   <ul>
-    <li>RV：步骤 4、8 改写，步骤 15 改钉。它的命令行与 MCP 的成员列表多出 extension、协议遵守、默认实现与 <code>deinit</code> 的行，原有的行不变。</li>
-    <li><code>swift-section</code> 用户：多一个子命令与一个选项，已有命令的输出逐字节不变。</li>
+    <li>RV：步骤 4、8 改写，步骤 15 改钉。它的命令行与 MCP 的成员列表多出 extension、协议遵守、默认实现、<code>deinit</code> 与 <code>static</code> 存储的行；原有的行一条不少，次序改按声明的先后，initializer 的名字由空串变成 <code>init</code>。</li>
+    <li><code>swift-section</code> 用户：多一个子命令与一个选项。已有命令的输出只变两处：<code>interface</code> 不再把同一个嵌套类型印好几遍（系统镜像里只有 libswiftCore 有）；<code>hierarchy</code> 与 <code>relationships</code> 认得只被扩展的类型，原来报找不到。</li>
     <li>等着用的宿主：成员列表、文本范围、类型列表、声明镜像四样随同一版发出。</li>
   </ul>
   <h3>文档与示例</h3>
@@ -677,18 +720,18 @@ _TtC7SwiftUI13NSHostingView (Objective-C class)
 
 <section id="steps">
   <h2>落地步骤</h2>
-  <p>十五步加三个检查点；「证据」实现时填。</p>
+  <p>十五步加三个检查点，每步的「证据」是实跑的结果。</p>
   <ol>
-    <li><strong>录基准</strong> —— RV 的基准测试与快照
+    <li value="1"><strong>录基准</strong> —— RV 的基准测试与快照
       <ul>
         <li><strong>依赖</strong>：无</li>
         <li>Foundation、AppKit、SwiftUI、SwiftUICore 与 libswiftCore 五个镜像，两种读取器各录一份：条目与嵌套、每个条目的定义序列、接口文本的摘要、成员列表</li>
-        <li>「前期调研」的三处不一致各有一条用例，写明现在的结果；不成立的在提案里删掉</li>
-        <li>对照整份 interface，列出印了两遍与一遍都没有的 extension</li>
+        <li>对照整份 interface，列出印了两遍与一遍都没有的定义，以及印过之后才补齐的条目；「前期调研」里不成立的不一致删掉</li>
         <li><strong>验收</strong>：连跑两次 <code>queued-build swift test --filter InterfaceEntryBaselineTests</code> → 退出码 0，两次写出的文件逐字节相同</li>
+        <li><strong>证据</strong>：在 MacBook（26B131）上跑两遍，都是「1 test in 1 suite passed」、退出码 0，每遍 10 分半；<code>diff -rq</code> 比两遍写出的 70 个文件，没有输出</li>
       </ul>
     </li>
-    <li><strong>MSS：条目目录</strong> —— <code>Entries/</code> 的前三个文件
+    <li value="2"><strong>MSS：条目目录</strong> —— <code>Entries/</code> 的前三个文件
       <ul>
         <li><strong>依赖</strong>：无</li>
         <li>本镜像声明的类型，extension 与遵守都在它自己的条目里</li>
@@ -698,41 +741,45 @@ _TtC7SwiftUI13NSHostingView (Objective-C class)
         <li>嵌套的类型与协议是子条目</li>
         <li>协议的默认实现只出现一次</li>
         <li><strong>验收</strong>：<code>swift test --filter SwiftInterfaceEntryCatalogTests</code> 覆盖以上每条 → 退出码 0，每条规则改坏后变红</li>
+        <li><strong>证据</strong>：<code>SwiftInterfaceEntryCatalogTests</code> 全过，退出码 0。逐条改坏规则再跑：自己的 extension、C 类型的 extension 与遵守、importer 合成的遵守、<code>@objc</code> 协议的 extension、只有分类遵守的类、嵌套类型、默认实现只出现一次，都变红</li>
       </ul>
     </li>
-    <li><strong>MSS：打印一个条目</strong> —— <code>SwiftDeclarationPrinter+Entries.swift</code>、<code>SwiftInterfaceBuilder</code>
+    <li value="3"><strong>MSS：打印一个条目</strong> —— <code>SwiftDeclarationPrinter+Entries.swift</code>、<code>SwiftInterfaceBuilder</code>
       <ul>
         <li><strong>依赖</strong>：步骤 2</li>
         <li>空的定义不占空行</li>
         <li>开着只印导出时，不导出的分类遵守不印；标记可选内容时带可见条件</li>
         <li>整份 interface 的输出不变</li>
         <li><strong>验收</strong>：渲染 A/B（<code>Scripts/run-rendering-ab-verification.py</code>）→ 退出码 0，逐字节相同</li>
+        <li><strong>证据</strong>：渲染 A/B 退出码 0，102 组 <code>dump</code> 与 <code>interface</code> 全部逐字节相同：两份系统缓存、五个 iOS 模拟器版本与进程内，基线 <code>39b43d2d</code> 对最终源码（公司那台，release）。空定义与导出过滤的两条有 <code>SwiftInterfaceEntryCatalogTests</code> 用例</li>
       </ul>
     </li>
-    <li><strong>RV：改用条目目录</strong> —— <code>RuntimeSwiftSection</code>
+    <li value="4"><strong>RV：改用条目目录</strong> —— <code>RuntimeSwiftSection</code>
       <ul>
         <li><strong>依赖</strong>：步骤 1、3</li>
         <li>每个条目换成的 <code>RuntimeObject</code> 与基准相同，显示名、种类、属性不变</li>
         <li>用户做的泛型特化仍能打印</li>
         <li>全文搜索的语料不变</li>
         <li><strong>验收</strong>：基准测试与 <code>RuntimeViewerCore</code> 全量测试 → 退出码 0</li>
+        <li><strong>证据</strong>：改前改后各写出五个镜像、两种读取器的条目、定义与接口文本，<code>diff -rq</code> 没有差异（MacBook，26B131；改后对着步骤 5 之前的库 <code>bbab950</code>）；基准测试退出码 0。<code>RuntimeViewerCore</code> 全量 1,497 条全过，退出码 0（MacBook）</li>
       </ul>
     </li>
-  </ol>
-  <div class="callout callout-note">
-    <p class="callout-title">C1 检查点：搬迁等价 —— 依赖步骤 4</p>
-    <p>五个镜像的条目、定义序列与接口文本，对照步骤 1 的基准 → 没有差异；载入三个镜像的时间与内存与改前相差不超过 5%。</p>
-  </div>
-  <ol start="5">
-    <li><strong>修：漏印与重复印</strong> —— <code>SwiftInterfaceEntryCatalog+Definitions.swift</code>
+    <li style="list-style-type: none">C1 · <strong>检查点：搬迁等价</strong> —— 依赖：步骤 4
+      <ul>
+        <li><strong>验收</strong>：五个镜像的条目、定义序列与接口文本，对照步骤 1 的基准 → 没有差异；载入三个镜像的时间与内存与改前相差不超过 5%</li>
+        <li><strong>证据</strong>：五个镜像、两种读取器的条目、定义与接口文本，<code>diff -rq</code> 没有差异（MacBook，26B131）。载入 Foundation、AppKit、SwiftUI，改前改后各跑七次、交替着跑：CPU 14.9 秒对 14.9 秒，堆 123.9 MB 对 123.5 MB，进程占用 273.4 MB 对 274.2 MB</li>
+      </ul>
+    </li>
+    <li value="5"><strong>修：漏印与重复印</strong> —— <code>SwiftInterfaceEntryCatalog+Definitions.swift</code>、<code>SwiftDeclarationIndexer.swift</code>
       <ul>
         <li><strong>依赖</strong>：C1</li>
         <li>步骤 1 确认的每处不一致各有一条先红后绿的用例</li>
         <li>所有条目的定义合起来，恰好是整份 interface 印的那些，每个一次</li>
         <li><strong>验收</strong>：一致性测试在五个系统镜像上跑 → 漏 0 个、重复 0 个；RV 基准只在这几处变化，逐条列进决策日志</li>
+        <li><strong>证据</strong>：<code>InterfaceEntryContractTests</code> 在 libswiftCore、Foundation、AppKit、SwiftUICore、SwiftUI 上漏 0、重复 0，退出码 0。RV 基准对照步骤 1：libswiftCore 少 13 个条目，都是同一类型印多遍的；SwiftUICore 的 <code>TextRenderer</code> 与 <code>CAFilterProvider</code> 各多一块默认实现；其余逐字节相同</li>
       </ul>
     </li>
-    <li><strong>MSS：Swift 成员</strong> —— <code>SwiftInterfaceMember.swift</code>
+    <li value="6"><strong>MSS：Swift 成员</strong> —— <code>SwiftInterfaceMember.swift</code>
       <ul>
         <li><strong>依赖</strong>：步骤 2</li>
         <li>重载各是一个成员，键不同</li>
@@ -743,9 +790,10 @@ _TtC7SwiftUI13NSHostingView (Objective-C class)
         <li>宏生成的成员也在</li>
         <li>cache 里的镜像，地址含 shared region 起点；单独的文件，地址与 <code>nm</code> 一致</li>
         <li><strong>验收</strong>：现编的 fixture 上，逐个成员的地址与 <code>nm</code> 对照 → 全部一致</li>
+        <li><strong>证据</strong>：<code>SwiftInterfaceMemberTests</code> 全过，退出码 0：现编的 fixture 上，每份实现的地址等于符号表里那个符号的值；系统缓存里的镜像对照导出表，地址含 shared region 起点</li>
       </ul>
     </li>
-    <li><strong>MOS：Objective-C 成员与协议来源</strong> —— <code>ObjCMember.swift</code>、<code>ObjCInterfaceIndexer</code>
+    <li value="7"><strong>MOS：Objective-C 成员与协议来源</strong> —— <code>ObjCInterfaceMember.swift</code>、<code>ObjCInterfaceIndexer</code>
       <ul>
         <li><strong>依赖</strong>：无</li>
         <li>同名的实例方法与类方法各有自己的地址</li>
@@ -754,24 +802,26 @@ _TtC7SwiftUI13NSHostingView (Objective-C class)
         <li>不含父类的成员</li>
         <li><code>flags</code> 的 bit 0 或旧式名字，任一条记录成立就算 Swift 写的</li>
         <li><strong>验收</strong>：AppKit 的 <code>NSView</code>，成员地址对照 <code>objc dump</code> 印的 IMP → 全部一致</li>
+        <li><strong>证据</strong>：<code>ObjCInterfaceMemberAddressTests</code> 对 AppKit 的每个类（含 <code>NSView</code>）与每个分类，拿成员地址对照接口印的 IMP，全部一致；<code>ObjCInterfaceMemberTests</code> 对照运行时给出的地址。退出码 0</li>
       </ul>
     </li>
-    <li><strong>RV：成员与协议来源改查库</strong> —— <code>RuntimeSwiftSection</code>、<code>RuntimeObjCSection</code>、<code>MemberAddressMatching</code>
+    <li value="8"><strong>RV：成员与协议来源改查库</strong> —— <code>RuntimeSwiftSection</code>、<code>RuntimeObjCSection</code>、<code>MemberAddressMatching</code>
       <ul>
         <li><strong>依赖</strong>：步骤 4、6、7</li>
         <li>原有的行一条不少，种类字符串不变</li>
         <li>新增的 <code>deinit</code> 行不会被交叉引用当成变量</li>
         <li><code>SwiftDefinedObjCProtocols</code> 删除后，侧边栏的标记不变</li>
         <li><strong>验收</strong>：成员列表对照步骤 1 的基准 → 只有新增，没有减少与改动；<code>RuntimeViewerCore</code> 全量测试退出码 0</li>
+        <li><strong>证据</strong>：对照同一份基准，十组成员列表共 88,782 行一行不少，新增 105,464 行（SwiftUI 15,380 → 34,800 行），Objective-C 的条目与成员逐字节相同。同一个条目里改按声明的先后排，原来按种类排。全量测试同步骤 4</li>
       </ul>
     </li>
-  </ol>
-  <div class="callout callout-note">
-    <p class="callout-title">C2 检查点：成员列表与接口一致 —— 依赖步骤 5、8</p>
-    <p>五个镜像的每个条目，接口里带 <code>Address:</code> 注释的地址集合，都在成员列表里 → 缺 0 个。</p>
-  </div>
-  <ol start="9">
-    <li><strong>MSS：成员标记</strong> —— <code>marksMembers</code> 与打印器
+    <li style="list-style-type: none">C2 · <strong>检查点：成员列表与接口一致</strong> —— 依赖：步骤 5、8
+      <ul>
+        <li><strong>验收</strong>：五个镜像的每个条目，接口里带 <code>Address:</code> 注释的地址集合，都在成员列表里 → 缺 0 个</li>
+        <li><strong>证据</strong>：同一个契约测试：五个镜像里，每块定义印出的地址都是它某个成员的地址，缺 0 个</li>
+      </ul>
+    </li>
+    <li value="9"><strong>MSS：成员标记</strong> —— <code>marksMembers</code> 与打印器
       <ul>
         <li><strong>依赖</strong>：步骤 6</li>
         <li>每个印出来的成员恰好一个区域，含它上面的注释</li>
@@ -780,24 +830,26 @@ _TtC7SwiftUI13NSHostingView (Objective-C class)
         <li>折叠的宏成员不标，展开时标</li>
         <li>不开时输出逐字节不变</li>
         <li><strong>验收</strong>：SwiftUI 的整份 interface，去掉标记后与不开时比较 → 逐字节相同；渲染 A/B 退出码 0</li>
+        <li><strong>证据</strong>：契约测试在五个镜像上逐块核对：每个印出来的成员恰好一个区域，去掉标记后与不开时逐字节相同；宏成员折叠时不标、展开时标，另有 fixture 用例。渲染 A/B 同步骤 3，102 组相同</li>
       </ul>
     </li>
-    <li><strong>MOS：成员标记</strong> —— <code>ObjCInterfaceBuilder</code> 与渲染
+    <li value="10"><strong>MOS：成员标记</strong> —— <code>ObjCInterfaceBuilder</code> 与渲染
       <ul>
         <li><strong>依赖</strong>：步骤 7</li>
         <li>方法、属性、实例变量各一个区域</li>
         <li>去掉合成 accessor 的选项下，属性的区域仍能对上 getter 与 setter</li>
         <li>不开时输出逐字节不变</li>
         <li><strong>验收</strong>：AppKit 全部类的头文件，开与不开各印一遍，去掉标记后比较 → 逐字节相同</li>
+        <li><strong>证据</strong>：<code>ObjCMemberRegionTests</code> 对 AppKit 的全部类、分类与协议各印两遍，去掉标记后逐字节相同；去掉合成 accessor 时属性的区域仍对得上 getter 与 setter。退出码 0；平时只抽十六分之一的类，设 <code>OBJC_SECTION_EVERY_APPKIT_CLASS</code> 才跑全部</li>
       </ul>
     </li>
-  </ol>
-  <div class="callout callout-note">
-    <p class="callout-title">C3 检查点：文本与成员互相找得到 —— 依赖步骤 9、10</p>
-    <p>AppKit 与 SwiftUI 的每个条目，由区域的键查成员列表、再由成员查回区域 → 两边都没有落空的。</p>
-  </div>
-  <ol start="11">
-    <li><strong>合并的类型列表</strong> —— MOS <code>ObjCRelationshipTable</code>、MSS <code>DeclaredType</code>
+    <li style="list-style-type: none">C3 · <strong>检查点：文本与成员互相找得到</strong> —— 依赖：步骤 9、10
+      <ul>
+        <li><strong>验收</strong>：AppKit 与 SwiftUI 的每个条目，由区域的键查成员列表、再由成员查回区域 → 两边都没有落空的</li>
+        <li><strong>证据</strong>：AppKit 与 SwiftUI 的 Swift 部分由契约测试两个方向互查，没有落空；Objective-C 部分由 <code>ObjCMemberRegionTests</code> 核对 AppKit 的全部类</li>
+      </ul>
+    </li>
+    <li value="11"><strong>合并的类型列表</strong> —— MOS <code>ObjCRelationshipTable</code>、MSS <code>DeclaredType</code>
       <ul>
         <li><strong>依赖</strong>：无</li>
         <li>注册给 Objective-C 的 Swift 类只出现一次，另一面写在 <code>counterpart</code></li>
@@ -805,9 +857,10 @@ _TtC7SwiftUI13NSHostingView (Objective-C class)
         <li>本镜像的分类跟着类走，别的镜像的类单独列</li>
         <li>从 C 导入的类型也在列</li>
         <li><strong>验收</strong>：AppKit 与 SwiftUI 的列表，对照 <code>__objc_classlist</code> 与 <code>__swift5_types</code> 的条数扣掉配对数 → 相等；关系表增加的内存不超过 5%</li>
+        <li><strong>证据</strong>：<code>DeclaredTypesTests</code> 全过，含 AppKit、SwiftUI 与 CoreTransferable 三个系统镜像：列表条数等于两张类型表的条数减去配对数，分类也一条不少不多。关系表随 RV 载入三个镜像一起量：堆 123.9 MB 对 123.5 MB，没有增加</li>
       </ul>
     </li>
-    <li><strong>找声明镜像</strong> —— <code>RelatedType+DeclaringImage.swift</code>、<code>RelationshipGraphLoader</code>
+    <li value="12"><strong>找声明镜像</strong> —— <code>RelatedType+DeclaringImage.swift</code>、<code>RelationshipGraphLoader</code>
       <ul>
         <li><strong>依赖</strong>：无</li>
         <li>由 AppKit 的依赖找到 <code>NSObject</code> 在 <code>libobjc.A.dylib</code></li>
@@ -815,9 +868,10 @@ _TtC7SwiftUI13NSHostingView (Objective-C class)
         <li>Objective-C 协议与没有导出的类型返回空</li>
         <li><code>hierarchy</code> 的输出不变</li>
         <li><strong>验收</strong>：在整个系统缓存里找 <code>NSObject</code>、<code>SwiftUI.View</code> 与 <code>CALayer</code> → 都答对，每个不超过 5 秒</li>
+        <li><strong>证据</strong>：<code>DeclaringImageTests</code> 全过。在 MacBook（26B131）的整个系统缓存里找：<code>NSObject</code> 在 <code>libobjc.A.dylib</code>，0.4 毫秒；<code>SwiftUI.View</code> 在 SwiftUICore，28 毫秒；<code>CALayer</code> 在 QuartzCore，18 毫秒。Foundation 重新导出的 <code>NSCachedURLResponse</code> 只答 CFNetwork</li>
       </ul>
     </li>
-    <li><strong><code>interface --type</code></strong> —— <code>InterfaceRequest</code>、<code>InterfaceCommand</code>
+    <li value="13"><strong><code>interface --type</code></strong> —— <code>InterfaceRequest</code>、<code>InterfaceCommand</code>
       <ul>
         <li><strong>依赖</strong>：步骤 5</li>
         <li>限定名、单独的类型名与 mangled 名都能用</li>
@@ -826,9 +880,10 @@ _TtC7SwiftUI13NSHostingView (Objective-C class)
         <li>外部类型只印本镜像给它写的 extension</li>
         <li>不给 <code>--type</code> 时输出不变</li>
         <li><strong>验收</strong>：<code>swift-section interface --type NSHostingView -n SwiftUI --uses-system-dyld-shared-cache</code> 对照 RV 命令行的 <code>interface</code> → 文本相同</li>
+        <li><strong>证据</strong>：<code>interface --type NSHostingView -n SwiftUI --uses-system-dyld-shared-cache</code> 对照 RV 的接口文本，806 行逐字相同（MacBook，26B131）；<code>InterfaceTypeRequestTests</code> 全过，退出码 0</li>
       </ul>
     </li>
-    <li><strong><code>members</code></strong> —— <code>MembersRequest</code>、<code>MembersCommand</code>
+    <li value="14"><strong><code>members</code></strong> —— <code>MembersRequest</code>、<code>MembersCommand</code>
       <ul>
         <li><strong>依赖</strong>：步骤 5、6、7</li>
         <li>两种语言的成员都列，按定义分组</li>
@@ -836,13 +891,15 @@ _TtC7SwiftUI13NSHostingView (Objective-C class)
         <li><code>--json</code> 能解码回来</li>
         <li>输出路径写不进去时，索引之前就报错</li>
         <li><strong>验收</strong>：<code>NSHostingView</code>、<code>NSView</code>、<code>SwiftUI.View</code> 三个类型对照 RV 命令行的 <code>members --json</code> → 成员与地址集合相同</li>
+        <li><strong>证据</strong>：对照 RV 录下的成员列表，按「符号名 + 地址」比较：<code>NSView</code> 1,505 份、SwiftUICore 的 <code>View</code> 430 份、SwiftUI 给 <code>View</code> 写的 1,336 份，全部相同。<code>NSHostingView</code> 的 Swift 部分 537 份相同，命令另列 Objective-C 一面的 147 份，RV 不列泛型类的这一面</li>
       </ul>
     </li>
-    <li><strong>文档、skill、发版改钉</strong> —— 各仓库的文档行与 <code>Package.swift</code>
+    <li value="15"><strong>文档、skill、发版改钉</strong> —— 各仓库的文档行与 <code>Package.swift</code>
       <ul>
         <li><strong>依赖</strong>：C2、C3、11–14</li>
-        <li>skill 里写到的 flag 都能在 <code>--help</code> 里找到；模块清单、索引与术语表有新内容</li>
+        <li><strong>行为</strong>：skill 里写到的 flag 都能在 <code>--help</code> 里找到；模块清单、索引与术语表有新内容</li>
         <li><strong>验收</strong>：MSS 全量测试（跳过 IntegrationTests）与渲染 A/B 退出码 0；RV 改钉后全新解析依赖能编过</li>
+        <li><strong>证据</strong>：MSS 全量与渲染 A/B 见「实测结果」。skill 里写的 flag 逐个对过 <code>--help</code>，两条插件校验都通过（<code>claude-isolated plugin validate</code>）。RV 六份锁文件都改钉，<code>RuntimeViewerCore</code> 全新解析后编过并跑完全量；改回版本范围与 <code>next</code> 要等两库发版</li>
       </ul>
     </li>
   </ol>
@@ -850,13 +907,25 @@ _TtC7SwiftUI13NSHostingView (Objective-C class)
 
 <section id="results">
   <h2>实测结果</h2>
-  <p>实现后填写。</p>
+  <ul>
+    <li><strong>MSS 全量</strong>（跳过 IntegrationTests，带五个大系统镜像的契约测试，MacBook，26B131）：除 <code>SymbolicDemanglerFileTests</code> 的 6 条外全过。那 6 条要读 iOS 26.5 模拟器 runtime，那台没有；在公司那台补跑全过。</li>
+    <li><strong>MOS 全量</strong>（与 CI 同一条命令，另加 <code>OBJC_SECTION_EVERY_APPKIT_CLASS</code>，MacBook）：514 条全过，退出码 0。没跑 <code>MachOObjCSectionTests</code>：它读仓库外的文件，CI 也跳过。</li>
+    <li><strong>RV <code>RuntimeViewerCore</code> 全量</strong>：1,497 条全过，退出码 0（MacBook，空闲时）。先在公司那台满载时跑过一遍，红了 17 条，16 条是满载下的等待与时序断言，单独跑全过；另一条钉死了行首没有访问级别，是改钉带进来的 0127 所致，测试已改。</li>
+    <li><strong>渲染 A/B</strong>：102 组逐字节相同，退出码 0。<code>interface</code> 少印的那 15 处重复只在 libswiftCore，不在 A/B 的框架里，由 RV 基准与契约测试核对。</li>
+    <li><strong>改坏再跑</strong>：归组规则、成员列表、关系表与两条警告共 18 处，逐处改坏后对应的测试都变红。</li>
+    <li><strong>载入成本</strong>：Foundation、AppKit、SwiftUI 三个镜像，改前改后各七次取平均：CPU 14.9 秒对 14.9 秒，堆 123.9 MB 对 123.5 MB，进程占用 273.4 MB 对 274.2 MB。</li>
+    <li><strong>没做的</strong>：RV 的 App 没有编译、启动，也没有看界面；编过的是 <code>RuntimeViewerCore</code>、命令行（带上 App 包）与 MCP 三处。</li>
+  </ul>
 </section>
 
 <section id="follow-ups">
   <h2>后续项</h2>
   <ul>
     <li><strong>RV 的全文搜索改用成员标记</strong>：<code>RuntimeMemberDeclarationLocator</code> 按名字猜行号的那几百行可以删掉，重载与同名成员也不会再配错。要改语料的存法并重量内存，单独做。</li>
+    <li><strong>成员列表带上类的 initializer（<code>…fc</code>）</strong>：声明模型的 <code>constructors</code> 从没有人填，子类调用的那个函数因此不在列表里，也不在 ABI 比较里。录基准时五个镜像都是 0 条。要先让索引收它，并想好 ABI 快照怎么变，单独做。</li>
+    <li><strong>带约束的 extension 里声明的类型，它的 extension 归回自己的条目</strong>：符号与描述符对这种类型的写法不同，条目目录按写法比较，本镜像给它写的 extension 因此另成一条（RV 一直如此，整份 interface 不漏也不重）。改成按「同一声明」比较会动侧边栏的条目，单独做。</li>
+    <li><strong>RV 的 <code>callers</code> / <code>callees</code> 认带参数标签的目标</strong>：文档以 <code>updateOutputs(at:)</code> 为例，实际按不带标签的名字比较，一律报找不到，改之前就这样。库现在给得出带标签的名字，线上消息要多带一个字段。</li>
+    <li><strong>MOS 的「去掉合成 accessor」一条测试偶发红</strong>：<code>stripSynthesizedMethodsRemovesSetters</code> 取索引器列出的第一个「有 <code>setX:</code> 方法」的类，而 <code>classNames</code> 来自字典，次序每次运行都不同；抽中只读属性旁边手写的 setter（<code>NSProcessInfo.arguments</code>）就红，那本来就不该去掉。改动前的提交上反复跑，第 7 次变红。测试该排除这类属性，单独修。</li>
     <li><strong>成员带上签名</strong>：名字之外给出整行声明，宿主就不必先打印接口。先看等着用的宿主需不需要。</li>
   </ul>
 </section>
@@ -864,7 +933,7 @@ _TtC7SwiftUI13NSHostingView (Objective-C class)
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>8 条，最近一条：Accepted</summary>
+    <summary>32 条，最近一条：实现完成，待用户看过后收尾</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -878,6 +947,30 @@ _TtC7SwiftUI13NSHostingView (Objective-C class)
           <tr><td class="numeric">2026-12-27</td><td>条目目录放 <code>SwiftInterface</code></td><td>它要与整份 interface 的分块互相对照；否了放 <code>SwiftIndexing</code>，那一层不该知道打印成几块</td></tr>
           <tr><td class="numeric">2026-12-27</td><td>成员标记用 <code>AnnotationRegion</code></td><td>种类里带键已有宏属性的先例，相邻的区域不会并成一个；否了 <code>DefinitionRegion</code>，它已用来标嵌套类型，宿主分不开两者</td></tr>
           <tr><td class="numeric">2026-12-27</td><td>Accepted</td><td>用户批准；实现等 2026-12-29 晚上额度重置之后再开始</td></tr>
+          <tr><td class="numeric">2026-12-29</td><td>In Progress</td><td>用户批准，开始实现。可选工序：用了带验收，没用每步交给 subagent、几步同时做</td></tr>
+          <tr><td class="numeric">2026-12-29</td><td>MSS 的功能分支从本地 <code>next</code> 切</td><td>它带着还没推送的访问级别恢复，两边改同几个打印器文件，叠在上面免得落地时再解一次冲突；落地顺序排在它之后</td></tr>
+          <tr><td class="numeric">2026-12-29</td><td>基准只把摘要入库，全文写到环境变量指定的目录</td><td>一个 SwiftUI 的条目、接口与成员有几十 MB；入库的是条数、SHA-256 与「漏印、重复印」的清单，要看差在哪就把两版全文 <code>diff -r</code></td></tr>
+          <tr><td class="numeric">2026-12-29</td><td>不一致从三处改成两处</td><td>录基准后，协议遵守条目漏列与分类遵守重复印在五个镜像里都不存在；新发现同一类型的几条记录让嵌套类型印好几遍，整份 interface 也有，一并修</td></tr>
+          <tr><td class="numeric">2026-12-29</td><td>「改前」基准钉在功能分支起点的库版本上录</td><td>RV 原来钉的 MSS 比起点旧，拿它当基准会把无关的改动算进来</td></tr>
+          <tr><td class="numeric">2026-12-29</td><td>Objective-C 的成员类型叫 <code>ObjCInterfaceMember</code>，查询不带 session</td><td>MSS 的 <code>SwiftObjCInterop</code> 已有 <code>ObjCMember</code>；成员只解析声明自己，没有父类与协议可共用，session 省不了什么</td></tr>
+          <tr><td class="numeric">2026-12-29</td><td>Objective-C 的成员区域叫 <code>objcMember(_:)</code></td><td>宿主会同时 import 两个库，都叫 <code>member(_:)</code> 时 <code>.member(…)</code> 有歧义</td></tr>
+          <tr><td class="numeric">2026-12-29</td><td>成员列表带上协议要求与 <code>static</code> 存储，各有标识</td><td>接口的地址注释印它们，不列就对不上；<code>members</code> 命令仍不列协议要求</td></tr>
+          <tr><td class="numeric">2026-12-29</td><td>成员另给一个带参数标签的名字 <code>fullName</code></td><td>文本报告要写 <code>init(rootView:)</code>，重载也要分得开；<code>name</code> 不变，RV 的消息用它</td></tr>
+          <tr><td class="numeric">2026-12-29</td><td>成员的键只保证在一块定义里唯一</td><td>协议的一个默认实现满足两条要求时，类型的两块遵守列的是同一个符号</td></tr>
+          <tr><td class="numeric">2026-12-29</td><td>只被扩展的类型也记进关系表</td><td><code>interface --type String -n SwiftUI</code> 要找得到它；<code>hierarchy</code> 与 <code>relationships</code> 因此也认得这样的名字，原来报找不到</td></tr>
+          <tr><td class="numeric">2026-12-29</td><td>命令名写在包装层，库里的错误只带名字</td><td>库的错误措辞一向不提命令行选项</td></tr>
+          <tr><td class="numeric">2026-12-29</td><td>三个仓库在功能分支上临时互相钉分支或提交</td><td>新接口还没发版；收尾时换回版本范围与 <code>next</code></td></tr>
+          <tr><td class="numeric">2026-12-29</td><td>取协议的定义时一律先索引它</td><td>顶层协议也有等索引过才补上的默认实现，只在打印前替嵌套协议索引不够：<code>members TextRenderer</code> 一条都没列</td></tr>
+          <tr><td class="numeric">2026-12-29</td><td>initializer 的名字一律写 <code>init</code></td><td>模型里它没有名字，RV 的行原来是空串，按 <code>init</code> 过滤什么都找不到；这是原有行里唯一变了的字段</td></tr>
+          <tr><td class="numeric">2026-12-29</td><td>被换掉、又换算不成本镜像地址的 Objective-C 方法不带实现</td><td>地址是给调用方拿去用的；RV 原来给一行 <code>&lt;invalid …&gt;</code>，五个镜像的基准里没有这种行</td></tr>
+          <tr><td class="numeric">2026-12-29</td><td>别的镜像的 Swift 类只有分类在这里时，结果归它的 Swift 一面</td><td>单独的文件只认得它的符号名，那不是能给人看的类名</td></tr>
+          <tr><td class="numeric">2026-12-29</td><td>登记只被扩展的类型时按「同一声明」去重，并去掉泛型参数</td><td>带约束的 extension 里声明的类型，符号与描述符写法不同；<code>extension Array where Element == Int</code> 的键又绑着参数。按名字登记会多出一个假类型，<code>interface --type</code> 印两遍</td></tr>
+          <tr><td class="numeric">2026-12-29</td><td>Swift 类里用 <code>@objc(…)</code> 给 accessor 改了名的属性，不带实现</td><td>编译器不把 accessor 的名字写进属性的 attributes（<code>GenClass.cpp</code> 的 <code>buildPropertyAttributes</code>），无从对上；那两个方法照样单独在列表里，有地址</td></tr>
+          <tr><td class="numeric">2026-12-29</td><td>协议索引失败时 <code>members</code> 给警告</td><td>目录取定义时吞掉这个错误、留给打印时报，可 <code>members</code> 不打印</td></tr>
+          <tr><td class="numeric">2026-12-29</td><td><code>interface --type</code> 印不出一条声明时给警告</td><td>类型找到了、但 <code>--exported-only</code> 把它全去掉时，输出是空的、退出码 0，用户分不清命令有没有生效；<code>members</code> 遇到同样的情形也是给警告</td></tr>
+          <tr><td class="numeric">2026-12-29</td><td>RV 改钉同时带进 0127</td><td>它在 RV 原来钉的版本之后落地。应用里的接口文本不变；不带选项的成员搜索读的是全部可选内容，那一行开头多了访问级别</td></tr>
+          <tr><td class="numeric">2026-12-29</td><td>自审三轮收工</td><td>三轮共报 35 条（15、13、7），没有严重级。修了 32 条，其中代码问题都补了测试；三条不修：A137、带参数标签的目标记为后续项，换算不成地址的方法登记在 MOS。最后几处小修没有再审</td></tr>
+          <tr><td class="numeric">2026-12-29</td><td>实现完成，待用户看过后收尾</td><td>三个功能分支都已推送，在本地合进各自的 <code>next</code>、没有推送；编号与改 Implemented 留给收尾</td></tr>
         </tbody>
       </table>
       </div>
