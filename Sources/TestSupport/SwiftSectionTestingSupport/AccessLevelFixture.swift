@@ -190,7 +190,7 @@ package enum AccessLevelFixture {
         open class ObjCClass: NSObject {
             @objc public dynamic var publicObjCStored: Int = Int.random(in: 0 ... 9)
             @objc dynamic var unjudgedObjCStored: Int = Int.random(in: 0 ... 9)
-            @objc public dynamic private(set) var publicObjCPrivateSetStored: Int = Int.random(in: 0 ... 9)
+            @objc public private(set) var publicObjCPrivateSetStored: Int = Int.random(in: 0 ... 9)
             @objc dynamic func unjudgedObjCMethod() { print("internal objc", unjudgedObjCStored) }
             @inline(never) func internalMethod() { print("internal") }
         }

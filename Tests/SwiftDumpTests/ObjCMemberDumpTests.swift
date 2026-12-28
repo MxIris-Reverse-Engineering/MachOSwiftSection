@@ -184,8 +184,9 @@ struct ObjCMemberDumpTests {
             let lines = try await classType.dump(using: configuration, in: machOFile).string.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
             let override = try #require(lines.firstIndex { $0.contains("ping() -> () // overrides -[ClangWidget ping] (selector name, no symbol evidence)") })
             #expect(!lines[override - 1].hasPrefix("// access"), "\(lines[override - 1])")
-            // A method of its own has a method descriptor to go by.
-            let method = try #require(lines.firstIndex { $0.hasSuffix("notAnOverride() -> ()") })
+            // A method of its own has a method descriptor to go by. Its row
+            // in the vtable, further up, names no level.
+            let method = try #require(lines.lastIndex { $0.hasSuffix("notAnOverride() -> ()") })
             #expect(lines[method - 1].hasPrefix("// access: public"), "\(lines[method - 1])")
         }
     }
