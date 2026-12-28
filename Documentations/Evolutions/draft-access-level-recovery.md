@@ -428,7 +428,7 @@ C1. **检查点：拿苹果框架对答案**（已完成） —— 依赖：步�
    - 验收：`grep` 仓库里「不可恢复」与 `internal vs fileprivate` 的说法 → 只剩历史记录；skill 里提到的选项都在 `--help` 里
    - 证据：`rg` 剩下的「不可恢复」都在讲 `@frozen` 与历史记录；skill 里提到的四个新选项都在 `--help` 里。
 
-6. **没有标注只剩一个意思**（进行中） —— 改动地图里标 6 的行
+6. **没有标注只剩一个意思**（已完成） —— 改动地图里标 6 的行
    - 依赖：步骤 3、4
    - 行为：
      - `aMemberOfAPrivateTypeIsLimitedByIt`、`aTypeNestedInAPrivateTypeIsLimitedByIt`（两种输出，含剥掉符号、名字不带鉴别符的镜像）
@@ -439,13 +439,13 @@ C1. **检查点：拿苹果框架对答案**（已完成） —— 依赖：步�
      - `theHeaderSaysWhatNoMarkMeans`；`theDumpAndTheInterfaceTellTheSameLevels` 照旧通过
      - 已有测试里期望「没有结果」的，按上面改成新的两种
    - 验收：对 macOS 27.3 缓存的 AppKit 跑 `interface --emit-access-levels` → 没有标注的只剩「本来就不写级别」的几种；SwiftUICore 的 `TextRenderer.displayPadding` 印成 `public`；不带选项的输出与改动前逐字节相同；重跑检查点 C1，结论不变
-   - 证据：
+   - 证据：（macOS 27.3 缓存，Ultra）AppKit 里没有标注的只剩本来就不写级别的几种，`limited by the enclosing declaration` 770 处、`unknown` 120 处；`TextRenderer.displayPadding` 印成 `public`。Combine、SwiftData、SwiftUICore、WidgetKit 去掉这两种注释后与步骤 6 之前逐行比，只有 4 个默认实现的属性多了 `public`，所以检查点 C1 的结论不变，没有重跑它的脚本。不带选项的输出逐字节相同。
 
 ## 实测结果
 
 都在 JHs-Mac-Studio-Ultra（M3 Ultra、macOS 27.2、Xcode 27.2）上测。
 
-- **全量测试**：`swift test --skip IntegrationTests`，退出码 0，3,121 条。
+- **全量测试**：`swift test --skip IntegrationTests`，退出码 0，3,132 条（公司那台 Mac Studio，Xcode 27.2，全新的编译目录）。
 - **渲染对比**：`run-rendering-ab-verification.py`，与切出分支时的 `next` 比，96 对逐字节一致：macOS 15.5 与 26.6 的归档缓存、iOS 15.5 到 26.5 的模拟器框架、进程内镜像。
 - **耗时**：SwiftUICore 的 `interface` 慢 2.5%（最小墙钟，6.40 → 6.56 秒）。
 - **四个系统框架里各级别的名字数**（interface）：
@@ -457,7 +457,7 @@ C1. **检查点：拿苹果框架对答案**（已完成） —— 依赖：步�
 | SwiftUICore | 14,313 | 2,945 | 2,423 | 2,946 | 15,852 |
 | WidgetKit | 1,410 | 295 | 127 | 647 | 192 |
 
-没有级别的多半是协议要求、枚举 case、协议 witness 与私有类型里的成员。步骤 6 之后要重数，后两种不再是「没有级别」。
+表是步骤 6 之前数的，「没有级别」那一列混着三种情况。步骤 6 之后，SwiftUICore 的 interface 里由外层限定的有 10,419 处，没有依据的 9,183 处，其余才是本来就不写级别。
 
 ## 后续项
 
@@ -500,3 +500,5 @@ C1. **检查点：拿苹果框架对答案**（已完成） —— 依赖：步�
 | 2026-12-28 | 仍然统一写 `fileprivate` | 用户问能否用私有鉴别符分出 `private`。两种写法编出来逐字节相同，分不出。否了统一写 `private`（会把范围说窄）与只在顶层写 `private`（像是真的分出来了） |
 | 2026-12-28 | 默认实现的属性看自己的 property descriptor | 一律不判断时，SwiftUICore 的 `TextRenderer.displayPadding` 等丢了本来有依据的 `public` |
 | 2026-12-28 | 批准步骤 6 | 用户看过简报批准，含「由外层限定的成员也写一行」 |
+| 2026-12-28 | 默认实现只剩别人的 witness 符号时，不看 witness 的遵循类型 | 链接器把默认实现的桩与遵循类型的 witness 合并。核对 SwiftUICore 时发现，私有类型的 witness 让公开协议的 `displayPadding` 印成「由外层限定」 |
+| 2026-12-28 | `SwiftSymbols` 不再导入没有声明的 `MachOFoundation` | 只有旧编译目录里留着这个模块时才编得过，全新的目录与 CI 会失败 |

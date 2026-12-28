@@ -709,7 +709,7 @@ struct AccessLevelFixture.PublicStruct {
 </li>
 </ol>
 <ol start="6">
-<li><strong>没有标注只剩一个意思</strong>（进行中） —— 改动地图里标 6 的行
+<li><strong>没有标注只剩一个意思</strong>（已完成） —— 改动地图里标 6 的行
 <ul>
 <li>依赖：步骤 3、4
 </li>
@@ -733,7 +733,7 @@ struct AccessLevelFixture.PublicStruct {
 </li>
 <li>验收：对 macOS 27.3 缓存的 AppKit 跑 <code>interface --emit-access-levels</code> → 没有标注的只剩「本来就不写级别」的几种；SwiftUICore 的 <code>TextRenderer.displayPadding</code> 印成 <code>public</code>；不带选项的输出与改动前逐字节相同；重跑检查点 C1，结论不变
 </li>
-<li>证据：
+<li>证据：（macOS 27.3 缓存，Ultra）AppKit 里没有标注的只剩本来就不写级别的几种，<code>limited by the enclosing declaration</code> 770 处、<code>unknown</code> 120 处；<code>TextRenderer.displayPadding</code> 印成 <code>public</code>。Combine、SwiftData、SwiftUICore、WidgetKit 去掉这两种注释后与步骤 6 之前逐行比，只有 4 个默认实现的属性多了 <code>public</code>，所以检查点 C1 的结论不变，没有重跑它的脚本。不带选项的输出逐字节相同。
 </li>
 </ul>
 </li>
@@ -744,7 +744,7 @@ struct AccessLevelFixture.PublicStruct {
 <h2>实测结果</h2>
 <p>都在 JHs-Mac-Studio-Ultra（M3 Ultra、macOS 27.2、Xcode 27.2）上测。</p>
 <ul>
-<li><strong>全量测试</strong>：<code>swift test --skip IntegrationTests</code>，退出码 0，3,121 条。
+<li><strong>全量测试</strong>：<code>swift test --skip IntegrationTests</code>，退出码 0，3,132 条（公司那台 Mac Studio，Xcode 27.2，全新的编译目录）。
 </li>
 <li><strong>渲染对比</strong>：<code>run-rendering-ab-verification.py</code>，与切出分支时的 <code>next</code> 比，96 对逐字节一致：macOS 15.5 与 26.6 的归档缓存、iOS 15.5 到 26.5 的模拟器框架、进程内镜像。
 </li>
@@ -759,7 +759,7 @@ struct AccessLevelFixture.PublicStruct {
 <tr><td>SwiftUICore</td><td>14,313</td><td>2,945</td><td>2,423</td><td>2,946</td><td>15,852</td></tr>
 <tr><td>WidgetKit</td><td>1,410</td><td>295</td><td>127</td><td>647</td><td>192</td></tr>
 </tbody></table></div>
-<p>没有级别的多半是协议要求、枚举 case、协议 witness 与私有类型里的成员。步骤 6 之后要重数，后两种不再是「没有级别」。</p>
+<p>表是步骤 6 之前数的，「没有级别」那一列混着三种情况。步骤 6 之后，SwiftUICore 的 interface 里由外层限定的有 10,419 处，没有依据的 9,183 处，其余才是本来就不写级别。</p>
 </section>
 
 <section id="follow-ups">
@@ -780,7 +780,7 @@ struct AccessLevelFixture.PublicStruct {
 
 <section id="log">
 <h2>决策日志</h2>
-<details><summary>29 条，最近一条：批准步骤 6</summary><div class="details-body">
+<details><summary>31 条，最近一条：SwiftSymbols 不再导入没有声明的 MachOFoundation</summary><div class="details-body">
 <div class="table-wrap"><table><thead><tr><th>日期</th><th>变更</th><th>说明</th></tr></thead><tbody>
 <tr><td>2026-12-28</td><td>Created as Draft</td><td>起因是想知道访问控制能否恢复：私有声明带鉴别符，公开属性似乎都有 property descriptor。实测两条线索都成立，但后者只说明模块外可见</td></tr>
 <tr><td>2026-12-28</td><td>显示用关键字，存疑处加注释</td><td>用户选定。否了全部用注释（多出大量行）与只标不公开的（分不清「公开」和「没有依据」）</td></tr>
@@ -811,6 +811,8 @@ struct AccessLevelFixture.PublicStruct {
 <tr><td>2026-12-28</td><td>仍然统一写 <code>fileprivate</code></td><td>用户问能否用私有鉴别符分出 <code>private</code>。两种写法编出来逐字节相同，分不出。否了统一写 <code>private</code>（会把范围说窄）与只在顶层写 <code>private</code>（像是真的分出来了）</td></tr>
 <tr><td>2026-12-28</td><td>默认实现的属性看自己的 property descriptor</td><td>一律不判断时，SwiftUICore 的 <code>TextRenderer.displayPadding</code> 等丢了本来有依据的 <code>public</code></td></tr>
 <tr><td>2026-12-28</td><td>批准步骤 6</td><td>用户看过简报批准，含「由外层限定的成员也写一行」</td></tr>
+<tr><td>2026-12-28</td><td>默认实现只剩别人的 witness 符号时，不看 witness 的遵循类型</td><td>链接器把默认实现的桩与遵循类型的 witness 合并。核对 SwiftUICore 时发现，私有类型的 witness 让公开协议的 <code>displayPadding</code> 印成「由外层限定」</td></tr>
+<tr><td>2026-12-28</td><td><code>SwiftSymbols</code> 不再导入没有声明的 <code>MachOFoundation</code></td><td>只有旧编译目录里留着这个模块时才编得过，全新的目录与 CI 会失败</td></tr>
 </tbody></table></div>
 </div></details>
 </section>
