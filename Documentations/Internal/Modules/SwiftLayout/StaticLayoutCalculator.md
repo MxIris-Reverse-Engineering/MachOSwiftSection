@@ -60,7 +60,7 @@ for field in layout.fields {
 
 **每个字段独立降级，一个字段解不出来不会毁掉整个类型。** 解析失败在内部抛 `LayoutResolutionError.unknown(reason)`，在聚合边界被接住、变成这个字段的 `FieldResolution.unknown(reason:)`。这之后的字段偏移不再可信，一律标 `.precedingFieldUnresolved`，但每个字段**自己的**类型布局仍尽量算出，渲染层还能报出它的 size / stride。渲染层把原因印成 `Field offset: unknown (<reason>)`。
 
-`LayoutUnknownReason` 是可判读的枚举：`resilientFieldUnresolved`、`missingDependencyImage`、`objCAncestorUnresolved`、`unsupportedTypeKind`、`typeDescriptorNotFound`、`ambiguousTypeName`、`genericParameterUnsubstituted`、`cyclicLayout`、`demangleFailure`、`precedingFieldUnresolved`、`foreignTypeFieldOffsetsUnavailable`、`sizeOverflow`。新增一种解不出来的情形时加一个原因，不要让它退化成静默的 0 或跳过。
+`LayoutUnknownReason` 是可判读的枚举：`resilientFieldUnresolved`、`missingDependencyImage`、`objCAncestorUnresolved`、`unsupportedTypeKind`、`typeDescriptorNotFound`、`ambiguousTypeName`、`genericParameterUnsubstituted`、`cyclicLayout`、`demangleFailure`、`precedingFieldUnresolved`、`foreignTypeFieldOffsetsUnavailable`、`fieldRecordsUnavailable`、`sizeOverflow`。新增一种解不出来的情形时加一个原因，不要让它退化成静默的 0 或跳过。
 
 类的父类起点解不出（父类型不在范围里、ObjC 祖先找不到）时，类里没有一个偏移可信，所有字段都标成同一个原因；各字段自己的类型布局照样算。
 
@@ -82,7 +82,7 @@ for field in layout.fields {
 - 两边 size / stride / alignment 一致：保留逐字段偏移，extra inhabitant 数取 builtin 记录的。
 - 不一致：以 builtin 的整体事实为准，每个字段降级为 `.unknown(.foreignTypeFieldOffsetsUnavailable)`。宁可说不知道，也不报一串自信的错偏移（`__C.NSDecimal._mantissa` 曾被算在 0，实为 4）。
 - 有一种不一致已证明安全（issue #116，`#pragma pack` 的 `__C.CMTime`，整体对齐 4 而结构化算出 8）：每个结构化字段都正好落在前序字段尺寸之和、且该和等于 builtin 的整体尺寸时，两种布局都没有藏填充的余地，逐字段偏移可信，整体事实仍取 builtin（`fieldOffsetsProvenByTightPacking`）。
-- 没有 builtin 记录就无从比对，结构化结果照用。
+- 自己的镜像没有 builtin 记录时用范围内别的镜像的；都没有就无从比对，结构化结果照用。
 
 ## 类的字段起点
 

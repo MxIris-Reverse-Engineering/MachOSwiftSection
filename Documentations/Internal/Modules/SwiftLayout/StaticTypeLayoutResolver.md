@@ -28,7 +28,7 @@ size、stride、alignment（以 mask 存）、extra inhabitant 数、bitwise-tak
 | `builtinFixedArray`、`Swift.InlineArray` | `fixedArrayLayout`；`InlineArray` 与它唯一的存储字段布局相同，直接算，单镜像也能答 |
 | `builtinBorrow` | `borrowLayout`，见 [`Builtin.Borrow`](#builtinborrow) |
 | `class`、`boundGenericClass` | 一个指针，不往下展开；这也是切断布局环路的地方 |
-| `structure`、`boundGenericStructure` | `structureLayout`：冻结表、`InlineArray`，再查 builtin 记录，最后按描述符结构化地算。记录先查使用方镜像，那里有 C 类型的；再查声明方镜像，那里有带 `@_alignment`、`@_rawLayout` 的 Swift struct 的。带泛型实参的照查：编译器只在布局与实参无关时才给泛型 struct 发记录 |
+| `structure`、`boundGenericStructure` | `structureLayout`：冻结表、`InlineArray`，再查 builtin 记录，最后按描述符结构化地算。记录先查使用方镜像，那里有 C 类型的；再查声明方镜像，那里有带 `@_alignment`、`@_rawLayout` 的 Swift struct 的。带泛型实参的照查：编译器只在布局与实参无关时才给泛型 struct 发记录。C 类型在这两处都没有记录时，查范围内其余的镜像 |
 | `enum`、`boundGenericEnum` | `EnumLayoutBridge` |
 | `typeAlias` | 被 ClangImporter 提升的 C typedef，按它的描述符算 |
 | `tuple` | 逐元素累加；替换后仍残留的 pack expansion 降级 |
@@ -56,6 +56,15 @@ size、stride、alignment（以 mask 存）、extra inhabitant 数、bitwise-tak
 libswiftCore 的 builtin 段还多一类记录：编译器 builtin 叶子类型（`Builtin.Int1`、`Builtin.BridgeObject`、`Builtin.FPIEEE16`……）的布局，也就是每个标准库类型最终落到的那一层。编译器只在编译标准库时收集它们，所以只有 libswiftCore 有；索引按 builtin 名建 key，libswiftCore 里的字段直接用这些记录。其它镜像里的 builtin 字段（`_Concurrency` 的 `Builtin.Job` / `Builtin.Executor`、actor 的人造存储字段）没有记录，由兜底表回答。
 
 C 导入 struct 的结构化结果与 builtin 记录对不上时怎么办，见 [`StaticLayoutCalculator`](StaticLayoutCalculator.md#c-导入-struct-的交叉校验)。
+
+## 没有字段记录的类型
+
+用 `-disable-reflection-metadata` 编的镜像不发 `__swift5_fieldmd` 与 `__swift5_builtin`，类型描述符里指向字段记录的相对指针是 0。**要靠字段记录算大小或偏移的，一律经 `fieldRecords(of:in:)` 读，不要直接写 `descriptor.fieldDescriptor(in:).records(in:)`**：照着 0 读下去会落回描述符自己身上，读出「0 个字段」，这个类型就成了 0 字节，它后面的字段偏移全错，又没有任何提示。
+
+- **struct、enum**：报 `.fieldRecordsUnavailable(qualifiedTypeName:)`。描述符自己数着字段个数，数目是 0 的 struct 确实是空的，照旧算 0 字节；`~Copyable` 的除外，它可能是 `@_rawLayout`。
+- **没有 payload 的 enum 也报不知道**：`@objc` enum 与原始值一样大（`Int` 是 8 字节），普通的只占一个 tag；两者都没有记录时，描述符里分不出是哪一种。
+- **class**：子类只需要知道父类实例在哪里结束，类对象的 `class_ro_t.instanceSize` 直接写着，所以照样算得出。没有类对象的（泛型类、祖先是泛型的、父类 resilient 的）才报不知道。
+- **C 类型**：每个用到它的镜像都有一份描述符，按名字先找到的那份可能正好在这种镜像里。别的镜像有整体记录就用那条（`ImageUniverse.recordedLayout(ofImportedTypeNamed:)`），都没有才报不知道。
 
 ## raw layout
 
@@ -105,6 +114,7 @@ C 导入 struct 的结构化结果与 builtin 记录对不上时怎么办，见 
 | `MultiPayloadEnumStructuralTests`、`GenericSpareBitsEnumLayoutTests`、`MetatypeAndGenericEnumProjectionLayoutTests` | enum 桥接 |
 | `ExistentialLayoutTests`、`ObjCProtocolExistentialTests`、`AssociatedTypeAndConstrainedExistentialLayoutTests` | existential 与关联类型 |
 | `EdgeTypeKindLayoutTests`、`ValueGenericAndPackLayoutTests` | 少见的节点、value generic 与 pack |
+| `MissingFieldRecordLayoutTests` | 没有字段记录的类型报不知道，不当成 0 字节 |
 | `MalformedBinaryLayoutTests` | 畸形输入只降级 |
 
 ## 相关文档
