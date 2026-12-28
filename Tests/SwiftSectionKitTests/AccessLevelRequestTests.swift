@@ -1,5 +1,6 @@
 import Foundation
 import MachOFixtureSupport
+import MachOKit
 import SwiftSectionKit
 @testable import SwiftSectionTestingSupport
 import Testing
