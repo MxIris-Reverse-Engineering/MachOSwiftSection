@@ -91,12 +91,12 @@
 1. **不判断的**：协议要求、协议 witness、枚举 case、`deinit`、关联类型；私有类型或局部类型里的成员（没有自己的依据，外层已经说明了可见范围）。
 2. 自己的名字带私有鉴别符 → `fileprivate`。镜像没有导出信息时，也只有这一条还能用。
 3. 属性或下标有 property descriptor 符号 → `public`，**不管它导不导出**。
-4. 占一个 vtable 槽位的类成员：method descriptor 导出，或 dispatch thunk 存在 → `public`；否则 → 第 6 条，**不看方法本体的符号**，因为没开 library evolution 的 `open` 类会把所有本体导出。属性里没有自己槽位的访问器（`init` 访问器）跟着 getter 判断。
-5. 其余成员，自己的任一符号导出 → `public`。
+4. 占一个 vtable 槽位的类成员：method descriptor 导出，或 dispatch thunk 存在 → `public`；否则 → 第 6 条，**不看方法本体的符号**，因为没开 library evolution 的 `open` 类会把所有本体导出。属性里没有自己槽位的访问器（`init` 访问器、给 `~Copyable` 的值写的 `get`）跟着有槽位的读访问器判断。
+5. 其余成员，自己的任一符号导出 → `public`。属性没有 getter 时把 `read` 访问器也算进来：值不能复制时编译器只发它。
 6. 有符号而都不导出 → `internal`。镜像藏了导出时，只有开了 library evolution 的类里占 vtable 槽位的成员仍是 `internal`（它若公开，必有 dispatch thunk），其余 → `nonpublic`。没有 property descriptor 说明不了属性不公开：`mutating get`，容器或值是 `~Copyable`、`~Escapable`，公开了也没有。
-7. 存储属性一个访问器符号都没有（剥掉符号的镜像里，类的访问器先从 method descriptor 的名字找回来）：看类留下的字段偏移符号（`Wvd`）或 `~Copyable` 类型属性的 `read` 访问器，照第 2 至 6 条判断；连它们也没有 → `nonpublic`，因为公开的存储属性总有导出的 getter。
+7. 存储属性一个访问器符号都没有（剥掉符号的镜像里，类的访问器先从 method descriptor 的名字找回来）：看它的 property descriptor、`~Copyable` 类型属性的 `read` 访问器、类留下的字段偏移符号（`Wvd`），照第 2 至 6 条判断；连它们也没有 → `nonpublic`，因为公开的存储属性总有导出的读访问器。泛型参数可以是 `~Copyable` 或 `~Escapable` 的类型，成员的符号写在一个只带这种约束的 extension 里，要到那里去找。
 
-`override`、`@objc` 成员与别的模块的声明只接受肯定的依据（第 2 至 5 条），落到第 6 条时不标。前两种经父类的 thunk 或 `objc_msgSend` 就能到达，自己的符号不导出说明不了问题；这与 `// not exported` 的豁免一致。后一种是编译器把 `@_alwaysEmitIntoClient` 的函数体复制进来的，复制品从不导出，原函数却是公开的；镜像没有声明那个模块的任何类型，就这样认；一个类型都没声明的镜像，看它导出的函数属于哪个模块。覆写与走 `objc_msgSend` 的成员没有自己的 method descriptor，所以在把方法本体全部导出的类里，本体导出也不算它们的依据。看类里 method descriptor 不导出的方法：本体导出，就是这样的类；本体不导出，就不是；一个这样的方法都没有，按「可能是」处理。
+`override`、`@objc` 成员与别的模块的声明只接受肯定的依据（第 2 至 5 条），落到第 6 条时不标。前两种经父类的 thunk 或 `objc_msgSend` 就能到达，自己的符号不导出说明不了问题；这与 `// not exported` 的豁免一致。后一种是编译器把 `@_alwaysEmitIntoClient` 的函数体复制进来的，复制品从不导出，原函数却是公开的；镜像没有声明那个模块的任何类型，就这样认；一个类型都没声明的镜像，看它导出的函数属于哪个模块。覆写与走 `objc_msgSend` 的成员没有自己的 method descriptor，所以在把方法本体全部导出的类里，本体导出也不算它们的依据。看类里 method descriptor 不导出的方法：本体导出，就是这样的类；本体不导出，就不是；一个这样的方法都没有，按「可能是」处理。类所在的模块开没开 library evolution，看镜像里有没有这个模块的 dispatch thunk。
 
 ### 判断类型与协议
 
@@ -140,17 +140,18 @@
 |---|---|---|---|---|
 | `Sources/Analysis/SwiftInspection/RecoveredAccessLevel.swift` · `RecoveredAccessLevel`、`AccessLevelEvidence` | 新增 | 四个 case 的公开枚举；依据的枚举是 `package` | 模型与宿主共用的结果。放在 `SwiftInspection` 是因为 dump 看不到声明模型 | 1 |
 | `Sources/Analysis/SwiftInspection/AccessLevelRecovery.swift` · `AccessLevelRecovery` | 新增 | 按符号名判断的规则，`package` | 索引与 dump 用同一套规则 | 1 |
-| `Sources/Analysis/SwiftInspection/StoredPropertySymbols.swift` · `StoredPropertySymbols` | 新增 | 一个类型的存储属性各留下哪些符号，按属性名查 | dump 与特化的字段没有折进来的访问器 | 2、4 |
+| `Sources/Analysis/SwiftInspection/StoredPropertySymbols.swift` · `StoredPropertySymbols` | 新增 | 一个类型的存储属性各留下哪些符号，按属性名查 | dump、特化与泛型参数可以是 `~Copyable` 的类型，字段没有折进来的访问器 | 2、4 |
 | `Sources/Analysis/SwiftInspection/DescriptorExportVerdict.swift` · `DescriptorExportVerdict` | 新增 | 从 `ExportStatus` 搬来的三条判定腿，`package` | 同上：dump 也要问类型导不导出 | 1 |
 | `Sources/Declaration/SwiftDeclaration/Model/ExportStatus.swift` | 修改 | 只留公开的六个值与换算，接口不变 | 判定搬走了 | 1 |
+| `Sources/Symbols/SwiftSymbols/DemanglingNode+DeclaringType.swift` | 新增 | 认出编译器放类型本体成员的那种 extension；一个声明属于哪个模块 | 泛型参数可以是 `~Copyable` 的类型，成员在 extension 里 | 1 |
 | `Sources/Symbols/SwiftSymbols/SymbolExportLookup.swift` · `SymbolPresence`、`SymbolExportLookup` | 新增 | 按名字问「没有 / 有但不导出 / 导出」 | 一次问很多名字，不逐个取缓存锁 | 1 |
-| `Sources/Symbols/SwiftSymbols/SwiftSymbolIndexStore.swift` | 修改 | `hidesVisibleDeclarations` 与 `ownModules`，每个镜像各算一次；按类型查字段偏移与 `read` 访问器的索引 | 判断「镜像藏了导出」与「别的模块复制进来的」；存储属性没有访问器时的依据 | 1 |
+| `Sources/Symbols/SwiftSymbols/SwiftSymbolIndexStore.swift` | 修改 | `hidesVisibleDeclarations`、`ownModules`、`modulesWithDispatchThunks`，每个镜像各算一次；按类型查字段偏移、`read` 访问器与 property descriptor 的索引 | 判断「镜像藏了导出」与「别的模块复制进来的」；存储属性没有访问器时的依据 | 1 |
 | `Sources/TestSupport/SwiftSectionTestingSupport/AccessLevelFixture.swift` | 新增 | 现场编译的探针库，四种编译方式，外加两份剥掉符号的 | 真值写在成员的名字里 | 1 |
 | `Tests/SwiftIndexingTests/AccessLevelRecoveryTests.swift` | 新增 | 规则与模型的测试 | — | 1、2 |
 | `Model/Members/` 的 `FunctionDefinition`、`VariableDefinition`、`SubscriptDefinition`、`FieldDefinition` | 修改 | 加 `accessLevel`，后三个再加 `setterAccessLevel` | 打印器与宿主读取 | 2 |
 | `Model/Definitions/` 的 `TypeDefinition`、`ProtocolDefinition`、`ObjCProtocolDefinition` | 修改 | 加 `accessLevel` | 同上 | 2 |
 | `Indexing/Building/MemberAccessLevels.swift`、`Indexing/TypeDefinition/TypeDefinition+AccessLevels.swift` | 新增 | 给建好的成员填级别；类型的那一步在 `orderedMembers` 之前 | `orderedMembers` 复制成员的值 | 2 |
-| `TypeDefinition+Indexing.swift`、`ExtensionDefinition+Indexing.swift`、`ProtocolDefinition+Indexing.swift`、`TypeDefinition+Specialization.swift` | 修改 | 调用上一行；特化沿用泛型定义的级别 | extension 与默认实现的成员同样要标 | 2 |
+| `TypeDefinition+Indexing.swift`、`TypeDefinition+ClassDispatch.swift`、`ClassDispatchLookups.swift`、`ExtensionDefinition+Indexing.swift`、`ProtocolDefinition+Indexing.swift`、`TypeDefinition+Specialization.swift` | 修改 | 调用上一行；特化沿用泛型定义的级别 | extension 与默认实现的成员同样要标 | 2 |
 | `Sources/Declaration/SwiftIndexing/SwiftDeclarationIndexer.swift` | 修改 | 全局变量与函数建好时填 `accessLevel` | 全局声明不归任何类型 | 2 |
 | `Sources/Output/SwiftDeclarationRendering/AccessLevelRendering.swift` | 新增 | 关键字与三种新注释的工厂 | 注释必须经工厂构造，否则 `CommentConstructionScanTests` 红 | 3、4 |
 | `SwiftVisibilityOption.swift`、`AnnotationRegionKind+SwiftComments.swift`、`DeclarationRenderConfiguration.swift`、`Keyword+Swift.swift` | 修改 | 标记模式的开关、区域种类、dump 的配置项、三个关键字 | — | 3、4 |
@@ -269,24 +270,15 @@ package struct AccessLevelRecovery: Sendable {
         package let evidence: AccessLevelEvidence
     }
 
-    /// One symbol a member is reached through.
-    package struct EntryPoint: Sendable {
-        package let symbolName: String
-        package let introducesVTableSlot: Bool
-    }
-
-    package struct MemberTraits: OptionSet, Sendable {
-        package static let isReachedThroughAnotherDeclaration: Self   // override, @objc
-        package static let bodyIsExportedRegardless: Self
-    }
+    /// The same rules for the members of one class, some of which its vtable decides.
+    package func forMembers(ofClassNamed: NodeReference, methodDescriptors: [MethodDescriptor], memberSymbolNames: some Sequence<String>, in: some MachOSwiftSectionRepresentableWithCache) -> AccessLevelRecovery
 
     package func accessLevel(of descriptor: some ContextDescriptorProtocol, named: NodeReference, verdict: DescriptorExportVerdict, in: some MachOSwiftSectionRepresentableWithCache) -> Answer?
     package func accessLevel(ofObjCProtocolNamed: NodeReference) -> Answer?
-    package func accessLevel(ofMember: NodeReference, reachedThrough: [EntryPoint], traits: MemberTraits) -> Answer?
-    package func accessLevel(ofMemberSymbol: NodeReference, entryPoint: EntryPoint, traits: MemberTraits) -> Answer?   // one line of the dump
-    package func accessLevel(ofStoredPropertyWithoutAccessors: DemangledSymbol?) -> Answer?
-    package func hasNarrowerSetter(propertyReachedThrough: [EntryPoint], isStoredVariable: Bool) -> Bool
-    package func mayExportEveryMethodBody(ofClassWithEntryPoints: some Sequence<EntryPoint>) -> Bool
+    package func accessLevel(ofMember: NodeReference, reachedThrough: [String], isReachedThroughAnotherDeclaration: Bool) -> Answer?   // true: override, @objc
+    package func accessLevel(ofMemberSymbol: NodeReference, named: String, isReachedThroughAnotherDeclaration: Bool) -> Answer?   // one line of the dump
+    package func accessLevel(ofStoredPropertyNamed: String, isVariable: Bool, in: StoredPropertySymbols, isReachedThroughAnotherDeclaration: ([String]) -> Bool) -> (answer: Answer?, hasNarrowerSetter: Bool)
+    package func hasNarrowerSetter(propertyReachedThrough: [String], isStoredVariable: Bool) -> Bool
 }
 
 package enum AccessLevelEvidence: Sendable, Hashable {
@@ -433,4 +425,7 @@ C1. **检查点：拿苹果框架对答案** —— 依赖：步骤 3、4
 | 2026-12-28 | 特化的字段按泛型类型的名字去查 | 审查发现：没有符号带特化后的名字，公开属性全成了「不公开」 |
 | 2026-12-28 | 藏了导出时属性一律改判 `nonpublic`，占 vtable 槽位的除外 | 审查发现：`mutating get`、`~Copyable`、`~Escapable` 的公开属性也没有 property descriptor，类里的也一样 |
 | 2026-12-28 | C 导入类型的成员也不判断 | 镜像里的描述符只是副本，字段没有访问器不说明不公开 |
+| 2026-12-28 | 泛型参数可以是 `~Copyable` 的类型，成员到 extension 里去找 | 审查发现：它们的公开存储属性在两种输出里都读成「不公开」。编译器把这种类型的成员写在只带这个约束的 extension 里 |
+| 2026-12-28 | 类的 vtable 槽位由规则自己从实现地址认，两种输出共用 | 原来声明模型与 dump 各认各的，`async` 方法和给 `~Copyable` 的值写的 getter 两边都漏 |
+| 2026-12-28 | 开没开 library evolution 按模块认，不按镜像 | 一个镜像可以静态链进另一个开了的模块 |
 | 2026-12-28 | 没有访问器的存储属性再看 `Wvd` 与 `read` | 类优化后仍留着字段偏移符号，能分出 `internal` 与 `fileprivate` |

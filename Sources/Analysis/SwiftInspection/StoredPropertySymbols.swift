@@ -47,13 +47,19 @@ package struct StoredPropertySymbols {
             accessorsByName[propertyName, default: []].append(Accessor(node: member.memberNode, symbolName: implementationSymbolName))
         }
 
-        // The one symbol for each property that tells most of it: its `read`
-        // accessor over its field offset, which a class keeps for every
-        // property, since the accessor's linkage is the property's own.
+        // The one symbol for each property that tells most of it: its
+        // property descriptor, all that a strip leaves of a public `@objc
+        // dynamic` one; then its `read` accessor, whose linkage is the
+        // property's own; then its field offset, which a class keeps for
+        // every property.
+        let kindsByWhatTheyTell: [Node.Kind] = [.fieldOffset, .readAccessor, .yieldingBorrowAccessor, .propertyDescriptor]
+        func rank(_ symbol: DemangledSymbol) -> Int {
+            symbol.demangledNode.children.first.flatMap { kindsByWhatTheyTell.firstIndex(of: $0.kind) } ?? -1
+        }
         var otherSymbolsByName: [String: DemangledSymbol] = [:]
         for symbol in symbolIndexStore.storedPropertySymbols(for: name, node: node, in: machO) {
             guard let propertyName = symbol.demangledNode.first(of: .variable)?.identifier else { continue }
-            if otherSymbolsByName[propertyName] == nil || symbol.demangledNode.children.first?.kind != .fieldOffset {
+            if otherSymbolsByName[propertyName].map(rank) ?? -1 < rank(symbol) {
                 otherSymbolsByName[propertyName] = symbol
             }
         }
@@ -69,7 +75,7 @@ package struct StoredPropertySymbols {
     }
 
     /// What the image kept of the property apart from its accessors: its
-    /// field offset, or its `read` accessor.
+    /// property descriptor, its `read` accessor, or its field offset.
     fileprivate func otherSymbol(ofPropertyNamed name: String) -> DemangledSymbol? {
         otherSymbolsByName[name]
     }

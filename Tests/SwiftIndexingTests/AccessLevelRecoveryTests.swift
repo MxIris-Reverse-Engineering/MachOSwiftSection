@@ -349,6 +349,8 @@ struct AccessLevelRecoveryTests {
                 #expect(levels["\(shape).\(member)"] == .some(.nonpublic), "\(shape).\(member)")
             }
         }
+        // Its property descriptor is all the strip left of it.
+        #expect(levels["ObjCClass.publicObjCStored"] == .some(.public))
         #expect(levels["PublicStruct"] == .some(.public))
         #expect(levels["InternalStruct"] == .some(.internal))
         #expect(levels["PrivateStruct"] == .some(.fileprivate))

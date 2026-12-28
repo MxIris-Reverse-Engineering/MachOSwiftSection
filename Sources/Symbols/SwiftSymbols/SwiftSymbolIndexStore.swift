@@ -497,9 +497,10 @@ public final class SwiftSymbolIndexStore: @unchecked Sendable {
 
             /// The symbols that tell of a stored property without being its
             /// getter, by the type declaring it: a class's field offset
-            /// (`…Wvd`) and the `read` accessor of a property whose type
-            /// cannot be copied. An optimized image drops the accessors of
-            /// every stored property nothing outside can reach, and these are
+            /// (`…Wvd`), the `read` accessor of a property whose type cannot
+            /// be copied, and the property descriptor of a public one. An
+            /// optimized or stripped image drops the accessors of a stored
+            /// property nothing outside reaches it through, and these are
             /// what is left to name it by.
             let storedPropertySymbolRowsByTypeName: MemberSymbolRows
 
@@ -941,7 +942,7 @@ public final class SwiftSymbolIndexStore: @unchecked Sendable {
                 }
 
                 // See `storedPropertySymbolRowsByTypeName`.
-                if node.isKind(of: .fieldOffset, .readAccessor, .yieldingBorrowAccessor) {
+                if node.isKind(of: .fieldOffset, .readAccessor, .yieldingBorrowAccessor, .propertyDescriptor) {
                     if let variableNode = node.children.first(where: { $0.kind == .variable }),
                        let typeNode = variableNode.children.first?.typeDeclaringMember,
                        let result = processMemberSymbol(symbolTableRow, node: typeNode, memberKind: .variable(inExtension: false, isStatic: false, isStorage: true), builder: &builder) {
@@ -1599,8 +1600,8 @@ public final class SwiftSymbolIndexStore: @unchecked Sendable {
     }
 
     /// The symbols that tell of the type's stored properties without being
-    /// their getters: field offsets and `read` accessors (evolution proposal
-    /// `access-level-recovery`).
+    /// their getters: field offsets, `read` accessors and property
+    /// descriptors (evolution proposal `access-level-recovery`).
     package func storedPropertySymbols(for name: String, node: NodeReference, in machO: some MachORepresentableWithCache) -> [DemangledSymbol] {
         guard let storage = storage(in: machO) else { return [] }
         return entries(for: StructuralNodeReferenceKey(node), named: name, in: storage) { storage.storedPropertySymbolRowsByTypeName[$0] }.flatMap { storage.demangledSymbols(atRows: $0) }

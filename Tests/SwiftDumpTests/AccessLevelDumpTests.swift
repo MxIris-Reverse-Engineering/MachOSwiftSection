@@ -92,7 +92,7 @@ struct AccessLevelDumpTests {
         let lines = try await Self.dump(.resilient)
         let header = try #require(lines.firstIndex { $0.hasPrefix("class ") && $0.contains("UnjudgedLocal") && $0.hasSuffix("{") })
         let end = try #require(lines[header...].firstIndex(of: "}"))
-        #expect(lines[header ..< end].contains { $0.hasSuffix("deinit") }, "\(lines[header ..< end].joined(separator: "\n"))")
+        #expect(lines[header ..< end].contains { $0.hasPrefix("deinit in ") }, "\(lines[header ..< end].joined(separator: "\n"))")
         #expect(!lines[(header - 1) ..< end].contains { $0.hasPrefix("// access") })
     }
 

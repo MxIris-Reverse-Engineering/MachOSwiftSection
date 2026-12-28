@@ -21,16 +21,20 @@
 
 1. **自己的名字带私有鉴别符** → `fileprivate`。鉴别符只在最外层的私有声明上，所以私有类型、局部类型里面的成员一律 `nil`。剥掉符号的镜像里私有类型的名字不带鉴别符，这时看匿名上下文：描述符直接套在里面的是 `fileprivate`，再往里的不判断，字段也不判断（`leavesMembersUnjudged(in:named:in:)`，C 导入的类型也在内：那是本镜像的副本，头文件里它是公开的）。
 2. **有 property descriptor 符号（`…MV`）** → `public`，**不看它导不导出**。编译器只给模块外能用 key path 写到的属性发它，链接器藏掉导出时符号还在。
-3. **vtable 成员只看 method descriptor（`Tq`）与 dispatch thunk（`Tj`）**，不看方法本体的符号。没开 library evolution 的 `open` 类为了让别的模块能重新生成整张 vtable，把每个方法的本体都导出，`private` 的也一样。`Tj` 只给模块外可见的方法发，存在就够了。属性的访问器没有自己的槽位时（`init` 访问器、给 `~Copyable` 的值写的 `get`），跟着有槽位的那个读访问器判断。`Tq` 的名字被剥掉时，槽位要从 vtable 的实现地址认出来：声明模型经 `ClassDispatchLookups`，dump 经 `vtableSlotSymbolNames`。
+3. **vtable 成员只看 method descriptor（`Tq`）与 dispatch thunk（`Tj`）**，不看方法本体的符号。没开 library evolution 的 `open` 类为了让别的模块能重新生成整张 vtable，把每个方法的本体都导出，`private` 的也一样。`Tj` 只给模块外可见的方法发，存在就够了。属性的访问器没有自己的槽位时（`init` 访问器、给 `~Copyable` 的值写的 `get`），跟着有槽位的那个读访问器判断。`Tq` 的名字被剥掉时，槽位从 vtable 的实现地址认：地址上只有一个符号才算，`async` 方法的槽位指向它的 async function pointer（`…Tu`），去掉后缀就是方法。判断类的成员之前先调 `forMembers(ofClassNamed:methodDescriptors:memberSymbolNames:in:)`，声明模型与 dump 都经它。
 4. **其余成员，自己的符号导出** → `public`。
 5. **有符号、都不导出** → `internal`，除非镜像藏了导出（见下）。
-6. **存储属性一个访问器符号都没有** → `nonpublic`：公开的总有导出的 getter，不公开的在优化后会消失。类留着字段偏移符号（`…Wvd`），`~Copyable` 类型的属性留着 `read` 访问器，能分得更细，由 `SwiftSymbolIndexStore.storedPropertySymbols(for:node:in:)` 给出。类的非 `final` 属性在剥掉符号的镜像里没有访问器的实现符号，但 `Tq` 还在，名字去掉后缀就是访问器：dump 与特化经 `StoredPropertySymbols` 查，声明模型的字段本来就补过。
+6. **存储属性一个访问器符号都没有** → `nonpublic`：公开的总有导出的 getter，不公开的在优化后会消失。类留着字段偏移符号（`…Wvd`），`~Copyable` 类型的属性留着 `read` 访问器，能分得更细；剥掉符号后，公开的 `@objc dynamic` 属性只剩 property descriptor。这几种都由 `SwiftSymbolIndexStore.storedPropertySymbols(for:node:in:)` 给出。类的非 `final` 属性在剥掉符号的镜像里没有访问器的实现符号，但 `Tq` 还在，名字去掉后缀就是访问器：`StoredPropertySymbols` 给没有折进访问器的字段查，包括 dump 的、特化的、和下一条说的那种类型的。
+
+属性读到的那个访问器不一定是 getter：值不能复制时编译器只发 `read`（`…vr`），成员查找不收它，规则自己按名字补上，否则 `public private(set) var token: MoveOnly` 只剩一个不导出的 setter，会读成 `internal`。
+
+**泛型参数可以是 `~Copyable` 或 `~Escapable` 的类型**，成员的符号写在一个 extension 里（`$s1H3BoxVAARi_zrlE7wrappedxvs`），索引也归在 `inExtension: true`。声明模型的字段因此没有折进访问器。`DemanglingNode.typeDeclaringMember` 认这种 extension：本模块的，约束只有对 `Copyable`、`Escapable` 的取消。源码里自己写的同样约束的 extension 与它同名，分不开。漏了这一步，这类类型的公开属性会全部读成「不公开」。
 
 ## 不接受否定结论的成员
 
 - **`@objc @implementation` 类里没有访问器的存储属性**：两种输出都不写级别。它可能是头文件声明的属性，经 ObjC 到达，没有依据说它不公开。
 - **`override` 与 `@objc`**（`isReachedThroughAnotherDeclaration`）：它们经父类的 thunk 或 `objc_msgSend` 到达，自己的符号不导出说明不了问题。
-- **它们所在的类可能把方法本体全部导出时**（`bodyIsExportedRegardless`）：两者都没有自己的 `Tq`，本体导出也不能算依据。看 `Tq` 不导出的方法：本体导出，就是这样的类；本体不导出，就不是；一个这样的方法都没有时按「可能」算，见 `mayExportEveryMethodBody(ofClassWithEntryPoints:)`。
+- **它们所在的类可能把方法本体全部导出时**（`mayExportEveryMethodBody`）：两者都没有自己的 `Tq`，本体导出也不能算依据。看 `Tq` 不导出的方法：本体导出，就是这样的类；本体不导出，就不是；一个这样的方法都没有时按「可能」算。只有没开 library evolution 的模块才有这种类，按类所在的模块认（`hasDispatchThunks(ofModuleNamed:)`），不按镜像：一个镜像可以静态链进另一个开了的模块。
 - **协议 witness**：符号写的是协议要求的名字，不是实现的。遵循 extension 里的 `==`、`hash(into:)` 因此没有级别。
 - **别的模块的声明**：编译器把 `@_alwaysEmitIntoClient` 的函数复制进每个调用它的镜像，复制品从不导出，原函数却是公开的（Combine 里有 `Swift.withTaskCancellationHandler`）。镜像没有声明那个模块的任何类型，就算是复制来的（`SymbolExportLookup.isForeign(moduleNamed:)`）；一个类型都没声明的镜像，看它导出的函数属于哪个模块，复制品从不导出；连导出的函数也没有，就分不出自己的与复制来的，都不下否定结论。
 
@@ -44,7 +48,7 @@ Foundation 就是这种镜像：它的 `package` 声明被链接器藏掉。剥�
 
 - **本模块里只编进调用方的公开函数读成 `internal`**（`@_alwaysEmitIntoClient`、`@export(implementation)`）：编译器给它的符号是 hidden 的弱定义，链接后弱定义的标记也没了，与 `internal` 无从分辨。macOS 27.2 的 SwiftUICore 有两个这样的公开方法，例如 `VectorArithmetic.scaled(by:)`。
 - **`-enable-testing` 的库认不出来**：`internal` 的符号与 `public` 完全相同，全部判成 `public`。Xcode 的 Debug 默认如此。
-- **`node.children.first?.kind == .static` 不够用**：method descriptor 的符号在外面多包一层。判断是不是类型成员用 `first(of: .static, .variable)`。
+- **成员自己的声明只在上下文之外找**（`memberDeclaration`）：整树搜索会走进上下文，局部类的上下文里有声明它的函数，`deinit` 的符号又没有自己的声明节点，于是那一行会写上外层函数的级别。
 - **名字一次只查一遍**：`SymbolExportLookup` 拿着镜像的 storage，不要换回逐个调 `isExported(name:in:)`，那会每个名字取一次缓存锁。
 - **调试条目不是符号**：`SymbolTable` 会给 STABS 条目的名字留一行，`presence(ofSymbolNamed:)` 已排除，直接查 `row(forName:)` 会把它当成「有这个符号」。
 - **索引里的位置**：`TypeDefinition.recoverAccessLevels` 要在 `@objc` 与 `override` 都找齐之后、`orderedMembers` 复制成员之前，与 `final` 的恢复同一个位置。

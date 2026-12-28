@@ -234,7 +234,7 @@ extension AccessLevelRecovery {
 
     /// The level of a stored property none of whose accessors the member
     /// lookup found. `symbol` is what the image kept of it instead, if
-    /// anything: its field offset or its `read` accessor
+    /// anything: its property descriptor, field offset or `read` accessor
     /// (`SwiftSymbolIndexStore.storedPropertySymbols(for:node:in:)`).
     package func accessLevel(ofStoredPropertyWithoutAccessors symbol: DemangledSymbol?) -> Answer? {
         guard let symbol else {
@@ -276,9 +276,11 @@ extension AccessLevelRecovery {
     private func visibilityOfAccessors(ofPropertyReachedThrough symbolNames: [String]) -> ((String) -> Bool)? {
         guard let readingAccessorName = readingAccessorName(ofPropertyReachedThrough: symbolNames.map(Self.implementationName(ofSymbolNamed:))) else { return nil }
         if let slotName = vtableSlotName(forSymbolNamed: readingAccessorName) {
-            return isMethodDescriptorVisible(ofMemberNamed: slotName) ? isMethodDescriptorVisible(ofMemberNamed:) : nil
+            guard isMethodDescriptorVisible(ofMemberNamed: slotName) else { return nil }
+            return isMethodDescriptorVisible(ofMemberNamed:)
         }
-        return isExported(readingAccessorName) ? isExported : nil
+        guard isExported(readingAccessorName) else { return nil }
+        return isExported
     }
 
     /// A method whose method descriptor is not exported settles it: its body
@@ -349,11 +351,12 @@ extension AccessLevelRecovery {
         return isPresent(propertyName + "MV")
     }
 
-    /// The mangled name of the property or subscript whose accessor, storage
-    /// or field offset `name` is.
+    /// The mangled name of the property or subscript whose accessor, storage,
+    /// field offset or property descriptor `name` is.
     private static func propertyName(ofAccessorOrStorageNamed name: String) -> String? {
         if let accessor = accessor(named: name) { return accessor.replacingLetter(with: "p") }
         if name.hasSuffix("vp") || name.hasSuffix("vpZ") { return name }
+        if name.hasSuffix("vpMV") { return String(name.dropLast(2)) }
         if name.hasSuffix("vpWvd") || name.hasSuffix("vpWvi") { return String(name.dropLast(3)) }
         return nil
     }
