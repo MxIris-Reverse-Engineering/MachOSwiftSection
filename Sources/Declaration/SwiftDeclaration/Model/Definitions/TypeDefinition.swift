@@ -15,7 +15,7 @@ import SwiftObjCInterop
 /// outside that promise, `specialize(...)` appending to a generic
 /// definition's `specializedChildren`, holds a lock of its own
 /// (`SwiftSpecialization`).
-public final class TypeDefinition: Definition, @unchecked Sendable {
+public final class TypeDefinition: Definition, MutableDefinition, @unchecked Sendable {
     /// The type's context descriptor reference (evolution proposal 0002).
     /// This is the only Mach-O parse product the definition retains: the
     /// full `TypeContextWrapper` (trailing objects included) is rebuilt on

@@ -10,15 +10,17 @@ import SwiftObjCInterop
 /// Needs the members' `@objc` attributes and `override` verdicts, and must run
 /// before `orderedMembers` is made, which copies the member values.
 extension MutableDefinition {
+    /// Writes only the lists that have members: a definition allocates its
+    /// member storage on the first write.
     func recoverMemberAccessLevels(using recovery: AccessLevelRecovery, exportsEveryMethodBody: Bool = false) {
-        recovery.fillAccessLevels(ofFunctions: &allocators, exportsEveryMethodBody: exportsEveryMethodBody)
-        recovery.fillAccessLevels(ofFunctions: &constructors, exportsEveryMethodBody: exportsEveryMethodBody)
-        recovery.fillAccessLevels(ofFunctions: &functions, exportsEveryMethodBody: exportsEveryMethodBody)
-        recovery.fillAccessLevels(ofFunctions: &staticFunctions, exportsEveryMethodBody: exportsEveryMethodBody)
-        recovery.fillAccessLevels(ofVariables: &variables, exportsEveryMethodBody: exportsEveryMethodBody)
-        recovery.fillAccessLevels(ofVariables: &staticVariables, exportsEveryMethodBody: exportsEveryMethodBody)
-        recovery.fillAccessLevels(ofSubscripts: &subscripts, exportsEveryMethodBody: exportsEveryMethodBody)
-        recovery.fillAccessLevels(ofSubscripts: &staticSubscripts, exportsEveryMethodBody: exportsEveryMethodBody)
+        if !allocators.isEmpty { recovery.fillAccessLevels(ofFunctions: &allocators, exportsEveryMethodBody: exportsEveryMethodBody) }
+        if !constructors.isEmpty { recovery.fillAccessLevels(ofFunctions: &constructors, exportsEveryMethodBody: exportsEveryMethodBody) }
+        if !functions.isEmpty { recovery.fillAccessLevels(ofFunctions: &functions, exportsEveryMethodBody: exportsEveryMethodBody) }
+        if !staticFunctions.isEmpty { recovery.fillAccessLevels(ofFunctions: &staticFunctions, exportsEveryMethodBody: exportsEveryMethodBody) }
+        if !variables.isEmpty { recovery.fillAccessLevels(ofVariables: &variables, exportsEveryMethodBody: exportsEveryMethodBody) }
+        if !staticVariables.isEmpty { recovery.fillAccessLevels(ofVariables: &staticVariables, exportsEveryMethodBody: exportsEveryMethodBody) }
+        if !subscripts.isEmpty { recovery.fillAccessLevels(ofSubscripts: &subscripts, exportsEveryMethodBody: exportsEveryMethodBody) }
+        if !staticSubscripts.isEmpty { recovery.fillAccessLevels(ofSubscripts: &staticSubscripts, exportsEveryMethodBody: exportsEveryMethodBody) }
     }
 }
 
