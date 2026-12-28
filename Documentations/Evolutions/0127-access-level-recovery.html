@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Draft - 从二进制恢复访问级别</title>
+<title>0127 - 从二进制恢复访问级别</title>
 <style id="proposal-page-style">
 /* Evolution proposal page, shared style (style A, "Apple documentation").
    The source is ProposalPage.css next to the proposals. Pages do not link it: Quick Look
@@ -178,13 +178,13 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <div class="page">
 
 <header class="doc-header">
-  <p class="eyebrow"><span class="crumb">MachOSwiftSection</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
-  <h1><span class="proposal-number">Draft</span> 从二进制恢复访问级别：<code>public</code>、<code>internal</code>、<code>fileprivate</code> 与收窄的 setter</h1>
+  <p class="eyebrow"><span class="crumb">MachOSwiftSection</span><span class="crumb">Evolutions</span><span class="crumb">0127</span></p>
+  <h1><span class="proposal-number">0127</span> 从二进制恢复访问级别：<code>public</code>、<code>internal</code>、<code>fileprivate</code> 与收窄的 setter</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
-    <div><dt>最后更新</dt><dd>2026-12-28</dd></div>
+    <div><dt>状态</dt><dd><span class="status status-implemented">Implemented</span></dd></div>
+    <div><dt>最后更新</dt><dd>2026-12-29</dd></div>
     <div><dt>项目类型</dt><dd>库</dd></div>
-    <div><dt>原文</dt><dd><code>draft-access-level-recovery.md</code></dd></div>
+    <div><dt>原文</dt><dd><code>0127-access-level-recovery.md</code></dd></div>
   </dl>
 </header>
 
@@ -780,7 +780,7 @@ struct AccessLevelFixture.PublicStruct {
 
 <section id="log">
 <h2>决策日志</h2>
-<details><summary>31 条，最近一条：SwiftSymbols 不再导入没有声明的 MachOFoundation</summary><div class="details-body">
+<details><summary>32 条，最近一条：状态改为 Implemented，编号取 0127</summary><div class="details-body">
 <div class="table-wrap"><table><thead><tr><th>日期</th><th>变更</th><th>说明</th></tr></thead><tbody>
 <tr><td>2026-12-28</td><td>Created as Draft</td><td>起因是想知道访问控制能否恢复：私有声明带鉴别符，公开属性似乎都有 property descriptor。实测两条线索都成立，但后者只说明模块外可见</td></tr>
 <tr><td>2026-12-28</td><td>显示用关键字，存疑处加注释</td><td>用户选定。否了全部用注释（多出大量行）与只标不公开的（分不清「公开」和「没有依据」）</td></tr>
@@ -813,6 +813,7 @@ struct AccessLevelFixture.PublicStruct {
 <tr><td>2026-12-28</td><td>批准步骤 6</td><td>用户看过简报批准，含「由外层限定的成员也写一行」</td></tr>
 <tr><td>2026-12-28</td><td>默认实现只剩别人的 witness 符号时，不看 witness 的遵循类型</td><td>链接器把默认实现的桩与遵循类型的 witness 合并。核对 SwiftUICore 时发现，私有类型的 witness 让公开协议的 <code>displayPadding</code> 印成「由外层限定」</td></tr>
 <tr><td>2026-12-28</td><td><code>SwiftSymbols</code> 不再导入没有声明的 <code>MachOFoundation</code></td><td>只有旧编译目录里留着这个模块时才编得过，全新的目录与 CI 会失败</td></tr>
+<tr><td>2026-12-29</td><td>状态改为 Implemented，编号取 0127</td><td>用户看过新输出，批准直接收尾并推送 <code>next</code>，不发版。维护说明与术语已随实现写好，使用说明在 README 与插件 skill 里，不另写指南；没有新术语</td></tr>
 </tbody></table></div>
 </div></details>
 </section>

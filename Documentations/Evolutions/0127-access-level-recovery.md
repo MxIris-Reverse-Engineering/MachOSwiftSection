@@ -1,9 +1,9 @@
-# Draft - 从二进制恢复访问级别：`public`、`internal`、`fileprivate` 与收窄的 setter
+# 0127 - 从二进制恢复访问级别：`public`、`internal`、`fileprivate` 与收窄的 setter
 
-- **状态**: In Progress
+- **状态**: Implemented
 - **作者**: JH
 - **创建日期**: 2026-12-28
-- **最后更新**: 2026-12-28
+- **最后更新**: 2026-12-29
 - **所属愿景**: 无
 - **关联提案**: [0008](0008-interface-header-and-export-status-annotations.md)（`// not exported` 标注，本提案不改它）；[0016](0016-exported-only-interface.md)、[0083](0083-exported-only-marking-mode.md)（按导出过滤与标记模式）；[0024](0024-exported-declaration-flag.md)（类型与协议的 `ExportStatus`，本提案的类型级判断建立在它之上）；[0025](0025-key-path-component-and-property-descriptor.md)（property descriptor 的结构与发出条件）
 - **实现分支 / PR**: `feature/access-level-recovery`，从 `next` 切
@@ -502,3 +502,4 @@ C1. **检查点：拿苹果框架对答案**（已完成） —— 依赖：步�
 | 2026-12-28 | 批准步骤 6 | 用户看过简报批准，含「由外层限定的成员也写一行」 |
 | 2026-12-28 | 默认实现只剩别人的 witness 符号时，不看 witness 的遵循类型 | 链接器把默认实现的桩与遵循类型的 witness 合并。核对 SwiftUICore 时发现，私有类型的 witness 让公开协议的 `displayPadding` 印成「由外层限定」 |
 | 2026-12-28 | `SwiftSymbols` 不再导入没有声明的 `MachOFoundation` | 只有旧编译目录里留着这个模块时才编得过，全新的目录与 CI 会失败 |
+| 2026-12-29 | 状态改为 Implemented，编号取 0127 | 用户看过新输出，批准直接收尾并推送 `next`，不发版。维护说明与术语已随实现写好，使用说明在 README 与插件 skill 里，不另写指南；没有新术语 |
