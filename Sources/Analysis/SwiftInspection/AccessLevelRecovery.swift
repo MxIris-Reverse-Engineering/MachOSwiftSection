@@ -155,8 +155,10 @@ extension AccessLevelRecovery {
     /// selector. That they are not exported then says nothing.
     ///
     /// `nil` when the image holds no evidence: a protocol witness, whose
-    /// symbol names the requirement and not the implementation, a member of
-    /// a private or local type, and a deinitializer, which takes no level.
+    /// symbol names the requirement and not the implementation, the thunk a
+    /// module built with library evolution makes of a default implementation,
+    /// which is named after the requirement too, a member of a private or
+    /// local type, and a deinitializer, which takes no level.
     package func accessLevel(
         ofMember node: NodeReference,
         reachedThrough symbolNames: [String],
@@ -164,7 +166,7 @@ extension AccessLevelRecovery {
     ) -> Answer? {
         guard node.children.first?.kind != .protocolWitness,
               let declaration = node.memberDeclaration,
-              let contextNode = declaration.children.first,
+              let contextNode = declaration.children.first, contextNode.kind != .protocol,
               !DescriptorExportVerdict.isPrivateOrLocal(contextNode)
         else { return nil }
         switch declaration.children.dropFirst().first(where: { $0.kind == .privateDeclName || $0.kind == .localDeclName })?.kind {
