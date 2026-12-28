@@ -1,0 +1,382 @@
+# Draft - 从二进制恢复访问级别：`public`、`internal`、`fileprivate` 与收窄的 setter
+
+- **状态**: Accepted
+- **作者**: JH
+- **创建日期**: 2026-12-28
+- **最后更新**: 2026-12-28
+- **所属愿景**: 无
+- **关联提案**: [0008](0008-interface-header-and-export-status-annotations.md)（`// not exported` 标注，本提案不改它）；[0016](0016-exported-only-interface.md)、[0083](0083-exported-only-marking-mode.md)（按导出过滤与标记模式）；[0024](0024-exported-declaration-flag.md)（类型与协议的 `ExportStatus`，本提案的类型级判断建立在它之上）；[0025](0025-key-path-component-and-property-descriptor.md)（property descriptor 的结构与发出条件）
+- **实现分支 / PR**: `feature/access-level-recovery`，从 `next` 切
+- **配套文档**: 待定 —— 落地时登记实现说明 / 使用指南的链接
+- **网页版**: 同目录同名的 `.html`
+
+## 摘要
+
+`swift-section interface` 与 `dump` 新增 `--emit-access-levels`，默认关闭。打开后，interface 在类型、协议、成员与全局声明前写出访问级别关键字；只知道「不公开」、或 setter 比属性更窄的，在上面加一行注释。dump 用注释写出级别和依据。结果同时存进声明模型，RuntimeViewer 等宿主直接读。
+
+`public` 是上限：`package` 与 `@usableFromInline internal` 在二进制里和它没有区别。
+
+## 动机
+
+- **interface 现在看不出一个声明能不能从外面用。** 私有的、内部的、公开的成员并排印出，写法完全一样。读系统框架时，最想先知道的就是哪些能调。
+- **现有的两个选项只回答导出与否。** `--emit-export-status` 给不导出的成员加 `// not exported`，`--exported-only` 把它们滤掉；都不区分 `internal` 和 `private`，存储属性没有访问器符号时干脆不表态（`SwiftDeclarationPrinter+Headers.swift:711` 一带的注释写明了）。
+- **文档把话说过了头。** `InterfaceHeader.swift:191` 印在每份文件头里的「internal vs fileprivate 不可恢复」、术语表的「`internal`/`fileprivate`/`private` 不可恢复」、`ExportedOnlyInterfaceFiltering.md:10` 都与本次实测不符：私有鉴别符与导出表合起来就能分开这几级。
+
+## 前期调研
+
+编译器源码在 `/Volumes/SwiftProjects/swift-project/swift`；实测用 Swift 6.4（Xcode 27.2），机器是 JHs-Mac-Studio-Ultra。
+
+### 编译器怎么处理访问级别
+
+- **级别先被归并再变成链接属性。** `lib/SIL/IR/SIL.cpp:36` 的 `getDeclLinkage`：`public` 与 `open` 得到同一种，`package` 另有一种但到 LLVM 层与 `public` 相同（`lib/IRGen/GenDecl.cpp:2365`），`internal` 是 hidden，`fileprivate` 与 `private` 都是 private。
+- **`private` 在此之前已经当成 `fileprivate`。** `lib/AST/Decl.cpp:5350` 的 `getEffectiveAccess` 把 `Private` 直接改成 `FilePrivate`；`@usableFromInline` 改成 `Public`；`-enable-testing` 把 `internal` 抬成 `Public` 或 `Open`；成员的级别不超过外层类型的。
+- **私有鉴别符只在最外层的私有声明上。** `lib/AST/Decl.cpp:3885` 的 `isOutermostPrivateOrFilePrivateScope`：私有类型里面的成员没有自己的鉴别符。
+- **property descriptor 的条件**是 getter 的链接属性属于公开或 `package`（`lib/SIL/IR/SIL.cpp:479`）。协议要求、覆写、全局变量、`~Copyable` 类型的属性、`mutating get`、带 `inout` 或函数类型下标参数的下标都不发。
+- **没开 library evolution 的 `open` 类，全部方法符号都导出**，`private` 的也一样（`lib/SIL/IR/SILDeclRef.cpp:1853` 的 `getSubclassScope`）。method descriptor（`Tq`）仍按声明自己的级别给链接属性（`lib/IRGen/Linking.cpp:661`），不受影响。
+- **`@_spi` 不进二进制。** 代码生成里只有 `lib/IRGen/TBDGen.cpp` 写 SDK 的 API 清单时读它。
+
+### 探针实测
+
+一个覆盖各级别的库，六种容器、二十多个成员，用五种方式编译。E 是导出，P 是「曾是 private external」（即 hidden），L 是普通本地符号，`*` 表示名字带私有鉴别符。取 `-Onone` 的一部分：
+
+| 成员 | 结构体 getter | 开放类 getter | 开放类 `Tq` | property descriptor |
+|---|---|---|---|---|
+| `public` / `package` / `@usableFromInline` | E | E | E | 有，E |
+| `internal` | P | E | P | 无 |
+| `fileprivate` / `private` | L`*` | E`*` | L`*` | 无 |
+| `public private(set)` 的 setter | P | E | L | — |
+| `public internal(set)` 的 setter | P | E | P | — |
+
+- `public`、`package`、`@usableFromInline` 三种在任何编译方式下，留下的符号种类与可见性都一样。`open` 与 `public` 在开了 library evolution 时也一样。
+- 加 `@_spi` 与不加的同样声明，符号集合相同，二进制里搜不到 SPI 组名。SPI 在源码里本来就写着 `public`，所以印成 `public` 不算错，只是恢复不出 `@_spi`。
+- **优化后，不公开的存储属性在结构体里一个符号都不剩**，`internal` 与 `private` 就分不开。类的存储属性还有字段偏移符号 `Wvd`，`fileprivate` 的带鉴别符。
+- `-enable-testing` 编出来的库，`internal` 的导出与 property descriptor 都和 `public` 相同，看不出来。
+- 链接器用导出清单把 `public` 藏起来时（`-exported_symbols_list`，带不带 `-dead_strip` 都试过），`public` 的函数与 `internal` 的一样是 P，但 **property descriptor 仍在**，`internal` 的没有。
+
+### 拿苹果框架对答案
+
+用 `swift-symbolgraph-extract` 取 SDK 的公开接口作标准答案，对照同一 SDK 的 `.tbd`。七个框架：Combine、Charts、SwiftData、StoreKit、TipKit、WidgetKit、SwiftUICore。
+
+- **公开属性几乎都有 property descriptor**：2,249 个有导出符号的公开属性与下标里，2,230 个有（99.2%）。缺的 19 个是 `mutating get`、`override` 和下标。另有约 70 个公开属性在二进制里没有符号，是 `@export(implementation)`、`@backDeployed` 之类只编进调用方的。
+- **少数公开类型不导出描述符**：SwiftUICore 的 344 个公开类型里有 8 个，例如 `Color.ResolvedHDR`、`Edge.Corner`。原因没有查证，推测与上一条相同。镜像里若有它们的描述符，会被印成 `internal`。
+- **反过来不成立**：导出的 8,896 个 property descriptor 里只有 2,230 个（25%）在公开接口里，SwiftUICore 是 992 / 6,734（15%）。其余是 SPI、`package` 或 `@usableFromInline`。
+- **系统框架很少藏导出**：macOS 27.2 缓存里，有 property descriptor 却不导出的，Foundation 76 个（导出 2,920 个），SwiftUICore、SwiftUI、Combine 都是 0。Foundation 另有 101 个 dispatch thunk 不导出。
+- **本地符号有没有留下，按镜像不同**：同一份缓存里 Foundation、Combine、SwiftUICore、SwiftUI 留着，AppKit、WidgetKit、Charts 剥掉了。剥掉以后，不公开的成员没有名字，只剩字段记录与类型描述符。
+
+### 现有代码可以直接用的
+
+- `ExportStatus`（`Model/ExportStatus.swift`）已经为每个类型与协议算好「导出 / 不导出 / 不判断」，包括没有本地符号的镜像。
+- `SwiftSymbolIndexStore` 能按名字问导出（`isExported(name:in:)`）、问有没有这个符号（`containsSymbol(named:in:)`）、按种类取全部符号（`symbols(of:in:)`）。property descriptor 的名字等于 getter 的名字把结尾的 `g` 换成 `pMV`，静态属性是 `gZ` 换成 `pZMV`，都不用新建索引。
+- `SwiftVisibilityOption` 是标记模式的开关表，RuntimeViewer 靠它切换显示而不重新打印。
+
+## 提议方案
+
+### 四种结果，加上「不标」
+
+| 结果 | 含义 | interface 的写法 |
+|---|---|---|
+| `public` | 模块外可见：`public`、`open`、`package`、`@usableFromInline` 之一 | `public` |
+| `internal` | 模块内可见 | `internal` |
+| `fileprivate` | 文件内可见：`fileprivate` 或 `private` | `fileprivate`。对 `private` 的声明它范围更大，照着写总能编过 |
+| `nonpublic` | 不公开，分不出是哪级 | 不加关键字，上一行 `// access: not public (internal, fileprivate or private)` |
+| 没有结果 | 没有依据，或语法上不能写 | 什么都不加 |
+
+`nonpublic` 与「没有结果」必须分开：前者是结论，后者是没有判断。
+
+### 判断一个成员
+
+从上往下，先命中先用：
+
+1. **不判断的**：协议要求、枚举 case、`deinit`、关联类型；私有类型或局部类型里的成员（没有自己的依据，外层已经说明了可见范围）；镜像没有导出信息。
+2. 自己的名字带私有鉴别符 → `fileprivate`。存储属性看访问器或 `Wvd` 符号的名字。
+3. 属性或下标有 property descriptor 符号 → `public`，**不管它导不导出**。
+4. 类成员有 method descriptor 符号：它或 dispatch thunk 导出 → `public`；都不导出 → 第 6 条，**不看方法本体的符号**，因为没开 library evolution 的 `open` 类会把所有本体导出。
+5. 其余成员，自己的任一符号导出 → `public`。
+6. 有符号而都不导出 → `internal`；镜像藏了导出、而这个成员又不是属性或类方法的 → `nonpublic`。
+7. 存储属性一个访问器符号都没有 → `nonpublic`：公开的存储属性总有导出的 getter。
+
+`override` 与 `@objc` 成员只接受肯定的依据（第 2 至 5 条），落到第 6 条时不标。它们经父类的 thunk 或 `objc_msgSend` 就能到达，自己的符号不导出说明不了问题；这与 `// not exported` 的豁免一致。
+
+### 判断类型与协议
+
+建立在 `ExportStatus` 上：`exported` → `public`；名字带私有鉴别符 → `fileprivate`；`notExported` → `internal`，镜像藏了导出时 → `nonpublic`；其余几种不判断的状态、局部类型、C 导入类型 → 不标。extension 头不标，因为它的级别不进二进制，里面的成员各标各的。
+
+### 「镜像藏了导出」怎么认
+
+镜像里只要有一个 property descriptor 或 dispatch thunk 符号存在却不导出，就算藏了。这两种符号编译器只给模块外可见的声明发，不导出只能是链接器做的。
+
+### 收窄的 setter
+
+属性判为 `public`，而 setter 有依据表明不公开时，上一行加 `// setter: not public`。依据是下面任一条：它是存储的 `var`、而 setter 符号不导出或不存在；它有 setter 符号而不导出；类里 getter 有 method descriptor，setter 的没有或不导出。只读的计算属性不加。
+
+### 两种输出
+
+- **interface**：关键字写在 attribute 之后、其余修饰词之前（`@objc public final class`、`public static func`）。
+- **dump**：成员行是符号的名字而不是声明，所以一律用注释，并写出依据，例如 `// access: public (property descriptor)`、`// access: internal (symbol not exported)`。
+
+关键字与注释都包在新的 `printAccessLevel` 开关里，标记模式下宿主可以随时切换。`--emit-header` 的文件头随之改写：打开本选项时说明 `public` 的含义与 `-enable-testing` 的误判，关闭时不再说 `internal` 与 `fileprivate` 不可恢复。
+
+### 没问就定的假设
+
+- 选项名 `--emit-access-levels`，interface 与 dump 同名，不提供「只标不公开的」之类的变体。
+- 判断在索引阶段无条件算好，不随选项开关，与 `ExportStatus` 一样。
+- 藏了导出的镜像里，非类函数与类型宁可印 `nonpublic`，也不冒险印 `internal`。
+
+### 非目标
+
+- **不区分 `public`、`open`、`package`、`@usableFromInline`**：二进制里没有区别。
+- **不恢复 `@_spi`**：同上，只有对照 SDK 才知道。
+- **不区分 `private` 与 `fileprivate`**：编译器在生成代码前就合并了。
+- **不改 `--emit-export-status` 与 `--exported-only`**：它们说的是导出表的事实，与访问级别是两件事。
+- **不在 diff、snapshot、evolution 里报告级别变化**：要给快照加字段、升格式版本，单独做。
+
+## 改动地图
+
+| 文件 / 类型 | 动作 | 改什么 | 为什么 | 步骤 |
+|---|---|---|---|---|
+| `Sources/Declaration/SwiftDeclaration/Model/RecoveredAccessLevel.swift` · `RecoveredAccessLevel` | 新增 | 四个 case 的公开枚举 | 模型与宿主共用的结果 | 1 |
+| `Sources/Declaration/SwiftDeclaration/Indexing/Building/AccessLevelRecovery.swift` · `AccessLevelRecovery`、`AccessLevelEvidence` | 新增 | 按符号名判断的规则与依据，`package` | 索引与 dump 用同一套规则 | 1 |
+| `Sources/Symbols/SwiftSymbols/SwiftSymbolIndexStore.swift` | 修改 | `package func hidesDeclarationsVisibleOutsideTheModule(in:)`，每个镜像算一次 | 判断「镜像藏了导出」 | 1 |
+| `Sources/TestSupport/SwiftSectionTestingSupport/AccessLevelFixture.swift` | 新增 | 现场编译的探针库，四种编译方式 | 真值写在成员的名字里 | 1 |
+| `Tests/SwiftIndexingTests/AccessLevelRecoveryTests.swift` | 新增 | 规则与模型的测试 | — | 1、2 |
+| `Model/Members/` 的 `FunctionDefinition`、`VariableDefinition`、`SubscriptDefinition`、`FieldDefinition` | 修改 | 加 `accessLevel`，后三个再加 `setterAccessLevel` | 打印器与宿主读取 | 2 |
+| `Model/Definitions/` 的 `TypeDefinition`、`ProtocolDefinition`、`ObjCProtocolDefinition` | 修改 | 加 `accessLevel` | 同上 | 2 |
+| `Sources/Declaration/SwiftDeclaration/Indexing/TypeDefinition/TypeDefinition+AccessLevels.swift` | 新增 | 索引的最后一步之一，在 `orderedMembers` 建好之前 | `orderedMembers` 复制成员的值 | 2 |
+| `Indexing/TypeDefinition/TypeDefinition+Indexing.swift`、`Indexing/ExtensionDefinition/ExtensionDefinition+Indexing.swift` | 修改 | 调用上一行 | extension 的成员同样要标 | 2 |
+| `Sources/Declaration/SwiftIndexing/SwiftDeclarationIndexer.swift` | 修改 | 全局变量与函数建好时填 `accessLevel` | 全局声明不归任何类型 | 2 |
+| `Sources/Output/SwiftDeclarationRendering/SwiftVisibilityOption.swift` | 修改 | 加 `printAccessLevel` | 标记模式的开关 | 3 |
+| `StructuredComment+Factories.swift`、`AnnotationRegionKind+SwiftComments.swift`、`DeclarationRenderConfiguration.swift` | 修改 | 两种新注释的工厂、区域种类、dump 的配置项 | 注释必须经工厂构造，否则 `CommentConstructionScanTests` 红 | 3、4 |
+| `Sources/Output/SwiftPrinting/SwiftDeclarationPrintConfiguration.swift` | 修改 | 加 `printAccessLevel` | 打印开关 | 3 |
+| `SwiftDeclarationPrinter.swift`、`+Headers`、`+Members`、`+ObjCProtocols`、`+ObservableMacro`、`+PropertyWrapperSynthesis`、`+ObjCImplementation`；`NodePrintables/MemberDeclarationNodePrintable.swift` | 修改 | 在修饰词之前写关键字，在声明上一行写注释 | 每条印声明的路径都要经过 | 3 |
+| `Sources/Output/SwiftPrinting/InterfaceHeader.swift` | 修改 | 文件头的说明随选项变化，去掉过头的说法 | 现在的说法与事实不符 | 3 |
+| `Sources/Commands/SwiftSectionKit/Swift/InterfaceRequest.swift`、`Sources/Executables/swift-section/Commands/InterfaceCommand.swift` | 修改 | `emitsAccessLevels` 与 `--emit-access-levels` | 命令行入口 | 3 |
+| `Tests/SwiftInterfaceTests/AccessLevelInterfaceTests.swift` | 新增 | interface 输出的测试 | — | 3 |
+| `Sources/Output/SwiftDump/Dumper/` 的 `StructDumper`、`EnumDumper`、`ClassDumper`、`ProtocolDumper`、`SwiftDeclaredObjCProtocolDumper`、`ObjCImplementationClassDumper` | 修改 | 声明头、字段与成员行的注释 | dump 直接读描述符，不经声明模型 | 4 |
+| `DumpRequest.swift`、`DumpCommand.swift` | 修改 | 同 interface | 命令行入口 | 4 |
+| `Tests/SwiftDumpTests/AccessLevelDumpTests.swift` | 新增 | dump 输出的测试 | — | 4 |
+| `Documentations/Internal/Modules/SwiftDeclaration.md`、`InterfaceHeaderAndExportStatusAnnotations.md`、`ExportedOnlyInterfaceFiltering.md`、`DiffableInterfacePlan.md`、`Glossary.md`、`Roadmaps/2026-04-13-swiftinterface-dump-improvements.md`（L-16） | 修改 | 写明规则，改正「不可恢复」 | 与事实一致 | 5 |
+| `README.md`、`AgentPlugins/swift-section/skills/swift-section-cli/SKILL.md`、`ProjectEvolutionLog.md` | 修改 | 新选项、`public` 的含义、账本一节 | 命令行改动同批更新 skill | 5 |
+
+## 架构图
+
+```text
+SwiftSymbols/
+~ SwiftSymbolIndexStore              + does the linker hide visible declarations?
+        |
+        v
+SwiftDeclaration/
+  Model/
++   RecoveredAccessLevel             public | internal | fileprivate | nonpublic
+~   Function/Variable/Subscript/FieldDefinition   + accessLevel, setterAccessLevel
+~   Type/Protocol/ObjCProtocolDefinition          + accessLevel  (from ExportStatus)
+  Indexing/
++   AccessLevelRecovery              the rules, by symbol name
++   TypeDefinition+AccessLevels      fills the members before orderedMembers
+        |                                   \
+        v                                    \
+SwiftPrinting/                                SwiftDump/
+~ SwiftDeclarationPrinter  keyword, comment   ~ *Dumper   comment with evidence
+~ InterfaceHeader          what public means  (asks AccessLevelRecovery directly)
+        |                                    /
+        v                                   v
+SwiftSectionKit/   ~ InterfaceRequest   ~ DumpRequest      emitsAccessLevels
+swift-section      ~ interface          ~ dump             --emit-access-levels
+```
+
+一个成员的判断流程：
+
+```text
+member
+  |-- requirement, case, deinit, inside a private type ----------> no answer
+  |-- private discriminator in its own name ---------------------> fileprivate
+  |-- property descriptor symbol, exported or not ---------------> public
+  |-- method descriptor symbol?
+  |       |-- it or the dispatch thunk exported -----------------> public
+  |       `-- neither ----------------------------.
+  |-- any symbol of its own exported -------------|--------------> public
+  |-- symbols, none exported <--------------------'
+  |       |-- override or @objc ---------------------------------> no answer
+  |       |-- image hides exports, neither property nor method --> nonpublic
+  |       `-- otherwise -----------------------------------------> internal
+  `-- stored property without accessor symbols ------------------> nonpublic
+```
+
+## 界面原型图
+
+无：没有图形界面，只有命令行输出，样例见详细设计。
+
+## 详细设计
+
+### 公开接口
+
+```swift
+/// How far a declaration can be seen, as far as the binary tells.
+public enum RecoveredAccessLevel: Sendable, Hashable {
+    /// Outside its module. `open`, `package` and `@usableFromInline internal`
+    /// leave the same traces as `public`, and `@_spi` leaves none.
+    case `public`
+
+    /// Inside its module.
+    case `internal`
+
+    /// Inside its file. The compiler treats `private` as `fileprivate`.
+    case `fileprivate`
+
+    /// Not outside its module; nothing tells `internal` from `fileprivate`.
+    case nonpublic
+}
+
+extension VariableDefinition {   // stored properties of the types they extend here
+    /// `nil` when the binary holds no evidence, or the declaration cannot spell a level.
+    public var accessLevel: RecoveredAccessLevel?
+
+    /// The setter's level where it is narrower than the property's, or `nil`.
+    public var setterAccessLevel: RecoveredAccessLevel?
+}
+```
+
+`setterAccessLevel` 这一版只会是 `nil` 或 `.nonpublic`。用枚举而不是布尔值，是因为类的 setter 将来能分出 `internal` 与 `fileprivate`（见后续项），到时接口不用变。
+
+### 规则的入口
+
+```swift
+/// The access level a declaration's symbols support, by the rules of the
+/// proposal `access-level-recovery`.
+package struct AccessLevelRecovery {
+    package init(symbolIndexStore: SwiftSymbolIndexStore, in machO: some MachORepresentableWithCache)
+
+    package struct Answer: Sendable, Hashable {
+        package let level: RecoveredAccessLevel
+        package let evidence: AccessLevelEvidence
+    }
+
+    package func function(named symbolName: String, node: NodeReference, acceptsPositiveEvidenceOnly: Bool) -> Answer?
+    package func property(accessors: [Accessor], node: NodeReference, acceptsPositiveEvidenceOnly: Bool) -> Answer?
+    package func storedProperty(_ field: FieldDefinition, in typeNode: NodeReference) -> Answer?
+    package func setter(of accessors: [Accessor], isStoredVariable: Bool) -> Answer?
+    package func nominalType(status: ExportStatus, node: NodeReference) -> Answer?
+}
+
+package enum AccessLevelEvidence: Sendable, Hashable {
+    case privateDiscriminator
+    case propertyDescriptor
+    case methodDescriptor
+    case exportedSymbol
+    case symbolNotExported
+    case noAccessorSymbol
+}
+```
+
+### 样例输出
+
+`swift-section interface --emit-access-levels`，探针库的一部分：
+
+```swift
+public final class PublicFinalClass {
+    public final var publicStored: Swift.Int
+    // setter: not public
+    public final var publicPrivateSet: Swift.Int
+    internal final var internalStored: Swift.Int
+    fileprivate final var privateStored: Swift.Int
+    public func publicMethod()
+}
+
+public struct PublicStruct {
+    public var publicStored: Swift.Int
+    // access: not public (internal, fileprivate or private)
+    var internalStored: Swift.Int
+}
+```
+
+`swift-section dump --emit-access-levels` 的成员行：
+
+```text
+    // access: public (exported symbol)
+    Access.PublicStruct.publicMethod() -> ()
+    // access: internal (symbol not exported)
+    Access.PublicStruct.internalMethod() -> ()
+```
+
+## 影响
+
+### 源码兼容性（source compatibility）
+
+纯新增。`SwiftDeclarationPrintConfiguration`、`InterfaceRequest`、`DumpRequest` 的新参数都有默认值；成员模型多出的属性不进现有的构造器。默认输出逐字节不变。
+
+唯一要留意的是 `SwiftVisibilityOption` 多一个 case：对它写了穷举 `switch` 的宿主要补一支。
+
+### 下游影响
+
+- **RuntimeViewer**：不改也能编。要显示访问级别，读 `accessLevel`，或打开 `printAccessLevel`。
+- **其余下游**（MachOKitUI、swift-decompiler、Machina）：不受影响。
+
+## 落地步骤
+
+1. **规则与探针夹具** —— 改动地图第 1–5 行
+   - 依赖：无
+   - 行为：
+     - `aDeclarationVisibleOutsideTheModuleIsPublic`（`public`、`open`、`package`、`@usableFromInline`）
+     - `anUnexportedSymbolIsInternal`、`aPrivateDiscriminatorIsFileprivate`
+     - `aHiddenPropertyDescriptorStillMeansPublic`（导出清单把它藏起来）
+     - `membersOfAnOpenClassAreJudgedByTheirMethodDescriptors`（没开 library evolution）
+     - `aFunctionOfAnImageHidingExportsIsNonpublic`
+     - `aPublicStoredLetHasAnExportedGetter`（第 7 条规则的前提，探针只验证过 `var`）
+   - 验收：四种编译方式的探针库上跑 `swift test --filter AccessLevelRecoveryTests --skip IntegrationTests` → 退出码 0，且每个成员的结果与它名字里写的级别一致
+   - 证据：
+2. **写进声明模型** —— 改动地图第 6–10 行
+   - 依赖：步骤 1
+   - 行为：
+     - `everyMemberOfATypeCarriesItsLevel`、`extensionMembersCarryTheirOwnLevel`、`globalsCarryTheirLevel`
+     - `aMemberOfAPrivateTypeHasNoAnswer`、`aProtocolRequirementHasNoAnswer`
+     - `anOverrideWithoutEvidenceHasNoAnswer`
+     - `aStoredVariableWithoutAnExportedSetterNarrowsIt`、`aGetOnlyPropertyHasNoSetterLevel`
+   - 验收：同上筛选通过；对 macOS 27.2 缓存的 SwiftUICore 各跑三次 `interface`，改动前后取最小耗时 → 变慢不超过 3%
+   - 证据：
+3. **interface 与命令行** —— 改动地图第 11–17 行
+   - 依赖：步骤 2
+   - 行为：
+     - `theLevelStandsBeforeEveryOtherModifier`
+     - `aNonpublicDeclarationIsCommentedInsteadOfSpelled`、`aNarrowedSetterIsCommented`
+     - `requirementsCasesAndExtensionHeadersTakeNoKeyword`
+     - `theOptionOffPrintsWhatItPrintedBefore`
+     - `aMarkedPrintKeepsTheLevelInItsOwnRegion`
+     - `theHeaderSaysWhatPublicMeans`
+   - 验收：`swift-section interface --emit-access-levels` 跑探针库 → 输出与详细设计的样例一致；不带选项时，Combine 与 SwiftUICore 的输出与改动前逐字节相同
+   - 证据：
+4. **dump** —— 改动地图第 18–20 行
+   - 依赖：步骤 1；注释工厂与区域种类依赖步骤 3
+   - 行为：`everyMemberLineNamesItsEvidence`、`fieldsAndHeadersNameTheirEvidence`、`theOptionOffDumpsWhatItDumpedBefore`
+   - 验收：`swift-section dump --emit-access-levels` 跑探针库 → 每条级别与步骤 3 的 interface 一致；不带选项时输出不变
+   - 证据：
+
+C1. **检查点：拿苹果框架对答案** —— 依赖：步骤 3、4
+   - 验收：对 Combine、SwiftData、SwiftUICore（macOS 27.2 缓存）跑 `interface --emit-access-levels`，与 SDK 的 symbol graph 逐个比 → 公开接口里、在 `.tbd` 有导出符号的声明，没有一个印成 `internal`、`fileprivate` 或 `nonpublic`；没有导出符号的单独列出并说明原因；印成 `public` 而不在公开接口里的列出数量
+   - 证据：
+5. **文档** —— 改动地图最后两行
+   - 依赖：检查点 C1
+   - 行为：无（只改文档）
+   - 验收：`grep` 仓库里「不可恢复」与 `internal vs fileprivate` 的说法 → 只剩历史记录；skill 里提到的选项都在 `--help` 里
+   - 证据：
+
+## 实测结果
+
+实现后填写。
+
+## 后续项
+
+- **对照 SDK 区分公开接口与 SPI**：系统框架可以拿 `.swiftinterface` 比，把 `public` 收窄成「公开接口里有」。数据在 swift-type-indexing，跨仓库，单独做。
+- **在 diff 与 evolution 里报告级别变化**：`internal` 变 `public` 是有用的消息，要给快照加字段。
+- **类的 setter 分出 `internal(set)` 与 `private(set)`**：看 setter 的 method descriptor 是不是「曾是 private external」。这个标记（`N_PEXT`）现在的符号表行没有保存，要改 MachOKitExtensions。
+- **`open`**：别的镜像里有它的子类或覆写，就能证明是 `open`。这是跨镜像的单向证据，`TypeRelationships` 里有数据。
+
+## 决策日志
+
+| 日期 | 变更 | 说明 |
+|------|------|------|
+| 2026-12-28 | Created as Draft | 起因是想知道访问控制能否恢复：私有声明带鉴别符，公开属性似乎都有 property descriptor。实测两条线索都成立，但后者只说明模块外可见 |
+| 2026-12-28 | 显示用关键字，存疑处加注释 | 用户选定。否了全部用注释（多出大量行）与只标不公开的（分不清「公开」和「没有依据」） |
+| 2026-12-28 | 结果从三种改成四种 | 优化后的结构体里，不公开的存储属性没有任何符号，只能判断到「不公开」 |
+| 2026-12-28 | property descriptor 只看有没有，不看导不导出 | 链接器藏掉导出时它仍在；Foundation 有 76 个这样的属性 |
+| 2026-12-28 | `private` 印成 `fileprivate` | 二进制里两者没有区别，`fileprivate` 范围更大，照写总能编过 |
+| 2026-12-28 | Accepted | 用户批准，开始实现 |
+| 2026-12-28 | 可选工序 | 用了带验收，没用独立方案对比；小实验在提案之前的调研里已经做完 |
