@@ -226,7 +226,7 @@ public struct StaticLayoutCalculator<MachO: MachOSwiftSectionRepresentableWithCa
         let environment = environment.augmented(
             withRequirementFacts: ClassBoundGenericParameterAnalysis.layoutFacts(of: descriptor, in: image, imageUniverse: imageUniverse)
         )
-        let records = try descriptor.fieldDescriptor(in: image.machO.context).records(in: image.machO.context)
+        let records = try resolver.fieldRecords(of: .struct(descriptor), in: image)
         let structural = try accumulateFieldLayout(
             records: records,
             startOffset: 0,
@@ -328,7 +328,8 @@ public struct StaticLayoutCalculator<MachO: MachOSwiftSectionRepresentableWithCa
 
     /// The `__swift5_builtin` whole-type layout of a foreign (C-imported)
     /// struct, keyed by its demangled qualified name in the image that carries
-    /// the descriptor. `nil` when the image embeds no builtin record for it.
+    /// the descriptor, or else in any other image in scope. `nil` when none
+    /// embeds a builtin record for it.
     private func foreignBuiltinLayout(of descriptor: StructDescriptor, in image: ImageReference<MachO>) -> StaticTypeLayout? {
         guard
             let node = try? SymbolicDemangler.demangleContext(
@@ -338,6 +339,7 @@ public struct StaticLayoutCalculator<MachO: MachOSwiftSectionRepresentableWithCa
             let qualifiedTypeName = LayoutTypeNaming.nominalQualifiedName(of: node)
         else { return nil }
         return image.builtinLayoutIndex.layout(forTypeName: qualifiedTypeName)
+            ?? imageUniverse.recordedLayout(ofImportedTypeNamed: qualifiedTypeName)
     }
 
     // MARK: - Class
@@ -353,7 +355,7 @@ public struct StaticLayoutCalculator<MachO: MachOSwiftSectionRepresentableWithCa
         let environment = environment.augmented(
             withRequirementFacts: ClassBoundGenericParameterAnalysis.layoutFacts(of: descriptor, in: image, imageUniverse: imageUniverse)
         )
-        let records = try descriptor.fieldDescriptor(in: image.machO.context).records(in: image.machO.context)
+        let records = try resolver.fieldRecords(of: .class(descriptor), in: image)
         do {
             let start = try resolver.superclassStartLayout(of: descriptor, in: image, environment: environment)
             // The maximum own-field alignment drives the ObjC ivar-slide

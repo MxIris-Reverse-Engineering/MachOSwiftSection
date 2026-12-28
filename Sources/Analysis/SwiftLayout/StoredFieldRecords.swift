@@ -174,7 +174,9 @@ extension StaticTypeLayoutResolver {
             || resolved.image.builtinLayoutIndex.layout(forTypeName: qualifiedTypeName) != nil
         guard !resolved.descriptor.typeContextDescriptor.hasForeignMetadataInitialization else {
             // A C type, whose fields and cases do not tell its layout.
-            guard hasRecordOfItsOwn else { throw ExtraInhabitantError.importedType(qualifiedTypeName: qualifiedTypeName) }
+            guard hasRecordOfItsOwn || imageUniverse.recordedLayout(ofImportedTypeNamed: qualifiedTypeName) != nil else {
+                throw ExtraInhabitantError.importedType(qualifiedTypeName: qualifiedTypeName)
+            }
             return []
         }
         // Of an enum with several payloads no byte is named but the tag byte behind

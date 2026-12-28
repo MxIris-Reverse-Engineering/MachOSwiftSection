@@ -64,6 +64,10 @@ extension StaticTypeLayoutResolver {
             if let definingBuiltinLayout = resolved.image.builtinLayoutIndex.layout(forTypeName: qualifiedTypeName) {
                 return definingBuiltinLayout
             }
+            if enumDescriptor.hasForeignMetadataInitialization,
+               let importedTypeLayout = self.imageUniverse.recordedLayout(ofImportedTypeNamed: qualifiedTypeName) {
+                return importedTypeLayout
+            }
             return try self.computeEnumLayout(enumDescriptor, node: node, in: resolved.image, environment: environment)
         }
         if environment.isEmpty {
@@ -89,6 +93,9 @@ extension StaticTypeLayoutResolver {
         let payloadCaseCount = descriptor.numberOfPayloadCases
         let emptyCaseCount = descriptor.numberOfEmptyCases
         if payloadCaseCount == 0 {
+            // An `@objc` enum has no records either, but a layout record, and is
+            // as large as its raw value: with neither, this may be one.
+            if emptyCaseCount > 0 { try requireFieldRecords(of: .enum(descriptor), in: image) }
             return Self.noPayloadEnumLayout(emptyCaseCount: emptyCaseCount)
         }
         if payloadCaseCount == 1 {
@@ -210,8 +217,7 @@ extension StaticTypeLayoutResolver {
         var isBitwiseTakable = true
         var isBitwiseBorrowable = true
         var isAddressableForDependencies = false
-        let records = try descriptor.fieldDescriptor(in: image.machO.context).records(in: image.machO.context)
-        for record in records {
+        for record in try fieldRecords(of: .enum(descriptor), in: image) {
             let isIndirect = record.layout.flags.contains(.isIndirectCase)
             let mangledTypeName = try record.mangledTypeName(in: image.machO.context)
             guard isIndirect || !mangledTypeName.isEmpty else { continue } // empty case
@@ -298,7 +304,7 @@ extension StaticTypeLayoutResolver {
         environment: GenericArgumentEnvironment
     ) throws -> SinglePayload {
         let context = image.machO.context
-        for record in try descriptor.fieldDescriptor(in: context).records(in: context) {
+        for record in try fieldRecords(of: .enum(descriptor), in: image) {
             if record.layout.flags.contains(.isIndirectCase) { return .indirect }
             let mangledTypeName = try record.mangledTypeName(in: context)
             guard !mangledTypeName.isEmpty else { continue }
@@ -412,7 +418,7 @@ extension StaticTypeLayoutResolver {
         }
         // Attach the source-level case names (field records store payload
         // cases first, then empty cases — the projections' tag order).
-        if let records = try? descriptor.fieldDescriptor(in: image.machO.context).records(in: image.machO.context),
+        if let records = try? fieldRecords(of: .enum(descriptor), in: image),
            let declaredCaseNames = try? records.map({ try $0.fieldName(in: image.machO.context) }) {
             return layoutResult.attachingDeclaredCaseNames(declaredCaseNames)
         }

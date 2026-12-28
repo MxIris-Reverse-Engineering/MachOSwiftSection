@@ -624,6 +624,10 @@ final class StaticTypeLayoutResolver<MachO: MachOSwiftSectionRepresentableWithCa
             if let definingBuiltinLayout = resolved.image.builtinLayoutIndex.layout(forTypeName: qualifiedTypeName) {
                 return definingBuiltinLayout
             }
+            if structDescriptor.hasForeignMetadataInitialization,
+               let importedTypeLayout = self.imageUniverse.recordedLayout(ofImportedTypeNamed: qualifiedTypeName) {
+                return importedTypeLayout
+            }
             return try self.computeStructLayout(structDescriptor, in: resolved.image, environment: environment).asStaticTypeLayout()
         }
         if environment.isEmpty {
@@ -715,7 +719,7 @@ final class StaticTypeLayoutResolver<MachO: MachOSwiftSectionRepresentableWithCa
         let environment = environment.augmented(
             withRequirementFacts: ClassBoundGenericParameterAnalysis.layoutFacts(of: descriptor, in: image, imageUniverse: imageUniverse)
         )
-        let fieldLayouts = try fieldLayouts(ofFieldDescriptorOwner: descriptor, in: image, environment: environment)
+        let fieldLayouts = try fieldLayouts(of: .struct(descriptor), in: image, environment: environment)
         return try BasicLayout.computeOrUnknown(startOffset: 0, startAlignmentMask: 0, fieldLayouts: fieldLayouts)
     }
 
@@ -742,7 +746,17 @@ final class StaticTypeLayoutResolver<MachO: MachOSwiftSectionRepresentableWithCa
             withRequirementFacts: ClassBoundGenericParameterAnalysis.layoutFacts(of: descriptor, in: image, imageUniverse: imageUniverse)
         )
         let start = try superclassStartLayout(of: descriptor, in: image, environment: environment)
-        let fieldLayouts = try fieldLayouts(ofFieldDescriptorOwner: descriptor, in: image, environment: environment)
+        let fieldLayouts: [StaticTypeLayout]
+        do {
+            fieldLayouts = try self.fieldLayouts(of: .class(descriptor), in: image, environment: environment)
+        } catch let error as LayoutResolutionError {
+            // Where the instance ends, which is all a subclass asks for, the
+            // class object tells without the fields.
+            guard case .unknown(.fieldRecordsUnavailable) = error,
+                  let instanceSize = instanceSizeInClassObject(of: descriptor, in: image)
+            else { throw error }
+            return try BasicLayout.computeOrUnknown(startOffset: instanceSize, startAlignmentMask: start.alignmentMask, fieldLayouts: [])
+        }
         let startOffset = classFieldStartOffset(
             of: descriptor,
             in: image,
@@ -754,6 +768,14 @@ final class StaticTypeLayoutResolver<MachO: MachOSwiftSectionRepresentableWithCa
             startAlignmentMask: start.alignmentMask,
             fieldLayouts: fieldLayouts
         )
+    }
+
+    /// The instance size in the class object of a class, or `nil` for a class
+    /// that has none in `__objc_classlist`: a generic one, one with generic
+    /// ancestry or one with a resilient superclass.
+    private func instanceSizeInClassObject(of descriptor: ClassDescriptor, in image: ImageReference<MachO>) -> Int? {
+        SwiftClassObjectIndex.shared.runtimeNamesByClassDescriptorOffset(in: image.machO)[descriptor.offset]
+            .flatMap { image.objCClassInstanceSizesByBareName[$0]?.instanceSize }
     }
 
     /// The start offset of a class's own field block, following the runtime's
@@ -887,15 +909,46 @@ final class StaticTypeLayoutResolver<MachO: MachOSwiftSectionRepresentableWithCa
 
     // MARK: - Shared field reading
 
-    /// Reads a struct/class field descriptor and resolves every field's layout
-    /// in declaration order.
+    /// Throws `unknown` for a type whose fields or cases its image does not
+    /// record (`-disable-reflection-metadata`).
+    ///
+    /// The descriptor's pointer to the records is null then, and following it
+    /// all the same lands in the descriptor itself, which reads like a type
+    /// without fields: a struct took no room and the fields behind it were
+    /// placed too low, with nothing to tell.
+    func requireFieldRecords(of typeDescriptor: TypeContextDescriptorWrapper, in image: ImageReference<MachO>) throws {
+        let descriptor = typeDescriptor.typeContextDescriptor
+        guard descriptor.layout.fieldDescriptor.relativeOffset == 0 else { return }
+        // A struct or class still counts its fields, and none are none — but for
+        // a `@_rawLayout` struct, which has storage and no field, and a C type,
+        // whose storage Swift need not see.
+        let declaredFieldCount = typeDescriptor.struct?.numFields ?? typeDescriptor.class?.numFields
+        if declaredFieldCount == 0, !descriptor.layout.flags.hasInvertibleProtocols, !descriptor.hasForeignMetadataInitialization { return }
+        guard
+            let node = try? SymbolicDemangler.demangleContext(for: typeDescriptor.asContextDescriptorWrapper, in: image.machO.context),
+            let qualifiedTypeName = LayoutTypeNaming.nominalQualifiedName(of: node)
+        else {
+            throw LayoutResolutionError.unknown(.demangleFailure)
+        }
+        throw LayoutResolutionError.unknown(.fieldRecordsUnavailable(qualifiedTypeName: qualifiedTypeName))
+    }
+
+    /// The records of a type's fields or cases, in declaration order. Throws
+    /// `unknown` when its image has none (``requireFieldRecords(of:in:)``).
+    func fieldRecords(of typeDescriptor: TypeContextDescriptorWrapper, in image: ImageReference<MachO>) throws -> [FieldRecord] {
+        try requireFieldRecords(of: typeDescriptor, in: image)
+        let context = image.machO.context
+        return try typeDescriptor.typeContextDescriptor.fieldDescriptor(in: context).records(in: context)
+    }
+
+    /// Resolves the layout of every field of a struct or class, in declaration
+    /// order.
     private func fieldLayouts(
-        ofFieldDescriptorOwner descriptor: some TypeContextDescriptorProtocol,
+        of typeDescriptor: TypeContextDescriptorWrapper,
         in image: ImageReference<MachO>,
         environment: GenericArgumentEnvironment = .empty
     ) throws -> [StaticTypeLayout] {
-        let fieldDescriptor = try descriptor.fieldDescriptor(in: image.machO.context)
-        let records = try fieldDescriptor.records(in: image.machO.context)
+        let records = try fieldRecords(of: typeDescriptor, in: image)
         var fieldLayouts: [StaticTypeLayout] = []
         fieldLayouts.reserveCapacity(records.count)
         for record in records {
