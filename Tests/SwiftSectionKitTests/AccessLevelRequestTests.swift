@@ -33,14 +33,16 @@ struct AccessLevelRequestTests {
         var typeName: String?
         var comment: String?
         for line in output.split(separator: "\n") {
+            // The dump writes a type's whole path and private discriminator.
             let text = line.trimmingCharacters(in: .whitespaces)
+                .replacing(#/\((\w+) in [^)]*\)/#) { $0.output.1 }
             if let level = text.firstMatch(of: #/^// access: (not public|\w+)/#)?.output.1 {
                 comment = String(level)
                 continue
             }
             if text.hasPrefix("//") { continue }
             defer { comment = nil }
-            if let match = text.firstMatch(of: #/^(?:(public|internal|fileprivate) )?(?:final )?(?:struct|class|enum) (?:AccessLevelFixture\.)?\(?(\w+)/#) {
+            if let match = text.firstMatch(of: #/^(?:(public|internal|fileprivate) )?(?:final )?(?:struct|class|enum) (?:\w+\.)*(\w+)/#) {
                 typeName = String(match.output.2)
                 levels[String(match.output.2)] = match.output.1.map(String.init) ?? comment ?? "none"
             } else if text.hasPrefix("extension ") || text.contains("protocol ") {

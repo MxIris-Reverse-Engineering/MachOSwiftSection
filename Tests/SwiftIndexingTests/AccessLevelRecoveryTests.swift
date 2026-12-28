@@ -203,7 +203,9 @@ struct AccessLevelRecoveryTests {
         #expect(levels["OverridingClass.internalMethod"] == .some(nil))
         #expect(SwiftSymbolIndexStore.shared.isExported(name: "_$s18AccessLevelFixture15OverridingClassC14internalMethodyyF", in: machO) == true)
         // Exported as well, and without a method descriptor to go by.
-        #expect(SwiftSymbolIndexStore.shared.isExported(name: "_$s18AccessLevelFixture9ObjCClassC18unjudgedObjCMethodyyF", in: machO) == true)
+        let objcMethodSymbol = try #require(SwiftSymbolIndexStore.shared.symbols(of: .function, in: machO).first { $0.demangledNode.first(of: .function)?.identifier == "unjudgedObjCMethod" })
+        #expect(SwiftSymbolIndexStore.shared.isExported(name: objcMethodSymbol.name, in: machO) == true)
+        #expect(!SwiftSymbolIndexStore.shared.containsSymbol(named: objcMethodSymbol.name + "Tq", in: machO))
         #expect(levels["ObjCClass.unjudgedObjCMethod"] == .some(nil))
         #expect(levels["ObjCClass.unjudgedObjCStored"] == .some(nil))
         #expect(levels["ObjCClass.publicObjCStored"] == .some(.public))

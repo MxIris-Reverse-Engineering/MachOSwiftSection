@@ -25,7 +25,7 @@ struct AccessLevelSpecializationTests {
             try definition.index(in: machO)
             try specialized.index(in: machO)
 
-            #expect(specialized.typeName.name.contains("Int"), "\(build)")
+            #expect(specialized.typeName.name(using: .default) == "AccessLevelFixture.PublicBox<Swift.Int>", "\(build)")
             #expect(specialized.accessLevel == .public, "\(build)")
             #expect(specialized.fields.map(\.name) == ["publicValue", "internalValue", "publicInternalSetValue"], "\(build)")
             #expect(specialized.fields.map(\.accessLevel) == [.public, build == .stripped ? .nonpublic : .internal, .public], "\(build)")
