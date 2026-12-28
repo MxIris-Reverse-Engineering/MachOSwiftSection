@@ -304,6 +304,32 @@ public final class SwiftSymbolIndexStore: @unchecked Sendable {
             return hides
         }
 
+        @Mutex
+        private var knownModulesDeclaringTypes: Set<String>?
+
+        /// The modules whose types and protocols this image declares: its own,
+        /// and any linked into it. A symbol of another module's declaration is
+        /// a copy the compiler put here, as it does for every
+        /// `@_alwaysEmitIntoClient` function an image calls.
+        var modulesDeclaringTypes: Set<String> {
+            if let known = _knownModulesDeclaringTypes.withLockUnchecked({ $0 }) {
+                return known
+            }
+            var modules: Set<String> = []
+            for kind in [Node.Kind.nominalTypeDescriptor, .protocolDescriptor] {
+                for row in symbolRowsByKind[kind] ?? [] {
+                    guard let rootNodeIndex = rootNodeIndexByTableRow[Int(row)] else { continue }
+                    var node = nodeStore.reference(at: rootNodeIndex)
+                    while node.kind != .module, let firstChild = node.children.first {
+                        node = firstChild
+                    }
+                    if node.kind == .module, let name = node.text { modules.insert(name) }
+                }
+            }
+            _knownModulesDeclaringTypes.withLockUnchecked { $0 = modules }
+            return modules
+        }
+
         /// Whether the dispatch thunk at `row` calls a protocol requirement
         /// rather than a class's method: the context of the declaration it
         /// wraps, at the end of the tree's first children.

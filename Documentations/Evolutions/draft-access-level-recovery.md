@@ -96,7 +96,7 @@
 6. 有符号而都不导出 → `internal`。镜像藏了导出时，只有实例属性、以及开了 library evolution 的类的 vtable 方法仍是 `internal`（它们若公开，必有第 3、4 条的痕迹），其余 → `nonpublic`。
 7. 存储属性一个访问器符号都没有：看类留下的字段偏移符号（`Wvd`）或 `~Copyable` 类型属性的 `read` 访问器，照第 2 至 6 条判断；连它们也没有 → `nonpublic`，因为公开的存储属性总有导出的 getter。
 
-`override` 与 `@objc` 成员只接受肯定的依据（第 2 至 5 条），落到第 6 条时不标。它们经父类的 thunk 或 `objc_msgSend` 就能到达，自己的符号不导出说明不了问题；这与 `// not exported` 的豁免一致。覆写没有自己的 method descriptor，所以在把方法本体全部导出的类里，本体导出也不算它的依据；同一个类里有一个「本体导出、method descriptor 不导出」的方法，就是这样的类。
+`override`、`@objc` 成员与别的模块的声明只接受肯定的依据（第 2 至 5 条），落到第 6 条时不标。前两种经父类的 thunk 或 `objc_msgSend` 就能到达，自己的符号不导出说明不了问题；这与 `// not exported` 的豁免一致。后一种是编译器把 `@_alwaysEmitIntoClient` 的函数体复制进来的，复制品从不导出，原函数却是公开的；镜像没有声明那个模块的任何类型，就这样认。覆写没有自己的 method descriptor，所以在把方法本体全部导出的类里，本体导出也不算它的依据；同一个类里有一个「本体导出、method descriptor 不导出」的方法，就是这样的类。
 
 ### 判断类型与协议
 
@@ -211,7 +211,7 @@ member
   |       `-- neither ----------------------------.
   |-- any symbol of its own exported -------------|--------------> public
   |-- symbols, none exported <--------------------'
-  |       |-- override or @objc ---------------------------------> no answer
+  |       |-- override, @objc, or copied from another module ----> no answer
   |       |-- image hides exports, and public would leave none --> nonpublic
   |       `-- otherwise -----------------------------------------> internal
   `-- stored property without accessor symbols
@@ -415,4 +415,5 @@ C1. **检查点：拿苹果框架对答案** —— 依赖：步骤 3、4
 | 2026-12-28 | 协议要求的 dispatch thunk 不算「藏了导出」 | `internal` 协议也有；算进去会把 Combine 这样的镜像判成藏了导出 |
 | 2026-12-28 | 一个 Swift 符号都不导出的镜像也算藏了导出 | App 主程序如此，不导出不能证明是 `internal` |
 | 2026-12-28 | 覆写在导出全部本体的类里不拿本体当证据 | 覆写没有自己的 method descriptor，没开 library evolution 的 `open` 类连 `private` 的本体也导出 |
+| 2026-12-28 | 别的模块的函数不下否定结论 | 拿 Combine 对答案时发现，标准库的 `withTaskCancellationHandler` 被印成 `internal`：`@_alwaysEmitIntoClient` 的函数体会复制进调用方，复制品不导出 |
 | 2026-12-28 | 没有访问器的存储属性再看 `Wvd` 与 `read` | 类优化后仍留着字段偏移符号，能分出 `internal` 与 `fileprivate` |

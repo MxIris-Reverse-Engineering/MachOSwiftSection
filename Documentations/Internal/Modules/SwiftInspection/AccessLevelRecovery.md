@@ -30,7 +30,8 @@
 
 - **`override` 与 `@objc`**（`isReachedThroughAnotherDeclaration`）：它们经父类的 thunk 或 `objc_msgSend` 到达，自己的符号不导出说明不了问题。
 - **覆写所在的类把方法本体全部导出时**（`bodyIsExportedRegardless`）：覆写没有自己的 `Tq`，本体导出也不能算依据。同一个类里有一个「本体导出、`Tq` 不导出」的方法就能认出来，见 `exportsEveryMethodBody(ofClassWithEntryPoints:)`。
-- **协议 witness**：符号写的是协议要求的名字，不是实现的。
+- **协议 witness**：符号写的是协议要求的名字，不是实现的。遵循 extension 里的 `==`、`hash(into:)` 因此没有级别。
+- **别的模块的声明**：编译器把 `@_alwaysEmitIntoClient` 的函数复制进每个调用它的镜像，复制品从不导出，原函数却是公开的（Combine 里有 `Swift.withTaskCancellationHandler`）。镜像没有声明那个模块的任何类型，就算是复制来的（`SymbolExportLookup.isForeign(moduleNamed:)`）。
 
 ## 镜像藏了导出
 

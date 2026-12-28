@@ -163,6 +163,7 @@ extension AccessLevelRecovery {
             }
         }
         guard !traits.contains(.isReachedThroughAnotherDeclaration),
+              !isCopiedFromAnotherModule(declaredIn: contextNode),
               entryPoints.contains(where: { isInImage($0.symbolName) })
         else { return nil }
 
@@ -177,6 +178,20 @@ extension AccessLevelRecovery {
             symbols.hasDispatchThunks && entryPoints.contains(where: entersThroughVTable)
         }
         return Answer(wouldLeaveATrace ? .internal : .nonpublic, .symbolNotExported)
+    }
+
+    /// Whether the declaration belongs to a module this image does not
+    /// declare: the compiler copies an `@_alwaysEmitIntoClient` function into
+    /// every image that calls it and exports none of the copies, however
+    /// public the function is.
+    private func isCopiedFromAnotherModule(declaredIn contextNode: NodeReference) -> Bool {
+        // An extension's first child is the module that declares it.
+        var node = contextNode
+        while node.kind != .module, let firstChild = node.children.first {
+            node = firstChild
+        }
+        guard node.kind == .module, let moduleName = node.text else { return false }
+        return symbols.isForeign(moduleNamed: moduleName)
     }
 
     /// The level of a stored property none of whose accessors the member

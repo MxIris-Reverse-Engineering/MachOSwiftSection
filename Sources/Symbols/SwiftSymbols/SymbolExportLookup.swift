@@ -38,6 +38,13 @@ package struct SymbolExportLookup: Sendable {
         storage.symbolRowsByKind[.dispatchThunk]?.isEmpty == false
     }
 
+    /// Whether a symbol of a declaration of this module may be a copy of
+    /// another image's: the image declares types, and none in this module.
+    package func isForeign(moduleNamed name: String) -> Bool {
+        let modules = storage.modulesDeclaringTypes
+        return !modules.isEmpty && !modules.contains(name)
+    }
+
     package func presence(ofSymbolNamed name: String) -> SymbolPresence {
         guard let row = storage.symbolTable.row(forName: name) else {
             return storage.exportFacts.isExported(name: name, in: storage.symbolTable) == true ? .exported : .absent

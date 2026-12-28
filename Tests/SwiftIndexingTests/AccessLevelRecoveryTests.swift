@@ -170,6 +170,16 @@ struct AccessLevelRecoveryTests {
         }
     }
 
+    /// An array literal calls `Swift._finalizeUninitializedArray`, which the
+    /// compiler copies into the image that uses it: public, and not exported.
+    @Test func aFunctionCopiedFromAnotherModuleIsNotCalledInternal() async throws {
+        let machO = try AccessLevelFixture.machOFile(.resilient)
+        let copy = try #require(SwiftSymbolIndexStore.shared.symbols(of: .function, in: machO).first { $0.demangledNode.first(of: .identifier)?.text == "_finalizeUninitializedArray" })
+        #expect(SwiftSymbolIndexStore.shared.isExported(name: copy.name, in: machO) == false)
+        let levels = try await Self.levels(of: .resilient)
+        #expect(levels["_finalizeUninitializedArray"] == .some(nil))
+    }
+
     // MARK: Without library evolution
 
     /// An `open` class of such a module exports every method body, so only
