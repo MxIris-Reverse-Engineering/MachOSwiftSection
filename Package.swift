@@ -926,6 +926,7 @@ extension Target {
             .product(name: "OrderedCollections", package: "swift-collections"),
             .product(name: "ObjCIndexing", package: "MachOObjCSection"),
             .product(.Demangling),
+            .product(.MachOKit),
             .product(.MachOFoundation),
             .target(.SwiftSymbols),
             .target(.MachOSwiftSection),

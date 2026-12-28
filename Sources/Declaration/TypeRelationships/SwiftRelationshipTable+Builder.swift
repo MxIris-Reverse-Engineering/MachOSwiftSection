@@ -18,6 +18,7 @@ extension SwiftRelationshipTable.Builder {
         try recordConformances(of: indexer)
         try recordRefinedProtocols(of: indexer)
         try recordObjCFacts(of: indexer)
+        try recordExtendedTypes(of: indexer)
     }
 
     // MARK: - Declarations
@@ -125,6 +126,37 @@ extension SwiftRelationshipTable.Builder {
             }
         }
     }
+
+    // MARK: - Extended Types
+
+    /// A type the image only extends stands in no relationship here, and is
+    /// one the image refers to all the same: it can be asked about by name.
+    private mutating func recordExtendedTypes(of indexer: SwiftDeclarationIndexer<some MachOSwiftSectionRepresentableWithCache>) throws {
+        for extensionName in indexer.typeExtensionDefinitions.keys {
+            try Task.checkCancellation()
+            if let typeName = extensionName.typeName {
+                _ = conformingType(named: typeName)
+            }
+        }
+        for extensionName in indexer.protocolExtensionDefinitions.keys {
+            try Task.checkCancellation()
+            guard let protocolName = extensionName.protocolName else { continue }
+            if let runtimeName = Self.objcProtocolName(of: protocolName.node) {
+                referencedObjCProtocolNames.insert(runtimeName)
+            } else {
+                _ = relatedType(kind: .swiftProtocol, node: protocolName.node)
+            }
+        }
+    }
+
+    /// The runtime name of a protocol imported from Objective-C.
+    private static func objcProtocolName(of node: some DemanglingNode) -> String? {
+        let declarationNode = declarationNode(ofTypeNamedBy: node)
+        guard declarationNode.kind == .protocol, isImportedFromC(typeDeclaredBy: declarationNode) else { return nil }
+        return ownName(ofTypeDeclaredBy: declarationNode)
+    }
+
+    // MARK: - Conforming Types
 
     private mutating func conformingType(named typeName: TypeName) -> RelatedType {
         if let objcClassName = NodeTypeNaming.objCClassBareName(of: typeName.node.materialize()) {

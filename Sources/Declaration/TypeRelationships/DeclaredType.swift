@@ -74,11 +74,10 @@ extension RelationshipGraph {
                 if let counterpart {
                     listedObjCClassNames.insert(counterpart.name)
                 }
-                let objcSideName = tables.swiftTable?.objcSideName(ofSwiftClassNamed: type.name)
                 return DeclaredType(
                     type: type,
                     counterpart: counterpart,
-                    categoryNames: categoryNames(ofClassKnownBy: [objcSideName].compactMap(\.self) + Self.classSymbols(ofClassNamed: type.name)),
+                    categoryNames: categoryNames(ofClassKnownBy: objcNames(ofClass: type)),
                     children: children
                 )
             case .swiftProtocol:
