@@ -133,6 +133,8 @@ identical code folding 会把许多 conformance 内容相同的 witness 实现�
 
 同一趟还记下镜像**有没有 local Swift 符号**（`hasLocalSwiftSymbols(in:)`，取自 `.swift` 表的 `hasLocalSymbols`，提案 [0081-evolution-unobservable-presence](../../../Evolutions/0081-evolution-unobservable-presence.md)）：收到的 Swift 符号里只要有一个 `N_EXT` 位为 0（`NlistProtocol.isLocal`，调试用的 STABS 条目不算）就是 `true`。被剥掉 local 符号的镜像——macOS 13.0–14.8 dyld shared cache 里的 SwiftUI——只剩导出的 Swift 名字，非导出的声明在这里根本没有名字，evolution 与 diff 据此把它们记为看不见而不是删除。判据不能用 `!isExternal`：导出符号同样过得了那道过滤。
 
+**按名字问很多次用 `SymbolExportLookup`**（`exportLookup(in:)`）：它拿着镜像的 `Storage`，对一个名字答「没有这个符号 / 有但不导出 / 导出」（`SymbolPresence`）。`hidesVisibleDeclarations` 说链接器有没有藏掉编译器给模块外看的东西：有 property descriptor 或类方法的 dispatch thunk 存在却不导出，或者一个 Swift 符号都不导出。协议要求的 dispatch thunk 不算，开了 library evolution 的模块给 `internal` 协议也发。两者都给访问级别的恢复用，见 [`AccessLevelRecovery`](../SwiftInspection/AccessLevelRecovery.md)。`storedPropertySymbols(for:node:in:)` 给出一个类型留下的字段偏移符号与 `read` 访问器。
+
 ## `_symbolic` 符号表
 
 编译器给每条带 symbolic reference 的 mangled name 生成一个链接器去重用的符号（`_symbolic ` / `_default assoc type ` 开头），名字里按引用顺序写出每个被引用者的完整 mangling。`SwiftSymbolTableRouting` 把它们分进采集的 `.symbolicMangling` 表，存为 `Storage.symbolicManglingSymbolTable`——同一个 `SymbolTable` 结构、同样的名字来源与偏移换算，但**不进任何索引**：`symbols(for:in:)`、`containsSymbol(named:)`、导出事实都看不到它们，这些名字也从不 demangle。唯一的出口是 `symbolicManglingSymbols(in:)`（`SymbolicManglingSymbols`，按名字找位置的集合；名字的拆分在 `SymbolicManglingSymbolName`），解码在 SwiftInspection 的 [`SymbolicManglingIndex`](../SwiftInspection/SymbolicManglingIndex.md)：它要读 mangled name 的字节，本模块够不到 ABI 模型。

@@ -4175,6 +4175,19 @@
 - **关联文档**：[`StaticTypeLayoutResolver`](Modules/SwiftLayout/StaticTypeLayoutResolver.md#没有字段记录的类型)。
 - **对应版本**：0.30.0 之后，未发版
 
+## 从二进制恢复访问级别
+
+- **时间段**：2026-12-28，`feature/access-level-recovery`。在 JHs-Mac-Studio 上写，在 JHs-Mac-Studio-Ultra 上测。提案 [访问级别恢复](../Evolutions/draft-access-level-recovery.md)。
+- **动机**：interface 看不出哪些声明能从外面用；文档一直说 `public` 以下的级别恢复不出来，实测不是这样。
+- **关键决策**：
+  - **四种结果，外加没有结果**：`public`、`internal`、`fileprivate`、只知道不公开的 `nonpublic`；没有依据是 `nil`，不与 `nonpublic` 混在一起。`public` 是上限，`package` 与 `@usableFromInline` 分不开，`@_spi` 不留痕迹。
+  - **property descriptor 只看有没有**：链接器会藏掉导出，符号还在。
+  - **类成员只看 method descriptor**：没开 library evolution 的 `open` 类连 `private` 方法的本体都导出。
+  - **规则放在 `SwiftInspection`**：dump 不依赖声明模型，两边问同一套规则，说法不会不一致。
+- **落地模块**：`SwiftSymbols`（`SymbolExportLookup`、`hidesVisibleDeclarations`、字段偏移与 `read` 访问器的索引）、`SwiftInspection`（`AccessLevelRecovery`、`RecoveredAccessLevel`、从 `ExportStatus` 搬来的 `DescriptorExportVerdict`）、`SwiftDeclaration` 与 `SwiftIndexing`（各定义的 `accessLevel`、`setterAccessLevel`）、`SwiftPrinting`、`SwiftDump`、`SwiftSectionKit` 与 `swift-section`（`--emit-access-levels`）。
+- **文档**：新增 [AccessLevelRecovery](Modules/SwiftInspection/AccessLevelRecovery.md)；改正 roadmap 的 L-16、术语表、两份导出状态的说明与 interface 文件头里「不可恢复」的说法；README 与插件 skill。新术语：恢复的访问级别。
+- **对应版本**：0.30.0 之后，未发版
+
 ## 维护约定
 
 1. **每个非平凡批次结束时必须在本文追加/更新一节**（新工作弧新增一节；延续既有弧则在该节
