@@ -132,7 +132,7 @@ struct AccessLevelInterfaceTests {
                     return !content.hasPrefix("// access:") && !content.hasPrefix("// setter:")
                 }
                 .joined(separator: "\n")
-                .replacing(/\b(public|internal|fileprivate) /, with: "")
+                .replacing(#/\b(public|internal|fileprivate) /#, with: "")
             #expect(stripped == plain, "\(build)")
         }
     }
