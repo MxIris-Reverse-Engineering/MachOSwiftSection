@@ -5,6 +5,7 @@ import MachOFoundation
 @_spi(Internals) import Demangling
 @_spi(Internals) @testable import SwiftSymbols
 import MachOSwiftSection
+import OrderedCollections
 import SwiftInspection
 @_spi(Support) @testable import SwiftDeclaration
 @_spi(Support) @testable import SwiftIndexing
@@ -242,21 +243,27 @@ struct AccessLevelRecoveryTests {
 
     // MARK: The loaded image
 
+    /// Every type's functions and stored properties with their levels.
+    private static func memberLevels(in machO: some MachOSwiftSectionRepresentableWithCache) async throws -> [String: [String]] {
+        let indexer = SwiftDeclarationIndexer(in: machO)
+        try await indexer.prepare()
+        var result: [String: [String]] = [:]
+        for definition in indexer.allTypeDefinitions.values {
+            try definition.index(in: machO)
+            let functions = definition.functions.map { "\($0.name) \(String(describing: $0.accessLevel))" }.sorted()
+            let fields = definition.fields.map { "\($0.name) \(String(describing: $0.accessLevel)) \(String(describing: $0.setterAccessLevel))" }
+            result[definition.typeName.name] = functions + fields
+        }
+        return result
+    }
+
     @Test func aLoadedImageTellsTheSameLevels() async throws {
         let file = try AccessLevelFixture.machOFile(.resilient)
-        let handle = try #require(dlopen(file.url.path, RTLD_NOW | RTLD_LOCAL))
-        _ = handle
-        let image = try #require(MachOImage.images.first { $0.path == file.url.path })
-        let typeDefinitions = { (machO: some MachOSwiftSectionRepresentableWithCache) async throws -> [String: [String]] in
-            let indexer = SwiftDeclarationIndexer(in: machO)
-            try await indexer.prepare()
-            var result: [String: [String]] = [:]
-            for definition in indexer.allTypeDefinitions.values {
-                try definition.index(in: machO)
-                result[definition.typeName.name] = definition.functions.map { "\($0.name) \(String(describing: $0.accessLevel))" }.sorted() + definition.fields.map { "\($0.name) \(String(describing: $0.accessLevel)) \(String(describing: $0.setterAccessLevel))" }
-            }
-            return result
-        }
-        #expect(try await typeDefinitions(image) == typeDefinitions(file))
+        let path = try #require(file.url?.path)
+        try #require(dlopen(path, RTLD_NOW | RTLD_LOCAL) != nil)
+        let image = try #require(MachOImage.images.first { $0.path == path })
+        let levelsInImage = try await Self.memberLevels(in: image)
+        #expect(!levelsInImage.isEmpty)
+        #expect(try await levelsInImage == Self.memberLevels(in: file))
     }
 }
