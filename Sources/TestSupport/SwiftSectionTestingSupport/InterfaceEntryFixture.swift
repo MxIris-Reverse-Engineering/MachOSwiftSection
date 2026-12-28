@@ -55,6 +55,9 @@ package enum InterfaceEntryFixture {
     extension DescribingBase {
         public func describe() -> String { "base" }
     }
+    public protocol Describing: DescribingBase {
+        func describe() -> String
+    }
     extension String {
         public protocol GreetingInExtension: DescribingBase {
             func describe() -> String

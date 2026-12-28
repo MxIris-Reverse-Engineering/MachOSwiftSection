@@ -148,6 +148,13 @@ struct SwiftInterfaceEntryCatalogTests {
         #expect(Set(printedImplementations.map(ObjectIdentifier.init)).count == printedImplementations.count)
     }
 
+    @Test("the default implementation only a protocol's own indexing finds is there before anything prints", arguments: ["protocol \(moduleName).Describing", "protocol Swift.String.GreetingInExtension"])
+    func lateDefaultImplementations(entryDescription: String) async throws {
+        let catalog = try await Self.image().catalog
+        let entry = try #require(catalog.allEntries.first { $0.description == entryDescription }, "\(catalog.allEntries.map(\.description))")
+        #expect(catalog.definitions(of: entry).flatMap(\.printedExtensions).count == 1)
+    }
+
     // MARK: - Lookup
 
     @Test("the entries about a type are its own, then what the image adds to it, constrained extensions included")

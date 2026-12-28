@@ -33,7 +33,7 @@ RV 能只看一个类型：把它的声明、extension 与协议遵守一起印�
   - 只用分类采纳 Objective-C 协议、又没有别的遵守记录的类，单独成条目。
 - **一个条目印什么**：`printedDefinitions(for:)`（`RVS:958`）给出有序的五种定义（类型、协议、extension、`@objc` 协议、分类遵守）；协议的默认实现按 `printsDefaultImplementationExtensionsAfterDeclaration` 决定由打印器带出还是另外印。用户做的泛型特化不在索引器里，RV 按自己的缓存找。
 - **两处不一致**（步骤 1 在 Foundation、AppKit、SwiftUI、SwiftUICore 与 libswiftCore 上录基准时确认，macOS 26B131，两种读取器结果相同）
-  1. 声明在 extension 里的协议，它的默认实现要等索引过才齐（`SwiftInterfaceBuilder.indexedDefaultImplementationExtensions(of:)` 的注释写明了原因），RV 取定义时没有先索引，第一次看少一块。五个镜像里有两个协议如此，都在 SwiftUICore：`TextRenderer` 与 `CAFilterProvider`。
+  1. 协议的默认实现要等协议自己索引过才齐（`SwiftInterfaceBuilder.indexedDefaultImplementationExtensions(of:)` 的注释写明了原因），RV 取定义时没有先索引。顶层协议打印时由打印器先索引，文本不缺，打印之前列成员却缺；声明在 extension 里的协议连文本也缺一块。五个镜像里有两个协议的默认实现是后来才补上的，都在 SwiftUICore 的顶层：`TextRenderer` 与 `CAFilterProvider`；声明在 extension 里的那种只在 fixture 里造得出。
   2. 同一个嵌套类型有几条类型记录时，索引器把它挂到父类型下几次，父类型就印它几遍，整份 interface 也一样。只有 libswiftCore 有这样的类型，共 15 处，例如 `Dictionary.Iterator` 有五条记录。
   - 归组规则本身没有漏印：五个镜像里，整份 interface 印的每一块都有条目印它。
 - **成员地址现在怎么算**：RV 的 `memberAddresses(for:)`（`RVS:1163`）逐类收 `functions`、`staticFunctions`、`constructors`、`allocators`、变量与下标的每个 accessor，地址写成十六进制字符串。`MachORepresentableWithCache.address(forOffset:)`（MachOKitExtensions）给的就是没有加 slide 的虚拟地址，cache 里的镜像已经加回 shared region 起点，库里直接交出数值即可。
@@ -620,7 +620,7 @@ C3. **检查点：文本与成员互相找得到** —— 依赖：步骤 9、10
       - Objective-C 协议与没有导出的类型返回空
       - `hierarchy` 的输出不变
     - 验收：在整个系统缓存里找 `NSObject`、`SwiftUI.View` 与 `CALayer` → 都答对，每个不超过 5 秒
-    - 证据：
+    - 证据：`DeclaringImageTests` 全过。在 MacBook（26B131）的整个系统缓存里找：`NSObject` 在 `libobjc.A.dylib`，0.4 毫秒；`SwiftUI.View` 在 SwiftUICore，28 毫秒；`CALayer` 在 QuartzCore，18 毫秒。Foundation 重新导出的 `NSCachedURLResponse` 只答 CFNetwork
 
 13. **`interface --type`** —— `InterfaceRequest`、`InterfaceCommand`
     - 依赖：步骤 5

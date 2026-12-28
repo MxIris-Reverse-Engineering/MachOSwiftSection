@@ -4,6 +4,7 @@ import Foundation
 import MachOFoundation
 import SwiftSectionFixtureSupport
 @testable import SwiftSectionKit
+import SwiftSectionTestingSupport
 import Testing
 import TypeRelationships
 
@@ -63,6 +64,14 @@ struct MembersRequestTests {
         let result = try #require(try await Self.document(of: "Requiring").results.first)
         #expect(result.groups.map(\.title) == ["extension \(Self.moduleName).Requiring"])
         #expect(result.groups.first?.members.map(\.name) == ["defaulted()"])
+    }
+
+    @Test("the default implementation only a protocol's own indexing finds is listed")
+    func lateDefaultImplementations() async throws {
+        let output = RecordingOutput()
+        try await MembersRequest(typeName: "Describing", source: .file(path: InterfaceEntryFixture.libraryURL().path, architecture: nil), report: .json).run(output: output)
+        let document = try JSONDecoder().decode(MembersReportDocument.self, from: Data(output.printedProduct.utf8))
+        #expect(document.results.first?.groups.flatMap(\.members).map(\.name) == ["describe()"])
     }
 
     // MARK: - Names
