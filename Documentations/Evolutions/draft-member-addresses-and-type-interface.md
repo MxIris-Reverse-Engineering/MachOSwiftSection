@@ -463,8 +463,8 @@ SwiftUI.NSHostingView (Swift class)
   extension SwiftUI.NSHostingView: AppKit.NSUserInterfaceValidations
   0x1A2B3D120  func     validateUserInterfaceItem(_:)
 
-_TtC7SwiftUI13NSHostingView (Objective-C class)
-  0x1A2B3E000  method   -[_TtC7SwiftUI13NSHostingView layout]
+SwiftUI.NSHostingView<A> (Objective-C class)
+  0x1A2B3E000  method   -[SwiftUI.NSHostingView<A> layout]
 ```
 
 - JSON 的外层与 `relationships --json` 一致，有 `formatVersion` 与 `results`；每个结果有 `type` 与 `groups`，每组有标题与成员，成员带 `symbolName`。
