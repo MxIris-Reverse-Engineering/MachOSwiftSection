@@ -319,31 +319,13 @@ public final class SwiftInterfaceBuilder<MachO: MachOFieldLayoutRenderable>: Sen
         // one extension per category; no conformance record names them.
         await BlockList {
             for conformance in indexer.objcCategoryConformances {
-                if let visibility = printer.exportFilterVisibility(excluded: isExcludedByExportFilter(conformance)) {
-                    await printCatchedThrowing(
-                        dispatchingTo: eventDispatcher,
-                        context: .init(name: conformance.extendedTypeName.name, kind: .extension)
-                    ) {
-                        try await printer.printObjCCategoryConformance(conformance).visible(under: visibility)
-                    }
+                await printCatchedThrowing(
+                    dispatchingTo: eventDispatcher,
+                    context: .init(name: conformance.extendedTypeName.name, kind: .extension)
+                ) {
+                    try await printer.printDefinition(.objcCategoryConformance(conformance, isNotExported: indexer.isNotExported(conformance)))
                 }
             }
-        }
-    }
-
-    /// A category conformance on a class of this image the export filter
-    /// drops goes with it — when marking, into the same region. So does one
-    /// whose every protocol is a Swift-declared `@objc` protocol of this
-    /// image that is not exported (a private one; evolution proposal
-    /// `export-verdict-without-local-symbols`), as a Swift type's
-    /// conformance to a non-exported protocol does. One that adopts an
-    /// exported or unjudged protocol as well is kept whole.
-    private func isExcludedByExportFilter(_ conformance: ObjCCategoryConformance) -> Bool {
-        if let typeDefinition = indexer.allTypeDefinitions[conformance.extendedTypeName], printer.isExcludedByExportFilter(typeDefinition) {
-            return true
-        }
-        return !conformance.protocolNames.isEmpty && conformance.protocolNames.allSatisfy { protocolName in
-            indexer.objcProtocolDefinitions[protocolName].map { printer.isExcludedByExportFilter($0) } ?? false
         }
     }
 

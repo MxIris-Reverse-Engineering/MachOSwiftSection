@@ -91,7 +91,7 @@ extension SwiftDeclarationPrinter {
     /// when marking, whatever `printExportedDeclarationsOnly` says — a
     /// marked print records what the filter rules out instead of leaving it
     /// out (`exportFilterVisibility(excluded:)`).
-    var evaluatesExportFilter: Bool {
+    package var evaluatesExportFilter: Bool {
         configuration.printExportedDeclarationsOnly || configuration.marksOptionalContent
     }
 
