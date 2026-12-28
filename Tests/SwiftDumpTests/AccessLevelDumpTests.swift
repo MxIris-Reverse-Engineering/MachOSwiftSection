@@ -37,7 +37,8 @@ struct AccessLevelDumpTests {
 
     /// The line above the first one `matches` accepts.
     private static func line(above description: String, in lines: [String], where matches: (String) -> Bool) throws -> String {
-        let index = try #require(lines.firstIndex(where: matches), "no line for \(description)")
+        let firstIndex = lines.firstIndex(where: matches)
+        let index = try #require(firstIndex, "no line for \(description)")
         return index > 0 ? lines[index - 1] : ""
     }
 
