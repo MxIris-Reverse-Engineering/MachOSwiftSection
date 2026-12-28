@@ -4175,9 +4175,9 @@
 - **关联文档**：[`StaticTypeLayoutResolver`](Modules/SwiftLayout/StaticTypeLayoutResolver.md#没有字段记录的类型)。
 - **对应版本**：0.30.0 之后，未发版
 
-## 从二进制恢复访问级别
+## 191. 从二进制恢复访问级别
 
-- **时间段**：2026-12-28，`feature/access-level-recovery`。在 JHs-Mac-Studio 上写，在 JHs-Mac-Studio-Ultra 上测。提案 [访问级别恢复](../Evolutions/draft-access-level-recovery.md)。
+- **时间段**：2026-12-28 至 12-29，`feature/access-level-recovery`。在 JHs-Mac-Studio 上写，在 JHs-Mac-Studio-Ultra 上测；用户试用后在 Ultra 上改了没有标注的含义，最终代码在 JHs-Mac-Studio 上全量测试。提案 [0127](../Evolutions/0127-access-level-recovery.md)。
 - **动机**：interface 看不出哪些声明能从外面用；文档一直说 `public` 以下的级别恢复不出来，实测不是这样。
 - **关键决策**：
   - **六种结果，外加没有结果**：`public`、`internal`、`fileprivate`、只知道不公开的 `nonpublic`、范围由外层限定的 `limitedByEnclosingDeclaration`、没有依据的 `undetermined`；`nil` 只表示这里本来就不写级别。第一版把后三种情况都留空，用户试用后分不出，也容易当成 `internal`。`public` 是上限，`package` 与 `@usableFromInline` 分不开，`@_spi` 不留痕迹。
