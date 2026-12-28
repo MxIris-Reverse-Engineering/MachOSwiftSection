@@ -22,7 +22,8 @@ public struct MembersRequest: Sendable, Equatable {
     /// are listed.
     public var typeName: String
     public var source: MachOSource
-    /// Only members whose name contains it, ignoring case; `nil` lists all.
+    /// Only members whose name contains it, ignoring case; `nil` and an empty
+    /// string list all.
     public var memberName: String?
     public var report: MembersReport
     public var destination: ProductDestination
@@ -69,7 +70,7 @@ public struct MembersRequest: Sendable, Equatable {
             results += await self.results(for: foundType, in: lookup, printer: printer, machOFile: machOFile, output: output)
         }
         for result in results where result.groups.isEmpty {
-            let filterDescription = memberName.map { " whose name contains '\($0)'" } ?? ""
+            let filterDescription = memberNameFilter.map { " whose name contains '\($0)'" } ?? ""
             output.reportWarning("warning: \(imagePath.lastPathComponent) has no code of a member of \(result.type.qualifiedName)\(filterDescription)")
         }
 
@@ -90,11 +91,18 @@ public struct MembersRequest: Sendable, Equatable {
         output: some SwiftSectionOutput
     ) async -> [MembersReportDocument.Result] {
         var swiftGroups: [MembersReportDocument.Group] = []
-        for definition in foundType.entries.flatMap(lookup.catalog.definitions(of:)).flatMap(Self.blocks(of:)) {
+        for definition in foundType.entries.flatMap(lookup.catalog.definitions(of:)) {
             do {
-                let members = try definition.members(in: machOFile).filter { !$0.isRequirement }.map(MembersReportDocument.Member.init)
-                if let group = await group(titled: Self.title(of: definition, printer: printer), members: members) {
-                    swiftGroups.append(group)
+                // Its default implementations are complete only once it is
+                // indexed, and `members(in:)` is asked about those alone.
+                if case .protocol(let protocolDefinition) = definition {
+                    try protocolDefinition.index(in: machOFile)
+                }
+                for block in Self.blocks(of: definition) {
+                    let members = try block.members(in: machOFile).filter { !$0.isRequirement }.map(MembersReportDocument.Member.init)
+                    if let group = await group(titled: Self.title(of: block, printer: printer), members: members) {
+                        swiftGroups.append(group)
+                    }
                 }
             } catch {
                 output.reportWarning("warning: the members of \(definition.printingContext.name) could not be read: \(error)")
@@ -117,10 +125,15 @@ public struct MembersRequest: Sendable, Equatable {
         return resultsWithMembers.isEmpty ? Array(results.prefix(1)) : resultsWithMembers
     }
 
+    /// No string contains the empty one to `range(of:)`.
+    private var memberNameFilter: String? {
+        memberName.flatMap { $0.isEmpty ? nil : $0 }
+    }
+
     /// `nil` when nothing of the declaration is to be listed.
     private func group(titled title: String?, members: [MembersReportDocument.Member]) -> MembersReportDocument.Group? {
         let listedMembers = members.filter { member in
-            !member.implementations.isEmpty && (memberName.map { member.name.range(of: $0, options: .caseInsensitive) != nil } ?? true)
+            !member.implementations.isEmpty && (memberNameFilter.map { member.name.range(of: $0, options: .caseInsensitive) != nil } ?? true)
         }
         return listedMembers.isEmpty ? nil : MembersReportDocument.Group(title: title, members: listedMembers)
     }

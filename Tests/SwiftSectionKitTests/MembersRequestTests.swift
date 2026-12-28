@@ -2,6 +2,7 @@
 
 import Foundation
 import MachOFoundation
+import MachOSwiftSection
 import SwiftSectionFixtureSupport
 @testable import SwiftSectionKit
 import SwiftSectionTestingSupport
@@ -75,12 +76,35 @@ struct MembersRequestTests {
         #expect(symbolNames.contains { $0.hasPrefix("-[") }, "\(symbolNames)")
     }
 
-    @Test("the default implementation only a protocol's own indexing finds is listed")
+    @Test("the default implementation only a protocol's own indexing finds is listed", ExclusiveImageAccess(InterfaceEntryFixture.moduleName))
     func lateDefaultImplementations() async throws {
         let output = RecordingOutput()
         try await MembersRequest(typeName: "Describing", source: .file(path: InterfaceEntryFixture.libraryURL().path, architecture: nil), report: .json).run(output: output)
         let document = try JSONDecoder().decode(MembersReportDocument.self, from: Data(output.printedProduct.utf8))
         #expect(document.results.first?.groups.flatMap(\.members).map(\.name) == ["describe()"])
+    }
+
+    @Test("a type extended under several constraints has one result", arguments: [
+        ("Inner", ["innerMember()", "onlyForIntegers()"]),
+        ("Array", ["addedToEveryArray()", "addedToIntegerArrays()"]),
+    ])
+    func typeWithConstrainedExtensions(typeName: String, memberNames: [String]) async throws {
+        let results = try await Self.document(of: typeName).results
+        #expect(results.count == 1, "\(results.map(\.type))")
+        #expect(Set(results.flatMap(\.groups).flatMap(\.members).map(\.name)).isSuperset(of: memberNames))
+    }
+
+    @Test("a protocol that cannot be read is warned about, not passed off as one without members")
+    func damagedProtocol() async throws {
+        let library = try CompiledFixtureCopies.patchedCopy(of: MembersFixture.libraryURL()) { bytes, file in
+            let descriptor = try #require(try file.swift.protocolDescriptors.first { try $0.name(in: file.context) == "Requiring" })
+            // The names of its associated types, past the end of the file.
+            CompiledFixtureCopies.write(Int32.max, at: descriptor.offset + 20, in: &bytes)
+        }
+        let output = RecordingOutput()
+        try await MembersRequest(typeName: "Requiring", source: .file(path: library.path, architecture: nil)).run(output: output)
+        let messages = output.diagnostics.filter { $0.severity == .warning }.map(\.message)
+        #expect(messages.contains { $0.contains("could not be read") && $0.contains("Requiring") }, "\(messages)")
     }
 
     // MARK: - Names
@@ -134,6 +158,12 @@ struct MembersRequestTests {
     }
 
     // MARK: - Report
+
+    @Test("an empty member name lists every member")
+    func emptyMemberName() async throws {
+        let every = try await Self.document(of: "Plain")
+        #expect(try await Self.document(of: "Plain", memberName: "") == every)
+    }
 
     @Test("the text report has a line per function, its address and symbol the document's")
     func text() async throws {

@@ -99,10 +99,10 @@ RV 能只看一个类型：把它的声明、extension 与协议遵守一起印�
 | RV `SwiftDefinedObjCProtocols.swift` | 删除 | 由 MOS 回答 | 不留两份 | 8 |
 | RV `MemberAddressMatching.swift` | 修改 | 认得 `deinit` 两种实现，不当成变量 | 新增的种类 | 8 |
 | MSS `SwiftDeclarationPrintConfiguration.marksMembers`、`AnnotationRegionKind+Member.swift` | 新增 | 开关与 `AnnotationRegion.Kind.member(_:)` | 成员范围 | 9 |
-| MSS `SwiftDeclarationPrinter.swift`、`+Members.swift`、`+MemberRegions.swift`、`+ObservableMacro.swift` | 修改 / 新增 | 成员、字段、枚举 case、`deinit`、关联类型各包一层 | 同上 | 9 |
+| MSS `SwiftDeclarationPrinter.swift`、`+MemberRegions.swift`、`+Headers.swift`、`+ObjCImplementation.swift`、`+ObjCProtocols.swift` | 修改 / 新增 | 成员、字段、枚举 case、`deinit`、关联类型各包一层 | 同上 | 9 |
 | MOS `ObjCInterfaceBuilder`、`ObjCDump+SemanticString.swift`、`AnnotationRegion+ObjCMembers.swift` | 修改 / 新增 | `marksMembers`，方法、属性与实例变量各包一层 | 同上 | 10 |
 | MOS `ObjCRelationshipTable` | 修改 | 记下分类的名字与所属的类 | 类型列表要分类归属 | 11 |
-| MSS `SwiftRelationshipTable` | 修改 | 每个类型记父类型的位置 | 类型列表要嵌套 | 11 |
+| MSS `SwiftRelationshipTable`、`RelatedTypeCatalog`、`RelationshipGraph+Names.swift` | 修改 | 每个类型记父类型的位置；只被扩展的类型也记下、按名字找得到 | 类型列表要嵌套；`--type` 要找得到别的镜像的类型 | 11、13 |
 | MSS `Sources/Declaration/TypeRelationships/DeclaredType.swift` | 新增 | 一个镜像声明的类型 | 合并的类型列表 | 11 |
 | MSS `Sources/Declaration/TypeRelationships/RelatedType+DeclaringImage.swift` | 新增 | 按导出表找声明镜像 | 公开现成能力 | 12 |
 | MSS `RelationshipGraphLoader` | 修改 | 删掉私有的那份，改用上一行 | 不留两份 | 12 |
@@ -657,6 +657,8 @@ C3. **检查点：文本与成员互相找得到** —— 依赖：步骤 9、10
 
 - **RV 的全文搜索改用成员标记**：`RuntimeMemberDeclarationLocator` 按名字猜行号的那几百行可以删掉，重载与同名成员也不会再配错。要改语料的存法并重量内存，单独做。
 - **成员列表带上类的 initializer（`…fc`）**：声明模型的 `constructors` 从没有人填，子类调用的那个函数因此不在列表里，也不在 ABI 比较里。录基准时五个镜像都是 0 条。要先让索引收它，并想好 ABI 快照怎么变，单独做。
+- **带约束的 extension 里声明的类型，它的 extension 归回自己的条目**：符号与描述符对这种类型的写法不同，条目目录按写法比较，本镜像给它写的 extension 因此另成一条（RV 一直如此，整份 interface 不漏也不重）。改成按「同一声明」比较会动侧边栏的条目，单独做。
+- **RV 的 `callers` / `callees` 认带参数标签的目标**：文档以 `updateOutputs(at:)` 为例，实际按不带标签的名字比较，一律报找不到，改之前就这样。库现在给得出带标签的名字，线上消息要多带一个字段。
 - **成员带上签名**：名字之外给出整行声明，宿主就不必先打印接口。先看等着用的宿主需不需要。
 
 ## 决策日志
@@ -688,3 +690,5 @@ C3. **检查点：文本与成员互相找得到** —— 依赖：步骤 9、10
 | 2026-12-29 | initializer 的名字一律写 `init` | 模型里它没有名字，RV 的行原来是空串，按 `init` 过滤什么都找不到；这是原有行里唯一变了的字段 |
 | 2026-12-29 | 被换掉、又换算不成本镜像地址的 Objective-C 方法不带实现 | 地址是给调用方拿去用的；RV 原来给一行 `<invalid …>`，五个镜像的基准里没有这种行 |
 | 2026-12-29 | 别的镜像的 Swift 类只有分类在这里时，结果归它的 Swift 一面 | 单独的文件只认得它的符号名，那不是能给人看的类名 |
+| 2026-12-29 | 登记只被扩展的类型时按「同一声明」去重，并去掉泛型参数 | 带约束的 extension 里声明的类型，符号与描述符写法不同；`extension Array where Element == Int` 的键又绑着参数。按名字登记会多出一个假类型，`interface --type` 印两遍 |
+| 2026-12-29 | 协议索引失败时 `members` 给警告 | 目录取定义时吞掉这个错误、留给打印时报，可 `members` 不打印 |

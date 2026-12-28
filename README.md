@@ -686,7 +686,7 @@ swift-section members NSHostingView --uses-system-dyld-shared-cache -n SwiftUI
 swift-section members NSHostingView --member layout --json --uses-system-dyld-shared-cache -n SwiftUI
 ```
 
-Each line has an address, what the function is to the member (`func`, `init`, `getter`, `setter`, `modify`, `deinit`, `method`, …) and the member's name, an Objective-C method's as `-[Class selector]`. A class both languages know is listed twice, once from each side. Of another image's type, the members listed are those the named image adds.
+Each line has an address, what the function is to the member (`func`, `init`, `getter`, `setter`, `modify`, `deinit`, `method`, …) and the member's name, an Objective-C method's as `-[Class selector]`. A `storage` line gives where a stored `static` property's value lies, which is data. A class both languages know is listed twice, once from each side. Of another image's type, the members listed are those the named image adds.
 
 The type is named as for `interface --type`. A member without code is not listed: a protocol's requirement, or a stored property the image keeps no accessor of. Addresses are unslid virtual addresses, the ones `--emit-member-addresses` prints; for an image in a dyld shared cache they are the cache's. A type with no member to list is not an error: it is printed alone, and a warning goes to stderr. The JSON has `formatVersion`, `searchedImagePaths` and `results`, each result with a `type` and `groups` of members with a `symbolName` and an `address` per function.
 

@@ -643,6 +643,8 @@ swift-section interface --type NSHostingView --uses-system-dyld-shared-cache -n 
 - A class's `init` is the function that allocates, which callers reach; the one a subclass calls
   (`…fc` in `nm`) is not listed. A class's `deinit` has a second line, `destructor`, the body the source
   wrote. For an Objective-C property the `getter` line repeats a `method` line's address.
+- **A `storage` line is where a stored `static` property's value lies: data**, so do not disassemble it
+  or set a breakpoint there.
 - **A member that is not listed may still exist**: one without code is left out, as a protocol's
   requirement, or a stored property whose accessors were inlined away. Read the declaration with
   `interface --type` before concluding that a member is gone.

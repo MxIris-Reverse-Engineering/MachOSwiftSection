@@ -48,6 +48,17 @@ struct InterfaceTypeRequestTests {
         #expect(interface.contains(memberName))
     }
 
+    @Test("a type extended under several constraints is one type, printed once", arguments: [
+        ("Inner", ["innerMember", "onlyForIntegers"]),
+        ("Array", ["addedToEveryArray", "addedToIntegerArrays"]),
+    ])
+    func typeWithConstrainedExtensions(typeName: String, memberNames: [String]) async throws {
+        let interface = try await Self.interface(ofTypeNamed: typeName)
+        for memberName in memberNames {
+            #expect(interface.components(separatedBy: memberName).count == 2, "\(memberName) in \(interface)")
+        }
+    }
+
     @Test("the header goes with a single type as well")
     func header() async throws {
         let interface = try await Self.interface(ofTypeNamed: "Plain", emitsHeader: true)

@@ -7,6 +7,7 @@ import SwiftDeclaration
 @_spi(Support) import SwiftIndexing
 @_spi(Internals) import SwiftInspection
 import SwiftObjCInterop
+import SwiftSymbols
 
 /// Reading the relationships of one image out of its prepared indexer.
 extension SwiftRelationshipTable.Builder {
@@ -132,11 +133,21 @@ extension SwiftRelationshipTable.Builder {
     /// A type the image only extends stands in no relationship here, and is
     /// one the image refers to all the same: it can be asked about by name.
     private mutating func recordExtendedTypes(of indexer: SwiftDeclarationIndexer<some MachOSwiftSectionRepresentableWithCache>) throws {
+        // Looked up by declaration, not by name: an extension's symbols spell
+        // the signature of a type declared in a constrained extension
+        // otherwise than its descriptor does (`namesSameDeclaration(as:)`).
+        var declaredTypeNodesByOwnName: [String: [NodeReference]] = [:]
+        for typeName in indexer.allTypeDefinitions.keys {
+            guard let ownName = Self.ownName(ofTypeDeclaredBy: Self.declarationNode(ofTypeNamedBy: typeName.node)) else { continue }
+            declaredTypeNodesByOwnName[ownName, default: []].append(typeName.node)
+        }
         for extensionName in indexer.typeExtensionDefinitions.keys {
             try Task.checkCancellation()
-            if let typeName = extensionName.typeName {
-                _ = conformingType(named: typeName)
-            }
+            guard let extendedTypeName = extensionName.typeName, indexer.allTypeDefinitions[extendedTypeName] == nil else { continue }
+            let typeName = TypeName(node: Self.unboundTypeNode(of: extendedTypeName.node), kind: extendedTypeName.kind)
+            let homonymNodes = Self.ownName(ofTypeDeclaredBy: Self.declarationNode(ofTypeNamedBy: typeName.node)).flatMap { declaredTypeNodesByOwnName[$0] } ?? []
+            guard !homonymNodes.contains(where: { $0.namesSameDeclaration(as: typeName.node) }) else { continue }
+            _ = conformingType(named: typeName)
         }
         // A C type imported under a `typedef` of its own (`NSNotificationName`)
         // is mangled as the alias, which does not say what it is: a struct for
@@ -154,6 +165,16 @@ extension SwiftRelationshipTable.Builder {
             } else {
                 _ = relatedType(kind: .swiftProtocol, node: protocolName.node)
             }
+        }
+    }
+
+    /// The generic type itself for one bound to arguments, as
+    /// `extension Array where Element == Int` names it.
+    private static func unboundTypeNode(of node: NodeReference) -> NodeReference {
+        guard node.kind == .type, let boundNode = node.children.first else { return node }
+        switch boundNode.kind {
+        case .boundGenericClass, .boundGenericStructure, .boundGenericEnum, .boundGenericOtherNominalType: return boundNode.children.first ?? node
+        default: return node
         }
     }
 

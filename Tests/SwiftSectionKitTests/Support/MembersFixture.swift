@@ -91,6 +91,25 @@ enum MembersFixture {
     extension Notification.Name {
         public static var onlyInThisFixture: Notification.Name { Notification.Name("fixture") }
     }
+    // Extended under several constraints, which the symbols and the
+    // descriptors spell differently.
+    public struct Free<Value> { public init() {} }
+    extension Free where Value: Sendable {
+        public struct Inner<Element> {
+            public init() {}
+            public func innerMember() {}
+        }
+    }
+    extension Free.Inner where Element == Int {
+        public func onlyForIntegers() {}
+    }
+    extension Array {
+        public func addedToEveryArray() {}
+    }
+    extension Array where Element == Int {
+        public func addedToIntegerArrays() {}
+    }
+
     extension Base {
         @objc public func addedToBase() {}
     }

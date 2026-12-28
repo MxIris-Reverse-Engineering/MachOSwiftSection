@@ -203,6 +203,11 @@ struct SwiftInterfaceMemberTests {
         #expect(exportedImplementations.allSatisfy { $0.address >= cache.mainCacheHeader.sharedRegionStart })
         let mismatches = exportedImplementations.filter { exportedAddresses[$0.symbolName] != $0.address }
         #expect(mismatches.isEmpty, "\(mismatches.prefix(5))")
+
+        // The linker folds functions that came out alike into one, and every
+        // member it did that to is listed, with the one address.
+        let symbolNamesByAddress = try Dictionary(grouping: image.everyMember().flatMap(\.implementations), by: \.address).mapValues { Set($0.map(\.symbolName)) }
+        #expect(symbolNamesByAddress.values.contains { $0.count > 1 })
     }
 
     @Test("every address the interface prints is a member's")
