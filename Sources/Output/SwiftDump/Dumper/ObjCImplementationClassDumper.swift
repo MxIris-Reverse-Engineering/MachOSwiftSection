@@ -338,7 +338,7 @@ package struct ObjCImplementationClassDumper<MachO: MachOFieldLayoutRenderable>:
                         || objcMemberTable?.member(forMemberSymbolNamed: symbol.name) != nil
                         || objcMemberTable?.member(forAllocatorSymbolNamed: symbol.name) != nil
                         || inferredMembers[symbol.name] != nil
-                    if let answer = accessLevelRecovery.accessLevel(ofMemberSymbol: symbol.demangledNode, entryPoint: .init(symbolName: symbol.name), traits: isObjC ? .isReachedThroughAnotherDeclaration : []) {
+                    if let answer = accessLevelRecovery.accessLevel(ofMemberSymbol: symbol.demangledNode, named: symbol.name, isReachedThroughAnotherDeclaration: isObjC) {
                         configuration.accessLevelComment(answer, indentationLevel: configuration.indentation)
                     }
                 }

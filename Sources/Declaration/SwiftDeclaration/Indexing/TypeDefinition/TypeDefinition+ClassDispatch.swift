@@ -18,6 +18,7 @@ extension TypeDefinition {
         var lookups = ClassDispatchLookups()
         guard case .class(let classDescriptor) = typeContextDescriptorWrapper else { return lookups }
         let classWrapper = try Class(descriptor: classDescriptor, in: machO.context)
+        lookups.methodDescriptors = classWrapper.methodDescriptors
         var visitedNodes: OrderedSet<StructuralNodeReferenceKey> = []
         let typeNode = try SymbolicDemangler.demangleContext(for: .type(.class(classWrapper.descriptor)), in: machO.context)
         let vtableStart = VTableStart(of: classWrapper, in: machO.context)
@@ -66,6 +67,7 @@ extension TypeDefinition {
             let node: NodeReference
             if let attributedMember = descriptor.attributedMember(in: machO) {
                 node = attributedMember.memberNode
+                lookups.vtableSlotMembers.append(attributedMember)
                 if let slotMemberSymbol = vtableSlotMemberSymbol(for: descriptor, attributedMember: attributedMember, in: machO) {
                     lookups.vtableSlotMemberSymbols.append(slotMemberSymbol)
                 }

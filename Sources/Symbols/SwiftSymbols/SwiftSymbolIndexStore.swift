@@ -320,27 +320,44 @@ public final class SwiftSymbolIndexStore: @unchecked Sendable {
             if let known = _knownOwnModules.withLockUnchecked({ $0 }) {
                 return known
             }
-            let symbolRowsByKind = symbolRowsByKind
-            func modules(ofRowsOfKinds kinds: [Node.Kind], where isIncluded: (UInt32) -> Bool = { _ in true }) -> Set<String> {
-                var modules: Set<String> = []
-                for kind in kinds {
-                    for row in symbolRowsByKind[kind] ?? [] where isIncluded(row) {
-                        guard let rootNodeIndex = rootNodeIndexByTableRow[Int(row)] else { continue }
-                        var node = nodeStore.reference(at: rootNodeIndex)
-                        while node.kind != .module, let firstChild = node.children.first {
-                            node = firstChild
-                        }
-                        if node.kind == .module, let name = node.text { modules.insert(name) }
-                    }
-                }
-                return modules.subtracting(["__C", "__C_Synthesized"])
-            }
             var ownModules = modules(ofRowsOfKinds: [.nominalTypeDescriptor, .protocolDescriptor])
             if ownModules.isEmpty {
                 ownModules = modules(ofRowsOfKinds: [.function, .getter]) { exportFacts.isExported(row: $0) }
             }
+            ownModules.subtract(["__C", "__C_Synthesized"])
             _knownOwnModules.withLockUnchecked { $0 = ownModules }
             return ownModules
+        }
+
+        @Mutex
+        private var knownModulesWithDispatchThunks: Set<String>?
+
+        /// The modules this image has a dispatch thunk of, which only one
+        /// built with library evolution does. Another module linked into the
+        /// same image may be built without.
+        var modulesWithDispatchThunks: Set<String> {
+            if let known = _knownModulesWithDispatchThunks.withLockUnchecked({ $0 }) {
+                return known
+            }
+            let modules = modules(ofRowsOfKinds: [.dispatchThunk])
+            _knownModulesWithDispatchThunks.withLockUnchecked { $0 = modules }
+            return modules
+        }
+
+        /// The modules declaring what the symbols of these kinds name: an
+        /// extension's member by the extending module.
+        private func modules(ofRowsOfKinds kinds: [Node.Kind], where isIncluded: (UInt32) -> Bool = { _ in true }) -> Set<String> {
+            let symbolRowsByKind = symbolRowsByKind
+            var modules: Set<String> = []
+            for kind in kinds {
+                for row in symbolRowsByKind[kind] ?? [] where isIncluded(row) {
+                    guard let rootNodeIndex = rootNodeIndexByTableRow[Int(row)],
+                          let moduleName = nodeStore.reference(at: rootNodeIndex).outermostModuleName
+                    else { continue }
+                    modules.insert(moduleName)
+                }
+            }
+            return modules
         }
 
         /// Whether the dispatch thunk at `row` calls a protocol requirement
@@ -926,7 +943,7 @@ public final class SwiftSymbolIndexStore: @unchecked Sendable {
                 // See `storedPropertySymbolRowsByTypeName`.
                 if node.isKind(of: .fieldOffset, .readAccessor, .yieldingBorrowAccessor) {
                     if let variableNode = node.children.first(where: { $0.kind == .variable }),
-                       let typeNode = variableNode.children.first,
+                       let typeNode = variableNode.children.first?.typeDeclaringMember,
                        let result = processMemberSymbol(symbolTableRow, node: typeNode, memberKind: .variable(inExtension: false, isStatic: false, isStorage: true), builder: &builder) {
                         rowIndexes.setStoredPropertySymbols(for: result)
                     }

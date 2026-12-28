@@ -16,48 +16,50 @@ package struct AccessLevelRecovery: Sendable {
         }
     }
 
-    /// One symbol a member is reached through: a function's implementation, or
-    /// an accessor of a property or subscript.
-    package struct EntryPoint: Sendable {
-        package let symbolName: String
+    /// What a class's members go by besides the names of their own symbols.
+    private struct ClassFacts {
+        /// The implementations of the slots its vtable introduces. The symbol
+        /// of a method descriptor says so too, unless it was stripped.
+        var vtableSlotSymbolNames: Set<String> = []
 
-        /// Whether the class's vtable has a slot introduced for it. The
-        /// method descriptor's own symbol says so too, unless it was stripped.
-        package let introducesVTableSlot: Bool
-
-        package init(symbolName: String, introducesVTableSlot: Bool = false) {
-            // A function merged with an identical one is named after it.
-            self.symbolName = symbolName.hasSuffix("Tm") ? String(symbolName.dropLast(2)) : symbolName
-            self.introducesVTableSlot = introducesVTableSlot
-        }
+        /// Whether the class may export the body of every method, whatever
+        /// the method's access.
+        var mayExportEveryMethodBody = false
     }
 
-    /// What a member's symbols can be held to.
-    package struct MemberTraits: OptionSet, Sendable {
-        package let rawValue: Int
-
-        package init(rawValue: Int) {
-            self.rawValue = rawValue
-        }
-
-        /// The member is reached through a declaration that is not its own: an
-        /// `override` through the overridden method's dispatch thunk, an
-        /// `@objc` member through its selector. That its own symbols are not
-        /// exported then says nothing.
-        package static let isReachedThroughAnotherDeclaration = MemberTraits(rawValue: 1 << 0)
-
-        /// The member is of a class that may export every method body,
-        /// whatever the method's access, and has no method descriptor of its
-        /// own to be judged by instead: see
-        /// ``AccessLevelRecovery/mayExportEveryMethodBody(ofClassWithEntryPoints:)``.
-        package static let bodyIsExportedRegardless = MemberTraits(rawValue: 1 << 1)
-    }
+    private var classFacts: ClassFacts?
 
     private let symbols: SymbolExportLookup
 
     package init?(in machO: some MachOSwiftSectionRepresentableWithCache) {
         guard let symbols = SwiftSymbolIndexStore.shared.exportLookup(in: machO) else { return nil }
         self.symbols = symbols
+    }
+
+    /// The same rules for the members of one class, some of which its vtable
+    /// decides. `methodDescriptors` are the class's own, `memberSymbolNames`
+    /// its members' as the image has them.
+    ///
+    /// Only a class of a module built without library evolution needs any of
+    /// it: there an `open` class exports the body of every method, because a
+    /// subclass in another module re-emits the whole vtable — and it does not
+    /// leave out a method that has no slot, as an `@objc dynamic` one.
+    package func forMembers(
+        ofClassNamed nameNode: NodeReference,
+        methodDescriptors: [MethodDescriptor],
+        memberSymbolNames: some Sequence<String>,
+        in machO: some MachOSwiftSectionRepresentableWithCache
+    ) -> AccessLevelRecovery {
+        var recovery = self
+        recovery.classFacts = ClassFacts()
+        guard !isBuiltWithLibraryEvolution(moduleOf: nameNode) else { return recovery }
+        for methodDescriptor in methodDescriptors {
+            // One name alone: identical functions may share the address.
+            guard let symbols = methodDescriptor.implementationSymbols(in: machO), symbols.count == 1, let symbol = symbols.first else { continue }
+            recovery.classFacts?.vtableSlotSymbolNames.insert(Self.implementationName(ofSymbolNamed: symbol.name))
+        }
+        recovery.classFacts?.mayExportEveryMethodBody = recovery.mayExportEveryMethodBody(ofClassWithMemberSymbolNames: memberSymbolNames)
+        return recovery
     }
 }
 
@@ -143,18 +145,24 @@ extension AccessLevelRecovery {
 extension AccessLevelRecovery {
     /// The level of a function, initializer, property or subscript, declared
     /// in a type, in an extension or at the top level. `node` is the tree of
-    /// one of its symbols.
+    /// one of its symbols, `symbolNames` those it is reached through: a
+    /// function's implementation, the accessors of a property or subscript.
+    ///
+    /// `isReachedThroughAnotherDeclaration` says that callers do not go
+    /// through its own symbols: an `override` is reached through the
+    /// overridden method's dispatch thunk, an `@objc` member through its
+    /// selector. That they are not exported then says nothing.
     ///
     /// `nil` when the image holds no evidence: a protocol witness, whose
-    /// symbol names the requirement and not the implementation, and a member
-    /// of a private or local type.
+    /// symbol names the requirement and not the implementation, a member of
+    /// a private or local type, and a deinitializer, which takes no level.
     package func accessLevel(
         ofMember node: NodeReference,
-        reachedThrough entryPoints: [EntryPoint],
-        traits: MemberTraits = []
+        reachedThrough symbolNames: [String],
+        isReachedThroughAnotherDeclaration: Bool = false
     ) -> Answer? {
         guard node.children.first?.kind != .protocolWitness,
-              let declaration = node.first(of: .function, .allocator, .constructor, .variable, .subscript),
+              let declaration = node.memberDeclaration,
               let contextNode = declaration.children.first,
               !DescriptorExportVerdict.isPrivateOrLocal(contextNode)
         else { return nil }
@@ -165,25 +173,30 @@ extension AccessLevelRecovery {
         }
         guard symbols.hasExportInformation else { return nil }
 
+        var symbolNames = symbolNames.map(Self.implementationName(ofSymbolNamed:))
         let isPropertyOrSubscript = declaration.kind == .variable || declaration.kind == .subscript
+        if isPropertyOrSubscript, let readingAccessorName = readingAccessorName(ofPropertyReachedThrough: symbolNames), !symbolNames.contains(readingAccessorName) {
+            symbolNames.append(readingAccessorName)
+        }
         let isGlobal = contextNode.kind == .module
-        if isPropertyOrSubscript, !isGlobal,
-           entryPoints.contains(where: { hasPropertyDescriptor(forAccessorNamed: $0.symbolName) }) {
+        if isPropertyOrSubscript, !isGlobal, symbolNames.contains(where: hasPropertyDescriptor(forAccessorNamed:)) {
             return Answer(.public, .propertyDescriptor)
         }
-        let vtableEntryNames = entryPoints.compactMap(vtableEntryName(of:))
-        if vtableEntryNames.contains(where: isMethodDescriptorVisible(ofMemberNamed:)) {
+        let vtableSlotNames = symbolNames.compactMap(vtableSlotName(forSymbolNamed:))
+        if vtableSlotNames.contains(where: isMethodDescriptorVisible(ofMemberNamed:)) {
             return Answer(.public, .methodDescriptor)
         }
         // A class member with a slot is judged by its descriptors alone: the
         // class may export the bodies of its internal and private methods.
-        if vtableEntryNames.isEmpty, !traits.contains(.bodyIsExportedRegardless),
-           entryPoints.contains(where: { isExported($0.symbolName) }) {
+        if vtableSlotNames.isEmpty,
+           !(isReachedThroughAnotherDeclaration && classFacts?.mayExportEveryMethodBody == true),
+           !mayBelongToAnUnknownClassBody(contextNode),
+           symbolNames.contains(where: isExported) {
             return Answer(.public, .exportedSymbol)
         }
-        guard !traits.contains(.isReachedThroughAnotherDeclaration),
+        guard !isReachedThroughAnotherDeclaration,
               !isCopiedFromAnotherModule(declaredIn: contextNode),
-              entryPoints.contains(where: { isInImage($0.symbolName) })
+              symbolNames.contains(where: isInImage)
         else { return nil }
 
         guard symbols.hidesVisibleDeclarations else { return Answer(.internal, .symbolNotExported) }
@@ -193,8 +206,18 @@ extension AccessLevelRecovery {
         // thunk. That a property has no property descriptor does not settle
         // it, as a public one may have none: for a `mutating get`, for a type
         // that is `~Copyable` or `~Escapable`, its own or the property's.
-        let wouldLeaveATrace = symbols.hasDispatchThunks && !vtableEntryNames.isEmpty
+        let wouldLeaveATrace = !vtableSlotNames.isEmpty && isBuiltWithLibraryEvolution(moduleOf: contextNode)
         return Answer(wouldLeaveATrace ? .internal : .nonpublic, .symbolNotExported)
+    }
+
+    /// Whether the member may be of a class's own body, and which class's is
+    /// not known here: the members of one whose parameter may be `~Copyable`
+    /// are mangled, and so indexed, as an extension's. Without its vtable an
+    /// exported body is no evidence, see
+    /// ``forMembers(ofClassNamed:methodDescriptors:memberSymbolNames:in:)``.
+    private func mayBelongToAnUnknownClassBody(_ contextNode: NodeReference) -> Bool {
+        classFacts == nil && contextNode.kind == .extension && contextNode.typeDeclaringMember?.kind == .class
+            && !isBuiltWithLibraryEvolution(moduleOf: contextNode)
     }
 
     /// Whether the declaration belongs to a module this image does not
@@ -202,13 +225,11 @@ extension AccessLevelRecovery {
     /// every image that calls it and exports none of the copies, however
     /// public the function is.
     private func isCopiedFromAnotherModule(declaredIn contextNode: NodeReference) -> Bool {
-        // An extension's first child is the module that declares it.
-        var node = contextNode
-        while node.kind != .module, let firstChild = node.children.first {
-            node = firstChild
-        }
-        guard node.kind == .module, let moduleName = node.text else { return false }
-        return symbols.isForeign(moduleNamed: moduleName)
+        contextNode.outermostModuleName.map(symbols.isForeign(moduleNamed:)) ?? false
+    }
+
+    private func isBuiltWithLibraryEvolution(moduleOf node: NodeReference) -> Bool {
+        node.outermostModuleName.map(symbols.hasDispatchThunks(ofModuleNamed:)) ?? false
     }
 
     /// The level of a stored property none of whose accessors the member
@@ -219,59 +240,57 @@ extension AccessLevelRecovery {
         guard let symbol else {
             return symbols.hasExportInformation ? Answer(.nonpublic, .noAccessorSymbol) : nil
         }
-        return accessLevel(ofMember: symbol.demangledNode, reachedThrough: [EntryPoint(symbolName: symbol.name)])
+        return accessLevel(ofMember: symbol.demangledNode, reachedThrough: [symbol.name])
     }
 
-    /// The level of the one entry point a symbol is: its member's, but not
-    /// for an accessor that writes a public property and is not public itself.
-    package func accessLevel(ofMemberSymbol node: NodeReference, entryPoint: EntryPoint, traits: MemberTraits = []) -> Answer? {
-        let answer = accessLevel(ofMember: node, reachedThrough: [entryPoint], traits: traits)
-        guard answer?.level == .public, let accessor = Self.accessor(named: entryPoint.symbolName), "sMzx".contains(accessor.letter) else { return answer }
-        let getter = EntryPoint(symbolName: accessor.replacingLetter(with: "g"), introducesVTableSlot: entryPoint.introducesVTableSlot)
-        let isVisible = entersThroughVTable(getter) ? isMethodDescriptorVisible : isExported
-        return isVisible(getter.symbolName) && !isVisible(entryPoint.symbolName) ? Answer(.nonpublic, .symbolNotExported) : answer
+    /// The level of the one symbol: its member's, but not for an accessor
+    /// that writes a public property and is not public itself.
+    package func accessLevel(ofMemberSymbol node: NodeReference, named symbolName: String, isReachedThroughAnotherDeclaration: Bool = false) -> Answer? {
+        let answer = accessLevel(ofMember: node, reachedThrough: [symbolName], isReachedThroughAnotherDeclaration: isReachedThroughAnotherDeclaration)
+        let symbolName = Self.implementationName(ofSymbolNamed: symbolName)
+        guard answer?.level == .public, let accessor = Self.accessor(named: symbolName), Self.writingAccessorLetters.contains(accessor.letter),
+              let isVisible = visibilityOfAccessors(ofPropertyReachedThrough: [symbolName])
+        else { return answer }
+        return isVisible(symbolName) ? answer : Answer(.nonpublic, .symbolNotExported)
     }
 
     /// Whether the setter of a property that reads as `public` is not public
     /// itself: `public private(set)` or `public internal(set)`.
     ///
-    /// Judged only against a getter that is exported, so that a linker hiding
-    /// both is not read as a narrower setter. `isStoredVariable` says the
-    /// property is a stored `var`, which always has a setter: one without a
-    /// setter symbol has a setter nothing outside can call.
-    package func hasNarrowerSetter(
-        propertyReachedThrough entryPoints: [EntryPoint],
-        isStoredVariable: Bool
-    ) -> Bool {
+    /// `isStoredVariable` says the property is a stored `var`, which always
+    /// has a setter: one without a setter symbol has a setter nothing outside
+    /// can call.
+    package func hasNarrowerSetter(propertyReachedThrough symbolNames: [String], isStoredVariable: Bool) -> Bool {
         guard symbols.hasExportInformation,
-              let getter = entryPoints.first(where: { Self.accessor(named: $0.symbolName)?.letter == "g" }),
-              let getterName = Self.accessor(named: getter.symbolName)
+              let accessor = symbolNames.lazy.compactMap({ Self.accessor(named: Self.implementationName(ofSymbolNamed: $0)) }).first,
+              let isVisible = visibilityOfAccessors(ofPropertyReachedThrough: symbolNames)
         else { return false }
-        let entersThroughVTable = entersThroughVTable(getter)
-        func isVisible(_ name: String) -> Bool {
-            entersThroughVTable ? isMethodDescriptorVisible(ofMemberNamed: name) : isExported(name)
-        }
-        guard isVisible(getter.symbolName) else { return false }
-        let mutatingAccessorNames = ["s", "M", "z", "x"].map(getterName.replacingLetter(with:))
-        guard !mutatingAccessorNames.contains(where: isVisible) else { return false }
-        return isStoredVariable || mutatingAccessorNames.contains(where: isInImage)
+        let writingAccessorNames = Self.writingAccessorLetters.map(accessor.replacingLetter(with:))
+        guard !writingAccessorNames.contains(where: isVisible) else { return false }
+        return isStoredVariable || writingAccessorNames.contains(where: isInImage)
     }
 
-    /// Whether the class may export the body of every method, whatever the
-    /// method's access. The compiler does this for an `open` class of a
-    /// module without library evolution, because a subclass in another module
-    /// re-emits the whole vtable — and it does not leave out a method that
-    /// has no slot, as an `@objc dynamic` one.
-    ///
+    /// How the accessors of the property are told visible from outside: the
+    /// way the one it is read through is. `nil` where that one is not, so
+    /// that a linker hiding both is not read as a narrower setter.
+    private func visibilityOfAccessors(ofPropertyReachedThrough symbolNames: [String]) -> ((String) -> Bool)? {
+        guard let readingAccessorName = readingAccessorName(ofPropertyReachedThrough: symbolNames.map(Self.implementationName(ofSymbolNamed:))) else { return nil }
+        if let slotName = vtableSlotName(forSymbolNamed: readingAccessorName) {
+            return isMethodDescriptorVisible(ofMemberNamed: slotName) ? isMethodDescriptorVisible(ofMemberNamed:) : nil
+        }
+        return isExported(readingAccessorName) ? isExported : nil
+    }
+
     /// A method whose method descriptor is not exported settles it: its body
-    /// is exported only in such a class. Where the class has none, it may.
-    package func mayExportEveryMethodBody(ofClassWithEntryPoints entryPoints: some Sequence<EntryPoint>) -> Bool {
-        guard !symbols.hasDispatchThunks else { return false }
+    /// is exported only in a class that exports them all. Where the class has
+    /// none, it may.
+    private func mayExportEveryMethodBody(ofClassWithMemberSymbolNames symbolNames: some Sequence<String>) -> Bool {
         var keepsABodyHidden = false
-        for entryPoint in entryPoints {
-            guard let name = vtableEntryName(of: entryPoint), !isMethodDescriptorVisible(ofMemberNamed: name) else { continue }
-            if isExported(entryPoint.symbolName) { return true }
-            keepsABodyHidden = keepsABodyHidden || isPresent(entryPoint.symbolName)
+        for symbolName in symbolNames {
+            let symbolName = Self.implementationName(ofSymbolNamed: symbolName)
+            guard let slotName = vtableSlotName(forSymbolNamed: symbolName), !isMethodDescriptorVisible(ofMemberNamed: slotName) else { continue }
+            if isExported(symbolName) { return true }
+            keepsABodyHidden = keepsABodyHidden || isPresent(symbolName)
         }
         return !keepsABodyHidden
     }
@@ -294,18 +313,26 @@ extension AccessLevelRecovery {
         isPresent(name) || isPresent(name + "Tq") || isPresent(name + "Tj")
     }
 
-    private func entersThroughVTable(_ entryPoint: EntryPoint) -> Bool {
-        entryPoint.introducesVTableSlot || isPresent(entryPoint.symbolName + "Tq")
+    private func hasVTableSlot(_ name: String) -> Bool {
+        isPresent(name + "Tq") || classFacts?.vtableSlotSymbolNames.contains(name) == true
     }
 
-    /// The name whose method descriptor the entry point is judged by, `nil`
-    /// for a member outside the vtable. An accessor without a slot of its own
-    /// — an `init` accessor, the getter written for a `~Copyable` value — goes
-    /// by the one its property is read through.
-    private func vtableEntryName(of entryPoint: EntryPoint) -> String? {
-        if entersThroughVTable(entryPoint) { return entryPoint.symbolName }
-        guard let accessor = Self.accessor(named: entryPoint.symbolName) else { return nil }
-        return ["g", "r", "y"].map(accessor.replacingLetter(with:)).first { isPresent($0 + "Tq") }
+    /// The name whose method descriptor the symbol is judged by, `nil` for a
+    /// member outside the vtable. An accessor without a slot of its own — an
+    /// `init` accessor, the getter written for a `~Copyable` value — goes by
+    /// the one its property is read through.
+    private func vtableSlotName(forSymbolNamed name: String) -> String? {
+        if hasVTableSlot(name) { return name }
+        guard let accessor = Self.accessor(named: name) else { return nil }
+        return Self.readingAccessorLetters.map(accessor.replacingLetter(with:)).first(where: hasVTableSlot)
+    }
+
+    /// The accessor the property is read through. The member lookup leaves
+    /// out the `read` accessor, the only one the compiler emits to read a
+    /// value that cannot be copied.
+    private func readingAccessorName(ofPropertyReachedThrough symbolNames: [String]) -> String? {
+        guard let accessor = symbolNames.lazy.compactMap(Self.accessor(named:)).first else { return nil }
+        return Self.readingAccessorLetters.map(accessor.replacingLetter(with:)).first(where: isInImage)
     }
 
     /// The compiler emits a dispatch thunk only for a method that is visible
@@ -331,6 +358,18 @@ extension AccessLevelRecovery {
         return nil
     }
 
+    /// The function a symbol stands for: one merged with an identical one is
+    /// named after it, and the vtable slot of an `async` one holds its async
+    /// function pointer.
+    private static func implementationName(ofSymbolNamed name: String) -> String {
+        name.hasSuffix("Tm") || name.hasSuffix("Tu") ? String(name.dropLast(2)) : name
+    }
+
+    /// Getter, `read`, yielding `borrow` and `borrow`.
+    private static let readingAccessorLetters: [Character] = ["g", "r", "y", "b"]
+    /// Setter, `modify`, `mutate` and yielding `mutate`.
+    private static let writingAccessorLetters: [Character] = ["s", "M", "z", "x"]
+
     private struct AccessorName {
         /// Up to and including the letter that says property (`v`) or
         /// subscript (`i`).
@@ -339,8 +378,8 @@ extension AccessLevelRecovery {
         /// `Z` for a type-level one.
         let staticSuffix: String
 
-        func replacingLetter(with letter: String) -> String {
-            stem + letter + staticSuffix
+        func replacingLetter(with letter: Character) -> String {
+            "\(stem)\(letter)\(staticSuffix)"
         }
     }
 
@@ -358,6 +397,27 @@ extension Node.Kind {
         switch self {
         case .structure, .class, .enum, .protocol, .typeAlias, .otherNominalType: true
         default: false
+        }
+    }
+}
+
+extension NodeReference {
+    /// The declaration the symbol's tree is of. Looked for outside of any
+    /// context, which holds other declarations: a local type's, the function
+    /// around it. `nil` for a deinitializer, which has a context alone.
+    fileprivate var memberDeclaration: NodeReference? {
+        switch kind {
+        case .function, .allocator, .constructor, .variable, .subscript:
+            return self
+        case .extension, .module, .type:
+            return nil
+        case _ where kind.declaresNominal:
+            return nil
+        default:
+            for child in children {
+                if let declaration = child.memberDeclaration { return declaration }
+            }
+            return nil
         }
     }
 }

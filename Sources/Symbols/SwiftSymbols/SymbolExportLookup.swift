@@ -32,10 +32,10 @@ package struct SymbolExportLookup: Sendable {
         storage.hidesVisibleDeclarations
     }
 
-    /// Whether the image has a dispatch thunk, which only a module built
-    /// with library evolution does.
-    package var hasDispatchThunks: Bool {
-        storage.symbolRowsByKind[.dispatchThunk]?.isEmpty == false
+    /// Whether the image has a dispatch thunk of this module. See
+    /// `SwiftSymbolIndexStore.Storage.modulesWithDispatchThunks`.
+    package func hasDispatchThunks(ofModuleNamed name: String) -> Bool {
+        storage.modulesWithDispatchThunks.contains(name)
     }
 
     /// Whether a symbol of a declaration of this module may be a copy of

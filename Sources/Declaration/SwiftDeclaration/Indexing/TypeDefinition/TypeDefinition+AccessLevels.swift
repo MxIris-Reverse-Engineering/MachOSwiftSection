@@ -15,32 +15,33 @@ extension TypeDefinition {
         dispatchLookups: ClassDispatchLookups,
         in machO: some MachOSwiftSectionRepresentableWithCache
     ) {
-        guard let recovery = AccessLevelRecovery(in: machO) else { return }
-
-        let mayExportEveryMethodBody: Bool
+        guard var recovery = AccessLevelRecovery(in: machO) else { return }
+        // A specialization goes by its arguments, which no symbol does; what
+        // the generic type's symbols say of a member holds for it.
+        let declaredTypeName = isSpecialized ? (try? typeContextDescriptorWrapper.typeName(in: machO.context)) ?? typeName : typeName
         if case .class = typeContextDescriptorWrapper {
-            let accessorEntryPoints = (variables + staticVariables).flatMap(\.accessEntryPoints) + (subscripts + staticSubscripts).flatMap(\.accessEntryPoints) + fields.flatMap(\.accessEntryPoints)
-            mayExportEveryMethodBody = recovery.mayExportEveryMethodBody(ofClassWithEntryPoints: (allocators + functions + staticFunctions).map(\.accessEntryPoint) + accessorEntryPoints)
-        } else {
-            mayExportEveryMethodBody = false
+            let accessorSymbolNames = (variables + staticVariables).flatMap(\.accessorSymbolNames) + (subscripts + staticSubscripts).flatMap(\.accessorSymbolNames) + fields.flatMap(\.accessorSymbolNames)
+            recovery = recovery.forMembers(
+                ofClassNamed: declaredTypeName.node,
+                methodDescriptors: dispatchLookups.methodDescriptors,
+                memberSymbolNames: (allocators + functions + staticFunctions).map(\.symbol.name) + accessorSymbolNames,
+                in: machO
+            )
         }
-        recoverMemberAccessLevels(using: recovery, mayExportEveryMethodBody: mayExportEveryMethodBody)
+        recoverMemberAccessLevels(using: recovery)
 
         // An enum's fields are its cases, which take no access level.
         let descriptor = typeContextDescriptorWrapper.typeContextDescriptor
         guard typeName.kind != .enum, !AccessLevelRecovery.leavesMembersUnjudged(in: descriptor, named: typeName.node, in: machO) else { return }
         var storedPropertySymbols: StoredPropertySymbols?
         if fields.contains(where: \.accessors.isEmpty) {
-            // A specialization goes by its arguments, which no symbol does;
-            // what the generic type's symbols say of a property holds for it.
-            let declaredTypeName = isSpecialized ? (try? typeContextDescriptorWrapper.typeName(in: machO.context)) ?? typeName : typeName
             storedPropertySymbols = StoredPropertySymbols(
                 ofTypeNamed: declaredTypeName.name,
                 node: declaredTypeName.node,
-                introducesVTableSlot: { dispatchLookups.implementationOffsetDescriptorLookup[$0.offset]?.method != nil },
+                vtableSlotMembers: dispatchLookups.vtableSlotMembers,
                 in: machO
             )
         }
-        recovery.fillAccessLevels(ofStoredProperties: &fields, symbols: storedPropertySymbols, mayExportEveryMethodBody: mayExportEveryMethodBody)
+        recovery.fillAccessLevels(ofStoredProperties: &fields, symbols: storedPropertySymbols)
     }
 }

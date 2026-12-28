@@ -1,6 +1,7 @@
 import Demangling
 import MachOSwiftSection
 import SwiftDeclarationRendering
+import SwiftInspection
 @_spi(Internals) import SwiftSymbols
 
 /// The dynamic-dispatch facts a class's vtable and override tables give up,
@@ -60,6 +61,13 @@ package struct ClassDispatchLookups {
     /// `supplementing(_:in:)`, which adds only the members the real symbols do
     /// not already declare.
     package var vtableSlotMemberSymbols: [DemangledSymbol] = []
+
+    /// The class's own method descriptors, in slot order.
+    package var methodDescriptors: [MethodDescriptor] = []
+
+    /// The members the `Tq` symbols of ``methodDescriptors`` name, the
+    /// coroutine accessors ``vtableSlotMemberSymbols`` leaves out included.
+    package var vtableSlotMembers: [MethodDescriptorAttribution.AttributedMember] = []
 
     package init() {}
 

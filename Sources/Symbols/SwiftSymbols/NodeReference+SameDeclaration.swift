@@ -132,7 +132,7 @@ extension DemanglingNode {
     /// The name of the module declaring the type this node names: the one an
     /// extension around it belongs to, or else the outermost context. `nil` for
     /// a type declared in a function or another local context.
-    private var declaringModuleName: String? {
+    var declaringModuleName: String? {
         var node = self
         while true {
             switch node.kind {

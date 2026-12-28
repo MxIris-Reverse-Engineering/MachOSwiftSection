@@ -15,15 +15,10 @@ struct DumpedTypeAccessLevels {
         /// The implementations of the class's `override`s.
         var overrideSymbolNames: Set<String> = []
 
-        /// The implementations of the vtable slots the class introduces,
-        /// where the address names one function alone.
-        var vtableSlotSymbolNames: Set<String> = []
-
         /// Whether the member is an entry of the class's ObjC method table.
         var isObjC: (_ symbolName: String) -> Bool = { _ in false }
 
-        /// The class's own, whose symbols name the accessors a stripped image
-        /// has no implementation symbols for.
+        /// The class's own.
         var methodDescriptors: [MethodDescriptor] = []
 
         /// Every member symbol of the class.
@@ -35,7 +30,6 @@ struct DumpedTypeAccessLevels {
     /// `nil` for a type whose members have no level of their own.
     private let storedPropertySymbols: StoredPropertySymbols?
     private let classMemberFacts: ClassMemberFacts
-    private let mayExportEveryMethodBody: Bool
 
     /// `nil` when the configuration does not ask, or the type has no name to
     /// look its symbols up by.
@@ -47,11 +41,19 @@ struct DumpedTypeAccessLevels {
         configuration: DumperConfiguration,
         in machO: some MachOSwiftSectionRepresentableWithCache
     ) {
-        guard configuration.printAccessLevel, let contextNode, let recovery = AccessLevelRecovery(in: machO) else { return nil }
+        guard configuration.printAccessLevel, let contextNode, var recovery = AccessLevelRecovery(in: machO) else { return nil }
+        let nameNode = InternedNodeReferenceCache.shared.reference(interning: contextNode, in: machO)
+        if descriptor is ClassDescriptor {
+            recovery = recovery.forMembers(
+                ofClassNamed: nameNode,
+                methodDescriptors: classMemberFacts.methodDescriptors,
+                memberSymbolNames: classMemberFacts.memberSymbols.map(\.name),
+                in: machO
+            )
+        }
         self.recovery = recovery
         self.classMemberFacts = classMemberFacts
 
-        let nameNode = InternedNodeReferenceCache.shared.reference(interning: contextNode, in: machO)
         let verdict = DescriptorExportVerdict.resolve(descriptor: descriptor, nameNode: nameNode, descriptorKind: .nominalTypeDescriptor, in: machO)
         self.typeAnswer = recovery.accessLevel(of: descriptor, named: nameNode, verdict: verdict, in: machO)
         self.storedPropertySymbols = AccessLevelRecovery.leavesMembersUnjudged(in: descriptor, named: nameNode, in: machO)
@@ -59,15 +61,9 @@ struct DumpedTypeAccessLevels {
             : StoredPropertySymbols(
                 ofTypeNamed: interfaceName,
                 node: nameNode,
-                methodDescriptors: classMemberFacts.methodDescriptors,
-                introducesVTableSlot: { classMemberFacts.vtableSlotSymbolNames.contains($0.name) },
+                vtableSlotMembers: classMemberFacts.methodDescriptors.compactMap { $0.attributedMember(in: machO) },
                 in: machO
             )
-        self.mayExportEveryMethodBody = descriptor is ClassDescriptor && recovery.mayExportEveryMethodBody(
-            ofClassWithEntryPoints: classMemberFacts.memberSymbols
-                .filter { !classMemberFacts.overrideSymbolNames.contains($0.name) }
-                .map { .init(symbolName: $0.name, introducesVTableSlot: classMemberFacts.vtableSlotSymbolNames.contains($0.name)) }
-        )
     }
 
     /// The line above the type's declaration.
@@ -82,9 +78,7 @@ struct DumpedTypeAccessLevels {
     @SemanticStringBuilder
     func fieldComments(forFieldNamed name: String, isVariable: Bool, using configuration: DumperConfiguration) -> SemanticString {
         if let storedPropertySymbols {
-            let (answer, hasNarrowerSetter) = recovery.accessLevel(ofStoredPropertyNamed: name, isVariable: isVariable, in: storedPropertySymbols) { entryPoints in
-                traits(ofMembersNamed: entryPoints.map(\.symbolName))
-            }
+            let (answer, hasNarrowerSetter) = recovery.accessLevel(ofStoredPropertyNamed: name, isVariable: isVariable, in: storedPropertySymbols, isReachedThroughAnotherDeclaration: isReachedThroughAnotherDeclaration)
             if let answer {
                 configuration.accessLevelComment(answer, indentationLevel: configuration.indentation)
             }
@@ -98,22 +92,12 @@ struct DumpedTypeAccessLevels {
     /// a method descriptor's symbol without its `Tq`.
     @SemanticStringBuilder
     func memberComment(forSymbolNamed symbolName: String, node: NodeReference, using configuration: DumperConfiguration) -> SemanticString {
-        if let answer = recovery.accessLevel(ofMemberSymbol: node, entryPoint: entryPoint(named: symbolName), traits: traits(ofMembersNamed: [symbolName])) {
+        if let answer = recovery.accessLevel(ofMemberSymbol: node, named: symbolName, isReachedThroughAnotherDeclaration: isReachedThroughAnotherDeclaration([symbolName])) {
             configuration.accessLevelComment(answer, indentationLevel: configuration.indentation)
         }
     }
 
-    private func entryPoint(named symbolName: String) -> AccessLevelRecovery.EntryPoint {
-        .init(symbolName: symbolName, introducesVTableSlot: classMemberFacts.vtableSlotSymbolNames.contains(symbolName))
-    }
-
-    private func traits(ofMembersNamed symbolNames: [String]) -> AccessLevelRecovery.MemberTraits {
-        var traits: AccessLevelRecovery.MemberTraits = []
-        guard symbolNames.contains(where: { classMemberFacts.overrideSymbolNames.contains($0) || classMemberFacts.isObjC($0) }) else { return traits }
-        traits.insert(.isReachedThroughAnotherDeclaration)
-        if mayExportEveryMethodBody {
-            traits.insert(.bodyIsExportedRegardless)
-        }
-        return traits
+    private func isReachedThroughAnotherDeclaration(_ symbolNames: [String]) -> Bool {
+        symbolNames.contains { classMemberFacts.overrideSymbolNames.contains($0) || classMemberFacts.isObjC($0) }
     }
 }
