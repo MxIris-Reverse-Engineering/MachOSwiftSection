@@ -55,6 +55,7 @@ final class VisibilityRegionProjectionTests: MachOSwiftSectionFixtureTests, @unc
         configuration.infersObjCOverridesFromSelectorNames = options.contains(.infersObjCOverridesFromSelectorNames)
         configuration.printExportedDeclarationsOnly = options.contains(.printExportedDeclarationsOnly)
         configuration.expandsMacros = options.contains(.expandsMacros)
+        configuration.printAccessLevel = options.contains(.printAccessLevel)
         return configuration
     }
 

@@ -99,6 +99,7 @@ final class NestedDefinitionRegionContractTests: MachOSwiftSectionFixtureTests, 
                 configuration.printTypeLayout = true
                 configuration.printEnumLayout = true
                 configuration.printExportStatus = true
+                configuration.printAccessLevel = true
                 var transformers = Transformer.SwiftConfiguration()
                 transformers.swiftFieldOffset.isEnabled = true
                 transformers.swiftVTableOffset.isEnabled = true
@@ -116,6 +117,7 @@ final class NestedDefinitionRegionContractTests: MachOSwiftSectionFixtureTests, 
                 configuration.printTypeLayout = true
                 configuration.printEnumLayout = true
                 configuration.printExportStatus = true
+                configuration.printAccessLevel = true
                 configuration.marksCommentStructure = true
             }
             return configuration

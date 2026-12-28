@@ -1,0 +1,101 @@
+import Foundation
+import Testing
+import MachOKit
+import MachOFoundation
+import MachOSwiftSection
+import Semantic
+@testable import SwiftDump
+import SwiftDeclarationRendering
+@testable import SwiftSectionTestingSupport
+
+/// The dump's `access: …` lines (evolution proposal `access-level-recovery`):
+/// the level and what it was read from, above every type, protocol, stored
+/// property and member symbol. What each level is, `AccessLevelRecoveryTests`
+/// checks on the declaration model, which asks the same rules.
+@Suite(.serialized, ExclusiveImageAccess(AccessLevelFixture.moduleName))
+struct AccessLevelDumpTests {
+    private static func dump(_ build: AccessLevelFixture.Build, printsAccessLevels: Bool = true) async throws -> [String] {
+        let machO = try AccessLevelFixture.machOFile(build)
+        var configuration = DumperConfiguration.demangleOptions(.test)
+        configuration.printAccessLevel = printsAccessLevels
+        var lines: [String] = []
+        for descriptor in try machO.swift.typeContextDescriptors {
+            let dumped = switch descriptor {
+            case .struct(let descriptor): try await Struct(descriptor: descriptor, in: machO.context).dump(using: configuration, in: machO)
+            case .enum(let descriptor): try await Enum(descriptor: descriptor, in: machO.context).dump(using: configuration, in: machO)
+            case .class(let descriptor): try await Class(descriptor: descriptor, in: machO.context).dump(using: configuration, in: machO)
+            }
+            lines += dumped.string.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+        }
+        for descriptor in try machO.swift.protocolDescriptors {
+            let dumped = try await MachOSwiftSection.`Protocol`(descriptor: descriptor, in: machO.context).dump(using: configuration, in: machO)
+            lines += dumped.string.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+        }
+        return lines
+    }
+
+    /// The line above the first one `matches` accepts.
+    private static func line(above description: String, in lines: [String], where matches: (String) -> Bool) throws -> String {
+        let index = try #require(lines.firstIndex(where: matches), "no line for \(description)")
+        return index > 0 ? lines[index - 1] : ""
+    }
+
+    @Test func fieldsAndHeadersNameTheirEvidence() async throws {
+        let lines = try await Self.dump(.optimized)
+        for (header, comment) in [
+            ("struct AccessLevelFixture.PublicStruct {", "// access: public (exported symbol)"),
+            ("struct AccessLevelFixture.InternalStruct {", "// access: internal (symbol not exported)"),
+            ("class AccessLevelFixture.OpenClass {", "// access: public (exported symbol)"),
+            ("protocol AccessLevelFixture.PublicProtocol {", "// access: public (exported symbol)"),
+            ("protocol AccessLevelFixture.InternalProtocol {", "// access: internal (symbol not exported)"),
+        ] {
+            #expect(try Self.line(above: header, in: lines) { $0 == header } == comment, "\(header)")
+        }
+        #expect(try Self.line(above: "PrivateStruct", in: lines) { $0.hasPrefix("struct ") && $0.contains("PrivateStruct") } == "// access: fileprivate (private discriminator)")
+
+        let publicStruct = Array(lines[(try #require(lines.firstIndex(of: "struct AccessLevelFixture.PublicStruct {")))...])
+        for (field, comment) in [
+            ("var publicStored: Swift.Int", "// access: public (property descriptor)"),
+            ("var internalStored: Swift.Int", "// access: not public (no accessor symbol)"),
+            ("var publicPrivateSetStored: Swift.Int", "// setter: not public"),
+        ] {
+            #expect(try Self.line(above: field, in: publicStruct) { $0 == field } == comment, "\(field)")
+        }
+        let finalClass = Array(lines[(try #require(lines.firstIndex(of: "class AccessLevelFixture.PublicFinalClass {")))...])
+        #expect(try Self.line(above: "internalStored", in: finalClass) { $0.hasSuffix("var internalStored: Swift.Int") } == "// access: internal (symbol not exported)")
+        #expect(try Self.line(above: "privateStored", in: finalClass) { $0.hasSuffix("var privateStored: Swift.Int") } == "// access: fileprivate (private discriminator)")
+    }
+
+    @Test func everyMemberLineNamesItsEvidence() async throws {
+        let lines = try await Self.dump(.nonresilient)
+        for (member, comment) in [
+            ("AccessLevelFixture.PublicStruct.publicMethod() -> ()", "// access: public (exported symbol)"),
+            ("AccessLevelFixture.PublicStruct.internalMethod() -> ()", "// access: internal (symbol not exported)"),
+            ("AccessLevelFixture.PublicStruct.publicComputed.getter : Swift.Int", "// access: public (property descriptor)"),
+            ("AccessLevelFixture.OpenClass.publicMethod() -> ()", "// access: public (method descriptor)"),
+            ("AccessLevelFixture.OpenClass.internalMethod() -> ()", "// access: internal (symbol not exported)"),
+            // The setter's line, not the property's.
+            ("AccessLevelFixture.PublicStruct.publicPrivateSetStored.getter : Swift.Int", "// access: public (property descriptor)"),
+            ("AccessLevelFixture.PublicStruct.publicPrivateSetStored.setter : Swift.Int", "// access: not public (symbol not exported)"),
+        ] {
+            #expect(try Self.line(above: member, in: lines) { $0 == member } == comment, "\(member)")
+        }
+    }
+
+    @Test func anOverrideWithoutEvidenceHasNoLine() async throws {
+        for build in [AccessLevelFixture.Build.resilient, .nonresilient] {
+            let lines = try await Self.dump(build)
+            let member = "AccessLevelFixture.DerivedClass.internalMethod() -> ()"
+            #expect(try !Self.line(above: member, in: lines) { $0 == member }.hasPrefix("// access"), "\(build)")
+        }
+    }
+
+    @Test func theOptionOffDumpsWhatTheLinesWereAddedTo() async throws {
+        for build in AccessLevelFixture.Build.allCases {
+            let plain = try await Self.dump(build, printsAccessLevels: false)
+            #expect(!plain.contains { $0.hasPrefix("// access:") || $0.hasPrefix("// setter:") }, "\(build)")
+            let stripped = try await Self.dump(build).filter { !$0.hasPrefix("// access:") && !$0.hasPrefix("// setter:") }
+            #expect(stripped == plain, "\(build)")
+        }
+    }
+}

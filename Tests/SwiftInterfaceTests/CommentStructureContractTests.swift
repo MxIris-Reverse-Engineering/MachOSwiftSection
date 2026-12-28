@@ -76,6 +76,7 @@ final class CommentStructureContractTests: MachOSwiftSectionFixtureTests, @unche
         configuration.printTypeLayout = true
         configuration.printEnumLayout = true
         configuration.printExportStatus = true
+        configuration.printAccessLevel = true
         return configuration
     }
 

@@ -1,4 +1,6 @@
+import Demangling
 import MachOSwiftSection
+import Demangling
 import SwiftInspection
 import SwiftObjCInterop
 @_spi(Internals) import SwiftSymbols

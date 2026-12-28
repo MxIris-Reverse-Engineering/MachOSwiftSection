@@ -32,4 +32,13 @@ struct HeaderAndExportStatusFlagTests {
         #expect(command.emitHeader == true)
         #expect(command.emitExportStatus == true)
     }
+
+    /// `--emit-access-levels` (evolution proposal `access-level-recovery`)
+    /// reaches the request of either command, off by default.
+    @Test func accessLevelFlagsReachTheRequests() throws {
+        #expect(try !InterfaceCommand.parse(["/tmp/example"]).makeRequest().emitsAccessLevels)
+        #expect(try InterfaceCommand.parse(["/tmp/example", "--emit-access-levels"]).makeRequest().emitsAccessLevels)
+        #expect(try !DumpCommand.parse(["/tmp/example"]).makeRequest().emitsAccessLevels)
+        #expect(try DumpCommand.parse(["/tmp/example", "--emit-access-levels"]).makeRequest().emitsAccessLevels)
+    }
 }
