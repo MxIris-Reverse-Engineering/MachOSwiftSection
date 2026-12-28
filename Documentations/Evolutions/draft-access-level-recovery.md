@@ -144,8 +144,8 @@
 | `Sources/Analysis/SwiftInspection/DescriptorExportVerdict.swift` · `DescriptorExportVerdict` | 新增 | 从 `ExportStatus` 搬来的三条判定腿，`package` | 同上：dump 也要问类型导不导出 | 1 |
 | `Sources/Declaration/SwiftDeclaration/Model/ExportStatus.swift` | 修改 | 只留公开的六个值与换算，接口不变 | 判定搬走了 | 1 |
 | `Sources/Symbols/SwiftSymbols/SymbolExportLookup.swift` · `SymbolPresence`、`SymbolExportLookup` | 新增 | 按名字问「没有 / 有但不导出 / 导出」 | 一次问很多名字，不逐个取缓存锁 | 1 |
-| `Sources/Symbols/SwiftSymbols/SwiftSymbolIndexStore.swift` | 修改 | `hidesVisibleDeclarations`，每个镜像算一次；按类型查字段偏移与 `read` 访问器的索引 | 判断「镜像藏了导出」；存储属性没有访问器时的依据 | 1 |
-| `Sources/TestSupport/SwiftSectionTestingSupport/AccessLevelFixture.swift` | 新增 | 现场编译的探针库，四种编译方式，外加一份剥掉符号的 | 真值写在成员的名字里 | 1 |
+| `Sources/Symbols/SwiftSymbols/SwiftSymbolIndexStore.swift` | 修改 | `hidesVisibleDeclarations` 与 `ownModules`，每个镜像各算一次；按类型查字段偏移与 `read` 访问器的索引 | 判断「镜像藏了导出」与「别的模块复制进来的」；存储属性没有访问器时的依据 | 1 |
+| `Sources/TestSupport/SwiftSectionTestingSupport/AccessLevelFixture.swift` | 新增 | 现场编译的探针库，四种编译方式，外加两份剥掉符号的 | 真值写在成员的名字里 | 1 |
 | `Tests/SwiftIndexingTests/AccessLevelRecoveryTests.swift` | 新增 | 规则与模型的测试 | — | 1、2 |
 | `Model/Members/` 的 `FunctionDefinition`、`VariableDefinition`、`SubscriptDefinition`、`FieldDefinition` | 修改 | 加 `accessLevel`，后三个再加 `setterAccessLevel` | 打印器与宿主读取 | 2 |
 | `Model/Definitions/` 的 `TypeDefinition`、`ProtocolDefinition`、`ObjCProtocolDefinition` | 修改 | 加 `accessLevel` | 同上 | 2 |
@@ -156,7 +156,7 @@
 | `SwiftVisibilityOption.swift`、`AnnotationRegionKind+SwiftComments.swift`、`DeclarationRenderConfiguration.swift`、`Keyword+Swift.swift` | 修改 | 标记模式的开关、区域种类、dump 的配置项、三个关键字 | — | 3、4 |
 | `Sources/Output/SwiftPrinting/SwiftDeclarationPrintConfiguration.swift` | 修改 | 加 `printAccessLevel` | 打印开关 | 3 |
 | `Sources/Output/SwiftPrinting/SwiftDeclarationPrinter+AccessLevels.swift` | 新增 | 打印器写关键字与注释的几个入口 | — | 3 |
-| `SwiftDeclarationPrinter.swift`、`+Headers`、`+Members`、`+ObjCProtocols`、`+ObservableMacro`、`+ObjCImplementation`、`+VisibilityRegions`；`SwiftInterfaceBuilder.swift` | 修改 | 在修饰词之前写关键字，在声明上一行写注释 | 每条印声明的路径都要经过 | 3 |
+| `SwiftDeclarationPrinter.swift`、`+Headers`、`+Members`、`+ObjCProtocols`、`+ObservableMacro`、`+ObjCImplementation`、`+ObjCImportedDefinitions`、`+VisibilityRegions`；`ObjCImplementingSwiftMembers.swift`、`SwiftInterfaceBuilder.swift` | 修改 | 在修饰词之前写关键字，在声明上一行写注释 | 每条印声明的路径都要经过 | 3 |
 | `Sources/Output/SwiftPrinting/InterfaceHeader.swift` | 修改 | 文件头的说明随选项变化，去掉过头的说法 | 现在的说法与事实不符 | 3 |
 | `Sources/Commands/SwiftSectionKit/Swift/InterfaceRequest.swift`、`Sources/Executables/swift-section/Commands/InterfaceCommand.swift` | 修改 | `emitsAccessLevels` 与 `--emit-access-levels` | 命令行入口 | 3 |
 | `Tests/SwiftInterfaceTests/AccessLevelInterfaceTests.swift`、`Tests/SwiftSectionKitTests/AccessLevelRequestTests.swift` | 新增 | interface 输出的测试；dump 与 interface 说法一致的测试 | — | 3、4 |
@@ -363,7 +363,7 @@ struct AccessLevelFixture.PublicStruct {
      - `membersOfAnOpenClassAreJudgedByTheirMethodDescriptors`（没开 library evolution；覆写与 `@objc dynamic` 成员）
      - `aPublicStoredPropertyAlwaysHasAnExportedGetter`（第 7 条规则的前提）、`aStoredPropertyWithoutAccessorsIsOnlyKnownNotToBePublic`
      - `aStrippedImageIsNotJudgedByWhatTheStripRemoved`、`aFunctionCopiedFromAnotherModuleIsNotCalledInternal`
-   - 验收：探针库的五种构建上跑 `swift test --filter AccessLevelRecoveryTests --skip IntegrationTests` → 退出码 0，且每个成员的结果与它名字里写的级别一致
+   - 验收：探针库的六种构建上跑 `swift test --filter AccessLevelRecoveryTests --skip IntegrationTests` → 退出码 0，且每个成员的结果与它名字里写的级别一致
    - 证据：
 2. **写进声明模型** —— 改动地图里标 2 的行
    - 依赖：步骤 1
