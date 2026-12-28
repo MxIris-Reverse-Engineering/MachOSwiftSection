@@ -114,7 +114,7 @@
 
 ### 两种输出
 
-- **interface**：关键字写在 attribute 之后、其余修饰词之前（`@objc public final class`、`public static func`）。宏与 property wrapper 合成的存储印 `// access: not public`，它们在源码里没有自己的级别。
+- **interface**：关键字写在 attribute 之后、其余修饰词之前（`@objc public final func`、`public static func`）。宏与 property wrapper 合成的存储印 `// access: not public`，它们在源码里没有自己的级别。
 - **dump**：成员行是符号的名字而不是声明，所以一律用注释，并写出依据，例如 `// access: public (property descriptor)`、`// access: internal (symbol not exported)`。访问器各占一行，收窄的 setter 那一行自己写 `not public`。
 
 关键字与注释都包在新的 `printAccessLevel` 开关里，标记模式下宿主可以随时切换。`--emit-header` 的文件头随之改写：打开本选项时说明 `public` 的含义与 `-enable-testing` 的误判，关闭时不再说 `internal` 与 `fileprivate` 不可恢复。
@@ -301,29 +301,40 @@ package enum AccessLevelEvidence: Sendable, Hashable {
 `swift-section interface --emit-access-levels`，探针库的一部分：
 
 ```swift
-public final class PublicFinalClass {
+public class PublicFinalClass {
     public final var publicStored: Swift.Int
+    internal var internalStored: Swift.Int
+    fileprivate var privateStored: Swift.Int
     // setter: not public
-    public final var publicPrivateSet: Swift.Int
-    internal final var internalStored: Swift.Int
-    fileprivate final var privateStored: Swift.Int
-    public func publicMethod()
+    public final var publicPrivateSetStored: Swift.Int
+    internal final func internalMethod()
+    public final func publicMethod()
 }
 
 public struct PublicStruct {
     public var publicStored: Swift.Int
     // access: not public (exact level unknown)
     var internalStored: Swift.Int
+    public static func publicStaticMethod()
 }
 ```
 
-`swift-section dump --emit-access-levels` 的成员行：
+`swift-section dump --emit-access-levels`：
 
 ```text
-    // access: public (exported symbol)
-    Access.PublicStruct.publicMethod() -> ()
+// access: public (exported symbol)
+struct AccessLevelFixture.PublicStruct {
+    // access: public (property descriptor)
+    var publicStored: Swift.Int
+    // access: not public (no accessor symbol)
+    var internalStored: Swift.Int
+    // access: public (property descriptor)
+    // setter: not public
+    var publicPrivateSetStored: Swift.Int
+
+    /* Function */
     // access: internal (symbol not exported)
-    Access.PublicStruct.internalMethod() -> ()
+    AccessLevelFixture.PublicStruct.internalMethod() -> ()
 ```
 
 ## 影响
@@ -396,6 +407,7 @@ C1. **检查点：拿苹果框架对答案** —— 依赖：步骤 3、4
 - **对照 SDK 区分公开接口与 SPI**：系统框架可以拿 `.swiftinterface` 比，把 `public` 收窄成「公开接口里有」。数据在 swift-type-indexing，跨仓库，单独做。
 - **在 diff 与 evolution 里报告级别变化**：`internal` 变 `public` 是有用的消息，要给快照加字段。
 - **类的 setter 分出 `internal(set)` 与 `private(set)`**：看 setter 的 method descriptor 是不是「曾是 private external」。这个标记（`N_PEXT`）现在的符号表行没有保存，要改 MachOKitExtensions。
+- **协议 witness 的级别**：遵循 extension 里的 `==`、`hash(into:)` 现在不标。实现自己的符号多半还在，按它的名字去问就能判断；要先把 witness 的名字换成实现的名字。
 - **`open`**：别的镜像里有它的子类或覆写，就能证明是 `open`。这是跨镜像的单向证据，`TypeRelationships` 里有数据。
 
 ## 决策日志
