@@ -1,4 +1,4 @@
-import Demangling
+@_spi(Internals) import Demangling
 import MachOFoundation
 import MachOKit
 import MachOSwiftSection

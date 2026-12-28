@@ -1,4 +1,4 @@
-import MachODependencies
+import Foundation
 import MachOKit
 import ObjCIndexing
 import Semantic
