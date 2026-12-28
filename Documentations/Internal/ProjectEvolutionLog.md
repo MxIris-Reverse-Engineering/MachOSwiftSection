@@ -4184,7 +4184,9 @@
   - **property descriptor 只看有没有**：链接器会藏掉导出，符号还在。
   - **类成员只看 method descriptor**：没开 library evolution 的 `open` 类连 `private` 方法的本体都导出。
   - **规则放在 `SwiftInspection`**：dump 不依赖声明模型，两边问同一套规则，说法不会不一致。
-- **落地模块**：`SwiftSymbols`（`SymbolExportLookup`、`hidesVisibleDeclarations`、字段偏移与 `read` 访问器的索引）、`SwiftInspection`（`AccessLevelRecovery`、`RecoveredAccessLevel`、从 `ExportStatus` 搬来的 `DescriptorExportVerdict`）、`SwiftDeclaration` 与 `SwiftIndexing`（各定义的 `accessLevel`、`setterAccessLevel`）、`SwiftPrinting`、`SwiftDump`、`SwiftSectionKit` 与 `swift-section`（`--emit-access-levels`）。
+  - **成员按类与模块判断，不按镜像**：类的 vtable 槽位由规则从实现地址认；开没开 library evolution 看这个模块有没有 dispatch thunk；没有声明的模块是复制进来的代码，不下否定结论。
+  - **泛型参数可以是 `~Copyable` 的类型**，成员的符号写在 extension 里，要去那里找，否则公开的存储属性会全部读成「不公开」。
+- **落地模块**：`SwiftSymbols`（`SymbolExportLookup`、`hidesVisibleDeclarations`、字段偏移、`read` 访问器与 property descriptor 的索引）、`SwiftInspection`（`AccessLevelRecovery`、`RecoveredAccessLevel`、从 `ExportStatus` 搬来的 `DescriptorExportVerdict`）、`SwiftDeclaration` 与 `SwiftIndexing`（各定义的 `accessLevel`、`setterAccessLevel`）、`SwiftPrinting`、`SwiftDump`、`SwiftSectionKit` 与 `swift-section`（`--emit-access-levels`）。
 - **文档**：新增 [AccessLevelRecovery](Modules/SwiftInspection/AccessLevelRecovery.md)；改正 roadmap 的 L-16、术语表、两份导出状态的说明与 interface 文件头里「不可恢复」的说法；README 与插件 skill。新术语：恢复的访问级别。
 - **对应版本**：0.30.0 之后，未发版
 

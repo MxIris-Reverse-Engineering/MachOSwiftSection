@@ -174,7 +174,7 @@
 
 ```text
 SwiftSymbols/
-~ SwiftSymbolIndexStore              + does the linker hide visible declarations?
+~ SwiftSymbolIndexStore              + does the linker hide visible declarations? own modules?
 + SymbolExportLookup                 absent | unexported | exported, by name
         |
         v
@@ -219,7 +219,7 @@ member
   |       |-- image hides exports, and public would leave none --> nonpublic
   |       `-- otherwise -----------------------------------------> internal
   `-- stored property without accessor symbols
-          |-- field offset or read accessor left ----------------> judge that symbol
+          |-- descriptor, read accessor or field offset left ----> judge that symbol
           `-- nothing left --------------------------------------> nonpublic
 ```
 
