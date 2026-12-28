@@ -235,40 +235,41 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <tr><td><code>public</code></td><td>模块外可见：<code>public</code>、<code>open</code>、<code>package</code>、<code>@usableFromInline</code> 之一</td><td><code>public</code></td></tr>
 <tr><td><code>internal</code></td><td>模块内可见</td><td><code>internal</code></td></tr>
 <tr><td><code>fileprivate</code></td><td>文件内可见：<code>fileprivate</code> 或 <code>private</code></td><td><code>fileprivate</code>。对 <code>private</code> 的声明它范围更大，照着写总能编过</td></tr>
-<tr><td><code>nonpublic</code></td><td>不公开，分不出是哪级</td><td>不加关键字，上一行 <code>// access: not public (internal, fileprivate or private)</code></td></tr>
+<tr><td><code>nonpublic</code></td><td>不公开，分不出是哪级</td><td>不加关键字，上一行 <code>// access: not public (exact level unknown)</code></td></tr>
 <tr><td>没有结果</td><td>没有依据，或语法上不能写</td><td>什么都不加</td></tr>
 </tbody></table></div>
 <p><code>nonpublic</code> 与「没有结果」必须分开：前者是结论，后者是没有判断。</p>
 <h3>判断一个成员</h3>
 <p>从上往下，先命中先用：</p>
 <ol>
-<li><strong>不判断的</strong>：协议要求、枚举 case、<code>deinit</code>、关联类型；私有类型或局部类型里的成员（没有自己的依据，外层已经说明了可见范围）；镜像没有导出信息。
+<li><strong>不判断的</strong>：协议要求、协议 witness、枚举 case、<code>deinit</code>、关联类型；私有类型或局部类型里的成员（没有自己的依据，外层已经说明了可见范围）。
 </li>
-<li>自己的名字带私有鉴别符 → <code>fileprivate</code>。存储属性看访问器或 <code>Wvd</code> 符号的名字。
+<li>自己的名字带私有鉴别符 → <code>fileprivate</code>。镜像没有导出信息时，也只有这一条还能用。
 </li>
 <li>属性或下标有 property descriptor 符号 → <code>public</code>，<strong>不管它导不导出</strong>。
 </li>
-<li>类成员有 method descriptor 符号：它或 dispatch thunk 导出 → <code>public</code>；都不导出 → 第 6 条，<strong>不看方法本体的符号</strong>，因为没开 library evolution 的 <code>open</code> 类会把所有本体导出。
+<li>占一个 vtable 槽位的类成员：method descriptor 导出，或 dispatch thunk 存在 → <code>public</code>；否则 → 第 6 条，<strong>不看方法本体的符号</strong>，因为没开 library evolution 的 <code>open</code> 类会把所有本体导出。
 </li>
 <li>其余成员，自己的任一符号导出 → <code>public</code>。
 </li>
-<li>有符号而都不导出 → <code>internal</code>；镜像藏了导出、而这个成员又不是属性或类方法的 → <code>nonpublic</code>。
+<li>有符号而都不导出 → <code>internal</code>。镜像藏了导出时，只有实例属性、以及开了 library evolution 的类的 vtable 方法仍是 <code>internal</code>（它们若公开，必有第 3、4 条的痕迹），其余 → <code>nonpublic</code>。
 </li>
-<li>存储属性一个访问器符号都没有 → <code>nonpublic</code>：公开的存储属性总有导出的 getter。
+<li>存储属性一个访问器符号都没有：看类留下的字段偏移符号（<code>Wvd</code>）或 <code>~Copyable</code> 类型属性的 <code>read</code> 访问器，照第 2 至 6 条判断；连它们也没有 → <code>nonpublic</code>，因为公开的存储属性总有导出的 getter。
 </li>
 </ol>
-<p><code>override</code> 与 <code>@objc</code> 成员只接受肯定的依据（第 2 至 5 条），落到第 6 条时不标。它们经父类的 thunk 或 <code>objc_msgSend</code> 就能到达，自己的符号不导出说明不了问题；这与 <code>// not exported</code> 的豁免一致。</p>
+<p><code>override</code>、<code>@objc</code> 成员与别的模块的声明只接受肯定的依据（第 2 至 5 条），落到第 6 条时不标。前两种经父类的 thunk 或 <code>objc_msgSend</code> 就能到达，自己的符号不导出说明不了问题；这与 <code>// not exported</code> 的豁免一致。后一种是编译器把 <code>@_alwaysEmitIntoClient</code> 的函数体复制进来的，复制品从不导出，原函数却是公开的；镜像没有声明那个模块的任何类型，就这样认。覆写没有自己的 method descriptor，所以在把方法本体全部导出的类里，本体导出也不算它的依据；同一个类里有一个「本体导出、method descriptor 不导出」的方法，就是这样的类。</p>
 <h3>判断类型与协议</h3>
-<p>建立在 <code>ExportStatus</code> 上：<code>exported</code> → <code>public</code>；名字带私有鉴别符 → <code>fileprivate</code>；<code>notExported</code> → <code>internal</code>，镜像藏了导出时 → <code>nonpublic</code>；其余几种不判断的状态、局部类型、C 导入类型 → 不标。extension 头不标，因为它的级别不进二进制，里面的成员各标各的。</p>
+<p>建立在 <code>ExportStatus</code> 上：<code>exported</code> → <code>public</code>；名字带私有鉴别符，或描述符直接套在匿名上下文里 → <code>fileprivate</code>；<code>notExported</code> → <code>internal</code>，镜像藏了导出时 → <code>nonpublic</code>；其余几种不判断的状态、局部类型、私有类型里面的类型、C 导入类型 → 不标。extension 头不标，因为它的级别不进二进制，里面的成员各标各的。</p>
 <h3>「镜像藏了导出」怎么认</h3>
-<p>镜像里只要有一个 property descriptor 或 dispatch thunk 符号存在却不导出，就算藏了。这两种符号编译器只给模块外可见的声明发，不导出只能是链接器做的。</p>
+<p>两种情况：镜像里有一个 property descriptor 或类方法的 dispatch thunk 存在却不导出，这两种符号编译器只给模块外可见的声明发，不导出只能是链接器做的；或者镜像一个 Swift 符号都不导出，App 的主程序多是这样。</p>
+<p>剥掉了本地符号的镜像看不出藏没藏，按没藏处理，这时不导出的类型仍印 <code>internal</code>。</p>
 <h3>收窄的 setter</h3>
-<p>属性判为 <code>public</code>，而 setter 有依据表明不公开时，上一行加 <code>// setter: not public</code>。依据是下面任一条：它是存储的 <code>var</code>、而 setter 符号不导出或不存在；它有 setter 符号而不导出；类里 getter 有 method descriptor，setter 的没有或不导出。只读的计算属性不加。</p>
+<p>属性判为 <code>public</code>，而 setter 有依据表明不公开时，上一行加 <code>// setter: not public</code>。前提是 getter 自己导出（或经 method descriptor 可见），免得把两个都被藏掉的当成收窄。然后看写入用的几个访问器（<code>set</code>、<code>modify</code> 等）：都不可见，而且它是存储的 <code>var</code>，或者镜像里有其中一个的符号，就算收窄。只读的计算属性不加。</p>
 <h3>两种输出</h3>
 <ul>
-<li><strong>interface</strong>：关键字写在 attribute 之后、其余修饰词之前（<code>@objc public final class</code>、<code>public static func</code>）。
+<li><strong>interface</strong>：关键字写在 attribute 之后、其余修饰词之前（<code>@objc public final func</code>、<code>public static func</code>）。宏与 property wrapper 合成的存储印 <code>// access: not public</code>，它们在源码里没有自己的级别。
 </li>
-<li><strong>dump</strong>：成员行是符号的名字而不是声明，所以一律用注释，并写出依据，例如 <code>// access: public (property descriptor)</code>、<code>// access: internal (symbol not exported)</code>。
+<li><strong>dump</strong>：成员行是符号的名字而不是声明，所以一律用注释，并写出依据，例如 <code>// access: public (property descriptor)</code>、<code>// access: internal (symbol not exported)</code>。访问器各占一行，收窄的 setter 那一行自己写 <code>not public</code>。
 </li>
 </ul>
 <p>关键字与注释都包在新的 <code>printAccessLevel</code> 开关里，标记模式下宿主可以随时切换。<code>--emit-header</code> 的文件头随之改写：打开本选项时说明 <code>public</code> 的含义与 <code>-enable-testing</code> 的误判，关闭时不再说 <code>internal</code> 与 <code>fileprivate</code> 不可恢复。</p>
@@ -278,7 +279,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 </li>
 <li>判断在索引阶段无条件算好，不随选项开关，与 <code>ExportStatus</code> 一样。
 </li>
-<li>藏了导出的镜像里，非类函数与类型宁可印 <code>nonpublic</code>，也不冒险印 <code>internal</code>。
+<li>藏了导出的镜像里，类型、自由函数、值类型的方法与静态属性宁可印 <code>nonpublic</code>，也不冒险印 <code>internal</code>。
 </li>
 </ul>
 <h3>非目标</h3>
@@ -298,55 +299,97 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 
 <section id="architecture">
 <h2>架构图</h2>
-<ul class="legend"><li><i class="swatch swatch-added"></i>新增</li><li><i class="swatch swatch-changed"></i>修改</li><li><i class="swatch swatch-kept"></i>不变</li></ul>
-<div class="figure"><svg viewBox="0 0 1000 560" role="img" aria-label="Architecture">
+<ul class="legend"><li><i class="swatch swatch-added"></i>新增</li><li><i class="swatch swatch-changed"></i>修改</li><li><i class="swatch swatch-moved"></i>移动</li><li><i class="swatch swatch-kept"></i>不变</li></ul>
+<div class="figure"><svg viewBox="0 0 1000 704" role="img" aria-label="Architecture">
 <rect class="group" x="10" y="10" width="980" height="82" rx="10"/><text class="group-label" x="22" y="30">SwiftSymbols/</text>
-<rect class="box-changed" x="25" y="40" width="450" height="44" rx="6"/><text x="35" y="58">SwiftSymbolIndexStore</text><text class="caption" x="35" y="75">+ does the linker hide visible declarations?</text>
-<rect class="group" x="10" y="122" width="980" height="222" rx="10"/><text class="group-label" x="22" y="142">SwiftDeclaration/</text>
-<rect class="box-added" x="25" y="154" width="450" height="44" rx="6"/><text x="35" y="172">AccessLevelRecovery</text><text class="caption" x="35" y="189">Indexing: the rules, by symbol name</text>
-<rect class="box-added" x="25" y="222" width="450" height="44" rx="6"/><text x="35" y="240">TypeDefinition+AccessLevels</text><text class="caption" x="35" y="257">Indexing: fills the members before orderedMembers</text>
-<rect class="box-added" x="525" y="154" width="450" height="44" rx="6"/><text x="535" y="172">RecoveredAccessLevel</text><text class="caption" x="535" y="189">Model: public | internal | fileprivate | nonpublic</text>
-<rect class="box-changed" x="525" y="222" width="450" height="44" rx="6"/><text x="535" y="240">Function / Variable / Subscript / FieldDefinition</text><text class="caption" x="535" y="257">+ accessLevel, setterAccessLevel</text>
-<rect class="box-changed" x="525" y="284" width="450" height="44" rx="6"/><text x="535" y="302">Type / Protocol / ObjCProtocolDefinition</text><text class="caption" x="535" y="319">+ accessLevel, from ExportStatus</text>
-<path class="arrow" d="M 250 84 L 250 154"/><path class="arrow" d="M 250 198 L 250 222"/><path class="arrow" d="M 475 244 L 525 244"/><path class="arrow" d="M 750 222 L 750 198"/>
-<rect class="group" x="500" y="374" width="490" height="82" rx="10"/><text class="group-label" x="512" y="394">SwiftPrinting/</text>
-<rect class="box-changed" x="515" y="404" width="230" height="44" rx="6"/><text x="525" y="422">SwiftDeclarationPrinter</text><text class="caption" x="525" y="439">keyword or comment</text>
-<rect class="box-changed" x="755" y="404" width="220" height="44" rx="6"/><text x="765" y="422">InterfaceHeader</text><text class="caption" x="765" y="439">what public means</text>
-<rect class="group" x="10" y="374" width="470" height="82" rx="10"/><text class="group-label" x="22" y="394">SwiftDump/</text>
-<rect class="box-changed" x="25" y="404" width="440" height="44" rx="6"/><text x="35" y="422">StructDumper, ClassDumper, ...</text><text class="caption" x="35" y="439">comment with the evidence</text>
-<path class="arrow" d="M 630 328 L 630 404"/><path class="arrow" d="M 25 176 L 17 176 L 17 426 L 25 426"/>
-<rect class="group" x="10" y="482" width="980" height="68" rx="10"/><text class="group-label" x="22" y="502">SwiftSectionKit/ and swift-section</text>
-<rect class="box-changed" x="25" y="510" width="440" height="32" rx="6"/><text x="35" y="531">dump --emit-access-levels</text>
-<rect class="box-changed" x="515" y="510" width="460" height="32" rx="6"/><text x="525" y="531">interface --emit-access-levels</text>
-<path class="arrow" d="M 440 448 L 440 510"/><path class="arrow" d="M 630 448 L 630 510"/>
-</svg></div><p class="figure-caption">dump 直接读描述符，不经声明模型，所以它自己去问同一套规则。</p><h3>一个成员的判断流程</h3><div class="figure"><svg viewBox="0 0 960 534" role="img" aria-label="How a member is judged"><rect class="box-kept" x="20" y="20" width="560" height="36" rx="6"/><text x="32" y="43">requirement, case, deinit, or inside a private type?</text><rect class="box-kept" x="720" y="20" width="220" height="36" rx="6"/><text x="732" y="43">no answer</text><path class="arrow" d="M 580 38 L 720 38"/><text class="caption" x="636" y="32">yes</text><path class="arrow" d="M 300 56 L 300 78"/><rect class="box-kept" x="20" y="78" width="560" height="36" rx="6"/><text x="32" y="101">private discriminator in its own name?</text><rect class="box-added" x="720" y="78" width="220" height="36" rx="6"/><text x="732" y="101">fileprivate</text><path class="arrow" d="M 580 96 L 720 96"/><text class="caption" x="636" y="90">yes</text><path class="arrow" d="M 300 114 L 300 136"/><rect class="box-kept" x="20" y="136" width="560" height="36" rx="6"/><text x="32" y="159">property descriptor symbol, exported or not?</text><rect class="box-added" x="720" y="136" width="220" height="36" rx="6"/><text x="732" y="159">public</text><path class="arrow" d="M 580 154 L 720 154"/><text class="caption" x="636" y="148">yes</text><path class="arrow" d="M 300 172 L 300 194"/><rect class="box-kept" x="20" y="194" width="560" height="36" rx="6"/><text x="32" y="217">method descriptor or dispatch thunk exported?</text><rect class="box-added" x="720" y="194" width="220" height="36" rx="6"/><text x="732" y="217">public</text><path class="arrow" d="M 580 212 L 720 212"/><text class="caption" x="636" y="206">yes</text><path class="arrow" d="M 300 230 L 300 252"/><rect class="box-kept" x="20" y="252" width="560" height="36" rx="6"/><text x="32" y="275">no method descriptor, and a symbol of its own exported?</text><rect class="box-added" x="720" y="252" width="220" height="36" rx="6"/><text x="732" y="275">public</text><path class="arrow" d="M 580 270 L 720 270"/><text class="caption" x="636" y="264">yes</text><path class="arrow" d="M 300 288 L 300 310"/><rect class="box-kept" x="20" y="310" width="560" height="36" rx="6"/><text x="32" y="333">stored property without accessor symbols?</text><rect class="box-added" x="720" y="310" width="220" height="36" rx="6"/><text x="732" y="333">nonpublic</text><path class="arrow" d="M 580 328 L 720 328"/><text class="caption" x="636" y="322">yes</text><path class="arrow" d="M 300 346 L 300 368"/><rect class="box-kept" x="20" y="368" width="560" height="36" rx="6"/><text x="32" y="391">override or @objc?</text><rect class="box-kept" x="720" y="368" width="220" height="36" rx="6"/><text x="732" y="391">no answer</text><path class="arrow" d="M 580 386 L 720 386"/><text class="caption" x="636" y="380">yes</text><path class="arrow" d="M 300 404 L 300 426"/><rect class="box-kept" x="20" y="426" width="560" height="36" rx="6"/><text x="32" y="449">image hides exports, neither property nor method?</text><rect class="box-added" x="720" y="426" width="220" height="36" rx="6"/><text x="732" y="449">nonpublic</text><path class="arrow" d="M 580 444 L 720 444"/><text class="caption" x="636" y="438">yes</text><path class="arrow" d="M 300 462 L 300 484"/><rect class="box-added" x="190" y="484" width="220" height="36" rx="6"/><text x="202" y="507">internal</text></svg></div><p class="figure-caption">从上往下问，先命中先用；向下的箭头是「否」。</p>
+<rect class="box-changed" x="25" y="40" width="465" height="44" rx="6"/><text x="35" y="58">SwiftSymbolIndexStore</text><text class="caption" x="35" y="75">+ does the linker hide visible declarations?</text>
+<rect class="box-added" x="510" y="40" width="465" height="44" rx="6"/><text x="520" y="58">SymbolExportLookup</text><text class="caption" x="520" y="75">absent | unexported | exported, by name</text>
+<rect class="group" x="10" y="122" width="980" height="82" rx="10"/><text class="group-label" x="22" y="142">SwiftInspection/</text>
+<rect class="box-added" x="25" y="152" width="300" height="44" rx="6"/><text x="35" y="170">AccessLevelRecovery</text><text class="caption" x="35" y="187">the rules, by symbol name</text>
+<rect class="box-added" x="345" y="152" width="310" height="44" rx="6"/><text x="355" y="170">RecoveredAccessLevel</text><text class="caption" x="355" y="187">public | internal | fileprivate | nonpublic</text>
+<rect class="box-moved" x="675" y="152" width="300" height="44" rx="6"/><text x="685" y="170">DescriptorExportVerdict</text><text class="caption" x="685" y="187">moved here out of ExportStatus</text>
+<rect class="group" x="500" y="234" width="490" height="194" rx="10"/><text class="group-label" x="512" y="254">SwiftDeclaration/</text>
+<rect class="box-added" x="515" y="264" width="460" height="44" rx="6"/><text x="525" y="282">MemberAccessLevels, TypeDefinition+AccessLevels</text><text class="caption" x="525" y="299">fill the levels before orderedMembers</text>
+<rect class="box-changed" x="515" y="320" width="460" height="44" rx="6"/><text x="525" y="338">Function / Variable / Subscript / FieldDefinition</text><text class="caption" x="525" y="355">+ accessLevel, setterAccessLevel</text>
+<rect class="box-changed" x="515" y="376" width="460" height="44" rx="6"/><text x="525" y="394">Type / Protocol / ObjCProtocolDefinition</text><text class="caption" x="525" y="411">+ accessLevel</text>
+<rect class="group" x="10" y="458" width="470" height="138" rx="10"/><text class="group-label" x="22" y="478">SwiftDump/</text>
+<rect class="box-added" x="25" y="488" width="440" height="44" rx="6"/><text x="35" y="506">DumpedTypeAccessLevels</text><text class="caption" x="35" y="523">one type&#x27;s header, fields and member lines</text>
+<rect class="box-changed" x="25" y="544" width="440" height="44" rx="6"/><text x="35" y="562">StructDumper, ClassDumper, ...</text><text class="caption" x="35" y="579">comment with the evidence</text>
+<rect class="group" x="500" y="458" width="490" height="138" rx="10"/><text class="group-label" x="512" y="478">SwiftPrinting/</text>
+<rect class="box-changed" x="515" y="488" width="460" height="44" rx="6"/><text x="525" y="506">SwiftDeclarationPrinter</text><text class="caption" x="525" y="523">keyword or comment</text>
+<rect class="box-changed" x="515" y="544" width="460" height="44" rx="6"/><text x="525" y="562">InterfaceHeader</text><text class="caption" x="525" y="579">what public means</text>
+<rect class="group" x="10" y="626" width="980" height="68" rx="10"/><text class="group-label" x="22" y="646">SwiftSectionKit/ and swift-section</text>
+<rect class="box-changed" x="25" y="654" width="440" height="32" rx="6"/><text x="35" y="675">dump --emit-access-levels</text>
+<rect class="box-changed" x="515" y="654" width="460" height="32" rx="6"/><text x="525" y="675">interface --emit-access-levels</text>
+<path class="arrow" d="M 250 84 L 250 152"/>
+<path class="arrow" d="M 742 84 L 742 112 L 300 112 L 300 152"/>
+<path class="arrow" d="M 175 196 L 175 488"/>
+<path class="arrow" d="M 280 196 L 280 286 L 515 286"/>
+<path class="arrow" d="M 745 420 L 745 488"/>
+<path class="arrow" d="M 420 588 L 420 654"/>
+<path class="arrow" d="M 745 588 L 745 654"/>
+</svg></div><p class="figure-caption">dump 直接读描述符，不经声明模型，所以规则放在两边都看得到的 <code>SwiftInspection</code>。</p>
+<h3>一个成员的判断流程</h3>
+<div class="figure"><svg viewBox="0 0 960 534" role="img" aria-label="How a member is judged">
+<rect class="box-kept" x="20" y="20" width="560" height="36" rx="6"/><text x="30" y="43">requirement, witness, case, or inside a private type?</text>
+<rect class="box-kept" x="720" y="20" width="220" height="36" rx="6"/><text x="730" y="43">no answer</text>
+<path class="arrow" d="M 580 38 L 720 38"/><text class="caption" x="636" y="32">yes</text><path class="arrow" d="M 300 56 L 300 78"/>
+<rect class="box-kept" x="20" y="78" width="560" height="36" rx="6"/><text x="30" y="101">private discriminator in its own name?</text>
+<rect class="box-added" x="720" y="78" width="220" height="36" rx="6"/><text x="730" y="101">fileprivate</text>
+<path class="arrow" d="M 580 96 L 720 96"/><text class="caption" x="636" y="90">yes</text><path class="arrow" d="M 300 114 L 300 136"/>
+<rect class="box-kept" x="20" y="136" width="560" height="36" rx="6"/><text x="30" y="159">property descriptor symbol, exported or not?</text>
+<rect class="box-added" x="720" y="136" width="220" height="36" rx="6"/><text x="730" y="159">public</text>
+<path class="arrow" d="M 580 154 L 720 154"/><text class="caption" x="636" y="148">yes</text><path class="arrow" d="M 300 172 L 300 194"/>
+<rect class="box-kept" x="20" y="194" width="560" height="36" rx="6"/><text x="30" y="217">in the vtable: descriptor exported, or a thunk there?</text>
+<rect class="box-added" x="720" y="194" width="220" height="36" rx="6"/><text x="730" y="217">public</text>
+<path class="arrow" d="M 580 212 L 720 212"/><text class="caption" x="636" y="206">yes</text><path class="arrow" d="M 300 230 L 300 252"/>
+<rect class="box-kept" x="20" y="252" width="560" height="36" rx="6"/><text x="30" y="275">not in the vtable, and a symbol of its own exported?</text>
+<rect class="box-added" x="720" y="252" width="220" height="36" rx="6"/><text x="730" y="275">public</text>
+<path class="arrow" d="M 580 270 L 720 270"/><text class="caption" x="636" y="264">yes</text><path class="arrow" d="M 300 288 L 300 310"/>
+<rect class="box-kept" x="20" y="310" width="560" height="36" rx="6"/><text x="30" y="333">stored property that left no symbol at all?</text>
+<rect class="box-added" x="720" y="310" width="220" height="36" rx="6"/><text x="730" y="333">nonpublic</text>
+<path class="arrow" d="M 580 328 L 720 328"/><text class="caption" x="636" y="322">yes</text><path class="arrow" d="M 300 346 L 300 368"/>
+<rect class="box-kept" x="20" y="368" width="560" height="36" rx="6"/><text x="30" y="391">override, @objc, or copied from another module?</text>
+<rect class="box-kept" x="720" y="368" width="220" height="36" rx="6"/><text x="730" y="391">no answer</text>
+<path class="arrow" d="M 580 386 L 720 386"/><text class="caption" x="636" y="380">yes</text><path class="arrow" d="M 300 404 L 300 426"/>
+<rect class="box-kept" x="20" y="426" width="560" height="36" rx="6"/><text x="30" y="449">image hides exports, and public would leave no trace?</text>
+<rect class="box-added" x="720" y="426" width="220" height="36" rx="6"/><text x="730" y="449">nonpublic</text>
+<path class="arrow" d="M 580 444 L 720 444"/><text class="caption" x="636" y="438">yes</text><path class="arrow" d="M 300 462 L 300 484"/>
+<rect class="box-added" x="190" y="484" width="220" height="36" rx="6"/><text x="200" y="507">internal</text>
+</svg></div><p class="figure-caption">从上往下问，先命中先用；向下的箭头是「否」。</p>
 </section>
 
 <section id="map">
 <h2>改动地图</h2>
 <div class="table-wrap"><table><thead><tr><th>文件 / 类型</th><th>动作</th><th>改什么</th><th>为什么</th><th>步骤</th></tr></thead><tbody>
-<tr><td><code>Sources/Declaration/SwiftDeclaration/Model/RecoveredAccessLevel.swift</code> · <code>RecoveredAccessLevel</code></td><td><span class="tag tag-added">新增</span></td><td>四个 case 的公开枚举</td><td>模型与宿主共用的结果</td><td>1</td></tr>
-<tr><td><code>Sources/Declaration/SwiftDeclaration/Indexing/Building/AccessLevelRecovery.swift</code> · <code>AccessLevelRecovery</code>、<code>AccessLevelEvidence</code></td><td><span class="tag tag-added">新增</span></td><td>按符号名判断的规则与依据，<code>package</code></td><td>索引与 dump 用同一套规则</td><td>1</td></tr>
-<tr><td><code>Sources/Symbols/SwiftSymbols/SwiftSymbolIndexStore.swift</code></td><td><span class="tag tag-changed">修改</span></td><td><code>package func hidesDeclarationsVisibleOutsideTheModule(in:)</code>，每个镜像算一次</td><td>判断「镜像藏了导出」</td><td>1</td></tr>
+<tr><td><code>Sources/Analysis/SwiftInspection/RecoveredAccessLevel.swift</code> · <code>RecoveredAccessLevel</code>、<code>AccessLevelEvidence</code></td><td><span class="tag tag-added">新增</span></td><td>四个 case 的公开枚举；依据的枚举是 <code>package</code></td><td>模型与宿主共用的结果。放在 <code>SwiftInspection</code> 是因为 dump 看不到声明模型</td><td>1</td></tr>
+<tr><td><code>Sources/Analysis/SwiftInspection/AccessLevelRecovery.swift</code> · <code>AccessLevelRecovery</code></td><td><span class="tag tag-added">新增</span></td><td>按符号名判断的规则，<code>package</code></td><td>索引与 dump 用同一套规则</td><td>1</td></tr>
+<tr><td><code>Sources/Analysis/SwiftInspection/DescriptorExportVerdict.swift</code> · <code>DescriptorExportVerdict</code></td><td><span class="tag tag-added">新增</span></td><td>从 <code>ExportStatus</code> 搬来的三条判定腿，<code>package</code></td><td>同上：dump 也要问类型导不导出</td><td>1</td></tr>
+<tr><td><code>Sources/Declaration/SwiftDeclaration/Model/ExportStatus.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>只留公开的六个值与换算，接口不变</td><td>判定搬走了</td><td>1</td></tr>
+<tr><td><code>Sources/Symbols/SwiftSymbols/SymbolExportLookup.swift</code> · <code>SymbolPresence</code>、<code>SymbolExportLookup</code></td><td><span class="tag tag-added">新增</span></td><td>按名字问「没有 / 有但不导出 / 导出」</td><td>一次问很多名字，不逐个取缓存锁</td><td>1</td></tr>
+<tr><td><code>Sources/Symbols/SwiftSymbols/SwiftSymbolIndexStore.swift</code></td><td><span class="tag tag-changed">修改</span></td><td><code>hidesVisibleDeclarations</code>，每个镜像算一次；按类型查字段偏移与 <code>read</code> 访问器的索引</td><td>判断「镜像藏了导出」；存储属性没有访问器时的依据</td><td>1</td></tr>
 <tr><td><code>Sources/TestSupport/SwiftSectionTestingSupport/AccessLevelFixture.swift</code></td><td><span class="tag tag-added">新增</span></td><td>现场编译的探针库，四种编译方式</td><td>真值写在成员的名字里</td><td>1</td></tr>
 <tr><td><code>Tests/SwiftIndexingTests/AccessLevelRecoveryTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>规则与模型的测试</td><td>—</td><td>1、2</td></tr>
 <tr><td><code>Model/Members/</code> 的 <code>FunctionDefinition</code>、<code>VariableDefinition</code>、<code>SubscriptDefinition</code>、<code>FieldDefinition</code></td><td><span class="tag tag-changed">修改</span></td><td>加 <code>accessLevel</code>，后三个再加 <code>setterAccessLevel</code></td><td>打印器与宿主读取</td><td>2</td></tr>
 <tr><td><code>Model/Definitions/</code> 的 <code>TypeDefinition</code>、<code>ProtocolDefinition</code>、<code>ObjCProtocolDefinition</code></td><td><span class="tag tag-changed">修改</span></td><td>加 <code>accessLevel</code></td><td>同上</td><td>2</td></tr>
-<tr><td><code>Sources/Declaration/SwiftDeclaration/Indexing/TypeDefinition/TypeDefinition+AccessLevels.swift</code></td><td><span class="tag tag-added">新增</span></td><td>索引的最后一步之一，在 <code>orderedMembers</code> 建好之前</td><td><code>orderedMembers</code> 复制成员的值</td><td>2</td></tr>
-<tr><td><code>Indexing/TypeDefinition/TypeDefinition+Indexing.swift</code>、<code>Indexing/ExtensionDefinition/ExtensionDefinition+Indexing.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>调用上一行</td><td>extension 的成员同样要标</td><td>2</td></tr>
+<tr><td><code>Indexing/Building/MemberAccessLevels.swift</code>、<code>Indexing/TypeDefinition/TypeDefinition+AccessLevels.swift</code></td><td><span class="tag tag-added">新增</span></td><td>给建好的成员填级别；类型的那一步在 <code>orderedMembers</code> 之前</td><td><code>orderedMembers</code> 复制成员的值</td><td>2</td></tr>
+<tr><td><code>TypeDefinition+Indexing.swift</code>、<code>ExtensionDefinition+Indexing.swift</code>、<code>ProtocolDefinition+Indexing.swift</code>、<code>TypeDefinition+Specialization.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>调用上一行；特化沿用泛型定义的级别</td><td>extension 与默认实现的成员同样要标</td><td>2</td></tr>
 <tr><td><code>Sources/Declaration/SwiftIndexing/SwiftDeclarationIndexer.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>全局变量与函数建好时填 <code>accessLevel</code></td><td>全局声明不归任何类型</td><td>2</td></tr>
-<tr><td><code>Sources/Output/SwiftDeclarationRendering/SwiftVisibilityOption.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>加 <code>printAccessLevel</code></td><td>标记模式的开关</td><td>3</td></tr>
-<tr><td><code>StructuredComment+Factories.swift</code>、<code>AnnotationRegionKind+SwiftComments.swift</code>、<code>DeclarationRenderConfiguration.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>两种新注释的工厂、区域种类、dump 的配置项</td><td>注释必须经工厂构造，否则 <code>CommentConstructionScanTests</code> 红</td><td>3、4</td></tr>
+<tr><td><code>Sources/Output/SwiftDeclarationRendering/AccessLevelRendering.swift</code></td><td><span class="tag tag-added">新增</span></td><td>关键字与三种新注释的工厂</td><td>注释必须经工厂构造，否则 <code>CommentConstructionScanTests</code> 红</td><td>3、4</td></tr>
+<tr><td><code>SwiftVisibilityOption.swift</code>、<code>AnnotationRegionKind+SwiftComments.swift</code>、<code>DeclarationRenderConfiguration.swift</code>、<code>Keyword+Swift.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>标记模式的开关、区域种类、dump 的配置项、三个关键字</td><td>—</td><td>3、4</td></tr>
 <tr><td><code>Sources/Output/SwiftPrinting/SwiftDeclarationPrintConfiguration.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>加 <code>printAccessLevel</code></td><td>打印开关</td><td>3</td></tr>
-<tr><td><code>SwiftDeclarationPrinter.swift</code>、<code>+Headers</code>、<code>+Members</code>、<code>+ObjCProtocols</code>、<code>+ObservableMacro</code>、<code>+PropertyWrapperSynthesis</code>、<code>+ObjCImplementation</code>；<code>NodePrintables/MemberDeclarationNodePrintable.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>在修饰词之前写关键字，在声明上一行写注释</td><td>每条印声明的路径都要经过</td><td>3</td></tr>
+<tr><td><code>Sources/Output/SwiftPrinting/SwiftDeclarationPrinter+AccessLevels.swift</code></td><td><span class="tag tag-added">新增</span></td><td>打印器写关键字与注释的几个入口</td><td>—</td><td>3</td></tr>
+<tr><td><code>SwiftDeclarationPrinter.swift</code>、<code>+Headers</code>、<code>+Members</code>、<code>+ObjCProtocols</code>、<code>+ObservableMacro</code>、<code>+ObjCImplementation</code>、<code>+VisibilityRegions</code>；<code>SwiftInterfaceBuilder.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>在修饰词之前写关键字，在声明上一行写注释</td><td>每条印声明的路径都要经过</td><td>3</td></tr>
 <tr><td><code>Sources/Output/SwiftPrinting/InterfaceHeader.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>文件头的说明随选项变化，去掉过头的说法</td><td>现在的说法与事实不符</td><td>3</td></tr>
 <tr><td><code>Sources/Commands/SwiftSectionKit/Swift/InterfaceRequest.swift</code>、<code>Sources/Executables/swift-section/Commands/InterfaceCommand.swift</code></td><td><span class="tag tag-changed">修改</span></td><td><code>emitsAccessLevels</code> 与 <code>--emit-access-levels</code></td><td>命令行入口</td><td>3</td></tr>
-<tr><td><code>Tests/SwiftInterfaceTests/AccessLevelInterfaceTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>interface 输出的测试</td><td>—</td><td>3</td></tr>
+<tr><td><code>Tests/SwiftInterfaceTests/AccessLevelInterfaceTests.swift</code>、<code>Tests/SwiftSectionKitTests/AccessLevelRequestTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>interface 输出的测试；dump 与 interface 说法一致的测试</td><td>—</td><td>3、4</td></tr>
+<tr><td><code>Sources/Output/SwiftDump/Dumper/DumpedTypeAccessLevels.swift</code></td><td><span class="tag tag-added">新增</span></td><td>一个类型的头、字段与成员行各写什么</td><td>三个 dumper 共用</td><td>4</td></tr>
 <tr><td><code>Sources/Output/SwiftDump/Dumper/</code> 的 <code>StructDumper</code>、<code>EnumDumper</code>、<code>ClassDumper</code>、<code>ProtocolDumper</code>、<code>SwiftDeclaredObjCProtocolDumper</code>、<code>ObjCImplementationClassDumper</code></td><td><span class="tag tag-changed">修改</span></td><td>声明头、字段与成员行的注释</td><td>dump 直接读描述符，不经声明模型</td><td>4</td></tr>
 <tr><td><code>DumpRequest.swift</code>、<code>DumpCommand.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>同 interface</td><td>命令行入口</td><td>4</td></tr>
 <tr><td><code>Tests/SwiftDumpTests/AccessLevelDumpTests.swift</code></td><td><span class="tag tag-added">新增</span></td><td>dump 输出的测试</td><td>—</td><td>4</td></tr>
-<tr><td><code>Documentations/Internal/Modules/SwiftDeclaration.md</code>、<code>InterfaceHeaderAndExportStatusAnnotations.md</code>、<code>ExportedOnlyInterfaceFiltering.md</code>、<code>DiffableInterfacePlan.md</code>、<code>Glossary.md</code>、<code>Roadmaps/2026-04-13-swiftinterface-dump-improvements.md</code>（L-16）</td><td><span class="tag tag-changed">修改</span></td><td>写明规则，改正「不可恢复」</td><td>与事实一致</td><td>5</td></tr>
-<tr><td><code>README.md</code>、<code>AgentPlugins/swift-section/skills/swift-section-cli/SKILL.md</code>、<code>ProjectEvolutionLog.md</code></td><td><span class="tag tag-changed">修改</span></td><td>新选项、<code>public</code> 的含义、账本一节</td><td>命令行改动同批更新 skill</td><td>5</td></tr>
+<tr><td><code>Documentations/Internal/Modules/SwiftInspection/AccessLevelRecovery.md</code></td><td><span class="tag tag-added">新增</span></td><td>规则、陷阱与测试锚点</td><td>维护者的参考</td><td>5</td></tr>
+<tr><td><code>Modules/SwiftInspection.md</code>、<code>Modules/SwiftDeclaration/ExportStatus.md</code>、<code>InterfaceHeaderAndExportStatusAnnotations.md</code>、<code>ExportedOnlyInterfaceFiltering.md</code>、<code>DiffableInterfacePlan.md</code>、<code>Glossary.md</code>、<code>Roadmaps/2026-04-13-swiftinterface-dump-improvements.md</code>（L-16）</td><td><span class="tag tag-changed">修改</span></td><td>指向上一行，改正「不可恢复」</td><td>与事实一致</td><td>5</td></tr>
+<tr><td><code>README.md</code>、<code>AgentPlugins/swift-section/skills/swift-section-cli/SKILL.md</code>、<code>CLAUDE.md</code>、<code>ProjectEvolutionLog.md</code></td><td><span class="tag tag-changed">修改</span></td><td>新选项、<code>public</code> 的含义、模块说明、账本一节</td><td>命令行改动同批更新 skill</td><td>5</td></tr>
 </tbody></table></div>
 </section>
 
@@ -378,21 +421,32 @@ extension VariableDefinition {   <span class="token-comment">// stored propertie
 }</code></pre>
 <p><code>setterAccessLevel</code> 这一版只会是 <code>nil</code> 或 <code>.nonpublic</code>。用枚举而不是布尔值，是因为类的 setter 将来能分出 <code>internal</code> 与 <code>fileprivate</code>（见后续项），到时接口不用变。</p>
 <h3>规则的入口</h3>
-<pre><code><span class="token-comment">/// The access level a declaration's symbols support, by the rules of the</span>
-<span class="token-comment">/// proposal `access-level-recovery`.</span>
-package struct AccessLevelRecovery {
-    package init(symbolIndexStore: SwiftSymbolIndexStore, in machO: some MachORepresentableWithCache)
+<pre><code>package struct AccessLevelRecovery: Sendable {
+    package init?(in machO: some MachOSwiftSectionRepresentableWithCache)
 
     package struct Answer: Sendable, Hashable {
         package let level: RecoveredAccessLevel
         package let evidence: AccessLevelEvidence
     }
 
-    package func function(named symbolName: String, node: NodeReference, acceptsPositiveEvidenceOnly: Bool) -&gt; Answer?
-    package func property(accessors: [Accessor], node: NodeReference, acceptsPositiveEvidenceOnly: Bool) -&gt; Answer?
-    package func storedProperty(_ field: FieldDefinition, in typeNode: NodeReference) -&gt; Answer?
-    package func setter(of accessors: [Accessor], isStoredVariable: Bool) -&gt; Answer?
-    package func nominalType(status: ExportStatus, node: NodeReference) -&gt; Answer?
+    <span class="token-comment">/// One symbol a member is reached through.</span>
+    package struct EntryPoint: Sendable {
+        package let symbolName: String
+        package let introducesVTableSlot: Bool
+    }
+
+    package struct MemberTraits: OptionSet, Sendable {
+        package static let isReachedThroughAnotherDeclaration: Self   <span class="token-comment">// override, @objc</span>
+        package static let bodyIsExportedRegardless: Self
+    }
+
+    package func accessLevel(of descriptor: some ContextDescriptorProtocol, named: NodeReference, verdict: DescriptorExportVerdict, in: some MachOSwiftSectionRepresentableWithCache) -&gt; Answer?
+    package func accessLevel(ofObjCProtocolNamed: NodeReference) -&gt; Answer?
+    package func accessLevel(ofMember: NodeReference, reachedThrough: [EntryPoint], traits: MemberTraits) -&gt; Answer?
+    package func accessLevel(ofMemberSymbol: NodeReference, entryPoint: EntryPoint, traits: MemberTraits) -&gt; Answer?   <span class="token-comment">// one line of the dump</span>
+    package func accessLevel(ofStoredPropertyWithoutAccessors: DemangledSymbol?) -&gt; Answer?
+    package func hasNarrowerSetter(propertyReachedThrough: [EntryPoint], isStoredVariable: Bool) -&gt; Bool
+    package func exportsEveryMethodBody(ofClassWithEntryPoints: some Sequence&lt;EntryPoint&gt;) -&gt; Bool
 }
 
 package enum AccessLevelEvidence: Sendable, Hashable {
@@ -405,25 +459,36 @@ package enum AccessLevelEvidence: Sendable, Hashable {
 }</code></pre>
 <h3>样例输出</h3>
 <p><code>swift-section interface --emit-access-levels</code>，探针库的一部分：</p>
-<pre><code>public final class PublicFinalClass {
+<pre><code>public class PublicFinalClass {
     public final var publicStored: Swift.Int
+    internal var internalStored: Swift.Int
+    fileprivate var privateStored: Swift.Int
     <span class="token-comment">// setter: not public</span>
-    public final var publicPrivateSet: Swift.Int
-    internal final var internalStored: Swift.Int
-    fileprivate final var privateStored: Swift.Int
-    public func publicMethod()
+    public final var publicPrivateSetStored: Swift.Int
+    internal final func internalMethod()
+    public final func publicMethod()
 }
 
 public struct PublicStruct {
     public var publicStored: Swift.Int
-    <span class="token-comment">// access: not public (internal, fileprivate or private)</span>
+    <span class="token-comment">// access: not public (exact level unknown)</span>
     var internalStored: Swift.Int
+    public static func publicStaticMethod()
 }</code></pre>
-<p><code>swift-section dump --emit-access-levels</code> 的成员行：</p>
-<pre><code>    // access: public (exported symbol)
-    Access.PublicStruct.publicMethod() -&gt; ()
-    // access: internal (symbol not exported)
-    Access.PublicStruct.internalMethod() -&gt; ()</code></pre>
+<p><code>swift-section dump --emit-access-levels</code>：</p>
+<pre><code><span class="token-comment">// access: public (exported symbol)</span>
+struct AccessLevelFixture.PublicStruct {
+    <span class="token-comment">// access: public (property descriptor)</span>
+    var publicStored: Swift.Int
+    <span class="token-comment">// access: not public (no accessor symbol)</span>
+    var internalStored: Swift.Int
+    <span class="token-comment">// access: public (property descriptor)</span>
+    <span class="token-comment">// setter: not public</span>
+    var publicPrivateSetStored: Swift.Int
+
+    /* Function */
+    <span class="token-comment">// access: internal (symbol not exported)</span>
+    AccessLevelFixture.PublicStruct.internalMethod() -&gt; ()</code></pre>
 </section>
 
 <section id="research">
@@ -475,7 +540,9 @@ public struct PublicStruct {
 </li>
 <li><strong>反过来不成立</strong>：导出的 8,896 个 property descriptor 里只有 2,230 个（25%）在公开接口里，SwiftUICore 是 992 / 6,734（15%）。其余是 SPI、<code>package</code> 或 <code>@usableFromInline</code>。
 </li>
-<li><strong>系统框架很少藏导出</strong>：macOS 27.2 缓存里，有 property descriptor 却不导出的，Foundation 76 个（导出 2,920 个），SwiftUICore、SwiftUI、Combine 都是 0。Foundation 另有 101 个 dispatch thunk 不导出。
+<li><strong>系统框架很少藏导出</strong>：macOS 27.2 缓存里，有 property descriptor 却不导出的，Foundation 76 个（导出 2,920 个），SwiftUICore、SwiftUI、Combine 都是 0。Foundation 另有 101 个 dispatch thunk 不导出；Combine 有 1 个，属于一个 <code>internal</code> 协议，不是被藏的（见下一条）。被藏的都是 <code>package</code> 声明。
+</li>
+<li><strong>协议要求的 dispatch thunk 说明不了公开</strong>：开了 library evolution 的模块给每个协议的每个要求都发，<code>internal</code> 协议也一样（<code>lib/IRGen/GenMeta.cpp:1009</code>）；类方法的才要求至少是 <code>package</code>（同文件 2295 行）。
 </li>
 <li><strong>本地符号有没有留下，按镜像不同</strong>：同一份缓存里 Foundation、Combine、SwiftUICore、SwiftUI 留着，AppKit、WidgetKit、Charts 剥掉了。剥掉以后，不公开的成员没有名字，只剩字段记录与类型描述符。
 </li>
@@ -596,15 +663,10 @@ public struct PublicStruct {
 </ul>
 </li>
 </ol>
+<p>C1. <strong>检查点：拿苹果框架对答案</strong> —— 依赖：步骤 3、4</p>
+<p>   - 验收：对 Combine、SwiftData、SwiftUICore（macOS 27.2 缓存）跑 <code>interface --emit-access-levels</code>，与 SDK 的 symbol graph 逐个比 → 公开接口里、在 <code>.tbd</code> 有导出符号的声明，没有一个印成 <code>internal</code>、<code>fileprivate</code> 或 <code>nonpublic</code>；没有导出符号的单独列出并说明原因；印成 <code>public</code> 而不在公开接口里的列出数量</p>
+<p>   - 证据：</p>
 <ol>
-<li><strong>C1 检查点：拿苹果框架对答案</strong> —— 依赖：步骤 3、4
-<ul>
-<li>验收：对 Combine、SwiftData、SwiftUICore（macOS 27.2 缓存）跑 <code>interface --emit-access-levels</code>，与 SDK 的 symbol graph 逐个比 → 公开接口里、在 <code>.tbd</code> 有导出符号的声明，没有一个印成 <code>internal</code>、<code>fileprivate</code> 或 <code>nonpublic</code>；没有导出符号的单独列出并说明原因；印成 <code>public</code> 而不在公开接口里的列出数量
-</li>
-<li>证据：
-</li>
-</ul>
-</li>
 <li><strong>文档</strong> —— 改动地图最后两行
 <ul>
 <li>依赖：检查点 C1
@@ -634,6 +696,8 @@ public struct PublicStruct {
 </li>
 <li><strong>类的 setter 分出 <code>internal(set)</code> 与 <code>private(set)</code></strong>：看 setter 的 method descriptor 是不是「曾是 private external」。这个标记（<code>N_PEXT</code>）现在的符号表行没有保存，要改 MachOKitExtensions。
 </li>
+<li><strong>协议 witness 的级别</strong>：遵循 extension 里的 <code>==</code>、<code>hash(into:)</code> 现在不标。实现自己的符号多半还在，按它的名字去问就能判断；要先把 witness 的名字换成实现的名字。
+</li>
 <li><strong><code>open</code></strong>：别的镜像里有它的子类或覆写，就能证明是 <code>open</code>。这是跨镜像的单向证据，<code>TypeRelationships</code> 里有数据。
 </li>
 </ul>
@@ -641,7 +705,7 @@ public struct PublicStruct {
 
 <section id="log">
 <h2>决策日志</h2>
-<details><summary>6 条，最近一条：可选工序</summary><div class="details-body">
+<details><summary>15 条，最近一条：没有访问器的存储属性再看 <code>Wvd</code> 与 <code>read</code></summary><div class="details-body">
 <div class="table-wrap"><table><thead><tr><th>日期</th><th>变更</th><th>说明</th></tr></thead><tbody>
 <tr><td>2026-12-28</td><td>Created as Draft</td><td>起因是想知道访问控制能否恢复：私有声明带鉴别符，公开属性似乎都有 property descriptor。实测两条线索都成立，但后者只说明模块外可见</td></tr>
 <tr><td>2026-12-28</td><td>显示用关键字，存疑处加注释</td><td>用户选定。否了全部用注释（多出大量行）与只标不公开的（分不清「公开」和「没有依据」）</td></tr>
@@ -649,7 +713,15 @@ public struct PublicStruct {
 <tr><td>2026-12-28</td><td>property descriptor 只看有没有，不看导不导出</td><td>链接器藏掉导出时它仍在；Foundation 有 76 个这样的属性</td></tr>
 <tr><td>2026-12-28</td><td><code>private</code> 印成 <code>fileprivate</code></td><td>二进制里两者没有区别，<code>fileprivate</code> 范围更大，照写总能编过</td></tr>
 <tr><td>2026-12-28</td><td>Accepted</td><td>用户批准，开始实现</td></tr>
-<tr><td>2026-12-28</td><td>可选工序</td><td>用了带验收，没用独立方案对比；小实验在提案之前的调研里已经做完</td></tr>
+<tr><td>2026-12-28</td><td>可选工序</td><td>用了带验收，没用独立方案对比；小实验在提案之前的调研里已经做完。实现在当前会话做，不用每步 subagent，不同时做几步</td></tr>
+<tr><td>2026-12-28</td><td>规则与枚举放 <code>SwiftInspection</code></td><td>原定放 <code>SwiftDeclaration</code>，但 <code>SwiftDump</code> 不依赖它。公开的 <code>ExportStatus</code> 留在原处，只搬走判定：声明了 <code>MemberImportVisibility</code> 的宿主会因为类型换模块而编不过</td></tr>
+<tr><td>2026-12-28</td><td><code>nonpublic</code> 的注释改成 <code>exact level unknown</code></td><td>原定写 <code>internal, fileprivate or private</code>。Foundation 被藏的声明都是 <code>package</code>，那样写会说错</td></tr>
+<tr><td>2026-12-28</td><td>dispatch thunk 存在就算公开，不要求导出</td><td>编译器只给至少 <code>package</code> 的类方法发，被藏掉也还是证据</td></tr>
+<tr><td>2026-12-28</td><td>协议要求的 dispatch thunk 不算「藏了导出」</td><td><code>internal</code> 协议也有；算进去会把 Combine 这样的镜像判成藏了导出</td></tr>
+<tr><td>2026-12-28</td><td>一个 Swift 符号都不导出的镜像也算藏了导出</td><td>App 主程序如此，不导出不能证明是 <code>internal</code></td></tr>
+<tr><td>2026-12-28</td><td>覆写在导出全部本体的类里不拿本体当证据</td><td>覆写没有自己的 method descriptor，没开 library evolution 的 <code>open</code> 类连 <code>private</code> 的本体也导出</td></tr>
+<tr><td>2026-12-28</td><td>别的模块的函数不下否定结论</td><td>拿 Combine 对答案时发现，标准库的 <code>withTaskCancellationHandler</code> 被印成 <code>internal</code>：<code>@_alwaysEmitIntoClient</code> 的函数体会复制进调用方，复制品不导出</td></tr>
+<tr><td>2026-12-28</td><td>没有访问器的存储属性再看 <code>Wvd</code> 与 <code>read</code></td><td>类优化后仍留着字段偏移符号，能分出 <code>internal</code> 与 <code>fileprivate</code></td></tr>
 </tbody></table></div>
 </div></details>
 </section>
