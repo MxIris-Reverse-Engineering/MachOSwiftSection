@@ -31,7 +31,7 @@ import Testing
 /// they run only with `SWIFT_SECTION_LARGE_SYSTEM_IMAGES` set.
 @Suite(.serialized)
 final class InterfaceEntryContractTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
-    static let runsOverLargeSystemImages = ProcessInfo.processInfo.environment["SWIFT_SECTION_LARGE_SYSTEM_IMAGES"] != nil
+    nonisolated static let runsOverLargeSystemImages = ProcessInfo.processInfo.environment["SWIFT_SECTION_LARGE_SYSTEM_IMAGES"] != nil
 
     enum CompiledFixture: String, CaseIterable, Sendable {
         case interfaceEntry, observableMacro, objcImplementation
