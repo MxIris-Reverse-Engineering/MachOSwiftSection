@@ -1,6 +1,8 @@
 import Demangling
 import MachOSwiftSection
 import SwiftInspection
+import SwiftObjCInterop
+@_spi(Internals) import SwiftSymbols
 
 /// Fills in the access levels of members already built, from the symbols they
 /// were built from (evolution proposal `access-level-recovery`).
