@@ -173,6 +173,23 @@ struct ObjCMemberDumpTests {
         }
     }
 
+    /// A class that may export the body of every method: what is exported of
+    /// an override says nothing of its level, one tied by name only included.
+    @Test func anOverrideTiedByNameOnlyHasNoAccessLevel() async throws {
+        let machOFile = try ObjCImplementationFixture.machOFile(.optimizedStripped)
+        try await withFixtureWorld(for: machOFile) {
+            let classType = try Class(descriptor: try classDescriptor(named: "SwiftDerivedWidget", in: machOFile), in: machOFile.context)
+            var configuration = DumperConfiguration.demangleOptions(.test)
+            configuration.printAccessLevel = true
+            let lines = try await classType.dump(using: configuration, in: machOFile).string.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+            let override = try #require(lines.firstIndex { $0.contains("ping() -> () // overrides -[ClangWidget ping] (selector name, no symbol evidence)") })
+            #expect(!lines[override - 1].hasPrefix("// access"), "\(lines[override - 1])")
+            // A method of its own has a method descriptor to go by.
+            let method = try #require(lines.firstIndex { $0.hasSuffix("notAnOverride() -> ()") })
+            #expect(lines[method - 1].hasPrefix("// access: public"), "\(lines[method - 1])")
+        }
+    }
+
     /// Stripped thunks — the OS-framework shape — tie through the thunk's code.
     @Test func strippedThunksStillNameTheSelector() async throws {
         let machOFile = try ObjCImplementationFixture.machOFile(.strippedLocals)
