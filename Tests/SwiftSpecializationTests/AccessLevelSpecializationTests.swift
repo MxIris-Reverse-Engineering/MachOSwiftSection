@@ -1,6 +1,7 @@
 @_spi(Support) @testable import SwiftSpecialization
 @_spi(Support) @testable import SwiftDeclaration
 @_spi(Support) @testable import SwiftIndexing
+import Demangling
 import MachOKit
 import OrderedCollections
 import SwiftInspection
