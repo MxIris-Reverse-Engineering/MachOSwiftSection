@@ -58,7 +58,8 @@ package struct AccessLevelRecovery: Sendable {
             guard let symbols = methodDescriptor.implementationSymbols(in: machO), symbols.count == 1, let symbol = symbols.first else { continue }
             recovery.classFacts?.vtableSlotSymbolNames.insert(Self.implementationName(ofSymbolNamed: symbol.name))
         }
-        recovery.classFacts?.mayExportEveryMethodBody = recovery.mayExportEveryMethodBody(ofClassWithMemberSymbolNames: memberSymbolNames)
+        let mayExportEveryMethodBody = recovery.mayExportEveryMethodBody(ofClassWithMemberSymbolNames: memberSymbolNames)
+        recovery.classFacts?.mayExportEveryMethodBody = mayExportEveryMethodBody
         return recovery
     }
 }
