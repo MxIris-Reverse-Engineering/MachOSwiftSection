@@ -28,10 +28,10 @@ import Testing
 ///
 /// Checked over compiled fixtures and the frameworks of the running system.
 /// AppKit, Foundation, SwiftUICore, SwiftUI and libswiftCore take minutes, so
-/// they run only with `INTERFACE_ENTRY_CONTRACT_SYSTEM_IMAGES` set.
+/// they run only with `SWIFT_SECTION_LARGE_SYSTEM_IMAGES` set.
 @Suite(.serialized)
 final class InterfaceEntryContractTests: MachOSwiftSectionFixtureTests, @unchecked Sendable {
-    static let runsOverLargeSystemImages = ProcessInfo.processInfo.environment["INTERFACE_ENTRY_CONTRACT_SYSTEM_IMAGES"] != nil
+    static let runsOverLargeSystemImages = ProcessInfo.processInfo.environment["SWIFT_SECTION_LARGE_SYSTEM_IMAGES"] != nil
 
     enum CompiledFixture: String, CaseIterable, Sendable {
         case interfaceEntry, observableMacro, objcImplementation
@@ -64,7 +64,7 @@ final class InterfaceEntryContractTests: MachOSwiftSectionFixtureTests, @uncheck
     }
 
     @Test(
-        .enabled(if: runsOverLargeSystemImages, "set INTERFACE_ENTRY_CONTRACT_SYSTEM_IMAGES to run"),
+        .enabled(if: runsOverLargeSystemImages, "set SWIFT_SECTION_LARGE_SYSTEM_IMAGES to run"),
         arguments: ["libswiftCore", "Foundation", "AppKit", "SwiftUICore", "SwiftUI"]
     )
     func largeSystemImage(named imageName: String) async throws {

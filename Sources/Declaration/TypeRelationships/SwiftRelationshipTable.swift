@@ -25,6 +25,10 @@ public struct SwiftRelationshipTable: Sendable {
         /// Whether the type is one the Clang importer brought in, as `CGPoint`.
         /// Every image using it has a descriptor of its own for the one type.
         var isImportedFromC = false
+
+        /// The mangled name of the type it is declared in, by its body or an
+        /// extension, when the image declares that type as well.
+        var enclosingTypeName: String? = nil
     }
 
     /// What the table holds, in an object that never changes. A graph's queries
@@ -142,6 +146,13 @@ public struct SwiftRelationshipTable: Sendable {
     /// The type or protocol the image declares under this mangled name.
     func declaredType(named mangledName: String) -> RelatedType? {
         contents.types.swiftType(named: mangledName).flatMap { $0.imagePath == nil ? nil : $0 }
+    }
+
+    /// What the image declares, each declaration followed by where its
+    /// enclosing type is in the list; the types first, then the protocols,
+    /// each kind in the order the image lists it.
+    var declaredTypes: [(type: RelatedType, enclosingTypeIndex: Int?)] {
+        contents.types.declaredTypes
     }
 
     /// Whether ``declaredType(named:)`` finds one.

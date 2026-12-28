@@ -306,7 +306,9 @@ extension Package.Dependency {
             // now prints `offset: unknown` and not the bytes of another segment.
             // 0.10.109 records an image's type relationships on request
             // (`ObjCRelationshipTable`), which `TypeRelationships` reads.
-            "0.10.109" ..< "0.11.0",
+            // Temporary: the members and categories of proposal
+            // member-addresses-and-type-interface, until they are released.
+            branch: "feature/member-addresses-and-type-interface",
         ),
     )
 }

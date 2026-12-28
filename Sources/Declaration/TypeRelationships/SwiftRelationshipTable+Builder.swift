@@ -33,6 +33,31 @@ extension SwiftRelationshipTable.Builder {
             let type = recordDeclaration(kind: .swiftProtocol, mangledName: mangledName, node: protocolName.node)
             declaredProtocolsByQualifiedName[type.qualifiedName] = type
         }
+        recordNesting(of: indexer)
+    }
+
+    /// Files each type and protocol under the type it is declared in. One
+    /// declared in an extension has the extension for a parent, and belongs
+    /// under the extended type when the image declares that one.
+    private mutating func recordNesting(of indexer: SwiftDeclarationIndexer<some MachOSwiftSectionRepresentableWithCache>) {
+        let mangledNameTable = indexer.mangledNameTable
+        func enclose(types: [TypeDefinition], protocols: [ProtocolDefinition], in enclosingTypeName: TypeName, recordingInto entriesByName: inout OrderedDictionary<String, SwiftRelationshipTable.Entry>) {
+            guard let enclosingMangledName = mangledNameTable.mangledNamesByTypeName[enclosingTypeName] else { return }
+            let mangledNames = types.compactMap { mangledNameTable.mangledNamesByTypeName[$0.typeName] }
+                + protocols.compactMap { mangledNameTable.mangledNamesByProtocolName[$0.protocolName] }
+            for mangledName in mangledNames where mangledName != enclosingMangledName {
+                entriesByName[mangledName]?.enclosingTypeName = enclosingMangledName
+            }
+        }
+        for (typeName, typeDefinition) in indexer.allTypeDefinitions {
+            enclose(types: typeDefinition.typeChildren, protocols: typeDefinition.protocolChildren, in: typeName, recordingInto: &declaredEntriesByName)
+        }
+        for (extensionName, extensionDefinitions) in indexer.typeExtensionDefinitions {
+            guard let extendedTypeName = extensionName.typeName else { continue }
+            for extensionDefinition in extensionDefinitions {
+                enclose(types: extensionDefinition.types, protocols: extensionDefinition.protocols, in: extendedTypeName, recordingInto: &declaredEntriesByName)
+            }
+        }
     }
 
     @discardableResult
