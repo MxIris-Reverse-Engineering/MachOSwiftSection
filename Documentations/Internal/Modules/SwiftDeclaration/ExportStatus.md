@@ -24,6 +24,8 @@
 
 ## 怎么判
 
+判定写在 `SwiftInspection` 的 `DescriptorExportVerdict`（dump 也要用它，而 dump 看不到声明模型），`ExportStatus` 只做换算。
+
 类型看 nominal type descriptor 的符号（`…Mn`），协议看 protocol descriptor 的符号（`…Mp`），分三条腿：
 
 1. **描述符所在位置上的符号**。导出的描述符在 trie 里一定有一行；没剥过符号的镜像对非导出的描述符也有一行本地符号。所以这条腿拿到的是编译器自己写出的名字，最可信：一个嵌在**带约束** extension 里的类型（`extension Foo where A: P { public struct Nested {} }`）只把 extension 自己的约束 mangle 进上下文，而模型的名字节点带着完整签名，remangle 出来的名字会查不到 trie、把导出的类型丢掉。
@@ -44,4 +46,5 @@
 
 - [SwiftDeclaration.md](../SwiftDeclaration.md)：所属模块的总结。
 - [`SwiftSymbolIndexStore`](../SwiftSymbols/SwiftSymbolIndexStore.md#导出事实与本地符号)：判定读的三态 `isExported(name:in:)` 与成员级的判定。
+- [`AccessLevelRecovery`](../SwiftInspection/AccessLevelRecovery.md)：建立在这个事实之上的访问级别，存在同一批定义的 `accessLevel` 上。
 - [ExportedOnlyInterfaceFiltering.md](../../ExportedOnlyInterfaceFiltering.md)、[InterfaceHeaderAndExportStatusAnnotations.md](../../InterfaceHeaderAndExportStatusAnnotations.md)。

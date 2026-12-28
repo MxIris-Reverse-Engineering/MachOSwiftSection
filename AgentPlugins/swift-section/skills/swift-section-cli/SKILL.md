@@ -54,7 +54,7 @@ Flags added comparatively late, and therefore worth checking: `--emit-header`,
 `interface --expand-macros`, and after 0.26.0
 `--multiline-types` / `--maximum-line-width` on `dump` and `interface` and
 `objc interface --mark-sdk-swift-names`, and from 0.30.0 the `hierarchy` and
-`relationships` subcommands. Going the other way, 0.29.0 removed the `refs` and
+`relationships` subcommands, and after 0.30.0 `--emit-access-levels`. Going the other way, 0.29.0 removed the `refs` and
 `symbolicate` subcommands, which 0.24.0 through 0.28.1 list; an older build still has them, but
 this skill no longer covers them.
 When one is
@@ -162,7 +162,7 @@ The single most common mistake. Same underlying comment, different name:
 
 Spelled the same on both: `--emit-type-layout`, `--emit-enum-layout`, `--emit-member-addresses`,
 `--emit-vtable-offsets`, `--emit-expanded-field-offsets` (implies the field-offset flag),
-`--emit-header`, `--emit-export-status`, `--emit-private-source-files`, `--color-scheme`,
+`--emit-header`, `--emit-export-status`, `--emit-access-levels`, `--emit-private-source-files`, `--color-scheme`,
 `--output-path`, `--dependency-search-path` (§2), `--multiline-types`, `--maximum-line-width`.
 
 `--multiline-types` breaks a long type over several lines at its brackets — a SwiftUI view's
@@ -177,6 +177,20 @@ a declaration no longer sits on one line: grep for a short name, not a whole one
 spelling, and do not feed the output to anything that expects one declaration per line.
 `--maximum-line-width` without `--multiline-types` is a usage error. `diff`, `evolution` and
 `snapshot` do not take these flags.
+
+`--emit-access-levels` writes the access level recovered from the symbols: `interface` as the
+keyword in front of the declaration, `dump` as a comment with the evidence
+(`// access: public (property descriptor)`). Read it with four things in mind:
+
+- `public` is an upper bound. `open`, `package`, `@usableFromInline internal` and `@_spi` read
+  the same, so in an OS framework most of what reads `public` is not in the SDK (about 15% of
+  SwiftUICore's exported properties are). Check the SDK's `.swiftinterface` before calling
+  something public API.
+- `fileprivate` includes `private`.
+- `// access: not public (exact level unknown)` and `// setter: not public` are findings; a
+  declaration with neither keyword nor comment was not judged (an `override` or `@objc` member
+  without evidence, a protocol requirement or witness, a member of a private type).
+- A module built with `-enable-testing`, the default of a Debug build, reads as all `public`.
 
 `--emit-private-source-files` puts a comment above each declaration whose name carries a
 private discriminator, naming the source file the discriminator was derived from:

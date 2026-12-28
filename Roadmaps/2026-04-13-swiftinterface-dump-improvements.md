@@ -813,11 +813,11 @@ Method-level `@MainActor` isolation **is** recoverable (see P2-12).
 
 ---
 
-### L-16. `internal` vs `fileprivate` vs `private`
+### L-16. `fileprivate` vs `private`, and `open` / `package` / `@_spi` vs `public`
 
-**Why not.** Access levels below `public` are not distinguishable in the binary: all three compile to non-exported symbols with identical metadata presence. `private` declarations carry a discriminator hash in their mangled name (`(CodingKeys in _B89E...)`), which distinguishes *file-scoped* naming but not the keyword itself; `internal` and `fileprivate` are byte-identical. (Issue #106 §8.)
+**Why not.** The compiler rewrites `private` to `fileprivate` before it generates code, and gives `public`, `open`, `package` and `@usableFromInline internal` declarations the same symbols with the same visibility. `@_spi` never reaches the binary. (Issue #106 §8.)
 
-**What is annotated instead.** The `--emit-export-status` flag (evolution proposal 0008) prints the honest symbol-table FACT — `// not exported` on members none of whose symbols (implementation, `Tj`, `Tq`, `Tu` derived forms) have an export-trie entry — without guessing which sub-`public` level the source used. The `--emit-header` header block lists L-1/L-8/L-13…L-16 as a reader-facing digest of this section.
+**What is recovered.** `--emit-access-levels` on `interface` and `dump` (evolution proposal `access-level-recovery`) tells `public` (an upper bound), `internal` and `fileprivate` apart, from private discriminators, property and method descriptors and the export trie; a stored property whose accessors an optimized build dropped is only known not to be public. This entry said until December 2026 that `internal` and `fileprivate` are byte-identical: they are not, a private discriminator is in the mangled name. `--emit-export-status` (evolution proposal 0008) still prints the plain symbol-table fact, `// not exported`. The `--emit-header` header block lists L-1/L-8/L-13…L-16 as a reader-facing digest of this section.
 
 ---
 

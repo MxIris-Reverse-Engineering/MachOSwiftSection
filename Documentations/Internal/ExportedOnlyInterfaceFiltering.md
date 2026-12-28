@@ -7,8 +7,8 @@
 ## 背景与目标
 
 `SwiftDeclarationPrintConfiguration.printExportedDeclarationsOnly`（CLI `swift-section interface --exported-only`）打开后，
-interface 只输出镜像导出的声明。「导出」始终是 **export trie 的事实**，不是访问级别推断——`internal` / `private` 在二进制里不可恢复
-（roadmap L-16），而 `-enable-testing` 构建的 `internal` 与 `@usableFromInline` 类型确实导出，过滤后它们照样在。
+interface 只输出镜像导出的声明。「导出」始终是 **export trie 的事实**，不是访问级别推断；访问级别另有一个选项（`--emit-access-levels`，
+见 [`AccessLevelRecovery`](Modules/SwiftInspection/AccessLevelRecovery.md)），两者回答的不是同一个问题： `-enable-testing` 构建的 `internal` 与 `@usableFromInline` 类型确实导出，过滤后它们照样在。
 边界：只做 interface 路径；`dump` 的三个 Dumper 不在范围内。
 
 ## 关键设计决策

@@ -117,7 +117,10 @@ as metadata, but nothing is dropped now.
 - `(unknown context at _HEX)` = parent-chain resolution failed (cross-module ref
   into Foundation when loading a standalone dylib). Loading from a dyld cache
   (where Foundation is present) fixes it. So prefer cache inputs for real runs.
-- Access-level detection (for the FUTURE split, not now):
+- Access-level detection (for the FUTURE split, not now). Superseded by
+  `AccessLevelRecovery` (evolution proposal `access-level-recovery`), which puts
+  a level on every declaration of the model; the notes below are the first
+  sketch:
   - private/fileprivate: exact — `node.first(of: .privateDeclName, .localDeclName) != nil`.
   - public(+@usableFromInline): proxy = the decl's descriptor/metadata symbol is
     in `machO.exportedSymbols` (nlist `N_EXT`). `SymbolIndexStore` already has

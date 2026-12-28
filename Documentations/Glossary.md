@@ -186,10 +186,18 @@ Requirement Machine 最小化泛型签名时，把 pin 到同一具体类型的�
 
 ### export status（导出状态标注，`// not exported`）
 
-`--emit-export-status` 门控的成员标注：成员的**所有**符号（含派生形态）都不在 export trie 时打 `// not exported`。语义是**符号表事实**而非访问级别猜测（`internal`/`fileprivate`/`private` 不可恢复，见 roadmap L-16）；`override` 与 `@objc` 成员豁免（分别经父类 thunk / objc_msgSend 可达，自有符号零导出是编译器常态）；镜像无导出信息时三态查询答 `nil`、不发射。
+`--emit-export-status` 门控的成员标注：成员的**所有**符号（含派生形态）都不在 export trie 时打 `// not exported`。语义是**符号表事实**，不是访问级别（后者是 `--emit-access-levels`，见「恢复的访问级别」）；`override` 与 `@objc` 成员豁免（分别经父类 thunk / objc_msgSend 可达，自有符号零导出是编译器常态）；镜像无导出信息时三态查询答 `nil`、不发射。
 
 - **主要出现在**：`Sources/Output/SwiftPrinting/SwiftDeclarationPrinter.swift`（`renderMember`）、三个 Dumper 的 member-symbol 循环
 - **延伸阅读**：[提案 0008](Evolutions/0008-interface-header-and-export-status-annotations.md)、[InterfaceHeaderAndExportStatusAnnotations.md](Internal/InterfaceHeaderAndExportStatusAnnotations.md)
+
+### 恢复的访问级别（recovered access level，`--emit-access-levels`）
+
+从符号读出的声明级别（`RecoveredAccessLevel`）：`public`、`internal`、`fileprivate`，以及只知道「不公开」的 `nonpublic`。`public` 是上限，`open`、`package`、`@usableFromInline` 与 `@_spi` 都读成它；`fileprivate` 含 `private`。没有依据时是 `nil`，不是 `nonpublic`。
+
+- **不要混淆**：export status 说的是「在不在导出表里」这个事实；访问级别是由它加上私有鉴别符、property descriptor、method descriptor 推出来的。链接器藏掉的公开属性，export status 是未导出，访问级别是 `public`。
+- **主要出现在**：`Sources/Analysis/SwiftInspection/AccessLevelRecovery.swift`、各定义与成员的 `accessLevel` / `setterAccessLevel`
+- **延伸阅读**：[`AccessLevelRecovery`](Internal/Modules/SwiftInspection/AccessLevelRecovery.md)
 
 ### exported-only 过滤（`--exported-only`，`printExportedDeclarationsOnly`）
 

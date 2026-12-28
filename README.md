@@ -291,6 +291,11 @@ swift-section dump --emit-header /path/to/binary
 # any exported symbol of their own). Nothing is emitted when the image
 # carries no export information.
 swift-section dump --emit-export-status /path/to/binary
+
+# Comment every type, protocol, stored property and member line with its access
+# level and what the level was read from:
+# `// access: public (property descriptor)`.
+swift-section dump --emit-access-levels /path/to/binary
 ```
 
 **Source files of private declarations:**
@@ -484,6 +489,15 @@ swift-section interface --emit-header /path/to/binary
 # `@objc` members are exempt — they are reachable through the parent's
 # dispatch thunk / objc_msgSend without any exported symbol of their own.
 swift-section interface --emit-export-status /path/to/binary
+
+# Write the access level recovered for each declaration in front of it:
+# `public`, `internal` or `fileprivate`. Where the binary tells only that a
+# declaration is not public, or that a property's setter is not, a comment
+# above it says so. `public` is an upper bound: `package`,
+# `@usableFromInline` and `@_spi` declarations leave the same traces, and in a
+# module built with `-enable-testing` so does every `internal` one.
+# `fileprivate` includes `private`.
+swift-section interface --emit-access-levels /path/to/binary
 
 # Print only the declarations the image exports — the filtering counterpart of
 # --emit-export-status. Types and protocols are ruled by their descriptor

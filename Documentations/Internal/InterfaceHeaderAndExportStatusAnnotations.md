@@ -67,7 +67,7 @@ issue #106 作者的验证法是「该成员的**任何**符号在导出表零�
 - **evolution 行措辞是 detected / not detected**，不断言：`Tj == 0` 不严格等于未开 evolution（无可派发 public 成员的 resilient 模块也可为 0）。计数经 `symbols(of: .dispatchThunk)`——sweep 对所有 global 符号无条件按首孩子 kind 分桶，零新增管线。注意 `Tj` 符号本身是导出符号、经 trie 腿建行，所以 **strip 掉 export 信息的镜像 Tj 计数会塌到 0**——与「无导出信息则不标注」同根同源，头部行的措辞余地也覆盖它。
 - **cpu / fileType 的人话映射**：MachOKit 的 description 是宏名风格（`MH_DYLIB`、`arm64(arm64e)`），组件工厂内联了三分支常见架构映射（对齐 CLI `Architecture`）+ `MH_` 前缀剥除，罕见值回退 MachOKit 原样。
 - **头部对 `ImportsBlock` 零侵入**：`printRoot` 只在 imports 前多一个独立的 if 块——为 §6 的 import 重构（另一 agent，动同一带）把未来合并冲突面压到最小。
-- 不可恢复项短清单是 roadmap「Known limitations」（L-1/L-8/L-13…L-16）的读者摘要，全文以 roadmap 承载。
+- 不可恢复项短清单是 roadmap「Known limitations」（L-1/L-8/L-13…L-16）的读者摘要，全文以 roadmap 承载。访问级别里只剩 `fileprivate` 与 `private`、`public` 与 `open` / `package` / `@_spi` 分不开；`--emit-access-levels` 打开时头部另有一段说明各级别的含义（`InterfaceHeaderInfo.explainsAccessLevels`）。
 
 ## 与提案的差异
 

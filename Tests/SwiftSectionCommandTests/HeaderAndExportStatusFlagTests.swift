@@ -2,6 +2,7 @@ import Foundation
 import Testing
 import ArgumentParser
 @testable import swift_section
+import SwiftSectionKit
 
 /// Command-line surface for evolution proposal 0008: the `--emit-header`
 /// and `--emit-export-status` flags exist on both `interface` and `dump`,

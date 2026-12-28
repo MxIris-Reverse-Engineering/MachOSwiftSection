@@ -28,6 +28,7 @@ SwiftInspection 是 ABI 模型（`MachOSwiftSection`）之上的第一层，干�
 | 进程内 metadata | `RuntimeMetadataTypeBuilder.swift`、`ExtendedExistentialTypeResolution.swift` | 节点树 → 进程内活的 metadata；constrained existential 的 shape 还原成 existential 类型 |
 | enum 布局 | `EnumLayoutCalculator.swift`、`RuntimeEnumCaseProjector.swift`、`SpareBitAnalyzer.swift`、`BitMask.swift`、`Transformer+EnumLayoutProjection.swift` | 三种策略的 case 图样公式；进程内用 value witness 求精确图样；spare bit 分析；接 OutputTransformer 模板 |
 | 符号归属 | `Extensions/Descriptor+ImplementationSymbols.swift`、`Extensions/Descriptor+MethodDescriptorSymbols.swift` | ABI 层只给实现的偏移，这里查偏移上的符号；vtable 槽位按描述符自己的 `Tq` 符号归属 |
+| 访问级别 | `AccessLevelRecovery.swift`、`RecoveredAccessLevel.swift`、`DescriptorExportVerdict.swift` | 从符号读出 `public` / `internal` / `fileprivate`；类型与协议的描述符在不在 export trie 里 |
 | 给推断用的识别 | `ObservableMacroRecognition.swift`、`InitAccessorFieldInference.swift`、`StoredTypeMatching.swift`、`SuppressedAssociatedTypeInference.swift` | `@Observable` 展开的识别、init accessor 初始化哪些字段、声明类型与存储类型比对、`~Copyable` 关联类型的推断 |
 | 读取器换型 | `Extensions/MachORepresentableWithCache+ReaderKinds.swift` | `swiftSectionReader`：按镜像索引的构建闭包把读取器换成能读描述符的类型 |
 
@@ -37,6 +38,7 @@ SwiftInspection 是 ABI 模型（`MachOSwiftSection`）之上的第一层，干�
 - [`SymbolicManglingIndex`](SwiftInspection/SymbolicManglingIndex.md)（附 `AnonymousContextNameIndex`）：镜像的 `_symbolic` 符号把每个被引用者写全了名字；这里把它们配回 mangled name 里的引用位置，OS 框架的私有类型 discriminator 和局部类型的函数名由此找回。
 - [`GenericParameterDepthLayout`](SwiftInspection/GenericParameterDepthLayout.md)（附 `GenericArgumentBinding`）：泛型参数的层号只数声明了参数的上下文，全仓唯一的来源。
 - [`EnumLayoutCalculator`](SwiftInspection/EnumLayoutCalculator.md)（附 `RuntimeEnumCaseProjector`）：enum 每个 case 在内存里的字节图样，公式推算，进程内再用 value witness 补精确值。
+- [`AccessLevelRecovery`](SwiftInspection/AccessLevelRecovery.md)（附 `DescriptorExportVerdict`）：声明的访问级别从哪些符号读出来，哪些情况只能说「不公开」，哪些不判断。
 - `RuntimeMetadataTypeBuilder`：`TypeBuilder` 的进程内实现，把节点树解码成活的 metadata，走与 runtime 的 `DecodedMetadataBuilder` 相同的入口（metadata accessor、`swift_conformsToProtocol` 等），不会把节点 remangle 回字符串（提案 [0012](../../Evolutions/0012-in-process-metadata-type-builder.md)）。不支持的形状（参数包、value generic、opaque 返回类型、constrained / extended existential、SIL 类型）一律抛带类型的 `TypeLookupError`，不造假值。泛型实参按 `GenericParameterDepthLayout` 绑定。本仓库 `Sources/` 里没有调用方，是给宿主用的公开 API。
 - `LocalTypeNaming` / `Node.localTypeNaming`：区分局部类型名的两种来源，`compilerSpelled`（`Visitor #1 in Holder.countValues()`）与 `positionBased`（`Holder.(Visitor in $1a2b3c)`）。后者形状和私有类型名一样，只能靠这个属性区分，不要按字符串判断。
 - `PrivateDeclaration` / `privateDeclarations`：一个名字里读到的私有声明及其 discriminator，按阅读顺序去重；跳过函数、闭包、变量等的签名部分，也跳过 `$` 开头的位置名（提案 [0063](../../Evolutions/0063-private-declarations.md)）。`SwiftPrivateDiscriminators` 拿它反推源文件。
