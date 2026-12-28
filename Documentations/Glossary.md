@@ -255,6 +255,13 @@ swift-demangling 0.6.3 起提供的 `TaskExecutor`（`StackSafeExecutor.taskExec
 - **主要出现在**：`Sources/Symbols/SwiftSymbols/LargeStackTaskExecution.swift`、各 async 入口的 `LargeStackTaskExecution.run { … }`
 - **延伸阅读**：[LargeStackTaskExecutorAdoption.md](Internal/LargeStackTaskExecutorAdoption.md)、提案 [0019-large-stack-executor-and-cross-version-parallelism](Evolutions/0019-large-stack-executor-and-cross-version-parallelism.md)、上游 swift-demangling `Documentations/StackSafety.md` 第八节
 
+### interface entry（接口条目，`SwiftInterfaceEntry`）
+
+宿主给一个镜像的 Swift 一侧列清单时的一项：镜像声明的一个类型或协议，或者它给别的镜像的类型加的 extension 或遵守。一个条目由几块定义组成（`SwiftInterfaceDefinition`）；全部条目的定义合起来，恰好是整份 interface 印的那些，每个一次。哪块归哪个条目只由 `SwiftInterfaceEntryCatalog` 定。
+
+- **主要出现在**：`Sources/Output/SwiftInterface/Entries/`
+- **延伸阅读**：[Modules/SwiftInterface/SwiftInterfaceEntryCatalog.md](Internal/Modules/SwiftInterface/SwiftInterfaceEntryCatalog.md)
+
 ### late-name 路径（`lateDemangledNode(forName:)`）
 
 sweep 覆盖范围之外的名字走的旁路：demangle 后 intern 进 `Storage` 自持的一个可追加 side store，名字 → 裁决字典保证一个名字只 demangle 一次（拒绝也缓存为 `nil` 裁决、不再重试）。与主表冻结不可变的性质相对。
@@ -302,6 +309,13 @@ interface 把一个 attached macro 生成的东西收回成源码里的写法：
 从轻量引用（表行号、descriptor、`NodeReference`）按需构造出完整值（`String`、wrapper、`Node` 树）的动作，与「驻留」相对。本项目的内存优化主线就是「驻留只留定位信息，重内容用时物化、用完即弃」：0001 物化符号名，0002 物化 wrapper。物化纪律：每处理一个对象至多物化一次、局部贯穿，不做 per-access。
 
 - **延伸阅读**：[提案 0001](Evolutions/0001-symbol-name-offsetization.md)、[提案 0002](Evolutions/0002-declaration-model-descriptor-slimming.md)
+
+### member identifier（成员的键，`MemberIdentifier`）
+
+一块定义里认一个成员的字符串：有代码的取第一个函数符号的 mangled 名，字段取 `field:<名字>`，`deinit` 就是 `deinit`。成员列表（`SwiftInterfaceMember.identifier`）与打印标记（`marksMembers` 打开时的 `AnnotationRegion.Kind.member(_:)`）用同一个键，宿主据此在文本与成员之间来回找。只在一块定义里唯一。
+
+- **主要出现在**：`Sources/Declaration/SwiftDeclaration/Model/Members/MemberIdentifier.swift`、`Sources/Output/SwiftPrinting/SwiftDeclarationPrinter+MemberRegions.swift`
+- **延伸阅读**：[Modules/SwiftInterface/SwiftInterfaceEntryCatalog.md](Internal/Modules/SwiftInterface/SwiftInterfaceEntryCatalog.md#成员的键)
 
 ### member storage box（成员盒子，`MemberStorage`）
 

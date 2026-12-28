@@ -38,6 +38,8 @@ TypeRelationships 回答「类型之间是什么关系」：一个类继承谁�
 | 查名 | `RelationshipGraph+Names.swift` | `types(named:)` |
 | 一层与继承链 | `RelationshipGraph+Queries.swift` | `directSubclasses(of:)`、`conformers(to:)`、`superclassChain(of:)` |
 | 树 | `RelationshipGraph+Trees.swift`、`RelationshipWalkPath.swift` | `ancestors(of:)`、`refinedProtocols(of:)`、`descendants(of:)`；从起点到当前类型的路径 |
+| 一个镜像的类型列表 | `DeclaredType.swift` | `declaredTypes(inImageAt:)`：两种语言合并，每个类型一次，带嵌套与分类 |
+| 声明镜像 | `RelatedType+DeclaringImage.swift` | `declaringImage(among:)`：按导出表回答哪个镜像声明了一个类型 |
 | 裁剪 | `RelationshipGraph+Scope.swift` | `nodes(_:leadingInto:)`：只留某些镜像的类型和通向它们的节点 |
 
 ## 关键契约
@@ -73,7 +75,22 @@ TypeRelationships 回答「类型之间是什么关系」：一个类继承谁�
 - **两个镜像可以各声明一个同名类型，它们是两个类型**。系统缓存里 macOS 的 SwiftUI 与 iOSSupport 的 SwiftUI 就是这样，五千多个类型的 mangled 名完全相同（SwiftUICore 只有一份，两份 SwiftUI 共用）。声明它的镜像是身份的一部分，判环与同层去重也算上它（`RelationshipWalkPath.Identity`）。两种例外，各镜像的那份说的是同一个类型：Objective-C 协议的拷贝，几个镜像各自用 Swift 声明的同名 `@objc` 协议也算（macOS 与 iOSSupport 的 WidgetKit、StoreKit 里就有），因为运行时一个名字只有一个协议，采纳它的镜像也不说是谁的；从 C 导入的类型（`CGPoint`、`CGColorRef`），用到它的每个镜像都有一份描述符，宿主以 `showCImportedTypes: true` 建索引时每份都算声明。后者由建表时按节点判断（直接声明在 `__C` 模块里），不看名字的写法。两者的规矩相同：`representative(of:)` 只有一份，默认取按路径的第一份，给了偏好的镜像就取其中的；走查从手上那一份开始；`directSubclasses` 与 `conformers` 里一个类型只列一次，优先用被问类型那个镜像的。（`importedType`、`importedClasses`、`objcProtocol`）
 - **`types(named:)` 三档，命中一档就不看下一档**：runtime 名或 mangled 名、限定名、类型自己的名字。每个类型只返回一次，返回的是它的代表。
   - 只被引用、没有镜像声明的类型也返回，`imagePath` 为 `nil`。类与协议分开判断，所以 `NSObject` 协议的拷贝不会挡住没被索引的 `NSObject` 类。
+  - 只被扩展的类型也算被引用（`extension String` 之于 SwiftUI），没有任何关系也按名字找得到；Objective-C 类则看分类，没有采纳协议的分类也算。（`DeclaredTypesTests`、`MembersRequestTests`）
   - 类型自己的名字从节点读，不是限定名的末段：函数里声明的类型，限定名以函数签名结尾。
+
+### 一个镜像的类型列表
+
+`declaredTypes(inImageAt:)` 给宿主列一个镜像用，两张表合成一份：
+
+- **每个类型一次**，`type` 是它的代表，另一面在 `counterpart`：Swift 类以 Swift 一面、`@objc` 协议以 Objective-C 一面。别的镜像用 Swift 声明的 `@objc` 协议在本镜像里的拷贝也这样配对。
+- **嵌套从 Swift 表来**：表里每个声明记着外层类型的位置（四个字节，放在原来的对齐空隙里）。声明在 extension 里的挂在被扩展的类型下，前提是本镜像声明了它；扩展别的镜像的类型时，声明的类型在顶层。Objective-C 没有嵌套。
+- **分类跟着类走**，类是别的镜像的就单独列在 `categoryNamesOfOtherImagesClasses`。链接器把分类并进同镜像的类，所以多半在后一处。单独的文件里，别的镜像的 Swift 类以符号出现，配得上本镜像声明的类才跟着走。
+- **从 C 导入的类型与每份协议拷贝都在列**：镜像里确实有它们的描述符或拷贝，看不出出自哪里。
+- **只有一张表时照样回答**，缺的是另一面才知道的。顺序不承诺，现在是 Swift 在前、只有 Objective-C 知道的在后。
+
+### 哪个镜像声明了一个类型
+
+`RelatedType.declaringImage(among:)` 不读 metadata、不建索引，只在候选镜像的导出表里找声明的符号：ObjC 类 `_OBJC_CLASS_$_<名>`，Swift 类型 `_$s…Mn`，Swift 协议 `_$s…Mp`（协议的 mangled 名去掉末尾的 `P`）。没有偏移的条目是转出口，不算。Objective-C 协议没有这样的符号，没有导出的类型也答不出，返回 `nil`。`hierarchy` 找依赖用的就是它。
 
 ### 走查规则
 
@@ -139,6 +156,8 @@ TypeRelationships 回答「类型之间是什么关系」：一个类继承谁�
 - `RelationshipGraphTests`：插入与移除、三档查名、只被引用的类型、代表与配对来回。
 - `ClassesWithoutClassObjectsTests`：没有 class object 的类，用 `ClassImage` 的三个镜像（一个开了 library evolution），每条在给与不给 `suppliedClasses` 两种情形下各跑一遍。
 - `TwinImagesTests`：两个声明同名类型的镜像与一个只引用的镜像（`TwinImage`），Swift 与 Objective-C 各一组；`expectDirectionsToAgree()` 在全部类型上核对两个方向。
+- `DeclaredTypesTests`：类型列表的每条规则；再拿系统 cache 里的镜像，核对列表条数等于类列表、协议列表、类型记录与协议记录之和减去配对数。
+- `DeclaringImageTests`：在系统 cache 的全部镜像里找三个类型，转出口不算，协议与没有导出的类型返回空。
 - `RelationshipQueryTests`：上面「走查规则」的其余各条。环、深度上限与退回限定名用手填的表，编译器写不出那样的镜像；分类用 `CategoryImage` 的三个 Objective-C 镜像，其中同镜像的分类靠链接选项留着不并进类里。
 
 ## 相关文档

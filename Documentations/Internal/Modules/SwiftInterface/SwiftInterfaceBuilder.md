@@ -57,6 +57,8 @@ import 列表不来自 load command，而是扫全部符号的 demangle 树收 `
 
 贯穿全部段落的契约是**逐定义 catch**：一个定义打印抛错只丢它自己，绝不空掉整块。历史上块级 catch 让一个旧 binary 的全部类型被抹白（来历见 [LeafMigrationRegressionFixes.md](../../LeafMigrationRegressionFixes.md)），现在由 `LegacyDyldInfoBindTests` 与 `corruptNestedChildDropsOnlyItself` 钉住。两个全局块例外地不带定义上下文：`printVariable` / `printFunction` 本身不抛，各自已经逐成员派发过失败事件，块级包裹只是保险带，失败按 `.definitionBlock` 降级报告。
 
+只印几个条目时用 `printEntries(_:of:)`：同样的逐定义 catch 与导出过滤，配置了头部就先印头部，不印 import 与全局量。条目从哪来见 [`SwiftInterfaceEntryCatalog`](SwiftInterfaceEntryCatalog.md)。
+
 ## exported-only 过滤的接线
 
 提案 [0016](../../../Evolutions/0016-exported-only-interface.md)（只印导出声明）。开关 `printExportedDeclarationsOnly` 或标记模式 `marksOptionalContent` 打开时，`printRoot()` 先用 `indexer.allTypeDefinitions` / `allProtocolDefinitions` 调 `printer.installExportFilterScope(types:protocols:)`，再进入 `printRootContents()`。每次打印都装一次，两次打印之间改了配置也能生效。

@@ -54,7 +54,8 @@ Flags added comparatively late, and therefore worth checking: `--emit-header`,
 `interface --expand-macros`, and after 0.26.0
 `--multiline-types` / `--maximum-line-width` on `dump` and `interface` and
 `objc interface --mark-sdk-swift-names`, and from 0.30.0 the `hierarchy` and
-`relationships` subcommands, and after 0.30.0 `--emit-access-levels`. Going the other way, 0.29.0 removed the `refs` and
+`relationships` subcommands, and after 0.30.0 `--emit-access-levels`, `interface --type` and the
+`members` subcommand. Going the other way, 0.29.0 removed the `refs` and
 `symbolicate` subcommands, which 0.24.0 through 0.28.1 list; an older build still has them, but
 this skill no longer covers them.
 When one is
@@ -67,6 +68,8 @@ missing, say so rather than silently producing a weaker answer — the alternati
 |---|---|
 | What Swift types / protocols / conformances does this binary contain? | `dump` |
 | Give me something that reads like Swift source (or pastes into an editor) | `interface` |
+| The same for one type: its declaration, extensions and conformances | `interface --type <name>` |
+| Which members does this type have, and at which addresses is their code? | `members` |
 | What changed in the ABI between these two builds? | `diff` |
 | Freeze today's ABI so a future build can be compared without keeping the binary | `snapshot` |
 | How did this API evolve across N OS versions? | `evolution` |
@@ -618,7 +621,45 @@ swift-section relationships NSControl --uses-system-dyld-shared-cache -n AppKit 
 - There is no `--dependency-search-path` here: no dependency is read. Every image searched is indexed
   in full, one at a time, so each costs what it costs `hierarchy` (§10).
 
-## 12. Where the details live
+## 12. `members`, and `interface --type`
+
+```bash
+swift-section members NSHostingView --uses-system-dyld-shared-cache -n SwiftUI
+swift-section members NSView --member layout --json -o layout.json --uses-system-dyld-shared-cache -n AppKit
+swift-section interface --type NSHostingView --uses-system-dyld-shared-cache -n SwiftUI
+```
+
+- Both look the name up as `hierarchy` does (§10), in the named image alone, and take every type of
+  that name. **Of another image's type they show what the named image adds to it**: `NSView` with
+  `-n SwiftUI` gives SwiftUI's extensions and categories, not AppKit's class. Name the image declaring
+  the type to see the type.
+- `members` prints a block per type and in it the type's own members first, then each extension under
+  its header and each category under `@interface Class(Category)`. A line is
+  `<address>  <what it is>  <member>`: `func`, `init`, `getter`, `setter`, `modify`, `read`,
+  `deinit`, `method`, with `static` in front of a type-level one.
+- **A class Objective-C knows has two blocks, `(Swift class)` and `(Objective-C class)`.** An `@objc`
+  member is in both, at two addresses: the Swift body, and the thunk Objective-C calls. For a breakpoint
+  every caller hits, use the Swift one.
+- **`init` and `initializer` are two functions of one `init`**: the first allocates and is what callers
+  reach, the second fills the instance in and is what a subclass calls. A class's `deinit` has a
+  `destructor` beside it in the same way. For an Objective-C property the `getter` line repeats a
+  `method` line's address.
+- **A member that is not listed may still exist**: one without code is left out, as a protocol's
+  requirement, or a stored property whose accessors were inlined away. Read the declaration with
+  `interface --type` before concluding that a member is gone.
+- Two members can have one address: the linker folds functions with identical code.
+- Addresses are unslid. For a cache image they are the cache's, so they fit `lldb`, IDA and
+  `swift-disassembler` only for the same cache build.
+- `--member` compares with the name as printed, parameter labels included (`init(rootView:)`), or an
+  Objective-C selector; it is a substring, ignoring case. A type with nothing to list is printed alone,
+  with a warning on stderr and exit status 0.
+- `interface --type` leaves out the imports and the image's global functions and variables; every other
+  flag works as for the whole interface. For a class written in Objective-C alone it fails (exit
+  status 1) and names the `objc interface` command that prints the header.
+- Both index the whole image first, which is most of the time they take. When several types of one
+  image are wanted, one whole `interface -o` is cheaper than a run per type.
+
+## 13. Where the details live
 
 The repository is [MachOSwiftSection](https://github.com/MxIris-Reverse-Engineering/MachOSwiftSection).
 

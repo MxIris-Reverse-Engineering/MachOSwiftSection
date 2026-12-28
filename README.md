@@ -220,7 +220,7 @@ You can get the swift-section CLI tool in three ways:
 
 ### Usage
 
-The swift-section CLI tool provides nine subcommands: `dump`, `interface`, `diff`, `snapshot`, `evolution`, `hierarchy`, `relationships`, `transformer` and `objc` — the Objective-C side, with five subcommands of its own. As of 0.29.0, disassembly and code cross-references (`refs`, `symbolicate`, `functions`, `disassemble`) are no longer part of this repository.
+The swift-section CLI tool provides ten subcommands: `dump`, `interface`, `diff`, `snapshot`, `evolution`, `hierarchy`, `relationships`, `members`, `transformer` and `objc` — the Objective-C side, with five subcommands of its own. As of 0.29.0, disassembly and code cross-references (`refs`, `symbolicate`, `functions`, `disassemble`) are no longer part of this repository.
 
 > [!IMPORTANT]
 > As of 0.10.0, when the input is a fat / universal binary you must pass `--architecture <arch>`. The tool no longer picks a default slice silently.
@@ -407,6 +407,18 @@ swift-section interface --output-path interface.swiftinterface /path/to/binary
 # Use specific architecture (required for fat binaries)
 swift-section interface --architecture arm64 /path/to/binary
 ```
+
+**One type:**
+
+```bash
+# One type's declaration, extensions and conformances instead of the whole image
+swift-section interface --type NSHostingView --uses-system-dyld-shared-cache -n SwiftUI
+
+# What SwiftUI adds to a class of AppKit
+swift-section interface --type NSView --uses-system-dyld-shared-cache -n SwiftUI
+```
+
+`--type` takes a type's own name, its qualified name (`SwiftUI.NSHostingView`), an Objective-C runtime name or a mangled name, and prints every type of that name. Every other option applies as it does to the whole interface; only the imports and the image's global functions and variables are left out. For a class the image knows from Objective-C alone the command fails and names the `objc interface` call that prints its header. The whole image is indexed either way, so it saves printing time, not indexing time.
 
 **Static memory-layout comments:**
 
@@ -661,6 +673,22 @@ Only the images named are searched, not the ones they link, so finding nothing m
 `--search-entire-cache` searches every image of the dyld shared cache the image comes from; for a standalone binary, the binary and the running system's cache. It cannot be combined with `--search-image`. It takes 7 to 9 minutes and 600 MB of memory for the 4,115 images of macOS 27.2 on an M3 Ultra. The first line then has the number of images and the path of the cache, `--json` every image, and progress goes to stderr. An image that cannot be read, or not all of it, does not end the search: it is named on stderr, and the first line counts it (`; 2 more could not be read in full`).
 
 The type is named as for `hierarchy`, and need not be declared in an image searched: `relationships NSObject -n AppKit` lists AppKit's subclasses of it. A type conforming to a refining protocol is not listed for the protocol it refines unless its metadata records that conformance as well, which it does for a Swift conformance and not for an Objective-C class adopting a protocol; `--recursive` shows both.
+
+#### members - List a Type's Members and Their Addresses
+
+List the functions behind a type's members, those Swift knows and those Objective-C knows, by the declaration that holds them: the type itself, each extension, each category.
+
+```bash
+# Every member with code
+swift-section members NSHostingView --uses-system-dyld-shared-cache -n SwiftUI
+
+# Only the members whose name contains "layout", in whatever case, as JSON
+swift-section members NSHostingView --member layout --json --uses-system-dyld-shared-cache -n SwiftUI
+```
+
+Each line has an address, what the function is to the member (`func`, `init`, `getter`, `setter`, `modify`, `deinit`, `method`, …) and the member's name, an Objective-C method's as `-[Class selector]`. A class both languages know is listed twice, once from each side. Of another image's type, the members listed are those the named image adds.
+
+The type is named as for `interface --type`. A member without code is not listed: a protocol's requirement, or a stored property the image keeps no accessor of. Addresses are unslid virtual addresses, the ones `--emit-member-addresses` prints; for an image in a dyld shared cache they are the cache's. A type with no member to list is not an error: it is printed alone, and a warning goes to stderr. The JSON has `formatVersion`, `searchedImagePaths` and `results`, each result with a `type` and `groups` of members with a `symbolName` and an `address` per function.
 
 #### transformer - Customize Comment Formats
 
