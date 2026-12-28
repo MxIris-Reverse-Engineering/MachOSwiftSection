@@ -39,10 +39,9 @@ package struct SymbolExportLookup: Sendable {
     }
 
     /// Whether a symbol of a declaration of this module may be a copy of
-    /// another image's: the image declares types, and none in this module.
+    /// another image's. See `SwiftSymbolIndexStore.Storage.ownModules`.
     package func isForeign(moduleNamed name: String) -> Bool {
-        let modules = storage.modulesDeclaringTypes
-        return !modules.isEmpty && !modules.contains(name)
+        !storage.ownModules.contains(name)
     }
 
     package func presence(ofSymbolNamed name: String) -> SymbolPresence {

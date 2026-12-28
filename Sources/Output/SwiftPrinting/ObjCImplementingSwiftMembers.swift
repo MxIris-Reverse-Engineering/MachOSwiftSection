@@ -37,6 +37,24 @@ struct ObjCImplementingSwiftMembers {
         /// its field rather than in a variable of its own.
         case storedProperty(FieldDefinition)
         case `subscript`(SubscriptDefinition)
+
+        var accessLevel: RecoveredAccessLevel? {
+            switch self {
+            case .function(let function): function.accessLevel
+            case .variable(let variable): variable.accessLevel
+            case .storedProperty(let field): field.accessLevel
+            case .subscript(let `subscript`): `subscript`.accessLevel
+            }
+        }
+
+        var setterAccessLevel: RecoveredAccessLevel? {
+            switch self {
+            case .function: nil
+            case .variable(let variable): variable.setterAccessLevel
+            case .storedProperty(let field): field.setterAccessLevel
+            case .subscript(let `subscript`): `subscript`.setterAccessLevel
+            }
+        }
     }
 
     /// Why an Objective-C member counts as one the header marks

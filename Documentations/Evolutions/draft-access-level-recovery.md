@@ -162,7 +162,7 @@
 | `Tests/SwiftInterfaceTests/AccessLevelInterfaceTests.swift`、`Tests/SwiftSectionKitTests/AccessLevelRequestTests.swift` | 新增 | interface 输出的测试；dump 与 interface 说法一致的测试 | — | 3、4 |
 | `Tests/SwiftSpecializationTests/AccessLevelSpecializationTests.swift` | 新增 | 特化沿用泛型类型的级别 | — | 2 |
 | `Sources/Output/SwiftDump/Dumper/DumpedTypeAccessLevels.swift` | 新增 | 一个类型的头、字段与成员行各写什么 | 三个 dumper 共用 | 4 |
-| `Sources/Output/SwiftDump/Dumper/` 的 `StructDumper`、`EnumDumper`、`ClassDumper`、`ProtocolDumper`、`SwiftDeclaredObjCProtocolDumper`、`ObjCImplementationClassDumper` | 修改 | 声明头、字段与成员行的注释 | dump 直接读描述符，不经声明模型 | 4 |
+| `Sources/Output/SwiftDump/Dumper/` 的 `StructDumper`、`EnumDumper`、`ClassDumper`、`ProtocolDumper`、`SwiftDeclaredObjCProtocolDumper`、`ObjCImplementationClassDumper` | 修改 | 声明头、字段与成员行的注释；`@objc @implementation` 类没有访问器的存储属性不写 | dump 直接读描述符，不经声明模型 | 4 |
 | `DumpRequest.swift`、`DumpCommand.swift` | 修改 | 同 interface | 命令行入口 | 4 |
 | `Tests/SwiftDumpTests/AccessLevelDumpTests.swift` | 新增 | dump 输出的测试 | — | 4 |
 | `Documentations/Internal/Modules/SwiftInspection/AccessLevelRecovery.md` | 新增 | 规则、陷阱与测试锚点 | 维护者的参考 | 5 |

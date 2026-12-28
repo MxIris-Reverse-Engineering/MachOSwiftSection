@@ -672,6 +672,8 @@ package struct ClassDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
         for descriptor in dumped.methodDescriptors {
             if let symbols = descriptor.implementationSymbols(in: machO), symbols.count == 1, let symbol = symbols.first {
                 facts.vtableSlotSymbolNames.insert(symbol.name)
+                // An `init` accessor has no slot and goes by the getter's.
+                if symbol.name.hasSuffix("vg") { facts.vtableSlotSymbolNames.insert(symbol.name.dropLast() + "i") }
             }
         }
         facts.isObjC = { symbolName in

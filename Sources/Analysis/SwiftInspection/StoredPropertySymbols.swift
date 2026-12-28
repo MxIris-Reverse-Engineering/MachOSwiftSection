@@ -18,18 +18,21 @@ package struct StoredPropertySymbols {
     /// `name` and `node` are the declared type's, not a specialization's.
     /// `methodDescriptors` are a class's own: where a strip removed the
     /// accessors' implementation symbols, the names of the descriptors'
-    /// symbols still tell which accessors there are.
+    /// symbols still tell which accessors there are. `introducesVTableSlot`
+    /// says whether an accessor's implementation has a slot, for an image
+    /// that lost the names of the descriptors instead.
     package init(
         ofTypeNamed name: String,
         node: NodeReference,
         methodDescriptors: [MethodDescriptor] = [],
+        introducesVTableSlot: (DemangledSymbol) -> Bool = { _ in false },
         in machO: some MachOSwiftSectionRepresentableWithCache
     ) {
         let symbolIndexStore = SwiftSymbolIndexStore.shared
         var accessorSymbolNames: Set<String> = []
         for symbol in symbolIndexStore.memberSymbols(of: .variable(inExtension: false, isStatic: false, isStorage: false), for: name, node: node, in: machO) {
             guard let propertyName = symbol.demangledNode.first(of: .variable)?.identifier else { continue }
-            accessorsByName[propertyName, default: []].append(Accessor(node: symbol.demangledNode, entryPoint: .init(symbolName: symbol.name)))
+            accessorsByName[propertyName, default: []].append(Accessor(node: symbol.demangledNode, entryPoint: .init(symbolName: symbol.name, introducesVTableSlot: introducesVTableSlot(symbol))))
             accessorSymbolNames.insert(symbol.name)
         }
         for methodDescriptor in methodDescriptors {

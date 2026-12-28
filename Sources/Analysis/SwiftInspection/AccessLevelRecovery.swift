@@ -102,15 +102,18 @@ extension AccessLevelRecovery {
         Self.scope(ofNominalNamed: nameNode) == .ownFile ? Answer(.fileprivate, .privateDiscriminator) : nil
     }
 
-    /// Whether the type is private or local, or inside one that is: its
-    /// members then have no level recorded anywhere. Read from the contexts
-    /// too, for an image that no longer names them.
-    package static func hidesMemberAccessLevels(
-        _ descriptor: some ContextDescriptorProtocol,
+    /// Whether nothing can be said of the type's members. One that is private
+    /// or local, or inside one that is, records no level for them — read from
+    /// the contexts too, for an image that no longer names them. One imported
+    /// from C is this image's copy of what a header declares.
+    package static func leavesMembersUnjudged(
+        in descriptor: some ContextDescriptorProtocol,
         named nameNode: NodeReference,
         in machO: some MachOSwiftSectionRepresentableWithCache
     ) -> Bool {
-        DescriptorExportVerdict.isPrivateOrLocal(nameNode) || DescriptorExportVerdict.isEnclosedByAnonymousContext(descriptor, in: machO)
+        DescriptorExportVerdict.isPrivateOrLocal(nameNode)
+            || DescriptorExportVerdict.isEnclosedByAnonymousContext(descriptor, in: machO)
+            || (try? descriptor.isCImportedContextDescriptor(in: machO.context)) == true
     }
 
     private enum NominalScope {
@@ -185,18 +188,12 @@ extension AccessLevelRecovery {
 
         guard symbols.hidesVisibleDeclarations else { return Answer(.internal, .symbolNotExported) }
         // The linker keeps visible declarations out of the trie. What the
-        // compiler emits for those alone still tells: a class's instance
-        // property would have its property descriptor, a class's method in a
-        // resilient module its dispatch thunk. A value type's property may
-        // have none for its `mutating get` or for being `~Copyable`, and one
-        // of a `~Copyable` type, which has no getter, never has.
-        let wouldLeaveATrace = if isPropertyOrSubscript {
-            declaration.kind == .variable && contextNode.isClassOrExtensionOfOne
-                && node.first(of: .static, .variable)?.kind != .static
-                && entryPoints.contains(where: { Self.accessor(named: $0.symbolName)?.letter == "g" })
-        } else {
-            symbols.hasDispatchThunks && !vtableEntryNames.isEmpty
-        }
+        // compiler emits for those alone still tells: in a module built with
+        // library evolution, a member in the vtable would have its dispatch
+        // thunk. That a property has no property descriptor does not settle
+        // it, as a public one may have none: for a `mutating get`, for a type
+        // that is `~Copyable` or `~Escapable`, its own or the property's.
+        let wouldLeaveATrace = symbols.hasDispatchThunks && !vtableEntryNames.isEmpty
         return Answer(wouldLeaveATrace ? .internal : .nonpublic, .symbolNotExported)
     }
 
@@ -303,11 +300,12 @@ extension AccessLevelRecovery {
 
     /// The name whose method descriptor the entry point is judged by, `nil`
     /// for a member outside the vtable. An accessor without a slot of its own
-    /// (an `init` accessor) goes by its property's getter.
+    /// — an `init` accessor, the getter written for a `~Copyable` value — goes
+    /// by the one its property is read through.
     private func vtableEntryName(of entryPoint: EntryPoint) -> String? {
         if entersThroughVTable(entryPoint) { return entryPoint.symbolName }
-        guard let getterName = Self.accessor(named: entryPoint.symbolName)?.replacingLetter(with: "g"), isPresent(getterName + "Tq") else { return nil }
-        return getterName
+        guard let accessor = Self.accessor(named: entryPoint.symbolName) else { return nil }
+        return ["g", "r", "y"].map(accessor.replacingLetter(with:)).first { isPresent($0 + "Tq") }
     }
 
     /// The compiler emits a dispatch thunk only for a method that is visible
@@ -352,16 +350,6 @@ extension AccessLevelRecovery {
         stem = stem.dropLast(staticSuffix.count)
         guard let letter = stem.popLast(), "gsMrxyzbi".contains(letter), let entity = stem.last, entity == "v" || entity == "i" else { return nil }
         return AccessorName(stem: stem, letter: letter, staticSuffix: staticSuffix)
-    }
-}
-
-extension NodeReference {
-    /// For the context of a member.
-    fileprivate var isClassOrExtensionOfOne: Bool {
-        guard kind == .extension else { return kind == .class }
-        var extendedNode = children.dropFirst().first
-        while let node = extendedNode, node.kind == .type { extendedNode = node.children.first }
-        return extendedNode?.kind == .class
     }
 }
 

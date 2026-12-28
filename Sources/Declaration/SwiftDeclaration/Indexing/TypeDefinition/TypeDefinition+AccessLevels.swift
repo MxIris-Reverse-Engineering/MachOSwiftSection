@@ -12,6 +12,7 @@ extension TypeDefinition {
     /// before `orderedMembers` copies the members.
     func recoverAccessLevels(
         fields: inout [FieldDefinition],
+        dispatchLookups: ClassDispatchLookups,
         in machO: some MachOSwiftSectionRepresentableWithCache
     ) {
         guard let recovery = AccessLevelRecovery(in: machO) else { return }
@@ -27,13 +28,18 @@ extension TypeDefinition {
 
         // An enum's fields are its cases, which take no access level.
         let descriptor = typeContextDescriptorWrapper.typeContextDescriptor
-        guard typeName.kind != .enum, !AccessLevelRecovery.hidesMemberAccessLevels(descriptor, named: typeName.node, in: machO) else { return }
+        guard typeName.kind != .enum, !AccessLevelRecovery.leavesMembersUnjudged(in: descriptor, named: typeName.node, in: machO) else { return }
         var storedPropertySymbols: StoredPropertySymbols?
         if fields.contains(where: \.accessors.isEmpty) {
             // A specialization goes by its arguments, which no symbol does;
             // what the generic type's symbols say of a property holds for it.
             let declaredTypeName = isSpecialized ? (try? typeContextDescriptorWrapper.typeName(in: machO.context)) ?? typeName : typeName
-            storedPropertySymbols = StoredPropertySymbols(ofTypeNamed: declaredTypeName.name, node: declaredTypeName.node, in: machO)
+            storedPropertySymbols = StoredPropertySymbols(
+                ofTypeNamed: declaredTypeName.name,
+                node: declaredTypeName.node,
+                introducesVTableSlot: { dispatchLookups.implementationOffsetDescriptorLookup[$0.offset]?.method != nil },
+                in: machO
+            )
         }
         recovery.fillAccessLevels(ofStoredProperties: &fields, symbols: storedPropertySymbols, mayExportEveryMethodBody: mayExportEveryMethodBody)
     }

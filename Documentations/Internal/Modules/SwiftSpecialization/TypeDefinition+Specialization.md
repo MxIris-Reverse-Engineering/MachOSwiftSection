@@ -55,7 +55,7 @@ let specializedWithNestedTypes = try await outerDefinition.specialize(
 
 **离线**（`makeStaticallySpecializedDefinition`）只校验接收者是泛型、结果的描述符偏移与接收者相同（两者从同一个文件读出，偏移可比），类型名直接取结果的 `typeName`，`staticSpecialization` 存结果的 `binding`。
 
-两条路径都只做这一次 wrapper 物化（提案 [0002](../../../Evolutions/0002-declaration-model-descriptor-slimming.md) 的物化纪律），新定义沿用原定义的 `exportStatus` 和 `attachedMacros`：描述符相同，重新判一遍只会得出同样的结论，而用默认值构造会让每个特化都判不出导出状态。
+两条路径都只做这一次 wrapper 物化（提案 [0002](../../../Evolutions/0002-declaration-model-descriptor-slimming.md) 的物化纪律），新定义沿用原定义的 `exportStatus`、`accessLevel` 和 `attachedMacros`：描述符相同，重新判一遍只会得出同样的结论，而用默认值构造会让每个特化都判不出导出状态。
 
 ## 嵌套类型的派生特化
 

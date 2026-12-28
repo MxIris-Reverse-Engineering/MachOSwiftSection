@@ -54,9 +54,15 @@ struct DumpedTypeAccessLevels {
         let nameNode = InternedNodeReferenceCache.shared.reference(interning: contextNode, in: machO)
         let verdict = DescriptorExportVerdict.resolve(descriptor: descriptor, nameNode: nameNode, descriptorKind: .nominalTypeDescriptor, in: machO)
         self.typeAnswer = recovery.accessLevel(of: descriptor, named: nameNode, verdict: verdict, in: machO)
-        self.storedPropertySymbols = AccessLevelRecovery.hidesMemberAccessLevels(descriptor, named: nameNode, in: machO)
+        self.storedPropertySymbols = AccessLevelRecovery.leavesMembersUnjudged(in: descriptor, named: nameNode, in: machO)
             ? nil
-            : StoredPropertySymbols(ofTypeNamed: interfaceName, node: nameNode, methodDescriptors: classMemberFacts.methodDescriptors, in: machO)
+            : StoredPropertySymbols(
+                ofTypeNamed: interfaceName,
+                node: nameNode,
+                methodDescriptors: classMemberFacts.methodDescriptors,
+                introducesVTableSlot: { classMemberFacts.vtableSlotSymbolNames.contains($0.name) },
+                in: machO
+            )
         self.mayExportEveryMethodBody = descriptor is ClassDescriptor && recovery.mayExportEveryMethodBody(
             ofClassWithEntryPoints: classMemberFacts.memberSymbols
                 .filter { !classMemberFacts.overrideSymbolNames.contains($0.name) }

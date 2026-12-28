@@ -1,7 +1,7 @@
 # `TypeDefinition`
 
 > 类型参考文档（type reference），属于 [SwiftDeclaration 模块](../SwiftDeclaration.md)，随代码维护。读者：维护者。
-> 文件：本体 `Sources/Declaration/SwiftDeclaration/Model/Definitions/TypeDefinition.swift`；索引代码 `Indexing/TypeDefinition/` 下的十一个扩展；`Indexing/DefinitionIndexing.swift`。
+> 文件：本体 `Sources/Declaration/SwiftDeclaration/Model/Definitions/TypeDefinition.swift`；索引代码 `Indexing/TypeDefinition/` 下的十二个扩展；`Indexing/DefinitionIndexing.swift`。
 
 ## 它是什么
 
@@ -43,9 +43,9 @@
 
 打印期也不写定义：类型级 attribute 由打印器每次推断成局部变量，不存回 `TypeDefinition`。所以在 `MachOImage` 读者下，同一个 printer 实例可以被多个任务同时调用，包括同时打印同一个定义、父类型与它的嵌套子类型（`ConcurrentDefinitionPrintingTests`）。`MachOFile` 读者还没有放行：它的读取已经不再共用一个 `FileHandle` 的位置（改从 MachOKit 打开文件时做的映射 `fileBytes` 读），但还没有人对着上面这些检查在它上面跑过并行打印。`specialize(...)` 往泛型定义的 `specializedChildren` 追加时持有一把自己的锁（在 `SwiftSpecialization`，见 [`TypeDefinition+Specialization`](../SwiftSpecialization/TypeDefinition+Specialization.md)），可以与同一定义上对这个列表的读取并行。
 
-## `index(in:)` 的十一个扩展
+## `index(in:)` 的十二个扩展
 
-主干在 `+Indexing`，`index(in:)` 串起来的其余十件互不相干的事每件一个文件，主干只剩调用顺序：
+主干在 `+Indexing`，`index(in:)` 串起来的其余十一件互不相干的事每件一个文件，主干只剩调用顺序：
 
 | 文件 | 负责 |
 |---|---|
@@ -56,6 +56,7 @@
 | `+ThunkAttributes` | `@objc` / `@nonobjc` / `@distributed` 的交叉引用（经 `Building/ThunkAttributeMatcher`） |
 | `+ObjCMembers` | 类自己的 ObjC 方法表 join 到成员上：`@objc`、`override`、显式 selector（经 `Building/ObjCMemberMatcher`） |
 | `+FinalRecovery` | 提案 [0006](../../../Evolutions/0006-final-keyword-and-lazy-accessor-type-recovery.md) 的 `final` 恢复与它的四道门 |
+| `+AccessLevels` | 成员与存储属性的访问级别（规则在 SwiftInspection 的 [`AccessLevelRecovery`](../SwiftInspection/AccessLevelRecovery.md)，填写在 `Building/MemberAccessLevels`） |
 | `+SynthesizedMembers` | 自动合成成员（`Equatable`、`Hashable`、`Codable` 等）在类型体里的副本去重，保留 conformance extension 上那份 |
 | `+WrappedProperties` | property wrapper 用法的恢复 |
 | `+ObservableMacro` | `@Observable` 展开的恢复 → `observableMacroExpansion`（规则在 `Building/ObservableMacroExpansionRecovery`） |
@@ -77,6 +78,7 @@ index(in:)
       ├─ applyObjCThunkAttributes(to:...)    // @objc on the stored fields
       ├─ applyObjCMembers(fields:in:)        // ObjC method table joins, stored fields included
       ├─ recoverFinalMembers(...)            // only when the dispatch tables allow it
+      ├─ recoverAccessLevels(...)            // reads @objc and override, writes the members
       ├─ deduplicateSynthesizedProtocolMembers()
       ├─ orderedMembers                      // classOrdered or offsetOrdered
       ├─ recoverWrappedProperties(in:)
@@ -84,7 +86,7 @@ index(in:)
       └─ applyObjCProtocolAdoption(in:)
 ```
 
-**这个顺序是有约束的，不能随手调**：`final` 恢复要在 `applyThunkAttributes` 与 `applyObjCMembers` 之后（两者都给它 `@objc` 证据，它据此排除 `@objc dynamic`），且在 `orderedMembers` 之前（那一步会把成员值复制走）；init accessor 的推断同样要在 `orderedMembers` 之前，紧跟在字段回折之后；合成成员去重要在 `applyThunkAttributes` 之后，带 attribute 的用户覆写才会和类型体里那份一起被去掉；wrapped property 恢复要在字段回折与成员构建都完成之后；`@Observable` 展开的恢复又要在它之后，wrapper 的存储字段不归宏。每个步骤方法的 doc comment 各自写明了自己依赖什么。
+**这个顺序是有约束的，不能随手调**：`final` 恢复要在 `applyThunkAttributes` 与 `applyObjCMembers` 之后（两者都给它 `@objc` 证据，它据此排除 `@objc dynamic`），且在 `orderedMembers` 之前（那一步会把成员值复制走）；访问级别的恢复同样夹在这两者之间，它拿 `@objc` 与 `override` 决定哪些成员不能凭符号没导出下结论；init accessor 的推断同样要在 `orderedMembers` 之前，紧跟在字段回折之后；合成成员去重要在 `applyThunkAttributes` 之后，带 attribute 的用户覆写才会和类型体里那份一起被去掉；wrapped property 恢复要在字段回折与成员构建都完成之后；`@Observable` 展开的恢复又要在它之后，wrapper 的存储字段不归宏。每个步骤方法的 doc comment 各自写明了自己依赖什么。
 
 `Indexing/Building/` 里的构件按角色取后缀（提案 [0115-swift-declaration-type-naming](../../../Evolutions/0115-swift-declaration-type-naming.md)）：造出新东西的叫 `…Builder`，拿二进制里另一处的证据（thunk 符号、ObjC 方法表、override 描述符）对到已建好的成员上的叫 `…Matcher`，补回二进制丢掉的事实的叫 `…Recovery`；不用 `…Application`，它会被读成「应用程序」。`TypeDefinition+ThunkAttributes` 与 `ExtensionDefinition+ThunkAttributes` 共用 `ThunkAttributeMatcher`，两个 `+ObjCMembers` 共用 `ObjCMemberMatcher`。
 
@@ -147,7 +149,7 @@ SE-0400 的 init accessor 是 `AccessorKind.initAccessor`（符号后缀 `vi`，
 ## 陷阱
 
 - **`extensions` 没有人填**，一直是空的。要一个类型在本镜像里的 extension，按 `typeName.extensionName` 去查 indexer 的 `typeExtensionDefinitions` 与 `conformanceExtensionDefinitions`。
-- **读成员前先 `index(in:)`**：`prepare()` 之后定义只有名字、嵌套、`exportStatus` 与 `attachedMacros`。测试里手动调，打印器第一次打印时自动调。
+- **读成员前先 `index(in:)`**：`prepare()` 之后定义只有名字、嵌套、`exportStatus`、`accessLevel` 与 `attachedMacros`，成员的级别要索引之后才有。测试里手动调，打印器第一次打印时自动调。
 - **源码层面的推断写在 `index(in:)` 里**，不挂在 `SwiftInterfaceBuilder` 上：RuntimeViewer 不经过 builder。
 - **按名字查定义用完整的 `name` 或 `declaredNameForTesting`**，不用 `currentName`（打印名的最后一段，局部类型的会是所在函数签名的尾巴），见 [`DefinitionName` 一族](../SwiftDeclaration.md#名字按结构比较)。
 

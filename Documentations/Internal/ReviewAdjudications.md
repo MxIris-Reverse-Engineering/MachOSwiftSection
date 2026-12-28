@@ -1635,3 +1635,26 @@
 - **发现**：`-o` 指向不可写目录里的一个符号链接，链接指向可写目录里已有的文件。`ProductDestination.checkCanBeWritten()` 判为写不进去后真的写一次来取错误，如果原子写会先解开链接，旧文件就被清空了。
 - **复现 / 是否误报**：实测不成立。在 0555 的目录里放这样一个链接，跑 `swift-section hierarchy Nowhere … -o <链接>`，报没有写权限、退出码 1，目标文件一个字节没变：原子写在链接所在的目录里建临时文件，那一步就失败了。
 - **复审条件**：Foundation 的原子写改成先解开链接。
+
+---
+
+## A135 — 只编进调用方的公开函数读成 `internal`（2026-12-28 access-level-recovery 自审第 1 轮 R1-4，**不修**）
+
+- **裁决**：不修，作为已知局限写进文档。
+- **发现**：本模块里标了 `@_alwaysEmitIntoClient` 或 `@export(implementation)` 的公开函数，`--emit-access-levels` 印成 `internal`。
+- **复现 / 是否误报**：属实。macOS 27.2 的 SwiftUICore 里有两个：`Layout.callAsFunction(_:)`、`VectorArithmetic.scaled(by:)`，SDK 里都是公开的。
+- **与基线对比**：新选项带来的，默认关闭；不带选项时没有这行输出。
+- **为什么不修**：分辨不了。编译器给这类函数的符号是 hidden 的弱定义，链接之后弱定义标记也没了，`nm -m` 里和 `internal` 函数一样是 `non-external (was a private external)`。从别的模块复制进来的能靠模块名认出，不下结论；本模块自己的没有任何依据。
+- **已写明的地方**：`interface` 的文件头、两个子命令的 `--help`、README、插件的 skill、[AccessLevelRecovery.md](Modules/SwiftInspection/AccessLevelRecovery.md)。
+- **复审条件**：链接器开始保留弱定义标记；或做了「拿 SDK 的 `.swiftinterface` 对照」这个后续项，它能把系统框架里的这几个认出来。
+
+---
+
+## A136 — `@objc @implementation` 类里没有访问器的存储属性不写级别（2026-12-28 access-level-recovery 自审第 2 轮 R2-5，**不修**）
+
+- **裁决**：不修，规则文档写明这个例外。
+- **发现**：优化后没了访问器的存储属性，在普通类里判成「不公开」，在 `@objc @implementation` 类里两种输出都不写。
+- **复现 / 是否误报**：属实，读代码确认。
+- **与基线对比**：新选项的行为，不是回归。
+- **为什么不修**：这种类的公开属性由 Objective-C 头文件声明，经 `objc_msgSend` 到达，优化后只剩 ObjC thunk、没有 Swift 访问器是正常的，「没有访问器」说明不了它不公开。照普通类的规则写，会把头文件里公开的属性写错。
+- **复审条件**：索引能告诉哪些属性是头文件声明的，剩下的就可以下结论。

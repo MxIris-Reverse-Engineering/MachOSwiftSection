@@ -313,15 +313,20 @@ extension SwiftDeclarationPrinter {
             }
             for (index, member) in members.enumerated() {
                 if let swiftMember = swiftMembers.member(answeringMemberAt: index) {
-                    switch swiftMember {
-                    case .function(let function):
-                        await printFunction(function, level: level)
-                    case .variable(let variable):
-                        await printVariable(variable, level: level)
-                    case .storedProperty(let field):
-                        await printField(field, level: level)
-                    case .subscript(let `subscript`):
-                        await printSubscript(`subscript`, level: level)
+                    await Rows(level: level) {
+                        for accessLevelComment in accessLevelComments(for: swiftMember.accessLevel, setter: swiftMember.setterAccessLevel) {
+                            accessLevelComment
+                        }
+                        switch swiftMember {
+                        case .function(let function):
+                            await printFunction(function, level: level)
+                        case .variable(let variable):
+                            await printVariable(variable, level: level)
+                        case .storedProperty(let field):
+                            await printField(field, level: level)
+                        case .subscript(let `subscript`):
+                            await printSubscript(`subscript`, level: level)
+                        }
                     }
                 } else {
                     await printUnansweredObjCImportedMember(member, refinement: swiftMembers.refinement(ofMemberAt: index), level: level)
