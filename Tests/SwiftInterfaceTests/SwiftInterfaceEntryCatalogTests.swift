@@ -135,6 +135,8 @@ struct SwiftInterfaceEntryCatalogTests {
         #expect(try childNames(ofEntryDescribedAs: "type \(Self.moduleName).Namespace") == ["type NestedValue", "protocol NestedGreeting"])
         #expect(try childNames(ofEntryDescribedAs: "type \(Self.moduleName).Container") == ["type DeclaredInExtension"])
         #expect(try childNames(ofEntryDescribedAs: "typeExtension Swift.String") == ["type ValueInExtension", "protocol GreetingInExtension"])
+        // Their parent is the extension, and the type is this image's all the same.
+        #expect(try childNames(ofEntryDescribedAs: "type \(Self.moduleName)Origin.Moved") == ["type MovedValue", "protocol MovedGreeting"])
         #expect(!catalog.entries.contains { $0.lastName == "NestedValue" || $0.lastName == "ValueInExtension" })
     }
 

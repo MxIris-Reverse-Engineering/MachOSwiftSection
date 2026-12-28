@@ -85,6 +85,23 @@ package enum InterfaceEntryFixture {
         public subscript(position: Int) -> Int { get { position } set { print(newValue) } }
     }
     nonisolated(unsafe) private var sharedStorage: Int = 0
+    // Moved here from another module, whose name it keeps. An extension of it
+    // is one of another module's type to the compiler, so what is declared
+    // there has the extension for a parent.
+    @available(macOS 10.15, *)
+    @_originallyDefinedIn(module: "InterfaceEntryFixtureOrigin", macOS 14.0)
+    public struct Moved {
+        public init() {}
+    }
+    extension Moved {
+        public struct MovedValue {
+            public init() {}
+            public func movedMember() -> Int { 1 }
+        }
+        public protocol MovedGreeting {
+            func movedGreet()
+        }
+    }
     extension Container {
         public struct DeclaredInExtension {
             public init() {}
