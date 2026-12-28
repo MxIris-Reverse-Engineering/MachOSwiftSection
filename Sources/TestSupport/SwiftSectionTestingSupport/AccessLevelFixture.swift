@@ -194,6 +194,11 @@ package enum AccessLevelFixture {
             @objc dynamic func unjudgedObjCMethod() { print("internal objc", unjudgedObjCStored) }
             @inline(never) func internalMethod() { print("internal") }
         }
+        /// A category, for Objective-C: the class is another image's.
+        extension ProcessInfo {
+            @objc public private(set) var publicPrivateSetComputed: Int { get { 1 } set { print(newValue) } }
+            public func publicCategoryMethod() { publicPrivateSetComputed = 2 }
+        }
         public struct PublicBox<Element> {
             public var publicValue: Element
             var internalValue: Element
