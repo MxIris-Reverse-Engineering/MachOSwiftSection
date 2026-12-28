@@ -1,6 +1,7 @@
 import MachOFoundation
 import MachOKit
 import MachOSwiftSection
+import OrderedCollections
 import SwiftDeclaration
 @_spi(Support) import SwiftIndexing
 import SwiftInspection
