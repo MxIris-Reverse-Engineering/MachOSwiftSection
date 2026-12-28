@@ -51,6 +51,11 @@ public final class ObjCProtocolDefinition: @unchecked Sendable {
     /// for any other (evolution proposal `export-verdict-without-local-symbols`).
     public let exportStatus: ExportStatus
 
+    /// ``RecoveredAccessLevel/fileprivate`` for a private protocol; `nil` for
+    /// any other, which no symbol tells anything about (evolution proposal
+    /// `access-level-recovery`).
+    public let accessLevel: RecoveredAccessLevel?
+
     /// Whether `index(in:)` has completed a pass over this definition. Safe
     /// to read from any thread.
     public var isIndexed: Bool {
@@ -74,6 +79,7 @@ public final class ObjCProtocolDefinition: @unchecked Sendable {
         let protocolName = ProtocolName(node: InternedNodeReferenceCache.shared.reference(interning: typeNode, in: machO))
         self.protocolName = protocolName
         self.exportStatus = ExportStatus.resolve(forSwiftDeclaredObjCProtocolNamed: protocolName.node, in: machO)
+        self.accessLevel = AccessLevelRecovery(in: machO)?.accessLevel(ofObjCProtocolNamed: protocolName.node)?.level
         self.objcRuntimeName = declaredProtocol.record?.runtimeName
         self.hasExplicitObjCName = declaredProtocol.hasExplicitObjCName
         self.declaredProtocol = declaredProtocol

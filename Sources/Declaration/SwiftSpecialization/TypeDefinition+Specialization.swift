@@ -287,6 +287,7 @@ extension TypeDefinition {
             typeName: finalTypeName,
             isSpecialized: true,
             exportStatus: exportStatus,
+            accessLevel: accessLevel,
             attachedMacros: attachedMacros
         )
         specialized.metadata = metadata
@@ -568,6 +569,7 @@ extension TypeDefinition {
             typeName: specializationResult.typeName,
             isSpecialized: true,
             exportStatus: exportStatus,
+            accessLevel: accessLevel,
             attachedMacros: attachedMacros
         )
         specialized.staticSpecialization = specializationResult.binding

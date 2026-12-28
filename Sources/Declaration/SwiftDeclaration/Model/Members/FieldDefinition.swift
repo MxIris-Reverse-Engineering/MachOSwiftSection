@@ -65,6 +65,17 @@ public struct FieldDefinition: AccessorRepresentable, Sendable {
     /// the name-only tier infers overrides, and a stored property is none.
     /// See `FunctionDefinition.objcMember`.
     public var objcMember: ObjCMember? = nil
+
+    /// How far the declaration can be seen, as far as the binary tells
+    /// (evolution proposal `access-level-recovery`), set at index time. `nil`
+    /// for an enum case, an artificial field and a member of a private or
+    /// local type.
+    public var accessLevel: RecoveredAccessLevel? = nil
+
+    /// The setter's level where it is narrower than the property's, as in
+    /// `public private(set)`. `nil` otherwise, a property without a setter
+    /// included.
+    public var setterAccessLevel: RecoveredAccessLevel? = nil
 }
 
 extension FieldDefinition {

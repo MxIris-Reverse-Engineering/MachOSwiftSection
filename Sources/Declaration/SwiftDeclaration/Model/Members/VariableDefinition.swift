@@ -37,6 +37,18 @@ public struct VariableDefinition: Sendable, AccessorRepresentable {
     /// type. See `FunctionDefinition.isProtocolExtensionDefault`.
     public var isProtocolExtensionDefault: Bool = false
 
+    /// How far the declaration can be seen, as far as the binary tells
+    /// (evolution proposal `access-level-recovery`), set at index time. `nil`
+    /// when the image holds no evidence, or for a declaration that takes no
+    /// access level of its own: a protocol requirement, a protocol witness, a
+    /// member of a private or local type.
+    public var accessLevel: RecoveredAccessLevel? = nil
+
+    /// The setter's level where it is narrower than the property's, as in
+    /// `public private(set)`. `nil` otherwise, a property without a setter
+    /// included.
+    public var setterAccessLevel: RecoveredAccessLevel? = nil
+
     /// Set on a member of an `@objc @implementation` extension whose name
     /// matches a stored property the class's ObjC ivar list carries (evolution
     /// proposal `objc-implementation-class-recognition`): the accessor symbols

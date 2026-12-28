@@ -1,0 +1,262 @@
+import Foundation
+import Testing
+import MachOKit
+import MachOFoundation
+@_spi(Internals) import Demangling
+@_spi(Internals) @testable import SwiftSymbols
+import MachOSwiftSection
+import SwiftInspection
+@_spi(Support) @testable import SwiftDeclaration
+@_spi(Support) @testable import SwiftIndexing
+@testable import SwiftSectionTestingSupport
+
+/// Access levels read off the binary (evolution proposal
+/// `access-level-recovery`), against a module whose declarations are named
+/// after the level their source gives them.
+@Suite(.serialized, ExclusiveImageAccess(AccessLevelFixture.moduleName))
+struct AccessLevelRecoveryTests {
+    /// The levels of one build, by `Type.member`; a member with a narrower
+    /// setter is also listed as `Type.member.set`.
+    private struct Levels {
+        private(set) var byName: [String: RecoveredAccessLevel?] = [:]
+
+        mutating func record(_ name: String, _ level: RecoveredAccessLevel?, setter: RecoveredAccessLevel? = nil) {
+            byName[name] = .some(level)
+            if let setter { byName[name + ".set"] = .some(setter) }
+        }
+
+        mutating func record(_ definition: some Definition, named typeName: String) {
+            for function in definition.functions + definition.staticFunctions {
+                record("\(typeName).\(function.name)", function.accessLevel)
+            }
+            for variable in definition.variables + definition.staticVariables {
+                record("\(typeName).\(variable.name)", variable.accessLevel, setter: variable.setterAccessLevel)
+            }
+            for (kind, functions) in [("init", definition.allocators)] {
+                for function in functions {
+                    let label = function.node.first(of: .labelList)?.first(of: .identifier)?.text ?? ""
+                    record("\(typeName).\(kind)(\(label))", function.accessLevel)
+                }
+            }
+            for subscriptDefinition in definition.subscripts {
+                let label = subscriptDefinition.node.first(of: .labelList)?.first(of: .identifier)?.text ?? ""
+                record("\(typeName).subscript(\(label))", subscriptDefinition.accessLevel, setter: subscriptDefinition.setterAccessLevel)
+            }
+        }
+
+        subscript(name: String) -> RecoveredAccessLevel?? { byName[name] }
+    }
+
+    private static func levels(of build: AccessLevelFixture.Build) async throws -> Levels {
+        let machO = try AccessLevelFixture.machOFile(build)
+        let indexer = SwiftDeclarationIndexer(in: machO)
+        try await indexer.prepare()
+        var levels = Levels()
+        for definition in indexer.allTypeDefinitions.values {
+            try definition.index(in: machO)
+            let name = definition.typeName.declaredNameForTesting
+            levels.record(name, definition.accessLevel)
+            levels.record(definition, named: name)
+            for field in definition.fields {
+                levels.record("\(name).\(field.name)", field.accessLevel, setter: field.setterAccessLevel)
+            }
+        }
+        for definition in indexer.allProtocolDefinitions.values {
+            try definition.index(in: machO)
+            let name = definition.protocolName.declaredNameForTesting
+            levels.record(name, definition.accessLevel)
+            levels.record(definition, named: name)
+            for extensionDefinition in definition.defaultImplementationExtensions {
+                levels.record(extensionDefinition, named: "extension \(name)")
+            }
+        }
+        for (extensionName, definitions) in indexer.typeExtensionDefinitions {
+            for definition in definitions {
+                try definition.index(in: machO)
+                levels.record(definition, named: "extension \(extensionName.name.split(separator: ".").last ?? "")")
+            }
+        }
+        for variable in indexer.globalVariableDefinitions { levels.record(variable.name, variable.accessLevel, setter: variable.setterAccessLevel) }
+        for function in indexer.globalFunctionDefinitions { levels.record(function.name, function.accessLevel) }
+        return levels
+    }
+
+    /// The level a declaration's name says it has, `nil` for a name that says
+    /// it is not judged.
+    private static func namedLevel(_ name: String) -> RecoveredAccessLevel?? {
+        let member = name.split(separator: ".").last.map(String.init)?.lowercased() ?? ""
+        if member.hasPrefix("unjudged") { return .some(nil) }
+        if member.hasPrefix("public") || member.hasPrefix("package") || member.hasPrefix("usable") || member.hasPrefix("open") { return .public }
+        if member.hasPrefix("internal") || member == "subscript(internal)" || member == "init(internal)" { return .internal }
+        if member.hasPrefix("fileprivate") || member.hasPrefix("private") { return .fileprivate }
+        if member == "subscript(public)" || member == "init()" { return .public }
+        return nil
+    }
+
+    /// The implementations of protocol requirements, which share the
+    /// requirement's name: these are the type's own members and are judged.
+    private static let requirementImplementations: [String: RecoveredAccessLevel] = [
+        "PublicStruct.unjudgedRequirement": .public,
+        "PublicStruct.unjudgedRequirementMethod": .public,
+        "InternalStruct.unjudgedRequirementMethod": .internal,
+    ]
+
+    /// Every declaration of `levels` but `exceptions` has the level its name
+    /// says. Reports them together.
+    private static func expectNamedLevels(_ levels: Levels, except exceptions: Set<String> = [], sourceLocation: SourceLocation = #_sourceLocation) {
+        var mismatches: [String] = []
+        for (name, level) in levels.byName.sorted(by: { $0.key < $1.key }) where !name.hasSuffix(".set") && !exceptions.contains(name) {
+            guard let expected = requirementImplementations[name].map(Optional.some) ?? namedLevel(name) else { continue }
+            if level != expected {
+                mismatches.append("\(name): \(level.map { "\($0)" } ?? "no answer")")
+            }
+        }
+        #expect(mismatches.isEmpty, "\(mismatches.joined(separator: "\n"))", sourceLocation: sourceLocation)
+    }
+
+    private static let shapes = ["PublicStruct", "OpenClass", "PublicFinalClass"]
+
+    // MARK: Library evolution, every symbol kept
+
+    @Test func everyDeclarationHasTheLevelItsSourceGivesIt() async throws {
+        let levels = try await Self.levels(of: .resilient)
+        // `DerivedClass.internalMethod` overrides: its own symbols not being
+        // exported proves nothing, and neither does `openMethod`'s.
+        Self.expectNamedLevels(levels, except: ["DerivedClass.openMethod", "DerivedClass.internalMethod"])
+        #expect(levels["DerivedClass.openMethod"] == .some(nil))
+        #expect(levels["DerivedClass.internalMethod"] == .some(nil))
+        // The assertion above is empty for a name nothing recorded.
+        for shape in Self.shapes {
+            for member in ["publicStored", "publicConstant", "packageStored", "usableStored", "internalStored", "internalConstant", "fileprivateStored", "privateStored", "publicComputed", "internalComputed", "privateComputed", "publicMethod", "packageMethod", "usableMethod", "internalMethod", "fileprivateMethod", "privateMethod", "publicStaticMethod", "internalStaticMethod", "subscript(public)", "subscript(internal)", "init()", "init(internal)"] {
+                #expect(levels["\(shape).\(member)"] != nil, "\(shape).\(member) was not indexed")
+            }
+        }
+        for name in ["InternalStruct", "PrivateStruct", "UnjudgedNested", "InternalProtocol", "PrivateProtocol", "PublicEnum.unjudgedCase", "PublicProtocol.unjudgedRequirement", "extension PublicProtocol.internalExtensionMethod", "extension Int.privateExtensionMethod", "publicGlobal", "internalGlobal", "privateFunction"] {
+            #expect(levels[name] != nil, "\(name) was not indexed")
+        }
+    }
+
+    @Test func aNarrowerSetterIsTold() async throws {
+        for build in [AccessLevelFixture.Build.resilient, .nonresilient, .optimized] {
+            let levels = try await Self.levels(of: build)
+            for shape in Self.shapes {
+                #expect(levels["\(shape).publicPrivateSetStored.set"] == .some(.nonpublic), "\(build) \(shape)")
+                #expect(levels["\(shape).publicInternalSetStored.set"] == .some(.nonpublic), "\(build) \(shape)")
+                #expect(levels["\(shape).publicInternalSetComputed.set"] == .some(.nonpublic), "\(build) \(shape)")
+            }
+        }
+    }
+
+    @Test func aPropertyWithoutANarrowerSetterHasNoSetterLevel() async throws {
+        for build in AccessLevelFixture.Build.allCases {
+            let levels = try await Self.levels(of: build)
+            for shape in Self.shapes {
+                for member in ["publicStored", "publicConstant", "publicComputed", "publicReadOnly", "internalStored", "privateStored"] {
+                    #expect(levels["\(shape).\(member).set"] == nil, "\(build) \(shape).\(member)")
+                }
+            }
+            #expect(levels["publicGlobal.set"] == nil, "\(build)")
+            #expect(levels["HoldsMoveOnly.publicMoveOnly.set"] == nil, "\(build)")
+        }
+    }
+
+    // MARK: Without library evolution
+
+    /// An `open` class of such a module exports every method body, so only
+    /// the method descriptors tell its members apart.
+    @Test func membersOfAnOpenClassAreJudgedByTheirMethodDescriptors() async throws {
+        let machO = try AccessLevelFixture.machOFile(.nonresilient)
+        let internalMethodSymbol = "_$s18AccessLevelFixture9OpenClassC14internalMethodyyF"
+        #expect(SwiftSymbolIndexStore.shared.isExported(name: internalMethodSymbol, in: machO) == true)
+
+        let levels = try await Self.levels(of: .nonresilient)
+        Self.expectNamedLevels(levels, except: ["DerivedClass.openMethod", "DerivedClass.internalMethod"])
+        #expect(levels["OpenClass.internalMethod"] == .some(.internal))
+        #expect(levels["OpenClass.privateMethod"] == .some(.fileprivate))
+        // `internalOwnMethod` shows that `DerivedClass` exports every body.
+        #expect(levels["DerivedClass.internalMethod"] == .some(nil))
+    }
+
+    // MARK: Optimized
+
+    @Test func aStoredPropertyWithoutAccessorsIsOnlyKnownNotToBePublic() async throws {
+        let levels = try await Self.levels(of: .optimized)
+        let stored = ["internalStored", "internalConstant", "fileprivateStored", "privateStored"]
+        Self.expectNamedLevels(levels, except: Set(stored.map { "PublicStruct.\($0)" } + ["InternalStruct.internalByNesting", "HoldsMoveOnly.internalMoveOnly", "DerivedClass.openMethod", "DerivedClass.internalMethod"]))
+        for name in stored {
+            #expect(levels["PublicStruct.\(name)"] == .some(.nonpublic), "\(name)")
+        }
+        // A class keeps the field offset's symbol, private discriminator and all.
+        for shape in ["OpenClass", "PublicFinalClass"] {
+            #expect(levels["\(shape).internalStored"] == .some(.internal), "\(shape)")
+            #expect(levels["\(shape).fileprivateStored"] == .some(.fileprivate), "\(shape)")
+        }
+    }
+
+    /// The premise of the rule for a stored property without a getter symbol.
+    @Test func aPublicStoredPropertyAlwaysHasAnExportedGetter() async throws {
+        for build in [AccessLevelFixture.Build.resilient, .nonresilient, .optimized] {
+            let machO = try AccessLevelFixture.machOFile(build)
+            for getter in ["_$s18AccessLevelFixture12PublicStructV12publicStoredSivg", "_$s18AccessLevelFixture12PublicStructV14publicConstantSivg", "_$s18AccessLevelFixture16PublicFinalClassC14publicConstantSivg"] {
+                #expect(SwiftSymbolIndexStore.shared.isExported(name: getter, in: machO) == true, "\(build) \(getter)")
+            }
+        }
+    }
+
+    // MARK: A linker that hides exports
+
+    @Test func aHiddenPropertyDescriptorStillMeansPublic() async throws {
+        let machO = try AccessLevelFixture.machOFile(.hidingExports)
+        let lookup = try #require(SwiftSymbolIndexStore.shared.exportLookup(in: machO))
+        #expect(lookup.hidesVisibleDeclarations)
+        #expect(lookup.presence(ofSymbolNamed: "_$s18AccessLevelFixture12PublicStructV12publicStoredSivpMV") == .unexported)
+
+        let levels = try await Self.levels(of: .hidingExports)
+        for shape in Self.shapes {
+            #expect(levels["\(shape).publicStored"] == .some(.public), "\(shape)")
+            #expect(levels["\(shape).publicComputed"] == .some(.public), "\(shape)")
+            #expect(levels["\(shape).internalStored"] == .some(.internal), "\(shape)")
+            #expect(levels["\(shape).privateMethod"] == .some(.fileprivate), "\(shape)")
+        }
+        // A dispatch thunk is emitted for a visible method alone.
+        #expect(levels["OpenClass.publicMethod"] == .some(.public))
+        #expect(levels["OpenClass.internalMethod"] == .some(.internal))
+    }
+
+    @Test func aFunctionOrTypeOfAnImageHidingExportsIsNotCalledInternal() async throws {
+        let levels = try await Self.levels(of: .hidingExports)
+        #expect(levels["publicFunction"] == .some(.public))
+        for name in ["internalFunction", "publicKeepsGlobals", "PublicStruct", "InternalStruct", "PublicStruct.publicMethod", "PublicStruct.internalMethod", "publicGlobal", "internalGlobal"] {
+            #expect(levels[name] == .some(.nonpublic), "\(name)")
+        }
+        #expect(levels["PrivateStruct"] == .some(.fileprivate))
+    }
+
+    @Test func anImageThatExportsItsPublicDeclarationsHidesNothing() async throws {
+        for build in [AccessLevelFixture.Build.resilient, .nonresilient, .optimized] {
+            let lookup = try #require(SwiftSymbolIndexStore.shared.exportLookup(in: AccessLevelFixture.machOFile(build)))
+            #expect(lookup.hasExportInformation, "\(build)")
+            #expect(!lookup.hidesVisibleDeclarations, "\(build)")
+        }
+    }
+
+    // MARK: The loaded image
+
+    @Test func aLoadedImageTellsTheSameLevels() async throws {
+        let file = try AccessLevelFixture.machOFile(.resilient)
+        let handle = try #require(dlopen(file.url.path, RTLD_NOW | RTLD_LOCAL))
+        _ = handle
+        let image = try #require(MachOImage.images.first { $0.path == file.url.path })
+        let typeDefinitions = { (machO: some MachOSwiftSectionRepresentableWithCache) async throws -> [String: [String]] in
+            let indexer = SwiftDeclarationIndexer(in: machO)
+            try await indexer.prepare()
+            var result: [String: [String]] = [:]
+            for definition in indexer.allTypeDefinitions.values {
+                try definition.index(in: machO)
+                result[definition.typeName.name] = definition.functions.map { "\($0.name) \(String(describing: $0.accessLevel))" }.sorted() + definition.fields.map { "\($0.name) \(String(describing: $0.accessLevel)) \(String(describing: $0.setterAccessLevel))" }
+            }
+            return result
+        }
+        #expect(try await typeDefinitions(image) == typeDefinitions(file))
+    }
+}

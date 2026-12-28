@@ -64,4 +64,11 @@ public struct FunctionDefinition: Sendable {
     /// address, which is why they used to read as suspicious same-address
     /// "members" of the type (issue #106 §5).
     public var isProtocolExtensionDefault: Bool = false
+
+    /// How far the declaration can be seen, as far as the binary tells
+    /// (evolution proposal `access-level-recovery`), set at index time. `nil`
+    /// when the image holds no evidence, or for a declaration that takes no
+    /// access level of its own: a protocol requirement, a protocol witness, a
+    /// member of a private or local type.
+    public var accessLevel: RecoveredAccessLevel? = nil
 }

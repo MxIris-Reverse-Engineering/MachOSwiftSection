@@ -103,6 +103,14 @@ extension ExtensionDefinition: OnceIndexedDefinition {
         orderedMembers = OrderedMember.offsetOrdered(OrderedMember.allMembers(from: self))
     }
 
+    /// The access levels of the extension's own members (evolution proposal
+    /// `access-level-recovery`). A conformance's witnesses, which `index(in:)`
+    /// adds, get none: their symbols name the requirements.
+    package func recoverAccessLevels(in machO: some MachOSwiftSectionRepresentableWithCache) {
+        guard let recovery = AccessLevelRecovery(in: machO) else { return }
+        recoverMemberAccessLevels(using: recovery)
+    }
+
     /// Marks the members whose witness resolved through a protocol
     /// requirement's default implementation, matched back by mangled symbol
     /// name after `setDefinitions` built them.

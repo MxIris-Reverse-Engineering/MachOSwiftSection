@@ -86,6 +86,7 @@ extension ProtocolDefinition: OnceIndexedDefinition {
             let extensionDefinition = ExtensionDefinition(extensionName: protocolName.extensionName, genericSignature: nil, protocolConformance: nil)
 
             extensionDefinition.setDefinitions(for: defaultImplementationMemberSymbolsByKind, inExtension: true)
+            extensionDefinition.recoverAccessLevels(in: machO)
             extensionDefinition.orderedMembers = OrderedMember.offsetOrdered(OrderedMember.allMembers(from: extensionDefinition))
 
             if extensionDefinition.hasMembers {

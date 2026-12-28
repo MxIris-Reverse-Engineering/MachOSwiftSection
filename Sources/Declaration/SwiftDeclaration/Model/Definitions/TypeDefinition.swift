@@ -56,6 +56,12 @@ public final class TypeDefinition: Definition, @unchecked Sendable {
     /// preparation.
     public let exportStatus: ExportStatus
 
+    /// How far the type can be seen, as far as the binary tells (evolution
+    /// proposal `access-level-recovery`); available as soon as
+    /// ``exportStatus`` is. `nil` when nothing tells, and for a local type or
+    /// a declaration nested in a private one.
+    public let accessLevel: RecoveredAccessLevel?
+
     /// The macros the source attached to this type, recognized from what
     /// their expansion left in the binary (evolution proposal
     /// `observable-macro-folding`): `.observable` for a class `@Observable`
@@ -352,11 +358,12 @@ public final class TypeDefinition: Definition, @unchecked Sendable {
     /// path holds one anyway (indexing needs it for `typeName(in:)`) — but
     /// only its descriptor reference is retained, so the caller's parsed
     /// wrapper is released as soon as construction returns.
-    package init(type: TypeContextWrapper, typeName: TypeName, isSpecialized: Bool, exportStatus: ExportStatus, attachedMacros: Set<SwiftAttachedMacro>) {
+    package init(type: TypeContextWrapper, typeName: TypeName, isSpecialized: Bool, exportStatus: ExportStatus, accessLevel: RecoveredAccessLevel?, attachedMacros: Set<SwiftAttachedMacro>) {
         self.typeContextDescriptorWrapper = type.typeContextDescriptorWrapper
         self.typeName = typeName
         self.isSpecialized = isSpecialized
         self.exportStatus = exportStatus
+        self.accessLevel = accessLevel
         self.attachedMacros = attachedMacros
     }
 
@@ -373,27 +380,27 @@ public final class TypeDefinition: Definition, @unchecked Sendable {
         typeName: TypeName,
         isSpecialized: Bool,
         exportStatus: ExportStatus = .descriptorSymbolNameUnresolvable,
+        accessLevel: RecoveredAccessLevel? = nil,
         attachedMacros: Set<SwiftAttachedMacro> = []
     ) {
         self.typeContextDescriptorWrapper = typeContextDescriptorWrapper
         self.typeName = typeName
         self.isSpecialized = isSpecialized
         self.exportStatus = exportStatus
+        self.accessLevel = accessLevel
         self.attachedMacros = attachedMacros
     }
 
     public convenience init(type: TypeContextWrapper, in machO: some MachOSwiftSectionRepresentableWithCache) async throws {
         let typeName = try type.typeName(in: machO.context)
-        let exportStatus = ExportStatus.resolve(
-            forNominalTypeDescriptor: type.typeContextDescriptorWrapper.typeContextDescriptor,
-            typeNameNode: typeName.node,
-            in: machO
-        )
+        let descriptor = type.typeContextDescriptorWrapper.typeContextDescriptor
+        let verdict = DescriptorExportVerdict.resolve(descriptor: descriptor, nameNode: typeName.node, descriptorKind: .nominalTypeDescriptor, in: machO)
         self.init(
             type: type,
             typeName: typeName,
             isSpecialized: false,
-            exportStatus: exportStatus,
+            exportStatus: ExportStatus(verdict),
+            accessLevel: AccessLevelRecovery(in: machO)?.accessLevel(of: descriptor, named: typeName.node, verdict: verdict, in: machO)?.level,
             attachedMacros: SwiftAttachedMacro.macros(attachedTo: type.typeContextDescriptorWrapper, in: machO.context)
         )
     }

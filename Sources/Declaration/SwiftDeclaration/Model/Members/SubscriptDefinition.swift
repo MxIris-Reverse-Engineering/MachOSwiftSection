@@ -32,4 +32,16 @@ public struct SubscriptDefinition: Sendable, AccessorRepresentable {
     /// 0007) — the code lives in a protocol extension, not on the conforming
     /// type. See `FunctionDefinition.isProtocolExtensionDefault`.
     public var isProtocolExtensionDefault: Bool = false
+
+    /// How far the declaration can be seen, as far as the binary tells
+    /// (evolution proposal `access-level-recovery`), set at index time. `nil`
+    /// when the image holds no evidence, or for a declaration that takes no
+    /// access level of its own: a protocol requirement, a protocol witness, a
+    /// member of a private or local type.
+    public var accessLevel: RecoveredAccessLevel? = nil
+
+    /// The setter's level where it is narrower than the property's, as in
+    /// `public private(set)`. `nil` otherwise, a property without a setter
+    /// included.
+    public var setterAccessLevel: RecoveredAccessLevel? = nil
 }

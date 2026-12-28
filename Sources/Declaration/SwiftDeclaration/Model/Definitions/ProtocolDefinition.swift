@@ -107,6 +107,12 @@ public final class ProtocolDefinition: Definition, MutableDefinition, @unchecked
     /// ``TypeDefinition/exportStatus``.
     public let exportStatus: ExportStatus
 
+    /// How far the protocol can be seen, as far as the binary tells (evolution
+    /// proposal `access-level-recovery`); available as soon as
+    /// ``exportStatus`` is. `nil` when nothing tells, and for a local type or
+    /// a declaration nested in a private one.
+    public let accessLevel: RecoveredAccessLevel?
+
     public var hasMembers: Bool {
         !associatedTypes.isEmpty || !variables.isEmpty || !functions.isEmpty ||
             !subscripts.isEmpty || !staticVariables.isEmpty || !staticFunctions.isEmpty || !staticSubscripts.isEmpty || !allocators.isEmpty || !constructors.isEmpty || !strippedSymbolicRequirements.isEmpty
@@ -120,11 +126,9 @@ public final class ProtocolDefinition: Definition, MutableDefinition, @unchecked
         let node = try SymbolicDemangler.demangleContext(for: .protocol(`protocol`.descriptor), in: machO.context)
         let protocolName = ProtocolName(node: InternedNodeReferenceCache.shared.reference(interning: node, in: machO))
         self.protocolName = protocolName
-        self.exportStatus = ExportStatus.resolve(
-            forProtocolDescriptor: `protocol`.descriptor,
-            protocolNameNode: protocolName.node,
-            in: machO
-        )
+        let verdict = DescriptorExportVerdict.resolve(descriptor: `protocol`.descriptor, nameNode: protocolName.node, descriptorKind: .protocolDescriptor, in: machO)
+        self.exportStatus = ExportStatus(verdict)
+        self.accessLevel = AccessLevelRecovery(in: machO)?.accessLevel(of: `protocol`.descriptor, named: protocolName.node, verdict: verdict, in: machO)?.level
     }
 
     /// Test/tooling surface: constructs a definition around a RAW descriptor
@@ -137,11 +141,13 @@ public final class ProtocolDefinition: Definition, MutableDefinition, @unchecked
     package init(
         protocolDescriptor: ProtocolDescriptor,
         protocolName: ProtocolName,
-        exportStatus: ExportStatus = .descriptorSymbolNameUnresolvable
+        exportStatus: ExportStatus = .descriptorSymbolNameUnresolvable,
+        accessLevel: RecoveredAccessLevel? = nil
     ) {
         self.protocolDescriptor = protocolDescriptor
         self.protocolName = protocolName
         self.exportStatus = exportStatus
+        self.accessLevel = accessLevel
     }
 
     /// Rebuilds the full `MachOSwiftSection.Protocol` (requirement arrays

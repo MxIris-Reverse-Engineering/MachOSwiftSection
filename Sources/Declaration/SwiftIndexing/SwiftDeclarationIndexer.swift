@@ -1118,6 +1118,8 @@ public final class SwiftDeclarationIndexer<MachO: MachOSwiftSectionRepresentable
                     }
                 }
 
+                extensionDefinition.recoverAccessLevels(in: machO)
+
                 extensionDefinition.orderedMembers = OrderedMember.offsetOrdered(OrderedMember.allMembers(from: extensionDefinition))
 
                 eventDispatcher.dispatch(.extensionCreated(context: SwiftIndexEvents.ExtensionContext(targetName: name, memberCount: memberCount)))
@@ -1302,6 +1304,10 @@ public final class SwiftDeclarationIndexer<MachO: MachOSwiftSectionRepresentable
 
         currentStorage.globalVariableDefinitions = MemberDefinitionBuilder.variables(for: symbolIndexStore.globalSymbols(of: .variable(isStorage: false), .variable(isStorage: true), in: machO).mapToAnnotatedSymbols(), isGlobalOrStatic: true)
         currentStorage.globalFunctionDefinitions = MemberDefinitionBuilder.functions(for: symbolIndexStore.globalSymbols(of: .function, in: machO).mapToAnnotatedSymbols(), isGlobalOrStatic: true)
+        if let recovery = AccessLevelRecovery(in: machO) {
+            recovery.fillAccessLevels(ofVariables: &currentStorage.globalVariableDefinitions)
+            recovery.fillAccessLevels(ofFunctions: &currentStorage.globalFunctionDefinitions)
+        }
     }
 
     // MARK: - Extension container unification (evolution proposal 0007)
