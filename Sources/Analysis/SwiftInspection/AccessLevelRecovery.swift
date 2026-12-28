@@ -181,11 +181,15 @@ extension AccessLevelRecovery {
     /// selector. That they are not exported then says nothing.
     ///
     /// `nil` for what takes no level: a deinitializer, a local function, a
-    /// member of a type imported from C. A protocol witness is undetermined,
-    /// as its symbol names the requirement and not the implementation, and so
-    /// is a default implementation known by the thunk that a module built
-    /// with library evolution makes of it, which is named after the
-    /// requirement too.
+    /// member of a type imported from C.
+    ///
+    /// A default implementation may be known by nothing but a symbol named
+    /// after its requirement: the thunk that a module built with library
+    /// evolution makes of it, or a witness that a conformance takes from it
+    /// and the linker folded with that thunk. It is undetermined, but for a
+    /// property with a property descriptor of its own. The conforming type a
+    /// witness names is not what the implementation belongs to; a
+    /// conformance's own witnesses are not asked about here.
     package func accessLevel(
         ofMember node: NodeReference,
         reachedThrough symbolNames: [String],
@@ -196,10 +200,6 @@ extension AccessLevelRecovery {
         else { return nil }
         let discriminatedNameKind = declaration.children.dropFirst().first { $0.kind == .privateDeclName || $0.kind == .localDeclName }?.kind
         if discriminatedNameKind == .localDeclName { return nil }
-        if let witnessNode = node.children.first, witnessNode.kind == .protocolWitness {
-            let conformingTypeNode = witnessNode.children.first?.children.first
-            return conformingTypeNode.map(DescriptorExportVerdict.isPrivateOrLocal) == true ? .limitedByEnclosingDeclaration : .undetermined
-        }
         if DescriptorExportVerdict.isPrivateOrLocal(contextNode) { return .limitedByEnclosingDeclaration }
         if discriminatedNameKind == .privateDeclName { return Answer(.fileprivate, .privateDiscriminator) }
         if contextNode.kind == .protocol {

@@ -310,6 +310,11 @@ struct AccessLevelRecoveryTests {
         let machO = try AccessLevelFixture.machOFile(.optimized)
         #expect(!SwiftSymbolIndexStore.shared.containsSymbol(named: "_$s18AccessLevelFixture17DefaultedProtocolPAAE17methodWithDefaultyyF", in: machO))
         #expect(SwiftSymbolIndexStore.shared.isExported(name: "_$s18AccessLevelFixture17DefaultedProtocolP17methodWithDefaultyyFTq", in: machO) == true)
+        // A private type's witness is at its address too: the type is not
+        // what the implementation belongs to.
+        let implementationOffset = try #require(SwiftSymbolIndexStore.shared.offset(ofSymbolNamed: "_$s18AccessLevelFixture17DefaultedProtocolP17methodWithDefaultyyF", in: machO))
+        let foldedNames = SwiftSymbolIndexStore.shared.symbols(for: implementationOffset, in: machO)?.map(\.name) ?? []
+        #expect(foldedNames.contains { $0.contains("PrivateDefaultedStruct") && $0.hasSuffix("TW") }, "\(foldedNames)")
         let levels = try await Self.levels(of: .optimized)
         #expect(levels["extension DefaultedProtocol.methodWithDefault"] == .some(.undetermined))
     }

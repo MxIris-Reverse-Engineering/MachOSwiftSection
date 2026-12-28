@@ -169,6 +169,9 @@ package enum AccessLevelFixture {
         struct InternalDefaultedStruct: DefaultedProtocol {
             @inline(never) var propertyWithDefault: Int { Int.random(in: 0 ... 9) }
         }
+        /// Takes both default implementations: the linker folds its witnesses
+        /// with their thunks, and the witnesses name this private type.
+        private struct PrivateDefaultedStruct: DefaultedProtocol {}
         /// It has a record of its own and no symbol.
         @objc public protocol UndeterminedObjCProtocol {
             func unjudgedRequirementMethod()
@@ -319,8 +322,8 @@ package enum AccessLevelFixture {
             PrivateStruct().limitedMethod(); print(PrivateStruct.LimitedNested().limited)
             print(PublicStruct(internal: 1), OpenClass(internal: 1), PublicFinalClass(internal: 1))
             PublicStruct().internalExtensionMethod(); print(internalFunctionWithLocalClass())
-            let defaulted: [any DefaultedProtocol] = [InternalDefaultedStruct()]
-            defaulted.forEach { print($0.propertyWithDefault) }
+            let defaulted: [any DefaultedProtocol] = [InternalDefaultedStruct(), PrivateDefaultedStruct()]
+            defaulted.forEach { print($0.propertyWithDefault); $0.methodWithDefault() }
             let requirements: [any InternalProtocol] = [InternalStruct()]
             requirements.forEach { $0.unjudgedRequirementMethod() }
             let privateRequirements: [any PrivateProtocol] = [InternalStruct()]

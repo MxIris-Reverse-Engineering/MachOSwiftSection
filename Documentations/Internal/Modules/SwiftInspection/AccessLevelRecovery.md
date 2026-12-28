@@ -43,7 +43,7 @@
 - **它们所在的类可能把方法本体全部导出时**（`mayExportEveryMethodBody`）：两者都没有自己的 `Tq`，本体导出也不能算依据。看 `Tq` 不导出的方法：本体导出，就是这样的类；本体不导出，就不是；一个这样的方法都没有时按「可能」算。只有没开 library evolution 的模块才有这种类，按类所在的模块认（`hasDispatchThunks(ofModuleNamed:)`），不按镜像：一个镜像可以静态链进另一个开了的模块。
 - **泛型参数可以是 `~Copyable` 的类，写在 extension 里的成员**（`mayBelongToAnUnknownClassBody`）：声明模型把它们放在 extension 里，那里不知道类的 vtable，没开 library evolution 时本体导出不算依据。类里的字段与 dump 不受影响。
 - **`@objc` 协议**：没有自己的符号，只有私有的认得出。
-- **协议 witness**：符号写的是协议要求的名字，不是实现的。遵循 extension 里的 `==`、`hash(into:)` 因此判不出（`setWitnessAccessLevels()`）。不要拿 witness 去问默认实现的 property descriptor，两者的名字一样，那是别人的。协议的默认实现也会只剩这样一个桩：开了 library evolution 的模块给它做的转发函数以协议要求命名，自己的符号优化后可能没了（SwiftUICore 的 `TextRenderer.displayPadding`）。上下文是协议本身的成员因此不看符号；是属性时，先问默认实现自己的 property descriptor（名字写在协议的 extension 里），有就是 `public`，`TextRenderer.displayPadding` 就是这样认出来的。带约束的 extension 里的认不出，桩的名字不带约束。
+- **协议 witness**：符号写的是协议要求的名字，不是实现的。遵循 extension 里的 `==`、`hash(into:)` 因此判不出（`setWitnessAccessLevels()`）。协议扩展里的默认实现也可能只剩某个遵循类型的 witness 符号（链接器把它与桩合并了），那时 witness 里写的遵循类型不是它的外层：私有类型的 witness 曾让 `TextRenderer.displayPadding` 印成「由外层限定」。协议的默认实现也会只剩这样一个桩：开了 library evolution 的模块给它做的转发函数以协议要求命名，自己的符号优化后可能没了（SwiftUICore 的 `TextRenderer.displayPadding`）。上下文是协议本身的成员因此不看符号；是属性时，先问默认实现自己的 property descriptor（名字写在协议的 extension 里），有就是 `public`，`TextRenderer.displayPadding` 就是这样认出来的。带约束的 extension 里的认不出，桩的名字不带约束。
 - **别的模块的声明**：编译器把 `@_alwaysEmitIntoClient` 的函数复制进每个调用它的镜像，复制品从不导出，原函数却是公开的（Combine 里有 `Swift.withTaskCancellationHandler`）。镜像没有声明那个模块的任何类型，就算是复制来的（`SymbolExportLookup.isForeign(moduleNamed:)`）；一个类型都没声明的镜像，看它导出的函数属于哪个模块，复制品从不导出；连导出的函数也没有，就分不出自己的与复制来的，都不下否定结论。
 
 ## 镜像藏了导出
