@@ -41,7 +41,6 @@ struct MissingFieldRecordLayoutTests {
                 arguments: [
                     "-swift-version", "5", "-target", "arm64-apple-macosx15.0", "-I", modulesDirectory.path,
                     "-emit-module", "-emit-module-path", modulesDirectory.appendingPathComponent("\(name).swiftmodule").path,
-                    "-Xlinker", "-rpath", "-Xlinker", FixtureCompiler.shared.productsDirectory.path,
                 ] + arguments
             )
         }
@@ -87,7 +86,7 @@ struct MissingFieldRecordLayoutTests {
                 ][index]
             }
             """,
-            arguments: [unrecorded.path, box.path]
+            arguments: [unrecorded, box].flatMap { [$0.path, "-Xlinker", "-rpath", "-Xlinker", $0.deletingLastPathComponent().path] }
         )
         return Libraries(unrecorded: unrecorded, box: box, recorded: recorded)
     }
@@ -99,7 +98,7 @@ struct MissingFieldRecordLayoutTests {
     /// `next` where the compiler puts it.
     private static func offsetOfNext(at index: Int) throws -> Int {
         let path = try libraries.get().recorded.path
-        let handle = try #require(dlopen(path, RTLD_NOW), "cannot load \(path)")
+        let handle = try #require(dlopen(path, RTLD_NOW), "cannot load \(path): \(String(cString: dlerror()))")
         let symbol = try #require(dlsym(handle, "recordedFixtureOffsetOfNext"))
         return unsafeBitCast(symbol, to: (@convention(c) (Int) -> Int).self)(index)
     }
