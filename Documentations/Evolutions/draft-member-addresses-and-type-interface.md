@@ -9,7 +9,7 @@
   - [0126](0126-type-relationship-queries.md)（类型关系查询下沉；本提案排在它之后，是同一次拆分里的第二份，也是最后一份）
   - [0059](0059-dump-declaration-identity.md)、[0084](0084-comment-structure.md)、[0093](0093-observable-macro-folding.md)（把身份与注释结构交给宿主的三次先例，成员标记沿用它们的做法）
 - **实现分支 / PR**: 三个仓库同名的 `feature/member-addresses-and-type-interface`，从各自的 `next` 切
-- **配套文档**: 待定 —— 落地时登记实现说明 / 使用指南的链接
+- **配套文档**: 实现说明 [SwiftInterfaceEntryCatalog.md](../Internal/Modules/SwiftInterface/SwiftInterfaceEntryCatalog.md)、[SwiftDeclarationPrintConfiguration.md](../Internal/Modules/SwiftPrinting/SwiftDeclarationPrintConfiguration.md)、[TypeRelationships.md](../Internal/Modules/TypeRelationships.md)、[SwiftSectionKit.md](../Internal/Modules/SwiftSectionKit.md)；使用指南 [SwiftSectionKit.md](../SwiftSectionKit.md)。MOS 的在它的 `ObjCRenderingAndIndexingImplementation.md`
 - **网页版**: 同目录同名的 `.html`
 
 本提案涉及三个仓库，由本库维护唯一一份。下文简称：MOS = MachOObjCSection，MSS = MachOSwiftSection，RV = RuntimeViewer。
@@ -509,7 +509,7 @@ Release note 要写：`swift-section members`；`interface --type`；成员标�
      - 嵌套的类型与协议是子条目
      - 协议的默认实现只出现一次
    - 验收：`swift test --filter SwiftInterfaceEntryCatalogTests` 覆盖以上每条 → 退出码 0，每条规则改坏后变红
-   - 证据：
+   - 证据：`SwiftInterfaceEntryCatalogTests` 全过，退出码 0。逐条改坏规则再跑：自己的 extension、C 类型的 extension 与遵守、importer 合成的遵守、`@objc` 协议的 extension、只有分类遵守的类、嵌套类型、默认实现只出现一次，都变红
 
 3. **MSS：打印一个条目** —— `SwiftDeclarationPrinter+Entries.swift`、`SwiftInterfaceBuilder`
    - 依赖：步骤 2
@@ -531,7 +531,7 @@ Release note 要写：`swift-section members`；`interface --type`；成员标�
 
 C1. **检查点：搬迁等价** —— 依赖：步骤 4
    - 验收：五个镜像的条目、定义序列与接口文本，对照步骤 1 的基准 → 没有差异；载入三个镜像的时间与内存与改前相差不超过 5%
-   - 证据：
+   - 证据：五个镜像、两种读取器的条目、定义与接口文本，`diff -rq` 没有差异（MacBook，26B131）。载入时间与内存：待量
 
 5. **修：漏印与重复印** —— `SwiftInterfaceEntryCatalog+Definitions.swift`、`SwiftDeclarationIndexer.swift`
    - 依赖：C1
@@ -539,7 +539,7 @@ C1. **检查点：搬迁等价** —— 依赖：步骤 4
      - 步骤 1 确认的每处不一致各有一条先红后绿的用例
      - 所有条目的定义合起来，恰好是整份 interface 印的那些，每个一次
    - 验收：一致性测试在五个系统镜像上跑 → 漏 0 个、重复 0 个；RV 基准只在这几处变化，逐条列进决策日志
-   - 证据：
+   - 证据：`InterfaceEntryContractTests` 在 libswiftCore、Foundation、AppKit、SwiftUICore、SwiftUI 上漏 0、重复 0，退出码 0。RV 基准对照步骤 1：libswiftCore 少 13 个条目，都是同一类型印多遍的；SwiftUICore 的 `TextRenderer` 与 `CAFilterProvider` 各多一块默认实现；其余逐字节相同
 
 6. **MSS：Swift 成员** —— `SwiftInterfaceMember.swift`
    - 依赖：步骤 2
@@ -552,7 +552,7 @@ C1. **检查点：搬迁等价** —— 依赖：步骤 4
      - 宏生成的成员也在
      - cache 里的镜像，地址含 shared region 起点；单独的文件，地址与 `nm` 一致
    - 验收：现编的 fixture 上，逐个成员的地址与 `nm` 对照 → 全部一致
-   - 证据：
+   - 证据：`SwiftInterfaceMemberTests` 全过，退出码 0：现编的 fixture 上，每份实现的地址等于符号表里那个符号的值；系统缓存里的镜像对照导出表，地址含 shared region 起点
 
 7. **MOS：Objective-C 成员与协议来源** —— `ObjCInterfaceMember.swift`、`ObjCInterfaceIndexer`
    - 依赖：无
@@ -563,7 +563,7 @@ C1. **检查点：搬迁等价** —— 依赖：步骤 4
      - 不含父类的成员
      - `flags` 的 bit 0 或旧式名字，任一条记录成立就算 Swift 写的
    - 验收：AppKit 的 `NSView`，成员地址对照 `objc dump` 印的 IMP → 全部一致
-   - 证据：
+   - 证据：`ObjCInterfaceMemberAddressTests` 对 AppKit 的每个类（含 `NSView`）与每个分类，拿成员地址对照接口印的 IMP，全部一致；`ObjCInterfaceMemberTests` 对照运行时给出的地址。退出码 0
 
 8. **RV：成员与协议来源改查库** —— `RuntimeSwiftSection`、`RuntimeObjCSection`、`MemberAddressMatching`
    - 依赖：步骤 4、6、7
@@ -576,7 +576,7 @@ C1. **检查点：搬迁等价** —— 依赖：步骤 4
 
 C2. **检查点：成员列表与接口一致** —— 依赖：步骤 5、8
    - 验收：五个镜像的每个条目，接口里带 `Address:` 注释的地址集合，都在成员列表里 → 缺 0 个
-   - 证据：
+   - 证据：同一个契约测试：五个镜像里，每块定义印出的地址都是它某个成员的地址，缺 0 个
 
 9. **MSS：成员标记** —— `marksMembers` 与打印器
    - 依赖：步骤 6
@@ -587,7 +587,7 @@ C2. **检查点：成员列表与接口一致** —— 依赖：步骤 5、8
      - 折叠的宏成员不标，展开时标
      - 不开时输出逐字节不变
    - 验收：SwiftUI 的整份 interface，去掉标记后与不开时比较 → 逐字节相同；渲染 A/B 退出码 0
-   - 证据：
+   - 证据：契约测试在五个镜像上逐块核对：每个印出来的成员恰好一个区域，去掉标记后与不开时逐字节相同；宏成员折叠时不标、展开时标，另有 fixture 用例。渲染 A/B：待跑
 
 10. **MOS：成员标记** —— `ObjCInterfaceBuilder` 与渲染
     - 依赖：步骤 7
@@ -596,11 +596,11 @@ C2. **检查点：成员列表与接口一致** —— 依赖：步骤 5、8
       - 去掉合成 accessor 的选项下，属性的区域仍能对上 getter 与 setter
       - 不开时输出逐字节不变
     - 验收：AppKit 全部类的头文件，开与不开各印一遍，去掉标记后比较 → 逐字节相同
-    - 证据：
+    - 证据：`ObjCMemberRegionTests` 对 AppKit 的全部类、分类与协议各印两遍，去掉标记后逐字节相同；去掉合成 accessor 时属性的区域仍对得上 getter 与 setter。退出码 0
 
 C3. **检查点：文本与成员互相找得到** —— 依赖：步骤 9、10
     - 验收：AppKit 与 SwiftUI 的每个条目，由区域的键查成员列表、再由成员查回区域 → 两边都没有落空的
-    - 证据：
+    - 证据：AppKit 与 SwiftUI 的 Swift 部分由契约测试两个方向互查，没有落空；Objective-C 部分由 `ObjCMemberRegionTests` 核对 AppKit 的全部类
 
 11. **合并的类型列表** —— MOS `ObjCRelationshipTable`、MSS `DeclaredType`
     - 依赖：无
@@ -631,7 +631,7 @@ C3. **检查点：文本与成员互相找得到** —— 依赖：步骤 9、10
       - 外部类型只印本镜像给它写的 extension
       - 不给 `--type` 时输出不变
     - 验收：`swift-section interface --type NSHostingView -n SwiftUI --uses-system-dyld-shared-cache` 对照 RV 命令行的 `interface` → 文本相同
-    - 证据：
+    - 证据：`interface --type NSHostingView -n SwiftUI --uses-system-dyld-shared-cache` 对照 RV 的接口文本，806 行逐字相同（MacBook，26B131）；`InterfaceTypeRequestTests` 全过，退出码 0
 
 14. **`members`** —— `MembersRequest`、`MembersCommand`
     - 依赖：步骤 5、6、7
@@ -641,7 +641,7 @@ C3. **检查点：文本与成员互相找得到** —— 依赖：步骤 9、10
       - `--json` 能解码回来
       - 输出路径写不进去时，索引之前就报错
     - 验收：`NSHostingView`、`NSView`、`SwiftUI.View` 三个类型对照 RV 命令行的 `members --json` → 成员与地址集合相同
-    - 证据：
+    - 证据：对照 RV 录下的成员列表，按「符号名 + 地址」比较：`NSView` 1,505 份、SwiftUICore 的 `View` 430 份、SwiftUI 给 `View` 写的 1,336 份，全部相同。`NSHostingView` 的 Swift 部分 537 份相同，命令另列 Objective-C 一面的 147 份，RV 不列泛型类的这一面
 
 15. **文档、skill、发版改钉** —— 各仓库的文档行与 `Package.swift`
     - 依赖：C2、C3、11–14
