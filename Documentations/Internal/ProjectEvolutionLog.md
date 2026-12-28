@@ -4164,7 +4164,7 @@
 - **落地模块**：`MachOSwiftSection`（`MachOFile+Swift.swift`、`MachOSwiftSectionError`）。
 - **对应版本**：0.30.0 之后，未发版
 
-## 2026-12-28 没有字段记录的类型不再当成 0 字节
+## 190. 没有字段记录的类型不再当成 0 字节
 
 - **时间段**：2026-12-28，`fix/layout-without-field-records`。在 JHs-Mac-Studio 上写，在 JHs-Mac-Studio-Ultra 上测。
 - **动机**：核对 issue #147（`Binding<Decimal>` 少算 4 字节，0.30.0 已修好）时发现，依赖里有用 `-disable-reflection-metadata` 编的库，它的 struct 被算成 0 字节，后面的字段偏移全错而没有提示；多 payload 的 enum、`@objc` enum 与先在那里找到描述符的 C struct 同样如此。
