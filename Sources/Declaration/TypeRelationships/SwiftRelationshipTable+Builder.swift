@@ -136,8 +136,8 @@ extension SwiftRelationshipTable.Builder {
         // Looked up by declaration, not by name: an extension's symbols spell
         // the signature of a type declared in a constrained extension
         // otherwise than its descriptor does (`namesSameDeclaration(as:)`) —
-        // and the descriptor is what a declaration, a conformance and a
-        // superclass are named from.
+        // and the descriptor is what a declaration, a conformance, a
+        // superclass and an extension declaring a type are named from.
         let superclassNames = indexer.classInheritanceTable.superclassesByClassName.values.compactMap { superclass -> TypeName? in
             guard case .inherits(let inheritedClass) = superclass else { return nil }
             return inheritedClass.typeName
@@ -151,8 +151,10 @@ extension SwiftRelationshipTable.Builder {
             try Task.checkCancellation()
             guard let extendedTypeName = extensionName.typeName, indexer.allTypeDefinitions[extendedTypeName] == nil else { continue }
             let typeName = TypeName(node: Self.unboundTypeNode(of: extendedTypeName.node), kind: extendedTypeName.kind)
-            let homonymNodes = Self.ownName(ofTypeDeclaredBy: Self.declarationNode(ofTypeNamedBy: typeName.node)).flatMap { recordedTypeNodesByOwnName[$0] } ?? []
-            guard !homonymNodes.contains(where: { $0.namesSameDeclaration(as: typeName.node) }) else { continue }
+            if let ownName = Self.ownName(ofTypeDeclaredBy: Self.declarationNode(ofTypeNamedBy: typeName.node)) {
+                guard recordedTypeNodesByOwnName[ownName]?.contains(where: { $0.namesSameDeclaration(as: typeName.node) }) != true else { continue }
+                recordedTypeNodesByOwnName[ownName, default: []].append(typeName.node)
+            }
             _ = conformingType(named: typeName)
         }
         // A C type imported under a `typedef` of its own (`NSNotificationName`)

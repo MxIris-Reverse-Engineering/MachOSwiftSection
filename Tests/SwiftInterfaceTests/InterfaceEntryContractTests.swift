@@ -60,7 +60,7 @@ final class InterfaceEntryContractTests: MachOSwiftSectionFixtureTests, @uncheck
 
     @Test(.enabled(if: FullDyldCache.cachedHost != nil, "needs the host's dyld shared cache"))
     func smallSystemImage() async throws {
-        try await Self.expectContract(in: Self.systemImage(named: "Combine"), minimumMemberCount: 1000)
+        try await Self.expectContract(in: Self.systemImage(named: "CryptoKit"), minimumMemberCount: 1000)
     }
 
     @Test(

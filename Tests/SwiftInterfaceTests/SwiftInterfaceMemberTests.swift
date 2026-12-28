@@ -190,7 +190,7 @@ struct SwiftInterfaceMemberTests {
     @Test("an address in a dyld shared cache includes the shared region's start")
     func addressesInADyldCache() async throws {
         let cache = try #require(FullDyldCache.cachedHost)
-        let machO = try #require(try cache.mainCache.machOFile(by: .name("Combine")))
+        let machO = try #require(try cache.mainCache.machOFile(by: .name("CryptoKit")))
         let image = try await Self.image(at: machO)
         let textAddress = UInt64(try #require(machO.loadCommands.text64).vmaddr)
         var exportedAddresses: [String: UInt64] = [:]

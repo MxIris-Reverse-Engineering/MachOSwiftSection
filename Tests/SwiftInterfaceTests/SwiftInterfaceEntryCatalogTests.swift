@@ -195,7 +195,7 @@ struct SwiftInterfaceEntryCatalogTests {
         #expect(catalog.entries(for: objcGreeting).map(\.description) == ["objcProtocol \(Self.moduleName).ObjCGreeting"])
     }
 
-    @Test("an entry of another image has no definitions")
+    @Test("an entry of another image has no definitions", ExclusiveImageAccess(SwiftDeclaredObjCProtocolsFixture.moduleName))
     func entryOfAnotherImageIsEmpty() async throws {
         let catalog = try await Self.image().catalog
         let otherIndexer = try SwiftDeclarationIndexer(configuration: .init(showCImportedTypes: true), in: SwiftDeclaredObjCProtocolsFixture.machOFile(.full))

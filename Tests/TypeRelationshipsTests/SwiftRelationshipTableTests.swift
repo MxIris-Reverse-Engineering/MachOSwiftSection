@@ -118,12 +118,12 @@ struct SwiftRelationshipTableTests {
         ])
     }
 
-    @Test("another image's type the image conforms and extends is one type, however the two spell it")
-    func constrainedTypeOfAnotherImage() async throws {
+    @Test("another image's type the image refers to twice is one type, however the two spell it", arguments: ["Inner", "Unconformed"])
+    func constrainedTypeOfAnotherImage(typeName: String) async throws {
         let table = try await TypeRelationshipsFixture.swiftTableOfImageExtendingConstrainedType()
         var graph = RelationshipGraph()
         graph.insert(table)
-        let types = graph.types(named: "Inner")
+        let types = graph.types(named: typeName)
         #expect(types.count == 1, "\(types)")
         #expect(types.map(\.imagePath) == [nil])
     }

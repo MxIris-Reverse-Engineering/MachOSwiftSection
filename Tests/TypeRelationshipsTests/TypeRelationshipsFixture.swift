@@ -321,10 +321,12 @@ enum TypeRelationshipsFixture {
         return try await swiftTable(of: HostSlice.machOFile(at: libraryURL), imagePath: "/Fixture/Homonyms")
     }
 
-    /// The table of a loaded library that conforms and extends a type another
-    /// library declares in an extension constrained by a marker protocol. The
-    /// conformance record leads to the type's descriptor, which does not name
-    /// that protocol; the extension's symbols do.
+    /// The table of a loaded library that extends two types another library
+    /// declares in an extension constrained by a marker protocol: `Inner`, which
+    /// it conforms as well, and `Unconformed`, which it declares a type in. The
+    /// conformance record and the declared type's context lead to the
+    /// descriptor, which does not name that protocol; the symbols of the
+    /// extension's members do.
     static func swiftTableOfImageExtendingConstrainedType() async throws -> SwiftRelationshipTable {
         let declaringModuleName = "RelationshipConstrainedDeclaring"
         let declaringLibraryURL = try FixtureCompiler.shared.dynamicLibrary(
@@ -334,6 +336,7 @@ enum TypeRelationshipsFixture {
             public struct Free<Value> {}
             extension Free where Value: Sendable {
                 public struct Inner<Element> {}
+                public struct Unconformed<Element> {}
             }
             """,
             arguments: ["-swift-version", "5", "-emit-module", "-emit-module-path", moduleDirectory.appendingPathComponent("\(declaringModuleName).swiftmodule").path]
@@ -349,6 +352,10 @@ enum TypeRelationshipsFixture {
             public protocol Sorting {}
             extension Free.Inner: Sorting {}
             extension Free.Inner { public func added() {} }
+            extension Free.Unconformed {
+                public struct Nested {}
+                public func added() {}
+            }
             """,
             arguments: [
                 "-swift-version", "5",
