@@ -355,47 +355,45 @@ struct AccessLevelFixture.PublicStruct {
 
 ## 落地步骤
 
-1. **规则与探针夹具** —— 改动地图第 1–5 行
+1. **规则与探针夹具** —— 改动地图里标 1 的行
    - 依赖：无
-   - 行为：
-     - `aDeclarationVisibleOutsideTheModuleIsPublic`（`public`、`open`、`package`、`@usableFromInline`）
-     - `anUnexportedSymbolIsInternal`、`aPrivateDiscriminatorIsFileprivate`
-     - `aHiddenPropertyDescriptorStillMeansPublic`（导出清单把它藏起来）
-     - `membersOfAnOpenClassAreJudgedByTheirMethodDescriptors`（没开 library evolution）
-     - `aFunctionOfAnImageHidingExportsIsNonpublic`
-     - `aPublicStoredLetHasAnExportedGetter`（第 7 条规则的前提，探针只验证过 `var`）
-   - 验收：四种编译方式的探针库上跑 `swift test --filter AccessLevelRecoveryTests --skip IntegrationTests` → 退出码 0，且每个成员的结果与它名字里写的级别一致
+   - 行为（`AccessLevelRecoveryTests`）：
+     - `everyDeclarationHasTheLevelItsSourceGivesIt`（`public`、`open`、`package`、`@usableFromInline`、`internal`、`fileprivate`、`private` 逐个比）
+     - `aHiddenPropertyDescriptorStillMeansPublic`（导出清单把它藏起来）、`aFunctionOrTypeOfAnImageHidingExportsIsNotCalledInternal`、`anImageThatExportsItsPublicDeclarationsHidesNothing`
+     - `membersOfAnOpenClassAreJudgedByTheirMethodDescriptors`（没开 library evolution；覆写与 `@objc dynamic` 成员）
+     - `aPublicStoredPropertyAlwaysHasAnExportedGetter`（第 7 条规则的前提）、`aStoredPropertyWithoutAccessorsIsOnlyKnownNotToBePublic`
+     - `aStrippedImageIsNotJudgedByWhatTheStripRemoved`、`aFunctionCopiedFromAnotherModuleIsNotCalledInternal`
+   - 验收：探针库的五种构建上跑 `swift test --filter AccessLevelRecoveryTests --skip IntegrationTests` → 退出码 0，且每个成员的结果与它名字里写的级别一致
    - 证据：
-2. **写进声明模型** —— 改动地图第 6–10 行
+2. **写进声明模型** —— 改动地图里标 2 的行
    - 依赖：步骤 1
    - 行为：
-     - `everyMemberOfATypeCarriesItsLevel`、`extensionMembersCarryTheirOwnLevel`、`globalsCarryTheirLevel`
-     - `aMemberOfAPrivateTypeHasNoAnswer`、`aProtocolRequirementHasNoAnswer`
-     - `anOverrideWithoutEvidenceHasNoAnswer`
-     - `aStoredVariableWithoutAnExportedSetterNarrowsIt`、`aGetOnlyPropertyHasNoSetterLevel`
+     - `everyDeclarationHasTheLevelItsSourceGivesIt` 查的就是模型：成员、extension 与默认实现的成员、全局声明各带自己的级别；私有类型的成员、协议要求、没有依据的覆写没有结果
+     - `aNarrowerSetterIsTold`、`aPropertyWithoutANarrowerSetterHasNoSetterLevel`
+     - `aLoadedImageTellsTheSameLevels`（装载进来的镜像与文件说法相同）
+     - `aSpecializationKeepsTheLevelsOfTheGenericType`（`AccessLevelSpecializationTests`）
    - 验收：同上筛选通过；对 macOS 27.2 缓存的 SwiftUICore 各跑三次 `interface`，改动前后取最小耗时 → 变慢不超过 3%
    - 证据：
-3. **interface 与命令行** —— 改动地图第 11–17 行
+3. **interface 与命令行** —— 改动地图里标 3 的行
    - 依赖：步骤 2
-   - 行为：
-     - `theLevelStandsBeforeEveryOtherModifier`
+   - 行为（`AccessLevelInterfaceTests`）：
+     - `aDeclarationIsWrittenAfterItsLevel`、`theLevelStandsBeforeEveryOtherModifier`
      - `aNonpublicDeclarationIsCommentedInsteadOfSpelled`、`aNarrowedSetterIsCommented`
      - `requirementsCasesAndExtensionHeadersTakeNoKeyword`
-     - `theOptionOffPrintsWhatItPrintedBefore`
-     - `aMarkedPrintKeepsTheLevelInItsOwnRegion`
+     - `theOptionOffPrintsWhatTheLevelsWereAddedTo`、`aMarkedPrintProjectsToBothSettings`
      - `theHeaderSaysWhatPublicMeans`
    - 验收：`swift-section interface --emit-access-levels` 跑探针库 → 输出与详细设计的样例一致；不带选项时，Combine 与 SwiftUICore 的输出与改动前逐字节相同
    - 证据：
-4. **dump** —— 改动地图第 18–20 行
+4. **dump** —— 改动地图里标 4 的行
    - 依赖：步骤 1；注释工厂与区域种类依赖步骤 3
-   - 行为：`everyMemberLineNamesItsEvidence`、`fieldsAndHeadersNameTheirEvidence`、`theOptionOffDumpsWhatItDumpedBefore`
+   - 行为：`everyMemberLineNamesItsEvidence`、`fieldsAndHeadersNameTheirEvidence`、`anOverrideWithoutEvidenceHasNoLine`、`theOptionOffDumpsWhatTheLinesWereAddedTo`（`AccessLevelDumpTests`）；`theDumpAndTheInterfaceTellTheSameLevels`（`AccessLevelRequestTests`）
    - 验收：`swift-section dump --emit-access-levels` 跑探针库 → 每条级别与步骤 3 的 interface 一致；不带选项时输出不变
    - 证据：
 
 C1. **检查点：拿苹果框架对答案** —— 依赖：步骤 3、4
    - 验收：对 Combine、SwiftData、SwiftUICore（macOS 27.2 缓存）跑 `interface --emit-access-levels`，与 SDK 的 symbol graph 逐个比 → 公开接口里、在 `.tbd` 有导出符号的声明，没有一个印成 `internal`、`fileprivate` 或 `nonpublic`；没有导出符号的单独列出并说明原因；印成 `public` 而不在公开接口里的列出数量
    - 证据：
-5. **文档** —— 改动地图最后两行
+5. **文档** —— 改动地图里标 5 的行
    - 依赖：检查点 C1
    - 行为：无（只改文档）
    - 验收：`grep` 仓库里「不可恢复」与 `internal vs fileprivate` 的说法 → 只剩历史记录；skill 里提到的选项都在 `--help` 里
