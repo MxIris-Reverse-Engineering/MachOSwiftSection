@@ -3,6 +3,7 @@ import Testing
 import MachOKit
 import MachOFoundation
 import MachOSwiftSection
+import OrderedCollections
 import Semantic
 import SwiftDeclaration
 import SwiftDeclarationRendering
