@@ -69,6 +69,21 @@ struct SwiftInterfaceMemberTests {
         #expect(overloads.allSatisfy { $0.kind == .function && !$0.isStatic && $0.identifier == $0.implementations.first?.symbolName })
     }
 
+    @Test("a function's full name has its parameter labels, a property's is its name")
+    func fullNames() async throws {
+        let image = try await Self.fixture()
+        let containerMembers = try image.members(ofDeclarationNamed: "\(Self.moduleName).Container")
+        let containerNames = Set(containerMembers.map(\.fullName))
+        #expect(containerNames.isSuperset(of: ["init(value:)", "overloaded(_:)", "make(_:)", "extensionMember()", "greet()", "shared", "tone"]), "\(containerNames)")
+        #expect(containerMembers.first { $0.kind == .subscript }?.fullName == "subscript(_:)")
+
+        let ownerMembers = try image.members(ofDeclarationNamed: "\(Self.moduleName).Owner")
+        let initializers = ownerMembers.filter { $0.kind == .allocator || $0.kind == .initializer }
+        #expect(initializers.map(\.name) == ["init", "init"])
+        #expect(initializers.map(\.fullName) == ["init(name:)", "init(name:)"])
+        #expect(ownerMembers.last?.fullName == "deinit")
+    }
+
     @Test("a getter and a setter are two implementations of one member")
     func accessorsBelongToOneMember() async throws {
         let members = try await Self.fixture().members(ofDeclarationNamed: "\(Self.moduleName).Container")

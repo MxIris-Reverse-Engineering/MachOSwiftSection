@@ -75,16 +75,22 @@ private struct MemberBuilder<MachO: MachOSwiftSectionRepresentableWithCache> {
         case .function(let function):
             member(for: function, kind: .function, isStatic: function.isGlobalOrStatic, isRequirement: isRequirement)
         case .variable(let variable):
-            member(identifier: identifier, name: variable.name, kind: .variable, isStatic: variable.isGlobalOrStatic, isRequirement: isRequirement, accessors: variable.accessors)
+            member(identifier: identifier, name: variable.name, parameterLabels: nil, kind: .variable, isStatic: variable.isGlobalOrStatic, isRequirement: isRequirement, accessors: variable.accessors)
         case .subscript(let subscriptDefinition):
-            member(identifier: identifier, name: "subscript", kind: .subscript, isStatic: subscriptDefinition.isStatic, isRequirement: isRequirement, accessors: subscriptDefinition.accessors)
+            member(identifier: identifier, name: "subscript", parameterLabels: subscriptDefinition.node.declaredParameterLabels, kind: .subscript, isStatic: subscriptDefinition.isStatic, isRequirement: isRequirement, accessors: subscriptDefinition.accessors)
         }
     }
 
     private func member(for function: FunctionDefinition, kind: SwiftInterfaceMember.Kind, isStatic: Bool, isRequirement: Bool) -> SwiftInterfaceMember {
-        SwiftInterfaceMember(
+        // An initializer's definition is nameless.
+        let name = switch kind {
+        case .initializer, .allocator: "init"
+        case .function, .variable, .subscript, .deinitializer: function.name
+        }
+        return SwiftInterfaceMember(
             identifier: MemberIdentifier.identifier(of: function),
-            name: function.name,
+            name: name,
+            fullName: Self.fullName(name, parameterLabels: function.node.declaredParameterLabels),
             kind: kind,
             isStatic: isStatic,
             isRequirement: isRequirement,
@@ -94,12 +100,17 @@ private struct MemberBuilder<MachO: MachOSwiftSectionRepresentableWithCache> {
 
     /// `nil` when the image keeps neither an accessor of the property nor its
     /// storage.
-    private func member(identifier: String, name: String, kind: SwiftInterfaceMember.Kind, isStatic: Bool, isRequirement: Bool, accessors: [Accessor]) -> SwiftInterfaceMember? {
+    private func member(identifier: String, name: String, parameterLabels: [String?]?, kind: SwiftInterfaceMember.Kind, isStatic: Bool, isRequirement: Bool, accessors: [Accessor]) -> SwiftInterfaceMember? {
         let implementations = accessors.map { accessor in
             implementation(accessor.symbol, as: accessor.kind == .none ? .storage : .accessor(accessor.kind))
         }
         guard !implementations.isEmpty else { return nil }
-        return SwiftInterfaceMember(identifier: identifier, name: name, kind: kind, isStatic: isStatic, isRequirement: isRequirement, implementations: implementations)
+        return SwiftInterfaceMember(identifier: identifier, name: name, fullName: Self.fullName(name, parameterLabels: parameterLabels), kind: kind, isStatic: isStatic, isRequirement: isRequirement, implementations: implementations)
+    }
+
+    private static func fullName(_ name: String, parameterLabels: [String?]?) -> String {
+        guard let parameterLabels else { return name }
+        return "\(name)(\(parameterLabels.map { "\($0 ?? "_"):" }.joined()))"
     }
 
     private func deinitializer(of typeDefinition: TypeDefinition) -> SwiftInterfaceMember? {
@@ -107,6 +118,7 @@ private struct MemberBuilder<MachO: MachOSwiftSectionRepresentableWithCache> {
         return SwiftInterfaceMember(
             identifier: MemberIdentifier.deinitializer,
             name: "deinit",
+            fullName: "deinit",
             kind: .deinitializer,
             isStatic: false,
             isRequirement: false,

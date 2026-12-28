@@ -20,3 +20,16 @@ public enum SwiftInterfaceDefinition: Sendable {
     /// is not — a private one.
     case objcCategoryConformance(ObjCCategoryConformance, isNotExported: Bool)
 }
+
+extension SwiftInterfaceDefinition {
+    /// What an event about the block names it by.
+    package var printingContext: SwiftIndexEvents.PrintingContext {
+        switch self {
+        case .type(let typeDefinition): .init(name: typeDefinition.typeName.name, kind: .type)
+        case .protocol(let protocolDefinition): .init(name: protocolDefinition.protocolName.name, kind: .protocol)
+        case .extension(let extensionDefinition): .init(name: extensionDefinition.extensionName.name, kind: .extension)
+        case .objcProtocol(let objcProtocolDefinition): .init(name: objcProtocolDefinition.protocolName.name, kind: .protocol)
+        case .objcCategoryConformance(let conformance, _): .init(name: conformance.extendedTypeName.name, kind: .extension)
+        }
+    }
+}

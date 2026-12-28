@@ -31,6 +31,14 @@ public struct InterfaceRequest: Sendable, Equatable {
     }
 
     public var source: MachOSource
+    /// Only what the image declares of this type or protocol — its declaration,
+    /// extensions and conformances — looked up as
+    /// `TypeHierarchyRequest.typeName` is, in the image alone; `nil` prints the
+    /// whole image. The imports and the image's globals are left out, and
+    /// indexing takes as long as for the whole. Fails with
+    /// ``InterfaceRequestError/noSwiftDeclaration(typeName:imagePath:objcDeclarationNames:)``
+    /// for a type Swift adds nothing to.
+    public var typeName: String?
     /// Where the images a standalone binary links are looked for: by the
     /// accessor-thunk reader, the static layout engine and the indexer's
     /// cross-image facts. Named paths are consulted first.
@@ -117,6 +125,7 @@ public struct InterfaceRequest: Sendable, Equatable {
 
     public init(
         source: MachOSource,
+        typeName: String? = nil,
         dependencySearchPaths: [DependencySearchPath] = [],
         showsCImportedTypes: Bool = false,
         parsesOpaqueReturnTypes: Bool = false,
@@ -144,6 +153,7 @@ public struct InterfaceRequest: Sendable, Equatable {
         destination: ProductDestination = .output
     ) {
         self.source = source
+        self.typeName = typeName
         self.dependencySearchPaths = dependencySearchPaths
         self.showsCImportedTypes = showsCImportedTypes
         self.parsesOpaqueReturnTypes = parsesOpaqueReturnTypes
@@ -255,6 +265,13 @@ public struct InterfaceRequest: Sendable, Equatable {
 
         try await builder.prepare()
 
+        // Before the search for source files, which can take minutes.
+        let selection: EntrySelection? = if let typeName {
+            try await EntrySelection(ofTypeNamed: typeName, in: builder, output: output)
+        } else {
+            nil
+        }
+
         if emitsPrivateDeclarationSourceFiles {
             output.reportProgress(PrivateDeclarationSourceFileRecovery.progressMessage)
             builder.printer.setPrivateDeclarationSourceFileProvider(PrivateDeclarationSourceFileRecovery.index(searchingEveryDeclarationOf: builder.indexer))
@@ -262,7 +279,11 @@ public struct InterfaceRequest: Sendable, Equatable {
 
         output.reportProgress("Building Swift interface...")
 
-        let printedInterface = try await builder.printRoot()
+        let printedInterface = if let selection {
+            await builder.printEntries(selection.entries, of: selection.catalog)
+        } else {
+            try await builder.printRoot()
+        }
         let interfaceString = multilineTypeFormatting?.format(printedInterface) ?? printedInterface
 
         output.reportProgress("Swift interface built successfully.")
@@ -348,5 +369,28 @@ public struct InterfaceRequest: Sendable, Equatable {
         #else
         output.reportWarning("warning: \(flagNames) is only available on macOS")
         #endif
+    }
+}
+
+extension InterfaceRequest {
+    /// What the image's Swift side has about the types of one name.
+    private struct EntrySelection {
+        let entries: [SwiftInterfaceEntry]
+        let catalog: SwiftInterfaceEntryCatalog<MachOFile>
+
+        /// - Parameter builder: Prepared.
+        init(ofTypeNamed typeName: String, in builder: SwiftInterfaceBuilder<MachOFile>, output: some SwiftSectionOutput) async throws {
+            let lookup = try await ImageTypeLookup(preparedIndexer: builder.indexer, output: output)
+            let foundTypes = try lookup.types(named: typeName)
+            entries = foundTypes.flatMap(\.entries)
+            catalog = lookup.catalog
+            guard !entries.isEmpty else {
+                throw InterfaceRequestError.noSwiftDeclaration(
+                    typeName: typeName,
+                    imagePath: lookup.imagePath,
+                    objcDeclarationNames: foundTypes.flatMap(\.objcDeclarations).map(\.name)
+                )
+            }
+        }
     }
 }

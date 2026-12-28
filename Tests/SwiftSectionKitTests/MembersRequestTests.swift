@@ -1,0 +1,141 @@
+#if os(macOS)
+
+import Foundation
+import MachOFoundation
+import SwiftSectionFixtureSupport
+@testable import SwiftSectionKit
+import Testing
+import TypeRelationships
+
+/// `swift-section members` from the request to the report (evolution proposal
+/// `member-addresses-and-type-interface`). Which members a declaration has is
+/// `SwiftInterfaceMemberTests`' business; here it is what a name finds, how the
+/// members are grouped and how they are written.
+@Suite
+struct MembersRequestTests {
+    private static let moduleName = MembersFixture.moduleName
+
+    private static func output(of typeName: String, memberName: String? = nil, report: MembersReport = .text) async throws -> RecordingOutput {
+        let output = RecordingOutput()
+        try await MembersRequest(typeName: typeName, source: MembersFixture.source(), memberName: memberName, report: report).run(output: output)
+        return output
+    }
+
+    private static func document(of typeName: String, memberName: String? = nil) async throws -> MembersReportDocument {
+        let product = try await output(of: typeName, memberName: memberName, report: .json).printedProduct
+        return try JSONDecoder().decode(MembersReportDocument.self, from: Data(product.utf8))
+    }
+
+    // MARK: - Groups
+
+    @Test("a type's own members come first, each extension's under its header")
+    func groupsByDeclaration() async throws {
+        let document = try await Self.document(of: "\(Self.moduleName).Plain")
+        let result = try #require(document.results.first)
+        #expect(document.results.count == 1 && result.type.kind == .swiftStruct)
+        #expect(result.groups.first?.title == nil)
+        #expect(Set(result.groups.first?.members.map(\.name) ?? []).isSuperset(of: ["init(stored:)", "double(by:)", "stored"]))
+        let titles = result.groups.dropFirst().map(\.title)
+        #expect(titles.contains("extension \(Self.moduleName).Plain"), "\(titles)")
+        #expect(titles.contains("extension \(Self.moduleName).Plain: Swift.CustomStringConvertible"), "\(titles)")
+        #expect(!result.groups.flatMap(\.members).contains { $0.name.hasPrefix("nestedOnly") }, "a nested type's members are its own")
+    }
+
+    @Test("a class Objective-C knows is listed on both sides, one with no class object as well", arguments: [
+        ("Panel", "MFPanel", "-[MFPanel presentWithAnimated:]", "swiftOnly()"),
+        ("GenericPanel", "_TtC\(moduleName.count)\(moduleName)12GenericPanel", "-[_TtC\(moduleName.count)\(moduleName)12GenericPanel refresh]", "refresh()"),
+    ])
+    func bothSides(typeName: String, objcName: String, objcSymbolName: String, swiftMemberName: String) async throws {
+        let results = try await Self.document(of: typeName).results
+        #expect(results.map(\.type.kind) == [.swiftClass, .objcClass])
+        #expect(results.last?.type.qualifiedName == objcName)
+        #expect(results.first?.groups.flatMap(\.members).contains { $0.name == swiftMemberName } == true)
+        let objcSymbolNames = results.last?.groups.flatMap(\.members).flatMap(\.implementations).map(\.symbolName) ?? []
+        #expect(objcSymbolNames.contains(objcSymbolName), "\(objcSymbolNames)")
+    }
+
+    @Test("a protocol's default implementations are listed, its requirements are not")
+    func protocols() async throws {
+        let result = try #require(try await Self.document(of: "Requiring").results.first)
+        #expect(result.groups.map(\.title) == ["extension \(Self.moduleName).Requiring"])
+        #expect(result.groups.first?.members.map(\.name) == ["defaulted()"])
+    }
+
+    // MARK: - Names
+
+    @Test("another image's type is found for what this image adds to it")
+    func typesOfOtherImages() async throws {
+        let string = try #require(try await Self.document(of: "Swift.String").results.first)
+        #expect(string.type.imagePath == nil)
+        #expect(string.groups.flatMap(\.members).map(\.name) == ["onlyInThisImage()"])
+
+        let results = try await Self.document(of: "NSUUID").results
+        try #require(results.count == 1, "a class written in Objective-C has one side: \(results.map(\.type))")
+        let titles = results[0].groups.map(\.title)
+        #expect(titles.contains { $0?.hasPrefix("extension __C.NSUUID") == true }, "\(titles)")
+        #expect(titles.contains { $0?.hasPrefix("@interface NSUUID(") == true }, "\(titles)")
+        let symbolNames = results[0].groups.flatMap(\.members).flatMap(\.implementations).map(\.symbolName)
+        #expect(symbolNames.contains { $0.hasPrefix("-[NSUUID(") && $0.hasSuffix(" mf_describe]") }, "\(symbolNames)")
+    }
+
+    @Test("every type of the name is listed")
+    func homonyms() async throws {
+        let results = try await Self.document(of: "Token").results
+        #expect(results.map(\.type.qualifiedName) == ["\(Self.moduleName).Plain.Token", "\(Self.moduleName).Token"])
+    }
+
+    @Test("a name nothing has is an error that names the image")
+    func unknownName() async throws {
+        let path = try MembersFixture.libraryURL().path
+        await #expect(throws: TypeRelationshipsRequestError.typeNotFound(name: "NoSuchType", searchedImagePaths: [path])) {
+            try await Self.output(of: "NoSuchType")
+        }
+    }
+
+    // MARK: - Filter
+
+    @Test("a member name is a part of the name, in whatever case", arguments: ["DOUBLE", "double(by", "ouble"])
+    func memberNames(memberName: String) async throws {
+        let members = try await Self.document(of: "Plain", memberName: memberName).results.flatMap(\.groups).flatMap(\.members)
+        #expect(members.map(\.name) == ["double(by:)"])
+    }
+
+    @Test("a type without a member to list is reported alone, and a warning says so", arguments: [
+        ("OnlyRequirements", nil),
+        ("Plain", "nosuchmember"),
+    ])
+    func nothingToList(typeName: String, memberName: String?) async throws {
+        let output = try await Self.output(of: typeName, memberName: memberName)
+        #expect(output.printedProduct.split(separator: "\n").count == 1)
+        #expect(output.printedProduct.hasPrefix("\(Self.moduleName).\(typeName) (Swift "))
+        #expect(output.messages(of: .warning).count == 1)
+    }
+
+    // MARK: - Report
+
+    @Test("the text report has a line per function, its address and symbol the document's")
+    func text() async throws {
+        let document = try await Self.document(of: "Plain")
+        let lines = try await Self.output(of: "Plain").printedProduct.components(separatedBy: "\n")
+        #expect(lines.first == "\(Self.moduleName).Plain (Swift struct)")
+        let implementations = document.results.flatMap(\.groups).flatMap(\.members).flatMap(\.implementations)
+        #expect(lines.filter { $0.hasPrefix("  0x") }.count == implementations.count)
+        let function = try #require(document.results[0].groups[0].members.first { $0.name == "double(by:)" }?.implementations.first)
+        let words = lines.map { $0.split(separator: " ", omittingEmptySubsequences: true).joined(separator: " ") }
+        #expect(words.contains("\(function.address) func double(by:)"), "\(words)")
+        #expect(words.contains { $0.hasSuffix(" static func makeDefault()") })
+        #expect(words.contains { $0.hasSuffix(" getter description") })
+    }
+
+    @Test("a path that cannot be written is reported before anything is indexed")
+    func unwritableDestination() async throws {
+        let output = RecordingOutput()
+        let path = "/nonexistent-\(UUID().uuidString)/members.json"
+        await #expect(throws: (any Swift.Error).self) {
+            try await MembersRequest(typeName: "Plain", source: MembersFixture.source(), destination: .file(path: path)).run(output: output)
+        }
+        #expect(output.diagnostics.isEmpty && output.indexingLabels.isEmpty)
+    }
+}
+
+#endif

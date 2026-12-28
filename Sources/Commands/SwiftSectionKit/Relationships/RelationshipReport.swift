@@ -135,7 +135,7 @@ extension [RelationshipNode] {
 }
 
 extension RelatedType.Kind {
-    fileprivate var reportDescription: String {
+    var reportDescription: String {
         switch self {
         case .objcClass: "Objective-C class"
         case .objcProtocol: "Objective-C protocol"

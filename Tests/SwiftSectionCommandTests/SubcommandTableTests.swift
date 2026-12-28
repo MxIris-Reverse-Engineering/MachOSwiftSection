@@ -16,6 +16,7 @@ struct SubcommandTableTests {
         #expect(subcommandNames.contains("dump"))
         #expect(subcommandNames.contains("hierarchy"))
         #expect(subcommandNames.contains("relationships"))
+        #expect(subcommandNames.contains("members"))
         for removedSubcommandName in Self.removedSubcommandNames {
             #expect(!subcommandNames.contains(removedSubcommandName))
         }

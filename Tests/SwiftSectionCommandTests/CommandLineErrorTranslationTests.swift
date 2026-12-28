@@ -24,6 +24,16 @@ struct CommandLineErrorTranslationTests {
         #expect((CommandLineErrorTranslation.translated(error) as? (any LocalizedError))?.errorDescription == expectedDescription)
     }
 
+    @Test("A type without a Swift declaration names the command that prints its header, when there is one", arguments: [
+        (["NSView"], "This image has no Swift declaration of NSView; `swift-section objc interface NSView` prints its header."),
+        (["NSView(Printing)"], "This image has no Swift declaration of NSView; `swift-section objc interface 'NSView(Printing)'` prints its header."),
+        ([], "This image has no Swift declaration of NSView."),
+    ])
+    func noSwiftDeclaration(objcDeclarationNames: [String], expectedDescription: String) {
+        let error = InterfaceRequestError.noSwiftDeclaration(typeName: "NSView", imagePath: "/tmp/Sample", objcDeclarationNames: objcDeclarationNames)
+        #expect((CommandLineErrorTranslation.translated(error) as? (any LocalizedError))?.errorDescription == expectedDescription)
+    }
+
     @Test("A snapshot document given to diff --interface is a usage error in diff's words")
     func diffAnnotatedInterface() {
         let translated = CommandLineErrorTranslation.translated(SnapshotSourceError.binaryRequired(path: "old.json"), annotatedInterfaceRequiresBinaries: { _ in

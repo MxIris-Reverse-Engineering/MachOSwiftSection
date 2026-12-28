@@ -55,6 +55,11 @@ public struct SwiftInterfaceMember: Hashable, Sendable {
     /// Without parameter labels: `insert`, `init`, `subscript`, `deinit`.
     public let name: String
 
+    /// With parameter labels where the member takes parameters:
+    /// `insert(_:at:)`, `init(rootView:)`, `subscript(_:)`. ``name`` for a
+    /// property and a `deinit`.
+    public let fullName: String
+
     public let kind: Kind
 
     /// Whether the member belongs to the type itself, declared `static` or

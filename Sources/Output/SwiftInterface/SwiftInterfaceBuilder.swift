@@ -139,20 +139,60 @@ public final class SwiftInterfaceBuilder<MachO: MachOFieldLayoutRenderable>: Sen
     }
 
     public func printRoot() async throws -> SemanticString {
-        // Exported-only filter (evolution proposal
-        // `exported-only-interface`): the printer rules on types,
-        // protocols and members by itself, but an `extension`'s verdict needs
-        // the indexer's complete in-image tables — a stripped image carries no
-        // symbol for a non-exported type, so only the index can say whether an
-        // extension's target is a dropped in-image declaration. Installed per
-        // print so a configuration update between prints is honored, and for
-        // a marked print too, which marks what the filter would drop
-        // (evolution proposal `exported-only-marking-mode`).
-        if printer.configuration.printExportedDeclarationsOnly || printer.configuration.marksOptionalContent {
-            printer.installExportFilterScope(types: indexer.allTypeDefinitions.values, protocols: indexer.allProtocolDefinitions.values)
-        }
+        installExportFilterScope()
         return try await LargeStackTaskExecution.run {
             try await printRootContents()
+        }
+    }
+
+    /// The interface of `entries` alone, in the order given, a blank line
+    /// between two of their blocks: what ``printRoot()`` prints of them, under
+    /// the header when one is configured. The imports and the globals are the
+    /// image's and not printed.
+    ///
+    /// A block that throws drops only itself and is reported as
+    /// ``printRoot()`` reports it.
+    @_spi(Support)
+    public func printEntries(_ entries: [SwiftInterfaceEntry], of catalog: SwiftInterfaceEntryCatalog<MachO>) async -> SemanticString {
+        installExportFilterScope()
+        return await LargeStackTaskExecution.run {
+            await printEntriesContents(definitions: entries.flatMap(catalog.definitions(of:)))
+        }
+    }
+
+    @SemanticStringBuilder
+    private func printEntriesContents(definitions: [SwiftInterfaceDefinition]) async -> SemanticString {
+        if let interfaceHeaderInfo = configuration.interfaceHeaderInfo {
+            // Ends with a blank line of its own.
+            InterfaceHeaderBlock(interfaceHeaderInfo, marksCommentStructure: printer.marksCommentStructure)
+        }
+        await printedBlocks(of: definitions).joined(separator: SemanticString(stringLiteral: "\n\n"))
+    }
+
+    private func printedBlocks(of definitions: [SwiftInterfaceDefinition]) async -> [SemanticString] {
+        var blocks: [SemanticString] = []
+        for definition in definitions {
+            let block = await printCatchedThrowing(dispatchingTo: eventDispatcher, context: definition.printingContext) {
+                try await printer.printDefinition(definition)
+            }
+            if let block {
+                blocks.append(block)
+            }
+        }
+        return blocks
+    }
+
+    /// Exported-only filter (evolution proposal `exported-only-interface`): the
+    /// printer rules on types, protocols and members by itself, but an
+    /// `extension`'s verdict needs the indexer's complete in-image tables — a
+    /// stripped image carries no symbol for a non-exported type, so only the
+    /// index can say whether an extension's target is a dropped in-image
+    /// declaration. Installed per print so a configuration update between
+    /// prints is honored, and for a marked print too, which marks what the
+    /// filter would drop (evolution proposal `exported-only-marking-mode`).
+    private func installExportFilterScope() {
+        if printer.configuration.printExportedDeclarationsOnly || printer.configuration.marksOptionalContent {
+            printer.installExportFilterScope(types: indexer.allTypeDefinitions.values, protocols: indexer.allProtocolDefinitions.values)
         }
     }
 
