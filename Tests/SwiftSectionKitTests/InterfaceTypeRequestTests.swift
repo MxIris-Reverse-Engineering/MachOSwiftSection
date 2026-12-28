@@ -36,7 +36,12 @@ struct InterfaceTypeRequestTests {
         #expect(interface.contains("nestedOnly") && interface.contains("topLevelOnly"))
     }
 
-    @Test("of another image's type, only this image's extensions are printed", arguments: [("Swift.String", "onlyInThisImage"), ("NSUUID", "swiftDescribe")])
+    @Test("of another image's type, only this image's extensions are printed", arguments: [
+        ("Swift.String", "onlyInThisImage"),
+        ("NSUUID", "swiftDescribe"),
+        // Imported under a `typedef`, and mangled as that.
+        ("NSNotificationName", "onlyInThisFixture"),
+    ])
     func typesOfOtherImages(typeName: String, memberName: String) async throws {
         let interface = try await Self.interface(ofTypeNamed: typeName)
         #expect(interface.hasPrefix("extension "), "\(interface)")

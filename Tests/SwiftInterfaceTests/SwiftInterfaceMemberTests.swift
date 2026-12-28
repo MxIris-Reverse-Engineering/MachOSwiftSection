@@ -6,8 +6,9 @@ import MachOSwiftSection
 import OrderedCollections
 import Semantic
 import SwiftDeclaration
+import SwiftDeclarationRendering
 @_spi(Support) import SwiftIndexing
-@_spi(Support) import SwiftPrinting
+@_spi(Support) @testable import SwiftPrinting
 @_spi(Support) import SwiftInterface
 @testable import SwiftSectionTestingSupport
 import SwiftSymbols
@@ -217,5 +218,61 @@ struct SwiftInterfaceMemberTests {
         #expect(printedAddresses.count > 40)
         let missing = Set(printedAddresses).subtracting(memberAddresses).subtracting(globalAddresses)
         #expect(missing.isEmpty, "\(missing.map { String($0, radix: 16) })")
+    }
+
+    // MARK: - Regions
+
+    /// The printer `marksMembers` configures, folding macros or not.
+    private static func markingPrinter(for machO: MachOFile, expandsMacros: Bool = false) -> SwiftDeclarationPrinter<MachOFile> {
+        var configuration = SwiftDeclarationPrintConfiguration()
+        configuration.marksMembers = true
+        configuration.expandsMacros = expandsMacros
+        return SwiftDeclarationPrinter(configuration: configuration, in: machO)
+    }
+
+    @Test("what a macro generated has a region only when expanded, and a tracked property its computed property's key either way")
+    func macroMemberRegions() async throws {
+        let image = try await Self.image(at: ObservableMacroFixture.machOFile(.debug))
+        let typeDefinition = try #require(image.builder.indexer.allTypeDefinitions.first { $0.key.name == "\(ObservableMacroFixture.moduleName).OpenModel" }?.value)
+        let definition = SwiftInterfaceDefinition.type(typeDefinition)
+        let members = try definition.members(in: image.machO)
+        func markedIdentifiers(expandsMacros: Bool) async throws -> Set<String> {
+            let print = try await Self.markingPrinter(for: image.machO, expandsMacros: expandsMacros).printDefinition(definition).frozen()
+            let (_, annotations) = print.separatingAnnotationRegions()
+            return Set(annotations.regions.compactMap(\.kind.memberIdentifier))
+        }
+        let foldedIdentifiers = try await markedIdentifiers(expandsMacros: false)
+        let expandedIdentifiers = try await markedIdentifiers(expandsMacros: true)
+
+        let generatedNames: Set = ["access", "withMutation", "shouldNotifyObservers"]
+        let generatedIdentifiers = Set(members.filter { generatedNames.contains($0.name) }.map(\.identifier))
+        #expect(generatedIdentifiers.count >= 2, "\(members.map(\.name))")
+        #expect(foldedIdentifiers.isDisjoint(with: generatedIdentifiers))
+        #expect(expandedIdentifiers.isSuperset(of: generatedIdentifiers))
+
+        let trackedProperty = try #require(members.first { $0.name == "title" && $0.implementations.contains { $0.role == .accessor(.getter) } })
+        #expect(foldedIdentifiers.contains(trackedProperty.identifier))
+        #expect(expandedIdentifiers.contains(trackedProperty.identifier))
+        #expect(foldedIdentifiers.isDisjoint(with: ["field:title", "field:_title"]))
+    }
+
+    /// Hosts store these strings, and MachOObjCSection pins its own prefix.
+    @Test("a member's kind is its key behind a prefix, which no other kind has")
+    func regionKind() {
+        let kind = AnnotationRegion.Kind.member("$s4Demo3BoxV")
+        #expect(kind.rawValue == "member.$s4Demo3BoxV")
+        #expect(kind.memberIdentifier == "$s4Demo3BoxV")
+        #expect(AnnotationRegion.Kind.attachedMacro("Observable").memberIdentifier == nil)
+    }
+
+    @Test("a key a region cannot carry leaves its member unmarked")
+    func controlCharactersInAKey() async throws {
+        let printer = try Self.markingPrinter(for: InterfaceEntryFixture.machOFile())
+        func regionCount(ofMemberKeyed identifier: String) -> Int {
+            let marked = printer.memberRegion(identifier, content: SemanticString { Standard("var x: Int") }).frozen()
+            return marked.separatingAnnotationRegions().1.regions.count
+        }
+        #expect(regionCount(ofMemberKeyed: "field:x") == 1)
+        #expect(regionCount(ofMemberKeyed: "field:\u{1}x") == 0)
     }
 }

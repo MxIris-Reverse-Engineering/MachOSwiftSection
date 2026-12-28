@@ -36,7 +36,9 @@ struct ImageTypeLookup {
         /// The type as Swift knows it: `nil` for one written in Objective-C.
         let swiftSide: RelatedType?
 
-        /// The type as Objective-C knows it: `nil` for one it does not.
+        /// The type as Objective-C knows it: `nil` for one it does not, and
+        /// for another image's Swift class, whose categories here are listed
+        /// with its Swift side.
         let objcSide: RelatedType?
 
         /// The Swift entries about the type; empty for one the image neither
@@ -115,7 +117,7 @@ struct ImageTypeLookup {
             let objcDeclarations = objcDeclarations(of: type, counterpart: counterpart)
             // A class without a class object has a name and members on the
             // Objective-C side, but no type of the graph for it.
-            let objcSide = isKnownToSwift ? counterpart ?? objcDeclarations.first.map(relatedType(of:)) : type
+            let objcSide = isKnownToSwift ? counterpart ?? objcDeclarations.lazy.compactMap(relatedType(of:)).first : type
             return FoundType(
                 swiftSide: isKnownToSwift ? type : counterpart,
                 objcSide: objcSide,
@@ -174,16 +176,16 @@ struct ImageTypeLookup {
         }
     }
 
-    private func relatedType(of declaration: ObjCDeclaration) -> RelatedType {
+    /// `nil` for a category: its class is another image's, which a standalone
+    /// file knows by a symbol, and that is no name to give out.
+    private func relatedType(of declaration: ObjCDeclaration) -> RelatedType? {
         switch declaration {
         case .class(let name):
             return RelatedType(kind: .objcClass, name: name, qualifiedName: name, imagePath: imagePath)
         case .protocol(let name):
             return RelatedType(kind: .objcProtocol, name: name, qualifiedName: name, imagePath: imagePath)
-        case .category(let uniqueName):
-            // The category's class is another image's.
-            let className = objcIndexer?.categoryRecord(forName: uniqueName)?.className ?? uniqueName
-            return RelatedType(kind: .objcClass, name: className, qualifiedName: className, imagePath: nil)
+        case .category:
+            return nil
         }
     }
 }

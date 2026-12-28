@@ -85,6 +85,14 @@ struct SwiftInterfaceEntryCatalogTests {
         #expect(!catalog.entries.contains { $0.description == "protocolExtension \(Self.moduleName).ObjCGreeting" })
     }
 
+    @Test("an extension of a C type imported under a typedef is an entry")
+    func typeAliasExtensionIsAnEntry() async throws {
+        let catalog = try await Self.image().catalog
+        let entry = try #require(catalog.entries.first { $0.subjectKind == "typeAliasExtension" }, "\(catalog.entries.map(\.description))")
+        #expect(entry.lastName == "NSNotificationName")
+        #expect(catalog.definitions(of: entry).map(\.description) == ["extension __C.NSNotificationName"])
+    }
+
     @Test("a class of another image that only adopts Objective-C protocols has an entry")
     func categoryConformanceAloneIsAnEntry() async throws {
         let catalog = try await Self.image().catalog

@@ -69,6 +69,10 @@ package enum InterfaceEntryFixture {
         public func stringMember() -> Int { count }
     }
 
+    extension Notification.Name {
+        public static var entryFixtureName: Notification.Name { Notification.Name("entry") }
+    }
+
     // Types of the image, with extensions and conformances.
 
     public struct Container<Element> {

@@ -138,6 +138,14 @@ extension SwiftRelationshipTable.Builder {
                 _ = conformingType(named: typeName)
             }
         }
+        // A C type imported under a `typedef` of its own (`NSNotificationName`)
+        // is mangled as the alias, which does not say what it is: a struct for
+        // all but the Core Foundation types. One the image has a descriptor or
+        // a conformance of is recorded by now, as what those say.
+        for extensionName in indexer.typeAliasExtensionDefinitions.keys {
+            try Task.checkCancellation()
+            _ = relatedType(kind: .swiftStruct, node: extensionName.node)
+        }
         for extensionName in indexer.protocolExtensionDefinitions.keys {
             try Task.checkCancellation()
             guard let protocolName = extensionName.protocolName else { continue }

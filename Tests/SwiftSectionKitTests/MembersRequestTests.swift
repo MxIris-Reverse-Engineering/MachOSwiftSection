@@ -66,6 +66,15 @@ struct MembersRequestTests {
         #expect(result.groups.first?.members.map(\.name) == ["defaulted()"])
     }
 
+    @Test("the Objective-C members an image adds to another one's Swift class go with its Swift side")
+    func categoryOfAnotherImagesSwiftClass() async throws {
+        let results = try await Self.document(of: "Base").results
+        #expect(results.map(\.type.qualifiedName) == ["\(MembersFixture.baseModuleName).Base"])
+        let symbolNames = results.flatMap(\.groups).flatMap(\.members).filter { $0.name.hasPrefix("addedToBase") }.flatMap(\.implementations).map(\.symbolName)
+        #expect(symbolNames.contains { $0.hasPrefix("$s") || $0.hasPrefix("_$s") }, "\(symbolNames)")
+        #expect(symbolNames.contains { $0.hasPrefix("-[") }, "\(symbolNames)")
+    }
+
     @Test("the default implementation only a protocol's own indexing finds is listed")
     func lateDefaultImplementations() async throws {
         let output = RecordingOutput()
