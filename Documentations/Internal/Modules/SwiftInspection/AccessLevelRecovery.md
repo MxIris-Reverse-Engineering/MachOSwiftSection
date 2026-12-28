@@ -35,6 +35,7 @@
 - **`@objc @implementation` 类里没有访问器的存储属性**：两种输出都不写级别。它可能是头文件声明的属性，经 ObjC 到达，没有依据说它不公开。
 - **`override` 与 `@objc`**（`isReachedThroughAnotherDeclaration`）：它们经父类的 thunk 或 `objc_msgSend` 到达，自己的符号不导出说明不了问题。
 - **它们所在的类可能把方法本体全部导出时**（`mayExportEveryMethodBody`）：两者都没有自己的 `Tq`，本体导出也不能算依据。看 `Tq` 不导出的方法：本体导出，就是这样的类；本体不导出，就不是；一个这样的方法都没有时按「可能」算。只有没开 library evolution 的模块才有这种类，按类所在的模块认（`hasDispatchThunks(ofModuleNamed:)`），不按镜像：一个镜像可以静态链进另一个开了的模块。
+- **泛型参数可以是 `~Copyable` 的类，写在 extension 里的成员**（`mayBelongToAnUnknownClassBody`）：声明模型把它们放在 extension 里，那里不知道类的 vtable，没开 library evolution 时本体导出不算依据。类里的字段与 dump 不受影响。
 - **协议 witness**：符号写的是协议要求的名字，不是实现的。遵循 extension 里的 `==`、`hash(into:)` 因此没有级别。
 - **别的模块的声明**：编译器把 `@_alwaysEmitIntoClient` 的函数复制进每个调用它的镜像，复制品从不导出，原函数却是公开的（Combine 里有 `Swift.withTaskCancellationHandler`）。镜像没有声明那个模块的任何类型，就算是复制来的（`SymbolExportLookup.isForeign(moduleNamed:)`）；一个类型都没声明的镜像，看它导出的函数属于哪个模块，复制品从不导出；连导出的函数也没有，就分不出自己的与复制来的，都不下否定结论。
 
