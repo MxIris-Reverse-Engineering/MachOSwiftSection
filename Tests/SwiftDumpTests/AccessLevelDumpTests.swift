@@ -112,12 +112,14 @@ struct AccessLevelDumpTests {
             "AccessLevelFixture.OpenClass.internalStored.getter : Swift.Int",
             "AccessLevelFixture.OpenClass.internalMethod() -> ()",
             "AccessLevelFixture.OpenClass.internalAsyncMethod() async -> ()",
-            // Neither has a slot: each goes by the accessor that has.
-            "AccessLevelFixture.OpenClass.internalInitialized.init : Swift.Int",
+            // Without a slot of its own: goes by the accessor that has one.
             "AccessLevelFixture.MoveOnlyOwner.internalToken.getter : AccessLevelFixture.MoveOnly",
         ] {
             #expect(try Self.line(above: member, in: lines) { $0 == member } == "// access: internal (symbol not exported)", "\(member)")
         }
+        // So does an `init` accessor, whose line has another comment in between.
+        let initAccessor = try #require(lines.firstIndex(of: "AccessLevelFixture.OpenClass.internalInitialized.init : Swift.Int"))
+        #expect(lines[(initAccessor - 2) ..< initAccessor].contains("// access: internal (symbol not exported)"), "\(lines[(initAccessor - 2) ..< initAccessor])")
         let openClass = Array(lines[(try #require(lines.firstIndex(of: "class AccessLevelFixture.OpenClass {")))...])
         #expect(try Self.line(above: "internalStored", in: openClass) { $0 == "var internalStored: Swift.Int" } == "// access: internal (symbol not exported)")
         #expect(try Self.line(above: "publicStored", in: openClass) { $0 == "var publicStored: Swift.Int" } == "// access: public (property descriptor)")

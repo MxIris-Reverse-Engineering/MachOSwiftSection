@@ -943,7 +943,10 @@ public final class SwiftSymbolIndexStore: @unchecked Sendable {
 
                 // See `storedPropertySymbolRowsByTypeName`.
                 if node.isKind(of: .fieldOffset, .readAccessor, .yieldingBorrowAccessor, .propertyDescriptor) {
-                    if let variableNode = node.children.first(where: { $0.kind == .variable }),
+                    // Not the function a `read` coroutine resumes in
+                    // (`…vr.resume.0`), which is exported for no property.
+                    if !rootNode.children.contains(where: { $0.kind == .suffix }),
+                       let variableNode = node.children.first(where: { $0.kind == .variable }),
                        let typeNode = variableNode.children.first?.typeDeclaringMember,
                        let result = processMemberSymbol(symbolTableRow, node: typeNode, memberKind: .variable(inExtension: false, isStatic: false, isStorage: true), builder: &builder) {
                         rowIndexes.setStoredPropertySymbols(for: result)
