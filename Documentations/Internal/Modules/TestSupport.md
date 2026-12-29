@@ -33,6 +33,7 @@
 | 现场编译的小 fixture | `SwiftSectionTestingSupport/*Fixture.swift`、`GenericSpecializationFixtureIndexers.swift`、`GenericSpecializationTestingEnvironment.swift` | 每个枚举一份源码，编成 dylib 给一组测试读；特化的两个测试环境 |
 | 读取器包装与替身 | `ForwardingMachOReader.swift`、`+MachOReaderWrapper.swift`、`WitnessImplementationProviderDouble.swift`、`SwiftIndexEventCollector.swift` | 模仿宿主包装类型的读取器、witness 实现查询的替身、收集索引事件 |
 | 契约检查 | `CommentStructureContract.swift`、`DefinitionName+DeclaredNameForTesting.swift` | 标了注释结构的打印与没标的逐字相同；定义自己的短名 |
+| 一个系统的镜像从哪读 | `SystemImages.swift` | 版本轴的一个版本可以来自归档 cache（`DyldSharedCachePath`），也可以来自解包出来的旧系统目录（`ExtractedSystemRoot`，macOS 11 之前框架还是磁盘上的文件）；`ImageInstallLocation` 区分系统自己的框架与 `/System/iOSSupport` 下 Mac Catalyst 的同名框架 |
 | 其他 | `DyldSharedCachePath+NamedCaches.swift`、`URL+.swift`、`SwiftStdlibDemangle.swift` | 本包测试点名的归档 cache；建目录；调运行时的 `swift_demangle` |
 
 ## 重要类型
@@ -60,7 +61,7 @@
 
 ## 测试锚点
 
-- `Tests/SwiftSectionTestingSupportTests/`：`SwiftFixtureBuildTests`（现编与缓存）、`ExclusiveImageAccessKeyTests`、`DeclaredNameForTestingTests`、`DyldSharedCachePathTests`、`PublicMemberScannerTests`、`WalkerCoverageScannerTests`、`ContinuousIntegrationTestFilterTests`（CI workflow 的 `--filter` 里每个套件名都真实存在，改名后 CI 不会悄悄少跑）。
+- `Tests/SwiftSectionTestingSupportTests/`：`SwiftFixtureBuildTests`（现编与缓存）、`ExclusiveImageAccessKeyTests`、`DeclaredNameForTestingTests`、`DyldSharedCachePathTests`、`SystemImagesTests`、`PublicMemberScannerTests`、`WalkerCoverageScannerTests`、`ContinuousIntegrationTestFilterTests`（CI workflow 的 `--filter` 里每个套件名都真实存在，改名后 CI 不会悄悄少跑）。
 - `Tests/MachOSwiftSectionTests/ABIModelSnapshots/`：`ABIRecordWalkSupportTests`、`FixturePositionSymbolizerTests`，以及用这套设施的 `ABIModelSnapshotTests`、`ABIModelCoverageTests`。
 
 ## reader-benchmark
