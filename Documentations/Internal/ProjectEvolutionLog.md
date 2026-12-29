@@ -4215,7 +4215,7 @@
   - **名字之外还要说装在哪**：Mac Catalyst 的 SwiftUI 与系统的同名，只按名字找会拿到系统那份，所以配置带 `installLocation`。
   - **胖文件取 x86_64**：10.14 的框架是 x86_64 加 i386，`HostSlice` 在 arm64 进程里找不到可用的切片。
   - **可用性按 macOS 拼写**：轴上的标签是 macOS 版本号，写成 `macCatalyst` 会与它自己的版本号对不上。
-- **接缝处的假变化**：10.15 是 x86_64、11.0 起是 arm64e，`BOOL` 的类型编码一边是 `c`、一边是 `B`。UIKitCore 从 10.15.7 到 11.0.1 报 21,683 条 modified，其中 256 条是真的。修在 MachOObjCSection 的比较逻辑里，要等它发版、本库抬下限才生效。
+- **接缝处的假变化**：10.15 是 x86_64、11.0 起是 arm64e，`BOOL` 的类型编码一边是 `c`、一边是 `B`。UIKitCore 从 10.15.7 到 11.0.1 报 21,683 条 modified，改正后剩 258 条。修在 MachOObjCSection 的比较逻辑里，要等它发版、本库抬下限才生效。
 - **落地模块**：`SwiftSectionFixtureSupport`（`SystemImages.swift`）、`IntegrationTests`（`Evolution.ArchivedSystems`）。产品代码没有改动；`swift-section evolution` 混用两种来源仍要先各存快照。
 - **文档**：[TestSupport](Modules/TestSupport.md)、[ABIEvolutionDesign](ABIEvolutionDesign.md)。
 - **对应版本**：只有测试，不随版本发布
