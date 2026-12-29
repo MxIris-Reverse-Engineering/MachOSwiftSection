@@ -914,7 +914,7 @@ SwiftUI.NSHostingView&lt;A&gt; (Objective-C class)
     <li><strong>渲染 A/B</strong>：102 组逐字节相同，退出码 0。<code>interface</code> 少印的那 15 处重复只在 libswiftCore，不在 A/B 的框架里，由 RV 基准与契约测试核对。</li>
     <li><strong>改坏再跑</strong>：归组规则、成员列表、关系表与两条警告共 18 处，逐处改坏后对应的测试都变红。</li>
     <li><strong>载入成本</strong>：Foundation、AppKit、SwiftUI 三个镜像，改前改后各七次取平均：CPU 14.9 秒对 14.9 秒，堆 123.9 MB 对 123.5 MB，进程占用 273.4 MB 对 274.2 MB。</li>
-    <li><strong>落地时</strong>（Ultra，macOS 27.3.1）：MSS 用已发布的 MOS 0.10.110 全新解析依赖后，全量 3,210 条全过，退出码 0；没带五个大系统镜像的契约测试。MOS 的 CI 只有两处原来就有的失败。</li>
+    <li><strong>落地时</strong>（Ultra，macOS 27.3.1）：MSS 用已发布的 MOS 0.10.110 全新解析依赖后，全量 3,210 条没有失败，退出码 0，其中 15 条因缺条件自动跳过：五个大系统镜像的契约测试没开，要 macOS 27.2.1 系统缓存的几条在这台不跑，实现完成时在 MacBook 上跑过。MOS 的 CI 只有两处原来就有的失败。</li>
     <li><strong>没做的</strong>：RV 的 App 没有编译、启动，也没有看界面；编过的是 <code>RuntimeViewerCore</code>、命令行（带上 App 包）与 MCP 三处。</li>
   </ul>
 </section>
