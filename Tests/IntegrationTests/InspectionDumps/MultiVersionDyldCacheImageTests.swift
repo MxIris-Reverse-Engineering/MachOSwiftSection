@@ -19,6 +19,9 @@ import SwiftStdlibToolbox
 /// point the suite at it.
 struct CacheImagesConfiguration: Sendable {
     let imageNames: [MachOImageName]
+    /// Which of the system's frameworks the names mean: its own, or Mac
+    /// Catalyst's under `/System/iOSSupport`.
+    var installLocation: ImageInstallLocation = .macOS
 
     static var swiftUI: Self { Self(imageNames: [.SwiftUI]) }
     static var swiftUICore: Self { Self(imageNames: [.SwiftUICore]) }
@@ -28,18 +31,21 @@ struct CacheImagesConfiguration: Sendable {
     static var appKit: Self { Self(imageNames: [.AppKit]) }
     static var swiftUIGroup: Self { Self(imageNames: [.SwiftUI, .SwiftUICore]) }
     static var appKitGroup: Self { Self(imageNames: [.AppKit, .UIFoundation, .CollectionViewCore, .CoreAutoLayout]) }
+    /// Mac Catalyst's UIKit. UIKit itself only re-exports it.
+    static var catalystUIKitCore: Self { Self(imageNames: [.UIKitCore], installLocation: .macCatalyst) }
 }
 
-/// Extracts the same images from an *ordered series* of dyld shared caches:
-/// N versions for an evolution, two for a diff. The caches are retained
-/// because the extracted `MachOFile`s resolve cross-image references through
-/// them while indexing.
+/// Extracts the same images from an *ordered series* of systems — dyld
+/// shared caches, and for the systems before macOS 11 the frameworks as
+/// files: N versions for an evolution, two for a diff. The opened systems are
+/// retained because a `MachOFile` extracted from a cache resolves cross-image
+/// references through it while indexing.
 ///
-/// One instance serves every pipeline: it keeps, per cache, every image of
-/// `configuration` the cache holds, and each language's axis then keeps
+/// One instance serves every pipeline: it keeps, per system, every image of
+/// `configuration` the system holds, and each language's axis then keeps
 /// the images carrying that language's metadata. A version whose primary
 /// image is missing, or lacks the metadata, is off that axis — there is
-/// nothing to index. A cache that cannot be opened still throws.
+/// nothing to index. A system that cannot be opened still throws.
 ///
 /// Each cache is opened whole, the way `swift-section --dyld-shared-cache`
 /// opens it, so the dumps match what the command line prints. Opened from
@@ -49,11 +55,16 @@ struct CacheImagesConfiguration: Sendable {
 /// of each version only.
 @TestActor
 class MultiVersionDyldCacheImageTests: Sendable {
-    let caches: [FullDyldCache]
+    private let openedSystems: [any SystemImages]
     private let axes: VersionAxes
 
     /// Oldest first; each cache's `versionLabel` labels it on the axis.
     class var cachePaths: [DyldSharedCachePath] { defaultMacOSCachePaths }
+
+    /// Where every version's images are read, oldest first: the caches of
+    /// `cachePaths`. A series reaching back before macOS 11 overrides this
+    /// one instead.
+    class var systemImagesSources: [any SystemImagesSource] { cachePaths }
 
     /// The images whose declarations make up one version.
     class var configuration: CacheImagesConfiguration { .swiftUI }
@@ -78,6 +89,32 @@ class MultiVersionDyldCacheImageTests: Sendable {
             return DyldSharedCachePath(path: cachePath.path, versionLabel: versionLabel)
         }
     }
+
+    /// Every archived macOS from the first with Mac Catalyst's frameworks on:
+    /// 10.14 and 10.15 as extracted files, then the caches. The files are
+    /// x86_64 and the caches arm64e, so a member whose type depends on the
+    /// architecture reads as modified in 11.0.
+    static var archivedMacOSSystems: [any SystemImagesSource] {
+        extractedMacOSVersions.map { ExtractedSystemRoot.macOS($0) as any SystemImagesSource } + archivedMacOSCachePaths
+    }
+
+    static var extractedMacOSVersions: [String] { [
+        "10.14",
+        "10.14.1",
+        "10.14.2",
+        "10.14.3",
+        "10.14.4",
+        "10.14.5",
+        "10.14.6",
+        "10.15",
+        "10.15.1",
+        "10.15.2",
+        "10.15.3",
+        "10.15.4",
+        "10.15.5",
+        "10.15.6",
+        "10.15.7",
+    ] }
 
     static var archivedMacOSCacheVersions: [String] { [
         "11.0.1",
@@ -141,23 +178,24 @@ class MultiVersionDyldCacheImageTests: Sendable {
     }
 
     init() async throws {
-        let imageNames = Self.configuration.imageNames
+        let configuration = Self.configuration
+        let imageNames = configuration.imageNames
         let primaryImageName = imageNames.first?.name
-        var caches: [FullDyldCache] = []
+        var openedSystems: [any SystemImages] = []
         var versions: [AxisVersion] = []
-        for cachePath in Self.cachePaths {
-            let cache = try FullDyldCache(path: cachePath)
-            let images = imageNames.compactMap { imageName -> AxisImage? in
-                guard let machOFile = cache.machOFile(named: imageName) else { return nil }
+        for source in Self.systemImagesSources {
+            let system = try source.openImages()
+            let images = try imageNames.compactMap { imageName -> AxisImage? in
+                guard let machOFile = try system.machOFile(named: imageName, installedIn: configuration.installLocation) else { return nil }
                 return AxisImage(imageName: imageName.name, machOFile: machOFile)
             }
             guard let primaryImage = images.first, primaryImage.imageName == primaryImageName else {
                 continue
             }
-            caches.append(cache)
-            versions.append(AxisVersion(label: cachePath.versionLabel, images: images))
+            openedSystems.append(system)
+            versions.append(AxisVersion(label: source.versionLabel, images: images))
         }
-        self.caches = caches
+        self.openedSystems = openedSystems
         self.axes = VersionAxes(
             versions: versions,
             comparesImageGroups: imageNames.count > 1,
