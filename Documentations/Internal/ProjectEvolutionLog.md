@@ -4206,6 +4206,20 @@
 - **输出变化**：同一嵌套类型有几条记录时，`interface` 不再重复印它（libswiftCore 有 15 处，例如 `Dictionary.Iterator` 印了五遍）；`hierarchy` 与 `relationships` 认得只被扩展的类型。其余逐字节不变。
 - **对应版本**：0.30.0 之后，未发版；MachOObjCSection 那半随它的 0.10.110 发版
 
+## 193. 演进手检接上 macOS 11 之前的系统
+
+- **时间段**：2026-12-30，`feature/extracted-system-roots`。
+- **动机**：想看 Mac Catalyst 从头到现在的演进。它从 macOS 10.14 开始，而归档里 11.0 之前没有 dyld shared cache，只有从安装器解包出来的框架文件；版本轴只认 cache，两段接不起来。
+- **关键决策**：
+  - **版本来源是协议，不是枚举**：`SystemImagesSource` 打开一个系统，`SystemImages` 按名字交出镜像；cache 与解包目录各自遵循，以后再有别的来源不用改版本轴。
+  - **名字之外还要说装在哪**：Mac Catalyst 的 SwiftUI 与系统的同名，只按名字找会拿到系统那份，所以配置带 `installLocation`。
+  - **胖文件取 x86_64**：10.14 的框架是 x86_64 加 i386，`HostSlice` 在 arm64 进程里找不到可用的切片。
+  - **可用性按 macOS 拼写**：轴上的标签是 macOS 版本号，写成 `macCatalyst` 会与它自己的版本号对不上。
+- **接缝处的假变化**：10.15 是 x86_64、11.0 起是 arm64e，`BOOL` 的类型编码一边是 `c`、一边是 `B`。UIKitCore 从 10.15.7 到 11.0.1 报 21,683 条 modified，其中 256 条是真的。修在 MachOObjCSection 的比较逻辑里，要等它发版、本库抬下限才生效。
+- **落地模块**：`SwiftSectionFixtureSupport`（`SystemImages.swift`）、`IntegrationTests`（`Evolution.ArchivedSystems`）。产品代码没有改动；`swift-section evolution` 混用两种来源仍要先各存快照。
+- **文档**：[TestSupport](Modules/TestSupport.md)、[ABIEvolutionDesign](ABIEvolutionDesign.md)。
+- **对应版本**：只有测试，不随版本发布
+
 ## 维护约定
 
 1. **每个非平凡批次结束时必须在本文追加/更新一节**（新工作弧新增一节；延续既有弧则在该节
