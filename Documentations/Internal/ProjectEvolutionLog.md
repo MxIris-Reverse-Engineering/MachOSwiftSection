@@ -4191,9 +4191,9 @@
 - **文档**：新增 [AccessLevelRecovery](Modules/SwiftInspection/AccessLevelRecovery.md)；改正 roadmap 的 L-16、术语表、两份导出状态的说明与 interface 文件头里「不可恢复」的说法；README 与插件 skill。新术语：恢复的访问级别。
 - **对应版本**：0.30.0 之后，未发版
 
-## 单个类型的接口、成员与地址
+## 192. 单个类型的接口、成员与地址
 
-- **时间段**：2026-12-29，`feature/member-addresses-and-type-interface`（本库、MachOObjCSection、RuntimeViewer 同名分支）。提案 [成员地址与单类型接口下沉](../Evolutions/draft-member-addresses-and-type-interface.md)。
+- **时间段**：2026-12-29，`feature/member-addresses-and-type-interface`（本库、MachOObjCSection、RuntimeViewer 同名分支）。提案 [0128](../Evolutions/0128-member-addresses-and-type-interface.md)。
 - **动机**：RuntimeViewer 能只看一个类型、列它的成员地址，`swift-section` 不能；这套规则只在 RuntimeViewer 里，还分成两段互不检查的代码，成员列表漏掉 extension、遵守与默认实现里的。
 - **关键决策**：
   - **归组规则只留一份**：`SwiftInterfaceEntryCatalog` 定哪个 extension、哪条遵守归哪个条目，契约测试核对「条目合起来恰好是整份 interface」。先等价搬迁、逐字节对上基准，再修两处不一致。
@@ -4204,7 +4204,7 @@
 - **落地模块**：`SwiftInterface`（`Entries/`、`Members/`、`printEntries(_:of:)`）、`SwiftPrinting`（`marksMembers`）、`SwiftDeclaration`（`MemberIdentifier`）、`SwiftIndexing`（同一类型的几条记录只挂一次）、`TypeRelationships`（`declaredTypes(inImageAt:)`、`declaringImage(among:)`）、`SwiftSectionKit` 与 `swift-section`（`members`、`interface --type`）。
 - **文档**：新增 [SwiftInterfaceEntryCatalog](Modules/SwiftInterface/SwiftInterfaceEntryCatalog.md)；改 SwiftInterface、TypeRelationships、SwiftSectionKit 三篇模块文档、SwiftSectionKit 指南、README 与插件 skill。新术语：接口条目、成员的键。
 - **输出变化**：同一嵌套类型有几条记录时，`interface` 不再重复印它（libswiftCore 有 15 处，例如 `Dictionary.Iterator` 印了五遍）；`hierarchy` 与 `relationships` 认得只被扩展的类型。其余逐字节不变。
-- **对应版本**：0.30.0 之后，未发版
+- **对应版本**：0.30.0 之后，未发版；MachOObjCSection 那半随它的 0.10.110 发版
 
 ## 维护约定
 

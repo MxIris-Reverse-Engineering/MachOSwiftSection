@@ -1,6 +1,6 @@
 # `SwiftInterfaceEntryCatalog` 与条目的成员
 
-> 类型文档，属于 [SwiftInterface 模块](../SwiftInterface.md)。来历与取舍见提案 [draft-member-addresses-and-type-interface](../../../Evolutions/draft-member-addresses-and-type-interface.md)。
+> 类型文档，属于 [SwiftInterface 模块](../SwiftInterface.md)。来历与取舍见提案 [0128](../../../Evolutions/0128-member-addresses-and-type-interface.md)。
 
 ## 它是什么
 

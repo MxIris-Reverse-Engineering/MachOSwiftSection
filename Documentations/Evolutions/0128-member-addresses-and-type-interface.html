@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Draft - 成员地址与单类型接口下沉</title>
+<title>0128 - 成员地址与单类型接口下沉</title>
 <style id="proposal-page-style">
 /* Evolution proposal page, shared style (style A, "Apple documentation").
    The source is ProposalPage.css next to the proposals. Pages do not link it: Quick Look
@@ -177,13 +177,13 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <div class="page">
 
 <header class="doc-header">
-  <p class="eyebrow"><span class="crumb">MachOSwiftSection</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
-  <h1><span class="proposal-number">Draft</span> 成员地址与单类型接口下沉：一个类型印什么、有哪些成员只留一份规则</h1>
+  <p class="eyebrow"><span class="crumb">MachOSwiftSection</span><span class="crumb">Evolutions</span><span class="crumb">0128</span></p>
+  <h1><span class="proposal-number">0128</span> 成员地址与单类型接口下沉：一个类型印什么、有哪些成员只留一份规则</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
+    <div><dt>状态</dt><dd><span class="status status-implemented">Implemented</span></dd></div>
     <div><dt>最后更新</dt><dd>2026-12-29</dd></div>
     <div><dt>项目类型</dt><dd>库</dd></div>
-    <div><dt>原文</dt><dd><code>draft-member-addresses-and-type-interface.md</code></dd></div>
+    <div><dt>原文</dt><dd><code>0128-member-addresses-and-type-interface.md</code></dd></div>
     <div><dt>实现</dt><dd>三个仓库同名的 <code>feature/member-addresses-and-type-interface</code>，从各自的 <code>next</code> 切</dd></div>
   </dl>
 </header>
@@ -899,7 +899,7 @@ SwiftUI.NSHostingView&lt;A&gt; (Objective-C class)
         <li><strong>依赖</strong>：C2、C3、11–14</li>
         <li><strong>行为</strong>：skill 里写到的 flag 都能在 <code>--help</code> 里找到；模块清单、索引与术语表有新内容</li>
         <li><strong>验收</strong>：MSS 全量测试（跳过 IntegrationTests）与渲染 A/B 退出码 0；RV 改钉后全新解析依赖能编过</li>
-        <li><strong>证据</strong>：MSS 全量与渲染 A/B 见「实测结果」。skill 里写的 flag 逐个对过 <code>--help</code>，两条插件校验都通过（<code>claude-isolated plugin validate</code>）。RV 六份锁文件都改钉，<code>RuntimeViewerCore</code> 全新解析后编过并跑完全量；改回版本范围与 <code>next</code> 要等两库发版</li>
+        <li><strong>证据</strong>：MSS 全量与渲染 A/B 见「实测结果」。skill 里写的 flag 逐个对过 <code>--help</code>，两条插件校验都通过（<code>claude-isolated plugin validate</code>）。RV 六份锁文件都改钉，<code>RuntimeViewerCore</code> 全新解析后编过并跑完全量；收尾时 MOS 先发 0.10.110，MSS 换回版本范围，RV 的两个库换回 <code>next</code></li>
       </ul>
     </li>
   </ol>
@@ -914,6 +914,7 @@ SwiftUI.NSHostingView&lt;A&gt; (Objective-C class)
     <li><strong>渲染 A/B</strong>：102 组逐字节相同，退出码 0。<code>interface</code> 少印的那 15 处重复只在 libswiftCore，不在 A/B 的框架里，由 RV 基准与契约测试核对。</li>
     <li><strong>改坏再跑</strong>：归组规则、成员列表、关系表与两条警告共 18 处，逐处改坏后对应的测试都变红。</li>
     <li><strong>载入成本</strong>：Foundation、AppKit、SwiftUI 三个镜像，改前改后各七次取平均：CPU 14.9 秒对 14.9 秒，堆 123.9 MB 对 123.5 MB，进程占用 273.4 MB 对 274.2 MB。</li>
+    <li><strong>落地时</strong>（Ultra，macOS 27.3.1）：MSS 用已发布的 MOS 0.10.110 全新解析依赖后，全量 3,210 条全过，退出码 0；没带五个大系统镜像的契约测试。MOS 的 CI 只有两处原来就有的失败。</li>
     <li><strong>没做的</strong>：RV 的 App 没有编译、启动，也没有看界面；编过的是 <code>RuntimeViewerCore</code>、命令行（带上 App 包）与 MCP 三处。</li>
   </ul>
 </section>
@@ -926,6 +927,7 @@ SwiftUI.NSHostingView&lt;A&gt; (Objective-C class)
     <li><strong>带约束的 extension 里声明的类型，它的 extension 归回自己的条目</strong>：符号与描述符对这种类型的写法不同，条目目录按写法比较，本镜像给它写的 extension 因此另成一条（RV 一直如此，整份 interface 不漏也不重）。改成按「同一声明」比较会动侧边栏的条目，单独做。</li>
     <li><strong>RV 的 <code>callers</code> / <code>callees</code> 认带参数标签的目标</strong>：文档以 <code>updateOutputs(at:)</code> 为例，实际按不带标签的名字比较，一律报找不到，改之前就这样。库现在给得出带标签的名字，线上消息要多带一个字段。</li>
     <li><strong>MOS 的「去掉合成 accessor」一条测试偶发红</strong>：<code>stripSynthesizedMethodsRemovesSetters</code> 取索引器列出的第一个「有 <code>setX:</code> 方法」的类，而 <code>classNames</code> 来自字典，次序每次运行都不同；抽中只读属性旁边手写的 setter（<code>NSProcessInfo.arguments</code>）就红，那本来就不该去掉。改动前的提交上反复跑，第 7 次变红。测试该排除这类属性，单独修。</li>
+    <li><strong>MOS 的「每个类的链」一条测试偶发红</strong>：同一进程里第一次用到 <code>NSRegularExpression</code> 时，它读出的 <code>version</code> 从 0 变成 1，子类 <code>NSDataDetector</code> 的比较正好跨过那一刻就红。改动前的代码也这样，原因与改法登记在 MOS 的 <code>CodeReviewAdjudications.md</code>。</li>
     <li><strong>成员带上签名</strong>：名字之外给出整行声明，宿主就不必先打印接口。先看等着用的宿主需不需要。</li>
   </ul>
 </section>
@@ -933,7 +935,7 @@ SwiftUI.NSHostingView&lt;A&gt; (Objective-C class)
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>32 条，最近一条：实现完成，待用户看过后收尾</summary>
+    <summary>33 条，最近一条：状态改为 Implemented，编号取 0128</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -971,6 +973,7 @@ SwiftUI.NSHostingView&lt;A&gt; (Objective-C class)
           <tr><td class="numeric">2026-12-29</td><td>RV 改钉同时带进 0127</td><td>它在 RV 原来钉的版本之后落地。应用里的接口文本不变；不带选项的成员搜索读的是全部可选内容，那一行开头多了访问级别</td></tr>
           <tr><td class="numeric">2026-12-29</td><td>自审三轮收工</td><td>三轮共报 35 条（15、13、7），没有严重级。修了 32 条，其中代码问题都补了测试；三条不修：A137、带参数标签的目标记为后续项，换算不成地址的方法登记在 MOS。最后几处小修没有再审</td></tr>
           <tr><td class="numeric">2026-12-29</td><td>实现完成，待用户看过后收尾</td><td>三个功能分支都已推送，在本地合进各自的 <code>next</code>、没有推送；编号与改 Implemented 留给收尾</td></tr>
+          <tr><td class="numeric">2026-12-29</td><td>状态改为 Implemented，编号取 0128</td><td>用户批准收尾。五个写坏的文件用修好的三个库重跑全过，然后只有 MOS 发版（0.10.110），MSS 与 RV 不发；三个仓库的临时钉法都换回来。实现说明、使用指南与术语已随实现写好，不另写</td></tr>
         </tbody>
       </table>
       </div>

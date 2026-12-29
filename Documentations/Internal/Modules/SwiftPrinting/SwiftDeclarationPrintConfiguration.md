@@ -57,7 +57,7 @@ printer.updateConfiguration(configuration)
 | `marksNestedDefinitions` | 每个嵌套类型或协议包进以 `mangleAsString(name)` 为身份的 `DefinitionRegion` | [0068](../../../Evolutions/0068-nested-definition-regions.md) |
 | `marksCommentStructure` | 每条注释带上种类（`AnnotationRegion`）和各段角色（`AnnotationSegment`） | [0084](../../../Evolutions/0084-comment-structure.md) |
 | `marksAttachedMacros` | 宏属性与被跟踪属性折叠出的声明各包一个区域，宿主据此放置内联展开 | [0093](../../../Evolutions/0093-observable-macro-folding.md) |
-| `marksMembers` | 每个成员连同它上面的注释包进 `AnnotationRegion.Kind.member(_:)`，种类里带成员的键，与 `SwiftInterfaceMember.identifier` 相同，宿主据此在文本与成员列表之间来回找；键的写法与哪些不标见 [`SwiftInterfaceEntryCatalog`](../SwiftInterface/SwiftInterfaceEntryCatalog.md#成员的键) | [draft](../../../Evolutions/draft-member-addresses-and-type-interface.md) |
+| `marksMembers` | 每个成员连同它上面的注释包进 `AnnotationRegion.Kind.member(_:)`，种类里带成员的键，与 `SwiftInterfaceMember.identifier` 相同，宿主据此在文本与成员列表之间来回找；键的写法与哪些不标见 [`SwiftInterfaceEntryCatalog`](../SwiftInterface/SwiftInterfaceEntryCatalog.md#成员的键) | [0128](../../../Evolutions/0128-member-addresses-and-type-interface.md) |
 | `marksCImportedTypeNames` | Swift 名与 C 名不同的 C 导入类型名包进带两个名字的区域 | [0106](../../../Evolutions/0106-c-imported-type-name-spelling.md) |
 
 标记模式有两处容易漏的配合：opaque 类型的约束要先注册 opaque resolver 才有东西可标；导出过滤要先装 `installExportFilterScope(types:protocols:)` 才能对 extension 下结论（`SwiftInterfaceBuilder.printRoot()` 在标记模式下也会装）。按 selector 名推断的两种裁决会差出 `final`，所以两者不同时 `printUnderObjCVerdicts` 各印一份，各自挂在该选项开或关的区域里。
