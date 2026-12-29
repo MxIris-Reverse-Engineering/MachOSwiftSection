@@ -306,9 +306,11 @@ extension Package.Dependency {
             // now prints `offset: unknown` and not the bytes of another segment.
             // 0.10.109 records an image's type relationships on request
             // (`ObjCRelationshipTable`), which `TypeRelationships` reads.
-            // Temporary: the members and categories of proposal
-            // member-addresses-and-type-interface, until they are released.
-            branch: "feature/member-addresses-and-type-interface",
+            // 0.10.110 lists the members of a class, protocol or category with
+            // the address of each implementation (`ObjCInterfaceMember`), and
+            // names a class's categories in the relationship table; the member
+            // requests of `SwiftSectionKit` read both.
+            "0.10.110" ..< "0.11.0",
         ),
     )
 }
