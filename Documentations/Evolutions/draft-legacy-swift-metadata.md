@@ -68,7 +68,7 @@ macOS 10.12 到 10.14.3 的系统框架用 Swift 3.0–4.2 编译，元数据布
 - **4.0 的访问器写法 demangler 不认**：4.0 写 `fg`、`cfg`，4.1 起写 `vg`、`ig`。10.13.6 的 `libswiftCore` 有 25,626 个 `_T0` 符号，其中 4,172 个因此解不了；换掉写法后剩约 850 个，多数是打印用不到的见证表辅助符号。
 - **3.0–4.0 的协议要从三处找**：遵循记录、继承列表、`Mp` 符号。10.12.6 的 22 个镜像共 88 个，10.13.6 共 135 个，不靠符号能找到 81 与 118 个。遵循记录全部直接给出见证表。
 - **不靠符号也能找全类型**：从遵循记录和类型列表出发，10.12.6 的 `libswiftCore` 能找到 252 个里的 250 个，10.13.6 是 367 个里的 365 个。
-- **4.2 的私有类型不知道嵌在哪里**：`Seal<A>.State` 的记录是 `State ← 匿名上下文 ← 模块`（`swift-4.2-RELEASE:lib/IRGen/GenMeta.cpp` 的 `AnonymousContextDescriptorBuilder::getParent()`）。10.14.3 约 466 个这种类型，拿 10.14.4 核对：类的 ObjC 运行时名写着完整外层（62 个里 61 个对），嵌在泛型里的能从字段类型的多层泛型参数推出（23 个全对），其余约 320 个推不出，其中 255 个是编译器生成的 `CodingKeys`。
+- **4.2 的私有类型不知道嵌在哪里**：`Seal<A>.State` 的记录是 `State ← 匿名上下文 ← 模块`（`swift-4.2-RELEASE:lib/IRGen/GenMeta.cpp` 的 `AnonymousContextDescriptorBuilder::getParent()`）。10.14.3 的 53 个镜像共 538 个私有或局部类型。编译器给每个 mangled name 起的 `_symbolic` 符号写着它引用的类型的完整名字，522 个由此得到外层；剩下 16 个都在符号被剥光的 BusinessChat。没有符号时还有两条线索：类的 ObjC 运行时名，和字段类型里的多层泛型参数。
 - **协议描述符里的长度字段不可信**：4.2 的记录实际 88 字节，字段里写的是 72。
 - **demangler 不用改**：swift-demangling 已支持 `_T`、`_T0`、`$S`。但 3.x 的符号解出来的树不同：参数标签写在参数元组里（`TupleElementName`），4.0 起单独成 `LabelList`，直接拿来当比较的键会对不上。
 - **缓存按安装路径加 UUID 认文件**（`MachORepresentableWithCache.swift:114` 的 `.uuidFile(path:uuid:)`）：转写结果如果沿用原 UUID，会和原文件共用符号索引等缓存。没有 `LC_UUID` 的文件只按路径认，转写时要补一条。
@@ -336,12 +336,12 @@ let machOFile = try MachOSource.file(path: path, architecture: .x86_64).load().u
    - 依赖：步骤 2
    - 行为：协议的继承、限于类、关联类型、要求种类正确；继承 ObjC 协议时不多写 `AnyObject`；只给取表函数的遵循指得到见证表
    - 验收：读转写后的 Tea 与 `libswiftCore` → 协议 266 与 104 个、0 失败，两者合计 834 个取表函数全部认出，认不出的逐条列出
-   - 证据：待验证
+   - 证据：已完成。Ultra 上 `swift test --filter LegacySwiftMetadataTests.Archived`：Tea 266 个、`libswiftCore` 104 个协议 0 失败；10.14.3 的 53 个镜像里全部遵循的见证表都找得到（`ArchivedSwift4_2ConformanceTests` 通过）；现编样本的测试在新 Mac 上退出码 0
 4. **4.2 的符号表与导出表** —— `SymbolTableRewriter.swift`
    - 依赖：步骤 3
    - 行为：描述符符号落在新记录上；协议要求有名字；导出状态与原文件一致；成员的函数地址与原文件相同
    - 验收：`interface --emit-export-status` 读转写后的 `libswiftCore` → `Collection` 的要求有名字；抽 20 个成员地址与 `dyld_info -exports` 核对一致
-   - 证据：待验证
+   - 证据：已完成。Ultra 上 `ArchivedSwift4_2SymbolTests` 3 条通过：`libswiftCore` 621 条要求都有名字，53 个镜像的符号与导出逐条不变，抽 20 个函数地址与原文件相同。`interface --emit-export-status` 要等命令行接上，并入 C1
 5. **接进命令行与手检套件** —— `MachOSource.swift`、各 Swift 请求、`SystemImages.swift`
    - 依赖：步骤 4
    - 行为：`dump`、`interface`、`snapshot`、`diff`、`evolution`、`members`、`hierarchy`、`relationships` 直接接受旧文件；诊断里说明已转写；不支持的布局以非零退出码报错；依赖按原文件位置推断；ObjC 类请求不转写
@@ -407,7 +407,6 @@ C3. **检查点：从 10.12 起连成一条线** —— 依赖：步骤 7、9–
 - iOS 10–12.1 的 cache：先把镜像解成单文件就能走同一条路，等有需要再做。
 - Swift 4.1：4.0 与 4.2 之间的小变体，随 iOS 一起做。
 - 被剥掉符号的旧框架里遵循的成员名：按见证表槽位和协议要求对应，要跨镜像读协议。
-- `CodingKeys` 的外层：可以从外层类型 `init(from:)` / `encode(to:)` 的机器码里找它用的 `CodingKeys`，要分析 x86_64 代码。
 - 4.2 的重写关系：类的元数据里存着完整的方法槽，落在父类区段又指向本类函数的就是重写，可以由此补回 `override`。
 - 依赖镜像也转写，让静态布局引擎能跨镜像算旧框架的字段偏移：要在 MachOKitExtensions 的依赖定位器上开接口。
 - `ProtocolConformanceDescriptor.witnessTablePattern(in:)` 遇到空引用不返回 `nil`，`dump` 会给没有见证表的遵循印出假地址：与旧布局无关的老问题，另修。
@@ -432,7 +431,7 @@ C3. **检查点：从 10.12 起连成一条线** —— 依赖：步骤 7、9–
 | 2026-12-30 | 带关联类型的泛型约束，参数序号右移一位再用；见证表的 extra argument 并进 key argument | 编译器写的就是 `ordinal << 1`，原型没有移位会印错参数；5.x 没有 extra argument |
 | 2026-12-30 | 遵循别的镜像里的弹性协议时，弹性见证表也一起转写 | 方法不在见证表里：10.14.3 有 6,161 条遵循、14,026 条见证是这样，只找见证表会静默丢掉 |
 | 2026-12-30 | 关联类型的 `where` 约束另立一类「没有记录」（`associatedTypeConstraints`） | 4.2 与 3.x 的协议记录里都没有，不登记会在演进里显示成新增 |
-| 2026-12-30 | 4.2 私有类型的外层只从两条可靠线索推，推不出的按位置起名并登记 `enclosingTypes` | 真实文件验收发现 4.2 只记到模块；不处理会读不出 20 个类型、几百个重名类型互相覆盖。按「类型列表里的前一个」猜只对约八成，不采用 |
+| 2026-12-30 | 4.2 私有类型的外层依次从 `_symbolic` 符号、ObjC 运行时名、多层泛型参数取，都没有的按位置起名并登记 `enclosingTypes` | 真实文件验收发现 4.2 的记录只写到模块；不处理会读不出 20 个类型、几百个重名类型互相覆盖。按「类型列表里的前一个」猜只对约八成，不采用 |
 | 2026-12-30 | 泛型名字里 4.2 写法的追溯遵循在转写时去掉 | 新的 demangler 不认；10.14.4 的同一字段也没有这一段 |
 | 2026-12-30 | 真是顶层、但同模块重名的私有类，匿名上下文写上带 discriminator 的完整名字 | 真实文件有 3 对，如 TeaUI 的两个 `ConfigurableSingleton`；按名字存会互相覆盖 |
 | 2026-12-30 | 没有方法表另立一类 `virtualMethods`，`UnrecordedSwiftFacts` 的底层类型放宽到 `UInt32` | 3.0–4.0 的根类会把全部方法误标成 `final`；8 位已经用满 |
