@@ -1,3 +1,5 @@
+import MachOKit
+
 /// Rewrites the metadata of Swift 4.2.
 ///
 /// Contexts and types are rewritten. Protocols are only reserved where a
