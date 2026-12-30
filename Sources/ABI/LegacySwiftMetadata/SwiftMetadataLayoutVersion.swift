@@ -68,6 +68,20 @@ extension SwiftMetadataLayoutVersion {
         }
     }
 
+    /// The layout to take a file without any Swift metadata for, so that its
+    /// symbols get names readers know: a library of functions and constants
+    /// alone, as some overlays of the system are, has no Swift section at all.
+    ///
+    /// `nil` where the symbols need no other names, from Swift 4.2 on, and for
+    /// a file that cannot be rewritten: nothing in it says that it has such
+    /// symbols, so it is no error either.
+    static func forSymbolsWithoutMetadata(in machOFile: MachOFile) -> SwiftMetadataLayoutVersion? {
+        guard machOFile.header.cpuType == .x86_64, !machOFile.isLoadedFromDyldCache,
+              let compilerABIVersion = try? Self.compilerABIVersion(recordedIn: machOFile), [4, 5].contains(compilerABIVersion)
+        else { return nil }
+        return .v3_0
+    }
+
     /// The Swift compiler's ABI version as `machOFile` records it. The releases
     /// that share the ``v3_0`` layout differ in it, and in how they mangle.
     static func compilerABIVersion(recordedIn machOFile: MachOFile) throws -> UInt8 {

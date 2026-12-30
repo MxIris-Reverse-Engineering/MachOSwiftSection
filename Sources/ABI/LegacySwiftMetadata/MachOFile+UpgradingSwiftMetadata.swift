@@ -103,7 +103,9 @@ extension MachOFile {
     }
 
     /// This file with its Swift metadata in the Swift 5 layout: the file
-    /// itself when it already is or has none, a rewritten copy otherwise.
+    /// itself when it already is or has none, a rewritten copy otherwise. One
+    /// with none is rewritten too when a compiler before Swift 4.2 mangled its
+    /// symbols.
     ///
     /// The copy keeps the code and data where they are, so every function has
     /// the address it has in this file, and carries a `LC_UUID` of its own, so
@@ -135,7 +137,9 @@ extension MachOFile {
     /// As ``upgradingSwiftMetadata()``, asking `dependencies` for what other
     /// images' records say.
     func upgradingSwiftMetadata(dependencies: any LegacyDependencyProvider) throws -> MachOFile {
-        guard upgradedSwiftMetadataSource == nil, let layoutVersion = try swiftMetadataLayoutVersion, layoutVersion != .v5_0 else {
+        guard upgradedSwiftMetadataSource == nil,
+              let layoutVersion = try swiftMetadataLayoutVersion ?? SwiftMetadataLayoutVersion.forSymbolsWithoutMetadata(in: self), layoutVersion != .v5_0
+        else {
             return self
         }
         guard !isLoadedFromDyldCache else {
