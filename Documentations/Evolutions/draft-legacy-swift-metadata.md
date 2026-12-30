@@ -220,12 +220,15 @@ public struct UnrecordedSwiftFacts: OptionSet, Sendable, Hashable, Codable {
     public static let fieldTypes: Self
     /// The requirements of protocols.
     public static let protocolRequirements: Self
-    /// The `where` clauses on the associated types of protocols.
-    public static let associatedTypeConstraints: Self
+    /// The constraints of protocols besides the protocols they refine: a
+    /// superclass, and what is required of associated types.
+    public static let protocolConstraints: Self
     /// The types private types are nested in.
     public static let enclosingTypes: Self
     /// Which methods of a class can be overridden: its method table is missing.
     public static let virtualMethods: Self
+    /// The superclasses of some classes.
+    public static let superclasses: Self
 }
 
 /// Where a file with upgraded Swift metadata came from.
@@ -331,7 +334,7 @@ let machOFile = try MachOSource.file(path: path, architecture: .x86_64).load().u
    - 依赖：步骤 1
    - 行为：结构体、枚举、类的名字、父上下文、字段、父类、方法表读得出；C 导入类型只出现一次；泛型参数与 `where` 子句正确，嵌套泛型的层级不错位；C typedef 印成类型别名
    - 验收：读转写后的 10.14.3 CoreKnowledge → 54 个类型、0 失败，存储字段与 10.14.4 逐条一致
-   - 证据：待验证
+   - 证据：已完成。Ultra 上归档测试 12 条退出码 0：10.14.3 的 CoreKnowledge 54 个类型与全部存储字段和 10.14.4 逐条一致；53 个镜像 5,072 个类型 0 个读不出、名字两两不同；私有类型的外层与 10.14.4 一致，只有 BusinessChat 有查不到的。现编样本的测试在新 Mac 上退出码 0
 3. **4.2 的协议与遵循** —— `Swift4_2/` 的协议与遵循部分
    - 依赖：步骤 2
    - 行为：协议的继承、限于类、关联类型、要求种类正确；继承 ObjC 协议时不多写 `AnyObject`；只给取表函数的遵循指得到见证表
@@ -356,7 +359,7 @@ C1. **检查点：4.2 能用** —— 依赖：步骤 2–5
    - 依赖：步骤 5
    - 行为：没有重写表且有父类的类不标 `final` 也不写 `override`；没有父类的类照旧推断；5.x 的结果不变
    - 验收：10.14.3 的 `libswiftFoundation` 里，`_JSONReferencingEncoder` 与 `_PlistReferencingEncoder` 的 `canEncodeNewValue`（10.14.4 标 `override`）→ 不带 `final`；CoreKnowledge、`libswiftCore`、`libswiftFoundation` 里有父类的类没有推断出来的 `final` 成员
-   - 证据：待验证
+   - 证据：已完成。Ultra 上 `ArchivedSwift4_2FinalMemberTests` 通过：两个 `canEncodeNewValue` 在 10.14.4 是 `override`，在 10.14.3 不带 `final` 也不带 `override`；三个镜像里有父类的类没有推断出来的 `final` 成员。新 Mac 上相关 643 条测试退出码 0
 7. **演进与 diff 认得没有记录的信息** —— `SwiftDiffing`、`SwiftDiffableInterfaceBuilder.swift`
    - 依赖：步骤 6
    - 行为：任一侧没有记录遵循成员时，遵循成员的增减不算变化；泛型约束、字段类型、协议要求同理；两侧都有记录时结果与现在相同；旧格式版本的快照被拒绝
@@ -438,4 +441,7 @@ C3. **检查点：从 10.12 起连成一条线** —— 依赖：步骤 7、9–
 | 2026-12-30 | 符号改写覆盖 3.0–4.0，不只 3.x；4.0 的访问器写法在转写时换，不改上游 demangler | 约 16% 的 4.0 符号现在解不了 |
 | 2026-12-30 | 第 6 步的验收从 CoreKnowledge 换成 `libswiftFoundation` | CoreKnowledge 的成员在两个版本里都没有符号，改不改都会通过，证明不了什么 |
 | 2026-12-30 | 能不能推断 `final` 由 `SwiftInspection` 的一个函数决定，声明模型与 dump 都问它 | 两条路径各写一份容易不一致；`SwiftInspection` 是它们共用的最低一层 |
+| 2026-12-30 | 泛型约束里的关联类型写上所属协议，与 5.0 编译器一致 | 中途审查发现；不写的话同一条件遵循在 10.14.3 与 10.14.4 的键不同，演进会报成一删一增 |
+| 2026-12-30 | `associatedTypeConstraints` 改成 `protocolConstraints`，连协议的父类约束一起算 | 4.2 编译器从不写协议的父类（源码里是 FIXME），`P: Base` 只剩 `P: AnyObject` |
+| 2026-12-30 | 加一类 `superclasses`：个别类的父类读不出 | 只在坏文件上出现；不登记会把重写误标成 `final` |
 | 2026-12-30 | `materializeForSet` 要求的符号写成 `modify` 的名字（`vMTq`），不只换后缀 | 现有代码不认识这种访问器，会把可写属性印成存储属性；与记录种类换成 `modify` 一致 |

@@ -416,9 +416,10 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <span class="token-keyword">public static let</span> genericRequirements: <span class="token-type">Self</span>
     <span class="token-keyword">public static let</span> fieldTypes: <span class="token-type">Self</span>
     <span class="token-keyword">public static let</span> protocolRequirements: <span class="token-type">Self</span>
-    <span class="token-keyword">public static let</span> associatedTypeConstraints: <span class="token-type">Self</span>
+    <span class="token-keyword">public static let</span> protocolConstraints: <span class="token-type">Self</span>
     <span class="token-keyword">public static let</span> enclosingTypes: <span class="token-type">Self</span>
     <span class="token-keyword">public static let</span> virtualMethods: <span class="token-type">Self</span>
+    <span class="token-keyword">public static let</span> superclasses: <span class="token-type">Self</span>
 }
 
 <span class="token-comment">/// Where a file with upgraded Swift metadata came from.</span>
@@ -558,7 +559,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>23 条，最近一条：能不能推断 final 由 SwiftInspection 的一个函数决定</summary>
+    <summary>26 条，最近一条：加一类 superclasses，父类读不出时不推断 final</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -587,6 +588,9 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
           <tr><td class="numeric">2026-12-30</td><td>符号改写覆盖 3.0–4.0，不只 3.x；不改上游 demangler</td><td>约 16% 的 4.0 符号现在解不了</td></tr>
           <tr><td class="numeric">2026-12-30</td><td>第 6 步的验收换成 <code>libswiftFoundation</code></td><td>CoreKnowledge 的成员没有符号，证明不了什么</td></tr>
           <tr><td class="numeric">2026-12-30</td><td>能不能推断 <code>final</code> 由 <code>SwiftInspection</code> 的一个函数决定</td><td>声明模型与 dump 不会各说各话</td></tr>
+          <tr><td class="numeric">2026-12-30</td><td>泛型约束里的关联类型写上所属协议</td><td>与 5.0 编译器一致，否则演进会报成一删一增</td></tr>
+          <tr><td class="numeric">2026-12-30</td><td><code>associatedTypeConstraints</code> 改成 <code>protocolConstraints</code></td><td>4.2 编译器也不写协议的父类约束</td></tr>
+          <tr><td class="numeric">2026-12-30</td><td>加一类 <code>superclasses</code></td><td>父类读不出时不误标 <code>final</code></td></tr>
         </tbody>
       </table>
       </div>
