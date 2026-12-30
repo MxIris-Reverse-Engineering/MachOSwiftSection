@@ -39,6 +39,14 @@ public struct ABIUnrecordedFacts: OptionSet, Sendable, Hashable {
     /// Which methods override one of a superclass. No record holds `override`
     /// or `final`; what does take part is ``namesInMethodTables``.
     public static let methodOverrides = Self(rawValue: 1 << 8)
+    /// Which conformances Swift 5 counts as retroactive, in the keys of
+    /// conformances and in the types that spell those of their arguments. See
+    /// ``ABIKey/withoutRetroactiveConformances``.
+    public static let retroactiveConformances = Self(rawValue: 1 << 9)
+    /// The names of some requirements of protocols. The requirements are there,
+    /// as the slots of the witness table they take (`pwtslot:`). See
+    /// ``ContainerSnapshot/namedRequirements``.
+    public static let requirementNames = Self(rawValue: 1 << 10)
 }
 
 extension ABIUnrecordedFacts {
@@ -61,6 +69,8 @@ extension ABIUnrecordedFacts {
         (.protocolRequirements, "the requirements of protocols"),
         (.conformanceWitnesses, "which members implement a conformance"),
         (.namesInMethodTables, "the names in the method tables of classes"),
+        (.requirementNames, "the names of some protocol requirements"),
+        (.retroactiveConformances, "which conformances Swift 5 counts as retroactive"),
     ]
 
     /// These facts as they complete "does not record …": `a, b or c`. `nil`
@@ -84,6 +94,8 @@ extension ABIUnrecordedFacts: Codable {
         (.enclosingTypes, "enclosingTypes"),
         (.virtualMethods, "virtualMethods"),
         (.methodOverrides, "methodOverrides"),
+        (.retroactiveConformances, "retroactiveConformances"),
+        (.requirementNames, "requirementNames"),
     ]
 
     public init(from decoder: any Decoder) throws {

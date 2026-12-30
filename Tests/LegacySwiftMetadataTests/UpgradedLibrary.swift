@@ -20,9 +20,10 @@ extension UnrecordedSwiftFacts {
     // go on meaning the same.
 
     /// What no file of Swift 4.2 says, whatever is in it: which methods
-    /// override one, and what protocols ask for besides the protocols they
-    /// refine.
-    static let everySwift4_2File = Self(rawValue: 1 << 0 | 1 << 5)
+    /// override one, what protocols ask for besides the protocols they
+    /// refine, which conformances Swift 5 counts as retroactive, and the names
+    /// of some protocol requirements.
+    static let everySwift4_2File = Self(rawValue: 1 << 0 | 1 << 5 | 1 << 9 | 1 << 10)
     static let someSuperclasses = Self(rawValue: 1 << 8)
     static let someGenericRequirements = Self(rawValue: 1 << 2)
 }

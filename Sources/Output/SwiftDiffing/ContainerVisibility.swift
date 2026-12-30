@@ -17,6 +17,10 @@ import SwiftInspection
 ///   key either. ``ContainerKeyAlignment`` matches what it can; among several
 ///   containers that may be one another, nothing tells which is which. One
 ///   that no container of the other version can be is missing there.
+/// - Whether a conformance is retroactive is part of its key, and not every
+///   version says so as the later ones do. ``ContainerKeyAlignment`` matches
+///   these: a type conforms to a protocol once under one clause, so there are
+///   never several.
 struct ContainerVisibility {
     let versions: [VersionVisibility]
     private let keyAlignment: ContainerKeyAlignment
@@ -26,6 +30,7 @@ struct ContainerVisibility {
     /// says everything about.
     private let memberVisibilities: [MemberVisibility]
     private let hasUnrecordedFacts: Bool
+    private let hasUnrecordedRequirementNames: Bool
 
     /// `snapshots` have their keys aligned by `keyAlignment` already.
     init(of snapshots: [ABISnapshot], keyAlignment: ContainerKeyAlignment) {
@@ -35,6 +40,7 @@ struct ContainerVisibility {
         typePlacement = versions.contains { $0.unrecordedFacts.contains(.enclosingTypes) } ? TypePlacement(typesByVersion: snapshots.map(\.types)) : nil
         memberVisibilities = versions.map { $0.ofMembers(in: nil) }
         hasUnrecordedFacts = versions.contains { !$0.unrecordedFacts.isEmpty }
+        hasUnrecordedRequirementNames = versions.contains { $0.unrecordedFacts.contains(.requirementNames) }
     }
 
     /// Whether a container may be missing from the version and still exist.
@@ -73,7 +79,13 @@ struct ContainerVisibility {
     /// `perVersion`; of the globals without one.
     func ofMembers(in perVersion: [ContainerSnapshot?]? = nil) -> [MemberVisibility] {
         guard hasUnrecordedFacts, let perVersion else { return memberVisibilities }
-        return zip(versions, perVersion).map { version, container in version.ofMembers(in: container) }
+        return zip(versions, perVersion).map { version, container in
+            var visibility = version.ofMembers(in: container)
+            if hasUnrecordedRequirementNames, let container, container.kind == .protocol {
+                visibility.requirementSlots = RequirementSlots(of: container, recordsNames: !version.unrecordedFacts.contains(.requirementNames))
+            }
+            return visibility
+        }
     }
 }
 

@@ -36,6 +36,16 @@ private func typeContainer(_ mangledName: String, members: [MemberRecord] = []) 
     ContainerSnapshot(key: .mangled(mangledName), name: mangledName, kind: .type, members: members)
 }
 
+/// A protocol, with its requirements that have a name beside its records.
+private func protocolContainer(_ name: String = "Sketch", members: [MemberRecord] = [], named namedRequirements: [NamedRequirement]? = nil) -> ContainerSnapshot {
+    ContainerSnapshot(key: .printed(name), name: name, kind: .protocol, members: members, namedRequirements: namedRequirements)
+}
+
+/// A requirement without a name.
+private func slot(_ pwtOffset: Int, _ kindToken: String = "method") -> MemberRecord {
+    .makeProtocolRequirement(pwtOffset: pwtOffset, kindToken: kindToken, isInstance: kindToken == "method", isAsync: false, hasDefaultImplementation: false)
+}
+
 /// An extension of a struct, keyed as the freeze keys one. The clause is its
 /// text, or the mangling of its generic signature.
 private func extensionContainer(
@@ -43,6 +53,7 @@ private func extensionContainer(
     protocolName: String? = nil,
     whereClause: String? = nil,
     mangledWhereClause: String? = nil,
+    isRetroactive: Bool = false,
     members: [MemberRecord] = []
 ) -> ContainerSnapshot {
     ContainerSnapshot(
@@ -51,13 +62,23 @@ private func extensionContainer(
             targetSortKey: ABIKey.mangled(mangledTypeName).sortKey,
             protocolSortKey: protocolName.map { ABIKey.mangled($0).sortKey },
             whereSortKey: whereClause.map { ABIKey.printed($0).sortKey } ?? mangledWhereClause.map { ABIKey.mangled($0).sortKey },
-            isRetroactive: false
+            isRetroactive: isRetroactive
         ),
-        name: [mangledTypeName, protocolName, whereClause ?? mangledWhereClause].compactMap { $0 }.joined(separator: " "),
+        name: [mangledTypeName, protocolName, whereClause ?? mangledWhereClause, isRetroactive ? "(retroactive)" : nil].compactMap { $0 }.joined(separator: " "),
         kind: protocolName == nil ? .typeExtension : .conformanceExtension,
         members: members
     )
 }
+
+/// `TeaUI.SegmentedControl<StocksCore.ChartRange>`, as macOS 10.14.4 spells it
+/// and as 10.14.3 does.
+private let controlWithConformance = "5TeaUI16SegmentedControlCy10StocksCore10ChartRangeOAfA0cD11SegmentType0eB0yHCg_G"
+private let control = "5TeaUI16SegmentedControlCy10StocksCore10ChartRangeOG"
+
+/// `NewsFeed.ImageHeadlineViewLayout.chinRoundedCorners.getter`, of a type with
+/// a conformance `NewsFeed` declares.
+private let getterWithConformance = "_$s8NewsFeed23ImageHeadlineViewLayoutV18chinRoundedCorners11TeaTemplate0F4ItemCySo12UIRectCornerVAiE0F12ValueLiteralAAyHCg_Gvg"
+private let getter = "_$s8NewsFeed23ImageHeadlineViewLayoutV18chinRoundedCorners11TeaTemplate0F4ItemCySo12UIRectCornerVGvg"
 
 private func evolution(_ snapshots: [ABISnapshot]) throws -> ABIEvolution {
     try ABIEvolutionBuilder().evolution(
@@ -380,6 +401,233 @@ struct ABIUnrecordedFactsDiffTests {
         #expect(diff.unobservableDeclarations?.map(\.side).sorted { $0.rawValue < $1.rawValue } == [.new, .new, .old])
     }
 
+    // MARK: Retroactive conformances
+
+    /// `NSAttributedStringKey: Hashable`, with a compiler that takes it for
+    /// retroactive and one that does not.
+    private func hashableKey(isRetroactive: Bool, members: [MemberRecord] = []) -> ContainerSnapshot {
+        extensionContainer(of: "So21NSAttributedStringKeya", protocolName: "SH", isRetroactive: isRetroactive, members: members)
+    }
+
+    @Test("A conformance that is retroactive to one side alone is one conformance, compared as such", arguments: [true, false])
+    func conformancesWithoutRetroactiveMark(isOldVersionIncomplete: Bool) throws {
+        func diff(oldMembers: [MemberRecord], newMembers: [MemberRecord], _ unrecordedFacts: ABIUnrecordedFacts) throws -> ABIDiff {
+            try checkedDiff(
+                old: ABISnapshot(
+                    conformanceExtensions: [hashableKey(isRetroactive: !isOldVersionIncomplete, members: oldMembers)],
+                    unrecordedFacts: isOldVersionIncomplete ? unrecordedFacts : []
+                ),
+                new: ABISnapshot(
+                    conformanceExtensions: [hashableKey(isRetroactive: isOldVersionIncomplete, members: newMembers)],
+                    unrecordedFacts: isOldVersionIncomplete ? [] : unrecordedFacts
+                )
+            )
+        }
+        let unchangedDiff = try diff(oldMembers: [member("hash")], newMembers: [member("hash")], .retroactiveConformances)
+        #expect(unchangedDiff.isEmpty)
+        #expect(unchangedDiff.unobservableDeclarations == nil)
+
+        // It goes by the key and the name of the side that says.
+        let changedDiff = try diff(oldMembers: [member("hash")], newMembers: [member("hash"), member("rawValue")], .retroactiveConformances)
+        #expect(changedDiff.conformanceExtensions.map(\.status) == [.modified])
+        #expect(changedDiff.conformanceExtensions.map(\.key) == [hashableKey(isRetroactive: true).key])
+        #expect(changedDiff.conformanceExtensions.map(\.name) == [hashableKey(isRetroactive: true).name])
+        #expect(changedDiff.conformanceExtensions.flatMap(\.memberChanges).map(\.key) == [.printed("rawValue")])
+
+        #expect(try Set(diff(oldMembers: [], newMembers: [], []).conformanceExtensions.map(\.status)) == [.added, .removed])
+    }
+
+    @Test("A retroactive conformance only one side has is a change", arguments: [.retroactiveConformances, [.retroactiveConformances, .genericRequirements]] as [ABIUnrecordedFacts])
+    func retroactiveConformancesOfOneSide(unrecordedFacts: ABIUnrecordedFacts) throws {
+        let diff = try checkedDiff(
+            old: ABISnapshot(conformanceExtensions: [
+                extensionContainer(of: "7Drawing5StoreV", protocolName: "SQ", isRetroactive: true),
+                extensionContainer(of: "7Drawing5PointV", protocolName: "SQ", isRetroactive: true),
+            ], unrecordedFacts: unrecordedFacts),
+            new: ABISnapshot(conformanceExtensions: [
+                // The same with a mark, another protocol, and another type.
+                extensionContainer(of: "7Drawing5StoreV", protocolName: "SQ", isRetroactive: true),
+                extensionContainer(of: "7Drawing5StoreV", protocolName: "SH", isRetroactive: true),
+                extensionContainer(of: "7Drawing5ShapeV", protocolName: "SQ", isRetroactive: true),
+            ])
+        )
+        #expect(diff.conformanceExtensions.map { "\($0.name) \($0.status)" }.sorted() == [
+            "7Drawing5PointV SQ (retroactive) removed",
+            "7Drawing5ShapeV SQ (retroactive) added",
+            "7Drawing5StoreV SH (retroactive) added",
+        ])
+        #expect(diff.unobservableDeclarations == nil)
+    }
+
+    @Test("A conformance can lack both its clause and the mark; a clause both sides have still tells two apart")
+    func conformancesWithoutClausesAndRetroactiveMarks() throws {
+        func store(_ mangledWhereClause: String?, isRetroactive: Bool, _ unrecordedFacts: ABIUnrecordedFacts = []) -> ABISnapshot {
+            ABISnapshot(
+                conformanceExtensions: [extensionContainer(of: "Sa", protocolName: "SQ", mangledWhereClause: mangledWhereClause, isRetroactive: isRetroactive)],
+                unrecordedFacts: unrecordedFacts
+            )
+        }
+        let current = store("SQRzSLRzl", isRetroactive: true)
+        for mangledWhereClause in [nil, "SQRzl", "SQRzSLRzl"] {
+            #expect(try checkedDiff(old: store(mangledWhereClause, isRetroactive: false, [.genericRequirements, .retroactiveConformances]), new: current).isEmpty)
+        }
+        #expect(try checkedDiff(old: store("SHRzl", isRetroactive: false, [.genericRequirements, .retroactiveConformances]), new: current).conformanceExtensions.count == 2)
+        #expect(try checkedDiff(old: store("SQRzl", isRetroactive: false, .retroactiveConformances), new: current).conformanceExtensions.count == 2)
+    }
+
+    @Test("A name is compared without the retroactive conformances it spells", arguments: [
+        (controlWithConformance, control),
+        ("Say\(controlWithConformance)G", "Say\(control)G"),
+        (getterWithConformance, getter),
+        (control, control),
+        (getter, getter),
+        // The letters alone are no conformance.
+        ("7Drawing3HCgV", "7Drawing3HCgV"),
+    ])
+    func namesWithoutRetroactiveConformances(mangledName: String, expectedMangledName: String) {
+        #expect(ABIKey.mangled(mangledName).withoutRetroactiveConformances == .mangled(expectedMangledName))
+    }
+
+    private func typed(_ identity: String, _ mangledTypeName: String) -> MemberRecord {
+        MemberRecord(identityKey: .printed(identity), payloadKey: .mangled(mangledTypeName), kind: .field, signature: identity)
+    }
+
+    @Test("A stored property whose type differs in a retroactive conformance alone has not changed", arguments: [true, false])
+    func fieldsWithRetroactiveConformances(isOldVersionIncomplete: Bool) throws {
+        func diff(_ oldTypeName: String, _ newTypeName: String, _ unrecordedFacts: ABIUnrecordedFacts = .retroactiveConformances) throws -> ABIDiff {
+            try checkedDiff(
+                old: ABISnapshot(types: [container("Picker", members: [typed("field:control", oldTypeName)])], unrecordedFacts: isOldVersionIncomplete ? unrecordedFacts : []),
+                new: ABISnapshot(types: [container("Picker", members: [typed("field:control", newTypeName)])], unrecordedFacts: isOldVersionIncomplete ? [] : unrecordedFacts)
+            )
+        }
+        #expect(try diff(control, controlWithConformance).isEmpty)
+        #expect(try diff(controlWithConformance, control).isEmpty)
+        // An optional one is another type, and between versions that say which
+        // conformances are retroactive so is this one.
+        #expect(try diff(control, controlWithConformance + "Sg").types.flatMap(\.memberChanges).map(\.status) == [.modified])
+        #expect(try diff(control, controlWithConformance, []).types.flatMap(\.memberChanges).map(\.status) == [.modified])
+    }
+
+    /// `StocksCore.HeadlineCondition.hasNoThumbnail` of macOS 10.14.4: the same
+    /// text, but the cases before it are others.
+    @Test("A case with another number has changed, whatever else the version does not say")
+    func casesWithOtherNumbers() throws {
+        func condition(_ payload: String, _ unrecordedFacts: ABIUnrecordedFacts = []) -> ABISnapshot {
+            ABISnapshot(types: [container("Condition", members: [member("case:hasNoThumbnail", payload: payload, kind: .enumCase)])], unrecordedFacts: unrecordedFacts)
+        }
+        let diff = try checkedDiff(old: condition("tag:3|", .retroactiveConformances), new: condition("tag:4|"))
+        #expect(diff.types.flatMap(\.memberChanges).map(\.status) == [.modified])
+    }
+
+    private func property(_ mangledName: String, accessors: String = "get") -> MemberRecord {
+        MemberRecord(
+            identityKey: .mangled(mangledName),
+            payloadKey: .printed(ABIKey.mangled(mangledName).sortKey + "|acc:" + accessors),
+            kind: .variable,
+            signature: "chinRoundedCorners",
+            isExported: true
+        )
+    }
+
+    @Test("A member whose name differs in a retroactive conformance alone is one member", arguments: [true, false])
+    func membersWithRetroactiveConformances(isOldVersionIncomplete: Bool) throws {
+        func diff(_ old: MemberRecord, _ new: MemberRecord, _ unrecordedFacts: ABIUnrecordedFacts = .retroactiveConformances) throws -> ABIDiff {
+            try checkedDiff(
+                old: ABISnapshot(types: [container("Layout", members: [old])], unrecordedFacts: isOldVersionIncomplete ? unrecordedFacts : []),
+                new: ABISnapshot(types: [container("Layout", members: [new])], unrecordedFacts: isOldVersionIncomplete ? [] : unrecordedFacts)
+            )
+        }
+        let old = property(isOldVersionIncomplete ? getter : getterWithConformance)
+        let new = property(isOldVersionIncomplete ? getterWithConformance : getter)
+        #expect(try diff(old, new).isEmpty)
+        #expect(try Set(diff(old, new, []).types.flatMap(\.memberChanges).map(\.status)) == [.added, .removed])
+
+        let settable = property(isOldVersionIncomplete ? getterWithConformance : getter, accessors: "get,set")
+        let changes = try diff(old, settable).types.flatMap(\.memberChanges)
+        #expect(changes.map(\.status) == [.modified])
+        #expect(changes.map(\.key) == [.mangled(getterWithConformance)])
+    }
+
+    // MARK: Requirements without names
+
+    /// Refines a protocol, and requires `draw()` and `color` with a getter and
+    /// a setter: without the names, and with them.
+    private static let unnamedRequirements = [slot(8, "baseProtocol"), slot(16), slot(24, "getter"), slot(32, "setter")]
+    private static let namedMembers = [member("draw"), member("color", kind: .variable)]
+    private static let namedRequirements = [
+        NamedRequirement(pwtOffset: 8),
+        NamedRequirement(pwtOffset: 16, memberKey: .printed("draw")),
+        NamedRequirement(pwtOffset: 24, memberKey: .printed("color")),
+        NamedRequirement(pwtOffset: 32, memberKey: .printed("color")),
+    ]
+
+    @Test("Requirements with a name on one side and none on the other are in the same places, so none has gone or come", arguments: [true, false])
+    func requirementsWithoutNames(isOldVersionIncomplete: Bool) throws {
+        func diff(_ unrecordedFacts: ABIUnrecordedFacts) throws -> ABIDiff {
+            let unnamed = ABISnapshot(protocols: [protocolContainer(members: Self.unnamedRequirements)], unrecordedFacts: unrecordedFacts)
+            let named = ABISnapshot(protocols: [protocolContainer(members: Self.namedMembers, named: Self.namedRequirements)])
+            return try checkedDiff(old: isOldVersionIncomplete ? unnamed : named, new: isOldVersionIncomplete ? named : unnamed)
+        }
+        let incompleteDiff = try diff(.requirementNames)
+        #expect(incompleteDiff.isEmpty)
+        #expect(!incompleteDiff.hasBreakingChange)
+        let unobservableDeclarations = try #require(incompleteDiff.unobservableDeclarations)
+        #expect(unobservableDeclarations.allSatisfy { $0.unrecordedFacts == .requirementNames })
+        let sideWithNames: UnobservableDeclaration.Side = isOldVersionIncomplete ? .new : .old
+        #expect(Set(unobservableDeclarations.filter { $0.side == sideWithNames }.map(\.key)) == Set(Self.unnamedRequirements.map(\.identityKey)))
+        #expect(Set(unobservableDeclarations.filter { $0.side != sideWithNames }.map(\.key)) == [.printed("draw"), .printed("color")])
+
+        // Two later versions, one of them stripped, are compared as before.
+        let recordedDiff = try diff([])
+        #expect(recordedDiff.protocols.flatMap(\.memberChanges).count == 6)
+        #expect(recordedDiff.unobservableDeclarations == nil)
+    }
+
+    @Test("A requirement in a place the other side's witness table does not have is a change")
+    func requirementsInOtherPlaces() throws {
+        let lostDiff = try checkedDiff(
+            old: ABISnapshot(protocols: [protocolContainer(members: [slot(8), slot(16)])], unrecordedFacts: .requirementNames),
+            new: ABISnapshot(protocols: [protocolContainer(members: [member("draw")], named: [NamedRequirement(pwtOffset: 8, memberKey: .printed("draw"))])])
+        )
+        #expect(lostDiff.protocols.flatMap(\.memberChanges).map { "\($0.key.sortKey) \($0.status)" } == ["1:pwtslot:16 removed"])
+        #expect(Set(signatures(lostDiff)) == [slot(8).signature, "draw"])
+
+        let gainedDiff = try checkedDiff(
+            old: ABISnapshot(protocols: [protocolContainer(members: [slot(8)])], unrecordedFacts: .requirementNames),
+            new: ABISnapshot(protocols: [protocolContainer(members: [member("draw"), member("fill")], named: [
+                NamedRequirement(pwtOffset: 8, memberKey: .printed("draw")),
+                NamedRequirement(pwtOffset: 16, memberKey: .printed("fill")),
+            ])])
+        )
+        #expect(gainedDiff.protocols.flatMap(\.memberChanges).map { "\($0.key.sortKey) \($0.status)" } == ["1:fill added"])
+        #expect(Set(signatures(gainedDiff)) == [slot(8).signature, "draw"])
+    }
+
+    /// `StocksUI.TickerBlueprintModifierFactoryType` from macOS 10.14.3 to
+    /// 10.14.4.
+    @Test("A requirement without a name on both sides that is of another kind has changed")
+    func requirementsOfOtherKinds() throws {
+        let diff = try checkedDiff(
+            old: ABISnapshot(protocols: [protocolContainer(members: [slot(8, "associatedTypeAccessFunction")])], unrecordedFacts: .requirementNames),
+            new: ABISnapshot(protocols: [protocolContainer(members: [slot(8, "associatedConformanceAccessFunction")])])
+        )
+        #expect(diff.protocols.flatMap(\.memberChanges).map(\.status) == [.modified])
+        #expect(diff.unobservableDeclarations == nil)
+    }
+
+    @Test("A requirement with a name on both sides is told by it, wherever it is")
+    func requirementsWithNames() throws {
+        func sketch(_ memberName: String, _ unrecordedFacts: ABIUnrecordedFacts = []) -> ABISnapshot {
+            ABISnapshot(
+                protocols: [protocolContainer(members: [member(memberName)], named: [NamedRequirement(pwtOffset: 8, memberKey: .printed(memberName))])],
+                unrecordedFacts: unrecordedFacts
+            )
+        }
+        let diff = try checkedDiff(old: sketch("draw", .requirementNames), new: sketch("fill"))
+        #expect(diff.protocols.flatMap(\.memberChanges).map { "\($0.key.sortKey) \($0.status)" } == ["1:draw removed", "1:fill added"])
+        #expect(diff.unobservableDeclarations == nil)
+    }
+
     // MARK: Private types without surroundings
 
     /// `Tea.(CodingKeys in $1a2b3c)`, and `Tea.Seal.(CodingKeys in _0123…)`.
@@ -459,6 +707,29 @@ struct ABIUnrecordedFactsDiffTests {
 
         Not observable on the old side — its Swift metadata does not record which members implement a conformance, so these are neither removed nor added:
           equals
+        """)
+    }
+
+    @Test("The diff report says what conformances and requirements are compared without")
+    func reportOfRequirements() throws {
+        let diff = try checkedDiff(
+            old: ABISnapshot(
+                protocols: [protocolContainer(members: [slot(8, "baseProtocol")])],
+                conformanceExtensions: [hashableKey(isRetroactive: false)],
+                unrecordedFacts: [.requirementNames, .retroactiveConformances]
+            ),
+            new: ABISnapshot(
+                protocols: [protocolContainer(named: [NamedRequirement(pwtOffset: 8)])],
+                conformanceExtensions: [hashableKey(isRetroactive: true)]
+            )
+        )
+        #expect(ABIDiffReporter().report(diff) == """
+        No ABI changes.
+
+        The Swift metadata of the old side does not record the names of some protocol requirements or which conformances Swift 5 counts as retroactive; a difference that comes from that alone is not a change.
+
+        Not observable on the new side — it has a requirement in the same place of the witness table, and whether it is this one takes the names of both, which are not recorded, so these are neither removed nor added:
+          \(slot(8, "baseProtocol").signature)
         """)
     }
 
@@ -592,6 +863,88 @@ struct ABIUnrecordedFactsEvolutionTests {
         #expect(result.typeExtensions.map(\.presenceStates) == [nil, [.present, .absent, .unobservable]])
     }
 
+    @Test("A conformance several versions do not say everything about has the key of the first that does", arguments: [
+        // Swift 4.0, 4.2, 5.0 and 5.1: with the clause from 4.2 on, and with
+        // the mark from 5.0 on.
+        ["SQRzl", "SQRzl"],
+        // The first two say the same.
+        [nil, nil],
+        [nil, "SQRzl"],
+    ] as [[String?]])
+    func retroactiveMarkAfterClause(mangledWhereClauses: [String?]) throws {
+        func array(_ mangledWhereClause: String?, isRetroactive: Bool, _ unrecordedFacts: ABIUnrecordedFacts = []) -> ABISnapshot {
+            ABISnapshot(
+                conformanceExtensions: [extensionContainer(of: "Sa", protocolName: "SQ", mangledWhereClause: mangledWhereClause, isRetroactive: isRetroactive)],
+                unrecordedFacts: unrecordedFacts
+            )
+        }
+        let versions = [
+            array(mangledWhereClauses[0], isRetroactive: false, [.genericRequirements, .retroactiveConformances]),
+            array(mangledWhereClauses[1], isRetroactive: false, .retroactiveConformances),
+            array(mangledWhereClauses[1], isRetroactive: true),
+            array(mangledWhereClauses[1], isRetroactive: true),
+        ]
+        #expect(try evolution(versions).isEmpty)
+        let keyAlignment = ContainerKeyAlignment(of: versions.map { [$0] })
+        let keys = versions.enumerated().map { versionIndex, version in
+            keyAlignment.key(for: version.conformanceExtensions[0].key, inVersionAt: versionIndex)
+        }
+        #expect(Set(keys) == [versions[3].conformanceExtensions[0].key])
+    }
+
+    @Test("A conformance that stops being retroactive between later versions is a change there, whatever an older version lacks")
+    func retroactiveMarkChangeBetweenRecordedVersions() throws {
+        func version(isRetroactive: Bool, _ unrecordedFacts: ABIUnrecordedFacts = []) -> ABISnapshot {
+            ABISnapshot(
+                conformanceExtensions: [extensionContainer(of: "7Drawing5StoreV", protocolName: "SQ", isRetroactive: isRetroactive)],
+                unrecordedFacts: unrecordedFacts
+            )
+        }
+        let result = try evolution([version(isRetroactive: false, .retroactiveConformances), version(isRetroactive: true), version(isRetroactive: false)])
+        #expect(result.conformanceExtensions.map(\.presence) == [[false, false, true], [true, true, false]])
+        #expect(result.conformanceExtensions.map(\.events) == [
+            [LineageEvent(versionIndex: 2, status: .added)],
+            [LineageEvent(versionIndex: 2, status: .removed)],
+        ])
+        #expect(result.conformanceExtensions.map(\.presenceStates) == [nil, nil])
+    }
+
+    /// `Set` of a type whose `Hashable` conformance is retroactive.
+    @Test("What a type spells of retroactive conformances is a change only between versions that say which are")
+    func retroactiveConformancesInTypes() throws {
+        let setWithConformance = "Shy7Drawing4NameVACSH6OthersyHCg_G"
+        let set = "Shy7Drawing4NameVG"
+        func store(_ mangledTypeName: String, _ unrecordedFacts: ABIUnrecordedFacts = []) -> ABISnapshot {
+            let record = MemberRecord(identityKey: .printed("field:names"), payloadKey: .mangled(mangledTypeName), kind: .field, signature: "names")
+            return ABISnapshot(types: [container("Store", members: [record])], unrecordedFacts: unrecordedFacts)
+        }
+        #expect(try evolution([store(set, .retroactiveConformances), store(set, .retroactiveConformances), store(setWithConformance), store(setWithConformance)]).isEmpty)
+        let changed = try evolution([store(set, .retroactiveConformances), store(setWithConformance), store(set)])
+        #expect(changed.types.flatMap(\.memberLineages).flatMap(\.events).map(\.versionIndex) == [2])
+    }
+
+    @Test("A requirement goes by its place in the versions without its name and by the name in the others, and neither has come or gone")
+    func requirementNames() throws {
+        let unnamed = ABISnapshot(protocols: [protocolContainer(members: [slot(8)])], unrecordedFacts: .requirementNames)
+        let named = ABISnapshot(protocols: [protocolContainer(members: [member("draw")], named: [NamedRequirement(pwtOffset: 8, memberKey: .printed("draw"))])])
+        let result = try evolution([unnamed, unnamed, named, named])
+        let lineages = result.protocols.flatMap(\.memberLineages)
+        #expect(lineages.map(\.key) == [.printed("draw"), slot(8).identityKey])
+        #expect(lineages.allSatisfy(\.events.isEmpty))
+        #expect(lineages.map(\.presenceStates) == [
+            [.unobservable, .unobservable, .present, .present],
+            [.present, .present, .unobservable, .unobservable],
+        ])
+
+        // A version that shows the place again shows what is inferred between.
+        let surrounded = try evolution([unnamed, named, unnamed]).protocols.flatMap(\.memberLineages)
+        #expect(surrounded.map(\.presenceStates) == [
+            [.unobservable, .present, .unobservable],
+            [.present, .inferredPresent, .present],
+        ])
+        #expect(surrounded.allSatisfy(\.events.isEmpty))
+    }
+
     @Test("The images of one version lack what any of them does not record")
     func imageGroups() throws {
         func image(_ name: String, _ snapshot: ABISnapshot) -> ABIImageSnapshot {
@@ -633,18 +986,19 @@ struct ABIUnrecordedFactsPersistenceTests {
     func roundTrip() throws {
         let snapshot = ABISnapshot(
             types: [container("Vector", members: [member("field:x", kind: .field, hasUnrecordedType: true), member("resume", isNamedOnlyByMethodDescriptor: true)], hasUnrecordedFields: true)],
-            unrecordedFacts: [.fieldTypes, .superclasses]
+            protocols: [protocolContainer(members: [member("draw")], named: [NamedRequirement(pwtOffset: 8), NamedRequirement(pwtOffset: 16, memberKey: .printed("draw"))])],
+            unrecordedFacts: [.fieldTypes, .superclasses, .retroactiveConformances, .requirementNames]
         )
         let data = try ABISnapshotDocument(snapshot: snapshot).encoded()
         #expect(try ABISnapshotDocument.decode(from: data).snapshot == snapshot)
         let jsonObject = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
         let snapshotObject = try #require(jsonObject["snapshot"] as? [String: Any])
-        #expect(snapshotObject["unrecordedFacts"] as? [String] == ["superclasses", "fieldTypes"])
+        #expect(snapshotObject["unrecordedFacts"] as? [String] == ["superclasses", "fieldTypes", "retroactiveConformances", "requirementNames"])
     }
 
     @Test("Every kind of fact has a name")
     func names() throws {
-        for bit in 0 ..< 9 {
+        for bit in 0 ..< 11 {
             let fact = ABIUnrecordedFacts(rawValue: 1 << bit)
             let decoded = try JSONDecoder().decode(ABIUnrecordedFacts.self, from: JSONEncoder().encode(fact))
             #expect(decoded == fact)

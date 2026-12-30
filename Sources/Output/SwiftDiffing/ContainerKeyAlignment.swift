@@ -1,33 +1,43 @@
 @_spi(Internals) import Demangling
 import Foundation
 
-/// Gives the containers of versions that do not record every `where` clause
-/// the keys the same declarations have in the other versions (evolution
+/// Gives the containers of versions that do not record everything the keys are
+/// made of the keys the same declarations have in the other versions (evolution
 /// proposal `legacy-swift-metadata`).
 ///
-/// A `where` clause is part of two keys: an extension container's own, and
-/// that of a type declared in a constrained extension. With the clause or some
-/// of its constraints missing, the declaration would read as removed and added
-/// again in the first version that records them.
+/// - A `where` clause is part of two keys: an extension container's own, and
+///   that of a type declared in a constrained extension.
+/// - Whether a conformance is retroactive is part of its key.
+///
+/// With the clause, some of its constraints or that mark missing, the
+/// declaration would read as removed and added again in the first version that
+/// records them.
 ///
 /// The keys of two versions are compared among those that differ in nothing
-/// but the clause:
+/// else:
 ///
 /// - A key both have is one container, and has nothing to do with the others.
 /// - A container of a version without all clauses may be one of the other
 ///   version if its constraints are among that one's. It cannot be one that
 ///   lacks a constraint it has: that one is another declaration, or the clause
 ///   was changed.
+/// - A retroactive conformance and one that is not may be one unless both
+///   versions tell which are retroactive. The rest of the key decides.
 /// - Where each may be the other and nothing else, they are taken for one, and
-///   the container gets the key with more constraints. Where it is not clear
-///   which is which, ``ContainerVisibility`` conceals them
+///   the container gets the key of the version that records more. Where it is
+///   not clear which is which, ``ContainerVisibility`` conceals them
 ///   (``hasContainer(thatMayBe:ofVersionAt:inVersionAt:)``).
 ///
-/// Empty, and without cost, for versions that all record their clauses.
+/// Empty, and without cost, for versions that all record both.
 package struct ContainerKeyAlignment: Sendable {
+    /// The facts a key is made of that a version can lack.
+    private static let factsInKeys: ABIUnrecordedFacts = [.genericRequirements, .retroactiveConformances]
+
     private struct Version: Sendable {
-        let recordsClauses: Bool
-        /// The keys its containers have, by the key without its clauses.
+        /// Which of ``factsInKeys`` it lacks.
+        let unrecordedFacts: ABIUnrecordedFacts
+        /// The keys its containers have, by what is left of the key without
+        /// those facts.
         let keys: [String: [ABIKey]]
         /// The keys to replace.
         var replacements: [ABIKey: ABIKey] = [:]
@@ -37,50 +47,74 @@ package struct ContainerKeyAlignment: Sendable {
         var alignedKeys: [String: Set<ABIKey>] = [:]
     }
 
-    /// Empty when every version records its `where` clauses.
-    private var versions: [Version] = []
-    /// Every key the versions have, without its clauses.
-    private var keysWithoutClauses: [ABIKey: String] = [:]
-    /// The constraints in every key there is another one for that differs in
-    /// nothing else.
-    private var constraints: [ABIKey: Set<ClauseConstraint>] = [:]
+    /// The container of another version that names one: its key there, which
+    /// can be the same.
+    private struct Replacement {
+        let key: ABIKey
+        let versionIndex: Int
+    }
 
-    /// Whether some version does not record its `where` clauses.
+    /// Empty when every version records all of ``factsInKeys``.
+    private var versions: [Version] = []
+    /// What is left of every key the versions have without ``factsInKeys``.
+    private var remainders: [ABIKey: String] = [:]
+    /// The facts in every key there is another one for that differs in nothing
+    /// else.
+    private var keyFacts: [ABIKey: KeyFacts] = [:]
+    /// The names of the containers with those keys.
+    private var names: [ABIKey: String] = [:]
+
+    /// Whether some version does not record all that the keys are made of.
     var isNeeded: Bool {
         !versions.isEmpty
     }
 
     /// `versions` are the snapshots of each version's images, oldest first.
     package init(of versions: [[ABISnapshot]]) {
-        let recordsClauses = versions.map { images in
-            !images.contains { $0.unrecordedFacts.contains(.genericRequirements) }
+        let unrecordedFactsByVersion = versions.map { images in
+            images.reduce(into: ABIUnrecordedFacts()) { $0.formUnion($1.unrecordedFacts) }.intersection(Self.factsInKeys)
         }
-        guard recordsClauses.contains(false) else { return }
+        guard !unrecordedFactsByVersion.allSatisfy(\.isEmpty) else { return }
 
-        // What differs in its clauses alone, over all versions.
+        // What differs in these facts alone, over all versions.
         var alternatives: [String: Set<ABIKey>] = [:]
-        for (images, recordsClauses) in zip(versions, recordsClauses) {
+        var namesOfAll: [ABIKey: String] = [:]
+        for (images, unrecordedFacts) in zip(versions, unrecordedFactsByVersion) {
             var keys: [String: Set<ABIKey>] = [:]
-            for container in images.flatMap(\.containersWithClauses) {
-                let keyWithoutClauses = keysWithoutClauses[container.key] ?? container.key.withoutClauses(ofContainerOf: container.kind)
-                keysWithoutClauses[container.key] = keyWithoutClauses
-                keys[keyWithoutClauses, default: []].insert(container.key)
-                alternatives[keyWithoutClauses, default: []].insert(container.key)
+            for container in images.flatMap(\.containersWithFactsInKeys) {
+                let remainder = remainders[container.key] ?? container.key.remainder(ofContainerOf: container.kind)
+                remainders[container.key] = remainder
+                namesOfAll[container.key] = container.name
+                keys[remainder, default: []].insert(container.key)
+                alternatives[remainder, default: []].insert(container.key)
             }
-            self.versions.append(Version(recordsClauses: recordsClauses, keys: keys.mapValues { $0.sorted { $0.sortKey < $1.sortKey } }))
+            self.versions.append(Version(unrecordedFacts: unrecordedFacts, keys: keys.mapValues { $0.sorted { $0.sortKey < $1.sortKey } }))
         }
         alternatives = alternatives.filter { $0.value.count > 1 }
         for key in alternatives.values.joined() {
-            constraints[key] = key.clauseConstraints
+            keyFacts[key] = KeyFacts(of: key)
+            names[key] = namesOfAll[key]
         }
 
         // Every replacement is found by the keys as they are recorded, so that
         // the order of the versions here makes no difference.
-        var replacementsByVersion = [[ABIKey: ABIKey]](repeating: [:], count: versions.count)
-        for (versionIndex, version) in self.versions.enumerated() where !version.recordsClauses {
-            for keyWithoutClauses in version.keys.keys where alternatives[keyWithoutClauses] != nil {
-                replacementsByVersion[versionIndex].merge(replacements(forKeysLike: keyWithoutClauses, inVersionAt: versionIndex)) { first, _ in first }
+        var foundReplacementsByVersion = [[ABIKey: Replacement]](repeating: [:], count: versions.count)
+        for (versionIndex, version) in self.versions.enumerated() where !version.unrecordedFacts.isEmpty {
+            for remainder in version.keys.keys where alternatives[remainder] != nil {
+                foundReplacementsByVersion[versionIndex].merge(replacements(forKeysLike: remainder, inVersionAt: versionIndex)) { first, _ in first }
             }
+        }
+        // The version a key was found in can lack a fact as well, and get the
+        // key from a third.
+        let replacementsByVersion = foundReplacementsByVersion.map { foundReplacements in
+            foundReplacements.mapValues { foundReplacement -> ABIKey in
+                var replacement = foundReplacement
+                for _ in versions.indices {
+                    guard let nextReplacement = foundReplacementsByVersion[replacement.versionIndex][replacement.key] else { break }
+                    replacement = nextReplacement
+                }
+                return replacement.key
+            }.filter { $0.key != $0.value }
         }
         for (versionIndex, replacements) in replacementsByVersion.enumerated() {
             self.versions[versionIndex].replacements = replacements
@@ -101,53 +135,64 @@ package struct ContainerKeyAlignment: Sendable {
         case several
     }
 
-    /// The keys to replace among those that are `keyWithoutClauses` without
-    /// their clauses, for a version that does not record all of these.
-    private func replacements(forKeysLike keyWithoutClauses: String, inVersionAt versionIndex: Int) -> [ABIKey: ABIKey] {
-        var replacements: [ABIKey: ABIKey] = [:]
+    /// The keys to replace among those with this `remainder`, for a version
+    /// that does not record all of ``factsInKeys``.
+    private func replacements(forKeysLike remainder: String, inVersionAt versionIndex: Int) -> [ABIKey: Replacement] {
+        var replacements: [ABIKey: Replacement] = [:]
         // Two containers of the version are not one in another.
         var takenKeys: Set<ABIKey> = []
-        var remainingKeys = versions[versionIndex].keys[keyWithoutClauses] ?? []
+        var remainingKeys = versions[versionIndex].keys[remainder] ?? []
+        let unrecordedFacts = versions[versionIndex].unrecordedFacts
 
-        // The closest version that records the clause knows it best, a later
-        // one before an earlier.
+        // The closest version that records more knows it best, a later one
+        // before an earlier.
         let closestIndices = Array(versions.indices[(versionIndex + 1)...]) + Array(versions.indices[..<versionIndex].reversed())
-        for referenceIndex in closestIndices where versions[referenceIndex].recordsClauses {
-            let matches = counterparts(ofKeysLike: keyWithoutClauses, inVersionAt: versionIndex, amongVersionAt: referenceIndex)
+        for referenceIndex in closestIndices where versions[referenceIndex].unrecordedFacts.isStrictSubset(of: unrecordedFacts) {
+            let matches = counterparts(ofKeysLike: remainder, inVersionAt: versionIndex, amongVersionAt: referenceIndex)
             for key in remainingKeys {
-                guard case .one(let counterpart)? = matches[key], takenKeys.insert(counterpart).inserted else { continue }
-                replacements[key] = counterpart
+                let counterpart: ABIKey
+                switch matches[key] {
+                // That version can have to take the key from a third itself.
+                case .same?: counterpart = key
+                case .one(let candidate)?: counterpart = candidate
+                case .several?, nil: continue
+                }
+                guard takenKeys.insert(counterpart).inserted else { continue }
+                replacements[key] = Replacement(key: counterpart, versionIndex: referenceIndex)
             }
             remainingKeys.removeAll { matches[$0] != nil }
         }
 
-        // Where none has the container, the one that has the most of the
-        // clause names it, the last of several.
-        var fullestKeys: [ABIKey: (key: ABIKey, constraintCount: Int)] = [:]
-        for referenceIndex in versions.indices.reversed() where referenceIndex != versionIndex && !versions[referenceIndex].recordsClauses {
-            let matches = counterparts(ofKeysLike: keyWithoutClauses, inVersionAt: versionIndex, amongVersionAt: referenceIndex)
+        // Where none has the container, of those that record no more the one
+        // that has the most of the clause names it, the last of several.
+        var fullestReplacements: [ABIKey: (replacement: Replacement, constraintCount: Int)] = [:]
+        for referenceIndex in versions.indices.reversed() where referenceIndex != versionIndex && !versions[referenceIndex].unrecordedFacts.isEmpty {
+            let referenceFacts = versions[referenceIndex].unrecordedFacts
+            // One that records less gets its keys from this version, if at all.
+            guard !referenceFacts.isStrictSuperset(of: unrecordedFacts) else { continue }
+            let matches = counterparts(ofKeysLike: remainder, inVersionAt: versionIndex, amongVersionAt: referenceIndex)
             for key in remainingKeys {
                 guard case .one(let counterpart)? = matches[key] else { continue }
-                let constraintCount = constraints[counterpart]?.count ?? 0
-                let ownConstraintCount = constraints[key]?.count ?? 0
+                let constraintCount = keyFacts[counterpart]?.constraints.count ?? 0
+                let ownConstraintCount = keyFacts[key]?.constraints.count ?? 0
                 // Either may be the one to be replaced, but not both.
                 guard constraintCount > ownConstraintCount || constraintCount == ownConstraintCount && referenceIndex > versionIndex,
-                      constraintCount > fullestKeys[key]?.constraintCount ?? -1
+                      constraintCount > fullestReplacements[key]?.constraintCount ?? -1
                 else { continue }
-                fullestKeys[key] = (counterpart, constraintCount)
+                fullestReplacements[key] = (Replacement(key: counterpart, versionIndex: referenceIndex), constraintCount)
             }
         }
         for key in remainingKeys {
-            guard let fullestKey = fullestKeys[key]?.key, takenKeys.insert(fullestKey).inserted else { continue }
-            replacements[key] = fullestKey
+            guard let replacement = fullestReplacements[key]?.replacement, takenKeys.insert(replacement.key).inserted else { continue }
+            replacements[key] = replacement
         }
         return replacements
     }
 
     /// The counterparts of the version's keys that have any.
-    private func counterparts(ofKeysLike keyWithoutClauses: String, inVersionAt versionIndex: Int, amongVersionAt referenceIndex: Int) -> [ABIKey: Counterpart] {
-        let keys = versions[versionIndex].keys[keyWithoutClauses] ?? []
-        let referenceKeys = versions[referenceIndex].keys[keyWithoutClauses] ?? []
+    private func counterparts(ofKeysLike remainder: String, inVersionAt versionIndex: Int, amongVersionAt referenceIndex: Int) -> [ABIKey: Counterpart] {
+        let keys = versions[versionIndex].keys[remainder] ?? []
+        let referenceKeys = versions[referenceIndex].keys[remainder] ?? []
         let commonKeys = Set(keys).intersection(referenceKeys)
         let unmatchedKeys = keys.filter { !commonKeys.contains($0) }
         let unmatchedReferenceKeys = referenceKeys.filter { !commonKeys.contains($0) }
@@ -165,14 +210,20 @@ package struct ContainerKeyAlignment: Sendable {
         return counterparts
     }
 
-    /// Whether two keys that differ in their clauses alone may be those of one
-    /// container: a version may lack constraints of the declaration, and never
-    /// has one the declaration does not.
+    /// Whether two keys with the same remainder may be those of one container.
+    /// A version may lack constraints of the declaration, and never has one
+    /// the declaration does not.
     private func mayBeOne(_ key: ABIKey, ofVersionAt versionIndex: Int, _ otherKey: ABIKey, ofVersionAt otherVersionIndex: Int) -> Bool {
-        let keyConstraints = constraints[key] ?? []
-        let otherKeyConstraints = constraints[otherKey] ?? []
-        return !versions[versionIndex].recordsClauses && keyConstraints.isSubset(of: otherKeyConstraints)
-            || !versions[otherVersionIndex].recordsClauses && otherKeyConstraints.isSubset(of: keyConstraints)
+        guard let facts = keyFacts[key], let otherFacts = keyFacts[otherKey] else { return false }
+        let unrecordedFacts = versions[versionIndex].unrecordedFacts
+        let otherUnrecordedFacts = versions[otherVersionIndex].unrecordedFacts
+        if unrecordedFacts.union(otherUnrecordedFacts).contains(.retroactiveConformances) {
+            if facts.keyWithoutRetroactiveConformances == otherFacts.keyWithoutRetroactiveConformances { return true }
+        } else if facts.isRetroactive != otherFacts.isRetroactive {
+            return false
+        }
+        return unrecordedFacts.contains(.genericRequirements) && facts.constraints.isSubset(of: otherFacts.constraints)
+            || otherUnrecordedFacts.contains(.genericRequirements) && otherFacts.constraints.isSubset(of: facts.constraints)
     }
 
     // MARK: - Asking
@@ -185,14 +236,17 @@ package struct ContainerKeyAlignment: Sendable {
     }
 
     /// `snapshot`, one of the images of the version at `versionIndex`, with
-    /// its keys replaced.
+    /// its keys replaced, and its names with them.
     func aligned(_ snapshot: ABISnapshot, inVersionAt versionIndex: Int) -> ABISnapshot {
         guard isNeeded, !versions[versionIndex].replacements.isEmpty else { return snapshot }
         func withAlignedKeys(_ containers: [ContainerSnapshot]) -> [ContainerSnapshot] {
             containers.map { container in
-                var container = container
-                container.key = key(for: container.key, inVersionAt: versionIndex)
-                return container
+                let alignedKey = key(for: container.key, inVersionAt: versionIndex)
+                guard alignedKey != container.key else { return container }
+                var alignedContainer = container
+                alignedContainer.key = alignedKey
+                alignedContainer.name = names[alignedKey] ?? container.name
+                return alignedContainer
             }
         }
         var alignedSnapshot = snapshot
@@ -208,9 +262,9 @@ package struct ContainerKeyAlignment: Sendable {
     /// one matched by `key` in the version at `neighbourIndex`. One that both
     /// have, by the keys they are matched by, is itself and no other.
     func hasContainer(thatMayBe key: ABIKey, ofVersionAt neighbourIndex: Int, inVersionAt versionIndex: Int) -> Bool {
-        guard isNeeded, let keyWithoutClauses = keysWithoutClauses[key], let candidates = versions[versionIndex].keys[keyWithoutClauses] else { return false }
+        guard isNeeded, let remainder = remainders[key], let candidates = versions[versionIndex].keys[remainder] else { return false }
         let recordedKey = versions[neighbourIndex].replacedKeys[key] ?? key
-        let neighbourKeys = versions[neighbourIndex].alignedKeys[keyWithoutClauses] ?? []
+        let neighbourKeys = versions[neighbourIndex].alignedKeys[remainder] ?? []
         return candidates.contains { candidate in
             !neighbourKeys.contains(self.key(for: candidate, inVersionAt: versionIndex))
                 && mayBeOne(recordedKey, ofVersionAt: neighbourIndex, candidate, ofVersionAt: versionIndex)
@@ -219,13 +273,41 @@ package struct ContainerKeyAlignment: Sendable {
 }
 
 extension ABISnapshot {
-    /// Every container with a key a `where` clause can be part of.
-    fileprivate var containersWithClauses: [ContainerSnapshot] {
+    /// Every container with a key a `where` clause or the mark of a
+    /// retroactive conformance can be part of.
+    fileprivate var containersWithFactsInKeys: [ContainerSnapshot] {
         types + typeExtensions + protocolExtensions + typeAliasExtensions + conformanceExtensions
     }
 }
 
-// MARK: - Clauses in keys
+// MARK: - Facts in keys
+
+/// What a key says that not every version records.
+private struct KeyFacts: Sendable {
+    /// The constraints of the `where` clauses in it.
+    let constraints: Set<ClauseConstraint>
+    let isRetroactive: Bool
+    /// The key as that of a conformance that is not retroactive, among types
+    /// that spell none that are.
+    let keyWithoutRetroactiveConformances: ABIKey
+
+    init(of key: ABIKey) {
+        let components = ExtensionContainerKeyComponents(key)
+        isRetroactive = components?.isRetroactive ?? false
+        if let components {
+            keyWithoutRetroactiveConformances = ABIDiffer.extensionContainerKey(
+                kindToken: components.kindToken,
+                targetSortKey: components.target.withoutRetroactiveConformances.sortKey,
+                protocolSortKey: components.protocolSortKey,
+                whereSortKey: components.whereClause?.withoutRetroactiveConformances.sortKey,
+                isRetroactive: false
+            )
+        } else {
+            keyWithoutRetroactiveConformances = key.withoutRetroactiveConformances
+        }
+        constraints = keyWithoutRetroactiveConformances.clauseConstraints
+    }
+}
 
 /// One constraint of a `where` clause that is part of a key.
 private struct ClauseConstraint: Hashable, Sendable {
@@ -236,9 +318,10 @@ private struct ClauseConstraint: Hashable, Sendable {
 }
 
 extension ABIKey {
-    /// The key as text without the `where` clauses in it, the same for two
-    /// containers of one axis that differ in nothing else.
-    fileprivate func withoutClauses(ofContainerOf kind: ContainerKind) -> String {
+    /// The key as text without the `where` clauses in it and the mark of a
+    /// retroactive conformance, the same for two containers of one axis that
+    /// differ in nothing else.
+    fileprivate func remainder(ofContainerOf kind: ContainerKind) -> String {
         switch kind {
         case .type, .protocol:
             return "\(kind)|" + nameWithoutClauses
@@ -249,7 +332,7 @@ extension ABIKey {
                 targetSortKey: components.target.nameWithoutClauses,
                 protocolSortKey: components.protocolSortKey,
                 whereSortKey: nil,
-                isRetroactive: components.isRetroactive
+                isRetroactive: false
             ).sortKey
         }
     }
@@ -357,16 +440,11 @@ struct ExtensionContainerKeyComponents {
 
     /// The key of the extended type.
     var target: ABIKey {
-        Self.key(withSortKey: targetSortKey)
+        ABIKey(sortKey: targetSortKey)
     }
 
     /// The key of the extension's `where` clause.
     var whereClause: ABIKey? {
-        whereSortKey.map(Self.key(withSortKey:))
-    }
-
-    /// The key ``ABIKey/sortKey`` is `sortKey` of.
-    private static func key(withSortKey sortKey: String) -> ABIKey {
-        sortKey.hasPrefix("0:") ? .mangled(String(sortKey.dropFirst(2))) : .printed(String(sortKey.dropFirst(2)))
+        whereSortKey.map { ABIKey(sortKey: $0) }
     }
 }

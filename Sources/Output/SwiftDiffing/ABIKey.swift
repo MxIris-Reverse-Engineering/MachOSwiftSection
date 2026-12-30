@@ -82,6 +82,11 @@ public enum ABIKey: Hashable, Sendable, Codable {
         }
     }
 
+    /// The key ``sortKey`` is `sortKey` of, for one that is part of another.
+    init(sortKey: String) {
+        self = sortKey.hasPrefix("0:") ? .mangled(String(sortKey.dropFirst(2))) : .printed(String(sortKey.dropFirst(2)))
+    }
+
     /// Strip a single `.type` envelope so the inner nominal node can remangle.
     /// A no-op when the node is not `.type`-rooted.
     static func unwrapType<SomeNode: DemanglingNode>(_ node: SomeNode) -> SomeNode {

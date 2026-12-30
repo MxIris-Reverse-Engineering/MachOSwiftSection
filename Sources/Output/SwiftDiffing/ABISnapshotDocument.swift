@@ -19,14 +19,16 @@ public struct ABISnapshotDocument: Sendable, Codable, Equatable {
     /// - 16: a snapshot records what its image's metadata has no place for
     ///   (`ABISnapshot.unrecordedFacts`), and with it which fields have no
     ///   type (`MemberRecord.hasUnrecordedType`), which types do not list
-    ///   their fields (`ContainerSnapshot.hasUnrecordedFields`) and which
+    ///   their fields (`ContainerSnapshot.hasUnrecordedFields`), which
     ///   members only a method descriptor names
-    ///   (`MemberRecord.isNamedOnlyByMethodDescriptor`) — what a comparison
+    ///   (`MemberRecord.isNamedOnlyByMethodDescriptor`) and which places in
+    ///   the witness table the named requirements of a protocol take
+    ///   (`ContainerSnapshot.namedRequirements`) — what a comparison
     ///   with a file from before Swift 5.0 needs to tell a change from a fact
     ///   that was not written down (evolution proposal
     ///   `legacy-swift-metadata`). Key scheme unchanged; an older baseline of
-    ///   a later file has none of the last, and would report such members as
-    ///   added next to an older file.
+    ///   a later file has none of the last two, and would report such members
+    ///   as added, and requirements as removed, next to an older file.
     /// - 15: a variable of an extension of a type that is itself declared in a
     ///   constrained extension is filed under its own extension's constraints.
     ///   Members a type's body lost are recorded: an overload of

@@ -92,6 +92,14 @@ public struct ContainerSnapshot: Codable, Equatable, Sendable {
     /// says nothing about but their number, as metadata from before Swift 5.0
     /// can; `nil` for every other container.
     public var hasUnrecordedFields: Bool?
+    /// For a protocol, its requirements that have a name, in the order of the
+    /// witness table; `nil` for one without any and for every other container.
+    /// Of these the member records tell neither the place nor, for refined
+    /// protocols and associated conformances, that they are there. A comparison
+    /// with a version that does not record the names
+    /// (``ABIUnrecordedFacts/requirementNames``) goes by it, and whether there
+    /// will be one is not known when a snapshot is made: every snapshot has it.
+    public var namedRequirements: [NamedRequirement]?
 
     public init(
         key: ABIKey,
@@ -100,7 +108,8 @@ public struct ContainerSnapshot: Codable, Equatable, Sendable {
         conformedProtocolName: String? = nil,
         whereClauseText: String? = nil,
         members: [MemberRecord],
-        hasUnrecordedFields: Bool? = nil
+        hasUnrecordedFields: Bool? = nil,
+        namedRequirements: [NamedRequirement]? = nil
     ) {
         self.key = key
         self.name = name
@@ -109,5 +118,22 @@ public struct ContainerSnapshot: Codable, Equatable, Sendable {
         self.whereClauseText = whereClauseText
         self.members = members
         self.hasUnrecordedFields = hasUnrecordedFields
+        self.namedRequirements = namedRequirements
+    }
+}
+
+/// A requirement of a protocol that has a name, and its place in the witness
+/// table. One without is a member record of its own
+/// (``MemberRecord/makeProtocolRequirement(pwtOffset:kindToken:isInstance:isAsync:hasDefaultImplementation:)``).
+public struct NamedRequirement: Codable, Equatable, Sendable {
+    /// Counted as the record of a requirement without a name counts it.
+    public var pwtOffset: Int
+    /// The identity of the member it is, or an accessor of; `nil` for a
+    /// refined protocol, an associated type and an associated conformance.
+    public var memberKey: ABIKey?
+
+    public init(pwtOffset: Int, memberKey: ABIKey? = nil) {
+        self.pwtOffset = pwtOffset
+        self.memberKey = memberKey
     }
 }

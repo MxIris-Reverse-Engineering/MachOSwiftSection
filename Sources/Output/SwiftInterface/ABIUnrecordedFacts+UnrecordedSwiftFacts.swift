@@ -22,5 +22,7 @@ extension ABIUnrecordedFacts {
         (.enclosingTypes, .enclosingTypes),
         (.virtualMethods, .virtualMethods),
         (.methodOverrides, .methodOverrides),
+        (.retroactiveConformances, .retroactiveConformances),
+        (.requirementNames, .requirementNames),
     ]
 }

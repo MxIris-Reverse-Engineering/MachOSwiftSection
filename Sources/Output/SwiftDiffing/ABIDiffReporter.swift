@@ -73,12 +73,14 @@ public struct ABIDiffReporter: Sendable {
         guard let unrecordedFacts = declaration.unrecordedFacts else {
             return "it carries no local Swift symbols"
         }
-        // These two are told by a container of the side that may be the
+        // These three are told by something the side has that may be the
         // declaration, whichever side's metadata it is that leaves them out.
         if unrecordedFacts.contains(.enclosingTypes) {
             return "it has types of the same name, and which one it is takes what private types are declared in, which is not recorded"
         } else if unrecordedFacts.contains(.genericRequirements) {
             return "it has the same declaration with other where clauses, which are not recorded"
+        } else if unrecordedFacts.contains(.requirementNames) {
+            return "it has a requirement in the same place of the witness table, and whether it is this one takes the names of both, which are not recorded"
         } else {
             return "its Swift metadata does not record \(unrecordedFacts.missingFromComparisons ?? "them")"
         }

@@ -108,13 +108,7 @@ public struct ABIDiffer: Sendable {
                 members: { self.memberRecords(of: $0, exportVerdicts: exportVerdicts, unrecordedFacts: unrecordedFacts) },
                 hasUnrecordedFields: { unrecordedFacts.contains(.fieldTypes) && Self.hasUnrecordedFields($0) }
             ),
-            protocols: containerSnapshots(
-                Array(module.allProtocolDefinitions.values),
-                containerKind: .protocol,
-                key: { ABIKey.makeUnwrappingType(for: $0.protocolName.node) },
-                name: { $0.protocolName.name(using: .default) },
-                members: { self.memberRecords(of: $0, exportVerdicts: exportVerdicts) }
-            ),
+            protocols: module.allProtocolDefinitions.values.map { containerSnapshot(of: $0, exportVerdicts: exportVerdicts) },
             typeExtensions: extensionContainerSnapshots(module.typeExtensionDefinitions, .typeExtension, exportVerdicts, unrecordedFacts),
             protocolExtensions: extensionContainerSnapshots(module.protocolExtensionDefinitions, .protocolExtension, exportVerdicts, unrecordedFacts),
             typeAliasExtensions: extensionContainerSnapshots(module.typeAliasExtensionDefinitions, .typeAliasExtension, exportVerdicts, unrecordedFacts),
@@ -123,6 +117,17 @@ public struct ABIDiffer: Sendable {
             globalFunctions: module.globalFunctionDefinitions.map { MemberRecord.make($0).withIsExported(exportVerdicts.isExported($0)) },
             hasLocalSwiftSymbols: module.hasLocalSwiftSymbols,
             unrecordedFacts: unrecordedFacts
+        )
+    }
+
+    private func containerSnapshot(of definition: ProtocolDefinition, exportVerdicts: MemberExportVerdicts) -> ContainerSnapshot {
+        let requirementRecords = namedRequirementRecords(of: definition, exportVerdicts: exportVerdicts)
+        return ContainerSnapshot(
+            key: ABIKey.makeUnwrappingType(for: definition.protocolName.node),
+            name: definition.protocolName.name(using: .default),
+            kind: .protocol,
+            members: memberRecords(of: definition, requirementRecords: requirementRecords),
+            namedRequirements: Self.namedRequirements(of: definition, requirementRecords: requirementRecords)
         )
     }
 
@@ -208,7 +213,7 @@ public struct ABIDiffer: Sendable {
         _ visibility: ContainerVisibility,
         _ unobservableDeclarations: inout [UnobservableDeclaration]
     ) -> [ContainerChange] {
-        let matched = threeWayMatch(old: old, new: new) { $0.key }
+        let matched = threeWayMatch(old: old, new: new) { container, _ in container.key }
 
         var changes: [ContainerChange] = []
         for container in matched.removed {
@@ -225,7 +230,7 @@ public struct ABIDiffer: Sendable {
                 changes.append(ContainerChange(key: container.key, name: container.name, containerKind: container.kind, status: .added, memberChanges: []))
             }
         }
-        for (oldContainer, newContainer) in matched.common {
+        for (_, oldContainer, newContainer) in matched.common {
             let memberVisibilities = visibility.ofMembers(in: [oldContainer, newContainer])
             let memberChanges = diffMembers(old: oldContainer.members, new: newContainer.members, memberVisibilities, container: newContainer, &unobservableDeclarations)
             if !memberChanges.isEmpty {
@@ -391,19 +396,64 @@ public struct ABIDiffer: Sendable {
     /// than via `sharedMemberRecords`, which serves types/extensions where the
     /// fact does not apply.
     func memberRecords(of definition: ProtocolDefinition, exportVerdicts: MemberExportVerdicts = MemberExportVerdicts(nil)) -> [MemberRecord] {
+        memberRecords(of: definition, requirementRecords: namedRequirementRecords(of: definition, exportVerdicts: exportVerdicts))
+    }
+
+    /// The members of a protocol that are requirements with a name, each with
+    /// its places in the witness table: one per accessor for variables and
+    /// subscripts.
+    private func namedRequirementRecords(of definition: ProtocolDefinition, exportVerdicts: MemberExportVerdicts) -> [(record: MemberRecord, slotOffsets: [Int?])] {
         let defaultedOffsets = definition.defaultedRequirementPWTOffsets
-        func flag(_ slotOffsets: [Int?]) -> Bool? {
-            Self.requirementDefaultImplementationFlag(slotOffsets: slotOffsets, defaultedOffsets: defaultedOffsets)
+        func requirement(_ record: MemberRecord, isExported: Bool?, slotOffsets: [Int?]) -> (record: MemberRecord, slotOffsets: [Int?]) {
+            let hasDefaultImplementation = Self.requirementDefaultImplementationFlag(slotOffsets: slotOffsets, defaultedOffsets: defaultedOffsets)
+            return (record.withHasDefaultImplementation(hasDefaultImplementation).withIsExported(isExported), slotOffsets)
         }
-        var records: [MemberRecord] = []
-        records.append(contentsOf: definition.variables.map { MemberRecord.make($0).withHasDefaultImplementation(flag($0.accessors.map(\.offset))).withIsExported(exportVerdicts.isExported($0)) })
-        records.append(contentsOf: definition.staticVariables.map { MemberRecord.make($0).withHasDefaultImplementation(flag($0.accessors.map(\.offset))).withIsExported(exportVerdicts.isExported($0)) })
-        records.append(contentsOf: definition.functions.map { MemberRecord.make($0).withHasDefaultImplementation(flag([$0.offset])).withIsExported(exportVerdicts.isExported($0)) })
-        records.append(contentsOf: definition.staticFunctions.map { MemberRecord.make($0).withHasDefaultImplementation(flag([$0.offset])).withIsExported(exportVerdicts.isExported($0)) })
-        records.append(contentsOf: definition.subscripts.map { MemberRecord.make($0).withHasDefaultImplementation(flag($0.accessors.map(\.offset))).withIsExported(exportVerdicts.isExported($0)) })
-        records.append(contentsOf: definition.staticSubscripts.map { MemberRecord.make($0).withHasDefaultImplementation(flag($0.accessors.map(\.offset))).withIsExported(exportVerdicts.isExported($0)) })
-        records.append(contentsOf: definition.allocators.map { MemberRecord.make($0).withHasDefaultImplementation(flag([$0.offset])).withIsExported(exportVerdicts.isExported($0)) })
-        records.append(contentsOf: definition.constructors.map { MemberRecord.make($0).withHasDefaultImplementation(flag([$0.offset])).withIsExported(exportVerdicts.isExported($0)) })
+        func requirement(ofVariable variable: VariableDefinition) -> (record: MemberRecord, slotOffsets: [Int?]) {
+            requirement(.make(variable), isExported: exportVerdicts.isExported(variable), slotOffsets: variable.accessors.map(\.offset))
+        }
+        func requirement(ofFunction function: FunctionDefinition) -> (record: MemberRecord, slotOffsets: [Int?]) {
+            requirement(.make(function), isExported: exportVerdicts.isExported(function), slotOffsets: [function.offset])
+        }
+        func requirement(ofSubscript subscriptDefinition: SubscriptDefinition) -> (record: MemberRecord, slotOffsets: [Int?]) {
+            requirement(.make(subscriptDefinition), isExported: exportVerdicts.isExported(subscriptDefinition), slotOffsets: subscriptDefinition.accessors.map(\.offset))
+        }
+        var requirements: [(record: MemberRecord, slotOffsets: [Int?])] = []
+        requirements.append(contentsOf: definition.variables.map(requirement(ofVariable:)))
+        requirements.append(contentsOf: definition.staticVariables.map(requirement(ofVariable:)))
+        requirements.append(contentsOf: definition.functions.map(requirement(ofFunction:)))
+        requirements.append(contentsOf: definition.staticFunctions.map(requirement(ofFunction:)))
+        requirements.append(contentsOf: definition.subscripts.map(requirement(ofSubscript:)))
+        requirements.append(contentsOf: definition.staticSubscripts.map(requirement(ofSubscript:)))
+        requirements.append(contentsOf: definition.allocators.map(requirement(ofFunction:)))
+        requirements.append(contentsOf: definition.constructors.map(requirement(ofFunction:)))
+        return requirements
+    }
+
+    /// The requirements of a protocol that have a name, those among them that
+    /// are no member included: every place in the witness table that no
+    /// stripped requirement takes. `nil` when there are none, and when the
+    /// requirements were not read.
+    private static func namedRequirements(of definition: ProtocolDefinition, requirementRecords: [(record: MemberRecord, slotOffsets: [Int?])]) -> [NamedRequirement]? {
+        guard definition.isIndexed else { return nil }
+        var memberKeysByOffset: [Int: ABIKey] = [:]
+        for (record, slotOffsets) in requirementRecords {
+            for case let slotOffset? in slotOffsets {
+                memberKeysByOffset[slotOffset] = record.identityKey
+            }
+        }
+        let strippedOffsets = Set(definition.strippedSymbolicRequirements.map(\.pwtOffset))
+        // As the index counts them: the conformance comes first in the table,
+        // then one pointer for each requirement of the descriptor.
+        let namedRequirements = (0 ..< Int(definition.protocolDescriptor.layout.numRequirements)).compactMap { requirementIndex -> NamedRequirement? in
+            let pwtOffset = (requirementIndex + 1) * MemoryLayout<StoredPointer>.size
+            guard !strippedOffsets.contains(pwtOffset) else { return nil }
+            return NamedRequirement(pwtOffset: pwtOffset, memberKey: memberKeysByOffset[pwtOffset])
+        }
+        return namedRequirements.isEmpty ? nil : namedRequirements
+    }
+
+    private func memberRecords(of definition: ProtocolDefinition, requirementRecords: [(record: MemberRecord, slotOffsets: [Int?])]) -> [MemberRecord] {
+        var records = requirementRecords.map { $0.record }
         records.append(contentsOf: definition.associatedTypes.map(MemberRecord.makeAssociatedType))
         records.append(contentsOf: definition.strippedSymbolicRequirements.map {
             MemberRecord.makeProtocolRequirement(
@@ -468,25 +518,30 @@ public struct ABIDiffer: Sendable {
         container: ContainerSnapshot?,
         _ unobservableDeclarations: inout [UnobservableDeclaration]
     ) -> [MemberChange] {
-        let matched = threeWayMatch(old: old, new: new) { $0.identityKey }
+        let recordsRetroactiveConformances = visibilities.map(\.recordsRetroactiveConformances)
+        let keyAlignment = MemberKeyAlignment(of: [old, new], recordsRetroactiveConformances: recordsRetroactiveConformances)
+        let matched = threeWayMatch(old: old, new: new) { record, side in keyAlignment.key(for: record.identityKey, inVersionAt: side.versionIndex) }
 
+        let oldVisibility = visibilities[DiffSide.old.versionIndex]
+        let newVisibility = visibilities[DiffSide.new.versionIndex]
         var changes: [MemberChange] = []
         for record in matched.removed {
-            if let reason = visibilities[DiffSide.new.versionIndex].concealment(of: record) {
+            if let reason = newVisibility.concealment(of: record, shownBy: oldVisibility) {
                 unobservableDeclarations.append(Self.unobservableDeclaration(of: record, in: container, side: .new, reason: reason))
             } else {
                 changes.append(MemberChange(key: record.identityKey, kind: record.kind, status: .removed, oldSignature: record.signature, newSignature: nil, compatibilityOverride: MemberRecord.compatibilityOverride(old: record, new: nil)))
             }
         }
         for record in matched.added {
-            if let reason = visibilities[DiffSide.old.versionIndex].concealment(of: record) {
+            if let reason = oldVisibility.concealment(of: record, shownBy: newVisibility) {
                 unobservableDeclarations.append(Self.unobservableDeclaration(of: record, in: container, side: .old, reason: reason))
             } else {
                 changes.append(MemberChange(key: record.identityKey, kind: record.kind, status: .added, oldSignature: nil, newSignature: record.signature, compatibilityOverride: MemberRecord.compatibilityOverride(old: nil, new: record)))
             }
         }
-        for (oldRecord, newRecord) in matched.common where MemberRecord.isChange(from: oldRecord, to: newRecord) {
-            changes.append(MemberChange(key: newRecord.identityKey, kind: newRecord.kind, status: .modified, oldSignature: oldRecord.signature, newSignature: newRecord.signature, compatibilityOverride: MemberRecord.compatibilityOverride(old: oldRecord, new: newRecord)))
+        let ignoresRetroactiveConformances = recordsRetroactiveConformances.contains(false)
+        for (key, oldRecord, newRecord) in matched.common where MemberRecord.isChange(from: oldRecord, to: newRecord, ignoringRetroactiveConformances: ignoresRetroactiveConformances) {
+            changes.append(MemberChange(key: key, kind: newRecord.kind, status: .modified, oldSignature: oldRecord.signature, newSignature: newRecord.signature, compatibilityOverride: MemberRecord.compatibilityOverride(old: oldRecord, new: newRecord)))
         }
         return sorted(changes, key: \.key, status: \.status)
     }
@@ -495,23 +550,23 @@ public struct ABIDiffer: Sendable {
 
     /// The single three-way matcher every diff axis specializes: index both
     /// sides by `identity`, then partition into old-only (`removed`), new-only
-    /// (`added`), and present-on-both (`common`, as old/new pairs). Callers
-    /// decide how to compare each `common` pair.
+    /// (`added`), and present-on-both (`common`, as old/new pairs with the key
+    /// they have in common). Callers decide how to compare each `common` pair.
     private func threeWayMatch<Element>(
         old: [Element],
         new: [Element],
-        identity: (Element) -> ABIKey
-    ) -> (removed: [Element], added: [Element], common: [(old: Element, new: Element)]) {
-        let oldByKey = keyedFirstWins(old, by: identity)
-        let newByKey = keyedFirstWins(new, by: identity)
+        identity: (Element, UnobservableDeclaration.Side) -> ABIKey
+    ) -> (removed: [Element], added: [Element], common: [(key: ABIKey, old: Element, new: Element)]) {
+        let oldByKey = keyedFirstWins(old) { identity($0, .old) }
+        let newByKey = keyedFirstWins(new) { identity($0, .new) }
 
         var removed: [Element] = []
         var added: [Element] = []
-        var common: [(old: Element, new: Element)] = []
+        var common: [(key: ABIKey, old: Element, new: Element)] = []
 
         for (elementKey, element) in oldByKey {
             if let match = newByKey[elementKey] {
-                common.append((old: element, new: match))
+                common.append((key: elementKey, old: element, new: match))
             } else {
                 removed.append(element)
             }
