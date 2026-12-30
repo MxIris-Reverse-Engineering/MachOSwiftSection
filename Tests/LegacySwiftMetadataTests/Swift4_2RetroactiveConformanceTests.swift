@@ -57,10 +57,10 @@ struct Swift4_2RetroactiveConformanceTests {
             "_$S10Foundation21NSKeyValueObservationC019_swizzle_me_observeC010forKeyPath2of6change7contextySSSg_ypSgSDySo8NSStringCypSo8NSObjectCs8Hashable10ObjectiveCg_GSgSvSgtFTf4dnndn_n",
             "_$S10Foundation21NSKeyValueObservationC019_swizzle_me_observeC010forKeyPath2of6change7contextySSSg_ypSgSDySo8NSStringCypGSgSvSgtFTf4dnndn_n"
         ),
-        // `AJ` is the set, by its place among what was named so far.
+        // `AK` is the set, by its place among what was named so far.
         (
-            "_$S7Drawing6CanvasV4mark_2atyShyAA4NameVSo8NSObjectCSH10ObjectiveCg_G_AJtF",
-            "_$S7Drawing6CanvasV4mark_2atyShyAA4NameVSo8NSObjectCSH10ObjectiveCyHCg_G_AJtF"
+            "_$S7Drawing6CanvasV4mark_2atyShyAA4NameVSo8NSObjectCSH10ObjectiveCg_G_AKtF",
+            "_$S7Drawing6CanvasV4mark_2atyShyAA4NameVSo8NSObjectCSH10ObjectiveCyHCg_G_AKtF"
         ),
     ])
     func symbolNames(oldName: String, name: String) throws {

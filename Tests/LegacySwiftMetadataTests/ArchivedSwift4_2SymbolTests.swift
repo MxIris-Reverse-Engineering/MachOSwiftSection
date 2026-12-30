@@ -93,16 +93,27 @@ struct ArchivedSwift4_2SymbolTests {
             let originalSymbols = Array(machOFile.symbols)
             let symbols = Array(upgradedFile.symbols)
             #expect(symbols.count >= originalSymbols.count, "\(installPath)")
-            var newNames: [String: String] = [:]
             for (originalSymbol, symbol) in zip(originalSymbols, symbols) where originalSymbol.name != symbol.name {
-                newNames[originalSymbol.name] = symbol.name
+                respelledNames.insert(symbol.name)
                 #expect(originalSymbol.rawValue == symbol.rawValue, "\(installPath): \(symbol.name) has moved")
                 #expect(!Self.isReadable(originalSymbol.name), "\(installPath): \(originalSymbol.name) became \(symbol.name)")
                 #expect(Self.isReadable(symbol.name), "\(installPath): \(originalSymbol.name) became \(symbol.name)")
             }
-            respelledNames.formUnion(newNames.values)
-            let exportedNames = Set(upgradedFile.exportedSymbols.map(\.name))
-            #expect(Set(machOFile.exportedSymbols.map { newNames[$0.name] ?? $0.name }).isSubset(of: exportedNames), "\(installPath)")
+
+            // The system's frameworks have most of their Swift names here alone.
+            let originalExports = Array(machOFile.exportedSymbols)
+            let originalExportedNames = Set(originalExports.map(\.name))
+            let exports = Array(upgradedFile.exportedSymbols)
+            let exportedNames = Set(exports.map(\.name))
+            for originalExport in originalExports where !exportedNames.contains(originalExport.name) {
+                let export = try #require(
+                    exports.first { $0.offset == originalExport.offset && !originalExportedNames.contains($0.name) },
+                    "\(installPath): \(originalExport.name) is no longer exported"
+                )
+                #expect(!Self.isReadable(originalExport.name), "\(installPath): \(originalExport.name) became \(export.name)")
+                #expect(Self.isReadable(export.name), "\(installPath): \(originalExport.name) became \(export.name)")
+                respelledNames.insert(export.name)
+            }
 
             // Of what the image defines: the name of an import is another
             // image's. One ending in `WR` is of a helper nothing prints.
