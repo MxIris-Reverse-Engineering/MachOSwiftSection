@@ -1,3 +1,4 @@
+@_spi(Internals) import Demangling
 import MachOBase
 import MachOSwiftSection
 
@@ -75,6 +76,46 @@ enum Swift3TypeReference {
         case .classObject(let address): try Swift3TypeMetadata(classObjectAt: address, in: image)
         case .descriptor, .external: nil
         }
+    }
+
+    /// The name of the type where it has no descriptor in any image: an
+    /// Objective-C class, by the name the runtime has for it, or a Core
+    /// Foundation class, by the one it has in Swift. Throws for anything else.
+    func importedClassName(in image: LegacyImage, mangling: Swift3Mangling) throws -> String {
+        let name: String? = switch self {
+        case .classObject(let address): try Self.objectiveCClassName(ofClassObjectAt: address, in: image)
+        case .metadata(let address): try Self.foreignClassName(ofMetadataAt: address, in: image, mangling: mangling)
+        case .descriptor, .external: nil
+        }
+        guard let name else {
+            throw UnreadableRecordError(reason: "the conforming type has no descriptor, and nothing says what it is called")
+        }
+        return name
+    }
+
+    /// `nil` for a Swift class.
+    private static func objectiveCClassName(ofClassObjectAt address: UInt64, in image: LegacyImage) throws -> String? {
+        guard try !image.isSwiftClass(at: address) else { return nil }
+        // Its own error speaks of a superclass.
+        guard let name = try? image.objectiveCClassName(at: address), !name.isEmpty else {
+            throw UnreadableRecordError(reason: "the conforming class at \(address.hexadecimalDescription) has no name")
+        }
+        return name
+    }
+
+    /// `nil` for metadata of another kind.
+    private static func foreignClassName(ofMetadataAt address: UInt64, in image: LegacyImage, mangling: Swift3Mangling) throws -> String? {
+        let foreignClassKind: UInt64 = 16
+        let headerSize = UInt64(RecordFields<Swift3Layout.ForeignMetadataHeader>.size)
+        guard try image.uint64(at: RecordFields<Swift3Layout.ValueMetadata>(at: address).address(of: \.kind)) == foreignClassKind, address >= headerSize else { return nil }
+        let header = RecordFields<Swift3Layout.ForeignMetadataHeader>(at: address - headerSize)
+        guard case .address(let nameAddress) = try image.pointerSlot(at: header.address(of: \.name)) else { return nil }
+        let mangledName = try image.string(at: nameAddress)
+        let declaration = try Swift3Declaration(mangling.typeDeclarationNode(mangledAs: mangledName))
+        guard declaration.isImportedFromC, declaration.node.kind == .class, case .module = declaration.scope else {
+            throw UnreadableRecordError(reason: "'\(mangledName)' is not the name of a class imported from C")
+        }
+        return declaration.name
     }
 }
 
