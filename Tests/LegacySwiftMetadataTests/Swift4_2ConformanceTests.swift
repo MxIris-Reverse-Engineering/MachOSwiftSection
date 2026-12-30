@@ -3,6 +3,7 @@ import Foundation
 import MachOBase
 import MachOKit
 import MachOSwiftSection
+import SwiftDeclaration
 import SwiftSectionFixtureSupport
 import Testing
 
@@ -63,6 +64,33 @@ struct Swift4_2ConformanceTests {
         let sectionNames = library.machOFile.sections64.map(\.sectionName)
         #expect(sectionNames.contains("__swift5_proto"))
         #expect(!sectionNames.contains("__swift4_proto"))
+    }
+
+    /// The slot is bound to the class object, whose symbol is the Objective-C
+    /// one whichever language the class is written in.
+    @Test("A conformance of another image's class is read as one of the class the slot is bound to")
+    func classesOfOtherImages() throws {
+        let classSlots = ["NSObject_slot": "OBJC_CLASS_$_NSObject", "Widget_slot": "OBJC_CLASS_$__TtC5Other6Widget"]
+        let library = try UpgradedLibrary(LegacyMetadataFixture(
+            swift4_2Library: "ClassesOfOtherImages",
+            types: [".long 0"],
+            protocols: ["Container"],
+            conformances: ["ObjectiveC", "Swift"],
+            records: [
+                Assembly.module("Module", name: "Drawing"),
+                Assembly.conformance("ObjectiveC", of: .objectiveCClass(inSlot: "NSObject_slot"), to: Assembly.reference(to: "Container"), witnessTable: .table("ObjectiveC_table")),
+                Assembly.conformance("Swift", of: .objectiveCClass(inSlot: "Widget_slot"), to: Assembly.reference(to: "Container"), witnessTable: .table("Swift_table")),
+            ],
+            data: [
+                Assembly.protocol("Container", mangledName: "$S7Drawing9ContainerP"),
+            ] + classSlots.sorted { $0.key < $1.key }.map { Assembly.slot($0.key, target: $0.value) }
+                + ["ObjectiveC", "Swift"].map { Assembly.witnessTable("\($0)_table", conformance: $0) },
+            undefinedSymbols: ["OBJC_CLASS_$__TtC5Other6Widget"],
+            linkerArguments: ["-lobjc"]
+        ))
+        let typeNames = try library.conformances.map { try $0.typeName(in: library.context) }
+        #expect(typeNames.map { $0?.name } == ["__C.NSObject", "Other.Widget"])
+        #expect(typeNames.allSatisfy { $0?.kind == .class })
     }
 
     @Test("A conformance keeps the module declaring it and the constraints it depends on")

@@ -3,6 +3,7 @@ import Foundation
 import MachOBase
 import MachOKit
 import MachOSwiftSection
+import SwiftDeclaration
 import Testing
 
 @Suite(.enabled(if: ArchivedSystem.isArchiveAvailable, "needs the archived macOS 10.12 to 10.15 files"))
@@ -63,6 +64,9 @@ struct ArchivedSwift4_2ConformanceTests {
             for conformance in conformances {
                 let description = try library.description(of: conformance)
                 _ = try library.descriptions(of: conformance.conditionalRequirements)
+                // The indexer drops a conformance without either.
+                #expect(try conformance.typeName(in: library.context) != nil, "\(installPath): nothing says what type \(description) is of")
+                #expect(try conformance.protocolName(in: library.context) != nil, "\(installPath): nothing says what protocol \(description) is to")
                 #expect(!conformance.descriptor.layout.witnessTablePattern.isNull, "\(installPath): \(description) has no witness table")
                 let witnessedConformance = try conformance.witnessTablePattern?.descriptor.resolve(in: library.context)
                 #expect(witnessedConformance?.offset == conformance.descriptor.offset, "\(installPath): the witness table of \(description) is another's")
