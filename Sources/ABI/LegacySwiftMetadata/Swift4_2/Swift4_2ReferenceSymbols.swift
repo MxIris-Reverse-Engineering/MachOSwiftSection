@@ -67,12 +67,3 @@ extension Swift4_2MangledName {
         return String(decoding: symbolBytes.dropFirst(expectedBytes.count), as: UTF8.self)
     }
 }
-
-extension Node {
-    /// The name a type is declared with, without the discriminator of a private
-    /// one and the number of a local one.
-    var declaredTypeName: String? {
-        guard let nameNode = children.at(1) else { return nil }
-        return nameNode.kind == .identifier ? nameNode.text : nameNode.children.at(1)?.text
-    }
-}

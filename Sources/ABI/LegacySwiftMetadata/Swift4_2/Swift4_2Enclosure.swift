@@ -160,7 +160,7 @@ struct Swift4_2EnclosureFinder {
         var classNodes: [UInt64: Node] = [:]
         for privateType in privateTypes {
             guard let classAddress = classAddresses[privateType.context.address],
-                  let runtimeName = try? Swift4_2Context.ClassDescriptor.objectiveCClassName(at: classAddress, in: image), runtimeName.hasPrefix("_Tt"),
+                  let runtimeName = try? image.objectiveCClassName(at: classAddress), runtimeName.hasPrefix("_Tt"),
                   let classNode = (try? demangleAsNodeTransient(runtimeName))?.first(where: { $0.kind == .class }),
                   classNode.declaredTypeName == privateType.name
             else { continue }
@@ -194,16 +194,10 @@ struct Swift4_2EnclosureFinder {
 
     /// `descriptorAddress` finds the descriptor of a type of the image.
     private func enclosure(of privateType: PrivateType, declaredAs declarationNode: Node, descriptorAddress: (Node) -> UInt64?) -> Swift4_2Enclosure {
-        let namedContextKinds: Set<Node.Kind> = [.module, .extension, .class, .structure, .enum, .typeAlias]
-        guard var contextNode = declarationNode.children.first else { return .unrecorded }
-        var naming = Swift4_2Enclosure.Naming.declaredName
-        // Out of the function, closure or accessor a local type is in. A
-        // Swift 5 file has the type around these, and does not name them.
-        while !namedContextKinds.contains(contextNode.kind) {
-            guard let enclosingNode = contextNode.children.first else { return .unrecorded }
-            contextNode = enclosingNode
-            naming = .position
-        }
+        guard let (contextNode, isInsideFunction) = declarationNode.surroundingContext else { return .unrecorded }
+        // A Swift 5 file has the type around the function, closure or accessor
+        // a local type is in, and does not name these.
+        let naming: Swift4_2Enclosure.Naming = isInsideFunction ? .position : .declaredName
         switch contextNode.kind {
         case .module:
             return Swift4_2Enclosure(surroundings: .module, naming: naming)
@@ -381,20 +375,6 @@ struct Swift4_2EnclosureFinder {
 
     private static func mangledName(ofPrivateType declarationNode: Node) -> String? {
         guard declarationNode.children.at(1)?.kind == .privateDeclName else { return nil }
-        return try? mangleAsString(Node.createTransient(kind: .global, child: declarationNode))
-    }
-}
-
-extension LegacyImage {
-    /// The metadata of the image's Swift classes. The Objective-C class list
-    /// has the class objects, which for a Swift class are its metadata.
-    func swiftClassMetadata() throws -> [RecordFields<ClassMetadataObjCInterop.Layout>] {
-        let swiftClassFlags: UInt64 = 0b11
-        return try recordAddresses(inSection: "__objc_classlist", stride: MemoryLayout<UInt64>.size).compactMap { slot in
-            guard case .address(let classAddress)? = try? pointerSlot(at: slot) else { return nil }
-            let fields = RecordFields<ClassMetadataObjCInterop.Layout>(at: classAddress)
-            guard let data = try? uint64(at: fields.address(of: \.data)), data & swiftClassFlags != 0 else { return nil }
-            return fields
-        }
+        return declarationNode.declarationMangledName
     }
 }

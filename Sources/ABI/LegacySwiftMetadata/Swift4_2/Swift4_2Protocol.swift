@@ -107,7 +107,7 @@ struct Swift4_2Protocol {
         let fields = RecordFields<ClassMetadataObjCInterop.Layout>(at: address)
         let swiftClassFlags: UInt64 = 0b11
         guard try image.uint64(at: fields.address(of: \.data)) & swiftClassFlags != 0 else {
-            return try .objectiveCClass(name: Swift4_2Context.ClassDescriptor.objectiveCClassName(at: address, in: image))
+            return try .objectiveCClass(name: image.objectiveCClassName(at: address))
         }
         guard case .address(let context) = try image.pointerSlot(at: fields.address(of: \.descriptor)) else {
             throw UnreadableRecordError(reason: "the class at \(address.hexadecimalDescription), which conforming types have to inherit from, has no descriptor")

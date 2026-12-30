@@ -149,6 +149,28 @@ struct SymbolTableRewriter {
         return symbolsByAddress
     }
 
+    /// The symbols the image defines whose names begin with `prefix`, each
+    /// name once: the exported ones first, otherwise in the order of the
+    /// tables.
+    func definedSymbols(withPrefix prefix: String) -> [Symbol] {
+        let prefixBytes = Array(prefix.utf8)
+        var symbols: [Symbol] = []
+        var knownNames: Set<String> = []
+        for export in exportTrie?.contents.exports ?? [] where export.name.starts(with: prefixBytes) {
+            guard let address = export.imageOffset.map({ headerAddress &+ $0 }) else { continue }
+            let name = String(decoding: export.name, as: UTF8.self)
+            guard knownNames.insert(name).inserted else { continue }
+            symbols.append(Symbol(name: name, address: address, isExported: true))
+        }
+        guard let symbolList = symbolList?.contents else { return symbols }
+        for entry in symbolList.entries where entry.isDefinition && symbolList.hasName(of: entry, prefix: prefixBytes) {
+            let name = symbolList.name(of: entry)
+            guard knownNames.insert(name).inserted else { continue }
+            symbols.append(Symbol(name: name, address: entry.value, isExported: false))
+        }
+        return symbols
+    }
+
     // MARK: - Changing
 
     /// Moves the symbols of records to where those were written anew.
