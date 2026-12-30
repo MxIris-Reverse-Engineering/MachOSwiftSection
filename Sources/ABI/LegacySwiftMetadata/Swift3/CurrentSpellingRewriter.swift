@@ -19,11 +19,17 @@ final class CurrentSpellingRewriter: Node.Rewriter {
     private let hasImplicitlyUnwrappedOptional: Bool
     private let hasEquatable: Bool
     private let importedTypeNames: Swift3ImportedTypeNames
+    private let conformances: Swift3KnownConformances
 
-    init(hasImplicitlyUnwrappedOptional: Bool, hasEquatable: Bool, importedTypeNames: Swift3ImportedTypeNames) {
+    /// Whether a rewritten tree has an extension with all the constraints of the
+    /// old name, because what the extended type asks for is not known.
+    private(set) var hasWholeExtensionSignature = false
+
+    init(hasImplicitlyUnwrappedOptional: Bool, hasEquatable: Bool, importedTypeNames: Swift3ImportedTypeNames, conformances: Swift3KnownConformances) {
         self.hasImplicitlyUnwrappedOptional = hasImplicitlyUnwrappedOptional
         self.hasEquatable = hasEquatable
         self.importedTypeNames = importedTypeNames
+        self.conformances = conformances
     }
 
     /// The children have been visited before.
@@ -56,6 +62,10 @@ final class CurrentSpellingRewriter: Node.Rewriter {
             return Self.function(node)
         case .variable:
             return Self.subscriptNode(namedAsVariable: node) ?? Self.variable(node)
+        case .protocolConformance:
+            return conformance(node)
+        case .extension:
+            return `extension`(node)
         case .genericSpecializationParam:
             guard node.children.count > 1, let argument = node.children.first else { return node }
             return .createTransient(kind: .genericSpecializationParam, child: argument)
@@ -118,6 +128,93 @@ final class CurrentSpellingRewriter: Node.Rewriter {
               let elementType = arrayNode.children.at(1)?.children.first
         else { return node }
         return .createTransient(kind: .tupleElement, children: Array(node.children.dropLast()) + [elementType])
+    }
+
+    // MARK: - Conformances and extensions
+
+    /// The conformance of a generic type has the type's signature around the
+    /// type. All it says is what the type asks for: there were no conditional
+    /// conformances. The one the importer made for a type from C has the module
+    /// of that, and is in one of the importer's now.
+    private func conformance(_ node: Node) -> Node {
+        var conformanceNode = node
+        if let genericTypeNode = node.children.first?.children.first, genericTypeNode.kind == .dependentGenericType, let typeNode = genericTypeNode.children.at(1) {
+            conformanceNode = .createTransient(kind: node.kind, children: [typeNode] + Array(node.children.dropFirst()))
+        }
+        guard conformanceNode.children.count == 3, conformances.isImportersConformance(conformanceNode) else { return conformanceNode }
+        // `SC`, and `So` for a protocol that is from C as well.
+        let isProtocolFromC = conformanceNode.children[1].children.first.map(Swift3Mangling.isImportedFromC) ?? false
+        let moduleNode = Node.createTransient(kind: .module, text: isProtocolFromC ? objcModule : cModule)
+        return .createTransient(kind: node.kind, children: Array(conformanceNode.children.prefix(2)) + [moduleNode])
+    }
+
+    /// Leaves in the signature of a constrained extension what the compiler has
+    /// written since 4.2 (`ASTMangler::appendGenericSignature`): the constraints
+    /// the extended type does not have itself, and never how many parameters
+    /// there are. The one exception is a type with a single parameter and no
+    /// constraint, whose extensions have all of it to this day.
+    ///
+    /// The compiler also leaves out what follows from the type's constraints,
+    /// `A.Element: Equatable` where a protocol asks for that. The names do not
+    /// tell, so such a constraint stays. And all of them do where nothing says
+    /// what the type asks for.
+    private func `extension`(_ node: Node) -> Node {
+        guard let extendedType = node.children.at(1), let signatureNode = node.children.at(2), signatureNode.kind == .dependentGenericSignature else { return node }
+        let ownRequirements: [Node]
+        if extendedType.kind == .protocol {
+            ownRequirements = [Self.conformanceOfSelf(to: extendedType)]
+        } else {
+            let ownSignature = conformances.genericSignature(ofTypeDeclaredAs: extendedType)
+            hasWholeExtensionSignature = hasWholeExtensionSignature || ownSignature == nil
+            ownRequirements = ownSignature.map(Self.requirements(in:)) ?? []
+            // The extension has the parameters of the type.
+            if ownRequirements.isEmpty, Self.hasSingleParameter(signatureNode) {
+                return node
+            }
+        }
+        let comparableOwnRequirements = Set(ownRequirements.map(Self.withoutProtocolsOfAssociatedTypes(_:)))
+        let addedRequirements = Self.requirements(in: signatureNode).filter { !comparableOwnRequirements.contains(Self.withoutProtocolsOfAssociatedTypes($0)) }
+        var children = Array(node.children.prefix(2))
+        if !addedRequirements.isEmpty {
+            children.append(.createTransient(kind: .dependentGenericSignature, children: addedRequirements))
+        }
+        return .createTransient(kind: .extension, children: children)
+    }
+
+    private static func hasSingleParameter(_ signatureNode: Node) -> Bool {
+        let parameterCounts = signatureNode.children.filter { $0.kind == .dependentGenericParamCount }
+        return parameterCounts.count == 1 && parameterCounts.first?.index == 1
+    }
+
+    private static func requirements(in signatureNode: Node) -> [Node] {
+        signatureNode.children.filter { $0.kind != .dependentGenericParamCount }
+    }
+
+    /// What every extension of the protocol has: `Self` conforms to it.
+    private static func conformanceOfSelf(to protocolNode: Node) -> Node {
+        let selfType = Node.createTransient(kind: .dependentGenericParamType, children: [
+            .createTransient(kind: .index, index: 0),
+            .createTransient(kind: .index, index: 0),
+        ])
+        return .createTransient(kind: .dependentGenericConformanceRequirement, children: [
+            .createTransient(kind: .type, child: selfType),
+            .createTransient(kind: .type, child: protocolNode),
+        ])
+    }
+
+    /// The constraint for telling whether another is the same. The name of an
+    /// associated type has the protocol declaring it only where the parameter
+    /// conforms to more than one, which can be so in an extension and not in
+    /// the type.
+    private static func withoutProtocolsOfAssociatedTypes(_ requirementNode: Node) -> Node {
+        AssociatedTypeProtocolRemover().rewrite(requirementNode)
+    }
+
+    private final class AssociatedTypeProtocolRemover: Node.Rewriter {
+        override func visit(_ node: Node) -> Node {
+            guard node.kind == .dependentAssociatedTypeRef, node.children.count > 1, let nameNode = node.children.first else { return node }
+            return .createTransient(kind: node.kind, child: nameNode)
+        }
     }
 
     // MARK: - Declarations

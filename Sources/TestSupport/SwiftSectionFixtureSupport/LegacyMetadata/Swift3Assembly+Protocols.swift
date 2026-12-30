@@ -44,8 +44,9 @@ extension Swift3Assembly {
 
     /// A record for `__DATA`. Unlike in Swift 4.2, nothing in it says which
     /// conformance it is for. `nil` is a pointer the runtime fills in.
-    package static func witnessTable(_ symbol: String, _ targets: [String?]) -> String {
+    package static func witnessTable(_ symbol: String, _ targets: [String?], isExported: Bool = false) -> String {
         """
+        \(isExported ? ".globl \"_\(symbol)\"" : "")
         .p2align 3
         "_\(symbol)":
         \(pointers(to: targets))

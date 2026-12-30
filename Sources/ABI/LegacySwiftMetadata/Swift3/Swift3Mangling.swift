@@ -26,21 +26,40 @@ struct Swift3Mangling {
 
     let grammar: Grammar
     let importedTypeNames: Swift3ImportedTypeNames
+    let conformances: Swift3KnownConformances
 
-    init(grammar: Grammar, importedTypeNames: Swift3ImportedTypeNames = Swift3ImportedTypeNames()) {
+    init(
+        grammar: Grammar,
+        importedTypeNames: Swift3ImportedTypeNames = Swift3ImportedTypeNames(),
+        conformances: Swift3KnownConformances = Swift3KnownConformances()
+    ) {
         self.grammar = grammar
         self.importedTypeNames = importedTypeNames
+        self.conformances = conformances
     }
 
-    /// The grammar of the compiler that wrote the image, and the names the
-    /// types from C have in what it wrote. `symbolTable` still has the symbols
-    /// where the file has them.
+    /// The grammar of the compiler that wrote the image, the names the types
+    /// from C have in what it wrote, and what it says of its conformances.
+    /// `symbolTable` still has the symbols where the file has them, by the names
+    /// they have there.
     init(of image: LegacyImage, symbolTable: SymbolTableRewriter) throws {
         let swift4ABIVersion: UInt8 = 5
-        try self.init(
+        let mangling = try Self(
             grammar: SwiftMetadataLayoutVersion.compilerABIVersion(recordedIn: image.machOFile) < swift4ABIVersion ? .swift3 : .swift4,
             importedTypeNames: Swift3ImportedTypeNames(image: image, symbolTable: symbolTable)
         )
+        // Those of 4.0 begin with it as well.
+        let swiftSymbols = symbolTable.definedSymbols(withPrefix: "__T")
+        self.init(
+            grammar: mangling.grammar,
+            importedTypeNames: mangling.importedTypeNames,
+            conformances: Swift3KnownConformances(swiftSymbols: swiftSymbols, mangling: mangling)
+        )
+    }
+
+    /// The same mangling, for an image with the conformances.
+    func knowing(_ conformances: Swift3KnownConformances) -> Self {
+        Self(grammar: grammar, importedTypeNames: importedTypeNames, conformances: conformances)
     }
 
     // MARK: - Reading
@@ -95,11 +114,29 @@ struct Swift3Mangling {
     /// prefix tells the grammar, whatever the image's own is: an Objective-C
     /// runtime name is in the older one to this day.
     func node(mangledAs mangledName: String) throws -> Node {
+        try reading(of: mangledName).node
+    }
+
+    struct Reading {
+        let node: Node
+        /// Whether the node has an extension with all the constraints there are
+        /// in it, those of the extended type included, because nothing says
+        /// which these are. Swift 5 writes the others alone.
+        let hasWholeExtensionSignature: Bool
+    }
+
+    /// The same as ``node(mangledAs:)``, with what is known to be left in it of
+    /// the old spelling.
+    func reading(of mangledName: String) throws -> Reading {
+        let oldNode: Node
         do {
-            return try currentNode(for: Self.demangledNode(of: mangledName), spelledAs: mangledName)
+            oldNode = try Self.demangledNode(of: mangledName)
         } catch {
             throw UnreadableRecordError(reason: "'\(mangledName)' cannot be demangled")
         }
+        let spellingRewriter = rewriter(forNameSpelledAs: mangledName)
+        let currentNode = spellingRewriter.rewrite(oldNode)
+        return Reading(node: currentNode, hasWholeExtensionSignature: spellingRewriter.hasWholeExtensionSignature)
     }
 
     // MARK: - Writing
@@ -158,17 +195,27 @@ struct Swift3Mangling {
     /// - `AnyObject`, a protocol in Swift 3, is a constraint to classes.
     /// - The argument of a generic specialization goes without the
     ///   conformances Swift 3 has with it.
+    /// - A conformance goes without the generic signature of the type, and one
+    ///   the importer made for a type from C is in the importer's module: see
+    ///   ``Swift3KnownConformances``.
+    /// - The signature of an extension has only what the extended type does not
+    ///   ask for itself, as far as that is known.
     ///
     /// One difference stays, because the name says nothing of it: which of the
     /// closures a function takes escape.
-    private func currentNode(for node: Node, spelledAs mangledName: String) -> Node {
+    func currentNode(for node: Node, spelledAs mangledName: String) -> Node {
+        rewriter(forNameSpelledAs: mangledName).rewrite(node)
+    }
+
+    private func rewriter(forNameSpelledAs mangledName: String) -> CurrentSpellingRewriter {
         let isSwift4 = mangledName.hasPrefix(Self.swift4Prefix) || mangledName.hasPrefix("_" + Self.swift4Prefix)
         return CurrentSpellingRewriter(
             hasImplicitlyUnwrappedOptional: isSwift4,
             // Spelled out, the protocol has its whole name somewhere.
             hasEquatable: mangledName.contains(CurrentSpellingRewriter.equatableName),
-            importedTypeNames: importedTypeNames
-        ).rewrite(node)
+            importedTypeNames: importedTypeNames,
+            conformances: conformances
+        )
     }
 
     /// Whether the node is the declaration of a type: a struct, an enum, a
