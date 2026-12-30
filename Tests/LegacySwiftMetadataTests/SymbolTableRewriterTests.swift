@@ -24,7 +24,9 @@ struct SymbolTableRewriterTests {
                 name: "SymbolTableLibrary",
                 sections: [
                     .init("__TEXT,__swift4_types", ".long 0"),
+                    // The fixture has a label of its own where the section starts.
                     .init("__TEXT,__swift4_records", """
+                    .long 0
                     .globl \(recordName)
                     \(recordName):
                     .long 1
