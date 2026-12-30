@@ -53,6 +53,39 @@ struct UpgradingSwiftMetadataTests {
         #expect(throws: SwiftMetadataUpgradeError.insideDyldSharedCache(imagePath: imagePath)) { try machOFile.upgradingSwiftMetadata() }
     }
 
+    /// A library of functions alone, as some overlays of the system are.
+    private static func libraryWithoutSections(named name: String, function: String, compilerABIVersion: UInt8, architecture: LegacyMetadataFixture.Architecture = .x86_64) throws -> MachOFile {
+        try LegacyMetadataFixture(
+            name: name,
+            sections: [.init("__TEXT,__legacy_code", Swift3Assembly.function(function))],
+            compilerABIVersion: compilerABIVersion,
+            architecture: architecture
+        ).machOFile()
+    }
+
+    @Test("A file with Swift 3 or 4.0 symbols and no Swift section gets the names of Swift 5", arguments: [
+        ("_TF7Drawing4drawFSiT_", 4),
+        ("_T07Drawing4drawySiF", 5),
+    ] as [(String, UInt8)])
+    func symbolsWithoutSections(symbolName: String, compilerABIVersion: UInt8) throws {
+        let machOFile = try Self.libraryWithoutSections(named: "SymbolsWithoutSections", function: symbolName, compilerABIVersion: compilerABIVersion)
+        #expect(try machOFile.swiftMetadataLayoutVersion == nil)
+        let library = try UpgradedLibrary(originalFile: machOFile, upgradedFile: machOFile.upgradingSwiftMetadata())
+        #expect(library.source.layoutVersion == .v3_0)
+        #expect(library.source.skippedRecords.isEmpty)
+        #expect(library.types.isEmpty)
+        #expect(try library.machOFile.symbolAddress("_$s7Drawing4drawyySiF") == machOFile.symbolAddress("_" + symbolName))
+    }
+
+    /// Nothing says that it has old symbols, so it is no error either.
+    @Test("A file without a Swift section that could not be rewritten is returned as it is")
+    func otherFilesWithoutSections() throws {
+        let otherArchitecture = try Self.libraryWithoutSections(named: "OtherWithoutSections", function: "_TF7Drawing4drawFSiT_", compilerABIVersion: 4, architecture: .arm64)
+        #expect(try otherArchitecture.upgradingSwiftMetadata() === otherArchitecture)
+        let olderCompiler = try Self.libraryWithoutSections(named: "OlderWithoutSections", function: "_TF7Drawing4drawFSiT_", compilerABIVersion: 3)
+        #expect(try olderCompiler.upgradingSwiftMetadata() === olderCompiler)
+    }
+
     @Test("A file cut off before its end is reported as damaged")
     func truncatedFile() throws {
         let library = LegacyMetadataFixture(name: "TruncatedLibrary", sectionName: "__TEXT,__swift4_types", compilerABIVersion: 6)

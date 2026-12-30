@@ -46,6 +46,23 @@ struct ArchivedSwift3SymbolTests {
         #expect(Set(exportedNames).isSubset(of: upgradedNames))
     }
 
+    /// Those of constants and functions alone, in a system or two.
+    @Test("An overlay without any Swift section has its symbols read", arguments: [
+        ("10.12.6", ["CoreData", "Dispatch", "GLKit", "GameplayKit", "IOKit", "OpenCL"]),
+        ("10.13.6", ["GLKit", "IOKit", "ModelIO", "SafariServices", "XPC"]),
+    ] as [(String, [String])])
+    func imagesWithoutSections(version: String, moduleNames: [String]) throws {
+        for moduleName in moduleNames {
+            let machOFile = try ArchivedSystem(version: version).machOFile(installedAt: "/System/Library/PrivateFrameworks/Swift/libswift\(moduleName).dylib")
+            #expect(try machOFile.swiftMetadataLayoutVersion == nil, "\(moduleName)")
+            let oldNames = Self.oldNames(of: machOFile)
+            #expect(!oldNames.isEmpty, "\(moduleName)")
+            let library = try UpgradedLibrary(machOFile)
+            let upgradedNames = Set(library.machOFile.symbols.map(\.name))
+            #expect(oldNames.filter { upgradedNames.contains($0) && !Self.isHelper($0) } == [], "\(moduleName)")
+        }
+    }
+
     @Test("Every image keeps its symbols where they are, whatever they are called", arguments: ["10.12.6", "10.13.6"])
     func everyImage(version: String) throws {
         let machOFiles = try ArchivedSystem(version: version).machOFiles(withSection: "__swift2_proto")
