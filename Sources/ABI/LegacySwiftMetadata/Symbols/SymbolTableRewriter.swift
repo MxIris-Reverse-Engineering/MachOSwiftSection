@@ -1,3 +1,5 @@
+import MachOKit
+
 /// Rewrites what names the addresses of an image: its symbol table and the
 /// trie of its exports.
 ///
