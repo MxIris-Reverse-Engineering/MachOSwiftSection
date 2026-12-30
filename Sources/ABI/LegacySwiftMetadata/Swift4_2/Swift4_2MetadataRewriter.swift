@@ -21,6 +21,7 @@ struct Swift4_2MetadataRewriter: LegacyMetadataRewriter {
         let skippedRecords = SkippedRecordList(imagePath: image.machOFile.imagePath)
 
         // First everything is read,
+        var symbolTableRewriter = SymbolTableRewriter(image: image, skippedRecords: skippedRecords)
         let names = Swift4_2MangledNames(image: image)
         let typeList = try Swift4_2TypeList(image: image, skippedRecords: skippedRecords)
         let protocolList = try Swift4_2DescriptorList(section: Swift4_2Protocol.section, image: image, skippedRecords: skippedRecords)
@@ -57,7 +58,7 @@ struct Swift4_2MetadataRewriter: LegacyMetadataRewriter {
         protocolRewriter.addContexts()
         conformanceRewriter.addContexts()
         reflectionRecords.addContexts(to: graph)
-        graph.readReachableContexts()
+        graph.readReachableContexts(namedIn: symbolTableRewriter)
         for address in graph.addresses {
             guard let failure = graph.failures[address] else { continue }
             skippedRecords.append(section: failure.section, address: address, reason: failure.reason)
@@ -82,7 +83,6 @@ struct Swift4_2MetadataRewriter: LegacyMetadataRewriter {
         let newAddresses = contextRewriter.newAddresses
             .merging(protocolRewriter.newAddresses) { first, _ in first }
             .merging(conformanceRewriter.newAddresses) { first, _ in first }
-        var symbolTableRewriter = SymbolTableRewriter(image: image, skippedRecords: skippedRecords)
         let requirementSymbols = try Swift4_2RequirementSymbols(image: image).symbols(for: protocolRewriter.dispatchThunks, namedIn: symbolTableRewriter)
         symbolTableRewriter.move(newAddresses)
         symbolTableRewriter.add(requirementSymbols)

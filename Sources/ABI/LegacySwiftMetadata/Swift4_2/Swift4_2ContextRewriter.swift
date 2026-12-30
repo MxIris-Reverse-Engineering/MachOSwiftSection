@@ -91,17 +91,22 @@ final class Swift4_2ContextRewriter {
         if !enclosure.isRecorded {
             unrecordedFacts.insert(.enclosingTypes)
         }
+        let surroundingContext = if case .extension(let extendedTypeName) = enclosure.surroundings {
+            try EmittedReference.direct(emitter.extensionContext(parent: parent, extendedTypeName: emitter.address(ofString: extendedTypeName)))
+        } else {
+            parent
+        }
         switch enclosure.naming {
         case .declaredName:
-            return try emitter.anonymousContext(parent: parent)
+            return try emitter.anonymousContext(parent: surroundingContext)
         case .mangledName(let mangledName):
-            return try emitter.anonymousContext(parent: parent, mangledName: emitter.address(ofString: mangledName))
+            return try emitter.anonymousContext(parent: surroundingContext, mangledName: emitter.address(ofString: mangledName))
         case .position:
             // Two anonymous contexts around a type are how Swift 5 has a local
-            // one, which readers without a name for the function call after
-            // the address of the inner. That one stays, so that the name has
-            // an address of the original file.
-            try pendingAnonymousContexts.append((context.address, emitter.anonymousContext(parent: parent)))
+            // one, which readers without a symbol naming the function call
+            // after the address of the inner. That one stays, so that the name
+            // has an address of the original file.
+            try pendingAnonymousContexts.append((context.address, emitter.anonymousContext(parent: surroundingContext)))
             return context.address
         }
     }

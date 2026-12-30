@@ -51,6 +51,12 @@ final class Swift4_2ReflectionRecords {
 
     // MARK: - Names
 
+    /// Where the names are that the records refer to, in the order of the
+    /// records and as often as they do.
+    var nameAddresses: [UInt64] {
+        nameReferences.map(\.nameAddress)
+    }
+
     func addContexts(to graph: Swift4_2ContextGraph) {
         for reference in nameReferences {
             graph.addContexts(namedAt: reference.nameAddress, foundThrough: reference.section)

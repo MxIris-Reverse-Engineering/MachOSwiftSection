@@ -434,10 +434,12 @@ enum Swift4_2Assembly {
     }
 
     /// A mangled name with a reference to a context, direct or through a
-    /// slot, between `prefix` and `suffix`.
-    static func symbolicName(_ symbol: String, prefix: String = "", context: String, isIndirect: Bool = false, suffix: String = "") -> String {
+    /// slot, between `prefix` and `suffix`. `compilerSymbol` is a symbol to put
+    /// on it beside its own, see ``compilerSymbol(text:referents:)``.
+    static func symbolicName(_ symbol: String, prefix: String = "", context: String, isIndirect: Bool = false, suffix: String = "", compilerSymbol: String? = nil) -> String {
         """
         "_\(symbol)":
+        \(compilerSymbol.map { "\"_\($0)\":" } ?? "")
         .ascii "\(prefix)"
         .byte \(isIndirect ? 2 : 1)
         \(reference(to: context))
@@ -445,6 +447,17 @@ enum Swift4_2Assembly {
         .p2align 2
         """
     }
+
+    /// What the compiler calls a mangled name with references in it. `text`
+    /// is the name with ``referencePlaceholder`` for each reference, and
+    /// `referents` what these stand for, separated by spaces.
+    static func compilerSymbol(text: String = Swift4_2Assembly.referencePlaceholder, referents: String) -> String {
+        "symbolic \(text) \(referents)"
+    }
+
+    /// The control byte of a direct reference, and an underscore for each byte
+    /// behind it.
+    static let referencePlaceholder = "\u{1}____"
 
     struct Field {
         let name: String

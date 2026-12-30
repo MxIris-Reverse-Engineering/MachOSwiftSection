@@ -63,8 +63,9 @@ final class Swift4_2ContextGraph {
     }
 
     /// Reads everything asked for, and what that refers to in turn. Called
-    /// once, when everything has been asked for.
-    func readReachableContexts() {
+    /// once, when everything has been asked for. `symbolTable` still has the
+    /// symbols where the file has them.
+    func readReachableContexts(namedIn symbolTable: SymbolTableRewriter) {
         var readCount = 0
         while readCount < pendingAddresses.count {
             let address = pendingAddresses[readCount]
@@ -85,16 +86,19 @@ final class Swift4_2ContextGraph {
         pendingAddresses.removeAll()
         failContextsWithoutAnOrder()
 
-        enclosures = Swift4_2EnclosureFinder(image: image, names: names, reflectionRecords: reflectionRecords, graph: self).enclosures()
+        enclosures = Swift4_2EnclosureFinder(image: image, names: names, reflectionRecords: reflectionRecords, graph: self, symbolTable: symbolTable).enclosures()
         guard !enclosures.isEmpty else { return }
-        failExtensionsOfUnreadableTypes()
         // A private type now comes after the type it is in.
         failContextsWithoutAnOrder()
+        if failExtensionsOfUnreadableTypes() {
+            failContextsWithoutAnOrder()
+        }
     }
 
     /// An extension stands for nothing when its type is named as one inside
-    /// others, and nobody knows which.
-    private func failExtensionsOfUnreadableTypes() {
+    /// others, and nobody knows which. Returns whether there was one.
+    private func failExtensionsOfUnreadableTypes() -> Bool {
+        var hasFailures = false
         for context in contextsInOrder {
             guard case .extension(let extendedTypeName) = context.content else { continue }
             do {
@@ -102,8 +106,10 @@ final class Swift4_2ContextGraph {
             } catch {
                 failures[context.address] = Failure(section: section(leadingTo: context), reason: SkippedRecordList.reason(of: error))
                 contexts[context.address] = nil
+                hasFailures = true
             }
         }
+        return hasFailures
     }
 
     private func addReferences(of context: Swift4_2Context, foundThrough section: String) {
@@ -255,7 +261,9 @@ final class Swift4_2ContextGraph {
             switch currentContext.content {
             case .module: return isPrivate ? nestingDepth : nil
             case .extension: return nil
-            case .anonymous: isPrivate = true
+            case .anonymous:
+                isPrivate = true
+                if case .extension? = enclosures[currentContext.address]?.surroundings { return nil }
             case .type: nestingDepth += 1
             }
             // Ends: the contexts here have an order.
@@ -266,7 +274,8 @@ final class Swift4_2ContextGraph {
 
     /// What the context is declared in. The record of a private type's
     /// anonymous context does not say so, and this is the type around where
-    /// that is known.
+    /// that is known. An extension around it is no context of the file, and only
+    /// in ``enclosures``.
     func parent(of context: Swift4_2Context) -> Swift4_2Context.Parent {
         if let enclosingType = enclosures[context.address]?.enclosingType {
             return .context(enclosingType)

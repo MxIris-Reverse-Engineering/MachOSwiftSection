@@ -22,6 +22,193 @@ struct Swift4_2PrivateTypeTests {
         LegacyMetadataFixture.Section("__LEGACY,__objc_classlist", metadata.map { Assembly.slot("\($0)_list_entry", target: $0) }.joined(separator: "\n"))
     }
 
+    // MARK: - Symbols of mangled names
+
+    @Test("The symbol of a mangled name says what the type it refers to is declared in")
+    func referenceSymbols() throws {
+        let library = try UpgradedLibrary(LegacyMetadataFixture(
+            swift4_2Library: "ReferenceSymbols",
+            types: ["Canvas", "Layer", "First", "Second", "Keys", "Token"],
+            records: [
+                Assembly.module("Module", name: "Drawing"),
+                Assembly.structure("Canvas", name: "Canvas", parent: "Module"),
+                Assembly.anonymousContext("Layer_context", parent: "Module"),
+                Assembly.structure("Layer", name: "Layer", parent: "Layer_context"),
+                // Of one name in one file: only what they are in is different.
+                Assembly.anonymousContext("First_context", parent: "Module"),
+                Assembly.structure("First", name: "CodingKeys", parent: "First_context"),
+                Assembly.anonymousContext("Second_context", parent: "Module"),
+                Assembly.structure("Second", name: "CodingKeys", parent: "Second_context"),
+                Assembly.anonymousContext("Keys_context", parent: "Module"),
+                Assembly.structure("Keys", name: "Keys", parent: "Keys_context"),
+                Assembly.anonymousContext("Token_context", parent: "Module"),
+                Assembly.structure("Token", name: "Token", parent: "Token_context"),
+            ],
+            names: [
+                Assembly.symbolicName("Layer_type", context: "Layer", compilerSymbol: Assembly.compilerSymbol(referents: "7Drawing6CanvasV5Layer33\(Self.firstDiscriminator)LLV")),
+                Assembly.symbolicName("First_type", context: "First", compilerSymbol: Assembly.compilerSymbol(referents: "7Drawing6CanvasV10CodingKeys33\(Self.firstDiscriminator)LLV")),
+                Assembly.symbolicName("Second_type", context: "Second", compilerSymbol: Assembly.compilerSymbol(referents: "7Drawing10CodingKeys33\(Self.firstDiscriminator)LLV")),
+                Assembly.symbolicName("Keys_type", context: "Keys", compilerSymbol: Assembly.compilerSymbol(referents: "So6NSViewC7DrawingE4Keys33\(Self.firstDiscriminator)LLV")),
+                // Declared in the method Canvas.draw().
+                Assembly.symbolicName("Token_type", context: "Token", compilerSymbol: Assembly.compilerSymbol(referents: "7Drawing6CanvasV4drawyyF5TokenL_V")),
+            ],
+            fields: ["Layer", "First", "Second", "Keys", "Token"].map { Assembly.fieldDescriptor("\($0)_fields", typeName: "\($0)_type") }
+        ))
+
+        // The discriminators and the function are read from the same symbols.
+        #expect(try library.typeNames == [
+            "Drawing.Canvas",
+            "Drawing.Canvas.(Layer in \(Self.firstDiscriminator))",
+            "Drawing.Canvas.(CodingKeys in \(Self.firstDiscriminator))",
+            "Drawing.(CodingKeys in \(Self.firstDiscriminator))",
+            "(extension in Drawing):__C.NSView.(Keys in \(Self.firstDiscriminator))",
+            "Token #1 in Drawing.Canvas.draw() -> ()",
+        ])
+        #expect(library.source.skippedRecords.isEmpty)
+        #expect(library.source.unrecordedFacts == [.methodOverrides, .associatedTypeConstraints])
+
+        // One anonymous context around a private type, and around that the
+        // type or the extension.
+        func surroundings(of type: TypeContextWrapper) throws -> ContextDescriptorWrapper {
+            let anonymousContext = try #require(try library.parent(of: type).anonymousContextDescriptor)
+            return try #require(try anonymousContext.parent(in: library.context)?.resolved)
+        }
+        let canvasOffset = library.types[0].contextDescriptorWrapper.contextDescriptor.offset
+        #expect(try surroundings(of: library.types[1]).contextDescriptor.offset == canvasOffset)
+        let extensionContext = try #require(try surroundings(of: library.types[4]).extensionContextDescriptor)
+        #expect(try extensionContext.extendedContext(in: library.context).map { try library.print($0) } == "__C.NSView")
+        #expect(try extensionContext.parent(in: library.context)?.resolved?.moduleContextDescriptor?.name(in: library.context) == "Drawing")
+        // Two around a local one.
+        let outerContext = try #require(try surroundings(of: library.types[5]).anonymousContextDescriptor)
+        #expect(try outerContext.parent(in: library.context)?.resolved?.contextDescriptor.offset == canvasOffset)
+    }
+
+    /// `Canvas` and a private class `Secret` with a symbol on its mangled name.
+    private static func secretFixture(name: String, compilerSymbol: String) -> LegacyMetadataFixture {
+        LegacyMetadataFixture(
+            swift4_2Library: name,
+            types: ["Canvas", "Secret"],
+            records: [
+                Assembly.module("Module", name: "Drawing"),
+                Assembly.structure("Canvas", name: "Canvas", parent: "Module"),
+                Assembly.anonymousContext("Secret_context", parent: "Module"),
+                Assembly.class("Secret", name: "Secret", parent: "Secret_context"),
+            ],
+            names: [Assembly.symbolicName("Secret_type", context: "Secret", compilerSymbol: compilerSymbol)],
+            fields: [Assembly.fieldDescriptor("Secret_fields", typeName: "Secret_type", kind: 1)],
+            data: [Assembly.classMetadata("Secret_metadata", descriptor: "Secret", runtimeName: "_TtC7DrawingP33\(firstDiscriminator)6Secret")]
+        )
+    }
+
+    private static let untrustedSymbols: [(name: String, compilerSymbol: String)] = [
+        // Another name's text in front of a type that would fit.
+        ("OtherText", Assembly.compilerSymbol(text: "Say\(Assembly.referencePlaceholder)G", referents: "7Drawing6CanvasV6Secret33\(firstDiscriminator)LLC")),
+        ("OtherType", Assembly.compilerSymbol(referents: "7Drawing6CanvasV5Layer33\(firstDiscriminator)LLC")),
+        ("NoType", Assembly.compilerSymbol(referents: "7Drawing6CanvasV")),
+        ("Unreadable", Assembly.compilerSymbol(referents: "7Drawing6CanvasV6Secret33\(firstDiscriminator)LL")),
+        // A type the image has no descriptor of.
+        ("OtherSurroundings", Assembly.compilerSymbol(referents: "7Drawing5ShapeV6Secret33\(firstDiscriminator)LLC")),
+    ]
+
+    @Test("A symbol that is not of the mangled name, or not of the type, is not believed", arguments: Swift4_2PrivateTypeTests.untrustedSymbols)
+    func untrustedReferenceSymbols(name: String, compilerSymbol: String) throws {
+        let library = try UpgradedLibrary(Self.secretFixture(name: "\(name)Symbol", compilerSymbol: compilerSymbol))
+        #expect(library.source.unrecordedFacts.contains(.enclosingTypes))
+        let anonymousContext = try #require(try library.parent(of: library.types[1]).anonymousContextDescriptor)
+        #expect(try anonymousContext.offset == library.offset(ofSymbol: "_Secret_context"))
+        let outerContext = try #require(try anonymousContext.parent(in: library.context)?.resolved?.anonymousContextDescriptor)
+        #expect(try outerContext.parent(in: library.context)?.resolved?.moduleContextDescriptor?.name(in: library.context) == "Drawing")
+    }
+
+    @Test("A symbol goes before the Objective-C name, which counts where the symbol is not believed")
+    func referenceSymbolBeforeObjectiveCName() throws {
+        // The Objective-C name has the class at the top level.
+        let nested = try UpgradedLibrary(Self.secretFixture(
+            name: "SymbolBeforeObjectiveCName",
+            compilerSymbol: Assembly.compilerSymbol(referents: "7Drawing6CanvasV6Secret33\(Self.firstDiscriminator)LLC")
+        ).adding(Self.classList("Secret_metadata")))
+        #expect(try nested.typeNames == ["Drawing.Canvas", "Drawing.Canvas.(Secret in \(Self.firstDiscriminator))"])
+        #expect(!nested.source.unrecordedFacts.contains(.enclosingTypes))
+
+        let topLevel = try UpgradedLibrary(Self.secretFixture(
+            name: "ObjectiveCNameAfterSymbol",
+            compilerSymbol: Assembly.compilerSymbol(referents: "7Drawing6CanvasV5Layer33\(Self.firstDiscriminator)LLC")
+        ).adding(Self.classList("Secret_metadata")))
+        #expect(try topLevel.typeNames == ["Drawing.Canvas", "Drawing.Secret"])
+        #expect(!topLevel.source.unrecordedFacts.contains(.enclosingTypes))
+    }
+
+    /// `First<A>` has the property `<State>yx_G`, which would tell on its own.
+    @Test("A symbol goes before what generic arguments tell")
+    func referenceSymbolBeforeArguments() throws {
+        let library = try UpgradedLibrary(LegacyMetadataFixture(
+            swift4_2Library: "SymbolBeforeArguments",
+            types: ["First", "Second", "State"],
+            records: [
+                Assembly.module("Module", name: "Drawing"),
+                Assembly.structure("First", name: "First", parent: "Module", fieldCount: 1, genericSignature: .init(parameterCount: 1)),
+                Assembly.structure("Second", name: "Second", parent: "Module", genericSignature: .init(parameterCount: 1)),
+                Assembly.anonymousContext("State_context", parent: "Module"),
+                Assembly.structure("State", name: "State", parent: "State_context", genericSignature: .init(parameterCount: 1)),
+            ],
+            names: [
+                Assembly.symbolicName("First_type", context: "First"),
+                Assembly.symbolicName("State_in_parameters", context: "State", suffix: "yx_G", compilerSymbol: Assembly.compilerSymbol(
+                    text: "\(Assembly.referencePlaceholder)yx_G",
+                    referents: "7Drawing6SecondV5State33\(Self.firstDiscriminator)LLV"
+                )),
+                Assembly.fieldNames("state"),
+            ],
+            fields: [Assembly.fieldDescriptor("First_fields", typeName: "First_type", fields: [.init(name: "state", typeName: "State_in_parameters")])]
+        ))
+        let stateName = "(State in \(Self.firstDiscriminator))"
+        #expect(try library.typeNames == ["Drawing.First", "Drawing.Second", "Drawing.Second.\(stateName)"])
+        #expect(try library.fields(of: library.types[0]) == ["let state: Drawing.Second<A>.\(stateName)"])
+    }
+
+    /// The second type of the tuple is spelled with a part of the first, `AC`
+    /// for `Drawing.Canvas`, and means nothing on its own.
+    @Test("The symbol of a mangled name with two references says nothing of what they are in")
+    func symbolWithTwoReferents() throws {
+        let text = "\(Assembly.referencePlaceholder)_\(Assembly.referencePlaceholder)t"
+        let referents = "7Drawing6CanvasV5First33\(Self.firstDiscriminator)LLV AC6Second33\(Self.firstDiscriminator)LLV"
+        let library = try UpgradedLibrary(LegacyMetadataFixture(
+            swift4_2Library: "SymbolWithTwoReferents",
+            types: ["Canvas", "First", "Second"],
+            records: [
+                Assembly.module("Module", name: "Drawing"),
+                Assembly.structure("Canvas", name: "Canvas", parent: "Module", fieldCount: 1),
+                Assembly.anonymousContext("First_context", parent: "Module"),
+                Assembly.structure("First", name: "First", parent: "First_context"),
+                Assembly.anonymousContext("Second_context", parent: "Module"),
+                Assembly.structure("Second", name: "Second", parent: "Second_context"),
+            ],
+            names: [
+                Assembly.symbolicName("Canvas_type", context: "Canvas"),
+                """
+                "_Pair_type":
+                "_\(Assembly.compilerSymbol(text: text, referents: referents))":
+                .byte 1
+                \(Assembly.reference(to: "First"))
+                .ascii "_"
+                .byte 1
+                \(Assembly.reference(to: "Second"))
+                .asciz "t"
+                .p2align 2
+                """,
+                Assembly.fieldNames("pair"),
+            ],
+            fields: [Assembly.fieldDescriptor("Canvas_fields", typeName: "Canvas_type", fields: [.init(name: "pair", typeName: "Pair_type")])]
+        ))
+        #expect(library.source.unrecordedFacts.contains(.enclosingTypes))
+        for (type, symbol) in zip(library.types.dropFirst(), ["_First_context", "_Second_context"]) {
+            let anonymousContext = try #require(try library.parent(of: type).anonymousContextDescriptor)
+            #expect(try anonymousContext.offset == library.offset(ofSymbol: symbol))
+            #expect(try anonymousContext.parent(in: library.context)?.resolved?.anonymousContextDescriptor != nil)
+        }
+        #expect(library.source.skippedRecords.isEmpty)
+    }
+
     // MARK: - Objective-C names
 
     @Test("The Objective-C name of a class says what the class is declared in")
