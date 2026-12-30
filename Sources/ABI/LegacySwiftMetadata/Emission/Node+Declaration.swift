@@ -27,9 +27,12 @@ extension Node {
         return (contextNode, isInsideFunction)
     }
 
-    /// The declaration's whole mangled name, prefix included, which is what an
-    /// anonymous context has for the declaration it is around.
+    /// The declaration's whole mangled name as the records of a file have it,
+    /// `$s…`: an anonymous context for the declaration it is around, and an
+    /// associated type record for its protocol. Only symbols have an underscore
+    /// in front.
     var declarationMangledName: String? {
-        try? mangleAsString(Node.createTransient(kind: .global, child: self))
+        guard let mangledName = try? mangleAsString(Node.createTransient(kind: .global, child: self)) else { return nil }
+        return mangledName.hasPrefix("_$") ? String(mangledName.dropFirst()) : mangledName
     }
 }

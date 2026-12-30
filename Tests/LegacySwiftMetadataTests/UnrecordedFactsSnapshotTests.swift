@@ -254,7 +254,11 @@ struct LegacyComparisonTests {
         #expect(unobservableDeclarations.filter { $0.side == .old }.map(\.key) == [draw.identityKey])
 
         let evolution = try ABIEvolutionBuilder().evolution(of: [old, new], versions: ["1.0", "2.0"].map { ABIVersionDescriptor(label: $0) })
-        #expect(evolution.conformanceExtensions.isEmpty)
+        // It is listed for its witnesses, which the older version cannot show.
+        #expect(evolution.conformanceExtensions.count == 1)
+        #expect(evolution.conformanceExtensions.allSatisfy { conformance in
+            conformance.events.isEmpty && conformance.memberLineages.allSatisfy { $0.events.isEmpty }
+        })
         #expect(evolution.protocols.flatMap(\.memberLineages).flatMap(\.events).count == 2)
     }
 }
