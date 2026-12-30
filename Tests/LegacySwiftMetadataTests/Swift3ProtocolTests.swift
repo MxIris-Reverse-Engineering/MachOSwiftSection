@@ -123,14 +123,17 @@ struct Swift3ProtocolTests {
                 release.swiftProtocol("RefinesOtherObjectiveC", flags: Assembly.classProtocolFlags, refining: ["OBJC_PROTOCOL_$_NSCoding"]),
                 release.swiftProtocol("RefinesClassOnly", flags: Assembly.classProtocolFlags, refining: [zebraSymbol, release.descriptorSymbol(of: "ClassOnly")]),
                 release.swiftProtocol("RefinesOtherImage", flags: Assembly.classProtocolFlags, refining: [elementSymbol]),
+                // What `protocol RefinesAnyObject: AnyObject, Zebra` was in Swift 3.
+                release.swiftProtocol("RefinesAnyObject", refining: ["AnyObject_protocol", zebraSymbol]),
                 release.swiftProtocol("Zebra"),
                 release.swiftProtocol("Aardvark"),
                 Assembly.protocol("NSCopying_protocol", mangledName: "NSCopying", flags: 0),
+                Assembly.protocol("AnyObject_protocol", mangledName: "_TtPs9AnyObject_", flags: 0),
             ],
             undefinedSymbols: [elementSymbol, "OBJC_PROTOCOL_$_NSCoding"]
         ))
         #expect(library.source.skippedRecords.isEmpty)
-        #expect(try library.protocols.count == 10)
+        #expect(try library.protocols.count == 11)
         let expectations: [(protocolName: String, constraints: [String])] = [
             ("Plain", []),
             ("Ordered", ["A: Drawing.Zebra", "A: _\(elementSymbol)", "A: Drawing.Aardvark"]),
@@ -142,6 +145,7 @@ struct Swift3ProtocolTests {
             ("RefinesClassOnly", ["A: Drawing.Zebra", "A: Drawing.ClassOnly"]),
             // Nothing here tells what the other image's asks for.
             ("RefinesOtherImage", ["A: AnyObject", "A: _\(elementSymbol)"]),
+            ("RefinesAnyObject", ["A: AnyObject", "A: Drawing.Zebra"]),
         ]
         for (protocolName, constraints) in expectations {
             let signature = try library.signature(of: library.protocol(named: "Drawing.\(protocolName)"))

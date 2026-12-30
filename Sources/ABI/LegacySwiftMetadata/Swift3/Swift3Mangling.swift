@@ -195,7 +195,8 @@ struct Swift3Mangling {
     /// - A method of Swift 3 has a function type like any other.
     /// - A subscript of Swift 4.0 is no variable called `subscript`.
     /// - A variadic parameter has the type of its elements, not the array's.
-    /// - `AnyObject`, a protocol in Swift 3, is a constraint to classes.
+    /// - `AnyObject`, a protocol in Swift 3, is a constraint to classes, and
+    ///   comes before the protocols a type is constrained to.
     /// - The argument of a generic specialization goes without the
     ///   conformances Swift 3 has with it.
     /// - A conformance goes without the generic signature of the type, and one
@@ -233,13 +234,18 @@ struct Swift3Mangling {
 
     /// Whether the declaration is one the importer made of a C or Objective-C
     /// declaration: the module at the bottom of its name is the importer's.
-    /// What an extension of such a type declares is none.
+    /// What an extension of such a type declares is none, and neither is what
+    /// is in more declarations than a reader follows: a damaged name can have
+    /// any number, and this is asked of each.
     static func isImportedFromC(_ declarationNode: Node) -> Bool {
         var node = declarationNode
-        while node.kind != .module {
+        for _ in 0 ... Swift3Declaration.longestContextChain {
+            if node.kind == .module {
+                return node.text == objcModule || node.text == cModule
+            }
             guard let contextNode = node.children.first else { return false }
             node = contextNode
         }
-        return node.text == objcModule || node.text == cModule
+        return false
     }
 }

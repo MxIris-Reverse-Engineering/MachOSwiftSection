@@ -121,6 +121,30 @@ struct Swift4_2DamagedRecordTests {
         #expect(library.source.unrecordedFacts == [.everySwift4_2File, .fieldTypes])
     }
 
+    /// `(<Point>, <Point>, …)`: whatever has the name depends on each.
+    @Test("A name with more references than any compiler wrote costs what has it", arguments: [(256, true), (257, false)])
+    func nameOfManyReferences(referenceCount: Int, isReadable: Bool) throws {
+        let library = try UpgradedLibrary(LegacyMetadataFixture(
+            swift4_2Library: "NameOfManyReferences",
+            types: ["Point"],
+            records: [
+                Assembly.module("Module", name: "Drawing"),
+                Assembly.structure("Point", name: "Point", parent: "Module", fieldCount: 1),
+            ],
+            names: [
+                Assembly.symbolicName("Point_type", context: "Point"),
+                "\"_Long_type\":\n" + (0 ..< referenceCount).map { index in
+                    ".byte 1\n.long \"_Point\" - ." + (index == 0 ? "\n.ascii \"_\"" : "")
+                }.joined(separator: "\n") + "\n.asciz \"t\"",
+                Assembly.fieldNames("points"),
+            ],
+            fields: [Assembly.fieldDescriptor("Point_fields", typeName: "Point_type", fields: [.init(name: "points", typeName: "Long_type")])]
+        ))
+        #expect(try library.typeNames == ["Drawing.Point"])
+        #expect(library.source.unrecordedFacts.contains(.fieldTypes) == !isReadable)
+        #expect(library.source.skippedRecords.isEmpty == isReadable)
+    }
+
     /// `(<Type>yx_G, <Type>yx_G, …)` of as many types, each inside another. To
     /// tell takes a reading of the whole name for every one of them.
     @Test("Whose generic arguments a name has is not told for a name of too many types", arguments: [(40, 2), (80, nil)] as [(Int, Int?)])

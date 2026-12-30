@@ -451,7 +451,8 @@ struct Swift4_2PrivateTypeTests {
             #expect(try library.parent(of: type).contextDescriptor.offset == library.offset(ofSymbol: symbol))
         }
         #expect(library.source.skippedRecords.isEmpty)
-        #expect(library.source.unrecordedFacts == [.everySwift4_2File, .enclosingTypes])
+        // Nor does anything have the names of the cases.
+        #expect(library.source.unrecordedFacts == [.everySwift4_2File, .enclosingTypes, .fieldTypes])
     }
 
     // MARK: - Printed

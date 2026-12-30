@@ -116,7 +116,6 @@ struct Swift3Protocol {
         let flags = ProtocolDescriptorFlags(rawValue: rawFlags)
         guard flags.isSwift, flags.dispatchStrategy != .objc else { return nil }
         self.address = address
-        isClassConstrained = flags.classConstraint == .class
         isResilient = flags.isResilient
         isErrorProtocol = Swift3SpecialProtocolFlags(rawValue: rawFlags).isErrorProtocol(in: mangling.grammar)
 
@@ -130,6 +129,7 @@ struct Swift3Protocol {
         declaration = try Swift3Declaration(protocolNode)
 
         guard case .address(let listAddress) = try image.pointerSlot(at: fields.address(of: \.inheritedProtocols)) else {
+            isClassConstrained = flags.classConstraint == .class
             inheritedProtocolSlots = []
             return
         }
@@ -137,7 +137,19 @@ struct Swift3Protocol {
         guard let inheritedProtocolCount = try Int(exactly: image.uint64(at: listAddress)) else {
             throw image.outOfBounds(listAddress)
         }
-        inheritedProtocolSlots = try Array(image.recordAddresses(at: listAddress + UInt64(pointerSize), count: inheritedProtocolCount, stride: pointerSize))
+        let slots = try Array(image.recordAddresses(at: listAddress + UInt64(pointerSize), count: inheritedProtocolCount, stride: pointerSize))
+        inheritedProtocolSlots = slots.filter { !Self.isAnyObject(inSlotAt: $0, in: image) }
+        isClassConstrained = flags.classConstraint == .class || inheritedProtocolSlots.count < slots.count
+    }
+
+    /// Whether the slot leads to `AnyObject`. That was an `@objc` protocol of
+    /// Swift 3, which every image naming it has a record of, and to refine it is
+    /// to be constrained to classes now.
+    private static func isAnyObject(inSlotAt slot: UInt64, in image: LegacyImage) -> Bool {
+        guard case .record(let address, _) = try? Swift3ProtocolReference(inSlotAt: slot, in: image) else { return false }
+        let fields = RecordFields<Swift3Layout.ProtocolDescriptor>(at: address)
+        guard case .address(let nameAddress) = try? image.pointerSlot(at: fields.address(of: \.mangledName)) else { return false }
+        return (try? image.string(at: nameAddress)) == "_TtPs9AnyObject_"
     }
 
     /// The declaration of the protocol `node` is the type of: the tree of a

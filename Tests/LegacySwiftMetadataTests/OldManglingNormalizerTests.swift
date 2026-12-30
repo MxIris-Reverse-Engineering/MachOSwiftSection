@@ -50,6 +50,8 @@ struct OldManglingNormalizerTests {
         // `AnyObject` was a protocol.
         ("_TFV7Drawing5Pointg6targetPs9AnyObject_", "$s7Drawing5PointV6targetyXlvg"),
         ("_TF7Drawing4drawuRxs9AnyObjectrFxT_", "$s7Drawing4drawyyxRlzClF"),
+        // It was in the order of the protocols' modules, and comes first now.
+        ("_TF7Drawing4drawuRxS_5Inkerxs9AnyObjectrFxT_", "$s7Drawing4drawyyxRlzCAA5InkerRzlF"),
         // Constraints: on a parameter, on two, on an associated type, and to a
         // class and to one type there.
         ("_TFs3maxuRxs10ComparablerFTxx_x", "$ss3maxyxx_xtSLRzlF"),
@@ -97,6 +99,9 @@ struct OldManglingNormalizerTests {
         // A failable initializer, and types within another type.
         ("_TFV7Drawing5PointCfT1xSi_GSQS0__", "$s7Drawing5PointV1xACSgSi_tcfC"),
         ("_TFV7Drawing5Point4movefT2byGSQSi__GSaGSQSS__", "$s7Drawing5PointV4move2bySaySSSgGSiSg_tF"),
+        // An `inout` parameter, which has no `Type` around it in a tree.
+        ("_TF7Drawing4moveFRGSQSi_T_", "$s7Drawing4moveyySiSgzF"),
+        ("_T07Drawing4moveySQySiGzF", "$s7Drawing4moveyySiSgzF"),
         // Members. What such a one returns is a type like any other.
         ("_TFSQg11descriptionSS", "$ss27ImplicitlyUnwrappedOptionalO11descriptionSSvg"),
         ("_T0SQ11descriptionSSfg", "$ss27ImplicitlyUnwrappedOptionalO11descriptionSSvg"),

@@ -33,7 +33,8 @@ final class Swift3ContextRewriter {
     private var extensionAddresses: [ExtensionKey: UInt64] = [:]
     /// The records of the Core Foundation classes, which no old record has a
     /// part in, each once and in the order they were asked for.
-    private var coreFoundationClasses: [(declaration: Node, address: UInt64)] = []
+    private var coreFoundationClassAddresses: [UInt64] = []
+    private var coreFoundationClassAddressesByDeclaration: [Node: UInt64] = [:]
 
     init(
         graph: Swift3TypeGraph,
@@ -112,8 +113,8 @@ final class Swift3ContextRewriter {
     ///
     /// Called before ``writeTypeList()``, which lists it.
     func emitCoreFoundationClass(_ declaration: Swift3Declaration, swiftName: String) throws -> UInt64 {
-        if let knownClass = coreFoundationClasses.first(where: { $0.declaration == declaration.node }) {
-            return knownClass.address
+        if let knownAddress = coreFoundationClassAddressesByDeclaration[declaration.node] {
+            return knownAddress
         }
         let address = try emitter.typeDescriptor(TypeDescriptorSpecification(
             kind: .class(ClassSpecification(
@@ -130,7 +131,8 @@ final class Swift3ContextRewriter {
             importInfo: declaration.importInfo(swiftName: swiftName),
             parent: .direct(emitContext(for: graph.surroundings(of: declaration)))
         ))
-        coreFoundationClasses.append((declaration: declaration.node, address: address))
+        coreFoundationClassAddresses.append(address)
+        coreFoundationClassAddressesByDeclaration[declaration.node] = address
         return address
     }
 
@@ -277,7 +279,7 @@ final class Swift3ContextRewriter {
     /// Places the list of the types, each once and in the order the old
     /// records are in, and then the ones that had none.
     func writeTypeList() throws {
-        let addresses = graph.entriesInOrder.map(\.type.address).sorted().compactMap { newAddresses[$0] } + coreFoundationClasses.map(\.address)
+        let addresses = graph.entriesInOrder.map(\.type.address).sorted().compactMap { newAddresses[$0] } + coreFoundationClassAddresses
         guard !addresses.isEmpty else {
             // Nothing to list, but what is listed is not to be read again.
             if let oldList = image.section(named: Swift3TypeFinder.typeSection) {

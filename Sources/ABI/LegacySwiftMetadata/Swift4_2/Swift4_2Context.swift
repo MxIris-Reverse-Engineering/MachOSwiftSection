@@ -44,13 +44,16 @@ struct Swift4_2Context {
         let accessFunction: UInt64?
         let kind: Kind
 
-        /// How many stored properties it has; an enum has none.
-        var fieldCount: UInt32 {
-            switch kind {
+        /// Whether it has stored properties or cases a field descriptor is to
+        /// tell of.
+        var hasReflectableFields: Bool {
+            let fieldCount = switch kind {
             case .structure(let fieldCount, _): fieldCount
-            case .enumeration: 0
+            // The size's offset is above the number of cases with a payload.
+            case .enumeration(let payloadCaseCountAndPayloadSizeOffset, let emptyCaseCount): payloadCaseCountAndPayloadSizeOffset & 0xFF_FFFF | emptyCaseCount
             case .class(let classDescriptor): classDescriptor.fieldCount
             }
+            return flags.isReflectable && fieldCount > 0
         }
     }
 

@@ -53,6 +53,8 @@ final class CurrentSpellingRewriter: Node.Rewriter {
             ])
         case .protocolList:
             return Self.protocolList(node)
+        case .dependentGenericSignature:
+            return Self.genericSignature(node)
         case .dependentGenericConformanceRequirement:
             return Self.conformanceRequirement(Self.requirementOnType(node))
         case .dependentGenericSameTypeRequirement, .dependentGenericLayoutRequirement:
@@ -101,21 +103,24 @@ final class CurrentSpellingRewriter: Node.Rewriter {
     /// what a conformance has around the type; anywhere else, the type of a
     /// function is in it.
     private static func withOptionals(_ node: Node) -> Node {
-        guard node.kind != .protocolConformance, node.kind != .dependentGenericType, node.children.contains(where: { optionalType(for: $0) != nil }) else { return node }
-        return .createTransient(kind: node.kind, children: node.children.map { optionalType(for: $0) ?? $0 })
+        // What a `Type` is in decides for the type within.
+        guard ![.type, .protocolConformance, .dependentGenericType].contains(node.kind), node.children.contains(where: { optional(for: $0) != nil }) else { return node }
+        return .createTransient(kind: node.kind, children: node.children.map { optional(for: $0) ?? $0 })
     }
 
-    /// `Optional<T>` for the type `ImplicitlyUnwrappedOptional<T>`, or `nil`
-    /// for any other node.
-    private static func optionalType(for typeNode: Node) -> Node? {
-        guard typeNode.kind == .type, let boundNode = typeNode.children.first, boundNode.kind == .boundGenericEnum,
+    /// `Optional<T>` for `ImplicitlyUnwrappedOptional<T>`, or `nil` for any
+    /// other node. An `inout` parameter has its type without a `Type` around
+    /// it, and so has the tree of a type's name in a record of Swift 4.0.
+    private static func optional(for node: Node) -> Node? {
+        guard let boundNode = node.kind == .type ? node.children.first : node, boundNode.kind == .boundGenericEnum,
               let enumNode = boundNode.children.at(0)?.children.first, isStandardLibraryDeclaration(enumNode, named: implicitlyUnwrappedOptionalName),
               let argumentList = boundNode.children.at(1)
         else { return nil }
-        return .createTransient(kind: .type, child: .createTransient(kind: .boundGenericEnum, children: [
+        let optionalNode = Node.createTransient(kind: .boundGenericEnum, children: [
             .createTransient(kind: .type, child: standardLibraryEnum(named: optionalName)),
             argumentList,
-        ]))
+        ])
+        return node.kind == .type ? .createTransient(kind: .type, child: optionalNode) : optionalNode
     }
 
     /// Whether the node, a `Type`, is the protocol `AnyObject`, which is none
@@ -148,6 +153,29 @@ final class CurrentSpellingRewriter: Node.Rewriter {
             constrainedType,
             .createTransient(kind: .identifier, text: classLayout),
         ])
+    }
+
+    /// The signature with the requirements on a type in the order they have had
+    /// since Swift 4.0: that it is a class comes before its protocols. Swift 3
+    /// had `AnyObject` among these, by the names of their modules.
+    private static func genericSignature(_ node: Node) -> Node {
+        guard node.children.contains(where: { $0.kind == .dependentGenericLayoutRequirement }) else { return node }
+        var children: [Node] = []
+        // Those on the type the last requirement is on.
+        var protocolRequirements: [Node] = []
+        for child in node.children {
+            let isOnOneType = child.kind == .dependentGenericConformanceRequirement || child.kind == .dependentGenericLayoutRequirement
+            if !isOnOneType || protocolRequirements.first?.children.first != child.children.first {
+                children += protocolRequirements
+                protocolRequirements.removeAll()
+            }
+            if child.kind == .dependentGenericConformanceRequirement, child.children.at(1)?.children.first?.kind == .protocol {
+                protocolRequirements.append(child)
+            } else {
+                children.append(child)
+            }
+        }
+        return .createTransient(kind: node.kind, children: children + protocolRequirements)
     }
 
     /// A variadic parameter has the type of its elements now, and had that of

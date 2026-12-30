@@ -152,6 +152,13 @@ struct Swift4_2TypeDescriptorFlags {
     @BitField(bits: 1)
     var isCTypedef: Bool
 
+    /// Whether the compiler writes the type a field descriptor, unless told to
+    /// write none at all. It has none for a C or `@objc` enum, a value of which
+    /// need not be any of its cases, nor for a type with an alignment of its
+    /// own.
+    @BitField(bits: 2)
+    var isReflectable: Bool
+
     /// Whether the importer made the type up for a C declaration. The name is
     /// then the declaration's, and behind it is a second string saying which
     /// of the types made up for it this is.

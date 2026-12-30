@@ -32,6 +32,11 @@ final class Swift4_2ContextGraph {
     /// Whether the name at an address can be rewritten: many records can share
     /// one that is long. Good for as long as the contexts stay as they are.
     private var nameVerdicts: [UInt64: Result<Void, any Error>] = [:]
+    /// The names whose contexts have been asked for.
+    private var searchedNames: Set<UInt64> = []
+    /// What the name of an extended type says of its parameters, which every
+    /// type in the extension asks for.
+    private var parameterCountsByName: [UInt64: [Int]] = [:]
 
     init(image: LegacyImage, names: Swift4_2MangledNames, reflectionRecords: Swift4_2ReflectionRecords) {
         self.image = image
@@ -52,7 +57,7 @@ final class Swift4_2ContextGraph {
     /// Asks for the contexts the mangled name at `address` refers to. One that
     /// cannot be read is for its user to report.
     func addContexts(namedAt address: UInt64?, foundThrough section: String) {
-        guard let address, let name = try? names.name(at: address) else { return }
+        guard let address, searchedNames.insert(address).inserted, let name = try? names.name(at: address) else { return }
         for context in name.referencedContexts {
             add(context, foundThrough: section)
         }
@@ -330,7 +335,7 @@ final class Swift4_2ContextGraph {
                 // An extension has all parameters of the type it extends in
                 // one list, whatever levels of that type declare them.
                 if case .extension(let extendedTypeName) = currentContext.content, parameterCount > 1 {
-                    cumulativeParameterCounts += Self.cumulativeParameterCounts(inExtendedTypeNamed: try? names.name(at: extendedTypeName), parameterCount: parameterCount)
+                    cumulativeParameterCounts += self.cumulativeParameterCounts(inExtendedTypeNamedAt: extendedTypeName, parameterCount: parameterCount)
                 }
             }
             enclosingContext = if case .context(let parentAddress) = parent(of: currentContext) { contexts[parentAddress] } else { nil }
@@ -357,8 +362,14 @@ final class Swift4_2ContextGraph {
     /// The extended type is spelled in the extension's own parameters,
     /// `Outer<A>.Inner<B>`, each with its depth. Empty when that does not
     /// account for every parameter; they then count as one level.
-    private static func cumulativeParameterCounts(inExtendedTypeNamed name: Swift4_2MangledName?, parameterCount: Int) -> [Int] {
-        guard let name else { return [] }
+    private func cumulativeParameterCounts(inExtendedTypeNamedAt nameAddress: UInt64, parameterCount: Int) -> [Int] {
+        let cumulativeParameterCounts = parameterCountsByName[nameAddress] ?? (try? names.name(at: nameAddress)).map(Self.cumulativeParameterCounts(inExtendedTypeNamed:)) ?? []
+        parameterCountsByName[nameAddress] = cumulativeParameterCounts
+        return cumulativeParameterCounts.last == parameterCount ? cumulativeParameterCounts : []
+    }
+
+    /// Empty for a name that cannot be read, or leaves out a depth.
+    private static func cumulativeParameterCounts(inExtendedTypeNamed name: Swift4_2MangledName) -> [Int] {
         // Which type a reference stands for makes no difference here.
         let placeholderResolver: DemangleSymbolicReferenceResolver = { _, _, referenceIndex in
             Node.createTransient(kind: .type, child: .createTransient(kind: .typeSymbolicReference, index: UInt64(referenceIndex)))
@@ -375,6 +386,6 @@ final class Swift4_2ContextGraph {
             guard level.key == UInt64(expectedDepth) else { return [] }
             cumulativeParameterCounts.append((cumulativeParameterCounts.last ?? 0) + level.value.count)
         }
-        return cumulativeParameterCounts.last == parameterCount ? cumulativeParameterCounts : []
+        return cumulativeParameterCounts
     }
 }

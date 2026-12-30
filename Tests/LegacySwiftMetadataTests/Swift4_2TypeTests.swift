@@ -86,19 +86,29 @@ struct Swift4_2TypeTests {
         #expect(library.source.unrecordedFacts == [.everySwift4_2File, .fieldTypes])
     }
 
-    @Test("An enum that is not open to reflection, as an @objc one, is missing nothing: no compiler writes its cases")
-    func casesNoCompilerWrites() throws {
+    /// Those that are not open to reflection are an `@objc` enum, and a struct
+    /// with an alignment of its own, as those of `simd` are.
+    @Test("A type is missing its fields only when it is open to reflection: of another no compiler writes them", arguments: [
+        (18, [0, 4], 0, false),
+        (18, [0, 4], 4, true),
+        (18, [1, 0], 4, true),
+        // Only the offset of the payload's size, and no case.
+        (18, [0x0300_0000, 0], 4, false),
+        (17, [1, 2], 0, false),
+        (17, [1, 2], 4, true),
+        (17, [0, 2], 4, false),
+    ] as [(Int, [Int], Int, Bool)])
+    func fieldsNoCompilerWrites(kind: Int, layout: [Int], kindFlags: Int, isMissingFields: Bool) throws {
         let library = try UpgradedLibrary(LegacyMetadataFixture(
-            swift4_2Library: "CasesNoCompilerWrites",
+            swift4_2Library: "FieldsNoCompilerWrites",
             types: ["Match"],
             records: [
                 Assembly.module("Module", name: "Drawing"),
-                Assembly.type("Match", kind: 18, name: "Match", parent: "Module", kindFlags: 0, layout: [".long 0", ".long 4"]),
+                Assembly.type("Match", kind: kind, name: "Match", parent: "Module", kindFlags: kindFlags, layout: layout.map { ".long \($0)" }),
             ]
         ))
-        guard case .enum(let match) = try library.type(named: "Drawing.Match") else { Issue.record("no enum"); return }
-        #expect(match.descriptor.numberOfEmptyCases == 4)
-        #expect(library.source.unrecordedFacts == .everySwift4_2File)
+        #expect(try library.typeNames == ["Drawing.Match"])
+        #expect(library.source.unrecordedFacts == (isMissingFields ? [.everySwift4_2File, .fieldTypes] : .everySwift4_2File))
         #expect(library.source.skippedRecords.isEmpty)
     }
 

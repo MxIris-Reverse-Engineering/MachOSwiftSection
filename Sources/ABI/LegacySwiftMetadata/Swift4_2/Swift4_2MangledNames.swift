@@ -53,6 +53,9 @@ final class Swift4_2MangledNames {
     /// No compiler writes a longer one; a damaged file can have a whole
     /// section without a zero byte.
     private static let longestName = 1 << 16
+    /// Nor one with as many references: every record with the name depends on
+    /// each. The names of macOS 10.14.3 have three at most.
+    private static let largestReferenceCount = 1 << 8
     private static let directContextReference: UInt8 = 0x01
     private static let indirectContextReference: UInt8 = 0x02
     private static let lastControlByte: UInt8 = 0x1F
@@ -91,6 +94,9 @@ final class Swift4_2MangledNames {
             guard byte != 0 else { break }
             textBytes.append(byte)
             guard byte <= Self.lastControlByte else { continue }
+            guard references.count < Self.largestReferenceCount else {
+                throw UnreadableRecordError(reason: "the mangled name at \(address.hexadecimalDescription) refers to more types than any compiler wrote in one")
+            }
             references.append(try reference(at: position, controlByte: byte))
             position += UInt64(MemoryLayout<Int32>.size)
         }

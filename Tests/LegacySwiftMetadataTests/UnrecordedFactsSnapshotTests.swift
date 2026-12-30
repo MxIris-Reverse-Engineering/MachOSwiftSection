@@ -153,7 +153,7 @@ struct UnrecordedFactsSnapshotTests {
         // The rest of this is about that one constraint.
         try #require(library.source.skippedRecords.count == 1)
         let old = try await frozenSnapshot(of: library.machOFile)
-        #expect(old.unrecordedFacts == Self.everySwift4_2File.union(.genericRequirements))
+        #expect(old.unrecordedFacts == Self.everySwift4_2File.union([.genericRequirements, .associatedTypeWitnesses]))
         let new = try await frozenSnapshot(of: HostSlice.machOFile(at: FixtureCompiler.shared.dynamicLibrary(named: "Drawing", language: .swift, source: Self.currentSource)))
         try #require(!old.conformanceExtensions.isEmpty)
         try #require(!new.conformanceExtensions.isEmpty)
