@@ -49,7 +49,11 @@ extension SwiftDeclarationPrinter {
         MemberDeclaration(field.name)
         Standard(":")
         Space()
-        try await printThrowingType(fieldTypeNode(for: field, substitutedTypeNode: substitutedTypeNode), isProtocol: false, level: level)
+        if field.flags.contains(.hasUnrecordedType) {
+            comment(.unrecordedType, as: .note)
+        } else {
+            try await printThrowingType(fieldTypeNode(for: field, substitutedTypeNode: substitutedTypeNode), isProtocol: false, level: level)
+        }
     }
 
     /// The node the field's declared type renders from. A lazy field prefers
@@ -89,6 +93,10 @@ extension SwiftDeclarationPrinter {
             Keyword(.case)
             Space()
             MemberDeclaration(field.name)
+        }
+        if field.flags.contains(.hasUnrecordedType) {
+            result.append(unrecordedPayload)
+            return result
         }
 
         let payloadTypeNode = substitutedTypeNode ?? field.typeNode.materialize()
@@ -151,8 +159,19 @@ extension SwiftDeclarationPrinter {
                         Standard(")")
                     }
                 }
+            } else if field.flags.contains(.hasUnrecordedType) {
+                unrecordedPayload
             }
         }
+    }
+
+    /// What follows the name of a case that has a payload of a type the file
+    /// does not record: `(/* type not recorded */)`.
+    @SemanticStringBuilder
+    private var unrecordedPayload: SemanticString {
+        Standard("(")
+        comment(.unrecordedType, as: .note)
+        Standard(")")
     }
 
     /// The line printed in place of an enum element whose record carries no

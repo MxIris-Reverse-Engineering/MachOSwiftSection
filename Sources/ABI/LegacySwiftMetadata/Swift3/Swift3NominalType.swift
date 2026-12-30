@@ -20,9 +20,11 @@ struct Swift3NominalType {
     let mangledName: String
     let declaration: Swift3Declaration
     let kind: Kind
-    /// Where the names of the fields or cases are: as many zero-terminated
-    /// strings as there are of them, the cases with a payload first.
-    let fieldNamesAddress: UInt64?
+    /// Where the reference to the names of the fields or cases is, the one
+    /// that is not followed here: a damaged one costs the type its fields
+    /// alone. It leads to as many zero-terminated strings as there are of them,
+    /// the cases with a payload first, and is null where nothing has the names.
+    let fieldNamesReference: UInt64
     let accessFunction: UInt64?
     /// What the metadata of a generic type is made from.
     let genericPatternAddress: UInt64?
@@ -69,7 +71,7 @@ struct Swift3NominalType {
             ? image.relativeTarget(at: fields.address(of: \.genericPatternAndKind), flagMask: Swift3GenericPatternAndKind.kindMask)
             : nil
 
-        fieldNamesAddress = try image.relativeTarget(at: fields.address(of: \.fieldNames))
+        fieldNamesReference = fields.address(of: \.fieldNames)
         accessFunction = try image.relativeTarget(at: fields.address(of: \.accessFunction))
 
         genericArgumentOffset = try image.uint32(at: fields.address(of: \.genericArgumentOffset))
@@ -88,11 +90,21 @@ struct Swift3NominalType {
         if case .class = kind { true } else { false }
     }
 
-    /// How many stored properties it has; an enum has none.
-    var fieldCount: UInt32 {
+    /// How many names ``fieldNamesReference`` leads to: one for each stored
+    /// property, or for each case.
+    var fieldNameCount: Int {
         switch kind {
-        case .structure(let fieldCount, _), .class(let fieldCount, _): fieldCount
-        case .enumeration: 0
+        case .structure(let fieldCount, _), .class(let fieldCount, _): Int(fieldCount)
+        case .enumeration(_, let emptyCaseCount): payloadCaseCount + Int(emptyCaseCount)
+        }
+    }
+
+    /// How many of its cases have a payload, the first ones; zero for what is
+    /// no enum.
+    var payloadCaseCount: Int {
+        switch kind {
+        case .enumeration(let payloadCaseCountAndPayloadSizeOffset, _): Int(payloadCaseCountAndPayloadSizeOffset & 0xFF_FFFF)
+        case .structure, .class: 0
         }
     }
 }

@@ -23,6 +23,10 @@ public struct FieldFlags: OptionSet, Sendable {
     /// the payload-case count and keeps its parentheses), captured at index
     /// time so renderers need not re-read the record positionally.
     public static let hasMangledTypeName = FieldFlags(rawValue: 1 << 7)
+    /// The stored property has a type, or the enum case a payload, and the file
+    /// does not say which: a compiler from before Swift 5.0 wrote it (evolution
+    /// proposal `legacy-swift-metadata`). `typeNode` is empty then.
+    public static let hasUnrecordedType = FieldFlags(rawValue: 1 << 8)
 }
 
 @MemberwiseInit(.public)

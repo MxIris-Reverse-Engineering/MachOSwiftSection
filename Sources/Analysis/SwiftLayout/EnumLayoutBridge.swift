@@ -217,10 +217,19 @@ extension StaticTypeLayoutResolver {
         var isBitwiseTakable = true
         var isBitwiseBorrowable = true
         var isAddressableForDependencies = false
-        for record in try fieldRecords(of: .enum(descriptor), in: image) {
+        let mayLackPayloadTypes = image.machO.mayLackFieldTypes
+        for (recordIndex, record) in try fieldRecords(of: .enum(descriptor), in: image).enumerated() {
             let isIndirect = record.layout.flags.contains(.isIndirectCase)
             let mangledTypeName = try record.mangledTypeName(in: image.machO.context)
-            guard isIndirect || !mangledTypeName.isEmpty else { continue } // empty case
+            guard isIndirect || !mangledTypeName.isEmpty else {
+                // The payload cases come first. A file from before Swift 5.0
+                // may name them and not say what they hold, which leaves the
+                // size of the area open.
+                guard !mayLackPayloadTypes || recordIndex >= descriptor.numberOfPayloadCases else {
+                    throw LayoutResolutionError.unknown(.unsupportedTypeKind(nodeKindName: "multiPayloadNoType"))
+                }
+                continue // empty case
+            }
             let payloadLayout = isIndirect
                 ? StaticTypeLayout.pointerSized
                 : try layout(forMangledTypeName: mangledTypeName, in: image, environment: environment)

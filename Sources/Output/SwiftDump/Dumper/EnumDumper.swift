@@ -84,6 +84,10 @@ package struct EnumDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
 
             await fieldLayoutRenderer.enumPrefixComments(enumLayout: enumLayout)
 
+            // A payload's type may be recorded nowhere (evolution proposal
+            // `legacy-swift-metadata`). The cases with one come first.
+            let mayLackFieldTypes = machO.mayLackFieldTypes
+
             for (offset, fieldRecord) in try dumped.descriptor.fieldDescriptor(in: machO.context).records(in: machO.context).offsetEnumerated() {
                 BreakLine()
 
@@ -129,6 +133,11 @@ package struct EnumDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
                                 Standard(")")
                             }
                         }
+                    } else if mayLackFieldTypes, offset.index < dumped.descriptor.numberOfPayloadCases {
+                        // Mirrors `printThrowingEnumCase` as well.
+                        Standard("(")
+                        configuration.comment(.unrecordedType, as: .note)
+                        Standard(")")
                     }
                 }
 
@@ -150,6 +159,8 @@ package struct EnumDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
             // `private-declaration-source-files`).
             let contextNode = try? SymbolicDemangler.demangleContext(for: .type(.enum(dumped.descriptor)), in: machO.context)
             let contextNodes: [Node] = contextNode.map { [$0] } ?? []
+
+            unrecordedEnclosingDeclarationComment(ofTypeNamed: contextNode)
 
             configuration.privateDeclarationSourceFileComments(for: contextNodes, indentationLevel: 0)
 

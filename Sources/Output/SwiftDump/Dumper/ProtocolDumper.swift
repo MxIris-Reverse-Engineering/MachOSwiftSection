@@ -113,6 +113,15 @@ package struct ProtocolDumper<MachO: MachOFieldLayoutRenderable>: NamedDumper {
 
             Standard("{")
 
+            // Without them the protocol must not look like one that requires
+            // nothing (evolution proposal `legacy-swift-metadata`).
+            if !machO.recordsProtocolRequirements {
+                BreakLine()
+                Indent(level: configuration.indentation)
+                configuration.comment(.unrecordedProtocolRequirements, as: .note)
+                BreakLine()
+            }
+
             try await associatedTypes
 
             var defaultImplementations: OrderedSet<StructuralNodeReferenceKey> = []

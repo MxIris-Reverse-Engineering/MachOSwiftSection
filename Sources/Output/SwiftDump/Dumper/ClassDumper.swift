@@ -205,7 +205,7 @@ package struct ClassDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
 
                 Indent(level: configuration.indentation)
 
-                let demangledTypeNode = try fieldDemangledTypeNode(for: mangledTypeName)
+                let demangledTypeNode = try storedFieldTypeNode(for: mangledTypeName)
 
                 let isFinalField = canRecoverFinalFields
                     && fieldRecord.flags.contains(.isVariadic)
@@ -220,14 +220,7 @@ package struct ClassDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
 
                 Space()
 
-                try await demangleResolver.modify {
-                    if case .options(let demangleOptions) = $0 {
-                        return .options(demangleOptions.union(.removeReferenceStoragePrefix))
-                    } else {
-                        return $0
-                    }
-                }
-                .resolve(for: demangledTypeNode)
+                try await storedFieldType(demangledTypeNode)
 
                 if offset.isEnd {
                     BreakLine()
@@ -269,6 +262,8 @@ package struct ClassDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
             // `private-declaration-source-files`).
             let contextNode = try? SymbolicDemangler.demangleContext(for: .type(.class(dumped.descriptor)), in: machO.context)
             let contextNodes: [Node] = contextNode.map { [$0] } ?? []
+
+            unrecordedEnclosingDeclarationComment(ofTypeNamed: contextNode)
 
             configuration.privateDeclarationSourceFileComments(for: contextNodes, indentationLevel: 0)
 

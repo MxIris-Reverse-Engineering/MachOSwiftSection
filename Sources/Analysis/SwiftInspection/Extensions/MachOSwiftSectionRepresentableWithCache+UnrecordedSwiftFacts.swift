@@ -20,4 +20,19 @@ extension MachOSwiftSectionRepresentableWithCache {
     package var recordsEnclosingTypes: Bool {
         !unrecordedSwiftFacts.contains(.enclosingTypes)
     }
+
+    /// Whether the image records what its protocols require. Where it does not,
+    /// a protocol without requirements is no protocol that has none.
+    package var recordsProtocolRequirements: Bool {
+        !unrecordedSwiftFacts.contains(.protocolRequirements)
+    }
+
+    /// Whether a stored property, or an enum case with a payload, can have a
+    /// record without a type here: the type is recorded nowhere, or could not
+    /// be read when the file was rewritten. A compiler since Swift 5.0 writes
+    /// such a record for a case that is unavailable at run time alone, and that
+    /// is another matter.
+    package var mayLackFieldTypes: Bool {
+        asMachOFile?.upgradedSwiftMetadataSource != nil
+    }
 }

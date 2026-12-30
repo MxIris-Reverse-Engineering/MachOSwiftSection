@@ -459,7 +459,7 @@ struct Swift3TypeTests {
             release: .swift4,
             types: ["First", "Second"].map { Assembly.typeRecord(.descriptor($0)) },
             records: [
-                Assembly.type("First", kind: .structure, mangledName: "7Drawing5PointV", layout: (1, 2)),
+                Assembly.type("First", kind: .structure, mangledName: "7Drawing5PointV", layout: (1, 2), fieldNames: ["x"]),
                 Assembly.type("Second", kind: .structure, mangledName: "7Drawing5PointV", layout: (2, 2)),
             ]
         ))
