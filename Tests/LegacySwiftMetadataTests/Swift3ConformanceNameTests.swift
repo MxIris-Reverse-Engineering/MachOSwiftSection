@@ -236,7 +236,7 @@ struct Swift3ConformanceNameTests {
         let mangledName = "_T0Sa7DrawingSiRszlE5totalSifg"
         #expect(Self.currentName(of: mangledName, knowing: witnessTables) == "$sSa7DrawingSiRszlE5totalSivg")
         // It is known to be right.
-        #expect(try !Self.mangling(knowing: witnessTables).reading(of: mangledName).hasWholeExtensionSignature)
+        #expect(try !Self.mangling(knowing: witnessTables).currentDeclaration(mangledAs: mangledName).hasWholeExtensionSignature)
     }
 
     /// With more than one parameter, it has no number of them whatever the type
@@ -248,7 +248,7 @@ struct Swift3ConformanceNameTests {
     ] as [(String, String)])
     func extensionOfUnknownType(mangledName: String, expectedName: String) throws {
         #expect(Self.currentName(of: mangledName, knowing: [Self.walkerTable]) == expectedName)
-        #expect(try Self.mangling(knowing: [Self.walkerTable]).reading(of: mangledName).hasWholeExtensionSignature)
+        #expect(try Self.mangling(knowing: [Self.walkerTable]).currentDeclaration(mangledAs: mangledName).hasWholeExtensionSignature)
     }
 
     @Test("A damaged name of a witness table costs what it would have told")

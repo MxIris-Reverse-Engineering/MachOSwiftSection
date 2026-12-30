@@ -58,10 +58,10 @@ struct OldManglingNormalizer {
 
     private func respelling(ofSymbol symbolName: String) -> (name: String, hasWholeExtensionSignature: Bool)? {
         guard symbolName.hasPrefix(Self.symbolPrefix), !symbolName.hasPrefix(Self.runtimeNamePrefix), Swift3Mangling.isPlain(symbolName),
-              let reading = try? mangling.reading(of: String(symbolName.dropFirst())),
-              let currentName = try? mangleAsString(reading.node), Swift3Mangling.isPlain(currentName),
-              let currentNode = try? demangleAsNodeTransient(currentName), currentNode == reading.node
+              let declaration = try? mangling.currentDeclaration(mangledAs: String(symbolName.dropFirst())),
+              let currentName = try? mangleAsString(declaration.node), Swift3Mangling.isPlain(currentName),
+              let currentNode = try? demangleAsNodeTransient(currentName), currentNode == declaration.node
         else { return nil }
-        return (currentName, reading.hasWholeExtensionSignature)
+        return (currentName, declaration.hasWholeExtensionSignature)
     }
 }

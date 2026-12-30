@@ -114,10 +114,10 @@ struct Swift3Mangling {
     /// prefix tells the grammar, whatever the image's own is: an Objective-C
     /// runtime name is in the older one to this day.
     func node(mangledAs mangledName: String) throws -> Node {
-        try reading(of: mangledName).node
+        try currentDeclaration(mangledAs: mangledName).node
     }
 
-    struct Reading {
+    struct CurrentDeclaration {
         let node: Node
         /// Whether the node has an extension with all the constraints there are
         /// in it, those of the extended type included, because nothing says
@@ -127,7 +127,7 @@ struct Swift3Mangling {
 
     /// The same as ``node(mangledAs:)``, with what is known to be left in it of
     /// the old spelling.
-    func reading(of mangledName: String) throws -> Reading {
+    func currentDeclaration(mangledAs mangledName: String) throws -> CurrentDeclaration {
         let oldNode: Node
         do {
             oldNode = try Self.demangledNode(of: mangledName)
@@ -136,7 +136,7 @@ struct Swift3Mangling {
         }
         let spellingRewriter = rewriter(forNameSpelledAs: mangledName)
         let currentNode = spellingRewriter.rewrite(oldNode)
-        return Reading(node: currentNode, hasWholeExtensionSignature: spellingRewriter.hasWholeExtensionSignature)
+        return CurrentDeclaration(node: currentNode, hasWholeExtensionSignature: spellingRewriter.hasWholeExtensionSignature)
     }
 
     // MARK: - Writing
