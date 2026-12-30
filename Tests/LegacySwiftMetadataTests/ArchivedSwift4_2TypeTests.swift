@@ -76,6 +76,8 @@ struct ArchivedSwift4_2TypeTests {
                 }
             }
             #expect(!library.types.isEmpty, "\(installPath) has no types")
+            // The one image without symbols for its mangled names.
+            #expect(library.source.unrecordedFacts.contains(.enclosingTypes) == installPath.hasSuffix("/BusinessChat"), "\(installPath)")
             report.append("\(installPath): \(library.types.count) types, \(unreadableTypeCount) unreadable, \(library.source.skippedRecords.count) skipped")
             report += library.source.skippedRecords.map { "    \($0)" }
         }
@@ -114,6 +116,6 @@ struct ArchivedSwift4_2TypeTests {
                 comparedTypeCount += typeNames.count
             }
         }
-        #expect(comparedTypeCount > 70)
+        #expect(comparedTypeCount > 400)
     }
 }
