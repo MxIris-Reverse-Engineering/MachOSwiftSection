@@ -77,6 +77,35 @@ struct Swift3ReflectionTests {
         #expect(!sectionNames.contains { ["__swift3_fieldmd", "__swift3_typeref", "__swift3_assocty"].contains($0) })
     }
 
+    /// `Row` in `extension Box where Content: Sequence, Content.Element == Int`.
+    /// Only the names for reflection say whose associated type `Element` is.
+    @Test("A type in an extension with a constraint on an associated type has its field descriptor", arguments: Swift3Release.allCases)
+    func fieldsOfTypeInConstrainedExtension(release: Swift3Release) throws {
+        let library = try UpgradedLibrary(LegacyMetadataFixture(
+            swift3Library: "Swift3FieldsInConstrainedExtension",
+            release: release,
+            types: [Assembly.typeRecord(.descriptor("Row"))],
+            records: [
+                Assembly.type("Row", kind: .structure, mangledName: release.spelling(
+                    "Ve7DrawingRxs8Sequencewx7ElementzSirVS_3Box3Row",
+                    "7Drawing3BoxVAAs8SequenceRzSi7ElementRtzlE3RowV"
+                ), layout: (1, 2), fieldNames: ["index"], genericParameters: .init(parameterCount: 1)),
+            ],
+            names: [
+                Swift4_2Assembly.string("Row_type", release.spelling(
+                    "Ve7DrawingRxs8SequencewxPS0_7ElementzSirVS_3Box3Row",
+                    "7Drawing3BoxVAAs8SequenceRzSi7Elements8SequencePRtzlE3RowV"
+                )),
+                Swift4_2Assembly.string("Index_type", "Si"),
+                Swift4_2Assembly.fieldNames("index"),
+            ],
+            fields: [Assembly.fieldDescriptor("Row_fields", typeName: "Row_type", release: release, fields: [.init("index", typeName: "Index_type")])]
+        ))
+        #expect(library.source.skippedRecords.isEmpty)
+        #expect(try library.fieldTypeSpellings(of: #require(library.types.first)) == ["Si"])
+        #expect(!library.source.unrecordedFacts.contains(.fieldTypes))
+    }
+
     // MARK: - Superclasses
 
     /// The module

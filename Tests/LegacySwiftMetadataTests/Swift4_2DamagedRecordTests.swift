@@ -157,6 +157,64 @@ struct Swift4_2DamagedRecordTests {
         #expect(name.argumentListCount(of: 0) == expectedCount)
     }
 
+    // MARK: - Names that repeat themselves
+
+    @Test("An extension of a type whose name repeats itself at every level is read like any other", .timeLimit(.minutes(1)))
+    func extensionOfSelfRepeatingType() throws {
+        let signature = Assembly.GenericSignature(parameterCount: 2, requirements: [
+            .conformance(of: Assembly.Requirement.parameter(1), toProtocolAt: "Container"),
+        ])
+        let library = try UpgradedLibrary(LegacyMetadataFixture(
+            swift4_2Library: "ExtensionOfSelfRepeatingType",
+            types: ["Token"],
+            records: [
+                Assembly.module("Module", name: "Drawing"),
+                Assembly.extensionContext("Extension", module: "Module", extendedTypeName: "Repeating_type", genericSignature: signature),
+                Assembly.structure("Token", name: "Token", parent: "Extension", genericSignature: signature),
+            ],
+            names: [Assembly.string("Repeating_type", SelfRepeatingTypeName.text())],
+            data: [Assembly.protocol("Container", mangledName: "$S7Drawing9ContainerP")]
+        ))
+        try #require(library.types.count == 1)
+        #expect(library.source.skippedRecords.isEmpty)
+        #expect(try library.requirements(of: library.types[0]) == ["B: Drawing.Container"])
+    }
+
+    @Test("A conformance of another image's type whose name repeats itself is read like any other", .timeLimit(.minutes(1)))
+    func conformanceOfSelfRepeatingType() throws {
+        let descriptorSymbol = "$S\(SelfRepeatingTypeName.text())Mn"
+        let library = try UpgradedLibrary(LegacyMetadataFixture(
+            swift4_2Library: "ConformanceOfSelfRepeatingType",
+            conformances: ["Repeating"],
+            records: [
+                Assembly.module("Module", name: "Drawing"),
+                Assembly.conformance("Repeating", of: .descriptor(inSlot: "Repeating_slot"), to: Assembly.reference(to: "Container"), witnessTable: .table("Repeating_table")),
+            ],
+            data: [
+                Assembly.protocol("Container", mangledName: "$S7Drawing9ContainerP"),
+                Assembly.slot("Repeating_slot", target: descriptorSymbol),
+                Assembly.witnessTable("Repeating_table", conformance: "Repeating"),
+            ],
+            undefinedSymbols: [descriptorSymbol]
+        ))
+        #expect(try library.conformances.count == 1)
+        #expect(library.source.skippedRecords.isEmpty)
+    }
+
+    /// `<Type><[[A: B]: [A: B]]…><A>`.
+    @Test("The arguments of the types around one are found in a name that repeats itself", .timeLimit(.minutes(1)))
+    func argumentListsOfSelfRepeatingName() {
+        let name = Swift4_2MangledName(
+            address: 0,
+            text: "\u{1}y\(SelfRepeatingTypeName.text(substitutionCount: 1))_xG",
+            references: [.init(address: 0, target: .context(0))]
+        )
+        #expect(name.argumentListCount(of: 0) == 2)
+        #expect(name.enclosingArgumentLists(of: 0).map { $0.map(\.count) } == [[1, 1]])
+    }
+
+    // MARK: - Contexts
+
     @Test("Contexts that lead back to one another are left out")
     func loopingContexts() throws {
         let library = try UpgradedLibrary(LegacyMetadataFixture(
@@ -317,5 +375,30 @@ struct Swift4_2DamagedRecordTests {
         #expect(throws: SwiftMetadataUpgradeError.malformedRecord(section: sectionName, address: listAddress)) {
             try machOFile.upgradingSwiftMetadata()
         }
+    }
+
+    /// Clearing the damaged records in front of the first good one clears the
+    /// header, and what comes out is no Mach-O file.
+    @Test("A section of field descriptors that begins at the file's header is reported")
+    func fieldDescriptorsOverHeader() throws {
+        let fixture = LegacyMetadataFixture(
+            swift4_2Library: "FieldDescriptorsOverHeader",
+            types: ["Point"],
+            records: [
+                Assembly.module("Module", name: "Drawing"),
+                Assembly.structure("Point", name: "Point", parent: "Module"),
+            ],
+            names: [Assembly.symbolicName("Point_type", context: "Point")],
+            fields: [Assembly.fieldDescriptor("Point_fields", typeName: "Point_type")]
+        )
+        let damagedLibrary = try CompiledFixtureCopies.patchedCopy(of: fixture.libraryURL()) { contents, machOFile in
+            let section = try #require(try LegacyImage(machOFile).section(named: "__swift4_fieldmd"))
+            // The image is linked at 0, and its header is the first thing in it.
+            let addressOffset = section.headerFileOffset + 32
+            let addressAndSize: [UInt64] = [0, section.address + section.size]
+            contents.replaceSubrange(addressOffset ..< addressOffset + 16, with: addressAndSize.flatMap { withUnsafeBytes(of: $0.littleEndian) { Array($0) } })
+        }
+        let machOFile = try MachOFile(url: damagedLibrary)
+        #expect(throws: SwiftMetadataUpgradeError.self) { try machOFile.upgradingSwiftMetadata() }
     }
 }

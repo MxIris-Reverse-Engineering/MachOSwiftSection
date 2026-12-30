@@ -90,6 +90,17 @@ struct UpgradingSwiftMetadataTests {
             contents.removeLast(16)
         })
         #expect(try truncatedLibrary.upgradingSwiftMetadata() === truncatedLibrary)
+        // Of the lists that are read for the symbols, one goes on behind the
+        // end of the file.
+        let libraryWithDamagedList = try MachOFile(url: CompiledFixtureCopies.patchedCopy(of: #require(wholeLibrary.url)) { contents, machOFile in
+            let section = try #require(try LegacyImage(machOFile).section(named: "__legacy_code"))
+            let name = Array("__objc_classlist".utf8)
+            contents.replaceSubrange(section.headerFileOffset ..< section.headerFileOffset + name.count, with: name)
+            let sizeOffset = section.headerFileOffset + 40
+            let size: UInt64 = 0x1000_0000
+            contents.replaceSubrange(sizeOffset ..< sizeOffset + 8, with: withUnsafeBytes(of: size.littleEndian) { Array($0) })
+        })
+        #expect(try libraryWithDamagedList.upgradingSwiftMetadata() === libraryWithDamagedList)
     }
 
     @Test("A file cut off before its end is reported as damaged")

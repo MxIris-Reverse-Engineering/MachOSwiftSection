@@ -77,6 +77,14 @@ struct Swift3ConformanceNameTests {
         #expect(Self.currentName(of: mangledName) == expectedName)
     }
 
+    /// Each of them is one of a type inside all those before.
+    @Test("A name with 20,000 constrained extensions inside one another is read in reasonable time", .timeLimit(.minutes(1)))
+    func deeplyNestedExtensions() {
+        let extensions = String(repeating: "AAs8HashableRzlE1BV", count: 20000)
+        let name = Self.currentName(of: "_T07Drawing3BoxV\(extensions)Mn", knowing: [.exported("_T07Drawing3BoxVyxGs8Sequence7DrawinglWP")])
+        #expect(name?.hasPrefix("$s7Drawing3BoxV") == true)
+    }
+
     // MARK: - Conformances the importer made
 
     private static let localeKeyTables: [WitnessTable] = [

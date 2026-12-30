@@ -436,6 +436,22 @@ struct Swift3TypeTests {
         #expect(library.source.unrecordedFacts.contains(.superclasses))
     }
 
+    @Test("A superclass whose name repeats itself and has no class in it costs the class its superclass", .timeLimit(.minutes(1)))
+    func selfRepeatingSuperclass() throws {
+        let superclassSymbol = "_T0\(SelfRepeatingTypeName.text(keyAndValue: "S2i"))N"
+        let library = try UpgradedLibrary(LegacyMetadataFixture(
+            swift3Library: "Swift3SelfRepeatingSuperclass",
+            release: .swift4,
+            types: [Assembly.typeRecord(.descriptor("Canvas"))],
+            records: [Assembly.type("Canvas", kind: .class, mangledName: "7Drawing6CanvasC")],
+            data: [Assembly.classObject("Canvas_object", descriptor: "Canvas", superclass: superclassSymbol, runtimeName: "_TtC7Drawing6Canvas")],
+            undefinedSymbols: [superclassSymbol]
+        ).adding(Assembly.classList("Canvas_object")))
+        #expect(try library.superclassName(of: library.class(named: "Drawing.Canvas")) == nil)
+        #expect(library.source.unrecordedFacts.contains(.superclasses))
+        #expect(try library.skippedAddresses(of: "__swift2_types") == [library.originalFile.symbolAddress("_Canvas")])
+    }
+
     @Test("The superclasses of Swift 3 classes are in their class objects", arguments: [
         ("Derived", "Drawing.Base"),
         ("Foreign", "Other.Base"),
