@@ -1,5 +1,6 @@
 import Foundation
 import MachOKit
+import MachODependencies
 import MachOFoundation
 import SwiftDiffing
 import SwiftIndexing
@@ -16,9 +17,12 @@ enum ABISnapshotLoading {
     /// `indexingLabel` names the input to its indexing-event handlers —
     /// inputs index concurrently, so an unlabeled line could not be
     /// attributed — and defaults to `label`, then to the input's file name.
+    /// `dependencySearchPaths` are for a binary in an old metadata layout, see
+    /// ``MachOSource/loadForSwift(dependencySearchPaths:reportingTo:)``.
     static func loadDocument(
         from source: SnapshotSource,
         binaryLoading: BinaryLoadingOptions,
+        dependencySearchPaths: [DependencySearchPath] = [],
         label: String?,
         indexingLabel: String? = nil,
         output: some SwiftSectionOutput,
@@ -36,7 +40,7 @@ enum ABISnapshotLoading {
         }
 
         output.reportProgress("Indexing \(source.path)…")
-        let machOFile = try binaryLoading.machOSource(forBinaryAt: source.path).load()
+        let machOFile = try binaryLoading.machOSource(forBinaryAt: source.path).loadForSwift(dependencySearchPaths: dependencySearchPaths, reportingTo: output)
         let builder = SwiftDiffableInterfaceBuilder(
             eventHandlers: output.indexEventHandlers(forInputLabeled: indexingLabel ?? label ?? source.defaultLabel),
             in: machOFile

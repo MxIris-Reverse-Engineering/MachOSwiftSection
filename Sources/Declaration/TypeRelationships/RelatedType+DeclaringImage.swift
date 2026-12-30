@@ -13,9 +13,16 @@ extension RelatedType {
     /// symbol: every image naming one carries a copy of it.
     public func declaringImage(among images: some Sequence<MachOFile>) -> MachOFile? {
         guard let symbolName = exportedDeclarationSymbolName else { return nil }
+        var symbolNames = [symbolName]
+        if symbolName.hasPrefix("_$s") {
+            // Swift 4.2 begins a mangled name with `$S`, 5.0 and later with
+            // `$s`; the rest of a declaration's name is the same.
+            symbolNames.append("_$S\(symbolName.dropFirst(3))")
+        }
         return images.first { image in
+            guard let exportTrie = image.exportTrie else { return false }
             // A re-export is listed without an offset.
-            image.exportTrie?.search(by: symbolName)?.offset != nil
+            return symbolNames.contains { exportTrie.search(by: $0)?.offset != nil }
         }
     }
 

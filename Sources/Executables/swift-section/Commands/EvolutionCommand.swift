@@ -9,7 +9,9 @@ struct EvolutionCommand: AsyncParsableCommand {
         discussion: """
         Pass two or more inputs in version order (oldest first). Each input is either a \
         Mach-O / fat binary, a dyld shared cache (with --dyld-shared-cache, extracting the \
-        same image from every cache), or a baseline snapshot produced by `swift-section snapshot`.
+        same image from every cache), or a baseline snapshot produced by `swift-section snapshot`. \
+        An x86_64 file with metadata of Swift 3.0 to 4.0 or 4.2 (macOS 10.12 to 10.14.3) is read from a \
+        copy rewritten in memory.
         """
     )
 

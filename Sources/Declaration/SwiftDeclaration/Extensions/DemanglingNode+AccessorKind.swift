@@ -12,13 +12,15 @@ extension DemanglingNode where Self: Sequence<Self> {
     /// proposal `local-type-context-names`).
     ///
     /// An init accessor is one too: read as `.none`, it made its property
-    /// a stored one (`AccessorRepresentable.isStored`).
+    /// a stored one (`AccessorRepresentable.isStored`). So did the
+    /// `materializeForSet` of Swift 4.2 and earlier, whose place `modify` has
+    /// taken since 5.0.
     package var accessorKind: AccessorKind {
-        guard let node = first(of: .getter, .setter, .modifyAccessor, .readAccessor, .borrowAccessor, .mutateAccessor, .initAccessor, .variable, .subscript) else { return .none }
+        guard let node = first(of: .getter, .setter, .modifyAccessor, .readAccessor, .borrowAccessor, .mutateAccessor, .initAccessor, .materializeForSet, .variable, .subscript) else { return .none }
         switch node.kind {
         case .getter: return .getter
         case .setter: return .setter
-        case .modifyAccessor: return .modifyAccessor
+        case .modifyAccessor, .materializeForSet: return .modifyAccessor
         case .readAccessor: return .readAccessor
         case .borrowAccessor: return .borrowAccessor
         case .mutateAccessor: return .mutateAccessor

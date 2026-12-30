@@ -594,6 +594,8 @@ extension Target {
         dependencies: [
             .product(.MachOKit),
             .product(.MachOBase),
+            // `FileDependencyLocator`, which opens the images a file links.
+            .product(.MachODependencies),
             .product(.Demangling),
             .product(name: "SwiftStdlibToolbox", package: "FrameworkToolbox"),
             .product(name: "FoundationToolbox", package: "FrameworkToolbox"),
@@ -1018,6 +1020,7 @@ extension Target {
             .product(.MachOFoundation),
             .target(.SwiftSymbols),
             .target(.MachOSwiftSection),
+            .target(.LegacySwiftMetadata),
             .target(.SwiftDump),
             .target(.SwiftInspection),
             .target(.SwiftObjCInterop),
@@ -1130,6 +1133,8 @@ extension Target {
             .product(.MachOReading),
             .product(.MachOResolving),
             .target(.MachOSwiftSectionC),
+            // `ExtractedSystemRoot` opens the frameworks of macOS 10.14 with it.
+            .target(.LegacySwiftMetadata),
             .target(.SwiftDump),
             .target(.SwiftDeclaration),
             .target(.SwiftIndexing),
@@ -1224,6 +1229,7 @@ extension Target {
             .target(.SwiftSectionFixtureSupport),
             .product(.MachOKit),
             .product(.MachOBase),
+            .product(.MachODependencies),
             .product(.Demangling),
             .product(.Semantic),
         ],
@@ -1436,6 +1442,8 @@ extension Target {
             .target(.SwiftOutputTransformer),
             .target(.SwiftDeclarationRendering),
             .target(.SwiftPrinting),
+            // `LegacyMetadataFixture`, a library in a layout no command reads.
+            .target(.SwiftSectionFixtureSupport),
             // For the `objc` subcommand tests under `ObjC/`.
             .product(name: "ObjCDeclarationRendering", package: "MachOObjCSection"),
             .product(name: "ObjCOutputTransformer", package: "MachOObjCSection"),
@@ -1449,6 +1457,8 @@ extension Target {
         name: "SwiftSectionKitTests",
         dependencies: [
             .target(.SwiftSectionKit),
+            // `SwiftMetadataUpgradeError`, which the Swift requests throw.
+            .target(.LegacySwiftMetadata),
             // `FixtureCompiler`, for a library that names a moved Swift type
             // (proposal moved-swift-type-modules).
             .target(.SwiftSectionFixtureSupport),
@@ -1567,6 +1577,7 @@ extension Target {
             .product(.MachOPointers),
             .product(.MachOFoundation),
             .target(.MachOSwiftSection),
+            .target(.LegacySwiftMetadata),
             .target(.SwiftInspection),
             .target(.SwiftObjCInterop),
             .target(.SwiftDump),

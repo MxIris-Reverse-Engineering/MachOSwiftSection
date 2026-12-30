@@ -50,7 +50,7 @@ public struct MembersRequest: Sendable, Equatable {
     /// `destination` would.
     public func run(output: some SwiftSectionOutput) async throws {
         try destination.checkCanBeWritten()
-        let machOFile = try source.load()
+        let machOFile = try source.load().upgradingSwiftMetadataIfSupported(reportingTo: output)
         let imagePath = RelationshipGraphLoader.imagePath(of: machOFile)
         output.reportProgress("Indexing \(imagePath.lastPathComponent)…")
 

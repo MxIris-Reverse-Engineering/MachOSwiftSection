@@ -189,9 +189,10 @@ public protocol WitnessImplementationProviding: Sendable {
         case .symbol(let symbol)?:
             // Another image's requirement: only its descriptor's symbol
             // says whether it is a method (`…Tq`) rather than an associated
-            // type (`…Tl`) or conformance (`…Tn`, `…Tb`).
+            // type (`…Tl`) or conformance (`…Tn`, `…Tb`). Swift 4.2 names a
+            // method by its dispatch thunk (`…Tj`).
             guard let node = SymbolicDemangler.demangleSymbolReference(for: symbol, in: machO) else { return nil }
-            return isMethodDescriptor(node) ? .unknown : nil
+            return namesMethod(node) ? .unknown : nil
         case nil:
             return nil
         }
@@ -261,11 +262,11 @@ public protocol WitnessImplementationProviding: Sendable {
         }
     }
 
-    private static func isMethodDescriptor(_ node: NodeReference) -> Bool {
+    private static func namesMethod(_ node: NodeReference) -> Bool {
         var current = node
         while current.kind == .global, let first = current.children.first {
             current = first
         }
-        return current.kind == .methodDescriptor
+        return current.kind == .methodDescriptor || current.kind == .dispatchThunk
     }
 }

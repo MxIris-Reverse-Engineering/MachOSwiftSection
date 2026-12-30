@@ -14,7 +14,8 @@ struct HierarchyCommand: AsyncParsableCommand {
         into the images it links: only the ones declaring a level are indexed.
 
         Each line names the image declaring the type. '-' in its place means no \
-        such image was found.
+        such image was found. Of an image whose Swift metadata cannot be read, \
+        only the Objective-C side is, and a warning on stderr says so.
         """
     )
 

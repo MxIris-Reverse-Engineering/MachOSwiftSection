@@ -19,11 +19,11 @@ protocol MemberDeclarationNodePrintableContext: NodePrintableContext {
 /// body they print for one (`let x: T`, `subscript(...) -> T`, `func f(...)`).
 /// Everything around that body is the same — the `final` / `override` /
 /// `static` modifiers, the walk from the `global` root down through the
-/// wrappers a symbol carries (`static`, `methodDescriptor`, `protocolWitness`,
-/// an accessor) to the declaration itself, recording the declaration for the
-/// opaque-type lookup and detecting a protocol context, the `where` clause and
-/// the `{ get set }` block — and lives here as default implementations, the
-/// way the type layers below share theirs.
+/// wrappers a symbol carries (`static`, `methodDescriptor`, `dispatchThunk`,
+/// `protocolWitness`, an accessor) to the declaration itself, recording the
+/// declaration for the opaque-type lookup and detecting a protocol context,
+/// the `where` clause and the `{ get set }` block — and lives here as default
+/// implementations, the way the type layers below share theirs.
 protocol MemberDeclarationNodePrintable: InterfaceNodePrintable where Context: MemberDeclarationNodePrintableContext {
     var isFinal: Bool { get }
     var isOverride: Bool { get }
@@ -58,14 +58,17 @@ extension MemberDeclarationNodePrintable {
         ]
     }
 
-    /// Wrappers whose first child is the entity: a method descriptor, and the
-    /// accessor a member symbol names — SE-0507's `borrow` / `mutate` alike,
+    /// Wrappers whose first child is the entity: a method descriptor, a
+    /// dispatch thunk — by which Swift 4.2 names the requirement a witness is
+    /// for, where 5.0 and later use its method descriptor — and the accessor a
+    /// member symbol names — SE-0507's `borrow` / `mutate` alike,
     /// since a property declaring them has no getter symbol to print from.
     /// A `switch`, not a `Set` literal: the walk asks once per wrapper of
     /// every printed member, and a computed `Set` would be rebuilt each time.
     static func isSkippedAccessorWrapper(_ kind: Node.Kind) -> Bool {
         switch kind {
         case .methodDescriptor,
+             .dispatchThunk,
              .getter,
              .setter,
              .borrowAccessor,

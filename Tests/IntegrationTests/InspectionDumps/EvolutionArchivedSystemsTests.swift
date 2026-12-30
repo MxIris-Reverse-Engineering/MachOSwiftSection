@@ -14,6 +14,8 @@ extension Evolution {
     /// A version without the primary image, or without the metadata of the
     /// pipeline's language, is off the axis: UIKitCore carries no Swift in
     /// 10.15, so its Swift evolution starts later than its Objective-C one.
+    /// The Swift 4.2 metadata of 10.14 to 10.14.3 counts, for an image that
+    /// has any.
     final class ArchivedSystems: MultiVersionDyldCacheImageTests, nonisolated EvolutionDumpTests, @unchecked Sendable {
         override class var systemImagesSources: [any SystemImagesSource] { archivedMacOSSystems }
 

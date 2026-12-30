@@ -73,8 +73,8 @@ public struct ABIDiffRequest: Sendable, Equatable {
     ) async throws -> ABIDiffOutcome {
         try SnapshotSource.requireBinaries([old, new])
 
-        let oldMachOFile = try binaryLoading.machOSource(forBinaryAt: old.path).load()
-        let newMachOFile = try binaryLoading.machOSource(forBinaryAt: new.path).load()
+        let oldMachOFile = try binaryLoading.machOSource(forBinaryAt: old.path).loadForSwift(reportingTo: output)
+        let newMachOFile = try binaryLoading.machOSource(forBinaryAt: new.path).loadForSwift(reportingTo: output)
 
         // The renderer hands each builder's dispatcher to its printers, so the
         // handlers are what puts a dropped declaration in front of the host

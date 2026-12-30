@@ -1,4 +1,5 @@
 import Foundation
+import LegacySwiftMetadata
 import MachOKit
 import MachOKitExtensions
 import MachOFixtureSupport
@@ -66,6 +67,11 @@ extension FullDyldCache: SystemImages {
 ///
 /// Until macOS 11 the frameworks were files on disk besides their copies in
 /// the cache, and these files are what the archive keeps of those systems.
+///
+/// An image with metadata of Swift 4.2, as macOS 10.14 to 10.14.3 have, is
+/// handed out as the rewritten copy the Swift commands read. One of Swift 3.0
+/// to 4.0 is handed out as it is, without anything a reader of the current
+/// layout finds, until its records are rewritten as well.
 package struct ExtractedSystemRoot: SystemImagesSource, SystemImages {
     /// The directory standing for `/`.
     package let path: String
@@ -100,15 +106,18 @@ package struct ExtractedSystemRoot: SystemImagesSource, SystemImages {
 
         // Not `HostSlice`: these systems ran on Intel only, so a fat file has
         // an i386 slice beside the x86_64 one and none for an arm64 process.
+        let openedFile: MachOFile
         switch try File.loadFromFile(url: URL(fileURLWithPath: imagePath)) {
         case .machO(let machOFile):
-            return machOFile
+            openedFile = machOFile
         case .fat(let fatFile):
             guard let machOFile = try fatFile.machOFiles().first(where: { $0.header.cpuType == .x86_64 }) else {
                 throw ExtractedSystemRootError.noIntelSlice(path: imagePath)
             }
-            return machOFile
+            openedFile = machOFile
         }
+        guard (try? openedFile.swiftMetadataLayoutVersion) == .v4_2 else { return openedFile }
+        return try openedFile.upgradingSwiftMetadata()
     }
 }
 

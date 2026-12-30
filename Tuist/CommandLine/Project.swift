@@ -94,6 +94,7 @@ let project = Project(
                 .target(name: "swift_section"),
                 .external(name: "SwiftDeclarationRendering"),
                 .external(name: "SwiftPrinting"),
+                .external(name: "SwiftSectionFixtureSupport"),
             ] + commandLineDependencies,
             settings: commandTestSettings
         ),

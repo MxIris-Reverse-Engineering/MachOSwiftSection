@@ -177,7 +177,7 @@ public struct DumpRequest: Sendable {
     /// its place and the dump goes on.
     public func run(output: some SwiftSectionOutput, environment: SwiftSectionEnvironment) async throws {
         try await withAccessorThunkResolver(searchPaths: dependencySearchPaths) {
-            let machOFile = try source.load()
+            let machOFile = try source.loadForSwift(dependencySearchPaths: dependencySearchPaths, reportingTo: output)
             let session = DumpSession(output: output, destination: destination, multilineTypeFormatting: multilineTypeFormatting)
             try await dump(machOFile, into: session, environment: environment)
             try session.finish()
@@ -253,12 +253,7 @@ public struct DumpRequest: Sendable {
         }
 
         if emitsHeader {
-            let headerInfo = InterfaceHeaderInfo(
-                machO: machOFile,
-                generatorName: environment.generator.name,
-                generatorVersion: environment.generator.version,
-                explainsAccessLevels: emitsAccessLevels
-            )
+            let headerInfo = InterfaceHeaderInfo(input: machOFile, environment: environment, explainsAccessLevels: emitsAccessLevels)
             await session.perform { InterfaceHeaderBlock(headerInfo) }
         }
 

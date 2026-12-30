@@ -21,7 +21,7 @@ public enum SwiftMetadataLayoutVersion: Int, Sendable, Comparable, CaseIterable 
     }
 
     /// The compiler releases that wrote this layout, as a message names them.
-    var releasesDescription: String {
+    package var releasesDescription: String {
         switch self {
         case .v1_0: "Swift 1.x or 2.x"
         case .v3_0: "Swift 3.0 to 4.0"

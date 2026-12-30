@@ -17,6 +17,11 @@ struct RelationshipsCommand: AsyncParsableCommand {
         output says which were, and finding nothing means nothing in those.
         --search-entire-cache searches every image of a dyld shared cache, \
         which takes minutes.
+
+        An x86_64 file whose Swift metadata is in the layout of Swift 3.0 to \
+        4.0 or 4.2 is read from a copy rewritten in memory. Of an image in any other \
+        layout from before Swift 5.0 only the Objective-C side is searched, \
+        and a warning on stderr says so.
         """
     )
 

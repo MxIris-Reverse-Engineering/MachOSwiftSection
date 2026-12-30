@@ -1,4 +1,5 @@
 import Foundation
+import LegacySwiftMetadata
 import MachOKit
 import SwiftSectionFixtureSupport
 @testable import MachOSwiftSection
@@ -23,19 +24,19 @@ protocol InspectionDumpTests {}
 /// The metadata a pipeline reads: an image without it has nothing to index,
 /// and indexing it anyway only logs extraction failures.
 enum MetadataLanguage: Sendable {
-    /// `__swift5_*` sections. AppKit kept its Swift API in
-    /// `libswiftAppKit.dylib` until macOS 14, so a Swift axis of AppKit
-    /// reaching further back starts at 14.0.
+    /// Swift metadata in the layout of Swift 5, which is what a system hands
+    /// out where it can: `ExtractedSystemRoot` rewrites that of Swift 4.2.
+    /// AppKit kept its Swift API in `libswiftAppKit.dylib` until macOS 14, so
+    /// a Swift axis of AppKit reaching further back starts at 14.0.
     case swift
     /// `__objc_*` sections, which AppKit carries in every cache.
     case objc
 
     func isCarried(by machOFile: MachOFile) -> Bool {
-        let sectionNamePrefix = switch self {
-        case .swift: "__swift5_"
-        case .objc: "__objc_"
+        switch self {
+        case .swift: (try? machOFile.swiftMetadataLayoutVersion) == .v5_0
+        case .objc: machOFile.sections.contains { $0.sectionName.hasPrefix("__objc_") }
         }
-        return machOFile.sections.contains(where: { $0.sectionName.hasPrefix(sectionNamePrefix) })
     }
 }
 

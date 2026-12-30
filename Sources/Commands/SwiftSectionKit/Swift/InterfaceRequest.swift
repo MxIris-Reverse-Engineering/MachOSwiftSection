@@ -188,7 +188,7 @@ public struct InterfaceRequest: Sendable, Equatable {
     }
 
     private func buildInterface(output: some SwiftSectionOutput, environment: SwiftSectionEnvironment) async throws {
-        let machOFile = try source.load()
+        let machOFile = try source.loadForSwift(dependencySearchPaths: dependencySearchPaths, reportingTo: output)
 
         var printConfiguration = SwiftDeclarationPrintConfiguration(
             printStrippedSymbolicItem: true,
@@ -232,12 +232,7 @@ public struct InterfaceRequest: Sendable, Equatable {
             // announced BEFORE it — otherwise nothing is heard for the whole
             // index build.
             output.reportProgress("Preparing to build Swift interface...")
-            configuration.interfaceHeaderInfo = InterfaceHeaderInfo(
-                machO: machOFile,
-                generatorName: environment.generator.name,
-                generatorVersion: environment.generator.version,
-                explainsAccessLevels: emitsAccessLevels
-            )
+            configuration.interfaceHeaderInfo = InterfaceHeaderInfo(input: machOFile, environment: environment, explainsAccessLevels: emitsAccessLevels)
         }
 
         let builder = try SwiftInterfaceBuilder(

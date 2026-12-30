@@ -17,6 +17,11 @@ struct MembersCommand: AsyncParsableCommand {
         A member without code is left out: a protocol's requirement, or a \
         stored property the image keeps no accessor of. Addresses are \
         unslid; in a dyld shared cache they are the cache's.
+
+        An x86_64 file whose Swift metadata is in the layout of Swift 3.0 to \
+        4.0 or 4.2 is read from a copy rewritten in memory. In any other layout from \
+        before Swift 5.0 only its Objective-C side is read, and a warning on \
+        stderr says so.
         """
     )
 

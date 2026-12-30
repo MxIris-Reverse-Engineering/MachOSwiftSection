@@ -49,8 +49,9 @@ package enum WrappedPropertyRecovery {
 
     /// The declared type of a member variable, read off its symbol node —
     /// past the `global` wrapper (skipping an async / merged-function
-    /// marker), past `static`, a `getter` / `setter`, a `methodDescriptor`
-    /// or a `protocolWitness`, down to the `variable` node's `type` child.
+    /// marker), past `static`, a `getter` / `setter`, a `methodDescriptor`,
+    /// a `dispatchThunk` or a `protocolWitness`, down to the `variable`
+    /// node's `type` child.
     package static func declaredTypeNode(of variable: VariableDefinition) -> Node? {
         var node = variable.node.materialize()
         for _ in 0 ..< 6 where node.kind != .variable {
@@ -60,7 +61,7 @@ package enum WrappedPropertyRecovery {
                 let skipsFirst = first.kind == .asyncFunctionPointer || first.kind == .asyncSuspendResumePartialFunction || first.kind == .mergedFunction
                 guard let next = skipsFirst ? node.children.dropFirst().first : first else { return nil }
                 node = next
-            case .static, .getter, .setter, .modifyAccessor, .borrowAccessor, .mutateAccessor, .methodDescriptor:
+            case .static, .getter, .setter, .modifyAccessor, .borrowAccessor, .mutateAccessor, .methodDescriptor, .dispatchThunk:
                 guard let next = node.firstChild else { return nil }
                 node = next
             case .protocolWitness:

@@ -93,7 +93,8 @@ class MultiVersionDyldCacheImageTests: Sendable {
     /// Every archived macOS from the first with Mac Catalyst's frameworks on:
     /// 10.14 and 10.15 as extracted files, then the caches. The files are
     /// x86_64 and the caches arm64e, so a member whose type depends on the
-    /// architecture reads as modified in 11.0.
+    /// architecture reads as modified in 11.0. The Swift metadata of 10.14 to
+    /// 10.14.3 is that of Swift 4.2, which `ExtractedSystemRoot` rewrites.
     static var archivedMacOSSystems: [any SystemImagesSource] {
         extractedMacOSVersions.map { ExtractedSystemRoot.macOS($0) as any SystemImagesSource } + archivedMacOSCachePaths
     }

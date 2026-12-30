@@ -136,7 +136,7 @@ public struct ABIEvolutionRequest: Sendable, Equatable {
         var machOFiles: [MachOFile] = []
         for input in inputs {
             output.reportProgress("Loading \(input.path)…")
-            machOFiles.append(try binaryLoading.machOSource(forBinaryAt: input.path).load())
+            machOFiles.append(try binaryLoading.machOSource(forBinaryAt: input.path).loadForSwift(reportingTo: output))
         }
         let resolvedLabels = inputs.enumerated().map { inputIndex, input in
             labels?[inputIndex] ?? input.defaultLabel

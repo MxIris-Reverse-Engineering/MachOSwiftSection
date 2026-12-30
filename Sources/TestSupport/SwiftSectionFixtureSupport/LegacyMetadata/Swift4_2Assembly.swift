@@ -1,20 +1,20 @@
-import SwiftSectionFixtureSupport
+#if os(macOS)
 
 /// Writes the records of Swift 4.2 as assembly, for ``LegacyMetadataFixture``.
 ///
 /// Every record starts with a symbol of its own, given without the underscore
 /// that begins it, and ends 4-byte aligned. The strings a record needs follow
 /// it under symbols derived from its own.
-enum Swift4_2Assembly {
+package enum Swift4_2Assembly {
     /// A relative reference, with the bits that say what kind it is.
-    static func reference(to symbol: String?, flags: Int = 0) -> String {
+    package static func reference(to symbol: String?, flags: Int = 0) -> String {
         guard let symbol else { return ".long 0" }
         return ".long \"_\(symbol)\" - . + \(flags)"
     }
 
     // MARK: - Contexts
 
-    static func module(_ symbol: String, name: String) -> String {
+    package static func module(_ symbol: String, name: String) -> String {
         """
         "_\(symbol)":
         .long 0
@@ -24,7 +24,7 @@ enum Swift4_2Assembly {
         """
     }
 
-    static func anonymousContext(_ symbol: String, parent: String) -> String {
+    package static func anonymousContext(_ symbol: String, parent: String) -> String {
         """
         "_\(symbol)":
         .long 0x42
@@ -34,7 +34,7 @@ enum Swift4_2Assembly {
 
     /// The metadata of a class with the name the Objective-C runtime knows it
     /// by; for `__DATA`. The class list has the address of it.
-    static func classMetadata(_ symbol: String, descriptor: String, runtimeName: String) -> String {
+    package static func classMetadata(_ symbol: String, descriptor: String, runtimeName: String) -> String {
         // The low bit of the pointer to the class's data marks a Swift class.
         """
         .p2align 3
@@ -53,7 +53,7 @@ enum Swift4_2Assembly {
         """
     }
 
-    static func extensionContext(_ symbol: String, module: String, extendedTypeName: String, genericSignature: GenericSignature? = nil) -> String {
+    package static func extensionContext(_ symbol: String, module: String, extendedTypeName: String, genericSignature: GenericSignature? = nil) -> String {
         """
         "_\(symbol)":
         .long \(genericSignature == nil ? "0x41" : "0xC1")
@@ -65,7 +65,7 @@ enum Swift4_2Assembly {
 
     /// `kindFlags` are the high half of the flags: 4, reflectable, is what
     /// nearly every type has.
-    static func type(
+    package static func type(
         _ symbol: String,
         kind: Int,
         name: String,
@@ -99,27 +99,37 @@ enum Swift4_2Assembly {
         """
     }
 
-    static func structure(_ symbol: String, name: String, parent: String, fieldCount: Int = 0, genericSignature: GenericSignature? = nil) -> String {
+    package static func structure(_ symbol: String, name: String, parent: String, fieldCount: Int = 0, genericSignature: GenericSignature? = nil) -> String {
         type(symbol, kind: 17, name: name, parent: parent, layout: [".long \(fieldCount)", ".long 2"], genericSignature: genericSignature)
     }
 
-    static func enumeration(_ symbol: String, name: String, parent: String, payloadCaseCount: Int, emptyCaseCount: Int) -> String {
+    package static func enumeration(_ symbol: String, name: String, parent: String, payloadCaseCount: Int, emptyCaseCount: Int) -> String {
         type(symbol, kind: 18, name: name, parent: parent, layout: [".long \(payloadCaseCount)", ".long \(emptyCaseCount)"])
     }
 
-    struct Superclass {
+    package struct Superclass {
         /// 0 for a descriptor, 1 for a slot with its address, 3 for a slot with
         /// the address of an Objective-C class.
-        let kind: Int
-        let symbol: String
+        package let kind: Int
+        package let symbol: String
+
+        package init(kind: Int, symbol: String) {
+            self.kind = kind
+            self.symbol = symbol
+        }
     }
 
-    struct Method {
-        let flags: Int
-        let implementation: String?
+    package struct Method {
+        package let flags: Int
+        package let implementation: String?
+
+        package init(flags: Int, implementation: String?) {
+            self.flags = flags
+            self.implementation = implementation
+        }
     }
 
-    static func `class`(
+    package static func `class`(
         _ symbol: String,
         name: String,
         parent: String,
@@ -155,15 +165,22 @@ enum Swift4_2Assembly {
 
     // MARK: - Generic signatures
 
-    struct GenericSignature {
+    package struct GenericSignature {
         /// Every parameter in scope.
-        var parameterCount: Int
-        var requirements: [Requirement] = []
-        var instantiationCache: String?
-        var instantiationPattern: String?
+        package var parameterCount: Int
+        package var requirements: [Requirement] = []
+        package var instantiationCache: String?
+        package var instantiationPattern: String?
+
+        package init(parameterCount: Int, requirements: [Requirement] = [], instantiationCache: String? = nil, instantiationPattern: String? = nil) {
+            self.parameterCount = parameterCount
+            self.requirements = requirements
+            self.instantiationCache = instantiationCache
+            self.instantiationPattern = instantiationPattern
+        }
 
         /// Without the two references a type has in front.
-        var assembly: String {
+        package var assembly: String {
             let witnessTableCount = requirements.count { $0.flags & 0x40 != 0 }
             let padding = (4 - parameterCount % 4) % 4
             let header = [
@@ -177,49 +194,55 @@ enum Swift4_2Assembly {
         }
     }
 
-    struct Requirement {
-        let flags: Int
-        let parameter: String
-        let content: String
+    package struct Requirement {
+        package let flags: Int
+        package let parameter: String
+        package let content: String
 
-        var assembly: String {
+        package init(flags: Int, parameter: String, content: String) {
+            self.flags = flags
+            self.parameter = parameter
+            self.content = content
+        }
+
+        package var assembly: String {
             ".long \(flags)\n\(parameter)\n\(content)"
         }
 
         /// The parameter at `index` of all in scope.
-        static func parameter(_ index: Int) -> String {
+        package static func parameter(_ index: Int) -> String {
             ".long \(index << 1)"
         }
 
         /// The associated type at the end of the path at `symbol`.
-        static func associatedType(path symbol: String) -> String {
+        package static func associatedType(path symbol: String) -> String {
             Swift4_2Assembly.reference(to: symbol, flags: 1)
         }
 
-        static func conformance(of parameter: String, toProtocolAt symbol: String) -> Requirement {
+        package static func conformance(of parameter: String, toProtocolAt symbol: String) -> Requirement {
             Requirement(flags: 0x40, parameter: parameter, content: Swift4_2Assembly.reference(to: symbol))
         }
 
-        static func conformance(of parameter: String, toProtocolInSlot symbol: String, hasWitnessTable: Bool = true) -> Requirement {
+        package static func conformance(of parameter: String, toProtocolInSlot symbol: String, hasWitnessTable: Bool = true) -> Requirement {
             Requirement(flags: hasWitnessTable ? 0x40 : 0, parameter: parameter, content: Swift4_2Assembly.reference(to: symbol, flags: 1))
         }
 
-        static func sameType(_ parameter: String, name symbol: String) -> Requirement {
+        package static func sameType(_ parameter: String, name symbol: String) -> Requirement {
             Requirement(flags: 1, parameter: parameter, content: Swift4_2Assembly.reference(to: symbol))
         }
 
-        static func superclass(of parameter: String, name symbol: String) -> Requirement {
+        package static func superclass(of parameter: String, name symbol: String) -> Requirement {
             Requirement(flags: 2, parameter: parameter, content: Swift4_2Assembly.reference(to: symbol))
         }
 
-        static func anyObject(_ parameter: String) -> Requirement {
+        package static func anyObject(_ parameter: String) -> Requirement {
             Requirement(flags: 0x1F, parameter: parameter, content: ".long 0")
         }
     }
 
     /// One step from the parameter at `parameterIndex`: requirement
     /// `requirementIndex` of the protocol. The compiler doubles the index.
-    static func associatedTypePath(_ symbol: String, parameterIndex: Int, protocolReference: String, requirementIndex: Int) -> String {
+    package static func associatedTypePath(_ symbol: String, parameterIndex: Int, protocolReference: String, requirementIndex: Int) -> String {
         """
         "_\(symbol)":
         .long \(parameterIndex << 1)
@@ -231,20 +254,26 @@ enum Swift4_2Assembly {
 
     // MARK: - Protocols
 
-    struct ProtocolRequirement {
+    package struct ProtocolRequirement {
         /// The kind, and 0x10 for an instance member.
-        let flags: Int
-        var dispatchThunk: String?
-        var defaultImplementation: String?
+        package let flags: Int
+        package var dispatchThunk: String?
+        package var defaultImplementation: String?
+
+        package init(flags: Int, dispatchThunk: String? = nil, defaultImplementation: String? = nil) {
+            self.flags = flags
+            self.dispatchThunk = dispatchThunk
+            self.defaultImplementation = defaultImplementation
+        }
     }
 
-    static let classProtocolFlags = 0x5
-    static let anyProtocolFlags = 0x7
-    static let resilientProtocolFlag = 0x400
+    package static let classProtocolFlags = 0x5
+    package static let anyProtocolFlags = 0x7
+    package static let resilientProtocolFlag = 0x400
 
     /// A record for `__DATA`: it has pointers. The inherited protocols are
     /// symbols, of this library or another.
-    static func `protocol`(
+    package static func `protocol`(
         _ symbol: String,
         mangledName: String,
         flags: Int = Swift4_2Assembly.anyProtocolFlags,
@@ -289,7 +318,7 @@ enum Swift4_2Assembly {
     }
 
     /// One whose requirements have a kind and nothing else.
-    static func `protocol`(_ symbol: String, mangledName: String, requirementKinds: [Int] = [], associatedTypeNames: String? = nil, isExported: Bool = false) -> String {
+    package static func `protocol`(_ symbol: String, mangledName: String, requirementKinds: [Int] = [], associatedTypeNames: String? = nil, isExported: Bool = false) -> String {
         `protocol`(
             symbol,
             mangledName: mangledName,
@@ -301,28 +330,33 @@ enum Swift4_2Assembly {
 
     // MARK: - Conformances
 
-    struct ConformingType {
-        let kind: Int
-        let symbol: String
+    package struct ConformingType {
+        package let kind: Int
+        package let symbol: String
 
-        static func descriptor(_ symbol: String) -> Self { Self(kind: 0, symbol: symbol) }
-        static func descriptor(inSlot symbol: String) -> Self { Self(kind: 1, symbol: symbol) }
-        static func objectiveCClassName(_ symbol: String) -> Self { Self(kind: 2, symbol: symbol) }
-        static func objectiveCClass(inSlot symbol: String) -> Self { Self(kind: 3, symbol: symbol) }
+        package init(kind: Int, symbol: String) {
+            self.kind = kind
+            self.symbol = symbol
+        }
+
+        package static func descriptor(_ symbol: String) -> Self { Self(kind: 0, symbol: symbol) }
+        package static func descriptor(inSlot symbol: String) -> Self { Self(kind: 1, symbol: symbol) }
+        package static func objectiveCClassName(_ symbol: String) -> Self { Self(kind: 2, symbol: symbol) }
+        package static func objectiveCClass(inSlot symbol: String) -> Self { Self(kind: 3, symbol: symbol) }
     }
 
-    struct WitnessTableReference {
-        let kind: Int
-        let symbol: String
+    package struct WitnessTableReference {
+        package let kind: Int
+        package let symbol: String
 
-        static func table(_ symbol: String) -> Self { Self(kind: 0, symbol: symbol) }
-        static func function(_ symbol: String) -> Self { Self(kind: 1, symbol: symbol) }
-        static func conditionalFunction(_ symbol: String) -> Self { Self(kind: 2, symbol: symbol) }
+        package static func table(_ symbol: String) -> Self { Self(kind: 0, symbol: symbol) }
+        package static func function(_ symbol: String) -> Self { Self(kind: 1, symbol: symbol) }
+        package static func conditionalFunction(_ symbol: String) -> Self { Self(kind: 2, symbol: symbol) }
     }
 
     /// `protocolReference` and `module` are whole directives, see
     /// ``reference(to:flags:)``.
-    static func conformance(
+    package static func conformance(
         _ symbol: String,
         of type: ConformingType,
         to protocolReference: String,
@@ -348,7 +382,7 @@ enum Swift4_2Assembly {
     }
 
     /// A record for `__DATA`: the conformance's address and one witness.
-    static func witnessTable(_ symbol: String, conformance: String) -> String {
+    package static func witnessTable(_ symbol: String, conformance: String) -> String {
         """
         .p2align 3
         "_\(symbol)":
@@ -358,7 +392,7 @@ enum Swift4_2Assembly {
     }
 
     /// What a witness table made at run time is made from.
-    static func genericWitnessTable(_ symbol: String, witnessTable: String, resilientWitnesses: String? = nil) -> String {
+    package static func genericWitnessTable(_ symbol: String, witnessTable: String, resilientWitnesses: String? = nil) -> String {
         """
         "_\(symbol)":
         .short 2
@@ -373,7 +407,7 @@ enum Swift4_2Assembly {
 
     /// The witnesses of another image's protocol: the slot of the
     /// requirement's dispatch thunk and the implementation of each.
-    static func resilientWitnesses(_ symbol: String, claimedCount: Int? = nil, _ witnesses: [(slot: String, implementation: String?)]) -> String {
+    package static func resilientWitnesses(_ symbol: String, claimedCount: Int? = nil, _ witnesses: [(slot: String, implementation: String?)]) -> String {
         """
         "_\(symbol)":
         .long \(claimedCount ?? witnesses.count)
@@ -381,7 +415,7 @@ enum Swift4_2Assembly {
         """
     }
 
-    enum WitnessTableFunction {
+    package enum WitnessTableFunction {
         /// Hands the ``genericWitnessTable(_:witnessTable:resilientWitnesses:)``
         /// at the symbol to the runtime.
         case instantiating(String)
@@ -411,7 +445,7 @@ enum Swift4_2Assembly {
 
     /// The access function of a witness table, as bytes: the section it is in
     /// makes no difference to who reads it.
-    static func witnessTableFunction(_ symbol: String, _ function: WitnessTableFunction) -> String {
+    package static func witnessTableFunction(_ symbol: String, _ function: WitnessTableFunction) -> String {
         // The distance counts from the end of the instruction, which is the
         // end of the distance itself.
         """
@@ -425,7 +459,7 @@ enum Swift4_2Assembly {
 
     // MARK: - Names and fields
 
-    static func string(_ symbol: String, _ contents: String) -> String {
+    package static func string(_ symbol: String, _ contents: String) -> String {
         """
         "_\(symbol)":
         .asciz "\(contents)"
@@ -435,7 +469,7 @@ enum Swift4_2Assembly {
 
     /// A mangled name with a reference to a context, direct or through a
     /// slot, between `prefix` and `suffix`.
-    static func symbolicName(_ symbol: String, prefix: String = "", context: String, isIndirect: Bool = false, suffix: String = "") -> String {
+    package static func symbolicName(_ symbol: String, prefix: String = "", context: String, isIndirect: Bool = false, suffix: String = "") -> String {
         """
         "_\(symbol)":
         .ascii "\(prefix)"
@@ -446,15 +480,21 @@ enum Swift4_2Assembly {
         """
     }
 
-    struct Field {
-        let name: String
+    package struct Field {
+        package let name: String
         /// The symbol of its type's mangled name; an enum case may have none.
-        let typeName: String?
-        var isVariable = false
+        package let typeName: String?
+        package var isVariable = false
+
+        package init(name: String, typeName: String?, isVariable: Bool = false) {
+            self.name = name
+            self.typeName = typeName
+            self.isVariable = isVariable
+        }
     }
 
     /// `kind` is 0 for a struct, 1 for a class, 2 for an enum.
-    static func fieldDescriptor(_ symbol: String, typeName: String, superclassName: String? = nil, kind: Int = 0, claimedFieldCount: Int? = nil, fields: [Field] = []) -> String {
+    package static func fieldDescriptor(_ symbol: String, typeName: String, superclassName: String? = nil, kind: Int = 0, claimedFieldCount: Int? = nil, fields: [Field] = []) -> String {
         let fieldRecords = fields.map { field in
             [".long \(field.isVariable ? 2 : 0)", reference(to: field.typeName), reference(to: "legacy_field_name_\(field.name)")].joined(separator: "\n")
         }
@@ -470,13 +510,13 @@ enum Swift4_2Assembly {
     }
 
     /// The names fields refer to, each once.
-    static func fieldNames(_ names: String...) -> String {
+    package static func fieldNames(_ names: String...) -> String {
         names.map { string("legacy_field_name_\($0)", $0) }.joined(separator: "\n")
     }
 
     /// A pointer slot; `target` is a symbol without its underscore, of this
     /// library or another.
-    static func slot(_ symbol: String, target: String) -> String {
+    package static func slot(_ symbol: String, target: String) -> String {
         """
         .p2align 3
         "_\(symbol)":
@@ -488,7 +528,7 @@ enum Swift4_2Assembly {
 extension LegacyMetadataFixture {
     /// A Swift 4.2 library: `types`, `protocols` and `conformances` are the
     /// entries of its lists, symbols or whole directives.
-    init(
+    package init(
         swift4_2Library name: String,
         types: [String],
         protocols: [String] = [],
@@ -527,3 +567,5 @@ extension LegacyMetadataFixture {
         self.linkerArguments = undefinedSymbols.map { "-Wl,-U,_\($0)" } + linkerArguments
     }
 }
+
+#endif

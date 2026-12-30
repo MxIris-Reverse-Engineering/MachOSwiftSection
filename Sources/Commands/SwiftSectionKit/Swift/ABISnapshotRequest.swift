@@ -8,7 +8,8 @@ public struct ABISnapshotRequest: Sendable, Equatable {
     public var source: SnapshotSource
     public var binaryLoading: BinaryLoadingOptions
     /// Where the images a standalone binary links are looked for when a type
-    /// must be read out of another image's accessor thunk. Named paths are
+    /// must be read out of another image's accessor thunk, or a binary's Swift
+    /// 4.2 metadata names an associated type of another image. Named paths are
     /// consulted first; empty infers them from where the binary sits.
     public var dependencySearchPaths: [DependencySearchPath]
     /// A human-readable version label stored in the provenance (`17.0`).
@@ -36,6 +37,7 @@ public struct ABISnapshotRequest: Sendable, Equatable {
             try await ABISnapshotLoading.loadDocument(
                 from: source,
                 binaryLoading: binaryLoading,
+                dependencySearchPaths: dependencySearchPaths,
                 label: label,
                 output: output,
                 environment: environment

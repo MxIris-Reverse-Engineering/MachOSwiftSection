@@ -431,8 +431,9 @@ extension AccessLevelRecovery {
 
     /// Getter, `read`, yielding `borrow` and `borrow`.
     private static let readingAccessorLetters: [Character] = ["g", "r", "y", "b"]
-    /// Setter, `modify`, `mutate` and yielding `mutate`.
-    private static let writingAccessorLetters: [Character] = ["s", "M", "z", "x"]
+    /// Setter, `modify`, `mutate`, yielding `mutate`, and the
+    /// `materializeForSet` that Swift 4.2 and earlier have for `modify`.
+    private static let writingAccessorLetters: [Character] = ["s", "M", "z", "x", "m"]
 
     private struct AccessorName {
         /// Up to and including the letter that says property (`v`) or
@@ -451,7 +452,7 @@ extension AccessLevelRecovery {
         var stem = Substring(name)
         let staticSuffix = stem.hasSuffix("Z") ? "Z" : ""
         stem = stem.dropLast(staticSuffix.count)
-        guard let letter = stem.popLast(), "gsMrxyzbi".contains(letter), let entity = stem.last, entity == "v" || entity == "i" else { return nil }
+        guard let letter = stem.popLast(), "gsMrxyzbim".contains(letter), let entity = stem.last, entity == "v" || entity == "i" else { return nil }
         return AccessorName(stem: stem, letter: letter, staticSuffix: staticSuffix)
     }
 }

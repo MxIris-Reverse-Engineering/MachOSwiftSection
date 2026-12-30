@@ -27,7 +27,11 @@ enum DiffOutputFormat: String, CaseIterable, ExpressibleByArgument {
 struct DiffCommand: AsyncParsableCommand {
     static let configuration: CommandConfiguration = .init(
         commandName: "diff",
-        abstract: "Diff the Swift ABI of two Mach-O binaries (or persisted baseline snapshots)."
+        abstract: "Diff the Swift ABI of two Mach-O binaries (or persisted baseline snapshots).",
+        discussion: """
+        An x86_64 file with metadata of Swift 3.0 to 4.0 or 4.2 (macOS 10.12 to 10.14.3) is read from a \
+        copy rewritten in memory.
+        """
     )
 
     @Argument(help: "The old (baseline) side: a Mach-O file path or a snapshot JSON produced by `swift-section snapshot`.", completion: .file())

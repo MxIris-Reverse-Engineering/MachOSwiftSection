@@ -1,4 +1,5 @@
 import Foundation
+import LegacySwiftMetadata
 import MachODependencies
 import MachOFoundation
 import MachOKit
@@ -14,6 +15,9 @@ import SwiftDeclaration
 /// An image is indexed, its two relationship tables go into the graph, and the
 /// index is released again: only one image's index is in memory at any time,
 /// however many images a request reads.
+///
+/// It is handed the images as they were opened, and rewrites those in an old
+/// Swift metadata layout itself, for the time it takes to index them.
 struct RelationshipGraphLoader {
     private(set) var graph = RelationshipGraph()
 
@@ -82,7 +86,8 @@ struct RelationshipGraphLoader {
             guard resolvedRootFilePaths.insert(URL(fileURLWithPath: imagePath).resolvingSymlinksInPath().path).inserted else { return false }
         }
         output.reportProgress("Indexing \(imagePath.lastPathComponent)…")
-        try await insertTablesOfNamedImage(machOFile, imagePath: imagePath)
+        let readableFile = machOFile.upgradingSwiftMetadataIfSupported(dependencySearchPaths: dependencySearchPaths, reportingTo: output)
+        try await insertTablesOfNamedImage(readableFile, imagePath: imagePath)
         return true
     }
 
@@ -110,7 +115,8 @@ struct RelationshipGraphLoader {
             guard !searchedImagePaths.contains(imagePath) else { continue }
             output.reportProgress("Indexing \(imagePath.lastPathComponent), which declares \(type.qualifiedName)…")
             do {
-                try await insertTablesOfNamedImage(machOFile, imagePath: imagePath)
+                let readableFile = machOFile.upgradingSwiftMetadataIfSupported(dependencySearchPaths: dependencySearchPaths, reportingTo: output)
+                try await insertTablesOfNamedImage(readableFile, imagePath: imagePath)
                 hasInsertedImage = true
             } catch let error as CancellationError {
                 throw error
@@ -127,17 +133,22 @@ struct RelationshipGraphLoader {
     mutating func searchFile(_ machOFile: MachOFile) async throws {
         let imagePath = Self.imagePath(of: machOFile)
         output.reportProgress("Indexing \(imagePath.lastPathComponent)…")
-        try await searchImage(machOFile, imagePath: imagePath)
+        if let upgradeError = try await searchImage(machOFile, imagePath: imagePath) {
+            reportMissingSwiftSide(ofImagesAt: [imagePath], reason: upgradeError.localizedDescription)
+        }
     }
 
     /// Goes through `images` one at a time, and lets go of each before the next
     /// is opened. One without relationship metadata is searched without being
     /// indexed; one that cannot be read, or not all of it, is reported and
-    /// ends up in ``incompletelyReadImagePaths``.
+    /// ends up in ``incompletelyReadImagePaths``. The images whose Swift
+    /// metadata is in a layout that cannot be read are reported together, at
+    /// the end: in a cache of the time that is every image with any.
     ///
     /// - Throws: `CancellationError` when the task is cancelled, and nothing
     ///   else.
     mutating func searchImages(_ images: [SearchableImage]) async throws {
+        var imagesWithoutSwiftSide: [(reason: String, imagePaths: [String])] = []
         for (imageIndex, image) in images.enumerated() {
             try Task.checkCancellation()
             if imageIndex.isMultiple(of: Self.imagesPerProgressLine) {
@@ -145,7 +156,13 @@ struct RelationshipGraphLoader {
             }
             guard !searchedImagePaths.contains(image.imagePath), !incompletelyReadImagePaths.contains(image.imagePath) else { continue }
             do {
-                try await searchImage(image.open(), imagePath: image.imagePath)
+                guard let upgradeError = try await searchImage(image.open(), imagePath: image.imagePath) else { continue }
+                let reason = Self.reasonSharedByImages(for: upgradeError)
+                if let reasonIndex = imagesWithoutSwiftSide.firstIndex(where: { $0.reason == reason }) {
+                    imagesWithoutSwiftSide[reasonIndex].imagePaths.append(image.imagePath)
+                } else {
+                    imagesWithoutSwiftSide.append((reason, [image.imagePath]))
+                }
             } catch {
                 // Whatever a cancelled read throws, the image is not at fault.
                 try Task.checkCancellation()
@@ -153,14 +170,18 @@ struct RelationshipGraphLoader {
                 output.reportWarning("warning: \(image.imagePath) could not be read: \(error)")
             }
         }
+        for (reason, imagePaths) in imagesWithoutSwiftSide {
+            reportMissingSwiftSide(ofImagesAt: imagePaths, reason: reason)
+        }
     }
 
     /// What the graph files an image under and a report names it by: where a
     /// standalone file is on disk, since its install name can be an `@rpath`
     /// one or, for an executable, missing; the install name of a cache image,
-    /// which is no file of its own.
+    /// which is no file of its own. A rewritten copy goes by the file it was
+    /// made from.
     static func imagePath(of machOFile: MachOFile) -> String {
-        guard !machOFile.isLoadedFromDyldCache, let url = machOFile.url else { return machOFile.imagePath }
+        guard !machOFile.isLoadedFromDyldCache, let url = machOFile.upgradedSwiftMetadataSource?.url ?? machOFile.url else { return machOFile.imagePath }
         return url.path
     }
 
@@ -168,20 +189,38 @@ struct RelationshipGraphLoader {
 
     /// Inserts one image of a search, and files it under what could be read of
     /// it.
-    private mutating func searchImage(_ machOFile: MachOFile, imagePath: String) async throws {
+    ///
+    /// - Returns: Why the Swift side of the image is not among that, for the
+    ///   caller to report; `nil` when nothing is wrong with it, or there is
+    ///   none.
+    private mutating func searchImage(_ openedFile: MachOFile, imagePath: String) async throws -> (any Error)? {
+        var machOFile = openedFile
+        var upgradeError: (any Error)?
+        do {
+            machOFile = try openedFile.upgradingSwiftMetadata(dependencySearchPaths: dependencySearchPaths, reportingTo: output)
+        } catch {
+            upgradeError = error
+        }
         guard machOFile.hasRelationshipMetadata else {
-            searchedImagePaths.insert(imagePath)
-            return
+            if upgradeError == nil {
+                searchedImagePaths.insert(imagePath)
+            } else {
+                incompletelyReadImagePaths.append(imagePath)
+            }
+            return upgradeError
         }
         let failureHandler = IndexingFailureHandler(hostHandlers: output.indexEventHandlers(forInputLabeled: imagePath.lastPathComponent))
         let undispatchedFailureDescriptions = try await insertTables(of: machOFile, imagePath: imagePath, eventHandlers: [failureHandler])
         let failureDescriptions = failureHandler.relationshipFailureDescriptions + undispatchedFailureDescriptions
-        if failureDescriptions.isEmpty {
+        if !failureDescriptions.isEmpty {
+            reportIncompletelyReadImage(at: imagePath, failureDescriptions)
+        }
+        if failureDescriptions.isEmpty, upgradeError == nil {
             searchedImagePaths.insert(imagePath)
         } else {
             incompletelyReadImagePaths.append(imagePath)
-            reportIncompletelyReadImage(at: imagePath, failureDescriptions)
         }
+        return upgradeError
     }
 
     /// Inserts an image named by the request, or a dependency of one. The
@@ -197,6 +236,22 @@ struct RelationshipGraphLoader {
 
     private func reportIncompletelyReadImage(at imagePath: String, _ failureDescriptions: [String]) {
         output.reportWarning("warning: \(imagePath) could not be read in full: \(failureDescriptions.joined(separator: "; "))")
+    }
+
+    private func reportMissingSwiftSide(ofImagesAt imagePaths: [String], reason: String) {
+        guard let firstImagePath = imagePaths.first else { return }
+        let subject = imagePaths.count == 1 ? "\(firstImagePath) is" : "\(imagePaths.count) images, \(firstImagePath) the first of them, are"
+        output.reportWarning("warning: \(subject) read without \(imagePaths.count == 1 ? "its" : "their") Swift side: \(reason)")
+    }
+
+    /// The error in words that name no single image.
+    private static func reasonSharedByImages(for upgradeError: any Error) -> String {
+        switch upgradeError {
+        case SwiftMetadataUpgradeError.insideDyldSharedCache:
+            "The Swift metadata is in a layout from before Swift 5.0, which is not supported inside a dyld shared cache."
+        default:
+            upgradeError.localizedDescription
+        }
     }
 
     /// Indexes the image for the languages it has metadata of. A kernel has

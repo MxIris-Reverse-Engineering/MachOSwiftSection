@@ -1,5 +1,6 @@
 import Foundation
 import MachOBase
+import MachODependencies
 import MachOKit
 
 /// Facts an old layout has no place for. A reader that finds one missing
@@ -36,6 +37,9 @@ public struct UpgradedSwiftMetadataSource: Sendable, Hashable {
     public let unrecordedFacts: UnrecordedSwiftFacts
     /// The records left out of the rewritten file because they cannot be read.
     public let skippedRecords: [SkippedSwiftMetadataRecord]
+    /// The `LC_UUID` of the file that was opened. The rewritten copy has one of
+    /// its own, which names no file.
+    package let uuid: UUID?
 }
 
 public enum SwiftMetadataUpgradeError: Error, LocalizedError, Sendable, Equatable {
@@ -91,8 +95,22 @@ extension MachOFile {
     /// A single record that is damaged costs that record, not the file: it is
     /// left out and named in ``UpgradedSwiftMetadataSource/skippedRecords``.
     /// This throws when a list of records, or the file around them, is.
+    ///
+    /// Some of what a record says takes another image's metadata: a constraint
+    /// on an associated type has the type's name in the protocol alone. Those
+    /// images are looked for in the system this file's own place on disk
+    /// implies: opened at `<root>/usr/lib/libExample.dylib`, a library
+    /// installed at `/usr/lib/libExample.dylib` finds its dependencies under
+    /// `<root>`. What none of them has is left out and named in the same list.
     public func upgradingSwiftMetadata() throws -> MachOFile {
-        try upgradingSwiftMetadata(dependencies: NoLegacyDependencies())
+        try upgradingSwiftMetadata(dependencySearchPaths: [])
+    }
+
+    /// As ``upgradingSwiftMetadata()``, looking for the images this one links
+    /// in `dependencySearchPaths` before the place its own location implies.
+    /// Only files are read: a dyld shared cache among the paths is passed over.
+    package func upgradingSwiftMetadata(dependencySearchPaths: [DependencySearchPath]) throws -> MachOFile {
+        try upgradingSwiftMetadata(dependencies: InstalledLegacyDependencies(of: self, searchPaths: dependencySearchPaths))
     }
 
     /// As ``upgradingSwiftMetadata()``, asking `dependencies` for what other
@@ -120,7 +138,8 @@ extension MachOFile {
                     url: url ?? URL(fileURLWithPath: imagePath),
                     layoutVersion: layoutVersion,
                     unrecordedFacts: result.unrecordedFacts,
-                    skippedRecords: result.skippedRecords
+                    skippedRecords: result.skippedRecords,
+                    uuid: loadCommands.info(of: LoadCommand.uuid)?.uuid
                 ),
                 of: upgradedFile
             )

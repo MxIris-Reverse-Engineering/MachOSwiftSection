@@ -4,8 +4,16 @@ import MachOBase
 import MachOKit
 import MachOSwiftSection
 @_spi(Internals) import SwiftInspection
+import SwiftSectionFixtureSupport
 @_spi(Internals) import SwiftSymbols
 import Testing
+
+/// Knows no other image. What would need one is left out and reported.
+struct NoLegacyDependencies: LegacyDependencyProvider {
+    func image(installedAt installPath: String) -> LegacyImage? {
+        nil
+    }
+}
 
 /// A rewritten file, read the way everything above the ABI model reads one.
 struct UpgradedLibrary {
@@ -16,8 +24,13 @@ struct UpgradedLibrary {
     let types: [TypeContextWrapper]
 
     init(_ originalFile: MachOFile, dependencies: any LegacyDependencyProvider = NoLegacyDependencies()) throws {
+        try self.init(originalFile: originalFile, upgradedFile: originalFile.upgradingSwiftMetadata(dependencies: dependencies))
+    }
+
+    /// A file rewritten by the test itself.
+    init(originalFile: MachOFile, upgradedFile: MachOFile) throws {
         self.originalFile = originalFile
-        machOFile = try originalFile.upgradingSwiftMetadata(dependencies: dependencies)
+        machOFile = upgradedFile
         source = try #require(machOFile.upgradedSwiftMetadataSource)
         // Some images have conformances and no types.
         let hasTypes = machOFile.sections64.contains { $0.sectionName == "__swift5_types" }

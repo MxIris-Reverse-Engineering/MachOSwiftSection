@@ -1883,9 +1883,11 @@ extension DemanglingNode {
     }
 
     /// An init accessor is one: without it, its node read as a property's
-    /// storage (`isStoredVariable`) and could stand for the declaration.
+    /// storage (`isStoredVariable`) and could stand for the declaration. The
+    /// same goes for `materializeForSet`, which Swift 4.2 and earlier have
+    /// where later compilers have `modify`.
     package var isAccessor: Bool {
-        return isKind(of: .getter, .setter, .modifyAccessor, .readAccessor, .borrowAccessor, .mutateAccessor, .initAccessor)
+        return isKind(of: .getter, .setter, .modifyAccessor, .readAccessor, .borrowAccessor, .mutateAccessor, .initAccessor, .materializeForSet)
     }
 }
 

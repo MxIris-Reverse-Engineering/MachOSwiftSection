@@ -5,6 +5,7 @@ import MachOKit
 import MachOSwiftSection
 import Semantic
 import SwiftInterface
+import SwiftSectionFixtureSupport
 @_spi(Internals) import SwiftSymbols
 import Testing
 
@@ -185,8 +186,8 @@ struct Swift4_2SymbolTests {
         #expect(library.source.skippedRecords.isEmpty)
     }
 
-    /// `materializeForSet` is an accessor nothing above the ABI model knows;
-    /// a property with a symbol of one was printed as a stored one.
+    /// A `materializeForSet` taken for no accessor made its property print as
+    /// a stored one.
     @Test("The interface has the requirements by name, a property with its accessors")
     func printedInterface() async throws {
         let library = try Self.library(
