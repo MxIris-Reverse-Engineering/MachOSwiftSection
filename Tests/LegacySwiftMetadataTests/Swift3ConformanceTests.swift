@@ -284,7 +284,7 @@ struct Swift3ConformanceTests {
         #expect(toOwnProtocol.source.unrecordedFacts == [.everySwift3File, .associatedTypeWitnesses])
     }
 
-    /// The names of fields are part of what is for reflection. Whoever writes
+    /// The fields of `Point` are part of what is for reflection. Whoever writes
     /// these writes the types for associated types, if there are any.
     @Test("A file with metadata for reflection and no associated types has none", arguments: Swift3Release.allCases)
     func conformancesWithoutAssociatedTypes(release: Swift3Release) throws {
@@ -294,7 +294,8 @@ struct Swift3ConformanceTests {
             types: [Assembly.typeRecord(.descriptor("Point"))],
             conformances: [Assembly.conformance(of: .descriptor("Point"))],
             records: [release.structure("Point")],
-            names: [Swift4_2Assembly.string("Point_type", release == .swift3 ? "V7Drawing5Point" : "7Drawing5PointV")]
+            names: [Swift4_2Assembly.string("Point_type", release == .swift3 ? "V7Drawing5Point" : "7Drawing5PointV")],
+            fields: [Assembly.fieldDescriptor("Point_fields", typeName: "Point_type")]
         ))
         #expect(try library.conformances.count == 1)
         #expect(!library.source.unrecordedFacts.contains(.associatedTypeWitnesses))
