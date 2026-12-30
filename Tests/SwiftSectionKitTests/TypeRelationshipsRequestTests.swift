@@ -36,13 +36,22 @@ struct TypeRelationshipsRequestTests {
         return output
     }
 
+    /// The line that names both images. They come in the order of their paths,
+    /// and each is in a directory numbered in the order the fixtures were
+    /// compiled in: `10-…` comes before `9-…`.
+    private static func searchedImagesLine() throws -> String {
+        let imagePaths = try [TypeHierarchyFixture.Image.base, .dependent].map(TypeHierarchyFixture.path(of:)).sorted()
+        return "// Searched 2 images: \(imagePaths.map { URL(fileURLWithPath: $0).lastPathComponent }.joined(separator: ", "))"
+    }
+
     // MARK: - Text
 
     @Test("A class prints the images searched, itself with its kind, then its direct subclasses beside their images")
     func directSubclasses() async throws {
+        let searchedImagesLine = try Self.searchedImagesLine()
         let output = try await Self.output(of: "Panel", and: [.dependent])
         #expect(output.printedProduct == """
-        // Searched 2 images: libHierarchyBase.dylib, libHierarchyDependent.dylib
+        \(searchedImagesLine)
         HierarchyBase.Panel (Swift class, libHierarchyBase.dylib)
           HierarchyDependent.Namespace.Token  libHierarchyDependent.dylib
           HierarchyDependent.SidePanel        libHierarchyDependent.dylib
@@ -52,9 +61,10 @@ struct TypeRelationshipsRequestTests {
 
     @Test("Recursively, a class prints the subclasses of its subclasses under them")
     func transitiveSubclasses() async throws {
+        let searchedImagesLine = try Self.searchedImagesLine()
         let blocks = try await Self.output(of: "NSObject", and: [.dependent], isRecursive: true).printedProduct.components(separatedBy: "\n\n")
         #expect(blocks.first == """
-        // Searched 2 images: libHierarchyBase.dylib, libHierarchyDependent.dylib
+        \(searchedImagesLine)
         NSObject (Objective-C class, not declared in the images searched)
           HierarchyBase.Panel                   libHierarchyBase.dylib
             HierarchyDependent.Namespace.Token  libHierarchyDependent.dylib
@@ -67,9 +77,10 @@ struct TypeRelationshipsRequestTests {
     /// which the compiler records as well.
     @Test("A protocol prints the types with a conformance to it, and no protocol refining it")
     func conformingTypes() async throws {
+        let searchedImagesLine = try Self.searchedImagesLine()
         let output = try await Self.output(of: "Readable", and: [.dependent])
         #expect(output.printedProduct == """
-        // Searched 2 images: libHierarchyBase.dylib, libHierarchyDependent.dylib
+        \(searchedImagesLine)
         HierarchyBase.Readable (Swift protocol, libHierarchyBase.dylib)
           HierarchyDependent.Choice     libHierarchyDependent.dylib
           HierarchyDependent.SidePanel  libHierarchyDependent.dylib
@@ -80,9 +91,10 @@ struct TypeRelationshipsRequestTests {
 
     @Test("Recursively, every protocol lists its conforming types, then the protocols refining it")
     func refiningProtocols() async throws {
+        let searchedImagesLine = try Self.searchedImagesLine()
         let output = try await Self.output(of: "Readable", and: [.dependent], isRecursive: true)
         #expect(output.printedProduct == """
-        // Searched 2 images: libHierarchyBase.dylib, libHierarchyDependent.dylib
+        \(searchedImagesLine)
         HierarchyBase.Readable (Swift protocol, libHierarchyBase.dylib)
           HierarchyDependent.Choice              libHierarchyDependent.dylib
           HierarchyDependent.SidePanel           libHierarchyDependent.dylib
