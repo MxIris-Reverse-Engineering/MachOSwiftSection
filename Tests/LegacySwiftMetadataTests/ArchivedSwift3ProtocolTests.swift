@@ -8,12 +8,6 @@ import Testing
 
 @Suite(.enabled(if: ArchivedSystem.isArchiveAvailable, "needs the archived macOS 10.12 to 10.15 files"))
 struct ArchivedSwift3ProtocolTests {
-    /// The metadata symbol of another image's type or class. Whether a reader
-    /// has a name for it is not for the rewriting to decide.
-    private static func isMetadataSymbol(_ symbolName: String) -> Bool {
-        symbolName.hasPrefix("__TM") && !symbolName.hasPrefix("__TMn") || symbolName.hasPrefix("__T0") && symbolName.hasSuffix("N")
-    }
-
     /// The expected numbers are counted in the files by other means. The
     /// images without a name for their witnesses are those stripped of local
     /// symbols.
@@ -58,13 +52,7 @@ struct ArchivedSwift3ProtocolTests {
                 conformanceKeys.insert(description)
                 #expect(!conformance.descriptor.layout.witnessTablePattern.isNull, "\(installPath): \(description) has no witness table")
                 #expect(try conformance.protocolName(in: library.context) != nil, "\(installPath): nothing says what protocol \(description) is to")
-                switch conformance.typeReference {
-                case .indirectTypeDescriptor(.symbol(let symbol)?), .indirectObjCClass(.symbol(let symbol)?):
-                    guard !Self.isMetadataSymbol(symbol.name) else { break }
-                    fallthrough
-                default:
-                    #expect(try conformance.typeName(in: library.context) != nil, "\(installPath): nothing says what type \(description) is of")
-                }
+                #expect(try conformance.typeName(in: library.context) != nil, "\(installPath): nothing says what type \(description) is of")
                 witnessCount += conformance.resilientWitnesses.count
                 #expect(try conformance.resilientWitnesses.allSatisfy { try $0.implementationAddress(in: library.context) != nil })
             }

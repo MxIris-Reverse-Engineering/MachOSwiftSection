@@ -119,6 +119,34 @@ struct Swift3ConformanceTests {
         #expect(!sectionNames.contains("__swift2_proto"))
     }
 
+    /// The slots are bound to the symbols of their time, which the rewriting
+    /// leaves as they are: those are names of other images.
+    @Test("A type and a protocol of another image have the names their symbols spell", arguments: Swift3Release.allCases)
+    func namesOfOtherImages(release: Swift3Release) throws {
+        let intSymbol = release.spelling("_TMSi", "_T0SiN")
+        let stringSymbol = release.spelling("_TMnSS", "_T0SSMn")
+        let library = try UpgradedLibrary(LegacyMetadataFixture(
+            swift3Library: "Swift3NamesOfOtherImages",
+            release: release,
+            types: [Assembly.typeRecord(.descriptor("Point"))],
+            conformances: [
+                Assembly.conformance(of: .descriptor(inSlot: "String_slot")),
+                Assembly.conformance(of: .metadata(inSlot: "Int_slot")),
+            ],
+            records: [release.structure("Point")],
+            data: [
+                Swift4_2Assembly.slot("String_slot", target: stringSymbol),
+                Swift4_2Assembly.slot("Int_slot", target: intSymbol),
+            ],
+            undefinedSymbols: [intSymbol, stringSymbol]
+        ))
+        let conformances = try library.conformances
+        let typeNames = try conformances.map { try $0.typeName(in: library.context) }
+        #expect(typeNames.map { $0?.name } == ["Swift.String", "Swift.Int"])
+        #expect(typeNames.allSatisfy { $0?.kind == .struct })
+        #expect(try conformances.map { try $0.protocolName(in: library.context)?.name } == ["Swift.Hashable", "Swift.Hashable"])
+    }
+
     /// Neither has a descriptor in any image.
     @Test("An Objective-C class goes by its runtime name, and a Core Foundation class by the one in its metadata", arguments: Swift3Release.allCases)
     func importedClasses(release: Swift3Release) throws {
