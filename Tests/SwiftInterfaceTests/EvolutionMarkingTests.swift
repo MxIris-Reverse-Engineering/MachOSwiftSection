@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 import Semantic
-import SwiftDiffing
+@testable import SwiftDiffing
 @_spi(Support) @testable import SwiftInterface
 
 /// Unit tests for the evolution interface's format layer: how a lifecycle
@@ -567,6 +567,84 @@ struct EvolutionAnnotationIndexTests {
         let annotation = index.memberAnnotation(forContainerKey: .printed("container"), memberKey: .printed("member"))
         #expect(annotation == EvolutionAnnotation(presence: [true, false], events: memberLineage.events))
         #expect(index.memberAnnotation(forContainerKey: .printed("container"), memberKey: .printed("absent")) == nil)
+    }
+
+    /// `Tea.(CodingKeys in $1a2b3c)`, and `Tea.Seal.(CodingKeys in _0123…)`.
+    private static let codingKeysByPosition = ABIKey.mangled("3Tea10CodingKeys7$1a2b3cLLO")
+    private static let codingKeysOfSeal = ABIKey.mangled("3Tea4SealV10CodingKeys33_0123456789ABCDEF0123456789ABCDEFLLO")
+    private static let seal = ABIKey.mangled("3Tea4SealV")
+
+    /// The key of the type's conformance to `Equatable`.
+    private static func conformanceKey(of typeKey: ABIKey, kindToken: String = "enum") -> ABIKey {
+        ABIDiffer.extensionContainerKey(
+            kindToken: kindToken,
+            targetSortKey: typeKey.sortKey,
+            protocolSortKey: ABIKey.mangled("SQ").sortKey,
+            whereSortKey: nil,
+            isRetroactive: false
+        )
+    }
+
+    /// A version with `Tea.Seal`, a private type and a conformance of each.
+    private static func version(privateType: ABIKey, unrecordedFacts: ABIUnrecordedFacts = []) -> ABISnapshot {
+        func conformance(of typeKey: ABIKey, kindToken: String) -> ContainerSnapshot {
+            ContainerSnapshot(key: conformanceKey(of: typeKey, kindToken: kindToken), name: typeKey.sortKey, kind: .conformanceExtension, members: [])
+        }
+        return ABISnapshot(
+            types: [seal, privateType].map { ContainerSnapshot(key: $0, name: $0.sortKey, kind: .type, members: []) },
+            conformanceExtensions: [conformance(of: seal, kindToken: "struct"), conformance(of: privateType, kindToken: "enum")],
+            unrecordedFacts: unrecordedFacts
+        )
+    }
+
+    /// The evolution says nothing of such an extension: its type does.
+    @Test func extensionUnseenWithItsTypeHasTheAnnotationOfTheType() throws {
+        let evolution = try ABIEvolutionBuilder().evolution(
+            of: [
+                Self.version(privateType: Self.codingKeysByPosition, unrecordedFacts: [.enclosingTypes]),
+                Self.version(privateType: Self.codingKeysOfSeal),
+                Self.version(privateType: Self.codingKeysOfSeal),
+            ],
+            versions: ["1.0", "2.0", "3.0"].map { ABIVersionDescriptor(label: $0) }
+        )
+        try #require(evolution.types.count == 2)
+        #expect(evolution.conformanceExtensions.isEmpty)
+
+        let index = EvolutionAnnotationIndex(evolution: evolution)
+        let unplaced = EvolutionAnnotation(presence: [true, false, false], events: [], presenceStates: [.present, .unobservable, .unobservable])
+        #expect(index.containerAnnotation(forKey: Self.codingKeysByPosition) == unplaced)
+        #expect(index.containerAnnotation(forKey: Self.conformanceKey(of: Self.codingKeysByPosition)) == unplaced)
+        let placed = EvolutionAnnotation(presence: [false, true, true], events: [], presenceStates: [.unobservable, .present, .present])
+        #expect(index.containerAnnotation(forKey: Self.codingKeysOfSeal) == placed)
+        #expect(index.containerAnnotation(forKey: Self.conformanceKey(of: Self.codingKeysOfSeal)) == placed)
+
+        // One of a type every version shows is present throughout.
+        #expect(index.containerAnnotation(forKey: Self.conformanceKey(of: Self.seal, kindToken: "struct")) == nil)
+    }
+
+    @Test func extensionTakesOnlyWhatConcernsItFromItsType() {
+        func index(of typeLineage: ContainerLineage) -> EvolutionAnnotationIndex {
+            EvolutionAnnotationIndex(evolution: ABIEvolution(versions: versionAxis, types: [typeLineage]))
+        }
+        func lineage(presence: [Bool], presenceStates: [LineagePresenceState]?) -> ContainerLineage {
+            ContainerLineage(
+                key: Self.codingKeysOfSeal,
+                name: "Tea.Seal.CodingKeys",
+                containerKind: .type,
+                presence: presence,
+                events: [],
+                memberLineages: [memberLineage],
+                presenceStates: presenceStates,
+                imageMoves: [ImageMove(versionIndex: 1, oldImageNames: ["Tea"], newImageNames: ["TeaCore"])]
+            )
+        }
+        let extensionKey = Self.conformanceKey(of: Self.codingKeysOfSeal)
+        // Neither that the type moved nor that a member of it changed.
+        #expect(index(of: lineage(presence: [true, true], presenceStates: nil)).containerAnnotation(forKey: extensionKey) == nil)
+        #expect(
+            index(of: lineage(presence: [false, true], presenceStates: [.unobservable, .present])).containerAnnotation(forKey: extensionKey)
+                == EvolutionAnnotation(presence: [false, true], events: [], presenceStates: [.unobservable, .present])
+        )
     }
 
     @Test func globalLineagesResolveByKey() {

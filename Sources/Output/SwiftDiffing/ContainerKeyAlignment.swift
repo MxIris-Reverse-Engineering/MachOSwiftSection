@@ -417,6 +417,15 @@ private final class ExtensionClauseRemover: Node.Rewriter {
     }
 }
 
+extension ABIKey {
+    /// The key of the type or protocol an extension container extends, when
+    /// this is the key of one; `nil` for that of any other container and of a
+    /// member.
+    package var extendedTypeKey: ABIKey? {
+        ExtensionContainerKeyComponents(self)?.target
+    }
+}
+
 /// The parts of an extension container's key, as
 /// ``ABIDiffer/extensionContainerKey(kindToken:targetSortKey:protocolSortKey:whereSortKey:isRetroactive:)``
 /// puts them together.

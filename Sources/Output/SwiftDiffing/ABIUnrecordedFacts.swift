@@ -13,7 +13,8 @@ public struct ABIUnrecordedFacts: OptionSet, Sendable, Hashable {
         self.rawValue = rawValue
     }
 
-    /// The members a conformance is implemented by.
+    /// The members a conformance is implemented by. The types it has for
+    /// associated types are apart: ``associatedTypeWitnesses``.
     public static let conformanceWitnesses = Self(rawValue: 1 << 0)
     /// The requirements of protocols, associated types included.
     public static let protocolRequirements = Self(rawValue: 1 << 1)

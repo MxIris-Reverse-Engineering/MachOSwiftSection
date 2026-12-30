@@ -162,7 +162,8 @@ public struct ABIEvolutionBuilder: Sendable {
             let presenceStates = resolution.presenceStatesIfAnyUnobserved
             let imageMoves = containerImageNames.map { ImageMove.moves(observations: observations, imageNames: $0) } ?? []
             // An extension unseen only because its type is leaves the telling
-            // to the type's lineage.
+            // to the type's lineage. The evolution interface, which prints the
+            // extension all the same, takes it from there.
             let isUnseenOnItsOwn = observations.contains { $0.isHidden && $0 != .hidden(.extendsConcealedType) }
             guard !containerEvents.isEmpty || !members.isEmpty || isUnseenOnItsOwn || !imageMoves.isEmpty else { continue }
             // Name/kind from the latest appearance, so a report shows the most

@@ -139,7 +139,7 @@ struct ABIUnrecordedFactsDiffTests {
     /// `kind` is the container the fact is about, `gained` what only the
     /// later version shows of it.
     @Test("What a container's members are is no change where a version does not record it", arguments: [
-        (.conformanceWitnesses, .conformanceExtension, [member("encode"), member("Element", kind: .associatedTypeWitness)]),
+        (.conformanceWitnesses, .conformanceExtension, [member("encode"), member("description", kind: .variable)]),
         (.associatedTypeWitnesses, .conformanceExtension, [member("Element", kind: .associatedTypeWitness)]),
         (.protocolRequirements, .protocol, [member("draw"), member("Body", kind: .associatedType), member("pwtslot:8", kind: .protocolRequirement)]),
         (.virtualMethods, .type, [member("resume", isNamedOnlyByMethodDescriptor: true)]),
@@ -184,6 +184,32 @@ struct ABIUnrecordedFactsDiffTests {
         )
         #expect(diff.conformanceExtensions.flatMap(\.memberChanges).map(\.key) == [.printed("makeIterator")])
         #expect(signatures(diff) == [member("Element", kind: .associatedTypeWitness).signature])
+    }
+
+    @Test("A version without the members that implement a conformance still shows the types for associated types")
+    func associatedTypesBesideMembers() throws {
+        func sequence(_ members: [MemberRecord], _ unrecordedFacts: ABIUnrecordedFacts = []) -> ABISnapshot {
+            ABISnapshot(conformanceExtensions: [container("Canvas: Sequence", kind: .conformanceExtension, members: members)], unrecordedFacts: unrecordedFacts)
+        }
+        let method = member("makeIterator")
+        let element = member("Element", kind: .associatedTypeWitness)
+
+        let gainedDiff = try checkedDiff(old: sequence([], [.conformanceWitnesses]), new: sequence([method, element]))
+        #expect(gainedDiff.conformanceExtensions.flatMap(\.memberChanges).map(\.key) == [element.identityKey])
+        #expect(gainedDiff.conformanceExtensions.flatMap(\.memberChanges).map(\.status) == [.added])
+        #expect(signatures(gainedDiff) == [method.signature])
+
+        let lostDiff = try checkedDiff(old: sequence([method, element]), new: sequence([], [.conformanceWitnesses]))
+        #expect(lostDiff.conformanceExtensions.flatMap(\.memberChanges).map(\.key) == [element.identityKey])
+        #expect(lostDiff.conformanceExtensions.flatMap(\.memberChanges).map(\.status) == [.removed])
+
+        // Without either, each is missing for a reason of its own.
+        let bothMissing = try checkedDiff(old: sequence([], [.conformanceWitnesses, .associatedTypeWitnesses]), new: sequence([method, element]))
+        #expect(bothMissing.isEmpty)
+        let missingDeclarations = bothMissing.unobservableDeclarations ?? []
+        #expect(missingDeclarations.count == 2)
+        #expect(missingDeclarations.first(where: { $0.signature == method.signature })?.unrecordedFacts == .conformanceWitnesses)
+        #expect(missingDeclarations.first(where: { $0.signature == element.signature })?.unrecordedFacts == .associatedTypeWitnesses)
     }
 
     @Test("A fact costs only the containers it is about their members")
