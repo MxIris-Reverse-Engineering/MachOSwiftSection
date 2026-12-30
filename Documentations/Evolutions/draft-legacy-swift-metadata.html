@@ -353,6 +353,8 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
       <tr><td><code>TypeDefinition+ClassDispatch.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>没有重写表且有父类时不推断 <code>final</code></td><td>避免把重写误标成 <code>final</code></td><td class="numeric">6</td></tr>
       <tr><td><code>ABISnapshot.swift</code>、<code>ABISnapshotDocument.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>记下没有记录的信息类别，格式版本加一</td><td>比较时要知道</td><td class="numeric">7</td></tr>
       <tr><td><code>UnobservablePresence.swift</code>、<code>ABIDiffer.swift</code>、<code>ABIEvolutionBuilder.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>按类别判断看不见</td><td>不把旧格式的缺口报成变化</td><td class="numeric">7</td></tr>
+      <tr><td><code>ABIUnrecordedFacts.swift</code>、<code>ContainerVisibility.swift</code>、<code>ContainerKeyAlignment.swift</code></td><td><span class="tag tag-added">新增</span></td><td>快照自己的一组「没有记录」；只差 <code>where</code> 子句的容器对成同一个</td><td>比较模块不依赖读取层</td><td class="numeric">7</td></tr>
+      <tr><td><code>ResolvedTypeReference+.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>从 <code>_OBJC_CLASS_$_…</code> 取遵循的类名</td><td>否则整条遵循丢掉</td><td class="numeric">C1</td></tr>
       <tr><td><code>SwiftDiffableInterfaceBuilder.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>冻结快照时填入</td><td>同上</td><td class="numeric">7</td></tr>
       <tr><td><code>LegacySwiftMetadata/Swift3/</code></td><td><span class="tag tag-added">新增</span></td><td>读 3.0–4.0 的记录：找类型、解名字、字段、协议、遵循</td><td>3.0–4.0 的输入端</td><td class="numeric">8–10</td></tr>
       <tr><td><code>LegacySwiftMetadata/Symbols/OldManglingNormalizer.swift</code></td><td><span class="tag tag-added">新增</span></td><td>把 3.x 的符号树改成新写法并重新 mangle</td><td>与后续版本的键对得上</td><td class="numeric">11</td></tr>
@@ -379,7 +381,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
       <tr><td class="numeric">C1</td><td><strong>检查点：4.2 能用</strong></td><td>2–5</td><td>10.14.3 全部 57 个镜像 0 失败；5.x 的输出逐字节不变、用时不变</td></tr>
       <tr><td class="numeric">6</td><td>不误标 <code>final</code></td><td>5</td><td>10.14.4 里标 <code>override</code> 的成员，在 10.14.3 里都不带 <code>final</code></td></tr>
       <tr><td class="numeric">7</td><td>演进与 diff 认得没有记录的信息</td><td>6</td><td>10.14.3 与 10.14.4 的 <code>diff</code> 没有「遵循成员新增」</td></tr>
-      <tr><td class="numeric">C2</td><td><strong>检查点：从 10.14 起的演进可信</strong></td><td>6、7</td><td>Tea 从 10.14 到 10.15.7 没有成片的假新增，抽 20 条人工核对</td></tr>
+      <tr><td class="numeric">C2</td><td><strong>检查点：从 10.14 起的演进可信</strong></td><td>6、7</td><td>StocksUI 等四个框架从 10.14 到 10.15.7 没有成片的假新增，抽 20 条人工核对</td></tr>
       <tr><td class="numeric">8</td><td>3.0–4.0 找类型、补父上下文</td><td>5</td><td>10.12.6 与 10.13.6 的 <code>libswiftCore</code> 读出 252 与 367 个类型描述符</td></tr>
       <tr><td class="numeric">9</td><td>3.0–4.0 的字段</td><td>8</td><td><code>NSFastEnumerationIterator</code> 五个字段名齐全；记录类型未知的比例</td></tr>
       <tr><td class="numeric">10</td><td>3.0–4.0 的协议与遵循</td><td>8</td><td>10.13.6 的 <code>libswiftCore</code> 1,272 条遵循 0 失败</td></tr>
@@ -559,7 +561,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>26 条，最近一条：加一类 superclasses，父类读不出时不推断 final</summary>
+    <summary>30 条，最近一条：遵循经由槽指到 ObjC 类时，在共用的读取代码里认类名</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -591,6 +593,10 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
           <tr><td class="numeric">2026-12-30</td><td>泛型约束里的关联类型写上所属协议</td><td>与 5.0 编译器一致，否则演进会报成一删一增</td></tr>
           <tr><td class="numeric">2026-12-30</td><td><code>associatedTypeConstraints</code> 改成 <code>protocolConstraints</code></td><td>4.2 编译器也不写协议的父类约束</td></tr>
           <tr><td class="numeric">2026-12-30</td><td>加一类 <code>superclasses</code></td><td>父类读不出时不误标 <code>final</code></td></tr>
+          <tr><td class="numeric">2026-12-30</td><td><code>SwiftDiffing</code> 用自己的 <code>ABIUnrecordedFacts</code></td><td>比较模块不依赖读取旧文件的模块</td></tr>
+          <tr><td class="numeric">2026-12-30</td><td>只差 <code>where</code> 子句的容器对成同一个</td><td>否则会报成一删一增</td></tr>
+          <tr><td class="numeric">2026-12-30</td><td>检查点 C2 改用四个框架，不用 Tea</td><td>Tea 从 10.14.4 起不在系统里</td></tr>
+          <tr><td class="numeric">2026-12-30</td><td>遵循经由槽指到 ObjC 类时认类名</td><td>C1 发现 109 条遵循被丢掉</td></tr>
         </tbody>
       </table>
       </div>

@@ -130,7 +130,9 @@ macOS 10.12 到 10.14.3 的系统框架用 Swift 3.0–4.2 编译，元数据布
 | `Sources/Analysis/SwiftInspection/FinalMemberEvidence.swift`；`TypeDefinition+ClassDispatch.swift`、`ClassDumper.swift` 改用它 | 新增 / 修改 | 没有重写表且有父类、或没有方法表时，`canRecoverFinalMembers` 为假 | 避免把重写误标成 `final` | 6 |
 | `Sources/Output/SwiftDiffing/ABISnapshot.swift`、`ABISnapshotDocument.swift` | 修改 | 快照记下没有记录的信息类别，格式版本加一 | 比较时要知道 | 7 |
 | `Sources/Output/SwiftDiffing/UnobservablePresence.swift`、`ABIDiffer.swift`、`ABIEvolutionBuilder.swift` | 修改 | 按类别判断看不见 | 不把旧格式的缺口报成变化 | 7 |
-| `Sources/Output/SwiftInterface/SwiftDiffableInterfaceBuilder.swift` | 修改 | 冻结快照时填入 | 同上 | 7 |
+| `Sources/Output/SwiftDiffing/ABIUnrecordedFacts.swift`、`ContainerVisibility.swift`、`ContainerKeyAlignment.swift` | 新增 | 快照自己的一组「没有记录」；哪些容器看不见；只差 `where` 子句的容器对成同一个 | 比较模块不依赖读取层 | 7 |
+| `Sources/Output/SwiftInterface/SwiftDiffableInterfaceBuilder.swift`、`ABIUnrecordedFacts+UnrecordedSwiftFacts.swift` | 修改 / 新增 | 冻结快照时填入；两组信息类别唯一的换算处 | 同上 | 7 |
+| `Sources/Output/SwiftDeclarationRendering/Extensions/ResolvedTypeReference+.swift` | 修改 | 遵循经由槽指到别的镜像的 ObjC 类时，从 `_OBJC_CLASS_$_…` 取类名 | 10.14.3 有 109 条这样的遵循，读不出类名就整条丢掉 | C1 |
 | `Sources/ABI/LegacySwiftMetadata/Swift3/*.swift` | 新增 | 读 3.0–4.0 的记录：找类型、解名字、字段、协议、遵循 | 3.0–4.0 的输入端 | 8、9、10 |
 | `Sources/ABI/LegacySwiftMetadata/Symbols/OldManglingNormalizer.swift` | 新增 | 把 3.0–4.0 的符号改成新写法并重新 mangle | 与后续版本的键对得上 | 11 |
 | `Sources/Output/SwiftDeclarationRendering/StructuredComment.swift`、`Sources/Output/SwiftPrinting/SwiftDeclarationPrinter+Members.swift`、`Sources/Output/SwiftDump` 的字段打印 | 修改 | 字段类型为空时印「类型没有记录」的注释 | 现在会印出缺了类型的声明 | 9 |
@@ -304,7 +306,14 @@ let machOFile = try MachOSource.file(path: path, architecture: .x86_64).load().u
 
 **3.0–4.0 的符号**：重新 mangle 成 `$s`，写进新的符号表与导出表。3.x 的先 demangle，把 `UncurriedFunctionType` 加元组标签改成 `FunctionType` 加 `LabelList`；4.0 的先把访问器写法 `fg`、`cfg` 换成 `vg`、`ig`，demangler 才认。
 
-**快照**：`ABISnapshot` 加 `unrecordedFacts`，`ABISnapshotDocument.currentFormatVersion` 加一，旧快照照现有的 `unsupportedFormatVersion` 报错。
+**快照**：`ABISnapshot` 加 `unrecordedFacts: ABIUnrecordedFacts`，按名字存；`ABISnapshotDocument.currentFormatVersion` 升到 16，旧快照照现有的 `unsupportedFormatVersion` 报错。另有三个只在为真时才写的标记：`MemberRecord.hasUnrecordedType`、`MemberRecord.isNamedOnlyByMethodDescriptor`、`ContainerSnapshot.hasUnrecordedFields`。
+
+**比较**：一侧看不见的声明归进 0081 的「看不见」，不算新增或删除。
+
+- 遵循的成员、协议的要求、没有字段表的类型的字段，按上面的类别判断；类型没有记录的字段只比名字，case 只比次序。
+- 5.0 起有些类成员只靠方法描述符的符号（`…Tq`）留下名字，5.0 之前的文件没有这种符号，所以缺了也算看不见。
+- 按位置起名的私有类型，与另一侧同模块、同名、同种类的类型互相看不见。
+- 只差 `where` 子句的 extension 与类型，两侧各只有一个时当成同一个；分不清时算看不见。
 
 ## 影响
 
@@ -352,7 +361,7 @@ let machOFile = try MachOSource.file(path: path, architecture: .x86_64).load().u
    - 证据：待验证
 
 C1. **检查点：4.2 能用** —— 依赖：步骤 2–5
-   - 验收：对 10.14.3 的全部 57 个镜像跑 `interface` → 全部退出码 0、类型与协议 0 失败；对 10.15.7 的 SwiftUI 与 26.6 的 AppKit 前后各跑一遍 → 输出逐字节相同、用时差在噪声内
+   - 验收：对 10.14.3 的全部 57 个镜像跑 `interface` → 全部退出码 0，类型、协议、扩展、遵循都是 0 失败；对 10.15.7 的 SwiftUI 与 26.6 的 AppKit 前后各跑一遍 → 输出逐字节相同、用时差在噪声内
    - 证据：（实现时填）
 
 6. **不误标 `final`** —— `TypeDefinition+ClassDispatch.swift`
@@ -367,7 +376,7 @@ C1. **检查点：4.2 能用** —— 依赖：步骤 2–5
    - 证据：（实现时填）
 
 C2. **检查点：从 10.14 起的演进可信** —— 依赖：步骤 6、7
-   - 验收：Tea 从 10.14 到 10.15.7 的 `evolution` → 10.14.4 那一步没有成片的假新增；随机抽 20 条变化人工核对
+   - 验收：StocksUI、StocksCore、CoreKnowledge、ConversationKit 从 10.14 到 10.15.7 共 15 个版本的 `evolution` → 10.14.4 那一步没有成片的假新增；随机抽 20 条变化人工核对
    - 证据：（实现时填）
 
 8. **3.0–4.0 找类型、补父上下文** —— `Swift3/` 的类型部分
@@ -444,4 +453,8 @@ C3. **检查点：从 10.12 起连成一条线** —— 依赖：步骤 7、9–
 | 2026-12-30 | 泛型约束里的关联类型写上所属协议，与 5.0 编译器一致 | 中途审查发现；不写的话同一条件遵循在 10.14.3 与 10.14.4 的键不同，演进会报成一删一增 |
 | 2026-12-30 | `associatedTypeConstraints` 改成 `protocolConstraints`，连协议的父类约束一起算 | 4.2 编译器从不写协议的父类（源码里是 FIXME），`P: Base` 只剩 `P: AnyObject` |
 | 2026-12-30 | 加一类 `superclasses`：个别类的父类读不出 | 只在坏文件上出现；不登记会把重写误标成 `final` |
+| 2026-12-30 | `SwiftDiffing` 用自己的 `ABIUnrecordedFacts`，换算只在 `SwiftInterface` 一处 | 比较模块不依赖读取旧文件的模块；快照按名字存，类别重排不影响旧快照 |
+| 2026-12-30 | 只差 `where` 子句的容器对成同一个，按位置起名的类型与同名类型互相看不见 | 否则第一个有记录的版本会报成一删一增 |
+| 2026-12-30 | 检查点 C2 改用四个框架，不用 Tea | Tea 从 10.14.4 起不在系统里；这四个是 10.14 到 10.15.7 每版都有、类型最多的 |
+| 2026-12-30 | 遵循经由槽指到 ObjC 类时，在共用的读取代码里认类名 | C1 发现 109 条遵循被丢掉；5.x 编译器一般直接写类名，所以以前没暴露 |
 | 2026-12-30 | `materializeForSet` 要求的符号写成 `modify` 的名字（`vMTq`），不只换后缀 | 现有代码不认识这种访问器，会把可写属性印成存储属性；与记录种类换成 `modify` 一致 |
