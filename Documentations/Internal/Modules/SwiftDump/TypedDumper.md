@@ -64,7 +64,7 @@ dumper 是值类型，用完即弃，不缓存任何东西；每次读 `body` �
 
 ## 字段关键字
 
-`fieldDeclarationKeywords(for:typeNode:fieldName:isFinal:)` 从字段记录和类型节点推出存储修饰与可变性：`weak`、`unowned(unsafe)`（节点里有 unmanaged）、`unowned`、`lazy var`（字段名带 lazy 前缀，`lazy` 总是配 `var`），其余按记录的 `isVariadic` 标志出 `var` 或 `let`；`weak` / `unowned` 也可以配 `let`（Swift 5.9 起允许）。`isFinal` 只有 `ClassDumper` 传（提案 [0006](../../../Evolutions/0006-final-keyword-and-lazy-accessor-type-recovery.md)）。
+`fieldDeclarationKeywords(for:typeNode:fieldName:isFinal:)` 从字段记录和类型节点推出存储修饰与可变性：`weak`、`unowned(unsafe)`（节点里有 unmanaged）、`unowned`、`lazy var`（字段名是 lazy 存储的名字，由 `LazyStorageName` 识别：5.1 起的 `$__lazy_storage_$_x` 与之前的 `x.storage`，`lazy` 总是配 `var`），其余按记录的 `isVariadic` 标志出 `var` 或 `let`；`weak` / `unowned` 也可以配 `let`（Swift 5.9 起允许）。`isFinal` 只有 `ClassDumper` 传（提案 [0006](../../../Evolutions/0006-final-keyword-and-lazy-accessor-type-recovery.md)）。
 
 `TypedDumper+InitAccessors` 在 SE-0400 init accessor 的符号上方加一行注释，写它初始化哪些字段：二进制不记录 `@storageRestrictions`，所以按 `InitAccessorFieldInference` 从本类型的字段记录推断，规则与声明模型索引时用的同一套（提案 [0094](../../../Evolutions/0094-init-accessor-recovery.md)）。
 

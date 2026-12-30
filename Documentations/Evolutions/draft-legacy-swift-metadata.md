@@ -133,6 +133,7 @@ macOS 10.12 到 10.14.3 的系统框架用 Swift 3.0–4.2 编译，元数据布
 | `Sources/Output/SwiftDiffing/UnobservablePresence.swift`、`ABIDiffer.swift`、`ABIEvolutionBuilder.swift` | 修改 | 按类别判断看不见 | 不把旧格式的缺口报成变化 | 7 |
 | `Sources/Output/SwiftDiffing/ABIUnrecordedFacts.swift`、`ContainerVisibility.swift`、`ContainerKeyAlignment.swift` | 新增 | 快照自己的一组「没有记录」；哪些容器看不见；只差 `where` 子句的容器对成同一个 | 比较模块不依赖读取层 | 7 |
 | `Sources/Output/SwiftInterface/SwiftDiffableInterfaceBuilder.swift`、`ABIUnrecordedFacts+UnrecordedSwiftFacts.swift` | 修改 / 新增 | 冻结快照时填入；两组信息类别唯一的换算处 | 同上 | 7 |
+| `Sources/Analysis/SwiftInspection/LazyStorageName.swift`；声明模型、`dump`、`ObjCImplementationClassFacts` 改用它 | 新增 / 修改 | 认出 5.1 之前的 `x.storage` 是 `lazy var x` 的存储 | 否则印成不合法的 `var x.storage` | 自审 |
 | `Sources/Output/SwiftDeclarationRendering/Extensions/ResolvedTypeReference+.swift` | 修改 | 遵循经由槽指到别的镜像的 ObjC 类时，从 `_OBJC_CLASS_$_…` 取类名 | 10.14.3 有 109 条这样的遵循，读不出类名就整条丢掉 | C1 |
 | `Sources/ABI/LegacySwiftMetadata/Swift3/*.swift` | 新增 | 读 3.0–4.0 的记录：找类型、解名字、字段、协议、遵循 | 3.0–4.0 的输入端 | 8、9、10 |
 | `Sources/ABI/LegacySwiftMetadata/Symbols/OldManglingNormalizer.swift` | 新增 | 把 3.0–4.0 的符号改成新写法并重新 mangle | 与后续版本的键对得上 | 11 |
@@ -507,4 +508,6 @@ C3. **检查点：从 10.12 起连成一条线** —— 依赖：步骤 7、9–
 | 2026-12-31 | 编译器替 C 类型生成的遵循，靠见证表符号有没有导出来认 | 旧名字写的是 C 模块名，和同名的 Swift 库分不开。拿 10.14.3 写明的答案对回 10.13.6，能对上的 304 条没有例外：手写的 167 条都导出，生成的 137 条都不导出 |
 | 2026-12-31 | 关联类型也列入「没有记录」的信息 | 10.12.6 的 21 个有遵循的文件都没有任何反射段，关联类型无从得知，演进却把 10.13 的 `typealias` 报成新增：标准库 359 条、Foundation 44 条。判据是有遵循而一个反射段都没有；10.13.6 与 10.14.3 没有这样的文件，只缺关联类型段的几个库都带着别的反射段，是真的没有关联类型 |
 | 2026-12-31 | 标准库 `Dictionary`、`Set`、`Range`、`ClosedRange` 自己的约束写成固定的小表 | 别的镜像扩展它们时，镜像里没有它们的遵循，无从知道自己的约束。这四个的约束从 3.0 到 4.0 没有变过，第三方 app 里扩展它们很常见 |
+| 2026-12-31 | `T!` 改写成 `Optional<T>`，不作为比较时的例外 | 自审查出。4.2 起同一个声明就是这样写（SE-0054），系统库里只有几处，带 `@IBOutlet var x: NSView!` 的第三方 app 会成片报成修改 |
+| 2026-12-31 | `x.storage` 认作 `lazy` 属性的存储，连 5.0 编译的文件一起改 | 自审查出。5.0 及更早的编译器这样起名，印出来不是合法的标识符，到 5.1 编译的版本名字又对不上。识别放在读的一侧，10.14.4–10.14.6 的输出随之改变，是有意的 |
 | 2026-12-30 | `materializeForSet` 要求的符号写成 `modify` 的名字（`vMTq`），不只换后缀 | 现有代码不认识这种访问器，会把可写属性印成存储属性；与记录种类换成 `modify` 一致 |

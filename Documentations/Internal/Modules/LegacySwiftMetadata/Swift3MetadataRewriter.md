@@ -27,7 +27,7 @@ Core Foundation 的类没有描述符，5.x 却在每个有它的遵循的镜像
 
 ## 父上下文与泛型
 
-描述符的名字是完整的旧 mangling，`Swift3Declaration` 从树里读出它声明在模块、类型还是 extension 里，是不是私有或局部。外层类型在本镜像有描述符时指向它，没有就读不出这个类型，会登记。私有类型的匿名上下文写上带原 discriminator 的完整名字。所以这一代从不登记 `enclosingTypes`。
+描述符的名字是完整的旧 mangling，`Swift3Declaration` 从树里读出它声明在模块、类型还是 extension 里，是不是私有或局部。外层类型在本镜像有描述符时指向它，没有就读不出这个类型，会登记。外层最多跟 50 层，声明在 extension 里时被扩展的类型也一样：名字的深度由文件决定，坏文件可以写到几千层，再深就只丢这一条。私有类型的匿名上下文写上带原 discriminator 的完整名字。所以这一代从不登记 `enclosingTypes`。
 
 泛型参数只记自己新增的个数，5.x 要累计个数，由 `Swift3TypeGraph` 从外到内加起来。两件事无从得知：`where` 子句（只知道要几个见证表，登记 `genericRequirements`），和被 same-type 约束钉死、因而不计入个数的参数。
 
@@ -40,6 +40,8 @@ Core Foundation 的类没有描述符，5.x 却在每个有它的遵循的镜像
 - **没有字段名的枚举**是 C 枚举或 `@objc` 枚举：它的值可以不是任何一个 case，编译器不写名字，5.x 也不给它字段表，不算没有记录。
 
 哪种记录都不说属性是 `var` 还是 `let`。规则是：读得到 getter 而没有 setter 的当 `let`，其余当 `var`（没有任何符号时也当 `var`，多数属性是变量）。setter 没有留下符号的 `var` 会被误印成 `let`，这只影响打印。
+
+`lazy var count` 的存储在 5.0 及更早的编译器里叫 `count.storage`（5.1 起是 `$__lazy_storage_$_count`），转写时照抄，由读的一侧用 `SwiftInspection` 的 `LazyStorageName` 换回属性名。它的类型没有记录时，`interface` 印 getter 的类型；`dump` 只说记录里有什么，仍印「没有记录」。
 
 ## 协议与遵循
 
@@ -62,6 +64,7 @@ Core Foundation 的类没有描述符，5.x 却在每个有它的遵循的镜像
 - **参数标签**从参数元组移到单独的标签表；唯一的无标签参数不再包一层元组；3.x 的方法类型（uncurried）改成普通函数类型。
 - **4.0 的访问器写法**：变量 `v`、getter `fg`、下标当作名叫 `subscript` 的变量，4.1 起是 `vp`、`vg`、`i`。`Swift3Mangling+Accessors.swift` 不做整串替换——标识符里也可能有这两个字母——而是先照原样读，demangler 停在哪里，就把刚读过的那个操作符换成新写法再读一遍。
 - **`AnyObject`** 在 3.x 是协议，后来是「限于类」的约束。
+- **`T!`** 以前是单独的类型 `ImplicitlyUnwrappedOptional<T>`，4.2 起就是 `Optional<T>`，嵌在别的类型里也一样。这个 enum 自己仍在旧标准库里，它的描述符、成员与遵循保留原名。换不换看类型所在的父节点，不看类型自己：同一棵子树可以在名字里出现几次。
 - **C 类型的名字与种类**、**遵循与受约束扩展**，见下面两节。
 
 有两处差别出在 demangler，而不在旧名字本身，整理树时在本库补上：

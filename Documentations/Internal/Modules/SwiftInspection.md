@@ -29,7 +29,7 @@ SwiftInspection 是 ABI 模型（`MachOSwiftSection`）之上的第一层，干�
 | enum 布局 | `EnumLayoutCalculator.swift`、`RuntimeEnumCaseProjector.swift`、`SpareBitAnalyzer.swift`、`BitMask.swift`、`Transformer+EnumLayoutProjection.swift` | 三种策略的 case 图样公式；进程内用 value witness 求精确图样；spare bit 分析；接 OutputTransformer 模板 |
 | 符号归属 | `Extensions/Descriptor+ImplementationSymbols.swift`、`Extensions/Descriptor+MethodDescriptorSymbols.swift` | ABI 层只给实现的偏移，这里查偏移上的符号；vtable 槽位按描述符自己的 `Tq` 符号归属 |
 | 访问级别 | `AccessLevelRecovery.swift`、`RecoveredAccessLevel.swift`、`DescriptorExportVerdict.swift` | 从符号读出 `public` / `internal` / `fileprivate`；类型与协议的描述符在不在 export trie 里 |
-| 给推断用的识别 | `ObservableMacroRecognition.swift`、`InitAccessorFieldInference.swift`、`StoredTypeMatching.swift`、`SuppressedAssociatedTypeInference.swift` | `@Observable` 展开的识别、init accessor 初始化哪些字段、声明类型与存储类型比对、`~Copyable` 关联类型的推断 |
+| 给推断用的识别 | `ObservableMacroRecognition.swift`、`InitAccessorFieldInference.swift`、`StoredTypeMatching.swift`、`SuppressedAssociatedTypeInference.swift`、`LazyStorageName.swift` | `@Observable` 展开的识别、`lazy` 属性的存储名换回属性名（5.1 前后两种拼法）、init accessor 初始化哪些字段、声明类型与存储类型比对、`~Copyable` 关联类型的推断 |
 | 没有记录的信息 | `Extensions/MachOSwiftSectionRepresentableWithCache+UnrecordedSwiftFacts.swift`、`FinalMemberEvidence.swift` | 5.0 之前的编译器写的文件缺哪几类信息；没有方法描述符的成员能不能算 `final` |
 | 读取器换型 | `Extensions/MachORepresentableWithCache+ReaderKinds.swift` | `swiftSectionReader`：按镜像索引的构建闭包把读取器换成能读描述符的类型 |
 

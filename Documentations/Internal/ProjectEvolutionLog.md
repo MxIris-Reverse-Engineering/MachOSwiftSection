@@ -4232,7 +4232,7 @@
   - **副本的 UUID 由内容派生**：按镜像的缓存用路径加 UUID 认文件，给了不同的依赖镜像时内容不同，不能共用缓存。
   - **不支持的布局明确报错**：Swift 1.x、2.x、4.1，x86_64 以外的旧文件，dyld shared cache 里的旧镜像。
 - **落地模块**：新模块 `LegacySwiftMetadata`（对外的 product）；`SwiftInspection`（`unrecordedSwiftFacts`、`canRecoverFinalMembers(in:)`、认旧符号名）、`SwiftDeclaration`、`SwiftPrinting` 与 `SwiftDump`（没有记录的字段类型、协议要求、外层）、`SwiftDiffing`（`ABIUnrecordedFacts`、两层配键、槽位）、`SwiftInterface`、`TypeRelationships`、`SwiftLayout`（负载类型未知的 enum 不算布局）、`SwiftSectionKit` 与 `swift-section`、`SwiftSectionFixtureSupport`（汇编现编的旧布局样本）。
-- **输出变化**：Swift 5.0 之前的文件从空输出变成有内容，或者报错。快照格式升到 16，旧快照（包括 5.x 文件的）要重新生成。
+- **输出变化**：Swift 5.0 之前的文件从空输出变成有内容，或者报错。5.1 之前编译的 `lazy` 属性印成 `lazy var x`，以前印的是编译器给存储起的名字 `var x.storage`；这一条也改变 macOS 10.14.4–10.14.6 的输出。快照格式升到 16，旧快照（包括 5.x 文件的）要重新生成。
 - **文档**：新增 [LegacySwiftMetadata](Modules/LegacySwiftMetadata.md) 与它的三篇类型文档；[ABIEvolutionDesign](ABIEvolutionDesign.md) 第八批、[ABIDiffDesignAndLimitations](ABIDiffDesignAndLimitations.md) 第 6 条、相关模块文档、README 与插件 skill。新术语：转写、没有记录的信息。
 - **已知不足与后续**：见 [模块文档](Modules/LegacySwiftMetadata.md#已知的不足)与提案的「后续项」。
 - **对应版本**：0.30.0 之后，未发版
