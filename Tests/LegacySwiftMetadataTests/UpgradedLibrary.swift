@@ -40,7 +40,7 @@ struct UpgradedLibrary {
     }
 
     func type(named name: String) throws -> TypeContextWrapper {
-        try #require(types.first { try self.name(of: $0) == name }, "no type \(name)")
+        try #require(try types.first { try self.name(of: $0) == name }, "no type \(name)")
     }
 
     func `class`(named name: String) throws -> Class {
@@ -52,7 +52,7 @@ struct UpgradedLibrary {
 
     /// The context `type` is declared in.
     func parent(of type: TypeContextWrapper) throws -> ContextDescriptorWrapper {
-        try #require(type.contextDescriptorWrapper.parent(in: context)?.resolved)
+        try #require(try type.contextDescriptorWrapper.parent(in: context)?.resolved)
     }
 
     /// Each as `let name: Type`, a case without a payload as `let name`.
@@ -74,7 +74,7 @@ struct UpgradedLibrary {
     // MARK: - Generic signatures
 
     func genericContext(of type: TypeContextWrapper) throws -> GenericContext {
-        try #require(type.contextDescriptorWrapper.genericContext(in: context))
+        try #require(try type.contextDescriptorWrapper.genericContext(in: context))
     }
 
     /// Each as `A: Module.Protocol` or `A == Module.Type`.

@@ -123,7 +123,7 @@ struct Swift4_2DamagedRecordTests {
         )
         var listAddress: UInt64 = 0
         let damagedLibrary = try CompiledFixtureCopies.patchedCopy(of: fixture.libraryURL()) { contents, machOFile in
-            let section = try #require(LegacyImage(machOFile).section(named: sectionName))
+            let section = try #require(try LegacyImage(machOFile).section(named: sectionName))
             listAddress = section.address
             let sizeOffset = section.headerFileOffset + 40
             let size: UInt64 = 0x1000_0000

@@ -111,9 +111,9 @@ struct Swift4_2TypeTests {
             "(extension in Drawing):Swift.Array.Cursor",
             "Drawing.Secret",
         ])
-        let arrayExtension = try #require(library.parent(of: library.types[1]).extensionContextDescriptor)
+        let arrayExtension = try #require(try library.parent(of: library.types[1]).extensionContextDescriptor)
         #expect(try arrayExtension.genericContext(in: library.context)?.parameters.count == 1)
-        let anonymousContext = try #require(library.parent(of: library.types[2]).anonymousContextDescriptor)
+        let anonymousContext = try #require(try library.parent(of: library.types[2]).anonymousContextDescriptor)
         #expect(try anonymousContext.parent(in: library.context)?.resolved?.moduleContextDescriptor?.name(in: library.context) == "Drawing")
         #expect(library.source.skippedRecords.isEmpty)
     }
