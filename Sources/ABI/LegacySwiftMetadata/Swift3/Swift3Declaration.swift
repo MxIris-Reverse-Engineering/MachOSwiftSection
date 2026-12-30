@@ -33,6 +33,7 @@ struct Swift3Declaration {
 
     /// The node of the declaration, as Swift 5 has it.
     let node: Node
+    /// The name in ``node``: for a type imported from C, the one it has there.
     let name: String
     let scope: Scope
     let visibility: Visibility
@@ -53,7 +54,7 @@ struct Swift3Declaration {
         isImportedFromC = Swift3Mangling.isImportedFromC(node)
         visibility = if surroundingContext.isInsideFunction {
             .local(mangledName: Swift3Mangling.mangledName(ofDeclaration: node))
-        } else if node.children.at(1)?.kind == .identifier {
+        } else if !node.isPrivateDeclaration {
             .visible
         } else if let mangledName = Swift3Mangling.mangledName(ofDeclaration: node) {
             .private(mangledName: mangledName)
@@ -70,7 +71,7 @@ struct Swift3Declaration {
             if isParent {
                 // An anonymous context for a private declaration, one more for
                 // the function around a local one.
-                let anonymousContextCount = context.isInsideFunction ? 2 : declarationNode.children.at(1)?.kind == .identifier ? 0 : 1
+                let anonymousContextCount = context.isInsideFunction ? 2 : declarationNode.isPrivateDeclaration ? 1 : 0
                 contextCount += 1 + anonymousContextCount
             }
             switch context.node.kind {
@@ -107,14 +108,24 @@ struct Swift3Declaration {
             return .module(name: moduleName)
         case .extension:
             guard let moduleName = contextNode.children.at(0)?.text, !moduleName.isEmpty, let extendedType = contextNode.children.at(1),
-                  [.structure, .enum, .class].contains(extendedType.kind)
+                  Swift3Mangling.isTypeDeclaration(extendedType)
             else { break }
             return .extension(moduleName: moduleName, extendedType: extendedType)
-        case .structure, .enum, .class:
+        case _ where Swift3Mangling.isTypeDeclaration(contextNode):
             return .type(contextNode)
         default:
             break
         }
         throw UnreadableRecordError(reason: "it is declared in something no descriptor stands for, a \(contextNode.kind)")
+    }
+}
+
+extension Node {
+    /// Whether the declaration, of a type or a protocol, has a private
+    /// discriminator in its name. The struct the importer makes for an error
+    /// enum has a name of parts as well.
+    fileprivate var isPrivateDeclaration: Bool {
+        guard let nameNode = children.at(1) else { return false }
+        return nameNode.kind != .identifier && nameNode.kind != .relatedEntityDeclName
     }
 }

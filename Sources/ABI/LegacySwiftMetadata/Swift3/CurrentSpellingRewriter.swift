@@ -11,15 +11,19 @@ final class CurrentSpellingRewriter: Node.Rewriter {
     /// The letter for the constraint to a class, in `RlzC`.
     private static let classLayout = "C"
     private static let functionTypeKinds: Set<Node.Kind> = [.functionType, .thinFunctionType, .objCBlock, .cFunctionPointer]
+    /// What a type imported from C can be in an old name.
+    private static let importedTypeKinds: Set<Node.Kind> = [.class, .structure, .enum, .protocol]
 
     /// Whether the mangling has a letter for `ImplicitlyUnwrappedOptional`
     /// that is read as `Equatable` now.
     private let hasImplicitlyUnwrappedOptional: Bool
     private let hasEquatable: Bool
+    private let importedTypeNames: Swift3ImportedTypeNames
 
-    init(hasImplicitlyUnwrappedOptional: Bool, hasEquatable: Bool) {
+    init(hasImplicitlyUnwrappedOptional: Bool, hasEquatable: Bool, importedTypeNames: Swift3ImportedTypeNames) {
         self.hasImplicitlyUnwrappedOptional = hasImplicitlyUnwrappedOptional
         self.hasEquatable = hasEquatable
+        self.importedTypeNames = importedTypeNames
     }
 
     /// The children have been visited before.
@@ -27,8 +31,8 @@ final class CurrentSpellingRewriter: Node.Rewriter {
         switch node.kind {
         case .module where node.text == cModule:
             return .createTransient(kind: .module, text: objcModule)
-        case .enum where Swift3Mangling.isImportedFromC(node):
-            return .createTransient(kind: .structure, children: Array(node.children))
+        case let kind where Self.importedTypeKinds.contains(kind) && Swift3Mangling.isImportedFromC(node):
+            return importedTypeNames.currentNode(for: node)
         case .protocol where hasImplicitlyUnwrappedOptional && !hasEquatable && Self.isStandardLibraryDeclaration(node, named: Self.equatableName):
             return Self.implicitlyUnwrappedOptional
         case .boundGenericProtocol where hasImplicitlyUnwrappedOptional:
@@ -164,6 +168,10 @@ final class CurrentSpellingRewriter: Node.Rewriter {
                 currentTypeNode = replacingDescendant(at: parameters.path[...], of: typeNode, with: unlabeledTuple)
             } else {
                 labelList = recordedLabels ?? .createTransient(kind: .labelList)
+                if recordedLabels?.children.isEmpty ?? true, let parameterType = onlyParameterType(in: parameters.node) {
+                    // In place of the tuple's own `Type`.
+                    currentTypeNode = replacingDescendant(at: parameters.path.dropLast(), of: typeNode, with: parameterType)
+                }
             }
         }
         let children = node.children.flatMap { child -> [Node] in
@@ -174,6 +182,18 @@ final class CurrentSpellingRewriter: Node.Rewriter {
             }
         }
         return .createTransient(kind: node.kind, children: children)
+    }
+
+    /// The type of the parameter in a tuple of one, a `Type`. Swift 3 had such
+    /// a tuple around a parameter with a default value, and there is none since
+    /// 4.0 around the type of an only parameter without a label. A variadic one
+    /// is still in a tuple, and so is one whose type is a tuple itself.
+    private static func onlyParameterType(in tupleNode: Node) -> Node? {
+        guard tupleNode.kind == .tuple, tupleNode.children.count == 1, let elementNode = tupleNode.children.first,
+              elementNode.children.count == 1, let typeNode = elementNode.children.first, typeNode.kind == .type,
+              typeNode.children.first?.kind != .tuple
+        else { return nil }
+        return typeNode
     }
 
     private static func label(of elementNode: Node) -> Node {

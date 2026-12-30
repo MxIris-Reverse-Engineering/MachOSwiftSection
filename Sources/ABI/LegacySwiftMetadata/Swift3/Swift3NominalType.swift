@@ -19,6 +19,9 @@ struct Swift3NominalType {
     /// descriptor goes by.
     let mangledName: String
     let declaration: Swift3Declaration
+    /// The name the type is declared with in Swift, which for one imported from
+    /// C need not be the one in ``declaration``.
+    let swiftName: String
     let kind: Kind
     /// Where the reference to the names of the fields or cases is, the one
     /// that is not followed here: a damaged one costs the type its fields
@@ -53,6 +56,7 @@ struct Swift3NominalType {
         }
         let declarationNode = try mangling.typeDeclarationNode(mangledAs: mangledName)
         declaration = try Swift3Declaration(declarationNode)
+        swiftName = try declaration.isImportedFromC ? mangling.swiftName(ofTypeMangledAs: mangledName) : declaration.name
 
         let patternAndKind = Swift3GenericPatternAndKind(rawValue: try image.uint32(at: fields.address(of: \.genericPatternAndKind)))
         let firstLayoutWord = try image.uint32(at: fields.address(of: \.firstLayoutWord))
@@ -63,8 +67,9 @@ struct Swift3NominalType {
         case .enumeration, .optional: .enumeration(payloadCaseCountAndPayloadSizeOffset: firstLayoutWord, emptyCaseCount: secondLayoutWord)
         case nil: throw UnreadableRecordError(reason: "it is of no kind")
         }
-        // An enum of C is mangled as a struct, so these two are not told apart.
-        guard (patternAndKind.kind == .class) == (declarationNode.kind == .class) else {
+        // An enum of C is mangled as a struct, so these two are not told apart,
+        // and a typedef does not say which of the three it is.
+        guard declarationNode.kind == .typeAlias || (patternAndKind.kind == .class) == (declarationNode.kind == .class) else {
             throw UnreadableRecordError(reason: "its kind is not the one in its name, '\(mangledName)'")
         }
         genericPatternAddress = try patternAndKind.hasPattern

@@ -36,18 +36,29 @@ struct ArchivedSwift3TypeTests {
         return (finder.descriptors.count, finder.descriptors.count { $0.section != Swift3TypeFinder.symbolTable })
     }
 
+    /// The Core Foundation classes something in the image conforms for. The file
+    /// has no descriptor of these, and a rewritten one does.
+    private static func coreFoundationClassCount(of library: UpgradedLibrary) throws -> Int {
+        try library.types.count { type in
+            guard case .class(let classType) = type else { return false }
+            return try classType.descriptor.isCImportedContextDescriptor(in: library.context)
+        }
+    }
+
     /// The expected numbers are counted in the files by other means: the types
     /// of all images, and those among them that no symbol is needed for.
     @Test("Every type of macOS 10.12 and 10.13 can be read once rewritten", arguments: [
-        ("10.12.6", 329, 324),
-        ("10.13.6", 725, 703),
+        // `CFError`, and in 10.13.6 `CGColor` too.
+        ("10.12.6", 329, 324, 1),
+        ("10.13.6", 725, 703, 2),
     ])
-    func everyImage(version: String, expectedTypeCount: Int, expectedCountWithoutSymbols: Int) throws {
+    func everyImage(version: String, expectedTypeCount: Int, expectedCountWithoutSymbols: Int, expectedCoreFoundationClassCount: Int) throws {
         let machOFiles = try Self.machOFiles(of: version)
         #expect(machOFiles.count == 22)
         var report: [String] = []
         var typeCount = 0
         var countWithoutSymbols = 0
+        var coreFoundationClassCount = 0
         for (installPath, machOFile) in machOFiles {
             let descriptorCounts = try Self.descriptorCounts(of: machOFile)
             countWithoutSymbols += descriptorCounts.withoutSymbols
@@ -68,8 +79,10 @@ struct ArchivedSwift3TypeTests {
                     Issue.record("\(installPath): the type at \(type.contextDescriptorWrapper.contextDescriptor.offset) cannot be read: \(error)")
                 }
             }
-            typeCount += library.types.count
-            #expect(library.types.count == descriptorCounts.all, "\(installPath)")
+            let addedClassCount = try Self.coreFoundationClassCount(of: library)
+            coreFoundationClassCount += addedClassCount
+            typeCount += library.types.count - addedClassCount
+            #expect(library.types.count == descriptorCounts.all + addedClassCount, "\(installPath)")
             #expect(library.source.skippedRecords.isEmpty, "\(installPath)")
             // Swift 4.0 has the superclasses in its field descriptors.
             if version == "10.13.6" {
@@ -79,6 +92,7 @@ struct ArchivedSwift3TypeTests {
             report += library.source.skippedRecords.map { "    \($0)" }
         }
         #expect(typeCount == expectedTypeCount)
+        #expect(coreFoundationClassCount == expectedCoreFoundationClassCount)
         #expect(countWithoutSymbols == expectedCountWithoutSymbols)
         Swift.print(report.joined(separator: "\n"))
     }
@@ -127,7 +141,7 @@ struct ArchivedSwift3TypeTests {
         let library = try UpgradedLibrary(ArchivedSystem(version: "10.13.6").machOFile(installedAt: "/System/Library/PrivateFrameworks/Swift/libswiftFoundation.dylib"))
         let typeNames = try Set(library.typeNames)
         #expect(typeNames.contains("Foundation.Calendar.(CodingKeys in _F3BDB2D973DC43C399EBDEAB6295AE62)"))
-        #expect(typeNames.contains("(extension in Foundation):__C.Decimal.(CodingKeys in _B62FBB8F0D51DBC6FB097A10BD39C53E)"))
+        #expect(typeNames.contains("(extension in Foundation):__C.NSDecimal.(CodingKeys in _B62FBB8F0D51DBC6FB097A10BD39C53E)"))
         #expect(typeNames.contains("(extension in Foundation):__C.NSDictionary.Iterator"))
         #expect(typeNames.contains("(extension in Foundation):Swift.String.Encoding"))
     }

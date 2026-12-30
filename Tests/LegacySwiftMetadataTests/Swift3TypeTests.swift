@@ -118,32 +118,35 @@ struct Swift3TypeTests {
         #expect(try functionContext.parent(in: library.context)?.resolved?.contextDescriptor.offset == pointOffset)
     }
 
-    @Test("A type imported from C goes by its name in Swift, one inside an Objective-C class too")
+    @Test("A type imported from C is what it is in C, one inside an Objective-C class too")
     func importedTypes() throws {
         let library = try UpgradedLibrary(LegacyMetadataFixture(
             swift3Library: "Swift3ImportedTypes",
             release: .swift4,
-            types: ["Size", "Failure", "Code", "Status", "Name"].map { Assembly.typeRecord(.descriptor($0)) },
+            types: ["Size", "Failure", "Code", "Status", "Name", "Version"].map { Assembly.typeRecord(.descriptor($0)) },
             records: [
                 Assembly.type("Size", kind: .structure, mangledName: "SC6CGSizeV"),
                 Assembly.type("Failure", kind: .structure, mangledName: "SC7CKErrorV"),
                 Assembly.type("Code", kind: .enumeration, mangledName: "SC7CKErrorV4CodeO", genericParameters: .init(isInsideType: true)),
                 Assembly.type("Status", kind: .enumeration, mangledName: "SC16ComparisonResultO"),
                 Assembly.type("Name", kind: .structure, mangledName: "So7NSImageC4NameV", genericParameters: .init(isInsideType: true)),
+                // What this is in C is not known.
+                Assembly.type("Version", kind: .structure, mangledName: "So7NSImageC7VersionV", genericParameters: .init(isInsideType: true)),
             ]
         ))
         #expect(library.source.skippedRecords.isEmpty)
-        #expect(try library.typeNames == ["__C.CGSize", "__C.CKError", "__C.CKError.Code", "__C.ComparisonResult", "(extension in __C):__C.NSImage.Name"])
+        #expect(try library.typeNames == [
+            "__C.CGSize", "__C_Synthesized.related decl 'e' for CKErrorCode", "__C.CKErrorCode", "__C.NSComparisonResult", "__C.NSImageName",
+            "(extension in __C):__C.NSImage.Version",
+        ])
         for type in library.types {
             let descriptor = type.typeContextDescriptorWrapper.typeContextDescriptor
             #expect(try descriptor.isCImportedContextDescriptor(in: library.context))
             #expect(!type.contextDescriptorWrapper.contextDescriptor.layout.flags.isUnique)
         }
-        // An enum of C is mangled as a struct, as Swift 5 does. The names are
-        // not the ones Swift 5 has there, which are those in C: a file of the
-        // time does not record them, so the names in Swift are kept.
+        // An enum of C is mangled as a struct, as Swift 5 does.
         let manglings = try library.types.map { try mangleAsString(SymbolicDemangler.demangleContext(for: $0.contextDescriptorWrapper, in: library.context)) }
-        #expect(manglings.prefix(4) == ["So6CGSizeV", "So7CKErrorV", "So7CKErrorV4CodeV", "So16ComparisonResultV"])
+        #expect(manglings.prefix(5) == ["So6CGSizeV", "SC11CKErrorCodeLeV", "So11CKErrorCodeV", "So18NSComparisonResultV", "So11NSImageNamea"])
     }
 
     @Test("The Objective-C enums of Swift 3 are imported from C as well")
@@ -154,7 +157,7 @@ struct Swift3TypeTests {
             types: [Assembly.typeRecord(.descriptor("Status"))],
             records: [Assembly.type("Status", kind: .enumeration, mangledName: "OSC16ComparisonResult")]
         ))
-        #expect(try library.typeNames == ["__C.ComparisonResult"])
+        #expect(try library.typeNames == ["__C.NSComparisonResult"])
         #expect(!library.types[0].contextDescriptorWrapper.contextDescriptor.layout.flags.isUnique)
     }
 
@@ -315,13 +318,14 @@ struct Swift3TypeTests {
         #expect(library.source.skippedRecords.isEmpty)
     }
 
-    @Test("What a conformance refers to that is no type of the image is passed over")
+    @Test("What a conformance refers to that is no type of the image is passed over, but for a Core Foundation class")
     func conformancesOfOtherTypes() throws {
         let library = try UpgradedLibrary(LegacyMetadataFixture(
             swift3Library: "Swift3ConformancesOfOtherTypes",
             release: .swift4,
             conformances: [
-                // A Core Foundation class: its metadata has no descriptor.
+                // A Core Foundation class: its metadata has no descriptor, and
+                // every image has one of it in Swift 5.
                 Assembly.conformance(of: .nonuniqueMetadata("Color_metadata")),
                 Assembly.conformance(of: .classObject("View_object")),
                 Assembly.conformance(of: .classObject(inSlot: "NSObject_slot")),
@@ -340,7 +344,7 @@ struct Swift3TypeTests {
             undefinedSymbols: ["_T0SiN", "_T0SaMn"],
             linkerArguments: ["-lobjc"]
         ).adding(Assembly.classList("View_object")))
-        #expect(try library.typeNames == ["Drawing.Point"])
+        #expect(try library.typeNames == ["Drawing.Point", "__C.CGColorRef"])
         #expect(library.source.skippedRecords.isEmpty)
     }
 
@@ -549,7 +553,7 @@ struct Swift3DeclarationTests {
 /// How every name gets its Swift 5 spelling, see ``Swift3Mangling``.
 @Suite
 struct Swift3ManglingTests {
-    @Test("A type of either grammar is spelled as Swift 5 does, but for the names of types from C", arguments: [
+    @Test("A type of either grammar is spelled as Swift 5 does", arguments: [
         (.swift3, "V7Drawing5Point", "7Drawing5PointV"),
         (.swift4, "7Drawing5PointV", "7Drawing5PointV"),
         (.swift3, "GSqSS_", "SSSg"),
@@ -557,13 +561,11 @@ struct Swift3ManglingTests {
         (.swift3, "GVs10DictionarySSSi_", "SDySSSiG"),
         (.swift4, "s10DictionaryVySSSiG", "SDySSSiG"),
         (.swift3, "VSC6CGSize", "So6CGSizeV"),
-        // Swift 5 has `So18NSComparisonResultV` and `So11CKErrorCodeV`, the
-        // names in C. The old file does not record these, so the ones in Swift
-        // stay.
-        (.swift4, "SaySC16ComparisonResultOG", "SaySo16ComparisonResultVG"),
-        (.swift4, "SC7CKErrorV4CodeO", "So7CKErrorV4CodeV"),
+        // The names in C, where they are known.
+        (.swift4, "SaySC16ComparisonResultOG", "SaySo18NSComparisonResultVG"),
+        (.swift4, "SC7CKErrorV4CodeO", "So11CKErrorCodeV"),
         // An enum in an extension of a C type is a Swift enum.
-        (.swift4, "SC7DecimalV10FoundationE10CodingKeysO", "So7DecimalV10FoundationE10CodingKeysO"),
+        (.swift4, "SC7DecimalV10FoundationE10CodingKeysO", "So9NSDecimala10FoundationE10CodingKeysO"),
         (.swift4, "SQySiG", "s27ImplicitlyUnwrappedOptionalOySiG"),
         (.swift4, "s9Equatable_p", "SQ_p"),
     ] as [(Swift3Mangling.Grammar, String, String)])

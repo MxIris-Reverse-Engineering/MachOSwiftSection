@@ -78,19 +78,25 @@ enum Swift3TypeReference {
         }
     }
 
-    /// The name of the type where it has no descriptor in any image: an
-    /// Objective-C class, by the name the runtime has for it, or a Core
-    /// Foundation class, by the one it has in Swift. Throws for anything else.
-    func importedClassName(in image: LegacyImage, mangling: Swift3Mangling) throws -> String {
-        let name: String? = switch self {
-        case .classObject(let address): try Self.objectiveCClassName(ofClassObjectAt: address, in: image)
-        case .metadata(let address): try Self.foreignClassName(ofMetadataAt: address, in: image, mangling: mangling)
+    /// A class imported from C, which has no descriptor in a file of the time.
+    enum ImportedClass {
+        /// By the name the runtime has for it.
+        case objectiveC(name: String)
+        /// A Core Foundation class, by its declaration and its name in Swift.
+        case coreFoundation(Swift3Declaration, swiftName: String)
+    }
+
+    /// The type where it is such a class. Throws for anything else.
+    func importedClass(in image: LegacyImage, mangling: Swift3Mangling) throws -> ImportedClass {
+        let importedClass: ImportedClass? = switch self {
+        case .classObject(let address): try Self.objectiveCClassName(ofClassObjectAt: address, in: image).map { ImportedClass.objectiveC(name: $0) }
+        case .metadata(let address): try Self.foreignClass(ofMetadataAt: address, in: image, mangling: mangling)
         case .descriptor, .external: nil
         }
-        guard let name else {
+        guard let importedClass else {
             throw UnreadableRecordError(reason: "the conforming type has no descriptor, and nothing says what it is called")
         }
-        return name
+        return importedClass
     }
 
     /// `nil` for a Swift class.
@@ -104,7 +110,7 @@ enum Swift3TypeReference {
     }
 
     /// `nil` for metadata of another kind.
-    private static func foreignClassName(ofMetadataAt address: UInt64, in image: LegacyImage, mangling: Swift3Mangling) throws -> String? {
+    private static func foreignClass(ofMetadataAt address: UInt64, in image: LegacyImage, mangling: Swift3Mangling) throws -> ImportedClass? {
         let foreignClassKind: UInt64 = 16
         let headerSize = UInt64(RecordFields<Swift3Layout.ForeignMetadataHeader>.size)
         guard try image.uint64(at: RecordFields<Swift3Layout.ValueMetadata>(at: address).address(of: \.kind)) == foreignClassKind, address >= headerSize else { return nil }
@@ -112,10 +118,11 @@ enum Swift3TypeReference {
         guard case .address(let nameAddress) = try image.pointerSlot(at: header.address(of: \.name)) else { return nil }
         let mangledName = try image.string(at: nameAddress)
         let declaration = try Swift3Declaration(mangling.typeDeclarationNode(mangledAs: mangledName))
-        guard declaration.isImportedFromC, declaration.node.kind == .class, case .module = declaration.scope else {
+        // The typedef, or the class where that is not known.
+        guard declaration.isImportedFromC, [.typeAlias, .class].contains(declaration.node.kind), case .module = declaration.scope else {
             throw UnreadableRecordError(reason: "'\(mangledName)' is not the name of a class imported from C")
         }
-        return declaration.name
+        return try .coreFoundation(declaration, swiftName: mangling.swiftName(ofTypeMangledAs: mangledName))
     }
 }
 
