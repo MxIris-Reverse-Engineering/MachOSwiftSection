@@ -818,13 +818,20 @@ extension SymbolicDemangler {
     }
 
     fileprivate static func _buildContextManglingForSymbol(_ symbol: Symbol, in context: some ReadingContext) throws -> Node? {
-        var demangledSymbol = try demangleAsNodeTransient(symbol.name)
+        // Every symbol of a file has an underscore in front. The prefixes since
+        // Swift 4.2 count it, `_$s`; those before do not, `_T` and `_T0`, and a
+        // file with metadata of the time is bound to `__T…`.
+        let mangledName = symbol.name.hasPrefix("__T") ? String(symbol.name.dropFirst()) : symbol.name
+        var demangledSymbol = try demangleAsNodeTransient(mangledName)
         if demangledSymbol.kind == .global {
             demangledSymbol = demangledSymbol.children[0]
         }
         switch demangledSymbol.kind {
         case .nominalTypeDescriptor,
-             .protocolDescriptor:
+             .protocolDescriptor,
+             // A conformance from before Swift 4.2 can name a type of another
+             // image by its metadata.
+             .typeMetadata:
             demangledSymbol = demangledSymbol.children[0]
         case .opaqueTypeDescriptor:
             demangledSymbol = demangledSymbol.children[0]
