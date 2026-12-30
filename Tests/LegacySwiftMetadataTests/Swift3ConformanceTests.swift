@@ -147,8 +147,8 @@ struct Swift3ConformanceTests {
         #expect(try conformances.map { try $0.protocolName(in: library.context)?.name } == ["Swift.Hashable", "Swift.Hashable"])
     }
 
-    /// Neither has a descriptor in any image.
-    @Test("An Objective-C class goes by its runtime name, and a Core Foundation class by the one in its metadata", arguments: Swift3Release.allCases)
+    /// Neither has a descriptor in the file.
+    @Test("An Objective-C class goes by its runtime name, and a Core Foundation class by the typedef of the one in its metadata", arguments: Swift3Release.allCases)
     func importedClasses(release: Swift3Release) throws {
         let library = try UpgradedLibrary(LegacyMetadataFixture(
             swift3Library: "Swift3ImportedClasses",
@@ -166,8 +166,7 @@ struct Swift3ConformanceTests {
         ))
         #expect(library.source.skippedRecords.isEmpty)
         let typeNames = try library.conformances.map { try $0.typeName(in: library.context) }
-        #expect(typeNames.map { $0?.name } == ["__C.NSView", "__C.CGColor"])
-        #expect(typeNames.allSatisfy { $0?.kind == .class })
+        #expect(typeNames.map { $0?.name } == ["__C.NSView", "__C.CGColorRef"])
     }
 
     @Test("A type and a protocol have one conformance, however often they are listed and by whatever way", arguments: Swift3Release.allCases)

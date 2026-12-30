@@ -246,8 +246,13 @@ final class Swift3ProtocolRewriter {
             }
             return (.context(.direct(newAddress)), .record(newAddress))
         }
-        let className = try typeReference.importedClassName(in: image, mangling: mangling)
-        return try (.objectiveCClassName(emitter.address(ofString: className)), .className(className))
+        switch try typeReference.importedClass(in: image, mangling: mangling) {
+        case .objectiveC(let name):
+            return try (.objectiveCClassName(emitter.address(ofString: name)), .className(name))
+        case .coreFoundation(let declaration, let swiftName):
+            let newAddress = try contextRewriter.emitCoreFoundationClass(declaration, swiftName: swiftName)
+            return (.context(.direct(newAddress)), .record(newAddress))
+        }
     }
 
     // MARK: - Moving references

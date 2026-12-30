@@ -17,7 +17,7 @@ struct Swift3MetadataRewriter: LegacyMetadataRewriter {
 
         // First everything is read,
         var symbolTableRewriter = SymbolTableRewriter(image: image, skippedRecords: skippedRecords)
-        let mangling = try Swift3Mangling(of: image.machOFile)
+        let mangling = try Swift3Mangling(of: image, symbolTable: symbolTableRewriter)
         let conformanceRecords = try Swift3ConformanceRecord.records(of: image, skippedRecords: skippedRecords)
         let fieldRecords = try Swift3FieldRecords(image: image, skippedRecords: skippedRecords)
         let finder = try Swift3TypeFinder(image: image, conformanceRecords: conformanceRecords, symbolTable: symbolTableRewriter, skippedRecords: skippedRecords)

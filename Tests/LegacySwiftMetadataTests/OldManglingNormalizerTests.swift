@@ -33,6 +33,18 @@ struct OldManglingNormalizerTests {
         ("_TTWV7Drawing5Points9EquatableS_ZFS1_oi2eefTxx_Sb", "$s7Drawing5PointVSQAASQ2eeoiySbx_xtFZTW"),
         ("_TFV7Drawing5Point6mappedurfT2byFS0_x_x", "$s7Drawing5PointV6mapped2byxxACc_tlF"),
         ("_TFFV7Drawing5Point4movefT2bySi_T_U_FSiSi", "$s7Drawing5PointV4move2byySi_tFS2icfU_"),
+        // Of macOS 10.12.6: an only parameter with a default value and no label
+        // is in a tuple, which it is not in 10.13.6 and later.
+        ("_TFCs17_stdlib_AtomicIntCfTSi_S_", "$ss17_stdlib_AtomicIntCyABSicfC"),
+        ("_TFCs17_stdlib_AtomicIntcfTSi_S_", "$ss17_stdlib_AtomicIntCyABSicfc"),
+        ("_TIFCs17_stdlib_AtomicIntcFTSi_S_A_", "$ss17_stdlib_AtomicIntCyABSicfcfA_"),
+        ("_TFs12_unreachableFTSb_T_", "$ss12_unreachableyySbF"),
+        ("_TIFs12_unreachableFTSb_T_A_", "$ss12_unreachableyySbFfA_"),
+        // It still is with a label, when it is a tuple itself, and in the type
+        // of a closure.
+        ("_TFV7Drawing5Point4movefT2bySi_T_", "$s7Drawing5PointV4move2byySi_tF"),
+        ("_TF7Drawing4drawFTTSiSi__T_", "$s7Drawing4drawyySi_Sit_tF"),
+        ("_TF7Drawing4drawFFTSi_T_T_", "$s7Drawing4drawyyySi_tcF"),
         // A property that is a function has a list of labels too.
         ("_TFV7Drawing5Pointg7handlerFSiT_", "$s7Drawing5PointV7handleryySicvg"),
         // `AnyObject` was a protocol.

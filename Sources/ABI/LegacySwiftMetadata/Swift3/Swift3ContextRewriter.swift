@@ -1,3 +1,4 @@
+@_spi(Internals) import Demangling
 import MachOBase
 import MachOSwiftSection
 
@@ -30,6 +31,9 @@ final class Swift3ContextRewriter {
     private(set) var unrecordedFacts: UnrecordedSwiftFacts = []
 
     private var extensionAddresses: [ExtensionKey: UInt64] = [:]
+    /// The records of the Core Foundation classes, which no old record has a
+    /// part in, each once and in the order they were asked for.
+    private var coreFoundationClasses: [(declaration: Node, address: UInt64)] = []
 
     init(
         graph: Swift3TypeGraph,
@@ -92,15 +96,42 @@ final class Swift3ContextRewriter {
             kind: kind,
             // Every image using a type imported from C has a descriptor of it.
             isUnique: !type.declaration.isImportedFromC,
-            // For a type imported from C, the name Swift has for it. What C
-            // calls it, which Swift 5 has beside that, is not recorded.
-            name: type.declaration.name,
+            name: type.swiftName,
+            importInfo: type.declaration.importInfo(swiftName: type.swiftName),
             parent: emitParent(of: type.declaration, in: entry.surroundings),
             accessFunction: type.accessFunction,
             fieldDescriptor: fieldRewriter.emitFieldDescriptor(of: type),
             // The pattern has another layout, and the cache is found by it.
             genericContext: signature.map { TypeDescriptorSpecification.GenericContext(signature: $0) }
         ))
+    }
+
+    /// The record of the Core Foundation class with the declaration, appended
+    /// the first time it is asked for. Swift 5 has one in every image where the
+    /// class conforms to something, and it says no more than the name.
+    ///
+    /// Called before ``writeTypeList()``, which lists it.
+    func emitCoreFoundationClass(_ declaration: Swift3Declaration, swiftName: String) throws -> UInt64 {
+        if let knownClass = coreFoundationClasses.first(where: { $0.declaration == declaration.node }) {
+            return knownClass.address
+        }
+        let address = try emitter.typeDescriptor(TypeDescriptorSpecification(
+            kind: .class(ClassSpecification(
+                superclassName: nil,
+                bounds: .fixed(negativeSizeInWords: 0, positiveSizeInWords: 0),
+                areImmediateMembersNegative: false,
+                immediateMemberCount: 0,
+                fieldCount: 0,
+                fieldOffsetVectorOffset: 0,
+                vTable: nil
+            )),
+            isUnique: false,
+            name: swiftName,
+            importInfo: declaration.importInfo(swiftName: swiftName),
+            parent: .direct(emitContext(for: graph.surroundings(of: declaration)))
+        ))
+        coreFoundationClasses.append((declaration: declaration.node, address: address))
+        return address
     }
 
     /// The parent for the new record of a declaration, a type's or a
@@ -174,8 +205,8 @@ final class Swift3ContextRewriter {
     /// The field descriptor has it with its generic arguments, and has none for
     /// a class without. The class object has the class itself, and knows an
     /// Objective-C class by the name it has there, where Swift 4.0 spells the
-    /// one it has in Swift: `FileManager` for what Swift 5 mangles as
-    /// `NSFileManager`.
+    /// one it has in Swift. That is `FileManager` for what Swift 5 mangles as
+    /// `NSFileManager`, and not every such name is known here.
     private func superclassName(of entry: Swift3TypeGraph.Entry) throws -> UInt64? {
         var problem: String?
         func reading<Result>(_ body: () throws -> Result?) -> Result? {
@@ -244,9 +275,9 @@ final class Swift3ContextRewriter {
     }
 
     /// Places the list of the types, each once and in the order the old
-    /// records are in.
+    /// records are in, and then the ones that had none.
     func writeTypeList() throws {
-        let addresses = graph.entriesInOrder.map(\.type.address).sorted().compactMap { newAddresses[$0] }
+        let addresses = graph.entriesInOrder.map(\.type.address).sorted().compactMap { newAddresses[$0] } + coreFoundationClasses.map(\.address)
         guard !addresses.isEmpty else {
             // Nothing to list, but what is listed is not to be read again.
             if let oldList = image.section(named: Swift3TypeFinder.typeSection) {
@@ -261,5 +292,19 @@ final class Swift3ContextRewriter {
             try image.setRelativeReference(at: listAddress + UInt64(index * recordSize), to: newAddress, flags: UInt32(TypeReferenceKind.directTypeDescriptor.rawValue), flagMask: kindMask)
         }
         try image.placeSection(Self.listSection, insteadOf: Swift3TypeFinder.typeSection, at: listAddress, size: addresses.count * recordSize)
+    }
+}
+
+extension Swift3Declaration {
+    /// What Swift 5 has beside `swiftName`, a type's name in Swift, to say which
+    /// C declaration it is. Empty for a type that is not from C.
+    fileprivate func importInfo(swiftName: String) -> TypeDescriptorSpecification.ImportInfo {
+        guard isImportedFromC else { return TypeDescriptorSpecification.ImportInfo() }
+        let nameNode = node.children.at(1)
+        return TypeDescriptorSpecification.ImportInfo(
+            abiName: name == swiftName ? nil : name,
+            isCTypedef: node.kind == .typeAlias,
+            relatedEntityName: nameNode?.kind == .relatedEntityDeclName ? nameNode?.children.first?.text : nil
+        )
     }
 }

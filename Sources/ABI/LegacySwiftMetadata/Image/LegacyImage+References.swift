@@ -83,6 +83,28 @@ extension LegacyImage {
         return machOFile.resolveBind(fileOffset: fileOffset)
     }
 
+    /// The names with the prefix among those of the symbols dyld binds from
+    /// other images when it loads this one, in the order of `LC_DYLD_INFO`.
+    /// Empty for a file that is not all there.
+    func boundSymbolNames(withPrefix prefix: String) -> [String] {
+        // Where `dyld_info_command` has the place and the size of these.
+        // MachOKit does not check that the file has it.
+        let offsetField = 16
+        let sizeField = 20
+        let dyldInfoCommands = loadCommands.filter { [LoadCommand.dyldInfo, LoadCommand.dyldInfoOnly].contains($0.command) }
+        let isInFile = dyldInfoCommands.allSatisfy { command in
+            guard let offset = try? integer(atFileOffset: command.fileOffset + offsetField, as: UInt32.self),
+                  let size = try? integer(atFileOffset: command.fileOffset + sizeField, as: UInt32.self)
+            else { return false }
+            return UInt64(offset) + UInt64(size) <= UInt64(originalSize)
+        }
+        guard isInFile, let bindOperations = machOFile.bindOperations else { return [] }
+        return bindOperations.compactMap { operation in
+            guard case .set_symbol_trailing_flags_imm(flags: _, symbol: let symbolName) = operation, symbolName.hasPrefix(prefix) else { return nil }
+            return symbolName
+        }
+    }
+
     /// Whether dyld slides the slot at `address`: whether the eight bytes
     /// there are a pointer into this image. A slot that stored null in the
     /// file as opened is none.
