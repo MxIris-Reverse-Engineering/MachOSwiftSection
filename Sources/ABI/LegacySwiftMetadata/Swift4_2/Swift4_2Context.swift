@@ -290,22 +290,9 @@ extension Swift4_2Context.ClassDescriptor {
             }
             return String(symbolName.dropFirst(classSymbolPrefix.count))
         case .address(let classAddress):
-            return try objectiveCClassName(at: classAddress, in: image)
+            return try image.objectiveCClassName(at: classAddress)
         case .null:
             throw UnreadableRecordError(reason: "its superclass is behind a null pointer")
         }
-    }
-
-    /// The name of a class of this image, a superclass: `class_t`, whose data
-    /// word leads to `class_ro_t` and has flags in its low bits.
-    static func objectiveCClassName(at classAddress: UInt64, in image: LegacyImage) throws -> String {
-        let classFields = RecordFields<ClassMetadataObjCInterop.Layout>(at: classAddress)
-        let dataFlags: UInt64 = 0b111
-        let dataAddress = try image.uint64(at: classFields.address(of: \.data)) & ~dataFlags
-        let nameOffsetInData: UInt64 = 24
-        guard image.contains(dataAddress), case .address(let nameAddress) = try image.pointerSlot(at: dataAddress + nameOffsetInData) else {
-            throw UnreadableRecordError(reason: "its superclass, the Objective-C class at \(classAddress.hexadecimalDescription), has no name")
-        }
-        return try image.string(at: nameAddress)
     }
 }

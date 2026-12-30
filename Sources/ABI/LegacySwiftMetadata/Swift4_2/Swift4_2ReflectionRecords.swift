@@ -5,15 +5,7 @@ import MachOSwiftSection
 /// and `__swift4_capture`. They have the Swift 5 layout already and stay where
 /// they are; only the mangled names they share refer to records that move.
 final class Swift4_2ReflectionRecords {
-    /// One type's record of `__swift4_fieldmd`.
-    struct FieldDescriptor {
-        let address: UInt64
-        let typeName: UInt64
-        /// Set for a class with a superclass, generic arguments included.
-        let superclassName: UInt64?
-        /// Where the next record starts.
-        let end: UInt64
-    }
+    typealias FieldDescriptor = RecordedFieldDescriptor
 
     /// A reference from a record to a mangled name.
     private struct NameReference {
@@ -148,7 +140,7 @@ final class Swift4_2ReflectionRecords {
         var damagedAddress: UInt64?
         var position = section.address
         while position < sectionEnd {
-            guard let fieldDescriptor = self.fieldDescriptor(at: position, sectionEnd: sectionEnd) else {
+            guard let fieldDescriptor = FieldDescriptor(at: position, sectionEnd: sectionEnd, in: image) else {
                 if damagedAddress == nil {
                     damagedAddress = position
                     skippedRecords.append(section: Self.fieldSection, address: position, reason: "it is no field descriptor, or has more fields than the section has room for")
@@ -169,26 +161,6 @@ final class Swift4_2ReflectionRecords {
         if let damagedAddress {
             try truncate(section, at: damagedAddress)
         }
-    }
-
-    private func fieldDescriptor(at address: UInt64, sectionEnd: UInt64) -> FieldDescriptor? {
-        let fields = RecordFields<MachOSwiftSection.FieldDescriptor.Layout>(at: address)
-        guard fields.end <= sectionEnd,
-              let kind = try? image.uint16(at: fields.address(of: \.kind)),
-              let fieldDescriptorKind = FieldDescriptorKind(rawValue: kind), fieldDescriptorKind != .unknown,
-              let fieldRecordSize = try? image.uint16(at: fields.address(of: \.fieldRecordSize)),
-              Int(fieldRecordSize) == RecordFields<FieldRecord.Layout>.size,
-              let fieldCount = try? image.uint32(at: fields.address(of: \.numFields)),
-              UInt64(fieldCount) * UInt64(fieldRecordSize) <= sectionEnd - fields.end,
-              let typeName = try? image.relativeTarget(at: fields.address(of: \.mangledTypeName)),
-              let firstNameByte = try? image.byte(at: typeName), firstNameByte != 0
-        else { return nil }
-        return FieldDescriptor(
-            address: address,
-            typeName: typeName,
-            superclassName: try? image.relativeTarget(at: fields.address(of: \.superclass)),
-            end: fields.end + UInt64(fieldCount) * UInt64(fieldRecordSize)
-        )
     }
 
     private func addNameReferences(of fieldDescriptor: FieldDescriptor) {

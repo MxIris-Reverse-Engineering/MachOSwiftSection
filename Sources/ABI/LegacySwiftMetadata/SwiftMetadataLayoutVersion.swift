@@ -68,6 +68,12 @@ extension SwiftMetadataLayoutVersion {
         }
     }
 
+    /// The Swift compiler's ABI version as `machOFile` records it. The releases
+    /// that share the ``v3_0`` layout differ in it, and in how they mangle.
+    static func compilerABIVersion(recordedIn machOFile: MachOFile) throws -> UInt8 {
+        try compilerABIVersion(recordedIn: machOFile.sections, of: machOFile)
+    }
+
     /// Bits 8 to 15 of the flags of `objc_image_info`, where the Swift
     /// compiler writes its ABI version.
     private static func compilerABIVersion(recordedIn sections: [any SectionProtocol], of machOFile: MachOFile) throws -> UInt8 {

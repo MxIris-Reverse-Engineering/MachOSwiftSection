@@ -90,6 +90,11 @@ struct SymbolList {
         return String(decoding: name, as: UTF8.self)
     }
 
+    /// Whether the entry's name begins with `prefix`.
+    func hasName(of entry: Entry, prefix: [UInt8]) -> Bool {
+        strings[Int(entry.nameOffset)...].starts(with: prefix)
+    }
+
     /// Moves every definition at one of the addresses.
     mutating func move(_ newAddresses: [UInt64: UInt64]) {
         for index in entries.indices where entries[index].isDefinition {

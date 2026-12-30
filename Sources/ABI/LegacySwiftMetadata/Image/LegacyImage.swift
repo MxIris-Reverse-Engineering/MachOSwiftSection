@@ -432,6 +432,22 @@ final class LegacyImage {
         sections[index].flags = flags
     }
 
+    /// Makes a section called `name` of the `size` bytes at `address`, a list
+    /// of 4-byte records: out of the one called `oldName`, or, when the file
+    /// has none, out of one that is of no use to whoever reads metadata.
+    ///
+    /// A header cannot be added: nothing says that there is room for one. The
+    /// ones that are taken are about how functions are unwound, and every image
+    /// with code has them.
+    func placeSection(_ name: String, insteadOf oldName: String, at address: UInt64, size: Int) throws {
+        let unusedNames = ["__unwind_info", "__eh_frame", "__gcc_except_tab"]
+        guard let sectionName = ([oldName] + unusedNames).first(where: { section(named: $0) != nil }) else {
+            throw LegacyImageError(problem: .invalidSection, location: name, address: address)
+        }
+        try moveSection(sectionName, to: address, size: size)
+        try renameSection(sectionName, to: name)
+    }
+
     private func sectionIndex(of name: String) throws -> Int {
         guard let index = sections.firstIndex(where: { $0.name == name }) else {
             throw LegacyImageError(problem: .invalidSection, location: name, address: 0)
