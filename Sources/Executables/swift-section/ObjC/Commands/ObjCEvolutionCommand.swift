@@ -40,10 +40,10 @@ struct ObjCEvolutionCommand: AsyncParsableCommand {
     @Flag(help: "Emit the union header annotated with per-declaration lifecycle comments instead of the lineage report, each declaration rendered the way `objc dump` renders it. Every input must be a binary (or dyld shared cache); snapshot JSON inputs are rejected.")
     var interface: Bool = false
 
-    @Flag(name: .customLong("emit-available"), help: "With --interface: prefix each declaration whose lifecycle one availability macro fully expresses with that macro (API_AVAILABLE, or API_OBSOLETED for a removal; versions resolved from the axis). Inexpressible lifecycles (disappeared-and-returned, non-version labels, modified-only) keep only the bitmap comment. The platform is inferred from every input's LC_BUILD_VERSION unless --platform overrides it.")
+    @Flag(name: .customLong("emit-available"), help: "With --interface: prefix each declaration whose lifecycle one availability macro fully expresses with that macro (API_AVAILABLE, or API_OBSOLETED for a removal; versions resolved from the axis). Inexpressible lifecycles (disappeared-and-returned, non-version labels, modified-only) keep only the bitmap comment. The platform is inferred from every input's LC_BUILD_VERSION, or LC_VERSION_MIN_* in an older binary, unless --platform overrides it.")
     var emitAvailable: Bool = false
 
-    @Option(name: .long, help: "The availability-macro platform spelling (e.g. macos, ios, macCatalyst) for --emit-available, overriding LC_BUILD_VERSION inference.")
+    @Option(name: .long, help: "The availability-macro platform spelling (e.g. macos, ios, macCatalyst) for --emit-available, overriding the inference from the inputs.")
     var platform: String?
 
     @Flag(help: "Exit with a nonzero status when any transition contains an API-breaking change, for CI gating.")

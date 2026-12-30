@@ -222,6 +222,28 @@ struct ObjCRequestTests {
         #expect(!output.messages(of: .progress).contains { $0.hasPrefix("Indexing") })
     }
 
+    /// The files of macOS before 10.14 have no `LC_BUILD_VERSION`. That each
+    /// names a platform shows in the conflict with the one of the other input.
+    @Test("An input from before LC_BUILD_VERSION names its availability platform by its minimum version", arguments: [
+        (LC_VERSION_MIN_MACOSX, PLATFORM_IOS, ["ios", "macos"]),
+        (LC_VERSION_MIN_IPHONEOS, PLATFORM_MACOS, ["ios", "macos"]),
+        (LC_VERSION_MIN_TVOS, PLATFORM_MACOS, ["macos", "tvos"]),
+        (LC_VERSION_MIN_WATCHOS, PLATFORM_MACOS, ["macos", "watchos"]),
+    ] as [(Int32, Int32, [String])])
+    func annotatedEvolutionInfersPlatformFromMinimumVersion(minimumVersionCommand: Int32, otherPlatform: Int32, expectedPlatforms: [String]) async throws {
+        let directoryURL = try FixtureFiles.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: directoryURL) }
+        let oldPath = try FixtureFiles.makeCopy(of: FixtureFiles.swiftFixture, minimumVersionCommand: minimumVersionCommand, in: directoryURL)
+        let otherPath = try FixtureFiles.makeCopy(of: FixtureFiles.swiftFixture, buildPlatform: otherPlatform, in: directoryURL)
+
+        await #expect(throws: ObjCAvailabilityPlatformInferenceError.conflictingPlatforms(expectedPlatforms)) {
+            _ = try await ObjCAPIEvolutionRequest(
+                inputs: [.path(oldPath), .path(otherPath)],
+                report: .annotatedInterface(availabilityAttributes: .inferredPlatform)
+            ).run(output: RecordingOutput(), environment: .testing)
+        }
+    }
+
     @Test("An input naming a platform the availability macros cannot spell leaves nothing to infer")
     func annotatedEvolutionRefusesAnUnspellablePlatform() async throws {
         let directoryURL = try FixtureFiles.makeTemporaryDirectory()

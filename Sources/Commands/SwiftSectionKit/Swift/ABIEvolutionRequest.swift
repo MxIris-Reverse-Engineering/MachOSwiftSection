@@ -34,7 +34,7 @@ public struct ABIEvolutionRequest: Sendable, Equatable {
     public enum AvailabilityAttributes: Sendable, Hashable {
         /// The lifecycle comments alone.
         case none
-        /// For the platform every input's `LC_BUILD_VERSION` names, a
+        /// For the platform every input names in its load commands, a
         /// simulator counting as its device. Inputs that name no platform
         /// `@available` can spell, or different ones, throw
         /// ``AvailabilityPlatformInferenceError``.
@@ -178,8 +178,8 @@ public struct ABIEvolutionRequest: Sendable, Equatable {
 /// no one platform to spell the attributes for. Naming the platform with
 /// ``ABIEvolutionRequest/AvailabilityAttributes/platform(_:)`` avoids both.
 public enum AvailabilityPlatformInferenceError: Swift.Error, LocalizedError, Sendable, Equatable {
-    /// The binary at `path` has no `LC_BUILD_VERSION`, or names a platform
-    /// `@available` has no spelling for, such as DriverKit.
+    /// The binary at `path` has no load command that names a platform, or
+    /// names one `@available` has no spelling for, such as DriverKit.
     case noPlatform(path: String)
     /// The inputs name different platforms, spelled the `@available` way and
     /// sorted.
@@ -188,7 +188,7 @@ public enum AvailabilityPlatformInferenceError: Swift.Error, LocalizedError, Sen
     public var errorDescription: String? {
         switch self {
         case .noPlatform(let path):
-            "No @available platform can be inferred from '\(path)': it has no LC_BUILD_VERSION, or names a platform @available has no spelling for."
+            "No @available platform can be inferred from '\(path)': it names no platform, or one @available has no spelling for."
         case .conflictingPlatforms(let platforms):
             "The inputs name different @available platforms (\(platforms.joined(separator: ", ")))."
         }
@@ -207,7 +207,7 @@ extension ABIEvolutionRequest.AvailabilityAttributes {
         case .inferredPlatform:
             var platforms: Set<String> = []
             for (path, machOFile) in zip(paths, machOFiles) {
-                guard let buildPlatform = machOFile.loadCommands.buildVersionCommand?.platform,
+                guard let buildPlatform = machOFile.buildPlatform,
                       let platform = Self.availabilitySpelling(of: buildPlatform) else {
                     throw AvailabilityPlatformInferenceError.noPlatform(path: path)
                 }
