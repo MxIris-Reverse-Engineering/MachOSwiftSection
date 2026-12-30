@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Draft - 读取 Swift 3.0–4.2 的元数据</title>
+<style id="proposal-page-style">
+/* Evolution proposal page, shared style (style A, "Apple documentation").
+   The source is ProposalPage.css next to the proposals. Pages do not link it: Quick Look
+   previews run sandboxed and read only the previewed file, so each page carries a copy in
+   <style id="proposal-page-style">, written by sync_proposal_styles.py (evolution skill).
+   Edit ProposalPage.css, then run the script; never edit the copy inside a page.
+   Page-specific rules go in a separate <style> block in the page, never here. */
+:root {
+  --background: #ffffff; --foreground: #1d1d1f; --secondary: #6e6e73; --separator: #d2d2d7;
+  --panel: #f5f5f7; --code-background: #f2f2f4; --accent: #0071e3;
+  --added: #1f8a4c; --added-fill: #e3f5ea;
+  --changed: #b26a00; --changed-fill: #fdf0db;
+  --removed: #c62828; --removed-fill: #fbe4e4;
+  --moved: #0066cc; --moved-fill: #e5f0fc;
+  --kept: #6e6e73; --kept-fill: #ececef;
+  --token-keyword: #ad3da4; --token-type: #3900a0; --token-string: #c41a16; --token-number: #1c00cf;
+  --token-comment: #707f8c; --token-macro: #643820;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #1c1c1e; --foreground: #f2f2f7; --secondary: #a1a1a6; --separator: #3a3a3c;
+    --panel: #2c2c2e; --code-background: #2a2a2d; --accent: #4ea1ff;
+    --added: #4cd281; --added-fill: #183826;
+    --changed: #ffb340; --changed-fill: #3d2c10;
+    --removed: #ff6b6b; --removed-fill: #3d1a1a;
+    --moved: #5aa9ff; --moved-fill: #142b45;
+    --kept: #b0b0b5; --kept-fill: #333336;
+    --token-keyword: #fc5fa3; --token-type: #d0a8ff; --token-string: #fc6a5d; --token-number: #d0bf69;
+    --token-comment: #7f8c98; --token-macro: #fd8f3f;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--background); color: var(--foreground);
+  font: 15px/1.65 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased; }
+.page { max-width: 1080px; margin: 0 auto; padding: 28px 24px 72px; }
+.svg-definitions { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* Header */
+.eyebrow { margin: 0 0 6px; font-size: 13px; color: var(--secondary); }
+.crumb + .crumb::before { content: " / "; }
+h1 { font-size: 28px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 12px; }
+h1 code { font-size: 0.8em; }
+.proposal-number { color: var(--secondary); margin-right: 4px; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0; font-size: 13px; color: var(--secondary); }
+.meta div { display: flex; gap: 6px; align-items: baseline; }
+.meta dd { margin: 0; color: var(--foreground); }
+.meta dd code { font-size: 12px; }
+.status { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.status-accepted { color: var(--moved); background: var(--moved-fill); }
+.status-in-progress { color: var(--changed); background: var(--changed-fill); }
+.status-implemented { color: var(--added); background: var(--added-fill); }
+.status-rejected, .status-withdrawn { color: var(--removed); background: var(--removed-fill); }
+
+/* Table of contents */
+.toc { margin: 22px 0 8px; padding: 8px 10px; background: var(--panel); border-radius: 12px; }
+.toc ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 4px; }
+.toc li { margin: 0; }
+.toc a { display: inline-block; padding: 3px 11px; border-radius: 999px; color: var(--accent); text-decoration: none; font-size: 14px; }
+.toc a:hover { background: var(--background); }
+
+/* Text */
+section { scroll-margin-top: 16px; }
+h2 { font-size: 21px; margin: 40px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--separator); }
+h3 { font-size: 16px; margin: 22px 0 8px; }
+h4 { font-size: 15px; margin: 18px 0 6px; }
+p { margin: 10px 0; }
+a { color: var(--accent); }
+ul, ol { padding-left: 22px; }
+li { margin: 4px 0; }
+blockquote { margin: 12px 0; padding: 2px 14px; border-left: 3px solid var(--separator); color: var(--secondary); }
+hr { border: none; border-top: 1px solid var(--separator); margin: 24px 0; }
+
+/* Code */
+code { font: 0.86em/1.4 ui-monospace, "SF Mono", Menlo, monospace; background: var(--code-background); padding: 1px 5px; border-radius: 5px; }
+pre { background: var(--code-background); border-radius: 10px; padding: 14px 16px; overflow-x: auto; -webkit-overflow-scrolling: touch; font: 12.5px/1.6 ui-monospace, "SF Mono", Menlo, monospace; }
+pre code { font: inherit; background: none; padding: 0; border-radius: 0; }
+.token-keyword { color: var(--token-keyword); font-weight: 600; }
+.token-type { color: var(--token-type); }
+.token-string { color: var(--token-string); }
+.token-number { color: var(--token-number); }
+.token-comment { color: var(--token-comment); }
+.token-macro { color: var(--token-macro); }
+
+/* Callouts */
+.callout { background: var(--panel); border-left: 4px solid var(--accent); border-radius: 10px; padding: 12px 16px; margin: 14px 0; }
+.callout-note { border-left-color: var(--secondary); }
+.callout-warning { border-left-color: var(--changed); }
+.callout-title { margin: 0 0 6px; font-weight: 600; }
+.callout > :last-child { margin-bottom: 0; }
+.callout ol, .callout ul { margin: 6px 0 0; }
+
+/* Diagrams */
+.legend { list-style: none; padding: 0; margin: 8px 0 12px; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--secondary); }
+.legend li { margin: 0; }
+.swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid; vertical-align: -2px; margin-right: 6px; }
+.swatch-added { background: var(--added-fill); border-color: var(--added); }
+.swatch-changed { background: var(--changed-fill); border-color: var(--changed); }
+.swatch-removed { background: var(--removed-fill); border-color: var(--removed); border-style: dashed; }
+.swatch-moved { background: var(--moved-fill); border-color: var(--moved); }
+.swatch-kept { background: var(--kept-fill); border-color: var(--kept); }
+.figure { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 12px; margin: 12px 0; }
+.figure svg { display: block; width: 100%; min-width: 760px; height: auto; }
+.figure-narrow svg { min-width: 0; max-width: 640px; margin: 0 auto; }
+.figure-caption { font-size: 13px; color: var(--secondary); margin-top: 8px; }
+svg text { font: 12px ui-monospace, "SF Mono", Menlo, monospace; fill: var(--foreground); }
+svg .group-label { font-size: 13px; font-weight: 700; }
+svg .caption { font-size: 10.5px; fill: var(--secondary); }
+svg .strike { text-decoration: line-through; }
+svg .group { fill: none; stroke: var(--separator); stroke-width: 1.5; stroke-dasharray: 5 4; }
+svg .box-added { fill: var(--added-fill); stroke: var(--added); stroke-width: 1.5; }
+svg .box-changed { fill: var(--changed-fill); stroke: var(--changed); stroke-width: 1.5; }
+svg .box-removed { fill: var(--removed-fill); stroke: var(--removed); stroke-width: 1.5; stroke-dasharray: 4 3; }
+svg .box-moved { fill: var(--moved-fill); stroke: var(--moved); stroke-width: 1.5; }
+svg .box-kept { fill: var(--kept-fill); stroke: var(--kept); stroke-width: 1.2; }
+svg .arrow { fill: none; stroke: var(--secondary); stroke-width: 1.4; marker-end: url(#arrowhead); }
+svg .arrow-weak { stroke-dasharray: 4 3; }
+svg .arrow-removed { stroke: var(--removed); stroke-dasharray: 4 3; }
+svg .arrowhead { fill: var(--secondary); }
+
+/* Hierarchy trees: nested ul/li drawn with connector lines; never a text tree in a pre */
+.tree { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 10px 14px; margin: 12px 0;
+  font: 12.5px/1.5 ui-monospace, "SF Mono", Menlo, monospace; }
+.tree ul { list-style: none; margin: 0; padding: 0; }
+.tree li { position: relative; margin: 0; padding: 3px 0; }
+.tree li li { padding-left: 24px; }
+.tree li li::before { content: ""; position: absolute; left: 8px; top: 0; bottom: 0; border-left: 1px solid var(--kept); }
+.tree li li:last-child::before { bottom: auto; height: 15px; }
+.tree li li::after { content: ""; position: absolute; left: 8px; top: 15px; width: 12px; border-top: 1px solid var(--kept); }
+.tree .node { display: inline-block; white-space: nowrap; padding: 1px 8px; border-radius: 6px; border: 1.2px solid var(--kept); background: var(--kept-fill); }
+.tree .node-added { border: 1.5px solid var(--added); background: var(--added-fill); }
+.tree .node-changed { border: 1.5px solid var(--changed); background: var(--changed-fill); }
+.tree .node-removed { border: 1.5px dashed var(--removed); background: var(--removed-fill); text-decoration: line-through; }
+.tree .node-moved { border: 1.5px solid var(--moved); background: var(--moved-fill); }
+.tree .type { color: var(--secondary); }
+.tree .note { margin-left: 10px; font-size: 11.5px; color: var(--secondary); overflow-wrap: anywhere; }
+
+/* Tables */
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 10px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { border: 1px solid var(--separator); padding: 7px 9px; text-align: left; vertical-align: top; }
+th { background: var(--panel); font-weight: 600; }
+.numeric { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tag { display: inline-block; white-space: nowrap; padding: 0 7px; border-radius: 5px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.tag-added { color: var(--added); background: var(--added-fill); }
+.tag-changed { color: var(--changed); background: var(--changed-fill); }
+.tag-removed { color: var(--removed); background: var(--removed-fill); }
+.tag-moved { color: var(--moved); background: var(--moved-fill); }
+
+/* Collapsible sections */
+details { border: 1px solid var(--separator); border-radius: 12px; margin: 12px 0; overflow: hidden; }
+summary { cursor: pointer; list-style: none; padding: 11px 16px; font-weight: 600; background: var(--panel); }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: "›"; display: inline-block; width: 1em; color: var(--secondary); -webkit-transition: -webkit-transform 0.15s; transition: transform 0.15s; }
+details[open] > summary::before { -webkit-transform: rotate(90deg); transform: rotate(90deg); }
+details[open] > summary { border-bottom: 1px solid var(--separator); }
+.details-body { padding: 4px 16px 12px; }
+
+@media (max-width: 640px) {
+  .page { padding: 20px 16px 56px; }
+  h1 { font-size: 23px; }
+}
+</style>
+</head>
+<body>
+<svg class="svg-definitions" aria-hidden="true" focusable="false">
+  <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M 0 0 L 10 5 L 0 10 z"/></marker></defs>
+</svg>
+<div class="page">
+
+<header class="doc-header">
+  <p class="eyebrow"><span class="crumb">MachOSwiftSection</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
+  <h1><span class="proposal-number">Draft</span> 读取 Swift 3.0–4.2 的元数据：打开旧文件时转写成 5.x 布局</h1>
+  <dl class="meta">
+    <div><dt>状态</dt><dd><span class="status status-accepted">Accepted</span></dd></div>
+    <div><dt>最后更新</dt><dd>2026-12-30</dd></div>
+    <div><dt>项目类型</dt><dd>库</dd></div>
+    <div><dt>原文</dt><dd><code>draft-legacy-swift-metadata.md</code></dd></div>
+  </dl>
+</header>
+
+<nav class="toc" aria-label="目录">
+  <ol>
+    <li><a href="#summary">摘要</a></li>
+    <li><a href="#decide">要你定</a></li>
+    <li><a href="#motivation">动机</a></li>
+    <li><a href="#proposal">提议方案</a></li>
+    <li><a href="#architecture">架构图</a></li>
+    <li><a href="#map">改动地图</a></li>
+    <li><a href="#steps">落地步骤</a></li>
+    <li><a href="#design">详细设计</a></li>
+    <li><a href="#research">调研</a></li>
+    <li><a href="#impact">影响</a></li>
+    <li><a href="#results">实测结果</a></li>
+    <li><a href="#follow-ups">后续项</a></li>
+    <li><a href="#log">决策日志</a></li>
+  </ol>
+</nav>
+
+<main class="content">
+
+<section id="summary">
+  <h2>摘要</h2>
+  <p>macOS 10.12 到 10.14.3 的系统框架用 Swift 3.0–4.2 编译，元数据布局与 5.0 起的不同，现在读出来是 0 个类型，还不报错。本案让库和 <code>swift-section</code> 能读这些文件：打开时先把旧元数据转写成 5.x 布局的等价文件，再交给现有代码读。</p>
+  <p>做完以后，<code>dump</code>、<code>interface</code>、<code>snapshot</code>、<code>diff</code>、<code>evolution</code> 都能从 10.12 看起；旧编译器没写下来的信息会标明，不会冒充成「没有」或「被删了」。先做 4.2，再做 3.0–4.0。</p>
+</section>
+
+<section id="decide">
+  <h2>要你定</h2>
+  <p>没有未决的问题：2026-12-30 已批准，12 步全部做。</p>
+</section>
+
+<section id="motivation">
+  <h2>动机</h2>
+  <p>看系统框架的演进时，10.14.4 之前是一片空白，而且不提示：</p>
+  <ul>
+    <li>用现在的 CLI 读 10.14.3 的 CoreKnowledge，退出码 0，类型 0 个；同一框架 10.14.4 是 54 个类型。放进 <code>evolution</code>，这 54 个类型会全部显示成「10.14.4 新增」。</li>
+    <li>10.14–10.14.3 有 57 个带 Swift 的镜像、约 6,000 个类型；10.12–10.13 有 22–29 个，主要是 <code>libswiftCore</code> 和各系统库的 Swift 接口层。</li>
+  </ul>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>macOS</th><th>Swift</th><th>编译器构建</th><th>布局</th></tr></thead>
+    <tbody>
+      <tr><td>10.12–10.12.6</td><td>3.0</td><td><code>swiftlang-800.8.18.31</code></td><td>旧布局</td></tr>
+      <tr><td>10.13–10.13.6</td><td>4.0</td><td><code>swiftlang-900.8.49.1</code></td><td>旧布局，多了反射用的 section</td></tr>
+      <tr><td>10.14–10.14.3</td><td>4.2</td><td><code>swiftlang-1000.8.30</code></td><td>过渡布局</td></tr>
+      <tr><td>10.14.4 起</td><td>5.0 起</td><td><code>swiftlang-1001.8.63.13</code> 起</td><td>现在已能读</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="proposal">
+  <h2>提议方案</h2>
+  <p><strong>转写，不是逐处兼容。</strong>打开文件时先看它是哪一代布局。5.x 直接用。旧的就生成一份等价文件：代码和数据原样保留，把类型、协议、上下文等记录按 5.x 布局重写一份追加在文件末尾，再把 section 名和列表指过去。之后所有功能读的都是这份新文件，不知道它原来是旧的。5.x 的读取路径一行不改，也不多花时间。</p>
+  <ul>
+    <li><strong>只补有依据的内容。</strong>能推出来的就补，推不出来的留空，并登记「这个文件没有记录哪几类信息」。</li>
+    <li><strong>函数地址不变。</strong>只有描述符自己的地址落在追加的区域里。</li>
+    <li><strong>转写结果是临时文件</strong>，打开后立刻从磁盘删掉，带一个由原 UUID 派生的新 UUID。</li>
+    <li><strong>依赖照原位置找。</strong>推断系统根目录时用原文件路径。</li>
+    <li><strong>读不了就报错。</strong>Swift 2.x 及更早、4.1、dyld shared cache 里的旧镜像、x86_64 以外的旧文件，不再返回空结果。</li>
+    <li><strong>命令行自动转写，不加开关</strong>，在诊断输出里说一句。</li>
+  </ul>
+  <h3>没有记录的信息怎么显示</h3>
+  <ul>
+    <li><strong><code>final</code> 与 <code>override</code></strong>：没有重写表的文件里，有父类的类不推断 <code>final</code>，也不写 <code>override</code>。</li>
+    <li><strong>字段类型未知</strong>：印成 <code>var name: /* type not recorded */</code>。</li>
+    <li><strong>演进与 diff</strong>：某类信息在任一侧没有记录时，由它引起的差异不算新增、删除或修改。</li>
+  </ul>
+  <h3>非目标</h3>
+  <ul>
+    <li>iOS 的旧 cache（10.0–12.1）：镜像在 cache 里，要先解出来；这次只看 macOS。</li>
+    <li>Swift 4.1：只在 iOS 11.3–11.4 出现。Swift 1.x、2.x：系统框架里没有。</li>
+    <li><code>evolution</code> 一次命令混用单文件与 cache：与旧布局无关，命令行先各存快照。</li>
+    <li>在被剥掉符号的旧框架里补遵循的成员名：先标成看不见。</li>
+    <li>静态布局引擎跨镜像读旧依赖：照现在的做法标「未知」。</li>
+  </ul>
+</section>
+
+<section id="architecture">
+  <h2>架构图</h2>
+  <ul class="legend">
+    <li><i class="swatch swatch-added"></i>新增</li>
+    <li><i class="swatch swatch-changed"></i>修改</li>
+    <li><i class="swatch swatch-kept"></i>不变</li>
+  </ul>
+  <div class="figure">
+  <svg viewBox="0 0 1000 560" role="img" aria-label="What changes: loading, the new module and the unchanged readers">
+    <rect class="group" x="10" y="10" width="980" height="100" rx="10"/>
+    <text class="group-label" x="22" y="30">SwiftSectionKit</text>
+    <rect class="box-changed" x="30" y="44" width="380" height="50" rx="6"/><text x="42" y="64">MachOSource.loadForSwift(reportingTo:)</text><text class="caption" x="42" y="82">asks which layout the file is in</text>
+
+    <rect class="group" x="10" y="140" width="640" height="250" rx="10"/>
+    <text class="group-label" x="22" y="160">LegacySwiftMetadata (new module)</text>
+    <rect class="box-added" x="30" y="174" width="290" height="46" rx="6"/><text x="42" y="193">SwiftMetadataLayoutVersion</text><text class="caption" x="42" y="210">v3_0 · v4_2 · v5_0, or unsupported</text>
+    <rect class="box-added" x="340" y="174" width="290" height="46" rx="6"/><text x="352" y="193">LegacyImage</text><text class="caption" x="352" y="210">read, patch, append, new UUID, write</text>
+    <rect class="box-added" x="30" y="244" width="180" height="46" rx="6"/><text x="42" y="263">Swift3/</text><text class="caption" x="42" y="280">records of 3.0–4.0</text>
+    <rect class="box-added" x="30" y="308" width="180" height="46" rx="6"/><text x="42" y="327">Swift4_2/</text><text class="caption" x="42" y="344">records of 4.2</text>
+    <rect class="box-added" x="280" y="276" width="150" height="46" rx="6"/><text x="292" y="295">Emission/</text><text class="caption" x="292" y="312">Swift 5 records</text>
+    <rect class="box-added" x="460" y="276" width="170" height="46" rx="6"/><text x="472" y="295">Symbols/</text><text class="caption" x="472" y="312">symbols, exports, names</text>
+    <path class="arrow" d="M 210 267 L 280 291"/>
+    <path class="arrow" d="M 210 331 L 280 307"/>
+    <path class="arrow" d="M 430 299 L 460 299"/>
+    <path class="arrow" d="M 300 94 L 300 174"/><text class="caption" x="312" y="130">old layout</text>
+
+    <rect class="box-added" x="700" y="230" width="270" height="50" rx="6"/><text x="712" y="250">MachOFile (rewritten copy)</text><text class="caption" x="712" y="268">Swift 5 layout, same function addresses</text>
+    <path class="arrow" d="M 630 290 L 700 262"/>
+    <rect class="box-kept" x="700" y="150" width="270" height="50" rx="6"/><text x="712" y="170">MachOFile (as opened)</text><text class="caption" x="712" y="188">Swift 5.0 and later</text>
+    <path class="arrow" d="M 410 69 L 835 150"/><text class="caption" x="640" y="92">already Swift 5</text>
+
+    <rect class="group" x="10" y="420" width="980" height="130" rx="10"/>
+    <text class="group-label" x="22" y="440">Readers, which only know the Swift 5 layout</text>
+    <rect class="box-kept" x="30" y="456" width="290" height="76" rx="6"/><text x="42" y="478">MachOSwiftSection, SwiftInspection,</text><text x="42" y="497">SwiftIndexing, SwiftSymbols, …</text><text class="caption" x="42" y="518">unchanged</text>
+    <rect class="box-changed" x="345" y="456" width="290" height="76" rx="6"/><text x="357" y="478">SwiftDeclaration, SwiftPrinting</text><text class="caption" x="357" y="497">no final without an override table;</text><text class="caption" x="357" y="514">a field type never recorded says so</text>
+    <rect class="box-changed" x="660" y="456" width="310" height="76" rx="6"/><text x="672" y="478">SwiftDiffing</text><text class="caption" x="672" y="497">facts a version never recorded</text><text class="caption" x="672" y="514">are not changes</text>
+    <path class="arrow" d="M 835 280 L 835 420"/>
+    <path class="arrow" d="M 970 175 L 984 175 L 984 410 L 900 420"/>
+  </svg>
+  </div>
+  <p class="figure-caption">改了什么：旧文件多走一步转写，之后与 5.x 文件走同一条路。</p>
+
+  <div class="figure">
+  <svg viewBox="0 0 1000 330" role="img" aria-label="Rewriting one file">
+    <rect class="group" x="10" y="10" width="330" height="270" rx="10"/><text class="group-label" x="22" y="30">old file</text>
+    <rect class="box-kept" x="30" y="44" width="290" height="40" rx="6"/><text x="42" y="69">__TEXT: code, strings</text>
+    <rect class="box-changed" x="30" y="92" width="290" height="40" rx="6"/><text x="42" y="117">__swift4_types, __swift4_fieldmd, …</text>
+    <rect class="box-kept" x="30" y="140" width="290" height="40" rx="6"/><text x="42" y="165">__DATA</text>
+    <rect class="box-changed" x="30" y="188" width="290" height="40" rx="6"/><text x="42" y="213">__LINKEDIT: symbols, exports</text>
+
+    <rect class="group" x="600" y="10" width="390" height="270" rx="10"/><text class="group-label" x="612" y="30">rewritten file</text>
+    <rect class="box-kept" x="620" y="44" width="350" height="40" rx="6"/><text x="632" y="69">__TEXT: same bytes, same addresses</text>
+    <rect class="box-changed" x="620" y="92" width="350" height="40" rx="6"/><text x="632" y="117">__swift5_types, __swift5_fieldmd, …</text>
+    <rect class="box-kept" x="620" y="140" width="350" height="40" rx="6"/><text x="632" y="165">__DATA</text>
+    <rect class="box-changed" x="620" y="188" width="350" height="40" rx="6"/><text x="632" y="213">__LINKEDIT: rewritten symbols, exports</text>
+    <rect class="box-added" x="620" y="232" width="350" height="40" rx="6"/><text x="632" y="257">appended Swift 5 records</text>
+
+    <path class="arrow arrow-weak" d="M 320 64 L 620 64"/><text class="caption" x="440" y="58">as is</text>
+    <path class="arrow" d="M 320 112 L 620 112"/><text class="caption" x="388" y="106">renamed, entries repointed</text>
+    <path class="arrow arrow-weak" d="M 320 160 L 620 160"/><text class="caption" x="440" y="154">as is</text>
+    <path class="arrow" d="M 320 208 L 620 208"/><text class="caption" x="440" y="202">grown</text>
+    <text class="caption" x="12" y="312">open the copy, delete it from disk at once, hand the MachOFile to the caller</text>
+  </svg>
+  </div>
+  <p class="figure-caption">转写一个文件：代码和数据不动，记录重写一份追加在末尾。</p>
+  <p>界面原型图：无，只有命令行与库，没有界面。</p>
+</section>
+
+<section id="map">
+  <h2>改动地图</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>文件 / 类型</th><th>动作</th><th>改什么</th><th>为什么</th><th>步骤</th></tr></thead>
+    <tbody>
+      <tr><td><code>Package.swift</code> · <code>LegacySwiftMetadata</code></td><td><span class="tag tag-changed">修改</span></td><td>新增 target、library product 与测试 target</td><td>转写自成一个模块</td><td class="numeric">1</td></tr>
+      <tr><td><code>LegacySwiftMetadata/SwiftMetadataLayoutVersion.swift</code></td><td><span class="tag tag-added">新增</span></td><td>布局代次与识别</td><td>决定要不要转写、怎么转写</td><td class="numeric">1</td></tr>
+      <tr><td><code>LegacySwiftMetadata/MachOFile+UpgradingSwiftMetadata.swift</code></td><td><span class="tag tag-added">新增</span></td><td>公开入口、来源信息、错误类型</td><td>使用方唯一要知道的接口</td><td class="numeric">1</td></tr>
+      <tr><td><code>LegacySwiftMetadata/Image/LegacyImage.swift</code></td><td><span class="tag tag-added">新增</span></td><td>按地址读写、追加区域、绑定表、section 改名、新 UUID、写文件</td><td>各代转写共用的底座</td><td class="numeric">1</td></tr>
+      <tr><td><code>LegacySwiftMetadata/Emission/</code></td><td><span class="tag tag-added">新增</span></td><td>写出 5.x 布局的上下文、类型、协议、泛型签名</td><td>两代转写共用同一套输出</td><td class="numeric">2、3</td></tr>
+      <tr><td><code>LegacySwiftMetadata/Swift4_2/</code></td><td><span class="tag tag-added">新增</span></td><td>读 4.2 的记录</td><td>4.2 的输入端</td><td class="numeric">2、3</td></tr>
+      <tr><td><code>LegacySwiftMetadata/Symbols/SymbolTableRewriter.swift</code></td><td><span class="tag tag-added">新增</span></td><td>重写符号表与导出表，补要求符号</td><td>按地址找符号要落在新记录上</td><td class="numeric">4</td></tr>
+      <tr><td><code>SwiftSectionKit/Inputs/MachOSource.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>Swift 类请求的加载入口，旧布局先转写</td><td>命令行自动支持</td><td class="numeric">5</td></tr>
+      <tr><td><code>SwiftSectionKit</code> 的 Swift、Members、Relationships 请求</td><td><span class="tag tag-changed">修改</span></td><td>改用上面的入口；依赖推断用原路径</td><td>同上</td><td class="numeric">5</td></tr>
+      <tr><td><code>SystemImages.swift</code> · <code>ExtractedSystemRoot</code></td><td><span class="tag tag-changed">修改</span></td><td>打开旧文件时转写</td><td>手检套件能看到 10.14.3 及更早的 Swift</td><td class="numeric">5</td></tr>
+      <tr><td><code>TypeDefinition+ClassDispatch.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>没有重写表且有父类时不推断 <code>final</code></td><td>避免把重写误标成 <code>final</code></td><td class="numeric">6</td></tr>
+      <tr><td><code>ABISnapshot.swift</code>、<code>ABISnapshotDocument.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>记下没有记录的信息类别，格式版本加一</td><td>比较时要知道</td><td class="numeric">7</td></tr>
+      <tr><td><code>UnobservablePresence.swift</code>、<code>ABIDiffer.swift</code>、<code>ABIEvolutionBuilder.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>按类别判断看不见</td><td>不把旧格式的缺口报成变化</td><td class="numeric">7</td></tr>
+      <tr><td><code>SwiftDiffableInterfaceBuilder.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>冻结快照时填入</td><td>同上</td><td class="numeric">7</td></tr>
+      <tr><td><code>LegacySwiftMetadata/Swift3/</code></td><td><span class="tag tag-added">新增</span></td><td>读 3.0–4.0 的记录：找类型、解名字、字段、协议、遵循</td><td>3.0–4.0 的输入端</td><td class="numeric">8–10</td></tr>
+      <tr><td><code>LegacySwiftMetadata/Symbols/OldManglingNormalizer.swift</code></td><td><span class="tag tag-added">新增</span></td><td>把 3.x 的符号树改成新写法并重新 mangle</td><td>与后续版本的键对得上</td><td class="numeric">11</td></tr>
+      <tr><td><code>StructuredComment.swift</code>、<code>SwiftDeclarationPrinter+Members.swift</code>、<code>SwiftDump</code> 的字段打印</td><td><span class="tag tag-changed">修改</span></td><td>字段类型为空时印「类型没有记录」的注释</td><td>现在会印出缺了类型的声明</td><td class="numeric">9</td></tr>
+      <tr><td><code>Tests/LegacySwiftMetadataTests/</code></td><td><span class="tag tag-added">新增</span></td><td>用汇编源码现编的旧布局样本与测试</td><td>旧编译器不在构建机上</td><td class="numeric">1–4、8–11</td></tr>
+      <tr><td>模块说明、账本、术语表、<code>AGENTS.md</code>、CLI 的 skill</td><td><span class="tag tag-changed">修改</span></td><td>模块说明、演进规则、支持的最早版本</td><td>文档与代码同批</td><td class="numeric">12</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="steps">
+  <h2>落地步骤</h2>
+  <p>自动测试用汇编源码现编旧布局的样本；真实框架的验收在有归档的 Ultra 上做。每步的完整行为清单见原文。</p>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>步骤</th><th>做什么</th><th>依赖</th><th>验收</th></tr></thead>
+    <tbody>
+      <tr><td class="numeric">1</td><td>识别布局，搭好转写的底座</td><td>无</td><td>五个版本的 <code>libswiftCore</code> 依次认成 <code>v3_0</code>、<code>v3_0</code>、<code>v4_2</code>、<code>v5_0</code>、<code>v5_0</code></td></tr>
+      <tr><td class="numeric">2</td><td>4.2 的上下文与类型</td><td>1</td><td>10.14.3 CoreKnowledge 54 个类型、0 失败，存储字段与 10.14.4 逐条一致</td></tr>
+      <tr><td class="numeric">3</td><td>4.2 的协议与遵循</td><td>2</td><td>Tea 与 <code>libswiftCore</code> 的协议 266 与 104 个、0 失败，834 个取表函数全部认出</td></tr>
+      <tr><td class="numeric">4</td><td>4.2 的符号表与导出表</td><td>3</td><td><code>Collection</code> 的要求有名字；抽 20 个成员地址与原文件一致</td></tr>
+      <tr><td class="numeric">5</td><td>接进命令行与手检套件</td><td>4</td><td>直接读 10.14.3 的 CoreKnowledge 成功；读 iOS 11.4 的 cache 报明确错误</td></tr>
+      <tr><td class="numeric">C1</td><td><strong>检查点：4.2 能用</strong></td><td>2–5</td><td>10.14.3 全部 57 个镜像 0 失败；5.x 的输出逐字节不变、用时不变</td></tr>
+      <tr><td class="numeric">6</td><td>不误标 <code>final</code></td><td>5</td><td>10.14.4 里标 <code>override</code> 的成员，在 10.14.3 里都不带 <code>final</code></td></tr>
+      <tr><td class="numeric">7</td><td>演进与 diff 认得没有记录的信息</td><td>6</td><td>10.14.3 与 10.14.4 的 <code>diff</code> 没有「遵循成员新增」</td></tr>
+      <tr><td class="numeric">C2</td><td><strong>检查点：从 10.14 起的演进可信</strong></td><td>6、7</td><td>Tea 从 10.14 到 10.15.7 没有成片的假新增，抽 20 条人工核对</td></tr>
+      <tr><td class="numeric">8</td><td>3.0–4.0 找类型、补父上下文</td><td>5</td><td>10.12.6 与 10.13.6 的 <code>libswiftCore</code> 读出 252 与 367 个类型描述符</td></tr>
+      <tr><td class="numeric">9</td><td>3.0–4.0 的字段</td><td>8</td><td><code>NSFastEnumerationIterator</code> 五个字段名齐全；记录类型未知的比例</td></tr>
+      <tr><td class="numeric">10</td><td>3.0–4.0 的协议与遵循</td><td>8</td><td>10.13.6 的 <code>libswiftCore</code> 1,272 条遵循 0 失败</td></tr>
+      <tr><td class="numeric">11</td><td>3.x 的符号改成新写法</td><td>8</td><td>两版都有的函数抽 50 个，键相同；改写失败不超过 1%</td></tr>
+      <tr><td class="numeric">C3</td><td><strong>检查点：从 10.12 起连成一条线</strong></td><td>7、9–11</td><td><code>libswiftCore</code> 从 10.12.6 到 10.15.7 的演进跑完，没有成片的假变化</td></tr>
+      <tr><td class="numeric">12</td><td>文档</td><td>C3</td><td>全量测试通过；skill 里的选项与 <code>--help</code> 对得上</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="design">
+  <h2>详细设计</h2>
+  <details>
+    <summary>公开接口</summary>
+    <div class="details-body">
+<pre><code><span class="token-keyword">public enum</span> <span class="token-type">SwiftMetadataLayoutVersion</span>: <span class="token-type">Int</span>, <span class="token-type">Sendable</span>, <span class="token-type">Comparable</span>, <span class="token-type">CaseIterable</span> {
+    <span class="token-comment">/// Swift 1.x and 2.x: conformance records only.</span>
+    <span class="token-keyword">case</span> v1_0
+    <span class="token-comment">/// Swift 3.0 through 4.0.</span>
+    <span class="token-keyword">case</span> v3_0
+    <span class="token-comment">/// Swift 4.1.</span>
+    <span class="token-keyword">case</span> v4_1
+    <span class="token-comment">/// Swift 4.2.</span>
+    <span class="token-keyword">case</span> v4_2
+    <span class="token-comment">/// Swift 5.0 and later, the layout `MachOSwiftSection` reads.</span>
+    <span class="token-keyword">case</span> v5_0
+}
+
+<span class="token-comment">/// Facts an old layout has no place for.</span>
+<span class="token-keyword">public struct</span> <span class="token-type">UnrecordedSwiftFacts</span>: <span class="token-type">OptionSet</span>, <span class="token-type">Sendable</span>, <span class="token-type">Hashable</span>, <span class="token-type">Codable</span> {
+    <span class="token-keyword">public static let</span> methodOverrides: <span class="token-type">Self</span>
+    <span class="token-keyword">public static let</span> conformanceWitnesses: <span class="token-type">Self</span>
+    <span class="token-keyword">public static let</span> genericRequirements: <span class="token-type">Self</span>
+    <span class="token-keyword">public static let</span> fieldTypes: <span class="token-type">Self</span>
+    <span class="token-keyword">public static let</span> protocolRequirements: <span class="token-type">Self</span>
+}
+
+<span class="token-comment">/// Where a file with upgraded Swift metadata came from.</span>
+<span class="token-keyword">public struct</span> <span class="token-type">UpgradedSwiftMetadataSource</span>: <span class="token-type">Sendable</span>, <span class="token-type">Hashable</span> {
+    <span class="token-keyword">public let</span> url: <span class="token-type">URL</span>
+    <span class="token-keyword">public let</span> layoutVersion: <span class="token-type">SwiftMetadataLayoutVersion</span>
+    <span class="token-keyword">public let</span> unrecordedFacts: <span class="token-type">UnrecordedSwiftFacts</span>
+}
+
+<span class="token-keyword">public enum</span> <span class="token-type">SwiftMetadataUpgradeError</span>: <span class="token-type">Error</span>, <span class="token-type">LocalizedError</span>, <span class="token-type">Sendable</span>, <span class="token-type">Equatable</span> {
+    <span class="token-keyword">case</span> unsupportedLayout(<span class="token-type">SwiftMetadataLayoutVersion</span>)
+    <span class="token-keyword">case</span> unsupportedArchitecture(<span class="token-type">CPUType</span>)
+    <span class="token-keyword">case</span> insideDyldSharedCache(imagePath: <span class="token-type">String</span>)
+    <span class="token-keyword">case</span> malformedRecord(section: <span class="token-type">String</span>, address: <span class="token-type">UInt64</span>)
+}
+
+<span class="token-keyword">extension</span> <span class="token-type">MachOFile</span> {
+    <span class="token-keyword">public var</span> swiftMetadataLayoutVersion: <span class="token-type">SwiftMetadataLayoutVersion</span>? { <span class="token-keyword">get</span> }
+    <span class="token-keyword">public func</span> upgradingSwiftMetadata() <span class="token-keyword">throws</span> -&gt; <span class="token-type">MachOFile</span>
+    <span class="token-keyword">public var</span> upgradedSwiftMetadataSource: <span class="token-type">UpgradedSwiftMetadataSource</span>? { <span class="token-keyword">get</span> }
+}</code></pre>
+    </div>
+  </details>
+  <details>
+    <summary>识别、来源信息与追加区域</summary>
+    <div class="details-body">
+      <ul>
+        <li>有 <code>__swift5_*</code> 是 <code>v5_0</code>，有 <code>__swift4_*</code> 是 <code>v4_2</code>。只有 <code>__swift2_*</code>、<code>__swift3_*</code> 时看 <code>__objc_imageinfo</code> 的版本字节：4、5 是 <code>v3_0</code>，6 是 <code>v4_1</code>，3 及以下是 <code>v1_0</code>；没有这条信息时报错，不猜。</li>
+        <li>来源信息挂在 MachOKit 的 <code>fileHandleIdentity</code> 上，同一次打开得到的所有实例都查得到。</li>
+        <li>追加区域放在 <code>__LINKEDIT</code> 末尾，只改它的 <code>filesize</code> 与 <code>vmsize</code>，不需要新的 load command。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>4.2 的转写（原型已验证）</summary>
+    <div class="details-body">
+      <ul>
+        <li>类型标志位逐位换算；C typedef 与导入器合成类型改写成 5.x 的导入信息字符串。</li>
+        <li>字段表先按描述符地址找，找不到再按名字找；父类优先用字段表里的完整写法。</li>
+        <li>泛型参数编号按各层累计参数个数换算；带关联类型路径的，名字取自对应协议的关联类型列表，读不到就丢掉这条约束并上报。</li>
+        <li>协议要求的种类编号 5、6、7 顺延为 6、7、8；继承的协议写成签名里的约束；只在没有继承 ObjC 协议时补 <code>AnyObject</code>。</li>
+        <li>只给取表函数的遵循，解码函数开头的 <code>lea rdi, [rip + disp32]</code>，从指向的记录里取见证表；认不出就留空并登记。</li>
+        <li>类型列表去重。</li>
+      </ul>
+    </div>
+  </details>
+  <details>
+    <summary>3.0–4.0 的转写与 3.x 的符号</summary>
+    <div class="details-body">
+      <ul>
+        <li>找类型：类型列表、遵循记录、<code>Mn</code> 符号，三处取并集。</li>
+        <li>父上下文：把描述符里的名字 demangle 成节点，按层级生成模块、父类型、extension 与匿名上下文。</li>
+        <li>字段：有字段表时按名字对应；没有时用描述符里的字段名，类型依次从字段偏移符号、getter 符号取，都没有就留空。</li>
+        <li>泛型：参数个数照写，<code>where</code> 子句没有。协议：名字、继承关系、是否限于类；要求没有列表。</li>
+        <li>3.x 的符号 demangle 后，把 <code>UncurriedFunctionType</code> 加元组标签改成 <code>FunctionType</code> 加 <code>LabelList</code>，重新 mangle 成 <code>$s</code>。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="research">
+  <h2>调研</h2>
+  <div class="callout callout-note">
+    <p class="callout-title">小实验的结论：转写之后，现有代码不改就能读</p>
+    <p>约 680 行的 Python 原型把 4.2 的元数据转写成 5.x 布局，再用 0.30.0 的 CLI 读。10.14.3 的 CoreKnowledge 从 0 个类型变成 54 个类型、11 个协议、0 失败，与 10.14.4 数量相同，62 个存储字段逐条一致；Tea 758 个类型、266 个协议，<code>libswiftCore</code> 326 个类型、104 个协议，<code>libswiftFoundation</code> 110 个类型，都是 0 失败。每个文件转写不到 0.1 秒，只增加 6–68 KB。</p>
+  </div>
+  <p>实验暴露的问题，都已写进方案：</p>
+  <ul>
+    <li>没有重写表，现有的 <code>final</code> 推断把 <code>override func</code> 误标成 <code>final func</code>。</li>
+    <li>遵循的内容是空的：4.2 有 886 条记录（CoreKnowledge 52、Tea 550、<code>libswiftCore</code> 284）只给取表函数，但从函数开头的取地址指令能找到见证表。</li>
+    <li>协议要求没有名字：4.2 只有派发函数的 <code>Tj</code> 符号，与 5.x 用的 <code>Tq</code> 只差后缀。</li>
+  </ul>
+  <details>
+    <summary>三代布局差在哪</summary>
+    <div class="details-body">
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th></th><th>3.0–4.0</th><th>4.2</th><th>5.0 起</th></tr></thead>
+        <tbody>
+          <tr><td>类型列表</td><td><code>__swift2_types</code>，只列没有遵循任何协议的类型</td><td><code>__swift4_types</code>，C 类型重复登记</td><td><code>__swift5_types</code></td></tr>
+          <tr><td>类型描述符</td><td>没有父上下文，名字是完整的旧 mangling</td><td>有父上下文，少一个字段表指针</td><td>现行</td></tr>
+          <tr><td>字段</td><td>名字在描述符里；类型在 <code>__swift3_fieldmd</code>，10.12 没有</td><td><code>__swift4_fieldmd</code>，按地址或名字对应</td><td>描述符直接指向</td></tr>
+          <tr><td>父类</td><td>在字段表或类对象里</td><td>指针；字段表里有完整写法</td><td>mangled name</td></tr>
+          <tr><td>方法表</td><td>没有</td><td><code>{实现, 标志}</code></td><td><code>{标志, 实现}</code></td></tr>
+          <tr><td>重写表</td><td>没有</td><td>没有</td><td>有</td></tr>
+          <tr><td>泛型约束</td><td>只有个数</td><td>有，参数用编号表示</td><td>有</td></tr>
+          <tr><td>协议描述符</td><td>ObjC 协议的形状，没有列表</td><td>ObjC 协议的形状，有列表</td><td>上下文描述符</td></tr>
+          <tr><td>遵循记录</td><td>16 字节内联</td><td>指向描述符；多数只给取表函数</td><td>指向描述符</td></tr>
+          <tr><td>符号写法</td><td>3.x 是 <code>_T</code>，4.0 是 <code>_T0</code></td><td><code>$S</code></td><td><code>$s</code></td></tr>
+        </tbody>
+      </table>
+      </div>
+    </div>
+  </details>
+  <details>
+    <summary>其他查证过的事实</summary>
+    <div class="details-body">
+      <ul>
+        <li>归档里 macOS 10.10–10.15.7 是单个文件，架构 x86_64；10.10–10.11.6 的框架里没有 Swift。10.12.x 七个版本的 Swift 内容相同，10.13.x 也几乎不变。</li>
+        <li>3.0、3.1、4.0 三个 tag 的类型、协议、遵循记录字段完全相同。</li>
+        <li>不靠符号也能找全类型：10.12.6 的 <code>libswiftCore</code> 找到 252 个里的 250 个，10.13.6 是 367 个里的 365 个。</li>
+        <li>10.12 的字段名能从描述符读出，字段类型只能从符号推。</li>
+        <li>缓存按安装路径加 UUID 认文件，转写结果沿用原 UUID 会和原文件共用缓存。</li>
+        <li>demangler 已支持 <code>_T</code>、<code>_T0</code>、<code>$S</code>，但 3.x 的参数标签在树里的位置不同。</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<section id="impact">
+  <h2>影响</h2>
+  <ul>
+    <li><strong>源码兼容性</strong>：纯新增一个 library product，<code>MachOSource.load()</code> 行为不变。快照格式版本升高，旧版本存的快照要重新生成。</li>
+    <li><strong>RuntimeViewer</strong>：想支持旧文件时在打开处加一次 <code>upgradingSwiftMetadata()</code>；不加则行为不变。它若存了快照，要重新生成。</li>
+    <li><strong>发版说明</strong>：能读 macOS 10.12 起、用 Swift 3.0–4.2 编译的框架；快照格式版本升高。</li>
+  </ul>
+</section>
+
+<section id="results">
+  <h2>实测结果</h2>
+  <p>实现后填写。</p>
+</section>
+
+<section id="follow-ups">
+  <h2>后续项</h2>
+  <ul>
+    <li>iOS 10–12.1 的 cache：先把镜像解成单文件就能走同一条路，等有需要再做。</li>
+    <li>Swift 4.1：4.0 与 4.2 之间的小变体，随 iOS 一起做。</li>
+    <li>被剥掉符号的旧框架里遵循的成员名：要跨镜像读协议。</li>
+    <li>依赖镜像也转写，让静态布局引擎能跨镜像算旧框架的字段偏移：要在 MachOKitExtensions 的依赖定位器上开接口。</li>
+  </ul>
+</section>
+
+<section id="log">
+  <h2>决策日志</h2>
+  <details>
+    <summary>8 条，最近一条：每步交给 subagent、第 9–11 步同时做、带验收</summary>
+    <div class="details-body">
+      <div class="table-wrap">
+      <table>
+        <thead><tr><th>日期</th><th>变更</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td class="numeric">2026-12-30</td><td>Created as Draft</td><td>查看系统框架演进时发现 10.14.3 及更早的文件读出 0 个类型且不报错</td></tr>
+          <tr><td class="numeric">2026-12-30</td><td>先做 4.2，再做 3.0–4.0</td><td>4.2 离现行格式最近、内容最多，做完就能和 10.14.4 接上</td></tr>
+          <tr><td class="numeric">2026-12-30</td><td>可选工序：用了带验收、做小实验，没用独立方案对比</td><td>步骤多且能用命令行实测；方向的关键未知由小实验回答</td></tr>
+          <tr><td class="numeric">2026-12-30</td><td>转写成 5.x 布局的等价文件，不在读取时逐处兼容</td><td>逐处兼容要给 5.x 的热路径加判断，3.0 缺父上下文和字段表时每个使用方都要改</td></tr>
+          <tr><td class="numeric">2026-12-30</td><td>只支持 macOS 的单文件</td><td>归档里 macOS 11 之前都是单文件；iOS 的旧镜像在 cache 里，留作后续</td></tr>
+          <tr><td class="numeric">2026-12-30</td><td>没有记录的信息单独登记，不印成「没有」</td><td>否则旧格式的缺口会在演进里变成大批假变化</td></tr>
+          <tr><td class="numeric">2026-12-30</td><td>用户批准，开始实现</td><td>12 步全部做；第 5 步要改的 <code>SystemImages.swift</code> 已随 <code>next</code> 推送</td></tr>
+          <tr><td class="numeric">2026-12-30</td><td>可选工序：每步交给 subagent、第 9–11 步同时做、带验收</td><td>一个会话装不下 12 步；这三步互不依赖</td></tr>
+        </tbody>
+      </table>
+      </div>
+    </div>
+  </details>
+</section>
+
+</main>
+</div>
+</body>
+</html>
