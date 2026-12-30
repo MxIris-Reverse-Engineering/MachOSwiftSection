@@ -12,14 +12,12 @@ extension ABIUnrecordedFacts {
         }
     }
 
-    // When the branch that renames `associatedTypeConstraints` to
-    // `protocolConstraints` and adds `superclasses` is merged, follow the
-    // former here and add `(.superclasses, .superclasses)`.
     private static let correspondences: [(reported: UnrecordedSwiftFacts, recorded: ABIUnrecordedFacts)] = [
         (.conformanceWitnesses, .conformanceWitnesses),
         (.protocolRequirements, .protocolRequirements),
         (.genericRequirements, .genericRequirements),
-        (.associatedTypeConstraints, .protocolConstraints),
+        (.protocolConstraints, .protocolConstraints),
+        (.superclasses, .superclasses),
         (.fieldTypes, .fieldTypes),
         (.enclosingTypes, .enclosingTypes),
         (.virtualMethods, .virtualMethods),
