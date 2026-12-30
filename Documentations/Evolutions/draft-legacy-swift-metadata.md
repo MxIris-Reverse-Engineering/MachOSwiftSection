@@ -213,6 +213,8 @@ public struct UnrecordedSwiftFacts: OptionSet, Sendable, Hashable, Codable {
     public static let fieldTypes: Self
     /// The requirements of protocols.
     public static let protocolRequirements: Self
+    /// The `where` clauses on the associated types of protocols.
+    public static let associatedTypeConstraints: Self
 }
 
 /// Where a file with upgraded Swift metadata came from.
@@ -395,6 +397,7 @@ C3. **检查点：从 10.12 起连成一条线** —— 依赖：步骤 7、9–
 - Swift 4.1：4.0 与 4.2 之间的小变体，随 iOS 一起做。
 - 被剥掉符号的旧框架里遵循的成员名：按见证表槽位和协议要求对应，要跨镜像读协议。
 - 依赖镜像也转写，让静态布局引擎能跨镜像算旧框架的字段偏移：要在 MachOKitExtensions 的依赖定位器上开接口。
+- `ProtocolConformanceDescriptor.witnessTablePattern(in:)` 遇到空引用不返回 `nil`，`dump` 会给没有见证表的遵循印出假地址：与旧布局无关的老问题，另修。
 
 ## 决策日志
 
@@ -414,3 +417,5 @@ C3. **检查点：从 10.12 起连成一条线** —— 依赖：步骤 7、9–
 | 2026-12-30 | 单条记录坏了只丢这一条，登记在来源信息的 `skippedRecords` 里；列表或文件结构坏了才整体报错 | 与库里「一个定义出错只丢它自己」的约定一致，命令行要能说出丢了什么 |
 | 2026-12-30 | 新 UUID 由转写后的内容派生，不由原 UUID 派生 | 测试中发现：同一文件有无依赖镜像时转写内容不同，UUID 却相同，后读的一份拿到前一份的缓存 |
 | 2026-12-30 | 带关联类型的泛型约束，参数序号右移一位再用；见证表的 extra argument 并进 key argument | 编译器写的就是 `ordinal << 1`，原型没有移位会印错参数；5.x 没有 extra argument |
+| 2026-12-30 | 遵循别的镜像里的弹性协议时，弹性见证表也一起转写 | 方法不在见证表里：10.14.3 有 6,161 条遵循、14,026 条见证是这样，只找见证表会静默丢掉 |
+| 2026-12-30 | 关联类型的 `where` 约束另立一类「没有记录」（`associatedTypeConstraints`） | 4.2 与 3.x 的协议记录里都没有，不登记会在演进里显示成新增 |

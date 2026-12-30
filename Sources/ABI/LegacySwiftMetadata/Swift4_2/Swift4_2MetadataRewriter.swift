@@ -79,7 +79,7 @@ struct Swift4_2MetadataRewriter: LegacyMetadataRewriter {
             try image.renameSection("__swift4_\(name)", to: "__swift5_\(name)")
         }
         return LegacyMetadataRewriteResult(
-            unrecordedFacts: contextRewriter.unrecordedFacts.union(conformanceRewriter.unrecordedFacts).union(.methodOverrides),
+            unrecordedFacts: contextRewriter.unrecordedFacts.union(conformanceRewriter.unrecordedFacts).union([.methodOverrides, .associatedTypeConstraints]),
             skippedRecords: skippedRecords.records
         )
     }

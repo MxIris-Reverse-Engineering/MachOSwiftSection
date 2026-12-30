@@ -10,6 +10,6 @@ struct Swift3MetadataRewriter: LegacyMetadataRewriter {
     }
 
     func rewrite() throws -> LegacyMetadataRewriteResult {
-        LegacyMetadataRewriteResult(unrecordedFacts: [.methodOverrides, .genericRequirements, .protocolRequirements], skippedRecords: [])
+        LegacyMetadataRewriteResult(unrecordedFacts: [.methodOverrides, .genericRequirements, .protocolRequirements, .associatedTypeConstraints], skippedRecords: [])
     }
 }

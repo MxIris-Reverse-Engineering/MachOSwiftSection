@@ -415,6 +415,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <span class="token-keyword">public static let</span> genericRequirements: <span class="token-type">Self</span>
     <span class="token-keyword">public static let</span> fieldTypes: <span class="token-type">Self</span>
     <span class="token-keyword">public static let</span> protocolRequirements: <span class="token-type">Self</span>
+    <span class="token-keyword">public static let</span> associatedTypeConstraints: <span class="token-type">Self</span>
 }
 
 <span class="token-comment">/// Where a file with upgraded Swift metadata came from.</span>
@@ -553,7 +554,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>14 条，最近一条：带关联类型的泛型约束，参数序号右移一位再用</summary>
+    <summary>16 条，最近一条：关联类型的 where 约束另立一类「没有记录」</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -573,6 +574,8 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
           <tr><td class="numeric">2026-12-30</td><td>单条记录坏了只丢这一条，登记在 <code>skippedRecords</code> 里；列表或文件结构坏了才整体报错</td><td>与库里「一个定义出错只丢它自己」的约定一致</td></tr>
           <tr><td class="numeric">2026-12-30</td><td>新 UUID 由转写后的内容派生，不由原 UUID 派生</td><td>同一文件有无依赖镜像时转写内容不同，UUID 相同会互相拿到对方的缓存</td></tr>
           <tr><td class="numeric">2026-12-30</td><td>带关联类型的泛型约束，参数序号右移一位再用</td><td>编译器写的就是 <code>ordinal &lt;&lt; 1</code></td></tr>
+          <tr><td class="numeric">2026-12-30</td><td>遵循别的镜像里的弹性协议时，弹性见证表也一起转写</td><td>方法不在见证表里：10.14.3 有 14,026 条见证是这样</td></tr>
+          <tr><td class="numeric">2026-12-30</td><td>关联类型的 <code>where</code> 约束另立一类「没有记录」</td><td>旧的协议记录里没有，不登记会在演进里显示成新增</td></tr>
         </tbody>
       </table>
       </div>
