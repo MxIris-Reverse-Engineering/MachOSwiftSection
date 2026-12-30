@@ -39,6 +39,11 @@ struct SymbolList {
             type & Self.debuggingMask == 0 && type & Self.kindMask == Self.kindInSection
         }
 
+        /// As ``isDefinition``, for a symbol that was moved here too.
+        fileprivate var isDefinitionOrMoved: Bool {
+            type & Self.debuggingMask == 0 && [Self.kindInSection, Self.kindAbsolute].contains(type & Self.kindMask)
+        }
+
         /// Moves a definition to a record written here. No section holds such
         /// a record, and `N_ABS` is the type of a definition in none.
         fileprivate mutating func move(to address: UInt64) {
@@ -105,11 +110,52 @@ struct SymbolList {
         }
     }
 
+    /// The names of the definitions that begin with `prefix`, by where they are
+    /// in the strings.
+    ///
+    /// A linker writes each name once. In a damaged table the names can lie
+    /// within one another, any number of them in one as long as the file; when
+    /// they come to more than all strings, the rest is left out.
+    func definitionNames(withPrefix prefix: [UInt8]) -> [UInt32: String] {
+        var names: [UInt32: String] = [:]
+        var remainingSize = strings.count
+        for entry in entries where entry.isDefinitionOrMoved && names[entry.nameOffset] == nil && hasName(of: entry, prefix: prefix) {
+            let name = strings[Int(entry.nameOffset)...].prefix { $0 != 0 }
+            remainingSize -= name.count
+            guard remainingSize >= 0 else { break }
+            names[entry.nameOffset] = String(decoding: name, as: UTF8.self)
+        }
+        return names
+    }
+
+    /// Gives the definitions other names, by where the ones they have are in
+    /// the strings. Those stay, for whatever else has them.
+    mutating func rename(_ newNames: [UInt32: String]) {
+        var newNameOffsets: [UInt32: UInt32] = [:]
+        for index in entries.indices where entries[index].isDefinitionOrMoved {
+            let nameOffset = entries[index].nameOffset
+            guard let newName = newNames[nameOffset] else { continue }
+            if let newNameOffset = newNameOffsets[nameOffset] {
+                entries[index].nameOffset = newNameOffset
+            } else {
+                entries[index].nameOffset = append(newName)
+                newNameOffsets[nameOffset] = entries[index].nameOffset
+            }
+            isChanged = true
+        }
+    }
+
     /// Adds a symbol for a record written here.
     mutating func add(_ name: String, at address: UInt64, isExternal: Bool) {
-        // Strings too long for an offset are too long to be appended.
-        entries.append(Entry(nameOffset: UInt32(clamping: strings.count), address: address, isExternal: isExternal))
-        strings += Array(name.utf8) + [0]
+        entries.append(Entry(nameOffset: append(name), address: address, isExternal: isExternal))
         isChanged = true
+    }
+
+    /// Adds a name to the strings and says where it is.
+    private mutating func append(_ name: String) -> UInt32 {
+        // Strings too long for an offset are too long to be appended.
+        let nameOffset = UInt32(clamping: strings.count)
+        strings += Array(name.utf8) + [0]
+        return nameOffset
     }
 }

@@ -110,6 +110,32 @@ struct RelationshipGraphTests {
         #expect(graph.types(named: "").isEmpty)
     }
 
+    /// What a file is bound to for another image's class, by the compiler that
+    /// wrote the file.
+    @Test("the symbol of a class leads to its mangled name, whichever compiler wrote it", arguments: [
+        ("_$s5Other4BaseCN", "5Other4BaseC"),
+        ("_$s5Other4BaseCMs", "5Other4BaseC"),
+        ("_$S5Other4BaseCN", "5Other4BaseC"),
+        ("__T05Other4BaseCN", "5Other4BaseC"),
+        ("__TMC5Other4Base", "5Other4BaseC"),
+        // Spelled in another way since.
+        ("__TMC7Drawing11DrawingView", "7Drawing0A4ViewC"),
+        ("__T0s10DictionaryV5OtherE4BaseCN", "SD5OtherE4BaseC"),
+        ("_TtC5Other4Base", nil),
+        ("__T05Other5PointVN", nil),
+        ("__TMV5Other5Point", nil),
+    ] as [(String, String?)])
+    func classSymbols(symbol: String, mangledName: String?) {
+        #expect(RelationshipGraph.mangledName(ofClassSymbol: symbol) == mangledName)
+    }
+
+    @Test("every symbol a class is looked for by leads back to it")
+    func symbolsOfOneClass() {
+        let symbols = RelationshipGraph.classSymbols(ofClassNamed: "5Other4BaseC")
+        #expect(symbols.contains("__T05Other4BaseCN"))
+        #expect(symbols.allSatisfy { RelationshipGraph.mangledName(ofClassSymbol: $0) == "5Other4BaseC" })
+    }
+
     @Test("a qualified name finds a Swift type, and an @objc protocol by its Objective-C side", arguments: Reader.allCases)
     func typesByQualifiedName(reader: Reader) async throws {
         let graph = try await TypeRelationshipsFixture.graph(readBy: reader)

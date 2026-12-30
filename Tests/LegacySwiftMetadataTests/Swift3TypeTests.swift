@@ -296,9 +296,7 @@ struct Swift3TypeTests {
         ))
         #expect(try library.typeNames == ["Drawing.Point"])
         #expect(library.source.skippedRecords.isEmpty)
-        // By its name: the index of what is at an address has no name of the
-        // time.
-        #expect(try library.machOFile.resolveOffset(at: library.machOFile.symbolAddress("_" + symbolName)) == library.types[0].contextDescriptorWrapper.contextDescriptor.offset)
+        #expect(library.symbolNames(at: library.types[0].contextDescriptorWrapper.contextDescriptor.offset) == ["_$s7Drawing5PointVMn"])
     }
 
     @Test("A type found in every way is listed once")

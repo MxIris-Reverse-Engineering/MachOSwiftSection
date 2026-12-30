@@ -160,15 +160,18 @@ package enum NodeTypeNaming {
     /// runtime name (`_TtC7SwiftUI3Foo`, or the `$s…` spelling a nested or
     /// generic context gets), or — what a file's category on another
     /// image's Swift class is bound to — its class metadata symbol
-    /// (`_$s7SwiftUI3FooCN`, `_$S…` from a Swift 4.2 compiler). `nil` for a
-    /// plain ObjC class name, without invoking the demangler. The tree is
-    /// transient.
+    /// (`_$s7SwiftUI3FooCN`, `_$S…` from a Swift 4.2 compiler, `__T0…CN` from
+    /// a 4.0 one and `__TMC…` from one of Swift 3). `nil` for a plain ObjC
+    /// class name, without invoking the demangler. The tree is transient.
     package static func swiftClassNode(fromRuntimeName runtimeName: String) -> Node? {
-        guard runtimeName.hasPrefix("_Tt") || runtimeName.isSwiftSymbol else { return nil }
+        // The demangler knows these two without the underscore a file has in
+        // front of every symbol.
+        let isOldClassSymbol = runtimeName.hasPrefix("__TMC") || runtimeName.hasPrefix("__T0") && runtimeName.hasSuffix("CN")
+        guard isOldClassSymbol || runtimeName.hasPrefix("_Tt") || runtimeName.isSwiftSymbol else { return nil }
         // The demangler wraps the result in `.global`; the callers want the
         // bare nominal class node (the same shape
         // `SymbolicDemangler.demangleContext` produces on the descriptor side).
-        return (try? demangleAsNodeTransient(runtimeName))?.first(of: .class)
+        return (try? demangleAsNodeTransient(isOldClassSymbol ? String(runtimeName.dropFirst()) : runtimeName))?.first(of: .class)
     }
 
     private static func qualifiedName(ofNominal node: Node, distinguishesPrivateDeclarations: Bool) -> String? {
