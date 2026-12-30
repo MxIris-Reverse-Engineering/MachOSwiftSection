@@ -30,6 +30,8 @@ public struct UpgradedSwiftMetadataSource: Sendable, Hashable {
     public let url: URL
     public let layoutVersion: SwiftMetadataLayoutVersion
     public let unrecordedFacts: UnrecordedSwiftFacts
+    /// The records left out of the rewritten file because they cannot be read.
+    public let skippedRecords: [SkippedSwiftMetadataRecord]
 }
 
 public enum SwiftMetadataUpgradeError: Error, LocalizedError, Sendable, Equatable {
@@ -81,7 +83,17 @@ extension MachOFile {
     /// that nothing cached for one is taken for the other. It is in memory only:
     /// its `url` is `nil`, and ``upgradedSwiftMetadataSource`` has the
     /// original's.
+    ///
+    /// A single record that is damaged costs that record, not the file: it is
+    /// left out and named in ``UpgradedSwiftMetadataSource/skippedRecords``.
+    /// This throws when a list of records, or the file around them, is.
     public func upgradingSwiftMetadata() throws -> MachOFile {
+        try upgradingSwiftMetadata(dependencies: NoLegacyDependencies())
+    }
+
+    /// As ``upgradingSwiftMetadata()``, asking `dependencies` for what other
+    /// images' records say.
+    func upgradingSwiftMetadata(dependencies: any LegacyDependencyProvider) throws -> MachOFile {
         guard upgradedSwiftMetadataSource == nil, let layoutVersion = try swiftMetadataLayoutVersion, layoutVersion != .v5_0 else {
             return self
         }
@@ -97,13 +109,14 @@ extension MachOFile {
 
         do {
             let image = try LegacyImage(self)
-            let unrecordedFacts = try rewriterType.init(image: image).rewrite()
+            let result = try rewriterType.init(image: image, dependencies: dependencies).rewrite()
             let upgradedFile = try image.makeMachOFile()
             UpgradedSwiftMetadataSourceStore.setSource(
                 UpgradedSwiftMetadataSource(
                     url: url ?? URL(fileURLWithPath: imagePath),
                     layoutVersion: layoutVersion,
-                    unrecordedFacts: unrecordedFacts
+                    unrecordedFacts: result.unrecordedFacts,
+                    skippedRecords: result.skippedRecords
                 ),
                 of: upgradedFile
             )

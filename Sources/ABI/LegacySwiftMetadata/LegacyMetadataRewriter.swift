@@ -3,12 +3,18 @@
 ///
 /// A rewriter appends the new records and points the lists at them; the
 /// sections get their `__swift5_*` names last, when everything they list is in
-/// the new layout. What the old layout has no place for it leaves out and
-/// names in the facts it returns.
+/// the new layout. What the old layout has no place for, and the records it
+/// cannot read, it leaves out and names in its result. It throws when a list
+/// itself is damaged, or the image cannot take the new records.
 protocol LegacyMetadataRewriter {
-    init(image: LegacyImage)
+    init(image: LegacyImage, dependencies: any LegacyDependencyProvider)
 
-    func rewrite() throws -> UnrecordedSwiftFacts
+    func rewrite() throws -> LegacyMetadataRewriteResult
+}
+
+struct LegacyMetadataRewriteResult {
+    var unrecordedFacts: UnrecordedSwiftFacts
+    var skippedRecords: [SkippedSwiftMetadataRecord]
 }
 
 extension SwiftMetadataLayoutVersion {

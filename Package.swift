@@ -594,7 +594,10 @@ extension Target {
         dependencies: [
             .product(.MachOKit),
             .product(.MachOBase),
+            .product(.Demangling),
+            .product(name: "SwiftStdlibToolbox", package: "FrameworkToolbox"),
             .product(name: "FoundationToolbox", package: "FrameworkToolbox"),
+            .target(.MachOSwiftSection),
         ],
         path: "Sources/ABI/LegacySwiftMetadata",
     )
@@ -1212,9 +1215,12 @@ extension Target {
         name: "LegacySwiftMetadataTests",
         dependencies: [
             .target(.LegacySwiftMetadata),
+            .target(.MachOSwiftSection),
+            .target(.SwiftInspection),
             .target(.SwiftSectionFixtureSupport),
             .product(.MachOKit),
             .product(.MachOBase),
+            .product(.Demangling),
         ],
         swiftSettings: testSettings,
     )

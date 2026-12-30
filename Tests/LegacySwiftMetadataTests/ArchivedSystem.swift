@@ -40,3 +40,28 @@ struct ArchivedSystem {
         try machOFile(installedAt: "/System/Library/PrivateFrameworks/Swift/libswiftCore.dylib", "/usr/lib/swift/libswiftCore.dylib")
     }
 }
+
+extension ArchivedSystem {
+    /// Every Mach-O file of the system with an x86_64 slice that has a section
+    /// called `sectionName`, by its install path.
+    func machOFiles(withSection sectionName: String) throws -> [(installPath: String, machOFile: MachOFile)] {
+        let rootURL = URL(fileURLWithPath: rootPath, isDirectory: true)
+        let enumerator = try #require(FileManager.default.enumerator(at: rootURL, includingPropertiesForKeys: [.isRegularFileKey]))
+        var machOFiles: [(installPath: String, machOFile: MachOFile)] = []
+        // Links are not followed, so each file comes up once.
+        while let url = enumerator.nextObject() as? URL {
+            guard try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true,
+                  let file = try? File.loadFromFile(url: url)
+            else { continue }
+            let slices: [MachOFile] = switch file {
+            case .machO(let machOFile): [machOFile]
+            case .fat(let fatFile): (try? fatFile.machOFiles()) ?? []
+            }
+            guard let machOFile = slices.first(where: { $0.header.cpuType == .x86_64 }),
+                  machOFile.sections.contains(where: { $0.sectionName == sectionName })
+            else { continue }
+            machOFiles.append((String(url.path.dropFirst(rootPath.count)), machOFile))
+        }
+        return machOFiles.sorted { $0.installPath < $1.installPath }
+    }
+}

@@ -5,11 +5,11 @@
 struct Swift3MetadataRewriter: LegacyMetadataRewriter {
     let image: LegacyImage
 
-    init(image: LegacyImage) {
+    init(image: LegacyImage, dependencies: any LegacyDependencyProvider) {
         self.image = image
     }
 
-    func rewrite() throws -> UnrecordedSwiftFacts {
-        [.methodOverrides, .genericRequirements, .protocolRequirements]
+    func rewrite() throws -> LegacyMetadataRewriteResult {
+        LegacyMetadataRewriteResult(unrecordedFacts: [.methodOverrides, .genericRequirements, .protocolRequirements], skippedRecords: [])
     }
 }
