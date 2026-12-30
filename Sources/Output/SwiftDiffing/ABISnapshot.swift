@@ -36,6 +36,12 @@ public struct ABISnapshot: Codable, Equatable, Sendable {
     /// removal (evolution proposal `evolution-unobservable-presence`).
     public var hasLocalSwiftSymbols: Bool
 
+    /// What the Swift metadata this snapshot was frozen from has no place
+    /// for; empty for the layout of Swift 5.0 and later. A comparison does not
+    /// take what such a version leaves out for a change (evolution proposal
+    /// `legacy-swift-metadata`).
+    public var unrecordedFacts: ABIUnrecordedFacts
+
     public init(
         types: [ContainerSnapshot] = [],
         protocols: [ContainerSnapshot] = [],
@@ -45,7 +51,8 @@ public struct ABISnapshot: Codable, Equatable, Sendable {
         conformanceExtensions: [ContainerSnapshot] = [],
         globalVariables: [MemberRecord] = [],
         globalFunctions: [MemberRecord] = [],
-        hasLocalSwiftSymbols: Bool = true
+        hasLocalSwiftSymbols: Bool = true,
+        unrecordedFacts: ABIUnrecordedFacts = []
     ) {
         self.types = types
         self.protocols = protocols
@@ -56,6 +63,7 @@ public struct ABISnapshot: Codable, Equatable, Sendable {
         self.globalVariables = globalVariables
         self.globalFunctions = globalFunctions
         self.hasLocalSwiftSymbols = hasLocalSwiftSymbols
+        self.unrecordedFacts = unrecordedFacts
     }
 }
 
@@ -80,6 +88,10 @@ public struct ContainerSnapshot: Codable, Equatable, Sendable {
     /// printed; `nil` for unconstrained containers.
     public var whereClauseText: String?
     public var members: [MemberRecord]
+    /// `true` for a type that has stored properties or enum cases the image
+    /// says nothing about but their number, as metadata from before Swift 5.0
+    /// can; `nil` for every other container.
+    public var hasUnrecordedFields: Bool?
 
     public init(
         key: ABIKey,
@@ -87,7 +99,8 @@ public struct ContainerSnapshot: Codable, Equatable, Sendable {
         kind: ContainerKind,
         conformedProtocolName: String? = nil,
         whereClauseText: String? = nil,
-        members: [MemberRecord]
+        members: [MemberRecord],
+        hasUnrecordedFields: Bool? = nil
     ) {
         self.key = key
         self.name = name
@@ -95,5 +108,6 @@ public struct ContainerSnapshot: Codable, Equatable, Sendable {
         self.conformedProtocolName = conformedProtocolName
         self.whereClauseText = whereClauseText
         self.members = members
+        self.hasUnrecordedFields = hasUnrecordedFields
     }
 }

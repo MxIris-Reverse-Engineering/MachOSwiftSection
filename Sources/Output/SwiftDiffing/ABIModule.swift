@@ -64,6 +64,20 @@ public struct ABIModule {
     /// since only the image's symbol index can answer.
     public let memberExportVerdict: ((_ symbolNames: [String]) -> Bool?)?
 
+    /// Whether the image names a member by its method descriptors alone, asked
+    /// with the member's symbol names and frozen into
+    /// ``MemberRecord/isNamedOnlyByMethodDescriptor``: none of them is a symbol
+    /// of the image, and each stands in for the `Tq` symbol of an entry of the
+    /// class's method table. Asked of members with a method descriptor only.
+    /// `nil` answers no.
+    public let isNamedOnlyByMethodDescriptor: ((_ symbolNames: [String]) -> Bool)?
+
+    // MARK: Metadata facts (evolution proposal `legacy-swift-metadata`)
+
+    /// What the image's Swift metadata has no place for — frozen into
+    /// ``ABISnapshot/unrecordedFacts``.
+    public let unrecordedFacts: ABIUnrecordedFacts
+
     public init(
         rootTypeDefinitions: OrderedDictionary<TypeName, TypeDefinition> = [:],
         allTypeDefinitions: OrderedDictionary<TypeName, TypeDefinition> = [:],
@@ -76,7 +90,9 @@ public struct ABIModule {
         globalVariableDefinitions: [VariableDefinition] = [],
         globalFunctionDefinitions: [FunctionDefinition] = [],
         hasLocalSwiftSymbols: Bool = true,
-        memberExportVerdict: ((_ symbolNames: [String]) -> Bool?)? = nil
+        memberExportVerdict: ((_ symbolNames: [String]) -> Bool?)? = nil,
+        isNamedOnlyByMethodDescriptor: ((_ symbolNames: [String]) -> Bool)? = nil,
+        unrecordedFacts: ABIUnrecordedFacts = []
     ) {
         self.rootTypeDefinitions = rootTypeDefinitions
         self.allTypeDefinitions = allTypeDefinitions
@@ -90,5 +106,7 @@ public struct ABIModule {
         self.globalFunctionDefinitions = globalFunctionDefinitions
         self.hasLocalSwiftSymbols = hasLocalSwiftSymbols
         self.memberExportVerdict = memberExportVerdict
+        self.isNamedOnlyByMethodDescriptor = isNamedOnlyByMethodDescriptor
+        self.unrecordedFacts = unrecordedFacts
     }
 }

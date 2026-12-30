@@ -1,0 +1,508 @@
+import Foundation
+@testable import SwiftDiffing
+import Testing
+
+// MARK: - Versions whose metadata has no place for a fact
+//
+// Evolution proposal `legacy-swift-metadata`: the metadata of Swift 3.0 to 4.2
+// leaves out facts later layouts record. What such a version does not show is
+// no change. Driven with hand-built snapshots, like the suites for versions
+// without local Swift symbols, so each rule is pinned without a Mach-O.
+
+private func member(
+    _ identity: String,
+    payload: String? = nil,
+    kind: MemberKind = .function,
+    isNamedOnlyByMethodDescriptor: Bool? = nil,
+    hasUnrecordedType: Bool? = nil
+) -> MemberRecord {
+    MemberRecord(
+        identityKey: .printed(identity),
+        payloadKey: .printed(payload ?? identity),
+        kind: kind,
+        signature: identity,
+        isExported: true,
+        isNamedOnlyByMethodDescriptor: isNamedOnlyByMethodDescriptor,
+        hasUnrecordedType: hasUnrecordedType
+    )
+}
+
+private func container(_ name: String, kind: ContainerKind = .type, members: [MemberRecord] = [], hasUnrecordedFields: Bool? = nil) -> ContainerSnapshot {
+    ContainerSnapshot(key: .printed(name), name: name, kind: kind, members: members, hasUnrecordedFields: hasUnrecordedFields)
+}
+
+/// A type by the mangling of its name, as the freeze keys one.
+private func typeContainer(_ mangledName: String, members: [MemberRecord] = []) -> ContainerSnapshot {
+    ContainerSnapshot(key: .mangled(mangledName), name: mangledName, kind: .type, members: members)
+}
+
+/// An extension of a struct, keyed as the freeze keys one.
+private func extensionContainer(
+    of mangledTypeName: String,
+    protocolName: String? = nil,
+    whereClause: String? = nil,
+    members: [MemberRecord] = []
+) -> ContainerSnapshot {
+    ContainerSnapshot(
+        key: ABIDiffer.extensionContainerKey(
+            kindToken: "struct",
+            targetSortKey: ABIKey.mangled(mangledTypeName).sortKey,
+            protocolSortKey: protocolName.map { ABIKey.mangled($0).sortKey },
+            whereSortKey: whereClause.map { ABIKey.printed($0).sortKey },
+            isRetroactive: false
+        ),
+        name: [mangledTypeName, protocolName, whereClause].compactMap { $0 }.joined(separator: " "),
+        kind: protocolName == nil ? .typeExtension : .conformanceExtension,
+        members: members
+    )
+}
+
+private func evolution(_ snapshots: [ABISnapshot]) throws -> ABIEvolution {
+    try ABIEvolutionBuilder().evolution(
+        of: snapshots.map { ABISnapshotDocument(snapshot: $0) },
+        labels: snapshots.indices.map { "\($0 + 1).0" }
+    )
+}
+
+/// The two-sided diff, checked against the evolution over the same two
+/// versions: the same changes, and the same things left unobservable.
+private func checkedDiff(old: ABISnapshot, new: ABISnapshot, sourceLocation: SourceLocation = #_sourceLocation) throws -> ABIDiff {
+    let diff = ABIDiffer().diff(old: old, new: new)
+    let lineages = try evolution([old, new]).allContainerLineages
+    let containerChanges = diff.types + diff.protocols + diff.typeExtensions + diff.protocolExtensions + diff.typeAliasExtensions + diff.conformanceExtensions
+
+    let changedContainers = containerChanges.filter { $0.status != .modified }.map { "\($0.key.sortKey) \($0.status)" }
+    let containersWithEvents = lineages.flatMap { lineage in lineage.events.map { "\(lineage.key.sortKey) \($0.status)" } }
+    #expect(changedContainers.sorted() == containersWithEvents.sorted(), sourceLocation: sourceLocation)
+
+    let changedMembers = containerChanges.flatMap { change in change.memberChanges.map { "\(change.key.sortKey) \($0.key.sortKey) \($0.status)" } }
+    let membersWithEvents = lineages.flatMap { lineage in
+        lineage.memberLineages.flatMap { memberLineage in memberLineage.events.map { "\(lineage.key.sortKey) \(memberLineage.key.sortKey) \($0.status)" } }
+    }
+    #expect(changedMembers.sorted() == membersWithEvents.sorted(), sourceLocation: sourceLocation)
+
+    let unobservableKeys = (diff.unobservableDeclarations ?? []).map(\.key.sortKey)
+    let unobservableLineageKeys = lineages.filter { $0.presenceStates?.contains(.unobservable) == true }.map(\.key.sortKey)
+        + lineages.flatMap(\.memberLineages).filter { $0.presenceStates?.contains(.unobservable) == true }.map(\.key.sortKey)
+    #expect(unobservableKeys.sorted() == unobservableLineageKeys.sorted(), sourceLocation: sourceLocation)
+    return diff
+}
+
+private func signatures(_ diff: ABIDiff) -> [String] {
+    (diff.unobservableDeclarations ?? []).map(\.signature)
+}
+
+@Suite("A side that does not record a fact")
+struct ABIUnrecordedFactsDiffTests {
+    // MARK: Members of a container both sides have
+
+    /// `kind` is the container the fact is about, `gained` what only the
+    /// later version shows of it.
+    @Test("What a container's members are is no change where a version does not record it", arguments: [
+        (.conformanceWitnesses, .conformanceExtension, [member("encode"), member("Element", kind: .associatedTypeWitness)]),
+        (.protocolRequirements, .protocol, [member("draw"), member("Body", kind: .associatedType), member("pwtslot:8", kind: .protocolRequirement)]),
+        (.virtualMethods, .type, [member("resume", isNamedOnlyByMethodDescriptor: true)]),
+        (.methodOverrides, .type, [member("resume", isNamedOnlyByMethodDescriptor: true)]),
+    ] as [(ABIUnrecordedFacts, ContainerKind, [MemberRecord])])
+    func unrecordedMembers(unrecordedFacts: ABIUnrecordedFacts, kind: ContainerKind, gained: [MemberRecord]) throws {
+        func snapshot(_ members: [MemberRecord], _ unrecordedFacts: ABIUnrecordedFacts = []) -> ABISnapshot {
+            let containers = [container("Subject", kind: kind, members: members)]
+            return switch kind {
+            case .conformanceExtension: ABISnapshot(conformanceExtensions: containers, unrecordedFacts: unrecordedFacts)
+            case .protocol: ABISnapshot(protocols: containers, unrecordedFacts: unrecordedFacts)
+            default: ABISnapshot(types: containers, unrecordedFacts: unrecordedFacts)
+            }
+        }
+        // Seen in the old version, the change of its payload is one.
+        let old = member("known", payload: "1", kind: .variable)
+        let new = member("known", payload: "2", kind: .variable)
+
+        let gainedDiff = try checkedDiff(old: snapshot([old], unrecordedFacts), new: snapshot([new] + gained))
+        let changes = (gainedDiff.types + gainedDiff.protocols + gainedDiff.conformanceExtensions).flatMap(\.memberChanges)
+        #expect(changes.map(\.key) == [.printed("known")])
+        #expect(changes.map(\.status) == [.modified])
+        #expect(Set(signatures(gainedDiff)) == Set(gained.map(\.signature)))
+        #expect(gainedDiff.unobservableDeclarations?.allSatisfy { $0.side == .old && $0.unrecordedFacts == unrecordedFacts } == true)
+
+        let lostDiff = try checkedDiff(old: snapshot([old] + gained), new: snapshot([old], unrecordedFacts))
+        #expect(lostDiff.isEmpty)
+        #expect(!lostDiff.hasBreakingChange)
+
+        let recordedDiff = try checkedDiff(old: snapshot([old]), new: snapshot([new] + gained))
+        #expect((recordedDiff.types + recordedDiff.protocols + recordedDiff.conformanceExtensions).flatMap(\.memberChanges).count == 1 + gained.count)
+        #expect(recordedDiff.unobservableDeclarations == nil)
+    }
+
+    @Test("A fact costs only the containers it is about their members")
+    func factsOfOtherContainers() throws {
+        let everyMemberFact: ABIUnrecordedFacts = [.conformanceWitnesses, .protocolRequirements, .virtualMethods, .methodOverrides]
+        let diff = try checkedDiff(
+            old: ABISnapshot(types: [container("Canvas")], typeExtensions: [container("Swift.Int", kind: .typeExtension)], unrecordedFacts: everyMemberFact),
+            new: ABISnapshot(
+                types: [container("Canvas", members: [member("resume")])],
+                typeExtensions: [container("Swift.Int", kind: .typeExtension, members: [member("scale")])]
+            )
+        )
+        #expect(diff.types.flatMap(\.memberChanges).map(\.status) == [.added])
+        #expect(diff.typeExtensions.flatMap(\.memberChanges).map(\.status) == [.added])
+    }
+
+    @Test("A conformance itself is recorded, so its coming and going is a change")
+    func conformancesStayObservable() throws {
+        let diff = try checkedDiff(
+            old: ABISnapshot(unrecordedFacts: [.conformanceWitnesses]),
+            new: ABISnapshot(conformanceExtensions: [container("Canvas: Equatable", kind: .conformanceExtension, members: [member("equals")])])
+        )
+        #expect(diff.conformanceExtensions.map(\.status) == [.added])
+    }
+
+    @Test("Facts no record holds change nothing", arguments: [ABIUnrecordedFacts.protocolConstraints, .superclasses])
+    func factsNoRecordHolds(unrecordedFacts: ABIUnrecordedFacts) throws {
+        let old = ABISnapshot(
+            protocols: [container("Shape", kind: .protocol)],
+            typeExtensions: [extensionContainer(of: "7Drawing5StoreV", whereClause: "A: P")]
+        )
+        let new = ABISnapshot(
+            protocols: [container("Shape", kind: .protocol, members: [member("draw")])],
+            typeExtensions: [extensionContainer(of: "7Drawing5StoreV", whereClause: "A: Q")]
+        )
+        var oldWithoutFacts = old
+        oldWithoutFacts.unrecordedFacts = unrecordedFacts
+        let diff = try checkedDiff(old: oldWithoutFacts, new: new)
+        let recordedDiff = try checkedDiff(old: old, new: new)
+        #expect(diff.protocols == recordedDiff.protocols)
+        #expect(diff.typeExtensions == recordedDiff.typeExtensions)
+        #expect(diff.typeExtensions.map(\.status).count == 2)
+        #expect(unrecordedFacts.missingFromComparisons == nil)
+        #expect(ABIDiffReporter().report(diff) == ABIDiffReporter().report(recordedDiff))
+    }
+
+    // MARK: Fields
+
+    @Test("A type that is not recorded is not compared, and those beside it are")
+    func fieldsWithoutTypes() throws {
+        let old = ABISnapshot(types: [container("Canvas", members: [
+            member("field:origin", payload: "suffix", kind: .field, hasUnrecordedType: true),
+            member("field:size", payload: "Int", kind: .field),
+            member("field:retired", payload: "suffix", kind: .field, hasUnrecordedType: true),
+        ])], unrecordedFacts: [.fieldTypes])
+        let new = ABISnapshot(types: [container("Canvas", members: [
+            member("field:origin", payload: "Point", kind: .field),
+            member("field:size", payload: "Double", kind: .field),
+            member("field:fresh", payload: "Int", kind: .field),
+        ])])
+        let diff = try checkedDiff(old: old, new: new)
+        // The names are recorded, so a field that is gone is gone.
+        #expect(diff.types.flatMap(\.memberChanges).map { "\($0.key.sortKey) \($0.status)" } == [
+            "1:field:fresh added", "1:field:retired removed", "1:field:size modified",
+        ])
+        #expect(diff.unobservableDeclarations == nil)
+    }
+
+    @Test("A case without its payload's type is compared by its tag alone", arguments: [
+        ("tag:0|Point", false),
+        ("tag:0|indirect|Point", false),
+        ("tag:1|Point", true),
+    ])
+    func casesWithoutPayloadTypes(newPayload: String, isChange: Bool) throws {
+        let old = ABISnapshot(types: [container("Shape", members: [
+            member("case:circle", payload: "tag:0| with unmangled suffix \"\"", kind: .enumCase, hasUnrecordedType: true),
+        ])], unrecordedFacts: [.fieldTypes])
+        let diff = try checkedDiff(old: old, new: ABISnapshot(types: [container("Shape", members: [
+            member("case:circle", payload: newPayload, kind: .enumCase),
+        ])]))
+        #expect(diff.isEmpty == !isChange)
+    }
+
+    @Test("The fields of a type that lists none are not observable, those of its neighbour are")
+    func typesWithoutFields() throws {
+        let diff = try checkedDiff(
+            old: ABISnapshot(types: [container("Vector", hasUnrecordedFields: true), container("Point")], unrecordedFacts: [.fieldTypes]),
+            new: ABISnapshot(types: [
+                container("Vector", members: [member("field:x", kind: .field), member("case:zero", kind: .enumCase), member("length")]),
+                container("Point", members: [member("field:x", kind: .field)]),
+            ])
+        )
+        #expect(diff.types.flatMap(\.memberChanges).map(\.key) == [.printed("field:x"), .printed("length")])
+        #expect(diff.types.map(\.name) == ["Point", "Vector"])
+        #expect(Set(signatures(diff)) == ["field:x", "case:zero"])
+    }
+
+    // MARK: `where` clauses
+
+    @Test("An extension that differs in its where clause alone is one extension, compared as such")
+    func extensionsWithoutClauses() throws {
+        let old = ABISnapshot(typeExtensions: [extensionContainer(of: "7Drawing5StoreV", members: [member("first"), member("retired")])])
+        let new = ABISnapshot(typeExtensions: [extensionContainer(of: "7Drawing5StoreV", whereClause: "A: P", members: [member("first"), member("fresh")])])
+        var oldWithoutClauses = old
+        oldWithoutClauses.unrecordedFacts = [.genericRequirements]
+
+        let diff = try checkedDiff(old: oldWithoutClauses, new: new)
+        #expect(diff.typeExtensions.map(\.status) == [.modified])
+        #expect(diff.typeExtensions.flatMap(\.memberChanges).map { "\($0.key.sortKey) \($0.status)" } == ["1:fresh added", "1:retired removed"])
+
+        #expect(try checkedDiff(old: old, new: new).typeExtensions.count == 2)
+    }
+
+    /// `extension Array where Element == Int { struct Cursor {} }`, and
+    /// without its clause.
+    @Test("A type declared in a constrained extension is the same without the clause, and its conformances with it")
+    func typesInExtensionsWithoutClauses() throws {
+        let constrainedCursor = "Sa7DrawingSiRszlE6CursorV", cursor = "Sa7DrawingE6CursorV"
+        let old = ABISnapshot(
+            types: [typeContainer(cursor), typeContainer("7Drawing5StoreV")],
+            conformanceExtensions: [extensionContainer(of: cursor, protocolName: "SQ", members: [member("equals")])]
+        )
+        let new = ABISnapshot(
+            types: [typeContainer(constrainedCursor)],
+            conformanceExtensions: [extensionContainer(of: constrainedCursor, protocolName: "SQ", members: [member("equals")])]
+        )
+        var oldWithoutClauses = old
+        oldWithoutClauses.unrecordedFacts = [.genericRequirements]
+
+        let diff = try checkedDiff(old: oldWithoutClauses, new: new)
+        #expect(diff.types.map(\.key) == [.mangled("7Drawing5StoreV")])
+        #expect(diff.conformanceExtensions.isEmpty)
+        #expect(diff.unobservableDeclarations == nil)
+
+        let recordedDiff = try checkedDiff(old: old, new: new)
+        #expect(recordedDiff.types.count == 3)
+        #expect(recordedDiff.conformanceExtensions.count == 2)
+    }
+
+    @Test("Several extensions that differ in the clause alone cannot be told apart, and none is reported gone")
+    func ambiguousExtensionsWithoutClauses() throws {
+        let diff = try checkedDiff(
+            old: ABISnapshot(typeExtensions: [extensionContainer(of: "7Drawing5StoreV")], unrecordedFacts: [.genericRequirements]),
+            new: ABISnapshot(typeExtensions: [
+                extensionContainer(of: "7Drawing5StoreV", whereClause: "A: P"),
+                extensionContainer(of: "7Drawing5StoreV", whereClause: "A: Q"),
+                extensionContainer(of: "7Drawing5PointV"),
+            ])
+        )
+        #expect(diff.typeExtensions.map(\.name) == ["7Drawing5PointV"])
+        #expect(diff.unobservableDeclarations?.map(\.side) == [.new, .old, .old])
+    }
+
+    // MARK: Private types without surroundings
+
+    /// `Tea.(CodingKeys in $1a2b3c)`, and `Tea.Seal.(CodingKeys in _0123…)`.
+    private static let codingKeysByPosition = "3Tea10CodingKeys7$1a2b3cLLO"
+    private static let codingKeysOfSeal = "3Tea4SealV10CodingKeys33_0123456789ABCDEF0123456789ABCDEFLLO"
+
+    @Test("A private type named by its position may be any type of its name, and its conformances go with it", arguments: [true, false])
+    func typesNamedByPosition(isInOldVersion: Bool) throws {
+        let unplaced = ABISnapshot(
+            types: [typeContainer(Self.codingKeysByPosition, members: [member("case:name", kind: .enumCase)])],
+            conformanceExtensions: [extensionContainer(of: Self.codingKeysByPosition, protocolName: "SQ", members: [member("equals")])],
+            unrecordedFacts: [.enclosingTypes]
+        )
+        let placed = ABISnapshot(
+            types: [typeContainer(Self.codingKeysOfSeal, members: [member("case:name", kind: .enumCase)])],
+            conformanceExtensions: [extensionContainer(of: Self.codingKeysOfSeal, protocolName: "SQ", members: [member("equals")])]
+        )
+        let diff = try checkedDiff(old: isInOldVersion ? unplaced : placed, new: isInOldVersion ? placed : unplaced)
+        #expect(diff.isEmpty)
+        #expect(Set(diff.unobservableDeclarations?.map(\.key) ?? []) == [.mangled(Self.codingKeysByPosition), .mangled(Self.codingKeysOfSeal)])
+        #expect(diff.unobservableDeclarations?.allSatisfy { $0.unrecordedFacts == .enclosingTypes } == true)
+    }
+
+    @Test("Without a type of its module, name and kind, a type named by its position is a change", arguments: [
+        "3Tea4SealV",
+        // Of another module, of another name and of another kind.
+        "3Pot4SealV10CodingKeys33_0123456789ABCDEF0123456789ABCDEFLLO",
+        "3Tea4SealV12CodingValues33_0123456789ABCDEF0123456789ABCDEFLLO",
+        "3Tea4SealV10CodingKeys33_0123456789ABCDEF0123456789ABCDEFLLV",
+    ])
+    func typesNamedByPositionWithoutCounterparts(otherType: String) throws {
+        let diff = try checkedDiff(
+            old: ABISnapshot(
+                types: [typeContainer(Self.codingKeysByPosition)],
+                conformanceExtensions: [extensionContainer(of: Self.codingKeysByPosition, protocolName: "SQ")],
+                unrecordedFacts: [.enclosingTypes]
+            ),
+            new: ABISnapshot(types: [typeContainer(otherType)])
+        )
+        #expect(Set(diff.types.map(\.status)) == [.added, .removed])
+        #expect(diff.conformanceExtensions.map(\.status) == [.removed])
+        #expect(diff.unobservableDeclarations == nil)
+    }
+
+    @Test("Where every version records what its types are declared in, a type named by its position is compared as before")
+    func positionNamesOfRecordedTypes() throws {
+        let diff = try checkedDiff(old: ABISnapshot(types: [typeContainer(Self.codingKeysByPosition)]), new: ABISnapshot(types: [typeContainer(Self.codingKeysOfSeal)]))
+        #expect(Set(diff.types.map(\.status)) == [.added, .removed])
+        #expect(diff.unobservableDeclarations == nil)
+    }
+
+    // MARK: Reports
+
+    @Test("The diff report says what a side does not record, and of each thing it cannot show why")
+    func report() throws {
+        let old = ABISnapshot(
+            types: [container("Vector", hasUnrecordedFields: true)],
+            conformanceExtensions: [container("Vector: Equatable", kind: .conformanceExtension)],
+            hasLocalSwiftSymbols: false,
+            unrecordedFacts: [.conformanceWitnesses, .fieldTypes, .protocolConstraints]
+        )
+        let hiddenFunction = member("rotate").withIsExported(false)
+        let new = ABISnapshot(
+            types: [container("Vector", members: [member("field:x", kind: .field), hiddenFunction])],
+            conformanceExtensions: [container("Vector: Equatable", kind: .conformanceExtension, members: [member("equals")])]
+        )
+        #expect(ABIDiffReporter().report(try checkedDiff(old: old, new: new)) == """
+        No ABI changes.
+
+        The Swift metadata of the old side does not record some stored properties, enum cases and their types or which members implement a conformance; a difference that comes from that alone is not a change.
+
+        Not observable on the old side — its Swift metadata does not record some stored properties, enum cases and their types, so these are neither removed nor added:
+          field:x
+
+        Not observable on the old side — it carries no local Swift symbols, so these are neither removed nor added:
+          rotate
+
+        Not observable on the old side — its Swift metadata does not record which members implement a conformance, so these are neither removed nor added:
+          equals
+        """)
+    }
+
+    @Test("A diff of two versions that record everything encodes none of the new fields")
+    func encodingWithoutUnrecordedFacts() throws {
+        let old = ABISnapshot(types: [container("Canvas", members: [member("a")])], hasLocalSwiftSymbols: false)
+        let new = ABISnapshot(types: [container("Canvas", members: [member("b"), member("c").withIsExported(false)])])
+        let encoder = ABIJSON.encoder()
+        for data in [try encoder.encode(ABIDiffer().diff(old: old, new: new)), try encoder.encode(evolution([old, new]))] {
+            let json = try #require(String(data: data, encoding: .utf8))
+            #expect(!json.localizedCaseInsensitiveContains("unrecorded"))
+        }
+    }
+}
+
+// MARK: - More than two versions
+
+@Suite("ABIEvolutionBuilder: versions that do not record a fact")
+struct ABIUnrecordedFactsEvolutionTests {
+    private func conformance(_ members: [MemberRecord], _ unrecordedFacts: ABIUnrecordedFacts = []) -> ABISnapshot {
+        ABISnapshot(conformanceExtensions: [container("Canvas: Equatable", kind: .conformanceExtension, members: members)], unrecordedFacts: unrecordedFacts)
+    }
+
+    @Test("A member seen on both sides of a version that does not record it is inferred present, one at the end of the axis is left open")
+    func inference() throws {
+        let result = try evolution([
+            conformance([member("equals")]),
+            conformance([], [.conformanceWitnesses]),
+            conformance([member("equals")]),
+            conformance([], [.conformanceWitnesses]),
+        ])
+        let lineage = try #require(result.conformanceExtensions.first?.memberLineages.first)
+        #expect(lineage.presenceStates == [.present, .inferredPresent, .present, .unobservable])
+        #expect(lineage.events.isEmpty)
+        #expect(result.unrecordedFactsByVersion == [[], .conformanceWitnesses, [], .conformanceWitnesses])
+    }
+
+    @Test("A change of type across a version without the type is placed between the versions that record it")
+    func typeChangeAcrossUnrecordedTypes() throws {
+        func canvas(_ payload: String, hasUnrecordedType: Bool? = nil) -> ABISnapshot {
+            ABISnapshot(
+                types: [container("Canvas", members: [member("field:origin", payload: payload, kind: .field, hasUnrecordedType: hasUnrecordedType)])],
+                unrecordedFacts: hasUnrecordedType == true ? [.fieldTypes] : []
+            )
+        }
+        let changed = try evolution([canvas("Int"), canvas("suffix", hasUnrecordedType: true), canvas("Double"), canvas("Double")])
+        let lineage = try #require(changed.types.first?.memberLineages.first)
+        #expect(lineage.presence == [true, true, true, true])
+        #expect(lineage.events.map(\.status) == [.modified])
+        #expect(lineage.events.map(\.versionIndex) == [2])
+        #expect(lineage.events.map(\.earliestVersionIndex) == [1])
+
+        #expect(try evolution([canvas("Int"), canvas("suffix", hasUnrecordedType: true), canvas("Int")]).isEmpty)
+    }
+
+    @Test("A real change of a where clause between later versions stays one, whatever an older version lacks")
+    func clauseChangeBetweenRecordedVersions() throws {
+        func store(_ whereClause: String?, _ unrecordedFacts: ABIUnrecordedFacts = []) -> ABISnapshot {
+            ABISnapshot(typeExtensions: [extensionContainer(of: "7Drawing5StoreV", whereClause: whereClause)], unrecordedFacts: unrecordedFacts)
+        }
+        let result = try evolution([store(nil, [.genericRequirements]), store("A: P"), store("A: Q")])
+        #expect(result.typeExtensions.map(\.name) == ["7Drawing5StoreV A: P", "7Drawing5StoreV A: Q"])
+        #expect(result.typeExtensions.map(\.presenceStates) == [nil, [.unobservable, .absent, .present]])
+        #expect(result.typeExtensions.flatMap(\.events) == [
+            LineageEvent(versionIndex: 2, status: .removed),
+            LineageEvent(versionIndex: 2, status: .added),
+        ])
+    }
+
+    @Test("The images of one version lack what any of them does not record")
+    func imageGroups() throws {
+        func image(_ name: String, _ snapshot: ABISnapshot) -> ABIImageSnapshot {
+            ABIImageSnapshot(imageName: name, snapshot: snapshot)
+        }
+        let result = try ABIEvolutionBuilder().evolution(
+            ofImageGroups: [
+                [image("Tea", conformance([], [.fieldTypes])), image("TeaCore", ABISnapshot(unrecordedFacts: [.conformanceWitnesses]))],
+                [image("Tea", conformance([member("equals")]))],
+            ],
+            versions: [ABIVersionDescriptor(label: "1.0"), ABIVersionDescriptor(label: "2.0")]
+        )
+        #expect(result.unrecordedFactsByVersion == [[.fieldTypes, .conformanceWitnesses], []])
+        #expect(result.conformanceExtensions.first?.memberLineages.first?.presenceStates == [.unobservable, .present])
+    }
+
+    @Test("The lineage report names the versions and what they do not record")
+    func report() throws {
+        let report = ABIEvolutionReporter().summary(try evolution([
+            conformance([], [.conformanceWitnesses, .protocolConstraints]),
+            conformance([], [.conformanceWitnesses]),
+            conformance([], [.enclosingTypes, .methodOverrides]),
+            conformance([], [.superclasses]),
+            conformance([]),
+        ]))
+        #expect(report.hasSuffix("""
+
+        The Swift metadata of 1.0–2.0 does not record which members implement a conformance, so what these would show cannot be seen there (◍ inferred present, ◌ not observable)
+        The Swift metadata of 3.0 does not record what some private types are declared in or the names in the method tables of classes, so what these would show cannot be seen there (◍ inferred present, ◌ not observable)
+        """))
+    }
+}
+
+// MARK: - Persistence
+
+@Suite("ABIUnrecordedFacts: persistence")
+struct ABIUnrecordedFactsPersistenceTests {
+    @Test("A snapshot document keeps what its image does not record, by name")
+    func roundTrip() throws {
+        let snapshot = ABISnapshot(
+            types: [container("Vector", members: [member("field:x", kind: .field, hasUnrecordedType: true), member("resume", isNamedOnlyByMethodDescriptor: true)], hasUnrecordedFields: true)],
+            unrecordedFacts: [.fieldTypes, .superclasses]
+        )
+        let data = try ABISnapshotDocument(snapshot: snapshot).encoded()
+        #expect(try ABISnapshotDocument.decode(from: data).snapshot == snapshot)
+        let jsonObject = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let snapshotObject = try #require(jsonObject["snapshot"] as? [String: Any])
+        #expect(snapshotObject["unrecordedFacts"] as? [String] == ["superclasses", "fieldTypes"])
+    }
+
+    @Test("Every kind of fact has a name")
+    func names() throws {
+        for bit in 0 ..< 9 {
+            let fact = ABIUnrecordedFacts(rawValue: 1 << bit)
+            let decoded = try JSONDecoder().decode(ABIUnrecordedFacts.self, from: JSONEncoder().encode(fact))
+            #expect(decoded == fact)
+        }
+        #expect(throws: DecodingError.self) {
+            try JSONDecoder().decode(ABIUnrecordedFacts.self, from: Data(#"["fieldNames"]"#.utf8))
+        }
+    }
+
+    /// The previous version would read as an image that records everything.
+    @Test("A baseline from before unrecorded facts were kept is rejected")
+    func previousFormatVersion() throws {
+        let data = try ABISnapshotDocument(snapshot: ABISnapshot()).encoded()
+        var jsonObject = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        jsonObject["formatVersion"] = 15
+        let previousData = try JSONSerialization.data(withJSONObject: jsonObject)
+        #expect(throws: ABISnapshotDocumentError.unsupportedFormatVersion(found: 15, supported: 16)) {
+            try ABISnapshotDocument.decode(from: previousData)
+        }
+    }
+}

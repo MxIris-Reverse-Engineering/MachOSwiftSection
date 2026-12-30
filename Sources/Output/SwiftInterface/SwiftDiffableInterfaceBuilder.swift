@@ -3,6 +3,7 @@ import SwiftDeclaration
 import SwiftDeclarationRendering
 import SwiftDiffing
 import MachOSwiftSection
+import SwiftInspection
 @_spi(Internals) import SwiftSymbols
 import Dependencies
 import OrderedCollections
@@ -78,8 +79,10 @@ public final class SwiftDiffableInterfaceBuilder<MachO: MachOFieldLayoutRenderab
 
     /// The frozen-input snapshot. Every definition field is a 1:1 passthrough
     /// of an indexer property, so this is a pure projection (call after
-    /// `prepare()`); the two symbol-table facts come from the image's symbol
-    /// index (evolution proposal `evolution-unobservable-presence`).
+    /// `prepare()`); the symbol-table facts come from the image's symbol
+    /// index (evolution proposal `evolution-unobservable-presence`), and what
+    /// its metadata does not record from the file it was rewritten from
+    /// (evolution proposal `legacy-swift-metadata`).
     public func abiModule() -> ABIModule {
         @Dependency(\.swiftSymbolIndexStore) var symbolIndexStore
         let machO = machO
@@ -99,7 +102,15 @@ public final class SwiftDiffableInterfaceBuilder<MachO: MachOFieldLayoutRenderab
             hasLocalSwiftSymbols: symbolIndexStore.hasLocalSwiftSymbols(in: machO) ?? true,
             memberExportVerdict: { symbolNames in
                 symbolIndexStore.isExportedIncludingDerivedSymbols(names: symbolNames, in: machO)
-            }
+            },
+            // The names are those the method descriptors' symbols derive from
+            // when the image has none of the members' own.
+            isNamedOnlyByMethodDescriptor: { symbolNames in
+                symbolNames.allSatisfy { symbolName in
+                    !symbolIndexStore.containsSymbol(named: symbolName, in: machO) && symbolIndexStore.containsSymbol(named: symbolName + "Tq", in: machO)
+                }
+            },
+            unrecordedFacts: ABIUnrecordedFacts(machO.unrecordedSwiftFacts)
         )
     }
 

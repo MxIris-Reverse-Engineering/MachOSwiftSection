@@ -110,6 +110,10 @@ struct InterfaceUnionWalker<Strategy: InterfaceUnionEmitting> {
     /// Oldest → newest (for the diff strategy: `[old, new]`).
     let versions: [any InterfaceVersionRendering]
     let strategy: Strategy
+    /// The keys containers of versions without recorded `where` clauses are
+    /// matched by, as `ABIEvolutionBuilder` matched them; `nil` matches every
+    /// container by its own key.
+    var keyAlignment: ContainerKeyAlignment? = nil
 
     // MARK: - Top level
 
@@ -156,7 +160,7 @@ struct InterfaceUnionWalker<Strategy: InterfaceUnionEmitting> {
 
     private func typeListUnits(perVersion: [[TypeDefinition]], level: Int) async -> [[Strategy.Line]] {
         var units: [[Strategy.Line]] = []
-        for match in matchAcrossVersions(perVersion, key: { ABIKey.makeUnwrappingType(for: $0.typeName.node) }) {
+        for match in matchAcrossVersions(perVersion, key: { containerKey(ABIKey.makeUnwrappingType(for: $0.typeName.node), inVersionAt: $1) }) {
             // Header first: when no version can render one, the body is never
             // computed and the declaration drops whole.
             guard let header = await strategy.resolveTypeHeader(elements: match.elements, level: level) else { continue }
@@ -204,7 +208,7 @@ struct InterfaceUnionWalker<Strategy: InterfaceUnionEmitting> {
 
     private func protocolListUnits(perVersion: [[ProtocolDefinition]], level: Int) async -> [[Strategy.Line]] {
         var units: [[Strategy.Line]] = []
-        for match in matchAcrossVersions(perVersion, key: { ABIKey.makeUnwrappingType(for: $0.protocolName.node) }) {
+        for match in matchAcrossVersions(perVersion, key: { definition, _ in ABIKey.makeUnwrappingType(for: definition.protocolName.node) }) {
             guard let header = await strategy.resolveProtocolHeader(elements: match.elements, level: level) else { continue }
 
             var bodyUnits: [[Strategy.Line]] = []
@@ -235,10 +239,11 @@ struct InterfaceUnionWalker<Strategy: InterfaceUnionEmitting> {
     private func extensionBucketUnits(perVersion: [OrderedDictionary<ExtensionName, [ExtensionDefinition]>]) async -> [[Strategy.Line]] {
         let containersPerVersion = perVersion.map { extensionContainers(of: $0) }
         var units: [[Strategy.Line]] = []
-        for match in matchAcrossVersions(containersPerVersion, key: { $0.key }) {
+        for match in matchAcrossVersions(containersPerVersion, key: { containerKey($0.key, inVersionAt: $1) }) {
             // Same key ⇒ same (protocol, where, retroactive) on every version,
             // so the latest present version's representative describes the
-            // container (for the two-sided axis: `new ?? old`).
+            // container (for the two-sided axis: `new ?? old`). A version
+            // without its `where` clauses recorded has the key by alignment.
             guard let latest = match.elements.reversed().compactMap({ $0 }).first else { continue }
             let header = strategy.resolveExtensionHeader(header: extensionHeaderText(for: latest), elements: match.elements)
 
@@ -423,7 +428,7 @@ struct InterfaceUnionWalker<Strategy: InterfaceUnionEmitting> {
         level: Int
     ) async -> [[Strategy.Line]] {
         var units: [[Strategy.Line]] = []
-        for match in matchAcrossVersions(perVersion, key: { $0.identityKey }) {
+        for match in matchAcrossVersions(perVersion, key: { member, _ in member.identityKey }) {
             for unit in await strategy.memberUnits(match: match, scope: scope, level: level) where !unit.isEmpty {
                 units.append(unit)
             }
@@ -432,6 +437,10 @@ struct InterfaceUnionWalker<Strategy: InterfaceUnionEmitting> {
     }
 
     // MARK: - Matching
+
+    private func containerKey(_ key: ABIKey, inVersionAt versionIndex: Int) -> ABIKey {
+        keyAlignment?.key(for: key, inVersionAt: versionIndex) ?? key
+    }
 
     /// Matches element lists across all N versions by an `ABIKey`, returning
     /// entries in union render order: the newest version's elements in its
@@ -443,13 +452,13 @@ struct InterfaceUnionWalker<Strategy: InterfaceUnionEmitting> {
     /// `ABIDiffer.keyed`.
     private func matchAcrossVersions<Element>(
         _ perVersion: [[Element]],
-        key: (Element) -> ABIKey
+        key: (_ element: Element, _ versionIndex: Int) -> ABIKey
     ) -> [UnionMatch<Element>] {
-        let keyedPerVersion = perVersion.map { elements -> [ABIKey: Element] in
+        let keyedPerVersion = perVersion.enumerated().map { versionIndex, elements -> [ABIKey: Element] in
             var keyed: [ABIKey: Element] = [:]
             keyed.reserveCapacity(elements.count)
             for element in elements {
-                let elementKey = key(element)
+                let elementKey = key(element, versionIndex)
                 if keyed[elementKey] == nil { keyed[elementKey] = element }
             }
             return keyed
@@ -459,7 +468,7 @@ struct InterfaceUnionWalker<Strategy: InterfaceUnionEmitting> {
         var orderedKeys: [ABIKey] = []
         for versionIndex in perVersion.indices.reversed() {
             for element in perVersion[versionIndex] {
-                let elementKey = key(element)
+                let elementKey = key(element, versionIndex)
                 if seen.insert(elementKey).inserted {
                     orderedKeys.append(elementKey)
                 }

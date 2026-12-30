@@ -20,7 +20,9 @@
 /// `evolution-unobservable-presence`): its position reads `◍` where the
 /// versions around it both have the member (inferred present) and `◌`
 /// otherwise, and a change across such a span is placed `between` the
-/// versions that saw it.
+/// versions that saw it. So it is with what the metadata of a version from
+/// before Swift 5.0 has no place for (evolution proposal
+/// `legacy-swift-metadata`).
 ///
 /// Over groups of images (evolution proposal `image-group-evolution`), the
 /// header names each image with the versions holding it, and a declaration
@@ -135,6 +137,9 @@ public struct ABIEvolutionReporter: Sendable {
         if let versionIndicesWithoutLocalSwiftSymbols = evolution.versionIndicesWithoutLocalSwiftSymbols {
             let labels = evolution.versions.labels(ofVersionsAt: versionIndicesWithoutLocalSwiftSymbols)
             lines.append("No local Swift symbols, so non-exported members cannot be seen: \(labels) (◍ inferred present, ◌ not observable)")
+        }
+        for phrase in evolution.unrecordedFactsPhrases {
+            lines.append("The Swift metadata of \(phrase.versionLabels) does not record \(phrase.missingFacts), so what these would show cannot be seen there (◍ inferred present, ◌ not observable)")
         }
         return lines.joined(separator: "\n")
     }

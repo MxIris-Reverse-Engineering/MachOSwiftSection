@@ -1,3 +1,5 @@
+import OrderedCollections
+
 /// One position on an evolution's ordered version axis.
 public struct ABIVersionDescriptor: Sendable, Codable, Equatable {
     /// The human-readable axis name (e.g. `"17.0"`). Always present — resolved
@@ -67,8 +69,9 @@ public struct LineageEvent: Sendable, Codable, Equatable {
 /// What one version of the axis shows of a lineage (evolution proposal
 /// `evolution-unobservable-presence`). A version whose image carries no
 /// local Swift symbols cannot show a member that only a non-exported symbol
-/// evidences, so its absence there is not an observation; the versions
-/// around such a span decide what is inferred inside it.
+/// evidences, nor one from before Swift 5.0 what its metadata has no place
+/// for, so its absence there is not an observation; the versions around such
+/// a span decide what is inferred inside it.
 public enum LineagePresenceState: String, Sendable, Codable, Equatable {
     /// The version shows the declaration.
     case present
@@ -235,6 +238,11 @@ public struct ABIEvolution: Sendable, Codable, Equatable {
     /// member only a non-exported symbol evidences (evolution proposal
     /// `evolution-unobservable-presence`).
     public let versionIndicesWithoutLocalSwiftSymbols: [Int]?
+    /// What each version's Swift metadata has no place for (aligned with
+    /// `versions`), or `nil` when every version is in the layout of Swift 5.0
+    /// or later. Such a version cannot show what these facts would (evolution
+    /// proposal `legacy-swift-metadata`).
+    public let unrecordedFactsByVersion: [ABIUnrecordedFacts]?
 
     public init(
         versions: [ABIVersionDescriptor],
@@ -248,7 +256,8 @@ public struct ABIEvolution: Sendable, Codable, Equatable {
         globalFunctions: [MemberLineage] = [],
         keyCollisionsByVersion: [[ABIKeyCollision]]? = nil,
         remangleFallbacksByVersion: [[ABIRemangleFallback]]? = nil,
-        versionIndicesWithoutLocalSwiftSymbols: [Int]? = nil
+        versionIndicesWithoutLocalSwiftSymbols: [Int]? = nil,
+        unrecordedFactsByVersion: [ABIUnrecordedFacts]? = nil
     ) {
         self.versions = versions
         self.types = types
@@ -262,6 +271,7 @@ public struct ABIEvolution: Sendable, Codable, Equatable {
         self.keyCollisionsByVersion = keyCollisionsByVersion
         self.remangleFallbacksByVersion = remangleFallbacksByVersion
         self.versionIndicesWithoutLocalSwiftSymbols = versionIndicesWithoutLocalSwiftSymbols
+        self.unrecordedFactsByVersion = unrecordedFactsByVersion
     }
 
     public var allContainerLineages: [ContainerLineage] {
@@ -275,5 +285,30 @@ public struct ABIEvolution: Sendable, Codable, Equatable {
     /// `true` when nothing changed anywhere across the whole axis.
     public var isEmpty: Bool {
         allContainerLineages.isEmpty && allGlobalLineages.isEmpty
+    }
+}
+
+/// Versions of an axis whose Swift metadata has no place for the same facts.
+public struct UnrecordedFactsPhrase: Sendable, Equatable {
+    /// The versions, as ``ABIVersionDescriptor`` labels: `10.14–10.14.3`.
+    public let versionLabels: String
+    /// What they do not record, as it completes "does not record …".
+    public let missingFacts: String
+}
+
+extension ABIEvolution {
+    /// What a report says of the versions whose Swift metadata leaves out
+    /// something a comparison goes by, one entry per set of facts, in the
+    /// order of their first versions.
+    public var unrecordedFactsPhrases: [UnrecordedFactsPhrase] {
+        guard let unrecordedFactsByVersion else { return [] }
+        var versionIndicesByMissingFacts: OrderedDictionary<String, [Int]> = [:]
+        for (versionIndex, unrecordedFacts) in unrecordedFactsByVersion.enumerated() {
+            guard let missingFacts = unrecordedFacts.missingFromComparisons else { continue }
+            versionIndicesByMissingFacts[missingFacts, default: []].append(versionIndex)
+        }
+        return versionIndicesByMissingFacts.map { missingFacts, versionIndices in
+            UnrecordedFactsPhrase(versionLabels: versions.labels(ofVersionsAt: versionIndices), missingFacts: missingFacts)
+        }
     }
 }

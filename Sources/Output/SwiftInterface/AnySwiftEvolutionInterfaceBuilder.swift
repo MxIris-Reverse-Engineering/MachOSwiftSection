@@ -59,6 +59,12 @@ public final class AnySwiftEvolutionInterfaceBuilder: Sendable {
     @Mutex
     private var preparedEvolution: ABIEvolution? = nil
 
+    /// How the containers of `preparedEvolution` were matched where a version
+    /// does not record its `where` clauses, for the renderer to match them
+    /// alike.
+    @Mutex
+    private var preparedKeyAlignment: ContainerKeyAlignment? = nil
+
     /// Homogeneous construction: N versions of the same reader type, count
     /// decided at runtime.
     ///
@@ -187,11 +193,13 @@ public final class AnySwiftEvolutionInterfaceBuilder: Sendable {
                 try await versionUnit.prepare()
             }
             let versionDescriptors = labels.map { ABIVersionDescriptor(label: $0) }
+            let imageSnapshots = versionUnits.map { $0.imageSnapshots() }
+            preparedKeyAlignment = ContainerKeyAlignment(of: imageSnapshots.map { $0.map(\.snapshot) })
             if comparesImageGroups {
-                preparedEvolution = try ABIEvolutionBuilder().evolution(ofImageGroups: versionUnits.map { $0.imageSnapshots() }, versions: versionDescriptors)
+                preparedEvolution = try ABIEvolutionBuilder().evolution(ofImageGroups: imageSnapshots, versions: versionDescriptors)
             } else {
                 // A version of one image freezes into exactly one snapshot.
-                preparedEvolution = try ABIEvolutionBuilder().evolution(of: versionUnits.flatMap { $0.imageSnapshots().map(\.snapshot) }, versions: versionDescriptors)
+                preparedEvolution = try ABIEvolutionBuilder().evolution(of: imageSnapshots.flatMap { $0.map(\.snapshot) }, versions: versionDescriptors)
             }
         }
     }
@@ -240,7 +248,8 @@ public final class AnySwiftEvolutionInterfaceBuilder: Sendable {
             versions: versionUnits,
             annotations: EvolutionAnnotationIndex(evolution: evolution),
             versionDescriptors: evolution.versions,
-            availabilityAnnotationPlatform: availabilityAnnotationPlatform
+            availabilityAnnotationPlatform: availabilityAnnotationPlatform,
+            keyAlignment: preparedKeyAlignment
         )
     }
 

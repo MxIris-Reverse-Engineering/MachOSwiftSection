@@ -132,7 +132,8 @@ struct BucketImageAttribution {
 /// - The version hides non-exported members when any of its images lacks
 ///   local Swift symbols (evolution proposal
 ///   `evolution-unobservable-presence`): an absence there may be hiding in
-///   that image.
+///   that image. For the same reason it lacks every kind of fact the metadata
+///   of any of them does not record.
 struct MergedImageGroup {
     /// The images of the group, in its order, each named once.
     let imageNames: [String]
@@ -239,7 +240,8 @@ struct MergedImageGroup {
             conformanceExtensions: conformanceExtensions.map(\.container),
             globalVariables: globalVariables.map { $0.record },
             globalFunctions: globalFunctions.map { $0.record },
-            hasLocalSwiftSymbols: images.allSatisfy(\.snapshot.hasLocalSwiftSymbols)
+            hasLocalSwiftSymbols: images.allSatisfy(\.snapshot.hasLocalSwiftSymbols),
+            unrecordedFacts: images.reduce(into: ABIUnrecordedFacts()) { $0.formUnion($1.snapshot.unrecordedFacts) }
         )
         self.snapshot = snapshot
         self.types = Self.attribution(of: types)

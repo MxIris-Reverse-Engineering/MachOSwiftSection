@@ -35,7 +35,7 @@ public struct MemberRecord: Sendable, Codable, Equatable {
     /// that is the correct verdict input, because its old conformances'
     /// witness tables are fixed at compile time and a new requirement breaks
     /// them regardless of any default.
-    public let hasDefaultImplementation: Bool?
+    public private(set) var hasDefaultImplementation: Bool?
 
     /// Whether the member's symbol — for a property or subscript, any of its
     /// accessors — is exported in its own or a derived form (`Tj`, `Tq`,
@@ -50,7 +50,21 @@ public struct MemberRecord: Sendable, Codable, Equatable {
     /// associated type or witness, a stripped requirement slot), when the
     /// image carries no export information, and on a record built without a
     /// verdict.
-    public let isExported: Bool?
+    public private(set) var isExported: Bool?
+
+    /// `true` for a class member the image has no symbol of but those of its
+    /// method descriptors (`Tq`), as a library-evolution image stripped of
+    /// its local symbols has them; `nil` for every other record. A version
+    /// from before Swift 5.0 names nothing that way, so there the member's
+    /// absence says nothing (``ABIUnrecordedFacts``).
+    public private(set) var isNamedOnlyByMethodDescriptor: Bool?
+
+    /// `true` for a stored property, an enum case or an associated type
+    /// witness whose type the image does not record, or records with a part
+    /// it cannot name — a private type it does not say the surroundings of
+    /// (evolution proposal `legacy-swift-metadata`). `nil` for every other
+    /// record. Such a type is not compared with another version's.
+    public private(set) var hasUnrecordedType: Bool?
 
     public init(
         identityKey: ABIKey,
@@ -58,7 +72,9 @@ public struct MemberRecord: Sendable, Codable, Equatable {
         kind: MemberKind,
         signature: String,
         hasDefaultImplementation: Bool? = nil,
-        isExported: Bool? = nil
+        isExported: Bool? = nil,
+        isNamedOnlyByMethodDescriptor: Bool? = nil,
+        hasUnrecordedType: Bool? = nil
     ) {
         self.identityKey = identityKey
         self.payloadKey = payloadKey
@@ -66,32 +82,42 @@ public struct MemberRecord: Sendable, Codable, Equatable {
         self.signature = signature
         self.hasDefaultImplementation = hasDefaultImplementation
         self.isExported = isExported
+        self.isNamedOnlyByMethodDescriptor = isNamedOnlyByMethodDescriptor
+        self.hasUnrecordedType = hasUnrecordedType
     }
 
     /// A copy with the default-implementation fact attached — used by the
     /// protocol member projection, where every member is a requirement.
     func withHasDefaultImplementation(_ hasDefaultImplementation: Bool?) -> MemberRecord {
-        MemberRecord(
-            identityKey: identityKey,
-            payloadKey: payloadKey,
-            kind: kind,
-            signature: signature,
-            hasDefaultImplementation: hasDefaultImplementation,
-            isExported: isExported
-        )
+        var record = self
+        record.hasDefaultImplementation = hasDefaultImplementation
+        return record
     }
 
     /// A copy with the export verdict attached — used by the freeze, which
     /// asks the module's verdict for every symbol-backed member.
     func withIsExported(_ isExported: Bool?) -> MemberRecord {
-        MemberRecord(
-            identityKey: identityKey,
-            payloadKey: payloadKey,
-            kind: kind,
-            signature: signature,
-            hasDefaultImplementation: hasDefaultImplementation,
-            isExported: isExported
-        )
+        var record = self
+        record.isExported = isExported
+        return record
+    }
+
+    /// A copy marked as named by its method descriptors alone, or as not —
+    /// `false` is the same as nothing to say.
+    func withIsNamedOnlyByMethodDescriptor(_ isNamedOnlyByMethodDescriptor: Bool) -> MemberRecord {
+        guard isNamedOnlyByMethodDescriptor else { return self }
+        var record = self
+        record.isNamedOnlyByMethodDescriptor = true
+        return record
+    }
+
+    /// A copy marked as having a type the image does not record, or as not —
+    /// `false` is the same as nothing to say.
+    func withHasUnrecordedType(_ hasUnrecordedType: Bool) -> MemberRecord {
+        guard hasUnrecordedType else { return self }
+        var record = self
+        record.hasUnrecordedType = true
+        return record
     }
 
     /// Whether only a symbol shows this member: a function, property,
@@ -266,6 +292,30 @@ extension MemberRecord {
             signature: "stripped requirement at PWT offset \(pwtOffset) — Kind: \(kindToken), isAsync: \(isAsync), isInstance: \(isInstance), hasDefaultImplementation: \(hasDefaultImplementation)",
             hasDefaultImplementation: hasDefaultImplementation
         )
+    }
+
+    // MARK: - Change detection
+
+    /// Whether two records of one member tell a change: their payloads
+    /// differ, and not only in a type one of them does not record.
+    static func isChange(from oldRecord: MemberRecord, to newRecord: MemberRecord) -> Bool {
+        guard oldRecord.payloadKey != newRecord.payloadKey else { return false }
+        guard oldRecord.hasUnrecordedType == true || newRecord.hasUnrecordedType == true else { return true }
+        return oldRecord.payloadParts.beforeType != newRecord.payloadParts.beforeType
+    }
+
+    /// Whether the types of two records of one member differ, both recorded.
+    static func isTypeChange(from oldRecord: MemberRecord, to newRecord: MemberRecord) -> Bool {
+        oldRecord.payloadKey != newRecord.payloadKey && oldRecord.payloadParts.type != newRecord.payloadParts.type
+    }
+
+    /// The payload split where a type starts: an enum case's tag from its
+    /// payload type, and with it from `indirect`, which only a recorded type
+    /// says anything about. The payload of every other kind is all type.
+    private var payloadParts: (beforeType: Substring, type: Substring) {
+        let payloadText = payloadKey.sortKey[...]
+        guard kind == .enumCase, let separatorIndex = payloadText.firstIndex(of: "|") else { return ("", payloadText) }
+        return (payloadText[..<separatorIndex], payloadText[separatorIndex...])
     }
 
     // MARK: - Compatibility refinement

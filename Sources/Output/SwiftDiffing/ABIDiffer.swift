@@ -1,7 +1,9 @@
 import Demangling
+import Foundation
 import MachOSwiftSection
 import OrderedCollections
 import SwiftDeclaration
+import SwiftInspection
 import SwiftSymbols
 
 /// Diffs the Swift ABI of two indexed modules by keying every declaration on
@@ -52,19 +54,20 @@ public struct ABIDiffer: Sendable {
             newSideRemangleFallbacks: new.remangleFallbacks()
         )
         let diagnostics = candidateDiagnostics.isEmpty ? nil : candidateDiagnostics
-        let visibility = DiffVisibility(
-            oldHidesNonExportedMembers: !old.hasLocalSwiftSymbols,
-            newHidesNonExportedMembers: !new.hasLocalSwiftSymbols
-        )
+        let keyAlignment = ContainerKeyAlignment(of: [[old], [new]])
+        let alignedOld = keyAlignment.aligned(old, inVersionAt: DiffSide.old.versionIndex)
+        let alignedNew = keyAlignment.aligned(new, inVersionAt: DiffSide.new.versionIndex)
+        let visibility = ContainerVisibility(of: [alignedOld, alignedNew], keyAlignment: keyAlignment)
+        let globalVisibilities = visibility.ofMembers()
         var unobservableDeclarations: [UnobservableDeclaration] = []
-        let types = diffContainerSnapshots(old.types, new.types, visibility, &unobservableDeclarations)
-        let protocols = diffContainerSnapshots(old.protocols, new.protocols, visibility, &unobservableDeclarations)
-        let typeExtensions = diffContainerSnapshots(old.typeExtensions, new.typeExtensions, visibility, &unobservableDeclarations)
-        let protocolExtensions = diffContainerSnapshots(old.protocolExtensions, new.protocolExtensions, visibility, &unobservableDeclarations)
-        let typeAliasExtensions = diffContainerSnapshots(old.typeAliasExtensions, new.typeAliasExtensions, visibility, &unobservableDeclarations)
-        let conformanceExtensions = diffContainerSnapshots(old.conformanceExtensions, new.conformanceExtensions, visibility, &unobservableDeclarations)
-        let globalVariables = diffMembers(old: old.globalVariables, new: new.globalVariables, visibility, container: nil, &unobservableDeclarations)
-        let globalFunctions = diffMembers(old: old.globalFunctions, new: new.globalFunctions, visibility, container: nil, &unobservableDeclarations)
+        let types = diffContainerSnapshots(alignedOld.types, alignedNew.types, visibility, &unobservableDeclarations)
+        let protocols = diffContainerSnapshots(alignedOld.protocols, alignedNew.protocols, visibility, &unobservableDeclarations)
+        let typeExtensions = diffContainerSnapshots(alignedOld.typeExtensions, alignedNew.typeExtensions, visibility, &unobservableDeclarations)
+        let protocolExtensions = diffContainerSnapshots(alignedOld.protocolExtensions, alignedNew.protocolExtensions, visibility, &unobservableDeclarations)
+        let typeAliasExtensions = diffContainerSnapshots(alignedOld.typeAliasExtensions, alignedNew.typeAliasExtensions, visibility, &unobservableDeclarations)
+        let conformanceExtensions = diffContainerSnapshots(alignedOld.conformanceExtensions, alignedNew.conformanceExtensions, visibility, &unobservableDeclarations)
+        let globalVariables = diffMembers(old: old.globalVariables, new: new.globalVariables, globalVisibilities, container: nil, &unobservableDeclarations)
+        let globalFunctions = diffMembers(old: old.globalFunctions, new: new.globalFunctions, globalVisibilities, container: nil, &unobservableDeclarations)
         // Grouped by container, the container itself ahead of its members.
         unobservableDeclarations.sort { left, right in
             (left.containerName ?? "", left.memberKind == nil ? 0 : 1, left.key.sortKey, left.side.rawValue)
@@ -82,7 +85,9 @@ public struct ABIDiffer: Sendable {
             oldProvenance: oldProvenance,
             newProvenance: newProvenance,
             diagnostics: diagnostics,
-            unobservableDeclarations: unobservableDeclarations.isEmpty ? nil : unobservableDeclarations
+            unobservableDeclarations: unobservableDeclarations.isEmpty ? nil : unobservableDeclarations,
+            oldUnrecordedFacts: old.unrecordedFacts.isEmpty ? nil : old.unrecordedFacts,
+            newUnrecordedFacts: new.unrecordedFacts.isEmpty ? nil : new.unrecordedFacts
         )
     }
 
@@ -92,14 +97,16 @@ public struct ABIDiffer: Sendable {
     /// projecting every declaration into its diff records. All of the model
     /// knowledge lives here; the diff above is then pure data over the result.
     public func snapshot(of module: ABIModule) -> ABISnapshot {
-        let exportVerdicts = MemberExportVerdicts(module.memberExportVerdict)
+        let exportVerdicts = MemberExportVerdicts(module.memberExportVerdict, isNamedOnlyByMethodDescriptor: module.isNamedOnlyByMethodDescriptor)
+        let unrecordedFacts = module.unrecordedFacts
         return ABISnapshot(
             types: containerSnapshots(
                 Array(module.allTypeDefinitions.values),
                 containerKind: .type,
                 key: { ABIKey.makeUnwrappingType(for: $0.typeName.node) },
                 name: { $0.typeName.name(using: .default) },
-                members: { self.memberRecords(of: $0, exportVerdicts: exportVerdicts) }
+                members: { self.memberRecords(of: $0, exportVerdicts: exportVerdicts, unrecordedFacts: unrecordedFacts) },
+                hasUnrecordedFields: { unrecordedFacts.contains(.fieldTypes) && Self.hasUnrecordedFields($0) }
             ),
             protocols: containerSnapshots(
                 Array(module.allProtocolDefinitions.values),
@@ -108,13 +115,14 @@ public struct ABIDiffer: Sendable {
                 name: { $0.protocolName.name(using: .default) },
                 members: { self.memberRecords(of: $0, exportVerdicts: exportVerdicts) }
             ),
-            typeExtensions: extensionContainerSnapshots(module.typeExtensionDefinitions, .typeExtension, exportVerdicts),
-            protocolExtensions: extensionContainerSnapshots(module.protocolExtensionDefinitions, .protocolExtension, exportVerdicts),
-            typeAliasExtensions: extensionContainerSnapshots(module.typeAliasExtensionDefinitions, .typeAliasExtension, exportVerdicts),
-            conformanceExtensions: extensionContainerSnapshots(module.conformanceExtensionDefinitions, .conformanceExtension, exportVerdicts),
+            typeExtensions: extensionContainerSnapshots(module.typeExtensionDefinitions, .typeExtension, exportVerdicts, unrecordedFacts),
+            protocolExtensions: extensionContainerSnapshots(module.protocolExtensionDefinitions, .protocolExtension, exportVerdicts, unrecordedFacts),
+            typeAliasExtensions: extensionContainerSnapshots(module.typeAliasExtensionDefinitions, .typeAliasExtension, exportVerdicts, unrecordedFacts),
+            conformanceExtensions: extensionContainerSnapshots(module.conformanceExtensionDefinitions, .conformanceExtension, exportVerdicts, unrecordedFacts),
             globalVariables: module.globalVariableDefinitions.map { MemberRecord.make($0).withIsExported(exportVerdicts.isExported($0)) },
             globalFunctions: module.globalFunctionDefinitions.map { MemberRecord.make($0).withIsExported(exportVerdicts.isExported($0)) },
-            hasLocalSwiftSymbols: module.hasLocalSwiftSymbols
+            hasLocalSwiftSymbols: module.hasLocalSwiftSymbols,
+            unrecordedFacts: unrecordedFacts
         )
     }
 
@@ -123,9 +131,18 @@ public struct ABIDiffer: Sendable {
         containerKind: ContainerKind,
         key: (Container) -> ABIKey,
         name: (Container) -> String,
-        members: (Container) -> [MemberRecord]
+        members: (Container) -> [MemberRecord],
+        hasUnrecordedFields: (Container) -> Bool = { _ in false }
     ) -> [ContainerSnapshot] {
-        containers.map { ContainerSnapshot(key: key($0), name: name($0), kind: containerKind, members: members($0)) }
+        containers.map { container in
+            ContainerSnapshot(
+                key: key(container),
+                name: name(container),
+                kind: containerKind,
+                members: members(container),
+                hasUnrecordedFields: hasUnrecordedFields(container) ? true : nil
+            )
+        }
     }
 
     /// One indexer extension bucket maps an `ExtensionName` (target + kind) to
@@ -143,7 +160,8 @@ public struct ABIDiffer: Sendable {
     private func extensionContainerSnapshots(
         _ buckets: OrderedDictionary<ExtensionName, [ExtensionDefinition]>,
         _ containerKind: ContainerKind,
-        _ exportVerdicts: MemberExportVerdicts
+        _ exportVerdicts: MemberExportVerdicts,
+        _ unrecordedFacts: ABIUnrecordedFacts
     ) -> [ContainerSnapshot] {
         buckets.flatMap { name, definitions -> [ContainerSnapshot] in
             var groupedDefinitions: OrderedDictionary<ABIKey, [ExtensionDefinition]> = [:]
@@ -166,7 +184,7 @@ public struct ABIDiffer: Sendable {
                     kind: containerKind,
                     conformedProtocolName: protocolText,
                     whereClauseText: whereText,
-                    members: groupDefinitions.flatMap { self.memberRecords(of: $0, exportVerdicts: exportVerdicts) }
+                    members: groupDefinitions.flatMap { self.memberRecords(of: $0, exportVerdicts: exportVerdicts, unrecordedFacts: unrecordedFacts) }
                 )
             }
         }
@@ -178,36 +196,38 @@ public struct ABIDiffer: Sendable {
     /// One helper serves every axis — types, protocols, and all four extension
     /// buckets — since they are all `[ContainerSnapshot]` once frozen.
     ///
-    /// A container one side has and the other side's image could not show
-    /// (see `UnobservablePresence.swift`) is neither removed nor added: it
-    /// goes to `unobservableDeclarations`, its members unlisted like an added
-    /// or removed container's — exactly the lineages a two-version evolution
-    /// leaves unobservable.
+    /// A container one side has and the other side could not show
+    /// (`ContainerVisibility`) is neither removed nor added: it goes to
+    /// `unobservableDeclarations`, its members unlisted like an added or
+    /// removed container's — exactly the lineages a two-version evolution
+    /// leaves unobservable. An extension of a type that is there already is
+    /// not listed again.
     private func diffContainerSnapshots(
         _ old: [ContainerSnapshot],
         _ new: [ContainerSnapshot],
-        _ visibility: DiffVisibility,
+        _ visibility: ContainerVisibility,
         _ unobservableDeclarations: inout [UnobservableDeclaration]
     ) -> [ContainerChange] {
         let matched = threeWayMatch(old: old, new: new) { $0.key }
 
         var changes: [ContainerChange] = []
         for container in matched.removed {
-            if visibility.newHidesNonExportedMembers, container.needsLocalSymbolsToBeSeen {
-                unobservableDeclarations.append(contentsOf: Self.unobservableDeclarations(of: container, side: .new))
+            if let reason = visibility.concealment(of: container, inVersionAt: DiffSide.old.versionIndex, fromVersionAt: DiffSide.new.versionIndex) {
+                unobservableDeclarations.append(contentsOf: Self.unobservableDeclarations(of: container, side: .new, reason: reason))
             } else {
                 changes.append(ContainerChange(key: container.key, name: container.name, containerKind: container.kind, status: .removed, memberChanges: []))
             }
         }
         for container in matched.added {
-            if visibility.oldHidesNonExportedMembers, container.needsLocalSymbolsToBeSeen {
-                unobservableDeclarations.append(contentsOf: Self.unobservableDeclarations(of: container, side: .old))
+            if let reason = visibility.concealment(of: container, inVersionAt: DiffSide.new.versionIndex, fromVersionAt: DiffSide.old.versionIndex) {
+                unobservableDeclarations.append(contentsOf: Self.unobservableDeclarations(of: container, side: .old, reason: reason))
             } else {
                 changes.append(ContainerChange(key: container.key, name: container.name, containerKind: container.kind, status: .added, memberChanges: []))
             }
         }
         for (oldContainer, newContainer) in matched.common {
-            let memberChanges = diffMembers(old: oldContainer.members, new: newContainer.members, visibility, container: newContainer, &unobservableDeclarations)
+            let memberVisibilities = visibility.ofMembers(in: [oldContainer, newContainer])
+            let memberChanges = diffMembers(old: oldContainer.members, new: newContainer.members, memberVisibilities, container: newContainer, &unobservableDeclarations)
             if !memberChanges.isEmpty {
                 changes.append(ContainerChange(
                     key: newContainer.key,
@@ -272,25 +292,50 @@ public struct ABIDiffer: Sendable {
     /// stored fields / enum cases / `deinit` for types, associated types for
     /// protocols — are layered on by the concrete overloads below.
     func sharedMemberRecords(of definition: some Definition, exportVerdicts: MemberExportVerdicts = MemberExportVerdicts(nil)) -> [MemberRecord] {
+        func record(ofVariable variable: VariableDefinition) -> MemberRecord {
+            MemberRecord.make(variable)
+                .withIsExported(exportVerdicts.isExported(variable))
+                .withIsNamedOnlyByMethodDescriptor(exportVerdicts.isNamedOnlyByMethodDescriptor(variable))
+        }
+        func record(ofFunction function: FunctionDefinition) -> MemberRecord {
+            MemberRecord.make(function)
+                .withIsExported(exportVerdicts.isExported(function))
+                .withIsNamedOnlyByMethodDescriptor(exportVerdicts.isNamedOnlyByMethodDescriptor(function))
+        }
+        func record(ofSubscript subscriptDefinition: SubscriptDefinition) -> MemberRecord {
+            MemberRecord.make(subscriptDefinition)
+                .withIsExported(exportVerdicts.isExported(subscriptDefinition))
+                .withIsNamedOnlyByMethodDescriptor(exportVerdicts.isNamedOnlyByMethodDescriptor(subscriptDefinition))
+        }
         var records: [MemberRecord] = []
-        records.append(contentsOf: definition.variables.map { MemberRecord.make($0).withIsExported(exportVerdicts.isExported($0)) })
-        records.append(contentsOf: definition.staticVariables.map { MemberRecord.make($0).withIsExported(exportVerdicts.isExported($0)) })
-        records.append(contentsOf: definition.functions.map { MemberRecord.make($0).withIsExported(exportVerdicts.isExported($0)) })
-        records.append(contentsOf: definition.staticFunctions.map { MemberRecord.make($0).withIsExported(exportVerdicts.isExported($0)) })
-        records.append(contentsOf: definition.subscripts.map { MemberRecord.make($0).withIsExported(exportVerdicts.isExported($0)) })
-        records.append(contentsOf: definition.staticSubscripts.map { MemberRecord.make($0).withIsExported(exportVerdicts.isExported($0)) })
-        records.append(contentsOf: definition.allocators.map { MemberRecord.make($0).withIsExported(exportVerdicts.isExported($0)) })
-        records.append(contentsOf: definition.constructors.map { MemberRecord.make($0).withIsExported(exportVerdicts.isExported($0)) })
+        records.append(contentsOf: definition.variables.map(record(ofVariable:)))
+        records.append(contentsOf: definition.staticVariables.map(record(ofVariable:)))
+        records.append(contentsOf: definition.functions.map(record(ofFunction:)))
+        records.append(contentsOf: definition.staticFunctions.map(record(ofFunction:)))
+        records.append(contentsOf: definition.subscripts.map(record(ofSubscript:)))
+        records.append(contentsOf: definition.staticSubscripts.map(record(ofSubscript:)))
+        records.append(contentsOf: definition.allocators.map(record(ofFunction:)))
+        records.append(contentsOf: definition.constructors.map(record(ofFunction:)))
         return records
     }
 
     /// A type adds stored fields (or order-sensitive enum cases) and `deinit`
     /// on top of the shared members.
-    func memberRecords(of definition: TypeDefinition, exportVerdicts: MemberExportVerdicts = MemberExportVerdicts(nil)) -> [MemberRecord] {
+    ///
+    /// `unrecordedFacts` are what the image does not record: a field whose
+    /// type is among them is marked, so that no comparison takes the gap for
+    /// its type.
+    func memberRecords(
+        of definition: TypeDefinition,
+        exportVerdicts: MemberExportVerdicts = MemberExportVerdicts(nil),
+        unrecordedFacts: ABIUnrecordedFacts = []
+    ) -> [MemberRecord] {
         var records = sharedMemberRecords(of: definition, exportVerdicts: exportVerdicts)
-        if case .enum = definition.typeContextDescriptorWrapper {
+        if case .enum(let enumDescriptor) = definition.typeContextDescriptorWrapper {
+            // The cases with a payload come first.
+            let payloadCaseCount = unrecordedFacts.isEmpty ? 0 : enumDescriptor.numberOfPayloadCases
             for (tag, field) in definition.fields.enumerated() {
-                records.append(.makeCase(field, tag: tag))
+                records.append(.makeCase(field, tag: tag).withHasUnrecordedType(Self.hasUnrecordedType(field, isTyped: tag < payloadCaseCount, unrecordedFacts)))
             }
         } else {
             // A `@_rawLayout(like:)` struct's artificial `_rawLayout` record
@@ -298,12 +343,35 @@ public struct ABIDiffer: Sendable {
             // a stored property, and a binary built by an older compiler has
             // no such record, so keying on it would report a toolchain
             // difference as an ABI change.
-            records.append(contentsOf: definition.fields.filter { !$0.isRawLayoutStorage }.map(MemberRecord.make))
+            records.append(contentsOf: definition.fields.filter { !$0.isRawLayoutStorage }.map { field in
+                MemberRecord.make(field).withHasUnrecordedType(Self.hasUnrecordedType(field, isTyped: true, unrecordedFacts))
+            })
         }
         if definition.hasDeallocator {
             records.append(MemberRecord.makeDeinit().withIsExported(exportVerdicts.isExported(deallocatorOf: definition)))
         }
         return records
+    }
+
+    /// Whether the image says less of the type of `field` than the source has:
+    /// nothing, for a field that must have one (`isTyped`), or the name of a
+    /// private type by its position alone, for want of its surroundings.
+    private static func hasUnrecordedType(_ field: FieldDefinition, isTyped: Bool, _ unrecordedFacts: ABIUnrecordedFacts) -> Bool {
+        if unrecordedFacts.contains(.fieldTypes), isTyped, !field.flags.contains(.hasMangledTypeName) {
+            return true
+        }
+        return unrecordedFacts.contains(.enclosingTypes) && field.typeNode.contains(where: { $0.isPositionBasedPrivateName })
+    }
+
+    /// Whether the image says of the stored properties or cases of a type how
+    /// many there are and nothing else.
+    private static func hasUnrecordedFields(_ definition: TypeDefinition) -> Bool {
+        guard definition.fields.isEmpty else { return false }
+        return switch definition.typeContextDescriptorWrapper {
+        case .enum(let enumDescriptor): enumDescriptor.numberOfCases > 0
+        case .struct(let structDescriptor): structDescriptor.layout.numFields > 0
+        case .class(let classDescriptor): classDescriptor.layout.numFields > 0
+        }
     }
 
     /// A protocol adds its associated-type requirements and its
@@ -363,10 +431,17 @@ public struct ABIDiffer: Sendable {
     /// **witnesses** — frozen into `ResolvedAssociatedTypeWitness` at index
     /// time precisely because the raw `AssociatedType` records' name accessors
     /// are Mach-O-bound and cannot be resolved here.
-    func memberRecords(of definition: ExtensionDefinition, exportVerdicts: MemberExportVerdicts = MemberExportVerdicts(nil)) -> [MemberRecord] {
+    func memberRecords(
+        of definition: ExtensionDefinition,
+        exportVerdicts: MemberExportVerdicts = MemberExportVerdicts(nil),
+        unrecordedFacts: ABIUnrecordedFacts = []
+    ) -> [MemberRecord] {
         var records = sharedMemberRecords(of: definition, exportVerdicts: exportVerdicts)
-        records.append(contentsOf: definition.resolvedAssociatedTypeWitnesses.map {
-            MemberRecord.makeAssociatedTypeWitness(name: $0.name, substitutedTypeText: $0.substitutedTypeText)
+        records.append(contentsOf: definition.resolvedAssociatedTypeWitnesses.map { witness in
+            // The printed type is all there is; ` in $` is how it spells the
+            // position a private type goes by.
+            MemberRecord.makeAssociatedTypeWitness(name: witness.name, substitutedTypeText: witness.substitutedTypeText)
+                .withHasUnrecordedType(unrecordedFacts.contains(.enclosingTypes) && witness.substitutedTypeText.contains(" in $"))
         })
         return records
     }
@@ -379,16 +454,17 @@ public struct ABIDiffer: Sendable {
     /// show every member.
     public func diffMembers(old: [MemberRecord], new: [MemberRecord]) -> [MemberChange] {
         var unobservableDeclarations: [UnobservableDeclaration] = []
-        return diffMembers(old: old, new: new, .everySideObservable, container: nil, &unobservableDeclarations)
+        let showsEveryMember = VersionVisibility.everything.ofMembers(in: nil)
+        return diffMembers(old: old, new: new, [showsEveryMember, showsEveryMember], container: nil, &unobservableDeclarations)
     }
 
-    /// ``diffMembers(old:new:)`` with the sides' visibility: a member one
-    /// side has and the other side's image could not show goes to
-    /// `unobservableDeclarations` instead of being removed or added.
+    /// ``diffMembers(old:new:)`` with what the old side and the new one can
+    /// show, in that order: a member one side has and the other could not show
+    /// goes to `unobservableDeclarations` instead of being removed or added.
     func diffMembers(
         old: [MemberRecord],
         new: [MemberRecord],
-        _ visibility: DiffVisibility,
+        _ visibilities: [MemberVisibility],
         container: ContainerSnapshot?,
         _ unobservableDeclarations: inout [UnobservableDeclaration]
     ) -> [MemberChange] {
@@ -396,20 +472,20 @@ public struct ABIDiffer: Sendable {
 
         var changes: [MemberChange] = []
         for record in matched.removed {
-            if visibility.newHidesNonExportedMembers, record.needsLocalSymbolsToBeSeen {
-                unobservableDeclarations.append(Self.unobservableDeclaration(of: record, in: container, side: .new))
+            if let reason = visibilities[DiffSide.new.versionIndex].concealment(of: record) {
+                unobservableDeclarations.append(Self.unobservableDeclaration(of: record, in: container, side: .new, reason: reason))
             } else {
                 changes.append(MemberChange(key: record.identityKey, kind: record.kind, status: .removed, oldSignature: record.signature, newSignature: nil, compatibilityOverride: MemberRecord.compatibilityOverride(old: record, new: nil)))
             }
         }
         for record in matched.added {
-            if visibility.oldHidesNonExportedMembers, record.needsLocalSymbolsToBeSeen {
-                unobservableDeclarations.append(Self.unobservableDeclaration(of: record, in: container, side: .old))
+            if let reason = visibilities[DiffSide.old.versionIndex].concealment(of: record) {
+                unobservableDeclarations.append(Self.unobservableDeclaration(of: record, in: container, side: .old, reason: reason))
             } else {
                 changes.append(MemberChange(key: record.identityKey, kind: record.kind, status: .added, oldSignature: nil, newSignature: record.signature, compatibilityOverride: MemberRecord.compatibilityOverride(old: nil, new: record)))
             }
         }
-        for (oldRecord, newRecord) in matched.common where oldRecord.payloadKey != newRecord.payloadKey {
+        for (oldRecord, newRecord) in matched.common where MemberRecord.isChange(from: oldRecord, to: newRecord) {
             changes.append(MemberChange(key: newRecord.identityKey, kind: newRecord.kind, status: .modified, oldSignature: oldRecord.signature, newSignature: newRecord.signature, compatibilityOverride: MemberRecord.compatibilityOverride(old: oldRecord, new: newRecord)))
         }
         return sorted(changes, key: \.key, status: \.status)
@@ -456,39 +532,84 @@ public struct ABIDiffer: Sendable {
     }
 }
 
-/// Which sides of a two-sided diff carry no local Swift symbols, and so
-/// cannot show a member only a non-exported symbol evidences (see
-/// `UnobservablePresence.swift`).
-struct DiffVisibility {
-    let oldHidesNonExportedMembers: Bool
-    let newHidesNonExportedMembers: Bool
+/// The sides of a two-sided diff as the versions of an axis, which is what
+/// the rules the evolution builder shares go by.
+private typealias DiffSide = UnobservableDeclaration.Side
 
-    static let everySideObservable = DiffVisibility(oldHidesNonExportedMembers: false, newHidesNonExportedMembers: false)
+extension DiffSide {
+    fileprivate var versionIndex: Int {
+        switch self {
+        case .old: 0
+        case .new: 1
+        }
+    }
 }
 
 extension ABIDiffer {
     /// A container `side` cannot show. Its members are not listed, as an
-    /// added or removed container's are not: the container is the entry.
-    static func unobservableDeclarations(of container: ContainerSnapshot, side: UnobservableDeclaration.Side) -> [UnobservableDeclaration] {
-        [UnobservableDeclaration(side: side, key: container.key, containerName: container.name, containerKind: container.kind, memberKind: nil, signature: container.name)]
+    /// added or removed container's are not: the container is the entry. Nor
+    /// is an extension `side` cannot show for its type's sake: the type is.
+    static func unobservableDeclarations(of container: ContainerSnapshot, side: UnobservableDeclaration.Side, reason: ConcealmentReason) -> [UnobservableDeclaration] {
+        guard reason != .extendsConcealedType else { return [] }
+        return [UnobservableDeclaration(
+            side: side,
+            key: container.key,
+            containerName: container.name,
+            containerKind: container.kind,
+            memberKind: nil,
+            signature: container.name,
+            unrecordedFacts: reason.unrecordedFacts
+        )]
     }
 
     /// A member `side` cannot show, filed under its container (`nil` for a
     /// global).
-    static func unobservableDeclaration(of record: MemberRecord, in container: ContainerSnapshot?, side: UnobservableDeclaration.Side) -> UnobservableDeclaration {
-        UnobservableDeclaration(side: side, key: record.identityKey, containerName: container?.name, containerKind: container?.kind, memberKind: record.kind, signature: record.signature)
+    static func unobservableDeclaration(of record: MemberRecord, in container: ContainerSnapshot?, side: UnobservableDeclaration.Side, reason: ConcealmentReason) -> UnobservableDeclaration {
+        UnobservableDeclaration(
+            side: side,
+            key: record.identityKey,
+            containerName: container?.name,
+            containerKind: container?.kind,
+            memberKind: record.kind,
+            signature: record.signature,
+            unrecordedFacts: reason.unrecordedFacts
+        )
     }
 }
 
-/// The module's member export verdict as the freeze asks it: once per
-/// symbol-backed record, with the symbol names its definition carries (see
-/// ``ABIModule/memberExportVerdict``). Without a verdict every answer is
-/// `nil`.
+extension ConcealmentReason {
+    /// What is not recorded, when that is the reason.
+    fileprivate var unrecordedFacts: ABIUnrecordedFacts? {
+        switch self {
+        case .unrecorded(let unrecordedFacts): unrecordedFacts
+        case .noLocalSwiftSymbols, .extendsConcealedType: nil
+        }
+    }
+}
+
+/// What only the module's symbols tell of a member, as the freeze asks it:
+/// once per symbol-backed record, with the symbol names its definition carries
+/// (see ``ABIModule/memberExportVerdict`` and
+/// ``ABIModule/isNamedOnlyByMethodDescriptor``). Without a verdict every
+/// answer is `nil`.
 struct MemberExportVerdicts {
     private let verdict: ((_ symbolNames: [String]) -> Bool?)?
+    private let methodDescriptorVerdict: ((_ symbolNames: [String]) -> Bool)?
 
-    init(_ verdict: ((_ symbolNames: [String]) -> Bool?)?) {
+    init(_ verdict: ((_ symbolNames: [String]) -> Bool?)?, isNamedOnlyByMethodDescriptor: ((_ symbolNames: [String]) -> Bool)? = nil) {
         self.verdict = verdict
+        methodDescriptorVerdict = isNamedOnlyByMethodDescriptor
+    }
+
+    func isNamedOnlyByMethodDescriptor(_ function: FunctionDefinition) -> Bool {
+        guard function.methodDescriptor != nil, let methodDescriptorVerdict else { return false }
+        return methodDescriptorVerdict([function.symbol.name])
+    }
+
+    /// Of a property or a subscript.
+    func isNamedOnlyByMethodDescriptor(_ member: some AccessorRepresentable) -> Bool {
+        guard member.hasVTableAccessor, let methodDescriptorVerdict else { return false }
+        return methodDescriptorVerdict(member.accessors.map(\.symbol.name))
     }
 
     func isExported(_ function: FunctionDefinition) -> Bool? {
