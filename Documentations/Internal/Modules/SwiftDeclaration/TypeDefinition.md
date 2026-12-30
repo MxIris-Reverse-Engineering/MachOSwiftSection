@@ -55,7 +55,7 @@
 | `+MemberIndexing` | 六类成员与两个 `deinit` 符号；实现符号缺席的 vtable 成员用替身补上 |
 | `+ThunkAttributes` | `@objc` / `@nonobjc` / `@distributed` 的交叉引用（经 `Building/ThunkAttributeMatcher`） |
 | `+ObjCMembers` | 类自己的 ObjC 方法表 join 到成员上：`@objc`、`override`、显式 selector（经 `Building/ObjCMemberMatcher`） |
-| `+FinalRecovery` | 提案 [0006](../../../Evolutions/0006-final-keyword-and-lazy-accessor-type-recovery.md) 的 `final` 恢复与它的四道门 |
+| `+FinalRecovery` | 提案 [0006](../../../Evolutions/0006-final-keyword-and-lazy-accessor-type-recovery.md) 的 `final` 恢复与它的四道门；这个类能不能作证先问 SwiftInspection 的 `Class.canRecoverFinalMembers(in:)`，Swift 5.0 之前的文件里多数类不能 |
 | `+AccessLevels` | 成员与存储属性的访问级别（规则在 SwiftInspection 的 [`AccessLevelRecovery`](../SwiftInspection/AccessLevelRecovery.md)，填写在 `Building/MemberAccessLevels`） |
 | `+SynthesizedMembers` | 自动合成成员（`Equatable`、`Hashable`、`Codable` 等）在类型体里的副本去重，保留 conformance extension 上那份 |
 | `+WrappedProperties` | property wrapper 用法的恢复 |

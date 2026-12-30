@@ -243,6 +243,48 @@ swift-section evolution <path>... \
 - ~~注释接口的时间线版（每行标注 introduced-in）~~ —— 已由第五批落地
   （`SwiftEvolutionInterfaceBuilder` 的并集注解接口，见下）。
 
+## 首轮落地后的增量（第八批）—— 旧布局没有记录的信息
+
+提案：[draft-legacy-swift-metadata](../Evolutions/draft-legacy-swift-metadata.md)；旧文件怎样读进来见 [LegacySwiftMetadata](Modules/LegacySwiftMetadata.md)。macOS 10.12–10.14.3 的框架用 Swift 3.0–4.2 编译，元数据没有地方写某些信息：4.2 没有 override table，3.0–4.0 连协议的要求都没有。直接比，第一个有记录的版本会把它们全报成新增，或者因为键不同而报成一删一增。
+
+**看不见因此有两个来源**，推断与收录规则共用第六批的：
+
+1. 镜像没有 local Swift 符号（第六批），只影响靠非导出符号出现的成员；
+2. 元数据在旧布局里、没有记录某类信息（本批），按类别影响不同的东西。
+
+两者可以同时成立，先问前者。原因记在 `ConcealmentReason` 里：`.noLocalSwiftSymbols`、`.unrecorded(…)`，以及 `.extendsConcealedType`——类型本身看不见时，它的 extension 跟着看不见，但不单独收录，由类型的 lineage 交代。
+
+**每一类影响什么**（类别的含义与什么时候登记见[模块文档](Modules/LegacySwiftMetadata.md#没有记录的信息)）：
+
+| `ABIUnrecordedFacts` | 比较时怎样处理 |
+|---|---|
+| `conformanceWitnesses` | conformance 容器的全部成员看不见；conformance 本身有记录，增删照报 |
+| `associatedTypeWitnesses` | conformance 容器里只有关联类型那几条（`assocwitness:`）看不见，方法照常比 |
+| `protocolRequirements` | 协议容器的全部成员看不见；协议本身照报 |
+| `requirementNames` | 没有名字的要求按见证表的槽位去对有名字的那条，同一格就是同一条 |
+| `fieldTypes` | 类型没有记录的字段只比名字，case 只比次序；连字段都没列出的类型，字段与 case 看不见 |
+| `genericRequirements` | 只差 `where` 子句的容器与类型按约束的子集关系配成一个；分不清时看不见 |
+| `retroactiveConformances` | 遵循容器的追溯标志、类型名里拼出的追溯遵循都不算差异 |
+| `escapingClosures` | 成员名与字段类型里「闭包能不能逃逸」不算差异 |
+| `enclosingTypes` | 按位置起名的私有类型，与另一版同模块、同名、同种类的类型互相看不见 |
+| `virtualMethods`、`methodOverrides` | 只靠方法描述符留下名字的类成员看不见：5.0 起才给方法描述符写符号，之前的文件一个都没有 |
+| `superclasses`、`protocolConstraints` | 不参与比较 |
+
+**不参与比较的有三样**，因为快照里本来就没有它们，缺了也不会造成假变化：方法的重写关系（`override` 与 `final` 都不进快照，`methodOverrides` 只借来判断上表那一行）、类的父类、协议的父类约束与关联类型的 `where` 约束。它们照样登记，只是报告里不提（`ABIUnrecordedFacts.missingFromComparisons`）。
+
+维护时会踩的决策：
+
+- **按位置起名的类型不配对，只互相遮住。** `Tea.(CodingKeys in $1a2b3c)` 可以是同模块几十个 `CodingKeys` 里的任何一个，名字里的地址每版都不同，配谁都是猜。规则是：另一版有同模块、同名、同种类的类型，就算看不见；没有，才是真的增删。每一版都记录了外层时不启用这条，那时按位置起的名字是局部类型。
+- **只差 `where` 的容器要双方互为唯一候选、且约束是子集才配成一个**，配成后换上记录更全的版本的键与名字。只看「去掉子句后同名」会把真正新增的扩展也藏起来；子句真改了的（两边各有对方没有的约束）仍是一删一增。
+- **只差闭包逃逸或追溯遵循的成员同理**（`MemberKeyAlignment`）：旧版的一个 `f(_:)`，对上后来的两个重载时分不清是哪个，三者都不报增删。
+- **类型变化可以跨版本。** 成员每一版都在，中间几版没有记录它的类型，相邻两版比不出变化。`typeChangeEvents` 拿缺口两侧记录了类型的版本去比，不同就记一个 `modified`，带 `earliestVersionIndex`，写成 `modified between … and …`，与跨看不见版本的增删同一种写法。
+- **结果带上依据**：`ABIEvolution.unrecordedFactsByVersion` 与轴对齐，全部记录齐全时为 `nil`。报告表头与 `evolution --interface` 的图例按「缺的东西相同」归并成一句（`unrecordedFactsPhrases`），即使没有一条 lineage 是看不见的也写：有些缺口除了少报一条变化之外不留痕迹。
+- **快照格式升到 16，5.x 文件的旧快照也要重新生成**：和旧文件比较要用的两样事实（`isNamedOnlyByMethodDescriptor`、`namedRequirements`）记在 5.x 那一侧。
+- **5.x 之间的比较不变**：没有任何版本缺信息时，配键的类型都是空的。
+- **登记错了，比较就错。** 多登记一类，那一类的真实变化就报不出来；少登记，会成片报假变化。核对办法是把同一个库跨到有记录的下一代去比，看有没有成片的一删一增。
+
+仍会报成假变化的几种情况列在 [LegacySwiftMetadata 的已知不足](Modules/LegacySwiftMetadata.md#已知的不足)。
+
 ## 首轮落地后的增量（第七批）—— 一个版本由一组 image 组成
 
 提案：[0082-image-group-evolution](../Evolutions/0082-image-group-evolution.md)。Apple 拆框架时声明在 image 之间搬家：AppKit 的类挪进 UIFoundation、CollectionViewCore，macOS 15 起 SwiftUI 的大批类型挪进 SwiftUICore（带 `@_originallyDefinedIn(module: "SwiftUI")`，mangled name 不变）。一个版本只读一个 image 时，搬走的报成 removed、搬来的报成 added。维护时会踩的决策：
@@ -268,7 +310,7 @@ swift-section evolution <path>... \
 - **兼容性**：跨段事件计入 `versionIndex` 那一步；报告的 Transitions 段在那一步下面注明其中几条只知道发生在哪两个版本之间。
 - **N == 2 一致性保住了**：diff 用同一套规则，一侧看不见的成员和容器（看不见的容器只列容器本身，成员不展开）进 `ABIDiff.unobservableDeclarations`，不进变更、不算 breaking。`ABIUnobservablePresenceTests` 钉住「diff 的看不见清单 = 两版本 evolution 里带 `unobservable` 状态的 lineage」。
 - **JSON**：新字段全部可选，为空时不编码，所以轴上没有被剥版本时 `evolution --json` 与 `diff --json` 逐字节不变（测试钉住）。
-- **局限**：`diff --interface` 按两侧结构渲染，不走这套规则；被剥前后身份变了的声明——协议要求在被剥的版本里变成 `pwtslot:` 记录、私有类型丢了 discriminator——仍是一删一增；「有没有 local Swift 符号」是整个镜像一个布尔值，只剥了一部分 local 符号的镜像会被当成完整的，它的缺席照常算观测。
+- **局限**：`diff --interface` 按两侧结构渲染，不走这套规则（第八批的配键它用，「看不见」它仍不用）；被剥前后身份变了的声明——协议要求在被剥的版本里变成 `pwtslot:` 记录、私有类型丢了 discriminator——仍是一删一增；「有没有 local Swift 符号」是整个镜像一个布尔值，只剥了一部分 local 符号的镜像会被当成完整的，它的缺席照常算观测。
 
 ## 首轮落地后的增量（第五批）—— 并集注解接口（`evolution --interface`）
 

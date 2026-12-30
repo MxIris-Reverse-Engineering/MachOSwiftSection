@@ -184,6 +184,15 @@ pwtslot added"的假差异——无名可匹配，无廉价对策；比较双方
 
 同一不对称的另一半——**非导出成员**——现已处理（演进提案 `evolution-unobservable-presence`，规则见 [`ABIEvolutionDesign.md`](ABIEvolutionDesign.md) 第六批）：快照记下镜像有没有 local Swift 符号、每个成员是否导出；一侧没有 local Swift 符号时，另一侧只靠非导出符号出现的成员（以及只由这种成员组成的 extension）不报 removed / added，而是进 `ABIDiff.unobservableDeclarations`，文本报告单列一节，不算 breaking。仍未处理的有两处：上面的 `pwtslot:` 互换照旧；`diff --interface` 按两侧结构直接比对、不读 `ABIDiff`，这类成员在那里仍显示为 `-` / `+`。
 
+**一侧的元数据在 Swift 5.0 之前的布局里**（macOS 10.12–10.14.3）时，看不见的东西更多，规则见 [`ABIEvolutionDesign.md`](ABIEvolutionDesign.md) 第八批，结果上多三个字段：
+
+- `ABIDiff.oldUnrecordedFacts` 与 `newUnrecordedFacts`：两侧各没有记录哪几类信息，记录齐全时为 `nil`。文本报告在变化之后写一句 `The Swift metadata of the old side does not record …`。
+- `UnobservableDeclaration.unrecordedFacts`：这一条为什么看不见；`nil` 表示原因是没有 local Swift 符号。报告按原因分块，句子是 `Not observable on the old side — <原因>, so these are neither removed nor added:`。
+
+这种比较里 `pwtslot:` 互换**不**报假差异：没有名字的要求按槽位与另一侧有名字的那条对上。但只在有一侧登记了 `requirementNames` 时如此；两个 5.x 文件剥离状态不同，仍是上面那条局限。
+
+`diff --interface` 只用了规则的一半：同一个声明的配键、忽略没有记录的类型，它与数据视图一致；「看不见」它不用，旧侧没有记录的协议要求、遵循成员仍显示为 `+`。看旧框架的差异以不带 `--interface` 的报告为准。
+
 ## 局限 → 代码位置对照
 
 | 局限 | 状态 / 位置 |
@@ -193,4 +202,4 @@ pwtslot added"的假差异——无名可匹配，无廉价对策；比较双方
 | 3. keyed 碰撞 | **已解决**（拆分消解 + 诊断兜底）。`Keying.swift` + `ABIDiagnostics.swift` |
 | 4. 字段顺序 / flags | enum case `indirect` **已修**；resilient/frozen 感知的字段顺序敏感性仍开放。`MemberRecord.swift` |
 | 5. per-conformance 归属 | **已解决**。`ABIDiffer.swift` `extensionContainerSnapshots` + [`PerConformanceAttribution.md`](PerConformanceAttribution.md) |
-| 6. stripped requirement 投影 | **已解决**（`pwtslot:` 命名空间）。`MemberRecord.makeProtocolRequirement` + `memberRecords(of: ProtocolDefinition)` + [`ProtocolRequirementProjection.md`](ProtocolRequirementProjection.md)；符号化状态不对称为新的文档化局限，其中非导出成员一半已解决（`UnobservablePresence.swift` + `ABIDiff.unobservableDeclarations`），`pwtslot:` 互换与 `diff --interface` 仍开放 |
+| 6. stripped requirement 投影 | **已解决**（`pwtslot:` 命名空间）。`MemberRecord.makeProtocolRequirement` + `memberRecords(of: ProtocolDefinition)` + [`ProtocolRequirementProjection.md`](ProtocolRequirementProjection.md)；符号化状态不对称为新的文档化局限，其中非导出成员一半已解决（`UnobservablePresence.swift` + `ABIDiff.unobservableDeclarations`），`pwtslot:` 互换（两侧都是 5.x 时）与 `diff --interface` 仍开放 |

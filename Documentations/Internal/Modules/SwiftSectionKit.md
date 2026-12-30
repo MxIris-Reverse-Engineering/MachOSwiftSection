@@ -31,7 +31,7 @@ SwiftSectionKit 是 `swift-section` 每个子命令的库版本：一个子命�
 |---|---|---|
 | 输出端 | `Output/`：`SwiftSectionOutput`、`SwiftSectionProduct`、`DumpedDeclaration`、`SwiftSectionDiagnostic`、`ProductDestination` | 产物、诊断、索引事件三路分开；写文件由请求自己做 |
 | 环境 | `Environment/SwiftSectionEnvironment`（含 `GeneratorIdentity`） | 注入生成器名与当前时间 |
-| 输入 | `Inputs/`：`Architecture`、`MachOSource`、`SnapshotSource` | 唯一的镜像加载器；snapshot 文档或二进制 |
+| 输入 | `Inputs/`：`Architecture`、`MachOSource`、`MachOSource+LegacySwiftMetadata`、`SnapshotSource` | 唯一的镜像加载器；Swift 5.0 之前的布局先转写；snapshot 文档或二进制 |
 | Swift 侧请求 | `Swift/`：`DumpRequest`、`InterfaceRequest`、`ABISnapshotRequest`、`ABIDiffRequest`、`ABIEvolutionRequest`、`TransformerRequests`；共用的 `ABISnapshotLoading`、`DependencySearchPathUsage`、`CommentTransformerApplication`、`PrivateDeclarationSourceFileRecovery` | `dump`、`interface`、`snapshot`、`diff`、`evolution`、`transformer` |
 | ObjC 侧请求 | `ObjC/`：`ObjCInterfaceSession`（含 `ObjCDeclarationKind`）、`ObjCDumpRequest`、`ObjCInterfaceRequest`、`ObjCAPIRequests`（snapshot / diff / evolution 与 `ObjCAPISnapshotLoading`）、`SDKSwiftImportNotesSource` | `objc` 的五个子命令；`--mark-sdk-swift-names` 读 SDK 的 API notes |
 | 类型关系请求 | `Relationships/`：`TypeHierarchyRequest`、`TypeRelationshipsRequest`（含 `RelationshipSearchScope`，搜整个 cache 用的 `DyldSharedCacheImages`、`IndexingFailureHandler`）、`ObjCIndexingFailureDetector`；共用的 `RelationshipReport`（含 `RelationshipReportDocument`）、`RelationshipGraphLoader`、`TypeRelationshipsRequestError` | `hierarchy`、`relationships` |
@@ -99,6 +99,7 @@ SwiftSectionKit 是 `swift-section` 每个子命令的库版本：一个子命�
 - **请求不碰进程流**：库模块里出现 `print` / `fputs` / `FileHandle.standard*` 会让源码扫描变红（[`SwiftSectionOutput`](SwiftSectionKit/SwiftSectionOutput.md#写流统一走-fwrite)）。
 - **诊断原文逐字节保持，写哪个流只由包装层定**（[同上](SwiftSectionKit/SwiftSectionOutput.md#诊断--级别--原文)）。
 - **输出端必须线程安全**：`diff` / `evolution` 从多个任务同时调用它。
+- **读 Swift 元数据的请求经 `loadForSwift`，不直接用 `load()`**：Swift 5.0 之前的布局要先转写，不转写读出来是 0 个类型且不报错（[`MachOSource`](SwiftSectionKit/MachOSource.md#swift-50-之前的布局)）。
 - **读单个镜像一律经 `MachOSource`**，胖二进制永远要求显式架构（[`MachOSource`](SwiftSectionKit/MachOSource.md)）。
 - **stdout、stderr、退出码、`--help` 与拆分前逐字节一致**，只有两类有意的例外（[`DumpRequest`](SwiftSectionKit/DumpRequest.md#与拆分前的行为差异)）。
 
@@ -113,6 +114,7 @@ SwiftSectionKit 是 `swift-section` 每个子命令的库版本：一个子命�
 ## 测试锚点
 
 - `Tests/SwiftSectionKitTests/`：每个请求对 SwiftFixture 或现编 fixture 端到端跑，加纯逻辑（`MachOSourceTests`、`InterfaceAnnotationStyleTests`、从 CLI 搬来的 `ObjCDumpDiagnosticsTests`）。测试用的输出端 `RecordingOutput` / `DeclarationRecordingOutput` 在 `Support/`。`RelationshipRequestTests`（`hierarchy`）与 `TypeRelationshipsRequestTests`（`relationships`）共用现编的三个镜像（`TypeHierarchyFixture`），断言报告全文与索引了哪几个镜像。`EntireDyldSharedCacheSearchTests` 把现编的镜像当作 cache 里的来搜，本机 cache 只搜头几个镜像。各套件钉住什么列在类型文档里：请求的见 [`DumpRequest`](SwiftSectionKit/DumpRequest.md#测试)。
+- 旧布局：`LegacySwiftMetadataRequestTests`（每个 Swift 请求都读得了、诊断、错误、头部的 UUID、`members` 等降级到 ObjC 一侧）、`LegacyClassMemberRequestTests`（`final` 与 `override`）、`LegacyFieldRequestTests`。
 - `Tests/SwiftSectionCommandTests/`：包装层。`CommandRequestMappingTests`（flag → 请求）、`CommandLineErrorTranslationTests`（库错误 → 历史文案与退出码）、`StandardStreamOutputTests` 与同文件的 `CommandLineStreamWriteScanTests`（见 [`SwiftSectionOutput`](SwiftSectionKit/SwiftSectionOutput.md#测试)），以及各 `…FlagTests` / `…ValidationTests` 与原有的解析测试。
 - `PrintFailureEventTests.libraryModulesWriteToNoProcessStream`（SwiftInterfaceTests）：豁免名单只有 `swift-section` 和 `SwiftSectionTestingSupport`，`SwiftSectionKit` 自动被扫描。
 

@@ -57,6 +57,8 @@ SwiftDeclaration 是**共享声明模型**：`SwiftIndexing` 往里填，`SwiftP
 ## 关键契约
 
 - **持有描述符引用，一次操作至多 materialize 一次，不缓存回定义**（[`TypeDefinition`](SwiftDeclaration/TypeDefinition.md#持有描述符引用不持有解析好的-wrapper)）。
+- **旧访问器读成新的**：`materializeForSet`（Swift 4.2 及更早）在 `accessorKind` 里当作 `modify`；读成 `.none` 会让可写属性变成存储属性。`.dispatchThunk` 与 `.methodDescriptor` 一样只是外壳，取声明时剥掉：4.2 用派发函数的符号指名别的镜像的协议要求。
+- **字段的类型可能没有记录**：`FieldFlags.hasUnrecordedType` 表示存储属性有类型、或 case 有负载，而文件没说是什么，这时 `typeNode` 是空的，打印与比较都要先看这一位（[LegacySwiftMetadata](LegacySwiftMetadata.md#印出来是什么样)）。
 - **索引体同步、不索引别的定义；打印不写定义**，这是并发打印成立的前提（[`TypeDefinition`](SwiftDeclaration/TypeDefinition.md#每个定义只索引一次可以被并发打印)）。
 - **`index(in:)` 主干的步骤顺序有依赖，不能随手调**（[`TypeDefinition`](SwiftDeclaration/TypeDefinition.md#indexin-的十一个扩展)）。
 - **名字按结构比较，`kind` 不参与相等**（上文「名字按结构比较」）。

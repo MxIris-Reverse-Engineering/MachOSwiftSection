@@ -59,6 +59,7 @@ Since 0.25.0 the Mach-O layer underneath — `MachOBase`, `MachOFoundation`, `Ma
 | Product | Purpose |
 | --- | --- |
 | `MachOSwiftSection` | The ABI model: the `__swift5_*` sections, every descriptor in them, and the wrappers built from them (`Struct`, `Enum`, `Class`, `Protocol`, `ProtocolConformance`, …). Depends on `MachOBase` only — no symbol index, no demangler. |
+| `LegacySwiftMetadata` | Reads files whose metadata a compiler from before Swift 5.0 wrote (Swift 3.0 to 4.0 and 4.2, the frameworks of macOS 10.12 to 10.14.3, x86_64): `machOFile.upgradingSwiftMetadata()` answers with a copy rewritten in the Swift 5 layout, in memory, which every other product reads as usual. |
 | `SwiftSymbols` | The Swift symbol index: `SwiftSymbolIndexStore` demangles and classifies an image's Swift symbols, queried by offset, by name and by type member. |
 
 `MachOSwiftSection` re-exports MachOKitExtensions' `MachOBase` (reading, address resolution and relative pointers — everything the ABI model sees). `MachOBase`, `MachOFoundation` and `MachODependencies` used to be products of this package; since 0.25.0 they are provided by MachOKitExtensions.
@@ -224,6 +225,8 @@ The swift-section CLI tool provides ten subcommands: `dump`, `interface`, `diff`
 
 > [!IMPORTANT]
 > As of 0.10.0, when the input is a fat / universal binary you must pass `--architecture <arch>`. The tool no longer picks a default slice silently.
+
+The Swift commands read metadata from Swift 5.0 on, and in x86_64 files also that of Swift 3.0 to 4.0 and 4.2, which the frameworks of macOS 10.12 to 10.14.3 have. Those layouts leave some facts out (the requirements of protocols before 4.2, which methods are overrides before 5.0): the output says where, and `diff` and `evolution` do not take such a gap for a change. Swift 4.1, anything older than 3.0, and old images inside a dyld shared cache are reported as unsupported.
 
 #### dump - Dump Swift Information
 

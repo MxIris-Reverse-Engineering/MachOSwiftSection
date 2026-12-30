@@ -27,7 +27,7 @@ let isBreaking = diff.hasBreakingChange
 let report = ABIDiffReporter().report(diff)   // "+" added, "-" removed, "~" modified
 ```
 
-`ABIModule` 是 indexer 输出的一比一直通（`root…` 只留给调用方做报告分组，比较走 `all…`，否则嵌套类型会数两遍），外加两条符号表事实：`hasLocalSwiftSymbols` 与 `memberExportVerdict` 闭包。这两条只有镜像的符号索引答得出，所以由 `SwiftDiffableInterfaceBuilder.abiModule()` 从 `SwiftSymbolIndexStore` 取来交进来，`ABIDiffer` 自己仍不碰 Mach-O。符号索引不可用时 `hasLocalSwiftSymbols` 按 `true` 处理：不知道镜像被剥过，就不声称看不见。
+`ABIModule` 是 indexer 输出的一比一直通（`root…` 只留给调用方做报告分组，比较走 `all…`，否则嵌套类型会数两遍），外加几条只有镜像答得出的事实：符号表的 `hasLocalSwiftSymbols`、`memberExportVerdict` 与 `isNamedOnlyByMethodDescriptor` 闭包，以及元数据没有记录哪几类信息的 `unrecordedFacts`。它们由 `SwiftDiffableInterfaceBuilder.abiModule()` 取来交进来，`ABIDiffer` 自己仍不碰 Mach-O。符号索引不可用时 `hasLocalSwiftSymbols` 按 `true` 处理：不知道镜像被剥过，就不声称看不见。
 
 ## 冻结：从模型到记录
 
@@ -43,6 +43,7 @@ let report = ABIDiffReporter().report(diff)   // "+" added, "-" removed, "~" mod
 - **类型**另加存储属性（或 enum case）与 `deinit`。enum case 的 tag 就是它在 `fields` 里的位置。`@_rawLayout(like:)` 结构体的人造 `_rawLayout` 记录被排除：它不是存储属性，老编译器也不产出它，留着就会把工具链差异报成 ABI 变化。
 - **协议**另加 associated type 要求与 `strippedSymbolicRequirements`（符号被剥掉、只剩 witness table 槽位的要求，见 [ProtocolRequirementProjection.md](../../ProtocolRequirementProjection.md)）。协议的每个已解析成员都是要求，所以还带上 `hasDefaultImplementation`：它的每个 PWT 槽偏移都在 `defaultedRequirementPWTOffsets` 里为 `true`，有一个不在为 `false`，有偏移拿不到为 `nil`（`requirementDefaultImplementationFlag(slotOffsets:defaultedOffsets:)`）。
 - **extension** 另加 associated type witness，读的是索引时已经冻成文本的 `resolvedAssociatedTypeWitnesses`：原始 associated type 记录的名字要读 Mach-O，这里读不了；冻文本前先展开 opaque type 的原因见 [SwiftDeclarationIndexer](../SwiftIndexing/SwiftDeclarationIndexer.md#遵循indexconformances)。
+- **有名字的协议要求占哪一格**另记在 `ContainerSnapshot.namedRequirements`，给与 5.0 之前的文件比较时按槽位去对用，见 [SwiftDiffing](../SwiftDiffing.md#没有记录的信息怎样参与比较)。
 - 有符号的成员冻结时问一次 `memberExportVerdict`，传它带的符号名（函数一个，属性和下标是全部 accessor 的），结果记进 `MemberRecord.isExported`。
 
 ## 身份键与 payload 键
@@ -64,12 +65,12 @@ let report = ABIDiffReporter().report(diff)   // "+" added, "-" removed, "~" mod
 
 - **remangle 失败时退回文本键**，形如 `.printed("unmangled:<节点 kind>:<打印>")`，前缀让它能被认出来（`isRemangleFallback`）。`.mangled` 与 `.printed` 永不相等，所以两个工具链产出结构不同的树、一边能 remangle 一边不能时，同一个声明会变成一删一增。这条局限不修，只做可观测：见下面「诊断」。
 - **accessor 种类的 token 与 extension kind 的 token 都是显式 `switch`**（`accessorKindToken(_:)`、`extensionKindToken(_:)`），不用 `String(describing:)`，单射性由代码保证，不依赖编译器的枚举描述格式。
-- **`isExported` 与 `hasDefaultImplementation` 不进任何键**。它们是判定用的元数据：前者给「看不见」用，后者给兼容性修正用。
+- **`isExported`、`hasDefaultImplementation`、`isNamedOnlyByMethodDescriptor` 与 `hasUnrecordedType` 不进任何键**。它们是判定用的元数据：`hasDefaultImplementation` 给兼容性修正用，其余给「看不见」和「类型没有记录」用。
 - **键的拼法就是持久化格式**。改其中任何一处都要升 `ABISnapshotDocument.currentFormatVersion`，见 [ABISnapshotDocument](ABISnapshotDocument.md#什么时候升格式版本)。
 
 ## 匹配
 
-`threeWayMatch` 是唯一的匹配器：两侧各按 identity 建字典（`keyedFirstWins`，同键只留第一个），分出只在旧侧的（removed）、只在新侧的（added）、两侧都有的（成对的 common）。容器级对 common 递归比较成员；成员级对 common 比 `payloadKey`。
+`threeWayMatch` 是唯一的匹配器：两侧各按 identity 建字典（`keyedFirstWins`，同键只留第一个），分出只在旧侧的（removed）、只在新侧的（added）、两侧都有的（成对的 common）。容器级对 common 递归比较成员；成员级对 common 比 `payloadKey`（经 `MemberRecord.isChange(from:to:ignoring:)`，略过某一侧没有记录的部分）。匹配之前，`ContainerKeyAlignment` 与 `MemberKeyAlignment` 先把因缺信息而键不同的同一个声明换成同一个键；两侧都记录齐全时它们什么也不做。
 
 - **增删的容器不展开成员**：`ContainerChange` 的 `memberChanges` 为空，整个容器就是这条变化。只有 modified 的容器带成员变化，没有成员变化的 common 容器不出现在结果里。
 - **结果确定性排序**：按 `(key.sortKey, status)` 排，`sortKey` 给 `.mangled` 加 `0:`、`.printed` 加 `1:` 前缀，两种键不会交错。同样的输入编码两次逐字节相同。
@@ -79,9 +80,11 @@ let report = ABIDiffReporter().report(diff)   // "+" added, "-" removed, "~" mod
 
 一侧快照的 `hasLocalSwiftSymbols == false`（例如 macOS 13.0–14.8 dyld shared cache 里的 SwiftUI），它就看不到只靠非导出符号才出现的成员。只在另一侧出现、且 `needsLocalSymbolsToBeSeen` 的成员或容器，不报 removed / added，而是进 `ABIDiff.unobservableDeclarations`：看不见的容器只列容器本身，不展开成员，和增删的容器一样。规则在 `UnobservablePresence.swift`，与 evolution 共用，详见 [ABIEvolutionBuilder](ABIEvolutionBuilder.md#看不见的版本)。
 
+看不见的另一个来源是一侧的元数据在 Swift 5.0 之前的布局里，没有写下某类信息。这时 `UnobservableDeclaration.unrecordedFacts` 说明是哪一类，为 `nil` 表示原因是没有 local Swift 符号；两侧各缺什么在 `ABIDiff.oldUnrecordedFacts` 与 `newUnrecordedFacts` 里，报告即使没有看不见的声明也会写出来，因为有些缺口除了「少报一条变化」之外不留痕迹。类型本身看不见时，它的 extension 不再单列。
+
 ## 结果与判定
 
-`ABIDiff` 是纯值，`Codable` + `Equatable`，八个桶与快照一一对应。`isEmpty` 只看变化：`diagnostics`、`unobservableDeclarations`、两个 provenance 都不算。
+`ABIDiff` 是纯值，`Codable` + `Equatable`，八个桶与快照一一对应。`isEmpty` 只看变化：`diagnostics`、`unobservableDeclarations`、两侧没有记录的信息、两个 provenance 都不算。
 
 兼容性（`Compatibility.swift`）先按状态：added 是 additive，removed 与 modified 是 breaking；modified 的容器只要有一个成员变化是 breaking 就是 breaking。在此之上有一条成员级修正 `MemberRecord.compatibilityOverride(old:new:)`，记在 `MemberChange.compatibilityOverride`：
 
@@ -115,6 +118,7 @@ let report = ABIDiffReporter().report(diff)   // "+" added, "-" removed, "~" mod
 | `ABICompatibilityTests`、`CompatibilityTests` | 默认实现修正的三条规则、容器与整个 diff 的判定、evolution 用同一规则 |
 | `ABIDiagnosticsTests` | 碰撞扫描、diff 上的逐侧诊断、空 diff 也出警告 |
 | `ABIDifferUnobservablePresenceTests` | 看不见的成员与 extension 单列、不算 breaking；`pairwiseConsistencyWithAStrippedSide` |
+| `ABIUnrecordedFactsDiffTests` | 每一类没有记录的信息各藏什么、不藏什么，配键的唯一性与子集判断，槽位，报告的措辞，两侧齐全时 JSON 不多字段 |
 | `ABIDiffReporterTests` | `+` / `-` / `~` 报告格式 |
 
 ## 相关文档
