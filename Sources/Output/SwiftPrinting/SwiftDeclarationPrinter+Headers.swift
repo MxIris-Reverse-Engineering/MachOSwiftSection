@@ -834,7 +834,11 @@ extension SwiftDeclarationPrinter {
         case .compilerSpelled:
             typeName.localTypeDisplayName
         case .positionBased:
-            "Local type in a function or closure the binary does not name"
+            // A file from before Swift 5.0 may not say what a private type is
+            // declared in, which leaves the type looking like a local one.
+            machO.recordsEnclosingTypes
+                ? "Local type in a function or closure the binary does not name"
+                : "Private or local type whose enclosing declaration the binary does not record"
         case nil:
             nil
         }

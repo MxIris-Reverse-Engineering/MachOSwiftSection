@@ -6,9 +6,9 @@ import MachOKit
 /// Facts an old layout has no place for. A reader that finds one missing
 /// must not take it for absent from the source.
 public struct UnrecordedSwiftFacts: OptionSet, Sendable, Hashable, Codable {
-    public let rawValue: UInt8
+    public let rawValue: UInt32
 
-    public init(rawValue: UInt8) {
+    public init(rawValue: UInt32) {
         self.rawValue = rawValue
     }
 
@@ -26,6 +26,9 @@ public struct UnrecordedSwiftFacts: OptionSet, Sendable, Hashable, Codable {
     public static let associatedTypeConstraints = Self(rawValue: 1 << 5)
     /// The types private types are nested in.
     public static let enclosingTypes = Self(rawValue: 1 << 6)
+    /// Which methods of a class can be overridden: its method table is
+    /// missing.
+    public static let virtualMethods = Self(rawValue: 1 << 7)
 }
 
 /// Where a file with upgraded Swift metadata came from.

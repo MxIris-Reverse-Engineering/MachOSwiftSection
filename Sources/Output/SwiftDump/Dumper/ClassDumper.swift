@@ -175,10 +175,10 @@ package struct ClassDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
             // mirroring the model path in `TypeDefinition.index`: a stored
             // `var` whose accessors occupy no vtable slot was declared
             // `final`. Both sets stay empty when the evidence is missing
-            // (actor, no vtable header, stripped symbols), and a name absent
-            // from `storedAccessorFieldNames` never gets marked — absence of
-            // evidence is not `final`.
-            let canRecoverFinalFields = dumped.vTableDescriptorHeader != nil && !dumped.descriptor.isActor
+            // (a class that cannot testify, stripped symbols), and a name
+            // absent from `storedAccessorFieldNames` never gets marked —
+            // absence of evidence is not `final`.
+            let canRecoverFinalFields = dumped.canRecoverFinalMembers(in: machO)
             let finalRecoveryInterfaceName = canRecoverFinalFields ? try await interfaceName.string : ""
             // Same-named private types share the stripped name bucket, and
             // both sets below decide a `final` keyword — so the lookups must

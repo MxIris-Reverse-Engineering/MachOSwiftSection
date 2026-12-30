@@ -14,10 +14,12 @@ extension TypeDefinition {
     /// so never `final`.
     ///
     /// Only a caller holding `ClassDispatchLookups.canRecoverFinalMembers`
-    /// may run this. Its position in `index(in:)` is load-bearing twice over:
-    /// after `applyThunkAttributes` and `applyObjCMembers` (which supply the
-    /// `@objc` evidence, for the stored properties too) and before
-    /// `orderedMembers` is built (which copies the member values).
+    /// may run this: in a file from before Swift 5.0 a member without a
+    /// descriptor may as well be an override. Its position in `index(in:)` is
+    /// load-bearing twice over: after `applyThunkAttributes` and
+    /// `applyObjCMembers` (which supply the `@objc` evidence, for the stored
+    /// properties too) and before `orderedMembers` is built (which copies the
+    /// member values).
     func recoverFinalMembers(
         fields: inout [FieldDefinition],
         symbolIndexStore: SwiftSymbolIndexStore,

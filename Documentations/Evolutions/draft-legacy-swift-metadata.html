@@ -558,7 +558,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>21 条，最近一条：符号改写覆盖 3.0–4.0，4.0 的访问器写法在转写时换</summary>
+    <summary>23 条，最近一条：能不能推断 final 由 SwiftInspection 的一个函数决定</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -585,6 +585,8 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
           <tr><td class="numeric">2026-12-30</td><td>重名的顶层私有类写上带 discriminator 的完整名字</td><td>按名字存会互相覆盖</td></tr>
           <tr><td class="numeric">2026-12-30</td><td>没有方法表另立一类 <code>virtualMethods</code></td><td>3.0–4.0 的根类会把全部方法误标成 <code>final</code></td></tr>
           <tr><td class="numeric">2026-12-30</td><td>符号改写覆盖 3.0–4.0，不只 3.x；不改上游 demangler</td><td>约 16% 的 4.0 符号现在解不了</td></tr>
+          <tr><td class="numeric">2026-12-30</td><td>第 6 步的验收换成 <code>libswiftFoundation</code></td><td>CoreKnowledge 的成员没有符号，证明不了什么</td></tr>
+          <tr><td class="numeric">2026-12-30</td><td>能不能推断 <code>final</code> 由 <code>SwiftInspection</code> 的一个函数决定</td><td>声明模型与 dump 不会各说各话</td></tr>
         </tbody>
       </table>
       </div>

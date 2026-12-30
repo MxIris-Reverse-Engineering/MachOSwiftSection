@@ -22,7 +22,7 @@ extension TypeDefinition {
         var visitedNodes: OrderedSet<StructuralNodeReferenceKey> = []
         let typeNode = try SymbolicDemangler.demangleContext(for: .type(.class(classWrapper.descriptor)), in: machO.context)
         let vtableStart = VTableStart(of: classWrapper, in: machO.context)
-        lookups.canRecoverFinalMembers = classWrapper.vTableDescriptorHeader != nil && !classDescriptor.isActor
+        lookups.canRecoverFinalMembers = classWrapper.canRecoverFinalMembers(in: machO)
 
         // Build offset-based fallback lookups. Uniqueness must be checked against
         // ALL descriptor kinds (method + override + defaultOverride), because

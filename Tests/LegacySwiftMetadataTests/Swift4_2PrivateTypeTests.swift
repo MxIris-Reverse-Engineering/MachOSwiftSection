@@ -3,6 +3,8 @@ import Foundation
 import MachOBase
 import MachOKit
 import MachOSwiftSection
+import Semantic
+import SwiftInterface
 import SwiftSectionFixtureSupport
 import Testing
 
@@ -450,5 +452,54 @@ struct Swift4_2PrivateTypeTests {
         }
         #expect(library.source.skippedRecords.isEmpty)
         #expect(library.source.unrecordedFacts == [.methodOverrides, .associatedTypeConstraints, .enclosingTypes])
+    }
+
+    // MARK: - Printed
+
+    private static func interface(of library: UpgradedLibrary) async throws -> String {
+        let builder = try SwiftInterfaceBuilder(in: library.machOFile)
+        try await builder.prepare()
+        return try await builder.printRoot().string
+    }
+
+    private static let localTypeComment = "// Local type in a function or closure the binary does not name"
+    private static let unplacedTypeComment = "// Private or local type whose enclosing declaration the binary does not record"
+
+    @Test("The interface does not call a type local that may as well be private")
+    func commentOnUnplacedType() async throws {
+        let library = try UpgradedLibrary(LegacyMetadataFixture(
+            swift4_2Library: "UnplacedType",
+            types: ["Style"],
+            records: [
+                Assembly.module("Module", name: "Drawing"),
+                Assembly.anonymousContext("Style_context", parent: "Module"),
+                Assembly.structure("Style", name: "Style", parent: "Style_context"),
+            ]
+        ))
+        try #require(library.source.unrecordedFacts.contains(.enclosingTypes))
+        let interface = try await Self.interface(of: library)
+        #expect(interface.contains("\(Self.unplacedTypeComment)\nstruct Style"), "\(interface)")
+        #expect(!interface.contains(Self.localTypeComment), "\(interface)")
+    }
+
+    /// The Objective-C name of `Token` says that it is declared in a method,
+    /// and the other types are all accounted for.
+    @Test("A type known to be local is called one, in a file that places every type")
+    func commentOnLocalType() async throws {
+        let library = try UpgradedLibrary(LegacyMetadataFixture(
+            swift4_2Library: "KnownLocalType",
+            types: ["Canvas", "Token"],
+            records: [
+                Assembly.module("Module", name: "Drawing"),
+                Assembly.class("Canvas", name: "Canvas", parent: "Module"),
+                Assembly.anonymousContext("Token_context", parent: "Module"),
+                Assembly.class("Token", name: "Token", parent: "Token_context"),
+            ],
+            data: [Assembly.classMetadata("Token_metadata", descriptor: "Token", runtimeName: "_TtCFC7Drawing6Canvas4drawFT_T_L_5Token")]
+        ).adding(Self.classList("Token_metadata")))
+        try #require(!library.source.unrecordedFacts.contains(.enclosingTypes))
+        let interface = try await Self.interface(of: library)
+        #expect(interface.contains(Self.localTypeComment), "\(interface)")
+        #expect(!interface.contains(Self.unplacedTypeComment), "\(interface)")
     }
 }

@@ -636,6 +636,9 @@ extension Target {
             .product(.MachOFoundation),
             .target(.SwiftSymbols),
             .target(.MachOSwiftSection),
+            // What a file rewritten from an old layout says nothing of: the
+            // lowest layer both the model and the dump ask through.
+            .target(.LegacySwiftMetadata),
             .target(.MachOSwiftSectionC),
             .target(.SwiftOutputTransformer),
         ],
@@ -1225,6 +1228,8 @@ extension Target {
             // What the names of a rewritten file are read through, up to the
             // interface printed with them.
             .target(.SwiftSymbols),
+            .target(.SwiftDeclaration),
+            .target(.SwiftIndexing),
             .target(.SwiftInterface),
             .target(.SwiftSectionFixtureSupport),
             .product(.MachOKit),
@@ -1232,6 +1237,7 @@ extension Target {
             .product(.MachODependencies),
             .product(.Demangling),
             .product(.Semantic),
+            .product(name: "OrderedCollections", package: "swift-collections"),
         ],
         swiftSettings: testSettings,
     )

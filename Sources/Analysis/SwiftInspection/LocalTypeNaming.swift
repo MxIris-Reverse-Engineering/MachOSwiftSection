@@ -20,6 +20,12 @@ public enum LocalTypeNaming: Sendable, Equatable {
     /// `Holder.(Visitor in $1a2b3c)`. The name has a `privateDeclName`'s
     /// shape, but the type is not private and `$1a2b3c` is no discriminator —
     /// a compiler-written discriminator never starts with `$`.
+    ///
+    /// The one exception is a file from before Swift 5.0, which does not
+    /// record what a private type is declared in. There a private type with
+    /// no other source to tell goes by such a name as well, and nothing in the
+    /// file tells it from a local one
+    /// (`MachOSwiftSectionRepresentableWithCache.recordsEnclosingTypes`).
     case positionBased
 }
 

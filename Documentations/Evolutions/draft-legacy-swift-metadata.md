@@ -127,7 +127,7 @@ macOS 10.12 到 10.14.3 的系统框架用 Swift 3.0–4.2 编译，元数据布
 | `Sources/Commands/SwiftSectionKit/Inputs/MachOSource.swift` · `loadForSwift(reportingTo:)` | 修改 | Swift 类请求经它加载，旧布局先转写 | 命令行自动支持 | 5 |
 | `Sources/Commands/SwiftSectionKit/Swift/*.swift`、`Members/MembersRequest.swift`、`Relationships/*.swift` | 修改 | 改用上面的入口；依赖推断用原路径 | 同上 | 5 |
 | `Sources/TestSupport/SwiftSectionFixtureSupport/SystemImages.swift` · `ExtractedSystemRoot` | 修改 | 打开旧文件时转写 | 手检套件 `Evolution.ArchivedSystems` 能看到 10.14.3 及更早的 Swift | 5 |
-| `Sources/Declaration/SwiftDeclaration/Indexing/TypeDefinition/TypeDefinition+ClassDispatch.swift` | 修改 | 没有重写表且有父类时 `canRecoverFinalMembers` 为假 | 避免把重写误标成 `final` | 6 |
+| `Sources/Analysis/SwiftInspection/FinalMemberEvidence.swift`；`TypeDefinition+ClassDispatch.swift`、`ClassDumper.swift` 改用它 | 新增 / 修改 | 没有重写表且有父类、或没有方法表时，`canRecoverFinalMembers` 为假 | 避免把重写误标成 `final` | 6 |
 | `Sources/Output/SwiftDiffing/ABISnapshot.swift`、`ABISnapshotDocument.swift` | 修改 | 快照记下没有记录的信息类别，格式版本加一 | 比较时要知道 | 7 |
 | `Sources/Output/SwiftDiffing/UnobservablePresence.swift`、`ABIDiffer.swift`、`ABIEvolutionBuilder.swift` | 修改 | 按类别判断看不见 | 不把旧格式的缺口报成变化 | 7 |
 | `Sources/Output/SwiftInterface/SwiftDiffableInterfaceBuilder.swift` | 修改 | 冻结快照时填入 | 同上 | 7 |
@@ -346,7 +346,7 @@ let machOFile = try MachOSource.file(path: path, architecture: .x86_64).load().u
    - 依赖：步骤 4
    - 行为：`dump`、`interface`、`snapshot`、`diff`、`evolution`、`members`、`hierarchy`、`relationships` 直接接受旧文件；诊断里说明已转写；不支持的布局以非零退出码报错；依赖按原文件位置推断；ObjC 类请求不转写
    - 验收：`swift-section interface <10.14.3 的 CoreKnowledge>` → 退出码 0、54 个类型、标准错误里有转写说明；对 iOS 11.4 的 cache → 非零退出码与明确的错误
-   - 证据：（实现时填）
+   - 证据：待验证
 
 C1. **检查点：4.2 能用** —— 依赖：步骤 2–5
    - 验收：对 10.14.3 的全部 57 个镜像跑 `interface` → 全部退出码 0、类型与协议 0 失败；对 10.15.7 的 SwiftUI 与 26.6 的 AppKit 前后各跑一遍 → 输出逐字节相同、用时差在噪声内
@@ -355,8 +355,8 @@ C1. **检查点：4.2 能用** —— 依赖：步骤 2–5
 6. **不误标 `final`** —— `TypeDefinition+ClassDispatch.swift`
    - 依赖：步骤 5
    - 行为：没有重写表且有父类的类不标 `final` 也不写 `override`；没有父类的类照旧推断；5.x 的结果不变
-   - 验收：10.14.3 CoreKnowledge 里 10.14.4 标 `override` 的成员 → 都不带 `final`
-   - 证据：（实现时填）
+   - 验收：10.14.3 的 `libswiftFoundation` 里，`_JSONReferencingEncoder` 与 `_PlistReferencingEncoder` 的 `canEncodeNewValue`（10.14.4 标 `override`）→ 不带 `final`；CoreKnowledge、`libswiftCore`、`libswiftFoundation` 里有父类的类没有推断出来的 `final` 成员
+   - 证据：待验证
 7. **演进与 diff 认得没有记录的信息** —— `SwiftDiffing`、`SwiftDiffableInterfaceBuilder.swift`
    - 依赖：步骤 6
    - 行为：任一侧没有记录遵循成员时，遵循成员的增减不算变化；泛型约束、字段类型、协议要求同理；两侧都有记录时结果与现在相同；旧格式版本的快照被拒绝
@@ -436,4 +436,6 @@ C3. **检查点：从 10.12 起连成一条线** —— 依赖：步骤 7、9–
 | 2026-12-30 | 真是顶层、但同模块重名的私有类，匿名上下文写上带 discriminator 的完整名字 | 真实文件有 3 对，如 TeaUI 的两个 `ConfigurableSingleton`；按名字存会互相覆盖 |
 | 2026-12-30 | 没有方法表另立一类 `virtualMethods`，`UnrecordedSwiftFacts` 的底层类型放宽到 `UInt32` | 3.0–4.0 的根类会把全部方法误标成 `final`；8 位已经用满 |
 | 2026-12-30 | 符号改写覆盖 3.0–4.0，不只 3.x；4.0 的访问器写法在转写时换，不改上游 demangler | 约 16% 的 4.0 符号现在解不了 |
+| 2026-12-30 | 第 6 步的验收从 CoreKnowledge 换成 `libswiftFoundation` | CoreKnowledge 的成员在两个版本里都没有符号，改不改都会通过，证明不了什么 |
+| 2026-12-30 | 能不能推断 `final` 由 `SwiftInspection` 的一个函数决定，声明模型与 dump 都问它 | 两条路径各写一份容易不一致；`SwiftInspection` 是它们共用的最低一层 |
 | 2026-12-30 | `materializeForSet` 要求的符号写成 `modify` 的名字（`vMTq`），不只换后缀 | 现有代码不认识这种访问器，会把可写属性印成存储属性；与记录种类换成 `modify` 一致 |

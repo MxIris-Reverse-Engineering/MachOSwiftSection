@@ -204,6 +204,41 @@ struct Swift4_2TypeTests {
         #expect(canvas.descriptor.fieldOffsetVectorOffset == 10)
     }
 
+    /// What the tables of a class say about the members they leave out. The
+    /// facts are the arguments and not read from the file, so that one class
+    /// stands for those of every layout.
+    @Test("Only a class with a method table can tell that a member is final, and before Swift 5.0 only one without a superclass", arguments: [
+        ([], ["Root", "Derived", "Resilient"]),
+        ([.methodOverrides], ["Root"]),
+        ([.virtualMethods], []),
+        ([.methodOverrides, .virtualMethods], []),
+        ([.enclosingTypes, .fieldTypes], ["Root", "Derived", "Resilient"]),
+    ] as [(UnrecordedSwiftFacts, [String])])
+    func finalMemberEvidence(unrecordedFacts: UnrecordedSwiftFacts, expectedClassNames: [String]) throws {
+        let methods = [Assembly.Method(flags: 0x10, implementation: "legacy_fixture_function")]
+        let library = try UpgradedLibrary(LegacyMetadataFixture(
+            swift4_2Library: "FinalMemberEvidence",
+            types: ["Root", "Derived", "Resilient", "Tableless"],
+            records: [
+                Assembly.module("Module", name: "Drawing"),
+                Assembly.class("Root", name: "Root", parent: "Module", methods: methods),
+                Assembly.class("Derived", name: "Derived", parent: "Module", superclass: .init(kind: 0, symbol: "Root"), methods: methods),
+                Assembly.class("Resilient", name: "Resilient", parent: "Module", superclass: .init(kind: 1, symbol: "Other_slot"), resilientBounds: "Resilient_bounds", methods: methods),
+                Assembly.class("Tableless", name: "Tableless", parent: "Module"),
+            ],
+            data: [
+                Assembly.slot("Other_slot", target: "$S5Other4BaseCMn"),
+                "\"_Resilient_bounds\":\n.quad 0\n.long 0\n.long 0",
+            ],
+            undefinedSymbols: ["$S5Other4BaseCMn"]
+        ))
+        let classNames = ["Root", "Derived", "Resilient", "Tableless"]
+        let classes = try classNames.map { try (name: $0, type: library.class(named: "Drawing.\($0)")) }
+        #expect(classes.filter { $0.type.canRecoverFinalMembers(unrecordedFacts: unrecordedFacts) }.map { $0.name } == expectedClassNames)
+        // The file's own facts are those of its layout.
+        #expect(classes.filter { $0.type.canRecoverFinalMembers(in: library.machOFile) }.map { $0.name } == ["Root"])
+    }
+
     @Test("A class under a resilient superclass refers to it, in this image or another")
     func resilientSuperclasses() throws {
         let library = try UpgradedLibrary(LegacyMetadataFixture(

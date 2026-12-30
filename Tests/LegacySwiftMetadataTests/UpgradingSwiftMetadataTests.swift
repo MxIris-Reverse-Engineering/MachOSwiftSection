@@ -82,6 +82,7 @@ struct UpgradingSwiftMetadataTests {
         #expect(source.url == machOFile.url)
         #expect(source.layoutVersion == layoutVersion)
         #expect(source.unrecordedFacts.contains(.methodOverrides))
+        #expect(source.unrecordedFacts.contains(.virtualMethods) == (layoutVersion == .v3_0))
         #expect(machOFile.upgradedSwiftMetadataSource == nil)
         #expect(try upgradedFile.upgradingSwiftMetadata() === upgradedFile)
     }

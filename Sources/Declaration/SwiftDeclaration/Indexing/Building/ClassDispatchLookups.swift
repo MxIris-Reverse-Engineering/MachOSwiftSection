@@ -36,11 +36,9 @@ package struct ClassDispatchLookups {
     /// Implementation file offset → vtable slot, same fallback.
     package var implementationOffsetVTableSlotLookup: [Int: VTableSlot] = [:]
 
-    /// The `final` recovery evidence gate (evolution proposal 0006): only a
-    /// non-actor class whose vtable trailing objects are present can testify
-    /// that a descriptor-less member is `final` — actors cannot be subclassed,
-    /// and a class without a vtable header is indistinguishable from a `final`
-    /// class, so both stay unmarked.
+    /// The `final` recovery evidence gate (evolution proposal 0006): whether
+    /// this class can testify that a descriptor-less member is `final`, see
+    /// `Class.canRecoverFinalMembers(in:)`, which the dump asks as well.
     package var canRecoverFinalMembers: Bool = false
 
     /// A member symbol for every one of the class's own vtable slots that its
