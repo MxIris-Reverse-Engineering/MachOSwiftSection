@@ -109,12 +109,14 @@ struct Swift4_2TypeTests {
         #expect(try library.typeNames == [
             "(extension in Drawing):Swift.String.Token",
             "(extension in Drawing):Swift.Array.Cursor",
-            "Drawing.Secret",
+            library.positionName(of: "Secret", in: "Drawing", anonymousContext: "Anonymous"),
         ])
         let arrayExtension = try #require(try library.parent(of: library.types[1]).extensionContextDescriptor)
         #expect(try arrayExtension.genericContext(in: library.context)?.parameters.count == 1)
+        // What is around it is not in the file (see Swift4_2PrivateTypeTests).
         let anonymousContext = try #require(try library.parent(of: library.types[2]).anonymousContextDescriptor)
-        #expect(try anonymousContext.parent(in: library.context)?.resolved?.moduleContextDescriptor?.name(in: library.context) == "Drawing")
+        let outerContext = try #require(try anonymousContext.parent(in: library.context)?.resolved?.anonymousContextDescriptor)
+        #expect(try outerContext.parent(in: library.context)?.resolved?.moduleContextDescriptor?.name(in: library.context) == "Drawing")
         #expect(library.source.skippedRecords.isEmpty)
     }
 

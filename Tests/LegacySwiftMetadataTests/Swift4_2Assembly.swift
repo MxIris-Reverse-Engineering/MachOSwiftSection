@@ -32,6 +32,27 @@ enum Swift4_2Assembly {
         """
     }
 
+    /// The metadata of a class with the name the Objective-C runtime knows it
+    /// by; for `__DATA`. The class list has the address of it.
+    static func classMetadata(_ symbol: String, descriptor: String, runtimeName: String) -> String {
+        // The low bit of the pointer to the class's data marks a Swift class.
+        """
+        .p2align 3
+        "_\(symbol)":
+        .space 32
+        .quad "_\(symbol)_data" + 1
+        .space 24
+        .quad "_\(descriptor)"
+        .quad 0
+        "_\(symbol)_data":
+        .space 24
+        .quad "_\(symbol)_name"
+        "_\(symbol)_name":
+        .asciz "\(runtimeName)"
+        .p2align 3
+        """
+    }
+
     static func extensionContext(_ symbol: String, module: String, extendedTypeName: String, genericSignature: GenericSignature? = nil) -> String {
         """
         "_\(symbol)":
@@ -412,11 +433,12 @@ enum Swift4_2Assembly {
         """
     }
 
-    /// A mangled name starting with a reference to a context, direct or
-    /// through a slot, and going on with `suffix`.
-    static func symbolicName(_ symbol: String, context: String, isIndirect: Bool = false, suffix: String = "") -> String {
+    /// A mangled name with a reference to a context, direct or through a
+    /// slot, between `prefix` and `suffix`.
+    static func symbolicName(_ symbol: String, prefix: String = "", context: String, isIndirect: Bool = false, suffix: String = "") -> String {
         """
         "_\(symbol)":
+        .ascii "\(prefix)"
         .byte \(isIndirect ? 2 : 1)
         \(reference(to: context))
         .asciz "\(suffix)"

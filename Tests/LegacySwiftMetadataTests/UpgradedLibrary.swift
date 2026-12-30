@@ -18,7 +18,9 @@ struct UpgradedLibrary {
         self.originalFile = originalFile
         machOFile = try originalFile.upgradingSwiftMetadata(dependencies: dependencies)
         source = try #require(machOFile.upgradedSwiftMetadataSource)
-        types = try machOFile.swift.types
+        // Some images have conformances and no types.
+        let hasTypes = machOFile.sections64.contains { $0.sectionName == "__swift5_types" }
+        types = try hasTypes ? machOFile.swift.types : []
     }
 
     init(_ fixture: LegacyMetadataFixture, dependencies: any LegacyDependencyProvider = NoLegacyDependencies()) throws {
@@ -69,6 +71,13 @@ struct UpgradedLibrary {
 
     func superclassName(of type: Class) throws -> String? {
         try type.descriptor.superclassTypeMangledName(in: context).map { try print($0) }
+    }
+
+    /// The mangled name of the type of each field, as the file spells it. A
+    /// reference is its control byte.
+    func fieldTypeSpellings(of type: TypeContextWrapper) throws -> [String] {
+        let fieldDescriptor = try type.typeContextDescriptorWrapper.typeContextDescriptor.fieldDescriptor(in: context)
+        return try fieldDescriptor.records(in: context).map { try $0.mangledTypeName(in: context).typeString }
     }
 
     // MARK: - Generic signatures
@@ -176,5 +185,15 @@ struct UpgradedLibrary {
 
     func skippedAddresses(of section: String) -> [UInt64] {
         source.skippedRecords.filter { $0.section == section }.map(\.address)
+    }
+}
+
+// MARK: - Private types
+
+extension UpgradedLibrary {
+    /// How a type goes that nothing in the file says the surroundings of: by
+    /// where the anonymous context at `symbol` is in the original file.
+    func positionName(of typeName: String, in scope: String, anonymousContext symbol: String) throws -> String {
+        try "\(scope).(\(typeName) in $\(String(originalFile.symbolAddress("_\(symbol)"), radix: 16)))"
     }
 }

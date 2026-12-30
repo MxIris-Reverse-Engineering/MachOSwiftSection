@@ -17,18 +17,23 @@ final class Swift4_2ContextGraph {
 
     private let image: LegacyImage
     private let names: Swift4_2MangledNames
+    private let reflectionRecords: Swift4_2ReflectionRecords
 
     private(set) var contexts: [UInt64: Swift4_2Context] = [:]
     private(set) var failures: [UInt64: Failure] = [:]
     /// Every address asked for, in that order.
     private(set) var addresses: [UInt64] = []
+    /// What is around each private type, by the address of the anonymous
+    /// context it is in. That context's own parent is always the module.
+    private(set) var enclosures: [UInt64: Swift4_2Enclosure] = [:]
 
     private var sections: [UInt64: String] = [:]
     private var pendingAddresses: [UInt64] = []
 
-    init(image: LegacyImage, names: Swift4_2MangledNames) {
+    init(image: LegacyImage, names: Swift4_2MangledNames, reflectionRecords: Swift4_2ReflectionRecords) {
         self.image = image
         self.names = names
+        self.reflectionRecords = reflectionRecords
     }
 
     // MARK: - Collecting
@@ -79,6 +84,26 @@ final class Swift4_2ContextGraph {
         }
         pendingAddresses.removeAll()
         failContextsWithoutAnOrder()
+
+        enclosures = Swift4_2EnclosureFinder(image: image, names: names, reflectionRecords: reflectionRecords, graph: self).enclosures()
+        guard !enclosures.isEmpty else { return }
+        failExtensionsOfUnreadableTypes()
+        // A private type now comes after the type it is in.
+        failContextsWithoutAnOrder()
+    }
+
+    /// An extension stands for nothing when its type is named as one inside
+    /// others, and nobody knows which.
+    private func failExtensionsOfUnreadableTypes() {
+        for context in contextsInOrder {
+            guard case .extension(let extendedTypeName) = context.content else { continue }
+            do {
+                _ = try rewritableName(at: extendedTypeName)
+            } catch {
+                failures[context.address] = Failure(section: section(leadingTo: context), reason: SkippedRecordList.reason(of: error))
+                contexts[context.address] = nil
+            }
+        }
     }
 
     private func addReferences(of context: Swift4_2Context, foundThrough section: String) {
@@ -123,7 +148,7 @@ final class Swift4_2ContextGraph {
     /// extends and its `where` clause.
     private func dependencies(of context: Swift4_2Context) -> Set<UInt64> {
         var dependencies: Set<UInt64> = []
-        if case .context(let parent) = context.parent {
+        if case .context(let parent) = self.parent(of: context) {
             dependencies.insert(parent)
         }
         if case .extension(let extendedTypeName) = context.content {
@@ -138,6 +163,7 @@ final class Swift4_2ContextGraph {
     /// that depends on an unreadable context, or by way of others on itself. A
     /// reader following such parents would never arrive.
     private func failContextsWithoutAnOrder() {
+        contextsInOrder.removeAll()
         var dependenciesByContext: [UInt64: Set<UInt64>] = [:]
         var dependentsByContext: [UInt64: [UInt64]] = [:]
         var missingDependencyCounts: [UInt64: Int] = [:]
@@ -202,7 +228,50 @@ final class Swift4_2ContextGraph {
         for context in name.referencedContexts where contexts[context] == nil {
             throw UnreadableRecordError(reason: "the mangled name at \(address.hexadecimalDescription) refers to the context at \(context.hexadecimalDescription), which cannot be read")
         }
+        try checkArgumentLists(of: name)
         return name
+    }
+
+    /// Throws for a name with generic arguments of types around a private one
+    /// that nothing in the file names: no reader could tell whose they are.
+    private func checkArgumentLists(of name: Swift4_2MangledName) throws {
+        guard !enclosures.isEmpty, name.mayHaveSeveralArgumentLists else { return }
+        for address in name.referencedContexts {
+            guard let context = contexts[address], let nestingDepth = self.nestingDepth(ofPrivateType: context) else { continue }
+            guard let argumentListCount = name.argumentListCount(of: address), argumentListCount <= nestingDepth else {
+                throw UnreadableRecordError(reason: "the mangled name at \(name.address.hexadecimalDescription) has the generic arguments of the types around the one at \(address.hexadecimalDescription), and the file does not say which these are")
+            }
+        }
+    }
+
+    /// How many types deep the type is declared, itself included. `nil` for one
+    /// that is not private nor inside a private type, whose parents are as the
+    /// compiler wrote them, and where the parents do not tell.
+    private func nestingDepth(ofPrivateType context: Swift4_2Context) -> Int? {
+        var nestingDepth = 0
+        var isPrivate = false
+        var currentContext = context
+        while true {
+            switch currentContext.content {
+            case .module: return isPrivate ? nestingDepth : nil
+            case .extension: return nil
+            case .anonymous: isPrivate = true
+            case .type: nestingDepth += 1
+            }
+            // Ends: the contexts here have an order.
+            guard case .context(let parentAddress) = self.parent(of: currentContext), let enclosingContext = contexts[parentAddress] else { return nil }
+            currentContext = enclosingContext
+        }
+    }
+
+    /// What the context is declared in. The record of a private type's
+    /// anonymous context does not say so, and this is the type around where
+    /// that is known.
+    func parent(of context: Swift4_2Context) -> Swift4_2Context.Parent {
+        if let enclosingType = enclosures[context.address]?.enclosingType {
+            return .context(enclosingType)
+        }
+        return context.parent
     }
 
     /// The type's name as a mangled name spells it out, or `nil` for one
@@ -244,7 +313,7 @@ final class Swift4_2ContextGraph {
                     cumulativeParameterCounts += Self.cumulativeParameterCounts(inExtendedTypeNamed: try? names.name(at: extendedTypeName), parameterCount: parameterCount)
                 }
             }
-            enclosingContext = if case .context(let parentAddress) = currentContext.parent { contexts[parentAddress] } else { nil }
+            enclosingContext = if case .context(let parentAddress) = parent(of: currentContext) { contexts[parentAddress] } else { nil }
         }
         return GenericParameterMangling(cumulativeParameterCounts: cumulativeParameterCounts)
     }

@@ -13,13 +13,17 @@ final class Swift4_2ContextRewriter {
     private let skippedRecords: SkippedRecordList
 
     /// The new records, by the address of the old one. Several old modules of
-    /// one name have one new record.
+    /// one name have one new record, and an anonymous context that a type goes
+    /// by the address of is still its own.
     private(set) var newAddresses: [UInt64: UInt64] = [:]
     /// What turned out to be nowhere in the file.
     private(set) var unrecordedFacts: UnrecordedSwiftFacts = []
 
     /// Descriptors whose superclass may get its new record after them.
     private var pendingSuperclassReferences: [(address: UInt64, superclass: UInt64)] = []
+    /// The anonymous contexts that stay where they are, and the new record
+    /// each is to be declared in.
+    private var pendingAnonymousContexts: [(address: UInt64, parent: UInt64)] = []
     /// Slots with the address of an old record.
     private var slots: Set<UInt64> = []
 
@@ -59,16 +63,16 @@ final class Swift4_2ContextRewriter {
         case .module(let name):
             return try emitter.module(named: name)
         case .extension(let extendedTypeName):
-            return try emitter.extensionContext(parent: parent, extendedTypeName: extendedTypeName, isUnique: context.isUnique, genericSignature: signature(of: context))
+            return try emitter.extensionContext(parent: parent, extendedTypeName: names.name(at: extendedTypeName).address, isUnique: context.isUnique, genericSignature: signature(of: context))
         case .anonymous:
-            return try emitter.anonymousContext(parent: parent, genericSignature: signature(of: context))
+            return try emitAnonymousContext(context, parent: parent)
         case .type(let typeDescriptor):
             return try emit(typeDescriptor, of: context, parent: parent)
         }
     }
 
     private func newParent(of context: Swift4_2Context) throws -> EmittedReference {
-        switch context.parent {
+        switch graph.parent(of: context) {
         case .externalSlot(let slot):
             return .indirect(throughSlotAt: slot)
         case .context(let parentAddress):
@@ -77,6 +81,28 @@ final class Swift4_2ContextRewriter {
             return .direct(newAddress)
         case .none:
             throw image.outOfBounds(context.address)
+        }
+    }
+
+    private func emitAnonymousContext(_ context: Swift4_2Context, parent: EmittedReference) throws -> UInt64 {
+        guard let enclosure = graph.enclosures[context.address] else {
+            return try emitter.anonymousContext(parent: parent, genericSignature: signature(of: context))
+        }
+        if !enclosure.isRecorded {
+            unrecordedFacts.insert(.enclosingTypes)
+        }
+        switch enclosure.naming {
+        case .declaredName:
+            return try emitter.anonymousContext(parent: parent)
+        case .mangledName(let mangledName):
+            return try emitter.anonymousContext(parent: parent, mangledName: emitter.address(ofString: mangledName))
+        case .position:
+            // Two anonymous contexts around a type are how Swift 5 has a local
+            // one, which readers without a name for the function call after
+            // the address of the inner. That one stays, so that the name has
+            // an address of the original file.
+            try pendingAnonymousContexts.append((context.address, emitter.anonymousContext(parent: parent)))
+            return context.address
         }
     }
 
@@ -281,6 +307,9 @@ final class Swift4_2ContextRewriter {
         for (address, superclass) in pendingSuperclassReferences {
             try image.setRelativeReference(at: address, to: newAddresses[superclass])
         }
+        for (address, parent) in pendingAnonymousContexts {
+            try emitter.rewriteAnonymousContext(at: address, parent: .direct(parent))
+        }
         for name in names.readableNames where name.referencedContexts.allSatisfy({ newAddresses[$0] != nil }) {
             for reference in name.references {
                 switch reference.target {
@@ -301,15 +330,9 @@ final class Swift4_2ContextRewriter {
         try image.setUInt64(newAddress, at: slot)
     }
 
-    /// The Objective-C class list has the class objects, which for a Swift
-    /// class are its metadata.
     private func moveClassMetadata() throws {
-        let swiftClassFlags: UInt64 = 0b11
-        for slot in try image.recordAddresses(inSection: "__objc_classlist", stride: MemoryLayout<UInt64>.size) {
-            guard case .address(let classAddress)? = try? image.pointerSlot(at: slot) else { continue }
-            let fields = RecordFields<ClassMetadataObjCInterop.Layout>(at: classAddress)
-            guard let data = try? image.uint64(at: fields.address(of: \.data)), data & swiftClassFlags != 0 else { continue }
-            try moveSlot(at: fields.address(of: \.descriptor))
+        for classMetadata in try image.swiftClassMetadata() {
+            try moveSlot(at: classMetadata.address(of: \.descriptor))
         }
     }
 }

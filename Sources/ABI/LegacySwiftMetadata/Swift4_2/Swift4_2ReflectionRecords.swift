@@ -57,15 +57,21 @@ final class Swift4_2ReflectionRecords {
         }
     }
 
-    /// Makes every reference null whose name refers to something unreadable: a
-    /// record without a name rather than one with a wrong name.
-    func dropUnreadableNames(using graph: Swift4_2ContextGraph) throws {
+    /// Points every reference to a name that was respelled at the new name,
+    /// and makes every one null whose name cannot be read: a record without a
+    /// name rather than one with a wrong name.
+    func updateNameReferences(using graph: Swift4_2ContextGraph) throws {
         for reference in nameReferences {
+            let name: Swift4_2MangledName
             do {
-                _ = try graph.rewritableName(at: reference.nameAddress)
+                name = try graph.rewritableName(at: reference.nameAddress)
             } catch {
                 skippedRecords.append(section: reference.section, address: reference.recordAddress, reason: "\(reference.role) is left out: \(SkippedRecordList.reason(of: error))")
                 try image.setRelativeReference(at: reference.address, to: nil)
+                continue
+            }
+            if name.address != reference.nameAddress {
+                try image.setRelativeReference(at: reference.address, to: name.address)
             }
         }
     }
@@ -109,6 +115,20 @@ final class Swift4_2ReflectionRecords {
             return fieldDescriptor
         }
         return graph.nominalTypeName(of: context).flatMap { fieldDescriptorsByTypeName[$0] }
+    }
+
+    /// The names of the types a type's stored properties or cases have, and of
+    /// its superclass.
+    func typeNames(in fieldDescriptor: FieldDescriptor) -> [UInt64] {
+        var typeNames = fieldDescriptor.superclassName.map { [$0] } ?? []
+        var fieldRecord = RecordFields<FieldRecord.Layout>(at: RecordFields<MachOSwiftSection.FieldDescriptor.Layout>(at: fieldDescriptor.address).end)
+        while fieldRecord.address < fieldDescriptor.end {
+            if let typeName = try? image.relativeTarget(at: fieldRecord.address(of: \.mangledTypeName)) {
+                typeNames.append(typeName)
+            }
+            fieldRecord = RecordFields(at: fieldRecord.end)
+        }
+        return typeNames
     }
 
     /// The records tell their own sizes, so one with a wrong size hides where

@@ -32,6 +32,9 @@ struct Swift4_2MangledName {
     /// behind it, as the demangler takes it.
     let text: String
     let references: [Reference]
+    /// Whether `text` is not what the file has at `address`, but what is to
+    /// be read instead (see ``respellingRetroactiveConformances()``).
+    var isRespelled = false
 
     /// The context a name consisting of a reference alone stands for.
     var solelyReferencedContext: UInt64? {
@@ -91,7 +94,7 @@ final class Swift4_2MangledNames {
             references.append(try reference(at: position, controlByte: byte))
             position += UInt64(MemoryLayout<Int32>.size)
         }
-        return Swift4_2MangledName(address: address, text: String(decoding: textBytes, as: UTF8.self), references: references)
+        return try Swift4_2MangledName(address: address, text: String(decoding: textBytes, as: UTF8.self), references: references).respellingRetroactiveConformances()
     }
 
     private func reference(at address: UInt64, controlByte: UInt8) throws -> Swift4_2MangledName.Reference {
@@ -112,6 +115,33 @@ final class Swift4_2MangledNames {
     }
 
     // MARK: - Writing
+
+    /// Appends the names whose text is not the file's. ``name(at:)`` answers
+    /// with the new name's address from then on, for the address of the old
+    /// one: whoever refers to a name takes the address from the answer.
+    func appendRespelledNames() throws {
+        for address in results.keys.sorted() {
+            guard let name = try? results[address]?.get(), name.isRespelled else { continue }
+            results[address] = try .success(append(name))
+        }
+    }
+
+    private func append(_ name: Swift4_2MangledName) throws -> Swift4_2MangledName {
+        let referenceSize = MemoryLayout<Int32>.size
+        let address = try image.allocate(name.text.utf8.count + name.references.count * referenceSize + 1)
+        var remainingReferences = name.references[...]
+        var references: [Swift4_2MangledName.Reference] = []
+        var position = address
+        for byte in name.text.utf8 {
+            try image.setByte(byte, at: position)
+            position += 1
+            guard byte <= Self.lastControlByte, let reference = remainingReferences.popFirst() else { continue }
+            try image.setRelativeReference(at: position, to: image.relativeTarget(at: reference.address))
+            references.append(.init(address: position, target: reference.target))
+            position += UInt64(referenceSize)
+        }
+        return Swift4_2MangledName(address: address, text: name.text, references: references)
+    }
 
     /// Appends a mangled name that is a reference to `target` and nothing
     /// else, and returns its address. `target` is a descriptor as the old file
@@ -154,6 +184,12 @@ struct Swift4_2NominalTypeName: Hashable {
     /// but a module and other nominal types.
     init?(mangledType: String) {
         guard let typeNode = try? demangleAsNodeTransient(mangledType, isType: true) else { return nil }
+        self.init(typeNode)
+    }
+
+    /// As ``init(mangledType:)``. `nil` also for a private type and one inside
+    /// a private type.
+    init?(_ typeNode: Node) {
         var node = typeNode
         while node.kind == .type, let child = node.children.first {
             node = child
