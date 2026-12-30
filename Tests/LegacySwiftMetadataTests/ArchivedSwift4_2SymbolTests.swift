@@ -105,15 +105,14 @@ struct ArchivedSwift4_2SymbolTests {
             let originalExportedNames = Set(originalExports.map(\.name))
             let exports = Array(upgradedFile.exportedSymbols)
             let exportedNames = Set(exports.map(\.name))
-            for originalExport in originalExports where !exportedNames.contains(originalExport.name) {
-                let export = try #require(
-                    exports.first { $0.offset == originalExport.offset && !originalExportedNames.contains($0.name) },
-                    "\(installPath): \(originalExport.name) is no longer exported"
-                )
-                #expect(!Self.isReadable(originalExport.name), "\(installPath): \(originalExport.name) became \(export.name)")
-                #expect(Self.isReadable(export.name), "\(installPath): \(originalExport.name) became \(export.name)")
-                respelledNames.insert(export.name)
-            }
+            let renamedExports = originalExports.filter { !exportedNames.contains($0.name) }
+            #expect(renamedExports.filter { Self.isReadable($0.name) }.map(\.name) == [], "\(installPath)")
+            // Functions with the same code are at one address, so there are as
+            // many new names as old ones there, and which is whose is not told.
+            let renamedOffsets = Set(renamedExports.map(\.offset))
+            let newExportedNames = exports.filter { renamedOffsets.contains($0.offset) && !originalExportedNames.contains($0.name) }.map(\.name)
+            #expect(newExportedNames.count == renamedExports.count, "\(installPath)")
+            respelledNames.formUnion(newExportedNames)
 
             // Of what the image defines: the name of an import is another
             // image's. One ending in `WR` is of a helper nothing prints.
@@ -121,7 +120,6 @@ struct ArchivedSwift4_2SymbolTests {
             unreadableNames += exportedNames.union(definedNames).filter { $0.hasPrefix("_$S") && !$0.hasSuffix("WR") && !Self.isReadable($0) }
         }
         #expect(unreadableNames == [])
-        Swift.print("Respelled in macOS 10.14.3:\n    \(respelledNames.sorted().joined(separator: "\n    "))")
         // As macOS 10.14.4 has them, but for the prefix. TeaUI is there twice.
         #expect(respelledNames.isSuperset(of: [
             "_$S5TeaUI14TwoLabelButtonC12touchesBegan_4withyShySo7UITouchCG_So7UIEventCSgtF",
