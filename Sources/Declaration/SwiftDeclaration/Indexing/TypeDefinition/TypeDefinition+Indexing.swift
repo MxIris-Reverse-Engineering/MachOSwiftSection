@@ -149,8 +149,16 @@ extension TypeDefinition: OnceIndexedDefinition {
             genericContext: ownerGenericContext,
             depthLayout: ownerGenericContext.map { GenericParameterDepthLayout.make(for: $0, ownedBy: typeContextDescriptor, in: machO.context) } ?? GenericParameterDepthLayout(parameterCountsByDepth: [])
         )
+        // How many of the records are of something with a type: every stored
+        // property, and the enum cases with a payload, which come first.
+        let typedRecordCount = if case .enum(let enumDescriptor) = typeContextDescriptorWrapper {
+            enumDescriptor.numberOfPayloadCases
+        } else {
+            records.count
+        }
+        let mayLackFieldTypes = machO.mayLackFieldTypes
         var indexedFields: [FieldDefinition] = []
-        for record in records {
+        for (recordIndex, record) in records.enumerated() {
             let typeNode = try record.demangledTypeNode(in: machO.context)
                 .resolvingAccessorFunctionReferences(in: machO, ownerLayout: accessorThunkOwnerLayout)
             let name = try record.fieldName(in: machO.context)
@@ -177,6 +185,8 @@ extension TypeDefinition: OnceIndexedDefinition {
             }
             if try !record.mangledTypeName(in: machO.context).isEmpty {
                 fieldFlags.insert(.hasMangledTypeName)
+            } else if mayLackFieldTypes, recordIndex < typedRecordCount {
+                fieldFlags.insert(.hasUnrecordedType)
             }
             indexedFields.append(FieldDefinition(name: name.stripLazyPrefix, typeNode: InternedNodeReferenceCache.shared.reference(interning: typeNode, in: machO), flags: fieldFlags))
         }

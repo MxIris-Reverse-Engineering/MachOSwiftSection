@@ -181,6 +181,22 @@ extension StructuredComment {
         line([.label("NS_REFINED_FOR_SWIFT"), .separator(": ")] + declaration)
     }
 
+    /// `/* type not recorded */`, where the type of a stored property or the
+    /// payload of an enum case goes: a compiler from before Swift 5.0 wrote the
+    /// file, and nothing in it says which type (evolution proposal
+    /// `legacy-swift-metadata`).
+    package static let unrecordedType = inlineNote("type not recorded")
+
+    /// `// The binary does not record the requirements of this protocol`, in the
+    /// body of a protocol from before Swift 4.1, which would look like one that
+    /// requires nothing.
+    package static let unrecordedProtocolRequirements = note("The binary does not record the requirements of this protocol")
+
+    /// `// Private or local type whose enclosing declaration the binary does not record`,
+    /// above a type named by its position because a file from before Swift 5.0
+    /// says no more of it. Nothing tells whether it is private or local.
+    package static let unrecordedEnclosingDeclaration = note("Private or local type whose enclosing declaration the binary does not record")
+
     /// `// No implementation in this image (deleted method — slot retained for ABI)`.
     package static let deletedMethodSlot = note("No implementation in this image (deleted method — slot retained for ABI)")
 

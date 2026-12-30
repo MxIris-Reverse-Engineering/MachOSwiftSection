@@ -70,13 +70,16 @@ extension TypedDumper {
     /// either mutability keyword. `lazy` is the single exception and always pairs
     /// with `var`.
     ///
+    /// `typeNode` is `nil` for a field whose type the file does not record
+    /// (`storedFieldTypeNode(for:)`), and with it whether the field is `weak`.
+    ///
     /// `isFinal` prefixes the recovered `final` keyword (evolution proposal
     /// 0006); only `ClassDumper` passes it — value types have no dynamic
     /// dispatch to be final against.
     @SemanticStringBuilder
     package func fieldDeclarationKeywords(
         for fieldRecord: FieldRecord,
-        typeNode: Node,
+        typeNode: Node?,
         fieldName: String,
         isFinal: Bool = false
     ) -> SemanticString {
@@ -84,12 +87,12 @@ extension TypedDumper {
             Keyword(.final)
             Space()
         }
-        if typeNode.hasWeakNode {
+        if typeNode?.hasWeakNode == true {
             Keyword(.weak)
             Space()
             fieldMutabilityKeyword(for: fieldRecord)
             Space()
-        } else if typeNode.hasUnmanagedNode {
+        } else if typeNode?.hasUnmanagedNode == true {
             Keyword(.unowned)
             Standard("(")
             Keyword(.unsafe)
@@ -97,7 +100,7 @@ extension TypedDumper {
             Space()
             fieldMutabilityKeyword(for: fieldRecord)
             Space()
-        } else if typeNode.hasUnownedNode {
+        } else if typeNode?.hasUnownedNode == true {
             Keyword(.unowned)
             Space()
             fieldMutabilityKeyword(for: fieldRecord)
@@ -110,6 +113,48 @@ extension TypedDumper {
         } else {
             fieldMutabilityKeyword(for: fieldRecord)
             Space()
+        }
+    }
+}
+
+extension TypedDumper {
+    /// The type of a stored field, as `fieldDemangledTypeNode(for:)` has it, or
+    /// `nil` when a compiler from before Swift 5.0 wrote the file and it does
+    /// not say the type (evolution proposal `legacy-swift-metadata`).
+    package func storedFieldTypeNode(for mangledTypeName: MangledName) throws -> Node? {
+        guard !mangledTypeName.isEmpty || !machO.mayLackFieldTypes else { return nil }
+        return try fieldDemangledTypeNode(for: mangledTypeName)
+    }
+
+    /// The line above a type that is named by its position because a file from
+    /// before Swift 5.0 does not record what it is declared in; the interface
+    /// has the same (`SwiftDeclarationPrinter.localTypeDeclarationComment(for:)`).
+    /// Nothing for any other type: the name of a local one in a newer file says
+    /// all there is.
+    @SemanticStringBuilder
+    package func unrecordedEnclosingDeclarationComment(ofTypeNamed contextNode: Node?) -> SemanticString {
+        if !machO.recordsEnclosingTypes, contextNode?.localTypeNaming == .positionBased {
+            configuration.comment(.unrecordedEnclosingDeclaration, as: .note)
+            BreakLine()
+        }
+    }
+
+    /// A stored field's type, printed without the `weak` or `unowned` that
+    /// `fieldDeclarationKeywords(for:typeNode:fieldName:isFinal:)` puts in
+    /// front of the field; for `nil`, a comment saying that it is not recorded.
+    @SemanticStringBuilder
+    package func storedFieldType(_ typeNode: Node?) async throws -> SemanticString {
+        if let typeNode {
+            try await configuration.demangleResolver.modify {
+                if case .options(let demangleOptions) = $0 {
+                    return .options(demangleOptions.union(.removeReferenceStoragePrefix))
+                } else {
+                    return $0
+                }
+            }
+            .resolve(for: typeNode)
+        } else {
+            configuration.comment(.unrecordedType, as: .note)
         }
     }
 }

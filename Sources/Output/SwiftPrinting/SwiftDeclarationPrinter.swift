@@ -340,7 +340,7 @@ public final class SwiftDeclarationPrinter<MachO: MachOFieldLayoutRenderable>: S
         // `local-type-context-names`).
         if let localTypeComment = localTypeDeclarationComment(for: typeDefinition.typeName) {
             Indent(level: level - 1)
-            comment(.note(localTypeComment), as: .note)
+            comment(localTypeComment, as: .note)
             BreakLine()
         }
 
@@ -531,6 +531,15 @@ public final class SwiftDeclarationPrinter<MachO: MachOFieldLayoutRenderable>: S
             accessLevelKeyword(protocolDefinition.accessLevel)
             try await renderProtocolDeclarationHeader(for: dumpedProtocol, requirementPartition: requirementPartition, displayParentName: displayParentName)
         } body: {
+            // Without them the protocol must not look like one that requires
+            // nothing (evolution proposal `legacy-swift-metadata`).
+            if !machO.recordsProtocolRequirements {
+                BreakLine()
+                Indent(level: level)
+                comment(.unrecordedProtocolRequirements, as: .note)
+                BreakLine()
+            }
+
             try await renderProtocolAssociatedTypes(for: dumpedProtocol, requirementPartition: requirementPartition, suppressedInvertibleProtocolsByAssociatedTypeName: protocolDefinition.suppressedInvertibleProtocolsByAssociatedTypeName, level: level)
 
             try await printDefinition(protocolDefinition, level: level)

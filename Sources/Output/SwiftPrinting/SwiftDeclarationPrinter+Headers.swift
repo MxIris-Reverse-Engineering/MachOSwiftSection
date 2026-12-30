@@ -829,16 +829,16 @@ extension SwiftDeclarationPrinter {
     /// (`DefinitionName.localTypeDisplayName`, `Visitor #1 in
     /// Holder.countValues()`), or — when no source the image keeps names the
     /// function or closure — a sentence saying so. `nil` for any other type.
-    package func localTypeDeclarationComment(for typeName: SwiftDeclaration.TypeName) -> String? {
+    package func localTypeDeclarationComment(for typeName: SwiftDeclaration.TypeName) -> StructuredComment? {
         switch typeName.node.localTypeNaming {
         case .compilerSpelled:
-            typeName.localTypeDisplayName
+            typeName.localTypeDisplayName.map(StructuredComment.note)
         case .positionBased:
             // A file from before Swift 5.0 may not say what a private type is
             // declared in, which leaves the type looking like a local one.
             machO.recordsEnclosingTypes
-                ? "Local type in a function or closure the binary does not name"
-                : "Private or local type whose enclosing declaration the binary does not record"
+                ? StructuredComment.note("Local type in a function or closure the binary does not name")
+                : StructuredComment.unrecordedEnclosingDeclaration
         case nil:
             nil
         }
