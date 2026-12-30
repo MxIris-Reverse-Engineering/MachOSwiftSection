@@ -3,11 +3,11 @@
 - **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2026-12-30
-- **最后更新**: 2026-12-30
+- **最后更新**: 2026-12-31
 - **所属愿景**: 无
 - **关联提案**: [0081](0081-evolution-unobservable-presence.md)（evolution 区分「不存在」和「看不见」）、[0061](0061-dyld-shared-cache-path-versions.md)（归档系统的版本路径）
 - **实现分支 / PR**: `feature/legacy-swift-metadata`
-- **配套文档**: 待定 —— 落地时登记 `Internal/Modules/LegacySwiftMetadata.md`
+- **配套文档**: [LegacySwiftMetadata.md](../Internal/Modules/LegacySwiftMetadata.md)（实现说明，含已知不足与怎样加一代布局）；比较规则在 [ABIEvolutionDesign.md](../Internal/ABIEvolutionDesign.md) 第八批
 - **网页版**: 同目录同名的 `.html`
 
 ## 摘要
@@ -124,7 +124,7 @@ macOS 10.12 到 10.14.3 的系统框架用 Swift 3.0–4.2 编译，元数据布
 | `Sources/ABI/LegacySwiftMetadata/Emission/ContextEmitter.swift` 等 | 新增 | 写出 5.x 布局的上下文、类型、协议、泛型签名 | 两代转写共用同一套输出 | 2、3 |
 | `Sources/ABI/LegacySwiftMetadata/Swift4_2/*.swift` | 新增 | 读 4.2 的记录：类型、协议、遵循、泛型参数编号、取表函数 | 4.2 的输入端 | 2、3 |
 | `Sources/ABI/LegacySwiftMetadata/Symbols/SymbolTableRewriter.swift` | 新增 | 重写符号表与导出表：描述符新地址、补要求符号 | 按地址找符号要落在新记录上 | 4 |
-| `Sources/Commands/SwiftSectionKit/Inputs/MachOSource.swift` · `loadForSwift(reportingTo:)` | 修改 | Swift 类请求经它加载，旧布局先转写 | 命令行自动支持 | 5 |
+| `Sources/Commands/SwiftSectionKit/Inputs/MachOSource.swift` · `loadForSwift(dependencySearchPaths:reportingTo:)` | 修改 | Swift 类请求经它加载，旧布局先转写 | 命令行自动支持 | 5 |
 | `Sources/Commands/SwiftSectionKit/Swift/*.swift`、`Members/MembersRequest.swift`、`Relationships/*.swift` | 修改 | 改用上面的入口；依赖推断用原路径 | 同上 | 5 |
 | `Sources/TestSupport/SwiftSectionFixtureSupport/SystemImages.swift` · `ExtractedSystemRoot` | 修改 | 打开旧文件时转写 | 手检套件 `Evolution.ArchivedSystems` 能看到 10.14.3 及更早的 Swift | 5 |
 | `Sources/Analysis/SwiftInspection/FinalMemberEvidence.swift`；`TypeDefinition+ClassDispatch.swift`、`ClassDumper.swift` 改用它 | 新增 / 修改 | 没有重写表且有父类、或没有方法表时，`canRecoverFinalMembers` 为假 | 避免把重写误标成 `final` | 6 |
@@ -146,7 +146,7 @@ macOS 10.12 到 10.14.3 的系统框架用 Swift 3.0–4.2 编译，元数据布
 
 ```text
   SwiftSectionKit
-~   MachOSource.loadForSwift(reportingTo:)
+~   MachOSource.loadForSwift(dependencySearchPaths:reportingTo:)
       |
       +-- layout v5_0 ----------------------------> MachOFile (unchanged path)
       |
@@ -231,6 +231,14 @@ public struct UnrecordedSwiftFacts: OptionSet, Sendable, Hashable, Codable {
     public static let virtualMethods: Self
     /// The superclasses of some classes.
     public static let superclasses: Self
+    /// Which conformances Swift 5 counts as retroactive.
+    public static let retroactiveConformances: Self
+    /// The names of some requirements of protocols.
+    public static let requirementNames: Self
+    /// Which closures a function takes may escape.
+    public static let escapingClosures: Self
+    /// The types some conformances have for associated types.
+    public static let associatedTypeWitnesses: Self
 }
 
 /// Where a file with upgraded Swift metadata came from.
@@ -298,7 +306,7 @@ let machOFile = try MachOSource.file(path: path, architecture: .x86_64).load().u
 
 **3.0–4.0 的转写**：
 
-- 找类型：类型列表、遵循记录（直接指向描述符，或经类型元数据）、`Mn` 符号，三处取并集。
+- 找类型：类型列表、遵循记录（直接指向描述符，或经类型元数据）、`Mn` 符号、ObjC 类列表，四处取并集。
 - 父上下文：把描述符里的名字 demangle 成节点，按节点的层级生成模块、父类型、extension 与匿名上下文；父类型在本镜像有描述符时指向它。私有类型的匿名上下文带上原来的 discriminator。
 - 字段：有 `__swift3_fieldmd` 时按名字对应；没有时用描述符里的字段名生成字段表，类型依次从字段偏移符号、getter 符号取，都没有就留空。
 - 泛型：参数个数照写，`where` 子句没有，登记 `genericRequirements`。
@@ -306,7 +314,7 @@ let machOFile = try MachOSource.file(path: path, architecture: .x86_64).load().u
 
 **3.0–4.0 的符号**：重新 mangle 成 `$s`，写进新的符号表与导出表。3.x 的先 demangle，把 `UncurriedFunctionType` 加元组标签改成 `FunctionType` 加 `LabelList`；4.0 的先把访问器写法 `fg`、`cfg` 换成 `vg`、`ig`，demangler 才认。
 
-**快照**：`ABISnapshot` 加 `unrecordedFacts: ABIUnrecordedFacts`，按名字存；`ABISnapshotDocument.currentFormatVersion` 升到 16，旧快照照现有的 `unsupportedFormatVersion` 报错。另有三个只在为真时才写的标记：`MemberRecord.hasUnrecordedType`、`MemberRecord.isNamedOnlyByMethodDescriptor`、`ContainerSnapshot.hasUnrecordedFields`。
+**快照**：`ABISnapshot` 加 `unrecordedFacts: ABIUnrecordedFacts`，按名字存；`ABISnapshotDocument.currentFormatVersion` 升到 16，旧快照照现有的 `unsupportedFormatVersion` 报错。另有三个只在为真时才写的标记：`MemberRecord.hasUnrecordedType`、`MemberRecord.isNamedOnlyByMethodDescriptor`、`ContainerSnapshot.hasUnrecordedFields`；协议另存每个有名字的要求占见证表的哪一格（`ContainerSnapshot.namedRequirements`），没有名字的要求按格子与它对上。
 
 **比较**：一侧看不见的声明归进 0081 的「看不见」，不算新增或删除。
 
@@ -410,7 +418,7 @@ C2. **检查点：从 10.14 起的演进可信** —— 依赖：步骤 6、7
     - 依赖：步骤 7b、11
     - 行为：3.0–4.0 写成 Swift 名的 C 类型，转写后是 4.2 起写的 C 名与种类（`DispatchQueue` → `OS_dispatch_queue`，`CGContext` → 类型别名 `CGContextRef`），符号、字段类型、遵循里都一样；对照表里没有的保留原名；同一个成员只差闭包参数是否逃逸时，不报一删一增；两侧都是 5.x 时结果与现在相同
     - 验收：用 `imported_name_pairs.py` 从真实文件配出对照表，互相矛盾的逐个说明；`diff` 10.13.6 与 10.14.3 的 `libswiftFoundation`、`libswiftDispatch` → 没有只差 C 类型名字或只差逃逸的成对增删
-    - 证据：已完成（Ultra，2026-12-31，相关测试退出码 0，含归档）。10.13.6 与 10.14.3 的配对得出 52 个改名，加上规则能定的与只在元数据里出现的，共约 100 个名字和约 50 个只改种类的结构体；配对里两处矛盾都不是改名：`CNError` 是错误结构体与枚举同名，`NSAnimationEffect` 是误配。两版三个系统库的 `diff` 里，文字相同的成对增删从 278 对降到 0，`libswiftDispatch` 的容器增删从 124 / 128 降到 1 / 5。没有真实文件作证的 9 个错误结构体（`CLError`、`PKPaymentError` 等）写进已知不足
+    - 证据：已完成（Ultra，2026-12-31，相关测试退出码 0，含归档）。10.13.6 与 10.14.3 的配对得出 52 个改名，加上规则能定的与只在元数据里出现的，共约 100 个名字和约 50 个只改种类的结构体；配对里两处矛盾都不是改名：`CNError` 是错误结构体与枚举同名，`NSAnimationEffect` 是误配。两版三个系统库的 `diff` 里，文字相同的成对增删从 278 对降到 0，`libswiftDispatch` 的容器增删从 124 / 128 降到 1 / 5。没有真实文件作证的 8 个错误结构体（`CLError` 等）写进已知不足
 
 11c. **4.2 里读不出名字的成员符号** —— `Swift4_2RetroactiveConformances.swift`
     - 依赖：步骤 11

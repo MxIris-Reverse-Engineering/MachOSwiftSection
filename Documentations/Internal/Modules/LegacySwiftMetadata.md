@@ -80,13 +80,13 @@ LegacySwiftMetadata 让本库读得了 Swift 5.0 之前的编译器写的文件�
 | `requirementNames` | 部分协议要求的名字；要求本身在 | 总是 | —（连要求都没有） |
 | `escapingClosures` | 函数收的闭包能不能逃逸 | — | 总是 |
 | `genericRequirements` | `where` 子句里的约束 | 有约束读不出时 | 文件里有泛型类型时 |
-| `fieldTypes` | 某些存储属性或 case 负载的类型 | 类型有字段却没有字段表时 | 有属性的类型查不到，或枚举有负载而没有字段表时 |
+| `fieldTypes` | 某些存储属性或 case 负载的类型 | 类型有字段却没有字段表时，字段记录坏了或字段类型读不出时 | 有属性的类型查不到，或枚举有负载而没有字段表时 |
 | `enclosingTypes` | 某些私有类型声明在哪里 | 三条线索都没有时 | —（名字里写全了） |
 | `superclasses` | 某些类的父类 | 读不出时 | 哪里都没写时 |
 | `conformanceWitnesses` | 遵循由哪些成员实现 | 见证表或见证读不出时 | 见证表读不出，或里面的函数一个都没有名字时 |
 | `associatedTypeWitnesses` | 遵循给关联类型指定的类型 | 见下 | 见下 |
 
-- **`associatedTypeWitnesses`**：有遵循、却一个反射 section（`fieldmd`、`assocty`、`typeref`）都没有的文件登记它；3.0–4.0 的关联类型记录坏了也登记。10.12.6 的系统库全是前一种，10.13 起没有。只缺 `assocty` 而有别的反射 section 的库是真的没有关联类型，不登记。
+- **`associatedTypeWitnesses`**：有遵循、却一个反射 section（`fieldmd`、`assocty`、`typeref`）都没有的文件登记它；关联类型记录坏了、或里面的名字读不出，也登记。10.12.6 的系统库全是前一种，10.13 起没有。只缺 `assocty` 而有别的反射 section 的库是真的没有关联类型，不登记。
 - **登记得准很要紧。** 多登记一类，演进里那一类的真实变化就报不出来；少登记一类，就会报出成片的假变化。例如 C 枚举与 `@objc` 枚举没有字段表是编译器本来就不写，不算 `fieldTypes`。
 - **新加一类要改三处**：`UnrecordedSwiftFacts`（位值只增不改，它按数字编码）、`SwiftDiffing` 的 `ABIUnrecordedFacts`（连同持久化用的名字与报告里的说法），以及 `SwiftInterface` 里唯一的换算表 `ABIUnrecordedFacts+UnrecordedSwiftFacts.swift`。漏掉换算表，比较就永远听不到这一类。
 
@@ -129,10 +129,13 @@ LegacySwiftMetadata 让本库读得了 Swift 5.0 之前的编译器写的文件�
 - **3.0–4.0 的 `let` 与 `var` 是推断的，会有少量印错。** 哪种记录都没写，只能看有没有 setter：有 getter 而没有 setter 的当 `let`，两者都没有符号的当 `var`。只影响打印，比较不看这一项。
 - **关系图往下查 3.x 的子类不全。** 绑定到 `__TMC…` 的父类能认出是谁，但从类名推不出这种符号的写法，`RelationshipGraph.classSymbols(ofClassNamed:)` 的表里就没有它。结果是从子类往上查找得到父类，从父类往下列会漏掉别的镜像里的 3.x 子类。
 
+- **3.0–4.0 里，声明在别的镜像的泛型类型的扩展里的类型，整个读不出来。** 例如 `extension Array { struct Cursor {} }`：扩展要知道被扩展类型的参数个数，那只在声明它的镜像里。这样的类型不在输出里，只在跳过的记录里留一条，和后一版比较时显示成新增。10.12.6 与 10.13.6 的系统镜像里没有这种类型，第三方 app 可能有。
+
 **会在演进里报出假变化**
 
 - **10.13 的三个 `@objc` 枚举的 case 显示成被删。** 4.0 给它们写了字段表（105、52、4 个 case），10.14 起编译器不再写。10.14 那一步因此多出约 161 条 case 被删；真正的枚举没有变。
 - **闭包收一个元组还是收几个参数，3.0–4.0 的写法分不清。** 到 4.2 分得清了，这样的成员报成一删一增。三个系统库里只有一对（`Dictionary.filter`）。
+- **Swift 3 早期编译器把闭包参数的标签写进名字，成员报成一删一增。** 10.12.6 写 `initialValue: (buffer: AnyObject, capacity: …) -> A`，4.0 起不写标签。带着标签，分不清是几个参数还是一个带标签的元组，所以照留。标准库 1 对、Foundation 2 对。
 - **扩展的约束能由类型或协议的约束推出时，成员报成一删一增。** 这种约束 4.2 起省略，旧名字里照写；要推导就得知道协议的 `where` 子句，旧文件里没有。`libswiftCore` 与 `libswiftFoundation` 各几对，例如 `_ErrorCodeProtocol` 与 `_BridgedStoredNSError`。
 - **类型在镜像里没有任何遵循时，它的受约束扩展保留全部约束。** 类型自己的约束只写在它的遵循名字里，没有遵循就分不出哪些是扩展加的。名字比 4.2 起的写法长，成员会报成一删一增；转写时记一条日志说有几个。标准库的 `Dictionary`、`Set`、`Range`、`ClosedRange` 不受影响，它们的约束写死在 `CurrentSpellingRewriter` 里；剩下的是扩展别的镜像里的其他泛型类型。
 - **对照表里没有的 C 类型保留 Swift 名。** 表只收了 10.12.6 与 10.13.6 系统库用到的，第三方 app 自己的 C 类型不在里面，跨到 4.2 时名字对不上。
