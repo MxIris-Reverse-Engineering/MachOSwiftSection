@@ -390,6 +390,15 @@ final class LegacyImage {
         sections.first { $0.name == name }
     }
 
+    /// Whether the file has any of what the compiler writes for reflection,
+    /// unless told not to: the fields of types and the types conformances have
+    /// for associated ones. A file with some of it and no record of either has
+    /// nothing to record, one with none may. `sectionPrefix` is what the names
+    /// of its sections begin with.
+    func hasReflectionMetadata(sectionPrefix: String) -> Bool {
+        ["fieldmd", "assocty", "typeref"].contains { section(named: sectionPrefix + $0) != nil }
+    }
+
     /// The addresses of the records of a section that is one array of them;
     /// none when the file has no such section.
     func recordAddresses(inSection name: String, stride recordSize: Int) throws -> StrideTo<UInt64> {

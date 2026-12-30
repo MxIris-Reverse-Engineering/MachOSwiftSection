@@ -25,5 +25,6 @@ extension ABIUnrecordedFacts {
         (.retroactiveConformances, .retroactiveConformances),
         (.requirementNames, .requirementNames),
         (.escapingClosures, .escapingClosures),
+        (.associatedTypeWitnesses, .associatedTypeWitnesses),
     ]
 }

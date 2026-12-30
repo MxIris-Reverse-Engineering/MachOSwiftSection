@@ -71,6 +71,9 @@ final class Swift4_2ConformanceRewriter {
                 unrecordedFacts.insert(.conformanceWitnesses)
             }
         }
+        if !newAddresses.isEmpty, !emitter.image.hasReflectionMetadata(sectionPrefix: "__swift4_") {
+            unrecordedFacts.insert(.associatedTypeWitnesses)
+        }
     }
 
     private func specification(of conformance: Swift4_2Conformance) throws -> ConformanceSpecification {

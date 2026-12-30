@@ -140,6 +140,7 @@ struct ABIUnrecordedFactsDiffTests {
     /// later version shows of it.
     @Test("What a container's members are is no change where a version does not record it", arguments: [
         (.conformanceWitnesses, .conformanceExtension, [member("encode"), member("Element", kind: .associatedTypeWitness)]),
+        (.associatedTypeWitnesses, .conformanceExtension, [member("Element", kind: .associatedTypeWitness)]),
         (.protocolRequirements, .protocol, [member("draw"), member("Body", kind: .associatedType), member("pwtslot:8", kind: .protocolRequirement)]),
         (.virtualMethods, .type, [member("resume", isNamedOnlyByMethodDescriptor: true)]),
         (.methodOverrides, .type, [member("resume", isNamedOnlyByMethodDescriptor: true)]),
@@ -171,6 +172,18 @@ struct ABIUnrecordedFactsDiffTests {
         let recordedDiff = try checkedDiff(old: snapshot([old]), new: snapshot([new] + gained))
         #expect((recordedDiff.types + recordedDiff.protocols + recordedDiff.conformanceExtensions).flatMap(\.memberChanges).count == 1 + gained.count)
         #expect(recordedDiff.unobservableDeclarations == nil)
+    }
+
+    @Test("A version without the types for associated types still shows the other members of a conformance")
+    func membersBesideAssociatedTypes() throws {
+        let diff = try checkedDiff(
+            old: ABISnapshot(conformanceExtensions: [container("Canvas: Sequence", kind: .conformanceExtension)], unrecordedFacts: [.associatedTypeWitnesses]),
+            new: ABISnapshot(conformanceExtensions: [
+                container("Canvas: Sequence", kind: .conformanceExtension, members: [member("makeIterator"), member("Element", kind: .associatedTypeWitness)]),
+            ])
+        )
+        #expect(diff.conformanceExtensions.flatMap(\.memberChanges).map(\.key) == [.printed("makeIterator")])
+        #expect(signatures(diff) == [member("Element", kind: .associatedTypeWitness).signature])
     }
 
     @Test("A fact costs only the containers it is about their members")

@@ -61,6 +61,7 @@ struct ArchivedSwift4_2ConformanceTests {
             let conformances = try library.conformances
             #expect(conformances.count == listedConformances.count, "\(installPath) has lost conformances")
             #expect(!library.source.unrecordedFacts.contains(.conformanceWitnesses), "\(installPath)")
+            #expect(!library.source.unrecordedFacts.contains(.associatedTypeWitnesses), "\(installPath)")
             for conformance in conformances {
                 let description = try library.description(of: conformance)
                 _ = try library.descriptions(of: conformance.conditionalRequirements)

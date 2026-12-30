@@ -236,7 +236,7 @@ struct Swift3ConformanceTests {
         #expect(implementations == expectedImplementations)
         // The symbol says which requirement it is.
         #expect(conformance.resilientWitnesses.allSatisfy { $0.layout.requirement.isNull })
-        #expect(library.source.unrecordedFacts == .everySwift3File)
+        #expect(library.source.unrecordedFacts == [.everySwift3File, .associatedTypeWitnesses])
         #expect(library.source.skippedRecords.isEmpty)
     }
 
@@ -274,14 +274,30 @@ struct Swift3ConformanceTests {
         }
         let toOtherImage = try library("Swift3NamelessWitnesses", isProtocolOfOtherImage: true)
         #expect(try toOtherImage.conformances.map(\.resilientWitnesses.count) == [0])
-        #expect(toOtherImage.source.unrecordedFacts == [.everySwift3File, .conformanceWitnesses])
+        #expect(toOtherImage.source.unrecordedFacts == [.everySwift3File, .conformanceWitnesses, .associatedTypeWitnesses])
         // Nothing is damaged.
         #expect(toOtherImage.source.skippedRecords.isEmpty)
 
         // Swift 5 has nothing to compare with these.
         let toOwnProtocol = try library("Swift3NamelessWitnessesOfOwnProtocol", isProtocolOfOtherImage: false)
         #expect(try toOwnProtocol.conformanceDescriptions == ["Drawing.Point: Drawing.Container"])
-        #expect(toOwnProtocol.source.unrecordedFacts == .everySwift3File)
+        #expect(toOwnProtocol.source.unrecordedFacts == [.everySwift3File, .associatedTypeWitnesses])
+    }
+
+    /// The names of fields are part of what is for reflection. Whoever writes
+    /// these writes the types for associated types, if there are any.
+    @Test("A file with metadata for reflection and no associated types has none", arguments: Swift3Release.allCases)
+    func conformancesWithoutAssociatedTypes(release: Swift3Release) throws {
+        let library = try UpgradedLibrary(LegacyMetadataFixture(
+            swift3Library: "Swift3NoAssociatedTypes",
+            release: release,
+            types: [Assembly.typeRecord(.descriptor("Point"))],
+            conformances: [Assembly.conformance(of: .descriptor("Point"))],
+            records: [release.structure("Point")],
+            names: [Swift4_2Assembly.string("Point_type", release == .swift3 ? "V7Drawing5Point" : "7Drawing5PointV")]
+        ))
+        #expect(try library.conformances.count == 1)
+        #expect(!library.source.unrecordedFacts.contains(.associatedTypeWitnesses))
     }
 
     // MARK: - Damaged records
@@ -318,7 +334,7 @@ struct Swift3ConformanceTests {
         ))
         #expect(try library.conformanceDescriptions == ["Drawing.Point: _\(release.hashableSymbol)", "Drawing.Shape: _\(release.hashableSymbol)"])
         #expect(try library.conformances.map(\.descriptor.layout.witnessTablePattern.isNull) == [true, false])
-        #expect(library.source.unrecordedFacts == [.everySwift3File, .conformanceWitnesses])
+        #expect(library.source.unrecordedFacts == [.everySwift3File, .conformanceWitnesses, .associatedTypeWitnesses])
 
         let listAddress = try library.originalFile.sectionAddress("__swift2_proto")
         let reportedConformances = (0 ..< 8).map { listAddress + UInt64($0) * 16 }
@@ -391,6 +407,7 @@ struct Swift3ConformanceTests {
         ]
         #expect(library.skippedAddresses(of: "__swift3_assocty") == damagedRecords)
         #expect(library.source.skippedRecords.count == damagedRecords.count)
+        #expect(library.source.unrecordedFacts == [.everySwift3File, .associatedTypeWitnesses])
         #expect(!library.machOFile.sections64.contains { $0.sectionName == "__swift3_assocty" })
     }
 }

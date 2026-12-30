@@ -50,6 +50,9 @@ public struct ABIUnrecordedFacts: OptionSet, Sendable, Hashable {
     /// Which closures a function takes may escape. A version without the fact
     /// spells every closure like one that may. See ``spelledInTypes``.
     public static let escapingClosures = Self(rawValue: 1 << 11)
+    /// The types some conformances have for the associated types of their
+    /// protocols.
+    public static let associatedTypeWitnesses = Self(rawValue: 1 << 12)
 }
 
 extension ABIUnrecordedFacts {
@@ -76,6 +79,7 @@ extension ABIUnrecordedFacts {
         (.enclosingTypes, "what some private types are declared in"),
         (.protocolRequirements, "the requirements of protocols"),
         (.conformanceWitnesses, "which members implement a conformance"),
+        (.associatedTypeWitnesses, "the types conformances have for associated types"),
         (.namesInMethodTables, "the names in the method tables of classes"),
         (.requirementNames, "the names of some protocol requirements"),
         (.retroactiveConformances, "which conformances Swift 5 counts as retroactive"),
@@ -106,6 +110,7 @@ extension ABIUnrecordedFacts: Codable {
         (.retroactiveConformances, "retroactiveConformances"),
         (.requirementNames, "requirementNames"),
         (.escapingClosures, "escapingClosures"),
+        (.associatedTypeWitnesses, "associatedTypeWitnesses"),
     ]
 
     public init(from decoder: any Decoder) throws {

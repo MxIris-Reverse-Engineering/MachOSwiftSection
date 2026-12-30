@@ -60,7 +60,7 @@ struct Swift4_2ConformanceTests {
         #expect(try library.conformances.map(\.flags.isSynthesizedNonUnique) == [true, false, false, false, false, false])
         #expect(try library.conformances.allSatisfy { !$0.flags.isRetroactive && $0.conditionalRequirements.isEmpty && $0.resilientWitnesses.isEmpty })
         #expect(library.source.skippedRecords.isEmpty)
-        #expect(library.source.unrecordedFacts == .everySwift4_2File)
+        #expect(library.source.unrecordedFacts == [.everySwift4_2File, .associatedTypeWitnesses])
         let sectionNames = library.machOFile.sections64.map(\.sectionName)
         #expect(sectionNames.contains("__swift5_proto"))
         #expect(!sectionNames.contains("__swift4_proto"))
@@ -190,7 +190,7 @@ struct Swift4_2ConformanceTests {
             #expect(try witnessTable.descriptor.resolve(in: library.context).offset == conformance.descriptor.offset)
         }
         #expect(library.source.skippedRecords.isEmpty)
-        #expect(library.source.unrecordedFacts == .everySwift4_2File)
+        #expect(library.source.unrecordedFacts == [.everySwift4_2File, .associatedTypeWitnesses])
     }
 
     @Test("A conformance whose witness table is nowhere to be found stays, without one, and says so")
@@ -224,7 +224,7 @@ struct Swift4_2ConformanceTests {
         #expect(try library.conformanceDescriptions == Array(repeating: "Drawing.Point: Drawing.Container", count: 5))
         #expect(try library.conformances.map(\.descriptor.layout.witnessTablePattern.isNull) == [true, true, true, true, false])
         #expect(try library.conformances[4].witnessTablePattern?.offset == library.offset(ofSymbol: "_Returning_table"))
-        #expect(library.source.unrecordedFacts == [.everySwift4_2File, .conformanceWitnesses])
+        #expect(library.source.unrecordedFacts == [.everySwift4_2File, .conformanceWitnesses, .associatedTypeWitnesses])
         #expect(try library.skippedAddresses(of: "__swift4_proto") == unknownWitnessTables.map { try library.originalFile.symbolAddress("_\($0)") })
         #expect(library.source.skippedRecords.count == unknownWitnessTables.count)
     }
@@ -275,7 +275,7 @@ struct Swift4_2ConformanceTests {
         #expect(try conformances[1].witnessTablePattern?.offset == library.offset(ofSymbol: "_Damaged_table"))
         #expect(conformances[1].resilientWitnesses.isEmpty)
         #expect(try library.skippedAddresses(of: "__swift4_proto") == [library.originalFile.symbolAddress("_Damaged")])
-        #expect(library.source.unrecordedFacts == [.everySwift4_2File, .conformanceWitnesses])
+        #expect(library.source.unrecordedFacts == [.everySwift4_2File, .conformanceWitnesses, .associatedTypeWitnesses])
     }
 
     // MARK: - Damaged records
@@ -318,6 +318,6 @@ struct Swift4_2ConformanceTests {
             + ["_Unknown_reference", "_Unreadable_type", "_Module_as_type", "_ObjectiveC", "_Unreadable_protocol", "_Unknown_kind"].map { try library.originalFile.symbolAddress($0) }
         #expect(Set(library.skippedAddresses(of: "__swift4_proto")) == Set(unreadableRecords))
         #expect(library.source.skippedRecords.count == unreadableRecords.count)
-        #expect(library.source.unrecordedFacts == .everySwift4_2File)
+        #expect(library.source.unrecordedFacts == [.everySwift4_2File, .associatedTypeWitnesses])
     }
 }

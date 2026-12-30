@@ -28,10 +28,14 @@ struct Swift3AssociatedTypeRecords {
 
     /// In the order of the section, with every name as Swift 5 has it.
     private(set) var records: [Record] = []
+    /// Whether these are all there are, as far as the file tells: it has what
+    /// the compiler writes for reflection, and every record could be read.
+    private(set) var isComplete: Bool
 
     /// Reads the section. The records tell their own sizes, so behind a damaged
     /// one nothing can be found.
     init(image: LegacyImage, mangling: Swift3Mangling, skippedRecords: SkippedRecordList) throws {
+        isComplete = image.hasReflectionMetadata(sectionPrefix: "__swift3_")
         _ = try image.recordAddresses(inSection: Self.section, stride: 1)
         guard let section = image.section(named: Self.section), section.size > 0 else { return }
 
@@ -56,6 +60,7 @@ struct Swift3AssociatedTypeRecords {
             let fields = RecordFields<AssociatedTypeDescriptor.Layout>(at: address)
             guard let end = Self.end(of: fields, sectionEnd: sectionEnd, in: image) else {
                 skippedRecords.append(section: Self.section, address: address, reason: "it is larger than the section has room for, and whatever is behind it cannot be found")
+                isComplete = false
                 break
             }
             position = end
@@ -78,12 +83,16 @@ struct Swift3AssociatedTypeRecords {
                     }
                     if let associatedType {
                         associatedTypes.append(associatedType)
+                    } else {
+                        isComplete = false
                     }
                 }
                 return Record(address: address, conformingTypeName: conformingTypeName, protocolName: protocolName, associatedTypes: associatedTypes)
             }
             if let record {
                 records.append(record)
+            } else {
+                isComplete = false
             }
         }
     }

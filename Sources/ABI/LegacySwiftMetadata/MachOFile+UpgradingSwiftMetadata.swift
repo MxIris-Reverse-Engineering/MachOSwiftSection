@@ -48,6 +48,10 @@ public struct UnrecordedSwiftFacts: OptionSet, Sendable, Hashable, Codable {
     /// Which closures a function takes may escape. Mangled names say so from
     /// Swift 4.2 on; before, every closure is spelled like one that may.
     public static let escapingClosures = Self(rawValue: 1 << 11)
+    /// The types some conformances have for the associated types of their
+    /// protocols. They are part of what the compiler writes for reflection, and
+    /// none of the libraries Swift 3 built for macOS has any of that.
+    public static let associatedTypeWitnesses = Self(rawValue: 1 << 12)
 }
 
 /// Where a file with upgraded Swift metadata came from.

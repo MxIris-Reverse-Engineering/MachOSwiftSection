@@ -90,6 +90,9 @@ final class Swift3ProtocolRewriter {
         try emitProtocols()
         try emitConformances()
         try newAddresses.merge(associatedTypeRecords.emit(using: emitter)) { first, _ in first }
+        if !conformanceAddresses.isEmpty, !associatedTypeRecords.isComplete {
+            unrecordedFacts.insert(.associatedTypeWitnesses)
+        }
     }
 
     private func emitProtocols() throws {

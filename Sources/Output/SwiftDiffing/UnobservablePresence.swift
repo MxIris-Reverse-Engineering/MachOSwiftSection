@@ -78,6 +78,7 @@ struct VersionVisibility {
         switch container.kind {
         case .conformanceExtension:
             visibility.factsBehindEveryMember = unrecordedFacts.intersection(.conformanceWitnesses)
+            visibility.hidesAssociatedTypeWitnesses = unrecordedFacts.contains(.associatedTypeWitnesses)
         case .protocol:
             visibility.factsBehindEveryMember = unrecordedFacts.intersection(.protocolRequirements)
         case .type:
@@ -105,6 +106,9 @@ struct MemberVisibility {
     /// The container is a type whose stored properties or cases are not
     /// recorded.
     var hidesFields = false
+    /// The container is a conformance whose types for associated types are not
+    /// recorded.
+    var hidesAssociatedTypeWitnesses = false
     /// What is not recorded and would show a member only a class's method
     /// table names.
     var factsBehindMethodTables: ABIUnrecordedFacts = []
@@ -122,7 +126,7 @@ struct MemberVisibility {
     }
 
     var hidesSomething: Bool {
-        hidesNonExportedMembers || !factsBehindEveryMember.isEmpty || hidesFields || !factsBehindMethodTables.isEmpty || requirementSlots != nil
+        hidesNonExportedMembers || !factsBehindEveryMember.isEmpty || hidesFields || hidesAssociatedTypeWitnesses || !factsBehindMethodTables.isEmpty || requirementSlots != nil
     }
 
     /// Why the version could have `record` and not show it; `nil` when its
@@ -137,6 +141,9 @@ struct MemberVisibility {
         }
         if hidesFields, record.kind == .field || record.kind == .enumCase {
             return .unrecorded(.fieldTypes)
+        }
+        if hidesAssociatedTypeWitnesses, record.kind == .associatedTypeWitness {
+            return .unrecorded(.associatedTypeWitnesses)
         }
         if !factsBehindMethodTables.isEmpty, record.isNamedOnlyByMethodDescriptor == true {
             return .unrecorded(factsBehindMethodTables)

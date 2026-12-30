@@ -28,6 +28,8 @@ struct ArchivedSwift3ProtocolTests {
             if library.source.unrecordedFacts.contains(.conformanceWitnesses) {
                 imagesWithoutWitnesses.insert(URL(fileURLWithPath: installPath).lastPathComponent)
             }
+            // Swift 3 built these without any metadata for reflection.
+            #expect(library.source.unrecordedFacts.contains(.associatedTypeWitnesses) == (version == "10.12.6"), "\(installPath)")
 
             // An image without any has no such section.
             let hasProtocols = library.machOFile.sections64.contains { $0.sectionName == "__swift5_protos" }
