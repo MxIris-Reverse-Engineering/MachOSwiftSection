@@ -239,10 +239,23 @@ struct Swift3ConformanceNameTests {
         #expect(try !Self.mangling(knowing: witnessTables).currentDeclaration(mangledAs: mangledName).hasWholeExtensionSignature)
     }
 
+    @Test("What four types of the standard library ask for is known in every image", arguments: [
+        ("_T0s5RangeV10FoundationSiRszlEABySiGSgSC8_NSRangeVcfC", "$sSn10FoundationSiRszrlEySnySiGSgSo8_NSRangeVcfC"),
+        ("_T0s5RangeV10Foundations13BinaryIntegerRzlEAByxGSgSC8_NSRangeVcfC", "$sSn10FoundationSzRzrlEySnyxGSgSo8_NSRangeVcfC"),
+        // Of no system.
+        ("_T0s10DictionaryV7Drawings8HashableRzs9EquatableR_r0_lE5totalSifg", "$sSD7DrawingSQR_rlE5totalSivg"),
+        ("_T0s3SetV7Drawings8HashableRzs10ComparableRzlE5totalSifg", "$sSh7DrawingSLRzrlE5totalSivg"),
+        ("_T0s11ClosedRangeV7DrawingSiRszlE5totalSifg", "$sSN7DrawingSiRszrlE5totalSivg"),
+        // Another module's.
+        ("_T07Drawing3SetVAAs8HashableRzlE5totalSifg", "$s7Drawing3SetVAASHRzlE5totalSivg"),
+    ] as [(String, String)])
+    func standardLibraryTypes(mangledName: String, expectedName: String) {
+        #expect(Self.currentName(of: mangledName) == expectedName)
+    }
+
     /// With more than one parameter, it has no number of them whatever the type
     /// asks for.
     @Test("The constraints of an extension stay when nothing says what the type asks for, and are counted", arguments: [
-        ("_T0s10DictionaryVss8HashableRzs9EquatableR_r0_lE2eeoiSbAByxq_G_AFtFZ", "$sSDsSHRzSQR_rlE2eeoiySbSDyxq_G_ABtFZ"),
         ("_T0s23_NativeDictionaryBufferVss8HashableRzr0_lE12assertingGetq_xF", "$ss23_NativeDictionaryBufferVsSHRzrlE12assertingGetyq_xF"),
         ("_T0Sa7DrawingSiRszlE5totalSifg", "$sSa7DrawingSiRszlE5totalSivg"),
     ] as [(String, String)])

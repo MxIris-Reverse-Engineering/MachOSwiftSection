@@ -162,15 +162,18 @@ final class CurrentSpellingRewriter: Node.Rewriter {
         guard let extendedType = node.children.at(1), let signatureNode = node.children.at(2), signatureNode.kind == .dependentGenericSignature else { return node }
         let ownRequirements: [Node]
         if extendedType.kind == .protocol {
-            ownRequirements = [Self.conformanceOfSelf(to: extendedType)]
+            ownRequirements = [Self.conformanceOfFirstParameter(to: extendedType)]
+        } else if let ownSignature = conformances.genericSignature(ofTypeDeclaredAs: extendedType) {
+            ownRequirements = Self.requirements(in: ownSignature)
+        } else if let swiftProtocol = Self.protocolOfFirstParameter(ofStandardLibraryType: extendedType) {
+            ownRequirements = [Self.conformanceOfFirstParameter(to: swiftProtocol)]
         } else {
-            let ownSignature = conformances.genericSignature(ofTypeDeclaredAs: extendedType)
-            hasWholeExtensionSignature = hasWholeExtensionSignature || ownSignature == nil
-            ownRequirements = ownSignature.map(Self.requirements(in:)) ?? []
-            // The extension has the parameters of the type.
-            if ownRequirements.isEmpty, Self.hasSingleParameter(signatureNode) {
-                return node
-            }
+            hasWholeExtensionSignature = true
+            ownRequirements = []
+        }
+        // The extension has the parameters of the type.
+        if ownRequirements.isEmpty, Self.hasSingleParameter(signatureNode) {
+            return node
         }
         let comparableOwnRequirements = Set(ownRequirements.map(Self.withoutProtocolsOfAssociatedTypes(_:)))
         let addedRequirements = Self.requirements(in: signatureNode).filter { !comparableOwnRequirements.contains(Self.withoutProtocolsOfAssociatedTypes($0)) }
@@ -179,6 +182,21 @@ final class CurrentSpellingRewriter: Node.Rewriter {
             children.append(.createTransient(kind: .dependentGenericSignature, children: addedRequirements))
         }
         return .createTransient(kind: .extension, children: children)
+    }
+
+    /// What the generic types of the standard library that others extend ask of
+    /// their first parameter, from Swift 3.0 on, and all they ask for. Nothing
+    /// in another image says so.
+    private static let protocolsOfFirstParameters = ["Dictionary": "Hashable", "Set": "Hashable", "Range": "Comparable", "ClosedRange": "Comparable"]
+
+    private static func protocolOfFirstParameter(ofStandardLibraryType declarationNode: Node) -> Node? {
+        guard declarationNode.kind == .structure, let typeName = declarationNode.children.at(1)?.text, let protocolName = protocolsOfFirstParameters[typeName],
+              isStandardLibraryDeclaration(declarationNode, named: typeName)
+        else { return nil }
+        return .createTransient(kind: .protocol, children: [
+            .createTransient(kind: .module, text: stdlibName),
+            .createTransient(kind: .identifier, text: protocolName),
+        ])
     }
 
     private static func hasSingleParameter(_ signatureNode: Node) -> Bool {
@@ -190,14 +208,14 @@ final class CurrentSpellingRewriter: Node.Rewriter {
         signatureNode.children.filter { $0.kind != .dependentGenericParamCount }
     }
 
-    /// What every extension of the protocol has: `Self` conforms to it.
-    private static func conformanceOfSelf(to protocolNode: Node) -> Node {
-        let selfType = Node.createTransient(kind: .dependentGenericParamType, children: [
+    /// What every extension of the protocol has, whose first parameter is `Self`.
+    private static func conformanceOfFirstParameter(to protocolNode: Node) -> Node {
+        let parameterType = Node.createTransient(kind: .dependentGenericParamType, children: [
             .createTransient(kind: .index, index: 0),
             .createTransient(kind: .index, index: 0),
         ])
         return .createTransient(kind: .dependentGenericConformanceRequirement, children: [
-            .createTransient(kind: .type, child: selfType),
+            .createTransient(kind: .type, child: parameterType),
             .createTransient(kind: .type, child: protocolNode),
         ])
     }
