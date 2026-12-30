@@ -282,4 +282,25 @@ struct LegacyImageTests {
         let expectedError = LegacyImageError(problem: .noRoomForUUID, location: "LC_UUID", address: UInt64(loadCommandsEnd))
         #expect(throws: expectedError) { try image.makeMachOFile() }
     }
+
+    /// A header and its load commands, and nothing behind them. The one section
+    /// claims to be further on.
+    @Test("A file that ends with its load commands has no room for a UUID")
+    func noRoomForUUIDInTheFile() throws {
+        func bytes(_ values: [UInt32]) -> Data { values.reduce(into: Data()) { data, value in withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) } } }
+        func bytes(_ values: [UInt64]) -> Data { values.reduce(into: Data()) { data, value in withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) } } }
+        func name(_ name: String) -> Data { Data(name.utf8) + Data(count: 16 - name.utf8.count) }
+        let loadCommandsSize: UInt32 = 152 + 72
+        let fileSize = 32 + Int(loadCommandsSize)
+        var contents = bytes([0xFEED_FACF, 0x0100_0007, 3, 6, 2, loadCommandsSize, 0, 0] as [UInt32])
+        contents += bytes([LegacyImage.LoadCommand.segment64, 152] as [UInt32]) + name("__TEXT")
+        contents += bytes([0, 0x1000, 0, UInt64(fileSize)] as [UInt64]) + bytes([5, 5, 1, 0] as [UInt32])
+        contents += name("__swift4_types") + name("__TEXT") + bytes([0x800, 0] as [UInt64]) + bytes([0x1000, 0, 0, 0, 0, 0, 0, 0] as [UInt32])
+        contents += bytes([LegacyImage.LoadCommand.segment64, 72] as [UInt32]) + name("__LINKEDIT")
+        contents += bytes([0x1000, 0x1000, UInt64(fileSize), 0] as [UInt64]) + bytes([1, 1, 0, 0] as [UInt32])
+        try #require(contents.count == fileSize)
+        let image = try LegacyImage(MachOFile(data: contents, imagePath: "/usr/lib/libTruncated.dylib"))
+        let expectedError = LegacyImageError(problem: .noRoomForUUID, location: "LC_UUID", address: UInt64(fileSize))
+        #expect(throws: expectedError) { try image.makeMachOFile() }
+    }
 }

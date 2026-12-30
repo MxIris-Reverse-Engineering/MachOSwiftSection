@@ -51,9 +51,86 @@ struct Swift4_2DamagedRecordTests {
         #expect(Set(library.skippedAddresses(of: "__swift4_types")) == Set(unreadableTypes))
         #expect(try library.skippedAddresses(of: "__swift4_fieldmd").contains(library.originalFile.symbolAddress("_Damaged_fields")))
 
+        #expect(library.source.unrecordedFacts == [.everySwift4_2File, .fieldTypes])
+
         // The section can be walked from end to end again.
         let fieldDescriptors = try library.machOFile.swift.fieldDescriptors
         #expect(fieldDescriptors.filter { $0.kind == .struct }.count == 2)
+    }
+
+    /// `Point: Container` with one record of `__swift4_assocty`.
+    @Test("An associated type that cannot be read is not one the file does not have", arguments: [
+        ("Point_type", "Item_type", 1, false),
+        // The name of the associated type, of the conforming one, and the size.
+        ("Point_type", "Garbage_type", 1, true),
+        ("Garbage_type", "Item_type", 1, true),
+        ("Point_type", "Item_type", 0x1000_0000, true),
+    ] as [(String, String, Int, Bool)])
+    func damagedAssociatedTypes(conformingTypeName: String, associatedTypeName: String, claimedCount: Int, isUnrecorded: Bool) throws {
+        let library = try UpgradedLibrary(LegacyMetadataFixture(
+            swift4_2Library: "DamagedAssociatedTypes",
+            types: ["Point"],
+            conformances: ["Conformance"],
+            records: [
+                Assembly.module("Module", name: "Drawing"),
+                Assembly.structure("Point", name: "Point", parent: "Module"),
+                Assembly.conformance("Conformance", of: .descriptor("Point"), to: Assembly.reference(to: "Container"), witnessTable: .table("Table")),
+                // A context of an unknown kind.
+                "\"_Unknown_kind\":\n.long 5\n.long 0",
+            ],
+            names: [
+                Assembly.symbolicName("Point_type", context: "Point"),
+                Assembly.symbolicName("Garbage_type", context: "Unknown_kind"),
+                Assembly.string("Container_type", "7Drawing9ContainerP"),
+                Assembly.string("Item_type", "Si"),
+                Assembly.string("Item_name", "Item"),
+            ],
+            data: [
+                Assembly.protocol("Container", mangledName: "$S7Drawing9ContainerP"),
+                Assembly.witnessTable("Table", conformance: "Conformance"),
+            ]
+        ).adding(.init("__TEXT,__swift4_assocty", Swift3Assembly.associatedTypes(
+            "Point_associated_types", of: conformingTypeName, to: "Container_type", claimedCount: claimedCount, [(name: "Item_name", typeName: associatedTypeName)]
+        ))))
+        #expect(library.source.unrecordedFacts.contains(.associatedTypeWitnesses) == isUnrecorded)
+        #expect(library.skippedAddresses(of: "__swift4_assocty").isEmpty == !isUnrecorded)
+    }
+
+    /// The field and its type's anonymous context lie two bytes off.
+    @Test("A context that is not aligned costs what refers to it, not the file")
+    func unalignedContext() throws {
+        let library = try UpgradedLibrary(LegacyMetadataFixture(
+            swift4_2Library: "UnalignedContext",
+            types: ["Point"],
+            records: [
+                Assembly.module("Module", name: "Drawing"),
+                Assembly.structure("Point", name: "Point", parent: "Module", fieldCount: 1),
+                ".space 2",
+                Assembly.anonymousContext("Shifted_context", parent: "Module"),
+                Assembly.structure("Shifted", name: "Shifted", parent: "Shifted_context"),
+            ],
+            names: [
+                Assembly.symbolicName("Point_type", context: "Point"),
+                Assembly.symbolicName("Shifted_type", context: "Shifted"),
+                Assembly.fieldNames("state"),
+            ],
+            fields: [Assembly.fieldDescriptor("Point_fields", typeName: "Point_type", fields: [.init(name: "state", typeName: "Shifted_type")])]
+        ))
+        #expect(try library.typeNames == ["Drawing.Point"])
+        #expect(try library.fields(of: library.types[0]) == ["let state"])
+        #expect(library.source.unrecordedFacts == [.everySwift4_2File, .fieldTypes])
+    }
+
+    /// `(<Type>yx_G, <Type>yx_G, …)` of as many types, each inside another. To
+    /// tell takes a reading of the whole name for every one of them.
+    @Test("Whose generic arguments a name has is not told for a name of too many types", arguments: [(40, 2), (80, nil)] as [(Int, Int?)])
+    func argumentListsOfManyTypes(typeCount: Int, expectedCount: Int?) {
+        let name = Swift4_2MangledName(
+            address: 0,
+            text: (0 ..< typeCount).map { $0 == 0 ? "\u{1}yx_G_" : "\u{1}yx_G" }.joined() + "t",
+            references: (0 ..< typeCount).map { .init(address: 0, target: .context(UInt64($0) * 4)) }
+        )
+        #expect(name.argumentListCount(of: 0) == expectedCount)
     }
 
     @Test("Contexts that lead back to one another are left out")

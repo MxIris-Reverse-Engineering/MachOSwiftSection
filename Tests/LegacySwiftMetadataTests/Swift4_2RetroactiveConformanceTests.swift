@@ -198,5 +198,7 @@ struct Swift4_2RetroactiveConformanceTests {
         ))
         #expect(try library.fields(of: library.types[0]) == ["let broken", "let count: Swift.Int"])
         #expect(library.skippedAddresses(of: "__swift4_fieldmd").count == 1)
+        // Or it would be compared as a property without a type.
+        #expect(library.source.unrecordedFacts == [.everySwift4_2File, .fieldTypes])
     }
 }

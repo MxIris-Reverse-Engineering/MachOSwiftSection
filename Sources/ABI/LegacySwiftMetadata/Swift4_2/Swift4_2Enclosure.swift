@@ -76,6 +76,9 @@ struct Swift4_2EnclosureFinder {
         let enclosingArgumentLists: [[Node]]
     }
 
+    /// More than a file has whose fields do not all share one long name.
+    private static let largestMentionCount = 1 << 16
+
     private let image: LegacyImage
     private let names: Swift4_2MangledNames
     private let reflectionRecords: Swift4_2ReflectionRecords
@@ -221,17 +224,29 @@ struct Swift4_2EnclosureFinder {
     private func mentions(of privateTypes: [PrivateType]) -> [Mention] {
         guard !privateTypes.isEmpty else { return [] }
         let anonymousContexts = Dictionary(privateTypes.map { ($0.context.address, $0.anonymousContext) }, uniquingKeysWith: { first, _ in first })
+        // Many fields can share a name.
+        var argumentListsByName: [UInt64: [(anonymousContext: UInt64, enclosingArgumentLists: [[Node]])]] = [:]
+        func argumentLists(inNameAt nameAddress: UInt64) -> [(anonymousContext: UInt64, enclosingArgumentLists: [[Node]])] {
+            if let argumentLists = argumentListsByName[nameAddress] { return argumentLists }
+            var argumentLists: [(anonymousContext: UInt64, enclosingArgumentLists: [[Node]])] = []
+            if let name = try? names.name(at: nameAddress), name.mayHaveSeveralArgumentLists {
+                for mentionedType in name.referencedContexts {
+                    guard let anonymousContext = anonymousContexts[mentionedType] else { continue }
+                    argumentLists += name.enclosingArgumentLists(of: mentionedType).map { (anonymousContext: anonymousContext, enclosingArgumentLists: $0) }
+                }
+            }
+            argumentListsByName[nameAddress] = argumentLists
+            return argumentLists
+        }
         var mentions: [Mention] = []
         for address in graph.addresses {
             guard let owner = graph.contexts[address], let fieldDescriptor = reflectionRecords.fieldDescriptor(of: owner, in: graph) else { continue }
             for nameAddress in reflectionRecords.typeNames(in: fieldDescriptor) {
-                guard let name = try? names.name(at: nameAddress), name.mayHaveSeveralArgumentLists else { continue }
-                for mentionedType in name.referencedContexts {
-                    guard let anonymousContext = anonymousContexts[mentionedType] else { continue }
-                    mentions += name.enclosingArgumentLists(of: mentionedType).map { enclosingArgumentLists in
-                        Mention(anonymousContext: anonymousContext, owner: owner, enclosingArgumentLists: enclosingArgumentLists)
-                    }
+                mentions += argumentLists(inNameAt: nameAddress).map { mention in
+                    Mention(anonymousContext: mention.anonymousContext, owner: owner, enclosingArgumentLists: mention.enclosingArgumentLists)
                 }
+                // Some of them could tell what the others contradict.
+                guard mentions.count <= Self.largestMentionCount else { return [] }
             }
         }
         return mentions

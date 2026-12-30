@@ -33,7 +33,8 @@ extension LegacyImage {
         let loadCommandsSize: UInt32 = try integer(atFileOffset: 20)
         let commandCount: UInt32 = try integer(atFileOffset: 16)
         let loadCommandsEnd = Self.headerSize + Int(loadCommandsSize)
-        guard loadCommandsEnd + Self.uuidCommandSize <= firstContentFileOffset,
+        // Nothing has checked the offsets of sections against the file's size.
+        guard loadCommandsEnd + Self.uuidCommandSize <= min(firstContentFileOffset, contents.count),
               contents[loadCommandsEnd ..< loadCommandsEnd + Self.uuidCommandSize].allSatisfy({ $0 == 0 })
         else {
             throw LegacyImageError(problem: .noRoomForUUID, location: "LC_UUID", address: UInt64(loadCommandsEnd))

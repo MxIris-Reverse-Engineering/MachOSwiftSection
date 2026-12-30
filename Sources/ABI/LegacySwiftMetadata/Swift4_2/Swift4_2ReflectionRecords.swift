@@ -15,6 +15,8 @@ final class Swift4_2ReflectionRecords {
         let recordAddress: UInt64
         /// What is lost with the name.
         let role: String
+        /// What the file then does not record.
+        let lostFacts: UnrecordedSwiftFacts
     }
 
     static let fieldSection = "__swift4_fieldmd"
@@ -28,6 +30,9 @@ final class Swift4_2ReflectionRecords {
 
     private var nameReferences: [NameReference] = []
     private var fieldDescriptors: [FieldDescriptor] = []
+
+    /// What went with the records, or the names in them, that cannot be read.
+    private(set) var unrecordedFacts: UnrecordedSwiftFacts = []
 
     /// Reads the sections. A damaged record is taken out of its section, so
     /// that the ones left are all a reader meets.
@@ -65,6 +70,7 @@ final class Swift4_2ReflectionRecords {
                 name = try graph.rewritableName(at: reference.nameAddress)
             } catch {
                 skippedRecords.append(section: reference.section, address: reference.recordAddress, reason: "\(reference.role) is left out: \(SkippedRecordList.reason(of: error))")
+                unrecordedFacts.formUnion(reference.lostFacts)
                 try image.setRelativeReference(at: reference.address, to: nil)
                 continue
             }
@@ -74,14 +80,15 @@ final class Swift4_2ReflectionRecords {
         }
     }
 
-    private func addNameReference(at address: UInt64, section: String, recordAddress: UInt64, role: String) {
+    private func addNameReference(at address: UInt64, section: String, recordAddress: UInt64, role: String, losing lostFacts: UnrecordedSwiftFacts = []) {
         // Which includes a reference leading out of the file: the name is as
         // good as absent, and is made so.
         do {
             guard let nameAddress = try image.relativeTarget(at: address) else { return }
-            nameReferences.append(NameReference(address: address, nameAddress: nameAddress, section: section, recordAddress: recordAddress, role: role))
+            nameReferences.append(NameReference(address: address, nameAddress: nameAddress, section: section, recordAddress: recordAddress, role: role, lostFacts: lostFacts))
         } catch {
             skippedRecords.append(section: section, address: recordAddress, reason: "\(role) is left out: \(SkippedRecordList.reason(of: error))")
+            unrecordedFacts.formUnion(lostFacts)
             try? image.setRelativeReference(at: address, to: nil)
         }
     }
@@ -144,6 +151,7 @@ final class Swift4_2ReflectionRecords {
                 if damagedAddress == nil {
                     damagedAddress = position
                     skippedRecords.append(section: Self.fieldSection, address: position, reason: "it is no field descriptor, or has more fields than the section has room for")
+                    unrecordedFacts.insert(.fieldTypes)
                     position += UInt64(RecordFields<MachOSwiftSection.FieldDescriptor.Layout>.size)
                 } else {
                     position += recordAlignment
@@ -165,11 +173,12 @@ final class Swift4_2ReflectionRecords {
 
     private func addNameReferences(of fieldDescriptor: FieldDescriptor) {
         let fields = RecordFields<MachOSwiftSection.FieldDescriptor.Layout>(at: fieldDescriptor.address)
-        addNameReference(at: fields.address(of: \.mangledTypeName), section: Self.fieldSection, recordAddress: fieldDescriptor.address, role: "the type's name")
+        addNameReference(at: fields.address(of: \.mangledTypeName), section: Self.fieldSection, recordAddress: fieldDescriptor.address, role: "the type's name", losing: .fieldTypes)
+        // Whoever looks for the superclass tells what is lost with it.
         addNameReference(at: fields.address(of: \.superclass), section: Self.fieldSection, recordAddress: fieldDescriptor.address, role: "the superclass's name")
         var fieldRecord = RecordFields<FieldRecord.Layout>(at: fields.end)
         while fieldRecord.address < fieldDescriptor.end {
-            addNameReference(at: fieldRecord.address(of: \.mangledTypeName), section: Self.fieldSection, recordAddress: fieldRecord.address, role: "the type of the field")
+            addNameReference(at: fieldRecord.address(of: \.mangledTypeName), section: Self.fieldSection, recordAddress: fieldRecord.address, role: "the type of the field", losing: .fieldTypes)
             fieldRecord = RecordFields(at: fieldRecord.end)
         }
     }
@@ -200,7 +209,7 @@ final class Swift4_2ReflectionRecords {
     // MARK: - The other sections
 
     private func readAssociatedTypes() throws {
-        try readRecords(of: Self.associatedTypeSection, headerSize: RecordFields<AssociatedTypeDescriptor.Layout>.size) { address in
+        try readRecords(of: Self.associatedTypeSection, losing: .associatedTypeWitnesses, headerSize: RecordFields<AssociatedTypeDescriptor.Layout>.size) { address in
             let fields = RecordFields<AssociatedTypeDescriptor.Layout>(at: address)
             let associatedTypeCount = try image.uint32(at: fields.address(of: \.numAssociatedTypes))
             let recordSize = try image.uint32(at: fields.address(of: \.associatedTypeRecordSize))
@@ -208,11 +217,11 @@ final class Swift4_2ReflectionRecords {
             return UInt64(associatedTypeCount) * UInt64(recordSize)
         } addingNames: { address, end in
             let fields = RecordFields<AssociatedTypeDescriptor.Layout>(at: address)
-            addNameReference(at: fields.address(of: \.conformingTypeName), section: Self.associatedTypeSection, recordAddress: address, role: "the conforming type's name")
-            addNameReference(at: fields.address(of: \.protocolTypeName), section: Self.associatedTypeSection, recordAddress: address, role: "the protocol's name")
+            addNameReference(at: fields.address(of: \.conformingTypeName), section: Self.associatedTypeSection, recordAddress: address, role: "the conforming type's name", losing: .associatedTypeWitnesses)
+            addNameReference(at: fields.address(of: \.protocolTypeName), section: Self.associatedTypeSection, recordAddress: address, role: "the protocol's name", losing: .associatedTypeWitnesses)
             var associatedType = RecordFields<AssociatedTypeRecord.Layout>(at: fields.end)
             while associatedType.address < end {
-                addNameReference(at: associatedType.address(of: \.substitutedTypeName), section: Self.associatedTypeSection, recordAddress: associatedType.address, role: "the associated type")
+                addNameReference(at: associatedType.address(of: \.substitutedTypeName), section: Self.associatedTypeSection, recordAddress: associatedType.address, role: "the associated type", losing: .associatedTypeWitnesses)
                 associatedType = RecordFields(at: associatedType.end)
             }
         }
@@ -255,9 +264,11 @@ final class Swift4_2ReflectionRecords {
 
     /// Goes through a section record by record. `readTrailingSize` tells how
     /// much follows a record's header, `nil` or an error for a damaged one. The section ends
-    /// before a damaged record, since nothing tells where the next would start.
+    /// before a damaged record, since nothing tells where the next would start:
+    /// `lostFacts` are lost then.
     private func readRecords(
         of sectionName: String,
+        losing lostFacts: UnrecordedSwiftFacts = [],
         headerSize: Int,
         trailingSize readTrailingSize: (_ address: UInt64) throws -> UInt64?,
         addingNames addNames: (_ address: UInt64, _ end: UInt64) -> Void
@@ -269,6 +280,7 @@ final class Swift4_2ReflectionRecords {
             let headerEnd = position + UInt64(headerSize)
             guard headerEnd <= sectionEnd, let trailingSize = try? readTrailingSize(position), trailingSize <= sectionEnd - headerEnd else {
                 skippedRecords.append(section: sectionName, address: position, reason: "it is larger than the section has room for, and whatever is behind it cannot be found")
+                unrecordedFacts.formUnion(lostFacts)
                 try truncate(section, at: position)
                 return
             }

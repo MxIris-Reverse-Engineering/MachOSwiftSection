@@ -29,6 +29,9 @@ final class Swift4_2ContextGraph {
 
     private var sections: [UInt64: String] = [:]
     private var pendingAddresses: [UInt64] = []
+    /// Whether the name at an address can be rewritten: many records can share
+    /// one that is long. Good for as long as the contexts stay as they are.
+    private var nameVerdicts: [UInt64: Result<Void, any Error>] = [:]
 
     init(image: LegacyImage, names: Swift4_2MangledNames, reflectionRecords: Swift4_2ReflectionRecords) {
         self.image = image
@@ -66,6 +69,7 @@ final class Swift4_2ContextGraph {
     /// once, when everything has been asked for. `symbolTable` still has the
     /// symbols where the file has them.
     func readReachableContexts(namedIn symbolTable: SymbolTableRewriter) {
+        defer { nameVerdicts.removeAll() }
         var readCount = 0
         while readCount < pendingAddresses.count {
             let address = pendingAddresses[readCount]
@@ -234,10 +238,14 @@ final class Swift4_2ContextGraph {
     /// The name at `address`, if every context it refers to can be rewritten.
     func rewritableName(at address: UInt64) throws -> Swift4_2MangledName {
         let name = try names.name(at: address)
-        for context in name.referencedContexts where contexts[context] == nil {
-            throw UnreadableRecordError(reason: "the mangled name at \(address.hexadecimalDescription) refers to the context at \(context.hexadecimalDescription), which cannot be read")
+        let verdict = nameVerdicts[address] ?? Result {
+            for context in name.referencedContexts where contexts[context] == nil {
+                throw UnreadableRecordError(reason: "the mangled name at \(address.hexadecimalDescription) refers to the context at \(context.hexadecimalDescription), which cannot be read")
+            }
+            try checkArgumentLists(of: name)
         }
-        try checkArgumentLists(of: name)
+        nameVerdicts[address] = verdict
+        try verdict.get()
         return name
     }
 

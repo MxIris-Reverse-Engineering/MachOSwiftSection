@@ -97,7 +97,10 @@ struct Swift4_2MetadataRewriter: LegacyMetadataRewriter {
         }
         // No file of the time has these four, whatever is in it.
         return LegacyMetadataRewriteResult(
-            unrecordedFacts: contextRewriter.unrecordedFacts.union(conformanceRewriter.unrecordedFacts).union([.methodOverrides, .protocolConstraints, .retroactiveConformances, .requirementNames]),
+            unrecordedFacts: contextRewriter.unrecordedFacts
+                .union(conformanceRewriter.unrecordedFacts)
+                .union(reflectionRecords.unrecordedFacts)
+                .union([.methodOverrides, .protocolConstraints, .retroactiveConformances, .requirementNames]),
             skippedRecords: skippedRecords.records
         )
     }

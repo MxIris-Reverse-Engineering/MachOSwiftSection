@@ -116,8 +116,8 @@ package struct ExtractedSystemRoot: SystemImagesSource, SystemImages {
             }
             openedFile = machOFile
         }
-        guard (try? openedFile.swiftMetadataLayoutVersion) == .v4_2 else { return openedFile }
-        return try openedFile.upgradingSwiftMetadata()
+        // What cannot be rewritten still has its Objective-C side.
+        return (try? openedFile.upgradingSwiftMetadata()) ?? openedFile
     }
 }
 

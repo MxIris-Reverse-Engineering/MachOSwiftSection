@@ -92,6 +92,10 @@ extension Swift4_2Context {
     /// Reads the record at `address`. Throws when anything of it is not in
     /// the file or is no 4.2 context; what it refers to is not looked at.
     init(at address: UInt64, in image: LegacyImage) throws {
+        // References to it have flags in the low bits.
+        guard address.isMultiple(of: 4) else {
+            throw UnreadableRecordError(reason: "it is not aligned as a context descriptor is")
+        }
         let fields = RecordFields<ContextDescriptor.Layout>(at: address)
         let flags = ContextDescriptorFlags(rawValue: try image.uint32(at: fields.address(of: \.flags)))
         self.address = address

@@ -412,7 +412,7 @@ struct Swift4_2PrivateTypeTests {
         #expect(try library.fields(of: library.types[0]) == ["let state"])
         #expect(try library.fields(of: library.types[1]) == ["let state", "let count: Swift.Int"])
         #expect(library.skippedAddresses(of: "__swift4_fieldmd").count == 2)
-        #expect(library.source.unrecordedFacts == [.everySwift4_2File, .enclosingTypes])
+        #expect(library.source.unrecordedFacts == [.everySwift4_2File, .enclosingTypes, .fieldTypes])
     }
 
     @Test("The Objective-C name goes before what generic arguments tell")

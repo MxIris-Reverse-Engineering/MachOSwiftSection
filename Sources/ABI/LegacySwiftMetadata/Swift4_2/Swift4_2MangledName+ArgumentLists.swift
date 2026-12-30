@@ -27,6 +27,11 @@ extension Swift4_2MangledName {
     /// Deeper than any type is declared.
     static let deepestNesting = 16
 
+    /// Telling the lists takes a reading of the whole name for every depth of
+    /// every type in it. No name of a system comes near these.
+    private static let longestTextWithLists = 1 << 12
+    private static let largestContextCountWithLists = 1 << 6
+
     /// The type `text` names, with a placeholder for each reference in it.
     static func typeNode(of text: String, placeholders: [Placeholder]) throws(DemanglingError) -> Node {
         let placeholderResolver: DemangleSymbolicReferenceResolver = { _, _, referenceIndex in
@@ -37,9 +42,11 @@ extension Swift4_2MangledName {
 
     /// How many lists of generic arguments the name has for the type
     /// `context` describes, which is how many types deep it is declared. One
-    /// for a type without any; `nil` for a name that cannot be read.
+    /// for a type without any; `nil` for a name that cannot be read, or not in
+    /// reasonable time.
     func argumentListCount(of context: UInt64) -> Int? {
         guard mayHaveSeveralArgumentLists else { return 1 }
+        guard text.utf8.count <= Self.longestTextWithLists, Set(referencedContexts).count <= Self.largestContextCountWithLists else { return nil }
         return (1 ... Self.deepestNesting).first { nestingDepth in
             (try? typeNode(nestingDepth: nestingDepth, of: context)) != nil
         }
