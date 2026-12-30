@@ -1,6 +1,27 @@
 @_spi(Internals) import Demangling
 import FoundationToolbox
 
+/// How much more is spent on leaving conformances out of the names of an image.
+///
+/// Where a conformance begins is found by reading the name again and again. A
+/// file of macOS 10.14.3 has 20 such names, and a damaged one can have any
+/// number, each as slow as a name can be. Once the tries are used up, the
+/// conformances stay in the names, which are read all the same.
+final class Swift4_2ShorteningBudget {
+    private var remainingTryCount: Int
+
+    init(tryCount: Int = 1 << 16) {
+        remainingTryCount = tryCount
+    }
+
+    /// Whether there is another try, which is spent with this.
+    func spendTry() -> Bool {
+        guard remainingTryCount > 0 else { return false }
+        remainingTryCount -= 1
+        return true
+    }
+}
+
 extension Swift4_2MangledName {
     /// The name in a spelling Swift 5 reads.
     ///
@@ -11,12 +32,13 @@ extension Swift4_2MangledName {
     /// even mention such a conformance to a protocol from C, so it is left out
     /// where that is possible. It is not where something behind it goes by its
     /// place among all that was named before: that would then be something
-    /// else, and the conformance stays, in the new spelling.
+    /// else, and the conformance stays, in the new spelling. So it does when
+    /// `budget` is used up.
     ///
     /// Throws for a conformance that is not understood. A name that cannot be
     /// read for another reason is left as it is.
-    func respellingRetroactiveConformances() throws -> Self {
-        guard let spelling = try Spelling(respelling: text, of: .type) else { return self }
+    func respellingRetroactiveConformances(within budget: Swift4_2ShorteningBudget = Swift4_2ShorteningBudget()) throws -> Self {
+        guard let spelling = try Spelling(respelling: text, of: .type, within: budget) else { return self }
         return Self(address: address, text: spelling.text, references: spelling.referenceIndices.map { references[$0] }, isRespelled: true)
     }
 }
@@ -44,9 +66,11 @@ struct Swift4_2SymbolRespeller {
         symbolTable.rename(definitionsWithPrefix: Self.symbolPrefix) { names in
             // One change of threads for all of them, where one is needed.
             let renaming = StackSafeExecutor.withLargeStack {
-                names.reduce(into: Renaming()) { partialRenaming, name in
+                let budget = Swift4_2ShorteningBudget()
+                // Always in one order: the first may use the budget up.
+                return names.sorted().reduce(into: Renaming()) { partialRenaming, name in
                     do {
-                        partialRenaming.currentNames[name] = try Self.currentName(ofSymbol: name)
+                        partialRenaming.currentNames[name] = try Self.currentName(ofSymbol: name, within: budget)
                     } catch {
                         partialRenaming.unreadableNameCount += 1
                     }
@@ -63,10 +87,10 @@ struct Swift4_2SymbolRespeller {
     /// without such a conformance, and for one that is read as it is or cannot
     /// be read for another reason. Throws for a conformance that is not
     /// understood.
-    static func currentName(ofSymbol symbolName: String) throws -> String? {
+    static func currentName(ofSymbol symbolName: String, within budget: Swift4_2ShorteningBudget = Swift4_2ShorteningBudget()) throws -> String? {
         // A symbol has nothing to look a reference up in.
         guard symbolName.utf8.allSatisfy({ $0 > Spelling.highestControlByte }) else { return nil }
-        return try Spelling(respelling: symbolName, of: .symbol)?.text
+        return try Spelling(respelling: symbolName, of: .symbol, within: budget)?.text
     }
 }
 
@@ -100,12 +124,12 @@ private struct Spelling {
     /// The spelling Swift 5 reads of a name it does not, for the sake of its
     /// retroactive conformances; `nil` when these are not what is wrong with
     /// it, or nothing is.
-    init?(respelling text: String, of subject: Subject) throws {
+    init?(respelling text: String, of subject: Subject, within budget: Swift4_2ShorteningBudget) throws {
         guard Self.mayHaveRetroactiveConformance(text) else { return nil }
         self.init(text, of: subject)
         guard let node = try completeConformances() else { return nil }
         if text.utf8.count <= Self.longestShortenedText {
-            removeConformances(from: node)
+            removeConformances(from: node, within: budget)
         }
     }
 
@@ -180,13 +204,14 @@ private struct Spelling {
 
     /// Takes out the conformances without which the name still stands for
     /// `node`. Where one begins only shows in what is left without it.
-    private mutating func removeConformances(from node: Node) {
+    private mutating func removeConformances(from node: Node, within budget: Swift4_2ShorteningBudget) {
         let remover = RetroactiveConformanceRemover()
         let intendedNode = remover.rewrite(node)
         // From the last, so that the places of the others stay. It may have
         // some of them inside.
         while let end = conformanceEnds.popLast() {
             for start in (0 ..< end).reversed() {
+                guard budget.spendTry() else { return }
                 var shortenedSpelling = self
                 shortenedSpelling.elements.removeSubrange(start ..< end)
                 guard let shortenedNode = try? shortenedSpelling.demangled(), remover.rewrite(shortenedNode) == intendedNode else { continue }

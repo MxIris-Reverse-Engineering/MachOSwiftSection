@@ -112,10 +112,12 @@ struct Swift3KnownConformances {
     // MARK: - Asking
 
     /// The generic signature of the type itself, or `nil` when no conformance
-    /// says it. `declaration` may have generic arguments, and is otherwise a
-    /// node of a tree ``Swift3Mangling`` made.
+    /// says it, or the type is inside more others than a reader follows.
+    /// `declaration` may have generic arguments, and is otherwise a node of a
+    /// tree ``Swift3Mangling`` made.
     func genericSignature(ofTypeDeclaredAs declaration: Node) -> Node? {
-        genericSignatures.isEmpty ? nil : genericSignatures[declaration.unboundDeclaration]
+        guard !genericSignatures.isEmpty, let unboundDeclaration = declaration.unboundDeclaration(insideAtMost: Swift3Declaration.longestContextChain) else { return nil }
+        return genericSignatures[unboundDeclaration]
     }
 
     /// Whether the importer made the conformance: a node of a tree

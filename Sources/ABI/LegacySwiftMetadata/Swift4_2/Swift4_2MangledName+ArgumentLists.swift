@@ -58,7 +58,7 @@ extension Swift4_2MangledName {
         text.utf8.contains(UInt8(ascii: "_"))
     }
 
-    /// For each place the name mentions the type `context` describes, the
+    /// For each way the name mentions the type `context` describes, the
     /// arguments of the types around it, outermost first. Empty for a type
     /// with one list, its own.
     func enclosingArgumentLists(of context: UInt64) -> [[[Node]]] {
@@ -67,8 +67,8 @@ extension Swift4_2MangledName {
         else { return [] }
         let placeholderNames = Set(references.indices.filter { references[$0].context == context }.map(String.init))
         // The whole tree: the type may be an argument of another.
-        return rootNode.compactMap { node in
-            guard node.kind == .structure, let name = node.children.at(1)?.text, placeholderNames.contains(name) else { return nil }
+        return rootNode.distinctNodes(ofKinds: [.structure]).compactMap { node in
+            guard let name = node.children.at(1)?.text, placeholderNames.contains(name) else { return nil }
             return node.children.first.flatMap(Self.argumentLists(ofPlaceholderNode:))
         }
     }

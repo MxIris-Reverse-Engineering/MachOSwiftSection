@@ -34,6 +34,18 @@ struct Swift4_2RetroactiveConformanceTests {
         #expect(name.isRespelled == (oldText != text))
     }
 
+    /// Six tries find the beginning of no conformance here.
+    @Test("What may be spent on leaving conformances out is for all names of an image together")
+    func shorteningBudget() throws {
+        let oldText = "Shy7Drawing4NameVSo8NSObjectCSH10ObjectiveCg_G"
+        let budget = Swift4_2ShorteningBudget(tryCount: 6)
+        for _ in 0 ..< 2 {
+            let name = try Swift4_2MangledName(address: 0, text: oldText, references: []).respellingRetroactiveConformances(within: budget)
+            #expect(name.text == "Shy7Drawing4NameVSo8NSObjectCSH10ObjectiveCyHCg_G")
+        }
+        #expect(!budget.spendTry())
+    }
+
     // MARK: - Symbols
 
     /// Real names of macOS 10.14.3, with those macOS 10.14.4 has for the same;

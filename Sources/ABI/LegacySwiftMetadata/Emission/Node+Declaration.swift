@@ -5,6 +5,27 @@
 // its name second.
 
 extension Node {
+    /// The nodes of the tree that are of one of `kinds`, each of them once.
+    ///
+    /// Going through a tree with `for node in tree` visits every place in it. A
+    /// name that repeats itself has one node for many places, twice as many
+    /// with every level of `[[A: B]: [A: B]]`: a damaged one of a few hundred
+    /// characters has more than anything gets done with. Nothing here asks how
+    /// often a type is mentioned, so no whole tree is gone through that way.
+    func distinctNodes(ofKinds kinds: Set<Node.Kind>) -> [Node] {
+        var distinctNodes: [Node] = []
+        var visitedNodes: Set<ObjectIdentifier> = []
+        var remainingNodes = [self]
+        while let node = remainingNodes.popLast() {
+            guard visitedNodes.insert(ObjectIdentifier(node)).inserted else { continue }
+            if kinds.contains(node.kind) {
+                distinctNodes.append(node)
+            }
+            remainingNodes.append(contentsOf: node.children.reversed())
+        }
+        return distinctNodes
+    }
+
     /// The name a type is declared with, without the discriminator of a private
     /// one and the number of a local one.
     var declaredTypeName: String? {
@@ -33,6 +54,13 @@ extension Node {
     ///
     /// Without recursion, as a damaged name can be of any depth.
     var unboundDeclaration: Node {
+        unboundDeclaration(insideAtMost: .max) ?? self
+    }
+
+    /// The same, or `nil` for a declaration inside more others than
+    /// `contextLimit`: whoever asks this of each of them in turn would go
+    /// through a damaged name as often as it has any.
+    func unboundDeclaration(insideAtMost contextLimit: Int) -> Node? {
         // What the declaration is in, outermost last, with the place of the
         // next one among the children.
         var declarations: [(node: Node, contextIndex: Int)] = []
@@ -52,6 +80,7 @@ extension Node {
                 break walk
             }
             guard let contextNode = node.children.at(nextIndex) else { break walk }
+            guard declarations.count <= contextLimit else { return nil }
             declarations.append((node, nextIndex))
             node = contextNode
         }

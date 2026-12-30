@@ -62,6 +62,7 @@ final class Swift4_2MangledNames {
 
     private let image: LegacyImage
     private var results: [UInt64: Result<Swift4_2MangledName, any Error>] = [:]
+    private let shorteningBudget = Swift4_2ShorteningBudget()
 
     init(image: LegacyImage) {
         self.image = image
@@ -100,7 +101,7 @@ final class Swift4_2MangledNames {
             references.append(try reference(at: position, controlByte: byte))
             position += UInt64(MemoryLayout<Int32>.size)
         }
-        return try Swift4_2MangledName(address: address, text: String(decoding: textBytes, as: UTF8.self), references: references).respellingRetroactiveConformances()
+        return try Swift4_2MangledName(address: address, text: String(decoding: textBytes, as: UTF8.self), references: references).respellingRetroactiveConformances(within: shorteningBudget)
     }
 
     private func reference(at address: UInt64, controlByte: UInt8) throws -> Swift4_2MangledName.Reference {

@@ -258,7 +258,7 @@ final class Swift4_2ContextGraph {
     /// that nothing in the file names: no reader could tell whose they are.
     private func checkArgumentLists(of name: Swift4_2MangledName) throws {
         guard !enclosures.isEmpty, name.mayHaveSeveralArgumentLists else { return }
-        for address in name.referencedContexts {
+        for address in Set(name.referencedContexts) {
             guard let context = contexts[address], let nestingDepth = self.nestingDepth(ofPrivateType: context) else { continue }
             guard let argumentListCount = name.argumentListCount(of: address), argumentListCount <= nestingDepth else {
                 throw UnreadableRecordError(reason: "the mangled name at \(name.address.hexadecimalDescription) has the generic arguments of the types around the one at \(address.hexadecimalDescription), and the file does not say which these are")
@@ -349,13 +349,7 @@ final class Swift4_2ContextGraph {
     /// nothing says which level has how many, and only the first of all has a
     /// certain place.
     static func parameterMangling(forTypeWithDescriptorSymbol symbolName: String) -> GenericParameterMangling {
-        let nominalTypeKinds: Set<Node.Kind> = [.structure, .enum, .class]
-        var typeCount = 0
-        if let symbolNode = try? demangleAsNodeTransient(symbolName) {
-            for node in symbolNode where nominalTypeKinds.contains(node.kind) {
-                typeCount += 1
-            }
-        }
+        let typeCount = (try? demangleAsNodeTransient(symbolName))?.distinctNodes(ofKinds: [.structure, .enum, .class]).count
         return GenericParameterMangling(cumulativeParameterCounts: [typeCount == 1 ? Int.max : 1])
     }
 
@@ -377,7 +371,7 @@ final class Swift4_2ContextGraph {
         guard let typeNode = try? demangleAsNodeTransient(name.text, isType: true, symbolicReferenceResolver: placeholderResolver) else { return [] }
 
         var parametersByDepth: [UInt64: Set<UInt64>] = [:]
-        for node in typeNode where node.kind == .dependentGenericParamType {
+        for node in typeNode.distinctNodes(ofKinds: [.dependentGenericParamType]) {
             guard let depth = node.children.at(0)?.index, let index = node.children.at(1)?.index else { return [] }
             parametersByDepth[depth, default: []].insert(index)
         }

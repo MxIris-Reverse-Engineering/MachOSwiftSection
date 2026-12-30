@@ -164,7 +164,7 @@ struct Swift4_2EnclosureFinder {
         for privateType in privateTypes {
             guard let classAddress = classAddresses[privateType.context.address],
                   let runtimeName = try? image.objectiveCClassName(at: classAddress), runtimeName.hasPrefix("_Tt"),
-                  let classNode = (try? demangleAsNodeTransient(runtimeName))?.first(where: { $0.kind == .class }),
+                  let classNode = (try? demangleAsNodeTransient(runtimeName))?.first(of: .class),
                   classNode.declaredTypeName == privateType.name
             else { continue }
             classNodes[privateType.context.address] = classNode
@@ -230,7 +230,7 @@ struct Swift4_2EnclosureFinder {
             if let argumentLists = argumentListsByName[nameAddress] { return argumentLists }
             var argumentLists: [(anonymousContext: UInt64, enclosingArgumentLists: [[Node]])] = []
             if let name = try? names.name(at: nameAddress), name.mayHaveSeveralArgumentLists {
-                for mentionedType in name.referencedContexts {
+                for mentionedType in Set(name.referencedContexts).sorted() {
                     guard let anonymousContext = anonymousContexts[mentionedType] else { continue }
                     argumentLists += name.enclosingArgumentLists(of: mentionedType).map { (anonymousContext: anonymousContext, enclosingArgumentLists: $0) }
                 }

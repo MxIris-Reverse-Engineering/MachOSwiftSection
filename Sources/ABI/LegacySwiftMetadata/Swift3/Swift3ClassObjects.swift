@@ -96,7 +96,7 @@ struct Swift3ClassObjects {
     }
 
     private func classDeclaration(in rootNode: Node) throws -> Node {
-        guard let classNode = rootNode.first(where: { $0.kind == .class }) else {
+        guard let classNode = rootNode.first(of: .class) else {
             throw UnreadableRecordError(reason: "the name of its superclass is not a class's")
         }
         return classNode
