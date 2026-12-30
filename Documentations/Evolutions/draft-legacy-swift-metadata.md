@@ -335,7 +335,7 @@ let machOFile = try MachOSource.file(path: path, architecture: .x86_64).load().u
    - 依赖：步骤 3
    - 行为：描述符符号落在新记录上；协议要求有名字；导出状态与原文件一致；成员的函数地址与原文件相同
    - 验收：`interface --emit-export-status` 读转写后的 `libswiftCore` → `Collection` 的要求有名字；抽 20 个成员地址与 `dyld_info -exports` 核对一致
-   - 证据：（实现时填）
+   - 证据：待验证
 5. **接进命令行与手检套件** —— `MachOSource.swift`、各 Swift 请求、`SystemImages.swift`
    - 依赖：步骤 4
    - 行为：`dump`、`interface`、`snapshot`、`diff`、`evolution`、`members`、`hierarchy`、`relationships` 直接接受旧文件；诊断里说明已转写；不支持的布局以非零退出码报错；依赖按原文件位置推断；ObjC 类请求不转写
@@ -428,3 +428,4 @@ C3. **检查点：从 10.12 起连成一条线** —— 依赖：步骤 7、9–
 | 2026-12-30 | 关联类型的 `where` 约束另立一类「没有记录」（`associatedTypeConstraints`） | 4.2 与 3.x 的协议记录里都没有，不登记会在演进里显示成新增 |
 | 2026-12-30 | 4.2 私有类型的外层只从两条可靠线索推，推不出的按位置起名并登记 `enclosingTypes` | 真实文件验收发现 4.2 只记到模块；不处理会读不出 20 个类型、几百个重名类型互相覆盖。按「类型列表里的前一个」猜只对约八成，不采用 |
 | 2026-12-30 | 泛型名字里 4.2 写法的追溯遵循在转写时去掉 | 新的 demangler 不认；10.14.4 的同一字段也没有这一段 |
+| 2026-12-30 | `materializeForSet` 要求的符号写成 `modify` 的名字（`vMTq`），不只换后缀 | 现有代码不认识这种访问器，会把可写属性印成存储属性；与记录种类换成 `modify` 一致 |

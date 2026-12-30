@@ -5,7 +5,7 @@ import MachOKit
 /// The old records stay in the file, where nothing leads to them any more. A
 /// descriptor has its new address in the `newAddresses` of whoever wrote it:
 /// ``Swift4_2ContextRewriter``, ``Swift4_2ProtocolRewriter`` and
-/// ``Swift4_2ConformanceRewriter``.
+/// ``Swift4_2ConformanceRewriter``. Its symbols go there with it.
 struct Swift4_2MetadataRewriter: LegacyMetadataRewriter {
     private static let sections = ["types", "protos", "proto", "fieldmd", "typeref", "reflstr", "builtin", "capture", "assocty"]
 
@@ -75,6 +75,18 @@ struct Swift4_2MetadataRewriter: LegacyMetadataRewriter {
         try conformanceRewriter.moveReferences()
         try typeList.write(newAddresses: contextRewriter.newAddresses)
         try protocolList.write(newAddresses: protocolRewriter.newAddresses)
+
+        // The names of the records go with them. A record is of one kind, so
+        // no old address is in two of these.
+        let newAddresses = contextRewriter.newAddresses
+            .merging(protocolRewriter.newAddresses) { first, _ in first }
+            .merging(conformanceRewriter.newAddresses) { first, _ in first }
+        var symbolTableRewriter = SymbolTableRewriter(image: image, skippedRecords: skippedRecords)
+        let requirementSymbols = try Swift4_2RequirementSymbols(image: image).symbols(for: protocolRewriter.dispatchThunks, namedIn: symbolTableRewriter)
+        symbolTableRewriter.move(newAddresses)
+        symbolTableRewriter.add(requirementSymbols)
+        try symbolTableRewriter.write()
+
         for name in Self.sections where image.section(named: "__swift4_\(name)") != nil {
             try image.renameSection("__swift4_\(name)", to: "__swift5_\(name)")
         }

@@ -6,7 +6,8 @@ import FoundationToolbox
 /// one reference in it could not — a stored property whose type cannot be
 /// read, a class whose superclass cannot — `reason` says what is missing.
 public struct SkippedSwiftMetadataRecord: Sendable, Hashable, CustomStringConvertible {
-    /// The section whose list leads to the record.
+    /// The section whose list leads to the record, or the load command for a
+    /// table of names.
     public let section: String
     /// The record's unslid address.
     public let address: UInt64

@@ -4,6 +4,7 @@ import MachOBase
 import MachOKit
 import MachOSwiftSection
 @_spi(Internals) import SwiftInspection
+@_spi(Internals) import SwiftSymbols
 import Testing
 
 /// A rewritten file, read the way everything above the ABI model reads one.
@@ -176,5 +177,30 @@ struct UpgradedLibrary {
 
     func skippedAddresses(of section: String) -> [UInt64] {
         source.skippedRecords.filter { $0.section == section }.map(\.address)
+    }
+}
+
+// MARK: - Symbols
+
+extension UpgradedLibrary {
+    /// The names of the symbols at `offset`, sorted.
+    func symbolNames(at offset: Int) -> [String] {
+        machOFile.symbols(offset: offset)?.map(\.name).sorted() ?? []
+    }
+
+    /// The name of each requirement of the protocol, found as the interface
+    /// finds it: by the address of the record, among the symbols of that
+    /// protocol.
+    func requirementNames(of swiftProtocol: MachOSwiftSection.`Protocol`) throws -> [String?] {
+        let protocolName = try SymbolicDemangler.demangleContext(for: .protocol(swiftProtocol.descriptor), in: context).print(using: .interfaceTypeBuilderOnly)
+        return swiftProtocol.requirements.map { requirement in
+            SwiftSymbolIndexStore.shared.symbols(
+                for: requirement.offset,
+                ownedBy: protocolName,
+                ownerKind: .protocol,
+                printedWith: .interfaceTypeBuilderOnly,
+                in: machOFile
+            ).first?.name
+        }
     }
 }

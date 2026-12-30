@@ -1217,10 +1217,15 @@ extension Target {
             .target(.LegacySwiftMetadata),
             .target(.MachOSwiftSection),
             .target(.SwiftInspection),
+            // What the names of a rewritten file are read through, up to the
+            // interface printed with them.
+            .target(.SwiftSymbols),
+            .target(.SwiftInterface),
             .target(.SwiftSectionFixtureSupport),
             .product(.MachOKit),
             .product(.MachOBase),
             .product(.Demangling),
+            .product(.Semantic),
         ],
         swiftSettings: testSettings,
     )

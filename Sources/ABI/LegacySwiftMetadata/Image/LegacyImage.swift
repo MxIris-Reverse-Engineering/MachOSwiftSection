@@ -239,6 +239,14 @@ final class LegacyImage {
         return value
     }
 
+    /// Reads by file offset, as ``integer(atFileOffset:as:)`` does.
+    func bytes(atFileOffset fileOffset: Int, count: Int) throws -> [UInt8] {
+        guard fileOffset >= 0, count >= 0, fileOffset <= contents.count, count <= contents.count - fileOffset else {
+            throw LegacyImageError(problem: .outOfBounds, location: "file offset", address: UInt64(bitPattern: Int64(fileOffset)))
+        }
+        return Array(contents[fileOffset ..< fileOffset + count])
+    }
+
     // MARK: - Writing
 
     // One method per width: with a generic one, a literal would be written as
@@ -293,6 +301,17 @@ final class LegacyImage {
     /// Appends `count` zero bytes and returns their address, a multiple of
     /// `alignment`, which is a power of two.
     func allocate(_ count: Int, alignment: Int = 4) throws -> UInt64 {
+        try append(repeatElement(0, count: max(count, 0)), count: count, alignment: alignment)
+    }
+
+    /// Appends `newBytes` and returns their address.
+    func append(_ newBytes: some Collection<UInt8>, alignment: Int = 4) throws -> UInt64 {
+        try append(newBytes, count: newBytes.count, alignment: alignment)
+    }
+
+    /// Appends `newBytes`, which are `count`, in one go: a string table has
+    /// megabytes.
+    private func append(_ newBytes: some Collection<UInt8>, count: Int, alignment: Int) throws -> UInt64 {
         precondition(alignment > 0 && alignment & (alignment - 1) == 0, "an alignment is a power of two")
         let linkEdit = segments[linkEditIndex]
         let end = max(contents.count, firstAppendedFileOffset)
@@ -302,17 +321,9 @@ final class LegacyImage {
         guard count >= 0, start - firstAppendedFileOffset <= Self.largestAppendedSize, count <= Self.largestAppendedSize - (start - firstAppendedFileOffset) else {
             throw LegacyImageError(problem: .tooMuchAppended, location: linkEdit.name, address: address)
         }
-        contents.append(contentsOf: repeatElement(0, count: start + count - contents.count))
+        contents.append(contentsOf: repeatElement(0, count: start - contents.count))
+        contents.append(contentsOf: newBytes)
         segments[linkEditIndex].fileSize = contents.count - linkEdit.fileOffset
-        return address
-    }
-
-    /// Appends `newBytes` and returns their address.
-    func append(_ newBytes: some Collection<UInt8>, alignment: Int = 4) throws -> UInt64 {
-        let address = try allocate(newBytes.count, alignment: alignment)
-        if !newBytes.isEmpty {
-            try setBytes(newBytes, at: address)
-        }
         return address
     }
 
