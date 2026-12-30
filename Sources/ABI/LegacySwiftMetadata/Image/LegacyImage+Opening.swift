@@ -1,7 +1,7 @@
 import CryptoKit
 import Foundation
 import MachOBase
-@_spi(Support) import MachOKit
+import MachOKit
 
 extension LegacyImage {
     /// Opens the image as changed here as a file of its own, with a `LC_UUID`
@@ -15,25 +15,21 @@ extension LegacyImage {
         return try MachOFile(data: Data(contents), imagePath: machOFile.imagePath)
     }
 
-    /// Gives the file a UUID that depends on the original's alone.
+    /// Gives the file a UUID derived from its contents as changed here.
     ///
     /// Per-image caches know a file by its install path and UUID
     /// (`MachOTargetIdentifier`), so a copy keeping the original's would be
-    /// served what was cached for the original. Without any UUID a file is
-    /// known by its install path alone; such a file gets one, derived from its
-    /// contents.
+    /// served what was cached for the original. Nor would one derived from the
+    /// original's UUID do: what a rewrite can name depends on the other images
+    /// it was given, and two copies that differ would share it. A file without
+    /// any UUID is known by its install path alone, so it gets a `LC_UUID`.
     private func writeDerivedUUID() throws {
+        let derivedUUID = Self.derivedUUID(of: contents)
         if let command = loadCommands.first(where: { $0.command == LoadCommand.uuid && $0.size >= Self.uuidCommandSize }) {
-            let uuidFileOffset = command.fileOffset + 8
-            let originalUUID = contents[uuidFileOffset ..< uuidFileOffset + 16]
-            try setBytes(Self.derivedUUID { $0.update(data: Array(originalUUID)) }, atFileOffset: uuidFileOffset)
+            try setBytes(derivedUUID, atFileOffset: command.fileOffset + 8)
             return
         }
 
-        let derivedUUID = withExtendedLifetime(machOFile) {
-            let originalBytes = UnsafeRawBufferPointer(rebasing: machOFile.fileBytes[machOFile.headerStartOffset...].prefix(originalSize))
-            return Self.derivedUUID { $0.update(bufferPointer: originalBytes) }
-        }
         let loadCommandsSize: UInt32 = try integer(atFileOffset: 20)
         let commandCount: UInt32 = try integer(atFileOffset: 16)
         let loadCommandsEnd = Self.headerSize + Int(loadCommandsSize)
@@ -60,13 +56,13 @@ extension LegacyImage {
     }
 
     /// A name-based UUID (version 5): the SHA-1 of a namespace and a name,
-    /// which `addName` hashes.
-    private static func derivedUUID(_ addName: (inout Insecure.SHA1) -> Void) -> [UInt8] {
+    /// here the contents.
+    private static func derivedUUID(of contents: [UInt8]) -> [UInt8] {
         // The namespace of rewritten files, made up for this.
         let namespace = UUID(uuid: (0x5B, 0x0C, 0x6E, 0x1D, 0x3A, 0x47, 0x4F, 0x92, 0x8E, 0x61, 0x2D, 0xB7, 0x90, 0x14, 0xC3, 0xFA))
         var hashFunction = Insecure.SHA1()
         withUnsafeBytes(of: namespace.uuid) { hashFunction.update(bufferPointer: $0) }
-        addName(&hashFunction)
+        contents.withUnsafeBytes { hashFunction.update(bufferPointer: $0) }
         var uuid = Array(hashFunction.finalize().prefix(16))
         uuid[6] = uuid[6] & 0x0F | 0x50
         uuid[8] = uuid[8] & 0x3F | 0x80
