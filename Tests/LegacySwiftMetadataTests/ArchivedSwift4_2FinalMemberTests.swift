@@ -6,7 +6,7 @@ import MachOSwiftSection
 import OrderedCollections
 import Semantic
 import SwiftDeclaration
-import SwiftIndexing
+@_spi(Support) import SwiftIndexing
 import SwiftInterface
 import Testing
 
