@@ -576,13 +576,13 @@ struct ABIUnrecordedFactsDiffTests {
         // A type: a function that takes one.
         ("yyyXEc", .escapingClosures, "yyycc"),
         (fillWithConformance, .retroactiveConformances, fillWithoutConformance),
-        (fillWithConformance, [.retroactiveConformances, .escapingClosures], fillOfSwift4_0),
+        (fillWithConformance, ABIUnrecordedFacts([.retroactiveConformances, .escapingClosures]), fillOfSwift4_0),
         (fillWithoutConformance, .escapingClosures, fillOfSwift4_0),
         // The letters alone are no closure.
         ("7Drawing4XEXAV", .escapingClosures, "7Drawing4XEXAV"),
         // Nothing a name spells.
         (fill, .fieldTypes, fill),
-        (fill, [], fill),
+        (fill, ABIUnrecordedFacts(), fill),
     ] as [(String, ABIUnrecordedFacts, String)])
     func namesWithoutUnrecordedFacts(mangledName: String, unrecordedFacts: ABIUnrecordedFacts, expectedMangledName: String) {
         #expect(ABIKey.mangled(mangledName).without(unrecordedFacts) == .mangled(expectedMangledName))
