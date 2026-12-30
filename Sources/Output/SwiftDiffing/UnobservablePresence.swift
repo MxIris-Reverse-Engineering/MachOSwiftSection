@@ -100,8 +100,9 @@ extension VersionVisibility {
 /// What one version of a comparison can show of the members of one container.
 struct MemberVisibility {
     let hidesNonExportedMembers: Bool
-    /// What is not recorded and would show any member of the container; empty
-    /// when nothing of the kind is missing.
+    /// What is not recorded and would show any member of the container but a
+    /// type for an associated type, which `hidesAssociatedTypeWitnesses` is
+    /// about; empty when nothing of the kind is missing.
     var factsBehindEveryMember: ABIUnrecordedFacts = []
     /// The container is a type whose stored properties or cases are not
     /// recorded.
@@ -136,14 +137,16 @@ struct MemberVisibility {
         if hidesNonExportedMembers, record.needsLocalSymbolsToBeSeen {
             return .noLocalSwiftSymbols
         }
+        // The types for associated types have records of their own, which are
+        // there or not whatever is known of the other witnesses.
+        if record.kind == .associatedTypeWitness {
+            return hidesAssociatedTypeWitnesses ? .unrecorded(.associatedTypeWitnesses) : nil
+        }
         if !factsBehindEveryMember.isEmpty {
             return .unrecorded(factsBehindEveryMember)
         }
         if hidesFields, record.kind == .field || record.kind == .enumCase {
             return .unrecorded(.fieldTypes)
-        }
-        if hidesAssociatedTypeWitnesses, record.kind == .associatedTypeWitness {
-            return .unrecorded(.associatedTypeWitnesses)
         }
         if !factsBehindMethodTables.isEmpty, record.isNamedOnlyByMethodDescriptor == true {
             return .unrecorded(factsBehindMethodTables)

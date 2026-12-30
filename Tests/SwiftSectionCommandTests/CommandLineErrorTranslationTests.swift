@@ -51,7 +51,7 @@ struct CommandLineErrorTranslationTests {
     @Test("A platform --emit-available cannot infer is a usage error that points at --platform", arguments: [
         (
             AvailabilityPlatformInferenceError.noPlatform(path: "driver.dylib"),
-            "--emit-available could not infer an @available platform from driver.dylib (no LC_BUILD_VERSION, or a platform with no @available spelling); pass --platform explicitly."
+            "--emit-available could not infer an @available platform from driver.dylib (it names no platform, or one with no @available spelling); pass --platform explicitly."
         ),
         (
             .conflictingPlatforms(["iOS", "macOS"]),
@@ -65,7 +65,7 @@ struct CommandLineErrorTranslationTests {
     @Test("A platform objc evolution --emit-available cannot infer is a usage error that points at --platform", arguments: [
         (
             ObjCAvailabilityPlatformInferenceError.noPlatform(path: "bridge.dylib"),
-            "--emit-available could not infer an availability-macro platform from bridge.dylib (no LC_BUILD_VERSION, or a platform the availability macros have no name for); pass --platform explicitly."
+            "--emit-available could not infer an availability-macro platform from bridge.dylib (it names no platform, or one the availability macros have no name for); pass --platform explicitly."
         ),
         (
             .conflictingPlatforms(["ios", "macos"]),

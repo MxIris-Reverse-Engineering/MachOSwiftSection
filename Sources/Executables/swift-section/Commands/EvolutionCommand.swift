@@ -42,10 +42,10 @@ struct EvolutionCommand: AsyncParsableCommand {
     @Flag(help: "Emit the union Swift interface annotated with per-declaration lifecycle comments instead of the lineage report. Every input must be a binary (or dyld shared cache); snapshot JSON inputs are rejected.")
     var interface: Bool = false
 
-    @Flag(name: .customLong("emit-available"), help: "With --interface: prefix each declaration whose lifecycle is fully expressible as one @available attribute (introduced:/obsoleted: resolved from the version axis) with that genuine attribute. Inexpressible lifecycles (disappeared-and-returned, non-version labels, modified-only) keep only the bitmap comment. The platform is inferred from every input's LC_BUILD_VERSION unless --platform overrides it.")
+    @Flag(name: .customLong("emit-available"), help: "With --interface: prefix each declaration whose lifecycle is fully expressible as one @available attribute (introduced:/obsoleted: resolved from the version axis) with that genuine attribute. Inexpressible lifecycles (disappeared-and-returned, non-version labels, modified-only) keep only the bitmap comment. The platform is inferred from every input's LC_BUILD_VERSION, or LC_VERSION_MIN_* in an older binary, unless --platform overrides it.")
     var emitAvailable: Bool = false
 
-    @Option(name: .long, help: "The @available platform spelling (e.g. iOS, macOS, macCatalyst) for --emit-available, overriding LC_BUILD_VERSION inference.")
+    @Option(name: .long, help: "The @available platform spelling (e.g. iOS, macOS, macCatalyst) for --emit-available, overriding the inference from the inputs.")
     var platform: String?
 
     @Flag(help: "Exit with a nonzero status when any transition contains an ABI-breaking change, for CI gating.")

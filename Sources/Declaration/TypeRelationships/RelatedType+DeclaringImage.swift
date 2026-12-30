@@ -8,6 +8,10 @@ extension RelatedType {
     /// type it knows by a relationship alone. An image that only re-exports the
     /// declaration, as an umbrella framework does, is not the answer.
     ///
+    /// Knows a Swift type by its name in the mangling of Swift 4.2 and later. A
+    /// file of Swift 3.0 to 4.0 exports the type under another one, and has to
+    /// be handed over as `upgradingSwiftMetadata()` rewrites it to be found.
+    ///
     /// `nil` for a type no image exports — a private one, or one of an image
     /// that is not among them — and for an Objective-C protocol, which has no
     /// symbol: every image naming one carries a copy of it.

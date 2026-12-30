@@ -11,7 +11,7 @@ import Testing
 /// business.
 @Suite
 struct LegacySwiftMetadataCommandTests {
-    @Test("A command about the Swift side fails for metadata of Swift 2, in words that say so", arguments: [
+    @Test("A command about the Swift side fails for metadata of Swift 2, in words that say so and name the file", arguments: [
         ["dump"],
         ["interface"],
         ["snapshot"],
@@ -30,7 +30,7 @@ struct LegacySwiftMetadataCommandTests {
             Issue.record("\(commandWords.joined(separator: " ")) succeeded")
         } catch {
             #expect(SwiftSectionCommand.exitCode(for: error) == .failure)
-            #expect(SwiftSectionCommand.message(for: error) == "The Swift metadata is in the layout of Swift 1.x or 2.x, which is not supported.")
+            #expect(SwiftSectionCommand.message(for: error) == "\(path): The Swift metadata is in the layout of Swift 1.x or 2.x, which is not supported.")
         }
     }
 }

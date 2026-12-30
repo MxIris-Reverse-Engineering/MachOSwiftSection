@@ -23,7 +23,9 @@ import OrderedCollections
 ///   itself, so the annotated interface can never disagree with the lineage
 ///   report or the JSON. A lookup miss IS the "present throughout, never
 ///   changed" verdict (`ABIEvolution` materializes changed lineages only) and
-///   renders with no annotation.
+///   renders with no annotation — except for an extension some versions do not
+///   show for want of its type, whose annotation the index takes from the
+///   type's lineage.
 /// - **Rendered text comes from the live models**: every declaration renders
 ///   from the LAST version that has it, through that version's own printer —
 ///   which is also why a modified member shows a single line (its newest

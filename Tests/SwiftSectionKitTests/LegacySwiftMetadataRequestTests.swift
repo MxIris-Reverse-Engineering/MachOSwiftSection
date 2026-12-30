@@ -221,6 +221,29 @@ struct LegacySwiftMetadataRequestTests {
         #expect(output.messages(of: .warning).isEmpty)
     }
 
+    /// The compilers before Swift 4.2 mangle another way, so the library
+    /// exports its protocols under names that are none of today's.
+    @Test("hierarchy follows a type into a library that exports its protocols under the names of Swift 3.0 to 4.0", arguments: LegacyMetadataFixture.Swift3Release.allCases)
+    func hierarchyThroughOldNames(release: LegacyMetadataFixture.Swift3Release) async throws {
+        let systemRoot = try LegacySystemRoot()
+        let otherPath = try systemRoot.install(Swift3ExampleLibraries.other(release: release), at: "/usr/lib/libOther.dylib").path
+        let drawingPath = try systemRoot.install(Swift3ExampleLibraries.drawing(release: release), at: "/usr/lib/libDrawing.dylib").path
+        let output = RecordingOutput()
+        try await TypeHierarchyRequest(typeName: "Point", source: .file(path: drawingPath, architecture: nil)).run(output: output)
+        #expect(output.printedProduct == """
+        Drawing.Point             libDrawing.dylib
+          protocol Other.Element  libOther.dylib
+            protocol Other.Base   libOther.dylib
+
+        """)
+        // Said once, however many times the library was looked in.
+        let upgradeMessages = output.messages(of: .progress).filter { $0.contains(Self.layoutDescription) }
+        #expect(upgradeMessages == [drawingPath, otherPath].map { path in
+            "\(path) \(Self.layoutDescription) Swift 3.0 to 4.0; reading a copy rewritten in the current one"
+        })
+        #expect(output.messages(of: .warning).isEmpty)
+    }
+
     @Test("relationships finds the types of an old file")
     func relationships() async throws {
         let libraries = try InstalledLibraries()
@@ -297,10 +320,29 @@ struct LegacySwiftMetadataRequestTests {
     func unsupportedLayout(request: SwiftRequest) async throws {
         let path = try Self.unsupportedLibrary()
         let output = RecordingOutput()
-        await #expect(throws: SwiftMetadataUpgradeError.unsupportedLayout(.v1_0)) {
+        await #expect(throws: UnreadableSwiftMetadataError(path: path, reason: .unsupportedLayout(.v1_0))) {
             try await request.run(onFileAt: path, output: output)
         }
         #expect(output.products.isEmpty)
+    }
+
+    /// Of several inputs, one is enough to end the request.
+    @Test("The error for a layout nobody rewrites names the input that has it")
+    func unsupportedLayoutAmongInputs() async throws {
+        let readablePath = try InstalledLibraries().drawingPath
+        let unreadablePath = try Self.unsupportedLibrary()
+        let request = ABIEvolutionRequest(inputs: [.path(readablePath), .path(unreadablePath)], labels: ["1.0", "2.0"])
+        do {
+            _ = try await request.run(output: RecordingOutput(), environment: .testing)
+            Issue.record("the evolution was made")
+        } catch {
+            #expect(error.localizedDescription == "\(unreadablePath): \(SwiftMetadataUpgradeError.unsupportedLayout(.v1_0).localizedDescription)")
+        }
+
+        // An image of a cache is named by the reason already.
+        let imagePath = "/System/Library/Frameworks/Drawing.framework/Versions/A/Drawing"
+        let reason = SwiftMetadataUpgradeError.insideDyldSharedCache(imagePath: imagePath)
+        #expect(UnreadableSwiftMetadataError(path: imagePath, reason: reason).localizedDescription == reason.localizedDescription)
     }
 
     @Test("The requests that read Objective-C as well go on without the Swift side, and say so")
