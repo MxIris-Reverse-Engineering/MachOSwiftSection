@@ -442,7 +442,7 @@ opaque 尖括号参数归属的第三条规则：协议无任何 anchor 命中�
 
 ### position-based name（按位置起的名字）
 
-函数或闭包里声明的局部类型，在二进制里找不回所在函数时用的名字：`Holder.(Visitor in $1a2b3c)`。局部类型的函数名有三个来源——描述符自带的名字（只有 debug 构建写）、匿名描述符的 `$s<上下文>MXX` 符号、`_symbolic` 符号——三处都没有（典型是 strip 过的 App）时，`SymbolicDemangler` 照运行时和 Remote Mirror 的做法，用包着该类型的那个匿名上下文的地址起名，挂在最近一个能叫出名字的上下文下面。地址的口径与 dump 的成员地址注释相同，所以同一个镜像从文件读和在进程内读得到同一个名字。它借用 `privateDeclName` 的形状，但类型不是 private，`$` 开头的部分也不是鉴别符；判断用 `LocalTypeNaming.positionBased`，不要按字符串猜。
+函数或闭包里声明的局部类型，在二进制里找不回所在函数时用的名字：`Holder.(Visitor in $1a2b3c)`。局部类型的函数名有三个来源——描述符自带的名字（只有 debug 构建写）、匿名描述符的 `$s<上下文>MXX` 符号、`_symbolic` 符号——三处都没有（典型是 strip 过的 App）时，`SymbolicDemangler` 照运行时和 Remote Mirror 的做法，用包着该类型的那个匿名上下文的地址起名，挂在最近一个能叫出名字的上下文下面。地址的口径与 dump 的成员地址注释相同，所以同一个镜像从文件读和在进程内读得到同一个名字。它借用 `privateDeclName` 的形状，但类型不是 private，`$` 开头的部分也不是鉴别符；例外是 Swift 4.2 的文件，没有记录声明在哪里的私有类型也用这种名字（`recordsEnclosingTypes` 为假）。判断用 `LocalTypeNaming.positionBased`，不要按字符串猜。
 
 - **主要出现在**：`Sources/Analysis/SwiftInspection/SymbolicDemangler.swift`（`positionNameOfUnnamedLocalType`）、`Sources/Analysis/SwiftInspection/LocalTypeNaming.swift`、`Sources/Output/SwiftDeclarationRendering/RuntimeTypeNameDemangling.swift`
 - **延伸阅读**：[提案 0062](Evolutions/0062-local-type-context-names.md)
@@ -481,6 +481,13 @@ opaque 尖括号参数归属的第三条规则：协议无任何 anchor 命中�
 
 - **主要出现在**：`Sources/Declaration/TypeRelationships/RelationshipGraph+Identity.swift`
 - **延伸阅读**：[Modules/TypeRelationships.md](Internal/Modules/TypeRelationships.md)
+
+### rewriting（转写）
+
+把 Swift 5.0 之前布局的 Mach-O 文件，在内存里变成一份等价的 5.x 布局文件：代码与数据原样保留、函数地址不变，类型、协议、遵循等记录按 5.x 布局重写一份追加在末尾，列表与 section 名指过去。之后全部功能读的都是这份副本。与「逐处兼容」（在每个读取处判断是哪代布局）相对。它不是把旧代码重新编译，也不写磁盘。代码里的动词是 `upgrade`（`upgradingSwiftMetadata()`），做事的类型叫 `…MetadataRewriter`。
+
+- **主要出现在**：`Sources/ABI/LegacySwiftMetadata/`、`Sources/Commands/SwiftSectionKit/Inputs/MachOSource+LegacySwiftMetadata.swift`
+- **延伸阅读**：[Modules/LegacySwiftMetadata.md](Internal/Modules/LegacySwiftMetadata.md)
 
 ### row / `SymbolRow`（行）
 
@@ -621,10 +628,17 @@ ObjC 一侧的同一种视图是 `objc evolution --interface` 输出的合并头
 
 ### unobservable（看不见，`LineagePresenceState`）
 
-evolution 与 diff 里「这个版本看不到这条声明」的状态，与「不在」相对。镜像没有 local Swift 符号的版本（macOS 13.0–14.8 dyld shared cache 里的 SwiftUI）里，只靠非导出符号才出现的成员没有名字，它缺席并不说明它不存在；类型、conformance、存储属性、导出的成员不受影响。一段看不见的版本，两侧观测到的版本都有这条声明时记为 **inferred present**（推断存在，位图 `◍`），否则记为 unobservable（位图 `◌`）；两侧不同时，变化写成 `removed between 12.7 and 15.0` 这样的跨段事件。diff 里一侧看不见的成员进 `unobservableDeclarations`，不算删除或新增。
+evolution 与 diff 里「这个版本看不到这条声明」的状态，与「不在」相对。镜像没有 local Swift 符号的版本（macOS 13.0–14.8 dyld shared cache 里的 SwiftUI）里，只靠非导出符号才出现的成员没有名字，它缺席并不说明它不存在；类型、conformance、存储属性、导出的成员不受影响。一段看不见的版本，两侧观测到的版本都有这条声明时记为 **inferred present**（推断存在，位图 `◍`），否则记为 unobservable（位图 `◌`）；两侧不同时，变化写成 `removed between 12.7 and 15.0` 这样的跨段事件。diff 里一侧看不见的成员进 `unobservableDeclarations`，不算删除或新增。看不见还有第二个来源：元数据在 Swift 5.0 之前的布局里，没有写下某类信息，见 unrecorded facts。
 
 - **主要出现在**：`Sources/Output/SwiftDiffing/UnobservablePresence.swift`、`ABIEvolutionBuilder.swift`、`Sources/Output/SwiftInterface/EvolutionMarking.swift`
 - **延伸阅读**：[提案 0081](Evolutions/0081-evolution-unobservable-presence.md)、[ABIEvolutionDesign.md](Internal/ABIEvolutionDesign.md) 第六批
+
+### unrecorded facts（没有记录的信息，`UnrecordedSwiftFacts` / `ABIUnrecordedFacts`）
+
+一个文件因为布局太旧而没有写下的几类信息，例如 Swift 4.2 的重写关系、3.0–4.0 的协议要求。它与「源码里没有」相对：缺了一样东西，要先问是不是没有记录。读取一侧叫 `UnrecordedSwiftFacts`，转写时登记；比较一侧叫 `ABIUnrecordedFacts`，随快照保存。与 unobservable 的关系是因与果：某类信息没有记录，才使某条声明在那个版本看不见；也有的只影响声明怎样配对，不藏起任何东西。与「跳过的记录」（`SkippedSwiftMetadataRecord`）不同，后者是文件写了、但坏了读不出。
+
+- **主要出现在**：`Sources/ABI/LegacySwiftMetadata/MachOFile+UpgradingSwiftMetadata.swift`、`Sources/Output/SwiftDiffing/ABIUnrecordedFacts.swift`、`Sources/Output/SwiftInterface/ABIUnrecordedFacts+UnrecordedSwiftFacts.swift`
+- **延伸阅读**：[Modules/LegacySwiftMetadata.md](Internal/Modules/LegacySwiftMetadata.md#没有记录的信息)、[ABIEvolutionDesign.md](Internal/ABIEvolutionDesign.md) 第八批
 
 ### wrapper vs descriptor（高层包装 vs 描述符）
 

@@ -27,12 +27,14 @@ let diff = ABIDiffer().diff(old: baseline, new: document)
 
 ## 格式版本
 
-解码先读 `formatVersion`：没有这个键抛 `ABISnapshotDocumentError.missingFormatVersion`；**不等于** `currentFormatVersion` 抛 `unsupportedFormatVersion(found:supported:)`，提示用当前工具重新生成。只认相等，不做迁移、不向后兼容：旧基线按新规则比，会把规则变化报成 ABI 变化，宁可直接拒绝。当前是 14。
+解码先读 `formatVersion`：没有这个键抛 `ABISnapshotDocumentError.missingFormatVersion`；**不等于** `currentFormatVersion` 抛 `unsupportedFormatVersion(found:supported:)`，提示用当前工具重新生成。只认相等，不做迁移、不向后兼容：旧基线按新规则比，会把规则变化报成 ABI 变化，宁可直接拒绝。当前是 16。
 
 每一版在 `currentFormatVersion` 的文档注释里有一条记录，下面是导读：
 
 | 版本 | 变了什么 | 出处 |
 |---|---|---|
+| 16 | 快照记下元数据没有记录哪几类信息（`unrecordedFacts`），以及四样比较时要用的事实：哪些字段没有类型（`hasUnrecordedType`）、哪些类型没有列出字段（`hasUnrecordedFields`）、哪些成员只有方法描述符的名字（`isNamedOnlyByMethodDescriptor`）、有名字的协议要求占哪几格（`namedRequirements`） | [LegacySwiftMetadata.md](../LegacySwiftMetadata.md) |
+| 15 | 约束 extension 里的类型，它的 extension 变量按自己的约束归容器；`init(rawValue:)` 等的重载、与存储属性同名的私有计算属性被收录；泛型上下文里的类型不再把 `==` 在类型体里多列一次 | [0124-members-of-types-in-constrained-extensions](../../../Evolutions/0124-members-of-types-in-constrained-extensions.md) |
 | 14 | 真机 dyld shared cache 的镜像用上 `.symbols` 里的本地符号名：私有类型带上区分标记，非导出协议的 `pwtslot:` 变成具名要求 | MachOKitExtensions 提案 `device-cache-local-symbols` |
 | 13 | 属性的 SE-0400 init accessor 进 `\|acc:` 标记 | [0094-init-accessor-recovery](../../../Evolutions/0094-init-accessor-recovery.md) |
 | 12 | 字段里的带约束 existential 按它代表的类型记录，不再是指向 shape 的 symbolic reference | [0092-existential-any](../../../Evolutions/0092-existential-any.md) |
@@ -53,9 +55,11 @@ let diff = ABIDiffer().diff(old: baseline, new: document)
 从上表能看出规则比注释字面说的宽：**任何会让旧基线在新代码下被误报的改动都要升**，不只是键的拼法。
 
 - **键的拼法变了**（2、3、4、13）：`MemberRecord` 的命名空间与组合方式（`field:`、`case:`、`tag:N|`、`|acc:`、`pwtslot:`）、`ABIDiffer.extensionContainerKey` 的 `extbucket:` 格式、`ABIKey` 的回退前缀。键字符串就是事实上的序列化格式。
-- **快照的字段变了**（5、9）：新增的判定元数据即使不进键，旧文件里没有它，判定就会悄悄退化（9 之前的基线读起来是「有 local 符号、没有导出判定」，被剥版本的非导出成员又会全报删除）。
-- **索引收进来的东西变了，键不变**（6、8、10、11）：新代码收录了旧代码丢掉的成员，旧基线里没有它们，比较时全部报成 added。
+- **快照的字段变了**（5、9、16）：新增的判定元数据即使不进键，旧文件里没有它，判定就会悄悄退化（9 之前的基线读起来是「有 local 符号、没有导出判定」，被剥版本的非导出成员又会全报删除）。
+- **索引收进来的东西变了，键不变**（6、8、10、11、15）：新代码收录了旧代码丢掉的成员，旧基线里没有它们，比较时全部报成 added。
 - **同一个声明的身份或文本换了算法**（7、12）：旧基线里它是另一个键或另一段类型文本，会报一删一增或 modified。
+
+16 的键没有变，仍然要升：5.x 文件的旧基线里没有后两样事实，拿去与 10.14.3 及更早的文件比，只有方法描述符的成员会报成新增，协议要求会报成被删。**所以 5.x 文件的旧快照也要重新生成**，不只是旧系统的。
 
 漏升的后果不是报错，而是一次看起来正常、实际满是假变化的 diff。所以改了冻结路径（`ABIDiffer` 的投影、`MemberRecord`），或者改了 `SwiftIndexing` / `SwiftDeclaration` 收录成员的范围，都要回来判断一次要不要升，并在注释的 History 里加一条。
 
@@ -76,6 +80,7 @@ let diff = ABIDiffer().diff(old: baseline, new: document)
 | 套件 | 钉住什么 |
 |---|---|
 | `ABISnapshotDocumentTests`（`Tests/SwiftDiffingTests/`） | 往返、`symbolTableFactsRoundTrip`（版本 9 的两条事实）、`byteStableEncoding`、`missingFormatVersion` 与 `unsupportedFormatVersion` 的类型化错误、`diffCarriesProvenance` |
+| `ABIUnrecordedFactsPersistenceTests`（同目录） | 没有记录的类别按名字往返、每一类都有名字、格式 15 的基线被拒绝 |
 | `ABISnapshotTests.snapshotRoundTrip`（同目录） | 一份有内容的 `ABISnapshot` 的 JSON 往返 |
 | `ABIRequestTests`（`Tests/SwiftSectionKitTests/`） | `snapshotRelabelsADocument`（文档输入只改标签、不重新索引）、`diffAgainstOwnSnapshot`（二进制与自己的快照比没有变化） |
 

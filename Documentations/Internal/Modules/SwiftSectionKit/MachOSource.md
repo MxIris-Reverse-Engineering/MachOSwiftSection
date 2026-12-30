@@ -24,6 +24,21 @@ let machOFile = try MachOSource.systemDyldSharedCache(image: .name("SwiftUICore"
 
 `MachOSourceError` 的措辞是中性的、不提 flag；命令行的 `CommandLineErrorTranslation` 把四种错误译回 `SwiftSectionCommandError` 的历史文案（`--architecture (-a)`、`--uses-system-dyld-shared-cache` 等）。
 
+## Swift 5.0 之前的布局
+
+macOS 10.14.3 及更早的框架，Swift 元数据在旧布局里，直接读会得到 0 个类型。`Inputs/MachOSource+LegacySwiftMetadata.swift` 在 `load()` 之上加了两个入口（都是模块内部的），对应两种请求：
+
+- **没有 Swift 就没有答案的请求**（`dump`、`interface`、`snapshot`、`diff`、`evolution`）用 `loadForSwift(dependencySearchPaths:reportingTo:)`：旧布局换成内存里转写过的副本，不能转写的抛 `SwiftMetadataUpgradeError`。
+- **还能从 Objective-C 一侧回答的请求**（`members`、`hierarchy`、`relationships`）用 `MachOFile.upgradingSwiftMetadataIfSupported(…)`：不能转写时给一条 `… is read without its Swift side: …` 警告，照原文件继续。搜整个 cache 时不逐个镜像报，结束时按原因各归并成一条，这些镜像计入「没读全」。
+- `objc` 的请求与 `load()` 本身不变，旧文件原样读。
+
+转写了就在进度里说一句 `<路径> has Swift metadata in the layout of Swift 4.2; reading a copy rewritten in the current one`，丢弃的记录逐条警告，超过 20 条只给总数。5.x 的文件不多说任何话。
+
+- **路径与 UUID 报原文件的**：副本没有 `url`，UUID 是派生的。`InterfaceHeaderInfo(input:environment:explainsAccessLevels:)` 与 `RelationshipGraphLoader.imagePath(of:)` 都取 `upgradedSwiftMetadataSource` 里的。
+- **依赖搜索路径有两个用途**：`dump`、`interface`、`snapshot`、`hierarchy` 把 `--dependency-search-path` 也交给转写，4.2 的约束提到别的镜像的关联类型时要去那里读名字。`diff` 与 `evolution` 没有这个选项，只按文件所在位置推断系统根目录，所以旧框架要留在它的系统目录结构里，单独拷出来会丢掉这类约束并给出警告。
+
+转写本身见 [LegacySwiftMetadata](../LegacySwiftMetadata.md)。
+
 ## 写不进 `MachOSource` 的 flag 组合留在包装层
 
 原 CLI 的 `SwiftSectionCommandError` 里有三种 flag 组合在 `MachOSource` 上根本写不出来：缺文件路径、`-n` 与 `-p` 同时给、`--dyld-shared-cache` 缺镜像名。它们留在包装层，由 `makeMachOSource(…)` 在调用库之前抛出，文案不变；Swift 与 ObjC 两组选项共用这个函数。原来的 `failedFetchFromSystemDyldSharedCache` 从来没被抛过，拆分时已删除。
@@ -38,7 +53,7 @@ let machOFile = try MachOSource.systemDyldSharedCache(image: .name("SwiftUICore"
 
 ## 契约与陷阱
 
-- 新请求读单个镜像就收一个 `MachOSource`，不要自己写加载逻辑。
+- 新请求读单个镜像就收一个 `MachOSource`，不要自己写加载逻辑；要读 Swift 元数据就用 `loadForSwift`。
 - 新的 flag 组合错误若在 `MachOSource` 上写不出来，留在包装层的 `makeMachOSource(…)`；库里只放中性措辞的错误。
 - 胖二进制永远要求显式架构，两种输入都一样。
 
@@ -47,6 +62,7 @@ let machOFile = try MachOSource.systemDyldSharedCache(image: .name("SwiftUICore"
 | 套件 | 钉住什么 |
 |---|---|
 | `MachOSourceTests`（SwiftSectionKitTests） | 三种来源的加载与错误；胖二进制是测试现场拼的单切片胖文件，不依赖宿主 |
+| `LegacySwiftMetadataRequestTests`（SwiftSectionKitTests） | 旧布局的加载、诊断、错误与降级 |
 | `ABIRequestTests`（SwiftSectionKitTests） | `SnapshotSource` 的文档与二进制两种输入、`requireBinaries` |
 | `CommandLineErrorTranslationTests`（SwiftSectionCommandTests） | `MachOSourceError` 与 `SnapshotSourceError` 译回历史文案与退出码 |
 

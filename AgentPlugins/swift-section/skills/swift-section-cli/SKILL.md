@@ -58,6 +58,8 @@ Flags added comparatively late, and therefore worth checking: `--emit-header`,
 `members` subcommand. Going the other way, 0.29.0 removed the `refs` and
 `symbolicate` subcommands, which 0.24.0 through 0.28.1 list; an older build still has them, but
 this skill no longer covers them.
+Not a flag, but as easy to miss: only builds after 0.30.0 read Swift metadata from before Swift 5.0
+(macOS 10.12 to 10.14.3, §2). An older build finds zero types in such a file and exits 0.
 When one is
 missing, say so rather than silently producing a weaker answer — the alternative is usually
 "upgrade (`brew upgrade swift-section`), or do without that annotation".
@@ -132,6 +134,19 @@ swift-section dump --dyld-shared-cache --cache-image-path /System/Library/.../Sw
   image read out of a cache (`--dyld-shared-cache`) needs none: it resolves in that same cache
   first, so an archived macOS 15 cache is laid out against its own Foundation, not the host's.
   When those facts are missing from an iOS binary's output, suspect this flag before the binary.
+- **The oldest Swift it reads is 3.0, and before 5.0 only in x86_64 files** (after 0.30.0). The
+  frameworks of macOS 10.12 to 10.14.3 were built with Swift 3.0, 4.0 and 4.2, whose metadata is
+  laid out differently: such a file is read from a copy rewritten in memory, and the diagnostics say
+  `… has Swift metadata in the layout of Swift 4.2; reading a copy rewritten in the current one`.
+  There is no flag for it, and function addresses are the original file's. Those systems kept their
+  frameworks as files on disk, so point it at the file, with `--architecture x86_64` when it is fat.
+  Leave the file in its system's directory tree: a constraint in Swift 4.2 metadata can name an
+  associated type of another framework, which is looked for beside it (`dump`, `interface`,
+  `snapshot` and `hierarchy` also take `--dependency-search-path`), and is left out with a warning
+  when it is not found. Everything else from before 5.0 is an error with a nonzero exit, not an empty result: Swift
+  1.x, 2.x and 4.1, another architecture, and any image inside a dyld shared cache of that age (iOS
+  12.1 and earlier). `members`, `hierarchy` and `relationships` go on with the Objective-C side
+  then, and warn; `objc` is not affected at all. What such a file cannot say is in §7 and §9.
 
 ## 3. Never redirect `interface`'s stdout — pass `-o`
 
@@ -357,6 +372,21 @@ swift-section evolution 17.0.json 18.0.json /path/Foo --labels 17.0,18.0,26.0
   `Not observable on the old/new side` section (`unobservableDeclarations` in `--json`), never
   as removed or added and never breaking. Types, conformances, stored fields, enum cases and exported members stay
   observable, so their absence is still a real removal. `diff --interface` does not apply this.
+- **A version from before Swift 5.0 (macOS 10.12 to 10.14.3) cannot show what its metadata has no
+  place for**, and that is not read as a change either. The reports say what is missing, and it
+  differs per file: `diff` adds
+  `The Swift metadata of the old side does not record …; a difference that comes from that alone is not a change.`,
+  and a reason to each `Not observable on the old side — …` block (`oldUnrecordedFacts`,
+  `newUnrecordedFacts` and each declaration's `unrecordedFacts` in `--json`); `evolution` adds
+  `The Swift metadata of 10.13.6 does not record …` to its header and the interface legend
+  (`unrecordedFactsByVersion`), with the same `◍` and `◌`. A field whose type one version does not
+  record is compared by name alone, so a retype there can go unreported or read `between` two
+  versions. **"Not observable" is not "unchanged"**: do not report a requirement, a witness or a
+  private type as new in 10.14.4 because an older version does not list it, nor as old. A few false
+  changes remain across 10.13 → 10.14: three `@objc` enums seem to lose all their cases, and some
+  members of constrained extensions read as removed and added. In `diff --interface` none of this
+  shows: what the old side does not record is a plain `+` there, so use the change list for these
+  systems.
 - Even so, compare binaries in **similar strip states** where you can. A symbol-rich build
   against a stripped one reports the same protocol requirement as a member swap, because a
   stripped protocol diffs by witness-table slot rather than by symbol.
@@ -385,7 +415,10 @@ swift-section evolution 17.0.json 18.0.json /path/Foo --labels 17.0,18.0,26.0
   cache is read with the names in the cache's `.symbols` file now, so its private types carry their
   discriminators and its unexported protocols' requirements their names, and an old baseline would
   report each of them as removed and added. Format 15 rejects those too: several members that
-  used to go missing are recorded now. 0.30.0 is the first release with either.
+  used to go missing are recorded now. 0.30.0 is the first release with either. Format 16 (after
+  0.30.0) rejects those of 0.30.0: a snapshot now says what its image's metadata does not record.
+  That takes facts from the newer side as well, so regenerate every baseline, not just those of old
+  systems.
 
 ## 8. `--resolve-c-module-names` and `--resolve-moved-type-modules` (interface, macOS only)
 
@@ -450,6 +483,20 @@ the class's or protocol's `NS_SWIFT_NAME(...)` / `NS_REFINED_FOR_SWIFT` on a lin
 - **A generic type printed with unresolved fields** is expected when no arguments were
   supplied: an unconstrained `T` has no layout until it is bound. Class-bound parameters and
   parameter metatypes do resolve unspecialized.
+- **Swift metadata from before Swift 5.0 (macOS 10.12 to 10.14.3) prints with gaps that are the
+  file's.** What is not recorded is marked or left out, never made up:
+  - `var state: /* type not recorded */`, and `case value(/* type not recorded */)`: the field or
+    the payload is there, its type is not (3.0 to 4.0). C structs are the usual case.
+  - `// The binary does not record the requirements of this protocol` in a protocol's body (3.0 to
+    4.0): it has requirements, or may have. The protocols it refines are recorded.
+  - `// Private or local type whose enclosing declaration the binary does not record` above a type
+    named by its position, `Tea.(CodingKeys in $1a2b3c)` (4.2, rare).
+  - No `override` on a Swift override, and no `final` on any member of a class with a superclass; in
+    3.0 to 4.0 no recovered `final` at all. The absence says nothing about the source. An overridden
+    `class func` prints as `static func`. Overrides of Objective-C methods are still marked.
+  - In 3.0 to 4.0 a generic type has its parameters but no `where` clause, every closure parameter
+    reads `@escaping`, and `let` against `var` is worked out from which accessors have symbols, so
+    now and then it is wrong.
 - **`pwtslot:` records in a protocol diff** are the fallback view used when requirement symbols
   are stripped — see the strip-state warning in §7.
 - **`VTable offset (relative to the class's own members)` is not a metadata slot.** A class whose

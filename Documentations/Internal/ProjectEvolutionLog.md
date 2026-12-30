@@ -4220,6 +4220,23 @@
 - **文档**：[TestSupport](Modules/TestSupport.md)、[ABIEvolutionDesign](ABIEvolutionDesign.md)。
 - **对应版本**：只有测试，不随版本发布
 
+## 读取 Swift 3.0–4.2 的元数据
+
+- **时间段**：2026-12-30 起，`feature/legacy-swift-metadata`。提案 [draft-legacy-swift-metadata](../Evolutions/draft-legacy-swift-metadata.md)。
+- **动机**：macOS 10.12–10.14.3 的系统框架读出来是 0 个类型，还不报错；放进演进，10.14.4 的全部类型都显示成新增。标准库从 3.0 到 5.0 的变化正好落在这一段。
+- **关键决策**：
+  - **转写成 5.x 布局的等价文件，不逐处兼容**：5.x 的读取路径不用加判断；3.0 缺的父上下文、字段表也只在一处补齐。
+  - **只补有依据的内容**，补不出的按类别登记成「没有记录」，不印成「没有」，也不让演进把它报成变化。
+  - **旧名字在转写时就改成后来的写法**，不留给比较层去配：访问器、C 类型的名字、遵循与受约束扩展的签名。改过以后打印、关系图与比较一起变对。只有文件里真没有的（闭包能否逃逸、追溯标志）才由比较忽略。
+  - **C 类型的 C 名查表**：旧文件不记录，涉及的类型有限，表从几个系统都有的声明里配对得出，并有脚本复核。
+  - **副本的 UUID 由内容派生**：按镜像的缓存用路径加 UUID 认文件，给了不同的依赖镜像时内容不同，不能共用缓存。
+  - **不支持的布局明确报错**：Swift 1.x、2.x、4.1，x86_64 以外的旧文件，dyld shared cache 里的旧镜像。
+- **落地模块**：新模块 `LegacySwiftMetadata`（对外的 product）；`SwiftInspection`（`unrecordedSwiftFacts`、`canRecoverFinalMembers(in:)`、认旧符号名）、`SwiftDeclaration`、`SwiftPrinting` 与 `SwiftDump`（没有记录的字段类型、协议要求、外层）、`SwiftDiffing`（`ABIUnrecordedFacts`、两层配键、槽位）、`SwiftInterface`、`TypeRelationships`、`SwiftLayout`（负载类型未知的 enum 不算布局）、`SwiftSectionKit` 与 `swift-section`、`SwiftSectionFixtureSupport`（汇编现编的旧布局样本）。
+- **输出变化**：Swift 5.0 之前的文件从空输出变成有内容，或者报错。快照格式升到 16，旧快照（包括 5.x 文件的）要重新生成。
+- **文档**：新增 [LegacySwiftMetadata](Modules/LegacySwiftMetadata.md) 与它的三篇类型文档；[ABIEvolutionDesign](ABIEvolutionDesign.md) 第八批、[ABIDiffDesignAndLimitations](ABIDiffDesignAndLimitations.md) 第 6 条、相关模块文档、README 与插件 skill。新术语：转写、没有记录的信息。
+- **已知不足与后续**：见 [模块文档](Modules/LegacySwiftMetadata.md#已知的不足)与提案的「后续项」。
+- **对应版本**：0.30.0 之后，未发版
+
 ## 维护约定
 
 1. **每个非平凡批次结束时必须在本文追加/更新一节**（新工作弧新增一节；延续既有弧则在该节

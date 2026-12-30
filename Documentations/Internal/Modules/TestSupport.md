@@ -33,7 +33,8 @@
 | 现场编译的小 fixture | `SwiftSectionTestingSupport/*Fixture.swift`、`GenericSpecializationFixtureIndexers.swift`、`GenericSpecializationTestingEnvironment.swift` | 每个枚举一份源码，编成 dylib 给一组测试读；特化的两个测试环境 |
 | 读取器包装与替身 | `ForwardingMachOReader.swift`、`+MachOReaderWrapper.swift`、`WitnessImplementationProviderDouble.swift`、`SwiftIndexEventCollector.swift` | 模仿宿主包装类型的读取器、witness 实现查询的替身、收集索引事件 |
 | 契约检查 | `CommentStructureContract.swift`、`DefinitionName+DeclaredNameForTesting.swift` | 标了注释结构的打印与没标的逐字相同；定义自己的短名 |
-| 一个系统的镜像从哪读 | `SystemImages.swift` | 版本轴的一个版本可以来自归档 cache（`DyldSharedCachePath`），也可以来自解包出来的旧系统目录（`ExtractedSystemRoot`，macOS 11 之前框架还是磁盘上的文件）；`ImageInstallLocation` 区分系统自己的框架与 `/System/iOSSupport` 下 Mac Catalyst 的同名框架 |
+| 一个系统的镜像从哪读 | `SystemImages.swift` | 版本轴的一个版本可以来自归档 cache（`DyldSharedCachePath`），也可以来自解包出来的旧系统目录（`ExtractedSystemRoot`，macOS 11 之前框架还是磁盘上的文件）；Swift 4.2 布局的镜像交出来的是转写后的副本，Swift 3.0–4.0 的目前仍原样交出；`ImageInstallLocation` 区分系统自己的框架与 `/System/iOSSupport` 下 Mac Catalyst 的同名框架 |
+| 旧布局的样本 | `LegacyMetadata/`：`LegacyMetadataFixture`、`Swift4_2Assembly`、`Swift3Assembly`（及它的几个扩展）、`Swift4_2ExampleLibraries`、`LegacySystemRoot` | 5.0 之前的编译器在现在的机器上跑不起来，记录用汇编写、由现在的 clang 编成 x86_64 的 dylib；`LegacySystemRoot` 把几个样本装成一个旧系统的目录，测依赖镜像 |
 | 其他 | `DyldSharedCachePath+NamedCaches.swift`、`URL+.swift`、`SwiftStdlibDemangle.swift` | 本包测试点名的归档 cache；建目录；调运行时的 `swift_demangle` |
 
 ## 重要类型
@@ -58,6 +59,9 @@
 - **新加 fixture 源文件要配一个 dump 快照测试**：在 `SwiftFixtureDumpSnapshotTests` 里加 `<分类>Snapshot` 并登记进手写的 `registeredTestMethodNames`，`SwiftFixtureCoverageInvariantTests` 拿这张名单与 fixture 目录的文件逐一对照，多一个少一个都失败。
 - **两个静默变量**：`MACHO_SWIFT_SECTION_SILENT_TEST=1` 在 `Package.swift` 里变成本包测试 target 的 `SILENT_TEST` 编译条件；`MACHO_TESTING_SILENT=1` 在运行时由 MachOKitExtensions 的 `.print()` 读。
 - **快照变红先排除环境**：工具链不同、本地兄弟依赖没生效，按 `CLAUDE.md` 的「a snapshot test just went red」一节逐项查。
+
+- **旧布局样本里，每个 section 开头自带一个标签**：按地址数符号的记录不要放在第一条，前面垫一条 `.long 0`。怎样给新的一代写样本见 [LegacySwiftMetadata](LegacySwiftMetadata.md#加一代布局)。
+- **演进手检的轴**：`Evolution.ArchivedSystems` 用 `MultiVersionDyldCacheImageTests.archivedMacOSSystems`，从 10.14 起（Mac Catalyst 的第一版）。10.12 与 10.13 不在 `extractedMacOSVersions` 里，加进去之前要先让 `ExtractedSystemRoot` 也转写 3.0–4.0 的镜像，否则这两版读出来没有 Swift。
 
 ## 测试锚点
 
