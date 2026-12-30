@@ -4,11 +4,13 @@ import MachOSwiftSection
 
 /// Writes the field descriptors of the types of a Swift 3.0 to 4.0 image.
 ///
-/// Swift 4.0 wrote most types one, which takes no more than new names. Of a
-/// type without, as all of Swift 3 are, the type's own descriptor has the names
-/// of the fields, and symbols have the types of some: see
-/// ``Swift3StoredPropertySymbols``. Nothing has the types of an enum's
-/// payloads then, only which cases have one.
+/// The compiler writes one for every type declared in Swift, unless told to
+/// leave out what is for reflection, as for the system's libraries of Swift 3.
+/// It takes no more than new names, and the place for the superclass Swift 4.0
+/// gave it. Of a type without, the type's own descriptor has the names of the
+/// fields, and symbols have the types of some: see
+/// ``Swift3StoredPropertySymbols``. Nothing has the types of an enum's payloads
+/// then, only which cases have one.
 ///
 /// Whether a property is variable is in neither. It is worked out from the
 /// symbols for every one.
@@ -70,12 +72,6 @@ final class Swift3FieldRewriter {
         self.skippedRecords = skippedRecords
     }
 
-    /// Whether the image has the reflection sections: they came with Swift 4.0,
-    /// and what has their names in an earlier file is in no layout known here.
-    private var hasReflectionSections: Bool {
-        mangling.grammar == .swift4
-    }
-
     /// Appends the field descriptor of `type` and returns its address, or `nil`
     /// when nothing in the file says what its fields are. Called once for each
     /// type, right before the type's own record is written.
@@ -94,7 +90,6 @@ final class Swift3FieldRewriter {
     /// none: a reader takes one that is there for a list of all there is, an
     /// image's `@objc` protocols included.
     func placeSections() throws {
-        guard hasReflectionSections else { return }
         if let oldSection = image.section(named: Swift3FieldRecords.section) {
             let newRecords = try respelledRecords()
             try image.placeSection(Self.fieldSection, insteadOf: Swift3FieldRecords.section, at: newRecords.start ?? oldSection.address, size: newRecords.size)
@@ -117,7 +112,7 @@ final class Swift3FieldRewriter {
         }
         var oldAddresses: [UInt64] = []
         var specifications: [FieldDescriptorSpecification] = []
-        for record in hasReflectionSections ? records.records : [] {
+        for record in records.records {
             guard let specification = try respelledSpecification(of: record) else { continue }
             oldAddresses.append(record.address)
             specifications.append(specification)
@@ -133,14 +128,16 @@ final class Swift3FieldRewriter {
     }
 
     private func respelledSpecification(of record: RecordedFieldDescriptor) throws -> FieldDescriptorSpecification? {
-        let fields = RecordFields<FieldDescriptor.Layout>(at: record.address)
-        guard let typeName = try respelledName(at: fields.address(of: \.mangledTypeName), section: Swift3FieldRecords.section, recordAddress: record.address, role: "the type's name").address else {
+        guard let typeName = try respelledName(at: record.typeNameReference, section: Swift3FieldRecords.section, recordAddress: record.address, role: "the type's name").address else {
             return nil
+        }
+        let superclassName = try records.superclassReference(of: record).flatMap { reference in
+            try respelledName(at: reference.address, section: reference.section, recordAddress: reference.recordAddress, role: "the superclass's name").address
         }
         return try FieldDescriptorSpecification(
             kind: record.kind,
             typeName: typeName,
-            superclassName: respelledName(at: fields.address(of: \.superclass), section: Swift3FieldRecords.section, recordAddress: record.address, role: "the superclass's name").address,
+            superclassName: superclassName,
             fields: respelledFields(of: record)
         )
     }

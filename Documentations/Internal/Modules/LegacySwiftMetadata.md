@@ -31,7 +31,7 @@ LegacySwiftMetadata 让本库读得了 Swift 5.0 之前的编译器写的文件�
 | `v4_2` | Swift 4.2 | 6（section 已改名） | macOS 10.14–10.14.3 | 转写 |
 | `v5_0` | Swift 5.0 起 | 7 | macOS 10.14.4 起 | 原样返回 |
 
-- **3.0 与 4.0 是同一套布局**：类型、协议、遵循三种记录的字段完全相同。4.0 多了反射用的 `__swift3_*` section，名字的写法也不同（`_T` 与 `_T0`），所以转写时另有一个 `Swift3Mangling.Grammar` 区分两者。
+- **3.0 与 4.0 是同一套布局**：类型、协议、遵循三种记录的字段完全相同。名字的写法不同（`_T` 与 `_T0`），反射记录里字段表的头也不同（3.x 没有父类那一格，父类写在 `__swift3_assocty` 里），所以转写时另有一个 `Swift3Mangling.Grammar` 区分两者。
 - **认不出就报错，不猜**：有旧 section 而没有版本字节、或字节对不上，抛 `undeterminedLayout`。`swiftMetadataLayoutVersion` 为 `nil` 只有一个意思：文件里没有 Swift 元数据。
 - **没有任何 Swift section 的文件也可能要转写**：只有函数和常量的库（10.12.6 的 Dispatch、IOKit 等，10.13.6 的 GLKit、XPC 等）没有 section 可认，但符号仍是旧名字，读的一侧认不出，会显示成空的。`SwiftMetadataLayoutVersion.forSymbolsWithoutMetadata(in:)` 凭版本字节 4、5 把它们也交给 3.0–4.0 的转写，只为改符号名。不能转写的（别的架构、cache 里的镜像、结构坏了的文件）照旧原样返回、不报错，因为文件里没有东西说明它有旧符号。
 
@@ -80,13 +80,13 @@ LegacySwiftMetadata 让本库读得了 Swift 5.0 之前的编译器写的文件�
 | `requirementNames` | 部分协议要求的名字；要求本身在 | 总是 | —（连要求都没有） |
 | `escapingClosures` | 函数收的闭包能不能逃逸 | — | 总是 |
 | `genericRequirements` | `where` 子句里的约束 | 有约束读不出时 | 文件里有泛型类型时 |
-| `fieldTypes` | 某些存储属性或 case 负载的类型 | 类型有字段却没有字段表时，字段记录坏了或字段类型读不出时 | 有属性的类型查不到，或枚举有负载而没有字段表时 |
+| `fieldTypes` | 某些存储属性或 case 负载的类型 | 类型有字段却没有字段表时，字段记录坏了或字段类型读不出时 | 没有字段表的类型，有属性的类型查不到、或枚举有负载时；字段表里的类型读不出时 |
 | `enclosingTypes` | 某些私有类型声明在哪里 | 三条线索都没有时 | —（名字里写全了） |
 | `superclasses` | 某些类的父类 | 读不出时 | 哪里都没写时 |
 | `conformanceWitnesses` | 遵循由哪些成员实现 | 见证表或见证读不出时 | 见证表读不出，或里面的函数一个都没有名字时 |
 | `associatedTypeWitnesses` | 遵循给关联类型指定的类型 | 见下 | 见下 |
 
-- **`associatedTypeWitnesses`**：有遵循、却一个反射 section（`fieldmd`、`assocty`、`typeref`）都没有的文件登记它；关联类型记录坏了、或里面的名字读不出，也登记。10.12.6 的系统库全是前一种，10.13 起没有。只缺 `assocty` 而有别的反射 section 的库是真的没有关联类型，不登记。
+- **`associatedTypeWitnesses`**：有遵循、却一个反射 section（`fieldmd`、`assocty`、`typeref`）都没有的文件登记它；关联类型记录坏了、或里面的名字读不出，也登记。10.12.6 的系统库全是前一种，因为编译时关掉了反射；同一个编译器编的普通 app 都有。10.13 起的系统库没有这种情况。只缺 `assocty` 而有别的反射 section 的库是真的没有关联类型，不登记。
 - **登记得准很要紧。** 多登记一类，演进里那一类的真实变化就报不出来；少登记一类，就会报出成片的假变化。例如 C 枚举与 `@objc` 枚举没有字段表是编译器本来就不写，不算 `fieldTypes`。
 - **新加一类要改三处**：`UnrecordedSwiftFacts`（位值只增不改，它按数字编码）、`SwiftDiffing` 的 `ABIUnrecordedFacts`（连同持久化用的名字与报告里的说法），以及 `SwiftInterface` 里唯一的换算表 `ABIUnrecordedFacts+UnrecordedSwiftFacts.swift`。漏掉换算表，比较就永远听不到这一类。
 

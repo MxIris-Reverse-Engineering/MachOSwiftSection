@@ -107,6 +107,20 @@ extension Swift3Assembly {
         \(associatedTypes.map { "\(Swift4_2Assembly.reference(to: $0.name))\n\(Swift4_2Assembly.reference(to: $0.typeName))" }.joined(separator: "\n"))
         """
     }
+
+    /// The names every ``superclass(_:of:named:)`` refers to, for the names of
+    /// the library.
+    package static let superclassRecordNames = [
+        Swift4_2Assembly.string("superclass_protocol_type", "Ps9AnyObject_"),
+        Swift4_2Assembly.string("superclass_name", "super"),
+    ].joined(separator: "\n")
+
+    /// What Swift 3.0.1 to 3.1 have in `__swift3_assocty` for a class with a
+    /// superclass. Both names are symbols of strings, the superclass's with its
+    /// generic arguments.
+    package static func superclass(_ symbol: String, of typeName: String?, named superclassName: String?) -> String {
+        associatedTypes(symbol, of: typeName, to: "superclass_protocol_type", [(name: "superclass_name", typeName: superclassName)])
+    }
 }
 
 extension LegacyMetadataFixture {

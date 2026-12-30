@@ -185,16 +185,13 @@ struct Swift3FieldTests {
                     release.spelling("_TWvdvC7Drawing6Canvas5titleGSQSS_", "_T07Drawing6CanvasC5titleSQySSGvWvd"),
                     release.spelling("_TWvdvC7Drawing6Canvas5namesGSaGSQSS__", "_T07Drawing6CanvasC5namesSaySQySSGGvWvd")
                 ),
-                release.spelling(Assembly.symbols("_TFV7Drawing5Pointg5labelGSQSS_"), ""),
             ],
             names: [
-                Swift4_2Assembly.string("Point_type", "7Drawing5PointV"),
-                Swift4_2Assembly.string("Label_type", "SQySSG"),
+                Swift4_2Assembly.string("Point_type", release.spelling("V7Drawing5Point", "7Drawing5PointV")),
+                Swift4_2Assembly.string("Label_type", release.spelling("GSQSS_", "SQySSG")),
                 Swift4_2Assembly.fieldNames("label"),
             ],
-            // Only Swift 4.0 has the section, and what is in it is not read
-            // for the other.
-            fields: [Assembly.fieldDescriptor("Point_fields", typeName: "Point_type", fields: [.init("label", typeName: "Label_type")])]
+            fields: [Assembly.fieldDescriptor("Point_fields", typeName: "Point_type", release: release, fields: [.init("label", typeName: "Label_type")])]
         ))
         #expect(library.source.skippedRecords.isEmpty)
         #expect(try library.fieldTypeSpellings(of: library.types[0]) == ["SSSg", "SaySSSgG"])

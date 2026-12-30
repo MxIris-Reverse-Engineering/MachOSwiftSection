@@ -16,8 +16,8 @@ extension Swift3Assembly {
         names.map { "\"_\($0)\":\n.long 0" }.joined(separator: "\n")
     }
 
-    /// A field or case of a ``fieldDescriptor(_:typeName:kind:fields:)``. All
-    /// Swift 4.0 says of one besides is whether a case is `indirect`.
+    /// A field or case of a ``fieldDescriptor(_:typeName:kind:release:claimedFieldCount:fields:)``.
+    /// All it says of one besides is whether a case is `indirect`.
     package struct Field {
         package var name: String
         /// The symbol of its type's mangled name, `nil` for a case without a
@@ -35,7 +35,17 @@ extension Swift3Assembly {
     /// An entry of `__swift3_fieldmd`. `kind` is 0 for a struct, 1 for a class,
     /// 2 for an enum, 6 for an `@objc` protocol. The names are written with
     /// ``Swift4_2Assembly/fieldNames(_:)``.
-    package static func fieldDescriptor(_ symbol: String, typeName: String, kind: Int = 0, fields: [Field] = []) -> String {
+    ///
+    /// Only Swift 4.0 has a place for the superclass, which is null here.
+    /// Before, a class has a ``superclass(_:of:named:)``.
+    package static func fieldDescriptor(
+        _ symbol: String,
+        typeName: String,
+        kind: Int = 0,
+        release: LegacyMetadataFixture.Swift3Release = .swift4,
+        claimedFieldCount: Int? = nil,
+        fields: [Field] = []
+    ) -> String {
         let fieldRecords = fields.map { field in
             [
                 ".long \(field.isIndirect ? 1 : 0)",
@@ -43,13 +53,17 @@ extension Swift3Assembly {
                 Swift4_2Assembly.reference(to: "legacy_field_name_\(field.name)"),
             ].joined(separator: "\n")
         }
+        let superclassName = switch release {
+        case .swift3: ""
+        case .swift4: ".long 0"
+        }
         return """
         "_\(symbol)":
         \(Swift4_2Assembly.reference(to: typeName))
-        .long 0
+        \(superclassName)
         .short \(kind)
         .short 12
-        .long \(fields.count)
+        .long \(claimedFieldCount ?? fields.count)
         \(fieldRecords.joined(separator: "\n"))
         """
     }

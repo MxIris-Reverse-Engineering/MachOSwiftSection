@@ -202,11 +202,11 @@ final class Swift3ContextRewriter {
     /// The address of the superclass's mangled name; `nil` for a class without
     /// one, and for one whose superclass the file does not say.
     ///
-    /// The field descriptor has it with its generic arguments, and has none for
-    /// a class without. The class object has the class itself, and knows an
-    /// Objective-C class by the name it has there, where Swift 4.0 spells the
-    /// one it has in Swift. That is `FileManager` for what Swift 5 mangles as
-    /// `NSFileManager`, and not every such name is known here.
+    /// What is recorded for reflection has it with its generic arguments, or
+    /// says that there is none. The class object has the class itself, and
+    /// knows an Objective-C class by the name it has there, where mangled names
+    /// of the time have the one in Swift. That is `FileManager` for what Swift 5
+    /// mangles as `NSFileManager`, and not every such name is known here.
     private func superclassName(of entry: Swift3TypeGraph.Entry) throws -> UInt64? {
         var problem: String?
         func reading<Result>(_ body: () throws -> Result?) -> Result? {
@@ -221,18 +221,19 @@ final class Swift3ContextRewriter {
         let type = entry.type
         let superclass = reading { try classObjects.superclass(ofClassAt: type.address) }
         var recordedSuperclass: String?
-        if let fieldRecord = fieldRecords.record(of: type) {
-            let superclassField = RecordFields<FieldDescriptor.Layout>(at: fieldRecord.address).address(of: \.superclass)
-            if (try? image.uint32(at: superclassField)) == 0 {
-                return nil
-            }
+        switch fieldRecords.superclass(of: type, in: image) {
+        case .absent:
+            return nil
+        case .named(let reference):
             recordedSuperclass = reading {
-                try image.relativeTarget(at: superclassField).map { try mangling.currentMangledType(for: image.string(at: $0)) }
+                try image.relativeTarget(at: reference.address).map { try mangling.currentMangledType(for: image.string(at: $0)) }
             }
+        case .unrecorded:
+            break
         }
         // A Swift class can have an Objective-C name as well, and an
-        // Objective-C class generic arguments, and then only the field
-        // descriptor tells.
+        // Objective-C class generic arguments, and then only what is recorded
+        // tells.
         let isPlainObjectiveCClass = recordedSuperclass.map { $0.hasPrefix("So") && $0.hasSuffix("C") } ?? true
         if case .objectiveCClass(let name)? = superclass, isPlainObjectiveCClass, let nameAddress = try emitter.address(ofObjectiveCClassNamed: name) {
             return nameAddress

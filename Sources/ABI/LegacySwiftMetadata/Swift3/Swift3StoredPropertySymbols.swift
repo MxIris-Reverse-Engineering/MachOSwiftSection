@@ -4,9 +4,9 @@
 ///
 /// The offset of a class's property has a symbol, and so have the accessors
 /// every property gets, a struct's too. Both have the property's type in their
-/// names, and for most of Swift 3 it is nowhere else. Neither kind of record
-/// says which properties are variable, in Swift 4.0 as little as before: that
-/// is in the accessors alone.
+/// names, and for a type without a field descriptor it is nowhere else. Neither
+/// kind of record says which properties are variable: that is in the accessors
+/// alone.
 struct Swift3StoredPropertySymbols {
     struct Evidence {
         /// Of the offset, whose name only a stored property is in.

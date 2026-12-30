@@ -378,7 +378,7 @@ struct Swift3TypeTests {
             records: classNames.map { className in
                 Assembly.type(className, kind: .class, mangledName: release.spelling("C7Drawing\(className.count)\(className)", "7Drawing\(className.count)\(className)C"))
             },
-            names: [
+            names: release == .swift3 ? [] : [
                 Swift4_2Assembly.string("Adopted_type", "7Drawing7AdoptedC"),
                 Swift4_2Assembly.string("Adopted_superclass", "5Other3KitC"),
                 Swift4_2Assembly.string("Document_type", "7Drawing8DocumentC"),
@@ -386,8 +386,9 @@ struct Swift3TypeTests {
                 Swift4_2Assembly.string("Store_type", "7Drawing5StoreC"),
                 Swift4_2Assembly.string("Store_superclass", "7Drawing4BaseCySiG"),
             ],
-            // Swift 3 has no such section, but is not bothered by one.
-            fields: [
+            // As in the system's libraries, the one of Swift 3 has nothing for
+            // reflection. For one that has, see `Swift3ReflectionTests`.
+            fields: release == .swift3 ? [] : [
                 Swift4_2Assembly.fieldDescriptor("Adopted_fields", typeName: "Adopted_type", superclassName: "Adopted_superclass", kind: 1),
                 Swift4_2Assembly.fieldDescriptor("Document_fields", typeName: "Document_type", superclassName: "Document_superclass", kind: 7),
                 Swift4_2Assembly.fieldDescriptor("Store_fields", typeName: "Store_type", superclassName: "Store_superclass", kind: 1),
