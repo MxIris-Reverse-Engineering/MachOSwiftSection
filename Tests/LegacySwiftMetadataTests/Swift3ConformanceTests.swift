@@ -295,7 +295,7 @@ struct Swift3ConformanceTests {
             conformances: [Assembly.conformance(of: .descriptor("Point"))],
             records: [release.structure("Point")],
             names: [Swift4_2Assembly.string("Point_type", release == .swift3 ? "V7Drawing5Point" : "7Drawing5PointV")],
-            fields: [Assembly.fieldDescriptor("Point_fields", typeName: "Point_type")]
+            fields: [Assembly.fieldDescriptor("Point_fields", typeName: "Point_type", release: release)]
         ))
         #expect(try library.conformances.count == 1)
         #expect(!library.source.unrecordedFacts.contains(.associatedTypeWitnesses))

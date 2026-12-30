@@ -3,8 +3,9 @@ import SwiftStdlibToolbox
 /// The records of Swift 3.0 through 4.0 whose layout changed since
 /// (`include/swift/Runtime/Metadata.h` and `lib/IRGen/GenMeta.cpp` of
 /// `swift-3.0-RELEASE` and `swift-4.0-RELEASE`, which agree on them). An
-/// `Int32` is a relative reference. Field descriptors have the layout Swift 5
-/// kept and are read by `MachOSwiftSection`'s.
+/// `Int32` is a relative reference. What Swift 4.0 wrote for reflection has the
+/// layout Swift 5 kept and is read by `MachOSwiftSection`'s; before, a field
+/// descriptor had another one.
 enum Swift3Layout {
     /// A struct, enum or class alike. Nothing says what the type is declared
     /// in but its name.
@@ -34,6 +35,17 @@ enum Swift3Layout {
         let genericParameterCount: UInt32
         /// ``Swift3GenericParameterFlags``.
         let genericParameterFlags: UInt32
+    }
+
+    /// What a record of `__swift3_fieldmd` begins with in Swift 3.0 and 3.1
+    /// (`include/swift/Reflection/Records.h`). Swift 4.0 put the superclass
+    /// behind the name; for where it was, see ``Swift3SuperclassRecords``.
+    struct FieldDescriptor {
+        let typeName: Int32
+        /// `FieldDescriptorKind`.
+        let kind: UInt16
+        let fieldRecordSize: UInt16
+        let fieldCount: UInt32
     }
 
     /// One entry of `__swift2_types`.

@@ -2,9 +2,11 @@
 import MachOBase
 import MachOSwiftSection
 
-/// The records of `__swift3_assocty`, which Swift 4.0 introduced: the types a
-/// conformance has for the associated types of its protocol. None in a file of
-/// an earlier compiler.
+/// The records of `__swift3_assocty`: the types a conformance has for the
+/// associated types of its protocol. None in a file compiled without metadata
+/// for reflection, as all of the system's are that Swift 3 built. Those of
+/// Swift 3 that are a class's superclass are left to
+/// ``Swift3SuperclassRecords``.
 ///
 /// They have the layout Swift 5 kept, but not its spelling of the names, so
 /// they are written anew. And where Swift 5 has the whole mangled name of the
@@ -23,6 +25,29 @@ struct Swift3AssociatedTypeRecords {
         let associatedTypes: [AssociatedType]
     }
 
+    /// Where the records of the section are. They tell their own sizes, so
+    /// behind a damaged one nothing can be found.
+    struct Placement {
+        private(set) var records: [(address: UInt64, end: UInt64)] = []
+        /// That of the first record that is not all in the section.
+        private(set) var damagedAddress: UInt64?
+
+        init(in image: LegacyImage) throws {
+            _ = try image.recordAddresses(inSection: Swift3AssociatedTypeRecords.section, stride: 1)
+            guard let section = image.section(named: Swift3AssociatedTypeRecords.section), section.size > 0 else { return }
+            let sectionEnd = section.address + section.size
+            var position = section.address
+            while position < sectionEnd {
+                guard let end = Swift3AssociatedTypeRecords.end(of: RecordFields(at: position), sectionEnd: sectionEnd, in: image) else {
+                    damagedAddress = position
+                    return
+                }
+                records.append((address: position, end: end))
+                position = end
+            }
+        }
+    }
+
     static let section = "__swift3_assocty"
     private static let newSection = "__swift5_assocty"
 
@@ -32,12 +57,10 @@ struct Swift3AssociatedTypeRecords {
     /// the compiler writes for reflection, and every record could be read.
     private(set) var isComplete: Bool
 
-    /// Reads the section. The records tell their own sizes, so behind a damaged
-    /// one nothing can be found.
+    /// Reads the section.
     init(image: LegacyImage, mangling: Swift3Mangling, skippedRecords: SkippedRecordList) throws {
         isComplete = image.hasReflectionMetadata(sectionPrefix: "__swift3_")
-        _ = try image.recordAddresses(inSection: Self.section, stride: 1)
-        guard let section = image.section(named: Self.section), section.size > 0 else { return }
+        let placement = try Placement(in: image)
 
         // The records share their names.
         var typeSpellings: [UInt64: Result<String, any Error>] = [:]
@@ -53,17 +76,11 @@ struct Swift3AssociatedTypeRecords {
             return try spelling.get()
         }
 
-        let sectionEnd = section.address + section.size
-        var position = section.address
-        while position < sectionEnd {
-            let address = position
-            let fields = RecordFields<AssociatedTypeDescriptor.Layout>(at: address)
-            guard let end = Self.end(of: fields, sectionEnd: sectionEnd, in: image) else {
-                skippedRecords.append(section: Self.section, address: address, reason: "it is larger than the section has room for, and whatever is behind it cannot be found")
-                isComplete = false
-                break
+        for (address, end) in placement.records {
+            if mangling.grammar == .swift3, Swift3SuperclassRecords.isSuperclassRecord(at: address, in: image) {
+                continue
             }
-            position = end
+            let fields = RecordFields<AssociatedTypeDescriptor.Layout>(at: address)
             let record = skippedRecords.reading(section: Self.section, address: address) {
                 let conformingTypeName = try spelledType(at: Self.target(of: fields.address(of: \.conformingTypeName), role: "the conforming type", in: image))
                 let protocolName = try spelledProtocol(at: Self.target(of: fields.address(of: \.protocolTypeName), role: "the protocol", in: image))
@@ -94,6 +111,10 @@ struct Swift3AssociatedTypeRecords {
             } else {
                 isComplete = false
             }
+        }
+        if let damagedAddress = placement.damagedAddress {
+            skippedRecords.append(section: Self.section, address: damagedAddress, reason: "it is larger than the section has room for, and whatever is behind it cannot be found")
+            isComplete = false
         }
     }
 

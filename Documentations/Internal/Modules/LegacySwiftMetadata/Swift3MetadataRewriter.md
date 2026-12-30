@@ -33,11 +33,24 @@ Core Foundation 的类没有描述符，5.x 却在每个有它的遵循的镜像
 
 ## 字段
 
-- **有 `__swift3_fieldmd`（4.0）**：按类型名字符串与描述符配对，记录换上新名字后整份重写。协议与 `@objc` 协议的条目也在里面。
-- **没有（3.x 全部，4.0 的少数类型）**：描述符里有一串字段名，`Swift3FieldRewriter` 据此造字段表，类型由 `Swift3StoredPropertySymbols` 从符号取：先看字段偏移的符号，只有存储属性才有；再看 getter 的符号。getter 可能是 extension 里另一个同名私有属性的，所以查到两个不同类型时算没有。
+编译器默认给每个用 Swift 声明的类型写字段表，3.0 起就是这样，普通 app 与 framework 里都有。例外是 10.12 的系统库：它们编译时关掉了反射，一个反射 section 都没有。
+
+- **有 `__swift3_fieldmd`**：按类型名字符串与描述符配对，记录换上新名字后整份重写。协议与 `@objc` 协议的条目也在里面，还有用到的 ObjC 类；C 的结构体与枚举没有。记录头有两种，按编译器版本选：4.0 起 16 字节，与 5.x 相同；3.0、3.1 是 12 字节，没有父类那一格（`Swift3Layout.FieldDescriptor`）。
+- **没有（10.12 的系统库，其余文件里的 C 类型）**：描述符里有一串字段名，`Swift3FieldRewriter` 据此造字段表，类型由 `Swift3StoredPropertySymbols` 从符号取：先看字段偏移的符号，只有存储属性才有；再看 getter 的符号。getter 可能是 extension 里另一个同名私有属性的，所以查到两个不同类型时算没有。
 - **都没有就留空**，登记 `fieldTypes`，印成 `/* type not recorded */`。10.12.6 的存储属性约一成、10.13.6 约一成六是这样，标准库都不到 3%；C 结构体的成员没有访问器符号，就属于这种。
 - **枚举 case 的负载类型**在没有字段表时只存在于一段代码里，一律没有记录；哪几个 case 有负载是知道的，带负载的排在前面。
 - **没有字段名的枚举**是 C 枚举或 `@objc` 枚举：它的值可以不是任何一个 case，编译器不写名字，5.x 也不给它字段表，不算没有记录。
+
+### 类的父类
+
+`Swift3ContextRewriter.superclassName(of:)` 从两处取，谁都不全：
+
+- **为反射写的记录**带泛型实参，也只有它说得出「没有父类」。4.0 写在字段表里。3.0.1–3.1 的字段表没有这一格，写成 `__swift3_assocty` 里一条特殊的记录：协议是 `AnyObject`，关联类型叫 `super`，值就是父类。`Swift3SuperclassRecords` 把它们挑出来，它们不是关联类型，不进新的 `__swift5_assocty`，读不出也不算 `associatedTypeWitnesses`。
+- **类对象**里有父类的指针，ObjC 类用它的名字。父类带泛型实参、或类自己是泛型时，这一格要等运行时来填，文件里是空的。
+
+记录说没有就是没有，不再看类对象：标准库的 `_SwiftNativeNSArray` 在源码里没有父类，类对象里却是运行时的 `_SwiftNativeNSArrayBase`。3.x 里「没有」要靠推断：有字段表、没有 `super` 记录，而文件里别的类有。一条 `super` 都没有的文件当成 3.0.0 编的，它不写这种记录，于是仍看类对象，类对象也没有才登记 `superclasses`。
+
+### `var` 还是 `let`
 
 哪种记录都不说属性是 `var` 还是 `let`。规则是：读得到 getter 而没有 setter 的当 `let`，其余当 `var`（没有任何符号时也当 `var`，多数属性是变量）。setter 没有留下符号的 `var` 会被误印成 `let`，这只影响打印。
 
@@ -51,7 +64,7 @@ Core Foundation 的类没有描述符，5.x 却在每个有它的遵循的镜像
 
 本镜像自己的协议不列见证：5.x 也只在见证表里有它们，读的一侧不给起名。标准库的遵循因此几乎都列不出成员，5.x 的标准库同样如此。
 
-4.0 的 `__swift3_assocty` 布局与 5.x 相同，只是名字要换，协议名从「遵循它的值的类型」改成协议自己的 mangled name。3.x 没有这个 section。
+`__swift3_assocty` 的布局与 5.x 相同，只是名字要换，协议名从「遵循它的值的类型」改成协议自己的 mangled name。3.x 的这个 section 里还混着[类的父类](#类的父类)，要先挑出来。10.12 的系统库没有这个 section。
 
 ## 旧符号改名
 
@@ -105,4 +118,4 @@ Core Foundation 的类没有描述符，5.x 却在每个有它的遵循的镜像
 
 ## 测试
 
-现编样本用 `Swift3Assembly`（按 `Swift3Release` 选 3.x 或 4.0 的写法），套件是 `Swift3…Tests` 与 `OldManglingNormalizerTests`，期望的新名字取自 10.14.3 或 10.14.4 的同一声明。真实文件是 `ArchivedSwift3…Tests`：类型、协议、遵循、存储属性的个数，标准库符号的改名比例，C 类型的名字除了列明的例外都在后来的系统里找得到，受约束扩展的签名与后来一致。
+现编样本用 `Swift3Assembly`（按 `Swift3Release` 选 3.x 或 4.0 的写法），套件是 `Swift3…Tests` 与 `OldManglingNormalizerTests`，期望的新名字取自 10.14.3 或 10.14.4 的同一声明。3.x 的反射记录在 `Swift3ReflectionTests`。真实文件是 `ArchivedSwift3…Tests`：类型、协议、遵循、存储属性的个数，标准库符号的改名比例，C 类型的名字除了列明的例外都在后来的系统里找得到，受约束扩展的签名与后来一致。10.12 的系统库没有反射记录，所以 `ArchivedSwift3ReflectionTests` 另读一个用 3.0.2 编的 app，即 10.14 beta 1 的 `MRT.app` 和它自带的 Swift 库。

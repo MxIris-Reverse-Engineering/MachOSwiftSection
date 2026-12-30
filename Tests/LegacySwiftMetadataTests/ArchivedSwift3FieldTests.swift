@@ -96,7 +96,8 @@ struct ArchivedSwift3FieldTests {
             report.append("\(version)\(installPath): \(counts.description)")
         }
         #expect(total.storedPropertyCount == expectedStoredPropertyCount)
-        // Swift 3 wrote the type of no payload down, Swift 4.0 most of them.
+        // Only what is for reflection has the type of a payload, and the libraries
+        // of 10.12.6 were compiled without it.
         if version == "10.12.6" {
             #expect(total.untypedPayloadCaseCount == total.payloadCaseCount)
         } else {

@@ -28,6 +28,11 @@ struct ArchivedSystem {
             paths.first { FileManager.default.fileExists(atPath: $0) },
             "macOS \(version) has none of \(paths.joined(separator: ", "))"
         )
+        return try Self.machOFile(at: path)
+    }
+
+    /// The x86_64 slice of the file.
+    static func machOFile(at path: String) throws -> MachOFile {
         let slices: [MachOFile] = switch try File.loadFromFile(url: URL(fileURLWithPath: path)) {
         case .machO(let machOFile): [machOFile]
         case .fat(let fatFile): try fatFile.machOFiles()
