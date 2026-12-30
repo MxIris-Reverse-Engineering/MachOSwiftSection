@@ -4,18 +4,18 @@ import MachOSwiftSection
 extension ContextEmitter {
     func typeDescriptor(_ specification: TypeDescriptorSpecification) throws -> UInt64 {
         let coreSize: Int
-        let trailingSize: Int
+        let classRecordsSize: Int
         let contextKind: ContextDescriptorKind
         switch specification.kind {
         case .structure:
-            (coreSize, trailingSize, contextKind) = (RecordFields<StructDescriptor.Layout>.size, 0, .struct)
+            (coreSize, classRecordsSize, contextKind) = (RecordFields<StructDescriptor.Layout>.size, 0, .struct)
         case .enumeration:
-            (coreSize, trailingSize, contextKind) = (RecordFields<EnumDescriptor.Layout>.size, 0, .enum)
+            (coreSize, classRecordsSize, contextKind) = (RecordFields<EnumDescriptor.Layout>.size, 0, .enum)
         case .class(let classSpecification):
-            (coreSize, trailingSize, contextKind) = (RecordFields<ClassDescriptor.Layout>.size, trailingSize(of: classSpecification), .class)
+            (coreSize, classRecordsSize, contextKind) = (RecordFields<ClassDescriptor.Layout>.size, trailingSize(of: classSpecification), .class)
         }
         let genericContextSize = size(of: specification.genericContext)
-        let address = try image.allocate(coreSize + genericContextSize + trailingSize)
+        let address = try image.allocate(coreSize + genericContextSize + classRecordsSize)
 
         // The three kinds begin with the same fields.
         let fields = RecordFields<StructDescriptor.Layout>(at: address)
