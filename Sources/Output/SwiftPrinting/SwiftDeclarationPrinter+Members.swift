@@ -49,10 +49,14 @@ extension SwiftDeclarationPrinter {
         MemberDeclaration(field.name)
         Standard(":")
         Space()
-        if field.flags.contains(.hasUnrecordedType) {
-            comment(.unrecordedType, as: .note)
-        } else {
+        if !field.flags.contains(.hasUnrecordedType) {
             try await printThrowingType(fieldTypeNode(for: field, substitutedTypeNode: substitutedTypeNode), isProtocol: false, level: level)
+        } else if let accessorTypeNode = field.accessorTypeNode {
+            // Of a lazy property, whose getter says what the record of its
+            // storage does not.
+            try await printThrowingType(accessorTypeNode.materialize(), isProtocol: false, level: level)
+        } else {
+            comment(.unrecordedType, as: .note)
         }
     }
 

@@ -162,8 +162,9 @@ extension TypeDefinition: OnceIndexedDefinition {
             let typeNode = try record.demangledTypeNode(in: machO.context)
                 .resolvingAccessorFunctionReferences(in: machO, ownerLayout: accessorThunkOwnerLayout)
             let name = try record.fieldName(in: machO.context)
+            let lazyPropertyName = LazyStorageName.propertyName(ofStorageNamed: name)
             var fieldFlags = FieldFlags()
-            if name.hasLazyPrefix {
+            if lazyPropertyName != nil {
                 fieldFlags.insert(.isLazy)
             }
             if typeNode.contains(.weak) {
@@ -188,7 +189,7 @@ extension TypeDefinition: OnceIndexedDefinition {
             } else if mayLackFieldTypes, recordIndex < typedRecordCount {
                 fieldFlags.insert(.hasUnrecordedType)
             }
-            indexedFields.append(FieldDefinition(name: name.stripLazyPrefix, typeNode: InternedNodeReferenceCache.shared.reference(interning: typeNode, in: machO), flags: fieldFlags))
+            indexedFields.append(FieldDefinition(name: lazyPropertyName ?? name, typeNode: InternedNodeReferenceCache.shared.reference(interning: typeNode, in: machO), flags: fieldFlags))
         }
         return indexedFields
     }
