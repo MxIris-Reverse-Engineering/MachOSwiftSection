@@ -185,6 +185,7 @@ struct Swift4_2DamagedRecordTests {
         let descriptorSymbol = "$S\(SelfRepeatingTypeName.text())Mn"
         let library = try UpgradedLibrary(LegacyMetadataFixture(
             swift4_2Library: "ConformanceOfSelfRepeatingType",
+            types: [],
             conformances: ["Repeating"],
             records: [
                 Assembly.module("Module", name: "Drawing"),
