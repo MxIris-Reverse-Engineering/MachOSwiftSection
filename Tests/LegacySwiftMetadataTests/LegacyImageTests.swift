@@ -46,6 +46,37 @@ struct LegacyImageTests {
         #expect(try Array(image.recordAddresses(inSection: "__swift4_protos", stride: 4)).isEmpty)
     }
 
+    /// The reads of a length only the file tells.
+    enum VariableRead: CaseIterable {
+        case bytes, records, string, mangledName
+    }
+
+    /// Records of a damaged file can share their bytes.
+    @Test("Reads of lengths the file tells end in an error once they come to more than the file", arguments: VariableRead.allCases)
+    func readsOfMoreThanTheFile(read: VariableRead) throws {
+        let machOFile = try Self.machOFile()
+        let image = try LegacyImage(machOFile)
+        let recordAddress = try machOFile.symbolAddress("_legacy_fixture_record")
+        let text = try #require(image.segments.first { $0.name == "__TEXT" })
+        #expect(throws: LegacyImageError.self) {
+            // Enough for reads of one byte.
+            for _ in 0 ... 2 * image.originalSize {
+                switch read {
+                case .bytes: _ = try image.bytes(at: text.address, count: text.fileSize)
+                case .records: _ = try image.recordAddresses(at: text.address, count: text.fileSize / 4, stride: 4)
+                case .string: _ = try image.string(at: recordAddress + 4)
+                case .mangledName: _ = try image.byte(at: recordAddress + 4)
+                }
+            }
+        }
+        // The lists in sections and what is of one size are still read.
+        #expect(try Array(image.recordAddresses(inSection: "__swift4_types", stride: 4)).count == 2)
+        #expect(try image.uint32(at: recordAddress) == 0x1122_3344)
+        // And so is what a rewriter wrote itself.
+        let appendedAddress = try image.append("Widget")
+        #expect(try image.string(at: appendedAddress) == "Widget")
+    }
+
     @Test("A read outside the file throws")
     func readsOutsideTheFileThrow() throws {
         let machOFile = try Self.machOFile()

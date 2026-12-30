@@ -25,7 +25,7 @@ struct InstalledLegacyDependencyTests {
         return requirements
     }
 
-    private static let completeRequirements = ["A: _$S5Other8SequenceMp", "A.Element: Drawing.Container"]
+    private static let completeRequirements = ["A: _$S5Other8SequenceMp", "A.Other.Sequence.Element: Drawing.Container"]
 
     // MARK: - The system of the file
 

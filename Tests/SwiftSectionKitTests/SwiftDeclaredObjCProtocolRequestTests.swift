@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import SwiftSectionFixtureSupport
 import SwiftSectionKit
 @testable import SwiftSectionTestingSupport
 
@@ -45,6 +46,23 @@ struct SwiftDeclaredObjCProtocolRequestTests {
         #expect(product.contains("// ObjC protocols: __C.NSCopying (implied by a Swift conformance)\n"), "\(product)")
         #expect(product.contains("// ObjC protocols: \(SwiftDeclaredObjCProtocolsFixture.kitModuleName).KitObserver, __C.KITRenamedObserver, \(SwiftDeclaredObjCProtocolsFixture.kitModuleName).KitSameName\n"), "\(product)")
         #expect(product.contains("extension __C.NSDateFormatter: \(Self.moduleName).SameNameRenamed {} // ObjC category at 0x"), "\(product)")
+    }
+
+    /// In a file the category is bound to the symbol of the class's metadata,
+    /// which a Swift 4.2 compiler begins with `$S`.
+    @Test("The dump names another image's Swift class a category extends, whichever compiler wrote its symbol", arguments: [false, true])
+    func dumpNamesTheClassOfACategory(namesClassesAsSwift4_2: Bool) async throws {
+        var libraryURL = try SwiftDeclaredObjCProtocolsFixture.libraryURL(.full)
+        if namesClassesAsSwift4_2 {
+            libraryURL = try CompiledFixtureCopies.copyNamingClassesAsSwift4_2(of: libraryURL, inModule: SwiftDeclaredObjCProtocolsFixture.kitModuleName)
+        }
+        let output = RecordingOutput()
+        try await DumpRequest(
+            source: .file(path: libraryURL.path, architecture: nil),
+            dependencySearchPaths: try SwiftDeclaredObjCProtocolsFixture.dependencySearchPaths()
+        ).run(output: output, environment: .testing)
+        let product = output.printedProduct
+        #expect(product.contains("extension \(SwiftDeclaredObjCProtocolsFixture.kitModuleName).KitWidget: \(Self.moduleName).KitWidgetAdopted {} // ObjC category at 0x"), "\(product)")
     }
 
     @Test("The interface declares the protocols")

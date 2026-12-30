@@ -51,6 +51,18 @@ struct ArchivedSwift4_2TypeTests {
         #expect(upgradedDeclarations.storedProperties == currentDeclarations.storedProperties)
     }
 
+    /// The expected spellings are read off the file of macOS 10.14.4.
+    @Test("A constraint of the standard library is spelled in macOS 10.14.3 as in 10.14.4", arguments: [
+        ("FlattenSequence", ["x", "7ElementSTQz"]),
+        ("JoinedSequence", ["x", "7ElementSTQz"]),
+        ("_NewtypeWrapperAnyHashableBox", ["x", "x", "8RawValueSYQz"]),
+    ])
+    func constrainedTypes(typeName: String, spellings: [String]) throws {
+        let library = try UpgradedLibrary(ArchivedSystem(version: "10.14.3").standardLibrary())
+        let type = try #require(try library.types.first { try $0.typeContextDescriptorWrapper.typeContextDescriptor.name(in: library.context) == typeName })
+        #expect(try library.constrainedTypeSpellings(of: type) == spellings)
+    }
+
     @Test("Every image with Swift 4.2 metadata in macOS 10.14.3 can be read once rewritten")
     func everyImage() throws {
         let machOFiles = try ArchivedSystem(version: "10.14.3").machOFiles(withSection: "__swift4_types")

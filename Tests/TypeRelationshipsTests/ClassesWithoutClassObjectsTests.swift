@@ -121,6 +121,19 @@ struct ClassesWithoutClassObjectsTests {
         }
     }
 
+    /// A Swift 4.2 compiler begins the symbol of a class's metadata with `$S`.
+    /// The stubs, which it does not have, keep their names here.
+    @Test("a category bound to a class by the symbol Swift 4.2 gives it counts like any other", arguments: [true, false])
+    func categoriesNamingClassesAsSwift4_2(suppliesClasses: Bool) async throws {
+        let graph = try await TypeRelationshipsFixture.graph(readBy: .file, suppliesClasses: suppliesClasses, namesClassesAsSwift4_2: true)
+        let adopters = ["InnerPanel", "OuterPanel", "Slider", "WidePanel", "WideRoot"].map(client)
+
+        #expect(graph.conformers(to: .objcProtocol("RVSharing")) == adopters)
+        for adopter in adopters {
+            #expect(try graph.ancestors(of: adopter).contains { $0.type.name == "RVSharing" }, "\(adopter.qualifiedName)")
+        }
+    }
+
     /// The compiler makes a category of it, on the class's stub, and nothing
     /// but a local symbol of the category says whose stub that is.
     @Test("an extension in the image of a class with a resilient ancestor counts, stripped or not", arguments: [false, true], [true, false])

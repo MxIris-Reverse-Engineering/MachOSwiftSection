@@ -117,6 +117,13 @@ extension TypeRelationshipsFixture {
             try HostSlice.machOFile(at: isStripped ? CompiledFixtureCopies.strippedCopy(of: libraryURL()) : libraryURL())
         }
 
+        /// Bound to the classes of the other images by the names a Swift 4.2
+        /// compiler gives their metadata.
+        fileprivate func machOFileNamingClassesAsSwift4_2() throws -> MachOFile {
+            guard self == .guest else { return try machOFile(isStripped: false) }
+            return try HostSlice.machOFile(at: CompiledFixtureCopies.copyNamingClassesAsSwift4_2(of: libraryURL(), inModule: Self.client.rawValue))
+        }
+
         fileprivate func loadedImage() throws -> MachOImage {
             // The one linking the others.
             try #require(dlopen(Self.guest.libraryURL().path, RTLD_NOW) != nil, "the images do not load")
@@ -133,11 +140,16 @@ extension TypeRelationshipsFixture {
     ///   first. It keeps the first of two classes of one name.
     /// - Parameter isStripped: Whether the files are without their local
     ///   symbols, as a system image is. Not for loaded images.
-    static func graph(ofClassImages images: [ClassImage] = ClassImage.allCases, readBy reader: Reader, suppliesClasses: Bool, reversesSuppliedClasses: Bool = false, isStripped: Bool = false) async throws -> RelationshipGraph {
+    /// - Parameter namesClassesAsSwift4_2: Whether the files know the classes of
+    ///   another image by the symbols a Swift 4.2 compiler has for them. Neither
+    ///   for loaded images nor for stripped ones.
+    static func graph(ofClassImages images: [ClassImage] = ClassImage.allCases, readBy reader: Reader, suppliesClasses: Bool, reversesSuppliedClasses: Bool = false, isStripped: Bool = false, namesClassesAsSwift4_2: Bool = false) async throws -> RelationshipGraph {
         var graph = RelationshipGraph()
         for image in images {
             switch reader {
-            case .file: try await insertTables(of: image.machOFile(isStripped: isStripped), imagePath: image.path, suppliesClasses: suppliesClasses, reversesSuppliedClasses: reversesSuppliedClasses, into: &graph)
+            case .file:
+                let machOFile = try namesClassesAsSwift4_2 ? image.machOFileNamingClassesAsSwift4_2() : image.machOFile(isStripped: isStripped)
+                try await insertTables(of: machOFile, imagePath: image.path, suppliesClasses: suppliesClasses, reversesSuppliedClasses: reversesSuppliedClasses, into: &graph)
             case .loadedImage: try await insertTables(of: image.loadedImage(), imagePath: image.path, suppliesClasses: suppliesClasses, reversesSuppliedClasses: reversesSuppliedClasses, into: &graph)
             }
         }

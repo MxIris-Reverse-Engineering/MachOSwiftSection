@@ -100,7 +100,9 @@ struct RelationshipGraphTests {
         let leaf = RelatedType.dependent(.swiftClass, "Leaf")
 
         #expect(graph.types(named: leaf.name) == [leaf])
-        #expect(graph.types(named: "$s\(leaf.name)") == [leaf])
+        for prefix in ["$s", "_$s", "$S", "_$S"] {
+            #expect(graph.types(named: prefix + leaf.name) == [leaf], "\(prefix)")
+        }
         #expect(graph.types(named: "_TtC21RelationshipDependent4Leaf") == [leaf])
         #expect(graph.types(named: "RDButton") == [.dependent(.swiftClass, "RenamedButton")])
         #expect(graph.types(named: observingRuntimeName) == [.objcProtocol(observingRuntimeName, in: .base)])

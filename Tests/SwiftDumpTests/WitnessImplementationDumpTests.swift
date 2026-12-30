@@ -251,6 +251,12 @@ struct WitnessImplementationDumpTests {
         #expect(texts[0].hasSuffix(" (identical code folding put 1 other symbol at this address)"))
     }
 
+    @Test("A Swift name is demangled whichever compiler wrote it, with the underscore of a symbol or without", arguments: ["$s", "_$s", "$S", "_$S"])
+    func swiftNamesOfEveryPrefix(prefix: String) async {
+        let texts = await WitnessImplementationLines.commentTexts(for: .boundSymbol(name: "\(prefix)5Other4BaseC4drawyyF"), demangleResolver: .options(.default))
+        #expect(texts == ["Witness: bound to Other.Base.draw() -> ()"])
+    }
+
     /// Identical code folding put over a thousand symbols on one SwiftUI
     /// witness address; listing every one made a 2 GB dump of the image's
     /// conformances. Only their number is printed.

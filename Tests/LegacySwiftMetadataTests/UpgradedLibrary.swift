@@ -15,6 +15,17 @@ struct NoLegacyDependencies: LegacyDependencyProvider {
     }
 }
 
+extension UnrecordedSwiftFacts {
+    // By their bits: the facts are public and coded as a number, which has to
+    // go on meaning the same.
+
+    /// What no file of Swift 4.2 says, whatever is in it: which methods
+    /// override one, and what protocols ask for besides the protocols they
+    /// refine.
+    static let everySwift4_2File = Self(rawValue: 1 << 0 | 1 << 5)
+    static let someSuperclasses = Self(rawValue: 1 << 8)
+}
+
 /// A rewritten file, read the way everything above the ABI model reads one.
 struct UpgradedLibrary {
     /// The file before it was rewritten.
@@ -102,6 +113,12 @@ struct UpgradedLibrary {
 
     func requirements(of type: TypeContextWrapper) throws -> [String] {
         try descriptions(of: genericContext(of: type).requirements)
+    }
+
+    /// What each constraint is on, as the file spells it. A reference is its
+    /// control byte.
+    func constrainedTypeSpellings(of type: TypeContextWrapper) throws -> [String] {
+        try genericContext(of: type).requirements.map { try $0.paramMangledName(in: context).typeString }
     }
 
     /// Each as `A: Module.Protocol` or `A == Module.Type`.

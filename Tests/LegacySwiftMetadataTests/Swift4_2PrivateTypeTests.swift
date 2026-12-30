@@ -67,7 +67,7 @@ struct Swift4_2PrivateTypeTests {
             "Token #1 in Drawing.Canvas.draw() -> ()",
         ])
         #expect(library.source.skippedRecords.isEmpty)
-        #expect(library.source.unrecordedFacts == [.methodOverrides, .associatedTypeConstraints])
+        #expect(library.source.unrecordedFacts == .everySwift4_2File)
 
         // One anonymous context around a private type, and around that the
         // type or the extension.
@@ -336,7 +336,7 @@ struct Swift4_2PrivateTypeTests {
         // Its own parameter is one level below that of Seal.
         #expect(try library.requirements(of: library.types[2]) == ["A1: Drawing.Container"])
         #expect(library.source.skippedRecords.isEmpty)
-        #expect(library.source.unrecordedFacts == [.methodOverrides, .associatedTypeConstraints, .enclosingTypes])
+        #expect(library.source.unrecordedFacts == [.everySwift4_2File, .enclosingTypes])
     }
 
     @Test("A property of a private type tells of another one, once the first is placed")
@@ -366,7 +366,7 @@ struct Swift4_2PrivateTypeTests {
         ))
         #expect(try library.typeNames == ["Drawing.Stack.Entry", "Drawing.Stack", "Drawing.Stack.Session"])
         #expect(try library.fields(of: library.types[2]) == ["let entry: Drawing.Stack<A>.Entry"])
-        #expect(library.source.unrecordedFacts == [.methodOverrides, .associatedTypeConstraints])
+        #expect(library.source.unrecordedFacts == .everySwift4_2File)
     }
 
     /// `First<A>` and `Second<A>`, which both have a property of the type
@@ -412,7 +412,7 @@ struct Swift4_2PrivateTypeTests {
         #expect(try library.fields(of: library.types[0]) == ["let state"])
         #expect(try library.fields(of: library.types[1]) == ["let state", "let count: Swift.Int"])
         #expect(library.skippedAddresses(of: "__swift4_fieldmd").count == 2)
-        #expect(library.source.unrecordedFacts == [.methodOverrides, .associatedTypeConstraints, .enclosingTypes])
+        #expect(library.source.unrecordedFacts == [.everySwift4_2File, .enclosingTypes])
     }
 
     @Test("The Objective-C name goes before what generic arguments tell")
@@ -451,7 +451,7 @@ struct Swift4_2PrivateTypeTests {
             #expect(try library.parent(of: type).contextDescriptor.offset == library.offset(ofSymbol: symbol))
         }
         #expect(library.source.skippedRecords.isEmpty)
-        #expect(library.source.unrecordedFacts == [.methodOverrides, .associatedTypeConstraints, .enclosingTypes])
+        #expect(library.source.unrecordedFacts == [.everySwift4_2File, .enclosingTypes])
     }
 
     // MARK: - Printed

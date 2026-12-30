@@ -122,6 +122,30 @@ struct ExportTrieTests {
         #expect(Set(Self.exportsMachOKitReads(in: trie.serialized())) == Set(expectedExports))
     }
 
+    /// Every node's contents run to the end of the trie, over the nodes behind
+    /// it. A small trie comes to any size that way.
+    @Test("A trie whose nodes lie on top of one another throws")
+    func overlappingNodes() {
+        // Two bytes for any number, as no linker would spend on a small one.
+        func twoByteNumber(_ value: Int) -> [UInt8] {
+            [UInt8(value & 0x7F) | 0x80, UInt8(value >> 7)]
+        }
+        let nodeCount = 200
+        let fillerSize = 1000
+        let nodeSize = 2
+        let rootSize = 2 + nodeCount * 4
+        let size = rootSize + nodeCount * nodeSize + fillerSize
+        var root: [UInt8] = [0, UInt8(nodeCount)]
+        var nodes: [UInt8] = []
+        for index in 0 ..< nodeCount {
+            let nodeOffset = rootSize + index * nodeSize
+            root += [UInt8(index + 1), 0] + twoByteNumber(nodeOffset)
+            nodes += twoByteNumber(size - nodeOffset - nodeSize)
+        }
+        let bytes: [UInt8] = root + nodes + Array(repeating: 1, count: fillerSize)
+        #expect(throws: UnreadableRecordError.self) { try ExportTrie(bytes) }
+    }
+
     @Test("A damaged trie throws", arguments: [
         // A branch back to the root, and one to a node already on another.
         [0, 1, 0x5F, 0, 0],

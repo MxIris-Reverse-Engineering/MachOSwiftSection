@@ -230,6 +230,38 @@ struct LegacySwiftMetadataRequestTests {
         #expect(output.messages(of: .warning).isEmpty)
     }
 
+    @Test("relationships finds a class of one old file that inherits from one of another")
+    func subclassInAnotherFile() async throws {
+        let baseSymbol = "$S5Other4BaseCMn"
+        let baseLibrary = LegacyMetadataFixture(
+            swift4_2Library: "OtherClasses",
+            types: [baseSymbol],
+            records: [
+                Swift4_2Assembly.module("Module", name: "Other"),
+                ".globl \"_\(baseSymbol)\"",
+                Swift4_2Assembly.class(baseSymbol, name: "Base", parent: "Module"),
+            ]
+        )
+        let derivedLibrary = try LegacyMetadataFixture(
+            swift4_2Library: "DrawingClasses",
+            types: ["Sprite"],
+            records: [
+                Swift4_2Assembly.module("Module", name: "Drawing"),
+                Swift4_2Assembly.class("Sprite", name: "Sprite", parent: "Module", superclass: .init(kind: 1, symbol: "Base_slot")),
+            ],
+            data: [Swift4_2Assembly.slot("Base_slot", target: baseSymbol)],
+            linkerArguments: [baseLibrary.libraryURL().path]
+        )
+        let output = RecordingOutput()
+        try await TypeRelationshipsRequest(
+            typeName: "Other.Base",
+            source: .file(path: baseLibrary.libraryURL().path, architecture: nil),
+            searchScope: .images(additional: [.file(path: derivedLibrary.libraryURL().path, architecture: nil)])
+        ).run(output: output)
+        #expect(output.printedProduct.contains("Drawing.Sprite"), "\(output.printedProduct)")
+        #expect(output.messages(of: .warning).isEmpty)
+    }
+
     // MARK: - Layouts that are not read
 
     /// Swift 2 metadata, by its section and the version byte.

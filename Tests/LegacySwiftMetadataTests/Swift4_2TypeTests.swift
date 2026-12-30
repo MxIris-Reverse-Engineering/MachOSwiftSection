@@ -66,7 +66,7 @@ struct Swift4_2TypeTests {
         #expect(point.descriptor.isUnique)
 
         #expect(library.source.skippedRecords.isEmpty)
-        #expect(library.source.unrecordedFacts == [.methodOverrides, .associatedTypeConstraints])
+        #expect(library.source.unrecordedFacts == .everySwift4_2File)
         let sectionNames = library.machOFile.sections64.map(\.sectionName)
         #expect(sectionNames.contains("__swift5_fieldmd"))
         #expect(!sectionNames.contains("__swift4_typeref"))
@@ -83,7 +83,7 @@ struct Swift4_2TypeTests {
             ]
         ))
         #expect(try library.fields(of: library.type(named: "Drawing.Vector")).isEmpty)
-        #expect(library.source.unrecordedFacts == [.methodOverrides, .associatedTypeConstraints, .fieldTypes])
+        #expect(library.source.unrecordedFacts == [.everySwift4_2File, .fieldTypes])
     }
 
     @Test("Types in extensions and in anonymous contexts keep what they are declared in")
@@ -211,6 +211,9 @@ struct Swift4_2TypeTests {
         ([], ["Root", "Derived", "Resilient"]),
         ([.methodOverrides], ["Root"]),
         ([.virtualMethods], []),
+        // `Root` may be a class whose superclass could not be read.
+        ([.methodOverrides, .someSuperclasses], []),
+        ([.someSuperclasses], ["Root", "Derived", "Resilient"]),
         ([.methodOverrides, .virtualMethods], []),
         ([.enclosingTypes, .fieldTypes], ["Root", "Derived", "Resilient"]),
     ] as [(UnrecordedSwiftFacts, [String])])
@@ -352,7 +355,7 @@ struct Swift4_2TypeTests {
         #expect(try mangleAsString(SymbolicDemangler.demangleContext(for: failure.contextDescriptorWrapper, in: library.context)) == "SC11CKErrorCodeLeV")
         #expect(try library.fields(of: failure) == ["let nsError: Swift.Double"])
         #expect(library.source.skippedRecords.isEmpty)
-        #expect(library.source.unrecordedFacts == [.methodOverrides, .associatedTypeConstraints])
+        #expect(library.source.unrecordedFacts == .everySwift4_2File)
     }
 
     @Test("A reference to another image's type stays in the list and is no type of this one")

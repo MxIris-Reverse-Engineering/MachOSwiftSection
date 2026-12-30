@@ -3,6 +3,7 @@ import Foundation
 import MachOBase
 import MachOKit
 import MachOSwiftSection
+import SwiftInspection
 import SwiftSectionFixtureSupport
 import Testing
 
@@ -94,19 +95,94 @@ struct Swift4_2DamagedRecordTests {
         #expect(library.source.skippedRecords.isEmpty == isReadable)
     }
 
-    @Test("A superclass that cannot be read costs the superclass")
+    /// `Canvas` refers to its superclass, `Sprite` names it, and `Root` has
+    /// none.
+    @Test("A superclass that cannot be read costs the superclass, and the file does not pass for one that says who has any")
     func unreadableSuperclass() throws {
+        let methods = [Assembly.Method(flags: 0x10, implementation: "legacy_fixture_function")]
         let library = try UpgradedLibrary(LegacyMetadataFixture(
             swift4_2Library: "UnreadableSuperclass",
-            types: ["Canvas"],
+            types: ["Canvas", "Sprite", "Root"],
             records: [
                 Assembly.module("Module", name: "Drawing"),
                 "\"_Unknown_kind\":\n.long 5\n.long 0",
-                Assembly.class("Canvas", name: "Canvas", parent: "Module", superclass: .init(kind: 0, symbol: "Unknown_kind")),
-            ]
+                Assembly.class("Canvas", name: "Canvas", parent: "Module", superclass: .init(kind: 0, symbol: "Unknown_kind"), methods: methods),
+                Assembly.class("Sprite", name: "Sprite", parent: "Module", methods: methods),
+                Assembly.class("Root", name: "Root", parent: "Module", methods: methods),
+            ],
+            names: [
+                Assembly.symbolicName("Sprite_type", context: "Sprite"),
+                Assembly.symbolicName("Unknown_type", context: "Unknown_kind"),
+            ],
+            fields: [Assembly.fieldDescriptor("Sprite_fields", typeName: "Sprite_type", superclassName: "Unknown_type", kind: 1)]
         ))
-        #expect(try library.superclassName(of: library.class(named: "Drawing.Canvas")) == nil)
-        #expect(try library.skippedAddresses(of: "__swift4_types").contains(library.originalFile.symbolAddress("_Canvas")))
+        #expect(library.source.unrecordedFacts == [.everySwift4_2File, .someSuperclasses])
+        for className in ["Canvas", "Sprite", "Root"] {
+            let type = try library.class(named: "Drawing.\(className)")
+            #expect(try library.superclassName(of: type) == nil)
+            // Nobody can tell the three apart.
+            #expect(!type.canRecoverFinalMembers(in: library.machOFile), "\(className)")
+        }
+        let skippedAddresses = library.skippedAddresses(of: "__swift4_types")
+        #expect(try skippedAddresses.contains(library.originalFile.symbolAddress("_Canvas")))
+        #expect(try skippedAddresses.contains(library.originalFile.symbolAddress("_Sprite")))
+        #expect(try !skippedAddresses.contains(library.originalFile.symbolAddress("_Root")))
+    }
+
+    // MARK: - Lists on top of one another
+
+    /// What a type claims to have thousands of.
+    enum OverlappingList: String, CaseIterable, Sendable {
+        case methods = "Methods"
+        case constraints = "Constraints"
+
+        /// The room behind the last type, enough for its list. Each list runs
+        /// through the types behind its own.
+        static let sharedSpace = "\"_Shared_space\":\n.space 32768"
+
+        fileprivate func record(_ symbol: String) -> String {
+            switch self {
+            case .methods:
+                let hasVTable = 1 << 15, isReflectable = 4
+                return Assembly.type(
+                    symbol,
+                    kind: 16,
+                    name: symbol,
+                    parent: "Module",
+                    kindFlags: hasVTable | isReflectable,
+                    layout: [".long 0", ".long 2", ".long 13", ".long 4000", ".long 0", ".long 10"],
+                    trailingRecords: ".long 11\n.long 4000"
+                )
+            case .constraints:
+                // A generic struct: the signature follows the two references
+                // to what it is instantiated with.
+                return """
+                "_\(symbol)":
+                .long \(4 << 16 | 0xC0 | 17)
+                \(Assembly.reference(to: "Module"))
+                \(Assembly.reference(to: "\(symbol)_name"))
+                .long 0, 0, 2, 0, 0
+                .short 1, 2600, 1, 0
+                .byte 0x80, 0, 0, 0
+                "_\(symbol)_name":
+                .asciz "\(symbol)"
+                .p2align 2
+                """
+            }
+        }
+    }
+
+    @Test("Lists on top of one another are read until they come to more than the file", arguments: OverlappingList.allCases)
+    func overlappingLists(list: OverlappingList) throws {
+        // Some 32 KB each, of a file with not much more.
+        let types = (0 ..< 200).map { "Type_\($0)" }
+        let library = try UpgradedLibrary(LegacyMetadataFixture(
+            swift4_2Library: "Overlapping\(list.rawValue)",
+            types: types,
+            records: [Assembly.module("Module", name: "Drawing")] + types.map(list.record) + [OverlappingList.sharedSpace]
+        ))
+        #expect(library.source.skippedRecords.contains { $0.reason.contains("lie on top of one another") })
+        #expect(library.types.count < types.count)
     }
 
     @Test("A list that does not lie in the file fails the whole rewrite", arguments: ["__swift4_types", "__swift4_protos", "__swift4_proto", "__swift4_fieldmd"])

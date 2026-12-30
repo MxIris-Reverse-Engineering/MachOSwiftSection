@@ -38,7 +38,7 @@ struct Swift4_2ProtocolTests {
         #expect(protocols.map(\.protocolFlags.specialProtocolKind) == [SpecialProtocolKind.none, SpecialProtocolKind.none, SpecialProtocolKind.error])
         #expect(try protocols[0].descriptor.parent(in: library.context)?.resolved?.moduleContextDescriptor?.name(in: library.context) == "Drawing")
         #expect(library.source.skippedRecords.isEmpty)
-        #expect(library.source.unrecordedFacts == [.methodOverrides, .associatedTypeConstraints])
+        #expect(library.source.unrecordedFacts == .everySwift4_2File)
         let sectionNames = library.machOFile.sections64.map(\.sectionName)
         #expect(sectionNames.contains("__swift5_protos"))
         #expect(!sectionNames.contains("__swift4_protos"))

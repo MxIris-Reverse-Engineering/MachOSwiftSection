@@ -54,6 +54,31 @@ struct SymbolTableRewriterTests {
         }
     }
 
+    // MARK: - Asking
+
+    @Test("The names at one address come in the order of the table, each once, however many there are")
+    func manyNamesAtOneAddress() throws {
+        let names = (0 ..< 5000).map { "_legacy_fixture_name_\($0)" }
+        let labels = names.map { "\($0):" }.joined(separator: "\n")
+        let machOFile = try LegacyMetadataFixture(
+            name: "ManyNamesLibrary",
+            sections: [
+                .init("__TEXT,__swift4_types", ".long 0"),
+                .init("__TEXT,__swift4_records", ".long 0\n.globl \(names[0])\n\(labels)\n.long 1"),
+            ],
+            compilerABIVersion: 6
+        ).machOFile()
+        let address = try machOFile.symbolAddress(names[0])
+        let image = try LegacyImage(machOFile)
+        let rewriter = SymbolTableRewriter(image: image, skippedRecords: SkippedRecordList(imagePath: machOFile.imagePath))
+        let symbols = try #require(rewriter.symbols(at: [address])[address])
+        // The exported one goes first, and is in the table as well.
+        #expect(symbols.first == SymbolTableRewriter.Symbol(name: names[0], address: address, isExported: true))
+        let localNames = machOFile.symbols.filter { $0.rawValue == address && $0.name != names[0] }.map(\.name)
+        #expect(symbols.dropFirst().map(\.name) == localNames)
+        #expect(Set(symbols.map(\.name)) == Set(names))
+    }
+
     // MARK: - Changes
 
     @Test("A moved record takes its symbols along; every other symbol stays as it is, at its index")

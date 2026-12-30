@@ -7,6 +7,7 @@ import MachOSwiftSection
 @_spi(Support) @testable import SwiftDeclaration
 @_spi(Support) @testable import SwiftIndexing
 @testable import SwiftSectionTestingSupport
+import SwiftSectionFixtureSupport
 import OrderedCollections
 
 /// The declaration model of the `@objc` protocols a Swift module declares
@@ -152,6 +153,16 @@ struct ObjCProtocolDefinitionIndexingTests {
 
     @Test func modelFromTheFile() async throws {
         try await Self.expectModel(in: SwiftDeclaredObjCProtocolsFixture.machOFile(.full))
+    }
+
+    /// A Swift 4.2 compiler begins the symbol the category on another image's
+    /// class is bound to with `$S`.
+    @Test func modelFromAFileNamingClassesAsSwift4_2() async throws {
+        let library = try CompiledFixtureCopies.copyNamingClassesAsSwift4_2(
+            of: SwiftDeclaredObjCProtocolsFixture.libraryURL(.full),
+            inModule: SwiftDeclaredObjCProtocolsFixture.kitModuleName
+        )
+        try await Self.expectModel(in: HostSlice.machOFile(at: library))
     }
 
     @Test func modelFromTheLoadedImage() async throws {
