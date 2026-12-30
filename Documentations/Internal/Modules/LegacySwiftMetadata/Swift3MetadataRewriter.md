@@ -35,7 +35,7 @@ Core Foundation 的类没有描述符，5.x 却在每个有它的遵循的镜像
 
 编译器默认给每个用 Swift 声明的类型写字段表，3.0 起就是这样，普通 app 与 framework 里都有。例外是 10.12 的系统库：它们编译时关掉了反射，一个反射 section 都没有。
 
-- **有 `__swift3_fieldmd`**：按类型名字符串与描述符配对，记录换上新名字后整份重写。协议与 `@objc` 协议的条目也在里面，还有用到的 ObjC 类；C 的结构体与枚举没有。记录头有两种，按编译器版本选：4.0 起 16 字节，与 5.x 相同；3.0、3.1 是 12 字节，没有父类那一格（`Swift3Layout.FieldDescriptor`）。
+- **有 `__swift3_fieldmd`**：按类型名字符串与描述符配对，记录换上新名字后整份重写。协议与 `@objc` 协议的条目也在里面，还有用到的 ObjC 类；C 的结构体与枚举没有。记录头有两种，按编译器版本选：4.0 起 16 字节，与 5.x 相同；3.0、3.1 是 12 字节，没有父类那一格（`Swift3Layout.FieldDescriptor`）。反射用的名字总是写明关联类型属于哪个协议，描述符的名字只在参数遵循几个协议时才写，所以声明在 `extension Box where Content: Sequence, Content.Element == Int` 里的类型两处名字不同：字符串对不上时，再按去掉这些协议之后的树配对（`Swift3Mangling.comparableNode(ofTypeMangledAs:)`）。
 - **没有（10.12 的系统库，其余文件里的 C 类型）**：描述符里有一串字段名，`Swift3FieldRewriter` 据此造字段表，类型由 `Swift3StoredPropertySymbols` 从符号取：先看字段偏移的符号，只有存储属性才有；再看 getter 的符号。getter 可能是 extension 里另一个同名私有属性的，所以查到两个不同类型时算没有。
 - **都没有就留空**，登记 `fieldTypes`，印成 `/* type not recorded */`。10.12.6 的存储属性约一成、10.13.6 约一成六是这样，标准库都不到 3%；C 结构体的成员没有访问器符号，就属于这种。
 - **枚举 case 的负载类型**在没有字段表时只存在于一段代码里，一律没有记录；哪几个 case 有负载是知道的，带负载的排在前面。

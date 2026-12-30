@@ -124,7 +124,7 @@ macOS 10.12 到 10.14.3 的系统框架用 Swift 3.0–4.2 编译，元数据布
 | `Sources/ABI/LegacySwiftMetadata/Emission/ContextEmitter.swift` 等 | 新增 | 写出 5.x 布局的上下文、类型、协议、泛型签名 | 两代转写共用同一套输出 | 2、3 |
 | `Sources/ABI/LegacySwiftMetadata/Swift4_2/*.swift` | 新增 | 读 4.2 的记录：类型、协议、遵循、泛型参数编号、取表函数 | 4.2 的输入端 | 2、3 |
 | `Sources/ABI/LegacySwiftMetadata/Symbols/SymbolTableRewriter.swift` | 新增 | 重写符号表与导出表：描述符新地址、补要求符号 | 按地址找符号要落在新记录上 | 4 |
-| `Sources/Commands/SwiftSectionKit/Inputs/MachOSource.swift` · `loadForSwift(dependencySearchPaths:reportingTo:)` | 修改 | Swift 类请求经它加载，旧布局先转写 | 命令行自动支持 | 5 |
+| `Sources/Commands/SwiftSectionKit/Inputs/MachOSource+LegacySwiftMetadata.swift` · `loadForSwift(dependencySearchPaths:reportingTo:)` | 新增 | Swift 类请求经它加载，旧布局先转写 | 命令行自动支持 | 5 |
 | `Sources/Commands/SwiftSectionKit/Inputs/MachOFile+BuildPlatform.swift` | 新增 | 两个 evolution 请求推断平台时也认 `LC_VERSION_MIN_*` | macOS 10.14 之前的文件没有 `LC_BUILD_VERSION` | 自审 |
 | `Sources/Commands/SwiftSectionKit/Swift/*.swift`、`Members/MembersRequest.swift`、`Relationships/*.swift` | 修改 | 改用上面的入口；依赖推断用原路径 | 同上 | 5 |
 | `Sources/TestSupport/SwiftSectionFixtureSupport/SystemImages.swift` · `ExtractedSystemRoot` | 修改 | 打开旧文件时转写 | 手检套件 `Evolution.ArchivedSystems` 能看到 10.14.3 及更早的 Swift | 5 |
@@ -364,7 +364,7 @@ let machOFile = try MachOSource.file(path: path, architecture: .x86_64).load().u
    - 行为：描述符符号落在新记录上；协议要求有名字；导出状态与原文件一致；成员的函数地址与原文件相同
    - 验收：`interface --emit-export-status` 读转写后的 `libswiftCore` → `Collection` 的要求有名字；抽 20 个成员地址与 `dyld_info -exports` 核对一致
    - 证据：已完成。Ultra 上 `ArchivedSwift4_2SymbolTests` 3 条通过：`libswiftCore` 621 条要求都有名字，53 个镜像的符号与导出逐条不变，抽 20 个函数地址与原文件相同。`interface --emit-export-status` 要等命令行接上，并入 C1
-5. **接进命令行与手检套件** —— `MachOSource.swift`、各 Swift 请求、`SystemImages.swift`
+5. **接进命令行与手检套件** —— `MachOSource+LegacySwiftMetadata.swift`、各 Swift 请求、`SystemImages.swift`
    - 依赖：步骤 4
    - 行为：`dump`、`interface`、`snapshot`、`diff`、`evolution`、`members`、`hierarchy`、`relationships` 直接接受旧文件；诊断里说明已转写；不支持的布局以非零退出码报错；依赖按原文件位置推断；ObjC 类请求不转写
    - 验收：`swift-section interface <10.14.3 的 CoreKnowledge>` → 退出码 0、54 个类型、标准错误里有转写说明；对 iOS 11.4 的 cache → 非零退出码与明确的错误
@@ -452,6 +452,8 @@ C3. **检查点：从 10.12 起连成一条线** —— 依赖：步骤 7、9–
 
 - iOS 10–12.1 的 cache：先把镜像解成单文件就能走同一条路，等有需要再做。
 - Swift 4.1：4.0 与 4.2 之间的小变体，随 iOS 一起做。
+- 层层引用前一层的特制名字（几百个字符、2⁴⁰ 条路径）在 5.x 文件上打印时也会停不下来，是原来就有的；转写这一层已改成按节点去重遍历。
+- 声明在按关联类型加约束的扩展里的类型，3.x 与 4.0 的关联类型记录照字段记录的办法配对。
 - 被剥掉符号的旧框架里遵循的成员名：按见证表槽位和协议要求对应，要跨镜像读协议。
 - 4.2 的重写关系：类的元数据里存着完整的方法槽，落在父类区段又指向本类函数的就是重写，可以由此补回 `override`。
 - 依赖镜像也转写，让静态布局引擎能跨镜像算旧框架的字段偏移：要在 MachOKitExtensions 的依赖定位器上开接口。
@@ -508,6 +510,8 @@ C3. **检查点：从 10.12 起连成一条线** —— 依赖：步骤 7、9–
 | 2026-12-31 | 编译器替 C 类型生成的遵循，靠见证表符号有没有导出来认 | 旧名字写的是 C 模块名，和同名的 Swift 库分不开。拿 10.14.3 写明的答案对回 10.13.6，能对上的 304 条没有例外：手写的 167 条都导出，生成的 137 条都不导出 |
 | 2026-12-31 | 关联类型也列入「没有记录」的信息 | 10.12.6 的 21 个有遵循的文件都没有任何反射段，关联类型无从得知，演进却把 10.13 的 `typealias` 报成新增：标准库 359 条、Foundation 44 条。判据是有遵循而一个反射段都没有；10.13.6 与 10.14.3 没有这样的文件，只缺关联类型段的几个库都带着别的反射段，是真的没有关联类型 |
 | 2026-12-31 | 3.0–3.1 的反射记录也读 | 自审查出。原来以为 4.0 才有反射记录，其实编译器一直默认写，只是 10.12 的系统库关掉了它；第三方 app 的字段类型都在里面，不读就全成了「没有记录」。拿 10.14 beta 1 里用 Swift 3.0.2 编的 `MRT.app` 逐条核对过 |
+| 2026-12-31 | 第三轮自审后修完收工，不退回方案 | 第二、三轮的 10 条发现互不相干，没有共同的根；第三轮两条都只在坏文件上触发。总协调按用户睡前授权代定，用户早上可以改。这一批修改没有再审一轮 |
+| 2026-12-31 | 名字的树按节点去重遍历 | 自审查出。层层引用前一层的特制名字，几百个字符就有 2⁴⁰ 条路径，打开文件时停不下来；同一类名字在 5.x 文件上打印时也会这样，记作后续项 |
 | 2026-12-31 | 判断有没有反射记录时不看 `typeref` | 自审查出。4.2 把约束和被扩展类型的名字也放进这个 section，关掉反射的文件照样有它，会被当成「没有关联类型」。三个旧系统的 111 个文件都不受影响 |
 | 2026-12-31 | 标准库 `Dictionary`、`Set`、`Range`、`ClosedRange` 自己的约束写成固定的小表 | 别的镜像扩展它们时，镜像里没有它们的遵循，无从知道自己的约束。这四个的约束从 3.0 到 4.0 没有变过，第三方 app 里扩展它们很常见 |
 | 2026-12-31 | `T!` 改写成 `Optional<T>`，不作为比较时的例外 | 自审查出。4.2 起同一个声明就是这样写（SE-0054），系统库里只有几处，带 `@IBOutlet var x: NSView!` 的第三方 app 会成片报成修改 |

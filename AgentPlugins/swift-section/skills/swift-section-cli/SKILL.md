@@ -665,7 +665,7 @@ swift-section relationships NSControl --uses-system-dyld-shared-cache -n AppKit 
   declared with. For an Objective-C protocol use `--recursive` and read the refining protocols as well.
 - A struct or enum has neither relationship; the block says so and the exit status is 0. In the JSON
   look at `type.kind`: its `nodes` are empty as they are for a class without subclasses.
-- There is no `--dependency-search-path` here: no dependency is read. Every image searched is indexed
+- There is no `--dependency-search-path` here: the answer takes nothing from a dependency (a warning that opening a Swift 4.2 file missed one for a constraint can be ignored). Every image searched is indexed
   in full, one at a time, so each costs what it costs `hierarchy` (§10).
 
 ## 12. `members`, and `interface --type`

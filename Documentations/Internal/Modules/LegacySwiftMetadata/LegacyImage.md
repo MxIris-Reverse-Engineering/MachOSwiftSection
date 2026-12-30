@@ -65,5 +65,5 @@
 |---|---|
 | `LegacyImageTests` | 读写、引用的标志位、追加的对齐、累计读取上限、越界 |
 | `UpgradingSwiftMetadataTests` | UUID 派生与补写、来源信息、只在内存里、fat 文件只转写要的那个 slice |
-| `SymbolTableRewriterTests`、`ExportTrieTests` | 搬家、改名、下标不变、坏表原样保留、几千个符号共用一个兆字节长的名字只读一次 |
+| `SymbolTableRewriterTests`、`ExportTrieTests` | 搬家、下标不变、坏表原样保留、几千个符号共用一个兆字节长的名字只读一次 |
 | `InstalledLegacyDependencyTests` | 系统根目录的推断、符号链接、Mac Catalyst、点名的搜索路径 |

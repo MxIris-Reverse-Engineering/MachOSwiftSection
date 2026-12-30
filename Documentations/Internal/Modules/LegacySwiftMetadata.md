@@ -124,6 +124,7 @@ LegacySwiftMetadata 让本库读得了 Swift 5.0 之前的编译器写的文件�
 **读不出来，或读错了**
 
 - **4.2 的 `override` 印不出来，重写的 `class func` 印成 `static func`。** 4.2 没有 override table，`class` 关键字又靠方法描述符判断。类的元数据里其实有完整的方法槽，落在父类区段又指向本类函数的就是重写，可以由此推出，但没有做。影响所有有父类的类；重写 Objective-C 方法的不受影响，那由 ObjC 方法表回答。
+- **声明在按关联类型加约束的扩展里的类型，3.x 与 4.0 的关联类型记录对不上它的遵循。** 反射用的名字写全了关联类型属于哪个协议，描述符的名字没有。字段记录按去掉协议后的名字配对，关联类型记录没有这样做，这样的遵循不印 `typealias`。
 - **恰好有 `wrappedValue` 成员的类型会被当成 property wrapper。** 印属性时，`PropertyWrapperTypeCatalog` 只看有没有这个访问器，而 property wrapper 是 Swift 5.1 才有的。只影响碰巧用了这个名字的类型，`var _x: T` 可能印成 `@T var x`。
 - **3.0–4.0 的 `interface` 把每个闭包参数都印成 `@escaping`。** 旧名字里能逃逸与不能逃逸的闭包写法相同，读出来一律是能逃逸的。比较时忽略这一点，印出来的声明没有改。
 - **3.0–4.0 的 `let` 与 `var` 是推断的，会有少量印错。** 哪种记录都没写，只能看有没有 setter：有 getter 而没有 setter 的当 `let`，两者都没有符号的当 `var`。只影响打印，比较不看这一项。
@@ -135,6 +136,9 @@ LegacySwiftMetadata 让本库读得了 Swift 5.0 之前的编译器写的文件�
 **会在演进里报出假变化**
 
 - **10.13 的三个 `@objc` 枚举的 case 显示成被删。** 4.0 给它们写了字段表（105、52、4 个 case），10.14 起编译器不再写。10.14 那一步因此多出约 161 条 case 被删；真正的枚举没有变。
+- **Swift 3 的函数只收一个没有标签的元组时，读成收几个参数。** `func f(_ size: (width: Int, height: Int))` 与 `func f(width: Int, height: Int)` 在 3.x 里是同一个名字，印出来的标签是错的，跨到 4.0 起报成一删一增。系统库里没有找到这样的成员。
+- **Swift 3 里同时限于类又遵循一个协议的参数，它的关联类型名多带着协议。** 3.x 把 `AnyObject` 也算成协议，协议多于一个就把协议名写进关联类型；4.0 起不写。`func f<T: AnyObject & Sequence>(_: T.Iterator)` 因此报成一删一增。10.12.6 的系统库里没有这种组合。
+- **坏文件里读不出的协议继承关系会显示成被删。** 4.2 的协议继承了一个记录坏掉的协议时，只写一条跳过的记录，不登记成「没有记录」。
 - **闭包收一个元组还是收几个参数，3.0–4.0 的写法分不清。** 到 4.2 分得清了，这样的成员报成一删一增。三个系统库里只有一对（`Dictionary.filter`）。
 - **Swift 3 早期编译器把闭包参数的标签写进名字，成员报成一删一增。** 10.12.6 写 `initialValue: (buffer: AnyObject, capacity: …) -> A`，4.0 起不写标签。带着标签，分不清是几个参数还是一个带标签的元组，所以照留。标准库 1 对、Foundation 2 对。
 - **扩展的约束能由类型或协议的约束推出时，成员报成一删一增。** 这种约束 4.2 起省略，旧名字里照写；要推导就得知道协议的 `where` 子句，旧文件里没有。`libswiftCore` 与 `libswiftFoundation` 各几对，例如 `_ErrorCodeProtocol` 与 `_BridgedStoredNSError`。
@@ -180,7 +184,7 @@ LegacySwiftMetadata 让本库读得了 Swift 5.0 之前的编译器写的文件�
 
 `Tests/LegacySwiftMetadataTests/`，分两类：
 
-- **现编样本**，任何机器都跑：`SwiftMetadataLayoutVersionTests`（认布局）、`UpgradingSwiftMetadataTests`（入口的契约、UUID、各种错误）、`LegacyImageTests`、`SymbolTableRewriterTests`、`ExportTrieTests`；4.2 的 `Swift4_2TypeTests`、`Swift4_2GenericTests`、`Swift4_2ProtocolTests`、`Swift4_2ConformanceTests`、`Swift4_2PrivateTypeTests`、`Swift4_2SymbolTests`、`Swift4_2RetroactiveConformanceTests`、`Swift4_2DamagedRecordTests`；3.0–4.0 的 `Swift3TypeTests`、`Swift3FieldTests`、`Swift3ProtocolTests`、`Swift3ConformanceTests`、`Swift3ConformanceNameTests`、`Swift3ImportedTypeTests`、`OldManglingNormalizerTests`；打印与快照 `UnrecordedFactPrintingTests`、`UnrecordedFactsSnapshotTests`、`ClosureComparisonTests`。
+- **现编样本**，任何机器都跑：`SwiftMetadataLayoutVersionTests`（认布局）、`UpgradingSwiftMetadataTests`（入口的契约、UUID、各种错误）、`LegacyImageTests`、`SymbolTableRewriterTests`、`ExportTrieTests`；4.2 的 `Swift4_2TypeTests`、`Swift4_2GenericTests`、`Swift4_2ProtocolTests`、`Swift4_2ConformanceTests`、`Swift4_2PrivateTypeTests`、`Swift4_2SymbolTests`、`Swift4_2RetroactiveConformanceTests`、`Swift4_2DamagedRecordTests`；3.0–4.0 的 `Swift3TypeTests`、`Swift3FieldTests`、`Swift3ReflectionTests`、`Swift3ProtocolTests`、`Swift3ConformanceTests`、`Swift3ConformanceNameTests`、`Swift3ImportedTypeTests`、`Swift3ManglingTests`、`OldManglingNormalizerTests`、`LazyPropertyTests`；打印与快照 `UnrecordedFactPrintingTests`、`UnrecordedFactsSnapshotTests`、`ClosureComparisonTests`。
 - **归档的真实系统**，名字以 `Archived` 开头的套件，只有存着归档的机器跑。
 
 命令这一层在 `SwiftSectionKitTests` 的 `LegacySwiftMetadataRequestTests`、`LegacyClassMemberRequestTests`、`LegacyFieldRequestTests` 与 `SwiftSectionCommandTests` 的 `LegacySwiftMetadataCommandTests`；比较规则在 `SwiftDiffingTests` 的 `ABIUnrecordedFactsTests.swift`。

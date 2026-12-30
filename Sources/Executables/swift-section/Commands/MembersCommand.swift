@@ -28,8 +28,10 @@ struct MembersCommand: AsyncParsableCommand {
     @Argument(help: "The name of the type.")
     var typeName: String
 
-    // Not `MachOOptionGroup`: no dependency is read, so its
-    // `--dependency-search-path` would do nothing here.
+    // Not `MachOOptionGroup`: the answer takes nothing from a dependency, so its
+    // `--dependency-search-path` would change nothing here. Opening a file of
+    // Swift 4.2 looks for its dependencies where its own place on disk implies,
+    // and a warning about a constraint it did not find is about no part of this.
     @OptionGroup var machOOptions: ObjCMachOOptionGroup
 
     @Option(name: .customLong("member"), help: "List only the members whose name contains this text, ignoring case. A Swift function's name includes its parameter labels, as in init(rootView:); an Objective-C method's is its selector.")
