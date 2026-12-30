@@ -42,7 +42,8 @@ struct ArchivedSwift3ReflectionTests {
         var fieldCount = 0
         for type in library.types {
             let typeName = try library.name(of: type)
-            guard !typeName.hasPrefix("__C.") else { continue }
+            // `NSRegularExpression.Options` is in an extension of the class.
+            guard !typeName.hasPrefix("__C."), !typeName.hasPrefix("(extension in __C):") else { continue }
             let records = try type.typeContextDescriptorWrapper.typeContextDescriptor.fieldDescriptor(in: library.context).records(in: library.context)
             let typedFieldCount = try records.count { try !$0.mangledTypeName(in: library.context).isEmpty }
             let expectedTypedFieldCount = switch type {
