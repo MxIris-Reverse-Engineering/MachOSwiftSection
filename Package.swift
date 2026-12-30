@@ -586,6 +586,19 @@ extension Target {
         path: "Sources/ABI/MachOSwiftSection",
     )
 
+    /// Rewrites a file whose Swift metadata is in the layout of Swift 3.0
+    /// through 4.2 as one in the Swift 5 layout, which is the only one
+    /// `MachOSwiftSection` reads (evolution proposal `legacy-swift-metadata`).
+    static let LegacySwiftMetadata = Target.target(
+        name: "LegacySwiftMetadata",
+        dependencies: [
+            .product(.MachOKit),
+            .product(.MachOBase),
+            .product(name: "FoundationToolbox", package: "FrameworkToolbox"),
+        ],
+        path: "Sources/ABI/LegacySwiftMetadata",
+    )
+
     /// Token-template transformers for rendered output — the `Transformer`
     /// namespace RuntimeViewer's settings UI edits (Swift comment token
     /// templates with presets). Lives at the bottom of the graph (no
@@ -1195,6 +1208,16 @@ extension Target {
         swiftSettings: testSettings,
     )
 
+    static let LegacySwiftMetadataTests = Target.testTarget(
+        name: "LegacySwiftMetadataTests",
+        dependencies: [
+            .target(.LegacySwiftMetadata),
+            .target(.SwiftSectionFixtureSupport),
+            .product(.MachOKit),
+            .product(.MachOBase),
+        ],
+        swiftSettings: testSettings,
+    )
 
     static let SwiftOutputTransformerTests = Target.testTarget(
         name: "SwiftOutputTransformerTests",
@@ -1568,6 +1591,7 @@ let package = Package(
     platforms: [.macOS(.v10_15), .iOS(.v13), .tvOS(.v13), .watchOS(.v6), .visionOS(.v1)],
     products: [
         .library(.MachOSwiftSection),
+        .library(.LegacySwiftMetadata),
         // The ABI model does not re-export the symbol index (evolution
         // proposal `self-contained-abi-layer`), so a downstream target that
         // uses `SwiftSymbolIndexStore` / `DemangledSymbol` depends on
@@ -1603,6 +1627,7 @@ let package = Package(
         .SwiftSymbolsRegistration,
         .MachOSwiftSectionC,
         .MachOSwiftSection,
+        .LegacySwiftMetadata,
         .SwiftInspection,
         .SwiftObjCInterop,
         .SwiftLayout,
@@ -1632,6 +1657,7 @@ let package = Package(
         // Testing
         .SwiftSymbolsTests,
         .MachOSwiftSectionTests,
+        .LegacySwiftMetadataTests,
         .SwiftInspectionTests,
         .SwiftObjCInteropTests,
         .SwiftOutputTransformerTests,

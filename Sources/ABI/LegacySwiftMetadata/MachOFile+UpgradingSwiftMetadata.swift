@@ -1,0 +1,120 @@
+import Foundation
+import MachOBase
+import MachOKit
+
+/// Facts an old layout has no place for. A reader that finds one missing
+/// must not take it for absent from the source.
+public struct UnrecordedSwiftFacts: OptionSet, Sendable, Hashable, Codable {
+    public let rawValue: UInt8
+
+    public init(rawValue: UInt8) {
+        self.rawValue = rawValue
+    }
+
+    /// Which methods override one of a superclass.
+    public static let methodOverrides = Self(rawValue: 1 << 0)
+    /// The members a conformance is implemented by.
+    public static let conformanceWitnesses = Self(rawValue: 1 << 1)
+    /// The `where` clauses of generic types; only their number is known.
+    public static let genericRequirements = Self(rawValue: 1 << 2)
+    /// The types of some stored properties.
+    public static let fieldTypes = Self(rawValue: 1 << 3)
+    /// The requirements of protocols.
+    public static let protocolRequirements = Self(rawValue: 1 << 4)
+}
+
+/// Where a file with upgraded Swift metadata came from.
+public struct UpgradedSwiftMetadataSource: Sendable, Hashable {
+    /// The file that was opened, not the rewritten copy. A file opened from
+    /// bytes in memory has none, and its `imagePath` stands in.
+    public let url: URL
+    public let layoutVersion: SwiftMetadataLayoutVersion
+    public let unrecordedFacts: UnrecordedSwiftFacts
+}
+
+public enum SwiftMetadataUpgradeError: Error, LocalizedError, Sendable, Equatable {
+    /// The metadata is in a layout nothing here reads.
+    case unsupportedLayout(SwiftMetadataLayoutVersion)
+    /// The metadata is in a layout from before Swift 4.2, and the file does
+    /// not record which.
+    case undeterminedLayout
+    /// Only x86_64 files are rewritten.
+    case unsupportedArchitecture(CPUType)
+    /// An image inside a dyld shared cache cannot be rewritten on its own.
+    case insideDyldSharedCache(imagePath: String)
+    /// The file is damaged. `section` names the section, segment or load
+    /// command the record at `address` belongs to.
+    case malformedRecord(section: String, address: UInt64)
+
+    public var errorDescription: String? {
+        switch self {
+        case .unsupportedLayout(let layoutVersion):
+            "The Swift metadata is in the layout of \(layoutVersion.releasesDescription), which is not supported."
+        case .undeterminedLayout:
+            "The Swift metadata is in a layout from before Swift 4.2, and the file does not record which compiler wrote it."
+        case .unsupportedArchitecture(let cpuType):
+            "The Swift metadata is in a layout from before Swift 5.0, which is only supported for x86_64, not \(cpuType)."
+        case .insideDyldSharedCache(let imagePath):
+            "The Swift metadata of '\(imagePath)' is in a layout from before Swift 5.0, which is not supported inside a dyld shared cache."
+        case .malformedRecord(let section, let address):
+            "The Swift metadata cannot be upgraded: the record at 0x\(String(address, radix: 16)) of \(section) is malformed."
+        }
+    }
+}
+
+extension MachOFile {
+    /// The layout of this file's Swift metadata, or `nil` when it has none.
+    ///
+    /// Throws ``SwiftMetadataUpgradeError/undeterminedLayout`` when there is
+    /// metadata and the file does not say which of the oldest layouts it is in.
+    public var swiftMetadataLayoutVersion: SwiftMetadataLayoutVersion? {
+        get throws {
+            try SwiftMetadataLayoutVersion.detected(in: self)
+        }
+    }
+
+    /// This file with its Swift metadata in the Swift 5 layout: the file
+    /// itself when it already is or has none, a rewritten copy otherwise.
+    ///
+    /// The copy keeps the code and data where they are, so every function has
+    /// the address it has in this file, and carries a `LC_UUID` of its own, so
+    /// that nothing cached for one is taken for the other. It is in memory only:
+    /// its `url` is `nil`, and ``upgradedSwiftMetadataSource`` has the
+    /// original's.
+    public func upgradingSwiftMetadata() throws -> MachOFile {
+        guard upgradedSwiftMetadataSource == nil, let layoutVersion = try swiftMetadataLayoutVersion, layoutVersion != .v5_0 else {
+            return self
+        }
+        guard !isLoadedFromDyldCache else {
+            throw SwiftMetadataUpgradeError.insideDyldSharedCache(imagePath: imagePath)
+        }
+        guard let rewriterType = layoutVersion.rewriterType else {
+            throw SwiftMetadataUpgradeError.unsupportedLayout(layoutVersion)
+        }
+        guard header.cpuType == .x86_64 else {
+            throw SwiftMetadataUpgradeError.unsupportedArchitecture(header.cpuType ?? .any)
+        }
+
+        do {
+            let image = try LegacyImage(self)
+            let unrecordedFacts = try rewriterType.init(image: image).rewrite()
+            let upgradedFile = try image.makeMachOFile()
+            UpgradedSwiftMetadataSourceStore.setSource(
+                UpgradedSwiftMetadataSource(
+                    url: url ?? URL(fileURLWithPath: imagePath),
+                    layoutVersion: layoutVersion,
+                    unrecordedFacts: unrecordedFacts
+                ),
+                of: upgradedFile
+            )
+            return upgradedFile
+        } catch let error as LegacyImageError {
+            throw error.upgradeError
+        }
+    }
+
+    /// The file this one was rewritten from, or `nil` for a file as opened.
+    public var upgradedSwiftMetadataSource: UpgradedSwiftMetadataSource? {
+        UpgradedSwiftMetadataSourceStore.source(of: self)
+    }
+}

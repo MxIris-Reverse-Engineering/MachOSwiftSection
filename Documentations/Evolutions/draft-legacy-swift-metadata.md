@@ -1,6 +1,6 @@
 # Draft - 读取 Swift 3.0–4.2 的元数据：打开旧文件时转写成 5.x 布局
 
-- **状态**: Accepted
+- **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2026-12-30
 - **最后更新**: 2026-12-30
@@ -65,7 +65,8 @@ macOS 10.12 到 10.14.3 的系统框架用 Swift 3.0–4.2 编译，元数据布
 - **不靠符号也能找全类型**：从遵循记录和类型列表出发，10.12.6 的 `libswiftCore` 能找到 252 个里的 250 个，10.13.6 是 367 个里的 365 个。
 - **协议描述符里的长度字段不可信**：4.2 的记录实际 88 字节，字段里写的是 72。
 - **demangler 不用改**：swift-demangling 已支持 `_T`、`_T0`、`$S`。但 3.x 的符号解出来的树不同：参数标签写在参数元组里（`TupleElementName`），4.0 起单独成 `LabelList`，直接拿来当比较的键会对不上。
-- **缓存按安装路径加 UUID 认文件**（`MachORepresentableWithCache.swift:114` 的 `.uuidFile(path:uuid:)`）：转写结果如果沿用原 UUID，会和原文件共用符号索引等缓存。
+- **缓存按安装路径加 UUID 认文件**（`MachORepresentableWithCache.swift:114` 的 `.uuidFile(path:uuid:)`）：转写结果如果沿用原 UUID，会和原文件共用符号索引等缓存。没有 `LC_UUID` 的文件只按路径认，转写时要补一条。
+- **MachOKit 能从内存打开文件**：0.57.100 起有 `MachOFile(data:imagePath:)`，`url` 是可选的。
 - **ObjC 镜像信息带着编译器代次**：`__objc_imageinfo` 的 Swift 版本字节，3.0 是 4，4.0 是 5，4.1 与 4.2 是 6，5.0 起是 7。
 
 ### 小实验
@@ -73,7 +74,7 @@ macOS 10.12 到 10.14.3 的系统框架用 Swift 3.0–4.2 编译，元数据布
 - **小实验：旧元数据整体转写成 5.x 布局后，现有代码能不能不改就读** —— 做法：写了一个约 680 行的 Python 原型，把 4.2 的元数据转写成 5.x 布局、追加在文件末尾，再用 0.30.0 的 CLI 读；结论：**能**。证据：10.14.3 的 CoreKnowledge 从 0 个类型变成 54 个类型、11 个协议、0 失败，与 10.14.4 数量相同，62 个存储字段逐条一致；Tea 758 个类型、266 个协议，`libswiftCore` 326 个类型、104 个协议，`libswiftFoundation` 110 个类型，都是 0 失败。每个文件转写不到 0.1 秒，只增加 6–68 KB。原型留在公司那台 `/Volumes/DerivedData/Agents.noindex/claude/Probes/LegacySwiftMetadata/`。
 - 实验暴露的问题，都已写进方案：
   - 没有重写表，现有的 `final` 推断把 `override func` 误标成 `final func`。
-  - 遵循的内容是空的。4.2 有 886 条记录（CoreKnowledge 52、Tea 550、`libswiftCore` 284）只给取表函数，但函数开头固定是一条取地址指令，指向的记录里就有见证表。
+  - 遵循的内容是空的。4.2 有 886 条记录（CoreKnowledge 52、Tea 550、`libswiftCore` 284）只给取表函数，而从函数开头的指令能找到见证表：查了 10.14.3 的 50 个镜像，6,932 个取表函数只有三种写法，全部找得到，见证表的第一个字都正好是对应的遵循描述符。
   - 协议要求没有名字：5.x 靠要求自己的 `Tq` 符号命名，4.2 只有派发函数的 `Tj` 符号，两者只差后缀。
   - 剩下两处类型头差异：`Value` 协议在 4.2 里没有记录 `where Self.Datatype: SQLBinding`；`mainInstance()` 的 `override`。
 
@@ -85,7 +86,7 @@ macOS 10.12 到 10.14.3 的系统框架用 Swift 3.0–4.2 编译，元数据布
 
 - **只补有依据的内容。** 旧文件里能推出来的就补（父上下文从 mangled name 推，见证表从取表函数推，10.12 的字段类型从符号推）；推不出来的留空，并登记「这个文件没有记录哪几类信息」。
 - **函数地址不变。** 代码没有移动，`Address` 注释照旧是原文件的地址；只有描述符自己的地址落在追加的区域里。
-- **转写结果是临时文件**，打开后立刻从磁盘删掉（映射仍然有效），带一个由原 UUID 派生的新 UUID。
+- **转写结果只在内存里**，不写磁盘，沿用原文件的安装路径，带一个由原 UUID 派生的新 UUID。
 - **依赖照原位置找。** 依赖查找按文件所在目录推断系统根目录，转写结果记着原文件路径，推断用原路径。
 - **读不了就报错。** Swift 2.x 及更早、4.1、dyld shared cache 里的旧镜像、x86_64 以外的旧文件，明确报「不支持这种布局」，不再返回空结果。
 - **命令行自动转写，不加开关**，在诊断输出里说一句「这个文件是 Swift 4.2 的布局，已转写后读取」。
@@ -112,7 +113,7 @@ macOS 10.12 到 10.14.3 的系统框架用 Swift 3.0–4.2 编译，元数据布
 | `Package.swift` · `LegacySwiftMetadata` | 修改 | 新增 target、library product 与测试 target | 转写自成一个模块 | 1 |
 | `Sources/ABI/LegacySwiftMetadata/SwiftMetadataLayoutVersion.swift` | 新增 | 布局代次与识别 | 决定要不要转写、怎么转写 | 1 |
 | `Sources/ABI/LegacySwiftMetadata/MachOFile+UpgradingSwiftMetadata.swift` | 新增 | 公开入口、来源信息、错误类型 | 使用方唯一要知道的接口 | 1 |
-| `Sources/ABI/LegacySwiftMetadata/Image/LegacyImage.swift` | 新增 | 按地址读写、追加区域、绑定表、section 改名、新 UUID、写文件 | 各代转写共用的底座 | 1 |
+| `Sources/ABI/LegacySwiftMetadata/Image/LegacyImage.swift` | 新增 | 按地址读写、追加区域、绑定表、section 改名、新 UUID、从内存打开 | 各代转写共用的底座 | 1 |
 | `Sources/ABI/LegacySwiftMetadata/Emission/ContextEmitter.swift` 等 | 新增 | 写出 5.x 布局的上下文、类型、协议、泛型签名 | 两代转写共用同一套输出 | 2、3 |
 | `Sources/ABI/LegacySwiftMetadata/Swift4_2/*.swift` | 新增 | 读 4.2 的记录：类型、协议、遵循、泛型参数编号、取表函数 | 4.2 的输入端 | 2、3 |
 | `Sources/ABI/LegacySwiftMetadata/Symbols/SymbolTableRewriter.swift` | 新增 | 重写符号表与导出表：描述符新地址、补要求符号 | 按地址找符号要落在新记录上 | 4 |
@@ -150,7 +151,7 @@ macOS 10.12 到 10.14.3 的系统框架用 Swift 3.0–4.2 编译，元数据布
 
 + LegacySwiftMetadata                      depends on MachOSwiftSection, Demangling
 +   SwiftMetadataLayoutVersion             which layout is this file in
-+   LegacyImage                            read, patch, append, new UUID, write
++   LegacyImage                            read, patch, append, new UUID, open
 +   Swift3/     (3.0-4.0 records)  --+
 +   Swift4_2/   (4.2 records)      --+-->  Emission/  (5.x records)
 +   Symbols/    symbol table, export trie, 3.x name normalization
@@ -169,7 +170,7 @@ old file                                   rewritten file
 +-----------------------+                  |   symbols, exports    |  |
                                            |   + 5.x records    <--+--+
                                            +-----------------------+
-        open --> unlink from disk --> hand the MachOFile to the caller
+        opened from memory, never on disk --> hand the MachOFile to the caller
 ```
 
 ## 界面原型图
@@ -220,10 +221,23 @@ public struct UpgradedSwiftMetadataSource: Sendable, Hashable {
     public let url: URL
     public let layoutVersion: SwiftMetadataLayoutVersion
     public let unrecordedFacts: UnrecordedSwiftFacts
+    /// The records left out of the rewritten file because they cannot be read.
+    public let skippedRecords: [SkippedSwiftMetadataRecord]
+}
+
+/// One record of the old metadata that is not in the rewritten file.
+public struct SkippedSwiftMetadataRecord: Sendable, Hashable, CustomStringConvertible {
+    /// The section whose list leads to the record.
+    public let section: String
+    /// The record's unslid address.
+    public let address: UInt64
+    /// What is wrong with it.
+    public let reason: String
 }
 
 public enum SwiftMetadataUpgradeError: Error, LocalizedError, Sendable, Equatable {
     case unsupportedLayout(SwiftMetadataLayoutVersion)
+    case undeterminedLayout
     case unsupportedArchitecture(CPUType)
     case insideDyldSharedCache(imagePath: String)
     case malformedRecord(section: String, address: UInt64)
@@ -231,7 +245,7 @@ public enum SwiftMetadataUpgradeError: Error, LocalizedError, Sendable, Equatabl
 
 extension MachOFile {
     /// The layout of this file's Swift metadata, or `nil` when it has none.
-    public var swiftMetadataLayoutVersion: SwiftMetadataLayoutVersion? { get }
+    public var swiftMetadataLayoutVersion: SwiftMetadataLayoutVersion? { get throws }
 
     /// This file with its Swift metadata in the Swift 5 layout: the file
     /// itself when it already is, a rewritten copy otherwise.
@@ -248,11 +262,11 @@ extension MachOFile {
 let machOFile = try MachOSource.file(path: path, architecture: .x86_64).load().upgradingSwiftMetadata()
 ```
 
-**识别**：有 `__swift5_*` 是 `v5_0`，有 `__swift4_*` 是 `v4_2`。只有 `__swift2_*`、`__swift3_*` 时看 `__objc_imageinfo` 的版本字节：4、5 是 `v3_0`，6 是 `v4_1`，3 及以下是 `v1_0`；没有这条信息时按 `unsupportedLayout` 报错，不猜。
+**识别**：有 `__swift5_*` 是 `v5_0`，有 `__swift4_*` 是 `v4_2`。只有 `__swift2_*`、`__swift3_*` 时看 `__objc_imageinfo` 的版本字节：4、5 是 `v3_0`，6 是 `v4_1`，3 及以下是 `v1_0`；没有这条信息时报 `undeterminedLayout`，不猜；`nil` 只表示没有 Swift 元数据。
 
 **来源信息**挂在 MachOKit 的 `fileHandleIdentity` 上，同一次打开得到的所有实例都查得到。
 
-**追加区域**放在 `__LINKEDIT` 末尾，只改它的 `filesize` 与 `vmsize`，不需要新的 load command。旧文件里没有对应 section 的列表（3.0 的协议列表）借用转写后不再使用的 section 头。
+**追加区域**放在 `__LINKEDIT` 末尾，只改它的 `filesize` 与 `vmsize`，不需要新的 load command。起点要避开 `__DATA` 零填充区的地址：dylib 的 `__TEXT` 在 0 时，文件偏移会正好等于那些变量的地址，MachOKitExtensions 会按变量换算，追加记录里的相对引用就全部算错。旧文件里没有对应 section 的列表（3.0 的协议列表）借用转写后不再使用的 section 头。
 
 **4.2 的转写**（原型已验证）：
 
@@ -261,7 +275,7 @@ let machOFile = try MachOSource.file(path: path, architecture: .x86_64).load().u
 - 父类优先用字段表里的完整写法（泛型父类只有这里带参数），没有字段表时由引用合成。
 - 泛型参数编号按各层累计参数个数换算成 `x`、`q_`、`qd__`；带关联类型路径的，名字取自对应协议的关联类型列表，协议在别的镜像时到同一系统根目录下读，读不到就丢掉这条约束并上报。
 - 协议要求的种类编号 5、6、7 顺延为 6、7、8；继承的协议写成签名里的约束；只在没有继承 ObjC 协议时补 `AnyObject`。
-- 只给取表函数的遵循，解码函数开头的 `lea rdi, [rip + disp32]`，从指向的记录里取见证表；认不出这种写法就留空并登记 `conformanceWitnesses`。
+- 只给取表函数的遵循，按函数开头的三种写法找见证表：`lea rdi, [rip + disp32]` 指向记录，记录里 `+8` 的相对引用是见证表；带参数的函数在它前面多 `mov rax, rsi`、`mov rcx, rdi` 两条；`lea rax, [rip + disp32]` 加返回的，指向的就是见证表。见证表的第一个字必须是这条遵循的描述符，否则按认不出处理：留空并登记 `conformanceWitnesses`。
 - 类型列表去重。
 
 **3.0–4.0 的转写**：
@@ -297,9 +311,9 @@ let machOFile = try MachOSource.file(path: path, architecture: .x86_64).load().u
 
 1. **识别布局，搭好转写的底座** —— `Package.swift`、`SwiftMetadataLayoutVersion.swift`、`MachOFile+UpgradingSwiftMetadata.swift`、`LegacyImage.swift`
    - 依赖：无
-   - 行为：5.x 的文件原样返回；没有 Swift 的文件代次为 `nil`；Swift 2.x、4.1、cache 里的旧镜像、非 x86_64 的旧文件各报对应的错误；转写结果的 UUID 与原文件不同；打开后磁盘上不留临时文件
+   - 行为：5.x 的文件原样返回；没有 Swift 的文件代次为 `nil`；Swift 2.x、4.1、cache 里的旧镜像、非 x86_64 的旧文件各报对应的错误；转写结果的 UUID 与原文件不同；转写结果没有 `url`，路径与原文件相同
    - 验收：对 10.12.6、10.13.6、10.14.3、10.14.4、10.15.7 的 `libswiftCore` 打印代次 → 依次为 `v3_0`、`v3_0`、`v4_2`、`v5_0`、`v5_0`
-   - 证据：（实现时填）
+   - 证据：待验证
 2. **4.2 的上下文与类型** —— `Emission/`、`Swift4_2/` 的类型部分
    - 依赖：步骤 1
    - 行为：结构体、枚举、类的名字、父上下文、字段、父类、方法表读得出；C 导入类型只出现一次；泛型参数与 `where` 子句正确，嵌套泛型的层级不错位；C typedef 印成类型别名
@@ -394,3 +408,7 @@ C3. **检查点：从 10.12 起连成一条线** —— 依赖：步骤 7、9–
 | 2026-12-30 | 没有记录的信息单独登记，不印成「没有」 | 否则旧格式的缺口会在演进里变成大批假变化 |
 | 2026-12-30 | 用户批准，开始实现 | 12 步全部做；第 5 步要改的 `SystemImages.swift` 已随 `next` 推送 |
 | 2026-12-30 | 可选工序：每步交给 subagent、第 9–11 步同时做、带验收 | 一个会话装不下 12 步；这三步互不依赖 |
+| 2026-12-30 | 认不出布局代次时另报 `undeterminedLayout`，识别属性改为可抛错 | `unsupportedLayout` 要带代次，而这时恰恰不知道代次；`nil` 只留一种含义 |
+| 2026-12-30 | 取表函数按三种写法解码，并核对见证表的第一个字 | 标准库与带参数的函数写法不同；核对描述符能挡住误认 |
+| 2026-12-30 | 转写结果从内存打开，不落临时文件 | MachOKit 已支持；不用管清理，主可执行文件也保得住原路径 |
+| 2026-12-30 | 单条记录坏了只丢这一条，登记在来源信息的 `skippedRecords` 里；列表或文件结构坏了才整体报错 | 与库里「一个定义出错只丢它自己」的约定一致，命令行要能说出丢了什么 |

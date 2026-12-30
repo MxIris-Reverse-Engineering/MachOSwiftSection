@@ -180,7 +180,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <p class="eyebrow"><span class="crumb">MachOSwiftSection</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
   <h1><span class="proposal-number">Draft</span> 读取 Swift 3.0–4.2 的元数据：打开旧文件时转写成 5.x 布局</h1>
   <dl class="meta">
-    <div><dt>状态</dt><dd><span class="status status-accepted">Accepted</span></dd></div>
+    <div><dt>状态</dt><dd><span class="status status-in-progress">In Progress</span></dd></div>
     <div><dt>最后更新</dt><dd>2026-12-30</dd></div>
     <div><dt>项目类型</dt><dd>库</dd></div>
     <div><dt>原文</dt><dd><code>draft-legacy-swift-metadata.md</code></dd></div>
@@ -244,7 +244,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <ul>
     <li><strong>只补有依据的内容。</strong>能推出来的就补，推不出来的留空，并登记「这个文件没有记录哪几类信息」。</li>
     <li><strong>函数地址不变。</strong>只有描述符自己的地址落在追加的区域里。</li>
-    <li><strong>转写结果是临时文件</strong>，打开后立刻从磁盘删掉，带一个由原 UUID 派生的新 UUID。</li>
+    <li><strong>转写结果只在内存里</strong>，不写磁盘，沿用原文件的安装路径，带一个由原 UUID 派生的新 UUID。</li>
     <li><strong>依赖照原位置找。</strong>推断系统根目录时用原文件路径。</li>
     <li><strong>读不了就报错。</strong>Swift 2.x 及更早、4.1、dyld shared cache 里的旧镜像、x86_64 以外的旧文件，不再返回空结果。</li>
     <li><strong>命令行自动转写，不加开关</strong>，在诊断输出里说一句。</li>
@@ -281,7 +281,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <rect class="group" x="10" y="140" width="640" height="250" rx="10"/>
     <text class="group-label" x="22" y="160">LegacySwiftMetadata (new module)</text>
     <rect class="box-added" x="30" y="174" width="290" height="46" rx="6"/><text x="42" y="193">SwiftMetadataLayoutVersion</text><text class="caption" x="42" y="210">v3_0 · v4_2 · v5_0, or unsupported</text>
-    <rect class="box-added" x="340" y="174" width="290" height="46" rx="6"/><text x="352" y="193">LegacyImage</text><text class="caption" x="352" y="210">read, patch, append, new UUID, write</text>
+    <rect class="box-added" x="340" y="174" width="290" height="46" rx="6"/><text x="352" y="193">LegacyImage</text><text class="caption" x="352" y="210">read, patch, append, new UUID, open</text>
     <rect class="box-added" x="30" y="244" width="180" height="46" rx="6"/><text x="42" y="263">Swift3/</text><text class="caption" x="42" y="280">records of 3.0–4.0</text>
     <rect class="box-added" x="30" y="308" width="180" height="46" rx="6"/><text x="42" y="327">Swift4_2/</text><text class="caption" x="42" y="344">records of 4.2</text>
     <rect class="box-added" x="280" y="276" width="150" height="46" rx="6"/><text x="292" y="295">Emission/</text><text class="caption" x="292" y="312">Swift 5 records</text>
@@ -326,7 +326,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <path class="arrow" d="M 320 112 L 620 112"/><text class="caption" x="388" y="106">renamed, entries repointed</text>
     <path class="arrow arrow-weak" d="M 320 160 L 620 160"/><text class="caption" x="440" y="154">as is</text>
     <path class="arrow" d="M 320 208 L 620 208"/><text class="caption" x="440" y="202">grown</text>
-    <text class="caption" x="12" y="312">open the copy, delete it from disk at once, hand the MachOFile to the caller</text>
+    <text class="caption" x="12" y="312">opened from memory, never on disk; the caller gets a MachOFile</text>
   </svg>
   </div>
   <p class="figure-caption">转写一个文件：代码和数据不动，记录重写一份追加在末尾。</p>
@@ -342,7 +342,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
       <tr><td><code>Package.swift</code> · <code>LegacySwiftMetadata</code></td><td><span class="tag tag-changed">修改</span></td><td>新增 target、library product 与测试 target</td><td>转写自成一个模块</td><td class="numeric">1</td></tr>
       <tr><td><code>LegacySwiftMetadata/SwiftMetadataLayoutVersion.swift</code></td><td><span class="tag tag-added">新增</span></td><td>布局代次与识别</td><td>决定要不要转写、怎么转写</td><td class="numeric">1</td></tr>
       <tr><td><code>LegacySwiftMetadata/MachOFile+UpgradingSwiftMetadata.swift</code></td><td><span class="tag tag-added">新增</span></td><td>公开入口、来源信息、错误类型</td><td>使用方唯一要知道的接口</td><td class="numeric">1</td></tr>
-      <tr><td><code>LegacySwiftMetadata/Image/LegacyImage.swift</code></td><td><span class="tag tag-added">新增</span></td><td>按地址读写、追加区域、绑定表、section 改名、新 UUID、写文件</td><td>各代转写共用的底座</td><td class="numeric">1</td></tr>
+      <tr><td><code>LegacySwiftMetadata/Image/LegacyImage.swift</code></td><td><span class="tag tag-added">新增</span></td><td>按地址读写、追加区域、绑定表、section 改名、新 UUID、从内存打开</td><td>各代转写共用的底座</td><td class="numeric">1</td></tr>
       <tr><td><code>LegacySwiftMetadata/Emission/</code></td><td><span class="tag tag-added">新增</span></td><td>写出 5.x 布局的上下文、类型、协议、泛型签名</td><td>两代转写共用同一套输出</td><td class="numeric">2、3</td></tr>
       <tr><td><code>LegacySwiftMetadata/Swift4_2/</code></td><td><span class="tag tag-added">新增</span></td><td>读 4.2 的记录</td><td>4.2 的输入端</td><td class="numeric">2、3</td></tr>
       <tr><td><code>LegacySwiftMetadata/Symbols/SymbolTableRewriter.swift</code></td><td><span class="tag tag-added">新增</span></td><td>重写符号表与导出表，补要求符号</td><td>按地址找符号要落在新记录上</td><td class="numeric">4</td></tr>
@@ -422,17 +422,19 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <span class="token-keyword">public let</span> url: <span class="token-type">URL</span>
     <span class="token-keyword">public let</span> layoutVersion: <span class="token-type">SwiftMetadataLayoutVersion</span>
     <span class="token-keyword">public let</span> unrecordedFacts: <span class="token-type">UnrecordedSwiftFacts</span>
+    <span class="token-keyword">public let</span> skippedRecords: [<span class="token-type">SkippedSwiftMetadataRecord</span>]
 }
 
 <span class="token-keyword">public enum</span> <span class="token-type">SwiftMetadataUpgradeError</span>: <span class="token-type">Error</span>, <span class="token-type">LocalizedError</span>, <span class="token-type">Sendable</span>, <span class="token-type">Equatable</span> {
     <span class="token-keyword">case</span> unsupportedLayout(<span class="token-type">SwiftMetadataLayoutVersion</span>)
+    <span class="token-keyword">case</span> undeterminedLayout
     <span class="token-keyword">case</span> unsupportedArchitecture(<span class="token-type">CPUType</span>)
     <span class="token-keyword">case</span> insideDyldSharedCache(imagePath: <span class="token-type">String</span>)
     <span class="token-keyword">case</span> malformedRecord(section: <span class="token-type">String</span>, address: <span class="token-type">UInt64</span>)
 }
 
 <span class="token-keyword">extension</span> <span class="token-type">MachOFile</span> {
-    <span class="token-keyword">public var</span> swiftMetadataLayoutVersion: <span class="token-type">SwiftMetadataLayoutVersion</span>? { <span class="token-keyword">get</span> }
+    <span class="token-keyword">public var</span> swiftMetadataLayoutVersion: <span class="token-type">SwiftMetadataLayoutVersion</span>? { <span class="token-keyword">get throws</span> }
     <span class="token-keyword">public func</span> upgradingSwiftMetadata() <span class="token-keyword">throws</span> -&gt; <span class="token-type">MachOFile</span>
     <span class="token-keyword">public var</span> upgradedSwiftMetadataSource: <span class="token-type">UpgradedSwiftMetadataSource</span>? { <span class="token-keyword">get</span> }
 }</code></pre>
@@ -442,7 +444,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <summary>识别、来源信息与追加区域</summary>
     <div class="details-body">
       <ul>
-        <li>有 <code>__swift5_*</code> 是 <code>v5_0</code>，有 <code>__swift4_*</code> 是 <code>v4_2</code>。只有 <code>__swift2_*</code>、<code>__swift3_*</code> 时看 <code>__objc_imageinfo</code> 的版本字节：4、5 是 <code>v3_0</code>，6 是 <code>v4_1</code>，3 及以下是 <code>v1_0</code>；没有这条信息时报错，不猜。</li>
+        <li>有 <code>__swift5_*</code> 是 <code>v5_0</code>，有 <code>__swift4_*</code> 是 <code>v4_2</code>。只有 <code>__swift2_*</code>、<code>__swift3_*</code> 时看 <code>__objc_imageinfo</code> 的版本字节：4、5 是 <code>v3_0</code>，6 是 <code>v4_1</code>，3 及以下是 <code>v1_0</code>；没有这条信息时报 <code>undeterminedLayout</code>，不猜。</li>
         <li>来源信息挂在 MachOKit 的 <code>fileHandleIdentity</code> 上，同一次打开得到的所有实例都查得到。</li>
         <li>追加区域放在 <code>__LINKEDIT</code> 末尾，只改它的 <code>filesize</code> 与 <code>vmsize</code>，不需要新的 load command。</li>
       </ul>
@@ -456,7 +458,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
         <li>字段表先按描述符地址找，找不到再按名字找；父类优先用字段表里的完整写法。</li>
         <li>泛型参数编号按各层累计参数个数换算；带关联类型路径的，名字取自对应协议的关联类型列表，读不到就丢掉这条约束并上报。</li>
         <li>协议要求的种类编号 5、6、7 顺延为 6、7、8；继承的协议写成签名里的约束；只在没有继承 ObjC 协议时补 <code>AnyObject</code>。</li>
-        <li>只给取表函数的遵循，解码函数开头的 <code>lea rdi, [rip + disp32]</code>，从指向的记录里取见证表；认不出就留空并登记。</li>
+        <li>只给取表函数的遵循，按函数开头的三种写法找见证表，并核对见证表的第一个字正是这条遵循的描述符；对不上就留空并登记。</li>
         <li>类型列表去重。</li>
       </ul>
     </div>
@@ -484,7 +486,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <p>实验暴露的问题，都已写进方案：</p>
   <ul>
     <li>没有重写表，现有的 <code>final</code> 推断把 <code>override func</code> 误标成 <code>final func</code>。</li>
-    <li>遵循的内容是空的：4.2 有 886 条记录（CoreKnowledge 52、Tea 550、<code>libswiftCore</code> 284）只给取表函数，但从函数开头的取地址指令能找到见证表。</li>
+    <li>遵循的内容是空的：4.2 有 886 条记录（CoreKnowledge 52、Tea 550、<code>libswiftCore</code> 284）只给取表函数，而从函数开头的指令能找到见证表：10.14.3 的 50 个镜像、6,932 个取表函数只有三种写法，全部找得到。</li>
     <li>协议要求没有名字：4.2 只有派发函数的 <code>Tj</code> 符号，与 5.x 用的 <code>Tq</code> 只差后缀。</li>
   </ul>
   <details>
@@ -551,7 +553,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>8 条，最近一条：每步交给 subagent、第 9–11 步同时做、带验收</summary>
+    <summary>12 条，最近一条：单条记录坏了只丢这一条，并登记下来</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -565,6 +567,10 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
           <tr><td class="numeric">2026-12-30</td><td>没有记录的信息单独登记，不印成「没有」</td><td>否则旧格式的缺口会在演进里变成大批假变化</td></tr>
           <tr><td class="numeric">2026-12-30</td><td>用户批准，开始实现</td><td>12 步全部做；第 5 步要改的 <code>SystemImages.swift</code> 已随 <code>next</code> 推送</td></tr>
           <tr><td class="numeric">2026-12-30</td><td>可选工序：每步交给 subagent、第 9–11 步同时做、带验收</td><td>一个会话装不下 12 步；这三步互不依赖</td></tr>
+          <tr><td class="numeric">2026-12-30</td><td>认不出布局代次时另报 <code>undeterminedLayout</code>，识别属性改为可抛错</td><td><code>unsupportedLayout</code> 要带代次，而这时恰恰不知道代次</td></tr>
+          <tr><td class="numeric">2026-12-30</td><td>取表函数按三种写法解码，并核对见证表的第一个字</td><td>标准库与带参数的函数写法不同；核对描述符能挡住误认</td></tr>
+          <tr><td class="numeric">2026-12-30</td><td>转写结果从内存打开，不落临时文件</td><td>MachOKit 已支持；不用管清理，主可执行文件也保得住原路径</td></tr>
+          <tr><td class="numeric">2026-12-30</td><td>单条记录坏了只丢这一条，登记在 <code>skippedRecords</code> 里；列表或文件结构坏了才整体报错</td><td>与库里「一个定义出错只丢它自己」的约定一致</td></tr>
         </tbody>
       </table>
       </div>
