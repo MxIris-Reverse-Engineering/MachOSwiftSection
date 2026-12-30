@@ -159,7 +159,7 @@ struct Swift3TypeGraph {
     }
 
     private func extendedTypeName(_ declarationNode: Node) throws -> String {
-        guard let mangledType = Swift3Mangling.mangledType(boundTypeNode(declarationNode)) else {
+        guard let mangledType = try Swift3Mangling.mangledType(boundTypeNode(declarationNode)) else {
             throw UnreadableRecordError(reason: "the type it is declared in an extension of has no spelling in Swift 5")
         }
         return mangledType
@@ -169,11 +169,33 @@ struct Swift3TypeGraph {
     /// `Outer<A>.Inner<A1>`, which is what tells the depths of an extension's
     /// parameters. A type of another image, or one that is not generic, is
     /// nothing but its name.
-    private func boundTypeNode(_ declarationNode: Node) -> Node {
-        var typeNode = declarationNode
-        if let enclosingNode = declarationNode.children.first, [.structure, .enum, .class].contains(enclosingNode.kind) {
-            typeNode = .createTransient(kind: declarationNode.kind, children: [boundTypeNode(enclosingNode)] + declarationNode.children.dropFirst())
+    ///
+    /// Without recursion, and for no more types in one another than a reader
+    /// follows: nothing else limits how many a damaged name has.
+    private func boundTypeNode(_ declarationNode: Node) throws -> Node {
+        // Outermost last.
+        var declarationNodes = [declarationNode]
+        var nextNode = declarationNode.children.first
+        while let enclosingNode = nextNode, [.structure, .enum, .class].contains(enclosingNode.kind) {
+            guard declarationNodes.count < Swift3Declaration.longestContextChain else {
+                throw UnreadableRecordError(reason: "the type it is declared in an extension of is declared inside more types than a reader follows")
+            }
+            declarationNodes.append(enclosingNode)
+            nextNode = enclosingNode.children.first
         }
+        var typeNode: Node?
+        for declarationNode in declarationNodes.reversed() {
+            typeNode = boundTypeNode(declarationNode, in: typeNode)
+        }
+        return typeNode ?? declarationNode
+    }
+
+    /// The same for the declaration alone. `enclosingTypeNode` is what became
+    /// of the type it is declared in, `nil` for a declaration in none.
+    private func boundTypeNode(_ declarationNode: Node, in enclosingTypeNode: Node?) -> Node {
+        let typeNode = enclosingTypeNode.map { enclosingTypeNode in
+            Node.createTransient(kind: declarationNode.kind, children: [enclosingTypeNode] + declarationNode.children.dropFirst())
+        } ?? declarationNode
         guard let declaringEntry = entry(declaredAs: declarationNode), declaringEntry.type.ownParameterCount > 0 else { return typeNode }
         let boundKind: Node.Kind = switch declarationNode.kind {
         case .class: .boundGenericClass

@@ -89,6 +89,29 @@ struct OldManglingNormalizerTests {
         #expect(Self.currentName(of: mangledName) == expectedName)
     }
 
+    /// Those of `Drawing` are made up, and the others in macOS 10.12.6 or
+    /// 10.13.6. The first has the expected name in 10.14.3.
+    @Test("A type that is unwrapped implicitly is optional, and the enum it was keeps its name with its members and conformances", arguments: [
+        ("_T010Foundation12_NSSwiftDataC6_rangeSQys5RangeVySiGGvWvd", "$s10Foundation12_NSSwiftDataC6_rangeSnySiGSgvpWvd"),
+        ("_T0SQys5RangeVySiGGML", "$sSnySiGSgML"),
+        // A failable initializer, and types within another type.
+        ("_TFV7Drawing5PointCfT1xSi_GSQS0__", "$s7Drawing5PointV1xACSgSi_tcfC"),
+        ("_TFV7Drawing5Point4movefT2byGSQSi__GSaGSQSS__", "$s7Drawing5PointV4move2bySaySSSgGSiSg_tF"),
+        // Members. What such a one returns is a type like any other.
+        ("_TFSQg11descriptionSS", "$ss27ImplicitlyUnwrappedOptionalO11descriptionSSvg"),
+        ("_T0SQ11descriptionSSfg", "$ss27ImplicitlyUnwrappedOptionalO11descriptionSSvg"),
+        ("_T0SQMa", "$ss27ImplicitlyUnwrappedOptionalOMa"),
+        ("_TFSQ3mapurfzFzxqd__GSQqd___", "$ss27ImplicitlyUnwrappedOptionalO3mapyqd__Sgqd__xKcKlF"),
+        // Conformances.
+        ("_TWPurGSQx_s23CustomStringConvertibles", "$ss27ImplicitlyUnwrappedOptionalOyxGs23CustomStringConvertiblesWP"),
+        ("_T0SQyxGs23CustomStringConvertibleslWP", "$ss27ImplicitlyUnwrappedOptionalOyxGs23CustomStringConvertiblesWP"),
+        ("_TTWurGSQx_s23CustomStringConvertiblesFS_g11descriptionSS", "$ss27ImplicitlyUnwrappedOptionalOyxGs23CustomStringConvertiblessADP11descriptionSSvgTW"),
+        ("_T0SQyxGs23CustomStringConvertibleslsABP11descriptionSSfgTW", "$ss27ImplicitlyUnwrappedOptionalOyxGs23CustomStringConvertiblessADP11descriptionSSvgTW"),
+    ] as [(String, String)])
+    func implicitlyUnwrappedOptionals(mangledName: String, expectedName: String) {
+        #expect(Self.currentName(of: mangledName) == expectedName)
+    }
+
     /// `fm` is a macro today, `vW` a `didSet`, and a `v` alone nothing.
     @Test("An operator that is another today is not taken for that", arguments: [
         ("_T07Drawing5PointV1xSifm", "$s7Drawing5PointV1xSivm"),

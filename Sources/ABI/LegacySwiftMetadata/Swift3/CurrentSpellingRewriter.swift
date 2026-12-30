@@ -5,6 +5,8 @@
 final class CurrentSpellingRewriter: Node.Rewriter {
     static let equatableName = "Equatable"
 
+    private static let optionalName = "Optional"
+    private static let implicitlyUnwrappedOptionalName = "ImplicitlyUnwrappedOptional"
     private static let anyObjectName = "AnyObject"
     private static let arrayName = "Array"
     private static let subscriptName = "subscript"
@@ -34,18 +36,19 @@ final class CurrentSpellingRewriter: Node.Rewriter {
 
     /// The children have been visited before.
     override func visit(_ node: Node) -> Node {
+        let node = Self.withOptionals(node)
         switch node.kind {
         case .module where node.text == cModule:
             return .createTransient(kind: .module, text: objcModule)
         case let kind where Self.importedTypeKinds.contains(kind) && Swift3Mangling.isImportedFromC(node):
             return importedTypeNames.currentNode(for: node)
         case .protocol where hasImplicitlyUnwrappedOptional && !hasEquatable && Self.isStandardLibraryDeclaration(node, named: Self.equatableName):
-            return Self.implicitlyUnwrappedOptional
+            return Self.standardLibraryEnum(named: Self.implicitlyUnwrappedOptionalName)
         case .boundGenericProtocol where hasImplicitlyUnwrappedOptional:
             // No protocol took arguments then.
             guard let argumentList = node.children.at(1) else { return node }
             return .createTransient(kind: .boundGenericEnum, children: [
-                .createTransient(kind: .type, child: Self.implicitlyUnwrappedOptional),
+                .createTransient(kind: .type, child: Self.standardLibraryEnum(named: Self.implicitlyUnwrappedOptionalName)),
                 argumentList,
             ])
         case .protocolList:
@@ -80,11 +83,39 @@ final class CurrentSpellingRewriter: Node.Rewriter {
         declarationNode.children.at(0)?.kind == .module && declarationNode.children.at(0)?.text == stdlibName && declarationNode.children.at(1)?.text == name
     }
 
-    private static var implicitlyUnwrappedOptional: Node {
+    private static func standardLibraryEnum(named name: String) -> Node {
         .createTransient(kind: .enum, children: [
             .createTransient(kind: .module, text: stdlibName),
-            .createTransient(kind: .identifier, text: "ImplicitlyUnwrappedOptional"),
+            .createTransient(kind: .identifier, text: name),
         ])
+    }
+
+    /// `T!` has been the type `Optional<T>` since Swift 4.2, wherever it is
+    /// written, and was one of its own.
+    ///
+    /// The enum `ImplicitlyUnwrappedOptional` keeps its name where it is meant
+    /// itself: without a generic argument, as its descriptor and its members
+    /// have it, and as the type that conforms. That is why this is up to the
+    /// node a type is in: the type may be one node with the same type
+    /// elsewhere in the name, and does not tell. A `DependentGenericType` is
+    /// what a conformance has around the type; anywhere else, the type of a
+    /// function is in it.
+    private static func withOptionals(_ node: Node) -> Node {
+        guard node.kind != .protocolConformance, node.kind != .dependentGenericType, node.children.contains(where: { optionalType(for: $0) != nil }) else { return node }
+        return .createTransient(kind: node.kind, children: node.children.map { optionalType(for: $0) ?? $0 })
+    }
+
+    /// `Optional<T>` for the type `ImplicitlyUnwrappedOptional<T>`, or `nil`
+    /// for any other node.
+    private static func optionalType(for typeNode: Node) -> Node? {
+        guard typeNode.kind == .type, let boundNode = typeNode.children.first, boundNode.kind == .boundGenericEnum,
+              let enumNode = boundNode.children.at(0)?.children.first, isStandardLibraryDeclaration(enumNode, named: implicitlyUnwrappedOptionalName),
+              let argumentList = boundNode.children.at(1)
+        else { return nil }
+        return .createTransient(kind: .type, child: .createTransient(kind: .boundGenericEnum, children: [
+            .createTransient(kind: .type, child: standardLibraryEnum(named: optionalName)),
+            argumentList,
+        ]))
     }
 
     /// Whether the node, a `Type`, is the protocol `AnyObject`, which is none
@@ -322,7 +353,8 @@ final class CurrentSpellingRewriter: Node.Rewriter {
         .createTransient(kind: elementNode.kind, children: Array(elementNode.children).filter { $0.kind != .tupleElementName })
     }
 
-    /// As deep as `path` is long. A node with children has nothing else.
+    /// As deep as `path` is long, which is five at most (``Parameters``). A
+    /// node with children has nothing else.
     private static func replacingDescendant(at path: ArraySlice<Int>, of node: Node, with newNode: Node) -> Node {
         guard let index = path.first else { return newNode }
         var children = Array(node.children)
