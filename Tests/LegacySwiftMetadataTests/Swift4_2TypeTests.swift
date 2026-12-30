@@ -86,21 +86,22 @@ struct Swift4_2TypeTests {
         #expect(library.source.unrecordedFacts == [.everySwift4_2File, .fieldTypes])
     }
 
-    /// Those that are not open to reflection are an `@objc` enum, and a struct
-    /// with an alignment of its own, as those of `simd` are.
-    @Test("A type is missing its fields only when it is open to reflection: of another no compiler writes them", arguments: [
+    /// Not open to reflection are an `@objc` enum, and a struct with an
+    /// alignment of its own, as those of `simd` are: Swift 4.0 has the name of
+    /// its property, which would look removed.
+    @Test("A type without a field descriptor is missing its properties, or its cases if it is open to reflection", arguments: [
         (18, [0, 4], 0, false),
         (18, [0, 4], 4, true),
         (18, [1, 0], 4, true),
         // Only the offset of the payload's size, and no case.
         (18, [0x0300_0000, 0], 4, false),
-        (17, [1, 2], 0, false),
+        (17, [1, 2], 0, true),
         (17, [1, 2], 4, true),
         (17, [0, 2], 4, false),
     ] as [(Int, [Int], Int, Bool)])
-    func fieldsNoCompilerWrites(kind: Int, layout: [Int], kindFlags: Int, isMissingFields: Bool) throws {
+    func typesWithoutFieldDescriptor(kind: Int, layout: [Int], kindFlags: Int, isMissingFields: Bool) throws {
         let library = try UpgradedLibrary(LegacyMetadataFixture(
-            swift4_2Library: "FieldsNoCompilerWrites",
+            swift4_2Library: "TypesWithoutFieldDescriptor",
             types: ["Match"],
             records: [
                 Assembly.module("Module", name: "Drawing"),

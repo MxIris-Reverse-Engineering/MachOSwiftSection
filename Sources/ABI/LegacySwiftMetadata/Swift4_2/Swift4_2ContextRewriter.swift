@@ -113,7 +113,7 @@ final class Swift4_2ContextRewriter {
 
     private func emit(_ typeDescriptor: Swift4_2Context.TypeDescriptor, of context: Swift4_2Context, parent: EmittedReference) throws -> UInt64 {
         let fieldDescriptor = reflectionRecords.fieldDescriptor(of: context, in: graph)
-        if fieldDescriptor == nil, typeDescriptor.hasReflectableFields {
+        if fieldDescriptor == nil, typeDescriptor.hasFields {
             unrecordedFacts.insert(.fieldTypes)
         }
         let genericContext = signature(of: context).map { signature in

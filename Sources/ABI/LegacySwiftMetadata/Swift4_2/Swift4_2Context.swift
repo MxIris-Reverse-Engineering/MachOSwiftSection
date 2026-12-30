@@ -44,16 +44,21 @@ struct Swift4_2Context {
         let accessFunction: UInt64?
         let kind: Kind
 
-        /// Whether it has stored properties or cases a field descriptor is to
-        /// tell of.
-        var hasReflectableFields: Bool {
-            let fieldCount = switch kind {
-            case .structure(let fieldCount, _): fieldCount
+        /// Whether it has stored properties or cases that a field descriptor
+        /// tells of, and nothing else in the file.
+        ///
+        /// The cases of a C or `@objc` enum, which is not open to reflection,
+        /// are left out: they are the header's, or a value need not be any of
+        /// them. The property of a struct that is not, for its alignment, is a
+        /// property all the same: Swift 4.0 had its name in the type's own
+        /// descriptor.
+        var hasFields: Bool {
+            switch kind {
+            case .structure(let fieldCount, _): fieldCount > 0
             // The size's offset is above the number of cases with a payload.
-            case .enumeration(let payloadCaseCountAndPayloadSizeOffset, let emptyCaseCount): payloadCaseCountAndPayloadSizeOffset & 0xFF_FFFF | emptyCaseCount
-            case .class(let classDescriptor): classDescriptor.fieldCount
+            case .enumeration(let payloadCaseCountAndPayloadSizeOffset, let emptyCaseCount): flags.isReflectable && payloadCaseCountAndPayloadSizeOffset & 0xFF_FFFF | emptyCaseCount > 0
+            case .class(let classDescriptor): classDescriptor.fieldCount > 0
             }
-            return flags.isReflectable && fieldCount > 0
         }
     }
 

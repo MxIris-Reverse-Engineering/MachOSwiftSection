@@ -154,7 +154,7 @@ struct Swift4_2TypeDescriptorFlags {
 
     /// Whether the compiler writes the type a field descriptor, unless told to
     /// write none at all. It has none for a C or `@objc` enum, a value of which
-    /// need not be any of its cases, nor for a type with an alignment of its
+    /// need not be any of its cases, nor for a struct with an alignment of its
     /// own.
     @BitField(bits: 2)
     var isReflectable: Bool
