@@ -186,6 +186,9 @@ struct Swift3Mangling {
     ///   see ``Swift3ImportedTypeNames``. An enum is a struct in any case.
     /// - `SQ`, which became `Equatable`, is `ImplicitlyUnwrappedOptional` in
     ///   Swift 4.0.
+    /// - `T!`, which was `ImplicitlyUnwrappedOptional<T>`, is `Optional<T>`.
+    ///   That enum itself keeps its name, and so do its members and
+    ///   conformances.
     /// - The labels of a function's arguments are in a list of their own, and
     ///   not in its type; one with parameters and no labels has an empty list.
     /// - An only parameter without a label is not in a tuple.

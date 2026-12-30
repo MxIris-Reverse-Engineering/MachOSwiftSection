@@ -410,4 +410,42 @@ struct Swift3ConformanceTests {
         #expect(library.source.unrecordedFacts == [.everySwift3File, .associatedTypeWitnesses])
         #expect(!library.machOFile.sections64.contains { $0.sectionName == "__swift3_assocty" })
     }
+
+    /// `T!` is an `Optional` now, and the enum it was is still in the file.
+    @Test("What the implicitly unwrapped optional is itself keeps its name: the type, its cases, a conformance and the associated types of that")
+    func implicitlyUnwrappedOptional() throws {
+        let library = try UpgradedLibrary(LegacyMetadataFixture(
+            swift3Library: "Swift3ImplicitlyUnwrappedOptionalConformance",
+            release: .swift4,
+            types: [Assembly.typeRecord(.descriptor("Implicit"))],
+            conformances: [Assembly.conformance(of: .descriptor("Implicit"), to: Swift4_2Assembly.reference(to: Swift3Release.swift4.containerSymbol))],
+            records: [Assembly.type("Implicit", kind: .enumeration, mangledName: "SQ", layout: (1, 1), fieldNames: ["some", "none"], genericParameters: .init(parameterCount: 1))],
+            names: [
+                Swift4_2Assembly.string("Implicit_type", "SQ"),
+                Swift4_2Assembly.string("Wrapped_type", "x"),
+                Swift4_2Assembly.string("Container_type", "7Drawing9Container_p"),
+                Swift4_2Assembly.string("Item_type", "SQySiG"),
+                Swift4_2Assembly.string("Item_name", "Item"),
+                Swift4_2Assembly.fieldNames("some", "none"),
+            ],
+            fields: [Assembly.fieldDescriptor("Implicit_fields", typeName: "Implicit_type", kind: 2, fields: [
+                .init("some", typeName: "Wrapped_type"),
+                .init("none", typeName: nil),
+            ])],
+            data: [Swift3Release.swift4.container]
+        ).adding(.init("__TEXT,__swift3_assocty", Assembly.associatedTypes("Implicit_associated_types", of: "Implicit_type", to: "Container_type", [
+            (name: "Item_name", typeName: "Item_type"),
+        ]))))
+        #expect(library.source.skippedRecords.isEmpty)
+        #expect(try library.typeNames == ["Swift.ImplicitlyUnwrappedOptional"])
+        #expect(try library.fields(of: library.types[0]) == ["let some: A", "let none"])
+        #expect(try library.machOFile.swift.fieldDescriptors.map { try $0.mangledTypeName(in: library.context).typeString } == ["s27ImplicitlyUnwrappedOptionalO"])
+
+        #expect(try library.conformanceDescriptions == ["Swift.ImplicitlyUnwrappedOptional: Drawing.Container"])
+        let conformance = try #require(try library.conformances.first)
+        let associatedType = try #require(try library.machOFile.swift.associatedTypes.first)
+        #expect(associatedType.conformingTypeName.rawString == "s27ImplicitlyUnwrappedOptionalO")
+        #expect(try associatedType.typeName(in: library.context) == conformance.typeName(in: library.context))
+        #expect(try associatedType.records.map { try library.print($0.substitutedTypeName(in: library.context)) } == ["Swift.Optional<Swift.Int>"])
+    }
 }

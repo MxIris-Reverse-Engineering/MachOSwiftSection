@@ -105,7 +105,7 @@ extension TypedDumper {
             Space()
             fieldMutabilityKeyword(for: fieldRecord)
             Space()
-        } else if fieldName.hasLazyPrefix {
+        } else if LazyStorageName.propertyName(ofStorageNamed: fieldName) != nil {
             Keyword(.lazy)
             Space()
             Keyword(.var)

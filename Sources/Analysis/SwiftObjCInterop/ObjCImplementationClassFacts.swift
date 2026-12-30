@@ -1,4 +1,5 @@
 import Demangling
+import SwiftInspection
 
 /// What the binary records about one class implemented through SE-0436's
 /// `@objc @implementation extension` (evolution proposal
@@ -114,17 +115,16 @@ public final class ObjCImplementationClassFacts: Sendable {
             !typeEncoding.isEmpty
         }
 
-        /// The prefix the compiler gives the storage of a `lazy var`.
-        public static let lazyStorageNamePrefix = "$__lazy_storage_$_"
+        /// The prefix the compiler gives the storage of a `lazy var`, since
+        /// Swift 5.1.
+        public static let lazyStorageNamePrefix = LazyStorageName.prefix
 
         /// The `lazy var` this ivar is the synthesized storage of — `summary`
         /// for `$__lazy_storage_$_summary` — read off the Swift name or, once
         /// the field-offset symbol is stripped, off the ObjC ivar name, which
         /// spells the same; `nil` for any other ivar.
         public var lazyPropertyName: String? {
-            let storageName = swiftPropertyName ?? name
-            guard storageName.hasPrefix(Self.lazyStorageNamePrefix) else { return nil }
-            return String(storageName.dropFirst(Self.lazyStorageNamePrefix.count))
+            LazyStorageName.propertyName(ofStorageNamed: swiftPropertyName ?? name)
         }
     }
 

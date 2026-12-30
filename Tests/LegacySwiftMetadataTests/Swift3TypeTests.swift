@@ -241,6 +241,25 @@ struct Swift3TypeTests {
         #expect(try library.skippedAddresses(of: "__swift2_types") == [library.originalFile.symbolAddress("_Cursor")])
     }
 
+    /// An extension is the one thing that can be in more types than anything
+    /// follows: what it extends is no context of what it has in it.
+    @Test("A type in an extension of one inside 5,000 others costs itself alone", .timeLimit(.minutes(1)))
+    func extensionOfDeeplyNestedType() throws {
+        let extendedType = "7Drawing" + String(repeating: "1AV", count: 5000)
+        let library = try UpgradedLibrary(LegacyMetadataFixture(
+            swift3Library: "Swift3ExtensionOfDeeplyNestedType",
+            release: .swift4,
+            types: ["Token", "Point"].map { Assembly.typeRecord(.descriptor($0)) },
+            records: [
+                Assembly.type("Token", kind: .structure, mangledName: "\(extendedType)5OtherE5TokenV"),
+                Assembly.type("Point", kind: .structure, mangledName: "7Drawing5PointV"),
+            ]
+        ))
+        #expect(try library.typeNames == ["Drawing.Point"])
+        #expect(try library.skippedAddresses(of: "__swift2_types") == [library.originalFile.symbolAddress("_Token")])
+        #expect(library.source.skippedRecords.first?.reason.contains("more types than a reader follows") == true)
+    }
+
     // MARK: - Finding the types
 
     /// None of the descriptors has a symbol naming it as one.
@@ -566,7 +585,14 @@ struct Swift3ManglingTests {
         (.swift4, "SC7CKErrorV4CodeO", "So11CKErrorCodeV"),
         // An enum in an extension of a C type is a Swift enum.
         (.swift4, "SC7DecimalV10FoundationE10CodingKeysO", "So9NSDecimala10FoundationE10CodingKeysO"),
-        (.swift4, "SQySiG", "s27ImplicitlyUnwrappedOptionalOySiG"),
+        // `T!`, and the enum it was when that is meant itself.
+        (.swift3, "GSQSi_", "SiSg"),
+        (.swift4, "SQySiG", "SiSg"),
+        (.swift3, "GSaGSQSS__", "SaySSSgG"),
+        (.swift4, "SaySQySSGG", "SaySSSgG"),
+        (.swift4, "SQySQySiGG", "SiSgSg"),
+        (.swift3, "SQ", "s27ImplicitlyUnwrappedOptionalO"),
+        (.swift4, "SQ", "s27ImplicitlyUnwrappedOptionalO"),
         (.swift4, "s9Equatable_p", "SQ_p"),
     ] as [(Swift3Mangling.Grammar, String, String)])
     func types(grammar: Swift3Mangling.Grammar, mangledType: String, expectedType: String) throws {

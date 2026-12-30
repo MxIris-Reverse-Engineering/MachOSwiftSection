@@ -197,10 +197,10 @@ package struct ClassDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
 
                 let fieldName = try fieldRecord.fieldName(in: machO.context)
 
-                let strippedFieldName = fieldName.stripLazyPrefix
+                let propertyName = LazyStorageName.propertyName(ofStorageNamed: fieldName) ?? fieldName
 
                 if !fieldRecord.flags.contains(.isArtificial) {
-                    accessLevels?.fieldComments(forFieldNamed: strippedFieldName, isVariable: fieldRecord.flags.contains(.isVariadic), using: configuration)
+                    accessLevels?.fieldComments(forFieldNamed: propertyName, isVariable: fieldRecord.flags.contains(.isVariadic), using: configuration)
                 }
 
                 Indent(level: configuration.indentation)
@@ -209,12 +209,12 @@ package struct ClassDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
 
                 let isFinalField = canRecoverFinalFields
                     && fieldRecord.flags.contains(.isVariadic)
-                    && storedAccessorNames.contains(strippedFieldName)
-                    && !vtableAccessorNames.contains(strippedFieldName)
+                    && storedAccessorNames.contains(propertyName)
+                    && !vtableAccessorNames.contains(propertyName)
 
                 fieldDeclarationKeywords(for: fieldRecord, typeNode: demangledTypeNode, fieldName: fieldName, isFinal: isFinalField)
 
-                MemberDeclaration(fieldName.stripLazyPrefix)
+                MemberDeclaration(propertyName)
 
                 Standard(":")
 
@@ -813,10 +813,11 @@ package struct ClassDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
         }
     }
 
-    /// Field names (lazy-stripped) whose getter/setter/modify/read accessors
-    /// occupy vtable slots — i.e. the stored `var`s that were NOT declared
-    /// `final`. Paired with `storedAccessorFieldNames(interfaceNameString:contextNode:)`
-    /// (the evidence gate) by `fields` to recover the `final` keyword on the
+    /// Names of the stored properties, a `lazy` one's the one in the source,
+    /// whose getter/setter/modify/read accessors occupy vtable slots — i.e. the
+    /// stored `var`s that were NOT declared `final`. Paired with
+    /// `storedAccessorFieldNames(interfaceNameString:contextNode:)` (the
+    /// evidence gate) by `fields` to recover the `final` keyword on the
     /// remaining stored `var`s (evolution proposal 0006).
     ///
     /// Two evidence sources, same as the model path in `TypeDefinition.index`:

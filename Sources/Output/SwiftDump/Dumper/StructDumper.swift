@@ -102,14 +102,18 @@ package struct StructDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
 
                 try await fieldLayoutRenderer.storedFieldComments(forFieldAtIndex: offset.index, mangledTypeName: mangledTypeName, fieldOffsets: fieldOffsets)
 
+                let fieldName = try fieldRecord.fieldName(in: machO.context)
+
+                let propertyName = LazyStorageName.propertyName(ofStorageNamed: fieldName) ?? fieldName
+
                 if !fieldRecord.flags.contains(.isArtificial) {
-                    accessLevels?.fieldComments(forFieldNamed: try fieldRecord.fieldName(in: machO.context).stripLazyPrefix, isVariable: fieldRecord.flags.contains(.isVariadic), using: configuration)
+                    accessLevels?.fieldComments(forFieldNamed: propertyName, isVariable: fieldRecord.flags.contains(.isVariadic), using: configuration)
                 }
 
                 // dump shows what the record says, so a `@_rawLayout(like:)`
                 // struct's artificial `_rawLayout` record (Swift 6.4) still
                 // renders — behind a comment saying it is not a stored property.
-                if FieldRecordRendering.isRawLayoutStorageRecord(name: try fieldRecord.fieldName(in: machO.context), isArtificial: fieldRecord.flags.contains(.isArtificial)) {
+                if FieldRecordRendering.isRawLayoutStorageRecord(name: fieldName, isArtificial: fieldRecord.flags.contains(.isArtificial)) {
                     Indent(level: configuration.indentation)
                     Comment(FieldRecordRendering.artificialRawLayoutRecordComment)
                     BreakLine()
@@ -119,11 +123,9 @@ package struct StructDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
 
                 let demangledTypeNode = try storedFieldTypeNode(for: mangledTypeName)
 
-                let fieldName = try fieldRecord.fieldName(in: machO.context)
-
                 fieldDeclarationKeywords(for: fieldRecord, typeNode: demangledTypeNode, fieldName: fieldName)
 
-                MemberDeclaration(fieldName.stripLazyPrefix)
+                MemberDeclaration(propertyName)
                 Standard(":")
                 Space()
                 try await storedFieldType(demangledTypeNode)

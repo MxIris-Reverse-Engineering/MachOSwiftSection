@@ -106,6 +106,32 @@ struct ArchivedSwift3FieldTests {
         Swift.print(report.joined(separator: "\n"))
     }
 
+    /// The two were compiled from the same declaration, `var _range: Range<Int>!`.
+    @Test("A property that is unwrapped implicitly has the type it has in macOS 10.14.3")
+    func implicitlyUnwrappedProperty() throws {
+        func rangeProperty(of version: String) throws -> String {
+            let library = try UpgradedLibrary(ArchivedSystem(version: version).machOFile(installedAt: "/System/Library/PrivateFrameworks/Swift/libswiftFoundation.dylib"))
+            let fields = try library.fields(of: library.type(named: "Foundation._NSSwiftData"))
+            // Behind `let` or `var`, which only the later file records.
+            return try #require(fields.first { $0.contains(" _range: ") }, "no _range in \(fields)").split(separator: " ").dropFirst().joined(separator: " ")
+        }
+        #expect(try rangeProperty(of: "10.13.6") == "_range: Swift.Optional<Swift.Range<Swift.Int>>")
+        #expect(try rangeProperty(of: "10.14.3") == "_range: Swift.Optional<Swift.Range<Swift.Int>>")
+    }
+
+    @Test("The enum of an implicitly unwrapped type is still in the standard library with its cases and conformances", arguments: [
+        ("10.12.6", ["let some", "let none"]),
+        ("10.13.6", ["let some: A", "let none"]),
+    ] as [(String, [String])])
+    func implicitlyUnwrappedOptional(version: String, expectedCases: [String]) throws {
+        let library = try UpgradedLibrary(ArchivedSystem(version: version).standardLibrary())
+        #expect(try library.fields(of: library.type(named: "Swift.ImplicitlyUnwrappedOptional")) == expectedCases)
+        let conformances = try library.conformanceDescriptions.filter { $0.hasPrefix("Swift.ImplicitlyUnwrappedOptional: ") }
+        for protocolName in ["CustomStringConvertible", "CustomDebugStringConvertible", "_ObjectiveCBridgeable"] {
+            #expect(conformances.contains("Swift.ImplicitlyUnwrappedOptional: Swift.\(protocolName)"), "\(version): \(conformances)")
+        }
+    }
+
     @Test("A class of Swift 3 has its stored properties with the types of their offsets' symbols")
     func fastEnumerationIterator() throws {
         let library = try UpgradedLibrary(ArchivedSystem(version: "10.12.6").machOFile(installedAt: "/System/Library/PrivateFrameworks/Swift/libswiftFoundation.dylib"))

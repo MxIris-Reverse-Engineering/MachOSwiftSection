@@ -1,14 +1,6 @@
 import Foundation
 
 extension String {
-    package var hasLazyPrefix: Bool {
-        hasPrefix("$__lazy_storage_$_")
-    }
-
-    package var stripLazyPrefix: String {
-        replacingOccurrences(of: "$__lazy_storage_$_", with: "")
-    }
-
     package var hasWeakPrefix: Bool {
         hasPrefix("weak ")
     }
