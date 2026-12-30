@@ -50,6 +50,13 @@ final class Swift4_2ContextGraph {
         }
     }
 
+    /// Asks for the contexts the constraints at `requirementAddresses` name.
+    func addContexts(namedInRequirementsAt requirementAddresses: [UInt64], foundThrough section: String) {
+        for nameAddress in typeNames(inRequirementsAt: requirementAddresses) {
+            addContexts(namedAt: nameAddress, foundThrough: section)
+        }
+    }
+
     /// Reads everything asked for, and what that refers to in turn. Called
     /// once, when everything has been asked for.
     func readReachableContexts() {
@@ -78,9 +85,7 @@ final class Swift4_2ContextGraph {
         if case .context(let parent) = context.parent {
             add(parent, foundThrough: section)
         }
-        for nameAddress in signatureTypeNames(of: context) {
-            addContexts(namedAt: nameAddress, foundThrough: section)
-        }
+        addContexts(namedInRequirementsAt: context.genericSignature?.requirementAddresses ?? [], foundThrough: section)
         switch context.content {
         case .extension(let extendedTypeName):
             addContexts(namedAt: extendedTypeName, foundThrough: section)
@@ -95,10 +100,10 @@ final class Swift4_2ContextGraph {
         }
     }
 
-    /// The mangled names in the `where` clause: the right-hand sides of
+    /// The mangled names in a `where` clause: the right-hand sides of
     /// same-type and superclass constraints.
-    private func signatureTypeNames(of context: Swift4_2Context) -> [UInt64] {
-        (context.genericSignature?.requirementAddresses ?? []).compactMap { requirementAddress in
+    private func typeNames(inRequirementsAt requirementAddresses: [UInt64]) -> [UInt64] {
+        requirementAddresses.compactMap { requirementAddress in
             let fields = RecordFields<Swift4_2Layout.GenericRequirement>(at: requirementAddress)
             guard let flags = try? image.uint32(at: fields.address(of: \.flags)) else { return nil }
             switch GenericRequirementKind(rawValue: Swift4_2GenericRequirementFlags(rawValue: flags).kind) {
@@ -122,7 +127,7 @@ final class Swift4_2ContextGraph {
             dependencies.insert(parent)
         }
         if case .extension(let extendedTypeName) = context.content {
-            for nameAddress in [extendedTypeName] + signatureTypeNames(of: context) {
+            for nameAddress in [extendedTypeName] + typeNames(inRequirementsAt: context.genericSignature?.requirementAddresses ?? []) {
                 dependencies.formUnion((try? names.name(at: nameAddress))?.referencedContexts ?? [])
             }
         }
@@ -242,6 +247,22 @@ final class Swift4_2ContextGraph {
             enclosingContext = if case .context(let parentAddress) = currentContext.parent { contexts[parentAddress] } else { nil }
         }
         return GenericParameterMangling(cumulativeParameterCounts: cumulativeParameterCounts)
+    }
+
+    /// How to name the parameters of another image's type, of which only its
+    /// descriptor's symbol is known. That tells whether the type is declared
+    /// in another type: if not, all its parameters are one level. If so,
+    /// nothing says which level has how many, and only the first of all has a
+    /// certain place.
+    static func parameterMangling(forTypeWithDescriptorSymbol symbolName: String) -> GenericParameterMangling {
+        let nominalTypeKinds: Set<Node.Kind> = [.structure, .enum, .class]
+        var typeCount = 0
+        if let symbolNode = try? demangleAsNodeTransient(symbolName) {
+            for node in symbolNode where nominalTypeKinds.contains(node.kind) {
+                typeCount += 1
+            }
+        }
+        return GenericParameterMangling(cumulativeParameterCounts: [typeCount == 1 ? Int.max : 1])
     }
 
     /// The extended type is spelled in the extension's own parameters,

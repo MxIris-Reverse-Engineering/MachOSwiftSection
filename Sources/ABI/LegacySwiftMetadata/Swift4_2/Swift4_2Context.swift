@@ -150,7 +150,9 @@ extension Swift4_2Context {
         }
     }
 
-    private static func parent(at address: UInt64, in image: LegacyImage) throws -> Parent {
+    /// The context the reference at `address` leads to, for a context the one
+    /// it is declared in.
+    static func parent(at address: UInt64, in image: LegacyImage) throws -> Parent {
         guard let reference = try image.relativeReference(at: address, flagMask: LegacyImage.RelativeReference.indirectFlag) else {
             return .none
         }
@@ -286,18 +288,22 @@ extension Swift4_2Context.ClassDescriptor {
             }
             return String(symbolName.dropFirst(classSymbolPrefix.count))
         case .address(let classAddress):
-            // A class of this image: `class_t`, whose data word leads to
-            // `class_ro_t` and has flags in its low bits.
-            let classFields = RecordFields<ClassMetadataObjCInterop.Layout>(at: classAddress)
-            let dataFlags: UInt64 = 0b111
-            let dataAddress = try image.uint64(at: classFields.address(of: \.data)) & ~dataFlags
-            let nameOffsetInData: UInt64 = 24
-            guard image.contains(dataAddress), case .address(let nameAddress) = try image.pointerSlot(at: dataAddress + nameOffsetInData) else {
-                throw UnreadableRecordError(reason: "its superclass, the Objective-C class at \(classAddress.hexadecimalDescription), has no name")
-            }
-            return try image.string(at: nameAddress)
+            return try objectiveCClassName(at: classAddress, in: image)
         case .null:
             throw UnreadableRecordError(reason: "its superclass is behind a null pointer")
         }
+    }
+
+    /// The name of a class of this image, a superclass: `class_t`, whose data
+    /// word leads to `class_ro_t` and has flags in its low bits.
+    static func objectiveCClassName(at classAddress: UInt64, in image: LegacyImage) throws -> String {
+        let classFields = RecordFields<ClassMetadataObjCInterop.Layout>(at: classAddress)
+        let dataFlags: UInt64 = 0b111
+        let dataAddress = try image.uint64(at: classFields.address(of: \.data)) & ~dataFlags
+        let nameOffsetInData: UInt64 = 24
+        guard image.contains(dataAddress), case .address(let nameAddress) = try image.pointerSlot(at: dataAddress + nameOffsetInData) else {
+            throw UnreadableRecordError(reason: "its superclass, the Objective-C class at \(classAddress.hexadecimalDescription), has no name")
+        }
+        return try image.string(at: nameAddress)
     }
 }

@@ -5,6 +5,24 @@ import MachOSwiftSection
 
 /// A Swift protocol's record in a Swift 4.2 image.
 struct Swift4_2Protocol {
+    struct Requirement {
+        let kind: Swift4_2ProtocolRequirementKind
+        let isInstance: Bool
+        /// Set for a method, an initializer or an accessor of a resilient
+        /// protocol.
+        let dispatchThunk: UInt64?
+        let defaultImplementation: UInt64?
+    }
+
+    /// The class every conforming type has to inherit from.
+    enum Superclass {
+        /// The descriptor of a Swift class of this image.
+        case context(UInt64)
+        case objectiveCClass(name: String)
+    }
+
+    static let section = "__swift4_protos"
+
     let address: UInt64
     let flags: ProtocolDescriptorFlags
     /// Where its mangled name is, `$S…P`, the private discriminator included.
@@ -14,7 +32,12 @@ struct Swift4_2Protocol {
     let isPrivate: Bool
     /// The pointer slots of the protocols it refines.
     let inheritedProtocolSlots: [UInt64]
-    let requirementAddresses: [UInt64]
+    /// `nil` in every file of a 4.2 compiler, which has a place for it and
+    /// never wrote it.
+    let superclass: Superclass?
+    let requirements: [Requirement]
+    /// Where the names of the associated types are, in one string.
+    let associatedTypeNamesAddress: UInt64?
     /// By the place among the requirements.
     let associatedTypeNamesByRequirementIndex: [Int: String]
 
@@ -43,29 +66,46 @@ struct Swift4_2Protocol {
             inheritedProtocolSlots = []
         }
 
+        superclass = try image.relativeTarget(at: fields.address(of: \.superclass)).map { try Self.superclass(ofClassObjectAt: $0, in: image) }
+
         let requirementCount = try Int(image.uint32(at: fields.address(of: \.requirementCount)))
         if requirementCount > 0 {
             guard let requirementsAddress = try image.relativeTarget(at: fields.address(of: \.requirements)) else {
                 throw UnreadableRecordError(reason: "the protocol at \(address.hexadecimalDescription) does not say where its requirements are")
             }
-            requirementAddresses = try Array(image.recordAddresses(at: requirementsAddress, count: requirementCount, stride: RecordFields<Swift4_2Layout.ProtocolRequirement>.size))
+            requirements = try image.recordAddresses(at: requirementsAddress, count: requirementCount, stride: RecordFields<Swift4_2Layout.ProtocolRequirement>.size).map {
+                try Requirement(at: $0, in: image)
+            }
         } else {
-            requirementAddresses = []
+            requirements = []
         }
 
         // The names are in the order of the associated types among the
         // requirements.
         var associatedTypeNamesByRequirementIndex: [Int: String] = [:]
-        if let namesAddress = try image.relativeTarget(at: fields.address(of: \.associatedTypeNames)) {
-            var remainingNames = try image.string(at: namesAddress).split(separator: " ")[...]
-            for (requirementIndex, requirementAddress) in requirementAddresses.enumerated() {
-                let requirementFields = RecordFields<Swift4_2Layout.ProtocolRequirement>(at: requirementAddress)
-                let requirementFlags = Swift4_2ProtocolRequirementFlags(rawValue: try image.uint32(at: requirementFields.address(of: \.flags)))
-                guard requirementFlags.kind == Swift4_2ProtocolRequirementFlags.associatedTypeKind, let associatedTypeName = remainingNames.popFirst() else { continue }
+        associatedTypeNamesAddress = try image.relativeTarget(at: fields.address(of: \.associatedTypeNames))
+        if let associatedTypeNamesAddress {
+            var remainingNames = try image.string(at: associatedTypeNamesAddress).split(separator: " ")[...]
+            for (requirementIndex, requirement) in requirements.enumerated() where requirement.kind == .associatedTypeAccessFunction {
+                guard let associatedTypeName = remainingNames.popFirst() else { break }
                 associatedTypeNamesByRequirementIndex[requirementIndex] = String(associatedTypeName)
             }
         }
         self.associatedTypeNamesByRequirementIndex = associatedTypeNamesByRequirementIndex
+    }
+
+    /// The record refers to the class's metadata, which for an Objective-C
+    /// class is the class object.
+    private static func superclass(ofClassObjectAt address: UInt64, in image: LegacyImage) throws -> Superclass {
+        let fields = RecordFields<ClassMetadataObjCInterop.Layout>(at: address)
+        let swiftClassFlags: UInt64 = 0b11
+        guard try image.uint64(at: fields.address(of: \.data)) & swiftClassFlags != 0 else {
+            return try .objectiveCClass(name: Swift4_2Context.ClassDescriptor.objectiveCClassName(at: address, in: image))
+        }
+        guard case .address(let context) = try image.pointerSlot(at: fields.address(of: \.descriptor)) else {
+            throw UnreadableRecordError(reason: "the class at \(address.hexadecimalDescription), which conforming types have to inherit from, has no descriptor")
+        }
+        return .context(context)
     }
 
     private static func names(in mangledName: String) throws -> (moduleName: String, name: String, isPrivate: Bool) {
@@ -86,11 +126,26 @@ struct Swift4_2Protocol {
     }
 }
 
+extension Swift4_2Protocol.Requirement {
+    fileprivate init(at address: UInt64, in image: LegacyImage) throws {
+        let fields = RecordFields<Swift4_2Layout.ProtocolRequirement>(at: address)
+        let flags = Swift4_2ProtocolRequirementFlags(rawValue: try image.uint32(at: fields.address(of: \.flags)))
+        guard let kind = flags.kind else {
+            throw UnreadableRecordError(reason: "the requirement at \(address.hexadecimalDescription) is of no kind Swift 4.2 has")
+        }
+        self.kind = kind
+        isInstance = flags.isInstance
+        dispatchThunk = try image.relativeTarget(at: fields.address(of: \.dispatchThunk))
+        defaultImplementation = try image.relativeTarget(at: fields.address(of: \.defaultImplementation))
+    }
+}
+
 /// The protocols a Swift 4.2 image refers to: its own, moved to the Swift 5
 /// layout as they are asked for, and other images'.
 ///
-/// A protocol of the image is only reserved (``ReservedProtocol``): the
-/// constraints naming it need its address, its module and its name.
+/// A protocol of the image is only reserved here (``ReservedProtocol``): the
+/// constraints naming it need its address, its module and its name. The rest
+/// is written by ``Swift4_2ProtocolRewriter``, for each one asked for.
 final class Swift4_2ProtocolTable {
     private enum Target {
         /// A record of this image, through the slot when there is one.
@@ -108,6 +163,8 @@ final class Swift4_2ProtocolTable {
 
     /// The new records, by the address of the old one.
     private(set) var reservedProtocols: [UInt64: ReservedProtocol] = [:]
+    /// Those with a new record, in the order they were asked for.
+    private(set) var reservedProtocolsInOrder: [Swift4_2Protocol] = []
 
     init(emitter: ContextEmitter, dependencies: any LegacyDependencyProvider) {
         self.image = emitter.image
@@ -145,9 +202,10 @@ final class Swift4_2ProtocolTable {
             isResilient: swiftProtocol.flags.isResilient,
             isErrorProtocol: swiftProtocol.flags.specialProtocolKind == .some(.error),
             signatureRequirementCapacity: swiftProtocol.inheritedProtocolSlots.count + 1,
-            requirementCount: swiftProtocol.requirementAddresses.count
+            requirementCount: swiftProtocol.requirements.count
         ))
         reservedProtocols[swiftProtocol.address] = reservedProtocol
+        reservedProtocolsInOrder.append(swiftProtocol)
         return reservedProtocol
     }
 
@@ -156,10 +214,38 @@ final class Swift4_2ProtocolTable {
     /// The protocol the relative reference at `address` leads to, as a new
     /// record refers to it.
     func reference(at address: UInt64) throws -> ProtocolReference {
-        switch try target(ofReferenceAt: address) {
+        try reference(to: target(ofReferenceAt: address))
+    }
+
+    /// The protocol whose address is in the slot, one a protocol refines.
+    func reference(toProtocolInSlotAt slot: UInt64) throws -> ProtocolReference {
+        try reference(to: target(inSlotAt: slot))
+    }
+
+    /// Whether the protocol in the slot is known to admit classes only: an
+    /// Objective-C protocol, or a Swift protocol whose record can be read.
+    func isKnownToRequireClass(protocolInSlotAt slot: UInt64) -> Bool {
+        do {
+            switch try target(inSlotAt: slot) {
+            case .external(let symbolName, _):
+                return Self.isObjectiveCProtocol(symbolName) || externalProtocol(named: symbolName)?.flags.classConstraint == .class
+            case .record(let protocolAddress, _):
+                guard let swiftProtocol = try self.swiftProtocol(at: protocolAddress) else { return true }
+                return swiftProtocol.flags.classConstraint == .class
+            }
+        } catch {
+            return false
+        }
+    }
+
+    private static func isObjectiveCProtocol(_ symbolName: String) -> Bool {
+        symbolName.hasPrefix("_OBJC_PROTOCOL_$_")
+    }
+
+    private func reference(to target: Target) throws -> ProtocolReference {
+        switch target {
         case .external(let symbolName, let slot):
-            let objectiveCProtocolPrefix = "_OBJC_PROTOCOL_$_"
-            return symbolName.hasPrefix(objectiveCProtocolPrefix) ? .objectiveC(.indirect(throughSlotAt: slot)) : .swift(.indirect(throughSlotAt: slot))
+            return Self.isObjectiveCProtocol(symbolName) ? .objectiveC(.indirect(throughSlotAt: slot)) : .swift(.indirect(throughSlotAt: slot))
         case .record(let protocolAddress, let slot):
             if let swiftProtocol = try self.swiftProtocol(at: protocolAddress) {
                 return try .swift(.direct(reservedProtocol(for: swiftProtocol).address))
@@ -206,13 +292,22 @@ final class Swift4_2ProtocolTable {
         guard reference.isIndirect else {
             return .record(reference.target, slot: nil)
         }
-        switch try image.pointerSlot(at: reference.target) {
+        return try target(inSlotAt: reference.target)
+    }
+
+    /// A new record refers to the slot, which therefore has to leave the same
+    /// two bits.
+    private func target(inSlotAt slot: UInt64) throws -> Target {
+        guard slot.isMultiple(of: 4) else {
+            throw UnreadableRecordError(reason: "a protocol is behind a pointer at \(slot.hexadecimalDescription), which is not aligned")
+        }
+        switch try image.pointerSlot(at: slot) {
         case .address(let protocolAddress):
-            return .record(protocolAddress, slot: reference.target)
+            return .record(protocolAddress, slot: slot)
         case .symbol(let symbolName):
-            return .external(symbolName: symbolName, slot: reference.target)
+            return .external(symbolName: symbolName, slot: slot)
         case .null:
-            throw UnreadableRecordError(reason: "a reference to a protocol leads to a null pointer at \(reference.target.hexadecimalDescription)")
+            throw UnreadableRecordError(reason: "a reference to a protocol leads to a null pointer at \(slot.hexadecimalDescription)")
         }
     }
 

@@ -1,14 +1,16 @@
 import MachOBase
 import MachOSwiftSection
 
-/// Appends context descriptors in the Swift 5 layout to an image.
+/// Appends context and conformance descriptors in the Swift 5 layout to an
+/// image.
 ///
 /// Takes what a record is to say and knows nothing of the layout it was read
 /// from; each method returns the new record's address. A record is written
 /// once and whole, so a context is emitted after the context it is declared
 /// in. The two exceptions are names and protocols: a mangled name can be
 /// appended first and have its symbolic references pointed at new records
-/// later, and a protocol is only reserved here (see ``ReservedProtocol``).
+/// later, and a protocol is reserved first and completed later (see
+/// ``ReservedProtocol``).
 ///
 /// Whatever it throws means the image cannot take the new metadata at all.
 /// What one old record may be missing is for the caller to find out before.
@@ -36,6 +38,12 @@ final class ContextEmitter {
         return address
     }
 
+    /// The address of the mangled name of an Objective-C class, or `nil` for
+    /// a name that has no spelling here.
+    func address(ofObjectiveCClassNamed name: String) throws -> UInt64? {
+        try GenericParameterMangling.mangledIdentifier(name).map { try address(ofString: "So\($0)C") }
+    }
+
     // MARK: - Contexts without members
 
     /// The module called `name`, one record however often it is asked for.
@@ -56,7 +64,7 @@ final class ContextEmitter {
         let core = RecordFields<ExtensionContextDescriptor.Layout>.self
         let fields = try core.init(at: image.allocate(core.size + size(of: genericSignature)))
         try image.setUInt32(contextFlags(kind: .extension, isUnique: isUnique, isGeneric: genericSignature != nil), at: fields.address(of: \.flags))
-        try setParent(parent, at: fields.address(of: \.parent))
+        try setReference(parent, at: fields.address(of: \.parent))
         try image.setRelativeReference(at: fields.address(of: \.extendedContext), to: extendedTypeName)
         if let genericSignature {
             try write(genericSignature, at: fields.end)
@@ -77,7 +85,7 @@ final class ContextEmitter {
             contextFlags(kind: .anonymous, isUnique: true, isGeneric: genericSignature != nil, kindSpecificFlags: mangledName == nil ? 0 : hasMangledName),
             at: fields.address(of: \.flags)
         )
-        try setParent(parent, at: fields.address(of: \.parent))
+        try setReference(parent, at: fields.address(of: \.parent))
         if let genericSignature {
             try write(genericSignature, at: fields.end)
         }
@@ -100,9 +108,11 @@ final class ContextEmitter {
         return flags.rawValue
     }
 
-    func setParent(_ parent: EmittedReference, at address: UInt64) throws {
+    /// Writes a reference whose low bit says whether it is indirect: to the
+    /// parent of a context, to a conformance's protocol.
+    func setReference(_ reference: EmittedReference, at address: UInt64) throws {
         let indirectFlag = LegacyImage.RelativeReference.indirectFlag
-        try image.setRelativeReference(at: address, to: parent.target, flags: parent.isIndirect ? indirectFlag : 0, flagMask: indirectFlag)
+        try image.setRelativeReference(at: address, to: reference.target, flags: reference.isIndirect ? indirectFlag : 0, flagMask: indirectFlag)
     }
 
     // MARK: - Field descriptors

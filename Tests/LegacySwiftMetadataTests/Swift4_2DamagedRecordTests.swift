@@ -109,17 +109,24 @@ struct Swift4_2DamagedRecordTests {
         #expect(try library.skippedAddresses(of: "__swift4_types").contains(library.originalFile.symbolAddress("_Canvas")))
     }
 
-    @Test("A list that does not lie in the file fails the whole rewrite", arguments: ["__swift4_types", "__swift4_fieldmd"])
+    @Test("A list that does not lie in the file fails the whole rewrite", arguments: ["__swift4_types", "__swift4_protos", "__swift4_proto", "__swift4_fieldmd"])
     func listOutsideTheFile(sectionName: String) throws {
         let fixture = LegacyMetadataFixture(
             swift4_2Library: "ListOutsideTheFile",
             types: ["Point"],
+            protocols: ["Container"],
+            conformances: ["Point_container"],
             records: [
                 Assembly.module("Module", name: "Drawing"),
                 Assembly.structure("Point", name: "Point", parent: "Module"),
+                Assembly.conformance("Point_container", of: .descriptor("Point"), to: Assembly.reference(to: "Container"), witnessTable: .table("Point_table")),
             ],
             names: [Assembly.symbolicName("Point_type", context: "Point")],
-            fields: [Assembly.fieldDescriptor("Point_fields", typeName: "Point_type")]
+            fields: [Assembly.fieldDescriptor("Point_fields", typeName: "Point_type")],
+            data: [
+                Assembly.protocol("Container", mangledName: "$S7Drawing9ContainerP"),
+                Assembly.witnessTable("Point_table", conformance: "Point_container"),
+            ]
         )
         var listAddress: UInt64 = 0
         let damagedLibrary = try CompiledFixtureCopies.patchedCopy(of: fixture.libraryURL()) { contents, machOFile in

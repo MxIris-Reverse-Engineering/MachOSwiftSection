@@ -23,7 +23,7 @@ extension ContextEmitter {
             contextFlags(kind: contextKind, isUnique: specification.isUnique, isGeneric: specification.genericContext != nil, kindSpecificFlags: typeFlags(of: specification)),
             at: fields.address(of: \.flags)
         )
-        try setParent(specification.parent, at: fields.address(of: \.parent))
+        try setReference(specification.parent, at: fields.address(of: \.parent))
         try image.setRelativeReference(at: fields.address(of: \.name), to: nameAddress(of: specification))
         try image.setRelativeReference(at: fields.address(of: \.accessFunctionPtr), to: specification.accessFunction)
         try image.setRelativeReference(at: fields.address(of: \.fieldDescriptor), to: specification.fieldDescriptor ?? emptyFieldDescriptor())

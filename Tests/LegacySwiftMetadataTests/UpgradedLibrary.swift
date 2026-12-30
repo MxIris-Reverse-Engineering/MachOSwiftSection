@@ -77,9 +77,13 @@ struct UpgradedLibrary {
         try #require(try type.contextDescriptorWrapper.genericContext(in: context))
     }
 
-    /// Each as `A: Module.Protocol` or `A == Module.Type`.
     func requirements(of type: TypeContextWrapper) throws -> [String] {
-        try genericContext(of: type).requirements.map { requirement in
+        try descriptions(of: genericContext(of: type).requirements)
+    }
+
+    /// Each as `A: Module.Protocol` or `A == Module.Type`.
+    func descriptions(of requirements: [GenericRequirementDescriptor]) throws -> [String] {
+        try requirements.map { requirement in
             let subject = try print(requirement.paramMangledName(in: context))
             switch try requirement.resolvedContent(in: context) {
             case .type(let mangledName):
@@ -96,6 +100,66 @@ struct UpgradedLibrary {
                 throw LegacyMetadataFixture.Failure(description: "a constraint no old compiler writes")
             }
         }
+    }
+
+    // MARK: - Protocols
+
+    /// The protocols of the list.
+    var protocols: [MachOSwiftSection.`Protocol`] {
+        get throws { try machOFile.swift.protocols }
+    }
+
+    func name(of swiftProtocol: MachOSwiftSection.`Protocol`) throws -> String {
+        try SymbolicDemangler.demangleContext(for: .protocol(swiftProtocol.descriptor), in: context).print(using: .default)
+    }
+
+    func `protocol`(named name: String) throws -> MachOSwiftSection.`Protocol` {
+        try #require(try protocols.first { try self.name(of: $0) == name }, "no protocol \(name)")
+    }
+
+    /// The constraints on `Self`, which a mangled name has as `A`.
+    func signature(of swiftProtocol: MachOSwiftSection.`Protocol`) throws -> [String] {
+        try descriptions(of: swiftProtocol.requirementInSignatures.map(\.descriptor))
+    }
+
+    // MARK: - Conformances
+
+    var conformances: [ProtocolConformance] {
+        get throws { try machOFile.swift.protocolConformances }
+    }
+
+    /// As `Module.Type: Module.Protocol`, with a symbol for what another image
+    /// has.
+    func description(of conformance: ProtocolConformance) throws -> String {
+        try "\(conformingTypeName(of: conformance)): \(protocolName(of: conformance))"
+    }
+
+    private func conformingTypeName(of conformance: ProtocolConformance) throws -> String {
+        switch conformance.typeReference {
+        case .directTypeDescriptor(let descriptor?):
+            return try SymbolicDemangler.demangleContext(for: descriptor, in: context).print(using: .default)
+        case .indirectTypeDescriptor(.symbol(let symbol)?), .indirectObjCClass(.symbol(let symbol)?):
+            return symbol.name
+        case .directObjCClassName(let name?):
+            return name
+        case .directTypeDescriptor, .indirectTypeDescriptor, .directObjCClassName, .indirectObjCClass:
+            throw LegacyMetadataFixture.Failure(description: "the conformance names no type, or one of this image through a slot")
+        }
+    }
+
+    private func protocolName(of conformance: ProtocolConformance) throws -> String {
+        switch conformance.protocol {
+        case .symbol(let symbol)?:
+            return symbol.name
+        case .element(let descriptor)?:
+            return try SymbolicDemangler.demangleContext(for: .protocol(descriptor), in: context).print(using: .default)
+        case nil:
+            throw LegacyMetadataFixture.Failure(description: "the conformance names no protocol")
+        }
+    }
+
+    var conformanceDescriptions: [String] {
+        get throws { try conformances.map { try description(of: $0) } }
     }
 
     // MARK: - Names and places

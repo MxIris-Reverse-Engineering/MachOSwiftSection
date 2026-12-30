@@ -323,7 +323,7 @@ let machOFile = try MachOSource.file(path: path, architecture: .x86_64).load().u
    - 依赖：步骤 2
    - 行为：协议的继承、限于类、关联类型、要求种类正确；继承 ObjC 协议时不多写 `AnyObject`；只给取表函数的遵循指得到见证表
    - 验收：读转写后的 Tea 与 `libswiftCore` → 协议 266 与 104 个、0 失败，两者合计 834 个取表函数全部认出，认不出的逐条列出
-   - 证据：（实现时填）
+   - 证据：待验证
 4. **4.2 的符号表与导出表** —— `SymbolTableRewriter.swift`
    - 依赖：步骤 3
    - 行为：描述符符号落在新记录上；协议要求有名字；导出状态与原文件一致；成员的函数地址与原文件相同

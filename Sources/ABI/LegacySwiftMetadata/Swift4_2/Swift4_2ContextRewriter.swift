@@ -181,10 +181,10 @@ final class Swift4_2ContextRewriter {
         case .externalSlot(let slot):
             return try names.appendReference(to: slot, isIndirect: true)
         case .objectiveCClass(let name, _):
-            guard let identifier = GenericParameterMangling.mangledIdentifier(name) else {
+            guard let nameAddress = try emitter.address(ofObjectiveCClassNamed: name) else {
                 return skipSuperclass(of: context, reason: "the superclass has the name '\(name)', which has no spelling here")
             }
-            return try emitter.address(ofString: "So\(identifier)C")
+            return nameAddress
         }
     }
 

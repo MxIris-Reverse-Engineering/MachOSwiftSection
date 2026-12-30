@@ -210,30 +210,195 @@ enum Swift4_2Assembly {
 
     // MARK: - Protocols
 
-    /// A record for `__DATA`: it has pointers. The requirements are kinds.
-    static func `protocol`(_ symbol: String, mangledName: String, requirementKinds: [Int] = [], associatedTypeNames: String? = nil, isExported: Bool = false) -> String {
+    struct ProtocolRequirement {
+        /// The kind, and 0x10 for an instance member.
+        let flags: Int
+        var dispatchThunk: String?
+        var defaultImplementation: String?
+    }
+
+    static let classProtocolFlags = 0x5
+    static let anyProtocolFlags = 0x7
+    static let resilientProtocolFlag = 0x400
+
+    /// A record for `__DATA`: it has pointers. The inherited protocols are
+    /// symbols, of this library or another.
+    static func `protocol`(
+        _ symbol: String,
+        mangledName: String,
+        flags: Int = Swift4_2Assembly.anyProtocolFlags,
+        inheritedProtocols: [String] = [],
+        superclass: String? = nil,
+        requirements: [ProtocolRequirement],
+        associatedTypeNames: String? = nil,
+        isExported: Bool = false
+    ) -> String {
         let export = isExported ? ".globl \"_\(symbol)\"" : ""
-        let requirements = requirementKinds.map { ".long \($0)\n.long 0\n.long 0" }.joined(separator: "\n")
+        let inheritedProtocolList = inheritedProtocols.isEmpty ? "" : """
+        "_\(symbol)_inherited":
+        .quad \(inheritedProtocols.count)
+        \(inheritedProtocols.map { ".quad \"_\($0)\"" }.joined(separator: "\n"))
+        """
+        let requirementRecords = requirements.map { requirement in
+            [".long \(requirement.flags)", reference(to: requirement.dispatchThunk), reference(to: requirement.defaultImplementation)].joined(separator: "\n")
+        }
         return """
         .p2align 3
         \(export)
         "_\(symbol)":
         .quad 0
         .quad "_\(symbol)_name"
-        .space 48
+        .quad \(inheritedProtocols.isEmpty ? "0" : "\"_\(symbol)_inherited\"")
+        .space 40
         .long 72
-        .long 7
-        .long \(requirementKinds.count)
-        \(reference(to: requirementKinds.isEmpty ? nil : "\(symbol)_requirements"))
-        .long 0
+        .long \(flags)
+        .long \(requirements.count)
+        \(reference(to: requirements.isEmpty ? nil : "\(symbol)_requirements"))
+        \(reference(to: superclass))
         \(reference(to: associatedTypeNames == nil ? nil : "\(symbol)_associated_types"))
+        \(inheritedProtocolList)
         "_\(symbol)_requirements":
-        \(requirements)
+        \(requirementRecords.joined(separator: "\n"))
         "_\(symbol)_name":
         .asciz "\(mangledName)"
         "_\(symbol)_associated_types":
         .asciz "\(associatedTypeNames ?? "")"
         .p2align 3
+        """
+    }
+
+    /// One whose requirements have a kind and nothing else.
+    static func `protocol`(_ symbol: String, mangledName: String, requirementKinds: [Int] = [], associatedTypeNames: String? = nil, isExported: Bool = false) -> String {
+        `protocol`(
+            symbol,
+            mangledName: mangledName,
+            requirements: requirementKinds.map { ProtocolRequirement(flags: $0) },
+            associatedTypeNames: associatedTypeNames,
+            isExported: isExported
+        )
+    }
+
+    // MARK: - Conformances
+
+    struct ConformingType {
+        let kind: Int
+        let symbol: String
+
+        static func descriptor(_ symbol: String) -> Self { Self(kind: 0, symbol: symbol) }
+        static func descriptor(inSlot symbol: String) -> Self { Self(kind: 1, symbol: symbol) }
+        static func objectiveCClassName(_ symbol: String) -> Self { Self(kind: 2, symbol: symbol) }
+        static func objectiveCClass(inSlot symbol: String) -> Self { Self(kind: 3, symbol: symbol) }
+    }
+
+    struct WitnessTableReference {
+        let kind: Int
+        let symbol: String
+
+        static func table(_ symbol: String) -> Self { Self(kind: 0, symbol: symbol) }
+        static func function(_ symbol: String) -> Self { Self(kind: 1, symbol: symbol) }
+        static func conditionalFunction(_ symbol: String) -> Self { Self(kind: 2, symbol: symbol) }
+    }
+
+    /// `protocolReference` and `module` are whole directives, see
+    /// ``reference(to:flags:)``.
+    static func conformance(
+        _ symbol: String,
+        of type: ConformingType,
+        to protocolReference: String,
+        witnessTable: WitnessTableReference,
+        isSynthesizedNonUnique: Bool = false,
+        retroactiveIn module: String? = nil,
+        conditionalRequirements: [Requirement] = []
+    ) -> String {
+        let flags = witnessTable.kind
+            | type.kind << 3
+            | (module == nil ? 0 : 0x40)
+            | (isSynthesizedNonUnique ? 0x80 : 0)
+            | conditionalRequirements.count << 8
+        return """
+        "_\(symbol)":
+        \(protocolReference)
+        \(reference(to: type.symbol))
+        \(reference(to: witnessTable.symbol))
+        .long \(flags)
+        \(module ?? "")
+        \(conditionalRequirements.map(\.assembly).joined(separator: "\n"))
+        """
+    }
+
+    /// A record for `__DATA`: the conformance's address and one witness.
+    static func witnessTable(_ symbol: String, conformance: String) -> String {
+        """
+        .p2align 3
+        "_\(symbol)":
+        .quad "_\(conformance)"
+        .quad "_legacy_fixture_function"
+        """
+    }
+
+    /// What a witness table made at run time is made from.
+    static func genericWitnessTable(_ symbol: String, witnessTable: String, resilientWitnesses: String? = nil) -> String {
+        """
+        "_\(symbol)":
+        .short 2
+        .short 0
+        .long 0
+        \(reference(to: witnessTable))
+        \(reference(to: resilientWitnesses))
+        .long 0
+        .long 0
+        """
+    }
+
+    /// The witnesses of another image's protocol: the slot of the
+    /// requirement's dispatch thunk and the implementation of each.
+    static func resilientWitnesses(_ symbol: String, claimedCount: Int? = nil, _ witnesses: [(slot: String, implementation: String?)]) -> String {
+        """
+        "_\(symbol)":
+        .long \(claimedCount ?? witnesses.count)
+        \(witnesses.map { "\(reference(to: $0.slot))\n\(reference(to: $0.implementation))" }.joined(separator: "\n"))
+        """
+    }
+
+    enum WitnessTableFunction {
+        /// Hands the ``genericWitnessTable(_:witnessTable:resilientWitnesses:)``
+        /// at the symbol to the runtime.
+        case instantiating(String)
+        /// As ``instantiating(_:)``, for a function with arguments to pass on.
+        case instantiatingWithArguments(String)
+        case returning(String)
+        /// Written in no way a 4.2 compiler does.
+        case unknown
+
+        /// Up to the four bytes with the distance.
+        fileprivate var opcodes: String {
+            switch self {
+            case .instantiating: "0x55, 0x48, 0x89, 0xE5, 0x48, 0x8D, 0x3D"
+            case .instantiatingWithArguments: "0x55, 0x48, 0x89, 0xE5, 0x48, 0x89, 0xF0, 0x48, 0x89, 0xF9, 0x48, 0x8D, 0x3D"
+            case .returning: "0x55, 0x48, 0x89, 0xE5, 0x48, 0x8D, 0x05"
+            case .unknown: "0x31, 0xC0, 0xC3"
+            }
+        }
+
+        fileprivate var target: String? {
+            switch self {
+            case .instantiating(let symbol), .instantiatingWithArguments(let symbol), .returning(let symbol): symbol
+            case .unknown: nil
+            }
+        }
+    }
+
+    /// The access function of a witness table, as bytes: the section it is in
+    /// makes no difference to who reads it.
+    static func witnessTableFunction(_ symbol: String, _ function: WitnessTableFunction) -> String {
+        // The distance counts from the end of the instruction, which is the
+        // end of the distance itself.
+        """
+        "_\(symbol)":
+        .byte \(function.opcodes)
+        \(function.target.map { reference(to: $0, flags: -4) } ?? "")
+        .byte 0x5D, 0xC3
+        .p2align 2
         """
     }
 
@@ -299,11 +464,13 @@ enum Swift4_2Assembly {
 }
 
 extension LegacyMetadataFixture {
-    /// A Swift 4.2 library: `types` are the entries of its type list, symbols
-    /// or whole directives.
+    /// A Swift 4.2 library: `types`, `protocols` and `conformances` are the
+    /// entries of its lists, symbols or whole directives.
     init(
         swift4_2Library name: String,
         types: [String],
+        protocols: [String] = [],
+        conformances: [String] = [],
         records: [String],
         names: [String] = [],
         fields: [String] = [],
@@ -311,10 +478,19 @@ extension LegacyMetadataFixture {
         undefinedSymbols: [String] = [],
         linkerArguments: [String] = []
     ) {
+        func list(_ entries: [String]) -> String {
+            entries.map { $0.hasPrefix(".") ? $0 : Swift4_2Assembly.reference(to: $0) }.joined(separator: "\n")
+        }
         var sections = [
-            Section("__TEXT,__swift4_types", types.map { $0.hasPrefix(".") ? $0 : Swift4_2Assembly.reference(to: $0) }.joined(separator: "\n")),
+            Section("__TEXT,__swift4_types", list(types)),
             Section("__TEXT,__swift4_records", records.joined(separator: "\n")),
         ]
+        if !protocols.isEmpty {
+            sections.append(Section("__TEXT,__swift4_protos", list(protocols)))
+        }
+        if !conformances.isEmpty {
+            sections.append(Section("__TEXT,__swift4_proto", list(conformances)))
+        }
         if !names.isEmpty {
             sections.append(Section("__TEXT,__swift4_typeref", names.joined(separator: "\n")))
         }

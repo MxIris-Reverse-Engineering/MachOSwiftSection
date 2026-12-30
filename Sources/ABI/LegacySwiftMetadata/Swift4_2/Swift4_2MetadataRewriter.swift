@@ -2,11 +2,12 @@ import MachOKit
 
 /// Rewrites the metadata of Swift 4.2.
 ///
-/// Contexts and types are rewritten. Protocols are only reserved where a
-/// constraint names one, and `__swift4_protos` and `__swift4_proto` keep their
-/// names: under `__swift5_*` their old records would be read as garbage.
+/// The old records stay in the file, where nothing leads to them any more. A
+/// descriptor has its new address in the `newAddresses` of whoever wrote it:
+/// ``Swift4_2ContextRewriter``, ``Swift4_2ProtocolRewriter`` and
+/// ``Swift4_2ConformanceRewriter``.
 struct Swift4_2MetadataRewriter: LegacyMetadataRewriter {
-    private static let rewrittenSections = ["types", "fieldmd", "typeref", "reflstr", "builtin", "capture", "assocty"]
+    private static let sections = ["types", "protos", "proto", "fieldmd", "typeref", "reflstr", "builtin", "capture", "assocty"]
 
     let image: LegacyImage
     let dependencies: any LegacyDependencyProvider
@@ -22,9 +23,39 @@ struct Swift4_2MetadataRewriter: LegacyMetadataRewriter {
         // First everything is read,
         let names = Swift4_2MangledNames(image: image)
         let typeList = try Swift4_2TypeList(image: image, skippedRecords: skippedRecords)
+        let protocolList = try Swift4_2DescriptorList(section: Swift4_2Protocol.section, image: image, skippedRecords: skippedRecords)
+        let conformanceList = try Swift4_2DescriptorList(section: Swift4_2Conformance.section, image: image, skippedRecords: skippedRecords)
         let reflectionRecords = try Swift4_2ReflectionRecords(image: image, names: names, skippedRecords: skippedRecords)
         let graph = Swift4_2ContextGraph(image: image, names: names)
+        let emitter = ContextEmitter(image: image)
+        let protocols = Swift4_2ProtocolTable(emitter: emitter, dependencies: dependencies)
+        let contextRewriter = Swift4_2ContextRewriter(
+            graph: graph,
+            names: names,
+            reflectionRecords: reflectionRecords,
+            protocols: protocols,
+            emitter: emitter,
+            skippedRecords: skippedRecords
+        )
+        let protocolRewriter = Swift4_2ProtocolRewriter(
+            list: protocolList,
+            protocols: protocols,
+            graph: graph,
+            names: names,
+            emitter: emitter,
+            skippedRecords: skippedRecords
+        )
+        let conformanceRewriter = Swift4_2ConformanceRewriter(
+            list: conformanceList,
+            graph: graph,
+            contextRewriter: contextRewriter,
+            protocols: protocols,
+            emitter: emitter,
+            skippedRecords: skippedRecords
+        )
         typeList.addContexts(to: graph)
+        protocolRewriter.addContexts()
+        conformanceRewriter.addContexts()
         reflectionRecords.addContexts(to: graph)
         graph.readReachableContexts()
         for address in graph.addresses {
@@ -32,27 +63,23 @@ struct Swift4_2MetadataRewriter: LegacyMetadataRewriter {
             skippedRecords.append(section: failure.section, address: address, reason: failure.reason)
         }
 
-        // then the new records are appended, with the old ones still in place,
-        let emitter = ContextEmitter(image: image)
-        let contextRewriter = Swift4_2ContextRewriter(
-            graph: graph,
-            names: names,
-            reflectionRecords: reflectionRecords,
-            protocols: Swift4_2ProtocolTable(emitter: emitter, dependencies: dependencies),
-            emitter: emitter,
-            skippedRecords: skippedRecords
-        )
+        // then the new records are appended, with the old ones still in place.
+        // The protocols come last, because all others may refer to one.
         try contextRewriter.emitContexts()
+        try conformanceRewriter.emitConformances()
+        try protocolRewriter.emitProtocols()
 
-        // and only then does anything in the file change its target.
+        // Only then does anything in the file change its target.
         try reflectionRecords.dropUnreadableNames(using: graph)
         try contextRewriter.moveReferences()
+        try conformanceRewriter.moveReferences()
         try typeList.write(newAddresses: contextRewriter.newAddresses)
-        for name in Self.rewrittenSections where image.section(named: "__swift4_\(name)") != nil {
+        try protocolList.write(newAddresses: protocolRewriter.newAddresses)
+        for name in Self.sections where image.section(named: "__swift4_\(name)") != nil {
             try image.renameSection("__swift4_\(name)", to: "__swift5_\(name)")
         }
         return LegacyMetadataRewriteResult(
-            unrecordedFacts: contextRewriter.unrecordedFacts.union(.methodOverrides),
+            unrecordedFacts: contextRewriter.unrecordedFacts.union(conformanceRewriter.unrecordedFacts).union(.methodOverrides),
             skippedRecords: skippedRecords.records
         )
     }
