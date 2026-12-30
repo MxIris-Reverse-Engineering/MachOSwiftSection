@@ -36,11 +36,13 @@ private func typeContainer(_ mangledName: String, members: [MemberRecord] = []) 
     ContainerSnapshot(key: .mangled(mangledName), name: mangledName, kind: .type, members: members)
 }
 
-/// An extension of a struct, keyed as the freeze keys one.
+/// An extension of a struct, keyed as the freeze keys one. The clause is its
+/// text, or the mangling of its generic signature.
 private func extensionContainer(
     of mangledTypeName: String,
     protocolName: String? = nil,
     whereClause: String? = nil,
+    mangledWhereClause: String? = nil,
     members: [MemberRecord] = []
 ) -> ContainerSnapshot {
     ContainerSnapshot(
@@ -48,10 +50,10 @@ private func extensionContainer(
             kindToken: "struct",
             targetSortKey: ABIKey.mangled(mangledTypeName).sortKey,
             protocolSortKey: protocolName.map { ABIKey.mangled($0).sortKey },
-            whereSortKey: whereClause.map { ABIKey.printed($0).sortKey },
+            whereSortKey: whereClause.map { ABIKey.printed($0).sortKey } ?? mangledWhereClause.map { ABIKey.mangled($0).sortKey },
             isRetroactive: false
         ),
-        name: [mangledTypeName, protocolName, whereClause].compactMap { $0 }.joined(separator: " "),
+        name: [mangledTypeName, protocolName, whereClause ?? mangledWhereClause].compactMap { $0 }.joined(separator: " "),
         kind: protocolName == nil ? .typeExtension : .conformanceExtension,
         members: members
     )
@@ -284,6 +286,100 @@ struct ABIUnrecordedFactsDiffTests {
         #expect(diff.unobservableDeclarations?.map(\.side) == [.new, .old, .old])
     }
 
+    /// `extension Array where …`, with what the clause asks of `Element` as a
+    /// mangled generic signature.
+    private enum ArrayClause: String {
+        case equatable = "SQRzl"
+        case hashable = "SHRzl"
+        case comparable = "SLRzl"
+        case equatableAndComparable = "SQRzSLRzl"
+        case hashableAndComparable = "SHRzSLRzl"
+
+        /// A `struct Cursor` declared in the extension.
+        var cursor: String {
+            "Sa7Drawing\(rawValue)E6CursorV"
+        }
+    }
+
+    /// What a version has when it declares `extension Array where … { struct
+    /// Cursor: Equatable {} }` for each of the clauses: the extension, the type
+    /// and its conformance.
+    private func arrayExtensions(_ clauses: [ArrayClause], unrecordedFacts: ABIUnrecordedFacts = []) -> ABISnapshot {
+        ABISnapshot(
+            types: clauses.map { typeContainer($0.cursor) },
+            typeExtensions: clauses.map { extensionContainer(of: "Sa", mangledWhereClause: $0.rawValue) },
+            conformanceExtensions: clauses.map { extensionContainer(of: $0.cursor, protocolName: "SQ") },
+            unrecordedFacts: unrecordedFacts
+        )
+    }
+
+    private func checkArrayExtensions(_ diff: ABIDiff, added: [ArrayClause], removed: [ArrayClause], sourceLocation: SourceLocation = #_sourceLocation) {
+        let changesAndNames: [([ContainerChange], (ArrayClause) -> String)] = [
+            (diff.types, { $0.cursor }),
+            (diff.typeExtensions, { "Sa \($0.rawValue)" }),
+            (diff.conformanceExtensions, { "\($0.cursor) SQ" }),
+        ]
+        for (changes, name) in changesAndNames {
+            #expect(Set(changes.filter { $0.status == .added }.map(\.name)) == Set(added.map(name)), sourceLocation: sourceLocation)
+            #expect(Set(changes.filter { $0.status == .removed }.map(\.name)) == Set(removed.map(name)), sourceLocation: sourceLocation)
+            #expect(changes.count == added.count + removed.count, sourceLocation: sourceLocation)
+        }
+        #expect(diff.unobservableDeclarations == nil, sourceLocation: sourceLocation)
+    }
+
+    @Test("An extension with another clause than the one both versions have was added, though one of them does not record every clause", arguments: [true, false])
+    func newClauseBesideCommonOne(isOldVersionIncomplete: Bool) throws {
+        let diff = try checkedDiff(
+            old: arrayExtensions([.equatable], unrecordedFacts: isOldVersionIncomplete ? [.genericRequirements] : []),
+            new: arrayExtensions([.equatable, .hashable], unrecordedFacts: isOldVersionIncomplete ? [] : [.genericRequirements])
+        )
+        checkArrayExtensions(diff, added: [.hashable], removed: [])
+    }
+
+    @Test("A changed clause is a change, though one version does not record every clause", arguments: [true, false])
+    func changedClause(isOldVersionIncomplete: Bool) throws {
+        let diff = try checkedDiff(
+            old: arrayExtensions([.equatable], unrecordedFacts: isOldVersionIncomplete ? [.genericRequirements] : []),
+            new: arrayExtensions([.hashable], unrecordedFacts: isOldVersionIncomplete ? [] : [.genericRequirements])
+        )
+        checkArrayExtensions(diff, added: [.hashable], removed: [.equatable])
+    }
+
+    @Test("A clause that asks for more than the other version's, which records all of it, is another clause")
+    func clauseWithConstraintsOfItsOwn() throws {
+        let diff = try checkedDiff(
+            old: arrayExtensions([.equatableAndComparable], unrecordedFacts: [.genericRequirements]),
+            new: arrayExtensions([.equatable])
+        )
+        checkArrayExtensions(diff, added: [.equatable], removed: [.equatableAndComparable])
+    }
+
+    @Test("An extension that lacks a part of its clause is the one with the rest of it")
+    func partlyRecordedClauses() throws {
+        // Without the constraints that are there, neither could be told.
+        let diff = try checkedDiff(
+            old: arrayExtensions([.equatable, .hashable], unrecordedFacts: [.genericRequirements]),
+            new: arrayExtensions([.equatableAndComparable, .hashableAndComparable])
+        )
+        checkArrayExtensions(diff, added: [], removed: [])
+    }
+
+    @Test("Where several may lack the same part of a clause, none is reported gone")
+    func ambiguousPartlyRecordedClauses() throws {
+        let diff = try checkedDiff(
+            old: ABISnapshot(typeExtensions: [
+                extensionContainer(of: "Sa", mangledWhereClause: ArrayClause.equatable.rawValue),
+                extensionContainer(of: "Sa", mangledWhereClause: ArrayClause.comparable.rawValue),
+                extensionContainer(of: "Sa", mangledWhereClause: ArrayClause.hashable.rawValue),
+            ], unrecordedFacts: [.genericRequirements]),
+            new: ABISnapshot(typeExtensions: [extensionContainer(of: "Sa", mangledWhereClause: ArrayClause.equatableAndComparable.rawValue)])
+        )
+        // Only the third can be none of the new version's.
+        #expect(diff.typeExtensions.map(\.name) == ["Sa SHRzl"])
+        #expect(diff.typeExtensions.map(\.status) == [.removed])
+        #expect(diff.unobservableDeclarations?.map(\.side).sorted { $0.rawValue < $1.rawValue } == [.new, .new, .old])
+    }
+
     // MARK: Private types without surroundings
 
     /// `Tea.(CodingKeys in $1a2b3c)`, and `Tea.Seal.(CodingKeys in _0123…)`.
@@ -430,6 +526,70 @@ struct ABIUnrecordedFactsEvolutionTests {
             LineageEvent(versionIndex: 2, status: .removed),
             LineageEvent(versionIndex: 2, status: .added),
         ])
+    }
+
+    private func arrayExtensions(_ mangledWhereClauses: [String?], _ unrecordedFacts: ABIUnrecordedFacts = []) -> ABISnapshot {
+        ABISnapshot(typeExtensions: mangledWhereClauses.map { extensionContainer(of: "Sa", mangledWhereClause: $0) }, unrecordedFacts: unrecordedFacts)
+    }
+
+    @Test("An extension that is new in a later version is added there, whatever clauses an older version lacks")
+    func newClauseAfterIncompleteVersion() throws {
+        let versions = [
+            arrayExtensions(["SQRzl"], [.genericRequirements]),
+            arrayExtensions(["SQRzl"]),
+            arrayExtensions(["SQRzl", "SHRzl"]),
+        ]
+        let expectedEvents = [LineageEvent(versionIndex: 2, status: .added)]
+        let result = try evolution(versions)
+        #expect(result.typeExtensions.map(\.name) == ["Sa SHRzl"])
+        #expect(result.typeExtensions.flatMap(\.events) == expectedEvents)
+        #expect(result.typeExtensions.map(\.presenceStates) == [nil])
+
+        // The same as groups of images, the extensions spread over two.
+        let groups = versions.map { version in
+            [
+                ABIImageSnapshot(imageName: "Tea", snapshot: ABISnapshot(typeExtensions: Array(version.typeExtensions.prefix(1)))),
+                ABIImageSnapshot(imageName: "TeaCore", snapshot: ABISnapshot(typeExtensions: Array(version.typeExtensions.dropFirst()), unrecordedFacts: version.unrecordedFacts)),
+            ]
+        }
+        let groupResult = try ABIEvolutionBuilder().evolution(ofImageGroups: groups, versions: ["1.0", "2.0", "3.0"].map { ABIVersionDescriptor(label: $0) })
+        #expect(groupResult.typeExtensions.map(\.name) == ["Sa SHRzl"])
+        #expect(groupResult.typeExtensions.flatMap(\.events) == expectedEvents)
+    }
+
+    /// Every pair of these may be one, and all of them are: the constraint
+    /// comes and goes with what the compiler of the version recorded.
+    @Test("Versions that each lack another part of a clause have one extension, in any order", arguments: [
+        [nil, "SQRzl", "SQRzSLRzl"],
+        ["SQRzSLRzl", "SQRzl", nil],
+        ["SQRzl", nil, "SQRzSLRzl"],
+        [nil, "SQRzSLRzl", nil],
+    ] as [[String?]])
+    func incompleteVersionsOnly(mangledWhereClauses: [String?]) throws {
+        let versions = mangledWhereClauses.map { arrayExtensions([$0], [.genericRequirements]) }
+        #expect(try evolution(versions).isEmpty)
+
+        // What the interface of all versions is put together by.
+        let keyAlignment = ContainerKeyAlignment(of: versions.map { [$0] })
+        let keys = versions.enumerated().map { versionIndex, version in
+            keyAlignment.key(for: version.typeExtensions[0].key, inVersionAt: versionIndex)
+        }
+        #expect(Set(keys) == [extensionContainer(of: "Sa", mangledWhereClause: "SQRzSLRzl").key])
+    }
+
+    @Test("A changed clause between two versions that do not record every clause stays a change, whatever a third lacks")
+    func changedClauseBetweenIncompleteVersions() throws {
+        let result = try evolution([
+            arrayExtensions(["SQRzl"], [.genericRequirements]),
+            arrayExtensions(["SHRzl"], [.genericRequirements]),
+            arrayExtensions([nil], [.genericRequirements]),
+        ])
+        #expect(result.typeExtensions.map(\.key) == ["SHRzl", "SQRzl"].map { extensionContainer(of: "Sa", mangledWhereClause: $0).key })
+        #expect(result.typeExtensions.map(\.events) == [
+            [LineageEvent(versionIndex: 1, status: .added)],
+            [LineageEvent(versionIndex: 1, status: .removed)],
+        ])
+        #expect(result.typeExtensions.map(\.presenceStates) == [nil, [.present, .absent, .unobservable]])
     }
 
     @Test("The images of one version lack what any of them does not record")

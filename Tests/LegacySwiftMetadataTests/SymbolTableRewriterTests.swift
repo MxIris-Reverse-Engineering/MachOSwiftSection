@@ -79,6 +79,62 @@ struct SymbolTableRewriterTests {
         #expect(Set(symbols.map(\.name)) == Set(names))
     }
 
+    /// Read again for every symbol, the name would come to 16 GB, which takes
+    /// minutes. Read once per question it takes no time worth mentioning, so
+    /// the limit is for the former alone.
+    @Test("Thousands of symbols may have one name of megabytes, which is read once", .timeLimit(.minutes(1)))
+    func sharedLongName() throws {
+        let library = try Library()
+        let image = library.image
+        let address = try library.machOFile.symbolAddress(Self.recordName)
+        let otherAddress = try library.machOFile.symbolAddress(Self.localRecordName)
+
+        let prefix = "__TMn"
+        let longName = prefix + String(repeating: "a", count: 1 << 22)
+        let shortName = prefix + "Short"
+        // The short name is there twice, for a symbol each.
+        var strings: [UInt8] = [0]
+        var nameOffsets: [UInt32] = []
+        for name in [longName, shortName, shortName] {
+            nameOffsets.append(UInt32(strings.count))
+            strings.append(contentsOf: name.utf8)
+            strings.append(0)
+        }
+        var entries: [UInt8] = []
+        func appendDefinition(nameOffset: UInt32, address: UInt64) {
+            withUnsafeBytes(of: nameOffset.littleEndian) { entries.append(contentsOf: $0) }
+            // `N_SECT`, in the first section.
+            entries.append(contentsOf: [0x0E, 1, 0, 0])
+            withUnsafeBytes(of: address.littleEndian) { entries.append(contentsOf: $0) }
+        }
+        let sharingEntryCount = 4000
+        for index in 0 ..< sharingEntryCount {
+            appendDefinition(nameOffset: nameOffsets[0], address: index.isMultiple(of: 2) ? otherAddress : address)
+        }
+        appendDefinition(nameOffset: nameOffsets[1], address: address)
+        appendDefinition(nameOffset: nameOffsets[2], address: address)
+
+        let command = library.symbolTableCommand.fileOffset
+        try image.setUInt32(UInt32(image.fileOffset(of: image.append(entries, alignment: 8))), atFileOffset: command + 8)
+        try image.setUInt32(UInt32(sharingEntryCount + 2), atFileOffset: command + 12)
+        try image.setUInt32(UInt32(image.fileOffset(of: image.append(strings))), atFileOffset: command + 16)
+        try image.setUInt32(UInt32(strings.count), atFileOffset: command + 20)
+
+        // Not the names themselves, which a failure would print.
+        func descriptions(of symbols: [SymbolTableRewriter.Symbol]) -> [String] {
+            symbols.map { symbol in
+                let name = symbol.name == longName ? "long" : symbol.name
+                return "\(name) at \(symbol.address == address ? "record" : "other")"
+            }
+        }
+        let rewriter = library.rewriter()
+        #expect(library.skippedRecords.records.isEmpty)
+        #expect(descriptions(of: rewriter.definedSymbols(withPrefix: prefix)) == ["long at other", "__TMnShort at record"])
+        let symbols = rewriter.symbols(at: [address, otherAddress])
+        #expect(descriptions(of: symbols[address] ?? []) == ["\(Self.recordName) at record", "long at record", "__TMnShort at record"])
+        #expect(descriptions(of: symbols[otherAddress] ?? []) == ["long at other"])
+    }
+
     // MARK: - Changes
 
     @Test("A moved record takes its symbols along; every other symbol stays as it is, at its index")

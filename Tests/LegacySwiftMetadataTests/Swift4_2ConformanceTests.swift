@@ -155,6 +155,7 @@ struct Swift4_2ConformanceTests {
         try #require(library.source.skippedRecords.count == 1)
         #expect(library.source.skippedRecords[0].section == "__swift4_proto")
         #expect(library.source.skippedRecords[0].reason.contains("parameter 1"))
+        #expect(library.source.unrecordedFacts == [.everySwift4_2File, .someGenericRequirements])
     }
 
     // MARK: - Witnesses

@@ -325,6 +325,7 @@ struct Swift4_2GenericTests {
         try #require(library.source.skippedRecords.count == 1)
         #expect(library.source.skippedRecords[0].section == "__swift4_types")
         #expect(library.source.skippedRecords[0].reason.contains("_$S5Other8SequenceMp"))
+        #expect(library.source.unrecordedFacts == [.everySwift4_2File, .someGenericRequirements])
     }
 
     @Test("An associated type takes its name from the image declaring its protocol")
@@ -337,5 +338,6 @@ struct Swift4_2GenericTests {
             "A: AnyObject",
         ])
         #expect(library.source.skippedRecords.isEmpty)
+        #expect(library.source.unrecordedFacts == .everySwift4_2File)
     }
 }

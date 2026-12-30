@@ -77,6 +77,91 @@ struct UnrecordedFactsSnapshotTests {
         let secret = try #require(snapshot.types.first { $0.name.contains("Secret") })
         #expect(secret.hasUnrecordedFields == nil)
     }
+
+    // MARK: - Constraints that cannot be read
+
+    /// The declarations of ``currentSource`` in an older version, as Swift 4.2
+    /// recorded them. The image declaring `Sequence` is not there, and with it
+    /// the name of `Content.Element`: the conformance of `Store` lacks the
+    /// second constraint of its clause.
+    private static var libraryWithoutDependency: LegacyMetadataFixture {
+        LegacyMetadataFixture(
+            swift4_2Library: "ConstraintsWithoutDependency",
+            types: ["Store", "Box", "Cursor", "Slot"],
+            protocols: ["Marked", "Sized"],
+            conformances: ["Store_marked"],
+            records: [
+                Assembly.module("Module", name: "Drawing"),
+                Assembly.structure("Store", name: "Store", parent: "Module", genericSignature: .init(parameterCount: 1)),
+                Assembly.structure("Box", name: "Box", parent: "Module", genericSignature: .init(parameterCount: 1)),
+                Assembly.extensionContext("Store_extension", module: "Module", extendedTypeName: "Store_in_parameters", genericSignature: contentIsMarked),
+                Assembly.structure("Cursor", name: "Cursor", parent: "Store_extension", genericSignature: contentIsMarked),
+                Assembly.extensionContext("Box_extension", module: "Module", extendedTypeName: "Box_in_parameters", genericSignature: contentIsMarked),
+                Assembly.structure("Slot", name: "Slot", parent: "Box_extension", genericSignature: contentIsMarked),
+                Assembly.conformance("Store_marked", of: .descriptor("Store"), to: Assembly.reference(to: "Marked"), witnessTable: .table("Store_table"), conditionalRequirements: [
+                    .conformance(of: Assembly.Requirement.parameter(0), toProtocolInSlot: "Sequence_slot"),
+                    .conformance(of: Assembly.Requirement.associatedType(path: "Element_path"), toProtocolAt: "Marked"),
+                ]),
+                Assembly.associatedTypePath("Element_path", parameterIndex: 0, protocolReference: Assembly.reference(to: "Sequence_slot", flags: 1), requirementIndex: 0),
+            ],
+            names: [
+                Assembly.symbolicName("Store_in_parameters", context: "Store", suffix: "yxG"),
+                Assembly.symbolicName("Box_in_parameters", context: "Box", suffix: "yxG"),
+            ],
+            data: [
+                Assembly.protocol("Marked", mangledName: "$S7Drawing6MarkedP"),
+                Assembly.protocol("Sized", mangledName: "$S7Drawing5SizedP"),
+                Assembly.slot("Sequence_slot", target: "$SSTMp"),
+                Assembly.witnessTable("Store_table", conformance: "Store_marked"),
+            ],
+            undefinedSymbols: ["$SSTMp"]
+        )
+    }
+
+    private static var contentIsMarked: Assembly.GenericSignature {
+        Assembly.GenericSignature(parameterCount: 1, requirements: [
+            .conformance(of: Assembly.Requirement.parameter(0), toProtocolAt: "Marked"),
+        ])
+    }
+
+    /// `Token` is new, with an extension of its own, and the clause of the one
+    /// with `Slot` has changed: it was `Content: Marked`.
+    private static let currentSource = """
+    public protocol Marked {}
+    public protocol Sized {}
+    public struct Store<Content> {}
+    public struct Box<Content> {}
+    extension Store: Marked where Content: Sequence, Content.Element: Marked {}
+    extension Store where Content: Marked { public struct Cursor {} }
+    extension Store where Content: Sized { public struct Token {} }
+    extension Box where Content: Sized { public struct Slot {} }
+    """
+
+    @Test("A constraint that cannot be read costs no conformance its counterpart, and hides neither a new extension nor a changed clause")
+    func unreadableConstraint() async throws {
+        let library = try UpgradedLibrary(Self.libraryWithoutDependency)
+        // The rest of this is about that one constraint.
+        try #require(library.source.skippedRecords.count == 1)
+        let old = try await frozenSnapshot(of: library.machOFile)
+        #expect(old.unrecordedFacts == [.methodOverrides, .protocolConstraints, .genericRequirements])
+        let new = try await frozenSnapshot(of: HostSlice.machOFile(at: FixtureCompiler.shared.dynamicLibrary(named: "Drawing", language: .swift, source: Self.currentSource)))
+        try #require(!old.conformanceExtensions.isEmpty)
+        try #require(!new.conformanceExtensions.isEmpty)
+
+        let diff = ABIDiffer().diff(old: old, new: new)
+        #expect(diff.conformanceExtensions.isEmpty)
+        let evolution = try ABIEvolutionBuilder().evolution(of: [old, new], versions: ["1.0", "2.0"].map { ABIVersionDescriptor(label: $0) })
+        #expect(evolution.conformanceExtensions.isEmpty)
+
+        func statuses(of changes: [ContainerChange], where isIncluded: (_ name: String) -> Bool) -> [ChangeStatus] {
+            changes.filter { $0.status != .modified && isIncluded($0.name) }.map(\.status)
+        }
+        #expect(statuses(of: diff.types) { $0.hasSuffix(".Cursor") } == [])
+        #expect(statuses(of: diff.types) { $0.hasSuffix(".Token") } == [.added])
+        #expect(Set(statuses(of: diff.types) { $0.hasSuffix(".Slot") }) == [.added, .removed])
+        #expect(statuses(of: diff.typeExtensions) { $0.hasPrefix("Drawing.Store ") } == [.added])
+        #expect(Set(statuses(of: diff.typeExtensions) { $0.hasPrefix("Drawing.Box ") }) == [.added, .removed])
+    }
 }
 
 /// The last release with Swift 4.2 against the first with Swift 5.0.

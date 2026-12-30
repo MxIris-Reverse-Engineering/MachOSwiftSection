@@ -24,6 +24,7 @@ extension UnrecordedSwiftFacts {
     /// refine.
     static let everySwift4_2File = Self(rawValue: 1 << 0 | 1 << 5)
     static let someSuperclasses = Self(rawValue: 1 << 8)
+    static let someGenericRequirements = Self(rawValue: 1 << 2)
 }
 
 /// A rewritten file, read the way everything above the ABI model reads one.
