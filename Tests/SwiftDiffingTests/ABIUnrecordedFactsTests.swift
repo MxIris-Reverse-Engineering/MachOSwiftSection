@@ -930,7 +930,7 @@ struct ABIUnrecordedFactsEvolutionTests {
         let result = try evolution([unnamed, unnamed, named, named])
         let lineages = result.protocols.flatMap(\.memberLineages)
         #expect(lineages.map(\.key) == [.printed("draw"), slot(8).identityKey])
-        #expect(lineages.allSatisfy(\.events.isEmpty))
+        #expect(lineages.allSatisfy { $0.events.isEmpty })
         #expect(lineages.map(\.presenceStates) == [
             [.unobservable, .unobservable, .present, .present],
             [.present, .present, .unobservable, .unobservable],
@@ -942,7 +942,7 @@ struct ABIUnrecordedFactsEvolutionTests {
             [.unobservable, .present, .unobservable],
             [.present, .inferredPresent, .present],
         ])
-        #expect(surrounded.allSatisfy(\.events.isEmpty))
+        #expect(surrounded.allSatisfy { $0.events.isEmpty })
     }
 
     @Test("The images of one version lack what any of them does not record")

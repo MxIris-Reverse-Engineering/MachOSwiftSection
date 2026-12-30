@@ -85,7 +85,7 @@ struct Swift3ProtocolTests {
         #expect(library.source.skippedRecords.isEmpty)
 
         // What they require is not recorded.
-        #expect(protocols.allSatisfy(\.requirements.isEmpty))
+        #expect(protocols.allSatisfy { $0.requirements.isEmpty })
         #expect(library.source.unrecordedFacts == .everySwift3File)
 
         // The symbols go to the new records.
