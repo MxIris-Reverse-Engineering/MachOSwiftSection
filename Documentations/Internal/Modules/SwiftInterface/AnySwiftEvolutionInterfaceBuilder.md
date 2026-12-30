@@ -25,7 +25,7 @@ let annotatedInterface = try await builder.printAnnotatedInterface()
 
 ## 承重决策：事实与文本分工
 
-**注解事实只来自 `ABIEvolution`**。`prepare(maximumConcurrentPreparations:)` 索引各版本 → 冻结 snapshot → `ABIEvolutionBuilder` 建 lineage 矩阵；渲染期经 `EvolutionAnnotationIndex` 按键查询。**查不到即是「全程在场、从未变化」的裁决**：`ABIEvolution` 只物化有变化的 lineage，以及有版本看不见它的 lineage，查不到就渲染为无注解。策略自己绝不重推事件，所以注解接口、lineage 报告、JSON 三个视图永不打架。
+**注解事实只来自 `ABIEvolution`**。`prepare(maximumConcurrentPreparations:)` 索引各版本 → 冻结 snapshot → `ABIEvolutionBuilder` 建 lineage 矩阵；渲染期经 `EvolutionAnnotationIndex` 按键查询。**查不到即是「全程在场、从未变化」的裁决**：`ABIEvolution` 只物化有变化的 lineage，以及有版本看不见它的 lineage，查不到就渲染为无注解。唯一的例外是随类型一起看不见的扩展：它没有自己的 lineage，注解取自它扩展的类型。策略自己绝不重推事件，所以注解接口、lineage 报告、JSON 三个视图永不打架。
 
 **渲染文本来自活模型**。每个声明由最后携带它的版本的 printer 渲染；modified 成员只显示最新一代，旧形态进注解短语 `modified in 26.0: old → new`，箭头两侧相同则塌回裸短语。header 解析是「最新可渲染」：从新到旧找第一个渲染成功的版本，每次失败都在该版本自己的 dispatcher 上派发，全部失败才整体丢弃，这是 diff 的整体丢弃规则推广到 N 侧。结构走查本身由 [`InterfaceUnionWalker`](InterfaceUnionWalker.md) 负责，`SwiftEvolutionInterfaceRenderer` 是它的 evolution 策略。
 
@@ -75,7 +75,7 @@ modified 事件在 `@available` 里没有对应写法，不进属性。有一条
 - 看不见的区段挨着轴端或两侧观测不同时边界不确定，不发 `@available`；两侧都在按在场算，两侧都不在按不在算。
 - 只因容器看不见而看不见的成员不单独标注，由容器的注解交代，与增删容器的成员一样；只在两侧都不在的区段看不见、又没有事件的成员也不标注。
 
-事实同样只来自 `ABIEvolution`：这类 lineage 即使没有事件也会被物化（带 `presenceStates`），所以「查不到 = 全程在场、从未变化」的裁决仍然成立。SwiftSectionKit 着色用的 `InterfaceAnnotationStyle.lineKinds` 认 `… between` 短语，只标看不见版本的注释算 plain。
+事实同样只来自 `ABIEvolution`：这类 lineage 即使没有事件也会被物化（带 `presenceStates`），所以「查不到 = 全程在场、从未变化」的裁决仍然成立（扩展因为类型看不见而看不见时，查的是类型的 lineage）。SwiftSectionKit 着色用的 `InterfaceAnnotationStyle.lineKinds` 认 `… between` 短语，只标看不见版本的注释算 plain。
 
 ## 一个版本由一组 image 组成
 

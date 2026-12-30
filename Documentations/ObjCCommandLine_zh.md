@@ -187,7 +187,7 @@ swift-section objc evolution CoreLocation-*.json --summary-only
 | `--labels a,b,c` | 只有 `evolution` 有：版本轴的标签，每个输入一个；不给时取快照里存的标签或文件名 |
 | `--interface` | 只有 `evolution` 有：把所有版本合并成一份头文件，每个声明标出自己的生命周期（见下文）；每个输入都必须是二进制或 cache |
 | `--emit-available` | 配合 `--interface`：一个可用性宏能表达的生命周期，再写成这个宏（`API_AVAILABLE` / `API_OBSOLETED`） |
-| `--platform <name>` | 配合 `--emit-available`：宏里的平台名，不用从 `LC_BUILD_VERSION` 推断的那个 |
+| `--platform <name>` | 配合 `--emit-available`：宏里的平台名，不用从输入推断的那个 |
 
 输入选项（`--dyld-shared-cache` / `-n` / `-p` / `-a`）和 `dump` 一样；在 `diff` 和 `evolution` 里的
 意思是「每个输入都是 cache，从每一份里取同一个镜像」。`snapshot` 不接受
@@ -197,7 +197,7 @@ swift-section objc evolution CoreLocation-*.json --summary-only
 
 `--interface` 不出逐条的报告，而是把所有版本合并成一份头文件。每个声明都按 `objc dump` 的方式渲染；有变化的声明在行尾写出生命周期：`// [○●●] added in 18.0`、`removed in …`，或者 `modified in …: 旧 → 新`。位图每一位对应一个版本，对应关系写在文件头的第二行。删掉的声明留在它最后出现的位置。加入或删掉的类、协议、分类只在 `@interface` / `@protocol` 那一行标注，成员不再逐个标；父类或协议遵循变了，写成它上方的一行注释。这些标注就是文本报告和 JSON 里的那些 lineage，取自同样的快照。只有类型为 struct 或 union 的 ivar 再细一层：每个有名字的字段各自标注，删掉的字段留在它最后出现的位置；ivar 自己那一行只留不带新旧两边的 `modified in …`，只有 struct 的第一行或最后一行本身变了，才写出两边（`struct _sFlags { … } sFlags; → struct { … } sFlags;`）。字段的标注不是 lineage，报告里没有。字段全都没有名字、或某一版没有展开的 struct，仍整体标注。
 
-`--emit-available` 再把一个可用性宏能表达的生命周期写成宏：在版本轴中途加入的写 `API_AVAILABLE(macos(13.0))`，加入后又删掉的写 `API_OBSOLETED("Removed", macos(12.0, 13.0, 13.0))`。宏里的版本是版本轴上的点，不一定是真正引入或删除这个声明的那个版本。从第一个版本就在、后来删掉的声明不写宏，因为 `API_OBSOLETED` 必须带引入版本；删了又加回的、只被修改过的、标签不是版本号的，也都不写。平台取自每个输入的 `LC_BUILD_VERSION`，模拟器算作它对应的设备平台。输入里没有平台、或者平台各不相同时，用 `--platform` 按宏自己的写法指定：`macos`、`ios`、`tvos`、`watchos`、`visionos`、`macCatalyst` 或 `driverkit`。
+`--emit-available` 再把一个可用性宏能表达的生命周期写成宏：在版本轴中途加入的写 `API_AVAILABLE(macos(13.0))`，加入后又删掉的写 `API_OBSOLETED("Removed", macos(12.0, 13.0, 13.0))`。宏里的版本是版本轴上的点，不一定是真正引入或删除这个声明的那个版本。从第一个版本就在、后来删掉的声明不写宏，因为 `API_OBSOLETED` 必须带引入版本；删了又加回的、只被修改过的、标签不是版本号的，也都不写。平台取自每个输入的 load command（`LC_BUILD_VERSION`，更旧的文件是 `LC_VERSION_MIN_*`），模拟器算作它对应的设备平台。输入里没有平台、或者平台各不相同时，用 `--platform` 按宏自己的写法指定：`macos`、`ios`、`tvos`、`watchos`、`visionos`、`macCatalyst` 或 `driverkit`。
 
 ```bash
 swift-section objc evolution \

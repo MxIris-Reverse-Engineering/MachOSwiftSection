@@ -125,6 +125,7 @@ macOS 10.12 到 10.14.3 的系统框架用 Swift 3.0–4.2 编译，元数据布
 | `Sources/ABI/LegacySwiftMetadata/Swift4_2/*.swift` | 新增 | 读 4.2 的记录：类型、协议、遵循、泛型参数编号、取表函数 | 4.2 的输入端 | 2、3 |
 | `Sources/ABI/LegacySwiftMetadata/Symbols/SymbolTableRewriter.swift` | 新增 | 重写符号表与导出表：描述符新地址、补要求符号 | 按地址找符号要落在新记录上 | 4 |
 | `Sources/Commands/SwiftSectionKit/Inputs/MachOSource.swift` · `loadForSwift(dependencySearchPaths:reportingTo:)` | 修改 | Swift 类请求经它加载，旧布局先转写 | 命令行自动支持 | 5 |
+| `Sources/Commands/SwiftSectionKit/Inputs/MachOFile+BuildPlatform.swift` | 新增 | 两个 evolution 请求推断平台时也认 `LC_VERSION_MIN_*` | macOS 10.14 之前的文件没有 `LC_BUILD_VERSION` | 自审 |
 | `Sources/Commands/SwiftSectionKit/Swift/*.swift`、`Members/MembersRequest.swift`、`Relationships/*.swift` | 修改 | 改用上面的入口；依赖推断用原路径 | 同上 | 5 |
 | `Sources/TestSupport/SwiftSectionFixtureSupport/SystemImages.swift` · `ExtractedSystemRoot` | 修改 | 打开旧文件时转写 | 手检套件 `Evolution.ArchivedSystems` 能看到 10.14.3 及更早的 Swift | 5 |
 | `Sources/Analysis/SwiftInspection/FinalMemberEvidence.swift`；`TypeDefinition+ClassDispatch.swift`、`ClassDumper.swift` 改用它 | 新增 / 修改 | 没有重写表且有父类、或没有方法表时，`canRecoverFinalMembers` 为假 | 避免把重写误标成 `final` | 6 |
@@ -454,6 +455,7 @@ C3. **检查点：从 10.12 起连成一条线** —— 依赖：步骤 7、9–
 - 4.2 的重写关系：类的元数据里存着完整的方法槽，落在父类区段又指向本类函数的就是重写，可以由此补回 `override`。
 - 依赖镜像也转写，让静态布局引擎能跨镜像算旧框架的字段偏移：要在 MachOKitExtensions 的依赖定位器上开接口。
 - `ProtocolConformanceDescriptor.witnessTablePattern(in:)` 遇到空引用不返回 `nil`，`dump` 会给没有见证表的遵循印出假地址：与旧布局无关的老问题，另修。
+- `objc interface --mark-sdk-swift-names` 与按 SDK 解析类型名（`interface` 的 `--resolve-…` 两个选项）只认 `LC_BUILD_VERSION`，macOS 10.14 之前的文件因此用不了：给出警告或照原样印，不会印错。按 SDK 解析还要用到文件记录的 SDK 版本，单换平台的读法不够。
 
 ## 决策日志
 

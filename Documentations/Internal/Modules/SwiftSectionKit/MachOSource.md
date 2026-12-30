@@ -28,7 +28,7 @@ let machOFile = try MachOSource.systemDyldSharedCache(image: .name("SwiftUICore"
 
 macOS 10.14.3 及更早的框架，Swift 元数据在旧布局里，直接读会得到 0 个类型。`Inputs/MachOSource+LegacySwiftMetadata.swift` 在 `load()` 之上加了两个入口（都是模块内部的），对应两种请求：
 
-- **没有 Swift 就没有答案的请求**（`dump`、`interface`、`snapshot`、`diff`、`evolution`）用 `loadForSwift(dependencySearchPaths:reportingTo:)`：旧布局换成内存里转写过的副本，不能转写的抛 `SwiftMetadataUpgradeError`。
+- **没有 Swift 就没有答案的请求**（`dump`、`interface`、`snapshot`、`diff`、`evolution`）用 `loadForSwift(dependencySearchPaths:reportingTo:)`：旧布局换成内存里转写过的副本，不能转写的抛 `UnreadableSwiftMetadataError`，它带着输入的路径和原因（`SwiftMetadataUpgradeError`），输入有几个时看得出是哪一个。
 - **还能从 Objective-C 一侧回答的请求**（`members`、`hierarchy`、`relationships`）用 `MachOFile.upgradingSwiftMetadataIfSupported(…)`：不能转写时给一条 `… is read without its Swift side: …` 警告，照原文件继续。搜整个 cache 时不逐个镜像报，结束时按原因各归并成一条，这些镜像计入「没读全」。
 - `objc` 的请求与 `load()` 本身不变，旧文件原样读。
 

@@ -90,7 +90,7 @@ TypeRelationships 回答「类型之间是什么关系」：一个类继承谁�
 
 ### 哪个镜像声明了一个类型
 
-`RelatedType.declaringImage(among:)` 不读 metadata、不建索引，只在候选镜像的导出表里找声明的符号：ObjC 类 `_OBJC_CLASS_$_<名>`，Swift 类型 `_$s…Mn`，Swift 协议 `_$s…Mp`（协议的 mangled 名去掉末尾的 `P`）。没有偏移的条目是转出口，不算。Objective-C 协议没有这样的符号，没有导出的类型也答不出，返回 `nil`。`hierarchy` 找依赖用的就是它。
+`RelatedType.declaringImage(among:)` 不读 metadata、不建索引，只在候选镜像的导出表里找声明的符号：ObjC 类 `_OBJC_CLASS_$_<名>`，Swift 类型 `_$s…Mn`，Swift 协议 `_$s…Mp`（协议的 mangled 名去掉末尾的 `P`）。没有偏移的条目是转出口，不算。Objective-C 协议没有这样的符号，没有导出的类型也答不出，返回 `nil`。它只认 Swift 4.2 起的写法，Swift 3.0–4.0 的文件要先经 `upgradingSwiftMetadata()` 转写再交给它。`hierarchy` 找依赖用的就是它。
 
 ### 走查规则
 

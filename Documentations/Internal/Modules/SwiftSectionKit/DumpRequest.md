@@ -54,7 +54,7 @@ try await request.run(output: recordingOutput, environment: environment)
 | `ABIEvolutionRequest` 的 annotated interface | [`AnySwiftEvolutionInterfaceBuilder`](../SwiftInterface/AnySwiftEvolutionInterfaceBuilder.md)，并行窗口取 `maximumConcurrentPreparations` |
 | `ABISnapshotRequest`，以及 `diff` / `evolution` 的数据报告 | `SwiftDiffableInterfaceBuilder.abiModule()` / `snapshot()`（经 `ABISnapshotLoading`）→ SwiftDiffing |
 
-evolution 的 `--interface` 与 `--json` / `--summary-only` 互斥（包装层校验）。`--emit-available` 即 `Report.annotatedInterface(availabilityAttributes:)`：平台名从每个输入的 `LC_BUILD_VERSION` 推断，模拟器变体按对应的设备平台算，`--platform` 可以覆盖；推断不出（没有 `LC_BUILD_VERSION`，或 DriverKit 这类 `@available` 没有拼写的平台）或输入之间互相冲突时抛 `AvailabilityPlatformInferenceError`，命令行译成 usage 错误，不会悄悄地不发属性。`objc evolution` 有对应的 `ObjCAvailabilityPlatformInferenceError`。
+evolution 的 `--interface` 与 `--json` / `--summary-only` 互斥（包装层校验）。`--emit-available` 即 `Report.annotatedInterface(availabilityAttributes:)`：平台名从每个输入的 load command 推断（`MachOFile.buildPlatform`：先看 `LC_BUILD_VERSION`，macOS 10.14 之前的文件没有它，看 `LC_VERSION_MIN_*`），模拟器变体按对应的设备平台算，`--platform` 可以覆盖；推断不出（两种都没有，或 DriverKit 这类 `@available` 没有拼写的平台）或输入之间互相冲突时抛 `AvailabilityPlatformInferenceError`，命令行译成 usage 错误，不会悄悄地不发属性。`objc evolution` 有对应的 `ObjCAvailabilityPlatformInferenceError`。
 
 ## 与拆分前的行为差异
 
@@ -86,7 +86,7 @@ evolution 的 `--interface` 与 `--json` / `--summary-only` 互斥（包装层�
 
 几条测试上的约束：
 
-- `ABIRequestTests` 整个套件共用一份 fixture 的 snapshot 文档（静态 `Task`），只索引一次。它测 `@available` 平台推断失败时，平台不同的输入是现场改写了 `LC_BUILD_VERSION` 的 fixture 副本（`FixtureFiles.makeCopy(of:buildPlatform:in:)`）；副本的 UUID 与原件相同，每个按镜像的缓存都会把它当成原件，所以只能交给在索引之前就结束的用例。
+- `ABIRequestTests` 整个套件共用一份 fixture 的 snapshot 文档（静态 `Task`），只索引一次。它测 `@available` 平台推断失败时，平台不同的输入是现场改写了 `LC_BUILD_VERSION` 的 fixture 副本（`FixtureFiles.makeCopy(of:buildPlatform:in:)`），旧文件的写法则是把它换成 `LC_VERSION_MIN_*` 的副本（`makeCopy(of:minimumVersionCommand:in:)`）；副本的 UUID 与原件相同，每个按镜像的缓存都会把它当成原件，所以只能交给在索引之前就结束的用例。
 - `PrivateDeclarationSourceFileRequestTests` 的 dump 与 interface 各共用一份打开开关的 fixture 输出（静态 `Task`，四个用例只跑一次）；公开类型的私有成员用 `LocalTypeFixture`，那两条用例按惯例声明 `ExclusiveImageAccess(LocalTypeFixture.exclusiveAccessName)`，测试目标因此依赖 `SwiftSectionTestingSupport`。
 - `DumpRequestWitnessProviderTests` 用 `SwiftSectionTestingSupport` 的 `WitnessImplementationProviderDouble` 替身做工厂，钉住五件事：接上工厂时 dump 印出 witness 行，不设工厂时一行都没有，工厂返回 `nil` 时既无 witness 行也无 warning，工厂抛错时报 warning 并照常打印，工厂抛 `CancellationError` 时 dump 随之抛出、不报 warning 也不打印。dumper 一侧怎么问、怎么排版在 `SwiftDumpTests` 的 `WitnessImplementationDumpTests`，用同一个替身。
 - `ClassesWithoutClassObjectsRequestTests` 对测试时现编的 `ClassesWithoutClassObjectsFixture` 跑 `objc dump`，钉住两处 ObjC 请求经 `ObjCSuppliedClass.swiftClassesWithoutClassObjects(in:)` 把没有 class object 的 Swift 类交给 ObjC indexer：泛型类与 `__objc_stublist` 登记的类连同 MachOObjCSection 写的注释一起列出，没有 ObjC 祖先的 Singleton 类不列（提案 [0078](../../../Evolutions/0078-objc-classes-without-class-objects.md)）。

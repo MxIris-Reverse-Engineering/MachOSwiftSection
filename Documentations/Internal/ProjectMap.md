@@ -110,7 +110,7 @@ SwiftDeclaration                        shared declaration model: Model/ (public
 - `Sources/Output/SwiftPrinting/SwiftDeclarationPrinter.swift:20` — 把声明模型打印成 Swift 源码；近三个月改动最多的源文件（31 个提交）
 - `Sources/Output/SwiftInterface/SwiftInterfaceBuilder.swift:19` — interface 的编排：prepare、导出过滤、按块打印
 - `Sources/Commands/SwiftSectionKit/Inputs/MachOSource.swift:15` — 所有 request 共用的唯一加载器
-- `Sources/Output/SwiftDiffing/ABISnapshotDocument.swift:94` — 快照格式版本（现在是 13）；改了 key 的写法就要升，旧快照随之读不进
+- `Sources/Output/SwiftDiffing/ABISnapshotDocument.swift:94` — 快照格式版本（现在是 16）；改了 key 的写法就要升，旧快照随之读不进
 
 ## 术语
 

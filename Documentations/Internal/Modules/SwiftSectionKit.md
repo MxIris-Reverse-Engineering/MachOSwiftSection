@@ -73,7 +73,7 @@ SwiftSectionKit 是 `swift-section` 每个子命令的库版本：一个子命�
 
 `TypeHierarchyRequest`：
 
-- **依赖靠导出表找，不靠索引找**：`RelatedType.declaringImage(among:)`，规则见 [TypeRelationships](TypeRelationships.md#哪个镜像声明了一个类型)。ObjC 协议不找，连依赖都不去定位：引用它的镜像都带拷贝。
+- **依赖靠导出表找，不靠索引找**：`RelatedType.declaringImage(among:)`；依赖是 Swift 3.0–4.0 的文件时拿转写过的副本去找，因为导出表里是当时的名字，规则见 [TypeRelationships](TypeRelationships.md#哪个镜像声明了一个类型)。ObjC 协议不找，连依赖都不去定位：引用它的镜像都带拷贝。
 - **名字只在给定镜像里查一次，在补依赖之前**。补完再查，依赖里的同名类型会混进来，结果就随「恰好载入了谁」变。
 - **类的层级从 `superclassChain(of:)` 拼，不直接用 `ancestors(of:)`**：后者停在没有镜像声明的父类，前者还能给出它上面几层。协议部分取 `ancestors(of:)` 里的协议节点。
 

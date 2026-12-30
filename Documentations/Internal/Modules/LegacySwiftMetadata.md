@@ -107,7 +107,7 @@ LegacySwiftMetadata 让本库读得了 Swift 5.0 之前的编译器写的文件�
 
 ## 不支持的情形
 
-错误类型是 `SwiftMetadataUpgradeError`，文案说清是什么布局、为什么读不了，不会返回空结果。
+错误类型是 `SwiftMetadataUpgradeError`，文案说清是什么布局、为什么读不了，不会返回空结果。经 `SwiftSectionKit` 的请求抛出时外面包一层 `UnreadableSwiftMetadataError`，在前面写上输入的路径。
 
 | 情形 | 错误 | 文案 |
 |---|---|---|
@@ -127,6 +127,7 @@ LegacySwiftMetadata 让本库读得了 Swift 5.0 之前的编译器写的文件�
 - **恰好有 `wrappedValue` 成员的类型会被当成 property wrapper。** 印属性时，`PropertyWrapperTypeCatalog` 只看有没有这个访问器，而 property wrapper 是 Swift 5.1 才有的。只影响碰巧用了这个名字的类型，`var _x: T` 可能印成 `@T var x`。
 - **3.0–4.0 的 `interface` 把每个闭包参数都印成 `@escaping`。** 旧名字里能逃逸与不能逃逸的闭包写法相同，读出来一律是能逃逸的。比较时忽略这一点，印出来的声明没有改。
 - **3.0–4.0 的 `let` 与 `var` 是推断的，会有少量印错。** 哪种记录都没写，只能看有没有 setter：有 getter 而没有 setter 的当 `let`，两者都没有符号的当 `var`。只影响打印，比较不看这一项。
+- **`hierarchy` 说不出哪个依赖转写不了。** 它为了找某个类型声明在哪里，会把 3.0–4.0 的依赖先转写再查导出表；转写失败的照原样查，查不到就只说没有依赖声明这个类型。
 - **关系图往下查 3.x 的子类不全。** 绑定到 `__TMC…` 的父类能认出是谁，但从类名推不出这种符号的写法，`RelationshipGraph.classSymbols(ofClassNamed:)` 的表里就没有它。结果是从子类往上查找得到父类，从父类往下列会漏掉别的镜像里的 3.x 子类。
 
 - **3.0–4.0 里，声明在别的镜像的泛型类型的扩展里的类型，整个读不出来。** 例如 `extension Array { struct Cursor {} }`：扩展要知道被扩展类型的参数个数，那只在声明它的镜像里。这样的类型不在输出里，只在跳过的记录里留一条，和后一版比较时显示成新增。10.12.6 与 10.13.6 的系统镜像里没有这种类型，第三方 app 可能有。

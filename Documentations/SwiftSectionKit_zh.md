@@ -144,9 +144,9 @@ try await request.run(output: output)
 
 ## 错误
 
-抛出的错误不提命令行选项：`MachOSourceError`（胖二进制没给架构、没有那个切片、cache 里没有那个镜像）、`SnapshotSourceError.binaryRequired(path:)`（把 snapshot 文档交给了 annotated interface）、`AvailabilityPlatformInferenceError`（让 annotated evolution 从输入推断 `@available` 平台，可某个输入的平台在 `@available` 里没有名字，或者输入之间平台不一致）、`ObjCDeclarationLookupError`、`TypeRelationshipsRequestError`（搜过的镜像里没有哪个声明或引用这个名字的类型时是 `typeNotFound(name:searchedImagePaths:)`，`.images(additional:)` 里的某个镜像读不出来时是 `searchImageNotReadable(_:reason:)`）、`InterfaceRequestError`（见上文）。来自下层的错误原样透传——文件不存在、snapshot 文档格式版本不支持、`ABIEvolutionError.labelCountMismatch`、`SwiftMetadataUpgradeError`。
+抛出的错误不提命令行选项：`MachOSourceError`（胖二进制没给架构、没有那个切片、cache 里没有那个镜像）、`SnapshotSourceError.binaryRequired(path:)`（把 snapshot 文档交给了 annotated interface）、`AvailabilityPlatformInferenceError`（让 annotated evolution 从输入推断 `@available` 平台，可某个输入的平台在 `@available` 里没有名字，或者输入之间平台不一致）、`ObjCDeclarationLookupError`、`TypeRelationshipsRequestError`（搜过的镜像里没有哪个声明或引用这个名字的类型时是 `typeNotFound(name:searchedImagePaths:)`，`.images(additional:)` 里的某个镜像读不出来时是 `searchImageNotReadable(_:reason:)`）、`InterfaceRequestError`（见上文）。来自下层的错误原样透传——文件不存在、snapshot 文档格式版本不支持、`ABIEvolutionError.labelCountMismatch`。
 
-`SwiftMetadataUpgradeError`（在模块 `LegacySwiftMetadata` 里）说的是 Swift 5.0 之前的编译器写的文件。其中 Swift 3.0–4.0 与 4.2 的 x86_64 文件，`dump`、`interface`、`snapshot`、`diff`、`evolution` 都读得了：读的是在内存里转写过的副本，并用一条进度诊断说明，读不出的记录以警告报告；别的旧文件抛这个错误。`MembersRequest`、`TypeHierarchyRequest`、`TypeRelationshipsRequest` 改为给一条警告，只从 Objective-C 一侧回答。自己打开文件的宿主，用 `machOFile.upgradingSwiftMetadata()` 得到同样的副本。
+`UnreadableSwiftMetadataError` 说的是 Swift 5.0 之前的编译器写的文件：`path` 是哪个输入，`reason` 是 `SwiftMetadataUpgradeError`（在模块 `LegacySwiftMetadata` 里），说明为什么读不了。其中 Swift 3.0–4.0 与 4.2 的 x86_64 文件，`dump`、`interface`、`snapshot`、`diff`、`evolution` 都读得了：读的是在内存里转写过的副本，并用一条进度诊断说明，读不出的记录以警告报告；别的旧文件抛这个错误。`MembersRequest`、`TypeHierarchyRequest`、`TypeRelationshipsRequest` 改为给一条警告，只从 Objective-C 一侧回答。自己打开文件的宿主，用 `machOFile.upgradingSwiftMetadata()` 得到同样的副本。
 
 `swift-section` 把第一类错误翻译回它一直打印的文案，并把用法错误报成 validation error（退出码 64）。宿主想用自己的措辞，也照这样做。
 
