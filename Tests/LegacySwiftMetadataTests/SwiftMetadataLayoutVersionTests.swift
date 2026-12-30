@@ -1,4 +1,3 @@
-import Foundation
 import LegacySwiftMetadata
 import MachOBase
 import MachOKit
@@ -39,39 +38,17 @@ struct SwiftMetadataLayoutVersionTests {
     }
 }
 
-/// The standard libraries of real systems, which are only on the Mac that
-/// holds the archive.
-@Suite(.enabled(if: ArchivedStandardLibraryLayoutTests.isArchiveAvailable, "needs the archived macOS 10.12 to 10.15 files"))
+@Suite(.enabled(if: ArchivedSystem.isArchiveAvailable, "needs the archived macOS 10.12 to 10.15 files"))
 struct ArchivedStandardLibraryLayoutTests {
-    private static let layoutVersions: [(systemVersion: String, layoutVersion: SwiftMetadataLayoutVersion)] = [
+    @Test("Each system's standard library is in the layout its compiler wrote", arguments: [
         ("10.12.6", .v3_0),
         ("10.13.6", .v3_0),
         ("10.14.3", .v4_2),
         ("10.14.4", .v5_0),
         ("10.15.7", .v5_0),
-    ]
-
-    static var isArchiveAvailable: Bool {
-        layoutVersions.contains { FileManager.default.fileExists(atPath: ExtractedSystemRoot.macOS($0.systemVersion).path) }
-    }
-
-    @Test("Each system's standard library is in the layout its compiler wrote", arguments: ArchivedStandardLibraryLayoutTests.layoutVersions)
+    ] as [(String, SwiftMetadataLayoutVersion)])
     func standardLibraryLayout(systemVersion: String, layoutVersion: SwiftMetadataLayoutVersion) throws {
-        let rootPath = ExtractedSystemRoot.macOS(systemVersion).path
-        // In a private framework until 10.14.4 made it part of the system.
-        let candidatePaths = [
-            "\(rootPath)/System/Library/PrivateFrameworks/Swift/libswiftCore.dylib",
-            "\(rootPath)/usr/lib/swift/libswiftCore.dylib",
-        ]
-        let path = try #require(
-            candidatePaths.first { FileManager.default.fileExists(atPath: $0) },
-            "no libswiftCore of macOS \(systemVersion); looked for \(candidatePaths.joined(separator: ", "))"
-        )
-        let slices: [MachOFile] = switch try File.loadFromFile(url: URL(fileURLWithPath: path)) {
-        case .machO(let machOFile): [machOFile]
-        case .fat(let fatFile): try fatFile.machOFiles()
-        }
-        let machOFile = try #require(slices.first { $0.header.cpuType == .x86_64 }, "\(path) has no x86_64 slice")
-        #expect(try machOFile.swiftMetadataLayoutVersion == layoutVersion)
+        let standardLibrary = try ArchivedSystem(version: systemVersion).standardLibrary()
+        #expect(try standardLibrary.swiftMetadataLayoutVersion == layoutVersion)
     }
 }
