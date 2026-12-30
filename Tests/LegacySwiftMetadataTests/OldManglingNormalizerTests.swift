@@ -38,6 +38,13 @@ struct OldManglingNormalizerTests {
         // `AnyObject` was a protocol.
         ("_TFV7Drawing5Pointg6targetPs9AnyObject_", "$s7Drawing5PointV6targetyXlvg"),
         ("_TF7Drawing4drawuRxs9AnyObjectrFxT_", "$s7Drawing4drawyyxRlzClF"),
+        // Constraints: on a parameter, on two, on an associated type, and to a
+        // class and to one type there.
+        ("_TFs3maxuRxs10ComparablerFTxx_x", "$ss3maxyxx_xtSLRzlF"),
+        ("_TFs10_setUpCastu0_Rxs8Hashable_S_rFGVs3Setx_GS0_q__", "$ss10_setUpCastyShyq_GShyxGSHRzSHR_r0_lF"),
+        ("_TF7Drawing4drawuRxs8Sequencewx8Iterators8HashablerFxT_", "$s7Drawing4drawyyxSTRzSH8IteratorRpzlF"),
+        ("_TF7Drawing5shadeuRxs8Sequencewx8Iterators9AnyObjectrFxT_", "$s7Drawing5shadeyyxSTRz8IteratorRmzClF"),
+        ("_TF7Drawing5traceuRxs8Sequencewx8IteratorzGVs16IndexingIteratorGSaSi__rFxT_", "$s7Drawing5traceyyxSTRzs16IndexingIteratorVySaySiGG0D0RtzlF"),
         ("_TWvdvV7Drawing5Point1xSi", "$s7Drawing5PointV1xSivpWvd"),
         ("_TMnV7Drawing5Point", "$s7Drawing5PointVMn"),
     ] as [(String, String)])

@@ -88,9 +88,12 @@ struct Swift3ProtocolTests {
         #expect(protocols.allSatisfy { $0.requirements.isEmpty })
         #expect(library.source.unrecordedFacts == .everySwift3File)
 
-        // The symbols go to the new records.
-        let symbols = [release.descriptorSymbol(of: "Container"), hiddenSymbol, failureSymbol]
-        #expect(try symbols.map { try library.machOFile.resolveOffset(at: library.machOFile.symbolAddress("_\($0)")) } == protocols.map(\.descriptor.offset))
+        // The symbols go to the new records, with the names of today.
+        #expect(protocols.map { library.symbolNames(at: $0.descriptor.offset) } == [
+            ["_$s7Drawing9ContainerMp"],
+            ["_$s7Drawing6Hidden33\(Self.discriminator)LLMp"],
+            ["_$ss5ErrorMp"],
+        ])
         #expect(library.machOFile.sections64.contains { $0.sectionName == "__swift5_protos" })
     }
 

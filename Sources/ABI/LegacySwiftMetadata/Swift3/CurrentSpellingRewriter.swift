@@ -41,7 +41,9 @@ final class CurrentSpellingRewriter: Node.Rewriter {
         case .protocolList:
             return Self.protocolList(node)
         case .dependentGenericConformanceRequirement:
-            return Self.conformanceRequirement(node)
+            return Self.conformanceRequirement(Self.requirementOnType(node))
+        case .dependentGenericSameTypeRequirement, .dependentGenericLayoutRequirement:
+            return Self.requirementOnType(node)
         case .uncurriedFunctionType:
             return .createTransient(kind: .functionType, children: Array(node.children))
         case .tupleElement:
@@ -86,6 +88,13 @@ final class CurrentSpellingRewriter: Node.Rewriter {
             kind: .protocolListWithAnyObject,
             child: .createTransient(kind: .protocolList, child: .createTransient(kind: .typeList, children: protocols))
         )
+    }
+
+    /// What a requirement constrains is a `Type` in every tree but those the
+    /// demangler makes of Swift 3 names, which have the parameter as it is.
+    private static func requirementOnType(_ node: Node) -> Node {
+        guard let constrainedNode = node.children.first, constrainedNode.kind != .type else { return node }
+        return .createTransient(kind: node.kind, children: [.createTransient(kind: .type, child: constrainedNode)] + Array(node.children.dropFirst()))
     }
 
     private static func conformanceRequirement(_ node: Node) -> Node {
