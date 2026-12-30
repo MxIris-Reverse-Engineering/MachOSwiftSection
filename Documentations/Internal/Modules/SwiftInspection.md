@@ -42,7 +42,7 @@ SwiftInspection 是 ABI 模型（`MachOSwiftSection`）之上的第一层，干�
 - `RuntimeMetadataTypeBuilder`：`TypeBuilder` 的进程内实现，把节点树解码成活的 metadata，走与 runtime 的 `DecodedMetadataBuilder` 相同的入口（metadata accessor、`swift_conformsToProtocol` 等），不会把节点 remangle 回字符串（提案 [0012](../../Evolutions/0012-in-process-metadata-type-builder.md)）。不支持的形状（参数包、value generic、opaque 返回类型、constrained / extended existential、SIL 类型）一律抛带类型的 `TypeLookupError`，不造假值。泛型实参按 `GenericParameterDepthLayout` 绑定。本仓库 `Sources/` 里没有调用方，是给宿主用的公开 API。
 - `LocalTypeNaming` / `Node.localTypeNaming`：区分局部类型名的两种来源，`compilerSpelled`（`Visitor #1 in Holder.countValues()`）与 `positionBased`（`Holder.(Visitor in $1a2b3c)`）。后者形状和私有类型名一样，只能靠这个属性区分，不要按字符串判断。
 - `PrivateDeclaration` / `privateDeclarations`：一个名字里读到的私有声明及其 discriminator，按阅读顺序去重；跳过函数、闭包、变量等的签名部分，也跳过 `$` 开头的位置名（提案 [0063](../../Evolutions/0063-private-declarations.md)）。`SwiftPrivateDiscriminators` 拿它反推源文件。
-- `NodeTypeNaming`：类型节点到不带泛型实参的限定名 key，建索引和查索引用同一套规则。读 Swift 类的 ObjC 一侧名字必须经 `swiftClassNode(fromRuntimeName:)`，它同时认 `_Tt…`、`$s…` 和类 metadata 符号 `_$s…CN`。
+- `NodeTypeNaming`：类型节点到不带泛型实参的限定名 key，建索引和查索引用同一套规则。读 Swift 类的 ObjC 一侧名字必须经 `swiftClassNode(fromRuntimeName:)`，它同时认 `_Tt…`、`$s…` 和类 metadata 符号 `_$s…CN`；Swift 4.2 编译器写的 `$S…`、`_$S…CN` 也认。
 - `MethodDescriptorAttribution`：vtable 槽位属于哪个成员，看方法描述符自己的 `Tq` 符号，不看实现地址上的符号——identical code folding 会把上千个同体函数折到一个地址。override 描述符故意不走这条路。
 
 ## 关键契约

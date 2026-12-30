@@ -131,14 +131,19 @@ struct SymbolTableRewriter {
     /// The symbols the image defines at the addresses, each name once.
     func symbols(at addresses: Set<UInt64>) -> [UInt64: [Symbol]] {
         var symbolsByAddress: [UInt64: [Symbol]] = [:]
+        // A damaged table can have all its names at one address, which is too
+        // many to look through the list for each.
+        var knownNames: [UInt64: Set<String>] = [:]
         for export in exportTrie?.contents.exports ?? [] {
             guard let address = export.imageOffset.map({ headerAddress &+ $0 }), addresses.contains(address) else { continue }
-            symbolsByAddress[address, default: []].append(Symbol(name: String(decoding: export.name, as: UTF8.self), address: address, isExported: true))
+            let name = String(decoding: export.name, as: UTF8.self)
+            guard knownNames[address, default: []].insert(name).inserted else { continue }
+            symbolsByAddress[address, default: []].append(Symbol(name: name, address: address, isExported: true))
         }
         guard let symbolList = symbolList?.contents else { return symbolsByAddress }
         for entry in symbolList.entries where entry.isDefinition && addresses.contains(entry.value) {
             let name = symbolList.name(of: entry)
-            guard symbolsByAddress[entry.value]?.contains(where: { $0.name == name }) != true else { continue }
+            guard knownNames[entry.value, default: []].insert(name).inserted else { continue }
             symbolsByAddress[entry.value, default: []].append(Symbol(name: name, address: entry.value, isExported: false))
         }
         return symbolsByAddress

@@ -35,7 +35,7 @@ struct GenericRequirementSpecification: Hashable {
     }
 
     /// The constrained parameter as a type mangling without a prefix: `x`,
-    /// `q_`, `7ElementQz` (see ``GenericParameterMangling``).
+    /// `q_`, `7ElementSTQz` (see ``GenericParameterMangling``).
     let subject: String
     let constraint: Constraint
     /// Whether a witness table for it is among the type's generic arguments.

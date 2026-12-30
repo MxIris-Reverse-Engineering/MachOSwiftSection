@@ -66,6 +66,7 @@ struct ExportTrie {
         var pendingNodes: [(offset: Int, name: [UInt8])] = [(0, [])]
         var visitedOffsets: Set<Int> = []
         var nameSize = 0
+        var contentSize = 0
         while let node = pendingNodes.popLast() {
             // A tree has one way to each node; with two, it may loop.
             guard visitedOffsets.insert(node.offset).inserted else {
@@ -73,6 +74,11 @@ struct ExportTrie {
             }
             var cursor = ExportTrieCursor(bytes: bytes, offset: node.offset)
             let content = try cursor.nextBytes(count: cursor.unsignedLEB128())
+            contentSize += content.count
+            // The nodes have the trie to themselves, a part each.
+            guard contentSize <= bytes.count else {
+                throw UnreadableRecordError(reason: "the nodes of the export trie lie on top of one another")
+            }
             if !content.isEmpty {
                 try exports.append(Export(name: node.name, content: content))
             }

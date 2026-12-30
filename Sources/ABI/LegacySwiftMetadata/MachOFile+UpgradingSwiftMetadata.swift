@@ -22,13 +22,17 @@ public struct UnrecordedSwiftFacts: OptionSet, Sendable, Hashable, Codable {
     public static let fieldTypes = Self(rawValue: 1 << 3)
     /// The requirements of protocols.
     public static let protocolRequirements = Self(rawValue: 1 << 4)
-    /// The `where` clauses on the associated types of protocols.
-    public static let associatedTypeConstraints = Self(rawValue: 1 << 5)
+    /// What protocols ask for besides the protocols they refine: the class
+    /// conforming types have to inherit from, and the `where` clauses on
+    /// associated types.
+    public static let protocolConstraints = Self(rawValue: 1 << 5)
     /// The types private types are nested in.
     public static let enclosingTypes = Self(rawValue: 1 << 6)
     /// Which methods of a class can be overridden: its method table is
     /// missing.
     public static let virtualMethods = Self(rawValue: 1 << 7)
+    /// The superclasses of some classes. These look like classes without one.
+    public static let superclasses = Self(rawValue: 1 << 8)
 }
 
 /// Where a file with upgraded Swift metadata came from.

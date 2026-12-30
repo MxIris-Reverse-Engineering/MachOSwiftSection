@@ -17,6 +17,9 @@ struct LegacyImageError: Error, Equatable {
         case malformedHeader
         /// More was appended than any file's metadata comes to.
         case tooMuchAppended
+        /// More was read, piece by piece, than the file has: its records lie
+        /// on top of one another.
+        case tooMuchRead
         /// The section is not there, or its new name does not fit.
         case invalidSection
         /// The file has no `LC_UUID` and no room to add one.

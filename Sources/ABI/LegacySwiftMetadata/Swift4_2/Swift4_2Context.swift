@@ -20,7 +20,9 @@ struct Swift4_2Context {
 
     struct GenericSignature {
         let parameters: [Swift4_2GenericParameterFlags]
-        let requirementAddresses: [UInt64]
+        /// Where each constraint is. The lists of a damaged file may overlap,
+        /// so this is no list of its own.
+        let requirementAddresses: StrideTo<UInt64>
         /// Key and extra arguments together.
         let argumentCount: UInt16
         let instantiationCache: UInt64?
@@ -212,7 +214,7 @@ extension Swift4_2Context.GenericSignature {
         }
         let requirementsAddress = header.end + UInt64((parameterCount + 3) & ~3)
         let requirementSize = RecordFields<Swift4_2Layout.GenericRequirement>.size
-        requirementAddresses = try Array(image.recordAddresses(at: requirementsAddress, count: requirementCount, stride: requirementSize))
+        requirementAddresses = try image.recordAddresses(at: requirementsAddress, count: requirementCount, stride: requirementSize)
         end = requirementsAddress + UInt64(requirementCount * requirementSize)
     }
 }

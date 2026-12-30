@@ -75,6 +75,7 @@ extension LegacyImageError {
         case .unreachableTarget: "what \(place) refers to is too far away, or not aligned"
         case .malformedHeader, .invalidSection, .noRoomForUUID: "\(place) is malformed"
         case .tooMuchAppended: "the rewritten metadata is too large"
+        case .tooMuchRead: "\(place) is not read any more: the records before it lie on top of one another, and come to more than the file"
         }
     }
 }

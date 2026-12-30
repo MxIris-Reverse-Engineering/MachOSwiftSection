@@ -127,9 +127,8 @@ package enum WitnessImplementationLines {
     /// the dump's resolver, a C name without the leading underscore every
     /// Mach-O symbol carries, an Objective-C method as it is.
     private static func displayName(ofFunction name: String, demangleResolver: DemangleResolver) async -> String {
-        if name.hasPrefix("$s") || name.hasPrefix("_$s") {
-            let mangledName = name.hasPrefix("_") ? String(name.dropFirst()) : name
-            if let node = try? demangleAsNodeTransient(mangledName),
+        if name.isSwiftSymbol {
+            if let node = try? demangleAsNodeTransient(name),
                let printed = try? await demangleResolver.resolve(for: node).string {
                 return printed
             }

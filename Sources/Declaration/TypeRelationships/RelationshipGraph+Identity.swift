@@ -1,3 +1,4 @@
+import Demangling
 import ObjCIndexing
 import OrderedCollections
 
@@ -118,18 +119,21 @@ extension RelationshipGraph {
     /// The symbols a standalone file can be bound to for another image's Swift
     /// class: that of its metadata, which is its class object, and that of its
     /// class stub, which stands in for the metadata of a class with a resilient
-    /// ancestor.
+    /// ancestor. A Swift 4.2 compiler begins the former with `$S`, and has no
+    /// stubs.
     static func classSymbols(ofClassNamed mangledName: String) -> [String] {
-        ["_$s\(mangledName)N", "_$s\(mangledName)Ms"]
+        ["_$s\(mangledName)N", "_$s\(mangledName)Ms", "_$S\(mangledName)N"]
     }
 
     /// The mangled name inside one of ``classSymbols(ofClassNamed:)``. Taken out
     /// as text: it is what the Swift tables are keyed by, and a query demangles
     /// nothing.
     static func mangledName(ofClassSymbol symbol: String) -> String? {
-        guard symbol.hasPrefix("_$s") else { return nil }
+        // A runtime name can begin with the mangling prefix as well, though not
+        // with the underscore of a symbol.
+        guard symbol.hasPrefix("_"), symbol.isSwiftSymbol else { return nil }
         for symbolOperator in ["N", "Ms"] where symbol.hasSuffix("C\(symbolOperator)") {
-            return String(symbol.dropFirst("_$s".count).dropLast(symbolOperator.count))
+            return String(symbol.stripManglePrefix.dropLast(symbolOperator.count))
         }
         return nil
     }

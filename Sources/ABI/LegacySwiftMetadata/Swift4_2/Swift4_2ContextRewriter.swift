@@ -198,12 +198,19 @@ final class Swift4_2ContextRewriter {
         of context: Swift4_2Context,
         fieldDescriptor: Swift4_2ReflectionRecords.FieldDescriptor?
     ) throws -> UInt64? {
-        if let recordedName = fieldDescriptor?.superclassName, let name = try? graph.rewritableName(at: recordedName) {
-            return name.address
+        var recordedNameProblem: String?
+        if let recordedName = fieldDescriptor?.superclassName {
+            do {
+                return try graph.rewritableName(at: recordedName).address
+            } catch {
+                recordedNameProblem = SkippedRecordList.reason(of: error)
+            }
         }
         switch classDescriptor.superclass {
         case nil:
-            return nil
+            // Either both records have one or neither, in a file that is
+            // whole.
+            return recordedNameProblem.flatMap { skipSuperclass(of: context, reason: $0) }
         case .context(let superclass), .slot(_, let superclass):
             guard graph.contexts[superclass] != nil else {
                 return skipSuperclass(of: context, reason: "the superclass at \(superclass.hexadecimalDescription) cannot be read")
@@ -219,7 +226,10 @@ final class Swift4_2ContextRewriter {
         }
     }
 
+    /// Without its superclass a class looks like one that never had any, which
+    /// a reader draws conclusions from.
     private func skipSuperclass(of context: Swift4_2Context, reason: String) -> UInt64? {
+        unrecordedFacts.insert(.superclasses)
         skippedRecords.append(section: graph.section(leadingTo: context), address: context.address, reason: "the class is kept without its superclass: \(reason)")
         return nil
     }
@@ -278,7 +288,7 @@ final class Swift4_2ContextRewriter {
     private func subject(at address: UInt64, parameterMangling: GenericParameterMangling) throws -> String {
         let associatedTypePathFlag: UInt32 = 1
         var parameterWord = try image.uint32(at: address)
-        var associatedTypeNames: [String] = []
+        var associatedTypes: [GenericParameterMangling.AssociatedType] = []
         if parameterWord & associatedTypePathFlag != 0 {
             guard let pathAddress = try image.relativeTarget(at: address, flagMask: associatedTypePathFlag) else {
                 throw UnreadableRecordError(reason: "the constraint does not say what it constrains")
@@ -287,17 +297,17 @@ final class Swift4_2ContextRewriter {
             let longestPath = 64
             var step = RecordFields<Swift4_2Layout.AssociatedTypeReference>(at: pathAddress + UInt64(MemoryLayout<UInt32>.size))
             while try image.uint32(at: step.address) != 0 {
-                guard associatedTypeNames.count < longestPath else {
+                guard associatedTypes.count < longestPath else {
                     throw UnreadableRecordError(reason: "the path to the constrained associated type has no end")
                 }
-                associatedTypeNames.append(try protocols.associatedTypeName(at: step))
+                associatedTypes.append(try protocols.associatedType(at: step))
                 step = RecordFields(at: step.end)
             }
         }
         // Both forms have the index shifted out of the way of the flag.
         let parameterIndex = Int(parameterWord >> 1)
-        guard let subject = parameterMangling.mangledName(ofParameterAt: parameterIndex, associatedTypeNames: associatedTypeNames) else {
-            throw UnreadableRecordError(reason: "the constraint is on parameter \(parameterIndex)\(associatedTypeNames.map { ".\($0)" }.joined()), which has no spelling")
+        guard let subject = parameterMangling.mangledName(ofParameterAt: parameterIndex, associatedTypes: associatedTypes) else {
+            throw UnreadableRecordError(reason: "the constraint is on parameter \(parameterIndex)\(associatedTypes.map { ".\($0.name)" }.joined()), which has no spelling")
         }
         return subject
     }

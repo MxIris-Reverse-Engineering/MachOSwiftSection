@@ -56,7 +56,7 @@ final class Swift4_2ContextGraph {
     }
 
     /// Asks for the contexts the constraints at `requirementAddresses` name.
-    func addContexts(namedInRequirementsAt requirementAddresses: [UInt64], foundThrough section: String) {
+    func addContexts(namedInRequirementsAt requirementAddresses: some Sequence<UInt64>, foundThrough section: String) {
         for nameAddress in typeNames(inRequirementsAt: requirementAddresses) {
             addContexts(namedAt: nameAddress, foundThrough: section)
         }
@@ -116,7 +116,9 @@ final class Swift4_2ContextGraph {
         if case .context(let parent) = context.parent {
             add(parent, foundThrough: section)
         }
-        addContexts(namedInRequirementsAt: context.genericSignature?.requirementAddresses ?? [], foundThrough: section)
+        if let genericSignature = context.genericSignature {
+            addContexts(namedInRequirementsAt: genericSignature.requirementAddresses, foundThrough: section)
+        }
         switch context.content {
         case .extension(let extendedTypeName):
             addContexts(namedAt: extendedTypeName, foundThrough: section)
@@ -133,7 +135,7 @@ final class Swift4_2ContextGraph {
 
     /// The mangled names in a `where` clause: the right-hand sides of
     /// same-type and superclass constraints.
-    private func typeNames(inRequirementsAt requirementAddresses: [UInt64]) -> [UInt64] {
+    private func typeNames(inRequirementsAt requirementAddresses: some Sequence<UInt64>) -> [UInt64] {
         requirementAddresses.compactMap { requirementAddress in
             let fields = RecordFields<Swift4_2Layout.GenericRequirement>(at: requirementAddress)
             guard let flags = try? image.uint32(at: fields.address(of: \.flags)) else { return nil }
@@ -158,7 +160,8 @@ final class Swift4_2ContextGraph {
             dependencies.insert(parent)
         }
         if case .extension(let extendedTypeName) = context.content {
-            for nameAddress in [extendedTypeName] + typeNames(inRequirementsAt: context.genericSignature?.requirementAddresses ?? []) {
+            let constrainingTypeNames = context.genericSignature.map { typeNames(inRequirementsAt: $0.requirementAddresses) } ?? []
+            for nameAddress in [extendedTypeName] + constrainingTypeNames {
                 dependencies.formUnion((try? names.name(at: nameAddress))?.referencedContexts ?? [])
             }
         }

@@ -45,7 +45,7 @@
 
 - **SwiftInspection 不依赖本模块。** 新的 ObjC 侧代码放在这里，放回 SwiftInspection 会让它重新依赖 MachOObjCSection。
 - **按名字查 Swift 类的 ObjC 侧查找，查不到时回退到 `SwiftClassObjectIndex`**：改过运行时名的类，按 Swift 名字推出的运行时名查不到。见 [按 Swift 名字找类](SwiftObjCInterop/ObjCClassHierarchy.md#按-swift-名字找类)。
-- **运行时名读成 Swift 类节点一律经 `NodeTypeNaming.swiftClassNode(fromRuntimeName:)`**，不写 `hasPrefix("_Tt")`：文件里的 category 可能以 `_$s…CN` 指名。
+- **运行时名读成 Swift 类节点一律经 `NodeTypeNaming.swiftClassNode(fromRuntimeName:)`**，不写 `hasPrefix("_Tt")`：文件里的 category 可能以 `_$s…CN`（Swift 4.2 是 `_$S…CN`）指名。
 - **链没读全就不下否定结论**：`isAncestorChainComplete` / `isAdoptedProtocolSetComplete` 为假时，「不是 override」「不是继承来的 selector」都只是证明不了。
 - **按镜像的索引都是 `SharedCache`**，淘汰分组在 `SharedCacheEvictionGroup+SwiftObjCInterop.swift`：`objcImplementationClasses`、`objcHierarchy`、`objcAncestorResolver`，三个分组的字符串从 SwiftInspection 时期起没变。持有符号索引里的东西的缓存在创建处声明跟随 `swiftSymbolStore`（0.25.0 之前叫 `symbolStore`，那个名字现在属于 MachOKitExtensions 的 C/C++ 符号索引）；只存名字与编码的三个（`SwiftDeclaredObjCProtocolIndex`、`ObjCProtocolAdoptionIndex`、`ObjCImportedContainerIndex`）不声明。
 - **build closure 经 `objcImplementationClassReader` 转型读取器**：得到 `MachOFile`、`MachOImage`，或宿主包装器底下的那个读取器，不写 `as? MachOFile` / `as? MachOImage`。`ObjCImplementationClassReading` 是本模块自己的协议，外面的包装器无法遵循。

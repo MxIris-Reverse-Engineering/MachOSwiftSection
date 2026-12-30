@@ -1,4 +1,4 @@
-import Demangling
+@_spi(Internals) import Demangling
 import MachOBase
 import MachOKit
 import MachOSwiftSection
@@ -30,6 +30,8 @@ struct Swift4_2Protocol {
     let moduleName: String
     let name: String
     let isPrivate: Bool
+    /// The protocol as a mangled name spells it, `Type > Protocol`.
+    let typeNode: Node
     /// The pointer slots of the protocols it refines.
     let inheritedProtocolSlots: [UInt64]
     /// `nil` in every file of a 4.2 compiler, which has a place for it and
@@ -54,7 +56,12 @@ struct Swift4_2Protocol {
             throw UnreadableRecordError(reason: "the protocol at \(address.hexadecimalDescription) has no name")
         }
         self.mangledNameAddress = mangledNameAddress
-        (moduleName, name, isPrivate) = try Self.names(in: image.string(at: mangledNameAddress))
+        let mangledName = try image.string(at: mangledNameAddress)
+        guard let protocolNode = Self.protocolNode(named: mangledName), let declaration = Self.declaration(of: protocolNode) else {
+            throw UnreadableRecordError(reason: "'\(mangledName)' is not the name of a protocol")
+        }
+        typeNode = .createTransient(kind: .type, child: protocolNode)
+        (moduleName, name, isPrivate) = declaration
 
         if case .address(let listAddress) = try image.pointerSlot(at: fields.address(of: \.inheritedProtocols)) {
             let pointerSize = MemoryLayout<UInt64>.size
@@ -108,21 +115,26 @@ struct Swift4_2Protocol {
         return .context(context)
     }
 
-    private static func names(in mangledName: String) throws -> (moduleName: String, name: String, isPrivate: Bool) {
-        if var node = try? demangleAsNodeTransient(mangledName) {
-            while node.kind == .global || node.kind == .type, let child = node.children.first {
-                node = child
-            }
-            if node.kind == .protocol, let moduleNode = node.children.at(0), moduleNode.kind == .module, let moduleName = moduleNode.text, let nameNode = node.children.at(1) {
-                if nameNode.kind == .identifier, let name = nameNode.text {
-                    return (moduleName, name, false)
-                }
-                if nameNode.kind == .privateDeclName, let name = nameNode.children.at(1)?.text {
-                    return (moduleName, name, true)
-                }
-            }
+    /// `nil` for the name of anything but a protocol.
+    private static func protocolNode(named mangledName: String) -> Node? {
+        guard var node = try? demangleAsNodeTransient(mangledName) else { return nil }
+        while node.kind == .global || node.kind == .type, let child = node.children.first {
+            node = child
         }
-        throw UnreadableRecordError(reason: "'\(mangledName)' is not the name of a protocol")
+        return node.kind == .protocol ? node : nil
+    }
+
+    private static func declaration(of protocolNode: Node) -> (moduleName: String, name: String, isPrivate: Bool)? {
+        guard let moduleNode = protocolNode.children.at(0), moduleNode.kind == .module, let moduleName = moduleNode.text,
+              let nameNode = protocolNode.children.at(1)
+        else { return nil }
+        if nameNode.kind == .identifier, let name = nameNode.text {
+            return (moduleName, name, false)
+        }
+        if nameNode.kind == .privateDeclName, let name = nameNode.children.at(1)?.text {
+            return (moduleName, name, true)
+        }
+        return nil
     }
 }
 
@@ -257,9 +269,8 @@ final class Swift4_2ProtocolTable {
         }
     }
 
-    /// The name of the associated type a step of an associated type path
-    /// stands for.
-    func associatedTypeName(at fields: RecordFields<Swift4_2Layout.AssociatedTypeReference>) throws -> String {
+    /// The associated type a step of an associated type path stands for.
+    func associatedType(at fields: RecordFields<Swift4_2Layout.AssociatedTypeReference>) throws -> GenericParameterMangling.AssociatedType {
         let requirementIndex = try Int(image.uint32(at: fields.address(of: \.requirementIndex)))
         let swiftProtocol: Swift4_2Protocol
         switch try target(ofReferenceAt: fields.address(of: \.protocolDescriptor)) {
@@ -277,7 +288,7 @@ final class Swift4_2ProtocolTable {
         guard let associatedTypeName = swiftProtocol.associatedTypeNamesByRequirementIndex[requirementIndex] else {
             throw UnreadableRecordError(reason: "requirement \(requirementIndex) of the protocol \(swiftProtocol.name) is no associated type with a name")
         }
-        return associatedTypeName
+        return GenericParameterMangling.AssociatedType(name: associatedTypeName, protocolNode: swiftProtocol.typeNode)
     }
 
     /// A reference whose distance leaves two bits for flags, which is what the

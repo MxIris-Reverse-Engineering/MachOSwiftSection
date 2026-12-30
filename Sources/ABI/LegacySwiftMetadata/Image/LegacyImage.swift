@@ -10,6 +10,12 @@
 /// overflow. For `count` records of `stride` bytes, both read from the file,
 /// use ``recordAddresses(at:count:stride:)``, which checks the product as well.
 ///
+/// The lists and strings of a damaged file can all share the same bytes, and
+/// then a small file has gigabytes of them. So what is read of a length only
+/// the file tells is counted, and once it comes to more than the file can
+/// have, every further such read throws. A section is read as often as anyone
+/// likes: there are few, and each lies in the file.
+///
 /// Appended data goes at the end of `__LINKEDIT`, the last segment, so no load
 /// command is needed for it and nothing already in the file moves.
 ///
@@ -75,6 +81,11 @@ final class LegacyImage {
     private let linkEditIndex: Int
     private let firstAppendedFileOffset: Int
 
+    /// How many bytes may still be read as parts of lists and strings. Records
+    /// that do not overlap come to less than the file, even with the few that
+    /// are read more than once.
+    private var remainingReadSize: Int
+
     /// The address the first appended data gets, or a little before it.
     let firstAppendedAddress: UInt64
 
@@ -106,6 +117,7 @@ final class LegacyImage {
         }
         contents = Self.sliceBytes(of: machOFile, count: fileEnd)
         originalSize = fileEnd
+        remainingReadSize = 2 * fileEnd
         firstAppendedFileOffset = try Self.appendedFileOffset(after: fileEnd, segments: layout.segments)
         firstAppendedAddress = linkEdit.address + UInt64(firstAppendedFileOffset - linkEdit.fileOffset)
     }
@@ -160,8 +172,10 @@ final class LegacyImage {
 
     // MARK: - Reading
 
+    /// A byte of something as long as the file says, such as a mangled name.
     func byte(at address: UInt64) throws -> UInt8 {
         let fileOffset = try self.fileOffset(of: address)
+        try countRead(ofSize: 1, at: address)
         return contents[fileOffset]
     }
 
@@ -183,7 +197,21 @@ final class LegacyImage {
 
     func bytes(at address: UInt64, count: Int) throws -> [UInt8] {
         let start = try fileOffset(of: address, count: count)
+        try countRead(ofSize: count, at: address)
         return Array(contents[start ..< start + count])
+    }
+
+    /// Takes `size` bytes at `address` for read. Throws when they are more than
+    /// may still be, and leaves nothing for smaller reads: a file that got here
+    /// has no list worth going on with. What was appended here does not count,
+    /// because it is as long as it was made.
+    private func countRead(ofSize size: Int, at address: UInt64) throws {
+        guard !isAppended(address) else { return }
+        guard size <= remainingReadSize else {
+            remainingReadSize = 0
+            throw LegacyImageError(problem: .tooMuchRead, location: locationName(of: address), address: address)
+        }
+        remainingReadSize -= size
     }
 
     /// The bytes up to the next zero byte, without it. A mangled name with
@@ -191,11 +219,18 @@ final class LegacyImage {
     /// read with this.
     func nullTerminatedBytes(at address: UInt64) throws -> [UInt8] {
         let start = try fileOffset(of: address)
-        guard let segment = segments.first(where: { start >= $0.fileOffset && start - $0.fileOffset < $0.fileSize }),
-              let end = contents[start ..< segment.fileOffset + segment.fileSize].firstIndex(of: 0)
-        else {
+        guard let segment = segments.first(where: { start >= $0.fileOffset && start - $0.fileOffset < $0.fileSize }) else {
+            throw outOfBounds(address)
+        }
+        let segmentEnd = segment.fileOffset + segment.fileSize
+        let longestSearch = isAppended(address) ? segmentEnd - start : min(segmentEnd - start, remainingReadSize)
+        guard let end = contents[start ..< start + longestSearch].firstIndex(of: 0) else {
+            // Looking for an end that is not there counts like reading. Where
+            // the search was cut short, the string is longer than may be read.
+            try countRead(ofSize: start + longestSearch == segmentEnd ? longestSearch : longestSearch + 1, at: address)
             throw LegacyImageError(problem: .unterminatedString, location: locationName(of: address), address: address)
         }
+        try countRead(ofSize: end - start + 1, at: address)
         return Array(contents[start ..< end])
     }
 
@@ -206,6 +241,13 @@ final class LegacyImage {
     /// The addresses of `count` records `stride` bytes apart. Throws unless the
     /// file holds every one of them whole.
     func recordAddresses(at address: UInt64, count: Int, stride recordSize: Int) throws -> StrideTo<UInt64> {
+        let addresses = try uncountedRecordAddresses(at: address, count: count, stride: recordSize)
+        // The product was checked just now.
+        try countRead(ofSize: count * recordSize, at: address)
+        return addresses
+    }
+
+    private func uncountedRecordAddresses(at address: UInt64, count: Int, stride recordSize: Int) throws -> StrideTo<UInt64> {
         guard count != 0 else {
             return stride(from: 0, to: 0, by: 1)
         }
@@ -348,7 +390,7 @@ final class LegacyImage {
             throw LegacyImageError(problem: .outOfBounds, location: name, address: section.address)
         }
         return try readingRecord(at: section.address, of: name) {
-            try recordAddresses(at: section.address, count: size / recordSize, stride: recordSize)
+            try uncountedRecordAddresses(at: section.address, count: size / recordSize, stride: recordSize)
         }
     }
 

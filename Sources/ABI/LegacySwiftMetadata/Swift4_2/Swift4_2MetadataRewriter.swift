@@ -91,8 +91,9 @@ struct Swift4_2MetadataRewriter: LegacyMetadataRewriter {
         for name in Self.sections where image.section(named: "__swift4_\(name)") != nil {
             try image.renameSection("__swift4_\(name)", to: "__swift5_\(name)")
         }
+        // No file of the time has these two, whatever is in it.
         return LegacyMetadataRewriteResult(
-            unrecordedFacts: contextRewriter.unrecordedFacts.union(conformanceRewriter.unrecordedFacts).union([.methodOverrides, .associatedTypeConstraints]),
+            unrecordedFacts: contextRewriter.unrecordedFacts.union(conformanceRewriter.unrecordedFacts).union([.methodOverrides, .protocolConstraints]),
             skippedRecords: skippedRecords.records
         )
     }

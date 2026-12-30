@@ -1,3 +1,4 @@
+import Demangling
 import ObjCIndexing
 import OrderedCollections
 
@@ -12,8 +13,8 @@ extension RelationshipGraph {
     /// protocol can share a runtime name, as `NSObject` does. A type the images
     /// only refer to is included, with no image path.
     ///
-    /// - Parameter name: Compared exactly. A mangled name may carry the `$s`
-    ///   its symbols begin with.
+    /// - Parameter name: Compared exactly. A mangled name may carry the prefix
+    ///   its symbols begin with, `$s` or an older compiler's.
     public func types(named name: String) -> [RelatedType] {
         guard !name.isEmpty else { return [] }
         var types = typesWithRuntimeOrMangledName(name)
@@ -53,7 +54,7 @@ extension RelationshipGraph {
             protocols.append(.objcProtocol(named: name, imagePath: nil))
         }
 
-        let mangledName = Self.mangledNameWithoutPrefix(name)
+        let mangledName = name.stripManglePrefix
         return classes + protocols + swiftTypes { $0.swiftType(named: mangledName).map { [$0] } ?? [] }
     }
 
@@ -70,13 +71,6 @@ extension RelationshipGraph {
             types.append(type)
         }
         return types
-    }
-
-    private static func mangledNameWithoutPrefix(_ name: String) -> String {
-        for prefix in ["$s", "_$s"] where name.hasPrefix(prefix) {
-            return String(name.dropFirst(prefix.count))
-        }
-        return name
     }
 
     // MARK: - References
