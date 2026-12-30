@@ -1,4 +1,4 @@
-import Demangling
+@_spi(Internals) import Demangling
 import Foundation
 @testable import LegacySwiftMetadata
 import MachOBase
@@ -77,12 +77,15 @@ struct Swift3ConformanceNameTests {
         #expect(Self.currentName(of: mangledName) == expectedName)
     }
 
-    /// Each of them is one of a type inside all those before.
-    @Test("A name with 20,000 constrained extensions inside one another is read in reasonable time", .timeLimit(.minutes(1)))
-    func deeplyNestedExtensions() {
-        let extensions = String(repeating: "AAs8HashableRzlE1BV", count: 20000)
-        let name = Self.currentName(of: "_T07Drawing3BoxV\(extensions)Mn", knowing: [.exported("_T07Drawing3BoxVyxGs8Sequence7DrawinglWP")])
-        #expect(name?.hasPrefix("$s7Drawing3BoxV") == true)
+    /// Every extension around a declaration asks this of the type it extends,
+    /// with all that is around that.
+    @Test("What a type asks for is not looked up for one inside more others than a reader follows", arguments: [(50, true), (51, false), (5000, false)])
+    func deeplyNestedDeclarations(contextCount: Int, isFollowed: Bool) {
+        var declaration = Node.createTransient(kind: .module, text: "Drawing")
+        for _ in 0 ... contextCount {
+            declaration = .createTransient(kind: .structure, children: [declaration, .createTransient(kind: .identifier, text: "Box")])
+        }
+        #expect((declaration.unboundDeclaration(insideAtMost: Swift3Declaration.longestContextChain) != nil) == isFollowed)
     }
 
     // MARK: - Conformances the importer made

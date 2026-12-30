@@ -202,7 +202,7 @@ struct Swift4_2DamagedRecordTests {
         #expect(library.source.skippedRecords.isEmpty)
     }
 
-    /// `<Type><[[A: B]: [A: B]]…><A>`.
+    /// `<Type><[[A: B]: [A: B]]…><A>`: only the first list is a type's around it.
     @Test("The arguments of the types around one are found in a name that repeats itself", .timeLimit(.minutes(1)))
     func argumentListsOfSelfRepeatingName() {
         let name = Swift4_2MangledName(
@@ -211,7 +211,7 @@ struct Swift4_2DamagedRecordTests {
             references: [.init(address: 0, target: .context(0))]
         )
         #expect(name.argumentListCount(of: 0) == 2)
-        #expect(name.enclosingArgumentLists(of: 0).map { $0.map(\.count) } == [[1, 1]])
+        #expect(name.enclosingArgumentLists(of: 0).map { $0.map(\.count) } == [[1]])
     }
 
     // MARK: - Contexts
