@@ -290,7 +290,11 @@ struct Swift3TypeTests {
         let library = try UpgradedLibrary(LegacyMetadataFixture(
             swift3Library: "Swift3Symbols",
             release: release,
-            records: [Assembly.type(symbolName, kind: .structure, mangledName: release.spelling("V7Drawing5Point", "7Drawing5PointV"))]
+            records: [
+                // The start of the section has a symbol of its own.
+                ".long 0",
+                Assembly.type(symbolName, kind: .structure, mangledName: release.spelling("V7Drawing5Point", "7Drawing5PointV")),
+            ]
         ))
         #expect(try library.typeNames == ["Drawing.Point"])
         #expect(library.source.skippedRecords.isEmpty)
