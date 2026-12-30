@@ -1,4 +1,5 @@
 @_spi(Internals) import Demangling
+import Foundation
 import MachOKit
 
 /// Reads the manglings of Swift 3.0 through 4.0 and writes them as Swift 5
