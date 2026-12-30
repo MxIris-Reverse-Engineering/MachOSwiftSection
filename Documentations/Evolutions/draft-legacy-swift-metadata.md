@@ -410,7 +410,13 @@ C2. **检查点：从 10.14 起的演进可信** —— 依赖：步骤 6、7
     - 依赖：步骤 7b、11
     - 行为：3.0–4.0 写成 Swift 名的 C 类型，转写后是 4.2 起写的 C 名与种类（`DispatchQueue` → `OS_dispatch_queue`，`CGContext` → 类型别名 `CGContextRef`），符号、字段类型、遵循里都一样；对照表里没有的保留原名；同一个成员只差闭包参数是否逃逸时，不报一删一增；两侧都是 5.x 时结果与现在相同
     - 验收：用 `imported_name_pairs.py` 从真实文件配出对照表，互相矛盾的逐个说明；`diff` 10.13.6 与 10.14.3 的 `libswiftFoundation`、`libswiftDispatch` → 没有只差 C 类型名字或只差逃逸的成对增删
-    - 证据：（实现时填）
+    - 证据：已完成（Ultra，2026-12-31，相关测试退出码 0，含归档）。10.13.6 与 10.14.3 的配对得出 52 个改名，加上规则能定的与只在元数据里出现的，共约 100 个名字和约 50 个只改种类的结构体；配对里两处矛盾都不是改名：`CNError` 是错误结构体与枚举同名，`NSAnimationEffect` 是误配。两版三个系统库的 `diff` 里，文字相同的成对增删从 278 对降到 0，`libswiftDispatch` 的容器增删从 124 / 128 降到 1 / 5。没有真实文件作证的 9 个错误结构体（`CLError`、`PKPaymentError` 等）写进已知不足
+
+11c. **4.2 里读不出名字的成员符号** —— `Swift4_2RetroactiveConformances.swift`
+    - 依赖：步骤 11
+    - 行为：名字里带 4.2 写法的追溯遵循、现在解不出的成员符号，改写成能读的，地址与导出状态不变；辅助符号（`WR`）不管
+    - 验收：10.14.3 全部镜像里，除 `WR` 外解不出的符号为 0；TeaUI 的 `TwoLabelButton` 印得出 `touchesBegan`
+    - 证据：已完成（同上）。20 个名字全部改写，解不出的为 0；`touchesBegan`、`touchesEnded`、`touchesCancelled` 都读得到。撤掉改写后这几条测试都失败
 
 11d. **旧名字里的遵循与受约束扩展** —— `Swift3/`、`OldManglingNormalizer.swift`
     - 依赖：步骤 11、11b
