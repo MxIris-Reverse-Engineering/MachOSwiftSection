@@ -284,16 +284,6 @@ struct Swift3ConformanceNameTests {
 
 // MARK: - A whole file
 
-extension Swift3Release {
-    /// The one of two spellings this compiler has.
-    fileprivate func spelling(_ swift3Spelling: String, _ swift4Spelling: String) -> String {
-        switch self {
-        case .swift3: swift3Spelling
-        case .swift4: swift4Spelling
-        }
-    }
-}
-
 /// The module `Drawing`, with a part of `CoreMedia` in it:
 ///
 ///     struct Box<Content: Equatable> {}

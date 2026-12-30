@@ -8,16 +8,6 @@ import Testing
 
 private typealias Assembly = Swift3Assembly
 
-extension Swift3Release {
-    /// The one of two spellings this compiler has.
-    fileprivate func spelling(_ swift3Spelling: String, _ swift4Spelling: String) -> String {
-        switch self {
-        case .swift3: swift3Spelling
-        case .swift4: swift4Spelling
-        }
-    }
-}
-
 /// The stored properties and cases of Swift 3.0 to 4.0: out of
 /// `__swift3_fieldmd`, or out of the names in a type's descriptor and the
 /// symbols that have the types.

@@ -19,16 +19,6 @@ extension UnrecordedSwiftFacts {
     static let everySwift3File = Self(rawValue: 1 << 0 | 1 << 4 | 1 << 5 | 1 << 7 | 1 << 9 | 1 << 11)
 }
 
-extension Swift3Release {
-    /// The one of two spellings this compiler has.
-    fileprivate func spelling(_ swift3Spelling: String, _ swift4Spelling: String) -> String {
-        switch self {
-        case .swift3: swift3Spelling
-        case .swift4: swift4Spelling
-        }
-    }
-}
-
 @Suite
 struct Swift3TypeTests {
     private static let discriminator = "_0123456789ABCDEF0123456789ABCDEF"
