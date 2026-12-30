@@ -52,7 +52,12 @@ struct LegacyImageTests {
         let image = try LegacyImage(machOFile)
         let linkEdit = try #require(image.segments.first { $0.name == "__LINKEDIT" })
         let end = linkEdit.address + UInt64(linkEdit.fileSize)
-        let zeroFilledAddress = try machOFile.symbolAddress("_legacy_fixture_zero_filled")
+        // The variable starts in the last page `__DATA` has in the file, whose
+        // padding can be read; its rest is in memory only.
+        let zeroFilledVariable = try machOFile.symbolAddress("_legacy_fixture_zero_filled")
+        let data = try #require(image.segments.first { $0.name == "__DATA" })
+        let zeroFilledAddress = data.address + UInt64(data.fileSize)
+        try #require((zeroFilledVariable ..< zeroFilledVariable + 0x100000).contains(zeroFilledAddress))
         let unreadableAddresses: [UInt64] = [end - 2, end, zeroFilledAddress, 1 << 63, UInt64.max - 1, UInt64.max]
         for address in unreadableAddresses {
             #expect(throws: LegacyImageError.self) { try image.uint32(at: address) }
