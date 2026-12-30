@@ -19,7 +19,9 @@
 ///   costs a version. A requirement of a protocol without a name is not lost
 ///   but goes by its place in the witness table, so that it and the named
 ///   requirement of another version in that place may be one
-///   (`RequirementSlots`).
+///   (`RequirementSlots`). Nor is a member whose name lacks a part: it is
+///   matched without that part, and conceals others only where it may be any
+///   of several (``MemberKeyAlignment``).
 
 extension MemberRecord {
     /// Whether an image without local Swift symbols could not show this
@@ -71,7 +73,7 @@ struct VersionVisibility {
     /// for the globals, and where the version has no such container.
     func ofMembers(in container: ContainerSnapshot?) -> MemberVisibility {
         var visibility = MemberVisibility(hidesNonExportedMembers: hidesNonExportedMembers)
-        visibility.recordsRetroactiveConformances = !unrecordedFacts.contains(.retroactiveConformances)
+        visibility.unrecordedFactsInTypes = unrecordedFacts.intersection(.spelledInTypes)
         guard !unrecordedFacts.isEmpty, let container else { return visibility }
         switch container.kind {
         case .conformanceExtension:
@@ -106,10 +108,10 @@ struct MemberVisibility {
     /// What is not recorded and would show a member only a class's method
     /// table names.
     var factsBehindMethodTables: ABIUnrecordedFacts = []
-    /// Whether the version says which conformances are retroactive. It hides
-    /// no member when not: what a type spells of them is left out of the
-    /// comparison (``MemberKeyAlignment``, `MemberRecord.isChange`).
-    var recordsRetroactiveConformances = true
+    /// What is not recorded and a mangled name would spell of the types in it.
+    /// That alone hides no member: it is left out of the comparison
+    /// (``MemberKeyAlignment``, `MemberRecord.isChange`).
+    var unrecordedFactsInTypes: ABIUnrecordedFacts = []
     /// Which places the requirements of the container, a protocol, take in
     /// the witness table. Set where some version of the comparison does not
     /// record the names of all.

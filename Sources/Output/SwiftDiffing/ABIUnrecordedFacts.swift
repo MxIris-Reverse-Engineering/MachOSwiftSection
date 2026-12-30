@@ -41,12 +41,15 @@ public struct ABIUnrecordedFacts: OptionSet, Sendable, Hashable {
     public static let methodOverrides = Self(rawValue: 1 << 8)
     /// Which conformances Swift 5 counts as retroactive, in the keys of
     /// conformances and in the types that spell those of their arguments. See
-    /// ``ABIKey/withoutRetroactiveConformances``.
+    /// ``spelledInTypes``.
     public static let retroactiveConformances = Self(rawValue: 1 << 9)
     /// The names of some requirements of protocols. The requirements are there,
     /// as the slots of the witness table they take (`pwtslot:`). See
     /// ``ContainerSnapshot/namedRequirements``.
     public static let requirementNames = Self(rawValue: 1 << 10)
+    /// Which closures a function takes may escape. A version without the fact
+    /// spells every closure like one that may. See ``spelledInTypes``.
+    public static let escapingClosures = Self(rawValue: 1 << 11)
 }
 
 extension ABIUnrecordedFacts {
@@ -60,6 +63,11 @@ extension ABIUnrecordedFacts {
     /// 10.14.4 some members of Foundation, Network and Dispatch have no other.
     static let namesInMethodTables: Self = [.virtualMethods, .methodOverrides]
 
+    /// The facts a mangled name spells of the types in it. A version without
+    /// one leaves it out of the names of members and of the types of fields,
+    /// which are compared without it then: see ``ABIKey/without(_:)``.
+    static let spelledInTypes: Self = [.retroactiveConformances, .escapingClosures]
+
     /// The facts a comparison goes without, in the order the reports list
     /// them, each as it completes "does not record …".
     private static let comparedFacts: [(facts: Self, description: String)] = [
@@ -71,6 +79,7 @@ extension ABIUnrecordedFacts {
         (.namesInMethodTables, "the names in the method tables of classes"),
         (.requirementNames, "the names of some protocol requirements"),
         (.retroactiveConformances, "which conformances Swift 5 counts as retroactive"),
+        (.escapingClosures, "which closures may escape"),
     ]
 
     /// These facts as they complete "does not record …": `a, b or c`. `nil`
@@ -96,6 +105,7 @@ extension ABIUnrecordedFacts: Codable {
         (.methodOverrides, "methodOverrides"),
         (.retroactiveConformances, "retroactiveConformances"),
         (.requirementNames, "requirementNames"),
+        (.escapingClosures, "escapingClosures"),
     ]
 
     public init(from decoder: any Decoder) throws {

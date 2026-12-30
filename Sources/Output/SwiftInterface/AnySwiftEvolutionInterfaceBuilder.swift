@@ -59,11 +59,10 @@ public final class AnySwiftEvolutionInterfaceBuilder: Sendable {
     @Mutex
     private var preparedEvolution: ABIEvolution? = nil
 
-    /// How the containers of `preparedEvolution` were matched where a version
-    /// does not record its `where` clauses, for the renderer to match them
-    /// alike.
+    /// How the declarations of `preparedEvolution` were matched where a version
+    /// does not record everything, for the renderer to match them alike.
     @Mutex
-    private var preparedKeyAlignment: ContainerKeyAlignment? = nil
+    private var preparedKeyAlignment: DeclarationKeyAlignment? = nil
 
     /// Homogeneous construction: N versions of the same reader type, count
     /// decided at runtime.
@@ -194,7 +193,7 @@ public final class AnySwiftEvolutionInterfaceBuilder: Sendable {
             }
             let versionDescriptors = labels.map { ABIVersionDescriptor(label: $0) }
             let imageSnapshots = versionUnits.map { $0.imageSnapshots() }
-            preparedKeyAlignment = ContainerKeyAlignment(of: imageSnapshots.map { $0.map(\.snapshot) })
+            preparedKeyAlignment = DeclarationKeyAlignment(of: imageSnapshots.map { $0.map(\.snapshot) })
             if comparesImageGroups {
                 preparedEvolution = try ABIEvolutionBuilder().evolution(ofImageGroups: imageSnapshots, versions: versionDescriptors)
             } else {

@@ -305,35 +305,36 @@ extension MemberRecord {
 
     /// Whether two records of one member tell a change: their payloads
     /// differ, and not only in a type one of them does not record.
-    /// `ignoringRetroactiveConformances` when one of the versions does not say
-    /// which conformances are retroactive: what the types spell of them is no
-    /// change then. An enum case and an associated type witness have their
-    /// types as printed, which has none of it.
-    static func isChange(from oldRecord: MemberRecord, to newRecord: MemberRecord, ignoringRetroactiveConformances: Bool) -> Bool {
+    /// `unrecordedFacts` are those either version does not record: what the
+    /// types spell of them (``ABIUnrecordedFacts/spelledInTypes``) is no change.
+    /// An enum case and an associated type witness have their types as printed,
+    /// which has none of it.
+    package static func isChange(from oldRecord: MemberRecord, to newRecord: MemberRecord, ignoring unrecordedFacts: ABIUnrecordedFacts) -> Bool {
         guard oldRecord.payloadKey != newRecord.payloadKey else { return false }
-        if ignoringRetroactiveConformances, differsOnlyInRetroactiveConformances(oldRecord, newRecord) { return false }
+        if differsOnly(in: unrecordedFacts, oldRecord, newRecord) { return false }
         guard oldRecord.hasUnrecordedType == true || newRecord.hasUnrecordedType == true else { return true }
         return oldRecord.payloadParts.beforeType != newRecord.payloadParts.beforeType
     }
 
     /// Whether the types of two records of one member differ, both recorded.
-    static func isTypeChange(from oldRecord: MemberRecord, to newRecord: MemberRecord, ignoringRetroactiveConformances: Bool) -> Bool {
+    static func isTypeChange(from oldRecord: MemberRecord, to newRecord: MemberRecord, ignoring unrecordedFacts: ABIUnrecordedFacts) -> Bool {
         guard oldRecord.payloadKey != newRecord.payloadKey, oldRecord.payloadParts.type != newRecord.payloadParts.type else { return false }
-        return !ignoringRetroactiveConformances || !differsOnlyInRetroactiveConformances(oldRecord, newRecord)
+        return !differsOnly(in: unrecordedFacts, oldRecord, newRecord)
     }
 
-    /// Whether the payloads, which are different, are the same without the
-    /// retroactive conformances their types spell.
-    private static func differsOnlyInRetroactiveConformances(_ record: MemberRecord, _ otherRecord: MemberRecord) -> Bool {
-        record.payloadKeyWithoutRetroactiveConformances == otherRecord.payloadKeyWithoutRetroactiveConformances
+    /// Whether the payloads, which are different, are the same without what
+    /// their types spell of `unrecordedFacts`.
+    private static func differsOnly(in unrecordedFacts: ABIUnrecordedFacts, _ record: MemberRecord, _ otherRecord: MemberRecord) -> Bool {
+        guard !unrecordedFacts.isDisjoint(with: .spelledInTypes) else { return false }
+        return record.payloadKey(without: unrecordedFacts) == otherRecord.payloadKey(without: unrecordedFacts)
     }
 
-    private var payloadKeyWithoutRetroactiveConformances: ABIKey {
+    private func payloadKey(without unrecordedFacts: ABIUnrecordedFacts) -> ABIKey {
         guard kind == .variable || kind == .subscript, case .printed(let payloadText) = payloadKey,
               let separatorRange = payloadText.range(of: Self.accessorSeparator, options: .backwards)
-        else { return payloadKey.withoutRetroactiveConformances }
+        else { return payloadKey.without(unrecordedFacts) }
         let identity = ABIKey(sortKey: String(payloadText[..<separatorRange.lowerBound]))
-        return Self.composedPayload(identity.withoutRetroactiveConformances, String(payloadText[separatorRange.upperBound...]))
+        return Self.composedPayload(identity.without(unrecordedFacts), String(payloadText[separatorRange.upperBound...]))
     }
 
     /// The payload split where a type starts: an enum case's tag from its

@@ -28,6 +28,12 @@ import Foundation
 ///   not clear which is which, ``ContainerVisibility`` conceals them
 ///   (``hasContainer(thatMayBe:ofVersionAt:inVersionAt:)``).
 ///
+/// Whether a closure may escape is a part of names too
+/// (``ABIUnrecordedFacts/escapingClosures``), and is not looked at here. Only
+/// two keys of a container could spell it: a clause that asks a parameter to be
+/// a function taking a closure, and a type local to a function that takes one.
+/// No symbol of macOS 10.12.6, 10.13.6 or 10.14.3 is of either.
+///
 /// Empty, and without cost, for versions that all record both.
 package struct ContainerKeyAlignment: Sendable {
     /// The facts a key is made of that a version can lack.
@@ -297,13 +303,13 @@ private struct KeyFacts: Sendable {
         if let components {
             keyWithoutRetroactiveConformances = ABIDiffer.extensionContainerKey(
                 kindToken: components.kindToken,
-                targetSortKey: components.target.withoutRetroactiveConformances.sortKey,
+                targetSortKey: components.target.without(.retroactiveConformances).sortKey,
                 protocolSortKey: components.protocolSortKey,
-                whereSortKey: components.whereClause?.withoutRetroactiveConformances.sortKey,
+                whereSortKey: components.whereClause?.without(.retroactiveConformances).sortKey,
                 isRetroactive: false
             )
         } else {
-            keyWithoutRetroactiveConformances = key.withoutRetroactiveConformances
+            keyWithoutRetroactiveConformances = key.without(.retroactiveConformances)
         }
         constraints = keyWithoutRetroactiveConformances.clauseConstraints
     }

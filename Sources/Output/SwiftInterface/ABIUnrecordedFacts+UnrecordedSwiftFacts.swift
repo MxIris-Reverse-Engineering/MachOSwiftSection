@@ -24,5 +24,6 @@ extension ABIUnrecordedFacts {
         (.methodOverrides, .methodOverrides),
         (.retroactiveConformances, .retroactiveConformances),
         (.requirementNames, .requirementNames),
+        (.escapingClosures, .escapingClosures),
     ]
 }

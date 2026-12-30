@@ -336,26 +336,36 @@ public struct ABIDiffer: Sendable {
         unrecordedFacts: ABIUnrecordedFacts = []
     ) -> [MemberRecord] {
         var records = sharedMemberRecords(of: definition, exportVerdicts: exportVerdicts)
-        if case .enum(let enumDescriptor) = definition.typeContextDescriptorWrapper {
-            // The cases with a payload come first.
-            let payloadCaseCount = unrecordedFacts.isEmpty ? 0 : enumDescriptor.numberOfPayloadCases
-            for (tag, field) in definition.fields.enumerated() {
-                records.append(.makeCase(field, tag: tag).withHasUnrecordedType(Self.hasUnrecordedType(field, isTyped: tag < payloadCaseCount, unrecordedFacts)))
-            }
-        } else {
-            // A `@_rawLayout(like:)` struct's artificial `_rawLayout` record
-            // (Swift 6.4) describes storage for offline layout tools; it is not
-            // a stored property, and a binary built by an older compiler has
-            // no such record, so keying on it would report a toolchain
-            // difference as an ABI change.
-            records.append(contentsOf: definition.fields.filter { !$0.isRawLayoutStorage }.map { field in
-                MemberRecord.make(field).withHasUnrecordedType(Self.hasUnrecordedType(field, isTyped: true, unrecordedFacts))
-            })
+        // A `@_rawLayout(like:)` struct's artificial `_rawLayout` record
+        // (Swift 6.4) describes storage for offline layout tools; it is not a
+        // stored property, and a binary built by an older compiler has no such
+        // record, so keying on it would report a toolchain difference as an
+        // ABI change.
+        let isEnum = if case .enum = definition.typeContextDescriptorWrapper { true } else { false }
+        for (fieldIndex, field) in definition.fields.enumerated() where isEnum || !field.isRawLayoutStorage {
+            records.append(Self.fieldRecord(of: field, at: fieldIndex, in: definition, unrecordedFacts: unrecordedFacts))
         }
         if definition.hasDeallocator {
             records.append(MemberRecord.makeDeinit().withIsExported(exportVerdicts.isExported(deallocatorOf: definition)))
         }
         return records
+    }
+
+    /// The record of a stored property, or of an enum's case, which is told by
+    /// its place among the fields as well. `unrecordedFacts` as for the records
+    /// of the whole type.
+    package static func fieldRecord(
+        of field: FieldDefinition,
+        at fieldIndex: Int,
+        in definition: TypeDefinition,
+        unrecordedFacts: ABIUnrecordedFacts
+    ) -> MemberRecord {
+        guard case .enum(let enumDescriptor) = definition.typeContextDescriptorWrapper else {
+            return MemberRecord.make(field).withHasUnrecordedType(hasUnrecordedType(field, isTyped: true, unrecordedFacts))
+        }
+        // The cases with a payload come first.
+        let isTyped = !unrecordedFacts.isEmpty && fieldIndex < enumDescriptor.numberOfPayloadCases
+        return MemberRecord.makeCase(field, tag: fieldIndex).withHasUnrecordedType(hasUnrecordedType(field, isTyped: isTyped, unrecordedFacts))
     }
 
     /// Whether the image says less of the type of `field` than the source has:
@@ -518,29 +528,33 @@ public struct ABIDiffer: Sendable {
         container: ContainerSnapshot?,
         _ unobservableDeclarations: inout [UnobservableDeclaration]
     ) -> [MemberChange] {
-        let recordsRetroactiveConformances = visibilities.map(\.recordsRetroactiveConformances)
-        let keyAlignment = MemberKeyAlignment(of: [old, new], recordsRetroactiveConformances: recordsRetroactiveConformances)
+        let unrecordedFactsInTypes = visibilities.map(\.unrecordedFactsInTypes)
+        let keyAlignment = MemberKeyAlignment(of: [old, new], identityKey: { $0.identityKey }, unrecordedFactsByVersion: unrecordedFactsInTypes)
         let matched = threeWayMatch(old: old, new: new) { record, side in keyAlignment.key(for: record.identityKey, inVersionAt: side.versionIndex) }
 
         let oldVisibility = visibilities[DiffSide.old.versionIndex]
         let newVisibility = visibilities[DiffSide.new.versionIndex]
         var changes: [MemberChange] = []
         for record in matched.removed {
-            if let reason = newVisibility.concealment(of: record, shownBy: oldVisibility) {
+            let concealment = newVisibility.concealment(of: record, shownBy: oldVisibility)
+                ?? keyAlignment.concealment(of: record.identityKey, ofVersionAt: DiffSide.old.versionIndex, inVersionAt: DiffSide.new.versionIndex)
+            if let reason = concealment {
                 unobservableDeclarations.append(Self.unobservableDeclaration(of: record, in: container, side: .new, reason: reason))
             } else {
                 changes.append(MemberChange(key: record.identityKey, kind: record.kind, status: .removed, oldSignature: record.signature, newSignature: nil, compatibilityOverride: MemberRecord.compatibilityOverride(old: record, new: nil)))
             }
         }
         for record in matched.added {
-            if let reason = oldVisibility.concealment(of: record, shownBy: newVisibility) {
+            let concealment = oldVisibility.concealment(of: record, shownBy: newVisibility)
+                ?? keyAlignment.concealment(of: record.identityKey, ofVersionAt: DiffSide.new.versionIndex, inVersionAt: DiffSide.old.versionIndex)
+            if let reason = concealment {
                 unobservableDeclarations.append(Self.unobservableDeclaration(of: record, in: container, side: .old, reason: reason))
             } else {
                 changes.append(MemberChange(key: record.identityKey, kind: record.kind, status: .added, oldSignature: nil, newSignature: record.signature, compatibilityOverride: MemberRecord.compatibilityOverride(old: nil, new: record)))
             }
         }
-        let ignoresRetroactiveConformances = recordsRetroactiveConformances.contains(false)
-        for (key, oldRecord, newRecord) in matched.common where MemberRecord.isChange(from: oldRecord, to: newRecord, ignoringRetroactiveConformances: ignoresRetroactiveConformances) {
+        let ignoredFacts = oldVisibility.unrecordedFactsInTypes.union(newVisibility.unrecordedFactsInTypes)
+        for (key, oldRecord, newRecord) in matched.common where MemberRecord.isChange(from: oldRecord, to: newRecord, ignoring: ignoredFacts) {
             changes.append(MemberChange(key: key, kind: newRecord.kind, status: .modified, oldSignature: oldRecord.signature, newSignature: newRecord.signature, compatibilityOverride: MemberRecord.compatibilityOverride(old: oldRecord, new: newRecord)))
         }
         return sorted(changes, key: \.key, status: \.status)
@@ -552,10 +566,11 @@ public struct ABIDiffer: Sendable {
     /// sides by `identity`, then partition into old-only (`removed`), new-only
     /// (`added`), and present-on-both (`common`, as old/new pairs with the key
     /// they have in common). Callers decide how to compare each `common` pair.
+    /// An element without an identity takes no part (``keyedFirstWins(_:by:)``).
     private func threeWayMatch<Element>(
         old: [Element],
         new: [Element],
-        identity: (Element, UnobservableDeclaration.Side) -> ABIKey
+        identity: (Element, UnobservableDeclaration.Side) -> ABIKey?
     ) -> (removed: [Element], added: [Element], common: [(key: ABIKey, old: Element, new: Element)]) {
         let oldByKey = keyedFirstWins(old) { identity($0, .old) }
         let newByKey = keyedFirstWins(new) { identity($0, .new) }

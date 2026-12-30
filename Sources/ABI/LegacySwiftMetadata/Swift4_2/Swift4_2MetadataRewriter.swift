@@ -78,6 +78,10 @@ struct Swift4_2MetadataRewriter: LegacyMetadataRewriter {
         try typeList.write(newAddresses: contextRewriter.newAddresses)
         try protocolList.write(newAddresses: protocolRewriter.newAddresses)
 
+        // The names of requirements are made of those of functions, so these
+        // come first.
+        Swift4_2SymbolRespeller().renameSymbols(in: &symbolTableRewriter)
+
         // The names of the records go with them. A record is of one kind, so
         // no old address is in two of these.
         let newAddresses = contextRewriter.newAddresses

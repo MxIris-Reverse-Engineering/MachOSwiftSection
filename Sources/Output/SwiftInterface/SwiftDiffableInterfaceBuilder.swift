@@ -110,8 +110,13 @@ public final class SwiftDiffableInterfaceBuilder<MachO: MachOFieldLayoutRenderab
                     !symbolIndexStore.containsSymbol(named: symbolName, in: machO) && symbolIndexStore.containsSymbol(named: symbolName + "Tq", in: machO)
                 }
             },
-            unrecordedFacts: ABIUnrecordedFacts(machO.unrecordedSwiftFacts)
+            unrecordedFacts: unrecordedFacts
         )
+    }
+
+    /// What the metadata of the image does not record.
+    var unrecordedFacts: ABIUnrecordedFacts {
+        ABIUnrecordedFacts(machO.unrecordedSwiftFacts)
     }
 
     /// Convenience: freeze straight to the `Codable` snapshot for persistence

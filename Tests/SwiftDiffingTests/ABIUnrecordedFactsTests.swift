@@ -80,6 +80,23 @@ private let control = "5TeaUI16SegmentedControlCy10StocksCore10ChartRangeOG"
 private let getterWithConformance = "_$s8NewsFeed23ImageHeadlineViewLayoutV18chinRoundedCorners11TeaTemplate0F4ItemCySo12UIRectCornerVAiE0F12ValueLiteralAAyHCg_Gvg"
 private let getter = "_$s8NewsFeed23ImageHeadlineViewLayoutV18chinRoundedCorners11TeaTemplate0F4ItemCySo12UIRectCornerVGvg"
 
+/// `Drawing.Canvas.fill(_: () -> ())`, whose closure may not escape, as Swift
+/// 4.2 and later spell it; and as they do when it may, which is how the
+/// compilers before spell both.
+private let fill = "_$s7Drawing6CanvasV4fillyyyyXEF"
+private let fillEscaping = "_$s7Drawing6CanvasV4fillyyyycF"
+
+/// `Drawing.Canvas.fill(_: Set<Name>, _: () -> ())`: as Swift 5 spells it, and
+/// without the conformance `Others` declares, which Swift 4.2 can leave out.
+private let fillWithConformance = "_$s7Drawing6CanvasV4fillyyShyAA4NameVAFSH6OthersyHCg_G_yyXEtF"
+private let fillWithoutConformance = "_$s7Drawing6CanvasV4fillyyShyAA4NameVG_yyXEtF"
+/// As the compilers before 4.2 spell it.
+private let fillOfSwift4_0 = "_$s7Drawing6CanvasV4fillyyShyAA4NameVG_yyctF"
+
+private func method(_ mangledName: String) -> MemberRecord {
+    MemberRecord(identityKey: .mangled(mangledName), payloadKey: .mangled(mangledName), kind: .function, signature: mangledName, isExported: true)
+}
+
 private func evolution(_ snapshots: [ABISnapshot]) throws -> ABIEvolution {
     try ABIEvolutionBuilder().evolution(
         of: snapshots.map { ABISnapshotDocument(snapshot: $0) },
@@ -485,7 +502,7 @@ struct ABIUnrecordedFactsDiffTests {
         ("7Drawing3HCgV", "7Drawing3HCgV"),
     ])
     func namesWithoutRetroactiveConformances(mangledName: String, expectedMangledName: String) {
-        #expect(ABIKey.mangled(mangledName).withoutRetroactiveConformances == .mangled(expectedMangledName))
+        #expect(ABIKey.mangled(mangledName).without(.retroactiveConformances) == .mangled(expectedMangledName))
     }
 
     private func typed(_ identity: String, _ mangledTypeName: String) -> MemberRecord {
@@ -546,6 +563,134 @@ struct ABIUnrecordedFactsDiffTests {
         let changes = try diff(old, settable).types.flatMap(\.memberChanges)
         #expect(changes.map(\.status) == [.modified])
         #expect(changes.map(\.key) == [.mangled(getterWithConformance)])
+    }
+
+    // MARK: Closures that may escape
+
+    @Test("A name is compared without what a version does not record of it, and with the rest", arguments: [
+        (fill, .escapingClosures, fillEscaping),
+        (fillEscaping, .escapingClosures, fillEscaping),
+        // An autoclosure.
+        ("_$s7Drawing6CanvasV4fillyyyyXAF", .escapingClosures, "_$s7Drawing6CanvasV4fillyyyyXKF"),
+        ("_$s7Drawing6CanvasV4fillyyyyXKF", .escapingClosures, "_$s7Drawing6CanvasV4fillyyyyXKF"),
+        // A type: a function that takes one.
+        ("yyyXEc", .escapingClosures, "yyycc"),
+        (fillWithConformance, .retroactiveConformances, fillWithoutConformance),
+        (fillWithConformance, [.retroactiveConformances, .escapingClosures], fillOfSwift4_0),
+        (fillWithoutConformance, .escapingClosures, fillOfSwift4_0),
+        // The letters alone are no closure.
+        ("7Drawing4XEXAV", .escapingClosures, "7Drawing4XEXAV"),
+        // Nothing a name spells.
+        (fill, .fieldTypes, fill),
+        (fill, [], fill),
+    ] as [(String, ABIUnrecordedFacts, String)])
+    func namesWithoutUnrecordedFacts(mangledName: String, unrecordedFacts: ABIUnrecordedFacts, expectedMangledName: String) {
+        #expect(ABIKey.mangled(mangledName).without(unrecordedFacts) == .mangled(expectedMangledName))
+    }
+
+    /// A diff of `Canvas` where one side does not record `unrecordedFacts`.
+    private func canvasDiff(
+        incomplete: [MemberRecord],
+        complete: [MemberRecord],
+        _ unrecordedFacts: ABIUnrecordedFacts,
+        isOldVersionIncomplete: Bool,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) throws -> ABIDiff {
+        let incompleteVersion = ABISnapshot(types: [container("Canvas", members: incomplete)], unrecordedFacts: unrecordedFacts)
+        let completeVersion = ABISnapshot(types: [container("Canvas", members: complete)])
+        return try checkedDiff(
+            old: isOldVersionIncomplete ? incompleteVersion : completeVersion,
+            new: isOldVersionIncomplete ? completeVersion : incompleteVersion,
+            sourceLocation: sourceLocation
+        )
+    }
+
+    private func memberStatuses(_ diff: ABIDiff) -> [ChangeStatus] {
+        diff.types.flatMap(\.memberChanges).map(\.status)
+    }
+
+    @Test("A member that differs in whether a closure may escape is one member where a version does not record that", arguments: [true, false])
+    func membersWithClosures(isOldVersionIncomplete: Bool) throws {
+        func diff(_ incomplete: String, _ complete: String, _ unrecordedFacts: ABIUnrecordedFacts) throws -> ABIDiff {
+            try canvasDiff(incomplete: [method(incomplete)], complete: [method(complete)], unrecordedFacts, isOldVersionIncomplete: isOldVersionIncomplete)
+        }
+        for completeName in [fill, fillEscaping] {
+            let unchangedDiff = try diff(fillEscaping, completeName, .escapingClosures)
+            #expect(unchangedDiff.isEmpty)
+            #expect(unchangedDiff.unobservableDeclarations == nil)
+        }
+
+        // Swift 4.2 records it, whatever else it does not.
+        for unrecordedFacts in [[], .retroactiveConformances] as [ABIUnrecordedFacts] {
+            #expect(try Set(memberStatuses(diff(fillEscaping, fill, unrecordedFacts))) == [.added, .removed])
+        }
+
+        // Both differences at once, each only where it is not recorded.
+        #expect(try diff(fillOfSwift4_0, fillWithConformance, [.retroactiveConformances, .escapingClosures]).isEmpty)
+        #expect(try diff(fillWithoutConformance, fillWithConformance, .retroactiveConformances).isEmpty)
+        for unrecordedFacts in [.retroactiveConformances, .escapingClosures] as [ABIUnrecordedFacts] {
+            #expect(try Set(memberStatuses(diff(fillOfSwift4_0, fillWithConformance, unrecordedFacts))) == [.added, .removed])
+        }
+
+        // Something else differs as well.
+        #expect(try Set(memberStatuses(diff(fillEscaping, fillWithoutConformance, .escapingClosures))) == [.added, .removed])
+    }
+
+    @Test("A property or a field with a closure in its type is compared as the rest of it says", arguments: [true, false])
+    func typesWithClosures(isOldVersionIncomplete: Bool) throws {
+        let handler = "_$s7Drawing6CanvasV7handleryyyyXEcvg"
+        let handlerEscaping = "_$s7Drawing6CanvasV7handleryyyyccvg"
+        func diff(_ incomplete: MemberRecord, _ complete: MemberRecord, _ unrecordedFacts: ABIUnrecordedFacts = .escapingClosures) throws -> ABIDiff {
+            try canvasDiff(incomplete: [incomplete], complete: [complete], unrecordedFacts, isOldVersionIncomplete: isOldVersionIncomplete)
+        }
+        #expect(try diff(property(handlerEscaping), property(handler)).isEmpty)
+        #expect(try memberStatuses(diff(property(handlerEscaping), property(handler, accessors: "get,set"))) == [.modified])
+
+        #expect(try diff(typed("field:handler", "yyycc"), typed("field:handler", "yyyXEc")).isEmpty)
+        #expect(try memberStatuses(diff(typed("field:handler", "yyycc"), typed("field:handler", "yyyXEcSg"))) == [.modified])
+        #expect(try memberStatuses(diff(typed("field:handler", "yyycc"), typed("field:handler", "yyyXEc"), .retroactiveConformances)) == [.modified])
+    }
+
+    /// Nothing tells which of the two the other side has, though one of them is
+    /// spelled like it.
+    @Test("Of two members that differ in whether a closure may escape, neither is taken for the one of a version that does not say", arguments: [true, false])
+    func overloadsWithClosures(isOldVersionIncomplete: Bool) throws {
+        let overloads = [property("_$s7Drawing6CanvasVyS2iyXEcig"), property("_$s7Drawing6CanvasVyS2iyccig", accessors: "get,set")]
+        let oldSubscript = property("_$s7Drawing6CanvasVyS2iyccig")
+        let ambiguousDiff = try canvasDiff(incomplete: [oldSubscript, method(fillEscaping)], complete: overloads + [method(fill)], .escapingClosures, isOldVersionIncomplete: isOldVersionIncomplete)
+        #expect(ambiguousDiff.isEmpty)
+        let unobservableDeclarations = try #require(ambiguousDiff.unobservableDeclarations)
+        #expect(Set(unobservableDeclarations.map(\.key)) == Set(overloads.map(\.identityKey)))
+        #expect(unobservableDeclarations.map(\.side) == Array(repeating: isOldVersionIncomplete ? .old : .new, count: 2))
+        #expect(unobservableDeclarations.map(\.unrecordedFacts) == Array(repeating: .escapingClosures, count: 2))
+
+        // A version that says has them apart.
+        let changes = try canvasDiff(incomplete: [oldSubscript], complete: overloads, .retroactiveConformances, isOldVersionIncomplete: isOldVersionIncomplete).types.flatMap(\.memberChanges)
+        #expect(changes.contains { $0.status == .modified })
+        #expect(changes.count == 2)
+    }
+
+    @Test("A global function is matched as a member is")
+    func globalsWithClosures() throws {
+        let withClosure = "_$s10ObjectiveC15autoreleasepool8invokingxxyKXE_tKlF"
+        let withEscapingClosure = "_$s10ObjectiveC15autoreleasepool8invokingxxyKc_tKlF"
+        let old = ABISnapshot(globalFunctions: [method(withEscapingClosure)], unrecordedFacts: .escapingClosures)
+        #expect(ABIDiffer().diff(old: old, new: ABISnapshot(globalFunctions: [method(withClosure)])).isEmpty)
+        #expect(try evolution([old, ABISnapshot(globalFunctions: [method(withClosure)])]).isEmpty)
+    }
+
+    @Test("The diff report says that closures are compared without it, and what cannot be told for want of it")
+    func reportOfClosures() throws {
+        let diff = try canvasDiff(incomplete: [method(fillEscaping)], complete: [method(fill), method(fillEscaping)], [.retroactiveConformances, .escapingClosures], isOldVersionIncomplete: true)
+        #expect(ABIDiffReporter().report(diff) == """
+        No ABI changes.
+
+        The Swift metadata of the old side does not record which conformances Swift 5 counts as retroactive or which closures may escape; a difference that comes from that alone is not a change.
+
+        Not observable on the old side — its Swift metadata does not record which conformances Swift 5 counts as retroactive or which closures may escape, so these are neither removed nor added:
+          \(fill)
+          \(fillEscaping)
+        """)
     }
 
     // MARK: Requirements without names
@@ -923,6 +1068,103 @@ struct ABIUnrecordedFactsEvolutionTests {
         #expect(changed.types.flatMap(\.memberLineages).flatMap(\.events).map(\.versionIndex) == [2])
     }
 
+    /// `Canvas` with these methods.
+    private func canvas(_ mangledNames: String..., unrecordedFacts: ABIUnrecordedFacts = []) -> ABISnapshot {
+        ABISnapshot(types: [container("Canvas", members: mangledNames.map(method))], unrecordedFacts: unrecordedFacts)
+    }
+
+    /// What neither Swift 3.0 to 4.0 nor, for the first, 4.2 records.
+    private static let factsOfSwift4_0: ABIUnrecordedFacts = [.retroactiveConformances, .escapingClosures]
+
+    @Test("A member is one from Swift 4.0 over 4.2 to 5, though each spells more of it than the one before")
+    func closuresAndConformances() throws {
+        let versions = [
+            canvas(fillOfSwift4_0, unrecordedFacts: Self.factsOfSwift4_0),
+            canvas(fillOfSwift4_0, unrecordedFacts: Self.factsOfSwift4_0),
+            canvas(fillWithoutConformance, unrecordedFacts: .retroactiveConformances),
+            canvas(fillWithConformance),
+        ]
+        #expect(try evolution(versions).isEmpty)
+        #expect(try evolution(versions.reversed()).isEmpty)
+        // With the one in the middle missing.
+        #expect(try evolution([versions[0], versions[3]]).isEmpty)
+        // It goes by the name of the version that records most.
+        let removed = try evolution(versions + [canvas()])
+        #expect(removed.types.flatMap(\.memberLineages).map(\.key) == [.mangled(fillWithConformance)])
+        #expect(removed.types.flatMap(\.memberLineages).map(\.presence) == [[true, true, true, true, false]])
+    }
+
+    /// Hand-made: no two versions of a system lack different facts.
+    @Test("Two versions that each lack what the other records have one member", arguments: [true, false])
+    func versionsLackingDifferentFacts(isReversed: Bool) throws {
+        let versions = [
+            canvas("_$s7Drawing6CanvasV4fillyyShyAA4NameVAFSH6OthersyHCg_G_yyctF", unrecordedFacts: .escapingClosures),
+            canvas(fillWithoutConformance, unrecordedFacts: .retroactiveConformances),
+        ]
+        #expect(try evolution(isReversed ? versions.reversed() : versions).isEmpty)
+    }
+
+    @Test("A closure that may escape from a later version on is a change there, whatever an older version lacks")
+    func closureChangeBetweenRecordedVersions() throws {
+        let result = try evolution([
+            canvas(fillEscaping, unrecordedFacts: Self.factsOfSwift4_0),
+            canvas(fillEscaping, unrecordedFacts: .retroactiveConformances),
+            canvas(fill),
+        ])
+        let lineages = result.types.flatMap(\.memberLineages)
+        #expect(lineages.map(\.key) == [.mangled(fill), .mangled(fillEscaping)])
+        #expect(lineages.map(\.presence) == [[false, false, true], [true, true, false]])
+        #expect(lineages.map(\.presenceStates) == [nil, nil])
+    }
+
+    @Test("An overload that is new in a later version is added there; one the oldest may have is not observable in it")
+    func overloadsAcrossVersions() throws {
+        let addedLater = try evolution([
+            canvas(fillEscaping, unrecordedFacts: Self.factsOfSwift4_0),
+            canvas(fill, unrecordedFacts: .retroactiveConformances),
+            canvas(fill, fillEscaping),
+        ]).types.flatMap(\.memberLineages)
+        // The version next to it says which one the oldest has.
+        #expect(addedLater.map(\.key) == [.mangled(fillEscaping)])
+        #expect(addedLater.map(\.presence) == [[false, false, true]])
+        #expect(addedLater.map(\.presenceStates) == [nil])
+
+        let undecided = try evolution([
+            canvas(fillEscaping, unrecordedFacts: Self.factsOfSwift4_0),
+            canvas(fillEscaping, unrecordedFacts: Self.factsOfSwift4_0),
+            canvas(fill, fillEscaping, unrecordedFacts: .retroactiveConformances),
+            canvas(fill, fillEscaping),
+        ]).types.flatMap(\.memberLineages)
+        #expect(undecided.map(\.key) == [.mangled(fill), .mangled(fillEscaping)])
+        #expect(undecided.map(\.presenceStates) == [
+            [.unobservable, .unobservable, .present, .present],
+            [.unobservable, .unobservable, .present, .present],
+        ])
+        #expect(undecided.allSatisfy { $0.events.isEmpty })
+    }
+
+    @Test("A stored snapshot is compared as the one it was made from")
+    func storedClosures() throws {
+        let old = canvas(fillOfSwift4_0, unrecordedFacts: Self.factsOfSwift4_0)
+        let storedOld = try ABISnapshotDocument.decode(from: ABISnapshotDocument(snapshot: old).encoded()).snapshot
+        #expect(storedOld == old)
+        #expect(try evolution([storedOld, canvas(fillWithConformance)]).isEmpty)
+    }
+
+    /// What walks the models of the versions pairs the members as the evolution
+    /// does; versions that record everything need nothing.
+    @Test("The interfaces match a member by the key its lineage has")
+    func keysOfInterfaces() throws {
+        let versions = [canvas(fillOfSwift4_0, unrecordedFacts: Self.factsOfSwift4_0), canvas(fillWithoutConformance, unrecordedFacts: .retroactiveConformances), canvas(fillWithConformance)]
+        let keyAlignment = try #require(DeclarationKeyAlignment(of: versions.map { [$0] }))
+        let perVersionMembers = versions.map { $0.types[0].members }
+        let memberKeyAlignment = keyAlignment.ofMembers(perVersionMembers) { $0.identityKey }
+        for (versionIndex, members) in perVersionMembers.enumerated() {
+            #expect(memberKeyAlignment.key(for: members[0].identityKey, inVersionAt: versionIndex) == .mangled(fillWithConformance))
+        }
+        #expect(DeclarationKeyAlignment(of: [[canvas(fill)], [canvas(fillEscaping)]]) == nil)
+    }
+
     @Test("A requirement goes by its place in the versions without its name and by the name in the others, and neither has come or gone")
     func requirementNames() throws {
         let unnamed = ABISnapshot(protocols: [protocolContainer(members: [slot(8)])], unrecordedFacts: .requirementNames)
@@ -987,18 +1229,18 @@ struct ABIUnrecordedFactsPersistenceTests {
         let snapshot = ABISnapshot(
             types: [container("Vector", members: [member("field:x", kind: .field, hasUnrecordedType: true), member("resume", isNamedOnlyByMethodDescriptor: true)], hasUnrecordedFields: true)],
             protocols: [protocolContainer(members: [member("draw")], named: [NamedRequirement(pwtOffset: 8), NamedRequirement(pwtOffset: 16, memberKey: .printed("draw"))])],
-            unrecordedFacts: [.fieldTypes, .superclasses, .retroactiveConformances, .requirementNames]
+            unrecordedFacts: [.fieldTypes, .superclasses, .retroactiveConformances, .requirementNames, .escapingClosures]
         )
         let data = try ABISnapshotDocument(snapshot: snapshot).encoded()
         #expect(try ABISnapshotDocument.decode(from: data).snapshot == snapshot)
         let jsonObject = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
         let snapshotObject = try #require(jsonObject["snapshot"] as? [String: Any])
-        #expect(snapshotObject["unrecordedFacts"] as? [String] == ["superclasses", "fieldTypes", "retroactiveConformances", "requirementNames"])
+        #expect(snapshotObject["unrecordedFacts"] as? [String] == ["superclasses", "fieldTypes", "retroactiveConformances", "requirementNames", "escapingClosures"])
     }
 
     @Test("Every kind of fact has a name")
     func names() throws {
-        for bit in 0 ..< 11 {
+        for bit in 0 ..< 12 {
             let fact = ABIUnrecordedFacts(rawValue: 1 << bit)
             let decoded = try JSONDecoder().decode(ABIUnrecordedFacts.self, from: JSONEncoder().encode(fact))
             #expect(decoded == fact)
@@ -1006,6 +1248,9 @@ struct ABIUnrecordedFactsPersistenceTests {
         #expect(throws: DecodingError.self) {
             try JSONDecoder().decode(ABIUnrecordedFacts.self, from: Data(#"["fieldNames"]"#.utf8))
         }
+        // What a baseline of a Swift 4.2 file has always said is not more now.
+        let storedFacts = try JSONDecoder().decode(ABIUnrecordedFacts.self, from: Data(#"["protocolConstraints","methodOverrides","retroactiveConformances","requirementNames"]"#.utf8))
+        #expect(storedFacts == [.protocolConstraints, .methodOverrides, .retroactiveConformances, .requirementNames])
     }
 
     /// The previous version would read as an image that records everything.

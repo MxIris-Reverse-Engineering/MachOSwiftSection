@@ -14,9 +14,9 @@ typealias Swift3Release = LegacyMetadataFixture.Swift3Release
 extension UnrecordedSwiftFacts {
     /// What no file of Swift 3.0 to 4.0 says, whatever is in it: which methods
     /// override one, the method tables, what protocols ask for besides the
-    /// protocols they refine, and which conformances Swift 5 counts as
-    /// retroactive. By their bits, as ``everySwift4_2File``.
-    static let everySwift3File = Self(rawValue: 1 << 0 | 1 << 4 | 1 << 5 | 1 << 7 | 1 << 9)
+    /// protocols they refine, which conformances Swift 5 counts as retroactive,
+    /// and which closures may escape. By their bits, as ``everySwift4_2File``.
+    static let everySwift3File = Self(rawValue: 1 << 0 | 1 << 4 | 1 << 5 | 1 << 7 | 1 << 9 | 1 << 11)
 }
 
 extension Swift3Release {

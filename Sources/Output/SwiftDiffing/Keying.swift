@@ -14,11 +14,14 @@
 /// declaring a member whose mangling does not encode the `where` clause
 /// collide once their members are flattened into one bucket.
 /// See `Documentations/Internal/ABIDiffDesignAndLimitations.md`.
-func keyedFirstWins<Element>(_ elements: [Element], by key: (Element) -> ABIKey) -> [ABIKey: Element] {
+///
+/// An element without a key is left out: which of another version's it is
+/// cannot be told (``MemberKeyAlignment``).
+func keyedFirstWins<Element>(_ elements: [Element], by key: (Element) -> ABIKey?) -> [ABIKey: Element] {
     var result: [ABIKey: Element] = [:]
     result.reserveCapacity(elements.count)
     for element in elements {
-        let elementKey = key(element)
+        guard let elementKey = key(element) else { continue }
         if result[elementKey] == nil {
             result[elementKey] = element
         }

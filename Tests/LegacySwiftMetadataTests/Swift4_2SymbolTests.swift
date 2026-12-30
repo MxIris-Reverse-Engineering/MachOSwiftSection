@@ -146,6 +146,18 @@ struct Swift4_2SymbolTests {
         #expect(library.source.skippedRecords.isEmpty)
     }
 
+    @Test("A requirement is named after a dispatch thunk whose own name had to be respelled")
+    func requirementNamesWithRetroactiveConformances() throws {
+        let dispatchThunk = "$S7Drawing9ContainerP4fillyyShyAA4NameVSo8NSObjectCSH10ObjectiveCg_GFTj"
+        let library = try Self.library(
+            "RespelledRequirementNames",
+            requirements: [(0x11, dispatchThunk)],
+            functions: [Self.function(dispatchThunk, isExported: true)]
+        )
+        #expect(try library.requirementNames(of: library.protocol(named: "Drawing.Container")) == ["_$S7Drawing9ContainerP4fillyyShyAA4NameVGFTq"])
+        #expect(library.machOFile.symbols.contains { $0.name == "_$S7Drawing9ContainerP4fillyyShyAA4NameVGFTj" })
+    }
+
     @Test("A requirement whose function has no name of its own has none")
     func unnamedRequirements() throws {
         let library = try Self.library(
