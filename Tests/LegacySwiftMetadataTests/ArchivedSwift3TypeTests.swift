@@ -1,3 +1,4 @@
+import Demangling
 @testable import LegacySwiftMetadata
 import MachOBase
 import MachOKit
