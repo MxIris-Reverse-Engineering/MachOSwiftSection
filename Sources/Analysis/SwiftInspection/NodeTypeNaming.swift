@@ -164,14 +164,12 @@ package enum NodeTypeNaming {
     /// a 4.0 one and `__TMC…` from one of Swift 3). `nil` for a plain ObjC
     /// class name, without invoking the demangler. The tree is transient.
     package static func swiftClassNode(fromRuntimeName runtimeName: String) -> Node? {
-        // The demangler knows these two without the underscore a file has in
-        // front of every symbol.
         let isOldClassSymbol = runtimeName.hasPrefix("__TMC") || runtimeName.hasPrefix("__T0") && runtimeName.hasSuffix("CN")
         guard isOldClassSymbol || runtimeName.hasPrefix("_Tt") || runtimeName.isSwiftSymbol else { return nil }
         // The demangler wraps the result in `.global`; the callers want the
         // bare nominal class node (the same shape
         // `SymbolicDemangler.demangleContext` produces on the descriptor side).
-        return (try? demangleAsNodeTransient(isOldClassSymbol ? String(runtimeName.dropFirst()) : runtimeName))?.first(of: .class)
+        return (try? demangleAsNodeTransient(runtimeName.demanglableSymbolName))?.first(of: .class)
     }
 
     private static func qualifiedName(ofNominal node: Node, distinguishesPrivateDeclarations: Bool) -> String? {
