@@ -12,7 +12,12 @@ extension LegacyImage {
     func makeMachOFile() throws -> MachOFile {
         try writeLinkEditSize()
         try writeDerivedUUID()
-        return try MachOFile(data: Data(contents), imagePath: machOFile.imagePath)
+        do {
+            return try MachOFile(data: Data(contents), imagePath: machOFile.imagePath)
+        } catch {
+            // A section over the header had its records cleared.
+            throw LegacyImageError(problem: .malformedHeader, location: "the Mach-O header", address: 0)
+        }
     }
 
     /// Gives the file a UUID derived from its contents as changed here.

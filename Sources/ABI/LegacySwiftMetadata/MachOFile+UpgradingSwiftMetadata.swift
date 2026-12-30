@@ -111,8 +111,9 @@ extension MachOFile {
 
     /// This file with its Swift metadata in the Swift 5 layout: the file
     /// itself when it already is or has none, a rewritten copy otherwise. One
-    /// with none is rewritten too when a compiler before Swift 4.2 mangled its
-    /// symbols.
+    /// with none is rewritten too when the compiler that mangled its symbols was
+    /// one of Swift 3.0 to 4.0. That of 4.1 cannot be told from that of 4.2, so
+    /// a file of 4.1 without metadata keeps the names it has.
     ///
     /// The copy keeps the code and data where they are, so every function has
     /// the address it has in this file, and carries a `LC_UUID` of its own, so
@@ -175,11 +176,11 @@ extension MachOFile {
                 of: upgradedFile
             )
             return upgradedFile
-        } catch let error as LegacyImageError {
+        } catch {
             // A file without metadata does not say that it has symbols to
             // rename, so it is no error that they cannot be.
             guard recordedLayoutVersion != nil else { return self }
-            throw error.upgradeError
+            throw (error as? LegacyImageError)?.upgradeError ?? error
         }
     }
 

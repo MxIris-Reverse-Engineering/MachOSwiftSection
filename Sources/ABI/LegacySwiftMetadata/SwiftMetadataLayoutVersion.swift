@@ -74,7 +74,8 @@ extension SwiftMetadataLayoutVersion {
     ///
     /// `nil` where the symbols need no other names, from Swift 4.2 on, and for
     /// a file that cannot be rewritten: nothing in it says that it has such
-    /// symbols, so it is no error either.
+    /// symbols, so it is no error either. One of Swift 4.1 is among these: it
+    /// records the same compiler as one of 4.2.
     static func forSymbolsWithoutMetadata(in machOFile: MachOFile) -> SwiftMetadataLayoutVersion? {
         guard machOFile.header.cpuType == .x86_64, !machOFile.isLoadedFromDyldCache,
               let compilerABIVersion = try? Self.compilerABIVersion(recordedIn: machOFile), [4, 5].contains(compilerABIVersion)
