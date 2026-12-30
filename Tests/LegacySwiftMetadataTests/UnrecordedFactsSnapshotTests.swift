@@ -56,18 +56,19 @@ struct UnrecordedFactsSnapshotTests {
                 // Nothing says what it is declared in.
                 Assembly.anonymousContext("Anonymous", parent: "Module"),
                 Assembly.structure("Secret", name: "Secret", parent: "Anonymous"),
-                Assembly.structure("Holder", name: "Holder", parent: "Module", fieldCount: 2),
+                Assembly.structure("Holder", name: "Holder", parent: "Module", fieldCount: 3),
             ],
             names: [
                 Assembly.symbolicName("Secret_type", context: "Secret"),
                 Assembly.symbolicName("Holder_type", context: "Holder"),
                 Assembly.string("Int_type", "Si"),
-                Assembly.fieldNames("count", "secret"),
+                Assembly.fieldNames("count", "secret", "state"),
             ],
             fields: [
                 Assembly.fieldDescriptor("Holder_fields", typeName: "Holder_type", fields: [
                     .init(name: "count", typeName: "Int_type"),
                     .init(name: "secret", typeName: "Secret_type"),
+                    .init(name: "state", typeName: nil),
                 ]),
             ]
         )
@@ -78,8 +79,10 @@ struct UnrecordedFactsSnapshotTests {
         #expect(vector.hasUnrecordedFields == true)
         let holder = try #require(snapshot.types.first { $0.name == "Drawing.Holder" })
         #expect(holder.hasUnrecordedFields == nil)
-        #expect(holder.members.map(\.kind) == [.field, .field])
-        #expect(holder.members.map(\.hasUnrecordedType) == [nil, true])
+        #expect(holder.members.map(\.kind) == [.field, .field, .field])
+        #expect(holder.members.map(\.hasUnrecordedType) == [nil, true, true])
+        #expect(holder.members.first?.signature == "count: Swift.Int")
+        #expect(holder.members.last?.signature == "state: /* type not recorded */")
         // It has no fields to say anything about.
         let secret = try #require(snapshot.types.first { $0.name.contains("Secret") })
         #expect(secret.hasUnrecordedFields == nil)

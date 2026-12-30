@@ -1268,18 +1268,18 @@ struct ABIUnrecordedFactsPersistenceTests {
         let snapshot = ABISnapshot(
             types: [container("Vector", members: [member("field:x", kind: .field, hasUnrecordedType: true), member("resume", isNamedOnlyByMethodDescriptor: true)], hasUnrecordedFields: true)],
             protocols: [protocolContainer(members: [member("draw")], named: [NamedRequirement(pwtOffset: 8), NamedRequirement(pwtOffset: 16, memberKey: .printed("draw"))])],
-            unrecordedFacts: [.fieldTypes, .superclasses, .retroactiveConformances, .requirementNames, .escapingClosures]
+            unrecordedFacts: [.fieldTypes, .superclasses, .retroactiveConformances, .requirementNames, .escapingClosures, .associatedTypeWitnesses]
         )
         let data = try ABISnapshotDocument(snapshot: snapshot).encoded()
         #expect(try ABISnapshotDocument.decode(from: data).snapshot == snapshot)
         let jsonObject = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
         let snapshotObject = try #require(jsonObject["snapshot"] as? [String: Any])
-        #expect(snapshotObject["unrecordedFacts"] as? [String] == ["superclasses", "fieldTypes", "retroactiveConformances", "requirementNames", "escapingClosures"])
+        #expect(snapshotObject["unrecordedFacts"] as? [String] == ["superclasses", "fieldTypes", "retroactiveConformances", "requirementNames", "escapingClosures", "associatedTypeWitnesses"])
     }
 
     @Test("Every kind of fact has a name")
     func names() throws {
-        for bit in 0 ..< 12 {
+        for bit in 0 ..< 13 {
             let fact = ABIUnrecordedFacts(rawValue: 1 << bit)
             let decoded = try JSONDecoder().decode(ABIUnrecordedFacts.self, from: JSONEncoder().encode(fact))
             #expect(decoded == fact)

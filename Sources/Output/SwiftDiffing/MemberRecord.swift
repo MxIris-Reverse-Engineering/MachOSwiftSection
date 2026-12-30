@@ -199,8 +199,11 @@ extension MemberRecord {
     /// the model derives it from `typeNode.contains(.weak)`, so it already
     /// travels in the `typeNode` the payload folds in. (The `indirect` flag is an
     /// enum-case concern, keyed — minus the flag — in ``makeCase(_:tag:)``.)
+    ///
+    /// A field whose type the image does not record has a node that is no type,
+    /// and says what the interface prints in its place.
     public static func make(_ field: FieldDefinition) -> MemberRecord {
-        let typeText = field.typeNode.print(using: .default)
+        let typeText = field.flags.contains(.hasUnrecordedType) ? "/* type not recorded */" : field.typeNode.print(using: .default)
         return MemberRecord(
             identityKey: .printed("field:" + field.name),
             payloadKey: ABIKey.makeUnwrappingType(for: field.typeNode),
