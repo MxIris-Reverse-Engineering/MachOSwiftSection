@@ -40,6 +40,10 @@ protocol InterfaceVersionRendering: Sendable {
     /// single one for a version of one image.
     func imageSnapshots() -> [ABIImageSnapshot]
 
+    /// What the metadata of the version's images does not record, all
+    /// together: what their snapshots say, without freezing any.
+    var unrecordedFacts: ABIUnrecordedFacts { get }
+
     // MARK: Model access (plain declaration-model values, reader-free)
 
     var rootTypeDefinitions: [TypeDefinition] { get }
@@ -124,6 +128,8 @@ final class InterfaceVersionUnit<MachO: MachOFieldLayoutRenderable>: InterfaceVe
     func imageSnapshots() -> [ABIImageSnapshot] {
         [ABIImageSnapshot(imageName: imageName ?? "", snapshot: builder.snapshot())]
     }
+
+    var unrecordedFacts: ABIUnrecordedFacts { builder.unrecordedFacts }
 
     func renderingUnit(for definition: some Definition) -> any InterfaceVersionRendering {
         self
@@ -274,6 +280,10 @@ final class InterfaceVersionGroupUnit<MachO: MachOFieldLayoutRenderable>: Interf
 
     func imageSnapshots() -> [ABIImageSnapshot] {
         imageUnits.flatMap { $0.imageSnapshots() }
+    }
+
+    var unrecordedFacts: ABIUnrecordedFacts {
+        imageUnits.reduce(into: ABIUnrecordedFacts()) { $0.formUnion($1.unrecordedFacts) }
     }
 
     var rootTypeDefinitions: [TypeDefinition] { imageUnits.flatMap(\.rootTypeDefinitions) }

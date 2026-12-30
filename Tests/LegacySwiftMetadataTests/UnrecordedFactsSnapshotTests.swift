@@ -35,6 +35,7 @@ struct UnrecordedFactsSnapshotTests {
         (.methodOverrides, .methodOverrides),
         (.retroactiveConformances, .retroactiveConformances),
         (.requirementNames, .requirementNames),
+        (.escapingClosures, .escapingClosures),
         ([.fieldTypes, .methodOverrides], [.methodOverrides, .fieldTypes]),
         ([], []),
     ] as [(UnrecordedSwiftFacts, ABIUnrecordedFacts)])

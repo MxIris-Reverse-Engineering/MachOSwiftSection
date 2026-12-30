@@ -66,12 +66,12 @@ struct Swift3MetadataRewriter: LegacyMetadataRewriter {
         OldManglingNormalizer(mangling: mangling).renameSymbols(in: &symbolTableRewriter)
         try symbolTableRewriter.write()
 
-        // No file of the time has these five, whatever is in it.
+        // No file of the time has these six, whatever is in it.
         return LegacyMetadataRewriteResult(
             unrecordedFacts: contextRewriter.unrecordedFacts
                 .union(fieldRewriter.unrecordedFacts)
                 .union(protocolRewriter.unrecordedFacts)
-                .union([.methodOverrides, .virtualMethods, .protocolRequirements, .protocolConstraints, .retroactiveConformances]),
+                .union([.methodOverrides, .virtualMethods, .protocolRequirements, .protocolConstraints, .retroactiveConformances, .escapingClosures]),
             skippedRecords: skippedRecords.records
         )
     }

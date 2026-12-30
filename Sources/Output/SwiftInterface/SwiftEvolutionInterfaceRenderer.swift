@@ -48,15 +48,15 @@ struct SwiftEvolutionInterfaceRenderer: InterfaceUnionEmitting {
     /// disables availability attributes entirely (the default — output is
     /// byte-identical to the pre-attribute renderer).
     private let availabilityAnnotationPlatform: String?
-    /// What the evolution's containers were matched by.
-    private let keyAlignment: ContainerKeyAlignment?
+    /// What the evolution's declarations were matched by.
+    private let keyAlignment: DeclarationKeyAlignment?
 
     init(
         versions: [any InterfaceVersionRendering],
         annotations: EvolutionAnnotationIndex,
         versionDescriptors: [ABIVersionDescriptor],
         availabilityAnnotationPlatform: String?,
-        keyAlignment: ContainerKeyAlignment? = nil
+        keyAlignment: DeclarationKeyAlignment? = nil
     ) {
         self.versions = versions
         self.annotations = annotations

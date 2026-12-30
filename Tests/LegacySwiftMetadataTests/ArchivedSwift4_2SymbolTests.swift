@@ -1,8 +1,11 @@
+import Demangling
 import Foundation
 @testable import LegacySwiftMetadata
 import MachOBase
 import MachOKit
 import MachOSwiftSection
+import SwiftDiffing
+import SwiftInterface
 import Testing
 
 @Suite(.enabled(if: ArchivedSystem.isArchiveAvailable, "needs the archived macOS 10.12 to 10.15 files"))
@@ -77,16 +80,57 @@ struct ArchivedSwift4_2SymbolTests {
         }
     }
 
-    @Test("Every image with Swift 4.2 metadata in macOS 10.14.3 keeps its symbols and exports")
+    /// 20 names in macOS 10.14.3 have a retroactive conformance in them that
+    /// Swift 5 does not read, and get another.
+    @Test("Every image with Swift 4.2 metadata in macOS 10.14.3 keeps its symbols and exports, and every one of a member can be read")
     func everyImage() throws {
+        var respelledNames: Set<String> = []
+        var unreadableNames: [String] = []
         for (installPath, machOFile) in try ArchivedSystem(version: "10.14.3").machOFiles(withSection: "__swift4_types") {
             let upgradedFile = try machOFile.upgradingSwiftMetadata()
             let skippedTables = upgradedFile.upgradedSwiftMetadataSource?.skippedRecords.filter { $0.section.hasPrefix("LC_") }
             #expect(skippedTables == [], "\(installPath)")
-            let names = machOFile.symbols.map(\.name)
-            #expect(Array(upgradedFile.symbols.prefix(names.count).map(\.name)) == names, "\(installPath)")
+            let originalSymbols = Array(machOFile.symbols)
+            let symbols = Array(upgradedFile.symbols)
+            #expect(symbols.count >= originalSymbols.count, "\(installPath)")
+            var newNames: [String: String] = [:]
+            for (originalSymbol, symbol) in zip(originalSymbols, symbols) where originalSymbol.name != symbol.name {
+                newNames[originalSymbol.name] = symbol.name
+                #expect(originalSymbol.rawValue == symbol.rawValue, "\(installPath): \(symbol.name) has moved")
+                #expect(!Self.isReadable(originalSymbol.name), "\(installPath): \(originalSymbol.name) became \(symbol.name)")
+                #expect(Self.isReadable(symbol.name), "\(installPath): \(originalSymbol.name) became \(symbol.name)")
+            }
+            respelledNames.formUnion(newNames.values)
             let exportedNames = Set(upgradedFile.exportedSymbols.map(\.name))
-            #expect(Set(machOFile.exportedSymbols.map(\.name)).isSubset(of: exportedNames), "\(installPath)")
+            #expect(Set(machOFile.exportedSymbols.map { newNames[$0.name] ?? $0.name }).isSubset(of: exportedNames), "\(installPath)")
+
+            // Of what the image defines: the name of an import is another
+            // image's. One ending in `WR` is of a helper nothing prints.
+            let definedNames = symbols.filter { [.sect, .abs].contains($0.nlist.flags?.type) && $0.nlist.flags?.stab == nil }.map(\.name)
+            unreadableNames += exportedNames.union(definedNames).filter { $0.hasPrefix("_$S") && !$0.hasSuffix("WR") && !Self.isReadable($0) }
+        }
+        #expect(unreadableNames == [])
+        // As macOS 10.14.4 has them, but for the prefix. TeaUI is there twice.
+        #expect(respelledNames.isSuperset(of: [
+            "_$S5TeaUI14TwoLabelButtonC12touchesBegan_4withyShySo7UITouchCG_So7UIEventCSgtF",
+            "_$S8FMClient24VoiceAssistantSyncResultC7devices6anchorACShyAA0bC10DeviceNameCG_SStcfC",
+            "_$S6AppKit21_NSViewQuickLookStateV5viewsShySo0C0CGvpZ",
+        ]))
+        #expect(respelledNames.count == 20)
+    }
+
+    private static func isReadable(_ symbolName: String) -> Bool {
+        (try? demangleAsNodeTransient(symbolName)) != nil
+    }
+
+    @Test("The members of a class whose names had such a conformance in them are there")
+    func membersWithRespelledNames() async throws {
+        let machOFile = try ArchivedSystem(version: "10.14.3").machOFile(installedAt: "/System/iOSSupport/System/Library/PrivateFrameworks/Stocks/TeaUI.framework/Versions/A/TeaUI")
+        let builder = try SwiftDiffableInterfaceBuilder(in: machOFile.upgradingSwiftMetadata())
+        try await builder.prepare()
+        let button = try #require(builder.snapshot().types.first { $0.name == "TeaUI.TwoLabelButton" })
+        for name in ["touchesBegan", "touchesEnded", "touchesCancelled"] {
+            #expect(button.members.contains { $0.kind == .function && $0.signature.contains(name) }, "no \(name)")
         }
     }
 }

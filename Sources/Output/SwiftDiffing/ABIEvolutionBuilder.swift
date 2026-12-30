@@ -136,7 +136,7 @@ public struct ABIEvolutionBuilder: Sendable {
         _ visibility: ContainerVisibility,
         _ perVersionImages: [BucketImageAttribution]?
     ) -> [ContainerLineage] {
-        let keyedPerVersion = perVersionContainers.map { keyedFirstWins($0, by: \.key) }
+        let keyedPerVersion = perVersionContainers.map { keyedFirstWins($0) { container in container.key } }
         let orderedKeys = unionOfKeys(keyedPerVersion)
 
         var lineages: [ContainerLineage] = []
@@ -207,16 +207,16 @@ public struct ABIEvolutionBuilder: Sendable {
         perVersionImageNames: [[ABIKey: [String]]]? = nil,
         containerImageNames: [[String]?]? = nil
     ) -> [MemberLineage] {
-        let keyAlignment = MemberKeyAlignment(of: perVersionMembers, recordsRetroactiveConformances: visibilities.map(\.recordsRetroactiveConformances))
+        let keyAlignment = MemberKeyAlignment(of: perVersionMembers, identityKey: { $0.identityKey }, unrecordedFactsByVersion: visibilities.map(\.unrecordedFactsInTypes))
         let keyedPerVersion = perVersionMembers.enumerated().map { versionIndex, members in
             members.map { members in
                 keyedFirstWins(members) { record in keyAlignment.key(for: record.identityKey, inVersionAt: versionIndex) }
             }
         }
-        /// Whether what the types of two versions spell of retroactive
-        /// conformances is no change, since one of them does not say which are.
-        func ignoresRetroactiveConformances(between versionIndex: Int, and otherVersionIndex: Int) -> Bool {
-            !visibilities[versionIndex].recordsRetroactiveConformances || !visibilities[otherVersionIndex].recordsRetroactiveConformances
+        /// What the types of two versions spell and is no change, since one of
+        /// them does not record it.
+        func ignoredFacts(between versionIndex: Int, and otherVersionIndex: Int) -> ABIUnrecordedFacts {
+            visibilities[versionIndex].unrecordedFactsInTypes.union(visibilities[otherVersionIndex].unrecordedFactsInTypes)
         }
         let orderedKeys = unionOfKeys(keyedPerVersion.map { $0 ?? [:] })
         let versionCount = perVersionMembers.count
@@ -226,9 +226,10 @@ public struct ABIEvolutionBuilder: Sendable {
             let perVersion = keyedPerVersion.map { $0?[memberKey] }
             let memberObservations = PresenceObservation.observations(
                 of: perVersion,
-                hidesSomething: { visibilities[$0].hidesSomething },
+                hidesSomething: { visibilities[$0].hidesSomething || keyAlignment.hasAmbiguousKeys(inVersionAt: $0) },
                 concealment: { record, neighbourIndex, versionIndex in
                     visibilities[versionIndex].concealment(of: record, shownBy: visibilities[neighbourIndex])
+                        ?? keyAlignment.concealment(of: record.identityKey, ofVersionAt: neighbourIndex, inVersionAt: versionIndex)
                 }
             )
             let observations = (0 ..< versionCount).map { versionIndex -> PresenceObservation in
@@ -248,7 +249,7 @@ public struct ABIEvolutionBuilder: Sendable {
                 if let event = Self.memberEvent(
                     old: perVersion[versionIndex - 1],
                     new: perVersion[versionIndex],
-                    ignoringRetroactiveConformances: ignoresRetroactiveConformances(between: versionIndex - 1, and: versionIndex),
+                    ignoring: ignoredFacts(between: versionIndex - 1, and: versionIndex),
                     at: versionIndex,
                     earliestVersionIndex: nil
                 ) {
@@ -262,14 +263,14 @@ public struct ABIEvolutionBuilder: Sendable {
                 if let event = Self.memberEvent(
                     old: perVersion[observedIndexBefore],
                     new: perVersion[observedIndexAfter],
-                    ignoringRetroactiveConformances: ignoresRetroactiveConformances(between: observedIndexBefore, and: observedIndexAfter),
+                    ignoring: ignoredFacts(between: observedIndexBefore, and: observedIndexAfter),
                     at: observedIndexAfter,
                     earliestVersionIndex: hiddenSpan.lowerBound
                 ) {
                     events.append(event)
                 }
             }
-            for event in Self.typeChangeEvents(perVersion: perVersion, observations: observations, ignoresRetroactiveConformances: ignoresRetroactiveConformances(between:and:))
+            for event in Self.typeChangeEvents(perVersion: perVersion, observations: observations, ignoredFacts: ignoredFacts(between:and:))
                 where !events.contains(where: { $0.versionIndex == event.versionIndex }) {
                 events.append(event)
             }
@@ -319,7 +320,7 @@ public struct ABIEvolutionBuilder: Sendable {
     private static func memberEvent(
         old oldRecord: MemberRecord?,
         new newRecord: MemberRecord?,
-        ignoringRetroactiveConformances: Bool,
+        ignoring unrecordedFacts: ABIUnrecordedFacts,
         at versionIndex: Int,
         earliestVersionIndex: Int?
     ) -> LineageEvent? {
@@ -340,7 +341,7 @@ public struct ABIEvolutionBuilder: Sendable {
                 compatibilityOverride: MemberRecord.compatibilityOverride(old: oldRecord, new: nil),
                 earliestVersionIndex: earliestVersionIndex
             )
-        case (let oldRecord?, let newRecord?) where MemberRecord.isChange(from: oldRecord, to: newRecord, ignoringRetroactiveConformances: ignoringRetroactiveConformances):
+        case (let oldRecord?, let newRecord?) where MemberRecord.isChange(from: oldRecord, to: newRecord, ignoring: unrecordedFacts):
             return LineageEvent(
                 versionIndex: versionIndex,
                 status: .modified,
@@ -361,7 +362,7 @@ public struct ABIEvolutionBuilder: Sendable {
     private static func typeChangeEvents(
         perVersion: [MemberRecord?],
         observations: [PresenceObservation],
-        ignoresRetroactiveConformances: (_ versionIndex: Int, _ otherVersionIndex: Int) -> Bool
+        ignoredFacts: (_ versionIndex: Int, _ otherVersionIndex: Int) -> ABIUnrecordedFacts
     ) -> [LineageEvent] {
         guard perVersion.contains(where: { $0?.hasUnrecordedType == true }) else { return [] }
         var events: [LineageEvent] = []
@@ -383,7 +384,7 @@ public struct ABIEvolutionBuilder: Sendable {
                 if hasPassedUnrecordedType, let lastTyped, MemberRecord.isTypeChange(
                     from: lastTyped.record,
                     to: record,
-                    ignoringRetroactiveConformances: ignoresRetroactiveConformances(lastTyped.versionIndex, versionIndex)
+                    ignoring: ignoredFacts(lastTyped.versionIndex, versionIndex)
                 ) {
                     events.append(LineageEvent(
                         versionIndex: versionIndex,

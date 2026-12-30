@@ -45,6 +45,9 @@ public struct UnrecordedSwiftFacts: OptionSet, Sendable, Hashable, Codable {
     /// of refined protocols, associated types and their conformances, and of
     /// every requirement of a protocol that is not resilient.
     public static let requirementNames = Self(rawValue: 1 << 10)
+    /// Which closures a function takes may escape. Mangled names say so from
+    /// Swift 4.2 on; before, every closure is spelled like one that may.
+    public static let escapingClosures = Self(rawValue: 1 << 11)
 }
 
 /// Where a file with upgraded Swift metadata came from.

@@ -24,11 +24,11 @@ enum UnionMemberScope {
     case container(ABIKey)
 }
 
-/// One member projected for union rendering: its identity/payload keys (the
-/// same `MemberRecord` projections `ABIDiffer` freezes into snapshots, which
-/// is what joins a member to its diff verdict or lineage) plus a closure that
-/// renders just that member to a standalone `SemanticString` through its own
-/// version's printer.
+/// One member projected for union rendering: its record (the same
+/// `MemberRecord` projection `ABIDiffer` freezes into snapshots, which is what
+/// joins a member to its diff verdict or lineage) plus a closure that renders
+/// just that member to a standalone `SemanticString` through its own version's
+/// printer.
 ///
 /// The walker builds every member's render closure at printer level 0 ON
 /// PURPOSE: the member printers bake the accessor block's interior indentation
@@ -39,10 +39,10 @@ enum UnionMemberScope {
 /// path first and unified here; pinned by `DiffMemberIndentationTests`).
 /// Functions and fields ignore the parameter.
 struct UnionRenderableMember {
-    let identityKey: ABIKey
-    /// Change detection (`MemberRecord.payloadKey`), read by the diff strategy
-    /// only — the evolution strategy's change facts come from `ABIEvolution`.
-    let payloadKey: ABIKey
+    /// Its identity matches it. Change detection (`MemberRecord.isChange`) is
+    /// for the diff strategy only — the evolution strategy's change facts come
+    /// from `ABIEvolution`.
+    let record: MemberRecord
     let render: () async -> SemanticString
 }
 
@@ -110,10 +110,10 @@ struct InterfaceUnionWalker<Strategy: InterfaceUnionEmitting> {
     /// Oldest → newest (for the diff strategy: `[old, new]`).
     let versions: [any InterfaceVersionRendering]
     let strategy: Strategy
-    /// The keys containers of versions without recorded `where` clauses are
-    /// matched by, as `ABIEvolutionBuilder` matched them; `nil` matches every
-    /// container by its own key.
-    var keyAlignment: ContainerKeyAlignment? = nil
+    /// The keys the declarations of versions that do not record everything are
+    /// matched by, as `ABIDiffer` and `ABIEvolutionBuilder` match them; `nil`
+    /// matches every declaration by its own key.
+    var keyAlignment: DeclarationKeyAlignment? = nil
 
     // MARK: - Top level
 
@@ -318,21 +318,21 @@ struct InterfaceUnionWalker<Strategy: InterfaceUnionEmitting> {
     /// definition declares it.
     private func variableMember(_ variable: VariableDefinition, renderedBy unit: any InterfaceVersionRendering) -> UnionRenderableMember {
         let record = MemberRecord.make(variable)
-        return UnionRenderableMember(identityKey: record.identityKey, payloadKey: record.payloadKey) {
+        return UnionRenderableMember(record: record) {
             await unit.printVariable(variable, level: 0)
         }
     }
 
     private func functionMember(_ function: FunctionDefinition, renderedBy unit: any InterfaceVersionRendering) -> UnionRenderableMember {
         let record = MemberRecord.make(function)
-        return UnionRenderableMember(identityKey: record.identityKey, payloadKey: record.payloadKey) {
+        return UnionRenderableMember(record: record) {
             await unit.printFunction(function, level: 0)
         }
     }
 
     private func subscriptMember(_ subscriptDefinition: SubscriptDefinition, renderedBy unit: any InterfaceVersionRendering) -> UnionRenderableMember {
         let record = MemberRecord.make(subscriptDefinition)
-        return UnionRenderableMember(identityKey: record.identityKey, payloadKey: record.payloadKey) {
+        return UnionRenderableMember(record: record) {
             await unit.printSubscript(subscriptDefinition, level: 0)
         }
     }
@@ -375,19 +375,13 @@ struct InterfaceUnionWalker<Strategy: InterfaceUnionEmitting> {
         elements.enumerated().map { versionIndex, definition -> [UnionRenderableMember] in
             guard let definition else { return [] }
             let version = versions[versionIndex].renderingUnit(for: definition)
-            if case .enum = definition.typeContextDescriptorWrapper {
-                return definition.fields.enumerated().map { tag, field in
-                    let record = MemberRecord.makeCase(field, tag: tag)
-                    return UnionRenderableMember(identityKey: record.identityKey, payloadKey: record.payloadKey) {
-                        await version.printEnumCase(field, level: 0)
-                    }
-                }
-            } else {
-                return definition.fields.map { field in
-                    let record = MemberRecord.make(field)
-                    return UnionRenderableMember(identityKey: record.identityKey, payloadKey: record.payloadKey) {
-                        await version.printField(field, level: 0)
-                    }
+            let unrecordedFacts = keyAlignment?.unrecordedFacts(ofVersionAt: versionIndex) ?? []
+            let isEnum = if case .enum = definition.typeContextDescriptorWrapper { true } else { false }
+            return definition.fields.enumerated().map { fieldIndex, field in
+                let record = ABIDiffer.fieldRecord(of: field, at: fieldIndex, in: definition, unrecordedFacts: unrecordedFacts)
+                return UnionRenderableMember(record: record) {
+                    guard isEnum else { return await version.printField(field, level: 0) }
+                    return await version.printEnumCase(field, level: 0)
                 }
             }
         }
@@ -398,7 +392,7 @@ struct InterfaceUnionWalker<Strategy: InterfaceUnionEmitting> {
             guard let definition, definition.hasDeallocator else { return [] }
             let version = versions[versionIndex].renderingUnit(for: definition)
             let record = MemberRecord.makeDeinit()
-            return [UnionRenderableMember(identityKey: record.identityKey, payloadKey: record.payloadKey) {
+            return [UnionRenderableMember(record: record) {
                 version.printDeinit()
             }]
         }
@@ -410,7 +404,7 @@ struct InterfaceUnionWalker<Strategy: InterfaceUnionEmitting> {
             let version = versions[versionIndex].renderingUnit(for: definition)
             return definition.associatedTypes.map { name in
                 let record = MemberRecord.makeAssociatedType(name)
-                return UnionRenderableMember(identityKey: record.identityKey, payloadKey: record.payloadKey) {
+                return UnionRenderableMember(record: record) {
                     version.printAssociatedType(name)
                 }
             }
@@ -428,7 +422,12 @@ struct InterfaceUnionWalker<Strategy: InterfaceUnionEmitting> {
         level: Int
     ) async -> [[Strategy.Line]] {
         var units: [[Strategy.Line]] = []
-        for match in matchAcrossVersions(perVersion, key: { member, _ in member.identityKey }) {
+        let memberKeyAlignment = keyAlignment?.ofMembers(perVersion) { $0.record.identityKey }
+        func memberKey(of member: UnionRenderableMember, inVersionAt versionIndex: Int) -> ABIKey? {
+            guard let memberKeyAlignment else { return member.record.identityKey }
+            return memberKeyAlignment.key(for: member.record.identityKey, inVersionAt: versionIndex)
+        }
+        for match in matchAcrossVersions(perVersion, key: { memberKey(of: $0, inVersionAt: $1) }) {
             for unit in await strategy.memberUnits(match: match, scope: scope, level: level) where !unit.isEmpty {
                 units.append(unit)
             }
@@ -439,7 +438,7 @@ struct InterfaceUnionWalker<Strategy: InterfaceUnionEmitting> {
     // MARK: - Matching
 
     private func containerKey(_ key: ABIKey, inVersionAt versionIndex: Int) -> ABIKey {
-        keyAlignment?.key(for: key, inVersionAt: versionIndex) ?? key
+        keyAlignment?.containerKey(for: key, inVersionAt: versionIndex) ?? key
     }
 
     /// Matches element lists across all N versions by an `ABIKey`, returning
@@ -449,16 +448,17 @@ struct InterfaceUnionWalker<Strategy: InterfaceUnionEmitting> {
     /// absent from the newest version sits where its last-carrying version
     /// put it. Keys are first-wins within each version (emission included:
     /// a later same-keyed element is never emitted a second time), mirroring
-    /// `ABIDiffer.keyed`.
+    /// `ABIDiffer.keyed`. An element without a key is left out, as it is there:
+    /// it may be any of several another version has, and these are listed.
     private func matchAcrossVersions<Element>(
         _ perVersion: [[Element]],
-        key: (_ element: Element, _ versionIndex: Int) -> ABIKey
+        key: (_ element: Element, _ versionIndex: Int) -> ABIKey?
     ) -> [UnionMatch<Element>] {
         let keyedPerVersion = perVersion.enumerated().map { versionIndex, elements -> [ABIKey: Element] in
             var keyed: [ABIKey: Element] = [:]
             keyed.reserveCapacity(elements.count)
             for element in elements {
-                let elementKey = key(element, versionIndex)
+                guard let elementKey = key(element, versionIndex) else { continue }
                 if keyed[elementKey] == nil { keyed[elementKey] = element }
             }
             return keyed
@@ -468,7 +468,7 @@ struct InterfaceUnionWalker<Strategy: InterfaceUnionEmitting> {
         var orderedKeys: [ABIKey] = []
         for versionIndex in perVersion.indices.reversed() {
             for element in perVersion[versionIndex] {
-                let elementKey = key(element, versionIndex)
+                guard let elementKey = key(element, versionIndex) else { continue }
                 if seen.insert(elementKey).inserted {
                     orderedKeys.append(elementKey)
                 }

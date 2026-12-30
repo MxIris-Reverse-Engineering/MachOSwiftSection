@@ -77,7 +77,15 @@ public final class SwiftDiffableInterfaceRenderer<
     @_spi(Support)
     public func annotatedDiffBlocks() async -> [[DiffLine]] {
         await LargeStackTaskExecution.run {
-            await InterfaceUnionWalker(versions: versions, strategy: DiffUnionStrategy(versions: versions)).blocks()
+            let unrecordedFacts = versions.reduce(into: ABIUnrecordedFacts()) { $0.formUnion($1.unrecordedFacts) }
+            // Matched as `ABIDiffer` matches them, which takes the snapshots
+            // it compares; two versions that record everything need neither.
+            let keyAlignment = unrecordedFacts.isEmpty ? nil : DeclarationKeyAlignment(of: versions.map { version in version.imageSnapshots().map(\.snapshot) })
+            return await InterfaceUnionWalker(
+                versions: versions,
+                strategy: DiffUnionStrategy(versions: versions, unrecordedFacts: unrecordedFacts),
+                keyAlignment: keyAlignment
+            ).blocks()
         }
     }
 }
@@ -97,6 +105,9 @@ struct DiffUnionStrategy: InterfaceUnionEmitting {
 
     /// `[old, new]`.
     let versions: [any InterfaceVersionRendering]
+    /// What either version does not record. A difference that comes from that
+    /// alone is not a change, as for `ABIDiffer`.
+    let unrecordedFacts: ABIUnrecordedFacts
 
     func resolveTypeHeader(elements: [TypeDefinition?], level: Int) async -> ContainerHeader? {
         await resolveContainerHeader(
@@ -132,6 +143,9 @@ struct DiffUnionStrategy: InterfaceUnionEmitting {
     /// `.default` printing elides), and an identical `-`/`+` pair is pure
     /// noise, so it collapses to a single context line; the change-list still
     /// records the underlying ABI-key change for anyone who needs it.
+    ///
+    /// A member an older layout says less of than the other side is unchanged
+    /// where the rest is the same, and emits its new side.
     func memberUnits(match: UnionMatch<UnionRenderableMember>, scope: UnionMemberScope, level: Int) async -> [[DiffLine]] {
         switch (match.elements[0], match.elements[1]) {
         case (nil, nil):
@@ -141,7 +155,7 @@ struct DiffUnionStrategy: InterfaceUnionEmitting {
         case (let oldMember?, nil):
             return [DiffMarking.markedLines(await oldMember.render(), marker: .removed, indentLevel: level)]
         case (let oldMember?, let newMember?):
-            guard oldMember.payloadKey != newMember.payloadKey else {
+            guard MemberRecord.isChange(from: oldMember.record, to: newMember.record, ignoring: unrecordedFacts) else {
                 return [DiffMarking.markedLines(await newMember.render(), marker: .unchanged, indentLevel: level)]
             }
             let oldRendered = await oldMember.render()
