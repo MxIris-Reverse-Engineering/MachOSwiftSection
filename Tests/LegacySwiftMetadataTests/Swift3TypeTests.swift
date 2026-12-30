@@ -333,7 +333,7 @@ struct Swift3TypeTests {
             ],
             records: [Assembly.type("Point", kind: .structure, mangledName: "7Drawing5PointV")],
             data: [
-                Assembly.valueMetadata("Color_metadata", kind: 16, descriptor: nil),
+                Assembly.foreignClassMetadata("Color_metadata", mangledName: "So7CGColorC"),
                 Assembly.classObject("View_object", descriptor: nil, runtimeName: "NSView"),
                 Swift4_2Assembly.slot("NSObject_slot", target: "OBJC_CLASS_$_NSObject"),
                 Swift4_2Assembly.slot("Int_slot", target: "_T0SiN"),

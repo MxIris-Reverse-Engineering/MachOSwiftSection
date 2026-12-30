@@ -31,4 +31,23 @@ struct Swift3ConformanceRecord {
             }
         }
     }
+
+    // Read apart from the rest: without them, the record still leads to a type.
+
+    func protocolReference(in image: LegacyImage) throws -> Swift3ProtocolReference {
+        try Swift3ProtocolReference(at: fields.address(of: \.protocolDescriptor), in: image)
+    }
+
+    /// Every record refers to the witness table itself. Readers take the first
+    /// pointer of it.
+    func witnessTableAddress(in image: LegacyImage) throws -> UInt64 {
+        guard let address = try image.relativeTarget(at: fields.address(of: \.witnessTable)) else {
+            throw UnreadableRecordError(reason: "it does not refer to one")
+        }
+        guard address.isMultiple(of: UInt64(MemoryLayout<UInt64>.size)) else {
+            throw UnreadableRecordError(reason: "it would be at \(address.hexadecimalDescription), which is not aligned")
+        }
+        _ = try image.uint64(at: address)
+        return address
+    }
 }
