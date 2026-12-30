@@ -59,9 +59,12 @@ struct ArchivedSwift4_2TypeTests {
         for (installPath, machOFile) in machOFiles {
             let library = try UpgradedLibrary(machOFile)
             var unreadableTypeCount = 0
+            var typeNames: Set<String> = []
             for type in library.types {
                 do {
-                    _ = try library.name(of: type)
+                    // Readers keep the types of an image by name.
+                    let typeName = try library.name(of: type)
+                    #expect(typeNames.insert(typeName).inserted, "\(installPath) has two types called \(typeName)")
                     _ = try library.fields(of: type)
                     _ = try type.contextDescriptorWrapper.genericContext(in: library.context).map { _ in try library.requirements(of: type) }
                     if case .class(let classType) = type {
@@ -77,5 +80,40 @@ struct ArchivedSwift4_2TypeTests {
             report += library.source.skippedRecords.map { "    \($0)" }
         }
         Swift.print(report.joined(separator: "\n"))
+    }
+
+    /// The names of the private types of an image without their
+    /// discriminators, by the name each is declared with. Leaves out those a
+    /// 4.2 file does not tell the surroundings of.
+    private static func privateTypeNames(in machOFile: MachOFile) throws -> [String: Set<String>] {
+        let context = machOFile.context
+        var typeNames: [String: Set<String>] = [:]
+        for type in try machOFile.swift.types {
+            guard case .anonymous? = try type.contextDescriptorWrapper.parent(in: context)?.resolved else { continue }
+            let node = try SymbolicDemangler.demangleContext(for: type.contextDescriptorWrapper, in: context)
+            guard node.localTypeNaming != .positionBased || machOFile.upgradedSwiftMetadataSource == nil else { continue }
+            let declaredName = try type.typeContextDescriptorWrapper.typeContextDescriptor.name(in: context)
+            typeNames[declaredName, default: []].insert(node.print(using: .interfaceBuilderOnly))
+        }
+        return typeNames
+    }
+
+    /// The compiler of macOS 10.14.4 records what a private type is declared
+    /// in, and most frameworks have the same types there.
+    @Test("A private type found to be inside another is there in macOS 10.14.4 too")
+    func enclosingTypes() throws {
+        let currentFiles = try Dictionary(uniqueKeysWithValues: ArchivedSystem(version: "10.14.4").machOFiles(withSection: "__swift5_types").map { ($0.installPath, $0.machOFile) })
+        var comparedTypeCount = 0
+        for (installPath, machOFile) in try ArchivedSystem(version: "10.14.3").machOFiles(withSection: "__swift4_types") {
+            guard let currentFile = currentFiles[installPath] else { continue }
+            let currentNames = try Self.privateTypeNames(in: currentFile)
+            for (declaredName, typeNames) in try Self.privateTypeNames(in: machOFile.upgradingSwiftMetadata()) {
+                // Not every type is still there.
+                guard let expectedNames = currentNames[declaredName] else { continue }
+                #expect(typeNames.isSubset(of: expectedNames), "\(installPath): \(typeNames.sorted()) and \(expectedNames.sorted())")
+                comparedTypeCount += typeNames.count
+            }
+        }
+        #expect(comparedTypeCount > 70)
     }
 }

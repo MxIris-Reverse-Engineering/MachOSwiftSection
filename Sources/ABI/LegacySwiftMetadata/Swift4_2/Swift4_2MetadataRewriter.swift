@@ -26,7 +26,7 @@ struct Swift4_2MetadataRewriter: LegacyMetadataRewriter {
         let protocolList = try Swift4_2DescriptorList(section: Swift4_2Protocol.section, image: image, skippedRecords: skippedRecords)
         let conformanceList = try Swift4_2DescriptorList(section: Swift4_2Conformance.section, image: image, skippedRecords: skippedRecords)
         let reflectionRecords = try Swift4_2ReflectionRecords(image: image, names: names, skippedRecords: skippedRecords)
-        let graph = Swift4_2ContextGraph(image: image, names: names)
+        let graph = Swift4_2ContextGraph(image: image, names: names, reflectionRecords: reflectionRecords)
         let emitter = ContextEmitter(image: image)
         let protocols = Swift4_2ProtocolTable(emitter: emitter, dependencies: dependencies)
         let contextRewriter = Swift4_2ContextRewriter(
@@ -65,12 +65,13 @@ struct Swift4_2MetadataRewriter: LegacyMetadataRewriter {
 
         // then the new records are appended, with the old ones still in place.
         // The protocols come last, because all others may refer to one.
+        try names.appendRespelledNames()
         try contextRewriter.emitContexts()
         try conformanceRewriter.emitConformances()
         try protocolRewriter.emitProtocols()
 
         // Only then does anything in the file change its target.
-        try reflectionRecords.dropUnreadableNames(using: graph)
+        try reflectionRecords.updateNameReferences(using: graph)
         try contextRewriter.moveReferences()
         try conformanceRewriter.moveReferences()
         try typeList.write(newAddresses: contextRewriter.newAddresses)

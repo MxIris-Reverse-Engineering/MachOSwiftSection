@@ -95,6 +95,15 @@ final class ContextEmitter {
         return fields.address
     }
 
+    /// Makes the anonymous context at `address`, one of the old file without
+    /// a generic signature, one of the new layout where it is, which takes as
+    /// much room: for a context whose address is to stay.
+    func rewriteAnonymousContext(at address: UInt64, parent: EmittedReference) throws {
+        let fields = RecordFields<AnonymousContextDescriptor.Layout>(at: address)
+        try image.setUInt32(contextFlags(kind: .anonymous, isUnique: true, isGeneric: false), at: fields.address(of: \.flags))
+        try setReference(parent, at: fields.address(of: \.parent))
+    }
+
     // MARK: - Fields every context has
 
     func contextFlags(kind: ContextDescriptorKind, isUnique: Bool, isGeneric: Bool, kindSpecificFlags: UInt16 = 0) -> UInt32 {
