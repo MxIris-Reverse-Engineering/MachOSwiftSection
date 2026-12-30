@@ -13,9 +13,10 @@ import SwiftInspection
 /// - A private type it does not say the surroundings of goes by the address
 ///   of its record, `Tea.(CodingKeys in $1a2b3c)`, another one in every
 ///   version. It can be any type of the same module, name and kind.
-/// - A `where` clause that is not recorded is not part of the key either.
-///   ``ContainerKeyAlignment`` matches what it can; among several containers
-///   that differ in the clause alone, nothing tells which is which.
+/// - A constraint of a `where` clause that is not recorded is not part of the
+///   key either. ``ContainerKeyAlignment`` matches what it can; among several
+///   containers that may be one another, nothing tells which is which. One
+///   that no container of the other version can be is missing there.
 struct ContainerVisibility {
     let versions: [VersionVisibility]
     private let keyAlignment: ContainerKeyAlignment
@@ -62,7 +63,7 @@ struct ContainerVisibility {
                 break
             }
         }
-        if unrecordedFacts.contains(.genericRequirements), keyAlignment.hasContainer(likeKey: container.key, inVersionAt: versionIndex) {
+        if unrecordedFacts.contains(.genericRequirements), keyAlignment.hasContainer(thatMayBe: container.key, ofVersionAt: neighbourIndex, inVersionAt: versionIndex) {
             return .unrecorded(.genericRequirements)
         }
         return nil

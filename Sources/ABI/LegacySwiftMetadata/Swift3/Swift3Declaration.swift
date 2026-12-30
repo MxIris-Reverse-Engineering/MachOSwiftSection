@@ -29,7 +29,7 @@ struct Swift3Declaration {
 
     /// How many contexts a reader follows, the declaration and its module
     /// included (`SymbolicDemangler.buildContextMangling`).
-    private static let longestContextChain = 50
+    static let longestContextChain = 50
 
     /// The node of the declaration, as Swift 5 has it.
     let node: Node

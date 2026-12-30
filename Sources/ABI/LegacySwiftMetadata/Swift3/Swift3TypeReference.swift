@@ -125,6 +125,11 @@ struct Swift3TypeMetadata {
         descriptorSlot = isClass
             ? RecordFields<ClassMetadataObjCInterop.Layout>(at: address).address(of: \.descriptor)
             : RecordFields<Swift3Layout.ValueMetadata>(at: address).address(of: \.descriptorDistance)
+        // The slot is written to later, and a damaged reference can lead to
+        // anything that happens to begin like metadata.
+        guard image.isInDataSegment(descriptorSlot) else {
+            throw UnreadableRecordError(reason: "it refers to metadata at \(address.hexadecimalDescription), in \(image.locationName(of: address)), where there is none")
+        }
         let distance = try image.uint64(at: descriptorSlot)
         guard distance != 0 else { return nil }
         descriptorAddress = descriptorSlot &+ distance

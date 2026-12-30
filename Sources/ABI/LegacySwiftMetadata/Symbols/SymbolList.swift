@@ -16,7 +16,8 @@ struct SymbolList {
         private static let kindAbsolute: UInt8 = 0x02
         private static let externalFlag: UInt8 = 0x01
 
-        fileprivate var nameOffset: UInt32
+        /// Where its name is in the strings.
+        fileprivate(set) var nameOffset: UInt32
         private var type: UInt8
         private var sectionNumber: UInt8
         private var description: UInt16

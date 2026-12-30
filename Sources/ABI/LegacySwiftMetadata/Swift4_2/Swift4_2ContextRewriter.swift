@@ -238,21 +238,33 @@ final class Swift4_2ContextRewriter {
 
     private func signature(of context: Swift4_2Context) -> GenericSignatureSpecification? {
         guard let genericSignature = context.genericSignature else { return nil }
-        let parameterMangling = graph.parameterMangling(for: context)
-        let section = graph.section(leadingTo: context)
         return GenericSignatureSpecification(
             parameters: genericSignature.parameters.map { .init(hasKeyArgument: $0.hasKeyArgument || $0.hasExtraArgument) },
-            requirements: genericSignature.requirementAddresses.compactMap { requirementAddress in
-                skippedRecords.reading(section: section, address: requirementAddress) {
-                    try requirement(at: requirementAddress, parameterMangling: parameterMangling)
-                }
-            },
+            requirements: requirements(
+                at: genericSignature.requirementAddresses,
+                section: graph.section(leadingTo: context),
+                parameterMangling: graph.parameterMangling(for: context)
+            ),
             keyArgumentCount: genericSignature.argumentCount
         )
     }
 
-    /// One constraint of a `where` clause, also of a conformance's.
-    func requirement(at address: UInt64, parameterMangling: GenericParameterMangling) throws -> GenericRequirementSpecification {
+    /// The constraints of a `where` clause, also of a conformance's. One that
+    /// cannot be read is left out, and the clause then says less than the
+    /// source does.
+    func requirements(at addresses: some Sequence<UInt64>, section: String, parameterMangling: GenericParameterMangling) -> [GenericRequirementSpecification] {
+        addresses.compactMap { requirementAddress in
+            let specification = skippedRecords.reading(section: section, address: requirementAddress) {
+                try requirement(at: requirementAddress, parameterMangling: parameterMangling)
+            }
+            if specification == nil {
+                unrecordedFacts.insert(.genericRequirements)
+            }
+            return specification
+        }
+    }
+
+    private func requirement(at address: UInt64, parameterMangling: GenericParameterMangling) throws -> GenericRequirementSpecification {
         let fields = RecordFields<Swift4_2Layout.GenericRequirement>(at: address)
         let flags = Swift4_2GenericRequirementFlags(rawValue: try image.uint32(at: fields.address(of: \.flags)))
         let contentAddress = fields.address(of: \.content)

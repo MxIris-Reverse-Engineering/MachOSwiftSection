@@ -17,8 +17,8 @@ public struct ABIUnrecordedFacts: OptionSet, Sendable, Hashable {
     public static let conformanceWitnesses = Self(rawValue: 1 << 0)
     /// The requirements of protocols, associated types included.
     public static let protocolRequirements = Self(rawValue: 1 << 1)
-    /// The `where` clauses of generic types and of the extensions types are
-    /// declared in.
+    /// Constraints in the `where` clauses of generic types, of extensions and
+    /// of conformances, all or some.
     public static let genericRequirements = Self(rawValue: 1 << 2)
     /// What a protocol's `where` clause says beyond its inherited protocols:
     /// its superclass, and the constraints on its associated types. No

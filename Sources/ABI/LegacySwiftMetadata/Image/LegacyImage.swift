@@ -137,6 +137,16 @@ final class LegacyImage {
         }
     }
 
+    /// Whether the address lies in a segment for data that changes at run time,
+    /// where all metadata is that has pointers in it: any but the ones with the
+    /// code and with what the linker and dyld go by.
+    func isInDataSegment(_ address: UInt64) -> Bool {
+        let otherSegmentNames: Set<String> = ["__PAGEZERO", "__TEXT", "__LINKEDIT"]
+        return segments.contains { segment in
+            !otherSegmentNames.contains(segment.name) && address >= segment.address && address - segment.address < segment.size
+        }
+    }
+
     /// Where the `count` bytes at `address` are in the file. Throws when it
     /// does not hold them all, as for zero-filled memory.
     func fileOffset(of address: UInt64, count: Int = 1) throws -> Int {

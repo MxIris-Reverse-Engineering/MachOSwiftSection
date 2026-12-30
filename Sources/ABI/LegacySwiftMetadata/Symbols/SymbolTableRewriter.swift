@@ -141,7 +141,11 @@ struct SymbolTableRewriter {
             symbolsByAddress[address, default: []].append(Symbol(name: name, address: address, isExported: true))
         }
         guard let symbolList = symbolList?.contents else { return symbolsByAddress }
+        // Nor may a name be read again for each symbol that has it: it can be
+        // as long as the file.
+        var knownNameOffsets: [UInt64: Set<UInt32>] = [:]
         for entry in symbolList.entries where entry.isDefinition && addresses.contains(entry.value) {
+            guard knownNameOffsets[entry.value, default: []].insert(entry.nameOffset).inserted else { continue }
             let name = symbolList.name(of: entry)
             guard knownNames[entry.value, default: []].insert(name).inserted else { continue }
             symbolsByAddress[entry.value, default: []].append(Symbol(name: name, address: entry.value, isExported: false))
@@ -163,7 +167,10 @@ struct SymbolTableRewriter {
             symbols.append(Symbol(name: name, address: address, isExported: true))
         }
         guard let symbolList = symbolList?.contents else { return symbols }
+        // As in ``symbols(at:)``.
+        var knownNameOffsets: Set<UInt32> = []
         for entry in symbolList.entries where entry.isDefinition && symbolList.hasName(of: entry, prefix: prefixBytes) {
+            guard knownNameOffsets.insert(entry.nameOffset).inserted else { continue }
             let name = symbolList.name(of: entry)
             guard knownNames.insert(name).inserted else { continue }
             symbols.append(Symbol(name: name, address: entry.value, isExported: false))

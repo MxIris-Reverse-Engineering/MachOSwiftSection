@@ -138,7 +138,9 @@ struct Swift3TypeTests {
             #expect(try descriptor.isCImportedContextDescriptor(in: library.context))
             #expect(!type.contextDescriptorWrapper.contextDescriptor.layout.flags.isUnique)
         }
-        // As Swift 5 mangles a C tag, an enum's too.
+        // An enum of C is mangled as a struct, as Swift 5 does. The names are
+        // not the ones Swift 5 has there, which are those in C: a file of the
+        // time does not record them, so the names in Swift are kept.
         let manglings = try library.types.map { try mangleAsString(SymbolicDemangler.demangleContext(for: $0.contextDescriptorWrapper, in: library.context)) }
         #expect(manglings.prefix(4) == ["So6CGSizeV", "So7CKErrorV", "So7CKErrorV4CodeV", "So16ComparisonResultV"])
     }
@@ -487,12 +489,68 @@ struct Swift3TypeTests {
         #expect(try library.typeNames == ["Drawing.Point"])
         #expect(library.skippedAddresses(of: "__swift2_types").count == 3)
     }
+
+    /// Among the read-only records, where a damaged reference leads just as
+    /// well as anywhere: what only looks like the metadata of `Point`, and like
+    /// the pattern for the one of `Box`.
+    @Test("What looks like metadata outside the data is none, and stays as it is")
+    func metadataOutsideTheData() throws {
+        let library = try UpgradedLibrary(LegacyMetadataFixture(
+            swift3Library: "Swift3MetadataOutsideTheData",
+            release: .swift4,
+            types: [
+                Assembly.typeRecord(.metadata("Point_look_alike")),
+                Assembly.typeRecord(.descriptor("Point")),
+                Assembly.typeRecord(.descriptor("Box")),
+            ],
+            records: [
+                Assembly.type("Point", kind: .structure, mangledName: "7Drawing5PointV"),
+                Assembly.type("Box", kind: .structure, mangledName: "7Drawing3BoxV", genericParameters: .init(parameterCount: 1, argumentOffset: 2, pattern: "Box_pattern")),
+                Assembly.valueMetadata("Point_look_alike", kind: 1, descriptor: "Point"),
+                Assembly.genericPattern("Box_pattern", addressPoint: 8, metadata: Assembly.valueMetadata("Box_look_alike", kind: 1, descriptor: "Box")),
+            ]
+        ))
+        #expect(try library.typeNames == ["Drawing.Point", "Drawing.Box"])
+        #expect(try library.skippedAddresses(of: "__swift2_types") == [library.originalFile.sectionAddress("__swift2_types")])
+        #expect(library.source.skippedRecords.count == 1)
+
+        let originalImage = try LegacyImage(library.originalFile)
+        let rewrittenImage = try LegacyImage(library.machOFile)
+        for symbol in ["_Point_look_alike", "_Box_look_alike"] {
+            let address = try library.originalFile.symbolAddress(symbol)
+            #expect(try rewrittenImage.bytes(at: address, count: 16) == originalImage.bytes(at: address, count: 16), "\(symbol)")
+        }
+    }
+}
+
+@Suite
+struct Swift3DeclarationTests {
+    /// The declaration of the innermost of as many structs in one another.
+    private static func declarationNode(typeCount: Int, isPrivate: Bool) throws -> Node {
+        let names = Array(repeating: "1A", count: typeCount - 1) + [isPrivate ? "P33_0123456789ABCDEF0123456789ABCDEF1A" : "1A"]
+        return try Swift3Mangling(grammar: .swift3).typeDeclarationNode(mangledAs: String(repeating: "V", count: typeCount) + "7Drawing" + names.joined())
+    }
+
+    /// Whoever names a type by its contexts stops after so many of them, and
+    /// then has no name for it. A module is one, and so is what Swift 5 has
+    /// around a private type.
+    @Test("A type is read in as many contexts as a reader follows, and not in one more", arguments: [true, false])
+    func longestContextChain(isPrivate: Bool) throws {
+        let contextCountBesidesTypes = isPrivate ? 2 : 1
+        let largestTypeCount = Swift3Declaration.longestContextChain - contextCountBesidesTypes
+        let declaration = try Swift3Declaration(Self.declarationNode(typeCount: largestTypeCount, isPrivate: isPrivate))
+        #expect(declaration.nestingDepth == largestTypeCount)
+
+        let deeperNode = try Self.declarationNode(typeCount: largestTypeCount + 1, isPrivate: isPrivate)
+        let error = #expect(throws: UnreadableRecordError.self) { try Swift3Declaration(deeperNode) }
+        #expect(error?.reason.contains("more types than a reader follows") == true)
+    }
 }
 
 /// How every name gets its Swift 5 spelling, see ``Swift3Mangling``.
 @Suite
 struct Swift3ManglingTests {
-    @Test("A type of either grammar is spelled as Swift 5 does", arguments: [
+    @Test("A type of either grammar is spelled as Swift 5 does, but for the names of types from C", arguments: [
         (.swift3, "V7Drawing5Point", "7Drawing5PointV"),
         (.swift4, "7Drawing5PointV", "7Drawing5PointV"),
         (.swift3, "GSqSS_", "SSSg"),
@@ -500,6 +558,9 @@ struct Swift3ManglingTests {
         (.swift3, "GVs10DictionarySSSi_", "SDySSSiG"),
         (.swift4, "s10DictionaryVySSSiG", "SDySSSiG"),
         (.swift3, "VSC6CGSize", "So6CGSizeV"),
+        // Swift 5 has `So18NSComparisonResultV` and `So11CKErrorCodeV`, the
+        // names in C. The old file does not record these, so the ones in Swift
+        // stay.
         (.swift4, "SaySC16ComparisonResultOG", "SaySo16ComparisonResultVG"),
         (.swift4, "SC7CKErrorV4CodeO", "So7CKErrorV4CodeV"),
         // An enum in an extension of a C type is a Swift enum.

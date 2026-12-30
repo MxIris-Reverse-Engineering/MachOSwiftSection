@@ -18,7 +18,8 @@ final class Swift4_2ConformanceRewriter {
 
     /// The new records, by the address of the old one.
     private(set) var newAddresses: [UInt64: UInt64] = [:]
-    /// What turned out to be nowhere in the file.
+    /// What turned out to be nowhere in the file, the constraints the context
+    /// rewriter reads aside: it has that itself.
     private(set) var unrecordedFacts: UnrecordedSwiftFacts = []
 
     init(
@@ -103,11 +104,11 @@ final class Swift4_2ConformanceRewriter {
             witnessTable: conformance.witnesses.table,
             isSynthesizedNonUnique: conformance.isSynthesizedNonUnique,
             retroactiveContext: retroactiveContext,
-            conditionalRequirements: conformance.conditionalRequirementAddresses.compactMap { requirementAddress in
-                skippedRecords.reading(section: Swift4_2Conformance.section, address: requirementAddress) {
-                    try contextRewriter.requirement(at: requirementAddress, parameterMangling: parameterMangling)
-                }
-            },
+            conditionalRequirements: contextRewriter.requirements(
+                at: conformance.conditionalRequirementAddresses,
+                section: Swift4_2Conformance.section,
+                parameterMangling: parameterMangling
+            ),
             resilientWitnesses: conformance.witnesses.resilientWitnesses.map { resilientWitness in
                 ConformanceSpecification.ResilientWitness(
                     // The slot names the requirement by its dispatch thunk;

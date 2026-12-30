@@ -9,6 +9,11 @@ import MachOKit
 /// type has one spelling wherever it is named. The way is always the same: the
 /// old name is demangled, its tree is made the one Swift 5 has for the
 /// declaration (``currentNode(for:spelledAs:)``), and that is mangled again.
+///
+/// One thing differs from what Swift 5 writes. A type imported from C has the
+/// name it goes by in Swift here, `ComparisonResult`: since 4.2 the mangling
+/// has the C name, `NSComparisonResult`, which a file of the time does not
+/// record.
 struct Swift3Mangling {
     /// The two manglings in use at the time.
     enum Grammar: Sendable {
@@ -114,6 +119,7 @@ struct Swift3Mangling {
     ///
     /// - The importer's second module, `__C_Synthesized`, is `__C`.
     /// - An enum imported from C is a struct: C tags are all mangled as one.
+    ///   Its name stays the one it has in Swift, the C one being unknown.
     /// - `SQ`, which became `Equatable`, is `ImplicitlyUnwrappedOptional` in
     ///   Swift 4.0.
     static func currentNode(for node: Node, spelledAs mangledName: String) -> Node {

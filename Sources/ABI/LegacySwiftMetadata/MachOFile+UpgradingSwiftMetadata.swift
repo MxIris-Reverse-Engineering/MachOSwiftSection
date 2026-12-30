@@ -16,7 +16,9 @@ public struct UnrecordedSwiftFacts: OptionSet, Sendable, Hashable, Codable {
     public static let methodOverrides = Self(rawValue: 1 << 0)
     /// The members a conformance is implemented by.
     public static let conformanceWitnesses = Self(rawValue: 1 << 1)
-    /// The `where` clauses of generic types; only their number is known.
+    /// Constraints in the `where` clauses of generic types, of extensions and
+    /// of conformances: all of them, of which only the number is known, or some
+    /// that cannot be read.
     public static let genericRequirements = Self(rawValue: 1 << 2)
     /// The types of some stored properties.
     public static let fieldTypes = Self(rawValue: 1 << 3)
