@@ -1,3 +1,4 @@
+import Demangling
 import MachOBase
 import MachOSwiftSection
 
@@ -5,8 +6,10 @@ import MachOSwiftSection
 /// None in a file compiled without metadata for reflection, as all of the
 /// system's are that Swift 3 built.
 ///
-/// A type's record is the one with the string its descriptor has for a name.
-/// The section also has records for protocols, and for Objective-C classes,
+/// A type's record is the one with the string its descriptor has for a name, or
+/// for a type in an extension with a constraint on an associated type, the one
+/// whose name differs in nothing but whose that is: only the names for
+/// reflection always say it. The section also has records for protocols, and for Objective-C classes,
 /// those of other images included; whoever asks for a type's gets none of a
 /// protocol's. A struct or an enum imported from C has none.
 struct Swift3FieldRecords {
@@ -25,8 +28,11 @@ struct Swift3FieldRecords {
     /// In the order of the section.
     private(set) var records: [RecordedFieldDescriptor] = []
     private var recordsByTypeName: [String: RecordedFieldDescriptor] = [:]
+    /// Those with an associated type in the name, by
+    /// ``Swift3Mangling/comparableNode(ofTypeMangledAs:)``.
+    private var recordsByComparableNode: [Node: RecordedFieldDescriptor] = [:]
 
-    private let grammar: Swift3Mangling.Grammar
+    private let mangling: Swift3Mangling
     private let superclassRecords: Swift3SuperclassRecords
     /// The names of the superclasses in ``superclassRecords``, by the address
     /// of the class's own record.
@@ -35,12 +41,12 @@ struct Swift3FieldRecords {
     /// Reads the section. The records tell their own sizes, so behind a damaged
     /// one the next is the first place that reads as one.
     ///
-    /// `grammar` is that of the compiler that wrote the image, and tells what a
-    /// record of it begins with.
-    init(image: LegacyImage, grammar: Swift3Mangling.Grammar, skippedRecords: SkippedRecordList) throws {
-        self.grammar = grammar
+    /// The grammar of `mangling`, that of the compiler that wrote the image,
+    /// tells what a record of it begins with.
+    init(image: LegacyImage, mangling: Swift3Mangling, skippedRecords: SkippedRecordList) throws {
+        self.mangling = mangling
         let headerLayout: RecordedFieldDescriptor.HeaderLayout
-        switch grammar {
+        switch mangling.grammar {
         case .swift3:
             headerLayout = .swift3
             superclassRecords = try Swift3SuperclassRecords(image: image, skippedRecords: skippedRecords)
@@ -72,19 +78,24 @@ struct Swift3FieldRecords {
             superclassReferences[record.address] = superclassRecords.references[typeName]
             if recordsByTypeName[typeName] == nil {
                 recordsByTypeName[typeName] = record
+                if let comparableNode = mangling.comparableNode(ofTypeMangledAs: typeName) {
+                    recordsByComparableNode[comparableNode] = recordsByComparableNode[comparableNode] ?? record
+                }
             }
         }
     }
 
     /// The record of the type, or `nil` when the compiler wrote none.
     func record(of type: Swift3NominalType) -> RecordedFieldDescriptor? {
-        recordsByTypeName[type.mangledName]
+        if let record = recordsByTypeName[type.mangledName] { return record }
+        guard !recordsByComparableNode.isEmpty else { return nil }
+        return mangling.comparableNode(ofTypeMangledAs: type.mangledName).flatMap { recordsByComparableNode[$0] }
     }
 
     /// The reference to the name of the superclass of what `record` describes.
     /// It is null, or `nil`, for anything that has none.
     func superclassReference(of record: RecordedFieldDescriptor) -> Swift3NameReference? {
-        switch grammar {
+        switch mangling.grammar {
         case .swift3: superclassReferences[record.address]
         case .swift4: record.superclassReference.map { Swift3NameReference(address: $0, section: Self.section, recordAddress: record.address) }
         }

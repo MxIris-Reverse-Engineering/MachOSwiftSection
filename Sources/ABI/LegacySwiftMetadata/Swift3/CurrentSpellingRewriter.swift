@@ -287,13 +287,6 @@ final class CurrentSpellingRewriter: Node.Rewriter {
         AssociatedTypeProtocolRemover().rewrite(requirementNode)
     }
 
-    private final class AssociatedTypeProtocolRemover: Node.Rewriter {
-        override func visit(_ node: Node) -> Node {
-            guard node.kind == .dependentAssociatedTypeRef, node.children.count > 1, let nameNode = node.children.first else { return node }
-            return .createTransient(kind: node.kind, child: nameNode)
-        }
-    }
-
     // MARK: - Declarations
 
     /// The parameters in the type of a declaration: a tuple, or the only
@@ -381,7 +374,7 @@ final class CurrentSpellingRewriter: Node.Rewriter {
         .createTransient(kind: elementNode.kind, children: Array(elementNode.children).filter { $0.kind != .tupleElementName })
     }
 
-    /// As deep as `path` is long, which is five at most (``Parameters``). A
+    /// As deep as `path` is long, which is six at most (``Parameters``). A
     /// node with children has nothing else.
     private static func replacingDescendant(at path: ArraySlice<Int>, of node: Node, with newNode: Node) -> Node {
         guard let index = path.first else { return newNode }

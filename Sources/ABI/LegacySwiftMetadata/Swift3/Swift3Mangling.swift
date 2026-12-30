@@ -99,6 +99,18 @@ struct Swift3Mangling {
         return declarationNode
     }
 
+    /// What two names a file has for one type have in common, where they differ
+    /// in whose an associated type is (``AssociatedTypeProtocolRemover``).
+    /// `nil` for a name that says nothing of an associated type, which is the
+    /// same wherever it is written.
+    func comparableNode(ofTypeMangledAs mangledType: String) -> Node? {
+        // Most names have no constraint in them, whose operators begin with it.
+        guard mangledType.utf8.contains(UInt8(ascii: "R")),
+              let rootNode = try? Self.demangledNode(of: typePrefix + mangledType), rootNode.contains(.dependentAssociatedTypeRef)
+        else { return nil }
+        return AssociatedTypeProtocolRemover().rewrite(rootNode)
+    }
+
     /// The name a struct, enum or class a record names is declared with in
     /// Swift. For a type imported from C that is what the record says, and what
     /// its declaration's node does not.
