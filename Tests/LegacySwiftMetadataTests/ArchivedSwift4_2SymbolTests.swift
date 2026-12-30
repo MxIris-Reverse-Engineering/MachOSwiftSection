@@ -121,6 +121,7 @@ struct ArchivedSwift4_2SymbolTests {
             unreadableNames += exportedNames.union(definedNames).filter { $0.hasPrefix("_$S") && !$0.hasSuffix("WR") && !Self.isReadable($0) }
         }
         #expect(unreadableNames == [])
+        Swift.print("Respelled in macOS 10.14.3:\n    \(respelledNames.sorted().joined(separator: "\n    "))")
         // As macOS 10.14.4 has them, but for the prefix. TeaUI is there twice.
         #expect(respelledNames.isSuperset(of: [
             "_$S5TeaUI14TwoLabelButtonC12touchesBegan_4withyShySo7UITouchCG_So7UIEventCSgtF",
