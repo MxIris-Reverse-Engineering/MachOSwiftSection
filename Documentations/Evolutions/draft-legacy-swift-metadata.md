@@ -55,6 +55,7 @@ macOS 10.12 到 10.14.3 的系统框架用 Swift 3.0–4.2 编译，元数据布
 | 遵循记录 | 16 字节内联，类型可能指向类型元数据 | 指向描述符；多数只给取表函数 | 指向描述符 |
 | 私有类型的外层 | 名字是完整的旧 mangling，写全了 | 只记到模块，与函数里的局部类型分不清 | 有 |
 | 类型标志位 | 无 | 含义与 5.0 不同：bit 2 在 4.2 是「支持反射」，在 5.0 是「有导入信息」 | 现行 |
+| 元数据怎么指向描述符 | 64 位相对引用 | 绝对指针 | 绝对指针 |
 | 符号写法 | 3.x 是 `_T`，4.0 是 `_T0` | `$S` | `$s` |
 
 其他查证过的事实：
@@ -63,6 +64,9 @@ macOS 10.12 到 10.14.3 的系统框架用 Swift 3.0–4.2 编译，元数据布
 - **4.2 的字段表能全部对上**：大多数按描述符地址找；C 导入的类型（`So6CGSizeV`）和 `Array`、`String` 这类有标准缩写的要按名字找。
 - **10.13 的字段表按名字对应**：`libswiftCore` 367 个类型描述符里 364 个能对上。
 - **10.12 的字段名在描述符里**：实测 `libswiftFoundation` 能读出（`NSFastEnumerationIterator` 的 `enumerable`、`state`、`n`……）。字段类型只能靠执行代码得到，但类的字段偏移符号和 getter 符号里写着类型。
+- **嵌套泛型只记自己新增的参数**：`Dictionary.Keys` 的参数个数是 0，另有标志位说外层是泛型；5.x 要写累计个数。
+- **4.0 的访问器写法 demangler 不认**：4.0 写 `fg`、`cfg`，4.1 起写 `vg`、`ig`。10.13.6 的 `libswiftCore` 有 25,626 个 `_T0` 符号，其中 4,172 个因此解不了；换掉写法后剩约 850 个，多数是打印用不到的见证表辅助符号。
+- **3.0–4.0 的协议要从三处找**：遵循记录、继承列表、`Mp` 符号。10.12.6 的 22 个镜像共 88 个，10.13.6 共 135 个，不靠符号能找到 81 与 118 个。遵循记录全部直接给出见证表。
 - **不靠符号也能找全类型**：从遵循记录和类型列表出发，10.12.6 的 `libswiftCore` 能找到 252 个里的 250 个，10.13.6 是 367 个里的 365 个。
 - **4.2 的私有类型不知道嵌在哪里**：`Seal<A>.State` 的记录是 `State ← 匿名上下文 ← 模块`（`swift-4.2-RELEASE:lib/IRGen/GenMeta.cpp` 的 `AnonymousContextDescriptorBuilder::getParent()`）。10.14.3 约 466 个这种类型，拿 10.14.4 核对：类的 ObjC 运行时名写着完整外层（62 个里 61 个对），嵌在泛型里的能从字段类型的多层泛型参数推出（23 个全对），其余约 320 个推不出，其中 255 个是编译器生成的 `CodingKeys`。
 - **协议描述符里的长度字段不可信**：4.2 的记录实际 88 字节，字段里写的是 72。
@@ -95,7 +99,7 @@ macOS 10.12 到 10.14.3 的系统框架用 Swift 3.0–4.2 编译，元数据布
 
 对没有记录的信息：
 
-- **`final` 与 `override`**：没有重写表的文件里，有父类的类不推断 `final`，也不写 `override`。
+- **`final` 与 `override`**：没有重写表的文件里，有父类的类不推断 `final`，也不写 `override`。3.0–4.0 连方法表都没有，所有的类都不推断 `final`。
 - **字段类型未知**：印成 `var name: /* type not recorded */`。
 - **私有类型的外层**：能推出的写在外层里；推不出的按位置起名，写成 `Tea.(CodingKeys in $1a2b3c)`，注释说明这个文件没有记录它声明在哪里。同名的几十个 `CodingKeys` 因此都在，不会互相覆盖。
 - **演进与 diff**：快照记下这一版没有记录哪几类信息。某类信息在任一侧没有记录时，由它引起的差异不算新增、删除或修改，沿用 0081 的「看不见」处理。
@@ -128,7 +132,7 @@ macOS 10.12 到 10.14.3 的系统框架用 Swift 3.0–4.2 编译，元数据布
 | `Sources/Output/SwiftDiffing/UnobservablePresence.swift`、`ABIDiffer.swift`、`ABIEvolutionBuilder.swift` | 修改 | 按类别判断看不见 | 不把旧格式的缺口报成变化 | 7 |
 | `Sources/Output/SwiftInterface/SwiftDiffableInterfaceBuilder.swift` | 修改 | 冻结快照时填入 | 同上 | 7 |
 | `Sources/ABI/LegacySwiftMetadata/Swift3/*.swift` | 新增 | 读 3.0–4.0 的记录：找类型、解名字、字段、协议、遵循 | 3.0–4.0 的输入端 | 8、9、10 |
-| `Sources/ABI/LegacySwiftMetadata/Symbols/OldManglingNormalizer.swift` | 新增 | 把 3.x 的符号树改成新写法并重新 mangle | 与后续版本的键对得上 | 11 |
+| `Sources/ABI/LegacySwiftMetadata/Symbols/OldManglingNormalizer.swift` | 新增 | 把 3.0–4.0 的符号改成新写法并重新 mangle | 与后续版本的键对得上 | 11 |
 | `Sources/Output/SwiftDeclarationRendering/StructuredComment.swift`、`Sources/Output/SwiftPrinting/SwiftDeclarationPrinter+Members.swift`、`Sources/Output/SwiftDump` 的字段打印 | 修改 | 字段类型为空时印「类型没有记录」的注释 | 现在会印出缺了类型的声明 | 9 |
 | `Tests/LegacySwiftMetadataTests/` | 新增 | 用汇编源码现编的旧布局样本与测试 | 旧编译器不在构建机上 | 1–4、8–11 |
 | `Documentations/Internal/Modules/LegacySwiftMetadata.md`、`Modules/README.md`、`ProjectEvolutionLog.md`、`Glossary.md`、`AGENTS.md`、`ABIEvolutionDesign.md` | 新增 / 修改 | 模块说明、账本、术语、模块清单、演进规则 | 文档与代码同批 | 12 |
@@ -203,8 +207,8 @@ public enum SwiftMetadataLayoutVersion: Int, Sendable, Comparable, CaseIterable 
 /// Facts an old layout has no place for. A reader that finds one missing
 /// must not take it for absent from the source.
 public struct UnrecordedSwiftFacts: OptionSet, Sendable, Hashable, Codable {
-    public let rawValue: UInt8
-    public init(rawValue: UInt8)
+    public let rawValue: UInt32
+    public init(rawValue: UInt32)
 
     /// Which methods override one of a superclass.
     public static let methodOverrides: Self
@@ -220,6 +224,8 @@ public struct UnrecordedSwiftFacts: OptionSet, Sendable, Hashable, Codable {
     public static let associatedTypeConstraints: Self
     /// The types private types are nested in.
     public static let enclosingTypes: Self
+    /// Which methods of a class can be overridden: its method table is missing.
+    public static let virtualMethods: Self
 }
 
 /// Where a file with upgraded Swift metadata came from.
@@ -293,7 +299,7 @@ let machOFile = try MachOSource.file(path: path, architecture: .x86_64).load().u
 - 泛型：参数个数照写，`where` 子句没有，登记 `genericRequirements`。
 - 协议：名字、继承关系、是否限于类；要求没有列表，登记 `protocolRequirements`。
 
-**3.x 的符号**：demangle 后把 `UncurriedFunctionType` 加元组标签改成 `FunctionType` 加 `LabelList`，重新 mangle 成 `$s`，写进新的符号表与导出表。
+**3.0–4.0 的符号**：重新 mangle 成 `$s`，写进新的符号表与导出表。3.x 的先 demangle，把 `UncurriedFunctionType` 加元组标签改成 `FunctionType` 加 `LabelList`；4.0 的先把访问器写法 `fg`、`cfg` 换成 `vg`、`ig`，demangler 才认。
 
 **快照**：`ABISnapshot` 加 `unrecordedFacts`，`ABISnapshotDocument.currentFormatVersion` 加一，旧快照照现有的 `unsupportedFormatVersion` 报错。
 
@@ -376,7 +382,7 @@ C2. **检查点：从 10.14 起的演进可信** —— 依赖：步骤 6、7
     - 行为：遵循记录的五种类型引用都能解析；协议的继承关系正确；要求没有记录时不印成空协议的样子
     - 验收：10.13.6 的 `libswiftCore` → 1,272 条遵循 0 失败；`Collection` 继承 `Sequence`
     - 证据：（实现时填）
-11. **3.x 的符号改成新写法** —— `OldManglingNormalizer.swift`
+11. **3.0–4.0 的符号改成新写法** —— `OldManglingNormalizer.swift`
     - 依赖：步骤 8
     - 行为：带标签的函数、初始化器、下标、静态成员改写后与新写法的节点相同；改写不了的保留原样并计数
     - 验收：10.12.6 与 10.13.6 `libswiftCore` 里都有的函数，抽 50 个 → 键相同；改写失败的不超过 1%
@@ -428,4 +434,7 @@ C3. **检查点：从 10.12 起连成一条线** —— 依赖：步骤 7、9–
 | 2026-12-30 | 关联类型的 `where` 约束另立一类「没有记录」（`associatedTypeConstraints`） | 4.2 与 3.x 的协议记录里都没有，不登记会在演进里显示成新增 |
 | 2026-12-30 | 4.2 私有类型的外层只从两条可靠线索推，推不出的按位置起名并登记 `enclosingTypes` | 真实文件验收发现 4.2 只记到模块；不处理会读不出 20 个类型、几百个重名类型互相覆盖。按「类型列表里的前一个」猜只对约八成，不采用 |
 | 2026-12-30 | 泛型名字里 4.2 写法的追溯遵循在转写时去掉 | 新的 demangler 不认；10.14.4 的同一字段也没有这一段 |
+| 2026-12-30 | 真是顶层、但同模块重名的私有类，匿名上下文写上带 discriminator 的完整名字 | 真实文件有 3 对，如 TeaUI 的两个 `ConfigurableSingleton`；按名字存会互相覆盖 |
+| 2026-12-30 | 没有方法表另立一类 `virtualMethods`，`UnrecordedSwiftFacts` 的底层类型放宽到 `UInt32` | 3.0–4.0 的根类会把全部方法误标成 `final`；8 位已经用满 |
+| 2026-12-30 | 符号改写覆盖 3.0–4.0，不只 3.x；4.0 的访问器写法在转写时换，不改上游 demangler | 约 16% 的 4.0 符号现在解不了 |
 | 2026-12-30 | `materializeForSet` 要求的符号写成 `modify` 的名字（`vMTq`），不只换后缀 | 现有代码不认识这种访问器，会把可写属性印成存储属性；与记录种类换成 `modify` 一致 |

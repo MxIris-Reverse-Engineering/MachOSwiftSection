@@ -383,7 +383,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
       <tr><td class="numeric">8</td><td>3.0–4.0 找类型、补父上下文</td><td>5</td><td>10.12.6 与 10.13.6 的 <code>libswiftCore</code> 读出 252 与 367 个类型描述符</td></tr>
       <tr><td class="numeric">9</td><td>3.0–4.0 的字段</td><td>8</td><td><code>NSFastEnumerationIterator</code> 五个字段名齐全；记录类型未知的比例</td></tr>
       <tr><td class="numeric">10</td><td>3.0–4.0 的协议与遵循</td><td>8</td><td>10.13.6 的 <code>libswiftCore</code> 1,272 条遵循 0 失败</td></tr>
-      <tr><td class="numeric">11</td><td>3.x 的符号改成新写法</td><td>8</td><td>两版都有的函数抽 50 个，键相同；改写失败不超过 1%</td></tr>
+      <tr><td class="numeric">11</td><td>3.0–4.0 的符号改成新写法</td><td>8</td><td>两版都有的函数抽 50 个，键相同；改写失败不超过 1%</td></tr>
       <tr><td class="numeric">C3</td><td><strong>检查点：从 10.12 起连成一条线</strong></td><td>7、9–11</td><td><code>libswiftCore</code> 从 10.12.6 到 10.15.7 的演进跑完，没有成片的假变化</td></tr>
       <tr><td class="numeric">12</td><td>文档</td><td>C3</td><td>全量测试通过；skill 里的选项与 <code>--help</code> 对得上</td></tr>
     </tbody>
@@ -418,6 +418,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <span class="token-keyword">public static let</span> protocolRequirements: <span class="token-type">Self</span>
     <span class="token-keyword">public static let</span> associatedTypeConstraints: <span class="token-type">Self</span>
     <span class="token-keyword">public static let</span> enclosingTypes: <span class="token-type">Self</span>
+    <span class="token-keyword">public static let</span> virtualMethods: <span class="token-type">Self</span>
 }
 
 <span class="token-comment">/// Where a file with upgraded Swift metadata came from.</span>
@@ -557,7 +558,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>18 条，最近一条：私有类型的外层只从可靠线索推，推不出的按位置起名</summary>
+    <summary>21 条，最近一条：符号改写覆盖 3.0–4.0，4.0 的访问器写法在转写时换</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -581,6 +582,9 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
           <tr><td class="numeric">2026-12-30</td><td>关联类型的 <code>where</code> 约束另立一类「没有记录」</td><td>旧的协议记录里没有，不登记会在演进里显示成新增</td></tr>
           <tr><td class="numeric">2026-12-30</td><td>4.2 私有类型的外层只从两条可靠线索推，推不出的按位置起名并登记</td><td>4.2 只记到模块；不处理会让几百个重名类型互相覆盖</td></tr>
           <tr><td class="numeric">2026-12-30</td><td>泛型名字里 4.2 写法的追溯遵循在转写时去掉</td><td>新的 demangler 不认；10.14.4 的同一字段也没有这一段</td></tr>
+          <tr><td class="numeric">2026-12-30</td><td>重名的顶层私有类写上带 discriminator 的完整名字</td><td>按名字存会互相覆盖</td></tr>
+          <tr><td class="numeric">2026-12-30</td><td>没有方法表另立一类 <code>virtualMethods</code></td><td>3.0–4.0 的根类会把全部方法误标成 <code>final</code></td></tr>
+          <tr><td class="numeric">2026-12-30</td><td>符号改写覆盖 3.0–4.0，不只 3.x；不改上游 demangler</td><td>约 16% 的 4.0 符号现在解不了</td></tr>
         </tbody>
       </table>
       </div>
