@@ -69,7 +69,7 @@ struct Swift3Mangling {
     /// runtime name is in the older one to this day.
     func node(mangledAs mangledName: String) throws -> Node {
         do {
-            return try Self.currentNode(for: demangleAsNodeTransient(mangledName), spelledAs: mangledName)
+            return try Self.currentNode(for: Self.demangledNode(of: mangledName), spelledAs: mangledName)
         } catch {
             throw UnreadableRecordError(reason: "'\(mangledName)' cannot be demangled")
         }
@@ -94,8 +94,7 @@ struct Swift3Mangling {
 
     /// The declaration as a whole mangled name, prefix included, or `nil` for
     /// one without a spelling that is read as the same name again. A local
-    /// type's has the function around it, and the old tree of one with
-    /// parameters has no argument labels where Swift 5 looks for them.
+    /// type's has the function around it.
     static func mangledName(ofDeclaration declarationNode: Node) -> String? {
         guard let mangledName = declarationNode.declarationMangledName, isPlain(mangledName),
               let currentNode = try? demangleAsNodeTransient(mangledName).children.first,
@@ -106,7 +105,7 @@ struct Swift3Mangling {
 
     /// A control character in a damaged name would be taken for a symbolic
     /// reference.
-    private static func isPlain(_ mangledName: String) -> Bool {
+    static func isPlain(_ mangledName: String) -> Bool {
         !mangledName.isEmpty && mangledName.utf8.allSatisfy { $0 > 0x20 && $0 < 0x7F }
     }
 
@@ -122,6 +121,17 @@ struct Swift3Mangling {
     ///   Its name stays the one it has in Swift, the C one being unknown.
     /// - `SQ`, which became `Equatable`, is `ImplicitlyUnwrappedOptional` in
     ///   Swift 4.0.
+    /// - The labels of a function's arguments are in a list of their own, and
+    ///   not in its type; one with parameters and no labels has an empty list.
+    /// - A method of Swift 3 has a function type like any other.
+    /// - A subscript of Swift 4.0 is no variable called `subscript`.
+    /// - A variadic parameter has the type of its elements, not the array's.
+    /// - `AnyObject`, a protocol in Swift 3, is a constraint to classes.
+    /// - The argument of a generic specialization goes without the
+    ///   conformances Swift 3 has with it.
+    ///
+    /// Two differences stay, because the name says nothing of them: which of
+    /// the closures a function takes escape, and the names of C types.
     static func currentNode(for node: Node, spelledAs mangledName: String) -> Node {
         let isSwift4 = mangledName.hasPrefix(swift4Prefix) || mangledName.hasPrefix("_" + swift4Prefix)
         return CurrentSpellingRewriter(
@@ -141,51 +151,5 @@ struct Swift3Mangling {
             node = contextNode
         }
         return node.text == objcModule || node.text == cModule
-    }
-}
-
-private final class CurrentSpellingRewriter: Node.Rewriter {
-    static let equatableName = "Equatable"
-
-    /// Whether the mangling has a letter for `ImplicitlyUnwrappedOptional`
-    /// that is read as `Equatable` now.
-    private let hasImplicitlyUnwrappedOptional: Bool
-    private let hasEquatable: Bool
-
-    init(hasImplicitlyUnwrappedOptional: Bool, hasEquatable: Bool) {
-        self.hasImplicitlyUnwrappedOptional = hasImplicitlyUnwrappedOptional
-        self.hasEquatable = hasEquatable
-    }
-
-    /// The children have been visited before.
-    override func visit(_ node: Node) -> Node {
-        switch node.kind {
-        case .module where node.text == cModule:
-            return .createTransient(kind: .module, text: objcModule)
-        case .enum where Swift3Mangling.isImportedFromC(node):
-            return .createTransient(kind: .structure, children: Array(node.children))
-        case .protocol where hasImplicitlyUnwrappedOptional && !hasEquatable && Self.isEquatable(node):
-            return Self.implicitlyUnwrappedOptional
-        case .boundGenericProtocol where hasImplicitlyUnwrappedOptional:
-            // No protocol took arguments then.
-            guard let argumentList = node.children.at(1) else { return node }
-            return .createTransient(kind: .boundGenericEnum, children: [
-                .createTransient(kind: .type, child: Self.implicitlyUnwrappedOptional),
-                argumentList,
-            ])
-        default:
-            return node
-        }
-    }
-
-    private static func isEquatable(_ protocolNode: Node) -> Bool {
-        protocolNode.children.at(0)?.kind == .module && protocolNode.children.at(0)?.text == stdlibName && protocolNode.children.at(1)?.text == equatableName
-    }
-
-    private static var implicitlyUnwrappedOptional: Node {
-        .createTransient(kind: .enum, children: [
-            .createTransient(kind: .module, text: stdlibName),
-            .createTransient(kind: .identifier, text: "ImplicitlyUnwrappedOptional"),
-        ])
     }
 }

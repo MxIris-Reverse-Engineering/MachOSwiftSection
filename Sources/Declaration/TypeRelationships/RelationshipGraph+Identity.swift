@@ -1,6 +1,7 @@
-import Demangling
+@_spi(Internals) import Demangling
 import ObjCIndexing
 import OrderedCollections
+import SwiftInspection
 
 // One type can reach a graph in more than one form: a Swift class is also the
 // Objective-C class it is registered as, an Objective-C protocol has a copy in
@@ -119,16 +120,27 @@ extension RelationshipGraph {
     /// The symbols a standalone file can be bound to for another image's Swift
     /// class: that of its metadata, which is its class object, and that of its
     /// class stub, which stands in for the metadata of a class with a resilient
-    /// ancestor. A Swift 4.2 compiler begins the former with `$S`, and has no
-    /// stubs.
+    /// ancestor. A Swift 4.2 compiler begins the former with `$S`, a 4.0 one
+    /// with `_T0`, and neither has stubs.
+    ///
+    /// The `__TMC…` of Swift 3 is missing: it cannot be told from the name as
+    /// text. ``mangledName(ofClassSymbol:)`` knows it, so such a class is found
+    /// from its subclasses and categories, but does not list them.
     static func classSymbols(ofClassNamed mangledName: String) -> [String] {
-        ["_$s\(mangledName)N", "_$s\(mangledName)Ms", "_$S\(mangledName)N"]
+        ["_$s\(mangledName)N", "_$s\(mangledName)Ms", "_$S\(mangledName)N", "__T0\(mangledName)N"]
     }
 
     /// The mangled name inside one of ``classSymbols(ofClassNamed:)``. Taken out
     /// as text: it is what the Swift tables are keyed by, and a query demangles
     /// nothing.
+    ///
+    /// But for the symbols of Swift 3 and 4.0, which are rare: those spell some
+    /// names in another way, and are mangled anew.
     static func mangledName(ofClassSymbol symbol: String) -> String? {
+        if symbol.hasPrefix("__T") {
+            guard let classNode = NodeTypeNaming.swiftClassNode(fromRuntimeName: symbol) else { return nil }
+            return try? mangleAsString(Node.createTransient(kind: .type, child: classNode))
+        }
         // A runtime name can begin with the mangling prefix as well, though not
         // with the underscore of a symbol.
         guard symbol.hasPrefix("_"), symbol.isSwiftSymbol else { return nil }

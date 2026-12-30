@@ -14,7 +14,7 @@ struct ExportTrie {
         private static let stubAndResolverFlag: UInt64 = 0x10
 
         /// Without a terminator.
-        let name: [UInt8]
+        fileprivate(set) var name: [UInt8]
         let flags: UInt64
         /// Where the definition is, counted from the image's header; `nil`
         /// for what has no single place in the image: the export of another
@@ -108,6 +108,20 @@ struct ExportTrie {
         for index in exports.indices {
             guard let imageOffset = exports[index].imageOffset.flatMap(newImageOffset) else { continue }
             exports[index].imageOffset = imageOffset
+            isChanged = true
+        }
+    }
+
+    /// The names of the definitions that begin with `prefix`.
+    func definitionNames(withPrefix prefix: [UInt8]) -> [String] {
+        exports.filter { $0.imageOffset != nil && $0.name.starts(with: prefix) }.map { String(decoding: $0.name, as: UTF8.self) }
+    }
+
+    /// Gives every definition the name `newNames` has for its own.
+    mutating func rename(_ newNames: [String: String]) {
+        for index in exports.indices where exports[index].imageOffset != nil {
+            guard let newName = newNames[String(decoding: exports[index].name, as: UTF8.self)] else { continue }
+            exports[index].name = Array(newName.utf8)
             isChanged = true
         }
     }

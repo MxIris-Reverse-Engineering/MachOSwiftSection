@@ -128,6 +128,10 @@ struct SymbolTableRewriter {
 
     // MARK: - Asking
 
+    var imagePath: String {
+        image.machOFile.imagePath
+    }
+
     /// The symbols the image defines at the addresses, each name once.
     func symbols(at addresses: Set<UInt64>) -> [UInt64: [Symbol]] {
         var symbolsByAddress: [UInt64: [Symbol]] = [:]
@@ -199,6 +203,25 @@ struct SymbolTableRewriter {
                 exportTrie?.contents.add(symbol.name, at: symbol.address &- headerAddress)
             }
         }
+    }
+
+    /// Gives what the image defines other names. `newNames` is asked once, for
+    /// each name that begins with `prefix`, and says the new one of those that
+    /// are to have another.
+    ///
+    /// The two tables get the same. A name that means something of another
+    /// image, an import or a re-export, stays, and so does one that is there
+    /// for a debugger. Two symbols may end up with one name: then both have it
+    /// in the symbol table, and the first alone is exported by it.
+    mutating func rename(definitionsWithPrefix prefix: String, to newNames: ([String]) -> [String: String]) {
+        let prefixBytes = Array(prefix.utf8)
+        let symbolNames = symbolList?.contents.definitionNames(withPrefix: prefixBytes) ?? [:]
+        let exportNames = exportTrie?.contents.definitionNames(withPrefix: prefixBytes) ?? []
+        let oldNames = Set(symbolNames.values).union(exportNames)
+        guard !oldNames.isEmpty else { return }
+        let newNamesByOldName = newNames(Array(oldNames))
+        symbolList?.contents.rename(symbolNames.compactMapValues { newNamesByOldName[$0] })
+        exportTrie?.contents.rename(newNamesByOldName)
     }
 
     // MARK: - Writing
