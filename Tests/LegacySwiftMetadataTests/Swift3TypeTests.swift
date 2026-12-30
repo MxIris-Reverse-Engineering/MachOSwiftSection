@@ -290,15 +290,13 @@ struct Swift3TypeTests {
         let library = try UpgradedLibrary(LegacyMetadataFixture(
             swift3Library: "Swift3Symbols",
             release: release,
-            records: [
-                // The start of the section has a symbol of its own.
-                ".long 0",
-                Assembly.type(symbolName, kind: .structure, mangledName: release.spelling("V7Drawing5Point", "7Drawing5PointV")),
-            ]
+            records: [Assembly.type(symbolName, kind: .structure, mangledName: release.spelling("V7Drawing5Point", "7Drawing5PointV"))]
         ))
         #expect(try library.typeNames == ["Drawing.Point"])
         #expect(library.source.skippedRecords.isEmpty)
-        #expect(library.symbolNames(at: library.types[0].contextDescriptorWrapper.contextDescriptor.offset).count == 1)
+        // By its name: the index of what is at an address has no name of the
+        // time.
+        #expect(try library.machOFile.resolveOffset(at: library.machOFile.symbolAddress("_" + symbolName)) == library.types[0].contextDescriptorWrapper.contextDescriptor.offset)
     }
 
     @Test("A type found in every way is listed once")
