@@ -86,6 +86,22 @@ struct Swift4_2TypeTests {
         #expect(library.source.unrecordedFacts == [.everySwift4_2File, .fieldTypes])
     }
 
+    @Test("An enum that is not open to reflection, as an @objc one, is missing nothing: no compiler writes its cases")
+    func casesNoCompilerWrites() throws {
+        let library = try UpgradedLibrary(LegacyMetadataFixture(
+            swift4_2Library: "CasesNoCompilerWrites",
+            types: ["Match"],
+            records: [
+                Assembly.module("Module", name: "Drawing"),
+                Assembly.type("Match", kind: 18, name: "Match", parent: "Module", kindFlags: 0, layout: [".long 0", ".long 4"]),
+            ]
+        ))
+        guard case .enum(let match) = try library.type(named: "Drawing.Match") else { Issue.record("no enum"); return }
+        #expect(match.descriptor.numberOfEmptyCases == 4)
+        #expect(library.source.unrecordedFacts == .everySwift4_2File)
+        #expect(library.source.skippedRecords.isEmpty)
+    }
+
     @Test("Types in extensions and in anonymous contexts keep what they are declared in")
     func typesInOtherContexts() throws {
         let library = try UpgradedLibrary(LegacyMetadataFixture(
