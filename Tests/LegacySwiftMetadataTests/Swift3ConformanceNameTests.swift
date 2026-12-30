@@ -402,8 +402,8 @@ struct Swift3ConformancesOfFileTests {
         let interface = try await builder.printRoot().string
         for (header, member) in [
             ("extension Drawing.Box: Swift.Hashable {", "func first("),
-            ("extension __C.CMTime: Swift.Hashable {", "func first("),
-            ("extension __C.CMTime: Swift.Sequence {", "func second("),
+            ("extension CMTime: Swift.Hashable {", "func first("),
+            ("extension CMTime: Swift.Sequence {", "func second("),
             // Not `where A: Swift.Equatable, A: Swift.Comparable`. A function
             // has its constraints itself, wherever the source has them.
             ("extension Drawing.Box where A: Swift.Comparable {", "var largest:"),
