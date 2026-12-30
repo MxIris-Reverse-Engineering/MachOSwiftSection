@@ -313,7 +313,7 @@ let machOFile = try MachOSource.file(path: path, architecture: .x86_64).load().u
    - 依赖：无
    - 行为：5.x 的文件原样返回；没有 Swift 的文件代次为 `nil`；Swift 2.x、4.1、cache 里的旧镜像、非 x86_64 的旧文件各报对应的错误；转写结果的 UUID 与原文件不同；转写结果没有 `url`，路径与原文件相同
    - 验收：对 10.12.6、10.13.6、10.14.3、10.14.4、10.15.7 的 `libswiftCore` 打印代次 → 依次为 `v3_0`、`v3_0`、`v4_2`、`v5_0`、`v5_0`
-   - 证据：待验证
+   - 证据：已完成。`swift test --filter LegacySwiftMetadataTests`：Ultra 上 `ArchivedStandardLibraryLayoutTests` 的 5 个版本全部通过；其余 25 条在新 Mac 上退出码 0
 2. **4.2 的上下文与类型** —— `Emission/`、`Swift4_2/` 的类型部分
    - 依赖：步骤 1
    - 行为：结构体、枚举、类的名字、父上下文、字段、父类、方法表读得出；C 导入类型只出现一次；泛型参数与 `where` 子句正确，嵌套泛型的层级不错位；C typedef 印成类型别名
