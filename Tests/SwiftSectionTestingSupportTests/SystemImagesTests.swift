@@ -37,20 +37,29 @@ struct SystemImagesTests {
         #expect(machOFile.header.cpuType == .x86_64)
     }
 
-    @Test("An image with Swift 4.2 metadata is handed out rewritten, one with older metadata as it is")
-    func oldSwiftMetadata() throws {
+    @Test("An image with Swift 3.0 to 4.2 metadata is handed out rewritten", arguments: [
+        ("__TEXT,__swift4_types", 6),
+        ("__TEXT,__swift2_types", 5),
+        ("__TEXT,__swift2_types", 4),
+    ] as [(String, UInt8)])
+    func oldSwiftMetadata(sectionName: String, compilerABIVersion: UInt8) throws {
         let root = try LegacySystemRoot()
-        let frameworksPath = "/System/Library/PrivateFrameworks"
-        try root.install(LegacyMetadataFixture(name: "Rewritten", sectionName: "__TEXT,__swift4_types", compilerABIVersion: 6), at: "\(frameworksPath)/Rewritten.framework/Rewritten")
-        let olderURL = try root.install(LegacyMetadataFixture(name: "Older", sectionName: "__TEXT,__swift2_types", compilerABIVersion: 4), at: "\(frameworksPath)/Older.framework/Older")
+        try root.install(LegacyMetadataFixture(name: "Rewritten", sectionName: sectionName, compilerABIVersion: compilerABIVersion), at: "/System/Library/PrivateFrameworks/Rewritten.framework/Rewritten")
         let images = try ExtractedSystemRoot(path: root.path, versionLabel: "10.14").openImages()
+        let image = try #require(try images.machOFile(named: "Rewritten", installedIn: .macOS))
+        #expect(image.sections64.contains { $0.sectionName == "__swift5_types" })
+        #expect(image.url == nil)
+    }
 
-        let rewrittenImage = try #require(try images.machOFile(named: "Rewritten", installedIn: .macOS))
-        #expect(rewrittenImage.sections64.contains { $0.sectionName == "__swift5_types" })
-        #expect(rewrittenImage.url == nil)
-        let olderImage = try #require(try images.machOFile(named: "Older", installedIn: .macOS))
-        #expect(olderImage.sections64.contains { $0.sectionName == "__swift2_types" })
-        #expect(olderImage.url == olderURL)
+    /// Its Objective-C side can be read all the same.
+    @Test("An image whose Swift metadata cannot be rewritten is handed out as it is")
+    func unsupportedSwiftMetadata() throws {
+        let root = try LegacySystemRoot()
+        let url = try root.install(LegacyMetadataFixture(name: "Older", sectionName: "__TEXT,__swift2_types", compilerABIVersion: 3), at: "/System/Library/PrivateFrameworks/Older.framework/Older")
+        let images = try ExtractedSystemRoot(path: root.path, versionLabel: "10.14").openImages()
+        let image = try #require(try images.machOFile(named: "Older", installedIn: .macOS))
+        #expect(image.sections64.contains { $0.sectionName == "__swift2_types" })
+        #expect(image.url == url)
     }
 
     @Test("A system that is not there cannot be opened")

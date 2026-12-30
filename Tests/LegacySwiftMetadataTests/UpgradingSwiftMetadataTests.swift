@@ -84,6 +84,12 @@ struct UpgradingSwiftMetadataTests {
         #expect(try otherArchitecture.upgradingSwiftMetadata() === otherArchitecture)
         let olderCompiler = try Self.libraryWithoutSections(named: "OlderWithoutSections", function: "_TF7Drawing4drawFSiT_", compilerABIVersion: 3)
         #expect(try olderCompiler.upgradingSwiftMetadata() === olderCompiler)
+        // Cut off before its end, which fails a file with a Swift section.
+        let wholeLibrary = try Self.libraryWithoutSections(named: "TruncatedWithoutSections", function: "_TF7Drawing4drawFSiT_", compilerABIVersion: 4)
+        let truncatedLibrary = try MachOFile(url: CompiledFixtureCopies.patchedCopy(of: #require(wholeLibrary.url)) { contents, _ in
+            contents.removeLast(16)
+        })
+        #expect(try truncatedLibrary.upgradingSwiftMetadata() === truncatedLibrary)
     }
 
     @Test("A file cut off before its end is reported as damaged")

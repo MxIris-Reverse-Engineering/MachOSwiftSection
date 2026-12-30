@@ -1,7 +1,7 @@
 # `LegacyImage`
 
 > 类型参考文档（type reference），属于 [LegacySwiftMetadata 模块](../LegacySwiftMetadata.md)，随代码维护。读者：维护者。
-> 文件：`Sources/ABI/LegacySwiftMetadata/Image/`（`LegacyImage.swift`、`LegacyImage+References.swift`、`LegacyImage+ClassMetadata.swift`、`LegacyImage+Opening.swift`、`LegacyImageError.swift`、`RecordFields.swift`）；配套 `LegacyDependencyProvider.swift` 与 `Symbols/`（`SymbolTableRewriter.swift`、`SymbolList.swift`、`ExportTrie.swift`）。
+> 文件：`Sources/ABI/LegacySwiftMetadata/Image/`（`LegacyImage.swift`、`LegacyImage+References.swift`、`LegacyImage+ClassMetadata.swift`、`LegacyImage+Opening.swift`、`LegacyImageError.swift`、`RecordFields.swift`、`RecordedFieldDescriptor.swift`）；配套 `LegacyDependencyProvider.swift` 与 `Symbols/`（`SymbolTableRewriter.swift`、`SymbolList.swift`、`ExportTrie.swift`）。
 
 ## 它是什么
 

@@ -144,8 +144,9 @@ extension MachOFile {
     /// As ``upgradingSwiftMetadata()``, asking `dependencies` for what other
     /// images' records say.
     func upgradingSwiftMetadata(dependencies: any LegacyDependencyProvider) throws -> MachOFile {
-        guard upgradedSwiftMetadataSource == nil,
-              let layoutVersion = try swiftMetadataLayoutVersion ?? SwiftMetadataLayoutVersion.forSymbolsWithoutMetadata(in: self), layoutVersion != .v5_0
+        guard upgradedSwiftMetadataSource == nil else { return self }
+        let recordedLayoutVersion = try swiftMetadataLayoutVersion
+        guard let layoutVersion = recordedLayoutVersion ?? SwiftMetadataLayoutVersion.forSymbolsWithoutMetadata(in: self), layoutVersion != .v5_0
         else {
             return self
         }
@@ -175,6 +176,9 @@ extension MachOFile {
             )
             return upgradedFile
         } catch let error as LegacyImageError {
+            // A file without metadata does not say that it has symbols to
+            // rename, so it is no error that they cannot be.
+            guard recordedLayoutVersion != nil else { return self }
             throw error.upgradeError
         }
     }

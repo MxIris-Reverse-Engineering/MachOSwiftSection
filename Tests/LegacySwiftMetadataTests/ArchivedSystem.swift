@@ -11,7 +11,7 @@ import Testing
 /// A type apart from the suites: a `@Suite` whose condition names the suite
 /// itself does not compile.
 struct ArchivedSystem {
-    static let isArchiveAvailable = ["10.12.6", "10.13.6", "10.14.3", "10.14.4", "10.15.7"].contains { version in
+    static let isArchiveAvailable = ["10.12.6", "10.13.6", "10.14.3", "10.14.4", "10.15.7"].allSatisfy { version in
         FileManager.default.fileExists(atPath: ArchivedSystem(version: version).rootPath)
     }
 

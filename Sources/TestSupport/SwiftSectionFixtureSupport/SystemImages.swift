@@ -68,10 +68,9 @@ extension FullDyldCache: SystemImages {
 /// Until macOS 11 the frameworks were files on disk besides their copies in
 /// the cache, and these files are what the archive keeps of those systems.
 ///
-/// An image with metadata of Swift 4.2, as macOS 10.14 to 10.14.3 have, is
-/// handed out as the rewritten copy the Swift commands read. One of Swift 3.0
-/// to 4.0 is handed out as it is, without anything a reader of the current
-/// layout finds, until its records are rewritten as well.
+/// An image with metadata from before Swift 5.0, as macOS 10.12 to 10.14.3
+/// have, is handed out as the rewritten copy the Swift commands read, and one
+/// that cannot be rewritten as it is.
 package struct ExtractedSystemRoot: SystemImagesSource, SystemImages {
     /// The directory standing for `/`.
     package let path: String

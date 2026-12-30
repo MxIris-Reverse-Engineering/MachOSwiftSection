@@ -1681,3 +1681,15 @@
 - **为什么不修**：写出 5.x 的扩展上下文要知道被扩展类型有几个泛型参数，旧文件里只有声明它的镜像知道。10.12.6 与 10.13.6 的系统镜像里没有这种类型。
 - **已写明的地方**：[LegacySwiftMetadata.md](Modules/LegacySwiftMetadata.md)「已知的不足」。
 - **复审条件**：有真实文件受影响时。被扩展类型在本镜像有遵循的，`Swift3KnownConformances` 已经知道它的签名；标准库那几个可以照约束表的办法列出参数个数。
+
+---
+
+## A139 — 绑定信息里有不认识的特殊库序号时，进程在 MachOKit 里终止（2026-12-31 legacy-swift-metadata 自审第 2 轮 R2A-2，**不在本库修**）
+
+- **裁决**：不在本库修，等 MachOKit 发版后抬高依赖下限。
+- **发现**：旧式绑定信息（`LC_DYLD_INFO`）的操作码位置出现 0x31–0x3C 时，MachOKit 0.57.100 的 `BindOperation.readNext` 直接 `fatalError`；转写旧文件会读绑定信息（`LegacyImage+References.swift`），所以也会走到。
+- **复现 / 是否误报**：代码路径属实，只有坏文件才有这种字节，没有实跑。
+- **与基线对比**：基线上也有：读 5.x 的旧式绑定信息走同一个读取器。
+- **为什么不修**：上游已改成读到这里就结束，在它的 `next` 上，还没发版；在本库先查一遍等于重写那个读取器。
+- **已写明的地方**：[LegacySwiftMetadata.md](Modules/LegacySwiftMetadata.md)「已知的不足」。
+- **复审条件**：MachOKit 发版时，抬高 `Package.swift` 的下限并删掉那条已知不足。

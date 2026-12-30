@@ -25,7 +25,7 @@ protocol InspectionDumpTests {}
 /// and indexing it anyway only logs extraction failures.
 enum MetadataLanguage: Sendable {
     /// Swift metadata in the layout of Swift 5, which is what a system hands
-    /// out where it can: `ExtractedSystemRoot` rewrites that of Swift 4.2.
+    /// out where it can: `ExtractedSystemRoot` rewrites an older one.
     /// AppKit kept its Swift API in `libswiftAppKit.dylib` until macOS 14, so
     /// a Swift axis of AppKit reaching further back starts at 14.0.
     case swift

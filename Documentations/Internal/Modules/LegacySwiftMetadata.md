@@ -33,7 +33,7 @@ LegacySwiftMetadata 让本库读得了 Swift 5.0 之前的编译器写的文件�
 
 - **3.0 与 4.0 是同一套布局**：类型、协议、遵循三种记录的字段完全相同。4.0 多了反射用的 `__swift3_*` section，名字的写法也不同（`_T` 与 `_T0`），所以转写时另有一个 `Swift3Mangling.Grammar` 区分两者。
 - **认不出就报错，不猜**：有旧 section 而没有版本字节、或字节对不上，抛 `undeterminedLayout`。`swiftMetadataLayoutVersion` 为 `nil` 只有一个意思：文件里没有 Swift 元数据。
-- **没有任何 Swift section 的文件也可能要转写**：只有函数和常量的库（10.12.6 的 Dispatch、IOKit 等，10.13.6 的 GLKit、XPC 等）没有 section 可认，但符号仍是旧名字，读的一侧认不出，会显示成空的。`SwiftMetadataLayoutVersion.forSymbolsWithoutMetadata(in:)` 凭版本字节 4、5 把它们也交给 3.0–4.0 的转写，只为改符号名。不能转写的（别的架构、cache 里的镜像）照旧原样返回、不报错，因为文件里没有东西说明它有旧符号。
+- **没有任何 Swift section 的文件也可能要转写**：只有函数和常量的库（10.12.6 的 Dispatch、IOKit 等，10.13.6 的 GLKit、XPC 等）没有 section 可认，但符号仍是旧名字，读的一侧认不出，会显示成空的。`SwiftMetadataLayoutVersion.forSymbolsWithoutMetadata(in:)` 凭版本字节 4、5 把它们也交给 3.0–4.0 的转写，只为改符号名。不能转写的（别的架构、cache 里的镜像、结构坏了的文件）照旧原样返回、不报错，因为文件里没有东西说明它有旧符号。
 
 ## 转写的三段
 
@@ -147,6 +147,7 @@ LegacySwiftMetadata 让本库读得了 Swift 5.0 之前的编译器写的文件�
 **健壮性**
 
 - **坏文件里许多符号共用一段极长的名字时，读符号名没有总量上限。** 正常的字符串表每个名字写一次；坏文件可以让大量符号的名字从同一段兆字节长的字符串的不同位置开始。改名那一步（`SymbolList.definitionNames(withPrefix:)`）有上限，按地址与按前缀取符号的两处只对相同的起点去重。后果是慢、占内存，不会读越界。
+- **绑定信息里有一个不认识的特殊库序号时，进程会在 MachOKit 里终止。** 5.x 的旧式绑定信息也一样；MachOKit 已修，等它发版后抬高依赖下限。
 - **特制的 3.x 文件用嵌套几万层的旧名字，可能让栈溢出。** swift-demangling 读 `_T` 开头的旧名字是递归的，没有深度上限，要在上游修。正常编译出的名字不会这样。
 
 **看着像缺陷，其实是文件如此**
