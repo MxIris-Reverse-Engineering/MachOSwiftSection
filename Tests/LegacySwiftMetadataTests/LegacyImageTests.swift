@@ -193,6 +193,22 @@ struct LegacyImageTests {
 
     // MARK: - Sections
 
+    /// What a rewrite can name depends on the images it was given, so one file
+    /// can have several copies. Caches know a file by its path and UUID.
+    @Test("Copies of one file share a UUID only when they are the same")
+    func identityFollowsContents() throws {
+        let machOFile = try Self.machOFile()
+        func copy(appending bytes: [UInt8]) throws -> MachOFile {
+            let image = try LegacyImage(machOFile)
+            _ = try image.append(bytes)
+            return try image.makeMachOFile()
+        }
+        let firstCopy = try copy(appending: [1])
+        #expect(try firstCopy.identifier == copy(appending: [1]).identifier)
+        #expect(try firstCopy.identifier != copy(appending: [2]).identifier)
+        #expect(firstCopy.identifier != machOFile.identifier)
+    }
+
     @Test("A renamed and moved section is there once the file is open")
     func changedSectionsAreVisible() throws {
         let image = try LegacyImage(Self.machOFile())
