@@ -448,6 +448,17 @@ struct EvolutionMarkingTests {
         #expect(!EvolutionMarking.legendLines(for: ABIEvolution(versions: versionAxis)).string.contains("local Swift symbols"))
     }
 
+    /// One line per set of facts, with the versions it is about (evolution
+    /// proposal `legacy-swift-metadata`); a fact no comparison goes by names
+    /// no version.
+    @Test func legendNamesTheVersionsThatDoNotRecordFacts() {
+        let evolution = ABIEvolution(versions: versionAxis, unrecordedFactsByVersion: [.genericRequirements, [.genericRequirements, .superclasses], .protocolConstraints])
+        let lines = EvolutionMarking.legendLines(for: evolution).string.components(separatedBy: "\n")
+        #expect(lines.dropFirst(2) == [
+            "// The Swift metadata of 1.0–2.0 does not record the where clauses of generic types, so what these would show cannot be seen there: ◌ not observable, ◍ not observable but present in the versions on both sides (inferred).",
+        ])
+    }
+
     @Test func warningsAreNilWithoutDiagnostics() {
         #expect(EvolutionMarking.warningsLines(for: ABIEvolution(versions: versionAxis)) == nil)
     }

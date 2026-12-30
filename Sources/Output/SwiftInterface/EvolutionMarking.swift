@@ -268,7 +268,8 @@ enum EvolutionMarking {
     /// versions holding it (evolution proposal `image-group-evolution`). When
     /// some version carries no local Swift symbols, a line names those
     /// versions and the two glyphs their positions read (evolution proposal
-    /// `evolution-unobservable-presence`). With availability attributes
+    /// `evolution-unobservable-presence`), and another each set of facts the
+    /// metadata of some versions does not record. With availability attributes
     /// enabled, a last line states their semantic resolution once, so no
     /// attribute in the body overclaims.
     static func legendLines(for evolution: ABIEvolution, availabilityAnnotationPlatform: String? = nil) -> SemanticString {
@@ -300,6 +301,15 @@ enum EvolutionMarking {
             result.append("\n", type: .standard)
             result.append(
                 "// \(labels) \(isSingleVersion ? "carries" : "carry") no local Swift symbols, so \(isSingleVersion ? "its" : "their") non-exported declarations cannot be seen: ◌ not observable, ◍ not observable but present in the versions on both sides (inferred).",
+                type: .comment
+            )
+        }
+        // What a version from before Swift 5.0 does not record (evolution
+        // proposal `legacy-swift-metadata`) reads the same two glyphs.
+        for phrase in evolution.unrecordedFactsPhrases {
+            result.append("\n", type: .standard)
+            result.append(
+                "// The Swift metadata of \(phrase.versionLabels) does not record \(phrase.missingFacts), so what these would show cannot be seen there: ◌ not observable, ◍ not observable but present in the versions on both sides (inferred).",
                 type: .comment
             )
         }

@@ -48,17 +48,21 @@ struct SwiftEvolutionInterfaceRenderer: InterfaceUnionEmitting {
     /// disables availability attributes entirely (the default — output is
     /// byte-identical to the pre-attribute renderer).
     private let availabilityAnnotationPlatform: String?
+    /// What the evolution's containers were matched by.
+    private let keyAlignment: ContainerKeyAlignment?
 
     init(
         versions: [any InterfaceVersionRendering],
         annotations: EvolutionAnnotationIndex,
         versionDescriptors: [ABIVersionDescriptor],
-        availabilityAnnotationPlatform: String?
+        availabilityAnnotationPlatform: String?,
+        keyAlignment: ContainerKeyAlignment? = nil
     ) {
         self.versions = versions
         self.annotations = annotations
         self.versionDescriptors = versionDescriptors
         self.availabilityAnnotationPlatform = availabilityAnnotationPlatform
+        self.keyAlignment = keyAlignment
     }
 
     /// The full classified stream: the outer array is the top-level
@@ -66,7 +70,7 @@ struct SwiftEvolutionInterfaceRenderer: InterfaceUnionEmitting {
     /// extensions), each inner array one block's lines. Empty blocks are
     /// dropped.
     func annotatedBlocks() async -> [[EvolutionLine]] {
-        await InterfaceUnionWalker(versions: versions, strategy: self).blocks()
+        await InterfaceUnionWalker(versions: versions, strategy: self, keyAlignment: keyAlignment).blocks()
     }
 
     // MARK: - InterfaceUnionEmitting

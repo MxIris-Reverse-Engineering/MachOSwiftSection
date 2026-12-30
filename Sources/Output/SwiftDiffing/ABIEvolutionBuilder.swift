@@ -30,8 +30,10 @@ public struct ABIEvolutionBuilder: Sendable {
     /// explicit version axis.
     public func evolution(of snapshots: [ABISnapshot], versions: [ABIVersionDescriptor]) throws -> ABIEvolution {
         try Self.validate(versionCount: snapshots.count, descriptorCount: versions.count)
+        let keyAlignment = ContainerKeyAlignment(of: snapshots.map { [$0] })
         return evolution(
-            of: snapshots,
+            of: snapshots.enumerated().map { versionIndex, snapshot in keyAlignment.aligned(snapshot, inVersionAt: versionIndex) },
+            keyAlignment: keyAlignment,
             versions: versions,
             keyCollisionsByVersion: snapshots.map { $0.keyCollisions() },
             imageGroups: nil
@@ -50,9 +52,15 @@ public struct ABIEvolutionBuilder: Sendable {
     /// `imageNames`. An empty group is a version holding nothing.
     public func evolution(ofImageGroups imageGroups: [[ABIImageSnapshot]], versions: [ABIVersionDescriptor]) throws -> ABIEvolution {
         try Self.validate(versionCount: imageGroups.count, descriptorCount: versions.count)
-        let mergedGroups = imageGroups.map(MergedImageGroup.init)
+        let keyAlignment = ContainerKeyAlignment(of: imageGroups.map { $0.map(\.snapshot) })
+        let mergedGroups = imageGroups.enumerated().map { versionIndex, images in
+            MergedImageGroup(images.map { image in
+                ABIImageSnapshot(imageName: image.imageName, snapshot: keyAlignment.aligned(image.snapshot, inVersionAt: versionIndex))
+            })
+        }
         return evolution(
             of: mergedGroups.map(\.snapshot),
+            keyAlignment: keyAlignment,
             versions: zip(versions, mergedGroups).map { version, mergedGroup in
                 ABIVersionDescriptor(label: version.label, provenance: version.provenance, imageNames: mergedGroup.imageNames)
             },
@@ -70,44 +78,48 @@ public struct ABIEvolutionBuilder: Sendable {
         }
     }
 
-    /// The matrix over validated input. `imageGroups`, one per version, says
-    /// which images hold what when the versions are groups of images.
+    /// The matrix over validated input, whose keys `keyAlignment` aligned.
+    /// `imageGroups`, one per version, says which images hold what when the
+    /// versions are groups of images.
     private func evolution(
         of snapshots: [ABISnapshot],
+        keyAlignment: ContainerKeyAlignment,
         versions: [ABIVersionDescriptor],
         keyCollisionsByVersion: [[ABIKeyCollision]],
         imageGroups: [MergedImageGroup]?
     ) -> ABIEvolution {
         let remangleFallbacksByVersion = snapshots.map { $0.remangleFallbacks() }
-        let hidesNonExportedMembers = snapshots.map { !$0.hasLocalSwiftSymbols }
-        let versionIndicesWithoutLocalSwiftSymbols = hidesNonExportedMembers.indices.filter { hidesNonExportedMembers[$0] }
+        let versionIndicesWithoutLocalSwiftSymbols = snapshots.indices.filter { !snapshots[$0].hasLocalSwiftSymbols }
+        let unrecordedFactsByVersion = snapshots.map(\.unrecordedFacts)
+        let visibility = ContainerVisibility(of: snapshots, keyAlignment: keyAlignment)
         // Globals have no container: every version can hold them.
         let everyVersionPresent = [PresenceObservation](repeating: .present, count: snapshots.count)
         return ABIEvolution(
             versions: versions,
-            types: containerLineages(snapshots.map(\.types), hidesNonExportedMembers, imageGroups?.map(\.types)),
-            protocols: containerLineages(snapshots.map(\.protocols), hidesNonExportedMembers, imageGroups?.map(\.protocols)),
-            typeExtensions: containerLineages(snapshots.map(\.typeExtensions), hidesNonExportedMembers, imageGroups?.map(\.typeExtensions)),
-            protocolExtensions: containerLineages(snapshots.map(\.protocolExtensions), hidesNonExportedMembers, imageGroups?.map(\.protocolExtensions)),
-            typeAliasExtensions: containerLineages(snapshots.map(\.typeAliasExtensions), hidesNonExportedMembers, imageGroups?.map(\.typeAliasExtensions)),
-            conformanceExtensions: containerLineages(snapshots.map(\.conformanceExtensions), hidesNonExportedMembers, imageGroups?.map(\.conformanceExtensions)),
+            types: containerLineages(snapshots.map(\.types), visibility, imageGroups?.map(\.types)),
+            protocols: containerLineages(snapshots.map(\.protocols), visibility, imageGroups?.map(\.protocols)),
+            typeExtensions: containerLineages(snapshots.map(\.typeExtensions), visibility, imageGroups?.map(\.typeExtensions)),
+            protocolExtensions: containerLineages(snapshots.map(\.protocolExtensions), visibility, imageGroups?.map(\.protocolExtensions)),
+            typeAliasExtensions: containerLineages(snapshots.map(\.typeAliasExtensions), visibility, imageGroups?.map(\.typeAliasExtensions)),
+            conformanceExtensions: containerLineages(snapshots.map(\.conformanceExtensions), visibility, imageGroups?.map(\.conformanceExtensions)),
             globalVariables: memberLineages(
                 perVersionMembers: snapshots.map(\.globalVariables),
                 containerObservations: everyVersionPresent,
-                hidesNonExportedMembers,
+                visibility.ofMembers(),
                 perVersionImageNames: imageGroups?.map(\.globalVariableImageNames),
                 containerImageNames: nil
             ),
             globalFunctions: memberLineages(
                 perVersionMembers: snapshots.map(\.globalFunctions),
                 containerObservations: everyVersionPresent,
-                hidesNonExportedMembers,
+                visibility.ofMembers(),
                 perVersionImageNames: imageGroups?.map(\.globalFunctionImageNames),
                 containerImageNames: nil
             ),
             keyCollisionsByVersion: keyCollisionsByVersion.allSatisfy(\.isEmpty) ? nil : keyCollisionsByVersion,
             remangleFallbacksByVersion: remangleFallbacksByVersion.allSatisfy(\.isEmpty) ? nil : remangleFallbacksByVersion,
-            versionIndicesWithoutLocalSwiftSymbols: versionIndicesWithoutLocalSwiftSymbols.isEmpty ? nil : versionIndicesWithoutLocalSwiftSymbols
+            versionIndicesWithoutLocalSwiftSymbols: versionIndicesWithoutLocalSwiftSymbols.isEmpty ? nil : versionIndicesWithoutLocalSwiftSymbols,
+            unrecordedFactsByVersion: unrecordedFactsByVersion.allSatisfy(\.isEmpty) ? nil : unrecordedFactsByVersion
         )
     }
 
@@ -115,13 +127,13 @@ public struct ABIEvolutionBuilder: Sendable {
 
     /// One container bucket (types, protocols, or an extension bucket) across
     /// all versions: `perVersionContainers[i]` is that bucket in version `i`.
-    /// `hidesNonExportedMembers[i]` says version `i`'s image carries no local
-    /// Swift symbols (see `UnobservablePresence.swift`). `perVersionImages`,
-    /// when the versions are groups of images, says which images hold the
-    /// bucket's containers and members in each version.
+    /// `visibility` says what each version could not show (see
+    /// `UnobservablePresence.swift`). `perVersionImages`, when the versions are
+    /// groups of images, says which images hold the bucket's containers and
+    /// members in each version.
     private func containerLineages(
         _ perVersionContainers: [[ContainerSnapshot]],
-        _ hidesNonExportedMembers: [Bool],
+        _ visibility: ContainerVisibility,
         _ perVersionImages: [BucketImageAttribution]?
     ) -> [ContainerLineage] {
         let keyedPerVersion = perVersionContainers.map { keyedFirstWins($0, by: \.key) }
@@ -132,8 +144,10 @@ public struct ABIEvolutionBuilder: Sendable {
             let perVersion = keyedPerVersion.map { $0[containerKey] }
             let observations = PresenceObservation.observations(
                 of: perVersion,
-                hidesNonExportedMembers: hidesNonExportedMembers,
-                needsLocalSymbolsToBeSeen: \.needsLocalSymbolsToBeSeen
+                hidesSomething: { visibility.hidesContainers(inVersionAt: $0) },
+                concealment: { container, neighbourIndex, versionIndex in
+                    visibility.concealment(of: container, inVersionAt: neighbourIndex, fromVersionAt: versionIndex)
+                }
             )
             let resolution = PresenceResolution(observations)
             let containerEvents = resolution.presenceEvents()
@@ -141,13 +155,16 @@ public struct ABIEvolutionBuilder: Sendable {
             let members = memberLineages(
                 perVersionMembers: perVersion.map { $0?.members },
                 containerObservations: observations,
-                hidesNonExportedMembers,
+                visibility.ofMembers(in: perVersion),
                 perVersionImageNames: perVersionImages?.map { $0.memberImageNames[containerKey] ?? [:] },
                 containerImageNames: containerImageNames
             )
             let presenceStates = resolution.presenceStatesIfAnyUnobserved
             let imageMoves = containerImageNames.map { ImageMove.moves(observations: observations, imageNames: $0) } ?? []
-            guard !containerEvents.isEmpty || !members.isEmpty || presenceStates != nil || !imageMoves.isEmpty else { continue }
+            // An extension unseen only because its type is leaves the telling
+            // to the type's lineage.
+            let isUnseenOnItsOwn = observations.contains { $0.isHidden && $0 != .hidden(.extendsConcealedType) }
+            guard !containerEvents.isEmpty || !members.isEmpty || isUnseenOnItsOwn || !imageMoves.isEmpty else { continue }
             // Name/kind from the latest appearance, so a report shows the most
             // recent spelling of the container.
             let latest = perVersion.reversed().compactMap { $0 }.first!
@@ -175,7 +192,8 @@ public struct ABIEvolutionBuilder: Sendable {
     /// appearance/disappearance is the container's own event, and enumerating
     /// members across the gap would diverge from the two-sided differ (which
     /// leaves an added/removed container's `memberChanges` empty). A member
-    /// cannot be seen where its container cannot.
+    /// cannot be seen where its container cannot. `visibilities[i]` says what
+    /// version `i` could not show of the container's members.
     ///
     /// When the versions are groups of images, `perVersionImageNames[i]`
     /// maps each member identity to the images holding it in version `i`,
@@ -185,7 +203,7 @@ public struct ABIEvolutionBuilder: Sendable {
     private func memberLineages(
         perVersionMembers: [[MemberRecord]?],
         containerObservations: [PresenceObservation],
-        _ hidesNonExportedMembers: [Bool],
+        _ visibilities: [MemberVisibility],
         perVersionImageNames: [[ABIKey: [String]]]? = nil,
         containerImageNames: [[String]?]? = nil
     ) -> [MemberLineage] {
@@ -200,14 +218,14 @@ public struct ABIEvolutionBuilder: Sendable {
             let perVersion = keyedPerVersion.map { $0?[memberKey] }
             let memberObservations = PresenceObservation.observations(
                 of: perVersion,
-                hidesNonExportedMembers: hidesNonExportedMembers,
-                needsLocalSymbolsToBeSeen: \.needsLocalSymbolsToBeSeen
+                hidesSomething: { visibilities[$0].hidesSomething },
+                concealment: { record, _, versionIndex in visibilities[versionIndex].concealment(of: record) }
             )
             let observations = (0 ..< versionCount).map { versionIndex -> PresenceObservation in
                 switch containerObservations[versionIndex] {
                 case .present: memberObservations[versionIndex]
                 case .absent: .absent
-                case .hidden: .hidden
+                case .hidden(let reason): .hidden(reason)
                 }
             }
             let resolution = PresenceResolution(observations)
@@ -215,7 +233,7 @@ public struct ABIEvolutionBuilder: Sendable {
             var events: [LineageEvent] = []
             for versionIndex in 1 ..< versionCount {
                 guard containerObservations[versionIndex - 1] == .present, containerObservations[versionIndex] == .present,
-                      observations[versionIndex - 1] != .hidden, observations[versionIndex] != .hidden
+                      !observations[versionIndex - 1].isHidden, !observations[versionIndex].isHidden
                 else { continue }
                 if let event = Self.memberEvent(old: perVersion[versionIndex - 1], new: perVersion[versionIndex], at: versionIndex, earliestVersionIndex: nil) {
                     events.append(event)
@@ -233,6 +251,10 @@ public struct ABIEvolutionBuilder: Sendable {
                 ) {
                     events.append(event)
                 }
+            }
+            for event in Self.typeChangeEvents(perVersion: perVersion, observations: observations)
+                where !events.contains(where: { $0.versionIndex == event.versionIndex }) {
+                events.append(event)
             }
             events.sort { $0.versionIndex < $1.versionIndex }
 
@@ -294,7 +316,7 @@ public struct ABIEvolutionBuilder: Sendable {
                 compatibilityOverride: MemberRecord.compatibilityOverride(old: oldRecord, new: nil),
                 earliestVersionIndex: earliestVersionIndex
             )
-        case (let oldRecord?, let newRecord?) where oldRecord.payloadKey != newRecord.payloadKey:
+        case (let oldRecord?, let newRecord?) where MemberRecord.isChange(from: oldRecord, to: newRecord):
             return LineageEvent(
                 versionIndex: versionIndex,
                 status: .modified,
@@ -306,6 +328,44 @@ public struct ABIEvolutionBuilder: Sendable {
         default:
             return nil
         }
+    }
+
+    /// The changes of a member's type across versions that have the member
+    /// and do not record its type: no two neighbours tell such a change, only
+    /// the versions around the span do. Placed as a change across versions
+    /// that cannot show the member is.
+    private static func typeChangeEvents(perVersion: [MemberRecord?], observations: [PresenceObservation]) -> [LineageEvent] {
+        guard perVersion.contains(where: { $0?.hasUnrecordedType == true }) else { return [] }
+        var events: [LineageEvent] = []
+        var lastTyped: (versionIndex: Int, record: MemberRecord)?
+        var hasPassedUnrecordedType = false
+        for (versionIndex, observation) in observations.enumerated() {
+            switch observation {
+            case .hidden:
+                continue
+            case .absent:
+                lastTyped = nil
+                hasPassedUnrecordedType = false
+            case .present:
+                guard let record = perVersion[versionIndex] else { continue }
+                if record.hasUnrecordedType == true {
+                    hasPassedUnrecordedType = true
+                    continue
+                }
+                if hasPassedUnrecordedType, let lastTyped, MemberRecord.isTypeChange(from: lastTyped.record, to: record) {
+                    events.append(LineageEvent(
+                        versionIndex: versionIndex,
+                        status: .modified,
+                        oldSignature: lastTyped.record.signature,
+                        newSignature: record.signature,
+                        earliestVersionIndex: lastTyped.versionIndex + 1
+                    ))
+                }
+                lastTyped = (versionIndex, record)
+                hasPassedUnrecordedType = false
+            }
+        }
+        return events
     }
 
     /// The union of every version's keys, in stable sorted order.

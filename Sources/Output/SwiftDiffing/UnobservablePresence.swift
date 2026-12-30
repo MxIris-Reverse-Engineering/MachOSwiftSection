@@ -1,16 +1,22 @@
-/// What a version whose image carries no local Swift symbols cannot show, and
-/// how the versions around such a span decide what is inferred inside it
-/// (evolution proposal `evolution-unobservable-presence`). The evolution
-/// builder and the two-sided differ share these rules, so for two versions
-/// the two cannot disagree.
+/// What a version cannot show, and how the versions around such a span decide
+/// what is inferred inside it (evolution proposals
+/// `evolution-unobservable-presence` and `legacy-swift-metadata`). The
+/// evolution builder and the two-sided differ share these rules, so for two
+/// versions the two cannot disagree.
 ///
-/// Such an image keeps only its exported Swift names — SwiftUI in the macOS
-/// 13.0–14.8 dyld shared caches is the motivating case — so a member that
-/// only a non-exported symbol evidences has no name there, whether or not it
-/// exists. What its metadata records (types, protocols, conformances, stored
-/// fields, enum cases, associated types and witnesses, stripped requirement
-/// slots) and what it exports stays visible, and their absence stays an
-/// observation.
+/// Two things keep a declaration out of a version that may well have it:
+///
+/// - The image carries no local Swift symbols. It keeps only its exported
+///   Swift names — SwiftUI in the macOS 13.0–14.8 dyld shared caches is the
+///   motivating case — so a member that only a non-exported symbol evidences
+///   has no name there. What its metadata records (types, protocols,
+///   conformances, stored fields, enum cases, associated types and witnesses,
+///   stripped requirement slots) and what it exports stays visible, and their
+///   absence stays an observation.
+/// - The metadata is in a layout from before Swift 5.0, which has no place for
+///   some facts (``ABIUnrecordedFacts``). `MemberVisibility` says which
+///   members that costs a container, `ContainerVisibility` which containers it
+///   costs a version.
 
 extension MemberRecord {
     /// Whether an image without local Swift symbols could not show this
@@ -35,28 +41,126 @@ extension ContainerSnapshot {
     }
 }
 
+// MARK: - What a version can show
+
+/// Why a version that may have a declaration does not show it.
+enum ConcealmentReason: Equatable {
+    /// Its image carries no local Swift symbols.
+    case noLocalSwiftSymbols
+    /// A layout from before Swift 5.0 has no place for what would show it:
+    /// the version's own, or for a container matched by a key that layout
+    /// cannot complete, the one the container was found in.
+    case unrecorded(ABIUnrecordedFacts)
+    /// It is an extension of a type the version does not show. The type's
+    /// absence tells the story; the extension's own is not reported.
+    case extendsConcealedType
+}
+
+/// What one version of a comparison can show.
+struct VersionVisibility {
+    /// The image carries no local Swift symbols.
+    let hidesNonExportedMembers: Bool
+    let unrecordedFacts: ABIUnrecordedFacts
+
+    static let everything = VersionVisibility(hidesNonExportedMembers: false, unrecordedFacts: [])
+
+    /// What this version shows of the members of `container`, its own; `nil`
+    /// for the globals, and where the version has no such container.
+    func ofMembers(in container: ContainerSnapshot?) -> MemberVisibility {
+        var visibility = MemberVisibility(hidesNonExportedMembers: hidesNonExportedMembers)
+        guard !unrecordedFacts.isEmpty, let container else { return visibility }
+        switch container.kind {
+        case .conformanceExtension:
+            visibility.factsBehindEveryMember = unrecordedFacts.intersection(.conformanceWitnesses)
+        case .protocol:
+            visibility.factsBehindEveryMember = unrecordedFacts.intersection(.protocolRequirements)
+        case .type:
+            visibility.hidesFields = container.hasUnrecordedFields == true
+            visibility.factsBehindMethodTables = unrecordedFacts.intersection(.namesInMethodTables)
+        case .typeExtension, .protocolExtension, .typeAliasExtension:
+            break
+        }
+        return visibility
+    }
+}
+
+extension VersionVisibility {
+    init(_ snapshot: ABISnapshot) {
+        self.init(hidesNonExportedMembers: !snapshot.hasLocalSwiftSymbols, unrecordedFacts: snapshot.unrecordedFacts)
+    }
+}
+
+/// What one version of a comparison can show of the members of one container.
+struct MemberVisibility {
+    let hidesNonExportedMembers: Bool
+    /// What is not recorded and would show any member of the container; empty
+    /// when nothing of the kind is missing.
+    var factsBehindEveryMember: ABIUnrecordedFacts = []
+    /// The container is a type whose stored properties or cases are not
+    /// recorded.
+    var hidesFields = false
+    /// What is not recorded and would show a member only a class's method
+    /// table names.
+    var factsBehindMethodTables: ABIUnrecordedFacts = []
+
+    init(hidesNonExportedMembers: Bool) {
+        self.hidesNonExportedMembers = hidesNonExportedMembers
+    }
+
+    var hidesSomething: Bool {
+        hidesNonExportedMembers || !factsBehindEveryMember.isEmpty || hidesFields || !factsBehindMethodTables.isEmpty
+    }
+
+    /// Why the version could have `record` and not show it; `nil` when its
+    /// absence is an observation.
+    func concealment(of record: MemberRecord) -> ConcealmentReason? {
+        if hidesNonExportedMembers, record.needsLocalSymbolsToBeSeen {
+            return .noLocalSwiftSymbols
+        }
+        if !factsBehindEveryMember.isEmpty {
+            return .unrecorded(factsBehindEveryMember)
+        }
+        if hidesFields, record.kind == .field || record.kind == .enumCase {
+            return .unrecorded(.fieldTypes)
+        }
+        if !factsBehindMethodTables.isEmpty, record.isNamedOnlyByMethodDescriptor == true {
+            return .unrecorded(factsBehindMethodTables)
+        }
+        return nil
+    }
+}
+
+// MARK: - Observations
+
 /// One version's observation of an identity, before inference.
 enum PresenceObservation: Equatable {
     case present
     case absent
     /// Absent from a version that could not show it.
-    case hidden
+    case hidden(ConcealmentReason)
+
+    var isHidden: Bool {
+        if case .hidden = self { return true }
+        return false
+    }
 }
 
 extension PresenceObservation {
     /// Per-version observations of one identity, `perVersion[index]` being
     /// its record in that version, if any.
     ///
-    /// An absence is hidden when the version carries no local Swift symbols
-    /// and the record of a nearest version that has the identity — on either
-    /// side — needs local symbols to be seen: that is the shape the version
-    /// would show, had it the declaration. Only when every such neighbour is
-    /// visible without local symbols is the absence an observation. A
-    /// one-sided `hidden` claims nothing false; a wrong `absent` would.
+    /// An absence is hidden when `concealment` gives a reason for it, asked
+    /// with the record of a nearest version that has the identity — on either
+    /// side — and the indices of that version and of the one without it: the
+    /// record is the shape the version would show, had it the declaration.
+    /// Only when no such neighbour gives a reason is the absence an
+    /// observation. A one-sided `hidden` claims nothing false; a wrong
+    /// `absent` would. `hidesSomething` spares a version that shows
+    /// everything the question.
     static func observations<Record>(
         of perVersion: [Record?],
-        hidesNonExportedMembers: [Bool],
-        needsLocalSymbolsToBeSeen: (Record) -> Bool
+        hidesSomething: (_ versionIndex: Int) -> Bool,
+        concealment: (_ record: Record, _ neighbourIndex: Int, _ versionIndex: Int) -> ConcealmentReason?
     ) -> [PresenceObservation] {
         let versionCount = perVersion.count
         var nearestIndexBefore = [Int?](repeating: nil, count: versionCount)
@@ -79,12 +183,13 @@ extension PresenceObservation {
             if perVersion[versionIndex] != nil {
                 return .present
             }
-            guard hidesNonExportedMembers[versionIndex] else { return .absent }
-            let neighbourIndices = [nearestIndexBefore[versionIndex], nearestIndexAfter[versionIndex]].compactMap { $0 }
-            let isHidden = neighbourIndices.contains { neighbourIndex in
-                perVersion[neighbourIndex].map(needsLocalSymbolsToBeSeen) ?? false
+            guard hidesSomething(versionIndex) else { return .absent }
+            for neighbourIndex in [nearestIndexBefore[versionIndex], nearestIndexAfter[versionIndex]].compactMap({ $0 }) {
+                if let neighbour = perVersion[neighbourIndex], let reason = concealment(neighbour, neighbourIndex, versionIndex) {
+                    return .hidden(reason)
+                }
             }
-            return isHidden ? .hidden : .absent
+            return .absent
         }
     }
 }
@@ -116,12 +221,12 @@ struct PresenceResolution {
         var boundedHiddenSpans: [ClosedRange<Int>] = []
         var versionIndex = 0
         while versionIndex < observations.count {
-            guard observations[versionIndex] == .hidden else {
+            guard observations[versionIndex].isHidden else {
                 versionIndex += 1
                 continue
             }
             let firstHiddenIndex = versionIndex
-            while versionIndex < observations.count, observations[versionIndex] == .hidden {
+            while versionIndex < observations.count, observations[versionIndex].isHidden {
                 versionIndex += 1
             }
             let lastHiddenIndex = versionIndex - 1
@@ -291,10 +396,11 @@ extension LineageEvent {
 }
 
 /// A declaration one side of a two-sided diff cannot show (evolution
-/// proposal `evolution-unobservable-presence`): the other side has it, only
-/// a non-exported symbol evidences it there, and this side's image carries
-/// no local Swift symbols. Neither added nor removed — listed apart, and
-/// never part of the verdict.
+/// proposals `evolution-unobservable-presence` and `legacy-swift-metadata`):
+/// the other side has it, and either only a non-exported symbol evidences it
+/// there while this side's image carries no local Swift symbols, or metadata
+/// from before Swift 5.0 does not record what would show it. Neither added nor
+/// removed — listed apart, and never part of the verdict.
 public struct UnobservableDeclaration: Sendable, Codable, Equatable {
     /// One side of a diff.
     public enum Side: String, Sendable, Codable, Equatable {
@@ -317,6 +423,10 @@ public struct UnobservableDeclaration: Sendable, Codable, Equatable {
     /// The member's rendering from the side that shows it, or the
     /// container's name.
     public let signature: String
+    /// What metadata from before Swift 5.0 does not record and would show the
+    /// declaration, or tell which one of this side's it is; `nil` when the
+    /// reason is that this side's image carries no local Swift symbols.
+    public let unrecordedFacts: ABIUnrecordedFacts?
 
     public init(
         side: Side,
@@ -324,7 +434,8 @@ public struct UnobservableDeclaration: Sendable, Codable, Equatable {
         containerName: String?,
         containerKind: ContainerKind?,
         memberKind: MemberKind?,
-        signature: String
+        signature: String,
+        unrecordedFacts: ABIUnrecordedFacts? = nil
     ) {
         self.side = side
         self.key = key
@@ -332,5 +443,6 @@ public struct UnobservableDeclaration: Sendable, Codable, Equatable {
         self.containerKind = containerKind
         self.memberKind = memberKind
         self.signature = signature
+        self.unrecordedFacts = unrecordedFacts
     }
 }

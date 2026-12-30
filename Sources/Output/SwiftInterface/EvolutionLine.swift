@@ -18,9 +18,10 @@ public struct EvolutionAnnotation: Sendable, Equatable {
     /// which is what "present throughout and never changed" looks like.
     public let events: [LineageEvent]
     /// What each version shows of the declaration, when some version could
-    /// not show it — its image carries no local Swift symbols (evolution
-    /// proposal `evolution-unobservable-presence`); `nil` when every version
-    /// was observed.
+    /// not show it — its image carries no local Swift symbols, or its metadata
+    /// is from before Swift 5.0 and does not record what would (evolution
+    /// proposals `evolution-unobservable-presence` and
+    /// `legacy-swift-metadata`); `nil` when every version was observed.
     public let presenceStates: [LineagePresenceState]?
     /// Where the declaration moved between the images of a version's group
     /// (evolution proposal `image-group-evolution`); `nil` when it never did.

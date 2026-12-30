@@ -1,3 +1,5 @@
+import OrderedCollections
+
 /// Renders an `ABIDiff` into a plain-text, `git`-style report:
 /// `+` added, `-` removed, `~` modified. A pure `ABIDiff -> String` function —
 /// it reads only the names and signatures already on the diff, so it needs no
@@ -21,6 +23,9 @@ public struct ABIDiffReporter: Sendable {
         appendMemberSection(&sections, "Global functions", diff.globalFunctions)
 
         var report = sections.isEmpty ? "No ABI changes." : sections.joined(separator: "\n\n")
+        if let unrecordedFactsSection = describeUnrecordedFacts(of: diff) {
+            report += "\n\n" + unrecordedFactsSection
+        }
         if let unobservableDeclarations = diff.unobservableDeclarations, !unobservableDeclarations.isEmpty {
             report += "\n\n" + unobservableSection(unobservableDeclarations)
         }
@@ -30,21 +35,53 @@ public struct ABIDiffReporter: Sendable {
         return report
     }
 
-    /// What one side could not show (evolution proposal
-    /// `evolution-unobservable-presence`), one block per side: neither
-    /// removed nor added, so never part of the verdict.
-    private func unobservableSection(_ unobservableDeclarations: [UnobservableDeclaration]) -> String {
-        var blocks: [String] = []
+    /// What the metadata of either side leaves out (evolution proposal
+    /// `legacy-swift-metadata`), said even when nothing is listed as not
+    /// observable: a type or a `where` clause that is not recorded leaves no
+    /// other trace than the change that is not reported.
+    private func describeUnrecordedFacts(of diff: ABIDiff) -> String? {
+        var lines: [String] = []
         for side in [UnobservableDeclaration.Side.old, .new] {
-            let declarations = unobservableDeclarations.filter { $0.side == side }
-            guard !declarations.isEmpty else { continue }
-            var lines = ["Not observable on the \(side.rawValue) side — it carries no local Swift symbols, so these are neither removed nor added:"]
-            for declaration in declarations {
-                lines.append(declaration.memberKind == nil ? "  \(declaration.signature) (the whole container)" : "  \(declaration.signature)")
-            }
-            blocks.append(lines.joined(separator: "\n"))
+            let unrecordedFacts = side == .old ? diff.oldUnrecordedFacts : diff.newUnrecordedFacts
+            guard let missingFacts = unrecordedFacts?.missingFromComparisons else { continue }
+            lines.append("The Swift metadata of the \(side.rawValue) side does not record \(missingFacts); a difference that comes from that alone is not a change.")
         }
-        return blocks.joined(separator: "\n\n")
+        return lines.isEmpty ? nil : lines.joined(separator: "\n")
+    }
+
+    /// What one side could not show (evolution proposals
+    /// `evolution-unobservable-presence` and `legacy-swift-metadata`), one
+    /// block per side and reason: neither removed nor added, so never part of
+    /// the verdict.
+    private func unobservableSection(_ unobservableDeclarations: [UnobservableDeclaration]) -> String {
+        var declarationsByHeading: OrderedDictionary<String, [UnobservableDeclaration]> = [:]
+        for side in [UnobservableDeclaration.Side.old, .new] {
+            for declaration in unobservableDeclarations where declaration.side == side {
+                declarationsByHeading["Not observable on the \(side.rawValue) side — \(reason(for: declaration)), so these are neither removed nor added:", default: []].append(declaration)
+            }
+        }
+        return declarationsByHeading.map { heading, declarations in
+            let lines = declarations.map { declaration in
+                declaration.memberKind == nil ? "  \(declaration.signature) (the whole container)" : "  \(declaration.signature)"
+            }
+            return ([heading] + lines).joined(separator: "\n")
+        }.joined(separator: "\n\n")
+    }
+
+    /// Why the side `declaration` is missing from could not show it.
+    private func reason(for declaration: UnobservableDeclaration) -> String {
+        guard let unrecordedFacts = declaration.unrecordedFacts else {
+            return "it carries no local Swift symbols"
+        }
+        // These two are told by a container of the side that may be the
+        // declaration, whichever side's metadata it is that leaves them out.
+        if unrecordedFacts.contains(.enclosingTypes) {
+            return "it has types of the same name, and which one it is takes what private types are declared in, which is not recorded"
+        } else if unrecordedFacts.contains(.genericRequirements) {
+            return "it has the same declaration with other where clauses, which are not recorded"
+        } else {
+            return "its Swift metadata does not record \(unrecordedFacts.missingFromComparisons ?? "them")"
+        }
     }
 
     /// Diagnostics surfaced so the verdict is never quietly weaker than it

@@ -153,12 +153,19 @@ public struct ABIDiff: Sendable, Codable, Equatable {
     /// `nil` when nothing. Not part of `isEmpty` — a clean diff with
     /// collisions still warns, because a dropped record can hide a change.
     public let diagnostics: ABIDiffDiagnostics?
-    /// What one side has and the other side's image could not show — it
-    /// carries no local Swift symbols, and only a non-exported symbol
-    /// evidences these — listed apart from the changes and never part of the
-    /// verdict or of `isEmpty`; `nil` when there is none (evolution proposal
-    /// `evolution-unobservable-presence`).
+    /// What one side has and the other side could not show — its image
+    /// carries no local Swift symbols and only a non-exported symbol
+    /// evidences these, or metadata from before Swift 5.0 does not record
+    /// them — listed apart from the changes and never part of the verdict or
+    /// of `isEmpty`; `nil` when there is none (evolution proposals
+    /// `evolution-unobservable-presence` and `legacy-swift-metadata`).
     public let unobservableDeclarations: [UnobservableDeclaration]?
+    /// What the old side's Swift metadata has no place for, so that no
+    /// change reported here comes from it alone; `nil` when that is nothing,
+    /// as for the layout of Swift 5.0 and later.
+    public let oldUnrecordedFacts: ABIUnrecordedFacts?
+    /// The same for the new side.
+    public let newUnrecordedFacts: ABIUnrecordedFacts?
 
     public init(
         types: [ContainerChange] = [],
@@ -172,7 +179,9 @@ public struct ABIDiff: Sendable, Codable, Equatable {
         oldProvenance: ABIProvenance? = nil,
         newProvenance: ABIProvenance? = nil,
         diagnostics: ABIDiffDiagnostics? = nil,
-        unobservableDeclarations: [UnobservableDeclaration]? = nil
+        unobservableDeclarations: [UnobservableDeclaration]? = nil,
+        oldUnrecordedFacts: ABIUnrecordedFacts? = nil,
+        newUnrecordedFacts: ABIUnrecordedFacts? = nil
     ) {
         self.types = types
         self.protocols = protocols
@@ -186,6 +195,8 @@ public struct ABIDiff: Sendable, Codable, Equatable {
         self.newProvenance = newProvenance
         self.diagnostics = diagnostics
         self.unobservableDeclarations = unobservableDeclarations
+        self.oldUnrecordedFacts = oldUnrecordedFacts
+        self.newUnrecordedFacts = newUnrecordedFacts
     }
 
     public var isEmpty: Bool {

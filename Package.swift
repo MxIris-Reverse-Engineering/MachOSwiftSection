@@ -872,12 +872,13 @@ extension Target {
 
     /// Diffs the Swift ABI of two indexed modules. Keys every declaration on
     /// its remangled `Node` and computes a recursive set difference; a pure
-    /// peer over the model (no Mach-O), so it only needs `SwiftDeclaration`
-    /// and `Demangling`.
+    /// peer over the model (no Mach-O), so it only needs `SwiftDeclaration`,
+    /// `SwiftInspection` for what a name says of its type, and `Demangling`.
     static let SwiftDiffing = Target.target(
         name: "SwiftDiffing",
         dependencies: [
             .product(.Demangling),
+            .target(.SwiftInspection),
             .target(.SwiftDeclaration),
         ],
         path: "Sources/Output/SwiftDiffing",
@@ -976,6 +977,7 @@ extension Target {
             .product(.MachOFoundation),
             .target(.SwiftSymbols),
             .target(.MachOSwiftSection),
+            .target(.LegacySwiftMetadata),
             .target(.SwiftInspection),
             .target(.SwiftDeclarationRendering),
             .target(.SwiftDeclaration),
@@ -1230,6 +1232,7 @@ extension Target {
             .target(.SwiftSymbols),
             .target(.SwiftDeclaration),
             .target(.SwiftIndexing),
+            .target(.SwiftDiffing),
             .target(.SwiftInterface),
             .target(.SwiftSectionFixtureSupport),
             .product(.MachOKit),
