@@ -1,4 +1,5 @@
 import Demangling
+import Foundation
 import SwiftDeclaration
 
 /// A diff-ready projection of one member.
@@ -286,7 +287,7 @@ extension MemberRecord {
     ) -> MemberRecord {
         func bit(_ value: Bool) -> String { value ? "1" : "0" }
         return MemberRecord(
-            identityKey: .printed("pwtslot:\(pwtOffset)"),
+            identityKey: unnamedRequirementKey(pwtOffset: pwtOffset),
             payloadKey: .printed("pwtslot:\(pwtOffset)|\(kindToken)|instance:\(bit(isInstance))|async:\(bit(isAsync))|default:\(bit(hasDefaultImplementation))"),
             kind: .protocolRequirement,
             signature: "stripped requirement at PWT offset \(pwtOffset) — Kind: \(kindToken), isAsync: \(isAsync), isInstance: \(isInstance), hasDefaultImplementation: \(hasDefaultImplementation)",
@@ -294,19 +295,45 @@ extension MemberRecord {
         )
     }
 
+    /// The identity of a requirement without a name: its place in the witness
+    /// table.
+    static func unnamedRequirementKey(pwtOffset: Int) -> ABIKey {
+        .printed("pwtslot:\(pwtOffset)")
+    }
+
     // MARK: - Change detection
 
     /// Whether two records of one member tell a change: their payloads
     /// differ, and not only in a type one of them does not record.
-    static func isChange(from oldRecord: MemberRecord, to newRecord: MemberRecord) -> Bool {
+    /// `ignoringRetroactiveConformances` when one of the versions does not say
+    /// which conformances are retroactive: what the types spell of them is no
+    /// change then. An enum case and an associated type witness have their
+    /// types as printed, which has none of it.
+    static func isChange(from oldRecord: MemberRecord, to newRecord: MemberRecord, ignoringRetroactiveConformances: Bool) -> Bool {
         guard oldRecord.payloadKey != newRecord.payloadKey else { return false }
+        if ignoringRetroactiveConformances, differsOnlyInRetroactiveConformances(oldRecord, newRecord) { return false }
         guard oldRecord.hasUnrecordedType == true || newRecord.hasUnrecordedType == true else { return true }
         return oldRecord.payloadParts.beforeType != newRecord.payloadParts.beforeType
     }
 
     /// Whether the types of two records of one member differ, both recorded.
-    static func isTypeChange(from oldRecord: MemberRecord, to newRecord: MemberRecord) -> Bool {
-        oldRecord.payloadKey != newRecord.payloadKey && oldRecord.payloadParts.type != newRecord.payloadParts.type
+    static func isTypeChange(from oldRecord: MemberRecord, to newRecord: MemberRecord, ignoringRetroactiveConformances: Bool) -> Bool {
+        guard oldRecord.payloadKey != newRecord.payloadKey, oldRecord.payloadParts.type != newRecord.payloadParts.type else { return false }
+        return !ignoringRetroactiveConformances || !differsOnlyInRetroactiveConformances(oldRecord, newRecord)
+    }
+
+    /// Whether the payloads, which are different, are the same without the
+    /// retroactive conformances their types spell.
+    private static func differsOnlyInRetroactiveConformances(_ record: MemberRecord, _ otherRecord: MemberRecord) -> Bool {
+        record.payloadKeyWithoutRetroactiveConformances == otherRecord.payloadKeyWithoutRetroactiveConformances
+    }
+
+    private var payloadKeyWithoutRetroactiveConformances: ABIKey {
+        guard kind == .variable || kind == .subscript, case .printed(let payloadText) = payloadKey,
+              let separatorRange = payloadText.range(of: Self.accessorSeparator, options: .backwards)
+        else { return payloadKey.withoutRetroactiveConformances }
+        let identity = ABIKey(sortKey: String(payloadText[..<separatorRange.lowerBound]))
+        return Self.composedPayload(identity.withoutRetroactiveConformances, String(payloadText[separatorRange.upperBound...]))
     }
 
     /// The payload split where a type starts: an enum case's tag from its
@@ -382,9 +409,12 @@ extension MemberRecord {
         }
     }
 
+    /// What separates the accessors from the identity in a payload.
+    private static let accessorSeparator = "|acc:"
+
     /// Combine an identity key with an extra attribute string into a payload
     /// key that differs whenever either component differs.
     private static func composedPayload(_ identity: ABIKey, _ attribute: String) -> ABIKey {
-        .printed(identity.sortKey + "|acc:" + attribute)
+        .printed(identity.sortKey + accessorSeparator + attribute)
     }
 }

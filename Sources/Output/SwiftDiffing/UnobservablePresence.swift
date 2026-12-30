@@ -16,7 +16,10 @@
 /// - The metadata is in a layout from before Swift 5.0, which has no place for
 ///   some facts (``ABIUnrecordedFacts``). `MemberVisibility` says which
 ///   members that costs a container, `ContainerVisibility` which containers it
-///   costs a version.
+///   costs a version. A requirement of a protocol without a name is not lost
+///   but goes by its place in the witness table, so that it and the named
+///   requirement of another version in that place may be one
+///   (`RequirementSlots`).
 
 extension MemberRecord {
     /// Whether an image without local Swift symbols could not show this
@@ -68,6 +71,7 @@ struct VersionVisibility {
     /// for the globals, and where the version has no such container.
     func ofMembers(in container: ContainerSnapshot?) -> MemberVisibility {
         var visibility = MemberVisibility(hidesNonExportedMembers: hidesNonExportedMembers)
+        visibility.recordsRetroactiveConformances = !unrecordedFacts.contains(.retroactiveConformances)
         guard !unrecordedFacts.isEmpty, let container else { return visibility }
         switch container.kind {
         case .conformanceExtension:
@@ -102,18 +106,27 @@ struct MemberVisibility {
     /// What is not recorded and would show a member only a class's method
     /// table names.
     var factsBehindMethodTables: ABIUnrecordedFacts = []
+    /// Whether the version says which conformances are retroactive. It hides
+    /// no member when not: what a type spells of them is left out of the
+    /// comparison (``MemberKeyAlignment``, `MemberRecord.isChange`).
+    var recordsRetroactiveConformances = true
+    /// Which places the requirements of the container, a protocol, take in
+    /// the witness table. Set where some version of the comparison does not
+    /// record the names of all.
+    var requirementSlots: RequirementSlots?
 
     init(hidesNonExportedMembers: Bool) {
         self.hidesNonExportedMembers = hidesNonExportedMembers
     }
 
     var hidesSomething: Bool {
-        hidesNonExportedMembers || !factsBehindEveryMember.isEmpty || hidesFields || !factsBehindMethodTables.isEmpty
+        hidesNonExportedMembers || !factsBehindEveryMember.isEmpty || hidesFields || !factsBehindMethodTables.isEmpty || requirementSlots != nil
     }
 
     /// Why the version could have `record` and not show it; `nil` when its
-    /// absence is an observation.
-    func concealment(of record: MemberRecord) -> ConcealmentReason? {
+    /// absence is an observation. `neighbour` is what the version that has
+    /// the record shows of the same container.
+    func concealment(of record: MemberRecord, shownBy neighbour: MemberVisibility) -> ConcealmentReason? {
         if hidesNonExportedMembers, record.needsLocalSymbolsToBeSeen {
             return .noLocalSwiftSymbols
         }
@@ -126,7 +139,54 @@ struct MemberVisibility {
         if !factsBehindMethodTables.isEmpty, record.isNamedOnlyByMethodDescriptor == true {
             return .unrecorded(factsBehindMethodTables)
         }
+        if let requirementSlots, let neighbourSlots = neighbour.requirementSlots, requirementSlots.mayHold(record, of: neighbourSlots) {
+            return .unrecorded(.requirementNames)
+        }
         return nil
+    }
+}
+
+/// Which places the requirements of a protocol take in its witness table, for
+/// a comparison with a version that does not record the names of all: there a
+/// requirement without a name can be the one another version has a name for in
+/// the same place.
+struct RequirementSlots {
+    private let recordsNames: Bool
+    /// The places of the requirements without a name, by the keys of their
+    /// records.
+    private let unnamedSlotKeys: Set<ABIKey>
+    /// The places of those with a name, by the keys they would have without.
+    private let namedSlotKeys: Set<ABIKey>
+    /// The places a member with a name takes: one for each accessor.
+    private let slotKeysByMember: [ABIKey: [ABIKey]]
+
+    init(of container: ContainerSnapshot, recordsNames: Bool) {
+        self.recordsNames = recordsNames
+        unnamedSlotKeys = Set(container.members.filter { $0.kind == .protocolRequirement }.map(\.identityKey))
+        var namedSlotKeys: Set<ABIKey> = []
+        var slotKeysByMember: [ABIKey: [ABIKey]] = [:]
+        for requirement in container.namedRequirements ?? [] {
+            let slotKey = MemberRecord.unnamedRequirementKey(pwtOffset: requirement.pwtOffset)
+            namedSlotKeys.insert(slotKey)
+            if let memberKey = requirement.memberKey {
+                slotKeysByMember[memberKey, default: []].append(slotKey)
+            }
+        }
+        self.namedSlotKeys = namedSlotKeys
+        self.slotKeysByMember = slotKeysByMember
+    }
+
+    /// Whether a requirement here may be `record`, which the version with
+    /// `otherSlots` has and this one does not: one of the two has a name, the
+    /// other has none, and they are in the same place. A place taken by
+    /// nothing at all holds nothing. Never so between two versions that both
+    /// record the names: a requirement without one is stripped there.
+    fileprivate func mayHold(_ record: MemberRecord, of otherSlots: RequirementSlots) -> Bool {
+        guard !recordsNames || !otherSlots.recordsNames else { return false }
+        if record.kind == .protocolRequirement {
+            return namedSlotKeys.contains(record.identityKey)
+        }
+        return otherSlots.slotKeysByMember[record.identityKey]?.contains { unnamedSlotKeys.contains($0) } ?? false
     }
 }
 
@@ -399,8 +459,9 @@ extension LineageEvent {
 /// proposals `evolution-unobservable-presence` and `legacy-swift-metadata`):
 /// the other side has it, and either only a non-exported symbol evidences it
 /// there while this side's image carries no local Swift symbols, or metadata
-/// from before Swift 5.0 does not record what would show it. Neither added nor
-/// removed — listed apart, and never part of the verdict.
+/// from before Swift 5.0 does not record what would show it, or what would tell
+/// which one of this side's it is. Neither added nor removed — listed apart,
+/// and never part of the verdict.
 public struct UnobservableDeclaration: Sendable, Codable, Equatable {
     /// One side of a diff.
     public enum Side: String, Sendable, Codable, Equatable {

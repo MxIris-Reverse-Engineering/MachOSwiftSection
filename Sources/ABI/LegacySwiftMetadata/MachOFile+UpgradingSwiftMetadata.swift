@@ -35,6 +35,16 @@ public struct UnrecordedSwiftFacts: OptionSet, Sendable, Hashable, Codable {
     public static let virtualMethods = Self(rawValue: 1 << 7)
     /// The superclasses of some classes. These look like classes without one.
     public static let superclasses = Self(rawValue: 1 << 8)
+    /// Which conformances Swift 5 counts as retroactive. Swift 4.2 told by the
+    /// module of the C declaration where Swift 5 goes by the Swift overlay it
+    /// has, and did not mark the conformances its compiler made for C types.
+    /// Nothing marks one before. The names of generic types have the same gap:
+    /// they spell the retroactive conformances of their arguments.
+    public static let retroactiveConformances = Self(rawValue: 1 << 9)
+    /// The names of some requirements of protocols, which are there themselves:
+    /// of refined protocols, associated types and their conformances, and of
+    /// every requirement of a protocol that is not resilient.
+    public static let requirementNames = Self(rawValue: 1 << 10)
 }
 
 /// Where a file with upgraded Swift metadata came from.

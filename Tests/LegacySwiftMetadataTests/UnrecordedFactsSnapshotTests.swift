@@ -20,6 +20,9 @@ private func frozenSnapshot(of machOFile: MachOFile) async throws -> ABISnapshot
 /// comparison makes of it is `ABIUnrecordedFactsTests`' business.
 @Suite
 struct UnrecordedFactsSnapshotTests {
+    /// What the snapshot of every Swift 4.2 file lacks, whatever is in it.
+    private static let everySwift4_2File: ABIUnrecordedFacts = [.methodOverrides, .protocolConstraints, .retroactiveConformances, .requirementNames]
+
     @Test("Every kind of fact the rewriters report is one a snapshot records", arguments: [
         (.conformanceWitnesses, .conformanceWitnesses),
         (.protocolRequirements, .protocolRequirements),
@@ -30,6 +33,8 @@ struct UnrecordedFactsSnapshotTests {
         (.enclosingTypes, .enclosingTypes),
         (.virtualMethods, .virtualMethods),
         (.methodOverrides, .methodOverrides),
+        (.retroactiveConformances, .retroactiveConformances),
+        (.requirementNames, .requirementNames),
         ([.fieldTypes, .methodOverrides], [.methodOverrides, .fieldTypes]),
         ([], []),
     ] as [(UnrecordedSwiftFacts, ABIUnrecordedFacts)])
@@ -65,7 +70,7 @@ struct UnrecordedFactsSnapshotTests {
             ]
         )
         let snapshot = try await frozenSnapshot(of: fixture.machOFile().upgradingSwiftMetadata())
-        #expect(snapshot.unrecordedFacts == [.methodOverrides, .protocolConstraints, .fieldTypes, .enclosingTypes])
+        #expect(snapshot.unrecordedFacts == Self.everySwift4_2File.union([.fieldTypes, .enclosingTypes]))
 
         let vector = try #require(snapshot.types.first { $0.name == "Drawing.Vector" })
         #expect(vector.hasUnrecordedFields == true)
@@ -143,7 +148,7 @@ struct UnrecordedFactsSnapshotTests {
         // The rest of this is about that one constraint.
         try #require(library.source.skippedRecords.count == 1)
         let old = try await frozenSnapshot(of: library.machOFile)
-        #expect(old.unrecordedFacts == [.methodOverrides, .protocolConstraints, .genericRequirements])
+        #expect(old.unrecordedFacts == Self.everySwift4_2File.union(.genericRequirements))
         let new = try await frozenSnapshot(of: HostSlice.machOFile(at: FixtureCompiler.shared.dynamicLibrary(named: "Drawing", language: .swift, source: Self.currentSource)))
         try #require(!old.conformanceExtensions.isEmpty)
         try #require(!new.conformanceExtensions.isEmpty)
@@ -164,6 +169,96 @@ struct UnrecordedFactsSnapshotTests {
     }
 }
 
+/// A Swift 4.2 file next to one of today, where the older says less of what is
+/// there in both.
+@Suite
+struct LegacyComparisonTests {
+    /// `Int: Error`, which nothing marks as retroactive, as in the conformances
+    /// the compiler of the time made for C types; and protocols whose
+    /// requirements have no names.
+    private static var library: LegacyMetadataFixture {
+        LegacyMetadataFixture(
+            swift4_2Library: "UnnamedRequirements",
+            types: [".long 0"],
+            protocols: ["Paint", "Sketch", "Palette", "Brush"],
+            conformances: ["Int_error"],
+            records: [
+                Assembly.module("Module", name: "Drawing"),
+                Assembly.conformance("Int_error", of: .descriptor(inSlot: "Int_slot"), to: Assembly.reference(to: "Error_slot", flags: 1), witnessTable: .table("Int_table"), isSynthesizedNonUnique: true),
+            ],
+            data: [
+                Assembly.protocol("Paint", mangledName: "$S7Drawing5PaintP"),
+                Assembly.protocol(
+                    "Sketch",
+                    mangledName: "$S7Drawing6SketchP",
+                    inheritedProtocols: ["Paint"],
+                    // The refined protocol, the associated type, `draw()`.
+                    requirements: [.init(flags: 0), .init(flags: 6), .init(flags: 0x11)],
+                    associatedTypeNames: "Color"
+                ),
+                Assembly.protocol("Palette", mangledName: "$S7Drawing7PaletteP", requirementKinds: [0x11, 0x11]),
+                Assembly.protocol("Brush", mangledName: "$S7Drawing5BrushP", requirementKinds: [0x11]),
+                Assembly.slot("Int_slot", target: "$SSiMn"),
+                Assembly.slot("Error_slot", target: "$Ss5ErrorMp"),
+                Assembly.witnessTable("Int_table", conformance: "Int_error"),
+            ],
+            undefinedSymbols: ["$SSiMn", "$Ss5ErrorMp"]
+        )
+    }
+
+    /// `Palette` has lost a requirement and `Brush` has a new one.
+    private static let currentSource = """
+    public protocol Paint {}
+    public protocol Sketch: Paint {
+        associatedtype Color
+        func draw()
+    }
+    public protocol Palette { func pick() }
+    public protocol Brush {
+        func dab()
+        func wash()
+    }
+    extension Int: @retroactive Error {}
+    """
+
+    @Test("A conformance without the mark and requirements without names are what a later version calls retroactive and has names for")
+    func unnamedRequirementsAndUnmarkedConformances() async throws {
+        let library = try UpgradedLibrary(Self.library)
+        try #require(library.source.skippedRecords.isEmpty)
+        let old = try await frozenSnapshot(of: library.machOFile)
+        let new = try await frozenSnapshot(of: HostSlice.machOFile(at: FixtureCompiler.shared.dynamicLibrary(
+            named: "Drawing",
+            language: .swift,
+            source: Self.currentSource,
+            // Then every requirement has a descriptor symbol, as in the
+            // frameworks of macOS.
+            arguments: ["-enable-library-evolution"]
+        )))
+
+        // What the two say, or there is nothing to compare.
+        try #require(old.conformanceExtensions.map(\.name) == ["Swift.Int: Swift.Error"])
+        try #require(new.conformanceExtensions.map(\.name) == ["Swift.Int: Swift.Error (retroactive)"])
+        let oldSketch = try #require(old.protocols.first { $0.name == "Drawing.Sketch" })
+        let newSketch = try #require(new.protocols.first { $0.name == "Drawing.Sketch" })
+        #expect(oldSketch.members.filter { $0.kind == .protocolRequirement }.map(\.identityKey) == [.printed("pwtslot:8"), .printed("pwtslot:16"), .printed("pwtslot:24")])
+        #expect(oldSketch.namedRequirements == nil)
+        let draw = try #require(newSketch.members.first { $0.kind == .function })
+        #expect(newSketch.namedRequirements == [NamedRequirement(pwtOffset: 8), NamedRequirement(pwtOffset: 16), NamedRequirement(pwtOffset: 24, memberKey: draw.identityKey)])
+
+        let diff = ABIDiffer().diff(old: old, new: new)
+        #expect(diff.conformanceExtensions.isEmpty)
+        let changes = diff.protocols.flatMap { change in change.memberChanges.map { "\(change.name) \($0.kind) \($0.status)" } }
+        #expect(changes.sorted() == ["Drawing.Brush function added", "Drawing.Palette protocolRequirement removed"])
+        let unobservableDeclarations = try #require(diff.unobservableDeclarations).filter { $0.containerName == "Drawing.Sketch" }
+        #expect(unobservableDeclarations.filter { $0.side == .new }.map(\.unrecordedFacts) == Array(repeating: .requirementNames, count: 3))
+        #expect(unobservableDeclarations.filter { $0.side == .old }.map(\.key) == [draw.identityKey])
+
+        let evolution = try ABIEvolutionBuilder().evolution(of: [old, new], versions: ["1.0", "2.0"].map { ABIVersionDescriptor(label: $0) })
+        #expect(evolution.conformanceExtensions.isEmpty)
+        #expect(evolution.protocols.flatMap(\.memberLineages).flatMap(\.events).count == 2)
+    }
+}
+
 /// The last release with Swift 4.2 against the first with Swift 5.0.
 @Suite(.enabled(if: ArchivedSystem.isArchiveAvailable, "needs the archived macOS 10.12 to 10.15 files"))
 struct ArchivedSwift4_2DiffTests {
@@ -180,6 +275,9 @@ struct ArchivedSwift4_2DiffTests {
         let diff = ABIDiffer().diff(old: old, new: new)
         let witnesses = diff.conformanceExtensions.flatMap { change in change.memberChanges.filter { $0.status == .added }.map { "\(change.name): \($0.newSignature ?? "")" } }
         #expect(witnesses == [])
+
+        // Of its five changed protocols only the names had changed.
+        #expect(diff.protocols.isEmpty)
 
         // Left for a person to check against the symbols of both files.
         for (kind, count) in Self.changeCounts(of: diff).sorted(by: { $0.key < $1.key }) {

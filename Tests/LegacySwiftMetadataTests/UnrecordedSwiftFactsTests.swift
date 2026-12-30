@@ -16,7 +16,9 @@ struct UnrecordedSwiftFactsTests {
             .enclosingTypes,
             .virtualMethods,
             .superclasses,
+            .retroactiveConformances,
+            .requirementNames,
         ]
-        #expect(facts.map(\.rawValue) == (0 ..< 9).map { UInt32(1) << $0 })
+        #expect(facts.map(\.rawValue) == (0 ..< 11).map { UInt32(1) << $0 })
     }
 }
