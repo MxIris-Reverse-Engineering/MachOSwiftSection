@@ -3,7 +3,7 @@ import Demangling
 import MachOBase
 import MachOKit
 import MachOSwiftSection
-import SwiftInspection
+@_spi(Internals) import SwiftInspection
 import Testing
 
 /// A rewritten file, read the way everything above the ABI model reads one.

@@ -4,7 +4,7 @@ import Foundation
 import MachOBase
 import MachOKit
 import MachOSwiftSection
-import SwiftInspection
+@_spi(Internals) import SwiftInspection
 import SwiftSectionFixtureSupport
 import Testing
 

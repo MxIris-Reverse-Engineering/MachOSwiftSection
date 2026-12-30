@@ -3,7 +3,7 @@ import Demangling
 import MachOBase
 import MachOKit
 import MachOSwiftSection
-import SwiftInspection
+@_spi(Internals) import SwiftInspection
 import Testing
 
 @Suite(.enabled(if: ArchivedSystem.isArchiveAvailable, "needs the archived macOS 10.12 to 10.15 files"))
