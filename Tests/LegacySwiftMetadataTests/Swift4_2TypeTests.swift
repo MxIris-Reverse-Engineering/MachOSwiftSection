@@ -267,7 +267,7 @@ struct Swift4_2TypeTests {
         ).adding(.init("__LEGACY,__objc_classlist", Assembly.slot("Class_list", target: "Canvas_metadata"))))
 
         let metadata: ClassMetadataObjCInterop = try library.machOFile.readWrapperElement(offset: library.offset(ofSymbol: "_Canvas_metadata"))
-        let descriptor = try #require(metadata.descriptor.resolve(in: library.context))
+        let descriptor = try #require(try metadata.descriptor.resolve(in: library.context))
         #expect(try descriptor.offset == library.class(named: "Drawing.Canvas").descriptor.offset)
     }
 

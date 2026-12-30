@@ -74,7 +74,7 @@ struct Swift4_2GenericTests {
         #expect(signature.header.numKeyArguments == 6)
         #expect(signature.requirements.map { $0.flags.contains(.hasKeyArgument) } == [true, true, false, false, false, true, true, false])
 
-        let typeSignature = try #require(store.typeContextDescriptorWrapper.typeGenericContext(in: library.context))
+        let typeSignature = try #require(try store.typeContextDescriptorWrapper.typeGenericContext(in: library.context))
         #expect(try typeSignature.header.resolvedDirectOffset(from: \.instantiationCache, in: library.machOFile) == library.offset(ofSymbol: "_Store_cache"))
         #expect(try typeSignature.header.resolvedDirectOffset(from: \.defaultInstantiationPattern, in: library.machOFile) == library.offset(ofSymbol: "_Store_pattern"))
     }
