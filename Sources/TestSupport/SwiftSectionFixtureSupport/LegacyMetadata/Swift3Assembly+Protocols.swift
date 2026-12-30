@@ -18,9 +18,11 @@ extension Swift3Assembly {
         mangledName: String,
         flags: Int = Swift3Assembly.anyProtocolFlags,
         inheritedProtocols: [String?] = [],
-        claimedInheritedProtocolCount: Int? = nil
+        claimedInheritedProtocolCount: Int? = nil,
+        isExported: Bool = false
     ) -> String {
         """
+        \(isExported ? ".globl \"_\(symbol)\"" : "")
         .p2align 3
         "_\(symbol)":
         .quad 0

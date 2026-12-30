@@ -1466,7 +1466,8 @@ extension Target {
         name: "SwiftSectionKitTests",
         dependencies: [
             .target(.SwiftSectionKit),
-            // `SwiftMetadataUpgradeError`, which the Swift requests throw.
+            // `SwiftMetadataUpgradeError`, the reason the Swift requests give
+            // for what they throw.
             .target(.LegacySwiftMetadata),
             // `FixtureCompiler`, for a library that names a moved Swift type
             // (proposal moved-swift-type-modules).

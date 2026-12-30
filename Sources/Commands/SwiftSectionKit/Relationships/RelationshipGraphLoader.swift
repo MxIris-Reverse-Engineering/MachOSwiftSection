@@ -47,6 +47,10 @@ struct RelationshipGraphLoader {
     /// The dependencies of `rootImages`, located on first use.
     private var dependencyImages: [MachOFile]?
 
+    /// The dependencies a Swift type was looked for in, by path, each with the
+    /// names of today: the file itself, or a rewritten copy.
+    private var currentlyNamedFilesByPath: [String: MachOFile] = [:]
+
     /// The types whose declaring image was looked for already, found or not.
     private var soughtTypes: Set<RelatedType> = []
 
@@ -109,7 +113,7 @@ struct RelationshipGraphLoader {
             guard graph.representative(of: type).imagePath == nil,
                   type.kind != .objcProtocol,
                   soughtTypes.insert(type).inserted,
-                  let machOFile = type.declaringImage(among: locatedDependencyImages())
+                  let machOFile = dependencyImage(declaring: type)
             else { continue }
             let imagePath = Self.imagePath(of: machOFile)
             guard !searchedImagePaths.contains(imagePath) else { continue }
@@ -304,6 +308,42 @@ struct RelationshipGraphLoader {
     }
 
     // MARK: - Dependencies
+
+    /// The nearest dependency that exports the type's declaration, as it was
+    /// opened: what indexes it rewrites it, and says so.
+    private mutating func dependencyImage(declaring type: RelatedType) -> MachOFile? {
+        let images = locatedDependencyImages()
+        // The symbol of an Objective-C class was never mangled another way.
+        guard type.kind != .objcClass else { return type.declaringImage(among: images) }
+        for image in images where type.declaringImage(among: [currentlyNamedFile(for: image)]) != nil {
+            return image
+        }
+        return nil
+    }
+
+    /// `machOFile` as a Swift type can be looked for in it. A file of Swift 3.0
+    /// to 4.0 has its declarations under names of its time, some without any
+    /// Swift metadata to tell it by, and only a rewritten copy has the current
+    /// ones. One that cannot be rewritten is searched as it is.
+    ///
+    /// Quiet, since most of the files looked in are not read any further.
+    private mutating func currentlyNamedFile(for machOFile: MachOFile) -> MachOFile {
+        // Nothing in a cache can be rewritten.
+        guard !machOFile.isLoadedFromDyldCache else { return machOFile }
+        let imagePath = Self.imagePath(of: machOFile)
+        if let knownFile = currentlyNamedFilesByPath[imagePath] { return knownFile }
+
+        let file: MachOFile
+        if let layoutVersion = try? machOFile.swiftMetadataLayoutVersion, layoutVersion >= .v4_2 {
+            // Those of Swift 4.2 differ in the prefix alone, which the search
+            // knows.
+            file = machOFile
+        } else {
+            file = (try? machOFile.upgradingSwiftMetadata(dependencySearchPaths: dependencySearchPaths)) ?? machOFile
+        }
+        currentlyNamedFilesByPath[imagePath] = file
+        return file
+    }
 
     /// The dependencies of the root images, the nearest first.
     private mutating func locatedDependencyImages() -> [MachOFile] {

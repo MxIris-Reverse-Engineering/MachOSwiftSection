@@ -5,17 +5,46 @@ import MachOFoundation
 import MachOKit
 import SwiftPrinting
 
+/// Why a request about the Swift side alone cannot read one of its inputs: the
+/// Swift metadata is in a layout from before Swift 5.0 and cannot be rewritten.
+public struct UnreadableSwiftMetadataError: Error, LocalizedError, Sendable, Equatable {
+    /// Which input it is: the file, or for an image inside a dyld shared cache
+    /// its install path.
+    public let path: String
+    public let reason: SwiftMetadataUpgradeError
+
+    public init(path: String, reason: SwiftMetadataUpgradeError) {
+        self.path = path
+        self.reason = reason
+    }
+
+    public var errorDescription: String? {
+        switch reason {
+        case .insideDyldSharedCache:
+            // Names the image itself.
+            reason.localizedDescription
+        default:
+            "\(path): \(reason.localizedDescription)"
+        }
+    }
+}
+
 extension MachOSource {
     /// Loads the image for a request that reads its Swift metadata and nothing
     /// without it. Metadata in the layout of Swift 3.0 to 4.0 or 4.2 is read
     /// from a copy rewritten in memory, which `output` is told; a layout that
-    /// cannot be rewritten throws a `SwiftMetadataUpgradeError` instead of reading as
-    /// an image without any type.
+    /// cannot be rewritten throws an ``UnreadableSwiftMetadataError`` instead
+    /// of reading as an image without any type.
     ///
     /// - Parameter dependencySearchPaths: Where the images the file links are
     ///   looked for, before the system its own location implies.
     func loadForSwift(dependencySearchPaths: [DependencySearchPath] = [], reportingTo output: some SwiftSectionOutput) throws -> MachOFile {
-        try load().upgradingSwiftMetadata(dependencySearchPaths: dependencySearchPaths, reportingTo: output)
+        let machOFile = try load()
+        do {
+            return try machOFile.upgradingSwiftMetadata(dependencySearchPaths: dependencySearchPaths, reportingTo: output)
+        } catch let reason as SwiftMetadataUpgradeError {
+            throw UnreadableSwiftMetadataError(path: RelationshipGraphLoader.imagePath(of: machOFile), reason: reason)
+        }
     }
 }
 
