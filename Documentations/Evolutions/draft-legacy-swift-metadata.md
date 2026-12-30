@@ -53,6 +53,7 @@ macOS 10.12 到 10.14.3 的系统框架用 Swift 3.0–4.2 编译，元数据布
 | 泛型约束 | 只有个数 | 有，参数用编号表示，不是 mangled name | 有 |
 | 协议描述符 | ObjC 协议的形状，没有列表 | ObjC 协议的形状，`__swift4_protos` | 上下文描述符 |
 | 遵循记录 | 16 字节内联，类型可能指向类型元数据 | 指向描述符；多数只给取表函数 | 指向描述符 |
+| 私有类型的外层 | 名字是完整的旧 mangling，写全了 | 只记到模块，与函数里的局部类型分不清 | 有 |
 | 类型标志位 | 无 | 含义与 5.0 不同：bit 2 在 4.2 是「支持反射」，在 5.0 是「有导入信息」 | 现行 |
 | 符号写法 | 3.x 是 `_T`，4.0 是 `_T0` | `$S` | `$s` |
 
@@ -63,6 +64,7 @@ macOS 10.12 到 10.14.3 的系统框架用 Swift 3.0–4.2 编译，元数据布
 - **10.13 的字段表按名字对应**：`libswiftCore` 367 个类型描述符里 364 个能对上。
 - **10.12 的字段名在描述符里**：实测 `libswiftFoundation` 能读出（`NSFastEnumerationIterator` 的 `enumerable`、`state`、`n`……）。字段类型只能靠执行代码得到，但类的字段偏移符号和 getter 符号里写着类型。
 - **不靠符号也能找全类型**：从遵循记录和类型列表出发，10.12.6 的 `libswiftCore` 能找到 252 个里的 250 个，10.13.6 是 367 个里的 365 个。
+- **4.2 的私有类型不知道嵌在哪里**：`Seal<A>.State` 的记录是 `State ← 匿名上下文 ← 模块`（`swift-4.2-RELEASE:lib/IRGen/GenMeta.cpp` 的 `AnonymousContextDescriptorBuilder::getParent()`）。10.14.3 约 466 个这种类型，拿 10.14.4 核对：类的 ObjC 运行时名写着完整外层（62 个里 61 个对），嵌在泛型里的能从字段类型的多层泛型参数推出（23 个全对），其余约 320 个推不出，其中 255 个是编译器生成的 `CodingKeys`。
 - **协议描述符里的长度字段不可信**：4.2 的记录实际 88 字节，字段里写的是 72。
 - **demangler 不用改**：swift-demangling 已支持 `_T`、`_T0`、`$S`。但 3.x 的符号解出来的树不同：参数标签写在参数元组里（`TupleElementName`），4.0 起单独成 `LabelList`，直接拿来当比较的键会对不上。
 - **缓存按安装路径加 UUID 认文件**（`MachORepresentableWithCache.swift:114` 的 `.uuidFile(path:uuid:)`）：转写结果如果沿用原 UUID，会和原文件共用符号索引等缓存。没有 `LC_UUID` 的文件只按路径认，转写时要补一条。
@@ -95,6 +97,7 @@ macOS 10.12 到 10.14.3 的系统框架用 Swift 3.0–4.2 编译，元数据布
 
 - **`final` 与 `override`**：没有重写表的文件里，有父类的类不推断 `final`，也不写 `override`。
 - **字段类型未知**：印成 `var name: /* type not recorded */`。
+- **私有类型的外层**：能推出的写在外层里；推不出的按位置起名，写成 `Tea.(CodingKeys in $1a2b3c)`，注释说明这个文件没有记录它声明在哪里。同名的几十个 `CodingKeys` 因此都在，不会互相覆盖。
 - **演进与 diff**：快照记下这一版没有记录哪几类信息。某类信息在任一侧没有记录时，由它引起的差异不算新增、删除或修改，沿用 0081 的「看不见」处理。
 
 ### 非目标
@@ -215,6 +218,8 @@ public struct UnrecordedSwiftFacts: OptionSet, Sendable, Hashable, Codable {
     public static let protocolRequirements: Self
     /// The `where` clauses on the associated types of protocols.
     public static let associatedTypeConstraints: Self
+    /// The types private types are nested in.
+    public static let enclosingTypes: Self
 }
 
 /// Where a file with upgraded Swift metadata came from.
@@ -396,6 +401,8 @@ C3. **检查点：从 10.12 起连成一条线** —— 依赖：步骤 7、9–
 - iOS 10–12.1 的 cache：先把镜像解成单文件就能走同一条路，等有需要再做。
 - Swift 4.1：4.0 与 4.2 之间的小变体，随 iOS 一起做。
 - 被剥掉符号的旧框架里遵循的成员名：按见证表槽位和协议要求对应，要跨镜像读协议。
+- `CodingKeys` 的外层：可以从外层类型 `init(from:)` / `encode(to:)` 的机器码里找它用的 `CodingKeys`，要分析 x86_64 代码。
+- 4.2 的重写关系：类的元数据里存着完整的方法槽，落在父类区段又指向本类函数的就是重写，可以由此补回 `override`。
 - 依赖镜像也转写，让静态布局引擎能跨镜像算旧框架的字段偏移：要在 MachOKitExtensions 的依赖定位器上开接口。
 - `ProtocolConformanceDescriptor.witnessTablePattern(in:)` 遇到空引用不返回 `nil`，`dump` 会给没有见证表的遵循印出假地址：与旧布局无关的老问题，另修。
 
@@ -419,3 +426,5 @@ C3. **检查点：从 10.12 起连成一条线** —— 依赖：步骤 7、9–
 | 2026-12-30 | 带关联类型的泛型约束，参数序号右移一位再用；见证表的 extra argument 并进 key argument | 编译器写的就是 `ordinal << 1`，原型没有移位会印错参数；5.x 没有 extra argument |
 | 2026-12-30 | 遵循别的镜像里的弹性协议时，弹性见证表也一起转写 | 方法不在见证表里：10.14.3 有 6,161 条遵循、14,026 条见证是这样，只找见证表会静默丢掉 |
 | 2026-12-30 | 关联类型的 `where` 约束另立一类「没有记录」（`associatedTypeConstraints`） | 4.2 与 3.x 的协议记录里都没有，不登记会在演进里显示成新增 |
+| 2026-12-30 | 4.2 私有类型的外层只从两条可靠线索推，推不出的按位置起名并登记 `enclosingTypes` | 真实文件验收发现 4.2 只记到模块；不处理会读不出 20 个类型、几百个重名类型互相覆盖。按「类型列表里的前一个」猜只对约八成，不采用 |
+| 2026-12-30 | 泛型名字里 4.2 写法的追溯遵循在转写时去掉 | 新的 demangler 不认；10.14.4 的同一字段也没有这一段 |

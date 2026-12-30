@@ -253,6 +253,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <ul>
     <li><strong><code>final</code> 与 <code>override</code></strong>：没有重写表的文件里，有父类的类不推断 <code>final</code>，也不写 <code>override</code>。</li>
     <li><strong>字段类型未知</strong>：印成 <code>var name: /* type not recorded */</code>。</li>
+    <li><strong>私有类型的外层</strong>：推不出的按位置起名，写成 <code>Tea.(CodingKeys in $1a2b3c)</code>，同名的不会互相覆盖。</li>
     <li><strong>演进与 diff</strong>：某类信息在任一侧没有记录时，由它引起的差异不算新增、删除或修改。</li>
   </ul>
   <h3>非目标</h3>
@@ -416,6 +417,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
     <span class="token-keyword">public static let</span> fieldTypes: <span class="token-type">Self</span>
     <span class="token-keyword">public static let</span> protocolRequirements: <span class="token-type">Self</span>
     <span class="token-keyword">public static let</span> associatedTypeConstraints: <span class="token-type">Self</span>
+    <span class="token-keyword">public static let</span> enclosingTypes: <span class="token-type">Self</span>
 }
 
 <span class="token-comment">/// Where a file with upgraded Swift metadata came from.</span>
@@ -506,6 +508,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
           <tr><td>泛型约束</td><td>只有个数</td><td>有，参数用编号表示</td><td>有</td></tr>
           <tr><td>协议描述符</td><td>ObjC 协议的形状，没有列表</td><td>ObjC 协议的形状，有列表</td><td>上下文描述符</td></tr>
           <tr><td>遵循记录</td><td>16 字节内联</td><td>指向描述符；多数只给取表函数</td><td>指向描述符</td></tr>
+          <tr><td>私有类型的外层</td><td>名字里写全了</td><td>只记到模块</td><td>有</td></tr>
           <tr><td>符号写法</td><td>3.x 是 <code>_T</code>，4.0 是 <code>_T0</code></td><td><code>$S</code></td><td><code>$s</code></td></tr>
         </tbody>
       </table>
@@ -554,7 +557,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="log">
   <h2>决策日志</h2>
   <details>
-    <summary>16 条，最近一条：关联类型的 where 约束另立一类「没有记录」</summary>
+    <summary>18 条，最近一条：私有类型的外层只从可靠线索推，推不出的按位置起名</summary>
     <div class="details-body">
       <div class="table-wrap">
       <table>
@@ -576,6 +579,8 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
           <tr><td class="numeric">2026-12-30</td><td>带关联类型的泛型约束，参数序号右移一位再用</td><td>编译器写的就是 <code>ordinal &lt;&lt; 1</code></td></tr>
           <tr><td class="numeric">2026-12-30</td><td>遵循别的镜像里的弹性协议时，弹性见证表也一起转写</td><td>方法不在见证表里：10.14.3 有 14,026 条见证是这样</td></tr>
           <tr><td class="numeric">2026-12-30</td><td>关联类型的 <code>where</code> 约束另立一类「没有记录」</td><td>旧的协议记录里没有，不登记会在演进里显示成新增</td></tr>
+          <tr><td class="numeric">2026-12-30</td><td>4.2 私有类型的外层只从两条可靠线索推，推不出的按位置起名并登记</td><td>4.2 只记到模块；不处理会让几百个重名类型互相覆盖</td></tr>
+          <tr><td class="numeric">2026-12-30</td><td>泛型名字里 4.2 写法的追溯遵循在转写时去掉</td><td>新的 demangler 不认；10.14.4 的同一字段也没有这一段</td></tr>
         </tbody>
       </table>
       </div>
