@@ -68,7 +68,7 @@ let report = ABIEvolutionReporter().report(evolution)
 
 **收录**：成员只在**它自己**看不见、而容器在那个版本观测在场，并且那段有话可说（推断存在，或让边界不确定）时，才因看不见而单独收录；只因容器看不见而看不见的成员归容器交代，两侧都不在的段不收录。没有事件的 lineage 没有签名可带，另带 `latestSignature`。推断存在的依据（真实轴上中间真缺席的比例在 0.6% 以内）与这两条收录规则的来历见 [ABIEvolutionDesign.md](../../ABIEvolutionDesign.md) 第六批。
 
-**没有记录的信息**（提案 [draft-legacy-swift-metadata](../../../Evolutions/draft-legacy-swift-metadata.md)）走同一套推断，只是「能不能看见」问的是 `ContainerVisibility` 与 `MemberVisibility`，匹配之前多一步配键，见 [SwiftDiffing](../SwiftDiffing.md#没有记录的信息怎样参与比较)。evolution 特有的两点：
+**没有记录的信息**（提案 [0129-legacy-swift-metadata](../../../Evolutions/0129-legacy-swift-metadata.md)）走同一套推断，只是「能不能看见」问的是 `ContainerVisibility` 与 `MemberVisibility`，匹配之前多一步配键，见 [SwiftDiffing](../SwiftDiffing.md#没有记录的信息怎样参与比较)。evolution 特有的两点：
 
 - **配键用原始的键去找**，与版本次序无关：缺信息的版本从记录得更全的版本里取键，先由近到远找后面的版本，再由近到远找前面的；那个版本自己也缺时再往下找一个。
 - **类型变化可以跨版本**：成员每一版都在，中间几版没有记录它的类型，相邻两版比不出变化，由 `typeChangeEvents` 拿缺口两侧记录了类型的版本去比，不同就记一个带 `earliestVersionIndex` 的 `modified`。

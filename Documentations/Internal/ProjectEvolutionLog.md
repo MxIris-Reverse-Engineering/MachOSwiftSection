@@ -4220,9 +4220,9 @@
 - **文档**：[TestSupport](Modules/TestSupport.md)、[ABIEvolutionDesign](ABIEvolutionDesign.md)。
 - **对应版本**：只有测试，不随版本发布
 
-## 读取 Swift 3.0–4.2 的元数据
+## 194. 读取 Swift 3.0–4.2 的元数据
 
-- **时间段**：2026-12-30 起，`feature/legacy-swift-metadata`。提案 [draft-legacy-swift-metadata](../Evolutions/draft-legacy-swift-metadata.md)。
+- **时间段**：2026-12-30 至 2026-12-31，`feature/legacy-swift-metadata`。提案 [0129-legacy-swift-metadata](../Evolutions/0129-legacy-swift-metadata.md)。
 - **动机**：macOS 10.12–10.14.3 的系统框架读出来是 0 个类型，还不报错；放进演进，10.14.4 的全部类型都显示成新增。标准库从 3.0 到 5.0 的变化正好落在这一段。
 - **关键决策**：
   - **转写成 5.x 布局的等价文件，不逐处兼容**：5.x 的读取路径不用加判断；3.0 缺的父上下文、字段表也只在一处补齐。

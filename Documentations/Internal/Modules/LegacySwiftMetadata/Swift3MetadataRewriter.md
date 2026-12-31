@@ -103,7 +103,7 @@ Core Foundation 的类没有描述符，5.x 却在每个有它的遵循的镜像
 - **种类**：C 枚举在 Swift 里可能不是枚举，mangling 一律写成结构体。错误结构体（`CKError`）与它的错误码枚举（`CKErrorCode`）是两个类型，结构体写成「为某个枚举生成的实体」。
 - **查不到的保留 Swift 名**，不报错。
 
-**改了表要复核。** 核对脚本与它们读的清单在 `/Volumes/DerivedData/Agents.noindex/claude/Probes/LegacySwiftMetadata/measurements/`，都只读，方法是：
+**改了表要复核。** 核对用的两个脚本只读文件，没有进仓库，方法是：
 
 1. `check_imported_type_table.py <Swift3ImportedTypeNames.swift>` 从源码里解析出这几张表，套到两个旧系统出现过的每个 C 类型上，列出改完以后在三个新系统里都找不到的。列出来的要么是真的没有后继，要么是表写错了。
 2. `renamed_member_pairs.py <Swift3ImportedTypeNames.swift> <库名>…` 把旧成员的树按表改名，再与 10.14.3 的成员配对，看还有哪些只差一个 C 类型名。

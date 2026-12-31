@@ -245,7 +245,7 @@ swift-section evolution <path>... \
 
 ## 首轮落地后的增量（第八批）—— 旧布局没有记录的信息
 
-提案：[draft-legacy-swift-metadata](../Evolutions/draft-legacy-swift-metadata.md)；旧文件怎样读进来见 [LegacySwiftMetadata](Modules/LegacySwiftMetadata.md)。macOS 10.12–10.14.3 的框架用 Swift 3.0–4.2 编译，元数据没有地方写某些信息：4.2 没有 override table，3.0–4.0 连协议的要求都没有。直接比，第一个有记录的版本会把它们全报成新增，或者因为键不同而报成一删一增。
+提案：[0129-legacy-swift-metadata](../Evolutions/0129-legacy-swift-metadata.md)；旧文件怎样读进来见 [LegacySwiftMetadata](Modules/LegacySwiftMetadata.md)。macOS 10.12–10.14.3 的框架用 Swift 3.0–4.2 编译，元数据没有地方写某些信息：4.2 没有 override table，3.0–4.0 连协议的要求都没有。直接比，第一个有记录的版本会把它们全报成新增，或者因为键不同而报成一删一增。
 
 **看不见因此有两个来源**，推断与收录规则共用第六批的：
 

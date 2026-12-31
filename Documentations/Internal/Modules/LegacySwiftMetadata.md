@@ -1,7 +1,7 @@
 # LegacySwiftMetadata 模块
 
 > 模块参考文档（module reference），随代码维护。读者：维护者。
-> 本文是模块的总结；重要类型各有一篇类型文档，在 [`LegacySwiftMetadata/`](LegacySwiftMetadata/) 目录下。提案：[draft-legacy-swift-metadata](../../Evolutions/draft-legacy-swift-metadata.md)。
+> 本文是模块的总结；重要类型各有一篇类型文档，在 [`LegacySwiftMetadata/`](LegacySwiftMetadata/) 目录下。提案：[0129-legacy-swift-metadata](../../Evolutions/0129-legacy-swift-metadata.md)。
 
 ## 模块定位
 
