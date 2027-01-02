@@ -45,7 +45,7 @@ issue #106 作者的验证法是「该成员的**任何**符号在导出表零�
 
 修正后的 dump 侧豁免（`ClassDumper` 专属——struct/enum 成员无 override 无 `@objc`）不依赖模型，从符号层面直接判定：
 
-- **override**：`methodOverrideDescriptors` + `methodDefaultOverrideDescriptors` 指向的成员（`overrideSymbolNames(among:ofClassNamed:)`，仅 flag 开启时收集），成员区对应的符号跳过标注。起初收的是描述符地址上的全部符号名，两头都错：vtable thunk（`…TV`）与 async function pointer（`…Tu`）的名字不是成员自己的名字，真 override 因此被标；折叠到同一地址的别的成员却跟着豁免。2027-01 起改为与 interface 共用 `OverrideSymbolMatcher` 认成员。
+- **override**：`methodOverrideDescriptors` + `methodDefaultOverrideDescriptors` 指向的成员（`overrideSymbolNames(among:ofClassNamed:)`，仅 flag 开启时收集），成员区对应的符号跳过标注。起初收的是描述符地址上的全部符号名，两头都错：vtable thunk（`…TV`）与 async function pointer（`…Tu`）的名字不是成员自己的名字，真 override 因此被标；折叠到同一地址的别的成员却跟着豁免。2027-01 起改为与 interface 共用 `OverrideAttribution` 认成员。本类给 override 另开了 vtable 条目的（参数放宽等），外部就从那一条进来，两边都不豁免。
 - **`@objc`**：`@objc` 成员的 ObjC 入口是实现符号名追加 `To` 后缀，查 `SwiftSymbolIndexStore.containsSymbol(named: name + "To")`（一次 permutation 二分）即可识别，无需 demangle。
 
 `methodDescriptorMemberSymbols`（`[Method]` 区）的行是 `Tq` 数据符号，查询前**剥掉 `Tq` 后缀**再走派生形态扩展——对 `…Tq` 名字追加 `Tj`/`Tu` 得到的 `…TqTj` 等从不存在，等于退化回本提案自己否掉的裸名查询。实证注：SourceEditor 与 fixture 上「`Tq` local 而成员任何形态导出」的组合均为空集（`Tq` 的导出跟随成员的 public-ness），所以修复前无假阳性实证——但该伴随性质无任何规范保证（`-exported_symbols_list` 手工导出清单即可打破），修复以正确性为准。「修复前失败」形态的复现测试因此不可构造（需要非常规导出清单的 fixture，不值得为此扩展 fixture 矩阵），守护测试钉的是修复后的行为不变性。

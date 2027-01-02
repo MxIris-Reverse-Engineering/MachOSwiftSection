@@ -113,9 +113,9 @@ package struct ClassDispatchLookups {
     }
 
     /// The dispatch facts for one member symbol: its method descriptor, its
-    /// vtable slot and whether it may be an override, node key first and the implementation offset as the
-    /// fallback. This pairing is the join every member builder performs, and
-    /// the fallback must stay second — a folded implementation address would
+    /// vtable slot and whether it may be an override, node key first and the
+    /// implementation offset as the fallback. This pairing is the join every
+    /// member builder performs, and the fallback must stay second — a folded implementation address would
     /// otherwise outrank the member's own `Tq` evidence.
     ///
     /// `isMergedCopy` says the symbol is the merged function's (`Tm`) of a

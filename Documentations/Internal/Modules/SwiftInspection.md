@@ -47,7 +47,8 @@ SwiftInspection 是 ABI 模型（`MachOSwiftSection`）之上的第一层，干�
 - `unrecordedSwiftFacts`（读取器上的 `package` 属性）：这个镜像因为布局太旧而没有记录哪几类信息，5.x 的文件与进程内镜像一律是空的。放在本模块，是因为声明模型与 dump 都要问，而这是它们共用的最低一层。`recordsEnclosingTypes`、`recordsProtocolRequirements`、`mayLackFieldTypes` 是它的常用问法。答案是整个镜像一个，按类型问一次即可，不要逐成员问。类别的含义见 [LegacySwiftMetadata](LegacySwiftMetadata.md#没有记录的信息)。
 - `Class.canRecoverFinalMembers(in:)`：`final` 恢复的证据门，声明模型与 `ClassDumper` 都问它，不要在别处重写这几个条件。除了非 actor、有自己的方法表之外，5.0 之前的文件还要求这个类没有父类：没有 override table，缺描述符的成员也可能是重写。有些父类读不出的文件，没有一个类算没有父类；3.0–4.0 没有方法表，一律不判断。
 - `MethodDescriptorAttribution`：vtable 槽位属于哪个成员，看方法描述符自己的 `Tq` 符号，不看实现地址上的符号——identical code folding 会把上千个同体函数折到一个地址。override 描述符故意不走这条路。
-- `OverrideSymbolMatcher` / `OverridingMemberAttribution`：override 描述符指向本类的哪个成员，声明模型与 `ClassDumper` 都问它。描述符的实现可能是成员本身、`async` 成员的 async function pointer（`Tu`），或 vtable thunk（`TV`，重写与被重写的方法 ABI 不同时编译器生成），`memberJoinKey(for:)` 把三种都还原成成员。同一地址折叠了好几个成员时，按描述符写明的被重写方法挑名字相同的那个；镜像说不出被重写的是谁时，thunk 优先，因为它只为重写而生。详见 [FinalKeywordAndLazyAccessorTypeRecovery.md](../FinalKeywordAndLazyAccessorTypeRecovery.md)。
+- `OverrideAttribution`：类的哪些成员重写了父类的，以及每条 override 描述符指向哪一个。声明模型与 `ClassDumper` 都问它，不要在别处按地址上的符号自己认。能证明才算（vtable thunk、签名、排除法），证明不了的另列为 `possiblyOverridingMembers`，规则见 [FinalKeywordAndLazyAccessorTypeRecovery.md](../FinalKeywordAndLazyAccessorTypeRecovery.md)。拥挤地址上的符号由 `ClassMemberSymbolIndex` 按类分一次，整个镜像共用。
+- `OverrideSymbolMatcher`：描述符一侧与成员一侧对上的键。`memberJoinKey(for:)` 剥掉 async function pointer（`Tu`）与合并函数（`Tm`）的标记，穿过 vtable thunk（`TV`）；部分函数（`TY0_` 之类）保持原样，不会当成成员。
 
 ## 关键契约
 

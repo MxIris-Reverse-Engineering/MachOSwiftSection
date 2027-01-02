@@ -39,7 +39,7 @@
 下面这些拿不到肯定的依据时是 `undetermined`，印成 `// access: unknown`。
 
 - **`@objc @implementation` 类里没有访问器的存储属性**：它可能是头文件声明的属性，经 ObjC 到达，没有依据说它不公开。字段偏移符号还在时看它：带私有鉴别符是 `fileprivate`，导出是 `public`（`accessLevel(ofPropertyStoredIn:in:)`，在 SwiftObjCInterop）。`lazy var` 不看，那个符号是它的存储的，编译器一律做成私有。
-- **`override` 与 `@objc`**（`isReachedThroughAnotherDeclaration`）：它们经父类的 thunk 或 `objc_msgSend` 到达，自己的符号不导出说明不了问题。例外是 ABI 与被重写的方法不同、因而另有一条自己的 vtable 条目的 `override`（`hasVTableEntryOfItsOwn(reachedThrough:)`）：它的 `Tq` 就是依据，照有槽位的成员判。
+- **`override` 与 `@objc`**（`isReachedThroughAnotherDeclaration`）：它们经父类的 thunk 或 `objc_msgSend` 到达，自己的符号不导出说明不了问题。例外是 ABI 与被重写的方法不同、因而另有一条自己的 vtable 条目的 `override`（`haveVTableEntriesOfTheirOwn(_:)`）：它的 `Tq` 就是依据，照有槽位的成员判。属性与下标要每个访问器都有才算：给只读的属性补一个 `internal(set)` 的 setter，新条目是 setter 的，说明不了 getter。
 - **它们所在的类可能把方法本体全部导出时**（`mayExportEveryMethodBody`）：两者都没有自己的 `Tq`，本体导出也不能算依据。看 `Tq` 不导出的方法：本体导出，就是这样的类；本体不导出，就不是；一个这样的方法都没有时按「可能」算。只有没开 library evolution 的模块才有这种类，按类所在的模块认（`hasDispatchThunks(ofModuleNamed:)`），不按镜像：一个镜像可以静态链进另一个开了的模块。
 - **泛型参数可以是 `~Copyable` 的类，写在 extension 里的成员**（`mayBelongToAnUnknownClassBody`）：声明模型把它们放在 extension 里，那里不知道类的 vtable，没开 library evolution 时本体导出不算依据。类里的字段与 dump 不受影响。
 - **`@objc` 协议**：没有自己的符号，只有私有的认得出。
