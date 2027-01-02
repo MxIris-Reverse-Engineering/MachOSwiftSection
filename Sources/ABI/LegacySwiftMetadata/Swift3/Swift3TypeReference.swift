@@ -173,21 +173,17 @@ struct Swift3TypeMetadata {
     private init?(at address: UInt64, isClass: Bool, in image: LegacyImage) throws {
         self.address = address
         self.isClass = isClass
-        let distance: UInt64
-        if isClass {
-            let metadata: ClassMetadataObjCInterop = try image.record(at: address)
-            descriptorSlot = metadata.address(of: \.descriptor)
-            distance = metadata.layout.descriptor.address
-        } else {
-            let metadata: Swift3ValueMetadata = try image.record(at: address)
-            descriptorSlot = metadata.address(of: \.descriptorDistance)
-            distance = metadata.descriptorDistance
-        }
+        descriptorSlot = isClass
+            ? ClassMetadataObjCInterop.address(of: \.descriptor, inRecordAt: address)
+            : Swift3ValueMetadata.address(of: \.descriptorDistance, inRecordAt: address)
         // The slot is written to later, and a damaged reference can lead to
         // anything that happens to begin like metadata.
         guard image.isInDataSegment(descriptorSlot) else {
             throw UnreadableRecordError(reason: "it refers to metadata at \(address.hexadecimalDescription), in \(image.locationName(of: address)), where there is none")
         }
+        let distance = try isClass
+            ? ClassMetadataObjCInterop.value(of: \.descriptor, inRecordAt: address, in: image.context).address
+            : Swift3ValueMetadata.value(of: \.descriptorDistance, inRecordAt: address, in: image.context)
         guard distance != 0 else { return nil }
         descriptorAddress = descriptorSlot &+ distance
         guard image.contains(descriptorAddress) else {

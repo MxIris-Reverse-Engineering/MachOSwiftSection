@@ -53,8 +53,8 @@ extension Swift4_2ProtocolDescriptor {
         guard try image.isSwiftClass(at: classAddress) else {
             return try .objectiveCClass(name: image.objectiveCClassName(at: classAddress))
         }
-        let classMetadata: ClassMetadataObjCInterop = try image.record(at: classAddress)
-        guard case .address(let descriptorAddress) = try image.pointerSlot(at: classMetadata.address(of: \.descriptor)) else {
+        let descriptorSlot = ClassMetadataObjCInterop.address(of: \.descriptor, inRecordAt: classAddress)
+        guard case .address(let descriptorAddress) = try image.pointerSlot(at: descriptorSlot) else {
             throw UnreadableRecordError(reason: "the class at \(classAddress.hexadecimalDescription), which conforming types have to inherit from, has no descriptor")
         }
         return .context(descriptorAddress)

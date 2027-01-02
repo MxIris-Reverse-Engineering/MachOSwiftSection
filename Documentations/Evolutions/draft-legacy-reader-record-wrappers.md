@@ -47,15 +47,18 @@
 
 ### 整条读比逐字段读更严的地方
 
-整条读要求记录的每个字节都在文件里。下面五处的地址可能指向别的、更短的东西，必须先读开头认出种类，再整条读：
+整条读要求记录的每个字节都在文件里。下面几处的地址可能指向别的、更短的东西，必须先读开头认出种类，再整条读：
 
 | 位置 | 可能是什么 | 先读什么 |
 |---|---|---|
 | `LegacyImage.isSwiftClass(at:)`、`objectiveCClassName(at:)`、`Swift4_2Protocol.superclass(ofClassObjectAt:)` | ObjC 类对象，只有 40 字节；Swift 类元数据更长 | `AnyClassMetadataObjCInterop` |
-| `Swift4_2Protocol.init?`、`Swift3Protocol.init?`、`Swift3Protocol.isAnyObject(inSlotAt:)` | ObjC 协议，可能更短 | 只读 flags 一个字段 |
+| `Swift4_2Protocol.init?`、`Swift3Protocol.init?` | ObjC 协议，可能更短 | 只读 flags 一个字段 |
+| `Swift3Protocol.isAnyObject(inSlotAt:)` | 同上 | 两种协议共有的开头 `ObjCProtocolPrefix`（`isa` 与名字） |
 | `Swift4_2Context.init` | 模块、扩展、匿名上下文、结构体、枚举、类，长短不一 | `ContextDescriptor` |
 | `Swift3TypeReference`、`Swift3TypeMetadata` 读元数据 | 结构体、枚举、类、C 导入类型，以及没有描述符的种类 | `Metadata`（只有种类一个字） |
 | `Swift4_2ContextRewriter.subject(at:)` | 关联类型路径的结尾，一个零字 | 4 字节 |
+
+Swift 类的元数据另有规定：两代都只取用得到的字段（父类、大小、描述符），不整条读。描述符后面还有 8 字节，本模块不用，缺了不该算坏。
 
 ### 验证过什么
 
@@ -111,7 +114,7 @@
 | `Image/LegacyImageContext.swift` · `LegacyImageContext` | 新增 | `LegacyImage` 的 `ReadingContext`；`LegacyImage.context`、`record(_:at:)`、`withBytes(at:count:_:)` | 让记录照 5.x 的方式读 | 2 |
 | `Image/LocatableLayoutWrapper+LegacyImage.swift` | 新增 | 记录的 `address`、`end`、`address(of:)`、`targetAddress(of:in:)`、`target(of:in:)`；context 的 `targetAddress(of:at:)` | 把未滑动地址、越界检查与规则 4 收在一处 | 2 |
 | `LegacyImageContextTests.swift`（测试） | 新增 | 总量上限、越界、槽位、只有标志位的引用、写入后重读 | 这些保护以后靠它守住 | 2 |
-| `SegmentEndRecordTests.swift`（测试） | 新增 | 比整条记录短的东西落在段末尾：被截断的类描述符、关联类型路径、ObjC 类对象、被截断的类元数据 | 整条读在这里最容易出错 | 3、6 |
+| `SegmentEndRecordTests.swift`（测试） | 新增 | 比整条记录短的东西落在段末尾：被截断的类描述符、见证表样板、两代的类元数据，以及关联类型路径、ObjC 类对象 | 整条读在这里最容易出错 | 3、6 |
 | `Swift4_2/Models/Swift4_2TypeContextDescriptorProtocol.swift` | 新增 | 两种类型描述符共用的要求：类型 flags、名字、取元数据函数 | 模型对两种只写一遍；实现各写一行，因为经协议形成的 key path 取不到偏移 | 3 |
 | `Swift4_2/Models/Swift4_2ValueTypeDescriptor.swift` | 新增 | 结构体与枚举的描述符；名字、取元数据函数 | 替换 `Swift4_2Layout.ValueTypeDescriptor` | 3 |
 | `Swift4_2/Models/Swift4_2ClassDescriptor.swift` | 新增 | 类的描述符；父类引用、边界、方法表位置 | 替换 `Swift4_2Layout.ClassDescriptor` | 3 |
@@ -416,17 +419,17 @@ C1. **检查点：4.2 的读取端全部换完** —— 依赖：步骤 3、4、
    - 依赖：步骤 7
    - 行为：继承 `AnyObject` 的协议仍认成只限于类；捕获记录仍在损坏处截断；3.x 的父类记录照旧认得出
    - 验收：模块测试与快照测试 → 退出码 0；`grep -rn "Swift3Layout" Sources Tests` → 没有结果
-   - 证据：（实现时填）
+   - 证据：模块测试（含快照测试）→ 退出码 0，296 项、52 个套件通过；`grep` 没有结果
 
 C2. **检查点：3.0–4.0 的读取端全部换完** —— 依赖：步骤 6、7、8
    - 验收：`swift-section interface` 读 10.12.6 与 10.13.6 的 `libswiftCore`，与改前的输出比较 → 逐字节相同；三个系统全部转写一遍的用时与改前相差不超过一成
-   - 证据：（实现时填）
+   - 证据：`cmp` 比较 10.12.6（7,438 行）与 10.13.6（12,288 行）都没有差异；改前改后交替各跑 5 轮，最快一次分别是 0.866 → 0.858 秒、1.838 → 1.839 秒、0.340 → 0.351 秒（10.12.6、10.13.6、10.14.3），差别最大的一个慢 3%
 
 9. **扫描测试与文档** —— 改动地图标 9 的各行
    - 依赖：步骤 8
    - 行为：读取端出现 `RecordFields` 就失败，并指出文件与行号；扫描认得出一处使用，也不会无中生有
    - 验收：扫描测试 → 退出码 0；临时在 `Swift3Protocol.swift` 加一处 `RecordFields` → 失败；模块文档「加一代布局」里提到的文件都存在
-   - 证据：（实现时填）
+   - 证据：扫描测试随步骤 8 的同一次运行通过；加一处后退出码 1，报 `Swift3/Swift3Protocol.swift uses RecordFields on the lines [196]`，还原后工作区干净；文档提到的文件逐个核对过
 
 C3. **检查点：可以合进 `next`** —— 依赖：全部步骤
    - 验收：`swift test --skip IntegrationTests` 整套 → 退出码 0；项目规定的渲染对照（`Scripts/run-rendering-ab-verification.py`，改前对改后）→ 今天的系统框架输出逐字节相同
@@ -463,4 +466,4 @@ C3. **检查点：可以合进 `next`** —— 依赖：全部步骤
 | 2027-01-02 | 3.x 的类型引用用 `RelativeIndirectableRawPointer` | 原计划的 `RelativeDirectRawPointer` 认不出间接位，而每一种引用都可能带它 |
 | 2027-01-02 | 读 3.x 的元数据先只读种类 | 没有描述符的元数据可能只有种类一个字；这是「先认种类再整条读」的第五处 |
 | 2027-01-02 | 先判断记录里的个数与大小合不合理，再算整条有多大 | 自审发现：两个数都极大时乘法溢出，进程终止；改之前不会 |
-| 2027-01-02 | 改写类元数据里的描述符指针时只取字段地址，不整条读 | 自审发现：元数据在描述符之后被截断时会被悄悄跳过，留下指向旧描述符的指针 |
+| 2027-01-02 | 两代的 Swift 类元数据都只取用得到的字段，不整条读 | 自审发现：元数据在描述符之后被截断时会被悄悄跳过，留下指向旧描述符的指针；改之前不会 |

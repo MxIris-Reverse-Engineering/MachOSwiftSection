@@ -65,6 +65,8 @@ LegacySwiftMetadata 让本库读得了 Swift 5.0 之前的编译器写的文件�
 
 - **不要用 `MachOFile.context` 读旧文件**，用 `image.context`：前者没有越界检查的错误与累计上限，也看不到写进去的内容。
 - **先认种类，再整条读。** 一条记录要全部落在文件里才读得出，而地址可能指向别的、更短的东西：ObjC 类对象只有 40 字节（先读 `AnyClassMetadataObjCInterop`），ObjC 协议与 Swift 协议只有开头相同（`swiftProtocol(at:in:)` 先只读 flags），元数据可能只有种类一个字（先读 `Metadata`），上下文描述符长短不一（先读 `ContextDescriptor`），关联类型路径以一个零字收尾。
+- **Swift 类的元数据不整条读，只取要用的字段**：`ClassMetadataObjCInterop.address(of:inRecordAt:)` 与 `value(of:inRecordAt:in:)`。这里用到的最后一个字段是描述符指针，它后面的东西缺了不该算坏；整条读会让这样的类悄悄留着指向旧描述符的指针。
+- **记录自己报的个数与大小，先判断合不合理，再拿去相乘。** 损坏的关联类型记录能让乘积超出 `Int`，进程会终止；`image.record(at:sectionEnd:where:)` 的 `where` 就是为这个准备的。
 - **布局没变过的记录直接用 `MachOSwiftSection` 的类型，但只取字段与地址。** 它们继续往下解析的方法按 5.x 布局读后面的东西，例如 `TypeMetadataRecord.contextDescriptor(in:)`、`FieldDescriptor.records(in:)`。
 - **包装值是快照。** 写过之后要再看，就重新读；跨步骤保存的只有地址。
 - **从文件读的枚举经可选的原始值**，不把 `enum` 直接放进 `Layout`：坏文件里未知的数不是合法的 `enum` 值。例外是取值铺满了所有位的，例如 `Swift3NominalTypeKind`。
