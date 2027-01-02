@@ -1,5 +1,6 @@
 @_spi(Internals) import Demangling
 import MachOBase
+import MachOKit
 import MachOSwiftSection
 
 /// Emits the types of a ``Swift3TypeGraph`` in the Swift 5 layout, with the
