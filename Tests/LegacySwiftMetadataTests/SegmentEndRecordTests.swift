@@ -149,6 +149,32 @@ struct SegmentEndRecordTests {
         #expect(try library.requirements(of: library.type(named: "Drawing.Store")) == ["A.Drawing.Container.Item: AnyObject"])
     }
 
+    /// Two numbers about its witness table are behind them, which nothing here
+    /// asks for.
+    @Test("A protocol of 3.0 to 4.0 may end with its flags", arguments: Swift3Release.allCases)
+    func protocolOfSwift3(release: Swift3Release) throws {
+        let protocolSize = 72
+        let symbol = release.spelling("_TMp7Drawing5Paint", "_T07Drawing5PaintMp")
+        let library = try UpgradedLibrary(LegacyMetadataFixture(
+            swift3Library: "Swift3ProtocolAtSegmentEnd",
+            release: release,
+            types: [Swift3Assembly.typeRecord(.descriptor("Point"))],
+            records: [Swift3Assembly.type("Point", kind: .structure, mangledName: release.spelling("V7Drawing5Point", "7Drawing5PointV"))],
+            names: [Assembly.string("Paint_type", release.spelling("_TtP7Drawing5Paint_", "_T07Drawing5Paint_pD"))]
+        ).adding(Self.segment(endingWith: """
+        "_\(symbol)":
+        .quad 0
+        .quad "_Paint_type"
+        .space 48
+        .long 72
+        .long \(Swift3Assembly.anyProtocolFlags)
+        """, size: protocolSize)))
+        try Self.requireRecord("_\(symbol)", ofSize: protocolSize, endsSegmentOf: library.originalFile)
+
+        #expect(library.source.skippedRecords.isEmpty)
+        #expect(try library.protocols.map { try library.name(of: $0) } == ["Drawing.Paint"])
+    }
+
     // MARK: - Class metadata
 
     /// A private class, whose enclosing type only the name in its class object
