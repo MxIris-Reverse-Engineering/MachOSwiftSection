@@ -1,6 +1,7 @@
 @testable import LegacySwiftMetadata
 import MachOBase
 import MachOKit
+import MachOSwiftSection
 import SwiftSectionFixtureSupport
 import Testing
 
