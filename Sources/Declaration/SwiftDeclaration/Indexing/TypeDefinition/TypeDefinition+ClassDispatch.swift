@@ -79,9 +79,6 @@ extension TypeDefinition {
             let joinKey = OverrideSymbolMatcher.memberJoinKey(for: node)
             claimedMembers.insert(joinKey)
             lookups.methodDescriptorLookup[joinKey] = .method(descriptor)
-            if descriptor.flags.isDynamic {
-                lookups.dynamicMembers.insert(joinKey)
-            }
             if let vtableStart {
                 lookups.vtableSlotLookup[joinKey] = vtableStart.slot(at: index)
             }
@@ -95,7 +92,7 @@ extension TypeDefinition {
         // `Descriptor+MethodDescriptorSymbols.swift`.
         //
         // That a member overrides outranks the vtable entry of its own it may
-        // have as well: a class adds one for an override whose ABI differs.
+        // have as well: a class adds one for some overrides whose ABI differs.
         for descriptor in classWrapper.methodOverrideDescriptors {
             guard let overridingMember = overridingMemberAttribution.overridingMember(for: descriptor, in: machO) else { continue }
             lookups.methodDescriptorLookup[overridingMember.joinKey] = .methodOverride(descriptor)

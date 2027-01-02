@@ -4238,6 +4238,21 @@
 - **已知不足与后续**：见 [模块文档](Modules/LegacySwiftMetadata.md#已知的不足)与提案的「后续项」。
 - **对应版本**：0.30.0 之后，未发版
 
+## 经 vtable thunk 派发的重写
+
+- **时间段**：2027-01-02，`fix/override-through-vtable-thunks`。
+- **动机**：全仓体检发现，重写与被重写的方法 ABI 不同时（泛型父类被具体化、参数改成可选），成员丢 `override`，没有自己 vtable 条目的还被印成 `final`，与源码相反。Xcode 27.3 的 IDENoticesKit、IDEFoundation 与系统的 SwiftUICore 里都有。同类的两处一起修：dump 拿描述符地址上的符号名当豁免名单，`case wrappedValue` 让 enum 印成 `@propertyWrapper`。
+- **根因**：override descriptor 指向的是 vtable thunk（`…TV`），它的符号树外面多包一层，join key 没有剥掉。async 的 `Tu` 当初是同一种错，只补了那一种。
+- **关键决策**：
+  - **认成员的规则只留一份**：`OverrideSymbolMatcher` 从 SwiftDeclaration 下移到 SwiftInspection，声明模型与 dump 都问它，两边不会再各说各的。
+  - **折叠地址上按被重写方法的名字挑**：以前拿符号表里的第一个，真 `final` 可能被印成 `override`，槽位也会张冠李戴（`IDEWorkspaceGroupEditingAdapter` 的三个方法就错开了）。描述符写明被重写的是谁，重写必须与它同名。
+  - **有自己 vtable 条目的重写照那一条判访问级别**，槽位注释也留自己的；经 thunk 进入的槽只有按父类调用的人才走。
+- **输出变化**（修前修后逐行比，interface）：IDENoticesKit 1 处、IDEFoundation 8 处、SwiftUICore 10 个成员由 `final` 或无修饰变成 `override`，或换回自己的槽位；AppKit 两个 `CodingKeys` 去掉 `@propertyWrapper`。dump 不带注释的输出逐字节不变。
+- **没有修**：重写的方法被优化内联进 thunk、自己的符号不在时，成员仍不出现在 interface 里。
+- **落地模块**：SwiftInspection（`OverrideSymbolMatcher`、`OverridingMemberAttribution`、`AccessLevelRecovery.hasVTableEntryOfItsOwn`）、SwiftDeclaration（`classDispatchLookups`、`ClassDispatchLookups`、`MemberAccessLevels`）、SwiftDump（`ClassDumper`）、SwiftAttributeInference。
+- **文档**：[FinalKeywordAndLazyAccessorTypeRecovery](FinalKeywordAndLazyAccessorTypeRecovery.md)、[InterfaceHeaderAndExportStatusAnnotations](InterfaceHeaderAndExportStatusAnnotations.md)、SwiftInspection、SwiftAttributeInference、`ClassDumper`、`AccessLevelRecovery` 的模块文档。
+- **对应版本**：0.30.0 之后，未发版
+
 ## 维护约定
 
 1. **每个非平凡批次结束时必须在本文追加/更新一节**（新工作弧新增一节；延续既有弧则在该节

@@ -74,7 +74,6 @@ struct VTableThunkOverrideTests {
         open func oldest() -> Dog? { nil }
         open func search(_ count: Int) async -> Int { 0 }
         open func close() {}
-        public dynamic func exchange(_ count: Int) {}
     }
 
     /// Widens what its superclass takes: another type, an optional.
@@ -84,7 +83,6 @@ struct VTableThunkOverrideTests {
         override func admit(_ animal: Animal, _ count: Int?) { print("animal", animal, count as Any) }
         override func oldest() -> Dog { Dog() }
         override func search(_ count: Int?) async -> Int { count ?? 0 }
-        dynamic override func exchange(_ count: Int?) { print("exchange", count as Any) }
         override func close() { print("close") }
         func plain(_ count: Int?) { print("plain", count as Any) }
         final func settled(_ count: Int?) { print("settled", count as Any) }
@@ -167,7 +165,6 @@ struct VTableThunkOverrideTests {
         ("WideShelter", "func admit(", ["override"]),
         ("WideShelter", "func oldest(", ["override"]),
         ("WideShelter", "func search(", ["override"]),
-        ("WideShelter", "func exchange(", ["dynamic", "override"]),
         ("DeeperShelter", "func admit(", ["override"]),
         ("WideShelter", "init(count:", ["override"]),
         // Overrides that need no thunk.

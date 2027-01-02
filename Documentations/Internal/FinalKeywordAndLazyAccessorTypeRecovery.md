@@ -15,7 +15,7 @@ class 成员是否 `final` 决定调用方走 dispatch thunk 还是直接符号�
 
 **join key 也要穿过 vtable thunk（`TV`，2027-01 补）。** 重写与被重写的方法 ABI 不同时——泛型父类被具体化（`class Sub: Base<Int>` 重写收 `Element` 的方法）、参数或返回值改成可选——编译器生成 vtable thunk，override descriptor 指向的是它，符号树是 `global([vTableThunk(重写的成员, 被重写的成员)])`。这正是上一段说的又一个 wrapper，当时没想到：成员丢 `override`；类没有为它另开 vtable 条目时，落到下面的判据里还被印成 `final`，与源码相反（Xcode 27.3 的 `IDENoticeNavigator.outlineViewCoordinator(_:defaultExpansionStateFor:)`）。连带三条规矩：
 
-- **重写优先于自己的条目。** ABI 不同的重写可能另有一条本类新增的 vtable 条目，成员同时有 method descriptor 与 override descriptor。`methodDescriptorLookup` 记后者；`dynamic` 只写在前者的标志里，另存在 `dynamicMembers`。
+- **重写优先于自己的条目。** ABI 不同的重写可能另有一条本类新增的 vtable 条目，成员同时有 method descriptor 与 override descriptor。`methodDescriptorLookup` 记后者。
 - **槽位留自己的。** 经 thunk 进入的那个槽只有按父类调用的人才走，注释里的槽位仍是成员被直接派发的那个：本类新增的，或中间父类新增、本类直接填的。
 - **折叠地址上挑对成员。** 空方法会折叠到一个地址，以前拿符号表里的第一个，能把真 `final` 印成 `override`。现在由 `OverridingMemberAttribution` 按 override descriptor 写明的被重写方法来挑，名字对不上的不认。
 
@@ -71,6 +71,8 @@ Sources/Output/SwiftDump/
 ## 已知降级
 
 - 符号被 strip 的二进制：accessor 组 join 不上，所有 stored 属性静默不标 `final`（interface 上真 final 成员因此漏标——绝不误标的代价）。
+- 优化把重写的方法内联进 vtable thunk、删掉它自己的符号时，成员整个不出现在 interface 里（`IDENoticeNavigator` 的 `openIdentifier:`、`pasteboardWriterFor:` 两个重载）；dump 的 override 区仍列出 thunk，里面写着它的全名。
+- 库本来就不还原 `required`：经 thunk 派发的 `required init` 与别的重写一样印 `override init`。
 - `final override` 不还原：override 成员带 override descriptor，一律打印平凡 `override`（对重建无害，父类声明已提供 thunk 侧正确性）。
 - final class 本身不打 `final`（类级无 ABI 位），由成员级标记间接呈现。
 - `@objc` 下标无 thunk 名归因通道，理论上的 `@objc dynamic subscript` 误标风险未设防（极罕见）。

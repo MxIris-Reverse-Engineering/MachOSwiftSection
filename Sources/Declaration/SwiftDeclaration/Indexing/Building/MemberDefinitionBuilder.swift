@@ -41,7 +41,6 @@ package enum MemberDefinitionBuilder {
     ) -> VariablesBuildProduct {
         var variables: [VariableDefinition] = []
         var accessorsByVariable: [VariableIdentity: [Accessor]] = [:]
-        var dynamicVariables: Set<VariableIdentity> = []
         for memberSymbol in memberSymbols {
             let memberSubtree = memberSymbol.demangledNode.memberSubtree
             guard let variableNode = memberSubtree.first(of: .variable) else { continue }
@@ -49,9 +48,8 @@ package enum MemberDefinitionBuilder {
             let kind = memberSubtree.accessorKind
             let node = memberSymbol.demangledNode
             let symbolOffset = memberSymbol.offset
-            let (descriptor, vtableSlot, isDynamic) = dispatchLookups.dispatch(forMemberNode: node, implementationOffset: symbolOffset)
+            let (descriptor, vtableSlot) = dispatchLookups.dispatch(forMemberNode: node, implementationOffset: symbolOffset)
             let identity = VariableIdentity(name: name, privateDiscriminator: privateDiscriminator(ofVariable: variableNode))
-            if isDynamic { dynamicVariables.insert(identity) }
             accessorsByVariable[identity, default: []].append(.init(kind: kind, symbol: memberSymbol.base.detachedFromSharedTable(), methodDescriptor: descriptor, offset: memberSymbol.protocolWitnessTableOffset, vtableOffset: vtableSlot?.offset, vtableOffsetBase: vtableSlot?.base ?? .metadata))
         }
 
@@ -75,7 +73,7 @@ package enum MemberDefinitionBuilder {
             // the SE-0507 `borrow` that a property declaring it has instead.
             guard let node = nodes.first(where: { $0.memberSubtree.contains(.getter) || $0.memberSubtree.contains(.borrowAccessor) || !$0.memberSubtree.hasAccessor }) else { continue }
             var variableDefinition = VariableDefinition(node: node, name: name, accessors: accessors, isGlobalOrStatic: isGlobalOrStatic)
-            if dynamicVariables.contains(identity) {
+            if accessors.contains(where: { $0.methodDescriptor?.method?.layout.flags.isDynamic ?? false }) {
                 variableDefinition.attributes.append(.dynamic)
             }
             variables.append(variableDefinition)
@@ -227,23 +225,21 @@ package enum MemberDefinitionBuilder {
         // setter into two separate buckets — the setter-only bucket then loses
         // the `contains(.getter)` test below and the accessor disappears.
         var accessorsByNode: OrderedDictionary<StructuralNodeReferenceKey, [Accessor]> = [:]
-        var dynamicSubscriptNodes: Set<StructuralNodeReferenceKey> = []
         for memberSymbol in memberSymbols {
             let memberSubtree = memberSymbol.demangledNode.memberSubtree
             guard let subscriptNode = memberSubtree.first(of: .subscript).map(StructuralNodeReferenceKey.init) else { continue }
             let kind = memberSubtree.accessorKind
             let node = memberSymbol.demangledNode
             let symbolOffset = memberSymbol.offset
-            let (descriptor, vtableSlot, isDynamic) = dispatchLookups.dispatch(forMemberNode: node, implementationOffset: symbolOffset)
-            if isDynamic { dynamicSubscriptNodes.insert(subscriptNode) }
+            let (descriptor, vtableSlot) = dispatchLookups.dispatch(forMemberNode: node, implementationOffset: symbolOffset)
             accessorsByNode[subscriptNode, default: []].append(.init(kind: kind, symbol: memberSymbol.base.detachedFromSharedTable(), methodDescriptor: descriptor, offset: memberSymbol.protocolWitnessTableOffset, vtableOffset: vtableSlot?.offset, vtableOffsetBase: vtableSlot?.base ?? .metadata))
         }
 
-        for (subscriptNode, accessors) in accessorsByNode {
+        for (_, accessors) in accessorsByNode {
             let nodes = accessors.map(\.symbol.demangledNode)
             guard let node = nodes.first(where: { $0.memberSubtree.contains(.getter) || $0.memberSubtree.contains(.borrowAccessor) }) else { continue }
             var subscriptDefinition = SubscriptDefinition(node: node, accessors: accessors, isStatic: isStatic)
-            if dynamicSubscriptNodes.contains(subscriptNode) {
+            if accessors.contains(where: { $0.methodDescriptor?.method?.layout.flags.isDynamic ?? false }) {
                 subscriptDefinition.attributes.append(.dynamic)
             }
             subscripts.append(subscriptDefinition)
@@ -290,9 +286,9 @@ package enum MemberDefinitionBuilder {
     ) -> FunctionDefinition {
         let node = memberSymbol.demangledNode
         let symbolOffset = memberSymbol.offset
-        let (descriptor, vtableSlot, isDynamic) = dispatchLookups.dispatch(forMemberNode: node, implementationOffset: symbolOffset)
+        let (descriptor, vtableSlot) = dispatchLookups.dispatch(forMemberNode: node, implementationOffset: symbolOffset)
         var functionDefinition = FunctionDefinition(node: node, name: "", kind: .allocator, symbol: memberSymbol.base.detachedFromSharedTable(), isGlobalOrStatic: true, methodDescriptor: descriptor, offset: memberSymbol.protocolWitnessTableOffset, vtableOffset: vtableSlot?.offset, vtableOffsetBase: vtableSlot?.base ?? .metadata)
-        if isDynamic {
+        if let methodDescriptor = descriptor?.method, methodDescriptor.layout.flags.isDynamic {
             functionDefinition.attributes.append(.dynamic)
         }
         return functionDefinition
@@ -343,9 +339,9 @@ package enum MemberDefinitionBuilder {
     ) -> FunctionDefinition {
         let node = memberSymbol.demangledNode
         let symbolOffset = memberSymbol.offset
-        let (descriptor, vtableSlot, isDynamic) = dispatchLookups.dispatch(forMemberNode: node, implementationOffset: symbolOffset)
+        let (descriptor, vtableSlot) = dispatchLookups.dispatch(forMemberNode: node, implementationOffset: symbolOffset)
         var functionDefinition = FunctionDefinition(node: node, name: name, kind: .function, symbol: memberSymbol.base.detachedFromSharedTable(), isGlobalOrStatic: isGlobalOrStatic, methodDescriptor: descriptor, offset: memberSymbol.protocolWitnessTableOffset, vtableOffset: vtableSlot?.offset, vtableOffsetBase: vtableSlot?.base ?? .metadata)
-        if isDynamic {
+        if let methodDescriptor = descriptor?.method, methodDescriptor.layout.flags.isDynamic {
             functionDefinition.attributes.append(.dynamic)
         }
         return functionDefinition

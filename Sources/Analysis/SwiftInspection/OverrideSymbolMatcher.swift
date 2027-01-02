@@ -162,8 +162,8 @@ package struct OverridingMemberAttribution {
     private let typeClassNode: Node?
 
     /// The members a descriptor was matched to directly, and those with a
-    /// vtable entry of their own: a class adds one for an override whose ABI
-    /// differs, whose superclass's entry then goes through a thunk.
+    /// vtable entry of their own: a class may add one for an override whose
+    /// ABI differs, whose superclass's entry then goes through a thunk.
     private var directMembers: Set<StructuralNodeReferenceKey>
 
     private var thunks: Set<StructuralNodeReferenceKey> = []

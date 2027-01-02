@@ -271,8 +271,8 @@ extension AccessLevelRecovery {
     }
 
     /// Whether a class member has a vtable entry its class added. An override
-    /// has one where its ABI differs from the overridden method's, and its
-    /// method descriptor then tells the level that a plain override hides.
+    /// may have one where its ABI differs from the overridden method's, and
+    /// its method descriptor then tells the level that a plain override hides.
     package func hasVTableEntryOfItsOwn(reachedThrough symbolNames: [String]) -> Bool {
         symbolNames.contains { vtableSlotName(forSymbolNamed: Self.implementationName(ofSymbolNamed: $0)) != nil }
     }

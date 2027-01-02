@@ -29,10 +29,6 @@ package struct ClassDispatchLookups {
     /// Member → its vtable slot, keyed the same.
     package var vtableSlotLookup: [StructuralNodeReferenceKey: VTableSlot] = [:]
 
-    /// The members whose own method descriptor is flagged `dynamic`, which
-    /// ``methodDescriptorLookup`` no longer tells of one that overrides.
-    package var dynamicMembers: Set<StructuralNodeReferenceKey> = []
-
     /// Implementation file offset → method descriptor, the fallback route for
     /// members whose node-based match failed. Only globally unique addresses
     /// are entered.
@@ -112,21 +108,19 @@ package struct ClassDispatchLookups {
         }
     }
 
-    /// The dispatch facts for one member symbol: its method descriptor,
-    /// vtable slot and whether it is `dynamic`, node key first and the implementation offset as the
+    /// The dispatch facts for one member symbol: its method descriptor and
+    /// vtable slot, node key first and the implementation offset as the
     /// fallback. This pairing is the join every member builder performs, and
     /// the fallback must stay second — a folded implementation address would
     /// otherwise outrank the member's own `Tq` evidence.
     package func dispatch(
         forMemberNode node: NodeReference,
         implementationOffset: Int
-    ) -> (methodDescriptor: MethodDescriptorWrapper?, vtableSlot: VTableSlot?, isDynamic: Bool) {
+    ) -> (methodDescriptor: MethodDescriptorWrapper?, vtableSlot: VTableSlot?) {
         let memberKey = OverrideSymbolMatcher.memberJoinKey(for: node)
-        let methodDescriptor = methodDescriptorLookup[memberKey] ?? implementationOffsetDescriptorLookup[implementationOffset]
         return (
-            methodDescriptor,
-            vtableSlotLookup[memberKey] ?? implementationOffsetVTableSlotLookup[implementationOffset],
-            dynamicMembers.contains(memberKey) || methodDescriptor?.method?.layout.flags.isDynamic ?? false
+            methodDescriptorLookup[memberKey] ?? implementationOffsetDescriptorLookup[implementationOffset],
+            vtableSlotLookup[memberKey] ?? implementationOffsetVTableSlotLookup[implementationOffset]
         )
     }
 }
