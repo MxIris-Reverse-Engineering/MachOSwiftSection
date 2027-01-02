@@ -311,4 +311,43 @@ struct OverrideProofTests {
         )
         #expect(try declarationModifiers(of: "func work<", inClass: "GenericOverloadSub", of: strippedInterface) == ["final"])
     }
+
+    // MARK: - Initializer of a generic superclass with concrete parameters
+
+    private static let genericSuperclassInitializerModule = "OverrideProofGenericSuperclassInit"
+
+    private static let genericSuperclassInitializerSource = """
+    open class GenericRecordBase<First, Second> {
+        public required init(token: Int) throws { print("base", token) }
+        public init(_ value: First) { print("first") }
+    }
+
+    public class ConcreteRecordAction: GenericRecordBase<Int, String> {
+        public required override init(token: Int) throws { fatalError() }
+        public init(fallback: Double) { fatalError() }
+    }
+
+    public class GenericParameterInitSub<Element>: GenericRecordBase<Element, String> {
+        public override init(_ value: Element) { fatalError() }
+        public init(_ count: Int) { fatalError() }
+    }
+    """
+
+    @Test func aConcreteParameterInitializerOfAGenericSuperclassPrintsOverrideWhenStripped() async throws {
+        let (_, strippedInterface) = try await self.interface(
+            of: Self.genericSuperclassInitializerModule,
+            source: Self.genericSuperclassInitializerSource,
+            arguments: ["-O", "-enable-library-evolution"],
+            variant: .strippedLocals
+        )
+        // An initializer's return type is always its own class (which names
+        // the superclass's generic parameters on a generic superclass), so
+        // concrete parameter types still uniquely prove the override.
+        #expect(try declarationModifiers(of: "init(token:", inClass: "ConcreteRecordAction", of: strippedInterface) == ["override"])
+        #expect(try declarationModifiers(of: "init(fallback:", inClass: "ConcreteRecordAction", of: strippedInterface) == [])
+        // When the superclass initializer's own parameter names a generic type
+        // parameter, an overloaded concrete initializer must not be mistaken
+        // for the override in a stripped image.
+        #expect(try !declarationModifiers(of: "init(_: Swift.Int)", inClass: "GenericParameterInitSub", of: strippedInterface).contains("override"))
+    }
 }
