@@ -33,8 +33,7 @@ extension Swift4_2ProtocolDescriptor {
     /// The record at `address`, or `nil` for an Objective-C protocol, which
     /// ends where the two kinds part.
     static func swiftProtocol(at address: UInt64, in context: LegacyImageContext) throws -> Self? {
-        let flags: ProtocolDescriptorFlags = try context.readElement(at: Int(truncatingIfNeeded: address) &+ layoutOffset(of: \.flags))
-        guard flags.isSwift else { return nil }
+        guard try value(of: \.flags, inRecordAt: address, in: context).isSwift else { return nil }
         return try context.image.record(at: address)
     }
 

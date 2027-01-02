@@ -8,7 +8,7 @@ import MachOSwiftSection
 @ResolvableLocatableLayoutWrapper
 struct Swift3FieldDescriptor {
     struct Layout: LayoutProtocol {
-        let typeName: RelativeDirectPointer<MangledName>
+        let typeName: RelativeDirectPointer<String?>
         /// `FieldDescriptorKind`.
         let kind: UInt16
         let fieldRecordSize: UInt16

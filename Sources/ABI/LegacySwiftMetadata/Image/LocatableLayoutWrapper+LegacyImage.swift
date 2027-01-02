@@ -18,6 +18,15 @@ extension LocatableLayoutWrapper {
         UInt64(offset(of: field))
     }
 
+    /// One field of the record at `address`, read alone, where what it says may
+    /// be that this is another kind of record and ends before this kind does.
+    static func value<Field>(of field: KeyPath<Layout, Field>, inRecordAt address: UInt64, in context: LegacyImageContext) throws -> Field {
+        guard let fieldOffset = MemoryLayout<Layout>.offset(of: field) else {
+            preconditionFailure("\(field) is no stored field of \(Layout.self)")
+        }
+        return try context.readElement(at: Int(truncatingIfNeeded: address) &+ fieldOffset)
+    }
+
     /// Where the reference in the field leads, or `nil` when it is null.
     func targetAddress<Pointer: RelativePointerProtocol>(of field: KeyPath<Layout, Pointer>, in context: LegacyImageContext) throws -> UInt64? {
         try context.targetAddress(of: layout[keyPath: field], at: address(of: field))
