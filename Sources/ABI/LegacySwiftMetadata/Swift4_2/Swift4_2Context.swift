@@ -151,7 +151,7 @@ extension Swift4_2Context {
             throw UnreadableRecordError(reason: "\(flags.rawValue & 0x1F) is no kind of context Swift 4.2 has")
         }
 
-        parent = try Self.parent(referredToBy: descriptor.parent, at: descriptor.address(of: \.parent), in: image)
+        parent = try Self.parent(referredToBy: descriptor.layout.parent, at: descriptor.address(of: \.parent), in: image)
         if case .none = parent {
             throw UnreadableRecordError(reason: "it does not say what it is declared in")
         }
