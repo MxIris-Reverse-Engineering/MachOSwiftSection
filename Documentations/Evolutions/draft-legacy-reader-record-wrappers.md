@@ -111,6 +111,7 @@
 | `Image/LegacyImageContext.swift` · `LegacyImageContext` | 新增 | `LegacyImage` 的 `ReadingContext`；`LegacyImage.context`、`record(_:at:)`、`withBytes(at:count:_:)` | 让记录照 5.x 的方式读 | 2 |
 | `Image/LocatableLayoutWrapper+LegacyImage.swift` | 新增 | 记录的 `address`、`end`、`address(of:)`、`targetAddress(of:in:)`、`target(of:in:)`；context 的 `targetAddress(of:at:)` | 把未滑动地址、越界检查与规则 4 收在一处 | 2 |
 | `LegacyImageContextTests.swift`（测试） | 新增 | 总量上限、越界、槽位、只有标志位的引用、写入后重读 | 这些保护以后靠它守住 | 2 |
+| `SegmentEndRecordTests.swift`（测试） | 新增 | 比整条记录短的东西落在段末尾：被截断的类描述符、关联类型路径、ObjC 类对象、被截断的类元数据 | 整条读在这里最容易出错 | 3、6 |
 | `Swift4_2/Models/Swift4_2TypeContextDescriptorProtocol.swift` | 新增 | 两种类型描述符共用的要求：类型 flags、名字、取元数据函数 | 模型对两种只写一遍；实现各写一行，因为经协议形成的 key path 取不到偏移 | 3 |
 | `Swift4_2/Models/Swift4_2ValueTypeDescriptor.swift` | 新增 | 结构体与枚举的描述符；名字、取元数据函数 | 替换 `Swift4_2Layout.ValueTypeDescriptor` | 3 |
 | `Swift4_2/Models/Swift4_2ClassDescriptor.swift` | 新增 | 类的描述符；父类引用、边界、方法表位置 | 替换 `Swift4_2Layout.ClassDescriptor` | 3 |
@@ -126,6 +127,8 @@
 | `Swift4_2/Models/Swift4_2ProtocolDescriptor.swift`、`Swift4_2ProtocolRequirement.swift` | 新增 | 协议与要求；要求的种类与 flags 随之移来 | 替换同名布局 | 5 |
 | `Swift4_2/Swift4_2Protocol.swift`、`Swift4_2RequirementSymbols.swift` | 修改 | 先看 flags 是不是 Swift 协议，再整条读 | 地址可能是 ObjC 协议 | 5 |
 | `Swift4_2/Swift4_2TypeList.swift` | 修改 | 读 `TypeMetadataRecord`；写入处的大小改用 `TypeMetadataRecord.layoutSize` | 布局与 5.x 相同 | 5 |
+| `Swift4_2/Swift4_2DescriptorList.swift` | 修改 | 协议与遵循两种列表的每一条读成 `RelativeIndirectableRawPointer` | 同上 | 5 |
+| `Sources/ABI/MachOSwiftSection/…/ProtocolDescriptorFlags.swift` | 修改 | 加 `Equatable`、`Sendable` | 它要放进旧协议的 `Layout` | 5 |
 | `Swift4_2/Swift4_2Layouts.swift` · `Swift4_2Layout` | 删除 | 内容已全部移走 | 不再有整数布局 | 5 |
 | `Image/LegacyImage+ClassMetadata.swift` | 修改 | `swiftClassMetadata()` 改为 `swiftClassAddresses()`，返回类对象的地址，由用的人读成 `ClassMetadataObjCInterop`；认种类时只读 `AnyClassMetadataObjCInterop` | ObjC 类对象更短 | 6 |
 | `Image/RecordedFieldDescriptor.swift` | 修改 | 4.0 起用 `FieldDescriptor`，3.0、3.1 用 `Swift3FieldDescriptor`；给出 `FieldRecord` | 两种头只差一格 | 6 |
@@ -356,7 +359,9 @@ struct LegacyRecordReadingScanTests {
 
 ### 源码兼容性（source compatibility）
 
-没有变化：改动的类型全是 `internal`，`LegacySwiftMetadata` 的公开接口（`upgradingSwiftMetadata()`、`unrecordedSwiftFacts`、`upgradedSwiftMetadataSource` 等）不动。
+`LegacySwiftMetadata` 里改动的类型全是 `internal`，公开接口（`upgradingSwiftMetadata()`、`unrecordedSwiftFacts`、`upgradedSwiftMetadataSource` 等）不动。
+
+`MachOSwiftSection` 的公开类型 `ProtocolDescriptorFlags` 多了 `Equatable` 与 `Sendable`，与那一层其余的 flags 类型一致。下游自己给它写过这两个遵循的，升级后要删掉自己那份；本仓库与 RuntimeViewer 都没有写过。
 
 ### 下游影响
 
@@ -435,6 +440,7 @@ C3. **检查点：可以合进 `next`** —— 依赖：全部步骤
 
 - **写出端也改用带类型的值**：要先给 `MachOSwiftSection` 的布局补初始化方法；等读取端落地、看过效果再定。
 - **Swift 4.1 的转写器**：照本案的样板写即可，仍要先能把镜像从 iOS 11.3–11.4 的 cache 里解成单个文件。
+- **5.x 的关联类型记录坏掉时，进程会终止**：个数与大小都极大时，`AssociatedTypeDescriptor.actualSize` 的乘法溢出，`MachOFile+Swift.swift` 与 `MachOImage+Swift.swift` 走列表时直接用它。这是 `MachOSwiftSection` 原有的问题，与旧元数据无关；本模块先看大小对不对、再算总大小，不受影响。
 
 ## 决策日志
 
@@ -456,3 +462,5 @@ C3. **检查点：可以合进 `next`** —— 依赖：全部步骤
 | 2027-01-02 | `ProtocolDescriptorFlags` 补 `Equatable`、`Sendable` | 它要放进旧协议的 `Layout`；5.x 的其余 flags 类型都已经有 |
 | 2027-01-02 | 3.x 的类型引用用 `RelativeIndirectableRawPointer` | 原计划的 `RelativeDirectRawPointer` 认不出间接位，而每一种引用都可能带它 |
 | 2027-01-02 | 读 3.x 的元数据先只读种类 | 没有描述符的元数据可能只有种类一个字；这是「先认种类再整条读」的第五处 |
+| 2027-01-02 | 先判断记录里的个数与大小合不合理，再算整条有多大 | 自审发现：两个数都极大时乘法溢出，进程终止；改之前不会 |
+| 2027-01-02 | 改写类元数据里的描述符指针时只取字段地址，不整条读 | 自审发现：元数据在描述符之后被截断时会被悄悄跳过，留下指向旧描述符的指针 |
