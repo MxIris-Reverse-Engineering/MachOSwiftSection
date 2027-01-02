@@ -126,7 +126,7 @@ package struct ClassDispatchLookups {
         return (
             methodDescriptor,
             vtableSlotLookup[memberKey] ?? implementationOffsetVTableSlotLookup[implementationOffset],
-            dynamicMembers.contains(memberKey) || methodDescriptor?.method?.flags.isDynamic ?? false
+            dynamicMembers.contains(memberKey) || methodDescriptor?.method?.layout.flags.isDynamic ?? false
         )
     }
 }

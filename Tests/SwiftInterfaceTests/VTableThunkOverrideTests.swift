@@ -7,6 +7,8 @@ import MachOFoundation
 @_spi(Support) import SwiftInterface
 @_spi(Support) import SwiftPrinting
 import Semantic
+import OrderedCollections
+@_spi(Internals) import SwiftSymbols
 import SwiftSectionFixtureSupport
 
 /// An override whose ABI differs from the method it overrides — a generic
