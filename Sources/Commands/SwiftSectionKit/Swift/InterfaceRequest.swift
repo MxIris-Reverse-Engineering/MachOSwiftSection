@@ -9,10 +9,10 @@ import SwiftIndexing
 import SwiftDeclarationRendering
 import OutputTransformer
 import SwiftOutputTransformer
+import Semantic
 #if os(macOS)
 import TypeIndexing
 import SwiftTypeNameResolution
-import Semantic
 #endif
 
 /// `swift-section interface`: generate a `.swiftinterface` from a binary.
