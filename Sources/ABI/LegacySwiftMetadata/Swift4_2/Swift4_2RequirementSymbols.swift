@@ -1,3 +1,4 @@
+import MachOKit
 import MachOSwiftSection
 
 /// Gives the requirements of resilient protocols the names Swift 5 has on
@@ -26,7 +27,7 @@ struct Swift4_2RequirementSymbols {
         return try dispatchThunks.compactMap { requirement, dispatchThunk in
             let thunkSymbols = symbolsByAddress[dispatchThunk, default: []].filter { $0.name.hasSuffix(Self.dispatchThunkSuffix) }
             guard thunkSymbols.count == 1, let thunkSymbol = thunkSymbols.first, requirementCounts[dispatchThunk] == 1 else { return nil }
-            let kind = try ProtocolRequirementFlags(rawValue: image.uint32(at: requirement)).kind
+            let kind = try image.record(ProtocolRequirement.self, at: requirement).flags.kind
             return SymbolTableRewriter.Symbol(
                 name: Self.requirementName(forThunkNamed: thunkSymbol.name, kind: kind),
                 address: requirement,

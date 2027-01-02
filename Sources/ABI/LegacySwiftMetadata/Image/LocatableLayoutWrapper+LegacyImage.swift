@@ -31,6 +31,13 @@ extension LocatableLayoutWrapper {
         guard let targetAddress = try targetAddress(of: field, in: context) else { return nil }
         return try context.image.record(at: targetAddress)
     }
+
+    /// Where the pointer in the field leads, or `nil` when it is null or is
+    /// bound to another image's symbol.
+    func pointerTargetAddress(of field: KeyPath<Layout, UInt64>, in context: LegacyImageContext) throws -> UInt64? {
+        guard case .address(let targetAddress) = try context.image.pointerSlot(at: address(of: field)) else { return nil }
+        return targetAddress
+    }
 }
 
 extension LegacyImageContext {
@@ -51,5 +58,14 @@ extension LegacyImageContext {
             throw image.outOfBounds(target)
         }
         return target
+    }
+
+    /// The slots of a list of pointers, which starts with their number.
+    func pointerSlots(inListAt address: UInt64) throws -> [UInt64] {
+        let pointerSize = MemoryLayout<UInt64>.size
+        guard let pointerCount = try Int(exactly: image.uint64(at: address)) else {
+            throw image.outOfBounds(address)
+        }
+        return try Array(image.recordAddresses(at: address + UInt64(pointerSize), count: pointerCount, stride: pointerSize))
     }
 }

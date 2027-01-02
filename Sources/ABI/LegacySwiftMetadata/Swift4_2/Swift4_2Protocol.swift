@@ -46,13 +46,12 @@ struct Swift4_2Protocol {
     /// Reads the record at `address`, which may be an Objective-C protocol's:
     /// the answer is `nil` then.
     init?(at address: UInt64, in image: LegacyImage) throws {
-        let fields = RecordFields<Swift4_2Layout.ProtocolDescriptor>(at: address)
-        let flags = ProtocolDescriptorFlags(rawValue: try image.uint32(at: fields.address(of: \.flags)))
-        guard flags.isSwift else { return nil }
+        let context = image.context
+        guard let descriptor = try Swift4_2ProtocolDescriptor.swiftProtocol(at: address, in: context) else { return nil }
         self.address = address
-        self.flags = flags
+        flags = descriptor.flags
 
-        guard case .address(let mangledNameAddress) = try image.pointerSlot(at: fields.address(of: \.mangledName)) else {
+        guard let mangledNameAddress = try descriptor.mangledNameAddress(in: context) else {
             throw UnreadableRecordError(reason: "the protocol at \(address.hexadecimalDescription) has no name")
         }
         self.mangledNameAddress = mangledNameAddress
@@ -63,34 +62,14 @@ struct Swift4_2Protocol {
         typeNode = .createTransient(kind: .type, child: protocolNode)
         (moduleName, name, isPrivate) = declaration
 
-        if case .address(let listAddress) = try image.pointerSlot(at: fields.address(of: \.inheritedProtocols)) {
-            let pointerSize = MemoryLayout<UInt64>.size
-            guard let inheritedProtocolCount = try Int(exactly: image.uint64(at: listAddress)) else {
-                throw image.outOfBounds(listAddress)
-            }
-            inheritedProtocolSlots = try Array(image.recordAddresses(at: listAddress + UInt64(pointerSize), count: inheritedProtocolCount, stride: pointerSize))
-        } else {
-            inheritedProtocolSlots = []
-        }
-
-        superclass = try image.relativeTarget(at: fields.address(of: \.superclass)).map { try Self.superclass(ofClassObjectAt: $0, in: image) }
-
-        let requirementCount = try Int(image.uint32(at: fields.address(of: \.requirementCount)))
-        if requirementCount > 0 {
-            guard let requirementsAddress = try image.relativeTarget(at: fields.address(of: \.requirements)) else {
-                throw UnreadableRecordError(reason: "the protocol at \(address.hexadecimalDescription) does not say where its requirements are")
-            }
-            requirements = try image.recordAddresses(at: requirementsAddress, count: requirementCount, stride: RecordFields<Swift4_2Layout.ProtocolRequirement>.size).map {
-                try Requirement(at: $0, in: image)
-            }
-        } else {
-            requirements = []
-        }
+        inheritedProtocolSlots = try descriptor.inheritedProtocolSlots(in: context)
+        superclass = try descriptor.superclass(in: context)
+        requirements = try descriptor.requirements(in: context).map { try Requirement($0, in: context) }
 
         // The names are in the order of the associated types among the
         // requirements.
         var associatedTypeNamesByRequirementIndex: [Int: String] = [:]
-        associatedTypeNamesAddress = try image.relativeTarget(at: fields.address(of: \.associatedTypeNames))
+        associatedTypeNamesAddress = try descriptor.associatedTypeNamesAddress(in: context)
         if let associatedTypeNamesAddress {
             var remainingNames = try image.string(at: associatedTypeNamesAddress).split(separator: " ")[...]
             for (requirementIndex, requirement) in requirements.enumerated() where requirement.kind == .associatedTypeAccessFunction {
@@ -99,20 +78,6 @@ struct Swift4_2Protocol {
             }
         }
         self.associatedTypeNamesByRequirementIndex = associatedTypeNamesByRequirementIndex
-    }
-
-    /// The record refers to the class's metadata, which for an Objective-C
-    /// class is the class object.
-    private static func superclass(ofClassObjectAt address: UInt64, in image: LegacyImage) throws -> Superclass {
-        let fields = RecordFields<ClassMetadataObjCInterop.Layout>(at: address)
-        let swiftClassFlags: UInt64 = 0b11
-        guard try image.uint64(at: fields.address(of: \.data)) & swiftClassFlags != 0 else {
-            return try .objectiveCClass(name: image.objectiveCClassName(at: address))
-        }
-        guard case .address(let context) = try image.pointerSlot(at: fields.address(of: \.descriptor)) else {
-            throw UnreadableRecordError(reason: "the class at \(address.hexadecimalDescription), which conforming types have to inherit from, has no descriptor")
-        }
-        return .context(context)
     }
 
     /// `nil` for the name of anything but a protocol.
@@ -139,16 +104,14 @@ struct Swift4_2Protocol {
 }
 
 extension Swift4_2Protocol.Requirement {
-    fileprivate init(at address: UInt64, in image: LegacyImage) throws {
-        let fields = RecordFields<Swift4_2Layout.ProtocolRequirement>(at: address)
-        let flags = Swift4_2ProtocolRequirementFlags(rawValue: try image.uint32(at: fields.address(of: \.flags)))
-        guard let kind = flags.kind else {
-            throw UnreadableRecordError(reason: "the requirement at \(address.hexadecimalDescription) is of no kind Swift 4.2 has")
+    fileprivate init(_ requirement: Swift4_2ProtocolRequirement, in context: LegacyImageContext) throws {
+        guard let kind = requirement.flags.kind else {
+            throw UnreadableRecordError(reason: "the requirement at \(requirement.address.hexadecimalDescription) is of no kind Swift 4.2 has")
         }
         self.kind = kind
-        isInstance = flags.isInstance
-        dispatchThunk = try image.relativeTarget(at: fields.address(of: \.dispatchThunk))
-        defaultImplementation = try image.relativeTarget(at: fields.address(of: \.defaultImplementation))
+        isInstance = requirement.flags.isInstance
+        dispatchThunk = try requirement.dispatchThunkAddress(in: context)
+        defaultImplementation = try requirement.defaultImplementationAddress(in: context)
     }
 }
 

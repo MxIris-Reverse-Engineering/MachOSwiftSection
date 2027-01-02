@@ -3,7 +3,7 @@ import MachOBase
 /// The records of `__swift4_protos` or `__swift4_proto`: a relative reference
 /// to a descriptor of the image each. The Swift 5 lists are the same.
 struct Swift4_2DescriptorList {
-    private static let recordSize = MemoryLayout<Int32>.size
+    private static let recordSize = MemoryLayout<RelativeIndirectableRawPointer>.size
 
     let section: String
     /// The descriptors, each once, in the order of the list. Every object file
@@ -29,12 +29,13 @@ struct Swift4_2DescriptorList {
     }
 
     private static func descriptorAddress(at address: UInt64, in image: LegacyImage) throws -> UInt64? {
-        guard let reference = try image.relativeReference(at: address, flagMask: LegacyImage.RelativeReference.indirectFlag) else { return nil }
-        guard reference.target.isMultiple(of: 4) else {
-            throw UnreadableRecordError(reason: "it leads to \(reference.target.hexadecimalDescription), which is not aligned")
+        let pointer: RelativeIndirectableRawPointer = try image.context.readElement(at: Int(address))
+        guard let target = try image.context.targetAddress(of: pointer, at: address) else { return nil }
+        guard target.isMultiple(of: 4) else {
+            throw UnreadableRecordError(reason: "it leads to \(target.hexadecimalDescription), which is not aligned")
         }
-        guard reference.isIndirect else { return reference.target }
-        guard case .address(let descriptorAddress) = try image.pointerSlot(at: reference.target) else {
+        guard pointer.isIndirect else { return target }
+        guard case .address(let descriptorAddress) = try image.pointerSlot(at: target) else {
             throw UnreadableRecordError(reason: "it leads to no descriptor of this file")
         }
         return descriptorAddress

@@ -1,4 +1,5 @@
 import MachOBase
+import MachOKit
 import MachOSwiftSection
 
 /// The records of `__swift4_types`: a reference to a type's descriptor each,
@@ -21,7 +22,7 @@ struct Swift4_2TypeList {
         self.image = image
         var entries: [Entry] = []
         var knownContexts: Set<UInt64> = []
-        for address in try image.recordAddresses(inSection: Self.section, stride: RecordFields<TypeMetadataRecord.Layout>.size) {
+        for address in try image.recordAddresses(inSection: Self.section, stride: TypeMetadataRecord.layoutSize) {
             // Null records are what an incremental linker leaves.
             guard let entry = skippedRecords.reading(section: Self.section, address: address, { try Self.entry(at: address, in: image) }) ?? nil else { continue }
             if case .context(let context) = entry, !knownContexts.insert(context).inserted { continue }
@@ -31,25 +32,24 @@ struct Swift4_2TypeList {
     }
 
     private static func entry(at address: UInt64, in image: LegacyImage) throws -> Entry? {
-        guard let reference = try image.relativeReference(at: address, flagMask: kindMask) else { return nil }
-        guard reference.target.isMultiple(of: 4) else {
-            throw UnreadableRecordError(reason: "it leads to \(reference.target.hexadecimalDescription), which is not aligned")
+        let record: TypeMetadataRecord = try image.record(at: address)
+        guard let target = try record.targetAddress(of: \.nominalTypeDescriptor, in: image.context) else { return nil }
+        guard target.isMultiple(of: 4) else {
+            throw UnreadableRecordError(reason: "it leads to \(target.hexadecimalDescription), which is not aligned")
         }
-        switch TypeReferenceKind(rawValue: UInt8(reference.flags)) {
+        switch record.typeKind {
         case .directTypeDescriptor:
-            return .context(reference.target)
+            return .context(target)
         case .indirectTypeDescriptor:
-            return switch try image.pointerSlot(at: reference.target) {
+            return switch try image.pointerSlot(at: target) {
             case .address(let context): .context(context)
-            case .symbol: .externalSlot(reference.target)
+            case .symbol: .externalSlot(target)
             case .null: nil
             }
-        case .directObjCClassName, .indirectObjCClass, nil:
-            throw UnreadableRecordError(reason: "\(reference.flags) is no kind of reference to a type")
+        case .directObjCClassName, .indirectObjCClass:
+            throw UnreadableRecordError(reason: "\(record.typeKind.rawValue) is no kind of reference to a type")
         }
     }
-
-    private static let kindMask: UInt32 = 0b11
 
     func addContexts(to graph: Swift4_2ContextGraph) {
         for case .context(let context) in entries {
@@ -61,7 +61,8 @@ struct Swift4_2TypeList {
     /// `newAddresses` has no address for a type that cannot be read.
     func write(newAddresses: [UInt64: UInt64]) throws {
         guard let section = image.section(named: Self.section), section.size > 0 else { return }
-        let recordSize = RecordFields<TypeMetadataRecord.Layout>.size
+        let recordSize = TypeMetadataRecord.layoutSize
+        let kindMask: UInt32 = 0b11
         var size = 0
         for entry in entries {
             let reference: EmittedReference
@@ -73,7 +74,7 @@ struct Swift4_2TypeList {
                 reference = .indirect(throughSlotAt: slot)
             }
             let kind: TypeReferenceKind = reference.isIndirect ? .indirectTypeDescriptor : .directTypeDescriptor
-            try image.setRelativeReference(at: section.address + UInt64(size), to: reference.target, flags: UInt32(kind.rawValue), flagMask: Self.kindMask)
+            try image.setRelativeReference(at: section.address + UInt64(size), to: reference.target, flags: UInt32(kind.rawValue), flagMask: kindMask)
             size += recordSize
         }
         try image.moveSection(Self.section, to: section.address, size: size)
