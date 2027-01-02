@@ -223,15 +223,21 @@ private struct MemberSignature {
     func isCertainlyTheOverride(of overriddenMember: MemberSignature) -> Bool {
         if declarationNode.kind == .variable { return true }
         guard !isGenericDeclaration, !overriddenMember.isGenericDeclaration,
-              let functionType, let overriddenFunctionType = overriddenMember.functionType,
-              !functionType.namesGenericParameter, !overriddenFunctionType.namesGenericParameter
+              let functionType, let overriddenFunctionType = overriddenMember.functionType
         else { return false }
-        func isEqual(_ kind: Node.Kind) -> Bool {
-            functionType.children.first(of: kind).map(StructuralNodeReferenceKey.init) == overriddenFunctionType.children.first(of: kind).map(StructuralNodeReferenceKey.init)
+        func isEqualConcrete(_ kind: Node.Kind) -> Bool {
+            let memberChild = functionType.children.first(of: kind)
+            let overriddenChild = overriddenFunctionType.children.first(of: kind)
+            guard memberChild?.namesGenericParameter != true,
+                  overriddenChild?.namesGenericParameter != true
+            else { return false }
+            return memberChild.map(StructuralNodeReferenceKey.init) == overriddenChild.map(StructuralNodeReferenceKey.init)
         }
-        guard isEqual(.argumentTuple), isEqual(.asyncAnnotation) else { return false }
-        // An initializer's result is its own class.
-        return declarationNode.kind == .allocator || declarationNode.kind == .constructor || isEqual(.returnType)
+        guard isEqualConcrete(.argumentTuple), isEqualConcrete(.asyncAnnotation) else { return false }
+        // An initializer's result is its own class, which on a generic
+        // superclass names the superclass's generic parameters without
+        // making the initializer's parameter types ambiguous.
+        return declarationNode.kind == .allocator || declarationNode.kind == .constructor || isEqualConcrete(.returnType)
     }
 
     /// The base name; no text for an initializer and a subscript.
