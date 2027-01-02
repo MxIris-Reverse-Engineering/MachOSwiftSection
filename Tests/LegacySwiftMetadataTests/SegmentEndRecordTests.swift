@@ -75,6 +75,42 @@ struct SegmentEndRecordTests {
         #expect(try library.requirements(of: library.type(named: "Drawing.Store")) == ["A.Drawing.Container.Item: AnyObject"])
     }
 
+    /// The metadata is cut off right behind the pointer to the descriptor,
+    /// which is all that is wanted of it.
+    @Test("Class metadata cut off behind its descriptor leads to the new one all the same")
+    func truncatedClassMetadata() throws {
+        let truncatedSize = 72
+        let library = try UpgradedLibrary(LegacyMetadataFixture(
+            swift4_2Library: "TruncatedClassMetadata",
+            types: ["Canvas"],
+            records: [
+                Assembly.module("Module", name: "Drawing"),
+                Assembly.class("Canvas", name: "Canvas", parent: "Module"),
+            ],
+            data: ["""
+            .p2align 3
+            "_Canvas_data":
+            .space 24
+            .quad "_Canvas_runtime_name"
+            "_Canvas_runtime_name":
+            .asciz "_TtC7Drawing6Canvas"
+            .p2align 3
+            """]
+        ).adding(Swift3Assembly.classList("Canvas_metadata")).adding(Self.segment(endingWith: """
+        "_Canvas_metadata":
+        .space 32
+        .quad "_Canvas_data" + 1
+        .space 24
+        .quad "_Canvas"
+        """, size: truncatedSize)))
+        try Self.requireRecord("_Canvas_metadata", ofSize: truncatedSize, endsSegmentOf: library.originalFile)
+
+        let descriptorSlot = try library.originalFile.symbolAddress("_Canvas_metadata") + 64
+        let newDescriptorAddress = try library.machOFile.symbolAddress("_Canvas")
+        #expect(try newDescriptorAddress != library.originalFile.symbolAddress("_Canvas"))
+        #expect(try LegacyImage(library.machOFile).pointerSlot(at: descriptorSlot) == .address(newDescriptorAddress))
+    }
+
     /// The object ends with the word that tells the two kinds of class apart,
     /// 40 bytes short of a Swift class's metadata.
     @Test("An Objective-C class object may end with its segment")

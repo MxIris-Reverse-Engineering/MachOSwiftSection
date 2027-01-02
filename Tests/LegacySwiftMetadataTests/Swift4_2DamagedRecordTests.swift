@@ -60,13 +60,15 @@ struct Swift4_2DamagedRecordTests {
 
     /// `Point: Container` with one record of `__swift4_assocty`.
     @Test("An associated type that cannot be read is not one the file does not have", arguments: [
-        ("Point_type", "Item_type", 1, false),
+        ("Point_type", "Item_type", 1, 8, false),
         // The name of the associated type, of the conforming one, and the size.
-        ("Point_type", "Garbage_type", 1, true),
-        ("Garbage_type", "Item_type", 1, true),
-        ("Point_type", "Item_type", 0x1000_0000, true),
-    ] as [(String, String, Int, Bool)])
-    func damagedAssociatedTypes(conformingTypeName: String, associatedTypeName: String, claimedCount: Int, isUnrecorded: Bool) throws {
+        ("Point_type", "Garbage_type", 1, 8, true),
+        ("Garbage_type", "Item_type", 1, 8, true),
+        ("Point_type", "Item_type", 0x1000_0000, 8, true),
+        // More bytes than an `Int` can count.
+        ("Point_type", "Item_type", 0xFFFF_FFFF, 0xFFFF_FFFF, true),
+    ] as [(String, String, Int, Int, Bool)])
+    func damagedAssociatedTypes(conformingTypeName: String, associatedTypeName: String, claimedCount: Int, claimedRecordSize: Int, isUnrecorded: Bool) throws {
         let library = try UpgradedLibrary(LegacyMetadataFixture(
             swift4_2Library: "DamagedAssociatedTypes",
             types: ["Point"],
@@ -90,7 +92,7 @@ struct Swift4_2DamagedRecordTests {
                 Assembly.witnessTable("Table", conformance: "Conformance"),
             ]
         ).adding(.init("__TEXT,__swift4_assocty", Swift3Assembly.associatedTypes(
-            "Point_associated_types", of: conformingTypeName, to: "Container_type", claimedCount: claimedCount, [(name: "Item_name", typeName: associatedTypeName)]
+            "Point_associated_types", of: conformingTypeName, to: "Container_type", claimedCount: claimedCount, claimedRecordSize: claimedRecordSize, [(name: "Item_name", typeName: associatedTypeName)]
         ))))
         #expect(library.source.unrecordedFacts.contains(.associatedTypeWitnesses) == isUnrecorded)
         #expect(library.skippedAddresses(of: "__swift4_assocty").isEmpty == !isUnrecorded)
