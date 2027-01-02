@@ -5,6 +5,10 @@ import SwiftStdlibToolbox
 
 /// Laid out as an Objective-C protocol up to the flags, which tell the two
 /// apart. Of its requirements it says nothing. A 64-bit field is a pointer.
+///
+/// Behind the flags are two sizes of its witness table, for resilient
+/// protocols, and no protocol of the time is one. They are left out: a record
+/// that lacks them has all that is asked of it.
 @ResolvableLocatableLayoutWrapper
 struct Swift3ProtocolDescriptor {
     struct Layout: LayoutProtocol {
@@ -23,11 +27,6 @@ struct Swift3ProtocolDescriptor {
         let size: UInt32
         /// But for the special protocol, which is ``Swift3SpecialProtocolFlags``.
         let flags: ProtocolDescriptorFlags
-        /// What a resilient protocol has of its witness table, and no protocol
-        /// of the time is one.
-        let minimumWitnessTableSizeInWords: UInt16
-        let defaultWitnessTableSizeInWords: UInt16
-        let reserved: UInt32
     }
 }
 

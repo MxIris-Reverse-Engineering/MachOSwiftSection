@@ -4248,7 +4248,7 @@
   - **读取接口另写一个**（`LegacyImageContext`），不用 `MachOFile.context`：要保住越界检查、累计上限，并读得到改写之后的内容。
   - **先认种类，再整条读**：整条读要求每个字节都在文件里，而 ObjC 类对象、ObjC 协议与没有描述符的元数据都更短。
 - **落地模块**：`LegacySwiftMetadata`；`MachOSwiftSection` 只给 `ProtocolDescriptorFlags` 补了 `Equatable` 与 `Sendable`。
-- **输出变化**：正常文件没有。坏文件丢弃的仍是同一条记录，原因的文字有三种差异，见提案。
+- **输出变化**：正常文件没有。坏文件有三种差异，见提案：记录不完整时不再用它读得到的那一半（见证表的样板缺了后半，遵循就没有见证表）；先报不完整，再报不合法；只有标志位的引用不再当成指向自己，4.2 里没写明约束对象的 `AnyObject` 约束因此不再被误收。
 - **测试**：`ArchivedUpgradeSnapshotTests` 记下三个系统 125 个旧文件的转写结果，以后改本模块也靠它证明输出没变。
 - **文档**：[LegacySwiftMetadata](Modules/LegacySwiftMetadata.md) 的「怎样读一条旧记录」与「加一代布局」，以及它的三篇类型文档。
 - **对应版本**：0.30.0 之后，未发版

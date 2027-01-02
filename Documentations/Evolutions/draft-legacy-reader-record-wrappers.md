@@ -79,7 +79,7 @@ Swift 类的元数据另有规定：两代都只取用得到的字段（父类�
 规则：
 
 1. **指针写不写类型，看字段本身能不能说明目标。** 目标总是同一种记录或一个字符串的，写出类型，例如 `RelativeDirectPointer<ResilientWitnessesHeader?>`、`RelativeDirectPointer<String?>`。要看标志位才知道的、指向函数或字节的，用不带类型的指针（`RelativeDirectRawPointer`）。一个字里既可能是数又可能是引用的，照 5.x 的做法存 `RelativeOffset` 或一个小的专门类型。
-2. **先认种类，再整条读。** 适用于上一节表里的五处。
+2. **先认种类，再整条读。** 适用于上一节表里的各处。
 3. **包装值是读出来那一刻的快照，不留到写入之后再用。** 写入只用地址；写过的地方要再看，就重新读。
 4. **只有标志位、没有距离的引用按坏记录处理**，抛 `UnreadableRecordError`，不当成空。否则类型列表里的坏条目会被当成链接器留下的空条目悄悄跳过，少报一条。
 5. **读取总量的计数范围不变。** 今天逐条读、不计数的循环（字段、捕获、关联类型），改完仍逐条读；今天经 `recordAddresses` 计数的，改完仍计数。约束列表继续只存地址、用到时再逐条读，因为坏文件里的列表可能互相重叠。
@@ -92,7 +92,7 @@ Swift 类的元数据另有规定：两代都只取用得到的字段（父类�
 |---|---|---|
 | 记录没有全部落在文件里 | 原因里写的是读不到的那个字段的地址；读得到的字段仍然用 | 写的是记录开头的地址；整条记录不用。例如见证表的生成样板不完整时，遵循照样保留，但不再留着从样板开头读到的见证表 |
 | 记录既不完整、字段又不合法 | 先遇到哪个报哪个 | 先报不完整 |
-| 引用只有标志位、没有距离 | 当成指向自己，随后因为别的原因被丢弃 | 同一条记录被丢弃，原因写明引用不指向任何地方 |
+| 引用只有标志位、没有距离 | 当成指向自己。多数随后因为别的原因被丢弃；4.2 的 `AnyObject` 约束若是这样写它约束的关联类型，会被误当成对泛型参数本身的约束收下，例如输出一条文件里没有的 `A: AnyObject` | 记录被丢弃，原因写明引用不指向任何地方。上面那条约束因此不再输出，并登记缺了约束 |
 
 ### 非目标
 
@@ -114,7 +114,7 @@ Swift 类的元数据另有规定：两代都只取用得到的字段（父类�
 | `Image/LegacyImageContext.swift` · `LegacyImageContext` | 新增 | `LegacyImage` 的 `ReadingContext`；`LegacyImage.context`、`record(_:at:)`、`withBytes(at:count:_:)` | 让记录照 5.x 的方式读 | 2 |
 | `Image/LocatableLayoutWrapper+LegacyImage.swift` | 新增 | 记录的 `address`、`end`、`address(of:)`、`targetAddress(of:in:)`、`target(of:in:)`；context 的 `targetAddress(of:at:)` | 把未滑动地址、越界检查与规则 4 收在一处 | 2 |
 | `LegacyImageContextTests.swift`（测试） | 新增 | 总量上限、越界、槽位、只有标志位的引用、写入后重读 | 这些保护以后靠它守住 | 2 |
-| `SegmentEndRecordTests.swift`（测试） | 新增 | 比整条记录短的东西落在段末尾：被截断的类描述符、见证表样板、两代的类元数据，以及关联类型路径、ObjC 类对象 | 整条读在这里最容易出错 | 3、6 |
+| `SegmentEndRecordTests.swift`（测试） | 新增 | 比整条记录短的东西落在段末尾：被截断的类描述符、见证表样板、两代的类元数据，以及关联类型路径、ObjC 类对象、3.x 的协议 | 整条读在这里最容易出错 | 3、6 |
 | `Swift4_2/Models/Swift4_2TypeContextDescriptorProtocol.swift` | 新增 | 两种类型描述符共用的要求：类型 flags、名字、取元数据函数 | 模型对两种只写一遍；实现各写一行，因为经协议形成的 key path 取不到偏移 | 3 |
 | `Swift4_2/Models/Swift4_2ValueTypeDescriptor.swift` | 新增 | 结构体与枚举的描述符；名字、取元数据函数 | 替换 `Swift4_2Layout.ValueTypeDescriptor` | 3 |
 | `Swift4_2/Models/Swift4_2ClassDescriptor.swift` | 新增 | 类的描述符；父类引用、边界、方法表位置 | 替换 `Swift4_2Layout.ClassDescriptor` | 3 |
@@ -337,8 +337,8 @@ init(at address: UInt64, in image: LegacyImage) throws {
 | `Swift3NominalTypeDescriptor` | `name: RelativeDirectPointer<String?>`、`genericPatternAndKind: RelativeDirectPointerIntPair<Swift3GenericMetadataPattern?, Swift3NominalTypeKind>` | `kind`、`nameAddress`、`genericPatternAddress`、`accessFunctionAddress` |
 | `Swift3TypeMetadataRecord`、`Swift3ProtocolConformanceRecord` | `type`、`conformingType`、`protocolDescriptor` 都是 `RelativeIndirectableRawPointer`：哪一种引用都可能隔着指针槽位；种类在 `Swift3TypeReferenceFlags` | `type`、`conformingType`、`protocolReference`、`witnessTableAddress` |
 | `Swift3ValueMetadata`、`Swift3GenericMetadataPattern`、`Swift3ForeignMetadataHeader` | 8 字节的整数；描述符的位置是「从这里数的距离」，没有对应的指针类型 | `metadataAddress`（样板） |
-| `Swift3ProtocolDescriptor` | 与 4.2 相同，没有要求 | `mangledNameAddress`、`inheritedProtocolSlots` |
-| `Swift3FieldDescriptor` | `typeName: RelativeDirectPointer<String?>`、`kind: UInt16`（未知的数不能终止进程） | `typeNameAddress` |
+| `Swift3ProtocolDescriptor` | 与 4.2 相同，没有要求；到 `flags` 为止，后面 8 字节与本模块无关，不列 | `mangledNameAddress`、`inheritedProtocolSlots` |
+| `Swift3FieldDescriptor` | `typeName: RelativeDirectPointer<String?>`、`kind: UInt16`（未知的数不能终止进程） | 无，`RecordedFieldDescriptor` 直接取 `typeName` 指向的地址 |
 
 - **名字字段的方法返回地址，不返回字符串**：同一个名字的地址后面还要用来改写引用，读字符串也要计入总量上限，由模型读。
 - **`Swift3NominalTypeKind` 占两位、四个值都有定义**，所以 `RelativeDirectPointerIntPair.value` 里的强制解包不会失败；`Swift3GenericPatternAndKind` 与模型里 `case nil` 的报错随之删掉。
@@ -464,6 +464,8 @@ C3. **检查点：可以合进 `next`** —— 依赖：全部步骤
 | 2027-01-02 | 类对象的列表给地址，不给读好的记录 | 列表里先丢掉读不完整的类，3.x 就没有地方报告它被跳过；给地址，由用的人读并报告 |
 | 2027-01-02 | `ProtocolDescriptorFlags` 补 `Equatable`、`Sendable` | 它要放进旧协议的 `Layout`；5.x 的其余 flags 类型都已经有 |
 | 2027-01-02 | 3.x 的类型引用用 `RelativeIndirectableRawPointer` | 原计划的 `RelativeDirectRawPointer` 认不出间接位，而每一种引用都可能带它 |
-| 2027-01-02 | 读 3.x 的元数据先只读种类 | 没有描述符的元数据可能只有种类一个字；这是「先认种类再整条读」的第五处 |
+| 2027-01-02 | 读 3.x 的元数据先只读种类 | 没有描述符的元数据可能只有种类一个字；所以也要先认种类再整条读 |
 | 2027-01-02 | 先判断记录里的个数与大小合不合理，再算整条有多大 | 自审发现：两个数都极大时乘法溢出，进程终止；改之前不会 |
 | 2027-01-02 | 两代的 Swift 类元数据都只取用得到的字段，不整条读 | 自审发现：元数据在描述符之后被截断时会被悄悄跳过，留下指向旧描述符的指针；改之前不会 |
+| 2027-01-02 | 没写明约束对象的 `AnyObject` 约束改为丢弃并登记 | 自审发现它是「丢弃的是同一条记录」的例外，用户定为保留新行为；否了「加特例照旧收下」：输出里会留着一条文件里没有的约束 |
+| 2027-01-02 | 3.x 协议的包装到 `flags` 为止 | 自审发现：整条读会因为用不到的 8 字节缺失而丢掉整个协议 |
