@@ -285,18 +285,30 @@ struct OverrideProofTests {
 
     public class GenericOverloadSub: NonGenericBase {
         public override func work(_ value: Int) {}
-        public final func work<Tag>(_ value: Int) {}
+        public final func work<Tag>(_ value: Tag) {}
         public func ordinary() { print("ordinary") }
     }
     """
 
     @Test func aGenericOverloadCannotOverrideANonGenericMethod() async throws {
-        let (_, interface) = try await self.interface(
+        let (builder, fullInterface) = try await self.interface(
+            of: Self.genericOverloadModule,
+            source: Self.genericOverloadSource,
+            arguments: ["-O", "-enable-library-evolution"],
+            variant: .full
+        )
+        let workFunctions = try typeDefinition(named: "GenericOverloadSub", in: builder).functions.filter { $0.name == "work" }
+        try #require(workFunctions.count == 2)
+        try #require(Set(workFunctions.map(\.symbol.offset)).count == 1, "the linker did not fold the empty bodies, and nothing is tested")
+        #expect(try declarationModifiers(of: "func work(_: Swift.Int)", inClass: "GenericOverloadSub", of: fullInterface) == ["override"])
+        #expect(try declarationModifiers(of: "func work<", inClass: "GenericOverloadSub", of: fullInterface) == ["final"])
+
+        let (_, strippedInterface) = try await self.interface(
             of: Self.genericOverloadModule,
             source: Self.genericOverloadSource,
             arguments: ["-O", "-enable-library-evolution"],
             variant: .strippedLocals
         )
-        #expect(try declarationModifiers(of: "func work<", inClass: "GenericOverloadSub", of: interface) == ["final"])
+        #expect(try declarationModifiers(of: "func work<", inClass: "GenericOverloadSub", of: strippedInterface) == ["final"])
     }
 }

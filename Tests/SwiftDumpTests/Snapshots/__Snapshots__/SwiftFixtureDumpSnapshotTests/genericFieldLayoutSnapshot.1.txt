@@ -935,7 +935,7 @@ class SwiftFixture.GenericFieldLayout.ClassBoundGenericSubclass<A>: SwiftFixture
 
     /* [ Init ] */ SwiftFixture.GenericFieldLayout.ClassBoundGenericSubclass.__allocating_init(baseElement: A, subclassElement: A, subclassIdentifier: Swift.Int64) -> SwiftFixture.GenericFieldLayout.ClassBoundGenericSubclass<A>
 
-    /* [ Init ] */ override function signature specialization <Arg[0] = Dead, Arg[1] = Dead> of SwiftFixture.GenericFieldLayout.ClassBoundGenericSubclass.init(baseElement: A) -> SwiftFixture.GenericFieldLayout.ClassBoundGenericSubclass<A>
+    /* [ Init ] */ override SwiftFixture.GenericFieldLayout.ClassBoundGenericSubclass.__allocating_init(baseElement: A) -> SwiftFixture.GenericFieldLayout.ClassBoundGenericSubclass<A>
 
     /* Allocator */
     SwiftFixture.GenericFieldLayout.ClassBoundGenericSubclass.__allocating_init(baseElement: A, subclassElement: A, subclassIdentifier: Swift.Int64) -> SwiftFixture.GenericFieldLayout.ClassBoundGenericSubclass<A>

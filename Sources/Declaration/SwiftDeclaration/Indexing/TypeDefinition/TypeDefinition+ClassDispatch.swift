@@ -98,13 +98,16 @@ extension TypeDefinition {
             lookups.methodDescriptorLookup[overridingMember] = .methodOverride(classWrapper.methodOverrideDescriptors[descriptorIndex])
         }
         // The slot is another matter: the entry a class added is the one the
-        // member is called through, then one it fills directly — the nearest
-        // superclass's, which comes last — and only then one that leads to it
-        // through a thunk.
+        // member is called through, then the nearest superclass's entry it
+        // fills directly (the compiler emits override descriptors walking up
+        // the inheritance chain, nearest superclass first — see
+        // `SILVTableVisitor::maybeAddEntry`), and only then one that leads to
+        // it through a thunk.
         var directlyFilledMembers: Set<StructuralNodeReferenceKey> = []
         for (descriptor, match) in zip(classWrapper.methodOverrideDescriptors, overrideAttribution.matches) {
             guard let match, !claimedMembers.contains(match.joinKey),
-                  !(match.isEnteredThroughThunk && directlyFilledMembers.contains(match.joinKey)),
+                  !directlyFilledMembers.contains(match.joinKey),
+                  !(match.isEnteredThroughThunk && lookups.vtableSlotLookup[match.joinKey] != nil),
                   let vtableSlot = try? parentVTableCache.slot(for: descriptor, in: machO.context)
             else { continue }
             lookups.vtableSlotLookup[match.joinKey] = vtableSlot

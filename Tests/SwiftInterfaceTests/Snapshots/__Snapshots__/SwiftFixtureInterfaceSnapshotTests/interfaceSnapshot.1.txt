@@ -338,17 +338,16 @@ enum Classes {
         deinit
     }
     class SubclassTest: SwiftFixture.Classes.ClassTest {
-        override var dynamicVariable: Swift.Bool {
-            get
-            set
-        }
-        override func instanceMethod() -> Self
         override var instanceVariable: Swift.Bool {
             get
             set
         }
-
-        func dynamicMethod()
+        override func instanceMethod() -> Self
+        override var dynamicVariable: Swift.Bool {
+            get
+            set
+        }
+        override func dynamicMethod()
 
         deinit
     }
@@ -1529,9 +1528,8 @@ enum GenericFieldLayout {
         // Type Layout: (size: 8, stride: 8, alignment: 8, extraInhabitantCount: 0)
         var ownValue: Swift.Int
 
+        override init(baseValue: Swift.Int)
         init(baseValue: Swift.Int, ownValue: Swift.Int)
-
-        init(baseValue: Swift.Int)
 
         deinit
     }
@@ -1909,9 +1907,8 @@ enum GenericFieldLayout {
         // Type Layout: (size: 8, stride: 8, alignment: 8, extraInhabitantCount: 0)
         final var subclassIdentifier: Swift.Int64
 
+        override init(baseElement: A)
         init(baseElement: A, subclassElement: A, subclassIdentifier: Swift.Int64)
-
-        init(baseElement: A)
 
         deinit
     }

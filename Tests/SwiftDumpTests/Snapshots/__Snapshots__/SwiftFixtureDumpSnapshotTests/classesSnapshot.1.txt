@@ -78,14 +78,14 @@ class SwiftFixture.Classes.ClassTest {
     method descriptor for SwiftFixture.Classes.ClassTest.dynamicMethod() -> ()
 }
 class SwiftFixture.Classes.SubclassTest: SwiftFixture.Classes.ClassTest {
-    /* [Getter] */ override SwiftFixture.Classes.SubclassTest.dynamicVariable.getter : Swift.Bool
-    /* [Setter] */ override SwiftFixture.Classes.SubclassTest.instanceVariable.modify : Swift.Bool
-    /* [Modify] */ override SwiftFixture.Classes.SubclassTest.dynamicVariable.modify : Swift.Bool
-    /* [Method] */ override SwiftFixture.Classes.SubclassTest.instanceMethod() -> Self
     /* [Getter] */ override SwiftFixture.Classes.SubclassTest.instanceVariable.getter : Swift.Bool
-    /* [Setter] */ override SwiftFixture.Classes.SubclassTest.dynamicVariable.setter : Swift.Bool
+    /* [Setter] */ override SwiftFixture.Classes.SubclassTest.instanceVariable.setter : Swift.Bool
     /* [Modify] */ override SwiftFixture.Classes.SubclassTest.instanceVariable.modify : Swift.Bool
-    /* [Method] */ override SwiftFixture.Classes.SubclassTest.dynamicVariable.modify : Swift.Bool
+    /* [Method] */ override SwiftFixture.Classes.SubclassTest.instanceMethod() -> Self
+    /* [Getter] */ override SwiftFixture.Classes.SubclassTest.dynamicVariable.getter : Swift.Bool
+    /* [Setter] */ override SwiftFixture.Classes.SubclassTest.dynamicVariable.setter : Swift.Bool
+    /* [Modify] */ override SwiftFixture.Classes.SubclassTest.dynamicVariable.modify : Swift.Bool
+    /* [Method] */ override SwiftFixture.Classes.SubclassTest.dynamicMethod() -> ()
     /* [ Init ] */ override <unnamed vtable slot>
 
     /* Deallocator */
@@ -107,7 +107,7 @@ class SwiftFixture.Classes.SubclassTest: SwiftFixture.Classes.ClassTest {
 class SwiftFixture.Classes.FinalClassTest: SwiftFixture.Classes.SubclassTest {
     /* [Method] */ override SwiftFixture.Classes.FinalClassTest.instanceMethod() -> Self
     /* [Getter] */ override SwiftFixture.Classes.FinalClassTest.dynamicVariable.getter : Swift.Bool
-    /* [Setter] */ override SwiftFixture.Classes.FinalClassTest.dynamicVariable.modify : Swift.Bool
+    /* [Setter] */ override SwiftFixture.Classes.FinalClassTest.dynamicVariable.setter : Swift.Bool
     /* [Modify] */ override SwiftFixture.Classes.FinalClassTest.dynamicVariable.modify : Swift.Bool
     /* [Method] */ override SwiftFixture.Classes.FinalClassTest.dynamicMethod() -> ()
     /* [ Init ] */ override <unnamed vtable slot>
