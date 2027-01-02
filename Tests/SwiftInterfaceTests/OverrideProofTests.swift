@@ -7,6 +7,7 @@ import MachOFoundation
 @_spi(Support) import SwiftInterface
 @_spi(Support) import SwiftPrinting
 import SwiftInspection
+import SwiftSymbols
 import Semantic
 import OrderedCollections
 import SwiftSectionFixtureSupport
