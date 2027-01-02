@@ -12,7 +12,7 @@ import SwiftDeclarationRendering
 struct DumpedTypeAccessLevels {
     /// What a class knows of a member that its symbol does not say.
     struct ClassMemberFacts {
-        /// The implementations of the class's `override`s.
+        /// The member symbols that are an `override`.
         var overrideSymbolNames: Set<String> = []
 
         /// Whether the member is an entry of the class's ObjC method table.
@@ -103,6 +103,6 @@ struct DumpedTypeAccessLevels {
     }
 
     private func isReachedThroughAnotherDeclaration(_ symbolNames: [String]) -> Bool {
-        symbolNames.contains { classMemberFacts.overrideSymbolNames.contains($0) || classMemberFacts.isObjC($0) }
+        symbolNames.contains { classMemberFacts.overrideSymbolNames.contains($0) && !recovery.hasVTableEntryOfItsOwn(reachedThrough: [$0]) || classMemberFacts.isObjC($0) }
     }
 }

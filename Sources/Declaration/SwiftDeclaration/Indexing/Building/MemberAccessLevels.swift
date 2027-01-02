@@ -47,7 +47,7 @@ extension AccessLevelRecovery {
             functions[index].accessLevel = accessLevel(
                 ofMember: function.node,
                 reachedThrough: [function.symbol.name],
-                isReachedThroughAnotherDeclaration: function.isOverride || function.objcMember != nil || function.attributes.contains(.objc)
+                isReachedThroughAnotherDeclaration: isOnlyReachedAsOverride(function.isOverride, [function.symbol.name]) || function.objcMember != nil || function.attributes.contains(.objc)
             )?.level
         }
     }
@@ -55,7 +55,7 @@ extension AccessLevelRecovery {
     package func fillAccessLevels(ofVariables variables: inout [VariableDefinition]) {
         for index in variables.indices {
             let variable = variables[index]
-            let answer = accessLevel(ofMember: variable.node, reachedThrough: variable.accessorSymbolNames, isReachedThroughAnotherDeclaration: variable.isReachedThroughAnotherDeclaration(attributes: variable.attributes))
+            let answer = accessLevel(ofMember: variable.node, reachedThrough: variable.accessorSymbolNames, isReachedThroughAnotherDeclaration: isReachedThroughAnotherDeclaration(variable, attributes: variable.attributes))
             variables[index].accessLevel = answer?.level
             variables[index].setterAccessLevel = setterAccessLevel(of: variable.node, at: answer?.level, reachedThrough: variable.accessorSymbolNames, isStoredVariable: false)
         }
@@ -64,7 +64,7 @@ extension AccessLevelRecovery {
     func fillAccessLevels(ofSubscripts subscripts: inout [SubscriptDefinition]) {
         for index in subscripts.indices {
             let subscriptDefinition = subscripts[index]
-            let answer = accessLevel(ofMember: subscriptDefinition.node, reachedThrough: subscriptDefinition.accessorSymbolNames, isReachedThroughAnotherDeclaration: subscriptDefinition.isReachedThroughAnotherDeclaration(attributes: subscriptDefinition.attributes))
+            let answer = accessLevel(ofMember: subscriptDefinition.node, reachedThrough: subscriptDefinition.accessorSymbolNames, isReachedThroughAnotherDeclaration: isReachedThroughAnotherDeclaration(subscriptDefinition, attributes: subscriptDefinition.attributes))
             subscripts[index].accessLevel = answer?.level
             subscripts[index].setterAccessLevel = setterAccessLevel(of: subscriptDefinition.node, at: answer?.level, reachedThrough: subscriptDefinition.accessorSymbolNames, isStoredVariable: false)
         }
@@ -81,10 +81,18 @@ extension AccessLevelRecovery {
                 fields[index].setterAccessLevel = hasNarrowerSetter ? .nonpublic : nil
                 continue
             }
-            let answer = accessLevel(ofMember: node, reachedThrough: field.accessorSymbolNames, isReachedThroughAnotherDeclaration: field.isReachedThroughAnotherDeclaration(attributes: field.attributes))
+            let answer = accessLevel(ofMember: node, reachedThrough: field.accessorSymbolNames, isReachedThroughAnotherDeclaration: isReachedThroughAnotherDeclaration(field, attributes: field.attributes))
             fields[index].accessLevel = answer?.level
             fields[index].setterAccessLevel = setterAccessLevel(of: node, at: answer?.level, reachedThrough: field.accessorSymbolNames, isStoredVariable: field.flags.contains(.isVariable))
         }
+    }
+
+    private func isReachedThroughAnotherDeclaration(_ member: some AccessorRepresentable, attributes: [SwiftAttribute]) -> Bool {
+        isOnlyReachedAsOverride(member.isOverride, member.accessorSymbolNames) || member.objcMember != nil || attributes.contains(.objc)
+    }
+
+    private func isOnlyReachedAsOverride(_ isOverride: Bool, _ symbolNames: [String]) -> Bool {
+        isOverride && !hasVTableEntryOfItsOwn(reachedThrough: symbolNames)
     }
 
     private func setterAccessLevel(of node: NodeReference, at level: RecoveredAccessLevel?, reachedThrough symbolNames: [String], isStoredVariable: Bool) -> RecoveredAccessLevel? {
@@ -96,9 +104,5 @@ extension AccessLevelRecovery {
 extension AccessorRepresentable {
     var accessorSymbolNames: [String] {
         accessors.map(\.symbol.name)
-    }
-
-    fileprivate func isReachedThroughAnotherDeclaration(attributes: [SwiftAttribute]) -> Bool {
-        isOverride || objcMember != nil || attributes.contains(.objc)
     }
 }

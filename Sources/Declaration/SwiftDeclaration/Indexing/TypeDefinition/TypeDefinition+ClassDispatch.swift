@@ -1,6 +1,5 @@
 import Demangling
 import MachOSwiftSection
-import OrderedCollections
 import SwiftDeclarationRendering
 @_spi(Internals) import SwiftSymbols
 @_spi(Internals) import SwiftInspection
@@ -19,7 +18,7 @@ extension TypeDefinition {
         guard case .class(let classDescriptor) = typeContextDescriptorWrapper else { return lookups }
         let classWrapper = try Class(descriptor: classDescriptor, in: machO.context)
         lookups.methodDescriptors = classWrapper.methodDescriptors
-        var visitedNodes: OrderedSet<StructuralNodeReferenceKey> = []
+        var claimedMembers: Set<StructuralNodeReferenceKey> = []
         let typeNode = try SymbolicDemangler.demangleContext(for: .type(.class(classWrapper.descriptor)), in: machO.context)
         let vtableStart = VTableStart(of: classWrapper, in: machO.context)
         lookups.canRecoverFinalMembers = classWrapper.canRecoverFinalMembers(in: machO)
@@ -72,48 +71,46 @@ extension TypeDefinition {
                     lookups.vtableSlotMemberSymbols.append(slotMemberSymbol)
                 }
             } else if let symbols = descriptor.implementationSymbols(in: machO),
-                      let overrideSymbol = OverrideSymbolMatcher.demangledOverrideSymbol(for: symbols, typeNode: typeNode, visitedNodes: visitedNodes, in: machO) {
-                node = overrideSymbol.demangledNode
+                      let memberSymbol = OverrideSymbolMatcher.demangledMemberSymbol(for: symbols, typeNode: typeNode, claimedMembers: claimedMembers, in: machO) {
+                node = memberSymbol.demangledNode
             } else {
                 continue
             }
-            visitedNodes.append(StructuralNodeReferenceKey(node))
-            let joinKey = OverrideSymbolMatcher.memberJoinKey(for: node, in: machO.context)
+            let joinKey = OverrideSymbolMatcher.memberJoinKey(for: node)
+            claimedMembers.insert(joinKey)
             lookups.methodDescriptorLookup[joinKey] = .method(descriptor)
+            if descriptor.flags.isDynamic {
+                lookups.dynamicMembers.insert(joinKey)
+            }
             if let vtableStart {
                 lookups.vtableSlotLookup[joinKey] = vtableStart.slot(at: index)
             }
         }
         var parentVTableCache = ParentClassVTableCache()
+        var overridingMemberAttribution = OverridingMemberAttribution(ofClassNamed: typeNode, membersWithOwnVTableEntry: claimedMembers)
 
+        // Override slots keep the implementation-address route: the join below
+        // is against THIS class's member symbols, which a parent-shaped node
+        // from the overridden descriptor's `Tq` symbol never matches. See
+        // `Descriptor+MethodDescriptorSymbols.swift`.
+        //
+        // That a member overrides outranks the vtable entry of its own it may
+        // have as well: a class adds one for an override whose ABI differs.
         for descriptor in classWrapper.methodOverrideDescriptors {
-            // Override slots keep the implementation-address route: the
-            // join below is against THIS class's member symbols, which a
-            // parent-shaped node from the overridden descriptor's `Tq`
-            // symbol never matches. See
-            // `Descriptor+MethodDescriptorSymbols.swift`.
-            guard let symbols = descriptor.implementationSymbols(in: machO) else { continue }
-            guard let overrideSymbol = OverrideSymbolMatcher.demangledOverrideSymbol(for: symbols, typeNode: typeNode, visitedNodes: visitedNodes, in: machO) else { continue }
-            let node = overrideSymbol.demangledNode
-            visitedNodes.append(StructuralNodeReferenceKey(node))
-            let joinKey = OverrideSymbolMatcher.memberJoinKey(for: node, in: machO.context)
-            lookups.methodDescriptorLookup[joinKey] = .methodOverride(descriptor)
+            guard let overridingMember = overridingMemberAttribution.overridingMember(for: descriptor, in: machO) else { continue }
+            lookups.methodDescriptorLookup[overridingMember.joinKey] = .methodOverride(descriptor)
 
+            // The slot is another matter. A member entered through a thunk is
+            // called through the thunk only by who knows the superclass alone;
+            // the slot it is entered through directly is the member's own.
+            if overridingMember.isEnteredThroughThunk, lookups.vtableSlotLookup[overridingMember.joinKey] != nil { continue }
             if let vtableSlot = try? parentVTableCache.slot(for: descriptor, in: machO.context) {
-                lookups.vtableSlotLookup[joinKey] = vtableSlot
+                lookups.vtableSlotLookup[overridingMember.joinKey] = vtableSlot
             }
         }
         for descriptor in classWrapper.methodDefaultOverrideDescriptors {
-            // Override slots keep the implementation-address route: the
-            // join below is against THIS class's member symbols, which a
-            // parent-shaped node from the overridden descriptor's `Tq`
-            // symbol never matches. See
-            // `Descriptor+MethodDescriptorSymbols.swift`.
-            guard let symbols = descriptor.implementationSymbols(in: machO) else { continue }
-            guard let overrideSymbol = OverrideSymbolMatcher.demangledOverrideSymbol(for: symbols, typeNode: typeNode, visitedNodes: visitedNodes, in: machO) else { continue }
-            let node = overrideSymbol.demangledNode
-            visitedNodes.append(StructuralNodeReferenceKey(node))
-            lookups.methodDescriptorLookup[OverrideSymbolMatcher.memberJoinKey(for: node, in: machO.context)] = .methodDefaultOverride(descriptor)
+            guard let overridingMember = overridingMemberAttribution.overridingMember(for: descriptor, in: machO) else { continue }
+            lookups.methodDescriptorLookup[overridingMember.joinKey] = .methodDefaultOverride(descriptor)
         }
         return lookups
     }

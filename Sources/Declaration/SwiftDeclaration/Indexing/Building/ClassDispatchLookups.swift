@@ -20,13 +20,18 @@ import SwiftInspection
 /// implementation address, which folding makes non-invertible and which is
 /// therefore populated only for globally unique addresses.
 package struct ClassDispatchLookups {
-    /// Member node → its method descriptor. Keyed structurally
-    /// (`StructuralNodeReferenceKey`, not a bare `NodeReference`) because the
-    /// keys and the look-ups come from different node stores.
+    /// Member → its method descriptor; the override descriptor of a member
+    /// that has both. Keyed by ``OverrideSymbolMatcher/memberJoinKey(for:)``,
+    /// structurally (`StructuralNodeReferenceKey`, not a bare `NodeReference`)
+    /// because the keys and the look-ups come from different node stores.
     package var methodDescriptorLookup: [StructuralNodeReferenceKey: MethodDescriptorWrapper] = [:]
 
-    /// Member node → its vtable slot.
+    /// Member → its vtable slot, keyed the same.
     package var vtableSlotLookup: [StructuralNodeReferenceKey: VTableSlot] = [:]
+
+    /// The members whose own method descriptor is flagged `dynamic`, which
+    /// ``methodDescriptorLookup`` no longer tells of one that overrides.
+    package var dynamicMembers: Set<StructuralNodeReferenceKey> = []
 
     /// Implementation file offset → method descriptor, the fallback route for
     /// members whose node-based match failed. Only globally unique addresses
@@ -107,19 +112,21 @@ package struct ClassDispatchLookups {
         }
     }
 
-    /// The dispatch facts for one member symbol: its method descriptor and
-    /// vtable slot, node key first and the implementation offset as the
+    /// The dispatch facts for one member symbol: its method descriptor,
+    /// vtable slot and whether it is `dynamic`, node key first and the implementation offset as the
     /// fallback. This pairing is the join every member builder performs, and
     /// the fallback must stay second — a folded implementation address would
     /// otherwise outrank the member's own `Tq` evidence.
     package func dispatch(
         forMemberNode node: NodeReference,
         implementationOffset: Int
-    ) -> (methodDescriptor: MethodDescriptorWrapper?, vtableSlot: VTableSlot?) {
-        let nodeKey = StructuralNodeReferenceKey(node)
+    ) -> (methodDescriptor: MethodDescriptorWrapper?, vtableSlot: VTableSlot?, isDynamic: Bool) {
+        let memberKey = OverrideSymbolMatcher.memberJoinKey(for: node)
+        let methodDescriptor = methodDescriptorLookup[memberKey] ?? implementationOffsetDescriptorLookup[implementationOffset]
         return (
-            methodDescriptorLookup[nodeKey] ?? implementationOffsetDescriptorLookup[implementationOffset],
-            vtableSlotLookup[nodeKey] ?? implementationOffsetVTableSlotLookup[implementationOffset]
+            methodDescriptor,
+            vtableSlotLookup[memberKey] ?? implementationOffsetVTableSlotLookup[implementationOffset],
+            dynamicMembers.contains(memberKey) || methodDescriptor?.method?.flags.isDynamic ?? false
         )
     }
 }

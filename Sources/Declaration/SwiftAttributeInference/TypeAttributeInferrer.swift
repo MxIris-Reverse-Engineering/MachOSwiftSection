@@ -106,7 +106,9 @@ public struct TypeAttributeInferrer: Sendable {
     // MARK: - Private Inference Methods
 
     private func inferPropertyWrapper(typeDefinition: TypeDefinition, into attributes: inout [SwiftAttribute]) {
-        if Self.hasWrappedValueMember(fields: typeDefinition.fields, variables: typeDefinition.variables) {
+        // An enum's fields are its cases, and a `case wrappedValue` is none.
+        let storedProperties = typeDefinition.typeName.kind == .enum ? [] : typeDefinition.fields
+        if Self.hasWrappedValueMember(fields: storedProperties, variables: typeDefinition.variables) {
             attributes.append(.propertyWrapper)
         }
     }

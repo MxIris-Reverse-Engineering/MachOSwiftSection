@@ -270,6 +270,13 @@ extension AccessLevelRecovery {
         return isPresent(descriptorName)
     }
 
+    /// Whether a class member has a vtable entry its class added. An override
+    /// has one where its ABI differs from the overridden method's, and its
+    /// method descriptor then tells the level that a plain override hides.
+    package func hasVTableEntryOfItsOwn(reachedThrough symbolNames: [String]) -> Bool {
+        symbolNames.contains { vtableSlotName(forSymbolNamed: Self.implementationName(ofSymbolNamed: $0)) != nil }
+    }
+
     /// Whether the members of this context may be in a vtable: a class's own.
     private func mayHaveVTableSlots(membersOf contextNode: NodeReference) -> Bool {
         contextNode.typeDeclaringMember?.kind == .class

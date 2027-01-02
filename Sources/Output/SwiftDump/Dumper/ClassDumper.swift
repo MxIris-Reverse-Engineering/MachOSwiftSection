@@ -452,16 +452,6 @@ package struct ClassDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
                 }
             }
 
-            // The same two exemptions the interface path applies (evolution
-            // proposal 0008): a member whose only reachability is not its own
-            // exported symbol must not be flagged. An `override`'s
-            // implementation symbol is an ordinary member symbol of THIS
-            // class (external callers link the parent's dispatch thunk), and
-            // an `@objc` member dispatches through objc_msgSend — its ObjC
-            // entry point is the implementation name plus the `To` suffix,
-            // which identifies it without demangling.
-            let overrideImplementationSymbolNames = configuration.printExportStatus ? collectOverrideImplementationSymbolNames() : []
-
             // `override` of ObjC-inherited members (evolution proposal
             // `objc-ancestor-override-recovery`): the class's own ObjC method
             // table against its ancestors'. Nil for a class with no static
@@ -478,6 +468,16 @@ package struct ClassDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
                     (kind: kind, symbols: symbolIndexStore.memberSymbols(of: kind, for: interfaceNameString, in: machO))
                 }
             }
+            // The same two exemptions the interface path applies (evolution
+            // proposal 0008): a member whose only reachability is not its own
+            // exported symbol must not be flagged. An `override`'s symbol is
+            // an ordinary member symbol of THIS class (external callers link
+            // the parent's dispatch thunk), and an `@objc` member dispatches
+            // through objc_msgSend — its ObjC entry point is the
+            // implementation name plus the `To` suffix, which identifies it
+            // without demangling.
+            let overrideSymbolNames = configuration.printExportStatus ? overrideSymbolNames(among: memberSymbolsByKind.flatMap(\.symbols), ofClassNamed: contextNode) : []
+
             // The name-only third tier over the overriding methods the table
             // tied to no symbol. Always rendered — the comment names the
             // evidence, so a name-only tie reads as one.
@@ -502,7 +502,7 @@ package struct ClassDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
                     }
 
                     if configuration.printExportStatus,
-                       !overrideImplementationSymbolNames.contains(symbol.name),
+                       !overrideSymbolNames.contains(symbol.name),
                        !symbolIndexStore.containsSymbol(named: symbol.name + "To", in: machO),
                        objcMemberTable?.member(forMemberSymbolNamed: symbol.name) == nil,
                        objcMemberTable?.member(forAllocatorSymbolNamed: symbol.name) == nil,
@@ -663,7 +663,7 @@ package struct ClassDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
         var facts = DumpedTypeAccessLevels.ClassMemberFacts()
         facts.methodDescriptors = dumped.methodDescriptors
         facts.memberSymbols = memberSymbols
-        facts.overrideSymbolNames = collectOverrideImplementationSymbolNames()
+        facts.overrideSymbolNames = overrideSymbolNames(among: memberSymbols, ofClassNamed: contextNode)
         facts.isObjC = { symbolName in
             symbolIndexStore.containsSymbol(named: symbolName + "To", in: machO)
                 || objcMemberTable?.member(forMemberSymbolNamed: symbolName) != nil
@@ -673,28 +673,20 @@ package struct ClassDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
         return DumpedTypeAccessLevels(of: dumped.descriptor, named: contextNode, interfaceName: interfaceName, classMemberFacts: facts, configuration: configuration, in: machO)
     }
 
-    /// Implementation-symbol names consumed by the override / default-override
-    /// vtable sections — these are ordinary member symbols of THIS class, so
-    /// the member-symbol loops must exempt them from export-status
-    /// annotation (evolution proposal 0008: external callers link the
-    /// PARENT's dispatch thunk; the subclass exports nothing of its own).
-    private func collectOverrideImplementationSymbolNames() -> Set<String> {
-        var names: Set<String> = []
-        for descriptor in dumped.methodOverrideDescriptors {
-            if let symbols = descriptor.implementationSymbols(in: machO) {
-                for overrideSymbol in symbols {
-                    names.insert(overrideSymbol.name)
-                }
-            }
-        }
-        for descriptor in dumped.methodDefaultOverrideDescriptors {
-            if let symbols = descriptor.implementationSymbols(in: machO) {
-                for overrideSymbol in symbols {
-                    names.insert(overrideSymbol.name)
-                }
-            }
-        }
-        return names
+    /// The names of the member symbols that are an `override`. External
+    /// callers link the PARENT's dispatch thunk, and the subclass exports
+    /// nothing of its own, so the member-symbol loops exempt them from
+    /// export-status annotation (evolution proposal 0008).
+    ///
+    /// The members are matched, not the names at the descriptors'
+    /// implementations: that address may be a vtable thunk's or an async
+    /// function pointer's, whose names are not the member's, and folding puts
+    /// the names of members there that override nothing.
+    private func overrideSymbolNames(among memberSymbols: [DemangledSymbol], ofClassNamed contextNode: Node?) -> Set<String> {
+        guard let contextNode else { return [] }
+        let overridingMemberKeys = OverrideSymbolMatcher.overridingMemberKeys(of: dumped, named: contextNode, in: machO)
+        guard !overridingMemberKeys.isEmpty else { return [] }
+        return Set(memberSymbols.filter { overridingMemberKeys.contains(OverrideSymbolMatcher.memberJoinKey(for: $0.demangledNode)) }.map(\.name))
     }
 
     package var name: SemanticString {
