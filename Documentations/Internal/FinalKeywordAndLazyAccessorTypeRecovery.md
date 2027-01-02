@@ -13,6 +13,12 @@ class 成员是否 `final` 决定调用方走 dispatch thunk 还是直接符号�
 
 **join key 必须剥掉 `Tu` 的 `.asyncFunctionPointer` 标记（`OverrideSymbolMatcher.memberJoinKey`）。** async 方法的 method descriptor 的 `implementation` 指向 async-function-pointer 常量（`Tu` 符号），其 demangled 树是 `global([asyncFunctionPointer, function(...)])`，而成员符号树是 `global([function(...)])`——按整树结构键 join 永远 miss。这个 miss 在本提案之前就存在（表现为 async 成员没有 vtable 注释、async override 丢 `override` 关键字，都不显眼），`final` 标记让它变成「被子类 override 的方法被标 `final`」的显性错误才被抓到。剥标记后三个症状一起修复。**下次给 join 加新符号形态时，先想它是不是又一个 wrapper-marker 形态**（`needsSkipFirstNodeKinds` 里的 `.asyncSuspendResumePartialFunction`、`.mergedFunction` 是同族；merged function 已由 MemberDefinitionBuilder 的专门去重处理）。
 
+**join key 也要穿过 vtable thunk（`TV`，2027-01 补）。** 重写与被重写的方法 ABI 不同时——泛型父类被具体化（`class Sub: Base<Int>` 重写收 `Element` 的方法）、参数或返回值改成可选——编译器生成 vtable thunk，override descriptor 指向的是它，符号树是 `global([vTableThunk(重写的成员, 被重写的成员)])`。这正是上一段说的又一个 wrapper，当时没想到：成员丢 `override`；类没有为它另开 vtable 条目时，落到下面的判据里还被印成 `final`，与源码相反（Xcode 27.3 的 `IDENoticeNavigator.outlineViewCoordinator(_:defaultExpansionStateFor:)`）。连带三条规矩：
+
+- **重写优先于自己的条目。** ABI 不同的重写可能另有一条本类新增的 vtable 条目，成员同时有 method descriptor 与 override descriptor。`methodDescriptorLookup` 记后者；`dynamic` 只写在前者的标志里，另存在 `dynamicMembers`。
+- **槽位留自己的。** 经 thunk 进入的那个槽只有按父类调用的人才走，注释里的槽位仍是成员被直接派发的那个：本类新增的，或中间父类新增、本类直接填的。
+- **折叠地址上挑对成员。** 空方法会折叠到一个地址，以前拿符号表里的第一个，能把真 `final` 印成 `override`。现在由 `OverridingMemberAttribution` 按 override descriptor 写明的被重写方法来挑，名字对不上的不认。
+
 **`@objc` 且无 descriptor ⇒ `@objc dynamic`，绝不标 `final`。** `@objc dynamic` 成员经 objc_msgSend 派发，没有 vtable 条目，但完全可覆写——按裸判据必然误标。模型路径在 `applyThunkAttributes` 之后标记并按 `attributes.contains(.objc)` 排除（这决定了标记块必须排在 thunk 归因之后、`orderedMembers` 构建之前——OrderedMember 持有值拷贝，晚了改不动）；dump 路径用 thunk 成员名集合做同样的排除。非 dynamic 的 `@objc` 成员有 Swift vtable 条目，本来就被 descriptor 判据排除，不受影响。
 
 **证据门是四层的，宁缺勿错。** （a）只有非 actor class 且 `vTableDescriptorHeader != nil` 才可能标记——actor 不可子类化，没 header 的类与 final class 不可分；（b）stored 属性还要求 accessor 组确实 join 上（`accessors.isEmpty` ⇒ 不标——符号被 strip 时缺席不是证据）；（c）`@objc` 排除如上；（d）**`Tq` method-descriptor 符号作负证据**——成员名存在 `Tq` 符号即证明 vtable 条目在场，绝不标 `final`，无论地址 join 说什么。（d）是在真实二进制上抓到的：SourceEditor 把 1128 个空实现 ICF 折叠到同一地址（`SourceEditorView.elide` 等五个类成员在内），descriptor→implementation-symbol 的地址 join 在这种地址上配不上对，函数没有 accessor-join 那样的门，全体误标 `final`；而 `Tq` 是每成员一个、地址唯一的数据符号，不受折叠影响。函数与属性各按自己的成员名匹配（重载中任一带 `Tq` 即全组不标——保守方向；两种成员不共用名字集合，`queue(for:)` 的 `Tq` 不证明 `queue` 有 vtable 条目）；下标共名，按 `.subscript` 子树的结构键精确匹配（与 `MemberDefinitionBuilder.subscripts` 的分组键同一抽取，第一版「任一下标 `Tq` 即全部不标」把 fixture 里合法的 `final subscript` 一起挡了）。任何一层不满足都静默降级为不打 `final`。回归钉死在 `FinalKeywordICFRegressionTests`（环境门控于 Xcode 的 SourceEditor 在场）。
@@ -33,7 +39,9 @@ Sources/Declaration/SwiftDeclaration/
 ├── Indexing/TypeDefinition/TypeDefinition+ClassDispatch.swift # 证据门 → ClassDispatchLookups.canRecoverFinalMembers
 ├── Indexing/TypeDefinition/TypeDefinition+FinalRecovery.swift # final 标记块与它的四道门
 ├── Indexing/Building/MemberDefinitionBuilder.swift                  # variables → variablesProduct（交还被抑制的 accessor 组）
-└── Indexing/Building/OverrideSymbolMatcher.swift              # + memberJoinKey（Tu 标记剥离）
+└── Indexing/Building/ClassDispatchLookups.swift               # 各表的键与取用
+Sources/Analysis/SwiftInspection/
+└── OverrideSymbolMatcher.swift            # memberJoinKey（剥 Tu、穿过 TV）、override 归属；与 dump 共用，2027-01 从 SwiftDeclaration 移来
 Sources/Output/SwiftPrinting/
 ├── SwiftDeclarationPrinter+Members.swift  # printThrowingField：final 关键字 + fieldTypeNode 取型
 ├── SwiftDeclarationPrinter+Headers.swift  # renderModelFields：stored var 的 vtable 注释
@@ -56,6 +64,7 @@ Sources/Output/SwiftDump/
 
 - `Tests/SwiftInterfaceTests/FinalMemberRecoveryTests.swift`——针对 fixture 矩阵类 `VTableEntryVariants.FinalMembersTest`（final/plain × 存储/lazy/计算属性/方法/下标全组合）的五个用例：渲染层 final 配对、lazy 访问器类型、stored var 的 vtable 注释邻接性、模型层 isFinal/accessors/accessorTypeNode 事实。
 - `Tests/SwiftInterfaceTests/FinalKeywordICFRegressionTests.swift`——对 Xcode 真实 `SourceEditor.framework`（issue #106 的原始对象）的回归：ICF 折叠地址上带 `Tq` 的成员（`elide` 等）不标 `final`；正例 `SourceEditorDataSource.languageService`（getter 无 `Tq`、lazy）打印 `final lazy var languageService: SourceEditor.SourceEditorLanguageService`——issue 第 1、4 点在原始二进制上的合体验证。机器无 Xcode 时整套跳过。
+- `Tests/SwiftInterfaceTests/VTableThunkOverrideTests.swift`——经 vtable thunk 派发的重写：泛型父类具体化、可选性与父类型、`async`、访问器、下标、类方法、初始化器，配上真 `final` 与普通成员作对照；成员的槽位；折叠地址上的归属。
 - 快照回归：interface 整模块快照 + dump 的 `enums`/`genericFieldLayout`/`vTableEntryVariants` 快照，逐行审查过（真阳性：fixture 里声明为 `final` 的成员、final class 的成员、被归到 body 的 extension 成员；async 三成员从误标回到正确形态并新增 `override`）。`Tq` 门对 fixture 快照零扰动（fixture 无 ICF 折叠，`Tq` 证据与 join 结论一致）。
 - `nm` 对照：`elide`（`Tq`+`Tj` 在场 ⇒ 非 final）与 `languageService`（仅直接符号 ⇒ final）已逐符号核对。
 

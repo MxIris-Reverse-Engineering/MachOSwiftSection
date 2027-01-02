@@ -57,11 +57,11 @@ body
 
 ## 导出状态注释
 
-`printExportStatus` 打开时，未导出的成员加注释。豁免与 interface 路径一致（提案 [0008](../../../Evolutions/0008-interface-header-and-export-status-annotations.md)）：override 的实现符号（外部调用方链接的是父类的 dispatch thunk）、有 `To` thunk 的 `@objc` 成员、方法表认出或名字推出的 ObjC 成员。`[Method]` 组的行是 `Tq` 数据符号，查导出前先去掉 `Tq` 后缀，按实现名查派生符号。
+`printExportStatus` 打开时，未导出的成员加注释。豁免与 interface 路径一致（提案 [0008](../../../Evolutions/0008-interface-header-and-export-status-annotations.md)）：override 的成员符号（外部调用方链接的是父类的 dispatch thunk；哪些成员是 override 由 `OverrideSymbolMatcher` 认，不比对描述符地址上的符号名，那里可能是 vtable thunk、async function pointer 或折叠进来的别的成员）、有 `To` thunk 的 `@objc` 成员、方法表认出或名字推出的 ObjC 成员。`[Method]` 组的行是 `Tq` 数据符号，查导出前先去掉 `Tq` 后缀，按实现名查派生符号。
 
 ## 访问级别注释
 
-`printAccessLevel` 打开时，类的头、字段与每个成员行上面多一行 `// access: …`，写级别和依据。三个 dumper 共用 `DumpedTypeAccessLevels`；类另外交给它四样东西：覆写的实现符号、只对应一个函数的 vtable 槽位、方法表认出或名字推出的 ObjC 成员（与上一节的豁免相同），以及 method descriptor——剥掉符号的镜像里，字段的访问器只能从 `Tq` 的名字找回来。
+`printAccessLevel` 打开时，类的头、字段与每个成员行上面多一行 `// access: …`，写级别和依据。三个 dumper 共用 `DumpedTypeAccessLevels`；类另外交给它四样东西：覆写的成员符号、只对应一个函数的 vtable 槽位、方法表认出或名字推出的 ObjC 成员（与上一节的豁免相同），以及 method descriptor——剥掉符号的镜像里，字段的访问器只能从 `Tq` 的名字找回来。
 
 ## 契约与陷阱
 
@@ -78,6 +78,7 @@ body
 | `TypeLevelVTableSlotKeywordTests` | 类方法、类属性、`async` 类方法与实现被删的槽位都只印一次关键字；成员列表里的 `static` 照留 |
 | `GraphHostVTableAttributionTests` | 模拟器 SwiftUICore 上 folding 的槽位与 `Tq` 符号一致、被删的槽位标成墓碑（无模拟器 runtime 时跳过） |
 | `ExportStatusDumpAnnotationTests` | override 与 `@objc dynamic` 的实现符号豁免、`[Method]` 行仍会标注、默认不标 |
+| `OverrideExemptionDumpTests` | 经 vtable thunk 与 async function pointer 派发的 override 一样豁免、折叠到同一地址的别的成员不豁免、有自己 vtable 条目的 override 按那一条判级别 |
 | `ObjCMemberDumpTests` | 祖先链、override 的 selector、链断时的写法、只按名字的推断、剥掉 thunk 后仍能命名 selector |
 | `ThunkOnlyObjCMemberDumpTests` | 只剩 thunk 的成员从 thunk 列出、有 Swift 入口的不重复列 |
 | `CustomObjCClassNameDumpTests` | 改名类的 `@objc(Name)` 与原生类的运行时名属性 |

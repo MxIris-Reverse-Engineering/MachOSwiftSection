@@ -24,7 +24,7 @@ SwiftAttributeInference 从一个已索引的 `TypeDefinition` 推断源码里�
 
 | 属性 | 证据 | 推断不了 / 会误判的情形 |
 |---|---|---|
-| `@propertyWrapper` | 类型自己有名为 `wrappedValue` 的存储字段或计算属性 | 只看名字：碰巧有 `wrappedValue` 成员的普通类型也会被标上 |
+| `@propertyWrapper` | 类型自己有名为 `wrappedValue` 的存储字段或计算属性；enum 的字段是它的 case，不算 | 只看名字：碰巧有 `wrappedValue` 成员的普通类型也会被标上 |
 | `@resultBuilder` | 有名为 `buildBlock` 的 static 方法 | 只靠 `buildPartialBlock` 的 builder 看不出来 |
 | `@dynamicMemberLookup` | 有一个 subscript（实例或 static），自己的第一个参数标签是 `dynamicMember` | 标签从 subscript 节点自己的 `labelList` 读，不在整棵树里搜：局部类型的上下文是声明它的函数，整树搜索会先碰到函数的标签（提案 [0062](../../Evolutions/0062-local-type-context-names.md)） |
 | `@dynamicCallable` | 有名为 `dynamicallyCall` 的实例或 static 方法 | 不核对参数标签 `withArguments:` / `withKeywordArguments:` |
