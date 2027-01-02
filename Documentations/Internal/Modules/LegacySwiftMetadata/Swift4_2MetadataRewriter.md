@@ -7,7 +7,7 @@
 
 把 Swift 4.2（macOS 10.14–10.14.3）的元数据转写成 5.x 布局。4.2 是过渡布局：section、上下文链、mangled name 的写法都已接近 5.0，差别在各记录的字段。这一代大部分工作是逐字段换算，难的只有三处：私有类型的外层、只给取表函数的见证表、协议要求的名字。
 
-`rewrite()` 的顺序见 [三段](../LegacySwiftMetadata.md#转写的三段)。读取端是 `Swift4_2TypeList`、`Swift4_2DescriptorList`、`Swift4_2ReflectionRecords`、`Swift4_2ContextGraph`；写出端是 `Swift4_2ContextRewriter`、`Swift4_2ConformanceRewriter`、`Swift4_2ProtocolRewriter`，它们各自的 `newAddresses` 记着旧地址到新地址。
+`rewrite()` 的顺序见 [三段](../LegacySwiftMetadata.md#转写的三段)。旧记录在 `Models/`，每种一个文件；读取端从它们取值，是 `Swift4_2TypeList`、`Swift4_2DescriptorList`、`Swift4_2ReflectionRecords`、`Swift4_2ContextGraph`；写出端是 `Swift4_2ContextRewriter`、`Swift4_2ConformanceRewriter`、`Swift4_2ProtocolRewriter`，它们各自的 `newAddresses` 记着旧地址到新地址。
 
 ## 记录差在哪
 

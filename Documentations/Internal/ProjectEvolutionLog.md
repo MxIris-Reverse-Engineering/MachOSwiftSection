@@ -4238,6 +4238,21 @@
 - **已知不足与后续**：见 [模块文档](Modules/LegacySwiftMetadata.md#已知的不足)与提案的「后续项」。
 - **对应版本**：0.30.0 之后，未发版
 
+## 2027-01-02 旧元数据的读取端改成记录包装（节号落地时取）
+
+- **时间段**：2027-01-02，`feature/legacy-reader-record-wrappers`。提案 [legacy-reader-record-wrappers](../Evolutions/draft-legacy-reader-record-wrappers.md)。
+- **动机**：`LegacySwiftMetadata` 的旧布局全是整数，引用指向什么只写在注释里，解释引用的代码散在模型、列表与转写器里，和 `MachOSwiftSection` 是两种写法，难读，也难照着加一代布局。
+- **关键决策**：
+  - **只改读取端**，写出端与模型的形状不动，转写结果逐字节不变。
+  - **21 种旧记录各成一个包装类型**，引用由记录自己的方法解释；布局没变过的直接用 `MachOSwiftSection` 的类型，但只取字段与地址。
+  - **读取接口另写一个**（`LegacyImageContext`），不用 `MachOFile.context`：要保住越界检查、累计上限，并读得到改写之后的内容。
+  - **先认种类，再整条读**：整条读要求每个字节都在文件里，而 ObjC 类对象、ObjC 协议与没有描述符的元数据都更短。
+- **落地模块**：`LegacySwiftMetadata`；`MachOSwiftSection` 只给 `ProtocolDescriptorFlags` 补了 `Equatable` 与 `Sendable`。
+- **输出变化**：正常文件没有。坏文件丢弃的仍是同一条记录，原因的文字有三种差异，见提案。
+- **测试**：`ArchivedUpgradeSnapshotTests` 记下三个系统 125 个旧文件的转写结果，以后改本模块也靠它证明输出没变。
+- **文档**：[LegacySwiftMetadata](Modules/LegacySwiftMetadata.md) 的「怎样读一条旧记录」与「加一代布局」，以及它的三篇类型文档。
+- **对应版本**：0.30.0 之后，未发版
+
 ## 维护约定
 
 1. **每个非平凡批次结束时必须在本文追加/更新一节**（新工作弧新增一节；延续既有弧则在该节

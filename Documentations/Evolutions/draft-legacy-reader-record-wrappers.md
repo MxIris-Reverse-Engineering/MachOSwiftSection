@@ -47,13 +47,14 @@
 
 ### 整条读比逐字段读更严的地方
 
-整条读要求记录的每个字节都在文件里。下面四处的地址可能指向别的、更短的东西，必须先读开头认出种类，再整条读：
+整条读要求记录的每个字节都在文件里。下面五处的地址可能指向别的、更短的东西，必须先读开头认出种类，再整条读：
 
 | 位置 | 可能是什么 | 先读什么 |
 |---|---|---|
 | `LegacyImage.isSwiftClass(at:)`、`objectiveCClassName(at:)`、`Swift4_2Protocol.superclass(ofClassObjectAt:)` | ObjC 类对象，只有 40 字节；Swift 类元数据更长 | `AnyClassMetadataObjCInterop` |
 | `Swift4_2Protocol.init?`、`Swift3Protocol.init?`、`Swift3Protocol.isAnyObject(inSlotAt:)` | ObjC 协议，可能更短 | 只读 flags 一个字段 |
 | `Swift4_2Context.init` | 模块、扩展、匿名上下文、结构体、枚举、类，长短不一 | `ContextDescriptor` |
+| `Swift3TypeReference`、`Swift3TypeMetadata` 读元数据 | 结构体、枚举、类、C 导入类型，以及没有描述符的种类 | `Metadata`（只有种类一个字） |
 | `Swift4_2ContextRewriter.subject(at:)` | 关联类型路径的结尾，一个零字 | 4 字节 |
 
 ### 验证过什么
@@ -75,7 +76,7 @@
 规则：
 
 1. **指针写不写类型，看字段本身能不能说明目标。** 目标总是同一种记录或一个字符串的，写出类型，例如 `RelativeDirectPointer<ResilientWitnessesHeader?>`、`RelativeDirectPointer<String?>`。要看标志位才知道的、指向函数或字节的，用不带类型的指针（`RelativeDirectRawPointer`）。一个字里既可能是数又可能是引用的，照 5.x 的做法存 `RelativeOffset` 或一个小的专门类型。
-2. **先认种类，再整条读。** 适用于上一节表里的四处。
+2. **先认种类，再整条读。** 适用于上一节表里的五处。
 3. **包装值是读出来那一刻的快照，不留到写入之后再用。** 写入只用地址；写过的地方要再看，就重新读。
 4. **只有标志位、没有距离的引用按坏记录处理**，抛 `UnreadableRecordError`，不当成空。否则类型列表里的坏条目会被当成链接器留下的空条目悄悄跳过，少报一条。
 5. **读取总量的计数范围不变。** 今天逐条读、不计数的循环（字段、捕获、关联类型），改完仍逐条读；今天经 `recordAddresses` 计数的，改完仍计数。约束列表继续只存地址、用到时再逐条读，因为坏文件里的列表可能互相重叠。
@@ -328,7 +329,7 @@ init(at address: UInt64, in image: LegacyImage) throws {
 | `Swift4_2ProtocolRequirement` | `dispatchThunk`、`defaultImplementation` 是 `RelativeDirectRawPointer` | `dispatchThunkAddress`、`defaultImplementationAddress` |
 | `Swift4_2GenericWitnessTable`、`Swift4_2ResilientWitness` | `resilientWitnesses: RelativeDirectPointer<ResilientWitnessesHeader?>`；`requirement: RelativeIndirectRawPointer` | `witnessTableAddress`、`resilientWitnesses`；`dispatchThunkSlot`、`implementationAddress` |
 | `Swift3NominalTypeDescriptor` | `name: RelativeDirectPointer<String?>`、`genericPatternAndKind: RelativeDirectPointerIntPair<Swift3GenericMetadataPattern?, Swift3NominalTypeKind>` | `kind`、`nameAddress`、`genericPatternAddress`、`accessFunctionAddress` |
-| `Swift3TypeMetadataRecord`、`Swift3ProtocolConformanceRecord` | `type`、`conformingType` 是 `RelativeDirectRawPointer`，种类在 `Swift3TypeReferenceFlags`；`protocolDescriptor: RelativeIndirectableRawPointer` | `type`、`conformingType`、`protocolReference`、`witnessTableAddress` |
+| `Swift3TypeMetadataRecord`、`Swift3ProtocolConformanceRecord` | `type`、`conformingType`、`protocolDescriptor` 都是 `RelativeIndirectableRawPointer`：哪一种引用都可能隔着指针槽位；种类在 `Swift3TypeReferenceFlags` | `type`、`conformingType`、`protocolReference`、`witnessTableAddress` |
 | `Swift3ValueMetadata`、`Swift3GenericMetadataPattern`、`Swift3ForeignMetadataHeader` | 8 字节的整数；描述符的位置是「从这里数的距离」，没有对应的指针类型 | `metadataAddress`（样板） |
 | `Swift3ProtocolDescriptor` | 与 4.2 相同，没有要求 | `mangledNameAddress`、`inheritedProtocolSlots` |
 | `Swift3FieldDescriptor` | `typeName: RelativeDirectPointer<String?>`、`kind: UInt16`（未知的数不能终止进程） | `typeNameAddress` |
@@ -390,22 +391,22 @@ struct LegacyRecordReadingScanTests {
    - 依赖：步骤 4
    - 行为：ObjC 协议只读 flags 就放行，落在段末尾的也一样；类型列表里只有标志位的条目仍报告为跳过
    - 验收：模块测试与快照测试 → 退出码 0；`grep -rn "Swift4_2Layout" Sources Tests` → 没有结果
-   - 证据：（实现时填）
+   - 证据：模块测试（含快照测试）→ 退出码 0，294 项、51 个套件通过；`grep` 没有结果
 
 C1. **检查点：4.2 的读取端全部换完** —— 依赖：步骤 3、4、5
    - 验收：`swift-section interface` 读 10.14.3 的 CoreKnowledge 与 `libswiftCore`，与改前的输出比较 → 逐字节相同；`Swift4_2DamagedRecordTests` 全过，改动过的期望文字都在「允许的差异」三种之内
-   - 证据：（实现时填）
+   - 证据：CoreKnowledge（1,964 行）与 `libswiftCore`（15,292 行）用 `cmp` 比较都没有差异；`Swift4_2DamagedRecordTests` 全过，只新增用例，原有的期望一字未改
 
 6. **两代共用的反射记录与类元数据** —— 改动地图标 6 的各行
    - 依赖：步骤 5
    - 行为：ObjC 类对象落在段末尾也认得出；3.0、3.1 的字段描述符没有父类那一格；字段大小不标准的记录仍不算数；损坏处仍从下一个读得通的地方接着读
    - 验收：模块测试与快照测试 → 退出码 0；先写一条测试：40 字节的 ObjC 类对象放在段末尾，作为 Swift 类的父类 → 父类名读得出
-   - 证据：（实现时填）
+   - 证据：与步骤 5 同一次运行 → 退出码 0，294 项、51 个套件通过，含 `SegmentEndRecordTests.objectiveCClassObject`
 7. **3.0–4.0 的类型与元数据** —— 改动地图标 7 的各行
    - 依赖：步骤 6
    - 行为：不是泛型的类型没有样板地址；描述符的距离为零时没有描述符；指向数据段之外的元数据仍被拒绝
    - 验收：模块测试与快照测试 → 退出码 0
-   - 证据：（实现时填）
+   - 证据：与步骤 5 同一次运行 → 退出码 0，294 项、51 个套件通过
 8. **3.0–4.0 的协议、字段与关联类型，删掉 3.x 的整数布局** —— 改动地图标 8 的各行
    - 依赖：步骤 7
    - 行为：继承 `AnyObject` 的协议仍认成只限于类；捕获记录仍在损坏处截断；3.x 的父类记录照旧认得出
@@ -453,3 +454,5 @@ C3. **检查点：可以合进 `next`** —— 依赖：全部步骤
 | 2027-01-02 | 快照用仓库已有的 SnapshotTesting | 否了自己写文本比对：录制、比对、报差异都是现成的，别的快照也这样做 |
 | 2027-01-02 | 类对象的列表给地址，不给读好的记录 | 列表里先丢掉读不完整的类，3.x 就没有地方报告它被跳过；给地址，由用的人读并报告 |
 | 2027-01-02 | `ProtocolDescriptorFlags` 补 `Equatable`、`Sendable` | 它要放进旧协议的 `Layout`；5.x 的其余 flags 类型都已经有 |
+| 2027-01-02 | 3.x 的类型引用用 `RelativeIndirectableRawPointer` | 原计划的 `RelativeDirectRawPointer` 认不出间接位，而每一种引用都可能带它 |
+| 2027-01-02 | 读 3.x 的元数据先只读种类 | 没有描述符的元数据可能只有种类一个字；这是「先认种类再整条读」的第五处 |

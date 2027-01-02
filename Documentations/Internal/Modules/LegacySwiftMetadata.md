@@ -1,7 +1,7 @@
 # LegacySwiftMetadata 模块
 
 > 模块参考文档（module reference），随代码维护。读者：维护者。
-> 本文是模块的总结；重要类型各有一篇类型文档，在 [`LegacySwiftMetadata/`](LegacySwiftMetadata/) 目录下。提案：[0129-legacy-swift-metadata](../../Evolutions/0129-legacy-swift-metadata.md)。
+> 本文是模块的总结；重要类型各有一篇类型文档，在 [`LegacySwiftMetadata/`](LegacySwiftMetadata/) 目录下。提案：[0129-legacy-swift-metadata](../../Evolutions/0129-legacy-swift-metadata.md)；读取端的写法见 [legacy-reader-record-wrappers](../../Evolutions/draft-legacy-reader-record-wrappers.md)。
 
 ## 模块定位
 
@@ -16,7 +16,8 @@ LegacySwiftMetadata 让本库读得了 Swift 5.0 之前的编译器写的文件�
 
 1. `MachOFile+UpgradingSwiftMetadata.swift` 的 `upgradingSwiftMetadata(dependencies:)`：整个模块的入口，从认布局到打开副本只有一屏。
 2. `Swift4_2MetadataRewriter.rewrite()` 与 `Swift3MetadataRewriter.rewrite()`：两代转写各自的步骤，顺序写在注释里。先读 4.2 的，它的旧记录与 5.x 最接近。
-3. 要改字节怎么读写，读 [`LegacyImage`](LegacySwiftMetadata/LegacyImage.md)；要改 4.2 读什么，读 [`Swift4_2MetadataRewriter`](LegacySwiftMetadata/Swift4_2MetadataRewriter.md)；要改 3.0–4.0 读什么、旧符号怎么改名，读 [`Swift3MetadataRewriter`](LegacySwiftMetadata/Swift3MetadataRewriter.md)。
+3. 旧记录长什么样，看 `Swift4_2/Models/` 与 `Swift3/Models/`：每种记录一个文件，布局与「这个引用指向什么」都在里面，写法与 `MachOSwiftSection` 的 `Models/` 相同。
+4. 要改字节怎么读写，读 [`LegacyImage`](LegacySwiftMetadata/LegacyImage.md)；要改 4.2 读什么，读 [`Swift4_2MetadataRewriter`](LegacySwiftMetadata/Swift4_2MetadataRewriter.md)；要改 3.0–4.0 读什么、旧符号怎么改名，读 [`Swift3MetadataRewriter`](LegacySwiftMetadata/Swift3MetadataRewriter.md)。
 
 ## 代次与系统版本
 
@@ -52,16 +53,34 @@ LegacySwiftMetadata 让本库读得了 Swift 5.0 之前的编译器写的文件�
 - **一条记录坏了只丢这一条**，登记进 `UpgradedSwiftMetadataSource.skippedRecords` 并写日志；列表本身或文件结构坏了才整体抛 `malformedRecord`。
 - **转写必须是确定的。** 副本的 UUID 由内容派生，追加记录的先后不能由 `Set` 或 `Dictionary` 的遍历顺序决定，否则同一个文件每次得到不同的 UUID，按镜像的缓存就全部落空。
 
+## 怎样读一条旧记录
+
+读取端分三层，与 5.x 的 ABI 层同一种写法：
+
+- **记录**（`Models/`）：`@ResolvableLocatableLayoutWrapper` 加一个 `Layout`，字段写出自己的类型——指针、标志位。记录自己的方法回答引用指向什么，例如 `descriptor.conformingType(in: image.context)`。
+- **模型**（`Swift4_2Context`、`Swift4_2Conformance`、`Swift3NominalType` 等）：从记录取值，做跨记录的校验，给转写步骤用。
+- **读取接口**（`LegacyImageContext`）：让 `LegacyImage` 充当 `ReadingContext`。越界检查与累计上限照旧，读到的是改写之后的内容。
+
+写新的读取代码时守住这几条：
+
+- **不要用 `MachOFile.context` 读旧文件**，用 `image.context`：前者没有越界检查的错误与累计上限，也看不到写进去的内容。
+- **先认种类，再整条读。** 一条记录要全部落在文件里才读得出，而地址可能指向别的、更短的东西：ObjC 类对象只有 40 字节（先读 `AnyClassMetadataObjCInterop`），ObjC 协议与 Swift 协议只有开头相同（`swiftProtocol(at:in:)` 先只读 flags），元数据可能只有种类一个字（先读 `Metadata`），上下文描述符长短不一（先读 `ContextDescriptor`），关联类型路径以一个零字收尾。
+- **布局没变过的记录直接用 `MachOSwiftSection` 的类型，但只取字段与地址。** 它们继续往下解析的方法按 5.x 布局读后面的东西，例如 `TypeMetadataRecord.contextDescriptor(in:)`、`FieldDescriptor.records(in:)`。
+- **包装值是快照。** 写过之后要再看，就重新读；跨步骤保存的只有地址。
+- **从文件读的枚举经可选的原始值**，不把 `enum` 直接放进 `Layout`：坏文件里未知的数不是合法的 `enum` 值。例外是取值铺满了所有位的，例如 `Swift3NominalTypeKind`。
+- **只有标志位、没有距离的引用是坏记录**，抛 `UnreadableRecordError`；全零才是空。
+- **`RecordFields` 只给写入用。** 读取端用了它，`LegacyRecordReadingScanTests` 会失败。
+
 ## 子系统一览
 
 | 子系统 | 文件 | 一句话 |
 |---|---|---|
 | 识别与入口 | `SwiftMetadataLayoutVersion.swift`、`MachOFile+UpgradingSwiftMetadata.swift`、`LegacyMetadataRewriter.swift`、`UpgradedSwiftMetadataSourceStore.swift`、`SkippedSwiftMetadataRecord.swift` | 认布局、选转写器、错误类型、「没有记录」的类别、副本记得自己从哪来 |
-| 字节 | `Image/` | [`LegacyImage`](LegacySwiftMetadata/LegacyImage.md)：按地址读写、追加、借用 section 头、派生 UUID、从内存打开；`RecordFields` 按布局结构体的 key path 取字段地址 |
+| 字节 | `Image/` | [`LegacyImage`](LegacySwiftMetadata/LegacyImage.md)：按地址读写、追加、借用 section 头、派生 UUID、从内存打开；`LegacyImageContext` 让记录包装读得了它；`RecordFields` 按布局结构体的 key path 取字段地址，只给写入用 |
 | 依赖镜像 | `LegacyDependencyProvider.swift` | 到原文件所在的系统里打开它链接的旧镜像，只读不转写 |
 | 写 5.x 记录 | `Emission/` | `ContextEmitter` 与各 `…Specification`：两代转写共用同一套输出，不知道内容从哪种布局读来 |
-| 4.2 | `Swift4_2/` | [`Swift4_2MetadataRewriter`](LegacySwiftMetadata/Swift4_2MetadataRewriter.md) 与它的读取端 |
-| 3.0–4.0 | `Swift3/` | [`Swift3MetadataRewriter`](LegacySwiftMetadata/Swift3MetadataRewriter.md)：没有类型列表、没有父上下文，大半信息从名字和符号里来 |
+| 4.2 | `Swift4_2/` | [`Swift4_2MetadataRewriter`](LegacySwiftMetadata/Swift4_2MetadataRewriter.md) 与它的读取端；`Models/` 是 13 种旧记录 |
+| 3.0–4.0 | `Swift3/` | [`Swift3MetadataRewriter`](LegacySwiftMetadata/Swift3MetadataRewriter.md)：没有类型列表、没有父上下文，大半信息从名字和符号里来；`Models/` 是 8 种旧记录 |
 | 符号 | `Symbols/` | `SymbolTableRewriter`（连同 `SymbolList`、`ExportTrie`）改写符号表与导出表；`OldManglingNormalizer` 给 3.0–4.0 的符号换上 5.x 的名字 |
 
 ## 没有记录的信息
@@ -167,8 +186,8 @@ LegacySwiftMetadata 让本库读得了 Swift 5.0 之前的编译器写的文件�
 
 | 文件 | 内容 | 照谁写 |
 |---|---|---|
-| `Swift4_1Layouts.swift` | 旧记录的结构体，字段顺序与文件一致，供 `RecordFields` 按 key path 取地址 | 描述符有父上下文的照 `Swift4_2Layouts.swift`，名字写全、没有父上下文的照 `Swift3Layouts.swift` |
-| 读取端 | 每种记录一个类型，只读、校验，不写任何东西；读不出就抛 `UnreadableRecordError` | 同上 |
+| `Models/Swift4_1….swift` | 每种变过的记录一个包装，`Layout` 的字段顺序与文件一致，引用指向什么由它自己的方法回答；没变过的用 `MachOSwiftSection` 的类型 | 协议照 `Swift4_2/Models/Swift4_2ProtocolDescriptor.swift`，类型描述符名字写全、没有父上下文，照 `Swift3/Models/Swift3NominalTypeDescriptor.swift` |
+| 读取端的模型 | 从记录取值并校验，不写任何东西；读不出就抛 `UnreadableRecordError` | `Swift4_2Protocol.swift`、`Swift3NominalType.swift` |
 | `Swift4_1MetadataRewriter.swift` | 遵循 `LegacyMetadataRewriter`，按上面的三段排步骤 | 类型部分照 `Swift3MetadataRewriter`，协议要求部分照 `Swift4_2ProtocolRewriter` |
 
 `Image/`、`Emission/`、`Symbols/SymbolTableRewriter.swift` 直接复用，不要为新的一代改输出端。符号要不要改名单独判断：4.1 的前缀仍是 `_T0`，访问器却已是新写法；受约束扩展只写新增约束的规则 4.1 就有了，C 类型写 C 名、不逃逸的闭包另有写法则到 4.2 才有（`lib/AST/ASTMangler.cpp`）。所以 `OldManglingNormalizer` 只有一部分适用，而 `escapingClosures` 仍要登记。
@@ -185,8 +204,8 @@ LegacySwiftMetadata 让本库读得了 Swift 5.0 之前的编译器写的文件�
 
 `Tests/LegacySwiftMetadataTests/`，分两类：
 
-- **现编样本**，任何机器都跑：`SwiftMetadataLayoutVersionTests`（认布局）、`UpgradingSwiftMetadataTests`（入口的契约、UUID、各种错误）、`LegacyImageTests`、`SymbolTableRewriterTests`、`ExportTrieTests`；4.2 的 `Swift4_2TypeTests`、`Swift4_2GenericTests`、`Swift4_2ProtocolTests`、`Swift4_2ConformanceTests`、`Swift4_2PrivateTypeTests`、`Swift4_2SymbolTests`、`Swift4_2RetroactiveConformanceTests`、`Swift4_2DamagedRecordTests`；3.0–4.0 的 `Swift3TypeTests`、`Swift3FieldTests`、`Swift3ReflectionTests`、`Swift3ProtocolTests`、`Swift3ConformanceTests`、`Swift3ConformanceNameTests`、`Swift3ImportedTypeTests`、`Swift3ManglingTests`、`OldManglingNormalizerTests`、`LazyPropertyTests`；打印与快照 `UnrecordedFactPrintingTests`、`UnrecordedFactsSnapshotTests`、`ClosureComparisonTests`。
-- **归档的真实系统**，名字以 `Archived` 开头的套件，只有存着归档的机器跑。
+- **现编样本**，任何机器都跑：`SwiftMetadataLayoutVersionTests`（认布局）、`UpgradingSwiftMetadataTests`（入口的契约、UUID、各种错误）、`LegacyImageTests`、`LegacyImageContextTests`（读取接口的越界、上限、槽位与引用）、`SegmentEndRecordTests`（短的记录落在段末尾）、`LegacyRecordReadingScanTests`（读取端不用 `RecordFields`）、`SymbolTableRewriterTests`、`ExportTrieTests`；4.2 的 `Swift4_2TypeTests`、`Swift4_2GenericTests`、`Swift4_2ProtocolTests`、`Swift4_2ConformanceTests`、`Swift4_2PrivateTypeTests`、`Swift4_2SymbolTests`、`Swift4_2RetroactiveConformanceTests`、`Swift4_2DamagedRecordTests`；3.0–4.0 的 `Swift3TypeTests`、`Swift3FieldTests`、`Swift3ReflectionTests`、`Swift3ProtocolTests`、`Swift3ConformanceTests`、`Swift3ConformanceNameTests`、`Swift3ImportedTypeTests`、`Swift3ManglingTests`、`OldManglingNormalizerTests`、`LazyPropertyTests`；打印与快照 `UnrecordedFactPrintingTests`、`UnrecordedFactsSnapshotTests`、`ClosureComparisonTests`。
+- **归档的真实系统**，名字以 `Archived` 开头的套件，只有存着归档的机器跑。其中 `ArchivedUpgradeSnapshotTests` 给三个系统的每个旧文件（共 125 个）记一行：副本的 UUID、没有记录的类别、跳过的条数。UUID 由全部内容派生，所以它一变，就是转写出的内容变了。只改读取端时它必须不变；有意改输出时用 `SNAPSHOT_TESTING_RECORD=all` 重录，并在提交里说明变了什么。
 
 命令这一层在 `SwiftSectionKitTests` 的 `LegacySwiftMetadataRequestTests`、`LegacyClassMemberRequestTests`、`LegacyFieldRequestTests` 与 `SwiftSectionCommandTests` 的 `LegacySwiftMetadataCommandTests`；比较规则在 `SwiftDiffingTests` 的 `ABIUnrecordedFactsTests.swift`。
 

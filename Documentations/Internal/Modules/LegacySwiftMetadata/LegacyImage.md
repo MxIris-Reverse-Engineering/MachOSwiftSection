@@ -1,7 +1,7 @@
 # `LegacyImage`
 
 > 类型参考文档（type reference），属于 [LegacySwiftMetadata 模块](../LegacySwiftMetadata.md)，随代码维护。读者：维护者。
-> 文件：`Sources/ABI/LegacySwiftMetadata/Image/`（`LegacyImage.swift`、`LegacyImage+References.swift`、`LegacyImage+ClassMetadata.swift`、`LegacyImage+Opening.swift`、`LegacyImageError.swift`、`RecordFields.swift`、`RecordedFieldDescriptor.swift`）；配套 `LegacyDependencyProvider.swift` 与 `Symbols/`（`SymbolTableRewriter.swift`、`SymbolList.swift`、`ExportTrie.swift`）。
+> 文件：`Sources/ABI/LegacySwiftMetadata/Image/`（`LegacyImage.swift`、`LegacyImage+References.swift`、`LegacyImage+ClassMetadata.swift`、`LegacyImage+Opening.swift`、`LegacyImageError.swift`、`LegacyImageContext.swift`、`LocatableLayoutWrapper+LegacyImage.swift`、`RecordedFieldDescriptor.swift`、`RecordFields.swift`）；配套 `LegacyDependencyProvider.swift` 与 `Symbols/`（`SymbolTableRewriter.swift`、`SymbolList.swift`、`ExportTrie.swift`）。
 
 ## 它是什么
 
@@ -16,6 +16,18 @@
 - **越界抛 `LegacyImageError`，绝不 trap。** 交回的每个地址——引用的目标、指针、追加的记录——都落在某个段里、并且低于 `highestAddress`，给它加上记录自己的小偏移不会溢出。
 - **成片的记录用 `recordAddresses(at:count:stride:)`**，个数和跨度都来自文件，乘积也要校验。
 - **长度由文件说了算的读取有累计上限**，是文件大小的 2 倍：列表、字符串、字节串、mangled name 都计入，超过之后每次这样的读取都抛 `.tooMuchRead`。坏文件可以让成千上万个列表共用同一段字节，几 KB 的文件就能读出几 GB。整个 section 的列表和自己追加的数据不计。因此同一份数据要反复用时，读一次存下来，不要反复读。
+
+## 读一条记录
+
+记录不用逐个字段算地址，经 `image.context`（`LegacyImageContext`，遵循 `ReadingContext`）整条读成包装类型：
+
+- **`image.record(at:)`** 读一条；每个字节都要在文件里，少一个就抛 `LegacyImageError`，报的是记录开头的地址。
+- **`record.address(of:)`** 给出字段的地址，写入要用它。
+- **`record.targetAddress(of:in:)`** 跟着相对引用走：全零答 `nil`，出界抛 `.outOfBounds`，只有标志位、没有距离抛 `UnreadableRecordError`。间接引用答的是槽位的地址，再用 `pointerSlot(at:)` 看里面是地址、绑定的符号还是空。
+- **`record.pointerTargetAddress(of:in:)`** 对 8 字节的绝对指针做同样的事；绑定到别的镜像的符号也答 `nil`。
+- **`Record.value(of:inRecordAt:in:)`** 只读一个字段，给还不知道种类的地址用。
+
+上限怎么算与上一节相同：按个数读的（`readElements`、`readWrapperElements`、`readString`）计入，一条一条读的不计。`LegacyImageContext` 的地址就是未滑动的虚拟地址；绑定按地址查，rebase 一律答没有，因为文件里的指针存的已经是地址。
 
 `readingRecord(at:of:_:)` 把读列表时的错误变成 `SwiftMetadataUpgradeError.malformedRecord`；单条记录的错误由 `SkippedRecordList.reading(section:address:_:)` 接住，只丢那一条。
 
@@ -64,6 +76,8 @@
 | 套件（`Tests/LegacySwiftMetadataTests/`） | 钉住什么 |
 |---|---|
 | `LegacyImageTests` | 读写、引用的标志位、追加的对齐、累计读取上限、越界 |
+| `LegacyImageContextTests` | 经包装类型读出的内容、越界与极大的地址、累计上限、槽位、只有标志位的引用 |
+| `SegmentEndRecordTests` | 比整条记录短的东西落在段末尾时照样认得出 |
 | `UpgradingSwiftMetadataTests` | UUID 派生与补写、来源信息、只在内存里、fat 文件只转写要的那个 slice |
 | `SymbolTableRewriterTests`、`ExportTrieTests` | 搬家、下标不变、坏表原样保留、几千个符号共用一个兆字节长的名字只读一次 |
 | `InstalledLegacyDependencyTests` | 系统根目录的推断、符号链接、Mac Catalyst、点名的搜索路径 |
