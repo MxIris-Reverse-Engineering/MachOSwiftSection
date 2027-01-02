@@ -3,7 +3,7 @@ import MachOBase
 import MachOSwiftSection
 import SwiftStdlibToolbox
 
-extension Swift3Layout {
+enum Swift3Layout {
     /// A protocol, in the shape of an Objective-C one. Of its requirements it
     /// says nothing.
     struct ProtocolDescriptor {
@@ -27,16 +27,6 @@ extension Swift3Layout {
         let minimumWitnessTableSizeInWords: UInt16
         let defaultWitnessTableSizeInWords: UInt16
         let reserved: UInt32
-    }
-
-    /// What is in front of the metadata of a type imported from C that can be
-    /// in several images, up to the metadata itself.
-    struct ForeignMetadataHeader {
-        /// The type's whole mangling, without a prefix.
-        let name: UInt64
-        let uniqueMetadata: UInt64
-        let flags: UInt64
-        let valueWitnessTable: UInt64
     }
 }
 
@@ -67,15 +57,15 @@ enum Swift3ProtocolReference {
     /// Another image's, whose symbol dyld binds into the slot.
     case external(symbolName: String, slot: UInt64)
 
-    /// Reads the relative reference at `address`.
-    init(at address: UInt64, in image: LegacyImage) throws {
-        guard let reference = try image.relativeReference(at: address, flagMask: LegacyImage.RelativeReference.indirectFlag) else {
+    /// Follows `pointer`, read from `address`.
+    init(_ pointer: RelativeIndirectableRawPointer, at address: UInt64, in context: LegacyImageContext) throws {
+        guard let target = try context.targetAddress(of: pointer, at: address) else {
             throw UnreadableRecordError(reason: "it does not say which protocol it is to")
         }
-        if reference.isIndirect {
-            try self.init(inSlotAt: reference.target, in: image)
+        if pointer.isIndirect {
+            try self.init(inSlotAt: target, in: context.image)
         } else {
-            self = .record(reference.target, slot: nil)
+            self = .record(target, slot: nil)
         }
     }
 

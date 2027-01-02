@@ -1,5 +1,6 @@
 @_spi(Internals) import Demangling
 import MachOBase
+import MachOKit
 
 /// The descriptor of a struct, enum or class of a Swift 3.0 to 4.0 image,
 /// checked and with every reference resolved to an address.
@@ -45,9 +46,9 @@ struct Swift3NominalType {
             throw UnreadableRecordError(reason: "its address is not aligned")
         }
         self.address = address
-        let fields = RecordFields<Swift3Layout.NominalTypeDescriptor>(at: address)
+        let descriptor: Swift3NominalTypeDescriptor = try image.record(at: address)
 
-        guard let nameAddress = try image.relativeTarget(at: fields.address(of: \.name)) else {
+        guard let nameAddress = try descriptor.nameAddress(in: image.context) else {
             throw UnreadableRecordError(reason: "it has no name")
         }
         mangledName = try image.string(at: nameAddress)
@@ -58,37 +59,30 @@ struct Swift3NominalType {
         declaration = try Swift3Declaration(declarationNode)
         swiftName = try declaration.isImportedFromC ? mangling.swiftName(ofTypeMangledAs: mangledName) : declaration.name
 
-        let patternAndKind = Swift3GenericPatternAndKind(rawValue: try image.uint32(at: fields.address(of: \.genericPatternAndKind)))
-        let firstLayoutWord = try image.uint32(at: fields.address(of: \.firstLayoutWord))
-        let secondLayoutWord = try image.uint32(at: fields.address(of: \.secondLayoutWord))
-        kind = switch patternAndKind.kind {
-        case .class: .class(fieldCount: firstLayoutWord, fieldOffsetVectorOffset: secondLayoutWord)
-        case .structure: .structure(fieldCount: firstLayoutWord, fieldOffsetVectorOffset: secondLayoutWord)
-        case .enumeration, .optional: .enumeration(payloadCaseCountAndPayloadSizeOffset: firstLayoutWord, emptyCaseCount: secondLayoutWord)
-        case nil: throw UnreadableRecordError(reason: "it is of no kind")
+        kind = switch descriptor.kind {
+        case .class: .class(fieldCount: descriptor.firstLayoutWord, fieldOffsetVectorOffset: descriptor.secondLayoutWord)
+        case .structure: .structure(fieldCount: descriptor.firstLayoutWord, fieldOffsetVectorOffset: descriptor.secondLayoutWord)
+        case .enumeration, .optional: .enumeration(payloadCaseCountAndPayloadSizeOffset: descriptor.firstLayoutWord, emptyCaseCount: descriptor.secondLayoutWord)
         }
         // An enum of C is mangled as a struct, so these two are not told apart,
         // and a typedef does not say which of the three it is.
-        guard declarationNode.kind == .typeAlias || (patternAndKind.kind == .class) == (declarationNode.kind == .class) else {
+        guard declarationNode.kind == .typeAlias || (descriptor.kind == .class) == (declarationNode.kind == .class) else {
             throw UnreadableRecordError(reason: "its kind is not the one in its name, '\(mangledName)'")
         }
-        genericPatternAddress = try patternAndKind.hasPattern
-            ? image.relativeTarget(at: fields.address(of: \.genericPatternAndKind), flagMask: Swift3GenericPatternAndKind.kindMask)
-            : nil
+        genericPatternAddress = try descriptor.genericPatternAddress(in: image.context)
+        fieldNamesReference = descriptor.address(of: \.fieldNames)
+        accessFunction = try descriptor.accessFunctionAddress(in: image.context)
 
-        fieldNamesReference = fields.address(of: \.fieldNames)
-        accessFunction = try image.relativeTarget(at: fields.address(of: \.accessFunction))
-
-        genericArgumentOffset = try image.uint32(at: fields.address(of: \.genericArgumentOffset))
+        genericArgumentOffset = descriptor.genericArgumentOffset
         guard genericArgumentOffset <= UInt32(Int32.max) else {
             throw UnreadableRecordError(reason: "its generic arguments are \(genericArgumentOffset) words into its metadata")
         }
-        ownArgumentCount = try image.uint32(at: fields.address(of: \.genericArgumentCount))
-        ownParameterCount = try image.uint32(at: fields.address(of: \.genericParameterCount))
+        ownArgumentCount = descriptor.genericArgumentCount
+        ownParameterCount = descriptor.genericParameterCount
         guard ownParameterCount <= Self.largestParameterCount, ownParameterCount <= ownArgumentCount, ownArgumentCount <= UInt32(UInt16.max) else {
             throw UnreadableRecordError(reason: "it has \(ownParameterCount) type parameters and \(ownArgumentCount) generic arguments")
         }
-        hasGenericEnclosingType = Swift3GenericParameterFlags(rawValue: try image.uint32(at: fields.address(of: \.genericParameterFlags))).hasGenericEnclosingType
+        hasGenericEnclosingType = descriptor.genericParameterFlags.hasGenericEnclosingType
     }
 
     var isClass: Bool {

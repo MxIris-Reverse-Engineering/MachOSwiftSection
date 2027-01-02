@@ -1,4 +1,5 @@
 import MachOBase
+import MachOKit
 
 /// Finds the type descriptors of an image, of which there is no list.
 ///
@@ -26,14 +27,10 @@ struct Swift3TypeFinder {
     private var knownMetadata: Set<UInt64> = []
 
     init(image: LegacyImage, conformanceRecords: [Swift3ConformanceRecord], symbolTable: SymbolTableRewriter, skippedRecords: SkippedRecordList) throws {
-        for address in try image.recordAddresses(inSection: Self.typeSection, stride: RecordFields<Swift3Layout.TypeMetadataRecord>.size) {
-            let fields = RecordFields<Swift3Layout.TypeMetadataRecord>(at: address)
+        for address in try image.recordAddresses(inSection: Self.typeSection, stride: Swift3TypeMetadataRecord.layoutSize) {
             _ = skippedRecords.reading(section: Self.typeSection, address: address) {
-                try add(Swift3TypeReference(
-                    at: fields.address(of: \.type),
-                    flags: Swift3TypeReferenceFlags(rawValue: image.uint32(at: fields.address(of: \.flags))),
-                    in: image
-                ), foundThrough: Self.typeSection, in: image)
+                let record: Swift3TypeMetadataRecord = try image.record(at: address)
+                try add(record.type(in: image.context), foundThrough: Self.typeSection, in: image)
             }
         }
         for conformanceRecord in conformanceRecords {

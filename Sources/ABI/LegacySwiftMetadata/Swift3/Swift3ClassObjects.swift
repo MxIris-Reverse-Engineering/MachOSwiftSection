@@ -1,5 +1,6 @@
 @_spi(Internals) import Demangling
 import MachOBase
+import MachOKit
 import MachOSwiftSection
 
 /// What the class objects of an image say of its classes, which their
@@ -54,8 +55,8 @@ struct Swift3ClassObjects {
     /// that is generic, and all those of generic classes.
     func superclass(ofClassAt address: UInt64) throws -> Superclass? {
         guard let classObject = objects[address] else { return nil }
-        let fields = RecordFields<ClassMetadataObjCInterop.Layout>(at: classObject)
-        switch try image.pointerSlot(at: fields.address(of: \.superclass)) {
+        let classMetadata: ClassMetadataObjCInterop = try image.record(at: classObject)
+        switch try image.pointerSlot(at: classMetadata.address(of: \.superclass)) {
         case .null:
             return nil
         case .symbol(let symbolName):
@@ -108,9 +109,9 @@ struct Swift3ClassObjects {
     /// or `nil` when nothing says it.
     func bounds(ofClassAt address: UInt64) throws -> Bounds? {
         guard let classObject = objects[address] ?? patterns[address] else { return nil }
-        let fields = RecordFields<ClassMetadataObjCInterop.Layout>(at: classObject)
-        let size = try image.uint32(at: fields.address(of: \.classSize))
-        let addressPoint = try image.uint32(at: fields.address(of: \.classAddressPoint))
+        let classMetadata: ClassMetadataObjCInterop = try image.record(at: classObject)
+        let size = classMetadata.layout.classSize
+        let addressPoint = classMetadata.layout.classAddressPoint
         guard addressPoint <= size else {
             throw UnreadableRecordError(reason: "its metadata is \(size) bytes, and begins \(addressPoint) bytes into them")
         }
