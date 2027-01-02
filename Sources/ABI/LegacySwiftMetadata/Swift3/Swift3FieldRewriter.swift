@@ -1,5 +1,6 @@
 import Demangling
 import MachOBase
+import MachOKit
 import MachOSwiftSection
 
 /// Writes the field descriptors of the types of a Swift 3.0 to 4.0 image.
@@ -147,9 +148,8 @@ final class Swift3FieldRewriter {
         // cases are in no symbol.
         let hasStoredProperties = record.kind == .struct || record.kind == .class || record.kind == .objCClass
         let typeDeclaration = hasStoredProperties ? try? mangling.typeDeclarationNode(mangledAs: image.string(at: record.typeName)) : nil
-        return try record.fieldRecords.map { address in
-            let fields = RecordFields<FieldRecord.Layout>(at: address)
-            let typeName = try respelledName(at: fields.address(of: \.mangledTypeName), section: Swift3FieldRecords.section, recordAddress: address, role: "the type of the field")
+        return try record.fieldRecords(in: image).map { fieldRecord in
+            let typeName = try respelledName(at: fieldRecord.address(of: \.mangledTypeName), section: Swift3FieldRecords.section, recordAddress: fieldRecord.address, role: "the type of the field")
             switch typeName {
             case .respelled: break
             case .unreadable: unrecordedFacts.insert(.fieldTypes)
@@ -157,11 +157,11 @@ final class Swift3FieldRewriter {
             // A case without a payload.
             case .absent: break
             }
-            let name: (address: UInt64, text: String)? = skippedRecords.reading(section: Swift3FieldRecords.section, address: address) {
-                try image.relativeTarget(at: fields.address(of: \.fieldName)).map { (address: $0, text: try image.string(at: $0)) }
+            let name: (address: UInt64, text: String)? = skippedRecords.reading(section: Swift3FieldRecords.section, address: fieldRecord.address) {
+                try fieldRecord.targetAddress(of: \.fieldName, in: image.context).map { (address: $0, text: try image.string(at: $0)) }
             } ?? nil
             // Which cases are indirect is all the flags of the time say.
-            var flags = FieldRecordFlags(rawValue: try image.uint32(at: fields.address(of: \.flags))).intersection(.isIndirectCase)
+            var flags = fieldRecord.layout.flags.intersection(.isIndirectCase)
             if hasStoredProperties, isVariable(name?.text, in: typeDeclaration) {
                 flags.insert(.isVariadic)
             }
@@ -287,9 +287,9 @@ final class Swift3FieldRewriter {
     // MARK: - The other sections
 
     private func respellBuiltinTypes() throws {
-        for address in try image.recordAddresses(inSection: Self.builtinTypeSection, stride: RecordFields<BuiltinTypeDescriptor.Layout>.size) {
-            let fields = RecordFields<BuiltinTypeDescriptor.Layout>(at: address)
-            try respellName(at: fields.address(of: \.typeName), section: Self.builtinTypeSection, recordAddress: address, role: "the type's name")
+        for address in try image.recordAddresses(inSection: Self.builtinTypeSection, stride: BuiltinTypeDescriptor.layoutSize) {
+            let descriptor: BuiltinTypeDescriptor = try image.record(at: address)
+            try respellName(at: descriptor.address(of: \.typeName), section: Self.builtinTypeSection, recordAddress: address, role: "the type's name")
         }
     }
 
@@ -301,37 +301,24 @@ final class Swift3FieldRewriter {
         let sectionEnd = section.address + section.size
         var position = section.address
         while position < sectionEnd {
-            let fields = RecordFields<CaptureDescriptor.Layout>(at: position)
-            guard let counts = nameCounts(ofCaptureAt: fields, sectionEnd: sectionEnd) else {
+            guard let capture: CaptureDescriptor = image.record(at: position, sectionEnd: sectionEnd) else {
                 skippedRecords.append(section: Self.captureSection, address: position, reason: "it is larger than the section has room for, and whatever is behind it cannot be found")
                 if let size = Int(exactly: position - section.address) {
                     try image.moveSection(Self.captureSection, to: section.address, size: size)
                 }
                 return
             }
-            var captureType = RecordFields<CaptureTypeRecord.Layout>(at: fields.end)
-            for _ in 0 ..< counts.captureTypes {
+            let metadataSourcesAddress = UInt64(capture.metadataSourceRecordsOffset)
+            for address in stride(from: capture.end, to: metadataSourcesAddress, by: CaptureTypeRecord.layoutSize) {
+                let captureType: CaptureTypeRecord = try image.record(at: address)
                 try respellName(at: captureType.address(of: \.mangledTypeName), section: Self.captureSection, recordAddress: position, role: "the type of a captured value")
-                captureType = RecordFields(at: captureType.end)
             }
             // Its other string is an expression, not a mangled name.
-            var metadataSource = RecordFields<MetadataSourceRecord.Layout>(at: captureType.address)
-            for _ in 0 ..< counts.metadataSources {
+            for address in stride(from: metadataSourcesAddress, to: capture.actualEnd, by: MetadataSourceRecord.layoutSize) {
+                let metadataSource: MetadataSourceRecord = try image.record(at: address)
                 try respellName(at: metadataSource.address(of: \.mangledTypeName), section: Self.captureSection, recordAddress: position, role: "the type of a metadata source")
-                metadataSource = RecordFields(at: metadataSource.end)
             }
-            position = metadataSource.address
+            position = capture.actualEnd
         }
-    }
-
-    /// How many captured types and metadata sources the record says it has, or
-    /// `nil` when the section has no room for as many.
-    private func nameCounts(ofCaptureAt fields: RecordFields<CaptureDescriptor.Layout>, sectionEnd: UInt64) -> (captureTypes: UInt32, metadataSources: UInt32)? {
-        guard fields.end <= sectionEnd,
-              let captureTypeCount = try? image.uint32(at: fields.address(of: \.numberOfCaptureTypes)),
-              let metadataSourceCount = try? image.uint32(at: fields.address(of: \.numberOfMetadataSources))
-        else { return nil }
-        let size = UInt64(captureTypeCount) * UInt64(RecordFields<CaptureTypeRecord.Layout>.size) + UInt64(metadataSourceCount) * UInt64(RecordFields<MetadataSourceRecord.Layout>.size)
-        return size <= sectionEnd - fields.end ? (captureTypeCount, metadataSourceCount) : nil
     }
 }

@@ -1,5 +1,6 @@
 @_spi(Internals) import Demangling
 import MachOBase
+import MachOKit
 import MachOSwiftSection
 
 /// What a record of `__swift2_types` or `__swift2_proto` refers to a type by.
@@ -21,9 +22,9 @@ enum Swift3TypeReference {
     /// The slot dyld binds the symbol into.
     case external(ExternalKind, symbolName: String, slot: UInt64)
 
-    /// Reads the reference at `address`; the answer is `nil` when it is null,
-    /// as it is for no type in particular.
-    init?(at address: UInt64, flags: Swift3TypeReferenceFlags, in image: LegacyImage) throws {
+    /// Follows `pointer`, read from `address`; the answer is `nil` when it is
+    /// null, as it is for no type in particular.
+    init?(_ pointer: RelativeIndirectableRawPointer, at address: UInt64, flags: Swift3TypeReferenceFlags, in context: LegacyImageContext) throws {
         let externalKind: ExternalKind
         var isSlot = false
         switch flags.kind {
@@ -36,18 +37,18 @@ enum Swift3TypeReference {
         case .classObject: externalKind = .classObject
         case nil: throw UnreadableRecordError(reason: "0x\(String(flags.rawValue, radix: 16)) is no kind of reference to a type")
         }
-        guard let reference = try image.relativeReference(at: address, flagMask: LegacyImage.RelativeReference.indirectFlag) else { return nil }
+        guard let directTarget = try context.targetAddress(of: pointer, at: address) else { return nil }
 
-        var target = reference.target
-        if isSlot || reference.isIndirect {
-            switch try image.pointerSlot(at: reference.target) {
+        var target = directTarget
+        if isSlot || pointer.isIndirect {
+            switch try context.image.pointerSlot(at: directTarget) {
             case .address(let targetInImage):
                 target = targetInImage
             case .symbol(let symbolName):
-                self = .external(externalKind, symbolName: symbolName, slot: reference.target)
+                self = .external(externalKind, symbolName: symbolName, slot: directTarget)
                 return
             case .null:
-                throw UnreadableRecordError(reason: "it refers to a type behind a null pointer at \(reference.target.hexadecimalDescription)")
+                throw UnreadableRecordError(reason: "it refers to a type behind a null pointer at \(directTarget.hexadecimalDescription)")
             }
         }
         self = switch externalKind {
@@ -112,10 +113,11 @@ enum Swift3TypeReference {
     /// `nil` for metadata of another kind.
     private static func foreignClass(ofMetadataAt address: UInt64, in image: LegacyImage, mangling: Swift3Mangling) throws -> ImportedClass? {
         let foreignClassKind: UInt64 = 16
-        let headerSize = UInt64(RecordFields<Swift3Layout.ForeignMetadataHeader>.size)
-        guard try image.uint64(at: RecordFields<Swift3Layout.ValueMetadata>(at: address).address(of: \.kind)) == foreignClassKind, address >= headerSize else { return nil }
-        let header = RecordFields<Swift3Layout.ForeignMetadataHeader>(at: address - headerSize)
-        guard case .address(let nameAddress) = try image.pointerSlot(at: header.address(of: \.name)) else { return nil }
+        let headerSize = UInt64(Swift3ForeignMetadataHeader.layoutSize)
+        let metadata: Metadata = try image.record(at: address)
+        guard metadata.layout.kind == foreignClassKind, address >= headerSize else { return nil }
+        let header: Swift3ForeignMetadataHeader = try image.record(at: address - headerSize)
+        guard let nameAddress = try header.nameAddress(in: image.context) else { return nil }
         let mangledName = try image.string(at: nameAddress)
         let declaration = try Swift3Declaration(mangling.typeDeclarationNode(mangledAs: mangledName))
         // The typedef, or the class where that is not known.
@@ -143,7 +145,9 @@ struct Swift3TypeMetadata {
     /// a descriptor, such as a Core Foundation class's, and for an
     /// Objective-C class.
     init?(at address: UInt64, in image: LegacyImage) throws {
-        let kind = try image.uint64(at: RecordFields<Swift3Layout.ValueMetadata>(at: address).address(of: \.kind))
+        // All that every kind of metadata has.
+        let metadata: Metadata = try image.record(at: address)
+        let kind = metadata.layout.kind
         // The metaclass may be another image's, and nothing is stored then.
         guard kind != 0, kind <= Swift3ValueMetadataKind.last else {
             try self.init(classObjectAt: address, in: image)
@@ -161,9 +165,8 @@ struct Swift3TypeMetadata {
     /// The metadata in the pattern at `patternAddress`, or `nil` when it is not
     /// that of the type with the descriptor at `descriptorAddress`.
     init?(inPatternAt patternAddress: UInt64, ofTypeAt descriptorAddress: UInt64, isClass: Bool, in image: LegacyImage) throws {
-        let fields = RecordFields<Swift3Layout.GenericMetadataPattern>(at: patternAddress)
-        let addressPoint = try image.uint16(at: fields.address(of: \.addressPoint))
-        try self.init(at: fields.end + Swift3Layout.GenericMetadataPattern.privateDataSize + UInt64(addressPoint), isClass: isClass, in: image)
+        let pattern: Swift3GenericMetadataPattern = try image.record(at: patternAddress)
+        try self.init(at: pattern.metadataAddress, isClass: isClass, in: image)
         guard self.descriptorAddress == descriptorAddress else { return nil }
     }
 
@@ -171,14 +174,16 @@ struct Swift3TypeMetadata {
         self.address = address
         self.isClass = isClass
         descriptorSlot = isClass
-            ? RecordFields<ClassMetadataObjCInterop.Layout>(at: address).address(of: \.descriptor)
-            : RecordFields<Swift3Layout.ValueMetadata>(at: address).address(of: \.descriptorDistance)
+            ? ClassMetadataObjCInterop.address(of: \.descriptor, inRecordAt: address)
+            : Swift3ValueMetadata.address(of: \.descriptorDistance, inRecordAt: address)
         // The slot is written to later, and a damaged reference can lead to
         // anything that happens to begin like metadata.
         guard image.isInDataSegment(descriptorSlot) else {
             throw UnreadableRecordError(reason: "it refers to metadata at \(address.hexadecimalDescription), in \(image.locationName(of: address)), where there is none")
         }
-        let distance = try image.uint64(at: descriptorSlot)
+        let distance = try isClass
+            ? ClassMetadataObjCInterop.value(of: \.descriptor, inRecordAt: address, in: image.context).address
+            : Swift3ValueMetadata.value(of: \.descriptorDistance, inRecordAt: address, in: image.context)
         guard distance != 0 else { return nil }
         descriptorAddress = descriptorSlot &+ distance
         guard image.contains(descriptorAddress) else {

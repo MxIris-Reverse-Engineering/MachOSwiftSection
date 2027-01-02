@@ -1,5 +1,6 @@
 @_spi(Internals) import Demangling
 import MachOBase
+import MachOKit
 import MachOSwiftSection
 
 /// Emits the types of a ``Swift3TypeGraph`` in the Swift 5 layout, with the
@@ -288,7 +289,7 @@ final class Swift3ContextRewriter {
             }
             return
         }
-        let recordSize = RecordFields<TypeMetadataRecord.Layout>.size
+        let recordSize = TypeMetadataRecord.layoutSize
         let kindMask: UInt32 = 0b11
         let listAddress = try image.allocate(addresses.count * recordSize)
         for (index, newAddress) in addresses.enumerated() {

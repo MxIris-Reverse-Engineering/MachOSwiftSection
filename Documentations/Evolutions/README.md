@@ -140,6 +140,6 @@
 | [0126](0126-type-relationship-queries.md) | 类型关系查询下沉：继承链、子类、遵守者只留一份实现（跨仓库，MachOObjCSection 与 RuntimeViewer 参与） | Implemented |
 | [0127](0127-access-level-recovery.md) | 从二进制恢复访问级别：`public`、`internal`、`fileprivate` 与收窄的 setter | Implemented |
 | [0129](0129-legacy-swift-metadata.md) | 读取 Swift 3.0–4.2 的元数据：打开旧文件时转写成 5.x 布局 | Implemented |
-| draft | [LegacySwiftMetadata 的读取端改成 Swift 5 层的写法](draft-legacy-reader-record-wrappers.md) | Accepted |
+| draft | [LegacySwiftMetadata 的读取端改成 Swift 5 层的写法](draft-legacy-reader-record-wrappers.md) | In Progress |
 | [cross-repository RuntimeViewer 0127](https://github.com/MxIris-Reverse-Engineering/RuntimeViewer/blob/next/Documentations/Evolutions/0127-index-memory-slimming.md) | 索引瘦身：ObjC 成员打印时才解析，Swift 符号索引紧凑存放：由 RuntimeViewer 维护唯一提案；本库的部分是 Swift 符号索引改用平铺的偏移表（`SymbolRowOffsetTable`）与每行 4 字节的根节点下标（`RootNodeIndexTable`）、`symbolRowsByKind` 冻结时收紧容量，`TypeDefinition` / `ExtensionDefinition` 的成员装进按需分配的盒子；跟上 MachOObjCSection 的按需解析，删掉没有调用方的 `ObjCInterfaceIndexerClassHierarchyProvider` 与 `registerObjCClassHierarchyProvider(_:)`，`objc dump` 共用一个解析会话 | In Progress |
 | [cross-repository MachOKitExtensions draft](https://github.com/MxIris-Reverse-Engineering/MachOKitExtensions/blob/main/Documentations/Evolutions/draft-device-cache-local-symbols.md) | 读出真机 dyld shared cache 的本地符号名：由 MachOKitExtensions 维护唯一提案；本库的 `SwiftSymbolIndexStore` 经 `SymbolSweep` 自动得到真名，`MachOThunkEnvironment` 认自己镜像里的运行时辅助函数时也读它 | In Progress |

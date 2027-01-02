@@ -96,6 +96,7 @@ extension Swift3Assembly {
         of typeName: String?,
         to protocolName: String?,
         claimedCount: Int? = nil,
+        claimedRecordSize: Int = 8,
         _ associatedTypes: [(name: String?, typeName: String?)]
     ) -> String {
         """
@@ -103,7 +104,7 @@ extension Swift3Assembly {
         \(Swift4_2Assembly.reference(to: typeName))
         \(Swift4_2Assembly.reference(to: protocolName))
         .long \(claimedCount ?? associatedTypes.count)
-        .long 8
+        .long \(claimedRecordSize)
         \(associatedTypes.map { "\(Swift4_2Assembly.reference(to: $0.name))\n\(Swift4_2Assembly.reference(to: $0.typeName))" }.joined(separator: "\n"))
         """
     }

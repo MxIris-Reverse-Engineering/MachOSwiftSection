@@ -1,4 +1,5 @@
 import MachOBase
+import MachOKit
 import MachOSwiftSection
 
 /// The superclasses of classes, as Swift 3.0.1 to 3.1 recorded them: a field
@@ -31,19 +32,18 @@ struct Swift3SuperclassRecords {
         let section = Swift3AssociatedTypeRecords.section
         let placement = try Swift3AssociatedTypeRecords.Placement(in: image)
         var isEveryRecordReadable = placement.damagedAddress == nil
-        for record in placement.records where Self.isSuperclassRecord(at: record.address, in: image) {
-            let entry = skippedRecords.reading(section: section, address: record.address) {
-                let fields = RecordFields<AssociatedTypeDescriptor.Layout>(at: record.address)
-                let superclassFields = RecordFields<AssociatedTypeRecord.Layout>(at: fields.end)
-                guard superclassFields.end <= record.end,
-                      let className = try image.relativeTarget(at: fields.address(of: \.conformingTypeName)),
-                      try image.relativeTarget(at: superclassFields.address(of: \.substitutedTypeName)) != nil
-                else {
-                    throw UnreadableRecordError(reason: "it does not say which class has which superclass")
+        for descriptor in placement.descriptors where Self.isSuperclassRecord(descriptor, in: image) {
+            let entry = skippedRecords.reading(section: section, address: descriptor.address) {
+                guard descriptor.numAssociatedTypes > 0, let className = try descriptor.targetAddress(of: \.conformingTypeName, in: image.context) else {
+                    throw Self.incompleteRecordError
+                }
+                let superclassRecord: AssociatedTypeRecord = try image.record(at: descriptor.end)
+                guard try superclassRecord.targetAddress(of: \.substitutedTypeName, in: image.context) != nil else {
+                    throw Self.incompleteRecordError
                 }
                 return try (
                     className: image.string(at: className),
-                    reference: Swift3NameReference(address: superclassFields.address(of: \.substitutedTypeName), section: section, recordAddress: record.address)
+                    reference: Swift3NameReference(address: superclassRecord.address(of: \.substitutedTypeName), section: section, recordAddress: descriptor.address)
                 )
             }
             guard let entry else {
@@ -57,12 +57,13 @@ struct Swift3SuperclassRecords {
         isComplete = isEveryRecordReadable && !references.isEmpty
     }
 
-    /// Whether the record of `__swift3_assocty` at `address` is a superclass's
-    /// and no conformance's.
-    static func isSuperclassRecord(at address: UInt64, in image: LegacyImage) -> Bool {
-        let fields = RecordFields<AssociatedTypeDescriptor.Layout>(at: address)
+    private static let incompleteRecordError = UnreadableRecordError(reason: "it does not say which class has which superclass")
+
+    /// Whether the record of `__swift3_assocty` is a superclass's and no
+    /// conformance's.
+    static func isSuperclassRecord(_ descriptor: AssociatedTypeDescriptor, in image: LegacyImage) -> Bool {
         let expectedBytes = Array(protocolTypeName.utf8) + [0]
-        guard let protocolName = try? image.relativeTarget(at: fields.address(of: \.protocolTypeName)),
+        guard let protocolName = try? descriptor.targetAddress(of: \.protocolTypeName, in: image.context),
               let nameBytes = try? image.bytes(at: protocolName, count: expectedBytes.count)
         else { return false }
         return nameBytes == expectedBytes

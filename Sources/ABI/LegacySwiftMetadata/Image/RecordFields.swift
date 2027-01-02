@@ -1,6 +1,9 @@
-/// Where the fields of the record at `address` are, by the name they have in
-/// `Layout`: a struct with the record's fields in the record's order, of this
-/// module for an old layout and of `MachOSwiftSection` for the current one.
+/// Where the fields of the record at `address` are, for the code that writes
+/// it, by the name they have in `Layout`: the struct `MachOSwiftSection` reads
+/// the record with.
+///
+/// A record that is there already is read with ``LegacyImage/record(_:at:)``,
+/// which gives the fields themselves, and their addresses too.
 struct RecordFields<Layout> {
     static var size: Int { MemoryLayout<Layout>.size }
 

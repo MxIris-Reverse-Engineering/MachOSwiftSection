@@ -1,5 +1,6 @@
 @_spi(Internals) import Demangling
 import MachOBase
+import MachOKit
 import MachOSwiftSection
 
 /// What a private type, or one local to a function, is declared in.
@@ -153,11 +154,12 @@ struct Swift4_2EnclosureFinder {
     /// with a name of its own choice, and a generic one, has none.
     private func classNodes(of privateTypes: [PrivateType]) -> [UInt64: Node] {
         // A damaged list fails the rewrite later, when it is written to.
-        let classes = (try? image.swiftClassMetadata()) ?? []
+        let swiftClassAddresses = (try? image.swiftClassAddresses()) ?? []
         var classAddresses: [UInt64: UInt64] = [:]
-        for fields in classes {
-            guard case .address(let descriptorAddress)? = try? image.pointerSlot(at: fields.address(of: \.descriptor)) else { continue }
-            classAddresses[descriptorAddress] = classAddresses[descriptorAddress] ?? fields.address
+        for classAddress in swiftClassAddresses {
+            let descriptorSlot = ClassMetadataObjCInterop.address(of: \.descriptor, inRecordAt: classAddress)
+            guard case .address(let descriptorAddress)? = try? image.pointerSlot(at: descriptorSlot) else { continue }
+            classAddresses[descriptorAddress] = classAddresses[descriptorAddress] ?? classAddress
         }
 
         var classNodes: [UInt64: Node] = [:]

@@ -2,7 +2,7 @@ import SwiftStdlibToolbox
 
 /// Mirrors `swift::ProtocolDescriptorFlags` (`swift/ABI/MetadataValues.h`).
 /// The high 16 bits are reserved by the Objective-C runtime.
-public struct ProtocolDescriptorFlags {
+public struct ProtocolDescriptorFlags: Equatable, Sendable {
     public let rawValue: UInt32
 
     public init(rawValue: UInt32) {

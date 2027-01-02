@@ -1,6 +1,6 @@
 # Draft - LegacySwiftMetadata 的读取端改成 Swift 5 层的写法
 
-- **状态**: Accepted
+- **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2027-01-02
 - **最后更新**: 2027-01-02
@@ -12,7 +12,7 @@
 
 ## 摘要
 
-`LegacySwiftMetadata` 负责把 Swift 3.0–4.2 编译的旧文件转写成 5.x 布局。它读旧记录时，是拿一个只含整数的结构体算出每个字段的地址，再逐个把整数读出来，和读 5.x 元数据的 `MachOSwiftSection` 写法完全不同。本案把读取端改成后者的写法：每种旧记录一个类型，字段带类型，怎么解释一个引用由记录自己的方法回答。使用者看不到任何变化，转写出的文件逐字节不变；改的是维护者读到和要写的代码。
+`LegacySwiftMetadata` 负责把 Swift 3.0–4.2 编译的旧文件转写成 5.x 布局。它读旧记录时，是拿一个只含整数的结构体算出每个字段的地址，再逐个把整数读出来，和读 5.x 元数据的 `MachOSwiftSection` 写法完全不同。本案把读取端改成后者的写法：每种旧记录一个类型，字段带类型，怎么解释一个引用由记录自己的方法回答。正常文件转写出的副本逐字节不变，使用者看不到变化；改的是维护者读到和要写的代码。
 
 ## 动机
 
@@ -47,14 +47,18 @@
 
 ### 整条读比逐字段读更严的地方
 
-整条读要求记录的每个字节都在文件里。下面四处的地址可能指向别的、更短的东西，必须先读开头认出种类，再整条读：
+整条读要求记录的每个字节都在文件里。下面几处的地址可能指向别的、更短的东西，必须先读开头认出种类，再整条读：
 
 | 位置 | 可能是什么 | 先读什么 |
 |---|---|---|
 | `LegacyImage.isSwiftClass(at:)`、`objectiveCClassName(at:)`、`Swift4_2Protocol.superclass(ofClassObjectAt:)` | ObjC 类对象，只有 40 字节；Swift 类元数据更长 | `AnyClassMetadataObjCInterop` |
-| `Swift4_2Protocol.init?`、`Swift3Protocol.init?`、`Swift3Protocol.isAnyObject(inSlotAt:)` | ObjC 协议，可能更短 | 只读 flags 一个字段 |
+| `Swift4_2Protocol.init?`、`Swift3Protocol.init?` | ObjC 协议，可能更短 | 只读 flags 一个字段 |
+| `Swift3Protocol.isAnyObject(inSlotAt:)` | 同上 | 两种协议共有的开头 `ObjCProtocolPrefix`（`isa` 与名字） |
 | `Swift4_2Context.init` | 模块、扩展、匿名上下文、结构体、枚举、类，长短不一 | `ContextDescriptor` |
+| `Swift3TypeReference`、`Swift3TypeMetadata` 读元数据 | 结构体、枚举、类、C 导入类型，以及没有描述符的种类 | `Metadata`（只有种类一个字） |
 | `Swift4_2ContextRewriter.subject(at:)` | 关联类型路径的结尾，一个零字 | 4 字节 |
+
+Swift 类的元数据另有规定：两代都只取用得到的字段（父类、大小、描述符），不整条读。描述符后面还有 8 字节，本模块不用，缺了不该算坏。
 
 ### 验证过什么
 
@@ -75,7 +79,7 @@
 规则：
 
 1. **指针写不写类型，看字段本身能不能说明目标。** 目标总是同一种记录或一个字符串的，写出类型，例如 `RelativeDirectPointer<ResilientWitnessesHeader?>`、`RelativeDirectPointer<String?>`。要看标志位才知道的、指向函数或字节的，用不带类型的指针（`RelativeDirectRawPointer`）。一个字里既可能是数又可能是引用的，照 5.x 的做法存 `RelativeOffset` 或一个小的专门类型。
-2. **先认种类，再整条读。** 适用于上一节表里的四处。
+2. **先认种类，再整条读。** 适用于上一节表里的各处。
 3. **包装值是读出来那一刻的快照，不留到写入之后再用。** 写入只用地址；写过的地方要再看，就重新读。
 4. **只有标志位、没有距离的引用按坏记录处理**，抛 `UnreadableRecordError`，不当成空。否则类型列表里的坏条目会被当成链接器留下的空条目悄悄跳过，少报一条。
 5. **读取总量的计数范围不变。** 今天逐条读、不计数的循环（字段、捕获、关联类型），改完仍逐条读；今天经 `recordAddresses` 计数的，改完仍计数。约束列表继续只存地址、用到时再逐条读，因为坏文件里的列表可能互相重叠。
@@ -86,9 +90,9 @@
 
 | 差异 | 之前 | 之后 |
 |---|---|---|
-| 记录没有全部落在文件里 | 原因里写的是读不到的那个字段的地址 | 写的是记录开头的地址 |
+| 记录没有全部落在文件里 | 原因里写的是读不到的那个字段的地址；读得到的字段仍然用 | 写的是记录开头的地址；整条记录不用。例如见证表的生成样板不完整时，遵循照样保留，但不再留着从样板开头读到的见证表 |
 | 记录既不完整、字段又不合法 | 先遇到哪个报哪个 | 先报不完整 |
-| 引用只有标志位、没有距离 | 当成指向自己，随后因为别的原因被丢弃 | 同一条记录被丢弃，原因写明引用不指向任何地方 |
+| 引用只有标志位、没有距离 | 当成指向自己。多数随后因为别的原因被丢弃；4.2 的 `AnyObject` 约束若是这样写它约束的关联类型，会被误当成对泛型参数本身的约束收下，例如输出一条文件里没有的 `A: AnyObject` | 记录被丢弃，原因写明引用不指向任何地方。上面那条约束因此不再输出，并登记缺了约束 |
 
 ### 非目标
 
@@ -104,11 +108,14 @@
 
 | 文件 / 类型 | 动作 | 改什么 | 为什么 | 步骤 |
 |---|---|---|---|---|
-| `ArchivedUpgradeSnapshotTests.swift` 与 `UpgradedFileSnapshots/macOS-<版本>.txt`（测试） | 新增 | 125 个旧文件各记一行：副本的 UUID、缺失信息、跳过的记录数；与仓库里的文本比对 | 每一步都要能证明输出没变，以后再改本模块也用得上 | 1 |
-| `Package.swift` · `LegacySwiftMetadataTests` | 修改 | `exclude` 里加 `UpgradedFileSnapshots` | 快照文本不是源码 | 1 |
+| `UpgradedFileSnapshots/ArchivedUpgradeSnapshotTests.swift` 与它旁边的 `__Snapshots__/`（测试） | 新增 | 125 个旧文件各记一行：副本的 UUID、缺失信息、跳过的记录数；用仓库已有的 SnapshotTesting 与文本比对 | 每一步都要能证明输出没变，以后再改本模块也用得上 | 1 |
+| `Package.swift` · `LegacySwiftMetadataTests` | 修改 | 依赖加 `SnapshotTesting`，`exclude` 里加 `UpgradedFileSnapshots/__Snapshots__` | 快照文本不是源码 | 1 |
+| `ArchivedSystem.swift`（测试） | 修改 | 加 `forEachMachOFile(_:)`，一次只打开一个文件 | 一个系统有上千个文件，全打开会用光描述符 | 1 |
 | `Image/LegacyImageContext.swift` · `LegacyImageContext` | 新增 | `LegacyImage` 的 `ReadingContext`；`LegacyImage.context`、`record(_:at:)`、`withBytes(at:count:_:)` | 让记录照 5.x 的方式读 | 2 |
 | `Image/LocatableLayoutWrapper+LegacyImage.swift` | 新增 | 记录的 `address`、`end`、`address(of:)`、`targetAddress(of:in:)`、`target(of:in:)`；context 的 `targetAddress(of:at:)` | 把未滑动地址、越界检查与规则 4 收在一处 | 2 |
 | `LegacyImageContextTests.swift`（测试） | 新增 | 总量上限、越界、槽位、只有标志位的引用、写入后重读 | 这些保护以后靠它守住 | 2 |
+| `SegmentEndRecordTests.swift`（测试） | 新增 | 比整条记录短的东西落在段末尾：被截断的类描述符、见证表样板、两代的类元数据，以及关联类型路径、ObjC 类对象、3.x 的协议 | 整条读在这里最容易出错 | 3、6 |
+| `Swift4_2/Models/Swift4_2TypeContextDescriptorProtocol.swift` | 新增 | 两种类型描述符共用的要求：类型 flags、名字、取元数据函数 | 模型对两种只写一遍；实现各写一行，因为经协议形成的 key path 取不到偏移 | 3 |
 | `Swift4_2/Models/Swift4_2ValueTypeDescriptor.swift` | 新增 | 结构体与枚举的描述符；名字、取元数据函数 | 替换 `Swift4_2Layout.ValueTypeDescriptor` | 3 |
 | `Swift4_2/Models/Swift4_2ClassDescriptor.swift` | 新增 | 类的描述符；父类引用、边界、方法表位置 | 替换 `Swift4_2Layout.ClassDescriptor` | 3 |
 | `Swift4_2/Models/Swift4_2TypeDescriptorFlags.swift` | 移动 | 从 `Swift4_2Layouts.swift` 移来，加 `Sendable`、`Equatable` | 两种描述符共用 | 3 |
@@ -123,8 +130,10 @@
 | `Swift4_2/Models/Swift4_2ProtocolDescriptor.swift`、`Swift4_2ProtocolRequirement.swift` | 新增 | 协议与要求；要求的种类与 flags 随之移来 | 替换同名布局 | 5 |
 | `Swift4_2/Swift4_2Protocol.swift`、`Swift4_2RequirementSymbols.swift` | 修改 | 先看 flags 是不是 Swift 协议，再整条读 | 地址可能是 ObjC 协议 | 5 |
 | `Swift4_2/Swift4_2TypeList.swift` | 修改 | 读 `TypeMetadataRecord`；写入处的大小改用 `TypeMetadataRecord.layoutSize` | 布局与 5.x 相同 | 5 |
+| `Swift4_2/Swift4_2DescriptorList.swift` | 修改 | 协议与遵循两种列表的每一条读成 `RelativeIndirectableRawPointer` | 同上 | 5 |
+| `Sources/ABI/MachOSwiftSection/…/ProtocolDescriptorFlags.swift` | 修改 | 加 `Equatable`、`Sendable` | 它要放进旧协议的 `Layout` | 5 |
 | `Swift4_2/Swift4_2Layouts.swift` · `Swift4_2Layout` | 删除 | 内容已全部移走 | 不再有整数布局 | 5 |
-| `Image/LegacyImage+ClassMetadata.swift` | 修改 | `swiftClassMetadata()` 改为返回 `[ClassMetadataObjCInterop]`；认种类时只读 `AnyClassMetadataObjCInterop` | ObjC 类对象更短 | 6 |
+| `Image/LegacyImage+ClassMetadata.swift` | 修改 | `swiftClassMetadata()` 改为 `swiftClassAddresses()`，返回类对象的地址，由用的人读成 `ClassMetadataObjCInterop`；认种类时只读 `AnyClassMetadataObjCInterop` | ObjC 类对象更短 | 6 |
 | `Image/RecordedFieldDescriptor.swift` | 修改 | 4.0 起用 `FieldDescriptor`，3.0、3.1 用 `Swift3FieldDescriptor`；给出 `FieldRecord` | 两种头只差一格 | 6 |
 | `Swift4_2/Swift4_2ReflectionRecords.swift` | 修改 | 关联类型、捕获、内建类型、字段从现成记录取；`overwriteWithEmptyRecords` 的写入仍用 `RecordFields` | 读写分开 | 6 |
 | `Swift3/Models/Swift3FieldDescriptor.swift` | 新增 | 3.0、3.1 的字段描述符头 | 替换 `Swift3Layout.FieldDescriptor` | 6 |
@@ -319,17 +328,17 @@ init(at address: UInt64, in image: LegacyImage) throws {
 |---|---|---|
 | `Swift4_2ValueTypeDescriptor`、`Swift4_2ClassDescriptor` | `flags: ContextDescriptorFlags`、`parent: RelativeIndirectableRawPointer`、`name: RelativeDirectPointer<String?>`、`accessFunction: RelativeDirectRawPointer`；类的 `superclass: RelativeDirectRawPointer`，`negativeSizeInWordsOrBounds: RelativeOffset`（有 resilient 父类时是引用） | `nameAddress`、`accessFunctionAddress`；类另有 `superclass`、`boundsAddress` |
 | `Swift4_2GenericContextDescriptorHeader`、`Swift4_2TypeGenericContextDescriptorHeader` | 后者内嵌前者的 `Layout`，`instantiationCache`、`instantiationPattern` 是 `RelativeDirectRawPointer` | `parameters`、`requirementAddresses` |
-| `Swift4_2GenericRequirementDescriptor` | `parameter: Swift4_2GenericRequirementParameter`（序号的两倍，或低位置 1 的引用），`content: RelativeOffset` | `associatedTypePathAddress`、`typeNameAddress`、`layoutKind` |
-| `Swift4_2AssociatedTypeReference` | `protocolDescriptor: RelativeIndirectableRawPointer` | — |
+| `Swift4_2GenericRequirementDescriptor` | `parameter: Swift4_2GenericRequirementParameter`（序号的两倍，或低位置 1 的引用），`content: RelativeOffset` | `kind`、`associatedTypePathAddress`、`typeNameAddress`、`layoutNumber` |
+| `Swift4_2AssociatedTypeReference` | `protocolDescriptor: RelativeIndirectableRawPointer` | `step(at:)`（路径到头的零字答 `nil`） |
 | `Swift4_2VTableDescriptorHeader`、`Swift4_2MethodDescriptor` | `implementation: RelativeDirectRawPointer`、`flags: MethodDescriptorFlags` | `methods`、`implementationAddress` |
 | `Swift4_2ProtocolDescriptor` | 指针字段是 `UInt64`，取值经 `pointerSlot(at:)`，因为可能是绑定；`requirements: RelativeDirectPointer<Swift4_2ProtocolRequirement?>` | `mangledNameAddress`、`inheritedProtocolSlots`、`requirements`、`associatedTypeNamesAddress` |
 | `Swift4_2ProtocolRequirement` | `dispatchThunk`、`defaultImplementation` 是 `RelativeDirectRawPointer` | `dispatchThunkAddress`、`defaultImplementationAddress` |
 | `Swift4_2GenericWitnessTable`、`Swift4_2ResilientWitness` | `resilientWitnesses: RelativeDirectPointer<ResilientWitnessesHeader?>`；`requirement: RelativeIndirectRawPointer` | `witnessTableAddress`、`resilientWitnesses`；`dispatchThunkSlot`、`implementationAddress` |
 | `Swift3NominalTypeDescriptor` | `name: RelativeDirectPointer<String?>`、`genericPatternAndKind: RelativeDirectPointerIntPair<Swift3GenericMetadataPattern?, Swift3NominalTypeKind>` | `kind`、`nameAddress`、`genericPatternAddress`、`accessFunctionAddress` |
-| `Swift3TypeMetadataRecord`、`Swift3ProtocolConformanceRecord` | `type`、`conformingType` 是 `RelativeDirectRawPointer`，种类在 `Swift3TypeReferenceFlags`；`protocolDescriptor: RelativeIndirectableRawPointer` | `type`、`conformingType`、`protocolReference`、`witnessTableAddress` |
+| `Swift3TypeMetadataRecord`、`Swift3ProtocolConformanceRecord` | `type`、`conformingType`、`protocolDescriptor` 都是 `RelativeIndirectableRawPointer`：哪一种引用都可能隔着指针槽位；种类在 `Swift3TypeReferenceFlags` | `type`、`conformingType`、`protocolReference`、`witnessTableAddress` |
 | `Swift3ValueMetadata`、`Swift3GenericMetadataPattern`、`Swift3ForeignMetadataHeader` | 8 字节的整数；描述符的位置是「从这里数的距离」，没有对应的指针类型 | `metadataAddress`（样板） |
-| `Swift3ProtocolDescriptor` | 与 4.2 相同，没有要求 | `mangledNameAddress`、`inheritedProtocolSlots` |
-| `Swift3FieldDescriptor` | `typeName: RelativeDirectPointer<String?>`、`kind: UInt16`（未知的数不能终止进程） | `typeNameAddress` |
+| `Swift3ProtocolDescriptor` | 与 4.2 相同，没有要求；到 `flags` 为止，后面 8 字节与本模块无关，不列 | `mangledNameAddress`、`inheritedProtocolSlots` |
+| `Swift3FieldDescriptor` | `typeName: RelativeDirectPointer<String?>`、`kind: UInt16`（未知的数不能终止进程） | 无，`RecordedFieldDescriptor` 直接取 `typeName` 指向的地址 |
 
 - **名字字段的方法返回地址，不返回字符串**：同一个名字的地址后面还要用来改写引用，读字符串也要计入总量上限，由模型读。
 - **`Swift3NominalTypeKind` 占两位、四个值都有定义**，所以 `RelativeDirectPointerIntPair.value` 里的强制解包不会失败；`Swift3GenericPatternAndKind` 与模型里 `case nil` 的报错随之删掉。
@@ -353,7 +362,9 @@ struct LegacyRecordReadingScanTests {
 
 ### 源码兼容性（source compatibility）
 
-没有变化：改动的类型全是 `internal`，`LegacySwiftMetadata` 的公开接口（`upgradingSwiftMetadata()`、`unrecordedSwiftFacts`、`upgradedSwiftMetadataSource` 等）不动。
+`LegacySwiftMetadata` 里改动的类型全是 `internal`，公开接口（`upgradingSwiftMetadata()`、`unrecordedSwiftFacts`、`upgradedSwiftMetadataSource` 等）不动。
+
+`MachOSwiftSection` 的公开类型 `ProtocolDescriptorFlags` 多了 `Equatable` 与 `Sendable`，与那一层其余的 flags 类型一致。下游自己给它写过这两个遵循的，升级后要删掉自己那份；本仓库与 RuntimeViewer 都没有写过。
 
 ### 下游影响
 
@@ -367,70 +378,77 @@ struct LegacyRecordReadingScanTests {
    - 依赖：无
    - 行为：每个旧系统的每个旧文件各有一行；副本内容变一个字节就失败；没有归档的机器跳过
    - 验收：在没改读取端的提交上录制，再跑一遍 → 退出码 0，共 125 行，UUID 与小实验记下的基线逐行相同；临时改一个字节的写入 → 失败
-   - 证据：（实现时填）
+   - 证据：`swift test --filter ArchivedUpgradeSnapshotTests` → 退出码 0；共 125 行（29 + 39 + 57），UUID、缺失信息、跳过数与基线逐行相同。
+     临时把追加数据的填充字节从 0 改成 `0xA5` → 退出码 1，三个系统都失败。
 2. **读取接口与共用方法** —— `LegacyImageContext.swift`、`LocatableLayoutWrapper+LegacyImage.swift`、`LegacyImageContextTests.swift`
    - 依赖：步骤 1
    - 行为：记录按今天的内容读出；越界、负数与零填充区的地址抛 `LegacyImageError`；按个数读的计入总量上限；绑定的槽位答出符号名；只有标志位的引用抛 `UnreadableRecordError`
    - 验收：`LegacyImageContextTests` → 退出码 0
-   - 证据：（实现时填）
+   - 证据：`swift test --filter "ArchivedUpgradeSnapshotTests|LegacyImageContextTests"` → 退出码 0，7 项、2 个套件通过
 3. **4.2 的上下文、泛型签名与约束** —— 改动地图标 3 的各行
    - 依赖：步骤 2
    - 行为：六种上下文先认种类再整条读；约束的内容只在记录里解释；关联类型路径读到零字为止，最长 64 步；没有 resilient 父类时边界是数，有时是引用
    - 验收：模块测试与快照测试 → 退出码 0；先写两条测试：类描述符在段末尾被截断、路径以零字收在段末尾 → 前者丢弃这一条，后者照常读出
-   - 证据：（实现时填）
+   - 证据：模块测试（含快照测试与 `SegmentEndRecordTests` 两条）→ 退出码 0，293 项、51 个套件通过
 4. **4.2 的遵循与见证表** —— 改动地图标 4 的各行
    - 依赖：步骤 3
    - 行为：四种遵循类型、三种见证表引用与今天结果相同；见证读不出时遵循仍保留，并写明原因
    - 验收：模块测试与快照测试 → 退出码 0
-   - 证据：（实现时填）
+   - 证据：与步骤 3 同一次运行 → 退出码 0，293 项、51 个套件通过
 5. **4.2 的协议与类型列表，删掉 4.2 的整数布局** —— 改动地图标 5 的各行
    - 依赖：步骤 4
    - 行为：ObjC 协议只读 flags 就放行，落在段末尾的也一样；类型列表里只有标志位的条目仍报告为跳过
    - 验收：模块测试与快照测试 → 退出码 0；`grep -rn "Swift4_2Layout" Sources Tests` → 没有结果
-   - 证据：（实现时填）
+   - 证据：模块测试（含快照测试）→ 退出码 0，294 项、51 个套件通过；`grep` 没有结果
 
 C1. **检查点：4.2 的读取端全部换完** —— 依赖：步骤 3、4、5
    - 验收：`swift-section interface` 读 10.14.3 的 CoreKnowledge 与 `libswiftCore`，与改前的输出比较 → 逐字节相同；`Swift4_2DamagedRecordTests` 全过，改动过的期望文字都在「允许的差异」三种之内
-   - 证据：（实现时填）
+   - 证据：CoreKnowledge（1,964 行）与 `libswiftCore`（15,292 行）用 `cmp` 比较都没有差异；`Swift4_2DamagedRecordTests` 全过，只新增用例，原有的期望一字未改
 
 6. **两代共用的反射记录与类元数据** —— 改动地图标 6 的各行
    - 依赖：步骤 5
    - 行为：ObjC 类对象落在段末尾也认得出；3.0、3.1 的字段描述符没有父类那一格；字段大小不标准的记录仍不算数；损坏处仍从下一个读得通的地方接着读
    - 验收：模块测试与快照测试 → 退出码 0；先写一条测试：40 字节的 ObjC 类对象放在段末尾，作为 Swift 类的父类 → 父类名读得出
-   - 证据：（实现时填）
+   - 证据：与步骤 5 同一次运行 → 退出码 0，294 项、51 个套件通过，含 `SegmentEndRecordTests.objectiveCClassObject`
 7. **3.0–4.0 的类型与元数据** —— 改动地图标 7 的各行
    - 依赖：步骤 6
    - 行为：不是泛型的类型没有样板地址；描述符的距离为零时没有描述符；指向数据段之外的元数据仍被拒绝
    - 验收：模块测试与快照测试 → 退出码 0
-   - 证据：（实现时填）
+   - 证据：与步骤 5 同一次运行 → 退出码 0，294 项、51 个套件通过
 8. **3.0–4.0 的协议、字段与关联类型，删掉 3.x 的整数布局** —— 改动地图标 8 的各行
    - 依赖：步骤 7
    - 行为：继承 `AnyObject` 的协议仍认成只限于类；捕获记录仍在损坏处截断；3.x 的父类记录照旧认得出
    - 验收：模块测试与快照测试 → 退出码 0；`grep -rn "Swift3Layout" Sources Tests` → 没有结果
-   - 证据：（实现时填）
+   - 证据：模块测试（含快照测试）→ 退出码 0，296 项、52 个套件通过；`grep` 没有结果
 
 C2. **检查点：3.0–4.0 的读取端全部换完** —— 依赖：步骤 6、7、8
    - 验收：`swift-section interface` 读 10.12.6 与 10.13.6 的 `libswiftCore`，与改前的输出比较 → 逐字节相同；三个系统全部转写一遍的用时与改前相差不超过一成
-   - 证据：（实现时填）
+   - 证据：`cmp` 比较 10.12.6（7,438 行）与 10.13.6（12,288 行）都没有差异；改前改后交替各跑 5 轮，最快一次分别是 0.866 → 0.858 秒、1.838 → 1.839 秒、0.340 → 0.351 秒（10.12.6、10.13.6、10.14.3），差别最大的一个慢 3%
 
 9. **扫描测试与文档** —— 改动地图标 9 的各行
    - 依赖：步骤 8
    - 行为：读取端出现 `RecordFields` 就失败，并指出文件与行号；扫描认得出一处使用，也不会无中生有
    - 验收：扫描测试 → 退出码 0；临时在 `Swift3Protocol.swift` 加一处 `RecordFields` → 失败；模块文档「加一代布局」里提到的文件都存在
-   - 证据：（实现时填）
+   - 证据：扫描测试随步骤 8 的同一次运行通过；加一处后退出码 1，报 `Swift3/Swift3Protocol.swift uses RecordFields on the lines [196]`，还原后工作区干净；文档提到的文件逐个核对过
 
 C3. **检查点：可以合进 `next`** —— 依赖：全部步骤
    - 验收：`swift test --skip IntegrationTests` 整套 → 退出码 0；项目规定的渲染对照（`Scripts/run-rendering-ab-verification.py`，改前对改后）→ 今天的系统框架输出逐字节相同
-   - 证据：（实现时填）
+   - 证据：整套测试 → 退出码 0，3,622 项、586 个套件全部通过；渲染对照 → 退出码 0，`RESULT: all 96 pairs byte-identical.`
 
 ## 实测结果
 
-实现后填写。
+都在 Ultra 上测，最终代码与改前的 `next` 相比：
+
+- **旧系统的文件**：10.12.6、10.13.6、10.14.3 共 125 个，转写出的副本逐字节相同，缺失信息与跳过的记录也相同。其中 10.14.3 的 CoreKnowledge 与三个系统各自的 `libswiftCore`，用改前改后两个 release 版各跑一遍 `interface` 与 `dump`，8 份输出逐字节相同。
+- **今天的系统框架**：渲染对照 96 对逐字节相同，覆盖 macOS 15.5 与 26.6 的归档 cache、iOS 15.5 到 26.5 的五个模拟器 runtime，以及当前系统已加载的镜像。iOS 27.0 与 27.2 的 runtime 里没有单独的框架文件，没有比。
+- **用时**（步骤 9 时量的，之后的改动只涉及坏文件）：三个系统全部转写一遍，0.866 → 0.858 秒、1.838 → 1.839 秒、0.340 → 0.351 秒，最多慢 3%。
+- **测试**：本模块从 283 项增加到 303 项；整套 3,622 项全部通过。
 
 ## 后续项
 
 - **写出端也改用带类型的值**：要先给 `MachOSwiftSection` 的布局补初始化方法；等读取端落地、看过效果再定。
 - **Swift 4.1 的转写器**：照本案的样板写即可，仍要先能把镜像从 iOS 11.3–11.4 的 cache 里解成单个文件。
+- **5.x 的关联类型记录坏掉时，进程会终止**：个数与大小都极大时，`AssociatedTypeDescriptor.actualSize` 的乘法溢出，`MachOFile+Swift.swift` 与 `MachOImage+Swift.swift` 走列表时直接用它。这是 `MachOSwiftSection` 原有的问题，与旧元数据无关；本模块先看大小对不对、再算总大小，不受影响。
 
 ## 决策日志
 
@@ -447,3 +465,13 @@ C3. **检查点：可以合进 `next`** —— 依赖：全部步骤
 | 2027-01-02 | 4.2 与 3.0–4.0 一次做完再合进 `next` | 否了「先合 4.2」：两种写法会在 `next` 上并存 |
 | 2027-01-02 | 用仓库里的快照证明输出不变 | 小实验用的是一次性工具；留成测试，以后改本模块也能直接用 |
 | 2027-01-02 | Accepted，开始实现 | 用户批准；可选工序：用了带验收，没用每步交给 subagent（改法相同、文件不多），没有能同时做的步骤 |
+| 2027-01-02 | 快照用仓库已有的 SnapshotTesting | 否了自己写文本比对：录制、比对、报差异都是现成的，别的快照也这样做 |
+| 2027-01-02 | 类对象的列表给地址，不给读好的记录 | 列表里先丢掉读不完整的类，3.x 就没有地方报告它被跳过；给地址，由用的人读并报告 |
+| 2027-01-02 | `ProtocolDescriptorFlags` 补 `Equatable`、`Sendable` | 它要放进旧协议的 `Layout`；5.x 的其余 flags 类型都已经有 |
+| 2027-01-02 | 3.x 的类型引用用 `RelativeIndirectableRawPointer` | 原计划的 `RelativeDirectRawPointer` 认不出间接位，而每一种引用都可能带它 |
+| 2027-01-02 | 读 3.x 的元数据先只读种类 | 没有描述符的元数据可能只有种类一个字；所以也要先认种类再整条读 |
+| 2027-01-02 | 先判断记录里的个数与大小合不合理，再算整条有多大 | 自审发现：两个数都极大时乘法溢出，进程终止；改之前不会 |
+| 2027-01-02 | 两代的 Swift 类元数据都只取用得到的字段，不整条读 | 自审发现：元数据在描述符之后被截断时会被悄悄跳过，留下指向旧描述符的指针；改之前不会 |
+| 2027-01-02 | 没写明约束对象的 `AnyObject` 约束改为丢弃并登记 | 自审发现它是「丢弃的是同一条记录」的例外，用户定为保留新行为；否了「加特例照旧收下」：输出里会留着一条文件里没有的约束 |
+| 2027-01-02 | 3.x 协议的包装到 `flags` 为止 | 自审发现：整条读会因为用不到的 8 字节缺失而丢掉整个协议 |
+| 2027-01-02 | 实现完成，待用户看过后收尾 | 整套测试与渲染对照都通过；实现说明已并入模块文档，不另写；没有新术语 |

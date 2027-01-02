@@ -616,8 +616,9 @@ extension UpgradedLibrary {
     /// Where the descriptor is whose address the struct or enum metadata at
     /// `symbol` has.
     fileprivate func descriptorOffset(inValueMetadata symbol: String) throws -> Int {
-        let fields = RecordFields<Swift3Layout.ValueMetadata>(at: try originalFile.symbolAddress(symbol))
-        let address: UInt64 = try machOFile.readElement(offset: machOFile.resolveOffset(at: fields.address(of: \.descriptorDistance)))
+        let slotOffsetInMetadata = try #require(MemoryLayout<Swift3ValueMetadata.Layout>.offset(of: \.descriptorDistance))
+        let slot = try originalFile.symbolAddress(symbol) + UInt64(slotOffsetInMetadata)
+        let address: UInt64 = try machOFile.readElement(offset: machOFile.resolveOffset(at: slot))
         return machOFile.resolveOffset(at: address)
     }
 }

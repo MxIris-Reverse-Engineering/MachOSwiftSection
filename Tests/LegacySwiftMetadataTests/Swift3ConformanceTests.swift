@@ -404,6 +404,30 @@ struct Swift3ConformanceTests {
         #expect(!library.machOFile.sections64.contains { $0.sectionName == "__swift3_assocty" })
     }
 
+    /// The product of the two numbers is more than an `Int` can count.
+    @Test("Associated types that claim to be larger than any file end the section")
+    func oversizedAssociatedTypes() throws {
+        let library = try UpgradedLibrary(LegacyMetadataFixture(
+            swift3Library: "Swift3OversizedAssociatedTypes",
+            release: .swift4,
+            types: [Assembly.typeRecord(.descriptor("Point"))],
+            conformances: [Assembly.conformance(of: .descriptor("Point"), to: Swift4_2Assembly.reference(to: Swift3Release.swift4.containerSymbol))],
+            records: [Swift3Release.swift4.structure("Point")],
+            names: [
+                Swift4_2Assembly.string("Point_type", "7Drawing5PointV"),
+                Swift4_2Assembly.string("Container_type", "7Drawing9Container_p"),
+                Swift4_2Assembly.string("Item_type", "s5Int32V"),
+                Swift4_2Assembly.string("Item_name", "Item"),
+            ],
+            data: [Swift3Release.swift4.container]
+        ).adding(.init("__TEXT,__swift3_assocty", [
+            Assembly.associatedTypes("Point_associated_types", of: "Point_type", to: "Container_type", [(name: "Item_name", typeName: "Item_type")]),
+            Assembly.associatedTypes("Oversized_associated_types", of: "Point_type", to: "Container_type", claimedCount: 0xFFFF_FFFF, claimedRecordSize: 0xFFFF_FFFF, []),
+        ].joined(separator: "\n"))))
+        #expect(try library.machOFile.swift.associatedTypes.map(\.conformingTypeName.rawString) == ["7Drawing5PointV"])
+        #expect(try library.skippedAddresses(of: "__swift3_assocty") == [library.originalFile.symbolAddress("_Oversized_associated_types")])
+    }
+
     /// `T!` is an `Optional` now, and the enum it was is still in the file.
     @Test("What the implicitly unwrapped optional is itself keeps its name: the type, its cases, a conformance and the associated types of that")
     func implicitlyUnwrappedOptional() throws {
