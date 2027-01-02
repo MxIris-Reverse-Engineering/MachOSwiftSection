@@ -1241,7 +1241,9 @@ extension Target {
             .product(.Demangling),
             .product(.Semantic),
             .product(name: "OrderedCollections", package: "swift-collections"),
+            .product(name: "SnapshotTesting", package: "swift-snapshot-testing"),
         ],
+        exclude: ["UpgradedFileSnapshots/__Snapshots__"],
         swiftSettings: testSettings,
     )
 

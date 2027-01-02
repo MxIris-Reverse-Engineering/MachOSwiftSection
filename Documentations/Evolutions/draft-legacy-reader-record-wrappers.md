@@ -1,6 +1,6 @@
 # Draft - LegacySwiftMetadata 的读取端改成 Swift 5 层的写法
 
-- **状态**: Accepted
+- **状态**: In Progress
 - **作者**: JH
 - **创建日期**: 2027-01-02
 - **最后更新**: 2027-01-02
@@ -104,11 +104,13 @@
 
 | 文件 / 类型 | 动作 | 改什么 | 为什么 | 步骤 |
 |---|---|---|---|---|
-| `ArchivedUpgradeSnapshotTests.swift` 与 `UpgradedFileSnapshots/macOS-<版本>.txt`（测试） | 新增 | 125 个旧文件各记一行：副本的 UUID、缺失信息、跳过的记录数；与仓库里的文本比对 | 每一步都要能证明输出没变，以后再改本模块也用得上 | 1 |
-| `Package.swift` · `LegacySwiftMetadataTests` | 修改 | `exclude` 里加 `UpgradedFileSnapshots` | 快照文本不是源码 | 1 |
+| `UpgradedFileSnapshots/ArchivedUpgradeSnapshotTests.swift` 与它旁边的 `__Snapshots__/`（测试） | 新增 | 125 个旧文件各记一行：副本的 UUID、缺失信息、跳过的记录数；用仓库已有的 SnapshotTesting 与文本比对 | 每一步都要能证明输出没变，以后再改本模块也用得上 | 1 |
+| `Package.swift` · `LegacySwiftMetadataTests` | 修改 | 依赖加 `SnapshotTesting`，`exclude` 里加 `UpgradedFileSnapshots/__Snapshots__` | 快照文本不是源码 | 1 |
+| `ArchivedSystem.swift`（测试） | 修改 | 加 `forEachMachOFile(_:)`，一次只打开一个文件 | 一个系统有上千个文件，全打开会用光描述符 | 1 |
 | `Image/LegacyImageContext.swift` · `LegacyImageContext` | 新增 | `LegacyImage` 的 `ReadingContext`；`LegacyImage.context`、`record(_:at:)`、`withBytes(at:count:_:)` | 让记录照 5.x 的方式读 | 2 |
 | `Image/LocatableLayoutWrapper+LegacyImage.swift` | 新增 | 记录的 `address`、`end`、`address(of:)`、`targetAddress(of:in:)`、`target(of:in:)`；context 的 `targetAddress(of:at:)` | 把未滑动地址、越界检查与规则 4 收在一处 | 2 |
 | `LegacyImageContextTests.swift`（测试） | 新增 | 总量上限、越界、槽位、只有标志位的引用、写入后重读 | 这些保护以后靠它守住 | 2 |
+| `Swift4_2/Models/Swift4_2TypeContextDescriptorProtocol.swift` | 新增 | 两种类型描述符共用的要求：类型 flags、名字、取元数据函数 | 模型对两种只写一遍；实现各写一行，因为经协议形成的 key path 取不到偏移 | 3 |
 | `Swift4_2/Models/Swift4_2ValueTypeDescriptor.swift` | 新增 | 结构体与枚举的描述符；名字、取元数据函数 | 替换 `Swift4_2Layout.ValueTypeDescriptor` | 3 |
 | `Swift4_2/Models/Swift4_2ClassDescriptor.swift` | 新增 | 类的描述符；父类引用、边界、方法表位置 | 替换 `Swift4_2Layout.ClassDescriptor` | 3 |
 | `Swift4_2/Models/Swift4_2TypeDescriptorFlags.swift` | 移动 | 从 `Swift4_2Layouts.swift` 移来，加 `Sendable`、`Equatable` | 两种描述符共用 | 3 |
@@ -319,8 +321,8 @@ init(at address: UInt64, in image: LegacyImage) throws {
 |---|---|---|
 | `Swift4_2ValueTypeDescriptor`、`Swift4_2ClassDescriptor` | `flags: ContextDescriptorFlags`、`parent: RelativeIndirectableRawPointer`、`name: RelativeDirectPointer<String?>`、`accessFunction: RelativeDirectRawPointer`；类的 `superclass: RelativeDirectRawPointer`，`negativeSizeInWordsOrBounds: RelativeOffset`（有 resilient 父类时是引用） | `nameAddress`、`accessFunctionAddress`；类另有 `superclass`、`boundsAddress` |
 | `Swift4_2GenericContextDescriptorHeader`、`Swift4_2TypeGenericContextDescriptorHeader` | 后者内嵌前者的 `Layout`，`instantiationCache`、`instantiationPattern` 是 `RelativeDirectRawPointer` | `parameters`、`requirementAddresses` |
-| `Swift4_2GenericRequirementDescriptor` | `parameter: Swift4_2GenericRequirementParameter`（序号的两倍，或低位置 1 的引用），`content: RelativeOffset` | `associatedTypePathAddress`、`typeNameAddress`、`layoutKind` |
-| `Swift4_2AssociatedTypeReference` | `protocolDescriptor: RelativeIndirectableRawPointer` | — |
+| `Swift4_2GenericRequirementDescriptor` | `parameter: Swift4_2GenericRequirementParameter`（序号的两倍，或低位置 1 的引用），`content: RelativeOffset` | `kind`、`associatedTypePathAddress`、`typeNameAddress`、`layoutNumber` |
+| `Swift4_2AssociatedTypeReference` | `protocolDescriptor: RelativeIndirectableRawPointer` | `step(at:)`（路径到头的零字答 `nil`） |
 | `Swift4_2VTableDescriptorHeader`、`Swift4_2MethodDescriptor` | `implementation: RelativeDirectRawPointer`、`flags: MethodDescriptorFlags` | `methods`、`implementationAddress` |
 | `Swift4_2ProtocolDescriptor` | 指针字段是 `UInt64`，取值经 `pointerSlot(at:)`，因为可能是绑定；`requirements: RelativeDirectPointer<Swift4_2ProtocolRequirement?>` | `mangledNameAddress`、`inheritedProtocolSlots`、`requirements`、`associatedTypeNamesAddress` |
 | `Swift4_2ProtocolRequirement` | `dispatchThunk`、`defaultImplementation` 是 `RelativeDirectRawPointer` | `dispatchThunkAddress`、`defaultImplementationAddress` |
@@ -367,12 +369,13 @@ struct LegacyRecordReadingScanTests {
    - 依赖：无
    - 行为：每个旧系统的每个旧文件各有一行；副本内容变一个字节就失败；没有归档的机器跳过
    - 验收：在没改读取端的提交上录制，再跑一遍 → 退出码 0，共 125 行，UUID 与小实验记下的基线逐行相同；临时改一个字节的写入 → 失败
-   - 证据：（实现时填）
+   - 证据：`swift test --filter ArchivedUpgradeSnapshotTests` → 退出码 0；共 125 行（29 + 39 + 57），UUID、缺失信息、跳过数与基线逐行相同。
+     临时把追加数据的填充字节从 0 改成 `0xA5` → 退出码 1，三个系统都失败。
 2. **读取接口与共用方法** —— `LegacyImageContext.swift`、`LocatableLayoutWrapper+LegacyImage.swift`、`LegacyImageContextTests.swift`
    - 依赖：步骤 1
    - 行为：记录按今天的内容读出；越界、负数与零填充区的地址抛 `LegacyImageError`；按个数读的计入总量上限；绑定的槽位答出符号名；只有标志位的引用抛 `UnreadableRecordError`
    - 验收：`LegacyImageContextTests` → 退出码 0
-   - 证据：（实现时填）
+   - 证据：`swift test --filter "ArchivedUpgradeSnapshotTests|LegacyImageContextTests"` → 退出码 0，7 项、2 个套件通过
 3. **4.2 的上下文、泛型签名与约束** —— 改动地图标 3 的各行
    - 依赖：步骤 2
    - 行为：六种上下文先认种类再整条读；约束的内容只在记录里解释；关联类型路径读到零字为止，最长 64 步；没有 resilient 父类时边界是数，有时是引用
@@ -447,3 +450,4 @@ C3. **检查点：可以合进 `next`** —— 依赖：全部步骤
 | 2027-01-02 | 4.2 与 3.0–4.0 一次做完再合进 `next` | 否了「先合 4.2」：两种写法会在 `next` 上并存 |
 | 2027-01-02 | 用仓库里的快照证明输出不变 | 小实验用的是一次性工具；留成测试，以后改本模块也能直接用 |
 | 2027-01-02 | Accepted，开始实现 | 用户批准；可选工序：用了带验收，没用每步交给 subagent（改法相同、文件不多），没有能同时做的步骤 |
+| 2027-01-02 | 快照用仓库已有的 SnapshotTesting | 否了自己写文本比对：录制、比对、报差异都是现成的，别的快照也这样做 |
