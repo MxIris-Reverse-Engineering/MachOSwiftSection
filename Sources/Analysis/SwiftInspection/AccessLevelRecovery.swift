@@ -280,8 +280,16 @@ extension AccessLevelRecovery {
     /// still reached through the superclass. An `init` accessor, which no
     /// vtable holds, does not count.
     package func haveVTableEntriesOfTheirOwn(_ symbolNames: [String]) -> Bool {
-        let dispatchedNames = symbolNames.map(Self.implementationName(ofSymbolNamed:)).filter { Self.accessor(named: $0)?.letter != "i" }
+        let dispatchedNames = Self.dispatchedImplementationNames(of: symbolNames)
         return !dispatchedNames.isEmpty && dispatchedNames.allSatisfy(hasVTableSlot)
+    }
+
+    /// The implementation symbol names that correspond to vtable-dispatched
+    /// entries: strips trailing merged-function (`Tm`) and async-function-pointer
+    /// (`Tu`) wrappers, and drops `init` accessors (`i`), which never occupy a
+    /// vtable slot.
+    package static func dispatchedImplementationNames(of symbolNames: [String]) -> [String] {
+        symbolNames.map(implementationName(ofSymbolNamed:)).filter { accessor(named: $0)?.letter != "i" }
     }
 
     /// Whether the members of this context may be in a vtable: a class's own.
@@ -438,9 +446,13 @@ extension AccessLevelRecovery {
 
     /// The function a symbol stands for: one merged with an identical one is
     /// named after it, and the vtable slot of an `async` one holds its async
-    /// function pointer.
+    /// function pointer. Both wrappers may be stacked (`…TmTu`).
     private static func implementationName(ofSymbolNamed name: String) -> String {
-        name.hasSuffix("Tm") || name.hasSuffix("Tu") ? String(name.dropLast(2)) : name
+        var trimmed = name
+        while trimmed.hasSuffix("Tm") || trimmed.hasSuffix("Tu") {
+            trimmed = String(trimmed.dropLast(2))
+        }
+        return trimmed
     }
 
     /// Getter, `read`, yielding `borrow` and `borrow`.

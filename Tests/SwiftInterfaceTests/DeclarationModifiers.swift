@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 
 /// The keywords in front of the one declaration that `member` starts in the

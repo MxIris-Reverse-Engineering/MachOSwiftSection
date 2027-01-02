@@ -271,4 +271,31 @@ struct OverrideProofTests {
         #expect(subscriptDefinition.accessLevel != .internal)
         #expect(subscriptDefinition.accessLevel != .nonpublic)
     }
+
+    // MARK: - Generic overload folded onto a non-generic override
+
+    private static let genericOverloadModule = "OverrideProofGenericOverload"
+
+    private static let genericOverloadSource = """
+    open class NonGenericBase {
+        public init() {}
+        open func work(_ value: Int) { print("base", value) }
+    }
+
+    public class GenericOverloadSub: NonGenericBase {
+        public override func work(_ value: Int) {}
+        public final func work<Tag>(_ value: Int) {}
+        public func ordinary() { print("ordinary") }
+    }
+    """
+
+    @Test func aGenericOverloadCannotOverrideANonGenericMethod() async throws {
+        let (_, interface) = try await self.interface(
+            of: Self.genericOverloadModule,
+            source: Self.genericOverloadSource,
+            arguments: ["-O", "-enable-library-evolution"],
+            variant: .strippedLocals
+        )
+        #expect(try declarationModifiers(of: "func work<", inClass: "GenericOverloadSub", of: interface) == ["final"])
+    }
 }

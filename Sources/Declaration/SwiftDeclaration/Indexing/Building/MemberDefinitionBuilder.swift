@@ -278,7 +278,7 @@ package enum MemberDefinitionBuilder {
         var allocators: [FunctionDefinition] = []
         for memberSymbol in memberSymbols {
             guard let allocatorNode = memberSymbol.demangledNode.memberSubtree.first(of: .allocator).map(StructuralNodeReferenceKey.init) else { continue }
-            let isMergedThunk = memberSymbol.demangledNode.children.first?.kind == .mergedFunction
+            let isMergedThunk = OverrideSymbolMatcher.isMergedFunction(memberSymbol.demangledNode)
             if isMergedThunk {
                 if canonicalIndexByAllocatorNode[allocatorNode] == nil, pendingMergedByAllocatorNode[allocatorNode] == nil {
                     pendingMergedByAllocatorNode[allocatorNode] = memberSymbol
@@ -328,7 +328,7 @@ package enum MemberDefinitionBuilder {
         var functions: [FunctionDefinition] = []
         for memberSymbol in memberSymbols {
             guard let functionNode = memberSymbol.demangledNode.memberSubtree.first(of: .function).map(StructuralNodeReferenceKey.init), let name = functionNode.reference.identifier else { continue }
-            let isMergedThunk = memberSymbol.demangledNode.children.first?.kind == .mergedFunction
+            let isMergedThunk = OverrideSymbolMatcher.isMergedFunction(memberSymbol.demangledNode)
             if isMergedThunk {
                 if canonicalIndexByFunctionNode[functionNode] == nil, pendingMergedByFunctionNode[functionNode] == nil {
                     pendingMergedByFunctionNode[functionNode] = memberSymbol

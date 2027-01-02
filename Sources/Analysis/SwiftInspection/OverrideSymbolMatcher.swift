@@ -48,7 +48,8 @@ package enum OverrideSymbolMatcher {
         symbolNames: [String],
         in machO: some MachOSwiftSectionRepresentableWithCache
     ) -> Bool {
-        !symbolNames.isEmpty && symbolNames.allSatisfy { SwiftSymbolIndexStore.shared.containsSymbol(named: $0 + "Tq", in: machO) }
+        let dispatchedNames = AccessLevelRecovery.dispatchedImplementationNames(of: symbolNames)
+        return !dispatchedNames.isEmpty && dispatchedNames.allSatisfy { SwiftSymbolIndexStore.shared.containsSymbol(named: $0 + "Tq", in: machO) }
     }
 
     /// Finds the implementation symbol declared in `typeNode`'s class for one

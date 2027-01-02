@@ -196,6 +196,7 @@ private struct MemberSignature {
         isStatic == overriddenMember.isStatic
             && accessorKind == overriddenMember.accessorKind
             && declarationNode.kind == overriddenMember.declarationNode.kind
+            && isGenericDeclaration == overriddenMember.isGenericDeclaration
             && hasOverridingName(of: overriddenMember, isClassPrivate: isClassPrivate)
             && labels == overriddenMember.labels
             && parameterCount == overriddenMember.parameterCount
@@ -221,7 +222,8 @@ private struct MemberSignature {
     /// first parameter and the class's own are both spelled `A`.
     func isCertainlyTheOverride(of overriddenMember: MemberSignature) -> Bool {
         if declarationNode.kind == .variable { return true }
-        guard let functionType, let overriddenFunctionType = overriddenMember.functionType,
+        guard !isGenericDeclaration, !overriddenMember.isGenericDeclaration,
+              let functionType, let overriddenFunctionType = overriddenMember.functionType,
               !functionType.namesGenericParameter, !overriddenFunctionType.namesGenericParameter
         else { return false }
         func isEqual(_ kind: Node.Kind) -> Bool {
@@ -256,6 +258,12 @@ private struct MemberSignature {
     private var parameterCount: Int? {
         guard let parametersNode = functionType?.children.first(of: .argumentTuple)?.children.first?.children.first else { return nil }
         return parametersNode.kind == .tuple ? parametersNode.children.count : 1
+    }
+
+    /// Whether the declaration carries a generic signature of its own, even
+    /// when none of its parameters mention a generic type parameter.
+    private var isGenericDeclaration: Bool {
+        declarationNode.children.first(of: .type)?.children.first?.kind == .dependentGenericType
     }
 
     /// Of a function, initializer or subscript, out of a generic one's
