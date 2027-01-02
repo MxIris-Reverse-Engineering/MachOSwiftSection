@@ -1,0 +1,55 @@
+import MachOBase
+import MachOKit
+import MachOSwiftSection
+
+extension LocatableLayoutWrapper {
+    /// The unslid address of a record read from a ``LegacyImage``.
+    var address: UInt64 {
+        UInt64(offset)
+    }
+
+    /// Where what follows the record starts.
+    var end: UInt64 {
+        address + UInt64(layoutSize)
+    }
+
+    /// Where the field is, for whoever writes to it.
+    func address<Field>(of field: KeyPath<Layout, Field>) -> UInt64 {
+        UInt64(offset(of: field))
+    }
+
+    /// Where the reference in the field leads, or `nil` when it is null.
+    func targetAddress<Pointer: RelativePointerProtocol>(of field: KeyPath<Layout, Pointer>, in context: LegacyImageContext) throws -> UInt64? {
+        try context.targetAddress(of: layout[keyPath: field], at: address(of: field))
+    }
+
+    /// The record the reference in the field leads to, or `nil` when it is null.
+    func target<Record: LocatableLayoutWrapper & Resolvable, Pointer: RelativePointerProtocol>(
+        of field: KeyPath<Layout, Pointer>,
+        in context: LegacyImageContext
+    ) throws -> Record? where Pointer.Pointee == Record? {
+        guard let targetAddress = try targetAddress(of: field, in: context) else { return nil }
+        return try context.image.record(at: targetAddress)
+    }
+}
+
+extension LegacyImageContext {
+    /// Where the reference `pointer`, read from `address`, leads, or `nil` when
+    /// it is null. An indirect one leads to its pointer slot.
+    ///
+    /// Throws when it leads out of the image, and when it has a flag and no
+    /// distance: a null reference has no flag.
+    func targetAddress<Pointer: RelativePointerProtocol>(of pointer: Pointer, at address: UInt64) throws -> UInt64? {
+        guard pointer.isValid else {
+            guard withUnsafeBytes(of: pointer, { $0.allSatisfy { $0 == 0 } }) else {
+                throw UnreadableRecordError(reason: "the reference at \(address.hexadecimalDescription) has a flag and leads nowhere")
+            }
+            return nil
+        }
+        let target = try UInt64(bitPattern: Int64(pointer.resolveDirectAddress(at: Int(address), in: self)))
+        guard image.contains(target) else {
+            throw image.outOfBounds(target)
+        }
+        return target
+    }
+}
