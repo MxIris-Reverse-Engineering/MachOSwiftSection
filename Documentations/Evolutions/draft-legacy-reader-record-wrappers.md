@@ -86,7 +86,7 @@
 
 | 差异 | 之前 | 之后 |
 |---|---|---|
-| 记录没有全部落在文件里 | 原因里写的是读不到的那个字段的地址 | 写的是记录开头的地址 |
+| 记录没有全部落在文件里 | 原因里写的是读不到的那个字段的地址；读得到的字段仍然用 | 写的是记录开头的地址；整条记录不用。例如见证表的生成样板不完整时，遵循照样保留，但不再留着从样板开头读到的见证表 |
 | 记录既不完整、字段又不合法 | 先遇到哪个报哪个 | 先报不完整 |
 | 引用只有标志位、没有距离 | 当成指向自己，随后因为别的原因被丢弃 | 同一条记录被丢弃，原因写明引用不指向任何地方 |
 
@@ -126,7 +126,7 @@
 | `Swift4_2/Swift4_2Protocol.swift`、`Swift4_2RequirementSymbols.swift` | 修改 | 先看 flags 是不是 Swift 协议，再整条读 | 地址可能是 ObjC 协议 | 5 |
 | `Swift4_2/Swift4_2TypeList.swift` | 修改 | 读 `TypeMetadataRecord`；写入处的大小改用 `TypeMetadataRecord.layoutSize` | 布局与 5.x 相同 | 5 |
 | `Swift4_2/Swift4_2Layouts.swift` · `Swift4_2Layout` | 删除 | 内容已全部移走 | 不再有整数布局 | 5 |
-| `Image/LegacyImage+ClassMetadata.swift` | 修改 | `swiftClassMetadata()` 改为返回 `[ClassMetadataObjCInterop]`；认种类时只读 `AnyClassMetadataObjCInterop` | ObjC 类对象更短 | 6 |
+| `Image/LegacyImage+ClassMetadata.swift` | 修改 | `swiftClassMetadata()` 改为 `swiftClassAddresses()`，返回类对象的地址，由用的人读成 `ClassMetadataObjCInterop`；认种类时只读 `AnyClassMetadataObjCInterop` | ObjC 类对象更短 | 6 |
 | `Image/RecordedFieldDescriptor.swift` | 修改 | 4.0 起用 `FieldDescriptor`，3.0、3.1 用 `Swift3FieldDescriptor`；给出 `FieldRecord` | 两种头只差一格 | 6 |
 | `Swift4_2/Swift4_2ReflectionRecords.swift` | 修改 | 关联类型、捕获、内建类型、字段从现成记录取；`overwriteWithEmptyRecords` 的写入仍用 `RecordFields` | 读写分开 | 6 |
 | `Swift3/Models/Swift3FieldDescriptor.swift` | 新增 | 3.0、3.1 的字段描述符头 | 替换 `Swift3Layout.FieldDescriptor` | 6 |
@@ -380,12 +380,12 @@ struct LegacyRecordReadingScanTests {
    - 依赖：步骤 2
    - 行为：六种上下文先认种类再整条读；约束的内容只在记录里解释；关联类型路径读到零字为止，最长 64 步；没有 resilient 父类时边界是数，有时是引用
    - 验收：模块测试与快照测试 → 退出码 0；先写两条测试：类描述符在段末尾被截断、路径以零字收在段末尾 → 前者丢弃这一条，后者照常读出
-   - 证据：（实现时填）
+   - 证据：模块测试（含快照测试与 `SegmentEndRecordTests` 两条）→ 退出码 0，293 项、51 个套件通过
 4. **4.2 的遵循与见证表** —— 改动地图标 4 的各行
    - 依赖：步骤 3
    - 行为：四种遵循类型、三种见证表引用与今天结果相同；见证读不出时遵循仍保留，并写明原因
    - 验收：模块测试与快照测试 → 退出码 0
-   - 证据：（实现时填）
+   - 证据：与步骤 3 同一次运行 → 退出码 0，293 项、51 个套件通过
 5. **4.2 的协议与类型列表，删掉 4.2 的整数布局** —— 改动地图标 5 的各行
    - 依赖：步骤 4
    - 行为：ObjC 协议只读 flags 就放行，落在段末尾的也一样；类型列表里只有标志位的条目仍报告为跳过
@@ -451,3 +451,5 @@ C3. **检查点：可以合进 `next`** —— 依赖：全部步骤
 | 2027-01-02 | 用仓库里的快照证明输出不变 | 小实验用的是一次性工具；留成测试，以后改本模块也能直接用 |
 | 2027-01-02 | Accepted，开始实现 | 用户批准；可选工序：用了带验收，没用每步交给 subagent（改法相同、文件不多），没有能同时做的步骤 |
 | 2027-01-02 | 快照用仓库已有的 SnapshotTesting | 否了自己写文本比对：录制、比对、报差异都是现成的，别的快照也这样做 |
+| 2027-01-02 | 类对象的列表给地址，不给读好的记录 | 列表里先丢掉读不完整的类，3.x 就没有地方报告它被跳过；给地址，由用的人读并报告 |
+| 2027-01-02 | `ProtocolDescriptorFlags` 补 `Equatable`、`Sendable` | 它要放进旧协议的 `Layout`；5.x 的其余 flags 类型都已经有 |
