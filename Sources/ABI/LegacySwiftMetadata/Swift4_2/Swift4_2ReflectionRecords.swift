@@ -284,7 +284,7 @@ final class Swift4_2ReflectionRecords {
         let sectionEnd = section.address + section.size
         var position = section.address
         while position < sectionEnd {
-            guard let descriptor: Descriptor = image.record(at: position, sectionEnd: sectionEnd), isIntact(descriptor) else {
+            guard let descriptor: Descriptor = image.record(at: position, sectionEnd: sectionEnd, where: isIntact) else {
                 skippedRecords.append(section: sectionName, address: position, reason: "it is larger than the section has room for, and whatever is behind it cannot be found")
                 unrecordedFacts.formUnion(lostFacts)
                 try truncate(section, at: position)

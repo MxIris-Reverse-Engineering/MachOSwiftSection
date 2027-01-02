@@ -39,7 +39,7 @@ struct Swift3AssociatedTypeRecords {
             let sectionEnd = section.address + section.size
             var position = section.address
             while position < sectionEnd {
-                guard let descriptor: AssociatedTypeDescriptor = image.record(at: position, sectionEnd: sectionEnd), descriptor.hasKnownRecordSize else {
+                guard let descriptor: AssociatedTypeDescriptor = image.record(at: position, sectionEnd: sectionEnd, where: \.hasKnownRecordSize) else {
                     damagedAddress = position
                     return
                 }

@@ -355,8 +355,7 @@ final class Swift4_2ContextRewriter {
 
     private func moveClassMetadata() throws {
         for classAddress in try image.swiftClassAddresses() {
-            guard let classMetadata: ClassMetadataObjCInterop = try? image.record(at: classAddress) else { continue }
-            try moveSlot(at: classMetadata.address(of: \.descriptor))
+            try moveSlot(at: ClassMetadataObjCInterop.address(of: \.descriptor, inRecordAt: classAddress))
         }
     }
 }

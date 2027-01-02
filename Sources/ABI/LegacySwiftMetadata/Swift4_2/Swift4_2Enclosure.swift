@@ -157,9 +157,8 @@ struct Swift4_2EnclosureFinder {
         let swiftClassAddresses = (try? image.swiftClassAddresses()) ?? []
         var classAddresses: [UInt64: UInt64] = [:]
         for classAddress in swiftClassAddresses {
-            guard let classMetadata: ClassMetadataObjCInterop = try? image.record(at: classAddress),
-                  case .address(let descriptorAddress)? = try? image.pointerSlot(at: classMetadata.address(of: \.descriptor))
-            else { continue }
+            let descriptorSlot = ClassMetadataObjCInterop.address(of: \.descriptor, inRecordAt: classAddress)
+            guard case .address(let descriptorAddress)? = try? image.pointerSlot(at: descriptorSlot) else { continue }
             classAddresses[descriptorAddress] = classAddresses[descriptorAddress] ?? classAddress
         }
 

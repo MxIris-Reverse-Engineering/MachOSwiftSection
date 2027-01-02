@@ -18,13 +18,19 @@ extension LocatableLayoutWrapper {
         UInt64(offset(of: field))
     }
 
-    /// One field of the record at `address`, read alone, where what it says may
-    /// be that this is another kind of record and ends before this kind does.
-    static func value<Field>(of field: KeyPath<Layout, Field>, inRecordAt address: UInt64, in context: LegacyImageContext) throws -> Field {
+    /// Where the field is in the record at `address`, for whoever needs nothing
+    /// else of a record that may not be whole.
+    static func address<Field>(of field: KeyPath<Layout, Field>, inRecordAt address: UInt64) -> UInt64 {
         guard let fieldOffset = MemoryLayout<Layout>.offset(of: field) else {
             preconditionFailure("\(field) is no stored field of \(Layout.self)")
         }
-        return try context.readElement(at: Int(truncatingIfNeeded: address) &+ fieldOffset)
+        return address &+ UInt64(fieldOffset)
+    }
+
+    /// One field of the record at `address`, read alone, where what it says may
+    /// be that this is another kind of record and ends before this kind does.
+    static func value<Field>(of field: KeyPath<Layout, Field>, inRecordAt address: UInt64, in context: LegacyImageContext) throws -> Field {
+        try context.readElement(at: Int(truncatingIfNeeded: Self.address(of: field, inRecordAt: address)))
     }
 
     /// Where the reference in the field leads, or `nil` when it is null.
@@ -52,9 +58,10 @@ extension LocatableLayoutWrapper {
 extension LegacyImage {
     /// The record at `address` of a section whose records tell their own sizes,
     /// or `nil` when it and all that belongs to it are not in front of
-    /// `sectionEnd`.
-    func record<Descriptor: TopLevelDescriptor>(at address: UInt64, sectionEnd: UInt64) -> Descriptor? {
-        guard let descriptor: Descriptor = try? record(at: address),
+    /// `sectionEnd`, and when `isIntact` denies it. That is asked first: the
+    /// numbers of a damaged record may make a size no `Int` can hold.
+    func record<Descriptor: TopLevelDescriptor>(at address: UInt64, sectionEnd: UInt64, where isIntact: (Descriptor) -> Bool = { _ in true }) -> Descriptor? {
+        guard let descriptor: Descriptor = try? record(at: address), isIntact(descriptor),
               address < sectionEnd, UInt64(descriptor.actualSize) <= sectionEnd - address
         else { return nil }
         return descriptor
