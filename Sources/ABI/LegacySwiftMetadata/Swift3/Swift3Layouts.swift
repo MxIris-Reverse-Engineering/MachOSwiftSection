@@ -37,17 +37,6 @@ enum Swift3Layout {
         let genericParameterFlags: UInt32
     }
 
-    /// What a record of `__swift3_fieldmd` begins with in Swift 3.0 and 3.1
-    /// (`include/swift/Reflection/Records.h`). Swift 4.0 put the superclass
-    /// behind the name; for where it was, see ``Swift3SuperclassRecords``.
-    struct FieldDescriptor {
-        let typeName: Int32
-        /// `FieldDescriptorKind`.
-        let kind: UInt16
-        let fieldRecordSize: UInt16
-        let fieldCount: UInt32
-    }
-
     /// One entry of `__swift2_types`.
     struct TypeMetadataRecord {
         /// By the kind in the flags, see ``Swift3TypeReference``.

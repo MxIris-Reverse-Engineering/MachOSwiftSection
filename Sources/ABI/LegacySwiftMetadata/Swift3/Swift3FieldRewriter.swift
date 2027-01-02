@@ -1,5 +1,6 @@
 import Demangling
 import MachOBase
+import MachOKit
 import MachOSwiftSection
 
 /// Writes the field descriptors of the types of a Swift 3.0 to 4.0 image.
@@ -147,9 +148,8 @@ final class Swift3FieldRewriter {
         // cases are in no symbol.
         let hasStoredProperties = record.kind == .struct || record.kind == .class || record.kind == .objCClass
         let typeDeclaration = hasStoredProperties ? try? mangling.typeDeclarationNode(mangledAs: image.string(at: record.typeName)) : nil
-        return try record.fieldRecords.map { address in
-            let fields = RecordFields<FieldRecord.Layout>(at: address)
-            let typeName = try respelledName(at: fields.address(of: \.mangledTypeName), section: Swift3FieldRecords.section, recordAddress: address, role: "the type of the field")
+        return try record.fieldRecords(in: image).map { fieldRecord in
+            let typeName = try respelledName(at: fieldRecord.address(of: \.mangledTypeName), section: Swift3FieldRecords.section, recordAddress: fieldRecord.address, role: "the type of the field")
             switch typeName {
             case .respelled: break
             case .unreadable: unrecordedFacts.insert(.fieldTypes)
@@ -157,11 +157,11 @@ final class Swift3FieldRewriter {
             // A case without a payload.
             case .absent: break
             }
-            let name: (address: UInt64, text: String)? = skippedRecords.reading(section: Swift3FieldRecords.section, address: address) {
-                try image.relativeTarget(at: fields.address(of: \.fieldName)).map { (address: $0, text: try image.string(at: $0)) }
+            let name: (address: UInt64, text: String)? = skippedRecords.reading(section: Swift3FieldRecords.section, address: fieldRecord.address) {
+                try fieldRecord.targetAddress(of: \.fieldName, in: image.context).map { (address: $0, text: try image.string(at: $0)) }
             } ?? nil
             // Which cases are indirect is all the flags of the time say.
-            var flags = FieldRecordFlags(rawValue: try image.uint32(at: fields.address(of: \.flags))).intersection(.isIndirectCase)
+            var flags = fieldRecord.layout.flags.intersection(.isIndirectCase)
             if hasStoredProperties, isVariable(name?.text, in: typeDeclaration) {
                 flags.insert(.isVariadic)
             }

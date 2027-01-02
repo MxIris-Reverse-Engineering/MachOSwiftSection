@@ -1,12 +1,11 @@
 import MachOBase
+import MachOKit
 import MachOSwiftSection
 
 /// The records of `__swift4_fieldmd`, `__swift4_assocty`, `__swift4_builtin`
 /// and `__swift4_capture`. They have the Swift 5 layout already and stay where
 /// they are; only the mangled names they share refer to records that move.
 final class Swift4_2ReflectionRecords {
-    typealias FieldDescriptor = RecordedFieldDescriptor
-
     /// A reference from a record to a mangled name.
     private struct NameReference {
         let address: UInt64
@@ -29,7 +28,7 @@ final class Swift4_2ReflectionRecords {
     private let skippedRecords: SkippedRecordList
 
     private var nameReferences: [NameReference] = []
-    private var fieldDescriptors: [FieldDescriptor] = []
+    private var fieldDescriptors: [RecordedFieldDescriptor] = []
 
     /// What went with the records, or the names in them, that cannot be read.
     private(set) var unrecordedFacts: UnrecordedSwiftFacts = []
@@ -80,11 +79,38 @@ final class Swift4_2ReflectionRecords {
         }
     }
 
-    private func addNameReference(at address: UInt64, section: String, recordAddress: UInt64, role: String, losing lostFacts: UnrecordedSwiftFacts = []) {
+    /// Takes in the name `field` of `record` refers to. What is wrong with it
+    /// is reported for the record at `recordAddress`, or for `record`.
+    private func addNameReference<Record: LocatableLayoutWrapper, Pointer: RelativePointerProtocol>(
+        _ field: KeyPath<Record.Layout, Pointer>,
+        of record: Record,
+        section: String,
+        recordAddress: UInt64? = nil,
+        role: String,
+        losing lostFacts: UnrecordedSwiftFacts = []
+    ) {
+        addNameReference(
+            record.layout[keyPath: field],
+            at: record.address(of: field),
+            section: section,
+            recordAddress: recordAddress ?? record.address,
+            role: role,
+            losing: lostFacts
+        )
+    }
+
+    private func addNameReference(
+        _ pointer: some RelativePointerProtocol,
+        at address: UInt64,
+        section: String,
+        recordAddress: UInt64,
+        role: String,
+        losing lostFacts: UnrecordedSwiftFacts = []
+    ) {
         // Which includes a reference leading out of the file: the name is as
         // good as absent, and is made so.
         do {
-            guard let nameAddress = try image.relativeTarget(at: address) else { return }
+            guard let nameAddress = try image.context.targetAddress(of: pointer, at: address) else { return }
             nameReferences.append(NameReference(address: address, nameAddress: nameAddress, section: section, recordAddress: recordAddress, role: role, lostFacts: lostFacts))
         } catch {
             skippedRecords.append(section: section, address: recordAddress, reason: "\(role) is left out: \(SkippedRecordList.reason(of: error))")
@@ -95,14 +121,14 @@ final class Swift4_2ReflectionRecords {
 
     // MARK: - Fields
 
-    private lazy var fieldDescriptorsByContext: [UInt64: FieldDescriptor] = Dictionary(
+    private lazy var fieldDescriptorsByContext: [UInt64: RecordedFieldDescriptor] = Dictionary(
         fieldDescriptors.compactMap { fieldDescriptor in
             (try? names.name(at: fieldDescriptor.typeName))?.solelyReferencedContext.map { ($0, fieldDescriptor) }
         },
         uniquingKeysWith: { first, _ in first }
     )
 
-    private lazy var fieldDescriptorsByTypeName: [Swift4_2NominalTypeName: FieldDescriptor] = Dictionary(
+    private lazy var fieldDescriptorsByTypeName: [Swift4_2NominalTypeName: RecordedFieldDescriptor] = Dictionary(
         fieldDescriptors.compactMap { fieldDescriptor in
             guard let name = try? names.name(at: fieldDescriptor.typeName), name.references.isEmpty,
                   let typeName = Swift4_2NominalTypeName(mangledType: name.text)
@@ -115,7 +141,7 @@ final class Swift4_2ReflectionRecords {
     /// The record of the type `context` describes, which a 4.2 descriptor does
     /// not refer to: it is the one naming the type, by the descriptor's
     /// address or in full. `nil` for a type without one.
-    func fieldDescriptor(of context: Swift4_2Context, in graph: Swift4_2ContextGraph) -> FieldDescriptor? {
+    func fieldDescriptor(of context: Swift4_2Context, in graph: Swift4_2ContextGraph) -> RecordedFieldDescriptor? {
         if let fieldDescriptor = fieldDescriptorsByContext[context.address] {
             return fieldDescriptor
         }
@@ -124,15 +150,11 @@ final class Swift4_2ReflectionRecords {
 
     /// The names of the types a type's stored properties or cases have, and of
     /// its superclass.
-    func typeNames(in fieldDescriptor: FieldDescriptor) -> [UInt64] {
+    func typeNames(in fieldDescriptor: RecordedFieldDescriptor) -> [UInt64] {
         var typeNames = fieldDescriptor.superclassName.map { [$0] } ?? []
-        var fieldRecord = RecordFields<FieldRecord.Layout>(at: RecordFields<MachOSwiftSection.FieldDescriptor.Layout>(at: fieldDescriptor.address).end)
-        while fieldRecord.address < fieldDescriptor.end {
-            if let typeName = try? image.relativeTarget(at: fieldRecord.address(of: \.mangledTypeName)) {
-                typeNames.append(typeName)
-            }
-            fieldRecord = RecordFields(at: fieldRecord.end)
-        }
+        // The section was found to be whole when the descriptor was read.
+        let fieldRecords = (try? fieldDescriptor.fieldRecords(in: image)) ?? []
+        typeNames += fieldRecords.compactMap { try? $0.targetAddress(of: \.mangledTypeName, in: image.context) }
         return typeNames
     }
 
@@ -147,12 +169,12 @@ final class Swift4_2ReflectionRecords {
         var damagedAddress: UInt64?
         var position = section.address
         while position < sectionEnd {
-            guard let fieldDescriptor = FieldDescriptor(at: position, sectionEnd: sectionEnd, in: image) else {
+            guard let fieldDescriptor = RecordedFieldDescriptor(at: position, sectionEnd: sectionEnd, in: image) else {
                 if damagedAddress == nil {
                     damagedAddress = position
                     skippedRecords.append(section: Self.fieldSection, address: position, reason: "it is no field descriptor, or has more fields than the section has room for")
                     unrecordedFacts.insert(.fieldTypes)
-                    position += UInt64(RecordFields<MachOSwiftSection.FieldDescriptor.Layout>.size)
+                    position += UInt64(FieldDescriptor.layoutSize)
                 } else {
                     position += recordAlignment
                 }
@@ -163,7 +185,7 @@ final class Swift4_2ReflectionRecords {
                 damagedAddress = nil
             }
             fieldDescriptors.append(fieldDescriptor)
-            addNameReferences(of: fieldDescriptor)
+            try addNameReferences(of: fieldDescriptor)
             position = fieldDescriptor.end
         }
         if let damagedAddress {
@@ -171,15 +193,19 @@ final class Swift4_2ReflectionRecords {
         }
     }
 
-    private func addNameReferences(of fieldDescriptor: FieldDescriptor) {
-        let fields = RecordFields<MachOSwiftSection.FieldDescriptor.Layout>(at: fieldDescriptor.address)
-        addNameReference(at: fields.address(of: \.mangledTypeName), section: Self.fieldSection, recordAddress: fieldDescriptor.address, role: "the type's name", losing: .fieldTypes)
+    private func addNameReferences(of recordedDescriptor: RecordedFieldDescriptor) throws {
+        let fieldDescriptor: FieldDescriptor = try image.record(at: recordedDescriptor.address)
+        addNameReference(\.mangledTypeName, of: fieldDescriptor, section: Self.fieldSection, role: "the type's name", losing: .fieldTypes)
         // Whoever looks for the superclass tells what is lost with it.
-        addNameReference(at: fields.address(of: \.superclass), section: Self.fieldSection, recordAddress: fieldDescriptor.address, role: "the superclass's name")
-        var fieldRecord = RecordFields<FieldRecord.Layout>(at: fields.end)
-        while fieldRecord.address < fieldDescriptor.end {
-            addNameReference(at: fieldRecord.address(of: \.mangledTypeName), section: Self.fieldSection, recordAddress: fieldRecord.address, role: "the type of the field", losing: .fieldTypes)
-            fieldRecord = RecordFields(at: fieldRecord.end)
+        addNameReference(
+            fieldDescriptor.superclassPointer,
+            at: fieldDescriptor.address(of: \.superclass),
+            section: Self.fieldSection,
+            recordAddress: fieldDescriptor.address,
+            role: "the superclass's name"
+        )
+        for fieldRecord in try recordedDescriptor.fieldRecords(in: image) {
+            addNameReference(\.mangledTypeName, of: fieldRecord, section: Self.fieldSection, role: "the type of the field", losing: .fieldTypes)
         }
     }
 
@@ -187,10 +213,10 @@ final class Swift4_2ReflectionRecords {
     private func overwriteWithEmptyRecords(from start: UInt64, to end: UInt64) throws {
         guard let byteCount = Int(exactly: end - start) else { return }
         try image.setBytes(repeatElement(0, count: byteCount), at: start)
-        let recordSize = UInt64(RecordFields<MachOSwiftSection.FieldDescriptor.Layout>.size)
+        let recordSize = UInt64(RecordFields<FieldDescriptor.Layout>.size)
         var position = start
         while position < end {
-            let fields = RecordFields<MachOSwiftSection.FieldDescriptor.Layout>(at: position)
+            let fields = RecordFields<FieldDescriptor.Layout>(at: position)
             try image.setUInt16(FieldDescriptorKind.unknown.rawValue, at: fields.address(of: \.kind))
             let remainingSize = end - position
             guard remainingSize < 2 * recordSize else {
@@ -209,83 +235,64 @@ final class Swift4_2ReflectionRecords {
     // MARK: - The other sections
 
     private func readAssociatedTypes() throws {
-        try readRecords(of: Self.associatedTypeSection, losing: .associatedTypeWitnesses, headerSize: RecordFields<AssociatedTypeDescriptor.Layout>.size) { address in
-            let fields = RecordFields<AssociatedTypeDescriptor.Layout>(at: address)
-            let associatedTypeCount = try image.uint32(at: fields.address(of: \.numAssociatedTypes))
-            let recordSize = try image.uint32(at: fields.address(of: \.associatedTypeRecordSize))
-            guard associatedTypeCount == 0 || Int(recordSize) == RecordFields<AssociatedTypeRecord.Layout>.size else { return nil }
-            return UInt64(associatedTypeCount) * UInt64(recordSize)
-        } addingNames: { address, end in
-            let fields = RecordFields<AssociatedTypeDescriptor.Layout>(at: address)
-            addNameReference(at: fields.address(of: \.conformingTypeName), section: Self.associatedTypeSection, recordAddress: address, role: "the conforming type's name", losing: .associatedTypeWitnesses)
-            addNameReference(at: fields.address(of: \.protocolTypeName), section: Self.associatedTypeSection, recordAddress: address, role: "the protocol's name", losing: .associatedTypeWitnesses)
-            var associatedType = RecordFields<AssociatedTypeRecord.Layout>(at: fields.end)
-            while associatedType.address < end {
-                addNameReference(at: associatedType.address(of: \.substitutedTypeName), section: Self.associatedTypeSection, recordAddress: associatedType.address, role: "the associated type", losing: .associatedTypeWitnesses)
-                associatedType = RecordFields(at: associatedType.end)
+        try readRecords(of: Self.associatedTypeSection, losing: .associatedTypeWitnesses) { (descriptor: AssociatedTypeDescriptor) in
+            descriptor.numAssociatedTypes == 0 || Int(descriptor.associatedTypeRecordSize) == AssociatedTypeRecord.layoutSize
+        } addingNames: { descriptor, end in
+            addNameReference(\.conformingTypeName, of: descriptor, section: Self.associatedTypeSection, role: "the conforming type's name", losing: .associatedTypeWitnesses)
+            addNameReference(\.protocolTypeName, of: descriptor, section: Self.associatedTypeSection, role: "the protocol's name", losing: .associatedTypeWitnesses)
+            for address in stride(from: descriptor.end, to: end, by: AssociatedTypeRecord.layoutSize) {
+                let associatedType: AssociatedTypeRecord = try image.record(at: address)
+                addNameReference(\.substitutedTypeName, of: associatedType, section: Self.associatedTypeSection, role: "the associated type", losing: .associatedTypeWitnesses)
             }
         }
     }
 
     private func readBuiltinTypes() throws {
-        for address in try image.recordAddresses(inSection: Self.builtinTypeSection, stride: RecordFields<BuiltinTypeDescriptor.Layout>.size) {
-            let fields = RecordFields<BuiltinTypeDescriptor.Layout>(at: address)
-            addNameReference(at: fields.address(of: \.typeName), section: Self.builtinTypeSection, recordAddress: address, role: "the type's name")
+        for address in try image.recordAddresses(inSection: Self.builtinTypeSection, stride: BuiltinTypeDescriptor.layoutSize) {
+            let descriptor: BuiltinTypeDescriptor = try image.record(at: address)
+            addNameReference(\.typeName, of: descriptor, section: Self.builtinTypeSection, role: "the type's name")
         }
     }
 
     private func readCaptures() throws {
-        let captureTypeSize = UInt64(RecordFields<CaptureTypeRecord.Layout>.size)
-        let metadataSourceSize = UInt64(RecordFields<MetadataSourceRecord.Layout>.size)
-        try readRecords(of: Self.captureSection, headerSize: RecordFields<CaptureDescriptor.Layout>.size) { address in
-            let fields = RecordFields<CaptureDescriptor.Layout>(at: address)
-            let captureTypeCount = try image.uint32(at: fields.address(of: \.numberOfCaptureTypes))
-            let metadataSourceCount = try image.uint32(at: fields.address(of: \.numberOfMetadataSources))
-            return UInt64(captureTypeCount) * captureTypeSize + UInt64(metadataSourceCount) * metadataSourceSize
-        } addingNames: { address, end in
-            let fields = RecordFields<CaptureDescriptor.Layout>(at: address)
-            guard let captureTypeCount = try? image.uint32(at: fields.address(of: \.numberOfCaptureTypes)) else { return }
-            let metadataSourcesAddress = fields.end + UInt64(captureTypeCount) * captureTypeSize
-            var captureType = RecordFields<CaptureTypeRecord.Layout>(at: fields.end)
-            while captureType.address < metadataSourcesAddress {
-                addNameReference(at: captureType.address(of: \.mangledTypeName), section: Self.captureSection, recordAddress: address, role: "the type of a captured value")
-                captureType = RecordFields(at: captureType.end)
+        try readRecords(of: Self.captureSection) { (descriptor: CaptureDescriptor, end: UInt64) in
+            let metadataSourcesAddress = UInt64(descriptor.metadataSourceRecordsOffset)
+            for address in stride(from: descriptor.end, to: metadataSourcesAddress, by: CaptureTypeRecord.layoutSize) {
+                let captureType: CaptureTypeRecord = try image.record(at: address)
+                addNameReference(\.mangledTypeName, of: captureType, section: Self.captureSection, recordAddress: descriptor.address, role: "the type of a captured value")
             }
             // Its other string is an expression, not a mangled name.
-            var metadataSource = RecordFields<MetadataSourceRecord.Layout>(at: metadataSourcesAddress)
-            while metadataSource.address < end {
-                addNameReference(at: metadataSource.address(of: \.mangledTypeName), section: Self.captureSection, recordAddress: address, role: "the type of a metadata source")
-                metadataSource = RecordFields(at: metadataSource.end)
+            for address in stride(from: metadataSourcesAddress, to: end, by: MetadataSourceRecord.layoutSize) {
+                let metadataSource: MetadataSourceRecord = try image.record(at: address)
+                addNameReference(\.mangledTypeName, of: metadataSource, section: Self.captureSection, recordAddress: descriptor.address, role: "the type of a metadata source")
             }
         }
     }
 
     // MARK: - Sections of records with a size of their own
 
-    /// Goes through a section record by record. `readTrailingSize` tells how
-    /// much follows a record's header, `nil` or an error for a damaged one. The section ends
-    /// before a damaged record, since nothing tells where the next would start:
-    /// `lostFacts` are lost then.
-    private func readRecords(
+    /// Goes through a section record by record. The section ends before a
+    /// damaged record, one `isIntact` denies or there is no room for, since
+    /// nothing tells where the next would start: `lostFacts` are lost then.
+    private func readRecords<Descriptor: TopLevelDescriptor>(
         of sectionName: String,
         losing lostFacts: UnrecordedSwiftFacts = [],
-        headerSize: Int,
-        trailingSize readTrailingSize: (_ address: UInt64) throws -> UInt64?,
-        addingNames addNames: (_ address: UInt64, _ end: UInt64) -> Void
+        isIntact: (Descriptor) -> Bool = { _ in true },
+        addingNames addNames: (_ descriptor: Descriptor, _ end: UInt64) throws -> Void
     ) throws {
         guard let section = try self.section(named: sectionName) else { return }
         let sectionEnd = section.address + section.size
         var position = section.address
         while position < sectionEnd {
-            let headerEnd = position + UInt64(headerSize)
-            guard headerEnd <= sectionEnd, let trailingSize = try? readTrailingSize(position), trailingSize <= sectionEnd - headerEnd else {
+            guard let descriptor: Descriptor = try? image.record(at: position), isIntact(descriptor), UInt64(descriptor.actualSize) <= sectionEnd - position else {
                 skippedRecords.append(section: sectionName, address: position, reason: "it is larger than the section has room for, and whatever is behind it cannot be found")
                 unrecordedFacts.formUnion(lostFacts)
                 try truncate(section, at: position)
                 return
             }
-            addNames(position, headerEnd + trailingSize)
-            position = headerEnd + trailingSize
+            let end = position + UInt64(descriptor.actualSize)
+            try addNames(descriptor, end)
+            position = end
         }
     }
 

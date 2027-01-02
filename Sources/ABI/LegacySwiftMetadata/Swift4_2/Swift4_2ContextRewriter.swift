@@ -156,7 +156,7 @@ final class Swift4_2ContextRewriter {
         of classDescriptor: Swift4_2Context.ClassDescriptor,
         flags: Swift4_2TypeDescriptorFlags,
         of context: Swift4_2Context,
-        fieldDescriptor: Swift4_2ReflectionRecords.FieldDescriptor?
+        fieldDescriptor: RecordedFieldDescriptor?
     ) throws -> ClassSpecification {
         let bounds: ClassSpecification.Bounds
         if flags.hasResilientSuperclass {
@@ -197,7 +197,7 @@ final class Swift4_2ContextRewriter {
     private func superclassName(
         of classDescriptor: Swift4_2Context.ClassDescriptor,
         of context: Swift4_2Context,
-        fieldDescriptor: Swift4_2ReflectionRecords.FieldDescriptor?
+        fieldDescriptor: RecordedFieldDescriptor?
     ) throws -> UInt64? {
         var recordedNameProblem: String?
         if let recordedName = fieldDescriptor?.superclassName {
@@ -354,7 +354,8 @@ final class Swift4_2ContextRewriter {
     }
 
     private func moveClassMetadata() throws {
-        for classMetadata in try image.swiftClassMetadata() {
+        for classAddress in try image.swiftClassAddresses() {
+            guard let classMetadata: ClassMetadataObjCInterop = try? image.record(at: classAddress) else { continue }
             try moveSlot(at: classMetadata.address(of: \.descriptor))
         }
     }

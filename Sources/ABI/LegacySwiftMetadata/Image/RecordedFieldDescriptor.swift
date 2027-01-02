@@ -1,4 +1,5 @@
 import MachOBase
+import MachOKit
 import MachOSwiftSection
 
 /// One type's record of `__swift3_fieldmd` or `__swift4_fieldmd`.
@@ -11,33 +12,40 @@ struct RecordedFieldDescriptor {
         case current
     }
 
-    /// Where the parts of a header are.
+    /// What the two kinds of header say.
     private struct Header {
+        let typeName: UInt64?
         let typeNameReference: UInt64
+        let superclassName: UInt64?
         let superclassReference: UInt64?
-        let kind: UInt64
-        let fieldRecordSize: UInt64
-        let fieldCount: UInt64
+        let kind: FieldDescriptorKind?
+        let fieldRecordSize: UInt16
+        let fieldCount: UInt32
         let end: UInt64
 
-        init(at address: UInt64, layout: HeaderLayout) {
+        init(at address: UInt64, layout: HeaderLayout, in context: LegacyImageContext) throws {
             switch layout {
             case .swift3:
-                let fields = RecordFields<Swift3Layout.FieldDescriptor>(at: address)
-                typeNameReference = fields.address(of: \.typeName)
+                let descriptor: Swift3FieldDescriptor = try context.image.record(at: address)
+                typeName = try descriptor.targetAddress(of: \.typeName, in: context)
+                typeNameReference = descriptor.address(of: \.typeName)
+                superclassName = nil
                 superclassReference = nil
-                kind = fields.address(of: \.kind)
-                fieldRecordSize = fields.address(of: \.fieldRecordSize)
-                fieldCount = fields.address(of: \.fieldCount)
-                end = fields.end
+                kind = FieldDescriptorKind(rawValue: descriptor.kind)
+                fieldRecordSize = descriptor.fieldRecordSize
+                fieldCount = descriptor.fieldCount
+                end = descriptor.end
             case .current:
-                let fields = RecordFields<FieldDescriptor.Layout>(at: address)
-                typeNameReference = fields.address(of: \.mangledTypeName)
-                superclassReference = fields.address(of: \.superclass)
-                kind = fields.address(of: \.kind)
-                fieldRecordSize = fields.address(of: \.fieldRecordSize)
-                fieldCount = fields.address(of: \.numFields)
-                end = fields.end
+                let descriptor: FieldDescriptor = try context.image.record(at: address)
+                typeName = try descriptor.targetAddress(of: \.mangledTypeName, in: context)
+                typeNameReference = descriptor.address(of: \.mangledTypeName)
+                // A wrong one costs the superclass, and not the record.
+                superclassName = try? context.targetAddress(of: descriptor.superclassPointer, at: descriptor.address(of: \.superclass))
+                superclassReference = descriptor.address(of: \.superclass)
+                kind = descriptor.kind
+                fieldRecordSize = descriptor.fieldRecordSize
+                fieldCount = descriptor.numFields
+                end = descriptor.end
             }
         }
     }
@@ -60,29 +68,34 @@ struct RecordedFieldDescriptor {
     /// `nil` for what is no such record, or has more fields than there is room
     /// for up to `sectionEnd`.
     init?(at address: UInt64, headerLayout: HeaderLayout = .current, sectionEnd: UInt64, in image: LegacyImage) {
-        let header = Header(at: address, layout: headerLayout)
-        guard header.end <= sectionEnd,
-              let rawKind = try? image.uint16(at: header.kind),
-              let kind = FieldDescriptorKind(rawValue: rawKind), kind != .unknown,
-              let fieldRecordSize = try? image.uint16(at: header.fieldRecordSize),
-              Int(fieldRecordSize) == RecordFields<FieldRecord.Layout>.size,
-              let fieldCount = try? image.uint32(at: header.fieldCount),
-              UInt64(fieldCount) * UInt64(fieldRecordSize) <= sectionEnd - header.end,
-              let typeName = try? image.relativeTarget(at: header.typeNameReference),
+        guard let header = try? Header(at: address, layout: headerLayout, in: image.context),
+              header.end <= sectionEnd,
+              let kind = header.kind, kind != .unknown,
+              Int(header.fieldRecordSize) == FieldRecord.layoutSize,
+              UInt64(header.fieldCount) * UInt64(header.fieldRecordSize) <= sectionEnd - header.end,
+              let typeName = header.typeName,
               let firstNameByte = try? image.byte(at: typeName), firstNameByte != 0
         else { return nil }
         self.address = address
         self.kind = kind
         self.typeName = typeName
         typeNameReference = header.typeNameReference
-        superclassName = header.superclassReference.flatMap { try? image.relativeTarget(at: $0) }
+        superclassName = header.superclassName
         superclassReference = header.superclassReference
         firstFieldRecord = header.end
-        end = header.end + UInt64(fieldCount) * UInt64(fieldRecordSize)
+        end = header.end + UInt64(header.fieldCount) * UInt64(header.fieldRecordSize)
     }
 
-    /// Where the record of each stored property or case is.
-    var fieldRecords: StrideTo<UInt64> {
-        stride(from: firstFieldRecord, to: end, by: RecordFields<FieldRecord.Layout>.size)
+    /// The record of each stored property or case, as the image has it now:
+    /// what a reference leads to is changed in place.
+    func fieldRecords(in image: LegacyImage) throws -> [FieldRecord] {
+        try stride(from: firstFieldRecord, to: end, by: FieldRecord.layoutSize).map { try image.record(at: $0) }
+    }
+}
+
+extension FieldDescriptor {
+    /// The name of the superclass, which the layout has as a number.
+    var superclassPointer: RelativeDirectRawPointer {
+        RelativeDirectRawPointer(relativeOffset: layout.superclass)
     }
 }

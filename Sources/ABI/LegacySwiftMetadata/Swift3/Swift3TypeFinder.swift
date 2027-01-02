@@ -41,9 +41,9 @@ struct Swift3TypeFinder {
                 try add(conformanceRecord.conformingType, foundThrough: Swift3ConformanceRecord.section, in: image)
             }
         }
-        for classMetadata in try image.swiftClassMetadata() {
-            _ = skippedRecords.reading(section: Self.classSection, address: classMetadata.address) {
-                try add(.classObject(classMetadata.address), foundThrough: Self.classSection, in: image)
+        for classAddress in try image.swiftClassAddresses() {
+            _ = skippedRecords.reading(section: Self.classSection, address: classAddress) {
+                try add(.classObject(classAddress), foundThrough: Self.classSection, in: image)
             }
         }
         // 3.x has the operator in front of the type, 4.0 at the end.

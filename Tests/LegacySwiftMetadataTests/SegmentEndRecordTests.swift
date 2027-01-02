@@ -74,4 +74,37 @@ struct SegmentEndRecordTests {
         #expect(library.source.skippedRecords.isEmpty)
         #expect(try library.requirements(of: library.type(named: "Drawing.Store")) == ["A.Drawing.Container.Item: AnyObject"])
     }
+
+    /// The object ends with the word that tells the two kinds of class apart,
+    /// 40 bytes short of a Swift class's metadata.
+    @Test("An Objective-C class object may end with its segment")
+    func objectiveCClassObject() throws {
+        let classObjectSize = 40
+        let library = try UpgradedLibrary(LegacyMetadataFixture(
+            swift3Library: "ClassObjectAtSegmentEnd",
+            release: .swift3,
+            types: [Swift3Assembly.typeRecord(.descriptor("Canvas"))],
+            records: [Swift3Assembly.type("Canvas", kind: .class, mangledName: "C7Drawing6Canvas")],
+            data: [
+                Swift3Assembly.classObject("Canvas_object", descriptor: "Canvas", superclass: "View_object", runtimeName: "_TtC7Drawing6Canvas"),
+                """
+                .p2align 3
+                "_View_data":
+                .space 24
+                .quad "_View_runtime_name"
+                "_View_runtime_name":
+                .asciz "CKView"
+                .p2align 3
+                """,
+            ]
+        ).adding(Swift3Assembly.classList("Canvas_object")).adding(Self.segment(endingWith: """
+        "_View_object":
+        .space 32
+        .quad "_View_data"
+        """, size: classObjectSize)))
+        try Self.requireRecord("_View_object", ofSize: classObjectSize, endsSegmentOf: library.originalFile)
+
+        #expect(library.source.skippedRecords.isEmpty)
+        #expect(try library.superclassName(of: library.class(named: "Drawing.Canvas")) == "__C.CKView")
+    }
 }
