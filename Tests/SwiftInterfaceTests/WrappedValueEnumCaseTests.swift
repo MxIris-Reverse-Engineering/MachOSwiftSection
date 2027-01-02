@@ -19,7 +19,10 @@ struct WrappedValueEnumCaseTests {
     public enum Component { case wrappedValue, projectedValue }
     public enum PayloadComponent { case wrappedValue(Int), name(String) }
 
-    @propertyWrapper public struct Stored { public var wrappedValue: Int }
+    @propertyWrapper public struct Stored {
+        public var wrappedValue: Int
+        public init(wrappedValue: Int) { self.wrappedValue = wrappedValue }
+    }
 
     /// An enum may be a property wrapper too, by a computed property.
     @propertyWrapper public enum Lazy {

@@ -22,9 +22,9 @@ import SwiftSectionFixtureSupport
 struct VTableThunkOverrideTests {
     private static let moduleName = "VTableThunkOverrideFixture"
 
-    /// The overrides of an `internal` class get no vtable entry of their own
-    /// for a changed ABI, those of a `public` one do: the first read as
-    /// `final`, the second as methods that override nothing.
+    /// Binding a generic superclass gives an override no vtable entry of its
+    /// own, and such a one read as `final`. Widening a parameter gives it one,
+    /// and that read as a method that overrides nothing.
     private static let source = """
     open class Holder<Element> {
         public init() {}
@@ -35,7 +35,6 @@ struct VTableThunkOverrideTests {
         open subscript(at element: Element) -> Int { 0 }
         open class func make(_ element: Element) -> Int { 0 }
         open func untouched() {}
-        public dynamic func exchange(_ element: Element) {}
     }
 
     public class PublicHolder: Holder<Int> {
@@ -45,13 +44,10 @@ struct VTableThunkOverrideTests {
         public override var current: Int? { get { 3 } set { print(newValue as Any) } }
         public override subscript(at element: Int) -> Int { element }
         public override class func make(_ element: Int) -> Int { element }
-        public dynamic override func exchange(_ element: Int) { print("exchange", element) }
         public func plain(_ element: Int) { print("plain", element) }
         public final func settled(_ element: Int) { print("settled", element) }
     }
 
-    /// Overrides two vtable entries: `Holder`'s through a thunk, and the one
-    /// `PublicHolder` added for its own `store(_:)` directly.
     public class DeeperHolder: PublicHolder {
         public override func store(_ element: Int) { print("deeper", element) }
     }
@@ -78,6 +74,7 @@ struct VTableThunkOverrideTests {
         open func oldest() -> Dog? { nil }
         open func search(_ count: Int) async -> Int { 0 }
         open func close() {}
+        public dynamic func exchange(_ count: Int) {}
     }
 
     /// Widens what its superclass takes: another type, an optional.
@@ -87,13 +84,20 @@ struct VTableThunkOverrideTests {
         override func admit(_ animal: Animal, _ count: Int?) { print("animal", animal, count as Any) }
         override func oldest() -> Dog { Dog() }
         override func search(_ count: Int?) async -> Int { count ?? 0 }
+        dynamic override func exchange(_ count: Int?) { print("exchange", count as Any) }
         override func close() { print("close") }
         func plain(_ count: Int?) { print("plain", count as Any) }
         final func settled(_ count: Int?) { print("settled", count as Any) }
     }
 
+    /// Overrides two vtable entries: `Shelter`'s through a thunk, and the one
+    /// `WideShelter` added for its own `admit(_:_:)` directly.
+    class DeeperShelter: WideShelter {
+        override func admit(_ animal: Animal, _ count: Int?) { print("deeper", animal, count as Any) }
+    }
+
     public func makeHolder() -> Holder<Int> { InternalHolder() }
-    public func makeShelter() -> Shelter { WideShelter(count: nil) }
+    public func makeShelter() -> Shelter { DeeperShelter(count: nil) }
     """
 
     /// Five empty bodies, which the linker folds onto one address. Only two
@@ -111,6 +115,8 @@ struct VTableThunkOverrideTests {
         final func nearby() {}
         override func penultimate() {}
         final func zealous() {}
+        // Without a vtable of its own, the class could not tell a `final` one.
+        func ordinary() { print("ordinary") }
     }
 
     public func makeHost() -> Host { FoldedHost() }
@@ -149,19 +155,20 @@ struct VTableThunkOverrideTests {
         ("InternalHolder", "var current:", ["override"]),
         ("InternalHolder", "subscript(", ["override"]),
         ("InternalHolder", "func make(", ["override", "class"]),
-        // The same, with a vtable entry of the member's own beside it.
         ("PublicHolder", "func store(", ["override"]),
         ("PublicHolder", "func load(", ["override"]),
         ("PublicHolder", "func wait(", ["override"]),
         ("PublicHolder", "var current:", ["override"]),
         ("PublicHolder", "subscript(", ["override"]),
         ("PublicHolder", "func make(", ["override", "class"]),
-        ("PublicHolder", "func exchange(", ["dynamic", "override"]),
         ("DeeperHolder", "func store(", ["override"]),
-        // A parameter or a result of a wider or narrower type.
+        // A parameter of a wider type, which adds a vtable entry, or a result
+        // of a narrower one.
         ("WideShelter", "func admit(", ["override"]),
         ("WideShelter", "func oldest(", ["override"]),
         ("WideShelter", "func search(", ["override"]),
+        ("WideShelter", "func exchange(", ["dynamic", "override"]),
+        ("DeeperShelter", "func admit(", ["override"]),
         ("WideShelter", "init(count:", ["override"]),
         // Overrides that need no thunk.
         ("WideShelter", "func close(", ["override"]),
@@ -191,24 +198,25 @@ struct VTableThunkOverrideTests {
         let builder = try await builder()
         // Printing indexes every definition.
         _ = try await builder.printRoot()
-        func slotOfStore(inClass className: String) throws -> Int {
+        func slot(ofMethod name: String, inClass className: String) throws -> Int {
             let typeDefinition = try #require(builder.indexer.allTypeDefinitions.values.first { $0.typeName.name.hasSuffix(".\(className)") })
-            return try #require(typeDefinition.functions.first { $0.name == "store" }?.vtableOffset)
+            return try #require(typeDefinition.functions.first { $0.name == name }?.vtableOffset)
         }
-        let overriddenSlot = try slotOfStore(inClass: "Holder")
-        let ownSlot = try slotOfStore(inClass: "PublicHolder")
+        let overriddenSlot = try slot(ofMethod: "admit", inClass: "Shelter")
+        let ownSlot = try slot(ofMethod: "admit", inClass: "WideShelter")
         #expect(ownSlot != overriddenSlot)
-        #expect(try slotOfStore(inClass: "DeeperHolder") == ownSlot)
+        #expect(try slot(ofMethod: "admit", inClass: "DeeperShelter") == ownSlot)
         // No entry of its own: the one it overrides is the one it has.
-        #expect(try slotOfStore(inClass: "InternalHolder") == overriddenSlot)
+        #expect(try slot(ofMethod: "store", inClass: "InternalHolder") == slot(ofMethod: "store", inClass: "Holder"))
     }
 
     @Test func onlyTheOverridesAmongFoldedMembersPrintOverride() async throws {
         let builder = try await builder(moduleName: "FoldedOverrideFixture", source: Self.foldedSource, arguments: ["-Xlinker", "-deduplicate"])
         let interface = try await builder.printRoot().string
         let foldedHost = try #require(builder.indexer.allTypeDefinitions.values.first { $0.typeName.name.hasSuffix(".FoldedHost") })
-        try #require(foldedHost.functions.count == 5)
-        try #require(Set(foldedHost.functions.map(\.symbol.offset)).count == 1, "the linker did not fold the empty bodies, and nothing is tested")
+        let emptyFunctions = foldedHost.functions.filter { $0.name != "ordinary" }
+        try #require(emptyFunctions.count == 5)
+        try #require(Set(emptyFunctions.map(\.symbol.offset)).count == 1, "the linker did not fold the empty bodies, and nothing is tested")
         for (member, modifiers) in [
             ("func about()", ["final"]),
             ("func middle()", ["override"]),
@@ -216,7 +224,8 @@ struct VTableThunkOverrideTests {
             ("func penultimate()", ["override"]),
             ("func zealous()", ["final"]),
         ] {
-            #expect(try self.modifiers(of: member, inClass: "FoldedHost", of: interface) == modifiers, "\(member)")
+            let printedModifiers = try self.modifiers(of: member, inClass: "FoldedHost", of: interface)
+            #expect(printedModifiers == modifiers, "\(member)")
         }
     }
 }

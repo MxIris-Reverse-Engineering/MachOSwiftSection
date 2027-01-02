@@ -61,8 +61,9 @@ extension MethodDescriptor {
 // joins on the subclass's member symbols, so a parent-shaped node matches
 // nothing and the `override` keyword disappears from the output entirely
 // (caught by `SwiftFixtureEndToEndTests.outputContainsOverrideKeyword`).
-// Override slots keep the implementation-address route, which is correct for
-// them modulo the same folding ambiguity; their slot NUMBERS come from
+// Override slots keep the implementation-address route, and the overridden
+// method's name only picks among the members folded onto that address
+// (`OverridingMemberAttribution`); their slot NUMBERS come from
 // `ParentClassVTableCache` and never depended on symbol attribution.
 
 /// The shared unwrapping behind `attributedMemberNode`.
