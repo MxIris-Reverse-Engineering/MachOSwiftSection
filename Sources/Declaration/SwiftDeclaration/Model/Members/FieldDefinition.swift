@@ -89,6 +89,10 @@ extension FieldDefinition {
     /// `AccessorRepresentable` answer, which counts that ancestor.
     public var isOverride: Bool { hasVTableOverrideAccessor }
 
+    /// A stored property overrides nothing, whatever shares its accessors'
+    /// addresses.
+    public var isPossibleOverride: Bool { false }
+
     /// Whether the property's accessors are reached through the ObjC runtime.
     public var isObjC: Bool { attributes.contains(.objc) }
 

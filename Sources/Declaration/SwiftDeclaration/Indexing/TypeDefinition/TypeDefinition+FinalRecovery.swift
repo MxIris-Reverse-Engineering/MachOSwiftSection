@@ -7,11 +7,12 @@ extension TypeDefinition {
     /// `class`/`static` recovery documented in ClassMemberKeywordRecovery.md:
     /// a class member with no vtable method descriptor has no dynamic
     /// dispatch entry, which is exactly what declaring it `final` compiles
-    /// to. Two exclusions keep the honest side of the ledger: a member
+    /// to. The exclusions keep the honest side of the ledger: a member
     /// whose accessor symbols never joined stays unmarked (absence of
     /// evidence is not `final`), and an `@objc` member without a descriptor
     /// dispatches through the ObjC runtime (`@objc dynamic`) — overridable,
-    /// so never `final`.
+    /// so never `final`. Nor is a member marked that may be an override and is
+    /// not proven to be one (`isPossibleOverride`).
     ///
     /// Only a caller holding `ClassDispatchLookups.canRecoverFinalMembers`
     /// may run this: in a file from before Swift 5.0 a member without a
@@ -54,13 +55,13 @@ extension TypeDefinition {
         // subtree — the same extraction `MemberDefinitionBuilder.subscripts`
         // groups accessors by.
         let subscriptNodeKeysWithDescriptorSymbol = Set(descriptorSymbols(of: .subscript(inExtension: false, isStatic: false)).compactMap { $0.demangledNode.first(of: .subscript).map { StructuralNodeReferenceKey($0) } })
-        for index in functions.indices where functions[index].methodDescriptor == nil && !functions[index].attributes.contains(.objc) && !functionNamesWithDescriptorSymbol.contains(functions[index].name) {
+        for index in functions.indices where functions[index].methodDescriptor == nil && !functions[index].isPossibleOverride && !functions[index].attributes.contains(.objc) && !functionNamesWithDescriptorSymbol.contains(functions[index].name) {
             functions[index].isFinal = true
         }
-        for index in variables.indices where variables[index].hasDispatchableAccessorSymbol && !variables[index].hasVTableAccessor && !variables[index].attributes.contains(.objc) && !variableNamesWithDescriptorSymbol.contains(variables[index].name) {
+        for index in variables.indices where variables[index].hasDispatchableAccessorSymbol && !variables[index].hasVTableAccessor && !variables[index].isPossibleOverride && !variables[index].attributes.contains(.objc) && !variableNamesWithDescriptorSymbol.contains(variables[index].name) {
             variables[index].isFinal = true
         }
-        for index in subscripts.indices where !subscripts[index].accessors.isEmpty && !subscripts[index].hasVTableAccessor && !subscripts[index].attributes.contains(.objc) {
+        for index in subscripts.indices where !subscripts[index].accessors.isEmpty && !subscripts[index].hasVTableAccessor && !subscripts[index].isPossibleOverride && !subscripts[index].attributes.contains(.objc) {
             let subscriptNodeKey = subscripts[index].node.first(of: .subscript).map { StructuralNodeReferenceKey($0) }
             if let subscriptNodeKey, subscriptNodeKeysWithDescriptorSymbol.contains(subscriptNodeKey) { continue }
             subscripts[index].isFinal = true

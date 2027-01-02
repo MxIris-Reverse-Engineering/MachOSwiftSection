@@ -268,7 +268,8 @@ package struct ClassDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
             configuration.privateDeclarationSourceFileComments(for: contextNodes, indentationLevel: 0)
 
             let interfaceNameString = try await interfaceName.string
-            let accessLevels = accessLevels(named: contextNode, interfaceName: interfaceNameString)
+            let overrideAttribution = contextNode.map { OverrideAttribution(of: dumped, named: $0, in: machO) }
+            let accessLevels = accessLevels(named: contextNode, interfaceName: interfaceNameString, overrideAttribution: overrideAttribution)
             accessLevels?.typeComment(using: configuration)
 
             // The ObjC runtime name the source chose (evolution proposal
@@ -367,7 +368,6 @@ package struct ClassDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
             }
 
             var parentVTableCache = ParentClassVTableCache()
-            var methodOverrideVisitedNodes: OrderedSet<StructuralNodeReferenceKey> = []
             for (offset, descriptor) in dumped.methodOverrideDescriptors.offsetEnumerated() {
                 BreakLine()
 
@@ -381,6 +381,12 @@ package struct ClassDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
                     configuration.memberAddressComment(offset: implementationOffset, addressString: machO.addressString(forOffset: implementationOffset))
                 }
 
+                let implementationSymbols = descriptor.implementationSymbols(in: machO)
+                let implementationNode = overrideAttribution?.matches[offset.index]?.implementationNode
+                if implementationNode == nil, let implementationSymbols, implementationSymbols.count > 1 {
+                    configuration.ambiguousAttributionComment(foldedSymbolCount: implementationSymbols.count)
+                }
+
                 Indent(level: 1)
 
                 let methodDescriptor = try descriptor.methodDescriptor(in: machO.context)
@@ -389,12 +395,13 @@ package struct ClassDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
                 // descriptor has no `Tq` symbol, and the parent's descriptor
                 // names the parent's member, not this class's implementation.
                 // See the note in `Descriptor+MethodDescriptorSymbols.swift`.
-                if let symbols = descriptor.implementationSymbols(in: machO), let node = try await validNode(for: symbols, visitedNodes: methodOverrideVisitedNodes) {
+                // One that `OverrideAttribution` cannot name goes by its
+                // address: another member folded onto it is no override.
+                if let implementationNode {
                     dumpMethodKind(for: methodDescriptor?.resolved)
                     Keyword(.override)
                     Space()
-                    try await demangleResolver.resolve(for: node)
-                    _ = methodOverrideVisitedNodes.append(StructuralNodeReferenceKey(node))
+                    try await demangleResolver.resolve(for: implementationNode)
                 } else if let implementationOffset = try? descriptor.implementationAddress(in: machO.context) {
                     dumpMethodKind(for: methodDescriptor?.resolved)
                     Keyword(.override)
@@ -411,7 +418,8 @@ package struct ClassDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
                         Keyword(.override)
                         Space()
                         dumpMethodKeyword(for: element)
-                        try? await dumpMethodDeclaration(for: element, visitedNodes: &methodOverrideVisitedNodes)
+                        var visitedNodes: OrderedSet<StructuralNodeReferenceKey> = []
+                        try? await dumpMethodDeclaration(for: element, visitedNodes: &visitedNodes)
                     }
                 } else {
                     Error("Symbol not found")
@@ -436,9 +444,11 @@ package struct ClassDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
 
                 Space()
 
-                // Implementation-address route, same reason as the override
-                // loop above.
-                if let symbols = descriptor.implementationSymbols(in: machO), let node = try await validNode(for: symbols, visitedNodes: methodDefaultOverrideVisitedNodes) {
+                // The implementation is a shim of its own (`Twd`), which
+                // leads from the accessor clients built against an older
+                // version override to the one that replaced it. A member
+                // folded onto its address is not what the slot holds.
+                if let symbols = descriptor.implementationSymbols(in: machO), let node = try await validNode(for: defaultOverrideSymbols(among: symbols), visitedNodes: methodDefaultOverrideVisitedNodes) {
                     try await demangleResolver.resolve(for: node)
                     _ = methodDefaultOverrideVisitedNodes.append(StructuralNodeReferenceKey(node))
                 } else if let implementationOffset = try? descriptor.implementationAddress(in: machO.context) {
@@ -476,7 +486,11 @@ package struct ClassDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
             // through objc_msgSend — its ObjC entry point is the
             // implementation name plus the `To` suffix, which identifies it
             // without demangling.
-            let overrideSymbolNames = configuration.printExportStatus ? overrideSymbolNames(among: memberSymbolsByKind.flatMap(\.symbols), ofClassNamed: contextNode) : []
+            // An override its class added a vtable entry for is reached through
+            // that one, and gets no exemption.
+            let exemptSymbolNames = configuration.printExportStatus
+                ? overrideSymbolNames(among: memberSymbolsByKind.flatMap(\.symbols), by: overrideAttribution).filter { !OverrideSymbolMatcher.haveVTableEntriesOfTheirOwn(symbolNames: [$0], in: machO) }
+                : []
 
             // The name-only third tier over the overriding methods the table
             // tied to no symbol. Always rendered — the comment names the
@@ -502,7 +516,7 @@ package struct ClassDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
                     }
 
                     if configuration.printExportStatus,
-                       !overrideSymbolNames.contains(symbol.name),
+                       !exemptSymbolNames.contains(symbol.name),
                        !symbolIndexStore.containsSymbol(named: symbol.name + "To", in: machO),
                        objcMemberTable?.member(forMemberSymbolNamed: symbol.name) == nil,
                        objcMemberTable?.member(forAllocatorSymbolNamed: symbol.name) == nil,
@@ -648,10 +662,11 @@ package struct ClassDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
     private func accessLevels() async throws -> DumpedTypeAccessLevels? {
         guard configuration.printAccessLevel else { return nil }
         let contextNode = try? SymbolicDemangler.demangleContext(for: .type(.class(dumped.descriptor)), in: machO.context)
-        return accessLevels(named: contextNode, interfaceName: try await interfaceName.string)
+        // A stored property overrides nothing of a Swift superclass.
+        return accessLevels(named: contextNode, interfaceName: try await interfaceName.string, overrideAttribution: nil)
     }
 
-    private func accessLevels(named contextNode: Node?, interfaceName: String) -> DumpedTypeAccessLevels? {
+    private func accessLevels(named contextNode: Node?, interfaceName: String, overrideAttribution: OverrideAttribution?) -> DumpedTypeAccessLevels? {
         guard configuration.printAccessLevel else { return nil }
         let objcMemberTable = contextNode
             .flatMap { NodeTypeNaming.nominalQualifiedName(ofDemangledRoot: $0) }
@@ -663,7 +678,7 @@ package struct ClassDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
         var facts = DumpedTypeAccessLevels.ClassMemberFacts()
         facts.methodDescriptors = dumped.methodDescriptors
         facts.memberSymbols = memberSymbols
-        facts.overrideSymbolNames = overrideSymbolNames(among: memberSymbols, ofClassNamed: contextNode)
+        facts.overrideSymbolNames = overrideSymbolNames(among: memberSymbols, by: overrideAttribution)
         facts.isObjC = { symbolName in
             symbolIndexStore.containsSymbol(named: symbolName + "To", in: machO)
                 || objcMemberTable?.member(forMemberSymbolNamed: symbolName) != nil
@@ -673,20 +688,28 @@ package struct ClassDumper<MachO: MachOFieldLayoutRenderable>: TypedDumper {
         return DumpedTypeAccessLevels(of: dumped.descriptor, named: contextNode, interfaceName: interfaceName, classMemberFacts: facts, configuration: configuration, in: machO)
     }
 
-    /// The names of the member symbols that are an `override`. External
-    /// callers link the PARENT's dispatch thunk, and the subclass exports
-    /// nothing of its own, so the member-symbol loops exempt them from
+    /// The names of the member symbols that are an `override`, or may be one.
+    /// External callers link the PARENT's dispatch thunk, and the subclass
+    /// exports nothing of its own, so the member-symbol loops exempt them from
     /// export-status annotation (evolution proposal 0008).
     ///
     /// The members are matched, not the names at the descriptors'
     /// implementations: that address may be a vtable thunk's or an async
     /// function pointer's, whose names are not the member's, and folding puts
     /// the names of members there that override nothing.
-    private func overrideSymbolNames(among memberSymbols: [DemangledSymbol], ofClassNamed contextNode: Node?) -> Set<String> {
-        guard let contextNode else { return [] }
-        let overridingMemberKeys = OverrideSymbolMatcher.overridingMemberKeys(of: dumped, named: contextNode, in: machO)
-        guard !overridingMemberKeys.isEmpty else { return [] }
-        return Set(memberSymbols.filter { overridingMemberKeys.contains(OverrideSymbolMatcher.memberJoinKey(for: $0.demangledNode)) }.map(\.name))
+    private func overrideSymbolNames(among memberSymbols: [DemangledSymbol], by overrideAttribution: OverrideAttribution?) -> Set<String> {
+        guard let overrideAttribution else { return [] }
+        return Set(memberSymbols.filter { memberSymbol in
+            let joinKey = OverrideSymbolMatcher.memberJoinKey(for: memberSymbol.demangledNode)
+            return overrideAttribution.descriptorIndicesByOverridingMember[joinKey] != nil || overrideAttribution.possiblyOverridingMembers.contains(joinKey)
+        }.map(\.name))
+    }
+
+    /// Those that are a default override's shim.
+    private func defaultOverrideSymbols(among symbols: Symbols) -> Symbols {
+        Symbols(offset: symbols.offset, symbols: symbols.filter { symbol in
+            SymbolicDemangler.demangleSymbolReference(for: symbol, in: machO)?.children.contains { $0.kind == .defaultOverride } ?? false
+        })
     }
 
     package var name: SemanticString {

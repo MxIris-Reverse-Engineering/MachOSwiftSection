@@ -2,6 +2,7 @@ import Demangling
 @_spi(Internals) import SwiftSymbols
 import MachOSwiftSection
 import SwiftDeclarationRendering
+import SwiftInspection
 import OrderedCollections
 
 package enum MemberDefinitionBuilder {
@@ -41,6 +42,7 @@ package enum MemberDefinitionBuilder {
     ) -> VariablesBuildProduct {
         var variables: [VariableDefinition] = []
         var accessorsByVariable: [VariableIdentity: [Accessor]] = [:]
+        let isMergedCopy = mergedCopyPredicate(among: memberSymbols)
         for memberSymbol in memberSymbols {
             let memberSubtree = memberSymbol.demangledNode.memberSubtree
             guard let variableNode = memberSubtree.first(of: .variable) else { continue }
@@ -48,9 +50,9 @@ package enum MemberDefinitionBuilder {
             let kind = memberSubtree.accessorKind
             let node = memberSymbol.demangledNode
             let symbolOffset = memberSymbol.offset
-            let (descriptor, vtableSlot) = dispatchLookups.dispatch(forMemberNode: node, implementationOffset: symbolOffset)
+            let (descriptor, vtableSlot, isPossibleOverride) = dispatchLookups.dispatch(forMemberNode: node, implementationOffset: symbolOffset, isMergedCopy: isMergedCopy(memberSymbol))
             let identity = VariableIdentity(name: name, privateDiscriminator: privateDiscriminator(ofVariable: variableNode))
-            accessorsByVariable[identity, default: []].append(.init(kind: kind, symbol: memberSymbol.base.detachedFromSharedTable(), methodDescriptor: descriptor, offset: memberSymbol.protocolWitnessTableOffset, vtableOffset: vtableSlot?.offset, vtableOffsetBase: vtableSlot?.base ?? .metadata))
+            accessorsByVariable[identity, default: []].append(.init(kind: kind, symbol: memberSymbol.base.detachedFromSharedTable(), methodDescriptor: descriptor, offset: memberSymbol.protocolWitnessTableOffset, vtableOffset: vtableSlot?.offset, vtableOffsetBase: vtableSlot?.base ?? .metadata, isPossibleOverride: isPossibleOverride))
         }
 
         let storedPropertyIdentities = storedPropertyIdentities(among: accessorsByVariable, storedIn: fields)
@@ -79,6 +81,18 @@ package enum MemberDefinitionBuilder {
             variables.append(variableDefinition)
         }
         return VariablesBuildProduct(variables: variables, storedPropertyAccessorsByFieldName: storedPropertyAccessorsByFieldName)
+    }
+
+    /// Tells the accessor symbols that are a merged function's from those of
+    /// the accessors themselves, where a member has both: each becomes an
+    /// accessor, and the dispatch facts belong to one of them. A function has
+    /// one definition for the two.
+    private static func mergedCopyPredicate(among memberSymbols: [MemberSymbol]) -> (MemberSymbol) -> Bool {
+        guard memberSymbols.contains(where: { OverrideSymbolMatcher.isMergedFunction($0.demangledNode) }) else { return { _ in false } }
+        let unmergedMembers = Set(memberSymbols.lazy.map(\.demangledNode).filter { !OverrideSymbolMatcher.isMergedFunction($0) }.map(OverrideSymbolMatcher.memberJoinKey(for:)))
+        return { memberSymbol in
+            OverrideSymbolMatcher.isMergedFunction(memberSymbol.demangledNode) && unmergedMembers.contains(OverrideSymbolMatcher.memberJoinKey(for: memberSymbol.demangledNode))
+        }
     }
 
     /// What tells one variable's accessors from another's: its name, and the
@@ -225,14 +239,15 @@ package enum MemberDefinitionBuilder {
         // setter into two separate buckets — the setter-only bucket then loses
         // the `contains(.getter)` test below and the accessor disappears.
         var accessorsByNode: OrderedDictionary<StructuralNodeReferenceKey, [Accessor]> = [:]
+        let isMergedCopy = mergedCopyPredicate(among: memberSymbols)
         for memberSymbol in memberSymbols {
             let memberSubtree = memberSymbol.demangledNode.memberSubtree
             guard let subscriptNode = memberSubtree.first(of: .subscript).map(StructuralNodeReferenceKey.init) else { continue }
             let kind = memberSubtree.accessorKind
             let node = memberSymbol.demangledNode
             let symbolOffset = memberSymbol.offset
-            let (descriptor, vtableSlot) = dispatchLookups.dispatch(forMemberNode: node, implementationOffset: symbolOffset)
-            accessorsByNode[subscriptNode, default: []].append(.init(kind: kind, symbol: memberSymbol.base.detachedFromSharedTable(), methodDescriptor: descriptor, offset: memberSymbol.protocolWitnessTableOffset, vtableOffset: vtableSlot?.offset, vtableOffsetBase: vtableSlot?.base ?? .metadata))
+            let (descriptor, vtableSlot, isPossibleOverride) = dispatchLookups.dispatch(forMemberNode: node, implementationOffset: symbolOffset, isMergedCopy: isMergedCopy(memberSymbol))
+            accessorsByNode[subscriptNode, default: []].append(.init(kind: kind, symbol: memberSymbol.base.detachedFromSharedTable(), methodDescriptor: descriptor, offset: memberSymbol.protocolWitnessTableOffset, vtableOffset: vtableSlot?.offset, vtableOffsetBase: vtableSlot?.base ?? .metadata, isPossibleOverride: isPossibleOverride))
         }
 
         for (_, accessors) in accessorsByNode {
@@ -286,8 +301,8 @@ package enum MemberDefinitionBuilder {
     ) -> FunctionDefinition {
         let node = memberSymbol.demangledNode
         let symbolOffset = memberSymbol.offset
-        let (descriptor, vtableSlot) = dispatchLookups.dispatch(forMemberNode: node, implementationOffset: symbolOffset)
-        var functionDefinition = FunctionDefinition(node: node, name: "", kind: .allocator, symbol: memberSymbol.base.detachedFromSharedTable(), isGlobalOrStatic: true, methodDescriptor: descriptor, offset: memberSymbol.protocolWitnessTableOffset, vtableOffset: vtableSlot?.offset, vtableOffsetBase: vtableSlot?.base ?? .metadata)
+        let (descriptor, vtableSlot, isPossibleOverride) = dispatchLookups.dispatch(forMemberNode: node, implementationOffset: symbolOffset)
+        var functionDefinition = FunctionDefinition(node: node, name: "", kind: .allocator, symbol: memberSymbol.base.detachedFromSharedTable(), isGlobalOrStatic: true, methodDescriptor: descriptor, offset: memberSymbol.protocolWitnessTableOffset, vtableOffset: vtableSlot?.offset, vtableOffsetBase: vtableSlot?.base ?? .metadata, isPossibleOverride: isPossibleOverride)
         if let methodDescriptor = descriptor?.method, methodDescriptor.layout.flags.isDynamic {
             functionDefinition.attributes.append(.dynamic)
         }
@@ -339,8 +354,8 @@ package enum MemberDefinitionBuilder {
     ) -> FunctionDefinition {
         let node = memberSymbol.demangledNode
         let symbolOffset = memberSymbol.offset
-        let (descriptor, vtableSlot) = dispatchLookups.dispatch(forMemberNode: node, implementationOffset: symbolOffset)
-        var functionDefinition = FunctionDefinition(node: node, name: name, kind: .function, symbol: memberSymbol.base.detachedFromSharedTable(), isGlobalOrStatic: isGlobalOrStatic, methodDescriptor: descriptor, offset: memberSymbol.protocolWitnessTableOffset, vtableOffset: vtableSlot?.offset, vtableOffsetBase: vtableSlot?.base ?? .metadata)
+        let (descriptor, vtableSlot, isPossibleOverride) = dispatchLookups.dispatch(forMemberNode: node, implementationOffset: symbolOffset)
+        var functionDefinition = FunctionDefinition(node: node, name: name, kind: .function, symbol: memberSymbol.base.detachedFromSharedTable(), isGlobalOrStatic: isGlobalOrStatic, methodDescriptor: descriptor, offset: memberSymbol.protocolWitnessTableOffset, vtableOffset: vtableSlot?.offset, vtableOffsetBase: vtableSlot?.base ?? .metadata, isPossibleOverride: isPossibleOverride)
         if let methodDescriptor = descriptor?.method, methodDescriptor.layout.flags.isDynamic {
             functionDefinition.attributes.append(.dynamic)
         }

@@ -2,6 +2,7 @@ import Foundation
 import SwiftDeclaration
 @_spi(Internals) import Demangling
 import MachOSwiftSection
+import SwiftInspection
 @_spi(Internals) import SwiftSymbols
 
 /// The in-image declarations the exported-only filter (evolution proposal
@@ -172,11 +173,11 @@ extension SwiftDeclarationPrinter {
         guard evaluatesExportFilter else { return false }
         switch member {
         case .allocator(let function), .function(let function):
-            return isExcludedByExportFilter(function.resolvedObjCMemberFacts(trustingSelectorNameEvidence: trustsSelectorNameEvidence), symbolNames: [function.symbol.name])
+            return isExcludedByExportFilter(function.resolvedObjCMemberFacts(trustingSelectorNameEvidence: trustsSelectorNameEvidence), isPossibleOverride: function.isPossibleOverride, symbolNames: [function.symbol.name])
         case .variable(let variable):
-            return isExcludedByExportFilter(variable.resolvedObjCMemberFacts(trustingSelectorNameEvidence: trustsSelectorNameEvidence), symbolNames: variable.accessors.map(\.symbol.name))
+            return isExcludedByExportFilter(variable.resolvedObjCMemberFacts(trustingSelectorNameEvidence: trustsSelectorNameEvidence), isPossibleOverride: variable.isPossibleOverride, symbolNames: variable.accessors.map(\.symbol.name))
         case .subscript(let `subscript`):
-            return isExcludedByExportFilter(`subscript`.resolvedObjCMemberFacts(trustingSelectorNameEvidence: trustsSelectorNameEvidence), symbolNames: `subscript`.accessors.map(\.symbol.name))
+            return isExcludedByExportFilter(`subscript`.resolvedObjCMemberFacts(trustingSelectorNameEvidence: trustsSelectorNameEvidence), isPossibleOverride: `subscript`.isPossibleOverride, symbolNames: `subscript`.accessors.map(\.symbol.name))
         }
     }
 
@@ -185,7 +186,7 @@ extension SwiftDeclarationPrinter {
     /// evidence and is kept ("not checkable", never "confirmed exported").
     /// Enum cases never reach here — they own no symbols.
     package func isExcludedByExportFilter(field: FieldDefinition) -> Bool {
-        guard evaluatesExportFilter, !field.accessors.isEmpty, !field.isOverride, !field.isObjC else { return false }
+        guard evaluatesExportFilter, !field.accessors.isEmpty, !isReachedThroughAnotherDeclaration(field) else { return false }
         return exportVerdict(forSymbolNames: field.accessors.map(\.symbol.name)) == false
     }
 
@@ -195,8 +196,22 @@ extension SwiftDeclarationPrinter {
         evaluatesExportFilter && exportVerdict(forSymbolNames: symbolNames) == false
     }
 
-    private func isExcludedByExportFilter(_ objcFacts: ResolvedObjCMemberFacts, symbolNames: [String]) -> Bool {
-        !objcFacts.isOverride && !objcFacts.isObjC && exportVerdict(forSymbolNames: symbolNames) == false
+    private func isExcludedByExportFilter(_ objcFacts: ResolvedObjCMemberFacts, isPossibleOverride: Bool, symbolNames: [String]) -> Bool {
+        !isReachedThroughAnotherDeclaration(objcFacts, isPossibleOverride: isPossibleOverride, symbolNames: symbolNames) && exportVerdict(forSymbolNames: symbolNames) == false
+    }
+
+    /// Whether callers reach the member by other symbols than its own, so
+    /// that those are not exported says nothing: an `@objc` member through its
+    /// selector, an `override` through the overridden method's dispatch thunk.
+    /// An override its class added vtable entries for is reached through
+    /// those, like any other member.
+    func isReachedThroughAnotherDeclaration(_ objcFacts: ResolvedObjCMemberFacts, isPossibleOverride: Bool, symbolNames: [String]) -> Bool {
+        objcFacts.isObjC
+            || (objcFacts.isOverride || isPossibleOverride) && !OverrideSymbolMatcher.haveVTableEntriesOfTheirOwn(symbolNames: symbolNames, in: machO)
+    }
+
+    func isReachedThroughAnotherDeclaration(_ field: FieldDefinition) -> Bool {
+        field.isObjC || field.isOverride && !OverrideSymbolMatcher.haveVTableEntriesOfTheirOwn(symbolNames: field.accessors.map(\.symbol.name), in: machO)
     }
 
     /// Whether the filter rules out every declaration a type's or an

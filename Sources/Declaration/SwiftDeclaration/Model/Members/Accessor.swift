@@ -28,6 +28,11 @@ extension AccessorRepresentable {
     public var hasVTableOverrideAccessor: Bool {
         accessors.contains { ($0.methodDescriptor?.isMethodOverride ?? false) || ($0.methodDescriptor?.isMethodDefaultOverride ?? false) }
     }
+    /// Whether the member may be an override and nothing proves it, see
+    /// ``Accessor/isPossibleOverride``.
+    public var isPossibleOverride: Bool {
+        !hasVTableOverrideAccessor && accessors.contains(where: \.isPossibleOverride)
+    }
     public var hasSetter: Bool { accessors.contains { $0.kind == .setter } }
     public var hasModifyAccessor: Bool { accessors.contains { $0.kind == .modifyAccessor } }
     /// SE-0507. A `borrow` accessor excludes a declared `get` and a `mutate`
@@ -52,4 +57,9 @@ public struct Accessor: Sendable {
     public let vtableOffset: Int?
     /// What ``vtableOffset`` is counted from.
     public var vtableOffsetBase: VTableOffsetBase = .metadata
+    /// Whether the accessor's implementation is that of an override and nothing
+    /// proves its member to be the one: the linker folded several onto one
+    /// address, or a strip removed a name. Neither `override` nor `final` is
+    /// known of it then. Set at index time.
+    public var isPossibleOverride: Bool = false
 }

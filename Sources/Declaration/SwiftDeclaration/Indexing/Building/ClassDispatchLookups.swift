@@ -29,6 +29,10 @@ package struct ClassDispatchLookups {
     /// Member → its vtable slot, keyed the same.
     package var vtableSlotLookup: [StructuralNodeReferenceKey: VTableSlot] = [:]
 
+    /// The members that may override one of a superclass and are not proven to
+    /// (``OverrideAttribution/possiblyOverridingMembers``), keyed the same.
+    package var possiblyOverridingMembers: Set<StructuralNodeReferenceKey> = []
+
     /// Implementation file offset → method descriptor, the fallback route for
     /// members whose node-based match failed. Only globally unique addresses
     /// are entered.
@@ -108,19 +112,27 @@ package struct ClassDispatchLookups {
         }
     }
 
-    /// The dispatch facts for one member symbol: its method descriptor and
-    /// vtable slot, node key first and the implementation offset as the
+    /// The dispatch facts for one member symbol: its method descriptor, its
+    /// vtable slot and whether it may be an override, node key first and the implementation offset as the
     /// fallback. This pairing is the join every member builder performs, and
     /// the fallback must stay second — a folded implementation address would
     /// otherwise outrank the member's own `Tq` evidence.
+    ///
+    /// `isMergedCopy` says the symbol is the merged function's (`Tm`) of a
+    /// member that has a symbol of its own, which is the one the facts are of.
     package func dispatch(
         forMemberNode node: NodeReference,
-        implementationOffset: Int
-    ) -> (methodDescriptor: MethodDescriptorWrapper?, vtableSlot: VTableSlot?) {
+        implementationOffset: Int,
+        isMergedCopy: Bool = false
+    ) -> (methodDescriptor: MethodDescriptorWrapper?, vtableSlot: VTableSlot?, isPossibleOverride: Bool) {
+        guard !isMergedCopy else {
+            return (implementationOffsetDescriptorLookup[implementationOffset], implementationOffsetVTableSlotLookup[implementationOffset], false)
+        }
         let memberKey = OverrideSymbolMatcher.memberJoinKey(for: node)
         return (
             methodDescriptorLookup[memberKey] ?? implementationOffsetDescriptorLookup[implementationOffset],
-            vtableSlotLookup[memberKey] ?? implementationOffsetVTableSlotLookup[implementationOffset]
+            vtableSlotLookup[memberKey] ?? implementationOffsetVTableSlotLookup[implementationOffset],
+            possiblyOverridingMembers.contains(memberKey)
         )
     }
 }

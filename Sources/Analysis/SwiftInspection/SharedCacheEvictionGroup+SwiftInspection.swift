@@ -13,6 +13,10 @@ extension SharedCacheEvictionGroup {
     /// with `swiftSymbolStore`.
     package static let parameterPacks = SharedCacheEvictionGroup("parameterPacks")
 
+    /// `ClassMemberSymbolIndex`: its trees are the symbol store's, so it
+    /// follows `swiftSymbolStore`.
+    package static let classMemberSymbols = SharedCacheEvictionGroup("classMemberSymbols")
+
     /// `SymbolicDemanglerCache` and `AnonymousContextNameIndex`:
     /// the memo's values are references into the interned arena, so the
     /// group follows `internedNames`.

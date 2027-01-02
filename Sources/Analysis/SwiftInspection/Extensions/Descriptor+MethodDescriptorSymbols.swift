@@ -63,7 +63,7 @@ extension MethodDescriptor {
 // (caught by `SwiftFixtureEndToEndTests.outputContainsOverrideKeyword`).
 // Override slots keep the implementation-address route, and the overridden
 // method's name only picks among the members folded onto that address
-// (`OverridingMemberAttribution`); their slot NUMBERS come from
+// (`OverrideAttribution`); their slot NUMBERS come from
 // `ParentClassVTableCache` and never depended on symbol attribution.
 
 /// The shared unwrapping behind `attributedMemberNode`.

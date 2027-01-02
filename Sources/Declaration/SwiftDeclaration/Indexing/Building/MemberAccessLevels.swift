@@ -47,7 +47,7 @@ extension AccessLevelRecovery {
             functions[index].accessLevel = accessLevel(
                 ofMember: function.node,
                 reachedThrough: [function.symbol.name],
-                isReachedThroughAnotherDeclaration: isOnlyReachedAsOverride(function.isOverride, [function.symbol.name]) || function.objcMember != nil || function.attributes.contains(.objc)
+                isReachedThroughAnotherDeclaration: isOnlyReachedAsOverride(function.isOverride || function.isPossibleOverride, [function.symbol.name]) || function.objcMember != nil || function.attributes.contains(.objc)
             )?.level
         }
     }
@@ -88,11 +88,11 @@ extension AccessLevelRecovery {
     }
 
     private func isReachedThroughAnotherDeclaration(_ member: some AccessorRepresentable, attributes: [SwiftAttribute]) -> Bool {
-        isOnlyReachedAsOverride(member.isOverride, member.accessorSymbolNames) || member.objcMember != nil || attributes.contains(.objc)
+        isOnlyReachedAsOverride(member.isOverride || member.isPossibleOverride, member.accessorSymbolNames) || member.objcMember != nil || attributes.contains(.objc)
     }
 
     private func isOnlyReachedAsOverride(_ isOverride: Bool, _ symbolNames: [String]) -> Bool {
-        isOverride && !hasVTableEntryOfItsOwn(reachedThrough: symbolNames)
+        isOverride && !haveVTableEntriesOfTheirOwn(symbolNames)
     }
 
     private func setterAccessLevel(of node: NodeReference, at level: RecoveredAccessLevel?, reachedThrough symbolNames: [String], isStoredVariable: Bool) -> RecoveredAccessLevel? {

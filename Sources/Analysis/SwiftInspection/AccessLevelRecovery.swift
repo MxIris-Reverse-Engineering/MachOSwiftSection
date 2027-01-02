@@ -270,11 +270,18 @@ extension AccessLevelRecovery {
         return isPresent(descriptorName)
     }
 
-    /// Whether a class member has a vtable entry its class added. An override
-    /// may have one where its ABI differs from the overridden method's, and
-    /// its method descriptor then tells the level that a plain override hides.
-    package func hasVTableEntryOfItsOwn(reachedThrough symbolNames: [String]) -> Bool {
-        symbolNames.contains { vtableSlotName(forSymbolNamed: Self.implementationName(ofSymbolNamed: $0)) != nil }
+    /// Whether every symbol of a class member has a vtable entry its class
+    /// added. An override may have one where its ABI or its access differs
+    /// from the overridden method's, and its method descriptor then tells the
+    /// level that a plain override hides.
+    ///
+    /// One symbol is not enough: `public internal(set) override` of a property
+    /// that could only be read adds an entry for the setter, and the getter is
+    /// still reached through the superclass. An `init` accessor, which no
+    /// vtable holds, does not count.
+    package func haveVTableEntriesOfTheirOwn(_ symbolNames: [String]) -> Bool {
+        let dispatchedNames = symbolNames.map(Self.implementationName(ofSymbolNamed:)).filter { Self.accessor(named: $0)?.letter != "i" }
+        return !dispatchedNames.isEmpty && dispatchedNames.allSatisfy(hasVTableSlot)
     }
 
     /// Whether the members of this context may be in a vtable: a class's own.

@@ -695,7 +695,7 @@ extension SwiftDeclarationPrinter {
                     }
                 }
                 let objcFacts = trackedMemberVariable.resolvedObjCMemberFacts(trustingSelectorNameEvidence: trustsSelectorNameEvidence)
-                if configuration.printExportStatus, !objcFacts.isOverride, !objcFacts.isObjC, exportVerdict(forSymbolNames: trackedMemberVariable.accessors.map(\.symbol.name)) == false {
+                if configuration.printExportStatus, !isReachedThroughAnotherDeclaration(objcFacts, isPossibleOverride: trackedMemberVariable.isPossibleOverride, symbolNames: trackedMemberVariable.accessors.map(\.symbol.name)), exportVerdict(forSymbolNames: trackedMemberVariable.accessors.map(\.symbol.name)) == false {
                     renderConfiguration.exportStatusComment()
                 }
             } else if !isGeneratedComputedProperty {
@@ -720,7 +720,7 @@ extension SwiftDeclarationPrinter {
                 // as `renderMember`: `override` accessors link through the
                 // parent's dispatch thunk, and an `@objc` accessor dispatches
                 // through objc_msgSend.
-                if !isEnum, configuration.printExportStatus, !field.accessors.isEmpty, !field.isOverride, !field.isObjC, exportVerdict(forSymbolNames: field.accessors.map(\.symbol.name)) == false {
+                if !isEnum, configuration.printExportStatus, !field.accessors.isEmpty, !isReachedThroughAnotherDeclaration(field), exportVerdict(forSymbolNames: field.accessors.map(\.symbol.name)) == false {
                     renderConfiguration.exportStatusComment()
                 }
             }

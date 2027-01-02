@@ -1032,7 +1032,7 @@ public final class SwiftDeclarationPrinter<MachO: MachOFieldLayoutRenderable>: S
                 // (verified on the fixture: `public override` and
                 // `@objc public dynamic` members both trie-miss).
                 let objcFacts = function.resolvedObjCMemberFacts(trustingSelectorNameEvidence: trustsSelectorNameEvidence)
-                if printExportStatus, !objcFacts.isOverride, !objcFacts.isObjC {
+                if printExportStatus, !isReachedThroughAnotherDeclaration(objcFacts, isPossibleOverride: function.isPossibleOverride, symbolNames: [function.symbol.name]) {
                     ExportStatusComment(isExported: exportVerdict(forSymbolNames: [function.symbol.name]), marksStructure: marksCommentStructure)
                 }
                 for accessLevelComment in accessLevelComments(for: function.accessLevel) {
@@ -1073,7 +1073,7 @@ public final class SwiftDeclarationPrinter<MachO: MachOFieldLayoutRenderable>: S
                     }
                 }
                 let objcFacts = variable.resolvedObjCMemberFacts(trustingSelectorNameEvidence: trustsSelectorNameEvidence)
-                if printExportStatus, !objcFacts.isOverride, !objcFacts.isObjC {
+                if printExportStatus, !isReachedThroughAnotherDeclaration(objcFacts, isPossibleOverride: variable.isPossibleOverride, symbolNames: variable.accessors.map(\.symbol.name)) {
                     ExportStatusComment(isExported: exportVerdict(forSymbolNames: variable.accessors.map(\.symbol.name)), marksStructure: marksCommentStructure)
                 }
                 // The accessor block prints the bare `init` of a SE-0400 init
@@ -1114,7 +1114,7 @@ public final class SwiftDeclarationPrinter<MachO: MachOFieldLayoutRenderable>: S
                     }
                 }
                 let objcFacts = `subscript`.resolvedObjCMemberFacts(trustingSelectorNameEvidence: trustsSelectorNameEvidence)
-                if printExportStatus, !objcFacts.isOverride, !objcFacts.isObjC {
+                if printExportStatus, !isReachedThroughAnotherDeclaration(objcFacts, isPossibleOverride: `subscript`.isPossibleOverride, symbolNames: `subscript`.accessors.map(\.symbol.name)) {
                     ExportStatusComment(isExported: exportVerdict(forSymbolNames: `subscript`.accessors.map(\.symbol.name)), marksStructure: marksCommentStructure)
                 }
                 for accessLevelComment in accessLevelComments(for: `subscript`.accessLevel, setter: `subscript`.setterAccessLevel) {

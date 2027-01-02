@@ -84,7 +84,8 @@ extension TypeDefinition {
             }
         }
         var parentVTableCache = ParentClassVTableCache()
-        var overridingMemberAttribution = OverridingMemberAttribution(ofClassNamed: typeNode, membersWithOwnVTableEntry: claimedMembers)
+        let overrideAttribution = OverrideAttribution(of: classWrapper, named: typeNode, in: machO)
+        lookups.possiblyOverridingMembers = overrideAttribution.possiblyOverridingMembers
 
         // Override slots keep the implementation-address route: the join below
         // is against THIS class's member symbols, which a parent-shaped node
@@ -92,22 +93,24 @@ extension TypeDefinition {
         // `Descriptor+MethodDescriptorSymbols.swift`.
         //
         // That a member overrides outranks the vtable entry of its own it may
-        // have as well: a class adds one for some overrides whose ABI differs.
-        for descriptor in classWrapper.methodOverrideDescriptors {
-            guard let overridingMember = overridingMemberAttribution.overridingMember(for: descriptor, in: machO) else { continue }
-            lookups.methodDescriptorLookup[overridingMember.joinKey] = .methodOverride(descriptor)
-
-            // The slot is another matter. A member entered through a thunk is
-            // called through the thunk only by who knows the superclass alone;
-            // the slot it is entered through directly is the member's own.
-            if overridingMember.isEnteredThroughThunk, lookups.vtableSlotLookup[overridingMember.joinKey] != nil { continue }
-            if let vtableSlot = try? parentVTableCache.slot(for: descriptor, in: machO.context) {
-                lookups.vtableSlotLookup[overridingMember.joinKey] = vtableSlot
-            }
+        // have as well.
+        for (overridingMember, descriptorIndex) in overrideAttribution.descriptorIndicesByOverridingMember {
+            lookups.methodDescriptorLookup[overridingMember] = .methodOverride(classWrapper.methodOverrideDescriptors[descriptorIndex])
         }
-        for descriptor in classWrapper.methodDefaultOverrideDescriptors {
-            guard let overridingMember = overridingMemberAttribution.overridingMember(for: descriptor, in: machO) else { continue }
-            lookups.methodDescriptorLookup[overridingMember.joinKey] = .methodDefaultOverride(descriptor)
+        // The slot is another matter: the entry a class added is the one the
+        // member is called through, then one it fills directly — the nearest
+        // superclass's, which comes last — and only then one that leads to it
+        // through a thunk.
+        var directlyFilledMembers: Set<StructuralNodeReferenceKey> = []
+        for (descriptor, match) in zip(classWrapper.methodOverrideDescriptors, overrideAttribution.matches) {
+            guard let match, !claimedMembers.contains(match.joinKey),
+                  !(match.isEnteredThroughThunk && directlyFilledMembers.contains(match.joinKey)),
+                  let vtableSlot = try? parentVTableCache.slot(for: descriptor, in: machO.context)
+            else { continue }
+            lookups.vtableSlotLookup[match.joinKey] = vtableSlot
+            if !match.isEnteredThroughThunk {
+                directlyFilledMembers.insert(match.joinKey)
+            }
         }
         return lookups
     }

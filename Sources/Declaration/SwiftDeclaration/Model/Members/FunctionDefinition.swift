@@ -20,6 +20,11 @@ public struct FunctionDefinition: Sendable {
     public let vtableOffset: Int?
     /// What ``vtableOffset`` is counted from.
     public var vtableOffsetBase: VTableOffsetBase = .metadata
+    /// Whether the member's implementation is that of an override and nothing
+    /// proves the member to be the one: the linker folded several onto one
+    /// address, or a strip removed a name. Neither `override` nor `final` is
+    /// known of it then. Set at index time.
+    public var isPossibleOverride: Bool = false
     public var attributes: [SwiftAttribute] = []
 
     // `||`, not a `??` chain: `??` is right-associative, so
