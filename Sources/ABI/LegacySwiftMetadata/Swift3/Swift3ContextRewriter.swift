@@ -288,7 +288,7 @@ final class Swift3ContextRewriter {
             }
             return
         }
-        let recordSize = RecordFields<TypeMetadataRecord.Layout>.size
+        let recordSize = TypeMetadataRecord.layoutSize
         let kindMask: UInt32 = 0b11
         let listAddress = try image.allocate(addresses.count * recordSize)
         for (index, newAddress) in addresses.enumerated() {

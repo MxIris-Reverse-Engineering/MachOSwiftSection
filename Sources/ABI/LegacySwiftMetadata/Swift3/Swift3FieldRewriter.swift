@@ -287,9 +287,9 @@ final class Swift3FieldRewriter {
     // MARK: - The other sections
 
     private func respellBuiltinTypes() throws {
-        for address in try image.recordAddresses(inSection: Self.builtinTypeSection, stride: RecordFields<BuiltinTypeDescriptor.Layout>.size) {
-            let fields = RecordFields<BuiltinTypeDescriptor.Layout>(at: address)
-            try respellName(at: fields.address(of: \.typeName), section: Self.builtinTypeSection, recordAddress: address, role: "the type's name")
+        for address in try image.recordAddresses(inSection: Self.builtinTypeSection, stride: BuiltinTypeDescriptor.layoutSize) {
+            let descriptor: BuiltinTypeDescriptor = try image.record(at: address)
+            try respellName(at: descriptor.address(of: \.typeName), section: Self.builtinTypeSection, recordAddress: address, role: "the type's name")
         }
     }
 
@@ -301,37 +301,24 @@ final class Swift3FieldRewriter {
         let sectionEnd = section.address + section.size
         var position = section.address
         while position < sectionEnd {
-            let fields = RecordFields<CaptureDescriptor.Layout>(at: position)
-            guard let counts = nameCounts(ofCaptureAt: fields, sectionEnd: sectionEnd) else {
+            guard let capture: CaptureDescriptor = image.record(at: position, sectionEnd: sectionEnd) else {
                 skippedRecords.append(section: Self.captureSection, address: position, reason: "it is larger than the section has room for, and whatever is behind it cannot be found")
                 if let size = Int(exactly: position - section.address) {
                     try image.moveSection(Self.captureSection, to: section.address, size: size)
                 }
                 return
             }
-            var captureType = RecordFields<CaptureTypeRecord.Layout>(at: fields.end)
-            for _ in 0 ..< counts.captureTypes {
+            let metadataSourcesAddress = UInt64(capture.metadataSourceRecordsOffset)
+            for address in stride(from: capture.end, to: metadataSourcesAddress, by: CaptureTypeRecord.layoutSize) {
+                let captureType: CaptureTypeRecord = try image.record(at: address)
                 try respellName(at: captureType.address(of: \.mangledTypeName), section: Self.captureSection, recordAddress: position, role: "the type of a captured value")
-                captureType = RecordFields(at: captureType.end)
             }
             // Its other string is an expression, not a mangled name.
-            var metadataSource = RecordFields<MetadataSourceRecord.Layout>(at: captureType.address)
-            for _ in 0 ..< counts.metadataSources {
+            for address in stride(from: metadataSourcesAddress, to: capture.actualEnd, by: MetadataSourceRecord.layoutSize) {
+                let metadataSource: MetadataSourceRecord = try image.record(at: address)
                 try respellName(at: metadataSource.address(of: \.mangledTypeName), section: Self.captureSection, recordAddress: position, role: "the type of a metadata source")
-                metadataSource = RecordFields(at: metadataSource.end)
             }
-            position = metadataSource.address
+            position = capture.actualEnd
         }
-    }
-
-    /// How many captured types and metadata sources the record says it has, or
-    /// `nil` when the section has no room for as many.
-    private func nameCounts(ofCaptureAt fields: RecordFields<CaptureDescriptor.Layout>, sectionEnd: UInt64) -> (captureTypes: UInt32, metadataSources: UInt32)? {
-        guard fields.end <= sectionEnd,
-              let captureTypeCount = try? image.uint32(at: fields.address(of: \.numberOfCaptureTypes)),
-              let metadataSourceCount = try? image.uint32(at: fields.address(of: \.numberOfMetadataSources))
-        else { return nil }
-        let size = UInt64(captureTypeCount) * UInt64(RecordFields<CaptureTypeRecord.Layout>.size) + UInt64(metadataSourceCount) * UInt64(RecordFields<MetadataSourceRecord.Layout>.size)
-        return size <= sectionEnd - fields.end ? (captureTypeCount, metadataSourceCount) : nil
     }
 }

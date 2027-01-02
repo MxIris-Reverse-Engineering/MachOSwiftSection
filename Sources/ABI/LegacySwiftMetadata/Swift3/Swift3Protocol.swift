@@ -1,54 +1,7 @@
 @_spi(Internals) import Demangling
 import MachOBase
+import MachOKit
 import MachOSwiftSection
-import SwiftStdlibToolbox
-
-enum Swift3Layout {
-    /// A protocol, in the shape of an Objective-C one. Of its requirements it
-    /// says nothing.
-    struct ProtocolDescriptor {
-        let isa: UInt64
-        /// The mangled name of the type any value conforming to the protocol
-        /// has, `_T07Drawing9Container_pD`, prefix included.
-        let mangledName: UInt64
-        /// The number of inherited protocols and a pointer to each.
-        let inheritedProtocols: UInt64
-        let requiredInstanceMethods: UInt64
-        let requiredClassMethods: UInt64
-        let optionalInstanceMethods: UInt64
-        let optionalClassMethods: UInt64
-        let instanceProperties: UInt64
-        /// Always 72.
-        let size: UInt32
-        /// `ProtocolDescriptorFlags`, but for ``Swift3SpecialProtocolFlags``.
-        let flags: UInt32
-        /// What a resilient protocol has of its witness table, and no protocol
-        /// of the time is one.
-        let minimumWitnessTableSizeInWords: UInt16
-        let defaultWitnessTableSizeInWords: UInt16
-        let reserved: UInt32
-    }
-}
-
-/// The one part of a protocol's flags that has changed since: Swift 3 had a
-/// number for `AnyObject` too, in front of the one for `Error`.
-struct Swift3SpecialProtocolFlags {
-    let rawValue: UInt32
-
-    init(rawValue: UInt32) {
-        self.rawValue = rawValue
-    }
-
-    @BitField(bits: 6..<10)
-    private var specialProtocolNumber: UInt8
-
-    func isErrorProtocol(in grammar: Swift3Mangling.Grammar) -> Bool {
-        switch grammar {
-        case .swift3: specialProtocolNumber == 2
-        case .swift4: specialProtocolNumber == 1
-        }
-    }
-}
 
 /// Where a conformance or a protocol refers to a protocol.
 enum Swift3ProtocolReference {
@@ -101,15 +54,12 @@ struct Swift3Protocol {
     /// the answer is `nil` then, as it is for an `@objc` protocol written in
     /// Swift. Swift 5 has no descriptor of either.
     init?(at address: UInt64, in image: LegacyImage, mangling: Swift3Mangling) throws {
-        let fields = RecordFields<Swift3Layout.ProtocolDescriptor>(at: address)
-        let rawFlags = try image.uint32(at: fields.address(of: \.flags))
-        let flags = ProtocolDescriptorFlags(rawValue: rawFlags)
-        guard flags.isSwift, flags.dispatchStrategy != .objc else { return nil }
+        guard let descriptor = try Swift3ProtocolDescriptor.swiftProtocol(at: address, in: image.context) else { return nil }
         self.address = address
-        isResilient = flags.isResilient
-        isErrorProtocol = Swift3SpecialProtocolFlags(rawValue: rawFlags).isErrorProtocol(in: mangling.grammar)
+        isResilient = descriptor.flags.isResilient
+        isErrorProtocol = descriptor.isErrorProtocol(in: mangling.grammar)
 
-        guard case .address(let mangledNameAddress) = try image.pointerSlot(at: fields.address(of: \.mangledName)) else {
+        guard let mangledNameAddress = try descriptor.mangledNameAddress(in: image.context) else {
             throw UnreadableRecordError(reason: "the protocol at \(address.hexadecimalDescription) has no name")
         }
         let mangledName = try image.string(at: mangledNameAddress)
@@ -118,27 +68,20 @@ struct Swift3Protocol {
         }
         declaration = try Swift3Declaration(protocolNode)
 
-        guard case .address(let listAddress) = try image.pointerSlot(at: fields.address(of: \.inheritedProtocols)) else {
-            isClassConstrained = flags.classConstraint == .class
-            inheritedProtocolSlots = []
-            return
-        }
-        let pointerSize = MemoryLayout<UInt64>.size
-        guard let inheritedProtocolCount = try Int(exactly: image.uint64(at: listAddress)) else {
-            throw image.outOfBounds(listAddress)
-        }
-        let slots = try Array(image.recordAddresses(at: listAddress + UInt64(pointerSize), count: inheritedProtocolCount, stride: pointerSize))
+        let slots = try descriptor.inheritedProtocolSlots(in: image.context)
         inheritedProtocolSlots = slots.filter { !Self.isAnyObject(inSlotAt: $0, in: image) }
-        isClassConstrained = flags.classConstraint == .class || inheritedProtocolSlots.count < slots.count
+        isClassConstrained = descriptor.flags.classConstraint == .class || inheritedProtocolSlots.count < slots.count
     }
 
     /// Whether the slot leads to `AnyObject`. That was an `@objc` protocol of
     /// Swift 3, which every image naming it has a record of, and to refine it is
     /// to be constrained to classes now.
     private static func isAnyObject(inSlotAt slot: UInt64, in image: LegacyImage) -> Bool {
-        guard case .record(let address, _) = try? Swift3ProtocolReference(inSlotAt: slot, in: image) else { return false }
-        let fields = RecordFields<Swift3Layout.ProtocolDescriptor>(at: address)
-        guard case .address(let nameAddress) = try? image.pointerSlot(at: fields.address(of: \.mangledName)) else { return false }
+        // Any protocol at all may be there, and each begins with this.
+        guard case .record(let address, _) = try? Swift3ProtocolReference(inSlotAt: slot, in: image),
+              let protocolPrefix: ObjCProtocolPrefix = try? image.record(at: address),
+              case .address(let nameAddress) = try? image.pointerSlot(at: protocolPrefix.address(of: \.name))
+        else { return false }
         return (try? image.string(at: nameAddress)) == "_TtPs9AnyObject_"
     }
 

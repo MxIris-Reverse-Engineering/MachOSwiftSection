@@ -49,6 +49,33 @@ extension LocatableLayoutWrapper {
     }
 }
 
+extension LegacyImage {
+    /// The record at `address` of a section whose records tell their own sizes,
+    /// or `nil` when it and all that belongs to it are not in front of
+    /// `sectionEnd`.
+    func record<Descriptor: TopLevelDescriptor>(at address: UInt64, sectionEnd: UInt64) -> Descriptor? {
+        guard let descriptor: Descriptor = try? record(at: address),
+              address < sectionEnd, UInt64(descriptor.actualSize) <= sectionEnd - address
+        else { return nil }
+        return descriptor
+    }
+}
+
+extension TopLevelDescriptor {
+    /// Where what belongs to the record ends, the records behind it included.
+    var actualEnd: UInt64 {
+        address + UInt64(actualSize)
+    }
+}
+
+extension AssociatedTypeDescriptor {
+    /// Whether the records behind it are as large as every compiler has written
+    /// them. Without any, the number does not matter.
+    var hasKnownRecordSize: Bool {
+        layout.numAssociatedTypes == 0 || Int(layout.associatedTypeRecordSize) == AssociatedTypeRecord.layoutSize
+    }
+}
+
 extension LegacyImageContext {
     /// Where the reference `pointer`, read from `address`, leads, or `nil` when
     /// it is null. An indirect one leads to its pointer slot.

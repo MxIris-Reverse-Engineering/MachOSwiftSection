@@ -236,11 +236,11 @@ final class Swift4_2ReflectionRecords {
 
     private func readAssociatedTypes() throws {
         try readRecords(of: Self.associatedTypeSection, losing: .associatedTypeWitnesses) { (descriptor: AssociatedTypeDescriptor) in
-            descriptor.numAssociatedTypes == 0 || Int(descriptor.associatedTypeRecordSize) == AssociatedTypeRecord.layoutSize
-        } addingNames: { descriptor, end in
+            descriptor.hasKnownRecordSize
+        } addingNames: { descriptor in
             addNameReference(\.conformingTypeName, of: descriptor, section: Self.associatedTypeSection, role: "the conforming type's name", losing: .associatedTypeWitnesses)
             addNameReference(\.protocolTypeName, of: descriptor, section: Self.associatedTypeSection, role: "the protocol's name", losing: .associatedTypeWitnesses)
-            for address in stride(from: descriptor.end, to: end, by: AssociatedTypeRecord.layoutSize) {
+            for address in stride(from: descriptor.end, to: descriptor.actualEnd, by: AssociatedTypeRecord.layoutSize) {
                 let associatedType: AssociatedTypeRecord = try image.record(at: address)
                 addNameReference(\.substitutedTypeName, of: associatedType, section: Self.associatedTypeSection, role: "the associated type", losing: .associatedTypeWitnesses)
             }
@@ -255,14 +255,14 @@ final class Swift4_2ReflectionRecords {
     }
 
     private func readCaptures() throws {
-        try readRecords(of: Self.captureSection) { (descriptor: CaptureDescriptor, end: UInt64) in
+        try readRecords(of: Self.captureSection) { (descriptor: CaptureDescriptor) in
             let metadataSourcesAddress = UInt64(descriptor.metadataSourceRecordsOffset)
             for address in stride(from: descriptor.end, to: metadataSourcesAddress, by: CaptureTypeRecord.layoutSize) {
                 let captureType: CaptureTypeRecord = try image.record(at: address)
                 addNameReference(\.mangledTypeName, of: captureType, section: Self.captureSection, recordAddress: descriptor.address, role: "the type of a captured value")
             }
             // Its other string is an expression, not a mangled name.
-            for address in stride(from: metadataSourcesAddress, to: end, by: MetadataSourceRecord.layoutSize) {
+            for address in stride(from: metadataSourcesAddress, to: descriptor.actualEnd, by: MetadataSourceRecord.layoutSize) {
                 let metadataSource: MetadataSourceRecord = try image.record(at: address)
                 addNameReference(\.mangledTypeName, of: metadataSource, section: Self.captureSection, recordAddress: descriptor.address, role: "the type of a metadata source")
             }
@@ -278,21 +278,20 @@ final class Swift4_2ReflectionRecords {
         of sectionName: String,
         losing lostFacts: UnrecordedSwiftFacts = [],
         isIntact: (Descriptor) -> Bool = { _ in true },
-        addingNames addNames: (_ descriptor: Descriptor, _ end: UInt64) throws -> Void
+        addingNames addNames: (Descriptor) throws -> Void
     ) throws {
         guard let section = try self.section(named: sectionName) else { return }
         let sectionEnd = section.address + section.size
         var position = section.address
         while position < sectionEnd {
-            guard let descriptor: Descriptor = try? image.record(at: position), isIntact(descriptor), UInt64(descriptor.actualSize) <= sectionEnd - position else {
+            guard let descriptor: Descriptor = image.record(at: position, sectionEnd: sectionEnd), isIntact(descriptor) else {
                 skippedRecords.append(section: sectionName, address: position, reason: "it is larger than the section has room for, and whatever is behind it cannot be found")
                 unrecordedFacts.formUnion(lostFacts)
                 try truncate(section, at: position)
                 return
             }
-            let end = position + UInt64(descriptor.actualSize)
-            try addNames(descriptor, end)
-            position = end
+            try addNames(descriptor)
+            position = descriptor.actualEnd
         }
     }
 
