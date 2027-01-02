@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Draft - LegacySwiftMetadata 的读取端改成 Swift 5 层的写法</title>
+<style id="proposal-page-style">
+/* Evolution proposal page, shared style (style A, "Apple documentation").
+   The source is ProposalPage.css next to the proposals. Pages do not link it: Quick Look
+   previews run sandboxed and read only the previewed file, so each page carries a copy in
+   <style id="proposal-page-style">, written by sync_proposal_styles.py (evolution skill).
+   Edit ProposalPage.css, then run the script; never edit the copy inside a page.
+   Page-specific rules go in a separate <style> block in the page, never here. */
+:root {
+  --background: #ffffff; --foreground: #1d1d1f; --secondary: #6e6e73; --separator: #d2d2d7;
+  --panel: #f5f5f7; --code-background: #f2f2f4; --accent: #0071e3;
+  --added: #1f8a4c; --added-fill: #e3f5ea;
+  --changed: #b26a00; --changed-fill: #fdf0db;
+  --removed: #c62828; --removed-fill: #fbe4e4;
+  --moved: #0066cc; --moved-fill: #e5f0fc;
+  --kept: #6e6e73; --kept-fill: #ececef;
+  --token-keyword: #ad3da4; --token-type: #3900a0; --token-string: #c41a16; --token-number: #1c00cf;
+  --token-comment: #707f8c; --token-macro: #643820;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #1c1c1e; --foreground: #f2f2f7; --secondary: #a1a1a6; --separator: #3a3a3c;
+    --panel: #2c2c2e; --code-background: #2a2a2d; --accent: #4ea1ff;
+    --added: #4cd281; --added-fill: #183826;
+    --changed: #ffb340; --changed-fill: #3d2c10;
+    --removed: #ff6b6b; --removed-fill: #3d1a1a;
+    --moved: #5aa9ff; --moved-fill: #142b45;
+    --kept: #b0b0b5; --kept-fill: #333336;
+    --token-keyword: #fc5fa3; --token-type: #d0a8ff; --token-string: #fc6a5d; --token-number: #d0bf69;
+    --token-comment: #7f8c98; --token-macro: #fd8f3f;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--background); color: var(--foreground);
+  font: 15px/1.65 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased; }
+.page { max-width: 1080px; margin: 0 auto; padding: 28px 24px 72px; }
+.svg-definitions { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* Header */
+.eyebrow { margin: 0 0 6px; font-size: 13px; color: var(--secondary); }
+.crumb + .crumb::before { content: " / "; }
+h1 { font-size: 28px; line-height: 1.3; letter-spacing: -0.01em; margin: 0 0 12px; }
+h1 code { font-size: 0.8em; }
+.proposal-number { color: var(--secondary); margin-right: 4px; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 0; font-size: 13px; color: var(--secondary); }
+.meta div { display: flex; gap: 6px; align-items: baseline; }
+.meta dd { margin: 0; color: var(--foreground); }
+.meta dd code { font-size: 12px; }
+.status { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.status-accepted { color: var(--moved); background: var(--moved-fill); }
+.status-in-progress { color: var(--changed); background: var(--changed-fill); }
+.status-implemented { color: var(--added); background: var(--added-fill); }
+.status-rejected, .status-withdrawn { color: var(--removed); background: var(--removed-fill); }
+
+/* Table of contents */
+.toc { margin: 22px 0 8px; padding: 8px 10px; background: var(--panel); border-radius: 12px; }
+.toc ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 4px; }
+.toc li { margin: 0; }
+.toc a { display: inline-block; padding: 3px 11px; border-radius: 999px; color: var(--accent); text-decoration: none; font-size: 14px; }
+.toc a:hover { background: var(--background); }
+
+/* Text */
+section { scroll-margin-top: 16px; }
+h2 { font-size: 21px; margin: 40px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--separator); }
+h3 { font-size: 16px; margin: 22px 0 8px; }
+h4 { font-size: 15px; margin: 18px 0 6px; }
+p { margin: 10px 0; }
+a { color: var(--accent); }
+ul, ol { padding-left: 22px; }
+li { margin: 4px 0; }
+blockquote { margin: 12px 0; padding: 2px 14px; border-left: 3px solid var(--separator); color: var(--secondary); }
+hr { border: none; border-top: 1px solid var(--separator); margin: 24px 0; }
+
+/* Code */
+code { font: 0.86em/1.4 ui-monospace, "SF Mono", Menlo, monospace; background: var(--code-background); padding: 1px 5px; border-radius: 5px; }
+pre { background: var(--code-background); border-radius: 10px; padding: 14px 16px; overflow-x: auto; -webkit-overflow-scrolling: touch; font: 12.5px/1.6 ui-monospace, "SF Mono", Menlo, monospace; }
+pre code { font: inherit; background: none; padding: 0; border-radius: 0; }
+.token-keyword { color: var(--token-keyword); font-weight: 600; }
+.token-type { color: var(--token-type); }
+.token-string { color: var(--token-string); }
+.token-number { color: var(--token-number); }
+.token-comment { color: var(--token-comment); }
+.token-macro { color: var(--token-macro); }
+
+/* Callouts */
+.callout { background: var(--panel); border-left: 4px solid var(--accent); border-radius: 10px; padding: 12px 16px; margin: 14px 0; }
+.callout-note { border-left-color: var(--secondary); }
+.callout-warning { border-left-color: var(--changed); }
+.callout-title { margin: 0 0 6px; font-weight: 600; }
+.callout > :last-child { margin-bottom: 0; }
+.callout ol, .callout ul { margin: 6px 0 0; }
+
+/* Diagrams */
+.legend { list-style: none; padding: 0; margin: 8px 0 12px; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--secondary); }
+.legend li { margin: 0; }
+.swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid; vertical-align: -2px; margin-right: 6px; }
+.swatch-added { background: var(--added-fill); border-color: var(--added); }
+.swatch-changed { background: var(--changed-fill); border-color: var(--changed); }
+.swatch-removed { background: var(--removed-fill); border-color: var(--removed); border-style: dashed; }
+.swatch-moved { background: var(--moved-fill); border-color: var(--moved); }
+.swatch-kept { background: var(--kept-fill); border-color: var(--kept); }
+.figure { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 12px; margin: 12px 0; }
+.figure svg { display: block; width: 100%; min-width: 760px; height: auto; }
+.figure-narrow svg { min-width: 0; max-width: 640px; margin: 0 auto; }
+.figure-caption { font-size: 13px; color: var(--secondary); margin-top: 8px; }
+svg text { font: 12px ui-monospace, "SF Mono", Menlo, monospace; fill: var(--foreground); }
+svg .group-label { font-size: 13px; font-weight: 700; }
+svg .caption { font-size: 10.5px; fill: var(--secondary); }
+svg .strike { text-decoration: line-through; }
+svg .group { fill: none; stroke: var(--separator); stroke-width: 1.5; stroke-dasharray: 5 4; }
+svg .box-added { fill: var(--added-fill); stroke: var(--added); stroke-width: 1.5; }
+svg .box-changed { fill: var(--changed-fill); stroke: var(--changed); stroke-width: 1.5; }
+svg .box-removed { fill: var(--removed-fill); stroke: var(--removed); stroke-width: 1.5; stroke-dasharray: 4 3; }
+svg .box-moved { fill: var(--moved-fill); stroke: var(--moved); stroke-width: 1.5; }
+svg .box-kept { fill: var(--kept-fill); stroke: var(--kept); stroke-width: 1.2; }
+svg .arrow { fill: none; stroke: var(--secondary); stroke-width: 1.4; marker-end: url(#arrowhead); }
+svg .arrow-weak { stroke-dasharray: 4 3; }
+svg .arrow-removed { stroke: var(--removed); stroke-dasharray: 4 3; }
+svg .arrowhead { fill: var(--secondary); }
+
+/* Hierarchy trees: nested ul/li drawn with connector lines; never a text tree in a pre */
+.tree { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--separator); border-radius: 12px; padding: 10px 14px; margin: 12px 0;
+  font: 12.5px/1.5 ui-monospace, "SF Mono", Menlo, monospace; }
+.tree ul { list-style: none; margin: 0; padding: 0; }
+.tree li { position: relative; margin: 0; padding: 3px 0; }
+.tree li li { padding-left: 24px; }
+.tree li li::before { content: ""; position: absolute; left: 8px; top: 0; bottom: 0; border-left: 1px solid var(--kept); }
+.tree li li:last-child::before { bottom: auto; height: 15px; }
+.tree li li::after { content: ""; position: absolute; left: 8px; top: 15px; width: 12px; border-top: 1px solid var(--kept); }
+.tree .node { display: inline-block; white-space: nowrap; padding: 1px 8px; border-radius: 6px; border: 1.2px solid var(--kept); background: var(--kept-fill); }
+.tree .node-added { border: 1.5px solid var(--added); background: var(--added-fill); }
+.tree .node-changed { border: 1.5px solid var(--changed); background: var(--changed-fill); }
+.tree .node-removed { border: 1.5px dashed var(--removed); background: var(--removed-fill); text-decoration: line-through; }
+.tree .node-moved { border: 1.5px solid var(--moved); background: var(--moved-fill); }
+.tree .type { color: var(--secondary); }
+.tree .note { margin-left: 10px; font-size: 11.5px; color: var(--secondary); overflow-wrap: anywhere; }
+
+/* Tables */
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 10px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { border: 1px solid var(--separator); padding: 7px 9px; text-align: left; vertical-align: top; }
+th { background: var(--panel); font-weight: 600; }
+.numeric { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tag { display: inline-block; white-space: nowrap; padding: 0 7px; border-radius: 5px; font-size: 12px; font-weight: 600; color: var(--kept); background: var(--kept-fill); }
+.tag-added { color: var(--added); background: var(--added-fill); }
+.tag-changed { color: var(--changed); background: var(--changed-fill); }
+.tag-removed { color: var(--removed); background: var(--removed-fill); }
+.tag-moved { color: var(--moved); background: var(--moved-fill); }
+
+/* Collapsible sections */
+details { border: 1px solid var(--separator); border-radius: 12px; margin: 12px 0; overflow: hidden; }
+summary { cursor: pointer; list-style: none; padding: 11px 16px; font-weight: 600; background: var(--panel); }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: "›"; display: inline-block; width: 1em; color: var(--secondary); -webkit-transition: -webkit-transform 0.15s; transition: transform 0.15s; }
+details[open] > summary::before { -webkit-transform: rotate(90deg); transform: rotate(90deg); }
+details[open] > summary { border-bottom: 1px solid var(--separator); }
+.details-body { padding: 4px 16px 12px; }
+
+@media (max-width: 640px) {
+  .page { padding: 20px 16px 56px; }
+  h1 { font-size: 23px; }
+}
+</style>
+</head>
+<body>
+<svg class="svg-definitions" aria-hidden="true" focusable="false">
+  <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="arrowhead" d="M 0 0 L 10 5 L 0 10 z"/></marker></defs>
+</svg>
+<div class="page">
+
+<header class="doc-header">
+  <p class="eyebrow"><span class="crumb">MachOSwiftSection</span><span class="crumb">Evolutions</span><span class="crumb">Draft</span></p>
+  <h1><span class="proposal-number">Draft</span> LegacySwiftMetadata 的读取端改成 Swift 5 层的写法</h1>
+  <dl class="meta">
+    <div><dt>状态</dt><dd><span class="status status-accepted">Accepted</span></dd></div>
+    <div><dt>最后更新</dt><dd>2027-01-02</dd></div>
+    <div><dt>项目类型</dt><dd>库</dd></div>
+    <div><dt>原文</dt><dd><code>draft-legacy-reader-record-wrappers.md</code></dd></div>
+  </dl>
+</header>
+
+<nav class="toc" aria-label="目录">
+  <ol>
+    <li><a href="#summary">摘要</a></li>
+    <li><a href="#motivation">动机</a></li>
+    <li><a href="#architecture">架构图</a></li>
+    <li><a href="#proposal">提议方案</a></li>
+    <li><a href="#map">改动地图</a></li>
+    <li><a href="#steps">落地步骤</a></li>
+    <li><a href="#design">详细设计</a></li>
+    <li><a href="#research">调研</a></li>
+    <li><a href="#impact">影响</a></li>
+    <li><a href="#results">实测结果</a></li>
+    <li><a href="#follow-ups">后续项</a></li>
+    <li><a href="#log">决策日志</a></li>
+  </ol>
+</nav>
+
+<main class="content">
+
+<section id="summary">
+  <h2>摘要</h2>
+  <p><code>LegacySwiftMetadata</code> 负责把 Swift 3.0–4.2 编译的旧文件转写成 5.x 布局。它读旧记录时，是拿一个只含整数的结构体算出每个字段的地址，再逐个把整数读出来，和读 5.x 元数据的 <code>MachOSwiftSection</code> 写法完全不同。本案把读取端改成后者的写法：每种旧记录一个类型，字段带类型，怎么解释一个引用由记录自己的方法回答。使用者看不到任何变化，转写出的文件逐字节不变；改的是维护者读到和要写的代码。</p>
+</section>
+
+<section id="motivation">
+  <h2>动机</h2>
+  <p>同一件事在两个相邻模块里有两种写法，旧的那种更难读，也更容易写错。</p>
+<ul>
+<li><strong>布局不说明字段是什么。</strong> <code>Swift4_2Layouts.swift</code> 与 <code>Swift3Layouts.swift</code> 里，引用一律是 <code>Int32</code>，标志位一律是 <code>UInt32</code>，指向什么、有没有间接位、标志位是哪个类型，都只写在注释里。例如 <code>ProtocolConformanceDescriptor</code> 的四个字段是三个 <code>Int32</code> 加一个 <code>UInt32</code>，5.x 的同名记录则写成 <code>RelativeIndirectablePointer&lt;…&gt;</code>、<code>ProtocolConformanceFlags</code>。</li>
+<li><strong>每读一个字段要写三样东西。</strong> 读的人先构造 <code>RecordFields</code>，再用 key path 取地址，再选对读法：<code>Swift4_2ConformanceFlags(rawValue: try image.uint32(at: fields.address(of: \.flags)))</code>。字段是 16 位还是 32 位、引用有没有标志位，由调用处自己记住；读错宽度能编译通过，也不会报错。<code>Emission/</code> 之外有 109 处这样的用法。</li>
+<li><strong>解释引用的代码散在模型、列表与转写器里。</strong> 遵循的类型引用在 <code>Swift4_2Conformance.swift:81</code> 解释，约束的内容在 <code>Swift4_2ContextGraph.swift:149</code> 与 <code>Swift4_2ContextRewriter.swift:268</code> 各解释一次，协议记录的名字在 <code>Swift3Protocol.swift:114</code> 与 <code>:150</code> 各读一次。</li>
+<li><strong>加一代布局时要照抄这种写法。</strong> 实现说明的「加一代布局」一节现在让人照 <code>Swift4_2Layouts.swift</code> 写整数结构体。Swift 4.1 已经认得出、还没有转写器，趁它没写先把样板换掉，成本最低。</li>
+</ul>
+</section>
+
+<section id="architecture">
+  <h2>架构图</h2>
+  <ul class="legend">
+<li><i class="swatch swatch-added"></i>新增</li>
+<li><i class="swatch swatch-changed"></i>修改</li>
+<li><i class="swatch swatch-removed"></i>删除</li>
+<li><i class="swatch swatch-kept"></i>不变</li>
+</ul>
+  <div class="figure">
+  <svg viewBox="0 0 1000 468" role="img" aria-label="What changes in LegacySwiftMetadata">
+<rect class="group" x="10" y="10" width="480" height="356" rx="10"/><text class="group-label" x="22" y="30">LegacySwiftMetadata/Image/</text>
+<rect class="box-kept" x="30" y="44" width="440" height="46" rx="6"/><text x="42" y="63">LegacyImage</text><text class="caption" x="42" y="80">checked reads, a limit on reads, writes</text>
+<rect class="box-added" x="30" y="100" width="440" height="46" rx="6"/><text x="42" y="119">LegacyImageContext : ReadingContext</text><text class="caption" x="42" y="136">the same reads, for records</text>
+<rect class="box-added" x="30" y="156" width="440" height="46" rx="6"/><text x="42" y="175">LocatableLayoutWrapper+LegacyImage</text><text class="caption" x="42" y="192">address, end, targetAddress(of:in:)</text>
+<rect class="box-changed" x="30" y="212" width="440" height="46" rx="6"/><text x="42" y="231">LegacyImage+ClassMetadata, RecordedFieldDescriptor</text><text class="caption" x="42" y="248">the kind first, then the whole record</text>
+<rect class="box-changed" x="30" y="268" width="440" height="46" rx="6"/><text x="42" y="287">RecordFields</text><text class="caption" x="42" y="304">for writing only</text>
+<text class="caption" x="30" y="342">an address is an unslid virtual address, as before</text>
+<rect class="group" x="510" y="10" width="480" height="170" rx="10"/><text class="group-label" x="522" y="30">LegacySwiftMetadata/Swift4_2/</text>
+<rect class="box-added" x="530" y="44" width="210" height="46" rx="6"/><text x="542" y="63">Models/</text><text class="caption" x="542" y="80">13 records, a file each</text>
+<rect class="box-removed" x="760" y="44" width="210" height="46" rx="6"/><text class="strike" x="772" y="63">Swift4_2Layouts.swift</text><text class="caption" x="772" y="80">integers only</text>
+<rect class="box-changed" x="530" y="102" width="210" height="60" rx="6"/><text x="542" y="121">Swift4_2Context, …</text><text class="caption" x="542" y="138">same fields, other reads</text>
+<rect class="box-kept" x="760" y="102" width="210" height="60" rx="6"/><text x="772" y="121">rewriters</text><text class="caption" x="772" y="138">the writing half</text>
+<rect class="group" x="510" y="196" width="480" height="170" rx="10"/><text class="group-label" x="522" y="216">LegacySwiftMetadata/Swift3/</text>
+<rect class="box-added" x="530" y="230" width="210" height="46" rx="6"/><text x="542" y="249">Models/</text><text class="caption" x="542" y="266">8 records, a file each</text>
+<rect class="box-removed" x="760" y="230" width="210" height="46" rx="6"/><text class="strike" x="772" y="249">Swift3Layouts.swift</text><text class="caption" x="772" y="266">integers only</text>
+<rect class="box-changed" x="530" y="288" width="210" height="60" rx="6"/><text x="542" y="307">Swift3NominalType, …</text><text class="caption" x="542" y="324">same fields, other reads</text>
+<rect class="box-kept" x="760" y="288" width="210" height="60" rx="6"/><text x="772" y="307">rewriters</text><text class="caption" x="772" y="324">the writing half</text>
+<rect class="group" x="10" y="382" width="980" height="76" rx="10"/><text class="group-label" x="22" y="402">unchanged</text>
+<rect class="box-kept" x="30" y="412" width="290" height="34" rx="6"/><text x="42" y="434">Emission/</text>
+<rect class="box-kept" x="340" y="412" width="290" height="34" rx="6"/><text x="352" y="434">Symbols/</text>
+<rect class="box-kept" x="650" y="412" width="320" height="34" rx="6"/><text x="662" y="434">MachOSwiftSection (layouts reused)</text>
+  </svg>
+  </div>
+  <p class="figure-caption">改了什么：旧记录各成一个类型，整数布局删掉，写出端不动。</p>
+  <div class="figure">
+  <svg viewBox="0 0 1000 350" role="img" aria-label="Reading one conformance, before and after">
+<rect class="group" x="10" y="10" width="430" height="330" rx="10"/><text class="group-label" x="22" y="30">before</text>
+<rect class="box-kept" x="30" y="44" width="390" height="34" rx="6"/><text x="42" y="66">Swift4_2Conformance.init(at:in:)</text>
+<rect class="box-removed" x="30" y="100" width="390" height="46" rx="6"/><text x="42" y="119">RecordFields&lt;Swift4_2Layout.…&gt;(at:)</text><text class="caption" x="42" y="136">the address of each field</text>
+<rect class="box-removed" x="30" y="168" width="390" height="46" rx="6"/><text x="42" y="187">image.uint32(at: fields.address(of: \.flags))</text><text class="caption" x="42" y="204">the caller knows the width and the flag type</text>
+<rect class="box-removed" x="30" y="236" width="390" height="46" rx="6"/><text x="42" y="255">Self.conformingType(at:kind:in:)</text><text class="caption" x="42" y="272">image.relativeTarget(at:)</text>
+<path class="arrow" d="M 225 78 L 225 100"/>
+<path class="arrow" d="M 225 146 L 225 168"/>
+<path class="arrow" d="M 225 214 L 225 236"/>
+<rect class="group" x="460" y="10" width="530" height="330" rx="10"/><text class="group-label" x="472" y="30">after</text>
+<rect class="box-kept" x="480" y="44" width="490" height="34" rx="6"/><text x="492" y="66">Swift4_2Conformance.init(at:in:)</text>
+<rect class="box-added" x="480" y="100" width="235" height="46" rx="6"/><text x="492" y="119">image.record(at:)</text><text class="caption" x="492" y="136">the whole record, typed</text>
+<rect class="box-added" x="735" y="100" width="235" height="46" rx="6"/><text x="747" y="119">conformingType(in:)</text><text class="caption" x="747" y="136">a method of the descriptor</text>
+<rect class="box-added" x="480" y="168" width="235" height="46" rx="6"/><text x="492" y="187">readWrapperElement(at:)</text><text class="caption" x="492" y="204">LegacyImageContext</text>
+<rect class="box-added" x="735" y="168" width="235" height="46" rx="6"/><text x="747" y="187">targetAddress(of:in:)</text><text class="caption" x="747" y="204">resolvedDirectAddress</text>
+<rect class="box-kept" x="480" y="236" width="235" height="46" rx="6"/><text x="492" y="255">fileOffset(of:count:)</text><text class="caption" x="492" y="272">LegacyImage: is it in the file?</text>
+<rect class="box-kept" x="735" y="236" width="235" height="46" rx="6"/><text x="747" y="255">contains(_:)</text><text class="caption" x="747" y="272">LegacyImage: is it in the image?</text>
+<path class="arrow" d="M 598 78 L 598 100"/>
+<path class="arrow" d="M 852 78 L 852 100"/>
+<path class="arrow" d="M 598 146 L 598 168"/>
+<path class="arrow" d="M 852 146 L 852 168"/>
+<path class="arrow" d="M 598 214 L 598 236"/>
+<path class="arrow" d="M 852 214 L 852 236"/>
+<text class="caption" x="480" y="318">then LegacyImage.pointerSlot(at:), before and after</text>
+  </svg>
+  </div>
+  <p class="figure-caption">读一条遵循记录：之前逐个字段算地址、读整数；之后整条读出来，再由记录回答引用指向什么。</p>
+  <p>没有界面原型图：只改库内部的读取代码，命令行的参数与输出也不变。</p>
+</section>
+
+<section id="proposal">
+  <h2>提议方案</h2>
+  <p>读取端照 <code>MachOSwiftSection</code> 的样子重写，分三层，各管一件事：</p>
+<ul>
+<li><strong>记录</strong>：21 种旧记录各成一个包装类型，布局里的字段写出自己的类型。记录自己的方法回答「这个引用指向什么」，包括按标志位分情况、检查对齐、认出绑定的符号。</li>
+<li><strong>模型</strong>：<code>Swift4_2Context</code>、<code>Swift4_2Conformance</code>、<code>Swift4_2Protocol</code>、<code>Swift3NominalType</code> 等的名字、字段与对外行为都不变，只是改成从记录取值。它们仍负责跨记录的校验与报错。</li>
+<li><strong>读取接口</strong>：<code>LegacyImageContext</code> 让 <code>LegacyImage</code> 充当 <code>ReadingContext</code>，所有读取仍走它原有的越界检查与总量上限，读到的是写过之后的内容。</li>
+</ul>
+<p>规则：</p>
+<ol>
+<li><strong>指针写不写类型，看字段本身能不能说明目标。</strong> 目标总是同一种记录或一个字符串的，写出类型，例如 <code>RelativeDirectPointer&lt;ResilientWitnessesHeader?&gt;</code>、<code>RelativeDirectPointer&lt;String?&gt;</code>。要看标志位才知道的、指向函数或字节的，用不带类型的指针（<code>RelativeDirectRawPointer</code>）。一个字里既可能是数又可能是引用的，照 5.x 的做法存 <code>RelativeOffset</code> 或一个小的专门类型。</li>
+<li><strong>先认种类，再整条读。</strong> 适用于上一节表里的四处。</li>
+<li><strong>包装值是读出来那一刻的快照，不留到写入之后再用。</strong> 写入只用地址；写过的地方要再看，就重新读。</li>
+<li><strong>只有标志位、没有距离的引用按坏记录处理</strong>，抛 <code>UnreadableRecordError</code>，不当成空。否则类型列表里的坏条目会被当成链接器留下的空条目悄悄跳过，少报一条。</li>
+<li><strong>读取总量的计数范围不变。</strong> 今天逐条读、不计数的循环（字段、捕获、关联类型），改完仍逐条读；今天经 <code>recordAddresses</code> 计数的，改完仍计数。约束列表继续只存地址、用到时再逐条读，因为坏文件里的列表可能互相重叠。</li>
+<li><strong>布局没变过的记录直接用 <code>MachOSwiftSection</code> 的类型</strong>，只取字段和地址，不调用它们继续往下解析的方法。</li>
+<li><strong>写入仍用 <code>RecordFields</code>。</strong> 它退回成写出端的工具，读取端不再出现，由一条扫描测试把关。</li>
+</ol>
+<p>坏文件允许的差异只有三种，正常文件一个字节都不许变：</p>
+<div class="table-wrap">
+<table>
+<thead><tr><th>差异</th><th>之前</th><th>之后</th></tr></thead>
+<tbody>
+<tr><td>记录没有全部落在文件里</td><td>原因里写的是读不到的那个字段的地址</td><td>写的是记录开头的地址</td></tr>
+<tr><td>记录既不完整、字段又不合法</td><td>先遇到哪个报哪个</td><td>先报不完整</td></tr>
+<tr><td>引用只有标志位、没有距离</td><td>当成指向自己，随后因为别的原因被丢弃</td><td>同一条记录被丢弃，原因写明引用不指向任何地方</td></tr>
+</tbody>
+</table>
+</div>
+<h3>非目标</h3>
+<ul>
+<li><strong>不改写出端</strong>（<code>Emission/</code>、各转写器的写入、<code>Symbols/</code>）：那里要写的是 5.x 记录，改用带类型的值要先给 <code>MachOSwiftSection</code> 的布局补初始化方法，是另一件更大的事。</li>
+<li><strong>不改模型的形状</strong>：改了它们，每个转写器都要跟着改，超出「读取端」。</li>
+<li><strong>不把旧记录放进 <code>MachOSwiftSection</code></strong>：那一层只描述当前布局，下游也依赖它；旧布局只有本模块用。</li>
+<li><strong>不加 Swift 4.1 的转写器</strong>：只把它要照抄的样板换好。</li>
+<li><strong>不改手写汇编样本</strong>（<code>Swift4_2Assembly</code>、<code>Swift3Assembly</code>）：它们是独立写出的旧布局，正好用来检查本案。</li>
+</ul>
+</section>
+
+<section id="map">
+  <h2>改动地图</h2>
+  <p>路径省略公共前缀 <code>Sources/ABI/LegacySwiftMetadata/</code>；测试省略 <code>Tests/LegacySwiftMetadataTests/</code>。</p>
+<div class="table-wrap">
+<table>
+<thead><tr><th>文件 / 类型</th><th>动作</th><th>改什么</th><th>为什么</th><th>步骤</th></tr></thead>
+<tbody>
+<tr><td><code>ArchivedUpgradeSnapshotTests.swift</code> 与 <code>UpgradedFileSnapshots/macOS-&lt;版本&gt;.txt</code>（测试）</td><td><span class="tag tag-added">新增</span></td><td>125 个旧文件各记一行：副本的 UUID、缺失信息、跳过的记录数；与仓库里的文本比对</td><td>每一步都要能证明输出没变，以后再改本模块也用得上</td><td class="numeric">1</td></tr>
+<tr><td><code>Package.swift</code> · <code>LegacySwiftMetadataTests</code></td><td><span class="tag tag-changed">修改</span></td><td><code>exclude</code> 里加 <code>UpgradedFileSnapshots</code></td><td>快照文本不是源码</td><td class="numeric">1</td></tr>
+<tr><td><code>Image/LegacyImageContext.swift</code> · <code>LegacyImageContext</code></td><td><span class="tag tag-added">新增</span></td><td><code>LegacyImage</code> 的 <code>ReadingContext</code>；<code>LegacyImage.context</code>、<code>record(_:at:)</code>、<code>withBytes(at:count:_:)</code></td><td>让记录照 5.x 的方式读</td><td class="numeric">2</td></tr>
+<tr><td><code>Image/LocatableLayoutWrapper+LegacyImage.swift</code></td><td><span class="tag tag-added">新增</span></td><td>记录的 <code>address</code>、<code>end</code>、<code>address(of:)</code>、<code>targetAddress(of:in:)</code>、<code>target(of:in:)</code>；context 的 <code>targetAddress(of:at:)</code></td><td>把未滑动地址、越界检查与规则 4 收在一处</td><td class="numeric">2</td></tr>
+<tr><td><code>LegacyImageContextTests.swift</code>（测试）</td><td><span class="tag tag-added">新增</span></td><td>总量上限、越界、槽位、只有标志位的引用、写入后重读</td><td>这些保护以后靠它守住</td><td class="numeric">2</td></tr>
+<tr><td><code>Swift4_2/Models/Swift4_2ValueTypeDescriptor.swift</code></td><td><span class="tag tag-added">新增</span></td><td>结构体与枚举的描述符；名字、取元数据函数</td><td>替换 <code>Swift4_2Layout.ValueTypeDescriptor</code></td><td class="numeric">3</td></tr>
+<tr><td><code>Swift4_2/Models/Swift4_2ClassDescriptor.swift</code></td><td><span class="tag tag-added">新增</span></td><td>类的描述符；父类引用、边界、方法表位置</td><td>替换 <code>Swift4_2Layout.ClassDescriptor</code></td><td class="numeric">3</td></tr>
+<tr><td><code>Swift4_2/Models/Swift4_2TypeDescriptorFlags.swift</code></td><td><span class="tag tag-moved">移动</span></td><td>从 <code>Swift4_2Layouts.swift</code> 移来，加 <code>Sendable</code>、<code>Equatable</code></td><td>两种描述符共用</td><td class="numeric">3</td></tr>
+<tr><td><code>Swift4_2/Models/Swift4_2VTableDescriptorHeader.swift</code>、<code>Swift4_2MethodDescriptor.swift</code></td><td><span class="tag tag-added">新增</span></td><td>方法表的头与每条方法</td><td>替换 <code>VTableHeader</code>、<code>Method</code></td><td class="numeric">3</td></tr>
+<tr><td><code>Swift4_2/Models/Swift4_2GenericContextDescriptorHeader.swift</code>、<code>Swift4_2TypeGenericContextDescriptorHeader.swift</code></td><td><span class="tag tag-added">新增</span></td><td>泛型签名的两种头；<code>Swift4_2GenericParameterFlags</code> 随第一个移来</td><td>替换 <code>GenericSignatureHeader</code>、<code>TypeGenericSignatureHeader</code>，名字与 5.x 对应</td><td class="numeric">3</td></tr>
+<tr><td><code>Swift4_2/Models/Swift4_2GenericRequirementDescriptor.swift</code>、<code>Swift4_2AssociatedTypeReference.swift</code></td><td><span class="tag tag-added">新增</span></td><td>约束；<code>parameter</code> 用专门类型 <code>Swift4_2GenericRequirementParameter</code>，<code>content</code> 照 5.x 存 <code>RelativeOffset</code>；flags 随之移来</td><td>替换 <code>GenericRequirement</code>、<code>AssociatedTypeReference</code>，约束内容只在一处解释</td><td class="numeric">3</td></tr>
+<tr><td><code>Swift4_2/Swift4_2Context.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>先读 <code>ContextDescriptor</code> 认种类，再读具体记录；删掉私有的取名、取父类代码</td><td>模型只做校验</td><td class="numeric">3</td></tr>
+<tr><td><code>Swift4_2/Swift4_2ContextGraph.swift</code>、<code>Swift4_2ContextRewriter.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>约束与关联类型路径从记录取</td><td>同上</td><td class="numeric">3</td></tr>
+<tr><td><code>Swift4_2/Models/Swift4_2ProtocolConformanceDescriptor.swift</code></td><td><span class="tag tag-added">新增</span></td><td>遵循；遵循的类型、追溯声明的模块、条件约束的地址、见证表引用；flags 随之移来</td><td>替换同名布局</td><td class="numeric">4</td></tr>
+<tr><td><code>Swift4_2/Models/Swift4_2GenericWitnessTable.swift</code>、<code>Swift4_2ResilientWitness.swift</code></td><td><span class="tag tag-added">新增</span></td><td>见证表的生成样板与其中每条见证</td><td>替换同名布局；列表头用现成的 <code>ResilientWitnessesHeader</code></td><td class="numeric">4</td></tr>
+<tr><td><code>Swift4_2/Swift4_2Conformance.swift</code>、<code>Swift4_2WitnessTableAccessor.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>从记录取值</td><td>模型只做校验</td><td class="numeric">4</td></tr>
+<tr><td><code>Swift4_2/Models/Swift4_2ProtocolDescriptor.swift</code>、<code>Swift4_2ProtocolRequirement.swift</code></td><td><span class="tag tag-added">新增</span></td><td>协议与要求；要求的种类与 flags 随之移来</td><td>替换同名布局</td><td class="numeric">5</td></tr>
+<tr><td><code>Swift4_2/Swift4_2Protocol.swift</code>、<code>Swift4_2RequirementSymbols.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>先看 flags 是不是 Swift 协议，再整条读</td><td>地址可能是 ObjC 协议</td><td class="numeric">5</td></tr>
+<tr><td><code>Swift4_2/Swift4_2TypeList.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>读 <code>TypeMetadataRecord</code>；写入处的大小改用 <code>TypeMetadataRecord.layoutSize</code></td><td>布局与 5.x 相同</td><td class="numeric">5</td></tr>
+<tr><td><code>Swift4_2/Swift4_2Layouts.swift</code> · <code>Swift4_2Layout</code></td><td><span class="tag tag-removed">删除</span></td><td>内容已全部移走</td><td>不再有整数布局</td><td class="numeric">5</td></tr>
+<tr><td><code>Image/LegacyImage+ClassMetadata.swift</code></td><td><span class="tag tag-changed">修改</span></td><td><code>swiftClassMetadata()</code> 改为返回 <code>[ClassMetadataObjCInterop]</code>；认种类时只读 <code>AnyClassMetadataObjCInterop</code></td><td>ObjC 类对象更短</td><td class="numeric">6</td></tr>
+<tr><td><code>Image/RecordedFieldDescriptor.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>4.0 起用 <code>FieldDescriptor</code>，3.0、3.1 用 <code>Swift3FieldDescriptor</code>；给出 <code>FieldRecord</code></td><td>两种头只差一格</td><td class="numeric">6</td></tr>
+<tr><td><code>Swift4_2/Swift4_2ReflectionRecords.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>关联类型、捕获、内建类型、字段从现成记录取；<code>overwriteWithEmptyRecords</code> 的写入仍用 <code>RecordFields</code></td><td>读写分开</td><td class="numeric">6</td></tr>
+<tr><td><code>Swift3/Models/Swift3FieldDescriptor.swift</code></td><td><span class="tag tag-added">新增</span></td><td>3.0、3.1 的字段描述符头</td><td>替换 <code>Swift3Layout.FieldDescriptor</code></td><td class="numeric">6</td></tr>
+<tr><td><code>Swift3/Models/Swift3TypeMetadataRecord.swift</code>、<code>Swift3ProtocolConformanceRecord.swift</code>、<code>Swift3TypeReferenceFlags.swift</code></td><td><span class="tag tag-added">新增 / 移动</span></td><td>两种列表条目；类型引用的种类与 flags 共用</td><td>替换同名布局</td><td class="numeric">7</td></tr>
+<tr><td><code>Swift3/Models/Swift3ValueMetadata.swift</code>、<code>Swift3GenericMetadataPattern.swift</code>、<code>Swift3ForeignMetadataHeader.swift</code></td><td><span class="tag tag-added">新增</span></td><td>元数据、泛型样板、C 导入类型的头；<code>privateDataSize</code> 与元数据种类随之移来</td><td>替换同名布局</td><td class="numeric">7</td></tr>
+<tr><td><code>Swift3/Models/Swift3NominalTypeDescriptor.swift</code></td><td><span class="tag tag-added">新增</span></td><td>类型描述符；<code>genericPatternAndKind</code> 写成 <code>RelativeDirectPointerIntPair</code>，代替手写的 <code>Swift3GenericPatternAndKind</code>；<code>Swift3NominalTypeKind</code>、<code>Swift3GenericParameterFlags</code> 随之移来</td><td>替换同名布局</td><td class="numeric">7</td></tr>
+<tr><td><code>Swift3/Swift3TypeReference.swift</code>、<code>Swift3TypeFinder.swift</code>、<code>Swift3ConformanceRecord.swift</code>、<code>Swift3NominalType.swift</code>、<code>Swift3ClassObjects.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>从记录取值</td><td>模型只做校验</td><td class="numeric">7</td></tr>
+<tr><td><code>Swift3/Models/Swift3ProtocolDescriptor.swift</code></td><td><span class="tag tag-added">新增</span></td><td>协议；<code>Swift3SpecialProtocolFlags</code> 随之移来</td><td>替换写在 <code>Swift3Protocol.swift</code> 里的布局</td><td class="numeric">8</td></tr>
+<tr><td><code>Swift3/Swift3Protocol.swift</code>、<code>Swift3FieldRewriter.swift</code>、<code>Swift3AssociatedTypeRecords.swift</code>、<code>Swift3SuperclassRecords.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>从记录取值；各处写入不动</td><td>模型只做校验</td><td class="numeric">8</td></tr>
+<tr><td><code>Swift3/Swift3ContextRewriter.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>只把记录大小的取法换成 <code>TypeMetadataRecord.layoutSize</code></td><td>不再为一个大小用到 <code>RecordFields</code></td><td class="numeric">8</td></tr>
+<tr><td><code>Swift3/Swift3Layouts.swift</code> · <code>Swift3Layout</code></td><td><span class="tag tag-removed">删除</span></td><td>内容已全部移走</td><td>不再有整数布局</td><td class="numeric">8</td></tr>
+<tr><td><code>LegacyRecordReadingScanTests.swift</code>（测试）</td><td><span class="tag tag-added">新增</span></td><td>源码扫描：<code>RecordFields</code> 只许出现在 <code>Emission/</code>、它自己的文件与列明的写入处</td><td>防止读取端写回手算地址</td><td class="numeric">9</td></tr>
+<tr><td><code>Image/RecordFields.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>只改注释：写明它是写出端用的</td><td>用途变了</td><td class="numeric">9</td></tr>
+<tr><td><code>Swift3TypeTests.swift:619</code>、<code>ArchivedSwift4_2ConformanceTests.swift</code>（测试）</td><td><span class="tag tag-changed">修改</span></td><td>改用新的记录类型</td><td>原布局已删</td><td class="numeric">4、7</td></tr>
+<tr><td><code>Documentations/Internal/Modules/LegacySwiftMetadata.md</code> 及 <code>LegacySwiftMetadata/</code> 下三篇</td><td><span class="tag tag-changed">修改</span></td><td>组成表、「加一代布局」的第 1 步、读取规则</td><td>样板换了</td><td class="numeric">9</td></tr>
+<tr><td>项目 <code>CLAUDE.md</code> 的旧元数据一节</td><td><span class="tag tag-changed">修改</span></td><td>加一条：旧记录经 <code>LegacyImageContext</code> 读，先认种类再整条读，<code>RecordFields</code> 只用于写入</td><td>不写就会照旧样板加代码</td><td class="numeric">9</td></tr>
+<tr><td><code>Documentations/Internal/ProjectEvolutionLog.md</code>、两份索引</td><td><span class="tag tag-changed">修改</span></td><td>落地记录</td><td>项目规定</td><td class="numeric">9</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<section id="steps">
+  <h2>落地步骤</h2>
+  <p>每步都能单独编译并通过测试。旧系统的归档只有 Ultra 上有，验收都在那台跑，经 <code>queued-build</code>。下文的「快照测试」指步骤 1 加的 <code>ArchivedUpgradeSnapshotTests</code>，「模块测试」指 <code>swift test --filter LegacySwiftMetadataTests --skip IntegrationTests</code>。</p>
+<h3>1. <strong>把今天的输出记下来</strong> —— 快照测试与它的文本</h3>
+<ul><li>依赖：无</li><li>行为：每个旧系统的每个旧文件各有一行；副本内容变一个字节就失败；没有归档的机器跳过</li><li>验收：在没改读取端的提交上录制，再跑一遍 → 退出码 0，共 125 行，UUID 与小实验记下的基线逐行相同；临时改一个字节的写入 → 失败</li><li>证据：（实现时填）</li></ul>
+<h3>2. <strong>读取接口与共用方法</strong> —— <code>LegacyImageContext.swift</code>、<code>LocatableLayoutWrapper+LegacyImage.swift</code>、<code>LegacyImageContextTests.swift</code></h3>
+<ul><li>依赖：步骤 1</li><li>行为：记录按今天的内容读出；越界、负数与零填充区的地址抛 <code>LegacyImageError</code>；按个数读的计入总量上限；绑定的槽位答出符号名；只有标志位的引用抛 <code>UnreadableRecordError</code></li><li>验收：<code>LegacyImageContextTests</code> → 退出码 0</li><li>证据：（实现时填）</li></ul>
+<h3>3. <strong>4.2 的上下文、泛型签名与约束</strong> —— 改动地图标 3 的各行</h3>
+<ul><li>依赖：步骤 2</li><li>行为：六种上下文先认种类再整条读；约束的内容只在记录里解释；关联类型路径读到零字为止，最长 64 步；没有 resilient 父类时边界是数，有时是引用</li><li>验收：模块测试与快照测试 → 退出码 0；先写两条测试：类描述符在段末尾被截断、路径以零字收在段末尾 → 前者丢弃这一条，后者照常读出</li><li>证据：（实现时填）</li></ul>
+<h3>4. <strong>4.2 的遵循与见证表</strong> —— 改动地图标 4 的各行</h3>
+<ul><li>依赖：步骤 3</li><li>行为：四种遵循类型、三种见证表引用与今天结果相同；见证读不出时遵循仍保留，并写明原因</li><li>验收：模块测试与快照测试 → 退出码 0</li><li>证据：（实现时填）</li></ul>
+<h3>5. <strong>4.2 的协议与类型列表，删掉 4.2 的整数布局</strong> —— 改动地图标 5 的各行</h3>
+<ul><li>依赖：步骤 4</li><li>行为：ObjC 协议只读 flags 就放行，落在段末尾的也一样；类型列表里只有标志位的条目仍报告为跳过</li><li>验收：模块测试与快照测试 → 退出码 0；<code>grep -rn "Swift4_2Layout" Sources Tests</code> → 没有结果</li><li>证据：（实现时填）</li></ul>
+<h3>C1. <strong>检查点：4.2 的读取端全部换完</strong> —— 依赖：步骤 3、4、5</h3>
+<ul><li>验收：<code>swift-section interface</code> 读 10.14.3 的 CoreKnowledge 与 <code>libswiftCore</code>，与改前的输出比较 → 逐字节相同；<code>Swift4_2DamagedRecordTests</code> 全过，改动过的期望文字都在「允许的差异」三种之内</li><li>证据：（实现时填）</li></ul>
+<h3>6. <strong>两代共用的反射记录与类元数据</strong> —— 改动地图标 6 的各行</h3>
+<ul><li>依赖：步骤 5</li><li>行为：ObjC 类对象落在段末尾也认得出；3.0、3.1 的字段描述符没有父类那一格；字段大小不标准的记录仍不算数；损坏处仍从下一个读得通的地方接着读</li><li>验收：模块测试与快照测试 → 退出码 0；先写一条测试：40 字节的 ObjC 类对象放在段末尾，作为 Swift 类的父类 → 父类名读得出</li><li>证据：（实现时填）</li></ul>
+<h3>7. <strong>3.0–4.0 的类型与元数据</strong> —— 改动地图标 7 的各行</h3>
+<ul><li>依赖：步骤 6</li><li>行为：不是泛型的类型没有样板地址；描述符的距离为零时没有描述符；指向数据段之外的元数据仍被拒绝</li><li>验收：模块测试与快照测试 → 退出码 0</li><li>证据：（实现时填）</li></ul>
+<h3>8. <strong>3.0–4.0 的协议、字段与关联类型，删掉 3.x 的整数布局</strong> —— 改动地图标 8 的各行</h3>
+<ul><li>依赖：步骤 7</li><li>行为：继承 <code>AnyObject</code> 的协议仍认成只限于类；捕获记录仍在损坏处截断；3.x 的父类记录照旧认得出</li><li>验收：模块测试与快照测试 → 退出码 0；<code>grep -rn "Swift3Layout" Sources Tests</code> → 没有结果</li><li>证据：（实现时填）</li></ul>
+<h3>C2. <strong>检查点：3.0–4.0 的读取端全部换完</strong> —— 依赖：步骤 6、7、8</h3>
+<ul><li>验收：<code>swift-section interface</code> 读 10.12.6 与 10.13.6 的 <code>libswiftCore</code>，与改前的输出比较 → 逐字节相同；三个系统全部转写一遍的用时与改前相差不超过一成</li><li>证据：（实现时填）</li></ul>
+<h3>9. <strong>扫描测试与文档</strong> —— 改动地图标 9 的各行</h3>
+<ul><li>依赖：步骤 8</li><li>行为：读取端出现 <code>RecordFields</code> 就失败，并指出文件与行号；扫描认得出一处使用，也不会无中生有</li><li>验收：扫描测试 → 退出码 0；临时在 <code>Swift3Protocol.swift</code> 加一处 <code>RecordFields</code> → 失败；模块文档「加一代布局」里提到的文件都存在</li><li>证据：（实现时填）</li></ul>
+<h3>C3. <strong>检查点：可以合进 <code>next</code></strong> —— 依赖：全部步骤</h3>
+<ul><li>验收：<code>swift test --skip IntegrationTests</code> 整套 → 退出码 0；项目规定的渲染对照（<code>Scripts/run-rendering-ab-verification.py</code>，改前对改后）→ 今天的系统框架输出逐字节相同</li><li>证据：（实现时填）</li></ul>
+</section>
+
+<section id="design">
+  <h2>详细设计</h2>
+  <details>
+<summary>读取接口</summary>
+<div class="details-body">
+<pre><code><span class="token-comment">/// Reads the records of an image that is being rewritten, as the image is now.</span>
+<span class="token-comment">///</span>
+<span class="token-comment">/// An address, and the `offset` of a record read here, is an unslid virtual</span>
+<span class="token-comment">/// address, so a relative reference is added to it as it stands. Every read</span>
+<span class="token-comment">/// goes through ``LegacyImage`` and is checked there.</span>
+<span class="token-comment">///</span>
+<span class="token-comment">/// `@unchecked Sendable`: one rewriter owns the image, and neither leaves it.</span>
+<span class="token-keyword">struct</span> LegacyImageContext: ReadingContext, <span class="token-macro">@unchecked</span> Sendable {
+    <span class="token-keyword">typealias</span> Runtime = RuntimeTarget64
+    <span class="token-keyword">typealias</span> Address = Int
+
+    <span class="token-keyword">let</span> image: LegacyImage
+}
+
+<span class="token-keyword">extension</span> LegacyImage {
+    <span class="token-keyword">var</span> context: LegacyImageContext { <span class="token-keyword">get</span> }
+
+    <span class="token-comment">/// The record at `address`.</span>
+    <span class="token-keyword">func</span> record&lt;Record: LocatableLayoutWrapper&gt;(_ type: Record.Type = Record.<span class="token-keyword">self</span>, at address: UInt64) <span class="token-keyword">throws</span> -&gt; Record
+}</code></pre>
+<ul>
+<li><code>readElements</code>、<code>readWrapperElements</code> 经 <code>recordAddresses(at:count:stride:)</code>，<code>readString</code> 经 <code>string(at:)</code>，因此计入总量上限；定长读取不计，与今天相同。</li>
+<li><code>bindRebaseResolver</code> 按地址回答绑定的符号名；一个槽位既绑定又滑动时回答「没有绑定」，与 <code>pointerSlot(at:)</code> 一致。它从不回答滑动后的值，让调用处直接读槽位，这样能读到写进去的新内容。</li>
+<li><code>addressFromVirtualAddress(0)</code> 抛错：空指针不能当成地址 0，那里是 Mach-O 头。</li>
+</ul>
+</div>
+</details>
+<details>
+<summary>记录共用的取值方法</summary>
+<div class="details-body">
+<pre><code><span class="token-keyword">extension</span> LocatableLayoutWrapper {
+    <span class="token-comment">/// The unslid address of a record read from a ``LegacyImage``.</span>
+    <span class="token-keyword">var</span> address: UInt64 { <span class="token-keyword">get</span> }
+
+    <span class="token-comment">/// Where what follows the record starts.</span>
+    <span class="token-keyword">var</span> end: UInt64 { <span class="token-keyword">get</span> }
+
+    <span class="token-comment">/// Where the field is, for whoever writes to it.</span>
+    <span class="token-keyword">func</span> address&lt;Field&gt;(of field: KeyPath&lt;Layout, Field&gt;) -&gt; UInt64
+
+    <span class="token-comment">/// Where the reference in the field leads, or `nil` when it is null.</span>
+    <span class="token-keyword">func</span> targetAddress&lt;Pointer: RelativePointerProtocol&gt;(of field: KeyPath&lt;Layout, Pointer&gt;, in context: LegacyImageContext) <span class="token-keyword">throws</span> -&gt; UInt64?
+
+    <span class="token-comment">/// The record the reference in the field leads to, or `nil` when it is null.</span>
+    <span class="token-keyword">func</span> target&lt;Record: LocatableLayoutWrapper &amp; Resolvable, Pointer: RelativePointerProtocol&gt;(
+        of field: KeyPath&lt;Layout, Pointer&gt;,
+        in context: LegacyImageContext
+    ) <span class="token-keyword">throws</span> -&gt; Record? <span class="token-keyword">where</span> Pointer.Pointee == Record?
+}
+
+<span class="token-keyword">extension</span> LegacyImageContext {
+    <span class="token-comment">/// Where the reference `pointer`, read from `address`, leads, or `nil` when</span>
+    <span class="token-comment">/// it is null.</span>
+    <span class="token-comment">///</span>
+    <span class="token-comment">/// Throws when it leads out of the image, and when it has a flag and no</span>
+    <span class="token-comment">/// distance: a null reference has no flag.</span>
+    <span class="token-keyword">func</span> targetAddress&lt;Pointer: RelativePointerProtocol&gt;(of pointer: Pointer, at address: UInt64) <span class="token-keyword">throws</span> -&gt; UInt64?
+}</code></pre>
+<p>最后一个给「一个字里既可能是数又可能是引用」的字段用：记录的方法先按标志位造出指针，再问它指向哪里。</p>
+<p>它们是记录方法的内部零件。模型与转写器只调用记录自己的方法，写入处用 <code>address(of:)</code>。</p>
+</div>
+</details>
+<details>
+<summary>一种记录的样子</summary>
+<div class="details-body">
+<pre><code><span class="token-macro">@ResolvableLocatableLayoutWrapper</span>
+<span class="token-keyword">struct</span> Swift4_2ProtocolConformanceDescriptor {
+    <span class="token-keyword">struct</span> Layout: LayoutProtocol {
+        <span class="token-keyword">let</span> protocolDescriptor: RelativeIndirectableRawPointer
+        <span class="token-comment">/// By the kind in the flags: a descriptor, a slot with the address of</span>
+        <span class="token-comment">/// one, or a slot with the address of an Objective-C class.</span>
+        <span class="token-keyword">let</span> conformingType: RelativeDirectRawPointer
+        <span class="token-comment">/// By another kind in the flags: the witness table, or a function</span>
+        <span class="token-comment">/// returning it.</span>
+        <span class="token-keyword">let</span> witnessTableOrAccessFunction: RelativeDirectRawPointer
+        <span class="token-keyword">let</span> flags: Swift4_2ConformanceFlags
+    }
+}
+
+<span class="token-keyword">extension</span> Swift4_2ProtocolConformanceDescriptor {
+    <span class="token-comment">/// The type that conforms, by the kind in the flags.</span>
+    <span class="token-keyword">func</span> conformingType(in context: LegacyImageContext) <span class="token-keyword">throws</span> -&gt; Swift4_2Conformance.ConformingType
+
+    <span class="token-comment">/// The module of a retroactive conformance, `nil` for any other.</span>
+    <span class="token-keyword">func</span> retroactiveContext(in context: LegacyImageContext) <span class="token-keyword">throws</span> -&gt; Swift4_2Context.Parent?
+
+    <span class="token-comment">/// Where the requirements of a conditional conformance are. They are read</span>
+    <span class="token-comment">/// one by one: the lists of a damaged file may overlap.</span>
+    <span class="token-keyword">func</span> conditionalRequirementAddresses(in context: LegacyImageContext) <span class="token-keyword">throws</span> -&gt; [UInt64]
+
+    <span class="token-comment">/// The witness table or the function returning it, by the kind in the flags.</span>
+    <span class="token-keyword">func</span> witnessTableOrAccessFunctionAddress(in context: LegacyImageContext) <span class="token-keyword">throws</span> -&gt; UInt64?
+}</code></pre>
+<p>模型随之变成：</p>
+<pre><code><span class="token-keyword">init</span>(at address: UInt64, in image: LegacyImage) <span class="token-keyword">throws</span> {
+    <span class="token-keyword">let</span> descriptor: Swift4_2ProtocolConformanceDescriptor = <span class="token-keyword">try</span> image.record(at: address)
+    <span class="token-keyword">self</span>.address = address
+    protocolReferenceAddress = descriptor.address(of: \.protocolDescriptor)
+    conformingType = <span class="token-keyword">try</span> descriptor.conformingType(in: image.context)
+    isSynthesizedNonUnique = descriptor.flags.isSynthesizedNonUnique
+    retroactiveContext = <span class="token-keyword">try</span> descriptor.retroactiveContext(in: image.context)
+    conditionalRequirementAddresses = <span class="token-keyword">try</span> descriptor.conditionalRequirementAddresses(in: image.context)
+    witnesses = Self.witnesses(of: descriptor, in: image)
+}</code></pre>
+<ul>
+<li><strong>方法的参数是具体的 <code>LegacyImageContext</code>，不是 <code>some ReadingContext</code></strong>：旧记录只会从 <code>LegacyImage</code> 读，而对齐、越界、绑定这些检查都要问它。</li>
+<li><strong>记录自己的方法里取字段写 <code>layout.flags</code></strong>，与 5.x 相同；只写 <code>flags</code> 编不过，因为 <code>LayoutWrapper</code> 的动态成员查找要有明写的接收者。记录之外照写 <code>descriptor.flags</code>，那个文件要 <code>import MachOKit</code>。</li>
+</ul>
+</div>
+</details>
+<details>
+<summary>各记录的字段类型与方法</summary>
+<div class="details-body">
+<p>只列类型有讲究的字段；计数与大小仍是整数，标志位一律写成 flag 类型。方法省略 <code>(in: context)</code>。</p>
+<div class="table-wrap">
+<table>
+<thead><tr><th>记录</th><th>有讲究的字段</th><th>方法</th></tr></thead>
+<tbody>
+<tr><td><code>Swift4_2ValueTypeDescriptor</code>、<code>Swift4_2ClassDescriptor</code></td><td><code>flags: ContextDescriptorFlags</code>、<code>parent: RelativeIndirectableRawPointer</code>、<code>name: RelativeDirectPointer&lt;String?&gt;</code>、<code>accessFunction: RelativeDirectRawPointer</code>；类的 <code>superclass: RelativeDirectRawPointer</code>，<code>negativeSizeInWordsOrBounds: RelativeOffset</code>（有 resilient 父类时是引用）</td><td><code>nameAddress</code>、<code>accessFunctionAddress</code>；类另有 <code>superclass</code>、<code>boundsAddress</code></td></tr>
+<tr><td><code>Swift4_2GenericContextDescriptorHeader</code>、<code>Swift4_2TypeGenericContextDescriptorHeader</code></td><td>后者内嵌前者的 <code>Layout</code>，<code>instantiationCache</code>、<code>instantiationPattern</code> 是 <code>RelativeDirectRawPointer</code></td><td><code>parameters</code>、<code>requirementAddresses</code></td></tr>
+<tr><td><code>Swift4_2GenericRequirementDescriptor</code></td><td><code>parameter: Swift4_2GenericRequirementParameter</code>（序号的两倍，或低位置 1 的引用），<code>content: RelativeOffset</code></td><td><code>associatedTypePathAddress</code>、<code>typeNameAddress</code>、<code>layoutKind</code></td></tr>
+<tr><td><code>Swift4_2AssociatedTypeReference</code></td><td><code>protocolDescriptor: RelativeIndirectableRawPointer</code></td><td>—</td></tr>
+<tr><td><code>Swift4_2VTableDescriptorHeader</code>、<code>Swift4_2MethodDescriptor</code></td><td><code>implementation: RelativeDirectRawPointer</code>、<code>flags: MethodDescriptorFlags</code></td><td><code>methods</code>、<code>implementationAddress</code></td></tr>
+<tr><td><code>Swift4_2ProtocolDescriptor</code></td><td>指针字段是 <code>UInt64</code>，取值经 <code>pointerSlot(at:)</code>，因为可能是绑定；<code>requirements: RelativeDirectPointer&lt;Swift4_2ProtocolRequirement?&gt;</code></td><td><code>mangledNameAddress</code>、<code>inheritedProtocolSlots</code>、<code>requirements</code>、<code>associatedTypeNamesAddress</code></td></tr>
+<tr><td><code>Swift4_2ProtocolRequirement</code></td><td><code>dispatchThunk</code>、<code>defaultImplementation</code> 是 <code>RelativeDirectRawPointer</code></td><td><code>dispatchThunkAddress</code>、<code>defaultImplementationAddress</code></td></tr>
+<tr><td><code>Swift4_2GenericWitnessTable</code>、<code>Swift4_2ResilientWitness</code></td><td><code>resilientWitnesses: RelativeDirectPointer&lt;ResilientWitnessesHeader?&gt;</code>；<code>requirement: RelativeIndirectRawPointer</code></td><td><code>witnessTableAddress</code>、<code>resilientWitnesses</code>；<code>dispatchThunkSlot</code>、<code>implementationAddress</code></td></tr>
+<tr><td><code>Swift3NominalTypeDescriptor</code></td><td><code>name: RelativeDirectPointer&lt;String?&gt;</code>、<code>genericPatternAndKind: RelativeDirectPointerIntPair&lt;Swift3GenericMetadataPattern?, Swift3NominalTypeKind&gt;</code></td><td><code>kind</code>、<code>nameAddress</code>、<code>genericPatternAddress</code>、<code>accessFunctionAddress</code></td></tr>
+<tr><td><code>Swift3TypeMetadataRecord</code>、<code>Swift3ProtocolConformanceRecord</code></td><td><code>type</code>、<code>conformingType</code> 是 <code>RelativeDirectRawPointer</code>，种类在 <code>Swift3TypeReferenceFlags</code>；<code>protocolDescriptor: RelativeIndirectableRawPointer</code></td><td><code>type</code>、<code>conformingType</code>、<code>protocolReference</code>、<code>witnessTableAddress</code></td></tr>
+<tr><td><code>Swift3ValueMetadata</code>、<code>Swift3GenericMetadataPattern</code>、<code>Swift3ForeignMetadataHeader</code></td><td>8 字节的整数；描述符的位置是「从这里数的距离」，没有对应的指针类型</td><td><code>metadataAddress</code>（样板）</td></tr>
+<tr><td><code>Swift3ProtocolDescriptor</code></td><td>与 4.2 相同，没有要求</td><td><code>mangledNameAddress</code>、<code>inheritedProtocolSlots</code></td></tr>
+<tr><td><code>Swift3FieldDescriptor</code></td><td><code>typeName: RelativeDirectPointer&lt;String?&gt;</code>、<code>kind: UInt16</code>（未知的数不能终止进程）</td><td><code>typeNameAddress</code></td></tr>
+</tbody>
+</table>
+</div>
+<ul>
+<li><strong>名字字段的方法返回地址，不返回字符串</strong>：同一个名字的地址后面还要用来改写引用，读字符串也要计入总量上限，由模型读。</li>
+<li><strong><code>Swift3NominalTypeKind</code> 占两位、四个值都有定义</strong>，所以 <code>RelativeDirectPointerIntPair.value</code> 里的强制解包不会失败；<code>Swift3GenericPatternAndKind</code> 与模型里 <code>case nil</code> 的报错随之删掉。</li>
+<li><strong>从文件读出来的枚举一律经可选的原始值</strong>，不把 <code>enum</code> 直接放进 <code>Layout</code>：坏文件里未知的数值不是合法的 <code>enum</code> 值。</li>
+</ul>
+</div>
+</details>
+<details>
+<summary>扫描测试</summary>
+<div class="details-body">
+<pre><code><span class="token-comment">/// Only code that writes a record works out where its fields are.</span>
+<span class="token-macro">@Suite</span>
+<span class="token-keyword">struct</span> LegacyRecordReadingScanTests {
+    <span class="token-macro">@Test</span> <span class="token-keyword">func</span> onlyWritersUseRecordFields() <span class="token-keyword">throws</span>
+    <span class="token-comment">/// The scan must be able to see a use, and must not invent one.</span>
+    <span class="token-macro">@Test</span> <span class="token-keyword">func</span> theScanDiscriminates()
+}</code></pre>
+<p>允许的位置写成一张「文件 → 出现次数」的表：<code>Emission/</code> 整个目录、<code>Image/RecordFields.swift</code>，以及 <code>Swift4_2ReflectionRecords.swift</code> 的 <code>overwriteWithEmptyRecords</code> 与 <code>Swift3AssociatedTypeRecords.swift</code> 的 <code>emit</code>、<code>size</code> 里的写入。次数只许减少。<code>Swift4_2TypeList.swift</code> 与 <code>Swift3ContextRewriter.swift</code> 的写入只用到记录的大小，改用 <code>TypeMetadataRecord.layoutSize</code>，不必进名单。</p>
+</div>
+</details>
+</section>
+
+<section id="research">
+  <h2>调研</h2>
+  <details>
+<summary>现状代码怎么走的</summary>
+<div class="details-body">
+<ul>
+<li><code>RecordFields&lt;Layout&gt;</code>（<code>Image/RecordFields.swift:4</code>）只知道记录的地址与字段偏移，不读内容。读取经 <code>LegacyImage</code> 的 <code>uint16(at:)</code>、<code>uint32(at:)</code>、<code>relativeTarget(at:)</code>、<code>relativeReference(at:flagMask:)</code>、<code>pointerSlot(at:)</code>，它们检查是否越界。</li>
+<li><code>LegacyImage</code>（<code>Image/LegacyImage.swift</code>）是可写的：转写器边读边往里写，所以读到的必须是写过之后的内容。地址一律是未滑动的虚拟地址。</li>
+<li>它还给「按文件里写的个数读」的操作设了总量上限（文件大小的 2 倍，超过报 <code>.tooMuchRead</code>），防止坏文件让进程无限读下去。<code>recordAddresses(at:count:stride:)</code>、<code>bytes(at:count:)</code>、<code>nullTerminatedBytes(at:)</code>、<code>string(at:)</code> 计入，定长读取不计。</li>
+<li>旧布局共 21 种：4.2 有 13 种，3.0–4.0 有 8 种。其余记录（字段、关联类型、捕获、内建类型、模块、扩展、匿名上下文、类元数据）布局没变过，今天也是用 <code>RecordFields&lt;MachOSwiftSection 的 Layout&gt;</code> 手读。</li>
+</ul>
+</div>
+</details>
+<details>
+<summary>Swift 5 层怎么写</summary>
+<div class="details-body">
+<ul>
+<li>记录是 <code>@ResolvableLocatableLayoutWrapper</code> 加一个嵌套的 <code>struct Layout: LayoutProtocol</code>，字段用带类型的相对指针与 flag 类型；整条经 <code>context.readWrapperElement(at:)</code> 读出来，字段用 <code>record.field</code> 取。</li>
+<li>怎么解释引用写成记录的方法，只对 <code>ReadingContext</code> 写一份，例如 <code>ProtocolConformanceDescriptor.protocolDescriptor(in:)</code>。含义要看标志位的字段不带类型，由方法按标志位选指针：<code>GenericRequirementDescriptor</code> 的 <code>content</code> 就是一个 <code>RelativeOffset</code>。</li>
+<li><code>LayoutProtocol</code> 要求 <code>Sendable</code> 与 <code>Equatable</code>，所以放进布局的 flag 类型也要遵循。</li>
+<li><code>resolvedDirectAddress(from:in:)</code>（<code>Sources/ABI/MachOSwiftSection/Extensions/LocatableLayoutWrapper+RelativeAddress.swift</code>，<code>package</code>）不检查目标在不在镜像里；它的空指针判断先去掉标志位。</li>
+</ul>
+</div>
+</details>
+<details>
+<summary>哪些现成的东西不能用</summary>
+<div class="details-body">
+<ul>
+<li><strong><code>MachOFile.context</code> 不能用</strong>：它看不到写进 <code>LegacyImage</code> 的改动，也没有读取总量上限。</li>
+<li><strong>名字不能用 <code>MangledName.resolve</code> 读</strong>：它逐字节读，绕过总量上限。名字仍由 <code>Swift4_2MangledNames</code> 与 <code>Swift3Mangling</code> 读。</li>
+<li><strong>5.x 里会继续往下解析的方法不能用</strong>，例如 <code>TypeMetadataRecord.contextDescriptor(in:)</code>、<code>FieldDescriptor.records(in:)</code>：前者会把 4.2 的类按 5.x 布局读，后者不要求每条记录的大小等于标准大小。只用这些记录的布局，不用它们的解析方法。</li>
+</ul>
+</div>
+</details>
+<details>
+<summary>整条读比逐字段读更严的地方</summary>
+<div class="details-body">
+<p>整条读要求记录的每个字节都在文件里。下面四处的地址可能指向别的、更短的东西，必须先读开头认出种类，再整条读：</p>
+<div class="table-wrap">
+<table>
+<thead><tr><th>位置</th><th>可能是什么</th><th>先读什么</th></tr></thead>
+<tbody>
+<tr><td><code>LegacyImage.isSwiftClass(at:)</code>、<code>objectiveCClassName(at:)</code>、<code>Swift4_2Protocol.superclass(ofClassObjectAt:)</code></td><td>ObjC 类对象，只有 40 字节；Swift 类元数据更长</td><td><code>AnyClassMetadataObjCInterop</code></td></tr>
+<tr><td><code>Swift4_2Protocol.init?</code>、<code>Swift3Protocol.init?</code>、<code>Swift3Protocol.isAnyObject(inSlotAt:)</code></td><td>ObjC 协议，可能更短</td><td>只读 flags 一个字段</td></tr>
+<tr><td><code>Swift4_2Context.init</code></td><td>模块、扩展、匿名上下文、结构体、枚举、类，长短不一</td><td><code>ContextDescriptor</code></td></tr>
+<tr><td><code>Swift4_2ContextRewriter.subject(at:)</code></td><td>关联类型路径的结尾，一个零字</td><td>4 字节</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</details>
+<details>
+<summary>验证过什么</summary>
+<div class="details-body">
+<ul>
+<li><strong>小实验：旧镜像能不能充当 Swift 5 层的读取接口</strong> —— 做法：给 <code>LegacyImage</code> 写一个遵循 <code>ReadingContext</code> 的 <code>LegacyImageContext</code>，把 4.2 遵循这一族记录改成经它读；结论：能。10.12.6、10.13.6、10.14.3 共 125 个旧文件转写出的副本逐字节不变，副本的 <code>LC_UUID</code> 由全部内容派生，逐一相同；证据：<code>spike-legacy-digest &lt;目录&gt; &lt;系统根目录&gt;…</code> 前后两份输出 <code>diff</code> 为空；分支 <code>spike/legacy-reader-abi-style-reading-context</code>（本地，未推送）。</li>
+<li><strong>小实验：坏文件的保护还在不在</strong> —— 做法：4 项测试，覆盖总量上限、越界、槽位内容、只有标志位的引用；结论：总量上限对 <code>readElements</code>、<code>readWrapperElements</code>、<code>readString</code> 都成立；负数、极大值与零填充区的地址都抛 <code>LegacyImageError</code>，不会终止进程；槽位读得出绑定的符号名，也读得到写进去的新值；证据：<code>swift test --filter LegacySwiftMetadataTests</code> → 287 项通过，退出码 0；同一分支。</li>
+<li><strong>小实验：会不会变慢</strong> —— 做法：对 <code>libswiftCore</code> 的遵循记录读 197,600 次；结论：单条从约 24 ns 变成约 148 ns，慢约 6 倍，但一条记录只读一次，三个系统全部转写一遍仍是 0.87、1.84、0.35 秒，与改前的 0.86、1.84、0.34 秒没有差别；证据：同上工具的计时输出；同一分支。</li>
+<li><strong>小实验：选定的写法能不能编译</strong> —— 做法：把 4.2 的遵循、见证表、泛型约束与 3.x 的类型描述符、泛型样板改成「记录自己的方法」，引用写出类型；结论：能，输出不变。125 个副本仍逐字节相同，三个系统全部转写一遍用时 0.85、1.81、0.34 秒，与改前没有差别；记录的方法里取字段要写 <code>layout.flags</code>，只写 <code>flags</code> 编不过；证据：<code>spike-legacy-digest</code> 前后输出 <code>diff</code> 为空，<code>swift test --filter LegacySwiftMetadataTests</code> → 287 项通过，退出码 0；同一分支。</li>
+<li><strong>被证伪的假设：换成带类型的指针不会改变任何行为。</strong> 有一处不同：引用的值只剩标志位、没有距离时，旧代码当成指向它自己，带类型的指针当成空。正常文件里没有这种值；处理办法见提议方案的规则 4。</li>
+</ul>
+</div>
+</details>
+</section>
+
+<section id="impact">
+  <h2>影响</h2>
+  <h3>源码兼容性（source compatibility）</h3>
+<p>没有变化：改动的类型全是 <code>internal</code>，<code>LegacySwiftMetadata</code> 的公开接口（<code>upgradingSwiftMetadata()</code>、<code>unrecordedSwiftFacts</code>、<code>upgradedSwiftMetadataSource</code> 等）不动。</p>
+<h3>下游影响</h3>
+<p>没有。本仓库里依赖它的 <code>SwiftInspection</code> 及以上各层只用公开接口；RuntimeViewer、MachOKitUI 不用改。转写出的副本逐字节不变，按副本 UUID 建的缓存也不受影响。</p>
+</section>
+
+<section id="results">
+  <h2>实测结果</h2>
+  <p>实现后填写。</p>
+</section>
+
+<section id="follow-ups">
+  <h2>后续项</h2>
+  <ul>
+<li><strong>写出端也改用带类型的值</strong>：要先给 <code>MachOSwiftSection</code> 的布局补初始化方法；等读取端落地、看过效果再定。</li>
+<li><strong>Swift 4.1 的转写器</strong>：照本案的样板写即可，仍要先能把镜像从 iOS 11.3–11.4 的 cache 里解成单个文件。</li>
+</ul>
+</section>
+
+<section id="log">
+  <h2>决策日志</h2>
+  <details>
+<summary>11 条，最近一条：Accepted，开始实现</summary>
+<div class="details-body">
+<div class="table-wrap">
+<table>
+<thead><tr><th>日期</th><th>变更</th><th>说明</th></tr></thead>
+<tbody>
+<tr><td class="numeric">2027-01-02</td><td>Created as Draft</td><td>模块的读法与 <code>MachOSwiftSection</code> 不一致，难读也难照着扩展，改成同一种写法</td></tr>
+<tr><td class="numeric">2027-01-02</td><td>范围只含读取端</td><td>否了「写出端一起改」（要先给 5.x 布局补初始化方法，改动面大得多）与「只拆文件、改名」（手算地址还在）</td></tr>
+<tr><td class="numeric">2027-01-02</td><td>可选工序：用了带验收、独立方案对比、做小实验</td><td>步骤多，又要证明输出逐字节不变</td></tr>
+<tr><td class="numeric">2027-01-02</td><td>独立方案对比：差异 10 处，问用户 4 处、查证吸收 5 处、转小实验 1 处</td><td>吸收的是：ObjC 类对象不能整条读成 Swift 类元数据、只有标志位的引用判空不同、包装值不跨写入保存、总量上限的计数范围不变、名字不用 <code>MangledName.resolve</code></td></tr>
+<tr><td class="numeric">2027-01-02</td><td>指针写出具体类型</td><td>否了「一律用不带类型的指针」：实现更简单，但看字段仍不知道指向什么</td></tr>
+<tr><td class="numeric">2027-01-02</td><td>模型不改形状</td><td>否了「模型直接持有描述符」：更像 5.x，但每个转写器都要跟着改</td></tr>
+<tr><td class="numeric">2027-01-02</td><td>坏文件允许列明的差异</td><td>否了「原因一字不差」：要为整条读另加特例；仍要求丢弃的是同一条记录</td></tr>
+<tr><td class="numeric">2027-01-02</td><td>引用由记录自己的方法解释</td><td>否了「通用助手加字段路径」作为对外写法：改动少，但解释仍散在模型里；助手只作方法的内部零件</td></tr>
+<tr><td class="numeric">2027-01-02</td><td>4.2 与 3.0–4.0 一次做完再合进 <code>next</code></td><td>否了「先合 4.2」：两种写法会在 <code>next</code> 上并存</td></tr>
+<tr><td class="numeric">2027-01-02</td><td>用仓库里的快照证明输出不变</td><td>小实验用的是一次性工具；留成测试，以后改本模块也能直接用</td></tr>
+<tr><td class="numeric">2027-01-02</td><td>Accepted，开始实现</td><td>用户批准；可选工序：用了带验收，没用每步交给 subagent（改法相同、文件不多），没有能同时做的步骤</td></tr>
+</tbody>
+</table>
+</div>
+</div>
+</details>
+</section>
+
+</main>
+</div>
+</body>
+</html>
