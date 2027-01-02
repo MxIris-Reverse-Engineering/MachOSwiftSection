@@ -146,10 +146,9 @@ final class Swift4_2ContextGraph {
     /// same-type and superclass constraints.
     private func typeNames(inRequirementsAt requirementAddresses: some Sequence<UInt64>) -> [UInt64] {
         requirementAddresses.compactMap { requirementAddress in
-            let fields = RecordFields<Swift4_2Layout.GenericRequirement>(at: requirementAddress)
-            guard let flags = try? image.uint32(at: fields.address(of: \.flags)) else { return nil }
-            switch GenericRequirementKind(rawValue: Swift4_2GenericRequirementFlags(rawValue: flags).kind) {
-            case .sameType, .baseClass: return try? image.relativeTarget(at: fields.address(of: \.content))
+            guard let requirement = try? image.record(Swift4_2GenericRequirementDescriptor.self, at: requirementAddress) else { return nil }
+            switch requirement.kind {
+            case .sameType, .baseClass: return try? requirement.typeNameAddress(in: image.context)
             default: return nil
             }
         }

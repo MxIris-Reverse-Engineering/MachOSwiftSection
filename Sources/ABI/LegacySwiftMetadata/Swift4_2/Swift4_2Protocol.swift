@@ -226,7 +226,12 @@ final class Swift4_2ProtocolTable {
     /// The protocol the relative reference at `address` leads to, as a new
     /// record refers to it.
     func reference(at address: UInt64) throws -> ProtocolReference {
-        try reference(to: target(ofReferenceAt: address))
+        try reference(to: image.context.readElement(at: Int(address)), at: address)
+    }
+
+    /// The protocol `pointer`, read from `address`, leads to.
+    func reference(to pointer: RelativeIndirectableRawPointer, at address: UInt64) throws -> ProtocolReference {
+        try reference(to: target(of: pointer, at: address))
     }
 
     /// The protocol whose address is in the slot, one a protocol refines.
@@ -270,10 +275,10 @@ final class Swift4_2ProtocolTable {
     }
 
     /// The associated type a step of an associated type path stands for.
-    func associatedType(at fields: RecordFields<Swift4_2Layout.AssociatedTypeReference>) throws -> GenericParameterMangling.AssociatedType {
-        let requirementIndex = try Int(image.uint32(at: fields.address(of: \.requirementIndex)))
+    func associatedType(of step: Swift4_2AssociatedTypeReference) throws -> GenericParameterMangling.AssociatedType {
+        let requirementIndex = Int(step.requirementIndex)
         let swiftProtocol: Swift4_2Protocol
-        switch try target(ofReferenceAt: fields.address(of: \.protocolDescriptor)) {
+        switch try target(of: step.protocolDescriptor, at: step.address(of: \.protocolDescriptor)) {
         case .record(let address, _):
             guard let ownProtocol = try self.swiftProtocol(at: address) else {
                 throw UnreadableRecordError(reason: "an associated type belongs to the Objective-C protocol at \(address.hexadecimalDescription)")
@@ -293,17 +298,17 @@ final class Swift4_2ProtocolTable {
 
     /// A reference whose distance leaves two bits for flags, which is what the
     /// new one needs: a target that is not aligned is not a protocol.
-    private func target(ofReferenceAt address: UInt64) throws -> Target {
-        guard let reference = try image.relativeReference(at: address, flagMask: LegacyImage.RelativeReference.indirectFlag) else {
+    private func target(of pointer: RelativeIndirectableRawPointer, at address: UInt64) throws -> Target {
+        guard let targetAddress = try image.context.targetAddress(of: pointer, at: address) else {
             throw UnreadableRecordError(reason: "a reference to a protocol at \(address.hexadecimalDescription) is null")
         }
-        guard reference.target.isMultiple(of: 4) else {
-            throw UnreadableRecordError(reason: "a reference to a protocol leads to \(reference.target.hexadecimalDescription), which is not aligned")
+        guard targetAddress.isMultiple(of: 4) else {
+            throw UnreadableRecordError(reason: "a reference to a protocol leads to \(targetAddress.hexadecimalDescription), which is not aligned")
         }
-        guard reference.isIndirect else {
-            return .record(reference.target, slot: nil)
+        guard pointer.isIndirect else {
+            return .record(targetAddress, slot: nil)
         }
-        return try target(inSlotAt: reference.target)
+        return try target(inSlotAt: targetAddress)
     }
 
     /// A new record refers to the slot, which therefore has to leave the same

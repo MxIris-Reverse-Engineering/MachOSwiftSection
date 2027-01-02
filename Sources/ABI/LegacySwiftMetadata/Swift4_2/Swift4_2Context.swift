@@ -1,4 +1,5 @@
 import MachOBase
+import MachOKit
 import MachOSwiftSection
 
 /// A context descriptor of a Swift 4.2 image, checked and with every reference
@@ -104,207 +105,153 @@ extension Swift4_2Context {
         guard address.isMultiple(of: 4) else {
             throw UnreadableRecordError(reason: "it is not aligned as a context descriptor is")
         }
-        let fields = RecordFields<ContextDescriptor.Layout>(at: address)
-        let flags = ContextDescriptorFlags(rawValue: try image.uint32(at: fields.address(of: \.flags)))
+        // What every kind begins with, and all there is of some.
+        let descriptor: ContextDescriptor = try image.record(at: address)
+        let flags = descriptor.flags
         self.address = address
         isUnique = flags.isUnique
 
-        let kindSpecificFlags = Swift4_2TypeDescriptorFlags(rawValue: flags.kindSpecificFlagsRawValue)
-        func genericSignature(at headerAddress: UInt64, isType: Bool) throws -> GenericSignature? {
-            try flags.isGeneric ? GenericSignature(at: headerAddress, isType: isType, in: image) : nil
-        }
-
         switch flags.kind {
         case .module:
-            let moduleFields = RecordFields<ModuleContextDescriptor.Layout>(at: address)
+            let moduleDescriptor: ModuleContextDescriptor = try image.record(at: address)
             parent = .none
-            self.genericSignature = nil
-            content = try .module(name: Self.name(referredToAt: moduleFields.address(of: \.name), in: image).string)
+            genericSignature = nil
+            content = try .module(name: Self.name(at: moduleDescriptor.targetAddress(of: \.name, in: image.context), in: image).string)
             return
         case .extension:
-            let extensionFields = RecordFields<ExtensionContextDescriptor.Layout>(at: address)
-            guard let extendedTypeName = try image.relativeTarget(at: extensionFields.address(of: \.extendedContext)) else {
+            let extensionDescriptor: ExtensionContextDescriptor = try image.record(at: address)
+            guard let extendedTypeName = try extensionDescriptor.targetAddress(of: \.extendedContext, in: image.context) else {
                 throw UnreadableRecordError(reason: "the extension does not name the type it extends")
             }
-            self.genericSignature = try genericSignature(at: extensionFields.end, isType: false)
+            genericSignature = try flags.isGeneric ? GenericSignature(image.record(at: extensionDescriptor.end), in: image) : nil
             content = .extension(extendedTypeName: extendedTypeName)
         case .anonymous:
-            self.genericSignature = try genericSignature(at: fields.end, isType: false)
+            genericSignature = try flags.isGeneric ? GenericSignature(image.record(at: descriptor.end), in: image) : nil
             content = .anonymous
         case .struct, .enum:
-            let typeFields = RecordFields<Swift4_2Layout.ValueTypeDescriptor>(at: address)
-            let firstLayoutWord = try image.uint32(at: typeFields.address(of: \.firstLayoutWord))
-            let secondLayoutWord = try image.uint32(at: typeFields.address(of: \.secondLayoutWord))
-            self.genericSignature = try genericSignature(at: typeFields.end, isType: true)
+            let typeDescriptor: Swift4_2ValueTypeDescriptor = try image.record(at: address)
+            genericSignature = try flags.isGeneric ? GenericSignature(ofType: image.record(at: typeDescriptor.end), in: image) : nil
             content = try .type(TypeDescriptor(
-                at: address,
-                flags: kindSpecificFlags,
+                typeDescriptor,
                 kind: flags.kind == .struct
-                    ? .structure(fieldCount: firstLayoutWord, fieldOffsetVectorOffset: secondLayoutWord)
-                    : .enumeration(payloadCaseCountAndPayloadSizeOffset: firstLayoutWord, emptyCaseCount: secondLayoutWord),
+                    ? .structure(fieldCount: typeDescriptor.firstLayoutWord, fieldOffsetVectorOffset: typeDescriptor.secondLayoutWord)
+                    : .enumeration(payloadCaseCountAndPayloadSizeOffset: typeDescriptor.firstLayoutWord, emptyCaseCount: typeDescriptor.secondLayoutWord),
                 in: image
             ))
         case .class:
-            let typeFields = RecordFields<Swift4_2Layout.ClassDescriptor>(at: address)
-            let signature = try genericSignature(at: typeFields.end, isType: true)
-            self.genericSignature = signature
+            let typeDescriptor: Swift4_2ClassDescriptor = try image.record(at: address)
+            let signature = try flags.isGeneric ? GenericSignature(ofType: image.record(at: typeDescriptor.end), in: image) : nil
+            genericSignature = signature
             content = try .type(TypeDescriptor(
-                at: address,
-                flags: kindSpecificFlags,
-                kind: .class(ClassDescriptor(typeFields, flags: kindSpecificFlags, trailingAddress: signature?.end ?? typeFields.end, in: image)),
+                typeDescriptor,
+                kind: .class(ClassDescriptor(typeDescriptor, trailingAddress: signature?.end ?? typeDescriptor.end, in: image)),
                 in: image
             ))
         case .protocol, .opaqueType, .typeLast, .unknown:
             throw UnreadableRecordError(reason: "\(flags.rawValue & 0x1F) is no kind of context Swift 4.2 has")
         }
 
-        parent = try Self.parent(at: fields.address(of: \.parent), in: image)
+        parent = try Self.parent(referredToBy: descriptor.parent, at: descriptor.address(of: \.parent), in: image)
         if case .none = parent {
             throw UnreadableRecordError(reason: "it does not say what it is declared in")
         }
     }
 
-    /// The context the reference at `address` leads to, for a context the one
-    /// it is declared in.
-    static func parent(at address: UInt64, in image: LegacyImage) throws -> Parent {
-        guard let reference = try image.relativeReference(at: address, flagMask: LegacyImage.RelativeReference.indirectFlag) else {
+    /// The context the reference `pointer`, read from `address`, leads to, for
+    /// a context the one it is declared in.
+    static func parent(referredToBy pointer: some RelativeIndirectablePointerProtocol, at address: UInt64, in image: LegacyImage) throws -> Parent {
+        guard let target = try image.context.targetAddress(of: pointer, at: address) else {
             return .none
         }
-        guard reference.isIndirect else {
-            return .context(reference.target)
+        guard pointer.isIndirect else {
+            return .context(target)
         }
-        guard reference.target.isMultiple(of: 4) else {
-            throw UnreadableRecordError(reason: "what it is declared in is behind a pointer at \(reference.target.hexadecimalDescription), which is not aligned")
+        guard target.isMultiple(of: 4) else {
+            throw UnreadableRecordError(reason: "what it is declared in is behind a pointer at \(target.hexadecimalDescription), which is not aligned")
         }
-        return switch try image.pointerSlot(at: reference.target) {
+        return switch try image.pointerSlot(at: target) {
         case .null: .none
         case .address(let contextAddress): .context(contextAddress)
-        case .symbol: .externalSlot(reference.target)
+        case .symbol: .externalSlot(target)
         }
     }
 
-    fileprivate static func name(referredToAt address: UInt64, in image: LegacyImage) throws -> (string: String, address: UInt64, byteCount: Int) {
-        guard let nameAddress = try image.relativeTarget(at: address) else {
+    /// `end` is where what follows the name starts.
+    fileprivate static func name(at address: UInt64?, in image: LegacyImage) throws -> (string: String, end: UInt64) {
+        guard let address else {
             throw UnreadableRecordError(reason: "it has no name")
         }
-        let bytes = try image.nullTerminatedBytes(at: nameAddress)
+        let bytes = try image.nullTerminatedBytes(at: address)
         guard !bytes.isEmpty else {
             throw UnreadableRecordError(reason: "its name is empty")
         }
-        return (String(decoding: bytes, as: UTF8.self), nameAddress, bytes.count)
+        return (String(decoding: bytes, as: UTF8.self), address + UInt64(bytes.count) + 1)
     }
 }
 
 extension Swift4_2Context.GenericSignature {
-    fileprivate init(at address: UInt64, isType: Bool, in image: LegacyImage) throws {
-        let headerAddress: UInt64
-        if isType {
-            let typeHeader = RecordFields<Swift4_2Layout.TypeGenericSignatureHeader>(at: address)
-            instantiationCache = try image.relativeTarget(at: typeHeader.address(of: \.instantiationCache))
-            instantiationPattern = try image.relativeTarget(at: typeHeader.address(of: \.instantiationPattern))
-            headerAddress = typeHeader.address(of: \.signature)
-        } else {
-            instantiationCache = nil
-            instantiationPattern = nil
-            headerAddress = address
-        }
+    fileprivate init(ofType typeHeader: Swift4_2TypeGenericContextDescriptorHeader, in image: LegacyImage) throws {
+        try self.init(
+            instantiationCache: typeHeader.instantiationCacheAddress(in: image.context),
+            instantiationPattern: typeHeader.instantiationPatternAddress(in: image.context),
+            typeHeader.contextHeader,
+            in: image
+        )
+    }
 
-        let header = RecordFields<Swift4_2Layout.GenericSignatureHeader>(at: headerAddress)
-        let parameterCount = try Int(image.uint16(at: header.address(of: \.parameterCount)))
-        let requirementCount = try Int(image.uint16(at: header.address(of: \.requirementCount)))
-        let keyArgumentCount = try image.uint16(at: header.address(of: \.keyArgumentCount))
-        let extraArgumentCount = try image.uint16(at: header.address(of: \.extraArgumentCount))
-        let (argumentCount, overflow) = keyArgumentCount.addingReportingOverflow(extraArgumentCount)
+    fileprivate init(
+        instantiationCache: UInt64? = nil,
+        instantiationPattern: UInt64? = nil,
+        _ header: Swift4_2GenericContextDescriptorHeader,
+        in image: LegacyImage
+    ) throws {
+        self.instantiationCache = instantiationCache
+        self.instantiationPattern = instantiationPattern
+
+        let (argumentCount, overflow) = header.keyArgumentCount.addingReportingOverflow(header.extraArgumentCount)
         guard !overflow else {
             throw UnreadableRecordError(reason: "its generic signature has more arguments than a type can have")
         }
         self.argumentCount = argumentCount
 
-        parameters = try parameterCount == 0 ? [] : image.bytes(at: header.end, count: parameterCount).map { Swift4_2GenericParameterFlags(rawValue: $0) }
+        parameters = try header.parameters(in: image.context)
         guard parameters.allSatisfy({ $0.kind == GenericParamKind.type.rawValue }) else {
             throw UnreadableRecordError(reason: "its generic signature has a parameter that is no type")
         }
-        let requirementsAddress = header.end + UInt64((parameterCount + 3) & ~3)
-        let requirementSize = RecordFields<Swift4_2Layout.GenericRequirement>.size
-        requirementAddresses = try image.recordAddresses(at: requirementsAddress, count: requirementCount, stride: requirementSize)
-        end = requirementsAddress + UInt64(requirementCount * requirementSize)
+        requirementAddresses = try header.requirementAddresses(in: image.context)
+        end = header.signatureEnd
     }
 }
 
 extension Swift4_2Context.TypeDescriptor {
-    fileprivate init(at address: UInt64, flags: Swift4_2TypeDescriptorFlags, kind: Kind, in image: LegacyImage) throws {
-        // A class begins with the same fields.
-        let fields = RecordFields<Swift4_2Layout.ValueTypeDescriptor>(at: address)
-        let name = try Swift4_2Context.name(referredToAt: fields.address(of: \.name), in: image)
-        self.flags = flags
+    fileprivate init(_ descriptor: some Swift4_2TypeContextDescriptorProtocol, kind: Kind, in image: LegacyImage) throws {
+        let name = try Swift4_2Context.name(at: descriptor.nameAddress(in: image.context), in: image)
+        flags = descriptor.typeFlags
         self.name = name.string
-        relatedEntityName = try flags.isSynthesizedRelatedEntity ? image.string(at: name.address + UInt64(name.byteCount) + 1) : nil
-        accessFunction = try image.relativeTarget(at: fields.address(of: \.accessFunction))
+        relatedEntityName = try flags.isSynthesizedRelatedEntity ? image.string(at: name.end) : nil
+        accessFunction = try descriptor.accessFunctionAddress(in: image.context)
         self.kind = kind
     }
 }
 
 extension Swift4_2Context.ClassDescriptor {
-    fileprivate init(_ fields: RecordFields<Swift4_2Layout.ClassDescriptor>, flags: Swift4_2TypeDescriptorFlags, trailingAddress: UInt64, in image: LegacyImage) throws {
-        superclass = try Self.superclass(at: fields.address(of: \.superclass), kind: flags.superclassReferenceKind, in: image)
-        let boundsFieldAddress = fields.address(of: \.negativeSizeInWordsOrBounds)
-        boundsAddress = try flags.hasResilientSuperclass ? image.relativeTarget(at: boundsFieldAddress) : nil
-        negativeSizeInWords = try flags.hasResilientSuperclass ? 0 : image.uint32(at: boundsFieldAddress)
-        positiveSizeInWords = try image.uint32(at: fields.address(of: \.positiveSizeInWords))
-        immediateMemberCount = try image.uint32(at: fields.address(of: \.immediateMemberCount))
-        fieldCount = try image.uint32(at: fields.address(of: \.fieldCount))
-        fieldOffsetVectorOffset = try image.uint32(at: fields.address(of: \.fieldOffsetVectorOffset))
-        vTable = try flags.hasVTable ? Self.vTable(at: trailingAddress, in: image) : nil
+    fileprivate init(_ descriptor: Swift4_2ClassDescriptor, trailingAddress: UInt64, in image: LegacyImage) throws {
+        superclass = try descriptor.superclass(in: image.context)
+        boundsAddress = try descriptor.boundsAddress(in: image.context)
+        negativeSizeInWords = descriptor.negativeSizeInWords
+        positiveSizeInWords = descriptor.positiveSizeInWords
+        immediateMemberCount = descriptor.immediateMemberCount
+        fieldCount = descriptor.fieldCount
+        fieldOffsetVectorOffset = descriptor.fieldOffsetVectorOffset
+        vTable = try descriptor.typeFlags.hasVTable ? Self.vTable(image.record(at: trailingAddress), in: image) : nil
     }
 
-    private static func vTable(at address: UInt64, in image: LegacyImage) throws -> ClassSpecification.VTable {
-        let header = RecordFields<Swift4_2Layout.VTableHeader>(at: address)
-        let methodCount = try Int(image.uint32(at: header.address(of: \.methodCount)))
-        let methodAddresses = try image.recordAddresses(at: header.end, count: methodCount, stride: RecordFields<Swift4_2Layout.Method>.size)
-        return ClassSpecification.VTable(
-            offsetInWords: try image.uint32(at: header.address(of: \.offsetInWords)),
-            methods: try methodAddresses.map { methodAddress in
-                let method = RecordFields<Swift4_2Layout.Method>(at: methodAddress)
-                // The flags mean what they mean in Swift 5, except that kind 4
-                // was `materializeForSet`, which became `modify`.
-                return ClassSpecification.Method(
-                    flags: MethodDescriptorFlags(rawValue: try image.uint32(at: method.address(of: \.flags))),
-                    implementation: try image.relativeTarget(at: method.address(of: \.implementation))
-                )
+    private static func vTable(_ header: Swift4_2VTableDescriptorHeader, in image: LegacyImage) throws -> ClassSpecification.VTable {
+        try ClassSpecification.VTable(
+            offsetInWords: header.offsetInWords,
+            methods: header.methods(in: image.context).map { method in
+                try ClassSpecification.Method(flags: method.flags, implementation: method.implementationAddress(in: image.context))
             }
         )
-    }
-
-    private static func superclass(at address: UInt64, kind: UInt8, in image: LegacyImage) throws -> Superclass? {
-        guard let target = try image.relativeTarget(at: address) else { return nil }
-        switch TypeReferenceKind(rawValue: kind) {
-        case .directTypeDescriptor:
-            return .context(target)
-        case .indirectTypeDescriptor:
-            switch try image.pointerSlot(at: target) {
-            case .address(let contextAddress): return .slot(target, context: contextAddress)
-            case .symbol: return .externalSlot(target)
-            case .null: throw UnreadableRecordError(reason: "its superclass is behind a null pointer")
-            }
-        case .indirectObjCClass:
-            return try .objectiveCClass(name: objectiveCClassName(inSlotAt: target, of: image), slot: target)
-        case .directObjCClassName, nil:
-            throw UnreadableRecordError(reason: "it refers to its superclass in a way Swift 4.2 does not have, \(kind)")
-        }
-    }
-
-    private static func objectiveCClassName(inSlotAt slot: UInt64, of image: LegacyImage) throws -> String {
-        switch try image.pointerSlot(at: slot) {
-        case .symbol(let symbolName):
-            let classSymbolPrefix = "_OBJC_CLASS_$_"
-            guard symbolName.hasPrefix(classSymbolPrefix) else {
-                throw UnreadableRecordError(reason: "its superclass is the symbol \(symbolName), which is no Objective-C class")
-            }
-            return String(symbolName.dropFirst(classSymbolPrefix.count))
-        case .address(let classAddress):
-            return try image.objectiveCClassName(at: classAddress)
-        case .null:
-            throw UnreadableRecordError(reason: "its superclass is behind a null pointer")
-        }
     }
 }

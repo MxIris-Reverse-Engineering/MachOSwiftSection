@@ -61,7 +61,8 @@ struct Swift4_2Conformance {
 
         var trailingAddress = fields.end
         if flags.isRetroactive {
-            let context = try Swift4_2Context.parent(at: trailingAddress, in: image)
+            let moduleReference: RelativeIndirectableRawPointer = try image.context.readElement(at: Int(trailingAddress))
+            let context = try Swift4_2Context.parent(referredToBy: moduleReference, at: trailingAddress, in: image)
             if case .none = context {
                 throw UnreadableRecordError(reason: "it does not say which module declares it")
             }
@@ -73,7 +74,7 @@ struct Swift4_2Conformance {
         conditionalRequirementAddresses = try Array(image.recordAddresses(
             at: trailingAddress,
             count: Int(flags.conditionalRequirementCount),
-            stride: RecordFields<Swift4_2Layout.GenericRequirement>.size
+            stride: Swift4_2GenericRequirementDescriptor.layoutSize
         ))
         witnesses = Self.witnesses(at: fields.address(of: \.witnessTableOrAccessFunction), kind: flags.witnessTableReferenceKind, conformanceAddress: address, in: image)
     }

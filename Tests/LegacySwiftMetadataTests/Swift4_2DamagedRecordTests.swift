@@ -255,6 +255,25 @@ struct Swift4_2DamagedRecordTests {
         #expect(library.source.skippedRecords.isEmpty == isReadable)
     }
 
+    /// The flag of a path, and no distance to it.
+    @Test("A constraint on an associated type that leads to no path costs the constraint")
+    func constraintWithoutPath() throws {
+        let library = try UpgradedLibrary(LegacyMetadataFixture(
+            swift4_2Library: "ConstraintWithoutPath",
+            types: ["Store"],
+            records: [
+                Assembly.module("Module", name: "Drawing"),
+                Assembly.structure("Store", name: "Store", parent: "Module", genericSignature: .init(parameterCount: 1, requirements: [
+                    .anyObject(".long 1"),
+                    .anyObject(Assembly.Requirement.parameter(0)),
+                ])),
+            ]
+        ))
+        #expect(try library.requirements(of: library.type(named: "Drawing.Store")) == ["A: AnyObject"])
+        #expect(library.source.unrecordedFacts == [.everySwift4_2File, .someGenericRequirements])
+        #expect(library.source.skippedRecords.map(\.reason) == ["the constraint does not say what it constrains"])
+    }
+
     /// `Canvas` refers to its superclass, `Sprite` names it, and `Root` has
     /// none.
     @Test("A superclass that cannot be read costs the superclass, and the file does not pass for one that says who has any")

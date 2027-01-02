@@ -1,4 +1,5 @@
 import MachOBase
+import MachOKit
 import MachOSwiftSection
 
 /// Emits the contexts of a ``Swift4_2ContextGraph`` in the Swift 5 layout, and
@@ -265,61 +266,56 @@ final class Swift4_2ContextRewriter {
     }
 
     private func requirement(at address: UInt64, parameterMangling: GenericParameterMangling) throws -> GenericRequirementSpecification {
-        let fields = RecordFields<Swift4_2Layout.GenericRequirement>(at: address)
-        let flags = Swift4_2GenericRequirementFlags(rawValue: try image.uint32(at: fields.address(of: \.flags)))
-        let contentAddress = fields.address(of: \.content)
-        let subject = try self.subject(at: fields.address(of: \.parameter), parameterMangling: parameterMangling)
+        let requirement: Swift4_2GenericRequirementDescriptor = try image.record(at: address)
+        let subject = try self.subject(of: requirement, parameterMangling: parameterMangling)
         let constraint: GenericRequirementSpecification.Constraint
-        switch GenericRequirementKind(rawValue: flags.kind) {
+        switch requirement.kind {
         case .protocol:
-            constraint = .conformance(try protocols.reference(at: contentAddress))
+            constraint = .conformance(try protocols.reference(to: requirement.protocolDescriptor, at: requirement.address(of: \.content)))
         case .sameType:
-            constraint = .sameType(nameAddress: try constrainingTypeName(at: contentAddress))
+            constraint = .sameType(nameAddress: try constrainingTypeName(of: requirement))
         case .baseClass:
-            constraint = .superclass(nameAddress: try constrainingTypeName(at: contentAddress))
+            constraint = .superclass(nameAddress: try constrainingTypeName(of: requirement))
         case .layout:
-            let layout = try image.uint32(at: contentAddress)
-            guard let layoutKind = GenericRequirementLayoutKind(rawValue: layout) else {
-                throw UnreadableRecordError(reason: "the constraint asks for an unknown layout, \(layout)")
+            guard let layoutKind = GenericRequirementLayoutKind(rawValue: requirement.layoutNumber) else {
+                throw UnreadableRecordError(reason: "the constraint asks for an unknown layout, \(requirement.layoutNumber)")
             }
             constraint = .layout(layoutKind)
         case .sameConformance, .sameShape, .invertedProtocols, nil:
-            throw UnreadableRecordError(reason: "\(flags.kind) is no kind of constraint Swift 4.2 writes")
+            throw UnreadableRecordError(reason: "\(requirement.flags.kind) is no kind of constraint Swift 4.2 writes")
         }
-        return GenericRequirementSpecification(subject: subject, constraint: constraint, hasKeyArgument: flags.hasKeyArgument || flags.hasExtraArgument)
+        return GenericRequirementSpecification(
+            subject: subject,
+            constraint: constraint,
+            hasKeyArgument: requirement.flags.hasKeyArgument || requirement.flags.hasExtraArgument
+        )
     }
 
-    private func constrainingTypeName(at address: UInt64) throws -> UInt64 {
-        guard let nameAddress = try image.relativeTarget(at: address) else {
+    private func constrainingTypeName(of requirement: Swift4_2GenericRequirementDescriptor) throws -> UInt64 {
+        guard let nameAddress = try requirement.typeNameAddress(in: image.context) else {
             throw UnreadableRecordError(reason: "the constraint does not name a type")
         }
         return try graph.rewritableName(at: nameAddress).address
     }
 
     /// The constrained parameter, or the associated type reached from it.
-    private func subject(at address: UInt64, parameterMangling: GenericParameterMangling) throws -> String {
-        let associatedTypePathFlag: UInt32 = 1
-        var parameterWord = try image.uint32(at: address)
+    private func subject(of requirement: Swift4_2GenericRequirementDescriptor, parameterMangling: GenericParameterMangling) throws -> String {
+        var parameter = requirement.parameter
         var associatedTypes: [GenericParameterMangling.AssociatedType] = []
-        if parameterWord & associatedTypePathFlag != 0 {
-            guard let pathAddress = try image.relativeTarget(at: address, flagMask: associatedTypePathFlag) else {
-                throw UnreadableRecordError(reason: "the constraint does not say what it constrains")
-            }
-            parameterWord = try image.uint32(at: pathAddress)
+        if let pathAddress = try requirement.associatedTypePathAddress(in: image.context) {
+            parameter = try image.context.readElement(at: Int(pathAddress))
             let longestPath = 64
-            var step = RecordFields<Swift4_2Layout.AssociatedTypeReference>(at: pathAddress + UInt64(MemoryLayout<UInt32>.size))
-            while try image.uint32(at: step.address) != 0 {
+            var stepAddress = pathAddress + UInt64(MemoryLayout<Swift4_2GenericRequirementParameter>.size)
+            while let step = try Swift4_2AssociatedTypeReference.step(at: stepAddress, in: image.context) {
                 guard associatedTypes.count < longestPath else {
                     throw UnreadableRecordError(reason: "the path to the constrained associated type has no end")
                 }
-                associatedTypes.append(try protocols.associatedType(at: step))
-                step = RecordFields(at: step.end)
+                associatedTypes.append(try protocols.associatedType(of: step))
+                stepAddress = step.end
             }
         }
-        // Both forms have the index shifted out of the way of the flag.
-        let parameterIndex = Int(parameterWord >> 1)
-        guard let subject = parameterMangling.mangledName(ofParameterAt: parameterIndex, associatedTypes: associatedTypes) else {
-            throw UnreadableRecordError(reason: "the constraint is on parameter \(parameterIndex)\(associatedTypes.map { ".\($0.name)" }.joined()), which has no spelling")
+        guard let subject = parameterMangling.mangledName(ofParameterAt: parameter.index, associatedTypes: associatedTypes) else {
+            throw UnreadableRecordError(reason: "the constraint is on parameter \(parameter.index)\(associatedTypes.map { ".\($0.name)" }.joined()), which has no spelling")
         }
         return subject
     }
