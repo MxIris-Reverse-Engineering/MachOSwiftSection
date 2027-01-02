@@ -138,4 +138,22 @@ struct OverrideExemptionDumpTests {
         let lines = try await lines(ofClass: "WideShelter") { $0.printAccessLevel = true }
         #expect(try line(above: "WideShelter.admit(Swift.Int?) -> ()", in: lines) == "// access: internal (symbol not exported)")
     }
+
+    /// It is called through that entry, and that nothing exports it says what
+    /// it says of any member.
+    @Test func anOverrideWithAVTableEntryOfItsOwnIsNotExempt() async throws {
+        let lines = try await lines(ofClass: "WideShelter") { $0.printExportStatus = true }
+        #expect(try line(above: "WideShelter.admit(Swift.Int?) -> ()", in: lines).contains("not exported"))
+    }
+
+    /// The rows of the override table name the same members as the rest of the
+    /// dump takes for overrides, not the first ones at the address.
+    @Test func theOverrideTableNamesNoOtherFoldedMember() async throws {
+        let lines = try await lines(ofClass: "InternalHolder") { _ in }
+        let overrideLines = lines.filter { $0.contains("override ") }
+        #expect(overrideLines.contains { $0.hasSuffix("override \(Self.moduleName).InternalHolder.middle() -> ()") }, "\(overrideLines)")
+        for member in ["about()", "zealous()"] {
+            #expect(!overrideLines.contains { $0.contains(member) }, "\(overrideLines)")
+        }
+    }
 }

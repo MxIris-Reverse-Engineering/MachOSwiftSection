@@ -132,19 +132,6 @@ struct VTableThunkOverrideTests {
         return builder
     }
 
-    /// The keywords in front of the one declaration of `className`'s body that
-    /// `member` starts.
-    private func modifiers(of member: String, inClass className: String, of interface: String) throws -> [String] {
-        let lines = interface.split(separator: "\n", omittingEmptySubsequences: false)
-        let start = try #require(lines.firstIndex { $0.hasPrefix("class \(className):") }, "\(interface)")
-        let end = try #require(lines[start...].firstIndex { $0 == "}" }, "\(interface)")
-        let declarations = lines[start ... end].filter { " \($0)".contains(" \(member)") }
-        try #require(declarations.count == 1, "\(declarations.count) declarations of \(member) in \(className):\n\(interface)")
-        let declaration = try #require(declarations.first)
-        let memberStart = try #require(declaration.range(of: member)).lowerBound
-        return declaration[..<memberStart].split(separator: " ").map(String.init)
-    }
-
     private static let members: [(className: String, member: String, modifiers: [String])] = [
         // A generic superclass bound to a concrete type.
         ("InternalHolder", "func store(", ["override"]),
@@ -183,7 +170,7 @@ struct VTableThunkOverrideTests {
     @Test func overridesDispatchedThroughAThunkPrintOverride() async throws {
         let interface = try await builder().printRoot().string
         for (className, member, modifiers) in Self.members {
-            let printedModifiers = try self.modifiers(of: member, inClass: className, of: interface)
+            let printedModifiers = try declarationModifiers(of: member, inClass: className, of: interface)
             #expect(printedModifiers == modifiers, "\(className).\(member)")
         }
     }
@@ -221,7 +208,7 @@ struct VTableThunkOverrideTests {
             ("func penultimate()", ["override"]),
             ("func zealous()", ["final"]),
         ] {
-            let printedModifiers = try self.modifiers(of: member, inClass: "FoldedHost", of: interface)
+            let printedModifiers = try declarationModifiers(of: member, inClass: "FoldedHost", of: interface)
             #expect(printedModifiers == modifiers, "\(member)")
         }
     }
