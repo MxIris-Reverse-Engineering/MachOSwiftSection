@@ -49,11 +49,10 @@ struct ArchivedSwift4_2ConformanceTests {
             for recordAddress in try image.recordAddresses(inSection: "__swift4_proto", stride: 4) {
                 let address = try #require(try image.relativeTarget(at: recordAddress))
                 listedConformances.insert(address)
-                let fields = RecordFields<Swift4_2Layout.ProtocolConformanceDescriptor>(at: address)
-                let flags = try Swift4_2ConformanceFlags(rawValue: image.uint32(at: fields.address(of: \.flags)))
-                guard flags.witnessTableReferenceKind != 0 else { continue }
+                let descriptor: Swift4_2ProtocolConformanceDescriptor = try image.record(at: address)
+                guard descriptor.flags.witnessTableReferenceKind != 0 else { continue }
                 listedFunctionCount += 1
-                let functionAddress = try #require(try image.relativeTarget(at: fields.address(of: \.witnessTableOrAccessFunction)))
+                let functionAddress = try #require(try descriptor.witnessTableOrAccessFunctionAddress(in: image.context))
                 #expect(try Swift4_2WitnessTableAccessor(functionAt: functionAddress, in: image) != nil, "\(installPath): the function at \(functionAddress.hexadecimalDescription) is not understood")
             }
 

@@ -1,3 +1,7 @@
+import MachOBase
+import MachOKit
+import MachOSwiftSection
+
 /// What the access function of a conformance's witness table returns, read off
 /// its instructions.
 ///
@@ -16,9 +20,9 @@
 ///     popq  %rbp; retq
 struct Swift4_2WitnessTableAccessor {
     let witnessTable: UInt64
-    /// The ``Swift4_2Layout/GenericWitnessTable`` of a table made at run time;
-    /// ``witnessTable`` is then what it starts as.
-    let genericWitnessTable: UInt64?
+    /// What a table made at run time is made from; ``witnessTable`` is then what
+    /// it starts as.
+    let genericWitnessTable: Swift4_2GenericWitnessTable?
 
     private static let frameSetup: [UInt8] = [0x55, 0x48, 0x89, 0xE5]
     private static let argumentMoves: [UInt8] = [0x48, 0x89, 0xF0, 0x48, 0x89, 0xF9]
@@ -38,10 +42,10 @@ struct Swift4_2WitnessTableAccessor {
         } else {
             _ = instructions.skip(Self.argumentMoves)
             guard instructions.skip(Self.loadAddressAsFirstArgument), let target = instructions.skipInstructionRelativeAddress() else { return nil }
-            let fields = RecordFields<Swift4_2Layout.GenericWitnessTable>(at: target)
-            guard let witnessTable = try image.relativeTarget(at: fields.address(of: \.witnessTable)) else { return nil }
+            let genericWitnessTable: Swift4_2GenericWitnessTable = try image.record(at: target)
+            guard let witnessTable = try genericWitnessTable.witnessTableAddress(in: image.context) else { return nil }
             self.witnessTable = witnessTable
-            genericWitnessTable = target
+            self.genericWitnessTable = genericWitnessTable
         }
     }
 }
