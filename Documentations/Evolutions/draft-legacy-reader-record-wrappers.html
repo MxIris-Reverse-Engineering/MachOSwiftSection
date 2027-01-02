@@ -208,7 +208,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 
 <section id="summary">
   <h2>摘要</h2>
-  <p><code>LegacySwiftMetadata</code> 负责把 Swift 3.0–4.2 编译的旧文件转写成 5.x 布局。它读旧记录时，是拿一个只含整数的结构体算出每个字段的地址，再逐个把整数读出来，和读 5.x 元数据的 <code>MachOSwiftSection</code> 写法完全不同。本案把读取端改成后者的写法：每种旧记录一个类型，字段带类型，怎么解释一个引用由记录自己的方法回答。使用者看不到任何变化，转写出的文件逐字节不变；改的是维护者读到和要写的代码。</p>
+  <p><code>LegacySwiftMetadata</code> 负责把 Swift 3.0–4.2 编译的旧文件转写成 5.x 布局。它读旧记录时，是拿一个只含整数的结构体算出每个字段的地址，再逐个把整数读出来，和读 5.x 元数据的 <code>MachOSwiftSection</code> 写法完全不同。本案把读取端改成后者的写法：每种旧记录一个类型，字段带类型，怎么解释一个引用由记录自己的方法回答。正常文件转写出的副本逐字节不变，使用者看不到变化；改的是维护者读到和要写的代码。</p>
 </section>
 
 <section id="motivation">
@@ -298,7 +298,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <p>规则：</p>
 <ol>
 <li><strong>指针写不写类型，看字段本身能不能说明目标。</strong> 目标总是同一种记录或一个字符串的，写出类型，例如 <code>RelativeDirectPointer&lt;ResilientWitnessesHeader?&gt;</code>、<code>RelativeDirectPointer&lt;String?&gt;</code>。要看标志位才知道的、指向函数或字节的，用不带类型的指针（<code>RelativeDirectRawPointer</code>）。一个字里既可能是数又可能是引用的，照 5.x 的做法存 <code>RelativeOffset</code> 或一个小的专门类型。</li>
-<li><strong>先认种类，再整条读。</strong> 适用于上一节表里的四处。</li>
+<li><strong>先认种类，再整条读。</strong> 适用于上一节表里的各处。</li>
 <li><strong>包装值是读出来那一刻的快照，不留到写入之后再用。</strong> 写入只用地址；写过的地方要再看，就重新读。</li>
 <li><strong>只有标志位、没有距离的引用按坏记录处理</strong>，抛 <code>UnreadableRecordError</code>，不当成空。否则类型列表里的坏条目会被当成链接器留下的空条目悄悄跳过，少报一条。</li>
 <li><strong>读取总量的计数范围不变。</strong> 今天逐条读、不计数的循环（字段、捕获、关联类型），改完仍逐条读；今天经 <code>recordAddresses</code> 计数的，改完仍计数。约束列表继续只存地址、用到时再逐条读，因为坏文件里的列表可能互相重叠。</li>
@@ -310,9 +310,9 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <table>
 <thead><tr><th>差异</th><th>之前</th><th>之后</th></tr></thead>
 <tbody>
-<tr><td>记录没有全部落在文件里</td><td>原因里写的是读不到的那个字段的地址</td><td>写的是记录开头的地址</td></tr>
+<tr><td>记录没有全部落在文件里</td><td>原因里写的是读不到的那个字段的地址；读得到的字段仍然用</td><td>写的是记录开头的地址；整条记录不用。例如见证表的生成样板不完整时，遵循照样保留，但不再留着从样板开头读到的见证表</td></tr>
 <tr><td>记录既不完整、字段又不合法</td><td>先遇到哪个报哪个</td><td>先报不完整</td></tr>
-<tr><td>引用只有标志位、没有距离</td><td>当成指向自己，随后因为别的原因被丢弃</td><td>同一条记录被丢弃，原因写明引用不指向任何地方</td></tr>
+<tr><td>引用只有标志位、没有距离</td><td>当成指向自己。多数随后因为别的原因被丢弃；4.2 的 <code>AnyObject</code> 约束若是这样写它约束的关联类型，会被误当成对泛型参数本身的约束收下，例如输出一条文件里没有的 <code>A: AnyObject</code></td><td>记录被丢弃，原因写明引用不指向任何地方。上面那条约束因此不再输出，并登记缺了约束</td></tr>
 </tbody>
 </table>
 </div>
@@ -339,6 +339,7 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <tr><td><code>Image/LegacyImageContext.swift</code> · <code>LegacyImageContext</code></td><td><span class="tag tag-added">新增</span></td><td><code>LegacyImage</code> 的 <code>ReadingContext</code>；<code>LegacyImage.context</code>、<code>record(_:at:)</code>、<code>withBytes(at:count:_:)</code></td><td>让记录照 5.x 的方式读</td><td class="numeric">2</td></tr>
 <tr><td><code>Image/LocatableLayoutWrapper+LegacyImage.swift</code></td><td><span class="tag tag-added">新增</span></td><td>记录的 <code>address</code>、<code>end</code>、<code>address(of:)</code>、<code>targetAddress(of:in:)</code>、<code>target(of:in:)</code>；context 的 <code>targetAddress(of:at:)</code></td><td>把未滑动地址、越界检查与规则 4 收在一处</td><td class="numeric">2</td></tr>
 <tr><td><code>LegacyImageContextTests.swift</code>（测试）</td><td><span class="tag tag-added">新增</span></td><td>总量上限、越界、槽位、只有标志位的引用、写入后重读</td><td>这些保护以后靠它守住</td><td class="numeric">2</td></tr>
+<tr><td><code>SegmentEndRecordTests.swift</code>（测试）</td><td><span class="tag tag-added">新增</span></td><td>比整条记录短的东西落在段末尾：被截断的类描述符、见证表样板、两代的类元数据，以及关联类型路径、ObjC 类对象、3.x 的协议</td><td>整条读在这里最容易出错</td><td class="numeric">3、6</td></tr>
 <tr><td><code>Swift4_2/Models/Swift4_2TypeContextDescriptorProtocol.swift</code></td><td><span class="tag tag-added">新增</span></td><td>两种类型描述符共用的要求：类型 flags、名字、取元数据函数</td><td>模型对两种只写一遍；实现各写一行，因为经协议形成的 key path 取不到偏移</td><td class="numeric">3</td></tr>
 <tr><td><code>Swift4_2/Models/Swift4_2ValueTypeDescriptor.swift</code></td><td><span class="tag tag-added">新增</span></td><td>结构体与枚举的描述符；名字、取元数据函数</td><td>替换 <code>Swift4_2Layout.ValueTypeDescriptor</code></td><td class="numeric">3</td></tr>
 <tr><td><code>Swift4_2/Models/Swift4_2ClassDescriptor.swift</code></td><td><span class="tag tag-added">新增</span></td><td>类的描述符；父类引用、边界、方法表位置</td><td>替换 <code>Swift4_2Layout.ClassDescriptor</code></td><td class="numeric">3</td></tr>
@@ -354,8 +355,10 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <tr><td><code>Swift4_2/Models/Swift4_2ProtocolDescriptor.swift</code>、<code>Swift4_2ProtocolRequirement.swift</code></td><td><span class="tag tag-added">新增</span></td><td>协议与要求；要求的种类与 flags 随之移来</td><td>替换同名布局</td><td class="numeric">5</td></tr>
 <tr><td><code>Swift4_2/Swift4_2Protocol.swift</code>、<code>Swift4_2RequirementSymbols.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>先看 flags 是不是 Swift 协议，再整条读</td><td>地址可能是 ObjC 协议</td><td class="numeric">5</td></tr>
 <tr><td><code>Swift4_2/Swift4_2TypeList.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>读 <code>TypeMetadataRecord</code>；写入处的大小改用 <code>TypeMetadataRecord.layoutSize</code></td><td>布局与 5.x 相同</td><td class="numeric">5</td></tr>
+<tr><td><code>Swift4_2/Swift4_2DescriptorList.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>协议与遵循两种列表的每一条读成 <code>RelativeIndirectableRawPointer</code></td><td>同上</td><td class="numeric">5</td></tr>
+<tr><td><code>Sources/ABI/MachOSwiftSection/…/ProtocolDescriptorFlags.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>加 <code>Equatable</code>、<code>Sendable</code></td><td>它要放进旧协议的 <code>Layout</code></td><td class="numeric">5</td></tr>
 <tr><td><code>Swift4_2/Swift4_2Layouts.swift</code> · <code>Swift4_2Layout</code></td><td><span class="tag tag-removed">删除</span></td><td>内容已全部移走</td><td>不再有整数布局</td><td class="numeric">5</td></tr>
-<tr><td><code>Image/LegacyImage+ClassMetadata.swift</code></td><td><span class="tag tag-changed">修改</span></td><td><code>swiftClassMetadata()</code> 改为返回 <code>[ClassMetadataObjCInterop]</code>；认种类时只读 <code>AnyClassMetadataObjCInterop</code></td><td>ObjC 类对象更短</td><td class="numeric">6</td></tr>
+<tr><td><code>Image/LegacyImage+ClassMetadata.swift</code></td><td><span class="tag tag-changed">修改</span></td><td><code>swiftClassMetadata()</code> 改为 <code>swiftClassAddresses()</code>，返回类对象的地址，由用的人读成 <code>ClassMetadataObjCInterop</code>；认种类时只读 <code>AnyClassMetadataObjCInterop</code></td><td>ObjC 类对象更短</td><td class="numeric">6</td></tr>
 <tr><td><code>Image/RecordedFieldDescriptor.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>4.0 起用 <code>FieldDescriptor</code>，3.0、3.1 用 <code>Swift3FieldDescriptor</code>；给出 <code>FieldRecord</code></td><td>两种头只差一格</td><td class="numeric">6</td></tr>
 <tr><td><code>Swift4_2/Swift4_2ReflectionRecords.swift</code></td><td><span class="tag tag-changed">修改</span></td><td>关联类型、捕获、内建类型、字段从现成记录取；<code>overwriteWithEmptyRecords</code> 的写入仍用 <code>RecordFields</code></td><td>读写分开</td><td class="numeric">6</td></tr>
 <tr><td><code>Swift3/Models/Swift3FieldDescriptor.swift</code></td><td><span class="tag tag-added">新增</span></td><td>3.0、3.1 的字段描述符头</td><td>替换 <code>Swift3Layout.FieldDescriptor</code></td><td class="numeric">6</td></tr>
@@ -386,25 +389,25 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <h3>2. <strong>读取接口与共用方法</strong> —— <code>LegacyImageContext.swift</code>、<code>LocatableLayoutWrapper+LegacyImage.swift</code>、<code>LegacyImageContextTests.swift</code></h3>
 <ul><li>依赖：步骤 1</li><li>行为：记录按今天的内容读出；越界、负数与零填充区的地址抛 <code>LegacyImageError</code>；按个数读的计入总量上限；绑定的槽位答出符号名；只有标志位的引用抛 <code>UnreadableRecordError</code></li><li>验收：<code>LegacyImageContextTests</code> → 退出码 0</li><li>证据：<code>swift test --filter "ArchivedUpgradeSnapshotTests|LegacyImageContextTests"</code> → 退出码 0，7 项、2 个套件通过</li></ul>
 <h3>3. <strong>4.2 的上下文、泛型签名与约束</strong> —— 改动地图标 3 的各行</h3>
-<ul><li>依赖：步骤 2</li><li>行为：六种上下文先认种类再整条读；约束的内容只在记录里解释；关联类型路径读到零字为止，最长 64 步；没有 resilient 父类时边界是数，有时是引用</li><li>验收：模块测试与快照测试 → 退出码 0；先写两条测试：类描述符在段末尾被截断、路径以零字收在段末尾 → 前者丢弃这一条，后者照常读出</li><li>证据：（实现时填）</li></ul>
+<ul><li>依赖：步骤 2</li><li>行为：六种上下文先认种类再整条读；约束的内容只在记录里解释；关联类型路径读到零字为止，最长 64 步；没有 resilient 父类时边界是数，有时是引用</li><li>验收：模块测试与快照测试 → 退出码 0；先写两条测试：类描述符在段末尾被截断、路径以零字收在段末尾 → 前者丢弃这一条，后者照常读出</li><li>证据：模块测试（含快照测试与 <code>SegmentEndRecordTests</code> 两条）→ 退出码 0，293 项、51 个套件通过</li></ul>
 <h3>4. <strong>4.2 的遵循与见证表</strong> —— 改动地图标 4 的各行</h3>
-<ul><li>依赖：步骤 3</li><li>行为：四种遵循类型、三种见证表引用与今天结果相同；见证读不出时遵循仍保留，并写明原因</li><li>验收：模块测试与快照测试 → 退出码 0</li><li>证据：（实现时填）</li></ul>
+<ul><li>依赖：步骤 3</li><li>行为：四种遵循类型、三种见证表引用与今天结果相同；见证读不出时遵循仍保留，并写明原因</li><li>验收：模块测试与快照测试 → 退出码 0</li><li>证据：与步骤 3 同一次运行 → 退出码 0，293 项、51 个套件通过</li></ul>
 <h3>5. <strong>4.2 的协议与类型列表，删掉 4.2 的整数布局</strong> —— 改动地图标 5 的各行</h3>
-<ul><li>依赖：步骤 4</li><li>行为：ObjC 协议只读 flags 就放行，落在段末尾的也一样；类型列表里只有标志位的条目仍报告为跳过</li><li>验收：模块测试与快照测试 → 退出码 0；<code>grep -rn "Swift4_2Layout" Sources Tests</code> → 没有结果</li><li>证据：（实现时填）</li></ul>
+<ul><li>依赖：步骤 4</li><li>行为：ObjC 协议只读 flags 就放行，落在段末尾的也一样；类型列表里只有标志位的条目仍报告为跳过</li><li>验收：模块测试与快照测试 → 退出码 0；<code>grep -rn "Swift4_2Layout" Sources Tests</code> → 没有结果</li><li>证据：模块测试（含快照测试）→ 退出码 0，294 项、51 个套件通过；<code>grep</code> 没有结果</li></ul>
 <h3>C1. <strong>检查点：4.2 的读取端全部换完</strong> —— 依赖：步骤 3、4、5</h3>
-<ul><li>验收：<code>swift-section interface</code> 读 10.14.3 的 CoreKnowledge 与 <code>libswiftCore</code>，与改前的输出比较 → 逐字节相同；<code>Swift4_2DamagedRecordTests</code> 全过，改动过的期望文字都在「允许的差异」三种之内</li><li>证据：（实现时填）</li></ul>
+<ul><li>验收：<code>swift-section interface</code> 读 10.14.3 的 CoreKnowledge 与 <code>libswiftCore</code>，与改前的输出比较 → 逐字节相同；<code>Swift4_2DamagedRecordTests</code> 全过，改动过的期望文字都在「允许的差异」三种之内</li><li>证据：CoreKnowledge（1,964 行）与 <code>libswiftCore</code>（15,292 行）用 <code>cmp</code> 比较都没有差异；<code>Swift4_2DamagedRecordTests</code> 全过，只新增用例，原有的期望一字未改</li></ul>
 <h3>6. <strong>两代共用的反射记录与类元数据</strong> —— 改动地图标 6 的各行</h3>
-<ul><li>依赖：步骤 5</li><li>行为：ObjC 类对象落在段末尾也认得出；3.0、3.1 的字段描述符没有父类那一格；字段大小不标准的记录仍不算数；损坏处仍从下一个读得通的地方接着读</li><li>验收：模块测试与快照测试 → 退出码 0；先写一条测试：40 字节的 ObjC 类对象放在段末尾，作为 Swift 类的父类 → 父类名读得出</li><li>证据：（实现时填）</li></ul>
+<ul><li>依赖：步骤 5</li><li>行为：ObjC 类对象落在段末尾也认得出；3.0、3.1 的字段描述符没有父类那一格；字段大小不标准的记录仍不算数；损坏处仍从下一个读得通的地方接着读</li><li>验收：模块测试与快照测试 → 退出码 0；先写一条测试：40 字节的 ObjC 类对象放在段末尾，作为 Swift 类的父类 → 父类名读得出</li><li>证据：与步骤 5 同一次运行 → 退出码 0，294 项、51 个套件通过，含 <code>SegmentEndRecordTests.objectiveCClassObject</code></li></ul>
 <h3>7. <strong>3.0–4.0 的类型与元数据</strong> —— 改动地图标 7 的各行</h3>
-<ul><li>依赖：步骤 6</li><li>行为：不是泛型的类型没有样板地址；描述符的距离为零时没有描述符；指向数据段之外的元数据仍被拒绝</li><li>验收：模块测试与快照测试 → 退出码 0</li><li>证据：（实现时填）</li></ul>
+<ul><li>依赖：步骤 6</li><li>行为：不是泛型的类型没有样板地址；描述符的距离为零时没有描述符；指向数据段之外的元数据仍被拒绝</li><li>验收：模块测试与快照测试 → 退出码 0</li><li>证据：与步骤 5 同一次运行 → 退出码 0，294 项、51 个套件通过</li></ul>
 <h3>8. <strong>3.0–4.0 的协议、字段与关联类型，删掉 3.x 的整数布局</strong> —— 改动地图标 8 的各行</h3>
-<ul><li>依赖：步骤 7</li><li>行为：继承 <code>AnyObject</code> 的协议仍认成只限于类；捕获记录仍在损坏处截断；3.x 的父类记录照旧认得出</li><li>验收：模块测试与快照测试 → 退出码 0；<code>grep -rn "Swift3Layout" Sources Tests</code> → 没有结果</li><li>证据：（实现时填）</li></ul>
+<ul><li>依赖：步骤 7</li><li>行为：继承 <code>AnyObject</code> 的协议仍认成只限于类；捕获记录仍在损坏处截断；3.x 的父类记录照旧认得出</li><li>验收：模块测试与快照测试 → 退出码 0；<code>grep -rn "Swift3Layout" Sources Tests</code> → 没有结果</li><li>证据：模块测试（含快照测试）→ 退出码 0，296 项、52 个套件通过；<code>grep</code> 没有结果</li></ul>
 <h3>C2. <strong>检查点：3.0–4.0 的读取端全部换完</strong> —— 依赖：步骤 6、7、8</h3>
-<ul><li>验收：<code>swift-section interface</code> 读 10.12.6 与 10.13.6 的 <code>libswiftCore</code>，与改前的输出比较 → 逐字节相同；三个系统全部转写一遍的用时与改前相差不超过一成</li><li>证据：（实现时填）</li></ul>
+<ul><li>验收：<code>swift-section interface</code> 读 10.12.6 与 10.13.6 的 <code>libswiftCore</code>，与改前的输出比较 → 逐字节相同；三个系统全部转写一遍的用时与改前相差不超过一成</li><li>证据：<code>cmp</code> 比较 10.12.6（7,438 行）与 10.13.6（12,288 行）都没有差异；改前改后交替各跑 5 轮，最快一次分别是 0.866 → 0.858 秒、1.838 → 1.839 秒、0.340 → 0.351 秒（10.12.6、10.13.6、10.14.3），差别最大的一个慢 3%</li></ul>
 <h3>9. <strong>扫描测试与文档</strong> —— 改动地图标 9 的各行</h3>
-<ul><li>依赖：步骤 8</li><li>行为：读取端出现 <code>RecordFields</code> 就失败，并指出文件与行号；扫描认得出一处使用，也不会无中生有</li><li>验收：扫描测试 → 退出码 0；临时在 <code>Swift3Protocol.swift</code> 加一处 <code>RecordFields</code> → 失败；模块文档「加一代布局」里提到的文件都存在</li><li>证据：（实现时填）</li></ul>
+<ul><li>依赖：步骤 8</li><li>行为：读取端出现 <code>RecordFields</code> 就失败，并指出文件与行号；扫描认得出一处使用，也不会无中生有</li><li>验收：扫描测试 → 退出码 0；临时在 <code>Swift3Protocol.swift</code> 加一处 <code>RecordFields</code> → 失败；模块文档「加一代布局」里提到的文件都存在</li><li>证据：扫描测试随步骤 8 的同一次运行通过；加一处后退出码 1，报 <code>Swift3/Swift3Protocol.swift uses RecordFields on the lines [196]</code>，还原后工作区干净；文档提到的文件逐个核对过</li></ul>
 <h3>C3. <strong>检查点：可以合进 <code>next</code></strong> —— 依赖：全部步骤</h3>
-<ul><li>验收：<code>swift test --skip IntegrationTests</code> 整套 → 退出码 0；项目规定的渲染对照（<code>Scripts/run-rendering-ab-verification.py</code>，改前对改后）→ 今天的系统框架输出逐字节相同</li><li>证据：（实现时填）</li></ul>
+<ul><li>验收：<code>swift test --skip IntegrationTests</code> 整套 → 退出码 0；项目规定的渲染对照（<code>Scripts/run-rendering-ab-verification.py</code>，改前对改后）→ 今天的系统框架输出逐字节相同</li><li>证据：整套测试 → 退出码 0，3,622 项、586 个套件全部通过；渲染对照 → 退出码 0，<code>RESULT: all 96 pairs byte-identical.</code></li></ul>
 </section>
 
 <section id="design">
@@ -539,10 +542,10 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <tr><td><code>Swift4_2ProtocolRequirement</code></td><td><code>dispatchThunk</code>、<code>defaultImplementation</code> 是 <code>RelativeDirectRawPointer</code></td><td><code>dispatchThunkAddress</code>、<code>defaultImplementationAddress</code></td></tr>
 <tr><td><code>Swift4_2GenericWitnessTable</code>、<code>Swift4_2ResilientWitness</code></td><td><code>resilientWitnesses: RelativeDirectPointer&lt;ResilientWitnessesHeader?&gt;</code>；<code>requirement: RelativeIndirectRawPointer</code></td><td><code>witnessTableAddress</code>、<code>resilientWitnesses</code>；<code>dispatchThunkSlot</code>、<code>implementationAddress</code></td></tr>
 <tr><td><code>Swift3NominalTypeDescriptor</code></td><td><code>name: RelativeDirectPointer&lt;String?&gt;</code>、<code>genericPatternAndKind: RelativeDirectPointerIntPair&lt;Swift3GenericMetadataPattern?, Swift3NominalTypeKind&gt;</code></td><td><code>kind</code>、<code>nameAddress</code>、<code>genericPatternAddress</code>、<code>accessFunctionAddress</code></td></tr>
-<tr><td><code>Swift3TypeMetadataRecord</code>、<code>Swift3ProtocolConformanceRecord</code></td><td><code>type</code>、<code>conformingType</code> 是 <code>RelativeDirectRawPointer</code>，种类在 <code>Swift3TypeReferenceFlags</code>；<code>protocolDescriptor: RelativeIndirectableRawPointer</code></td><td><code>type</code>、<code>conformingType</code>、<code>protocolReference</code>、<code>witnessTableAddress</code></td></tr>
+<tr><td><code>Swift3TypeMetadataRecord</code>、<code>Swift3ProtocolConformanceRecord</code></td><td><code>type</code>、<code>conformingType</code>、<code>protocolDescriptor</code> 都是 <code>RelativeIndirectableRawPointer</code>：哪一种引用都可能隔着指针槽位；种类在 <code>Swift3TypeReferenceFlags</code></td><td><code>type</code>、<code>conformingType</code>、<code>protocolReference</code>、<code>witnessTableAddress</code></td></tr>
 <tr><td><code>Swift3ValueMetadata</code>、<code>Swift3GenericMetadataPattern</code>、<code>Swift3ForeignMetadataHeader</code></td><td>8 字节的整数；描述符的位置是「从这里数的距离」，没有对应的指针类型</td><td><code>metadataAddress</code>（样板）</td></tr>
-<tr><td><code>Swift3ProtocolDescriptor</code></td><td>与 4.2 相同，没有要求</td><td><code>mangledNameAddress</code>、<code>inheritedProtocolSlots</code></td></tr>
-<tr><td><code>Swift3FieldDescriptor</code></td><td><code>typeName: RelativeDirectPointer&lt;String?&gt;</code>、<code>kind: UInt16</code>（未知的数不能终止进程）</td><td><code>typeNameAddress</code></td></tr>
+<tr><td><code>Swift3ProtocolDescriptor</code></td><td>与 4.2 相同，没有要求；到 <code>flags</code> 为止，后面 8 字节与本模块无关，不列</td><td><code>mangledNameAddress</code>、<code>inheritedProtocolSlots</code></td></tr>
+<tr><td><code>Swift3FieldDescriptor</code></td><td><code>typeName: RelativeDirectPointer&lt;String?&gt;</code>、<code>kind: UInt16</code>（未知的数不能终止进程）</td><td>无，<code>RecordedFieldDescriptor</code> 直接取 <code>typeName</code> 指向的地址</td></tr>
 </tbody>
 </table>
 </div>
@@ -605,18 +608,21 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <details>
 <summary>整条读比逐字段读更严的地方</summary>
 <div class="details-body">
-<p>整条读要求记录的每个字节都在文件里。下面四处的地址可能指向别的、更短的东西，必须先读开头认出种类，再整条读：</p>
+<p>整条读要求记录的每个字节都在文件里。下面几处的地址可能指向别的、更短的东西，必须先读开头认出种类，再整条读：</p>
 <div class="table-wrap">
 <table>
 <thead><tr><th>位置</th><th>可能是什么</th><th>先读什么</th></tr></thead>
 <tbody>
 <tr><td><code>LegacyImage.isSwiftClass(at:)</code>、<code>objectiveCClassName(at:)</code>、<code>Swift4_2Protocol.superclass(ofClassObjectAt:)</code></td><td>ObjC 类对象，只有 40 字节；Swift 类元数据更长</td><td><code>AnyClassMetadataObjCInterop</code></td></tr>
-<tr><td><code>Swift4_2Protocol.init?</code>、<code>Swift3Protocol.init?</code>、<code>Swift3Protocol.isAnyObject(inSlotAt:)</code></td><td>ObjC 协议，可能更短</td><td>只读 flags 一个字段</td></tr>
+<tr><td><code>Swift4_2Protocol.init?</code>、<code>Swift3Protocol.init?</code></td><td>ObjC 协议，可能更短</td><td>只读 flags 一个字段</td></tr>
+<tr><td><code>Swift3Protocol.isAnyObject(inSlotAt:)</code></td><td>同上</td><td>两种协议共有的开头 <code>ObjCProtocolPrefix</code>（<code>isa</code> 与名字）</td></tr>
 <tr><td><code>Swift4_2Context.init</code></td><td>模块、扩展、匿名上下文、结构体、枚举、类，长短不一</td><td><code>ContextDescriptor</code></td></tr>
+<tr><td><code>Swift3TypeReference</code>、<code>Swift3TypeMetadata</code> 读元数据</td><td>结构体、枚举、类、C 导入类型，以及没有描述符的种类</td><td><code>Metadata</code>（只有种类一个字）</td></tr>
 <tr><td><code>Swift4_2ContextRewriter.subject(at:)</code></td><td>关联类型路径的结尾，一个零字</td><td>4 字节</td></tr>
 </tbody>
 </table>
 </div>
+<p>Swift 类的元数据另有规定：两代都只取用得到的字段（父类、大小、描述符），不整条读。描述符后面还有 8 字节，本模块不用，缺了不该算坏。</p>
 </div>
 </details>
 <details>
@@ -636,14 +642,21 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <section id="impact">
   <h2>影响</h2>
   <h3>源码兼容性（source compatibility）</h3>
-<p>没有变化：改动的类型全是 <code>internal</code>，<code>LegacySwiftMetadata</code> 的公开接口（<code>upgradingSwiftMetadata()</code>、<code>unrecordedSwiftFacts</code>、<code>upgradedSwiftMetadataSource</code> 等）不动。</p>
+<p><code>LegacySwiftMetadata</code> 里改动的类型全是 <code>internal</code>，公开接口（<code>upgradingSwiftMetadata()</code>、<code>unrecordedSwiftFacts</code>、<code>upgradedSwiftMetadataSource</code> 等）不动。</p>
+<p><code>MachOSwiftSection</code> 的公开类型 <code>ProtocolDescriptorFlags</code> 多了 <code>Equatable</code> 与 <code>Sendable</code>，与那一层其余的 flags 类型一致。下游自己给它写过这两个遵循的，升级后要删掉自己那份；本仓库与 RuntimeViewer 都没有写过。</p>
 <h3>下游影响</h3>
 <p>没有。本仓库里依赖它的 <code>SwiftInspection</code> 及以上各层只用公开接口；RuntimeViewer、MachOKitUI 不用改。转写出的副本逐字节不变，按副本 UUID 建的缓存也不受影响。</p>
 </section>
 
 <section id="results">
   <h2>实测结果</h2>
-  <p>实现后填写。</p>
+  <p>都在 Ultra 上测，最终代码与改前的 <code>next</code> 相比：</p>
+<ul>
+<li><strong>旧系统的文件</strong>：10.12.6、10.13.6、10.14.3 共 125 个，转写出的副本逐字节相同，缺失信息与跳过的记录也相同。其中 10.14.3 的 CoreKnowledge 与三个系统各自的 <code>libswiftCore</code>，用改前改后两个 release 版各跑一遍 <code>interface</code> 与 <code>dump</code>，8 份输出逐字节相同。</li>
+<li><strong>今天的系统框架</strong>：渲染对照 96 对逐字节相同，覆盖 macOS 15.5 与 26.6 的归档 cache、iOS 15.5 到 26.5 的五个模拟器 runtime，以及当前系统已加载的镜像。iOS 27.0 与 27.2 的 runtime 里没有单独的框架文件，没有比。</li>
+<li><strong>用时</strong>（步骤 9 时量的，之后的改动只涉及坏文件）：三个系统全部转写一遍，0.866 → 0.858 秒、1.838 → 1.839 秒、0.340 → 0.351 秒，最多慢 3%。</li>
+<li><strong>测试</strong>：本模块从 283 项增加到 303 项；整套 3,622 项全部通过。</li>
+</ul>
 </section>
 
 <section id="follow-ups">
@@ -651,13 +664,14 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
   <ul>
 <li><strong>写出端也改用带类型的值</strong>：要先给 <code>MachOSwiftSection</code> 的布局补初始化方法；等读取端落地、看过效果再定。</li>
 <li><strong>Swift 4.1 的转写器</strong>：照本案的样板写即可，仍要先能把镜像从 iOS 11.3–11.4 的 cache 里解成单个文件。</li>
+<li><strong>5.x 的关联类型记录坏掉时，进程会终止</strong>：个数与大小都极大时，<code>AssociatedTypeDescriptor.actualSize</code> 的乘法溢出，<code>MachOFile+Swift.swift</code> 与 <code>MachOImage+Swift.swift</code> 走列表时直接用它。这是 <code>MachOSwiftSection</code> 原有的问题，与旧元数据无关；本模块先看大小对不对、再算总大小，不受影响。</li>
 </ul>
 </section>
 
 <section id="log">
   <h2>决策日志</h2>
   <details>
-<summary>12 条，最近一条：快照用仓库已有的 SnapshotTesting</summary>
+<summary>21 条，最近一条：实现完成，待用户看过后收尾</summary>
 <div class="details-body">
 <div class="table-wrap">
 <table>
@@ -675,6 +689,15 @@ details[open] > summary { border-bottom: 1px solid var(--separator); }
 <tr><td class="numeric">2027-01-02</td><td>用仓库里的快照证明输出不变</td><td>小实验用的是一次性工具；留成测试，以后改本模块也能直接用</td></tr>
 <tr><td class="numeric">2027-01-02</td><td>Accepted，开始实现</td><td>用户批准；可选工序：用了带验收，没用每步交给 subagent（改法相同、文件不多），没有能同时做的步骤</td></tr>
 <tr><td class="numeric">2027-01-02</td><td>快照用仓库已有的 SnapshotTesting</td><td>否了自己写文本比对：录制、比对、报差异都是现成的，别的快照也这样做</td></tr>
+<tr><td class="numeric">2027-01-02</td><td>类对象的列表给地址，不给读好的记录</td><td>列表里先丢掉读不完整的类，3.x 就没有地方报告它被跳过；给地址，由用的人读并报告</td></tr>
+<tr><td class="numeric">2027-01-02</td><td><code>ProtocolDescriptorFlags</code> 补 <code>Equatable</code>、<code>Sendable</code></td><td>它要放进旧协议的 <code>Layout</code>；5.x 的其余 flags 类型都已经有</td></tr>
+<tr><td class="numeric">2027-01-02</td><td>3.x 的类型引用用 <code>RelativeIndirectableRawPointer</code></td><td>原计划的 <code>RelativeDirectRawPointer</code> 认不出间接位，而每一种引用都可能带它</td></tr>
+<tr><td class="numeric">2027-01-02</td><td>读 3.x 的元数据先只读种类</td><td>没有描述符的元数据可能只有种类一个字；所以也要先认种类再整条读</td></tr>
+<tr><td class="numeric">2027-01-02</td><td>先判断记录里的个数与大小合不合理，再算整条有多大</td><td>自审发现：两个数都极大时乘法溢出，进程终止；改之前不会</td></tr>
+<tr><td class="numeric">2027-01-02</td><td>两代的 Swift 类元数据都只取用得到的字段，不整条读</td><td>自审发现：元数据在描述符之后被截断时会被悄悄跳过，留下指向旧描述符的指针；改之前不会</td></tr>
+<tr><td class="numeric">2027-01-02</td><td>没写明约束对象的 <code>AnyObject</code> 约束改为丢弃并登记</td><td>自审发现它是「丢弃的是同一条记录」的例外，用户定为保留新行为；否了「加特例照旧收下」：输出里会留着一条文件里没有的约束</td></tr>
+<tr><td class="numeric">2027-01-02</td><td>3.x 协议的包装到 <code>flags</code> 为止</td><td>自审发现：整条读会因为用不到的 8 字节缺失而丢掉整个协议</td></tr>
+<tr><td class="numeric">2027-01-02</td><td>实现完成，待用户看过后收尾</td><td>整套测试与渲染对照都通过；实现说明已并入模块文档，不另写；没有新术语</td></tr>
 </tbody>
 </table>
 </div>
