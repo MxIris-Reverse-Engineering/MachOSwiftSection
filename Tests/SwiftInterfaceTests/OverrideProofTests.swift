@@ -319,15 +319,18 @@ struct OverrideProofTests {
     private static let genericSuperclassInitializerSource = """
     open class GenericRecordBase<First, Second> {
         public required init(token: Int) throws { print("base", token) }
-        public init(_ value: First) { print("first") }
     }
 
     public class ConcreteRecordAction: GenericRecordBase<Int, String> {
-        public required override init(token: Int) throws { fatalError() }
+        public required init(token: Int) throws { fatalError() }
         public init(fallback: Double) { fatalError() }
     }
 
-    public class GenericParameterInitSub<Element>: GenericRecordBase<Element, String> {
+    open class GenericParameterInitBase<Element> {
+        public init(_ value: Element) { print("first") }
+    }
+
+    public class GenericParameterInitSub<Element>: GenericParameterInitBase<Element> {
         public override init(_ value: Element) { fatalError() }
         public init(_ count: Int) { fatalError() }
     }
